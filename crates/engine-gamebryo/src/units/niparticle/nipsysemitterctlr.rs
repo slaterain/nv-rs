@@ -833,7 +833,7 @@ pub fn ni_p_sys_emitter_ctlr_update(e: &mut Engine, this: Ptr<NiPSysEmitterCtlr>
         }
     }
     let now = f32::from_bits(x87_quiet_bits(read_time(e)));
-    if ni_time_controller_dont_do_update(e, base, now) {
+    if e.call(0x00a3_6250, &args![base, now.to_bits()]).bool() {
         return;
     }
     let active_slot = e.get(this, NiPSysEmitterCtlr::m_spEmitterActiveInterpolator);

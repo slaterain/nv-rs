@@ -1,44 +1,72 @@
-//! The animation family (the update half's fifth group, stage 1): a skeleton's bones moved from their
+//! The animation family (the update half's fifth group): a skeleton's bones moved from their
 //! animation each frame. `BSBipNode::UpdateAllButBip` walks a bip node's controllers; a
-//! `NiMultiTargetTransformController` updates each bone it drives (`BSTransCon::UpdateAllButTarget`)
-//! from its interpolator's transform (`NiBlendTransformInterpolator::Update`, through the interpolator's
-//! slot, with its single-value store), and the transform's translation, rotation (from its quaternion,
-//! `NiQuaternion::ToRotation`) and scale go into the bone. The player's update reaches it
-//! through `Actor::UpdateAnimationMovement` (twice a frame), the actors' through their animation updates.
+//! `NiMultiTargetTransformController` updates each bone it drives
+//! (`BSTransCon::UpdateAllButTarget`) from its interpolator's transform:
+//! `NiBlendTransformInterpolator::Update`, which takes one interpolator's value or blends several
+//! by their normalized weights (`BlendValues`, `ComputeNormalizedWeights`), each a
+//! `NiTransformInterpolator` whose `Update` interpolates the bone's translation, rotation and scale
+//! from its keys (the animation keys family, in place). The transform's translation, rotation (from
+//! its quaternion, `NiQuaternion::ToRotation`) and scale go into the bone. The player's update
+//! reaches it through `Actor::UpdateAnimationMovement` (twice a frame), the actors' through their
+//! animation updates (on the AI threads, and on main for the player and when the game runs them
+//! there); the bones' world update after the frame is shown is `0096c970`'s.
 //!
 //! - [`bip`]: the bip node's walk, the transform controller's targets and the small tests and
 //!   setters they make;
-//! - [`blend`]: the blend transform interpolator's update and its single-value store.
+//! - [`blend`]: the blend transform interpolator's update, its single-value store, the blend of
+//!   several and `NiQuaternion::Normalize`;
+//! - [`weights`]: `NiBlendInterpolator::ComputeNormalizedWeights` and its case of two;
+//! - [`interp`]: `NiTransformInterpolator::Update` with its data's key getters, and
+//!   `NiFloatInterpolator::Update`;
+//! - [`queued`]: the queued scene graph updates;
+//! - [`controllers`]: the time controller's `DontDoUpdate` and `ComputeScaledTime`, the transform
+//!   and multi-target transform controllers' and the controller manager's `Update`s;
+//! - [`blend_float`]: the float blend interpolator's update, single store and blend of several,
+//!   and the blend's highest weighted index;
+//! - [`sequence`]: the controller sequence's scaled time and its weights' and times' hand-out;
+//! - [`bhk_blend`]: the physics blend controller's update.
 //!
-//! What stays by address: `BSTransCon::UpdateAllButTarget` and `NiBlendTransformInterpolator::Update`
-//! themselves where they are called (typed here, but kNVSE hooks both, so a built-in may replace them:
-//! `overridable.tsv`), the blend of several interpolators (`BlendValues`, `00a40c10`) and the
-//! weights' normalisation, the single interpolator's own `Update` (slot +0x8c, the key lookups), the
-//! quaternion's normalisation, the transform's getters and the bone's setters, the tread
-//! controller's update.
+//! What stays by address: `BSTransCon::UpdateAllButTarget`, `NiBlendTransformInterpolator::Update`,
+//! `NiBlendInterpolator::ComputeNormalizedWeights` and `NiTransformInterpolator::Update` where they
+//! are called (typed here, but kNVSE hooks them, so a built-in may replace them:
+//! `overridable.tsv`), an interpolator's own `Update` (slot +0x8c), the transform's getters and the
+//! bone's setters, the tread controller's update; `NiControllerSequence::Update` (kNVSE's) from the
+//! manager; the physics blend controller's still translated steps (its gains for a time, clearing
+//! its keys and force controller, restoring its gains). A `ComputeScaledTime` slot is done in place
+//! only when it holds the time controller's own body.
 //!
 //! Stage 1: the objects stay in guest memory; each function stays registered at its exe address.
-//! **On by default** since 2026-11-11 (`NV_TYPED=animation:off` turns it off): on its differential tests,
-//! planted mutants and review, with no comparison run for native code (AGENT-RULES.md). **Floats.** The actors' animation runs on the AI threads as well as main,
-//! so the row is [`Threads::Both`] and the float maths is native (ADR-0014) at the running thread's
-//! precision: plain `f32` on main (24 bits), `f64` locals rounded at each float store on the AI threads (53
-//! bits); compares and copies plain (no x87 helper; the NaN
-//! quieting an x87 load does is gone, which only a signalling NaN's payload could show). Its tests
-//! compare floats within an ulp (`Diff::float_ulps`).
+//! **On by default** since 2026-11-11 (`NV_TYPED=animation:off` turns it off): on its differential
+//! tests, planted mutants and review, with no comparison run for native code (AGENT-RULES.md).
+//! **Floats.** The actors' animation runs on the AI threads as well as main, so the row is
+//! [`Threads::Both`] and the float maths is native at the running thread's precision: plain `f32`
+//! on main (24 bits), `f64` locals rounded at each float store on the AI threads (53 bits)
+//! (`crate::native::Real`); compares and copies plain (no x87 helper; the NaN quieting an x87 load
+//! does is gone, which only a signalling NaN's payload could show, except where a float is copied
+//! through the x87 into memory: the controllers, the float blend, the sequence and the physics
+//! blend store such floats quiet, as the exe does). The interpolators, the blend
+//! and the weights are the exe's arithmetic on both threads; the bip node's tests compare floats
+//! within an ulp (`Diff::float_ulps`).
 
 use engine_core::ptr::Ptr;
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn};
 
+pub mod bhk_blend;
 pub mod bip;
 pub mod blend;
+pub mod blend_float;
+pub mod controllers;
+pub mod interp;
 pub mod queued;
+pub mod sequence;
+pub mod weights;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(24);
 
-/// `NV_TYPED=animation:off` turns it off. On by default, proved by its differential tests (each planted
-/// mutant caught) and review.
+/// `NV_TYPED=animation:off` turns it off. On by default, proved by its differential tests (each
+/// planted mutant caught) and review.
 pub static ANIMATION: Family = Family {
     name: "animation",
     id: FAMILY,
@@ -65,5 +93,29 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x004f_0180, bip::to_rotation(Ptr, Ptr)),
         entry!(0x00a4_1110, blend::update_transform(Ptr, f32, Ptr, Ptr) -> bool),
         entry!(0x00a4_0b30, blend::store_single_value(Ptr, f32, Ptr, Ptr) -> bool),
+        entry!(0x00a4_0c10, blend::blend_values(Ptr, f32, Ptr, Ptr) -> bool),
+        entry!(0x00a3_8560, blend::normalize(Ptr)),
+        entry!(0x00a3_7260, weights::compute_normalized_weights(Ptr)),
+        entry!(0x00a3_6bd0, weights::compute_for_two(Ptr)),
+        entry!(0x00a3_fdb0, interp::transform_update(Ptr, f32, u32, Ptr) -> bool),
+        entry!(0x00a3_f990, interp::translate_keys(Ptr, Ptr, Ptr, Ptr) -> u32),
+        entry!(0x0058_cb00, interp::rotate_keys(Ptr, Ptr, Ptr, Ptr) -> u32),
+        entry!(0x00a3_f9e0, interp::scale_keys(Ptr, Ptr, Ptr, Ptr) -> u32),
+        entry!(0x00a3_c6d0, interp::float_update(Ptr, f32, u32, Ptr) -> bool),
+        entry!(0x00a3_6250, controllers::dont_do_update(Ptr, f32) -> bool),
+        entry!(0x00a6_cd60, controllers::compute_scaled_time(Ptr, f32) -> f32),
+        entry!(0x00a3_6680, controllers::transform_controller_update(Ptr, Ptr)),
+        entry!(0x00a2_fbe0, controllers::multi_target_update(Ptr, Ptr)),
+        entry!(0x00a2_e220, controllers::manager_update(Ptr, Ptr)),
+        entry!(0x00a2_ec40, controllers::manager_rtti() -> Ptr),
+        entry!(0x00a2_fbd0, controllers::multi_target_rtti() -> Ptr),
+        entry!(0x00a4_0810, blend_float::update(Ptr, f32, Ptr, Ptr) -> bool),
+        entry!(0x00a4_0640, blend_float::store_single_value(Ptr, f32, Ptr, Ptr) -> bool),
+        entry!(0x00a4_06c0, blend_float::blend_values(Ptr, f32, Ptr, Ptr) -> bool),
+        entry!(0x00a4_05e0, blend_float::rtti() -> Ptr),
+        entry!(0x00a3_68f0, blend_float::highest_weighted_index(Ptr) -> u8),
+        entry!(0x00a3_0970, sequence::compute_scaled_time(Ptr, f32, bool) -> f32),
+        entry!(0x00a3_2290, sequence::set_interps_weight_and_time(Ptr, f32, f32, f32)),
+        entry!(0x00c9_b090, bhk_blend::update(Ptr, Ptr)),
     ]
 }
