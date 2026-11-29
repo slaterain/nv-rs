@@ -63,6 +63,7 @@ pub mod navmesh_records;
 pub mod pathfind_accessors;
 pub mod obstacle_listeners;
 pub mod obstacle_listener_ctors;
+pub mod obstacle_data;
 pub mod point;
 pub mod pov;
 pub mod request;
@@ -525,5 +526,9 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006c_0210, obstacle_listener_ctors::removal_listener_new(Ptr) -> Ptr),
         entry!(0x006c_0260, obstacle_listener_ctors::removal_listener_drop(Ptr)),
         entry!(0x006c_0230, obstacle_listener_ctors::removal_listener_scalar_delete(Ptr, u32) -> Ptr),
+        // The ObstacleData record.
+        entry!(0x006c_23c0, obstacle_data::obstacle_data_new(Ptr) -> Ptr),
+        entry!(0x006c_24d0, obstacle_data::obstacle_data_drop(Ptr)),
+        entry!(0x006c_2490, obstacle_data::obstacle_data_scalar_delete(Ptr, u32) -> Ptr),
     ]
 }
