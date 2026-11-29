@@ -11876,7 +11876,10 @@ pub(crate) mod tests {
                 }
                 17 => rt::device_vcall(e, dev, 0xdc, &[next(8), data]),
                 _ => {
-                    let r = rt::device_vcall(e, dev, 0xe8, &[next(260), out]);
+                    // A read of a state set first (the model provides no default for one never set).
+                    let s = [7, 22, 27][next(3) as usize];
+                    answers.push(rt::device_set_render_state(e, dev, s, v).u32());
+                    let r = rt::device_vcall(e, dev, 0xe8, &[s, out]);
                     answers.push(e.mem.u32(out));
                     r
                 }
