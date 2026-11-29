@@ -7432,7 +7432,7 @@ fn pov_list_array_dtor() {
 }
 
 #[test]
-fn pov_search_node_array_dtor() {
+fn pov_arrays_search_node_array_dtor() {
     Diff::new(entry!(0x006a_1890, pov_arrays::search_node_array_dtor(Ptr)))
         .common()
         .plain(0x006a_1890)
