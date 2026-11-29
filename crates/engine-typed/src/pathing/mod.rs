@@ -53,6 +53,7 @@ pub mod mesh_util;
 pub mod navmesh;
 pub mod obstacle;
 pub mod navmesh_misc;
+pub mod navmesh_records;
 pub mod point;
 pub mod pov;
 pub mod request;
@@ -442,5 +443,12 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0069_a730, navmesh_misc::embedded_lists_new(Ptr) -> Ptr),
         entry!(0x0069_a700, navmesh_misc::pack_edge_descriptor(Ptr, Ptr)),
         entry!(0x0069_ae60, navmesh_misc::compare_keys(Ptr, Ptr) -> u32),
+        // The navmesh's record helpers.
+        entry!(0x0068_ef50, navmesh_records::get_save_parent_cell(Ptr) -> u32),
+        entry!(0x0069_0860, navmesh_records::info_get_mesh(Ptr, Ptr) -> bool),
+        entry!(0x0069_0fe0, navmesh_records::append_vertex(Ptr<NavMesh>, Ptr) -> u32),
+        entry!(0x0069_1000, navmesh_records::append_triangle(Ptr<NavMesh>, Ptr) -> u32),
+        entry!(0x0069_1020, navmesh_records::append_edge_info(Ptr<NavMesh>, Ptr) -> u32),
+        entry!(0x0069_0e90, navmesh_records::delete_extra_edge_info(Ptr<NavMesh>, u16)),
     ]
 }
