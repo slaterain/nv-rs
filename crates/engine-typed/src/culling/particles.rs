@@ -49,7 +49,11 @@ pub fn on_visible(e: &mut Engine, this: Ptr<NiGeometry>, process: Ptr<NiCullingP
         if flags & 1 != 0 && flags & 0x1e0 != 0 {
             let data = e.mem.u32(base.wrapping_add(DATA));
             let camera = e.mem.u32(process.addr().wrapping_add(PROCESS_CAMERA));
-            typed_call!(FAMILY, 0x00a9_6910, sort(e, Ptr::new(data), Ptr::new(camera)));
+            typed_call!(
+                FAMILY,
+                0x00a9_6910,
+                sort(e, Ptr::new(data), Ptr::new(camera))
+            );
         }
     }
     typed_call!(

@@ -66,7 +66,8 @@ fn scene_target(e: &Engine, object: u32) -> u32 {
 /// Shadow scene node `index` of the table (`00450b80`).
 #[inline(always)]
 fn scene_node(e: &Engine, index: u32) -> u32 {
-    e.mem.u32(SCENE_NODE_TABLE.wrapping_add(index.wrapping_mul(4)))
+    e.mem
+        .u32(SCENE_NODE_TABLE.wrapping_add(index.wrapping_mul(4)))
 }
 
 /// The player's 3D (`00950bb0(player, n)`).
@@ -214,8 +215,8 @@ pub fn camera_motion(e: &mut Engine, camera: u32) {
             (moved_by, quotient_a, LAST_POSITION),
             (turned_by, quotient_b, LAST_DIRECTION),
         ] {
-            let [x, y, z] = [0u32, 1, 2]
-                .map(|k| e.mem.f32(difference + 4 * k) / e.global::<f32>(last + 4 * k));
+            let [x, y, z] =
+                [0u32, 1, 2].map(|k| e.mem.f32(difference + 4 * k) / e.global::<f32>(last + 4 * k));
             typed_call!(
                 leaf::FAMILY,
                 0x0041_6870,
@@ -430,7 +431,11 @@ fn spread_interior(
     } else {
         0
     };
-    let first = if list_head != 0 { held(e, list_head) } else { 0 };
+    let first = if list_head != 0 {
+        held(e, list_head)
+    } else {
+        0
+    };
     let mut counter = 0u32;
     e.mem.set_u32(iter_a, first);
     while e.mem.u32(iter_a) != 0 {
@@ -663,7 +668,14 @@ fn timed<R>(column: Column, body: impl FnOnce() -> R) -> R {
 /// the camera motion test when asked, the sun's query on `object` when it is set (`00642860` on it
 /// first), the pass bytes cleared and the node's flag put back. The exception frame's unwinding and
 /// the security cookie are not the exe's work here (as in the translation).
-pub fn world_pass(e: &mut Engine, this: Ptr, object: u32, _unused: u32, skip_pass: u8, overlay: u8) {
+pub fn world_pass(
+    e: &mut Engine,
+    this: Ptr,
+    object: u32,
+    _unused: u32,
+    skip_pass: u8,
+    overlay: u8,
+) {
     let _time = stage_time::scope(Column::WorldPass);
     let this = this.addr();
     let root = root(e);
@@ -685,7 +697,8 @@ pub fn world_pass(e: &mut Engine, this: Ptr, object: u32, _unused: u32, skip_pas
         let active =
             skip_pass == 0 && typed_call!(FAMILY, 0x0087_1220, group_active(e, Ptr::new(group)));
         let accumulator = held(e, this.wrapping_add(slot));
-        e.mem.set_u8(accumulator.wrapping_add(0x3a), u8::from(active));
+        e.mem
+            .set_u8(accumulator.wrapping_add(0x3a), u8::from(active));
     }
 
     e.with_stack(0x10, |e, guard| {
