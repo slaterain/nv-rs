@@ -11054,7 +11054,7 @@ pub(crate) mod tests {
     enum SimSeen {
         Draw {
             what: Vec<u32>,
-            block: SimBlock,
+            block: Box<SimBlock>,
             regs: u64,
         },
         Other(Vec<u8>),
@@ -11091,7 +11091,7 @@ pub(crate) mod tests {
             self.packet_draws += usize::from(native);
             self.seen.push(SimSeen::Draw {
                 what,
-                block,
+                block: Box::new(block),
                 regs: h.finish(),
             });
         }
