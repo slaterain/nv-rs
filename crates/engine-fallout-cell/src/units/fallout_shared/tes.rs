@@ -8085,6 +8085,8 @@ mod tests {
                 FORM_GET_TYPE,
                 0x0054_8880,
                 0x0056_f700,
+                // The cell's loaded test, now by address.
+                0x0045_0ff0,
                 // The master particle addon nodes (loaded-data flag 2, state 6).
                 0x0057_8060,
                 0x0300_0100,

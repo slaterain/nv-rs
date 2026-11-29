@@ -5813,8 +5813,15 @@ mod tests {
         assert!(e.call(0x0054_1e80, &args![cell, master]).bool());
         let log = e.call_log.take().unwrap();
         assert_eq!(
-            sequence(&log)[..4],
-            [FORM_FLAG_20, LOCK_ENTER, FILE_IS_MASTER, LOCK_LEAVE]
+            sequence(&log)[..6],
+            [
+                FORM_FLAG_20,
+                0x0054_1ac0,
+                LOCK_ENTER,
+                FILE_IS_MASTER,
+                0x0054_1ae0,
+                LOCK_LEAVE
+            ]
         );
         // Form save (virtual slot 0x2c), then the file takes the form and the
         // group starts: ('GRUP', 0, the cell's id, type 6, 0).
@@ -10286,9 +10293,9 @@ mod tests {
         assert_eq!(e.global::<u32>(STATIC_RECORD_COPY + 4), 0x22);
         assert_eq!(e.global::<u32>(STATIC_RECORD_COPY + 8), 0x33);
         assert_eq!(e.global::<u32>(STATIC_RECORD_LAST), world.addr() + 1);
-        // The lock is held around it.
+        // The lock is held around it (taken through `CellRefLockEnter`, by address).
         let order = sequence(&log);
-        assert_eq!(order.first(), Some(&LOCK_ENTER));
+        assert_eq!(order.first(), Some(&0x0054_1ac0));
         assert_eq!(order.last(), Some(&LOCK_LEAVE));
         // The record is filled once.
         e.mem.set_u32(ZERO_VECTOR, 0x99);
