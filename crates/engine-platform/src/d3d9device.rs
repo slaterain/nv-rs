@@ -11816,7 +11816,7 @@ pub(crate) mod tests {
             let e = &mut w.e;
             let v = [0, 1, 2, 0x3f80_0000][next(4) as usize];
             let ret = match next(19) {
-                0 => rt::device_set_render_state(e, dev, next(260), v),
+                0 => rt::device_set_render_state(e, dev, next(210), v),
                 1 => rt::device_set_stage_state(e, dev, next(10), 1 + next(32), v),
                 2 => {
                     let sampler = [0, 1, 15, 16, 256][next(5) as usize];
