@@ -11955,6 +11955,11 @@ pub(crate) mod tests {
         assert!(rt::direct_begin(&w.e));
         let s = Section::open(&mut w.e);
         assert!(in_section());
+        // The half's first call takes the device lock and keeps it (as in play): the usual way.
+        assert_eq!(
+            rt::device_vcall(&mut w.e, dev, 0x164, &[0x102]).u32(),
+            D3D_OK
+        );
         let before = rt::native_entry_calls();
         assert_eq!(
             rt::device_vcall(&mut w.e, dev, 0x164, &[0x142]).u32(),
