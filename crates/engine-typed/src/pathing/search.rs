@@ -542,9 +542,14 @@ pub fn free_block(e: &mut Engine, _this: Ptr<SimpleArray>, block: u32) {
 }
 
 // Typed from 006abf60
+/// The search's node array constructor: its vtable `0106b8a0`, then `009a3d00(this, 0, 0)` done in
+/// place (an empty array).
 pub fn search_node_array_new(e: &mut Engine, this: Ptr<SimpleArray>) -> Ptr<SimpleArray> {
     e.set(this, SimpleArray::vtable, 0x0106_b8a0);
-    e.call(0x009a_3d00, &args![this, 0u32, 0u32]);
+    // 009a3d00 with no buffer and no size only clears the three words after the vtable.
+    e.set(this, SimpleArray::data, 0);
+    e.set(this, SimpleArray::size, 0);
+    e.set(this, SimpleArray::capacity, 0);
     this
 }
 

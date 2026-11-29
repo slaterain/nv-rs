@@ -2944,6 +2944,8 @@ fn search_node_array_new() {
         search::search_node_array_new(Ptr<_>) -> Ptr<_>
     ))
     .family(&pathing::PATHING)
+    // The native constructor clears the three words itself (009a3d00 with no buffer and no size).
+    .ignore_calls(&[0x009a_3d00])
     .setup(|e, _| vec![array(e, 0xfeed, 3, 7)])
     .run()
     .assert_same();
