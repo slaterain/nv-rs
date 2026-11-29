@@ -1055,6 +1055,51 @@ fn funcs() -> Vec<(u32, AbiFn)> {
             raycast::construct(Ptr<PathingSearchRayCast>) -> Ptr<PathingSearchRayCast>
         ),
 
+        entry!(0x006f_5370, virtual_node::distant_block_dtor(Ptr)),
+        entry!(0x006f_5160, virtual_node::distant_block_new(Ptr, Ptr, u32, i16, i16, u8) -> Ptr),
+        entry!(0x006f_5100, virtual_node::load_game(Ptr<layout::VirtualPathingNode>, Ptr)),
+        entry!(0x006f_50b0, virtual_node::save_game(Ptr<layout::VirtualPathingNode>, Ptr)),
+        entry!(0x006f_5060, virtual_node::set_location(Ptr, u32)),
+        entry!(0x006f_5020, virtual_node::resolve_navmesh(Ptr)),
+        entry!(0x006f_4f90, virtual_node::from_point_object(Ptr, u32, u32) -> Ptr),
+        entry!(
+            0x006f_4f00,
+            virtual_node::from_object_point_door(Ptr, u32, u32, u32) -> Ptr
+        ),
+        entry!(0x006f_4ed0, virtual_node::copy_point_to_location(Ptr, u32)),
+        entry!(0x006f_4e40, virtual_node::from_object(Ptr, u32) -> Ptr),
+        entry!(0x006f_4da0, virtual_node::from_location(Ptr, u32, u32) -> Ptr),
+        entry!(0x006f_4880, teleport_door::node_array_base_new(Ptr) -> Ptr),
+        entry!(0x006f_4850, teleport_door::scrap_node_array_delete(Ptr, u32) -> Ptr),
+        entry!(0x006f_47f0, teleport_door::search_node_new(Ptr) -> Ptr),
+        entry!(0x006f_46f0, teleport_door::open_list_pop(Ptr) -> u32),
+        entry!(0x006f_4690, teleport_door::scrap_node_array_dtor(Ptr)),
+        entry!(0x006f_4660, teleport_door::simple_array_node_delete(Ptr, u32) -> Ptr),
+        entry!(0x006f_4640, teleport_door::simple_array_node_dtor(Ptr)),
+        entry!(0x006f_45c0, teleport_door::scrap_node_array_new(Ptr) -> Ptr),
+        entry!(0x006f_4480, teleport_door::node_array_set_size(Ptr, u32, bool)),
+        entry!(0x006f_4430, teleport_door::open_list_remove(Ptr, u32)),
+        entry!(0x006f_4390, teleport_door::open_list_insert(Ptr, u32)),
+        entry!(0x006f_4340, teleport_door::pool_node_new(Ptr) -> u32),
+        entry!(0x006f_4320, teleport_door::node_pool_new(Ptr) -> Ptr),
+        entry!(0x006f_4230, teleport_door::write_node_path(Ptr, u32, Ptr, Ptr) -> bool),
+        entry!(0x006f_3fb0, teleport_door::search_loop(Ptr) -> u32),
+        entry!(0x006f_3f80, teleport_door::a_star_base_delete(Ptr, u32) -> Ptr),
+        entry!(0x006f_3e30, teleport_door::find_or_make_node(Ptr, u32, f32, Ptr) -> u32),
+        entry!(0x006f_3d90, teleport_door::search_run(Ptr, Ptr, Ptr, bool) -> bool),
+        entry!(0x006f_3d00, teleport_door::add_start_node(Ptr, u32, Ptr, f32) -> u32),
+        entry!(0x006f_3c80, teleport_door::a_star_base_dtor(Ptr)),
+        entry!(0x006f_3bd0, teleport_door::a_star_base_new(Ptr) -> Ptr),
+        entry!(0x006f_3b00, teleport_door::is_goal_node(Ptr, u32) -> bool),
+        entry!(0x006f_36d0, teleport_door::get_node_connections(Ptr, u32, Ptr) -> bool),
+        entry!(
+            0x006f_34e0,
+            teleport_door::build_node_path(Ptr, Ptr, Ptr, Ptr, u32, f32, u32, u32) -> bool
+        ),
+        entry!(0x006f_3460, teleport_door::teleport_door_search_dtor(Ptr)),
+        entry!(0x006f_3430, teleport_door::teleport_door_search_delete(Ptr, u32) -> Ptr),
+        // ---- batch 21: the teleport-door search and the virtual pathing node ----
+        entry!(0x006f_33b0, teleport_door::teleport_door_search_new(Ptr) -> Ptr),
         entry!(
             0x006e_6280,
             raycast::scalar_delete(Ptr<PathingSearchRayCast>, u32) -> Ptr<PathingSearchRayCast>
