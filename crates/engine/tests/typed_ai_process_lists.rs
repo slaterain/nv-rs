@@ -417,6 +417,8 @@ fn stand_ins(e: &mut Engine) {
     e.register(0x0056_ac90, logged::<0x3e>);
     e.register(0x008f_eb60, logged::<0x3f>);
     e.register(0x0046_ffb0, logged::<0x06>);
+    // `GetCurrentThreadId` (the import the locks ask).
+    e.register(0x00fd_f1d0, |_, _| ret(0x1234));
     e.mem.set_u32(0x0101_6970, f32::MAX.to_bits());
 }
 
@@ -646,9 +648,13 @@ fn seed_passes(e: &mut Engine, seed: u32, actors: &[u32]) {
     for at in [0x011d_09a4, 0x011d_08fc] {
         e.mem.set_u32(at, r.pick(&[0, 3, 30]));
     }
-    for tag in [0x3c, 0x3d, 0x3e] {
+    for tag in [0x3c, 0x3d] {
         e.mem.set_u32(ANSWERS + 4 * tag, r.pick(&[0, 0, 0, 1]));
     }
+    // The actor's list (`0056ac90`): none, or a list that is empty or holds a word.
+    let list = e.mem.alloc(8);
+    e.mem.set_u32(ANSWERS + 4 * 0x3e, r.pick(&[0, 0, 0, list]));
+    e.mem.set_u32(list, r.pick(&[0, 0x0bad_0000]));
 }
 
 /// The common part of every test here.
@@ -676,8 +682,10 @@ fn process_lists_update_high() {
     )))
     // The process level, the extra list, the package's procedure, the list's empty test, the
     // list node's item and next, the frame time, the integer setting's value, the held-back byte
-    // and the words +0x108 and +0x28: one-load bodies done in place.
+    // and the words +0x108 and +0x28: one-load bodies done in place; the byte clear (`008c8bd0`)
+    // done in place too.
     .ignore_calls(&[
+        0x008c_8bd0,
         0x0043_d4d0,
         0x0052_5420,
         0x004f_8960,
@@ -927,6 +935,7 @@ fn process_lists_movement_pass() {
     .setup(|e, case| {
         let lists = world_at_the_game_lists(e, case.word(0));
         no_nulls(e, lists);
+        with_processes(e, lists);
         vec![0x55, case.word(1), case.word(2), case.word(3)]
     })
     .run()
@@ -952,9 +961,26 @@ fn process_lists_detection_pass() {
         0x0041_81e0,
     ])
     .inputs(&[Input::Of(&SEEDS)])
-    .setup(|e, case| vec![world(e, case.word(0))])
+    .setup(|e, case| {
+        let lists = world(e, case.word(0));
+        with_processes(e, lists);
+        vec![lists]
+    })
     .run()
     .assert_same();
+}
+
+/// Every actor of the two levels with a process: the detection and movement passes ask each one's
+/// process, as the game's actors in the process lists always have one.
+fn with_processes(e: &mut Engine, lists: u32) {
+    let elements = e.mem.u32(lists + 8);
+    for i in 0..8 {
+        let a = e.mem.u32(elements + 4 * i);
+        if a != 0 && e.mem.u32(a + 0x68) == 0 {
+            let process = object(e, 0x300);
+            e.mem.set_u32(a + 0x68, process);
+        }
+    }
 }
 
 /// The new passes' calls, on the translations: some seed reaches each.
@@ -980,6 +1006,9 @@ fn process_lists_passes_reach_their_calls() {
             let mut e = Engine::new_untyped_for_test();
             let lists = world(&mut e, seed);
             give_player_followers(&mut e, lists);
+            if row.1 == 0x0096_c330 {
+                with_processes(&mut e, lists);
+            }
             if row.2 == 0x0096_cc80 {
                 // The byte set on some controller: `0096cc80` is a plain call there.
                 e.register(0x0096_cc80, logged::<0x39>);
