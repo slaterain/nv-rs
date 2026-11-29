@@ -71,6 +71,7 @@ pub mod obstacle_data;
 pub mod obstacle_manager;
 pub mod obstacle_ops;
 pub mod pathfind;
+pub mod pause_control;
 pub mod point;
 pub mod pov;
 pub mod request;
@@ -392,6 +393,10 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006e_b2b0, ray_lookup::ray_path(Ptr, u32, Ptr, Ptr, u32) -> i32),
         entry!(0x006e_bc20, ray_query::get_ray_path(Ptr, u32, Ptr, Ptr, u32) -> i32),
         entry!(0x006e_bbf0, ray_query::get_ray_path_to_navmesh(Ptr, u32, Ptr, Ptr, u32, u8) -> i32),
+        entry!(0x006e_bc70, pause_control::pause(Ptr)),
+        entry!(0x006e_bc90, pause_control::is_paused(Ptr) -> bool),
+        entry!(0x006e_bcb0, pause_control::is_running(Ptr) -> bool),
+        entry!(0x006e_bcd0, pause_control::resume(Ptr)),
         // Pathing locations.
         entry!(0x0044_1110, location::world_space(Ptr<PathingLocation>) -> u32),
         entry!(0x006a_9520, location::is_valid(Ptr<PathingLocation>) -> bool),
