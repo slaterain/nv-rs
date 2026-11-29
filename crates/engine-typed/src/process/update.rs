@@ -17,7 +17,7 @@ use engine_core::x87::{fistp_chop, x87_quiet_bits, x87_store32};
 use engine_core::{args, typed_call, Engine};
 
 /// The profiling scope's enter and leave (`thiscall(scope, id, mode, file, line)` and
-/// `thiscall(scope)`) and the source file's name the exe passes (`ProcessLists.cpp`, line 0x521).
+/// `thiscall(scope)`) and the name of the source file the exe passes (line 0x521).
 const SCOPE_ENTER: u32 = 0x0040_4eb0;
 const SCOPE_LEAVE: u32 = 0x0040_4ee0;
 const SOURCE_FILE: u32 = 0x0108_c11c;

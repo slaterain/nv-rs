@@ -1448,22 +1448,15 @@ fn process_system_time_clock() {
     .assert_same();
 }
 
-#[test]
-fn process_player_first_action() {
-    // No action list, an empty one (its first word 0), an action of a kind and an object.
-    for at in [0x0096_40b0u32, 0x0096_4060] {
-        let diff = if at == 0x0096_40b0 {
-            Diff::new(entry!(
-                0x0096_40b0,
-                update::first_action_object(Ptr<_>) -> u32
-            ))
-        } else {
-            Diff::new(entry!(
-                0x0096_4060,
-                update::first_action_kind(Ptr<_>) -> u32
-            ))
-        };
-        diff.common()
+/// The player's first action: no action list, an empty one (its first word 0), an action of a kind
+/// and an object.
+trait FirstAction {
+    fn first_action_world(self) -> Diff;
+}
+
+impl FirstAction for Diff {
+    fn first_action_world(self) -> Diff {
+        self.common()
             .ignore_calls(&[0x0068_15c0])
             .inputs(&[Input::Of(&[0, 1, 2])])
             .setup(|e, case| {
@@ -1478,9 +1471,25 @@ fn process_player_first_action() {
                 e.mem.set_u32(player + 0x60c, list);
                 vec![player]
             })
-            .run()
-            .assert_same();
     }
+}
+
+#[test]
+fn process_player_first_action() {
+    Diff::new(entry!(
+        0x0096_40b0,
+        update::first_action_object(Ptr<_>) -> u32
+    ))
+    .first_action_world()
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0096_4060,
+        update::first_action_kind(Ptr<_>) -> u32
+    ))
+    .first_action_world()
+    .run()
+    .assert_same();
 }
 
 #[test]

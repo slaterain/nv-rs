@@ -23,7 +23,7 @@ use engine_core::typed::leaf;
 use engine_core::x87::{x87_quiet_bits, x87_store32};
 use engine_core::{args, typed_call, Engine};
 
-/// The profiling scope's enter and leave and the source file the exe names (`ProcessLists.cpp`).
+/// The profiling scope's enter and leave and the name of the source file the exe passes.
 const SCOPE_ENTER: u32 = 0x0040_4eb0;
 const SCOPE_LEAVE: u32 = 0x0040_4ee0;
 const SOURCE_FILE: u32 = 0x0108_c11c;
@@ -866,7 +866,7 @@ pub fn add_to_temp_change_list(e: &mut Engine, this: Ptr, actor: u32) {
 }
 
 // Typed from 008b0520
-/// The test before a level-0 character's package check (`thiscall(actor)`; `Actor.cpp`): false
+/// The test before a level-0 character's package check (`thiscall(actor)`): false
 /// when its slot 0x160 holds; when its process's slot 0x22c names an object, only one of
 /// procedure 5 or 6 (`0041ca90`, in place) whose process's slot 0x280 answers goes on; a process
 /// whose slot 0x5fc holds gets slot 0x5f8 with 0 and false; then true when the 3D node (slot
@@ -905,13 +905,13 @@ pub fn package_check_due(e: &mut Engine, this: Ptr) -> bool {
 }
 
 // Typed from 008c8bd0
-/// Clears the byte at `011e01dd` (no words; `AITaskManager.cpp`), the level-0 update's start.
+/// Clears the byte at `011e01dd` (no words; the AI task manager's), the level-0 update's start.
 pub fn clear_level_0_byte(e: &mut Engine) {
     e.mem.set_u8(LEVEL_0_BYTE, 0);
 }
 
 // Typed from 008c8fd0
-/// A process's byte +0x2c7 (`thiscall(process, byte)`, `RET 4`; `AITaskManager.cpp`).
+/// A process's byte +0x2c7 (`thiscall(process, byte)`, `RET 4`; the AI task manager's).
 pub fn set_package_step(e: &mut Engine, this: Ptr, value: u8) {
     e.mem.set_u8(this.addr().wrapping_add(0x2c7), value);
 }

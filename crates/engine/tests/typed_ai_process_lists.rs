@@ -676,28 +676,35 @@ fn seed_passes(e: &mut Engine, seed: u32, actors: &[u32]) {
 }
 
 /// The common part of every test here.
-fn common(diff: Diff) -> Diff {
-    diff.family(&AI)
-        .family(&leaf::LEAVES)
-        .goes_by_address(&[
-            0x005d_e0f0,
-            0x005b_e5c0,
-            0x0096_8670,
-            0x0042_2700,
-            0x0041_cb10,
-            0x0042_2690,
-            0x0042_2720,
-            0x0069_3d50,
-        ])
-        .max_calls(MAX_CALLS)
+trait Common {
+    fn common(self) -> Diff;
+}
+
+impl Common for Diff {
+    fn common(self) -> Diff {
+        self.family(&AI)
+            .family(&leaf::LEAVES)
+            .goes_by_address(&[
+                0x005d_e0f0,
+                0x005b_e5c0,
+                0x0096_8670,
+                0x0042_2700,
+                0x0041_cb10,
+                0x0042_2690,
+                0x0042_2720,
+                0x0069_3d50,
+            ])
+            .max_calls(MAX_CALLS)
+    }
 }
 
 #[test]
 fn process_lists_update_high() {
-    common(Diff::new(entry!(
+    Diff::new(entry!(
         0x0096_bcd0,
         process_lists::update_high(Ptr<_>, f32, u32)
-    )))
+    ))
+    .common()
     // The process level, the extra list, the package's procedure, the list's empty test, the
     // list node's item and next, the frame time, the integer setting's value, the held-back byte
     // and the words +0x108 and +0x28: one-load bodies done in place; the byte clear (`008c8bd0`)
@@ -731,41 +738,35 @@ fn process_lists_update_high() {
 
 #[test]
 fn process_lists_animation_step_and_update_actors() {
-    common(Diff::new(entry!(
-        0x0096_cca0,
-        process_lists::animation_step(Ptr<_>)
-    )))
-    .ignore_calls(&[0x008d_6f30])
-    .inputs(&[Input::Of(&SEEDS)])
-    .setup(|e, case| vec![world(e, case.word(0))])
-    .run()
-    .assert_same();
-    common(Diff::new(entry!(
-        0x0096_c7c0,
-        process_lists::update_actors(Ptr<_>)
-    )))
-    .inputs(&[Input::Of(&SEEDS)])
-    .setup(|e, case| vec![world(e, case.word(0))])
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x0096_cca0, process_lists::animation_step(Ptr<_>)))
+        .common()
+        .ignore_calls(&[0x008d_6f30])
+        .inputs(&[Input::Of(&SEEDS)])
+        .setup(|e, case| vec![world(e, case.word(0))])
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0096_c7c0, process_lists::update_actors(Ptr<_>)))
+        .common()
+        .inputs(&[Input::Of(&SEEDS)])
+        .setup(|e, case| vec![world(e, case.word(0))])
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn process_lists_visit_level() {
     // The visitor names level 0, 1 or one past the array's (whose start and end read 0).
-    common(Diff::new(entry!(
-        0x0096_bbc0,
-        process_lists::visit_level(Ptr<_>, u32)
-    )))
-    .inputs(&[Input::Of(&SEEDS[..64]), Input::Of(&[0, 1, 2])])
-    .setup(|e, case| {
-        let lists = world(e, case.word(0));
-        let visitor = object(e, 0x10);
-        e.mem.set_u32(visitor + 4, case.word(1));
-        vec![lists, visitor]
-    })
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x0096_bbc0, process_lists::visit_level(Ptr<_>, u32)))
+        .common()
+        .inputs(&[Input::Of(&SEEDS[..64]), Input::Of(&[0, 1, 2])])
+        .setup(|e, case| {
+            let lists = world(e, case.word(0));
+            let visitor = object(e, 0x10);
+            e.mem.set_u32(visitor + 4, case.word(1));
+            vec![lists, visitor]
+        })
+        .run()
+        .assert_same();
 }
 
 /// How many calls the log holds under `tag` (its first word).
@@ -842,45 +843,40 @@ fn world_at_the_game_lists(e: &mut Engine, seed: u32) -> u32 {
 fn process_lists_slot_350_pass_and_task() {
     // The scrap array's count (`0044ddc0`), its element (`006a7ad0`, `00877a30`) and the parent
     // cell (`008d6f30`): one-load bodies done in place.
-    common(Diff::new(entry!(
-        0x0096_cda0,
-        process_lists::update_slot_350(Ptr<_>)
-    )))
-    .ignore_calls(&[0x008d_6f30, 0x0044_ddc0])
-    .inputs(&[Input::Of(&SEEDS)])
-    .setup(|e, case| vec![world(e, case.word(0))])
-    .run()
-    .assert_same();
-    common(Diff::new(entry!(
-        0x0096_cf60,
-        process_lists::slot_350_task(u32, u32)
-    )))
-    .ignore_calls(&[0x006a_7ad0, 0x0087_7a30])
-    .inputs(&[Input::Of(&SEEDS[..32]), Input::Of(&[0, 1, 5])])
-    .setup(|e, case| {
-        let lists = world(e, case.word(0));
-        // The process array's element store as the scrap array (its block at +4).
-        vec![lists + 4, case.word(1)]
-    })
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x0096_cda0, process_lists::update_slot_350(Ptr<_>)))
+        .common()
+        .ignore_calls(&[0x008d_6f30, 0x0044_ddc0])
+        .inputs(&[Input::Of(&SEEDS)])
+        .setup(|e, case| vec![world(e, case.word(0))])
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0096_cf60, process_lists::slot_350_task(u32, u32)))
+        .common()
+        .ignore_calls(&[0x006a_7ad0, 0x0087_7a30])
+        .inputs(&[Input::Of(&SEEDS[..32]), Input::Of(&[0, 1, 5])])
+        .setup(|e, case| {
+            let lists = world(e, case.word(0));
+            // The process array's element store as the scrap array (its block at +4).
+            vec![lists + 4, case.word(1)]
+        })
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn process_lists_ragdoll_pass_and_skip_fade_in() {
-    common(Diff::new(entry!(
-        0x0096_cb50,
-        process_lists::ragdoll_pass(Ptr<_>)
-    )))
-    .ignore_calls(&[0x0096_cc80])
-    .inputs(&[Input::Of(&SEEDS)])
-    .setup(|e, case| vec![world(e, case.word(0))])
-    .run()
-    .assert_same();
-    common(Diff::new(entry!(
+    Diff::new(entry!(0x0096_cb50, process_lists::ragdoll_pass(Ptr<_>)))
+        .common()
+        .ignore_calls(&[0x0096_cc80])
+        .inputs(&[Input::Of(&SEEDS)])
+        .setup(|e, case| vec![world(e, case.word(0))])
+        .run()
+        .assert_same();
+    Diff::new(entry!(
         0x0096_cc80,
         process_lists::set_ragdoll_byte(Ptr<_>, u8)
-    )))
+    ))
+    .common()
     .inputs(&[Input::Of(&[0, 1, 0xff])])
     .setup(|e, case| {
         let controller = e.mem.alloc(0x60);
@@ -888,39 +884,35 @@ fn process_lists_ragdoll_pass_and_skip_fade_in() {
     })
     .run()
     .assert_same();
-    common(Diff::new(entry!(
-        0x0096_cfa0,
-        process_lists::skip_fade_in(Ptr<_>)
-    )))
-    .inputs(&[Input::Of(&SEEDS[..64])])
-    .setup(|e, case| vec![world(e, case.word(0))])
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x0096_cfa0, process_lists::skip_fade_in(Ptr<_>)))
+        .common()
+        .inputs(&[Input::Of(&SEEDS[..64])])
+        .setup(|e, case| vec![world(e, case.word(0))])
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn process_lists_check_player_followers() {
     // The player gets the followers of the seed's first actor that has some.
-    common(Diff::new(entry!(
-        0x0096_d520,
-        process_lists::check_player_followers()
-    )))
-    .ignore_calls(&[
-        0x0093_1850,
-        0x005d_43c0,
-        0x0041_ca90,
-        0x0082_56d0,
-        0x0068_15c0,
-        0x0072_6070,
-    ])
-    .inputs(&[Input::Of(&SEEDS)])
-    .setup(|e, case| {
-        let lists = world(e, case.word(0));
-        give_player_followers(e, lists);
-        vec![]
-    })
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x0096_d520, process_lists::check_player_followers()))
+        .common()
+        .ignore_calls(&[
+            0x0093_1850,
+            0x005d_43c0,
+            0x0041_ca90,
+            0x0082_56d0,
+            0x0068_15c0,
+            0x0072_6070,
+        ])
+        .inputs(&[Input::Of(&SEEDS)])
+        .setup(|e, case| {
+            let lists = world(e, case.word(0));
+            give_player_followers(e, lists);
+            vec![]
+        })
+        .run()
+        .assert_same();
 }
 
 /// Moves the followers extra of the first level-0 actor that has one onto the player.
@@ -940,10 +932,11 @@ fn give_player_followers(e: &mut Engine, lists: u32) {
 #[test]
 fn process_lists_movement_pass() {
     // The time (a 60th of a second, a NaN), the flag, the level (0, 1 and one past the array's).
-    common(Diff::new(entry!(
+    Diff::new(entry!(
         0x0096_db30,
         process_lists::movement_pass(Ptr<_>, f32, u8, u32)
-    )))
+    ))
+    .common()
     .goes_by_address(&[0x007d_f1f0])
     .ignore_calls(&[0x0071_7e50])
     .inputs(&[
@@ -968,27 +961,25 @@ fn process_lists_detection_pass() {
     // The frame time (`0084d030`), the spread's minimum (`0040ebd0`), the base data's test
     // (`0047c850`, always false), the crouch byte (`00493bb0`) and the form's extra data
     // (`004181e0`): done in place.
-    common(Diff::new(entry!(
-        0x0096_c330,
-        process_lists::detection_pass(Ptr<_>)
-    )))
-    .goes_by_address(&[0x0040_fbf0, 0x0040_fba0])
-    .ignore_calls(&[
-        0x0043_d4d0,
-        0x0084_d030,
-        0x0040_ebd0,
-        0x0047_c850,
-        0x0049_3bb0,
-        0x0041_81e0,
-    ])
-    .inputs(&[Input::Of(&SEEDS)])
-    .setup(|e, case| {
-        let lists = world(e, case.word(0));
-        with_processes(e, lists);
-        vec![lists]
-    })
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x0096_c330, process_lists::detection_pass(Ptr<_>)))
+        .common()
+        .goes_by_address(&[0x0040_fbf0, 0x0040_fba0])
+        .ignore_calls(&[
+            0x0043_d4d0,
+            0x0084_d030,
+            0x0040_ebd0,
+            0x0047_c850,
+            0x0049_3bb0,
+            0x0041_81e0,
+        ])
+        .inputs(&[Input::Of(&SEEDS)])
+        .setup(|e, case| {
+            let lists = world(e, case.word(0));
+            with_processes(e, lists);
+            vec![lists]
+        })
+        .run()
+        .assert_same();
 }
 
 /// Every actor of the two levels with a process: the detection and movement passes ask each one's
@@ -1047,19 +1038,18 @@ fn process_lists_passes_reach_their_calls() {
 
 #[test]
 fn process_lists_magic_pass_and_temp_list_followers() {
-    common(Diff::new(entry!(
-        0x0097_84c0,
-        process_lists::update_magic(Ptr<_>)
-    )))
-    .inputs(&[Input::Of(&SEEDS[..64])])
-    .setup(|e, case| vec![world(e, case.word(0))])
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x0097_84c0, process_lists::update_magic(Ptr<_>)))
+        .common()
+        .inputs(&[Input::Of(&SEEDS[..64])])
+        .setup(|e, case| vec![world(e, case.word(0))])
+        .run()
+        .assert_same();
     // The temporary change list holds the level-0 actors that are there (and the first again).
-    common(Diff::new(entry!(
+    Diff::new(entry!(
         0x0096_e9b0,
         process_lists::temp_list_followers(Ptr<_>)
-    )))
+    ))
+    .common()
     .ignore_calls(&[0x0041_ca90, 0x0068_15c0, 0x0072_6070])
     .inputs(&[Input::Of(&SEEDS)])
     .setup(|e, case| {
@@ -1105,10 +1095,11 @@ fn process_lists_temp_list_reaches_its_calls() {
 #[test]
 fn process_lists_level_0_callees() {
     // The package check's test on every level-0 actor (the null one left out).
-    common(Diff::new(entry!(
+    Diff::new(entry!(
         0x008b_0520,
         process_lists::package_check_due(Ptr<_>) -> bool
-    )))
+    ))
+    .common()
     .ignore_calls(&[0x0041_ca90])
     .inputs(&[Input::Of(&SEEDS[..128]), Input::Of(&[0, 1, 2, 3, 5])])
     .setup(|e, case| {
@@ -1124,10 +1115,11 @@ fn process_lists_level_0_callees() {
     .run()
     .assert_same();
     // The temporary change list (holding the first actor or not) and each level-0 actor.
-    common(Diff::new(entry!(
+    Diff::new(entry!(
         0x0096_e870,
         process_lists::add_to_temp_change_list(Ptr<_>, u32)
-    )))
+    ))
+    .common()
     .ignore_calls(&[0x0045_cd60])
     .inputs(&[Input::Of(&SEEDS[..128]), Input::Of(&[0, 1, 2, 3, 5])])
     .setup(|e, case| {
@@ -1137,22 +1129,21 @@ fn process_lists_level_0_callees() {
     })
     .run()
     .assert_same();
-    common(Diff::new(entry!(
-        0x008c_8bd0,
-        process_lists::clear_level_0_byte()
-    )))
-    .inputs(&[Input::Of(&[0, 1, 0xff])])
-    .setup(|e, case| {
-        stand_ins(e);
-        e.mem.set_u8(0x011e_01dd, case.word(0) as u8);
-        vec![]
-    })
-    .run()
-    .assert_same();
-    common(Diff::new(entry!(
+    Diff::new(entry!(0x008c_8bd0, process_lists::clear_level_0_byte()))
+        .common()
+        .inputs(&[Input::Of(&[0, 1, 0xff])])
+        .setup(|e, case| {
+            stand_ins(e);
+            e.mem.set_u8(0x011e_01dd, case.word(0) as u8);
+            vec![]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(
         0x008c_8fd0,
         process_lists::set_package_step(Ptr<_>, u8)
-    )))
+    ))
+    .common()
     .inputs(&[Input::Of(&[0, 1, 0xff])])
     .setup(|e, case| {
         let process = e.mem.alloc(0x300);
@@ -1166,10 +1157,11 @@ fn process_lists_level_0_callees() {
 fn process_lists_remove_excess_dead() {
     // The time (a 60th of a second, a NaN, -1.0: the timer stays positive), processing held back
     // or not, and level 0 as it is or five times over (30 actors: 25 seen lets the byte pick).
-    common(Diff::new(entry!(
+    Diff::new(entry!(
         0x0097_7130,
         process_lists::remove_excess_dead(Ptr<_>, f32)
-    )))
+    ))
+    .common()
     .ignore_calls(&[
         0x0043_d4d0,
         0x0052_5420,
@@ -1257,10 +1249,11 @@ fn close_actors(e: &mut Engine, lists: u32, seed: u32) {
 #[test]
 fn process_lists_close_to_player() {
     // Each level-0 actor inserted (some already in the array).
-    common(Diff::new(entry!(
+    Diff::new(entry!(
         0x0096_e3c0,
         process_lists::insert_close_to_player(Ptr<_>, u32)
-    )))
+    ))
+    .common()
     .goes_by_address(&[0x0040_fbf0, 0x0040_fba0])
     .ignore_calls(&[0x0043_d4d0])
     .inputs(&[Input::Of(&SEEDS[..128]), Input::Of(&[0, 1, 2, 3, 5])])
@@ -1272,10 +1265,11 @@ fn process_lists_close_to_player() {
     })
     .run()
     .assert_same();
-    common(Diff::new(entry!(
+    Diff::new(entry!(
         0x0096_e570,
         process_lists::sort_close_to_player(Ptr<_>)
-    )))
+    ))
+    .common()
     .goes_by_address(&[0x0040_fbf0, 0x0040_fba0])
     .ignore_calls(&[0x0043_d4d0])
     .inputs(&[Input::Of(&SEEDS)])
@@ -1292,10 +1286,11 @@ fn process_lists_close_to_player() {
 fn process_lists_rebuild_close_to_player() {
     // The array emptied (`memset`, in place), then the close level-0 actors inserted into the
     // game's lists and sorted.
-    common(Diff::new(entry!(
+    Diff::new(entry!(
         0x0097_7660,
         process_lists::rebuild_close_to_player(Ptr<_>)
-    )))
+    ))
+    .common()
     .goes_by_address(&[0x0040_fbf0, 0x0040_fba0])
     .ignore_calls(&[0x0043_d4d0, 0x00ec_61c0])
     .inputs(&[Input::Of(&SEEDS)])

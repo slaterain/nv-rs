@@ -31,7 +31,7 @@
 //! - [`process_lists`]: `ProcessLists` (its Xbox PDB source unit): the passes AI threads 1 and 2
 //!   make over the high-process actors each frame: the level-0 update with the followers (and its
 //!   temporary change list, the package check's test, the excess dead and the two
-//!   `AITaskManager.cpp` byte setters), the animation step, the slot-0x350 pass and its task,
+//!   the AI task manager's byte setters), the animation step, the slot-0x350 pass and its task,
 //!   `Actor::Update` for the actors to process, the player's followers check, the movement,
 //!   ragdoll, magic and detection passes, the temporary change list's followers, the fade-in skip,
 //!   a visitor over one level and the actors close to the player's insert, sort and rebuild.
