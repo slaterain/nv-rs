@@ -33,6 +33,8 @@ const VATS_TARGET: u32 = 0x011f_21cc;
 const DEFAULT_DAY: u32 = 0x0101_8f8c;
 /// The C runtime's `__sse2_available`.
 const SSE2_AVAILABLE: u32 = 0x0127_0a6c;
+/// The getters' objects: the actor (0) or its process (1).
+static OBJECTS: [u32; 2] = [0, 1];
 /// The world's seeds.
 const SEEDS: [u32; 128] = seeds();
 
@@ -588,7 +590,8 @@ impl Common for Diff {
             })
     }
     fn on_getter(self, which: u32) -> Diff {
-        self.inputs(&[Input::Of(&SEEDS[..32]), Input::Of(&[which])])
+        let which = &OBJECTS[which as usize..=which as usize];
+        self.inputs(&[Input::Of(&SEEDS[..32]), Input::Of(which)])
             .setup(|e, case| {
                 let w = world(e, case.word(0), false);
                 vec![if case.word(1) == 0 {
