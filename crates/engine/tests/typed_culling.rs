@@ -15,7 +15,7 @@ use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input, Value};
 use engine_core::typed::{MAIN_THREAD, OTHER_THREADS};
-use engine_typed::culling::{self, bound, compound, planes, process, update, visible};
+use engine_typed::culling::{self, bound, compound, particles, planes, process, update, visible};
 use engine_typed::dispatch;
 
 /// Where the test's virtual functions are registered: past `.text`, one per vtable slot.
@@ -2498,6 +2498,342 @@ fn billboard_on_visible() {
             e.mem.set_u32(process + 0xc, cam);
         }
         vec![s.node, process]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- The particle sort: `NiParticles::OnVisible`, `SortParticles` and its quicksort ----
+//
+// The sort's order has to be the exe's exactly: the cases tie depths (repeated positions, a
+// direction with zeros, +0 against -0), give NaN depths (a NaN or signalling NaN coordinate, an
+// infinity times zero, a NaN direction) and sort 0 to 33 particles. The depths compare bit for bit
+// under both control words (NaN payloads aside): positions and directions stay where a float
+// product or sum neither overflows nor leaves the normal range, where the main thread's 24-bit x87
+// arithmetic is plain `f32` arithmetic.
+
+/// The coordinates a particle takes: repeats (depths tie), zeros of both signs, values that round,
+/// a quiet and a signalling NaN and an infinity.
+const PARTICLE_COORDS: [u32; 14] = [
+    ONE,
+    ONE,
+    0,
+    0x8000_0000,
+    0xbf80_0000,
+    TWO,
+    HALF_F,
+    0x4049_0fdb,
+    0xc020_0000,
+    0x447a_0000,
+    0x3dcc_cccd,
+    0x7fc0_0000,
+    0x7fa0_0000,
+    0x7f80_0000,
+];
+
+/// A mixed word from the pattern, the particle and the coordinate.
+fn particle_hash(pattern: u32, i: u32, k: u32) -> u32 {
+    let mut h = pattern.wrapping_mul(0x9e37_79b1)
+        ^ i.wrapping_mul(0x85eb_ca6b)
+        ^ (k + 1).wrapping_mul(0xc2b2_ae35);
+    h ^= h >> 15;
+    h = h.wrapping_mul(0x2c1b_3c6d);
+    h ^ (h >> 12)
+}
+
+/// Coordinate `k` of particle `i` by `pattern`: 0 all at one point, 1 two points alternating, 2 and 3
+/// x rising and falling with `i`, 4 any of [`PARTICLE_COORDS`], 5 the ordinary ones only, 6 every
+/// third particle's coordinates NaN, 7 x among three small integers (many ties).
+fn particle_coordinate(pattern: u32, i: u32, k: u32) -> u32 {
+    let h = particle_hash(pattern, i, k);
+    #[allow(clippy::cast_precision_loss)] // small particle indices
+    let index = i as f32;
+    match pattern {
+        0 => [ONE, TWO, HALF_F][k as usize],
+        1 => [[ONE, TWO, HALF_F], [0xbf80_0000, ONE, TWO]][(i % 2) as usize][k as usize],
+        2 if k == 0 => index.to_bits(),
+        3 if k == 0 => (-index).to_bits(),
+        2 | 3 => [HALF_F, ONE][(i % 2) as usize],
+        4 => PARTICLE_COORDS[(h % 14) as usize],
+        6 if i % 3 == 0 => 0x7fc0_0000,
+        5 | 6 => PARTICLE_COORDS[(h % 11) as usize],
+        _ if k == 0 => [0, ONE, TWO][(h % 3) as usize],
+        _ => PARTICLE_COORDS[(h % 11) as usize],
+    }
+}
+
+/// Particle data (`NiParticlesData`, 0x60 bytes) with `vertices` vertices of which `active` are
+/// active, positioned by `pattern`; its render order and depth arrays made with leftover words when
+/// `arrays` (else none: the sort makes them); the geometry data's bound at +0x10.
+fn particle_data(e: &mut Engine, vertices: u32, active: u32, pattern: u32, arrays: bool) -> u32 {
+    let data = e.mem.alloc(0x60);
+    e.mem.set_u16(data + 8, vertices as u16);
+    for (k, w) in (0u32..).zip([ONE, TWO, MINUS_TEN, HALF_F]) {
+        e.mem.set_u32(data + 0x10 + 4 * k, w);
+    }
+    let positions = e.mem.alloc(12 * vertices.max(1));
+    for i in 0..vertices {
+        for k in 0..3 {
+            let w = particle_coordinate(pattern, i, k);
+            e.mem.set_u32(positions + 12 * i + 4 * k, w);
+        }
+    }
+    e.mem.set_u32(data + 0x20, positions);
+    if arrays {
+        let order = e.mem.alloc(2 * vertices.max(1));
+        let depths = e.mem.alloc(4 * vertices.max(1));
+        for i in 0..vertices {
+            e.mem.set_u16(order + 2 * i, 0xbeef);
+            e.mem.set_u32(depths + 4 * i, 0xdead_0000 | i);
+        }
+        e.mem.set_u32(data + 0x44, order);
+        e.mem.set_u32(data + 0x48, depths);
+    }
+    e.mem.set_u16(data + 0x50, active as u16);
+    data
+}
+
+/// The directions a camera looks along in the cases that don't take the swept floats: an axis, the
+/// negative z axis, a NaN with zeros (every depth NaN or a tie), and a skewed one.
+const DIRECTIONS: [[u32; 3]; 4] = [
+    [ONE, 0, 0],
+    [0, 0, 0xbf80_0000],
+    [0x7fc0_0000, ONE, 0],
+    [0xbf00_0000, 0x3e80_0000, TWO],
+];
+
+/// A camera (0x120 bytes) looking along its direction (+0x68, +0x74, +0x80): direction `choice` of
+/// [`DIRECTIONS`] (from 1), or with 0 the case's floats `at..at + 3` as play has them ([`unit`]).
+fn particle_camera(e: &mut Engine, case: &Case, choice: u32, at: usize) -> u32 {
+    let direction = match choice {
+        0 => [0, 1, 2].map(|k| unit(bits(case, at + k))),
+        n => DIRECTIONS[(n - 1) as usize % 4],
+    };
+    let camera = e.mem.alloc(0x120);
+    for (offset, w) in [0x68, 0x74, 0x80].into_iter().zip(direction) {
+        e.mem.set_u32(camera + offset, w);
+    }
+    camera
+}
+
+#[test]
+fn particles_sort() {
+    // The active count; spare vertices; arrays there or made; the positions; the direction (0: the
+    // swept floats).
+    Diff::new(entry!(0x00a9_6910, particles::sort(Ptr<_>, Ptr<_>)))
+        .common()
+        .allow_nan_payloads()
+        .inputs(&[
+            Input::Of(&[0, 1, 2, 3, 4, 7, 16, 33]),
+            Input::Of(&[0, 3]),
+            Input::Flag,
+            Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7]),
+            Input::Of(&[0, 1, 2, 3, 4]),
+            Input::F32Swept(ONE),
+            Input::F32Swept(HALF_F),
+            Input::F32Swept(0xbf80_0000),
+        ])
+        .max_cases(1300)
+        .setup(|e, case| {
+            stand_ins(e);
+            let active = case.word(0);
+            let vertices = active + case.word(1);
+            let data = particle_data(e, vertices, active, case.word(3), case.word(2) != 0);
+            let camera = particle_camera(e, case, case.word(4), 5);
+            vec![data, camera]
+        })
+        .run()
+        .assert_same();
+}
+
+/// Depths a quicksort meets: ties, +0 against -0, a denormal, infinities, NaNs of both signs.
+const SORT_DEPTHS: [u32; 12] = [
+    ONE,
+    ONE,
+    0,
+    0x8000_0000,
+    TWO,
+    0xbf80_0000,
+    0x7fc0_0000,
+    0x7f80_0000,
+    0xff80_0000,
+    0x0000_0001,
+    HALF_F,
+    0xffc0_0000,
+];
+
+#[test]
+fn particles_quick_sort() {
+    // The particle count; the range (all, the inner part, one entry, empty); the depths (ties only,
+    // two values, rising, falling, any, any but NaN and infinities, NaN every third); the order's
+    // start (the identity, reversed, shuffled: no permutation when 7 divides the count, but every
+    // entry names a depth).
+    Diff::new(entry!(0x00a9_66c0, particles::quick_sort(Ptr<_>, i32, i32)))
+        .common()
+        .inputs(&[
+            Input::Of(&[1, 2, 3, 5, 9, 20]),
+            Input::Of(&[0, 1, 2, 3]),
+            Input::Of(&[0, 1, 2, 3, 4, 5, 6]),
+            Input::Of(&[0, 1, 2]),
+        ])
+        .setup(|e, case| {
+            stand_ins(e);
+            let n = case.word(0);
+            let data = particle_data(e, n, n, 0, true);
+            let (order, depths) = (e.mem.u32(data + 0x44), e.mem.u32(data + 0x48));
+            let pattern = case.word(2);
+            for i in 0..n {
+                let h = particle_hash(pattern, i, 9);
+                #[allow(clippy::cast_precision_loss)] // small particle indices
+                let rising = (i as f32).to_bits();
+                let depth = match pattern {
+                    0 => ONE,
+                    1 => [ONE, TWO][(h % 2) as usize],
+                    2 => rising,
+                    3 => rising ^ 0x8000_0000,
+                    4 => SORT_DEPTHS[(h % 12) as usize],
+                    5 => SORT_DEPTHS[(h % 6) as usize],
+                    _ if i % 3 == 0 => 0x7fc0_0000,
+                    _ => SORT_DEPTHS[(h % 6) as usize],
+                };
+                e.mem.set_u32(depths + 4 * i, depth);
+                let entry = match case.word(3) {
+                    0 => i,
+                    1 => n - 1 - i,
+                    _ => (i * 7 + 3) % n,
+                };
+                e.mem.set_u16(order + 2 * i, entry as u16);
+            }
+            let (left, right) = match case.word(1) {
+                0 => (0, n - 1),
+                1 => (n.min(1), n.saturating_sub(2)),
+                2 => (n / 2, n / 2),
+                _ => (n.min(2), n.min(2).saturating_sub(1)),
+            };
+            vec![data, left, right]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn particles_on_visible() {
+    // The sort's property: none, or its flags (bit 0 and any of bits 5-8 both needed; bit 16 sits past
+    // the 16-bit word and must not count); the active count; the real process or a stand-in, each
+    // with a camera; the positions.
+    Diff::new(entry!(0x00a9_b2a0, particles::on_visible(Ptr<_>, Ptr<_>)))
+        .common()
+        .allow_nan_payloads()
+        .inputs(&[
+            Input::Of(&[
+                0, 0x1_0000, 1, 0x20, 0x21, 0x101, 0x1e1, 0x201, 0x41, 0x1_0001,
+            ]),
+            Input::Of(&[0, 1, 2, 5]),
+            Input::Flag,
+            Input::Of(&[0, 4]),
+        ])
+        .setup(|e, case| {
+            let s = scene(e);
+            let property = if case.word(0) != 0 {
+                let p = e.mem.alloc(0x20);
+                e.mem.set_u32(p + 0x18, case.word(0));
+                p
+            } else {
+                0
+            };
+            let g = s.geometry;
+            e.mem.set_u32(g + 0x9c, property);
+            let active = case.word(1);
+            let data = particle_data(e, active + 1, active, case.word(3), false);
+            e.mem.set_u32(g + 0xb8, data);
+            let process = if case.word(2) != 0 {
+                s.process
+            } else {
+                let p = e.mem.alloc(0xc8);
+                e.mem.set_u32(p, s.stand_in_vt);
+                p
+            };
+            let camera = particle_camera(e, case, 4, 0);
+            e.mem.set_u32(process + 0xc, camera);
+            vec![g, process]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn particles_in_the_walk() {
+    // A node whose empty slot holds a particle object (`OnVisible` 00a9b2a0 in its slot: the walk's
+    // direct arm): the sort's property set or not, its active count, inside the frustum or not, its
+    // positions.
+    Diff::new(entry!(
+        0x00a5_dbe0,
+        visible::node_on_visible(Ptr<_>, Ptr<_>)
+    ))
+    .common()
+    .allow_nan_payloads()
+    .inputs(&[
+        Input::Flag,
+        Input::Of(&[0, 1, 3, 6]),
+        Input::Flag,
+        Input::Of(&[1, 4, 7]),
+    ])
+    .setup(|e, case| {
+        let s = scene(e);
+        let particle_vt = vtable(e, &[(0xd4, 0x00a9_b2a0)]);
+        let centre = if case.word(2) != 0 { 0 } else { 0x41f0_0000 };
+        let b = bound_of(e, centre, 0, 0, ONE);
+        let p = object(e, 0xc8, particle_vt, b, 0);
+        e.mem.set_u32(p + 0x18, s.node);
+        if case.word(0) != 0 {
+            let property = e.mem.alloc(0x20);
+            e.mem.set_u32(property + 0x18, 0x41);
+            e.mem.set_u32(p + 0x9c, property);
+        }
+        let active = case.word(1);
+        let data = particle_data(e, active, active, case.word(3), false);
+        e.mem.set_u32(p + 0xb8, data);
+        let slots = e.mem.u32(s.node + 0xa0);
+        e.mem.set_u32(slots + 8, p);
+        let camera = particle_camera(e, case, 3, 0);
+        e.mem.set_u32(s.process + 0xc, camera);
+        vec![s.node, s.process]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn bound_equal() {
+    // A bound's four floats (the base, 1, the base negated, 2) against the same with component `k` (4:
+    // none) changed: kept, the other zero or the next float, a NaN, negated.
+    Diff::new(entry!(
+        0x00a9_2660,
+        update::bound_equal(Ptr<_>, Ptr<_>) -> bool
+    ))
+    .common()
+    .inputs(&[
+        Input::F32,
+        Input::Of(&[0, 1, 2, 3, 4]),
+        Input::Of(&[0, 1, 2, 3]),
+    ])
+    .setup(|e, case| {
+        stand_ins(e);
+        let base = bits(case, 0);
+        let words = [base, ONE, base ^ 0x8000_0000, TWO];
+        let a = bound_of(e, words[0], words[1], words[2], words[3]);
+        let mut changed = words;
+        if let Some(w) = changed.get_mut(case.word(1) as usize) {
+            *w = match case.word(2) {
+                0 => *w,
+                1 if *w & 0x7fff_ffff == 0 => *w ^ 0x8000_0000,
+                1 => w.wrapping_add(1),
+                2 => 0x7fc0_0000,
+                _ => *w ^ 0x8000_0000,
+            };
+        }
+        let b = bound_of(e, changed[0], changed[1], changed[2], changed[3]);
+        vec![a, b]
     })
     .run()
     .assert_same();

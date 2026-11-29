@@ -2067,7 +2067,7 @@ fn renderer_color_applies(e: &mut Engine) -> bool {
 /// The field of view the draw routines pass to `SetCameraFOV`.
 fn camera_fov(e: &mut Engine) -> f32 {
     let player = player(e);
-    fn_00874900(e, Ptr::new(player))
+    e.call(0x0087_4900, &args![player]).f32()
 }
 
 /// `SetCameraFOV(root, fov, 0, 0, 0)` then `00b54000(fov)`.
@@ -2738,7 +2738,7 @@ pub fn fn_008746d0(e: &mut Engine, this: Ptr, _unused_0: u32) {
             e.call(0x00b9_8380, &args![0u32, 1u32]);
         } else {
             let borrowed = e.call(0x004e_bbc0, &args![water, 4u32]).u32();
-            let texture = fn_008748d0(e, Ptr::new(borrowed));
+            let texture = e.call(0x0087_48d0, &args![borrowed]).u32();
             e.call(0x00b6_b790, &args![]);
             e.vcall(decal, 0xb4, &args![color]);
             e.vcall(decal, 0xb0, &args![0x011f_4998u32]);
@@ -2748,10 +2748,10 @@ pub fn fn_008746d0(e: &mut Engine, this: Ptr, _unused_0: u32) {
         let saved_flag = node_flag(e, node);
         e.call(SET_NODE_FLAG, &args![node, 0u32]);
         let player_value = player(e);
-        let fov = fn_00874900(e, Ptr::new(player_value));
+        let fov = e.call(0x0087_4900, &args![player_value]).f32();
         e.call(SET_CAMERA_FOV, &args![root, fov, 0u32, 0u32, 0u32]);
         let player_value = player(e);
-        let fov = fn_00874900(e, Ptr::new(player_value));
+        let fov = e.call(0x0087_4900, &args![player_value]).f32();
         e.call(0x00b5_4000, &args![fov]);
         let accumulator = pointer_get(e, this.addr() + 0x90);
         e.call(0x004a_0fd0, &args![target, accumulator]);
@@ -2837,7 +2837,7 @@ pub fn fn_008749b0(e: &mut Engine, _this: Ptr) -> u8 {
         let interface = e.call(GET_INTERFACE_OBJECT, &args![]).u32();
         if e.call(0x0055_85e0, &args![interface]).u32() != 0 {
             let interface = e.call(GET_INTERFACE_OBJECT, &args![]).u32();
-            if fn_00874aa0(e, Ptr::new(interface)) != 0 {
+            if e.call(0x0087_4aa0, &args![interface]).u8() != 0 {
                 let target = pointer_get(e, FIRST_PERSON_TARGET_POINTER);
                 let interface = e.call(GET_INTERFACE_OBJECT, &args![]).u32();
                 e.call(
@@ -3358,7 +3358,7 @@ pub fn fn_00875110(
             let camera = pointer_get(e, this_addr + 0xa0);
             let accumulator = pointer_get(e, this_addr + MAIN_FIRST_PERSON_ACCUM);
             e.call(0x00b6_4570, &args![accumulator, camera, target_texture]);
-            fn_00874b50(e, this, target_texture, 0, 0);
+            e.call(0x0087_4b50, &args![this, target_texture, 0u32, 0u32]);
             e.call(PROFILE_SCOPE_DTOR, &args![guard_b]);
         }
 
@@ -3921,7 +3921,7 @@ pub fn fn_00876850(
     e.call(0x00b5_40b0, &args![]);
     e.call(0x00b4_f510, &args![]);
     let borrowed = e.call(0x004e_bbc0, &args![water, 4u32]).u32();
-    fn_00876a00(e, Ptr::new(borrowed));
+    e.call(0x0087_6a00, &args![borrowed]);
     if e.global::<u8>(0x011f_9440) != 0 {
         e.call(0x00ba_d4a0, &args![]);
     }

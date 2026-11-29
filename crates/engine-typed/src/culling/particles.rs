@@ -63,9 +63,10 @@ pub fn on_visible(e: &mut Engine, this: Ptr<NiGeometry>, process: Ptr<NiCullingP
     );
 }
 
-/// `count` elements of `size` bytes from the memory manager (the product wraps as the exe's).
+/// `count` elements of `size` bytes from the memory manager (`count` is a 16-bit count and `size`
+/// at most 4: the product never overflows).
 fn allocate(e: &mut Engine, count: u32, size: u32) -> u32 {
-    let bytes = count.checked_mul(size).unwrap_or(u32::MAX);
+    let bytes = count.wrapping_mul(size);
     e.call(ALLOCATE, &args![MEMORY_MANAGER, bytes]).u32()
 }
 

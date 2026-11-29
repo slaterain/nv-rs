@@ -11,7 +11,7 @@
 //! translation has them.
 
 use super::FAMILY;
-use super::{frame, shadows};
+use super::{frame, overlay, pass, shadows};
 use engine_core::ptr::Ptr;
 use engine_core::stage_time::{self, Column};
 use engine_core::typed::leaf;
@@ -78,6 +78,15 @@ fn world_word(e: &Engine) -> u32 {
 fn both_threads(e: &mut Engine, stage: u32) {
     e.call(MT_SET_THREAD_STAGE, &args![MT_SYSTEM, 0u32, stage]);
     e.call(MT_ADVANCE_THREAD_STAGE, &args![MT_SYSTEM, 1u32, stage]);
+}
+
+/// `00874b50(main, frame, byte_flag, slot)`: the frame's texture group made current in `slot`.
+fn texture_group(e: &mut Engine, this: Ptr, frame: u32, byte_flag: u8, slot: u32) {
+    typed_call!(
+        FAMILY,
+        0x0087_4b50,
+        overlay::texture_group(e, this, frame, u32::from(byte_flag), slot)
+    );
 }
 
 /// `body` timed into the step `column` (off, one load).
@@ -244,15 +253,19 @@ pub fn world_frame(e: &mut Engine, this: Ptr, target: u32, skip_world: u8) {
     typed_call!(FAMILY, 0x0087_2ad0, frame_begin(e, this));
     let accumulator = typed_call!(FAMILY, 0x0087_2b00, camera_setup(e, this));
     typed_call!(FAMILY, 0x0087_27d0, water_stages(e, this));
-    let accumulator_flag = e.call(0x0087_49b0, &args![this]).u8();
+    let accumulator_flag = typed_call!(FAMILY, 0x0087_49b0, overlay::overlay_target(e, this));
     typed_call!(FAMILY, 0x0087_1290, shadows::prepare(e, this));
     let frame = typed_call!(
         FAMILY,
         0x0087_2f50,
         frame::frame_target(e, this, renderer, target, 0, byte_flag)
     );
-    e.call(0x0087_4ac0, &args![this, accumulator_flag]);
-    e.call(0x0087_4b50, &args![this, frame, byte_flag, 5u32]);
+    typed_call!(
+        FAMILY,
+        0x0087_4ac0,
+        overlay::overlay_draws(e, this, u32::from(accumulator_flag))
+    );
+    texture_group(e, this, frame, byte_flag, 5);
     let draw_world = world_draw_enabled(e, flag_a != 0, skip_world);
 
     // The accumulator's owner flag is saved and forced on while the world is set up.
@@ -291,15 +304,17 @@ pub fn world_frame(e: &mut Engine, this: Ptr, target: u32, skip_world: u8) {
         }
     }
 
-    e.call(
+    typed_call!(
+        FAMILY,
         0x0087_3200,
-        &args![
+        pass::world_pass(
+            e,
             this,
             accumulator,
             u32::from(draw_world),
-            0u32,
+            0,
             accumulator_flag
-        ],
+        )
     );
     // Port-added: the world is drawn (`engine_core::world_drawn`, as the translation notes it).
     engine_core::world_drawn::world_drawn(e);
@@ -309,9 +324,11 @@ pub fn world_frame(e: &mut Engine, this: Ptr, target: u32, skip_world: u8) {
     }
 
     let water_group = e.call(0x004e_bbc0, &args![image_space, 4u32]).u32();
-    // `00871220`: the group's float +0x70 above the `double` zero.
-    let water_active =
-        f64::from(e.mem.f32(water_group.wrapping_add(0x70))) > e.global::<f64>(0x0101_2060);
+    let water_active = typed_call!(
+        FAMILY,
+        0x0087_1220,
+        pass::group_active(e, Ptr::new(water_group))
+    );
     let bit_nine = e.call(0x00b8_b390, &args![image_space, 9u32]).bool();
     let reference_marker = bit_nine && world_word(e) == 0 && setting_byte(e, 0x011d_eadc) != 0;
 
@@ -319,10 +336,14 @@ pub fn world_frame(e: &mut Engine, this: Ptr, target: u32, skip_world: u8) {
     if water_active && draw_world {
         water_drawn = true;
         timed(Column::FirstPersonNode, || {
-            e.call(0x0087_46d0, &args![this, frame])
+            typed_call!(
+                FAMILY,
+                0x0087_46d0,
+                overlay::first_person_node(e, this, frame)
+            )
         });
         timed(Column::Targets, || {
-            e.call(0x0087_4b50, &args![this, frame, byte_flag, 0u32])
+            texture_group(e, this, frame, byte_flag, 0)
         });
     }
     if e.call(0x005b_9b00, &args![]).bool() {
@@ -341,7 +362,11 @@ pub fn world_frame(e: &mut Engine, this: Ptr, target: u32, skip_world: u8) {
                 leaf::word_at_0(e, this.addr().wrapping_add(MAIN_WORLD_ACCUM))
             );
             timed(Column::RefractionNormals, || {
-                e.call(0x0087_4920, &args![this, accumulator_slot, frame])
+                typed_call!(
+                    FAMILY,
+                    0x0087_4920,
+                    overlay::refraction_normals(e, this, accumulator_slot, frame)
+                )
             });
         }
     }
@@ -351,7 +376,7 @@ pub fn world_frame(e: &mut Engine, this: Ptr, target: u32, skip_world: u8) {
             e.call(0x0087_4c10, &args![this])
         });
         timed(Column::Targets, || {
-            e.call(0x0087_4b50, &args![this, frame, byte_flag, 0u32])
+            texture_group(e, this, frame, byte_flag, 0)
         });
         if !water_drawn {
             e.call(MT_ADVANCE_THREAD_STAGE, &args![MT_SYSTEM, 1u32, 0x16u32]);
@@ -373,7 +398,11 @@ pub fn world_frame(e: &mut Engine, this: Ptr, target: u32, skip_world: u8) {
             leaf::word_at_0(e, this.addr().wrapping_add(MAIN_WORLD_ACCUM))
         );
         timed(Column::WaterPass, || {
-            e.call(0x0087_5e40, &args![this, accumulator_slot, frame])
+            typed_call!(
+                FAMILY,
+                0x0087_5e40,
+                overlay::water_pass(e, this, accumulator_slot, frame)
+            )
         });
     }
 
@@ -388,29 +417,25 @@ pub fn world_frame(e: &mut Engine, this: Ptr, target: u32, skip_world: u8) {
                 &args![this, byte_flag, frame, renderer, target],
             )
         });
-        let held = typed_call!(
-            leaf::FAMILY,
-            0x0055_9450,
-            leaf::word_at_0(e, 0x011c_7810u32)
-        );
-        let held_set = held != 0 && {
-            let object = typed_call!(
-                leaf::FAMILY,
-                0x0055_9450,
-                leaf::word_at_0(e, 0x011c_7810u32)
-            );
-            e.call(0x0045_3470, &args![object]).u32() != 0
-        };
+        let held_set = typed_call!(FAMILY, 0x0087_1260, pass::held_7810_set(e));
         if (held_set || e.call(0x005b_ac20, &args![]).bool())
             && !e.call(0x0070_5a00, &args![]).bool()
         {
             timed(Column::InterfaceEnd, || {
-                e.call(0x0087_6a20, &args![this, renderer])
+                typed_call!(
+                    FAMILY,
+                    0x0087_6a20,
+                    overlay::interface_end(e, this, renderer)
+                )
             });
         }
     } else if target != 0 {
         timed(Column::InterfaceTarget, || {
-            e.call(0x0087_6830, &args![this, byte_flag, target])
+            typed_call!(
+                FAMILY,
+                0x0087_6830,
+                overlay::interface_target(e, this, u32::from(byte_flag), target)
+            )
         });
     }
 

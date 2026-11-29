@@ -20,10 +20,10 @@ const MAIN_FIRST_PERSON_ACCUM: u32 = 0x8c;
 const MAIN_SECOND_ACCUM: u32 = 0x94;
 /// The player (`011dea3c`), the world (`011dea10`), the root `NiPointer` (`011deb7c`), the image-space
 /// manager (`011f91ac`), the shadow scene node table (`011f91c8`), the threads setting (`011c3ea4`).
-const PLAYER: u32 = 0x011d_ea3c;
+pub(super) const PLAYER: u32 = 0x011d_ea3c;
 const WORLD: u32 = 0x011d_ea10;
 const ROOT: u32 = 0x011d_eb7c;
-const IMAGE_SPACE: u32 = 0x011f_91ac;
+pub(super) const IMAGE_SPACE: u32 = 0x011f_91ac;
 const SCENE_NODE_TABLE: u32 = 0x011f_91c8;
 const SETTING_THREADS: u32 = 0x011c_3ea4;
 /// The sorted accumulation's switch (`011f94b4`), the camera motion test's (`011f94a9`).
@@ -40,11 +40,11 @@ const DOUBLE_ZERO: u32 = 0x0101_2060;
 /// (`AddAccumTask` `00ba3390`).
 const PLAYER_NODE: u32 = 0x0095_0bb0;
 const IMAGE_SPACE_GROUP: u32 = 0x004e_bbc0;
-const SET_ACCUMULATOR: u32 = 0x004a_0fd0;
-const PROFILE_SCOPE: u32 = 0x0040_4eb0;
-const PROFILE_SCOPE_END: u32 = 0x0040_4ee0;
+pub(super) const SET_ACCUMULATOR: u32 = 0x004a_0fd0;
+pub(super) const PROFILE_SCOPE: u32 = 0x0040_4eb0;
+pub(super) const PROFILE_SCOPE_END: u32 = 0x0040_4ee0;
 const PROFILE_SCOPE_CLOSE: u32 = 0x0040_4f70;
-const ACCUMULATE_SCENE: u32 = 0x00b6_bee0;
+pub(super) const ACCUMULATE_SCENE: u32 = 0x00b6_bee0;
 const ACCUMULATE_SCENE_LIST: u32 = 0x00b6_bfc0;
 const LIST_CTOR: u32 = 0x0048_f200;
 const LIST_PUSH: u32 = 0x004e_d8c0;
@@ -55,11 +55,11 @@ const MT_SET_THREAD_STAGE: u32 = 0x00ba_30f0;
 const MT_ADVANCE_THREAD_STAGE: u32 = 0x00ba_3130;
 const ADD_ACCUM_TASK: u32 = 0x00ba_3390;
 /// The profiler scope's source file name.
-const SOURCE_FILE_NAME: u32 = 0x0108_29c4;
+pub(super) const SOURCE_FILE_NAME: u32 = 0x0108_29c4;
 
 /// The scene target of an object (`008d80e0`): its word +0xb4.
 #[inline(always)]
-fn scene_target(e: &Engine, object: u32) -> u32 {
+pub(super) fn scene_target(e: &Engine, object: u32) -> u32 {
     e.mem.u32(object.wrapping_add(0xb4))
 }
 
@@ -71,13 +71,13 @@ fn scene_node(e: &Engine, index: u32) -> u32 {
 }
 
 /// The player's 3D (`00950bb0(player, n)`).
-fn player_node(e: &mut Engine, n: u32) -> u32 {
+pub(super) fn player_node(e: &mut Engine, n: u32) -> u32 {
     let player = e.mem.u32(PLAYER);
     e.call(PLAYER_NODE, &args![player, n]).u32()
 }
 
 /// The `NiPointer` at `slot` (`00559450`).
-fn held(e: &mut Engine, slot: u32) -> u32 {
+pub(super) fn held(e: &mut Engine, slot: u32) -> u32 {
     typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, slot))
 }
 
