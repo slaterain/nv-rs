@@ -6277,7 +6277,8 @@ fn xf_list_count(e: &mut Engine, a: &[u32]) -> Ret {
 }
 
 /// What the loader, `InitItem` and the save writer call by address in other units and the list's
-/// other part files: each a stand-in that counts and answers its first word.
+/// other part files: each a stand-in that counts and answers its first word. The navmesh portal's
+/// constructor (`00692870`, a pathing member) runs for real: it fills the loader's stack portal.
 const XF_NOTED: &[u32] = &[
     0x0047_26f0,
     0x0089_1170,
@@ -6293,7 +6294,6 @@ const XF_NOTED: &[u32] = &[
     0x0058_9450,
     0x0068_0890,
     0x0043_8f50,
-    0x0069_2870,
     0x00c3_35d0,
     0x0067_c690,
     0x0043_a4e0,
