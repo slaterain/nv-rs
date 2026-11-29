@@ -202,6 +202,17 @@ macro_rules! slots {
     };
 }
 
+/// A shared set-up applied to a Diff in its own statement (so the statement still reaches `.run()`).
+trait Pass {
+    fn pass(self, setup: fn(Diff) -> Diff) -> Diff;
+}
+
+impl Pass for Diff {
+    fn pass(self, setup: fn(Diff) -> Diff) -> Diff {
+        setup(self)
+    }
+}
+
 trait Common {
     fn common(self) -> Diff;
 }
@@ -941,15 +952,14 @@ fn sound_reference(e: &mut Engine, which: u32) -> u32 {
 
 #[test]
 fn game_update_tes_passes() {
-    tes_pass(Diff::new(entry!(0x0045_5640, cells::run_animations(u32))))
+    Diff::new(entry!(0x0045_5640, cells::run_animations(u32)))
+        .pass(tes_pass)
         .run()
         .assert_same();
-    tes_pass(Diff::new(entry!(
-        0x0045_5690,
-        cells::update_ref_sounds_pass(u32)
-    )))
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x0045_5690, cells::update_ref_sounds_pass(u32)))
+        .pass(tes_pass)
+        .run()
+        .assert_same();
     Diff::new(entry!(0x0045_5680, cells::clear_animation_count()))
         .common()
         .inputs(&[Input::Word])
@@ -964,18 +974,18 @@ fn game_update_tes_passes() {
 
 #[test]
 fn game_update_grid_passes() {
-    grid_pass(Diff::new(entry!(0x004b_aba0, cells::grid_animations(u32))))
+    Diff::new(entry!(0x004b_aba0, cells::grid_animations(u32)))
+        .pass(grid_pass)
         .run()
         .assert_same();
-    grid_pass(Diff::new(entry!(0x004b_ac20, cells::grid_ref_sounds(u32))))
+    Diff::new(entry!(0x004b_ac20, cells::grid_ref_sounds(u32)))
+        .pass(grid_pass)
         .run()
         .assert_same();
-    grid_pass(Diff::new(entry!(
-        0x004b_aab0,
-        cells::grid_node_updates(u32)
-    )))
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x004b_aab0, cells::grid_node_updates(u32)))
+        .pass(grid_pass)
+        .run()
+        .assert_same();
     Diff::new(entry!(0x004b_a9a0, cells::grid_managed_nodes(u32, f32)))
         .common()
         .translation_calls_plainly(GRID_GET)
@@ -1015,16 +1025,16 @@ fn game_update_grid_passes() {
 
 #[test]
 fn game_update_cell_passes() {
-    cell_pass(Diff::new(entry!(0x0055_3820, cells::cell_animations(u32))))
+    Diff::new(entry!(0x0055_3820, cells::cell_animations(u32)))
+        .pass(cell_pass)
         .run()
         .assert_same();
-    cell_pass(Diff::new(entry!(
-        0x0055_38e0,
-        cells::cell_update_ref_sounds(u32)
-    )))
-    .run()
-    .assert_same();
-    cell_pass(Diff::new(entry!(0x0055_2840, cells::cell_node_update(u32))))
+    Diff::new(entry!(0x0055_38e0, cells::cell_update_ref_sounds(u32)))
+        .pass(cell_pass)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0055_2840, cells::cell_node_update(u32)))
+        .pass(cell_pass)
         .run()
         .assert_same();
     Diff::new(entry!(0x0045_0ff0, cells::cell_is_loaded(u32) -> bool))
@@ -1038,10 +1048,12 @@ fn game_update_cell_passes() {
         })
         .run()
         .assert_same();
-    lock_pass(Diff::new(entry!(0x0054_1ac0, cells::cell_lock_enter(u32))))
+    Diff::new(entry!(0x0054_1ac0, cells::cell_lock_enter(u32)))
+        .pass(lock_pass)
         .run()
         .assert_same();
-    lock_pass(Diff::new(entry!(0x0054_1ae0, cells::cell_lock_leave(u32))))
+    Diff::new(entry!(0x0054_1ae0, cells::cell_lock_leave(u32)))
+        .pass(lock_pass)
         .run()
         .assert_same();
 }
@@ -1133,28 +1145,26 @@ fn quadrants_scene(e: &mut Engine, grids: u32, shape: u32) -> u32 {
 
 #[test]
 fn game_update_quadrant_marking() {
-    quadrants_pass(Diff::new(entry!(
-        0x0045_c780,
-        cells::mark_quadrants_first(u32)
-    )))
-    .run()
-    .assert_same();
-    quadrants_pass(Diff::new(entry!(
-        0x0045_c840,
-        cells::mark_quadrants_second(u32)
-    )))
-    .run()
-    .assert_same();
-    mark_cell_pass(Diff::new(entry!(
+    Diff::new(entry!(0x0045_c780, cells::mark_quadrants_first(u32)))
+        .pass(quadrants_pass)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0045_c840, cells::mark_quadrants_second(u32)))
+        .pass(quadrants_pass)
+        .run()
+        .assert_same();
+    Diff::new(entry!(
         0x0045_c8d0,
         cells::mark_cell_first(u32, u32, u32, u8)
-    )))
+    ))
+    .pass(mark_cell_pass)
     .run()
     .assert_same();
-    mark_cell_pass(Diff::new(entry!(
+    Diff::new(entry!(
         0x0045_c9e0,
         cells::mark_cell_second(u32, u32, u32, u8)
-    )))
+    ))
+    .pass(mark_cell_pass)
     .run()
     .assert_same();
     Diff::new(entry!(0x0045_c9a0, cells::quadrant_node(u32, u32) -> u32))
