@@ -167,6 +167,9 @@ macro_rules! put_renamed {
     (payload, surfaces, $x:expr, $out:ident, $names:ident) => {
         $names.put_handles($x, $out)
     };
+    (payload, packets, $x:expr, $out:ident, $names:ident) => {
+        $names.put_packets($x, $out)
+    };
     ($kind:tt, $n:ident, $x:expr, $out:ident, $names:ident) => {
         put_field!($kind, $x, $out)
     };
@@ -492,6 +495,13 @@ commands! {
     /// register count and the registers as `SetConstants` takes them (the registers that follow
     /// the camera, the sun and the lamps). `check` as [`Cmd::DrawItem`]'s.
     DrawPatched { device: Handle, id: u32, check: u32, patches: payload },
+
+    // A native section's packets (`crate::native`, the Direct3D 9 removal's stage 1): the world draw
+    // recorded without the device model, its draws and the state they changed, handed over at once.
+    // Added after every other command, so a file written before it still reads
+    // ([`crate::wire::PATCHED_LIST_HASH`]).
+
+    Packets { device: Handle, packets: payload },
 }
 
 impl Cmd<Data<'_>> {
@@ -592,6 +602,9 @@ impl Cmd<Data<'_>> {
             Cmd::DrawPatched { patches, .. } => {
                 crate::kept::patches_check(&patches.bytes()).map_err(|why| format!("{name}: {why}"))
             }
+            Cmd::Packets { packets, .. } => crate::native::entries(&packets.bytes())
+                .find_map(Result::err)
+                .map_or(Ok(()), |bad| Err(format!("{name}: a packet that cannot be read at byte {}", bad.at))),
             _ => Ok(()),
         }
     }

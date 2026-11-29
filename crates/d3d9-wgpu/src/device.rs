@@ -11,6 +11,7 @@
 //! state ([`Device::draw_packet`]) and the executor draws it ([`Device::execute_draw`]).
 
 mod packet;
+mod native;
 mod store;
 
 use crate::answers::QueryAnswers;
@@ -1399,6 +1400,9 @@ pub struct Device {
     /// Each draw's digest of what it gave wgpu ([`Device::record_draw_digests`], tests and the
     /// replay example; none in play).
     draw_digests: Option<Vec<u64>>,
+    /// Whether a digest names where its register blocks lie in the ring as well as their bytes
+    /// ([`Device::set_digest_places`]).
+    digest_places: bool,
     binds: PassBinds,
     /// The driver's compiled pipelines kept between runs ([`cache`]), where the backend has them.
     pipeline_cache: Option<cache::PipelineCacheFile>,
@@ -2293,6 +2297,7 @@ impl Device {
             vertex_links: Map::default(),
             draw_records: std::env::var("NV_WGPU_DRAW_RECORDS").map_or(true, |v| v.trim() != "0"),
             draw_digests: None,
+            digest_places: true,
             binds: PassBinds::default(),
             made_on_draws: 0,
             list_offers: 0,
@@ -3403,17 +3408,20 @@ impl Device {
             self.warn("a render target without a counterpart");
         }
         if index == 0 {
-            // SetRenderTarget(0) sets the viewport and scissor to the whole target.
+            // SetRenderTarget(0) sets the viewport and scissor to the whole target: the device's rule,
+            // so the native block's too (a section's context forgets what it sent of them).
             if let Some(s) = &s {
-                self.st.viewport = Viewport {
-                    x: 0,
-                    y: 0,
-                    w: s.width,
-                    h: s.height,
-                    min_z: 0.0,
-                    max_z: 1.0,
-                };
-                self.st.scissor = [0, 0, s.width as i32, s.height as i32];
+                for b in [&mut self.st, &mut self.native] {
+                    b.viewport = Viewport {
+                        x: 0,
+                        y: 0,
+                        w: s.width,
+                        h: s.height,
+                        min_z: 0.0,
+                        max_z: 1.0,
+                    };
+                    b.scissor = [0, 0, s.width as i32, s.height as i32];
+                }
             }
         }
         // The same target again (the viewport and scissor reset above, as Direct3D 9 does) changes
@@ -3786,6 +3794,15 @@ impl Device {
     /// handles, offsets and strides), viewport, scissor, stencil reference, blend factor, the
     /// sun shadows' switch and its own arguments ([`Device::take_draw_digests`]). For tests and
     /// the replay example: nothing is noted in play.
+    /// Whether the digests ([`Device::record_draw_digests`]) name where each draw's register blocks lie
+    /// in the ring (on unless turned off) or only the bytes it reads there: a native section's
+    /// draws make their blocks' headers again at other draws than the same draws as commands (a
+    /// state set and set back between two draws reaches the native block as no change), so the two
+    /// are compared by the bytes.
+    pub fn set_digest_places(&mut self, on: bool) {
+        self.digest_places = on;
+    }
+
     pub fn record_draw_digests(&mut self, on: bool) {
         self.draw_digests = on.then(Vec::new);
         self.emitted_digests = on.then(Vec::new);
@@ -5907,10 +5924,25 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
     }
 
     /// A draw of the Direct3D 9 stream (`DrawPrimitive`, `DrawIndexedPrimitive`, with `up` the
-    /// vertices and stride of `DrawPrimitiveUP`): its packet built from the state
-    /// ([`Device::draw_packet`]) and drawn by the executor ([`Device::execute_draw`]).
+    /// vertices and stride of `DrawPrimitiveUP`), from the Direct3D 9 side's state block.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn draw(
+        &mut self,
+        kind: u32,
+        indexed: bool,
+        base_vertex: i32,
+        start: u32,
+        count: u32,
+        up: Option<(&[u8], u32)>,
+    ) {
+        debug_assert!(!self.on_native);
+        self.draw_from_block(kind, indexed, base_vertex, start, count, up);
+    }
+
+    /// A draw of the block [`Device::b`] names: its packet built from it
+    /// ([`Device::draw_packet`]) and drawn by the executor ([`Device::execute_draw`]).
+    #[allow(clippy::too_many_arguments)]
+    fn draw_from_block(
         &mut self,
         kind: u32,
         indexed: bool,
@@ -5931,8 +5963,9 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
         }
     }
 
-    /// The Direct3D 9 side of a draw: its [`DrawPacket`] from the state (`up_stride`: the stride
-    /// of `DrawPrimitiveUP`'s vertices). None for a draw that is skipped: a primitive type not
+    /// A draw's [`DrawPacket`] from the state block [`Device::b`] names (the Direct3D 9 side's, or
+    /// the native one while a section's packets are carried out; `up_stride`: the stride of a draw
+    /// from memory's vertices). None for a draw that is skipped: a primitive type not
     /// provided, or no record ([`Device::draw_resolved`]).
     fn draw_packet(
         &mut self,
@@ -6656,7 +6689,9 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
                     }
                     None => self.blocks,
                 };
-            places.hash(&mut h);
+            if self.digest_places {
+                places.hash(&mut h);
+            }
             for (k, &at) in places.iter().enumerate() {
                 let len = match k {
                     0 | 1 => wgsl::REGS_C_OFFSET as usize,

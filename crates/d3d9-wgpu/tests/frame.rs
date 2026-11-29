@@ -76,7 +76,9 @@ static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// surface of the same, a pass-through vertex shader (`mov oPos, v0`: positions in clip space)
 /// and a pixel shader writing `c0`.
 struct Gpu {
-    b: WgpuBackend,
+    /// The backend, behind a transcoder that turns the draws and their sets into a native section's
+    /// packets with `NV_WGPU_FRAME_NATIVE=1` (every test then draws through stage 1's native path).
+    b: d3d9_stream::native::Transcoder<WgpuBackend>,
     next: u32,
     /// Every command run, as `NV_D3D9_RECORD` writes them ([`Gpu::recording`]).
     rec: Option<Vec<u8>>,
@@ -169,12 +171,20 @@ impl Gpu {
             r
         });
         b.execute(create);
+        let mut b = if std::env::var_os("NV_WGPU_FRAME_NATIVE").is_some_and(|v| v == "1") {
+            let mut t = d3d9_stream::native::Transcoder::new(b);
+            t.each_draw = true;
+            t.device = DEVICE;
+            t
+        } else {
+            d3d9_stream::native::Transcoder::passing(b)
+        };
         for (name, _) in env {
             std::env::remove_var(name);
         }
         d3d9_wgpu::device::queue_threads_for_tests(true);
         d3d9_wgpu::device::force_queue_threads_for_tests(false);
-        if b.device().is_none() {
+        if b.inner.device().is_none() {
             eprintln!("no GPU adapter: the frame tests are skipped");
             return None;
         }
@@ -329,7 +339,7 @@ impl Gpu {
 
     /// The target's pixels (resolved), B, G, R, A bytes.
     fn pixels(&mut self) -> Vec<[u8; 4]> {
-        let d = self.b.device().expect("the device");
+        let d = self.b.inner.device().expect("the device");
         let (_, _, px) = d.read_surface_pixels(RT).expect("the target's pixels");
         px.chunks_exact(4)
             .map(|p| [p[0], p[1], p[2], p[3]])
@@ -488,7 +498,7 @@ fn a_vertex_shader_has_one_module_for_float_inputs_of_any_size() {
         let want = if z_drawn <= 0.25 { 255 } else { 0 };
         assert_eq!(g.reds(), vec![want; 16], "drawn at depth {z_drawn}");
     }
-    let d = g.b.device().expect("the device");
+    let d = g.b.inner.device().expect("the device");
     assert_eq!(
         d.module_counts().0,
         1,
@@ -631,7 +641,7 @@ fn float3_and_float1_elements_are_filled_as_direct3d_9_expands_them() {
         vec![[0, 0, 102, 255]; 16],
         "FLOAT1 read as (0.4, 0, 0, 1)"
     );
-    let d = g.b.device().expect("the device");
+    let d = g.b.inner.device().expect("the device");
     // With the harness's vertex shader's module, made ahead as this one's.
     d.wait_for_modules();
     assert_eq!(
@@ -743,7 +753,7 @@ fn declarations_of_other_kinds_or_a_missing_element_get_their_own_modules() {
     g.clear(3, 0x8080_8080, 1.0);
     draw_with(&mut g, DECL + 15, &[(0, 3, 0, 0)], &bare, 16);
     assert_eq!(g.pixels(), vec![[0, 0, 0, 255]; 16], "TEXCOORD0 missing");
-    let d = g.b.device().expect("the device");
+    let d = g.b.inner.device().expect("the device");
     // With the harness's vertex shader's module; the float one was made ahead.
     d.wait_for_modules();
     assert_eq!(
@@ -776,7 +786,7 @@ fn each_stage_samples_from_its_own_group() {
         g.cover(0.5);
         assert_eq!(g.pixels(), vec![want; 16], "pixel shader {ps:#x}");
     }
-    let d = g.b.device().expect("the device");
+    let d = g.b.inner.device().expect("the device");
     assert_eq!(d.wgpu_errors(), 0);
 }
 
@@ -789,7 +799,7 @@ fn each_stage_samples_from_its_own_group() {
 fn a_textured_shaders_library_made_ahead_is_the_one_its_draws_link() {
     let Some(mut g) = Gpu::new(4, 1) else { return };
     stage_samplers(&mut g);
-    let d = g.b.device().expect("the device");
+    let d = g.b.inner.device().expect("the device");
     let Some(_) = d.pipeline_library_report() else {
         eprintln!(
             "{}: no pipeline libraries, so the case is not reached here",
@@ -813,7 +823,7 @@ fn a_textured_shaders_library_made_ahead_is_the_one_its_draws_link() {
         g.clear(3, 0, 1.0);
         g.cover(0.5);
     }
-    let d = g.b.device().expect("the device");
+    let d = g.b.inner.device().expect("the device");
     assert_eq!(
         library_counts(d),
         Some(made),
@@ -839,7 +849,7 @@ fn a_textured_shaders_library_made_ahead_is_the_one_its_draws_link() {
     });
     g.clear(3, 0, 1.0);
     g.cover(0.5);
-    let d = g.b.device().expect("the device");
+    let d = g.b.inner.device().expect("the device");
     assert_eq!(
         library_counts(d),
         Some((made.0, made.1 + 1)),
@@ -989,7 +999,7 @@ fn a_vertex_shader_has_one_module_for_the_pixel_shaders_reading_what_it_writes()
         g.cover(0.5);
         assert_eq!(g.pixels(), vec![want; 16], "reading TEXCOORD{n}");
     }
-    let d = g.b.device().expect("the device");
+    let d = g.b.inner.device().expect("the device");
     // With the modules the harness's own two shaders got when they were made (each shader's
     // modules are made ahead: [`a_shaders_modules_are_made_when_the_game_creates_it`]).
     d.wait_for_modules();
@@ -1049,7 +1059,7 @@ fn a_varying_without_a_fixed_location_keeps_the_pairs_own_link() {
     g.clear(3, 0, 1.0);
     g.cover(0.5);
     assert_eq!(g.pixels(), vec![[0, 255, 0, 255]; 16], "NORMAL0 drawn");
-    let d = g.b.device().expect("the device");
+    let d = g.b.inner.device().expect("the device");
     // With the modules made ahead: the harness's two shaders', and this vertex shader's own
     // (TEXCOORD0 at its fixed location; the pixel shader reading NORMAL0 has none).
     d.wait_for_modules();
@@ -1276,7 +1286,7 @@ fn the_list_names_each_plane_state_a_pipeline_drew_with() {
                 g.state(CLIPPLANEENABLE, u32::from(on));
                 g.cover(0.5);
             }
-            let d = g.b.device().expect("the device");
+            let d = g.b.inner.device().expect("the device");
             (
                 d.pipelines_made_on_draws(),
                 d.list_offers(),
@@ -1349,7 +1359,7 @@ fn the_list_names_each_plane_state_a_pipeline_drew_with() {
 #[test]
 fn a_shaders_modules_are_made_when_the_game_creates_it() {
     let Some(mut g) = Gpu::new(4, 1) else { return };
-    let d = g.b.device().expect("the device");
+    let d = g.b.inner.device().expect("the device");
     d.wait_for_modules();
     assert_eq!(
         d.module_counts(),
@@ -1361,7 +1371,7 @@ fn a_shaders_modules_are_made_when_the_game_creates_it() {
     g.clear(3, 0, 1.0);
     g.cover(0.5);
     assert_eq!(g.reds(), vec![255; 16]);
-    let d = g.b.device().expect("the device");
+    let d = g.b.inner.device().expect("the device");
     assert_eq!(d.modules_made_here(), 0, "no module made on the draw");
     assert_eq!(d.module_counts(), (1, 1));
     assert_eq!(d.pipelines_made_on_draws(), 1);
@@ -1376,7 +1386,7 @@ fn a_draw_takes_back_the_modules_no_thread_has_started() {
     g.colour([1.0, 1.0, 1.0, 1.0]);
     g.clear(3, 0, 1.0);
     g.cover(0.5);
-    let d = g.b.device().expect("the device");
+    let d = g.b.inner.device().expect("the device");
     d.wait_for_modules();
     let before = d.modules_made_here();
     d.hold_modules(true);
@@ -1397,7 +1407,7 @@ fn a_draw_takes_back_the_modules_no_thread_has_started() {
         32,
     );
     assert_eq!(g.pixels(), vec![[153, 102, 51, 255]; 16]);
-    let d = g.b.device().expect("the device");
+    let d = g.b.inner.device().expect("the device");
     assert_eq!(d.modules_made_here() - before, 2, "both jobs taken back");
     d.hold_modules(false);
     d.wait_for_modules();
@@ -1410,7 +1420,7 @@ fn a_draw_takes_back_the_modules_no_thread_has_started() {
         32,
     );
     assert_eq!(g.pixels(), vec![[153, 102, 51, 255]; 16]);
-    let d = g.b.device().expect("the device");
+    let d = g.b.inner.device().expect("the device");
     assert_eq!(d.modules_made_here() - before, 2, "none made again");
     assert_eq!(d.module_counts(), (1 + 1, 1 + 1));
 }
@@ -1433,7 +1443,7 @@ fn the_start_waits_for_every_shaders_library_and_counts_later_shaders() {
     let Some(mut g) = Gpu::new(4, 1) else { return };
     // The harness's two shaders' jobs are in flight (each module thread has one); two more
     // created with the threads held stay queued, for the start to take back.
-    let d = g.b.device().expect("the device");
+    let d = g.b.inner.device().expect("the device");
     d.hold_modules(true);
     texcoord_pair(&mut g, VS + 12, PS + 20);
     for (pixel, shader) in [(false, VS), (true, PS)] {
@@ -1443,7 +1453,7 @@ fn the_start_waits_for_every_shaders_library_and_counts_later_shaders() {
             shader,
         });
     }
-    let d = g.b.device().expect("the device");
+    let d = g.b.inner.device().expect("the device");
     assert_eq!(d.shaders_created_after_start(), 0);
     assert_eq!(d.modules_pending(), 4);
     let libraries = d.pipeline_library_report().is_some();
@@ -1451,7 +1461,7 @@ fn the_start_waits_for_every_shaders_library_and_counts_later_shaders() {
     g.clear(3, 0, 1.0);
     g.cover(0.5);
     assert_eq!(g.reds(), vec![255; 16]);
-    let d = g.b.device().expect("the device");
+    let d = g.b.inner.device().expect("the device");
     let before = library_counts(d);
     if libraries {
         assert_eq!(d.start_waited_for(), 4, "the start waited for all four");
@@ -1501,7 +1511,7 @@ fn the_start_waits_for_every_shaders_library_and_counts_later_shaders() {
         });
     }
     texcoord_pair(&mut g, VS + 14, PS + 22);
-    let d = g.b.device().expect("the device");
+    let d = g.b.inner.device().expect("the device");
     assert_eq!(d.shaders_created_after_start(), 2);
     // Their modules only: no library is made in the background during play.
     d.wait_for_modules();
@@ -1565,7 +1575,7 @@ fn a_shader_model_1_or_2_vertex_shaders_own_module_serves_its_colours_readers() 
             tokens: Data::Bytes(&t),
         });
     }
-    g.b.device().expect("the device").wait_for_modules();
+    g.b.inner.device().expect("the device").wait_for_modules();
     // The harness's vs_2_0 (its position only) and this vs_1_1, each with both pixel shaders.
     for vs in [VS, VS + 9] {
         for (ps, want) in [(PS + 17, [255, 255, 255, 255]), (PS + 18, [0, 0, 0, 255])] {
@@ -1581,7 +1591,7 @@ fn a_shader_model_1_or_2_vertex_shaders_own_module_serves_its_colours_readers() 
             assert_eq!(g.pixels(), vec![want; 16], "{vs:#x} with {ps:#x}");
         }
     }
-    let d = g.b.device().expect("the device");
+    let d = g.b.inner.device().expect("the device");
     assert_eq!(d.modules_made_here(), 0, "every module made ahead");
     assert_eq!(
         d.module_counts(),
@@ -1598,7 +1608,7 @@ fn a_shaders_pipeline_library_is_made_when_the_game_creates_it() {
     let Some(mut g) = Gpu::new(4, 1) else { return };
     g.colour([1.0, 0.5, 0.25, 1.0]);
     g.clear(3, 0, 1.0);
-    let d = g.b.device().expect("the device");
+    let d = g.b.inner.device().expect("the device");
     d.wait_for_modules();
     let Some(report) = d.pipeline_library_report() else {
         eprintln!(
@@ -1624,7 +1634,7 @@ fn a_shaders_pipeline_library_is_made_when_the_game_creates_it() {
     assert_eq!(made, (2, 2), "{report}");
     g.cover(0.5);
     assert_eq!(g.reds(), vec![255; 16]);
-    let d = g.b.device().expect("the device");
+    let d = g.b.inner.device().expect("the device");
     let after = d.pipeline_library_report().expect("the report");
     assert_eq!(
         shaders(&after),
@@ -1664,7 +1674,7 @@ fn user_clip_planes_cut_where_the_distance_is_negative() {
     // With the hardware's clip distances (Vulkan, Metal) every draw takes them, planes on or
     // off: the three draws above share one pipeline. Without (Direct3D 12) a plane on is the
     // pixel shader's discard, another pipeline.
-    let d = g.b.device().expect("the device");
+    let d = g.b.inner.device().expect("the device");
     let want = if d.has_clip_distances() { 1 } else { 2 };
     assert_eq!(d.pipelines_made_on_draws(), want, "{}", d.adapter_name());
 }
@@ -1962,7 +1972,7 @@ fn a_read_back_after_the_device_is_lost_answers_what_the_destination_holds() {
         data: Data::Bytes(&before),
     });
     g.clear(1, 0x1122_3344, 1.0);
-    g.b.device().expect("the device").lose();
+    g.b.inner.device().expect("the device").lose();
     g.clear(1, 0x5566_7788, 1.0);
     g.colour([1.0, 0.0, 0.0, 1.0]);
     g.cover(0.5);
@@ -2653,7 +2663,7 @@ fn watched_resolved_scene(
         });
         present(&mut g, frame);
     }
-    let d = g.b.device().expect("the device");
+    let d = g.b.inner.device().expect("the device");
     let judged = d.hdr_watch_settle();
     let frames: Vec<u64> = judged.iter().map(|(p, _)| *p).collect();
     assert_eq!(frames, vec![1, 5], "the watched presents: {judged:?}");
@@ -2727,7 +2737,7 @@ fn the_hdr_watch_follows_a_small_targets_value_and_leaves_it_unchanged() {
         });
         present(&mut g, frame);
     }
-    let d = g.b.device().expect("the device");
+    let d = g.b.inner.device().expect("the device");
     let judged = d.hdr_watch_settle();
     let values: Vec<f32> = judged.iter().map(|(_, r)| r[0].1.brightest).collect();
     assert_eq!(values.len(), 2, "{judged:?}");
@@ -2776,12 +2786,12 @@ fn a_render_target_sampled_before_it_is_drawn_into_is_counted_and_said_once() {
         texture: NEVER,
     });
     g.state(ZENABLE, 0);
-    let d = g.b.device().expect("the device");
+    let d = g.b.inner.device().expect("the device");
     let (samples0, said0) = d.stale_sample_counts();
     for _ in 0..3 {
         g.quad(0.5);
     }
-    let d = g.b.device().expect("the device");
+    let d = g.b.inner.device().expect("the device");
     let (samples, said) = d.stale_sample_counts();
     assert_eq!((samples - samples0, said - said0), (3, 1));
     assert_eq!(d.wgpu_errors(), 0);
@@ -2929,7 +2939,7 @@ fn the_pipeline_cache_file_is_kept_and_a_bad_one_is_ignored() {
         g.colour([1.0, 0.5, 0.25, 1.0]);
         g.clear(1, 0, 1.0);
         g.cover(0.5);
-        let note = g.b.device().expect("the device").pipeline_cache_note();
+        let note = g.b.inner.device().expect("the device").pipeline_cache_note();
         Some((g.reds(), note))
     };
     let Some((plain, none)) = draw(None) else {
@@ -3021,7 +3031,7 @@ fn the_loading_screen_shows_the_logo_the_text_and_the_bar() {
         done: Some(done),
     };
     let (w, h) = (640u32, 360u32);
-    let d = g.b.device().expect("the device");
+    let d = g.b.inner.device().expect("the device");
     let quarter = d.progress_pixels(w, h, &p("Preparing shaders 212 of 1480", 0.25));
     let most = d.progress_pixels(w, h, &p("Preparing shaders 212 of 1480", 0.75));
     let other = d.progress_pixels(w, h, &p("Preparing shaders 1111 of 1480", 0.25));
@@ -3116,7 +3126,7 @@ fn the_frame_rate_counter_sits_over_the_frame_in_its_top_right_corner() {
         fps: 144,
         slowest_tenths_ms: 93,
     };
-    let d = g.b.device().expect("the device");
+    let d = g.b.inner.device().expect("the device");
     let dark = d.frame_rate_pixels(w, h, [0.1, 0.1, 0.1, 1.0], readout);
     let bright = d.frame_rate_pixels(w, h, [1.0, 1.0, 1.0, 1.0], readout);
     assert_eq!(dark.len(), (w * h * 4) as usize);
@@ -3201,7 +3211,7 @@ fn listed_pipelines_are_made_before_the_draws_that_need_them() {
         g.clear(1, 0, 1.0);
         g.cover(0.5);
         let reds = g.reds();
-        let made = g.b.device().expect("the device").pipelines_made_on_draws();
+        let made = g.b.inner.device().expect("the device").pipelines_made_on_draws();
         Some((reds, made))
     };
     let Some((first, made_first)) = run(&dir) else {
@@ -3258,7 +3268,7 @@ fn a_warm_start_makes_only_the_listed_shaders_libraries() {
         g.colour([1.0, 1.0, 1.0, 1.0]);
         g.clear(3, 0, 1.0);
         g.cover(0.5);
-        let d = g.b.device().expect("the device");
+        let d = g.b.inner.device().expect("the device");
         let note = d.pipeline_cache_note().unwrap_or_default();
         let waited = d.start_waited_for();
         let start = library_counts(d)?;
@@ -3286,7 +3296,7 @@ fn a_warm_start_makes_only_the_listed_shaders_libraries() {
             );
             assert_eq!(g.pixels(), vec![[153, 102, 51, 255]; 16]);
         }
-        let end = library_counts(g.b.device().expect("the device"))?;
+        let end = library_counts(g.b.inner.device().expect("the device"))?;
         Some((note, waited, start, end))
         // The device goes: the list and the pipeline cache file are written.
     };
@@ -3341,7 +3351,7 @@ fn a_list_recorded_at_4x_serves_a_run_at_8x() {
         g.clear(1, 0, 1.0);
         g.cover(0.5);
         let reds = g.reds();
-        let made = g.b.device().expect("the device").pipelines_made_on_draws();
+        let made = g.b.inner.device().expect("the device").pipelines_made_on_draws();
         Some((reds, made))
     };
     let Some((_, made_4x)) = run(4, Some(&dir)) else {
@@ -3481,7 +3491,7 @@ fn each_draw_reads_the_upload_before_it_in_one_batch() {
     draw(&mut g);
     upload(&mut g, IB, &indices(12));
     left_red_right_green(&mut g, "indices");
-    assert_eq!(g.b.device().map(|d| d.wgpu_errors()), Some(0));
+    assert_eq!(g.b.inner.device().map(|d| d.wgpu_errors()), Some(0));
 }
 
 /// Bindings skip looking an object up when the same handle is bound again; an object destroyed
@@ -3588,7 +3598,7 @@ fn a_handle_made_again_while_bound_is_looked_up_again() {
     bind(&mut g);
     draw(&mut g);
     left_red_right_green(&mut g, "made again");
-    assert_eq!(g.b.device().map(|d| d.wgpu_errors()), Some(0));
+    assert_eq!(g.b.inner.device().map(|d| d.wgpu_errors()), Some(0));
 }
 
 /// A texture's handle made again without being destroyed binds the new texture; once a buffer
@@ -3664,7 +3674,7 @@ fn a_handle_made_again_as_another_texture_or_a_buffer_is_set_as_that() {
     set(&mut g, 0);
     g.run(Cmd::Destroy { object: PS_TEX });
     assert_eq!(set(&mut g, PS_TEX), none, "destroyed");
-    assert_eq!(g.b.device().map(|d| d.wgpu_errors()), Some(0));
+    assert_eq!(g.b.inner.device().map(|d| d.wgpu_errors()), Some(0));
 }
 
 /// A buffer's handle draws from the buffer made there, and draws nothing once a texture or a
@@ -3755,7 +3765,7 @@ fn a_buffers_handle_made_again_as_another_object_or_destroyed_draws_nothing() {
     assert_eq!(draw(&mut g, VB3), red, "a buffer over the surface");
     g.run(Cmd::Destroy { object: VB3 });
     assert_eq!(draw(&mut g, VB3), none, "destroyed");
-    assert_eq!(g.b.device().map(|d| d.wgpu_errors()), Some(0));
+    assert_eq!(g.b.inner.device().map(|d| d.wgpu_errors()), Some(0));
 }
 
 /// A sampler's states reach the draws after each change and after a `Reset` (which returns them
@@ -3847,7 +3857,7 @@ fn a_samplers_states_reach_its_draws_after_a_change_and_a_reset() {
     });
     setup(&mut g, false);
     assert_eq!(draw(&mut g), "RGRG", "after the Reset");
-    assert_eq!(g.b.device().map(|d| d.wgpu_errors()), Some(0));
+    assert_eq!(g.b.inner.device().map(|d| d.wgpu_errors()), Some(0));
 }
 
 /// One sampler slot's states serve a texture that can be filtered and then one that cannot (a
@@ -3892,7 +3902,7 @@ fn one_samplers_states_serve_a_filterable_texture_then_a_depth_texture() {
     g.clear(3, 0, 1.0);
     g.cover(0.5);
     g.pixels();
-    assert_eq!(g.b.device().map(|d| d.wgpu_errors()), Some(0));
+    assert_eq!(g.b.inner.device().map(|d| d.wgpu_errors()), Some(0));
 }
 
 /// With the answers board (the render thread's way to the game's threads), the backend posts each
@@ -3902,7 +3912,7 @@ fn one_samplers_states_serve_a_filterable_texture_then_a_depth_texture() {
 fn occlusion_counts_are_posted_for_reading_without_waiting() {
     let Some(mut g) = Gpu::new(4, 4) else { return };
     let answers = std::sync::Arc::new(d3d9_wgpu::QueryAnswers::default());
-    g.b.answer_to(std::sync::Arc::clone(&answers));
+    g.b.inner.answer_to(std::sync::Arc::clone(&answers));
     g.colour([1.0, 0.0, 0.0, 1.0]);
     g.clear(3, 0, 1.0);
     for (q, kind) in [(0x2000, 9), (0x2010, 8)] {
@@ -3915,7 +3925,7 @@ fn occlusion_counts_are_posted_for_reading_without_waiting() {
     let posted = |g: &mut Gpu, ends: u64| {
         let start = std::time::Instant::now();
         loop {
-            let more = g.b.idle();
+            let more = g.b.inner.idle();
             let a = answers.get(0x2000).expect("made");
             if let (true, Some(n)) = (a.ends == ends, a.count) {
                 return n;
@@ -3936,7 +3946,7 @@ fn occlusion_counts_are_posted_for_reading_without_waiting() {
         flags: 1,
     });
     assert_eq!(posted(&mut g, 1), 64);
-    assert!(!g.b.idle(), "nothing awaited once posted");
+    assert!(!g.b.inner.idle(), "nothing awaited once posted");
     // A second END: its own count; the reader that waits agrees.
     g.clear(2, 0, 1.0);
     let waited = g.count(0x2000, |g| g.cover(0.25));
@@ -3984,7 +3994,7 @@ fn draws_split_across_finished_encoders_keep_their_order_and_count() {
     for p in g.pixels() {
         assert_eq!(p, [last[2], last[1], last[0], 255], "the last draw on top");
     }
-    assert_eq!(g.b.device().map(|d| d.wgpu_errors()), Some(0));
+    assert_eq!(g.b.inner.device().map(|d| d.wgpu_errors()), Some(0));
 }
 
 /// The cuts between finished encoders keep what a multisampled target and its depth hold: with a
@@ -4027,7 +4037,7 @@ fn cuts_between_finished_encoders_keep_multisampled_colour_and_depth() {
         for p in g.pixels() {
             assert_eq!(p, [0, 0, 255, 255], "{samples} samples: red everywhere");
         }
-        assert_eq!(g.b.device().map(|d| d.wgpu_errors()), Some(0));
+        assert_eq!(g.b.inner.device().map(|d| d.wgpu_errors()), Some(0));
     }
 }
 
@@ -4050,7 +4060,7 @@ fn the_gpu_times_off_make_nothing() {
         g.cover(0.5);
     });
     let _ = g.pixels();
-    let d = g.b.device().expect("the device");
+    let d = g.b.inner.device().expect("the device");
     assert_eq!(
         d.timestamp_features(),
         (false, false),
@@ -4081,7 +4091,7 @@ fn the_gpu_times_on_time_each_kind_of_work() {
             g.cover(0.5);
         });
         let _ = g.pixels();
-        let s = g.b.device().expect("the device").submits();
+        let s = g.b.inner.device().expect("the device").submits();
         (count, s.submits, s.encoders)
     };
     let off = {
@@ -4093,7 +4103,7 @@ fn the_gpu_times_on_time_each_kind_of_work() {
     let Some(mut g) = Gpu::with_env(4, 4, &[("NV_WGPU_GPU_TIMES", "1")]) else {
         return;
     };
-    let d = g.b.device().expect("the device");
+    let d = g.b.inner.device().expect("the device");
     if !d.adapter_has_timestamps() {
         assert!(!d.gpu_times_on());
         eprintln!("this adapter cannot time passes: skipped");
@@ -4108,7 +4118,7 @@ fn the_gpu_times_on_time_each_kind_of_work() {
     let slot = |k: Kind| KINDS.iter().position(|(x, _)| *x == k).expect("a kind");
     let start = std::time::Instant::now();
     let t = loop {
-        let t = g.b.device().and_then(|d| d.gpu_time_totals()).expect("on");
+        let t = g.b.inner.device().and_then(|d| d.gpu_time_totals()).expect("on");
         if t.spans[slot(Kind::Resolves)] > 0 || t.zeros > 0 || start.elapsed().as_secs() >= 5 {
             break t;
         }
@@ -4119,7 +4129,7 @@ fn the_gpu_times_on_time_each_kind_of_work() {
         // A driver that reads timestamps as zero: the times are said to be missing, not shown (the
         // line's own unit test checks that). Known only of AMD's driver (raw wgpu too); on any
         // other it is a fault of ours.
-        let d = g.b.device().expect("the device");
+        let d = g.b.inner.device().expect("the device");
         let name = d.adapter_name().to_string();
         assert!(
             name.contains("AMD") || name.contains("Radeon"),
@@ -4135,7 +4145,7 @@ fn the_gpu_times_on_time_each_kind_of_work() {
     assert!(t.ns[slot(Kind::World)] > 0, "the draws took time: {t:?}");
     assert_eq!(t.left_out, 0, "every pair in order: {t:?}");
     assert_eq!(t.untimed, 0, "{t:?}");
-    assert_eq!(g.b.device().map(|d| d.wgpu_errors()), Some(0));
+    assert_eq!(g.b.inner.device().map(|d| d.wgpu_errors()), Some(0));
 }
 
 /// A `DrawPrimitiveUP` draw that lands where the register ring is full draws its own vertices: the
@@ -4175,7 +4185,7 @@ fn an_up_draw_at_a_full_register_ring_draws_its_own_vertices() {
     let left = [[0.1, -9.0], [0.1, 9.0], [-20.0, 0.0]];
     let right = [[0.1, -9.0], [0.1, 9.0], [20.0, 0.0]];
     g.clear(3, 0, 1.0);
-    let sends = g.b.device().expect("the device").ring_sends();
+    let sends = g.b.inner.device().expect("the device").ring_sends();
     g.colour([1.0, 0.0, 0.0, 1.0]);
     up(&mut g, &[[-3.0, -3.0], [-3.0, 9.0], [9.0, -3.0]]);
     // The green draw's bytes go where the red's end (48 bytes in); placed before the send they went
@@ -4187,7 +4197,7 @@ fn an_up_draw_at_a_full_register_ring_draws_its_own_vertices() {
     g.colour([0.0, 0.0, 1.0, 1.0]);
     up(&mut g, &[right, right].concat());
     let px = g.pixels();
-    let d = g.b.device().expect("the device");
+    let d = g.b.inner.device().expect("the device");
     assert!(
         d.ring_sends() >= sends + 2,
         "the green and the blue draw landed at a full ring"
@@ -4224,7 +4234,7 @@ fn a_batch_of_more_passes_than_a_submit_takes_goes_in_several() {
         };
         if threads {
             assert!(
-                g.b.device().is_some_and(|d| d.has_queue_thread()),
+                g.b.inner.device().is_some_and(|d| d.has_queue_thread()),
                 "the queue thread on, whatever the machine"
             );
         }
@@ -4285,7 +4295,7 @@ fn a_batch_of_more_passes_than_a_submit_takes_goes_in_several() {
                 "threads {threads}: the last draw's green"
             );
         }
-        let d = g.b.device().expect("the device");
+        let d = g.b.inner.device().expect("the device");
         assert_eq!(d.wgpu_errors(), 0, "threads {threads}");
         let s = d.submits();
         let limit = d3d9_wgpu::device::SUBMIT_USES;
@@ -4354,7 +4364,7 @@ fn a_crowded_batch_s_encoders_go_in_one_submit_in_order() {
     let Some(mut g) = Gpu::with_threads(4, 1, true) else {
         return;
     };
-    let d = g.b.device().expect("the device");
+    let d = g.b.inner.device().expect("the device");
     assert!(
         d.has_queue_thread(),
         "the queue thread (and finishing threads) on"
@@ -4397,7 +4407,7 @@ fn a_crowded_batch_s_encoders_go_in_one_submit_in_order() {
     g.state(ZFUNC, 2);
     // The set-up sent first (a read-back sends the batch), so the batch below is the draws'.
     let _ = g.pixels();
-    let before = g.b.device().expect("the device").submits();
+    let before = g.b.inner.device().expect("the device").submits();
     g.clear(3, 0, 1.0);
     let count = g.count(0x2000, |g| {
         for i in 0..DRAWS {
@@ -4414,7 +4424,7 @@ fn a_crowded_batch_s_encoders_go_in_one_submit_in_order() {
             });
         }
     });
-    let after = g.b.device().expect("the device").submits();
+    let after = g.b.inner.device().expect("the device").submits();
     assert_eq!(
         count,
         DRAWS * 16,
@@ -4443,7 +4453,7 @@ fn a_crowded_batch_s_encoders_go_in_one_submit_in_order() {
     for p in g.pixels() {
         assert_eq!(p, [0, 255, 0, 255], "the last draw's green");
     }
-    assert_eq!(g.b.device().map(|d| d.wgpu_errors()), Some(0));
+    assert_eq!(g.b.inner.device().map(|d| d.wgpu_errors()), Some(0));
 }
 
 /// The early send comes exactly at the limit: a batch of draws that each upload their vertices (a
@@ -4458,13 +4468,13 @@ fn a_batch_just_under_the_limit_is_sent_whole_and_one_just_over_once_early() {
     for (draws, early) in [(limit / 2 - 16, 0), (limit / 2 + 4, 1)] {
         // What was recorded before sent first, so the batch below is the draws' alone.
         let _ = g.pixels();
-        let before = g.b.device().expect("the device").submits();
+        let before = g.b.inner.device().expect("the device").submits();
         g.clear(3, 0, 1.0);
         for _ in 0..draws {
             g.cover(0.5);
         }
         let _ = g.pixels();
-        let after = g.b.device().expect("the device").submits();
+        let after = g.b.inner.device().expect("the device").submits();
         let uses = after.batch_uses - before.batch_uses;
         assert!(
             if early == 0 {
@@ -4492,7 +4502,7 @@ fn a_batch_just_under_the_limit_is_sent_whole_and_one_just_over_once_early() {
         );
         check_submits(&after, &format!("{draws} draws"));
     }
-    assert_eq!(g.b.device().map(|d| d.wgpu_errors()), Some(0));
+    assert_eq!(g.b.inner.device().map(|d| d.wgpu_errors()), Some(0));
 }
 
 /// The card's times on (`NV_WGPU_GPU_TIMES`) send and cut the batches exactly as off: their
@@ -4518,7 +4528,7 @@ fn the_gpu_times_on_send_and_cut_the_batches_as_off() {
     let run = |g: &mut Gpu| -> Vec<[u64; 4]> {
         // One pass and draw each, as the counts below take them: the held draws' merging
         // (`NV_WGPU_MERGE_DRAWS`, which a run of the whole suite may set) off.
-        if let Some(d) = g.b.device() {
+        if let Some(d) = g.b.inner.device() {
             d.set_merge_draws(false, false, false);
         }
         let tris: Vec<f32> = (0..DRAWS)
@@ -4555,11 +4565,11 @@ fn the_gpu_times_on_send_and_cut_the_batches_as_off() {
         let mut batch = |g: &mut Gpu, draw_all: &dyn Fn(&mut Gpu)| {
             // What was recorded before sent first, so the batch is the draws' alone.
             let _ = g.pixels();
-            let before = g.b.device().expect("the device").submits();
+            let before = g.b.inner.device().expect("the device").submits();
             g.clear(3, 0, 1.0);
             draw_all(g);
             let _ = g.pixels();
-            let after = g.b.device().expect("the device").submits();
+            let after = g.b.inner.device().expect("the device").submits();
             check_submits(&after, "a batch");
             out.push([
                 after.submits - before.submits,
@@ -4609,7 +4619,7 @@ fn the_gpu_times_on_send_and_cut_the_batches_as_off() {
     let Some(mut g) = Gpu::make_with(4, 1, None, &times, true, true) else {
         return;
     };
-    let d = g.b.device().expect("the device");
+    let d = g.b.inner.device().expect("the device");
     if !d.adapter_has_timestamps() {
         assert!(!d.gpu_times_on());
         eprintln!("this adapter cannot time passes: skipped");
@@ -4628,13 +4638,13 @@ fn the_gpu_times_on_send_and_cut_the_batches_as_off() {
     let passes = u64::from(uploads[0] + uploads[1]) + 3;
     let start = std::time::Instant::now();
     let t = loop {
-        let t = g.b.device().and_then(|d| d.gpu_time_totals()).expect("on");
+        let t = g.b.inner.device().and_then(|d| d.gpu_time_totals()).expect("on");
         if t.spans[slot(Kind::World)] >= passes || t.zeros > 0 || start.elapsed().as_secs() >= 5 {
             break t;
         }
         std::thread::sleep(std::time::Duration::from_millis(10));
     };
-    let d = g.b.device().expect("the device");
+    let d = g.b.inner.device().expect("the device");
     assert_eq!(d.wgpu_errors(), 0);
     if t.zeros > 0 {
         // Known only of AMD's driver (raw wgpu too), as in the test above.
@@ -4890,12 +4900,12 @@ fn check_scene(g: &mut Gpu, want: &[Want]) {
     for &(x, y, p, what) in want {
         assert_eq!(px[(y * 32 + x) as usize], p, "{what} (pixel {x}, {y})");
     }
-    assert_eq!(g.b.device().map(|d| d.wgpu_errors()), Some(0));
+    assert_eq!(g.b.inner.device().map(|d| d.wgpu_errors()), Some(0));
 }
 
 /// Whether this machine's device links pipelines from libraries; if not, says the test is skipped.
 fn has_libraries(g: &mut Gpu) -> bool {
-    let has = g.b.device().is_some_and(|d| d.uses_pipeline_libraries());
+    let has = g.b.inner.device().is_some_and(|d| d.uses_pipeline_libraries());
     if !has {
         eprintln!("no pipeline libraries on this device (Vulkan with VK_EXT_graphics_pipeline_library): skipped");
     }
@@ -4914,7 +4924,7 @@ fn linked_pipelines_draw_cull_depth_stencil_and_bias_as_direct3d_9_does() {
     }
     let want = dynamic_state_scene(&mut g);
     check_scene(&mut g, &want);
-    let report = g.b.device().and_then(|d| d.pipeline_library_report());
+    let report = g.b.inner.device().and_then(|d| d.pipeline_library_report());
     let report = report.expect("a report where pipelines are linked");
     assert!(report.contains("made whole: 0"), "{report}");
 }
@@ -4932,7 +4942,7 @@ fn the_libraries_switch_off_makes_every_pipeline_whole() {
     let Some(mut g) = Gpu::with_env(32, 1, &[("NV_WGPU_LIBRARIES", "off")]) else {
         return;
     };
-    let d = g.b.device().expect("the device");
+    let d = g.b.inner.device().expect("the device");
     assert!(!d.uses_pipeline_libraries(), "switched off");
     assert_eq!(d.pipeline_library_report(), None);
     let want = dynamic_state_scene(&mut g);
@@ -4959,7 +4969,7 @@ fn a_refused_library_leaves_its_pipelines_whole_with_the_same_pixels() {
     };
     let want = dynamic_state_scene(&mut g);
     check_scene(&mut g, &want);
-    let report = g.b.device().and_then(|d| d.pipeline_library_report());
+    let report = g.b.inner.device().and_then(|d| d.pipeline_library_report());
     let report = report.expect("a report: the device still has libraries");
     assert!(
         report.contains("pipelines linked from libraries that existed: 0 ")
@@ -5110,7 +5120,7 @@ fn the_backends_blocking_calls_are_timed_on_its_two_threads() {
     let [render, queue] = hitch::take_longest();
     assert_eq!(render.map(|(c, _)| c), Some(Call::QueueWait), "{render:?}");
     assert!(queue.is_some());
-    assert_eq!(g.b.device().map(|d| d.wgpu_errors()), Some(0));
+    assert_eq!(g.b.inner.device().map(|d| d.wgpu_errors()), Some(0));
 }
 
 /// `GetData` with `D3DGETDATA_FLUSH` once around one draw: the batch handed over (to the queue
@@ -5183,7 +5193,7 @@ fn an_upload_while_the_queue_thread_holds_a_batch_lands_after_it() {
         g.colour([0.0, 1.0, 0.0, 1.0]);
         draw(&mut g);
         left_red_right_green(&mut g, &format!("threads {threads}"));
-        assert_eq!(g.b.device().map(|d| d.wgpu_errors()), Some(0));
+        assert_eq!(g.b.inner.device().map(|d| d.wgpu_errors()), Some(0));
     }
 }
 
@@ -5265,7 +5275,7 @@ fn a_texture_upload_while_the_queue_thread_holds_a_batch_lands_after_it() {
             };
             assert_eq!(*p, want, "threads {threads}: pixel {i} of {px:?}");
         }
-        assert_eq!(g.b.device().map(|d| d.wgpu_errors()), Some(0));
+        assert_eq!(g.b.inner.device().map(|d| d.wgpu_errors()), Some(0));
     }
 }
 
@@ -5304,7 +5314,7 @@ fn an_occlusion_count_of_a_held_batch_is_that_batchs() {
             16 + 8,
             "threads {threads}: the quad, then its left half"
         );
-        assert_eq!(g.b.device().map(|d| d.wgpu_errors()), Some(0));
+        assert_eq!(g.b.inner.device().map(|d| d.wgpu_errors()), Some(0));
     }
 }
 
@@ -5354,12 +5364,12 @@ fn a_failure_on_the_queue_thread_is_raised_on_the_render_thread() {
         (PLANT_FINISHING, "a planted finishing failure (tests)"),
     ] {
         let Some(mut g) = Gpu::new(4, 1) else { return };
-        if g.b.device().is_some_and(|d| !d.has_queue_thread()) {
+        if g.b.inner.device().is_some_and(|d| !d.has_queue_thread()) {
             eprintln!("no queue thread on this machine: skipped");
             return;
         }
         // Each draw its own, as the batch sizes below take them (`NV_WGPU_MERGE_DRAWS` off).
-        if let Some(d) = g.b.device() {
+        if let Some(d) = g.b.inner.device() {
             d.set_merge_draws(false, false, false);
         }
         g.run(Cmd::CreateQuery {
@@ -5385,13 +5395,13 @@ fn a_failure_on_the_queue_thread_is_raised_on_the_render_thread() {
         plant(kind);
         draws(&mut g);
         present(&mut g);
-        let raised = catch_unwind(AssertUnwindSafe(|| g.b.device().map(|d| d.wgpu_errors())));
+        let raised = catch_unwind(AssertUnwindSafe(|| g.b.inner.device().map(|d| d.wgpu_errors())));
         let why = panic_message(raised.expect_err("raised at the wait"));
         assert!(why.contains(says), "{kind}: {why}");
         // Raised once; the device goes on.
         draws(&mut g);
         present(&mut g);
-        assert_eq!(g.b.device().map(|d| d.wgpu_errors()), Some(0), "{kind}");
+        assert_eq!(g.b.inner.device().map(|d| d.wgpu_errors()), Some(0), "{kind}");
         // At the next flush, the queue thread done with the failed batch first.
         plant(kind);
         draws(&mut g);
@@ -5427,7 +5437,7 @@ fn a_failure_on_the_queue_thread_is_raised_on_the_render_thread() {
     g.cover(0.75);
     plant(PLANT_THREAD_ENDS);
     present(&mut g);
-    assert_eq!(g.b.device().map(|d| d.wgpu_errors()), Some(0));
+    assert_eq!(g.b.inner.device().map(|d| d.wgpu_errors()), Some(0));
     std::thread::sleep(std::time::Duration::from_millis(200));
     g.colour([1.0, 0.0, 0.0, 1.0]);
     g.cover(0.5);
@@ -5438,7 +5448,7 @@ fn a_failure_on_the_queue_thread_is_raised_on_the_render_thread() {
     for p in g.pixels() {
         assert_eq!(p, [0, 255, 0, 255], "drawn after the queue thread ended");
     }
-    assert_eq!(g.b.device().map(|d| d.wgpu_errors()), Some(0));
+    assert_eq!(g.b.inner.device().map(|d| d.wgpu_errors()), Some(0));
 }
 
 // The fixed-function draws: the intro movie's tiles (exe 00ec0280, 00ec0460, 00ebff30).
@@ -5600,7 +5610,7 @@ fn the_movies_fixed_function_tile_shows_its_texels_where_direct3d_9_does() {
             );
         }
     }
-    let d = g.b.device().expect("the device");
+    let d = g.b.inner.device().expect("the device");
     assert_eq!(d.wgpu_errors(), 0);
 }
 
@@ -5718,7 +5728,7 @@ fn the_movies_pipeline_is_made_before_its_first_frame_from_the_second_start() {
         g.clear(1, 0xFF00_0000, 1.0);
         g.movie_quad(0.0, 0.0, 16.0, 16.0);
         let reds = g.reds();
-        let made = g.b.device().expect("the device").pipelines_made_on_draws();
+        let made = g.b.inner.device().expect("the device").pipelines_made_on_draws();
         Some((reds, made))
     };
     let Some((first, made_first)) = run(&dir) else {
@@ -5854,7 +5864,7 @@ fn a_declaration_set_again_after_an_fvf_is_the_layout_again() {
         "the shader draw covered the target in green: {:?}",
         g.pixels()
     );
-    let d = g.b.device().expect("the device");
+    let d = g.b.inner.device().expect("the device");
     assert_eq!(d.wgpu_errors(), 0);
 }
 
@@ -5909,7 +5919,7 @@ fn idle_depth_stand_ins_go_and_used_ones_stay() {
         g.clear(3, 0, 1.0);
         if frame == 0 {
             first =
-                g.b.device()
+                g.b.inner.device()
                     .expect("the device")
                     .depth_stand_ins_for_tests();
         }
@@ -5920,7 +5930,7 @@ fn idle_depth_stand_ins_go_and_used_ones_stay() {
         [(64, 64), (128, 128)]
     );
     let left =
-        g.b.device()
+        g.b.inner.device()
             .expect("the device")
             .depth_stand_ins_for_tests();
     assert_eq!(left.len(), 1, "{left:?}");
@@ -5930,7 +5940,7 @@ fn idle_depth_stand_ins_go_and_used_ones_stay() {
         left[0].3, first[1].3,
         "the stand-in drawn with every frame is the one made at the first, never let go"
     );
-    assert_eq!(g.b.device().expect("the device").wgpu_errors(), 0);
+    assert_eq!(g.b.inner.device().expect("the device").wgpu_errors(), 0);
 }
 
 /// Each draw's column of the target, every draw's digest and the script's commands as a
@@ -5958,7 +5968,7 @@ fn records_script_with(records: bool, storage: bool) -> Option<Script> {
     const COLOROP: u32 = 1;
     let mut g = Gpu::recording(16, 1)?;
     {
-        let d = g.b.device().expect("the device");
+        let d = g.b.inner.device().expect("the device");
         d.set_draw_records(records);
         if d.set_storage_regs(storage) != storage {
             return None;
@@ -6087,7 +6097,7 @@ fn records_script_with(records: bool, storage: bool) -> Option<Script> {
     texture(&mut g, CUBE);
     draw(&mut g);
     let row = g.pixels()[..16].to_vec();
-    let d = g.b.device().expect("the device");
+    let d = g.b.inner.device().expect("the device");
     assert_eq!(d.wgpu_errors(), 0);
     let digests = d.take_draw_digests();
     Some((row, digests, g.rec.take().expect("the commands kept")))
@@ -6175,7 +6185,7 @@ fn records_target_script(records: bool) -> Option<(Vec<u8>, Vec<u8>, Vec<u64>)> 
     const HALF: u32 = 0x1630;
     let mut g = Gpu::new(16, 1)?;
     {
-        let d = g.b.device().expect("the device");
+        let d = g.b.inner.device().expect("the device");
         d.set_draw_records(records);
         d.record_draw_digests(true);
     }
@@ -6191,7 +6201,7 @@ fn records_target_script(records: bool) -> Option<(Vec<u8>, Vec<u8>, Vec<u64>)> 
     });
     g.cover(0.5);
     let read = |g: &mut Gpu| {
-        let d = g.b.device().expect("the device");
+        let d = g.b.inner.device().expect("the device");
         d.read_surface_pixels(HALF + 1)
             .expect("the target's pixels")
             .2
@@ -6200,7 +6210,7 @@ fn records_target_script(records: bool) -> Option<(Vec<u8>, Vec<u8>, Vec<u64>)> 
     g.clear(1, 0, 1.0);
     g.cover(0.5);
     let second = read(&mut g);
-    let d = g.b.device().expect("the device");
+    let d = g.b.inner.device().expect("the device");
     assert_eq!(d.wgpu_errors(), 0);
     Some((first, second, d.take_draw_digests()))
 }
@@ -6240,7 +6250,7 @@ fn records_sampled_target_script(records: bool) -> Option<(Vec<u8>, Vec<u64>)> {
     const LOOP: u32 = 0x1650;
     let mut g = Gpu::new(16, 1)?;
     {
-        let d = g.b.device().expect("the device");
+        let d = g.b.inner.device().expect("the device");
         d.set_draw_records(records);
         d.record_draw_digests(true);
     }
@@ -6294,7 +6304,7 @@ fn records_sampled_target_script(records: bool) -> Option<(Vec<u8>, Vec<u64>)> {
     });
     g.cover(0.5);
     g.cover(0.5);
-    let d = g.b.device().expect("the device");
+    let d = g.b.inner.device().expect("the device");
     let bytes = d
         .read_surface_pixels(LOOP + 1)
         .expect("the target's pixel")
@@ -6334,7 +6344,7 @@ fn every_register_script(storage: bool) -> Option<(Vec<[u8; 4]>, Vec<u64>)> {
     const ALPHAFUNC_GREATER: u32 = 5;
     let mut g = Gpu::new(4, 1)?;
     {
-        let d = g.b.device().expect("the device");
+        let d = g.b.inner.device().expect("the device");
         if d.set_storage_regs(storage) != storage {
             eprintln!("this adapter cannot read the registers from storage: not checked");
             return None;
@@ -6468,7 +6478,7 @@ fn every_register_script(storage: bool) -> Option<(Vec<[u8; 4]>, Vec<u64>)> {
         });
     }
     let px = g.pixels();
-    let d = g.b.device().expect("the device");
+    let d = g.b.inner.device().expect("the device");
     assert_eq!(d.wgpu_errors(), 0);
     Some((px, d.take_draw_digests()))
 }
@@ -6523,7 +6533,7 @@ fn merge_script(merge: bool, sort: bool, across: bool, guard: bool) -> Option<Me
     const DESTBLEND: u32 = 20;
     let mut g = Gpu::new(4, 1)?;
     {
-        let d = g.b.device().expect("the device");
+        let d = g.b.inner.device().expect("the device");
         if !d.set_storage_regs(true) {
             eprintln!("this adapter cannot read the registers from storage: not checked");
             return None;
@@ -6660,7 +6670,7 @@ fn merge_script(merge: bool, sort: bool, across: bool, guard: bool) -> Option<Me
         draw(&mut g, 2, [1.0, 1.0, 0.0, 1.0]);
     }
     let px = g.pixels();
-    let d = g.b.device().expect("the device");
+    let d = g.b.inner.device().expect("the device");
     assert_eq!(d.wgpu_errors(), 0);
     assert_eq!(
         d.held_mismatches(),
@@ -6779,7 +6789,7 @@ type HeldScript = (Vec<[u8; 4]>, (u64, u64), u64);
 fn held_script(merge: bool, pass: bool, script: &HeldDraws) -> Option<HeldScript> {
     let mut g = Gpu::new(8, 1)?;
     {
-        let d = g.b.device().expect("the device");
+        let d = g.b.inner.device().expect("the device");
         if !d.set_storage_regs(true) {
             eprintln!("this adapter cannot read the registers from storage: not checked");
             return None;
@@ -6857,7 +6867,7 @@ fn held_script(merge: bool, pass: bool, script: &HeldDraws) -> Option<HeldScript
     };
     script(&mut g, &draw);
     let px = g.pixels();
-    let d = g.b.device().expect("the device");
+    let d = g.b.inner.device().expect("the device");
     assert_eq!(d.wgpu_errors(), 0);
     Some((px, d.held_counts(), d.held_mismatches()))
 }
