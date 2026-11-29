@@ -554,17 +554,22 @@ pub fn replay_draw_digests_with(
     to: u64,
     cache: Option<std::path::PathBuf>,
 ) -> Result<Option<Vec<(u64, u64)>>, d3d9_stream::wire::WireError> {
-    Ok(replay_digests(bytes, records, storage, None, from, to, cache)?.map(|(drawn, _)| drawn))
+    Ok(replay_digests(bytes, records, storage, None, from, to, cache)?.map(|(drawn, _, _)| drawn))
 }
+
+/// A replay's three lists ([`replay_merged_digests`]), each entry with its Present: the draws'
+/// digests as the game gave them, as the pass was given them, and the draws' holdings.
+pub type Lists = (Vec<(u64, u64)>, Vec<(u64, u64)>, Vec<(u64, u64)>);
 
 /// A recording replayed with the registers from storage and the held draws merged
 /// ([`device::Device::set_merge_draws`]; sorted with `sort`, blended draws held after the opaque
 /// ones with `across`), records on: each draw's digest as the game gave the draws and as the pass
-/// was given them ([`device::Device::take_emitted_digests`]),
+/// was given them ([`device::Device::take_emitted_digests`]), and each draw's holding in the game's
+/// order ([`device::Device::take_hold_decisions`]: 0 given, 1 held, 2 held after),
 /// each with its Present. The proof that merging draws every draw once with what it gave wgpu:
 /// the first list equals the unmerged replay's, and the second holds the same digests within each
-/// Present. None without a GPU adapter or where it cannot read the registers from storage.
-#[allow(clippy::type_complexity)]
+/// Present. The third compares across builds (no wgpu object's order in it). None without a GPU
+/// adapter or where it cannot read the registers from storage.
 pub fn replay_merged_digests(
     bytes: &[u8],
     sort: bool,
@@ -572,7 +577,7 @@ pub fn replay_merged_digests(
     from: u64,
     to: u64,
     cache: Option<std::path::PathBuf>,
-) -> Result<Option<(Vec<(u64, u64)>, Vec<(u64, u64)>)>, d3d9_stream::wire::WireError> {
+) -> Result<Option<Lists>, d3d9_stream::wire::WireError> {
     replay_digests(bytes, true, true, Some((sort, across)), from, to, cache)
 }
 
@@ -587,7 +592,10 @@ pub fn replay_item_digests(
     to: u64,
     cache: Option<std::path::PathBuf>,
 ) -> Result<Option<Vec<(u64, u64)>>, d3d9_stream::wire::WireError> {
-    Ok(replay_digests_as(bytes, true, false, None, form, from, to, cache)?.map(|(drawn, _)| drawn))
+    Ok(
+        replay_digests_as(bytes, true, false, None, form, from, to, cache)?
+            .map(|(drawn, _, _)| drawn),
+    )
 }
 
 /// [`replay_draw_digests_with`] and [`replay_merged_digests`]: `merge` the sorting and holding
@@ -601,7 +609,7 @@ fn replay_digests(
     from: u64,
     to: u64,
     cache: Option<std::path::PathBuf>,
-) -> Result<Option<(Vec<(u64, u64)>, Vec<(u64, u64)>)>, d3d9_stream::wire::WireError> {
+) -> Result<Option<Lists>, d3d9_stream::wire::WireError> {
     let form = d3d9_stream::kept::Form::Old;
     replay_digests_as(bytes, records, storage, merge, form, from, to, cache)
 }
@@ -617,7 +625,7 @@ fn replay_digests_as(
     from: u64,
     to: u64,
     cache: Option<std::path::PathBuf>,
-) -> Result<Option<(Vec<(u64, u64)>, Vec<(u64, u64)>)>, d3d9_stream::wire::WireError> {
+) -> Result<Option<Lists>, d3d9_stream::wire::WireError> {
     let mut b = WgpuBackend::new(Output::Offscreen);
     if let Some(dir) = cache {
         b = b.with_cache_dir(dir);
@@ -627,6 +635,7 @@ fn replay_digests_as(
     let mut present = 0u64;
     let mut out = Vec::new();
     let mut emitted = Vec::new();
+    let mut holds = Vec::new();
     for c in d3d9_stream::wire::commands(bytes)? {
         let c = c?;
         let p = matches!(c, Cmd::Present { .. });
@@ -652,6 +661,10 @@ fn replay_digests_as(
                 if present >= from && present < to {
                     emitted.extend(given.into_iter().map(|x| (x, present)));
                 }
+                let held = d.take_hold_decisions();
+                if present >= from && present < to {
+                    holds.extend(held.into_iter().map(|x| (u64::from(x), present)));
+                }
             }
             None if set => return Ok(None),
             None => {}
@@ -660,5 +673,5 @@ fn replay_digests_as(
             present += 1;
         }
     }
-    Ok(set.then_some((out, emitted)))
+    Ok(set.then_some((out, emitted, holds)))
 }
