@@ -55,6 +55,7 @@ pub mod point;
 pub mod pov;
 pub mod request;
 pub mod search;
+pub mod smoother_pov;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(7);
@@ -363,5 +364,16 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006c_87c0, obstacle::operations_array_ctor(Ptr) -> Ptr),
         entry!(0x006c_87f0, obstacle::operations_array_dtor(u32)),
         entry!(0x006c_89b0, obstacle::operations_array_scalar_deleting_dtor(Ptr, u32) -> Ptr),
+        // The smoother's POV arrays and holder.
+        entry!(0x006b_3570, smoother_pov::pov_array_ctor(Ptr) -> Ptr),
+        entry!(0x006b_35a0, smoother_pov::pov_array_dtor(Ptr)),
+        entry!(0x006b_35c0, smoother_pov::node_array_ctor(Ptr) -> Ptr),
+        entry!(0x006b_35f0, smoother_pov::node_array_dtor(Ptr)),
+        entry!(0x006b_3610, smoother_pov::link_array_ctor(Ptr) -> Ptr),
+        entry!(0x006b_3640, smoother_pov::link_array_dtor(Ptr)),
+        entry!(0x006b_36b0, smoother_pov::link_buffer_allocate(Ptr, u32) -> u32),
+        entry!(0x006b_3780, smoother_pov::edge_vert_buffer_allocate(Ptr, u32) -> u32),
+        entry!(0x006b_37b0, smoother_pov::holder_new(Ptr, u32) -> Ptr),
+        entry!(0x006b_37e0, smoother_pov::holder_drop(Ptr)),
     ]
 }
