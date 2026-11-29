@@ -2,9 +2,8 @@
 //! is done in place and what stays by address.
 
 use super::{
-    form_type, grid_side, grid_slot, grids_to_load, node_item, node_next, reference_3d,
-    CELL_LOADED, CELL_LOADED_DATA, CELL_REFERENCES, CELL_STATE, FAMILY, TES_GRID,
-    TES_INTERIOR_CELL,
+    form_type, grid_side, grid_slot, grids_to_load, node_item, node_next, ref_3d, CELL_LOADED,
+    CELL_LOADED_DATA, CELL_REFERENCES, CELL_STATE, FAMILY, TES_GRID, TES_INTERIOR_CELL,
 };
 use crate::{cell_refs, dispatch, multibound, pathing};
 use engine_core::ptr::Ptr;
@@ -282,8 +281,8 @@ fn reference_sound(e: &mut Engine, reference: u32) {
             AUDIO_GET_SOUND_HANDLE,
             &args![audio, handle, form_id, SOUND_FLAGS],
         );
-        if reference_3d(e, reference) != 0 {
-            let follow = reference_3d(e, reference);
+        if ref_3d(e, reference) != 0 {
+            let follow = ref_3d(e, reference);
             e.call(SOUND_HANDLE_FOLLOW, &args![handle, follow]);
         }
         let position = e.vcall(reference, SLOT_POSITION, &args![]).u32();

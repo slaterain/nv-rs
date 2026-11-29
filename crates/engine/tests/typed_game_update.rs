@@ -868,8 +868,6 @@ fn game_update_run_actor_scripts() {
             e.mem.set_u32(lists + 12, 4);
             vec![lists]
         })
-        .run()
-        .assert_same();
 }
 
 /// The cells' world: the grid of 2 x 2 (or 3 x 3) slots with cells whose animated reference maps
@@ -941,11 +939,15 @@ fn sound_reference(e: &mut Engine, which: u32) -> u32 {
 
 #[test]
 fn game_update_tes_passes() {
-    tes_pass(Diff::new(entry!(0x0045_5640, cells::run_animations(u32))));
+    tes_pass(Diff::new(entry!(0x0045_5640, cells::run_animations(u32))))
+        .run()
+        .assert_same();
     tes_pass(Diff::new(entry!(
         0x0045_5690,
         cells::update_ref_sounds_pass(u32)
-    )));
+    )))
+    .run()
+    .assert_same();
     Diff::new(entry!(0x0045_5680, cells::clear_animation_count()))
         .common()
         .inputs(&[Input::Word])
@@ -960,12 +962,18 @@ fn game_update_tes_passes() {
 
 #[test]
 fn game_update_grid_passes() {
-    grid_pass(Diff::new(entry!(0x004b_aba0, cells::grid_animations(u32))));
-    grid_pass(Diff::new(entry!(0x004b_ac20, cells::grid_ref_sounds(u32))));
+    grid_pass(Diff::new(entry!(0x004b_aba0, cells::grid_animations(u32))))
+        .run()
+        .assert_same();
+    grid_pass(Diff::new(entry!(0x004b_ac20, cells::grid_ref_sounds(u32))))
+        .run()
+        .assert_same();
     grid_pass(Diff::new(entry!(
         0x004b_aab0,
         cells::grid_node_updates(u32)
-    )));
+    )))
+    .run()
+    .assert_same();
     Diff::new(entry!(0x004b_a9a0, cells::grid_managed_nodes(u32, f32)))
         .common()
         .translation_calls_plainly(GRID_GET)
@@ -1005,12 +1013,18 @@ fn game_update_grid_passes() {
 
 #[test]
 fn game_update_cell_passes() {
-    cell_pass(Diff::new(entry!(0x0055_3820, cells::cell_animations(u32))));
+    cell_pass(Diff::new(entry!(0x0055_3820, cells::cell_animations(u32))))
+        .run()
+        .assert_same();
     cell_pass(Diff::new(entry!(
         0x0055_38e0,
         cells::cell_update_ref_sounds(u32)
-    )));
-    cell_pass(Diff::new(entry!(0x0055_2840, cells::cell_node_update(u32))));
+    )))
+    .run()
+    .assert_same();
+    cell_pass(Diff::new(entry!(0x0055_2840, cells::cell_node_update(u32))))
+        .run()
+        .assert_same();
     Diff::new(entry!(0x0045_0ff0, cells::cell_is_loaded(u32) -> bool))
         .common()
         .inputs(&[Input::Of(&[0, 5, 6, 7, 0x106])])
@@ -1022,8 +1036,12 @@ fn game_update_cell_passes() {
         })
         .run()
         .assert_same();
-    lock_pass(Diff::new(entry!(0x0054_1ac0, cells::cell_lock_enter(u32))));
-    lock_pass(Diff::new(entry!(0x0054_1ae0, cells::cell_lock_leave(u32))));
+    lock_pass(Diff::new(entry!(0x0054_1ac0, cells::cell_lock_enter(u32))))
+        .run()
+        .assert_same();
+    lock_pass(Diff::new(entry!(0x0054_1ae0, cells::cell_lock_leave(u32))))
+        .run()
+        .assert_same();
 }
 
 #[test]
@@ -1067,8 +1085,6 @@ fn game_update_sound_readers() {
             }
             vec![r]
         })
-        .run()
-        .assert_same();
 }
 
 /// The quadrants' world: a 5 x 5 grid whose loaded cells have a quadrant list of four nodes, some
@@ -1116,19 +1132,27 @@ fn game_update_quadrant_marking() {
     quadrants_pass(Diff::new(entry!(
         0x0045_c780,
         cells::mark_quadrants_first(u32)
-    )));
+    )))
+    .run()
+    .assert_same();
     quadrants_pass(Diff::new(entry!(
         0x0045_c840,
         cells::mark_quadrants_second(u32)
-    )));
+    )))
+    .run()
+    .assert_same();
     mark_cell_pass(Diff::new(entry!(
         0x0045_c8d0,
         cells::mark_cell_first(u32, u32, u32, u8)
-    )));
+    )))
+    .run()
+    .assert_same();
     mark_cell_pass(Diff::new(entry!(
         0x0045_c9e0,
         cells::mark_cell_second(u32, u32, u32, u8)
-    )));
+    )))
+    .run()
+    .assert_same();
     Diff::new(entry!(0x0045_c9a0, cells::quadrant_node(u32, u32) -> u32))
         .common()
         .inputs(&[Input::Flag, Input::Of(&[0, 1, 3])])
@@ -1144,8 +1168,6 @@ fn game_update_quadrant_marking() {
             }
             vec![c, case.word(1)]
         })
-        .run()
-        .assert_same();
 }
 
 /// The family is reached: each address is registered by this family only, and the engine with every
@@ -1162,7 +1184,7 @@ fn game_update_registrations() {
 }
 
 /// `TES`'s two passes over the interior cell or the grid.
-fn tes_pass(diff: Diff) {
+fn tes_pass(diff: Diff) -> Diff {
     diff.common()
         .translation_calls_plainly(GRID_GET)
         .inputs(&[Input::Flag, Input::Of(&[0xff, 0xe4, 0x9b])])
@@ -1172,12 +1194,10 @@ fn tes_pass(diff: Diff) {
             e.mem.set_u32(ANIMATION_COUNT, 7);
             vec![tes(e, g, inner)]
         })
-        .run()
-        .assert_same();
 }
 
 /// A grid's walks over its slots' cells.
-fn grid_pass(diff: Diff) {
+fn grid_pass(diff: Diff) -> Diff {
     diff.common()
         .translation_calls_plainly(GRID_GET)
         .inputs(&[
@@ -1190,12 +1210,10 @@ fn grid_pass(diff: Diff) {
             e.mem.set_u8(0x011c_642d, case.word(2) as u8);
             vec![g]
         })
-        .run()
-        .assert_same();
 }
 
 /// A cell's own passes: not loaded with data, loaded without, loaded with.
-fn cell_pass(diff: Diff) {
+fn cell_pass(diff: Diff) -> Diff {
     diff.common()
         .inputs(&[
             Input::Of(&[1, 2, 3]),
@@ -1209,12 +1227,10 @@ fn cell_pass(diff: Diff) {
             );
             vec![cs[0]]
         })
-        .run()
-        .assert_same();
 }
 
 /// The cell's lock, at counts 0, 1 and 2.
-fn lock_pass(diff: Diff) {
+fn lock_pass(diff: Diff) -> Diff {
     diff.common()
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, case| {
@@ -1223,12 +1239,10 @@ fn lock_pass(diff: Diff) {
             e.mem.set_u32(c + 0x84, case.word(0));
             vec![c]
         })
-        .run()
-        .assert_same();
 }
 
 /// The two quadrant passes over the 5 x 5 grid (or none at 3 grids).
-fn quadrants_pass(diff: Diff) {
+fn quadrants_pass(diff: Diff) -> Diff {
     diff.common()
         .inputs(&[Input::Of(&[3, 5]), Input::Of(&[0, 1]), Input::Flag])
         .setup(|e, case| {
@@ -1236,12 +1250,10 @@ fn quadrants_pass(diff: Diff) {
             e.mem.set_u8(CENTRE_ONLY, case.word(2) as u8);
             vec![t]
         })
-        .run()
-        .assert_same();
 }
 
 /// One cell's marking, in the grid and off it.
-fn mark_cell_pass(diff: Diff) {
+fn mark_cell_pass(diff: Diff) -> Diff {
     diff.common()
         .inputs(&[
             Input::Of(&[0, 2, 4, 5]),
@@ -1253,6 +1265,4 @@ fn mark_cell_pass(diff: Diff) {
             let t = quadrants_scene(e, 5, case.word(3));
             vec![t, case.word(0), case.word(1), case.word(2)]
         })
-        .run()
-        .assert_same();
 }

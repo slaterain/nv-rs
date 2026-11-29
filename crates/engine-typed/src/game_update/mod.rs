@@ -178,7 +178,7 @@ const REFERENCE_3D_BODY: u32 = 0x0043_fcd0;
 /// A reference's 3D: `TESObjectREFR`'s body as its typed call when the slot holds it, any other
 /// through the slot.
 #[inline]
-fn reference_3d(e: &mut Engine, reference: u32) -> u32 {
+fn ref_3d(e: &mut Engine, reference: u32) -> u32 {
     if crate::slot_target(e, reference, SLOT_3D) == REFERENCE_3D_BODY {
         typed_call!(
             crate::dispatch::FAMILY,

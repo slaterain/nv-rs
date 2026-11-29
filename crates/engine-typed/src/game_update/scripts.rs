@@ -2,7 +2,7 @@
 //! documentation ([`super`]) for what is done in place and what stays by address.
 
 use super::{
-    form_type, grid_slot, grids_to_load, node_is_end, node_item, node_next, reference_3d,
+    form_type, grid_slot, grids_to_load, node_is_end, node_item, node_next, ref_3d,
     CELL_LOADED_DATA, CELL_REFERENCES, FAMILY, REFERENCE_EXTRA_LIST, TES_GRID, TES_INTERIOR_CELL,
 };
 use crate::{ai_queries, cell_refs, dispatch, extra_data, process, scripts};
@@ -222,7 +222,7 @@ pub fn cell_run_scripts(e: &mut Engine, this: u32, all: u8, _unused: u32) -> u8 
             continue;
         }
         if all == 0
-            && reference_3d(e, item) == 0
+            && ref_3d(e, item) == 0
             && e.mem.u32(item.wrapping_add(FORM_FLAGS)) & FORM_FLAG_800 == 0
         {
             continue;
@@ -327,9 +327,7 @@ pub fn reference_run_script(e: &mut Engine, this: u32) -> bool {
 #[inline]
 fn skips_its_script(e: &mut Engine, this: u32) -> bool {
     let process = e.mem.u32(this.wrapping_add(REFERENCE_PROCESS));
-    process != 0
-        && e.mem.u32(process.wrapping_add(PROCESS_LEVEL)) == 0
-        && reference_3d(e, this) == 0
+    process != 0 && e.mem.u32(process.wrapping_add(PROCESS_LEVEL)) == 0 && ref_3d(e, this) == 0
 }
 
 // Typed from 004d2480
