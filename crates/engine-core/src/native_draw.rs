@@ -13,6 +13,7 @@
 //! refuses a section (its `open` answers false) unless wgpu alone draws (not `NV_D3D9=real`, the
 //! `real,wgpu` tee, or Windows' fallback to the real Direct3D 9).
 
+use crate::abi::AbiFn;
 use crate::Engine;
 use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
@@ -24,6 +25,15 @@ pub struct Hooks {
     pub open: fn(&mut Engine) -> bool,
     /// The section ends: the model takes the section's state, the packets go into the stream.
     pub close: fn(&mut Engine),
+    /// The layer's own function for a call of the device's vtable slot `slot` (its byte offset)
+    /// that sections take at the device entry (`real_threads`) and how many words after `this` it
+    /// takes; `None` for every other slot.
+    pub own: fn(slot: u32) -> Option<(AbiFn, usize)>,
+    /// That function called on `this` with `args` (the words after `this`) as it takes them, with no
+    /// words in between: its answer. Only for a slot [`Hooks::own`] names, with the words its form
+    /// takes; inside a section whose half holds the device lock, when the function registered at
+    /// the slot's address is the layer's own.
+    pub entry: fn(&mut Engine, this: u32, slot: u32, args: &[u32]) -> u32,
 }
 
 static HOOKS: OnceLock<&'static Hooks> = OnceLock::new();
@@ -31,6 +41,28 @@ static HOOKS: OnceLock<&'static Hooks> = OnceLock::new();
 /// The platform layer's hooks for every engine of the run (the first call wins).
 pub fn install(hooks: &'static Hooks) {
     let _ = HOOKS.set(hooks);
+}
+
+/// The platform layer's hooks, once installed.
+#[inline]
+pub fn hooks() -> Option<&'static Hooks> {
+    HOOKS.get().copied()
+}
+
+/// Tests: off makes the device entry leave a section's calls to the usual way ([`Hooks::entry`]),
+/// so a test can run the same calls both ways.
+static ENTRY_OFF: AtomicBool = AtomicBool::new(false);
+
+/// Tests: the device entry's taking of a section's calls on or off for every engine from now on.
+#[doc(hidden)]
+pub fn entry_for_tests(on: bool) {
+    ENTRY_OFF.store(!on, Relaxed);
+}
+
+/// Whether the device entry takes a section's calls ([`entry_for_tests`]).
+#[inline]
+pub fn entry_on() -> bool {
+    !ENTRY_OFF.load(Relaxed)
 }
 
 /// `NV_NATIVE_DRAW`: `1` or `on` turns the sections on.

@@ -29,8 +29,12 @@ use crate::{Engine, Ptr};
 use d3d9_stream::native::{sampler_of, slot_of, ModelSink, Recorder, CLIP_PLANES, SLOTS, STREAMS};
 
 /// The hooks `engine_core::native_draw` calls at each world-draw half.
-pub(super) static HOOKS: engine_core::native_draw::Hooks =
-    engine_core::native_draw::Hooks { open, close };
+pub(super) static HOOKS: engine_core::native_draw::Hooks = engine_core::native_draw::Hooks {
+    open,
+    close,
+    own: super::native_own,
+    entry: super::native_entry,
+};
 
 /// Halves between two lines of the log.
 const REPORT_EVERY: u64 = 4096;
@@ -111,6 +115,7 @@ fn open(e: &mut Engine) -> bool {
     if state.device_objects.native_open {
         close_in(state);
     }
+    let skip_repeats = super::skip_repeats_in(&mut state.device_objects);
     let n = state.device_objects.native.get_or_insert_with(|| {
         eprintln!(
             "NV_NATIVE_DRAW=1: the world draw's sets and draws go to the renderer as native packets (no Direct3D 9 model or commands for them)"
@@ -121,6 +126,7 @@ fn open(e: &mut Engine) -> bool {
         n.rec.reset();
         n.device = device;
     }
+    n.rec.skip_repeats = skip_repeats;
     n.reload = 2;
     n.halves += 1;
     if n.halves % REPORT_EVERY == 0 {
@@ -155,7 +161,7 @@ pub(super) fn reset(e: &mut Engine) {
 fn report(n: &mut Section) {
     let halves = REPORT_EVERY as f64;
     eprintln!(
-        "NV_NATIVE_DRAW: {} halves: {:.0} draws a half, {:.1} KB of packets a half ({:.1} chunks), boundaries {:.2} a half on this thread and {:.2} from others, {} calls the old way",
+        "NV_NATIVE_DRAW: {} halves: {:.0} draws a half, {:.1} KB of packets a half ({:.1} chunks), boundaries {:.2} a half on this thread and {:.2} from others, {} calls the old way, {:.0} register sets a half left out as repeats",
         n.halves,
         n.rec.draws as f64 / halves,
         n.rec.words as f64 * 4.0 / 1024.0 / halves,
@@ -163,8 +169,10 @@ fn report(n: &mut Section) {
         n.boundaries[0] as f64 / halves,
         n.boundaries[1] as f64 / halves,
         n.fallbacks,
+        n.rec.repeats as f64 / halves,
     );
     n.rec.draws = 0;
+    n.rec.repeats = 0;
     n.rec.words = 0;
     n.chunks = 0;
     n.boundaries = [0; 2];
@@ -601,8 +609,15 @@ pub(crate) fn constants(
     let at = data.addr();
     p.n.rec
         .set_constants_with(kind, start, count, words as usize, |out| {
-            for (i, w) in out.iter_mut().enumerate() {
-                *w = mem.u32(at + 4 * i as u32);
+            // One copy of the registers' bytes: at most 4,096 of them (256 registers), so their
+            // two ends' pages, checked above, are all the pages they touch.
+            // SAFETY: the words of `out` viewed as their bytes (u8 has no alignment needs).
+            let bytes = unsafe {
+                std::slice::from_raw_parts_mut(out.as_mut_ptr().cast::<u8>(), 4 * out.len())
+            };
+            mem.read(at, bytes);
+            for w in out.iter_mut() {
+                *w = u32::from_le(*w);
             }
         });
     Some(D3D_OK)

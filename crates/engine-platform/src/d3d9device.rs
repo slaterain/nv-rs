@@ -1351,6 +1351,107 @@ static WRITER: engine_core::real_threads::DeviceWriter = {
     }
 };
 
+/// The device functions a native section takes ([`native`]) that the writer ([`WRITER`]) does not
+/// have: each the function registered at its slot below, so the device entry can tell the layer's
+/// own from a function registered over it ([`native_own`]).
+struct Own {
+    transform: crate::AbiFn,
+    viewport: crate::AbiFn,
+    scissor: crate::AbiFn,
+    draw_up: crate::AbiFn,
+    declaration: crate::AbiFn,
+    fvf: crate::AbiFn,
+    vertex_shader: crate::AbiFn,
+    vertex_constants_i: crate::AbiFn,
+    vertex_constants_b: crate::AbiFn,
+    indices: crate::AbiFn,
+    pixel_shader: crate::AbiFn,
+    pixel_constants_i: crate::AbiFn,
+    pixel_constants_b: crate::AbiFn,
+}
+
+static OWN: Own = {
+    use super::d3d9resource as r;
+    Own {
+        transform: crate::entry!(0, fwd_set_transform(Ptr, u32, Ptr) -> u32).1,
+        viewport: crate::entry!(0, fwd_set_viewport(Ptr, Ptr) -> u32).1,
+        scissor: crate::entry!(0, fwd_set_scissor_rect(Ptr, Ptr) -> u32).1,
+        draw_up: crate::entry!(0, r::fwd_draw_primitive_up(Ptr, u32, u32, u32, u32) -> u32).1,
+        declaration: crate::entry!(0, r::fwd_set_vertex_declaration(Ptr, u32) -> u32).1,
+        fvf: crate::entry!(0, r::fwd_set_fvf(Ptr, u32) -> u32).1,
+        vertex_shader: crate::entry!(0, r::fwd_set_vertex_shader(Ptr, u32) -> u32).1,
+        vertex_constants_i: crate::entry!(0, r::fwd_set_vertex_constant_i(Ptr, u32, Ptr, u32) -> u32).1,
+        vertex_constants_b: crate::entry!(0, r::fwd_set_vertex_constant_b(Ptr, u32, Ptr, u32) -> u32).1,
+        indices: crate::entry!(0, r::fwd_set_indices(Ptr, u32) -> u32).1,
+        pixel_shader: crate::entry!(0, r::fwd_set_pixel_shader(Ptr, u32) -> u32).1,
+        pixel_constants_i: crate::entry!(0, r::fwd_set_pixel_constant_i(Ptr, u32, Ptr, u32) -> u32).1,
+        pixel_constants_b: crate::entry!(0, r::fwd_set_pixel_constant_b(Ptr, u32, Ptr, u32) -> u32).1,
+    }
+};
+
+/// The slots a native section takes, for the device entry (`engine_core::native_draw::Hooks::own`):
+/// the function registered at each and the words after the device it takes.
+fn native_own(slot: u32) -> Option<(crate::AbiFn, usize)> {
+    let w = &WRITER;
+    Some(match slot {
+        0xb0 => (OWN.transform, 2),
+        0xbc => (OWN.viewport, 1),
+        0xe4 => (w.render_state.0, 2),
+        0x104 => (w.texture.0, 2),
+        0x10c => (w.stage_state.0, 3),
+        0x114 => (w.sampler_state.0, 3),
+        0x12c => (OWN.scissor, 1),
+        0x144 => (w.draw_primitive.0, 3),
+        0x148 => (w.draw_indexed_primitive.0, 6),
+        0x14c => (OWN.draw_up, 4),
+        0x15c => (OWN.declaration, 1),
+        0x164 => (OWN.fvf, 1),
+        0x170 => (OWN.vertex_shader, 1),
+        0x178 => (w.vertex_constants.0, 3),
+        0x180 => (OWN.vertex_constants_i, 3),
+        0x188 => (OWN.vertex_constants_b, 3),
+        0x190 => (w.stream_source.0, 4),
+        0x1a0 => (OWN.indices, 1),
+        0x1ac => (OWN.pixel_shader, 1),
+        0x1b4 => (w.pixel_constants.0, 3),
+        0x1bc => (OWN.pixel_constants_i, 3),
+        0x1c4 => (OWN.pixel_constants_b, 3),
+        _ => return None,
+    })
+}
+
+/// The function [`native_own`] names for `slot` called with the words `a` as it takes them
+/// (`engine_core::native_draw::Hooks::entry`; the words' count checked by the caller).
+fn native_entry(e: &mut Engine, this: u32, slot: u32, a: &[u32]) -> u32 {
+    use super::d3d9resource as r;
+    let this = Ptr::new(this);
+    match slot {
+        0xb0 => fwd_set_transform(e, this, a[0], Ptr::new(a[1])),
+        0xbc => fwd_set_viewport(e, this, Ptr::new(a[0])),
+        0xe4 => fwd_set_render_state(e, this, a[0], a[1]),
+        0x104 => fwd_set_texture(e, this, a[0], a[1]),
+        0x10c => fwd_set_texture_stage_state(e, this, a[0], a[1], a[2]),
+        0x114 => fwd_set_sampler_state(e, this, a[0], a[1], a[2]),
+        0x12c => fwd_set_scissor_rect(e, this, Ptr::new(a[0])),
+        0x144 => r::fwd_draw_primitive(e, this, a[0], a[1], a[2]),
+        0x148 => r::fwd_draw_indexed_primitive(e, this, a[0], a[1], a[2], a[3], a[4], a[5]),
+        0x14c => r::fwd_draw_primitive_up(e, this, a[0], a[1], a[2], a[3]),
+        0x15c => r::fwd_set_vertex_declaration(e, this, a[0]),
+        0x164 => r::fwd_set_fvf(e, this, a[0]),
+        0x170 => r::fwd_set_vertex_shader(e, this, a[0]),
+        0x178 => r::fwd_set_vertex_constant_f(e, this, a[0], Ptr::new(a[1]), a[2]),
+        0x180 => r::fwd_set_vertex_constant_i(e, this, a[0], Ptr::new(a[1]), a[2]),
+        0x188 => r::fwd_set_vertex_constant_b(e, this, a[0], Ptr::new(a[1]), a[2]),
+        0x190 => r::fwd_set_stream_source(e, this, a[0], a[1], a[2], a[3]),
+        0x1a0 => r::fwd_set_indices(e, this, a[0]),
+        0x1ac => r::fwd_set_pixel_shader(e, this, a[0]),
+        0x1b4 => r::fwd_set_pixel_constant_f(e, this, a[0], Ptr::new(a[1]), a[2]),
+        0x1bc => r::fwd_set_pixel_constant_i(e, this, a[0], Ptr::new(a[1]), a[2]),
+        0x1c4 => r::fwd_set_pixel_constant_b(e, this, a[0], Ptr::new(a[1]), a[2]),
+        _ => unreachable!("{slot:#x}: not a slot native_own names"),
+    }
+}
+
 fn register_code(e: &mut Engine) {
     engine_core::real_threads::install_device_writer(&WRITER);
     engine_core::draw_items::install(&super::d3d9items::HOOKS);
@@ -1422,7 +1523,7 @@ fn register_code(e: &mut Engine) {
             40,
             crate::entry!(0, get_depth_stencil_surface(Ptr, Ptr) -> u32).1,
         ),
-        (47, crate::entry!(0, fwd_set_viewport(Ptr, Ptr) -> u32).1),
+        (47, OWN.viewport),
         (
             21,
             crate::entry!(0, fwd_set_gamma_ramp(Ptr, u32, u32, Ptr) -> u32).1,
@@ -1438,10 +1539,10 @@ fn register_code(e: &mut Engine) {
             43,
             crate::entry!(0, clear(Ptr, u32, Ptr, u32, u32, u32, u32) -> u32).1,
         ),
-        (44, crate::entry!(0, fwd_set_transform(Ptr, u32, Ptr) -> u32).1),
+        (44, OWN.transform),
         (45, crate::entry!(0, get_transform(Ptr, u32, Ptr) -> u32).1),
         (55, crate::entry!(0, fwd_set_clip_plane(Ptr, u32, Ptr) -> u32).1),
-        (75, crate::entry!(0, fwd_set_scissor_rect(Ptr, Ptr) -> u32).1),
+        (75, OWN.scissor),
         (76, crate::entry!(0, get_scissor_rect(Ptr, Ptr) -> u32).1),
         (
             57,
@@ -1503,20 +1604,14 @@ fn register_code(e: &mut Engine) {
             86,
             crate::entry!(0, r::create_vertex_declaration(Ptr, Ptr, Ptr) -> u32).1,
         ),
-        (
-            87,
-            crate::entry!(0, r::fwd_set_vertex_declaration(Ptr, u32) -> u32).1,
-        ),
-        (89, crate::entry!(0, r::fwd_set_fvf(Ptr, u32) -> u32).1),
+        (87, OWN.declaration),
+        (89, OWN.fvf),
         (90, crate::entry!(0, r::get_fvf(Ptr, Ptr) -> u32).1),
         (
             91,
             crate::entry!(0, r::create_vertex_shader(Ptr, Ptr, Ptr) -> u32).1,
         ),
-        (
-            92,
-            crate::entry!(0, r::fwd_set_vertex_shader(Ptr, u32) -> u32).1,
-        ),
+        (92, OWN.vertex_shader),
         (
             93,
             crate::entry!(0, r::get_vertex_shader(Ptr, Ptr) -> u32).1,
@@ -1526,18 +1621,12 @@ fn register_code(e: &mut Engine) {
             95,
             crate::entry!(0, r::get_vertex_constant_f(Ptr, u32, Ptr, u32) -> u32).1,
         ),
-        (
-            96,
-            crate::entry!(0, r::fwd_set_vertex_constant_i(Ptr, u32, Ptr, u32) -> u32).1,
-        ),
+        (96, OWN.vertex_constants_i),
         (
             97,
             crate::entry!(0, r::get_vertex_constant_i(Ptr, u32, Ptr, u32) -> u32).1,
         ),
-        (
-            98,
-            crate::entry!(0, r::fwd_set_vertex_constant_b(Ptr, u32, Ptr, u32) -> u32).1,
-        ),
+        (98, OWN.vertex_constants_b),
         (
             99,
             crate::entry!(0, r::get_vertex_constant_b(Ptr, u32, Ptr, u32) -> u32).1,
@@ -1549,24 +1638,18 @@ fn register_code(e: &mut Engine) {
         ),
         (81, WRITER.draw_primitive.0),
         (82, WRITER.draw_indexed_primitive.0),
-        (
-            83,
-            crate::entry!(0, r::fwd_draw_primitive_up(Ptr, u32, u32, u32, u32) -> u32).1,
-        ),
+        (83, OWN.draw_up),
         (
             88,
             crate::entry!(0, r::get_vertex_declaration(Ptr, Ptr) -> u32).1,
         ),
-        (104, crate::entry!(0, r::fwd_set_indices(Ptr, u32) -> u32).1),
+        (104, OWN.indices),
         (105, crate::entry!(0, r::get_indices(Ptr, Ptr) -> u32).1),
         (
             106,
             crate::entry!(0, r::create_pixel_shader(Ptr, Ptr, Ptr) -> u32).1,
         ),
-        (
-            107,
-            crate::entry!(0, r::fwd_set_pixel_shader(Ptr, u32) -> u32).1,
-        ),
+        (107, OWN.pixel_shader),
         (
             108,
             crate::entry!(0, r::get_pixel_shader(Ptr, Ptr) -> u32).1,
@@ -1576,18 +1659,12 @@ fn register_code(e: &mut Engine) {
             110,
             crate::entry!(0, r::get_pixel_constant_f(Ptr, u32, Ptr, u32) -> u32).1,
         ),
-        (
-            111,
-            crate::entry!(0, r::fwd_set_pixel_constant_i(Ptr, u32, Ptr, u32) -> u32).1,
-        ),
+        (111, OWN.pixel_constants_i),
         (
             112,
             crate::entry!(0, r::get_pixel_constant_i(Ptr, u32, Ptr, u32) -> u32).1,
         ),
-        (
-            113,
-            crate::entry!(0, r::fwd_set_pixel_constant_b(Ptr, u32, Ptr, u32) -> u32).1,
-        ),
+        (113, OWN.pixel_constants_b),
         (
             114,
             crate::entry!(0, r::get_pixel_constant_b(Ptr, u32, Ptr, u32) -> u32).1,
@@ -11689,5 +11766,289 @@ pub(crate) mod tests {
         let want = format!("stream 0={vb:#x},0,0");
         assert!(seen.len() == 1 && seen[0].contains(&want), "{seen:?}");
         assert!(native_model(&mut old.e, old.dev) == native_model(&mut nat.e, nat.dev));
+    }
+
+    // ---- A section's calls taken at the device entry (`engine_core::real_threads`) ------------
+
+    /// One engine's run of [`entry_run`]: each call's answer (a read's word after it), the stream's
+    /// commands, the model after the section, and how many calls the device entry took.
+    type EntryRun = (Vec<u32>, Vec<Vec<u8>>, Vec<u32>, u64);
+
+    /// A world of [`native_world`] with real threads, its half holding the device lock as in play,
+    /// through `steps` generated calls (seed `seed`) inside a section, made as the typed draw code
+    /// makes them (the writer's functions and `device_vcall`): every slot a section takes, refused
+    /// ones among them, a clip plane (no section takes it: a boundary) and a render state read
+    /// between; the device entry's taking of them on or off (`entry`).
+    fn entry_run(entry: bool, seed: u64, steps: u32) -> EntryRun {
+        use engine_core::real_threads as rt;
+        let mut w = native_world();
+        let dev = w.dev;
+        let data = w.e.mem.alloc(16 * 64);
+        for i in 0..4 * 64 {
+            let word = [0, 0x3f80_0000, 7, 0xbf80_0000][(i % 7 % 4) as usize];
+            w.e.mem.set_u32(data + 4 * i, word);
+        }
+        let out = w.e.mem.alloc(16);
+        let rect = w.e.mem.alloc(24);
+        rt::start(&mut w.e).expect("real threads on");
+        rt::force_direct_for_tests();
+        engine_core::native_draw::entry_for_tests(entry);
+        native_drain(&w.log);
+        let before = rt::native_entry_calls();
+        assert!(rt::direct_begin(&w.e));
+        let s = Section::open(&mut w.e);
+        assert!(in_section());
+        // xorshift64*: the same calls for both engines.
+        let mut state = seed | 1;
+        let mut next = move |n: u32| -> u32 {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            ((state.wrapping_mul(0x2545_f491_4f6c_dd1d) >> 32) % u64::from(n.max(1))) as u32
+        };
+        let (shaders, decls) = (w.shaders.clone(), w.declarations.clone());
+        let (textures, vertex, index) = (w.textures.clone(), w.vertex.clone(), w.index.clone());
+        let mut answers = Vec::new();
+        for _ in 0..steps {
+            let e = &mut w.e;
+            let v = [0, 1, 2, 0x3f80_0000][next(4) as usize];
+            let ret = match next(19) {
+                0 => rt::device_set_render_state(e, dev, next(260), v),
+                1 => rt::device_set_stage_state(e, dev, next(10), 1 + next(32), v),
+                2 => {
+                    let sampler = [0, 1, 15, 16, 256][next(5) as usize];
+                    rt::device_set_sampler_state(e, dev, sampler, 1 + next(13), v)
+                }
+                3 => {
+                    let t = [0, textures[next(6) as usize]][usize::from(next(8) != 0)];
+                    rt::device_set_texture(e, dev, [0, 1, 16][next(3) as usize], t)
+                }
+                4 => {
+                    let b = [vertex[next(4) as usize], index[0]][usize::from(next(8) == 0)];
+                    rt::device_set_stream_source(e, dev, next(17), b, 4 * next(2), 16)
+                }
+                5 => rt::device_draw_primitive(e, dev, 1 + next(6), next(4), 1 + next(3)),
+                6 => rt::device_draw_indexed_primitive(e, dev, 2 + next(5), 0, 0, 4, next(3), 1),
+                7 => {
+                    let slot = [0x178, 0x1b4, 0x180, 0x188, 0x1bc, 0x1c4][next(6) as usize];
+                    rt::device_set_constants(e, dev, slot, next(260), data + 16 * next(8), 1 + next(4))
+                }
+                8 => {
+                    let s = [0, shaders[0].1, shaders[1].1, shaders[2].1][next(4) as usize];
+                    rt::device_vcall(e, dev, 0x170, &[s])
+                }
+                9 => {
+                    let s = [0, shaders[2].1, shaders[3].1, shaders[0].1][next(4) as usize];
+                    rt::device_vcall(e, dev, 0x1ac, &[s])
+                }
+                10 => rt::device_vcall(e, dev, 0x15c, &[[0, decls[0], decls[1]][next(3) as usize]]),
+                11 => rt::device_vcall(e, dev, 0x164, &[[0x142, 0x102, 0][next(3) as usize]]),
+                12 => {
+                    let b = [0, index[0], index[1], vertex[0]][next(4) as usize];
+                    rt::device_vcall(e, dev, 0x1a0, &[b])
+                }
+                13 => {
+                    let size = [1, 2, 100_000][next(3) as usize];
+                    for (i, x) in [0, 0, size, 1, 0, 0x3f80_0000].into_iter().enumerate() {
+                        e.mem.set_u32(rect + 4 * i as u32, x);
+                    }
+                    rt::device_vcall(e, dev, 0xbc, &[[rect, 0][usize::from(next(8) == 0)]])
+                }
+                14 => {
+                    for (i, x) in [0, 0, 1 + next(4), 1 + next(4)].into_iter().enumerate() {
+                        e.mem.set_u32(rect + 4 * i as u32, x);
+                    }
+                    rt::device_vcall(e, dev, 0x12c, &[rect])
+                }
+                15 => {
+                    let kind = [2, 3, 256, 0][next(4) as usize];
+                    rt::device_vcall(e, dev, 0xb0, &[kind, data + 16 * next(8)])
+                }
+                16 => rt::device_vcall(e, dev, 0x14c, &[4, 1, data, [0, 16][next(2) as usize]]),
+                17 => rt::device_vcall(e, dev, 0xdc, &[next(8), data]),
+                _ => {
+                    let r = rt::device_vcall(e, dev, 0xe8, &[next(260), out]);
+                    answers.push(e.mem.u32(out));
+                    r
+                }
+            };
+            answers.push(ret.u32());
+        }
+        s.end(&mut w.e);
+        rt::direct_end();
+        let taken = rt::native_entry_calls() - before;
+        engine_core::native_draw::entry_for_tests(true);
+        let model = {
+            let _device = rt::device_guard(&w.e);
+            native_model(&mut w.e, dev)
+        };
+        (answers, native_drain(&w.log), model, taken)
+    }
+
+    /// With real threads and the half holding the device lock, a section's calls taken at the
+    /// device entry answer, send and leave the model exactly as the same calls through the layer's
+    /// functions: over generated calls of every slot a section takes (refused ones, boundaries and
+    /// reads between), the same answers, the same commands byte for byte and the same model.
+    #[test]
+    fn a_section_takes_calls_at_the_device_entry_as_the_layer_does() {
+        for seed in [3, 0x9e37_79b9_7f4a_7c15, 0x00c0_ffee] {
+            let usual = entry_run(false, seed, 1500);
+            let entry = entry_run(true, seed, 1500);
+            assert_eq!(usual.3, 0, "nothing taken at the entry with it off");
+            assert!(entry.3 > 1000, "taken at the entry: {}", entry.3);
+            assert_eq!(entry.0, usual.0, "answers, seed {seed:#x}");
+            assert!(entry.1 == usual.1, "the commands differ (seed {seed:#x})");
+            assert!(entry.2 == usual.2, "the model differs (seed {seed:#x})");
+            assert!(usual.0.contains(&D3DERR_INVALIDCALL));
+            assert!(usual.1.len() > 10, "{}", usual.1.len());
+        }
+    }
+
+    /// The cost of a native section's calls with real threads and the half holding the device lock
+    /// as in play, per call, over frames of 350 draws of 16 calls each made as the typed draw code
+    /// makes them (two shaders, three constant sets, three render states, two textures, two sampler
+    /// states, the stream, the indices, the declaration, the draw): the usual way without a section
+    /// (the model, and the commands into a threaded stream to a backend that does nothing); a
+    /// section reached through the layer's functions (the device entry's taking off: PR 1.1 as first
+    /// built); a section taken at the device entry; and the recording context's stores alone.
+    /// `cargo test --release -p engine-platform --lib cost_of_native_section_calls -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn cost_of_native_section_calls() {
+        use d3d9_stream::native::{ModelSink, Recorder};
+        use d3d9_stream::{Backend, Cmd, Data, Reply};
+        use engine_core::real_threads as rt;
+        struct Null;
+        impl Backend for Null {
+            fn execute(&mut self, _: Cmd<Data<'_>>) -> Reply {
+                Reply::None
+            }
+        }
+        struct NoModel;
+        impl ModelSink for NoModel {
+            fn render_state(&mut self, _: u32, _: u32) {}
+            fn stage_state(&mut self, _: u32, _: u32, _: u32) {}
+            fn sampler_state(&mut self, _: u32, _: u32, _: u32) {}
+            fn texture(&mut self, _: u32, _: u32) {}
+            fn shader(&mut self, _: bool, _: u32) {}
+            fn declaration(&mut self, _: u32) {}
+            fn fvf(&mut self, _: u32) {}
+            fn layout(&mut self, _: bool) {}
+            fn stream(&mut self, _: u32, _: u32, _: u32, _: u32, _: Option<u32>) {}
+            fn indices(&mut self, _: u32) {}
+            fn constants(&mut self, _: u8, _: u32, _: &[[u32; 4]]) {}
+            fn viewport(&mut self, _: [u32; 6]) {}
+            fn scissor(&mut self, _: d3d9_stream::Rect) {}
+            fn transform(&mut self, _: u32, _: &[u32; 16]) {}
+            fn drawn_from_memory(&mut self) {}
+        }
+        const DRAWS: usize = 350;
+        const CALLS: usize = 16;
+        const FRAMES: usize = 20;
+        let mut w = native_world();
+        let dev = w.dev;
+        let stream =
+            d3d9_stream::Stream::threaded(Box::new(Null), d3d9_stream::Settings::default());
+        super::super::d3d9real::test_stream(&mut w.e, dev, stream);
+        let data = w.e.mem.alloc(16 * 16);
+        for i in 0..64 {
+            w.e.mem.set_u32(data + 4 * i, 0x3f80_0000 + i);
+        }
+        let host: Vec<u8> = (0..256).map(|i| i as u8).collect();
+        rt::start(&mut w.e).expect("real threads on");
+        rt::force_direct_for_tests();
+        let vs = [w.shaders[0].1, w.shaders[1].1];
+        let ps = [w.shaders[2].1, w.shaders[3].1];
+        let (tex, vb, ib, decl) = (
+            w.textures.clone(),
+            w.vertex.clone(),
+            w.index.clone(),
+            w.declarations.clone(),
+        );
+        let frame = |e: &mut Engine, section: bool| {
+            assert!(rt::direct_begin(e));
+            let s = section.then(|| Section::open(e));
+            for i in 0..DRAWS {
+                let n = i as u32;
+                rt::device_vcall(e, dev, 0x170, &[vs[i % 2]]);
+                rt::device_vcall(e, dev, 0x1ac, &[ps[i % 2]]);
+                rt::device_set_vertex_constants(e, dev, 0, data + 16 * (n % 8), 8);
+                rt::device_set_vertex_constants(e, dev, 8, data, 4);
+                rt::device_set_pixel_constants(e, dev, 0, data + 16 * (n % 5), 4);
+                rt::device_set_render_state(e, dev, 7, n & 1);
+                rt::device_set_render_state(e, dev, 27, n >> 1 & 1);
+                rt::device_set_render_state(e, dev, 22, 1 + n % 3);
+                rt::device_set_texture(e, dev, 0, tex[i % 6]);
+                rt::device_set_texture(e, dev, 1, tex[(i + 1) % 6]);
+                rt::device_set_sampler_state(e, dev, 0, 5, 1 + (n & 1));
+                rt::device_set_sampler_state(e, dev, 1, 6, 2);
+                rt::device_set_stream_source(e, dev, 0, vb[i % 4], 0, 16);
+                rt::device_vcall(e, dev, 0x1a0, &[ib[i % 2]]);
+                rt::device_vcall(e, dev, 0x15c, &[decl[i % 2]]);
+                rt::device_draw_indexed_primitive(e, dev, 4, 0, 0, 4, 0, 1);
+            }
+            if let Some(s) = s {
+                assert!(in_section());
+                s.end(e);
+            }
+            rt::direct_end();
+        };
+        let mut rec = Recorder::new();
+        let rec_frame = |rec: &mut Recorder| {
+            for i in 0..DRAWS {
+                let n = i as u32;
+                rec.set_shader(false, vs[i % 2]);
+                rec.set_shader(true, ps[i % 2]);
+                rec.set_constants(0, 0, 8, &host[16 * (i % 8)..][..128]);
+                rec.set_constants(0, 8, 4, &host[..64]);
+                rec.set_constants(3, 0, 4, &host[16 * (i % 5)..][..64]);
+                rec.set_render_state(7, n & 1);
+                rec.set_render_state(27, n >> 1 & 1);
+                rec.set_render_state(22, 1 + n % 3);
+                rec.set_texture(0, tex[i % 6]);
+                rec.set_texture(1, tex[(i + 1) % 6]);
+                rec.set_sampler_state(0, 5, 1 + (n & 1));
+                rec.set_sampler_state(1, 6, 2);
+                rec.set_stream(0, vb[i % 4], 0, 16);
+                rec.set_indices(ib[i % 2]);
+                rec.set_layout(false, decl[i % 2]);
+                rec.draw_indexed(4, 0, 0, 4, 0, 1);
+            }
+            assert!(!rec.packets().is_empty());
+            rec.clear_packets();
+            rec.hand_over(&mut NoModel);
+        };
+        // Nanoseconds a call: the best of five rounds of `FRAMES` frames after a warm-up frame.
+        let time = |run: &mut dyn FnMut()| -> f64 {
+            run();
+            (0..5)
+                .map(|_| {
+                    let t = std::time::Instant::now();
+                    for _ in 0..FRAMES {
+                        run();
+                    }
+                    t.elapsed().as_nanos() as f64 / (FRAMES * DRAWS * CALLS) as f64
+                })
+                .fold(f64::MAX, f64::min)
+        };
+        let usual = time(&mut || frame(&mut w.e, false));
+        engine_core::native_draw::entry_for_tests(false);
+        let before = rt::native_entry_calls();
+        let layer = time(&mut || frame(&mut w.e, true));
+        assert_eq!(rt::native_entry_calls(), before);
+        engine_core::native_draw::entry_for_tests(true);
+        let entry = time(&mut || frame(&mut w.e, true));
+        assert!(rt::native_entry_calls() > before);
+        let stores = time(&mut || rec_frame(&mut rec));
+        let ms = |ns: f64| ns * 8800.0 / 1e6;
+        eprintln!(
+            "a native section's call, ns (ms at 8,800 calls a frame): the usual way {usual:.1} ({:.3}), \
+             section through the layer's functions {layer:.1} ({:.3}), section taken at the device \
+             entry {entry:.1} ({:.3}), the recording context's stores alone {stores:.1} ({:.3})",
+            ms(usual),
+            ms(layer),
+            ms(entry),
+            ms(stores)
+        );
     }
 }
