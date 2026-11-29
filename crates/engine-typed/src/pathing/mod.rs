@@ -46,6 +46,7 @@ use layout::{
 pub mod avoid_node;
 pub mod cover_request;
 pub mod builder_accessors;
+pub mod builder_nodes;
 pub mod layout;
 pub mod location;
 pub mod los;
@@ -558,5 +559,12 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006c_1920, obstacle_ops::replace_reference_obstacles(Ptr, u32, u32)),
         entry!(0x006c_2210, obstacle_ops::collect_node_obstacles(u32, u32) -> bool),
         entry!(0x006c_2550, obstacle_ops::fill_obstacle_from_node(u32, u32) -> bool),
+        // The builder's virtual-node appenders, door-flag test and heading accessors.
+        entry!(0x006c_9920, builder_nodes::add_virtual_node_info(u32, u32) -> u32),
+        entry!(0x006c_99c0, builder_nodes::add_virtual_node_point_info(u32, u32, u32) -> u32),
+        entry!(0x006c_9a70, builder_nodes::add_virtual_node_info_point_door(u32, u32, u32, u32) -> u32),
+        entry!(0x006c_a0c0, builder_nodes::virtual_node_is_door(u32) -> bool),
+        entry!(0x006c_a4c0, builder_nodes::request_first_tangent_uses_heading(Ptr) -> bool),
+        entry!(0x006c_a4e0, builder_nodes::request_initial_path_heading(Ptr) -> f32),
     ]
 }
