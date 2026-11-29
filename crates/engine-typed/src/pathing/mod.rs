@@ -59,6 +59,7 @@ pub mod pov_arrays;
 pub mod search;
 pub mod smoother_pov;
 pub mod search_variants;
+pub mod triangle;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(7);
@@ -403,5 +404,14 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006a_19e0, pov_arrays::vert_handle_list_array_dtor(Ptr)),
         entry!(0x006a_1a30, pov_arrays::remove_index_array_dtor(Ptr)),
         entry!(0x0069_efd0, pov_arrays::release_member(Ptr)),
+        // The navmesh triangle's accessors.
+        entry!(0x0069_0770, triangle::has_cover_flags(Ptr<NavMeshTriangle>) -> bool),
+        entry!(0x0069_0e10, triangle::has_edge_info(Ptr<NavMeshTriangle>) -> bool),
+        entry!(0x0069_0e70, triangle::flag_0x400(Ptr<NavMeshTriangle>) -> bool),
+        entry!(0x0069_0df0, triangle::set_vertex(Ptr<NavMeshTriangle>, u32, u16)),
+        entry!(0x0069_0790, triangle::clear_edge_info(Ptr<NavMeshTriangle>, u32)),
+        entry!(0x0069_07d0, triangle::clear_edge_info_to(Ptr<NavMeshTriangle>, u32, u16)),
+        entry!(0x0069_0e30, triangle::set_edge_info(Ptr<NavMeshTriangle>, u32, u16)),
+        entry!(0x0069_0fe0, triangle::add_vertex(Ptr<NavMesh>, Ptr) -> u32),
     ]
 }
