@@ -42,6 +42,7 @@ use layout::{
 
 pub mod avoid_node;
 pub mod cover_request;
+pub mod builder_accessors;
 pub mod layout;
 pub mod location;
 pub mod los;
@@ -486,5 +487,14 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006e_9c30, task_messages::message_copy(Ptr, Ptr) -> Ptr),
         entry!(0x006e_9c60, task_messages::debug_data_copy(Ptr, Ptr) -> Ptr),
         entry!(0x006e_a330, task_messages::task_data_set_cancelled(Ptr)),
+        // The path builder's small accessors.
+        entry!(0x006c_9fa0, builder_accessors::set_incomplete(u32, u8)),
+        entry!(0x006c_a4c0, builder_accessors::first_tangent_uses_heading(u32) -> bool),
+        entry!(0x006c_a4e0, builder_accessors::initial_heading(u32) -> f32),
+        entry!(0x006c_a830, builder_accessors::node_has_flag_1(u32) -> bool),
+        entry!(0x006c_aa20, builder_accessors::request_byte_a1(u32) -> bool),
+        entry!(0x006c_b410, builder_accessors::ray_cast_request_drop(u32)),
+        entry!(0x006c_b480, builder_accessors::ray_cast_path_new(u32) -> u32),
+        entry!(0x006c_b4a0, builder_accessors::ray_cast_path_drop(u32)),
     ]
 }
