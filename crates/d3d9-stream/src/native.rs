@@ -258,9 +258,10 @@ pub struct Recorder {
     /// The registers as set in the section (for the model), marked by kind.
     regs: Box<[[[u32; 4]; 256]; 6]>,
     regs_to_model: [Bits<4>; 6],
-    /// The registers whose `regs` words the render side's register store holds too (sent since
-    /// the stream last went to other commands, [`Recorder::forget_sent`]): set again to those
-    /// words, they are a repeat ([`Recorder::skip_repeats`]).
+    /// The registers whose `regs` words the render side's register store holds too (the model's at
+    /// the section's load, [`Recorder::load_registers`], or sent since; none after the stream went
+    /// to other commands, [`Recorder::forget_sent`]): set again to those words, they are a repeat
+    /// ([`Recorder::skip_repeats`]).
     regs_known: [Bits<4>; 6],
     /// Whether register sets that repeat what the render side holds are left out (the Direct3D 9
     /// side leaves them out too unless `NV_D3D9_REPEATS=keep`); off until set.
@@ -666,7 +667,8 @@ impl Recorder {
     /// An entry's first word.
     #[inline]
     fn put(&mut self, kind: u32, n: u32) {
-        debug_assert!(n < 1 << 24);
+        // The count has 24 bits: a longer entry would be read as other entries on the render side.
+        assert!(n < 1 << 24, "a packet entry of {n} words");
         self.arena.push(kind | (n << 8));
     }
 
@@ -992,6 +994,24 @@ impl Recorder {
     /// went into the stream, which may have set registers).
     pub fn forget_registers(&mut self) {
         self.regs_known = Default::default();
+    }
+
+    /// The model's registers of `kind` (256, a bool register's word first of its four) and which
+    /// of them were ever set (`set`, a bit each): the words the render side's register store holds
+    /// too (the Direct3D 9 side sends every set the model takes but a repeat of its words), so a set
+    /// repeating them is left out as the Direct3D 9 side leaves it out. After
+    /// [`Recorder::forget_sent`], at a section's load.
+    pub fn load_registers(&mut self, kind: u8, registers: &[[u32; 4]], set: &[u64]) {
+        let (regs, known) = (
+            &mut self.regs[usize::from(kind)],
+            &mut self.regs_known[usize::from(kind)],
+        );
+        for (w, bits) in set.iter().enumerate().take(4) {
+            known.0[w] = *bits;
+            if *bits != 0 {
+                regs[64 * w..64 * w + 64].copy_from_slice(&registers[64 * w..64 * w + 64]);
+            }
+        }
     }
 
     /// `SetRenderTarget(0, a surface)`: the device set the viewport and the scissor rectangle to the

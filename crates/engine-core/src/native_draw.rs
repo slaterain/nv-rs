@@ -11,7 +11,8 @@
 //! Never with the kept draw records (`NV_DRAW_ITEMS` on or `check`) or the drawing thread
 //! (`NV_DRAW_THREAD`): both keep state of their own around the same calls. The platform layer also
 //! refuses a section (its `open` answers false) unless wgpu alone draws (not `NV_D3D9=real`, the
-//! `real,wgpu` tee, or Windows' fallback to the real Direct3D 9).
+//! `real,wgpu` tee, or Windows' fallback to the real Direct3D 9), and while `NV_D3D9_RECORD`
+//! records the stream (its tools read Direct3D 9 commands, not packets).
 
 use crate::abi::AbiFn;
 use crate::Engine;

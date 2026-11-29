@@ -1962,6 +1962,9 @@ pub fn create_device(
         lost: false,
     };
     device!(e).device_objects.devices.insert(object, device);
+    // A device made (again, perhaps at the address of one that ended): a native section knows
+    // nothing of what its render-side block holds.
+    native::reset(e);
     crate::direct3d_device_created(e, behavior);
     {
         let d = &device!(e).device_objects.devices[&object];

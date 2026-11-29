@@ -96,7 +96,7 @@ pub(crate) enum Bound {
 /// A world-draw half begins: a section opens on the backend's device when wgpu alone draws and no
 /// drawing cut is open. The section's state is the model's (loaded at its first taken call).
 fn open(e: &mut Engine) -> bool {
-    if !crate::d3d9real::wgpu_draws() {
+    if recording() || !crate::d3d9real::wgpu_draws() {
         return false;
     }
     let _device = engine_core::real_threads::device_guard(e);
@@ -136,6 +136,13 @@ fn open(e: &mut Engine) -> bool {
     true
 }
 
+/// Whether `NV_D3D9_RECORD` records the stream: its tools (draw counts, digests, compares) read
+/// Direct3D 9 commands, not packets, so no section opens then.
+fn recording() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("NV_D3D9_RECORD").is_some())
+}
+
 /// The half ends: the model takes the section's state and the packets go into the stream.
 fn close(e: &mut Engine) {
     let _device = engine_core::real_threads::device_guard(e);
@@ -149,8 +156,8 @@ fn close_in(state: &mut DeviceState) {
     state.device_objects.native_open = false;
 }
 
-/// `Reset` (or a device made again): nothing the section sent is known on the render side, and
-/// its state is the model's again.
+/// `Reset`, or a device made (`create_device`, also again at the address of one that ended): nothing
+/// the section sent is known on the render side, and its state is the model's again.
 pub(super) fn reset(e: &mut Engine) {
     if let Some(n) = device!(e).device_objects.native.as_deref_mut() {
         n.rec.reset();
@@ -357,6 +364,17 @@ fn load(n: &mut Section, d: &Device, b: &res::Bindings) {
     rec.load_pass(d.viewport, d.scissor.map(|x| x as i32), &clip);
     // The render side may have forgotten handles or set its rectangles meanwhile.
     rec.forget_sent();
+    // Its register store holds the model's registers (the repeats left out against them).
+    if !b.constants.is_empty() {
+        for kind in 0..6u8 {
+            let at = usize::from(kind) * res::CONSTANT_SLOTS;
+            rec.load_registers(
+                kind,
+                &b.constants[at..at + res::CONSTANT_SLOTS],
+                &b.constants_set[at / 64..(at + res::CONSTANT_SLOTS) / 64],
+            );
+        }
+    }
     n.in_scene = d.in_scene;
     n.reload = 0;
 }
@@ -678,7 +696,8 @@ pub(crate) fn draw_up(
         && vertices != 0
         && (1..=6).contains(&kind)
         && (decl != 0 || fvf != 0)
-        && len < 1 << 26
+        // Its words fit a packet entry's 24-bit count.
+        && len < 1 << 25
         && mapped(mem, vertices, len))
     {
         return fallback(p.n);
