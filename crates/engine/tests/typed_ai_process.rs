@@ -405,11 +405,6 @@ fn last_word(e: &Engine, addr: u32) -> u32 {
     e.mem.u32(block(double(addr)) + 0x24)
 }
 
-/// The third word of the last call of the double at `addr`.
-fn third_word(e: &Engine, addr: u32) -> u32 {
-    e.mem.u32(block(double(addr)) + 0x30)
-}
-
 /// The first word of the first call of the double at `addr`.
 fn first_word(e: &Engine, addr: u32) -> u32 {
     e.mem.u32(block(double(addr)) + 0x2c)

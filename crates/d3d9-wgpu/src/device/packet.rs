@@ -1,32 +1,37 @@
 //! The executor's draw packet: stage 0 of drawing without Direct3D 9 (`measure\dx9-removal`,
-//! DESIGN.md B.6 and F, PR 0.1).
+//! DESIGN.md B.6 and F, PRs 0.1 and 0.1b).
 //!
 //! A draw reaches wgpu in two steps. The side that holds the game's state (until the world draw
 //! records natively, the Direct3D 9 command stream's: [`Device::draw`] with
-//! [`Device::draw_packet`]) turns the state's values into a [`DrawPacket`]: the pipeline block
-//! resolved ([`DrawRecord`]: the two shaders, the vertex layout, the samplers and the pipeline key
-//! with the draw's own fields), the draw's arguments, and what the pass and the holding of draws
-//! need, already in wgpu's terms (viewport, scissor rectangle, stencil reference, blend factor, the
-//! colour channels written, whether the depth and blend states let it be held). The executor
-//! ([`Device::execute_draw`]) draws a packet: the pipeline from its key through the cache (made and
-//! listed on first use), the bind groups through theirs, the register blocks placed in the ring, the
-//! vertex and index buffers, the draw, its digest. It reads none of the game's render-state values
-//! itself.
+//! [`Device::draw_packet`]) turns the state's values into a [`DrawPacket`], every input of the draw
+//! in wgpu's terms: the pipeline block resolved ([`DrawRecord`]: the two shaders, the vertex
+//! layout, the samplers and the pipeline key with the draw's own fields), the draw's arguments,
+//! the stage table (each sampled texture and its sampler's key), the vertex and index buffers
+//! ([`VertexSources`]), the pass's settings (viewport, scissor rectangle, stencil reference, blend
+//! factor), whether alpha to coverage stands in for the alpha test, and a fixed-function pixel
+//! shader's constants. The executor ([`Device::execute_draw`]) draws a packet: the pipeline from
+//! its key through the cache (made and listed on first use), the bind groups through theirs, the
+//! register blocks placed in the ring, the vertex and index buffers, the draw, its digest. Whether
+//! a draw may be held with others, and the colour channels it writes, it works out from the
+//! pipeline key's states.
 //!
-//! What the executor reads besides the packet is the block the packet was made against, which from
-//! stage 1 the game's packets fill instead of the Direct3D 9 commands: the textures, vertex and
-//! index buffers and targets bound (resolved resources), the register files and the few states
-//! their blocks' headers carry ([`Device::write_blocks`], [`Device::ffp_constants`]), the sampler
-//! states of the stage table ([`Device::sampler_key`]). One reader stays on the Direct3D 9 state
-//! until the new lighting is fed from packets (stage 1, PR 1.4): the sun shadows' caster record
-//! ([`Device::sun_record`]), which infers a caster from the draw's state as it did.
+//! Besides the packet the executor reads only its own stores ([`super::store`]): the register
+//! files and the blocks' header inputs (the clip planes in force, the alpha test, each sampler's
+//! fill mode and LOD bias), and the surfaces its passes draw into. It reads nothing of the
+//! Direct3D 9 side's `State`, with one exception, the bridge left until the new lighting is fed
+//! from packets (stage 1, PR 1.4): the sun shadows' caster record ([`Device::sun_record`], the new
+//! lighting's inference from a draw) reads sampler 0's texture (sampled or not: a cut-out's alpha),
+//! and its helpers `sun_bounds`, `sun_skin_spheres` and `sun_wait` read the bound vertex and index
+//! buffers with their handles and strides (the streams the declaration names, read or not).
+//! What the Direct3D 9 side reads to build a packet (render, sampler and texture stage states, the
+//! clip planes as set, the bound handles) is its own and goes in stage 6.
 //!
 //! Nothing here changes what a draw gives wgpu: the same calls in the same order (the replay
 //! digests across the two builds are alike draw for draw; the frame tests' pictures are the same).
 
 #[cfg(doc)]
 use super::Device;
-use super::DrawRecord;
+use super::{Arc, Buf, DrawRecord, Handle, Tex};
 
 /// One draw as the executor draws it ([`Device::execute_draw`]).
 pub(super) struct DrawPacket {
@@ -51,15 +56,30 @@ pub(super) struct DrawPacket {
     pub(super) blend: u32,
     /// The vertex shaders' half-pixel move for this viewport ([`Device::write_blocks`]).
     pub(super) centre: [f32; 2],
-    /// The colour channels the draw writes ([`Device::colour_channels`]).
-    pub(super) channels: Option<u32>,
-    /// Its depth and blend states allow holding it with the opaque draws ([`Device::may_hold`]),
-    /// or after them ([`Device::may_hold_after`]): the states' part of those rules.
-    pub(super) opaque: bool,
-    pub(super) blended: bool,
     /// A user clip plane is on, for the pipeline list (only worked out while listing).
     pub(super) planes: bool,
-    /// The blending and alpha test words for the sun shadows' dump (`NV_SUN_SHADOWS_DUMP`):
-    /// alpha blend enable, source and destination blend, alpha test enable.
-    pub(super) dump: [u32; 4],
+    /// Alpha to coverage stands in for the alpha test (the pixel block's header).
+    pub(super) atoc: bool,
+    /// The stage table: at each sampler slot the shaders read (the block's `samplers`), the
+    /// texture bound there and the number of its sampler's key ([`Device::sampler_key`]); nothing
+    /// at the other slots.
+    pub(super) textures: [Option<Arc<Tex>>; 20],
+    pub(super) sampler_keys: [u32; 20],
+    /// The vertex and index buffers.
+    pub(super) sources: VertexSources,
+    /// A fixed-function pixel shader's constants (the block's `ffp_ps`: from the texture stages
+    /// and the texture factor).
+    pub(super) ffp_pixel: Option<[[f32; 4]; 16]>,
+}
+
+/// The vertex and index buffers a draw reads.
+pub(super) struct VertexSources {
+    /// For each stream the vertex layout reads (0 to 7), the buffer and offset (None: none bound),
+    /// and what it was bound with (handle, offset, stride: the draw digests name it); nothing for
+    /// the streams it does not read.
+    pub(super) streams: [Option<(Arc<Buf>, u32)>; 8],
+    pub(super) bound_streams: [(Handle, u32, u32); 8],
+    /// An indexed draw's index buffer (None: none bound) and its handle.
+    pub(super) indices: Option<Arc<Buf>>,
+    pub(super) bound_indices: Handle,
 }
