@@ -20,7 +20,7 @@ use super::middle_low_process::{check_for_new_package, procedure};
 use crate::{dispatch, extra_data, process};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
-use engine_core::x87::x87_quiet_bits;
+use engine_core::x87::{x87_quiet_bits, x87_store32};
 use engine_core::{args, typed_call, Engine};
 
 /// The profiling scope's enter and leave and the source file the exe names (`ProcessLists.cpp`).
@@ -43,11 +43,10 @@ const EXTRA_LIST: u32 = 0x44;
 const PARENT_CELL: u32 = 0x40;
 const PROCESS_ME: u32 = 0xbc;
 const FOLLOWER_LIST: u32 = 0xc;
-/// By address: the end of the level-0 update (`00977130`), `PlayerCharacter::IsSleepingorResting`
+/// By address: `PlayerCharacter::IsSleepingorResting`
 /// (`0094df60`), `Actor::RestoreHealth` and `RestoreFatigue` (`0088b510`, `0088b5a0`),
 /// `Actor::GetPackageSetAsPcurrent` (`00881510`), `Calendar::GetHour` (`00867da0`), the cell's
 /// test (`00450ff0`) and the lists' add (`00905820`, the item) and push (`005ae3d0`, its address).
-const LEVEL_0_END: u32 = 0x0097_7130;
 const PLAYER_SLEEPING_OR_RESTING: u32 = 0x0094_df60;
 const RESTORE_HEALTH: u32 = 0x0088_b510;
 const RESTORE_FATIGUE: u32 = 0x0088_b5a0;
@@ -106,7 +105,7 @@ const MOVE_220: u32 = 0x009a_e580;
 /// `007014e0`), `RandomFloat` (`00476b70`), the detection level (`008a0d10`), `GetShouldAttackActor`
 /// (`008b06d0`), `IsInCombatWithActor` (`008bc700`), the reaction test (`00705cf0`),
 /// `ShouldSkipFallOutBehavior` (`008a78f0`), a setting's value address (`00403e20`) and the two
-/// settings, the insert near the player (`0096e3c0`), the report (`00966f20`) and
+/// settings, the report (`00966f20`) and
 /// `PlayerCharacter::RemovePerceivedActor` (`00967350`).
 const SPREAD_CAP: u32 = 0x0101_712c;
 const EMPTY_LEVEL: u32 = 0x008c_8bb0;
@@ -123,7 +122,6 @@ const SKIP_BEHAVIOR: u32 = 0x008a_78f0;
 const SETTING_ADDRESS: u32 = 0x0040_3e20;
 const CLOSE_SETTING: u32 = 0x011c_cf94;
 const REPORT_SETTING: u32 = 0x011d_13c8;
-const INSERT_NEAR_PLAYER: u32 = 0x0096_e3c0;
 const REPORT: u32 = 0x0096_6f20;
 const REMOVE_PERCEIVED: u32 = 0x0096_7350;
 /// The temporary change list (`TempShouldMoveList`, +0x78), its contains test (`005f65d0`) and
@@ -156,6 +154,13 @@ const SLOT_280: u32 = 0x280;
 const SLOT_360: u32 = 0x360;
 const SLOT_5F8: u32 = 0x5f8;
 const SLOT_5FC: u32 = 0x5fc;
+/// The magic pass's `Actor::UpdateMagic` (`008c3c40`); the temporary change list's leader
+/// (`00881650`), `Actor::AddFollower` (`008bc790`) and the process's package (+0x27c) and +0xc8.
+const UPDATE_MAGIC: u32 = 0x008c_3c40;
+const LEADER: u32 = 0x0088_1650;
+const ADD_FOLLOWER: u32 = 0x008b_c790;
+const SLOT_PACKAGE: u32 = 0x27c;
+const SLOT_C8: u32 = 0xc8;
 
 /// The process array (the lists' +4), a level's start and end and the object at an index.
 fn array_at(this: Ptr) -> Ptr {
@@ -190,6 +195,11 @@ fn process_of(e: &mut Engine, actor: u32) -> u32 {
 
 fn is_actor(e: &mut Engine, object: u32) -> bool {
     e.vcall(object, SLOT_IS_ACTOR, &[]).bool()
+}
+
+/// A double stored as the float the exe stores (`FSTP dword`).
+fn stored(value: f64) -> f32 {
+    f32::from_bits(x87_store32(value))
 }
 
 // Typed from 0096bbc0
@@ -281,7 +291,11 @@ pub fn update_high(e: &mut Engine, this: Ptr, time: f32, _unused: u32) {
             index = index.wrapping_add(1);
         }
         let step = x87_quiet_bits(e.mem.u32(FRAME_TIMER + 0xc));
-        e.call(LEVEL_0_END, &args![this, step]);
+        typed_call!(
+            super::FAMILY,
+            0x0097_7130,
+            remove_excess_dead(e, this, f32::from_bits(step))
+        );
         e.call(SCOPE_LEAVE, &args![scope]);
     });
 }
@@ -633,14 +647,15 @@ pub fn movement_pass(e: &mut Engine, _this: Ptr, time: f32, flag: u8, level: u32
             if object != 0 && is_actor(e, object) {
                 if level != 0 {
                     let milliseconds = e.call(MILLISECONDS, &args![FRAME_TIMER]).u32();
-                    let now = f64::from(milliseconds) / f64::from_bits(e.mem.u64(MILLISECONDS_PER_SECOND));
+                    let now = f64::from(milliseconds)
+                        / f64::from_bits(e.mem.u64(MILLISECONDS_PER_SECOND));
                     let process = process_of(e, object);
                     let last = typed_call!(
                         process::FAMILY,
                         0x007d_f1f0,
                         process::levels::hour_last_processed(e, Ptr::new(process))
                     );
-                    time = (now - f64::from(last)) as f32;
+                    time = stored(now - f64::from(last));
                 }
                 e.vcall(object, SLOT_MOVE, &args![time, flag]);
                 if level == 0 {
@@ -665,7 +680,7 @@ pub fn movement_pass(e: &mut Engine, _this: Ptr, time: f32, flag: u8, level: u32
 pub fn detection_pass(e: &mut Engine, this: Ptr) {
     let count = level_end(e, this, 0);
     let frame = f32::from_bits(x87_quiet_bits(e.mem.u32(FRAME_TIMER + 0xc)));
-    let spread = (f64::from(frame) * f64::from(count)) as f32;
+    let spread = stored(f64::from(frame) * f64::from(count));
     let cap = f32::from_bits(x87_quiet_bits(e.mem.u32(SPREAD_CAP)));
     let spread = if cap > spread { spread } else { cap };
     let spread = x87_quiet_bits(spread.to_bits());
@@ -701,11 +716,12 @@ fn perceive(e: &mut Engine, actor: u32, index: u32, spread: u32) {
     let player = e.mem.u32(PLAYER);
     let distance = e
         .call(DISTANCE_FROM_REFERENCE, &args![actor, player, 0u32, 0u32])
-        .f64() as f32;
+        .f64();
+    let distance = stored(distance);
     if actor == player {
         return;
     }
-    let value = e.vcall(actor, SLOT_2B4, &[]).f64() as f32;
+    let value = stored(e.vcall(actor, SLOT_2B4, &[]).f64());
     if index == 0 {
         e.call(EMPTY_LEVEL, &args![player, 0u32]);
     }
@@ -716,10 +732,10 @@ fn perceive(e: &mut Engine, actor: u32, index: u32, spread: u32) {
     {
         let fader = e.mem.u32(FADER_MANAGER);
         let alpha = e.call(FADER_ALPHA, &args![fader, 1u32]).f64();
-        if !(alpha <= 0.0) {
+        if alpha > 0.0 || alpha.is_nan() {
             return;
         }
-        let random = e.call(RANDOM_FLOAT, &args![0.0f32, spread]).f64() as f32;
+        let random = stored(e.call(RANDOM_FLOAT, &args![0.0f32, spread]).f64());
         e.vcall(actor, SLOT_2B0, &args![x87_quiet_bits(random.to_bits())]);
         let data = e.mem.u32(actor.wrapping_add(0x20)).wrapping_add(0x30);
         if e.vcall(data, 0x20, &[]).bool() {
@@ -781,7 +797,11 @@ fn detect(e: &mut Engine, actor: u32, distance: f32) {
         }
         let close = e.call(SETTING_ADDRESS, &args![CLOSE_SETTING]).u32();
         if f32::from_bits(e.mem.u32(close)) > distance {
-            e.call(INSERT_NEAR_PLAYER, &args![PROCESS_LISTS, actor]);
+            typed_call!(
+                super::FAMILY,
+                0x0096_e3c0,
+                insert_close_to_player(e, Ptr::new(PROCESS_LISTS), actor)
+            );
         }
         let report = e.call(SETTING_ADDRESS, &args![REPORT_SETTING]).u32();
         let threshold = f32::from_bits(e.mem.u32(report));
@@ -894,4 +914,331 @@ pub fn clear_level_0_byte(e: &mut Engine) {
 /// A process's byte +0x2c7 (`thiscall(process, byte)`, `RET 4`; `AITaskManager.cpp`).
 pub fn set_package_step(e: &mut Engine, this: Ptr, value: u8) {
     e.mem.set_u8(this.addr().wrapping_add(0x2c7), value);
+}
+
+// Typed from 009784c0
+/// The magic pass (`thiscall(lists)`; AI thread 1, before the level-0 update): `Actor::UpdateMagic`
+/// (`008c3c40`, by address, two zero words) for every character of level 0 (the end asked again
+/// each step).
+pub fn update_magic(e: &mut Engine, this: Ptr) {
+    let mut index = level_start(e, this, 0);
+    while index < level_end(e, this, 0) {
+        let actor = object_at(e, this, index);
+        if actor != 0 && is_actor(e, actor) {
+            e.call(UPDATE_MAGIC, &args![actor, 0u32, 0u32]);
+        }
+        index = index.wrapping_add(1);
+    }
+}
+
+// Typed from 0096e9b0
+/// The temporary change list's followers (`thiscall(lists)`; the main loop runs it): for each
+/// character on the list (+0x78) that is not `00576d30`, with a process whose slot 0x27c names a
+/// package: a package of procedure 2 (`0041ca90`, in place) whose leader (`00881650`, asked again)
+/// is a character tells the process slot 0xc8 (`actor, package, 0`); any other package with a
+/// leader that is a character other than the player makes it follow (`Actor::AddFollower`,
+/// `008bc790`).
+pub fn temp_list_followers(e: &mut Engine, this: Ptr) {
+    let mut node = this.addr().wrapping_add(TEMP_CHANGE_LIST);
+    while node != 0 && e.mem.u32(node) != 0 {
+        let object = e.mem.u32(node);
+        if is_actor(e, object)
+            && !typed_call!(leaf::FAMILY, 0x0057_6d30, leaf::form_flag_200000(e, object))
+        {
+            let process = process_of(e, object);
+            if process != 0 && e.vcall(process, SLOT_PACKAGE, &[]).u32() != 0 {
+                let leader = e.call(LEADER, &args![object]).u32();
+                let process = process_of(e, object);
+                let package = e.vcall(process, SLOT_PACKAGE, &[]).u32();
+                if package != 0 && procedure(e, package) == 2 {
+                    let leader = e.call(LEADER, &args![object]).u32();
+                    if leader != 0 && is_actor(e, leader) {
+                        let process = process_of(e, object);
+                        e.vcall(process, SLOT_C8, &args![object, package, 0u32]);
+                    }
+                } else if leader != 0 && is_actor(e, leader) && leader != e.mem.u32(PLAYER) {
+                    e.call(ADD_FOLLOWER, &args![object, leader]);
+                }
+            }
+        }
+        node = e.mem.u32(node.wrapping_add(4));
+    }
+}
+
+/// The level-0 update's end: `fRemoveExcessDeadTimer` (+0x103bc), the byte `00525420` answers
+/// (in place), the settings' value addresses (a float's `00403e20` by address, an integer's
+/// `0043d4d0`: its +4, in place) and the settings, the largest float (`01016970`), the
+/// death test (`00577de0`), `IsDead` (`005722c0`), the actor's list `0056ac90`, the fade of a dead
+/// actor (`008feb60`), the stack list's destructor (`0046ffb0`) and the list's clear (`00470470`)
+/// and construct (`0096a2d0`).
+const DEAD_TIMER: u32 = 0x103bc;
+const PROCESSING_PAUSED: u32 = 0x011d_ea2a;
+const DEAD_TIMER_SETTINGS: [u32; 2] = [0x011d_0a84, 0x011d_1530];
+const COLLECTED_SETTINGS: [u32; 2] = [0x011d_0cd8, 0x011d_0964];
+const SEEN_SETTINGS: [u32; 2] = [0x011d_09a0, 0x011d_08f8];
+const LARGEST_FLOAT: u32 = 0x0101_6970;
+const DEATH_TEST: u32 = 0x0057_7de0;
+const IS_DEAD: u32 = 0x0057_22c0;
+const ACTOR_LIST: u32 = 0x0056_ac90;
+const FADE_DEAD: u32 = 0x008f_eb60;
+const LIST_CONSTRUCT: u32 = 0x0096_a2d0;
+const LIST_CLEAR: u32 = 0x0047_0470;
+const LIST_DESTRUCT: u32 = 0x0046_ffb0;
+const SLOT_610: u32 = 0x610;
+const SLOT_4B0: u32 = 0x4b0;
+
+// Typed from 00977130
+/// The excess dead (`thiscall(lists, time)`, `RET 4`; the level-0 update's end): the timer at
+/// +0x103bc counts down by `time` (in doubles, stored as a float); when it is no longer positive
+/// (a NaN is), every character of level 0 (from index 0; the end asked again each step) that is
+/// not `00576d30` is seen, and collected on a stack list when its +0x108 is 2, its process is at
+/// level 0 with neither slot 0x610 nor its own slot 0x160, neither `00577de0` nor `IsDead(0)`
+/// holds, its process's slot 0x4b0 (a float) is below 0.0 and its list `0056ac90` is missing or
+/// empty. Processing not held back with 25 or more seen picks the settings `011d1530` (the
+/// timer), `011d0964` (the collected minimum) and `011d08f8` (the seen minimum), otherwise
+/// `011d0a84`, `011d0cd8` and `011d09a0`. With both minimums met: held back or not, the first
+/// collected are faded (`008feb60(process, actor)`) while more than the minimum remain in the
+/// first case; in the other only the one whose slot 0x4b0 is smallest.
+pub fn remove_excess_dead(e: &mut Engine, this: Ptr, time: f32) {
+    let timer_at = this.addr().wrapping_add(DEAD_TIMER);
+    let timer = stored(f64::from(f32::from_bits(e.mem.u32(timer_at))) - f64::from(time));
+    e.mem.set_u32(timer_at, timer.to_bits());
+    if timer.is_nan() || timer > 0.0 {
+        return;
+    }
+    e.with_stack(8, |e, list| {
+        let list = list.addr();
+        e.call(LIST_CONSTRUCT, &args![list]);
+        let mut collected = 0u32;
+        let mut seen = 0u32;
+        let mut index = 0u32;
+        while index < level_end(e, this, 0) {
+            let actor = object_at(e, this, index);
+            if actor != 0
+                && is_actor(e, actor)
+                && !typed_call!(leaf::FAMILY, 0x0057_6d30, leaf::form_flag_200000(e, actor))
+            {
+                seen = seen.wrapping_add(1);
+                if excess_dead(e, actor) {
+                    collected = collected.wrapping_add(1);
+                    e.with_stack(4, |e, local| {
+                        e.mem.set_u32(local.addr(), actor);
+                        e.call(LIST_ADD_ITEM, &args![list, local]);
+                    });
+                }
+            }
+            index = index.wrapping_add(1);
+        }
+        let quiet = e.mem.u8(PROCESSING_PAUSED) != 0 && seen >= 0x19;
+        let pick = usize::from(quiet);
+        let reload = e
+            .call(SETTING_ADDRESS, &args![DEAD_TIMER_SETTINGS[pick]])
+            .u32();
+        let reload = e.mem.u32(reload);
+        e.mem.set_u32(timer_at, reload);
+        let minimum_collected = e.mem.u32(COLLECTED_SETTINGS[pick].wrapping_add(4));
+        let minimum_seen = e.mem.u32(SEEN_SETTINGS[pick].wrapping_add(4));
+        if collected >= minimum_collected && seen >= minimum_seen {
+            if quiet {
+                let mut node = list;
+                while node != 0 && !list_empty(e, node) && collected >= minimum_collected {
+                    let actor = e.mem.u32(node);
+                    if actor != 0 {
+                        let process = process_of(e, actor);
+                        e.call(FADE_DEAD, &args![process, actor]);
+                        collected = collected.wrapping_sub(1);
+                    }
+                    node = e.mem.u32(node.wrapping_add(4));
+                }
+            } else {
+                let mut best = 0u32;
+                let mut best_value = f32::from_bits(e.mem.u32(LARGEST_FLOAT));
+                let mut node = list;
+                while node != 0 && !list_empty(e, node) {
+                    let actor = e.mem.u32(node);
+                    if actor != 0 {
+                        let better = best == 0 || {
+                            let process = process_of(e, actor);
+                            best_value > e.vcall(process, SLOT_4B0, &[]).f32()
+                        };
+                        if better {
+                            best = actor;
+                            let process = process_of(e, actor);
+                            best_value = e.vcall(process, SLOT_4B0, &[]).f32();
+                        }
+                    }
+                    node = e.mem.u32(node.wrapping_add(4));
+                }
+                if best != 0 {
+                    let process = process_of(e, best);
+                    e.call(FADE_DEAD, &args![process, best]);
+                }
+            }
+        }
+        e.call(LIST_CLEAR, &args![list]);
+        e.call(LIST_DESTRUCT, &args![list]);
+    });
+}
+
+/// Whether [`remove_excess_dead`] collects a character it has seen.
+fn excess_dead(e: &mut Engine, actor: u32) -> bool {
+    if e.mem.u32(actor.wrapping_add(0x108)) != 2 {
+        return false;
+    }
+    let process = process_of(e, actor);
+    let collect = process != 0
+        && e.mem.u32(process.wrapping_add(0x28)) == 0
+        && e.vcall(process, SLOT_610, &[]).u32() == 0
+        && !e.vcall(actor, SLOT_160, &[]).bool()
+        && !e.call(DEATH_TEST, &args![actor]).bool()
+        && !e.call(IS_DEAD, &args![actor, 0u32]).bool()
+        && e.vcall(process, SLOT_4B0, &[]).f32() < 0.0;
+    collect
+        && match e.call(ACTOR_LIST, &args![actor]).u32() {
+            0 => true,
+            _ => {
+                let inner = e.call(ACTOR_LIST, &args![actor]).u32();
+                list_empty(e, inner)
+            }
+        }
+}
+
+/// The actors close to the player: their array (+0x88, 50 words), their count (+0x150), the lock
+/// (+0x10300, the dispatch family's enter and leave), the integer setting that caps them
+/// (`011cde2c`, its +4: `0043d4d0` in place), the character controller (`009306d0`) and its
+/// distance (`008a3b50`), `DistanceListCompareFn` (`00970ee0`) and the move of the array's tail
+/// (`008661e0`, `memmove_s`).
+const CLOSE_ACTORS: u32 = 0x88;
+const CLOSE_COUNT: u32 = 0x150;
+const CLOSE_LOCK: u32 = 0x10300;
+const CLOSE_CAPACITY: i32 = 50;
+const CLOSE_CAP_SETTING: u32 = 0x011c_de2c;
+const CHARACTER_CONTROLLER: u32 = 0x0093_06d0;
+const CONTROLLER_DISTANCE: u32 = 0x008a_3b50;
+const DISTANCE_COMPARE: u32 = 0x0097_0ee0;
+const MEMMOVE: u32 = 0x0086_61e0;
+
+fn close_lock(e: &mut Engine, this: Ptr) {
+    let lock = Ptr::new(this.addr().wrapping_add(CLOSE_LOCK));
+    typed_call!(
+        dispatch::FAMILY,
+        0x0040_fbf0,
+        dispatch::refs::lock(e, lock, 0u32)
+    );
+}
+
+fn close_unlock(e: &mut Engine, this: Ptr) {
+    let lock = Ptr::new(this.addr().wrapping_add(CLOSE_LOCK));
+    typed_call!(
+        dispatch::FAMILY,
+        0x0040_fba0,
+        dispatch::refs::unlock(e, lock)
+    );
+}
+
+/// The slot of the close actor `i`.
+fn close_slot(this: Ptr, i: i32) -> u32 {
+    this.addr()
+        .wrapping_add(CLOSE_ACTORS)
+        .wrapping_add((i as u32).wrapping_mul(4))
+}
+
+fn close_count(e: &Engine, this: Ptr) -> i32 {
+    e.mem.i32(this.addr().wrapping_add(CLOSE_COUNT))
+}
+
+fn close_cap(e: &Engine) -> i32 {
+    e.mem.i32(CLOSE_CAP_SETTING.wrapping_add(4))
+}
+
+/// An actor's distance key: its character controller's distance, none without a controller.
+fn distance_key(e: &mut Engine, actor: u32) -> Option<f32> {
+    match e.call(CHARACTER_CONTROLLER, &args![actor]).u32() {
+        0 => None,
+        controller => Some(e.call(CONTROLLER_DISTANCE, &args![controller]).f32()),
+    }
+}
+
+// Typed from 0096e3c0
+/// `ProcessLists::InsertActorCloseToPlayer` (Xbox PDB; `thiscall(lists, actor)`, `RET 4`): an
+/// actor with a character controller goes into the distance-sorted array under the lock, unless
+/// it is there already: before the first entry with a controller whose distance is above its own
+/// (a NaN on either side goes on), when that index is below 50 and the cap (`011cde2c`); the rest
+/// moves up one (`memmove_s`), and the count grows while below both.
+pub fn insert_close_to_player(e: &mut Engine, this: Ptr, actor: u32) {
+    if actor == 0 {
+        return;
+    }
+    let Some(distance) = distance_key(e, actor) else {
+        return;
+    };
+    close_lock(e, this);
+    let count = close_count(e, this);
+    let present = (0..count).any(|i| e.mem.u32(close_slot(this, i)) == actor);
+    if !present {
+        let mut i = 0i32;
+        while i < close_count(e, this) {
+            let other = e.mem.u32(close_slot(this, i));
+            if let Some(other_distance) = distance_key(e, other) {
+                if distance < other_distance {
+                    break;
+                }
+            }
+            i += 1;
+        }
+        if i < CLOSE_CAPACITY && i < close_cap(e) {
+            let moved = (CLOSE_CAPACITY - 1 - i) as u32;
+            let slot = close_slot(this, i);
+            e.call(
+                MEMMOVE,
+                &args![slot.wrapping_add(4), 200u32, slot, moved * 4],
+            );
+            e.mem.set_u32(slot, actor);
+            let count = close_count(e, this);
+            if count < close_cap(e) && count < CLOSE_CAPACITY {
+                e.mem
+                    .set_u32(this.addr().wrapping_add(CLOSE_COUNT), (count + 1) as u32);
+            }
+        }
+    }
+    close_unlock(e, this);
+}
+
+// Typed from 0096e570
+/// `ProcessLists::SortActorsCloseToPlayer` (Xbox PDB; `thiscall(lists)`; the player's update runs
+/// it): a shell sort (gaps 1, 4, 13, ...) of the actors close to the player with
+/// `DistanceListCompareFn` under the lock, then the last entries cleared while the count is above
+/// the cap (`011cde2c`).
+pub fn sort_close_to_player(e: &mut Engine, this: Ptr) {
+    close_lock(e, this);
+    let high = close_count(e, this) - 1;
+    let mut gap = 1i32;
+    while gap <= high / 9 {
+        gap = gap * 3 + 1;
+    }
+    while gap > 0 {
+        let mut i = gap;
+        while i <= high {
+            let item = e.mem.u32(close_slot(this, i));
+            let mut j = i;
+            while j >= gap {
+                let before = e.mem.u32(close_slot(this, j - gap));
+                if e.call(DISTANCE_COMPARE, &args![item, before]).i32() >= 0 {
+                    break;
+                }
+                e.mem.set_u32(close_slot(this, j), before);
+                j -= gap;
+            }
+            e.mem.set_u32(close_slot(this, j), item);
+            i += 1;
+        }
+        gap /= 3;
+    }
+    while close_count(e, this) > close_cap(e) {
+        let count = close_count(e, this);
+        e.mem.set_u32(close_slot(this, count).wrapping_sub(4), 0);
+        e.mem
+            .set_u32(this.addr().wrapping_add(CLOSE_COUNT), (count - 1) as u32);
+    }
+    close_unlock(e, this);
 }

@@ -6027,12 +6027,12 @@ pub fn processlists_rebuild_actors_close_to_player(e: &mut Engine, this: Ptr<Pro
             let distance = e.call(0x0057_23b0, &args![actor, player, 0u32, 0u32]).f32();
             let address = e.call(SETTING_FLOAT_VALUE, &args![0x011c_cf94u32]).u32();
             if distance < e.mem.f32(address) {
-                processlists_insert_actor_close_to_player(e, Ptr::new(PROCESS_LISTS), actor);
+                e.call(0x0096_e3c0, &args![PROCESS_LISTS, actor]);
             }
         }
         index = index.wrapping_add(1);
     }
-    processlists_sort_actors_close_to_player(e, Ptr::new(PROCESS_LISTS));
+    e.call(0x0096_e570, &args![PROCESS_LISTS]);
 }
 
 // Translated from 00977770 (decompiled, FalloutNV.exe 1.4.0.525)

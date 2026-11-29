@@ -30,11 +30,12 @@
 //!   load and revert of its part of the process; and `Calendar::GetDay`, which the processes ask.
 //! - [`process_lists`]: `ProcessLists` (its Xbox PDB source unit): the passes AI threads 1 and 2
 //!   make over the high-process actors each frame: the level-0 update with the followers (and its
-//!   temporary change list, the package check's test and the two `AITaskManager.cpp` byte
-//!   setters), the animation step, the slot-0x350 pass and its task, `Actor::Update` for the actors
-//!   to process, the player's followers check, the movement, ragdoll and detection passes, the
-//!   fade-in skip and a visitor over one level. (The main thread's passes are the process
-//!   family's.)
+//!   temporary change list, the package check's test, the excess dead and the two
+//!   `AITaskManager.cpp` byte setters), the animation step, the slot-0x350 pass and its task,
+//!   `Actor::Update` for the actors to process, the player's followers check, the movement,
+//!   ragdoll, magic and detection passes, the temporary change list's followers, the fade-in skip,
+//!   a visitor over one level and the actors close to the player's insert and sort. (The main
+//!   thread's passes are the process family's.)
 //!
 //! Reached: each stays registered at its exe address, so the translations' calls by address and
 //! the vtable slots that hold them reach the typed functions; between them the calls are typed
@@ -303,6 +304,11 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x008b_0520, process_lists::package_check_due(Ptr) -> bool),
         entry!(0x008c_8bd0, process_lists::clear_level_0_byte()),
         entry!(0x008c_8fd0, process_lists::set_package_step(Ptr, u8)),
+        entry!(0x0097_84c0, process_lists::update_magic(Ptr)),
+        entry!(0x0096_e9b0, process_lists::temp_list_followers(Ptr)),
+        entry!(0x0097_7130, process_lists::remove_excess_dead(Ptr, f32)),
+        entry!(0x0096_e3c0, process_lists::insert_close_to_player(Ptr, u32)),
+        entry!(0x0096_e570, process_lists::sort_close_to_player(Ptr)),
         entry!(0x0092_c9d0, middle_low_process::scalar_deleting_destructor(Ptr, u32) -> Ptr),
         entry!(0x0092_ca00, middle_low_process::destructor(Ptr)),
         entry!(0x0092_ca70, middle_low_process::copy(Ptr, Ptr)),

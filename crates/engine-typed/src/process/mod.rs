@@ -90,5 +90,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x008d_1560, update::run_queued_list()),
         entry!(0x0096_40b0, update::first_action_object(Ptr) -> u32),
         entry!(0x0096_4060, update::first_action_kind(Ptr) -> u32),
+        entry!(0x0097_23f0, update::update_crimes(Ptr)),
+        entry!(0x008d_5bc0, update::update_barks()),
     ]
 }

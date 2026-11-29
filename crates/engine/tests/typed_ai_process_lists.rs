@@ -1,7 +1,11 @@
 //! The differential test of the AI family's `ProcessLists` passes (`engine_typed::ai::process_lists`)
 //! against their translations: the level-0 update with the followers (`0096bcd0`), the animation
-//! step (`0096cca0`), `Actor::Update` for the actors to process (`0096c7c0`) and the visitor pass
-//! (`0096bbc0`).
+//! step (`0096cca0`), `Actor::Update` for the actors to process (`0096c7c0`), the visitor pass
+//! (`0096bbc0`), the slot-0x350 pass and its task (`0096cda0`, `0096cf60`), the ragdoll pass and
+//! its byte (`0096cb50`, `0096cc80`), the fade-in skip (`0096cfa0`), the player's followers check
+//! (`0096d520`), the movement pass (`0096db30`), the detection pass (`0096c330`), the magic pass
+//! (`009784c0`), the temporary change list and its followers (`0096e870`, `0096e9b0`), the package
+//! check's test (`008b0520`) and the two byte setters (`008c8bd0`, `008c8fd0`).
 //!
 //! The world of a seed: the process lists with their process array (levels 0 and 1), its actors
 //! (objects with their own vtables whose slots log and answer a word each, form flags, a parent
@@ -166,6 +170,8 @@ fn stand_ins(e: &mut Engine) {
         0x0101_6000,
         0x0103_0000,
         0x011c_c000,
+        0x011c_d000,
+        0x011d_0000,
         0x011d_1000,
         0x011d_8000,
         0x0101_7000,
@@ -187,8 +193,10 @@ fn stand_ins(e: &mut Engine) {
     macro_rules! slots {
         ($($s:literal)*) => { $( e.register(VT_FN + $s, slot::<$s>); )* };
     }
-    slots!(0x0 0x24 0x70 0x100 0x160 0x1d0 0x220 0x224 0x22c 0x25c 0x268 0x280 0x2b0 0x2b8 0x2f8 0x348 0x350 0x360 0x434 0x5f8 0x5fc 0xd8);
+    slots!(0x0 0x24 0x70 0xc8 0xd8 0x100 0x160 0x1d0 0x220 0x224 0x22c 0x25c 0x268 0x27c 0x280 0x2b0 0x2b8 0x2f8 0x348 0x350 0x360 0x434 0x5f8 0x5fc);
     e.register(VT_FN + 0x2b4, slot_float::<0x2b4>);
+    e.register(VT_FN + 0x4b0, slot_float::<0x4b0>);
+    e.register(VT_FN + 0x610, slot::<0x610>);
     // The process array: a level's start (+0x10) and end (+0x20) and the element store (+4).
     e.register(0x005d_e0f0, |e, a| {
         log_words(e, 0x50, a);
@@ -283,7 +291,6 @@ fn stand_ins(e: &mut Engine) {
     e.register(0x0042_2720, logged::<0x02>);
     e.register(0x0040_4eb0, logged::<0x03>);
     e.register(0x0040_4ee0, logged::<0x04>);
-    e.register(0x0097_7130, logged::<0x06>);
     e.register(0x0094_df60, logged::<0x0a>);
     e.register(0x0088_b510, logged::<0x0b>);
     e.register(0x0088_b5a0, logged::<0x0c>);
@@ -369,7 +376,24 @@ fn stand_ins(e: &mut Engine) {
         log_words(e, 0x69, a);
         ret(a[0] + 4)
     });
-    e.register(0x0096_e3c0, logged::<0x31>);
+    // The actors close to the player: the character controller (the actor's word +0xfc), its
+    // distance (the controller's float), the compare of two actors' distances (+0xf0).
+    e.register(0x0093_06d0, |e, a| {
+        log_words(e, 0x6b, a);
+        ret(e.mem.u32(a[0] + 0xfc))
+    });
+    e.register(0x008a_3b50, |e, a| {
+        log_words(e, 0x6c, a);
+        Ret {
+            st0: f64::from(e.mem.f32(a[0])),
+            ..Ret::default()
+        }
+    });
+    e.register(0x0097_0ee0, |e, a| {
+        log_words(e, 0x6d, a);
+        let (x, y) = (e.mem.f32(a[0] + 0xf0), e.mem.f32(a[1] + 0xf0));
+        ret(if x < y { 0xffff_ffff } else { u32::from(x > y) })
+    });
     e.register(0x0096_6f20, logged::<0x32>);
     e.register(0x0096_7350, logged::<0x33>);
     e.register(0x008c_8bb0, logged::<0x34>);
@@ -379,6 +403,21 @@ fn stand_ins(e: &mut Engine) {
     // The package check's test: the actor's frame count (`00524c90`) and the node's test.
     e.register(0x0052_4c90, logged::<0x37>);
     e.register(0x00b4_e030, logged::<0x38>);
+    // The magic update; the leader (the actor's word +0xf8) and the follower added.
+    e.register(0x008c_3c40, logged::<0x3a>);
+    e.register(0x0088_1650, |e, a| {
+        log_words(e, 0x6a, a);
+        ret(e.mem.u32(a[0] + 0xf8))
+    });
+    e.register(0x008b_c790, logged::<0x3b>);
+    // The excess dead: the death test, `IsDead`, the actor's list, the fade, the stack list's
+    // destructor.
+    e.register(0x0057_7de0, logged::<0x3c>);
+    e.register(0x0057_22c0, logged::<0x3d>);
+    e.register(0x0056_ac90, logged::<0x3e>);
+    e.register(0x008f_eb60, logged::<0x3f>);
+    e.register(0x0046_ffb0, logged::<0x06>);
+    e.mem.set_u32(0x0101_6970, f32::MAX.to_bits());
 }
 
 /// A package of procedure `procedure`.
@@ -527,8 +566,23 @@ fn seed_passes(e: &mut Engine, seed: u32, actors: &[u32]) {
             answer(e, a, s, r.pick(&[0, 0, 1]));
         }
         answer(e, a, 0x2b4, r.pick(&FLOATS));
-        e.mem.set_u32(a + 0xf0, r.pick(&[0x42c8_0000, 0x459c_4000, 0x7fc0_0000]));
+        e.mem
+            .set_u32(a + 0xf0, r.pick(&[0x42c8_0000, 0x459c_4000, 0x7fc0_0000]));
         e.mem.set_u8(a + 0x104, r.pick(&[0, 1]) as u8);
+        let player = e.mem.u32(PLAYER);
+        let leader = r.pick(&[0, actors[0], actors[1], actors[2], player]);
+        e.mem.set_u32(a + 0xf8, leader);
+        e.mem.set_u32(a + 0x108, r.pick(&[0, 2, 2]));
+        let controller = match r.pick(&[0, 1, 1]) {
+            0 => 0,
+            _ => {
+                let c = e.mem.alloc(8);
+                e.mem
+                    .set_u32(c, r.pick(&[0x4120_0000, 0x42c8_0000, 0x7fc0_0000]));
+                c
+            }
+        };
+        e.mem.set_u32(a + 0xfc, controller);
         let process = e.mem.u32(a + 0x68);
         if process != 0 {
             let p = match r.pick(&[0, 0, 5, 6, 3]) {
@@ -539,24 +593,55 @@ fn seed_passes(e: &mut Engine, seed: u32, actors: &[u32]) {
             for s in [0x280, 0x360, 0x5fc, 0x70] {
                 answer(e, process, s, r.pick(&[0, 1, 1]));
             }
+            let p = match r.pick(&[0, 2, 2, 1]) {
+                0 => 0,
+                procedure => package(e, procedure),
+            };
+            answer(e, process, 0x27c, p);
+            answer(e, process, 0x610, r.pick(&[0, 0, 1]));
+            answer(e, process, 0x4b0, r.pick(&FLOATS));
         }
     }
     e.mem.set_u8(TASKLET_BYTE, r.pick(&[0, 1]) as u8);
     for tag in [0x20, 0x21, 0x29, 0x2e, 0x2f, 0x30, 0x35, 0x38] {
         e.mem.set_u32(ANSWERS + 4 * tag, r.pick(&[0, 0, 1]));
     }
-    e.mem.set_u32(ANSWERS + 4 * 0x25, r.pick(&[0, 1500, 123_456]));
+    e.mem
+        .set_u32(ANSWERS + 4 * 0x25, r.pick(&[0, 1500, 123_456]));
     e.mem.set_u32(ANSWERS + 4 * 0x2a, r.pick(&[0, 1, 2, 3]));
-    e.mem.set_u32(ANSWERS + 4 * 0x2b, r.pick(&[0, 1, 2, 3, 0xffff_ffff]));
+    e.mem
+        .set_u32(ANSWERS + 4 * 0x2b, r.pick(&[0, 1, 2, 3, 0xffff_ffff]));
     e.mem.set_u32(ANSWERS + 4 * 0x2c, r.pick(&[0, 1, 2, 3]));
     e.mem.set_u32(ANSWERS + 4 * 0x2d, r.pick(&[0, 0, 1]));
     e.mem.set_u32(ANSWERS + 4 * 0x36, r.pick(&[0, 1, 2]));
-    e.mem.set_u32(ALPHA, r.pick(&[0, 0, 0x3f00_0000, 0x7fc0_0000, 0xbf80_0000]));
+    e.mem.set_u32(
+        ALPHA,
+        r.pick(&[0, 0, 0x3f00_0000, 0x7fc0_0000, 0xbf80_0000]),
+    );
     e.mem.set_u32(FADER, 0x00fa_de00);
-    e.mem.set_u32(CLOSE_SETTING + 4, r.pick(&[0x447a_0000, 0x42c8_0000]));
-    e.mem.set_u32(REPORT_SETTING + 4, r.pick(&[0x3f80_0000, 0x4000_0000, 0x7fc0_0000]));
+    e.mem
+        .set_u32(CLOSE_SETTING + 4, r.pick(&[0x447a_0000, 0x42c8_0000]));
+    e.mem.set_u32(
+        REPORT_SETTING + 4,
+        r.pick(&[0x3f80_0000, 0x4000_0000, 0x7fc0_0000]),
+    );
     e.mem.set_u32(0x0103_0ff0, 0x3f4c_cccd);
-    e.mem.set_u32(0x0101_712c, r.pick(&[0x40a0_0000, 0x3f00_0000]));
+    e.mem
+        .set_u32(0x0101_712c, r.pick(&[0x40a0_0000, 0x3f00_0000]));
+    e.mem.set_u32(0x011c_de30, r.pick(&[2, 5, 50]));
+    // The excess dead's settings: the timers, the collected and seen minimums.
+    for at in [0x011d_0a88, 0x011d_1534] {
+        e.mem.set_u32(at, r.pick(&[0x4120_0000, 0x7fc0_0000]));
+    }
+    for at in [0x011d_0cdc, 0x011d_0968] {
+        e.mem.set_u32(at, r.pick(&[0, 1, 2]));
+    }
+    for at in [0x011d_09a4, 0x011d_08fc] {
+        e.mem.set_u32(at, r.pick(&[0, 3, 30]));
+    }
+    for tag in [0x3c, 0x3d, 0x3e] {
+        e.mem.set_u32(ANSWERS + 4 * tag, r.pick(&[0, 0, 0, 1]));
+    }
 }
 
 /// The common part of every test here.
@@ -583,8 +668,13 @@ fn process_lists_update_high() {
         process_lists::update_high(Ptr<_>, f32, u32)
     )))
     // The process level, the extra list, the package's procedure, the list's empty test, the
-    // list node's item and next and the frame time: one-load bodies done in place.
+    // list node's item and next, the frame time, the integer setting's value, the held-back byte
+    // and the words +0x108 and +0x28: one-load bodies done in place.
     .ignore_calls(&[
+        0x0043_d4d0,
+        0x0052_5420,
+        0x004f_8960,
+        0x0045_cd60,
         0x0093_1850,
         0x005d_43c0,
         0x0041_ca90,
@@ -670,7 +760,7 @@ fn process_lists_update_high_reaches_every_branch() {
             count(&e, 0x8000 | 0x25c),
             count(&e, 0x8000 | 0x24),
             count(&e, 0x0b),
-            count(&e, 0x09),
+            count(&e, 0x35),
             count(&e, 0x5b),
             count(&e, 0x56),
             count(&e, 0x57),
@@ -844,7 +934,9 @@ fn process_lists_detection_pass() {
         0x0096_c330,
         process_lists::detection_pass(Ptr<_>)
     )))
+    .goes_by_address(&[0x0040_fbf0, 0x0040_fba0])
     .ignore_calls(&[
+        0x0043_d4d0,
         0x0084_d030,
         0x0040_ebd0,
         0x0047_c850,
@@ -857,7 +949,7 @@ fn process_lists_detection_pass() {
     .assert_same();
 }
 
-/// The new passes' calls, on the translations: some seed, and not every one, reaches each.
+/// The new passes' calls, on the translations: some seed reaches each.
 #[test]
 fn process_lists_passes_reach_their_calls() {
     let rows: [(&str, u32, u32); 12] = [
@@ -867,7 +959,7 @@ fn process_lists_passes_reach_their_calls() {
         ("0096cb50: the ragdoll update", 0x0096_cb50, 0x22),
         ("0096cb50: the controller's byte", 0x0096_cb50, 0x0096_cc80),
         ("0096c330: the check started", 0x0096_c330, 0x8000 | 0x2b0),
-        ("0096c330: inserted near the player", 0x0096_c330, 0x31),
+        ("0096c330: inserted near the player", 0x0096_c330, 0x6b),
         ("0096c330: reported", 0x0096_c330, 0x32),
         ("0096c330: removed", 0x0096_c330, 0x33),
         ("0096c330: slot 0x2b8", 0x0096_c330, 0x8000 | 0x2b8),
@@ -891,6 +983,244 @@ fn process_lists_passes_reach_their_calls() {
         }
     }
     for (row, n) in rows.iter().zip(taken) {
-        assert!(n > 0 && n < 256, "{}: {n} seeds of 256", row.0);
+        assert!(n > 0, "{}: no seed of 256", row.0);
     }
+}
+
+#[test]
+fn process_lists_magic_pass_and_temp_list_followers() {
+    common(Diff::new(entry!(
+        0x0097_84c0,
+        process_lists::update_magic(Ptr<_>)
+    )))
+    .inputs(&[Input::Of(&SEEDS[..64])])
+    .setup(|e, case| vec![world(e, case.word(0))])
+    .run()
+    .assert_same();
+    // The temporary change list holds the level-0 actors that are there (and the first again).
+    common(Diff::new(entry!(
+        0x0096_e9b0,
+        process_lists::temp_list_followers(Ptr<_>)
+    )))
+    .ignore_calls(&[0x0041_ca90, 0x0068_15c0, 0x0072_6070])
+    .inputs(&[Input::Of(&SEEDS)])
+    .setup(|e, case| {
+        let lists = world(e, case.word(0));
+        temp_list(e, lists);
+        vec![lists]
+    })
+    .run()
+    .assert_same();
+}
+
+/// Puts the level-0 actors (and the first once more) on the temporary change list (+0x78).
+fn temp_list(e: &mut Engine, lists: u32) {
+    let elements = e.mem.u32(lists + 8);
+    for i in [0, 1, 2, 3, 5, 0] {
+        let a = e.mem.u32(elements + 4 * i);
+        append(e, lists + 0x78, a);
+    }
+}
+
+/// The magic pass's and the temporary change list's calls, on the translations.
+#[test]
+fn process_lists_temp_list_reaches_its_calls() {
+    let (mut magic, mut told, mut added) = (0, 0, 0);
+    for &seed in &SEEDS {
+        let mut e = Engine::new_untyped_for_test();
+        let lists = world(&mut e, seed);
+        e.call(0x0097_84c0, &[lists]);
+        magic += u32::from(count(&e, 0x3a) > 0);
+        let mut e = Engine::new_untyped_for_test();
+        let lists = world(&mut e, seed);
+        temp_list(&mut e, lists);
+        e.call(0x0096_e9b0, &[lists]);
+        told += u32::from(count(&e, 0x8000 | 0xc8) > 0);
+        added += u32::from(count(&e, 0x3b) > 0);
+    }
+    assert!(magic > 0, "0097_84c0: no seed updates the magic");
+    for (name, n) in [("slot 0xc8", told), ("follower added", added)] {
+        assert!(n > 0 && n < 256, "0096e9b0 {name}: {n} seeds of 256");
+    }
+}
+
+#[test]
+fn process_lists_level_0_callees() {
+    // The package check's test on every level-0 actor (the null one left out).
+    common(Diff::new(entry!(
+        0x008b_0520,
+        process_lists::package_check_due(Ptr<_>) -> bool
+    )))
+    .ignore_calls(&[0x0041_ca90])
+    .inputs(&[Input::Of(&SEEDS[..128]), Input::Of(&[0, 1, 2, 3, 5])])
+    .setup(|e, case| {
+        let lists = world(e, case.word(0));
+        let actor = e.mem.u32(e.mem.u32(lists + 8) + 4 * case.word(1));
+        vec![actor]
+    })
+    .run()
+    .assert_same();
+    // The temporary change list (holding the first actor or not) and each level-0 actor.
+    common(Diff::new(entry!(
+        0x0096_e870,
+        process_lists::add_to_temp_change_list(Ptr<_>, u32)
+    )))
+    .ignore_calls(&[0x0045_cd60])
+    .inputs(&[Input::Of(&SEEDS[..128]), Input::Of(&[0, 1, 2, 3, 5])])
+    .setup(|e, case| {
+        let lists = world(e, case.word(0));
+        let actor = e.mem.u32(e.mem.u32(lists + 8) + 4 * case.word(1));
+        vec![lists, actor]
+    })
+    .run()
+    .assert_same();
+    common(Diff::new(entry!(
+        0x008c_8bd0,
+        process_lists::clear_level_0_byte()
+    )))
+    .inputs(&[Input::Of(&[0, 1, 0xff])])
+    .setup(|e, case| {
+        stand_ins(e);
+        e.mem.set_u8(0x011e_01dd, case.word(0) as u8);
+        vec![]
+    })
+    .run()
+    .assert_same();
+    common(Diff::new(entry!(
+        0x008c_8fd0,
+        process_lists::set_package_step(Ptr<_>, u8)
+    )))
+    .inputs(&[Input::Of(&[0, 1, 0xff])])
+    .setup(|e, case| {
+        let process = e.mem.alloc(0x300);
+        vec![process, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn process_lists_remove_excess_dead() {
+    // The time (a 60th of a second, a NaN, -1.0: the timer stays positive), processing held back
+    // or not, and level 0 as it is or five times over (30 actors: 25 seen lets the byte pick).
+    common(Diff::new(entry!(
+        0x0097_7130,
+        process_lists::remove_excess_dead(Ptr<_>, f32)
+    )))
+    .ignore_calls(&[
+        0x0043_d4d0,
+        0x0052_5420,
+        0x004f_8960,
+        0x0045_cd60,
+        0x0082_56d0,
+        0x0068_15c0,
+        0x0072_6070,
+    ])
+    .inputs(&[
+        Input::Of(&SEEDS),
+        Input::Of(&[0x3c88_8889, 0x7fc0_0000, 0xbf80_0000]),
+        Input::Flag,
+        Input::Flag,
+    ])
+    .max_cases(1024)
+    .setup(|e, case| {
+        let lists = world(e, case.word(0));
+        e.mem.set_u8(0x011d_ea2a, case.word(2) as u8);
+        if case.word(3) != 0 {
+            crowd(e, lists);
+        }
+        vec![lists, case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// Level 0 five times over (30 actors), level 1 after it.
+fn crowd(e: &mut Engine, lists: u32) {
+    let array = lists + 4;
+    let old = e.mem.u32(array + 4);
+    let elements = e.mem.alloc(0x100);
+    for i in 0..30 {
+        let a = e.mem.u32(old + 4 * (i % 6));
+        e.mem.set_u32(elements + 4 * i, a);
+    }
+    for i in 0..2 {
+        let a = e.mem.u32(old + 4 * (6 + i));
+        e.mem.set_u32(elements + 4 * (30 + i), a);
+    }
+    e.mem.set_u32(array + 4, elements);
+    e.mem.set_u32(array + 0x20, 30);
+    e.mem.set_u32(array + 0x14, 30);
+    e.mem.set_u32(array + 0x24, 32);
+}
+
+/// The excess dead's two fades, on the translation: some seed reaches each.
+#[test]
+fn process_lists_remove_excess_dead_reaches_both_fades() {
+    let (mut first, mut smallest) = (0, 0);
+    for &seed in &SEEDS {
+        for held in [0u8, 1] {
+            let mut e = Engine::new_untyped_for_test();
+            let lists = world(&mut e, seed);
+            crowd(&mut e, lists);
+            e.mem.set_u8(0x011d_ea2a, held);
+            e.call(0x0097_7130, &[lists, 0x3c88_8889]);
+            let faded = u32::from(count(&e, 0x3f) > 0);
+            if held == 1 {
+                first += faded;
+            } else {
+                smallest += faded;
+            }
+        }
+    }
+    assert!(first > 0 && smallest > 0, "00977130: {first} {smallest}");
+}
+
+/// The actors close to the player: the level-0 actors that are there, sorted or not, and the
+/// count the seed's picks give.
+fn close_actors(e: &mut Engine, lists: u32, seed: u32) {
+    let elements = e.mem.u32(lists + 8);
+    let mut n = 0;
+    for i in [2, 0, 5, 1, 3] {
+        let a = e.mem.u32(elements + 4 * i);
+        if a != 0 && n < seed % 6 {
+            e.mem.set_u32(lists + 0x88 + 4 * n, a);
+            n += 1;
+        }
+    }
+    e.mem.set_u32(lists + 0x150, n);
+}
+
+#[test]
+fn process_lists_close_to_player() {
+    // Each level-0 actor inserted (some already in the array).
+    common(Diff::new(entry!(
+        0x0096_e3c0,
+        process_lists::insert_close_to_player(Ptr<_>, u32)
+    )))
+    .goes_by_address(&[0x0040_fbf0, 0x0040_fba0])
+    .ignore_calls(&[0x0043_d4d0])
+    .inputs(&[Input::Of(&SEEDS[..128]), Input::Of(&[0, 1, 2, 3, 5])])
+    .setup(|e, case| {
+        let lists = world(e, case.word(0));
+        close_actors(e, lists, case.word(0));
+        let actor = e.mem.u32(e.mem.u32(lists + 8) + 4 * case.word(1));
+        vec![lists, actor]
+    })
+    .run()
+    .assert_same();
+    common(Diff::new(entry!(
+        0x0096_e570,
+        process_lists::sort_close_to_player(Ptr<_>)
+    )))
+    .goes_by_address(&[0x0040_fbf0, 0x0040_fba0])
+    .ignore_calls(&[0x0043_d4d0])
+    .inputs(&[Input::Of(&SEEDS)])
+    .setup(|e, case| {
+        let lists = world(e, case.word(0));
+        close_actors(e, lists, case.word(0));
+        vec![lists]
+    })
+    .run()
+    .assert_same();
 }

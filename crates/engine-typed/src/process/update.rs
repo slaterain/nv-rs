@@ -13,7 +13,7 @@
 use super::{array, levels, FAMILY};
 use crate::ai;
 use engine_core::ptr::Ptr;
-use engine_core::x87::{fistp_chop, x87_quiet_bits};
+use engine_core::x87::{fistp_chop, x87_quiet_bits, x87_store32};
 use engine_core::{args, typed_call, Engine};
 
 /// The profiling scope's enter and leave (`thiscall(scope, id, mode, file, line)` and
@@ -143,7 +143,7 @@ fn update_body(e: &mut Engine, this: Ptr) {
         ai::middle_low_process::calendar_day(e, Ptr::new(CALENDAR))
     );
     e.mem.set_u8(GAME_DAY, day.to_le_bytes()[0]);
-    e.call(0x008d_5bc0, &[]);
+    typed_call!(FAMILY, 0x008d_5bc0, update_barks(e));
     // `009640b0` and `00964060` take no stack word; the pushed 0 and the first answer are the last
     // two words of `00977cb0` (`RET 0xc`).
     let player = Ptr::new(e.mem.u32(PLAYER));
@@ -215,7 +215,7 @@ fn update_body(e: &mut Engine, this: Ptr) {
         let left = crime - frame_time(e);
         e.mem.set_u32(crime_at, left.to_bits());
     } else {
-        e.call(0x0097_23f0, &args![base]);
+        typed_call!(FAMILY, 0x0097_23f0, update_crimes(e, this));
     }
 }
 
@@ -282,5 +282,97 @@ pub fn first_action_kind(e: &mut Engine, this: Ptr) -> u32 {
     match first_action(e, this) {
         0 => 0,
         action => e.mem.u32(action),
+    }
+}
+
+/// The five crime lists (`ProcessLists` +0x44), `Crime::ShouldCrimeBeRemoved` (`009eb8a0`),
+/// `Crime::ClearActorKnowList` (`009eba30`), the crime's deleting destructor (`008f25e0`) and the
+/// list's removal of an item (`00905330`, with a stack word holding it).
+const CRIME_LISTS: u32 = 0x44;
+const CRIME_SHOULD_BE_REMOVED: u32 = 0x009e_b8a0;
+const CRIME_CLEAR_KNOW_LIST: u32 = 0x009e_ba30;
+const CRIME_DELETE: u32 = 0x008f_25e0;
+const LIST_REMOVE_ITEM: u32 = 0x0090_5330;
+
+// Typed from 009723f0
+/// The crime update (`thiscall(lists)`; when the crime timer runs out): each of the five crime
+/// lists is walked from its head, and a crime `Crime::ShouldCrimeBeRemoved` wants gone has its
+/// actors forget it, leaves the list (the walk starts again from the head) and, when the removal
+/// leaves it set, is deleted. Then `fCrimeUpdateTimer` is `iNumberHighActors` plus 10.0 (the exe's
+/// double), stored as a float.
+pub fn update_crimes(e: &mut Engine, this: Ptr) {
+    let base = this.addr();
+    for kind in 0..5u32 {
+        let head = e.mem.u32(base.wrapping_add(CRIME_LISTS + 4 * kind));
+        let mut node = head;
+        while node != 0 && e.mem.u32(node) != 0 {
+            let crime = e.mem.u32(node);
+            if e.call(CRIME_SHOULD_BE_REMOVED, &args![crime]).bool() {
+                e.call(CRIME_CLEAR_KNOW_LIST, &args![crime]);
+                let left = e.with_stack(4, |e, local| {
+                    e.mem.set_u32(local.addr(), crime);
+                    e.call(LIST_REMOVE_ITEM, &args![head, local]);
+                    e.mem.u32(local.addr())
+                });
+                if left != 0 {
+                    e.call(CRIME_DELETE, &args![left, 1u32]);
+                }
+                node = head;
+            } else {
+                node = e.mem.u32(node.wrapping_add(4));
+            }
+        }
+    }
+    let count = e.mem.i32(base.wrapping_add(NUMBER_HIGH_ACTORS));
+    let timer = x87_store32(f64::from(count) + 10.0);
+    e.mem.set_u32(base.wrapping_add(CRIME_UPDATE_TIMER), timer);
+}
+
+/// The follower barks' list (`011e0098`), the tick count (`00457fe0`), a bark's condition
+/// (`008d5e30`), renewal (`008d6000`) and saying (`008d6050`), the speaker's flag byte
+/// (`00566950`) and the free (`00401030`).
+const BARK_LIST: u32 = 0x011e_0098;
+const TICK_COUNT: u32 = 0x0045_7fe0;
+const BARK_CONDITION: u32 = 0x008d_5e30;
+const BARK_RENEW: u32 = 0x008d_6000;
+const BARK_SAY: u32 = 0x008d_6050;
+const SPEAKER_FLAG: u32 = 0x0056_6950;
+const FREE: u32 = 0x0040_1030;
+
+// Typed from 008d5bc0
+/// The follower barks' per-frame update (no words): for each entry (`m_pSpeaker` +0,
+/// `m_eBarkType` +4, `m_tNoRepeatExpiration` +8, `m_tNoOtherBarksExpiration` +0xc) with a speaker
+/// whose no-repeat time has passed: when its condition holds and the speaker's flag byte is set,
+/// the bark is renewed and said; otherwise it is dropped once its other-barks time has passed or
+/// the speaker's flag byte is clear: freed and its node removed (`0063f7b0`), the walk staying on
+/// the node, which now holds the next entry.
+pub fn update_barks(e: &mut Engine) {
+    let now = e.call(TICK_COUNT, &[]).u32();
+    let mut node = BARK_LIST;
+    while node != 0 {
+        let entry = e.mem.u32(node);
+        let mut remove = false;
+        if entry != 0 && e.mem.u32(entry) != 0 && e.mem.u32(entry.wrapping_add(8)) <= now {
+            let speaker = e.mem.u32(entry);
+            if e.call(BARK_CONDITION, &args![entry]).bool()
+                && e.call(SPEAKER_FLAG, &args![speaker]).bool()
+            {
+                let speaker = e.mem.u32(entry);
+                let kind = e.mem.u32(entry.wrapping_add(4));
+                e.call(BARK_RENEW, &args![entry, speaker, kind]);
+                e.call(BARK_SAY, &args![entry]);
+            } else if e.mem.u32(entry.wrapping_add(0xc)) <= now {
+                remove = true;
+            } else {
+                let speaker = e.mem.u32(entry);
+                remove = !e.call(SPEAKER_FLAG, &args![speaker]).bool();
+            }
+        }
+        if remove {
+            e.call(FREE, &args![entry]);
+            e.call(LIST_REMOVE_HEAD, &args![node]);
+        } else {
+            node = e.mem.u32(node.wrapping_add(4));
+        }
     }
 }
