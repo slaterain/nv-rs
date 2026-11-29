@@ -536,6 +536,8 @@ const POINT_6: u32 = BUFFER + 0xb400;
 const ACQUIRE_6: u32 = BUFFER + 0xb480;
 const ITEM_EXTRA_6: u32 = BUFFER + 0xb4c0;
 const ITEM_EXTRA_WORD_6: u32 = 0x0e0e_0e0e;
+/// The missed package's target ([`World::seed_missed_placement`]): kind 0, a reference at +4.
+const MISSED_TARGET_6: u32 = BUFFER + 0xb500;
 /// The sixth part's globals: the guard's radius factor (`double` 0.5) and least radius (15.0),
 /// the patrol's walk limit (64.0), the door path's limit (4096.0), the activate wait (300.0), the
 /// door search radius, `FLT_MAX` as a float, the data handler and the acquire radius setting.
@@ -1690,6 +1692,34 @@ impl World {
             e.mem.set_u32(o + 0x84, record);
             e.mem.set_u32(o + 0x8c, 0);
         }
+    }
+
+    /// The missed packages' placements: the list the list constructor gives holds [`PACKAGE`]
+    /// alone, of procedure 0 or 1 (from the sixth stream), its conditions true and its target the
+    /// reference [`FORM`] (no flag 0x20 or 0x800, no actor, never the player, in a cell); neither
+    /// package skips as the current one (no flags, no script package).
+    fn seed_missed_placement(&mut self, e: &mut Engine) {
+        self.set_answers_6(e, 0x0040_1000, &[BLOCK_6]);
+        self.set_answers_6(e, 0x0096_a2d0, &[LIST_6]);
+        self.set_answers_6(e, 0x0067_4dd0, &[0]);
+        self.set_answers_6(e, 0x0068_0c30, &[1]);
+        let package = self.resolve(PACKAGE);
+        e.mem.set_u32(LIST_6, package);
+        e.mem.set_u32(LIST_6 + 4, 0);
+        for o in [package, self.resolve(PACKAGE_B)] {
+            e.mem.set_u32(o + 0x1c, 0);
+        }
+        let procedure = u8::from(self.flag6());
+        e.mem.set_u8(package + 0x20, procedure);
+        e.mem.set_u32(package + 0x30, MISSED_TARGET_6);
+        let reference = self.resolve(FORM);
+        e.mem.set_u8(MISSED_TARGET_6, 0);
+        e.mem.set_u32(MISSED_TARGET_6 + 4, reference);
+        e.mem.set_u32(reference + 8, 0);
+        let cell = self.resolve(LOCATION);
+        e.mem.set_u32(reference + 0x40, cell);
+        let vt = e.mem.u32(reference);
+        e.mem.set_u32(vt + ANSWERS + 0x100, 0);
     }
 
     /// The activate's byte 8 branch, made for about half of the seeds (from the sixth stream): the
@@ -4082,11 +4112,21 @@ fn escort_activate_acquire_and_missed_packages() {
         0x0090_c3e0,
         low_process::update_missed_packages(Ptr, Ptr, u8)
     ))
-    .in_world_6(&WIDE, |w| {
-        let mut words = process_actor_6(w);
-        let flag = w.pick6(&[0, 1, 0x100]);
-        words.push(flag);
-        words
+    .in_world_6(&WIDE, missed_words)
+    .run()
+    .assert_same();
+    // `MOST`, as its reach rows: one missed package of procedure 0 or 1 placed at its target.
+    Diff::new(entry!(
+        0x0090_c3e0,
+        low_process::update_missed_packages(Ptr, Ptr, u8)
+    ))
+    .in_world_6(&MOST, missed_words)
+    .setup(|e, case| {
+        let mut w = World::new(e, case.word(0));
+        w.seed_part_5(e);
+        w.seed_part_6(e);
+        w.seed_missed_placement(e);
+        missed_words(&mut w)
     })
     .run()
     .assert_same();
@@ -4111,6 +4151,14 @@ fn activate_words(w: &mut World) -> Vec<u32> {
     let mut words = process_actor_6(w);
     let acquire = w.pick6(&[0, 1, 1, 0x100]);
     words.push(acquire);
+    words
+}
+
+/// The missed packages' words: the process, an actor (or none) and the flag.
+fn missed_words(w: &mut World) -> Vec<u32> {
+    let mut words = process_actor_6(w);
+    let flag = w.pick6(&[0, 1, 0x100]);
+    words.push(flag);
     words
 }
 
@@ -4381,22 +4429,15 @@ fn the_sixth_part_reaches_every_branch() {
     reaches_6(
         0x0090_c3e0,
         &MOST,
-        |w| {
-            let mut words = process_actor_6(w);
-            let flag = w.pick6(&[0, 1, 0x100]);
-            words.push(flag);
-            words
-        },
+        missed_words,
         &[
             "skipped",
             "a package played",
             "placed at the target",
-            "procedure 1 placed at its target",
             "placed at the location",
             "activated",
             "once a day",
             "doors",
-            "moved, the angle set",
         ],
         |e, _| {
             vec![
@@ -4404,6 +4445,22 @@ fn the_sixth_part_reaches_every_branch() {
                 calls_6(e, 0x008a_6a40) > 0,
                 // GetWorldSpace of the reference: only the target placements ask it.
                 calls(e, 0x0057_5d70) > 0 && calls_6(e, 0x0057_5830) > 0,
+                calls(e, 0x0067_5de0) > 0,
+                calls_6(e, 0x0057_3170) > 0,
+                slot_calls(e, 0x28c) > 0,
+                calls_6(e, 0x0046_f280) > 0,
+            ]
+        },
+    );
+    // The placements the missed package's procedure picks, as its `MOST` Diff seeds them.
+    reaches_6_in(
+        0x0090_c3e0,
+        &MOST,
+        World::seed_missed_placement,
+        missed_words,
+        &["procedure 1 placed at its target", "moved, the angle set"],
+        |e, _| {
+            vec![
                 // The last placement's reference is no actor and not flagged, so procedure 0
                 // would have activated it, and no guard ran: procedure 1's placement.
                 {
@@ -4415,10 +4472,6 @@ fn the_sixth_part_reaches_every_branch() {
                         && !answers_true(e, reference, 0x100)
                         && e.mem.u32(reference + 8) & 0x820 == 0
                 },
-                calls(e, 0x0067_5de0) > 0,
-                calls_6(e, 0x0057_3170) > 0,
-                slot_calls(e, 0x28c) > 0,
-                calls_6(e, 0x0046_f280) > 0,
                 calls_6(e, 0x0057_5770) > 0 && calls(e, 0x0057_3800) > 0,
             ]
         },
@@ -4453,12 +4506,7 @@ fn the_sixth_part_reaches_the_exe_bodies() {
     reaches_6(
         0x0090_c3e0,
         &WIDE,
-        |w| {
-            let mut words = process_actor_6(w);
-            let flag = w.pick6(&[0, 1, 0x100]);
-            words.push(flag);
-            words
-        },
+        missed_words,
         &["slot 0x1c0's body"],
         |e, seen| {
             vec![

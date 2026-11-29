@@ -1165,15 +1165,7 @@ fn process_lists_remove_excess_dead() {
         process_lists::remove_excess_dead(Ptr<_>, f32)
     ))
     .common()
-    .ignore_calls(&[
-        0x0043_d4d0,
-        0x0052_5420,
-        0x004f_8960,
-        0x0045_cd60,
-        0x0082_56d0,
-        0x0068_15c0,
-        0x0072_6070,
-    ])
+    .ignore_calls(EXCESS_DEAD_IN_PLACE)
     .inputs(&[
         Input::Of(&SEEDS),
         Input::Of(&[0x3c88_8889, 0x7fc0_0000, 0xbf80_0000]),
@@ -1191,6 +1183,80 @@ fn process_lists_remove_excess_dead() {
     })
     .run()
     .assert_same();
+    // At the minimum: every level-0 character collected (five or six, or five times that in the
+    // crowd, held back) and the seen minimum 0, the collected minimum each count from 1 to 6 (five
+    // times that in the crowd), so for each seed one minimum equals the count collected and fades.
+    Diff::new(entry!(
+        0x0097_7130,
+        process_lists::remove_excess_dead(Ptr<_>, f32)
+    ))
+    .common()
+    .ignore_calls(EXCESS_DEAD_IN_PLACE)
+    .inputs(&[
+        Input::Of(&SEEDS[..8]),
+        Input::Of(&[1, 2, 3, 4, 5, 6]),
+        Input::Flag,
+    ])
+    .setup(|e, case| {
+        let lists = world(e, case.word(0));
+        collectable(e, lists);
+        let crowded = case.word(2) != 0;
+        if crowded {
+            crowd(e, lists);
+        }
+        e.mem.set_u8(0x011d_ea2a, u8::from(crowded));
+        let minimum = case.word(1) * if crowded { 5 } else { 1 };
+        for at in [0x011d_0cdc, 0x011d_0968] {
+            e.mem.set_u32(at, minimum);
+        }
+        for at in [0x011d_09a4, 0x011d_08fc] {
+            e.mem.set_u32(at, 0);
+        }
+        vec![lists, 0x3c88_8889]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The callees the excess dead's typed code does in place (its Diffs ignore them).
+const EXCESS_DEAD_IN_PLACE: &[u32] = &[
+    0x0043_d4d0,
+    0x0052_5420,
+    0x004f_8960,
+    0x0045_cd60,
+    0x0082_56d0,
+    0x0068_15c0,
+    0x0072_6070,
+];
+
+/// Every level-0 character collectable by the excess dead: a character (slot 0x100) without the
+/// form flag 0x200000, its +0x108 2 and its slot 0x160 0, a process (one given when it has none)
+/// at level 0 whose slots 0x610 and 0x4b0 answer 0 and -1.0; neither death test holds and no
+/// character has a list.
+fn collectable(e: &mut Engine, lists: u32) {
+    let elements = e.mem.u32(lists + 8);
+    for i in 0..6 {
+        let a = e.mem.u32(elements + 4 * i);
+        if a == 0 {
+            continue;
+        }
+        answer(e, a, 0x100, 1);
+        let flags = e.mem.u32(a + 8);
+        e.mem.set_u32(a + 8, flags & !0x0020_0000);
+        e.mem.set_u32(a + 0x108, 2);
+        answer(e, a, 0x160, 0);
+        let mut process = e.mem.u32(a + 0x68);
+        if process == 0 {
+            process = object(e, 0x300);
+            e.mem.set_u32(a + 0x68, process);
+        }
+        e.mem.set_u32(process + 0x28, 0);
+        answer(e, process, 0x610, 0);
+        answer(e, process, 0x4b0, 0xbf80_0000);
+    }
+    for tag in [0x3c, 0x3d, 0x3e] {
+        e.mem.set_u32(ANSWERS + 4 * tag, 0);
+    }
 }
 
 /// Level 0 five times over (30 actors), level 1 after it.
