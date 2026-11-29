@@ -1622,6 +1622,40 @@ mod queue {
             .run()
             .assert_same();
     }
+
+    /// The frame's drain over the four scene node words (`00b60040`): none set, the first, the last,
+    /// or the same node twice (its queues empty the second time).
+    #[test]
+    fn lights_drain_scene_nodes() {
+        Diff::new(entry!(0x00b6_0040, queue::drain_scene_nodes()))
+            .queue_common()
+            .inputs(&[
+                Input::Of(&[0, 1, 2]),
+                Input::Of(&[0, 1, 2]),
+                Input::Of(&[0, 1, 2]),
+                Input::Of(&[0, 1, 3]),
+                Input::Flag,
+                Input::F32,
+                Input::F32Swept(ONE),
+                Input::Of(&[0, 1, 2, 3]),
+            ])
+            .max_cases(200)
+            .setup(|e, case| {
+                let node = drain_world(e, case);
+                let slots = match case.word(7) {
+                    0 => [0, 0, 0, 0],
+                    1 => [node, 0, 0, 0],
+                    2 => [0, 0, 0, node],
+                    _ => [node, 0, node, 0],
+                };
+                for (i, slot) in (0u32..).zip(slots) {
+                    e.mem.set_u32(0x011f_91c8 + 4 * i, slot);
+                }
+                vec![]
+            })
+            .run()
+            .assert_same();
+    }
 }
 
 /// The fixes row "dead lights in a light list" (`engine_typed::lights::dead`): a lighting property
