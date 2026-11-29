@@ -47,6 +47,7 @@ pub mod location;
 pub mod los;
 pub mod los_request;
 pub mod max_cost;
+pub mod los_map;
 pub mod navmesh;
 pub mod point;
 pub mod pov;
@@ -325,5 +326,15 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006a_b450, max_cost::scalar_deleting_dtor(Ptr, u32) -> Ptr),
         entry!(0x006a_bb60, max_cost::is_goal_node(Ptr, Ptr) -> bool),
         entry!(0x006a_bb90, max_cost::best_node_so_far(Ptr) -> u32),
+        // The LOS map's folded NiTMap and its helpers.
+        entry!(0x006e_20e0, los_map::construct_base(Ptr, u32) -> Ptr),
+        entry!(0x006e_2080, los_map::construct(Ptr, u32) -> Ptr),
+        entry!(0x006e_20b0, los_map::ni_t_map_scalar_deleting_dtor(Ptr, u32) -> Ptr),
+        entry!(0x006e_2150, los_map::ni_t_map_dtor(Ptr)),
+        entry!(0x006e_21b0, los_map::ni_t_map_base_dtor(Ptr)),
+        entry!(0x006e_21e0, los_map::ni_t_map_base_scalar_deleting_dtor(Ptr, u32) -> Ptr),
+        entry!(0x006e_1f80, los_map::min_byte(i8, i8) -> i8),
+        entry!(0x006e_1fb0, los_map::max_byte(i8, i8) -> i8),
+        entry!(0x006e_1fe0, los_map::children_set_size(Ptr, u32)),
     ]
 }
