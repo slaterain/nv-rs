@@ -166,7 +166,6 @@ fn stand_ins(e: &mut Engine) {
     e.register(0x0045_c4c0, logged::<0x12>);
     e.register(0x0045_c570, logged::<0x13>);
     e.register(0x0045_c4e0, logged::<0x14>);
-    e.register(0x006a_b360, logged::<0x15>);
     e.register(0x0051_4f30, logged::<0x16>);
     e.register(0x004f_9bf0, logged::<0x17>);
     for s in (0..VT_SLOTS).step_by(4) {
@@ -372,7 +371,11 @@ fn graph_objects(e: &mut Engine, kind: u32) {
     let tracked = list(e, &[item, 0, item]);
     set_logged_answer(e, 0x0e, tracked);
     let items = list(e, &[item, 0]);
-    set_logged_answer(e, 0x15, items);
+    // 006ab360 runs (it answers its object plus 0xb4): each queued object's first item list is there.
+    let first = e.mem.u32(items);
+    for o in [accepting, refusing] {
+        e.mem.set_u32(o + 0xb4, first);
+    }
     set_logged_answer(e, 0x16, items);
     set_logged_answer(e, 0x17, if kind % 2 == 0 { 0 } else { item });
 }

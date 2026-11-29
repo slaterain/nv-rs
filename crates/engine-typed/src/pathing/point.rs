@@ -202,11 +202,14 @@ pub fn on_circle(
 }
 
 // Typed from 006ab360
+/// The address `this + 0xb4`, nothing read (a shared accessor: the multibound queue's first
+/// item list, a form's `+0xb4` block, the sky's water fog colour).
 pub fn member_b4(_e: &mut Engine, this: Ptr) -> Ptr {
     this.byte_add(0xb4)
 }
 
 // Typed from 006ab380
+/// Copies the point at `+0x3c` of `this` to `out`, word by word; answers `out`.
 pub fn copy_member_point(e: &mut Engine, this: Ptr, out: Ptr<NiPoint3>) -> Ptr<NiPoint3> {
     super::copy_point(e, this.byte_add(0x3c).cast(), out);
     out

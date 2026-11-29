@@ -72,7 +72,6 @@ const ITEM_CLEAR: u32 = 0x0045_c4a0;
 const ITEM_TARGET_CELL: u32 = 0x0045_c4c0;
 const OBJECT_SET_STATE: u32 = 0x0045_c570;
 const OBJECT_SET_CC: u32 = 0x0045_c4e0;
-const OBJECT_ITEMS_A: u32 = 0x006a_b360;
 const OBJECT_ITEMS_B: u32 = 0x0051_4f30;
 const CELL_OBJECT: u32 = 0x004f_9bf0;
 
@@ -602,13 +601,23 @@ fn release_queued(e: &mut Engine, held: u32) {
     let object = pointer_at(e, held);
     e.call(OBJECT_SET_CC, &args![object, 0u32]);
     let object = pointer_at(e, held);
-    let list = e.call(OBJECT_ITEMS_A, &args![object]).u32();
+    let list = typed_call!(
+                pathing::FAMILY,
+                0x006a_b360,
+                pathing::point::member_b4(e, Ptr::new(object))
+            )
+            .addr();
     e.with_stack(4, |e, position| {
         let start = pointer_at(e, list);
         e.mem.set_u32(position.addr(), start);
         while e.mem.u32(position.addr()) != 0 {
             let object = pointer_at(e, held);
-            let list = e.call(OBJECT_ITEMS_A, &args![object]).u32();
+            let list = typed_call!(
+                pathing::FAMILY,
+                0x006a_b360,
+                pathing::point::member_b4(e, Ptr::new(object))
+            )
+            .addr();
             let address = e.call(LIST_ITERATE, &args![list, position]).u32();
             let item = e.mem.u32(address);
             if item != 0 {
