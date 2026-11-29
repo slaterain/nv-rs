@@ -11777,10 +11777,22 @@ pub(crate) mod tests {
 
     // ---- A section's calls taken at the device entry (`engine_core::real_threads`) ------------
 
-    /// One engine's run of [`entry_run`]: each call's answer (a read's word after it), the stream's
-    /// commands, the model after the section, how many calls the device entry took, and how many of
-    /// those it wrote straight into the section.
-    type EntryRun = (Vec<u32>, Vec<Vec<u8>>, Vec<u32>, u64, u64);
+    /// One engine's run of [`entry_run`].
+    struct EntryRun {
+        /// Each call's answer (a read's word after it).
+        answers: Vec<u32>,
+        /// The stream's commands.
+        commands: Vec<Vec<u8>>,
+        /// The model after the section.
+        model: Vec<u32>,
+        /// The calls the device entry took.
+        taken: u64,
+        /// Of those, the ones written straight into the section.
+        direct: u64,
+        /// With the check on: the ones checked against the taking function, and those that differed.
+        checked: u64,
+        differed: u64,
+    }
 
     /// A world of [`native_world`] with real threads, its half holding the device lock as in play,
     /// through `steps` generated calls (seed `seed`) inside a section, made as the typed draw code
@@ -11789,8 +11801,9 @@ pub(crate) mod tests {
     /// them, a clip plane (no section takes it: a boundary) and a render state read between; then
     /// each kind of binding letting go for good of an object the program released while bound. The
     /// device entry's taking of them on or off (`entry`), and its direct writes into the section
-    /// (`direct`).
-    fn entry_run(entry: bool, direct: bool, seed: u64, steps: u32) -> EntryRun {
+    /// (`direct`), and those writes checked against the layer's taking functions instead (`check`:
+    /// `NV_NATIVE_DRAW_CHECK`).
+    fn entry_run(entry: bool, direct: bool, check: bool, seed: u64, steps: u32) -> EntryRun {
         use engine_core::real_threads as rt;
         let mut w = native_world();
         let dev = w.dev;
@@ -11805,6 +11818,7 @@ pub(crate) mod tests {
         rt::force_direct_for_tests();
         engine_core::native_draw::entry_for_tests(entry);
         engine_core::native_draw::direct_for_tests(direct);
+        engine_core::native_draw::check_for_tests(check);
         native_drain(&w.log);
         let before = rt::native_entry_calls();
         let stack = w.e.call_stack.len();
@@ -12007,66 +12021,113 @@ pub(crate) mod tests {
             stack,
             "the call stack as before the half"
         );
-        let direct_writes = {
+        let (direct_writes, (checked, differed)) = {
             let _device = rt::device_guard(&w.e);
-            super::native::direct_writes_for_tests(device_ref!(w.e))
+            let state = device_ref!(w.e);
+            (
+                super::native::direct_writes_for_tests(state),
+                super::native::checks_for_tests(state),
+            )
         };
-        let taken = rt::native_entry_calls() - before + direct_writes;
+        let taken = rt::native_entry_calls() - before + direct_writes + checked;
         assert_eq!(
-            direct_writes > 200,
+            direct_writes + checked > 200,
             direct && entry,
-            "direct writes: {direct_writes}"
+            "direct writes: {direct_writes}, checked: {checked}"
         );
+        assert_eq!(direct_writes == 0, check || !direct || !entry);
         engine_core::native_draw::entry_for_tests(true);
         engine_core::native_draw::direct_for_tests(true);
+        engine_core::native_draw::check_for_tests(false);
         let model = {
             let _device = rt::device_guard(&w.e);
             native_model(&mut w.e, dev)
         };
-        (answers, native_drain(&w.log), model, taken, direct_writes)
+        EntryRun {
+            answers,
+            commands: native_drain(&w.log),
+            model,
+            taken,
+            direct: direct_writes,
+            checked,
+            differed,
+        }
     }
 
     /// With real threads and the half holding the device lock, a section's calls taken at the
     /// device entry answer, send and leave the model exactly as the same calls through the layer's
     /// functions: over generated calls of every slot a section takes (refused ones, boundaries and
     /// reads between, objects ending), the same answers, the same commands byte for byte and the
-    /// same model; and the same again with the direct writes into the section (PR 1.2) on.
+    /// same model; the same again with the direct writes into the section (PR 1.2) on; and again
+    /// with those writes checked call by call against the taking functions (`NV_NATIVE_DRAW_CHECK`):
+    /// every one of them checked, none different.
     #[test]
     fn a_section_takes_calls_at_the_device_entry_as_the_layer_does() {
+        let _watchdog = Watchdog::new(300);
+        entry_step("the generated calls");
         for seed in [3, 0x9e37_79b9_7f4a_7c15, 0x00c0_ffee] {
-            let usual = entry_run(false, false, seed, 1500);
-            let entry = entry_run(true, false, seed, 1500);
-            let direct = entry_run(true, true, seed, 1500);
-            assert_eq!(direct.3, entry.3, "taken at the entry, seed {seed:#x}");
+            let usual = entry_run(false, false, false, seed, 1500);
+            let entry = entry_run(true, false, false, seed, 1500);
+            // The check first: a direct write unlike its taking function is named here, before
+            // the run that keeps what the direct writes did.
+            let checked = entry_run(true, true, true, seed, 1500);
+            assert_eq!(
+                checked.differed, 0,
+                "direct writes unlike the taking function (seed {seed:#x}): see the log"
+            );
+            let direct = entry_run(true, true, false, seed, 1500);
+            assert_eq!(
+                direct.taken, entry.taken,
+                "taken at the entry, seed {seed:#x}"
+            );
             // The rest: refusals, and the calls after a boundary or a fallback (a load due).
             assert!(
-                direct.4 * 5 > direct.3 * 2,
+                direct.direct * 5 > direct.taken * 2,
                 "taken calls written straight in: {} of {}",
-                direct.4,
-                direct.3
+                direct.direct,
+                direct.taken
             );
+            for (run, name) in [
+                (&entry, "entry"),
+                (&direct, "direct"),
+                (&checked, "checked"),
+            ] {
+                assert_eq!(
+                    run.answers, usual.answers,
+                    "answers, {name}, seed {seed:#x}"
+                );
+                assert!(
+                    run.commands == usual.commands,
+                    "the commands differ, {name}, seed {seed:#x}"
+                );
+                assert!(
+                    run.model == usual.model,
+                    "the model differs, {name}, seed {seed:#x}"
+                );
+            }
+            assert_eq!(usual.taken, 0, "nothing taken at the entry with it off");
+            assert!(entry.taken > 1000, "taken at the entry: {}", entry.taken);
             assert_eq!(
-                direct.0, usual.0,
-                "answers with the direct writes, seed {seed:#x}"
+                (checked.checked, checked.differed, checked.taken),
+                (direct.direct, 0, direct.taken),
+                "every direct write checked, none different (seed {seed:#x})"
             );
-            assert!(
-                direct.1 == usual.1,
-                "the commands differ with the direct writes (seed {seed:#x})"
-            );
-            assert!(
-                direct.2 == usual.2,
-                "the model differs with the direct writes (seed {seed:#x})"
-            );
-            assert_eq!(usual.3, 0, "nothing taken at the entry with it off");
-            assert!(entry.3 > 1000, "taken at the entry: {}", entry.3);
-            assert_eq!(entry.0, usual.0, "answers, seed {seed:#x}");
-            assert!(entry.1 == usual.1, "the commands differ (seed {seed:#x})");
-            assert!(entry.2 == usual.2, "the model differs (seed {seed:#x})");
-            assert!(usual.0.contains(&D3DERR_INVALIDCALL));
-            assert!(usual.1.len() > 10, "{}", usual.1.len());
+            assert!(usual.answers.contains(&D3DERR_INVALIDCALL));
+            assert!(usual.commands.len() > 10, "{}", usual.commands.len());
         }
-        // Here, not in a test of its own: the entry's switch is the process's.
+        // Here, not in tests of their own: the entry's switches are the process's.
+        entry_step("a slot registered over");
         entry_leaves_a_slot_registered_over();
+        let usual = entry_looks_again(false);
+        let taken = entry_looks_again(true);
+        assert_eq!(taken.0, usual.0, "answers through the changes");
+        assert!(
+            taken.1 == usual.1,
+            "the commands differ through the changes"
+        );
+        assert!(taken.2 == usual.2, "the model differs through the changes");
+        entry_step("another thread's calls in a half");
+        another_threads_calls_in_a_half();
     }
 
     /// A slot that a mod's function is registered over, or whose vtable word a mod replaced, goes
@@ -12110,6 +12171,68 @@ pub(crate) mod tests {
             D3D_OK
         );
         assert_eq!(taken(&w.e), before + 1, "a slot still the layer's is taken");
+        // Each kind of direct write engages: one call of each, each written straight in.
+        {
+            let e = &mut w.e;
+            let (tex, vb, ib, decl) = (w.textures[1], w.vertex[1], w.index[1], w.declarations[1]);
+            let (vs, ps) = (w.shaders[1].1, w.shaders[3].1);
+            let kinds: [(&str, &dyn Fn(&mut Engine) -> crate::Ret); 19] = [
+                ("transform", &|e| {
+                    rt::device_set_transform(e, dev, 256, data)
+                }),
+                ("render state", &|e| {
+                    rt::device_set_render_state(e, dev, 7, 1)
+                }),
+                ("stage state", &|e| {
+                    rt::device_set_stage_state(e, dev, 0, 1, 2)
+                }),
+                ("sampler state", &|e| {
+                    rt::device_set_sampler_state(e, dev, 0, 5, 2)
+                }),
+                ("texture", &|e| rt::device_set_texture(e, dev, 0, tex)),
+                ("stream source", &|e| {
+                    rt::device_set_stream_source(e, dev, 0, vb, 0, 16)
+                }),
+                ("FVF", &|e| rt::device_set_binding(e, dev, 0x164, 0x142)),
+                ("declaration", &|e| {
+                    rt::device_set_binding(e, dev, 0x15c, decl)
+                }),
+                ("vertex shader", &|e| {
+                    rt::device_set_binding(e, dev, 0x170, vs)
+                }),
+                ("indices", &|e| rt::device_set_binding(e, dev, 0x1a0, ib)),
+                ("pixel shader", &|e| {
+                    rt::device_set_binding(e, dev, 0x1ac, ps)
+                }),
+                ("vertex F", &|e| {
+                    rt::device_set_constants(e, dev, 0x178, 0, data, 1)
+                }),
+                ("vertex I", &|e| {
+                    rt::device_set_constants(e, dev, 0x180, 0, data, 1)
+                }),
+                ("vertex B", &|e| {
+                    rt::device_set_constants(e, dev, 0x188, 0, data, 1)
+                }),
+                ("pixel F", &|e| {
+                    rt::device_set_constants(e, dev, 0x1b4, 0, data, 1)
+                }),
+                ("pixel I", &|e| {
+                    rt::device_set_constants(e, dev, 0x1bc, 0, data, 1)
+                }),
+                ("pixel B", &|e| {
+                    rt::device_set_constants(e, dev, 0x1c4, 0, data, 1)
+                }),
+                ("draw", &|e| rt::device_draw_primitive(e, dev, 4, 0, 1)),
+                ("indexed draw", &|e| {
+                    rt::device_draw_indexed_primitive(e, dev, 4, 0, 0, 4, 0, 1)
+                }),
+            ];
+            for (kind, call) in kinds {
+                let d = direct(e);
+                assert_eq!(call(e).u32(), D3D_OK, "{kind}");
+                assert_eq!(direct(e), d + 1, "{kind} written straight in");
+            }
+        }
         // A mod's function registered elsewhere, and seen: then SetRenderState written straight in
         // under the new registrations.
         let elsewhere = 0x7e0e_0000;
@@ -12193,6 +12316,408 @@ pub(crate) mod tests {
         s.end(&mut w.e);
         rt::direct_end();
         assert!(!rt::device_lock_held(&w.e), "the device lock given back");
+    }
+
+    /// Where the device entry's tests with other threads are ([`entry_step`]), for [`Watchdog`].
+    static ENTRY_STEP: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+    /// The device entry's test is at `step` now (named by [`Watchdog`] if it never ends).
+    fn entry_step(step: impl Into<String>) {
+        *ENTRY_STEP.lock().unwrap_or_else(|p| p.into_inner()) = step.into();
+    }
+
+    /// A test with other threads that cannot hang a run: unless dropped (the test ended, passed or
+    /// failed) within its limit, the process ends with a failure, naming the step it was at
+    /// ([`entry_step`]).
+    struct Watchdog(std::sync::Arc<std::sync::atomic::AtomicBool>);
+
+    impl Watchdog {
+        fn new(seconds: u64) -> Watchdog {
+            use std::sync::atomic::Ordering::SeqCst;
+            let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let seen = std::sync::Arc::clone(&done);
+            std::thread::spawn(move || {
+                let until = std::time::Instant::now() + std::time::Duration::from_secs(seconds);
+                while !seen.load(SeqCst) {
+                    if std::time::Instant::now() > until {
+                        let step = ENTRY_STEP.lock().unwrap_or_else(|p| p.into_inner()).clone();
+                        // Straight to the process's standard error: a test's captured output goes
+                        // with the process.
+                        let line = format!(
+                            "a device entry test still runs after {seconds} s, at: {step}\n"
+                        );
+                        let _ = std::io::Write::write_all(&mut std::io::stderr(), line.as_bytes());
+                        std::process::exit(101);
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                }
+            });
+            Watchdog(done)
+        }
+    }
+
+    impl Drop for Watchdog {
+        fn drop(&mut self) {
+            self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+
+    /// The way one call inside a section went ([`entry_way`]).
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    enum Way {
+        /// Written straight into the section (`native_draw::Direct`).
+        Direct,
+        /// Through the layer's function at the device entry.
+        Entry,
+        /// The usual way (the device entry did not take it).
+        Usual,
+    }
+
+    /// The calls written straight into `e`'s section so far, and those made through the layer's
+    /// function at the device entry.
+    fn entry_counts(e: &Engine) -> (u64, u64) {
+        let _device = engine_core::real_threads::device_guard(e);
+        (
+            super::native::direct_writes_for_tests(device_ref!(e)),
+            engine_core::real_threads::native_entry_calls(),
+        )
+    }
+
+    /// `call` on `e`: its answer and the way it went.
+    fn entry_way(e: &mut Engine, call: impl FnOnce(&mut Engine) -> crate::Ret) -> (u32, Way) {
+        let before = entry_counts(e);
+        let answer = call(e).u32();
+        let after = entry_counts(e);
+        let way = match (after.0 - before.0, after.1 - before.1) {
+            (1, 0) => Way::Direct,
+            (0, 1) => Way::Entry,
+            (0, 0) => Way::Usual,
+            other => panic!("one call counted as {other:?}"),
+        };
+        (answer, way)
+    }
+
+    /// Each condition the device entry looks at once a half ([`engine_core::real_threads`]'s
+    /// `READY`) changed in the middle of a half, and the calls after it: with the device entry on
+    /// (`on`), each goes the way the change calls for, and every answer, command and the model are
+    /// those of the same calls with it off (the caller compares the two runs). In turn: a thread
+    /// that waits for the device lock (the half gives its hold up at the next call, for the rest of
+    /// the half: no call is taken after it, and the lock is not held between calls); the kernel
+    /// lock given back for pure work (a wait does the same), which gives the hold back (another
+    /// thread takes the device lock meanwhile; the next call takes the hold again, the one after is
+    /// written straight in); the recorder turned on (no call taken while it notes them) and off; a
+    /// `Reset` (a call the entry does not take: the next set loads the section again through the
+    /// layer's function, then straight in again); the device's vtable moved to a copy (its words
+    /// the layer's: straight in) and one word of the copy replaced (that slot the usual way, the
+    /// others straight in); and a registration over a slot by another thread while this one keeps
+    /// its hold (seen at the next call: the mod's function answers there).
+    fn entry_looks_again(on: bool) -> (Vec<u32>, Vec<Vec<u8>>, Vec<u32>) {
+        use engine_core::real_threads as rt;
+        use Way::{Direct, Entry, Usual};
+        fn mods(_: &mut Engine, _: &[u32]) -> crate::Ret {
+            crate::abi::RetVal::into_ret(0x1234u32)
+        }
+        let mut w = native_world();
+        let dev = w.dev;
+        let (tex, vb, ib, decl) = (
+            w.textures.clone(),
+            w.vertex[0],
+            w.index[0],
+            w.declarations[0],
+        );
+        rt::start(&mut w.e).expect("real threads on");
+        rt::force_direct_for_tests();
+        engine_core::native_draw::entry_for_tests(on);
+        engine_core::native_draw::direct_for_tests(on);
+        native_drain(&w.log);
+        let mut answers = Vec::new();
+        // A call, the way it must go with the entry on (always the usual way with it off).
+        let mut go =
+            |e: &mut Engine, want: Way, at: &str, call: &dyn Fn(&mut Engine) -> crate::Ret| {
+                let (answer, way) = entry_way(e, call);
+                assert_eq!(way, if on { want } else { Usual }, "{at}");
+                answers.push(answer);
+                answer
+            };
+        let state = |v: u32| move |e: &mut Engine| rt::device_set_render_state(e, dev, 7, v);
+        let half = |e: &mut Engine| {
+            assert!(rt::direct_begin(e));
+            let s = Section::open(e);
+            assert!(in_section());
+            s
+        };
+        let end = |e: &mut Engine, s: Section| {
+            s.end(e);
+            rt::direct_end();
+            assert!(
+                !rt::device_lock_held(e),
+                "the device lock given back after the half"
+            );
+        };
+        let taker = |e: &Engine| rt::device_taker_for_tests(e).expect("real threads");
+        let wait = std::time::Duration::from_secs(5);
+
+        entry_step(format!("a waiting thread (entry on {on})"));
+        // A thread waits for the device lock.
+        let s = half(&mut w.e);
+        go(
+            &mut w.e,
+            Usual,
+            "the half's first call takes the hold",
+            &state(1),
+        );
+        go(&mut w.e, Direct, "then straight in", &state(2));
+        let (got, other) = taker(&w.e);
+        assert!(rt::device_waited_for_tests(&w.e), "the other thread waits");
+        go(&mut w.e, Usual, "a thread waits: the usual way", &state(3));
+        got.recv_timeout(wait)
+            .expect("the waiting thread got the lock");
+        other.join().expect("the other thread");
+        assert!(
+            !rt::direct_holds() && !rt::device_lock_held(&w.e),
+            "given up for the half"
+        );
+        go(&mut w.e, Usual, "after the hold went", &state(4));
+        go(&mut w.e, Usual, "after the hold went", &|e| {
+            rt::device_set_texture(e, dev, 0, tex[1])
+        });
+        assert!(!rt::device_lock_held(&w.e), "not held between calls");
+        end(&mut w.e, s);
+
+        entry_step(format!("the kernel lock given back (entry on {on})"));
+        // The kernel lock given back for pure work, as a wait does.
+        let s = half(&mut w.e);
+        go(&mut w.e, Usual, "the half's first call", &state(5));
+        go(&mut w.e, Direct, "straight in", &state(6));
+        let taken_meanwhile = rt::without_kernel_lock(&w.e, || {
+            let (got, other) = taker(&w.e);
+            let got = got.recv_timeout(wait).is_ok();
+            // Joined only once it had the lock (bounded): otherwise the test fails below.
+            if got {
+                other.join().expect("the other thread");
+            }
+            got
+        });
+        assert!(
+            taken_meanwhile,
+            "another thread took the device lock meanwhile"
+        );
+        assert!(!rt::direct_holds(), "the hold given back");
+        go(&mut w.e, Usual, "the hold taken again", &state(7));
+        assert!(rt::direct_holds());
+        go(&mut w.e, Direct, "straight in again", &state(8));
+        end(&mut w.e, s);
+
+        entry_step(format!("the recorder (entry on {on})"));
+        // The recorder.
+        let s = half(&mut w.e);
+        go(&mut w.e, Usual, "the half's first call", &state(9));
+        go(&mut w.e, Direct, "straight in", &state(10));
+        rt::device_record_begin();
+        go(&mut w.e, Usual, "noted by the recorder", &state(11));
+        go(&mut w.e, Usual, "noted by the recorder", &|e| {
+            rt::device_set_texture(e, dev, 0, tex[2])
+        });
+        assert_eq!(rt::device_record_end().len(), 2, "both calls noted");
+        go(
+            &mut w.e,
+            Direct,
+            "the recorder off: straight in",
+            &state(12),
+        );
+        end(&mut w.e, s);
+
+        entry_step(format!("a Reset (entry on {on})"));
+        // A `Reset`, then the scene and the bindings again.
+        let present = w.e.mem.alloc(PRESENT_SIZE);
+        for i in 0..PRESENT_SIZE / 4 {
+            w.e.mem.set_u32(present + 4 * i, 0);
+        }
+        for (field, value) in [
+            (PP_WIDTH, 640),
+            (PP_HEIGHT, 480),
+            (PP_WINDOW, 0x11c),
+            (PP_WINDOWED, 1),
+        ] {
+            w.e.mem.set_u32(present + field, value);
+        }
+        let s = half(&mut w.e);
+        go(&mut w.e, Usual, "the half's first call", &state(13));
+        go(&mut w.e, Direct, "straight in", &state(14));
+        let reset = go(&mut w.e, Usual, "Reset", &|e| {
+            rt::device_vcall(e, dev, 0x40, &[present])
+        });
+        assert_eq!(reset, D3D_OK, "the Reset");
+        go(&mut w.e, Usual, "BeginScene", &|e| {
+            rt::device_vcall(e, dev, 0xa4, &[])
+        });
+        go(&mut w.e, Entry, "the section loaded again", &|e| {
+            rt::device_set_stream_source(e, dev, 0, vb, 0, 16)
+        });
+        go(&mut w.e, Direct, "then straight in", &|e| {
+            rt::device_set_binding(e, dev, 0x15c, decl)
+        });
+        go(&mut w.e, Direct, "then straight in", &|e| {
+            rt::device_set_binding(e, dev, 0x1a0, ib)
+        });
+        go(&mut w.e, Direct, "then straight in", &|e| {
+            rt::device_draw_indexed_primitive(e, dev, 4, 0, 0, 4, 0, 1)
+        });
+        end(&mut w.e, s);
+
+        entry_step(format!("the vtable moved (entry on {on})"));
+        // The device's vtable moved to a copy, then one word of the copy replaced.
+        let vtable = w.e.mem.u32(dev);
+        let copy = w.e.mem.alloc(4 * 119);
+        for i in 0..119 {
+            let word = w.e.mem.u32(vtable + 4 * i);
+            w.e.mem.set_u32(copy + 4 * i, word);
+        }
+        let elsewhere = 0x7e0e_0100;
+        w.e.register(elsewhere, mods);
+        let s = half(&mut w.e);
+        go(&mut w.e, Usual, "the half's first call", &state(15));
+        go(&mut w.e, Direct, "straight in", &state(16));
+        w.e.mem.set_u32(dev, copy);
+        go(
+            &mut w.e,
+            Direct,
+            "a copy of the table: straight in",
+            &state(17),
+        );
+        w.e.mem.set_u32(copy + 0xe4, elsewhere);
+        let answer = go(&mut w.e, Usual, "a word of the copy replaced", &state(18));
+        assert_eq!(answer, 0x1234, "the mod's function answers");
+        go(&mut w.e, Direct, "the others straight in", &|e| {
+            rt::device_set_texture(e, dev, 0, tex[3])
+        });
+        w.e.mem.set_u32(dev, vtable);
+        go(&mut w.e, Direct, "the table given back", &state(19));
+        end(&mut w.e, s);
+
+        entry_step(format!("another thread's registration (entry on {on})"));
+        // Another thread registers a function over SetRenderState's slot while this one holds.
+        let s = half(&mut w.e);
+        go(&mut w.e, Usual, "the half's first call", &state(20));
+        go(&mut w.e, Direct, "straight in", &state(21));
+        let at = w.e.mem.u32(vtable + 0xe4);
+        rt::register_on_another_thread_for_tests(&w.e, at, mods);
+        assert!(rt::direct_holds(), "the hold kept");
+        let answer = go(
+            &mut w.e,
+            Usual,
+            "registered over by another thread",
+            &state(22),
+        );
+        assert_eq!(answer, 0x1234, "the mod's function answers");
+        go(&mut w.e, Direct, "the others straight in", &|e| {
+            rt::device_set_texture(e, dev, 0, tex[4])
+        });
+        end(&mut w.e, s);
+
+        engine_core::native_draw::entry_for_tests(true);
+        engine_core::native_draw::direct_for_tests(true);
+        let model = {
+            let _device = rt::device_guard(&w.e);
+            native_model(&mut w.e, dev)
+        };
+        (answers, native_drain(&w.log), model)
+    }
+
+    /// Another game thread's device calls in the middle of a half (as the drawing helper's are,
+    /// a pool helper's here, while main waits for it): main's wait gives its hold back, the other
+    /// thread's call reaches the model with a boundary from another thread first (main's section
+    /// hands its state over and loads everything again at its next taken call), and main's next
+    /// call takes the hold again; the one after is written straight in. The model ends with both
+    /// threads' states. (One pool a process: this world alone forks.)
+    fn another_threads_calls_in_a_half() {
+        use engine_core::real_threads as rt;
+        let mut w = native_world();
+        let dev = w.dev;
+        rt::start(&mut w.e).expect("real threads on");
+        // As in main's frames, where the game forks: not inside the kernel lock (start returns
+        // holding it), which the helper's calls may take while main waits for it.
+        rt::end_start_hold_for_tests(&w.e);
+        rt::force_direct_for_tests();
+        native_drain(&w.log);
+        let state = |v: u32| move |e: &mut Engine| rt::device_set_render_state(e, dev, 7, v);
+        assert!(rt::direct_begin(&w.e));
+        let s = Section::open(&mut w.e);
+        assert_eq!(entry_way(&mut w.e, state(1)), (D3D_OK, Way::Usual));
+        assert_eq!(entry_way(&mut w.e, state(2)), (D3D_OK, Way::Direct));
+        let other: &(dyn Fn(&mut Engine, usize) + Sync) = &|h: &mut Engine, i: usize| {
+            if i == 1 {
+                // Under the device lock, as a game thread's device call takes it (a pool helper's
+                // engine does not wrap the device functions in it).
+                let _device = rt::device_guard(h).expect("real threads");
+                assert_eq!(rt::device_set_render_state(h, dev, 9, 3).u32(), D3D_OK);
+            }
+        };
+        entry_step("the fork");
+        assert!(rt::fork_join(&mut w.e, 1, other), "the helper ran");
+        entry_step("after the fork");
+        assert!(!rt::direct_holds(), "main's wait gave the hold back");
+        let others = {
+            let _device = rt::device_guard(&w.e);
+            super::native::counts_for_tests(device_ref!(w.e))
+                .expect("a section")
+                .1[1]
+        };
+        assert_eq!(others, 1, "a boundary from another thread");
+        assert_eq!(
+            entry_way(&mut w.e, state(4)),
+            (D3D_OK, Way::Usual),
+            "the hold again"
+        );
+        assert!(rt::direct_holds());
+        assert_eq!(
+            entry_way(&mut w.e, state(5)),
+            (D3D_OK, Way::Direct),
+            "then straight in"
+        );
+        s.end(&mut w.e);
+        rt::direct_end();
+        let _device = rt::device_guard(&w.e);
+        let rs = &device_ref!(w.e).device_objects.devices[&dev]
+            .render_states
+            .0;
+        assert_eq!((rs[7], rs[9]), (Some(5), Some(3)), "both threads' states");
+    }
+
+    /// The check of the direct writes (`NV_NATIVE_DRAW_CHECK`) finds a direct write that stores
+    /// other than the taking function, and one that takes a call the taking function sends the old
+    /// way; one that stores the same passes. Either way the section holds what the taking function
+    /// did.
+    #[test]
+    fn the_check_finds_a_direct_write_unlike_the_taking_function() {
+        let mut w = native_world();
+        let dev = w.dev;
+        let s = Section::open(&mut w.e);
+        // The first taken call loads the section.
+        assert_eq!(w.e.vcall(dev, 4 * 57, &[7, 1]).u32(), D3D_OK);
+        let checks = |w: &BulkWorld| super::native::checks_for_tests(device_ref!(w.e));
+        let wrong = super::native::check_a_wrong_write_for_tests;
+        assert!(wrong(&mut w.e, dev, (7, 2), (7, 2)), "answered");
+        assert_eq!(checks(&w), (1, 0), "the same store");
+        assert!(wrong(&mut w.e, dev, (7, 3), (7, 4)), "answered");
+        assert_eq!(checks(&w), (2, 1), "another value stored");
+        assert!(wrong(&mut w.e, dev, (8, 1), (7, 1)), "answered");
+        assert_eq!(checks(&w), (3, 2), "another state stored");
+        assert!(!wrong(&mut w.e, dev, (300, 1), (7, 1)), "sent the old way");
+        assert_eq!(
+            checks(&w),
+            (4, 3),
+            "a call the taking function sends the old way"
+        );
+        s.end(&mut w.e);
+        let rs = &device_ref!(w.e).device_objects.devices[&dev]
+            .render_states
+            .0;
+        assert_eq!(
+            (rs[7], rs[8]),
+            (Some(3), Some(1)),
+            "what the taking functions stored"
+        );
     }
 
     /// The cost of a native section's calls with real threads and the half holding the device lock

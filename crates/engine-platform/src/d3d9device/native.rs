@@ -46,10 +46,25 @@ pub(super) static HOOKS: engine_core::native_draw::Hooks = engine_core::native_d
         draw_indexed: direct_draw_indexed,
         transform: direct_transform,
     },
+    check: engine_core::native_draw::Direct {
+        render_state: check_render_state,
+        stage_state: check_stage_state,
+        sampler_state: check_sampler_state,
+        texture: check_texture,
+        stream_source: check_stream_source,
+        binding: check_binding,
+        constants: check_constants,
+        draw: check_draw,
+        draw_indexed: check_draw_indexed,
+        transform: check_transform,
+    },
 };
 
 /// Halves between two lines of the log.
 const REPORT_EVERY: u64 = 4096;
+
+/// Halves between two lines of `NV_NATIVE_DRAW_CHECK`'s totals.
+const CHECK_REPORT_EVERY: u64 = 512;
 
 /// A device's native section: the recording context and what the next taken call must load first.
 pub(crate) struct Section {
@@ -73,6 +88,12 @@ pub(crate) struct Section {
     /// Calls written straight in from the device entry since the last report ([`direct_render_state`]
     /// and its kin; the log).
     direct: u64,
+    /// `NV_NATIVE_DRAW_CHECK` ([`checked`]): the copy of the recording context a direct write is
+    /// made on, the calls checked, and those where the direct write and the taking function
+    /// differed (for the run).
+    check: Option<Box<Recorder>>,
+    checked: u64,
+    differed: u64,
 }
 
 impl std::fmt::Debug for Section {
@@ -98,6 +119,9 @@ impl Section {
             chunks: 0,
             entry_seen: 0,
             direct: 0,
+            check: None,
+            checked: 0,
+            differed: 0,
         }
     }
 }
@@ -151,6 +175,12 @@ fn open(e: &mut Engine) -> bool {
     n.halves += 1;
     if n.halves % REPORT_EVERY == 0 {
         report(n);
+    }
+    if n.checked > 0 && n.halves % CHECK_REPORT_EVERY == 0 {
+        eprintln!(
+            "NV_NATIVE_DRAW_CHECK: {} halves: {} calls written straight in checked against the taking functions, {} differed",
+            n.halves, n.checked, n.differed
+        );
     }
     state.device_objects.native_open = true;
     true
@@ -988,6 +1018,345 @@ fn direct_transform(e: &mut Engine, this: u32, state: u32, matrix: u32) -> bool 
     p.n.rec.set_transform(state, m);
     p.n.direct += 1;
     true
+}
+
+// ---- The direct writes checked (`NV_NATIVE_DRAW_CHECK`) --------------------------------------
+//
+// `engine_core::native_draw::Hooks::check`: with the check on, each call the device entry would
+// write straight in goes through [`checked`] instead. The direct write is made on a copy of the
+// section's recording context (the objects' counts it changes put back after), then the taking
+// function on the section itself, on the same state; the game goes on with what the taking
+// function did. Where the direct write takes the call, the taking function must have answered
+// `D3D_OK` with no load and no fallback, and left the recording context in every part as the
+// direct write left the copy, with the same packets, and the objects' counts as the direct write
+// left them. A difference is counted ([`Section::differed`]) and written to the log (the first
+// twenty). Unlike pictures of two real-thread runs, which differ by timing anyway, this compares
+// each call with itself, so any difference is a real one.
+
+/// The bound count and the program's references of the texture or object at `h` (`None`: none,
+/// or no object there).
+fn counts_of(
+    textures: &engine_core::AddrMap<u32, super::Texture>,
+    objects: &engine_core::AddrMap<u32, res::Object>,
+    h: u32,
+) -> Option<(u32, u32)> {
+    if h == 0 {
+        return None;
+    }
+    match textures.get(&h) {
+        Some(t) => Some((t.bound, t.references)),
+        None => objects.get(&h).map(|o| (o.bound, o.references)),
+    }
+}
+
+/// The section of `this` (open or not, loaded or not), with the objects; `None` without one.
+fn section_of(device: &mut crate::DeviceRef, held: bool, this: u32) -> Option<Loaded<'_>> {
+    let o = &mut crate::device_unnoted(device, held).device_objects;
+    let n = o.native.as_deref_mut().filter(|n| n.device == this)?;
+    Some(Loaded {
+        n,
+        textures: &mut o.textures,
+        objects: &mut o.resources.objects,
+    })
+}
+
+/// [`section_of`] for an engine.
+macro_rules! section_of {
+    ($e:expr, $this:expr) => {{
+        let held = crate::device_held(&$e);
+        section_of(&mut $e.device, held, $this)
+    }};
+}
+
+/// One call checked (see above): `objects` names the (at most two) objects whose counts the call
+/// may change, from the section's state before it; `direct` is the call's direct write, `take` its
+/// taking function. Answers whether the call was answered here (`D3D_OK`): false, with nothing
+/// done, where the direct write declines (the device entry then makes the call through the
+/// layer's function, as without the check), and where the taking function sent the call the old
+/// way (the same then: its fallback changed nothing but the next load).
+fn checked(
+    e: &mut Engine,
+    this: u32,
+    what: std::fmt::Arguments<'_>,
+    objects: impl FnOnce(&Section) -> [u32; 2],
+    direct: impl FnOnce(&mut Engine) -> bool,
+    take: impl FnOnce(&mut Engine) -> Option<u32>,
+) -> bool {
+    // The direct write on a copy of the recording context, the counts it changes put back.
+    let Some(p) = loaded!(e, this) else {
+        return false;
+    };
+    let objects = objects(&*p.n);
+    let before = objects.map(|h| counts_of(p.textures, p.objects, h));
+    let mut copy = p.n.check.take().unwrap_or_default();
+    copy.copy_state_from(&p.n.rec);
+    std::mem::swap(&mut p.n.rec, &mut *copy);
+    let writes = p.n.direct;
+    let wrote = direct(e);
+    let p = section_of!(e, this).expect("the section the direct write was made in");
+    std::mem::swap(&mut p.n.rec, &mut *copy);
+    p.n.direct = writes;
+    let after_direct = objects.map(|h| counts_of(p.textures, p.objects, h));
+    for (h, was) in objects.into_iter().zip(before) {
+        if let Some((bound, references)) = was {
+            match p.textures.get_mut(&h) {
+                Some(t) => (t.bound, t.references) = (bound, references),
+                None => {
+                    let o = p
+                        .objects
+                        .get_mut(&h)
+                        .expect("a direct write ends no object");
+                    (o.bound, o.references) = (bound, references);
+                }
+            }
+        }
+    }
+    if !wrote {
+        p.n.check = Some(copy);
+        return false;
+    }
+    let (from, fallbacks) = (p.n.rec.packet_words(), p.n.fallbacks);
+    // The taking function on the same state, for the game.
+    let answer = take(e);
+    let open = {
+        let held = crate::device_held(e);
+        crate::device_unnoted(&mut e.device, held)
+            .device_objects
+            .native_open
+    };
+    let p = section_of!(e, this).expect("the section the call was taken in");
+    let after = objects.map(|h| counts_of(p.textures, p.objects, h));
+    let n = p.n;
+    let loads = (n.reload, n.fallbacks - fallbacks);
+    let same = copy.same_as(&n.rec, from);
+    n.checked += 1;
+    if answer != Some(D3D_OK) || !open || loads != (0, 0) || !same || after != after_direct {
+        n.differed += 1;
+        if n.differed <= 20 {
+            eprintln!(
+                "NV_NATIVE_DRAW_CHECK: {what} written straight in differs from the taking function: \
+                 its answer {answer:x?}, section open {open}, load due and fallbacks {loads:?}, the \
+                 recording context the same {same}, counts before {before:?} after the direct write \
+                 {after_direct:?} after the taking function {after:?}"
+            );
+        }
+    }
+    n.check = Some(copy);
+    answer.is_some()
+}
+
+/// [`direct_render_state`] checked against [`render_state`].
+fn check_render_state(e: &mut Engine, this: u32, state: u32, value: u32) -> bool {
+    checked(
+        e,
+        this,
+        format_args!("SetRenderState({state}, {value:#x})"),
+        |_| [0; 2],
+        |e| direct_render_state(e, this, state, value),
+        |e| render_state(e, Ptr::new(this), state, value),
+    )
+}
+
+/// [`direct_stage_state`] checked against [`stage_state`].
+fn check_stage_state(e: &mut Engine, this: u32, stage: u32, kind: u32, value: u32) -> bool {
+    checked(
+        e,
+        this,
+        format_args!("SetTextureStageState({stage}, {kind}, {value:#x})"),
+        |_| [0; 2],
+        |e| direct_stage_state(e, this, stage, kind, value),
+        |e| stage_state(e, Ptr::new(this), stage, kind, value),
+    )
+}
+
+/// [`direct_sampler_state`] checked against [`sampler_state`].
+fn check_sampler_state(e: &mut Engine, this: u32, sampler: u32, kind: u32, value: u32) -> bool {
+    checked(
+        e,
+        this,
+        format_args!("SetSamplerState({sampler}, {kind}, {value:#x})"),
+        |_| [0; 2],
+        |e| direct_sampler_state(e, this, sampler, kind, value),
+        |e| sampler_state(e, Ptr::new(this), sampler, kind, value),
+    )
+}
+
+/// [`direct_texture`] checked against [`texture`].
+fn check_texture(e: &mut Engine, this: u32, sampler: u32, t: u32) -> bool {
+    checked(
+        e,
+        this,
+        format_args!("SetTexture({sampler}, {t:#x})"),
+        |n| [slot_of(sampler).map_or(0, |s| n.rec.texture(s)), t],
+        |e| direct_texture(e, this, sampler, t),
+        |e| texture(e, Ptr::new(this), sampler, t),
+    )
+}
+
+/// [`direct_stream_source`] checked against [`stream_source`].
+fn check_stream_source(
+    e: &mut Engine,
+    this: u32,
+    stream: u32,
+    buffer: u32,
+    offset: u32,
+    stride: u32,
+) -> bool {
+    checked(
+        e,
+        this,
+        format_args!("SetStreamSource({stream}, {buffer:#x}, {offset}, {stride})"),
+        |n| {
+            let old = (stream as usize) < STREAMS;
+            [
+                if old {
+                    n.rec.stream(stream as usize).0
+                } else {
+                    0
+                },
+                buffer,
+            ]
+        },
+        |e| direct_stream_source(e, this, stream, buffer, offset, stride),
+        |e| stream_source(e, Ptr::new(this), stream, buffer, offset, stride),
+    )
+}
+
+/// [`direct_binding`] checked against [`bind`] and [`fvf`].
+fn check_binding(e: &mut Engine, this: u32, slot: u32, object: u32) -> bool {
+    let which = match slot {
+        0x1a0 => Bound::Indices,
+        0x15c => Bound::Declaration,
+        0x170 => Bound::VertexShader,
+        0x1ac => Bound::PixelShader,
+        0x164 => {
+            return checked(
+                e,
+                this,
+                format_args!("SetFVF({object:#x})"),
+                |_| [0; 2],
+                |e| direct_binding(e, this, slot, object),
+                |e| fvf(e, Ptr::new(this), object),
+            )
+        }
+        _ => return false,
+    };
+    checked(
+        e,
+        this,
+        format_args!("{which:?} ({slot:#x}) {object:#x}"),
+        |n| {
+            let old = match which {
+                Bound::Indices => n.rec.indices(),
+                Bound::Declaration => n.rec.layout().0,
+                Bound::VertexShader => n.rec.shader(false),
+                Bound::PixelShader => n.rec.shader(true),
+            };
+            [old, object]
+        },
+        |e| direct_binding(e, this, slot, object),
+        |e| bind(e, Ptr::new(this), object, which),
+    )
+}
+
+/// [`direct_constants`] checked against [`constants`].
+fn check_constants(e: &mut Engine, this: u32, kind: u8, start: u32, data: u32, count: u32) -> bool {
+    checked(
+        e,
+        this,
+        format_args!("constants of kind {kind} ({start}, {data:#x}, {count})"),
+        |_| [0; 2],
+        |e| direct_constants(e, this, kind, start, data, count),
+        |e| constants(e, Ptr::new(this), kind, start, Ptr::new(data), count),
+    )
+}
+
+/// [`direct_draw`] checked against [`draw`].
+fn check_draw(e: &mut Engine, this: u32, kind: u32, start: u32, count: u32) -> bool {
+    checked(
+        e,
+        this,
+        format_args!("DrawPrimitive({kind}, {start}, {count})"),
+        |_| [0; 2],
+        |e| direct_draw(e, this, kind, start, count),
+        |e| draw(e, Ptr::new(this), kind, start, count),
+    )
+}
+
+/// [`direct_draw_indexed`] checked against [`draw_indexed`].
+#[allow(clippy::too_many_arguments)]
+fn check_draw_indexed(
+    e: &mut Engine,
+    this: u32,
+    kind: u32,
+    base_vertex: u32,
+    min_index: u32,
+    vertices: u32,
+    start_index: u32,
+    count: u32,
+) -> bool {
+    let words = [base_vertex, min_index, vertices, start_index, count];
+    checked(
+        e,
+        this,
+        format_args!("DrawIndexedPrimitive({kind}, {words:?})"),
+        |_| [0; 2],
+        |e| {
+            direct_draw_indexed(
+                e,
+                this,
+                kind,
+                base_vertex,
+                min_index,
+                vertices,
+                start_index,
+                count,
+            )
+        },
+        |e| draw_indexed(e, Ptr::new(this), kind, words),
+    )
+}
+
+/// [`direct_transform`] checked against [`transform`].
+fn check_transform(e: &mut Engine, this: u32, state: u32, matrix: u32) -> bool {
+    checked(
+        e,
+        this,
+        format_args!("SetTransform({state}, {matrix:#x})"),
+        |_| [0; 2],
+        |e| direct_transform(e, this, state, matrix),
+        |e| transform(e, Ptr::new(this), state, Ptr::new(matrix)),
+    )
+}
+
+/// Tests: the device's section's checked calls and the differences found (`NV_NATIVE_DRAW_CHECK`).
+#[cfg(test)]
+pub(super) fn checks_for_tests(state: &DeviceState) -> (u64, u64) {
+    state
+        .device_objects
+        .native
+        .as_deref()
+        .map_or((0, 0), |n| (n.checked, n.differed))
+}
+
+/// Tests: a `SetRenderState(state, value)` checked with a direct write that writes `stored` (a
+/// state and value) instead (the check's own test: a wrong write is found); answers as
+/// [`checked`].
+#[cfg(test)]
+pub(super) fn check_a_wrong_write_for_tests(
+    e: &mut Engine,
+    this: u32,
+    (state, value): (u32, u32),
+    stored: (u32, u32),
+) -> bool {
+    checked(
+        e,
+        this,
+        format_args!("SetRenderState({state}, {value:#x}) written as {stored:x?}"),
+        |_| [0; 2],
+        |e| direct_render_state(e, this, stored.0, stored.1),
+        |e| render_state(e, Ptr::new(this), state, value),
+    )
 }
 
 /// What every draw needs (the model's `draw_checks`): a scene, a known primitive type, a
