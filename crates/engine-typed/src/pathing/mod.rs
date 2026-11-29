@@ -36,9 +36,12 @@ use layout::{
     SearchLocation, SimpleArray, SortNode, Sphere,
     NavMeshInfo, NavMeshTriangle, PathingLocation, PathingRequestLOS, Point2, SearchLocation,
     SimpleArray, SortNode, Sphere,
+    NavMeshInfo, NavMeshTriangle, PathingLocation, PathingRequestCover, Point2, SearchLocation,
+    SimpleArray, SortNode, Sphere,
 };
 
 pub mod avoid_node;
+pub mod cover_request;
 pub mod layout;
 pub mod location;
 pub mod los;
@@ -291,6 +294,16 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006e_5a80, los_request::copy_to(Ptr<PathingRequestLOS>, Ptr<PathingRequestLOS>)),
         entry!(0x006e_5b20, los_request::save_game(Ptr<PathingRequestLOS>, Ptr)),
         entry!(0x006e_5c00, los_request::load_game(Ptr<PathingRequestLOS>, Ptr)),
+        // The cover request's destructor and setters.
+        entry!(0x006e_41e0, cover_request::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x006e_4320, cover_request::set_max_cover_distance(Ptr<PathingRequestCover>, f32)),
+        entry!(0x006e_4340, cover_request::set_max_height_change(Ptr<PathingRequestCover>, f32)),
+        entry!(0x006e_4360, cover_request::set_find_both_sides(Ptr<PathingRequestCover>, u8)),
+        entry!(0x006e_4380, cover_request::set_find_behind_target(Ptr<PathingRequestCover>, u8)),
+        entry!(0x006e_43a0, cover_request::set_sort_farthest_first(Ptr<PathingRequestCover>, u8)),
+        entry!(0x006e_43c0, cover_request::set_sort_distance_from_target(Ptr<PathingRequestCover>, u8)),
+        entry!(0x006e_43e0, cover_request::set_hide_cover(Ptr<PathingRequestCover>, u8)),
+        entry!(0x006e_4400, cover_request::set_projection_vector(Ptr<PathingRequestCover>, u32)),
         // Pathing locations.
         entry!(0x0044_1110, location::world_space(Ptr<PathingLocation>) -> u32),
         entry!(0x006a_9520, location::is_valid(Ptr<PathingLocation>) -> bool),
