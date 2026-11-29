@@ -84,6 +84,7 @@ pub mod search_variants;
 pub mod triangle;
 pub mod smoother_arrays;
 pub mod task_messages;
+pub mod storage;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(7);
@@ -366,6 +367,10 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006e_4400, cover_request::set_projection_vector(Ptr<PathingRequestCover>, u32)),
         entry!(0x006e_cb40, queue::linked_queue_new(Ptr<queue::LinkedQueue>) -> Ptr<queue::LinkedQueue>),
         entry!(0x006e_cb70, queue::static_queue_new(Ptr<queue::StaticQueue>) -> Ptr<queue::StaticQueue>),
+        entry!(0x006e_bda0, storage::free_list_base_destruct(Ptr)),
+        entry!(0x006e_be30, storage::free_list_base_delete(Ptr, u32) -> Ptr),
+        entry!(0x006e_bdc0, storage::task_stack_base_destruct(Ptr)),
+        entry!(0x006e_be60, storage::task_stack_base_delete(Ptr, u32) -> Ptr),
         // Pathing locations.
         entry!(0x0044_1110, location::world_space(Ptr<PathingLocation>) -> u32),
         entry!(0x006a_9520, location::is_valid(Ptr<PathingLocation>) -> bool),
