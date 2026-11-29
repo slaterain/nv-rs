@@ -9006,3 +9006,18 @@ fn cell_array_base_new() {
     .run()
     .assert_same();
 }
+
+#[test]
+fn construct_16s() {
+    Diff::new(entry!(0x006d_bcf0, search::construct_16s(Ptr, u32, u32)))
+        .common()
+        .plain(0x006d_bcf0)
+        .inputs(&[Input::Of(SIZES)])
+        .setup(|e, case| {
+            stand_ins(e);
+            let block = e.mem.alloc(0x80);
+            vec![0x1000, block, case.word(0)]
+        })
+        .run()
+        .assert_same();
+}
