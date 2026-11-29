@@ -55,6 +55,7 @@ pub mod obstacle;
 pub mod navmesh_misc;
 pub mod navmesh_records;
 pub mod pathfind_accessors;
+pub mod obstacle_listeners;
 pub mod point;
 pub mod pov;
 pub mod request;
@@ -470,5 +471,14 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006a_1f70, pov_search_misc::scrap_init(Ptr) -> Ptr),
         entry!(0x006a_28b0, pov_search_misc::block_copy(Ptr, u32, u32) -> u32),
         entry!(0x0069_f920, pov_search_misc::append_node(Ptr, u32, u32) -> u32),
+        // The obstacle manager's update queues and Havok listeners.
+        entry!(0x006c_1c70, obstacle_listeners::queue_obstacle_add(Ptr, u32)),
+        entry!(0x006c_1c90, obstacle_listeners::queue_obstacle_remove(Ptr, u32)),
+        entry!(0x006c_1da0, obstacle_listeners::add_entity_listener(Ptr, u32)),
+        entry!(0x006c_1dd0, obstacle_listeners::add_activation_listener(Ptr, u32)),
+        entry!(0x006c_1e40, obstacle_listeners::remove_entity_listener(Ptr, u32)),
+        entry!(0x006c_1e70, obstacle_listeners::remove_activation_listener(Ptr, u32)),
+        entry!(0x006c_1d60, obstacle_listeners::register_listeners(Ptr, u32)),
+        entry!(0x006c_1e00, obstacle_listeners::unregister_listeners(Ptr, u32)),
     ]
 }
