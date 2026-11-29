@@ -906,6 +906,11 @@ fn every_command<'a>(p: &'a Payloads, big: Data<'a>) -> Vec<Cmd<Data<'a>>> {
             check: 1,
             patches: w(&p.patch),
         },
+        // One render state entry (`native::entries`): kind 1, one pair, state 7 = 1.
+        Cmd::Packets {
+            device: d,
+            packets: Data::Bytes(&[1, 1, 0, 0, 7, 0, 0, 0, 1, 0, 0, 0]),
+        },
     ]
 }
 

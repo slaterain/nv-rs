@@ -702,21 +702,23 @@ impl Recorder {
         list(
             TEX,
             &mut m.tex.take().filter_map(|s| {
-                (s < DRAWN_SLOTS && sent.tex[s] != cur.tex[s]).then(|| {
-                    sent.tex[s] = cur.tex[s];
-                    [s as u32, cur.tex[s], 0, 0]
-                })
+                if s >= DRAWN_SLOTS || sent.tex[s] == cur.tex[s] {
+                    return None;
+                }
+                sent.tex[s] = cur.tex[s];
+                Some([s as u32, cur.tex[s], 0, 0])
             }),
             2,
         );
         list(
             STREAM,
             &mut m.streams.take().filter_map(|s| {
-                (sent.streams[s] != cur.streams[s]).then(|| {
-                    sent.streams[s] = cur.streams[s];
-                    let (h, o, st) = cur.streams[s];
-                    [s as u32, h, o, st]
-                })
+                if sent.streams[s] == cur.streams[s] {
+                    return None;
+                }
+                sent.streams[s] = cur.streams[s];
+                let (h, o, st) = cur.streams[s];
+                Some([s as u32, h, o, st])
             }),
             4,
         );
