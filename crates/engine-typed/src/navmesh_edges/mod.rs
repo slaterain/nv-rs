@@ -42,7 +42,9 @@ use crate::culling::layout::NiPoint3;
 use crate::dispatch;
 use crate::native::{float_precision, to_float};
 use crate::pathing::layout::{MeshEdge, NavMesh, Point2, SimpleArray};
-use crate::pathing::{self, double_global, float_global, navmesh, point, pov, search};
+use crate::pathing::{
+    self, double_global, float_global, mesh_util, navmesh, navmesh_misc, point, pov, search,
+};
 use crate::slot_target;
 use engine_core::ptr::Ptr;
 use engine_core::typed::{leaf, Family, FamilyId, Threads};
@@ -107,8 +109,6 @@ const BUCKETS_FREE: u32 = 0x00aa_10f0;
 /// `operator new` and `operator delete`.
 const OPERATOR_NEW: u32 = 0x0040_1000;
 const OPERATOR_DELETE: u32 = 0x0040_1030;
-/// A record's destructor body (its two edge arrays).
-const RECORD_DESTRUCT: u32 = 0x0069_a7d0;
 /// The next free slot of a `BSSimpleArray` (grows it), and the construction of 12-byte edge handles in
 /// place (`this`, address, count).
 const ARRAY_NEXT_SLOT: u32 = 0x0097_8bc0;
@@ -362,7 +362,8 @@ fn append_edge(e: &mut Engine, array: Ptr, handle: Ptr) {
 }
 
 /// Adds the edge handle to the record of `vertex` (whose 6-byte handle is at `key`), making the record
-/// (`operator new`, `0069a730`'s two arrays, the key copied in, the map set) when the vertex has none.
+/// (`operator new`, its two arrays by a typed call to `0069a730`, the key copied in, the map set) when
+/// the vertex has none.
 fn add_vertex_edge(
     e: &mut Engine,
     map: Ptr,
@@ -379,14 +380,12 @@ fn add_vertex_edge(
         } else {
             let block = e.call(OPERATOR_NEW, &args![RECORD_SIZE]).u32();
             if block != 0 {
-                for offset in [RECORD_EDGES, RECORD_PORTAL_EDGES] {
-                    typed_call!(
-                        pathing::FAMILY,
-                        0x0069_b2c0,
-                        search::edge_array_new(e, Ptr::new(block.wrapping_add(offset)))
-                    );
-                }
-                record = block;
+                record = typed_call!(
+                    pathing::FAMILY,
+                    0x0069_a730,
+                    navmesh_misc::embedded_lists_new(e, Ptr::new(block))
+                )
+                .addr();
             }
             // The exe copies the key into the record with no null test (00699cea).
             typed_call!(
@@ -581,7 +580,12 @@ fn delete_records(e: &mut Engine, map: Ptr) {
             position = word(e, position_slot.addr());
             let record = word(e, record_slot.addr());
             if record != 0 {
-                e.call(RECORD_DESTRUCT, &args![record]);
+                let record_ptr = Ptr::new(record);
+                typed_call!(
+                    pathing::FAMILY,
+                    0x0069_a7d0,
+                    mesh_util::drop_embedded_lists(e, record_ptr)
+                );
                 e.call(OPERATOR_DELETE, &args![record]);
             }
         });

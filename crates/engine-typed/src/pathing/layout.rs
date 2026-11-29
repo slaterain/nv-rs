@@ -35,6 +35,15 @@ image! {
         0xc flags: u32,
     }
 
+    /// Obstacle cutter edge through the two triangle indices and their corresponding sides.
+    pub struct CutterEdge / CutterEdgeImage: 0x10 {
+        0x0 head: [u32; 2],
+        0x8 triangle_0: u16,
+        0xa triangle_1: u16,
+        0xc side_0: u16,
+        0xe side_1: u16,
+    }
+
     /// An edge's extra information: the navmesh info of the mesh on the other side and its triangle.
     pub struct EdgeInfo / EdgeInfoImage: 0xc {
         0x0 head: u32,
@@ -82,6 +91,13 @@ image! {
         0x1c world_space: u32,
         0x20 unknown_20: [u32; 13],
         0x54 navmesh: u32,
+    }
+
+    /// The eight-byte navmesh portal record constructed for an XNVP chunk.
+    pub struct NavMeshPortal / NavMeshPortalImage: 8 {
+        0x0 mesh: u32,
+        0x4 triangle: u16,
+        0x6 pad: u16,
     }
 
     /// A triangle of a mesh, with a word beside it: an edge's or a node's reference.
@@ -138,10 +154,11 @@ image! {
         0x4 estimate: f32,
     }
 
-    /// A hash map as far as its hash reads it: the bucket count.
-    pub struct Counter / CounterImage: 0x8 {
+    /// A hash map through its bucket count and bucket array.
+    pub struct Counter / CounterImage: 0xc {
         0x0 vtable: u32,
         0x4 buckets: u32,
+        0x8 bucket_array: u32,
     }
 
     /// The A* search's best-node queue, as far as its constructor writes it.
@@ -166,6 +183,15 @@ image! {
         0x2058 request: u32,
         0x205c unknown_205c: [u32; 5],
         0x2070 goal: Inline<SearchLocation> = SearchLocationImage,
+    }
+
+    /// NavMeshSearchMaxCost (Xbox PDB), through its distance limit and goal flag.
+    pub struct MaxCostSearch / MaxCostSearchImage: 0x20ac {
+        0x0000 base: Inline<AStarSearch> = AStarSearchImage,
+        0x2084 rest_of_base: [u32; 8],
+        0x20a4 max_distance: f32,
+        0x20a8 has_goal: u8,
+        0x20a9 pad: [u8; 3],
     }
 
     /// A search location: a triangle of a mesh and a point.
@@ -205,6 +231,42 @@ image! {
         0x68 radius: f32,
     }
 
+    /// `PathingRequestSafeStraightLine` (Xbox PDB), 0xBC bytes: a `PathingRequestClosePoint`
+    /// (0xB8 bytes) and the target (`TESObjectREFR*`, saved as its form id).
+    pub struct PathingRequestSafeStraightLine / PathingRequestSafeStraightLineImage: 0xbc {
+        0x00 head: [u32; 0x2e],
+        0xb8 pTarget: u32,
+    }
+
+    /// `PathingRequestLOS` (Xbox PDB), 0xD8 bytes; only the members after the `PathingRequest`
+    /// base (0xB0 bytes).
+    pub struct PathingRequestLOS / PathingRequestLOSImage: 0xd8 {
+        0x00 head: [u32; 0x2c],
+        0xb0 spLOSGridMap: u32,
+        0xb4 ignore_locations: Inline<SimpleArray> = SimpleArrayImage,
+        0xc4 fIgnoreLocationRadius: f32,
+        0xc8 search_center: Inline<NiPoint3> = NiPoint3Image,
+        0xd4 fSearchCenterRadius: f32,
+    }
+
+    /// `PathingRequestCover` (Xbox PDB), 0xEC bytes: a `PathingRequest` (0xB0 bytes) and the
+    /// cover search's parameters, as far as this family reads them.
+    pub struct PathingRequestCover / PathingRequestCoverImage: 0xe0 {
+        0x00 head: [u32; 0x2c],
+        0xb0 threat: Inline<NiPoint3> = NiPoint3Image,
+        0xbc fMaxCoverDistance: f32,
+        0xc0 fActorCrouchHeight: f32,
+        0xc4 fMaxHeightChange: f32,
+        0xc8 iMaxResults: u32,
+        0xcc bCanCrouch: u8,
+        0xcd bFindBothSides: u8,
+        0xce bFindBehindTarget: u8,
+        0xcf bSortFarthestFirst: u8,
+        0xd0 bSortDistanceFromTarget: u8,
+        0xd1 bHideCover: u8,
+        0xd4 distance_projection_vector: Inline<NiPoint3> = NiPoint3Image,
+    }
+
     /// A path smoother node, as far as its flag byte.
     pub struct SmootherNode / SmootherNodeImage: 0x44 {
         0x00 head: [u32; 16],
@@ -225,6 +287,23 @@ image! {
         0x24 triangle: u16,
         0x26 flags: u8,
         0x27 pad: u8,
+    }
+
+    /// `PathingAvoidNode` (Xbox PDB): a point, or a segment from one point to another, with a
+    /// radius, a cost and a type (0 or 2: the point; 1: the segment; else: neither).
+    pub struct PathingAvoidNode / PathingAvoidNodeImage: 0x24 {
+        0x00 start: Inline<NiPoint3> = NiPoint3Image,
+        0x0c end: Inline<NiPoint3> = NiPoint3Image,
+        0x18 radius: f32,
+        0x1c cost: f32,
+        0x20 kind: u32,
+    }
+
+    /// A virtual pathing node stores its location inline and may refer to a door.
+    pub struct VirtualPathingNode / VirtualPathingNodeImage: 0x30 {
+        0x00 flags: u32,
+        0x04 location: Inline<PathingLocation> = PathingLocationImage,
+        0x2c door: u32,
     }
 }
 

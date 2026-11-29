@@ -1095,7 +1095,7 @@ pub fn bhk_obstacle_deactivation_listener_entity_deactivated_callback(
     let user_data = e.call(ENTITY_USER_DATA, &args![entity]).u32();
     if user_data != 0 {
         let manager = fn_006c0720(e);
-        fn_006c1c90(e, manager, user_data);
+        e.call(0x006c_1c90, &args![manager, user_data]);
     }
 }
 
@@ -1110,7 +1110,7 @@ pub fn bhk_obstacle_deactivation_listener_entity_activated_callback(
     let user_data = e.call(ENTITY_USER_DATA, &args![entity]).u32();
     if user_data != 0 {
         let manager = fn_006c0720(e);
-        fn_006c1c70(e, manager, user_data);
+        e.call(0x006c_1c70, &args![manager, user_data]);
     }
 }
 
@@ -1128,7 +1128,7 @@ pub fn fn_006c0210(e: &mut Engine, this: Ptr) -> Ptr {
 /// unnamed): the destructor, then `operator delete` when bit 0 of `flags` is
 /// set. Returns `this`.
 pub fn fn_006c0230(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_006c0260(e, this);
+    e.call(0x006c_0260, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -1309,14 +1309,14 @@ pub fn nav_mesh_obstacle_manager_initialize(
     }
     let memory = e.call(OPERATOR_NEW, &args![4u32]).u32();
     let listener = if memory != 0 {
-        fn_006c00b0(e, Ptr::new(memory)).addr()
+        e.call(0x006c_00b0, &args![memory]).u32()
     } else {
         0
     };
     e.set(this, NavMeshObstacleManager::pListener, listener);
     let memory = e.call(OPERATOR_NEW, &args![4u32]).u32();
     let remove_listener = if memory != 0 {
-        fn_006c0210(e, Ptr::new(memory)).addr()
+        e.call(0x006c_0210, &args![memory]).u32()
     } else {
         0
     };
@@ -1750,11 +1750,11 @@ pub fn fn_006c1190(e: &mut Engine, this: Ptr<NavMeshObstacleManager>, reference:
                 obstacle,
             );
             let rigid_body = rigid_body_of(e, obstacle);
-            fn_006c1d60(e, this, rigid_body);
+            e.call(0x006c_1d60, &args![this, rigid_body]);
             let rigid_body = rigid_body_of(e, obstacle);
             if e.call(RIGID_BODY_IS_ACTIVE, &args![rigid_body]).bool() {
                 let rigid_body = rigid_body_of(e, obstacle);
-                fn_006c1c70(e, this, rigid_body);
+                e.call(0x006c_1c70, &args![this, rigid_body]);
             }
             e.call(OBSTACLE_REFRESH, &args![obstacle]);
             if e.get(this, NavMeshObstacleManager::bDrawObstacles) {
@@ -1968,7 +1968,7 @@ pub fn fn_006c1920(e: &mut Engine, this: Ptr<NavMeshObstacleManager>, form_id: u
                 e.call(ADD_BOUNDING_BOX_NODE, &args![this, obstacle]);
             }
             let rigid_body = rigid_body_of(e, obstacle);
-            fn_006c1d60(e, this, rigid_body);
+            e.call(0x006c_1d60, &args![this, rigid_body]);
             pointer_release(e, obstacle);
             index += 1;
         }
@@ -2026,9 +2026,9 @@ pub fn nav_mesh_obstacle_manager_on_obstacle_lost3d(
 /// `pRemoveListener`.
 pub fn fn_006c1d60(e: &mut Engine, this: Ptr<NavMeshObstacleManager>, rigid_body: u32) {
     let listener = e.get(this, NavMeshObstacleManager::pListener);
-    fn_006c1dd0(e, Ptr::new(rigid_body), listener);
+    e.call(0x006c_1dd0, &args![rigid_body, listener]);
     let remove_listener = e.get(this, NavMeshObstacleManager::pRemoveListener);
-    fn_006c1da0(e, Ptr::new(rigid_body), remove_listener);
+    e.call(0x006c_1da0, &args![rigid_body, remove_listener]);
 }
 
 // Translated from 006c1da0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2059,9 +2059,9 @@ pub fn fn_006c1dd0(e: &mut Engine, this: Ptr, listener: u32) {
 /// `006c1e40` with `pRemoveListener`. `rigid_body` is the stack argument.
 pub fn fn_006c1e00(e: &mut Engine, this: Ptr<NavMeshObstacleManager>, rigid_body: u32) {
     let listener = e.get(this, NavMeshObstacleManager::pListener);
-    fn_006c1e70(e, Ptr::new(rigid_body), listener);
+    e.call(0x006c_1e70, &args![rigid_body, listener]);
     let remove_listener = e.get(this, NavMeshObstacleManager::pRemoveListener);
-    fn_006c1e40(e, Ptr::new(rigid_body), remove_listener);
+    e.call(0x006c_1e40, &args![rigid_body, remove_listener]);
 }
 
 // Translated from 006c1e40 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2286,7 +2286,7 @@ pub fn fn_006c2210(e: &mut Engine, node: u32, array: u32) -> bool {
         if rigid_body != 0 && rigid_body_has_motion_type(e, rigid_body, &[2, 4, 0x0a, 0x14, 0x1c]) {
             let memory = e.call(OPERATOR_NEW_SIZED, &args![OBSTACLE_DATA_SIZE]).u32();
             let created = if memory != 0 {
-                fn_006c23c0(e, Ptr::new(memory)).addr()
+                e.call(0x006c_23c0, &args![memory]).u32()
             } else {
                 0
             };
@@ -2319,7 +2319,7 @@ pub fn fn_006c2210(e: &mut Engine, node: u32, array: u32) -> bool {
         while index < e.call(CHILDREN_COUNT, &args![children]).u32() {
             if e.call(CHILDREN_AT, &args![children, index]).u32() != 0 {
                 let child = e.call(CHILDREN_AT, &args![children, index]).u32();
-                fn_006c2210(e, child, array);
+                e.call(0x006c_2210, &args![child, array]);
             }
             index += 1;
         }
@@ -2362,7 +2362,7 @@ pub fn fn_006c23c0(e: &mut Engine, this: Ptr) -> Ptr {
 /// destructor `006c24d0`, then the sized `operator delete` (`0x8c` bytes) when
 /// bit 0 of `flags` is set. Returns `this`.
 pub fn obstacle_data_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_006c24d0(e, this);
+    e.call(0x006c_24d0, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE_SIZED, &args![this, OBSTACLE_DATA_SIZE]);
     }
@@ -2416,7 +2416,7 @@ pub fn fn_006c2550(e: &mut Engine, node: u32, data: u32) -> bool {
         while index < e.call(CHILDREN_COUNT_SHALLOW, &args![children]).u32() {
             if e.call(CHILDREN_AT, &args![children, index]).u32() != 0 {
                 let child = e.call(CHILDREN_AT, &args![children, index]).u32();
-                if fn_006c2550(e, child, data) {
+                if e.call(0x006c_2550, &args![child, data]).bool() {
                     return true;
                 }
             }
@@ -2484,7 +2484,7 @@ pub fn fn_006c3520(e: &mut Engine, reference: u32, array: u32) -> bool {
         return false;
     }
     let node = e.vcall(reference, REFERENCE_NODE_SLOT, &args![]).u32();
-    fn_006c2210(e, node, array)
+    e.call(0x006c_2210, &args![node, array]).bool()
 }
 
 // Translated from 006c3570 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -3522,19 +3522,19 @@ pub fn fn_006c45e0(e: &mut Engine, this: Ptr<NavMeshObstacleManager>) {
             let form_id_map = manager + NavMeshObstacleManager::FormIDMap.off;
             if map_get(e, form_id_map, form_id, array_slot) {
                 let form_id = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, reference));
-                fn_006c1920(e, this, form_id, reference);
+                e.call(0x006c_1920, &args![this, form_id, reference]);
                 e.call(ARRAY_ADD, &args![handled, reference_slot]);
             } else if e.vcall(reference, REFERENCE_NODE_SLOT, &args![]).u32() != 0 {
-                fn_006c23c0(e, Ptr::new(scratch));
+                let _: u32 = e.call(0x006c_23c0, &args![scratch]).u32();
                 let node_3d = e.vcall(reference, REFERENCE_NODE_SLOT, &args![]).u32();
-                if fn_006c2550(e, node_3d, scratch) {
+                if e.call(0x006c_2550, &args![node_3d, scratch]).bool() {
                     let rigid_body = pointer_get(e, scratch + ObstacleData::pRigidBody.off);
                     if e.vcall(rigid_body, RIGID_BODY_SLOT_0X94, &args![]).u32() != 0 {
-                        fn_006c1190(e, this, reference);
+                        e.call(0x006c_1190, &args![this, reference]);
                         e.call(ARRAY_ADD, &args![handled, reference_slot]);
                     }
                 }
-                fn_006c24d0(e, Ptr::new(scratch));
+                e.call(0x006c_24d0, &args![scratch]);
             }
             pointer_release(e, array_slot);
         }
@@ -3577,7 +3577,7 @@ pub fn fn_006c47e0(e: &mut Engine, this: Ptr<NavMeshObstacleManager>) {
                     index += 1;
                 }
             }
-            fn_006c1590(e, this, form_id);
+            e.call(0x006c_1590, &args![this, form_id]);
             pointer_release(e, array_slot);
         }
     });
@@ -3693,7 +3693,7 @@ pub fn fn_006c4ad0(e: &mut Engine, this: Ptr<NavMeshObstacleManager>) {
                     .u32();
                 let squared = e.call(POINT3_SQUARED_LENGTH, &args![difference]).f32();
                 if e.global::<f32>(OBSTACLE_MOVED_SQUARED_DISTANCE) < squared {
-                    fn_006c1760(e, this, obstacle);
+                    e.call(0x006c_1760, &args![this, obstacle]);
                 }
                 bs_simple_list_obstacle_data_remove(
                     e,
@@ -3734,7 +3734,7 @@ pub fn fn_006c4c30(e: &mut Engine, this: Ptr<NavMeshObstacleManager>) {
                 let obstacles = obstacles_of(e, array);
                 let element = array_at(e, obstacles, index);
                 pointer_copy(e, obstacle, element);
-                fn_006c1760(e, this, obstacle);
+                e.call(0x006c_1760, &args![this, obstacle]);
                 pointer_release(e, obstacle);
                 index += 1;
             }
@@ -3805,7 +3805,7 @@ pub fn fn_006c4d30(e: &mut Engine, this: Ptr<NavMeshObstacleManager>) {
                 let data = pointer_get(e, obstacle);
                 let last = e.mem.u32(data + ObstacleData::iLastUpdateTime.off);
                 if now.wrapping_sub(last) >= delay {
-                    fn_006c1760(e, this, obstacle);
+                    e.call(0x006c_1760, &args![this, obstacle]);
                 }
             }
             pointer_release(e, obstacle);

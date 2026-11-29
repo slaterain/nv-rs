@@ -573,6 +573,10 @@ impl Common for Diff {
                 0x00ec_6054,
                 // An array's 12-byte entry (pass 2's edges, every vertex point), read in place.
                 0x006a_1440,
+                // A vertex handle (pass 1) and a packed edge (pass 2), written in place: the
+                // translation calls both by address since they are pathing members.
+                0x0069_a660,
+                0x0069_a700,
             ])
             // The pathing family's root, absolute value and edge vertices call these by address; their
             // translations plainly.

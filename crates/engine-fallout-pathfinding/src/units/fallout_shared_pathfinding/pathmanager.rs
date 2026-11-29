@@ -116,7 +116,7 @@ pub fn fn_006e9e20(e: &mut Engine, this: Ptr) {
         );
         let request = e.mem.u32(request_slot);
         if request != 0 {
-            pathing_task_data_request_deleting_destructor(e, Ptr::new(request), 1);
+            e.call(0x006e_9f60, &args![request, 1u32]);
         }
         let path_slot = typed_call!(
             leaf::FAMILY,
@@ -125,7 +125,7 @@ pub fn fn_006e9e20(e: &mut Engine, this: Ptr) {
         );
         let path = e.mem.u32(path_slot);
         if path != 0 {
-            pathing_task_data_path_deleting_destructor(e, Ptr::new(path), 1);
+            e.call(0x006e_9f90, &args![path, 1u32]);
         }
         index = index.wrapping_add(1);
     }
@@ -173,11 +173,11 @@ pub fn pathing_task_data_process(e: &mut Engine, this: Ptr) {
         e.call(0x0048_3710, &args![category]);
         let category = e.call(0x0047_d0b0, &args![]).u32();
         let category = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, category));
-        let was_signaled = fn_006eb790(e, Ptr::new(category));
+        let was_signaled = e.call(0x006e_b790, &args![category]).bool();
 
         if was_signaled {
-            if !fn_006ea490(e, this) {
-                fn_006ea330(e, this);
+            if !e.call(0x006e_a490, &args![this]).bool() {
+                e.call(0x006e_a330, &args![this]);
             } else {
                 let allocation = e.call(0x00aa_13e0, &args![0x44u32]).u32();
                 let token = if allocation == 0 {
@@ -206,7 +206,9 @@ pub fn pathing_task_data_process(e: &mut Engine, this: Ptr) {
                             leaf::word_at_0(e, this.addr() + 0x60)
                         );
                         e.with_stack(8, |e, message| {
-                            fn_006e9c00(e, message, 0, this.addr() + 0x1c);
+                            let _: u32 = e
+                                .call(0x006e_9c00, &args![message, 0u32, this.addr() + 0x1c])
+                                .u32();
                             e.vcall(queue, 4, &args![message]);
                             e.call(0x0080_0190, &args![message]);
                         });
@@ -218,7 +220,7 @@ pub fn pathing_task_data_process(e: &mut Engine, this: Ptr) {
                                 0x0055_9450,
                                 leaf::word_at_0(e, category)
                             );
-                            fn_006eb7f0(e, Ptr::new(queue), queued);
+                            e.call(0x006e_b7f0, &args![queue, queued]);
                             e.call(0x0048_3710, &args![message]);
                         });
                     } else {
@@ -228,7 +230,9 @@ pub fn pathing_task_data_process(e: &mut Engine, this: Ptr) {
                             leaf::word_at_0(e, this.addr() + 0x60)
                         );
                         e.with_stack(8, |e, message| {
-                            fn_006e9c00(e, message, 1, this.addr() + 0x1c);
+                            let _: u32 = e
+                                .call(0x006e_9c00, &args![message, 1u32, this.addr() + 0x1c])
+                                .u32();
                             e.vcall(queue, 4, &args![message]);
                             e.call(0x0080_0190, &args![message]);
                         });
@@ -240,7 +244,7 @@ pub fn pathing_task_data_process(e: &mut Engine, this: Ptr) {
                                 0x0055_9450,
                                 leaf::word_at_0(e, category)
                             );
-                            fn_006eb7f0(e, Ptr::new(queue), queued);
+                            e.call(0x006e_b7f0, &args![queue, queued]);
                             e.call(0x0048_3710, &args![message]);
                         });
                     }
@@ -248,18 +252,20 @@ pub fn pathing_task_data_process(e: &mut Engine, this: Ptr) {
             }
             let category = e.call(0x0047_d0b0, &args![]).u32();
             let category = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, category));
-            fn_006eb7b0(e, Ptr::new(category));
+            e.call(0x006e_b7b0, &args![category]);
         } else {
             let category = e.call(0x0047_d0b0, &args![]).u32();
             let category = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, category));
-            if fn_006eb7d0(e, Ptr::new(category)) != 0 {
+            if e.call(0x006e_b7d0, &args![category]).u8() != 0 {
                 let queue = typed_call!(
                     leaf::FAMILY,
                     0x0055_9450,
                     leaf::word_at_0(e, this.addr() + 0x60)
                 );
                 e.with_stack(8, |e, message| {
-                    fn_006e9c00(e, message, 1, this.addr() + 0x1c);
+                    let _: u32 = e
+                        .call(0x006e_9c00, &args![message, 1u32, this.addr() + 0x1c])
+                        .u32();
                     e.vcall(queue, 4, &args![message]);
                     e.call(0x0080_0190, &args![message]);
                 });
@@ -268,11 +274,11 @@ pub fn pathing_task_data_process(e: &mut Engine, this: Ptr) {
                     let category = e.call(0x0047_d0b0, &args![]).u32();
                     let queue =
                         typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, category));
-                    fn_006eb7f0(e, Ptr::new(queue), queued);
+                    e.call(0x006e_b7f0, &args![queue, queued]);
                     e.call(0x0048_3710, &args![message]);
                 });
             } else {
-                fn_006ea330(e, this);
+                e.call(0x006e_a330, &args![this]);
             }
         }
 
@@ -355,12 +361,14 @@ pub fn fn_006ea350(e: &mut Engine, this: Ptr) -> i32 {
 /// Returns false if any current pathing request has no result yet.
 pub fn fn_006ea490(e: &mut Engine, this: Ptr) -> bool {
     e.call(0x0040_fbf0, &args![this.addr() + 0x20, 0u32]);
-    let count = typed_call!(
-        leaf::FAMILY,
-        0x0044_ddc0,
-        leaf::word_at_8(e, this.addr() + 0x50)
-    );
-    for index in 0..count {
+    let mut index = 0;
+    while index
+        < typed_call!(
+            leaf::FAMILY,
+            0x0044_ddc0,
+            leaf::word_at_8(e, this.addr() + 0x50)
+        )
+    {
         let path_slot = typed_call!(
             leaf::FAMILY,
             0x0087_7a30,
@@ -371,6 +379,7 @@ pub fn fn_006ea490(e: &mut Engine, this: Ptr) -> bool {
             e.call(0x0040_fba0, &args![this.addr() + 0x20]);
             return false;
         }
+        index += 1;
     }
     e.call(0x0040_fba0, &args![this.addr() + 0x20]);
     true
@@ -436,7 +445,9 @@ pub fn fn_006ea510(e: &mut Engine, this: Ptr, start: Ptr, goal: Ptr, result_out:
         );
         result = e.mem.u32(e.mem.u32(path_slot) + 4) as i32;
         match result {
-            0 => fn_006ea330(e, this),
+            0 => {
+                e.call(0x006e_a330, &args![this]);
+            }
             1 => {
                 let result_slot = typed_call!(
                     leaf::FAMILY,
@@ -544,7 +555,9 @@ pub fn fn_006ea780(
         );
         result = e.mem.u32(e.mem.u32(path_slot) + 4) as i32;
         match result {
-            0 => fn_006ea330(e, this),
+            0 => {
+                e.call(0x006e_a330, &args![this]);
+            }
             1 => {
                 let result_slot = typed_call!(
                     leaf::FAMILY,
@@ -775,15 +788,15 @@ pub fn fn_006eae40(e: &mut Engine, this: Ptr) {
             if popped {
                 // disassembly reads the third c640 out-argument at EBP-0x34;
                 // the preceding out-argument at EBP-0x38 is not task data.
-                let task_data = Ptr::new(e.mem.u32(task_out));
+                let task_data: Ptr = Ptr::new(e.mem.u32(task_out));
                 if e.call(0x005d_c980, &args![task_data]).bool() {
-                    let built = fn_006ea350(e, task_data);
+                    let built = e.call(0x006e_a350, &args![task_data]).i32();
                     let total = e.mem.u32(locals.addr() + 0x48).wrapping_add(built as u32);
                     e.mem.set_u32(locals.addr() + 0x48, total);
                     if total > 10 {
                         break;
                     }
-                    if fn_006ea490(e, task_data) {
+                    if e.call(0x006e_a490, &args![task_data]).bool() {
                         e.call(0x0060_d4b0, &args![task_data, 0u32]);
                         e.call(0x006c_5e40, &args![point]);
                         e.call(0x006e_cd40, &args![point, task_data]);
@@ -793,7 +806,7 @@ pub fn fn_006eae40(e: &mut Engine, this: Ptr) {
                 }
             }
         }
-        fn_006ea9d0(e, Ptr::new(completion));
+        e.call(0x006e_a9d0, &args![completion]);
         while e
             .vcall(this.addr() + 0x0c10, 0x10, &args![completion])
             .bool()
@@ -913,14 +926,17 @@ pub fn fn_006eb250(
         {
             2
         } else {
-            fn_006ea780(
-                e,
-                Ptr::new(e.mem.u32(task_data.addr())),
-                start,
-                goal,
-                result_out,
-                navmesh_mode,
+            e.call(
+                0x006e_a780,
+                &args![
+                    e.mem.u32(task_data.addr()),
+                    start,
+                    goal,
+                    result_out,
+                    navmesh_mode
+                ],
             )
+            .i32()
         }
     })
 }
@@ -944,13 +960,11 @@ pub fn fn_006eb2b0(
         {
             2
         } else {
-            fn_006ea510(
-                e,
-                Ptr::new(e.mem.u32(task_data.addr())),
-                start,
-                goal,
-                result_out,
+            e.call(
+                0x006e_a510,
+                &args![e.mem.u32(task_data.addr()), start, goal, result_out],
             )
+            .i32()
         }
     })
 }
@@ -1003,10 +1017,10 @@ pub fn fn_006eb440(e: &mut Engine, this: Ptr) {
     e.call(0x006c_09d0, &args![this]);
     e.mem
         .set_u8(this.addr() + PATH_MANAGER_IMPL_CANCEL_PATHS, 1);
-    fn_006eb670(e, this, 0);
+    e.call(0x006e_b670, &args![this, 0u8]);
     e.with_stack(0x70, |e, locals| {
         let completion = locals.addr();
-        fn_006ea9d0(e, Ptr::new(completion));
+        e.call(0x006e_a9d0, &args![completion]);
         loop {
             if !e
                 .vcall(this.addr() + 0x0c10, 0x10, &args![completion])
@@ -1041,7 +1055,9 @@ pub fn fn_006eb440(e: &mut Engine, this: Ptr) {
                 let data = e.mem.u32(task_out);
                 let listener =
                     typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, data + 0x60));
-                fn_006e9c00(e, Ptr::new(actor_message), 1, data + 0x1c);
+                let _: u32 = e
+                    .call(0x006e_9c00, &args![actor_message, 1u32, data + 0x1c])
+                    .u32();
                 e.vcall(listener, 4, &args![actor_message]);
                 e.call(0x0080_0190, &args![actor_message]);
                 if data != 0 {
@@ -1173,7 +1189,7 @@ pub fn fn_006eb8c0(e: &mut Engine, this: Ptr) -> bool {
             path_manager_impl_construct(e, Ptr::new(allocation))
         };
         e.mem.set_u32(this.addr(), implementation.addr());
-        let initialized = path_manager_impl_initialize(e, implementation);
+        let initialized = e.call(0x006e_abe0, &args![implementation]).bool();
         e.call(0x0040_4ee0, &args![guard]);
         initialized
     })
@@ -1182,7 +1198,7 @@ pub fn fn_006eb8c0(e: &mut Engine, this: Ptr) -> bool {
 // Translated from 006eb980 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Stops the task group, reloads the owned implementation, deletes it and clears ownership.
 pub fn fn_006eb980(e: &mut Engine, this: Ptr) {
-    path_manager_impl_destroy(e, Ptr::new(e.mem.u32(this.addr())));
+    e.call(0x006e_ac40, &args![e.mem.u32(this.addr())]);
     let implementation = e.mem.u32(this.addr());
     if implementation != 0 {
         fn_006eb890(e, Ptr::new(implementation), 1);
@@ -1208,7 +1224,7 @@ pub fn fn_006eb9d0(
         let request_copy = locals.addr() + 8;
         let listener_copy = locals.addr() + 12;
         let solution_slot = locals.addr() + 16;
-        let message = Ptr::new(locals.addr() + 20);
+        let message: Ptr = Ptr::new(locals.addr() + 20);
         e.mem.set_u32(request_slot, request);
         e.mem.set_u32(listener_slot, listener);
         let setting = e.call(0x0040_8d60, &args![0x011d_77ccu32]).u32();
@@ -1235,7 +1251,10 @@ pub fn fn_006eb9d0(
             let built = e.call(0x006d_0900, &args![request, solution]).bool();
             let listener =
                 typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, listener_slot));
-            fn_006e9c00(e, message, u32::from(!built), solution_slot);
+            e.call(
+                0x006e_9c00,
+                &args![message, u32::from(!built), solution_slot],
+            );
             e.vcall(listener, 4, &args![message]);
             e.call(0x0080_0190, &args![message]);
             e.call(0x0045_cec0, &args![solution_slot]);
@@ -1250,7 +1269,8 @@ pub fn fn_006eb9d0(
 // Translated from 006ebbd0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Routes a message through the owned implementation, preserving AL.
 pub fn fn_006ebbd0(e: &mut Engine, this: Ptr, message: u32, mode: u8) -> bool {
-    fn_006eb200(e, Ptr::new(e.mem.u32(this.addr())), message, mode)
+    e.call(0x006e_b200, &args![e.mem.u32(this.addr()), message, mode])
+        .bool()
 }
 
 // Translated from 006ebbf0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1264,28 +1284,21 @@ pub fn fn_006ebbf0(
     output: u32,
     mode: u8,
 ) -> i32 {
-    fn_006eb250(
-        e,
-        Ptr::new(e.mem.u32(this.addr())),
-        key,
-        start,
-        goal,
-        output,
-        mode,
+    e.call(
+        0x006e_b250,
+        &args![e.mem.u32(this.addr()), key, start, goal, output, mode],
     )
+    .i32()
 }
 
 // Translated from 006ebc20 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `PathManager::GetRayCastPath` (Xbox PDB): forwards all four stack words.
 pub fn fn_006ebc20(e: &mut Engine, this: Ptr, key: u32, start: Ptr, goal: Ptr, output: u32) -> i32 {
-    fn_006eb2b0(
-        e,
-        Ptr::new(e.mem.u32(this.addr())),
-        key,
-        start,
-        goal,
-        output,
+    e.call(
+        0x006e_b2b0,
+        &args![e.mem.u32(this.addr()), key, start, goal, output],
     )
+    .i32()
 }
 
 // Translated from 006ebc50 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1297,25 +1310,25 @@ pub fn fn_006ebc50(e: &mut Engine, this: Ptr) {
 // Translated from 006ebc70 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Pauses the owned implementation.
 pub fn fn_006ebc70(e: &mut Engine, this: Ptr) {
-    fn_006eb310(e, Ptr::new(e.mem.u32(this.addr())))
+    e.call(0x006e_b310, &args![e.mem.u32(this.addr())]);
 }
 
 // Translated from 006ebc90 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Queries the paused state of the owned implementation.
 pub fn fn_006ebc90(e: &mut Engine, this: Ptr) -> bool {
-    fn_006eb390(e, Ptr::new(e.mem.u32(this.addr())))
+    e.call(0x006e_b390, &args![e.mem.u32(this.addr())]).bool()
 }
 
 // Translated from 006ebcb0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Queries the running state of the owned implementation.
 pub fn fn_006ebcb0(e: &mut Engine, this: Ptr) -> bool {
-    fn_006eb420(e, Ptr::new(e.mem.u32(this.addr())))
+    e.call(0x006e_b420, &args![e.mem.u32(this.addr())]).bool()
 }
 
 // Translated from 006ebcd0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Resumes the owned implementation.
 pub fn fn_006ebcd0(e: &mut Engine, this: Ptr) {
-    fn_006eb3b0(e, Ptr::new(e.mem.u32(this.addr())))
+    e.call(0x006e_b3b0, &args![e.mem.u32(this.addr())]);
 }
 
 // Translated from 006ebcf0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1340,7 +1353,7 @@ pub fn fn_006ebd30(e: &mut Engine, this: Ptr) {
         0x00ec_5fce,
         &args![this.addr() + 12, 12u32, 256u32, 0x0048_3710u32],
     );
-    fn_006ebda0(e, this);
+    e.call(0x006e_bda0, &args![this]);
 }
 
 // Translated from 006ebda0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1374,7 +1387,7 @@ pub fn fn_006ebe00(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 // Translated from 006ebe30 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Runs the object destructor, freeing storage only for delete flag bit zero.
 pub fn fn_006ebe30(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_006ebda0(e, this);
+    e.call(0x006e_bda0, &args![this]);
     if flags & 1 != 0 {
         e.call(0x0040_1030, &args![this]);
     }
@@ -1384,7 +1397,7 @@ pub fn fn_006ebe30(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 // Translated from 006ebe60 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Runs the object destructor, freeing storage only for delete flag bit zero.
 pub fn fn_006ebe60(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_006ebdc0(e, this);
+    e.call(0x006e_bdc0, &args![this]);
     if flags & 1 != 0 {
         e.call(0x0040_1030, &args![this]);
     }
@@ -1477,7 +1490,7 @@ pub fn fn_006ec090(e: &mut Engine, this: Ptr, pool: u32) -> Ptr {
 pub fn fn_006ec130(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(this.addr(), 0x0106_d678);
     e.with_stack(8, |e, message| {
-        fn_006ea9d0(e, message);
+        e.call(0x006e_a9d0, &args![message]);
         while e.call(0x006e_c390, &args![this, message]).bool() {}
         e.call(0x0048_3710, &args![message]);
     });
@@ -1529,7 +1542,7 @@ pub fn fn_006ec2e0(e: &mut Engine, this: Ptr, output: Ptr) -> bool {
         let source = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, head))
             .into_ret()
             .ptr::<()>();
-        fn_006eaa00(e, output, source);
+        e.call(0x006e_aa00, &args![output, source]);
         e.mem.set_u32(this.addr() + 12, e.mem.u32(head + 8));
         let pool = e.mem.u32(this.addr() + 8);
         e.call(0x006e_cb10, &args![pool, node]);
@@ -1572,8 +1585,10 @@ pub fn fn_006ec4b0(e: &mut Engine, this: Ptr, source: u32) -> bool {
     if destination != 0 {
         e.call(0x0055_9a40, &args![destination, source]);
     }
-    let next = e.mem.u32(this.addr() + 0x40c).wrapping_add(1) % 256;
+    let next = e.mem.u32(this.addr() + 0x40c).wrapping_add(1);
     e.mem.set_u32(this.addr() + 0x40c, next);
+    let written = e.mem.u32(this.addr() + 0x40c);
+    e.mem.set_u32(this.addr() + 0x40c, written % 256);
     let count = e.mem.u32(this.addr() + 0x408).wrapping_add(1);
     e.mem.set_u32(this.addr() + 0x408, count);
     true
@@ -1735,7 +1750,7 @@ pub fn task_stack_construct(e: &mut Engine, this: Ptr) -> Ptr {
 // Translated from 006eca20 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `BSSimpleArray<RayCastPathRequest_P_1024>::_scalar_deleting_destructor_` (Xbox PDB).
 pub fn path_request_array_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_006ebec0(e, this);
+    e.call(0x006e_bec0, &args![this]);
     if flags & 1 != 0 {
         e.call(0x0040_1030, &args![this]);
     }
@@ -1745,7 +1760,7 @@ pub fn path_request_array_deleting_destructor(e: &mut Engine, this: Ptr, flags: 
 // Translated from 006eca50 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `BSSimpleArray<RayCastPath_P_1024>::_scalar_deleting_destructor_` (Xbox PDB).
 pub fn path_result_array_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_006ebf10(e, this);
+    e.call(0x006e_bf10, &args![this]);
     if flags & 1 != 0 {
         e.call(0x0040_1030, &args![this]);
     }
@@ -1793,7 +1808,7 @@ pub fn fn_006ecb10(e: &mut Engine, this: Ptr, node: Ptr) {
 // Translated from 006ecb40 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Initializes the common linked queue base and its empty head.
 pub fn fn_006ecb40(e: &mut Engine, this: Ptr) -> Ptr {
-    fn_006ecc00(e, this);
+    e.call(0x006e_cc00, &args![this]);
     e.mem.set_u32(this.addr(), 0x0106_d698);
     e.mem.set_u32(this.addr() + 4, 0);
     this
@@ -1802,7 +1817,7 @@ pub fn fn_006ecb40(e: &mut Engine, this: Ptr) -> Ptr {
 // Translated from 006ecb70 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Initializes the static message queue base and its empty count.
 pub fn fn_006ecb70(e: &mut Engine, this: Ptr) -> Ptr {
-    fn_006ecc20(e, this);
+    e.call(0x006e_cc20, &args![this]);
     e.mem.set_u32(this.addr(), 0x0106_d6f0);
     e.mem.set_u32(this.addr() + 4, 0);
     this
@@ -2454,6 +2469,25 @@ mod remaining_tests {
                 (0x0040_1030, path),
             ]
         );
+    }
+
+    #[test]
+    fn completion_scan_rechecks_the_count_after_each_ready_path() {
+        let mut e = Engine::new();
+        let task = e.mem.alloc(0x60);
+        let slot = e.mem.alloc(4);
+        let path = e.mem.alloc(8);
+        e.mem.set_u32(task + 0x58, 2);
+        e.mem.set_u32(slot, path);
+        e.mem.set_u32(path + 4, 1);
+        noops(&mut e, &[0x0040_fbf0, 0x0040_fba0]);
+        e.register(0x0044_ddc0, |e, a| value(e.mem.u32(a[0] + 8)));
+        e.register_double(0x0087_7a30, move |e, a| {
+            assert_eq!(a[1], 0);
+            e.mem.set_u32(task + 0x58, 1);
+            value(slot)
+        });
+        assert!(fn_006ea490(&mut e, Ptr::new(task)));
     }
 
     #[test]

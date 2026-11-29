@@ -288,7 +288,7 @@ pub fn fn_006dc590(e: &mut Engine, this: Ptr<BSSimpleArray>, capacity: u32, coun
     } else {
         let buffer = e.vcall(t, 4, &args![capacity]).u32();
         let old = e.get(this, BSSimpleArray::pBuffer);
-        fn_006dc6e0(e, this.cast(), buffer, old, count);
+        e.call(0x006d_c6e0, &args![this, buffer, old, count]);
         e.call(FREE_BUFFER, &args![this]);
         e.set(this, BSSimpleArray::pBuffer, buffer);
     }

@@ -346,7 +346,7 @@ fn append_vertex_edge(
         } else {
             let allocated = e.call(0x0040_1000, &args![0x28u32]).u32();
             if allocated != 0 {
-                record = fn_0069a730(e, Ptr::new(allocated));
+                record = Ptr::new(e.call(0x0069_a730, &args![allocated]).u32());
             }
             // 00699cea-00699cf1 (and 00699dc9, 00699ed1, 00699fb0): ECX = the
             // record, push &key, CALL 0069a690 copies the key into record+0.
@@ -564,7 +564,7 @@ pub fn fn_00695660(e: &mut Engine, this: Ptr<NavMesh>, triangle: u16) {
     } else {
         e.call(SET_EDGE_NEIGHBOUR, &args![tri, 0u32, second_slot]);
     }
-    if fn_006957d0(e, tri) {
+    if e.call(0x0069_57d0, &args![tri]).bool() {
         // Value word, then the two flag bytes, of edge 0 and edge 1.
         e.with_stack(16, |e, scratch| {
             let (value0, flag0_a, flag0_b) = (scratch, scratch.byte_add(4), scratch.byte_add(5));
@@ -1018,7 +1018,7 @@ pub fn fn_006967f0(e: &mut Engine, this: Ptr<NavMesh>, first: u16, last: u16) ->
 /// Copies the search grid's bounds to `min` and `max` (`00696a10` on the
 /// embedded grid). Returns true.
 pub fn fn_006969e0(e: &mut Engine, this: Ptr<NavMesh>, min: Ptr, max: Ptr) -> bool {
-    fn_00696a10(e, mesh_grid(this), min, max);
+    e.call(0x0069_6a10, &args![mesh_grid(this), min, max]);
     true
 }
 
@@ -1133,7 +1133,7 @@ pub fn fn_00696c00(e: &mut Engine, this: Ptr<NavMesh>, first: u32, second: u32, 
 /// Copy assignment of the 0x54-byte structure: `00696c60` (the first 0x44
 /// bytes), then the word at +0x50. Returns `this`.
 pub fn fn_00696c30(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
-    fn_00696c60(e, this, other);
+    e.call(0x0069_6c60, &args![this, other]);
     let value = e.mem.u32(other.addr() + 0x50);
     e.mem.set_u32(this.addr() + 0x50, value);
     this
@@ -2217,7 +2217,7 @@ pub fn fn_00699000(e: &mut Engine, this: Ptr<NavMesh>, index: u32, context: Ptr)
                 e.call(0x006b_c3e0, &args![cutter, this, record, context]);
             }
             e.call(0x006b_c8e0, &args![cutter, this, record]);
-            fn_00699590(e, this, index);
+            e.call(0x0069_9590, &args![this, index]);
             e.call(0x006b_bc50, &args![cutter]);
         });
     } else if fn_00699690(e, this, record.cast()) == 0 {
@@ -2258,7 +2258,7 @@ pub fn fn_00699000(e: &mut Engine, this: Ptr<NavMesh>, index: u32, context: Ptr)
                     }
                     let undo = record_at(e, cursor);
                     e.call(0x006b_c8e0, &args![cutter, this, undo]);
-                    fn_00699590(e, this, cursor);
+                    e.call(0x0069_9590, &args![this, cursor]);
                     cursor = cursor.wrapping_sub(1);
                 }
                 while cursor != u32::MAX {
@@ -2269,7 +2269,7 @@ pub fn fn_00699000(e: &mut Engine, this: Ptr<NavMesh>, index: u32, context: Ptr)
                     }
                     let undo = record_at(e, cursor);
                     e.call(0x006b_c8e0, &args![cutter, this, undo]);
-                    fn_00699590(e, this, cursor);
+                    e.call(0x0069_9590, &args![this, cursor]);
                     cursor = cursor.wrapping_sub(1);
                 }
                 for item in 0..captured_count {
@@ -2305,8 +2305,8 @@ pub fn fn_00699690(e: &mut Engine, this: Ptr<NavMesh>, obstacle: Ptr) -> u32 {
             let triangle = e
                 .call(GET_TRIANGLE, &args![this, triangle_index])
                 .ptr::<NavMeshTriangle>();
-            let triangle_type = fn_00699790(e, triangle.cast()) as u16;
-            largest = fn_00699760(e, largest, triangle_type);
+            let triangle_type = e.call(0x0069_9790, &args![triangle]).u32() as u16;
+            largest = e.call(0x0069_9760, &args![largest, triangle_type]).u32();
             index += 1;
         }
     }
@@ -2883,8 +2883,8 @@ pub fn fn_0069a660(e: &mut Engine, this: Ptr, value: u32, edge: u16) -> Ptr {
 /// Copies the 6-byte edge record at `other` to `this`.
 pub fn fn_0069a690(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
     let value = e.mem.u32(other.addr());
-    let edge = e.mem.u16(other.addr() + 4);
     e.mem.set_u32(this.addr(), value);
+    let edge = e.mem.u16(other.addr() + 4);
     e.mem.set_u16(this.addr() + 4, edge);
     this
 }
@@ -3917,7 +3917,9 @@ pub fn fn_00699b60(e: &mut Engine, this: Ptr<NavMesh>) {
                     fn_0069a6c0(e, edge_handle, this.addr(), triangle_index as u16, edge);
                     for corner in [edge, (edge + 1) % 3] {
                         let vertex = corner_vertex_index(e, triangle, corner);
-                        fn_0069a660(e, vertex_handle, this.addr(), vertex);
+                        let _: u32 = e
+                            .call(0x0069_a660, &args![vertex_handle, this.addr(), vertex])
+                            .u32();
                         append_vertex_edge(
                             e,
                             vertex_map,
@@ -4023,8 +4025,8 @@ pub fn fn_00699b60(e: &mut Engine, this: Ptr<NavMesh>) {
                     accept = !parity_even(compare_flags(cross_z as f64, negative_limit), 0x05);
                 }
                 if accept || ordinary_count == 1 {
-                    fn_0069a700(e, pair, packed_first);
-                    fn_0069a700(e, pair.byte_add(2), packed_second);
+                    e.call(0x0069_a700, &args![pair, packed_first]);
+                    e.call(0x0069_a700, &args![pair.byte_add(2), packed_second]);
                     e.call(
                         0x0069_4c50,
                         &args![
@@ -6027,6 +6029,17 @@ mod tests {
         assert_eq!(e.mem.u16(copy.addr() + 4), 0x9abc);
         assert_eq!(e.mem.u16(copy.addr() + 6), 0xbbbb);
         assert_eq!(e.mem.u32(copy.addr() + 8), 0xcccc_cccc);
+    }
+
+    #[test]
+    fn overlapping_edge_copy_reads_index_after_writing_mesh() {
+        let mut e = Engine::new();
+        let source = Ptr::new(e.mem.alloc(12));
+        let dest = source.byte_add(4);
+        e.mem.set_u32(source.addr(), 0x1234_5678);
+        e.mem.set_u16(source.addr() + 4, 0x9abc);
+        fn_0069a690(&mut e, dest, source);
+        assert_eq!(e.mem.u16(dest.addr() + 4), 0x5678);
     }
 
     #[test]

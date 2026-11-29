@@ -192,7 +192,7 @@ pub fn fn_006a1490(e: &mut Engine, this: Ptr, index: u32) -> u32 {
 // Translated from 006a1400 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Unnamed in the engine map (`RET 4`): forwards to `006a1490`.
 pub fn fn_006a1400(e: &mut Engine, this: Ptr, index: u32) -> u32 {
-    fn_006a1490(e, this, index)
+    e.call(0x006a_1490, &args![this, index]).u32()
 }
 
 // Translated from 006a1b60 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -931,7 +931,7 @@ pub fn fn_0069efd0(e: &mut Engine, this: Ptr) {
 /// `0069e2c0` object: `0069efd0`, then `operator delete` when bit 0 of
 /// `flags` is set. Returns `this`.
 pub fn fn_0069efa0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_0069efd0(e, this);
+    e.call(0x0069_efd0, &args![this]);
     delete_if(e, this, flags)
 }
 
@@ -958,12 +958,12 @@ pub fn fn_006a15b0(e: &mut Engine, this: Ptr) {
 pub fn fn_0069e200(e: &mut Engine, this: Ptr) {
     let base = this.addr();
     e.mem.set_u32(base, POV_SEARCH_VTABLE);
-    fn_006a18e0(e, Ptr::new(base + LINKS));
-    fn_006a1890(e, Ptr::new(base + NODES));
+    e.call(0x006a_18e0, &args![base + LINKS]);
+    e.call(0x006a_1890, &args![base + NODES]);
     e.call(LOCATION_DTOR_004FF7E0, &args![base + GOAL_LOCATION]);
     e.call(LOCATION_DTOR_004FF7E0, &args![base + START_LOCATION]);
-    fn_006a1700(e, Ptr::new(base + POVS));
-    fn_006a14e0(e, Ptr::new(base + ALL_POVS));
+    e.call(0x006a_1700, &args![base + POVS]);
+    e.call(0x006a_14e0, &args![base + ALL_POVS]);
     fn_006a15b0(e, this);
 }
 
@@ -1880,7 +1880,7 @@ pub fn fn_006a2500(e: &mut Engine, this: Ptr) -> Ptr {
 pub fn fn_006a25d0(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(this.addr(), SCRAP_ARRAY_VTABLE_0106B438);
     e.call(ARRAY_RELEASE_008454F0, &args![this, 1u32]);
-    fn_006a2580(e, this);
+    e.call(0x006a_2580, &args![this]);
 }
 
 // Translated from 006a1500 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1893,7 +1893,7 @@ pub fn fn_006a25d0(e: &mut Engine, this: Ptr) {
 pub fn fn_006a1500(e: &mut Engine, this: Ptr) -> Ptr {
     let base = this.addr();
     e.mem.set_u32(base, ASTAR_SEARCH_VTABLE);
-    fn_006a1f70(e, Ptr::new(base + 4));
+    e.call(0x006a_1f70, &args![base + 4]);
     e.call(NODE_MAP_CTOR_006B3DE0, &args![base + SEARCH_NODE_MAP]);
     e.call(QUEUE_CTOR_006B9470, &args![base + SEARCH_QUEUE]);
     e.mem.set_u32(base + BEST_NODE_SO_FAR, 0);
@@ -2077,10 +2077,11 @@ pub fn fn_006a1a50(e: &mut Engine, this: Ptr, value: Ptr) -> u32 {
     index
 }
 
-/// The scalar deleting destructors of this unit: `destroy` on `this`,
-/// then `operator delete` when bit 0 of `flags` is set; returns `this`.
-fn scalar_deleting(e: &mut Engine, this: Ptr, flags: u32, destroy: fn(&mut Engine, Ptr)) -> Ptr {
-    destroy(e, this);
+/// The scalar deleting destructors of this unit: the destructor body at
+/// `destroy` on `this` (by address, so a native body runs), then
+/// `operator delete` when bit 0 of `flags` is set; returns `this`.
+fn scalar_deleting(e: &mut Engine, this: Ptr, flags: u32, destroy: u32) -> Ptr {
+    e.call(destroy, &args![this]);
     delete_if(e, this, flags)
 }
 
@@ -2092,7 +2093,7 @@ pub fn bs_simple_array_navmesh_pov_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    scalar_deleting(e, this, flags, fn_006a14e0)
+    scalar_deleting(e, this, flags, 0x006a_14e0)
 }
 
 // Translated from 006a1bd0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2104,7 +2105,7 @@ pub fn astar_search_navmesh_pov_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    scalar_deleting(e, this, flags, fn_006a15b0)
+    scalar_deleting(e, this, flags, 0x006a_15b0)
 }
 
 // Translated from 006a1c00 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2116,7 +2117,7 @@ pub fn bs_simple_array_navmesh_pov_array_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    scalar_deleting(e, this, flags, fn_006a1700)
+    scalar_deleting(e, this, flags, 0x006a_1700)
 }
 
 // Translated from 006a1c30 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2128,7 +2129,7 @@ pub fn bs_simple_array_navmesh_pov_search_node_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    scalar_deleting(e, this, flags, fn_006a1890)
+    scalar_deleting(e, this, flags, 0x006a_1890)
 }
 
 // Translated from 006a1c60 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2140,7 +2141,7 @@ pub fn bs_simple_array_navmesh_pov_search_link_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    scalar_deleting(e, this, flags, fn_006a18e0)
+    scalar_deleting(e, this, flags, 0x006a_18e0)
 }
 
 // Translated from 006a1c90 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2152,7 +2153,7 @@ pub fn bs_simple_array_vert_handle_array_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    scalar_deleting(e, this, flags, fn_006a19e0)
+    scalar_deleting(e, this, flags, 0x006a_19e0)
 }
 
 // Translated from 006a1cc0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2163,7 +2164,7 @@ pub fn bs_simple_array_remove_index_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    scalar_deleting(e, this, flags, fn_006a1a30)
+    scalar_deleting(e, this, flags, 0x006a_1a30)
 }
 
 // Translated from 006a25a0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2175,7 +2176,7 @@ pub fn bs_simple_array_astar_node_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    scalar_deleting(e, this, flags, fn_006a2580)
+    scalar_deleting(e, this, flags, 0x006a_2580)
 }
 
 // Translated from 006a2820 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2187,7 +2188,7 @@ pub fn bs_scrap_array_astar_node_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    scalar_deleting(e, this, flags, fn_006a25d0)
+    scalar_deleting(e, this, flags, 0x006a_25d0)
 }
 
 // Translated from 006a28d0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2199,7 +2200,7 @@ pub fn bs_simple_array_vert_handle_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    scalar_deleting(e, this, flags, fn_006a2900)
+    scalar_deleting(e, this, flags, 0x006a_2900)
 }
 
 /// The debug-draw switch (byte) `0069f010` and `0069f9d0` test.
@@ -2570,19 +2571,19 @@ pub fn navmesh_pov_search_build_pov_list_for_triangles(
                 e.mem.set_u32(pov + 0x10, radius);
                 let vertex = e.mem.u16(handle + 4);
                 e.mem.set_u16(pov + 0x34, vertex);
-                let first_triangle = fn_0069ef40(e, Ptr::new(edge_refs)) & 0xffff;
+                let first_triangle = e.call(0x0069_ef40, &args![edge_refs]).u32() & 0xffff;
                 let navmesh = e.mem.u32(handle);
                 let first = e
                     .call(TRIANGLE_005582F0, &args![navmesh, first_triangle])
                     .u32();
                 e.mem.set_u32(ebp - 0x80, first);
-                let second_triangle = fn_0069ef40(e, Ptr::new(edge_refs + 2)) & 0xffff;
+                let second_triangle = e.call(0x0069_ef40, &args![edge_refs + 2]).u32() & 0xffff;
                 let navmesh = e.mem.u32(handle);
                 let second = e
                     .call(TRIANGLE_005582F0, &args![navmesh, second_triangle])
                     .u32();
                 e.mem.set_u32(ebp - 0x7c, second);
-                let first_edge = fn_0069ef60(e, Ptr::new(edge_refs));
+                let first_edge = e.call(0x0069_ef60, &args![edge_refs]).u32();
                 let flagged = e
                     .call(
                         EDGE_FLAG_0068F1D0,
@@ -2591,7 +2592,7 @@ pub fn navmesh_pov_search_build_pov_list_for_triangles(
                     .u8()
                     != 0
                     || {
-                        let second_edge = fn_0069ef60(e, Ptr::new(edge_refs + 2));
+                        let second_edge = e.call(0x0069_ef60, &args![edge_refs + 2]).u32();
                         e.call(
                             EDGE_FLAG_0068F1D0,
                             &args![e.mem.u32(ebp - 0x7c), second_edge],
@@ -2603,8 +2604,8 @@ pub fn navmesh_pov_search_build_pov_list_for_triangles(
                     e.mem.set_u32(pov, 1);
                 }
                 for (refs, out) in [(edge_refs, ebp - 0x8c), (edge_refs + 2, ebp - 0x94)] {
-                    let edge = fn_0069ef60(e, Ptr::new(refs));
-                    let triangle = fn_0069ef40(e, Ptr::new(refs)) & 0xffff;
+                    let edge = e.call(0x0069_ef60, &args![refs]).u32();
+                    let triangle = e.call(0x0069_ef40, &args![refs]).u32() & 0xffff;
                     let navmesh = e.mem.u32(handle);
                     e.call(
                         GET_EDGE_VERTICES_0068F040,
@@ -2748,10 +2749,10 @@ pub fn navmesh_pov_search_build_pov_list_for_triangles(
             index = index.wrapping_sub(1);
         }
 
-        fn_006a1a30(e, Ptr::new(removals));
+        e.call(0x006a_1a30, &args![removals]);
         e.call(VERTEX_LIST_DTOR_00691800, &args![vertices]);
-        fn_006a19e0(e, Ptr::new(edges));
-        fn_006a19e0(e, Ptr::new(corners));
+        e.call(0x006a_19e0, &args![edges]);
+        e.call(0x006a_19e0, &args![corners]);
         true
     })
 }
@@ -2845,7 +2846,7 @@ fn place_end_pov(
         let count = array_size(e, lists);
         list_at(e, lists, count.wrapping_sub(2))
     } else {
-        fn_006a1420(e, Ptr::new(lists))
+        e.call(0x006a_1420, &args![lists]).u32()
     };
     e.call(ARRAY_PUSH_007CB2E0, &args![list, base + field]);
 }
@@ -2959,7 +2960,7 @@ pub fn fn_0069f010(
         let scale: f64 = e.global(GOAL_DISTANCE_SCALE);
         let heuristic = x87_quiet_bits(x87_store32(x87_mul(distance, scale)));
         let start_pov = e.mem.u32(base + START_POV);
-        let key = fn_0069f900(e, this, start_pov, 0);
+        let key = e.call(0x0069_f900, &args![this, start_pov, 0u32]).u32();
         e.call(
             START_NODE_006B32F0,
             &args![this, key, start_data, heuristic],
@@ -2981,7 +2982,9 @@ pub fn fn_0069f010(
                     LOCATION_CTOR_006DCF20,
                     &args![location, link + position_field, info],
                 );
-                fn_0069f920(e, Ptr::new(solution), location, ORIGIN_011F426C);
+                let _: u32 = e
+                    .call(0x0069_f920, &args![solution, location, ORIGIN_011F426C])
+                    .u32();
             }
             e.call(LOCATION_DTOR_004FF7E0, &args![ebp - 0x9c]);
             e.call(LOCATION_DTOR_004FF7E0, &args![ebp - 0x74]);
@@ -3328,7 +3331,7 @@ fn connect_tangent(e: &mut Engine, this: Ptr, c: &Connection, k: u32) -> bool {
     e.mem.set_u32(ebp - 0xac, x87_store32(total));
     let cost = x87_quiet_bits(e.mem.u32(ebp - 0xac));
     let direction = e.mem.u32(entry);
-    let key = fn_0069f900(e, this, other, direction);
+    let key = e.call(0x0069_f900, &args![this, other, direction]).u32();
     let result = e
         .call(NODE_FOR_KEY_006B3420, &args![this, key, cost, ebp - 0xa8])
         .u32();

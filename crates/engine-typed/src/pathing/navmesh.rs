@@ -2,13 +2,13 @@
 //! triangle under a point and the height on it, the grid of triangle lists, and the navmesh infos.
 
 use super::layout::{
-    link_field, vertex_field, EdgeInfo, MeshEdge, NavMesh, NavMeshGrid, NavMeshInfo,
-    NavMeshTriangle, Point2, SimpleArray,
+    link_field, vertex_field, CutterEdge, EdgeInfo, MeshEdge, NavMesh, NavMeshGrid, NavMeshInfo,
+    NavMeshPortal, NavMeshTriangle, Point2, SimpleArray,
 };
 use super::point::{abs, length_squared, subtract};
 use super::{
-    copy_point, double_global, float, float_global, get, low_word, pov, real, search, FAMILY,
-    FLOAT_MAX,
+    copy_point, double_global, float, float_global, get, low_word, navmesh_misc, pov, real, search,
+    FAMILY, FLOAT_MAX,
 };
 use crate::culling::layout::NiPoint3;
 use crate::native::{float_precision, to_float, Real};
@@ -16,6 +16,14 @@ use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::fistp_chop64;
 use engine_core::{args, typed_call, Engine};
+
+/// Constructs the portal record before its data is loaded.
+// Typed from 00692870
+pub fn portal_new(e: &mut Engine, this: Ptr<NavMeshPortal>) -> Ptr<NavMeshPortal> {
+    e.set(this, NavMeshPortal::mesh, 0);
+    e.set(this, NavMeshPortal::triangle, u16::MAX);
+    this
+}
 
 /// The float 1/3 the centre scales by (`0102f200`).
 const ONE_THIRD: u32 = 0x0102_f200;
@@ -40,9 +48,13 @@ const WATER_HEIGHT: u32 = 0x0054_7250;
 const HEIGHT_IN_TRIANGLE: u32 = 0x0069_7810;
 const HEIGHT_NEAR_TRIANGLE: u32 = 0x0069_7730;
 const FLOOR: u32 = 0x0040_6ce0;
-const GRID_RANGE: u32 = 0x0069_6a10;
 const CROSS: u32 = 0x0053_d1a0;
 const IS_FORMLESS: u32 = 0x0068_f320;
+/// The constructors of a navmesh info's members: +0x24 and +0x34 (`0069aee0`), +0x44 (`005e04c0`),
+/// and the zero point in the exe's data copied to +0x10 (`011f426c`).
+const ORDER_ARRAY_CTOR: u32 = 0x0069_aee0;
+const REFERENCE_ARRAY_CTOR: u32 = 0x005e_04c0;
+const ZERO_POINT: u32 = 0x011f_426c;
 const CELL_WORLD_SPACE: u32 = 0x0048_39c0;
 const DYNAMIC_CAST: u32 = 0x00ec_43fb;
 const MAP_LOOKUP: u32 = 0x0085_3130;
@@ -83,6 +95,24 @@ pub fn triangle_at(e: &mut Engine, this: Ptr<SimpleArray>, index: u32) -> Ptr<Na
 /// `NavMeshTriangle::GetVertex` (`thiscall(triangle, index)`).
 pub fn vertex(e: &mut Engine, this: Ptr<NavMeshTriangle>, index: u32) -> u16 {
     e.get(this, vertex_field(index))
+}
+
+// Typed from 00695370
+pub fn edge_info_count(e: &mut Engine, mesh: Ptr<NavMesh>) -> u32 {
+    typed_call!(
+        leaf::FAMILY,
+        0x0044_ddc0,
+        leaf::word_at_8(e, mesh.at(NavMesh::edge_infos))
+    )
+}
+
+// Typed from 00695390
+pub fn fill_bytes(e: &mut Engine, dest: Ptr, value: i32, size: u32) -> Ptr {
+    typed_call!(
+        crate::crt::FAMILY,
+        0x0040_3d30,
+        crate::crt::mem::memset_wrapper(e, dest, value, size)
+    )
 }
 
 // Typed from 00558200
@@ -156,6 +186,20 @@ pub fn entry_12_of(e: &mut Engine, this: Ptr<SimpleArray>, index: u32) -> u32 {
 /// `NavMeshTriangle::GetFlag` (`thiscall(triangle, mask)`): whether any bit of `mask` is set.
 pub fn has_flags(e: &mut Engine, this: Ptr<NavMeshTriangle>, mask: u32) -> bool {
     mask & e.get(this, NavMeshTriangle::flags) != 0
+}
+
+// Typed from 006bcfe0
+/// Record the triangle and its side in the first unoccupied slot.
+pub fn add_edge_triangle(e: &mut Engine, edge: Ptr<CutterEdge>, triangle: u16, side: u16) {
+    let (triangle_field, side_field) = if e.get(edge, CutterEdge::triangle_0) == u16::MAX {
+        (CutterEdge::triangle_0, CutterEdge::side_0)
+    } else if e.get(edge, CutterEdge::triangle_1) == u16::MAX {
+        (CutterEdge::triangle_1, CutterEdge::side_1)
+    } else {
+        return;
+    };
+    e.set(edge, triangle_field, triangle);
+    e.set(edge, side_field, side);
 }
 
 // Typed from 0068f1d0
@@ -899,7 +943,11 @@ pub fn closest_triangle(
 // Typed from 006969e0
 /// The grid cells a box covers (`thiscall(mesh, min, max)`), through `00696a10`; always true.
 pub fn grid_range(e: &mut Engine, this: Ptr<NavMesh>, min: Ptr, max: Ptr) -> bool {
-    e.call(GRID_RANGE, &args![this.at(NavMesh::grid), min, max]);
+    typed_call!(
+        FAMILY,
+        0x0069_6a10,
+        navmesh_misc::grid_bounds_copy(e, this.at(NavMesh::grid), min, max)
+    );
     true
 }
 
@@ -1039,6 +1087,32 @@ pub fn hold(e: &mut Engine, holder: Ptr, mesh: u32) {
     });
 }
 
+// Typed from 006b46a0
+/// A navmesh info's constructor (`thiscall(this) -> this`): `006815c0` on the point at +0x10, the
+/// order arrays at +0x24 and +0x34 and the reference array at +0x44 constructed, then the vtable, cell
+/// id, +8 and world space cleared, `0xDEADDEAD` at +0xc, the zero point of `011f426c` copied to
+/// +0x10, +0x58 and +0x54 cleared, 0.0 at +0x20.
+pub fn info_new(e: &mut Engine, this: Ptr<NavMeshInfo>) -> Ptr<NavMeshInfo> {
+    let base = this.addr();
+    typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, base + 0x10));
+    e.call(ORDER_ARRAY_CTOR, &args![base + 0x24]);
+    e.call(ORDER_ARRAY_CTOR, &args![base + 0x34]);
+    e.call(REFERENCE_ARRAY_CTOR, &args![base + 0x44]);
+    e.set(this, NavMeshInfo::unknown_8, 0);
+    e.set(this, NavMeshInfo::vtable, 0);
+    e.set(this, NavMeshInfo::cell_id, 0);
+    e.set(this, NavMeshInfo::world_space, 0);
+    e.set(this, NavMeshInfo::cell_key, 0xdead_dead);
+    for i in 0..3 {
+        let word = e.global::<u32>(ZERO_POINT + 4 * i);
+        e.mem.set_u32(base + 0x10 + 4 * i, word);
+    }
+    e.mem.set_u32(base + 0x58, 0);
+    e.set(this, NavMeshInfo::navmesh, 0);
+    e.mem.set_u32(base + 0x20, 0.0f32.to_bits());
+    this
+}
+
 // Typed from 00690830
 /// The info's world space (`thiscall(info)`), else the world space of its cell's form (`004839c0`).
 pub fn info_world_space(e: &mut Engine, this: Ptr<NavMeshInfo>) -> u32 {
@@ -1155,4 +1229,11 @@ pub fn potential_info_in_world(e: &mut Engine, world: u32, key: u32) -> u32 {
         0x006b_7850,
         info_in_world(e, Ptr::new(map), Ptr::new(world), key)
     )
+}
+
+/// Forward deletion through the secondary base at offset 0x1c.
+// Typed from 00692940
+pub fn delete_from_secondary_base(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
+    let mesh = this.addr().wrapping_sub(0x1c);
+    e.call(0x0068_ed30, &args![mesh, flags]).ptr()
 }
