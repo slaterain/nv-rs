@@ -189,6 +189,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         // The navmesh.
         entry!(0x0055_82f0, navmesh::triangle(Ptr<NavMesh>, u16) -> Ptr<NavMeshTriangle>),
         entry!(0x0069_2870, navmesh::portal_new(Ptr<NavMeshPortal>) -> Ptr<NavMeshPortal>),
+        entry!(0x0069_2940, navmesh::delete_from_secondary_base(Ptr, u32) -> Ptr),
         entry!(0x0055_8dd0, navmesh::triangle_at(Ptr<SimpleArray>, u32) -> Ptr<NavMeshTriangle>),
         entry!(0x0055_82d0, navmesh::vertex(Ptr<NavMeshTriangle>, u32) -> u16),
         entry!(0x0069_5370, navmesh::edge_info_count(Ptr<NavMesh>) -> u32),
