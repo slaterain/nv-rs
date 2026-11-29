@@ -1158,7 +1158,7 @@ pub fn tes_cull_grid_cells(e: &mut Engine, this: Ptr<TES>, detach: u8, _unused: 
             let slot = e.call(GRID_CELL_ARRAY_GET, &args![grid_cells, x, y]).u32();
             let cell = e.mem.u32(slot);
             if detach != 0 {
-                if cell != 0 && fn_00450ff0(e, Ptr::new(cell)) {
+                if cell != 0 && e.call(0x0045_0ff0, &args![cell]).bool() {
                     e.call(0x0055_2bd0, &args![cell, 0u32]);
                 }
             } else if cell != 0 && fn_00450fb0(e, Ptr::new(cell)) {
@@ -1783,7 +1783,7 @@ pub fn tes_update_grid_lights(e: &mut Engine, this: Ptr<TES>) {
             let grid_cells = e.get(this, TES::pGridCellA);
             let slot = e.call(GRID_CELL_ARRAY_GET, &args![grid_cells, x, y]).u32();
             let cell = e.mem.u32(slot);
-            if cell != 0 && fn_00450ff0(e, Ptr::new(cell)) {
+            if cell != 0 && e.call(0x0045_0ff0, &args![cell]).bool() {
                 e.call(0x0054_ba80, &args![cell, 1u32]);
             }
             y += 1;
@@ -1938,7 +1938,9 @@ pub fn fn_00451ef0(e: &mut Engine, this: Ptr<TES>, refr: Ptr, cell: Ptr, source:
             }
             if fn_00452370(e, refr) && e.call(0x0057_b200, &args![r]).bool() {
                 e.call(0x0057_8170, &args![node]);
-            } else if fn_004523e0(e, refr, 2) && (fn_00450ff0(e, cell) || fn_004523c0(e, cell)) {
+            } else if fn_004523e0(e, refr, 2)
+                && (e.call(0x0045_0ff0, &args![cell]).bool() || fn_004523c0(e, cell))
+            {
                 e.call(0x0057_8060, &args![node]);
             }
             if e.vcall(r, 0x100, &args![]).bool() {
@@ -4171,7 +4173,7 @@ pub fn fn_00454e20(e: &mut Engine, this: Ptr<TES>, cell: Ptr) -> bool {
 /// (`00462290`) and the grid string flag is set (`00452e50`).
 pub fn fn_00454e70(e: &mut Engine, this: Ptr<TES>, cell: Ptr) {
     tes_sort_exterior_buffer(e, this);
-    let mut pinned = fn_00450ff0(e, cell) || fn_004523c0(e, cell);
+    let mut pinned = e.call(0x0045_0ff0, &args![cell]).bool() || fn_004523c0(e, cell);
     let squared = grids_squared(e);
     let before_end = exterior_slot(e, this, squared.wrapping_sub(1));
     if e.mem.u32(before_end) == 0 {
@@ -4272,7 +4274,7 @@ pub fn fn_00455130(e: &mut Engine, this: Ptr<TES>, cell: Ptr) {
             while index < last {
                 let next_slot = exterior_slot(e, this, index as u32 + 1);
                 let next = e.mem.u32(next_slot);
-                if next == 0 || !fn_00450ff0(e, Ptr::new(next)) {
+                if next == 0 || !e.call(0x0045_0ff0, &args![next]).bool() {
                     break;
                 }
                 let slot = exterior_slot(e, this, index as u32);
@@ -4422,7 +4424,7 @@ pub fn fn_00455490(e: &mut Engine, this: Ptr<TES>) {
                 let slot = e.call(GRID_CELL_ARRAY_GET, &args![grid_cells, x, y]).u32();
                 let cell = e.mem.u32(slot);
                 if cell != 0
-                    && fn_00450ff0(e, Ptr::new(cell))
+                    && e.call(0x0045_0ff0, &args![cell]).bool()
                     && e.call(CELL_RUN_SCRIPTS, &args![cell, 0u32, 0u32]).bool()
                 {
                     found = true;
@@ -4461,7 +4463,7 @@ pub fn fn_00455620(e: &mut Engine, this: Ptr) -> bool {
 /// loaded interior cell (`00553820`) or, without one, over the grid
 /// (`004baba0` on `pGridCellA`).
 pub fn fn_00455640(e: &mut Engine, this: Ptr<TES>) {
-    fn_00455680(e);
+    e.call(0x0045_5680, &args![]);
     if e.call(GET_INTERIOR_CELL, &args![this]).u32() != 0 {
         let interior = e.call(GET_INTERIOR_CELL, &args![this]).u32();
         e.call(CELL_PASS_A, &args![interior]);
@@ -8083,6 +8085,8 @@ mod tests {
                 FORM_GET_TYPE,
                 0x0054_8880,
                 0x0056_f700,
+                // The cell's loaded test, now by address.
+                0x0045_0ff0,
                 // The master particle addon nodes (loaded-data flag 2, state 6).
                 0x0057_8060,
                 0x0300_0100,

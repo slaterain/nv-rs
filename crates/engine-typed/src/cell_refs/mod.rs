@@ -261,7 +261,7 @@ fn node_next(e: &mut Engine, node: u32) -> u32 {
 /// The reference's slot 0x100 (whether it is an actor): `TESObjectREFR`'s false body and the actor
 /// classes' true body ([`answers_true`]) as their typed calls, any other through the vtable.
 #[inline]
-fn is_actor(e: &mut Engine, reference: u32) -> bool {
+pub(crate) fn is_actor(e: &mut Engine, reference: u32) -> bool {
     match slot_target(e, reference, SLOT_IS_ACTOR) {
         0x0047_c850 => typed_call!(
             draw::FAMILY,

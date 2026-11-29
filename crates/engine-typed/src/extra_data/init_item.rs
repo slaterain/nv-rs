@@ -8,8 +8,10 @@
 //! simple list's item, next and emptiness (`006815c0`, `00726070`, `008256d0`) and item store
 //! (`00726c60`), the map marker's flags and reputation (`00438ed0`, `00438ef0`, `0044de80`,
 //! `0044edb0`), the audio marker's controller (`0059bb30`, `007037c0`). The forms family's lookup by
-//! id, `AddCompileIndex` and `TESForm::GetFile` are typed calls; the casts, the log and the targets'
-//! own fix-ups are called by address.
+//! id, `AddCompileIndex` and `TESForm::GetFile` are typed calls; the casts and the log are called by
+//! address; of the targets' own fix-ups, the decal's, the reflector's and the lit water's
+//! (`00433db0`, `00433ed0`, `00434050`) are a typed call into the extra data family, the others are
+//! called by address.
 
 use super::object_refs;
 use super::{access, followers, links, records, rooms, FAMILY, OPERATOR_DELETE};

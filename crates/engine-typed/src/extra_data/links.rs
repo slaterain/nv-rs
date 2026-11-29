@@ -205,7 +205,8 @@ fn new_activate_data(e: &mut Engine) -> u32 {
     })
 }
 
-/// The activate reference's entry for `reference` (`00433a00`, by address), or null.
+/// The activate reference's entry for `reference` (`00433a00`, a typed call into the extra data
+/// family), or null.
 #[inline]
 fn activate_entry(e: &mut Engine, extra: u32, reference: u32) -> u32 {
     typed_call!(
