@@ -32,7 +32,7 @@ const PICKED: u32 = 0x011d_ea20;
 const SCENE_NODE_TABLE: u32 = 0x011f_91c8;
 /// The `Main` object's members: the world accumulator `NiPointer` (+0x88), the rendering-menu
 /// byte (+0x9c).
-const MAIN_WORLD_ACCUM: u32 = 0x88;
+pub(super) const MAIN_WORLD_ACCUM: u32 = 0x88;
 const MAIN_RENDERING_MENU: u32 = 0x9c;
 /// The rendering system (`01200088`) and its stage calls.
 const MT_SYSTEM: u32 = 0x0120_0088;
@@ -47,11 +47,11 @@ fn setting_byte(e: &Engine, setting: u32) -> u8 {
 
 /// Flag 1 of a node's flags (`00456610`) and its set (`00450f90`).
 #[inline(always)]
-fn flag(e: &Engine, node: u32) -> u8 {
+pub(super) fn flag(e: &Engine, node: u32) -> u8 {
     u8::from(e.mem.u32(node.wrapping_add(0x30)) & 1 != 0)
 }
 #[inline(always)]
-fn set_flag(e: &mut Engine, node: u32, on: u8) {
+pub(super) fn set_flag(e: &mut Engine, node: u32, on: u8) {
     let at = node.wrapping_add(0x30);
     let flags = e.mem.u32(at);
     e.mem
@@ -60,11 +60,11 @@ fn set_flag(e: &mut Engine, node: u32, on: u8) {
 
 /// The root (`0045c670`) and an object's child at +0xac (`006629f0`).
 #[inline(always)]
-fn root(e: &Engine) -> u32 {
+pub(super) fn root(e: &Engine) -> u32 {
     e.mem.u32(ROOT)
 }
 #[inline(always)]
-fn child(e: &Engine, object: u32) -> u32 {
+pub(super) fn child(e: &Engine, object: u32) -> u32 {
     e.mem.u32(object.wrapping_add(0xac))
 }
 

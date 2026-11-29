@@ -28,6 +28,7 @@ use engine_core::{entry, AbiFn};
 
 pub mod frame;
 pub mod lists;
+pub mod pass;
 pub mod shadows;
 pub mod world;
 
@@ -61,5 +62,20 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00b5_cde0, lists::sort_shadow_lights(Ptr, u32)),
         entry!(0x00b5_b060, lists::drop_lit_shadow_maps(Ptr)),
         entry!(0x00b5_c3c0, lists::drop_shadow_maps(Ptr)),
+        // The world pass and the `Main` object's getters and setters around it.
+        entry!(0x0087_3200, pass::world_pass(Ptr, u32, u32, u8, u8)),
+        entry!(0x0087_44a0, pass::camera_motion(u32)),
+        entry!(0x0087_4460, pass::set_operations(Ptr, u32)),
+        entry!(0x0087_4480, pass::word_fc(Ptr) -> u32),
+        entry!(0x0087_4650, pass::byte_1dc(Ptr) -> u8),
+        entry!(0x0087_4670, pass::compound_frustum(Ptr) -> Ptr),
+        entry!(0x0087_4690, pass::held_7840() -> u32),
+        entry!(0x0087_46a0, pass::held_7810() -> u32),
+        entry!(0x0087_46b0, pass::held_781c() -> u32),
+        entry!(0x0087_46c0, pass::clear_f0f0()),
+        entry!(0x0087_1220, pass::group_active(Ptr) -> bool),
+        entry!(0x0087_1260, pass::held_7810_set() -> bool),
+        entry!(0x0087_2dd0, pass::set_fc3_fc4(u8, u8)),
+        entry!(0x0087_2df0, pass::set_fc5(u8)),
     ]
 }
