@@ -11778,15 +11778,18 @@ pub(crate) mod tests {
     // ---- A section's calls taken at the device entry (`engine_core::real_threads`) ------------
 
     /// One engine's run of [`entry_run`]: each call's answer (a read's word after it), the stream's
-    /// commands, the model after the section, and how many calls the device entry took.
-    type EntryRun = (Vec<u32>, Vec<Vec<u8>>, Vec<u32>, u64);
+    /// commands, the model after the section, how many calls the device entry took, and how many of
+    /// those it wrote straight into the section.
+    type EntryRun = (Vec<u32>, Vec<Vec<u8>>, Vec<u32>, u64, u64);
 
     /// A world of [`native_world`] with real threads, its half holding the device lock as in play,
     /// through `steps` generated calls (seed `seed`) inside a section, made as the typed draw code
-    /// makes them (the writer's functions and `device_vcall`): every slot a section takes, refused
-    /// ones among them, a clip plane (no section takes it: a boundary) and a render state read
-    /// between; the device entry's taking of them on or off (`entry`), and its direct writes into the
-    /// section (`direct`).
+    /// makes them (the device functions of `engine_core::real_threads`, and on a coin flip the same
+    /// call through `device_vcall` with its words): every slot a section takes, refused ones among
+    /// them, a clip plane (no section takes it: a boundary) and a render state read between; then
+    /// each kind of binding letting go for good of an object the program released while bound. The
+    /// device entry's taking of them on or off (`entry`), and its direct writes into the section
+    /// (`direct`).
     fn entry_run(entry: bool, direct: bool, seed: u64, steps: u32) -> EntryRun {
         use engine_core::real_threads as rt;
         let mut w = native_world();
@@ -11802,7 +11805,6 @@ pub(crate) mod tests {
         rt::force_direct_for_tests();
         engine_core::native_draw::entry_for_tests(entry);
         engine_core::native_draw::direct_for_tests(direct);
-        let direct_before = rt::native_direct_calls();
         native_drain(&w.log);
         let before = rt::native_entry_calls();
         let stack = w.e.call_stack.len();
@@ -11823,47 +11825,96 @@ pub(crate) mod tests {
         for _ in 0..steps {
             let e = &mut w.e;
             let v = [0, 1, 2, 0x3f80_0000][next(4) as usize];
+            // The same call through `device_vcall` with its words (the entry's arms by slot).
+            let words = next(2) == 0;
             let ret = match next(19) {
-                0 => rt::device_set_render_state(e, dev, next(210), v),
-                1 => rt::device_set_stage_state(e, dev, next(10), 1 + next(32), v),
+                0 => {
+                    let state = next(210);
+                    if words {
+                        rt::device_vcall(e, dev, 0xe4, &[state, v])
+                    } else {
+                        rt::device_set_render_state(e, dev, state, v)
+                    }
+                }
+                1 => {
+                    let (stage, kind) = (next(10), 1 + next(32));
+                    if words {
+                        rt::device_vcall(e, dev, 0x10c, &[stage, kind, v])
+                    } else {
+                        rt::device_set_stage_state(e, dev, stage, kind, v)
+                    }
+                }
                 2 => {
                     let sampler = [0, 1, 15, 16, 256][next(5) as usize];
-                    rt::device_set_sampler_state(e, dev, sampler, 1 + next(13), v)
+                    let kind = 1 + next(13);
+                    if words {
+                        rt::device_vcall(e, dev, 0x114, &[sampler, kind, v])
+                    } else {
+                        rt::device_set_sampler_state(e, dev, sampler, kind, v)
+                    }
                 }
                 3 => {
                     let t = [0, textures[next(6) as usize]][usize::from(next(8) != 0)];
-                    rt::device_set_texture(e, dev, [0, 1, 16][next(3) as usize], t)
+                    let sampler = [0, 1, 16][next(3) as usize];
+                    if words {
+                        rt::device_vcall(e, dev, 0x104, &[sampler, t])
+                    } else {
+                        rt::device_set_texture(e, dev, sampler, t)
+                    }
                 }
                 4 => {
                     let b = [vertex[next(4) as usize], index[0]][usize::from(next(8) == 0)];
-                    rt::device_set_stream_source(e, dev, next(17), b, 4 * next(2), 16)
+                    let (stream, offset) = (next(17), 4 * next(2));
+                    if words {
+                        rt::device_vcall(e, dev, 0x190, &[stream, b, offset, 16])
+                    } else {
+                        rt::device_set_stream_source(e, dev, stream, b, offset, 16)
+                    }
                 }
-                5 => rt::device_draw_primitive(e, dev, 1 + next(6), next(4), 1 + next(3)),
-                6 => rt::device_draw_indexed_primitive(e, dev, 2 + next(5), 0, 0, 4, next(3), 1),
+                5 => {
+                    let (kind, start, count) = (1 + next(6), next(4), 1 + next(3));
+                    if words {
+                        rt::device_vcall(e, dev, 0x144, &[kind, start, count])
+                    } else {
+                        rt::device_draw_primitive(e, dev, kind, start, count)
+                    }
+                }
+                6 => {
+                    let (kind, start) = (2 + next(5), next(3));
+                    if words {
+                        rt::device_vcall(e, dev, 0x148, &[kind, 0, 0, 4, start, 1])
+                    } else {
+                        rt::device_draw_indexed_primitive(e, dev, kind, 0, 0, 4, start, 1)
+                    }
+                }
                 7 => {
                     let slot = [0x178, 0x1b4, 0x180, 0x188, 0x1bc, 0x1c4][next(6) as usize];
-                    rt::device_set_constants(
-                        e,
-                        dev,
-                        slot,
-                        next(260),
-                        data + 16 * next(8),
-                        1 + next(4),
-                    )
+                    let (start, at, count) = (next(260), data + 16 * next(8), 1 + next(4));
+                    if words {
+                        rt::device_vcall(e, dev, slot, &[start, at, count])
+                    } else {
+                        rt::device_set_constants(e, dev, slot, start, at, count)
+                    }
                 }
-                8 => {
-                    let s = [0, shaders[0].1, shaders[1].1, shaders[2].1][next(4) as usize];
-                    rt::device_vcall(e, dev, 0x170, &[s])
-                }
-                9 => {
-                    let s = [0, shaders[2].1, shaders[3].1, shaders[0].1][next(4) as usize];
-                    rt::device_vcall(e, dev, 0x1ac, &[s])
-                }
-                10 => rt::device_vcall(e, dev, 0x15c, &[decls[next(2) as usize]]),
-                11 => rt::device_vcall(e, dev, 0x164, &[[0x142, 0x102][next(2) as usize]]),
-                12 => {
-                    let b = [index[0], index[1], vertex[0]][next(3) as usize];
-                    rt::device_vcall(e, dev, 0x1a0, &[b])
+                8..=12 => {
+                    let (slot, object) = match next(5) {
+                        0 => (
+                            0x170,
+                            [0, shaders[0].1, shaders[1].1, shaders[2].1][next(4) as usize],
+                        ),
+                        1 => (
+                            0x1ac,
+                            [0, shaders[2].1, shaders[3].1, shaders[0].1][next(4) as usize],
+                        ),
+                        2 => (0x15c, decls[next(2) as usize]),
+                        3 => (0x164, [0x142, 0x102][next(2) as usize]),
+                        _ => (0x1a0, [index[0], index[1], vertex[0]][next(3) as usize]),
+                    };
+                    if words {
+                        rt::device_vcall(e, dev, slot, &[object])
+                    } else {
+                        rt::device_set_binding(e, dev, slot, object)
+                    }
                 }
                 13 => {
                     let size = [1, 2, 100_000][next(3) as usize];
@@ -11880,7 +11931,12 @@ pub(crate) mod tests {
                 }
                 15 => {
                     let kind = [2, 3, 256, 0][next(4) as usize];
-                    rt::device_vcall(e, dev, 0xb0, &[kind, data + 16 * next(8)])
+                    let matrix = [data + 16 * next(8), 0][usize::from(next(8) == 0)];
+                    if words {
+                        rt::device_vcall(e, dev, 0xb0, &[kind, matrix])
+                    } else {
+                        rt::device_set_transform(e, dev, kind, matrix)
+                    }
                 }
                 16 => {
                     // A draw from memory leaves stream 0 empty: bound again after it (a draw
@@ -11902,6 +11958,43 @@ pub(crate) mod tests {
             };
             answers.push(ret.u32());
         }
+        // Each kind of binding lets go for good of an object the program released while it was
+        // bound there alone: its end (and the boundary that makes) goes the layer's function's way.
+        // A taken render state between the release (a boundary) and the unbinding loads the
+        // section again, so the unbinding finds it loaded.
+        let e = &mut w.e;
+        for sampler in [1, 16] {
+            answers.push(rt::device_set_texture(e, dev, sampler, 0).u32());
+        }
+        for stream in 1..16 {
+            answers.push(rt::device_set_stream_source(e, dev, stream, 0, 0, 0).u32());
+        }
+        let ends: [(u32, u32, u32, u32); 6] = [
+            (0x104, 0, textures[5], textures[0]),
+            (0x190, 0, vertex[3], vertex[0]),
+            (0x1a0, 0, index[1], index[0]),
+            (0x170, 0, shaders[1].1, shaders[0].1),
+            (0x1ac, 0, shaders[3].1, shaders[2].1),
+            (0x15c, 0, decls[1], decls[0]),
+        ];
+        for (slot, at, object, then) in ends {
+            let bind = |e: &mut Engine, object: u32| match slot {
+                0x104 => rt::device_set_texture(e, dev, at, object),
+                0x190 => rt::device_set_stream_source(e, dev, at, object, 0, 16),
+                _ => rt::device_set_binding(e, dev, slot, object),
+            };
+            answers.push(bind(e, object).u32());
+            answers.push(e.vcall(object, 8, &[]).u32());
+            answers.push(rt::device_set_render_state(e, dev, 7, slot).u32());
+            answers.push(bind(e, then).u32());
+            let o = &device_ref!(e).device_objects;
+            let lives = if slot == 0x104 {
+                o.textures.contains_key(&object)
+            } else {
+                o.resources.objects.contains_key(&object)
+            };
+            assert!(!lives, "{object:#x} ended (slot {slot:#x})");
+        }
         s.end(&mut w.e);
         rt::direct_end();
         // Every call taken at the entry left the lock's depth and the call stack as it found them.
@@ -11914,29 +12007,30 @@ pub(crate) mod tests {
             stack,
             "the call stack as before the half"
         );
-        let taken = rt::native_entry_calls() - before;
-        if cfg!(debug_assertions) {
-            let direct_writes = rt::native_direct_calls() - direct_before;
-            assert_eq!(
-                direct_writes > 200,
-                direct && entry,
-                "direct writes: {direct_writes}"
-            );
-        }
+        let direct_writes = {
+            let _device = rt::device_guard(&w.e);
+            super::native::direct_writes_for_tests(device_ref!(w.e))
+        };
+        let taken = rt::native_entry_calls() - before + direct_writes;
+        assert_eq!(
+            direct_writes > 200,
+            direct && entry,
+            "direct writes: {direct_writes}"
+        );
         engine_core::native_draw::entry_for_tests(true);
         engine_core::native_draw::direct_for_tests(true);
         let model = {
             let _device = rt::device_guard(&w.e);
             native_model(&mut w.e, dev)
         };
-        (answers, native_drain(&w.log), model, taken)
+        (answers, native_drain(&w.log), model, taken, direct_writes)
     }
 
     /// With real threads and the half holding the device lock, a section's calls taken at the
     /// device entry answer, send and leave the model exactly as the same calls through the layer's
     /// functions: over generated calls of every slot a section takes (refused ones, boundaries and
-    /// reads between), the same answers, the same commands byte for byte and the same model; and the
-    /// same again with the direct writes into the section (PR 1.2) on.
+    /// reads between, objects ending), the same answers, the same commands byte for byte and the
+    /// same model; and the same again with the direct writes into the section (PR 1.2) on.
     #[test]
     fn a_section_takes_calls_at_the_device_entry_as_the_layer_does() {
         for seed in [3, 0x9e37_79b9_7f4a_7c15, 0x00c0_ffee] {
@@ -11944,6 +12038,13 @@ pub(crate) mod tests {
             let entry = entry_run(true, false, seed, 1500);
             let direct = entry_run(true, true, seed, 1500);
             assert_eq!(direct.3, entry.3, "taken at the entry, seed {seed:#x}");
+            // The rest: refusals, and the calls after a boundary or a fallback (a load due).
+            assert!(
+                direct.4 * 5 > direct.3 * 2,
+                "taken calls written straight in: {} of {}",
+                direct.4,
+                direct.3
+            );
             assert_eq!(
                 direct.0, usual.0,
                 "answers with the direct writes, seed {seed:#x}"
@@ -11971,8 +12072,10 @@ pub(crate) mod tests {
     /// A slot that a mod's function is registered over, or whose vtable word a mod replaced, goes
     /// the usual way inside a section too, with the device entry's taking and its direct writes on:
     /// the entry takes only the layer's own functions (the writer's and [`native_own`]'s), so the
-    /// mod's function answers. Each of the writer's nine call paths, `device_vcall`, and a replaced
-    /// word; also once this thread has seen the registrations.
+    /// mod's function answers. A slot written straight in under the current registrations whose
+    /// vtable word is then replaced with no registration between (the word is compared at every
+    /// call); then each of the typed draw code's device functions and `device_vcall` over
+    /// registered slots and a replaced word, also once this thread has seen the registrations.
     fn entry_leaves_a_slot_registered_over() {
         use engine_core::real_threads as rt;
         fn mods(_: &mut Engine, _: &[u32]) -> crate::Ret {
@@ -11987,6 +12090,11 @@ pub(crate) mod tests {
         let data = w.e.mem.alloc(64);
         let vtable = w.e.mem.u32(dev);
         let slot_at = |e: &Engine, slot: u32| e.mem.u32(vtable.wrapping_add(slot));
+        let direct = |e: &Engine| {
+            let _device = rt::device_guard(e);
+            super::native::direct_writes_for_tests(device_ref!(e))
+        };
+        let taken = |e: &Engine| rt::native_entry_calls() + direct(e);
         native_drain(&w.log);
         assert!(rt::direct_begin(&w.e));
         let s = Section::open(&mut w.e);
@@ -11996,36 +12104,60 @@ pub(crate) mod tests {
             rt::device_vcall(&mut w.e, dev, 0x164, &[0x102]).u32(),
             D3D_OK
         );
-        let before = rt::native_entry_calls();
+        let before = taken(&w.e);
         assert_eq!(
             rt::device_vcall(&mut w.e, dev, 0x164, &[0x142]).u32(),
             D3D_OK
         );
+        assert_eq!(taken(&w.e), before + 1, "a slot still the layer's is taken");
+        // A mod's function registered elsewhere, and seen: then SetRenderState written straight in
+        // under the new registrations.
+        let elsewhere = 0x7e0e_0000;
+        w.e.register(elsewhere, mods);
         assert_eq!(
-            rt::native_entry_calls(),
-            before + 1,
-            "a slot still the layer's is taken"
+            rt::device_vcall(&mut w.e, dev, 0x164, &[0x102]).u32(),
+            D3D_OK
         );
-        // SetRenderState written straight into the section before the mods come (their registration
-        // must make the entry look its slot up again).
+        let d0 = direct(&w.e);
         assert_eq!(
             rt::device_set_render_state(&mut w.e, dev, 7, 0).u32(),
             D3D_OK
         );
-        assert_eq!(rt::native_entry_calls(), before + 2, "SetRenderState taken");
-        // A replaced vtable word: SetFVF's word now names a mod's function elsewhere.
-        let elsewhere = 0x7e0e_0000;
-        w.e.register(elsewhere, mods);
+        assert_eq!(direct(&w.e), d0 + 1, "SetRenderState written straight in");
+        // That slot's vtable word replaced with no registration between: the mod's function answers.
+        let word = slot_at(&w.e, 0xe4);
+        w.e.mem.set_u32(vtable.wrapping_add(0xe4), elsewhere);
+        let t0 = taken(&w.e);
+        assert_eq!(
+            rt::device_set_render_state(&mut w.e, dev, 7, 1).u32(),
+            0x1234,
+            "a replaced word"
+        );
+        assert_eq!(
+            rt::device_vcall(&mut w.e, dev, 0xe4, &[7, 1]).u32(),
+            0x1234,
+            "a replaced word (by its words)"
+        );
+        assert_eq!(taken(&w.e), t0, "a replaced word is not taken");
+        w.e.mem.set_u32(vtable.wrapping_add(0xe4), word);
+        // SetFVF's word replaced, and a mod's function registered over the other slots the typed
+        // draw code's device functions call.
         w.e.mem.set_u32(vtable.wrapping_add(0x164), elsewhere);
-        // A mod's function registered over each of the writer's slots and SetVertexDeclaration's.
         let (tex, vb) = (w.textures[0], w.vertex[0]);
         for slot in [
-            0xe4, 0x104, 0x10c, 0x114, 0x144, 0x148, 0x178, 0x190, 0x1b4, 0x15c,
+            0xb0, 0xe4, 0x104, 0x10c, 0x114, 0x144, 0x148, 0x15c, 0x170, 0x178, 0x180, 0x190,
+            0x1a0, 0x1ac, 0x1b4,
         ] {
             let at = slot_at(&w.e, slot);
             w.e.register(at, mods);
         }
-        let decl = w.declarations[0];
+        let (decl, vs, ps, ib) = (
+            w.declarations[0],
+            w.shaders[0].1,
+            w.shaders[2].1,
+            w.index[0],
+        );
+        let t1 = taken(&w.e);
         for round in 0..2 {
             let e = &mut w.e;
             let answers = [
@@ -12040,16 +12172,22 @@ pub(crate) mod tests {
                 rt::device_set_stream_source(e, dev, 0, vb, 0, 16),
                 rt::device_set_pixel_constants(e, dev, 0, data, 1),
                 rt::device_vcall(e, dev, 0x15c, &[decl]),
+                rt::device_set_binding(e, dev, 0x15c, decl),
+                rt::device_set_binding(e, dev, 0x170, vs),
+                rt::device_set_binding(e, dev, 0x1ac, ps),
+                rt::device_set_binding(e, dev, 0x1a0, ib),
+                rt::device_set_transform(e, dev, 256, data),
+                rt::device_set_constants(e, dev, 0x180, 0, data, 1),
             ]
             .map(|r| r.u32());
             assert_eq!(
-                answers, [0x1234; 11],
+                answers, [0x1234; 17],
                 "the mods' functions answer (round {round})"
             );
         }
         assert_eq!(
-            rt::native_entry_calls(),
-            before + 2,
+            taken(&w.e),
+            t1,
             "nothing a mod replaced or registered over is taken"
         );
         s.end(&mut w.e);
@@ -12063,7 +12201,9 @@ pub(crate) mod tests {
     /// states, the stream, the indices, the declaration, the draw): the usual way without a section
     /// (the model, and the commands into a threaded stream to a backend that does nothing); a
     /// section reached through the layer's functions (the device entry's taking off: PR 1.1 as first
-    /// built); a section taken at the device entry; and the recording context's stores alone.
+    /// built); a section taken at the device entry through the layer's functions (direct writes
+    /// off); the same with the direct writes on (PR 1.2: every call here written straight in); and
+    /// the recording context's stores alone.
     /// `cargo test --release -p engine-platform --lib cost_of_native_section_calls -- --ignored --nocapture`
     #[test]
     #[ignore]
@@ -12123,8 +12263,8 @@ pub(crate) mod tests {
             let s = section.then(|| Section::open(e));
             for i in 0..DRAWS {
                 let n = i as u32;
-                rt::device_vcall(e, dev, 0x170, &[vs[i % 2]]);
-                rt::device_vcall(e, dev, 0x1ac, &[ps[i % 2]]);
+                rt::device_set_binding(e, dev, 0x170, vs[i % 2]);
+                rt::device_set_binding(e, dev, 0x1ac, ps[i % 2]);
                 rt::device_set_vertex_constants(e, dev, 0, data + 16 * (n % 8), 8);
                 rt::device_set_vertex_constants(e, dev, 8, data, 4);
                 rt::device_set_pixel_constants(e, dev, 0, data + 16 * (n % 5), 4);
@@ -12136,8 +12276,8 @@ pub(crate) mod tests {
                 rt::device_set_sampler_state(e, dev, 0, 5, 1 + (n & 1));
                 rt::device_set_sampler_state(e, dev, 1, 6, 2);
                 rt::device_set_stream_source(e, dev, 0, vb[i % 4], 0, 16);
-                rt::device_vcall(e, dev, 0x1a0, &[ib[i % 2]]);
-                rt::device_vcall(e, dev, 0x15c, &[decl[i % 2]]);
+                rt::device_set_binding(e, dev, 0x1a0, ib[i % 2]);
+                rt::device_set_binding(e, dev, 0x15c, decl[i % 2]);
                 rt::device_draw_indexed_primitive(e, dev, 4, 0, 0, 4, 0, 1);
             }
             if let Some(s) = s {

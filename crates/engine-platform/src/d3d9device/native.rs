@@ -34,7 +34,18 @@ pub(super) static HOOKS: engine_core::native_draw::Hooks = engine_core::native_d
     close,
     own: super::native_own,
     entry: super::native_entry,
-    direct,
+    direct: engine_core::native_draw::Direct {
+        render_state: direct_render_state,
+        stage_state: direct_stage_state,
+        sampler_state: direct_sampler_state,
+        texture: direct_texture,
+        stream_source: direct_stream_source,
+        binding: direct_binding,
+        constants: direct_constants,
+        draw: direct_draw,
+        draw_indexed: direct_draw_indexed,
+        transform: direct_transform,
+    },
 };
 
 /// Halves between two lines of the log.
@@ -56,8 +67,12 @@ pub(crate) struct Section {
     boundaries: [u64; 2],
     fallbacks: u64,
     chunks: u64,
-    /// This thread's count of calls taken at the device entry at the last report (the log).
+    /// This thread's count of calls made through the layer's functions at the device entry at the
+    /// last report (the log).
     entry_seen: u64,
+    /// Calls written straight in from the device entry since the last report ([`direct_render_state`]
+    /// and its kin; the log).
+    direct: u64,
 }
 
 impl std::fmt::Debug for Section {
@@ -82,6 +97,7 @@ impl Section {
             fallbacks: 0,
             chunks: 0,
             entry_seen: 0,
+            direct: 0,
         }
     }
 }
@@ -174,7 +190,7 @@ fn report(n: &mut Section) {
     // The halves run on the thread that reports (the drawing thread is off with sections).
     let entry = engine_core::real_threads::native_entry_calls();
     eprintln!(
-        "NV_NATIVE_DRAW: {} halves: {:.0} draws a half, {:.1} KB of packets a half ({:.1} chunks), boundaries {:.2} a half on this thread and {:.2} from others, {} calls the old way, {:.0} register sets a half left out as repeats, {:.0} calls a half taken at the device entry (real threads; this thread)",
+        "NV_NATIVE_DRAW: {} halves: {:.0} draws a half, {:.1} KB of packets a half ({:.1} chunks), boundaries {:.2} a half on this thread and {:.2} from others, {} calls the old way, {:.0} register sets a half left out as repeats, {:.0} calls a half taken at the device entry (real threads; this thread), {:.0} of them written straight in",
         n.halves,
         n.rec.draws as f64 / halves,
         n.rec.words as f64 * 4.0 / 1024.0 / halves,
@@ -183,8 +199,10 @@ fn report(n: &mut Section) {
         n.boundaries[1] as f64 / halves,
         n.fallbacks,
         n.rec.repeats as f64 / halves,
-        (entry - n.entry_seen) as f64 / halves,
+        (entry - n.entry_seen + n.direct) as f64 / halves,
+        n.direct as f64 / halves,
     );
+    n.direct = 0;
     n.rec.draws = 0;
     n.rec.repeats = 0;
     n.rec.words = 0;
@@ -242,6 +260,17 @@ fn hand_over(state: &mut DeviceState, count: bool) {
 pub(super) fn counts_for_tests(state: &DeviceState) -> Option<(u8, [u64; 2], u64, u64, u64)> {
     let n = state.device_objects.native.as_deref()?;
     Some((n.reload, n.boundaries, n.fallbacks, n.chunks, n.rec.draws))
+}
+
+/// Tests: the calls written straight into the device's section from the device entry (0 without a
+/// section).
+#[cfg(test)]
+pub(super) fn direct_writes_for_tests(state: &DeviceState) -> u64 {
+    state
+        .device_objects
+        .native
+        .as_deref()
+        .map_or(0, |n| n.direct)
 }
 
 // ---- The model's tables ----------------------------------------------------------------------
@@ -660,19 +689,31 @@ fn put_constants(
     });
 }
 
-/// `engine_core::native_draw::Hooks::direct` (DESIGN F, PR 1.2): a call of `slot` with the words
-/// `a` stored into this thread's section of `this` when its taking function above would store it
-/// with nothing else to do first: the section of `this` open and loaded, and the call one that
-/// function stores as it is (render, stage and sampler states, the six constant kinds, the two
-/// draws from buffers). The same stores and the same answer as that function; `None`, with
-/// nothing done, for anything else (a load due, a refusal, a wrong argument's answer, another
-/// slot): the call then goes to that function, which does it all. Each condition is the taking
-/// function's own; `a_section_takes_calls_at_the_device_entry_as_the_layer_does` runs the same
-/// calls with these writes on and off.
-pub(super) fn direct(e: &mut Engine, this: u32, slot: u32, a: &[u32]) -> Option<u32> {
-    let held = crate::device_held(e);
-    let mem = &e.mem;
-    let o = &mut crate::device_raw(&mut e.device, held).device_objects;
+// ---- The direct writes (DESIGN F, PR 1.2) ----------------------------------------------------
+//
+// `engine_core::native_draw::Direct`: the typed draw code's calls written straight into this
+// thread's section of `this` from the device entry, with no device call around them, when the
+// taking function above would store the call with nothing else to do first. Each checks the
+// taking function's own conditions, all of them before any store, and declines (false, nothing
+// done) wherever that function would do anything else: no section of `this` open, a load due, a
+// refusal (`D3DERR_INVALIDCALL`), a call it sends the old way, an object let go of for good (its
+// end goes the taking function's way, with the boundary that end makes). Otherwise the same
+// stores and counts in the same order, answering true (`D3D_OK`, as the taking function).
+// `a_section_takes_calls_at_the_device_entry_as_the_layer_does` runs the same calls with these
+// writes on and off and compares answers, commands and the model.
+
+/// The section of `this` for a direct write, open and loaded (no load due), with the objects a
+/// binding counts; `None` otherwise. Reached with no note to the recorder (the core writes
+/// straight in only while nothing watches this thread's device calls).
+struct Loaded<'a> {
+    n: &'a mut Section,
+    textures: &'a mut engine_core::AddrMap<u32, super::Texture>,
+    objects: &'a mut engine_core::AddrMap<u32, res::Object>,
+}
+
+#[inline(always)]
+fn loaded(device: &mut crate::DeviceRef, held: bool, this: u32) -> Option<Loaded<'_>> {
+    let o = &mut crate::device_unnoted(device, held).device_objects;
     if !o.native_open {
         return None;
     }
@@ -680,53 +721,273 @@ pub(super) fn direct(e: &mut Engine, this: u32, slot: u32, a: &[u32]) -> Option<
         .native
         .as_deref_mut()
         .filter(|n| n.device == this && n.reload == 0)?;
-    match (slot, a) {
-        (0xe4, &[state, value]) if state < 256 => n.rec.set_render_state(state as usize, value),
-        (0x10c, &[stage, kind, value]) if stage < 8 && stage_index(stage, kind).is_some() => {
-            n.rec.set_stage_state(stage as usize, kind as usize, value)
-        }
-        (0x114, &[sampler, kind, value]) if is_sampler(sampler) => {
-            // `sampler_index` only for a sampler `is_sampler` names (as the taking function asks).
-            let (Some(s), Some(_)) = (slot_of(sampler), sampler_index(sampler, kind)) else {
-                return None;
-            };
-            n.rec.set_sampler_state(s, kind as usize, value);
-        }
-        (0x178 | 0x180 | 0x188 | 0x1b4 | 0x1bc | 0x1c4, &[start, data, count]) => {
-            let kind = match slot {
-                0x178 => 0,
-                0x180 => 1,
-                0x188 => 2,
-                0x1b4 => 3,
-                0x1bc => 4,
-                _ => 5,
-            };
-            let words = if kind % 3 == 2 { count } else { 4 * count };
-            if data == 0
-                || u64::from(start) + u64::from(count) > u64::from(res::registers(kind))
-                || count == 0
-                || !mapped(mem, data, 4 * u64::from(words))
-            {
-                return None;
-            }
-            put_constants(&mut n.rec, mem, kind, start, count, words, data);
-        }
-        (0x144, &[kind, start, count]) if drawable(n, kind) => n.rec.draw(kind, start, count),
-        (0x148, &[kind, base_vertex, min_index, vertices, start_index, count])
-            if drawable(n, kind) && n.rec.indices() != 0 && kind != 1 =>
-        {
-            n.rec.draw_indexed(
-                kind,
-                base_vertex as i32,
-                min_index,
-                vertices,
-                start_index,
-                count,
-            )
-        }
-        _ => return None,
+    Some(Loaded {
+        n,
+        textures: &mut o.textures,
+        objects: &mut o.resources.objects,
+    })
+}
+
+/// [`loaded`] for an engine.
+macro_rules! loaded {
+    ($e:expr, $this:expr) => {{
+        let held = crate::device_held(&$e);
+        loaded(&mut $e.device, held, $this)
+    }};
+}
+
+/// [`render_state`] written straight in.
+fn direct_render_state(e: &mut Engine, this: u32, state: u32, value: u32) -> bool {
+    let Some(p) = loaded!(e, this) else {
+        return false;
+    };
+    if state >= 256 {
+        return false;
     }
-    Some(D3D_OK)
+    p.n.rec.set_render_state(state as usize, value);
+    p.n.direct += 1;
+    true
+}
+
+/// [`stage_state`] written straight in.
+fn direct_stage_state(e: &mut Engine, this: u32, stage: u32, kind: u32, value: u32) -> bool {
+    let Some(p) = loaded!(e, this) else {
+        return false;
+    };
+    if stage >= 8 || stage_index(stage, kind).is_none() {
+        return false;
+    }
+    p.n.rec
+        .set_stage_state(stage as usize, kind as usize, value);
+    p.n.direct += 1;
+    true
+}
+
+/// [`sampler_state`] written straight in.
+fn direct_sampler_state(e: &mut Engine, this: u32, sampler: u32, kind: u32, value: u32) -> bool {
+    let Some(p) = loaded!(e, this) else {
+        return false;
+    };
+    if !is_sampler(sampler) {
+        return false;
+    }
+    // `sampler_index` only for a sampler `is_sampler` names (as the taking function asks).
+    let (Some(slot), Some(_)) = (slot_of(sampler), sampler_index(sampler, kind)) else {
+        return false;
+    };
+    p.n.rec.set_sampler_state(slot, kind as usize, value);
+    p.n.direct += 1;
+    true
+}
+
+/// [`texture`] written straight in: the new texture counted, the old one let go of, unless that
+/// ends it (then the taking function's way).
+fn direct_texture(e: &mut Engine, this: u32, sampler: u32, texture: u32) -> bool {
+    let Some(p) = loaded!(e, this) else {
+        return false;
+    };
+    if !is_sampler(sampler) {
+        return false;
+    }
+    let Some(slot) = slot_of(sampler) else {
+        return false;
+    };
+    let old = p.n.rec.texture(slot);
+    if old != texture {
+        if texture != 0 && !p.textures.contains_key(&texture) {
+            return false;
+        }
+        if old != 0 {
+            let t = p
+                .textures
+                .get(&old)
+                .expect("an IDirect3DTexture9 of this layer");
+            if t.bound == 1 && t.references == 0 {
+                return false;
+            }
+        }
+        if texture != 0 {
+            p.textures.get_mut(&texture).expect("checked above").bound += 1;
+        }
+        p.n.rec.set_texture(slot, texture);
+        if old != 0 {
+            p.textures.get_mut(&old).expect("checked above").bound -= 1;
+        }
+    }
+    p.n.direct += 1;
+    true
+}
+
+/// Whether the bound object `old` ends when a binding lets go of it ([`unbind`]).
+#[inline]
+fn ends(objects: &engine_core::AddrMap<u32, res::Object>, old: u32) -> bool {
+    let o = objects.get(&old).expect("a bound object lives");
+    o.bound == 1 && o.references == 0
+}
+
+/// [`stream_source`] written straight in: the new buffer checked and counted, the old one let go
+/// of, unless that ends it.
+fn direct_stream_source(
+    e: &mut Engine,
+    this: u32,
+    stream: u32,
+    buffer: u32,
+    offset: u32,
+    stride: u32,
+) -> bool {
+    let Some(p) = loaded!(e, this) else {
+        return false;
+    };
+    if stream as usize >= STREAMS {
+        return false;
+    }
+    let old = p.n.rec.stream(stream as usize).0;
+    if old != buffer {
+        if res::checked(p.objects, buffer, res::VERTEX_BUFFER_CODE).is_err()
+            || (old != 0 && ends(p.objects, old))
+        {
+            return false;
+        }
+        if let Ok(Some(o)) = res::checked(p.objects, buffer, res::VERTEX_BUFFER_CODE) {
+            o.bound += 1;
+        }
+    }
+    p.n.rec.set_stream(stream as usize, buffer, offset, stride);
+    if old != buffer && old != 0 {
+        p.objects.get_mut(&old).expect("checked above").bound -= 1;
+    }
+    p.n.direct += 1;
+    true
+}
+
+/// [`bind`] (by slot: `SetVertexDeclaration` 0x15c, `SetVertexShader` 0x170, `SetIndices` 0x1a0,
+/// `SetPixelShader` 0x1ac) and [`fvf`] (0x164) written straight in: the new object checked and
+/// counted, the old one let go of, unless that ends it.
+fn direct_binding(e: &mut Engine, this: u32, slot: u32, object: u32) -> bool {
+    let Some(p) = loaded!(e, this) else {
+        return false;
+    };
+    let rec = &mut p.n.rec;
+    let (old, code) = match slot {
+        0x1a0 => (rec.indices(), res::INDEX_BUFFER_CODE),
+        0x15c => (rec.layout().0, res::DECLARATION_CODE),
+        0x170 => (rec.shader(false), res::VERTEX_SHADER_CODE),
+        0x1ac => (rec.shader(true), res::PIXEL_SHADER_CODE),
+        0x164 => {
+            rec.set_layout(true, object);
+            p.n.direct += 1;
+            return true;
+        }
+        _ => return false,
+    };
+    if old != object {
+        if res::checked(p.objects, object, code).is_err() || (old != 0 && ends(p.objects, old)) {
+            return false;
+        }
+        if let Ok(Some(o)) = res::checked(p.objects, object, code) {
+            o.bound += 1;
+        }
+    }
+    match slot {
+        0x1a0 => rec.set_indices(object),
+        // The declaration is the layout in force now, the same one set again too.
+        0x15c => rec.set_layout(false, object),
+        0x170 => rec.set_shader(false, object),
+        _ => rec.set_shader(true, object),
+    }
+    if old != object && old != 0 {
+        p.objects.get_mut(&old).expect("checked above").bound -= 1;
+    }
+    p.n.direct += 1;
+    true
+}
+
+/// [`constants`] written straight in (`kind` 0 to 5).
+fn direct_constants(
+    e: &mut Engine,
+    this: u32,
+    kind: u8,
+    start: u32,
+    data: u32,
+    count: u32,
+) -> bool {
+    let held = crate::device_held(e);
+    let mem = &e.mem;
+    let Some(p) = loaded(&mut e.device, held, this) else {
+        return false;
+    };
+    if data == 0
+        || count == 0
+        || u64::from(start) + u64::from(count) > u64::from(res::registers(kind))
+    {
+        return false;
+    }
+    let words = if kind % 3 == 2 { count } else { 4 * count };
+    if !mapped(mem, data, 4 * u64::from(words)) {
+        return false;
+    }
+    put_constants(&mut p.n.rec, mem, kind, start, count, words, data);
+    p.n.direct += 1;
+    true
+}
+
+/// [`draw`] written straight in.
+fn direct_draw(e: &mut Engine, this: u32, kind: u32, start: u32, count: u32) -> bool {
+    let Some(p) = loaded!(e, this) else {
+        return false;
+    };
+    if !drawable(p.n, kind) {
+        return false;
+    }
+    p.n.rec.draw(kind, start, count);
+    p.n.direct += 1;
+    true
+}
+
+/// [`draw_indexed`] written straight in.
+#[allow(clippy::too_many_arguments)]
+fn direct_draw_indexed(
+    e: &mut Engine,
+    this: u32,
+    kind: u32,
+    base_vertex: u32,
+    min_index: u32,
+    vertices: u32,
+    start_index: u32,
+    count: u32,
+) -> bool {
+    let Some(p) = loaded!(e, this) else {
+        return false;
+    };
+    if !drawable(p.n, kind) || p.n.rec.indices() == 0 || kind == 1 {
+        return false;
+    }
+    p.n.rec.draw_indexed(
+        kind,
+        base_vertex as i32,
+        min_index,
+        vertices,
+        start_index,
+        count,
+    );
+    p.n.direct += 1;
+    true
+}
+
+/// [`transform`] written straight in.
+fn direct_transform(e: &mut Engine, this: u32, state: u32, matrix: u32) -> bool {
+    let held = crate::device_held(e);
+    let mem = &e.mem;
+    let Some(p) = loaded(&mut e.device, held, this) else {
+        return false;
+    };
+    if matrix == 0 || !is_transform(state) {
+        return false;
+    }
+    let m: [u32; 16] = std::array::from_fn(|i| mem.u32(matrix + 4 * i as u32));
+    p.n.rec.set_transform(state, m);
+    p.n.direct += 1;
+    true
 }
 
 /// What every draw needs (the model's `draw_checks`): a scene, a known primitive type, a

@@ -35,8 +35,6 @@ const BUILD_MATRIX: u32 = 0x00e7_df90;
 /// The texture manager (renderer +0x8c4) and its lookup (slot 0xc, [`texture_data`]).
 const SLOT_TEXTURE_LOOKUP: u32 = 0xc;
 const TEXTURE_DATA: u32 = 0x00e9_0b10;
-/// Device slot (`IDirect3DDevice9`): `SetTransform` (`SetSamplerState` goes through the writer).
-const DEVICE_SET_TRANSFORM: u32 = 0xb0;
 /// The renderer's flags (slot 0xa0).
 const SLOT_RENDERER_FLAGS: u32 = 0xa0;
 /// The texture's renderer lock (`011f4748` + 0x180) with `EnterCriticalSection` and
@@ -195,12 +193,7 @@ pub fn apply(e: &mut Engine, this: Ptr<TextureStage>) {
 /// `SetTransform(stage + 0x10, matrix)` on the device (`D3DTS_TEXTURE0` + stage).
 fn set_transform(e: &mut Engine, stage: u32, matrix: u32) {
     let device = e.global::<u32>(DEVICE);
-    engine_core::real_threads::device_vcall(
-        e,
-        device,
-        DEVICE_SET_TRANSFORM,
-        &args![stage.wrapping_add(0x10), matrix],
-    );
+    engine_core::real_threads::device_set_transform(e, device, stage.wrapping_add(0x10), matrix);
 }
 
 // Typed from 00e7e940
