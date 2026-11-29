@@ -54,6 +54,7 @@ pub mod obstacle;
 pub mod point;
 pub mod pov;
 pub mod request;
+pub mod pov_search;
 pub mod search;
 pub mod smoother_pov;
 pub mod search_variants;
@@ -382,5 +383,16 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006a_a710, search_variants::los_dtor_body(Ptr)),
         entry!(0x006a_a6e0, search_variants::los_scalar_deleting_dtor(Ptr, u32) -> Ptr),
         entry!(0x006a_9560, search_variants::allow_incomplete_path(Ptr) -> u8),
+        // The POV search's small members.
+        entry!(0x0069_ef40, pov_search::low_14(Ptr) -> u32),
+        entry!(0x0069_ef60, pov_search::top_2(Ptr) -> u32),
+        entry!(0x0069_f900, pov_search::wrapping_add(Ptr, u32, u32) -> u32),
+        entry!(0x006a_1490, pov_search::element_24(Ptr, u32) -> u32),
+        entry!(0x006a_1400, pov_search::element_24_forward(Ptr, u32) -> u32),
+        entry!(0x006a_1420, pov_search::first_triangle(Ptr) -> u32),
+        entry!(0x006a_1f70, pov_search::scrap_init(Ptr) -> Ptr),
+        entry!(0x006a_28b0, pov_search::byte_span(Ptr, u32, u32) -> u32),
+        entry!(0x006a_2580, pov_search::node_array_dtor(Ptr)),
+        entry!(0x006a_2900, pov_search::vert_handle_array_dtor(Ptr)),
     ]
 }
