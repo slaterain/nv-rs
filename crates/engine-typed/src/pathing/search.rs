@@ -7,7 +7,7 @@ use super::layout::{
 };
 use super::location;
 use super::point::{length_xy_squared, subtract};
-use super::{double_global, float_global, low_word, real, FAMILY};
+use super::{double_global, float_global, low_word, navmesh, real, FAMILY};
 use crate::culling::layout::NiPoint3;
 use crate::dispatch;
 use crate::native::{float_precision, Real};
@@ -94,6 +94,42 @@ const CONSTRUCT_INDICES: u32 = 0x005e_f650;
 const COPY_BLOCK: u32 = 0x0042_f5d0;
 const ALLOCATE: u32 = 0x0040_1000;
 const FREE: u32 = 0x0040_1030;
+/// The triangle array's destructor body (`0069cd40`).
+const TRIANGLE_ARRAY_DESTRUCT: u32 = 0x0069_cd40;
+/// The pathing-location array's destructor body (`006abfc0`).
+const LOCATION_ARRAY_DESTRUCT: u32 = 0x006a_bfc0;
+/// `BSTaskletData`'s vtable (`0106c814`) and `BSWin32TaskletData`'s (`0106c800`).
+const TASKLET_DATA_VTABLE: u32 = 0x0106_c814;
+const WIN32_TASKLET_DATA_VTABLE: u32 = 0x0106_c800;
+/// The tasklet data's member constructor (`0044dee0`).
+const TASKLET_MEMBER_CTOR: u32 = 0x0044_dee0;
+/// The thread data (`00c85750`) and its heap's allocate (`005e0ad0`).
+const THREAD_DATA: u32 = 0x00c8_5750;
+const HEAP_ALLOCATE: u32 = 0x005e_0ad0;
+/// A cache object's vtable (`0106d4bc`) and its base constructor (`004968b0`).
+const CACHE_VTABLE: u32 = 0x0106_d4bc;
+const CACHE_BASE_CTOR: u32 = 0x0049_68b0;
+/// `memmove` (`00ec7230`).
+const MEMMOVE: u32 = 0x00ec_7230;
+/// The member constructor run on `this + 8` by `006a68d0` (`0045cec0`).
+const MEMBER_8_CTOR: u32 = 0x0045_cec0;
+/// `00414430`, constructing four floats at a fresh element.
+const FOUR_FLOATS_CTOR: u32 = 0x0041_4430;
+/// The next capacity (`009a3910`) and the resize (`009f6540`) of `006f31f0`'s push.
+const NEXT_CAPACITY: u32 = 0x009a_3910;
+const RESIZE: u32 = 0x009f_6540;
+/// The 0x28-byte element destructor of `006ac010` (`004ff7e0`).
+const ELEMENT_28_DESTRUCT: u32 = 0x004f_f7e0;
+/// `NavMeshSearchSLPoint`'s vtable (`0106b96c`) and its base constructor (`006a6a40`); the location
+/// member's constructor (`006dcbb0`) is `location::new`.
+const SL_POINT_SEARCH_VTABLE: u32 = 0x0106_b96c;
+const SEARCH_BASE_CTOR: u32 = 0x006a_6a40;
+/// The pathing LOS map's vtable (`0106cf5c`), its ref-object base (`004968b0`), map constructor
+/// (`006e2080`) and array constructor (`0042f800`).
+const LOS_MAP_VTABLE: u32 = 0x0106_cf5c;
+const REF_OBJECT_CTOR: u32 = 0x0049_68b0;
+const MAP_CTOR: u32 = 0x006e_2080;
+const ARRAY_CTOR: u32 = 0x0042_f800;
 const ARRAY_CLEAR: u32 = 0x0084_54f0;
 const EDGE_ARRAY_INIT: u32 = 0x0069_ba70;
 const PLACEMENT_NEW: u32 = 0x006e_6da0;
@@ -393,7 +429,7 @@ pub fn free_data(e: &mut Engine, this: Ptr<SimpleArray>) {
 /// `BSSimpleArray::BSSimpleArray(capacity, size)` (Xbox PDB): all three words zero; the capacity
 /// raised to the size; a buffer of the capacity from the vtable's allocate slot; `size` elements
 /// constructed in it.
-fn init_array(
+pub(crate) fn init_array(
     e: &mut Engine,
     this: Ptr<SimpleArray>,
     capacity: u32,
@@ -447,7 +483,7 @@ pub fn init_indices(e: &mut Engine, this: Ptr<SimpleArray>, capacity: u32, size:
 
 /// The next free index of an array, growing it when full (`00438b90`): an empty one gets four from
 /// the allocate slot, else the grown size (`009a3910`) and a move (`grow`); the count is raised.
-fn next_of(e: &mut Engine, this: Ptr<SimpleArray>, grow: u32) -> u32 {
+pub(crate) fn next_of(e: &mut Engine, this: Ptr<SimpleArray>, grow: u32) -> u32 {
     if e.call(IS_FULL, &args![this]).u8() != 0 {
         if e.get(this, SimpleArray::capacity) == 0 {
             let n = 4u32;
@@ -916,6 +952,428 @@ pub fn at_5c(_e: &mut Engine, this: u32) -> u32 {
 /// The address of the request's part at +0x34 (`thiscall(request)`).
 pub fn at_34(_e: &mut Engine, this: Ptr) -> u32 {
     this.addr().wrapping_add(0x34)
+}
+
+// Typed from 0069d0c0
+/// `BSSimpleArray<NavMeshBounds::NavMeshBoundsTriangle,1024>`'s scalar deleting destructor
+/// (`thiscall(this, flags) -> this`): the destructor body `0069cd40`, then `operator delete`
+/// (`00401030`) on `this` when bit 0 of `flags` is set.
+pub fn bounds_triangle_array_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
+    e.call(TRIANGLE_ARRAY_DESTRUCT, &args![this]);
+    if flags & 1 != 0 {
+        e.call(FREE, &args![this]);
+    }
+    this
+}
+
+// Typed from 006abfe0
+/// `BSSimpleArray<PathingLocation,1024>`'s scalar deleting destructor (`thiscall(this, flags)
+/// -> this`): the destructor body `006abfc0`, then `operator delete` on `this` when bit 0 of
+/// `flags` is set.
+pub fn location_array_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
+    e.call(LOCATION_ARRAY_DESTRUCT, &args![this]);
+    if flags & 1 != 0 {
+        e.call(FREE, &args![this]);
+    }
+    this
+}
+
+// Typed from 006c78d0
+/// `BSTaskletData`'s constructor (`thiscall(this) -> this`): vtable `0106c814`, the flag byte at
+/// +4 cleared.
+pub fn tasklet_data_new(e: &mut Engine, this: Ptr) -> Ptr {
+    e.mem.set_u32(this.addr(), TASKLET_DATA_VTABLE);
+    e.mem.set_u8(this.addr() + 4, 0);
+    this
+}
+
+// Typed from 006c7850
+/// `BSWin32TaskletData`'s constructor (`thiscall(this) -> this`): the `BSTaskletData` base
+/// (`006c78d0`), vtable `0106c800`, the word at +8 cleared, the byte at +0xc set to 1, and the
+/// member at +0x10 constructed (`0044dee0`).
+pub fn win32_tasklet_data_new(e: &mut Engine, this: Ptr) -> Ptr {
+    let base = this.addr();
+    typed_call!(FAMILY, 0x006c_78d0, tasklet_data_new(e, this));
+    e.mem.set_u32(base, WIN32_TASKLET_DATA_VTABLE);
+    e.mem.set_u32(base + 8, 0);
+    e.mem.set_u8(base + 0xc, 1);
+    e.call(TASKLET_MEMBER_CTOR, &args![base + 0x10]);
+    this
+}
+
+// Typed from 006e7620
+/// An allocation from the thread's heap (`cdecl(size, extra)`): the thread data (`00c85750`),
+/// its heap (`006815c0`), then `005e0ad0(heap, size rounded up to 0x80, extra)`.
+pub fn thread_heap_alloc(e: &mut Engine, size: u32, extra: u32) -> u32 {
+    let thread_data = e.call(THREAD_DATA, &[]).u32();
+    let heap = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, thread_data));
+    e.call(
+        HEAP_ALLOCATE,
+        &args![heap, size.wrapping_add(0x7f) & 0xffff_ff80, extra],
+    )
+    .u32()
+}
+
+// Typed from 006e7650
+/// A cache object's constructor (`thiscall(this) -> this`): the base `004968b0`, vtable
+/// `0106d4bc`, the members at +8, +0x20 and +0x30 constructed (`006e9050`, `006e9230`, `00438660`),
+/// in that order, and the byte at +0x40 cleared.
+pub fn cache_new(e: &mut Engine, this: Ptr) -> Ptr {
+    let base = this.addr();
+    e.call(CACHE_BASE_CTOR, &args![this]);
+    e.mem.set_u32(base, CACHE_VTABLE);
+    e.call(0x006e_9050, &args![base + 8]);
+    e.call(0x006e_9230, &args![base + 0x20]);
+    e.call(0x0043_8660, &args![base + 0x30]);
+    e.mem.set_u8(base + 0x40, 0);
+    this
+}
+
+// Typed from 006a68b0
+/// Forwards `this` to `006a68d0` (`thiscall`, plain `RET`).
+pub fn fwd_68d0(e: &mut Engine, this: Ptr) {
+    typed_call!(FAMILY, 0x006a_68d0, member_8_ctor(e, this));
+}
+
+// Typed from 006a68d0
+/// Runs `0045cec0` on the member at `this + 8` (`thiscall`, plain `RET`).
+pub fn member_8_ctor(e: &mut Engine, this: Ptr) {
+    e.call(MEMBER_8_CTOR, &args![this.addr().wrapping_add(8)]);
+}
+
+// Typed from 006a68f0
+/// Placement-news `count` 0x10-byte elements at `storage + index*0x10` and constructs each with
+/// `00414430(element, 0, 0, 0, 0)` where the placement new answered.
+pub fn construct_zeroed_fours(e: &mut Engine, _unused: Ptr, storage: u32, count: u32) {
+    for index in 0..count {
+        let memory = e
+            .call(
+                PLACEMENT_NEW,
+                &args![0x10, (index << 4).wrapping_add(storage)],
+            )
+            .u32();
+        if memory != 0 {
+            e.call(
+                FOUR_FLOATS_CTOR,
+                &args![memory, 0.0f32, 0.0f32, 0.0f32, 0.0f32],
+            );
+        }
+    }
+}
+
+// Typed from 006e1280
+/// Placement-news `count` one-byte elements at `elements + index` (`cdecl`, plain `RET`).
+pub fn placement_new_ones(e: &mut Engine, _this: Ptr, elements: u32, count: u32) {
+    for index in 0..count {
+        e.call(PLACEMENT_NEW, &args![1, elements.wrapping_add(index)]);
+    }
+}
+
+// Typed from 006e12c0
+/// The array's grow (`thiscall(this, capacity, count)`): allocates through the vtable's slot 1
+/// when the buffer is null, reallocates through slot 3 when `count` equals the capacity, else
+/// allocates, moves the `count` elements (`006d07d0`) and frees the old buffer (`006a8500`).
+pub fn array_grow(e: &mut Engine, this: Ptr<SimpleArray>, capacity: u32, count: u32) {
+    let base = this.addr();
+    if e.get(this, SimpleArray::data) == 0 {
+        let buffer = e.vcall(base, 4, &args![capacity]).u32();
+        e.set(this, SimpleArray::data, buffer);
+        e.set(this, SimpleArray::capacity, capacity);
+    } else if count == e.get(this, SimpleArray::capacity) {
+        let old = e.get(this, SimpleArray::data);
+        let buffer = e.vcall(base, 0xc, &args![old, capacity]).u32();
+        e.set(this, SimpleArray::data, buffer);
+    } else {
+        let buffer = e.vcall(base, 4, &args![capacity]).u32();
+        let old = e.get(this, SimpleArray::data);
+        typed_call!(
+            FAMILY,
+            0x006d_07d0,
+            super::arrays::move_07d0(e, this.cast(), buffer, old, count)
+        );
+        typed_call!(FAMILY, 0x006a_8500, free_data(e, this));
+        e.set(this, SimpleArray::data, buffer);
+    }
+}
+
+// Typed from 006e1370
+/// The pathing LOS map's constructor (`thiscall(this, cx, cy, cz, radius) -> this`): the
+/// ref-object base (`004968b0`), vtable `0106cf5c`, the map at +8 (`006e2080`, 0x25), the array at
+/// +0x1c (`0042f800`), the center at +0x3c..+0x48 (the radius quieted), then +0x2c, +0x30, +0x34
+/// and +0x18 cleared and the bytes at +0x38, +0x39 cleared, in that order.
+pub fn los_map_new(
+    e: &mut Engine,
+    this: Ptr,
+    center_x: u32,
+    center_y: u32,
+    center_z: u32,
+    radius: f32,
+) -> Ptr {
+    let base = this.addr();
+    e.call(REF_OBJECT_CTOR, &args![this]);
+    e.mem.set_u32(base, LOS_MAP_VTABLE);
+    e.call(MAP_CTOR, &args![base + 8, 0x25]);
+    e.call(ARRAY_CTOR, &args![base + 0x1c]);
+    e.mem.set_u32(base + 0x3c, center_x);
+    e.mem.set_u32(base + 0x40, center_y);
+    e.mem.set_u32(base + 0x44, center_z);
+    e.mem.set_u32(base + 0x48, x87_quiet_bits(radius.to_bits()));
+    e.mem.set_u32(base + 0x2c, 0);
+    e.mem.set_u32(base + 0x30, 0);
+    e.mem.set_u32(base + 0x34, 0);
+    e.mem.set_u32(base + 0x18, 0);
+    e.mem.set_u8(base + 0x38, 0);
+    e.mem.set_u8(base + 0x39, 0);
+    this
+}
+
+// Typed from 006e3f10
+/// The deleting destructor thunk at `006e3f10`: `006e3a50(this - 0x10, flags)`.
+pub fn delete_fwd_3a50(e: &mut Engine, this: Ptr, flags: u32) -> u32 {
+    e.call(0x006e_3a50, &args![this.addr().wrapping_sub(0x10), flags])
+        .u32()
+}
+
+// Typed from 006e3f20
+/// The deleting destructor thunk at `006e3f20`: `006e3880(this - 0x10, flags)`.
+pub fn delete_fwd_3880(e: &mut Engine, this: Ptr, flags: u32) -> u32 {
+    e.call(0x006e_3880, &args![this.addr().wrapping_sub(0x10), flags])
+        .u32()
+}
+
+// Typed from 006e3e70
+/// Moves `count` 0x24-byte elements from `source` to `destination`: `memmove` per element, forward
+/// when `destination < source`, backward when `source < destination`, nothing when equal or when
+/// `count` is 0 (`cdecl`, plain `RET`).
+pub fn move_elements_24(e: &mut Engine, _unused: Ptr, destination: u32, source: u32, count: u32) {
+    if count == 0 {
+        return;
+    }
+    if destination < source {
+        for index in 0..count {
+            let offset = index.wrapping_mul(0x24);
+            e.call(
+                MEMMOVE,
+                &args![
+                    destination.wrapping_add(offset),
+                    source.wrapping_add(offset),
+                    0x24,
+                ],
+            );
+        }
+    } else if source < destination {
+        let mut index = count.wrapping_sub(1) as i32;
+        while index >= 0 {
+            let offset = (index as u32).wrapping_mul(0x24);
+            e.call(
+                MEMMOVE,
+                &args![
+                    destination.wrapping_add(offset),
+                    source.wrapping_add(offset),
+                    0x24,
+                ],
+            );
+            index -= 1;
+        }
+    }
+}
+
+// Typed from 006f31f0
+/// The array's push, returning the count before it (`thiscall(this) -> u32`): when full
+/// (`00438b90`), allocates capacity 4 through the vtable's slot 1 when the capacity is 0, else
+/// takes the next capacity (`009a3910`) and resizes (`009f6540`); then the count at +8 grows by
+/// one and the old count is returned.
+pub fn array_push(e: &mut Engine, this: Ptr<SimpleArray>) -> u32 {
+    let array = this.addr();
+    if e.call(IS_FULL, &args![this]).bool() {
+        if e.get(this, SimpleArray::capacity) == 0 {
+            let capacity = 4;
+            let data = e.vcall(array, 4, &args![capacity]).u32();
+            e.set(this, SimpleArray::data, data);
+            e.set(this, SimpleArray::capacity, capacity);
+        } else {
+            let capacity = e.call(NEXT_CAPACITY, &args![this]).u32();
+            let count = e.get(this, SimpleArray::size);
+            e.call(RESIZE, &args![this, capacity, count]);
+            e.set(this, SimpleArray::capacity, capacity);
+        }
+    }
+    let count = e.get(this, SimpleArray::size).wrapping_add(1);
+    e.set(this, SimpleArray::size, count);
+    e.get(this, SimpleArray::size).wrapping_sub(1)
+}
+
+// Typed from 006f3280
+/// Placement-news `count` 0x10-byte elements at `first + index*0x10` and constructs each with
+/// `006240d0` where the placement new answered (`cdecl`, plain `RET`).
+pub fn construct_elements_10(e: &mut Engine, _unused: Ptr, first: u32, count: u32) {
+    for index in 0..count {
+        let place = e
+            .call(
+                PLACEMENT_NEW,
+                &args![0x10, (index << 4).wrapping_add(first)],
+            )
+            .u32();
+        if place != 0 {
+            e.call(0x0062_40d0, &args![place]);
+        }
+    }
+}
+
+// Typed from 006f3320
+/// The array's sized init (`thiscall(this, reserve, size)`): data, size and capacity zeroed, then
+/// `max(reserve, size)` reserved through the vtable's slot 1 when positive, then `size` elements
+/// constructed (`006f3280`) and the size set.
+pub fn array_init_sized(e: &mut Engine, this: Ptr<SimpleArray>, reserve: u32, size: u32) {
+    let array = this.addr();
+    e.set(this, SimpleArray::data, 0);
+    e.set(this, SimpleArray::size, 0);
+    e.set(this, SimpleArray::capacity, 0);
+    let reserve = if size > reserve { size } else { reserve };
+    if reserve > 0 {
+        let data = e.vcall(array, 4, &args![reserve]).u32();
+        e.set(this, SimpleArray::data, data);
+        e.set(this, SimpleArray::capacity, reserve);
+    }
+    if size > 0 {
+        let data = e.get(this, SimpleArray::data);
+        typed_call!(
+            FAMILY,
+            0x006f_3280,
+            construct_elements_10(e, this.cast(), data, size)
+        );
+        e.set(this, SimpleArray::size, size);
+    }
+}
+
+// Typed from 006e3c90
+/// Placement-news `count` 0x24-byte elements at `elements + index*0x24` and constructs each with
+/// `00692710` where the placement new answered (`cdecl`, plain `RET`).
+pub fn construct_elements_24(e: &mut Engine, _this: Ptr, elements: u32, count: u32) {
+    for index in 0..count {
+        let element = e
+            .call(
+                PLACEMENT_NEW,
+                &args![0x24, index.wrapping_mul(0x24).wrapping_add(elements)],
+            )
+            .u32();
+        if element != 0 {
+            typed_call!(
+                FAMILY,
+                0x0069_2710,
+                super::arrays::element_ctor_2710(e, Ptr::new(element))
+            );
+        }
+    }
+}
+
+// Typed from 006e3d30
+/// The array's grow (`thiscall(this, capacity, count)`): as `006e12c0`, but moving the `count`
+/// elements with `006e3e70`.
+pub fn array_grow_3d30(e: &mut Engine, this: Ptr<SimpleArray>, capacity: u32, count: u32) {
+    let base = this.addr();
+    if e.get(this, SimpleArray::data) == 0 {
+        let buffer = e.vcall(base, 4, &args![capacity]).u32();
+        e.set(this, SimpleArray::data, buffer);
+        e.set(this, SimpleArray::capacity, capacity);
+    } else if count == e.get(this, SimpleArray::capacity) {
+        let old = e.get(this, SimpleArray::data);
+        let buffer = e.vcall(base, 0xc, &args![old, capacity]).u32();
+        e.set(this, SimpleArray::data, buffer);
+    } else {
+        let buffer = e.vcall(base, 4, &args![capacity]).u32();
+        let old = e.get(this, SimpleArray::data);
+        typed_call!(
+            FAMILY,
+            0x006e_3e70,
+            move_elements_24(e, this.cast(), buffer, old, count)
+        );
+        typed_call!(FAMILY, 0x006a_8500, free_data(e, this));
+        e.set(this, SimpleArray::data, buffer);
+    }
+}
+
+// Typed from 006927d0
+/// Placement-news `count` 8-byte elements at `elements + index*8` and constructs each
+/// (`00692870`) where the placement new answered (`cdecl`, plain `RET`).
+pub fn construct_small_elements(e: &mut Engine, _this: Ptr, elements: u32, count: u32) {
+    for index in 0..count {
+        let slot = elements.wrapping_add(index.wrapping_mul(8));
+        let placed = e.call(PLACEMENT_NEW, &args![8, slot]).u32();
+        if placed != 0 {
+            typed_call!(
+                FAMILY,
+                0x0069_2870,
+                navmesh::portal_new(e, Ptr::new(placed))
+            );
+        }
+    }
+}
+
+// Typed from 006ac0b0
+/// A 0x28-byte element's scalar deleting destructor (`thiscall(this, flags) -> this`):
+/// `004ff7e0(this)`, then `00401030(this)` when bit 0 of `flags` is set.
+pub fn element_28_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
+    e.call(ELEMENT_28_DESTRUCT, &args![this]);
+    if flags & 1 != 0 {
+        e.call(FREE, &args![this]);
+    }
+    this
+}
+
+// Typed from 006ac070
+/// Destructs `count` 0x28-byte elements at `elements` (`006ac0b0` each, flags 0) (`cdecl`, plain
+/// `RET`).
+pub fn destruct_elements_28(e: &mut Engine, _this: Ptr, elements: u32, count: u32) {
+    for index in 0..count {
+        let slot = elements.wrapping_add(index.wrapping_mul(0x28));
+        typed_call!(FAMILY, 0x006a_c0b0, element_28_delete(e, Ptr::new(slot), 0));
+    }
+}
+
+// Typed from 006ac010
+/// The array's clear, optionally freeing the buffer (`thiscall(this, free_buffer)`): destructs the
+/// `size` elements (`006ac070`), then when `free_buffer` is set frees the buffer (`006a8500`) and
+/// clears data and capacity; the size is cleared either way.
+pub fn array_clear_sized(e: &mut Engine, this: Ptr<SimpleArray>, free_buffer: u8) {
+    let buffer = e.get(this, SimpleArray::data);
+    if buffer == 0 {
+        return;
+    }
+    let size = e.get(this, SimpleArray::size);
+    typed_call!(
+        FAMILY,
+        0x006a_c070,
+        destruct_elements_28(e, this.cast(), buffer, size)
+    );
+    if free_buffer != 0 {
+        typed_call!(FAMILY, 0x006a_8500, free_data(e, this));
+        e.set(this, SimpleArray::data, 0);
+        e.set(this, SimpleArray::capacity, 0);
+    }
+    e.set(this, SimpleArray::size, 0);
+}
+
+// Typed from 006ac0e0
+/// The `NavMeshSearchSLPoint`'s constructor (`thiscall(this) -> this`): the search base
+/// (`006a6a40`), vtable `0106b96c`, the location at +0x20a4 (`006dcbb0`), and the words at +0x20cc,
+/// +0x20d8 and +0x20e4 constructed (`006815c0`).
+pub fn sl_point_search_new(e: &mut Engine, this: Ptr) -> Ptr {
+    e.call(SEARCH_BASE_CTOR, &args![this]);
+    e.mem.set_u32(this.addr(), SL_POINT_SEARCH_VTABLE);
+    typed_call!(
+        FAMILY,
+        0x006d_cbb0,
+        location::new(e, this.byte_add(0x20a4).cast())
+    );
+    for offset in [0x20cc_u32, 0x20d8, 0x20e4] {
+        typed_call!(
+            leaf::FAMILY,
+            0x0068_15c0,
+            leaf::same_word(e, this.addr().wrapping_add(offset))
+        );
+    }
+    this
 }
 
 // Typed from 006b05d0

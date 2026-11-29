@@ -256,6 +256,18 @@ pub fn mesh_edge_copy(e: &mut Engine, this: Ptr<MeshEdge>, other: Ptr<MeshEdge>)
     this
 }
 
+/// `006240d0` (`thiscall`): run on both halves by [`queue_pair_new`].
+const HALF_CONSTRUCT: u32 = 0x0062_40d0;
+
+// Typed from 006bc8b0
+/// Runs `006240d0` on `this` and on `this + 0xc` (a queue-pair constructor; `thiscall`, plain
+/// `RET`); returns `this`.
+pub fn queue_pair_new(e: &mut Engine, this: Ptr) -> Ptr {
+    e.call(HALF_CONSTRUCT, &args![this]);
+    e.call(HALF_CONSTRUCT, &args![this.addr() + 0xc]);
+    this
+}
+
 // Typed from 0069a690
 /// A triangle reference's assignment (`thiscall(this, other)`): the mesh and triangle.
 pub fn triangle_ref_copy(
@@ -683,4 +695,50 @@ pub fn sphere_tangents(
         e.mem.set_u32(out.addr(), count);
         count
     })
+}
+
+/// `NavMeshPOVSearch`'s vtable (`0106b39c`, RTTI `.?AVNavMeshPOVSearch@@`).
+const VTABLE_NAV_MESH_POV_SEARCH: u32 = 0x0106_b39c;
+/// The constructors `pov_search_new` runs: the base part (`006a1500`), the members at `+0x2058`
+/// (`006a14b0`), `+0x2068` (`006a16d0`), two pathing locations at `+0x2088` and `+0x20b0`
+/// (`006dcbb0`), `+0x20d8` (`006a1860`) and `+0x20e8` (`006a18b0`).
+const BASE_CTOR: u32 = 0x006a_1500;
+const MEMBER_2058_CTOR: u32 = 0x006a_14b0;
+const MEMBER_2068_CTOR: u32 = 0x006a_16d0;
+const MEMBER_20D8_CTOR: u32 = 0x006a_1860;
+const MEMBER_20E8_CTOR: u32 = 0x006a_18b0;
+
+// Typed from 0069e090
+/// Whether the reference at `this` is set (`thiscall`, plain `RET`): false when the word at `+0`
+/// is 0 or the 16-bit index at `+4` is 0xFFFF, true otherwise.
+pub fn ref_is_set(e: &mut Engine, this: Ptr) -> bool {
+    if e.mem.u32(this.addr()) == 0 {
+        return false;
+    }
+    e.mem.u16(this.addr() + 4) != 0xffff
+}
+
+// Typed from 0069e110
+/// Constructs a `NavMeshPOVSearch` at `this` (`thiscall`, plain `RET`): the base part (`006a1500`),
+/// then the vtable, then the members at `+0x2058`, `+0x2068`, `+0x2088`, `+0x20b0` (two
+/// `PathingLocation`s), `+0x20d8` and `+0x20e8`, in that order. Returns `this`.
+pub fn pov_search_new(e: &mut Engine, this: Ptr) -> Ptr {
+    let base = this.addr();
+    e.call(BASE_CTOR, &args![this]);
+    e.mem.set_u32(base, VTABLE_NAV_MESH_POV_SEARCH);
+    e.call(MEMBER_2058_CTOR, &args![base + 0x2058]);
+    e.call(MEMBER_2068_CTOR, &args![base + 0x2068]);
+    typed_call!(
+        FAMILY,
+        0x006d_cbb0,
+        super::location::new(e, this.byte_add(0x2088).cast())
+    );
+    typed_call!(
+        FAMILY,
+        0x006d_cbb0,
+        super::location::new(e, this.byte_add(0x20b0).cast())
+    );
+    e.call(MEMBER_20D8_CTOR, &args![base + 0x20d8]);
+    e.call(MEMBER_20E8_CTOR, &args![base + 0x20e8]);
+    this
 }

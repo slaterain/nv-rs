@@ -99,8 +99,8 @@ const NO_PATH_LENGTH: u32 = 0x0101_2054;
 /// Returns `this`.
 // Translation incomplete: 006f48b0 - FS:[0] exception frame (unwinding of the arrays) is not translated.
 pub fn teleport_path_teleport_path(e: &mut Engine, this: Ptr<TeleportPath>) -> Ptr<TeleportPath> {
-    fn_006f4b10(e, this.at(TeleportPath::Spaces));
-    fn_006f4b60(e, this.at(TeleportPath::Doors));
+    e.call(0x006f_4b10, &args![this.at(TeleportPath::Spaces)]);
+    e.call(0x006f_4b60, &args![this.at(TeleportPath::Doors)]);
     typed_call!(
         leaf::FAMILY,
         0x0068_15c0,
@@ -119,8 +119,8 @@ pub fn teleport_path_teleport_path(e: &mut Engine, this: Ptr<TeleportPath>) -> P
 /// ([`fn_006f4b90`]), then `Spaces` ([`fn_006f4b40`]).
 // Translation incomplete: 006f4930 - FS:[0] exception frame (unwinding of the arrays) is not translated.
 pub fn teleport_path_destructor(e: &mut Engine, this: Ptr<TeleportPath>) {
-    fn_006f4b90(e, this.at(TeleportPath::Doors));
-    fn_006f4b40(e, this.at(TeleportPath::Spaces));
+    e.call(0x006f_4b90, &args![this.at(TeleportPath::Doors)]);
+    e.call(0x006f_4b40, &args![this.at(TeleportPath::Spaces)]);
 }
 
 // Translated from 006f4990 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -206,7 +206,7 @@ pub fn fn_006f4b40(e: &mut Engine, this: Ptr<BSSimpleArray>) {
 /// ([`fn_006f4c40`]). Returns `this`.
 pub fn fn_006f4b60(e: &mut Engine, this: Ptr<BSSimpleArray>) -> Ptr<BSSimpleArray> {
     e.mem.set_u32(this.addr(), DOORS_VTABLE);
-    fn_006f4c40(e, this, 0, 0);
+    e.call(0x006f_4c40, &args![this, 0u32, 0u32]);
     this
 }
 
@@ -235,7 +235,7 @@ pub fn bs_simple_array_parent_space_node_scalar_deleting_destructor(
     this: Ptr<BSSimpleArray>,
     flags: u32,
 ) -> Ptr<BSSimpleArray> {
-    fn_006f4b40(e, this);
+    e.call(0x006f_4b40, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -251,7 +251,7 @@ pub fn bs_simple_array_teleport_link_scalar_deleting_destructor(
     this: Ptr<BSSimpleArray>,
     flags: u32,
 ) -> Ptr<BSSimpleArray> {
-    fn_006f4b90(e, this);
+    e.call(0x006f_4b90, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }

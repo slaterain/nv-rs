@@ -357,7 +357,7 @@ pub fn pathing_search_ray_cast_scalar_deleting_destructor(
     this: Ptr<PathingSearchRayCast>,
     flags: u32,
 ) -> Ptr<PathingSearchRayCast> {
-    fn_006e62b0(e, this);
+    e.call(0x006e_62b0, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -492,7 +492,7 @@ fn build_no_mesh_path(
     copy_float(e, this.addr() + 0x64, l(0x1c));
     copy_float(e, this.addr() + 0x70, l(0x20));
 
-    if !pathing_search_ray_cast_init_ray_casts(e, this) {
+    if !e.call(0x006e_6c00, &args![this]).bool() {
         e.set(path, RayCastPath::eResult, RCP_FAILED);
         return RCP_FAILED;
     }
@@ -513,7 +513,7 @@ fn build_no_mesh_path(
     let found = if under_water {
         let to = position(e, goal, l(0x150));
         let from = position(e, start, l(0x15c));
-        fn_006e7190(e, this, Ptr::new(from), Ptr::new(to))
+        e.call(0x006e_7190, &args![this, from, to]).bool()
     } else {
         let to = position(
             e,
@@ -525,10 +525,10 @@ fn build_no_mesh_path(
             request.at(RayCastPathRequest::StartLocation).addr(),
             l(0x174),
         );
-        fn_006e6e40(e, this, Ptr::new(from), Ptr::new(to))
+        e.call(0x006e_6e40, &args![this, from, to]).bool()
     };
     record_no_mesh_result(e, request, path, found);
-    fn_006e6db0(e, this);
+    e.call(0x006e_6db0, &args![this]);
     e.get(path, RayCastPath::eResult)
 }
 
@@ -638,12 +638,12 @@ pub fn pathing_search_ray_cast_build_path(
                     LOCATION_ASSIGN,
                     &args![goal, request.at(RayCastPathRequest::GoalLocation)],
                 );
-                fn_006e7230(e, this, Ptr::new(edges));
+                e.call(0x006e_7230, &args![this, edges]);
             }
             RCRT_NOMESH => return build_no_mesh_path(e, this, request, path, frame),
             _ => {}
         }
-        if !pathing_search_ray_cast_init_ray_casts(e, this) {
+        if !e.call(0x006e_6c00, &args![this]).bool() {
             return RCP_FAILED;
         }
         e.set(this, PathingSearchRayCast::iRayCastCount, 0);
@@ -653,24 +653,24 @@ pub fn pathing_search_ray_cast_build_path(
             let found = if e.get(this, PathingSearchRayCast::eType) == RCRT_START {
                 let edge = e.call(FIRST_EDGE, &args![edges]).u32() + EDGE_LOCATION;
                 let to = position(e, goal.addr(), l(0x180));
-                fn_006e6e40(e, this, Ptr::new(to), Ptr::new(edge))
+                e.call(0x006e_6e40, &args![this, to, edge]).bool()
             } else {
                 let to = position(e, goal.addr(), l(0x18c));
                 let edge = e.call(FIRST_EDGE, &args![edges]).u32() + EDGE_LOCATION;
-                fn_006e6e40(e, this, Ptr::new(edge), Ptr::new(to))
+                e.call(0x006e_6e40, &args![this, edge, to]).bool()
             };
             if found {
                 add_edge_nodes(e, this, edges, path, frame);
                 break;
             }
-            fn_006e7500(e, Ptr::new(edges), 0, true);
+            e.call(0x006e_7500, &args![edges, 0u32, true]);
             if e.call(IS_EMPTY, &args![edges]).bool() {
                 e.set(path, RayCastPath::eResult, RCP_FAILED);
                 break;
             }
             e.set(path, RayCastPath::eResult, RCP_NONE);
         }
-        fn_006e6db0(e, this);
+        e.call(0x006e_6db0, &args![this]);
         e.get(path, RayCastPath::eResult)
     })
 }
@@ -749,7 +749,7 @@ pub fn pathing_search_ray_cast_init_ray_casts(
         e.call(FILTER_INFO_CONSTRUCT, &args![filter, 0u32]);
         e.call(FILTER_INFO_004A39F0, &args![filter, 0x26u32]);
         e.call(FILTER_INFO_0059CE80, &args![filter, 3u32]);
-        fn_006e6ae0(e, this);
+        e.call(0x006e_6ae0, &args![this]);
 
         let block = e.call(ALIGNED_ALLOCATE, &args![0x10u32, 0xb0u32]).u32();
         let place = e.call(PLACEMENT, &args![0xb0u32, block]).u32();
@@ -786,7 +786,7 @@ pub fn pathing_search_ray_cast_init_ray_casts(
 /// ([`fn_006e6bd0`]), the collector (virtual +4 with 0, then the aligned
 /// free) and the pick data (aligned free), clearing each pointer.
 pub fn fn_006e6db0(e: &mut Engine, this: Ptr<PathingSearchRayCast>) {
-    fn_006e6bd0(e, this);
+    e.call(0x006e_6bd0, &args![this]);
     let collector = e.get(this, PathingSearchRayCast::pCollector);
     if !collector.is_null() {
         e.vcall(collector.addr(), 4, &args![0u32]);
@@ -1454,7 +1454,7 @@ mod tests {
             let start = e.mem.alloc(0xc);
             let end = e.mem.alloc(0xc);
             e.call_log = Some(vec![]);
-            fn_006e6e40(&mut e, this, Ptr::new(start), Ptr::new(end));
+            e.call(0x006e_6e40, &args![this, start, end]);
             crate::x87::set_control_word(crate::x87::DEFAULT_CONTROL_WORD);
             let log = e.call_log.take().unwrap();
             calls(&log, RAY_CAST_STEP).len()
