@@ -1025,14 +1025,18 @@ fn bind(e: &mut Engine, this: Ptr, new: u32, code: u32, which: Held) -> u32 {
         Held::PixelShader => &mut b.pixel_shader,
     };
     // The object the word holds already: it is of kind `code` (checked when it was bound, and a
-    // bound object lives on), so nothing changes, as below, without looking it up.
+    // bound object lives on), so nothing changes, as below, without looking it up. A declaration
+    // set is the layout in force from now on (the same one set again too).
+    let layout = matches!(which, Held::Declaration);
     if *word == new {
+        b.fvf_last &= !layout;
         return D3D_OK;
     }
     let Ok(held) = checked(objects, new, code) else {
         return D3DERR_INVALIDCALL;
     };
     let old = std::mem::replace(word, new);
+    b.fvf_last &= !layout;
     if old != new {
         if let Some(o) = held {
             o.bound += 1;
@@ -1166,12 +1170,8 @@ pub(super) fn get_indices(e: &mut Engine, this: Ptr, out: Ptr) -> u32 {
 /// `SetVertexDeclaration(declaration)`: held (counted), the old one released; another kind of
 /// object answers `D3DERR_INVALIDCALL`.
 pub(super) fn set_vertex_declaration(e: &mut Engine, this: Ptr, declaration: u32) -> u32 {
-    let model = bind(e, this, declaration, DECLARATION_CODE, Held::Declaration);
-    // The declaration is the layout in force now (the same one set again too).
-    if model == D3D_OK {
-        bindings(e, this).fvf_last = false;
-    }
-    model
+    // The declaration is the layout in force now (the same one set again too): [`bind`] says so.
+    bind(e, this, declaration, DECLARATION_CODE, Held::Declaration)
 }
 
 // Platform: replaces D3D9.DLL IDirect3DDevice9::GetVertexDeclaration (vtable +0x160)

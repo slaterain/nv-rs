@@ -474,6 +474,47 @@ type GroupKey = Vec<(u32, u8, u64, u32)>;
 /// A sampler slot's key not yet worked out since its states last changed ([`Block::slot_keys`]).
 const NO_KEY: u32 = u32::MAX;
 
+/// A render state changed to `value` in block `b`: the marks the change sets (the pixel block's
+/// alpha test and alpha to coverage, the vertex block's clip planes), and the warning to print
+/// for a value not provided. One match for both blocks' setters ([`Device::set_render_state`]
+/// and the native side's), so both warn alike.
+fn render_state_changed(b: &mut Block, state: usize, value: u32) -> Option<&'static str> {
+    match state {
+        rs::ALPHATESTENABLE | rs::ALPHAREF | rs::ALPHAFUNC | RS_ADAPTIVETESS_Y => {
+            b.header_dirty[1] = true
+        }
+        rs::CLIPPLANEENABLE | RS_CLIPPING => b.header_dirty[0] = true,
+        rs::FOGENABLE if value != 0 => {
+            return Some("D3DRS_FOGENABLE (fixed-function fog) is not provided")
+        }
+        rs::SRGBWRITEENABLE if value != 0 => return Some("D3DRS_SRGBWRITEENABLE is not provided"),
+        rs::FILLMODE if value != 3 => {
+            return Some("wireframe and point fill modes are not provided")
+        }
+        _ => {}
+    }
+    None
+}
+
+/// A sampler state of slot `slot` changed to `value` in block `b`: the counters and marks the
+/// change moves (of the sampler states only the LOD bias is in the stage's block; the rest go into
+/// the draw's sampler, made from them at the draw), and the warning for a value not provided.
+/// Shared by both blocks' setters, as [`render_state_changed`].
+fn sampler_state_changed(
+    b: &mut Block,
+    slot: usize,
+    kind: usize,
+    value: u32,
+) -> Option<&'static str> {
+    b.tex_gen += 1;
+    b.slot_keys[slot] = [NO_KEY; 2];
+    if kind == state::ss::MIPMAPLODBIAS {
+        b.header_dirty[usize::from(slot < 16)] = true;
+    }
+    (kind == state::ss::SRGBTEXTURE && value != 0)
+        .then_some("D3DSAMP_SRGBTEXTURE is not provided yet")
+}
+
 /// A vertex shader's inputs read from a declaration ([`Device::vertex_link`]).
 struct VertexLink {
     inputs: Vec<wgsl::Input>,
@@ -3572,20 +3613,8 @@ impl Device {
         }
         *s = value;
         self.st.state_gen += 1;
-        match state as usize {
-            // The pixel block's alpha test and alpha to coverage; the vertex block's clip planes.
-            rs::ALPHATESTENABLE | rs::ALPHAREF | rs::ALPHAFUNC | RS_ADAPTIVETESS_Y => {
-                self.st.header_dirty[1] = true
-            }
-            rs::CLIPPLANEENABLE | RS_CLIPPING => self.st.header_dirty[0] = true,
-            rs::FOGENABLE if value != 0 => {
-                self.warn("D3DRS_FOGENABLE (fixed-function fog) is not provided")
-            }
-            rs::SRGBWRITEENABLE if value != 0 => self.warn("D3DRS_SRGBWRITEENABLE is not provided"),
-            rs::FILLMODE if value != 3 => {
-                self.warn("wireframe and point fill modes are not provided")
-            }
-            _ => {}
+        if let Some(what) = render_state_changed(&mut self.st, state as usize, value) {
+            self.warn(what);
         }
     }
 
@@ -3606,15 +3635,8 @@ impl Device {
                 return;
             }
             *s = value;
-            self.st.tex_gen += 1;
-            self.st.slot_keys[slot] = [NO_KEY; 2];
-            // Of the sampler states only the LOD bias is in the stage's block; the rest go into
-            // the draw's sampler, made from them at the draw.
-            if kind as usize == state::ss::MIPMAPLODBIAS {
-                self.st.header_dirty[usize::from(slot < 16)] = true;
-            }
-            if kind as usize == state::ss::SRGBTEXTURE && value != 0 {
-                self.warn("D3DSAMP_SRGBTEXTURE is not provided yet");
+            if let Some(what) = sampler_state_changed(&mut self.st, slot, kind as usize, value) {
+                self.warn(what);
             }
         }
     }
@@ -14375,6 +14397,44 @@ fn render_times(query: &wgpu::QuerySet, index: u32) -> wgpu::RenderPassTimestamp
 mod tests {
     use super::*;
     use wgpu::TextureFormat as F;
+
+    /// Both blocks' setters (the Direct3D 9 side's and the native side's packets) share one match
+    /// for a render or sampler state's change, so the native world draw warns of the states not
+    /// provided as the Direct3D 9 side does (review of #1264), with the same marks.
+    #[test]
+    fn both_blocks_mark_and_warn_of_a_state_change_alike() {
+        let mut b = Block::new(true);
+        b.header_dirty = [false; 2];
+        let fog = "D3DRS_FOGENABLE (fixed-function fog) is not provided";
+        assert_eq!(render_state_changed(&mut b, rs::FOGENABLE, 1), Some(fog));
+        assert_eq!(render_state_changed(&mut b, rs::FOGENABLE, 0), None);
+        assert!(render_state_changed(&mut b, rs::SRGBWRITEENABLE, 1).is_some());
+        assert!(render_state_changed(&mut b, rs::FILLMODE, 2).is_some());
+        assert_eq!(render_state_changed(&mut b, rs::FILLMODE, 3), None);
+        assert_eq!(b.header_dirty, [false; 2], "no mark for those");
+        assert_eq!(render_state_changed(&mut b, rs::ALPHAREF, 7), None);
+        assert_eq!(
+            b.header_dirty,
+            [false, true],
+            "the pixel block's alpha test"
+        );
+        assert_eq!(render_state_changed(&mut b, rs::CLIPPLANEENABLE, 1), None);
+        assert_eq!(
+            b.header_dirty,
+            [true, true],
+            "the vertex block's clip planes"
+        );
+        let gen = b.tex_gen;
+        b.slot_keys[3] = [0; 2];
+        assert!(sampler_state_changed(&mut b, 3, state::ss::SRGBTEXTURE, 1).is_some());
+        assert_eq!((b.tex_gen, b.slot_keys[3]), (gen + 1, [NO_KEY; 2]));
+        b.header_dirty = [false; 2];
+        assert_eq!(
+            sampler_state_changed(&mut b, 17, state::ss::MIPMAPLODBIAS, 1),
+            None
+        );
+        assert_eq!(b.header_dirty, [true, false], "a vertex sampler's LOD bias");
+    }
 
     /// Depth stand-ins idle for more than [`DEPTH_PART_IDLE`] presents go, those used within it
     /// stay (a stand-in used at the present before is kept, one used exactly the limit ago too).

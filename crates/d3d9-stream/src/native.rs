@@ -258,6 +258,16 @@ pub struct Recorder {
     /// The registers as set in the section (for the model), marked by kind.
     regs: Box<[[[u32; 4]; 256]; 6]>,
     regs_to_model: [Bits<4>; 6],
+    /// The registers whose `regs` words the render side's register store holds too (the model's at
+    /// the section's load, [`Recorder::load_registers`], or sent since; none after the stream went
+    /// to other commands, [`Recorder::forget_sent`]): set again to those words, they are a repeat
+    /// ([`Recorder::skip_repeats`]).
+    regs_known: [Bits<4>; 6],
+    /// Whether register sets that repeat what the render side holds are left out (the Direct3D 9
+    /// side leaves them out too unless `NV_D3D9_REPEATS=keep`); off until set.
+    pub skip_repeats: bool,
+    /// Register sets left out as repeats since the last report (the log).
+    pub repeats: u64,
     transforms: Vec<(u32, [u32; 16])>,
     /// A draw from memory left stream 0 empty (with stride 0) since the model's last hand-over.
     stream0_emptied: bool,
@@ -283,6 +293,9 @@ impl Recorder {
             to_model: Marks::default(),
             regs: Box::new([[[0; 4]; 256]; 6]),
             regs_to_model: Default::default(),
+            regs_known: Default::default(),
+            skip_repeats: false,
+            repeats: 0,
             transforms: Vec::new(),
             stream0_emptied: false,
             drawn_from_memory: false,
@@ -510,7 +523,9 @@ impl Recorder {
     }
 
     /// [`Recorder::set_constants`] with the registers' `words` written by `fill` straight into the
-    /// packet (the game's side reads them from game memory there: one copy).
+    /// packet (the game's side reads them from game memory there: one copy). A set of words every
+    /// one of its registers holds already on the render side is left out again
+    /// ([`Recorder::skip_repeats`]), as the Direct3D 9 side leaves out a set the model holds.
     pub fn set_constants_with(
         &mut self,
         kind: u8,
@@ -520,6 +535,7 @@ impl Recorder {
         fill: impl FnOnce(&mut [u32]),
     ) {
         let bool_kind = kind % 3 == 2;
+        let head = self.arena.len();
         self.put(CONST, words as u32);
         self.arena
             .extend_from_slice(&[u32::from(kind), start, count]);
@@ -527,16 +543,35 @@ impl Recorder {
         self.arena.resize(at + words, 0);
         fill(&mut self.arena[at..]);
         let regs = &mut self.regs[usize::from(kind)];
+        let known = &mut self.regs_known[usize::from(kind)];
+        let src = &self.arena[at..];
+        let first = start as usize;
+        let range = first..first + count as usize;
+        let repeat = self.skip_repeats
+            && range.clone().all(|r| {
+                let k = r - first;
+                known.get(r)
+                    && if bool_kind {
+                        regs[r][0] == src[k]
+                    } else {
+                        regs[r] == [src[4 * k], src[4 * k + 1], src[4 * k + 2], src[4 * k + 3]]
+                    }
+            });
+        if repeat {
+            self.arena.truncate(head);
+            self.repeats += 1;
+            return;
+        }
         let marks = &mut self.regs_to_model[usize::from(kind)];
-        for k in 0..count as usize {
-            let r = start as usize + k;
-            let src = &self.arena[at..];
+        for r in range {
+            let k = r - first;
             regs[r] = if bool_kind {
                 [src[k], 0, 0, 0]
             } else {
                 [src[4 * k], src[4 * k + 1], src[4 * k + 2], src[4 * k + 3]]
             };
             marks.set(r);
+            known.set(r);
         }
     }
 
@@ -632,7 +667,8 @@ impl Recorder {
     /// An entry's first word.
     #[inline]
     fn put(&mut self, kind: u32, n: u32) {
-        debug_assert!(n < 1 << 24);
+        // The count has 24 bits: a longer entry would be read as other entries on the render side.
+        assert!(n < 1 << 24, "a packet entry of {n} words");
         self.arena.push(kind | (n << 8));
     }
 
@@ -929,8 +965,10 @@ impl Recorder {
     /// handle (an object destroyed or made) or set its viewport and scissor (a render target set).
     /// So no handle, viewport or scissor is taken as known there until the next packet sends it
     /// again ([`Recorder::forget`] and [`Recorder::target_set`] for every handle and both
-    /// rectangles at once; values the section holds are marked to go with the next packet).
+    /// rectangles at once; values the section holds are marked to go with the next packet). They may
+    /// also have set registers, so no register's words are taken as the render side's either.
     pub fn forget_sent(&mut self) {
+        self.forget_registers();
         let s = &mut self.sent;
         s.tex = [UNKNOWN; SLOTS];
         s.streams = [(UNKNOWN, 0, 0); STREAMS];
@@ -950,6 +988,30 @@ impl Recorder {
         m.indices = true;
         m.viewport = true;
         m.scissor = true;
+    }
+
+    /// No register's words taken as the render side's until a set sends them again (other commands
+    /// went into the stream, which may have set registers).
+    pub fn forget_registers(&mut self) {
+        self.regs_known = Default::default();
+    }
+
+    /// The model's registers of `kind` (256, a bool register's word first of its four) and which
+    /// of them were ever set (`set`, a bit each): the words the render side's register store holds
+    /// too (the Direct3D 9 side sends every set the model takes but a repeat of its words), so a set
+    /// repeating them is left out as the Direct3D 9 side leaves it out. After
+    /// [`Recorder::forget_sent`], at a section's load.
+    pub fn load_registers(&mut self, kind: u8, registers: &[[u32; 4]], set: &[u64]) {
+        let (regs, known) = (
+            &mut self.regs[usize::from(kind)],
+            &mut self.regs_known[usize::from(kind)],
+        );
+        for (w, bits) in set.iter().enumerate().take(4) {
+            known.0[w] = *bits;
+            if *bits != 0 {
+                regs[64 * w..64 * w + 64].copy_from_slice(&registers[64 * w..64 * w + 64]);
+            }
+        }
     }
 
     /// `SetRenderTarget(0, a surface)`: the device set the viewport and the scissor rectangle to the
@@ -972,6 +1034,7 @@ impl Recorder {
         for m in &mut self.regs_to_model {
             *m = Bits::default();
         }
+        self.forget_registers();
         self.transforms.clear();
         self.stream0_emptied = false;
         self.drawn_from_memory = false;
@@ -1285,11 +1348,14 @@ pub struct Transcoder<B> {
 
 impl<B: crate::Backend> Transcoder<B> {
     pub fn new(inner: B) -> Transcoder<B> {
+        let mut recorder = Recorder::new();
+        // As the game side's sections (the commands came from a model that left its repeats out).
+        recorder.skip_repeats = true;
         Transcoder {
             inner,
             on: true,
             each_draw: false,
-            recorder: Recorder::new(),
+            recorder,
             device: 0,
             taken: 0,
             chunks: 0,
@@ -1414,6 +1480,8 @@ impl<B: crate::Backend> crate::Backend for Transcoder<B> {
             return crate::Reply::None;
         }
         self.flush();
+        // A command that may set registers on the render side (a state block's): none is known.
+        self.recorder.forget_registers();
         if let Some(h) = made_or_gone(&cmd) {
             self.recorder.forget(h);
         }

@@ -29,8 +29,12 @@ use crate::{Engine, Ptr};
 use d3d9_stream::native::{sampler_of, slot_of, ModelSink, Recorder, CLIP_PLANES, SLOTS, STREAMS};
 
 /// The hooks `engine_core::native_draw` calls at each world-draw half.
-pub(super) static HOOKS: engine_core::native_draw::Hooks =
-    engine_core::native_draw::Hooks { open, close };
+pub(super) static HOOKS: engine_core::native_draw::Hooks = engine_core::native_draw::Hooks {
+    open,
+    close,
+    own: super::native_own,
+    entry: super::native_entry,
+};
 
 /// Halves between two lines of the log.
 const REPORT_EVERY: u64 = 4096;
@@ -92,7 +96,7 @@ pub(crate) enum Bound {
 /// A world-draw half begins: a section opens on the backend's device when wgpu alone draws and no
 /// drawing cut is open. The section's state is the model's (loaded at its first taken call).
 fn open(e: &mut Engine) -> bool {
-    if !crate::d3d9real::wgpu_draws() {
+    if recording() || !crate::d3d9real::wgpu_draws() {
         return false;
     }
     let _device = engine_core::real_threads::device_guard(e);
@@ -111,6 +115,7 @@ fn open(e: &mut Engine) -> bool {
     if state.device_objects.native_open {
         close_in(state);
     }
+    let skip_repeats = super::skip_repeats_in(&mut state.device_objects);
     let n = state.device_objects.native.get_or_insert_with(|| {
         eprintln!(
             "NV_NATIVE_DRAW=1: the world draw's sets and draws go to the renderer as native packets (no Direct3D 9 model or commands for them)"
@@ -121,6 +126,7 @@ fn open(e: &mut Engine) -> bool {
         n.rec.reset();
         n.device = device;
     }
+    n.rec.skip_repeats = skip_repeats;
     n.reload = 2;
     n.halves += 1;
     if n.halves % REPORT_EVERY == 0 {
@@ -128,6 +134,13 @@ fn open(e: &mut Engine) -> bool {
     }
     state.device_objects.native_open = true;
     true
+}
+
+/// Whether `NV_D3D9_RECORD` records the stream: its tools (draw counts, digests, compares) read
+/// Direct3D 9 commands, not packets, so no section opens then.
+fn recording() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("NV_D3D9_RECORD").is_some())
 }
 
 /// The half ends: the model takes the section's state and the packets go into the stream.
@@ -143,8 +156,8 @@ fn close_in(state: &mut DeviceState) {
     state.device_objects.native_open = false;
 }
 
-/// `Reset` (or a device made again): nothing the section sent is known on the render side, and
-/// its state is the model's again.
+/// `Reset`, or a device made (`create_device`, also again at the address of one that ended): nothing
+/// the section sent is known on the render side, and its state is the model's again.
 pub(super) fn reset(e: &mut Engine) {
     if let Some(n) = device!(e).device_objects.native.as_deref_mut() {
         n.rec.reset();
@@ -155,7 +168,7 @@ pub(super) fn reset(e: &mut Engine) {
 fn report(n: &mut Section) {
     let halves = REPORT_EVERY as f64;
     eprintln!(
-        "NV_NATIVE_DRAW: {} halves: {:.0} draws a half, {:.1} KB of packets a half ({:.1} chunks), boundaries {:.2} a half on this thread and {:.2} from others, {} calls the old way",
+        "NV_NATIVE_DRAW: {} halves: {:.0} draws a half, {:.1} KB of packets a half ({:.1} chunks), boundaries {:.2} a half on this thread and {:.2} from others, {} calls the old way, {:.0} register sets a half left out as repeats",
         n.halves,
         n.rec.draws as f64 / halves,
         n.rec.words as f64 * 4.0 / 1024.0 / halves,
@@ -163,8 +176,10 @@ fn report(n: &mut Section) {
         n.boundaries[0] as f64 / halves,
         n.boundaries[1] as f64 / halves,
         n.fallbacks,
+        n.rec.repeats as f64 / halves,
     );
     n.rec.draws = 0;
+    n.rec.repeats = 0;
     n.rec.words = 0;
     n.chunks = 0;
     n.boundaries = [0; 2];
@@ -349,6 +364,17 @@ fn load(n: &mut Section, d: &Device, b: &res::Bindings) {
     rec.load_pass(d.viewport, d.scissor.map(|x| x as i32), &clip);
     // The render side may have forgotten handles or set its rectangles meanwhile.
     rec.forget_sent();
+    // Its register store holds the model's registers (the repeats left out against them).
+    if !b.constants.is_empty() {
+        for kind in 0..6u8 {
+            let at = usize::from(kind) * res::CONSTANT_SLOTS;
+            rec.load_registers(
+                kind,
+                &b.constants[at..at + res::CONSTANT_SLOTS],
+                &b.constants_set[at / 64..(at + res::CONSTANT_SLOTS) / 64],
+            );
+        }
+    }
     n.in_scene = d.in_scene;
     n.reload = 0;
 }
@@ -601,8 +627,15 @@ pub(crate) fn constants(
     let at = data.addr();
     p.n.rec
         .set_constants_with(kind, start, count, words as usize, |out| {
-            for (i, w) in out.iter_mut().enumerate() {
-                *w = mem.u32(at + 4 * i as u32);
+            // One copy of the registers' bytes: at most 4,096 of them (256 registers), so their
+            // two ends' pages, checked above, are all the pages they touch.
+            // SAFETY: the words of `out` viewed as their bytes (u8 has no alignment needs).
+            let bytes = unsafe {
+                std::slice::from_raw_parts_mut(out.as_mut_ptr().cast::<u8>(), 4 * out.len())
+            };
+            mem.read(at, bytes);
+            for w in out.iter_mut() {
+                *w = u32::from_le(*w);
             }
         });
     Some(D3D_OK)
@@ -663,7 +696,8 @@ pub(crate) fn draw_up(
         && vertices != 0
         && (1..=6).contains(&kind)
         && (decl != 0 || fvf != 0)
-        && len < 1 << 26
+        // Its words fit a packet entry's 24-bit count.
+        && len < 1 << 25
         && mapped(mem, vertices, len))
     {
         return fallback(p.n);

@@ -17,8 +17,8 @@
 //! side's block, so it may hold another.
 
 use super::{
-    ffp, rs, state, Arc, Block, Device, Element, Obj, Viewport, A2M0, A2M1, RS_ADAPTIVETESS_Y,
-    RS_CLIPPING, RS_POINTSIZE,
+    ffp, render_state_changed, sampler_state_changed, Arc, Device, Element, Obj, Viewport, A2M0,
+    A2M1, RS_POINTSIZE,
 };
 use d3d9_stream::native::{entries, Entry};
 use d3d9_stream::Handle;
@@ -39,18 +39,6 @@ struct Changed {
     scissor: bool,
     clip: u32,
     a2m1: bool,
-}
-
-/// The block marks a render state's change sets ([`Device::set_render_state`]'s): the pixel
-/// block's alpha test and alpha to coverage, the vertex block's clip planes.
-fn render_state_marks(b: &mut Block, state: usize) {
-    match state {
-        rs::ALPHATESTENABLE | rs::ALPHAREF | rs::ALPHAFUNC | RS_ADAPTIVETESS_Y => {
-            b.header_dirty[1] = true
-        }
-        rs::CLIPPLANEENABLE | RS_CLIPPING => b.header_dirty[0] = true,
-        _ => {}
-    }
 }
 
 impl Device {
@@ -90,15 +78,13 @@ impl Device {
                         let Some(s) = b.samplers.get_mut(slot).and_then(|s| s.get_mut(kind)) else {
                             continue;
                         };
+                        changed.ss.push((slot, kind));
                         if *s != v {
                             *s = v;
-                            b.tex_gen += 1;
-                            b.slot_keys[slot] = [super::NO_KEY; 2];
-                            if kind == state::ss::MIPMAPLODBIAS {
-                                b.header_dirty[usize::from(slot < 16)] = true;
+                            if let Some(what) = sampler_state_changed(b, slot, kind, v) {
+                                self.warn(what);
                             }
                         }
-                        changed.ss.push((slot, kind));
                     }
                 }
                 Entry::Textures(w) => {
@@ -231,7 +217,9 @@ impl Device {
         }
         *s = value;
         b.state_gen += 1;
-        render_state_marks(b, state);
+        if let Some(what) = render_state_changed(b, state, value) {
+            self.warn(what);
+        }
     }
 
     fn native_texture(&mut self, slot: usize, h: Handle, changed: &mut Changed) {
@@ -305,7 +293,8 @@ impl Device {
                 if st.rs[s] != n.rs[s] {
                     st.rs[s] = n.rs[s];
                     st.state_gen += 1;
-                    render_state_marks(st, s);
+                    // Its warning, if any, was printed when the native block took the value.
+                    render_state_changed(st, s, n.rs[s]);
                 }
             }
         }
@@ -323,11 +312,7 @@ impl Device {
         for &(slot, kind) in &c.ss {
             if st.samplers[slot][kind] != n.samplers[slot][kind] {
                 st.samplers[slot][kind] = n.samplers[slot][kind];
-                st.tex_gen += 1;
-                st.slot_keys[slot] = [super::NO_KEY; 2];
-                if kind == state::ss::MIPMAPLODBIAS {
-                    st.header_dirty[usize::from(slot < 16)] = true;
-                }
+                sampler_state_changed(st, slot, kind, n.samplers[slot][kind]);
             }
         }
         for slot in (0..20).filter(|s| c.tex & (1 << s) != 0) {
