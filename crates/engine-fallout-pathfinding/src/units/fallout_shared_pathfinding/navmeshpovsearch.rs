@@ -1894,6 +1894,7 @@ pub fn fn_006a1500(e: &mut Engine, this: Ptr) -> Ptr {
     let base = this.addr();
     e.mem.set_u32(base, ASTAR_SEARCH_VTABLE);
     e.call(0x006a_1f70, &args![base + 4]);
+    let _: u32 = e.call(0x006a_1f70, &args![base + 4]).u32();
     e.call(NODE_MAP_CTOR_006B3DE0, &args![base + SEARCH_NODE_MAP]);
     e.call(QUEUE_CTOR_006B9470, &args![base + SEARCH_QUEUE]);
     e.mem.set_u32(base + BEST_NODE_SO_FAR, 0);
@@ -2981,7 +2982,9 @@ pub fn fn_0069f010(
                     LOCATION_CTOR_006DCF20,
                     &args![location, link + position_field, info],
                 );
-                fn_0069f920(e, Ptr::new(solution), location, ORIGIN_011F426C);
+                let _: u32 = e
+                    .call(0x0069_f920, &args![solution, location, ORIGIN_011F426C])
+                    .u32();
             }
             e.call(LOCATION_DTOR_004FF7E0, &args![ebp - 0x9c]);
             e.call(LOCATION_DTOR_004FF7E0, &args![ebp - 0x74]);

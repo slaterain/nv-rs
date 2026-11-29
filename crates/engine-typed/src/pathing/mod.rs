@@ -60,6 +60,7 @@ pub mod pov;
 pub mod request;
 pub mod pov_search;
 pub mod pov_arrays;
+pub mod pov_search_misc;
 pub mod search;
 pub mod smoother_pov;
 pub mod search_variants;
@@ -461,5 +462,13 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006d_2c20, pathfind_accessors::min_distance(Ptr) -> f32),
         entry!(0x006d_2c40, pathfind_accessors::max_distance(Ptr) -> f32),
         entry!(0x006d_2c60, pathfind_accessors::set_cost_limit(Ptr, f32)),
+        // Small navmeshpovsearch helpers.
+        entry!(0x0069_ef40, pov_search_misc::low_14_bits(Ptr) -> u32),
+        entry!(0x0069_ef60, pov_search_misc::top_2_bits(Ptr) -> u32),
+        entry!(0x0069_f900, pov_search_misc::add_words(Ptr, u32, u32) -> u32),
+        entry!(0x006a_1420, pov_search_misc::first_element(Ptr) -> u32),
+        entry!(0x006a_1f70, pov_search_misc::scrap_init(Ptr) -> Ptr),
+        entry!(0x006a_28b0, pov_search_misc::block_copy(Ptr, u32, u32) -> u32),
+        entry!(0x0069_f920, pov_search_misc::append_node(Ptr, u32, u32) -> u32),
     ]
 }
