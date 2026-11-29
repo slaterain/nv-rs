@@ -470,7 +470,7 @@ fn actor(e: &mut Engine, r: &mut Rng, followers: &[u32]) -> u32 {
     e.mem.set_u8(a + 0xbc, r.pick(&[0, 1, 1]) as u8);
     let level = r.pick(&[0, 0, 0, 1, 0xffff_ffff]);
     if level != 0xffff_ffff {
-        let process = object(e, 0x300);
+        let process = object(e, 0x400);
         e.mem.set_u32(process + 0x28, level);
         e.mem.set_u32(a + 0x68, process);
     }
@@ -492,7 +492,7 @@ fn follower(e: &mut Engine, r: &mut Rng) -> u32 {
     let f = object(e, 0x100);
     let level = r.pick(&[0, 1, 2, 0xffff_ffff]);
     if level != 0xffff_ffff {
-        let process = object(e, 0x300);
+        let process = object(e, 0x400);
         e.mem.set_u32(process + 0x28, level);
         e.mem.set_u32(f + 0x68, process);
     }
@@ -1054,7 +1054,7 @@ fn with_processes(e: &mut Engine, lists: u32) {
     for i in 0..8 {
         let a = e.mem.u32(elements + 4 * i);
         if a != 0 && e.mem.u32(a + 0x68) == 0 {
-            let process = object(e, 0x300);
+            let process = object(e, 0x400);
             e.mem.set_u32(a + 0x68, process);
         }
     }
@@ -1172,7 +1172,7 @@ fn process_lists_level_0_callees() {
         let actor = e.mem.u32(e.mem.u32(lists + 8) + 4 * case.word(1));
         // The exe asks this only of an actor with a process.
         if e.mem.u32(actor + 0x68) == 0 {
-            let process = object(e, 0x300);
+            let process = object(e, 0x400);
             e.mem.set_u32(actor + 0x68, process);
         }
         vec![actor]
@@ -1314,7 +1314,7 @@ fn collectable(e: &mut Engine, lists: u32) {
         answer(e, a, 0x160, 0);
         let mut process = e.mem.u32(a + 0x68);
         if process == 0 {
-            process = object(e, 0x300);
+            process = object(e, 0x400);
             e.mem.set_u32(a + 0x68, process);
         }
         e.mem.set_u32(process + 0x28, 0);
