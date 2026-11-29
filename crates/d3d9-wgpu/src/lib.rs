@@ -634,7 +634,17 @@ pub fn replay_native_digests(
     cache: Option<std::path::PathBuf>,
 ) -> Result<Option<Lists>, d3d9_stream::wire::WireError> {
     let form = d3d9_stream::kept::Form::Old;
-    replay_digests_as(bytes, true, false, merge, form, Some(native), from, to, cache)
+    replay_digests_as(
+        bytes,
+        true,
+        false,
+        merge,
+        form,
+        Some(native),
+        from,
+        to,
+        cache,
+    )
 }
 
 /// [`replay_digests`] with a check run's draws in `form`.
@@ -713,7 +723,11 @@ fn replay_digests_as(
         if present >= from && present < to {
             out.extend(d.take_draw_digests().into_iter().map(|x| (x, present)));
             emitted.extend(d.take_emitted_digests().into_iter().map(|x| (x, present)));
-            holds.extend(d.take_hold_decisions().into_iter().map(|x| (u64::from(x), present)));
+            holds.extend(
+                d.take_hold_decisions()
+                    .into_iter()
+                    .map(|x| (u64::from(x), present)),
+            );
         }
     }
     if native == Some(true) {

@@ -10,9 +10,11 @@
 //! command handling runs for a packet.
 //!
 //! The bridge left (B.10's hand-over, until stage 6 deletes the Direct3D 9 side): at the end of
-//! each chunk the values it changed are copied into the Direct3D 9 side's block, so the commands
+//! each chunk the values it carried are copied into the Direct3D 9 side's block, so the commands
 //! after the section (the shadows, water, first person, image space, interface) go on from the
-//! section's state as they did when the world draw came as commands.
+//! section's state as they did when the world draw came as commands. Every value carried, also
+//! one the native block held already: the commands between two sections set only the Direct3D 9
+//! side's block, so it may hold another.
 
 use super::{
     ffp, rs, state, Arc, Block, Device, Element, Obj, Viewport, A2M0, A2M1, RS_ADAPTIVETESS_Y,
@@ -21,7 +23,8 @@ use super::{
 use d3d9_stream::native::{entries, Entry};
 use d3d9_stream::Handle;
 
-/// What a chunk changed in the native block, for the hand-over to the Direct3D 9 side's.
+/// What a chunk carried into the native block (changed there or not), for the hand-over to the
+/// Direct3D 9 side's.
 #[derive(Default)]
 struct Changed {
     rs: [u64; 4],
@@ -75,8 +78,8 @@ impl Device {
                             if *s != v {
                                 *s = v;
                                 b.state_gen += 1;
-                                changed.tss.push((stage, kind));
                             }
+                            changed.tss.push((stage, kind));
                         }
                     }
                 }
@@ -84,8 +87,7 @@ impl Device {
                     for [sk, v] in w.groups::<2>() {
                         let (slot, kind) = ((sk >> 16) as usize, (sk & 0xFFFF) as usize);
                         let b = &mut self.native;
-                        let Some(s) = b.samplers.get_mut(slot).and_then(|s| s.get_mut(kind))
-                        else {
+                        let Some(s) = b.samplers.get_mut(slot).and_then(|s| s.get_mut(kind)) else {
                             continue;
                         };
                         if *s != v {
@@ -95,8 +97,8 @@ impl Device {
                             if kind == state::ss::MIPMAPLODBIAS {
                                 b.header_dirty[usize::from(slot < 16)] = true;
                             }
-                            changed.ss.push((slot, kind));
                         }
+                        changed.ss.push((slot, kind));
                     }
                 }
                 Entry::Textures(w) => {
@@ -216,20 +218,20 @@ impl Device {
                 b.a2m1 = on;
                 b.header_dirty[1] = true;
                 b.state_gen += 1;
-                changed.a2m1 = true;
             }
+            changed.a2m1 = true;
             return;
         }
         let Some(s) = b.rs.get_mut(state) else {
             return;
         };
+        changed.rs[state / 64] |= 1 << (state % 64);
         if *s == value {
             return;
         }
         *s = value;
         b.state_gen += 1;
         render_state_marks(b, state);
-        changed.rs[state / 64] |= 1 << (state % 64);
     }
 
     fn native_texture(&mut self, slot: usize, h: Handle, changed: &mut Changed) {

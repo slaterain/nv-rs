@@ -604,7 +604,12 @@ impl Cmd<Data<'_>> {
             }
             Cmd::Packets { packets, .. } => crate::native::entries(&packets.bytes())
                 .find_map(Result::err)
-                .map_or(Ok(()), |bad| Err(format!("{name}: a packet that cannot be read at byte {}", bad.at))),
+                .map_or(Ok(()), |bad| {
+                    Err(format!(
+                        "{name}: a packet that cannot be read at byte {}",
+                        bad.at
+                    ))
+                }),
             _ => Ok(()),
         }
     }

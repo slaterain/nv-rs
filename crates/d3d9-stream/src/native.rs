@@ -101,6 +101,10 @@ impl<const W: usize> Bits<W> {
     fn get(&self, i: usize) -> bool {
         self.0[i / 64] & (1 << (i % 64)) != 0
     }
+    #[inline]
+    fn clear(&mut self, i: usize) {
+        self.0[i / 64] &= !(1 << (i % 64));
+    }
     fn any(&self) -> bool {
         self.0.iter().any(|w| *w != 0)
     }
@@ -225,7 +229,14 @@ pub trait ModelSink {
     /// Which of the two is the layout in force (true: the FVF code).
     fn layout(&mut self, fvf_last: bool);
     /// A stream source; `empty_stride`: a draw from memory left it empty with this stride.
-    fn stream(&mut self, stream: u32, buffer: Handle, offset: u32, stride: u32, empty_stride: Option<u32>);
+    fn stream(
+        &mut self,
+        stream: u32,
+        buffer: Handle,
+        offset: u32,
+        stride: u32,
+        empty_stride: Option<u32>,
+    );
     fn indices(&mut self, buffer: Handle);
     /// Registers of `kind` from `start` (a bool register's word is the first of its four).
     fn constants(&mut self, kind: u8, start: u32, registers: &[[u32; 4]]);
@@ -284,21 +295,49 @@ impl Recorder {
     // ---- The section's state as the model holds it (section open, reloads) ----------------------
 
     /// The model's render state `state` (None: never set). Marked for the next packet, not for the
-    /// model.
+    /// model. Where the model's value differs from the render side's native block's, the Direct3D 9
+    /// side's block holds the model's (commands between sections set it there only): the entry is
+    /// sent with the next packet whatever the section sets before it ([`differs_from_sent`]), so the
+    /// render side's hand-over at the chunk's end gives that block the section's value too.
     pub fn load_render_state(&mut self, state: usize, value: Option<u32>) {
-        load(&mut self.cur.rs[state], &mut self.cur.rs_known, state, value);
+        load(
+            &mut self.cur.rs[state],
+            &mut self.cur.rs_known,
+            state,
+            value,
+        );
+        differs_from_sent(self.sent.rs[state], &mut self.sent.rs_known, state, value);
         self.to_draw.rs.set(state);
     }
 
+    /// As [`Recorder::load_render_state`].
     pub fn load_stage_state(&mut self, stage: usize, kind: usize, value: Option<u32>) {
         let i = stage * STAGE_KINDS + kind;
-        load(&mut self.cur.tss[stage][kind], &mut self.cur.tss_known, i, value);
+        load(
+            &mut self.cur.tss[stage][kind],
+            &mut self.cur.tss_known,
+            i,
+            value,
+        );
+        differs_from_sent(
+            self.sent.tss[stage][kind],
+            &mut self.sent.tss_known,
+            i,
+            value,
+        );
         self.to_draw.tss.set(i);
     }
 
+    /// As [`Recorder::load_render_state`].
     pub fn load_sampler_state(&mut self, slot: usize, kind: usize, value: Option<u32>) {
         let i = slot * SAMPLER_KINDS + kind;
-        load(&mut self.cur.ss[slot][kind], &mut self.cur.ss_known, i, value);
+        load(
+            &mut self.cur.ss[slot][kind],
+            &mut self.cur.ss_known,
+            i,
+            value,
+        );
+        differs_from_sent(self.sent.ss[slot][kind], &mut self.sent.ss_known, i, value);
         self.to_draw.ss.set(i);
     }
 
@@ -332,7 +371,12 @@ impl Recorder {
     }
 
     /// The model's viewport, scissor rectangle and clip planes.
-    pub fn load_pass(&mut self, viewport: [u32; 6], scissor: Rect, clip: &[Option<[u32; 4]>; CLIP_PLANES]) {
+    pub fn load_pass(
+        &mut self,
+        viewport: [u32; 6],
+        scissor: Rect,
+        clip: &[Option<[u32; 4]>; CLIP_PLANES],
+    ) {
         self.cur.viewport = Some(viewport);
         self.cur.scissor = Some(scissor);
         self.cur.clip = *clip;
@@ -477,7 +521,8 @@ impl Recorder {
     ) {
         let bool_kind = kind % 3 == 2;
         self.put(CONST, words as u32);
-        self.arena.extend_from_slice(&[u32::from(kind), start, count]);
+        self.arena
+            .extend_from_slice(&[u32::from(kind), start, count]);
         let at = self.arena.len();
         self.arena.resize(at + words, 0);
         fill(&mut self.arena[at..]);
@@ -937,7 +982,9 @@ pub fn made_or_gone<P>(cmd: &crate::Cmd<P>) -> Option<Handle> {
     use crate::Cmd;
     match *cmd {
         Cmd::Destroy { object } => Some(object),
-        Cmd::CreateTexture { texture, .. } | Cmd::CreateCubeTexture { texture, .. } => Some(texture),
+        Cmd::CreateTexture { texture, .. } | Cmd::CreateCubeTexture { texture, .. } => {
+            Some(texture)
+        }
         Cmd::CreateSurface { surface, .. } | Cmd::CreateOffscreenSurface { surface, .. } => {
             Some(surface)
         }
@@ -965,7 +1012,15 @@ fn load<const W: usize>(slot: &mut u32, known: &mut Bits<W>, i: usize, value: Op
             *slot = v;
             known.set(i);
         }
-        None => known.0[i / 64] &= !(1 << (i % 64)),
+        None => known.clear(i),
+    }
+}
+
+/// The model's `value` at a load against the render side's native block (`sent`, its known bit):
+/// a value the block holds that differs is no longer taken as sent.
+fn differs_from_sent<const W: usize>(sent: u32, known: &mut Bits<W>, i: usize, value: Option<u32>) {
+    if known.get(i) && value != Some(sent) {
+        known.clear(i);
     }
 }
 
@@ -998,21 +1053,51 @@ pub enum Entry<'a> {
     SamplerStates(Words<'a>),
     /// Textures: (slot, handle) pairs.
     Textures(Words<'a>),
-    Shader { pixel: bool, shader: Handle },
+    Shader {
+        pixel: bool,
+        shader: Handle,
+    },
     /// The vertex layout in force: an FVF code (`fvf`) or a declaration.
-    Layout { fvf: bool, word: u32 },
+    Layout {
+        fvf: bool,
+        word: u32,
+    },
     /// Stream sources: (stream, handle, offset, stride) quads.
     Streams(Words<'a>),
     Indices(Handle),
     /// Registers in the game's order (16 bytes a register, 4 a bool one).
-    Constants { kind: u8, start: u32, count: u32, data: &'a [u8] },
+    Constants {
+        kind: u8,
+        start: u32,
+        count: u32,
+        data: &'a [u8],
+    },
     Viewport([u32; 6]),
     Scissor(Rect),
-    ClipPlane { index: u32, plane: [u32; 4] },
-    Draw { kind: u32, start: u32, count: u32 },
-    DrawIndexed { kind: u32, base_vertex: i32, min_index: u32, vertices: u32, start_index: u32, count: u32 },
+    ClipPlane {
+        index: u32,
+        plane: [u32; 4],
+    },
+    Draw {
+        kind: u32,
+        start: u32,
+        count: u32,
+    },
+    DrawIndexed {
+        kind: u32,
+        base_vertex: i32,
+        min_index: u32,
+        vertices: u32,
+        start_index: u32,
+        count: u32,
+    },
     /// A draw from memory: its vertices (padded to whole words).
-    DrawUp { kind: u32, count: u32, stride: u32, vertices: &'a [u8] },
+    DrawUp {
+        kind: u32,
+        count: u32,
+        stride: u32,
+        vertices: &'a [u8],
+    },
 }
 
 /// Little-endian words in a byte slice.
@@ -1032,9 +1117,11 @@ impl<'a> Words<'a> {
     }
     /// The words in groups of `N`.
     pub fn groups<const N: usize>(self) -> impl Iterator<Item = [u32; N]> + 'a {
-        self.0
-            .chunks_exact(4 * N)
-            .map(|c| std::array::from_fn(|k| u32::from_le_bytes(c[4 * k..4 * k + 4].try_into().expect("4 bytes"))))
+        self.0.chunks_exact(4 * N).map(|c| {
+            std::array::from_fn(|k| {
+                u32::from_le_bytes(c[4 * k..4 * k + 4].try_into().expect("4 bytes"))
+            })
+        })
     }
 }
 
@@ -1057,8 +1144,23 @@ pub fn entries(chunk: &[u8]) -> impl Iterator<Item = Result<Entry<'_>, BadPacket
         let head = w.get(at);
         let (kind, n) = (head & 0xFF, (head >> 8) as usize);
         let len = entry_words(kind, n);
-        if !matches!(kind, RS | TSS | SS | TEX | SHADER | LAYOUT | STREAM | INDICES | CONST | VIEWPORT | SCISSOR | CLIP | DRAW | DRAWI | DRAWUP)
-            || 4 * (at + 1 + len) > chunk.len()
+        if !matches!(
+            kind,
+            RS | TSS
+                | SS
+                | TEX
+                | SHADER
+                | LAYOUT
+                | STREAM
+                | INDICES
+                | CONST
+                | VIEWPORT
+                | SCISSOR
+                | CLIP
+                | DRAW
+                | DRAWI
+                | DRAWUP
+        ) || 4 * (at + 1 + len) > chunk.len()
         {
             bad = true;
             return Some(Err(BadPacket { at: 4 * at }));
@@ -1071,15 +1173,33 @@ pub fn entries(chunk: &[u8]) -> impl Iterator<Item = Result<Entry<'_>, BadPacket
             TSS => Entry::StageStates(body),
             SS => Entry::SamplerStates(body),
             TEX => Entry::Textures(body),
-            SHADER => Entry::Shader { pixel: g(0) != 0, shader: g(1) },
-            LAYOUT => Entry::Layout { fvf: g(0) != 0, word: g(1) },
+            SHADER => Entry::Shader {
+                pixel: g(0) != 0,
+                shader: g(1),
+            },
+            LAYOUT => Entry::Layout {
+                fvf: g(0) != 0,
+                word: g(1),
+            },
             STREAM => Entry::Streams(body),
             INDICES => Entry::Indices(g(0)),
-            CONST => Entry::Constants { kind: g(0) as u8, start: g(1), count: g(2), data: &body.0[12..] },
+            CONST => Entry::Constants {
+                kind: g(0) as u8,
+                start: g(1),
+                count: g(2),
+                data: &body.0[12..],
+            },
             VIEWPORT => Entry::Viewport(std::array::from_fn(g)),
             SCISSOR => Entry::Scissor(std::array::from_fn(|k| g(k) as i32)),
-            CLIP => Entry::ClipPlane { index: g(0), plane: std::array::from_fn(|k| g(1 + k)) },
-            DRAW => Entry::Draw { kind: g(0), start: g(1), count: g(2) },
+            CLIP => Entry::ClipPlane {
+                index: g(0),
+                plane: std::array::from_fn(|k| g(1 + k)),
+            },
+            DRAW => Entry::Draw {
+                kind: g(0),
+                start: g(1),
+                count: g(2),
+            },
             DRAWI => Entry::DrawIndexed {
                 kind: g(0),
                 base_vertex: g(1) as i32,
@@ -1088,7 +1208,12 @@ pub fn entries(chunk: &[u8]) -> impl Iterator<Item = Result<Entry<'_>, BadPacket
                 start_index: g(4),
                 count: g(5),
             },
-            _ => Entry::DrawUp { kind: g(0), count: g(1), stride: g(2), vertices: &body.0[12..] },
+            _ => Entry::DrawUp {
+                kind: g(0),
+                count: g(1),
+                stride: g(2),
+                vertices: &body.0[12..],
+            },
         }))
     })
 }
@@ -1114,10 +1239,22 @@ pub fn map_handles(chunk: &[u8], mut f: impl FnMut(Handle) -> Handle) -> Vec<u8>
         }
         let word = |i: usize| (4 * (at + 1 + i), w.get(at + 1 + i));
         match kind {
-            TEX => (0..n).for_each(|k| { let (a, h) = word(2 * k + 1); put(a, h, &mut f) }),
-            STREAM => (0..n).for_each(|k| { let (a, h) = word(4 * k + 1); put(a, h, &mut f) }),
-            SHADER | INDICES => { let (a, h) = word(usize::from(kind == SHADER)); put(a, h, &mut f) }
-            LAYOUT if w.get(at + 1) == 0 => { let (a, h) = word(1); put(a, h, &mut f) }
+            TEX => (0..n).for_each(|k| {
+                let (a, h) = word(2 * k + 1);
+                put(a, h, &mut f)
+            }),
+            STREAM => (0..n).for_each(|k| {
+                let (a, h) = word(4 * k + 1);
+                put(a, h, &mut f)
+            }),
+            SHADER | INDICES => {
+                let (a, h) = word(usize::from(kind == SHADER));
+                put(a, h, &mut f)
+            }
+            LAYOUT if w.get(at + 1) == 0 => {
+                let (a, h) = word(1);
+                put(a, h, &mut f)
+            }
             _ => {}
         }
         at += 1 + len;
@@ -1222,7 +1359,9 @@ impl<B: crate::Backend> Transcoder<B> {
                 offset,
                 stride,
                 ..
-            } if (stream as usize) < STREAMS => r.set_stream(stream as usize, buffer, offset, stride),
+            } if (stream as usize) < STREAMS => {
+                r.set_stream(stream as usize, buffer, offset, stride)
+            }
             Cmd::SetIndices { buffer, .. } => r.set_indices(buffer),
             Cmd::SetViewport { viewport, .. } => r.set_viewport(viewport),
             // As the game side's context after a `SetClipPlane`: the model's plane loaded again.
@@ -1263,7 +1402,9 @@ impl<B: crate::Backend> crate::Backend for Transcoder<B> {
             self.taken += 1;
             let draw = matches!(
                 cmd,
-                Cmd::DrawPrimitive { .. } | Cmd::DrawIndexedPrimitive { .. } | Cmd::DrawPrimitiveUp { .. }
+                Cmd::DrawPrimitive { .. }
+                    | Cmd::DrawIndexedPrimitive { .. }
+                    | Cmd::DrawPrimitiveUp { .. }
             );
             if self.each_draw && draw {
                 self.flush();

@@ -2939,7 +2939,11 @@ fn the_pipeline_cache_file_is_kept_and_a_bad_one_is_ignored() {
         g.colour([1.0, 0.5, 0.25, 1.0]);
         g.clear(1, 0, 1.0);
         g.cover(0.5);
-        let note = g.b.inner.device().expect("the device").pipeline_cache_note();
+        let note =
+            g.b.inner
+                .device()
+                .expect("the device")
+                .pipeline_cache_note();
         Some((g.reds(), note))
     };
     let Some((plain, none)) = draw(None) else {
@@ -3211,7 +3215,11 @@ fn listed_pipelines_are_made_before_the_draws_that_need_them() {
         g.clear(1, 0, 1.0);
         g.cover(0.5);
         let reds = g.reds();
-        let made = g.b.inner.device().expect("the device").pipelines_made_on_draws();
+        let made =
+            g.b.inner
+                .device()
+                .expect("the device")
+                .pipelines_made_on_draws();
         Some((reds, made))
     };
     let Some((first, made_first)) = run(&dir) else {
@@ -3351,7 +3359,11 @@ fn a_list_recorded_at_4x_serves_a_run_at_8x() {
         g.clear(1, 0, 1.0);
         g.cover(0.5);
         let reds = g.reds();
-        let made = g.b.inner.device().expect("the device").pipelines_made_on_draws();
+        let made =
+            g.b.inner
+                .device()
+                .expect("the device")
+                .pipelines_made_on_draws();
         Some((reds, made))
     };
     let Some((_, made_4x)) = run(4, Some(&dir)) else {
@@ -4118,7 +4130,11 @@ fn the_gpu_times_on_time_each_kind_of_work() {
     let slot = |k: Kind| KINDS.iter().position(|(x, _)| *x == k).expect("a kind");
     let start = std::time::Instant::now();
     let t = loop {
-        let t = g.b.inner.device().and_then(|d| d.gpu_time_totals()).expect("on");
+        let t =
+            g.b.inner
+                .device()
+                .and_then(|d| d.gpu_time_totals())
+                .expect("on");
         if t.spans[slot(Kind::Resolves)] > 0 || t.zeros > 0 || start.elapsed().as_secs() >= 5 {
             break t;
         }
@@ -4638,7 +4654,11 @@ fn the_gpu_times_on_send_and_cut_the_batches_as_off() {
     let passes = u64::from(uploads[0] + uploads[1]) + 3;
     let start = std::time::Instant::now();
     let t = loop {
-        let t = g.b.inner.device().and_then(|d| d.gpu_time_totals()).expect("on");
+        let t =
+            g.b.inner
+                .device()
+                .and_then(|d| d.gpu_time_totals())
+                .expect("on");
         if t.spans[slot(Kind::World)] >= passes || t.zeros > 0 || start.elapsed().as_secs() >= 5 {
             break t;
         }
@@ -4905,7 +4925,10 @@ fn check_scene(g: &mut Gpu, want: &[Want]) {
 
 /// Whether this machine's device links pipelines from libraries; if not, says the test is skipped.
 fn has_libraries(g: &mut Gpu) -> bool {
-    let has = g.b.inner.device().is_some_and(|d| d.uses_pipeline_libraries());
+    let has =
+        g.b.inner
+            .device()
+            .is_some_and(|d| d.uses_pipeline_libraries());
     if !has {
         eprintln!("no pipeline libraries on this device (Vulkan with VK_EXT_graphics_pipeline_library): skipped");
     }
@@ -5395,13 +5418,19 @@ fn a_failure_on_the_queue_thread_is_raised_on_the_render_thread() {
         plant(kind);
         draws(&mut g);
         present(&mut g);
-        let raised = catch_unwind(AssertUnwindSafe(|| g.b.inner.device().map(|d| d.wgpu_errors())));
+        let raised = catch_unwind(AssertUnwindSafe(|| {
+            g.b.inner.device().map(|d| d.wgpu_errors())
+        }));
         let why = panic_message(raised.expect_err("raised at the wait"));
         assert!(why.contains(says), "{kind}: {why}");
         // Raised once; the device goes on.
         draws(&mut g);
         present(&mut g);
-        assert_eq!(g.b.inner.device().map(|d| d.wgpu_errors()), Some(0), "{kind}");
+        assert_eq!(
+            g.b.inner.device().map(|d| d.wgpu_errors()),
+            Some(0),
+            "{kind}"
+        );
         // At the next flush, the queue thread done with the failed batch first.
         plant(kind);
         draws(&mut g);
@@ -5728,7 +5757,11 @@ fn the_movies_pipeline_is_made_before_its_first_frame_from_the_second_start() {
         g.clear(1, 0xFF00_0000, 1.0);
         g.movie_quad(0.0, 0.0, 16.0, 16.0);
         let reds = g.reds();
-        let made = g.b.inner.device().expect("the device").pipelines_made_on_draws();
+        let made =
+            g.b.inner
+                .device()
+                .expect("the device")
+                .pipelines_made_on_draws();
         Some((reds, made))
     };
     let Some((first, made_first)) = run(&dir) else {
@@ -5919,7 +5952,8 @@ fn idle_depth_stand_ins_go_and_used_ones_stay() {
         g.clear(3, 0, 1.0);
         if frame == 0 {
             first =
-                g.b.inner.device()
+                g.b.inner
+                    .device()
                     .expect("the device")
                     .depth_stand_ins_for_tests();
         }
@@ -5930,7 +5964,8 @@ fn idle_depth_stand_ins_go_and_used_ones_stay() {
         [(64, 64), (128, 128)]
     );
     let left =
-        g.b.inner.device()
+        g.b.inner
+            .device()
             .expect("the device")
             .depth_stand_ins_for_tests();
     assert_eq!(left.len(), 1, "{left:?}");
@@ -7632,4 +7667,46 @@ fn a_patched_item_gives_wgpu_what_its_draws_set_up_gives() {
         "the record's own draw only (red: the pixels are BGRA)"
     );
     assert_eq!((counts.items, counts.missing), (0, 1));
+}
+
+/// B.10's hand-over at the end of a native chunk: every state the chunk carries reaches the
+/// Direct3D 9 side's block, also one the native block held already (the commands between two
+/// sections set only the Direct3D 9 side's block), so the draws after a section see its state, as
+/// the game's model does. (Handing over only what changed the native block left the second
+/// section's cull mode out below, and the cover was culled.)
+#[test]
+fn a_native_chunk_hands_over_every_state_it_carries() {
+    // This test sends packets of its own (the transcoder of `NV_WGPU_FRAME_NATIVE` would make
+    // packets of its commands too).
+    if std::env::var_os("NV_WGPU_FRAME_NATIVE").is_some_and(|v| v == "1") {
+        return;
+    }
+    let Some(mut g) = Gpu::new(4, 1) else { return };
+    g.colour([1.0, 1.0, 1.0, 1.0]);
+    let section = |g: &mut Gpu, cull: u32| {
+        let mut r = d3d9_stream::native::Recorder::new();
+        r.set_render_state(CULLMODE as usize, cull);
+        let chunk = r.packets().to_vec();
+        g.run(Cmd::Packets {
+            device: DEVICE,
+            packets: Data::Bytes(&chunk),
+        });
+    };
+    // The commands cull clockwise triangles: the cover is one.
+    g.clear(3, 0, 1.0);
+    g.state(CULLMODE, 2);
+    g.cover(0.5);
+    assert_eq!(g.reds(), vec![0; 16], "culled by the commands' state");
+    // A section turns culling off.
+    section(&mut g, 1);
+    g.clear(3, 0, 1.0);
+    g.cover(0.5);
+    assert_eq!(g.reds(), vec![255; 16], "after the first section");
+    // The commands cull again (their block only); the next section turns it off again, the value
+    // the native block still holds.
+    g.state(CULLMODE, 2);
+    section(&mut g, 1);
+    g.clear(3, 0, 1.0);
+    g.cover(0.5);
+    assert_eq!(g.reds(), vec![255; 16], "after the second section");
 }

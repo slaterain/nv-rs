@@ -730,7 +730,9 @@ mod list_tests {
     /// The list before `Packets` was added at its end is [`PATCHED_LIST_HASH`]'s, so its files read.
     #[test]
     fn the_list_before_the_packets_is_the_patched_list() {
-        let old = &LIST[..LIST.rfind(", Packets").expect("Packets is the last command")];
+        let old = &LIST[..LIST
+            .rfind(", Packets")
+            .expect("Packets is the last command")];
         assert_eq!(
             hash_const(old.as_bytes()),
             PATCHED_LIST_HASH,

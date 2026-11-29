@@ -75,9 +75,11 @@ impl Section {
         Section::open(e)
     }
 
+    /// Opens a section on this thread whatever `NV_NATIVE_DRAW` says (the platform layer's tests),
+    /// unless the kept draw records are on or the platform layer refuses.
     #[cold]
     #[inline(never)]
-    fn open(e: &mut Engine) -> Section {
+    pub fn open(e: &mut Engine) -> Section {
         if crate::draw_items::mode() != crate::draw_items::Mode::Off {
             return Section(false);
         }

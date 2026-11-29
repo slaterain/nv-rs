@@ -10,8 +10,8 @@
 //! A draw goes through the executor's packet ([`packet`]): the Direct3D 9 side builds it from the
 //! state ([`Device::draw_packet`]) and the executor draws it ([`Device::execute_draw`]).
 
-mod packet;
 mod native;
+mod packet;
 mod store;
 
 use crate::answers::QueryAnswers;

@@ -464,12 +464,6 @@ pub(super) fn first_device_in(r: &Real) -> Option<u32> {
     r.devices.first().map(|(d, _)| *d)
 }
 
-/// Whether wgpu alone draws, the one backend that takes a native section's packets: not
-/// `NV_D3D9=real`, the `real,wgpu` tee, or Windows' fallback to the real Direct3D 9.
-pub(super) fn wgpu_alone() -> bool {
-    backends() == Some(Backends::Wgpu) && !DRAWING_REAL.load(std::sync::atomic::Ordering::Relaxed)
-}
-
 /// A native section's packets for `device` into main's stream (B.10: ahead of whatever comes
 /// next), when the backend has the device.
 pub(super) fn submit_packets(r: &mut Real, device: u32, packets: &[u8]) {

@@ -1710,7 +1710,9 @@ forwarded! {
 /// (`super::d3d9device`'s `native`).
 pub(super) fn fwd_set_indices(e: &mut Engine, this: Ptr, buffer: u32) -> u32 {
     if engine_core::native_draw::in_section() {
-        if let Some(model) = super::d3d9device::native::bind(e, this, buffer, native_held(Held::Indices)) {
+        if let Some(model) =
+            super::d3d9device::native::bind(e, this, buffer, native_held(Held::Indices))
+        {
             return model;
         }
     }

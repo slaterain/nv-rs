@@ -29,7 +29,8 @@ use crate::{Engine, Ptr};
 use d3d9_stream::native::{sampler_of, slot_of, ModelSink, Recorder, CLIP_PLANES, SLOTS, STREAMS};
 
 /// The hooks `engine_core::native_draw` calls at each world-draw half.
-pub(super) static HOOKS: engine_core::native_draw::Hooks = engine_core::native_draw::Hooks { open, close };
+pub(super) static HOOKS: engine_core::native_draw::Hooks =
+    engine_core::native_draw::Hooks { open, close };
 
 /// Halves between two lines of the log.
 const REPORT_EVERY: u64 = 4096;
@@ -91,12 +92,15 @@ pub(crate) enum Bound {
 /// A world-draw half begins: a section opens on the backend's device when wgpu alone draws and no
 /// drawing cut is open. The section's state is the model's (loaded at its first taken call).
 fn open(e: &mut Engine) -> bool {
-    if !crate::d3d9real::wgpu_alone() || crate::d3d9draw::any_cut() {
+    if !crate::d3d9real::wgpu_draws() {
         return false;
     }
     let _device = engine_core::real_threads::device_guard(e);
     let held = crate::device_held(e);
     let state = crate::device_raw(&mut e.device, held);
+    if crate::d3d9draw::cut_open_in(&state.device_objects.draw) {
+        return false;
+    }
     let Some(device) = crate::d3d9real::first_device_in(&state.real) else {
         return false;
     };
@@ -133,8 +137,9 @@ fn close(e: &mut Engine) {
     close_in(crate::device_raw(&mut e.device, held));
 }
 
+/// The section's end (not counted as a boundary in the log): the hand-over and the packets.
 fn close_in(state: &mut DeviceState) {
-    boundary(state);
+    hand_over(state, false);
     state.device_objects.native_open = false;
 }
 
@@ -170,6 +175,12 @@ fn report(n: &mut Section) {
 /// the section's changes, the packets go into the stream, and the section's next taken call loads
 /// again what the reach may change.
 pub(super) fn boundary(state: &mut DeviceState) {
+    hand_over(state, true);
+}
+
+/// The model takes the section's changes and the packets go into the stream; `count`: a boundary
+/// for the log (not the section's end).
+fn hand_over(state: &mut DeviceState, count: bool) {
     let DeviceState {
         device_objects: o,
         real,
@@ -196,10 +207,18 @@ pub(super) fn boundary(state: &mut DeviceState) {
         busy = true;
     }
     let here = engine_core::native_draw::in_section();
-    if busy {
+    if busy && count {
         n.boundaries[usize::from(!here)] += 1;
     }
     n.reload = n.reload.max(if here { 1 } else { 2 });
+}
+
+/// Tests: the device's section, if one was made: what its next taken call loads, its boundaries
+/// (this thread's, others'), calls the old way, chunks sent and draws recorded.
+#[cfg(test)]
+pub(super) fn counts_for_tests(state: &DeviceState) -> Option<(u8, [u64; 2], u64, u64, u64)> {
+    let n = state.device_objects.native.as_deref()?;
+    Some((n.reload, n.boundaries, n.fallbacks, n.chunks, n.rec.draws))
 }
 
 // ---- The model's tables ----------------------------------------------------------------------
@@ -354,7 +373,10 @@ fn parts(state: &mut DeviceState, this: Ptr) -> Option<Parts<'_>> {
     if !o.native_open {
         return None;
     }
-    let n = o.native.as_deref_mut().filter(|n| n.device == this.addr())?;
+    let n = o
+        .native
+        .as_deref_mut()
+        .filter(|n| n.device == this.addr())?;
     if n.reload != 0 {
         let d = o.devices.get(&n.device)?;
         let b = res::bindings_in(&mut o.resources.bindings, n.device);
@@ -394,7 +416,13 @@ pub(crate) fn render_state(e: &mut Engine, this: Ptr, state: u32, value: u32) ->
     Some(D3D_OK)
 }
 
-pub(crate) fn stage_state(e: &mut Engine, this: Ptr, stage: u32, kind: u32, value: u32) -> Option<u32> {
+pub(crate) fn stage_state(
+    e: &mut Engine,
+    this: Ptr,
+    stage: u32,
+    kind: u32,
+    value: u32,
+) -> Option<u32> {
     let p = parts(raw!(e), this)?;
     if stage >= 8 {
         return Some(D3DERR_INVALIDCALL);
@@ -402,7 +430,8 @@ pub(crate) fn stage_state(e: &mut Engine, this: Ptr, stage: u32, kind: u32, valu
     if stage_index(stage, kind).is_none() {
         return fallback(p.n);
     }
-    p.n.rec.set_stage_state(stage as usize, kind as usize, value);
+    p.n.rec
+        .set_stage_state(stage as usize, kind as usize, value);
     Some(D3D_OK)
 }
 
@@ -602,8 +631,14 @@ pub(crate) fn draw_indexed(e: &mut Engine, this: Ptr, kind: u32, words: [u32; 5]
         return fallback(p.n);
     }
     let [base_vertex, min_index, vertices, start_index, count] = words;
-    p.n.rec
-        .draw_indexed(kind, base_vertex as i32, min_index, vertices, start_index, count);
+    p.n.rec.draw_indexed(
+        kind,
+        base_vertex as i32,
+        min_index,
+        vertices,
+        start_index,
+        count,
+    );
     Some(D3D_OK)
 }
 

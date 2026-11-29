@@ -75,7 +75,11 @@ impl Registers {
         let s = start as usize;
         let stage = usize::from(kind >= 3);
         if kind == 0 || kind == 3 {
-            let regs = if kind == 0 { &mut self.vsf } else { &mut self.psf };
+            let regs = if kind == 0 {
+                &mut self.vsf
+            } else {
+                &mut self.psf
+            };
             let n = (count as usize)
                 .min(bytes.len() / 16)
                 .min(256usize.saturating_sub(s));
@@ -93,7 +97,11 @@ impl Registers {
         let words = bytes.len().div_ceil(4);
         match kind {
             1 | 4 => {
-                let regs = if kind == 1 { &mut self.vsi } else { &mut self.psi };
+                let regs = if kind == 1 {
+                    &mut self.vsi
+                } else {
+                    &mut self.psi
+                };
                 for k in 0..(count as usize).min(words / 4) {
                     if let Some(slot) = regs.get_mut(s + k) {
                         *slot = std::array::from_fn(|j| word(4 * k + j));
@@ -101,7 +109,11 @@ impl Registers {
                 }
             }
             _ => {
-                let regs = if kind == 2 { &mut self.vsb } else { &mut self.psb };
+                let regs = if kind == 2 {
+                    &mut self.vsb
+                } else {
+                    &mut self.psb
+                };
                 for k in 0..(count as usize).min(words) {
                     if let Some(slot) = regs.get_mut(s + k) {
                         *slot = word(k);

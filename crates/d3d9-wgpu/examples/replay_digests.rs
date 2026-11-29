@@ -186,9 +186,17 @@ fn main() {
         };
         let (plain, plain_given, plain_holds) = replay(false);
         let (native, native_given, native_holds) = replay(true);
-        ok &= compare("commands and native packets (by the registers' bytes)", &plain, &native);
+        ok &= compare(
+            "commands and native packets (by the registers' bytes)",
+            &plain,
+            &native,
+        );
         if merge.is_some() {
-            ok &= compare("commands and native packets (each draw's holding)", &plain_holds, &native_holds);
+            ok &= compare(
+                "commands and native packets (each draw's holding)",
+                &plain_holds,
+                &native_holds,
+            );
             let (mut a, mut b) = (plain_given, native_given);
             a.sort_unstable_by_key(|&(d, p)| (p, d));
             b.sort_unstable_by_key(|&(d, p)| (p, d));
