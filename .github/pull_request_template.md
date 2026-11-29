@@ -1,6 +1,6 @@
 ## Change
 
-Describe the behavior or documentation this pull request changes and why.
+Describe the behavior or documentation this pull request changes and why. For native code, list the functions it covers: a native pull request is a batch of 30 to 100 functions (smaller files are combined), and it is your only open native pull request (CONTRIBUTING.md, "Batches for native code").
 
 ## Evidence
 

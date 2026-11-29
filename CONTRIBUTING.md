@@ -14,7 +14,9 @@ list of rules it must not break.
 1. Fork the repository and work on a topic branch made from the latest `main`.
 2. For anything bigger than a small fix, open an issue first and say what you plan to do.
 3. Every behaviour comes from the original game. Nothing is invented or "tuned by feel".
-4. Keep each pull request small and about one thing. Run the checks and say how you verified it.
+4. Keep each pull request about one thing. Run the checks and say how you verified it. Native code
+   comes in batches of 30 to 100 functions per pull request (smaller files are combined), never a
+   few functions at a time (see [Batches](#batches-for-native-code)).
 
 ## What helps most
 
@@ -73,7 +75,8 @@ first); for a source build, give it your program's full path:
 
 ## Checks
 
-Run these before you push. GitHub runs them too, and they must pass before a merge.
+Run these before you push (for a native batch, the full set before you mark it ready). GitHub runs
+them too, and they must pass before a merge.
 
 ```sh
 cargo fmt --all -- --check
@@ -256,10 +259,29 @@ your file already have a native version: `git grep "Typed from <address>" -- cra
    `cargo test -p nvinspect --test repo_hygiene`, which checks that every marked function is
    registered and has a differential test.
 
-A whole file, or a module of 30 to 100 functions, is a good size for a pull request. Say in the
-pull request which functions it covers, what you checked against the executable, the planted
-faults and the checks you ran. If you find a translation error on the way, fix it in the
+Say in the pull request which functions it covers, what you checked against the executable, the
+planted faults and the checks you ran. If you find a translation error on the way, fix it in the
 translation as well, with its own regression test.
+
+### Batches for native code
+
+Every native pull request is reviewed against the executable and merged by hand, so many small ones
+cost far more than one big one. Native code therefore comes in batches:
+
+- One pull request covers 30 to 100 functions. A file with fewer than 30 functions still without a
+  native version goes in together with other files of the same family until the batch reaches 30
+  (or the family has none left). A file with more than 100 goes in as modules of 30 to 100.
+- Claim every file the batch covers, in one issue titled `Native: <crate>/<file>, <file>, ...`.
+- Have at most one native pull request open at a time. Keep adding commits to it until the batch is
+  done, and open the next one once it is merged. Mark it as a draft while you're still adding to it,
+  and as ready when the whole batch is checked.
+- Run the full set of checks once, on the finished batch, before you mark it ready:
+  `cargo fmt --all -- --check`, every `typed_*.rs` test file that names an address you converted,
+  clippy, lib tests and `repo_hygiene`, plus four planted faults spread over the batch's riskiest
+  functions (step 7).
+- Pull requests of only a few functions aren't reviewed one at a time. If you have several open,
+  combine them into one batch pull request and close the rest. Small ones left open may be closed,
+  or gathered by the maintainer into a batch that credits their author.
 
 ## What can and can't be accepted
 
@@ -291,8 +313,9 @@ Not accepted:
   (`git fetch upstream && git rebase upstream/main`), at least daily while it's open and right
   before you ask for review.
 - Don't build on the maintainer's `claude/*` or `codex/*` branches: they move and are deleted.
-- One system per pull request. Big work goes in as a series of small pull requests, each
-  reviewable on its own. A draft is fine while it's unfinished.
+- One system per pull request. Big work goes in as a series of pull requests, each reviewable on
+  its own. A draft is fine while it's unfinished. Native code goes in
+  [batches](#batches-for-native-code), one open pull request at a time.
 - Fill in the pull request template: what changed and why, the evidence (addresses, records,
   recordings), the checks you ran and their results, what you checked by playing, and which AI tools
   helped.
@@ -325,6 +348,9 @@ Follow everything above. These rules matter most:
    expect Tweaks is fine when it is built only from those mods' own files and from behaviour
    observed in the game.
 9. Say in the pull request that an AI agent helped and with what. A person reviews it and owns it.
+10. Native code goes in [batches](#batches-for-native-code): 30 to 100 functions per pull request
+    (smaller files are combined), one open pull request at a time. Don't open a pull request per
+    function, per small group or per small file; add to the open one instead.
 
 ## Licence
 
