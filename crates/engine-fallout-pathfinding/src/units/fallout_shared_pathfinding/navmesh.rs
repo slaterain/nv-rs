@@ -1538,7 +1538,7 @@ pub fn fn_00690830(e: &mut Engine, this: Ptr) -> u32 {
 /// is non-null.
 pub fn fn_00690860(e: &mut Engine, this: Ptr, result: Ptr) -> bool {
     let mesh = e.mem.u32(this.addr() + INFO_NAV_MESH);
-    fn_00690890(e, result, Ptr::new(mesh));
+    e.call(0x0069_0890, &args![result, mesh]);
     e.mem.u32(this.addr() + INFO_NAV_MESH) != 0
 }
 

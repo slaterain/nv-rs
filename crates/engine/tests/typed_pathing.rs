@@ -20,10 +20,12 @@ use engine_typed::pathing::{
     circle, cover_request, covered_move, element_array, geometry, loadsave, location, los,
     los_grid, los_map, los_request, manager_events, manager_messages, manager_result,
     manager_state, mark_set, max_cost, mesh_util, navmesh, navmesh_misc, navmesh_records,
-    navmeshmath, navsearch, obstacle, obstacle_data, obstacle_listener_ctors, obstacle_listeners,
-    obstacle_manager, obstacle_ops, pathbuilder, pathfind, pathfind_accessors, point, pov,
-    pov_arrays, pov_search, pov_search_misc, raycast, request, requests, search, search_variants,
-    slpoint, smoother, smoother_arrays, smoother_pov, task_messages, teleport, triangle,
+    navmeshmath, navsearch, obstacle, obstacle_callbacks, obstacle_containers, obstacle_data,
+    obstacle_debug, obstacle_geometry, obstacle_listener_ctors, obstacle_listeners,
+    obstacle_manager, obstacle_ops, obstacle_update, pathbuilder, pathfind, pathfind_accessors,
+    point, pov, pov_arrays, pov_search, pov_search_misc, raycast, request, requests, search,
+    search_variants, slpoint, smoother, smoother_arrays, smoother_pov, task_messages, teleport,
+    triangle,
 };
 use std::cell::Cell;
 
@@ -299,10 +301,11 @@ fn height(e: &mut Engine, t: u32, out: u32) -> Ret {
     ret(u32::from(t % 3 != 2))
 }
 
-/// A vtable of 0x40 slots, each the stand-in for its slot.
+/// A vtable of 0x200 slots, each the stand-in for its slot (the obstacle code calls slots past
+/// `0x40`, as `0x94`, `0xdc`, `0xe8` and `0x1d0`).
 fn vtable(e: &mut Engine) -> u32 {
-    let vt = e.mem.alloc(0x40);
-    for slot in (0..0x40).step_by(4) {
+    let vt = e.mem.alloc(0x200);
+    for slot in (0..0x200).step_by(4) {
         e.mem.set_u32(vt + slot, VT_FN + slot);
     }
     vt
@@ -629,6 +632,9 @@ const LOCALS: &[(u32, &[LocalAt])] = &[
         ],
     ),
     (0x0068_f040, &[(0x0068_efd0, 1, 4)]),
+    (0x006c_09f0, &HOLDER),
+    (0x006c_0510, &HOLDER),
+    (0x006c_0900, &HOLDER),
     (0x0068_f460, &[(0x0068_f2e0, 1, 4)]),
     // The mesh holder's temporary stack local lands in another frame than the translation's.
     (0x006b_4e80, &HOLDER),
@@ -934,13 +940,6 @@ const PLAIN: &[(u32, &[u32])] = &[
     (0x0069_0e90, &[0x0068_f1d0, 0x0068_f2c0]),
     (0x0069_f920, &[0x006a_1920]),
     (0x006c_b480, &[0x006c_f180]),
-    (0x006c_1190, &[0x006c_1480]),
-    (0x006c_1590, &[0x0063_1620]),
-    (0x006c_0dc0, &[0x006c_0c30]),
-    (0x006c_1060, &[0x006c_0c80]),
-    (0x006c_1920, &[0x0063_1620]),
-    (0x006c_2210, &[0x006c_2650]),
-    (0x006c_2550, &[0x006c_2650]),
     (0x006c_9920, &[0x006c_ef10]),
     (0x006c_99c0, &[0x006c_ef10]),
     (0x006c_9a70, &[0x006c_ef10]),
@@ -3439,7 +3438,8 @@ fn task_group_initialize() {
             let start = case.word(1);
             e.register(0x00b0_0a00, |_, _| ret(0x1234));
             e.register_double(0x00b0_0a80, move |_, _| ret(create));
-            e.register_double(0x006c_08e0, move |_, _| ret(start));
+            // The native `006c08e0` check runs for real: it calls `00b00ae0` on the manager.
+            e.register_double(0x00b0_0ae0, move |_, _| ret(start));
             vec![task]
         })
         .run()
@@ -3451,7 +3451,8 @@ fn task_group_destroy() {
     Diff::new(entry!(0x006e_ac40, pathing::task_group::destroy(Ptr)))
         .family(&pathing::PATHING)
         .setup(|e, _| {
-            e.register(0x006c_09d0, |_, _| ret(0));
+            // The native `006c09d0` flush runs for real: it calls `00b00bc0` on the manager.
+            e.register(0x00b0_0bc0, |_, _| ret(0));
             e.register(0x00b0_0a00, |_, _| ret(0x2345));
             e.register(0x00b0_0c20, |_, _| ret(0));
             vec![0x4567]
@@ -9733,9 +9734,704 @@ const OM_CELL_ACTIVE: u32 = 0x0300_2ff4;
 const OM_CELL_OVERLAP: u32 = 0x0300_2ff8;
 const OM_CELL_PREPARED: u32 = 0x0300_2ffc;
 
+/// The case's cells the deep (now-native) obstacle functions' stand-ins read.
+const OM_CELL_CURRENT: u32 = 0x0300_2e00;
+const OM_CELL_COORD: u32 = 0x0300_2e04;
+const OM_STATE6: u32 = 0x0300_2e08;
+const OM_BOX: u32 = 0x0300_2e0c;
+const OM_CELL_NAV: u32 = 0x0300_2e10;
+const OM_BOUNDS: u32 = 0x0300_2e18;
+const OM_FTOL: u32 = 0x0300_2e1c;
+const OM_CLOCK: u32 = 0x0300_2e20;
+const OM_FRAME_TIME: u32 = 0x0300_2e24;
+const OM_INFO_LOAD: u32 = 0x0300_2e28;
+const OM_CONTAINS2: u32 = 0x0300_2e2c;
+const OM_POP: u32 = 0x0300_2e30;
+const OM_FINISH: u32 = 0x0300_2e34;
+const OM_TASK_KEY: u32 = 0x0300_2e38;
+const OM_TASK: u32 = 0x0300_2e3c;
+const OM_MATCH: u32 = 0x0300_2e4c;
+const OM_HAVOK_POS: u32 = 0x0300_2e5c;
+const OM_HAVOK_SRC: u32 = 0x0300_2e60;
+const OM_FIRST: u32 = 0x0300_2e64;
+const OM_QUEUE_COUNT: u32 = 0x0300_2e68;
+
+/// Maps the pages and globals the now-native obstacle functions read: the float constants of
+/// `0106c3xx`, the cell size and margins, the up vector, the swap time, and the settings at
+/// `011d71xx`/`011d73e4` (the obstacle setting's byte is on by default).
+fn om_globals(e: &mut Engine) {
+    for page in [
+        0x0106_c000,
+        0x011a_9000,
+        0x0102_e000,
+        0x011d_7000,
+        0x0103_a000,
+    ] {
+        e.map(page, 0x1000);
+    }
+    for (a, v) in [
+        (0x0106_c3a0, 2500.0f32),
+        (0x0106_c39c, 25.0),
+        (0x0106_c3a4, 48.0),
+        (0x0106_c3a8, 16.0),
+        (0x0106_c3ac, 15.0),
+        (0x0106_c398, 1.0),
+        (0x0101_7a3c, 4096.0),
+    ] {
+        e.mem.set_f32(a, v);
+    }
+    for (a, v) in [
+        (0x0101_7a10, 4096.0f64),
+        (0x0101_7b70, 1000.0),
+        (0x0102_e430, 128.0),
+    ] {
+        e.mem.set_u64(a, v.to_bits());
+    }
+    point_at(e, 0x011a_9484, [0, 0, ONE]);
+    // The obstacle setting (byte at 0x011d73e8, on), the refresh delay (float at 0x011d71b4)
+    // and the background-tasks setting (byte at 0x011d71a4, off).
+    e.mem.set_u8(0x011d_73e8, 1);
+    e.mem.set_f32(0x011d_71b4, 0.5);
+    e.mem.set_u8(0x011d_71a4, 0);
+}
+
+/// Stands in for the callees the now-native obstacle functions (`006c02c0` up) reach far outside
+/// the family: each logs its words; the queries read the case's cells above. The leaf helpers
+/// (`NiPointer`, `BSSimpleArray`, point constructors) and the already-native pathing members run
+/// for real on both sides.
+fn om_deep_stubs(e: &mut Engine) {
+    om_globals(e);
+    e.register(VT_NULL, |_, _| ret(0));
+    e.register(VT_FN, |e, a| {
+        log(e, 0, a[0]);
+        ret(0)
+    });
+    e.register(VT_FN + 0x10, |e, a| {
+        log(e, 0x10, a[0]);
+        ret(e.mem.u32(OM_QUEUE_COUNT))
+    });
+    e.register(VT_FN + 0xdc, |e, a| {
+        log(e, 0xdc, a[0]);
+        log(e, 0xdc + 1, a[1]);
+        ret(0)
+    });
+    e.register(VT_FN + 0xe8, |e, a| {
+        log(e, 0xe8, a[0]);
+        ret(0)
+    });
+    // The containers' non-native helpers.
+    e.register(0x006e_5cc0, |e, a| {
+        log(e, 0x006e_5cc0, a[0]);
+        log(e, 0x006e_5cc0 + 1, a[1]);
+        e.mem.set_u32(a[0], e.mem.u32(a[1]));
+        ret(a[0])
+    });
+    e.register(0x006c_6200, |e, a| {
+        log(e, 0x006c_6200, a[0]);
+        log(e, 0x006c_6200 + 1, a[1]);
+        e.mem.set_u32(a[0] + 8, 0);
+        ret(0)
+    });
+    e.register(0x0063_1820, |e, a| {
+        log(e, 0x0063_1820, a[0]);
+        log(e, 0x0063_1820 + 1, a[1]);
+        ret(u32::from(e.mem.u32(a[0]) != e.mem.u32(a[1])))
+    });
+    e.register(0x004e_e360, |e, a| {
+        log(e, 0x004e_e360, a[0]);
+        log(e, 0x004e_e360 + 1, a[1]);
+        ret(0)
+    });
+    e.register(0x0065_9080, |e, a| {
+        log(e, 0x0065_9080, a[0]);
+        log(e, 0x0065_9080 + 1, a[1]);
+        ret(0)
+    });
+    e.register(0x004b_9ba0, |e, a| {
+        log(e, 0x004b_9ba0, a[0]);
+        ret(e.mem.u32(OM_FIRST))
+    });
+    e.register(0x0043_8af0, |e, a| {
+        log(e, 0x0043_8af0, a[0]);
+        ret(0)
+    });
+    e.register(0x0047_0470, |e, a| {
+        log(e, 0x0047_0470, a[0]);
+        ret(0)
+    });
+    e.register(0x004e_e920, |e, a| {
+        log(e, 0x004e_e920, a[0]);
+        ret(0)
+    });
+    e.register(0x006c_6700, |e, a| {
+        log(e, 0x006c_6700, a[0]);
+        log(e, 0x006c_6700 + 1, a[1]);
+        ret(0)
+    });
+    e.register(0x006c_6030, |e, a| {
+        log(e, 0x006c_6030, a[0]);
+        log(e, 0x006c_6030 + 1, a[1]);
+        e.mem.set_u32(a[1], e.mem.u32(OM_POP));
+        ret(0)
+    });
+    e.register(0x006c_6400, |e, a| {
+        log(e, 0x006c_6400, a[0]);
+        log(e, 0x006c_6400 + 1, a[1]);
+        ret(e.mem.u32(OM_CONTAINS2))
+    });
+    e.register(0x0063_1540, |e, a| {
+        log(e, 0x0063_1540, a[0]);
+        log(e, 0x0063_1540 + 1, a[1]);
+        ret(0)
+    });
+    e.register(0x0069_4500, |e, a| {
+        log(e, 0x0069_4500, a[0]);
+        log(e, 0x0069_4500 + 1, a[1]);
+        ret(0)
+    });
+    // The navmesh holders and info loads.
+    e.register(0x0042_fb00, |e, a| {
+        log(e, 0x0042_fb00, a[0]);
+        e.mem.set_u32(a[0], 0);
+        ret(0)
+    });
+    e.register(0x0042_fa40, |e, a| {
+        log(e, 0x0042_fa40, a[0]);
+        ret(0)
+    });
+    e.register(0x0042_f4c0, |e, a| {
+        log(e, 0x0042_f4c0, a[0]);
+        log(e, 0x0042_f4c0 + 1, a[1]);
+        e.mem.set_u32(a[0], e.mem.u32(a[1]));
+        ret(a[0])
+    });
+    e.register(0x0042_f850, |e, a| {
+        log(e, 0x0042_f850, a[0]);
+        log(e, 0x0042_f850 + 1, a[1]);
+        // Grows the found array: the holder goes into its buffer at the new index.
+        let index = e.mem.u32(a[0] + 8);
+        let mut data = e.mem.u32(a[0] + 4);
+        if data == 0 {
+            data = e.mem.alloc(0x40);
+            e.mem.set_u32(a[0] + 4, data);
+        }
+        e.mem.set_u32(data + 4 * index, e.mem.u32(a[1]));
+        e.mem.set_u32(a[0] + 8, index + 1);
+        ret(0)
+    });
+    e.register(0x0069_93c0, |e, a| {
+        log(e, 0x0069_93c0, a[0]);
+        ret(0)
+    });
+    e.register(0x0045_8b50, |e, a| {
+        log(e, 0x0045_8b50, a[0]);
+        ret(e.mem.u32(a[0]))
+    });
+    e.register(0x006b_7f20, |e, a| {
+        log(e, 0x006b_7f20, a[0]);
+        log(e, 0x006b_7f20 + 1, a[1]);
+        log(e, 0x006b_7f20 + 2, a[2]);
+        log(e, 0x006b_7f20 + 3, a[3]);
+        // One entry, then the walk ends.
+        e.mem.set_u32(a[2], e.mem.u32(OM_TASK_KEY));
+        e.mem.set_u32(a[3], e.mem.u32(OM_TASK));
+        e.mem.set_u32(a[1], 0);
+        ret(0)
+    });
+    e.register(0x006c_85e0, |e, a| {
+        log(e, 0x006c_85e0, a[0]);
+        ret(e.mem.u32(OM_FINISH))
+    });
+    // The navmesh geometry the portal reconnection uses.
+    e.register(0x0068_f340, |e, a| {
+        log(e, 0x0068_f340, a[0]);
+        log(e, 0x0068_f340 + 1, a[1]);
+        log(e, 0x0068_f340 + 2, a[2]);
+        ret(e.mem.u32(OM_MATCH))
+    });
+    e.register(0x0062_40d0, |e, a| {
+        log(e, 0x0062_40d0, a[0]);
+        e.mem.set_u32(a[0], 0);
+        ret(0)
+    });
+    e.register(0x005b_5e40, |e, a| {
+        log(e, 0x005b_5e40, a[0]);
+        ret(0)
+    });
+    // The cell and world walk of `006c1ea0`/`006c2050`.
+    e.register(0x0045_7070, |e, a| {
+        log(e, 0x0045_7070, a[0]);
+        ret(e.mem.u32(OM_CELL_CURRENT))
+    });
+    e.register(0x0058_75a0, |e, a| {
+        log(e, 0x0058_75a0, a[0]);
+        log(e, 0x0058_75a0 + 1, a[1]);
+        log(e, 0x0058_75a0 + 2, a[2]);
+        // Only the cell at (0, 0) exists.
+        ret(if a[1] == 0 && a[2] == 0 {
+            e.mem.u32(OM_CELL_COORD)
+        } else {
+            0
+        })
+    });
+    e.register(0x0045_0ff0, |e, a| {
+        log(e, 0x0045_0ff0, a[0]);
+        ret(e.mem.u32(OM_STATE6))
+    });
+    e.register(0x006d_93d0, |e, a| {
+        log(e, 0x006d_93d0, a[0]);
+        log(e, 0x006d_93d0 + 1, a[1]);
+        log(e, 0x006d_93d0 + 2, a[2]);
+        log(e, 0x006d_93d0 + 3, a[3]);
+        ret(e.mem.u32(OM_BOX))
+    });
+    e.register(0x00ec_62c0, |e, a| {
+        log(e, 0x00ec_62c0, a[0]);
+        log(e, 0x00ec_62c0 + 1, a[1]);
+        ret(e.mem.u32(OM_FTOL))
+    });
+    e.register(0x006c_6d40, |e, a| {
+        log(e, 0x006c_6d40, a[0]);
+        log(e, 0x006c_6d40 + 1, a[1]);
+        e.mem.set_u32(a[0] + 4, 0);
+        e.mem.set_u32(a[0] + 8, 0);
+        e.mem.set_u32(a[0] + 0xc, 0);
+        ret(a[0])
+    });
+    e.register(0x006c_6e00, |e, a| {
+        log(e, 0x006c_6e00, a[0]);
+        ret(0)
+    });
+    e.register(0x0070_ec90, |e, a| {
+        log(e, 0x0070_ec90, a[0]);
+        ret(e.mem.u32(OM_CELL_NAV))
+    });
+    e.register(0x0046_4f60, |e, a| {
+        log(e, 0x0046_4f60, a[0]);
+        log(e, 0x0046_4f60 + 1, a[1]);
+        log(e, 0x0046_4f60 + 2, a[2]);
+        let navmesh = e.mem.alloc(0x108);
+        e.mem.set_u32(navmesh + 0x104, 0x777 + a[2]);
+        e.mem.set_u32(a[1], navmesh);
+        ret(a[1])
+    });
+    // The Havok transform chain of `006c2650` and the position reads of `006c4ad0`/`006c4d30`.
+    e.register(0x0062_0b80, |e, a| {
+        log(e, 0x0062_0b80, a[0]);
+        ret(e.mem.u32(a[0] + 8))
+    });
+    e.register(0x004b_4f00, |e, a| {
+        log(e, 0x004b_4f00, a[0]);
+        ret(e.mem.u32(OM_HAVOK_SRC))
+    });
+    e.register(0x0063_2b40, |e, a| {
+        log(e, 0x0063_2b40, a[0]);
+        log(e, 0x0063_2b40 + 1, a[1]);
+        ret(0)
+    });
+    e.register(0x0047_6a80, |e, a| {
+        log(e, 0x0047_6a80, a[0]);
+        ret(0)
+    });
+    e.register(0x0062_4ad0, |e, a| {
+        log(e, 0x0062_4ad0, a[0]);
+        log(e, 0x0062_4ad0 + 1, a[1]);
+        ret(0)
+    });
+    e.register(0x00c8_d390, |e, a| {
+        log(e, 0x00c8_d390, a[0]);
+        log(e, 0x00c8_d390 + 1, a[1]);
+        ret(0)
+    });
+    e.register(0x00a5_92c0, |e, a| {
+        log(e, 0x00a5_92c0, a[0]);
+        log(e, 0x00a5_92c0 + 1, a[1]);
+        ret(0)
+    });
+    e.register(0x0043_7c10, |e, a| {
+        log(e, 0x0043_7c10, a[0]);
+        ret(0)
+    });
+    e.register(0x0045_8620, |e, a| {
+        log(e, 0x0045_8620, a[0]);
+        log(e, 0x0045_8620 + 1, a[1]);
+        for i in 0..3 {
+            let w = e.mem.u32(a[1] + 4 * i);
+            e.mem.set_u32(a[0] + 4 * i, w);
+        }
+        ret(a[0])
+    });
+    e.register(0x0040_1050, |e, a| {
+        log(e, 0x0040_1050, a[0]);
+        log(e, 0x0040_1050 + 1, a[1]);
+        log(e, 0x0040_1050 + 2, a[2]);
+        log(e, 0x0040_1050 + 3, a[3]);
+        ret(0)
+    });
+    e.register(0x0053_d1a0, |e, a| {
+        log(e, 0x0053_d1a0, a[0]);
+        log(e, 0x0053_d1a0 + 1, a[1]);
+        log(e, 0x0053_d1a0 + 2, a[2]);
+        ret(a[1])
+    });
+    e.register(0x004b_3800, |e, a| {
+        log(e, 0x004b_3800, a[0]);
+        log(e, 0x004b_3800 + 1, a[1]);
+        log(e, 0x004b_3800 + 2, a[2]);
+        ret(a[1])
+    });
+    e.register(0x004b_4500, |e, a| {
+        log(e, 0x004b_4500, a[0]);
+        log(e, 0x004b_4500 + 1, a[1]);
+        log(e, 0x004b_4500 + 2, a[2]);
+        ret(a[1])
+    });
+    e.register(0x0043_f8d0, |e, a| {
+        log(e, 0x0043_f8d0, a[0]);
+        log(e, 0x0043_f8d0 + 1, a[1]);
+        log(e, 0x0043_f8d0 + 2, a[2]);
+        ret(a[1])
+    });
+    e.register(0x0047_68c0, |e, a| {
+        log(e, 0x0047_68c0, a[0]);
+        log(e, 0x0047_68c0 + 1, a[1]);
+        ret(a[1])
+    });
+    e.register(0x0047_69c0, |e, a| {
+        log(e, 0x0047_69c0, a[0]);
+        log(e, 0x0047_69c0 + 1, a[1]);
+        log(e, 0x0047_69c0 + 2, a[2]);
+        ret(0)
+    });
+    e.register(0x0043_9f50, |e, a| {
+        log(e, 0x0043_9f50, a[0]);
+        log(e, 0x0043_9f50 + 1, a[1]);
+        log(e, 0x0043_9f50 + 2, a[2]);
+        ret(0)
+    });
+    e.register(0x004b_3ae0, |e, a| {
+        log(e, 0x004b_3ae0, a[0]);
+        log(e, 0x004b_3ae0 + 1, a[1]);
+        log(e, 0x004b_3ae0 + 2, a[2]);
+        ret(a[0])
+    });
+    e.register(0x004b_1500, |e, a| {
+        log(e, 0x004b_1500, a[0]);
+        log(e, 0x004b_1500 + 1, a[1]);
+        ret_f(f64::from(f32::from_bits(a[0])) % f64::from(f32::from_bits(a[1])))
+    });
+    e.register(0x0040_ebd0, |e, a| {
+        log(e, 0x0040_ebd0, a[0]);
+        log(e, 0x0040_ebd0 + 1, a[1]);
+        ret_f(f64::from(f32::from_bits(a[0]).min(f32::from_bits(a[1]))))
+    });
+    e.register(0x0040_4010, |e, a| {
+        log(e, 0x0040_4010, a[0]);
+        log(e, 0x0040_4010 + 1, a[1]);
+        ret_f(f64::from(f32::from_bits(a[0]).max(f32::from_bits(a[1]))))
+    });
+    e.register(0x004a_3c90, |e, a| {
+        log(e, 0x004a_3c90, a[0]);
+        log(e, 0x004a_3c90 + 1, a[1]);
+        for i in 0..4 {
+            let w = e.mem.u32(a[1] + 4 * i);
+            e.mem.set_u32(a[0] + 4 * i, w);
+        }
+        ret(a[0])
+    });
+    e.register(0x004b_4ec0, |e, a| {
+        log(e, 0x004b_4ec0, a[0]);
+        ret(e.mem.u32(OM_HAVOK_POS))
+    });
+    // The clock: milliseconds in `EAX`, the frame's seconds in `ST0`.
+    e.register(0x0082_5c00, |e, a| {
+        log(e, 0x0082_5c00, a[0]);
+        ret(e.mem.u32(OM_CLOCK))
+    });
+    e.register_double(0x0084_d030, |e, _| {
+        log(e, 0x0084_d030, 0x011f_6394);
+        ret_f(f64::from(f32::from_bits(e.mem.u32(OM_FRAME_TIME))))
+    });
+    // The locks, the sleep and the performance timer step.
+    e.register(0x0040_fbf0, |e, a| {
+        log(e, 0x0040_fbf0, a[0]);
+        log(e, 0x0040_fbf0 + 1, a[1]);
+        ret(0)
+    });
+    e.register(0x0040_fba0, |e, a| {
+        log(e, 0x0040_fba0, a[0]);
+        ret(0)
+    });
+    e.register(0x0040_fca0, |e, a| {
+        log(e, 0x0040_fca0, a[0]);
+        ret(0)
+    });
+    e.register(0x0045_38a0, |e, a| {
+        log(e, 0x0045_38a0, a[0]);
+        log(e, 0x0045_38a0 + 1, a[1]);
+        ret(0)
+    });
+    e.register(0x0045_38c0, |e, a| {
+        log(e, 0x0045_38c0, a[0]);
+        ret(0)
+    });
+    e.register(0x0048_3710, |e, a| {
+        log(e, 0x0048_3710, a[0]);
+        ret(0)
+    });
+    // The tasklet manager and group, the atexit registration and the performance timer register.
+    e.register(0x00b0_0a00, |_, _| ret(0x1234));
+    e.register(0x00b0_0a80, |e, a| {
+        log(e, 0x00b0_0a80, a[0]);
+        log(e, 0x00b0_0a80 + 1, a[1]);
+        ret(1)
+    });
+    e.register(0x00b0_0ae0, |e, a| {
+        log(e, 0x00b0_0ae0, a[0]);
+        log(e, 0x00b0_0ae0 + 1, a[1]);
+        ret(1)
+    });
+    e.register(0x00b0_0bc0, |e, a| {
+        log(e, 0x00b0_0bc0, a[0]);
+        log(e, 0x00b0_0bc0 + 1, a[1]);
+        ret(0)
+    });
+    e.register(0x00b0_0c20, |e, a| {
+        log(e, 0x00b0_0c20, a[0]);
+        log(e, 0x00b0_0c20 + 1, a[1]);
+        ret(0)
+    });
+    e.register(0x00ec_658f, |e, a| {
+        log(e, 0x00ec_658f, a[0]);
+        ret(0)
+    });
+    e.register(0x0045_d260, |e, a| {
+        log(e, 0x0045_d260, a[0]);
+        for (i, w) in a.iter().enumerate().skip(1) {
+            log(e, 0x0045_d260 + 1 + i as u32, *w);
+        }
+        ret(0)
+    });
+    e.register(0x0040_4eb0, |e, a| {
+        log(e, 0x0040_4eb0, a[0]);
+        for (i, w) in a.iter().enumerate().skip(1) {
+            log(e, 0x0040_4eb0 + 1 + i as u32, *w);
+        }
+        ret(0)
+    });
+    e.register(0x0040_4ee0, |e, a| {
+        log(e, 0x0040_4ee0, a[0]);
+        ret(0)
+    });
+    // The member constructors and destructors of the manager.
+    e.register(0x0044_fae0, |e, a| {
+        log(e, 0x0044_fae0, a[0]);
+        ret(0)
+    });
+    e.register(0x0044_fb00, |e, a| {
+        log(e, 0x0044_fb00, a[0]);
+        ret(0)
+    });
+    for (addr, name) in [
+        (0x006c_5fc0u32, 0x006c_5fc0),
+        (0x006c_6350, 0x006c_6350),
+        (0x006c_60a0, 0x006c_60a0),
+        (0x006c_6b80, 0x006c_6b80),
+        (0x006c_6070, 0x006c_6070),
+        (0x006c_6a80, 0x006c_6a80),
+        (0x0096_a2d0, 0x0096_a2d0),
+        (0x0046_ffb0, 0x0046_ffb0),
+        (0x004e_e810, 0x004e_e810),
+        (0x004e_e840, 0x004e_e840),
+        (0x006c_6450, 0x006c_6450),
+        (0x006c_6680, 0x006c_6680),
+        (0x006c_6c10, 0x006c_6c10),
+        (0x006c_6c40, 0x006c_6c40),
+        (0x0044_dee0, 0x0044_dee0),
+        (0x0048_3710, 0x0048_3710),
+    ] {
+        e.register_double(addr, move |e, a| {
+            log(e, name, a[0]);
+            for (i, w) in a.iter().enumerate().skip(1) {
+                log(e, name + 1 + i as u32, *w);
+            }
+            ret(0)
+        });
+    }
+    // The allocations and frees.
+    e.register(0x0040_1000, |e, a| {
+        log(e, 0x0040_1000, a[0]);
+        let memory = e.mem.alloc(a[0]);
+        ret(memory)
+    });
+    e.register(0x0040_1030, |e, a| {
+        log(e, 0x0040_1030, a[0]);
+        ret(0)
+    });
+    // The debug box's construction.
+    e.register(0x0041_4430, |e, a| {
+        log(e, 0x0041_4430, a[0]);
+        for (i, w) in a.iter().enumerate().skip(1) {
+            log(e, 0x0041_4430 + 1 + i as u32, *w);
+        }
+        ret(a[0])
+    });
+    e.register(0x004b_2eb0, |e, a| {
+        log(e, 0x004b_2eb0, a[0]);
+        let shape = e.mem.alloc(0x20);
+        ret(shape)
+    });
+    e.register(0x0044_0460, |e, a| {
+        log(e, 0x0044_0460, a[0]);
+        log(e, 0x0044_0460 + 1, a[1]);
+        ret(0)
+    });
+    e.register(0x0043_fa80, |e, a| {
+        log(e, 0x0043_fa80, a[0]);
+        log(e, 0x0043_fa80 + 1, a[1]);
+        ret(0)
+    });
+    e.register(0x00a5_a040, |e, a| {
+        log(e, 0x00a5_a040, a[0]);
+        ret(0)
+    });
+    e.register(0x0043_d410, |e, a| {
+        log(e, 0x0043_d410, a[0]);
+        for (i, w) in a.iter().enumerate().skip(1) {
+            log(e, 0x0043_d410 + 1 + i as u32, *w);
+        }
+        ret(a[0])
+    });
+    e.register(0x00a5_9c60, |e, a| {
+        log(e, 0x00a5_9c60, a[0]);
+        log(e, 0x00a5_9c60 + 1, a[1]);
+        ret(0)
+    });
+    e.register(0x00a5_ecb0, |e, a| {
+        log(e, 0x00a5_ecb0, a[0]);
+        log(e, 0x00a5_ecb0 + 1, a[1]);
+        ret(a[0])
+    });
+    e.register(0x0043_91c0, |e, a| {
+        log(e, 0x0043_91c0, a[0]);
+        ret(a[0])
+    });
+    e.register(0x0049_ed90, |e, a| {
+        log(e, 0x0049_ed90, a[0]);
+        log(e, 0x0049_ed90 + 1, a[1]);
+        ret(0)
+    });
+    e.register(0x00a7_5650, |e, a| {
+        log(e, 0x00a7_5650, a[0]);
+        ret(a[0])
+    });
+    e.register(0x004b_c450, |e, a| {
+        log(e, 0x004b_c450, a[0]);
+        log(e, 0x004b_c450 + 1, a[1]);
+        ret(0)
+    });
+    e.register(0x0068_c9f0, |e, a| {
+        log(e, 0x0068_c9f0, a[0]);
+        log(e, 0x0068_c9f0 + 1, a[1]);
+        ret(0)
+    });
+    e.register(0x0043_9410, |e, a| {
+        log(e, 0x0043_9410, a[0]);
+        log(e, 0x0043_9410 + 1, a[1]);
+        ret(0)
+    });
+    e.register(0x004d_ef90, |e, a| {
+        log(e, 0x004d_ef90, a[0]);
+        ret(0)
+    });
+    // The task hand-over's tasklet and group.
+    e.register(0x006e_cd40, |e, a| {
+        log(e, 0x006e_cd40, a[0]);
+        log(e, 0x006e_cd40 + 1, a[1]);
+        ret(0)
+    });
+    e.register(0x006c_5e40, |e, a| {
+        log(e, 0x006c_5e40, a[0]);
+        e.mem.set_u32(a[0] + 4, 0);
+        ret(a[0])
+    });
+    e.register(0x006c_5e70, |e, a| {
+        log(e, 0x006c_5e70, a[0]);
+        ret(0)
+    });
+    e.register(0x006c_5ec0, |e, a| {
+        log(e, 0x006c_5ec0, a[0]);
+        log(e, 0x006c_5ec0 + 1, a[1]);
+        log(e, 0x006c_5ec0 + 2, a[2]);
+        ret(1)
+    });
+    e.register(0x0071_9b20, |e, a| {
+        log(e, 0x0071_9b20, a[0]);
+        log(e, 0x0071_9b20 + 1, a[1]);
+        ret(0xffff_ffff)
+    });
+    e.register(0x006b_f8f0, |e, a| {
+        log(e, 0x006b_f8f0, a[0]);
+        log(e, 0x006b_f8f0 + 1, a[1]);
+        log(e, 0x006b_f8f0 + 2, a[2]);
+        ret(0)
+    });
+    // The path manager and the navmesh display.
+    e.register(0x0047_d0b0, |_, _| ret(0x5a5a));
+    e.register(0x006e_bc50, |e, a| {
+        log(e, 0x006e_bc50, a[0]);
+        ret(0)
+    });
+    e.register(0x0055_2ba0, |_, _| ret(0x6a6a));
+    e.register(0x0055_2bb0, |e, a| {
+        log(e, 0x0055_2bb0, a[0]);
+        ret(0)
+    });
+    e.register(0x006a_5ca0, |e, a| {
+        log(e, 0x006a_5ca0, a[0]);
+        ret(0)
+    });
+    // The reference array of `006c45e0`'s handled list.
+    e.register(0x005e_04c0, |e, a| {
+        log(e, 0x005e_04c0, a[0]);
+        e.mem.set_u32(a[0] + 4, 0);
+        e.mem.set_u32(a[0] + 8, 0);
+        e.mem.set_u32(a[0] + 0xc, 0);
+        ret(a[0])
+    });
+    e.register(0x005e_04f0, |e, a| {
+        log(e, 0x005e_04f0, a[0]);
+        ret(0)
+    });
+    // The remaining record and listener callees.
+    e.register(0x006c_6190, |e, a| {
+        log(e, 0x006c_6190, a[0]);
+        ret(0)
+    });
+    e.register(0x00aa_1460, |e, a| {
+        log(e, 0x00aa_1460, a[0]);
+        log(e, 0x00aa_1460 + 1, a[1]);
+        ret(0)
+    });
+    e.register(0x0061_f580, |e, a| {
+        log(e, 0x0061_f580, a[0]);
+        ret(a[0])
+    });
+    e.register(0x0055_4650, |e, a| {
+        log(e, 0x0055_4650, a[0]);
+        ret(0)
+    });
+    e.register(0x0090_5820, |e, a| {
+        log(e, 0x0090_5820, a[0]);
+        log(e, 0x0090_5820 + 1, e.mem.u32(a[1]));
+        ret(0)
+    });
+}
+
 /// Stands in for the obstacle manager's direct callees: each logs its words; the map lookup, the
 /// rigid-body activity and the overlap query read the case's cells.
 fn obstacle_manager_stubs(e: &mut Engine) {
+    om_deep_stubs(e);
     navmeshes_clear_stand_in(e);
     e.register(0x0063_3c90, |e, a| {
         log(e, 0x0063_3c90, a[0]);
@@ -9798,32 +10494,9 @@ fn obstacle_manager_stubs(e: &mut Engine) {
         let memory = e.mem.alloc(a[0]);
         ret(memory)
     });
-    e.register(0x006c_34f0, |e, a| {
-        log(e, 0x006c_34f0, a[0]);
-        log(e, 0x006c_34f0 + 1, a[1]);
-        ret(0)
-    });
     e.register(0x0056_09b0, |e, a| {
         log(e, 0x0056_09b0, a[0]);
         ret(e.mem.u32(OM_CELL_ACTIVE))
-    });
-    e.register(0x006c_3440, |e, a| {
-        log(e, 0x006c_3440, a[0]);
-        ret(0)
-    });
-    e.register(0x006c_2650, |e, a| {
-        log(e, 0x006c_2650, a[0]);
-        ret(0)
-    });
-    e.register(0x006c_5b20, |e, a| {
-        log(e, 0x006c_5b20, a[0]);
-        log(e, 0x006c_5b20 + 1, a[1]);
-        ret(0)
-    });
-    e.register(0x006c_5c50, |e, a| {
-        log(e, 0x006c_5c50, a[0]);
-        log(e, 0x006c_5c50 + 1, a[1]);
-        ret(0)
     });
     e.register(0x0076_b610, |e, a| {
         log(e, 0x0076_b610, a[0]);
@@ -9839,11 +10512,6 @@ fn obstacle_manager_stubs(e: &mut Engine) {
     e.register(0x006c_6ce0, |e, a| {
         log(e, 0x006c_6ce0, a[0]);
         ret(0)
-    });
-    e.register(0x006c_2050, |e, a| {
-        log(e, 0x006c_2050, a[0]);
-        log(e, 0x006c_2050 + 1, a[1]);
-        overlapping_navmeshes(e, a[1], e.mem.u32(OM_CELL_OVERLAP))
     });
     e.register(0x006c_5ef0, |e, a| {
         log(e, 0x006c_5ef0, a[0]);
@@ -9885,12 +10553,23 @@ fn obstacle_manager_stubs(e: &mut Engine) {
     });
 }
 
-/// A manager block of `0x1a4` bytes with the case's draw flag and fixed listener pointers.
+/// A manager block of `0x1a4` bytes with the case's draw flag, fixed listener pointers and an
+/// obstacle root node (a fresh vtable) in `spObstacleRootNode`.
 fn obstacle_manager(e: &mut Engine, draw: u8) -> u32 {
     let m = e.mem.alloc(0x1a4);
     e.mem.set_u8(m + 0x198, draw);
     e.mem.set_u32(m + 0x120, 0x1111);
     e.mem.set_u32(m + 0x124, 0x2222);
+    let root = e.mem.alloc(0x20);
+    let vt = vtable(e);
+    e.mem.set_u32(root, vt);
+    e.mem.set_u32(m + 0x19c, root);
+    // The two lock-free queues get vtables whose `GetCount` slot (`0x10`) is the stand-in.
+    for q in [0x60u32, 0xa0] {
+        let qvt = vtable(e);
+        e.mem.set_u32(qvt + 0x10, VT_FN + 0x10);
+        e.mem.set_u32(m + q, qvt);
+    }
     m
 }
 
@@ -9900,7 +10579,7 @@ fn obstacle_manager(e: &mut Engine, draw: u8) -> u32 {
 /// +0x84), as both versions read it, so the loops over the record run.
 fn obstacle_data_block(e: &mut Engine, index: u32, active: u8, navmeshes: u32) -> u32 {
     let o = e.mem.alloc(0x8c);
-    let rb = e.mem.alloc(4);
+    let rb = e.mem.alloc(0x10);
     e.mem.set_u32(rb, 0x5000 + index);
     e.mem.set_u32(o + 0x0c, rb);
     e.mem.set_u8(o + 0x74, active);
@@ -9935,24 +10614,6 @@ fn reference_obstacle_array(e: &mut Engine, cell: u32, obstacles: [(u8, u32); 2]
     e.mem.set_u32(parr + 8, 0x44);
     e.mem.set_u32(cell, parr);
     parr
-}
-
-/// The overlap query's (`006c2050`) answer: `count` navmeshes (their info at +0x104 is
-/// `0x777 + k`) put in the found array, true; none, false.
-fn overlapping_navmeshes(e: &mut Engine, found: u32, count: u32) -> Ret {
-    if count == 0 {
-        return ret(0);
-    }
-    let data = e.mem.alloc(4 * count);
-    for k in 0..count {
-        let navmesh = e.mem.alloc(0x108);
-        e.mem.set_u32(navmesh + 0x104, 0x777 + k);
-        e.mem.set_u32(data + 4 * k, navmesh);
-    }
-    e.mem.set_u32(found + 4, data);
-    e.mem.set_u32(found + 8, count);
-    e.mem.set_u32(found + 0xc, count);
-    ret(1)
 }
 
 /// The `Navmeshes` clear (`BSSimpleArray::Clear`, the dispatch family's, which no obstacle test
@@ -10051,8 +10712,7 @@ fn add_reference_obstacles() {
         e.mem.set_u32(OM_CELL_OVERLAP, case.word(2));
         let manager = obstacle_manager(e, case.word(3) as u8);
         reference_obstacle_array(e, OM_CELL_PREPARED, [(1, 0), (0, 1)]);
-        let reference = e.mem.alloc(0x20);
-        e.mem.set_u32(reference + 0xc, 0x44);
+        let reference = ops_reference(e);
         vec![manager, reference]
     })
     .run()
@@ -10198,6 +10858,7 @@ const OP_CHILDREN: u32 = 0x0300_2f24;
 /// Stands in for the obstacle-ops callees: each logs its words; the queries read the case's
 /// cells.
 fn obstacle_ops_stubs(e: &mut Engine) {
+    om_deep_stubs(e);
     navmeshes_clear_stand_in(e);
     e.register(0x0063_3c90, |e, a| {
         log(e, 0x0063_3c90, a[0]);
@@ -10275,25 +10936,6 @@ fn obstacle_ops_stubs(e: &mut Engine) {
         log(e, 0x0056_09b0, a[0]);
         ret(e.mem.u32(OP_ACTIVE))
     });
-    e.register(0x006c_3440, |e, a| {
-        log(e, 0x006c_3440, a[0]);
-        ret(0)
-    });
-    e.register(0x006c_5b20, |e, a| {
-        log(e, 0x006c_5b20, a[0]);
-        log(e, 0x006c_5b20 + 1, a[1]);
-        ret(0)
-    });
-    e.register(0x006c_5c50, |e, a| {
-        log(e, 0x006c_5c50, a[0]);
-        log(e, 0x006c_5c50 + 1, a[1]);
-        ret(0)
-    });
-    e.register(0x006c_3520, |e, a| {
-        log(e, 0x006c_3520, a[0]);
-        log(e, 0x006c_3520 + 1, a[1]);
-        ret(0)
-    });
     e.register(0x006c_61b0, |e, a| {
         log(e, 0x006c_61b0, a[0]);
         log(e, 0x006c_61b0 + 1, a[1]);
@@ -10309,11 +10951,6 @@ fn obstacle_ops_stubs(e: &mut Engine) {
     e.register(0x006c_6ce0, |e, a| {
         log(e, 0x006c_6ce0, a[0]);
         ret(0)
-    });
-    e.register(0x006c_2050, |e, a| {
-        log(e, 0x006c_2050, a[0]);
-        log(e, 0x006c_2050 + 1, a[1]);
-        overlapping_navmeshes(e, a[1], e.mem.u32(OP_OVERLAP))
     });
     e.register(0x006c_5ef0, |e, a| {
         log(e, 0x006c_5ef0, a[0]);
@@ -10417,12 +11054,16 @@ fn obstacle_ops_stubs(e: &mut Engine) {
     });
 }
 
-/// A manager block of `0x1a4` bytes with the case's draw flag.
+/// A manager block of `0x1a4` bytes with the case's draw flag and an obstacle root node.
 fn ops_manager(e: &mut Engine, draw: u8) -> u32 {
     let m = e.mem.alloc(0x1a4);
     e.mem.set_u8(m + 0x198, draw);
     e.mem.set_u32(m + 0x120, 0x1111);
     e.mem.set_u32(m + 0x124, 0x2222);
+    let root = e.mem.alloc(0x20);
+    let vt = vtable(e);
+    e.mem.set_u32(root, vt);
+    e.mem.set_u32(m + 0x19c, root);
     m
 }
 
@@ -10432,12 +11073,16 @@ fn ops_prepared_array(e: &mut Engine, navmeshes: u32) -> u32 {
     reference_obstacle_array(e, OP_PREPARED, [(1, navmeshes), (0, 1)])
 }
 
-/// A reference block: form id `0x44` at `+0xc`, a base form at `+0x20`.
+/// A reference block: form id `0x44` at `+0xc`, a base form at `+0x20`, and a vtable whose 3D
+/// slot (`0x1d0`) answers null (no loaded 3D).
 fn ops_reference(e: &mut Engine) -> u32 {
     let reference = e.mem.alloc(0x24);
     e.mem.set_u32(reference + 0xc, 0x44);
     let form = e.mem.alloc(8);
     e.mem.set_u32(reference + 0x20, form);
+    let vt = vtable(e);
+    e.mem.set_u32(vt + 0x1d0, VT_NULL);
+    e.mem.set_u32(reference, vt);
     reference
 }
 
@@ -10531,7 +11176,7 @@ fn replace_reference_obstacles() {
         e.mem.set_u32(OP_OVERLAP, case.word(1));
         let manager = ops_manager(e, case.word(2) as u8);
         ops_prepared_array(e, case.word(3));
-        vec![manager, 0x44, 0xabcd]
+        vec![manager, 0x44, ops_reference(e)]
     })
     .run()
     .assert_same();
@@ -18264,4 +18909,1647 @@ fn circle_test() {
         .run()
         .assert_same();
     }
+}
+
+// ---- Batch 24c: the NavMeshObstacleManager's now-native functions ----
+
+/// The stand-ins the batch-24c tests share: the pathing stand-ins, the deep obstacle stubs and
+/// the manager's and ops' container stubs, with the Havok entity getter answering from the flag
+/// cell and the map lookup and list membership reading the `OM_CELL_MAP`/`OM_CELL_PREPARED`/
+/// `OM_CONTAINS2` cells.
+/// The cell holding the path-manager block the path-manager instance stand-in answers with.
+const OM_CELL_PM: u32 = 0x0300_2e6c;
+
+fn batch24c_stubs(e: &mut Engine) {
+    stand_ins(e);
+    obstacle_ops_stubs(e);
+    obstacle_manager_stubs(e);
+    // The rigid body always has a Havok entity (the flag cell 0x03002ff8 is OM_CELL_OVERLAP).
+    e.register(0x004a_e750, |e, a| {
+        log(e, 0x004a_e750, a[0]);
+        ret(0x5000)
+    });
+    // The node constructor leaves a vtable on the new node.
+    e.register(0x00a5_ecb0, |e, a| {
+        log(e, 0x00a5_ecb0, a[0]);
+        log(e, 0x00a5_ecb0 + 1, a[1]);
+        let vt = vtable(e);
+        e.mem.set_u32(a[0], vt);
+        ret(a[0])
+    });
+    for addr in [0x00c9_c5b0, 0x00c9_c700, 0x00c9_c670, 0x00c9_c0f0] {
+        listener_stub(e, addr);
+    }
+    // The rigid bodies (`0x5000+`) and navmesh infos (`0x6000+`) the obstacle helpers name.
+    for page in [0x5000u32, 0x6000] {
+        e.map(page, 0x1000);
+    }
+    // The path-manager instance: an owner block pointing at a manager block (the native
+    // `006ebc70`/`006ebc90`/`006ebcd0` read the manager from the owner's word).
+    let pm = e.mem.alloc(0x1000);
+    let owner = e.mem.alloc(4);
+    e.mem.set_u32(owner, pm);
+    e.mem.set_u32(OM_CELL_PM, pm);
+    e.register_double(0x0047_d0b0, move |_, _| ret(owner));
+    // The edge-info array append (`00691c10`) and the 16-byte triangle append (`00691b60`).
+    e.register(0x0069_1c10, |e, a| {
+        log(e, 0x0069_1c10, a[0]);
+        log(e, 0x0069_1c10 + 1, a[1]);
+        ret(e.mem.u32(a[0] + 8))
+    });
+    e.register(0x0069_1b60, |e, a| {
+        log(e, 0x0069_1b60, a[0]);
+        log(e, 0x0069_1b60 + 1, a[1]);
+        ret(e.mem.u32(a[0] + 8))
+    });
+    e.register(0x0090_5330, |e, a| {
+        log(e, 0x0090_5330, a[0]);
+        log(e, 0x0090_5330 + 1, e.mem.u32(a[1]));
+        ret(0)
+    });
+    e.register(0x005f_65d0, |e, a| {
+        log(e, 0x005f_65d0, a[0]);
+        log(e, 0x005f_65d0 + 1, e.mem.u32(a[1]));
+        // Bit 0 answers for the reference, bit 1 for its form id (0x44): the door lists apart.
+        let bit = u32::from(e.mem.u32(a[1]) == 0x44);
+        ret((e.mem.u32(OM_CONTAINS2) >> bit) & 1)
+    });
+}
+
+/// A `BSSimpleList` node: the item at `+0`, the next node at `+4`.
+fn list_node(e: &mut Engine, item: u32, next: u32) -> u32 {
+    let n = e.mem.alloc(8);
+    e.mem.set_u32(n, item);
+    e.mem.set_u32(n + 4, next);
+    n
+}
+
+#[test]
+fn reference_map_get_next() {
+    Diff::new(entry!(
+        0x0055_9120,
+        obstacle_containers::reference_map_get_next(Ptr, Ptr, Ptr, Ptr)
+    ))
+    .common()
+    .plain(0x0055_9120)
+    .inputs(&[
+        Input::Of(&[0, 0x2000]),
+        Input::Of(&[0, 1, 2, 3]),
+        Input::Of(&[0, 0x3000]),
+    ])
+    .setup(|e, case| {
+        stand_ins(e);
+        e.register(0x006e_5cc0, |e, a| {
+            log(e, 0x006e_5cc0, a[0]);
+            log(e, 0x006e_5cc0 + 1, a[1]);
+            e.mem.set_u32(a[0], e.mem.u32(a[1]));
+            ret(a[0])
+        });
+        // The map's hash function (vtable slot +4) answers with the case's cell.
+        e.register(0x00ff_2040, |e, a| {
+            log(e, 0x2040, a[0]);
+            ret(e.mem.u32(OM_CELL_COORD))
+        });
+        e.mem.set_u32(OM_CELL_COORD, case.word(1));
+        let vt = e.mem.alloc(0x10);
+        e.mem.set_u32(vt + 4, 0x00ff_2040);
+        let table = e.mem.alloc(0x10);
+        let hash = case.word(1);
+        e.mem.set_u32(table + 4 * ((hash + 1) % 4), case.word(2));
+        let map = e.mem.alloc(0x10);
+        e.mem.set_u32(map, vt);
+        e.mem.set_u32(map + 4, 4);
+        e.mem.set_u32(map + 8, table);
+        let item = e.mem.alloc(0xc);
+        e.mem.set_u32(item, case.word(0));
+        e.mem.set_u32(item + 4, 0x44);
+        e.mem.set_u32(item + 8, 0x77);
+        let position = e.mem.alloc(4);
+        e.mem.set_u32(position, item);
+        vec![map, position, e.mem.alloc(4), e.mem.alloc(4)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn obstacle_list_remove() {
+    Diff::new(entry!(
+        0x0063_1620,
+        obstacle_containers::obstacle_list_remove(Ptr, Ptr)
+    ))
+    .common()
+    .plain(0x0063_1620)
+    .inputs(&[
+        Input::Of(&[0, 0x1000, 0x2000, 0x3000, 0x9999]),
+        Input::Of(&[0, 1]),
+    ])
+    .setup(|e, case| {
+        stand_ins(e);
+        e.register(0x0082_2510, |e, a| {
+            log(e, 0x0082_2510, a[0]);
+            log(e, 0x0082_2510 + 1, a[1]);
+            ret(u32::from(e.mem.u32(a[0]) == a[1]))
+        });
+        e.register(0x004a_4460, |e, a| {
+            log(e, 0x004a_4460, a[0]);
+            ret(u32::from(e.mem.u32(a[0]) == 0 && e.mem.u32(a[0] + 4) == 0))
+        });
+        e.register(0x0063_1820, |e, a| {
+            log(e, 0x0063_1820, a[0]);
+            log(e, 0x0063_1820 + 1, a[1]);
+            ret(u32::from(e.mem.u32(a[0]) != e.mem.u32(a[1])))
+        });
+        e.register(0x004e_e360, |e, a| {
+            log(e, 0x004e_e360, a[0]);
+            log(e, 0x004e_e360 + 1, a[1]);
+            ret(0)
+        });
+        e.register(0x0066_b0d0, |e, a| {
+            log(e, 0x0066_b0d0, a[0]);
+            log(e, 0x0066_b0d0 + 1, a[1]);
+            e.mem.set_u32(a[0], a[1]);
+            ret(0)
+        });
+        e.register(0x006e_5cc0, |e, a| {
+            log(e, 0x006e_5cc0, a[0]);
+            log(e, 0x006e_5cc0 + 1, a[1]);
+            e.mem.set_u32(a[0], e.mem.u32(a[1]));
+            ret(a[0])
+        });
+        let head = e.mem.alloc(8);
+        if case.word(1) == 0 {
+            let n1 = list_node(e, 0x2000, 0);
+            let n2 = list_node(e, 0x3000, 0);
+            e.mem.set_u32(n1 + 4, n2);
+            e.mem.set_u32(head, 0x1000);
+            e.mem.set_u32(head + 4, n1);
+        }
+        let item = e.mem.alloc(4);
+        e.mem.set_u32(item, case.word(0));
+        vec![head, item]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn reference_map_delete_item() {
+    Diff::new(entry!(
+        0x0069_1a30,
+        obstacle_containers::reference_map_delete_item(Ptr, Ptr)
+    ))
+    .common()
+    .plain(0x0069_1a30)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        e.register(0x0066_b0d0, |e, a| {
+            log(e, 0x0066_b0d0, a[0]);
+            log(e, 0x0066_b0d0 + 1, a[1]);
+            e.mem.set_u32(a[0], a[1]);
+            ret(0)
+        });
+        e.register(0x0065_9080, |e, a| {
+            log(e, 0x0065_9080, a[0]);
+            log(e, 0x0065_9080 + 1, a[1]);
+            ret(0)
+        });
+        let this = e.mem.alloc(0x10);
+        let item = e.mem.alloc(0xc);
+        e.mem.set_u32(item + 8, case.word(0));
+        vec![this, item]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn rigid_body_map_set_value() {
+    Diff::new(entry!(
+        0x006a_63e0,
+        obstacle_containers::rigid_body_map_set_value(Ptr, Ptr, u32, u32)
+    ))
+    .common()
+    .plain(0x006a_63e0)
+    .inputs(&[Input::Word, Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        e.register(0x006e_5cc0, |e, a| {
+            log(e, 0x006e_5cc0, a[0]);
+            log(e, 0x006e_5cc0 + 1, a[1]);
+            e.mem.set_u32(a[0], e.mem.u32(a[1]));
+            ret(a[0])
+        });
+        e.register(0x0045_cec0, |e, a| {
+            log(e, 0x0045_cec0, a[0]);
+            ret(0)
+        });
+        let this = e.mem.alloc(0x10);
+        let item = e.mem.alloc(0xc);
+        vec![this, item, case.word(0), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The callbacks' setup: the entity's user data and the instance guard from the case; an
+/// optional rigid-body-map hit with an obstacle whose parent array holds the case's form id.
+fn callback_setup(e: &mut Engine, case: &Case, lost3d: bool) -> Vec<u32> {
+    batch24c_stubs(e);
+    let user_data = case.word(0);
+    e.register_double(0x004b_5a80, move |e, a| {
+        log(e, 0x004b_5a80, a[0]);
+        ret(user_data)
+    });
+    e.mem.set_u32(0x011d_73a0, case.word(1) & 1);
+    if lost3d {
+        // The form lookup 004839c0 answers form_id xor 0x100: a mapped page there.
+        e.map(0x100, 0x1000);
+        e.mem.set_u32(0x10c, 0x44);
+        e.mem.set_u32(0x150, 0x44);
+        e.mem.set_u32(OM_CELL_MAP, case.word(2));
+        let parent = e.mem.alloc(0x1c);
+        e.mem.set_u32(parent + 8, case.word(3));
+        let data = e.mem.alloc(0x8c);
+        e.mem.set_u32(data + 8, parent);
+        e.mem.set_u32(OM_CELL_PREPARED, data);
+        e.mem.set_u32(OM_CONTAINS2, case.word(4));
+    }
+    let listener = e.mem.alloc(4);
+    let entity = e.mem.alloc(4);
+    vec![listener, entity]
+}
+
+#[test]
+fn entity_deactivated() {
+    Diff::new(entry!(
+        0x006c_0190,
+        obstacle_callbacks::entity_deactivated(Ptr, u32)
+    ))
+    .common()
+    .plain(0x006c_0190)
+    .inputs(&[Input::Of(&[0, 0x5000]), Input::Of(&[0, 1])])
+    .setup(|e, case| callback_setup(e, case, false))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn entity_activated() {
+    Diff::new(entry!(
+        0x006c_01d0,
+        obstacle_callbacks::entity_activated(Ptr, u32)
+    ))
+    .common()
+    .plain(0x006c_01d0)
+    .inputs(&[Input::Of(&[0, 0x5000]), Input::Of(&[0, 1])])
+    .setup(|e, case| callback_setup(e, case, false))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn entity_removed() {
+    Diff::new(entry!(
+        0x006c_0280,
+        obstacle_callbacks::entity_removed(Ptr, u32)
+    ))
+    .common()
+    .plain(0x006c_0280)
+    .inputs(&[
+        Input::Of(&[0, 0x5000]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 0x44, 0x100]),
+        Input::Of(&[0, 1, 2, 3]),
+    ])
+    .setup(|e, case| callback_setup(e, case, true))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn reference_obstacle_array_new() {
+    Diff::new(entry!(
+        0x006c_1480,
+        obstacle_data::reference_obstacle_array_new(Ptr) -> Ptr
+    ))
+    .common()
+    .plain(0x006c_1480)
+    .inputs(&[Input::Flag])
+    .setup(|e, case| {
+        batch24c_stubs(e);
+        let this = e.mem.alloc(0x1c);
+        let _ = case;
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn reference_obstacle_array_scalar_delete() {
+    Diff::new(entry!(
+        0x006c_14f0,
+        obstacle_data::reference_obstacle_array_scalar_delete(Ptr, u32) -> Ptr
+    ))
+    .common()
+    .plain(0x006c_14f0)
+    .inputs(&[Input::Of(&[0, 1, 2])])
+    .setup(|e, case| {
+        batch24c_stubs(e);
+        let this = e.mem.alloc(0x1c);
+        vec![this, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn reference_obstacle_array_drop() {
+    Diff::new(entry!(
+        0x006c_1520,
+        obstacle_data::reference_obstacle_array_drop(Ptr)
+    ))
+    .common()
+    .plain(0x006c_1520)
+    .inputs(&[Input::Flag])
+    .setup(|e, _| {
+        batch24c_stubs(e);
+        vec![e.mem.alloc(0x1c)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn add_obstacle_for_reference() {
+    Diff::new(entry!(
+        0x006c_0c30,
+        obstacle_ops::add_obstacle_for_reference(Ptr, u32)
+    ))
+    .common()
+    .plain(0x006c_0c30)
+    .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, case| {
+        batch24c_stubs(e);
+        e.mem.set_u8(0x011d_73e8, case.word(0) as u8);
+        e.mem.set_u32(OM_CONTAINS2, case.word(1));
+        vec![obstacle_manager(e, 0), 0x4400]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn remove_obstacle_for_reference() {
+    Diff::new(entry!(
+        0x006c_0c80,
+        obstacle_ops::remove_obstacle_for_reference(Ptr, u32)
+    ))
+    .common()
+    .plain(0x006c_0c80)
+    .inputs(&[
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1, 2, 3]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1, 2]),
+    ])
+    .setup(|e, case| {
+        batch24c_stubs(e);
+        e.mem.set_u8(0x011d_73e8, case.word(0) as u8);
+        e.mem.set_u32(OM_CONTAINS2, case.word(1));
+        e.mem.set_u32(OM_CELL_MAP, case.word(2));
+        let manager = obstacle_manager(e, 0);
+        reference_obstacle_array(e, OM_CELL_PREPARED, [(1, case.word(3)), (0, 1)]);
+        vec![manager, ops_reference(e)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn on_door_close() {
+    Diff::new(entry!(0x006c_0f10, obstacle_ops::on_door_close(Ptr, u32)))
+        .common()
+        .plain(0x006c_0f10)
+        .inputs(&[
+            Input::Of(&[0, 0x1c]),
+            Input::Of(&[0, 1]),
+            Input::Of(&[0, 1]),
+            Input::Of(&[0, 1, 2, 3]),
+            Input::Of(&[0, 1]),
+        ])
+        .setup(|e, case| {
+            batch24c_stubs(e);
+            e.mem.set_u8(0x011d_73e8, 1);
+            e.mem.set_u32(OP_FORM_TYPE, case.word(0));
+            e.mem.set_u32(OP_SLIDING, case.word(1));
+            e.mem.set_u32(OM_CELL_MAP, case.word(2));
+            e.mem.set_u32(OM_CONTAINS2, case.word(3));
+            reference_obstacle_array(e, OM_CELL_PREPARED, [(1, case.word(4)), (0, 1)]);
+            vec![obstacle_manager(e, 0), ops_reference(e)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn on_obstacle_lost3d() {
+    Diff::new(entry!(
+        0x006c_1cb0,
+        obstacle_ops::on_obstacle_lost3d(Ptr, u32)
+    ))
+    .common()
+    .plain(0x006c_1cb0)
+    .inputs(&[
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 0x44, 0x100]),
+        Input::Of(&[0, 1, 2, 3]),
+        Input::Of(&[0, 1]),
+    ])
+    .setup(|e, case| {
+        batch24c_stubs(e);
+        e.mem.set_u8(0x011d_73e8, 1);
+        e.mem.set_u32(OM_CELL_MAP, case.word(0));
+        // The form lookup 004839c0 answers form_id xor 0x100: a mapped page there.
+        e.map(0x100, 0x1000);
+        e.mem.set_u32(0x10c, 0x44);
+        e.mem.set_u32(0x150, 0x44);
+        let parent = e.mem.alloc(0x1c);
+        e.mem.set_u32(parent + 8, case.word(1));
+        let data = e.mem.alloc(0x8c);
+        e.mem.set_u32(data + 8, parent);
+        e.mem.set_u32(OM_CELL_PREPARED, data);
+        e.mem.set_u32(OM_CONTAINS2, case.word(2));
+        reference_obstacle_array(e, OP_PREPARED, [(1, 0), (0, 1)]);
+        vec![obstacle_manager(e, 0), 0x5000]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn fill_reference_obstacles() {
+    Diff::new(entry!(
+        0x006c_34f0,
+        obstacle_ops::fill_reference_obstacles(u32, u32) -> bool
+    ))
+    .common()
+    .plain(0x006c_34f0)
+    .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, case| {
+        batch24c_stubs(e);
+        let reference = ops_reference(e);
+        if case.word(0) != 0 {
+            let node = ops_node(e, false);
+            let vt = e.mem.u32(reference);
+            e.mem.set_u32(vt + 0x1d0, VT_CHILDREN);
+            e.mem.set_u32(OP_CHILDREN, node);
+        }
+        // The child collision answers none, so `006c2210` finds no obstacle.
+        e.mem.set_u32(OP_COLLISION, 0);
+        e.mem.set_u32(OP_RIGID, 0);
+        e.mem.set_u32(OP_CHILD_COUNT, 0);
+        e.mem.set_u32(OP_CHILDREN, 0);
+        let parr = e.mem.alloc(0x1c);
+        let vt = vtable(e);
+        e.mem.set_u32(parr + 0x0c, vt);
+        let data = e.mem.alloc(8);
+        e.mem.set_u32(parr + 0x10, data);
+        e.mem.set_u32(parr + 0x14, 0);
+        e.mem.set_u32(parr + 0x18, 2);
+        let array_slot = e.mem.alloc(4);
+        e.mem.set_u32(array_slot, parr);
+        e.mem.set_u32(OP_CONTAINS, case.word(1));
+        vec![reference, array_slot]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn rebuild_reference_obstacles() {
+    Diff::new(entry!(
+        0x006c_3520,
+        obstacle_ops::rebuild_reference_obstacles(u32, u32) -> bool
+    ))
+    .common()
+    .plain(0x006c_3520)
+    .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, case| {
+        batch24c_stubs(e);
+        let reference = ops_reference(e);
+        if case.word(0) != 0 {
+            let node = ops_node(e, false);
+            let vt = e.mem.u32(reference);
+            e.mem.set_u32(vt + 0x1d0, VT_CHILDREN);
+            e.mem.set_u32(OP_CHILDREN, node);
+        }
+        e.mem.set_u32(OP_COLLISION, 0);
+        e.mem.set_u32(OP_RIGID, 0);
+        e.mem.set_u32(OP_CHILD_COUNT, 0);
+        let parr = e.mem.alloc(0x1c);
+        let vt = vtable(e);
+        e.mem.set_u32(parr + 0x0c, vt);
+        let data = e.mem.alloc(8);
+        e.mem.set_u32(parr + 0x10, data);
+        e.mem.set_u32(parr + 0x14, 0);
+        e.mem.set_u32(parr + 0x18, 2);
+        let array_slot = e.mem.alloc(4);
+        e.mem.set_u32(array_slot, parr);
+        e.mem.set_u32(OP_CONTAINS, case.word(1));
+        vec![reference, array_slot]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- The manager's lifecycle ----
+
+#[test]
+fn manager_new() {
+    Diff::new(entry!(0x006c_02c0, obstacle_manager::manager_new(Ptr) -> Ptr))
+        .common()
+        .plain(0x006c_02c0)
+        .inputs(&[Input::Flag])
+        .setup(|e, _| {
+            batch24c_stubs(e);
+            vec![e.mem.alloc(0x1a4)]
+        })
+        .run()
+        .assert_same();
+}
+
+/// A manager whose listener fields hold vtable'd blocks when the case says so.
+fn lifecycle_manager(e: &mut Engine, case: &Case, word: usize) -> u32 {
+    let m = e.mem.alloc(0x1a4);
+    if case.word(word) != 0 {
+        for field in [0x120u32, 0x124] {
+            let l = e.mem.alloc(4);
+            let vt = vtable(e);
+            e.mem.set_u32(l, vt);
+            e.mem.set_u32(m + field, l);
+        }
+    }
+    m
+}
+
+/// Fills the form-id map embedded at `at` with one entry (key `0x44`, value `value`); the
+/// first-item cell is set when `first` holds. The walk then runs through the real `00559120`.
+fn fill_form_id_map(e: &mut Engine, at: u32, value: u32, first: bool) {
+    let vt = e.mem.alloc(0x10);
+    e.mem.set_u32(vt + 4, 0x00ff_2040);
+    e.register(0x00ff_2040, |e, a| {
+        log(e, 0x2040, a[0]);
+        ret(0)
+    });
+    let table = e.mem.alloc(0x10);
+    let item = e.mem.alloc(0xc);
+    e.mem.set_u32(item, 0);
+    e.mem.set_u32(item + 4, 0x44);
+    e.mem.set_u32(item + 8, value);
+    e.mem.set_u32(table, item);
+    e.mem.set_u32(at, vt);
+    e.mem.set_u32(at + 4, 4);
+    e.mem.set_u32(at + 8, table);
+    e.mem.set_u32(OM_FIRST, u32::from(first) * item);
+}
+
+#[test]
+fn manager_delete() {
+    Diff::new(entry!(0x006c_0510, obstacle_manager::manager_delete(Ptr)))
+        .common()
+        .plain(0x006c_0510)
+        .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1]), Input::Of(&[0, 1])])
+        .setup(|e, case| {
+            batch24c_stubs(e);
+            let parr = reference_obstacle_array(e, OM_CELL_PREPARED, [(1, 0), (0, 1)]);
+            let m = lifecycle_manager(e, case, 0);
+            e.mem.set_u8(m + 0x198, case.word(2) as u8);
+            fill_form_id_map(e, m + 0x1c, parr, case.word(1) != 0);
+            vec![m]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn manager_instance() {
+    Diff::new(entry!(0x006c_0720, obstacle_manager::instance() -> Ptr))
+        .common()
+        .plain(0x006c_0720)
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, case| {
+            batch24c_stubs(e);
+            e.mem.set_u32(0x011d_73a0, case.word(0) & 1);
+            vec![]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn manager_initialize() {
+    Diff::new(entry!(0x006c_07d0, obstacle_manager::initialize(Ptr) -> bool))
+        .common()
+        .plain(0x006c_07d0)
+        .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1]), Input::Of(&[0, 1])])
+        .setup(|e, case| {
+            batch24c_stubs(e);
+            let create = case.word(0);
+            let check = case.word(1);
+            e.register_double(0x00b0_0a80, move |_, _| ret(create));
+            e.register_double(0x00b0_0ae0, move |_, _| ret(check));
+            let alloc = case.word(2);
+            let memory = e.mem.alloc(8);
+            e.register_double(0x0040_1000, move |_, _| {
+                ret(if alloc == 0 { 0 } else { memory })
+            });
+            vec![e.mem.alloc(0x1a4)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn check_tasklet_group() {
+    Diff::new(entry!(0x006c_08e0, obstacle_manager::check_tasklet_group(Ptr) -> bool))
+        .common()
+        .plain(0x006c_08e0)
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, case| {
+            batch24c_stubs(e);
+            let check = case.word(0);
+            e.register_double(0x00b0_0ae0, move |_, _| ret(check));
+            vec![e.mem.alloc(0x20)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn manager_release() {
+    Diff::new(entry!(0x006c_0900, obstacle_manager::release(Ptr)))
+        .common()
+        .plain(0x006c_0900)
+        .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1])])
+        .setup(|e, case| {
+            batch24c_stubs(e);
+            let parr = reference_obstacle_array(e, OM_CELL_PREPARED, [(1, 0), (0, 1)]);
+            let m = lifecycle_manager(e, case, 0);
+            fill_form_id_map(e, m + 0x1c, parr, case.word(1) != 0);
+            vec![m]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn flush_tasklet_group() {
+    Diff::new(entry!(
+        0x006c_09d0,
+        obstacle_manager::flush_tasklet_group(Ptr)
+    ))
+    .common()
+    .plain(0x006c_09d0)
+    .inputs(&[Input::Word])
+    .setup(|e, _| {
+        batch24c_stubs(e);
+        vec![e.mem.alloc(0x20)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn clear_all_obstacles() {
+    Diff::new(entry!(
+        0x006c_09f0,
+        obstacle_manager::clear_all_obstacles(Ptr)
+    ))
+    .common()
+    .plain(0x006c_09f0)
+    .inputs(&[
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1, 2, 3]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+    ])
+    .setup(|e, case| {
+        batch24c_stubs(e);
+        e.mem.set_u32(OM_CONTAINS2, case.word(1));
+        e.mem.set_u32(OM_INFO_LOAD, case.word(2) & 1);
+        let parr = reference_obstacle_array(e, OM_CELL_PREPARED, [(1, 1), (0, 1)]);
+        let manager = obstacle_manager(e, case.word(3) as u8);
+        fill_form_id_map(e, manager + 0x1c, parr, case.word(0) != 0);
+        vec![manager]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- The manager's queue steps ----
+
+#[test]
+fn handle_queued_refs_to_add() {
+    Diff::new(entry!(
+        0x006c_45e0,
+        obstacle_manager::handle_queued_refs_to_add(Ptr)
+    ))
+    .common()
+    .plain(0x006c_45e0)
+    .inputs(&[
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1, 2]),
+        Input::Of(&[0, 1]),
+    ])
+    .setup(|e, case| {
+        batch24c_stubs(e);
+        e.mem.set_u32(OM_CELL_MAP, case.word(0));
+        e.mem.set_u32(OM_CELL_OVERLAP, case.word(1));
+        let manager = obstacle_manager(e, 0);
+        reference_obstacle_array(e, OM_CELL_PREPARED, [(1, 1), (0, 1)]);
+        if case.word(2) == 0 {
+            let reference = ops_reference(e);
+            e.mem.set_u32(manager + 0x2c, reference);
+        }
+        vec![manager]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn handle_queued_refs_to_remove() {
+    Diff::new(entry!(
+        0x006c_47e0,
+        obstacle_manager::handle_queued_refs_to_remove(Ptr)
+    ))
+    .common()
+    .plain(0x006c_47e0)
+    .inputs(&[
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1, 2]),
+    ])
+    .setup(|e, case| {
+        batch24c_stubs(e);
+        e.mem.set_u32(OM_CELL_MAP, case.word(0));
+        let manager = obstacle_manager(e, 0);
+        reference_obstacle_array(e, OM_CELL_PREPARED, [(1, case.word(2)), (0, 1)]);
+        if case.word(1) == 0 {
+            e.mem.set_u32(manager + 0x34, 0x44);
+        }
+        vec![manager]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn enable_queued_navmeshes() {
+    Diff::new(entry!(
+        0x006c_4900,
+        obstacle_manager::enable_queued_navmeshes(Ptr) -> bool
+    ))
+    .common()
+    .plain(0x006c_4900)
+    .inputs(&[Input::Word, Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        batch24c_stubs(e);
+        let manager = obstacle_manager(e, 0);
+        if case.word(1) == 0 {
+            e.mem.set_u32(manager + 0x180, case.word(0));
+        }
+        vec![manager]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn disable_queued_navmeshes() {
+    Diff::new(entry!(
+        0x006c_4970,
+        obstacle_manager::disable_queued_navmeshes(Ptr) -> bool
+    ))
+    .common()
+    .plain(0x006c_4970)
+    .inputs(&[Input::Word, Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        batch24c_stubs(e);
+        let manager = obstacle_manager(e, 0);
+        if case.word(1) == 0 {
+            e.mem.set_u32(manager + 0x188, case.word(0));
+        }
+        vec![manager]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn drain_add_queue() {
+    Diff::new(entry!(0x006c_49e0, obstacle_manager::drain_add_queue(Ptr)))
+        .common()
+        .plain(0x006c_49e0)
+        .inputs(&[
+            Input::Of(&[0, 1, 2]),
+            Input::Of(&[0, 1]),
+            Input::Of(&[0, 1, 2, 3]),
+        ])
+        .setup(|e, case| {
+            batch24c_stubs(e);
+            e.mem.set_u32(OM_QUEUE_COUNT, case.word(0));
+            e.mem.set_u32(OM_POP, 0x5000);
+            e.mem.set_u32(OM_CELL_MAP, case.word(1));
+            e.mem.set_u32(OM_CONTAINS2, case.word(2));
+            let obstacle = obstacle_data_block(e, 0, 1, 0);
+            let slot = e.mem.alloc(4);
+            e.mem.set_u32(slot, obstacle);
+            e.mem.set_u32(OM_CELL_PREPARED, slot);
+            vec![obstacle_manager(e, 0)]
+        })
+        .run()
+        .assert_same();
+}
+
+/// The shared setup of the remove-queue and moved-list tests: a rigid body with no Havok
+/// object, a position vector at `pos` and an obstacle slot whose data has center `(0, 0, 0)`.
+fn moved_setup(e: &mut Engine, pos_x: u32) -> (u32, u32) {
+    let rigid = e.mem.alloc(0x10);
+    let pos = e.mem.alloc(0x10);
+    e.mem.set_u32(pos, pos_x);
+    e.mem.set_u32(OM_HAVOK_POS, pos);
+    e.mem.set_u32(OM_POP, rigid);
+    let data = obstacle_data_block(e, 0, 1, 1);
+    e.mem.set_u32(OM_CELL_PREPARED, data);
+    (rigid, data)
+}
+
+#[test]
+fn drain_remove_queue() {
+    Diff::new(entry!(
+        0x006c_4ad0,
+        obstacle_manager::drain_remove_queue(Ptr)
+    ))
+    .common()
+    .plain(0x006c_4ad0)
+    .inputs(&[Input::Of(&[0, 1, 2]), Input::Of(&[0, 1]), Input::Word])
+    .setup(|e, case| {
+        batch24c_stubs(e);
+        e.mem.set_u32(OM_QUEUE_COUNT, case.word(0));
+        e.mem.set_u32(OM_CELL_MAP, case.word(1));
+        e.mem.set_u32(OM_CELL_OVERLAP, 1);
+        let (_rigid, _slot) = moved_setup(e, case.word(2));
+        vec![obstacle_manager(e, 0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn reregister_all() {
+    Diff::new(entry!(0x006c_4c30, obstacle_manager::reregister_all(Ptr)))
+        .common()
+        .plain(0x006c_4c30)
+        .inputs(&[
+            Input::Of(&[0, 1]),
+            Input::Of(&[0, 1, 2]),
+            Input::Of(&[0, 1]),
+        ])
+        .setup(|e, case| {
+            batch24c_stubs(e);
+            e.mem.set_u32(OM_CELL_OVERLAP, case.word(1));
+            let parr = reference_obstacle_array(e, OM_CELL_PREPARED, [(1, 1), (0, 1)]);
+            let manager = obstacle_manager(e, case.word(2) as u8);
+            fill_form_id_map(e, manager + 0x1c, parr, case.word(0) != 0);
+            vec![manager]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn reregister_moved() {
+    Diff::new(entry!(0x006c_4d30, obstacle_manager::reregister_moved(Ptr)))
+        .common()
+        .plain(0x006c_4d30)
+        .inputs(&[Input::Of(&[0, 1]), Input::Word, Input::Word, Input::Word])
+        .setup(|e, case| {
+            batch24c_stubs(e);
+            // The real list-emptiness test.
+            e.register(0x004a_4460, |e, a| {
+                log(e, 0x004a_4460, a[0]);
+                ret(u32::from(e.mem.u32(a[0]) == 0 && e.mem.u32(a[0] + 4) == 0))
+            });
+            e.mem.set_u32(OM_CELL_OVERLAP, 1);
+            e.mem.set_u32(OM_CLOCK, case.word(2));
+            let (_rigid, data) = moved_setup(e, case.word(1));
+            let manager = obstacle_manager(e, 0);
+            if case.word(0) == 0 {
+                e.mem.set_u32(manager + 0x3c, data);
+                e.mem.set_u32(data + 0x70, case.word(3));
+            }
+            vec![manager]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn hand_tasks_on() {
+    Diff::new(entry!(0x006c_4ec0, obstacle_manager::hand_tasks_on(Ptr)))
+        .common()
+        .plain(0x006c_4ec0)
+        .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1])])
+        .setup(|e, case| {
+            batch24c_stubs(e);
+            e.mem.set_u32(OM_FIRST, case.word(0));
+            e.mem.set_u8(0x011d_71a4, case.word(1) as u8);
+            e.mem.set_u32(OM_TASK_KEY, 0x99);
+            let task = e.mem.alloc(0x10);
+            let vt = vtable(e);
+            e.mem.set_u32(vt + 8, VT_FN);
+            e.mem.set_u32(task, vt);
+            e.mem.set_u32(OM_TASK, task);
+            vec![obstacle_manager(e, 0)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn add_processed_task() {
+    Diff::new(entry!(
+        0x006c_4f70,
+        obstacle_manager::add_processed_task(Ptr, u32)
+    ))
+    .common()
+    .plain(0x006c_4f70)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        batch24c_stubs(e);
+        vec![obstacle_manager(e, 0), case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn handle_doors_to_remove() {
+    Diff::new(entry!(
+        0x006c_4fb0,
+        obstacle_manager::handle_doors_to_remove(Ptr) -> bool
+    ))
+    .common()
+    .plain(0x006c_4fb0)
+    .inputs(&[
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1, 2]),
+    ])
+    .setup(|e, case| {
+        batch24c_stubs(e);
+        e.mem.set_u32(OM_CELL_MAP, case.word(1));
+        let manager = obstacle_manager(e, 0);
+        reference_obstacle_array(e, OM_CELL_PREPARED, [(1, case.word(2)), (0, 1)]);
+        if case.word(0) == 0 {
+            e.mem.set_u32(manager + 0xf8, 0x44);
+        }
+        vec![manager]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn handle_doors_to_add() {
+    Diff::new(entry!(
+        0x006c_5190,
+        obstacle_manager::handle_doors_to_add(Ptr) -> bool
+    ))
+    .common()
+    .plain(0x006c_5190)
+    .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        batch24c_stubs(e);
+        // The list remove really clears the head, so the restart of the walk ends.
+        e.register(0x0090_5330, |e, a| {
+            log(e, 0x0090_5330, a[0]);
+            log(e, 0x0090_5330 + 1, e.mem.u32(a[1]));
+            e.mem.set_u32(a[0], 0);
+            e.mem.set_u32(a[0] + 4, 0);
+            ret(0)
+        });
+        let reference = ops_reference(e);
+        if case.word(0) != 0 {
+            let node = ops_node(e, false);
+            let vt = e.mem.u32(reference);
+            e.mem.set_u32(vt + 0x1d0, VT_CHILDREN);
+            e.mem.set_u32(OP_CHILDREN, node);
+        }
+        e.mem.set_u32(OP_COLLISION, 0);
+        e.mem.set_u32(OP_RIGID, 0);
+        e.mem.set_u32(OP_CHILD_COUNT, 0);
+        let manager = obstacle_manager(e, 0);
+        if case.word(1) == 0 {
+            e.mem.set_u32(manager + 0xf0, reference);
+        }
+        vec![manager]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- The obstacle geometry ----
+
+/// An obstacle slot whose data has the center `(cx, cy, 0)` and zeroed bounds.
+fn centered_obstacle(e: &mut Engine, cx: u32, cy: u32) -> u32 {
+    let data = e.mem.alloc(0x8c);
+    e.mem.set_u32(data + 0x10, cx);
+    e.mem.set_u32(data + 0x14, cy);
+    let slot = e.mem.alloc(4);
+    e.mem.set_u32(slot, data);
+    slot
+}
+
+#[test]
+fn get_cell_list_for_obstacle() {
+    Diff::new(entry!(
+        0x006c_1ea0,
+        obstacle_geometry::get_cell_list_for_obstacle(u32, u32) -> bool
+    ))
+    .common()
+    .plain(0x006c_1ea0)
+    .inputs(&[
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+        Input::Word,
+        Input::Word,
+    ])
+    .setup(|e, case| {
+        batch24c_stubs(e);
+        let cell = e.mem.alloc(0x30);
+        e.mem.set_u32(cell + 0x24, case.word(1));
+        let world = e.mem.alloc(8);
+        e.mem.set_u32(cell + 0x20, world);
+        e.mem
+            .set_u32(OM_CELL_CURRENT, if case.word(0) == 0 { 0 } else { cell });
+        let coord_cell = e.mem.alloc(0x30);
+        e.mem.set_u32(OM_CELL_COORD, coord_cell);
+        e.mem.set_u32(OM_STATE6, case.word(2));
+        e.mem.set_u32(OM_BOX, case.word(3));
+        e.mem.set_u32(OM_FTOL, case.word(4));
+        let obstacle = centered_obstacle(e, case.word(5), case.word(5));
+        let buffer = e.mem.alloc(0x40);
+        let cells = array(e, buffer, 0, 0x10);
+        vec![obstacle, cells]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn overlapping_navmeshes() {
+    Diff::new(entry!(
+        0x006c_2050,
+        obstacle_geometry::overlapping_navmeshes(u32, u32) -> bool
+    ))
+    .common()
+    .plain(0x006c_2050)
+    .inputs(&[
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1, 2]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+    ])
+    .setup(|e, case| {
+        batch24c_stubs(e);
+        // The cells array really grows when `get_cell_list_for_obstacle` adds to it.
+        e.register(0x006c_6d40, |e, a| {
+            log(e, 0x006c_6d40, a[0]);
+            let data = e.mem.alloc(0x40);
+            e.mem.set_u32(a[0] + 4, data);
+            e.mem.set_u32(a[0] + 8, 0);
+            e.mem.set_u32(a[0] + 0xc, 0x10);
+            ret(0)
+        });
+        e.register(0x007c_b2e0, |e, a| {
+            log(e, 0x007c_b2e0, a[0]);
+            log(e, 0x007c_b2e0 + 1, e.mem.u32(a[1]));
+            let size = e.mem.u32(a[0] + 8);
+            let data = e.mem.u32(a[0] + 4);
+            e.mem.set_u32(data + 4 * size, e.mem.u32(a[1]));
+            e.mem.set_u32(a[0] + 8, size + 1);
+            ret(0)
+        });
+        let cell = e.mem.alloc(0x30);
+        e.mem.set_u32(cell + 0x24, 1); // interior: the current cell alone is added
+        let world = e.mem.alloc(8);
+        e.mem.set_u32(cell + 0x20, world);
+        e.mem
+            .set_u32(OM_CELL_CURRENT, if case.word(0) == 0 { 0 } else { cell });
+        let navs = e.mem.alloc(0x10);
+        e.mem.set_u32(navs + 8, case.word(2)); // the cell's navmesh count
+        e.mem.set_u32(OM_CELL_NAV, navs);
+        e.mem.set_u32(OM_BOUNDS, case.word(3));
+        e.mem.set_u32(OM_BOX, case.word(4));
+        let obstacle = centered_obstacle(e, 0, 0);
+        let buffer = e.mem.alloc(0x40);
+        let found = array(e, buffer, 0, 0x10);
+        vec![obstacle, found]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn point_in_obstacle_box() {
+    Diff::new(entry!(
+        0x006c_3570,
+        obstacle_geometry::point_in_obstacle_box(u32, u32, f32, f32) -> bool
+    ))
+    .common()
+    .plain(0x006c_3570)
+    .inputs(&[Input::F32, Input::F32, Input::F32, Input::F32, Input::F32])
+    .setup(|e, case| {
+        batch24c_stubs(e);
+        let p = point(e, [bits(case, 0), bits(case, 1), bits(case, 2)]);
+        let data = e.mem.alloc(0x8c);
+        point_at(e, data + 0x40, [MINUS_ONE, MINUS_ONE, MINUS_ONE]);
+        point_at(e, data + 0x4c, [ONE, ONE, ONE]);
+        let slot = e.mem.alloc(4);
+        e.mem.set_u32(slot, data);
+        vec![p, slot, bits(case, 3), bits(case, 4)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn prepare_obstacle() {
+    Diff::new(entry!(0x006c_2650, obstacle_geometry::prepare_obstacle(u32) -> bool))
+        .common()
+        .plain(0x006c_2650)
+        .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1]), Input::Word])
+        .setup(|e, case| {
+            batch24c_stubs(e);
+            e.mem.set_u32(OM_CLOCK, case.word(2));
+            let src = e.mem.alloc(0x40);
+            e.mem.set_u32(OM_HAVOK_SRC, src);
+            let data = e.mem.alloc(0x8c);
+            if case.word(0) != 0 {
+                let rigid = e.mem.alloc(0x10);
+                e.mem
+                    .set_u32(rigid + 8, if case.word(1) == 0 { 0 } else { 0x6000 });
+                e.mem.set_u32(data + 0x0c, rigid);
+            }
+            vec![data]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn refresh_obstacle() {
+    Diff::new(entry!(
+        0x006c_3440,
+        obstacle_geometry::refresh_obstacle(u32)
+    ))
+    .common()
+    .plain(0x006c_3440)
+    .inputs(&[
+        Input::F32,
+        Input::F32,
+        Input::F32,
+        Input::F32,
+        Input::F32,
+        Input::F32,
+    ])
+    .setup(|e, case| {
+        batch24c_stubs(e);
+        let data = e.mem.alloc(0x8c);
+        point_at(
+            e,
+            data + 0x58,
+            [bits(case, 0), bits(case, 1), bits(case, 2)],
+        );
+        point_at(
+            e,
+            data + 0x64,
+            [bits(case, 3), bits(case, 4), bits(case, 5)],
+        );
+        let slot = e.mem.alloc(4);
+        e.mem.set_u32(slot, data);
+        vec![slot]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- The update cycle ----
+
+#[test]
+fn processed_task_count() {
+    Diff::new(entry!(
+        0x006c_3920,
+        obstacle_update::processed_task_count(Ptr) -> u32
+    ))
+    .common()
+    .plain(0x006c_3920)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        batch24c_stubs(e);
+        let manager = obstacle_manager(e, 0);
+        e.mem.set_u32(manager + 0x14c + 8, case.word(0));
+        vec![manager]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn background_task_count() {
+    Diff::new(entry!(
+        0x006c_3970,
+        obstacle_update::background_task_count(Ptr) -> u32
+    ))
+    .common()
+    .plain(0x006c_3970)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        batch24c_stubs(e);
+        let manager = obstacle_manager(e, 0);
+        e.mem.set_u32(manager + 0x13c + 8, case.word(0));
+        vec![manager]
+    })
+    .run()
+    .assert_same();
+}
+
+/// A manager set up for the per-frame update: the obstacle setting, the state, the update-all
+/// flag, the swap time and the frame time from the case; all queues empty.
+fn update_manager(e: &mut Engine, case: &Case) -> u32 {
+    let manager = obstacle_manager(e, 0);
+    e.mem.set_u8(0x011d_73e8, case.word(0) as u8);
+    e.mem.set_u32(manager + 0x190, case.word(1));
+    e.mem.set_u8(manager + 0x18, case.word(2) as u8);
+    e.mem.set_u32(manager + 0x194, case.word(3));
+    e.mem.set_u32(OM_FRAME_TIME, case.word(4));
+    e.mem.set_u32(OM_QUEUE_COUNT, 0);
+    e.mem.set_u32(OM_FIRST, 0);
+    manager
+}
+
+#[test]
+fn manager_update() {
+    Diff::new(entry!(0x006c_3640, obstacle_update::update(Ptr)))
+        .common()
+        .plain(0x006c_3640)
+        .inputs(&[
+            Input::Of(&[0, 1]),
+            Input::Of(&[0, 1, 2]),
+            Input::Of(&[0, 1]),
+            Input::Word,
+            Input::Word,
+        ])
+        .setup(|e, case| {
+            batch24c_stubs(e);
+            vec![update_manager(e, case)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn run_update_cycle() {
+    Diff::new(entry!(0x006c_39c0, obstacle_update::run_update_cycle(Ptr)))
+        .common()
+        .plain(0x006c_39c0)
+        .inputs(&[Input::Of(&[0, 1]), Input::Word])
+        .setup(|e, case| {
+            batch24c_stubs(e);
+            e.mem.set_u8(0x011d_73e8, case.word(0) as u8);
+            e.mem.set_u32(OM_FRAME_TIME, case.word(1));
+            e.mem.set_u32(OM_QUEUE_COUNT, 0);
+            e.mem.set_u32(OM_FIRST, 0);
+            // The path manager is paused, so the wait loop ends at once.
+            let pm = e.mem.u32(OM_CELL_PM);
+            e.mem.set_u32(pm + 0xc24, 2);
+            vec![obstacle_manager(e, 0)]
+        })
+        .run()
+        .assert_same();
+}
+
+/// A `ProcessedTasks` array of `count` task blocks (each with a vtable) on the manager.
+fn task_array(e: &mut Engine, manager: u32, count: u32, null: bool) -> u32 {
+    let data = e.mem.alloc(0x40);
+    for i in 0..count {
+        let task = if null && i == 0 {
+            0
+        } else {
+            let t = e.mem.alloc(0x10);
+            let vt = vtable(e);
+            e.mem.set_u32(t, vt);
+            t
+        };
+        e.mem.set_u32(data + 4 * i, task);
+    }
+    e.mem.set_u32(manager + 0x14c + 4, data);
+    e.mem.set_u32(manager + 0x14c + 8, count);
+    e.mem.set_u32(manager + 0x14c + 0xc, 4);
+    data
+}
+
+#[test]
+fn finish_processed_tasks() {
+    Diff::new(entry!(
+        0x006c_44d0,
+        obstacle_update::finish_processed_tasks(Ptr) -> bool
+    ))
+    .common()
+    .plain(0x006c_44d0)
+    .inputs(&[Input::Of(&[0, 1, 2]), Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        batch24c_stubs(e);
+        e.mem.set_u32(OM_FINISH, case.word(1));
+        let manager = obstacle_manager(e, 0);
+        task_array(e, manager, case.word(0), false);
+        vec![manager]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn free_processed_tasks() {
+    Diff::new(entry!(
+        0x006c_4540,
+        obstacle_update::free_processed_tasks(Ptr) -> bool
+    ))
+    .common()
+    .plain(0x006c_4540)
+    .inputs(&[Input::Of(&[0, 1, 2]), Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        batch24c_stubs(e);
+        let manager = obstacle_manager(e, 0);
+        task_array(e, manager, case.word(0), case.word(1) != 0);
+        vec![manager]
+    })
+    .run()
+    .assert_same();
+}
+
+/// A processed task with `mesh` as its new navmesh and one portal record (triangle `tri`,
+/// edge `edge`) in its `PortalSwaps`.
+fn portal_task(e: &mut Engine, mesh: u32, tri: u16, edge: u32) -> u32 {
+    let task = e.mem.alloc(0x58);
+    let vt = vtable(e);
+    e.mem.set_u32(task, vt);
+    e.mem.set_u32(task + 0x20, mesh);
+    let records = e.mem.alloc(12);
+    e.mem.set_u32(records + 4, u32::from(tri));
+    e.mem.set_u32(records + 8, edge);
+    e.mem.set_u32(task + 0x34 + 4, records);
+    e.mem.set_u32(task + 0x34 + 8, 1);
+    task
+}
+
+/// A portal record: the triangle `tri` (u16 at `+4`) and the edge `edge` (at `+8`).
+fn portal_record(e: &mut Engine, tri: u16, edge: u32) -> u32 {
+    let r = e.mem.alloc(0xc);
+    e.mem.set_u32(r + 4, u32::from(tri));
+    e.mem.set_u32(r + 8, edge);
+    r
+}
+
+#[test]
+fn reconnect_portals() {
+    Diff::new(entry!(
+        0x006c_3ba0,
+        obstacle_update::reconnect_portals(Ptr) -> bool
+    ))
+    .common()
+    .plain(0x006c_3ba0)
+    // The portal walk reaches `0068f040`, whose translation calls its edge helpers plainly.
+    .translation_calls_plainly(&[0x0068_efd0, 0x0068_f0a0])
+    .local_at(0x0068_efd0, 1, 4)
+    .inputs(&[Input::Of(&[0, 1, 2]), Input::Of(&[0, 1, 8])])
+    .setup(|e, case| {
+        batch24c_stubs(e);
+        let w = world(e);
+        // Both tasks name the same triangle and edge of the same mesh, so their ends coincide
+        // and the portals join; a triangle past the count logs and is skipped.
+        let manager = obstacle_manager(e, 0);
+        let count = case.word(0);
+        let data = e.mem.alloc(8);
+        for i in 0..count {
+            let task = portal_task(e, w.mesh, case.word(1) as u16, 1);
+            e.mem.set_u32(data + 4 * i, task);
+        }
+        e.mem.set_u32(manager + 0x14c + 4, data);
+        e.mem.set_u32(manager + 0x14c + 8, count);
+        e.mem.set_u32(manager + 0x14c + 0xc, 2);
+        vec![manager]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn join_portal_ends() {
+    Diff::new(entry!(
+        0x006c_4390,
+        obstacle_update::join_portal_ends(Ptr, u32, u32, u32, u32) -> bool
+    ))
+    .common()
+    .plain(0x006c_4390)
+    .inputs(&[Input::Of(&[0, 1, 2])])
+    .setup(|e, case| {
+        batch24c_stubs(e);
+        let w = world(e);
+        let slot = |e: &mut Engine, mesh: u32| {
+            let s = e.mem.alloc(4);
+            e.mem.set_u32(s, mesh);
+            s
+        };
+        let tri = case.word(0) as u16;
+        vec![
+            obstacle_manager(e, 0),
+            slot(e, w.mesh),
+            portal_record(e, tri, 1),
+            slot(e, w.other),
+            portal_record(e, tri, 0),
+        ]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn link_one_portal_side() {
+    Diff::new(entry!(
+        0x006c_4460,
+        obstacle_update::link_one_portal_side(Ptr, u32, u32, u32) -> bool
+    ))
+    .common()
+    .plain(0x006c_4460)
+    .inputs(&[Input::Of(&[0, 1, 2])])
+    .setup(|e, case| {
+        batch24c_stubs(e);
+        let w = world(e);
+        let navmesh_slot = e.mem.alloc(4);
+        e.mem.set_u32(navmesh_slot, w.mesh);
+        let tri = case.word(0) as u16;
+        vec![
+            obstacle_manager(e, 0),
+            navmesh_slot,
+            portal_record(e, tri, 1),
+            portal_record(e, tri, 0),
+        ]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- The debug boxes and the tasklet queue ----
+
+#[test]
+fn draw_obstacles() {
+    Diff::new(entry!(0x006c_5460, obstacle_debug::draw_obstacles(Ptr, u8)))
+        .common()
+        .plain(0x006c_5460)
+        .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1]), Input::Of(&[0, 1])])
+        .setup(|e, case| {
+            batch24c_stubs(e);
+            // The TES object's scene root (word at +0xc of `011d_ea10`).
+            let scene = e.mem.alloc(0x20);
+            let vt = vtable(e);
+            e.mem.set_u32(scene, vt);
+            let tes = e.mem.u32(0x011d_ea10);
+            e.mem.set_u32(tes + 0xc, scene);
+            let manager = obstacle_manager(e, 0);
+            if case.word(1) == 0 {
+                e.mem.set_u32(manager + 0x19c, 0);
+            }
+            if case.word(2) != 0 {
+                let parr = reference_obstacle_array(e, OM_CELL_PREPARED, [(1, 0), (0, 0)]);
+                fill_form_id_map(e, manager + 0x1c, parr, true);
+            } else {
+                e.mem.set_u32(OM_FIRST, 0);
+            }
+            vec![manager, case.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn create_bounding_box3d_node() {
+    Diff::new(entry!(
+        0x006c_5840,
+        obstacle_debug::create_bounding_box3d_node(Ptr, u32, u32)
+    ))
+    .common()
+    .plain(0x006c_5840)
+    .inputs(&[Input::F32, Input::F32, Input::F32, Input::F32])
+    .setup(|e, case| {
+        batch24c_stubs(e);
+        let data = e.mem.alloc(0x8c);
+        point_at(e, data + 0x40, [bits(case, 0), bits(case, 1), MINUS_ONE]);
+        point_at(e, data + 0x4c, [bits(case, 2), bits(case, 3), ONE]);
+        let obstacle = e.mem.alloc(4);
+        e.mem.set_u32(obstacle, data);
+        vec![e.mem.alloc(4), obstacle, e.mem.alloc(4)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn add_bounding_box_node() {
+    Diff::new(entry!(
+        0x006c_5b20,
+        obstacle_debug::add_bounding_box_node(Ptr, u32)
+    ))
+    .common()
+    .plain(0x006c_5b20)
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        batch24c_stubs(e);
+        let manager = obstacle_manager(e, 0);
+        let data = e.mem.alloc(0x8c);
+        if case.word(0) != 0 {
+            let old = e.mem.alloc(4);
+            let vt = vtable(e);
+            e.mem.set_u32(old, vt);
+            e.mem.set_u32(data + 0x88, old);
+        }
+        let obstacle = e.mem.alloc(4);
+        e.mem.set_u32(obstacle, data);
+        vec![manager, obstacle]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn remove_bounding_box_node() {
+    Diff::new(entry!(
+        0x006c_5c50,
+        obstacle_debug::remove_bounding_box_node(Ptr, u32)
+    ))
+    .common()
+    .plain(0x006c_5c50)
+    .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        batch24c_stubs(e);
+        let manager = obstacle_manager(e, 0);
+        if case.word(0) == 0 {
+            e.mem.set_u32(manager + 0x19c, 0);
+        }
+        let data = e.mem.alloc(0x8c);
+        if case.word(1) != 0 {
+            let node = e.mem.alloc(4);
+            let vt = vtable(e);
+            e.mem.set_u32(node, vt);
+            e.mem.set_u32(data + 0x88, node);
+        }
+        let obstacle = e.mem.alloc(4);
+        e.mem.set_u32(obstacle, data);
+        vec![manager, obstacle]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn queue_task() {
+    Diff::new(entry!(0x006c_5ce0, obstacle_debug::queue_task(Ptr, u32) -> bool))
+        .common()
+        .plain(0x006c_5ce0)
+        .inputs(&[Input::Of(&[0, 1]), Input::Word])
+        .setup(|e, case| {
+            batch24c_stubs(e);
+            let taken = case.word(0);
+            e.register_double(0x006c_5ec0, move |e, a| {
+                log(e, 0x006c_5ec0, a[0]);
+                log(e, 0x006c_5ec0 + 1, a[1]);
+                log(e, 0x006c_5ec0 + 2, a[2]);
+                ret(taken)
+            });
+            let task = e.mem.alloc(0x10);
+            let vt = vtable(e);
+            e.mem.set_u32(task, vt);
+            vec![obstacle_manager(e, 0), task]
+        })
+        .run()
+        .assert_same();
 }
