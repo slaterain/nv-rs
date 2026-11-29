@@ -9499,3 +9499,14 @@ fn flee_deleting_dtor() {
     .run()
     .assert_same();
 }
+
+#[test]
+fn placement_new() {
+    Diff::new(entry!(0x006e_6da0, search::placement_new(u32, u32) -> u32))
+        .common()
+        .plain(0x006e_6da0)
+        .inputs(&[Input::Word, Input::Word])
+        .setup(|_, case| vec![case.word(0), case.word(1)])
+        .run()
+        .assert_same();
+}
