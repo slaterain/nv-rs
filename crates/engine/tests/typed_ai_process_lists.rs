@@ -708,9 +708,10 @@ fn process_lists_update_high() {
     // The process level, the extra list, the package's procedure, the list's empty test, the
     // list node's item and next, the frame time, the integer setting's value, the held-back byte
     // and the words +0x108 and +0x28: one-load bodies done in place; the byte clear (`008c8bd0`)
-    // done in place too.
+    // and the package step's byte (`008c8fd0`) done in place too.
     .ignore_calls(&[
         0x008c_8bd0,
+        0x008c_8fd0,
         0x0043_d4d0,
         0x0052_5420,
         0x004f_8960,
@@ -726,8 +727,10 @@ fn process_lists_update_high() {
     // The profiling scope: its own word (the translation keeps the current actor beside it).
     .local_at(0x0040_4eb0, 0, 4)
     .local_at(0x0040_4ee0, 0, 4)
+    // 256 of the 768 cases: each runs the whole level-0 update (about 1.4 s a run in a debug build);
+    // the branches are the reach test's.
     .inputs(&[Input::Of(&SEEDS), Input::Of(&[0x3f80_0000, 0, 0x7f80_0001])])
-    .max_cases(768)
+    .max_cases(256)
     .setup(|e, case| {
         let lists = world(e, case.word(0));
         vec![lists, case.word(1), 0x77]
