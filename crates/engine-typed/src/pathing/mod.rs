@@ -58,6 +58,7 @@ pub mod los_grid;
 pub mod mesh_util;
 pub mod manager_state;
 pub mod manager_messages;
+pub mod manager_events;
 pub mod navmesh;
 pub mod obstacle;
 pub mod navmesh_misc;
@@ -579,5 +580,13 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         // The pathfind solvers' random-angle helpers.
         entry!(0x006d_1600, pathfind::random_angle() -> f32),
         entry!(0x006d_1620, pathfind::random_angle_on(Ptr) -> f32),
+        // The manager's task-data delete, pause event, message queue and message lifecycle.
+        entry!(0x006e_9c90, manager_events::task_data_scalar_delete(Ptr, u32) -> Ptr),
+        entry!(0x006e_b790, manager_events::pause_event_signalled(Ptr) -> bool),
+        entry!(0x006e_b7b0, manager_events::signal_pause_event(Ptr)),
+        entry!(0x006e_b7d0, manager_events::cancel_paths_flag(Ptr) -> u8),
+        entry!(0x006e_b7f0, manager_events::enqueue_message(Ptr, u32)),
+        entry!(0x006e_b820, manager_events::construct_build_path_message(Ptr) -> Ptr),
+        entry!(0x006e_b850, manager_events::stop_owned_task(Ptr)),
     ]
 }
