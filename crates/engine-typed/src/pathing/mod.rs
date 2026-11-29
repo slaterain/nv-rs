@@ -62,6 +62,7 @@ pub mod manager_state;
 pub mod manager_messages;
 pub mod manager_events;
 pub mod manager_result;
+pub mod message_queue;
 pub mod navmesh;
 pub mod obstacle;
 pub mod navmesh_misc;
@@ -260,6 +261,8 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006a_1f90, search::scrap_new(u32, Ptr) -> u32),
         entry!(0x006e_a490, search::all_paths_ready(Ptr) -> bool),
         entry!(0x006a_79c0, search::is_goal(Ptr<AStarSearch>, Ptr) -> bool),
+        entry!(0x006e_c260, message_queue::try_push(Ptr<message_queue::Queue>, u32) -> bool),
+        entry!(0x006e_c2e0, message_queue::try_pop(Ptr<message_queue::Queue>, Ptr) -> bool),
         entry!(0x006b_8c20, search::info_is_goal(Ptr, Ptr) -> u32),
         entry!(0x006e_c4b0, static_queue::try_push(Ptr<static_queue::StaticQueue>, u32) -> bool),
         entry!(0x006e_c5b0, static_queue::try_pop(Ptr<static_queue::StaticQueue>, Ptr) -> bool),
