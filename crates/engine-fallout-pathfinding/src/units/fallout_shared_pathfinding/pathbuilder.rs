@@ -735,7 +735,7 @@ pub fn path_builder_build_nav_mesh_info_path(
             while index < array_size(e, infos).wrapping_sub(1) {
                 if word_element(e, doors, index) == 0 {
                     let info = word_element(e, infos, index);
-                    fn_006c9920(e, sol, info);
+                    e.call(0x006c_9920, &args![sol, info]);
                 } else {
                     let door = word_element(e, doors, index);
                     if door != 0 {
@@ -969,7 +969,7 @@ pub fn fn_006c9fc0(
         }
         let current = e.mem.u32(last);
         let node = virtual_node(e, sol, current);
-        if fn_006ca0c0(e, node) {
+        if e.call(0x006c_a0c0, &args![node]).bool() {
             e.mem.set_i32(last, e.mem.i32(last).wrapping_add(1));
             break;
         }

@@ -1018,7 +1018,7 @@ pub fn fn_006967f0(e: &mut Engine, this: Ptr<NavMesh>, first: u16, last: u16) ->
 /// Copies the search grid's bounds to `min` and `max` (`00696a10` on the
 /// embedded grid). Returns true.
 pub fn fn_006969e0(e: &mut Engine, this: Ptr<NavMesh>, min: Ptr, max: Ptr) -> bool {
-    fn_00696a10(e, mesh_grid(this), min, max);
+    e.call(0x0069_6a10, &args![mesh_grid(this), min, max]);
     true
 }
 
@@ -1133,7 +1133,7 @@ pub fn fn_00696c00(e: &mut Engine, this: Ptr<NavMesh>, first: u32, second: u32, 
 /// Copy assignment of the 0x54-byte structure: `00696c60` (the first 0x44
 /// bytes), then the word at +0x50. Returns `this`.
 pub fn fn_00696c30(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
-    fn_00696c60(e, this, other);
+    e.call(0x0069_6c60, &args![this, other]);
     let value = e.mem.u32(other.addr() + 0x50);
     e.mem.set_u32(this.addr() + 0x50, value);
     this

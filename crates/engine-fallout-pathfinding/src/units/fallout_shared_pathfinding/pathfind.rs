@@ -1938,7 +1938,7 @@ pub fn fn_006d1520(
 /// A random angle: `fn_006d1620` on the global random generator.
 pub fn fn_006d1600(e: &mut Engine) -> f32 {
     let random = e.call(RANDOM_OBJECT, &args![]).u32();
-    fn_006d1620(e, Ptr::new(random))
+    e.call(0x006d_1620, &args![random]).f32()
 }
 
 // Translated from 006d1620 (decompiled, FalloutNV.exe 1.4.0.525)

@@ -1128,7 +1128,7 @@ pub fn fn_006c0210(e: &mut Engine, this: Ptr) -> Ptr {
 /// unnamed): the destructor, then `operator delete` when bit 0 of `flags` is
 /// set. Returns `this`.
 pub fn fn_006c0230(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_006c0260(e, this);
+    e.call(0x006c_0260, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -2026,9 +2026,9 @@ pub fn nav_mesh_obstacle_manager_on_obstacle_lost3d(
 /// `pRemoveListener`.
 pub fn fn_006c1d60(e: &mut Engine, this: Ptr<NavMeshObstacleManager>, rigid_body: u32) {
     let listener = e.get(this, NavMeshObstacleManager::pListener);
-    fn_006c1dd0(e, Ptr::new(rigid_body), listener);
+    e.call(0x006c_1dd0, &args![rigid_body, listener]);
     let remove_listener = e.get(this, NavMeshObstacleManager::pRemoveListener);
-    fn_006c1da0(e, Ptr::new(rigid_body), remove_listener);
+    e.call(0x006c_1da0, &args![rigid_body, remove_listener]);
 }
 
 // Translated from 006c1da0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2059,9 +2059,9 @@ pub fn fn_006c1dd0(e: &mut Engine, this: Ptr, listener: u32) {
 /// `006c1e40` with `pRemoveListener`. `rigid_body` is the stack argument.
 pub fn fn_006c1e00(e: &mut Engine, this: Ptr<NavMeshObstacleManager>, rigid_body: u32) {
     let listener = e.get(this, NavMeshObstacleManager::pListener);
-    fn_006c1e70(e, Ptr::new(rigid_body), listener);
+    e.call(0x006c_1e70, &args![rigid_body, listener]);
     let remove_listener = e.get(this, NavMeshObstacleManager::pRemoveListener);
-    fn_006c1e40(e, Ptr::new(rigid_body), remove_listener);
+    e.call(0x006c_1e40, &args![rigid_body, remove_listener]);
 }
 
 // Translated from 006c1e40 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2362,7 +2362,7 @@ pub fn fn_006c23c0(e: &mut Engine, this: Ptr) -> Ptr {
 /// destructor `006c24d0`, then the sized `operator delete` (`0x8c` bytes) when
 /// bit 0 of `flags` is set. Returns `this`.
 pub fn obstacle_data_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_006c24d0(e, this);
+    e.call(0x006c_24d0, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE_SIZED, &args![this, OBSTACLE_DATA_SIZE]);
     }

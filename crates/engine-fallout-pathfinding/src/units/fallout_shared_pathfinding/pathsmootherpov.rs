@@ -3863,7 +3863,7 @@ pub fn fn_006b3910(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
 /// deleting destructor'` (Xbox PDB): the destructor `006b3710`, then frees
 /// the object when bit 0 of `flags` is set; returns `this`.
 pub fn edge_vert_array_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_006b3710(e, this);
+    e.call(0x006b_3710, &args![this]);
     free_if_flagged(e, this, flags)
 }
 
@@ -3887,7 +3887,7 @@ pub fn fn_006b39a0(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
 /// the destructor `006b3830`, then frees the object when bit 0 of `flags`
 /// is set; returns `this`.
 pub fn navmesh_array_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_006b3830(e, this);
+    e.call(0x006b_3830, &args![this]);
     free_if_flagged(e, this, flags)
 }
 
