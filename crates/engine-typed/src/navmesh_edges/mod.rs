@@ -42,7 +42,9 @@ use crate::culling::layout::NiPoint3;
 use crate::dispatch;
 use crate::native::{float_precision, to_float};
 use crate::pathing::layout::{MeshEdge, NavMesh, Point2, SimpleArray};
-use crate::pathing::{self, double_global, float_global, navmesh, point, pov, search};
+use crate::pathing::{
+    self, double_global, float_global, navmesh, navmesh_misc, point, pov, search,
+};
 use crate::slot_target;
 use engine_core::ptr::Ptr;
 use engine_core::typed::{leaf, Family, FamilyId, Threads};
@@ -362,7 +364,8 @@ fn append_edge(e: &mut Engine, array: Ptr, handle: Ptr) {
 }
 
 /// Adds the edge handle to the record of `vertex` (whose 6-byte handle is at `key`), making the record
-/// (`operator new`, `0069a730`'s two arrays, the key copied in, the map set) when the vertex has none.
+/// (`operator new`, its two arrays by a typed call to `0069a730`, the key copied in, the map set) when
+/// the vertex has none.
 fn add_vertex_edge(
     e: &mut Engine,
     map: Ptr,
@@ -379,14 +382,12 @@ fn add_vertex_edge(
         } else {
             let block = e.call(OPERATOR_NEW, &args![RECORD_SIZE]).u32();
             if block != 0 {
-                for offset in [RECORD_EDGES, RECORD_PORTAL_EDGES] {
-                    typed_call!(
-                        pathing::FAMILY,
-                        0x0069_b2c0,
-                        search::edge_array_new(e, Ptr::new(block.wrapping_add(offset)))
-                    );
-                }
-                record = block;
+                record = typed_call!(
+                    pathing::FAMILY,
+                    0x0069_a730,
+                    navmesh_misc::embedded_lists_new(e, Ptr::new(block))
+                )
+                .addr();
             }
             // The exe copies the key into the record with no null test (00699cea).
             typed_call!(
