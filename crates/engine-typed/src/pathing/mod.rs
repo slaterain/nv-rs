@@ -50,6 +50,7 @@ pub mod max_cost;
 pub mod los_map;
 pub mod los_grid;
 pub mod navmesh;
+pub mod obstacle;
 pub mod point;
 pub mod pov;
 pub mod request;
@@ -352,5 +353,15 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006e_1070, los_grid::char_array_ctor(Ptr) -> Ptr),
         entry!(0x006e_10a0, los_grid::word_array_dtor(Ptr)),
         entry!(0x006e_1050, los_grid::cell_array_dtor(Ptr)),
+        // The obstacle task's tasklet data and operations array.
+        entry!(0x006c_85c0, obstacle::timer_byte(u32) -> u32),
+        entry!(0x006c_78f0, obstacle::tasklet_vtable(Ptr)),
+        entry!(0x006c_7910, obstacle::tasklet_data_scalar_deleting_dtor(Ptr, u32) -> Ptr),
+        entry!(0x006c_7940, obstacle::task_base_deleting_dtor(Ptr, u32) -> Ptr),
+        entry!(0x006c_79a0, obstacle::obstacle_task_data_dtor(Ptr)),
+        entry!(0x006c_7970, obstacle::obstacle_task_data_scalar_deleting_dtor(Ptr, u32) -> Ptr),
+        entry!(0x006c_87c0, obstacle::operations_array_ctor(Ptr) -> Ptr),
+        entry!(0x006c_87f0, obstacle::operations_array_dtor(u32)),
+        entry!(0x006c_89b0, obstacle::operations_array_scalar_deleting_dtor(Ptr, u32) -> Ptr),
     ]
 }
