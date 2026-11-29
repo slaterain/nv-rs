@@ -38,7 +38,6 @@ const EXTRA_DISTANT_DATA_INIT: u32 = 0x0043_3260;
 const RAG_DOLL_DATA_INIT: u32 = 0x004d_9330;
 const RAG_DOLL_UPDATE_FROM_REFERENCE: u32 = 0x004d_9800;
 const RAG_DOLL_COPY: u32 = 0x004d_9670;
-/// `ExtraRunOncePacks`' add of a package and a flag (`thiscall(extra, package, flag)`).
 /// `TESPackage::GetIsCreated`, `IsNeverToRun` and `SetIsCreated(bool)` (Xbox PDB).
 const PACKAGE_GET_IS_CREATED: u32 = 0x0067_4d40;
 const PACKAGE_IS_NEVER_TO_RUN: u32 = 0x0067_4e40;

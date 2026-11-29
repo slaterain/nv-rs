@@ -10562,7 +10562,6 @@ fn xq_follower_world(e: &mut Engine, seed: u32) -> ExtraWorld {
 
 /// The part 4 range's test shapes.
 trait XqShapes {
-    fn xq_outs(self, kind: u32) -> Diff;
     fn xq_followers(self) -> Diff;
     fn xq_seeded(self, n: u32) -> Diff;
     fn xq_list_word(self) -> Diff;
@@ -10572,17 +10571,6 @@ trait XqShapes {
 }
 
 impl XqShapes for Diff {
-    /// (list, out float, out word) with an extra data of `kind` placed or not.
-    fn xq_outs(self, kind: u32) -> Diff {
-        self.extra_data_case()
-            .inputs(&[Input::Of(EXTRA_SEEDS)])
-            .setup(move |e, case| {
-                let w = xd_world(e, case.word(0));
-                place_kind(e, &w, case.word(0), kind);
-                vec![w.list, junk(e, 0x10), junk(e, 0x10)]
-            })
-    }
-
     /// (list, follower) over [`xq_follower_world`].
     fn xq_followers(self) -> Diff {
         self.extra_data_case()

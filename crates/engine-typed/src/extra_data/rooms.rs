@@ -49,8 +49,6 @@ const DECAL_REFS_INIT: u32 = 0x0043_3ca0;
 const EXTRA_PORTAL_INIT: u32 = 0x0043_5820;
 const EXTRA_ROOM_INIT: u32 = 0x0043_58a0;
 const GUARDED_REF_DATA_INIT: u32 = 0x0043_0f30;
-/// The decal list's add (`thiscall(extra, reference, intersection, normal)`), the reflect lists'
-/// remove (`thiscall(extra, reference)`) and flag set (`thiscall(extra, reference, flags)`).
 /// `PatrolRefData::Compare` (`thiscall(data, other)`: true when they differ) and its destructor's
 /// body (`thiscall(data)`).
 const PATROL_DATA_COMPARE: u32 = 0x0067_c720;

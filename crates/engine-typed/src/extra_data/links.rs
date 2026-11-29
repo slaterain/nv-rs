@@ -52,8 +52,6 @@ const VTABLE_EXTRA_OPEN_CLOSE_ACTIVATE_REF: u32 = 0x0101_51a8;
 pub(super) const LIST_ADD_HEAD: u32 = 0x005a_e3d0;
 pub(super) const LIST_REMOVE_ITEM: u32 = 0x0090_5330;
 const LIST_REMOVE_HEAD: u32 = 0x0063_f7b0;
-/// `ExtraActivateRef`'s search of its parents (`thiscall(extra, reference)`): the entry whose
-/// reference it is, or null.
 /// The form type the dropped item search looks for.
 const FORM_TYPE_DROPPED_MATCH: u8 = 0x28;
 /// `BSStringT<char>`'s copy constructor (`thiscall(string, source)`), its constructor from a C

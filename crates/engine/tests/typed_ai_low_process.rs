@@ -3087,7 +3087,7 @@ fn the_fifth_part_reaches_every_branch() {
             "the unread radius",
             "the default",
         ],
-        |e, seen| {
+        |e, _seen| {
             vec![
                 calls_5(e, 0x0067_8670) > 0,
                 calls_5(e, 0x0067_87e0) > 0,
