@@ -51,6 +51,7 @@ pub mod max_cost;
 pub mod los_map;
 pub mod los_grid;
 pub mod mesh_util;
+pub mod manager_state;
 pub mod navmesh;
 pub mod obstacle;
 pub mod navmesh_misc;
@@ -496,5 +497,12 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006c_b410, builder_accessors::ray_cast_request_drop(u32)),
         entry!(0x006c_b480, builder_accessors::ray_cast_path_new(u32) -> u32),
         entry!(0x006c_b4a0, builder_accessors::ray_cast_path_drop(u32)),
+        // The path manager's state machine.
+        entry!(0x006e_b310, manager_state::pause(Ptr)),
+        entry!(0x006e_b390, manager_state::is_paused(Ptr) -> bool),
+        entry!(0x006e_b3b0, manager_state::resume(Ptr)),
+        entry!(0x006e_b420, manager_state::is_running(Ptr) -> bool),
+        entry!(0x006e_b670, manager_state::cancel_unless_complete(Ptr, u8)),
+        entry!(0x006e_b790, manager_state::pause_event_signalled(Ptr) -> bool),
     ]
 }
