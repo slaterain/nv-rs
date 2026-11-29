@@ -40,6 +40,7 @@ mod tee;
 pub mod wire;
 
 pub use cmd::{Backend, Cmd, Data, Handle, Native, Rect, Reply, Rows};
+pub mod native;
 pub use digest::{DrawSnapshot, StateDigest};
 pub use kept::Kept;
 pub use runner::{CutWaiter, Settings, Slot, Stream, IDLE_POLL};

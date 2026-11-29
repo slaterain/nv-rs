@@ -1,0 +1,1439 @@
+//! The world draw recorded natively (`measure\dx9-removal`, DESIGN.md B.1-B.6 and B.10, stage 1,
+//! PR 1.1): the recording context a native section writes on the game's thread ([`Recorder`]), and
+//! the packets it hands to the render side ([`crate::Cmd::Packets`], read with [`entries`]).
+//!
+//! Inside a section (the world draw's two halves, `NV_NATIVE_DRAW`) the game's state sets and draws
+//! do not reach the device model or the command stream. A set is a plain store into the context's
+//! state (the game's values as it gives them, the resources by handle) with a mark; a draw writes one
+//! packet into the arena: the values that changed since the render side's native state block last
+//! took them, then the draw itself (`*UP` draws with their vertices). Register sets go in as they come
+//! (DESIGN B.4's ordered sets: the render side's register store takes them in order). The arena is
+//! handed over as one [`crate::Cmd::Packets`] whenever anything else would enter the stream (B.10's
+//! flush: an upload, a query, a release, the section's end), so the order of the stream is kept.
+//!
+//! The context also keeps what changed since the device model last took its state (the model's
+//! tables are brought up to date in one pass at the boundary, `engine-platform`'s hand-over) and a
+//! mirror of the render side's native state block (`sent`), so a packet carries only real changes.
+//! A handle the stream destroys is forgotten on both sides at the same place ([`Recorder::forget`]).
+//!
+//! The packet format: little-endian words. Each entry starts with a word holding its kind (the low
+//! 8 bits) and a count (the high 24); the kinds and their words are [`Entry`]'s.
+
+use crate::{Handle, Rect};
+
+/// A handle the render side's native block may hold for another object ([`Recorder::forget`]).
+const UNKNOWN: Handle = Handle::MAX;
+
+const RS: u32 = 1;
+const TSS: u32 = 2;
+const SS: u32 = 3;
+const TEX: u32 = 4;
+const SHADER: u32 = 5;
+const LAYOUT: u32 = 6;
+const STREAM: u32 = 7;
+const INDICES: u32 = 8;
+const CONST: u32 = 9;
+const VIEWPORT: u32 = 10;
+const SCISSOR: u32 = 11;
+const CLIP: u32 = 12;
+const DRAW: u32 = 16;
+const DRAWI: u32 = 17;
+const DRAWUP: u32 = 18;
+
+/// Sampler slots as the render side numbers them: the 16 pixel samplers, then the 4 vertex
+/// samplers (`D3DVERTEXTEXTURESAMPLER0` = 257 ..), then the displacement map's (256), which only the
+/// model keeps.
+pub const SLOTS: usize = 21;
+/// Slots the render side draws with.
+const DRAWN_SLOTS: usize = 20;
+/// Sampler state kinds kept (1 to 13), texture stage state kinds (1 to 32) and stages.
+const SAMPLER_KINDS: usize = 14;
+const STAGE_KINDS: usize = 33;
+const STAGES: usize = 8;
+pub const STREAMS: usize = 16;
+pub const CLIP_PLANES: usize = 6;
+
+/// A sampler number's slot ([`SLOTS`]).
+pub fn slot_of(sampler: u32) -> Option<usize> {
+    match sampler {
+        0..=15 => Some(sampler as usize),
+        257..=260 => Some(16 + (sampler - 257) as usize),
+        256 => Some(20),
+        _ => None,
+    }
+}
+
+/// A slot's sampler number ([`slot_of`]'s inverse).
+pub fn sampler_of(slot: usize) -> u32 {
+    match slot {
+        0..=15 => slot as u32,
+        16..=19 => 257 + (slot - 16) as u32,
+        _ => 256,
+    }
+}
+
+/// The registers of each kind (0 to 2 vertex float, int, bool; 3 to 5 pixel): the model's limits.
+pub fn registers(kind: u8) -> u32 {
+    match kind {
+        0 => 256,
+        3 => 224,
+        1 | 4 => 16,
+        _ => 16,
+    }
+}
+
+/// A bit for each of `N` things.
+#[derive(Clone)]
+struct Bits<const W: usize>([u64; W]);
+
+impl<const W: usize> Default for Bits<W> {
+    fn default() -> Self {
+        Bits([0; W])
+    }
+}
+
+impl<const W: usize> Bits<W> {
+    #[inline]
+    fn set(&mut self, i: usize) {
+        self.0[i / 64] |= 1 << (i % 64);
+    }
+    #[inline]
+    fn get(&self, i: usize) -> bool {
+        self.0[i / 64] & (1 << (i % 64)) != 0
+    }
+    #[inline]
+    fn clear(&mut self, i: usize) {
+        self.0[i / 64] &= !(1 << (i % 64));
+    }
+    fn any(&self) -> bool {
+        self.0.iter().any(|w| *w != 0)
+    }
+    fn all(&mut self, n: usize) {
+        for i in 0..n {
+            self.set(i);
+        }
+    }
+    /// The set bits in order, cleared.
+    fn take(&mut self) -> impl Iterator<Item = usize> {
+        let words = std::mem::replace(&mut self.0, [0; W]);
+        words.into_iter().enumerate().flat_map(|(k, mut w)| {
+            std::iter::from_fn(move || {
+                (w != 0).then(|| {
+                    let b = w.trailing_zeros() as usize;
+                    w &= w - 1;
+                    64 * k + b
+                })
+            })
+        })
+    }
+}
+
+/// The values a section's state holds: what the game set (and what the model held when the section
+/// opened or took its last hand-over), the resources by handle. A value never set (the model has none)
+/// is not known: neither side has changed it from the device's default.
+#[derive(Clone)]
+struct Values {
+    rs: [u32; 256],
+    rs_known: Bits<4>,
+    tss: [[u32; STAGE_KINDS]; STAGES],
+    tss_known: Bits<5>,
+    ss: [[u32; SAMPLER_KINDS]; SLOTS],
+    ss_known: Bits<5>,
+    tex: [Handle; SLOTS],
+    vs: Handle,
+    ps: Handle,
+    /// The vertex layout: the declaration and the FVF code (each the last set), and whether the
+    /// FVF came last (the layout in force: the render side draws with that one).
+    decl: Handle,
+    fvf: u32,
+    fvf_last: bool,
+    streams: [(Handle, u32, u32); STREAMS],
+    indices: Handle,
+    viewport: Option<[u32; 6]>,
+    scissor: Option<Rect>,
+    clip: [Option<[u32; 4]>; CLIP_PLANES],
+}
+
+impl Values {
+    fn unknown() -> Values {
+        Values {
+            rs: [0; 256],
+            rs_known: Bits::default(),
+            tss: [[0; STAGE_KINDS]; STAGES],
+            tss_known: Bits::default(),
+            ss: [[0; SAMPLER_KINDS]; SLOTS],
+            ss_known: Bits::default(),
+            tex: [UNKNOWN; SLOTS],
+            vs: UNKNOWN,
+            ps: UNKNOWN,
+            decl: UNKNOWN,
+            fvf: UNKNOWN,
+            fvf_last: false,
+            streams: [(UNKNOWN, 0, 0); STREAMS],
+            indices: UNKNOWN,
+            viewport: None,
+            scissor: None,
+            clip: [None; CLIP_PLANES],
+        }
+    }
+}
+
+/// Marks of what changed, by kind.
+#[derive(Clone, Default)]
+struct Marks {
+    rs: Bits<4>,
+    tss: Bits<5>,
+    ss: Bits<5>,
+    tex: Bits<1>,
+    streams: Bits<1>,
+    vs: bool,
+    ps: bool,
+    layout: bool,
+    decl: bool,
+    fvf: bool,
+    indices: bool,
+    viewport: bool,
+    scissor: bool,
+    clip: Bits<1>,
+}
+
+impl Marks {
+    fn all() -> Marks {
+        let mut m = Marks::default();
+        m.rs.all(256);
+        m.tss.all(STAGES * STAGE_KINDS);
+        m.ss.all(SLOTS * SAMPLER_KINDS);
+        m.tex.all(SLOTS);
+        m.streams.all(STREAMS);
+        m.clip.all(CLIP_PLANES);
+        m.vs = true;
+        m.ps = true;
+        m.layout = true;
+        m.indices = true;
+        m.viewport = true;
+        m.scissor = true;
+        m
+    }
+}
+
+/// What the model takes at a hand-over ([`Recorder::hand_over`]): each change since the last one, as
+/// the model's setters would have left it (the objects' counts are kept at the sets themselves).
+pub trait ModelSink {
+    fn render_state(&mut self, state: u32, value: u32);
+    fn stage_state(&mut self, stage: u32, kind: u32, value: u32);
+    fn sampler_state(&mut self, sampler: u32, kind: u32, value: u32);
+    fn texture(&mut self, sampler: u32, texture: Handle);
+    fn shader(&mut self, pixel: bool, shader: Handle);
+    fn declaration(&mut self, declaration: Handle);
+    fn fvf(&mut self, fvf: u32);
+    /// Which of the two is the layout in force (true: the FVF code).
+    fn layout(&mut self, fvf_last: bool);
+    /// A stream source; `empty_stride`: a draw from memory left it empty with this stride.
+    fn stream(
+        &mut self,
+        stream: u32,
+        buffer: Handle,
+        offset: u32,
+        stride: u32,
+        empty_stride: Option<u32>,
+    );
+    fn indices(&mut self, buffer: Handle);
+    /// Registers of `kind` from `start` (a bool register's word is the first of its four).
+    fn constants(&mut self, kind: u8, start: u32, registers: &[[u32; 4]]);
+    fn viewport(&mut self, viewport: [u32; 6]);
+    fn scissor(&mut self, rect: Rect);
+    fn transform(&mut self, state: u32, matrix: &[u32; 16]);
+    /// A draw from memory succeeded in a scene.
+    fn drawn_from_memory(&mut self);
+}
+
+/// The recording context of a native section (see the module documentation).
+pub struct Recorder {
+    cur: Values,
+    /// The render side's native block, as the packets so far left it.
+    sent: Values,
+    /// Changed since the last packet ([`Recorder::emit`]), and since the model's last hand-over.
+    to_draw: Marks,
+    to_model: Marks,
+    /// The registers as set in the section (for the model), marked by kind.
+    regs: Box<[[[u32; 4]; 256]; 6]>,
+    regs_to_model: [Bits<4>; 6],
+    transforms: Vec<(u32, [u32; 16])>,
+    /// A draw from memory left stream 0 empty (with stride 0) since the model's last hand-over.
+    stream0_emptied: bool,
+    drawn_from_memory: bool,
+    arena: Vec<u32>,
+    /// Counts for the log: draws, packets' words and hand-overs since the last report.
+    pub draws: u64,
+    pub words: u64,
+}
+
+impl Default for Recorder {
+    fn default() -> Self {
+        Recorder::new()
+    }
+}
+
+impl Recorder {
+    pub fn new() -> Recorder {
+        Recorder {
+            cur: Values::unknown(),
+            sent: Values::unknown(),
+            to_draw: Marks::default(),
+            to_model: Marks::default(),
+            regs: Box::new([[[0; 4]; 256]; 6]),
+            regs_to_model: Default::default(),
+            transforms: Vec::new(),
+            stream0_emptied: false,
+            drawn_from_memory: false,
+            arena: Vec::with_capacity(1 << 16),
+            draws: 0,
+            words: 0,
+        }
+    }
+
+    // ---- The section's state as the model holds it (section open, reloads) ----------------------
+
+    /// The model's render state `state` (None: never set). Marked for the next packet, not for the
+    /// model. Where the model's value differs from the render side's native block's, the Direct3D 9
+    /// side's block holds the model's (commands between sections set it there only): the entry is
+    /// sent with the next packet whatever the section sets before it ([`differs_from_sent`]), so the
+    /// render side's hand-over at the chunk's end gives that block the section's value too.
+    pub fn load_render_state(&mut self, state: usize, value: Option<u32>) {
+        load(
+            &mut self.cur.rs[state],
+            &mut self.cur.rs_known,
+            state,
+            value,
+        );
+        differs_from_sent(self.sent.rs[state], &mut self.sent.rs_known, state, value);
+        self.to_draw.rs.set(state);
+    }
+
+    /// As [`Recorder::load_render_state`].
+    pub fn load_stage_state(&mut self, stage: usize, kind: usize, value: Option<u32>) {
+        let i = stage * STAGE_KINDS + kind;
+        load(
+            &mut self.cur.tss[stage][kind],
+            &mut self.cur.tss_known,
+            i,
+            value,
+        );
+        differs_from_sent(
+            self.sent.tss[stage][kind],
+            &mut self.sent.tss_known,
+            i,
+            value,
+        );
+        self.to_draw.tss.set(i);
+    }
+
+    /// As [`Recorder::load_render_state`].
+    pub fn load_sampler_state(&mut self, slot: usize, kind: usize, value: Option<u32>) {
+        let i = slot * SAMPLER_KINDS + kind;
+        load(
+            &mut self.cur.ss[slot][kind],
+            &mut self.cur.ss_known,
+            i,
+            value,
+        );
+        differs_from_sent(self.sent.ss[slot][kind], &mut self.sent.ss_known, i, value);
+        self.to_draw.ss.set(i);
+    }
+
+    /// The model's bindings: textures by slot, shaders, the declaration and the FVF code with which
+    /// one is the layout in force (`fvf_last`), streams, indices.
+    #[allow(clippy::too_many_arguments)]
+    pub fn load_bindings(
+        &mut self,
+        textures: &[Handle; SLOTS],
+        vs: Handle,
+        ps: Handle,
+        (decl, fvf, fvf_last): (Handle, u32, bool),
+        streams: &[(Handle, u32, u32); STREAMS],
+        indices: Handle,
+    ) {
+        self.cur.tex = *textures;
+        self.cur.vs = vs;
+        self.cur.ps = ps;
+        self.cur.decl = decl;
+        self.cur.fvf = fvf;
+        self.cur.fvf_last = fvf_last;
+        self.cur.streams = *streams;
+        self.cur.indices = indices;
+        let m = &mut self.to_draw;
+        m.tex.all(SLOTS);
+        m.streams.all(STREAMS);
+        m.vs = true;
+        m.ps = true;
+        m.layout = true;
+        m.indices = true;
+    }
+
+    /// The model's viewport, scissor rectangle and clip planes.
+    pub fn load_pass(
+        &mut self,
+        viewport: [u32; 6],
+        scissor: Rect,
+        clip: &[Option<[u32; 4]>; CLIP_PLANES],
+    ) {
+        self.cur.viewport = Some(viewport);
+        self.cur.scissor = Some(scissor);
+        self.cur.clip = *clip;
+        self.to_draw.viewport = true;
+        self.to_draw.scissor = true;
+        self.to_draw.clip.all(CLIP_PLANES);
+    }
+
+    /// A clip plane as the model holds it now (a section does not take `SetClipPlane`: the context
+    /// loads the model's planes again after the call's hand-over). Marked for the next packet.
+    pub fn load_clip(&mut self, index: usize, plane: [u32; 4]) {
+        if let Some(p) = self.cur.clip.get_mut(index) {
+            *p = Some(plane);
+            self.to_draw.clip.set(index);
+        }
+    }
+
+    // ---- The game's sets and draws inside a section -------------------------------------------
+
+    /// The handle bound at `slot` now (0 none).
+    pub fn texture(&self, slot: usize) -> Handle {
+        self.cur.tex[slot]
+    }
+    pub fn stream(&self, stream: usize) -> (Handle, u32, u32) {
+        self.cur.streams[stream]
+    }
+    pub fn indices(&self) -> Handle {
+        self.cur.indices
+    }
+    pub fn shader(&self, pixel: bool) -> Handle {
+        if pixel {
+            self.cur.ps
+        } else {
+            self.cur.vs
+        }
+    }
+    /// The declaration and the FVF code bound (each the last set).
+    pub fn layout(&self) -> (Handle, u32) {
+        (self.cur.decl, self.cur.fvf)
+    }
+
+    #[inline]
+    pub fn set_render_state(&mut self, state: usize, value: u32) {
+        if self.cur.rs[state] != value || !self.cur.rs_known.get(state) {
+            self.cur.rs[state] = value;
+            self.cur.rs_known.set(state);
+            self.to_draw.rs.set(state);
+            self.to_model.rs.set(state);
+        }
+    }
+
+    #[inline]
+    pub fn set_stage_state(&mut self, stage: usize, kind: usize, value: u32) {
+        let i = stage * STAGE_KINDS + kind;
+        if self.cur.tss[stage][kind] != value || !self.cur.tss_known.get(i) {
+            self.cur.tss[stage][kind] = value;
+            self.cur.tss_known.set(i);
+            self.to_draw.tss.set(i);
+            self.to_model.tss.set(i);
+        }
+    }
+
+    #[inline]
+    pub fn set_sampler_state(&mut self, slot: usize, kind: usize, value: u32) {
+        let i = slot * SAMPLER_KINDS + kind;
+        if self.cur.ss[slot][kind] != value || !self.cur.ss_known.get(i) {
+            self.cur.ss[slot][kind] = value;
+            self.cur.ss_known.set(i);
+            self.to_draw.ss.set(i);
+            self.to_model.ss.set(i);
+        }
+    }
+
+    #[inline]
+    pub fn set_texture(&mut self, slot: usize, texture: Handle) {
+        self.cur.tex[slot] = texture;
+        self.to_draw.tex.set(slot);
+        self.to_model.tex.set(slot);
+    }
+
+    pub fn set_shader(&mut self, pixel: bool, shader: Handle) {
+        if pixel {
+            self.cur.ps = shader;
+            self.to_draw.ps = true;
+            self.to_model.ps = true;
+        } else {
+            self.cur.vs = shader;
+            self.to_draw.vs = true;
+            self.to_model.vs = true;
+        }
+    }
+
+    /// `SetVertexDeclaration` (`fvf` false) or `SetFVF`.
+    pub fn set_layout(&mut self, fvf: bool, word: u32) {
+        if fvf {
+            self.cur.fvf = word;
+            self.to_model.fvf = true;
+        } else {
+            self.cur.decl = word;
+            self.to_model.decl = true;
+        }
+        self.cur.fvf_last = fvf;
+        self.to_draw.layout = true;
+        self.to_model.layout = true;
+    }
+
+    #[inline]
+    pub fn set_stream(&mut self, stream: usize, buffer: Handle, offset: u32, stride: u32) {
+        self.cur.streams[stream] = (buffer, offset, stride);
+        self.to_draw.streams.set(stream);
+        self.to_model.streams.set(stream);
+        if stream == 0 {
+            self.stream0_emptied = false;
+        }
+    }
+
+    pub fn set_indices(&mut self, buffer: Handle) {
+        self.cur.indices = buffer;
+        self.to_draw.indices = true;
+        self.to_model.indices = true;
+    }
+
+    /// `count` registers of `kind` from `start` (checked by the caller against [`registers`]),
+    /// from `bytes` (16 a register, 4 a bool one): into the next packet at once, kept for the model.
+    pub fn set_constants(&mut self, kind: u8, start: u32, count: u32, bytes: &[u8]) {
+        self.set_constants_with(kind, start, count, bytes.len() / 4, |words| {
+            for (w, b) in words.iter_mut().zip(bytes.chunks_exact(4)) {
+                *w = u32::from_le_bytes(b.try_into().expect("4 bytes"));
+            }
+        });
+    }
+
+    /// [`Recorder::set_constants`] with the registers' `words` written by `fill` straight into the
+    /// packet (the game's side reads them from game memory there: one copy).
+    pub fn set_constants_with(
+        &mut self,
+        kind: u8,
+        start: u32,
+        count: u32,
+        words: usize,
+        fill: impl FnOnce(&mut [u32]),
+    ) {
+        let bool_kind = kind % 3 == 2;
+        self.put(CONST, words as u32);
+        self.arena
+            .extend_from_slice(&[u32::from(kind), start, count]);
+        let at = self.arena.len();
+        self.arena.resize(at + words, 0);
+        fill(&mut self.arena[at..]);
+        let regs = &mut self.regs[usize::from(kind)];
+        let marks = &mut self.regs_to_model[usize::from(kind)];
+        for k in 0..count as usize {
+            let r = start as usize + k;
+            let src = &self.arena[at..];
+            regs[r] = if bool_kind {
+                [src[k], 0, 0, 0]
+            } else {
+                [src[4 * k], src[4 * k + 1], src[4 * k + 2], src[4 * k + 3]]
+            };
+            marks.set(r);
+        }
+    }
+
+    pub fn set_viewport(&mut self, viewport: [u32; 6]) {
+        self.cur.viewport = Some(viewport);
+        self.to_draw.viewport = true;
+        self.to_model.viewport = true;
+    }
+
+    pub fn set_scissor(&mut self, rect: Rect) {
+        self.cur.scissor = Some(rect);
+        self.to_draw.scissor = true;
+        self.to_model.scissor = true;
+    }
+
+    /// `SetTransform`: only the model reads the game's transforms (no draw of the game uses the
+    /// fixed-function transform).
+    pub fn set_transform(&mut self, state: u32, matrix: [u32; 16]) {
+        match self.transforms.iter_mut().find(|(s, _)| *s == state) {
+            Some(t) => t.1 = matrix,
+            None => self.transforms.push((state, matrix)),
+        }
+    }
+
+    pub fn draw(&mut self, kind: u32, start: u32, count: u32) {
+        self.emit();
+        self.put(DRAW, 0);
+        self.arena.extend_from_slice(&[kind, start, count]);
+        self.draws += 1;
+    }
+
+    pub fn draw_indexed(
+        &mut self,
+        kind: u32,
+        base_vertex: i32,
+        min_index: u32,
+        vertices: u32,
+        start_index: u32,
+        count: u32,
+    ) {
+        self.emit();
+        self.put(DRAWI, 0);
+        self.arena.extend_from_slice(&[
+            kind,
+            base_vertex as u32,
+            min_index,
+            vertices,
+            start_index,
+            count,
+        ]);
+        self.draws += 1;
+    }
+
+    /// `DrawPrimitiveUP` in a scene with a stride: its vertices into the packet; stream 0 is left
+    /// empty after it (the measured runtime's answer, as the model leaves it).
+    pub fn draw_up(&mut self, kind: u32, count: u32, stride: u32, vertices: &[u8]) {
+        self.draw_up_with(kind, count, stride, vertices.len(), |words| {
+            for (w, b) in words.iter_mut().zip(vertices.chunks(4)) {
+                let mut x = [0u8; 4];
+                x[..b.len()].copy_from_slice(b);
+                *w = u32::from_le_bytes(x);
+            }
+        });
+    }
+
+    /// [`Recorder::draw_up`] with the vertices' `bytes` written by `fill` straight into the packet
+    /// (whole words; the last word's spare bytes are zero when `fill` leaves them).
+    pub fn draw_up_with(
+        &mut self,
+        kind: u32,
+        count: u32,
+        stride: u32,
+        bytes: usize,
+        fill: impl FnOnce(&mut [u32]),
+    ) {
+        self.emit();
+        let words = bytes.div_ceil(4);
+        self.put(DRAWUP, words as u32);
+        self.arena.extend_from_slice(&[kind, count, stride]);
+        let at = self.arena.len();
+        self.arena.resize(at + words, 0);
+        fill(&mut self.arena[at..]);
+        self.draws += 1;
+        self.cur.streams[0] = (0, 0, 0);
+        self.to_draw.streams.set(0);
+        self.to_model.streams.set(0);
+        self.stream0_emptied = true;
+        self.drawn_from_memory = true;
+    }
+
+    // ---- Packets ------------------------------------------------------------------------------
+
+    /// An entry's first word.
+    #[inline]
+    fn put(&mut self, kind: u32, n: u32) {
+        debug_assert!(n < 1 << 24);
+        self.arena.push(kind | (n << 8));
+    }
+
+    /// The values changed since the render side's block last took them, into the arena.
+    pub fn emit(&mut self) {
+        let (cur, sent) = (&self.cur, &mut self.sent);
+        let arena = &mut self.arena;
+        // A list entry: its first word written once its count is known (none when empty).
+        let mut list = |kind: u32, items: &mut dyn Iterator<Item = [u32; 4]>, words: usize| {
+            let head = arena.len();
+            arena.push(0);
+            let mut n = 0;
+            for item in items {
+                arena.extend_from_slice(&item[..words]);
+                n += 1;
+            }
+            if n == 0 {
+                arena.pop();
+            } else {
+                arena[head] = kind | (n << 8);
+            }
+        };
+        let m = &mut self.to_draw;
+        list(
+            RS,
+            &mut m.rs.take().filter_map(|i| {
+                let v = cur.rs[i];
+                (cur.rs_known.get(i) && (!sent.rs_known.get(i) || sent.rs[i] != v)).then(|| {
+                    sent.rs[i] = v;
+                    sent.rs_known.set(i);
+                    [i as u32, v, 0, 0]
+                })
+            }),
+            2,
+        );
+        list(
+            TSS,
+            &mut m.tss.take().filter_map(|i| {
+                let (s, k) = (i / STAGE_KINDS, i % STAGE_KINDS);
+                let v = cur.tss[s][k];
+                (cur.tss_known.get(i) && (!sent.tss_known.get(i) || sent.tss[s][k] != v)).then(
+                    || {
+                        sent.tss[s][k] = v;
+                        sent.tss_known.set(i);
+                        [((s as u32) << 16) | k as u32, v, 0, 0]
+                    },
+                )
+            }),
+            2,
+        );
+        list(
+            SS,
+            &mut m.ss.take().filter_map(|i| {
+                let (s, k) = (i / SAMPLER_KINDS, i % SAMPLER_KINDS);
+                let v = cur.ss[s][k];
+                (s < DRAWN_SLOTS
+                    && cur.ss_known.get(i)
+                    && (!sent.ss_known.get(i) || sent.ss[s][k] != v))
+                    .then(|| {
+                        sent.ss[s][k] = v;
+                        sent.ss_known.set(i);
+                        [((s as u32) << 16) | k as u32, v, 0, 0]
+                    })
+            }),
+            2,
+        );
+        list(
+            TEX,
+            &mut m.tex.take().filter_map(|s| {
+                if s >= DRAWN_SLOTS || sent.tex[s] == cur.tex[s] {
+                    return None;
+                }
+                sent.tex[s] = cur.tex[s];
+                Some([s as u32, cur.tex[s], 0, 0])
+            }),
+            2,
+        );
+        list(
+            STREAM,
+            &mut m.streams.take().filter_map(|s| {
+                if sent.streams[s] == cur.streams[s] {
+                    return None;
+                }
+                sent.streams[s] = cur.streams[s];
+                let (h, o, st) = cur.streams[s];
+                Some([s as u32, h, o, st])
+            }),
+            4,
+        );
+        for k in m.clip.take() {
+            if let Some(p) = cur.clip[k].filter(|p| sent.clip[k] != Some(*p)) {
+                sent.clip[k] = Some(p);
+                arena.extend_from_slice(&[CLIP, k as u32, p[0], p[1], p[2], p[3]]);
+            }
+        }
+        for (pixel, mark, h, s) in [
+            (false, &mut m.vs, cur.vs, &mut sent.vs),
+            (true, &mut m.ps, cur.ps, &mut sent.ps),
+        ] {
+            if std::mem::take(mark) && *s != h {
+                *s = h;
+                arena.extend_from_slice(&[SHADER, u32::from(pixel), h]);
+            }
+        }
+        if std::mem::take(&mut m.layout) && layout_of(sent) != layout_of(cur) {
+            let (fvf, word) = layout_of(cur);
+            sent.fvf_last = fvf;
+            if fvf {
+                sent.fvf = word;
+            } else {
+                sent.decl = word;
+            }
+            arena.extend_from_slice(&[LAYOUT, u32::from(fvf), word]);
+        }
+        if std::mem::take(&mut m.indices) && sent.indices != cur.indices {
+            sent.indices = cur.indices;
+            arena.extend_from_slice(&[INDICES, cur.indices]);
+        }
+        if std::mem::take(&mut m.viewport) && sent.viewport != cur.viewport {
+            if let Some(v) = cur.viewport {
+                sent.viewport = Some(v);
+                arena.push(VIEWPORT);
+                arena.extend_from_slice(&v);
+            }
+        }
+        if std::mem::take(&mut m.scissor) && sent.scissor != cur.scissor {
+            if let Some(r) = cur.scissor {
+                sent.scissor = Some(r);
+                arena.push(SCISSOR);
+                arena.extend(r.iter().map(|&x| x as u32));
+            }
+        }
+    }
+
+    /// Whether the arena holds anything to hand over.
+    pub fn has_packets(&self) -> bool {
+        !self.arena.is_empty()
+    }
+
+    /// Whether values changed since the last packet (a hand-over then carries them to the render
+    /// side's block too).
+    pub fn to_draw_pending(&self) -> bool {
+        let m = &self.to_draw;
+        m.rs.any()
+            || m.tss.any()
+            || m.ss.any()
+            || m.tex.any()
+            || m.streams.any()
+            || m.clip.any()
+            || m.vs
+            || m.ps
+            || m.layout
+            || m.indices
+            || m.viewport
+            || m.scissor
+    }
+
+    /// The arena's packets as bytes for [`crate::Cmd::Packets`] (the values changed since the last
+    /// draw included, so the render side's block is the section's state), and the arena emptied by
+    /// [`Recorder::clear_packets`] once they are sent.
+    pub fn packets(&mut self) -> &[u8] {
+        self.emit();
+        self.words += self.arena.len() as u64;
+        words_as_bytes(&self.arena)
+    }
+
+    pub fn clear_packets(&mut self) {
+        self.arena.clear();
+    }
+
+    /// Whether the model has changes to take ([`Recorder::hand_over`]).
+    pub fn model_pending(&self) -> bool {
+        let m = &self.to_model;
+        m.rs.any()
+            || m.tss.any()
+            || m.ss.any()
+            || m.tex.any()
+            || m.streams.any()
+            || m.vs
+            || m.ps
+            || m.layout
+            || m.indices
+            || m.viewport
+            || m.scissor
+            || self.regs_to_model.iter().any(Bits::any)
+            || !self.transforms.is_empty()
+            || self.drawn_from_memory
+    }
+
+    /// The changes since the model's last hand-over, into `model` in one pass (each value as its
+    /// setter would have left it; the objects' counts were kept at the sets).
+    pub fn hand_over(&mut self, model: &mut impl ModelSink) {
+        let (cur, m) = (&self.cur, &mut self.to_model);
+        for i in m.rs.take() {
+            model.render_state(i as u32, cur.rs[i]);
+        }
+        for i in m.tss.take() {
+            let (s, k) = (i / STAGE_KINDS, i % STAGE_KINDS);
+            model.stage_state(s as u32, k as u32, cur.tss[s][k]);
+        }
+        for i in m.ss.take() {
+            let (s, k) = (i / SAMPLER_KINDS, i % SAMPLER_KINDS);
+            model.sampler_state(sampler_of(s), k as u32, cur.ss[s][k]);
+        }
+        for s in m.tex.take() {
+            model.texture(sampler_of(s), cur.tex[s]);
+        }
+        if std::mem::take(&mut m.vs) {
+            model.shader(false, cur.vs);
+        }
+        if std::mem::take(&mut m.ps) {
+            model.shader(true, cur.ps);
+        }
+        if std::mem::take(&mut m.decl) {
+            model.declaration(cur.decl);
+        }
+        if std::mem::take(&mut m.fvf) {
+            model.fvf(cur.fvf);
+        }
+        if std::mem::take(&mut m.layout) {
+            model.layout(cur.fvf_last);
+        }
+        for s in m.streams.take() {
+            let (h, o, st) = cur.streams[s];
+            let empty = (s == 0 && self.stream0_emptied).then_some(0);
+            model.stream(s as u32, h, o, st, empty);
+        }
+        self.stream0_emptied = false;
+        if std::mem::take(&mut m.indices) {
+            model.indices(cur.indices);
+        }
+        for (kind, marks) in self.regs_to_model.iter_mut().enumerate() {
+            let regs = &self.regs[kind];
+            // Runs of marked registers, each one set.
+            let mut run: Option<(usize, usize)> = None;
+            for r in marks.take() {
+                run = match run {
+                    Some((a, b)) if b == r => Some((a, r + 1)),
+                    Some((a, b)) => {
+                        model.constants(kind as u8, a as u32, &regs[a..b]);
+                        Some((r, r + 1))
+                    }
+                    None => Some((r, r + 1)),
+                };
+            }
+            if let Some((a, b)) = run {
+                model.constants(kind as u8, a as u32, &regs[a..b]);
+            }
+        }
+        if std::mem::take(&mut m.viewport) {
+            if let Some(v) = cur.viewport {
+                model.viewport(v);
+            }
+        }
+        if std::mem::take(&mut m.scissor) {
+            if let Some(r) = cur.scissor {
+                model.scissor(r);
+            }
+        }
+        for (state, matrix) in self.transforms.drain(..) {
+            model.transform(state, &matrix);
+        }
+        if std::mem::take(&mut self.drawn_from_memory) {
+            model.drawn_from_memory();
+        }
+    }
+
+    /// The object at `h` was destroyed or another made there ([`made_or_gone`], at the same place in
+    /// the stream as the render side forgets it): the render side's block no longer holds it under
+    /// that handle, so the next set of `h` there is sent again. Nothing is marked: a value the block
+    /// holds that differs from the section's is marked already, and one equal to `h` names an object
+    /// that is gone until the game sets it again.
+    pub fn forget(&mut self, h: Handle) {
+        let s = &mut self.sent;
+        for t in &mut s.tex {
+            if *t == h {
+                *t = UNKNOWN;
+            }
+        }
+        for st in &mut s.streams {
+            if st.0 == h {
+                st.0 = UNKNOWN;
+            }
+        }
+        for x in [&mut s.indices, &mut s.vs, &mut s.ps, &mut s.decl] {
+            if *x == h {
+                *x = UNKNOWN;
+            }
+        }
+    }
+
+    /// The stream was handed to other commands (B.10's boundary: a call no section takes, or the
+    /// time between two sections): any of them may make the render side's native block forget a
+    /// handle (an object destroyed or made) or set its viewport and scissor (a render target set).
+    /// So no handle, viewport or scissor is taken as known there until the next packet sends it
+    /// again ([`Recorder::forget`] and [`Recorder::target_set`] for every handle and both
+    /// rectangles at once; values the section holds are marked to go with the next packet).
+    pub fn forget_sent(&mut self) {
+        let s = &mut self.sent;
+        s.tex = [UNKNOWN; SLOTS];
+        s.streams = [(UNKNOWN, 0, 0); STREAMS];
+        s.indices = UNKNOWN;
+        s.vs = UNKNOWN;
+        s.ps = UNKNOWN;
+        s.decl = UNKNOWN;
+        s.fvf = UNKNOWN;
+        s.viewport = None;
+        s.scissor = None;
+        let m = &mut self.to_draw;
+        m.tex.all(SLOTS);
+        m.streams.all(STREAMS);
+        m.vs = true;
+        m.ps = true;
+        m.layout = true;
+        m.indices = true;
+        m.viewport = true;
+        m.scissor = true;
+    }
+
+    /// `SetRenderTarget(0, a surface)`: the device set the viewport and the scissor rectangle to the
+    /// whole target on both sides; neither is known here until the model's are loaded again or the
+    /// game sets them.
+    pub fn target_set(&mut self) {
+        self.cur.viewport = None;
+        self.cur.scissor = None;
+        self.sent.viewport = None;
+        self.sent.scissor = None;
+    }
+
+    /// `Reset`: the render side's block is back at the device's defaults (nothing known), and the
+    /// section's state is the model's again from the next load.
+    pub fn reset(&mut self) {
+        self.sent = Values::unknown();
+        self.cur = Values::unknown();
+        self.to_draw = Marks::all();
+        self.to_model = Marks::default();
+        for m in &mut self.regs_to_model {
+            *m = Bits::default();
+        }
+        self.transforms.clear();
+        self.stream0_emptied = false;
+        self.drawn_from_memory = false;
+    }
+}
+
+/// The object a command destroys or makes (at a handle another object may have had): what
+/// [`Recorder::forget`] is told, where the render side forgets the handle too.
+pub fn made_or_gone<P>(cmd: &crate::Cmd<P>) -> Option<Handle> {
+    use crate::Cmd;
+    match *cmd {
+        Cmd::Destroy { object } => Some(object),
+        Cmd::CreateTexture { texture, .. } | Cmd::CreateCubeTexture { texture, .. } => {
+            Some(texture)
+        }
+        Cmd::CreateSurface { surface, .. } | Cmd::CreateOffscreenSurface { surface, .. } => {
+            Some(surface)
+        }
+        Cmd::CreateBuffer { buffer, .. } => Some(buffer),
+        Cmd::CreateShader { shader, .. } => Some(shader),
+        Cmd::CreateDeclaration { declaration, .. } => Some(declaration),
+        Cmd::CreateQuery { query, .. } => Some(query),
+        _ => None,
+    }
+}
+
+/// The layout in force: (an FVF code, the code or the declaration).
+fn layout_of(v: &Values) -> (bool, u32) {
+    if v.fvf_last {
+        (true, v.fvf)
+    } else {
+        (false, v.decl)
+    }
+}
+
+/// `value` loaded into a context's slot and its known bit.
+fn load<const W: usize>(slot: &mut u32, known: &mut Bits<W>, i: usize, value: Option<u32>) {
+    match value {
+        Some(v) => {
+            *slot = v;
+            known.set(i);
+        }
+        None => known.clear(i),
+    }
+}
+
+/// The model's `value` at a load against the render side's native block (`sent`, its known bit):
+/// a value the block holds that differs is no longer taken as sent.
+fn differs_from_sent<const W: usize>(sent: u32, known: &mut Bits<W>, i: usize, value: Option<u32>) {
+    if known.get(i) && value != Some(sent) {
+        known.clear(i);
+    }
+}
+
+/// The words after an entry's first word.
+fn entry_words(kind: u32, n: usize) -> usize {
+    match kind {
+        RS | TSS | SS | TEX => 2 * n,
+        STREAM => 4 * n,
+        CLIP => 5,
+        SHADER | LAYOUT => 2,
+        INDICES => 1,
+        CONST => 3 + n,
+        VIEWPORT => 6,
+        SCISSOR => 4,
+        DRAW => 3,
+        DRAWI => 6,
+        DRAWUP => 3 + n,
+        _ => 0,
+    }
+}
+
+/// One entry of a packet chunk ([`entries`]): what changed in the native state block, or a draw.
+#[derive(Debug)]
+pub enum Entry<'a> {
+    /// Render states: (state, value) pairs.
+    RenderStates(Words<'a>),
+    /// Texture stage states: (stage << 16 | kind, value) pairs.
+    StageStates(Words<'a>),
+    /// Sampler states: (slot << 16 | kind, value) pairs, the slot [`SLOTS`]' numbering.
+    SamplerStates(Words<'a>),
+    /// Textures: (slot, handle) pairs.
+    Textures(Words<'a>),
+    Shader {
+        pixel: bool,
+        shader: Handle,
+    },
+    /// The vertex layout in force: an FVF code (`fvf`) or a declaration.
+    Layout {
+        fvf: bool,
+        word: u32,
+    },
+    /// Stream sources: (stream, handle, offset, stride) quads.
+    Streams(Words<'a>),
+    Indices(Handle),
+    /// Registers in the game's order (16 bytes a register, 4 a bool one).
+    Constants {
+        kind: u8,
+        start: u32,
+        count: u32,
+        data: &'a [u8],
+    },
+    Viewport([u32; 6]),
+    Scissor(Rect),
+    ClipPlane {
+        index: u32,
+        plane: [u32; 4],
+    },
+    Draw {
+        kind: u32,
+        start: u32,
+        count: u32,
+    },
+    DrawIndexed {
+        kind: u32,
+        base_vertex: i32,
+        min_index: u32,
+        vertices: u32,
+        start_index: u32,
+        count: u32,
+    },
+    /// A draw from memory: its vertices (padded to whole words).
+    DrawUp {
+        kind: u32,
+        count: u32,
+        stride: u32,
+        vertices: &'a [u8],
+    },
+}
+
+/// Little-endian words in a byte slice.
+#[derive(Clone, Copy, Debug)]
+pub struct Words<'a>(&'a [u8]);
+
+impl<'a> Words<'a> {
+    pub fn len(&self) -> usize {
+        self.0.len() / 4
+    }
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+    #[inline]
+    pub fn get(&self, i: usize) -> u32 {
+        u32::from_le_bytes(self.0[4 * i..4 * i + 4].try_into().expect("4 bytes"))
+    }
+    /// The words in groups of `N`.
+    pub fn groups<const N: usize>(self) -> impl Iterator<Item = [u32; N]> + 'a {
+        self.0.chunks_exact(4 * N).map(|c| {
+            std::array::from_fn(|k| {
+                u32::from_le_bytes(c[4 * k..4 * k + 4].try_into().expect("4 bytes"))
+            })
+        })
+    }
+}
+
+/// Why a chunk could not be read ([`entries`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BadPacket {
+    pub at: usize,
+}
+
+/// The entries of a packet chunk in order; a chunk that ends inside an entry or holds an unknown
+/// kind gives [`BadPacket`] there (and nothing after it).
+pub fn entries(chunk: &[u8]) -> impl Iterator<Item = Result<Entry<'_>, BadPacket>> + '_ {
+    let w = Words(chunk);
+    let mut at = 0usize;
+    let mut bad = false;
+    std::iter::from_fn(move || {
+        if bad || 4 * at >= chunk.len() {
+            return None;
+        }
+        let head = w.get(at);
+        let (kind, n) = (head & 0xFF, (head >> 8) as usize);
+        let len = entry_words(kind, n);
+        if !matches!(
+            kind,
+            RS | TSS
+                | SS
+                | TEX
+                | SHADER
+                | LAYOUT
+                | STREAM
+                | INDICES
+                | CONST
+                | VIEWPORT
+                | SCISSOR
+                | CLIP
+                | DRAW
+                | DRAWI
+                | DRAWUP
+        ) || 4 * (at + 1 + len) > chunk.len()
+        {
+            bad = true;
+            return Some(Err(BadPacket { at: 4 * at }));
+        }
+        let body = Words(&chunk[4 * (at + 1)..4 * (at + 1 + len)]);
+        let g = |i: usize| body.get(i);
+        at += 1 + len;
+        Some(Ok(match kind {
+            RS => Entry::RenderStates(body),
+            TSS => Entry::StageStates(body),
+            SS => Entry::SamplerStates(body),
+            TEX => Entry::Textures(body),
+            SHADER => Entry::Shader {
+                pixel: g(0) != 0,
+                shader: g(1),
+            },
+            LAYOUT => Entry::Layout {
+                fvf: g(0) != 0,
+                word: g(1),
+            },
+            STREAM => Entry::Streams(body),
+            INDICES => Entry::Indices(g(0)),
+            CONST => Entry::Constants {
+                kind: g(0) as u8,
+                start: g(1),
+                count: g(2),
+                data: &body.0[12..],
+            },
+            VIEWPORT => Entry::Viewport(std::array::from_fn(g)),
+            SCISSOR => Entry::Scissor(std::array::from_fn(|k| g(k) as i32)),
+            CLIP => Entry::ClipPlane {
+                index: g(0),
+                plane: std::array::from_fn(|k| g(1 + k)),
+            },
+            DRAW => Entry::Draw {
+                kind: g(0),
+                start: g(1),
+                count: g(2),
+            },
+            DRAWI => Entry::DrawIndexed {
+                kind: g(0),
+                base_vertex: g(1) as i32,
+                min_index: g(2),
+                vertices: g(3),
+                start_index: g(4),
+                count: g(5),
+            },
+            _ => Entry::DrawUp {
+                kind: g(0),
+                count: g(1),
+                stride: g(2),
+                vertices: &body.0[12..],
+            },
+        }))
+    })
+}
+
+/// `chunk` with each handle it names (textures, shaders, a declaration, streams' and indices'
+/// buffers; 0 and unknown ones left) mapped by `f`: a recording names objects its own way
+/// (`crate::wire`). A chunk it cannot read is copied as it is.
+pub fn map_handles(chunk: &[u8], mut f: impl FnMut(Handle) -> Handle) -> Vec<u8> {
+    let mut out = chunk.to_vec();
+    let mut put = |at: usize, h: Handle, f: &mut dyn FnMut(Handle) -> Handle| {
+        if h != 0 && h != UNKNOWN {
+            out[at..at + 4].copy_from_slice(&f(h).to_le_bytes());
+        }
+    };
+    let w = Words(chunk);
+    let mut at = 0usize;
+    while 4 * at < chunk.len() {
+        let head = w.get(at);
+        let (kind, n) = (head & 0xFF, (head >> 8) as usize);
+        let len = entry_words(kind, n);
+        if 4 * (at + 1 + len) > chunk.len() {
+            break;
+        }
+        let word = |i: usize| (4 * (at + 1 + i), w.get(at + 1 + i));
+        match kind {
+            TEX => (0..n).for_each(|k| {
+                let (a, h) = word(2 * k + 1);
+                put(a, h, &mut f)
+            }),
+            STREAM => (0..n).for_each(|k| {
+                let (a, h) = word(4 * k + 1);
+                put(a, h, &mut f)
+            }),
+            SHADER | INDICES => {
+                let (a, h) = word(usize::from(kind == SHADER));
+                put(a, h, &mut f)
+            }
+            LAYOUT if w.get(at + 1) == 0 => {
+                let (a, h) = word(1);
+                put(a, h, &mut f)
+            }
+            _ => {}
+        }
+        at += 1 + len;
+    }
+    out
+}
+
+/// A command stream turned into native sections in front of a backend (the proofs: a recording
+/// replayed both ways, the frame tests): every run of the commands a section takes (state sets,
+/// register sets, draws, viewport and scissor) goes through a [`Recorder`] into
+/// [`crate::Cmd::Packets`], handed over before any other command, which goes on as it came. The
+/// commands come from the device model, so a section takes them as given (nothing to answer).
+pub struct Transcoder<B> {
+    pub inner: B,
+    /// Off: every command goes on as it came ([`Transcoder::passing`]).
+    on: bool,
+    /// Each draw handed over at once (tests that read the device right after a draw).
+    pub each_draw: bool,
+    recorder: Recorder,
+    /// The device the packets are of (the stream's `CreateDevice`).
+    pub device: Handle,
+    /// Commands taken and chunks handed over.
+    pub taken: u64,
+    pub chunks: u64,
+}
+
+impl<B: crate::Backend> Transcoder<B> {
+    pub fn new(inner: B) -> Transcoder<B> {
+        Transcoder {
+            inner,
+            on: true,
+            each_draw: false,
+            recorder: Recorder::new(),
+            device: 0,
+            taken: 0,
+            chunks: 0,
+        }
+    }
+
+    /// A transcoder that takes nothing: the commands go on as they came.
+    pub fn passing(inner: B) -> Transcoder<B> {
+        let mut t = Transcoder::new(inner);
+        t.on = false;
+        t
+    }
+
+    /// The packets so far handed to the backend.
+    pub fn flush(&mut self) {
+        if self.recorder.has_packets() || self.recorder.to_draw_pending() {
+            let device = self.device;
+            let packets = self.recorder.packets();
+            if !packets.is_empty() {
+                self.chunks += 1;
+                self.inner.execute(crate::Cmd::Packets {
+                    device,
+                    packets: crate::Data::Bytes(packets),
+                });
+            }
+            self.recorder.clear_packets();
+        }
+    }
+
+    /// Whether `cmd` is one a section takes, taken into the recorder.
+    fn take(&mut self, cmd: &crate::Cmd<crate::Data<'_>>) -> bool {
+        use crate::Cmd;
+        let r = &mut self.recorder;
+        match *cmd {
+            Cmd::SetRenderState { state, value, .. } if state < 256 => {
+                r.set_render_state(state as usize, value)
+            }
+            Cmd::SetTextureStageState {
+                stage, kind, value, ..
+            } if (stage as usize) < STAGES && (kind as usize) < STAGE_KINDS => {
+                r.set_stage_state(stage as usize, kind as usize, value)
+            }
+            Cmd::SetSamplerState {
+                sampler,
+                kind,
+                value,
+                ..
+            } if (kind as usize) < SAMPLER_KINDS && slot_of(sampler).is_some() => {
+                r.set_sampler_state(slot_of(sampler).expect("checked"), kind as usize, value)
+            }
+            Cmd::SetTexture {
+                sampler, texture, ..
+            } if slot_of(sampler).is_some() => {
+                r.set_texture(slot_of(sampler).expect("checked"), texture)
+            }
+            Cmd::SetShader { pixel, shader, .. } => r.set_shader(pixel, shader),
+            Cmd::SetVertexDeclaration { declaration, .. } => r.set_layout(false, declaration),
+            Cmd::SetFvf { fvf, .. } => r.set_layout(true, fvf),
+            Cmd::SetConstants {
+                kind,
+                start,
+                count,
+                data,
+                ..
+            } if kind <= 5 => r.set_constants(kind, start, count, &data.bytes()),
+            Cmd::SetStreamSource {
+                stream,
+                buffer,
+                offset,
+                stride,
+                ..
+            } if (stream as usize) < STREAMS => {
+                r.set_stream(stream as usize, buffer, offset, stride)
+            }
+            Cmd::SetIndices { buffer, .. } => r.set_indices(buffer),
+            Cmd::SetViewport { viewport, .. } => r.set_viewport(viewport),
+            // As the game side's context after a `SetClipPlane`: the model's plane loaded again.
+            Cmd::SetClipPlane { index, plane, .. } => r.load_clip(index as usize, plane),
+            Cmd::SetScissorRect { rect, .. } => r.set_scissor(rect),
+            Cmd::DrawPrimitive {
+                kind, start, count, ..
+            } => r.draw(kind, start, count),
+            Cmd::DrawIndexedPrimitive {
+                kind,
+                base_vertex,
+                min_index,
+                vertices,
+                start_index,
+                count,
+                ..
+            } => r.draw_indexed(kind, base_vertex, min_index, vertices, start_index, count),
+            Cmd::DrawPrimitiveUp {
+                kind,
+                count,
+                stride,
+                vertices,
+                ..
+            } => r.draw_up(kind, count, stride, &vertices.bytes()),
+            _ => return false,
+        }
+        true
+    }
+}
+
+impl<B: crate::Backend> crate::Backend for Transcoder<B> {
+    fn execute(&mut self, cmd: crate::Cmd<crate::Data<'_>>) -> crate::Reply {
+        use crate::Cmd;
+        if let Cmd::CreateDevice { device, .. } = cmd {
+            self.device = device;
+        }
+        if self.on && self.take(&cmd) {
+            self.taken += 1;
+            let draw = matches!(
+                cmd,
+                Cmd::DrawPrimitive { .. }
+                    | Cmd::DrawIndexedPrimitive { .. }
+                    | Cmd::DrawPrimitiveUp { .. }
+            );
+            if self.each_draw && draw {
+                self.flush();
+            }
+            return crate::Reply::None;
+        }
+        self.flush();
+        if let Some(h) = made_or_gone(&cmd) {
+            self.recorder.forget(h);
+        }
+        match cmd {
+            Cmd::Reset { .. } => self.recorder.reset(),
+            Cmd::SetRenderTarget {
+                index: 0, surface, ..
+            } if surface != 0 => self.recorder.target_set(),
+            _ => {}
+        }
+        self.inner.execute(cmd)
+    }
+
+    fn idle(&mut self) -> bool {
+        self.inner.idle()
+    }
+}
+
+fn words_as_bytes(words: &[u32]) -> &[u8] {
+    // SAFETY: `words` is `4 * len` initialised bytes; a byte view has no alignment or validity
+    // requirement of its own.
+    unsafe { std::slice::from_raw_parts(words.as_ptr().cast(), 4 * words.len()) }
+}

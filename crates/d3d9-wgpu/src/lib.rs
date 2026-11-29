@@ -275,6 +275,7 @@ impl Backend for WgpuBackend {
                 | Cmd::SetViewport { .. }
                 | Cmd::SetScissorRect { .. }
                 | Cmd::SetClipPlane { .. }
+                | Cmd::Packets { .. }
         ) {
             d.emit_held();
         }
@@ -465,6 +466,9 @@ impl Backend for WgpuBackend {
                 return Reply::Query(d.query_get_data(query, flags))
             }
             Cmd::QueryIssue { query, flags } => d.query_issue(query, flags),
+            // A native section's packets (stage 1 of the Direct3D 9 removal): drawn from the
+            // executor's native state block ([`device::Device::packets`]).
+            Cmd::Packets { packets, .. } => d.packets(&packets.bytes()),
             // Kept draw records: carried out by `d3d9_stream::Kept` in front of the backend, which
             // the platform puts there whenever the game side may send them.
             Cmd::RecordNext { .. }
@@ -593,7 +597,7 @@ pub fn replay_item_digests(
     cache: Option<std::path::PathBuf>,
 ) -> Result<Option<Vec<(u64, u64)>>, d3d9_stream::wire::WireError> {
     Ok(
-        replay_digests_as(bytes, true, false, None, form, from, to, cache)?
+        replay_digests_as(bytes, true, false, None, form, None, from, to, cache)?
             .map(|(drawn, _, _)| drawn),
     )
 }
@@ -611,7 +615,36 @@ fn replay_digests(
     cache: Option<std::path::PathBuf>,
 ) -> Result<Option<Lists>, d3d9_stream::wire::WireError> {
     let form = d3d9_stream::kept::Form::Old;
-    replay_digests_as(bytes, records, storage, merge, form, from, to, cache)
+    replay_digests_as(bytes, records, storage, merge, form, None, from, to, cache)
+}
+
+/// A recording replayed with records on as it came (`native` false) or with every run of the
+/// commands a native section takes turned into its packets ([`d3d9_stream::native::Transcoder`]:
+/// the native state block, the packets' draws), each draw's digest naming the bytes its register
+/// blocks hold and not where they lie ([`device::Device::set_digest_places`]): the proof that a
+/// native section gives wgpu what the same draws as commands gave it (`examples/replay_digests.rs`,
+/// `NV_DIGESTS_NATIVE`). With `merge` (sort, across) the held draws merged as well. None without
+/// a GPU adapter.
+pub fn replay_native_digests(
+    bytes: &[u8],
+    native: bool,
+    merge: Option<(bool, bool)>,
+    from: u64,
+    to: u64,
+    cache: Option<std::path::PathBuf>,
+) -> Result<Option<Lists>, d3d9_stream::wire::WireError> {
+    let form = d3d9_stream::kept::Form::Old;
+    replay_digests_as(
+        bytes,
+        true,
+        false,
+        merge,
+        form,
+        Some(native),
+        from,
+        to,
+        cache,
+    )
 }
 
 /// [`replay_digests`] with a check run's draws in `form`.
@@ -622,6 +655,7 @@ fn replay_digests_as(
     storage: bool,
     merge: Option<(bool, bool)>,
     form: d3d9_stream::kept::Form,
+    native: Option<bool>,
     from: u64,
     to: u64,
     cache: Option<std::path::PathBuf>,
@@ -630,7 +664,13 @@ fn replay_digests_as(
     if let Some(dir) = cache {
         b = b.with_cache_dir(dir);
     }
-    let mut b = d3d9_stream::Kept::with_form(b, form);
+    let b = d3d9_stream::Kept::with_form(b, form);
+    // `native`: digests by the registers' bytes (not their places), the commands a section takes
+    // turned into packets when true.
+    let mut b = match native {
+        Some(true) => d3d9_stream::native::Transcoder::new(b),
+        _ => d3d9_stream::native::Transcoder::passing(b),
+    };
     let mut set = false;
     let mut present = 0u64;
     let mut out = Vec::new();
@@ -640,9 +680,12 @@ fn replay_digests_as(
         let c = c?;
         let p = matches!(c, Cmd::Present { .. });
         b.execute(c);
-        match b.inner_mut().device() {
+        match b.inner.inner_mut().device() {
             Some(d) => {
                 if !set {
+                    if native.is_some() {
+                        d.set_digest_places(false);
+                    }
                     if d.set_storage_regs(storage) != storage {
                         return Ok(None);
                     }
@@ -672,6 +715,26 @@ fn replay_digests_as(
         if p {
             present += 1;
         }
+    }
+    // Packets after the last command a section does not take (none in a recording that ends with
+    // its Present).
+    b.flush();
+    if let Some(d) = b.inner.inner_mut().device() {
+        if present >= from && present < to {
+            out.extend(d.take_draw_digests().into_iter().map(|x| (x, present)));
+            emitted.extend(d.take_emitted_digests().into_iter().map(|x| (x, present)));
+            holds.extend(
+                d.take_hold_decisions()
+                    .into_iter()
+                    .map(|x| (u64::from(x), present)),
+            );
+        }
+    }
+    if native == Some(true) {
+        eprintln!(
+            "native: {} commands taken into packets, {} chunks",
+            b.taken, b.chunks
+        );
     }
     Ok(set.then_some((out, emitted, holds)))
 }

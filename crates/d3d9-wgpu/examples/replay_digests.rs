@@ -24,6 +24,11 @@
 //! `NV_DIGESTS_ITEMS=1`: a check run's recording (`NV_DRAW_ITEMS=check`) replayed as its old form
 //! and as its items (`d3d9_stream::Kept`, records on): the old form's digests equal the first
 //! replay's, and the items' equal the old form's (every item gave wgpu what its draw gave it).
+//! `NV_DIGESTS_NATIVE=1` (or `pass`: with the held draws merged and sorted across blended draws, as
+//! `NV_DIGESTS_MERGE=pass`) adds two replays with records on and the digests naming the registers'
+//! bytes, not their places in the ring: as the commands came, and with every run of the commands a
+//! native section takes turned into its packets (`d3d9_stream::native::Transcoder`, the Direct3D 9
+//! removal's stage 1): the two alike draw for draw (and, merged, each draw's holding alike).
 //! `NV_WGPU_CACHE=DIR` as the game's host.
 fn replay(bytes: &[u8], records: bool, storage: bool, from: u64, to: u64) -> Vec<(u64, u64)> {
     let cache = std::env::var_os("NV_WGPU_CACHE").map(Into::into);
@@ -170,6 +175,37 @@ fn main() {
         let items = form(d3d9_stream::kept::Form::Items);
         ok &= compare("records off and the check run's old form", &off, &old);
         ok &= compare("the check run's old form and its items", &old, &items);
+    }
+    if let Some(how) = std::env::var_os("NV_DIGESTS_NATIVE") {
+        let merge = (how == "pass").then_some((true, true));
+        let cache = || std::env::var_os("NV_WGPU_CACHE").map(Into::into);
+        let replay = |native| {
+            d3d9_wgpu::replay_native_digests(&bytes, native, merge, from, to, cache())
+                .expect("a command file")
+                .expect("a GPU adapter")
+        };
+        let (plain, plain_given, plain_holds) = replay(false);
+        let (native, native_given, native_holds) = replay(true);
+        ok &= compare(
+            "commands and native packets (by the registers' bytes)",
+            &plain,
+            &native,
+        );
+        if merge.is_some() {
+            ok &= compare(
+                "commands and native packets (each draw's holding)",
+                &plain_holds,
+                &native_holds,
+            );
+            let (mut a, mut b) = (plain_given, native_given);
+            a.sort_unstable_by_key(|&(d, p)| (p, d));
+            b.sort_unstable_by_key(|&(d, p)| (p, d));
+            ok &= compare(
+                "commands and native packets (as given to the pass, sorted within each Present)",
+                &a,
+                &b,
+            );
+        }
     }
     if let Some(saved) = saved {
         ok &= compare("saved and records off", &saved, &off);

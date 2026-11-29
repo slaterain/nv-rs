@@ -116,7 +116,7 @@ const PIXEL_FLOAT_REGISTERS: u32 = 224;
 const INT_REGISTERS: u32 = 16;
 const BOOL_REGISTERS: u32 = 16;
 /// Register slots kept per constant kind (the most any kind has).
-const CONSTANT_SLOTS: usize = 256;
+pub(super) const CONSTANT_SLOTS: usize = 256;
 
 /// What an object of this module is.
 #[derive(Debug, Clone)]
@@ -160,51 +160,54 @@ enum Kind {
 }
 
 #[derive(Debug, Clone)]
-struct Object {
+pub(super) struct Object {
     /// The program's references (what `AddRef` and `Release` answer).
-    references: u32,
+    pub(super) references: u32,
     /// The device's bindings of it (stream sources, indices, declaration, shaders): kept apart
     /// from the program's count, as the retail runtime keeps them (`d3d9-capture device refs`,
     /// 2026-10-27: binding leaves `AddRef`/`Release` unchanged, a `Release` to 0 while bound
     /// answers 0 and the object lives on until unbound).
-    bound: u32,
+    pub(super) bound: u32,
     device: u32,
-    code: u32,
+    pub(super) code: u32,
     kind: Kind,
 }
 
 /// The state a device binds (per device).
 #[derive(Debug, Clone, Default)]
-struct Bindings {
+pub(super) struct Bindings {
     /// Stream sources: (buffer, offset, stride), held.
-    streams: engine_core::AddrMap<u32, (u32, u32, u32)>,
-    indices: u32,
-    declaration: u32,
-    fvf: u32,
-    vertex_shader: u32,
-    pixel_shader: u32,
+    pub(super) streams: engine_core::AddrMap<u32, (u32, u32, u32)>,
+    pub(super) indices: u32,
+    pub(super) declaration: u32,
+    pub(super) fvf: u32,
+    /// Whether `SetFVF` came after `SetVertexDeclaration` (the layout the backend draws with is the
+    /// last set): what a native section (`super::d3d9device`'s `native`) loads.
+    pub(super) fvf_last: bool,
+    pub(super) vertex_shader: u32,
+    pub(super) pixel_shader: u32,
     /// Constant registers as their 4 words each at `kind * CONSTANT_SLOTS + register`: kinds
     /// 0..2 vertex float, int, bool; 3..5 pixel float, int, bool (a bool register keeps one
     /// word); `constants_set` has a bit for each register set. Both empty until the first set.
-    constants: Vec<[u32; 4]>,
-    constants_set: Vec<u64>,
+    pub(super) constants: Vec<[u32; 4]>,
+    pub(super) constants_set: Vec<u64>,
     /// The stride `GetStreamSource` reports for a stream that holds no buffer (0 unless a
     /// failed `DrawPrimitiveUP` left one, measured).
-    empty_strides: engine_core::AddrMap<u32, u32>,
+    pub(super) empty_strides: engine_core::AddrMap<u32, u32>,
     /// Whether a `DrawPrimitiveUP` has succeeded in a scene on this device (from then on the
     /// runtime takes them outside a scene too, measured).
-    drawn_from_memory: bool,
+    pub(super) drawn_from_memory: bool,
 }
 
 /// The buffers, shaders and declarations (`d3d9::DeviceState`).
 #[derive(Debug, Default)]
 pub struct Resources {
     vtables: HashMap<u32, u32>,
-    objects: engine_core::AddrMap<u32, Object>,
+    pub(super) objects: engine_core::AddrMap<u32, Object>,
     /// Each device's bindings, made at its first use: a short list (one entry a device, the
     /// game makes one), found by comparing the device, where a hash map's probe of its large
     /// entries cost more on each of the thousands of calls a frame.
-    bindings: Vec<(u32, Bindings)>,
+    pub(super) bindings: Vec<(u32, Bindings)>,
     /// The drawing side's copies of the bindings while a cut is open (`super::d3d9draw`).
     draw_bindings: Vec<(u32, Bindings)>,
     /// `NV_D3D9_BUFFERS=check`: the last unlocks whose buffer read back the same as its staging
@@ -345,7 +348,7 @@ fn mark(e: &mut Engine, key: super::d3d9draw::Key) {
 
 /// The bindings of `device` in `list`, made empty at its first use.
 #[inline]
-fn bindings_in(list: &mut Vec<(u32, Bindings)>, device: u32) -> &mut Bindings {
+pub(super) fn bindings_in(list: &mut Vec<(u32, Bindings)>, device: u32) -> &mut Bindings {
     let at = match list.iter().position(|(d, _)| *d == device) {
         Some(at) => at,
         None => {
@@ -667,7 +670,7 @@ pub(super) fn alive(e: &mut Engine, object: u32) -> bool {
     resources(e).objects.contains_key(&object)
 }
 
-fn destroy(e: &mut Engine, this: Ptr) {
+pub(super) fn destroy(e: &mut Engine, this: Ptr) {
     // On the drawing side of an open cut the object waits for the join (`super::d3d9draw`).
     let objects = &mut device!(e).device_objects;
     if super::d3d9draw::drawing_side(&objects.draw) {
@@ -970,7 +973,7 @@ fn hold(e: &mut Engine, old: u32, new: u32) {
 
 /// The object `new` (0 for none) when it is one of this module's objects of kind `code`
 /// (`Err` when it is not), looked up once for both the check and the count [`hold`] adds.
-fn checked(
+pub(super) fn checked(
     objects: &mut engine_core::AddrMap<u32, Object>,
     new: u32,
     code: u32,
@@ -1163,7 +1166,12 @@ pub(super) fn get_indices(e: &mut Engine, this: Ptr, out: Ptr) -> u32 {
 /// `SetVertexDeclaration(declaration)`: held (counted), the old one released; another kind of
 /// object answers `D3DERR_INVALIDCALL`.
 pub(super) fn set_vertex_declaration(e: &mut Engine, this: Ptr, declaration: u32) -> u32 {
-    bind(e, this, declaration, DECLARATION_CODE, Held::Declaration)
+    let model = bind(e, this, declaration, DECLARATION_CODE, Held::Declaration);
+    // The declaration is the layout in force now (the same one set again too).
+    if model == D3D_OK {
+        bindings(e, this).fvf_last = false;
+    }
+    model
 }
 
 // Platform: replaces D3D9.DLL IDirect3DDevice9::GetVertexDeclaration (vtable +0x160)
@@ -1186,7 +1194,9 @@ pub(super) fn get_vertex_declaration(e: &mut Engine, this: Ptr, out: Ptr) -> u32
 /// provided.)
 pub(super) fn set_fvf(e: &mut Engine, this: Ptr, fvf: u32) -> u32 {
     mark(e, super::d3d9draw::Key::Fvf);
-    bindings(e, this).fvf = fvf;
+    let b = bindings(e, this);
+    b.fvf = fvf;
+    b.fvf_last = true;
     D3D_OK
 }
 
@@ -1241,7 +1251,7 @@ pub(super) fn get_pixel_shader(e: &mut Engine, this: Ptr, out: Ptr) -> u32 {
 }
 
 /// The register count kept for a constant kind (0..2 vertex float, int, bool; 3..5 pixel).
-fn registers(kind: u8) -> u32 {
+pub(super) fn registers(kind: u8) -> u32 {
     match kind {
         0 => VERTEX_FLOAT_REGISTERS,
         3 => PIXEL_FLOAT_REGISTERS,
@@ -1690,10 +1700,56 @@ pub(super) fn draw_primitive_up(
 }
 
 forwarded! {
-    pub(super) fn fwd_set_indices = set_indices(buffer: u32) => set_indices;
-    pub(super) fn fwd_set_vertex_declaration = set_vertex_declaration(declaration: u32)
+    fn model_set_indices = set_indices(buffer: u32) => set_indices;
+    fn model_set_vertex_declaration = set_vertex_declaration(declaration: u32)
         => set_vertex_declaration;
-    pub(super) fn fwd_set_fvf = set_fvf(fvf: u32) => set_fvf;
+    fn model_set_fvf = set_fvf(fvf: u32) => set_fvf;
+}
+
+/// `SetIndices` forwarded ([`forwarded`]), or taken by a native section on this thread
+/// (`super::d3d9device`'s `native`).
+pub(super) fn fwd_set_indices(e: &mut Engine, this: Ptr, buffer: u32) -> u32 {
+    if engine_core::native_draw::in_section() {
+        if let Some(model) =
+            super::d3d9device::native::bind(e, this, buffer, native_held(Held::Indices))
+        {
+            return model;
+        }
+    }
+    model_set_indices(e, this, buffer)
+}
+
+/// `SetVertexDeclaration`, as [`fwd_set_indices`].
+pub(super) fn fwd_set_vertex_declaration(e: &mut Engine, this: Ptr, declaration: u32) -> u32 {
+    if engine_core::native_draw::in_section() {
+        if let Some(model) =
+            super::d3d9device::native::bind(e, this, declaration, native_held(Held::Declaration))
+        {
+            return model;
+        }
+    }
+    model_set_vertex_declaration(e, this, declaration)
+}
+
+/// `SetFVF`, as [`fwd_set_indices`].
+pub(super) fn fwd_set_fvf(e: &mut Engine, this: Ptr, fvf: u32) -> u32 {
+    if engine_core::native_draw::in_section() {
+        if let Some(model) = super::d3d9device::native::fvf(e, this, fvf) {
+            return model;
+        }
+    }
+    model_set_fvf(e, this, fvf)
+}
+
+/// A binding's kind for a native section: its object code and which word.
+fn native_held(which: Held) -> super::d3d9device::native::Bound {
+    use super::d3d9device::native::Bound;
+    match which {
+        Held::Indices => Bound::Indices,
+        Held::Declaration => Bound::Declaration,
+        Held::VertexShader => Bound::VertexShader,
+        Held::PixelShader => Bound::PixelShader,
+    }
 }
 
 /// `SetStreamSource`, then (`NV_D3D9=real`) the real one; in one pass when it can
@@ -1706,6 +1762,13 @@ pub(super) fn fwd_set_stream_source(
     offset: u32,
     stride: u32,
 ) -> u32 {
+    if engine_core::native_draw::in_section() {
+        if let Some(model) =
+            super::d3d9device::native::stream_source(e, this, stream, buffer, offset, stride)
+        {
+            return model;
+        }
+    }
     if let Some(model) = stream_source_one_pass(e, this, stream, buffer, offset, stride) {
         return model;
     }
@@ -1725,6 +1788,11 @@ pub(super) fn fwd_draw_primitive(
     start: u32,
     count: u32,
 ) -> u32 {
+    if engine_core::native_draw::in_section() {
+        if let Some(model) = super::d3d9device::native::draw(e, this, kind, start, count) {
+            return model;
+        }
+    }
     let cmd = d3d9_stream::Cmd::DrawPrimitive {
         device: this.addr(),
         kind,
@@ -1754,6 +1822,16 @@ pub(super) fn fwd_draw_indexed_primitive(
     start_index: u32,
     count: u32,
 ) -> u32 {
+    if engine_core::native_draw::in_section() {
+        if let Some(model) = super::d3d9device::native::draw_indexed(
+            e,
+            this,
+            kind,
+            [base_vertex, min_index, vertices, start_index, count],
+        ) {
+            return model;
+        }
+    }
     // As `super::d3d9real::draw_indexed_primitive`'s command.
     let cmd = d3d9_stream::Cmd::DrawIndexedPrimitive {
         device: this.addr(),
@@ -1930,6 +2008,13 @@ fn draw_one_pass(
 
 /// `SetVertexShader` / `SetPixelShader`, then (`NV_D3D9=real`) the real shader.
 pub(super) fn fwd_set_vertex_shader(e: &mut Engine, this: Ptr, shader: u32) -> u32 {
+    if engine_core::native_draw::in_section() {
+        if let Some(model) =
+            super::d3d9device::native::bind(e, this, shader, native_held(Held::VertexShader))
+        {
+            return model;
+        }
+    }
     let model = set_vertex_shader(e, this, shader);
     if model == D3D_OK {
         super::d3d9real::set_shader(e, this.addr(), shader, false, model);
@@ -1938,6 +2023,13 @@ pub(super) fn fwd_set_vertex_shader(e: &mut Engine, this: Ptr, shader: u32) -> u
 }
 
 pub(super) fn fwd_set_pixel_shader(e: &mut Engine, this: Ptr, shader: u32) -> u32 {
+    if engine_core::native_draw::in_section() {
+        if let Some(model) =
+            super::d3d9device::native::bind(e, this, shader, native_held(Held::PixelShader))
+        {
+            return model;
+        }
+    }
     let model = set_pixel_shader(e, this, shader);
     if model == D3D_OK {
         super::d3d9real::set_shader(e, this.addr(), shader, true, model);
@@ -1948,6 +2040,13 @@ pub(super) fn fwd_set_pixel_shader(e: &mut Engine, this: Ptr, shader: u32) -> u3
 macro_rules! forwarded_constants {
     ($($name:ident = $set:ident, $kind:expr;)*) => {$(
         pub(super) fn $name(e: &mut Engine, this: Ptr, start: u32, data: Ptr, count: u32) -> u32 {
+            if engine_core::native_draw::in_section() {
+                if let Some(model) =
+                    super::d3d9device::native::constants(e, this, $kind, start, data, count)
+                {
+                    return model;
+                }
+            }
             if let Some(model) = set_constants_one_pass(e, this, $kind, start, data, count) {
                 return model;
             }
@@ -1974,7 +2073,7 @@ forwarded_constants! {
 
 /// The vertices a draw of `count` primitives of type `kind` takes (`D3DPT_POINTLIST` ..
 /// `D3DPT_TRIANGLEFAN`).
-fn vertices_of(kind: u32, count: u32) -> u32 {
+pub(super) fn vertices_of(kind: u32, count: u32) -> u32 {
     match kind {
         1 => count,
         2 => 2 * count,
@@ -1995,6 +2094,13 @@ pub(super) fn fwd_draw_primitive_up(
     vertices: u32,
     stride: u32,
 ) -> u32 {
+    if engine_core::native_draw::in_section() {
+        if let Some(model) =
+            super::d3d9device::native::draw_up(e, this, kind, count, vertices, stride)
+        {
+            return model;
+        }
+    }
     let model = draw_primitive_up(e, this, kind, count, vertices, stride);
     if model == D3D_OK && vertices != 0 && (D3DPT_POINTLIST..=D3DPT_TRIANGLEFAN).contains(&kind) {
         super::d3d9real::draw_primitive_up(
@@ -2344,6 +2450,7 @@ pub(super) fn merge_drawing(
         }
         if take(Key::Fvf) {
             main.fvf = draw.fvf;
+            main.fvf_last = draw.fvf_last;
         }
         if take(Key::DrawnFromMemory) {
             main.drawn_from_memory = draw.drawn_from_memory;
@@ -2487,12 +2594,16 @@ impl Bulk<'_> {
         };
         match cmd {
             Cmd::SetVertexDeclaration { declaration, .. } => {
+                b.fvf_last = false;
                 hold(
                     std::mem::replace(&mut b.declaration, declaration),
                     declaration,
                 );
             }
-            Cmd::SetFvf { fvf, .. } => b.fvf = fvf,
+            Cmd::SetFvf { fvf, .. } => {
+                b.fvf = fvf;
+                b.fvf_last = true;
+            }
             Cmd::SetShader { pixel, shader, .. } => {
                 let word = if pixel {
                     &mut b.pixel_shader
