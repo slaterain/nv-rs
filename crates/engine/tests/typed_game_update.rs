@@ -104,8 +104,13 @@ const IN_PLACE: &[u32] = &[
     0x0055_9450,
 ];
 
+/// `GridCellArray::Get`, which the grid walks' translations call as a plain function.
+const GRID_GET: &[u32] = &[0x004b_a490];
+
 /// The other families' functions the typed calls reach: by address here, standing in.
 const OTHER_FAMILIES: &[u32] = &[
+    // The grid getter's translation reads the side through the leaf.
+    0x0084_e3a0,
     0x0040_fbf0,
     0x0040_fba0,
     0x0043_fcd0,
@@ -159,12 +164,42 @@ fn fold(e: &mut Engine, at: u32, tag: u32, words: &[u32]) {
 }
 
 /// A stand-in that folds its words into the shared hash and answers `answer`.
-fn logs(e: &mut Engine, addr: u32, answer: u32) {
-    e.register(addr, move |e, a| {
-        let words: Vec<u32> = a.iter().take(6).copied().collect();
-        fold(e, HASH, addr, &words);
-        ret(answer)
-    });
+macro_rules! logged {
+    ($e:expr, $($addr:literal),* $(,)?) => {
+        $(
+            $e.register($addr, |e, a| {
+                let words: Vec<u32> = a.iter().take(6).copied().collect();
+                fold(e, HASH, $addr, &words);
+                ret(0)
+            });
+        )*
+    };
+}
+
+/// A vtable slot's stand-in: it folds the slot, its object and words into the hash; slot 0x1f4
+/// answers the object's position, the slots that answer read the object's word for them.
+fn slot_body(e: &mut Engine, a: &[u32], s: u32) -> Ret {
+    let words: Vec<u32> = a.iter().take(3).copied().collect();
+    fold(e, HASH, s ^ a[0], &words);
+    let field = match s {
+        0xfc => R_ACTOR_LIKE,
+        0x1d0 => R_3D,
+        0x21c => R_21C,
+        0x22c => R_22C,
+        0x18 => 0x10,
+        0x1f4 => return ret(a[0] + R_POSITION),
+        _ => return ret(0),
+    };
+    ret(e.mem.u32(a[0] + field))
+}
+
+/// Registers the slots' stand-ins at `SLOT_FN + slot`.
+macro_rules! slots {
+    ($e:expr, $($s:literal),* $(,)?) => {
+        $(
+            $e.register(SLOT_FN + $s, |e, a| slot_body(e, a, $s));
+        )*
+    };
 }
 
 trait Common {
@@ -278,8 +313,9 @@ fn world(e: &mut Engine) {
     e.register(0x008d_6f30, |e, a| ret(e.mem.u32(a[0] + 0x40)));
     e.register(0x0043_6aa0, |_, a| ret(a[0] + 0x30));
     e.register(0x0040_13e0, |e, a| ret(e.mem.u32(a[0] + 0x18)));
-    for addr in [
-        0x0040_4eb0u32,
+    logged!(
+        e,
+        0x0040_4eb0,
         0x0040_4ee0,
         0x0087_ce80,
         0x0049_eea0,
@@ -291,17 +327,9 @@ fn world(e: &mut Engine) {
         0x00ad_8b60,
         0x00ad_9030,
         0x00ad_8830,
-    ] {
-        logs(e, addr, 0);
-    }
-    // The grid: its side at +0xc, its slots from the word at +0x10.
-    e.register(0x004b_a490, |e, a| {
-        let side = e.mem.u32(a[0] + 0xc);
-        if a[1] >= side || a[2] >= side {
-            return ret(0);
-        }
-        ret(e.mem.u32(a[0] + 0x10) + 4 * (side * a[1] + a[2]))
-    });
+    );
+    // The grid (`GridCellArray::Get`, `004ba490`) is the translation: its side at +0xc, its slots
+    // from the word at +0x10.
     // The maps: the map's word +0 is its first node; a node is (next, key, value).
     e.register(0x004b_9ba0, |e, a| ret(e.mem.u32(a[0])));
     e.register(0x006b_7f20, |e, a| {
@@ -361,28 +389,11 @@ fn world(e: &mut Engine) {
     e.register(0x0043_8220, |_, _| ret(0x77));
     e.register(0x00a5_9d30, |_, a| ret(a[0].wrapping_add(a[1])));
     // The vtables: every slot logs its object and words into the hash; the ones that answer read the object.
-    let slot = |n: u32| SLOT_FN + n;
-    let answers: &[(u32, u32)] = &[
-        (0xfc, R_ACTOR_LIKE),
-        (0x1d0, R_3D),
-        (0x21c, R_21C),
-        (0x22c, R_22C),
-        (0x18, 0x10),
-    ];
+    slots!(e, 0x18, 0x48, 0x4c, 0xc0, 0xc4, 0xfc, 0x100, 0x140, 0x1d0, 0x1e0, 0x1f4, 0x21c, 0x22c);
     for s in (0..0x240).step_by(4) {
-        let field = answers.iter().find(|(n, _)| *n == s).map(|(_, f)| *f);
-        e.register(slot(s), move |e, a| {
-            let words: Vec<u32> = a.iter().take(3).copied().collect();
-            fold(e, HASH, s ^ a[0], &words);
-            match (s, field) {
-                (0x1f4, _) => ret(a[0] + R_POSITION),
-                (_, Some(f)) => ret(e.mem.u32(a[0] + f)),
-                _ => ret(0),
-            }
-        });
-        e.mem.set_u32(VTABLE_REFERENCE + s, slot(s));
-        e.mem.set_u32(VTABLE_ACTOR + s, slot(s));
-        e.mem.set_u32(VTABLE_OBJECT + s, slot(s));
+        for vtable in [VTABLE_REFERENCE, VTABLE_ACTOR, VTABLE_OBJECT] {
+            e.mem.set_u32(vtable + s, SLOT_FN + s);
+        }
     }
     e.mem.set_u32(VTABLE_REFERENCE + 0x100, 0x0047_c850);
     e.mem.set_u32(VTABLE_REFERENCE + 0x1d0, 0x0043_fcd0);
@@ -957,6 +968,7 @@ fn game_update_grid_passes() {
     )));
     Diff::new(entry!(0x004b_a9a0, cells::grid_managed_nodes(u32, f32)))
         .common()
+        .translation_calls_plainly(GRID_GET)
         .inputs(&[
             Input::Of(&[0xff, 0xe4, 0x10]),
             Input::Of(&[1, 2, 3]),
@@ -1152,6 +1164,7 @@ fn game_update_registrations() {
 /// `TES`'s two passes over the interior cell or the grid.
 fn tes_pass(diff: Diff) {
     diff.common()
+        .translation_calls_plainly(GRID_GET)
         .inputs(&[Input::Flag, Input::Of(&[0xff, 0xe4, 0x9b])])
         .setup(|e, case| {
             let (g, cs) = cells_scene(e, case.word(1), 2);
@@ -1166,6 +1179,7 @@ fn tes_pass(diff: Diff) {
 /// A grid's walks over its slots' cells.
 fn grid_pass(diff: Diff) {
     diff.common()
+        .translation_calls_plainly(GRID_GET)
         .inputs(&[
             Input::Of(&[0xff, 0xe4, 0x9b, 0x10]),
             Input::Of(&[2, 3]),
