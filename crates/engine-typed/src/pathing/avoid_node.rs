@@ -36,10 +36,10 @@ fn cost_at(
     e: &mut Engine,
     node: Ptr<PathingAvoidNode>,
     point: Ptr<NiPoint3>,
-    step: impl Fn(f64) -> f64,
+    round: impl Fn(f64) -> f64,
 ) -> f32 {
     let radius = f64::from(e.get(node, PathingAvoidNode::radius));
-    let radius_squared = to_float(step(radius * radius));
+    let radius_squared = to_float(round(radius * radius));
     let max_distance = float_global(e, FLOAT_MAX);
     let start = node.at(PathingAvoidNode::start);
     let distance = e.with_stack(0x40, |e, frame| match e.get(node, PathingAvoidNode::kind) {
@@ -65,15 +65,15 @@ fn cost_at(
             }
             let total = typed_call!(FAMILY, 0x004a_7290, length_squared(e, offset));
             let along = f64::from(along);
-            let projected = step(step(along * along) / f64::from(squared));
-            to_float(step(f64::from(total) - projected))
+            let projected = round(round(along * along) / f64::from(squared));
+            to_float(round(f64::from(total) - projected))
         }
         _ => max_distance,
     });
     if radius_squared > distance {
-        let ratio = step(f64::from(distance) / f64::from(radius_squared));
-        to_float(step(
-            step(1.0 - ratio) * f64::from(e.get(node, PathingAvoidNode::cost)),
+        let ratio = round(f64::from(distance) / f64::from(radius_squared));
+        to_float(round(
+            round(1.0 - ratio) * f64::from(e.get(node, PathingAvoidNode::cost)),
         ))
     } else {
         0.0
