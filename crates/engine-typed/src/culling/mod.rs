@@ -195,10 +195,16 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         ),
         // Around the shadow scene node's walk: the shared add, the accumulator's set-up slot, the portal
         // graph's always-rendered objects, the billboard node's `OnVisible`.
-        entry!(0x00c4_f320, shared::add_shared(Ptr<BSCullingProcess>, u32) -> u8),
+        entry!(
+            0x00c4_f320,
+            shared::add_shared(Ptr<BSCullingProcess>, u32) -> u8
+        ),
         entry!(0x00c4_f360, shared::begin(Ptr<BSCullingProcess>)),
         entry!(0x00c5_b5a0, shared::always_render_at(Ptr, u32) -> u32),
         entry!(0x00c5_b5d0, shared::always_render_count(Ptr) -> u16),
-        entry!(0x00a7_e610, shared::billboard_on_visible(Ptr<NiNode>, Ptr<NiCullingProcess>)),
+        entry!(
+            0x00a7_e610,
+            shared::billboard_on_visible(Ptr<NiNode>, Ptr<NiCullingProcess>)
+        ),
     ]
 }
