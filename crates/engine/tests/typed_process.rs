@@ -1339,8 +1339,11 @@ fn process_update_process_lists() {
         .goes_by_address(&[0x0086_7d60])
         // The frame time, the setting's value, the held-back byte, the clock and `_ftol2`,
         // `_isnan` and `_finite` (the clock's setter): one-load bodies and maths done in place. The player's
-        // first action's kind and object and the queued list: the family's, done in place.
+        // first action's kind and object and the queued list: the family's, done in place. The follower
+        // barks' list node's item and next (`006815c0`, `00726070`): done in place there.
         .ignore_calls(&[
+            0x0068_15c0,
+            0x0072_6070,
             0x0096_40b0,
             0x0096_4060,
             0x008d_1560,
