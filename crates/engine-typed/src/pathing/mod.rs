@@ -48,6 +48,7 @@ pub mod los;
 pub mod los_request;
 pub mod max_cost;
 pub mod los_map;
+pub mod los_grid;
 pub mod navmesh;
 pub mod point;
 pub mod pov;
@@ -336,5 +337,15 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006e_1f80, los_map::min_byte(i8, i8) -> i8),
         entry!(0x006e_1fb0, los_map::max_byte(i8, i8) -> i8),
         entry!(0x006e_1fe0, los_map::children_set_size(Ptr, u32)),
+        // The LOS grid map's table and arrays.
+        entry!(0x006e_0ed0, los_grid::element_at(Ptr, u32) -> Ptr),
+        entry!(0x006e_0f20, los_grid::table_base_ctor(Ptr, u32) -> Ptr),
+        entry!(0x006e_0ea0, los_grid::table_ctor(Ptr, u32) -> Ptr),
+        entry!(0x006e_0f90, los_grid::table_dtor(Ptr)),
+        entry!(0x006e_0ff0, los_grid::table_base_dtor(Ptr)),
+        entry!(0x006e_0ef0, los_grid::table_scalar_deleting_dtor(Ptr, u32) -> Ptr),
+        entry!(0x006e_1070, los_grid::char_array_ctor(Ptr) -> Ptr),
+        entry!(0x006e_10a0, los_grid::word_array_dtor(Ptr)),
+        entry!(0x006e_1050, los_grid::cell_array_dtor(Ptr)),
     ]
 }
