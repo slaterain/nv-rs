@@ -1938,7 +1938,9 @@ pub fn fn_00451ef0(e: &mut Engine, this: Ptr<TES>, refr: Ptr, cell: Ptr, source:
             }
             if fn_00452370(e, refr) && e.call(0x0057_b200, &args![r]).bool() {
                 e.call(0x0057_8170, &args![node]);
-            } else if fn_004523e0(e, refr, 2) && (e.call(0x0045_0ff0, &args![cell]).bool() || fn_004523c0(e, cell)) {
+            } else if fn_004523e0(e, refr, 2)
+                && (e.call(0x0045_0ff0, &args![cell]).bool() || fn_004523c0(e, cell))
+            {
                 e.call(0x0057_8060, &args![node]);
             }
             if e.vcall(r, 0x100, &args![]).bool() {
