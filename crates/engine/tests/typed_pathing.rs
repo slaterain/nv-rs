@@ -23,7 +23,7 @@ use engine_typed::pathing::{
     navmeshmath, navsearch, obstacle, obstacle_data, obstacle_listener_ctors, obstacle_listeners,
     obstacle_manager, obstacle_ops, pathbuilder, pathfind, pathfind_accessors, point, pov,
     pov_arrays, pov_search, pov_search_misc, raycast, request, requests, search, search_variants,
-    slpoint, smoother, smoother_arrays, smoother_pov, task_messages, teleport, triangle,
+    slpoint, smoother, smoother_arrays, smoother_pov, solution, task_messages, teleport, triangle,
 };
 use std::cell::Cell;
 
@@ -18264,4 +18264,1645 @@ fn circle_test() {
         .run()
         .assert_same();
     }
+}
+
+// ---- batch 21: pathingsolution (solution.rs) ----
+
+/// The exe constants `solution` reads, on top of [`stand_ins`]'s pages: the cubic weight doubles,
+/// the search limits, the 10.0 float and the zero point.
+fn sol_globals(e: &mut Engine) {
+    for page in [
+        0x0106_d000u32,
+        0x0102_1000,
+        0x0102_5000,
+        0x011f_4000,
+        0x011c_3000,
+    ] {
+        e.map(page, 0x1000);
+    }
+    // The `PathingLocation` vtable's first two slots, as the node save/load virtual calls read
+    // them (slot 0 saves, slot 4 loads).
+    e.mem.set_u32(0x0102_583c, VT_FN);
+    e.mem.set_u32(0x0102_583c + 4, VT_FN + 0x40);
+    let doubles: [(u32, f64); 6] = [
+        (0x0106_d4c8, -2.0),
+        (0x0102_1928, 3.0),
+        (0x0101_2070, 1.0),
+        (0x0101_1588, 0.5),
+        (0x0106_d508, f64::from(0.99f32)),
+        (0x0101_6408, f64::from(0.01f32)),
+    ];
+    for (a, v) in doubles {
+        e.mem.set_u64(a, v.to_bits());
+    }
+    e.mem.set_u32(0x0101_7b78, TEN);
+    for i in 0..3u32 {
+        e.mem.set_u32(0x011f_426c + 4 * i, 0);
+    }
+}
+
+/// [`stand_ins`] without the registrations that are family members once the CRT or dispatch
+/// family is on (their native versions run there instead): the map lookup `00853130` and the
+/// C runtime's `sqrt` `00ec6054`.
+fn sol_stand_ins(e: &mut Engine) {
+    e.map(LOG, 0x3000);
+    for page in [
+        0x0101_1000,
+        0x0101_2000,
+        0x0101_5000,
+        0x0101_6000,
+        0x0101_7000,
+        0x0101_e000,
+        0x0102_4000,
+        0x0102_9000,
+        0x0102_f000,
+        0x0103_5000,
+        0x0106_b000,
+        0x010a_2000,
+        0x011d_e000,
+        0x011c_1000,
+        0x011f_6000,
+        0x0106_a000,
+    ] {
+        e.map(page, 0x1000);
+    }
+    // The float `FLT_MAX` `location::new` fills points with.
+    e.mem.set_u32(0x0101_6970, 0x7f7f_ffff);
+    e.register(0x0048_39c0, |_, a| ret(a[0] ^ 0x100));
+    e.register(0x00ec_43fb, |_, a| ret(a[0]));
+    interlocked_imports(e);
+    // A vtable's slots: allocate (slot 1) and free (slot 2), and a reallocation (slot 3).
+    e.register(VT_FN + 4, |e, a| {
+        log(e, 4, a[1]);
+        ret(e.mem.alloc(a[1].max(1) * 4))
+    });
+    e.register(VT_FN + 8, |e, a| {
+        log(e, 8, a[1]);
+        ret(0)
+    });
+    e.register(VT_FN + 0xc, |e, a| {
+        log(e, 0xc, a[1]);
+        ret(e.mem.alloc(0x100))
+    });
+}
+
+/// Stand-ins for the callees outside the family the solution's code makes: the array clears and
+/// the door-ids destructor log their words, `operator new` and the placement new allocate, the
+/// element and member destructors and the reallocation primitive do their part.
+fn sol_stubs(e: &mut Engine) {
+    e.register(0x006c_efa0, |e, a| {
+        log(e, 0x6cefa0, a[0]);
+        log(e, 0x6cefa0 + 1, a[1]);
+        ret(0)
+    });
+    e.register(0x006c_f120, |e, a| {
+        log(e, 0x6cf120, a[0]);
+        log(e, 0x6cf120 + 1, a[1]);
+        ret(0)
+    });
+    e.register(0x0043_8690, |e, a| {
+        log(e, 0x438690, a[0]);
+        ret(0)
+    });
+    e.register(0x0040_1000, |e, a| {
+        log(e, 0x401000, a[0]);
+        ret(e.mem.alloc(a[0].max(4)))
+    });
+    e.register(0x0040_1030, |e, a| {
+        log(e, 0x401030, a[0]);
+        ret(0)
+    });
+    e.register(0x00aa_1460, |e, a| {
+        log(e, 0xaa1460, a[0]);
+        log(e, 0xaa1460 + 1, a[1]);
+        ret(0)
+    });
+    // Placement new answers its second word.
+    e.register(0x006e_6da0, |e, a| {
+        log(e, 0x6e6da0, a[0]);
+        log(e, 0x6e6da0 + 1, a[1]);
+        ret(a[1])
+    });
+    e.register(0x004f_f7e0, |e, a| {
+        log(e, 0x4ff7e0, a[0]);
+        ret(0)
+    });
+    e.register(0x0072_ba80, |e, a| {
+        log(e, 0x72ba80, a[0]);
+        ret(0)
+    });
+    e.register(0x00aa_4150, |e, a| {
+        log(e, 0xaa4150, a[1]);
+        log(e, 0xaa4150 + 1, a[2]);
+        ret(e.mem.alloc(a[2].max(4)))
+    });
+}
+
+/// An array header with the given size and capacity, its buffer allocated when `buffer`.
+fn sol_array(e: &mut Engine, size: u32, capacity: u32, buffer: bool) -> u32 {
+    let a = e.mem.alloc(0x10);
+    let vt = vtable(e);
+    e.mem.set_u32(a, vt);
+    let data = if buffer {
+        e.mem.alloc(0x3c * size.max(1))
+    } else {
+        0
+    };
+    e.mem.set_u32(a + 4, data);
+    e.mem.set_u32(a + 8, size);
+    e.mem.set_u32(a + 0xc, capacity);
+    a
+}
+
+/// Sets the words of an inline array header at `at`.
+fn sol_set_array(e: &mut Engine, vt: u32, at: u32, data: u32, size: u32, capacity: u32) {
+    e.mem.set_u32(at, vt);
+    e.mem.set_u32(at + 4, data);
+    e.mem.set_u32(at + 8, size);
+    e.mem.set_u32(at + 0xc, capacity);
+}
+
+/// A `PathingSolution` (0x44 bytes) whose virtual array holds `vpts` nodes with flags `vflags`
+/// and whose current array holds `cpts` nodes with flags `cflags` and tangents `ctan`; every
+/// node's location point (at node+8) is set from the given bits and its vtable is `vt`-style.
+fn sol_solution(
+    e: &mut Engine,
+    vpts: &[[u32; 3]],
+    vflags: u32,
+    cpts: &[[u32; 3]],
+    cflags: u32,
+    ctan: &[[u32; 3]],
+) -> u32 {
+    let sol = e.mem.alloc(0x44);
+    let vt = vtable(e);
+    let vn = vpts.len() as u32;
+    let cn = cpts.len() as u32;
+    let vdata = e.mem.alloc(0x30 * vn.max(1));
+    let cdata = e.mem.alloc(0x3c * cn.max(1));
+    for (i, p) in vpts.iter().enumerate() {
+        let n = vdata + 0x30 * i as u32;
+        e.mem.set_u32(n, vflags);
+        e.mem.set_u32(n + 4, vt);
+        point_at(e, n + 8, *p);
+        e.mem.set_u32(n + 0x2c, 0x1000 + i as u32);
+    }
+    for (i, p) in cpts.iter().enumerate() {
+        let n = cdata + 0x3c * i as u32;
+        e.mem.set_u32(n, cflags);
+        e.mem.set_u32(n + 4, vt);
+        point_at(e, n + 8, *p);
+        point_at(e, n + 0x2c, ctan[i]);
+        e.mem.set_u32(n + 0x38, 0x2000 + i as u32);
+    }
+    sol_set_array(e, vt, sol + 8, vdata, vn, vn.max(1));
+    sol_set_array(e, vt, sol + 0x20, cdata, cn, cn.max(1));
+    let ddata = e.mem.alloc(8);
+    e.mem.set_u32(ddata, 0x3000);
+    e.mem.set_u32(ddata + 4, 0x3004);
+    sol_set_array(e, vt, sol + 0x30, ddata, 1, 1);
+    e.mem.set_u32(sol + 0x18, 3);
+    e.mem.set_u32(sol + 0x1c, 7);
+    e.mem.set_u8(sol + 0x40, 1);
+    sol
+}
+
+/// A curve segment (0x44 bytes) with the given weight bits and start/end position-and-tangent
+/// blocks.
+fn sol_segment(
+    e: &mut Engine,
+    weights: [u32; 4],
+    start: ([u32; 3], [u32; 3]),
+    end: ([u32; 3], [u32; 3]),
+) -> u32 {
+    let s = e.mem.alloc(0x44);
+    for (i, w) in weights.iter().enumerate() {
+        e.mem.set_u32(s + 4 * i as u32, *w);
+    }
+    point_at(e, s + 0x14, start.0);
+    point_at(e, s + 0x20, start.1);
+    point_at(e, s + 0x2c, end.0);
+    point_at(e, s + 0x38, end.1);
+    s
+}
+
+/// The three current nodes the path tests use, with distinct positions and tangents.
+fn sol_cpts() -> (Vec<[u32; 3]>, Vec<[u32; 3]>) {
+    (
+        vec![[ONE, 0, 0], [FOUR, TWO, HALF], [EIGHT, FOUR, ONE]],
+        vec![[ONE, 0, 0], [HALF, ONE, 0], [0, TWO, HALF]],
+    )
+}
+
+/// The families a `solution` test reaches beyond `common`'s: the CRT's truncation.
+fn sol_crt(d: Diff) -> Diff {
+    d.family(&engine_typed::crt::CRT)
+}
+
+/// The families for the destructor tests: the dispatch family's array clear and ref-object drop.
+fn sol_dispatch(d: Diff) -> Diff {
+    d.family(&engine_typed::dispatch::DISPATCH)
+}
+
+#[test]
+fn sol_scalar_delete() {
+    Diff::new(entry!(
+        0x006e_76f0,
+        solution::scalar_deleting_destructor(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .common()
+    .by(sol_dispatch)
+    .translation_calls_plainly(&[0x006e_7720, 0x006e_77b0, 0x006e_9260, 0x006e_9080])
+    .inputs(&[Input::Of(&[0, 1, 2, 3, u32::MAX])])
+    .setup(|e, case| {
+        sol_stand_ins(e);
+        sol_globals(e);
+        sol_stubs(e);
+        let (cpts, ctan) = sol_cpts();
+        vec![
+            sol_solution(e, &[[ONE, TWO, HALF]], 0, &cpts, 0, &ctan),
+            case.word(0),
+        ]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn sol_destructor() {
+    Diff::new(entry!(0x006e_7720, solution::destructor(Ptr<_>)))
+        .common()
+        .by(sol_dispatch)
+        .translation_calls_plainly(&[0x006e_77b0, 0x006e_9260, 0x006e_9080])
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            sol_stand_ins(e);
+            sol_globals(e);
+            sol_stubs(e);
+            let (cpts, ctan) = sol_cpts();
+            vec![sol_solution(e, &[[ONE, TWO, HALF]], 0, &cpts, 0, &ctan)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn sol_clear() {
+    Diff::new(entry!(0x006e_77b0, solution::clear(Ptr<_>)))
+        .common()
+        .by(sol_dispatch)
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            sol_stand_ins(e);
+            sol_globals(e);
+            sol_stubs(e);
+            let (cpts, ctan) = sol_cpts();
+            vec![sol_solution(e, &[[ONE, TWO, HALF]], 0, &cpts, 0, &ctan)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn sol_virtual_path_length() {
+    Diff::new(entry!(
+        0x006e_7800,
+        solution::virtual_path_length(Ptr<_>) -> f32
+    ))
+    .common()
+    .translation_calls_plainly(&[0x006e_78b0, 0x006e_8f40, 0x004019d0])
+    .inputs(&[Input::Of(&[0, 1, 2])])
+    .setup(|e, case| {
+        stand_ins(e);
+        sol_globals(e);
+        sol_stubs(e);
+        let (vpts, vflags): (Vec<[u32; 3]>, u32) = match case.word(0) {
+            0 => (vec![[ONE, TWO, HALF]], 0),
+            1 => (vec![[ONE, 0, 0], [FOUR, TWO, 0], [EIGHT, FOUR, 0]], 0),
+            _ => (vec![[ONE, 0, 0], [FOUR, TWO, 0], [EIGHT, FOUR, 0]], 4),
+        };
+        let (cpts, ctan) = sol_cpts();
+        vec![sol_solution(e, &vpts, vflags, &cpts, 0, &ctan)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn sol_current_path_length() {
+    Diff::new(entry!(
+        0x006e_78d0,
+        solution::current_path_length(Ptr<_>) -> f32
+    ))
+    .common()
+    .translation_calls_plainly(&[0x006e_7970, 0x006e_8f80, 0x004019d0])
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        stand_ins(e);
+        sol_globals(e);
+        sol_stubs(e);
+        let (cpts, ctan) = sol_cpts();
+        let (cpts, ctan) = if case.word(0) == 0 {
+            (vec![cpts[0]], vec![ctan[0]])
+        } else {
+            (cpts, ctan)
+        };
+        vec![sol_solution(e, &[[ONE, TWO, HALF]], 0, &cpts, 0, &ctan)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn sol_current_node() {
+    Diff::new(entry!(
+        0x006e_7970,
+        solution::current_node(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .common()
+    .translation_calls_plainly(&[0x006e_8f80])
+    .inputs(&[Input::Of(&[0, 1, 2, 3, u32::MAX])])
+    .setup(|e, case| {
+        stand_ins(e);
+        sol_globals(e);
+        sol_stubs(e);
+        let (cpts, ctan) = sol_cpts();
+        vec![
+            sol_solution(e, &[[ONE, TWO, HALF]], 0, &cpts, 0, &ctan),
+            case.word(0),
+        ]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn sol_distance_to_next() {
+    Diff::new(entry!(
+        0x006e_7990,
+        solution::distance_to_next(Ptr<_>, i32) -> f32
+    ))
+    .common()
+    .translation_calls_plainly(&[0x006e_7970, 0x006e_8f80, 0x004019d0])
+    .inputs(&[Input::Of(&[0, 1, 2, 3, u32::MAX])])
+    .setup(|e, case| {
+        stand_ins(e);
+        sol_globals(e);
+        sol_stubs(e);
+        let (cpts, ctan) = sol_cpts();
+        vec![
+            sol_solution(e, &[[ONE, TWO, HALF]], 0, &cpts, 0, &ctan),
+            case.word(0),
+        ]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn sol_point_at() {
+    Diff::new(entry!(0x006e_7a10, solution::point_at(Ptr<_>, f32, Ptr)))
+        .common()
+        .by(sol_crt)
+        .max_calls(100_000)
+        .translation_calls_plainly(&[
+            0x006e_7970,
+            0x006e_8f80,
+            0x006e_7b60,
+            0x006e_7bd0,
+            0x006e_7c20,
+            0x006e_7c40,
+            0x006e_7e10,
+            0x006e_7d10,
+            0x006e_7cc0,
+            0x006e_7d60,
+            0x006e_9000,
+            0x004019d0,
+        ])
+        .inputs(&[Input::Of(&[
+            0x0000_0000, // 0.0
+            0x3f00_0000, // 0.5
+            0x3f80_0000, // 1.0
+            0x4020_0000, // 2.5
+            0x40a0_0000, // 5.0
+            0xbf80_0000, // -1.0
+        ])])
+        .setup(|e, case| {
+            sol_stand_ins(e);
+            sol_globals(e);
+            sol_stubs(e);
+            let (cpts, ctan) = sol_cpts();
+            let sol = sol_solution(e, &[[ONE, TWO, HALF]], 0, &cpts, 0, &ctan);
+            let out = e.mem.alloc(0xc);
+            vec![sol, case.word(0), out]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn sol_curve_new() {
+    Diff::new(entry!(0x006e_7b60, solution::curve_new(Ptr<_>) -> Ptr<_>))
+        .common()
+        .translation_calls_plainly(&[0x006e_7bd0])
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            stand_ins(e);
+            sol_globals(e);
+            let seg = e.mem.alloc(0x44);
+            e.mem.set_u32(seg, 0xdead_beef);
+            vec![seg]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn sol_zero_block() {
+    Diff::new(entry!(0x006e_7bd0, solution::zero_block(Ptr) -> Ptr))
+        .common()
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            stand_ins(e);
+            sol_globals(e);
+            let block = e.mem.alloc(0x18);
+            e.mem.set_u32(block, 0xdead_beef);
+            vec![block]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn sol_set_parameter() {
+    Diff::new(entry!(0x006e_7c20, solution::set_parameter(Ptr<_>, f32)))
+        .common()
+        .translation_calls_plainly(&[0x006e_7c40])
+        .inputs(&[Input::F32])
+        .float_sweep(FLOAT_SWEEP)
+        .max_cases(64)
+        .setup(|e, case| {
+            stand_ins(e);
+            sol_globals(e);
+            let seg = e.mem.alloc(0x44);
+            vec![seg, bits(case, 0)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn sol_set_weights() {
+    Diff::new(entry!(0x006e_7c40, solution::set_weights(Ptr<_>, f32)))
+        .common()
+        .inputs(&[Input::F32])
+        .float_sweep(FLOAT_SWEEP)
+        .max_cases(64)
+        .setup(|e, case| {
+            stand_ins(e);
+            sol_globals(e);
+            let seg = e.mem.alloc(0x44);
+            vec![seg, bits(case, 0)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn sol_curve_point() {
+    Diff::new(entry!(
+        0x006e_7cc0,
+        solution::curve_point(Ptr<_>, Ptr, Ptr, Ptr) -> Ptr
+    ))
+    .common()
+    .translation_calls_plainly(&[0x006e_7d10, 0x006e_7d60, 0x006e_9000])
+    .inputs(&[Input::Of(&[0])])
+    .setup(|e, _| {
+        stand_ins(e);
+        sol_globals(e);
+        sol_stubs(e);
+        let seg = sol_segment(
+            e,
+            [HALF, ONE, TWO, MINUS_ONE],
+            ([ONE, 0, 0], [HALF, HALF, 0]),
+            ([FOUR, TWO, 0], [ONE, ONE, HALF]),
+        );
+        let out = e.mem.alloc(0xc);
+        let start = e.mem.alloc(0x18);
+        let end = e.mem.alloc(0x18);
+        point_at(e, start, [TWO, ONE, 0]);
+        point_at(e, start + 0xc, [0, ONE, HALF]);
+        point_at(e, end, [EIGHT, FOUR, ONE]);
+        point_at(e, end + 0xc, [HALF, 0, ONE]);
+        vec![seg, out, start, end]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn sol_copy_block() {
+    Diff::new(entry!(0x006e_7d10, solution::copy_block(Ptr, Ptr) -> Ptr))
+        .common()
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            stand_ins(e);
+            let this = e.mem.alloc(0x18);
+            let other = e.mem.alloc(0x18);
+            point_at(e, other, [ONE, TWO, HALF]);
+            point_at(e, other + 0xc, [FOUR, EIGHT, TEN]);
+            vec![this, other]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn sol_blend() {
+    Diff::new(entry!(
+        0x006e_7d60,
+        solution::blend(Ptr<_>, Ptr, Ptr, Ptr) -> Ptr
+    ))
+    .common()
+    .translation_calls_plainly(&[0x006e_9000])
+    .inputs(&[Input::Of(&[0])])
+    .setup(|e, _| {
+        stand_ins(e);
+        sol_globals(e);
+        let seg = sol_segment(
+            e,
+            [HALF, ONE, TWO, MINUS_ONE],
+            ([ONE, 0, 0], [HALF, HALF, 0]),
+            ([FOUR, TWO, 0], [ONE, ONE, HALF]),
+        );
+        let out = e.mem.alloc(0xc);
+        let start = e.mem.alloc(0x18);
+        let end = e.mem.alloc(0x18);
+        point_at(e, start, [TWO, ONE, 0]);
+        point_at(e, start + 0xc, [0, ONE, HALF]);
+        point_at(e, end, [EIGHT, FOUR, ONE]);
+        point_at(e, end + 0xc, [HALF, 0, ONE]);
+        vec![seg, out, start, end]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn sol_node_block() {
+    Diff::new(entry!(
+        0x006e_7e10,
+        solution::node_block(Ptr<_>, Ptr) -> Ptr
+    ))
+    .common()
+    .translation_calls_plainly(&[0x006e_7bd0, 0x006e_7d10])
+    .inputs(&[Input::Of(&[0])])
+    .setup(|e, _| {
+        stand_ins(e);
+        sol_globals(e);
+        let node = e.mem.alloc(0x3c);
+        e.mem.set_u32(node, 5);
+        point_at(e, node + 8, [ONE, TWO, HALF]);
+        point_at(e, node + 0x2c, [FOUR, 0, EIGHT]);
+        e.mem.set_u32(node + 0x38, 0x2000);
+        let out = e.mem.alloc(0x18);
+        vec![node, out]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn sol_walk() {
+    Diff::new(entry!(
+        0x006e_7e70,
+        solution::walk(Ptr<_>, f32, f32, bool, Ptr, Ptr) -> bool
+    ))
+    .common()
+    .by(sol_crt)
+    .max_calls(100_000)
+    .translation_calls_plainly(&[
+        0x006e_8f80,
+        0x006e_7e10,
+        0x006e_7bd0,
+        0x006e_7d10,
+        0x006e_8450,
+        0x006e_9830,
+        0x006e_9af0,
+        0x006e_8480,
+        0x006e_8fc0,
+        0x006e_7c40,
+        0x006e_9000,
+        0x004019d0,
+        0x006e7b60,
+    ])
+    .inputs(&[
+        Input::Of(&[
+            0x0000_0000, // 0.0
+            0x3f00_0000, // 0.5
+            0x3fc0_0000, // 1.5
+            0x4020_0000, // 2.5
+            0x40a0_0000, // 5.0
+            0xbf80_0000, // -1.0
+        ]),
+        Input::Of(&[0x0000_0000, 0x3f80_0000, 0x4120_0000]), // 0.0, 1.0, 10.0
+        Input::Flag,
+    ])
+    .max_cases(48)
+    .setup(|e, case| {
+        sol_stand_ins(e);
+        sol_globals(e);
+        sol_stubs(e);
+        let (cpts, ctan) = sol_cpts();
+        let sol = sol_solution(e, &[[ONE, TWO, HALF]], 0, &cpts, 0, &ctan);
+        let out_parameter = e.mem.alloc(4);
+        let out_point = e.mem.alloc(0xc);
+        vec![
+            sol,
+            case.word(0),
+            case.word(1),
+            case.word(2),
+            out_parameter,
+            out_point,
+        ]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn sol_load_blocks() {
+    Diff::new(entry!(0x006e_8450, solution::load_blocks(Ptr<_>, Ptr, Ptr)))
+        .common()
+        .translation_calls_plainly(&[0x006e_7d10])
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            stand_ins(e);
+            sol_globals(e);
+            let seg = e.mem.alloc(0x44);
+            let start = e.mem.alloc(0x18);
+            let end = e.mem.alloc(0x18);
+            point_at(e, start, [ONE, TWO, HALF]);
+            point_at(e, start + 0xc, [FOUR, 0, 0]);
+            point_at(e, end, [EIGHT, FOUR, ONE]);
+            point_at(e, end + 0xc, [0, TWO, HALF]);
+            vec![seg, start, end]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn sol_first_current_node() {
+    Diff::new(entry!(
+        0x006e_8480,
+        solution::first_current_node(Ptr<_>) -> Ptr<_>
+    ))
+    .common()
+    .translation_calls_plainly(&[0x006e_8fc0, 0x006e_8f80])
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        stand_ins(e);
+        sol_globals(e);
+        sol_stubs(e);
+        let (cpts, ctan) = sol_cpts();
+        let (cpts, ctan) = if case.word(0) == 0 {
+            (vec![], vec![])
+        } else {
+            (cpts, ctan)
+        };
+        vec![sol_solution(e, &[[ONE, TWO, HALF]], 0, &cpts, 0, &ctan)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn sol_length_up_to() {
+    Diff::new(entry!(
+        0x006e_84b0,
+        solution::length_up_to(Ptr<_>, f32) -> f32
+    ))
+    .common()
+    .by(sol_crt)
+    .max_calls(100_000)
+    .translation_calls_plainly(&[
+        0x006e_78d0,
+        0x006e_7970,
+        0x006e_8f80,
+        0x006e_7e10,
+        0x006e_7bd0,
+        0x006e_7d10,
+        0x006e_8450,
+        0x006e_9af0,
+        0x006e_7c40,
+        0x006e_9000,
+        0x004019d0,
+        0x006e7b60,
+    ])
+    .inputs(&[Input::Of(&[
+        0x0000_0000, // 0.0
+        0x3f00_0000, // 0.5
+        0x3f80_0000, // 1.0
+        0x4020_0000, // 2.5
+        0x40a0_0000, // 5.0
+    ])])
+    .max_cases(32)
+    .setup(|e, case| {
+        sol_stand_ins(e);
+        sol_globals(e);
+        sol_stubs(e);
+        let (cpts, ctan) = sol_cpts();
+        let sol = sol_solution(e, &[[ONE, TWO, HALF]], 0, &cpts, 0, &ctan);
+        vec![sol, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn sol_segment_at_fraction() {
+    Diff::new(entry!(
+        0x006e_8680,
+        solution::segment_at_fraction(Ptr<_>, f32, f32, Ptr) -> f32
+    ))
+    .common()
+    .translation_calls_plainly(&[0x006e_7990, 0x006e_7970, 0x006e_8f80, 0x004019d0])
+    .inputs(&[
+        Input::Of(&[
+            0x0000_0000, // 0.0
+            0x3f00_0000, // 0.5
+            0x3f80_0000, // 1.0
+            0x4000_0000, // 2.0
+            0xbf80_0000, // -1.0
+        ]),
+        Input::Of(&[0x0000_0000, 0x4120_0000, 0x4220_0000]), // 0.0, 10.0, 40.0
+    ])
+    .max_cases(32)
+    .setup(|e, case| {
+        stand_ins(e);
+        sol_globals(e);
+        sol_stubs(e);
+        let (cpts, ctan) = sol_cpts();
+        let sol = sol_solution(e, &[[ONE, TWO, HALF]], 0, &cpts, 0, &ctan);
+        let out_index = e.mem.alloc(4);
+        vec![sol, case.word(0), case.word(1), out_index]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn sol_point_along() {
+    Diff::new(entry!(
+        0x006e_8790,
+        solution::point_along(Ptr<_>, Ptr, f32, f32) -> Ptr
+    ))
+    .common()
+    .by(sol_crt)
+    .max_calls(100_000)
+    .translation_calls_plainly(&[
+        0x006e_7970,
+        0x006e_8f80,
+        0x006e_7e10,
+        0x006e_7bd0,
+        0x006e_7d10,
+        0x006e_7b60,
+        0x006e_8450,
+        0x006e_9af0,
+        0x006e_9830,
+        0x006e_7c40,
+        0x006e_9000,
+        0x004019d0,
+    ])
+    .inputs(&[
+        Input::Of(&[
+            0x0000_0000, // 0.0
+            0x3f00_0000, // 0.5
+            0x3fc0_0000, // 1.5
+            0x4020_0000, // 2.5
+            0x40a0_0000, // 5.0
+        ]),
+        Input::Of(&[0x0000_0000, 0x3f80_0000, 0x4120_0000]), // 0.0, 1.0, 10.0
+    ])
+    .max_cases(48)
+    .setup(|e, case| {
+        sol_stand_ins(e);
+        sol_globals(e);
+        sol_stubs(e);
+        let (cpts, ctan) = sol_cpts();
+        let sol = sol_solution(e, &[[ONE, TWO, HALF]], 0, &cpts, 0, &ctan);
+        let out = e.mem.alloc(0xc);
+        vec![sol, out, case.word(0), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn sol_copy_to() {
+    Diff::new(entry!(0x006e_8ab0, solution::copy_to(Ptr<_>, Ptr<_>)))
+        .common()
+        .translation_calls_plainly(&[
+            0x006e_9410,
+            0x006e_90a0,
+            0x006e_8f40,
+            0x006e_9530,
+            0x006e_9470,
+            0x006e_9280,
+            0x006e_8f80,
+            0x006e_9570,
+        ])
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            stand_ins(e);
+            sol_globals(e);
+            sol_stubs(e);
+            let (cpts, ctan) = sol_cpts();
+            let this = sol_solution(e, &[[ONE, TWO, HALF], [FOUR, 0, EIGHT]], 2, &cpts, 1, &ctan);
+            // The destination starts empty, its arrays with a vtable and no buffer.
+            let other = e.mem.alloc(0x44);
+            let vt = vtable(e);
+            sol_set_array(e, vt, other + 8, 0, 0, 0);
+            sol_set_array(e, vt, other + 0x20, 0, 0, 0);
+            sol_set_array(e, vt, other + 0x30, 0, 0, 0);
+            vec![this, other]
+        })
+        .run()
+        .assert_same();
+}
+
+/// Stand-ins for the save/load buffer callees of `save_game`/`load_game`.
+fn sol_save_stubs(e: &mut Engine) {
+    // `BGSSaveGameBuffer::SaveBytes(buffer, data, size, flag)` and `SaveSizedValue`.
+    e.register(0x0086_5e50, |e, a| {
+        for (i, w) in a.iter().enumerate() {
+            log(e, 0x865e50 + i as u32, *w);
+        }
+        ret(0)
+    });
+    e.register(0x0086_5f60, |e, a| {
+        log(e, 0x865f60, a[1]);
+        ret(0)
+    });
+    // `SaveFormID` (the save family is off here, so this stand-in serves both runs).
+    e.register(0x0086_5db0, |e, a| {
+        log(e, 0x865db0, a[1]);
+        ret(0)
+    });
+    // The virtual node's save, the info array's constructor and destructor, the info's save.
+    e.register(0x006f_50b0, |e, a| {
+        log(e, 0x6f50b0, a[0]);
+        log(e, 0x6f50b0 + 1, a[1]);
+        ret(0)
+    });
+    e.register(0x006e_3850, |e, a| {
+        log(e, 0x6e3850, a[0]);
+        let data = e.mem.alloc(0x30);
+        let vt = vtable(e);
+        sol_set_array(e, vt, a[0], data, 1, 1);
+        ret(a[0])
+    });
+    e.register(0x006e_38b0, |e, a| {
+        log(e, 0x6e38b0, a[0]);
+        ret(0)
+    });
+    e.register(0x006d_c890, |e, a| {
+        log(e, 0x6dc890, a[0]);
+        log(e, 0x6dc890 + 1, a[1]);
+        ret(0)
+    });
+    // `LoadBytes`, `LoadSizedValue` (always 2), `LoadFormID`, the info array's `SetSize`, the
+    // pointer array's `SetSize` and the info's load.
+    e.register(0x0086_4980, |e, a| {
+        for (i, w) in a.iter().enumerate() {
+            log(e, 0x864980 + i as u32, *w);
+        }
+        ret(0)
+    });
+    e.register(0x0086_4a60, |e, a| {
+        log(e, 0x864a60, a[0]);
+        ret(2)
+    });
+    // `load_23b0`'s `LoadFormID` (0x008648a0): called with the buffer only, the id comes
+    // back in `eax`.
+    e.register(0x0086_48a0, |e, a| {
+        log(e, 0x8648a0, a[0]);
+        ret(0x3000)
+    });
+    // `load_game`'s `LoadFormID` (0x008648e0): writes the id into the slot.
+    e.register(0x0086_48e0, |e, a| {
+        log(e, 0x8648e0, a[0]);
+        e.mem.set_u32(a[1], 0x3000);
+        ret(0)
+    });
+    // `save_2350`'s `SaveFormID` (0x00865df0): the save family is off here, so this stand-in
+    // serves both runs.
+    e.register(0x0086_5df0, |e, a| {
+        log(e, 0x865df0, a[1]);
+        ret(0)
+    });
+    e.register(0x006e_3ad0, |e, a| {
+        log(e, 0x6e3ad0, a[1]);
+        if e.mem.u32(a[0] + 4) == 0 {
+            let data = e.mem.alloc(0x40);
+            e.mem.set_u32(a[0] + 4, data);
+        }
+        e.mem.set_u32(a[0] + 8, a[1]);
+        e.mem.set_u32(a[0] + 0xc, a[1]);
+        ret(0)
+    });
+    e.register(0x006f_2290, |e, a| {
+        log(e, 0x6f2290, a[1]);
+        if e.mem.u32(a[0] + 4) == 0 {
+            let data = e.mem.alloc(4 * a[1].max(1));
+            e.mem.set_u32(a[0] + 4, data);
+        }
+        e.mem.set_u32(a[0] + 8, a[1]);
+        e.mem.set_u32(a[0] + 0xc, a[1]);
+        ret(0)
+    });
+    e.register(0x006f_5100, |e, a| {
+        log(e, 0x6f5100, a[0]);
+        log(e, 0x6f5100 + 1, a[1]);
+        ret(0)
+    });
+    e.register(0x006d_c910, |e, a| {
+        log(e, 0x6dc910, a[0]);
+        log(e, 0x6dc910 + 1, a[1]);
+        ret(0)
+    });
+    // The buffer's first virtual function (the version byte: 0x12 reads the door ids, 0 does
+    // not) and the location vtable's slot 4.
+    e.register(VT_FN, |e, a| {
+        log(e, 0xff2000, a[0]);
+        ret(0)
+    });
+    e.register(VT_FN + 0x44, |e, a| {
+        log(e, 0xff2044, a[0]);
+        ret(0x12)
+    });
+    e.register(VT_FN + 0x40, |e, a| {
+        log(e, 0xff2040, a[0]);
+        ret(0)
+    });
+}
+
+#[test]
+fn sol_save_game() {
+    Diff::new(entry!(0x006e_8b10, solution::save_game(Ptr<_>, Ptr)))
+        .common()
+        // The save family stays off: `SaveFormID` `00865db0` goes by address, stubbed.
+        .goes_by_address(&[0x0086_5db0])
+        .translation_calls_plainly(&[0x006e_8f60, 0x006e_8f40, 0x006e_8fa0, 0x006e_8f80])
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            stand_ins(e);
+            sol_globals(e);
+            sol_stubs(e);
+            sol_save_stubs(e);
+            let (cpts, ctan) = sol_cpts();
+            let sol = sol_solution(e, &[[ONE, TWO, HALF], [FOUR, 0, EIGHT]], 2, &cpts, 1, &ctan);
+            let buffer = e.mem.alloc(0x40);
+            let vt = vtable(e);
+            e.mem.set_u32(buffer, vt);
+            vec![sol, buffer]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn sol_load_game() {
+    Diff::new(entry!(0x006e_8d50, solution::load_game(Ptr<_>, Ptr)))
+        .common()
+        .translation_calls_plainly(&[
+            0x006e_90a0,
+            0x006e_8f60,
+            0x006e_8f40,
+            0x006e_9280,
+            0x006e_8fa0,
+            0x006e_8f80,
+        ])
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, case| {
+            stand_ins(e);
+            sol_globals(e);
+            sol_stubs(e);
+            sol_save_stubs(e);
+            let (_, ctan) = sol_cpts();
+            let sol = sol_solution(e, &[], 0, &[], 0, &ctan);
+            // The arrays start empty with no buffer.
+            let vt = vtable(e);
+            sol_set_array(e, vt, sol + 8, 0, 0, 0);
+            sol_set_array(e, vt, sol + 0x20, 0, 0, 0);
+            sol_set_array(e, vt, sol + 0x30, 0, 0, 0);
+            // The buffer's version byte: slot 0 answers 0x12 (door ids read) or 0 (skipped).
+            let buffer = e.mem.alloc(0x40);
+            let bvt = vtable(e);
+            e.mem.set_u32(
+                bvt,
+                if case.word(0) == 0 {
+                    VT_FN + 0x44
+                } else {
+                    VT_FN
+                },
+            );
+            e.mem.set_u32(buffer, bvt);
+            vec![sol, buffer]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn sol_virtual_element() {
+    Diff::new(entry!(
+        0x006e_8f40,
+        solution::virtual_element(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .common()
+    .inputs(&[Input::Of(&[0, 1, 2, 3, u32::MAX])])
+    .setup(|e, case| {
+        stand_ins(e);
+        let data = e.mem.alloc(0x90);
+        e.mem.set_u32(data, 0x1111);
+        vec![array(e, data, 3, 3), case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn sol_virtual_element_at() {
+    Diff::new(entry!(
+        0x006e_8f60,
+        solution::virtual_element_at(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .common()
+    .translation_calls_plainly(&[0x006e_8f40])
+    .inputs(&[Input::Of(&[0, 1, 2, 3, u32::MAX])])
+    .setup(|e, case| {
+        stand_ins(e);
+        let data = e.mem.alloc(0x90);
+        vec![array(e, data, 3, 3), case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn sol_current_element() {
+    Diff::new(entry!(
+        0x006e_8f80,
+        solution::current_element(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .common()
+    .inputs(&[Input::Of(&[0, 1, 2, 3, u32::MAX])])
+    .setup(|e, case| {
+        stand_ins(e);
+        let data = e.mem.alloc(0xb4);
+        vec![array(e, data, 3, 3), case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn sol_current_element_at() {
+    Diff::new(entry!(
+        0x006e_8fa0,
+        solution::current_element_at(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .common()
+    .translation_calls_plainly(&[0x006e_8f80])
+    .inputs(&[Input::Of(&[0, 1, 2, 3, u32::MAX])])
+    .setup(|e, case| {
+        stand_ins(e);
+        let data = e.mem.alloc(0xb4);
+        vec![array(e, data, 3, 3), case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn sol_current_first() {
+    Diff::new(entry!(
+        0x006e_8fc0,
+        solution::current_first(Ptr<_>) -> Ptr<_>
+    ))
+    .common()
+    .translation_calls_plainly(&[0x006e_8f80])
+    .inputs(&[Input::Of(&[0])])
+    .setup(|e, _| {
+        stand_ins(e);
+        let data = e.mem.alloc(0xb4);
+        vec![array(e, data, 3, 3)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn sol_current_last() {
+    Diff::new(entry!(
+        0x006e_8fe0,
+        solution::current_last(Ptr<_>) -> Ptr<_>
+    ))
+    .common()
+    .translation_calls_plainly(&[0x006e_8f80])
+    .inputs(&[Input::Of(&[0, 1, 5])])
+    .setup(|e, case| {
+        stand_ins(e);
+        let data = e.mem.alloc(0xb4);
+        vec![array(e, data, case.word(0), 3)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn sol_curve_sum() {
+    Diff::new(entry!(
+        0x006e_9000,
+        solution::curve_sum(Ptr<_>, Ptr, Ptr, Ptr, Ptr) -> f32
+    ))
+    .common()
+    .inputs(&[
+        Input::F32Swept(ONE),
+        Input::F32Swept(TWO),
+        Input::F32Swept(HALF),
+        Input::F32Swept(MINUS_ONE),
+        Input::F32Swept(FOUR),
+        Input::F32Swept(EIGHT),
+        Input::F32Swept(TEN),
+        Input::F32Swept(0x3eaa_aaab),
+    ])
+    .float_sweep(FLOAT_SWEEP)
+    .max_cases(256)
+    .setup(|e, case| {
+        stand_ins(e);
+        let seg = e.mem.alloc(0x44);
+        for i in 0..4 {
+            e.mem.set_u32(seg + 4 * i as u32, bits(case, i));
+        }
+        let mut values = [0u32; 4];
+        for (i, v) in values.iter_mut().enumerate() {
+            *v = e.mem.alloc(4);
+            e.mem.set_u32(*v, bits(case, 4 + i));
+        }
+        vec![seg, values[0], values[2], values[1], values[3]]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn sol_virtual_array_new() {
+    Diff::new(entry!(
+        0x006e_9050,
+        solution::virtual_array_new(Ptr<_>) -> Ptr<_>
+    ))
+    .common()
+    .translation_calls_plainly(&[0x006e_9670])
+    .inputs(&[Input::Of(&[0])])
+    .setup(|e, _| {
+        stand_ins(e);
+        vec![e.mem.alloc(0x10)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn sol_virtual_array_dtor() {
+    Diff::new(entry!(0x006e_9080, solution::virtual_array_dtor(Ptr<_>)))
+        .common()
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            stand_ins(e);
+            sol_stubs(e);
+            vec![sol_array(e, 2, 4, true)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn sol_virtual_set_size() {
+    Diff::new(entry!(
+        0x006e_90a0,
+        solution::virtual_set_size(Ptr<_>, u32, bool)
+    ))
+    .common()
+    .inputs(&[
+        Input::Of(&[0, 1, 2, 3, 5, 8]),
+        Input::Flag,
+        Input::Of(&[0, 1, 2]),
+    ])
+    .setup(|e, case| {
+        stand_ins(e);
+        sol_globals(e);
+        sol_stubs(e);
+        let a = match case.word(2) {
+            0 => sol_array(e, 2, 4, true),
+            1 => sol_array(e, 0, 0, false),
+            _ => sol_array(e, 3, 3, true),
+        };
+        vec![a, case.word(0), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn sol_virtual_allocate() {
+    Diff::new(entry!(
+        0x006e_91e0,
+        solution::virtual_allocate(Ptr<_>, u32) -> u32
+    ))
+    .common()
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 0x100])])
+    .setup(|e, case| {
+        stand_ins(e);
+        sol_stubs(e);
+        vec![e.mem.alloc(0x10), case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn sol_virtual_reallocate() {
+    Diff::new(entry!(
+        0x006e_9210,
+        solution::virtual_reallocate(Ptr<_>, u32, u32) -> u32
+    ))
+    .common()
+    .goes_by_address(&[0x0042_f5d0])
+    .inputs(&[Input::Of(&[0, 1, 2]), Input::Of(&[0, 1, 2, 0x100])])
+    .setup(|e, case| {
+        stand_ins(e);
+        sol_stubs(e);
+        e.register(0x0040_1020, |_, _| ret(0x4000));
+        let from = e.mem.alloc(0x40);
+        vec![e.mem.alloc(0x10), from, case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn sol_current_array_new() {
+    Diff::new(entry!(
+        0x006e_9230,
+        solution::current_array_new(Ptr<_>) -> Ptr<_>
+    ))
+    .common()
+    .translation_calls_plainly(&[0x006e_97a0])
+    .inputs(&[Input::Of(&[0])])
+    .setup(|e, _| {
+        stand_ins(e);
+        vec![e.mem.alloc(0x10)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn sol_current_array_dtor() {
+    Diff::new(entry!(0x006e_9260, solution::current_array_dtor(Ptr<_>)))
+        .common()
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            stand_ins(e);
+            sol_stubs(e);
+            vec![sol_array(e, 2, 4, true)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn sol_current_set_size() {
+    Diff::new(entry!(
+        0x006e_9280,
+        solution::current_set_size(Ptr<_>, u32, bool)
+    ))
+    .common()
+    .inputs(&[
+        Input::Of(&[0, 1, 2, 3, 5, 8]),
+        Input::Flag,
+        Input::Of(&[0, 1, 2]),
+    ])
+    .setup(|e, case| {
+        stand_ins(e);
+        sol_globals(e);
+        sol_stubs(e);
+        // The current-node reallocation `006a21c0` logs its words.
+        e.register(0x006a_21c0, |e, a| {
+            log(e, 0x6a21c0, a[1]);
+            log(e, 0x6a21c0 + 1, a[2]);
+            ret(0)
+        });
+        let a = match case.word(2) {
+            0 => sol_array(e, 2, 4, true),
+            1 => sol_array(e, 0, 0, false),
+            _ => sol_array(e, 3, 3, true),
+        };
+        vec![a, case.word(0), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn sol_current_allocate() {
+    Diff::new(entry!(
+        0x006e_93c0,
+        solution::current_allocate(Ptr<_>, u32) -> u32
+    ))
+    .common()
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 0x100])])
+    .setup(|e, case| {
+        stand_ins(e);
+        sol_stubs(e);
+        vec![e.mem.alloc(0x10), case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn sol_current_reallocate() {
+    Diff::new(entry!(
+        0x006e_93f0,
+        solution::current_reallocate(Ptr<_>, u32, u32) -> u32
+    ))
+    .common()
+    .goes_by_address(&[0x0042_f5d0])
+    .inputs(&[Input::Of(&[0, 1, 2]), Input::Of(&[0, 1, 2, 0x100])])
+    .setup(|e, case| {
+        stand_ins(e);
+        sol_stubs(e);
+        e.register(0x0040_1020, |_, _| ret(0x4000));
+        let from = e.mem.alloc(0x40);
+        vec![e.mem.alloc(0x10), from, case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn sol_copy_virtual_array() {
+    Diff::new(entry!(
+        0x006e_9410,
+        solution::copy_virtual_array(Ptr<_>, Ptr<_>)
+    ))
+    .common()
+    .translation_calls_plainly(&[0x006e_90a0, 0x006e_8f40, 0x006e_9530])
+    .inputs(&[Input::Of(&[0])])
+    .setup(|e, _| {
+        stand_ins(e);
+        sol_globals(e);
+        sol_stubs(e);
+        let data = e.mem.alloc(0x60);
+        for i in 0..2u32 {
+            let n = data + 0x30 * i;
+            e.mem.set_u32(n, 4 + i);
+            point_at(e, n + 8, [ONE, TWO, HALF]);
+            e.mem.set_u32(n + 0x2c, 0x1000 + i);
+        }
+        let this = array(e, data, 2, 2);
+        let other = sol_array(e, 0, 0, false);
+        vec![this, other]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn sol_copy_current_array() {
+    Diff::new(entry!(
+        0x006e_9470,
+        solution::copy_current_array(Ptr<_>, Ptr<_>)
+    ))
+    .common()
+    .translation_calls_plainly(&[0x006e_9280, 0x006e_8f80, 0x006e_9570])
+    .inputs(&[Input::Of(&[0])])
+    .setup(|e, _| {
+        stand_ins(e);
+        sol_globals(e);
+        sol_stubs(e);
+        let data = e.mem.alloc(0x78);
+        for i in 0..2u32 {
+            let n = data + 0x3c * i;
+            e.mem.set_u32(n, 8 + i);
+            point_at(e, n + 8, [FOUR, TWO, HALF]);
+            point_at(e, n + 0x2c, [ONE, 0, 0]);
+            e.mem.set_u32(n + 0x38, 0x2000 + i);
+        }
+        let this = array(e, data, 2, 2);
+        let other = sol_array(e, 0, 0, false);
+        vec![this, other]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn sol_virtual_array_scalar_delete() {
+    Diff::new(entry!(
+        0x006e_94d0,
+        solution::virtual_array_scalar_delete(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .common()
+    .translation_calls_plainly(&[0x006e_9080])
+    .inputs(&[Input::Of(&[0, 1, 2, 3, u32::MAX])])
+    .setup(|e, case| {
+        stand_ins(e);
+        sol_stubs(e);
+        vec![sol_array(e, 2, 4, true), case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn sol_current_array_scalar_delete() {
+    Diff::new(entry!(
+        0x006e_9500,
+        solution::current_array_scalar_delete(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .common()
+    .translation_calls_plainly(&[0x006e_9260])
+    .inputs(&[Input::Of(&[0, 1, 2, 3, u32::MAX])])
+    .setup(|e, case| {
+        stand_ins(e);
+        sol_stubs(e);
+        vec![sol_array(e, 2, 4, true), case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn sol_virtual_node_assign() {
+    Diff::new(entry!(
+        0x006e_9530,
+        solution::virtual_node_assign(Ptr<_>, Ptr<_>) -> Ptr<_>
+    ))
+    .common()
+    .inputs(&[Input::Of(&[0])])
+    .setup(|e, _| {
+        stand_ins(e);
+        let this = e.mem.alloc(0x30);
+        let other = e.mem.alloc(0x30);
+        e.mem.set_u32(other, 7);
+        point_at(e, other + 8, [ONE, TWO, HALF]);
+        e.mem.set_u32(other + 0x10, 0x555);
+        e.mem.set_u32(other + 0x2c, 0x1234);
+        vec![this, other]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn sol_current_node_assign() {
+    Diff::new(entry!(
+        0x006e_9570,
+        solution::current_node_assign(Ptr<_>, Ptr<_>) -> Ptr<_>
+    ))
+    .common()
+    .inputs(&[Input::Of(&[0])])
+    .setup(|e, _| {
+        stand_ins(e);
+        let this = e.mem.alloc(0x3c);
+        let other = e.mem.alloc(0x3c);
+        e.mem.set_u32(other, 9);
+        point_at(e, other + 8, [FOUR, TWO, HALF]);
+        e.mem.set_u32(other + 0x10, 0x777);
+        point_at(e, other + 0x2c, [EIGHT, 0, ONE]);
+        e.mem.set_u32(other + 0x38, 0x4321);
+        vec![this, other]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn sol_virtual_array_init() {
+    Diff::new(entry!(
+        0x006e_9670,
+        solution::virtual_array_init(Ptr<_>, u32, u32)
+    ))
+    .common()
+    .inputs(&[Input::Of(&[0, 1, 2, 4]), Input::Of(&[0, 1, 2, 4])])
+    .setup(|e, case| {
+        stand_ins(e);
+        sol_globals(e);
+        sol_stubs(e);
+        let a = e.mem.alloc(0x10);
+        let vt = vtable(e);
+        e.mem.set_u32(a, vt);
+        vec![a, case.word(0), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn sol_current_array_init() {
+    Diff::new(entry!(
+        0x006e_97a0,
+        solution::current_array_init(Ptr<_>, u32, u32)
+    ))
+    .common()
+    .inputs(&[Input::Of(&[0, 1, 2, 4]), Input::Of(&[0, 1, 2, 4])])
+    .setup(|e, case| {
+        stand_ins(e);
+        sol_globals(e);
+        sol_stubs(e);
+        let a = e.mem.alloc(0x10);
+        let vt = vtable(e);
+        e.mem.set_u32(a, vt);
+        vec![a, case.word(0), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn sol_find_on_curve() {
+    Diff::new(entry!(
+        0x006e_9830,
+        solution::find_on_curve(Ptr<_>, f32, f32, bool, Ptr, Ptr, f32) -> bool
+    ))
+    .common()
+    .translation_calls_plainly(&[0x006e_7c40, 0x006e_9000, 0x004019d0])
+    .max_calls(20_000)
+    .inputs(&[
+        Input::Of(&[0x0000_0000, 0x3f00_0000, 0x3f80_0000]), // 0.0, 0.5, 1.0
+        Input::Of(&[0x3f00_0000, 0x4120_0000]),              // 0.5, 10
+        Input::Flag,
+        Input::Of(&[0x3f00_0000, 0x4120_0000]), // 0.5, 10 (a zero tolerance never converges)
+    ])
+    .max_cases(12)
+    .setup(|e, case| {
+        stand_ins(e);
+        sol_globals(e);
+        sol_stubs(e);
+        let seg = sol_segment(
+            e,
+            [ONE, 0, 0, 0],
+            ([ONE, 0, 0], [ONE, 0, 0]),
+            ([0x4120_0000, 0, 0], [0, ONE, 0]), // end position 10 in x
+        );
+        let out_parameter = e.mem.alloc(4);
+        let out_point = e.mem.alloc(0xc);
+        vec![
+            seg,
+            case.word(0),
+            case.word(1),
+            case.word(2),
+            out_parameter,
+            out_point,
+            case.word(3),
+        ]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn sol_curve_length() {
+    Diff::new(entry!(
+        0x006e_9af0,
+        solution::curve_length(Ptr<_>, f32, f32, u32) -> f32
+    ))
+    .common()
+    .translation_calls_plainly(&[0x006e_7c40, 0x006e_9000, 0x004019d0])
+    .max_calls(100_000)
+    .inputs(&[
+        Input::F32Swept(0x0000_0000),
+        Input::F32Swept(0x3f80_0000),
+        Input::Of(&[0, 1, 2, 3, 5]),
+    ])
+    .float_sweep(FLOAT_SWEEP)
+    .max_cases(64)
+    .setup(|e, case| {
+        stand_ins(e);
+        sol_globals(e);
+        sol_stubs(e);
+        let seg = sol_segment(
+            e,
+            [ONE, 0, 0, 0],
+            ([0x0000_0000, 0, 0], [ONE, 0, 0]),
+            ([0x4120_0000, 0, 0], [0, ONE, 0]), // end position 10 in x
+        );
+        vec![seg, bits(case, 0), bits(case, 1), case.word(2)]
+    })
+    .run()
+    .assert_same();
 }
