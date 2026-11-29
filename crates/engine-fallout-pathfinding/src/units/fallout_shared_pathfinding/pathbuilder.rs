@@ -1014,7 +1014,10 @@ pub fn fn_006ca0e0(e: &mut Engine, this: Ptr<PathBuilder>, segment_word: u32, in
         e.call(SOLUTION_RESET, &[sol]);
         e.mem.set_i32(f.at(-0x10), -1);
         e.mem.set_i32(f.at(-0x14), -1);
-        if !fn_006c9fc0(e, this, index, f.at(-0x10), f.at(-0x14)) {
+        if !e
+            .call(0x006c_9fc0, &args![this, index, f.at(-0x10), f.at(-0x14)])
+            .bool()
+        {
             return true;
         }
         let solution_ptr = Ptr::<PathingSolution>::new(sol);
@@ -2335,7 +2338,7 @@ pub fn fn_006cc5e0(
                 break;
             }
             let tries_now = e.mem.i32(tries);
-            if attempt == tries_now.wrapping_sub(1) && fn_006cd1d0(e, req) {
+            if attempt == tries_now.wrapping_sub(1) && e.call(0x006c_d1d0, &args![req]).bool() {
                 incomplete = true;
                 e.call(0x006c_9fa0, &args![sol, 1u8]);
                 let mut index = 0u32;

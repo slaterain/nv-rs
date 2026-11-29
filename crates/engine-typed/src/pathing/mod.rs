@@ -47,6 +47,7 @@ pub mod avoid_node;
 pub mod cover_request;
 pub mod builder_accessors;
 pub mod builder_nodes;
+pub mod builder_run;
 pub mod layout;
 pub mod location;
 pub mod los;
@@ -567,5 +568,10 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006c_a0c0, builder_nodes::virtual_node_is_door(u32) -> bool),
         entry!(0x006c_a4c0, builder_nodes::request_first_tangent_uses_heading(Ptr) -> bool),
         entry!(0x006c_a4e0, builder_nodes::request_initial_path_heading(Ptr) -> f32),
+        // The builder's virtual-node run finder and flag accessors.
+        entry!(0x006c_9fc0, builder_run::find_virtual_node_run(Ptr, i32, u32, u32) -> bool),
+        entry!(0x006c_a830, builder_run::virtual_node_has_navmesh(u32) -> bool),
+        entry!(0x006c_aa20, builder_run::request_byte_0xa1(u32) -> bool),
+        entry!(0x006c_d1d0, builder_run::request_byte_0xa3(u32) -> bool),
     ]
 }
