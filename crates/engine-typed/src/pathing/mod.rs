@@ -77,6 +77,7 @@ pub mod request;
 pub mod pov_search;
 pub mod pov_arrays;
 pub mod pov_search_misc;
+pub mod queue;
 pub mod search;
 pub mod smoother_pov;
 pub mod search_variants;
@@ -363,6 +364,8 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006e_43c0, cover_request::set_sort_distance_from_target(Ptr<PathingRequestCover>, u8)),
         entry!(0x006e_43e0, cover_request::set_hide_cover(Ptr<PathingRequestCover>, u8)),
         entry!(0x006e_4400, cover_request::set_projection_vector(Ptr<PathingRequestCover>, u32)),
+        entry!(0x006e_cb40, queue::linked_queue_new(Ptr<queue::LinkedQueue>) -> Ptr<queue::LinkedQueue>),
+        entry!(0x006e_cb70, queue::static_queue_new(Ptr<queue::StaticQueue>) -> Ptr<queue::StaticQueue>),
         // Pathing locations.
         entry!(0x0044_1110, location::world_space(Ptr<PathingLocation>) -> u32),
         entry!(0x006a_9520, location::is_valid(Ptr<PathingLocation>) -> bool),
