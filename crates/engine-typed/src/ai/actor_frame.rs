@@ -471,7 +471,9 @@ pub fn actor_value_float(e: &mut Engine, this: Ptr, index: u32) -> f64 {
 /// `HighProcess::GetActorValue` (Xbox PDB; `thiscall(process, base, index, actor)`, `RET 0xc`):
 /// its slot 0x39c's answer with the three words, stored as a float, rounded down (`00404040`: the
 /// float less its truncation compared with 0.0, one less when below, stored as a float again) and
-/// truncated (`_ftol2`), both in place.
+/// truncated (`_ftol2`). With SSE2 (the C runtime's `__sse2_available`, set on every machine the
+/// game runs on) both are in place, `_ftol2` being `_ftol2_sse`'s `CVTTSD2SI`; without, the floor
+/// goes by address and the truncation is the CRT family's `_ftol2` (its x87 body).
 #[allow(clippy::neg_cmp_op_on_partial_ord)] // NaN-aware as the exe: below or unordered.
 pub fn high_process_actor_value(
     e: &mut Engine,
@@ -483,6 +485,15 @@ pub fn high_process_actor_value(
     let value = e
         .vcall(this.addr(), 0x39c, &args![base, index, actor])
         .f32();
+    if e.mem.u32(SSE2_AVAILABLE) == 0 {
+        let floor = e.call(0x0040_4040, &args![value]).f64();
+        let whole = typed_call!(
+            crate::crt::FAMILY,
+            0x00ec_62c0,
+            crate::crt::math::ftol2_sse(e, floor)
+        );
+        return crate::crt::low_word(whole) as i32;
+    }
     // `00404040`: `00404090` truncates (`_ftol2`) and loads it back (`FILD`), stored as a float;
     // `value - truncated` (a float operation on two floats) below 0.0 or unordered (`TEST AH, 1`:
     // C0) takes one off (rounded once to a float at either precision).
@@ -495,6 +506,9 @@ pub fn high_process_actor_value(
     };
     fistp_chop(f64::from(floor))
 }
+
+/// The C runtime's `__sse2_available` (`_ftol2` takes its SSE2 path when it is set).
+const SSE2_AVAILABLE: u32 = 0x0127_0a6c;
 
 /// An integer stored as a float (`FILD`, `FSTP dword`: rounded to the nearest float).
 fn f32_of(value: i32) -> f32 {

@@ -31,6 +31,8 @@ const FRAME_TIME: u32 = 0x011f_6394 + 0xc;
 const VATS_MODE: u32 = 0x011f_2250 + 8;
 const VATS_TARGET: u32 = 0x011f_21cc;
 const DEFAULT_DAY: u32 = 0x0101_8f8c;
+/// The C runtime's `__sse2_available`.
+const SSE2_AVAILABLE: u32 = 0x0127_0a6c;
 /// The world's seeds.
 const SEEDS: [u32; 128] = seeds();
 
@@ -160,6 +162,8 @@ fn stand_ins(e: &mut Engine) {
     e.mem.set_u64(0x0101_2060, 0);
     e.mem.set_u64(0x0101_2070, 1.0f64.to_bits());
     e.mem.set_u64(0x0101_7b70, 1000.0f64.to_bits());
+    // The C runtime has SSE2, as on every machine the game runs on (`_ftol2`'s SSE2 path).
+    e.mem.set_u32(SSE2_AVAILABLE, 1);
     macro_rules! slots {
         ($($s:literal)*) => { $( e.register(VT_FN + $s, slot::<$s>); )* };
     }
@@ -520,6 +524,8 @@ const IN_PLACE: &[u32] = &[
     0x008d_83e0,
     0x0087_d770,
     0x0090_76a0,
+    0x0096_11e0,
+    0x0052_6ac0,
     0x008d_8920,
     0x008d_8940,
     0x0087_d7d0,
@@ -536,6 +542,7 @@ const BY_ADDRESS: &[u32] = &[
     0x0041_d7b0,
     0x0067_8610,
     0x0045_11e0,
+    0x00ec_62c0,
 ];
 
 /// The common part of every test here, and of those whose bodies make calls the typed side does in
@@ -648,6 +655,21 @@ fn actor_frame_actor_values() {
     .inputs(&[Input::Of(&SEEDS), Input::Of(&ACTOR_VALUES)])
     .setup(|e, case| {
         let w = world(e, case.word(0), false);
+        answer(e, w.process, 0x39c, case.word(1));
+        vec![w.process, 0x0bad_ba5e, 3, w.actor]
+    })
+    .run()
+    .assert_same();
+    // Without SSE2: the floor and the truncation by address on both sides (`_ftol2`'s x87 body).
+    Diff::new(entry!(
+        0x0090_02b0,
+        actor_frame::high_process_actor_value(Ptr<_>, u32, u32, u32) -> i32
+    ))
+    .common()
+    .inputs(&[Input::Of(&SEEDS[..8]), Input::Of(&ACTOR_VALUES)])
+    .setup(|e, case| {
+        let w = world(e, case.word(0), false);
+        e.mem.set_u32(SSE2_AVAILABLE, 0);
         answer(e, w.process, 0x39c, case.word(1));
         vec![w.process, 0x0bad_ba5e, 3, w.actor]
     })
