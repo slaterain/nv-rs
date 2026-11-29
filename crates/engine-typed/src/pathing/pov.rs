@@ -256,6 +256,18 @@ pub fn mesh_edge_copy(e: &mut Engine, this: Ptr<MeshEdge>, other: Ptr<MeshEdge>)
     this
 }
 
+/// `006240d0` (`thiscall`): run on both halves by [`queue_pair_new`].
+const HALF_CONSTRUCT: u32 = 0x0062_40d0;
+
+// Typed from 006bc8b0
+/// Runs `006240d0` on `this` and on `this + 0xc` (a queue-pair constructor; `thiscall`, plain
+/// `RET`); returns `this`.
+pub fn queue_pair_new(e: &mut Engine, this: Ptr) -> Ptr {
+    e.call(HALF_CONSTRUCT, &args![this]);
+    e.call(HALF_CONSTRUCT, &args![this.addr() + 0xc]);
+    this
+}
+
 // Typed from 0069a690
 /// A triangle reference's assignment (`thiscall(this, other)`): the mesh and triangle.
 pub fn triangle_ref_copy(

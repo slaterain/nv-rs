@@ -27,7 +27,8 @@ pub fn bs_tasklet_data_constructor(e: &mut Engine, this: Ptr) -> Ptr {
 /// +0xc to 1 and constructs the member at +0x10 (`0044dee0`). Returns `this`.
 pub fn bs_win32_tasklet_data_constructor(e: &mut Engine, this: Ptr) -> Ptr {
     let base = this.addr();
-    bs_tasklet_data_constructor(e, this);
+    // Called by address so a native `BSTaskletData` constructor registered at `006c78d0` runs.
+    e.call(0x006c_78d0, &args![this]);
     e.mem.set_u32(base, VTABLE_WIN32_TASKLET_DATA);
     e.mem.set_u32(base + 8, 0);
     e.mem.set_u8(base + 0xc, 1);

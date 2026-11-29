@@ -39,6 +39,21 @@ const CONSTRUCT_INDICES: u32 = 0x005e_f650;
 const COPY_BLOCK: u32 = 0x0042_f5d0;
 const ALLOCATE: u32 = 0x0040_1000;
 const FREE: u32 = 0x0040_1030;
+/// The triangle array's destructor body (`0069cd40`).
+const TRIANGLE_ARRAY_DESTRUCT: u32 = 0x0069_cd40;
+/// The pathing-location array's destructor body (`006abfc0`).
+const LOCATION_ARRAY_DESTRUCT: u32 = 0x006a_bfc0;
+/// `BSTaskletData`'s vtable (`0106c814`) and `BSWin32TaskletData`'s (`0106c800`).
+const TASKLET_DATA_VTABLE: u32 = 0x0106_c814;
+const WIN32_TASKLET_DATA_VTABLE: u32 = 0x0106_c800;
+/// The tasklet data's member constructor (`0044dee0`).
+const TASKLET_MEMBER_CTOR: u32 = 0x0044_dee0;
+/// The thread data (`00c85750`) and its heap's allocate (`005e0ad0`).
+const THREAD_DATA: u32 = 0x00c8_5750;
+const HEAP_ALLOCATE: u32 = 0x005e_0ad0;
+/// A cache object's vtable (`0106d4bc`) and its base constructor (`004968b0`).
+const CACHE_VTABLE: u32 = 0x0106_d4bc;
+const CACHE_BASE_CTOR: u32 = 0x0049_68b0;
 const ARRAY_CLEAR: u32 = 0x0084_54f0;
 const EDGE_ARRAY_INIT: u32 = 0x0069_ba70;
 const PLACEMENT_NEW: u32 = 0x006e_6da0;
@@ -531,6 +546,81 @@ pub fn at_5c(_e: &mut Engine, this: u32) -> u32 {
 /// The address of the request's part at +0x34 (`thiscall(request)`).
 pub fn at_34(_e: &mut Engine, this: Ptr) -> u32 {
     this.addr().wrapping_add(0x34)
+}
+
+// Typed from 0069d0c0
+/// `BSSimpleArray<NavMeshBounds::NavMeshBoundsTriangle,1024>`'s scalar deleting destructor
+/// (`thiscall(this, flags) -> this`): the destructor body `0069cd40`, then `operator delete`
+/// (`00401030`) on `this` when bit 0 of `flags` is set.
+pub fn bounds_triangle_array_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
+    e.call(TRIANGLE_ARRAY_DESTRUCT, &args![this]);
+    if flags & 1 != 0 {
+        e.call(FREE, &args![this]);
+    }
+    this
+}
+
+// Typed from 006abfe0
+/// `BSSimpleArray<PathingLocation,1024>`'s scalar deleting destructor (`thiscall(this, flags)
+/// -> this`): the destructor body `006abfc0`, then `operator delete` on `this` when bit 0 of
+/// `flags` is set.
+pub fn location_array_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
+    e.call(LOCATION_ARRAY_DESTRUCT, &args![this]);
+    if flags & 1 != 0 {
+        e.call(FREE, &args![this]);
+    }
+    this
+}
+
+// Typed from 006c78d0
+/// `BSTaskletData`'s constructor (`thiscall(this) -> this`): vtable `0106c814`, the flag byte at
+/// +4 cleared.
+pub fn tasklet_data_new(e: &mut Engine, this: Ptr) -> Ptr {
+    e.mem.set_u32(this.addr(), TASKLET_DATA_VTABLE);
+    e.mem.set_u8(this.addr() + 4, 0);
+    this
+}
+
+// Typed from 006c7850
+/// `BSWin32TaskletData`'s constructor (`thiscall(this) -> this`): the `BSTaskletData` base
+/// (`006c78d0`), vtable `0106c800`, the word at +8 cleared, the byte at +0xc set to 1, and the
+/// member at +0x10 constructed (`0044dee0`).
+pub fn win32_tasklet_data_new(e: &mut Engine, this: Ptr) -> Ptr {
+    let base = this.addr();
+    typed_call!(FAMILY, 0x006c_78d0, tasklet_data_new(e, this));
+    e.mem.set_u32(base, WIN32_TASKLET_DATA_VTABLE);
+    e.mem.set_u32(base + 8, 0);
+    e.mem.set_u8(base + 0xc, 1);
+    e.call(TASKLET_MEMBER_CTOR, &args![base + 0x10]);
+    this
+}
+
+// Typed from 006e7620
+/// An allocation from the thread's heap (`cdecl(size, extra)`): the thread data (`00c85750`),
+/// its heap (`006815c0`), then `005e0ad0(heap, size rounded up to 0x80, extra)`.
+pub fn thread_heap_alloc(e: &mut Engine, size: u32, extra: u32) -> u32 {
+    let thread_data = e.call(THREAD_DATA, &[]).u32();
+    let heap = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, thread_data));
+    e.call(
+        HEAP_ALLOCATE,
+        &args![heap, size.wrapping_add(0x7f) & 0xffff_ff80, extra],
+    )
+    .u32()
+}
+
+// Typed from 006e7650
+/// A cache object's constructor (`thiscall(this) -> this`): the base `004968b0`, vtable
+/// `0106d4bc`, the members at +8, +0x20 and +0x30 constructed (`006e9050`, `006e9230`, `00438660`),
+/// in that order, and the byte at +0x40 cleared.
+pub fn cache_new(e: &mut Engine, this: Ptr) -> Ptr {
+    let base = this.addr();
+    e.call(CACHE_BASE_CTOR, &args![this]);
+    e.mem.set_u32(base, CACHE_VTABLE);
+    e.call(0x006e_9050, &args![base + 8]);
+    e.call(0x006e_9230, &args![base + 0x20]);
+    e.call(0x0043_8660, &args![base + 0x30]);
+    e.mem.set_u8(base + 0x40, 0);
+    this
 }
 
 // Typed from 006b05d0

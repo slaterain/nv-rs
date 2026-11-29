@@ -2730,6 +2730,136 @@ fn at_34() {
         .assert_same();
 }
 
+/// The scalar deleting destructor runs the array's destructor body, then frees only with bit 0.
+#[test]
+fn bounds_triangle_array_delete() {
+    Diff::new(entry!(
+        0x0069_d0c0,
+        search::bounds_triangle_array_delete(Ptr, u32) -> Ptr
+    ))
+    .common()
+    .plain(0x0069_d0c0)
+    .inputs(&[Input::Word, Input::Of(&[0, 1, 2, 3, 0xffff_ffff])])
+    .setup(|e, case| {
+        stand_ins(e);
+        e.register(0x0069_cd40, |_, _| Ret::default());
+        e.register(0x0040_1030, |_, _| Ret::default());
+        vec![e.mem.alloc(0x10), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The pathing-location array's scalar deleting destructor: `006abfc0`, then free with bit 0.
+#[test]
+fn location_array_delete() {
+    Diff::new(entry!(
+        0x006a_bfe0,
+        search::location_array_delete(Ptr, u32) -> Ptr
+    ))
+    .common()
+    .plain(0x006a_bfe0)
+    .inputs(&[Input::Word, Input::Of(&[0, 1, 2, 3, 0xffff_ffff])])
+    .setup(|e, case| {
+        stand_ins(e);
+        e.register(0x006a_bfc0, |_, _| Ret::default());
+        e.register(0x0040_1030, |_, _| Ret::default());
+        vec![e.mem.alloc(0x10), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn tasklet_data_new() {
+    Diff::new(entry!(0x006c_78d0, search::tasklet_data_new(Ptr) -> Ptr))
+        .common()
+        .plain(0x006c_78d0)
+        .inputs(&[Input::Word])
+        .setup(|e, _| {
+            stand_ins(e);
+            let this = e.mem.alloc(8);
+            e.mem.set_u32(this + 4, 0xffff_ffff);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn win32_tasklet_data_new() {
+    Diff::new(entry!(0x006c_7850, search::win32_tasklet_data_new(Ptr) -> Ptr))
+        .common()
+        .plain(0x006c_7850)
+        .inputs(&[Input::Word])
+        .setup(|e, _| {
+            stand_ins(e);
+            e.register(0x0044_dee0, |_, _| Ret::default());
+            let this = e.mem.alloc(0x20);
+            for i in 0..8 {
+                e.mem.set_u32(this + i * 4, 0xffff_ffff);
+            }
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+/// The thread-heap allocate rounds the size up to 0x80 before `005e0ad0`.
+#[test]
+fn thread_heap_alloc() {
+    Diff::new(entry!(0x006e_7620, search::thread_heap_alloc(u32, u32) -> u32))
+        .common()
+        .plain(0x006e_7620)
+        .inputs(&[
+            Input::Of(&[0, 1, 0x7f, 0x80, 0x81, 0xffff_ff80, 0xffff_ffff]),
+            Input::Word,
+        ])
+        .setup(|e, case| {
+            stand_ins(e);
+            e.register(0x00c8_5750, |_, _| ret(0x4000));
+            e.register(0x005e_0ad0, |_, a| ret(0x9000u32.wrapping_add(a[1])));
+            vec![case.word(0), case.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn cache_new() {
+    Diff::new(entry!(0x006e_7650, search::cache_new(Ptr) -> Ptr))
+        .common()
+        .plain(0x006e_7650)
+        .inputs(&[Input::Word])
+        .setup(|e, _| {
+            stand_ins(e);
+            for callee in [0x0049_68b0, 0x006e_9050, 0x006e_9230, 0x0043_8660] {
+                e.register(callee, |_, _| Ret::default());
+            }
+            let this = e.mem.alloc(0x44);
+            e.mem.set_u8(this + 0x40, 9);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+/// `006240d0` runs on both halves of the pair.
+#[test]
+fn queue_pair_new() {
+    Diff::new(entry!(0x006b_c8b0, pov::queue_pair_new(Ptr) -> Ptr))
+        .common()
+        .plain(0x006b_c8b0)
+        .inputs(&[Input::Word])
+        .setup(|e, _| {
+            stand_ins(e);
+            e.register(0x0062_40d0, |_, _| Ret::default());
+            vec![e.mem.alloc(0x20)]
+        })
+        .run()
+        .assert_same();
+}
+
 #[test]
 fn byte_at_40() {
     Diff::new(entry!(0x006b_05d0, search::byte_at_40(Ptr) -> u8))
