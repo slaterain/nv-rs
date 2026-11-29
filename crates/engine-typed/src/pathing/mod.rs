@@ -87,6 +87,7 @@ pub mod ray_arrays;
 pub mod routing;
 pub mod ray_lookup;
 pub mod ray_query;
+pub mod ray_build;
 pub mod search;
 pub mod smoother_pov;
 pub mod search_variants;
@@ -246,6 +247,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006c_72f0, search::allocate_record(Ptr) -> Ptr),
         entry!(0x006c_7370, search::construct_record(Ptr) -> Ptr),
         entry!(0x006c_7390, search::construct_record_member(Ptr) -> Ptr),
+        entry!(0x006e_a350, ray_build::build_pending(Ptr) -> i32),
         entry!(0x006b_9710, search::sort_key(Ptr<SortNode>) -> f32),
         entry!(0x006b_9130, search::second_float(Ptr<SortNode>) -> f64),
         entry!(0x0069_ef80, search::request_radius(Ptr) -> f64),
