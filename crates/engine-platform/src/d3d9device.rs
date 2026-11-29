@@ -12063,6 +12063,8 @@ pub(crate) mod tests {
     /// every one of them checked, none different.
     #[test]
     fn a_section_takes_calls_at_the_device_entry_as_the_layer_does() {
+        let _watchdog = Watchdog::new(300);
+        entry_step("the generated calls");
         for seed in [3, 0x9e37_79b9_7f4a_7c15, 0x00c0_ffee] {
             let usual = entry_run(false, false, false, seed, 1500);
             let entry = entry_run(true, false, false, seed, 1500);
@@ -12108,6 +12110,7 @@ pub(crate) mod tests {
             assert!(usual.commands.len() > 10, "{}", usual.commands.len());
         }
         // Here, not in tests of their own: the entry's switches are the process's.
+        entry_step("a slot registered over");
         entry_leaves_a_slot_registered_over();
         let usual = entry_looks_again(false);
         let taken = entry_looks_again(true);
@@ -12117,6 +12120,7 @@ pub(crate) mod tests {
             "the commands differ through the changes"
         );
         assert!(taken.2 == usual.2, "the model differs through the changes");
+        entry_step("another thread's calls in a half");
         another_threads_calls_in_a_half();
     }
 
@@ -12308,6 +12312,50 @@ pub(crate) mod tests {
         assert!(!rt::device_lock_held(&w.e), "the device lock given back");
     }
 
+    /// Where the device entry's tests with other threads are ([`entry_step`]), for [`Watchdog`].
+    static ENTRY_STEP: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+    /// The device entry's test is at `step` now (named by [`Watchdog`] if it never ends).
+    fn entry_step(step: impl Into<String>) {
+        *ENTRY_STEP.lock().unwrap_or_else(|p| p.into_inner()) = step.into();
+    }
+
+    /// A test with other threads that cannot hang a run: unless dropped (the test ended, passed or
+    /// failed) within its limit, the process ends with a failure, naming the step it was at
+    /// ([`entry_step`]).
+    struct Watchdog(std::sync::Arc<std::sync::atomic::AtomicBool>);
+
+    impl Watchdog {
+        fn new(seconds: u64) -> Watchdog {
+            use std::sync::atomic::Ordering::SeqCst;
+            let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let seen = std::sync::Arc::clone(&done);
+            std::thread::spawn(move || {
+                let until = std::time::Instant::now() + std::time::Duration::from_secs(seconds);
+                while !seen.load(SeqCst) {
+                    if std::time::Instant::now() > until {
+                        let step = ENTRY_STEP.lock().unwrap_or_else(|p| p.into_inner()).clone();
+                        // Straight to the process's standard error: a test's captured output goes
+                        // with the process.
+                        let line = format!(
+                            "a device entry test still runs after {seconds} s, at: {step}\n"
+                        );
+                        let _ = std::io::Write::write_all(&mut std::io::stderr(), line.as_bytes());
+                        std::process::exit(101);
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                }
+            });
+            Watchdog(done)
+        }
+    }
+
+    impl Drop for Watchdog {
+        fn drop(&mut self) {
+            self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+
     /// The way one call inside a section went ([`entry_way`]).
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     enum Way {
@@ -12403,6 +12451,7 @@ pub(crate) mod tests {
         let taker = |e: &Engine| rt::device_taker_for_tests(e).expect("real threads");
         let wait = std::time::Duration::from_secs(5);
 
+        entry_step(format!("a waiting thread (entry on {on})"));
         // A thread waits for the device lock.
         let s = half(&mut w.e);
         go(
@@ -12429,6 +12478,7 @@ pub(crate) mod tests {
         assert!(!rt::device_lock_held(&w.e), "not held between calls");
         end(&mut w.e, s);
 
+        entry_step(format!("the kernel lock given back (entry on {on})"));
         // The kernel lock given back for pure work, as a wait does.
         let s = half(&mut w.e);
         go(&mut w.e, Usual, "the half's first call", &state(5));
@@ -12436,7 +12486,10 @@ pub(crate) mod tests {
         let taken_meanwhile = rt::without_kernel_lock(&w.e, || {
             let (got, other) = taker(&w.e);
             let got = got.recv_timeout(wait).is_ok();
-            other.join().expect("the other thread");
+            // Joined only once it had the lock (bounded): otherwise the test fails below.
+            if got {
+                other.join().expect("the other thread");
+            }
             got
         });
         assert!(
@@ -12449,6 +12502,7 @@ pub(crate) mod tests {
         go(&mut w.e, Direct, "straight in again", &state(8));
         end(&mut w.e, s);
 
+        entry_step(format!("the recorder (entry on {on})"));
         // The recorder.
         let s = half(&mut w.e);
         go(&mut w.e, Usual, "the half's first call", &state(9));
@@ -12467,6 +12521,7 @@ pub(crate) mod tests {
         );
         end(&mut w.e, s);
 
+        entry_step(format!("a Reset (entry on {on})"));
         // A `Reset`, then the scene and the bindings again.
         let present = w.e.mem.alloc(PRESENT_SIZE);
         for i in 0..PRESENT_SIZE / 4 {
@@ -12504,6 +12559,7 @@ pub(crate) mod tests {
         });
         end(&mut w.e, s);
 
+        entry_step(format!("the vtable moved (entry on {on})"));
         // The device's vtable moved to a copy, then one word of the copy replaced.
         let vtable = w.e.mem.u32(dev);
         let copy = w.e.mem.alloc(4 * 119);
@@ -12533,6 +12589,7 @@ pub(crate) mod tests {
         go(&mut w.e, Direct, "the table given back", &state(19));
         end(&mut w.e, s);
 
+        entry_step(format!("another thread's registration (entry on {on})"));
         // Another thread registers a function over SetRenderState's slot while this one holds.
         let s = half(&mut w.e);
         go(&mut w.e, Usual, "the half's first call", &state(20));
@@ -12572,6 +12629,9 @@ pub(crate) mod tests {
         let mut w = native_world();
         let dev = w.dev;
         rt::start(&mut w.e).expect("real threads on");
+        // As in main's frames, where the game forks: not inside the kernel lock (start returns
+        // holding it), which the helper's calls may take while main waits for it.
+        rt::end_start_hold_for_tests(&w.e);
         rt::force_direct_for_tests();
         native_drain(&w.log);
         let state = |v: u32| move |e: &mut Engine| rt::device_set_render_state(e, dev, 7, v);
@@ -12581,10 +12641,15 @@ pub(crate) mod tests {
         assert_eq!(entry_way(&mut w.e, state(2)), (D3D_OK, Way::Direct));
         let other: &(dyn Fn(&mut Engine, usize) + Sync) = &|h: &mut Engine, i: usize| {
             if i == 1 {
+                // Under the device lock, as a game thread's device call takes it (a pool helper's
+                // engine does not wrap the device functions in it).
+                let _device = rt::device_guard(h).expect("real threads");
                 assert_eq!(rt::device_set_render_state(h, dev, 9, 3).u32(), D3D_OK);
             }
         };
+        entry_step("the fork");
         assert!(rt::fork_join(&mut w.e, 1, other), "the helper ran");
+        entry_step("after the fork");
         assert!(!rt::direct_holds(), "main's wait gave the hold back");
         let others = {
             let _device = rt::device_guard(&w.e);
