@@ -42,10 +42,14 @@ const MINUS_ONE: u32 = 0xbf80_0000;
 const FOUR: u32 = 0x4080_0000;
 const EIGHT: u32 = 0x4100_0000;
 
+/// The request or path object (`0x60` bytes, empty) and the case's flags. The destructors run for
+/// real (`006cb410`, `006cb4a0` and its `006abfc0` are pathing members); their array, location and
+/// array-clear callees and the delete stand in.
 fn task_data_delete_args(e: &mut Engine, case: &Case) -> Vec<u32> {
-    e.register(0x006c_b4a0, |_, _| ret(0));
-    e.register(0x0040_1030, |_, _| ret(0));
-    vec![e.mem.alloc(16), case.word(0)]
+    for callee in [0x006c_f230, 0x004f_f7e0, 0x006a_c010, 0x0040_1030] {
+        e.register(callee, |_, _| ret(0));
+    }
+    vec![e.mem.alloc(0x60), case.word(0)]
 }
 
 #[test]
@@ -708,30 +712,21 @@ const PLAIN: &[(u32, &[u32])] = &[
     (0x0069_6c30, &[0x0069_6ca0]),
     (0x0069_6c60, &[0x0069_6ca0]),
     (0x0069_0860, &[0x0069_0890]),
-    (
-        0x0069_0e90,
-        &[
-            0x0069_0e10,
-            0x0068_f1d0,
-            0x0068_f2c0,
-            0x0069_0790,
-            0x0069_0e30,
-        ],
-    ),
+    (0x0069_0e90, &[0x0068_f1d0, 0x0068_f2c0]),
     (0x0069_f920, &[0x006a_1920]),
     (0x006c_b480, &[0x006c_f180]),
-    (0x006c_1190, &[0x006c_1480, 0x006c_1d60, 0x006c_1c70]),
+    (0x006c_1190, &[0x006c_1480]),
     (0x006c_1590, &[0x0063_1620]),
     (0x006c_0dc0, &[0x006c_0c30]),
     (0x006c_1060, &[0x006c_0c80]),
-    (0x006c_1920, &[0x006c_1d60, 0x0063_1620]),
-    (0x006c_2210, &[0x006c_23c0, 0x006c_2650]),
+    (0x006c_1920, &[0x0063_1620]),
+    (0x006c_2210, &[0x006c_2650]),
     (0x006c_2550, &[0x006c_2650]),
     (0x006c_9920, &[0x006c_ef10]),
     (0x006c_99c0, &[0x006c_ef10]),
     (0x006c_9a70, &[0x006c_ef10]),
     (0x006c_9fc0, &[0x006e_8f40]),
-    (0x006e_9c90, &[0x006e_9e20, 0x006e_9f60, 0x006e_9f90]),
+    (0x006e_9c90, &[0x006e_9e20]),
 ];
 
 trait Common {
@@ -10659,21 +10654,19 @@ fn manager_events_stubs(e: &mut Engine) {
         log(e, 0x006e_b890 + 1, a[1]);
         ret(0)
     });
-    // The task-data destructor's callees (it runs for real on the typed side).
+    // The task-data destructor's callees (it runs for real on the typed side). Its two pathing
+    // array destructors (`006ebf10`, `006ebec0`) run for real; their array clear stands in.
     e.register(0x006e_bf90, |e, a| {
         log(e, 0x006e_bf90, a[0]);
         ret(0)
     });
-    e.register(0x006e_bf10, |e, a| {
-        log(e, 0x006e_bf10, a[0]);
+    e.register(0x0084_54f0, |e, a| {
+        log(e, 0x54f0, a[0]);
+        log(e, 0x54f1, a[1]);
         ret(0)
     });
     e.register(0x0045_cec0, |e, a| {
         log(e, 0x0045_cec0, a[0]);
-        ret(0)
-    });
-    e.register(0x006c_b4a0, |e, a| {
-        log(e, 0x006c_b4a0, a[0]);
         ret(0)
     });
     e.register(0x00b0_0ec0, |e, a| {
@@ -10697,6 +10690,8 @@ fn task_data_scalar_delete() {
     ))
     .common()
     .plain(0x006e_9c90)
+    // The array destructors' array clear (the dispatch family's, run in the ray array tests).
+    .goes_by_address(&[0x0084_54f0])
     .inputs(&[Input::Of(&[0, 1, 2, 0xffff_fffe])])
     .setup(|e, case| {
         stand_ins(e);
