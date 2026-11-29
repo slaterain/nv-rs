@@ -6,16 +6,16 @@
 //! slot 0x268, AI thread 1) and the animation's movement without a world update (`008885a0`, slot
 //! 0x350); the swimming flag and the mover's flags and move mode those reach; the actor values the
 //! processes and the actors ask most (`00880580`, `008805f0`, `008803a0`, `HighProcess`'
-//! `009002b0`), the faction test and the knock-down test; and the one-load getters the hottest of
-//! those ask (the processes' animation, character controller, knock state, arrows, generic
-//! location and run-once package; the 3D's word +0x18; the actor's byte +0x145, life state test
-//! and base form's immobile test; the player's sleeping test; a global).
+//! `009002b0`) and the knock-down test; and the one-load getters the hottest of those ask (the
+//! processes' animation, character controller, knock state, arrows, generic location, run-once
+//! package, creature lip-sync animation and its start time; the 3D's word +0x18; the actor's byte
+//! +0x145, life state test and base form's immobile test; a global).
 //!
 //! Each actor and process slot whose target is one of these (or a typed function of another
 //! family) is made as that typed call when it holds exactly that body: the `Actor` vtable
 //! (`01084254`) holds `008b70d0` at +0x1e4, `008844f0` at +0x22c, `0043fcd0` at +0x1d0, `0087d770`
 //! at +0x26c, `00884560` at +0x230, `0087d750` at +0x4b4 and `0047c850` (false) at +0x21c and
-//! +0x360; the `HighProcess` vtable (`01087864`) holds `00602150` at +0x1b8, `008d8480` at +0x28c,
+//! +0x360; the `HighProcess` vtable (`01087864`) holds `00602150` at +0x1b8,
 //! `008d8540` at +0x40c, `008d83e0` at +0x20c, `009002b0` at +0x398 and `009076a0` at +0x30. Any
 //! other target goes through the slot. The one-load callees are done in place (the process at
 //! +0x68, its level at +0x28, the base form at +0x20, the parent cell at +0x40, the extra data
@@ -78,11 +78,17 @@ const BASE_IMMOBILE: u32 = 0x0087_d750;
 const ANSWERS_FALSE: u32 = 0x0047_c850;
 const LOCATION_ON_REFERENCE: u32 = 0x008a_e4c0;
 const PROCESS_ANIMATION: u32 = 0x0060_2150;
-const PROCESS_CHAR_CONTROLLER: u32 = 0x008d_8480;
 const PROCESS_KNOCK_STATE: u32 = 0x008d_8540;
 const RUN_ONCE_PACKAGE: u32 = 0x008d_83e0;
 const PROCESS_ACTOR_VALUE: u32 = 0x0090_02b0;
 const PROCESSED_DAY: u32 = 0x0090_76a0;
+const LIP_SYNCH_ANIM_BODY: u32 = 0x008d_8920;
+const LIP_SYNCH_START_BODY: u32 = 0x008d_8940;
+const SET_LIP_SYNCH_START_BODY: u32 = 0x0087_d7d0;
+const IS_RUNNING_RUN_ONCE: u32 = 0x008d_8310;
+/// The process's creature lip-sync animation (+0x1a0) and its start time (+0x1a4).
+const LIP_SYNCH_ANIM: u32 = 0x1a0;
+const LIP_SYNCH_START: u32 = 0x1a4;
 
 /// A setting's value (`0043d4d0`, `00403e20`, `00408d60`: the word after the setting's own; the
 /// settings here are the exe's, never null).
@@ -209,13 +215,9 @@ fn day(e: &mut Engine) -> u32 {
     )
 }
 
-/// `PlayerCharacter::IsSleepingorResting` of the player.
+/// `PlayerCharacter::IsSleepingorResting` (`0094df60`) of the player.
 fn player_sleeping(e: &mut Engine, player: u32) -> bool {
-    typed_call!(
-        FAMILY,
-        0x0094_df60,
-        sleeping_or_resting(e, Ptr::new(player))
-    )
+    e.call(0x0094_df60, &args![player]).bool()
 }
 
 // ---- The one-load getters -------------------------------------------------------------------
@@ -276,10 +278,37 @@ pub fn byte_at_145(e: &mut Engine, this: Ptr) -> u8 {
     e.mem.u8(this.addr().wrapping_add(0x145))
 }
 
-// Typed from 0094df60
-/// `PlayerCharacter::IsSleepingorResting` (Xbox PDB): `iSleepTime` (+0x654) above 0, signed.
-pub fn sleeping_or_resting(e: &mut Engine, this: Ptr) -> bool {
-    e.mem.i32(this.addr().wrapping_add(0x654)) > 0
+// Typed from 008d8920
+/// `MiddleHighProcess::GetCreatureLipSynchAnim` (Xbox PDB; the process's slot 0x748): the word at
+/// +0x1a0.
+pub fn lip_synch_anim(e: &mut Engine, this: Ptr) -> u32 {
+    e.mem.u32(this.addr().wrapping_add(LIP_SYNCH_ANIM))
+}
+
+// Typed from 008d8940
+/// `MiddleHighProcess::GetCreatureLipSynchStartTime` (Xbox PDB; slot 0x750): the word at +0x1a4.
+pub fn lip_synch_start_time(e: &mut Engine, this: Ptr) -> u32 {
+    e.mem.u32(this.addr().wrapping_add(LIP_SYNCH_START))
+}
+
+// Typed from 0087d7d0
+/// `MiddleHighProcess::SetCreatureLipSynchStartTime` (Xbox PDB; slot 0x74c, `RET 4`): the word at
+/// +0x1a4 set.
+pub fn set_lip_synch_start_time(e: &mut Engine, this: Ptr, value: u32) {
+    e.mem
+        .set_u32(this.addr().wrapping_add(LIP_SYNCH_START), value);
+}
+
+// Typed from 008d8310
+/// `MiddleHighProcess::IsRunningRunOnce` (Xbox PDB; slot 0x35c): whether its slot 0x20c answers
+/// (the run-once package's word at +0xe4 in place when the slot holds `008d83e0`).
+pub fn is_running_run_once(e: &mut Engine, this: Ptr) -> bool {
+    let process = this.addr();
+    if slot_target(e, process, 0x20c) == RUN_ONCE_PACKAGE {
+        e.mem.u32(process.wrapping_add(0xe4)) != 0
+    } else {
+        e.vcall(process, 0x20c, &[]).u32() != 0
+    }
 }
 
 // Typed from 0087d6a0
@@ -517,28 +546,6 @@ pub fn actor_value_modified(e: &mut Engine, this: Ptr, index: u32) -> f32 {
         return sum;
     }
     f32::from_bits(x87_quiet_bits(result.to_bits()))
-}
-
-// Typed from 008b8e90
-/// `Actor::IsInFaction` (Xbox PDB; `thiscall(actor, faction)`, `RET 4`): the faction changes of its
-/// extra data (`0042e800` on its list, +0x44 in place), the base form's faction list's test
-/// (`0047ebf0` on the base form's +0x30). Without changes the base answer stands; a base member is
-/// in unless the changes expel it (`00437080`); otherwise the changes' own test (`00437010`).
-pub fn is_in_faction(e: &mut Engine, this: Ptr, faction: u32) -> bool {
-    let actor = this.addr();
-    let list = actor.wrapping_add(0x44);
-    let changes = e.call(0x0042_e800, &args![list]).u32();
-    let base = e.mem.u32(actor.wrapping_add(0x20));
-    let in_base = e
-        .call(0x0047_ebf0, &args![base.wrapping_add(0x30), faction])
-        .bool();
-    if changes == 0 {
-        return in_base;
-    }
-    if in_base && !e.call(0x0043_7080, &args![changes, faction]).bool() {
-        return true;
-    }
-    e.call(0x0043_7010, &args![changes, faction]).bool()
 }
 
 // Typed from 00884690
@@ -864,7 +871,12 @@ fn dead_body_step(e: &mut Engine, actor: u32, player: u32, step: f32) {
 fn package_step(e: &mut Engine, actor: u32, player: u32, time: f32) {
     if e.mem.u8(setting(0x011d_f6b0)) != 0 {
         let process = process_of(e, actor);
-        if !e.vcall(process, 0x35c, &[]).bool() {
+        let running = if slot_target(e, process, 0x35c) == IS_RUNNING_RUN_ONCE {
+            typed_call!(FAMILY, 0x008d_8310, is_running_run_once(e, Ptr::new(process)))
+        } else {
+            e.vcall(process, 0x35c, &[]).bool()
+        };
+        if !running {
             let mover = e.mem.u32(actor.wrapping_add(MOVER));
             if mover != 0 && e.call(0x009d_cb90, &args![mover]).bool() {
                 e.call(0x0089_85d0, &args![actor]);
@@ -937,10 +949,10 @@ fn package_step(e: &mut Engine, actor: u32, player: u32, time: f32) {
 // Typed from 00888070
 /// The animation step (`thiscall(actor, time)`, `RET 4`; the actor's slot 0x268) of an actor whose
 /// 3D (slot 0x1d0, asked twice) has a word +0x18: `00567050`, the process's slot 0x41c; with the
-/// slot 0x21c, an animation that has group 0xe1 (`00494710`) and a process with an idle list (its
-/// slot 0x748), the list's fraction at the count of 33 ms steps the animation's time (in
-/// milliseconds, truncated to 64 bits) is past the process's (slot 0x750) goes to `0049bdc0`, and
-/// a count past the list's end clears the process's slots 0x744 and 0x74c. A dying actor with a
+/// slot 0x21c, an animation that has group 0xe1 (`00494710`) and a process with a creature lip-sync
+/// animation (its slot 0x748), its fraction at the count of 33 ms steps the animation's time (in
+/// milliseconds, truncated to 64 bits) is past the start time (slot 0x750) goes to `0049bdc0`, and
+/// a count past its end clears the process's slots 0x744 and 0x74c. A dying actor with a
 /// blend object whose form is not a living character plays its death section once its group 0xe0
 /// is there. Then the process's slot 0x740 with the frame time (scaled for VATS), a queued
 /// animation (`008b28c0(actor, 0x11, animation)`) when the actor's slot 0x22c(0) is false, its
@@ -984,7 +996,7 @@ fn animation_body(e: &mut Engine, actor: u32, time: f32) {
         && e.call(0x0049_4710, &args![animation, 0xe1u32]).bool()
         && process_of(e, actor) != 0
     {
-        idle_list_step(e, actor, animation);
+        lip_synch_step(e, actor, animation);
     }
     if e.mem.u8(actor.wrapping_add(DEAD_FLAG)) != 0 && process_of(e, actor) != 0 {
         let collision = typed_call!(
@@ -1026,33 +1038,60 @@ fn animation_body(e: &mut Engine, actor: u32, time: f32) {
     e.call(0x0089_5110, &args![actor, 1.0f32, speed]);
 }
 
-/// The idle list part of [`animation_body`] (the process asked again before each slot).
-fn idle_list_step(e: &mut Engine, actor: u32, animation: u32) {
+/// The process's creature lip-sync animation (its slot 0x748, [`lip_synch_anim`] in place when it
+/// holds it).
+fn lip_synch_of(e: &mut Engine, process: u32) -> u32 {
+    if slot_target(e, process, 0x748) == LIP_SYNCH_ANIM_BODY {
+        e.mem.u32(process.wrapping_add(LIP_SYNCH_ANIM))
+    } else {
+        e.vcall(process, 0x748, &[]).u32()
+    }
+}
+
+/// The process's lip-sync start time (its slot 0x750, [`lip_synch_start_time`] in place when it
+/// holds it).
+fn lip_synch_start_of(e: &mut Engine, process: u32) -> u32 {
+    if slot_target(e, process, 0x750) == LIP_SYNCH_START_BODY {
+        e.mem.u32(process.wrapping_add(LIP_SYNCH_START))
+    } else {
+        e.vcall(process, 0x750, &[]).u32()
+    }
+}
+
+/// The lip-sync part of [`animation_body`] (the process asked again before each slot): with a
+/// lip-sync animation, its fraction at the count of 33 ms steps the animation's time is past the
+/// start time goes to `0049bdc0`; a count past the animation's end clears it (slot 0x744 with 0)
+/// and the start time (slot 0x74c with 0, [`set_lip_synch_start_time`] in place).
+fn lip_synch_step(e: &mut Engine, actor: u32, animation: u32) {
     let process = process_of(e, actor);
-    if e.vcall(process, 0x748, &[]).u32() == 0 {
+    if lip_synch_of(e, process) == 0 {
         return;
     }
     let mut count = 0u32;
     let process = process_of(e, actor);
-    let have = e.vcall(process, 0x750, &[]).u32();
-    if milliseconds(e, animation) > have {
+    let start = lip_synch_start_of(e, process);
+    if milliseconds(e, animation) > start {
         let process = process_of(e, actor);
-        let have = e.vcall(process, 0x750, &[]).u32();
-        count = milliseconds(e, animation).wrapping_sub(have) / 0x21;
+        let start = lip_synch_start_of(e, process);
+        count = milliseconds(e, animation).wrapping_sub(start) / 0x21;
     }
     let process = process_of(e, actor);
-    let list = e.vcall(process, 0x748, &args![]).u32();
-    let fraction = e.call(0x004d_50e0, &args![list, count]).f32();
+    let lip_synch = lip_synch_of(e, process);
+    let fraction = e.call(0x004d_50e0, &args![lip_synch, count]).f32();
     e.call(0x0049_bdc0, &args![animation, fraction]);
     let process = process_of(e, actor);
-    if e.vcall(process, 0x748, &[]).u32() != 0 {
+    if lip_synch_of(e, process) != 0 {
         let process = process_of(e, actor);
-        let list = e.vcall(process, 0x748, &[]).u32();
-        if count > e.mem.u32(list) {
+        let lip_synch = lip_synch_of(e, process);
+        if count > e.mem.u32(lip_synch) {
             let process = process_of(e, actor);
             e.vcall(process, 0x744, &args![0u32]);
             let process = process_of(e, actor);
-            e.vcall(process, 0x74c, &args![0u32]);
+            if slot_target(e, process, 0x74c) == SET_LIP_SYNCH_START_BODY {
+                e.mem.set_u32(process.wrapping_add(LIP_SYNCH_START), 0);
+            } else {
+                e.vcall(process, 0x74c, &args![0u32]);
+            }
         }
     }
 }
