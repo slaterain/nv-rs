@@ -1680,6 +1680,18 @@ impl World {
         e.mem.set_u32(ITEM_EXTRA_6, ITEM_EXTRA_WORD_6);
     }
 
+    /// The acquire callback's levelled base: both processes in acquire state 0 wanting an object
+    /// ([`RECORD`]) and no type, so an actor reference whose base is another form asks for its
+    /// levelled base. No picks: the sixth stream stays as it was.
+    fn seed_acquire_levelled(&mut self, e: &mut Engine) {
+        let record = self.resolve(RECORD);
+        for o in [self.objects[0], self.objects[5]] {
+            e.mem.set_u32(o + 0x28, 0);
+            e.mem.set_u32(o + 0x84, record);
+            e.mem.set_u32(o + 0x8c, 0);
+        }
+    }
+
     /// The activate's byte 8 branch, made for about half of the seeds (from the sixth stream): the
     /// process's acquire object is [`ACQUIRE_6`], whose reference (the actor) is kept (alive, slot
     /// 0x218 true), with its byte 8 set and byte 9 clear; its word at +0x3c marks the seed.
@@ -4050,6 +4062,21 @@ fn escort_activate_acquire_and_missed_packages() {
     })
     .run()
     .assert_same();
+    // `MOST`, as its reach row: the levelled base asked.
+    Diff::new(entry!(
+        0x0090_dd80,
+        low_process::acquire_callback(u32, u32) -> bool
+    ))
+    .in_world_6(&MOST, callback_words)
+    .setup(|e, case| {
+        let mut w = World::new(e, case.word(0));
+        w.seed_part_5(e);
+        w.seed_part_6(e);
+        w.seed_acquire_levelled(e);
+        callback_words(&mut w)
+    })
+    .run()
+    .assert_same();
     // `WIDE`, as its reach rows: the guard's body in slot 0x7f4 with a true procedure 0xe package.
     Diff::new(entry!(
         0x0090_c3e0,
@@ -4319,7 +4346,6 @@ fn the_sixth_part_reaches_every_branch() {
         &[
             "a record",
             "the faction asked",
-            "the levelled base asked",
             "the book test",
             "the value asked",
             "a change walked",
@@ -4332,7 +4358,6 @@ fn the_sixth_part_reaches_every_branch() {
             vec![
                 calls_6(e, 0x0040_1000) > 0,
                 calls_6(e, 0x008b_8e90) > 0,
-                calls_6(e, 0x0042_16f0) > 0,
                 calls_6(e, 0x0073_b460) > 0,
                 calls_6(e, 0x0056_8ad0) > 0,
                 calls_6(e, 0x004d_0650) > 0,
@@ -4344,6 +4369,14 @@ fn the_sixth_part_reaches_every_branch() {
                     && e.mem.u32(entry + 0x14) == ITEM_EXTRA_WORD_6,
             ]
         },
+    );
+    reaches_6_in(
+        0x0090_dd80,
+        &MOST,
+        World::seed_acquire_levelled,
+        callback_words,
+        &["the levelled base asked"],
+        |e, _| vec![calls_6(e, 0x0042_16f0) > 0],
     );
     reaches_6(
         0x0090_c3e0,
