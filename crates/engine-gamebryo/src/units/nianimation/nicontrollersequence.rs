@@ -1833,7 +1833,10 @@ pub fn ni_controller_sequence_find_corresponding_morph_frame(
 ) -> f32 {
     let base = this.addr();
     let other_base = other.addr();
-    let scaled_bits = ni_controller_sequence_compute_scaled_time(e, other, time, false).to_bits();
+    let scaled_bits = x87_store32(
+        e.call(0x00a3_0970, &args![other, time.to_bits(), 0u32])
+            .f64(),
+    );
     let scaled = x87_load32(scaled_bits);
     let other_keys = e.get(other, NiControllerSequence::m_spTextKeys).addr();
     let count = e.mem.u32(other_keys + 0xc);
@@ -3775,15 +3778,13 @@ pub fn ni_controller_sequence_update(
         }
     };
     let target_bits = x87_store32(target_time);
-    let scaled =
-        ni_controller_sequence_compute_scaled_time(e, this, f32::from_bits(target_bits), true);
+    let scaled = f32::from_bits(x87_store32(
+        e.call(0x00a3_0970, &args![this, target_bits, 1u32]).f64(),
+    ));
     let first = x87_store32(x87_mul(load_float(e, base + 0x1c), x87_m32(second_ratio)));
-    fn_00a32290(
-        e,
-        this,
-        f32::from_bits(first),
-        f32::from_bits(x87_quiet_bits(weight_ratio)),
-        scaled,
+    e.call(
+        0x00a3_2290,
+        &args![this, first, x87_quiet_bits(weight_ratio), scaled.to_bits()],
     );
     if e.get(this, NiControllerSequence::spAnimNotesA).is_null() {
         return;

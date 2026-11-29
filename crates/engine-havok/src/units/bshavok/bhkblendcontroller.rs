@@ -749,7 +749,12 @@ pub fn bhk_blend_controller_update(
     let time = load_float(e, update_data.addr());
     let scaled = e.vcall(me, 0xa4, &args![time]).f32();
     e.with_stack(8, |e, gains| {
-        let found = fn_00c9a8c0(e, this, scaled, gains, gains.byte_add(4));
+        let found = e
+            .call(
+                0x00c9_a8c0,
+                &args![me, scaled.to_bits(), gains, gains.byte_add(4)],
+            )
+            .bool();
         if found {
             if f32::from_bits(e.mem.u32(me + 0x50)) < 0.0 {
                 copy_float(e, me + 0x50, object + COLLISION_OBJECT_HEIR_GAIN);
@@ -768,10 +773,10 @@ pub fn bhk_blend_controller_update(
         return;
     }
     if (flags >> 6) & 1 != 0 {
-        bhk_blend_controller_clear_keys(e, this);
+        e.call(0x00c9_a820, &args![me]);
     }
-    bhk_blend_controller_clear_force_controller(e, this);
-    bhk_blend_controller_restore_original_gains(e, this, Ptr::new(object));
+    e.call(0x00c9_ade0, &args![me]);
+    e.call(0x00c9_abc0, &args![me, object]);
     e.vcall(me, 0x90, &args![]);
 }
 
