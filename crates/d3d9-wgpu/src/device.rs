@@ -10,6 +10,7 @@
 //! A draw goes through the executor's packet ([`packet`]): the Direct3D 9 side builds it from the
 //! state ([`Device::draw_packet`]) and the executor draws it ([`Device::execute_draw`]).
 
+mod native;
 mod packet;
 mod store;
 
@@ -281,8 +282,13 @@ struct Stream {
     stride: u32,
 }
 
-/// The D3D9 device state.
-struct State {
+/// A state block: what a draw is resolved from ([`Device::draw_resolved`], [`Device::draw_packet`]),
+/// the game's values as it gave them (render, sampler and texture stage states, viewport, scissor,
+/// clip planes) and the resources they name, with the caches of what was resolved from it. The
+/// Direct3D 9 side has one (`Device::st`, written by its setters), the native world draw another
+/// (`Device::native`, written from its packets with plain stores, stage 1); the resolve reads the
+/// one [`Device::b`] names and nothing of the other.
+struct Block {
     viewport: Viewport,
     scissor: Rect,
     rs: Box<[u32; 256]>,
@@ -305,6 +311,66 @@ struct State {
     bound: Bound,
     /// ATI's alpha to coverage switch ([`A2M1`]): on after `A2M1`, off after `A2M0`.
     a2m1: bool,
+    /// [`DrawRecord`]: the last draw's record, and the two counters a record was resolved at
+    /// (`state_gen`: shaders, declaration, render and texture-stage states, targets, and every
+    /// command not known to leave them alone; `tex_gen`: textures and sampler states).
+    record: Option<DrawRecord>,
+    state_gen: u64,
+    tex_gen: u64,
+    /// Each sampler slot's number in [`Device::sampler_keys`] for a draw that filters its texture
+    /// and one that cannot ([`NO_KEY`] until the first draw after its states change).
+    slot_keys: [[u32; 2]; 20],
+    /// The blocks' header inputs from this block ([`Device::header_inputs`]), the stages whose
+    /// header a change of this block marked since its last packet (a value they come from, or the
+    /// alpha to coverage switch: the packet carries the marks to the executor's store), and their
+    /// number (a new one from [`Device::header_gens`] whenever they change): the executor takes a
+    /// packet's when the number is not the one its store holds.
+    header: store::HeaderInputs,
+    header_dirty: [bool; 2],
+    header_gen: u64,
+}
+
+impl Block {
+    /// A block as a device starts and as `Reset` leaves it (`auto_depth`: the present
+    /// parameters' automatic depth surface, which the default render states follow).
+    fn new(auto_depth: bool) -> Block {
+        Block {
+            viewport: Viewport::default(),
+            scissor: [0; 4],
+            rs: state::default_render_states(auto_depth),
+            samplers: Box::new([state::default_sampler_states(); 20]),
+            textures: Default::default(),
+            vs: None,
+            ps: None,
+            decl: None,
+            streams: Default::default(),
+            indices: None,
+            clip: [[0; 4]; wgsl::CLIP_PLANES],
+            tss: Box::new(ffp::default_stage_states()),
+            fvf: None,
+            bound: Bound::default(),
+            a2m1: false,
+            record: None,
+            state_gen: 0,
+            tex_gen: 0,
+            slot_keys: [[NO_KEY; 2]; 20],
+            header: store::HeaderInputs::default(),
+            header_dirty: [true; 2],
+            header_gen: 0,
+        }
+    }
+
+    /// The values `Reset` puts back, keeping the counters going (a record resolved before is
+    /// never taken again) and the viewport and scissor (the back buffers set those).
+    fn reset(&mut self, auto_depth: bool) {
+        let (viewport, scissor) = (self.viewport, self.scissor);
+        let (state_gen, tex_gen) = (self.state_gen + 1, self.tex_gen + 1);
+        *self = Block::new(auto_depth);
+        self.viewport = viewport;
+        self.scissor = scissor;
+        self.state_gen = state_gen;
+        self.tex_gen = tex_gen;
+    }
 }
 
 /// A handle no binding holds: the object at a handle may have changed since it was bound
@@ -405,7 +471,7 @@ impl Bindings {
 /// key's nine fields).
 type GroupKey = Vec<(u32, u8, u64, u32)>;
 
-/// A sampler slot's key not yet worked out since its states last changed ([`Device::slot_keys`]).
+/// A sampler slot's key not yet worked out since its states last changed ([`Block::slot_keys`]).
 const NO_KEY: u32 = u32::MAX;
 
 /// A vertex shader's inputs read from a declaration ([`Device::vertex_link`]).
@@ -420,9 +486,9 @@ struct VertexLink {
 /// the alpha to coverage switch and the pipeline key's fields that come from the state alone.
 ///
 /// `NV_WGPU_DRAW_RECORDS` (on unless `0`): the last draw's is kept and used again while nothing it
-/// was resolved from changed. Two counters say so: [`Device::state_gen`] (shaders, declaration,
+/// was resolved from changed. Two counters say so: [`Block::state_gen`] (shaders, declaration,
 /// render and texture-stage states, targets, and every command not known to leave them alone) and
-/// [`Device::tex_gen`] (textures and sampler states: the samplers' filtering and the bind groups).
+/// [`Block::tex_gen`] (textures and sampler states: the samplers' filtering and the bind groups).
 /// What a draw reads besides (its streams, indices, viewport, scissor, the occlusion count, the sun
 /// shadows' switch) is read at each draw as before.
 #[derive(Clone)]
@@ -444,9 +510,6 @@ struct DrawRecord {
     /// The key; its strides, index size, filtering, occlusion count and sun fields are set at each
     /// draw.
     key: PipeKey,
-    /// The stage groups were set for these samplers and textures ([`Device::stage_group`]) by a
-    /// draw of this record: a later one leaves them as they are.
-    groups: bool,
 }
 
 /// What making pipelines cost since the last report (printed with the present counters every
@@ -1216,8 +1279,14 @@ pub struct Device {
     objects: Objects,
     back_buffers: Vec<Handle>,
     auto_depth: Handle,
-    st: State,
-    /// The executor.s stores: the register files and the blocks. inputs, the pass.s targets
+    /// The Direct3D 9 side's state block (its setters write it) and the native one (stage 1's
+    /// packets write it), and whether the resolve reads the native one now ([`Device::b`]).
+    st: Block,
+    native: Block,
+    on_native: bool,
+    /// The last number a block's header inputs took ([`Block::header_gen`]).
+    header_gens: u64,
+    /// The executor's stores: the register files and the blocks' inputs, the pass's targets
     /// ([`store`]).
     regs: store::Registers,
     out: store::Outputs,
@@ -1326,14 +1395,14 @@ pub struct Device {
     empty_groups: [Option<wgpu::BindGroup>; 2],
     last_link: Option<((u64, u64), Arc<VertexLink>)>,
     vertex_links: Map<(u64, u64), Arc<VertexLink>>,
-    /// [`DrawRecord`]: the switch, the two counters and the last draw's record.
+    /// [`DrawRecord`]: the switch (the counters and the last record are each block's).
     draw_records: bool,
-    state_gen: u64,
-    tex_gen: u64,
-    record: Option<DrawRecord>,
     /// Each draw's digest of what it gave wgpu ([`Device::record_draw_digests`], tests and the
     /// replay example; none in play).
     draw_digests: Option<Vec<u64>>,
+    /// Whether a digest names where its register blocks lie in the ring as well as their bytes
+    /// ([`Device::set_digest_places`]).
+    digest_places: bool,
     binds: PassBinds,
     /// The driver's compiled pipelines kept between runs ([`cache`]), where the backend has them.
     pipeline_cache: Option<cache::PipelineCacheFile>,
@@ -1378,7 +1447,6 @@ pub struct Device {
     /// a draw reads a word for each of its samplers instead of making and hashing each key.
     sampler_keys: Vec<SamplerKey>,
     sampler_ids: Map<SamplerKey, u32>,
-    slot_keys: [[u32; 2]; 20],
     groups: Map<GroupKey, wgpu::BindGroup>,
     blit: Map<(wgpu::TextureFormat, bool), wgpu::RenderPipeline>,
     blit_layout: Option<wgpu::BindGroupLayout>,
@@ -2171,23 +2239,10 @@ impl Device {
             auto_depth: 0,
             out: store::Outputs::default(),
             regs: store::Registers::new(),
-            st: State {
-                viewport: Viewport::default(),
-                scissor: [0; 4],
-                rs: state::default_render_states(pp.auto_depth),
-                samplers: Box::new([state::default_sampler_states(); 20]),
-                textures: Default::default(),
-                vs: None,
-                ps: None,
-                decl: None,
-                streams: Default::default(),
-                indices: None,
-                clip: [[0; 4]; wgsl::CLIP_PLANES],
-                tss: Box::new(ffp::default_stage_states()),
-                fvf: None,
-                bound: Bound::default(),
-                a2m1: false,
-            },
+            st: Block::new(pp.auto_depth),
+            native: Block::new(pp.auto_depth),
+            on_native: false,
+            header_gens: 0,
             encoder: None,
             finishing: Vec::new(),
             finisher,
@@ -2241,10 +2296,8 @@ impl Device {
             last_link: None,
             vertex_links: Map::default(),
             draw_records: std::env::var("NV_WGPU_DRAW_RECORDS").map_or(true, |v| v.trim() != "0"),
-            state_gen: 0,
-            tex_gen: 0,
-            record: None,
             draw_digests: None,
+            digest_places: true,
             binds: PassBinds::default(),
             made_on_draws: 0,
             list_offers: 0,
@@ -2280,7 +2333,6 @@ impl Device {
             samplers: Map::default(),
             sampler_keys: Vec::new(),
             sampler_ids: Map::default(),
-            slot_keys: [[NO_KEY; 2]; 20],
             groups: Map::default(),
             blit: Map::default(),
             blit_layout: None,
@@ -2515,15 +2567,25 @@ impl Device {
                 self.out.ds = Some(s);
             }
         }
-        self.st.viewport = Viewport {
-            x: 0,
-            y: 0,
-            w: pp.width,
-            h: pp.height,
-            min_z: 0.0,
-            max_z: 1.0,
-        };
-        self.st.scissor = [0, 0, pp.width as i32, pp.height as i32];
+        // Both blocks: the back buffer's viewport and scissor are where a device starts.
+        for b in [&mut self.st, &mut self.native] {
+            b.viewport = Viewport {
+                x: 0,
+                y: 0,
+                w: pp.width,
+                h: pp.height,
+                min_z: 0.0,
+                max_z: 1.0,
+            };
+            b.scissor = [0, 0, pp.width as i32, pp.height as i32];
+        }
+    }
+
+    /// The object at `h` is gone or new: neither state block's bindings of `h` are taken as
+    /// bound any more ([`Bound::forget`]).
+    fn forget(&mut self, h: Handle) {
+        self.st.bound.forget(h);
+        self.native.bound.forget(h);
     }
 
     fn texture_usage(format: &Format, target: bool) -> wgpu::TextureUsages {
@@ -2723,7 +2785,7 @@ impl Device {
         pool: u32,
     ) {
         self.keep_levels(texture, levels, pool);
-        self.st.bound.forget(texture);
+        self.forget(texture);
         let count = if cube {
             levels.len() as u32 / 6
         } else {
@@ -2792,7 +2854,7 @@ impl Device {
     }
 
     pub(crate) fn create_buffer(&mut self, buffer: Handle, index: bool, length: u32, format: u32) {
-        self.st.bound.forget(buffer);
+        self.forget(buffer);
         let size = u64::from(length.max(4).div_ceil(4) * 4);
         let wgpu_buffer = hitch::timed(hitch::Call::CreateBuffer, || {
             self.device.create_buffer(&wgpu::BufferDescriptor {
@@ -2827,7 +2889,7 @@ impl Device {
     }
 
     pub(crate) fn create_shader(&mut self, shader: Handle, tokens: &[u32]) {
-        self.st.bound.forget(shader);
+        self.forget(shader);
         if let Some(s) = self.shader_of(tokens, true) {
             self.objects.insert(shader, Obj::Shader(s));
         }
@@ -2900,7 +2962,7 @@ impl Device {
     }
 
     pub(crate) fn create_declaration(&mut self, declaration: Handle, bytes: &[u8]) {
-        self.st.bound.forget(declaration);
+        self.forget(declaration);
         let mut elements = Vec::new();
         for e in bytes.chunks_exact(8) {
             if e[0] == 0xFF || e[4] == 17 {
@@ -2947,7 +3009,7 @@ impl Device {
     }
 
     pub(crate) fn destroy(&mut self, object: Handle) {
-        self.st.bound.forget(object);
+        self.forget(object);
         if let Some(levels) = self.keeps.remove(&object) {
             for h in levels {
                 self.kept.remove(&h);
@@ -3346,17 +3408,20 @@ impl Device {
             self.warn("a render target without a counterpart");
         }
         if index == 0 {
-            // SetRenderTarget(0) sets the viewport and scissor to the whole target.
+            // SetRenderTarget(0) sets the viewport and scissor to the whole target: the device's rule,
+            // so the native block's too (a section's context forgets what it sent of them).
             if let Some(s) = &s {
-                self.st.viewport = Viewport {
-                    x: 0,
-                    y: 0,
-                    w: s.width,
-                    h: s.height,
-                    min_z: 0.0,
-                    max_z: 1.0,
-                };
-                self.st.scissor = [0, 0, s.width as i32, s.height as i32];
+                for b in [&mut self.st, &mut self.native] {
+                    b.viewport = Viewport {
+                        x: 0,
+                        y: 0,
+                        w: s.width,
+                        h: s.height,
+                        min_z: 0.0,
+                        max_z: 1.0,
+                    };
+                    b.scissor = [0, 0, s.width as i32, s.height as i32];
+                }
             }
         }
         // The same target again (the viewport and scissor reset above, as Direct3D 9 does) changes
@@ -3466,7 +3531,7 @@ impl Device {
     pub(crate) fn set_clip_plane(&mut self, index: u32, plane: [u32; 4]) {
         if let Some(p) = self.st.clip.get_mut(index as usize) {
             *p = plane;
-            self.regs.touch(0);
+            self.st.header_dirty[0] = true;
         }
     }
 
@@ -3493,8 +3558,8 @@ impl Device {
             let on = value == A2M1;
             if self.st.a2m1 != on {
                 self.st.a2m1 = on;
-                self.regs.touch(1);
-                self.state_gen += 1;
+                self.st.header_dirty[1] = true;
+                self.st.state_gen += 1;
             }
             return;
         }
@@ -3506,13 +3571,13 @@ impl Device {
             return;
         }
         *s = value;
-        self.state_gen += 1;
+        self.st.state_gen += 1;
         match state as usize {
             // The pixel block's alpha test and alpha to coverage; the vertex block's clip planes.
             rs::ALPHATESTENABLE | rs::ALPHAREF | rs::ALPHAFUNC | RS_ADAPTIVETESS_Y => {
-                self.regs.touch(1)
+                self.st.header_dirty[1] = true
             }
-            rs::CLIPPLANEENABLE | RS_CLIPPING => self.regs.touch(0),
+            rs::CLIPPLANEENABLE | RS_CLIPPING => self.st.header_dirty[0] = true,
             rs::FOGENABLE if value != 0 => {
                 self.warn("D3DRS_FOGENABLE (fixed-function fog) is not provided")
             }
@@ -3541,12 +3606,12 @@ impl Device {
                 return;
             }
             *s = value;
-            self.tex_gen += 1;
-            self.slot_keys[slot] = [NO_KEY; 2];
+            self.st.tex_gen += 1;
+            self.st.slot_keys[slot] = [NO_KEY; 2];
             // Of the sampler states only the LOD bias is in the stage's block; the rest go into
             // the draw's sampler, made from them at the draw.
             if kind as usize == state::ss::MIPMAPLODBIAS {
-                self.regs.touch(usize::from(slot < 16));
+                self.st.header_dirty[usize::from(slot < 16)] = true;
             }
             if kind as usize == state::ss::SRGBTEXTURE && value != 0 {
                 self.warn("D3DSAMP_SRGBTEXTURE is not provided yet");
@@ -3557,11 +3622,11 @@ impl Device {
     pub(crate) fn set_texture(&mut self, sampler: u32, texture: Handle) {
         if let Some(slot) = Self::sampler_slot(sampler) {
             // The texture bound there already (the game binds many again each draw): nothing
-            // to look up ([`State::bound`]).
+            // to look up ([`Block::bound`]).
             if self.st.bound.textures[slot] == texture {
                 return;
             }
-            self.tex_gen += 1;
+            self.st.tex_gen += 1;
             let t = if texture == 0 {
                 None
             } else {
@@ -3570,14 +3635,14 @@ impl Device {
             // The stage's block carries each sampler's fill mode (its texture's format).
             let fix = |t: &Option<Arc<Tex>>| t.as_ref().map_or(0, |t| t.format.fix);
             if fix(&t) != fix(&self.st.textures[slot]) {
-                self.regs.touch(usize::from(slot < 16));
+                self.st.header_dirty[usize::from(slot < 16)] = true;
             }
             // A draw without a pixel shader takes a fixed-function one made for its stages'
             // texture kinds ([`ffp::PixelKey`]: cube or not): a change of kind is a change of the
             // draw's shader, not only of its groups ([`DrawRecord`]).
             let cube = |t: &Option<Arc<Tex>>| t.as_ref().is_some_and(|t| t.cube);
             if cube(&t) != cube(&self.st.textures[slot]) {
-                self.state_gen += 1;
+                self.st.state_gen += 1;
             }
             self.st.textures[slot] = t;
             self.st.bound.textures[slot] = texture;
@@ -3585,11 +3650,11 @@ impl Device {
     }
 
     pub(crate) fn set_shader(&mut self, pixel: bool, shader: Handle) {
-        // The shader bound there already: nothing to look up ([`State::bound`]).
+        // The shader bound there already: nothing to look up ([`Block::bound`]).
         if self.st.bound.shaders[usize::from(pixel)] == shader {
             return;
         }
-        self.state_gen += 1;
+        self.st.state_gen += 1;
         self.st.bound.shaders[usize::from(pixel)] = shader;
         let s = match self.objects.get(&shader) {
             Some(Obj::Shader(s)) => Some(s.clone()),
@@ -3606,7 +3671,7 @@ impl Device {
         if self.st.bound.declaration == declaration {
             return;
         }
-        self.state_gen += 1;
+        self.st.state_gen += 1;
         self.st.bound.declaration = declaration;
         self.st.fvf = None;
         self.st.decl = match self.objects.get(&declaration) {
@@ -3620,7 +3685,7 @@ impl Device {
     /// binding is forgotten, so setting the same declaration again sets it). A code without a
     /// position (0 included) leaves no layout, and a draw without one is skipped.
     pub(crate) fn set_fvf(&mut self, fvf: u32) {
-        self.state_gen += 1;
+        self.st.state_gen += 1;
         self.st.bound.declaration = UNKNOWN;
         self.st.fvf = Some(fvf);
         self.st.decl = ffp::fvf_elements(fvf).map(|elements| {
@@ -3650,7 +3715,7 @@ impl Device {
         {
             if *s != value {
                 *s = value;
-                self.state_gen += 1;
+                self.st.state_gen += 1;
             }
         }
     }
@@ -3658,14 +3723,37 @@ impl Device {
     /// A command that may change what a draw is resolved from ([`DrawRecord`]): every one but the
     /// draws and the sets that count their own changes ([`crate::WgpuBackend`]'s dispatch).
     pub(crate) fn state_changed(&mut self) {
-        self.state_gen += 1;
+        // Both blocks: a target or a reset changes what either's draws resolve to.
+        self.st.state_gen += 1;
+        self.native.state_gen += 1;
+    }
+
+    /// The state block the resolve reads ([`Block`]): the native one while a section's packets
+    /// are carried out, else the Direct3D 9 side's.
+    #[inline]
+    fn b(&self) -> &Block {
+        if self.on_native {
+            &self.native
+        } else {
+            &self.st
+        }
+    }
+
+    #[inline]
+    fn b_mut(&mut self) -> &mut Block {
+        if self.on_native {
+            &mut self.native
+        } else {
+            &mut self.st
+        }
     }
 
     /// Turns [`DrawRecord`] on or off (`NV_WGPU_DRAW_RECORDS`; tests and the replay example
     /// compare the two). The next draw is resolved afresh either way.
     pub fn set_draw_records(&mut self, on: bool) {
         self.draw_records = on;
-        self.record = None;
+        self.st.record = None;
+        self.native.record = None;
     }
 
     /// Turns the registers read from storage on or off (`NV_WGPU_STORAGE_REGS`,
@@ -3688,7 +3776,8 @@ impl Device {
             self.storage_regs = on;
             self.pipelines.clear();
             self.last_pipeline = None;
-            self.record = None;
+            self.st.record = None;
+            self.native.record = None;
             self.binds.pipeline = None;
             self.binds.blocks = None;
         }
@@ -3705,6 +3794,15 @@ impl Device {
     /// handles, offsets and strides), viewport, scissor, stencil reference, blend factor, the
     /// sun shadows' switch and its own arguments ([`Device::take_draw_digests`]). For tests and
     /// the replay example: nothing is noted in play.
+    /// Whether the digests ([`Device::record_draw_digests`]) name where each draw's register blocks lie
+    /// in the ring (on unless turned off) or only the bytes it reads there: a native section's
+    /// draws make their blocks' headers again at other draws than the same draws as commands (a
+    /// state set and set back between two draws reaches the native block as no change), so the two
+    /// are compared by the bytes.
+    pub fn set_digest_places(&mut self, on: bool) {
+        self.digest_places = on;
+    }
+
     pub fn record_draw_digests(&mut self, on: bool) {
         self.draw_digests = on.then(Vec::new);
         self.emitted_digests = on.then(Vec::new);
@@ -3827,40 +3925,7 @@ impl Device {
         count: u32,
         data: &d3d9_stream::Data<'_>,
     ) {
-        let st = &mut self.regs;
-        let s = start as usize;
-        let stage = usize::from(kind >= 3);
-        if kind == 0 || kind == 3 {
-            let regs = if kind == 0 { &mut st.vsf } else { &mut st.psf };
-            let n = (count as usize)
-                .min(data.len() as usize / 16)
-                .min(256usize.saturating_sub(s));
-            if n > 0 {
-                data.copy_to(0, &mut regs[16 * s..16 * (s + n)]);
-            }
-            st.dirty[stage] = true;
-            return;
-        }
-        let words = data.to_words();
-        match kind {
-            1 | 4 => {
-                let regs = if kind == 1 { &mut st.vsi } else { &mut st.psi };
-                for (k, r) in words.chunks_exact(4).take(count as usize).enumerate() {
-                    if let Some(slot) = regs.get_mut(s + k) {
-                        slot.copy_from_slice(r);
-                    }
-                }
-            }
-            _ => {
-                let regs = if kind == 2 { &mut st.vsb } else { &mut st.psb };
-                for (k, &v) in words.iter().take(count as usize).enumerate() {
-                    if let Some(slot) = regs.get_mut(s + k) {
-                        *slot = v;
-                    }
-                }
-            }
-        }
-        st.touch(stage);
+        self.regs.set(kind, start, count, &data.bytes());
     }
 
     pub(crate) fn set_stream(&mut self, stream: u32, buffer: Handle, offset: u32, stride: u32) {
@@ -4129,15 +4194,15 @@ impl Device {
 
     /// Whether a user clip plane is on (`D3DRS_CLIPPING` and a bit of `D3DRS_CLIPPLANEENABLE`).
     fn planes_on(&self) -> bool {
-        self.st.rs[RS_CLIPPING] != 0
-            && self.st.rs[rs::CLIPPLANEENABLE] & ((1 << wgsl::CLIP_PLANES) - 1) != 0
+        self.b().rs[RS_CLIPPING] != 0
+            && self.b().rs[rs::CLIPPLANEENABLE] & ((1 << wgsl::CLIP_PLANES) - 1) != 0
     }
 
     /// Whether alpha to coverage stands in for the alpha test: NVIDIA's switch ([`ATOC`]) or ATI's
     /// ([`A2M1`]), the same rule for both.
     fn atoc(&mut self) -> bool {
-        (self.st.rs[RS_ADAPTIVETESS_Y] == ATOC || self.st.a2m1)
-            && self.st.rs[rs::ALPHATESTENABLE] != 0
+        (self.b().rs[RS_ADAPTIVETESS_Y] == ATOC || self.b().a2m1)
+            && self.b().rs[rs::ALPHATESTENABLE] != 0
             && self.target_shape().2 > 1
     }
 
@@ -4845,17 +4910,17 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
     /// states are unchanged, else the key made, numbered when it is new.
     fn sampler_key(&mut self, slot: usize, filterable: bool) -> u32 {
         let f = usize::from(filterable);
-        let id = self.slot_keys[slot][f];
+        let id = self.b().slot_keys[slot][f];
         if id != NO_KEY {
             return id;
         }
-        let sk = SamplerKey::new(&self.st.samplers[slot], filterable);
+        let sk = SamplerKey::new(&self.b().samplers[slot], filterable);
         let keys = &mut self.sampler_keys;
         let id = *self.sampler_ids.entry(sk).or_insert_with(|| {
             keys.push(sk);
             (keys.len() - 1) as u32
         });
-        self.slot_keys[slot][f] = id;
+        self.b_mut().slot_keys[slot][f] = id;
         id
     }
 
@@ -5067,7 +5132,7 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
                     wgsl::Dim::Cube => 1,
                     wgsl::Dim::D3 => 2,
                 };
-                let filterable = self.filterable(self.st.textures[slot].as_ref());
+                let filterable = self.filterable(self.b().textures[slot].as_ref());
                 if out.n < out.b.len() {
                     out.b[out.n] = ((wgsl::texture_binding(stage, n), d, filterable), slot);
                     out.n += 1;
@@ -5527,7 +5592,12 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
             || self.regs.dirty[0]
             || centre != self.block_centre
             || fregs[0] > self.block_fregs[0];
-        let ps_due = fresh || self.regs.dirty[1] || fregs[1] > self.block_fregs[1];
+        // Alpha to coverage standing in for the alpha test or not is the pixel header's too: a
+        // change of it makes the block again whoever changed it.
+        let ps_due = fresh
+            || self.regs.dirty[1]
+            || fregs[1] > self.block_fregs[1]
+            || atoc != self.header_atoc;
         if !vs_due && !ps_due {
             return;
         }
@@ -5628,12 +5698,12 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
     /// vertices) and of the texture stages. None for a draw the fixed-function shaders do not
     /// cover, printed once for each layout or stage setting.
     fn draw_shaders(&mut self, decl: &Decl) -> Option<(Arc<Shader>, Arc<Shader>, bool, bool)> {
-        let (vs, ffp_vs) = match self.st.vs.clone() {
+        let (vs, ffp_vs) = match self.b().vs.clone() {
             Some(vs) => {
                 // The game's vertex shader with a layout from SetFVF: Direct3D 9 draws so, and so
                 // does this; said once a code, so a log shows where the game does it (the
                 // movie's FVF draws without shaders).
-                if let Some(fvf) = self.st.fvf {
+                if let Some(fvf) = self.b().fvf {
                     self.warn(format!(
                         "a draw with a vertex shader and the vertex layout of FVF {fvf:#x} (drawn)"
                     ));
@@ -5659,7 +5729,7 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
                 (self.ffp_vertex(key)?, true)
             }
         };
-        let (ps, ffp_ps) = match self.st.ps.clone() {
+        let (ps, ffp_ps) = match self.b().ps.clone() {
             Some(ps) => (ps, false),
             None => (self.ffp_pixel()?, true),
         };
@@ -5678,7 +5748,7 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
 
     /// The fixed-function pixel shader of the texture stages as they are set, made once.
     fn ffp_pixel(&mut self) -> Option<Arc<Shader>> {
-        let st = &self.st;
+        let st = self.b();
         let key = ffp::PixelKey::of(
             &st.tss,
             |n| st.textures[n].as_ref().is_some_and(|t| t.cube),
@@ -5760,24 +5830,21 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
     /// shader the fixed-function stand-ins cover, no target), each said once as before.
     fn draw_resolved(&mut self) -> Option<DrawRecord> {
         if self.draw_records {
-            if let Some(r) = self
-                .record
-                .as_ref()
-                .filter(|r| r.state_gen == self.state_gen)
-            {
-                if r.tex_gen == self.tex_gen {
+            let b = self.b();
+            if let Some(r) = b.record.as_ref().filter(|r| r.state_gen == b.state_gen) {
+                if r.tex_gen == b.tex_gen {
                     return Some(r.clone());
                 }
+                let tex_gen = b.tex_gen;
                 let mut r = r.clone();
                 r.samplers = self.sampler_bindings(&r.vs, &r.ps);
                 r.copies = self.samples_a_target(&r.samplers);
-                r.tex_gen = self.tex_gen;
-                r.groups = false;
-                self.record = Some(r.clone());
+                r.tex_gen = tex_gen;
+                self.b_mut().record = Some(r.clone());
                 return Some(r);
             }
         }
-        let Some(decl) = self.st.decl.clone() else {
+        let Some(decl) = self.b().decl.clone() else {
             self.warn("a draw without a vertex declaration or FVF: skipped");
             return None;
         };
@@ -5819,7 +5886,7 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
                     .map(|s| (s.format.wgpu, s.format.opaque))
             }),
             depth: depth.map(|d| d.0),
-            states: PIPELINE_STATES.map(|s| self.st.rs[s]),
+            states: PIPELINE_STATES.map(|s| self.b().rs[s]),
             samples,
             filterable: 0,
             atoc,
@@ -5828,8 +5895,8 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
             sun: false,
         };
         let r = DrawRecord {
-            state_gen: self.state_gen,
-            tex_gen: self.tex_gen,
+            state_gen: self.b().state_gen,
+            tex_gen: self.b().tex_gen,
             copies: self.samples_a_target(&samplers),
             vs,
             ps,
@@ -5840,10 +5907,9 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
             samplers,
             depth,
             key,
-            groups: false,
         };
         if self.draw_records {
-            self.record = Some(r.clone());
+            self.b_mut().record = Some(r.clone());
         }
         Some(r)
     }
@@ -5851,17 +5917,32 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
     /// Whether a texture `samplers` read is one of the colour targets ([`DrawRecord::copies`]).
     fn samples_a_target(&self, samplers: &Bindings) -> bool {
         samplers.as_slice().iter().any(|&(_, slot)| {
-            self.st.textures[slot]
+            self.b().textures[slot]
                 .as_ref()
                 .is_some_and(|t| self.is_colour_target(t))
         })
     }
 
     /// A draw of the Direct3D 9 stream (`DrawPrimitive`, `DrawIndexedPrimitive`, with `up` the
-    /// vertices and stride of `DrawPrimitiveUP`): its packet built from the state
-    /// ([`Device::draw_packet`]) and drawn by the executor ([`Device::execute_draw`]).
+    /// vertices and stride of `DrawPrimitiveUP`), from the Direct3D 9 side's state block.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn draw(
+        &mut self,
+        kind: u32,
+        indexed: bool,
+        base_vertex: i32,
+        start: u32,
+        count: u32,
+        up: Option<(&[u8], u32)>,
+    ) {
+        debug_assert!(!self.on_native);
+        self.draw_from_block(kind, indexed, base_vertex, start, count, up);
+    }
+
+    /// A draw of the block [`Device::b`] names: its packet built from it
+    /// ([`Device::draw_packet`]) and drawn by the executor ([`Device::execute_draw`]).
+    #[allow(clippy::too_many_arguments)]
+    fn draw_from_block(
         &mut self,
         kind: u32,
         indexed: bool,
@@ -5882,8 +5963,9 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
         }
     }
 
-    /// The Direct3D 9 side of a draw: its [`DrawPacket`] from the state (`up_stride`: the stride
-    /// of `DrawPrimitiveUP`'s vertices). None for a draw that is skipped: a primitive type not
+    /// A draw's [`DrawPacket`] from the state block [`Device::b`] names (the Direct3D 9 side's, or
+    /// the native one while a section's packets are carried out; `up_stride`: the stride of a draw
+    /// from memory's vertices). None for a draw that is skipped: a primitive type not
     /// provided, or no record ([`Device::draw_resolved`]).
     fn draw_packet(
         &mut self,
@@ -5906,7 +5988,7 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
             if !a.is_empty() {
                 strides[k] = match up_stride {
                     Some(s) if k == 0 => s,
-                    _ => self.st.streams[k].stride,
+                    _ => self.b().streams[k].stride,
                 };
             }
         }
@@ -5916,14 +5998,14 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
             .iter()
             .enumerate()
             .fold(0u32, |m, (i, &((_, _, f), _))| m | (u32::from(f) << i));
-        let index32 = indexed && self.st.indices.as_ref().is_some_and(|b| b.index32);
+        let index32 = indexed && self.b().indices.as_ref().is_some_and(|b| b.index32);
         block.key.strides = strides;
         block.key.topology = kind as u8;
         block.key.index32 = index32;
         block.key.filterable = filterable;
         // The viewport is Direct3D 9's own rectangle of whole pixels, inside the target (or the
         // depth surface without one).
-        let v = self.st.viewport;
+        let v = self.b().viewport;
         let (tw, th) = self
             .out
             .rt
@@ -5947,9 +6029,9 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
             depth_range[1],
         ]
         .map(f32::to_bits);
-        let r = &self.st.rs;
+        let r = &self.b().rs;
         let scissor = if r[rs::SCISSORTESTENABLE] != 0 {
-            let s = self.st.scissor;
+            let s = self.b().scissor;
             let x0 = s[0].clamp(0, tw as i32) as u32;
             let y0 = s[1].clamp(0, th as i32) as u32;
             let x1 = s[2].clamp(x0 as i32, tw as i32) as u32;
@@ -5962,7 +6044,7 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
         let mut textures: [Option<Arc<Tex>>; 20] = Default::default();
         let mut sampler_keys = [NO_KEY; 20];
         for &((_, _, filterable), slot) in block.samplers.as_slice() {
-            textures[slot] = self.st.textures[slot].clone();
+            textures[slot] = self.b().textures[slot].clone();
             sampler_keys[slot] = self.sampler_key(slot, filterable);
         }
         // The vertex and index buffers the layout and the draw read.
@@ -5974,24 +6056,34 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
         };
         for (k, a) in block.link.attributes.iter().enumerate() {
             if !a.is_empty() {
-                let s = &self.st.streams[k];
+                let s = &self.b().streams[k];
                 sources.streams[k] = s.buffer.clone().map(|b| (b, s.offset));
-                sources.bound_streams[k] = self.st.bound.streams[k];
+                sources.bound_streams[k] = self.b().bound.streams[k];
             }
         }
         if indexed {
-            sources.indices = self.st.indices.clone();
-            sources.bound_indices = self.st.bound.indices;
+            sources.indices = self.b().indices.clone();
+            sources.bound_indices = self.b().bound.indices;
         }
-        // The blocks' header inputs, worked out again whenever something they come from changed
-        // (every such change marks a header: [`store::Registers::header_dirty`]).
-        if self.regs.header_dirty[0] || self.regs.header_dirty[1] {
-            self.regs.header = self.header_inputs();
+        // The blocks' header inputs from this block, worked out again when a value they come from
+        // changed ([`Block::header_dirty`]), numbered anew when they differ; the stages so marked go
+        // with the packet.
+        let touch = self.b().header_dirty;
+        if touch != [false; 2] {
+            let h = self.header_inputs();
+            if h.same_parts(&self.b().header) != [true; 2] {
+                self.header_gens += 1;
+                let gen = self.header_gens;
+                let b = self.b_mut();
+                b.header = h;
+                b.header_gen = gen;
+            }
+            self.b_mut().header_dirty = [false; 2];
         }
         let ffp_pixel = block
             .ffp_ps
-            .then(|| ffp::pixel_constants(self.st.rs[RS_TEXTUREFACTOR], &self.st.tss));
-        let r = &self.st.rs;
+            .then(|| ffp::pixel_constants(self.b().rs[RS_TEXTUREFACTOR], &self.b().tss));
+        let r = &self.b().rs;
         Some(DrawPacket {
             kind,
             topology,
@@ -6012,6 +6104,9 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
             sampler_keys,
             sources,
             ffp_pixel,
+            header: self.b().header,
+            header_gen: self.b().header_gen,
+            touch,
             block,
         })
     }
@@ -6020,7 +6115,7 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
     /// sampler's fill mode and LOD bias, the planes `D3DRS_CLIPPLANEENABLE` turns on (all off
     /// without `D3DRS_CLIPPING`), the alpha test.
     fn header_inputs(&self) -> store::HeaderInputs {
-        let st = &self.st;
+        let st = self.b();
         let mut planes = [[0u32; 4]; wgsl::CLIP_PLANES];
         if st.rs[RS_CLIPPING] != 0 {
             for (k, plane) in planes.iter_mut().enumerate() {
@@ -6052,12 +6147,7 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
             samplers,
             ..
         } = &p.block;
-        let (ffp_vs, any_copies, depth, groups_set) = (
-            p.block.ffp_vs,
-            p.block.copies,
-            p.block.depth,
-            p.block.groups,
-        );
+        let (ffp_vs, any_copies, depth) = (p.block.ffp_vs, p.block.copies, p.block.depth);
         let mut key = p.block.key.clone();
         let key_states = key.states;
         let DrawPacket {
@@ -6128,15 +6218,17 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
                 .is_some_and(|s| s.dump_at == Some(self.presents))
         {
             // The blending from the pipeline key, the alpha test from the pixel block's inputs.
-            let blend = |state| key.states[key_state(state)];
+            const ALPHABLENDENABLE: usize = key_state(rs::ALPHABLENDENABLE);
+            const SRCBLEND: usize = key_state(rs::SRCBLEND);
+            const DESTBLEND: usize = key_state(rs::DESTBLEND);
             eprintln!(
                 "sun dump lit draw: vs {:016x} ps {:016x} shadowed {use_sun} blend {} src {} dest {} alpha test {} type {} ps constants {}",
                 vs.stable,
                 ps.stable,
-                blend(rs::ALPHABLENDENABLE),
-                blend(rs::SRCBLEND),
-                blend(rs::DESTBLEND),
-                u32::from(self.regs.header.alpha_test),
+                key.states[ALPHABLENDENABLE],
+                key.states[SRCBLEND],
+                key.states[DESTBLEND],
+                u32::from(p.header.alpha_test),
                 kind,
                 ps.program
                     .constants
@@ -6270,14 +6362,12 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
         // samples a copy of that texture instead, made just before it
         // ([`Device::copy_for_sampling`]): what the target held before this draw.
         let mut copies: [Option<Arc<Tex>>; 20] = Default::default();
-        // The record's groups are set already (its textures and samplers unchanged since a draw of
-        // it set them, and none of them a target: [`DrawRecord::groups`]): nothing to look up.
-        let groups_kept = self.draw_records
-            && groups_set
-            && !any_copies
-            && self.last_groups.iter().all(|(_, g)| g.is_some());
-        if !groups_kept {
-            for &(_, slot) in samplers {
+        // The groups are the executor's own decision: each stage's group is made again only when
+        // the stage table it was made from (each binding's texture and sampler key, the group's
+        // key) differs from the packet's ([`Device::stage_group`]).
+        {
+            // Only a record that samples a target looks for one ([`DrawRecord::copies`]).
+            for &(_, slot) in samplers.iter().filter(|_| any_copies) {
                 let t = match &p.textures[slot] {
                     Some(t) if self.is_colour_target(t) => t.clone(),
                     _ => continue,
@@ -6314,14 +6404,6 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
                 &copies,
                 &p.textures,
             );
-            let (state_gen, tex_gen) = (self.state_gen, self.tex_gen);
-            if let Some(r) = self
-                .record
-                .as_mut()
-                .filter(|r| r.state_gen == state_gen && r.tex_gen == tex_gen)
-            {
-                r.groups = true;
-            }
         }
         // Vertices from DrawPrimitiveUP go into the batch's ring. The register ring's room is made
         // first: a send for it after the bytes are placed (in [`Device::write_blocks`]) would hand
@@ -6341,6 +6423,11 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
         } else {
             None
         };
+        // The packet's header inputs, when they are not the ones the blocks were made from.
+        for (k, _) in p.touch.iter().enumerate().filter(|(_, t)| **t) {
+            self.regs.touch(k);
+        }
+        self.regs.take_header(&p.header, p.header_gen);
         // A fixed-function stage's constants: the vertex shader's from this viewport (its depth
         // range the pass's), the pixel shader's from the states.
         self.ffp_constants(
@@ -6602,7 +6689,9 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
                     }
                     None => self.blocks,
                 };
-            places.hash(&mut h);
+            if self.digest_places {
+                places.hash(&mut h);
+            }
             for (k, &at) in places.iter().enumerate() {
                 let len = match k {
                     0 | 1 => wgsl::REGS_C_OFFSET as usize,
@@ -6674,6 +6763,7 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
                 ps,
                 decl,
                 link,
+                samplers,
                 &key_states,
                 sources,
                 strides,
@@ -8804,6 +8894,7 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
         ps: &Arc<Shader>,
         decl: &Arc<Decl>,
         link: &Arc<VertexLink>,
+        samplers: &[((u32, u8, bool), usize)],
         states: &[u32; 30],
         sources: &VertexSources,
         strides: [u32; 8],
@@ -8815,12 +8906,15 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
     ) {
         // The depth and blend states from the pipeline key, the alpha test from the pixel block's
         // inputs ([`store::HeaderInputs`]).
-        let rs = |state| states[key_state(state)];
+        const ZENABLE: usize = key_state(rs::ZENABLE);
+        const ZWRITEENABLE: usize = key_state(rs::ZWRITEENABLE);
+        const ALPHABLENDENABLE: usize = key_state(rs::ALPHABLENDENABLE);
+        const CULLMODE: usize = key_state(rs::CULLMODE);
         let opaque =
-            rs(rs::ZENABLE) != 0 && rs(rs::ZWRITEENABLE) != 0 && rs(rs::ALPHABLENDENABLE) == 0;
+            states[ZENABLE] != 0 && states[ZWRITEENABLE] != 0 && states[ALPHABLENDENABLE] == 0;
         // Alpha-tested: a cut-out, drawn through its own pixel shader.
         let cutout = self.regs.header.alpha_test;
-        let cull = rs(rs::CULLMODE);
+        let cull = states[CULLMODE];
         let characters = self.sun.as_ref().is_some_and(|s| s.characters);
         // A character's skinned draw: posed by its bones this frame ([`sun_shadow::Skin`]).
         let skin = if vs.mvp.is_none() { vs.skin } else { None };
@@ -8858,9 +8952,8 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
         let still_ahead = self.sun.as_ref().is_some_and(|s| s.ahead);
         let ahead = per_frame || still_ahead;
         let indexed = index32.is_some();
-        let samplers = self.sampler_bindings(vs, ps);
-        let sampler_keys: Vec<(u32, u8, bool)> =
-            samplers.as_slice().iter().map(|(k, _)| *k).collect();
+        // The packet's samplers (the pair's, with each texture's filtering): read nowhere else.
+        let sampler_keys: Vec<(u32, u8, bool)> = samplers.iter().map(|(k, _)| *k).collect();
         let filterable = sampler_keys
             .iter()
             .enumerate()
@@ -9157,7 +9250,7 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
         // A cut-out of ribbons is cables only when its texture is mostly clear (a fence is not).
         // The one read of the Direct3D 9 side's state left in the executor (the bridge until the
         // new lighting is fed from packets, PR 1.4): sampler 0's texture, sampled by the shader or not.
-        let alpha = self.st.textures[0].as_ref().map_or(f32::NAN, |t| {
+        let alpha = self.b().textures[0].as_ref().map_or(f32::NAN, |t| {
             f32::from_bits(t.alpha.load(Ordering::Relaxed))
         });
         // Ribbons that are no cables (opaque, or a texture too opaque) beside round cables: the
@@ -9412,12 +9505,12 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
             _ => return None,
         };
         let k = usize::from(e.stream);
-        let stream = self.st.streams.get(k)?;
+        let stream = self.b().streams.get(k)?;
         let held = |h: Handle, b: &Arc<Buf>| match self.objects.get(&h) {
             Some(Obj::Buffer(x, bytes)) if Arc::ptr_eq(x, b) => Some(bytes),
             _ => None,
         };
-        let vertices = held(self.st.bound.streams[k].0, stream.buffer.as_ref()?)?;
+        let vertices = held(self.b().bound.streams[k].0, stream.buffer.as_ref()?)?;
         let (offset, stride) = (stream.offset as usize, stream.stride as usize);
         let position = |v: i64| -> Option<[f32; 3]> {
             let at = offset + usize::try_from(v).ok()? * stride + usize::from(e.offset);
@@ -9436,8 +9529,8 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
         }
         // Each corner's place and its number in the draw (the index as read, or the vertex).
         let points: Option<Vec<([f32; 3], u32)>> = if indexed {
-            let ib = self.st.indices.as_ref()?;
-            let indices = held(self.st.bound.indices, ib)?;
+            let ib = self.b().indices.as_ref()?;
+            let indices = held(self.b().bound.indices, ib)?;
             let size = if ib.index32 { 4 } else { 2 };
             (start..start + count)
                 .map(|i| {
@@ -9555,8 +9648,8 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
                 .iter()
                 .find(|e| e.usage == usage && e.index == 0)?;
             let k = usize::from(e.stream);
-            let stream = self.st.streams.get(k)?;
-            let bytes = held(self.st.bound.streams[k].0, stream.buffer.as_ref()?)?;
+            let stream = self.b().streams.get(k)?;
+            let bytes = held(self.b().bound.streams[k].0, stream.buffer.as_ref()?)?;
             Some((e, bytes, stream.offset as usize, stream.stride as usize))
         };
         // Its bytes for vertex `v` (`size` of them, at most 16), copied into a fixed array.
@@ -9621,8 +9714,8 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
         };
         // The vertices the draw uses, each once (one list, sorted; no allocation a vertex).
         let mut numbers: Vec<i64> = if indexed {
-            let ib = self.st.indices.as_ref()?;
-            let bytes = held(self.st.bound.indices, ib)?;
+            let ib = self.b().indices.as_ref()?;
+            let bytes = held(self.b().bound.indices, ib)?;
             let size = if ib.index32 { 4 } else { 2 };
             let mut n = Vec::with_capacity(count as usize);
             for i in start..start + count {
@@ -9713,12 +9806,12 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
             if a.is_empty() {
                 continue;
             }
-            let Some(b) = self.st.streams[k].buffer.as_ref() else {
+            let Some(b) = self.b().streams[k].buffer.as_ref() else {
                 return;
             };
-            streams[k] = (b.id, u64::from(self.st.streams[k].offset));
+            streams[k] = (b.id, u64::from(self.b().streams[k].offset));
         }
-        let index = match (indexed, self.st.indices.as_ref()) {
+        let index = match (indexed, self.b().indices.as_ref()) {
             (true, Some(b)) => b.id,
             (true, None) => return,
             (false, _) => 0,
@@ -12503,21 +12596,9 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
         // that hold old resources go.
         self.out = store::Outputs::default();
         self.regs = store::Registers::new();
-        let st = &mut self.st;
-        st.rs = state::default_render_states(pp.auto_depth);
-        *st.samplers = [state::default_sampler_states(); 20];
-        self.slot_keys = [[NO_KEY; 2]; 20];
-        *st.tss = ffp::default_stage_states();
-        st.fvf = None;
-        st.textures = Default::default();
-        st.vs = None;
-        st.ps = None;
-        st.decl = None;
-        st.streams = Default::default();
-        st.indices = None;
-        st.clip = [[0; 4]; wgsl::CLIP_PLANES];
-        st.bound = Bound::default();
-        st.a2m1 = false;
+        // Both state blocks: the native one is the game's state as much as the Direct3D 9 one.
+        self.st.reset(pp.auto_depth);
+        self.native.reset(pp.auto_depth);
         self.ffp_f = [None, None];
         self.counting = None;
         self.groups.clear();

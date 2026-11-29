@@ -2,7 +2,7 @@
 //! the fade node's slot, the particle system, and the update's entry; and the slot dispatch the
 //! typed passes use for a child, so a child of a common class is a Rust call.
 
-use super::FAMILY;
+use super::{passes, FAMILY};
 use crate::culling::layout::{NiAVObject, NiGeometry, NiNode};
 use crate::{culling, dispatch, slot_target};
 use engine_core::ptr::Ptr;
@@ -19,10 +19,16 @@ const SLOT_UPDATE_DOWNWARD: u32 = 0xa4;
 const SLOT_UPDATE_WORLD_DATA: u32 = 0xb8;
 const SLOT_UPDATE_WORLD_BOUND: u32 = 0xbc;
 const SLOT_AFTER_UPDATE: u32 = 0xfc;
+/// `UpdateSelectedDownwardPass` (+0xa8), `UpdateRigidDownwardPass` (+0xac),
+/// `UpdateTransformAndBounds` (+0xc0) and `UpdateUpwardPass` (+0xfc, the slot the entry calls).
+const SLOT_UPDATE_SELECTED: u32 = 0xa8;
+const SLOT_UPDATE_RIGID: u32 = 0xac;
+const SLOT_TRANSFORM_AND_BOUNDS: u32 = 0xc0;
+const SLOT_UPDATE_UPWARD: u32 = SLOT_AFTER_UPDATE;
 
 /// `UpdateWorldData` (vtable +0xb8) of `object` with the update data: `NiAVObject`'s (`00a68c60`)
 /// directly when the slot holds it.
-fn world_data(e: &mut Engine, object: Ptr<NiAVObject>, data: u32) {
+pub(crate) fn world_data(e: &mut Engine, object: Ptr<NiAVObject>, data: u32) {
     if slot_target(e, object.addr(), SLOT_UPDATE_WORLD_DATA) == 0x00a6_8c60 {
         typed_call!(
             culling::FAMILY,
@@ -36,7 +42,7 @@ fn world_data(e: &mut Engine, object: Ptr<NiAVObject>, data: u32) {
 
 /// `UpdateWorldBound` (vtable +0xbc) of `object`: `NiGeometry`'s (`00a80710`) directly when the
 /// slot holds it.
-fn world_bound(e: &mut Engine, object: Ptr<NiAVObject>) {
+pub(super) fn world_bound(e: &mut Engine, object: Ptr<NiAVObject>) {
     if slot_target(e, object.addr(), SLOT_UPDATE_WORLD_BOUND) == 0x00a8_0710 {
         typed_call!(
             culling::FAMILY,
@@ -56,6 +62,12 @@ pub fn downward(e: &mut Engine, object: u32, data: u32, flags: u32) {
     if crate::process::bones::walking() && crate::process::bones::logs_subtree(e, object, flags) {
         return;
     }
+    downward_slot(e, object, data, flags);
+}
+
+/// [`downward`] without the bone pass's check: the slot answered as the vtable would (for a caller
+/// that names the slot itself, such as the attach update).
+pub(super) fn downward_slot(e: &mut Engine, object: u32, data: u32, flags: u32) {
     match slot_target(e, object, SLOT_UPDATE_DOWNWARD) {
         0x00a5_dd70 => typed_call!(
             dispatch::FAMILY,
@@ -77,9 +89,105 @@ pub fn downward(e: &mut Engine, object: u32, data: u32, flags: u32) {
             0x00c1_ad90,
             particles_update_downward(e, Ptr::new(object), Ptr::new(data), flags)
         ),
+        0x00a7_dae0 => typed_call!(
+            FAMILY,
+            0x00a7_dae0,
+            passes::billboard_update_downward(e, Ptr::new(object), Ptr::new(data), flags)
+        ),
         _ => {
             e.vcall(object, SLOT_UPDATE_DOWNWARD, &args![data, flags]);
         }
+    }
+}
+
+/// `UpdateSelectedDownwardPass` (vtable +0xa8) of `object` with the update data and the flags: the
+/// typed pass of the classes whose slot holds one (`NiNode` 00a5ded0, a plain object 00a59fd0, the
+/// billboard node 00a7da80, the fade node 00b4ea20) as a Rust call, any other through the vtable.
+pub fn selected(e: &mut Engine, object: u32, data: u32, flags: u32) {
+    match slot_target(e, object, SLOT_UPDATE_SELECTED) {
+        0x00a5_ded0 => typed_call!(
+            dispatch::FAMILY,
+            0x00a5_ded0,
+            dispatch::scene::update_selected_downward(e, Ptr::new(object), data, flags)
+        ),
+        0x00a5_9fd0 => typed_call!(
+            FAMILY,
+            0x00a5_9fd0,
+            passes::object_update_selected(e, Ptr::new(object), Ptr::new(data), flags)
+        ),
+        0x00a7_da80 => typed_call!(
+            FAMILY,
+            0x00a7_da80,
+            passes::billboard_update_selected(e, Ptr::new(object), Ptr::new(data), flags)
+        ),
+        0x00b4_ea20 => typed_call!(
+            FAMILY,
+            0x00b4_ea20,
+            passes::fade_update_selected(e, Ptr::new(object), Ptr::new(data), flags)
+        ),
+        _ => {
+            e.vcall(object, SLOT_UPDATE_SELECTED, &args![data, flags]);
+        }
+    }
+}
+
+/// `UpdateRigidDownwardPass` (vtable +0xac) of `object` with the update data and the flags:
+/// `NiNode`'s (00a5e1f0), a plain object's (00a59fd0) or the billboard node's (00a7dab0) as a Rust
+/// call, any other through the vtable.
+pub fn rigid(e: &mut Engine, object: u32, data: u32, flags: u32) {
+    match slot_target(e, object, SLOT_UPDATE_RIGID) {
+        0x00a5_e1f0 => typed_call!(
+            FAMILY,
+            0x00a5_e1f0,
+            passes::node_update_rigid(e, Ptr::new(object), data, flags)
+        ),
+        0x00a5_9fd0 => typed_call!(
+            FAMILY,
+            0x00a5_9fd0,
+            passes::object_update_selected(e, Ptr::new(object), Ptr::new(data), flags)
+        ),
+        0x00a7_dab0 => typed_call!(
+            FAMILY,
+            0x00a7_dab0,
+            passes::billboard_update_rigid(e, Ptr::new(object), Ptr::new(data), flags)
+        ),
+        _ => {
+            e.vcall(object, SLOT_UPDATE_RIGID, &args![data, flags]);
+        }
+    }
+}
+
+/// `UpdateTransformAndBounds` (vtable +0xc0) of `object` with the update data: `NiNode`'s
+/// (00a5e0b0) or a plain object's (00a59d80) as a Rust call, any other through the vtable.
+pub fn transform_and_bounds(e: &mut Engine, object: u32, data: u32) {
+    match slot_target(e, object, SLOT_TRANSFORM_AND_BOUNDS) {
+        0x00a5_e0b0 => typed_call!(
+            dispatch::FAMILY,
+            0x00a5_e0b0,
+            dispatch::scene::update_transform_and_bounds(e, Ptr::new(object), data)
+        ),
+        0x00a5_9d80 => typed_call!(
+            FAMILY,
+            0x00a5_9d80,
+            passes::object_transform_and_bounds(e, Ptr::new(object), Ptr::new(data))
+        ),
+        _ => {
+            e.vcall(object, SLOT_TRANSFORM_AND_BOUNDS, &args![data]);
+        }
+    }
+}
+
+/// `UpdateUpwardPass` (vtable +0xfc) of `object`: `NiNode`'s (00a5db30) as a Rust call, any other
+/// through the vtable.
+pub fn upward(e: &mut Engine, object: u32) {
+    if slot_target(e, object, SLOT_UPDATE_UPWARD) == 0x00a5_db30 {
+        typed_call!(
+            FAMILY,
+            0x00a5_db30,
+            passes::node_update_upward(e, Ptr::new(object))
+        );
+    } else {
+        e.vcall(object, SLOT_UPDATE_UPWARD, &args![]);
     }
 }
 
@@ -135,6 +243,6 @@ pub fn update(e: &mut Engine, this: Ptr, data: u32) {
     downward(e, this.addr(), data, 0);
     let after = e.mem.u32(this.addr() + 0x18);
     if after != 0 {
-        e.vcall(after, SLOT_AFTER_UPDATE, &args![]);
+        upward(e, after);
     }
 }

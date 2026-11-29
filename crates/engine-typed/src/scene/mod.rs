@@ -7,6 +7,15 @@
 //! scene graphs reach it from the queued node updates ([`queue`]), which main runs after the frame
 //! is shown.
 //!
+//! [`passes`] holds the other update passes: the selected, rigid and transform-and-bounds passes of
+//! a plain object (`00a59fd0`, `00a59d80`), `NiNode`'s rigid, upward and controllers' passes
+//! (`00a5e1f0`, `00a5db30`, `00a5e280`), the billboard node's three passes (`00a7da80`, `00a7dae0`,
+//! `00a7dab0`), the fade node's selected pass (`00b4ea20`), an object's controllers' pass
+//! (`00a5a030`), the attach updates (`00a59cc0`, `00a59cf0`, `00a59d00`) and the controller helpers
+//! (`00a5a0e0`, `00a5a110`, `00a5c570`, `00a5d7c0`). [`walk`] dispatches each pass's slot
+//! (`downward`, `selected`, `rigid`, `transform_and_bounds`, `upward`), which the typed `NiNode`
+//! passes of the dispatch family use for their children too.
+//!
 //! Stage 1: the objects stay in guest memory where the game made them. Each function stays
 //! registered at its exe address, so the vtables reach the typed version unchanged; a call into a
 //! family is a `typed_call!`, and a virtual call is direct only when the slot holds the typed
@@ -25,6 +34,7 @@ use engine_core::{entry, AbiFn};
 
 use crate::culling::layout::{NiAVObject, NiNode};
 
+pub mod passes;
 pub mod queue;
 pub mod skin;
 pub mod walk;
@@ -52,6 +62,24 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00b4_ded0, walk::fade_update_downward(Ptr<NiNode>, u32, u32)),
         entry!(0x00c1_ad90, walk::particles_update_downward(Ptr<NiAVObject>, Ptr, u32)),
         entry!(0x00a5_9c60, walk::update(Ptr, u32)),
+        // The other update passes and the controller helpers they ask.
+        entry!(0x00a5_9d80, passes::object_transform_and_bounds(Ptr<NiAVObject>, Ptr)),
+        entry!(0x00a5_9fd0, passes::object_update_selected(Ptr<NiAVObject>, Ptr, u32)),
+        entry!(0x00a5_db30, passes::node_update_upward(Ptr)),
+        entry!(0x00a5_e1f0, passes::node_update_rigid(Ptr<NiNode>, u32, u32)),
+        entry!(0x00a5_e280, passes::node_update_controllers(Ptr<NiNode>, u32)),
+        entry!(0x00a5_a030, passes::object_update_controllers(Ptr<NiAVObject>, Ptr)),
+        entry!(0x00a5_a0e0, passes::has_transform_controller(Ptr<NiAVObject>) -> bool),
+        entry!(0x00a5_a110, passes::has_property_controller(Ptr<NiAVObject>) -> bool),
+        entry!(0x00a5_c570, passes::get_controller(Ptr, Ptr) -> Ptr),
+        entry!(0x00a5_d7c0, passes::property_update(Ptr, u32)),
+        entry!(0x00a7_da80, passes::billboard_update_selected(Ptr<NiNode>, Ptr, u32)),
+        entry!(0x00a7_dae0, passes::billboard_update_downward(Ptr<NiNode>, Ptr, u32)),
+        entry!(0x00a7_dab0, passes::billboard_update_rigid(Ptr<NiNode>, Ptr, u32)),
+        entry!(0x00b4_ea20, passes::fade_update_selected(Ptr<NiNode>, Ptr, u32)),
+        entry!(0x00a5_9cc0, passes::pre_attach_update(Ptr<NiAVObject>, Ptr, Ptr)),
+        entry!(0x00a5_9cf0, passes::post_attach_update(Ptr<NiAVObject>)),
+        entry!(0x00a5_9d00, passes::attach_parent(Ptr<NiAVObject>, Ptr)),
         entry!(0x00a8_6530, skin::skin_bound(Ptr, Ptr)),
         entry!(0x008b_42e0, skin::transform_inverse(Ptr, Ptr)),
         // The queued node updates main runs after the frame is shown.

@@ -3389,7 +3389,8 @@ pub fn shadow_scene_node_pre_on_visible(e: &mut Engine, this: Ptr<ShadowSceneNod
 /// freed. The accumulator is released once.
 // Translation incomplete: 00b5f9b0 - the C++ exception frame (FS:[0] chain, unwind states 0 and 1 for the accumulator and the compound frustum) is not translated.
 pub fn shadow_scene_node_on_visible(e: &mut Engine, this: Ptr<ShadowSceneNode>, culler: u32) {
-    shadow_scene_node_pre_on_visible(e, this, culler);
+    // By address, so the typed `PreOnVisible` (the scene node family's) runs when it is on.
+    e.call(0x00b5_e870, &args![this, culler]);
     let accumulator = e.call(SHADER_MANAGER_GET_ACCUMULATOR, &args![]).u32();
     if accumulator != 0 {
         e.call(

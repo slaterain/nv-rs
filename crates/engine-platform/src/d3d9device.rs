@@ -22,6 +22,16 @@
 use super::d3d9::{CODE_BASE, D3DERR_INVALIDCALL, D3D_OK, E_NOINTERFACE};
 use crate::{Engine, Ptr};
 
+pub(super) mod native;
+
+/// A reach of the device state while a native section is open ([`crate::device_mut`]): the model
+/// takes the section's state and its packets go into the stream first ([`native`]).
+#[cold]
+#[inline(never)]
+pub(crate) fn native_boundary(state: &mut super::d3d9::DeviceState) {
+    native::boundary(state);
+}
+
 /// Where the device's slots sit (after `IDirect3D9`'s).
 pub const DEVICE_CODE: u32 = CODE_BASE + 0x0200;
 /// Where a surface's slots sit.
@@ -474,6 +484,10 @@ pub struct Objects {
     /// of the devices' state while it is open.
     pub(super) draw: super::d3d9draw::DrawSide,
     draw_devices: engine_core::AddrMap<u32, Device>,
+    /// The native world draw's recording context ([`native`]), made at the first section, and
+    /// whether a section is open (every [`crate::device_mut`] is then a boundary first: one load).
+    pub(crate) native: Option<Box<native::Section>>,
+    pub(crate) native_open: bool,
     /// Whether states set again to the value they hold still reach the backend ([`skip_repeats`]):
     /// `NV_D3D9_REPEATS=keep`, read at the first such set; tests set it ([`keep_repeats`]).
     keep_repeats: Option<bool>,
@@ -599,6 +613,11 @@ pub(crate) fn keep_repeats(e: &mut Engine, keep: bool) {
 /// already holds is not passed on ([`skip_repeats`]): in a crowded street about 1,900 of the
 /// frame's 2,200 sampler sets (measured 2026-11-20).
 fn fwd_set_sampler_state(e: &mut Engine, this: Ptr, sampler: u32, kind: u32, value: u32) -> u32 {
+    if engine_core::native_draw::in_section() {
+        if let Some(model) = native::sampler_state(e, this, sampler, kind, value) {
+            return model;
+        }
+    }
     if let Some(model) = state_one_pass(e, this, StateSet::Sampler, sampler, kind, value) {
         return model;
     }
@@ -618,6 +637,11 @@ fn fwd_set_sampler_state(e: &mut Engine, this: Ptr, sampler: u32, kind: u32, val
 /// `SetRenderState` forwarded as the others ([`forwarded`]), in one pass when it can
 /// ([`state_one_pass`]).
 fn fwd_set_render_state(e: &mut Engine, this: Ptr, state: u32, value: u32) -> u32 {
+    if engine_core::native_draw::in_section() {
+        if let Some(model) = native::render_state(e, this, state, value) {
+            return model;
+        }
+    }
     if let Some(model) = state_one_pass(e, this, StateSet::Render, state, 0, value) {
         return model;
     }
@@ -637,6 +661,11 @@ fn fwd_set_texture_stage_state(
     kind: u32,
     value: u32,
 ) -> u32 {
+    if engine_core::native_draw::in_section() {
+        if let Some(model) = native::stage_state(e, this, stage, kind, value) {
+            return model;
+        }
+    }
     if let Some(model) = state_one_pass(e, this, StateSet::Stage, stage, kind, value) {
         return model;
     }
@@ -650,6 +679,11 @@ fn fwd_set_texture_stage_state(
 /// `SetTexture` forwarded as the others ([`forwarded`]), in one pass when it can
 /// ([`texture_one_pass`]).
 fn fwd_set_texture(e: &mut Engine, this: Ptr, sampler: u32, texture: u32) -> u32 {
+    if engine_core::native_draw::in_section() {
+        if let Some(model) = native::texture(e, this, sampler, texture) {
+            return model;
+        }
+    }
     if let Some(model) = texture_one_pass(e, this, sampler, texture) {
         return model;
     }
@@ -1019,9 +1053,9 @@ forwarded! {
     fn fwd_set_render_target = set_render_target(index: u32, surface: u32) => set_render_target;
     fn fwd_set_depth_stencil_surface = set_depth_stencil_surface(surface: u32)
         => set_depth_stencil_surface;
-    fn fwd_set_viewport = set_viewport(viewport: Ptr) => set_viewport;
-    fn fwd_set_transform = set_transform(state: u32, matrix: Ptr) => set_transform;
-    fn fwd_set_scissor_rect = set_scissor_rect(rect: Ptr) => set_scissor_rect;
+    fn model_set_viewport = set_viewport(viewport: Ptr) => set_viewport;
+    fn model_set_transform = set_transform(state: u32, matrix: Ptr) => set_transform;
+    fn model_set_scissor_rect = set_scissor_rect(rect: Ptr) => set_scissor_rect;
     fn fwd_set_clip_plane = set_clip_plane(index: u32, plane: Ptr) => set_clip_plane;
     fn fwd_set_gamma_ramp = set_gamma_ramp(swap_chain: u32, flags: u32, ramp: Ptr)
         => set_gamma_ramp;
@@ -1034,6 +1068,36 @@ forwarded! {
     fn fwd_stretch_rect = stretch_rect(
         source: u32, source_rect: u32, destination: u32, destination_rect: u32, filter: u32
     ) => stretch_rect;
+}
+
+/// `SetViewport` forwarded ([`forwarded`]), or taken by a native section on this thread ([`native`]).
+fn fwd_set_viewport(e: &mut Engine, this: Ptr, viewport: Ptr) -> u32 {
+    if engine_core::native_draw::in_section() {
+        if let Some(model) = native::viewport(e, this, viewport) {
+            return model;
+        }
+    }
+    model_set_viewport(e, this, viewport)
+}
+
+/// `SetTransform`, as [`fwd_set_viewport`].
+fn fwd_set_transform(e: &mut Engine, this: Ptr, state: u32, matrix: Ptr) -> u32 {
+    if engine_core::native_draw::in_section() {
+        if let Some(model) = native::transform(e, this, state, matrix) {
+            return model;
+        }
+    }
+    model_set_transform(e, this, state, matrix)
+}
+
+/// `SetScissorRect`, as [`fwd_set_viewport`].
+fn fwd_set_scissor_rect(e: &mut Engine, this: Ptr, rect: Ptr) -> u32 {
+    if engine_core::native_draw::in_section() {
+        if let Some(model) = native::scissor(e, this, rect) {
+            return model;
+        }
+    }
+    model_set_scissor_rect(e, this, rect)
 }
 
 /// `CreateTexture`, then (`NV_D3D9=real`) the real texture of the same arguments.
@@ -1290,6 +1354,7 @@ static WRITER: engine_core::real_threads::DeviceWriter = {
 fn register_code(e: &mut Engine) {
     engine_core::real_threads::install_device_writer(&WRITER);
     engine_core::draw_items::install(&super::d3d9items::HOOKS);
+    engine_core::native_draw::install(&native::HOOKS);
     let device: [(u32, crate::AbiFn); 48] = [
         (16, crate::entry!(0, reset(Ptr, Ptr) -> u32).1),
         (
@@ -3478,6 +3543,8 @@ fn reset(e: &mut Engine, this: Ptr, present: Ptr) -> u32 {
     if field(e, PP_FORMAT) == D3DFMT_UNKNOWN {
         e.mem.set_u32(p + PP_FORMAT, display_format);
     }
+    // A native section's context: nothing it sent is known on the render side any more.
+    native::reset(e);
     // The device's bindings and states go back to their defaults.
     let old = {
         let d = device(e, this);
@@ -10546,5 +10613,1081 @@ pub(crate) mod tests {
             bulk_update(&mut w.e, dev + 4, std::iter::empty()),
             Err(Refused::NoDevice)
         );
+    }
+
+    // ---- The native world draw's sections (`native`; measure\dx9-removal DESIGN.md B.10) -------
+
+    use engine_core::native_draw::{in_section, Section};
+    use std::collections::BTreeMap;
+
+    /// Words of a native test's call standing for the world's scratch (where the call's bytes go
+    /// first) and for the place a `Get` answers into.
+    const NATIVE_IN: u32 = 0xffff_ff01;
+    const NATIVE_OUT: u32 = 0xffff_ff02;
+
+    /// A call of the native sections' tests, made alike on two engines.
+    #[derive(Clone, Debug)]
+    enum NativeOp {
+        /// A state set through the device's vtable ([`bulk_per_call`]).
+        Set(BulkSet),
+        /// Another device call: its slot and words ([`NATIVE_IN`], [`NATIVE_OUT`]), the bytes put
+        /// at the scratch first.
+        Call(u32, Vec<u32>, Vec<u8>),
+        /// `GetTexture(sampler)`, the texture it hands out released again.
+        GetTexture(u32),
+        /// The program lets go of an object.
+        Release(u32),
+    }
+
+    /// A world of [`bulk_world`] for the native sections' tests: wgpu drawing alone (the one
+    /// backend a section opens for; on this test's thread), in a scene, with stream 0, a
+    /// declaration and the indices bound.
+    fn native_world() -> BulkWorld {
+        super::super::d3d9real::TEST_WGPU_DRAWS.with(|t| t.set(Some(true)));
+        let mut w = bulk_world(true);
+        let (dev, vb, decl, ib) = (w.dev, w.vertex[0], w.declarations[0], w.index[0]);
+        for (slot, args) in [
+            (41, vec![]),
+            (100, vec![0, vb, 0, 16]),
+            (87, vec![decl]),
+            (104, vec![ib]),
+        ] {
+            assert_eq!(w.e.vcall(dev, 4 * slot, &args).u32(), D3D_OK);
+        }
+        w
+    }
+
+    /// `op` on `w`: the answer and the 16 words a `Get` may have written.
+    fn native_run(w: &mut BulkWorld, op: &NativeOp) -> (u32, Vec<u32>) {
+        let (at, out) = (w.scratch, w.scratch + 0x180);
+        for i in 0..16 {
+            w.e.mem.set_u32(out + 4 * i, 0);
+        }
+        let answer = match op {
+            NativeOp::Set(set) => bulk_per_call(w, set),
+            NativeOp::Call(slot, words, bytes) => {
+                w.e.mem.write(at, bytes);
+                let args: Vec<u32> = words
+                    .iter()
+                    .map(|&x| match x {
+                        NATIVE_IN => at,
+                        NATIVE_OUT => out,
+                        x => x,
+                    })
+                    .collect();
+                w.e.vcall(w.dev, 4 * slot, &args).u32()
+            }
+            NativeOp::GetTexture(sampler) => {
+                let answer = w.e.vcall(w.dev, 4 * 64, &[*sampler, out]).u32();
+                let texture = w.e.mem.u32(out);
+                if texture != 0 {
+                    w.e.vcall(texture, 8, &[]);
+                }
+                answer
+            }
+            NativeOp::Release(o) => w.e.vcall(*o, 8, &[]).u32(),
+        };
+        (answer, (0..16).map(|i| w.e.mem.u32(out + 4 * i)).collect())
+    }
+
+    /// `op` on both engines: the same answer and words; the answer.
+    fn native_both(old: &mut BulkWorld, nat: &mut BulkWorld, op: &NativeOp, at: &str) -> u32 {
+        let (a, b) = (native_run(old, op), native_run(nat, op));
+        assert_eq!(a, b, "{op:?} ({at})");
+        a.0
+    }
+
+    /// One generated call over the objects of `w` the program still holds (`held`), a draw only
+    /// where `w`'s model would draw (these worlds stay in a scene): every state set of
+    /// [`bulk_list`], the few states a half sets again and again, the three draws, viewports (some
+    /// past the target), scissor rectangles, transforms (one of an unknown kind), `Get`s of what is
+    /// set, and calls the model refuses.
+    fn native_op(w: &mut BulkWorld, held: &[u32], next: &mut impl FnMut(u32) -> u32) -> NativeOp {
+        use d3d9_stream::Cmd;
+        let dev = w.dev;
+        let (layout, stream0, indices) = {
+            let o = &mut device!(w.e).device_objects;
+            let b = super::super::d3d9resource::bindings_in(&mut o.resources.bindings, dev);
+            (
+                b.declaration != 0 || b.fvf != 0,
+                b.streams.contains_key(&0),
+                b.indices != 0,
+            )
+        };
+        let set_states: Vec<u32> = {
+            let d = &device!(w.e).device_objects.devices[&dev];
+            [7u32, 14, 27]
+                .into_iter()
+                .filter(|s| d.render_states.0[*s as usize].is_some())
+                .collect()
+        };
+        let words = |n: u32, next: &mut dyn FnMut(u32) -> u32| -> Vec<u8> {
+            (0..n)
+                .flat_map(|_| [0u32, 1, 2, 0x3f80_0000][next(4) as usize].to_le_bytes())
+                .collect()
+        };
+        match next(24) {
+            8..=9 => {
+                let value = next(3);
+                let cmd = match next(3) {
+                    0 => Cmd::SetRenderState {
+                        device: dev,
+                        state: [7, 14, 27][next(3) as usize],
+                        value,
+                    },
+                    1 => Cmd::SetTextureStageState {
+                        device: dev,
+                        stage: next(2),
+                        kind: 1 + next(3),
+                        value,
+                    },
+                    _ => Cmd::SetSamplerState {
+                        device: dev,
+                        sampler: next(2),
+                        kind: [1, 5][next(2) as usize],
+                        value,
+                    },
+                };
+                NativeOp::Set((cmd, vec![]))
+            }
+            10..=13 if layout && stream0 => {
+                let kind = 1 + next(6);
+                if indices && kind != 1 && next(2) == 0 {
+                    let words = vec![kind, next(4), 0, 4, 3 * next(3), 1 + next(2)];
+                    NativeOp::Call(82, words, vec![])
+                } else {
+                    NativeOp::Call(81, vec![kind, next(4), 1 + next(3)], vec![])
+                }
+            }
+            14 if layout => {
+                let (kind, count) = (1 + next(6), 1 + next(3));
+                let stride = [16, 32][next(2) as usize];
+                let len = super::super::d3d9resource::vertices_of(kind, count) * stride;
+                let vertices = words(len / 4, &mut *next);
+                NativeOp::Call(83, vec![kind, count, NATIVE_IN, stride], vertices)
+            }
+            15 => {
+                // Stream 0 again (a draw from memory empties it), or a layout.
+                let at = next(4) as usize;
+                match w
+                    .vertex
+                    .iter()
+                    .copied()
+                    .filter(|v| held.contains(v))
+                    .nth(at)
+                {
+                    Some(vb) if layout => {
+                        NativeOp::Call(100, vec![0, vb, 16 * next(2), 16], vec![])
+                    }
+                    _ => NativeOp::Call(89, vec![0x142], vec![]),
+                }
+            }
+            16 => {
+                let rect = [
+                    8 * next(8),
+                    8 * next(8),
+                    64 + 64 * next(10),
+                    64 + 64 * next(8),
+                ];
+                let bytes = rect
+                    .iter()
+                    .chain(&[0, 0x3f80_0000])
+                    .flat_map(|x| x.to_le_bytes())
+                    .collect();
+                NativeOp::Call(47, vec![NATIVE_IN], bytes)
+            }
+            17 => {
+                let (l, t) = (next(64), next(64));
+                let rect = [l, t, l + next(600), t + next(400)];
+                let bytes = rect.iter().flat_map(|x| x.to_le_bytes()).collect();
+                NativeOp::Call(75, vec![NATIVE_IN], bytes)
+            }
+            18 => {
+                let state = [2, 3, 256, 16, 1][next(5) as usize];
+                NativeOp::Call(44, vec![state, NATIVE_IN], words(16, &mut *next))
+            }
+            19 => match next(5) {
+                0 if !set_states.is_empty() => {
+                    let state = set_states[next(set_states.len() as u32) as usize];
+                    NativeOp::Call(58, vec![state, NATIVE_OUT], vec![])
+                }
+                1 => NativeOp::Call(48, vec![NATIVE_OUT], vec![]),
+                2 => NativeOp::Call(76, vec![NATIVE_OUT], vec![]),
+                3 => NativeOp::Call(45, vec![[2, 256][next(2) as usize], NATIVE_OUT], vec![]),
+                _ => NativeOp::Call(90, vec![NATIVE_OUT], vec![]),
+            },
+            20 => NativeOp::GetTexture([0, 1, 7, 15, 256, 260][next(6) as usize]),
+            21 => {
+                // Refused by the model: a stage past the eighth, a texture as a stream's buffer,
+                // a pixel shader as the vertex shader, registers past the last.
+                let pixel = w.shaders.iter().find(|s| s.0).map_or(0, |s| s.1);
+                match next(4) {
+                    0 => NativeOp::Call(67, vec![8, 1, 0], vec![]),
+                    1 => NativeOp::Call(100, vec![0, w.textures[0], 0, 16], vec![]),
+                    2 => NativeOp::Call(92, vec![pixel], vec![]),
+                    _ => NativeOp::Call(94, vec![250, NATIVE_IN, 8], words(32, &mut *next)),
+                }
+            }
+            _ => NativeOp::Set(bulk_list(w, held, &mut *next, 1).remove(0)),
+        }
+    }
+
+    /// The commands `log` got since it was last emptied (each as the wire encodes it), the log
+    /// emptied.
+    fn native_drain(log: &BulkLog) -> Vec<Vec<u8>> {
+        std::mem::take(&mut *log.lock().unwrap())
+            .into_iter()
+            .map(|c| c.1)
+            .collect()
+    }
+
+    /// Each of the encoded commands `bytes` decoded, to `f`.
+    fn native_cmds(bytes: &[Vec<u8>], mut f: impl FnMut(d3d9_stream::Cmd<d3d9_stream::Data<'_>>)) {
+        let mut all = d3d9_stream::wire::header().to_vec();
+        for b in bytes {
+            all.extend_from_slice(b);
+        }
+        for cmd in d3d9_stream::wire::commands(&all).expect("a stream") {
+            f(cmd.expect("a command that reads"));
+        }
+    }
+
+    /// A packet chunk's entries in words (a draw as `draw`).
+    fn native_entries(chunk: &[u8]) -> Vec<String> {
+        use d3d9_stream::native::{entries, Entry};
+        let mut out = Vec::new();
+        for entry in entries(chunk) {
+            match entry.expect("a packet that reads") {
+                Entry::RenderStates(w) => {
+                    out.extend(w.groups::<2>().map(|[s, v]| format!("rs {s}={v}")));
+                }
+                Entry::StageStates(w) => out.extend(
+                    w.groups::<2>()
+                        .map(|[k, v]| format!("tss {}.{}={v}", k >> 16, k & 0xffff)),
+                ),
+                Entry::SamplerStates(w) => out.extend(
+                    w.groups::<2>()
+                        .map(|[k, v]| format!("ss {}.{}={v}", k >> 16, k & 0xffff)),
+                ),
+                Entry::Textures(w) => {
+                    out.extend(w.groups::<2>().map(|[s, h]| format!("tex {s}={h:#x}")));
+                }
+                Entry::Shader { pixel, shader } => {
+                    out.push(format!("shader {}={shader:#x}", u8::from(pixel)));
+                }
+                Entry::Layout { fvf, word } => {
+                    out.push(format!("layout {}={word:#x}", u8::from(fvf)));
+                }
+                Entry::Streams(w) => out.extend(
+                    w.groups::<4>()
+                        .map(|[s, h, o, st]| format!("stream {s}={h:#x},{o},{st}")),
+                ),
+                Entry::Indices(h) => out.push(format!("indices {h:#x}")),
+                Entry::Constants {
+                    kind, start, count, ..
+                } => out.push(format!("const {kind} {start}+{count}")),
+                Entry::Viewport(v) => out.push(format!("viewport {v:?}")),
+                Entry::Scissor(r) => out.push(format!("scissor {r:?}")),
+                Entry::ClipPlane { index, plane } => out.push(format!("clip {index}={plane:?}")),
+                Entry::Draw { .. } | Entry::DrawIndexed { .. } | Entry::DrawUp { .. } => {
+                    out.push("draw".into());
+                }
+            }
+        }
+        out
+    }
+
+    /// The encoded commands `bytes` in words: each command's name (an object's end with the
+    /// object), a packet chunk with its entries ([`native_entries`]).
+    fn native_seen_in(bytes: &[Vec<u8>]) -> Vec<String> {
+        use d3d9_stream::Cmd;
+        let mut out = Vec::new();
+        native_cmds(bytes, |cmd| {
+            out.push(match &cmd {
+                Cmd::Packets { packets, .. } => {
+                    format!("Packets {}", native_entries(&packets.bytes()).join("; "))
+                }
+                Cmd::Destroy { object } => format!("Destroy {object:#x}"),
+                other => other.name().to_string(),
+            });
+        });
+        out
+    }
+
+    /// What `log` got since it was last emptied, in words ([`native_seen_in`]), the log emptied.
+    fn native_seen(log: &BulkLog) -> Vec<String> {
+        native_seen_in(&native_drain(log))
+    }
+
+    /// Everything [`bulk_model`] holds, and the viewport, the scissor rectangle, the scene, the
+    /// transforms and which vertex layout came last.
+    fn native_model(e: &mut Engine, dev: u32) -> Vec<u32> {
+        let mut out = bulk_model(e, dev);
+        let o = &mut device!(e).device_objects;
+        let d = &o.devices[&dev];
+        out.extend(d.viewport);
+        out.extend(d.scissor);
+        out.push(u32::from(d.in_scene));
+        let mut transforms: Vec<_> = d.transforms.iter().map(|(s, m)| (*s, *m)).collect();
+        transforms.sort_unstable();
+        for (s, m) in transforms {
+            out.push(s);
+            out.extend(m);
+        }
+        let b = super::super::d3d9resource::bindings_in(&mut o.resources.bindings, dev);
+        out.push(u32::from(b.fvf_last));
+        out
+    }
+
+    /// A handle the render side no longer takes as bound (its object ended or another was made
+    /// there).
+    const SIM_GONE: u32 = 0xdead_0000;
+
+    /// A state block of [`NativeSim`]: the values as the game gave them; a handle 0 (and a layout
+    /// word 0) as none.
+    #[derive(Default, Clone, PartialEq, Debug)]
+    struct SimBlock {
+        rs: BTreeMap<u32, u32>,
+        tss: BTreeMap<(u32, u32), u32>,
+        /// By (slot, kind) in `d3d9_stream::native`'s slots (the samplers drawn with only).
+        ss: BTreeMap<(u32, u32), u32>,
+        tex: BTreeMap<u32, u32>,
+        shaders: [u32; 2],
+        layout: Option<(bool, u32)>,
+        streams: BTreeMap<u32, (u32, u32, u32)>,
+        indices: u32,
+        viewport: Option<[u32; 6]>,
+        scissor: Option<[i32; 4]>,
+        clip: BTreeMap<u32, [u32; 4]>,
+    }
+
+    /// An entry of a [`SimBlock`].
+    #[derive(Clone, Copy, Debug)]
+    enum SimKey {
+        Rs(u32),
+        Tss(u32, u32),
+        Ss(u32, u32),
+        Tex(u32),
+        Shader(usize),
+        Layout,
+        Stream(u32),
+        Indices,
+        Viewport,
+        Scissor,
+        Clip(u32),
+    }
+
+    impl SimBlock {
+        fn texture(&mut self, slot: u32, h: u32) {
+            if h == 0 {
+                self.tex.remove(&slot);
+            } else {
+                self.tex.insert(slot, h);
+            }
+        }
+
+        fn stream(&mut self, stream: u32, s: (u32, u32, u32)) {
+            if s.0 == 0 {
+                self.streams.remove(&stream);
+            } else {
+                self.streams.insert(stream, s);
+            }
+        }
+
+        fn set_layout(&mut self, fvf: bool, word: u32) {
+            self.layout = (word != 0).then_some((fvf, word));
+        }
+
+        /// The object at `h` ended or another was made there.
+        fn forget(&mut self, h: u32) {
+            for t in self.tex.values_mut().filter(|t| **t == h) {
+                *t = SIM_GONE;
+            }
+            for s in self.streams.values_mut().filter(|s| s.0 == h) {
+                s.0 = SIM_GONE;
+            }
+            let [vs, ps] = &mut self.shaders;
+            for x in [&mut self.indices, vs, ps] {
+                if *x == h {
+                    *x = SIM_GONE;
+                }
+            }
+            if let Some((false, d)) = &mut self.layout {
+                if *d == h {
+                    *d = SIM_GONE;
+                }
+            }
+        }
+
+        /// Entry `k` as `from` holds it.
+        fn copy(&mut self, from: &SimBlock, k: SimKey) {
+            fn put<K: Ord + Copy, V: Copy>(to: &mut BTreeMap<K, V>, from: &BTreeMap<K, V>, k: K) {
+                match from.get(&k) {
+                    Some(v) => {
+                        to.insert(k, *v);
+                    }
+                    None => {
+                        to.remove(&k);
+                    }
+                }
+            }
+            match k {
+                SimKey::Rs(s) => put(&mut self.rs, &from.rs, s),
+                SimKey::Tss(s, t) => put(&mut self.tss, &from.tss, (s, t)),
+                SimKey::Ss(s, t) => put(&mut self.ss, &from.ss, (s, t)),
+                SimKey::Tex(s) => put(&mut self.tex, &from.tex, s),
+                SimKey::Shader(p) => self.shaders[p] = from.shaders[p],
+                SimKey::Layout => self.layout = from.layout,
+                SimKey::Stream(s) => put(&mut self.streams, &from.streams, s),
+                SimKey::Indices => self.indices = from.indices,
+                SimKey::Viewport => self.viewport = from.viewport,
+                SimKey::Scissor => self.scissor = from.scissor,
+                SimKey::Clip(i) => put(&mut self.clip, &from.clip, i),
+            }
+        }
+    }
+
+    /// What the card gets, as [`NativeSim`] sees it: a draw with its words (a draw from memory's
+    /// vertices after them), the state it is drawn with and a digest of the registers, or another
+    /// command that is not a state set (its bytes).
+    #[derive(PartialEq, Debug)]
+    enum SimSeen {
+        Draw {
+            what: Vec<u32>,
+            block: Box<SimBlock>,
+            regs: u64,
+        },
+        Other(Vec<u8>),
+    }
+
+    /// The render side as the native sections' tests see it (`d3d9_wgpu`'s device): the Direct3D
+    /// 9 side's state block (commands set it), the native one (packets set it; at each chunk's end
+    /// every entry the chunk carried is copied into the Direct3D 9 side's, B.10's hand-over), the
+    /// register store both feed in order, an object's end or making forgetting its handle in both
+    /// blocks, and what reaches the card ([`SimSeen`]). The fixed-function vertex state is left
+    /// out (no draw of the game reads it), and so is stream 0 at a draw from memory (not read).
+    #[derive(Default)]
+    struct NativeSim {
+        st: SimBlock,
+        native: SimBlock,
+        regs: BTreeMap<(u8, u32), [u32; 4]>,
+        seen: Vec<SimSeen>,
+        packet_draws: usize,
+    }
+
+    impl NativeSim {
+        fn draw(&mut self, native: bool, what: Vec<u32>, up: bool) {
+            use std::hash::{Hash, Hasher};
+            let mut block = if native {
+                self.native.clone()
+            } else {
+                self.st.clone()
+            };
+            if up {
+                block.streams.remove(&0);
+            }
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            self.regs.hash(&mut h);
+            self.packet_draws += usize::from(native);
+            self.seen.push(SimSeen::Draw {
+                what,
+                block: Box::new(block),
+                regs: h.finish(),
+            });
+        }
+
+        fn constants(&mut self, kind: u8, start: u32, count: u32, data: &[u8]) {
+            let word =
+                |i: usize| u32::from_le_bytes(data[4 * i..4 * i + 4].try_into().expect("4 bytes"));
+            for k in 0..count as usize {
+                let r = if kind % 3 == 2 {
+                    [word(k), 0, 0, 0]
+                } else {
+                    [
+                        word(4 * k),
+                        word(4 * k + 1),
+                        word(4 * k + 2),
+                        word(4 * k + 3),
+                    ]
+                };
+                self.regs.insert((kind, start + k as u32), r);
+            }
+        }
+
+        /// A draw from memory's words: the call's, then the vertices it reads.
+        fn up_words(kind: u32, count: u32, stride: u32, vertices: &[u8]) -> Vec<u32> {
+            let len = (super::super::d3d9resource::vertices_of(kind, count) * stride) as usize;
+            let mut what = vec![3, kind, count, stride];
+            what.extend(vertices[..len.min(vertices.len())].chunks(4).map(|c| {
+                let mut x = [0u8; 4];
+                x[..c.len()].copy_from_slice(c);
+                u32::from_le_bytes(x)
+            }));
+            what
+        }
+
+        fn take(&mut self, cmd: d3d9_stream::Cmd<d3d9_stream::Data<'_>>) {
+            use d3d9_stream::native::slot_of;
+            use d3d9_stream::Cmd;
+            let drawn = |sampler: u32| slot_of(sampler).filter(|s| *s < 20).map(|s| s as u32);
+            if let Some(h) = d3d9_stream::native::made_or_gone(&cmd) {
+                self.st.forget(h);
+                self.native.forget(h);
+            }
+            let st = &mut self.st;
+            match cmd {
+                Cmd::SetRenderState { state, value, .. } if state < 256 => {
+                    st.rs.insert(state, value);
+                }
+                Cmd::SetTextureStageState {
+                    stage, kind, value, ..
+                } if stage < 8 && kind < 33 => {
+                    st.tss.insert((stage, kind), value);
+                }
+                Cmd::SetSamplerState {
+                    sampler,
+                    kind,
+                    value,
+                    ..
+                } => {
+                    if let Some(s) = drawn(sampler).filter(|_| kind < 14) {
+                        st.ss.insert((s, kind), value);
+                    }
+                }
+                Cmd::SetTexture {
+                    sampler, texture, ..
+                } => {
+                    if let Some(s) = drawn(sampler) {
+                        st.texture(s, texture);
+                    }
+                }
+                Cmd::SetShader { pixel, shader, .. } => st.shaders[usize::from(pixel)] = shader,
+                Cmd::SetVertexDeclaration { declaration, .. } => st.set_layout(false, declaration),
+                Cmd::SetFvf { fvf, .. } => st.set_layout(true, fvf),
+                Cmd::SetStreamSource {
+                    stream,
+                    buffer,
+                    offset,
+                    stride,
+                    ..
+                } => st.stream(stream, (buffer, offset, stride)),
+                Cmd::SetIndices { buffer, .. } => st.indices = buffer,
+                Cmd::SetViewport { viewport, .. } => st.viewport = Some(viewport),
+                Cmd::SetScissorRect { rect, .. } => st.scissor = Some(rect),
+                Cmd::SetClipPlane { index, plane, .. } => {
+                    st.clip.insert(index, plane);
+                }
+                Cmd::SetConstants {
+                    kind,
+                    start,
+                    count,
+                    data,
+                    ..
+                } => self.constants(kind, start, count, &data.bytes()),
+                Cmd::DrawPrimitive {
+                    kind, start, count, ..
+                } => self.draw(false, vec![1, kind, start, count], false),
+                Cmd::DrawIndexedPrimitive {
+                    kind,
+                    base_vertex,
+                    min_index,
+                    vertices,
+                    start_index,
+                    count,
+                    ..
+                } => {
+                    let what = vec![
+                        2,
+                        kind,
+                        base_vertex as u32,
+                        min_index,
+                        vertices,
+                        start_index,
+                        count,
+                    ];
+                    self.draw(false, what, false);
+                }
+                Cmd::DrawPrimitiveUp {
+                    kind,
+                    count,
+                    stride,
+                    vertices,
+                    ..
+                } => {
+                    let what = Self::up_words(kind, count, stride, &vertices.bytes());
+                    self.draw(false, what, true);
+                }
+                Cmd::Packets { packets, .. } => self.packets(&packets.bytes()),
+                Cmd::SetTransform { .. }
+                | Cmd::SetMaterial { .. }
+                | Cmd::SetLight { .. }
+                | Cmd::LightEnable { .. } => {}
+                other => {
+                    let mut bytes = Vec::new();
+                    d3d9_stream::wire::encode(&other, &mut bytes);
+                    self.seen.push(SimSeen::Other(bytes));
+                }
+            }
+        }
+
+        fn packets(&mut self, chunk: &[u8]) {
+            use d3d9_stream::native::{entries, Entry};
+            let mut carried = Vec::new();
+            for entry in entries(chunk) {
+                let n = &mut self.native;
+                match entry.expect("a packet that reads") {
+                    Entry::RenderStates(w) => {
+                        for [s, v] in w.groups::<2>().filter(|[s, _]| *s < 256) {
+                            n.rs.insert(s, v);
+                            carried.push(SimKey::Rs(s));
+                        }
+                    }
+                    Entry::StageStates(w) => {
+                        for [k, v] in w.groups::<2>() {
+                            let (s, k) = (k >> 16, k & 0xffff);
+                            if s < 8 && k < 33 {
+                                n.tss.insert((s, k), v);
+                                carried.push(SimKey::Tss(s, k));
+                            }
+                        }
+                    }
+                    Entry::SamplerStates(w) => {
+                        for [k, v] in w.groups::<2>() {
+                            let (s, k) = (k >> 16, k & 0xffff);
+                            if s < 20 && k < 14 {
+                                n.ss.insert((s, k), v);
+                                carried.push(SimKey::Ss(s, k));
+                            }
+                        }
+                    }
+                    Entry::Textures(w) => {
+                        for [s, h] in w.groups::<2>().filter(|[s, _]| *s < 20) {
+                            n.texture(s, h);
+                            carried.push(SimKey::Tex(s));
+                        }
+                    }
+                    Entry::Shader { pixel, shader } => {
+                        n.shaders[usize::from(pixel)] = shader;
+                        carried.push(SimKey::Shader(usize::from(pixel)));
+                    }
+                    Entry::Layout { fvf, word } => {
+                        n.set_layout(fvf, word);
+                        carried.push(SimKey::Layout);
+                    }
+                    Entry::Streams(w) => {
+                        for [s, h, o, st] in w.groups::<4>().filter(|[s, ..]| *s < 16) {
+                            n.stream(s, (h, o, st));
+                            carried.push(SimKey::Stream(s));
+                        }
+                    }
+                    Entry::Indices(h) => {
+                        n.indices = h;
+                        carried.push(SimKey::Indices);
+                    }
+                    Entry::Constants {
+                        kind,
+                        start,
+                        count,
+                        data,
+                    } => self.constants(kind, start, count, data),
+                    Entry::Viewport(v) => {
+                        n.viewport = Some(v);
+                        carried.push(SimKey::Viewport);
+                    }
+                    Entry::Scissor(r) => {
+                        n.scissor = Some(r);
+                        carried.push(SimKey::Scissor);
+                    }
+                    Entry::ClipPlane { index, plane } => {
+                        if index < 6 {
+                            n.clip.insert(index, plane);
+                            carried.push(SimKey::Clip(index));
+                        }
+                    }
+                    Entry::Draw { kind, start, count } => {
+                        self.draw(true, vec![1, kind, start, count], false);
+                    }
+                    Entry::DrawIndexed {
+                        kind,
+                        base_vertex,
+                        min_index,
+                        vertices,
+                        start_index,
+                        count,
+                    } => {
+                        let what = vec![
+                            2,
+                            kind,
+                            base_vertex as u32,
+                            min_index,
+                            vertices,
+                            start_index,
+                            count,
+                        ];
+                        self.draw(true, what, false);
+                    }
+                    Entry::DrawUp {
+                        kind,
+                        count,
+                        stride,
+                        vertices,
+                    } => {
+                        let what = Self::up_words(kind, count, stride, vertices);
+                        self.draw(true, what, true);
+                    }
+                }
+            }
+            for k in carried {
+                self.st.copy(&self.native, k);
+            }
+        }
+    }
+
+    /// A [`NativeSim`] for `w`'s device: both blocks at the device's viewport and scissor
+    /// rectangle (where the render side starts: the back buffer's).
+    fn native_sim(w: &mut BulkWorld) -> NativeSim {
+        let d = &device_ref!(w.e).device_objects.devices[&w.dev];
+        let (viewport, scissor) = (d.viewport, d.scissor.map(|x| x as i32));
+        let mut sim = NativeSim::default();
+        for b in [&mut sim.st, &mut sim.native] {
+            b.viewport = Some(viewport);
+            b.scissor = Some(scissor);
+        }
+        sim
+    }
+
+    /// Both worlds' commands since the last compare into their [`NativeSim`]s, and what reached
+    /// the card compared.
+    fn native_compare(sims: &mut [NativeSim; 2], old: &BulkWorld, nat: &BulkWorld, at: &str) {
+        for (sim, w) in sims.iter_mut().zip([old, nat]) {
+            native_cmds(&native_drain(&w.log), |cmd| sim.take(cmd));
+        }
+        let [a, b] = sims;
+        let (a, b) = (std::mem::take(&mut a.seen), std::mem::take(&mut b.seen));
+        if let Some(i) = (0..a.len().max(b.len())).find(|&i| a.get(i) != b.get(i)) {
+            panic!(
+                "what reached the card differs at its draw or command {i} ({at}):\nold path: {:?}\nsection: {:?}",
+                a.get(i),
+                b.get(i)
+            );
+        }
+    }
+
+    /// Two engines alike, one making each round's calls in a native section (as a world-draw
+    /// half is), the other the old way: every call answers the same; after each section and after
+    /// the calls between sections both models hold the same (every state, texture, binding,
+    /// register, count, viewport, scissor rectangle, transform); and the render side draws the
+    /// same: each draw with the same state and registers, every other command (an object's end)
+    /// in the same place among the draws ([`NativeSim`]). The calls cover every kind a section
+    /// takes, the boundaries (calls it does not take: clip planes, materials, lights, `Get`s,
+    /// releases, an object a taken set ends) and the calls between sections, which set the
+    /// Direct3D 9 side's block alone (the few states a half sets again and again among them).
+    #[test]
+    fn a_native_section_draws_and_leaves_the_model_as_the_old_path_does() {
+        for seed in [1u64, 0x9e37_79b9_7f4a_7c15, 0x00c0_ffee] {
+            let mut old = native_world();
+            let mut nat = native_world();
+            assert_eq!(old.objects(), nat.objects(), "the same objects");
+            assert_eq!(old.scratch, nat.scratch, "the same scratch");
+            let mut sims = [native_sim(&mut old), native_sim(&mut nat)];
+            let mut state = seed | 1;
+            let mut next = move |n: u32| -> u32 {
+                state ^= state >> 12;
+                state ^= state << 25;
+                state ^= state >> 27;
+                ((state.wrapping_mul(0x2545_f491_4f6c_dd1d) >> 32) % u64::from(n.max(1))) as u32
+            };
+            let mut held = old.objects();
+            for round in 0..60 {
+                for inside in [true, false] {
+                    let at = format!("seed {seed:#x}, round {round}, in a section {inside}");
+                    let section = inside.then(|| Section::open(&mut nat.e));
+                    assert_eq!(in_section(), inside, "{at}");
+                    if inside {
+                        for set in released_but_bound(&mut old, &held, &mut next) {
+                            native_both(&mut old, &mut nat, &NativeOp::Set(set), &at);
+                        }
+                    }
+                    let n = if inside { 1 + next(40) } else { next(10) };
+                    for _ in 0..n {
+                        // The program lets go of an object now and then (never of the first
+                        // vertex buffer, declaration and index buffer, so draws go on).
+                        let kept = [old.vertex[0], old.declarations[0], old.index[0]];
+                        let free: Vec<usize> = (0..held.len())
+                            .filter(|&i| !kept.contains(&held[i]))
+                            .collect();
+                        let op = if next(30) == 0 && !free.is_empty() {
+                            let at = free[next(free.len() as u32) as usize];
+                            NativeOp::Release(held.remove(at))
+                        } else {
+                            native_op(&mut old, &held, &mut next)
+                        };
+                        native_both(&mut old, &mut nat, &op, &at);
+                    }
+                    if let Some(s) = section {
+                        s.end(&mut nat.e);
+                    }
+                    assert!(!in_section(), "{at}");
+                    assert!(
+                        native_model(&mut old.e, old.dev) == native_model(&mut nat.e, nat.dev),
+                        "the models differ ({at})"
+                    );
+                    native_compare(&mut sims, &old, &nat, &at);
+                }
+            }
+            // The run reached what it is for: many draws from packets, boundaries in sections.
+            let (_, boundaries, _, chunks, _) =
+                super::native::counts_for_tests(device_ref!(nat.e)).expect("a section made");
+            let draws = sims[1].packet_draws;
+            assert!(draws > 100, "{draws} draws from packets (seed {seed:#x})");
+            assert!(boundaries[0] > 20, "{boundaries:?} (seed {seed:#x})");
+            assert!(chunks > 40, "{chunks} chunks (seed {seed:#x})");
+        }
+    }
+
+    /// A section opens only where wgpu alone draws, no drawing cut is open and the backend has
+    /// the device, never beside the drawing thread; its end closes it. A half whose guard drops
+    /// without its end (a panic) clears this thread's flag only: the section stays open in the
+    /// device state, and the next open ends it first (the model given its state, its packets
+    /// sent).
+    #[test]
+    fn a_native_section_opens_only_where_it_may() {
+        use super::super::d3d9real::TEST_WGPU_DRAWS;
+        let mut w = native_world();
+        let dev = w.dev;
+        let open = |w: &BulkWorld| device_ref!(w.e).device_objects.native_open;
+        // The drawing thread on: none.
+        let s = Section::begin(&mut w.e, true);
+        assert!(!in_section() && !open(&w));
+        s.end(&mut w.e);
+        // The real Direct3D 9 drawing (`NV_D3D9=real`, the tee, Windows' fallback): refused.
+        TEST_WGPU_DRAWS.with(|t| t.set(Some(false)));
+        let s = Section::open(&mut w.e);
+        assert!(!in_section() && !open(&w));
+        s.end(&mut w.e);
+        TEST_WGPU_DRAWS.with(|t| t.set(Some(true)));
+        // A drawing cut open: refused.
+        assert!(super::super::d3d9draw::draw_cut(&mut w.e, dev));
+        let s = Section::open(&mut w.e);
+        assert!(!in_section() && !open(&w));
+        s.end(&mut w.e);
+        super::super::d3d9draw::draw_join(&mut w.e);
+        // Wgpu alone and no cut: open, and closed by its end.
+        let s = Section::open(&mut w.e);
+        assert!(in_section() && open(&w));
+        s.end(&mut w.e);
+        assert!(!in_section() && !open(&w));
+        // A device the backend does not have (no backend here): refused.
+        let (mut e, _) = texture_device(Store::Host);
+        let s = Section::open(&mut e);
+        assert!(!in_section());
+        s.end(&mut e);
+        // A half that panics.
+        native_drain(&w.log);
+        let s = Section::open(&mut w.e);
+        assert_eq!(w.e.vcall(dev, 4 * 57, &[7, 2]).u32(), D3D_OK);
+        assert_eq!(w.e.vcall(dev, 4 * 81, &[4, 0, 1]).u32(), D3D_OK);
+        drop(s);
+        assert!(!in_section() && open(&w));
+        assert!(native_drain(&w.log).is_empty(), "nothing sent yet");
+        let s = Section::open(&mut w.e);
+        let seen = native_seen(&w.log);
+        assert!(
+            seen.len() == 1 && seen[0].contains("rs 7=2") && seen[0].ends_with("draw"),
+            "{seen:?}"
+        );
+        assert!(in_section() && open(&w));
+        s.end(&mut w.e);
+        let model = device!(w.e).device_objects.devices[&dev].render_states.0[7];
+        assert_eq!(model, Some(2));
+    }
+
+    /// Inside a section the taken calls send nothing and leave the model's tables alone (an
+    /// object's bound count is kept at the call); any other reach of the device state is a
+    /// boundary: the model takes the section's state and the packets go ahead of what that call
+    /// sends. The next taken call loads what the call between may change (here the clip plane)
+    /// and sends the handles and rectangles again, not the states; without a boundary between, a
+    /// draw's packet carries only what changed. A texture a taken set ends goes after the packets
+    /// holding that set.
+    #[test]
+    fn a_boundary_hands_the_model_the_sections_state_and_sends_its_packets_first() {
+        let mut w = native_world();
+        let (dev, t0, t1) = (w.dev, w.textures[0], w.textures[1]);
+        let (vb, decl, ib) = (w.vertex[0], w.declarations[0], w.index[0]);
+        let call =
+            |w: &mut BulkWorld, slot: u32, args: &[u32]| w.e.vcall(w.dev, 4 * slot, args).u32();
+        native_drain(&w.log);
+        let s = Section::open(&mut w.e);
+        assert_eq!(call(&mut w, 57, &[7, 2]), D3D_OK);
+        assert_eq!(call(&mut w, 65, &[0, t0]), D3D_OK);
+        assert_eq!(call(&mut w, 81, &[4, 0, 1]), D3D_OK);
+        assert!(native_drain(&w.log).is_empty(), "taken calls send nothing");
+        {
+            let o = &device_ref!(w.e).device_objects;
+            assert_eq!(
+                o.devices[&dev].render_states.0[7], None,
+                "the model's table not yet"
+            );
+            assert_eq!(o.devices[&dev].textures.get(&0), None);
+            assert_eq!(o.textures[&t0].bound, 1, "counted at the call");
+        }
+        // A clip plane (no section takes it): the boundary first.
+        let plane = [1f32, 0.0, 0.0, -0.25].map(f32::to_bits);
+        for (i, word) in plane.iter().enumerate() {
+            w.e.mem.set_u32(w.scratch + 4 * i as u32, *word);
+        }
+        let at = w.scratch;
+        assert_eq!(call(&mut w, 55, &[0, at]), D3D_OK);
+        let seen = native_seen(&w.log);
+        assert_eq!(seen.len(), 2, "{seen:?}");
+        assert!(
+            seen[0].contains("rs 7=2")
+                && seen[0].contains(&format!("tex 0={t0:#x}"))
+                && seen[0].ends_with("draw"),
+            "{seen:?}"
+        );
+        assert_eq!(seen[1], "SetClipPlane");
+        {
+            let o = &device_ref!(w.e).device_objects;
+            assert_eq!(o.devices[&dev].render_states.0[7], Some(2));
+            assert_eq!(o.devices[&dev].textures.get(&0), Some(&t0));
+            assert_eq!(o.textures[&t0].bound, 1, "counted once");
+        }
+        // The next draw loads the plane and sends the handles and rectangles again.
+        assert_eq!(call(&mut w, 81, &[4, 0, 1]), D3D_OK);
+        // No boundary before the next: only what changed.
+        assert_eq!(call(&mut w, 57, &[7, 1]), D3D_OK);
+        assert_eq!(call(&mut w, 81, &[4, 0, 1]), D3D_OK);
+        s.end(&mut w.e);
+        let seen = native_seen(&w.log);
+        assert_eq!(seen.len(), 1, "{seen:?}");
+        let entries: Vec<&str> = seen[0].trim_start_matches("Packets ").split("; ").collect();
+        let first = entries.iter().position(|e| *e == "draw").expect("a draw");
+        let again = &entries[..first];
+        for want in [
+            format!("tex 0={t0:#x}"),
+            "tex 1=0x0".into(),
+            format!("stream 0={vb:#x},0,16"),
+            format!("layout 0={decl:#x}"),
+            format!("indices {ib:#x}"),
+            format!("clip 0={plane:?}"),
+        ] {
+            assert!(
+                again.contains(&want.as_str()),
+                "{want} sent again: {again:?}"
+            );
+        }
+        assert!(again.iter().any(|e| e.starts_with("viewport")), "{again:?}");
+        assert!(again.iter().any(|e| e.starts_with("scissor")), "{again:?}");
+        assert!(
+            !again.iter().any(|e| e.starts_with("rs ")),
+            "no state again: {again:?}"
+        );
+        assert_eq!(entries[first + 1..], ["rs 7=1", "draw"]);
+        // A `Get` is a boundary too (its packets sent first) and answers the section's state.
+        let s = Section::open(&mut w.e);
+        assert_eq!(call(&mut w, 65, &[1, t1]), D3D_OK);
+        let out = w.scratch + 0x100;
+        assert_eq!(call(&mut w, 64, &[1, out]), D3D_OK);
+        assert_eq!(w.e.mem.u32(out), t1);
+        let seen = native_seen(&w.log);
+        assert!(
+            seen.len() == 1 && seen[0].contains(&format!("tex 1={t1:#x}")),
+            "{seen:?}"
+        );
+        assert_eq!(
+            device_ref!(w.e).device_objects.devices[&dev]
+                .textures
+                .get(&1),
+            Some(&t1)
+        );
+        assert_eq!(
+            w.e.vcall(t1, 8, &[]).u32(),
+            1,
+            "the reference `GetTexture` added"
+        );
+        // A texture the program let go of while bound ends when a taken set unbinds it.
+        assert_eq!(w.e.vcall(t1, 8, &[]).u32(), 0, "released, still bound");
+        assert_eq!(call(&mut w, 65, &[1, 0]), D3D_OK);
+        let seen = native_seen(&w.log);
+        s.end(&mut w.e);
+        assert_eq!(seen.len(), 2, "{seen:?}");
+        assert!(seen[0].contains("tex 1=0x0"), "{seen:?}");
+        assert_eq!(seen[1], format!("Destroy {t1:#x}"));
+    }
+
+    /// A state a section sets back to what the render side's native block holds, after the calls
+    /// between sections set another (the Direct3D 9 side's block and the model alone), is sent
+    /// all the same: the render side's hand-over gives the Direct3D 9 side's block the section's
+    /// value (the model's too), so a draw after the section sees it.
+    #[test]
+    fn a_state_set_back_to_what_the_native_block_holds_is_sent_again() {
+        let mut w = native_world();
+        let mut sim = native_sim(&mut w);
+        let call =
+            |w: &mut BulkWorld, slot: u32, args: &[u32]| w.e.vcall(w.dev, 4 * slot, args).u32();
+        for (section, value) in [(true, 2), (false, 1), (true, 2)] {
+            let s = section.then(|| Section::open(&mut w.e));
+            assert_eq!(call(&mut w, 57, &[7, value]), D3D_OK);
+            assert_eq!(call(&mut w, 81, &[4, 0, 1]), D3D_OK);
+            if let Some(s) = s {
+                s.end(&mut w.e);
+            }
+        }
+        assert_eq!(call(&mut w, 81, &[4, 0, 1]), D3D_OK);
+        let bytes = native_drain(&w.log);
+        let packets: Vec<String> = native_seen_in(&bytes)
+            .into_iter()
+            .filter(|c| c.starts_with("Packets"))
+            .collect();
+        assert_eq!(packets.len(), 2, "{packets:?}");
+        assert!(packets[1].contains("rs 7=2"), "{packets:?}");
+        native_cmds(&bytes, |cmd| sim.take(cmd));
+        let Some(SimSeen::Draw { block, .. }) = sim.seen.last() else {
+            panic!("a draw last")
+        };
+        assert_eq!(block.rs.get(&7), Some(&2), "the draw after the section");
+    }
+
+    /// Calls a section cannot take as the model would go the old way after the boundary, and its
+    /// next taken call loads everything again: a draw from memory without a stride (the model
+    /// answers it, stream 0 keeping its buffer with no offset or stride), as on an engine without
+    /// the section. Calls the model refuses the section refuses as the model does, without going
+    /// the old way.
+    #[test]
+    fn calls_a_section_cannot_take_go_the_old_way() {
+        let mut old = native_world();
+        let mut nat = native_world();
+        let vb = nat.vertex[0];
+        native_drain(&nat.log);
+        let counts =
+            |w: &BulkWorld| super::native::counts_for_tests(device_ref!(w.e)).expect("a section");
+        let s = Section::open(&mut nat.e);
+        let state = NativeOp::Call(57, vec![7, 2], vec![]);
+        assert_eq!(native_both(&mut old, &mut nat, &state, "a state"), D3D_OK);
+        let up = NativeOp::Call(83, vec![4, 1, NATIVE_IN, 0], vec![0; 48]);
+        let answer = native_both(&mut old, &mut nat, &up, "no stride");
+        assert_eq!(answer, D3DERR_INVALIDCALL);
+        let (reload, _, fallbacks, ..) = counts(&nat);
+        assert_eq!((reload, fallbacks), (2, 1));
+        let seen = native_seen(&nat.log);
+        assert!(seen.len() == 1 && seen[0].contains("rs 7=2"), "{seen:?}");
+        let refused = [
+            NativeOp::Call(67, vec![8, 1, 0], vec![]),
+            NativeOp::Call(100, vec![0, nat.textures[0], 0, 16], vec![]),
+            NativeOp::Call(94, vec![250, NATIVE_IN, 8], vec![0; 128]),
+        ];
+        for op in &refused {
+            let answer = native_both(&mut old, &mut nat, op, "refused");
+            assert_eq!(answer, D3DERR_INVALIDCALL, "{op:?}");
+        }
+        let draw = NativeOp::Call(81, vec![4, 0, 1], vec![]);
+        assert_eq!(native_both(&mut old, &mut nat, &draw, "a draw"), D3D_OK);
+        assert_eq!(counts(&nat).2, 1, "refused calls stay in the section");
+        s.end(&mut nat.e);
+        let seen = native_seen(&nat.log);
+        let want = format!("stream 0={vb:#x},0,0");
+        assert!(seen.len() == 1 && seen[0].contains(&want), "{seen:?}");
+        assert!(native_model(&mut old.e, old.dev) == native_model(&mut nat.e, nat.dev));
     }
 }

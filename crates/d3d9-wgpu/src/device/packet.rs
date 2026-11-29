@@ -1,8 +1,8 @@
 //! The executor's draw packet: stage 0 of drawing without Direct3D 9 (`measure\dx9-removal`,
 //! DESIGN.md B.6 and F, PRs 0.1 and 0.1b).
 //!
-//! A draw reaches wgpu in two steps. The side that holds the game's state (until the world draw
-//! records natively, the Direct3D 9 command stream's: [`Device::draw`] with
+//! A draw reaches wgpu in two steps. The side that holds the game's state (the Direct3D 9 command stream's
+//! [`Device::draw`], or from stage 1 a native section's packets, each from its own state block:
 //! [`Device::draw_packet`]) turns the state's values into a [`DrawPacket`], every input of the draw
 //! in wgpu's terms: the pipeline block resolved ([`DrawRecord`]: the two shaders, the vertex
 //! layout, the samplers and the pipeline key with the draw's own fields), the draw's arguments,
@@ -16,15 +16,19 @@
 //! pipeline key's states.
 //!
 //! Besides the packet the executor reads only its own stores ([`super::store`]): the register
-//! files and the blocks' header inputs (the clip planes in force, the alpha test, each sampler's
-//! fill mode and LOD bias), and the surfaces its passes draw into. It reads nothing of the
-//! Direct3D 9 side's `State`, with one exception, the bridge left until the new lighting is fed
-//! from packets (stage 1, PR 1.4): the sun shadows' caster record ([`Device::sun_record`], the new
-//! lighting's inference from a draw) reads sampler 0's texture (sampled or not: a cut-out's alpha),
-//! and its helpers `sun_bounds`, `sun_skin_spheres` and `sun_wait` read the bound vertex and index
-//! buffers with their handles and strides (the streams the declaration names, read or not).
-//! What the Direct3D 9 side reads to build a packet (render, sampler and texture stage states, the
-//! clip planes as set, the bound handles) is its own and goes in stage 6.
+//! files and the blocks' header inputs as the packets bring them (the clip planes in force, the
+//! alpha test, each sampler's fill mode and LOD bias), and the surfaces its passes draw into. Its
+//! own decisions are its own: the bind groups are made again when the stage table differs from the
+//! one they were made from ([`Device::stage_group`]), the register blocks when a register set or a
+//! packet's header inputs marked them; no mark depends on a Direct3D 9 setter having run. It reads
+//! no state block, with one exception, the bridge left until the new lighting is fed from packets
+//! (stage 1, PR 1.4): the sun shadows' caster record ([`Device::sun_record`], the new lighting's
+//! inference from a draw) reads, in the state block the packet was built from, sampler 0's texture
+//! (sampled or not: a cut-out's alpha), and its helpers `sun_bounds`, `sun_skin_spheres` and
+//! `sun_wait` read that block's bound vertex and index buffers with their handles and strides (the
+//! streams the declaration names, read or not); its samplers come from the packet. What a state
+//! block's builder reads to build a packet (render, sampler and texture stage states, the clip
+//! planes as set, the bound handles) is the block's ([`Device::b`]).
 //!
 //! Nothing here changes what a draw gives wgpu: the same calls in the same order (the replay
 //! digests across the two builds are alike draw for draw; the frame tests' pictures are the same).
@@ -70,6 +74,12 @@ pub(super) struct DrawPacket {
     /// A fixed-function pixel shader's constants (the block's `ffp_ps`: from the texture stages
     /// and the texture factor).
     pub(super) ffp_pixel: Option<[[f32; 4]; 16]>,
+    /// The blocks' header inputs from the packet's state block and their number
+    /// ([`super::store::Registers::take_header`]), and the stages whose header a change of that
+    /// block marked since its last packet.
+    pub(super) header: super::store::HeaderInputs,
+    pub(super) header_gen: u64,
+    pub(super) touch: [bool; 2],
 }
 
 /// The vertex and index buffers a draw reads.

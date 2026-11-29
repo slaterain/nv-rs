@@ -8,6 +8,9 @@
 //! drawn from kept records (`d3d9_stream::Kept`): replayed as its old form (the default) or, with
 //! `NV_REPLAY_ITEMS=items`, as its items; `shot-diff` between the two sets of captures shows what
 //! the items change in the picture.
+//! `NV_REPLAY_NATIVE=1`: every run of the commands a native section takes is drawn from its packets
+//! (`d3d9_stream::native::Transcoder`, the Direct3D 9 removal's stage 1), so `shot-diff` against a
+//! plain replay's captures shows what the native path changes in the picture.
 fn main() {
     let path = std::env::args().nth(1).expect("the recording");
     let bytes = std::fs::read(path).expect("read");
@@ -19,9 +22,20 @@ fn main() {
         Ok("items") => d3d9_stream::kept::Form::Items,
         _ => d3d9_stream::kept::Form::Old,
     };
-    let mut b = d3d9_stream::Kept::with_form(b, form);
+    let b = d3d9_stream::Kept::with_form(b, form);
+    let mut b = if std::env::var_os("NV_REPLAY_NATIVE").is_some_and(|v| v == "1") {
+        d3d9_stream::native::Transcoder::new(b)
+    } else {
+        d3d9_stream::native::Transcoder::passing(b)
+    };
     let start = std::time::Instant::now();
     let n = d3d9_stream::wire::replay(&bytes, &mut b).expect("a recording");
-    let c = b.counts();
-    eprintln!("{n} commands in {:?} ({form:?}: {c:?})", start.elapsed());
+    b.flush();
+    let c = b.inner.counts();
+    eprintln!(
+        "{n} commands in {:?} ({form:?}: {c:?}; native: {} taken, {} chunks)",
+        start.elapsed(),
+        b.taken,
+        b.chunks
+    );
 }

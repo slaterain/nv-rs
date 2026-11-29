@@ -29,10 +29,17 @@ pub const OLDER_LIST_HASH: u64 = 0x2220_7750_95dd_ca44;
 /// as ever too. (The `LIST_HASH` of #1145's build: its tools hold it beside [`OLDER_LIST_HASH`].)
 pub const ITEMS_LIST_HASH: u64 = 0xb4a5_77bb_8c31_dff2;
 
+/// The [`LIST_HASH`] of the list with the patched items, before the native packets (`Packets`) were
+/// added at its end: such a file (main's before the Direct3D 9 removal's stage 1) is read as ever.
+pub const PATCHED_LIST_HASH: u64 = 0x28b3_1b98_8153_1e39;
+
 /// Whether a file written with the command list of hash `file` is read: this build's,
 /// [`ITEMS_LIST_HASH`] or [`OLDER_LIST_HASH`].
 fn reads_list(file: u64) -> bool {
-    file == LIST_HASH || file == ITEMS_LIST_HASH || file == OLDER_LIST_HASH
+    file == LIST_HASH
+        || file == PATCHED_LIST_HASH
+        || file == ITEMS_LIST_HASH
+        || file == OLDER_LIST_HASH
 }
 
 /// [`hash`] at compile time.
@@ -313,6 +320,12 @@ impl Names {
 
     pub(crate) fn forget(&mut self, h: u32) {
         self.names.remove(&h);
+    }
+
+    /// A native section's packets ([`crate::native`]) with the handles they name renamed.
+    pub(crate) fn put_packets(&mut self, d: &Data<'_>, out: &mut Vec<u8>) {
+        let renamed = crate::native::map_handles(&d.bytes(), |h| self.name(h));
+        crate::wire::put_data(&Data::Bytes(&renamed), out);
     }
 
     /// A payload of handles (whole words), each renamed.
@@ -709,3 +722,22 @@ pub(crate) fn hash(mut hash: u64, bytes: &[u8]) -> u64 {
 }
 
 pub(crate) const HASH_START: u64 = 0xcbf2_9ce4_8422_2325;
+
+#[cfg(test)]
+mod list_tests {
+    use super::*;
+
+    /// The list before `Packets` was added at its end is [`PATCHED_LIST_HASH`]'s, so its files read.
+    #[test]
+    fn the_list_before_the_packets_is_the_patched_list() {
+        let old = &LIST[..LIST
+            .rfind(", Packets")
+            .expect("Packets is the last command")];
+        assert_eq!(
+            hash_const(old.as_bytes()),
+            PATCHED_LIST_HASH,
+            "{:#018x}",
+            hash_const(old.as_bytes())
+        );
+    }
+}

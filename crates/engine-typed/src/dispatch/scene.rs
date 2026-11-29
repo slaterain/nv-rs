@@ -312,19 +312,20 @@ pub fn update_selected_downward(e: &mut Engine, this: Ptr<NiNode>, data: u32, up
     let fresh = e.mem.u8(data + 5) == 0;
     e.mem.set_u8(data + 4, saved);
     if (flags(e, t) >> 2) & 1 != 0 && fresh {
-        e.vcall(t, 0xb8, &args![data]);
+        crate::scene::walk::world_data(e, this.cast(), data);
     }
     let update_flags = update_flags | (flags(e, t) & 1);
     let count = children_size(e, t);
     update_children(e, t, count, fresh, &mut |e, child| {
         let child_flags = flags(e, child);
         if (child_flags >> 1) & 1 != 0 {
-            let slot = if (child_flags >> 4) & 1 != 0 {
-                0xac
+            // The child's pass through the scene family's slot dispatch: a typed class's as a Rust
+            // call, any other through its vtable.
+            if (child_flags >> 4) & 1 != 0 {
+                crate::scene::walk::rigid(e, child, data, update_flags);
             } else {
-                0xa8
-            };
-            e.vcall(child, slot, &args![data, update_flags]);
+                crate::scene::walk::selected(e, child, data, update_flags);
+            }
         }
     });
 }
@@ -335,11 +336,11 @@ pub fn update_selected_downward(e: &mut Engine, this: Ptr<NiNode>, data: u32, up
 pub fn update_transform_and_bounds(e: &mut Engine, this: Ptr<NiNode>, data: u32) {
     let t = this.addr();
     if (flags(e, t) >> 2) & 1 != 0 {
-        e.vcall(t, 0xb8, &args![data]);
+        crate::scene::walk::world_data(e, this.cast(), data);
     }
     let count = children_size(e, t);
     update_children(e, t, count, true, &mut |e, child| {
-        e.vcall(child, 0xc0, &args![data]);
+        crate::scene::walk::transform_and_bounds(e, child, data);
     });
 }
 

@@ -177,11 +177,10 @@ const SCENE_NODE: u32 = 0x011f_91c8;
 /// `012030b8`: lights at +0xb4, count +0xb8).
 const ROOM_RTTI: u32 = 0x0120_2828;
 const OTHER_RTTI: u32 = 0x0120_30b8;
-/// The property's fence and fenced removal, the shader manager's accumulator (its scene node at
-/// +0x194) and the multibound cast (to the record at `011f5eb4`); its indexed child (`00b5aa40`)
-/// is the scene node family's, called typed.
-const FENCE_ALL_LIGHTS: u32 = 0x00b7_18b0;
-const REMOVE_FENCED_LIGHTS: u32 = 0x00b7_1600;
+/// The shader manager's accumulator (its scene node at +0x194) and the multibound cast (to the
+/// record at `011f5eb4`); its indexed child (`00b5aa40`) is the scene node family's, called typed,
+/// and the property's fence and fenced removal too
+/// (`scene_node::pointer_list`).
 const GET_ACCUMULATOR: u32 = 0x00b4_f5c0;
 const ACCUMULATOR_SCENE_NODE: u32 = 0x194;
 const CAST: u32 = 0x0065_3290;
@@ -340,7 +339,11 @@ pub fn update_geometry(
             node = e.global::<u32>(SCENE_NODE);
         }
     }
-    e.call(FENCE_ALL_LIGHTS, &args![property]);
+    typed_call!(
+        scene_node::FAMILY,
+        0x00b7_18b0,
+        scene_node::pointer_list::fence_all_lights(e, Ptr::new(property))
+    );
     e.with_stack(0x10, |e, local| {
         let bound = local.addr();
         copy_bound(e, geometry, bound);
@@ -350,7 +353,11 @@ pub fn update_geometry(
             }
         });
     });
-    e.call(REMOVE_FENCED_LIGHTS, &args![property, geometry]);
+    typed_call!(
+        scene_node::FAMILY,
+        0x00b7_1600,
+        scene_node::pointer_list::remove_fenced_lights(e, Ptr::new(property), geometry)
+    );
     mark_done(e, geometry);
     1
 }
@@ -377,7 +384,11 @@ pub fn update_geometry_list(
     if property == 0 {
         return 0;
     }
-    e.call(FENCE_ALL_LIGHTS, &args![property]);
+    typed_call!(
+        scene_node::FAMILY,
+        0x00b7_18b0,
+        scene_node::pointer_list::fence_all_lights(e, Ptr::new(property))
+    );
     let mut index = 0u32;
     loop {
         let light = e.mem.u32(lights.wrapping_add(4 * index));
@@ -387,7 +398,11 @@ pub fn update_geometry_list(
         add(e, light, geometry);
         index += 1;
     }
-    e.call(REMOVE_FENCED_LIGHTS, &args![property, geometry]);
+    typed_call!(
+        scene_node::FAMILY,
+        0x00b7_1600,
+        scene_node::pointer_list::remove_fenced_lights(e, Ptr::new(property), geometry)
+    );
     mark_done(e, geometry);
     1
 }
@@ -608,6 +623,18 @@ fn each_queued(e: &mut Engine, node: u32, queue: u32, visit: &mut dyn FnMut(&mut
         item = e.mem.u32(item);
         if element != 0 {
             visit(e, element);
+        }
+    }
+}
+
+// Typed from 00b60040
+/// The frame's light queue drain (`cdecl`, no arguments): [`drain`] of each non-null scene node of
+/// the four words from `011f91c8`.
+pub fn drain_scene_nodes(e: &mut Engine) {
+    for slot in (SCENE_NODE..SCENE_NODE + 0x10).step_by(4) {
+        let node = e.mem.u32(slot);
+        if node != 0 {
+            typed_call!(super::FAMILY, 0x00b5_fd60, drain(e, Ptr::new(node)));
         }
     }
 }

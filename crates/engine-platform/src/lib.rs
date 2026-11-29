@@ -334,9 +334,24 @@ pub fn device(slot: &DeviceRef, held: bool) -> &d3d9::DeviceState {
 }
 
 /// The [`d3d9::DeviceState`] in an engine's `Engine::device`, to change; `held` is
-/// [`device_held`].
+/// [`device_held`]. Inside a native section (`engine_core::native_draw`) every reach of the state
+/// but the section's own sets and draws is a boundary first (DESIGN B.10): the model takes the
+/// section's state and the section's packets go into the stream ahead of anything the caller sends
+/// (`d3d9device::native_boundary`).
 #[inline]
 pub fn device_mut(slot: &mut DeviceRef, held: bool) -> &mut d3d9::DeviceState {
+    let state = device_raw(slot, held);
+    if state.device_objects.native_open {
+        d3d9device::native_boundary(state);
+    }
+    state
+}
+
+/// [`device_mut`] without a native section's boundary: the section's own sets and draws
+/// (`d3d9device`'s `native`), which keep the model's objects' counts but leave its tables to the
+/// next boundary.
+#[inline]
+pub(crate) fn device_raw(slot: &mut DeviceRef, held: bool) -> &mut d3d9::DeviceState {
     engine_core::real_threads::note_device_state();
     debug_assert!(held, "the Direct3D 9 state reached without the device lock");
     let any = slot

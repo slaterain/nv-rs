@@ -791,7 +791,7 @@ pub fn fn_00e7db70(e: &mut Engine, this: Ptr<NiTPointerList>, element: Ptr) -> u
     if found != 0 {
         return e.with_stack(4, |e, position| {
             e.mem.set_u32(position.addr(), found);
-            fn_00e7d7f0(e, this, position)
+            e.call(0x00e7_d7f0, &args![this, position]).u32()
         });
     }
     e.mem.u32(element.addr())
@@ -813,7 +813,7 @@ pub fn fn_00e7dbc0(e: &mut Engine, this: Ptr) {
     );
     e.with_stack(4, |e, slot| {
         e.mem.set_u32(slot.addr(), base);
-        fn_00e7db70(e, Ptr::new(BUFFER_LIST_0126F5CC), slot);
+        e.call(0x00e7_db70, &args![BUFFER_LIST_0126F5CC, slot]);
     });
     e.call(
         IMPORT_LEAVE_CRITICAL_SECTION,
