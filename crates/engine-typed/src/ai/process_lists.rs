@@ -1242,3 +1242,43 @@ pub fn sort_close_to_player(e: &mut Engine, this: Ptr) {
     }
     close_unlock(e, this);
 }
+
+// Typed from 00977660
+/// `ProcessLists::RebuildActorsCloseToPlayer` (Xbox PDB; `thiscall(lists)`): the array of the
+/// actors close to the player emptied under its lock (the count and the 200 bytes, `memset` in
+/// place); then every level-0 object from index 0 (the end asked again each step; an object that
+/// is not a character keeps the last character seen) whose distance to the player is below the
+/// setting `011ccf94` is inserted into the game's lists (`011e0e80`), which are sorted last.
+pub fn rebuild_close_to_player(e: &mut Engine, this: Ptr) {
+    close_lock(e, this);
+    e.mem.set_u32(this.addr().wrapping_add(CLOSE_COUNT), 0);
+    for i in 0..CLOSE_CAPACITY {
+        e.mem.set_u32(close_slot(this, i), 0);
+    }
+    close_unlock(e, this);
+    let lists = Ptr::new(PROCESS_LISTS);
+    let mut actor = 0u32;
+    let mut index = 0u32;
+    while index < level_end(e, this, 0) {
+        let object = object_at(e, this, index);
+        if object != 0 && is_actor(e, object) {
+            actor = object;
+        }
+        if actor != 0 {
+            let player = e.mem.u32(PLAYER);
+            let distance = e
+                .call(DISTANCE_FROM_REFERENCE, &args![actor, player, 0u32, 0u32])
+                .f32();
+            let close = e.call(SETTING_ADDRESS, &args![CLOSE_SETTING]).u32();
+            if distance < f32::from_bits(e.mem.u32(close)) {
+                typed_call!(
+                    super::FAMILY,
+                    0x0096_e3c0,
+                    insert_close_to_player(e, lists, actor)
+                );
+            }
+        }
+        index = index.wrapping_add(1);
+    }
+    typed_call!(super::FAMILY, 0x0096_e570, sort_close_to_player(e, lists));
+}

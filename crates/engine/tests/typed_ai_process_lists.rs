@@ -193,7 +193,7 @@ fn stand_ins(e: &mut Engine) {
     macro_rules! slots {
         ($($s:literal)*) => { $( e.register(VT_FN + $s, slot::<$s>); )* };
     }
-    slots!(0x0 0x24 0x70 0xc8 0xd8 0x100 0x160 0x1d0 0x220 0x224 0x22c 0x25c 0x268 0x27c 0x280 0x2b0 0x2b8 0x2f8 0x348 0x350 0x360 0x434 0x5f8 0x5fc);
+    slots!(0x0 0x10 0x20 0x24 0x70 0xc8 0xd8 0x100 0x160 0x1d0 0x220 0x224 0x22c 0x25c 0x268 0x27c 0x280 0x2b0 0x2b8 0x2f8 0x348 0x350 0x360 0x434 0x5f8 0x5fc);
     e.register(VT_FN + 0x2b4, slot_float::<0x2b4>);
     e.register(VT_FN + 0x4b0, slot_float::<0x4b0>);
     e.register(VT_FN + 0x610, slot::<0x610>);
@@ -431,7 +431,7 @@ fn package(e: &mut Engine, procedure: u32) -> u32 {
 /// process's slot 0x24), a parent cell (passing its test or not), `bProcessMe`, a process object of
 /// a level (or none); with `followers`, a followers extra whose list holds them.
 fn actor(e: &mut Engine, r: &mut Rng, followers: &[u32]) -> u32 {
-    let a = object(e, 0x100);
+    let a = object(e, 0x120);
     let flags = r.pick(&[0, 0, 0, 0x20, 0x800, 0x0020_0000]);
     e.mem.set_u32(a + 8, flags);
     let character = r.pick(&[1, 1, 1, 0]);
@@ -583,6 +583,13 @@ fn seed_passes(e: &mut Engine, seed: u32, actors: &[u32]) {
             }
         };
         e.mem.set_u32(a + 0xfc, controller);
+        // The form's extra data (+0x20): its object at +0x30 answers slot 0x20.
+        let form = e.mem.alloc(0xa0);
+        let data = object(e, 0x10);
+        answer(e, data, 0x20, r.pick(&[0, 0, 1]));
+        let vt = e.mem.u32(data);
+        e.mem.set_u32(form + 0x30, vt);
+        e.mem.set_u32(a + 0x20, form);
         let process = e.mem.u32(a + 0x68);
         if process != 0 {
             let p = match r.pick(&[0, 0, 5, 6, 3]) {
@@ -918,7 +925,8 @@ fn process_lists_movement_pass() {
     ])
     .max_cases(768)
     .setup(|e, case| {
-        world_at_the_game_lists(e, case.word(0));
+        let lists = world_at_the_game_lists(e, case.word(0));
+        no_nulls(e, lists);
         vec![0x55, case.word(1), case.word(2), case.word(3)]
     })
     .run()
@@ -1056,6 +1064,11 @@ fn process_lists_level_0_callees() {
     .setup(|e, case| {
         let lists = world(e, case.word(0));
         let actor = e.mem.u32(e.mem.u32(lists + 8) + 4 * case.word(1));
+        // The exe asks this only of an actor with a process.
+        if e.mem.u32(actor + 0x68) == 0 {
+            let process = object(e, 0x300);
+            e.mem.set_u32(actor + 0x68, process);
+        }
         vec![actor]
     })
     .run()
@@ -1223,4 +1236,36 @@ fn process_lists_close_to_player() {
     })
     .run()
     .assert_same();
+}
+
+#[test]
+fn process_lists_rebuild_close_to_player() {
+    // The array emptied (`memset`, in place), then the close level-0 actors inserted into the
+    // game's lists and sorted.
+    common(Diff::new(entry!(
+        0x0097_7660,
+        process_lists::rebuild_close_to_player(Ptr<_>)
+    )))
+    .goes_by_address(&[0x0040_fbf0, 0x0040_fba0])
+    .ignore_calls(&[0x0043_d4d0, 0x00ec_61c0])
+    .inputs(&[Input::Of(&SEEDS)])
+    .setup(|e, case| {
+        let lists = world_at_the_game_lists(e, case.word(0));
+        close_actors(e, lists, case.word(0));
+        vec![lists]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The null slot of level 0 (when the seed made one) filled with the first actor, and the copy at
+/// the game's lists: the movement pass calls a slot of every object it walks, as the exe does.
+fn no_nulls(e: &mut Engine, lists: u32) {
+    let elements = e.mem.u32(lists + 8);
+    let first = e.mem.u32(elements);
+    for i in 0..8 {
+        if e.mem.u32(elements + 4 * i) == 0 {
+            e.mem.set_u32(elements + 4 * i, first);
+        }
+    }
 }

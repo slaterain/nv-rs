@@ -34,8 +34,8 @@
 //!   `AITaskManager.cpp` byte setters), the animation step, the slot-0x350 pass and its task,
 //!   `Actor::Update` for the actors to process, the player's followers check, the movement,
 //!   ragdoll, magic and detection passes, the temporary change list's followers, the fade-in skip,
-//!   a visitor over one level and the actors close to the player's insert and sort. (The main
-//!   thread's passes are the process family's.)
+//!   a visitor over one level and the actors close to the player's insert, sort and rebuild.
+//!   (The main thread's passes are the process family's.)
 //!
 //! Reached: each stays registered at its exe address, so the translations' calls by address and
 //! the vtable slots that hold them reach the typed functions; between them the calls are typed
@@ -309,6 +309,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0097_7130, process_lists::remove_excess_dead(Ptr, f32)),
         entry!(0x0096_e3c0, process_lists::insert_close_to_player(Ptr, u32)),
         entry!(0x0096_e570, process_lists::sort_close_to_player(Ptr)),
+        entry!(0x0097_7660, process_lists::rebuild_close_to_player(Ptr)),
         entry!(0x0092_c9d0, middle_low_process::scalar_deleting_destructor(Ptr, u32) -> Ptr),
         entry!(0x0092_ca00, middle_low_process::destructor(Ptr)),
         entry!(0x0092_ca70, middle_low_process::copy(Ptr, Ptr)),
