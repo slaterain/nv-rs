@@ -1183,10 +1183,10 @@ fn node_object(e: &mut Engine, children: &[u32], culled: bool) -> u32 {
 fn leaves(e: &mut Engine, n: u32, culled: u32, missing: u32) -> Vec<u32> {
     (0..n)
         .map(|i| {
-            if missing >> i & 1 != 0 {
+            if (missing >> i) & 1 != 0 {
                 0
             } else {
-                leaf_object(e, culled >> i & 1 != 0)
+                leaf_object(e, (culled >> i) & 1 != 0)
             }
         })
         .collect()
@@ -1471,7 +1471,7 @@ fn setup_pass_getters() {
             .into_iter()
             .enumerate()
         {
-            let v = if case.word(0) >> i & 1 != 0 {
+            let v = if (case.word(0) >> i) & 1 != 0 {
                 object(e)
             } else {
                 0
@@ -1591,8 +1591,8 @@ fn overlay_world(e: &mut Engine, k: u32) -> u32 {
     set_logged(e, 0x62, (k >> 7) & 1);
     e.mem
         .set_u32(0x011f_2250 + 8, if k & 0x100 != 0 { 4 } else { 3 });
-    e.mem
-        .set_u32(0x011c_7840, if k & 0x10 != 0 { object(e) } else { 0 });
+    let first = if k & 0x10 != 0 { object(e) } else { 0 };
+    e.mem.set_u32(0x011c_7840, first);
     e.mem.set_u8(0x011a_9604, 0x5c);
     main
 }
