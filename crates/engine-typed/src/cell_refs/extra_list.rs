@@ -80,7 +80,8 @@ const VTABLE_EXTRA_REFLECTOR_REFS: u32 = 0x0101_4434;
 const VTABLE_EXTRA_WATER_LIGHT_REFS: u32 = 0x0101_4440;
 const VTABLE_EXTRA_LIT_WATER_REFS: u32 = 0x0101_444c;
 const VTABLE_EXTRA_TYPE_92: u32 = 0x0101_4458;
-/// `operator delete` (`cdecl(block)`) and the reference lists' destructors (`thiscall(extra)`).
+/// `operator delete` (`cdecl(block)`); the reference lists' destructors are a typed call into the
+/// extra data family.
 const OPERATOR_DELETE: u32 = 0x0040_1030;
 /// The constructor of an empty `BSSimpleList` (two null words, `thiscall(list)`).
 const SIMPLE_LIST_NEW: u32 = 0x0096_a2d0;
@@ -657,7 +658,8 @@ pub fn reflected_refs_new(e: &mut Engine, this: u32) -> u32 {
 }
 
 // Typed from 00411bb0
-/// `ExtraReflectedRefs`'s scalar deleting destructor (its destructor `00434560` by address).
+/// `ExtraReflectedRefs`'s scalar deleting destructor (its destructor `00434560`: a typed call into
+/// the extra data family).
 pub fn reflected_refs_delete(e: &mut Engine, this: u32, flags: u32) -> u32 {
     typed_call!(
         crate::extra_data::FAMILY,
@@ -674,7 +676,8 @@ pub fn reflector_refs_new(e: &mut Engine, this: u32) -> u32 {
 }
 
 // Typed from 00411c50
-/// `ExtraReflectorRefs`'s scalar deleting destructor (its destructor `00434af0` by address).
+/// `ExtraReflectorRefs`'s scalar deleting destructor (its destructor `00434af0`: a typed call into
+/// the extra data family).
 pub fn reflector_refs_delete(e: &mut Engine, this: u32, flags: u32) -> u32 {
     typed_call!(
         crate::extra_data::FAMILY,
@@ -691,7 +694,8 @@ pub fn water_light_refs_new(e: &mut Engine, this: u32) -> u32 {
 }
 
 // Typed from 00411cf0
-/// `ExtraWaterLightRefs`'s scalar deleting destructor (its destructor `00434950` by address).
+/// `ExtraWaterLightRefs`'s scalar deleting destructor (its destructor `00434950`: a typed call into
+/// the extra data family).
 pub fn water_light_refs_delete(e: &mut Engine, this: u32, flags: u32) -> u32 {
     typed_call!(
         crate::extra_data::FAMILY,
@@ -708,7 +712,8 @@ pub fn lit_water_refs_new(e: &mut Engine, this: u32) -> u32 {
 }
 
 // Typed from 00411d90
-/// `ExtraLitWaterRefs`'s scalar deleting destructor (its destructor `00434dc0` by address).
+/// `ExtraLitWaterRefs`'s scalar deleting destructor (its destructor `00434dc0`: a typed call into
+/// the extra data family).
 pub fn lit_water_refs_delete(e: &mut Engine, this: u32, flags: u32) -> u32 {
     typed_call!(
         crate::extra_data::FAMILY,
