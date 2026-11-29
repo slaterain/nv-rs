@@ -35,6 +35,13 @@ pub struct Hooks {
     /// takes; inside a section whose half holds the device lock, when the function registered at
     /// the slot's address is the layer's own.
     pub entry: fn(&mut Engine, this: u32, slot: u32, args: &[u32]) -> u32,
+    /// The recording context written straight from the device entry (DESIGN F, PR 1.2): when the
+    /// layer's function for `slot` would take the call into the section with nothing else to do
+    /// first (no load from the model, no refusal, no wrong-argument answer), the same stores done
+    /// here and its answer; `None`, with nothing done, otherwise (the call then goes to
+    /// [`Hooks::entry`] or the usual way, which answer it in full). Same conditions as
+    /// [`Hooks::entry`].
+    pub direct: fn(&mut Engine, this: u32, slot: u32, args: &[u32]) -> Option<u32>,
 }
 
 static HOOKS: OnceLock<&'static Hooks> = OnceLock::new();
@@ -64,6 +71,23 @@ pub fn entry_for_tests(on: bool) {
 #[inline]
 pub fn entry_on() -> bool {
     !ENTRY_OFF.load(Relaxed)
+}
+
+/// Tests: off makes the device entry leave out the direct writes ([`Hooks::direct`]), so a test
+/// can run the same calls through [`Hooks::entry`] alone.
+static DIRECT_OFF: AtomicBool = AtomicBool::new(false);
+
+/// Tests: the device entry's direct writes into the section on or off for every engine from now
+/// on.
+#[doc(hidden)]
+pub fn direct_for_tests(on: bool) {
+    DIRECT_OFF.store(!on, Relaxed);
+}
+
+/// Whether the device entry writes a section's calls straight into it ([`direct_for_tests`]).
+#[inline]
+pub fn direct_on() -> bool {
+    !DIRECT_OFF.load(Relaxed)
 }
 
 /// `NV_NATIVE_DRAW`: `1` or `on` turns the sections on.
@@ -124,6 +148,8 @@ impl Section {
         }
         EVER.store(true, Relaxed);
         IN_SECTION.with(|s| s.set(true));
+        // The slots checked for direct writes are checked again in each section.
+        crate::real_threads::native_direct_forget();
         Section(true)
     }
 

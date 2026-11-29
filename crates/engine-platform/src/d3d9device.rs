@@ -11785,8 +11785,9 @@ pub(crate) mod tests {
     /// through `steps` generated calls (seed `seed`) inside a section, made as the typed draw code
     /// makes them (the writer's functions and `device_vcall`): every slot a section takes, refused
     /// ones among them, a clip plane (no section takes it: a boundary) and a render state read
-    /// between; the device entry's taking of them on or off (`entry`).
-    fn entry_run(entry: bool, seed: u64, steps: u32) -> EntryRun {
+    /// between; the device entry's taking of them on or off (`entry`), and its direct writes into the
+    /// section (`direct`).
+    fn entry_run(entry: bool, direct: bool, seed: u64, steps: u32) -> EntryRun {
         use engine_core::real_threads as rt;
         let mut w = native_world();
         let dev = w.dev;
@@ -11800,8 +11801,11 @@ pub(crate) mod tests {
         rt::start(&mut w.e).expect("real threads on");
         rt::force_direct_for_tests();
         engine_core::native_draw::entry_for_tests(entry);
+        engine_core::native_draw::direct_for_tests(direct);
+        let direct_before = rt::native_direct_calls();
         native_drain(&w.log);
         let before = rt::native_entry_calls();
+        let stack = w.e.call_stack.len();
         assert!(rt::direct_begin(&w.e));
         let s = Section::open(&mut w.e);
         assert!(in_section());
@@ -11900,8 +11904,27 @@ pub(crate) mod tests {
         }
         s.end(&mut w.e);
         rt::direct_end();
+        // Every call taken at the entry left the lock's depth and the call stack as it found them.
+        assert!(
+            !rt::device_lock_held(&w.e),
+            "the device lock given back after the half"
+        );
+        assert_eq!(
+            w.e.call_stack.len(),
+            stack,
+            "the call stack as before the half"
+        );
         let taken = rt::native_entry_calls() - before;
+        if cfg!(debug_assertions) {
+            let direct_writes = rt::native_direct_calls() - direct_before;
+            assert_eq!(
+                direct_writes > 200,
+                direct && entry,
+                "direct writes: {direct_writes}"
+            );
+        }
         engine_core::native_draw::entry_for_tests(true);
+        engine_core::native_draw::direct_for_tests(true);
         let model = {
             let _device = rt::device_guard(&w.e);
             native_model(&mut w.e, dev)
@@ -11912,12 +11935,27 @@ pub(crate) mod tests {
     /// With real threads and the half holding the device lock, a section's calls taken at the
     /// device entry answer, send and leave the model exactly as the same calls through the layer's
     /// functions: over generated calls of every slot a section takes (refused ones, boundaries and
-    /// reads between), the same answers, the same commands byte for byte and the same model.
+    /// reads between), the same answers, the same commands byte for byte and the same model; and the
+    /// same again with the direct writes into the section (PR 1.2) on.
     #[test]
     fn a_section_takes_calls_at_the_device_entry_as_the_layer_does() {
         for seed in [3, 0x9e37_79b9_7f4a_7c15, 0x00c0_ffee] {
-            let usual = entry_run(false, seed, 1500);
-            let entry = entry_run(true, seed, 1500);
+            let usual = entry_run(false, false, seed, 1500);
+            let entry = entry_run(true, false, seed, 1500);
+            let direct = entry_run(true, true, seed, 1500);
+            assert_eq!(direct.3, entry.3, "taken at the entry, seed {seed:#x}");
+            assert_eq!(
+                direct.0, usual.0,
+                "answers with the direct writes, seed {seed:#x}"
+            );
+            assert!(
+                direct.1 == usual.1,
+                "the commands differ with the direct writes (seed {seed:#x})"
+            );
+            assert!(
+                direct.2 == usual.2,
+                "the model differs with the direct writes (seed {seed:#x})"
+            );
             assert_eq!(usual.3, 0, "nothing taken at the entry with it off");
             assert!(entry.3 > 1000, "taken at the entry: {}", entry.3);
             assert_eq!(entry.0, usual.0, "answers, seed {seed:#x}");
@@ -11930,27 +11968,25 @@ pub(crate) mod tests {
         entry_leaves_a_slot_registered_over();
     }
 
-    /// A slot that a mod's function is registered over goes the usual way inside a section too,
-    /// with the device entry's taking on: the entry takes only the layer's own functions (the
-    /// writer's and [`native_own`]'s), so the mod's function answers, through the writer and
-    /// through `device_vcall`, also once this thread has seen the registration.
+    /// A slot that a mod's function is registered over, or whose vtable word a mod replaced, goes
+    /// the usual way inside a section too, with the device entry's taking and its direct writes on:
+    /// the entry takes only the layer's own functions (the writer's and [`native_own`]'s), so the
+    /// mod's function answers. Each of the writer's nine call paths, `device_vcall`, and a replaced
+    /// word; also once this thread has seen the registrations.
     fn entry_leaves_a_slot_registered_over() {
         use engine_core::real_threads as rt;
-        fn mods_render_state(_: &mut Engine, _: &[u32]) -> crate::Ret {
+        fn mods(_: &mut Engine, _: &[u32]) -> crate::Ret {
             crate::abi::RetVal::into_ret(0x1234u32)
-        }
-        fn mods_declaration(_: &mut Engine, _: &[u32]) -> crate::Ret {
-            crate::abi::RetVal::into_ret(0x5678u32)
         }
         let mut w = native_world();
         let dev = w.dev;
         rt::start(&mut w.e).expect("real threads on");
         rt::force_direct_for_tests();
         engine_core::native_draw::entry_for_tests(true);
-        let slot_at = |e: &Engine, slot: u32| e.mem.u32(e.mem.u32(dev).wrapping_add(slot));
-        let (render_state_at, declaration_at) = (slot_at(&w.e, 0xe4), slot_at(&w.e, 0x15c));
-        w.e.register(render_state_at, mods_render_state);
-        w.e.register(declaration_at, mods_declaration);
+        engine_core::native_draw::direct_for_tests(true);
+        let data = w.e.mem.alloc(64);
+        let vtable = w.e.mem.u32(dev);
+        let slot_at = |e: &Engine, slot: u32| e.mem.u32(vtable.wrapping_add(slot));
         native_drain(&w.log);
         assert!(rt::direct_begin(&w.e));
         let s = Section::open(&mut w.e);
@@ -11970,19 +12006,55 @@ pub(crate) mod tests {
             before + 1,
             "a slot still the layer's is taken"
         );
-        for _ in 0..2 {
-            let r = rt::device_set_render_state(&mut w.e, dev, 7, 1);
-            assert_eq!(r.u32(), 0x1234, "the mod's SetRenderState answers");
-            let r = rt::device_vcall(&mut w.e, dev, 0x15c, &[w.declarations[0]]);
-            assert_eq!(r.u32(), 0x5678, "the mod's SetVertexDeclaration answers");
+        // SetRenderState written straight into the section before the mods come (their registration
+        // must make the entry look its slot up again).
+        assert_eq!(
+            rt::device_set_render_state(&mut w.e, dev, 7, 0).u32(),
+            D3D_OK
+        );
+        assert_eq!(rt::native_entry_calls(), before + 2, "SetRenderState taken");
+        // A replaced vtable word: SetFVF's word now names a mod's function elsewhere.
+        let elsewhere = 0x7e0e_0000;
+        w.e.register(elsewhere, mods);
+        w.e.mem.set_u32(vtable.wrapping_add(0x164), elsewhere);
+        // A mod's function registered over each of the writer's slots and SetVertexDeclaration's.
+        let (tex, vb) = (w.textures[0], w.vertex[0]);
+        for slot in [
+            0xe4, 0x104, 0x10c, 0x114, 0x144, 0x148, 0x178, 0x190, 0x1b4, 0x15c,
+        ] {
+            let at = slot_at(&w.e, slot);
+            w.e.register(at, mods);
+        }
+        let decl = w.declarations[0];
+        for round in 0..2 {
+            let e = &mut w.e;
+            let answers = [
+                rt::device_vcall(e, dev, 0x164, &[0x142]),
+                rt::device_set_render_state(e, dev, 7, 1),
+                rt::device_set_texture(e, dev, 0, tex),
+                rt::device_set_stage_state(e, dev, 0, 1, 2),
+                rt::device_set_sampler_state(e, dev, 0, 5, 2),
+                rt::device_draw_primitive(e, dev, 4, 0, 1),
+                rt::device_draw_indexed_primitive(e, dev, 4, 0, 0, 4, 0, 1),
+                rt::device_set_vertex_constants(e, dev, 0, data, 1),
+                rt::device_set_stream_source(e, dev, 0, vb, 0, 16),
+                rt::device_set_pixel_constants(e, dev, 0, data, 1),
+                rt::device_vcall(e, dev, 0x15c, &[decl]),
+            ]
+            .map(|r| r.u32());
+            assert_eq!(
+                answers, [0x1234; 11],
+                "the mods' functions answer (round {round})"
+            );
         }
         assert_eq!(
             rt::native_entry_calls(),
-            before + 1,
-            "nothing registered over is taken"
+            before + 2,
+            "nothing a mod replaced or registered over is taken"
         );
         s.end(&mut w.e);
         rt::direct_end();
+        assert!(!rt::device_lock_held(&w.e), "the device lock given back");
     }
 
     /// The cost of a native section's calls with real threads and the half holding the device lock
@@ -12118,17 +12190,22 @@ pub(crate) mod tests {
         let layer = time(&mut || frame(&mut w.e, true));
         assert_eq!(rt::native_entry_calls(), before);
         engine_core::native_draw::entry_for_tests(true);
+        engine_core::native_draw::direct_for_tests(false);
         let entry = time(&mut || frame(&mut w.e, true));
+        engine_core::native_draw::direct_for_tests(true);
         assert!(rt::native_entry_calls() > before);
+        let direct = time(&mut || frame(&mut w.e, true));
         let stores = time(&mut || rec_frame(&mut rec));
         let ms = |ns: f64| ns * 8800.0 / 1e6;
         eprintln!(
             "a native section's call, ns (ms at 8,800 calls a frame): the usual way {usual:.1} ({:.3}), \
              section through the layer's functions {layer:.1} ({:.3}), section taken at the device \
-             entry {entry:.1} ({:.3}), the recording context's stores alone {stores:.1} ({:.3})",
+             entry {entry:.1} ({:.3}), with the direct writes {direct:.1} ({:.3}), the recording \
+             context's stores alone {stores:.1} ({:.3})",
             ms(usual),
             ms(layer),
             ms(entry),
+            ms(direct),
             ms(stores)
         );
     }
