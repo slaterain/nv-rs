@@ -409,6 +409,7 @@ const CULLING_CALLED: &[u32] = &[
     0x00a7_fdd0,
     0x00a7_fea0,
     0x00a8_0710,
+    0x00a9_2660,
     0x00c3_87f0,
     0x00c4_7980,
 ];
@@ -3830,11 +3831,14 @@ fn scene_property_update() {
 fn scene_property_update_particle_controller() {
     // A property whose first controller is the particle system's update controller (slot +0x94
     // holds `NiPSysUpdateCtlr::Update` 00c271c0: the direct arm, the particles family on), a plain
-    // one after it; its target there or not; the time.
+    // one after it; the controller's flags (bit 3 active); the time.
     Diff::new(entry!(0x00a5_d7c0, passes::property_update(Ptr<_>, u32)))
         .common(0x00a5_d7c0)
         .family(&particles::PARTICLES)
-        .inputs(&[Input::Flag, Input::Of(&[ONE, 0, HALF, TWO])])
+        .inputs(&[
+            Input::Of(&[0x08, 0, 0x0c, 0x0a]),
+            Input::Of(&[ONE, 0, HALF, TWO]),
+        ])
         .setup(|e, case| {
             pass_stand_ins(e);
             // The key times' start values the update reads.
@@ -3842,14 +3846,11 @@ fn scene_property_update_particle_controller() {
             e.map(0x010b_e000, 0x1000);
             e.mem.set_u32(0x0101_5f5c, HALF);
             e.mem.set_u32(0x010b_e6a8, TWO);
-            let target = if case.word(0) != 0 {
-                object(e, 0x100)
-            } else {
-                0
-            };
+            // The target (its controller list empty: no emitter controller).
+            let target = object(e, 0x100);
             let c = object(e, 0x40);
             set_slot(e, c, 0x94, 0x00c2_71c0);
-            e.mem.set_u16(c + 8, 0x08);
+            e.mem.set_u16(c + 8, case.word(0) as u16);
             e.mem.set_u32(c + 0xc, ONE);
             e.mem.set_u32(c + 0x20, ONE);
             e.mem.set_u32(c + 0x28, THIRD);

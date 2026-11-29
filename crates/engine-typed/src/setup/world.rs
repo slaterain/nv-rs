@@ -176,10 +176,9 @@ pub fn camera_setup(e: &mut Engine, this: Ptr) -> u32 {
         e.set_global(0x011f_9fc1, 1u8);
     }
     let first = setting_byte(e, 0x011d_ecd8);
-    e.set_global(0x011f_9fc3, first);
-    e.set_global(0x011f_9fc4, 1u8);
+    typed_call!(FAMILY, 0x0087_2dd0, pass::set_fc3_fc4(e, first, 1));
     let second = setting_byte(e, 0x011d_eb60);
-    e.set_global(0x011f_9fc5, second);
+    typed_call!(FAMILY, 0x0087_2df0, pass::set_fc5(e, second));
     e.set_global(0x011f_94a5, 0u8);
 
     let world = e.mem.u32(WORLD);

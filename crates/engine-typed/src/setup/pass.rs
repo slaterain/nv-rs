@@ -709,8 +709,8 @@ pub fn world_pass(
         );
         let root_child = child(e, root);
         e.mem.set_u32(target.wrapping_add(0xc), root_child);
-        // `0045bbe0`: the address of the root child's +0x8c (its frustum).
-        let frustum = root_child.wrapping_add(0x8c);
+        // `0045bbe0`: the address of the root child's +0xdc (its frustum).
+        let frustum = root_child.wrapping_add(0xdc);
         typed_call!(
             culling::FAMILY,
             0x00a6_94a0,

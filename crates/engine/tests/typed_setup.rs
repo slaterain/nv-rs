@@ -1269,8 +1269,9 @@ fn sorted_scene_node(e: &mut Engine, shape: u32, byte_1dc: bool) -> u32 {
     let refs: Vec<u32> = (0..4).map(|i| listed_reference(e, 7 - i)).collect();
     let list = item_list(e, &refs);
     e.mem.set_u32(owner + 0x50, list);
-    e.mem
-        .set_u32(node + 0x1e0, if shape == 3 { 0 } else { owner });
+    // No portal graph only where the exe never asks its references (`007d6bb0` on a null owner).
+    let graph_owner = if shape == 3 && !byte_1dc { 0 } else { owner };
+    e.mem.set_u32(node + 0x1e0, graph_owner);
     node
 }
 
