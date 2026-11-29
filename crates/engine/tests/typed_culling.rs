@@ -2358,3 +2358,147 @@ fn sums_in_the_exe_order() {
         }
     }
 }
+
+// ---- Around the shadow scene node's walk (`culling::shared`) ----
+
+/// The culling process with its own accumulator (0x40 bytes) whose word at +0x24 is `answer`: the
+/// shared add's slot (+0x9c, the stand-in answers that word with garbage above the low byte).
+fn shared_process(e: &mut Engine, answer: u32) -> Scene {
+    let s = scene(e);
+    let accumulator = e.mem.alloc(0x40);
+    e.mem.set_u32(accumulator, s.stand_in_vt);
+    e.mem.set_u32(accumulator + 4, 1);
+    e.mem.set_u32(accumulator + 0x24, answer);
+    e.mem.set_u32(s.process + 0xc4, accumulator);
+    s
+}
+
+#[test]
+fn add_shared() {
+    Diff::new(entry!(
+        0x00c4_f320,
+        culling::shared::add_shared(Ptr<_>, u32) -> u8
+    ))
+    .common()
+    .inputs(&[Input::Of(&[0, 1, 0x100, 0xff]), Input::Word])
+    .setup(|e, case| {
+        let s = shared_process(e, case.word(0));
+        vec![s.process, case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn culling_begin() {
+    Diff::new(entry!(0x00c4_f360, culling::shared::begin(Ptr<_>)))
+        .common()
+        .inputs(&[Input::Flag])
+        .setup(|e, case| {
+            let s = shared_process(e, 0);
+            e.register(VT_FN + 0xa0, |e, a| {
+                log(e, 0xa0, a[0]);
+                ret(0x77)
+            });
+            if case.word(0) != 0 {
+                e.mem.set_u32(s.process + 0xc4, s.accumulator);
+            }
+            vec![s.process]
+        })
+        .run()
+        .assert_same();
+}
+
+/// A portal graph whose always-rendered objects (`NiTArray` at +0x3c) are `count` words from
+/// `first` on, `esize` of them counted.
+fn portal_graph(e: &mut Engine, count: u32, esize: u16) -> u32 {
+    let graph = e.mem.alloc(0x60);
+    let base = e.mem.alloc(4 * count.max(1));
+    for i in 0..count {
+        e.mem.set_u32(base + 4 * i, 0x0dd0_0000 + i);
+    }
+    e.mem.set_u32(graph + 0x40, base);
+    e.mem.set_u16(graph + 0x44, count as u16);
+    e.mem.set_u16(graph + 0x46, count as u16);
+    e.mem.set_u16(graph + 0x48, esize);
+    graph
+}
+
+#[test]
+fn always_render_at() {
+    Diff::new(entry!(
+        0x00c5_b5a0,
+        culling::shared::always_render_at(Ptr<_>, u32) -> u32
+    ))
+    .common()
+    .inputs(&[Input::Of(&[0, 1, 3])])
+    .setup(|e, case| {
+        stand_ins(e);
+        vec![portal_graph(e, 4, 3), case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn always_render_count() {
+    Diff::new(entry!(
+        0x00c5_b5d0,
+        culling::shared::always_render_count(Ptr<_>) -> u16
+    ))
+    .common()
+    .inputs(&[Input::Of(&[0, 1, 0xffff])])
+    .setup(|e, case| {
+        stand_ins(e);
+        vec![portal_graph(e, 2, case.word(0) as u16)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `NiBillboardNode::RotateToCamera`'s stand-in (`00a7de40`): logged.
+const ROTATE_TO_CAMERA: u32 = 0x00a7_de40;
+
+#[test]
+fn billboard_on_visible() {
+    // The node's bound: none or with a radius; the real process or a stand-in; a camera or none.
+    Diff::new(entry!(
+        0x00a7_e610,
+        culling::shared::billboard_on_visible(Ptr<_>, Ptr<_>)
+    ))
+    .common()
+    .inputs(&[
+        Input::Of(&[0, 1]),
+        Input::Of(FEW_FLOATS),
+        Input::Flag,
+        Input::Flag,
+    ])
+    .setup(|e, case| {
+        let s = scene(e);
+        e.register(ROTATE_TO_CAMERA, |e, a| {
+            log(e, 0xde40, a[0]);
+            log(e, 0xde41, a[1]);
+            ret(0)
+        });
+        let b = if case.word(0) != 0 {
+            bound_of(e, 0, 0, 0, case.word(1))
+        } else {
+            0
+        };
+        e.mem.set_u32(s.node + 0x20, b);
+        let process = if case.word(2) != 0 {
+            s.process
+        } else {
+            let p = e.mem.alloc(0xc8);
+            e.mem.set_u32(p, s.stand_in_vt);
+            p
+        };
+        if case.word(3) != 0 {
+            let cam = e.mem.alloc(0x120);
+            e.mem.set_u32(process + 0xc, cam);
+        }
+        vec![s.node, process]
+    })
+    .run()
+    .assert_same();
+}
