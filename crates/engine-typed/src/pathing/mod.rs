@@ -59,6 +59,7 @@ pub mod mesh_util;
 pub mod manager_state;
 pub mod manager_messages;
 pub mod manager_events;
+pub mod manager_result;
 pub mod navmesh;
 pub mod obstacle;
 pub mod navmesh_misc;
@@ -588,5 +589,9 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006e_b7f0, manager_events::enqueue_message(Ptr, u32)),
         entry!(0x006e_b820, manager_events::construct_build_path_message(Ptr) -> Ptr),
         entry!(0x006e_b850, manager_events::stop_owned_task(Ptr)),
+        // The manager's yield flag and completion result.
+        entry!(0x006e_a330, manager_result::set_yield_flag(Ptr)),
+        entry!(0x006e_a9d0, manager_result::completion_init(Ptr) -> Ptr),
+        entry!(0x006e_aa00, manager_result::completion_copy(Ptr, Ptr) -> Ptr),
     ]
 }
