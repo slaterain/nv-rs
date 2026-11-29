@@ -779,9 +779,16 @@ fn game_update_inventory_run_scripts() {
             e.mem.set_u32(x + X_LOCALS, 0x0370_0000 ^ script_kind);
             x
         };
-        let shapes: [&[u32]; 4] = [&[], &[0, 1, 2], &[3, 4], &[4, 3, 2]];
+        // The inventories: every kind of list, then ones where no script runs, only scripts that run,
+        // and only scripts that do not (so the answer shows which runs said so).
+        let sets: [&[&[u32]]; 4] = [
+            &[&[], &[0, 1, 2], &[3, 4], &[4, 3, 2]],
+            &[&[0, 2], &[1]],
+            &[&[3], &[0, 3]],
+            &[&[4], &[4, 2]],
+        ];
         let mut entries = Vec::new();
-        for (i, shape) in shapes.iter().enumerate().skip(case.word(2) as usize) {
+        for (i, shape) in sets[case.word(2) as usize].iter().enumerate() {
             let xs: Vec<u32> = shape.iter().map(|k| extra(e, *k)).collect();
             let lists = list(e, &xs);
             let entry = e.mem.alloc(0x10);
