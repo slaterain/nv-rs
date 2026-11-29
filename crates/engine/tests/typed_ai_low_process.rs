@@ -1661,8 +1661,8 @@ impl World {
 
     /// The acquire callback's inventory records, made for about half of the seeds (from the sixth
     /// stream): no acquire settings on either process (anything is wanted, type 0 is searched),
-    /// every reference in the same space, a container every other time with its inventory changes
-    /// and a count, and the inventory item with an extra list.
+    /// every reference in the same space, a container for the first and third records with its
+    /// changes and a count, and the inventory item with an extra list.
     fn seed_acquire_inventory(&mut self, e: &mut Engine) {
         if !self.flag6() {
             return;
@@ -1673,7 +1673,7 @@ impl World {
         }
         let form = self.resolve(FORM);
         self.set_answers_6(e, 0x0057_5ca0, &[form]);
-        self.set_answers_6(e, 0x0055_d310, &[0, 1, 1]);
+        self.set_answers_6(e, 0x0055_d310, &[1, 0, 1]);
         self.set_answers_6(e, 0x004b_f220, &[CHANGES_6]);
         self.set_answers_6(e, 0x004c_8f30, &[4, 0, 7]);
         e.mem.set_u32(ITEM_5, ITEM_EXTRA_6);
