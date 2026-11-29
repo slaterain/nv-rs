@@ -15289,11 +15289,17 @@ fn ms_case(
     e.mem.set_u32(index_array + 8, indices.len() as u32);
     let map = e.mem.alloc(0x100);
     let other = e.mem.alloc(0x28);
-    e.mem.set_u32(other, 0x0707);
+    // `006e1610` (`los_map::first_score`) runs for real: the object `other`'s first word points
+    // at, with the key 0x5151 (odd, so the lookup stand-in finds it) and the word at +0x18
+    // answering the byte map — the stand-in also answers the offset with that word, so the
+    // answer is the word doubled: `map / 2`, or `0x8000_0000` to wrap the answer to 0.
+    let byte_map_obj = e.mem.alloc(0x50);
+    e.mem.set_u32(
+        byte_map_obj + 0x18,
+        if zero_map { 0x8000_0000 } else { map / 2 },
+    );
+    e.mem.set_u32(other, byte_map_obj);
     e.mem.set_u16(other + 0x24, 5);
-    e.register_double(0x006e_1610, move |_, _| {
-        (if zero_map { 0 } else { map }).into_ret()
-    });
     // The local's construction and destruction (`0042fb00` / `0042fa40`, extra-data family),
     // and the fill (`0069ad00`, `navmesh::resolve`: `0068f320` refuses, `00690890` holds the
     // info's navmesh into the local through `00464ff0` and `0042f4c0`).
@@ -15322,9 +15328,22 @@ fn ms_case(
     e.register(0x005e_eda0, |e, a| {
         (e.mem.u32(a[0] + 4) + 2 * a[1]).into_ret()
     });
-    e.register_double(0x006e_10c0, |e, a| {
-        e.mem.set_u32(a[0] + 8, a[1]);
-        Ret::default()
+    // `006e10c0` (`los_grid::char_array_set_size`) runs for real: the seen list at `+4` gets a
+    // vtable whose slot 4 allocates, and the array helpers it may call stand in.
+    let vt = vtable(e);
+    e.mem.set_u32(this + 4, vt);
+    e.register(0x0084_54f0, |e, a| {
+        log(e, 0x54f0, a[0]);
+        log(e, 0x54f1, a[1]);
+        ret(0)
+    });
+    e.register(0x0072_ba80, |e, a| {
+        log(e, 0xba80, a[0]);
+        ret(0)
+    });
+    e.register(0x006e_6da0, |e, a| {
+        log(e, 0x6da0, a[0]);
+        ret(0)
     });
     (this, other, map)
 }
@@ -18264,4 +18283,1824 @@ fn circle_test() {
         .run()
         .assert_same();
     }
+}
+
+// ---- batch 22: the LOS map and the LOS grid map (losm_/losg_) ----
+
+/// The stand-in protocol's memory: the map lookup's key table at `LOS_MAP_STUB` (count, then
+/// (key, value) pairs), the load-value queue cursor at `LOS_LOAD_QUEUE`, the form-id queue
+/// cursor at `LOS_FORM_QUEUE`, and the one-word answers at `LOS_WORD_STUB` (mark at +0, cell
+/// index at +4, triangle cell at +8, index array at +0x14, navmeshes-in-radius found at +0x18).
+const LOS_MAP_STUB: u32 = 0x0302_0000;
+const LOS_LOAD_QUEUE: u32 = 0x0302_0100;
+const LOS_FORM_QUEUE: u32 = 0x0302_0200;
+const LOS_WORD_STUB: u32 = 0x0302_0300;
+
+/// The LOS map/grid callees as logged stand-ins: the heap and the allocator behind the Gamebryo
+/// free, the map's set/lookup and iteration, the array and NiPointer helpers, the score getters,
+/// the locks, the save/load buffer and queues, and the miscellaneous engine-map callees.
+fn los22_stubs(e: &mut Engine) {
+    // The log region wide enough for the grid loops (the shared helpers' own `e.map(LOG, 0x3000)`
+    // after this is a no-op), and the stand-in protocol's memory past it.
+    e.map(LOG, 0x2_0000);
+    stand_ins(e);
+    map_stubs(e);
+    grid_stubs(e);
+    e.map(0x0302_0000, 0x1000);
+    e.map(0x0102_0000, 0x1000);
+    e.map(0x0103_1000, 0x1000);
+    e.map(0x0104_f000, 0x1000);
+    // The LOS vtables in the exe's data: each slot the stand-in for it.
+    e.map(0x0106_c000, 0x1000);
+    for vt in [
+        0x0106_ceacu32,
+        0x0106_ceb8,
+        0x0106_ced8,
+        0x0106_cef8,
+        0x0106_cf0c,
+        0x0106_cf5c,
+        0x0106_cf68,
+        0x0106_cf88,
+    ] {
+        for slot in (0..0x20).step_by(4) {
+            e.mem.set_u32(vt + slot, VT_FN + slot);
+        }
+    }
+    // The allocator behind the Gamebryo heap free `00aa1460` (a real translation): its vtable's
+    // slot 8 is the deallocate stand-in.
+    let vt = vtable(e);
+    let allocator = e.mem.alloc(4);
+    e.mem.set_u32(allocator, vt);
+    let reference = e.mem.alloc(4);
+    e.mem.set_u32(reference, allocator);
+    e.mem.set_u32(0x011f_6080, reference);
+    // `MemoryManager` allocation.
+    e.register(0x0040_1000, |e, a| {
+        log(e, 0x1000, a[0]);
+        ret(e.mem.alloc(a[0].max(1)))
+    });
+    // The map lookup: the key table at LOS_MAP_STUB (count, then (key, value) pairs).
+    e.register(0x0085_3130, |e, a| {
+        log(e, 0x3130, a[1]);
+        let n = e.mem.u32(LOS_MAP_STUB);
+        let mut found = 0u32;
+        let mut value = 0u32;
+        for i in 0..n {
+            if e.mem.u32(LOS_MAP_STUB + 4 + 8 * i) == a[1] {
+                found = 1;
+                value = e.mem.u32(LOS_MAP_STUB + 8 + 8 * i);
+            }
+        }
+        e.mem.set_u32(a[2], value);
+        ret(found)
+    });
+    // The map set: both words logged.
+    e.register(0x0084_4700, |e, a| {
+        log(e, 0x4700, a[1]);
+        log(e, 0x4701, a[2]);
+        ret(0)
+    });
+    // The `BSSimpleArray` release (`008454f0`, the grids' `006dfba0` calls before rebuilding).
+    e.register(0x0084_54f0, |e, a| {
+        log(e, 0x54f0, a[0]);
+        log(e, 0x54f1, a[1]);
+        ret(0)
+    });
+    // The NiTMap iteration: the first non-empty bucket; the bucket-of-key slot is VT_FN+0x10.
+    e.register(0x004b_9ba0, |e, a| {
+        log(e, 0x9ba0, a[0]);
+        let buckets = e.mem.u32(a[0] + 8);
+        let n = e.mem.u32(a[0] + 4);
+        let mut i = 0u32;
+        while i < n {
+            let first = e.mem.u32(buckets + 4 * i);
+            if first != 0 {
+                return ret(first);
+            }
+            i += 1;
+        }
+        ret(0)
+    });
+    e.register(VT_FN + 0x10, |e, a| {
+        log(e, 0x10, a[1]);
+        ret(a[1] % e.mem.u32(a[0] + 4).max(1))
+    });
+    // Array emptiness, the NiPointer helpers and the navmesh-pointer array.
+    e.register(0x0076_b610, |e, a| {
+        log(e, 0xb610, a[0]);
+        ret(u32::from(e.mem.u32(a[0] + 8) == 0))
+    });
+    e.register(0x0042_fb00, |e, a| {
+        log(e, 0xfb00, a[0]);
+        e.mem.set_u32(a[0], 0);
+        ret(0)
+    });
+    e.register(0x0042_fa20, |e, a| {
+        log(e, 0xfa20, a[0]);
+        e.mem.set_u32(a[0], e.mem.u32(a[1]));
+        ret(a[0])
+    });
+    e.register(0x0042_fa40, |e, a| {
+        log(e, 0xfa40, a[0]);
+        ret(0)
+    });
+    e.register(0x0042_f4c0, |e, a| {
+        log(e, 0xf4c0, a[0]);
+        e.mem.set_u32(a[0], e.mem.u32(a[1]));
+        ret(a[0])
+    });
+    e.register(0x0042_f800, |e, a| {
+        log(e, 0xf800, a[0]);
+        // An empty array.
+        e.mem.set_u32(a[0] + 4, 0);
+        e.mem.set_u32(a[0] + 8, 0);
+        e.mem.set_u32(a[0] + 0xc, 0);
+        ret(a[0])
+    });
+    e.register(0x0042_f830, |e, a| {
+        log(e, 0xf830, a[0]);
+        ret(0)
+    });
+    e.register(0x0042_f850, |e, a| {
+        log(e, 0xf850, a[0]);
+        log(e, 0xf851, a[1]);
+        ret(a[1])
+    });
+    // The LOS map's score getters, the triangle count word and the uint array helpers.
+    e.register(0x0055_b980, |e, a| {
+        log(e, 0xb980, a[0]);
+        ret(e.mem.u32(a[0] + 0x2c))
+    });
+    e.register(0x006d_7ee0, |e, a| {
+        log(e, 0x7ee0, a[1]);
+        ret(u32::from(
+            e.mem.u8(e.mem.u32(a[0] + 0x18).wrapping_add(a[1])),
+        ))
+    });
+    e.register(0x006d_8970, |e, a| {
+        log(e, 0x8970, a[1]);
+        let scores = e.mem.u32(a[0] + 0x18);
+        e.mem.set_u8(scores.wrapping_add(a[1]), a[2] as u8);
+        ret(0)
+    });
+    e.register(0x0043_8660, |e, a| {
+        log(e, 0x8660, a[0]);
+        ret(a[0])
+    });
+    e.register(0x0043_8690, |e, a| {
+        log(e, 0x8690, a[0]);
+        ret(0)
+    });
+    e.register(0x007c_b2e0, |e, a| {
+        log(e, 0xb2e0, a[0]);
+        ret(e.mem.u32(a[1]))
+    });
+    e.register(0x0060_bef0, |e, a| {
+        log(e, 0xbef0, a[0]);
+        log(e, 0xbef1, a[1]);
+        ret(0)
+    });
+    // The save/load buffer: the raw calls log their words; the variable-sized value and the form
+    // id come from their queues.
+    e.register(0x0086_5e50, |e, a| {
+        log(e, 0x5e50, a[1]);
+        log(e, 0x5e51, a[2]);
+        log(e, 0x5e52, a[3]);
+        ret(0)
+    });
+    e.register(0x0086_5db0, |e, a| {
+        log(e, 0x5db0, a[1]);
+        log(e, 0x5db1, a[2]);
+        ret(0)
+    });
+    e.register(0x0086_5f60, |e, a| {
+        log(e, 0x5f60, a[1]);
+        ret(0)
+    });
+    e.register(0x0086_5f20, |e, a| {
+        log(e, 0x5f20, a[0]);
+        ret(e.mem.u32(LOS_WORD_STUB))
+    });
+    e.register(0x0086_5ff0, |e, a| {
+        log(e, 0x5ff0, a[1]);
+        log(e, 0x5ff1, a[2]);
+        ret(0)
+    });
+    e.register(0x0086_4980, |e, a| {
+        log(e, 0x4980, a[1]);
+        log(e, 0x4981, a[2]);
+        ret(0)
+    });
+    e.register(0x0086_4a60, |e, a| {
+        log(e, 0x4a60, a[0]);
+        let p = e.mem.u32(LOS_LOAD_QUEUE);
+        let v = e.mem.u32(p);
+        e.mem.set_u32(LOS_LOAD_QUEUE, p + 4);
+        ret(v)
+    });
+    e.register(0x0086_48e0, |e, a| {
+        log(e, 0x48e0, a[0]);
+        let p = e.mem.u32(LOS_FORM_QUEUE);
+        e.mem.set_u32(a[1], e.mem.u32(p));
+        e.mem.set_u32(LOS_FORM_QUEUE, p + 4);
+        ret(0)
+    });
+    // The location and navmesh helpers.
+    e.register(0x0044_edb0, |e, a| {
+        log(e, 0xedb0, a[0]);
+        ret(e.mem.u32(a[0] + 0x14))
+    });
+    e.register(0x005c_3420, |e, a| {
+        log(e, 0x3420, a[0]);
+        ret(a[1])
+    });
+    e.register(0x0069_1240, |e, a| {
+        log(e, 0x1240, a[0]);
+        ret(e.mem.u32(LOS_WORD_STUB + 4))
+    });
+    e.register(0x0069_1350, |e, a| {
+        log(e, 0x1350, a[0]);
+        log(e, 0x1351, a[1]);
+        // The out array gets the single index at LOS_WORD_STUB+8.
+        let buffer = e.mem.alloc(4);
+        e.mem.set_u32(buffer, e.mem.u32(LOS_WORD_STUB + 8));
+        e.mem.set_u32(a[2] + 4, buffer);
+        e.mem.set_u32(a[2] + 8, 1);
+        ret(0)
+    });
+    e.register(0x0069_11f0, |e, a| {
+        log(e, 0x11f0, a[1]);
+        ret(e.mem.u32(LOS_WORD_STUB + 0x14))
+    });
+    e.register(0x0042_f5a0, |_, a| ret(a[0].min(a[1])));
+    e.register(0x005e_eda0, |e, a| {
+        log(e, 0xeda0, a[1]);
+        ret(e.mem.u32(a[0] + 4).wrapping_add(2 * a[1]))
+    });
+    e.register(0x0068_f320, |e, a| {
+        log(e, 0xf320, a[0]);
+        ret(0)
+    });
+    e.register(0x0046_4ff0, |e, a| {
+        log(e, 0x4ff0, a[0]);
+        e.mem.set_u32(a[0], a[1]);
+        ret(a[0])
+    });
+    // The locks and the remaining engine-map callees.
+    for (addr, tag) in [
+        (0x00aa_5fc0u32, 0x5fc0u32),
+        (0x00aa_6060, 0x6060),
+        (0x00aa_5ff0, 0x5ff0),
+        (0x00aa_62e0, 0x62e0),
+        (0x00aa_62c0, 0x62c0),
+        (0x0049_68b0, 0x68b0),
+        (0x0049_6910, 0x6910),
+        (0x004f_f7e0, 0xf7e0),
+        (0x006c_6c60, 0x6c60),
+        (0x006c_6ce0, 0x6ce0),
+        (0x0060_0ab0, 0x0ab0),
+        (0x0084_b5c0, 0xb5c0),
+        (0x0072_ba80, 0xba80),
+        (0x005e_f650, 0xf650),
+        (0x006e_6da0, 0x6da0),
+    ] {
+        e.register_double(addr, move |e, a| {
+            log(e, tag, a[0]);
+            ret(0)
+        });
+    }
+    // The navmeshes-in-radius gather: the found flag at LOS_WORD_STUB+0x18.
+    e.register(0x006d_8a20, |e, a| {
+        log(e, 0x8a20, a[0]);
+        log(e, 0x8a21, a[1]);
+        ret(e.mem.u32(LOS_WORD_STUB + 0x18))
+    });
+    // The cell array's constructor runs for real (`006e1020` -> `006b3eb0`, all zeros here).
+    // The debug geometry's callees.
+    e.register(0x00aa_13e0, |e, a| {
+        log(e, 0x13e0, a[0]);
+        ret(e.mem.alloc(a[0].max(1)))
+    });
+    e.register(0x00a5_ecb0, |e, a| {
+        log(e, 0xecb0, a[1]);
+        let vt = e.mem.alloc(0xe0);
+        for slot in (0..0xe0).step_by(4) {
+            e.mem.set_u32(vt + slot, VT_FN + slot);
+        }
+        e.mem.set_u32(a[0], vt);
+        ret(a[0])
+    });
+    e.register(VT_FN + 0xdc, |e, a| {
+        log(e, 0xdc, a[1]);
+        ret(0)
+    });
+    e.register(0x0043_91c0, |e, a| {
+        log(e, 0x91c0, a[0]);
+        ret(a[0])
+    });
+    e.register(0x0063_3c90, |e, a| {
+        log(e, 0x3c90, a[0]);
+        e.mem.set_u32(a[0], a[1]);
+        ret(a[0])
+    });
+    e.register(0x0045_cec0, |e, a| {
+        log(e, 0xcec0, a[0]);
+        ret(0)
+    });
+    e.register(0x0049_ed90, |e, a| {
+        log(e, 0xed90, a[0]);
+        log(e, 0xed91, a[1]);
+        ret(0)
+    });
+    e.register(0x00a7_5650, |e, a| {
+        log(e, 0x5650, a[0]);
+        ret(a[0])
+    });
+    e.register(0x004b_c450, |e, a| {
+        log(e, 0xc450, a[0]);
+        ret(0)
+    });
+    e.register(0x0068_c9f0, |e, a| {
+        log(e, 0xc9f0, a[0]);
+        log(e, 0xc9f1, a[1]);
+        ret(0)
+    });
+    e.register(0x0043_9410, |e, a| {
+        log(e, 0x9410, a[0]);
+        log(e, 0x9411, a[1]);
+        ret(0)
+    });
+    e.register(0x0041_4430, |e, a| {
+        log(e, 0x4430, a[0]);
+        log(e, 0x4431, a[1]);
+        log(e, 0x4432, a[2]);
+        log(e, 0x4433, a[3]);
+        ret(a[0])
+    });
+    e.register(0x0040_1050, |e, a| {
+        log(e, 0x1050, a[0]);
+        log(e, 0x1051, a[1]);
+        log(e, 0x1052, a[2]);
+        ret(0)
+    });
+    e.register(0x004b_3570, |e, a| {
+        log(e, 0x3570, a[0]);
+        ret(e.mem.alloc(0x40))
+    });
+    e.register(0x00c5_8f00, |e, a| {
+        log(e, 0x8f00, a[0]);
+        log(e, 0x8f01, a[1]);
+        ret(e.mem.alloc(0x40))
+    });
+    e.register(0x00c5_8d30, |e, a| {
+        log(e, 0x8d30, a[0]);
+        ret(e.mem.alloc(0x40))
+    });
+    e.register(0x004b_c1f0, |e, a| {
+        log(e, 0xc1f0, a[0]);
+        log(e, 0xc1f1, a[1]);
+        log(e, 0xc1f2, a[2]);
+        log(e, 0xc1f3, a[3]);
+        ret(0)
+    });
+    e.register(0x0044_0460, |e, a| {
+        log(e, 0x0460, a[0]);
+        log(e, 0x0461, a[1]);
+        ret(0)
+    });
+    e.register(0x004b_6e90, |e, a| {
+        log(e, 0x6e90, a[0]);
+        ret(0)
+    });
+    e.register(0x00b5_7e30, |e, a| {
+        log(e, 0x7e30, a[0]);
+        ret(0)
+    });
+    e.register(0x00a5_a040, |e, a| {
+        log(e, 0xa040, a[0]);
+        ret(0)
+    });
+    e.register(0x0043_d410, |e, a| {
+        log(e, 0xd410, a[0]);
+        ret(a[0])
+    });
+    e.register(0x00a5_9c60, |e, a| {
+        log(e, 0x9c60, a[0]);
+        log(e, 0x9c61, a[1]);
+        ret(0)
+    });
+    // The geometry's float constants.
+    e.mem.set_u32(0x0101_6264, 0.75f32.to_bits()); // ALPHA
+    e.mem.set_u32(0x0101_6248, 0.5f32.to_bits()); // CIRCLE_ALPHA
+    e.mem.set_u32(0x0101_e57c, 16.0f32.to_bits()); // MARKER_SIZE
+    e.mem.set_u32(0x0103_11a8, 400.0f32.to_bits()); // MARKER_HEIGHT
+    e.mem.set_u64(0x0101_1588, 0.5f64.to_bits()); // SCORE_SCALE
+    e.mem.set_u64(0x0102_0998, 5.0f64.to_bits()); // VERTEX_RAISE
+    e.mem.set_u64(0x0101_2060, 0.0f64.to_bits()); // NO_SIGHT_RADIUS
+    e.mem.set_u64(0x0104_f2f0, 25.0f64.to_bits()); // CIRCLE_STEP
+}
+
+/// The counted-holder locals: `navmesh::hold` (`00690890`) makes a 4-byte frame where the
+/// translation `fn_00690890` makes an 8-byte one, so the temporary it passes to the holder
+/// callees compares as which local it is, not by its frame. The same `local_at` words the `HOLDER`
+/// const gives the tests whose function under test reaches them directly.
+fn los22_holder_locals(d: Diff) -> Diff {
+    let mut d = d;
+    for (callee, word, size) in [
+        (0x0042_fdc0u32, 1usize, 4u32),
+        (0x0042_fd70, 0, 4),
+        (0x0046_4ff0, 0, 4),
+        (0x0042_f4c0, 1, 4),
+        (0x0042_fa40, 0, 4),
+        (0x0042_fda0, 0, 4),
+    ] {
+        d = d.local_at(callee, word, size);
+    }
+    d
+}
+
+/// Chains [`los22_holder_locals`] into a test's builder.
+trait Los22HolderLocals {
+    fn los22_holder_locals(self) -> Diff;
+}
+
+impl Los22HolderLocals for Diff {
+    fn los22_holder_locals(self) -> Diff {
+        los22_holder_locals(self)
+    }
+}
+
+/// The map lookup stand-in's table: count, then (key, value) pairs.
+fn los22_map_table(e: &mut Engine, items: &[(u32, u32)]) {
+    e.mem.set_u32(LOS_MAP_STUB, items.len() as u32);
+    for (i, (k, v)) in items.iter().enumerate() {
+        e.mem.set_u32(LOS_MAP_STUB + 4 + 8 * i as u32, *k);
+        e.mem.set_u32(LOS_MAP_STUB + 8 + 8 * i as u32, *v);
+    }
+}
+
+/// The load-value queue and the form-id queue.
+fn los22_queues(e: &mut Engine, values: &[u32], forms: &[u32]) {
+    let vq = e.mem.alloc(4 * values.len().max(1) as u32);
+    for (i, v) in values.iter().enumerate() {
+        e.mem.set_u32(vq + 4 * i as u32, *v);
+    }
+    e.mem.set_u32(LOS_LOAD_QUEUE, vq);
+    let fq = e.mem.alloc(4 * forms.len().max(1) as u32);
+    for (i, v) in forms.iter().enumerate() {
+        e.mem.set_u32(fq + 4 * i as u32, *v);
+    }
+    e.mem.set_u32(LOS_FORM_QUEUE, fq);
+}
+
+/// A `BSSimpleArray` of word slots at `at`: the data buffer holds the slots' addresses.
+fn los22_slot_array(e: &mut Engine, at: u32, slots: &[u32]) {
+    let data = e.mem.alloc(4 * slots.len().max(1) as u32);
+    for (i, s) in slots.iter().enumerate() {
+        e.mem.set_u32(data + 4 * i as u32, *s);
+    }
+    let vt = vtable(e);
+    e.mem.set_u32(at, vt);
+    e.mem.set_u32(at + 4, data);
+    e.mem.set_u32(at + 8, slots.len() as u32);
+    e.mem.set_u32(at + 0xc, slots.len() as u32);
+}
+
+/// A navmesh block: key at +0xc, a triangles array at +0x38 with `triangles` entries, the grid
+/// chain at +0xa8 and the info at +0x104.
+fn los22_mesh(e: &mut Engine, key: u32, triangles: u32) -> u32 {
+    let mesh = e.mem.alloc(0x108);
+    e.mem.set_u32(mesh + 0xc, key);
+    let tri_data = e.mem.alloc(0x10 * triangles.max(1));
+    let tris = array(e, tri_data, triangles, triangles);
+    e.mem.set_u32(mesh + 0x38, tris);
+    // The search grid at +0xa8: its first word is the side length, so 0 cells (`006911c0`).
+    e.mem.set_u32(mesh + 0xa8, 0);
+    let info = e.mem.alloc(0x58);
+    e.mem.set_u32(mesh + 0x104, info);
+    mesh
+}
+
+/// A `PathingLOSMap` with a scores buffer and a navmesh array of the given mesh keys.
+fn los22_los_map(e: &mut Engine, scores: &[u8], meshes: &[u32]) -> u32 {
+    let map = e.mem.alloc(0x50);
+    let buffer = e.mem.alloc(scores.len().max(1) as u32);
+    e.mem.write(buffer, scores);
+    e.mem.set_u32(map + 0x18, buffer);
+    e.mem.set_u32(map + 0x2c, scores.len() as u32);
+    let slots: Vec<u32> = meshes
+        .iter()
+        .map(|m| {
+            let slot = e.mem.alloc(4);
+            e.mem.set_u32(slot, *m);
+            slot
+        })
+        .collect();
+    los22_slot_array(e, map + 0x1c, &slots);
+    map
+}
+
+/// An `NiTMap`-shaped table written at `at`: vtable (bucket-of-key slot VT_FN+0x10), bucket count,
+/// bucket table with the entries in bucket `key % buckets`.
+fn los22_nit_map_at(e: &mut Engine, at: u32, buckets: u32, items: &[(u32, u32)]) {
+    let vt = vtable(e);
+    e.mem.set_u32(vt + 4, VT_FN + 0x10);
+    let table = e.mem.alloc(4 * buckets.max(1));
+    for (key, value) in items {
+        let entry = e.mem.alloc(0xc);
+        e.mem.set_u32(entry + 4, *key);
+        e.mem.set_u32(entry + 8, *value);
+        let b = key % buckets.max(1);
+        e.mem.set_u32(entry, e.mem.u32(table + 4 * b));
+        e.mem.set_u32(table + 4 * b, entry);
+    }
+    e.mem.set_u32(at, vt);
+    e.mem.set_u32(at + 4, buckets);
+    e.mem.set_u32(at + 8, table);
+    e.mem.set_u32(at + 0xc, items.len() as u32);
+}
+
+/// A `PathingLOSGridMap` with a grid table of the given (key, grid) items.
+fn los22_grid_map(e: &mut Engine, items: &[(u32, u32)]) -> u32 {
+    let map = e.mem.alloc(0x54);
+    los22_nit_map_at(e, map + 8, 4, items);
+    // The center location's vtable: slots 0 and 4 are the save/load stand-ins.
+    let loc_vt = e.mem.alloc(8);
+    e.mem.set_u32(loc_vt, VT_FN + 0x20);
+    e.mem.set_u32(loc_vt + 4, VT_FN + 0x24);
+    e.register(VT_FN + 0x20, |e, a| {
+        log(e, 0x20, a[0]);
+        ret(0)
+    });
+    e.register(VT_FN + 0x24, |e, a| {
+        log(e, 0x24, a[0]);
+        ret(0)
+    });
+    e.mem.set_u32(map + 0x1c, loc_vt);
+    map
+}
+
+/// A `PathingLOSGrid` with the given cell pointers.
+fn los22_grid(e: &mut Engine, cells: &[u32]) -> u32 {
+    let grid = e.mem.alloc(0x14);
+    let data = e.mem.alloc(4 * cells.len().max(1) as u32);
+    for (i, c) in cells.iter().enumerate() {
+        e.mem.set_u32(data + 4 * i as u32, *c);
+    }
+    let vt = vtable(e);
+    e.mem.set_u32(grid, vt);
+    e.mem.set_u32(grid + 4, data);
+    e.mem.set_u32(grid + 8, cells.len() as u32);
+    e.mem.set_u32(grid + 0xc, cells.len() as u32);
+    grid
+}
+
+/// A `PathingLOSGridCell` with `all_seen` and an info whose navmesh is `mesh` (0 for none).
+fn los22_cell(e: &mut Engine, all_seen: u8, mesh: u32) -> u32 {
+    let cell = e.mem.alloc(0x1c);
+    e.mem.set_u8(cell, all_seen);
+    let vt = vtable(e);
+    e.mem.set_u32(cell + 4, vt);
+    let info = e.mem.alloc(0x58);
+    e.mem.set_u32(info + 0x54, mesh);
+    e.mem.set_u32(cell + 0x14, info);
+    cell
+}
+
+/// A `PathingLocation` with the info at +0x10/+0x14 and the triangle at +0x24.
+fn los22_location(e: &mut Engine, info: u32, triangle: u16) -> u32 {
+    let loc = e.mem.alloc(0x28);
+    e.mem.set_u32(loc + 0x10, info);
+    e.mem.set_u32(loc + 0x14, info);
+    e.mem.set_u16(loc + 0x24, triangle);
+    loc
+}
+
+#[test]
+fn losm_scalar_deleting_dtor() {
+    Diff::new(entry!(
+        0x006e_1440,
+        los_map::scalar_deleting_dtor(Ptr<los_map::LosMap>, u32) -> Ptr<los_map::LosMap>
+    ))
+    .common()
+    .translation_calls_plainly(&[0x006e_1470])
+    .inputs(&[Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, case| {
+        los22_stubs(e);
+        let map = los22_los_map(e, &[5, 1], &[]);
+        if case.word(0) == 0 {
+            e.mem.set_u32(map + 0x18, 0);
+        }
+        let table = e.mem.alloc(4);
+        e.mem.set_u32(map + 8 + 8, table);
+        vec![map, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn losm_dtor() {
+    Diff::new(entry!(0x006e_1470, los_map::dtor(Ptr<los_map::LosMap>)))
+        .common()
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, case| {
+            los22_stubs(e);
+            let map = los22_los_map(e, &[5, 1], &[]);
+            if case.word(0) == 0 {
+                e.mem.set_u32(map + 0x18, 0);
+            }
+            let table = e.mem.alloc(4);
+            e.mem.set_u32(map + 8 + 8, table);
+            vec![map]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn losm_set_up() {
+    Diff::new(entry!(
+        0x006e_1500,
+        los_map::set_up(Ptr<los_map::LosMap>, Ptr) -> bool
+    ))
+    .common()
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        los22_stubs(e);
+        let first = los22_mesh(e, 0x201, 2);
+        let second = los22_mesh(e, 0x301, 3);
+        let nav_meshes = e.mem.alloc(0x10);
+        los22_slot_array(e, nav_meshes, &[first, second]);
+        let map = e.mem.alloc(0x50);
+        if case.word(0) == 1 {
+            let old = e.mem.alloc(8);
+            e.mem.set_u32(map + 0x18, old);
+        }
+        vec![map, nav_meshes]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn losm_first_score() {
+    Diff::new(entry!(
+        0x006e_1610,
+        los_map::first_score(Ptr<los_map::LosMap>, u32) -> u32
+    ))
+    .common()
+    .inputs(&[Input::Of(&[9, 8, 1])])
+    .setup(|e, case| {
+        los22_stubs(e);
+        los22_map_table(e, &[(9, 3), (1, 7)]);
+        let map = los22_los_map(e, &[5, 1, 0], &[]);
+        vec![map, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn losm_offset_lookup() {
+    Diff::new(entry!(
+        0x006e_1650,
+        los_map::offset_lookup(Ptr<los_map::LosMap>, u32, Ptr) -> u32
+    ))
+    .common()
+    .inputs(&[Input::Of(&[5, 6]), Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        los22_stubs(e);
+        los22_map_table(e, &[(5, 0x105)]);
+        let map = los22_los_map(e, &[5, 1], &[]);
+        let out = e.mem.alloc(4);
+        vec![map, case.word(0), out]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The locate test's map: two navmeshes (keys 0x201 and 0x301) at offsets 0 and 4.
+fn los22_locate_map(e: &mut Engine, variant: u32) -> u32 {
+    let first = los22_mesh(e, 0x201, 2);
+    let second = los22_mesh(e, 0x301, 3);
+    let map = los22_los_map(e, &[0; 8], &[first, second]);
+    match variant {
+        // The second key is missing from the offset map.
+        1 => los22_map_table(e, &[(0x201, 0)]),
+        // No navmeshes.
+        2 => {
+            e.mem.set_u32(map + 0x1c + 8, 0);
+            los22_map_table(e, &[(0x201, 0), (0x301, 4)]);
+        }
+        _ => los22_map_table(e, &[(0x201, 0), (0x301, 4)]),
+    }
+    map
+}
+
+#[test]
+fn losm_locate() {
+    Diff::new(entry!(
+        0x006e_1670,
+        los_map::locate(Ptr<los_map::LosMap>, u32, Ptr, Ptr) -> bool
+    ))
+    .common()
+    .inputs(&[Input::Of(&[0, 2, 4, 6]), Input::Of(&[0, 1, 2])])
+    .setup(|e, case| {
+        los22_stubs(e);
+        let map = los22_locate_map(e, case.word(1));
+        let nav_mesh = e.mem.alloc(4);
+        let triangle = e.mem.alloc(4);
+        vec![map, case.word(0), nav_mesh, triangle]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn losm_first_unseen() {
+    Diff::new(entry!(
+        0x006e_1770,
+        los_map::first_unseen(Ptr<los_map::LosMap>, Ptr, Ptr) -> bool
+    ))
+    .common()
+    .translation_calls_plainly(&[0x006e_1670])
+    .inputs(&[Input::Of(&[0, 1, 2])])
+    .setup(|e, case| {
+        los22_stubs(e);
+        // Scores: 5, 1, 0x80 (not positive), 0, 0x7f (no score).
+        let map = los22_locate_map(e, 0);
+        let scores = e.mem.alloc(5);
+        e.mem.write(scores, &[5, 1, 0x80, 0, 0x7f]);
+        e.mem.set_u32(map + 0x18, scores);
+        e.mem.set_u32(map + 0x2c, 5);
+        if case.word(0) == 1 {
+            // All positive.
+            e.mem.write(scores, &[5, 1, 2, 3, 4]);
+        }
+        if case.word(0) == 2 {
+            // No navmeshes.
+            e.mem.set_u32(map + 0x1c + 8, 0);
+        }
+        let nav_mesh = e.mem.alloc(4);
+        let triangle = e.mem.alloc(4);
+        vec![map, nav_mesh, triangle]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn losm_debug_geometry() {
+    for base in BY_THREAD {
+        Diff::new(entry!(
+            0x006e_1800,
+            los_map::debug_geometry(Ptr<los_map::LosMap>) -> u32
+        ))
+        .common()
+        .by(base)
+        .translation_calls_plainly(&[0x006e_1670])
+        .inputs(&[Input::Of(&[0, 0x4416_0000, 0x7fc0_0000])])
+        .setup(|e, case| {
+            los22_stubs(e);
+            let mesh = los22_mesh(e, 1, 5);
+            // Five triangles; the one at index 2 has flag 0x20.
+            let tri_data = e.mem.alloc(5 * 0x10);
+            for i in 0..5u32 {
+                e.mem.set_u16(tri_data + 0x10 * i, i as u16);
+                e.mem.set_u16(tri_data + 0x10 * i + 2, (i + 1) as u16);
+                e.mem.set_u16(tri_data + 0x10 * i + 4, (i + 2) as u16);
+                if i == 2 {
+                    e.mem.set_u32(tri_data + 0x10 * i + 0xc, 0x20);
+                }
+            }
+            let tris = array(e, tri_data, 5, 5);
+            e.mem.set_u32(mesh + 0x38, tris);
+            let vert_data = e.mem.alloc(3 * 0xc);
+            for k in 0..3u32 {
+                e.mem.set_f32(vert_data + 0xc * k, k as f32);
+                e.mem.set_f32(vert_data + 0xc * k + 4, 10.0);
+                e.mem.set_f32(vert_data + 0xc * k + 8, 100.0);
+            }
+            let verts = array(e, vert_data, 3, 3);
+            e.mem.set_u32(mesh + 0x28, verts);
+            los22_map_table(e, &[(1, 0)]);
+            // Scores: -4 (lowest), 0x7f (none), 2 (flagged), 8 (highest), 0.
+            let map = los22_los_map(e, &[0xfc, 0x7f, 2, 8, 0], &[mesh]);
+            e.mem.set_f32(map + 0x3c, 1.0);
+            e.mem.set_f32(map + 0x40, 2.0);
+            e.mem.set_f32(map + 0x44, 3.0);
+            e.mem.set_u32(map + 0x48, case.word(0));
+            vec![map]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+#[test]
+fn losm_clear_scores() {
+    Diff::new(entry!(
+        0x006e_2000,
+        los_map::clear_scores(Ptr<los_map::LosMap>)
+    ))
+    .common()
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        los22_stubs(e);
+        let map = los22_los_map(e, &[5, 0, 0x81, 0x7f, 1], &[]);
+        if case.word(0) == 1 {
+            e.mem.set_u32(map + 0x2c, 0);
+        }
+        vec![map]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn losm_has_key() {
+    Diff::new(entry!(
+        0x006e_2050,
+        los_map::has_key(Ptr<los_map::LosMap>, u32) -> u32
+    ))
+    .common()
+    .inputs(&[Input::Of(&[4, 5])])
+    .setup(|e, case| {
+        los22_stubs(e);
+        los22_map_table(e, &[(4, 9)]);
+        let map = los22_los_map(e, &[5], &[]);
+        vec![map, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn losm_add_to_key_array() {
+    Diff::new(entry!(
+        0x0085_2950,
+        los_map::add_to_key_array(Ptr, u32, u32)
+    ))
+    .common()
+    .inputs(&[
+        Input::Of(&[1, 2]),
+        Input::Of(&[0x55, 0x66]),
+        Input::Of(&[0, 1]),
+    ])
+    .setup(|e, case| {
+        los22_stubs(e);
+        if case.word(2) == 1 {
+            // The key 1 is already in the map with the array 0x7700.
+            los22_map_table(e, &[(1, 0x7700)]);
+        } else {
+            los22_map_table(e, &[]);
+        }
+        let map = e.mem.alloc(0x20);
+        vec![map, case.word(0), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn losg_cell_save_game() {
+    Diff::new(entry!(
+        0x006d_f9c0,
+        los_grid::cell_save_game(Ptr<los_grid::LosGridCell>, Ptr)
+    ))
+    .common()
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        los22_stubs(e);
+        let cell = los22_cell(e, case.word(0) as u8, 0);
+        // The seen list: two bytes at the buffer.
+        let buffer = e.mem.alloc(2);
+        e.mem.write(buffer, &[0x11, 0x22]);
+        e.mem.set_u32(cell + 4 + 4, buffer);
+        e.mem.set_u32(cell + 4 + 8, 2);
+        e.mem.set_u32(cell + 4 + 0xc, 2);
+        let buf = e.mem.alloc(0x40);
+        vec![cell, buf]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn losg_cell_load_game() {
+    Diff::new(entry!(
+        0x006d_fa70,
+        los_grid::cell_load_game(Ptr<los_grid::LosGridCell>, Ptr)
+    ))
+    .common()
+    .translation_calls_plainly(&[0x006e_10c0])
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        los22_stubs(e);
+        los22_queues(e, &[2], &[]);
+        let cell = los22_cell(e, case.word(0) as u8, 0);
+        // A reserved buffer of 4 bytes, none used.
+        let cell_buf = e.mem.alloc(4);
+        e.mem.set_u32(cell + 4 + 4, cell_buf);
+        e.mem.set_u32(cell + 4 + 8, 0);
+        e.mem.set_u32(cell + 4 + 0xc, 4);
+        let buf = e.mem.alloc(0x40);
+        vec![cell, buf]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn losg_set_nav_mesh_info() {
+    Diff::new(entry!(
+        0x006d_fb00,
+        los_grid::set_nav_mesh_info(Ptr<los_grid::LosGrid>, Ptr)
+    ))
+    .common()
+    .los22_holder_locals()
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        los22_stubs(e);
+        let grid = los22_grid(e, &[]);
+        // The info's navmesh (info+0x54): a mesh block, or 0 when the info has none.
+        let info = e.mem.alloc(0x58);
+        if case.word(0) == 1 {
+            let mesh = los22_mesh(e, 7, 0);
+            e.mem.set_u32(info + 0x54, mesh);
+        }
+        vec![grid, info]
+    })
+    .run()
+    .assert_same();
+}
+
+/// A grid whose cells are the given cell pointers, for the cell-pass tests: with an empty table
+/// the passes' byte map is 0 and they return false at once.
+fn losg_pass_setup(e: &mut Engine, case: &Case) -> Vec<u32> {
+    los22_stubs(e);
+    los22_map_table(e, &[]);
+    let cell = los22_cell(e, 0, 0);
+    let cells: &[u32] = if case.word(0) == 0 { &[] } else { &[cell] };
+    let grid = los22_grid(e, cells);
+    let argument = e.mem.alloc(4);
+    let target = e.mem.alloc(4);
+    e.mem.set_u32(argument, target);
+    vec![grid, argument]
+}
+
+#[test]
+fn losg_cell_pass_a() {
+    Diff::new(entry!(
+        0x006d_fd20,
+        los_grid::cell_pass_a(Ptr<los_grid::LosGrid>, u32) -> bool
+    ))
+    .common()
+    .los22_holder_locals()
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(losg_pass_setup)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn losg_cell_pass_b() {
+    Diff::new(entry!(
+        0x006d_fd70,
+        los_grid::cell_pass_b(Ptr<los_grid::LosGrid>, u32) -> bool
+    ))
+    .common()
+    .los22_holder_locals()
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(losg_pass_setup)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn losg_cell_test_location() {
+    Diff::new(entry!(
+        0x006d_fdc0,
+        los_grid::cell_test_location(Ptr<los_grid::LosGrid>, Ptr) -> u8
+    ))
+    .common()
+    .los22_holder_locals()
+    .inputs(&[Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, case| {
+        los22_stubs(e);
+        let cell = los22_cell(e, 1, 0);
+        let grid = los22_grid(e, &[cell, cell]);
+        // The location's info (info+0x54 = mesh, or 0 for none) and its triangle.
+        let info = e.mem.alloc(0x58);
+        if case.word(0) == 1 {
+            let mesh = los22_mesh(e, 3, 0);
+            e.mem.set_u32(info + 0x54, mesh);
+        }
+        let loc = los22_location(e, info, 1);
+        // The navmesh's cell index for the location's point.
+        e.mem.set_u32(
+            LOS_WORD_STUB + 4,
+            match case.word(0) {
+                2 => 5, // outside the grid
+                3 => 1, // the second cell
+                _ => 0,
+            },
+        );
+        vec![grid, loc]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The index array the `006911f0` stand-in answers: one 16-bit index `triangle`.
+fn los22_index_array(e: &mut Engine, triangle: u16) -> u32 {
+    let buffer = e.mem.alloc(2);
+    e.mem.set_u16(buffer, triangle);
+    let indices = e.mem.alloc(0x10);
+    e.mem.set_u32(indices + 4, buffer);
+    e.mem.set_u32(indices + 8, 1);
+    e.mem.set_u32(indices + 0xc, 1);
+    indices
+}
+
+#[test]
+fn losg_update_location() {
+    Diff::new(entry!(
+        0x006d_fe90,
+        los_grid::update_location(Ptr<los_grid::LosGrid>, Ptr, u8) -> bool
+    ))
+    .common()
+    .los22_holder_locals()
+    // The cell update's local `typed_call!`s (extra-data family) go by address.
+    .goes_by_address(&[0x0042_fb00, 0x0042_fa40, 0x0042_f5a0, 0x0084_54f0])
+    .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        los22_stubs(e);
+        let mesh = los22_mesh(e, 3, 0);
+        // The cell is all-seen; its info has the mesh, so the update pass runs its body.
+        let cell = los22_cell(e, 1, if case.word(0) == 1 { mesh } else { 0 });
+        // The cell's seen list: one byte.
+        let byte = e.mem.alloc(1);
+        e.mem.set_u32(cell + 4 + 4, byte);
+        e.mem.set_u32(cell + 4 + 8, 1);
+        e.mem.set_u32(cell + 4 + 0xc, 1);
+        let grid = los22_grid(e, &[cell]);
+        let info = e.mem.alloc(0x58);
+        e.mem
+            .set_u32(info + 0x54, if case.word(0) == 1 { mesh } else { 0 });
+        let loc = los22_location(e, info, 7);
+        // The triangle's single cell index is 0 (inside the grid); the index array holds 7.
+        e.mem.set_u32(LOS_WORD_STUB + 8, 0);
+        let indices = los22_index_array(e, 7);
+        e.mem.set_u32(LOS_WORD_STUB + 0x14, indices);
+        vec![grid, loc, case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn losg_grid_save_game() {
+    Diff::new(entry!(
+        0x006d_ffc0,
+        los_grid::grid_save_game(Ptr<los_grid::LosGrid>, Ptr)
+    ))
+    .common()
+    .translation_calls_plainly(&[0x006d_f9c0])
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        los22_stubs(e);
+        let cell = los22_cell(e, 1, 0);
+        let cells: &[u32] = if case.word(0) == 0 { &[] } else { &[cell] };
+        let grid = los22_grid(e, cells);
+        // The navmesh info: its first word is the saved form id (0 when there is none).
+        if case.word(0) == 1 {
+            let info = e.mem.alloc(4);
+            e.mem.set_u32(info, 0x00ab_cdef);
+            e.mem.set_u32(grid + 0x10, info);
+        }
+        let buf = e.mem.alloc(0x40);
+        vec![grid, buf]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn losg_grid_load_game() {
+    Diff::new(entry!(
+        0x006e_0070,
+        los_grid::grid_load_game(Ptr<los_grid::LosGrid>, Ptr)
+    ))
+    .common()
+    .translation_calls_plainly(&[0x006e_0190, 0x006d_fa70, 0x006e_10c0])
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        los22_stubs(e);
+        // The form id 0x00123456, then the cell count (1 or 0), then the cell's seen-list count.
+        let values = if case.word(0) == 0 {
+            vec![0u32, 0]
+        } else {
+            vec![1u32, 1, 0]
+        };
+        los22_queues(e, &values, &[0x0012_3456]);
+        // The TES singleton's info map answers the form id with an info.
+        let info = e.mem.alloc(0x58);
+        los22_map_table(e, &[(0x0012_3456, info)]);
+        let grid = e.mem.alloc(0x14);
+        let vt = vtable(e);
+        e.mem.set_u32(grid, vt);
+        let buf = e.mem.alloc(0x40);
+        vec![grid, buf]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn losg_cell_ctor() {
+    Diff::new(entry!(
+        0x006e_0190,
+        los_grid::cell_ctor(Ptr<los_grid::LosGridCell>) -> Ptr<los_grid::LosGridCell>
+    ))
+    .common()
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, _case| {
+        los22_stubs(e);
+        let cell = e.mem.alloc(0x1c);
+        e.mem.write(cell, &[0xaa; 0x1c]);
+        vec![cell]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn losg_grid_map_ctor() {
+    Diff::new(entry!(
+        0x006e_01d0,
+        los_grid::grid_map_ctor(Ptr<los_grid::LosGridMap>) -> Ptr<los_grid::LosGridMap>
+    ))
+    .common()
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, _case| {
+        los22_stubs(e);
+        let map = e.mem.alloc(0x54);
+        e.mem.write(map, &[0xaa; 0x54]);
+        vec![map]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn losg_grid_map_scalar_deleting_dtor() {
+    Diff::new(entry!(
+        0x006e_0270,
+        los_grid::grid_map_scalar_deleting_dtor(
+            Ptr<los_grid::LosGridMap>,
+            u32,
+        ) -> Ptr<los_grid::LosGridMap>
+    ))
+    .common()
+    .translation_calls_plainly(&[
+        0x006e_02a0,
+        0x006e_03e0,
+        0x006e_0480,
+        0x006e_04b0,
+        0x006e_0560,
+        0x006e_0590,
+    ])
+    .inputs(&[Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, case| {
+        los22_stubs(e);
+        let grid = los22_grid(e, &[]);
+        let map = los22_grid_map(e, &[(0x41, grid)]);
+        vec![map, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn losg_grid_map_dtor() {
+    Diff::new(entry!(
+        0x006e_02a0,
+        los_grid::grid_map_dtor(Ptr<los_grid::LosGridMap>)
+    ))
+    .common()
+    .translation_calls_plainly(&[
+        0x006e_03e0,
+        0x006e_0480,
+        0x006e_04b0,
+        0x006e_0560,
+        0x006e_0590,
+    ])
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        los22_stubs(e);
+        let cell = los22_cell(e, 1, 0);
+        let cells: &[u32] = if case.word(0) == 0 { &[] } else { &[cell, 0] };
+        let grid = los22_grid(e, cells);
+        let map = los22_grid_map(e, &[(0x41, grid)]);
+        vec![map]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn losg_set_up() {
+    for base in BY_THREAD {
+        Diff::new(entry!(
+            0x006e_0320,
+            los_grid::set_up(Ptr<los_grid::LosGridMap>, Ptr, f32)
+        ))
+        .common()
+        .by(base)
+        .translation_calls_plainly(&[0x006e_05f0])
+        .inputs(&[Input::F32, Input::Of(&[0, 1])])
+        .setup(|e, case| {
+            los22_stubs(e);
+            let map = los22_grid_map(e, &[]);
+            let info = e.mem.alloc(0x58);
+            let loc = los22_location(e, info, 1);
+            e.mem.set_u32(LOS_WORD_STUB + 0x18, case.word(1));
+            vec![map, loc, case.f32(0).to_bits()]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+#[test]
+fn losg_clear_grids() {
+    Diff::new(entry!(
+        0x006e_03e0,
+        los_grid::clear_grids(Ptr<los_grid::LosGridMap>)
+    ))
+    .common()
+    .translation_calls_plainly(&[0x006e_0480, 0x006e_04b0, 0x006e_0560, 0x006e_0590])
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        los22_stubs(e);
+        // One grid, then a null value.
+        let cell = los22_cell(e, 1, 0);
+        let grid = los22_grid(e, &[cell]);
+        let map = los22_grid_map(e, &[(0x41, grid), (0x42, 0)]);
+        let _ = case;
+        vec![map]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn losg_grid_scalar_deleting_dtor() {
+    Diff::new(entry!(
+        0x006e_0480,
+        los_grid::grid_scalar_deleting_dtor(Ptr<los_grid::LosGrid>, u32) -> Ptr<los_grid::LosGrid>
+    ))
+    .common()
+    .translation_calls_plainly(&[0x006e_04b0, 0x006e_0560, 0x006e_0590])
+    .inputs(&[Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, case| {
+        los22_stubs(e);
+        let cell = los22_cell(e, 1, 0);
+        let cells: &[u32] = if case.word(0) == 0 { &[] } else { &[cell, 0] };
+        let grid = los22_grid(e, cells);
+        vec![grid, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn losg_grid_dtor() {
+    Diff::new(entry!(
+        0x006e_04b0,
+        los_grid::grid_dtor(Ptr<los_grid::LosGrid>)
+    ))
+    .common()
+    .translation_calls_plainly(&[0x006e_0560, 0x006e_0590])
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        los22_stubs(e);
+        let cell = los22_cell(e, 1, 0);
+        let cells: &[u32] = if case.word(0) == 0 { &[] } else { &[cell, 0] };
+        let grid = los22_grid(e, cells);
+        vec![grid]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn losg_cell_scalar_deleting_dtor() {
+    Diff::new(entry!(
+        0x006e_0560,
+        los_grid::cell_scalar_deleting_dtor(
+            Ptr<los_grid::LosGridCell>,
+            u32,
+        ) -> Ptr<los_grid::LosGridCell>
+    ))
+    .common()
+    .translation_calls_plainly(&[0x006e_0590])
+    .inputs(&[Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, case| {
+        los22_stubs(e);
+        let cell = los22_cell(e, 1, 0);
+        vec![cell, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn losg_cell_dtor() {
+    Diff::new(entry!(
+        0x006e_0590,
+        los_grid::cell_dtor(Ptr<los_grid::LosGridCell>)
+    ))
+    .common()
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, _case| {
+        los22_stubs(e);
+        let cell = los22_cell(e, 1, 0);
+        vec![cell]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn losg_reset() {
+    Diff::new(entry!(
+        0x006e_05b0,
+        los_grid::reset(Ptr<los_grid::LosGridMap>)
+    ))
+    .common()
+    .translation_calls_plainly(&[
+        0x006e_03e0,
+        0x006e_0320,
+        0x006e_05f0,
+        0x006e_0480,
+        0x006e_04b0,
+        0x006e_0560,
+        0x006e_0590,
+    ])
+    .inputs(&[
+        Input::Of(&[0x4416_0000, 0, 0x7f80_0001]),
+        Input::Of(&[0, 1]),
+    ])
+    .setup(|e, case| {
+        los22_stubs(e);
+        let grid = los22_grid(e, &[]);
+        let map = los22_grid_map(e, &[(0x41, grid)]);
+        e.mem.set_f32(map + 0x18, 0.5);
+        e.mem.set_u32(map + 0x44, case.word(0));
+        e.mem.set_u32(LOS_WORD_STUB + 0x18, case.word(1));
+        vec![map]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn losg_add_grids() {
+    Diff::new(entry!(
+        0x006e_05f0,
+        los_grid::add_grids(Ptr<los_grid::LosGridMap>, Ptr) -> bool
+    ))
+    .common()
+    .translation_calls_plainly(&[0x006e_0730, 0x006e_1020])
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        los22_stubs(e);
+        let known = los22_grid(e, &[]);
+        // Navmesh 0x200 already has a grid; 0x100 is new.
+        los22_map_table(e, &[(0x201, known)]);
+        let first = los22_mesh(e, 0x101, 0);
+        let second = los22_mesh(e, 0x201, 0);
+        let nav_meshes = e.mem.alloc(0x10);
+        los22_slot_array(e, nav_meshes, &[first, second]);
+        let map = los22_grid_map(e, &[]);
+        let _ = case;
+        vec![map, nav_meshes]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn losg_grid_ctor_from_nav_mesh() {
+    Diff::new(entry!(
+        0x006e_0730,
+        los_grid::grid_ctor_from_nav_mesh(Ptr<los_grid::LosGrid>, Ptr) -> Ptr<los_grid::LosGrid>
+    ))
+    .common()
+    .translation_calls_plainly(&[0x006e_1020])
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, _case| {
+        los22_stubs(e);
+        let grid = e.mem.alloc(0x14);
+        e.mem.set_u32(grid + 0x10, 9);
+        let mesh = los22_mesh(e, 5, 0);
+        let holder = e.mem.alloc(4);
+        e.mem.set_u32(holder, mesh);
+        vec![grid, holder]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn losg_fill_los_map() {
+    Diff::new(entry!(
+        0x006e_07a0,
+        los_grid::fill_los_map(Ptr<los_grid::LosGridMap>, Ptr) -> bool
+    ))
+    .common()
+    .los22_holder_locals()
+    .translation_calls_plainly(&[0x006e_08f0, 0x006d_fd20])
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        los22_stubs(e);
+        let mesh = los22_mesh(e, 9, 0);
+        // One grid with a navmesh, one without an info.
+        let with_info = los22_grid(e, &[]);
+        let info = e.mem.alloc(0x58);
+        e.mem.set_u32(info + 0x54, mesh);
+        e.mem.set_u32(with_info + 0x10, info);
+        let without = los22_grid(e, &[]);
+        let map = los22_grid_map(e, &[(0x31, with_info), (0x32, without)]);
+        let _ = case;
+        // The LOS map behind the NiPointer argument.
+        let los_map = los22_los_map(e, &[], &[]);
+        let holder = e.mem.alloc(4);
+        e.mem.set_u32(holder, los_map);
+        vec![map, holder]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn losg_grid_nav_mesh() {
+    Diff::new(entry!(
+        0x006e_08f0,
+        los_grid::grid_nav_mesh(Ptr<los_grid::LosGrid>, Ptr) -> bool
+    ))
+    .common()
+    .los22_holder_locals()
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        los22_stubs(e);
+        let grid = los22_grid(e, &[]);
+        if case.word(0) == 1 {
+            let info = e.mem.alloc(0x58);
+            let mesh = los22_mesh(e, 9, 0);
+            e.mem.set_u32(info + 0x54, mesh);
+            e.mem.set_u32(grid + 0x10, info);
+        }
+        let out = e.mem.alloc(4);
+        vec![grid, out]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn losg_update_from_los_map() {
+    Diff::new(entry!(
+        0x006e_0920,
+        los_grid::update_from_los_map(Ptr<los_grid::LosGridMap>, Ptr) -> bool
+    ))
+    .common()
+    .los22_holder_locals()
+    .translation_calls_plainly(&[
+        0x006d_fd70,
+        0x006e_0a90,
+        0x006e_0b00,
+        0x006e_1020,
+        0x006d_fb00,
+    ])
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        los22_stubs(e);
+        let known = los22_grid(e, &[]);
+        los22_map_table(e, &[(0x201, known)]);
+        let first = los22_mesh(e, 0x101, 0);
+        let second = los22_mesh(e, 0x201, 0);
+        // The LOS map behind the argument: two navmesh slots, seen 1 of 4.
+        let los_map = los22_los_map(e, &[1, 2, 3, 4], &[first, second]);
+        e.mem.set_u32(los_map + 0x30, 1);
+        e.mem.set_u32(los_map + 0x34, 3);
+        e.register(0x006d_8990, |_, _| ret(2));
+        e.register_double(0x006d_89b0, move |e, a| {
+            log(e, 0x89b0, a[1]);
+            ret(e.mem.u32(e.mem.u32(los_map + 0x1c + 4) + 4 * a[1]))
+        });
+        let map = los22_grid_map(e, &[]);
+        let _ = case;
+        let holder = e.mem.alloc(4);
+        e.mem.set_u32(holder, los_map);
+        vec![map, holder]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn losg_grid_ctor_from_info() {
+    Diff::new(entry!(
+        0x006e_0a90,
+        los_grid::grid_ctor_from_info(Ptr<los_grid::LosGrid>, Ptr) -> Ptr<los_grid::LosGrid>
+    ))
+    .common()
+    .los22_holder_locals()
+    .translation_calls_plainly(&[0x006e_1020, 0x006d_fb00])
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        los22_stubs(e);
+        let grid = e.mem.alloc(0x14);
+        let info = e.mem.alloc(0x58);
+        if case.word(0) == 1 {
+            let mesh = los22_mesh(e, 7, 0);
+            e.mem.set_u32(info + 0x54, mesh);
+        }
+        vec![grid, info]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn losg_percent_seen() {
+    Diff::new(entry!(0x006e_0b00, los_grid::percent_seen(Ptr) -> f32))
+        .common()
+        .inputs(&[
+            Input::Of(&[0, 1, 3, 0x8000_0000, 0xffff_ffff, 0x7fff_ffff]),
+            Input::Of(&[0, 2, 1, 0x8000_0000, 1, 0x8000_0000]),
+        ])
+        .setup(|e, case| {
+            los22_stubs(e);
+            let map = e.mem.alloc(0x38);
+            e.mem.set_u32(map + 0x30, case.word(0));
+            e.mem.set_u32(map + 0x34, case.word(1));
+            vec![map]
+        })
+        .run()
+        .assert_same();
+}
+
+/// The location tests' map: the location's info's first word is the key 0x42, whose grid is set.
+fn losg_location_setup(e: &mut Engine, case: &Case) -> Vec<u32> {
+    los22_stubs(e);
+    let mesh = los22_mesh(e, 3, 0);
+    let cell = los22_cell(e, 1, if case.word(0) == 1 { mesh } else { 0 });
+    // The cell's seen list: one byte.
+    let byte = e.mem.alloc(1);
+    e.mem.set_u32(cell + 4 + 4, byte);
+    e.mem.set_u32(cell + 4 + 8, 1);
+    e.mem.set_u32(cell + 4 + 0xc, 1);
+    let grid = los22_grid(e, &[cell]);
+    los22_map_table(e, &[(0x42, grid)]);
+    let map = los22_grid_map(e, &[]);
+    // The location's info: word 0 the key, +0x54 the mesh, +0x24 the triangle.
+    let info = e.mem.alloc(0x58);
+    e.mem.set_u32(info, 0x42);
+    e.mem
+        .set_u32(info + 0x54, if case.word(0) == 1 { mesh } else { 0 });
+    let triangle = match case.word(0) {
+        2 => 0xffffu16,
+        _ => 7,
+    };
+    let loc = los22_location(e, info, triangle);
+    // The triangle's single cell index is 0; the index array holds 7.
+    e.mem.set_u32(LOS_WORD_STUB + 8, 0);
+    let indices = los22_index_array(e, 7);
+    e.mem.set_u32(LOS_WORD_STUB + 0x14, indices);
+    vec![map, loc, case.word(1)]
+}
+
+#[test]
+fn losg_location_test() {
+    Diff::new(entry!(
+        0x006e_0b50,
+        los_grid::location_test(Ptr<los_grid::LosGridMap>, Ptr) -> u8
+    ))
+    .common()
+    .los22_holder_locals()
+    .translation_calls_plainly(&[0x006d_fdc0])
+    .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        let args = losg_location_setup(e, case);
+        vec![args[0], args[1]]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn losg_location_update() {
+    Diff::new(entry!(
+        0x006e_0bc0,
+        los_grid::location_update(Ptr<los_grid::LosGridMap>, Ptr, u8) -> bool
+    ))
+    .common()
+    .los22_holder_locals()
+    // The cell update's local `typed_call!`s (extra-data family) go by address.
+    .goes_by_address(&[0x0042_fb00, 0x0042_fa40, 0x0042_f5a0, 0x0084_54f0])
+    .translation_calls_plainly(&[0x006d_fe90])
+    .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        let args = losg_location_setup(e, case);
+        // The triangle's single cell index is 0; the index array holds the triangle 7, which
+        // `006df780` reads through `006911f0` (its check is off, but it still uses the array).
+        e.mem.set_u32(LOS_WORD_STUB + 8, 0);
+        args
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn losg_grid_map_save_game() {
+    Diff::new(entry!(
+        0x006e_0c40,
+        los_grid::grid_map_save_game(Ptr<los_grid::LosGridMap>, Ptr)
+    ))
+    .common()
+    .translation_calls_plainly(&[0x006d_ffc0, 0x006d_f9c0])
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        los22_stubs(e);
+        e.mem.set_u32(LOS_WORD_STUB, 0x99);
+        let cell = los22_cell(e, 1, 0);
+        let cells: &[u32] = if case.word(0) == 0 { &[] } else { &[cell] };
+        let grid = los22_grid(e, cells);
+        let map = los22_grid_map(e, &[(0x41, grid), (0x42, 0)]);
+        let buf = e.mem.alloc(0x40);
+        vec![map, buf]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn losg_grid_map_load_game() {
+    Diff::new(entry!(
+        0x006e_0d20,
+        los_grid::grid_map_load_game(Ptr<los_grid::LosGridMap>, Ptr)
+    ))
+    .common()
+    .translation_calls_plainly(&[
+        0x006e_0e80,
+        0x006e_0070,
+        0x006e_0480,
+        0x006e_04b0,
+        0x006e_0560,
+        0x006e_0590,
+        0x006e_1020,
+        0x006e_0190,
+        0x006d_fa70,
+        0x006e_10c0,
+    ])
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        los22_stubs(e);
+        // Two grids: each loads its key and its info's form id, then one cell count of 0. The
+        // first grid's key is 0x51 (kept), the second's is 0 (deleted).
+        let forms = if case.word(0) == 0 {
+            vec![0x51u32, 0x7, 0, 0x8]
+        } else {
+            vec![0x51u32, 0x7, 0x51, 0x8]
+        };
+        los22_queues(e, &[2, 0, 0], &forms);
+        let info_a = e.mem.alloc(0x58);
+        let info_b = e.mem.alloc(0x58);
+        los22_map_table(e, &[(0x7, info_a), (0x8, info_b)]);
+        let map = los22_grid_map(e, &[]);
+        let buf = e.mem.alloc(0x40);
+        vec![map, buf]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn losg_grid_ctor() {
+    Diff::new(entry!(
+        0x006e_0e80,
+        los_grid::grid_ctor(Ptr<los_grid::LosGrid>) -> Ptr<los_grid::LosGrid>
+    ))
+    .common()
+    .translation_calls_plainly(&[0x006e_1020])
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, _case| {
+        los22_stubs(e);
+        let grid = e.mem.alloc(0x14);
+        e.mem.set_u32(grid + 0x10, 5);
+        vec![grid]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn losg_char_array_set_size() {
+    Diff::new(entry!(
+        0x006e_10c0,
+        los_grid::char_array_set_size(Ptr, u32, u8)
+    ))
+    .common()
+    .inputs(&[Input::Of(&[0, 8, 12, 4, 2, 5]), Input::Of(&[0, 1, 0x100])])
+    .setup(|e, case| {
+        los22_stubs(e);
+        let array = e.mem.alloc(0x10);
+        let vt = vtable(e);
+        e.mem.set_u32(array, vt);
+        // The variant-1 cases start from a reserved buffer of 8 with 8 in use.
+        if case.word(1) == 1 {
+            let buffer = e.mem.alloc(8);
+            e.mem.set_u32(array + 4, buffer);
+            e.mem.set_u32(array + 8, 8);
+            e.mem.set_u32(array + 0xc, 8);
+        }
+        vec![array, case.word(0), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn losg_table_base_scalar_deleting_dtor() {
+    Diff::new(entry!(
+        0x006e_11f0,
+        los_grid::table_base_scalar_deleting_dtor(Ptr, u32) -> Ptr
+    ))
+    .common()
+    .inputs(&[Input::Word, Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, case| {
+        los22_stubs(e);
+        let this = e.mem.alloc(0x10);
+        e.mem.set_u32(this, case.word(0));
+        e.mem.set_u32(this + 8, case.word(0).wrapping_mul(2));
+        vec![this, case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn losg_cell_array_scalar_deleting_dtor() {
+    Diff::new(entry!(
+        0x006e_1220,
+        los_grid::cell_array_scalar_deleting_dtor(Ptr, u32) -> Ptr
+    ))
+    .common()
+    .inputs(&[Input::Word, Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, case| {
+        los22_stubs(e);
+        let this = e.mem.alloc(0x10);
+        e.mem.set_u32(this, case.word(0));
+        vec![this, case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn losg_char_array_scalar_deleting_dtor() {
+    Diff::new(entry!(
+        0x006e_1250,
+        los_grid::char_array_scalar_deleting_dtor(Ptr, u32) -> Ptr
+    ))
+    .common()
+    .inputs(&[Input::Word, Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, case| {
+        los22_stubs(e);
+        let this = e.mem.alloc(0x10);
+        e.mem.set_u32(this, case.word(0));
+        vec![this, case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn losg_cell_array_ctor() {
+    Diff::new(entry!(0x006e_1020, los_grid::cell_array_ctor(Ptr) -> Ptr))
+        .common()
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, _case| {
+            los22_stubs(e);
+            let this = e.mem.alloc(0x14);
+            e.mem.write(this, &[0xaa; 0x14]);
+            vec![this]
+        })
+        .run()
+        .assert_same();
 }
