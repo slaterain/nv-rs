@@ -6512,6 +6512,15 @@ fn device_vcall_direct(e: &mut Engine, this: u32, slot: u32, args: &[u32]) -> Re
 /// above): the slot's address and the function registered there, which the usual way would call.
 #[inline(always)]
 fn native_entry_ready(e: &Engine, this: u32, slot: u32) -> Option<(u32, AbiFn)> {
+    let addr = native_entry_checks(e, this, slot)?;
+    Some((addr, e.real.as_ref()?.locked.device(addr)?))
+}
+
+/// [`native_entry_ready`]'s checks, all but the look-up of the function registered at the slot:
+/// this thread's state, the world's, and the slot's vtable word still the layer's. The slot's
+/// address.
+#[inline(always)]
+fn native_entry_checks(e: &Engine, this: u32, slot: u32) -> Option<u32> {
     if !crate::native_draw::entry_on()
         || DIRECT.with(Cell::get) != 2
         || RECORDING.with(Cell::get) != 0
@@ -6530,10 +6539,54 @@ fn native_entry_ready(e: &Engine, this: u32, slot: u32) -> Option<(u32, AbiFn)> 
         return None;
     }
     let addr = e.mem.u32(e.mem.u32(this).wrapping_add(slot));
-    if addr != code.wrapping_add(slot) {
+    (addr == code.wrapping_add(slot)).then_some(addr)
+}
+
+thread_local! {
+    /// The slots whose registered function this thread found to be the layer's own in this section
+    /// ([`native_direct`]; a bit for each slot word from 0xb0), and the world's registration count
+    /// then, plus one (0: none yet).
+    static DIRECT_SEEN: Cell<(usize, u128)> = const { Cell::new((0, 0)) };
+}
+
+/// A section opened on this thread: the slots are looked up again for [`native_direct`].
+pub(crate) fn native_direct_forget() {
+    DIRECT_SEEN.with(|s| s.set((0, 0)));
+}
+
+/// A section's call written straight into it (`native_draw::Hooks::direct`, DESIGN F PR 1.2): when
+/// [`native_entry_checks`] allow it and the function registered at the slot is the layer's own
+/// `own` (looked up once a slot a section, while no function was registered since), the layer
+/// stores the call into the section with no device call around it: no lock taken again, no slot's
+/// address on the call stack, no look-up. Its answer; `None`, with nothing done, otherwise.
+#[inline(always)]
+fn native_direct(e: &mut Engine, this: u32, slot: u32, args: &[u32], own: AbiFn) -> Option<Ret> {
+    if !crate::native_draw::direct_on() {
         return None;
     }
-    Some((addr, r.locked.device(addr)?))
+    let h = crate::native_draw::hooks()?;
+    let addr = native_entry_checks(e, this, slot)?;
+    let bit = 1u128 << slot.checked_sub(0xb0).map(|s| s / 4).filter(|&b| b < 128)?;
+    let r = e.real.as_ref()?;
+    let late = r.late_seen + 1;
+    let (seen_late, bits) = DIRECT_SEEN.with(Cell::get);
+    if seen_late != late || bits & bit == 0 {
+        if !r
+            .locked
+            .device(addr)
+            .is_some_and(|f| crate::abi::same_fn(f, own))
+        {
+            return None;
+        }
+        let bits = if seen_late == late { bits | bit } else { bit };
+        DIRECT_SEEN.with(|s| s.set((late, bits)));
+    }
+    let ret = (h.direct)(e, this, slot, args)?;
+    NATIVE_ENTRY_CALLS.with(|c| c.set(c.get() + 1));
+    if cfg!(debug_assertions) {
+        NATIVE_DIRECT_CALLS.with(|c| c.set(c.get() + 1));
+    }
+    Some(crate::abi::RetVal::into_ret(ret))
 }
 
 /// The call [`native_entry_ready`] allowed, made by `call`: the device lock one level deeper and
@@ -6566,6 +6619,9 @@ fn native_vcall(e: &mut Engine, this: u32, slot: u32, args: &[u32]) -> Option<Re
     if args.len() != words {
         return None;
     }
+    if let Some(ret) = native_direct(e, this, slot, args, own) {
+        return Some(ret);
+    }
     let (addr, f) = native_entry_ready(e, this, slot)?;
     if !crate::abi::same_fn(f, own) {
         return None;
@@ -6578,6 +6634,8 @@ fn native_vcall(e: &mut Engine, this: u32, slot: u32, args: &[u32]) -> Option<Re
 thread_local! {
     /// The device calls this thread made at the device entry (tests).
     static NATIVE_ENTRY_CALLS: Cell<u64> = const { Cell::new(0) };
+    /// Of those, the ones written straight into the section ([`native_direct`]; debug builds).
+    static NATIVE_DIRECT_CALLS: Cell<u64> = const { Cell::new(0) };
 }
 
 /// How many device calls this thread made straight at the device entry inside a native section
@@ -6585,6 +6643,12 @@ thread_local! {
 #[doc(hidden)]
 pub fn native_entry_calls() -> u64 {
     NATIVE_ENTRY_CALLS.with(Cell::get)
+}
+
+/// How many of [`native_entry_calls`] were written straight into the section (debug builds; tests).
+#[doc(hidden)]
+pub fn native_direct_calls() -> u64 {
+    NATIVE_DIRECT_CALLS.with(Cell::get)
 }
 
 /// The platform layer's Direct3D 9 device functions the world draw calls most, as plain Rust
@@ -6658,6 +6722,9 @@ fn device_typed(
     // A native section's call straight to the writer's function ([`native_entry_ready`]).
     if crate::native_draw::in_section() {
         if let Some(w) = device_writer() {
+            if let Some(ret) = native_direct(e, this, slot, args, pick(w)) {
+                return ret;
+            }
             if let Some((addr, f)) = native_entry_ready(e, this, slot) {
                 if crate::abi::same_fn(f, pick(w)) {
                     return native_entry_run(e, addr, |e| typed(e, w));

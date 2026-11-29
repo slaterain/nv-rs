@@ -34,6 +34,7 @@ pub(super) static HOOKS: engine_core::native_draw::Hooks = engine_core::native_d
     close,
     own: super::native_own,
     entry: super::native_entry,
+    direct,
 };
 
 /// Halves between two lines of the log.
@@ -55,6 +56,8 @@ pub(crate) struct Section {
     boundaries: [u64; 2],
     fallbacks: u64,
     chunks: u64,
+    /// This thread's count of calls taken at the device entry at the last report (the log).
+    entry_seen: u64,
 }
 
 impl std::fmt::Debug for Section {
@@ -78,6 +81,7 @@ impl Section {
             boundaries: [0; 2],
             fallbacks: 0,
             chunks: 0,
+            entry_seen: 0,
         }
     }
 }
@@ -167,8 +171,10 @@ pub(super) fn reset(e: &mut Engine) {
 
 fn report(n: &mut Section) {
     let halves = REPORT_EVERY as f64;
+    // The halves run on the thread that reports (the drawing thread is off with sections).
+    let entry = engine_core::real_threads::native_entry_calls();
     eprintln!(
-        "NV_NATIVE_DRAW: {} halves: {:.0} draws a half, {:.1} KB of packets a half ({:.1} chunks), boundaries {:.2} a half on this thread and {:.2} from others, {} calls the old way, {:.0} register sets a half left out as repeats",
+        "NV_NATIVE_DRAW: {} halves: {:.0} draws a half, {:.1} KB of packets a half ({:.1} chunks), boundaries {:.2} a half on this thread and {:.2} from others, {} calls the old way, {:.0} register sets a half left out as repeats, {:.0} calls a half taken at the device entry (real threads; this thread)",
         n.halves,
         n.rec.draws as f64 / halves,
         n.rec.words as f64 * 4.0 / 1024.0 / halves,
@@ -177,11 +183,13 @@ fn report(n: &mut Section) {
         n.boundaries[1] as f64 / halves,
         n.fallbacks,
         n.rec.repeats as f64 / halves,
+        (entry - n.entry_seen) as f64 / halves,
     );
     n.rec.draws = 0;
     n.rec.repeats = 0;
     n.rec.words = 0;
     n.chunks = 0;
+    n.entry_seen = entry;
     n.boundaries = [0; 2];
     n.fallbacks = 0;
 }
@@ -624,20 +632,100 @@ pub(crate) fn constants(
     if count == 0 {
         return Some(D3D_OK);
     }
-    let at = data.addr();
-    p.n.rec
-        .set_constants_with(kind, start, count, words as usize, |out| {
-            // One copy of the registers' bytes: at most 4,096 of them (256 registers), so their
-            // two ends' pages, checked above, are all the pages they touch.
-            // SAFETY: the words of `out` viewed as their bytes (u8 has no alignment needs).
-            let bytes = unsafe {
-                std::slice::from_raw_parts_mut(out.as_mut_ptr().cast::<u8>(), 4 * out.len())
+    put_constants(&mut p.n.rec, mem, kind, start, count, words, data.addr());
+    Some(D3D_OK)
+}
+
+/// A constant set's registers' words from game memory at `at` straight into the packet, in one
+/// copy (at most 4,096 bytes: 256 registers, so the two ends' pages, checked by the caller, are all
+/// the pages they touch).
+#[inline]
+fn put_constants(
+    rec: &mut Recorder,
+    mem: &engine_core::Mem,
+    kind: u8,
+    start: u32,
+    count: u32,
+    words: u32,
+    at: u32,
+) {
+    rec.set_constants_with(kind, start, count, words as usize, |out| {
+        // SAFETY: the words of `out` viewed as their bytes (u8 has no alignment needs).
+        let bytes =
+            unsafe { std::slice::from_raw_parts_mut(out.as_mut_ptr().cast::<u8>(), 4 * out.len()) };
+        mem.read(at, bytes);
+        for w in out.iter_mut() {
+            *w = u32::from_le(*w);
+        }
+    });
+}
+
+/// `engine_core::native_draw::Hooks::direct` (DESIGN F, PR 1.2): a call of `slot` with the words
+/// `a` stored into this thread's section of `this` when its taking function above would store it
+/// with nothing else to do first: the section of `this` open and loaded, and the call one that
+/// function stores as it is (render, stage and sampler states, the six constant kinds, the two
+/// draws from buffers). The same stores and the same answer as that function; `None`, with
+/// nothing done, for anything else (a load due, a refusal, a wrong argument's answer, another
+/// slot): the call then goes to that function, which does it all. Each condition is the taking
+/// function's own; `a_section_takes_calls_at_the_device_entry_as_the_layer_does` runs the same
+/// calls with these writes on and off.
+pub(super) fn direct(e: &mut Engine, this: u32, slot: u32, a: &[u32]) -> Option<u32> {
+    let held = crate::device_held(e);
+    let mem = &e.mem;
+    let o = &mut crate::device_raw(&mut e.device, held).device_objects;
+    if !o.native_open {
+        return None;
+    }
+    let n = o
+        .native
+        .as_deref_mut()
+        .filter(|n| n.device == this && n.reload == 0)?;
+    match (slot, a) {
+        (0xe4, &[state, value]) if state < 256 => n.rec.set_render_state(state as usize, value),
+        (0x10c, &[stage, kind, value]) if stage < 8 && stage_index(stage, kind).is_some() => {
+            n.rec.set_stage_state(stage as usize, kind as usize, value)
+        }
+        (0x114, &[sampler, kind, value]) if is_sampler(sampler) => {
+            // `sampler_index` only for a sampler `is_sampler` names (as the taking function asks).
+            let (Some(s), Some(_)) = (slot_of(sampler), sampler_index(sampler, kind)) else {
+                return None;
             };
-            mem.read(at, bytes);
-            for w in out.iter_mut() {
-                *w = u32::from_le(*w);
+            n.rec.set_sampler_state(s, kind as usize, value);
+        }
+        (0x178 | 0x180 | 0x188 | 0x1b4 | 0x1bc | 0x1c4, &[start, data, count]) => {
+            let kind = match slot {
+                0x178 => 0,
+                0x180 => 1,
+                0x188 => 2,
+                0x1b4 => 3,
+                0x1bc => 4,
+                _ => 5,
+            };
+            let words = if kind % 3 == 2 { count } else { 4 * count };
+            if data == 0
+                || u64::from(start) + u64::from(count) > u64::from(res::registers(kind))
+                || count == 0
+                || !mapped(mem, data, 4 * u64::from(words))
+            {
+                return None;
             }
-        });
+            put_constants(&mut n.rec, mem, kind, start, count, words, data);
+        }
+        (0x144, &[kind, start, count]) if drawable(n, kind) => n.rec.draw(kind, start, count),
+        (0x148, &[kind, base_vertex, min_index, vertices, start_index, count])
+            if drawable(n, kind) && n.rec.indices() != 0 && kind != 1 =>
+        {
+            n.rec.draw_indexed(
+                kind,
+                base_vertex as i32,
+                min_index,
+                vertices,
+                start_index,
+                count,
+            )
+        }
+        _ => return None,
+    }
     Some(D3D_OK)
 }
 
