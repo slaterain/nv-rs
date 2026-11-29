@@ -270,7 +270,7 @@ cost far more than one big one. Native code therefore comes in batches:
 
 - One pull request covers 30 to 100 functions. A file with fewer than 30 functions still without a
   native version goes in together with other files of the same family until the batch reaches 30
-  (or the crate has none left). A file with more than 100 goes in as modules of 30 to 100.
+  (or the family has none left). A file with more than 100 goes in as modules of 30 to 100.
 - Claim every file the batch covers, in one issue titled `Native: <crate>/<file>, <file>, ...`.
 - Have at most one native pull request open at a time. Keep adding commits to it until the batch is
   done, and open the next one once it is merged. Mark it as a draft while you're still adding to it,
