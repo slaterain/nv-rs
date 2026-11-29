@@ -559,7 +559,13 @@ fn world(e: &mut Engine, seed: u32) -> u32 {
 const FLOATS: [u32; 5] = [0xbf80_0000, 0, 0x3f00_0000, 0x4120_0000, 0x7fc0_0000];
 /// The processes' slot 0x4b0 (the excess dead's key): three different negatives, so the smallest
 /// one's pick compares different values.
-const DEAD_KEYS: [u32; 5] = [0xbf80_0000, 0xbf00_0000, 0x3f00_0000, 0xc000_0000, 0x7fc0_0000];
+const DEAD_KEYS: [u32; 5] = [
+    0xbf80_0000,
+    0xbf00_0000,
+    0x3f00_0000,
+    0xc000_0000,
+    0x7fc0_0000,
+];
 
 /// The fields the AI threads' other passes read, from a second word stream (so the first one's
 /// picks stay as they were): each actor's ragdoll controller (+0xac, its first word the test's
@@ -865,7 +871,10 @@ fn process_lists_update_high_reaches_every_branch() {
     for (name, n) in branches.iter().zip(taken) {
         assert!(n > 0, "0096bcd0: no seed reaches \"{name}\": {taken:?}");
     }
-    assert!(own_in_first_16 > 0, "0096bcd0: no seed of 16 reaches an actor's own update");
+    assert!(
+        own_in_first_16 > 0,
+        "0096bcd0: no seed of 16 reaches an actor's own update"
+    );
 }
 
 /// The animation step's and `Actor::Update`'s calls, on the translations: some seed reaches each.

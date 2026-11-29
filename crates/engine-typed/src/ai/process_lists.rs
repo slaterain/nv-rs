@@ -682,7 +682,11 @@ pub fn movement_pass(e: &mut Engine, _this: Ptr, time: f32, flag: u8, level: u32
                     time = stored(now - f64::from(last));
                 }
                 // `FLD`/`FSTP` of the time onto the stack (0096dc11): a signalling NaN quieted.
-                e.vcall(object, SLOT_MOVE, &args![x87_quiet_bits(time.to_bits()), flag]);
+                e.vcall(
+                    object,
+                    SLOT_MOVE,
+                    &args![x87_quiet_bits(time.to_bits()), flag],
+                );
                 if level == 0 {
                     let process = process_of(e, object);
                     e.call(PROCESS_MOVE, &args![process, object]);

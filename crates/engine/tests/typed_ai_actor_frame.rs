@@ -256,7 +256,14 @@ struct World {
 }
 
 /// A float's bits from the seed's picks.
-const FLOATS: [u32; 6] = [0xbf80_0000, 0, 0x3f00_0000, 0x4120_0000, 0x7fc0_0000, 0x3d88_8889];
+const FLOATS: [u32; 6] = [
+    0xbf80_0000,
+    0,
+    0x3f00_0000,
+    0x4120_0000,
+    0x7fc0_0000,
+    0x3d88_8889,
+];
 
 /// The world of seed `seed` (see the file's comment). With `real_slots`, the seed picks for each
 /// of the actor's and the process's slots that have a known body whether it holds that body.
@@ -268,11 +275,17 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
     let player = object(e, 0x700);
     let player_process = object(e, 0x800);
     e.mem.set_u32(player + 0x68, player_process);
-    e.mem.set_u32(PLAYER, if r.pick(&[0, 0, 0, 1]) == 1 { actor } else { player });
+    e.mem.set_u32(
+        PLAYER,
+        if r.pick(&[0, 0, 0, 1]) == 1 {
+            actor
+        } else {
+            player
+        },
+    );
     e.mem
         .set_u32(player + 0x654, r.pick(&[0, 0, 0, 3, 0xffff_fff0]));
-    e.mem
-        .set_u32(actor + 0x654, r.pick(&[0, 0, 3]));
+    e.mem.set_u32(actor + 0x654, r.pick(&[0, 0, 3]));
     // The actor: form flags, the base form (its component at +0x100 with a vtable, its data at
     // +0x30), the parent cell, the mover, the actor value owner, the fields the bodies test.
     e.mem
@@ -331,7 +344,14 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
     let animation = e.mem.alloc(0x200);
     e.mem.set_u32(
         animation + 0xd0,
-        r.pick(&[0x3dcc_cccd, 0x4000_0000, 0, 0x7fc0_0000, 0x7f80_0000, 0x4f80_0000]),
+        r.pick(&[
+            0x3dcc_cccd,
+            0x4000_0000,
+            0,
+            0x7fc0_0000,
+            0x7f80_0000,
+            0x4f80_0000,
+        ]),
     );
     e.mem.set_u16(animation + 0x122, r.pick(&[0xff, 3]) as u16);
     answer(e, actor, 0x1e4, r.pick(&[0, animation, animation]));
@@ -347,7 +367,8 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
     answer(e, actor, 0x48c, r.pick(&FLOATS));
     // The process: its level, date, the getters' words, its slots.
     e.mem.set_u32(process + 0x28, r.pick(&[0, 0, 1, 2]));
-    e.mem.set_u32(process + 0x24, r.pick(&[3, 0x203, 0x1234_5603]));
+    e.mem
+        .set_u32(process + 0x24, r.pick(&[3, 0x203, 0x1234_5603]));
     e.mem.set_u32(process + 0xe4, r.pick(&[0, 0x0bad_00e4]));
     e.mem.set_u32(process + 0x138, 0x0bad_0138);
     e.mem.set_u8(process + 0x13c, r.pick(&[0, 1, 0xff]) as u8);
@@ -357,8 +378,7 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
     e.mem.set_u32(actor + 0x18, r.pick(&[0, 0x0bad_0018]));
     e.mem.set_u32(process + 0x1c0, r.pick(&[0, animation]));
     let package = e.mem.alloc(0x40);
-    e.mem
-        .set_u8(package + 0x20, r.pick(&[0x1b, 3, 0]) as u8);
+    e.mem.set_u8(package + 0x20, r.pick(&[0x1b, 3, 0]) as u8);
     answer(e, process, 0x22c, r.pick(&[0, package, package]));
     answer(e, process, 0x30, r.pick(&[3, 4, 0x103]));
     for s in [0x1b8, 0x20c, 0x28c, 0x398, 0x3e4, 0x40c] {
@@ -379,11 +399,12 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
     }
     answer(e, player_process, 0xf8, r.pick(&[0, 1]));
     // The globals: the frame time, VATS, the calendar's default day, the settings.
-    e.mem
-        .set_u32(FRAME_TIME, r.pick(&[0x3c88_8889, 0x3dcc_cccd, 0, 0x7fc0_0000]));
+    e.mem.set_u32(
+        FRAME_TIME,
+        r.pick(&[0x3c88_8889, 0x3dcc_cccd, 0, 0x7fc0_0000]),
+    );
     e.mem.set_u32(VATS_MODE, r.pick(&[0, 0, 4]));
-    e.mem
-        .set_u32(VATS_TARGET, r.pick(&[0, actor, actor]));
+    e.mem.set_u32(VATS_TARGET, r.pick(&[0, actor, actor]));
     e.mem.set_u32(0x011d_e7b8 + 8, 0);
     e.mem
         .set_u32(DEFAULT_DAY, r.pick(&[0x4040_0000, 0x4080_0000]));
@@ -392,8 +413,7 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
     e.mem.set_u32(0x011d_0c3c + 4, r.pick(&[5, 7]));
     e.mem.set_u8(0x011e_0888 + 4, r.pick(&[0, 1]) as u8);
     e.mem.set_u8(0x011d_f6b0 + 4, r.pick(&[0, 1]) as u8);
-    e.mem
-        .set_u32(0x011c_a160 + 4, r.pick(&[10, 100, 5000]));
+    e.mem.set_u32(0x011c_a160 + 4, r.pick(&[10, 100, 5000]));
     e.mem.set_u8(0x011f_1220, r.pick(&[0, 1, 1]) as u8);
     e.mem.set_u8(0x011f_122c, r.pick(&[0, 1]) as u8);
     e.mem.set_u32(0x0108_4838, 0x4561_0000);
@@ -402,7 +422,8 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
         .into_iter()
         .enumerate()
     {
-        e.mem.set_u32(at + 4, 0x3f80_0000 + (i as u32) * 0x0010_0000);
+        e.mem
+            .set_u32(at + 4, 0x3f80_0000 + (i as u32) * 0x0010_0000);
     }
     e.mem.set_u32(0x011d_ea10, 0x0bad_7e50);
     e.mem.set_u32(0x011c_6260, 0x1357);
@@ -410,9 +431,12 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
     for tag in 1u32..0x3d {
         e.mem.set_u32(ANSWERS + 4 * tag, r.pick(&[0, 1]));
     }
-    e.mem.set_u32(ANSWERS + 4 * 0x0a, r.pick(&[0x3f80_0000, 0x3f00_0000]));
     e.mem
-        .set_u32(ANSWERS + 4 * 0x0f, r.pick(&[0, 0x40, 0x800, 0x1080, 0xffff]));
+        .set_u32(ANSWERS + 4 * 0x0a, r.pick(&[0x3f80_0000, 0x3f00_0000]));
+    e.mem.set_u32(
+        ANSWERS + 4 * 0x0f,
+        r.pick(&[0, 0x40, 0x800, 0x1080, 0xffff]),
+    );
     e.mem.set_u32(ANSWERS + 4 * 0x22, r.pick(&[11, 101, 5001]));
     e.mem.set_u32(ANSWERS + 4 * 0x26, r.pick(&[2, 5, 7]));
     e.mem.set_u32(ANSWERS + 4 * 0x2a, r.pick(&FLOATS));
@@ -588,8 +612,14 @@ fn actor_frame_actor_values() {
     // The owner is the actor's +0xa4; the index 0x10 (with `00566950`) and others.
     for entry in [
         entry!(0x0088_0580, actor_frame::actor_value(Ptr<_>, u32) -> u32),
-        entry!(0x0088_05f0, actor_frame::actor_value_float(Ptr<_>, u32) -> f64),
-        entry!(0x0088_03a0, actor_frame::actor_value_modified(Ptr<_>, u32) -> f32),
+        entry!(
+            0x0088_05f0,
+            actor_frame::actor_value_float(Ptr<_>, u32) -> f64
+        ),
+        entry!(
+            0x0088_03a0,
+            actor_frame::actor_value_modified(Ptr<_>, u32) -> f32
+        ),
     ] {
         Diff::new(entry)
             .in_place()
@@ -679,7 +709,10 @@ fn actor_frame_tests_and_getters() {
         entry!(0x0060_2150, actor_frame::process_animation(Ptr<_>) -> u32),
         entry!(0x0080_41a0, actor_frame::generic_location(Ptr<_>) -> u32),
         entry!(0x008d_8920, actor_frame::lip_synch_anim(Ptr<_>) -> u32),
-        entry!(0x008d_8940, actor_frame::lip_synch_start_time(Ptr<_>) -> u32),
+        entry!(
+            0x008d_8940,
+            actor_frame::lip_synch_start_time(Ptr<_>) -> u32
+        ),
     ] {
         Diff::new(entry)
             .common()
@@ -691,7 +724,10 @@ fn actor_frame_tests_and_getters() {
     // The two the translations read through `00559450` (in place on the typed side).
     for entry in [
         entry!(0x008d_83e0, actor_frame::run_once_package(Ptr<_>) -> u32),
-        entry!(0x008d_8480, actor_frame::process_char_controller(Ptr<_>) -> u32),
+        entry!(
+            0x008d_8480,
+            actor_frame::process_char_controller(Ptr<_>) -> u32
+        ),
     ] {
         Diff::new(entry)
             .common()
@@ -747,12 +783,15 @@ fn actor_frame_tests_and_getters() {
     .setup(|e, case| vec![world(e, case.word(0), false).actor + 0x30])
     .run()
     .assert_same();
-    Diff::new(entry!(0x0088_46c0, actor_frame::word_122_set(Ptr<_>) -> bool))
-        .common()
-        .inputs(&[Input::Of(&SEEDS[..16])])
-        .setup(|e, case| vec![world(e, case.word(0), false).animation])
-        .run()
-        .assert_same();
+    Diff::new(entry!(
+        0x0088_46c0,
+        actor_frame::word_122_set(Ptr<_>) -> bool
+    ))
+    .common()
+    .inputs(&[Input::Of(&SEEDS[..16])])
+    .setup(|e, case| vec![world(e, case.word(0), false).animation])
+    .run()
+    .assert_same();
     Diff::new(entry!(0x0088_7a00, actor_frame::global_011c6260() -> u32))
         .common()
         .inputs(&[Input::Of(&SEEDS[..4])])
@@ -775,27 +814,132 @@ fn count(e: &Engine, tag: u32) -> u32 {
 fn actor_frame_bodies_reach_their_branches() {
     // (row, function, its words after `this`, the tag that shows the branch)
     let rows: [(&str, u32, &[u32], u32); 21] = [
-        ("00886360: the merchant's container reset", 0x0088_6360, &[0x3c88_8889], 0x8000 | 0x208),
-        ("00886360: the timed update", 0x0088_6360, &[0x3c88_8889], 0x1e),
-        ("00886360: the dead body tells the player", 0x0088_6360, &[0x3c88_8889], 0x8000 | 0xfc),
-        ("00886360: the essential slot 0x324", 0x0088_6360, &[0x3c88_8889], 0x8000 | 0x324),
-        ("00886360: the process's slot 0x10", 0x0088_6360, &[0x3c88_8889], 0x8000 | 0x10),
-        ("00886360: the temporary change list", 0x0088_6360, &[0x3c88_8889], 0x39),
-        ("00886360: the mover's response", 0x0088_6360, &[0x3c88_8889], 0x24),
-        ("00886360: the day changed", 0x0088_6360, &[0x3c88_8889], 0x06),
-        ("00886360: the package evaluated", 0x0088_6360, &[0x3c88_8889], 0x25),
-        ("00886360: the process's slot 0xc", 0x0088_6360, &[0x3c88_8889], 0x8000 | 0xc),
-        ("00886360: moved to the world space", 0x0088_6360, &[0x3c88_8889], 0x1d),
-        ("00887b90: the muzzle flash", 0x0088_7b90, &[0x3c88_8889, 0], 0x18),
-        ("00887b90: the fade at level 0", 0x0088_7b90, &[0x3c88_8889, 0], 0x19),
-        ("00887b90: moved to the world space", 0x0088_7b90, &[0x3c88_8889, 0], 0x1d),
-        ("00888070: the lip-sync fraction", 0x0088_8070, &[0x3c88_8889], 0x2b),
-        ("00888070: the lip-sync cleared", 0x0088_8070, &[0x3c88_8889], 0x8000 | 0x744),
-        ("00888070: the death section", 0x0088_8070, &[0x3c88_8889], 0x35),
-        ("00888070: the queued animation", 0x0088_8070, &[0x3c88_8889], 0x36),
-        ("00888070: the animations picked", 0x0088_8070, &[0x3c88_8889], 0x38),
-        ("008803a0: the modifiers' result", 0x0088_03a0, &[0x10], 0x11),
-        ("008845a0: the process's slot 0x3e4", 0x0088_45a0, &[], 0x8000 | 0x3e4),
+        (
+            "00886360: the merchant's container reset",
+            0x0088_6360,
+            &[0x3c88_8889],
+            0x8000 | 0x208,
+        ),
+        (
+            "00886360: the timed update",
+            0x0088_6360,
+            &[0x3c88_8889],
+            0x1e,
+        ),
+        (
+            "00886360: the dead body tells the player",
+            0x0088_6360,
+            &[0x3c88_8889],
+            0x8000 | 0xfc,
+        ),
+        (
+            "00886360: the essential slot 0x324",
+            0x0088_6360,
+            &[0x3c88_8889],
+            0x8000 | 0x324,
+        ),
+        (
+            "00886360: the process's slot 0x10",
+            0x0088_6360,
+            &[0x3c88_8889],
+            0x8000 | 0x10,
+        ),
+        (
+            "00886360: the temporary change list",
+            0x0088_6360,
+            &[0x3c88_8889],
+            0x39,
+        ),
+        (
+            "00886360: the mover's response",
+            0x0088_6360,
+            &[0x3c88_8889],
+            0x24,
+        ),
+        (
+            "00886360: the day changed",
+            0x0088_6360,
+            &[0x3c88_8889],
+            0x06,
+        ),
+        (
+            "00886360: the package evaluated",
+            0x0088_6360,
+            &[0x3c88_8889],
+            0x25,
+        ),
+        (
+            "00886360: the process's slot 0xc",
+            0x0088_6360,
+            &[0x3c88_8889],
+            0x8000 | 0xc,
+        ),
+        (
+            "00886360: moved to the world space",
+            0x0088_6360,
+            &[0x3c88_8889],
+            0x1d,
+        ),
+        (
+            "00887b90: the muzzle flash",
+            0x0088_7b90,
+            &[0x3c88_8889, 0],
+            0x18,
+        ),
+        (
+            "00887b90: the fade at level 0",
+            0x0088_7b90,
+            &[0x3c88_8889, 0],
+            0x19,
+        ),
+        (
+            "00887b90: moved to the world space",
+            0x0088_7b90,
+            &[0x3c88_8889, 0],
+            0x1d,
+        ),
+        (
+            "00888070: the lip-sync fraction",
+            0x0088_8070,
+            &[0x3c88_8889],
+            0x2b,
+        ),
+        (
+            "00888070: the lip-sync cleared",
+            0x0088_8070,
+            &[0x3c88_8889],
+            0x8000 | 0x744,
+        ),
+        (
+            "00888070: the death section",
+            0x0088_8070,
+            &[0x3c88_8889],
+            0x35,
+        ),
+        (
+            "00888070: the queued animation",
+            0x0088_8070,
+            &[0x3c88_8889],
+            0x36,
+        ),
+        (
+            "00888070: the animations picked",
+            0x0088_8070,
+            &[0x3c88_8889],
+            0x38,
+        ),
+        (
+            "008803a0: the modifiers' result",
+            0x0088_03a0,
+            &[0x10],
+            0x11,
+        ),
+        (
+            "008845a0: the process's slot 0x3e4",
+            0x0088_45a0,
+            &[],
+            0x8000 | 0x3e4,
+        ),
     ];
     let mut taken = [0u32; 21];
     let mut timer_ran = 0;
@@ -821,7 +965,10 @@ fn actor_frame_bodies_reach_their_branches() {
     for (row, n) in rows.iter().zip(taken) {
         assert!(n > 0, "{}: no seed of 512", row.0);
     }
-    assert!(timer_ran > 0, "00886360: no seed runs the action timer down");
+    assert!(
+        timer_ran > 0,
+        "00886360: no seed runs the action timer down"
+    );
 }
 
 /// The real slot bodies, on the translations: some seed reaches each (the typed side's answers in

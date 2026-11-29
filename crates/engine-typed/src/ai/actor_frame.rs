@@ -209,11 +209,7 @@ fn processed_day(e: &mut Engine, process: u32) -> u32 {
 
 /// The calendar's day (`00867d60`, this family's).
 fn day(e: &mut Engine) -> u32 {
-    typed_call!(
-        FAMILY,
-        0x0086_7d60,
-        calendar_day(e, Ptr::new(CALENDAR))
-    )
+    typed_call!(FAMILY, 0x0086_7d60, calendar_day(e, Ptr::new(CALENDAR)))
 }
 
 /// `PlayerCharacter::IsSleepingorResting` (`0094df60`) of the player.
@@ -410,8 +406,10 @@ pub fn move_mode(e: &mut Engine, this: Ptr) -> u32 {
 /// The actor's swimming byte (+0x14d) set from bit 0x800 of its mover's flags (`008846e0`).
 pub fn refresh_swimming(e: &mut Engine, this: Ptr) {
     let flags = typed_call!(FAMILY, 0x0088_46e0, mover_flags(e, this));
-    e.mem
-        .set_u8(this.addr().wrapping_add(SWIMMING), u8::from(flags & 0x800 != 0));
+    e.mem.set_u8(
+        this.addr().wrapping_add(SWIMMING),
+        u8::from(flags & 0x800 != 0),
+    );
 }
 
 // Typed from 008885a0
@@ -475,7 +473,13 @@ pub fn actor_value_float(e: &mut Engine, this: Ptr, index: u32) -> f64 {
 /// float less its truncation compared with 0.0, one less when below, stored as a float again) and
 /// truncated (`_ftol2`), both in place.
 #[allow(clippy::neg_cmp_op_on_partial_ord)] // NaN-aware as the exe: below or unordered.
-pub fn high_process_actor_value(e: &mut Engine, this: Ptr, base: u32, index: u32, actor: u32) -> i32 {
+pub fn high_process_actor_value(
+    e: &mut Engine,
+    this: Ptr,
+    base: u32,
+    index: u32,
+    actor: u32,
+) -> i32 {
     let value = e
         .vcall(this.addr(), 0x39c, &args![base, index, actor])
         .f32();
@@ -537,9 +541,7 @@ pub fn actor_value_modified(e: &mut Engine, this: Ptr, index: u32) -> f32 {
     let owner = if actor == 0 { 0 } else { this.addr() };
     let (accepted, result) = e.with_stack(4, |e, cell| {
         e.mem.set_u32(cell.addr(), 0);
-        let accepted = e
-            .call(0x0066_ed60, &args![owner, index, cell])
-            .bool();
+        let accepted = e.call(0x0066_ed60, &args![owner, index, cell]).bool();
         (accepted, e.mem.f32(cell.addr()))
     });
     if !accepted {
@@ -763,8 +765,8 @@ pub fn update(e: &mut Engine, this: Ptr, time: f32) {
 /// its slot 0x208 with the negated `0056ae60` test.
 fn reset_merchant_container(e: &mut Engine, actor: u32) {
     let month = e.call(0x0086_7ef0, &args![CALENDAR]).u32();
-    let matches = month == e.mem.u32(setting(0x011d_058c))
-        || month == e.mem.u32(setting(0x011d_0c3c));
+    let matches =
+        month == e.mem.u32(setting(0x011d_058c)) || month == e.mem.u32(setting(0x011d_0c3c));
     if !matches {
         return;
     }
@@ -877,7 +879,11 @@ fn package_step(e: &mut Engine, actor: u32, player: u32, time: f32) {
     if e.mem.u8(setting(0x011d_f6b0)) != 0 {
         let process = process_of(e, actor);
         let running = if slot_target(e, process, 0x35c) == IS_RUNNING_RUN_ONCE {
-            typed_call!(FAMILY, 0x008d_8310, is_running_run_once(e, Ptr::new(process)))
+            typed_call!(
+                FAMILY,
+                0x008d_8310,
+                is_running_run_once(e, Ptr::new(process))
+            )
         } else {
             e.vcall(process, 0x35c, &[]).bool()
         };
@@ -1118,7 +1124,14 @@ fn death_section(e: &mut Engine, actor: u32, animation: u32) {
     e.vcall(actor, 0x2a0, &[]);
     e.call(
         0x0049_55c0,
-        &args![animation, 0x14u32, 0xe0u32, 0xffff_ffffu32, 0.0f32, 0xffff_ffffu32],
+        &args![
+            animation,
+            0x14u32,
+            0xe0u32,
+            0xffff_ffffu32,
+            0.0f32,
+            0xffff_ffffu32
+        ],
     );
     let entry = e.call(0x0049_1040, &args![animation, 1u32]).u32();
     if entry != 0 {
