@@ -86,6 +86,7 @@ pub mod triangle;
 pub mod smoother_arrays;
 pub mod task_messages;
 pub mod storage;
+pub mod task_data;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(7);
@@ -156,6 +157,8 @@ pub(crate) fn copy_point(e: &mut Engine, from: Ptr<NiPoint3>, to: Ptr<NiPoint3>)
 #[rustfmt::skip]
 fn funcs() -> Vec<(u32, AbiFn)> {
     vec![
+        entry!(0x006e_9f60, task_data::request_delete(Ptr, u32) -> Ptr),
+        entry!(0x006e_9f90, task_data::ray_cast_path_delete(Ptr, u32) -> Ptr),
         // Point helpers.
         entry!(0x006a_b360, point::member_b4(Ptr) -> Ptr),
         entry!(0x006a_b380, point::copy_member_point(Ptr, Ptr<NiPoint3>) -> Ptr<NiPoint3>),
