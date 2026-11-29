@@ -417,8 +417,26 @@ fn stand_ins(e: &mut Engine) {
     e.register(0x0056_ac90, logged::<0x3e>);
     e.register(0x008f_eb60, logged::<0x3f>);
     e.register(0x0046_ffb0, logged::<0x06>);
-    // `GetCurrentThreadId` (the import the locks ask).
+    // The imports the locks ask: `GetCurrentThreadId`, `InterlockedCompareExchange`,
+    // `InterlockedIncrement` and `InterlockedDecrement`.
     e.register(0x00fd_f1d0, |_, _| ret(0x1234));
+    e.register(0x00fd_f1bc, |e, a| {
+        let old = e.mem.u32(a[0]);
+        if old == a[2] {
+            e.mem.set_u32(a[0], a[1]);
+        }
+        ret(old)
+    });
+    e.register(0x00fd_f1c0, |e, a| {
+        let n = e.mem.u32(a[0]).wrapping_add(1);
+        e.mem.set_u32(a[0], n);
+        ret(n)
+    });
+    e.register(0x00fd_f1c4, |e, a| {
+        let n = e.mem.u32(a[0]).wrapping_sub(1);
+        e.mem.set_u32(a[0], n);
+        ret(n)
+    });
     e.mem.set_u32(0x0101_6970, f32::MAX.to_bits());
 }
 
@@ -698,6 +716,9 @@ fn process_lists_update_high() {
         0x0072_6070,
         0x0084_d030,
     ])
+    // The profiling scope: its own word (the translation keeps the current actor beside it).
+    .local_at(0x0040_4eb0, 0, 4)
+    .local_at(0x0040_4ee0, 0, 4)
     .inputs(&[Input::Of(&SEEDS), Input::Of(&[0x3f80_0000, 0, 0x7f80_0001])])
     .max_cases(768)
     .setup(|e, case| {
