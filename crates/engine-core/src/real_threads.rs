@@ -1929,6 +1929,8 @@ pub(crate) fn registered(e: &mut Engine, addr: u32, f: AbiFn) {
     late.push((addr, f));
     r.late_seen = late.len();
     r.world.late_count.store(late.len(), Ordering::Release);
+    drop(late);
+    native_look_again();
 }
 
 /// Takes the functions other engines registered since this one last looked; answers whether
@@ -1945,6 +1947,7 @@ pub(crate) fn sync_registered(e: &mut Engine) -> bool {
     for (addr, f) in new {
         install(e, addr, f);
     }
+    native_look_again();
     any
 }
 
@@ -6348,6 +6351,7 @@ pub fn direct_begin(_e: &Engine) -> bool {
         return false;
     }
     DIRECT.with(|d| d.set(1));
+    native_look_again();
     true
 }
 
@@ -6363,6 +6367,7 @@ pub fn direct_end() {
     }
     DIRECT.with(|d| d.set(0));
     DIRECT_WORLD.with(|d| d.set(None));
+    native_look_again();
 }
 
 /// One world-draw half's direct calls ([`direct_begin`]), ended ([`direct_end`]) when dropped, also
@@ -6395,6 +6400,7 @@ fn release_direct(w: &World) {
     {
         w.device.unlock();
         DIRECT.with(|d| d.set(1));
+        native_look_again();
     }
 }
 
@@ -6425,6 +6431,7 @@ fn direct_hold(e: &Engine, world: &'static World) {
             world.device.lock(world);
             DIRECT.with(|d| d.set(2));
             DIRECT_WORLD.with(|d| d.set(Some(world)));
+            native_look_again();
         }
         2 if world.device.held_here()
             && world.device.depth.load(Ordering::Relaxed) == 1
@@ -6432,6 +6439,7 @@ fn direct_hold(e: &Engine, world: &'static World) {
         {
             world.device.unlock();
             DIRECT.with(|d| d.set(3));
+            native_look_again();
         }
         _ => {}
     }
@@ -6443,11 +6451,19 @@ fn direct_hold(e: &Engine, world: &'static World) {
 /// threads, the switch off).
 #[inline]
 pub fn device_vcall(e: &mut Engine, this: u32, slot: u32, args: &[u32]) -> Ret {
-    if crate::native_draw::in_section() {
-        if let Some(ret) = native_vcall(e, this, slot, args) {
-            return ret;
+    if crate::native_draw::ever() {
+        if let Some((addr, r)) = native_ready(e, this, slot) {
+            if let Some(ret) = native_vcall(e, this, slot, args, addr, r) {
+                return ret;
+            }
         }
     }
+    device_vcall_usual(e, this, slot, args)
+}
+
+/// [`device_vcall`] the usual way (no native section's taking).
+#[inline]
+fn device_vcall_usual(e: &mut Engine, this: u32, slot: u32, args: &[u32]) -> Ret {
     let note = note_device_call(e, this, slot, args);
     if note == Note::Deferred {
         return crate::abi::RetVal::into_ret(0u32);
@@ -6494,110 +6510,174 @@ fn device_vcall_direct(e: &mut Engine, this: u32, slot: u32, args: &[u32]) -> Re
 
 // ---------------------------------------------------------------------------------------------
 // A native section's calls taken at the device entry (`measure\dx9-removal` DESIGN.md F, PR 1.1:
-// "routing of the set and draw slots to the context at the device entry").
+// "routing of the set and draw slots to the context at the device entry"; PR 1.2: the typed draw
+// code's values written straight into the recording context).
 //
 // Inside a section (`crate::native_draw`) whose half holds the device lock (direct calls holding,
-// 2), a call of one of the slots the section takes goes from [`device_typed`] or [`device_vcall`]
-// straight to the layer's function for it with its arguments as they are. Everything the usual way
-// does before that function comes to nothing in that state, so it is skipped: the recorder's note
-// (nothing watched), the hold's checks (held, nobody waiting, so nothing given up), the lock taken
-// again (one level deeper, kept here as well), the late registrations (none since this thread's
-// last look), the words and the function looked up by the slot (the same function, its vtable word
-// still the layer's). Anything else (stepped threads, a waiter, a diagnostic, a slot replaced by a
-// mod or registered over) goes the usual way, so the layer's function, its answer and its effects
-// are those of the usual way.
+// 2), a call of one of the slots the section takes goes from the typed draw code's device
+// functions ([`device_typed`], [`device_words`], [`device_vcall`]) straight into the section: the
+// layer's direct write for its kind (`native_draw::Direct`) with the call's values as they are,
+// or, when that write declines (a load due, a refusal, an object let go of for good), the layer's
+// function for the slot ([`native_entry_run`]). Everything the usual way does before that
+// function comes to nothing in that state, so it is skipped: the recorder's note (nothing
+// watched), the hold's checks (held, nobody waiting, so nothing given up), the lock taken again,
+// the late registrations (none since this thread's last look), the words and the function looked
+// up by the slot (the same function, its vtable word still the layer's). Anything else (stepped
+// threads, a waiter, a diagnostic, a slot replaced by a mod or registered over) goes the usual way,
+// so the layer's function, its answer and its effects are those of the usual way.
+//
+// The conditions that hold for a whole half are looked at once ([`READY`], at the first call after
+// any of them changed: a section opened or ended, the half's hold taken, given up or given back,
+// the recorder's watch, a registration seen, a test switch), not at every call. Each call tests
+// what another thread can change at any time (a waiter, a registration, a diagnostic of the
+// engine's) and the slot's vtable word (two memory reads), as before.
 // ---------------------------------------------------------------------------------------------
 
-/// Whether a call of device slot `slot` on `this` may go straight to its function (the section
-/// above): the slot's address and the function registered there, which the usual way would call.
-#[inline(always)]
-fn native_entry_ready(e: &Engine, this: u32, slot: u32) -> Option<(u32, AbiFn)> {
-    let addr = native_entry_checks(e, this, slot)?;
-    Some((addr, e.real.as_ref()?.locked.device(addr)?))
+/// [`Ready::state`]: look at the conditions at the next call; not ready (until one changes); ready.
+const LOOK: u8 = 0;
+const NOT_READY: u8 = 1;
+const IS_READY: u8 = 2;
+
+/// This thread's device entry ([`READY`]): what the conditions that hold for a whole half were
+/// found to be at the last look.
+#[derive(Clone, Copy)]
+struct Ready {
+    state: u8,
+    /// The world's registration count at the look (this thread had taken them all then).
+    late: usize,
+    /// Where the layer put its device functions ([`DeviceWriter::code`]).
+    code: u32,
+    /// The slots a section takes (`native_draw::Hooks::own`; a bit for each slot word from 0xb0)
+    /// whose registered function was the layer's own at the look.
+    own: u128,
+    world: Option<&'static World>,
+    hooks: Option<&'static crate::native_draw::Hooks>,
+    /// Whether the layer's direct writes are on (`native_draw::direct_on`).
+    direct: bool,
+    /// The typed draw code's writer when on ([`device_writer`]): [`device_typed`] takes a
+    /// section's calls only then, as before.
+    writer: Option<&'static DeviceWriter>,
 }
 
-/// [`native_entry_ready`]'s checks, all but the look-up of the function registered at the slot:
-/// this thread's state, the world's, and the slot's vtable word still the layer's. The slot's
-/// address.
+impl Ready {
+    const LOOK: Ready = Ready {
+        state: LOOK,
+        late: 0,
+        code: 0,
+        own: 0,
+        world: None,
+        hooks: None,
+        direct: false,
+        writer: None,
+    };
+}
+
+thread_local! {
+    /// This thread's device entry, looked at once a half ([`native_look`]).
+    static READY: Cell<Ready> = const { Cell::new(Ready::LOOK) };
+}
+
+/// Something the device entry's look sums up changed on this thread: looked at again at the next
+/// device call.
+#[inline]
+pub(crate) fn native_look_again() {
+    READY.with(|r| r.set(Ready::LOOK));
+}
+
+/// The device entry's test of a call of device slot `slot` on `this`: this thread's look (made
+/// again first when something changed) found the half ready and the function registered at the
+/// slot the layer's own; nobody waits for the device lock; nothing was registered since the look;
+/// no per-call diagnostic; the slot's vtable word still the layer's. The slot's address and the
+/// look; `None` otherwise (the usual way).
 #[inline(always)]
-fn native_entry_checks(e: &Engine, this: u32, slot: u32) -> Option<u32> {
-    if !crate::native_draw::entry_on()
-        || DIRECT.with(Cell::get) != 2
-        || RECORDING.with(Cell::get) != 0
+fn native_ready(e: &Engine, this: u32, slot: u32) -> Option<(u32, Ready)> {
+    let mut r = READY.with(Cell::get);
+    if r.state != IS_READY {
+        if r.state == NOT_READY {
+            return None;
+        }
+        r = native_look(e);
+        if r.state != IS_READY {
+            return None;
+        }
+    }
+    let world = r.world?;
+    if r.own & crate::native_draw::slot_bit(slot) == 0
+        || world.device.waiters.load(Ordering::SeqCst) != 0
         || e.diagnosing_direct()
         || e.counting_calls()
     {
         return None;
     }
-    let code = DEVICE_WRITER.get()?.code;
-    let r = e.real.as_ref()?;
-    let world = r.world;
-    if !world.device.held_here()
-        || world.device.waiters.load(Ordering::SeqCst) != 0
-        || world.late_count.load(Ordering::Acquire) != r.late_seen
+    if world.late_count.load(Ordering::Acquire) != r.late {
+        // A registration since the look: the usual way takes it, the next call looks again.
+        native_look_again();
+        return None;
+    }
+    debug_assert!(world.device.held_here(), "the half's hold (direct calls 2)");
+    let addr = e.mem.u32(e.mem.u32(this).wrapping_add(slot));
+    (addr == r.code.wrapping_add(slot)).then_some((addr, r))
+}
+
+/// The device entry's look ([`READY`]): inside a section, the device entry's taking on, the half
+/// holding the device lock, nothing watched, and every registration taken; then which slots a
+/// section takes still have the layer's own function registered. Stored for the calls after.
+#[cold]
+#[inline(never)]
+fn native_look(e: &Engine) -> Ready {
+    let ready = native_looked(e).unwrap_or(Ready {
+        state: NOT_READY,
+        ..Ready::LOOK
+    });
+    READY.with(|c| c.set(ready));
+    ready
+}
+
+fn native_looked(e: &Engine) -> Option<Ready> {
+    if !crate::native_draw::in_section()
+        || !crate::native_draw::entry_on()
+        || DIRECT.with(Cell::get) != 2
+        || RECORDING.with(Cell::get) != 0
     {
         return None;
     }
-    let addr = e.mem.u32(e.mem.u32(this).wrapping_add(slot));
-    (addr == code.wrapping_add(slot)).then_some(addr)
-}
-
-thread_local! {
-    /// The slots whose registered function this thread found to be the layer's own in this section
-    /// ([`native_direct`]; a bit for each slot word from 0xb0), and the world's registration count
-    /// then, plus one (0: none yet).
-    static DIRECT_SEEN: Cell<(usize, u128)> = const { Cell::new((0, 0)) };
-}
-
-/// A section opened on this thread: the slots are looked up again for [`native_direct`].
-pub(crate) fn native_direct_forget() {
-    DIRECT_SEEN.with(|s| s.set((0, 0)));
-}
-
-/// A section's call written straight into it (`native_draw::Hooks::direct`, DESIGN F PR 1.2): when
-/// [`native_entry_checks`] allow it and the function registered at the slot is the layer's own
-/// `own` (looked up once a slot a section, while no function was registered since), the layer
-/// stores the call into the section with no device call around it: no lock taken again, no slot's
-/// address on the call stack, no look-up. Its answer; `None`, with nothing done, otherwise.
-#[inline(always)]
-fn native_direct(e: &mut Engine, this: u32, slot: u32, args: &[u32], own: AbiFn) -> Option<Ret> {
-    if !crate::native_draw::direct_on() {
+    let code = DEVICE_WRITER.get()?.code;
+    let hooks = crate::native_draw::hooks()?;
+    let r = e.real.as_ref()?;
+    let world = r.world;
+    if !world.device.held_here() || world.late_count.load(Ordering::Acquire) != r.late_seen {
         return None;
     }
-    let h = crate::native_draw::hooks()?;
-    let addr = native_entry_checks(e, this, slot)?;
-    let bit = 1u128 << slot.checked_sub(0xb0).map(|s| s / 4).filter(|&b| b < 128)?;
-    let r = e.real.as_ref()?;
-    let late = r.late_seen + 1;
-    let (seen_late, bits) = DIRECT_SEEN.with(Cell::get);
-    if seen_late != late || bits & bit == 0 {
-        if !r
-            .locked
-            .device(addr)
-            .is_some_and(|f| crate::abi::same_fn(f, own))
+    let mut own = 0u128;
+    for b in 0..128u32 {
+        let slot = 0xb0 + 4 * b;
+        let Some((f, _)) = (hooks.own)(slot) else {
+            continue;
+        };
+        if r.locked
+            .device(code.wrapping_add(slot))
+            .is_some_and(|g| crate::abi::same_fn(g, f))
         {
-            return None;
+            own |= 1 << b;
         }
-        let bits = if seen_late == late { bits | bit } else { bit };
-        DIRECT_SEEN.with(|s| s.set((late, bits)));
     }
-    let ret = (h.direct)(e, this, slot, args)?;
-    NATIVE_ENTRY_CALLS.with(|c| c.set(c.get() + 1));
-    if cfg!(debug_assertions) {
-        NATIVE_DIRECT_CALLS.with(|c| c.set(c.get() + 1));
-    }
-    Some(crate::abi::RetVal::into_ret(ret))
+    Some(Ready {
+        state: IS_READY,
+        late: r.late_seen,
+        code,
+        own,
+        world: Some(world),
+        hooks: Some(hooks),
+        direct: crate::native_draw::direct_on(),
+        writer: device_writer(),
+    })
 }
 
-/// The call [`native_entry_ready`] allowed, made by `call`: the device lock one level deeper and
-/// the slot's address on the call stack meanwhile, as the usual way keeps them.
+/// The call [`native_ready`] allowed, made by `call`: the device lock one level deeper and the
+/// slot's address on the call stack meanwhile, as the usual way keeps them.
 #[inline(always)]
 fn native_entry_run(e: &mut Engine, addr: u32, call: impl FnOnce(&mut Engine) -> u32) -> Ret {
-    let world = e
-        .real
-        .as_ref()
-        .expect("checked by native_entry_ready")
-        .world;
+    let world = e.real.as_ref().expect("checked by native_ready").world;
     // Held here: one level deeper, nothing else.
     world.device.lock(world);
     let _held = DeviceGuard(world, std::marker::PhantomData);
@@ -6609,22 +6689,35 @@ fn native_entry_run(e: &mut Engine, addr: u32, call: impl FnOnce(&mut Engine) ->
     crate::abi::RetVal::into_ret(ret)
 }
 
-/// [`device_vcall`] inside a section: the call made straight through the layer's
-/// `native_draw::Hooks::entry` when [`native_entry_ready`] allows it and the slot is one the
-/// sections take with its words; `None` (nothing done) otherwise.
+/// `D3D_OK`, a direct write's answer.
+#[inline(always)]
+fn native_ok() -> Ret {
+    crate::abi::RetVal::into_ret(0u32)
+}
+
+/// [`device_vcall`] of a call [`native_ready`] allowed: written straight in when the slot is one
+/// the direct writes take ([`crate::native_draw::DIRECT_SLOTS`]), else (or when the write
+/// declines) made through the layer's `native_draw::Hooks::entry`; `None` (nothing done) when the
+/// words are not the slot's.
 #[inline(never)]
-fn native_vcall(e: &mut Engine, this: u32, slot: u32, args: &[u32]) -> Option<Ret> {
-    let h = crate::native_draw::hooks()?;
-    let (own, words) = (h.own)(slot)?;
+fn native_vcall(
+    e: &mut Engine,
+    this: u32,
+    slot: u32,
+    args: &[u32],
+    addr: u32,
+    r: Ready,
+) -> Option<Ret> {
+    let h = r.hooks?;
+    let (_, words) = (h.own)(slot)?;
     if args.len() != words {
         return None;
     }
-    if let Some(ret) = native_direct(e, this, slot, args, own) {
-        return Some(ret);
-    }
-    let (addr, f) = native_entry_ready(e, this, slot)?;
-    if !crate::abi::same_fn(f, own) {
-        return None;
+    if r.direct
+        && crate::native_draw::DIRECT_SLOTS & crate::native_draw::slot_bit(slot) != 0
+        && crate::native_draw::direct_words(&h.direct, e, this, slot, args)
+    {
+        return Some(native_ok());
     }
     Some(native_entry_run(e, addr, |e| {
         (h.entry)(e, this, slot, args)
@@ -6632,23 +6725,42 @@ fn native_vcall(e: &mut Engine, this: u32, slot: u32, args: &[u32]) -> Option<Re
 }
 
 thread_local! {
-    /// The device calls this thread made at the device entry (tests).
+    /// The device calls this thread made through the layer's function at the device entry
+    /// ([`native_entry_run`]; the direct writes the layer counts in its section).
     static NATIVE_ENTRY_CALLS: Cell<u64> = const { Cell::new(0) };
-    /// Of those, the ones written straight into the section ([`native_direct`]; debug builds).
-    static NATIVE_DIRECT_CALLS: Cell<u64> = const { Cell::new(0) };
 }
 
-/// How many device calls this thread made straight at the device entry inside a native section
-/// (tests).
+/// How many device calls this thread made through the layer's function at the device entry inside
+/// a native section (the log; tests). The direct writes are counted by the layer.
 #[doc(hidden)]
 pub fn native_entry_calls() -> u64 {
     NATIVE_ENTRY_CALLS.with(Cell::get)
 }
 
-/// How many of [`native_entry_calls`] were written straight into the section (debug builds; tests).
-#[doc(hidden)]
-pub fn native_direct_calls() -> u64 {
-    NATIVE_DIRECT_CALLS.with(Cell::get)
+/// [`device_vcall`] of `slot` with `args`, written straight into a native section through
+/// `direct` when [`native_ready`] allows it ([`native_vcall`]'s steps with the kind's direct
+/// write named by the caller); the usual way otherwise. For the typed draw code's calls of slots
+/// the writer ([`DeviceWriter`]) does not have.
+#[inline(always)]
+fn device_words(
+    e: &mut Engine,
+    this: u32,
+    slot: u32,
+    args: &[u32],
+    direct: impl FnOnce(&mut Engine, &'static crate::native_draw::Direct) -> bool,
+) -> Ret {
+    if crate::native_draw::ever() {
+        if let Some((addr, r)) = native_ready(e, this, slot) {
+            if let Some(h) = r.hooks {
+                debug_assert_eq!((h.own)(slot).map(|o| o.1), Some(args.len()));
+                if r.direct && direct(e, &h.direct) {
+                    return native_ok();
+                }
+                return native_entry_run(e, addr, |e| (h.entry)(e, this, slot, args));
+            }
+        }
+    }
+    device_vcall_usual(e, this, slot, args)
 }
 
 /// The platform layer's Direct3D 9 device functions the world draw calls most, as plain Rust
@@ -6709,7 +6821,9 @@ fn device_writer() -> Option<&'static DeviceWriter> {
 /// patched the vtable, gets the call by its word as before), and the function registered there the
 /// layer's (a wrap of ours registered over it gets the call by address as before). Anything else
 /// takes [`device_vcall`]'s path. Cost of the tests: two memory reads and a compare for the slot,
-/// one pointer compare for the registration.
+/// one pointer compare for the registration. Inside a native section the call is written straight
+/// into it through `direct` when [`native_ready`] allows it, or made through `typed` when that
+/// write declines ([`native_entry_run`]).
 #[inline(always)]
 fn device_typed(
     e: &mut Engine,
@@ -6718,17 +6832,17 @@ fn device_typed(
     args: &[u32],
     pick: fn(&'static DeviceWriter) -> AbiFn,
     typed: impl FnOnce(&mut Engine, &'static DeviceWriter) -> u32,
+    direct: impl FnOnce(&mut Engine, &'static crate::native_draw::Direct) -> bool,
 ) -> Ret {
-    // A native section's call straight to the writer's function ([`native_entry_ready`]).
-    if crate::native_draw::in_section() {
-        if let Some(w) = device_writer() {
-            if let Some(ret) = native_direct(e, this, slot, args, pick(w)) {
-                return ret;
-            }
-            if let Some((addr, f)) = native_entry_ready(e, this, slot) {
-                if crate::abi::same_fn(f, pick(w)) {
-                    return native_entry_run(e, addr, |e| typed(e, w));
+    if crate::native_draw::ever() {
+        if let Some((addr, r)) = native_ready(e, this, slot) {
+            if let (Some(w), Some(h)) = (r.writer, r.hooks) {
+                // The function the look found registered at the slot is the writer's.
+                debug_assert!((h.own)(slot).is_some_and(|o| crate::abi::same_fn(o.0, pick(w))));
+                if r.direct && direct(e, &h.direct) {
+                    return native_ok();
                 }
+                return native_entry_run(e, addr, |e| typed(e, w));
             }
         }
     }
@@ -6789,6 +6903,7 @@ pub fn device_set_render_state(e: &mut Engine, device: u32, state: u32, value: u
         &[state, value],
         |w| w.render_state.0,
         |e, w| (w.render_state.1)(e, device, state, value),
+        |e, d| (d.render_state)(e, device, state, value),
     )
 }
 
@@ -6808,6 +6923,7 @@ pub fn device_set_stage_state(
         &[stage, kind, value],
         |w| w.stage_state.0,
         |e, w| (w.stage_state.1)(e, device, stage, kind, value),
+        |e, d| (d.stage_state)(e, device, stage, kind, value),
     )
 }
 
@@ -6827,6 +6943,7 @@ pub fn device_set_sampler_state(
         &[sampler, kind, value],
         |w| w.sampler_state.0,
         |e, w| (w.sampler_state.1)(e, device, sampler, kind, value),
+        |e, d| (d.sampler_state)(e, device, sampler, kind, value),
     )
 }
 
@@ -6840,6 +6957,7 @@ pub fn device_set_texture(e: &mut Engine, device: u32, sampler: u32, texture: u3
         &[sampler, texture],
         |w| w.texture.0,
         |e, w| (w.texture.1)(e, device, sampler, texture),
+        |e, d| (d.texture)(e, device, sampler, texture),
     )
 }
 
@@ -6861,6 +6979,7 @@ pub fn device_set_stream_source(
         &[stream, buffer, offset, stride],
         |w| w.stream_source.0,
         |e, w| (w.stream_source.1)(e, device, stream, buffer, offset, stride),
+        |e, d| (d.stream_source)(e, device, stream, buffer, offset, stride),
     )
 }
 
@@ -6880,6 +6999,7 @@ pub fn device_draw_primitive(
         &[kind, start, count],
         |w| w.draw_primitive.0,
         |e, w| (w.draw_primitive.1)(e, device, kind, start, count),
+        |e, d| (d.draw)(e, device, kind, start, count),
     )
 }
 
@@ -6915,6 +7035,18 @@ pub fn device_draw_indexed_primitive(
                 count,
             )
         },
+        |e, d| {
+            (d.draw_indexed)(
+                e,
+                device,
+                kind,
+                base_vertex,
+                min_index,
+                vertices,
+                start_index,
+                count,
+            )
+        },
     )
 }
 
@@ -6935,12 +7067,13 @@ pub fn device_set_vertex_constants(
         &[start, data, count],
         |w| w.vertex_constants.0,
         |e, w| (w.vertex_constants.1)(e, device, start, data, count),
+        |e, d| (d.constants)(e, device, 0, start, data, count),
     )
 }
 
 /// The constant set of device slot `slot` (`start, data, count`) on `device`: the float sets
-/// (0x178 vertex, 0x1b4 pixel) through the writer, the integer and boolean ones by
-/// [`device_vcall`].
+/// (0x178 vertex, 0x1b4 pixel) through the writer, the integer and boolean ones written straight
+/// into a native section ([`device_words`]), any other slot by [`device_vcall`].
 #[inline]
 pub fn device_set_constants(
     e: &mut Engine,
@@ -6953,6 +7086,12 @@ pub fn device_set_constants(
     match slot {
         0x178 => device_set_vertex_constants(e, device, start, data, count),
         0x1b4 => device_set_pixel_constants(e, device, start, data, count),
+        0x180 | 0x188 | 0x1bc | 0x1c4 => {
+            let kind = crate::native_draw::constant_kind(slot).expect("a constant set's slot");
+            device_words(e, device, slot, &[start, data, count], |e, d| {
+                (d.constants)(e, device, kind, start, data, count)
+            })
+        }
         _ => device_vcall(e, device, slot, &[start, data, count]),
     }
 }
@@ -6974,7 +7113,33 @@ pub fn device_set_pixel_constants(
         &[start, data, count],
         |w| w.pixel_constants.0,
         |e, w| (w.pixel_constants.1)(e, device, start, data, count),
+        |e, d| (d.constants)(e, device, 3, start, data, count),
     )
+}
+
+/// A one-word binding of device slot `slot` on `device`: `SetVertexDeclaration` (0x15c), `SetFVF`
+/// (0x164), `SetVertexShader` (0x170), `SetIndices` (0x1a0) or `SetPixelShader` (0x1ac) of
+/// `object`, written straight into a native section ([`device_words`]); any other slot by
+/// [`device_vcall`]. Outside a section exactly [`device_vcall`].
+#[inline]
+pub fn device_set_binding(e: &mut Engine, device: u32, slot: u32, object: u32) -> Ret {
+    match slot {
+        0x15c | 0x164 | 0x170 | 0x1a0 | 0x1ac => {
+            device_words(e, device, slot, &[object], |e, d| {
+                (d.binding)(e, device, slot, object)
+            })
+        }
+        _ => device_vcall(e, device, slot, &[object]),
+    }
+}
+
+/// `SetTransform(state, matrix)` on `device` (the matrix read at `matrix`), written straight into
+/// a native section ([`device_words`]). Outside a section exactly [`device_vcall`].
+#[inline]
+pub fn device_set_transform(e: &mut Engine, device: u32, state: u32, matrix: u32) -> Ret {
+    device_words(e, device, 0xb0, &[state, matrix], |e, d| {
+        (d.transform)(e, device, state, matrix)
+    })
 }
 
 /// A device call the typed draw code made while this thread's recorder was on
@@ -7036,6 +7201,7 @@ fn rewatch() {
         word |= DEFER;
     }
     RECORDING.with(|r| r.set(word));
+    native_look_again();
 }
 
 /// Starts this thread's device call recorder (the kept draw records' build, the typed draw code):

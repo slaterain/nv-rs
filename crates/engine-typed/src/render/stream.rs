@@ -196,7 +196,7 @@ pub fn prepare_streams(
     }
     let device = e.mem.u32(base.wrapping_add(0x14));
     let declaration = e.mem.u32(result.wrapping_add(0x34));
-    engine_core::real_threads::device_vcall(e, device, 0x1a0, &args![declaration]);
+    engine_core::real_threads::device_set_binding(e, device, 0x1a0, declaration);
     result
 }
 

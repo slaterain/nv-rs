@@ -35,13 +35,123 @@ pub struct Hooks {
     /// takes; inside a section whose half holds the device lock, when the function registered at
     /// the slot's address is the layer's own.
     pub entry: fn(&mut Engine, this: u32, slot: u32, args: &[u32]) -> u32,
-    /// The recording context written straight from the device entry (DESIGN F, PR 1.2): when the
-    /// layer's function for `slot` would take the call into the section with nothing else to do
-    /// first (no load from the model, no refusal, no wrong-argument answer), the same stores done
-    /// here and its answer; `None`, with nothing done, otherwise (the call then goes to
-    /// [`Hooks::entry`] or the usual way, which answer it in full). Same conditions as
-    /// [`Hooks::entry`].
-    pub direct: fn(&mut Engine, this: u32, slot: u32, args: &[u32]) -> Option<u32>,
+    /// The recording context written straight from the typed draw code's calls ([`Direct`]).
+    pub direct: Direct,
+}
+
+/// The recording context written straight from the device entry (DESIGN F, PR 1.2), one function
+/// a kind of call, each taking the call's values as they are: when the layer's function for the
+/// call would take it into this thread's section of `this` with nothing else to do first (the
+/// section open and loaded, no refusal, no wrong-argument answer, no object let go of for good),
+/// the same stores and counts done here, answering true (the call's answer is `D3D_OK`); false,
+/// with nothing done, otherwise (the call then goes to [`Hooks::entry`] or the usual way, which
+/// answer it in full). Called under the same conditions as [`Hooks::entry`], and only while
+/// nothing watches this thread's device calls.
+pub struct Direct {
+    /// `SetRenderState(state, value)`.
+    pub render_state: fn(&mut Engine, this: u32, state: u32, value: u32) -> bool,
+    /// `SetTextureStageState(stage, kind, value)`.
+    pub stage_state: fn(&mut Engine, this: u32, stage: u32, kind: u32, value: u32) -> bool,
+    /// `SetSamplerState(sampler, kind, value)`.
+    pub sampler_state: fn(&mut Engine, this: u32, sampler: u32, kind: u32, value: u32) -> bool,
+    /// `SetTexture(sampler, texture)`.
+    pub texture: fn(&mut Engine, this: u32, sampler: u32, texture: u32) -> bool,
+    /// `SetStreamSource(stream, buffer, offset, stride)`.
+    pub stream_source:
+        fn(&mut Engine, this: u32, stream: u32, buffer: u32, offset: u32, stride: u32) -> bool,
+    /// The one-word bindings by slot: `SetVertexDeclaration` (0x15c), `SetFVF` (0x164),
+    /// `SetVertexShader` (0x170), `SetIndices` (0x1a0), `SetPixelShader` (0x1ac).
+    pub binding: fn(&mut Engine, this: u32, slot: u32, object: u32) -> bool,
+    /// `Set{Vertex,Pixel}ShaderConstant{F,I,B}(start, data, count)`, `kind` 0 to 5 as
+    /// [`constant_kind`] numbers the slots.
+    pub constants: fn(&mut Engine, this: u32, kind: u8, start: u32, data: u32, count: u32) -> bool,
+    /// `DrawPrimitive(kind, start, count)`.
+    pub draw: fn(&mut Engine, this: u32, kind: u32, start: u32, count: u32) -> bool,
+    /// `DrawIndexedPrimitive(kind, base vertex, min index, vertices, start index, count)`.
+    #[allow(clippy::type_complexity)]
+    pub draw_indexed: fn(
+        &mut Engine,
+        this: u32,
+        kind: u32,
+        base_vertex: u32,
+        min_index: u32,
+        vertices: u32,
+        start_index: u32,
+        count: u32,
+    ) -> bool,
+    /// `SetTransform(state, matrix)`.
+    pub transform: fn(&mut Engine, this: u32, state: u32, matrix: u32) -> bool,
+}
+
+/// The device slots [`Direct`] writes, a bit for each slot word from 0xb0 (`slot_bit`).
+pub const DIRECT_SLOTS: u128 = {
+    let slots: [u32; 19] = [
+        0xb0, 0xe4, 0x104, 0x10c, 0x114, 0x144, 0x148, 0x15c, 0x164, 0x170, 0x178, 0x180, 0x188,
+        0x190, 0x1a0, 0x1ac, 0x1b4, 0x1bc, 0x1c4,
+    ];
+    let mut bits = 0u128;
+    let mut i = 0;
+    while i < slots.len() {
+        bits |= 1 << ((slots[i] - 0xb0) / 4);
+        i += 1;
+    }
+    bits
+};
+
+/// The bit of device slot `slot` (its byte offset) in a mask of slots from 0xb0 ([`DIRECT_SLOTS`]).
+#[inline(always)]
+pub const fn slot_bit(slot: u32) -> u128 {
+    if slot < 0xb0 || slot >= 0xb0 + 4 * 128 || slot % 4 != 0 {
+        return 0;
+    }
+    1 << ((slot - 0xb0) / 4)
+}
+
+/// The constant kind (0 to 5: vertex F, I, B, pixel F, I, B) of a constant set's device slot.
+#[inline(always)]
+pub const fn constant_kind(slot: u32) -> Option<u8> {
+    Some(match slot {
+        0x178 => 0,
+        0x180 => 1,
+        0x188 => 2,
+        0x1b4 => 3,
+        0x1bc => 4,
+        0x1c4 => 5,
+        _ => return None,
+    })
+}
+
+/// A call of a slot [`DIRECT_SLOTS`] names, as the words after `this`, written straight in
+/// through `d` (the function for its kind, the words decoded as the layer's function for the slot
+/// decodes them); false, with nothing done, for anything else.
+pub fn direct_words(d: &Direct, e: &mut Engine, this: u32, slot: u32, a: &[u32]) -> bool {
+    match (slot, a) {
+        (0xb0, &[state, matrix]) => (d.transform)(e, this, state, matrix),
+        (0xe4, &[state, value]) => (d.render_state)(e, this, state, value),
+        (0x104, &[sampler, texture]) => (d.texture)(e, this, sampler, texture),
+        (0x10c, &[stage, kind, value]) => (d.stage_state)(e, this, stage, kind, value),
+        (0x114, &[sampler, kind, value]) => (d.sampler_state)(e, this, sampler, kind, value),
+        (0x144, &[kind, start, count]) => (d.draw)(e, this, kind, start, count),
+        (0x148, &[kind, base_vertex, min_index, vertices, start_index, count]) => (d.draw_indexed)(
+            e,
+            this,
+            kind,
+            base_vertex,
+            min_index,
+            vertices,
+            start_index,
+            count,
+        ),
+        (0x15c | 0x164 | 0x170 | 0x1a0 | 0x1ac, &[object]) => (d.binding)(e, this, slot, object),
+        (0x190, &[stream, buffer, offset, stride]) => {
+            (d.stream_source)(e, this, stream, buffer, offset, stride)
+        }
+        (_, &[start, data, count]) => match constant_kind(slot) {
+            Some(kind) => (d.constants)(e, this, kind, start, data, count),
+            None => false,
+        },
+        _ => false,
+    }
 }
 
 static HOOKS: OnceLock<&'static Hooks> = OnceLock::new();
@@ -65,6 +175,7 @@ static ENTRY_OFF: AtomicBool = AtomicBool::new(false);
 #[doc(hidden)]
 pub fn entry_for_tests(on: bool) {
     ENTRY_OFF.store(!on, Relaxed);
+    crate::real_threads::native_look_again();
 }
 
 /// Whether the device entry takes a section's calls ([`entry_for_tests`]).
@@ -82,6 +193,7 @@ static DIRECT_OFF: AtomicBool = AtomicBool::new(false);
 #[doc(hidden)]
 pub fn direct_for_tests(on: bool) {
     DIRECT_OFF.store(!on, Relaxed);
+    crate::real_threads::native_look_again();
 }
 
 /// Whether the device entry writes a section's calls straight into it ([`direct_for_tests`]).
@@ -113,6 +225,13 @@ thread_local! {
 #[inline]
 pub fn in_section() -> bool {
     EVER.load(Relaxed) && IN_SECTION.with(Cell::get)
+}
+
+/// Whether a section has ever opened in this process (a plain load): the device entry's first
+/// test, so a run without sections reads no thread-local there.
+#[inline(always)]
+pub fn ever() -> bool {
+    EVER.load(Relaxed)
 }
 
 /// One world-draw half as a native section ([`Section::begin`], [`Section::end`]). A half that
@@ -148,8 +267,8 @@ impl Section {
         }
         EVER.store(true, Relaxed);
         IN_SECTION.with(|s| s.set(true));
-        // The slots checked for direct writes are checked again in each section.
-        crate::real_threads::native_direct_forget();
+        // The device entry looks at its conditions again in each section.
+        crate::real_threads::native_look_again();
         Section(true)
     }
 
@@ -158,6 +277,7 @@ impl Section {
     pub fn end(mut self, e: &mut Engine) {
         if std::mem::take(&mut self.0) {
             IN_SECTION.with(|s| s.set(false));
+            crate::real_threads::native_look_again();
             if let Some(h) = HOOKS.get() {
                 (h.close)(e);
             }
@@ -169,6 +289,7 @@ impl Drop for Section {
     fn drop(&mut self) {
         if self.0 {
             IN_SECTION.with(|s| s.set(false));
+            crate::real_threads::native_look_again();
         }
     }
 }

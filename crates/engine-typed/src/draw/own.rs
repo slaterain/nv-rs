@@ -501,9 +501,8 @@ pub(crate) fn return_reflection(e: &mut Engine) {
 // critical section (held from the lock to the unlock) and the reference counts given back (a
 // declaration or an index buffer released) are here too.
 
-/// `IDirect3DDevice9::SetTransform` (slot 44) and `SetIndices` (slot 104) (`SetStreamSource` goes
-/// through the writer); `D3DTS_WORLD`.
-const DEVICE_SET_TRANSFORM: u32 = 0xb0;
+/// `IDirect3DDevice9::SetIndices` (slot 104; `SetTransform` and `SetStreamSource` go through
+/// `engine_core::real_threads`'s device functions); `D3DTS_WORLD`.
 const DEVICE_SET_INDICES: u32 = 0x1a0;
 const TRANSFORM_WORLD: u32 = 0x100;
 /// `IUnknown::Release` (slot 2).
@@ -595,12 +594,7 @@ pub(crate) fn camera_vector(e: &mut Engine, renderer: u32, to: u32, from: u32) {
 #[inline(always)]
 pub(crate) fn device_world_transform(e: &mut Engine, renderer: u32, world: u32) {
     let device = super::packet::renderer_device(e, renderer);
-    engine_core::real_threads::device_vcall(
-        e,
-        device,
-        DEVICE_SET_TRANSFORM,
-        &args![TRANSFORM_WORLD, world],
-    );
+    engine_core::real_threads::device_set_transform(e, device, TRANSFORM_WORLD, world);
 }
 
 /// Stream 0 of the device (`SetStreamSource(0, buffer, 0, stride)`) (condition 2).
@@ -614,7 +608,7 @@ pub(crate) fn device_stream(e: &mut Engine, renderer: u32, buffer: u32, stride: 
 #[inline(always)]
 pub(crate) fn device_indices(e: &mut Engine, renderer: u32, indices: u32) {
     let device = super::packet::renderer_device(e, renderer);
-    engine_core::real_threads::device_vcall(e, device, DEVICE_SET_INDICES, &args![indices]);
+    engine_core::real_threads::device_set_binding(e, device, DEVICE_SET_INDICES, indices);
 }
 
 /// A Direct3D object's count given back (`Release`) (condition 7).

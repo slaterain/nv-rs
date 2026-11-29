@@ -633,7 +633,7 @@ fn set_cached(
     }
     capture::own_set(e, this, current, value);
     let device = capture::own_get(e, this, NiDX9RenderState::m_pkD3DDevice9);
-    engine_core::real_threads::device_vcall(e, device, slot, &args![value]);
+    engine_core::real_threads::device_set_binding(e, device, slot, value);
 }
 
 // Typed from 00e90e00
@@ -728,7 +728,7 @@ fn declaration_now(e: &mut Engine, this: Ptr<NiDX9RenderState>, declaration: u32
     }
     capture::own_set(e, this, NiDX9RenderState::pDeclaration, declaration);
     let device = capture::own_get(e, this, NiDX9RenderState::m_pkD3DDevice9);
-    engine_core::real_threads::device_vcall(e, device, DEVICE_SET_DECLARATION, &args![declaration]);
+    engine_core::real_threads::device_set_binding(e, device, DEVICE_SET_DECLARATION, declaration);
 }
 
 // Typed from 00e879e0

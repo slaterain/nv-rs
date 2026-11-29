@@ -548,9 +548,7 @@ pub fn make_matrix(
     put(e, 15, 1.0);
 }
 
-/// `IDirect3DDevice9::SetTransform`'s slot and `D3DTS_WORLD`; the render state's world-transform
-/// notice (slot 0x30).
-const DEVICE_SET_TRANSFORM: u32 = 0xb0;
+/// `D3DTS_WORLD`; the render state's world-transform notice (slot 0x30).
 const WORLD: u32 = 0x100;
 const SLOT_STATE_TRANSFORM: u32 = 0x30;
 
@@ -581,12 +579,7 @@ pub fn set_world_transform(
         );
         if set_world != 0 {
             let device = e.get(this, R::m_pkD3DDevice9);
-            engine_core::real_threads::device_vcall(
-                e,
-                device,
-                DEVICE_SET_TRANSFORM,
-                &args![WORLD, world],
-            );
+            engine_core::real_threads::device_set_transform(e, device, WORLD, world);
         }
     });
     let state = e.get(this, R::m_pkRenderState);

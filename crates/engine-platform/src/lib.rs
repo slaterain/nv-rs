@@ -353,6 +353,15 @@ pub fn device_mut(slot: &mut DeviceRef, held: bool) -> &mut d3d9::DeviceState {
 #[inline]
 pub(crate) fn device_raw(slot: &mut DeviceRef, held: bool) -> &mut d3d9::DeviceState {
     engine_core::real_threads::note_device_state();
+    device_unnoted(slot, held)
+}
+
+/// [`device_raw`] with no note to the device call recorder
+/// (`engine_core::real_threads::note_device_state`): only for the device entry's direct writes into
+/// a native section (`d3d9device`'s `native`), which the core makes only while nothing watches this
+/// thread's device calls, when that note does nothing.
+#[inline(always)]
+pub(crate) fn device_unnoted(slot: &mut DeviceRef, held: bool) -> &mut d3d9::DeviceState {
     debug_assert!(held, "the Direct3D 9 state reached without the device lock");
     let any = slot
         .get_mut()
