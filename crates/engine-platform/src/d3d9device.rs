@@ -1380,12 +1380,16 @@ static OWN: Own = {
         declaration: crate::entry!(0, r::fwd_set_vertex_declaration(Ptr, u32) -> u32).1,
         fvf: crate::entry!(0, r::fwd_set_fvf(Ptr, u32) -> u32).1,
         vertex_shader: crate::entry!(0, r::fwd_set_vertex_shader(Ptr, u32) -> u32).1,
-        vertex_constants_i: crate::entry!(0, r::fwd_set_vertex_constant_i(Ptr, u32, Ptr, u32) -> u32).1,
-        vertex_constants_b: crate::entry!(0, r::fwd_set_vertex_constant_b(Ptr, u32, Ptr, u32) -> u32).1,
+        vertex_constants_i:
+            crate::entry!(0, r::fwd_set_vertex_constant_i(Ptr, u32, Ptr, u32) -> u32).1,
+        vertex_constants_b:
+            crate::entry!(0, r::fwd_set_vertex_constant_b(Ptr, u32, Ptr, u32) -> u32).1,
         indices: crate::entry!(0, r::fwd_set_indices(Ptr, u32) -> u32).1,
         pixel_shader: crate::entry!(0, r::fwd_set_pixel_shader(Ptr, u32) -> u32).1,
-        pixel_constants_i: crate::entry!(0, r::fwd_set_pixel_constant_i(Ptr, u32, Ptr, u32) -> u32).1,
-        pixel_constants_b: crate::entry!(0, r::fwd_set_pixel_constant_b(Ptr, u32, Ptr, u32) -> u32).1,
+        pixel_constants_i: crate::entry!(0, r::fwd_set_pixel_constant_i(Ptr, u32, Ptr, u32) -> u32)
+            .1,
+        pixel_constants_b: crate::entry!(0, r::fwd_set_pixel_constant_b(Ptr, u32, Ptr, u32) -> u32)
+            .1,
     }
 };
 
@@ -11834,7 +11838,14 @@ pub(crate) mod tests {
                 6 => rt::device_draw_indexed_primitive(e, dev, 2 + next(5), 0, 0, 4, next(3), 1),
                 7 => {
                     let slot = [0x178, 0x1b4, 0x180, 0x188, 0x1bc, 0x1c4][next(6) as usize];
-                    rt::device_set_constants(e, dev, slot, next(260), data + 16 * next(8), 1 + next(4))
+                    rt::device_set_constants(
+                        e,
+                        dev,
+                        slot,
+                        next(260),
+                        data + 16 * next(8),
+                        1 + next(4),
+                    )
                 }
                 8 => {
                     let s = [0, shaders[0].1, shaders[1].1, shaders[2].1][next(4) as usize];
@@ -11870,7 +11881,8 @@ pub(crate) mod tests {
                 16 => {
                     // A draw from memory leaves stream 0 empty: bound again after it (a draw
                     // without stream 0 is one the model does not provide).
-                    let r = rt::device_vcall(e, dev, 0x14c, &[4, 1, data, [0, 16][next(2) as usize]]);
+                    let r =
+                        rt::device_vcall(e, dev, 0x14c, &[4, 1, data, [0, 16][next(2) as usize]]);
                     answers.push(r.u32());
                     rt::device_set_stream_source(e, dev, 0, vertex[0], 0, 16)
                 }
@@ -11914,6 +11926,58 @@ pub(crate) mod tests {
             assert!(usual.0.contains(&D3DERR_INVALIDCALL));
             assert!(usual.1.len() > 10, "{}", usual.1.len());
         }
+        // Here, not in a test of its own: the entry's switch is the process's.
+        entry_leaves_a_slot_registered_over();
+    }
+
+    /// A slot that a mod's function is registered over goes the usual way inside a section too,
+    /// with the device entry's taking on: the entry takes only the layer's own functions (the
+    /// writer's and [`native_own`]'s), so the mod's function answers, through the writer and
+    /// through `device_vcall`, also once this thread has seen the registration.
+    fn entry_leaves_a_slot_registered_over() {
+        use engine_core::real_threads as rt;
+        fn mods_render_state(_: &mut Engine, _: &[u32]) -> crate::Ret {
+            crate::abi::RetVal::into_ret(0x1234u32)
+        }
+        fn mods_declaration(_: &mut Engine, _: &[u32]) -> crate::Ret {
+            crate::abi::RetVal::into_ret(0x5678u32)
+        }
+        let mut w = native_world();
+        let dev = w.dev;
+        rt::start(&mut w.e).expect("real threads on");
+        rt::force_direct_for_tests();
+        engine_core::native_draw::entry_for_tests(true);
+        let slot_at = |e: &Engine, slot: u32| e.mem.u32(e.mem.u32(dev).wrapping_add(slot));
+        let (render_state_at, declaration_at) = (slot_at(&w.e, 0xe4), slot_at(&w.e, 0x15c));
+        w.e.register(render_state_at, mods_render_state);
+        w.e.register(declaration_at, mods_declaration);
+        native_drain(&w.log);
+        assert!(rt::direct_begin(&w.e));
+        let s = Section::open(&mut w.e);
+        assert!(in_section());
+        let before = rt::native_entry_calls();
+        assert_eq!(
+            rt::device_vcall(&mut w.e, dev, 0x164, &[0x142]).u32(),
+            D3D_OK
+        );
+        assert_eq!(
+            rt::native_entry_calls(),
+            before + 1,
+            "a slot still the layer's is taken"
+        );
+        for _ in 0..2 {
+            let r = rt::device_set_render_state(&mut w.e, dev, 7, 1);
+            assert_eq!(r.u32(), 0x1234, "the mod's SetRenderState answers");
+            let r = rt::device_vcall(&mut w.e, dev, 0x15c, &[w.declarations[0]]);
+            assert_eq!(r.u32(), 0x5678, "the mod's SetVertexDeclaration answers");
+        }
+        assert_eq!(
+            rt::native_entry_calls(),
+            before + 1,
+            "nothing registered over is taken"
+        );
+        s.end(&mut w.e);
+        rt::direct_end();
     }
 
     /// The cost of a native section's calls with real threads and the half holding the device lock

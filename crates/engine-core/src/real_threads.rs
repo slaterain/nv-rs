@@ -6540,7 +6540,11 @@ fn native_entry_ready(e: &Engine, this: u32, slot: u32) -> Option<(u32, AbiFn)> 
 /// the slot's address on the call stack meanwhile, as the usual way keeps them.
 #[inline(always)]
 fn native_entry_run(e: &mut Engine, addr: u32, call: impl FnOnce(&mut Engine) -> u32) -> Ret {
-    let world = e.real.as_ref().expect("checked by native_entry_ready").world;
+    let world = e
+        .real
+        .as_ref()
+        .expect("checked by native_entry_ready")
+        .world;
     // Held here: one level deeper, nothing else.
     world.device.lock(world);
     let _held = DeviceGuard(world, std::marker::PhantomData);
@@ -6566,7 +6570,9 @@ fn native_vcall(e: &mut Engine, this: u32, slot: u32, args: &[u32]) -> Option<Re
     if !crate::abi::same_fn(f, own) {
         return None;
     }
-    Some(native_entry_run(e, addr, |e| (h.entry)(e, this, slot, args)))
+    Some(native_entry_run(e, addr, |e| {
+        (h.entry)(e, this, slot, args)
+    }))
 }
 
 thread_local! {
