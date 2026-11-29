@@ -67,6 +67,7 @@ pub mod smoother_pov;
 pub mod search_variants;
 pub mod triangle;
 pub mod smoother_arrays;
+pub mod task_messages;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(7);
@@ -480,5 +481,10 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006c_1e70, obstacle_listeners::remove_activation_listener(Ptr, u32)),
         entry!(0x006c_1d60, obstacle_listeners::register_listeners(Ptr, u32)),
         entry!(0x006c_1e00, obstacle_listeners::unregister_listeners(Ptr, u32)),
+        // The pathing tasklet's small message handlers.
+        entry!(0x006e_9c00, task_messages::message_new(Ptr, u32, u32) -> Ptr),
+        entry!(0x006e_9c30, task_messages::message_copy(Ptr, Ptr) -> Ptr),
+        entry!(0x006e_9c60, task_messages::debug_data_copy(Ptr, Ptr) -> Ptr),
+        entry!(0x006e_a330, task_messages::task_data_set_cancelled(Ptr)),
     ]
 }
