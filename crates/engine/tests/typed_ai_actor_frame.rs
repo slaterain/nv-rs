@@ -163,7 +163,7 @@ fn stand_ins(e: &mut Engine) {
     macro_rules! slots {
         ($($s:literal)*) => { $( e.register(VT_FN + $s, slot::<$s>); )* };
     }
-    slots!(0x0 0x8 0xc 0x10 0x20 0x28 0x30 0xd8 0xf8 0xfc 0x140 0x1b8 0x1d0 0x1e4 0x1f4 0x208 0x20c 0x21c 0x22c 0x230 0x26c 0x28c 0x2a0 0x324 0x35c 0x360 0x38c 0x398 0x3e4 0x40c 0x41c 0x454 0x464 0x4b4 0x6b8 0x740 0x744 0x748 0x74c 0x750);
+    slots!(0x0 0x8 0xc 0x10 0x20 0x28 0x30 0xd8 0xf8 0xfc 0x100 0x140 0x1b8 0x1d0 0x1e4 0x1f4 0x208 0x20c 0x21c 0x22c 0x230 0x26c 0x28c 0x2a0 0x324 0x35c 0x360 0x38c 0x398 0x3e4 0x40c 0x41c 0x454 0x464 0x4b4 0x6b8 0x740 0x744 0x748 0x74c 0x750);
     e.register(VT_FN + 0x39c, slot_float::<0x39c>);
     e.register(VT_FN + 0x48c, slot_float::<0x48c>);
     e.register(VT_FN + 0x69c, slot_float::<0x69c>);
@@ -253,6 +253,7 @@ struct World {
     actor: u32,
     process: u32,
     animation: u32,
+    base: u32,
 }
 
 /// A float's bits from the seed's picks.
@@ -290,18 +291,16 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
     // +0x30), the parent cell, the mover, the actor value owner, the fields the bodies test.
     e.mem
         .set_u32(actor + 8, r.pick(&[0, 0, 0, 0x800, 0x0020_0000]));
-    let base = match r.pick(&[0, 1, 1, 1]) {
-        0 => 0,
-        _ => {
-            let b = e.mem.alloc(0x200);
-            let component = object(e, 0x10);
-            let vt = e.mem.u32(component);
-            e.mem.set_u32(b + 0x100, vt);
-            answer(e, b + 0x100, 8, r.pick(&[0, 5, 0xffff_fffe, 100]));
-            b
-        }
-    };
-    e.mem.set_u32(actor + 0x20, base);
+    // The base form: made for every actor (the actor values read its component), given to the
+    // actor for three seeds in four.
+    let base = e.mem.alloc(0x200);
+    let component = object(e, 0x10);
+    let component_vt = e.mem.u32(component);
+    e.mem.set_u32(base + 0x100, component_vt);
+    answer(e, base + 0x100, 8, r.pick(&[0, 5, 0xffff_fffe, 100]));
+    let given = r.pick(&[0, 1, 1, 1]);
+    e.mem
+        .set_u32(actor + 0x20, if given == 0 { 0 } else { base });
     let cell = match r.pick(&[0, 1, 1]) {
         0 => 0,
         _ => e.mem.alloc(0x40),
@@ -381,7 +380,8 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
     e.mem.set_u8(package + 0x20, r.pick(&[0x1b, 3, 0]) as u8);
     answer(e, process, 0x22c, r.pick(&[0, package, package]));
     answer(e, process, 0x30, r.pick(&[3, 4, 0x103]));
-    for s in [0x1b8, 0x20c, 0x28c, 0x398, 0x3e4, 0x40c] {
+    answer(e, process, 0x1b8, r.pick(&[0, animation]));
+    for s in [0x20c, 0x28c, 0x398, 0x3e4, 0x40c] {
         answer(e, process, s, r.pick(&[0, 1, 9, 0x11]));
     }
     for s in [0x35c, 0x454, 0x6b8, 0x748, 0x750] {
@@ -443,6 +443,11 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
     e.mem.set_u32(ANSWERS + 4 * 0x30, r.pick(&FLOATS));
     e.mem.set_u32(ANSWERS + 4 * 0x2c, r.pick(&[0x2b, 0x2b, 3]));
     e.mem.set_u32(ANSWERS + 4 * 0x31, r.pick(&FLOATS));
+    // The merchant container: none or an object with its slots.
+    let merchant = object(e, 0x10);
+    e.mem.set_u32(ANSWERS + 4 * 0x05, r.pick(&[0, merchant]));
+    // The actor is a character (slot 0x100), as the processed actors are.
+    answer(e, actor, 0x100, 1);
     if real_slots {
         let picks: [(u32, u32, u32); 18] = [
             (actor, 0x1e4, 0x008b_70d0),
@@ -478,6 +483,7 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
         actor,
         process,
         animation,
+        base,
     }
 }
 
@@ -627,6 +633,8 @@ fn actor_frame_actor_values() {
             .setup(|e, case| {
                 let w = world(e, case.word(0), case.word(2) != 0);
                 no_process_now_and_then(e, &w, case.word(0));
+                // The actor values read the base form's component: every actor has one here.
+                e.mem.set_u32(w.actor + 0x20, w.base);
                 vec![w.actor + 0xa4, case.word(1)]
             })
             .run()
@@ -948,6 +956,7 @@ fn actor_frame_bodies_reach_their_branches() {
             let mut e = Engine::new_untyped_for_test();
             let w = world(&mut e, seed, false);
             let this = if row.1 == 0x0088_03a0 {
+                e.mem.set_u32(w.actor + 0x20, w.base);
                 w.actor + 0xa4
             } else {
                 w.actor
