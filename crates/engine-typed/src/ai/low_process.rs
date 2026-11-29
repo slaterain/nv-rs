@@ -32,9 +32,11 @@
 //! [`set_target`], 0x8c [`set_target_for_package`], 0x90 [`set_location_for_package`] and 0x33c
 //! [`enter_combat`] on the first two; 0x244 is the empty body `00483710`, 0x278 `00717e50` (the
 //! embedded package: `this + 4`) and 0x27c `00859670` (the current package again) on the first two;
-//! 0x22c is `007fa950` on all four; 0x280 and 0x284 are `BaseProcess`'s running procedure index
-//! getter and setter on the first two. A call through one of them is the typed call, or the field
-//! in place, when the slot holds that body, and a call through the slot otherwise.
+//! 0x22c is `007fa950` on all four; 0x350 is the empty body `008d05e0` on the first three and 0x1c0
+//! `BaseProcess::SetLockedLocation` (`008d8080`) on all four; 0x280 and 0x284 are `BaseProcess`'s
+//! running procedure index getter and setter on the first two. A call through one of them is the
+//! typed call, or the field in place, when the slot holds that body, and a call through the slot
+//! otherwise.
 //!
 //! The callees whose bodies are one load, store or test are done in place (the getters above, the
 //! flag setter `008d7e00`, the frame timer's step `0084d030`, the package's start hour `00621b00`,
@@ -4827,6 +4829,10 @@ const DOOR_PATH_LIMIT: u32 = 0x0101_7a3c;
 const ACTOR_MOVE_TO: u32 = 0x008a_d910;
 /// `BaseProcess::CalculateMoveMode`, the low processes' slot 0x34c: it answers 0x101.
 const CALCULATE_MOVE_MODE_BODY: u32 = 0x008d_0540;
+/// The empty body of the processes' slot 0x350 (`008d05e0`, `RET 0xc`) and
+/// `BaseProcess::SetLockedLocation` in slot 0x1c0 (`008d8080`).
+const EMPTY_ANIMATION_BODY: u32 = 0x008d_05e0;
+const SET_LOCKED_LOCATION_BODY: u32 = 0x008d_8080;
 const WALK_MODE: u32 = 0x101;
 /// The guard's radius factor (`double` 0.5) and its least radius (`float` 15.0).
 const GUARD_RADIUS_FACTOR: u32 = 0x0101_1588;
@@ -4843,7 +4849,7 @@ const COMPUTE_LOW_PATH_DISTANCE: u32 = 0x006d_6200;
 /// The furniture marker forms (globals): the angled one is [`ANGLED_FORM`].
 const ACTIVATE_DONE_FORM: u32 = 0x011c_a244;
 /// The wait the activate package's slot 0x13c gets (`float` 300.0) and `TESObjectREFR::Activate`
-/// (`00573170`, five stack words).
+/// (`00573170`, four stack words: the activator, a byte, the amount and the count; `RET 0x10`).
 const ACTIVATE_WAIT: u32 = 0x0101_3dc0;
 const REFERENCE_ACTIVATE: u32 = 0x0057_3170;
 /// The furniture form type.
@@ -4855,14 +4861,13 @@ const ACQUIRE_EXTRA: u32 = 0x14;
 /// `Actor::IsInFaction` (`008b8e90`, one stack word), the book's test (`0073b460`), the
 /// reference's value (`00568ad0`, in ST0), `InventoryChanges::GetInventoryItem` (`004d0650`, two
 /// stack words), `TESObjectREFR::GetSpace` (`00575ca0`), `InventoryChanges::GetInventoryChanges`
-/// (`004bf220`, `cdecl`) and `GetObjectCount` (`004c8f30`, one stack word).
+/// (`004bf220`, `cdecl`); `GetObjectCount` (`004c8f30`) is the dispatch family's, called typed.
 const ACTOR_IS_IN_FACTION: u32 = 0x008b_8e90;
 const BOOK_TEST: u32 = 0x0073_b460;
 const REFERENCE_VALUE: u32 = 0x0056_8ad0;
 const CHANGES_INVENTORY_ITEM: u32 = 0x004d_0650;
 const REFERENCE_SPACE: u32 = 0x0057_5ca0;
 const INVENTORY_CHANGES: u32 = 0x004b_f220;
-const CHANGES_OBJECT_COUNT: u32 = 0x004c_8f30;
 /// The book and light form types and the type whose references may be worth nothing.
 const BOOK_FORM_TYPE: u8 = 0x19;
 const LIGHT_FORM_TYPE: u8 = 0x1e;
@@ -5137,10 +5142,10 @@ pub fn get_location_for_package(
 /// ([`process_patrol_start_travel_to_next_ref`]) and all the time is left. Otherwise the move mode
 /// is 0x101, or for a package of flag 0x2000 with the reference farther than 64.0 the process's
 /// slot 0x34c (0x101 in place when it holds `008d0540`) with the distance, the package's radius
-/// and twice it; the slot 0x350 sets the animation. When fast the actor arrives: the distance
-/// (straight when both share a cell, else the door path's length up to 4096.0) over the speed (at
-/// least 1.0) is taken off the time, the actor is placed at the reference and
-/// [`process_patrol_start_at_ref_behavior`] runs; when not fast that runs once pathing is complete,
+/// and twice it; the slot 0x350 sets the animation (nothing when it holds the empty `008d05e0`).
+/// When fast the actor arrives: the distance (straight when both share a cell, else the door path's
+/// length up to 4096.0) over the speed (at least 1.0) is taken off the time, the actor is placed
+/// at the reference and [`process_patrol_start_at_ref_behavior`] runs; when not fast that runs once pathing is complete,
 /// else no time is left.
 pub fn patrol_travel_step(e: &mut Engine, this: Ptr, actor: Ptr, data: Ptr, time: f32) -> f32 {
     let process = this.addr();
@@ -5210,7 +5215,11 @@ pub fn patrol_travel_step(e: &mut Engine, this: Ptr, actor: Ptr, data: Ptr, time
             };
         }
     }
-    e.vcall(process, 0x350, &args![actor_word, mode, u32::from(farther)]);
+    // Slot 0x350: `008d05e0` on the low, middle-low and middle-high processes is empty
+    // (`RET 0xc`).
+    if slot_target(e, process, 0x350) != EMPTY_ANIMATION_BODY {
+        e.vcall(process, 0x350, &args![actor_word, mode, u32::from(farther)]);
+    }
     if fast {
         let speed = x87_store32(e.call(ACTOR_CURRENT_SPEED, &args![actor_word]).st0);
         let speed = typed_call!(
@@ -5873,7 +5882,11 @@ fn new_inventory_entry(e: &mut Engine, reference: u32, object: u32) -> u32 {
         let changes = e.call(INVENTORY_CHANGES, &args![reference]).u32();
         if changes != 0 {
             let object = e.mem.u32(entry.wrapping_add(ACQUIRE_FORM));
-            let count = e.call(CHANGES_OBJECT_COUNT, &args![changes, object]).u32();
+            let count = typed_call!(
+                dispatch::FAMILY,
+                0x004c_8f30,
+                dispatch::refs::item_count(e, Ptr::new(changes), object)
+            ) as u32;
             e.mem.set_u32(entry.wrapping_add(ACQUIRE_COUNT), count);
         }
     } else {
@@ -6170,7 +6183,7 @@ pub fn update_missed_packages(e: &mut Engine, this: Ptr, mobile: Ptr, flag: u8) 
                 } else {
                     0
                 };
-                e.vcall(process, 0x1c0, &args![0u32]);
+                clear_locked_location(e, process);
                 let conditions = e.call(PACKAGE_CONDITIONS, &args![missed]).u32();
                 if e.call(CONDITION_IS_TRUE, &args![conditions, actor, target])
                     .bool()
@@ -6287,7 +6300,14 @@ pub fn update_missed_packages(e: &mut Engine, this: Ptr, mobile: Ptr, flag: u8) 
         }
     }
     let other = e.mem.u32(actor.wrapping_add(0x68));
-    e.vcall(other, 0x1c0, &args![0u32]);
+    clear_locked_location(e, other);
+}
+
+/// The process's slot 0x1c0 with 0: `BaseProcess::SetLockedLocation` (`008d8080`, which every
+/// process class keeps) is `008d7e00` with the mask 0x80, done in place; anything else through
+/// the slot.
+fn clear_locked_location(e: &mut Engine, process: u32) {
+    set_process_flag(e, process, 0x1c0, SET_LOCKED_LOCATION_BODY, 0x80, 0);
 }
 
 /// A package target's object (kind 1, `00680050`) or object type (kind 2, `00680080`): its word at
