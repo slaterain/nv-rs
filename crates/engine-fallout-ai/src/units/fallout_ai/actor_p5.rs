@@ -4212,7 +4212,7 @@ pub fn fn_008b7360(e: &mut Engine, this: Ptr<Actor>, hurt: u8, replacement: u32)
         let animation = e.call(PLAYER_GET_ANIMATION, &args![player, 1u32]).u32();
         fn_008b73f0(e, this, hurt, animation, path, replacement);
     } else {
-        let animation = actor_get_animation(e, this);
+        let animation = e.call(0x008b_70d0, &args![this]).u32();
         fn_008b73f0(e, this, hurt, animation, 0, replacement);
     }
 }
@@ -4239,7 +4239,7 @@ pub fn fn_008b73f0(
 ) {
     let mut animation = animation;
     if animation == 0 {
-        animation = actor_get_animation(e, this);
+        animation = e.call(0x008b_70d0, &args![this]).u32();
     }
     if animation == 0 && replacement == 0 {
         return;
@@ -4383,7 +4383,7 @@ pub fn fn_008b78c0(e: &mut Engine, this: Ptr<Actor>, force: u8) {
             e.call(PLAYER_GET_ANIMATION, &args![player, (round == 1) as u32])
                 .u32()
         } else {
-            actor_get_animation(e, this)
+            e.call(0x008b_70d0, &args![this]).u32()
         };
         if animation == 0 {
             return;

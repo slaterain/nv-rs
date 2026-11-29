@@ -1988,12 +1988,13 @@ fn dead_body_step(e: &mut Engine, this: Ptr<Actor>, player: u32, step: f32) {
         if !e.call(TES_IS_CELL_LOADED, &args![tes, cell, 0u32]).bool() {
             let process = typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, this));
             if process != 0 {
-                let wait = e.vcall(process, PROCESS_VSLOT_WAIT_TIME, &args![]).f32();
+                let wait = e.vcall(process, PROCESS_VSLOT_WAIT_TIME, &args![]).f64();
                 if wait != 0.0 {
-                    let wait = e.vcall(process, PROCESS_VSLOT_WAIT_TIME, &args![]).f32();
+                    let wait = e.vcall(process, PROCESS_VSLOT_WAIT_TIME, &args![]).f64();
                     let now_low = e.call(TIME_NOW_LOW, &args![]).u32();
                     let now = e.call(CALENDAR_GET_TIME, &args![CALENDAR]).u32();
-                    if (now_low as f64 + wait as f64) < now as f64 {
+                    // 008869e3 FILD qword, FADD double: rounded at the thread's precision.
+                    if x87_add(now_low as f64, wait) < now as f64 {
                         e.call(ADD_ACTOR_TO_TEMP_CHANGE_LIST, &args![PROCESS_LISTS, this]);
                     }
                 }
@@ -2453,7 +2454,7 @@ pub fn fn_00886cb0(e: &mut Engine, this: Ptr<Actor>, delta: f32, _unused_2: u32)
                 .f32();
         }
     }
-    fn_00884990(e, this);
+    e.call(0x0088_4990, &args![this]);
     if this.addr() != player {
         follow_mover_path(e, this, player, delta);
     }
@@ -2494,7 +2495,7 @@ pub fn fn_00886cb0(e: &mut Engine, this: Ptr<Actor>, delta: f32, _unused_2: u32)
         let mut changed = false;
         let key = e.call(GLOBAL_WORD_FN_87E9A0, &args![]).u32();
         changed |= resync_collision(e, this, skeleton, key, false);
-        let key = fn_00887a00(e);
+        let key = e.call(0x0088_7a00, &[]).u32();
         changed |= resync_collision(e, this, skeleton, key, true);
         if changed {
             e.vcall(this.addr(), VSLOT_0X48, &args![4u32]);
@@ -2983,7 +2984,8 @@ fn animation_step(e: &mut Engine, this: Ptr<Actor>, delta: f32) {
             );
         }
     }
-    actor_update_animation_movement(e, this, Ptr::new(animation), delta);
+    // 008884e2..008884f0: the time pushed with FLD/FSTP (a signalling NaN quieted).
+    e.call(0x0088_85e0, &args![this, animation, x87_quiet(delta)]);
     let flag_0x21c = e
         .vcall(this.addr(), VSLOT_ANIMATION_FLAG_0X21C, &args![])
         .bool();
@@ -2994,7 +2996,8 @@ fn animation_step(e: &mut Engine, this: Ptr<Actor>, delta: f32) {
         (true, true) => SPEED_SETTING_21C_SET_TRUE,
         (true, false) => SPEED_SETTING_21C_SET_FALSE,
     };
-    let speed = setting_value(e, setting);
+    // 00888525..00888575: FLD/FSTP of the setting's float: a signalling NaN quieted.
+    let speed = x87_quiet(setting_value(e, setting));
     e.call(PICK_ANIMATIONS, &args![this, 1.0f32, speed]);
 }
 
@@ -3003,8 +3006,9 @@ fn animation_step(e: &mut Engine, this: Ptr<Actor>, delta: f32) {
 /// switches the x87 rounding mode to truncate), as a `u64`.
 fn animation_time_in_milliseconds(e: &mut Engine, animation: u32) -> u64 {
     let seconds = e.call(ANIMATION_TIME, &args![animation]).f64();
-    let scaled = seconds * e.global::<f64>(MILLISECONDS_PER_SECOND);
-    (scaled as i64) as u64
+    // 0088818c FMUL double at the thread's precision, 008881a4 FISTP qword with the chop mode.
+    let scaled = x87_mul(seconds, e.global::<f64>(MILLISECONDS_PER_SECOND));
+    crate::x87::fistp_chop64(scaled) as u64
 }
 
 // Translated from 008885a0 (decompiled, FalloutNV.exe 1.4.0.525)

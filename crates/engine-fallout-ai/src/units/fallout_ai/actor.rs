@@ -4277,7 +4277,7 @@ pub fn actor_can_knock_down(e: &mut Engine, this: Ptr<Actor>) -> bool {
         return false;
     }
     let form = base_form(e, this).addr();
-    if !fn_00884690(e, Ptr::new(form + 0x30)) {
+    if !e.call(0x0088_4690, &args![form + 0x30]).bool() {
         return false;
     }
     let process = process_of(e, this);
@@ -4292,7 +4292,7 @@ pub fn actor_can_knock_down(e: &mut Engine, this: Ptr<Actor>) -> bool {
     }
     if e.vcall(this.addr(), 0x1e4, &args![]).u32() != 0 {
         let value = e.vcall(this.addr(), 0x1e4, &args![]).u32();
-        if fn_008846c0(e, Ptr::new(value)) {
+        if e.call(0x0088_46c0, &args![value]).bool() {
             return false;
         }
     }
@@ -4327,7 +4327,7 @@ pub fn fn_008846e0(e: &mut Engine, this: Ptr<Actor>) -> u32 {
 /// `Actor::IsRunning` (Xbox PDB): bit `0x200` of the movement flags
 /// (`008846e0`).
 pub fn actor_is_running(e: &mut Engine, this: Ptr<Actor>) -> bool {
-    fn_008846e0(e, this) & 0x200 != 0
+    e.call(0x0088_46e0, &args![this]).u32() & 0x200 != 0
 }
 
 // Translated from 00884750 (decompiled, FalloutNV.exe 1.4.0.525)
