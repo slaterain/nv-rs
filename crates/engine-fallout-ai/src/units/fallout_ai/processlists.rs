@@ -1028,9 +1028,10 @@ fn update_process_lists_body(e: &mut Engine, this: Ptr<ProcessLists>) {
     }
 
     let dt = frame_time(e);
-    let clock = processlists_get_system_time_clock(e, this);
-    processlists_set_system_time_clock(e, this, (clock as f64 + dt as f64) as f32);
-    let frame_rate = float_to_int(e, 1.0 / dt as f64);
+    let clock = e.call(0x0096_d490, &args![this]).f32();
+    e.call(0x0096_d4b0, &args![this, (clock as f64 + dt as f64) as f32]);
+    // `FLD1`, `FDIVRP` at the main thread's precision (24 bits): a float division, then `_ftol2`.
+    let frame_rate = float_to_int(e, f64::from(1.0 / dt));
     let mut run = true;
     let tail = array_tail(e, mob_process_array(this), 0);
     e.set(this, ProcessLists::iNumberHighActors, tail);
@@ -1055,7 +1056,8 @@ fn update_process_lists_body(e: &mut Engine, this: Ptr<ProcessLists>) {
             e.set(
                 this,
                 ProcessLists::fSecondsPassedNoProcess,
-                ((1.0 - dt as f64) / two + passed as f64) as f32,
+                // Each operation rounded to a float (the main thread's precision).
+                (1.0 - dt) / two as f32 + passed,
             );
             run = false;
         } else {

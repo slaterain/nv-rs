@@ -28,6 +28,10 @@
 //!   damage modifiers on top of `LowProcess`'s actor values, the hourly package check, the combat
 //!   rounds, `Update` (the package's procedure actions), the destructors, the copy and the save,
 //!   load and revert of its part of the process; and `Calendar::GetDay`, which the processes ask.
+//! - [`process_lists`]: `ProcessLists` (its Xbox PDB source unit): the passes AI thread 1 makes
+//!   over the high-process actors each frame: the level-0 update with the followers, the
+//!   animation step, `Actor::Update` for the actors to process and a visitor over one level. (The
+//!   main thread's passes are the process family's.)
 //!
 //! Reached: each stays registered at its exe address, so the translations' calls by address and
 //! the vtable slots that hold them reach the typed functions; between them the calls are typed
@@ -52,6 +56,7 @@ pub mod actor_package;
 pub mod base_process;
 pub mod low_process;
 pub mod middle_low_process;
+pub mod process_lists;
 
 /// This family's bit: what each `typed_call!` of it names (39).
 pub const FAMILY: FamilyId = FamilyId::new(39);
@@ -279,6 +284,10 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0090_d620, low_process::process_activate(Ptr, Ptr, u8) -> bool),
         entry!(0x0090_dd80, low_process::acquire_callback(u32, u32) -> bool),
         entry!(0x0090_c3e0, low_process::update_missed_packages(Ptr, Ptr, u8)),
+        entry!(0x0096_bbc0, process_lists::visit_level(Ptr, u32)),
+        entry!(0x0096_c7c0, process_lists::update_actors(Ptr)),
+        entry!(0x0096_cca0, process_lists::animation_step(Ptr)),
+        entry!(0x0096_bcd0, process_lists::update_high(Ptr, f32, u32)),
         entry!(0x0092_c9d0, middle_low_process::scalar_deleting_destructor(Ptr, u32) -> Ptr),
         entry!(0x0092_ca00, middle_low_process::destructor(Ptr)),
         entry!(0x0092_ca70, middle_low_process::copy(Ptr, Ptr)),

@@ -1,0 +1,241 @@
+//! `ProcessLists::UpdateProcessLists` (`0096d810`), the process lists' per-frame update the main
+//! loop runs after the frame is shown (the P1 stage), with the system time clock's getter and
+//! setter it shares with the rest of the game.
+//!
+//! Stage 1: the objects stay in guest memory; each function stays registered at its exe address.
+//! **Floats:** the main thread's only (24-bit precision): the comment timers, the clock, the time
+//! with no processing and the crime timer are each one `f32` addition or subtraction, the frame
+//! rate `1.0 / frame time` one `f32` division chopped to an integer as `_ftol2` does, and the
+//! compares are the exe's (`TEST AH` and the parity jumps: a NaN takes the side the exe's jump
+//! gives it). The constants 0.0, 1.0, 2.0 and 100000.0 are the exe's doubles (`01012060`,
+//! `01012070`, `01011590`, `0108c160`).
+
+use super::{array, levels, FAMILY};
+use crate::ai;
+use engine_core::ptr::Ptr;
+use engine_core::x87::{fistp_chop, x87_quiet_bits};
+use engine_core::{args, typed_call, Engine};
+
+/// The profiling scope's enter and leave (`thiscall(scope, id, mode, file, line)` and
+/// `thiscall(scope)`) and the source file's name the exe passes (`ProcessLists.cpp`, line 0x521).
+const SCOPE_ENTER: u32 = 0x0040_4eb0;
+const SCOPE_LEAVE: u32 = 0x0040_4ee0;
+const SOURCE_FILE: u32 = 0x0108_c11c;
+/// The frame timer (`011f6394`): its float at +0xc is the frame time (`0084d030`, in place).
+const FRAME_TIMER: u32 = 0x011f_6394;
+/// The game calendar and its getters: `GetHour` (`00867da0`), the year (`00867c60`), `GetMonth`
+/// (`00867d20`) by address, `GetDay` (`00867d60`) the AI family's.
+const CALENDAR: u32 = 0x011d_e7b8;
+const CALENDAR_HOUR: u32 = 0x0086_7da0;
+const CALENDAR_YEAR: u32 = 0x0086_7c60;
+const CALENDAR_MONTH: u32 = 0x0086_7d20;
+/// Where the update publishes them: the hour (a float), the year, the month and the day (a byte).
+const GAME_HOUR: u32 = 0x011e_0358;
+const GAME_YEAR: u32 = 0x011e_035c;
+const GAME_MONTH: u32 = 0x011a_39c4;
+const GAME_DAY: u32 = 0x011e_0360;
+/// The player.
+const PLAYER: u32 = 0x011d_ea3c;
+/// The integer setting whose value 1 runs `004772f0` (`0043d4d0` on it is its word +4, in place).
+const SETTING: u32 = 0x011c_3ea4;
+/// The byte `00525420` answers (in place).
+const PROCESSING_PAUSED: u32 = 0x011d_ea2a;
+/// The process lock (`011f11a0`): its try-enter `0078d200` (by address) and the dispatch family's
+/// enter and leave.
+const PROCESS_LOCK: u32 = 0x011f_11a0;
+const LOCK_TRY_ENTER: u32 = 0x0078_d200;
+/// The system time clock (`011e0e2c`, a float).
+const SYSTEM_TIME_CLOCK: u32 = 0x011e_0e2c;
+/// `ProcessLists` fields: `fSecondsPassedNoProcess` (+0), `fPlayerActionCommentTimer` (+0x154),
+/// `fPlayerKnockObjectCommentTimer` (+0x158), the process flags of the low (+0x103a9), middle-high
+/// (+0x103aa) and middle-low (+0x103ab) lists, `iNumberHighActors` (+0x103b0) and
+/// `fCrimeUpdateTimer` (+0x103b4).
+const SECONDS_PASSED: u32 = 0;
+const ACTION_COMMENT_TIMER: u32 = 0x154;
+const KNOCK_COMMENT_TIMER: u32 = 0x158;
+const PROCESS_LOW: u32 = 0x103a9;
+const PROCESS_MIDDLE_HIGH: u32 = 0x103aa;
+const PROCESS_MIDDLE_LOW: u32 = 0x103ab;
+const NUMBER_HIGH_ACTORS: u32 = 0x103b0;
+const CRIME_UPDATE_TIMER: u32 = 0x103b4;
+
+/// A float field (moved by `FLD`, which quiets a signalling NaN).
+fn float_at(e: &Engine, at: u32) -> f32 {
+    f32::from_bits(x87_quiet_bits(e.mem.u32(at)))
+}
+
+/// The frame time (`0084d030` on the frame timer: its float at +0xc).
+fn frame_time(e: &Engine) -> f32 {
+    float_at(e, FRAME_TIMER + 0xc)
+}
+
+/// The process array (the lists' +4).
+fn array_at(this: Ptr) -> Ptr {
+    Ptr::new(this.addr().wrapping_add(4))
+}
+
+fn lock(e: &mut Engine) {
+    typed_call!(
+        crate::dispatch::FAMILY,
+        0x0040_fbf0,
+        crate::dispatch::refs::lock(e, Ptr::new(PROCESS_LOCK), 0u32)
+    );
+}
+
+fn unlock(e: &mut Engine) {
+    typed_call!(
+        crate::dispatch::FAMILY,
+        0x0040_fba0,
+        crate::dispatch::refs::unlock(e, Ptr::new(PROCESS_LOCK))
+    );
+}
+
+/// Whether `00525420` holds processing back (its byte).
+fn processing_paused(e: &Engine) -> bool {
+    e.mem.u8(PROCESSING_PAUSED) != 0
+}
+
+/// Counts a timer down by the frame time while it is not negative (`0.0 <= timer`; a NaN stays).
+fn count_down(e: &mut Engine, at: u32) {
+    let timer = float_at(e, at);
+    if timer >= 0.0 {
+        let left = timer - frame_time(e);
+        e.mem.set_u32(at, left.to_bits());
+    }
+}
+
+// Typed from 0096d810
+/// `ProcessLists::UpdateProcessLists` (Xbox PDB; `thiscall(lists)`), inside its profiling scope:
+/// the two comment timers counted down, the calendar's hour, year, month and day published,
+/// `008d5bc0`, `00977cb0` with the player's two action words and `008d1560` run, `004772f0` when
+/// the setting at `011c3ea4` is 1; the system time clock moved on by the frame time, the level-0
+/// tail kept as `iNumberHighActors` and the frame time added to the time with no processing. Below
+/// 50 frames a second (`1 / frame time` chopped) the passes wait: below 10 until a second has gone
+/// by with no processing (the frame time added once more while waiting), else for half of what the
+/// frame left of a second; the time with no processing starts again from 0.0 when they run. Then
+/// the low list (when on, processing is not held back and the lock is free), the middle-low list
+/// (when on and not held back) and the middle-high list (when on) are updated under the lock, and
+/// the crime timer counts down, or when it is no longer positive `009723f0` runs.
+pub fn update_process_lists(e: &mut Engine, this: Ptr) {
+    e.with_stack(8, |e, scope| {
+        e.call(
+            SCOPE_ENTER,
+            &args![scope, 0x2au32, 1u32, SOURCE_FILE, 0x521u32],
+        );
+        update_body(e, this);
+        e.call(SCOPE_LEAVE, &args![scope]);
+    });
+}
+
+fn update_body(e: &mut Engine, this: Ptr) {
+    let base = this.addr();
+    count_down(e, base.wrapping_add(ACTION_COMMENT_TIMER));
+    count_down(e, base.wrapping_add(KNOCK_COMMENT_TIMER));
+    let hour = e.call(CALENDAR_HOUR, &args![CALENDAR]).f32();
+    e.mem.set_u32(GAME_HOUR, hour.to_bits());
+    let year = e.call(CALENDAR_YEAR, &args![CALENDAR]).u32();
+    e.mem.set_u32(GAME_YEAR, year);
+    let month = e.call(CALENDAR_MONTH, &args![CALENDAR]).u32();
+    e.mem.set_u32(GAME_MONTH, month);
+    let day = typed_call!(
+        ai::FAMILY,
+        0x0086_7d60,
+        ai::middle_low_process::calendar_day(e, Ptr::new(CALENDAR))
+    );
+    e.mem.set_u8(GAME_DAY, day as u8);
+    e.call(0x008d_5bc0, &[]);
+    // `009640b0` and `00964060` take no stack word; the pushed 0 and the first answer are the last
+    // two words of `00977cb0` (`RET 0xc`).
+    let player = e.mem.u32(PLAYER);
+    let first = e.call(0x0096_40b0, &args![player]).u32();
+    let second = e.call(0x0096_4060, &args![player]).u32();
+    e.call(0x0097_7cb0, &args![base, second, first, 0u32]);
+    e.call(0x008d_1560, &[]);
+    if e.mem.u32(SETTING + 4) == 1 {
+        e.call(0x0047_72f0, &[]);
+    }
+    let step = frame_time(e);
+    let clock = float_at(e, SYSTEM_TIME_CLOCK) + step;
+    typed_call!(FAMILY, 0x0096_d4b0, set_system_time_clock(e, this, clock));
+    let frame_rate = fistp_chop(f64::from(1.0 / step));
+    let tail = typed_call!(FAMILY, 0x005b_e5c0, array::level_tail(e, array_at(this), 0));
+    e.mem.set_u32(base.wrapping_add(NUMBER_HIGH_ACTORS), tail);
+    let passed_at = base.wrapping_add(SECONDS_PASSED);
+    let passed = float_at(e, passed_at) + step;
+    e.mem.set_u32(passed_at, passed.to_bits());
+    let mut run = true;
+    if frame_rate < 50 {
+        // `FCOMP` with 1.0, `TEST AH, 5`, `JP`: less than a second waits; a second or more (or a NaN)
+        // runs and starts again from 0.0.
+        let passed = float_at(e, passed_at);
+        let left = if passed < 1.0 {
+            run = false;
+            if frame_rate < 10 {
+                passed + step
+            } else {
+                (1.0 - step) / 2.0 + passed
+            }
+        } else {
+            0.0
+        };
+        e.mem.set_u32(passed_at, left.to_bits());
+    }
+    if !run {
+        return;
+    }
+    if e.mem.u8(base.wrapping_add(PROCESS_LOW)) != 0
+        && !processing_paused(e)
+        && e.call(LOCK_TRY_ENTER, &args![PROCESS_LOCK]).bool()
+    {
+        typed_call!(FAMILY, 0x0096_b050, levels::update_low(e, this, 0.0, 0));
+        unlock(e);
+    }
+    if e.mem.u8(base.wrapping_add(PROCESS_MIDDLE_LOW)) != 0 && !processing_paused(e) {
+        lock(e);
+        typed_call!(
+            FAMILY,
+            0x0096_b470,
+            levels::update_middle_low(e, this, 0.0, 0)
+        );
+        unlock(e);
+    }
+    if e.mem.u8(base.wrapping_add(PROCESS_MIDDLE_HIGH)) != 0 {
+        lock(e);
+        typed_call!(
+            FAMILY,
+            0x0096_b810,
+            levels::update_middle_high(e, this, 0.0, 0)
+        );
+        unlock(e);
+    }
+    // `TEST AH, 0x41`, `JP`: positive (or NaN) counts down; otherwise the crime update runs.
+    let crime_at = base.wrapping_add(CRIME_UPDATE_TIMER);
+    let crime = float_at(e, crime_at);
+    if crime > 0.0 || crime.is_nan() {
+        let left = crime - frame_time(e);
+        e.mem.set_u32(crime_at, left.to_bits());
+    } else {
+        e.call(0x0097_23f0, &args![base]);
+    }
+}
+
+// Typed from 0096d490
+/// `ProcessLists::GetSystemTimeClock` (Xbox PDB; `thiscall`, `this` not read): the clock's float
+/// (`FLD`, a signalling NaN quieted).
+pub fn system_time_clock(e: &mut Engine, _this: Ptr) -> f32 {
+    float_at(e, SYSTEM_TIME_CLOCK)
+}
+
+// Typed from 0096d4b0
+/// `ProcessLists::SetSystemTimeClock` (Xbox PDB; `thiscall(lists, clock)`, `this` not read): the
+/// clock stored (by `FLD`/`FSTP`), then 0.0 instead when it is above 100000.0 (`TEST AH, 0x41`:
+/// a NaN is not), a NaN (`_isnan`) or an infinity (`_finite`).
+pub fn set_system_time_clock(e: &mut Engine, _this: Ptr, clock: f32) {
+    let clock = f32::from_bits(x87_quiet_bits(clock.to_bits()));
+    let kept = if f64::from(clock) > 100_000.0 || !clock.is_finite() {
+        0.0
+    } else {
+        clock
+    };
+    e.mem.set_u32(SYSTEM_TIME_CLOCK, kept.to_bits());
+}

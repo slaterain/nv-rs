@@ -1821,7 +1821,7 @@ fn clear_locations_if(e: &mut Engine, process: u32, matches: impl Fn(&Engine, u3
 }
 
 /// Whether the list at `list` is empty (`008256d0` in place: its words at +4 and +0 both 0).
-fn list_empty(e: &Engine, list: u32) -> bool {
+pub(super) fn list_empty(e: &Engine, list: u32) -> bool {
     e.mem.u32(list.wrapping_add(4)) == 0 && e.mem.u32(list) == 0
 }
 
@@ -1959,7 +1959,7 @@ pub fn process_flee(e: &mut Engine, this: Ptr, actor: u32) {
 
 /// `MobileObject::GetProcessLevel` (`00931850`): the level of the reference's process (+0x68; its
 /// word at +0x28), -1 without one.
-fn process_level(e: &Engine, reference: u32) -> i32 {
+pub(super) fn process_level(e: &Engine, reference: u32) -> i32 {
     let process = e.mem.u32(reference.wrapping_add(0x68));
     if process == 0 {
         -1
@@ -4915,7 +4915,7 @@ fn parent_cell(e: &Engine, reference: u32) -> u32 {
 }
 
 /// A new 8-byte list (`00401000`, `0096a2d0`), 0 when the allocation fails.
-fn new_list(e: &mut Engine) -> u32 {
+pub(super) fn new_list(e: &mut Engine) -> u32 {
     let block = e.call(ALLOCATE, &args![8u32]).u32();
     if block != 0 {
         e.call(LIST_CONSTRUCT, &args![block]).u32()
@@ -4925,7 +4925,7 @@ fn new_list(e: &mut Engine) -> u32 {
 }
 
 /// Empties a list (`00470470`, even a null one) and deletes it when set.
-fn delete_list(e: &mut Engine, list: u32) {
+pub(super) fn delete_list(e: &mut Engine, list: u32) {
     e.call(LIST_CLEAR, &args![list]);
     if list != 0 {
         e.call(LIST_DELETE, &args![list, 1u32]);

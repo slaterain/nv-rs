@@ -16,6 +16,8 @@
 //!   (other families' passes there; this family's code stays on main).
 //! - [`forget`]: the clean-up when a reference goes away (`0096f600`, `00976680`), which walks every
 //!   actor of the process lists for each reference a cell unload or a fast travel frees.
+//! - [`update`]: `ProcessLists::UpdateProcessLists` (`0096d810`), the per-frame update that runs the
+//!   three passes (P1, after the frame is shown), and the system time clock's getter and setter.
 //!
 //! What stays by address: the actor's own update (its vtable slot `0x25c`), its script
 //! (`TESObjectREFR::RunScript`), `LowProcess::ComputeLastTimeProcessed`, the process type,
@@ -41,6 +43,7 @@ pub mod array;
 pub mod bones;
 pub mod forget;
 pub mod levels;
+pub mod update;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(28);
@@ -79,5 +82,8 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x008f_63e0, after_draw::merge_detection_lists(Ptr, Ptr)),
         entry!(0x0097_81d0, after_draw::ragdoll_step(Ptr, f32)),
         entry!(0x0096_c970, bones::parallel_update_animation_scenegraph(Ptr)),
+        entry!(0x0096_d810, update::update_process_lists(Ptr)),
+        entry!(0x0096_d490, update::system_time_clock(Ptr) -> f32),
+        entry!(0x0096_d4b0, update::set_system_time_clock(Ptr, f32)),
     ]
 }
