@@ -120,8 +120,8 @@ fn on_visible(e: &mut Engine, this: Ptr<BSCullingProcess>, object: Ptr<NiAVObjec
 }
 
 /// `object->OnVisible(process)` (slot 0xd4): directly when the slot holds the typed `OnVisible` of
-/// `NiNode` (`00a5dbe0`), `NiGeometry` (`00a7fd90`, every geometry class) or `BSMultiBoundNode`
-/// (`00c46f60`), else through the vtable.
+/// `NiNode` (`00a5dbe0`), `NiGeometry` (`00a7fd90`, every geometry class), `BSMultiBoundNode`
+/// (`00c46f60`), `BSFadeNode` (`00b4e490`) or `NiParticles` (`00a9b2a0`), else through the vtable.
 #[inline(always)]
 pub(crate) fn object_on_visible(e: &mut Engine, object: Ptr<NiAVObject>, process: u32) {
     let target = crate::slot_target(e, object.addr(), SLOT_ON_VISIBLE);
@@ -149,6 +149,17 @@ pub(crate) fn object_on_visible(e: &mut Engine, object: Ptr<NiAVObject>, process
             0x00c4_6f60,
             super::visible::multibound_node_on_visible(e, object.cast(), Ptr::new(process))
         ),
+        0x00a9_b2a0 => {
+            // A particle object: not audited for other cores, so a parallel walk logs it for main
+            // (`par`) as it does any other.
+            if !super::par::defer(e, object.addr(), process, 0x00a9_b2a0) {
+                typed_call!(
+                    FAMILY,
+                    0x00a9_b2a0,
+                    super::particles::on_visible(e, object.cast(), Ptr::new(process))
+                );
+            }
+        }
         0x00b4_e490 => {
             // A parallel walk's check keeps the fade node's state first (`par::defer` answers false
             // for it: the fade node runs on the walkers).

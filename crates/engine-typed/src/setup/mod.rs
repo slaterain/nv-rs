@@ -12,6 +12,10 @@
 //!   caster's light `00b5cbd0`, the sort around the fences `00b5cde0`, and the two shadow-map drops
 //!   `00b5b060` and `00b5c3c0`.
 //! - [`frame`], the target: `00872f50`.
+//! - [`pass`], the world pass `00873200` with the camera's motion test `008744a0`, and the `Main`
+//!   object's small getters and setters around it.
+//! - [`overlay`], the world frame's smaller passes: the overlay target and its draws, the player's node
+//!   into the offscreen target, the refraction normals, the water pass, the interface's target and end.
 //!
 //! Stage 1: the objects stay in guest memory; each function stays registered at its exe address. The
 //! translated callers reach them through that address: the frame's draw (`008706b0`) calls the world
@@ -28,6 +32,8 @@ use engine_core::{entry, AbiFn};
 
 pub mod frame;
 pub mod lists;
+pub mod overlay;
+pub mod pass;
 pub mod shadows;
 pub mod world;
 
@@ -61,5 +67,34 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00b5_cde0, lists::sort_shadow_lights(Ptr, u32)),
         entry!(0x00b5_b060, lists::drop_lit_shadow_maps(Ptr)),
         entry!(0x00b5_c3c0, lists::drop_shadow_maps(Ptr)),
+        // The world pass and the `Main` object's getters and setters around it.
+        entry!(0x0087_3200, pass::world_pass(Ptr, u32, u32, u8, u8)),
+        entry!(0x0087_44a0, pass::camera_motion(u32)),
+        entry!(0x0087_4460, pass::set_operations(Ptr, u32)),
+        entry!(0x0087_4480, pass::word_fc(Ptr) -> u32),
+        entry!(0x0087_4650, pass::byte_1dc(Ptr) -> u8),
+        entry!(0x0087_4670, pass::compound_frustum(Ptr) -> Ptr),
+        entry!(0x0087_4690, pass::held_7840() -> u32),
+        entry!(0x0087_46a0, pass::held_7810() -> u32),
+        entry!(0x0087_46b0, pass::held_781c() -> u32),
+        entry!(0x0087_46c0, pass::clear_f0f0()),
+        entry!(0x0087_1220, pass::group_active(Ptr) -> bool),
+        entry!(0x0087_1260, pass::held_7810_set() -> bool),
+        entry!(0x0087_2dd0, pass::set_fc3_fc4(u8, u8)),
+        entry!(0x0087_2df0, pass::set_fc5(u8)),
+        // The world frame's smaller passes around the world pass and their getters.
+        entry!(0x0087_46d0, overlay::first_person_node(Ptr, u32)),
+        entry!(0x0087_48d0, overlay::borrow_texture(Ptr) -> u32),
+        entry!(0x0087_4900, overlay::fov(Ptr) -> f32),
+        entry!(0x0087_4920, overlay::refraction_normals(Ptr, u32, u32)),
+        entry!(0x0087_49b0, overlay::overlay_target(Ptr) -> u8),
+        entry!(0x0087_4aa0, overlay::byte_118(Ptr) -> u8),
+        entry!(0x0087_4ac0, overlay::overlay_draws(Ptr, u32)),
+        entry!(0x0087_4b50, overlay::texture_group(Ptr, u32, u32, u32)),
+        entry!(0x0087_5e40, overlay::water_pass(Ptr, u32, u32)),
+        entry!(0x0087_5fa0, overlay::water_accumulate(Ptr, u32, u32)),
+        entry!(0x0087_6830, overlay::interface_target(Ptr, u32, u32)),
+        entry!(0x0087_6a00, overlay::return_texture(Ptr)),
+        entry!(0x0087_6a20, overlay::interface_end(Ptr, u32)),
     ]
 }

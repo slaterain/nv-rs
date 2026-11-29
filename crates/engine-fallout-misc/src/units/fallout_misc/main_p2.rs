@@ -641,7 +641,7 @@ pub fn fn_00870bd0(e: &mut Engine, this: Ptr, target: u32, skip_world: u8) {
     }
 
     let water_group = e.call(0x004e_bbc0, &args![global_91ac, 4u32]).u32();
-    let water_active = fn_00871220(e, Ptr::new(water_group));
+    let water_active = e.call(0x0087_1220, &args![water_group]).bool();
     let bit_nine = e.call(0x00b8_b390, &args![global_91ac, 9u32]).bool();
     let reference_marker = bit_nine && {
         let world = e.mem.u32(WORLD_OBJECT);
@@ -712,7 +712,7 @@ pub fn fn_00870bd0(e: &mut Engine, this: Ptr, target: u32, skip_world: u8) {
                 &args![this, byte_flag, frame, renderer, target],
             )
         });
-        if (fn_00871260(e) || e.call(0x005b_ac20, &args![]).bool())
+        if (e.call(0x0087_1260, &args![]).bool() || e.call(0x005b_ac20, &args![]).bool())
             && !e.call(IS_IN_PIPBOY_MENU, &args![]).bool()
         {
             timed(Column::InterfaceEnd, || {
@@ -1778,9 +1778,9 @@ pub fn fn_00872b00(e: &mut Engine, this: Ptr) -> u32 {
         e.set_global(0x011f_9fc1, 1u8);
     }
     let first = setting_byte(e, 0x011d_ecd8);
-    fn_00872dd0(e, first, 1);
+    e.call(0x0087_2dd0, &args![first, 1u8]);
     let second = setting_byte(e, 0x011d_eb60);
-    fn_00872df0(e, second);
+    e.call(0x0087_2df0, &args![second]);
     e.set_global(0x011f_94a5, 0u8);
 
     let mut result = 0u32;
@@ -2067,7 +2067,7 @@ fn renderer_color_applies(e: &mut Engine) -> bool {
 /// The field of view the draw routines pass to `SetCameraFOV`.
 fn camera_fov(e: &mut Engine) -> f32 {
     let player = player(e);
-    fn_00874900(e, Ptr::new(player))
+    e.call(0x0087_4900, &args![player]).f32()
 }
 
 /// `SetCameraFOV(root, fov, 0, 0, 0)` then `00b54000(fov)`.
@@ -2204,7 +2204,7 @@ fn sort_and_accumulate_scene(e: &mut Engine, this_addr: u32, target: u32, child:
             }
         } else {
             let indexed_zero = e.call(INDEXED_GLOBAL, &args![0u32]).u32();
-            if fn_00874650(e, Ptr::new(indexed_zero)) != 0 {
+            if e.call(0x0087_4650, &args![indexed_zero]).u8() != 0 {
                 let node = e.call(CHILD_FOR_SLOT, &args![group, 0u32]).u32();
                 push_unflagged(e, list_b, cell, node);
                 let node = e.call(CHILD_FOR_SLOT, &args![group, 1u32]).u32();
@@ -2290,7 +2290,7 @@ fn sort_and_accumulate_scene(e: &mut Engine, this_addr: u32, target: u32, child:
                                     if e.call(0x00c4_f320, &args![target, geometry]).u8() != 0 {
                                         let geometry = e.call(0x0045_c4c0, &args![item]).u32();
                                         if geometry != 0 {
-                                            if fn_00874480(e, Ptr::new(item)) != 0
+                                            if e.call(0x0087_4480, &args![item]).u32() != 0
                                                 && e.call(0x009b_4440, &args![item]).u32() != 0
                                             {
                                                 let shared = typed_call!(
@@ -2316,7 +2316,7 @@ fn sort_and_accumulate_scene(e: &mut Engine, this_addr: u32, target: u32, child:
                 }
             }
             let indexed_zero = e.call(INDEXED_GLOBAL, &args![0u32]).u32();
-            if fn_00874650(e, Ptr::new(indexed_zero)) != 0 {
+            if e.call(0x0087_4650, &args![indexed_zero]).u8() != 0 {
                 let list = e.call(0x007d_6bb0, &args![owner]).u32();
                 let first = pointer_get(e, list);
                 e.mem.set_u32(iter_a, first);
@@ -2369,9 +2369,9 @@ fn sort_and_accumulate_scene(e: &mut Engine, this_addr: u32, target: u32, child:
         let indexed_zero = e.call(INDEXED_GLOBAL, &args![0u32]).u32();
         e.call(0x00b5_e870, &args![indexed_zero, target]);
         let indexed_zero = e.call(INDEXED_GLOBAL, &args![0u32]).u32();
-        if fn_00874670(e, Ptr::new(indexed_zero)).addr() != 0 {
+        if e.call(0x0087_4670, &args![indexed_zero]).u32() != 0 {
             let indexed_zero = e.call(INDEXED_GLOBAL, &args![0u32]).u32();
-            let operations = fn_00874670(e, Ptr::new(indexed_zero)).addr();
+            let operations = e.call(0x0087_4670, &args![indexed_zero]).u32();
             e.call(0x00c4_9850, &args![operations]);
         }
         let accumulator = pointer_get(e, this_addr + MAIN_WORLD_ACCUM);
@@ -2383,7 +2383,7 @@ fn sort_and_accumulate_scene(e: &mut Engine, this_addr: u32, target: u32, child:
         e.call(0x004d_c540, &args![renderer, accumulator]);
         let accumulator = pointer_get(e, this_addr + MAIN_WORLD_ACCUM);
         let indexed_zero = e.call(INDEXED_GLOBAL, &args![0u32]).u32();
-        let operations = fn_00874670(e, Ptr::new(indexed_zero)).addr();
+        let operations = e.call(0x0087_4670, &args![indexed_zero]).u32();
         let system = e.call(GET_MT_SYSTEM, &args![]).u32();
         e.call(
             ADD_ACCUM_TASK,
@@ -2408,10 +2408,10 @@ fn sort_and_accumulate_scene(e: &mut Engine, this_addr: u32, target: u32, child:
         let accumulator = pointer_get(e, this_addr + MAIN_WORLD_ACCUM);
         e.call(0x004a_0fd0, &args![culling, accumulator]);
         let indexed_zero = e.call(INDEXED_GLOBAL, &args![0u32]).u32();
-        let operations = fn_00874670(e, Ptr::new(indexed_zero)).addr();
-        fn_00874460(e, Ptr::new(culling), operations);
+        let operations = e.call(0x0087_4670, &args![indexed_zero]).u32();
+        e.call(0x0087_4460, &args![culling, operations]);
         e.call(ACCUMULATE_SCENE_LIST, &args![child, list_b, culling]);
-        fn_00874460(e, Ptr::new(culling), 0);
+        e.call(0x0087_4460, &args![culling, 0u32]);
         e.call(ACCUMULATE_SCENE_LIST, &args![child, list_c, culling]);
         mt_advance_stage(e, 1, 0x15);
         e.call(LIST_REMOVE_ALL, &args![list_a]);
@@ -2427,7 +2427,7 @@ fn sort_and_accumulate_scene(e: &mut Engine, this_addr: u32, target: u32, child:
 /// objects of `00874690` (`second` false) and of `008746a0` / `008746b0`
 /// (`second` true) as the scene lists.
 fn extra_pass(e: &mut Engine, this_addr: u32, world_target: u32, second: bool) {
-    fn_008746c0(e);
+    e.call(0x0087_46c0, &args![]);
     e.call(GET_GLOBAL_011F9508, &args![]);
     let root = e.call(GET_ROOT, &args![]).u32();
     let target = e.call(GET_SCENE_TARGET, &args![root]).u32();
@@ -2436,27 +2436,27 @@ fn extra_pass(e: &mut Engine, this_addr: u32, world_target: u32, second: bool) {
     let child = e.call(GET_ROOT_CHILD, &args![root_pointer]).u32();
     e.call(0x00b8_03b0, &args![child]);
     let first = if second {
-        fn_008746b0(e)
+        e.call(0x0087_46b0, &args![]).u32()
     } else {
-        fn_00874690(e)
+        e.call(0x0087_4690, &args![]).u32()
     };
     e.call(0x0041_fd00, &args![target, first]);
     let accumulator = pointer_get(e, this_addr + 0x94);
     e.call(0x004a_0fd0, &args![target, accumulator]);
     if second {
-        let middle = fn_008746a0(e);
-        let list = fn_008746b0(e);
+        let middle = e.call(0x0087_46a0, &args![]).u32();
+        let list = e.call(0x0087_46b0, &args![]).u32();
         e.call(ACCUMULATE_SCENE, &args![list, middle, target]);
     } else {
         let middle = e.call(0x005b_ac50, &args![]).u32();
-        let list = fn_00874690(e);
+        let list = e.call(0x0087_4690, &args![]).u32();
         e.call(ACCUMULATE_SCENE, &args![list, middle, target]);
     }
     let accumulator = pointer_get(e, this_addr + 0x94);
     let list = if second {
-        fn_008746b0(e)
+        e.call(0x0087_46b0, &args![]).u32()
     } else {
-        fn_00874690(e)
+        e.call(0x0087_4690, &args![]).u32()
     };
     e.call(0x00b6_c0d0, &args![list, accumulator, 0u32]);
     e.call(0x004a_0fd0, &args![world_target, 0u32]);
@@ -2499,10 +2499,10 @@ pub fn fn_00873200(
     e.mem.set_u8(accumulator + 0x38, (skip_pass == 0) as u8);
     let water = e.call(GET_GLOBAL_011F91AC, &args![]).u32();
     let texture = e.call(0x004e_bbc0, &args![water, 4u32]).u32();
-    let use_texture = skip_pass == 0 && fn_00871220(e, Ptr::new(texture));
+    let use_texture = skip_pass == 0 && e.call(0x0087_1220, &args![texture]).bool();
     let accumulator = pointer_get(e, this_addr + MAIN_WORLD_ACCUM);
     e.mem.set_u8(accumulator + 0x3a, use_texture as u8);
-    let use_texture = skip_pass == 0 && fn_00871220(e, Ptr::new(texture));
+    let use_texture = skip_pass == 0 && e.call(0x0087_1220, &args![texture]).bool();
     let accumulator = pointer_get(e, this_addr + MAIN_FIRST_PERSON_ACCUM);
     e.mem.set_u8(accumulator + 0x3a, use_texture as u8);
 
@@ -2563,7 +2563,9 @@ pub fn fn_00873200(
         }
         if e.global::<u8>(0x011f_94a9) != 0 {
             let root_child = e.call(GET_ROOT_CHILD, &args![root]).u32();
-            timed(Column::CameraMotion, || fn_008744a0(e, root_child));
+            timed(Column::CameraMotion, || {
+                e.call(0x0087_44a0, &args![root_child]);
+            });
         }
         if object != 0 {
             let root_pointer = pointer_get(e, ROOT_POINTER);
@@ -2573,7 +2575,7 @@ pub fn fn_00873200(
                 e.call(0x0064_26a0, &args![object, 1u32, accumulator, root_child])
             });
         }
-        fn_00872dd0(e, 0, 0);
+        e.call(0x0087_2dd0, &args![0u8, 0u8]);
         let node = player_node(e, 1);
         e.call(SET_NODE_FLAG, &args![node, saved_flag as u32]);
         e.call(PROFILE_SCOPE_DTOR, &args![guard]);
@@ -2736,7 +2738,7 @@ pub fn fn_008746d0(e: &mut Engine, this: Ptr, _unused_0: u32) {
             e.call(0x00b9_8380, &args![0u32, 1u32]);
         } else {
             let borrowed = e.call(0x004e_bbc0, &args![water, 4u32]).u32();
-            let texture = fn_008748d0(e, Ptr::new(borrowed));
+            let texture = e.call(0x0087_48d0, &args![borrowed]).u32();
             e.call(0x00b6_b790, &args![]);
             e.vcall(decal, 0xb4, &args![color]);
             e.vcall(decal, 0xb0, &args![0x011f_4998u32]);
@@ -2746,10 +2748,10 @@ pub fn fn_008746d0(e: &mut Engine, this: Ptr, _unused_0: u32) {
         let saved_flag = node_flag(e, node);
         e.call(SET_NODE_FLAG, &args![node, 0u32]);
         let player_value = player(e);
-        let fov = fn_00874900(e, Ptr::new(player_value));
+        let fov = e.call(0x0087_4900, &args![player_value]).f32();
         e.call(SET_CAMERA_FOV, &args![root, fov, 0u32, 0u32, 0u32]);
         let player_value = player(e);
-        let fov = fn_00874900(e, Ptr::new(player_value));
+        let fov = e.call(0x0087_4900, &args![player_value]).f32();
         e.call(0x00b5_4000, &args![fov]);
         let accumulator = pointer_get(e, this.addr() + 0x90);
         e.call(0x004a_0fd0, &args![target, accumulator]);
@@ -2835,7 +2837,7 @@ pub fn fn_008749b0(e: &mut Engine, _this: Ptr) -> u8 {
         let interface = e.call(GET_INTERFACE_OBJECT, &args![]).u32();
         if e.call(0x0055_85e0, &args![interface]).u32() != 0 {
             let interface = e.call(GET_INTERFACE_OBJECT, &args![]).u32();
-            if fn_00874aa0(e, Ptr::new(interface)) != 0 {
+            if e.call(0x0087_4aa0, &args![interface]).u8() != 0 {
                 let target = pointer_get(e, FIRST_PERSON_TARGET_POINTER);
                 let interface = e.call(GET_INTERFACE_OBJECT, &args![]).u32();
                 e.call(
@@ -3356,7 +3358,7 @@ pub fn fn_00875110(
             let camera = pointer_get(e, this_addr + 0xa0);
             let accumulator = pointer_get(e, this_addr + MAIN_FIRST_PERSON_ACCUM);
             e.call(0x00b6_4570, &args![accumulator, camera, target_texture]);
-            fn_00874b50(e, this, target_texture, 0, 0);
+            e.call(0x0087_4b50, &args![this, target_texture, 0u32, 0u32]);
             e.call(PROFILE_SCOPE_DTOR, &args![guard_b]);
         }
 
@@ -3919,7 +3921,7 @@ pub fn fn_00876850(
     e.call(0x00b5_40b0, &args![]);
     e.call(0x00b4_f510, &args![]);
     let borrowed = e.call(0x004e_bbc0, &args![water, 4u32]).u32();
-    fn_00876a00(e, Ptr::new(borrowed));
+    e.call(0x0087_6a00, &args![borrowed]);
     if e.global::<u8>(0x011f_9440) != 0 {
         e.call(0x00ba_d4a0, &args![]);
     }
@@ -3972,7 +3974,7 @@ pub fn fn_00876a00(e: &mut Engine, this: Ptr) {
 pub fn fn_00876a20(e: &mut Engine, this: Ptr, object: u32) {
     let saved: u8 = e.global(0x011a_9604);
     e.set_global(0x011a_9604, 0u8);
-    let held = fn_00874690(e);
+    let held = e.call(0x0087_4690, &args![]).u32();
     e.call(0x004e_9bb0, &args![object, held]);
     let accumulator = pointer_get(e, this.addr() + 0x94);
     e.call(0x00b6_5ec0, &args![accumulator]);

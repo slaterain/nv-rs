@@ -18,7 +18,7 @@
 use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
-use engine_typed::setup::{self, frame, lists, shadows, world};
+use engine_typed::setup::{self, frame, lists, overlay, pass, shadows, world};
 
 const LOG: u32 = 0x0300_0000;
 /// Where the stand-in slot functions live, one per slot.
@@ -93,6 +93,9 @@ const READ_IN_PLACE: &[u32] = &[
     0x004e_6580,
     0x0045_bb80,
     0x0052_4c90,
+    0x004e_3270,
+    0x004a_0e90,
+    0x0043_6aa0,
 ];
 
 fn ret(eax: u32) -> Ret {
@@ -146,10 +149,14 @@ fn slot<const SLOT: u32>(e: &mut Engine, a: &[u32]) -> Ret {
     ret(e.mem.u32(this + 0x100 + (SLOT / 4 % 64) * 4))
 }
 
-/// The slots the code calls: the destructor (+4) and the reference's node (also +4), the target's
-/// sizes (+0x94, +0x98), the renderer's state set (+0xac) and group (+0xc8), the actor's process
-/// (+0x1d0) and kind (+0x214).
-const SLOTS: [u32; 7] = [0x4, 0x94, 0x98, 0xac, 0xc8, 0x1d0, 0x214];
+/// The slots the code calls: the deleting destructor (+0) and the other destructor and the reference's
+/// node (+4), a node's object (+0xc), the water pass's temporary (+0x48), the accumulator's camera
+/// (+0x8c), the target's sizes (+0x94, +0x98), the renderer's state set (+0xac) and the decal's colour
+/// push and pop (+0xac, +0xb0, +0xb4), the renderer's group (+0xc8), the actor's process (+0x1d0) and
+/// kind (+0x214).
+const SLOTS: [u32; 13] = [
+    0x0, 0x4, 0xc, 0x48, 0x8c, 0x94, 0x98, 0xac, 0xb0, 0xb4, 0xc8, 0x1d0, 0x214,
+];
 
 /// An object (0x300 bytes, slots answer from +0x100) with its own vtable.
 fn object(e: &mut Engine) -> u32 {
@@ -201,13 +208,16 @@ fn stand_ins(e: &mut Engine) {
         0x011d_9000,
         0x011f_2000,
         0x011f_f000,
+        0x011c_3000,
+        0x0103_1000,
+        0x0120_0000,
     ] {
         e.map(page, 0x1000);
     }
     macro_rules! each_slot {
         ($($s:literal)*) => { $( e.register(SLOT_FN + $s, slot::<$s>); )* };
     }
-    each_slot!(0x4 0x94 0x98 0xac 0xc8 0x1d0 0x214);
+    each_slot!(0x0 0x4 0xc 0x48 0x8c 0x94 0x98 0xac 0xb0 0xb4 0xc8 0x1d0 0x214);
     // The reference counts' interlocked imports.
     e.register(0x00fd_f1c0, |e, a| {
         let n = e.mem.u32(a[0]).wrapping_add(1);
@@ -326,37 +336,106 @@ fn stand_ins(e: &mut Engine) {
             0x004e_2120u32,
             logged::<0x40> as fn(&mut Engine, &[u32]) -> Ret,
         ),
-        (0x0087_49b0, logged::<0x41>),
-        (0x0087_4ac0, logged::<0x42>),
-        (0x0087_4b50, logged::<0x43>),
         (0x0070_5910, logged::<0x44>),
         (0x0055_85e0, logged::<0x45>),
         (0x0070_6e70, logged::<0x46>),
         (0x00b4_f540, logged::<0x47>),
-        (0x0087_3200, logged::<0x48>),
         (0x004e_bbc0, logged::<0x49>),
         (0x00b8_b390, logged::<0x4a>),
-        (0x0087_46d0, logged::<0x4b>),
         (0x005b_9b00, logged::<0x4c>),
         (0x00b6_3a90, logged::<0x4d>),
-        (0x0087_4920, logged::<0x4e>),
         (0x0087_4c10, logged::<0x4f>),
         (0x0087_5110, logged::<0x50>),
-        (0x0087_5e40, logged::<0x51>),
         (0x00a6_fdb0, logged::<0x52>),
         (0x00b8_b1e0, logged::<0x53>),
         (0x0087_5fd0, logged::<0x54>),
         (0x0045_3470, logged::<0x55>),
         (0x005b_ac20, logged::<0x56>),
         (0x0070_5a00, logged::<0x57>),
-        (0x0087_6a20, logged::<0x58>),
-        (0x0087_6830, logged::<0x59>),
         (0x00b5_40d0, logged::<0x5a>),
         (0x0071_48c0, logged::<0x5b>),
         (0x0087_6850, logged::<0x5c>),
     ] {
         e.register(addr, f);
     }
+    // The world pass's and the smaller passes' callees.
+    for (addr, f) in [
+        (
+            0x0066_b0d0u32,
+            logged::<0x5d> as fn(&mut Engine, &[u32]) -> Ret,
+        ),
+        (0x0080_0f30, logged::<0x5e>),
+        (0x00b6_b790, logged::<0x5f>),
+        (0x00b9_8380, logged::<0x60>),
+        (0x004e_ced0, logged::<0x61>),
+        (0x004e_9510, logged::<0x62>),
+        (0x008b_bc10, logged::<0x63>),
+        (0x00ba_3840, logged::<0x64>),
+        (0x00ba_3770, logged::<0x65>),
+        (0x004a_0fd0, logged::<0x66>),
+        (0x00b6_bee0, logged::<0x67>),
+        (0x00b6_c0d0, logged::<0x68>),
+        (0x00b6_4570, logged::<0x69>),
+        (0x004a_d0c0, logged::<0x6a>),
+        (0x004a_d1d0, logged::<0x6b>),
+        (0x00b6_5550, logged::<0x6c>),
+        (0x00b6_51e0, logged::<0x6d>),
+        (0x00ba_39a0, logged::<0x6e>),
+        (0x004e_9bb0, logged::<0x6f>),
+        (0x00b6_5ec0, logged::<0x70>),
+        (0x0064_2860, logged::<0x71>),
+        (0x0040_4f70, logged::<0x72>),
+        (0x00b6_ba20, logged::<0x73>),
+        (0x00b6_b930, logged::<0x74>),
+        (0x00a8_9af0, logged::<0x75>),
+        (0x004f_b0b0, logged::<0x76>),
+        (0x00b8_03b0, logged::<0x77>),
+        (0x005b_ac50, logged::<0x78>),
+        (0x008c_80e0, logged::<0x79>),
+        (0x0064_26a0, logged::<0x7a>),
+        (0x00b6_bfc0, logged::<0x7b>),
+        (0x0048_f200, logged::<0x7c>),
+        (0x004e_d900, logged::<0x7e>),
+        (0x004a_1a30, logged::<0x80>),
+        (0x00ba_3390, logged::<0x81>),
+        (0x0045_c4c0, own_word::<0x82, 0x40>),
+        (0x00c4_9850, logged::<0x83>),
+        (0x00b5_4ac0, logged::<0x84>),
+        (0x004d_c540, logged::<0x85>),
+        (0x004a_0eb0, logged::<0x86>),
+        (0x004a_0f60, logged::<0x87>),
+        (0x00b5_e870, logged::<0x88>),
+        (0x009b_4440, own_word::<0x89, 0x44>),
+        (0x00b5_ba80, logged::<0x8a>),
+        (0x006a_b360, own_word::<0x8c, 0x48>),
+        (0x0076_b610, own_word::<0x8d, 0x4c>),
+        (0x007d_6bb0, own_word::<0x8e, 0x50>),
+        (0x0045_7070, own_word::<0x8f, 0x54>),
+        (0x009d_9f20, own_word::<0x90, 0x58>),
+    ] {
+        e.register(addr, f);
+    }
+    // The list's `AddTail` (the value is in the cell) and the list iterator's step (`0057cbe0`:
+    // the item's data slot, the iterator moved to the item's next; items are `[next, data]`).
+    e.register(0x004e_d8c0, |e, a| {
+        log(e, 0x7d, a[0]);
+        let value = e.mem.u32(a[1]);
+        log(e, 0x7d, value);
+        ret(0)
+    });
+    // The culling process's shared add: logged, answers the geometry's word +0x5c.
+    e.register(0x00c4_f320, |e, a| {
+        log(e, 0x91, a[0]);
+        log(e, 0x91, a[1]);
+        ret(e.mem.u32(a[1].wrapping_add(0x5c)))
+    });
+    e.register(0x0057_cbe0, |e, a| {
+        let item = e.mem.u32(a[1]);
+        log(e, 0x8b, item);
+        let next = e.mem.u32(item);
+        e.mem.set_u32(a[1], next);
+        ret(item + 4)
+    });
     // The actor tests and the process's node answer from the object's own words.
     e.register(0x008c_51c0, own_word::<0x30, 0x2f0>);
     e.register(0x0087_f200, own_word::<0x31, 0x2f4>);
@@ -385,6 +464,22 @@ impl Common for Diff {
             .family(&leaf::LEAVES)
             .ignore_calls(READ_IN_PLACE)
             .goes_by_address(&[0x00ba_0110, 0x00a5_9c60])
+            // The other families' members the world pass calls typed: the culling process's frustum,
+            // the shared add and the always-rendered objects (culling), the shadow scene node's
+            // `PreOnVisible` (scene node), the node's children (multibound, dispatch), the camera's
+            // rotation column (draw) and the point difference (pathing).
+            .goes_by_address(&[
+                0x00a6_94a0,
+                0x00c4_f320,
+                0x00c5_b5a0,
+                0x00c5_b5d0,
+                0x00b5_e870,
+                0x0045_bc00,
+                0x0043_b480,
+                0x0043_b4a0,
+                0x0045_bba0,
+                0x0043_9ef0,
+            ])
             // The scene node family's members the set-up calls typed: its passes, the counted list's
             // `RemoveAll`, the list move and the shadow scene set.
             .goes_by_address(&[
@@ -938,6 +1033,16 @@ fn world_world(e: &mut Engine, case: &Case) -> Vec<u32> {
     set_logged(e, 0x4d, case.word(4) & 1);
     let v = object(e);
     e.mem.set_u32(main + 0x88, v);
+    // The first-person, overlay and second accumulators the passes hold.
+    for at in [0x8c, 0x90, 0x94] {
+        let v = object(e);
+        e.mem.set_u32(main + at, v);
+    }
+    // The interface object and its pointer test (bit 6 of word 5), its own pointer empty.
+    let interface = e.mem.alloc(0x200);
+    e.mem.set_u8(interface + 0x118, 1);
+    set_logged(e, 0x44, interface);
+    set_logged(e, 0x45, (case.word(5) >> 6) & 1);
     // The interface: offscreen flag, the held object and its answer, the pipboy.
     e.mem.set_u8(INTERFACE_OFFSCREEN, (case.word(5) & 1) as u8);
     let held = if case.word(5) & 2 != 0 { object(e) } else { 0 };
@@ -1001,7 +1106,7 @@ fn setup_world_frame() {
             Input::Of(&[0, 1, 3, 5, 7]),
             Input::Of(&[0, 1, 3, 7]),
             Input::Of(&[0, 1, 5, 0xe, 0xf, 6]),
-            Input::Of(&[0, 1, 3, 7, 0xf, 0x10, 0x15]),
+            Input::Of(&[0, 1, 3, 7, 0xf, 0x10, 0x15, 0x40, 0x55]),
             Input::Of(&[0, 1, 2]),
         ])
         .max_cases(500)
@@ -1046,6 +1151,568 @@ fn setup_world_parts() {
         .common()
         .inputs(&inputs)
         .setup(first_only)
+        .run()
+        .assert_same();
+}
+
+// ---- The world pass (`00873200`), its getters and the world frame's smaller passes ----
+
+/// A scene graph leaf: an object whose object slot (+0xc) answers 0, culled when `culled`.
+fn leaf_object(e: &mut Engine, culled: bool) -> u32 {
+    let o = flagged(e, culled);
+    answer(e, o, 0xc, 0);
+    o
+}
+
+/// A node with `children` (its object slot answers itself; the children array at +0x9c), culled when
+/// `culled`.
+fn node_object(e: &mut Engine, children: &[u32], culled: bool) -> u32 {
+    let n = flagged(e, culled);
+    answer(e, n, 0xc, n);
+    let count = children.len() as u32;
+    let slots = e.mem.alloc(4 * count.max(1));
+    words_at(e, slots, children);
+    e.mem.set_u32(n + 0xa0, slots);
+    for at in [0xa4, 0xa6, 0xa8] {
+        e.mem.set_u16(n + at, count as u16);
+    }
+    n
+}
+
+/// `n` leaves, leaf `i` culled when bit `i` of `culled` is set and missing when bit `i` of `missing`.
+fn leaves(e: &mut Engine, n: u32, culled: u32, missing: u32) -> Vec<u32> {
+    (0..n)
+        .map(|i| {
+            if (missing >> i) & 1 != 0 {
+                0
+            } else {
+                leaf_object(e, (culled >> i) & 1 != 0)
+            }
+        })
+        .collect()
+}
+
+/// A list of `[next, data]` items holding `data`, as its head word's address.
+fn item_list(e: &mut Engine, data: &[u32]) -> u32 {
+    let head = e.mem.alloc(4);
+    let mut next = 0;
+    for d in data.iter().rev() {
+        let item = e.mem.alloc(8);
+        e.mem.set_u32(item, next);
+        e.mem.set_u32(item + 4, *d);
+        next = item;
+    }
+    e.mem.set_u32(head, next);
+    head
+}
+
+/// A reference the interior's lists hold: its geometry (+0x40, shared when bit 0 of `k`), its +0xfc
+/// word (bit 1) and `009b4440`'s answer (+0x44, bit 2).
+fn listed_reference(e: &mut Engine, k: u32) -> u32 {
+    let r = object(e);
+    let geometry = leaf_object(e, false);
+    e.mem.set_u32(geometry + 0x5c, k & 1);
+    e.mem.set_u32(r + 0x40, geometry);
+    e.mem.set_u32(r + 0xfc, (k >> 1) & 1);
+    e.mem.set_u32(r + 0x44, (k >> 2) & 1);
+    r
+}
+
+/// The shadow scene node for the sorted accumulation, from `shape`: its fixed children (0, 1, 4, 5,
+/// 6), the group at 2 with three children, the group at 3 the exterior or interior spread walks, and
+/// children 7 to 9; the portal graph's owner with its lists of holders and references; the byte
+/// +0x1dc from `byte_1dc`.
+fn sorted_scene_node(e: &mut Engine, shape: u32, byte_1dc: bool) -> u32 {
+    let culled = [0, 0b0101, 0b1010, 0b0110][(shape % 4) as usize];
+    let missing = [0, 0b1000, 0b0001, 0][(shape % 4) as usize];
+    let fixed = leaves(e, 7, culled, missing);
+    let g2_children = leaves(e, 3, culled >> 1, missing >> 1);
+    let g2 = node_object(e, &g2_children, shape == 3);
+    // The exterior's walk: an outer node whose seventh item is a node (its children from the second).
+    let mut items = leaves(e, 6, culled, missing);
+    let inner_children = leaves(e, 3, culled >> 2, 0);
+    items.push(node_object(e, &inner_children, false));
+    let middle = node_object(e, &items, false);
+    let other_leaf = leaf_object(e, false);
+    // The interior's walk: node 2's children from 1 to 6 are nodes with children; node 7 too.
+    let mut rooms = vec![leaf_object(e, false)];
+    for i in 1..8u32 {
+        let children = leaves(e, 3, culled >> (i % 3), missing >> (i % 2));
+        rooms.push(node_object(e, &children, i == 5 && shape == 2));
+    }
+    let n2 = node_object(e, &rooms, false);
+    let first = leaf_object(e, culled & 1 != 0);
+    let second = leaf_object(e, false);
+    let g3 = node_object(e, &[first, second, n2, middle, other_leaf], false);
+    let tail = leaves(e, 3, culled >> 1, missing >> 2);
+    let children = [
+        fixed[0], fixed[1], g2, g3, fixed[4], fixed[5], fixed[6], tail[0], tail[1], tail[2],
+    ];
+    let node = node_object(e, &children, false);
+    e.mem.set_u8(node + 0x1dc, u8::from(byte_1dc));
+    // The portal graph's owner: holders (each with members) at +0x30, references at `007d6bb0`'s
+    // answer (+0x50).
+    let owner = object(e);
+    let mut holders = Vec::new();
+    for h in 0..3u32 {
+        let holder = object(e);
+        let refs: Vec<u32> = (0..3).map(|i| listed_reference(e, i + h + shape)).collect();
+        let members = item_list(e, &refs);
+        let members_holder = e.mem.alloc(0x60);
+        e.mem.set_u32(members_holder, e.mem.u32(members));
+        e.mem.set_u32(members_holder + 0x4c, u32::from(h == 1));
+        e.mem.set_u32(holder + 0x48, members_holder);
+        holders.push(if h == 2 && shape == 1 { 0 } else { holder });
+    }
+    let list = item_list(e, &holders);
+    e.mem.set_u32(owner + 0x30, e.mem.u32(list));
+    let refs: Vec<u32> = (0..4).map(|i| listed_reference(e, 7 - i)).collect();
+    let list = item_list(e, &refs);
+    e.mem.set_u32(owner + 0x50, list);
+    // No portal graph only where the exe never asks its references (`007d6bb0` on a null owner).
+    let graph_owner = if shape == 3 && !byte_1dc { 0 } else { owner };
+    e.mem.set_u32(node + 0x1e0, graph_owner);
+    node
+}
+
+/// The world pass's world. `k`: bit 0 the sorted accumulation, 1 an interior, 2 the scene node's byte
+/// +0x1dc, 3 the camera motion test, 4 two threads, 5 the held objects, 6 the player's node culled; the
+/// water group's level; the scene node's shape. Answers the `Main` object.
+fn pass_world(e: &mut Engine, k: u32, level: u32, shape: u32) -> u32 {
+    stand_ins(e);
+    // The portal graph getter answers the node's +0x1e0 as the exe's does.
+    e.register(0x0045_4b30, |e, a| ret(e.mem.u32(a[0] + 0x1e0)));
+    let main = object(e);
+    for at in [0x88, 0x8c, 0x90, 0x94] {
+        let v = object(e);
+        e.mem.set_u32(main + at, v);
+    }
+    let player = object(e);
+    let model = flagged(e, k & 0x40 != 0);
+    e.mem.set_u32(player + 0x1e4, model);
+    e.mem.set_u32(player + 0x674, 0x42aa_0000);
+    e.mem.set_u32(PLAYER, player);
+    // The camera root, its child (the camera: position +0x8c, rotation from +0x68) and the target.
+    let root = object(e);
+    let camera = object(e);
+    words_at(e, camera + 0x68, &[ONE, 0, 0, 0, ONE, 0, 0, 0, ONE]);
+    words_at(e, camera + 0x8c, &[TWO, HALF, 0xc120_0000]);
+    e.mem.set_u32(root + 0xac, camera);
+    let target = object(e);
+    e.mem.set_u32(root + 0xb4, target);
+    e.mem.set_u32(CAMERA_ROOT, root);
+    let v = object(e);
+    e.mem.set_u32(0x011f_91ac, v);
+    let group = e.mem.alloc(0x80);
+    e.mem.set_u32(
+        group + 0x70,
+        [0, ONE, NAN, 0xbf80_0000][(level % 4) as usize],
+    );
+    set_logged(e, 0x49, group);
+    e.mem.set_u8(0x011f_94b4, (k & 1) as u8);
+    e.mem.set_u8(0x011f_94a9, ((k >> 3) & 1) as u8);
+    e.mem.set_u32(0x011c_3ea4 + 4, 1 + ((k >> 4) & 1));
+    // The camera's last position and direction, and the motion limit.
+    words_at(e, 0x0120_03e0, &[ONE, ONE, 0xc120_0000]);
+    words_at(e, 0x0120_03d4, &[ONE, 0, HALF]);
+    e.mem.set_u64(0x0103_1148, 0.01f64.to_bits());
+    for slot in [0x011c_7840u32, 0x011c_7810, 0x011c_781c] {
+        let v = if k & 0x20 != 0 { object(e) } else { 0 };
+        e.mem.set_u32(slot, v);
+    }
+    let node = sorted_scene_node(e, shape, k & 4 != 0);
+    e.mem.set_u32(SCENE_NODE_TABLE, node);
+    // The world: interior from bit 1, its current cell (`00457070`: +0x54) and that cell's portal
+    // graph (`009d9f20`: +0x58) with two always-rendered objects, one missing.
+    let world = object(e);
+    e.mem.set_u32(world + 0x34, (k >> 1) & 1);
+    let cell = object(e);
+    let graph = e.mem.alloc(0x60);
+    let always = e.mem.alloc(8);
+    let v = leaf_object(e, false);
+    words_at(e, always, &[v, 0]);
+    e.mem.set_u32(graph + 0x40, always);
+    e.mem.set_u16(graph + 0x48, 2);
+    e.mem
+        .set_u32(cell + 0x58, if shape == 2 { 0 } else { graph });
+    e.mem.set_u32(world + 0x54, cell);
+    e.mem.set_u32(WORLD, world);
+    main
+}
+
+#[test]
+fn setup_world_pass() {
+    // The sun's object; `skip_pass`; the overlay; the pass's switches; the water level; the shape.
+    Diff::new(entry!(
+        0x0087_3200,
+        pass::world_pass(Ptr<_>, u32, u32, u8, u8)
+    ))
+    .common()
+    .ignore_calls(&[0x0045_4b30])
+    .inputs(&[
+        Input::Flag,
+        Input::Of(&[0, 1, 2]),
+        Input::Flag,
+        Input::Of(&[0, 1, 3, 5, 7, 8, 0x10, 0x20, 0x40, 0x7f, 0x2d, 0x13]),
+        Input::Of(&[0, 1, 2, 3]),
+        Input::Of(&[0, 1, 2, 3]),
+    ])
+    .max_cases(900)
+    .setup(|e, case| {
+        let main = pass_world(e, case.word(3), case.word(4), case.word(5));
+        let object = if case.word(0) != 0 { object(e) } else { 0 };
+        vec![main, object, 0x5a5a, case.word(1), case.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// A float as play has a camera's: its magnitude in 2^-7 to 2^4 (sign and mantissa kept), a NaN the quiet
+/// NaN, zeros and infinities as they come: no quotient leaves the normal range, where the main
+/// thread's 24-bit x87 division is a float division.
+fn sane(bits: u32) -> u32 {
+    let exponent = (bits >> 23) & 0xff;
+    if exponent == 0xff && bits & 0x007f_ffff != 0 {
+        return NAN;
+    }
+    if exponent == 0xff || bits & 0x7fff_ffff == 0 {
+        return bits;
+    }
+    (bits & 0x807f_ffff) | ((120 + exponent % 12) << 23)
+}
+
+#[test]
+fn setup_camera_motion() {
+    // No camera, or one at the swept position and rotation, against last values with zeros.
+    let inputs = [
+        Input::Flag,
+        Input::Of(&[0, 1, 2]),
+        Input::F32Swept(TWO),
+        Input::F32Swept(HALF),
+        Input::F32Swept(ONE),
+        Input::F32Swept(TENTH),
+        Input::F32Swept(0xc120_0000),
+    ];
+    Diff::new(entry!(0x0087_44a0, pass::camera_motion(u32)))
+        .common()
+        .float_sweep(64)
+        .allow_nan_payloads()
+        .inputs(&inputs)
+        .setup(|e, case| {
+            stand_ins(e);
+            words_at(e, 0x011a_9490, &[HALF, ONE, TWO]);
+            let last = [[ONE, ONE, ONE], [TWO, 0, HALF], [TENTH, 0xbf80_0000, NAN]];
+            words_at(e, 0x0120_03e0, &last[case.word(1) as usize]);
+            words_at(e, 0x0120_03d4, &last[(case.word(1) as usize + 1) % 3]);
+            e.mem.set_u64(0x0103_1148, 0.01f64.to_bits());
+            e.mem.set_u8(0x0120_03cc, 7);
+            if case.word(0) == 0 {
+                return vec![0];
+            }
+            let camera = object(e);
+            let f: Vec<u32> = (2..7).map(|i| sane(case.f32(i).to_bits())).collect();
+            words_at(
+                e,
+                camera + 0x68,
+                &[f[3], f[0], f[1], f[4], ONE, 0, f[2], 0, ONE],
+            );
+            words_at(e, camera + 0x8c, &[f[0], f[1], f[2]]);
+            vec![camera]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn setup_pass_getters() {
+    let words = [Input::Of(&[0, 1, 0x80, 0xff, 0x1234_5678])];
+    let at = |n: usize| {
+        move |e: &mut Engine, case: &Case| {
+            stand_ins(e);
+            let o = object(e);
+            for off in [0xc0, 0xfc, 0x1dc] {
+                e.mem.set_u32(o + off, case.word(0).rotate_left(off));
+            }
+            let mut v = vec![o, case.word(0)];
+            v.truncate(n);
+            v
+        }
+    };
+    Diff::new(entry!(0x0087_4460, pass::set_operations(Ptr<_>, u32)))
+        .common()
+        .inputs(&words)
+        .setup(at(2))
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0087_4480, pass::word_fc(Ptr<_>) -> u32))
+        .common()
+        .inputs(&words)
+        .setup(at(1))
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0087_4650, pass::byte_1dc(Ptr<_>) -> u8))
+        .common()
+        .inputs(&words)
+        .setup(at(1))
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x0087_4670,
+        pass::compound_frustum(Ptr<_>) -> Ptr<_>
+    ))
+    .common()
+    .inputs(&words)
+    .setup(at(1))
+    .run()
+    .assert_same();
+    // The held objects: none or one, for each of the three globals; the word to clear.
+    let held = |e: &mut Engine, case: &Case| {
+        stand_ins(e);
+        for (i, slot) in [0x011c_7840u32, 0x011c_7810, 0x011c_781c, 0x011f_f0f0]
+            .into_iter()
+            .enumerate()
+        {
+            let v = if (case.word(0) >> i) & 1 != 0 {
+                object(e)
+            } else {
+                0
+            };
+            e.mem.set_u32(slot, v);
+        }
+        set_logged(e, 0x55, case.word(0) >> 4);
+        Vec::new()
+    };
+    let patterns = [Input::Of(&[0, 1, 2, 4, 7, 8, 0xf, 0x12, 0x1f])];
+    Diff::new(entry!(0x0087_4690, pass::held_7840() -> u32))
+        .common()
+        .inputs(&patterns)
+        .setup(held)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0087_46a0, pass::held_7810() -> u32))
+        .common()
+        .inputs(&patterns)
+        .setup(held)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0087_46b0, pass::held_781c() -> u32))
+        .common()
+        .inputs(&patterns)
+        .setup(held)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0087_46c0, pass::clear_f0f0()))
+        .common()
+        .inputs(&patterns)
+        .setup(held)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0087_1260, pass::held_7810_set() -> bool))
+        .common()
+        .inputs(&patterns)
+        .setup(held)
+        .run()
+        .assert_same();
+    // The water group's level against the double zero (NaN, zeros of both signs, denormals).
+    Diff::new(entry!(0x0087_1220, pass::group_active(Ptr<_>) -> bool))
+        .common()
+        .inputs(&[Input::F32])
+        .setup(|e, case| {
+            stand_ins(e);
+            let group = e.mem.alloc(0x80);
+            e.mem.set_u32(group + 0x70, case.f32(0).to_bits());
+            vec![group]
+        })
+        .run()
+        .assert_same();
+    // The pass bytes.
+    let bytes = [Input::Of(&[0, 1, 0xff]), Input::Of(&[0, 1, 0x80])];
+    let none = |e: &mut Engine, case: &Case| {
+        stand_ins(e);
+        vec![case.word(0), case.word(1)]
+    };
+    Diff::new(entry!(0x0087_2dd0, pass::set_fc3_fc4(u8, u8)))
+        .common()
+        .inputs(&bytes)
+        .setup(none)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0087_2df0, pass::set_fc5(u8)))
+        .common()
+        .inputs(&bytes)
+        .setup(none)
+        .run()
+        .assert_same();
+}
+
+/// The smaller passes' world: the `Main` object with its accumulators, the player (aiming from bit 0
+/// of `k`, its node culled from bit 1, its fields of view), the camera root with its child (slot +0x48
+/// answering a made object from bit 2) and target, the image-space manager and decal object, the
+/// interface object (its pointer test from bit 3, its own pointer from bit 4, its byte +0x118 from bit
+/// 5), the offscreen target (bit 6), `004e9510`'s answer (bit 7), the interface mode (4 from bit 8).
+fn overlay_world(e: &mut Engine, k: u32) -> u32 {
+    stand_ins(e);
+    let main = object(e);
+    for at in [0x88, 0x8c, 0x90, 0x94] {
+        let v = object(e);
+        e.mem.set_u32(main + at, v);
+    }
+    let player = object(e);
+    let model = flagged(e, k & 2 != 0);
+    e.mem.set_u32(player + 0x1e4, model);
+    e.mem.set_u32(player + 0x674, 0x42aa_0000);
+    e.mem.set_u32(PLAYER, player);
+    set_logged(e, 0x63, k & 1);
+    set_logged(e, 0x2b, 0x4282_0000);
+    let root = object(e);
+    let child = object(e);
+    let made = if k & 4 != 0 { object(e) } else { 0 };
+    answer(e, child, 0x48, made);
+    e.mem.set_u32(root + 0xac, child);
+    let v = object(e);
+    e.mem.set_u32(root + 0xb4, v);
+    e.mem.set_u32(CAMERA_ROOT, root);
+    for slot in [0x011f_91ac, 0x011f_9508] {
+        let v = object(e);
+        e.mem.set_u32(slot, v);
+    }
+    let v = object(e);
+    set_logged(e, 0x49, v);
+    set_logged(e, 0x65, 0x7e57);
+    let interface = e.mem.alloc(0x200);
+    let own = if k & 0x10 != 0 { object(e) } else { 0 };
+    e.mem.set_u32(interface, own);
+    e.mem.set_u8(interface + 0x118, ((k >> 5) & 1) as u8);
+    set_logged(e, 0x44, interface);
+    set_logged(e, 0x45, (k >> 3) & 1);
+    let target = if k & 0x40 != 0 { object(e) } else { 0 };
+    e.mem.set_u32(0x011d_eb38, target);
+    let v = object(e);
+    set_logged(e, 0x1b, v);
+    set_logged(e, 0x62, (k >> 7) & 1);
+    e.mem
+        .set_u32(0x011f_2250 + 8, if k & 0x100 != 0 { 4 } else { 3 });
+    let first = if k & 0x10 != 0 { object(e) } else { 0 };
+    e.mem.set_u32(0x011c_7840, first);
+    e.mem.set_u8(0x011a_9604, 0x5c);
+    main
+}
+
+#[test]
+fn setup_overlay_passes() {
+    let inputs = [
+        Input::Of(&[
+            0, 1, 2, 3, 4, 7, 8, 0x18, 0x28, 0x48, 0x68, 0x78, 0x58, 0x80, 0x100, 0x105, 0x1ff,
+            0xe9,
+        ]),
+        Input::Of(&[0, 0x1234, 5]),
+    ];
+    let main_and = |n: usize| {
+        move |e: &mut Engine, case: &Case| {
+            let main = overlay_world(e, case.word(0));
+            let mut v = vec![main, 0x0040_1230, case.word(1), 3];
+            v.truncate(n);
+            v
+        }
+    };
+    Diff::new(entry!(0x0087_46d0, overlay::first_person_node(Ptr<_>, u32)))
+        .common()
+        .inputs(&inputs)
+        .setup(main_and(2))
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x0087_4920,
+        overlay::refraction_normals(Ptr<_>, u32, u32)
+    ))
+    .common()
+    .inputs(&inputs)
+    .setup(main_and(3))
+    .run()
+    .assert_same();
+    Diff::new(entry!(0x0087_49b0, overlay::overlay_target(Ptr<_>) -> u8))
+        .common()
+        .inputs(&inputs)
+        .setup(main_and(1))
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0087_4ac0, overlay::overlay_draws(Ptr<_>, u32)))
+        .common()
+        .inputs(&inputs)
+        .setup(main_and(2))
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x0087_4b50,
+        overlay::texture_group(Ptr<_>, u32, u32, u32)
+    ))
+    .common()
+    .inputs(&inputs)
+    .setup(main_and(4))
+    .run()
+    .assert_same();
+    Diff::new(entry!(0x0087_5e40, overlay::water_pass(Ptr<_>, u32, u32)))
+        .common()
+        .inputs(&inputs)
+        .setup(main_and(3))
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x0087_5fa0,
+        overlay::water_accumulate(Ptr<_>, u32, u32)
+    ))
+    .common()
+    .inputs(&inputs)
+    .setup(main_and(3))
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0087_6830,
+        overlay::interface_target(Ptr<_>, u32, u32)
+    ))
+    .common()
+    .inputs(&inputs)
+    .setup(main_and(3))
+    .run()
+    .assert_same();
+    Diff::new(entry!(0x0087_6a20, overlay::interface_end(Ptr<_>, u32)))
+        .common()
+        .inputs(&inputs)
+        .setup(main_and(2))
+        .run()
+        .assert_same();
+    // The getters on an object with words at +0x118 and +0x674 and an image-space texture at +0x7c.
+    let getter = |e: &mut Engine, case: &Case| {
+        stand_ins(e);
+        let o = object(e);
+        e.mem.set_u32(o + 0x118, case.word(0));
+        e.mem.set_u32(o + 0x674, case.f32(1).to_bits());
+        set_logged(e, 0x65, case.word(0) ^ 0x55);
+        vec![o]
+    };
+    let getter_inputs = [Input::Of(&[0, 1, 0x100, 0xff]), Input::F32];
+    Diff::new(entry!(0x0087_48d0, overlay::borrow_texture(Ptr<_>) -> u32))
+        .common()
+        .inputs(&getter_inputs)
+        .setup(getter)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0087_4900, overlay::fov(Ptr<_>) -> f32))
+        .common()
+        .inputs(&getter_inputs)
+        .setup(getter)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0087_4aa0, overlay::byte_118(Ptr<_>) -> u8))
+        .common()
+        .inputs(&getter_inputs)
+        .setup(getter)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0087_6a00, overlay::return_texture(Ptr<_>)))
+        .common()
+        .inputs(&getter_inputs)
+        .setup(getter)
         .run()
         .assert_same();
 }

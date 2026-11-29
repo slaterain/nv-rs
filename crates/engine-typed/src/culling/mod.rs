@@ -37,6 +37,7 @@ pub mod compound;
 pub mod fade;
 pub mod layout;
 mod par;
+pub mod particles;
 #[doc(hidden)]
 pub use par::{counts_for_tests as par_counts_for_tests, set_for_tests as par_set_for_tests};
 #[doc(hidden)]
@@ -205,6 +206,18 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(
             0x00a7_e610,
             shared::billboard_on_visible(Ptr<NiNode>, Ptr<NiCullingProcess>)
+        ),
+        // A particle object's `OnVisible`, its sort by depth and the sort's quicksort; the bounds'
+        // equality the geometry's bound update asks.
+        entry!(
+            0x00a9_b2a0,
+            particles::on_visible(Ptr<NiGeometry>, Ptr<NiCullingProcess>)
+        ),
+        entry!(0x00a9_6910, particles::sort(Ptr, Ptr)),
+        entry!(0x00a9_66c0, particles::quick_sort(Ptr, i32, i32)),
+        entry!(
+            0x00a9_2660,
+            update::bound_equal(Ptr<NiBound>, Ptr<NiBound>) -> bool
         ),
     ]
 }

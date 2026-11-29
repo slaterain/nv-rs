@@ -275,7 +275,7 @@ pub fn fn_00a966c0(e: &mut Engine, this: Ptr, left: i32, right: i32) {
         }
         e.mem.set_u16(order(e, i), pivot_index);
         if left < i {
-            fn_00a966c0(e, this, left, i - 1);
+            e.call(0x00a9_66c0, &args![this, left, i - 1]);
         }
         if right <= i {
             return;
@@ -338,7 +338,7 @@ pub fn ni_particles_data_sort_particles(e: &mut Engine, this: Ptr, camera: Ptr) 
         }
     }
     let active = i32::from(e.mem.u16(base.wrapping_add(ACTIVE)));
-    fn_00a966c0(e, this, 0, active - 1);
+    e.call(0x00a9_66c0, &args![this, 0i32, active - 1]);
 }
 
 /// Sets `count` floats of the array at `array` to 1.0 (`FLD1`/`FST`).

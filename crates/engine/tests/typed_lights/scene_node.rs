@@ -2078,6 +2078,15 @@ fn removal<const TAG: u32>(e: &mut Engine, a: &[u32]) -> Ret {
     ret(0)
 }
 
+/// A removal's stand-in that hands back a counted object of count `COUNT` through the out pointer (its
+/// second word): released by the caller (deleted at count 1, only counted down at 2).
+fn handing<const TAG: u32, const COUNT: u32>(e: &mut Engine, a: &[u32]) -> Ret {
+    log(e, TAG, a[0]);
+    let removed = counted(e, 0x40, COUNT);
+    e.mem.set_u32(a[1], removed);
+    ret(0)
+}
+
 /// What the visibility walk reaches beside [`world`]: the pages of the globals it publishes, the
 /// callees above stood in (the accumulator a counted object of count `held`), the scrap heap.
 fn visible_world(e: &mut Engine, held: u32) {
@@ -2139,7 +2148,8 @@ fn scene_node_pre_on_visible() {
     // The seed's lights; light updates off or on; the switch (the plain walk, or the published
     // values with the mode byte set or clear and a saved mode or none); a fog or none; the floats;
     // the dark light in the node's portal graph (the queued removal) or another's; which lights'
-    // `NiLight`s are held elsewhere too (those are tested, not dropped).
+    // `NiLight`s are held elsewhere too (those are tested, not dropped); the script test's answer
+    // and what the removals hand back.
     Diff::new(entry!(0x00b5_e870, visible::pre_on_visible(Ptr<_>, u32)))
         .node()
         .goes_by_address(&VISIBLE_CROSS)
@@ -2151,11 +2161,19 @@ fn scene_node_pre_on_visible() {
             Input::Of(VISIBLE_FLOATS),
             Input::Flag,
             Input::Of(&[0, 1, 2, 3]),
+            Input::Of(&[1, 0, 2, 3]),
         ]))
-        .max_cases(600)
+        .max_cases(800)
         .setup(|e, case| {
             let w = node_world(e, case.word(0));
             visible_world(e, 2);
+            // The script test on a held shadow caster (0: frustum-tested); the removals handing back
+            // what they took (released: deleted at count 1, counted down at 2).
+            set_logged_answer(e, 0x54, case.word(8) & 1);
+            if case.word(8) & 2 != 0 {
+                e.register(0x00b9_fcc0, handing::<0x5b, 1>);
+                e.register(0x00b9_efa0, handing::<0x5c, 2>);
+            }
             for (i, light) in w.lights.iter().enumerate() {
                 let ni = e.mem.u32(light + 0xf8);
                 if ni != 0 && (case.word(7) >> (i % 2)) & 1 != 0 {
@@ -2198,8 +2216,8 @@ fn scene_node_pre_on_visible() {
 
 #[test]
 fn scene_node_on_visible() {
-    // The accumulator's count (0: held twice); always-rendered objects (0 to 3, a null one and
-    // flag 1 set on some); the unbound space byte; the culler's mode; the rooms (none; a null room
+    // The accumulator's count (0: held twice); always-rendered objects (0 to 3, a null one, the
+    // third one already app-culled: its flag stays); the unbound space byte; the culler's mode; the rooms (none; a null room
     // then a room with two portals and a null one; the room alone), with the graph's own portals;
     // 4 or 6 children (past index 4 culled, a null one).
     Diff::new(entry!(0x00b5_f9b0, visible::on_visible(Ptr<_>, u32)))
@@ -2239,7 +2257,7 @@ fn scene_node_on_visible() {
                 let base = block(e, 4 * always.max(1), &[]);
                 for i in 0..always {
                     let o = counted(e, 0x40, 1);
-                    e.mem.set_u32(o + 0x30, i & 1);
+                    e.mem.set_u32(o + 0x30, u32::from(i == 2));
                     e.mem.set_u32(base + 4 * i, if i == 1 { 0 } else { o });
                 }
                 e.mem.set_u32(graph + 0x40, base);
@@ -2263,7 +2281,12 @@ fn scene_node_on_visible() {
                         vec![room]
                     };
                     list(e, graph + 0x30, &rooms);
-                    list(e, graph + 0x20, &rooms);
+                    // The other rooms list: one room whose portal is shared, so the culler's mode
+                    // shows in which portals get `AddShared` and `OnVisible`.
+                    let other = counted(e, 0xc0, 1);
+                    let p3 = portal(e, 3);
+                    list(e, other + 0xb4, &[p3]);
+                    list(e, graph + 0x20, &[other]);
                     let own = portal(e, 1);
                     list(e, graph + 0x14, &[own]);
                 }

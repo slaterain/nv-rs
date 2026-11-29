@@ -16,6 +16,7 @@ use engine_core::typed::diff::{Case, Diff, Input, Value};
 use engine_core::typed::{MAIN_THREAD, OTHER_THREADS};
 use engine_typed::culling;
 use engine_typed::dispatch::{self, math, refs, scene};
+use engine_typed::particles;
 use engine_typed::scene::passes;
 
 /// Where the test's virtual functions are registered: past `.text`, one per vtable slot.
@@ -408,6 +409,7 @@ const CULLING_CALLED: &[u32] = &[
     0x00a7_fdd0,
     0x00a7_fea0,
     0x00a8_0710,
+    0x00a9_2660,
     0x00c3_87f0,
     0x00c4_7980,
 ];
@@ -2720,8 +2722,15 @@ fn scene_particles_update_downward() {
 }
 
 /// The classes a downward pass reaches by slot +0xa4: a stand-in, `NiNode`'s, a plain object's, the
-/// fade node's, the particle system's.
-const DOWNWARD_SLOTS: &[u32] = &[0, 0x00a5_dd70, 0x00a5_9f90, 0x00b4_ded0, 0x00c1_ad90];
+/// fade node's, the particle system's, the billboard node's.
+const DOWNWARD_SLOTS: &[u32] = &[
+    0,
+    0x00a5_dd70,
+    0x00a5_9f90,
+    0x00b4_ded0,
+    0x00c1_ad90,
+    0x00a7_dae0,
+];
 
 /// A downward pass stand-in (registered at [`CHANGES_AFTER`]) that gives the object a new object at
 /// +0x18 while it runs: the update's entry reads +0x18 after the pass.
@@ -2742,6 +2751,7 @@ const UPDATE_SLOTS: &[u32] = &[
     0x00a5_9f90,
     0x00b4_ded0,
     0x00c1_ad90,
+    0x00a7_dae0,
     CHANGES_AFTER,
 ];
 
@@ -2777,7 +2787,7 @@ fn scene_update() {
 }
 
 /// `NiNode`'s typed pass with children of every class the scene family takes (child `i` gets
-/// `DOWNWARD_SLOTS[(i + shift) % 5]`): each child's pass a Rust call when the family is on.
+/// `DOWNWARD_SLOTS[(i + shift) % 6]`): each child's pass a Rust call when the family is on.
 #[test]
 fn update_downward_scene_children() {
     Diff::new(entry!(
@@ -2787,7 +2797,7 @@ fn update_downward_scene_children() {
     .common(0x00a5_dd70)
     .inputs(&inputs(&[
         &PASS,
-        &[Input::Of(&[0, 1, 6]), Input::Of(&[0, 1, 2, 3, 4])],
+        &[Input::Of(&[0, 1, 6]), Input::Of(&[0, 1, 2, 3, 4, 5])],
     ]))
     .setup(|e, case| {
         stand_ins(e);
@@ -2795,7 +2805,7 @@ fn update_downward_scene_children() {
         let base = e.mem.u32(n + 0xa0);
         for i in 0..case.word(1) {
             let child = e.mem.u32(base + 4 * i);
-            let class = DOWNWARD_SLOTS[((i + case.word(5)) % 5) as usize];
+            let class = DOWNWARD_SLOTS[((i + case.word(5)) % 6) as usize];
             if child != 0 && class != 0 {
                 set_slot(e, child, 0xa4, class);
             }
@@ -3812,6 +3822,45 @@ fn scene_property_update() {
                 _ => {}
             }
             vec![property, case.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn scene_property_update_particle_controller() {
+    // A property whose first controller is the particle system's update controller (slot +0x94
+    // holds `NiPSysUpdateCtlr::Update` 00c271c0: the direct arm, the particles family on), a plain
+    // one after it; the controller's flags (bit 3 active); the time.
+    Diff::new(entry!(0x00a5_d7c0, passes::property_update(Ptr<_>, u32)))
+        .common(0x00a5_d7c0)
+        .family(&particles::PARTICLES)
+        .inputs(&[
+            Input::Of(&[0x08, 0, 0x0c, 0x0a]),
+            Input::Of(&[ONE, 0, HALF, TWO]),
+        ])
+        .setup(|e, case| {
+            pass_stand_ins(e);
+            // The key times' start values the update reads.
+            e.map(0x0101_5000, 0x1000);
+            e.map(0x010b_e000, 0x1000);
+            e.mem.set_u32(0x0101_5f5c, HALF);
+            e.mem.set_u32(0x010b_e6a8, TWO);
+            // The target (its controller list empty: no emitter controller).
+            let target = object(e, 0x100);
+            let c = object(e, 0x40);
+            set_slot(e, c, 0x94, 0x00c2_71c0);
+            e.mem.set_u16(c + 8, case.word(0) as u16);
+            e.mem.set_u32(c + 0xc, ONE);
+            e.mem.set_u32(c + 0x20, ONE);
+            e.mem.set_u32(c + 0x28, THIRD);
+            e.mem.set_u32(c + 0x2c, target);
+            let plain = object(e, 0x40);
+            e.mem.set_u32(c + 0x30, plain);
+            let property = object(e, 0x40);
+            e.mem.set_u32(property + 0xc, c);
+            let time = block(e, 8, &[case.word(1), 0]);
+            vec![property, time]
         })
         .run()
         .assert_same();
