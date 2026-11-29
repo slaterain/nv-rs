@@ -1801,8 +1801,8 @@ pub fn path_manager_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -
 /// Returns a node to its free list and then releases the supplied list lock.
 pub fn fn_006ecb10(e: &mut Engine, this: Ptr, node: Ptr) {
     let item = e.mem.u32(node.addr());
-    fn_006ecce0(e, Ptr::<()>::new(item));
-    fn_006ecc70(e, this, node);
+    e.call(0x006e_cce0, &args![Ptr::<()>::new(item)]);
+    e.call(0x006e_cc70, &args![this, node]);
 }
 
 // Translated from 006ecb40 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2015,7 +2015,7 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{cell::Cell, rc::Rc};
+    use std::{cell::Cell, cell::RefCell, rc::Rc};
 
     fn result(value: u32) -> Ret {
         Ret {
@@ -2978,7 +2978,6 @@ mod remaining_tests {
 #[cfg(test)]
 mod continuation_tests {
     use super::*;
-    use std::{cell::RefCell, rc::Rc};
     const OBJECT: u32 = 0x20000;
     const OWNER: u32 = 0x22000;
     fn result(eax: u32) -> Ret {

@@ -1055,6 +1055,22 @@ fn funcs() -> Vec<(u32, AbiFn)> {
             raycast::construct(Ptr<PathingSearchRayCast>) -> Ptr<PathingSearchRayCast>
         ),
 
+        entry!(0x006e_cce0, manager_lists::tls_data_init(Ptr)),
+        entry!(0x006e_cc70, manager_lists::free_list_prepend(Ptr<manager_lists::FreeList>, Ptr)),
+        entry!(
+            0x006e_cc40,
+            manager_lists::free_list_new(Ptr<manager_lists::FreeList>) -> Ptr<manager_lists::FreeList>
+        ),
+        entry!(
+            0x006e_cc20,
+            manager_lists::node_base_new(Ptr<manager_lists::NodeBase>) -> Ptr<manager_lists::NodeBase>
+        ),
+        entry!(
+            0x006e_cc00,
+            manager_lists::item_base_new(Ptr<manager_lists::ItemBase>) -> Ptr<manager_lists::ItemBase>
+        ),
+        // ---- batch 21: leftovers ----
+        entry!(0x006e_6da0, placement_new::placement_new(u32, u32) -> u32),
         entry!(0x006f_5370, virtual_node::distant_block_dtor(Ptr)),
         entry!(0x006f_5160, virtual_node::distant_block_new(Ptr, Ptr, u32, i16, i16, u8) -> Ptr),
         entry!(0x006f_5100, virtual_node::load_game(Ptr<layout::VirtualPathingNode>, Ptr)),
