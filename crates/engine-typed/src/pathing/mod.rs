@@ -38,6 +38,9 @@ use layout::{
     SimpleArray, SortNode, Sphere,
     NavMeshInfo, NavMeshTriangle, PathingLocation, PathingRequestCover, Point2, SearchLocation,
     SimpleArray, SortNode, Sphere,
+    AStarQueue, AStarSearch, Arc, Counter, CutterEdge, EdgeLocation, EdgePair, MeshEdge, NavMesh,
+    NavMeshGrid, NavMeshInfo, NavMeshTriangle, PathingLocation, Point2, SearchLocation,
+    SimpleArray, SortNode, Sphere,
 };
 
 pub mod avoid_node;
@@ -170,6 +173,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006a_1440, navmesh::entry_12(Ptr<SimpleArray>, u32) -> u32),
         entry!(0x006a_7af0, navmesh::entry_12_of(Ptr<SimpleArray>, u32) -> u32),
         entry!(0x0069_1140, navmesh::has_flags(Ptr<NavMeshTriangle>, u32) -> bool),
+        entry!(0x006b_cfe0, navmesh::add_edge_triangle(Ptr<CutterEdge>, u16, u16)),
         entry!(0x0068_f1d0, navmesh::edge_flag(Ptr<NavMeshTriangle>, u32) -> bool),
         entry!(0x0069_3b70, navmesh::flag_40(Ptr<NavMeshTriangle>) -> bool),
         entry!(0x0069_3b90, navmesh::flag_10(Ptr<NavMeshTriangle>) -> bool),
