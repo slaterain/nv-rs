@@ -294,7 +294,8 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
         _ => e.mem.alloc(0x40),
     };
     e.mem.set_u32(actor + 0x40, cell);
-    let owner_vt = e.mem.u32(object(e, 4));
+    let owner = object(e, 4);
+    let owner_vt = e.mem.u32(owner);
     e.mem.set_u32(actor + 0xa4, owner_vt);
     answer(e, actor + 0xa4, 0, r.pick(&[0, 7, 0xffff_fff9]));
     let mover = match r.pick(&[0, 1, 1]) {
