@@ -9648,19 +9648,22 @@ fn obstacle_data_block(e: &mut Engine, index: u32, active: u8) -> u32 {
     o
 }
 
-/// A prepared `ReferenceObstacleArray` of two obstacles in the map cell.
+/// A prepared `ReferenceObstacleArray` of two obstacles in the map cell. Its `Obstacles` is the
+/// `BSSimpleArray<NiPointer<ObstacleData>>` embedded at +0x0c (vtable, data, size, capacity), each
+/// element the obstacle itself, as both versions read it, so the per-obstacle loops run.
 fn prepared_obstacle_array(e: &mut Engine, active0: u8, active1: u8) -> u32 {
     let data = e.mem.alloc(8);
     for i in 0..2 {
-        let slot = e.mem.alloc(4);
         let active = if i == 0 { active0 } else { active1 };
         let o = obstacle_data_block(e, i, active);
-        e.mem.set_u32(slot, o);
-        e.mem.set_u32(data + 4 * i, slot);
+        e.mem.set_u32(data + 4 * i, o);
     }
-    let obstacles = array(e, data, 2, 2);
     let parr = e.mem.alloc(0x1c);
-    e.mem.set_u32(parr + 0x0c, obstacles);
+    let vt = vtable(e);
+    e.mem.set_u32(parr + 0x0c, vt);
+    e.mem.set_u32(parr + 0x10, data);
+    e.mem.set_u32(parr + 0x14, 2);
+    e.mem.set_u32(parr + 0x18, 2);
     e.mem.set_u32(parr + 8, 0x44);
     e.mem.set_u32(OM_CELL_PREPARED, parr);
     parr
