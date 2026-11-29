@@ -1942,13 +1942,14 @@ pub fn fn_006d1600(e: &mut Engine) -> f32 {
 }
 
 // Translated from 006d1620 (decompiled, FalloutNV.exe 1.4.0.525)
-/// A random angle in `[-pi, pi)`: a random unsigned number times the scale
-/// at `0101e5a0`, minus `pi` (`0101ff40`), as a `float`.
+/// A random angle in `[-pi, pi)`: a random unsigned number (`FILD`) times the
+/// scale at `0101e5a0` (`FMUL`), minus `pi` (`0101ff40`, `FSUB`), as a `float`;
+/// each step rounded to the thread's x87 precision.
 pub fn fn_006d1620(e: &mut Engine, this: Ptr) -> f32 {
     let random = e.call(RANDOM_UNSIGNED, &args![this]).u32();
     let scale = e.global::<f64>(RANDOM_ANGLE_SCALE);
     let pi = e.global::<f64>(PI_AS_FLOAT);
-    (random as f64 * scale - pi) as f32
+    x87_sub(x87_mul(random as f64, scale), pi) as f32
 }
 
 // Translated from 006d1660 (decompiled, FalloutNV.exe 1.4.0.525)

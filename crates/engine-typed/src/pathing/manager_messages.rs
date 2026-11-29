@@ -1,4 +1,4 @@
-//! The path manager's small message and flag helpers: the pause-event reset, the cancellation
+//! The path manager's small message and flag helpers: the task read lock's release, the cancellation
 //! flag, the task-queue enqueue, the named message constructor, the task stop, and the owned
 //! implementation's forwarders.
 
@@ -6,21 +6,23 @@ use engine_core::ptr::Ptr;
 use engine_core::{args, Engine};
 
 /// Callees.
-const EVENT_RESET: u32 = 0x00aa_62c0;
+const READ_UNLOCK: u32 = 0x00aa_62c0;
 const MESSAGE_CTOR: u32 = 0x0045_d260;
 const TASK_STOP: u32 = 0x006e_b890;
 
-/// The impl's pause-event offset.
-const PAUSE_EVENT: u32 = 0x0c2c;
+/// The impl's reader/writer lock offset (the path tasks' read side).
+const TASK_READ_LOCK: u32 = 0x0c2c;
 /// The impl's task queue offset.
 const TASK_QUEUE: u32 = 0x0c10;
 /// The impl's cancel-paths flag offset.
 const CANCEL_PATHS: u32 = 0x0c34;
 
 // Typed from 006eb7b0
-/// Resets the pause event (`00aa62c0` on the event at +0x0c2c).
-pub fn reset_pause_event(e: &mut Engine, this: Ptr) {
-    e.call(EVENT_RESET, &args![this.addr() + PAUSE_EVENT]);
+/// Releases a read hold on the reader/writer lock at +0x0c2c (`00aa62c0`, an
+/// `InterlockedDecrement` of the reader count): the pair of each [`super::manager_state::try_read_lock`]
+/// that succeeded.
+pub fn read_unlock(e: &mut Engine, this: Ptr) {
+    e.call(READ_UNLOCK, &args![this.addr() + TASK_READ_LOCK]);
 }
 
 // Typed from 006eb7d0

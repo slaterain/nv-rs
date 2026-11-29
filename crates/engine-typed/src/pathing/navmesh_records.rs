@@ -3,7 +3,7 @@
 //! [`super::triangle`]'s), and the extra edge info removal with its triangle repairs.
 
 use super::layout::NavMesh;
-use super::{navmesh, FAMILY};
+use super::{navmesh, search, triangle, FAMILY};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
@@ -12,10 +12,6 @@ use engine_core::{args, typed_call, Engine};
 const GET_PARENT_CELL: u32 = 0x0059_bb30;
 const ARRAY_ADD_16: u32 = 0x0069_1b60;
 const EXTRA_INFO_ADD: u32 = 0x0069_1c10;
-const ARRAY_REMOVE_12: u32 = 0x0069_1c90;
-const HAS_EXTRA_INFO: u32 = 0x0069_0e10;
-const CLEAR_EXTRA: u32 = 0x0069_0790;
-const SET_EXTRA: u32 = 0x0069_0e30;
 
 /// The `TESChildCell` base's offset inside the `NavMesh`.
 const CHILD_CELL_BASE: u32 = 0x18;
@@ -32,11 +28,12 @@ pub fn get_save_parent_cell(e: &mut Engine, this: Ptr) -> u32 {
 
 // Typed from 00690860
 /// `NavMeshInfo` method (`thiscall(info, result)`): assigns the info's `pNavMesh` (+0x54) to the
-/// `NiPointer<NavMesh>` at `result` ([`navmesh::hold`]); returns whether `pNavMesh` is non-null.
+/// `NiPointer<NavMesh>` at `result` ([`navmesh::hold`]); returns whether `pNavMesh` is non-null,
+/// read again after the assignment as the exe does (releasing the last reference can clear it).
 pub fn info_get_mesh(e: &mut Engine, this: Ptr, result: Ptr) -> bool {
     let mesh = e.mem.u32(this.addr() + INFO_NAV_MESH);
     typed_call!(FAMILY, 0x0069_0890, navmesh::hold(e, result, mesh));
-    mesh != 0
+    e.mem.u32(this.addr() + INFO_NAV_MESH) != 0
 }
 
 // Typed from 00691000
@@ -62,13 +59,17 @@ pub fn append_edge_info(e: &mut Engine, this: Ptr<NavMesh>, info: Ptr) -> u32 {
 /// element now points at `index` (`00690e30`).
 pub fn delete_extra_edge_info(e: &mut Engine, this: Ptr<NavMesh>, index: u16) {
     let infos = this.at(NavMesh::edge_infos);
-    e.call(ARRAY_REMOVE_12, &args![infos, index, 1u32]);
+    typed_call!(
+        FAMILY,
+        0x0069_1c90,
+        search::remove_entries_12(e, infos, u32::from(index), 1u32)
+    );
     let triangles = this.at(NavMesh::triangles);
     let count: u32 = typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, triangles));
     let mut t = 0u32;
     while t < count {
         let tri: Ptr<_> = typed_call!(FAMILY, 0x0055_8dd0, navmesh::triangle_at(e, triangles, t));
-        if e.call(HAS_EXTRA_INFO, &args![tri]).bool() {
+        if typed_call!(FAMILY, 0x0069_0e10, triangle::has_edge_info(e, tri)) {
             let mut edge = 0u32;
             while edge < 3 {
                 let tri: Ptr<_> =
@@ -82,7 +83,7 @@ pub fn delete_extra_edge_info(e: &mut Engine, this: Ptr<NavMesh>, index: u16) {
                     if slot == index {
                         let tri: Ptr<_> =
                             typed_call!(FAMILY, 0x0055_8dd0, navmesh::triangle_at(e, triangles, t));
-                        e.call(CLEAR_EXTRA, &args![tri, edge]);
+                        typed_call!(FAMILY, 0x0069_0790, triangle::clear_edge_info(e, tri, edge));
                     } else {
                         let _: Ptr<_> =
                             typed_call!(FAMILY, 0x0055_8dd0, navmesh::triangle_at(e, triangles, t));
@@ -94,7 +95,11 @@ pub fn delete_extra_edge_info(e: &mut Engine, this: Ptr<NavMesh>, index: u16) {
                                 0x0055_8dd0,
                                 navmesh::triangle_at(e, triangles, t)
                             );
-                            e.call(SET_EXTRA, &args![tri, edge, index]);
+                            typed_call!(
+                                FAMILY,
+                                0x0069_0e30,
+                                triangle::set_edge_info(e, tri, edge, index)
+                            );
                         }
                     }
                 }

@@ -2,19 +2,17 @@
 
 use super::layout::PathingAvoidNode;
 use super::point::{length_squared, subtract};
-use super::{double_global, float_global, FAMILY};
+use super::{double_global, float_global, pov_search, FAMILY};
 use crate::culling::layout::NiPoint3;
 use crate::native::{float_precision, round_to_24_bits, to_float};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
-use engine_core::{args, typed_call, Engine};
+use engine_core::{typed_call, Engine};
 
 /// `FLT_MAX` (`float`), at `0106ccd0`.
 const FLOAT_MAX: u32 = 0x0106_ccd0;
 /// `0.0` (`double`), at `01012060`.
 const ZERO: u32 = 0x0101_2060;
-/// `006a1400`: the array's element `index` (`thiscall`, one word).
-const ARRAY_AT: u32 = 0x006a_1400;
 
 // Typed from 006dc780
 /// No map name: the avoid node's cost at `point`: with the radius (`+0x18`) squared as `r2` and the
@@ -90,7 +88,12 @@ pub fn array_cost_for_point(e: &mut Engine, array: Ptr, point: Ptr) -> f32 {
     let count = typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, array));
     let mut sum = 0.0;
     for index in 0..count {
-        let node = e.call(ARRAY_AT, &args![array, index]).ptr();
+        let node: u32 = typed_call!(
+            FAMILY,
+            0x006a_1400,
+            pov_search::element_24_forward(e, array, index)
+        );
+        let node = Ptr::new(node);
         let cost = typed_call!(FAMILY, 0x006d_c780, cost_for_point(e, node, point));
         sum = cost + sum;
     }

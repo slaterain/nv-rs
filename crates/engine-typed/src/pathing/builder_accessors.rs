@@ -2,14 +2,15 @@
 //! fields, the virtual node's flag bit, the request's lenient byte, and the ray-cast path's
 //! constructor, destructor and ray-cast request destructor.
 
+use super::{search, FAMILY};
+use engine_core::ptr::Ptr;
 use engine_core::x87::x87_quiet_bits;
-use engine_core::Engine;
+use engine_core::{typed_call, Engine};
 
 /// Callees.
 const EDGE_ARRAY_DESTRUCT: u32 = 0x006c_f230;
 const LOCATION_DESTRUCT: u32 = 0x004f_f7e0;
 const LOCATION_ARRAY_CTOR: u32 = 0x006c_f180;
-const LOCATION_ARRAY_DESTRUCT: u32 = 0x006a_bfc0;
 
 // Typed from 006c9fa0
 /// Stores `value` in the solution's `bIncompletePath` byte (+0x40).
@@ -61,5 +62,9 @@ pub fn ray_cast_path_new(e: &mut Engine, this: u32) -> u32 {
 // Typed from 006cb4a0
 /// Destroys the location array at +8 (`006abfc0`).
 pub fn ray_cast_path_drop(e: &mut Engine, this: u32) {
-    e.call(LOCATION_ARRAY_DESTRUCT, &[this + 8]);
+    typed_call!(
+        FAMILY,
+        0x006a_bfc0,
+        search::location_array_drop(e, Ptr::new(this + 8))
+    );
 }

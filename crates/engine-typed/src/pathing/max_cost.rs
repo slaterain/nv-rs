@@ -1,5 +1,5 @@
-//! The max-cost navmesh search (`NavMeshSearchMaxCost`): its constructor body, the destructors of
-//! its node arrays and of itself, and its goal test and best-node getter.
+//! The max-cost navmesh search (`NavMeshSearchMaxCost`): its destructor body, the destructors of
+//! its node arrays, its scalar deleting destructor, and its goal test and best-node getter.
 
 use super::{search, FAMILY};
 use engine_core::ptr::Ptr;
@@ -15,7 +15,7 @@ const SIMPLE_ARRAY_VTABLE: u32 = 0x0106_b8a0;
 const SCRAP_ARRAY_VTABLE: u32 = 0x0106_b88c;
 
 /// Callees.
-const BASE_CTOR: u32 = 0x006a_6b00;
+const BASE_DTOR: u32 = 0x006a_6b00;
 const ARRAY_RELEASE: u32 = 0x0084_54f0;
 const OPERATOR_DELETE: u32 = 0x0040_1030;
 
@@ -25,11 +25,11 @@ const HAS_GOAL_NODE: u32 = 0x20a8;
 const BEST_NODE_SO_FAR: u32 = 0x2048;
 
 // Typed from 006ab480
-/// `NavMeshSearchMaxCost`'s constructor body (by the vtable it stores): the class's vtable at `+0`
-/// of `this`, then the `NavMeshSearch` base constructor (`006a6b00`).
-pub fn ctor_body(e: &mut Engine, this: Ptr) {
+/// `NavMeshSearchMaxCost`'s destructor body: the class's vtable at `+0` of `this`, then the
+/// `NavMeshSearch` destructor (`006a6b00`, which stores that class's vtable `0106b63c`).
+pub fn dtor_body(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(this.addr(), MAX_COST_VTABLE);
-    e.call(BASE_CTOR, &args![this]);
+    e.call(BASE_DTOR, &args![this]);
 }
 
 // Typed from 006abc30
@@ -54,7 +54,7 @@ pub fn scrap_array_dtor(e: &mut Engine, this: Ptr) {
 /// `NavMeshSearchMaxCost::scalar deleting destructor` (Xbox PDB): the destructor body (`006ab480`),
 /// then `operator delete` when bit 0 of `flags` is set. Answers `this`.
 pub fn scalar_deleting_dtor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    typed_call!(FAMILY, 0x006a_b480, ctor_body(e, this));
+    typed_call!(FAMILY, 0x006a_b480, dtor_body(e, this));
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }

@@ -1,4 +1,4 @@
-//! The path manager's task-data scalar delete (`006e9c90`); its pause-event accessors and message
+//! The path manager's task-data scalar delete (`006e9c90`); its task read lock accessors and message
 //! helpers are in [`super::manager_state`] and [`super::manager_messages`].
 
 use engine_core::ptr::Ptr;

@@ -2077,10 +2077,11 @@ pub fn fn_006a1a50(e: &mut Engine, this: Ptr, value: Ptr) -> u32 {
     index
 }
 
-/// The scalar deleting destructors of this unit: `destroy` on `this`,
-/// then `operator delete` when bit 0 of `flags` is set; returns `this`.
-fn scalar_deleting(e: &mut Engine, this: Ptr, flags: u32, destroy: fn(&mut Engine, Ptr)) -> Ptr {
-    destroy(e, this);
+/// The scalar deleting destructors of this unit: the destructor body at
+/// `destroy` on `this` (by address, so a native body runs), then
+/// `operator delete` when bit 0 of `flags` is set; returns `this`.
+fn scalar_deleting(e: &mut Engine, this: Ptr, flags: u32, destroy: u32) -> Ptr {
+    e.call(destroy, &args![this]);
     delete_if(e, this, flags)
 }
 
@@ -2092,7 +2093,7 @@ pub fn bs_simple_array_navmesh_pov_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    scalar_deleting(e, this, flags, fn_006a14e0)
+    scalar_deleting(e, this, flags, 0x006a_14e0)
 }
 
 // Translated from 006a1bd0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2104,7 +2105,7 @@ pub fn astar_search_navmesh_pov_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    scalar_deleting(e, this, flags, fn_006a15b0)
+    scalar_deleting(e, this, flags, 0x006a_15b0)
 }
 
 // Translated from 006a1c00 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2116,7 +2117,7 @@ pub fn bs_simple_array_navmesh_pov_array_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    scalar_deleting(e, this, flags, fn_006a1700)
+    scalar_deleting(e, this, flags, 0x006a_1700)
 }
 
 // Translated from 006a1c30 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2128,7 +2129,7 @@ pub fn bs_simple_array_navmesh_pov_search_node_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    scalar_deleting(e, this, flags, fn_006a1890)
+    scalar_deleting(e, this, flags, 0x006a_1890)
 }
 
 // Translated from 006a1c60 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2140,7 +2141,7 @@ pub fn bs_simple_array_navmesh_pov_search_link_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    scalar_deleting(e, this, flags, fn_006a18e0)
+    scalar_deleting(e, this, flags, 0x006a_18e0)
 }
 
 // Translated from 006a1c90 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2152,7 +2153,7 @@ pub fn bs_simple_array_vert_handle_array_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    scalar_deleting(e, this, flags, fn_006a19e0)
+    scalar_deleting(e, this, flags, 0x006a_19e0)
 }
 
 // Translated from 006a1cc0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2163,7 +2164,7 @@ pub fn bs_simple_array_remove_index_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    scalar_deleting(e, this, flags, fn_006a1a30)
+    scalar_deleting(e, this, flags, 0x006a_1a30)
 }
 
 // Translated from 006a25a0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2175,7 +2176,7 @@ pub fn bs_simple_array_astar_node_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    scalar_deleting(e, this, flags, fn_006a2580)
+    scalar_deleting(e, this, flags, 0x006a_2580)
 }
 
 // Translated from 006a2820 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2187,7 +2188,7 @@ pub fn bs_scrap_array_astar_node_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    scalar_deleting(e, this, flags, fn_006a25d0)
+    scalar_deleting(e, this, flags, 0x006a_25d0)
 }
 
 // Translated from 006a28d0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2199,7 +2200,7 @@ pub fn bs_simple_array_vert_handle_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    scalar_deleting(e, this, flags, fn_006a2900)
+    scalar_deleting(e, this, flags, 0x006a_2900)
 }
 
 /// The debug-draw switch (byte) `0069f010` and `0069f9d0` test.

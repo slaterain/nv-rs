@@ -5,7 +5,7 @@ use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
 
-use super::{navmesh, FAMILY};
+use super::{navmesh, obstacle_listeners, FAMILY};
 
 /// Callees.
 const NI_POINTER_INIT: u32 = 0x0063_3c90;
@@ -23,8 +23,6 @@ const OPERATOR_NEW_SIZED: u32 = 0x00aa_13e0;
 const REFERENCE_OBSTACLE_ARRAY_CTOR: u32 = 0x006c_1480;
 const FILL_REFERENCE_OBSTACLES: u32 = 0x006c_34f0;
 const LIST_REMOVE_OBSTACLE_DATA: u32 = 0x0063_1620;
-const REGISTER_LISTENERS: u32 = 0x006c_1d60;
-const QUEUE_OBSTACLE_ADD: u32 = 0x006c_1c70;
 const RIGID_BODY_IS_ACTIVE: u32 = 0x0056_09b0;
 const OBSTACLE_PREPARE: u32 = 0x006c_2650;
 const OBSTACLE_REFRESH: u32 = 0x006c_3440;
@@ -262,11 +260,19 @@ pub fn add_reference_obstacles(e: &mut Engine, this: Ptr, reference: u32) {
             let rigid_body = rigid_body_of(e, obstacle);
             map_set_copy(e, base + RIGID_BODY_TO_OBSTACLE_MAP, rigid_body, obstacle);
             let rigid_body = rigid_body_of(e, obstacle);
-            e.call(REGISTER_LISTENERS, &args![this, rigid_body]);
+            typed_call!(
+                FAMILY,
+                0x006c_1d60,
+                obstacle_listeners::register_listeners(e, this, rigid_body)
+            );
             let rigid_body = rigid_body_of(e, obstacle);
             if e.call(RIGID_BODY_IS_ACTIVE, &args![rigid_body]).bool() {
                 let rigid_body = rigid_body_of(e, obstacle);
-                e.call(QUEUE_OBSTACLE_ADD, &args![this, rigid_body]);
+                typed_call!(
+                    FAMILY,
+                    0x006c_1c70,
+                    obstacle_listeners::queue_obstacle_add(e, this, rigid_body)
+                );
             }
             e.call(OBSTACLE_REFRESH, &args![obstacle]);
             if e.mem.u8(base + B_DRAW_OBSTACLES) != 0 {

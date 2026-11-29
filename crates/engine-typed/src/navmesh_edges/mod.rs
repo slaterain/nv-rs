@@ -43,7 +43,7 @@ use crate::dispatch;
 use crate::native::{float_precision, to_float};
 use crate::pathing::layout::{MeshEdge, NavMesh, Point2, SimpleArray};
 use crate::pathing::{
-    self, double_global, float_global, navmesh, navmesh_misc, point, pov, search,
+    self, double_global, float_global, mesh_util, navmesh, navmesh_misc, point, pov, search,
 };
 use crate::slot_target;
 use engine_core::ptr::Ptr;
@@ -109,8 +109,6 @@ const BUCKETS_FREE: u32 = 0x00aa_10f0;
 /// `operator new` and `operator delete`.
 const OPERATOR_NEW: u32 = 0x0040_1000;
 const OPERATOR_DELETE: u32 = 0x0040_1030;
-/// A record's destructor body (its two edge arrays).
-const RECORD_DESTRUCT: u32 = 0x0069_a7d0;
 /// The next free slot of a `BSSimpleArray` (grows it), and the construction of 12-byte edge handles in
 /// place (`this`, address, count).
 const ARRAY_NEXT_SLOT: u32 = 0x0097_8bc0;
@@ -582,7 +580,12 @@ fn delete_records(e: &mut Engine, map: Ptr) {
             position = word(e, position_slot.addr());
             let record = word(e, record_slot.addr());
             if record != 0 {
-                e.call(RECORD_DESTRUCT, &args![record]);
+                let record_ptr = Ptr::new(record);
+                typed_call!(
+                    pathing::FAMILY,
+                    0x0069_a7d0,
+                    mesh_util::drop_embedded_lists(e, record_ptr)
+                );
                 e.call(OPERATOR_DELETE, &args![record]);
             }
         });

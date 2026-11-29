@@ -4,8 +4,9 @@
 //! No floats: each function moves words and makes the calls the translations make, by address.
 
 use super::layout::PathingRequestSafeStraightLine;
+use super::FAMILY;
 use engine_core::ptr::Ptr;
-use engine_core::{args, Engine};
+use engine_core::{args, typed_call, Engine};
 
 /// The `PathingRequestSafeStraightLine` vtable (by its RTTI), at `0106d414`.
 const VTABLE: u32 = 0x0106_d414;
@@ -20,8 +21,6 @@ const BASE_COPY_CTOR: u32 = 0x006e_3fb0;
 const REQUEST_COPY_TO: u32 = 0x006e_2750;
 /// `004036b0`: the other request's word at +0xB8.
 const GET_TARGET: u32 = 0x0040_36b0;
-/// `006e60c0`: the target setter (registered in this family).
-const SET_TARGET: u32 = 0x006e_60c0;
 /// `006e5f00` / `006e5f50`: the distances' SaveGame / LoadGame (engine map).
 const DISTANCES_SAVE: u32 = 0x006e_5f00;
 const DISTANCES_LOAD: u32 = 0x006e_5f50;
@@ -81,7 +80,7 @@ pub fn copy_new(
 pub fn copy_to(e: &mut Engine, this: Ptr<PathingRequestSafeStraightLine>, other: Ptr) {
     e.call(REQUEST_COPY_TO, &args![this, other]);
     let target = e.get(this, PathingRequestSafeStraightLine::pTarget);
-    e.call(SET_TARGET, &args![other, target]);
+    typed_call!(FAMILY, 0x006e_60c0, set_target(e, other.cast(), target));
 }
 
 // Typed from 006e60c0

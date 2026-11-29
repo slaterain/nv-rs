@@ -32,7 +32,8 @@ const SP_3D_NODE: u32 = 0x88;
 
 // Typed from 006c23c0
 /// The `ObstacleData` constructor: the reference-counted base (`004968b0`), the vtable, null
-/// `pRigidBody`, the six float triplets zeroed (`006815c0`), `bActive` 1, the `Navmeshes` array
+/// `pRigidBody`, the six float triplets constructed (`006815c0`,
+/// an empty constructor: nothing is stored), `bActive` 1, the `Navmeshes` array
 /// constructed (`0069aee0`) and null `sp3DNode`. Returns `this`.
 pub fn obstacle_data_new(e: &mut Engine, this: Ptr) -> Ptr {
     let base = this.addr();

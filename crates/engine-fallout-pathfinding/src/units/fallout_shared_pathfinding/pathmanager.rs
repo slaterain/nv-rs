@@ -1585,8 +1585,10 @@ pub fn fn_006ec4b0(e: &mut Engine, this: Ptr, source: u32) -> bool {
     if destination != 0 {
         e.call(0x0055_9a40, &args![destination, source]);
     }
-    let next = e.mem.u32(this.addr() + 0x40c).wrapping_add(1) % 256;
+    let next = e.mem.u32(this.addr() + 0x40c).wrapping_add(1);
     e.mem.set_u32(this.addr() + 0x40c, next);
+    let written = e.mem.u32(this.addr() + 0x40c);
+    e.mem.set_u32(this.addr() + 0x40c, written % 256);
     let count = e.mem.u32(this.addr() + 0x408).wrapping_add(1);
     e.mem.set_u32(this.addr() + 0x408, count);
     true

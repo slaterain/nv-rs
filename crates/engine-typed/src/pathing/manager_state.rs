@@ -1,5 +1,5 @@
 //! The path manager's state machine accessors: pause, resume, the state predicates, the
-//! cancellation-object poke, and the pause event's signal state.
+//! cancellation-object poke, and the task read lock's try (`006eb790`).
 
 use engine_core::ptr::Ptr;
 use engine_core::{args, Engine};
@@ -7,7 +7,7 @@ use engine_core::{args, Engine};
 /// Callees.
 const LOCK_ENTER: u32 = 0x0045_38a0;
 const LOCK_LEAVE: u32 = 0x0045_38c0;
-const EVENT_SIGNALLED: u32 = 0x00aa_6120;
+const TRY_READ_LOCK: u32 = 0x00aa_6120;
 const CANCELLATION_COMPLETE: u32 = 0x004f_1540;
 
 /// The impl's state word offset (`PATH_MANAGER_IMPL_STATE`).
@@ -16,8 +16,8 @@ const STATE: u32 = 0x0c24;
 const PAUSE_RETRIES: u32 = 0x0c28;
 /// The impl's lock offset.
 const LOCK: u32 = 0x0c38;
-/// The impl's pause-event offset.
-const PAUSE_EVENT: u32 = 0x0c2c;
+/// The impl's reader/writer lock offset (the path tasks' read side).
+const TASK_READ_LOCK: u32 = 0x0c2c;
 
 /// The lock guard's entry: `004538a0(lock, tag)`.
 fn lock_enter(e: &mut Engine, this: Ptr, tag: u32) {
@@ -80,8 +80,10 @@ pub fn cancel_unless_complete(e: &mut Engine, this: Ptr, action: u8) {
 }
 
 // Typed from 006eb790
-/// The manager pause event's signal state (`00aa6120` on the event at +0x0c2c).
-pub fn pause_event_signalled(e: &mut Engine, this: Ptr) -> bool {
-    e.call(EVENT_SIGNALLED, &args![this.addr() + PAUSE_EVENT])
+/// Tries to take a read hold on the reader/writer lock at +0x0c2c (`00aa6120`: a compare-exchange
+/// loop that raises the reader count; true once taken). Each success must be paired with
+/// [`super::manager_messages::read_unlock`] (`006eb7b0`), or a reader count leaks.
+pub fn try_read_lock(e: &mut Engine, this: Ptr) -> bool {
+    e.call(TRY_READ_LOCK, &args![this.addr() + TASK_READ_LOCK])
         .bool()
 }

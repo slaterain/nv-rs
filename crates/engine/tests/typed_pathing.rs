@@ -6103,8 +6103,8 @@ fn cover_set_projection_vector() {
 // ---- The max-cost search ----
 
 #[test]
-fn max_cost_ctor_body() {
-    Diff::new(entry!(0x006a_b480, max_cost::ctor_body(Ptr)))
+fn max_cost_dtor_body() {
+    Diff::new(entry!(0x006a_b480, max_cost::dtor_body(Ptr)))
         .common()
         .plain(0x006a_b480)
         .inputs(&[Input::Of(&[0, 0x0106_b650, 0xdead_beef])])
@@ -9045,10 +9045,10 @@ fn case_flag(e: &mut Engine) -> u32 {
 }
 
 #[test]
-fn pause_event_signalled() {
+fn try_read_lock() {
     Diff::new(entry!(
         0x006e_b790,
-        manager_state::pause_event_signalled(Ptr) -> bool
+        manager_state::try_read_lock(Ptr) -> bool
     ))
     .common()
     .plain(0x006e_b790)
@@ -9070,24 +9070,21 @@ fn pause_event_signalled() {
 }
 
 #[test]
-fn reset_pause_event() {
-    Diff::new(entry!(
-        0x006e_b7b0,
-        manager_messages::reset_pause_event(Ptr)
-    ))
-    .common()
-    .plain(0x006e_b7b0)
-    .inputs(&[Input::Flag])
-    .setup(|e, _| {
-        stand_ins(e);
-        e.register(0x00aa_62c0, |e, a| {
-            log(e, 0x00aa_62c0, a[0]);
-            ret(0)
-        });
-        vec![e.mem.alloc(0xc40)]
-    })
-    .run()
-    .assert_same();
+fn read_unlock() {
+    Diff::new(entry!(0x006e_b7b0, manager_messages::read_unlock(Ptr)))
+        .common()
+        .plain(0x006e_b7b0)
+        .inputs(&[Input::Flag])
+        .setup(|e, _| {
+            stand_ins(e);
+            e.register(0x00aa_62c0, |e, a| {
+                log(e, 0x00aa_62c0, a[0]);
+                ret(0)
+            });
+            vec![e.mem.alloc(0xc40)]
+        })
+        .run()
+        .assert_same();
 }
 
 #[test]
@@ -9466,6 +9463,7 @@ const OM_CELL_PREPARED: u32 = 0x0300_2ffc;
 /// Stands in for the obstacle manager's direct callees: each logs its words; the map lookup, the
 /// rigid-body activity and the overlap query read the case's cells.
 fn obstacle_manager_stubs(e: &mut Engine) {
+    navmeshes_clear_stand_in(e);
     e.register(0x0063_3c90, |e, a| {
         log(e, 0x0063_3c90, a[0]);
         log(e, 0x0063_3c90 + 1, a[1]);
@@ -9572,18 +9570,7 @@ fn obstacle_manager_stubs(e: &mut Engine) {
     e.register(0x006c_2050, |e, a| {
         log(e, 0x006c_2050, a[0]);
         log(e, 0x006c_2050 + 1, a[1]);
-        if e.mem.u32(OM_CELL_OVERLAP) != 0 {
-            let data = e.mem.alloc(4);
-            let navmesh = e.mem.alloc(0x108);
-            e.mem.set_u32(navmesh + 0x104, 0x777);
-            e.mem.set_u32(data, navmesh);
-            e.mem.set_u32(a[1] + 4, data);
-            e.mem.set_u32(a[1] + 8, 1);
-            e.mem.set_u32(a[1] + 0xc, 1);
-            ret(1)
-        } else {
-            ret(0)
-        }
+        overlapping_navmeshes(e, a[1], e.mem.u32(OM_CELL_OVERLAP))
     });
     e.register(0x006c_5ef0, |e, a| {
         log(e, 0x006c_5ef0, a[0]);
@@ -9634,28 +9621,36 @@ fn obstacle_manager(e: &mut Engine, draw: u8) -> u32 {
     m
 }
 
-/// An `ObstacleData` block: a rigid-body cell holding `0x5000 + index`, the active flag and an
-/// empty `Navmeshes` array.
-fn obstacle_data_block(e: &mut Engine, index: u32, active: u8) -> u32 {
+/// An `ObstacleData` block: a rigid-body cell holding `0x5000 + index`, the active flag and
+/// `navmeshes` (0 to 2) recorded `NavMeshInfo`s (`0x6000 + 0x10 * index + k`). `Navmeshes` is the
+/// `BSSimpleArray<NavMeshInfo*>` embedded at +0x78 (vtable, data +0x7c, size +0x80, capacity
+/// +0x84), as both versions read it, so the loops over the record run.
+fn obstacle_data_block(e: &mut Engine, index: u32, active: u8, navmeshes: u32) -> u32 {
     let o = e.mem.alloc(0x8c);
     let rb = e.mem.alloc(4);
     e.mem.set_u32(rb, 0x5000 + index);
     e.mem.set_u32(o + 0x0c, rb);
     e.mem.set_u8(o + 0x74, active);
-    let data = e.mem.alloc(4);
-    let navmeshes = array(e, data, 0, 1);
-    e.mem.set_u32(o + 0x78, navmeshes);
+    let data = e.mem.alloc(8);
+    for k in 0..navmeshes {
+        e.mem.set_u32(data + 4 * k, 0x6000 + 0x10 * index + k);
+    }
+    let vt = vtable(e);
+    e.mem.set_u32(o + 0x78, vt);
+    e.mem.set_u32(o + 0x7c, data);
+    e.mem.set_u32(o + 0x80, navmeshes);
+    e.mem.set_u32(o + 0x84, 2);
     o
 }
 
-/// A prepared `ReferenceObstacleArray` of two obstacles in the map cell. Its `Obstacles` is the
+/// A prepared `ReferenceObstacleArray` of two obstacles (`(active, navmeshes)` each, as
+/// [`obstacle_data_block`]), put in the map stand-in's `cell`. Its `Obstacles` is the
 /// `BSSimpleArray<NiPointer<ObstacleData>>` embedded at +0x0c (vtable, data, size, capacity), each
 /// element the obstacle itself, as both versions read it, so the per-obstacle loops run.
-fn prepared_obstacle_array(e: &mut Engine, active0: u8, active1: u8) -> u32 {
+fn reference_obstacle_array(e: &mut Engine, cell: u32, obstacles: [(u8, u32); 2]) -> u32 {
     let data = e.mem.alloc(8);
-    for i in 0..2 {
-        let active = if i == 0 { active0 } else { active1 };
-        let o = obstacle_data_block(e, i, active);
+    for (i, (active, navmeshes)) in (0..).zip(obstacles) {
+        let o = obstacle_data_block(e, i, active, navmeshes);
         e.mem.set_u32(data + 4 * i, o);
     }
     let parr = e.mem.alloc(0x1c);
@@ -9665,8 +9660,37 @@ fn prepared_obstacle_array(e: &mut Engine, active0: u8, active1: u8) -> u32 {
     e.mem.set_u32(parr + 0x14, 2);
     e.mem.set_u32(parr + 0x18, 2);
     e.mem.set_u32(parr + 8, 0x44);
-    e.mem.set_u32(OM_CELL_PREPARED, parr);
+    e.mem.set_u32(cell, parr);
     parr
+}
+
+/// The overlap query's (`006c2050`) answer: `count` navmeshes (their info at +0x104 is
+/// `0x777 + k`) put in the found array, true; none, false.
+fn overlapping_navmeshes(e: &mut Engine, found: u32, count: u32) -> Ret {
+    if count == 0 {
+        return ret(0);
+    }
+    let data = e.mem.alloc(4 * count);
+    for k in 0..count {
+        let navmesh = e.mem.alloc(0x108);
+        e.mem.set_u32(navmesh + 0x104, 0x777 + k);
+        e.mem.set_u32(data + 4 * k, navmesh);
+    }
+    e.mem.set_u32(found + 4, data);
+    e.mem.set_u32(found + 8, count);
+    e.mem.set_u32(found + 0xc, count);
+    ret(1)
+}
+
+/// The `Navmeshes` clear (`BSSimpleArray::Clear`, the dispatch family's, which no obstacle test
+/// names): logged, and the size set to 0.
+fn navmeshes_clear_stand_in(e: &mut Engine) {
+    e.register(0x0084_54f0, |e, a| {
+        log(e, 0x0084_54f0, a[0]);
+        log(e, 0x0084_54f0 + 1, a[1]);
+        e.mem.set_u32(a[0] + 8, 0);
+        ret(0)
+    });
 }
 
 #[test]
@@ -9743,7 +9767,7 @@ fn add_reference_obstacles() {
     .inputs(&[
         Input::Of(&[0, 1]),
         Input::Of(&[0, 1]),
-        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1, 2]),
         Input::Of(&[0, 1]),
     ])
     .setup(|e, case| {
@@ -9753,7 +9777,7 @@ fn add_reference_obstacles() {
         e.mem.set_u32(OM_CELL_ACTIVE, case.word(1));
         e.mem.set_u32(OM_CELL_OVERLAP, case.word(2));
         let manager = obstacle_manager(e, case.word(3) as u8);
-        prepared_obstacle_array(e, 1, 0);
+        reference_obstacle_array(e, OM_CELL_PREPARED, [(1, 0), (0, 1)]);
         let reference = e.mem.alloc(0x20);
         e.mem.set_u32(reference + 0xc, 0x44);
         vec![manager, reference]
@@ -9770,14 +9794,19 @@ fn remove_reference_obstacles() {
     ))
     .common()
     .plain(0x006c_1590)
-    .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1]), Input::Of(&[0, 1])])
+    .inputs(&[
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1, 2]),
+        Input::Of(&[0, 1]),
+    ])
     .setup(|e, case| {
         stand_ins(e);
         obstacle_manager_stubs(e);
         e.mem.set_u32(OM_CELL_MAP, case.word(0));
-        e.mem.set_u32(OM_CELL_OVERLAP, case.word(1));
         let manager = obstacle_manager(e, case.word(2) as u8);
-        prepared_obstacle_array(e, 1, 0);
+        // The two obstacles record 0+2, 1+1 or 2+0 navmeshes: an empty record skips the queueing.
+        let navmeshes = case.word(1);
+        reference_obstacle_array(e, OM_CELL_PREPARED, [(1, navmeshes), (0, 2 - navmeshes)]);
         vec![manager, 0x44]
     })
     .run()
@@ -9792,13 +9821,18 @@ fn reregister_obstacle() {
     ))
     .common()
     .plain(0x006c_1760)
-    .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1]), Input::Of(&[0, 1])])
+    .inputs(&[
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1, 2]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1, 2]),
+    ])
     .setup(|e, case| {
         stand_ins(e);
         obstacle_manager_stubs(e);
         e.mem.set_u32(OM_CELL_OVERLAP, case.word(1));
         let manager = obstacle_manager(e, case.word(2) as u8);
-        let o = obstacle_data_block(e, 0, case.word(0) as u8);
+        let o = obstacle_data_block(e, 0, case.word(0) as u8, case.word(3));
         let slot = e.mem.alloc(4);
         e.mem.set_u32(slot, o);
         vec![manager, slot]
@@ -9880,6 +9914,8 @@ const OP_CHILD_COUNT: u32 = 0x0300_2f14;
 const OP_CHILD0: u32 = 0x0300_2f18;
 const OP_CHILD1: u32 = 0x0300_2f1c;
 const OP_CONTAINS: u32 = 0x0300_2f20;
+/// The collision object of the first child (`OP_COLLISION` is the root's).
+const OP_CHILD_COLLISION: u32 = 0x0300_2f40;
 /// A vtable slot stand-in that returns null (a node with no children).
 const VT_NULL: u32 = 0x00ff_2020;
 /// A vtable slot stand-in that returns the children object in the `OP_CHILDREN` cell.
@@ -9889,6 +9925,7 @@ const OP_CHILDREN: u32 = 0x0300_2f24;
 /// Stands in for the obstacle-ops callees: each logs its words; the queries read the case's
 /// cells.
 fn obstacle_ops_stubs(e: &mut Engine) {
+    navmeshes_clear_stand_in(e);
     e.register(0x0063_3c90, |e, a| {
         log(e, 0x0063_3c90, a[0]);
         log(e, 0x0063_3c90 + 1, a[1]);
@@ -9930,7 +9967,9 @@ fn obstacle_ops_stubs(e: &mut Engine) {
     e.register(0x005f_65d0, |e, a| {
         log(e, 0x005f_65d0, a[0]);
         log(e, 0x005f_65d0 + 1, e.mem.u32(a[1]));
-        ret(e.mem.u32(OP_CONTAINS))
+        // Bit 0 answers for the reference, bit 1 for its form id (0x44): the door lists apart.
+        let bit = u32::from(e.mem.u32(a[1]) == 0x44);
+        ret((e.mem.u32(OP_CONTAINS) >> bit) & 1)
     });
     e.register(0x006c_62d0, |e, a| {
         log(e, 0x006c_62d0, a[0]);
@@ -10001,18 +10040,7 @@ fn obstacle_ops_stubs(e: &mut Engine) {
     e.register(0x006c_2050, |e, a| {
         log(e, 0x006c_2050, a[0]);
         log(e, 0x006c_2050 + 1, a[1]);
-        if e.mem.u32(OP_OVERLAP) != 0 {
-            let data = e.mem.alloc(4);
-            let navmesh = e.mem.alloc(0x108);
-            e.mem.set_u32(navmesh + 0x104, 0x777);
-            e.mem.set_u32(data, navmesh);
-            e.mem.set_u32(a[1] + 4, data);
-            e.mem.set_u32(a[1] + 8, 1);
-            e.mem.set_u32(a[1] + 0xc, 1);
-            ret(1)
-        } else {
-            ret(0)
-        }
+        overlapping_navmeshes(e, a[1], e.mem.u32(OP_OVERLAP))
     });
     e.register(0x006c_5ef0, |e, a| {
         log(e, 0x006c_5ef0, a[0]);
@@ -10037,7 +10065,11 @@ fn obstacle_ops_stubs(e: &mut Engine) {
     // The node-tree callees.
     e.register(0x0043_b610, |e, a| {
         log(e, 0x0043_b610, a[0]);
-        ret(e.mem.u32(OP_COLLISION))
+        if a[0] != 0 && a[0] == e.mem.u32(OP_CHILD0) {
+            ret(e.mem.u32(OP_CHILD_COLLISION))
+        } else {
+            ret(e.mem.u32(OP_COLLISION))
+        }
     });
     e.register(0x006f_a820, |e, a| {
         log(e, 0x006f_a820, a[0]);
@@ -10121,34 +10153,10 @@ fn ops_manager(e: &mut Engine, draw: u8) -> u32 {
     m
 }
 
-/// An `ObstacleData` block: a rigid-body cell, the active flag and an empty `Navmeshes` array.
-fn ops_obstacle_data(e: &mut Engine, index: u32, active: u8) -> u32 {
-    let o = e.mem.alloc(0x8c);
-    let rb = e.mem.alloc(4);
-    e.mem.set_u32(rb, 0x5000 + index);
-    e.mem.set_u32(o + 0x0c, rb);
-    e.mem.set_u8(o + 0x74, active);
-    let data = e.mem.alloc(4);
-    let navmeshes = array(e, data, 0, 1);
-    e.mem.set_u32(o + 0x78, navmeshes);
-    o
-}
-
-/// A prepared `ReferenceObstacleArray` of two obstacles, in the map cell.
-fn ops_prepared_array(e: &mut Engine) -> u32 {
-    let data = e.mem.alloc(8);
-    for i in 0..2 {
-        let slot = e.mem.alloc(4);
-        let o = ops_obstacle_data(e, i, u8::from(i == 0));
-        e.mem.set_u32(slot, o);
-        e.mem.set_u32(data + 4 * i, slot);
-    }
-    let obstacles = array(e, data, 2, 2);
-    let parr = e.mem.alloc(0x1c);
-    e.mem.set_u32(parr + 0x0c, obstacles);
-    e.mem.set_u32(parr + 8, 0x44);
-    e.mem.set_u32(OP_PREPARED, parr);
-    parr
+/// A prepared `ReferenceObstacleArray` of two obstacles in the map cell ([`reference_obstacle_array`]):
+/// the first active, recording `navmeshes` navmeshes, the second inactive, recording 1.
+fn ops_prepared_array(e: &mut Engine, navmeshes: u32) -> u32 {
+    reference_obstacle_array(e, OP_PREPARED, [(1, navmeshes), (0, 1)])
 }
 
 /// A reference block: form id `0x44` at `+0xc`, a base form at `+0x20`.
@@ -10189,7 +10197,7 @@ fn door_opened() {
         .inputs(&[
             Input::Of(&[0, 0x1c]),
             Input::Of(&[0, 1]),
-            Input::Of(&[0, 1]),
+            Input::Of(&[0, 1, 2, 3]),
             Input::Of(&[0, 1]),
         ])
         .setup(|e, case| {
@@ -10214,7 +10222,7 @@ fn door_gone() {
         .inputs(&[
             Input::Of(&[0, 0x1c]),
             Input::Of(&[0, 1]),
-            Input::Of(&[0, 1]),
+            Input::Of(&[0, 1, 2, 3]),
         ])
         .setup(|e, case| {
             stand_ins(e);
@@ -10237,14 +10245,19 @@ fn replace_reference_obstacles() {
     ))
     .common()
     .plain(0x006c_1920)
-    .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1]), Input::Of(&[0, 1])])
+    .inputs(&[
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1, 2]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1, 2]),
+    ])
     .setup(|e, case| {
         stand_ins(e);
         obstacle_ops_stubs(e);
         e.mem.set_u32(OP_MAP, case.word(0));
         e.mem.set_u32(OP_OVERLAP, case.word(1));
         let manager = ops_manager(e, case.word(2) as u8);
-        ops_prepared_array(e);
+        ops_prepared_array(e, case.word(3));
         vec![manager, 0x44, 0xabcd]
     })
     .run()
@@ -10262,8 +10275,8 @@ fn collect_node_obstacles() {
     .inputs(&[
         Input::Of(&[0, 1]),
         Input::Of(&[0, 1]),
-        Input::Of(&[0, 2, 4]),
-        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1, 2, 4, 0x0a, 0x14, 0x1c]),
+        Input::Of(&[0, 1, 2]),
     ])
     .setup(|e, case| {
         stand_ins(e);
@@ -10277,14 +10290,15 @@ fn collect_node_obstacles() {
             .set_u32(OP_RIGID, if case.word(1) != 0 { rigid } else { 0 });
         e.mem.set_u32(OP_MOTION, case.word(2));
         let child = ops_node(e, false);
-        e.mem
-            .set_u32(OP_CHILD_COUNT, if case.word(3) != 0 { 1 } else { 0 });
+        // No child, one, or two with the second null; the child has a collision object of its own.
+        e.mem.set_u32(OP_CHILD_COUNT, case.word(3));
         e.mem.set_u32(OP_CHILD0, child);
+        e.mem.set_u32(OP_CHILD_COLLISION, 0x6000);
         e.mem.set_u32(OP_CHILD1, 0);
         let children = e.mem.alloc(0x10);
         e.mem.set_u32(OP_CHILDREN, children);
         let node = ops_node(e, true);
-        let parr = ops_prepared_array(e);
+        let parr = ops_prepared_array(e, 1);
         let array_slot = e.mem.alloc(4);
         e.mem.set_u32(array_slot, parr);
         vec![node, array_slot]
@@ -10304,8 +10318,8 @@ fn fill_obstacle_from_node() {
     .inputs(&[
         Input::Of(&[0, 1]),
         Input::Of(&[0, 1]),
-        Input::Of(&[0, 1, 4]),
-        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1, 2, 3, 4, 0x0a, 0x14, 0x1c]),
+        Input::Of(&[0, 1, 2]),
     ])
     .setup(|e, case| {
         stand_ins(e);
@@ -10317,9 +10331,10 @@ fn fill_obstacle_from_node() {
             .set_u32(OP_RIGID, if case.word(1) != 0 { rigid } else { 0 });
         e.mem.set_u32(OP_MOTION, case.word(2));
         let child = ops_node(e, false);
-        e.mem
-            .set_u32(OP_CHILD_COUNT, if case.word(3) != 0 { 1 } else { 0 });
+        // No child, one, or two with the second null; the child has a collision object of its own.
+        e.mem.set_u32(OP_CHILD_COUNT, case.word(3));
         e.mem.set_u32(OP_CHILD0, child);
+        e.mem.set_u32(OP_CHILD_COLLISION, 0x6000);
         e.mem.set_u32(OP_CHILD1, 0);
         let children = e.mem.alloc(0x10);
         e.mem.set_u32(OP_CHILDREN, children);
@@ -10567,15 +10582,12 @@ fn request_byte_0xa3() {
 
 // ---- Pathfind random-angle helpers ----
 
-/// The random angle's data pages and doubles: the scale at `0101e5a0` (`2*pi/2^32`) and pi at
-/// `0101ff40`.
+/// The random angle's data pages and doubles, the exe's (both hold float values): the scale at
+/// `0101e5a0` (`(float)2pi / 2^32`) and pi at `0101ff40` (`(float)pi`).
 fn random_angle_globals(e: &mut Engine) {
     e.map(0x0101_f000, 0x1000);
-    e.mem.set_u64(
-        0x0101_e5a0,
-        (2.0 * std::f64::consts::PI / 4_294_967_296.0).to_bits(),
-    );
-    e.mem.set_u64(0x0101_ff40, std::f64::consts::PI.to_bits());
+    e.mem.set_u64(0x0101_e5a0, 0x3e19_21fb_6000_0000);
+    e.mem.set_u64(0x0101_ff40, 0x4009_21fb_6000_0000);
 }
 
 /// Stands in for the random generator: the object getter returns the `RNG` cell's object, the
@@ -10593,22 +10605,52 @@ fn random_stubs(e: &mut Engine) {
     });
 }
 
+/// [`pathfind::random_angle_on`]'s arguments: a generator whose draw is the case's word.
+fn random_angle_on_args(e: &mut Engine, case: &Case) -> Vec<u32> {
+    stand_ins(e);
+    random_angle_globals(e);
+    random_stubs(e);
+    let rng = e.mem.alloc(4);
+    e.mem.set_u32(rng, case.word(0));
+    vec![rng]
+}
+
 #[test]
 fn random_angle_on() {
-    Diff::new(entry!(0x006d_1620, pathfind::random_angle_on(Ptr) -> f32))
-        .common()
-        .plain(0x006d_1620)
-        .inputs(&[Input::Word])
-        .setup(|e, case| {
-            stand_ins(e);
-            random_angle_globals(e);
-            random_stubs(e);
-            let rng = e.mem.alloc(4);
-            e.mem.set_u32(rng, case.word(0));
-            vec![rng]
-        })
-        .run()
-        .assert_same();
+    for base in BY_THREAD {
+        Diff::new(entry!(0x006d_1620, pathfind::random_angle_on(Ptr) -> f32))
+            .common()
+            .by(base)
+            .plain(0x006d_1620)
+            .inputs(&[Input::Word])
+            .setup(random_angle_on_args)
+            .run()
+            .assert_same();
+    }
+}
+
+#[test]
+fn rounding_random_angle_on() {
+    // Draws where rounding each step to 24 bits (main) and rounding once (the other threads) part:
+    // 0x80000001 gives +0.0 against 1.46291823e-09, 0xc0000003 1.57079625 against 1.57079637.
+    for base in ROUNDING_BY_THREAD {
+        Diff::new(entry!(0x006d_1620, pathfind::random_angle_on(Ptr) -> f32))
+            .common()
+            .by(base)
+            .plain(0x006d_1620)
+            .inputs(&[Input::Of(&[
+                0,
+                1,
+                0x8000_0000,
+                0x8000_0001,
+                0xc000_0003,
+                0x1234_5679,
+                u32::MAX,
+            ])])
+            .setup(random_angle_on_args)
+            .run()
+            .assert_same();
+    }
 }
 
 #[test]
@@ -10630,7 +10672,7 @@ fn random_angle() {
         .assert_same();
 }
 
-// ---- Path manager task-data delete, pause event, message queue, message lifecycle ----
+// ---- Path manager task-data delete, task read lock, message queue, message lifecycle ----
 
 /// The signalled cell the event stub reads.
 const EV_SIGNALLED: u32 = 0x0300_2f30;

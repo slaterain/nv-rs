@@ -5,13 +5,12 @@
 use engine_core::ptr::Ptr;
 use engine_core::{args, typed_call, Engine};
 
-use super::{location, search, FAMILY};
+use super::{builder_nodes, location, search, FAMILY};
 
 /// Callees.
 const NODE_LOCATION: u32 = 0x0071_7e50;
 const CELL_TEST: u32 = 0x0045_0ff0;
 const SOLUTION_VIRTUAL_NODE_COUNT: u32 = 0x005a_4320;
-const VIRTUAL_NODE_IS_DOOR: u32 = 0x006c_a0c0;
 
 /// The `PathBuilder`'s `pSolution` offset (Xbox PDB).
 const P_SOLUTION: u32 = 0x04;
@@ -63,7 +62,11 @@ pub fn find_virtual_node_run(e: &mut Engine, this: Ptr, index: i32, first: u32, 
         }
         let current = e.mem.u32(last);
         let node = virtual_node(e, sol, current);
-        if e.call(VIRTUAL_NODE_IS_DOOR, &args![node]).bool() {
+        if typed_call!(
+            FAMILY,
+            0x006c_a0c0,
+            builder_nodes::virtual_node_is_door(e, node)
+        ) {
             e.mem.set_i32(last, e.mem.i32(last).wrapping_add(1));
             break;
         }

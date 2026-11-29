@@ -27,8 +27,11 @@ pub fn try_push(e: &mut Engine, this: Ptr<StaticQueue>, source: u32) -> bool {
     if placed != 0 {
         e.call(0x0055_9a40, &args![placed, source]);
     }
+    // The exe stores the index twice: plus one, then (re-read) wrapped to the ring.
     let next = e.get(this, StaticQueue::write).wrapping_add(1);
-    e.set(this, StaticQueue::write, next % 256);
+    e.set(this, StaticQueue::write, next);
+    let written = e.get(this, StaticQueue::write);
+    e.set(this, StaticQueue::write, written % 256);
     e.set(
         this,
         StaticQueue::count,

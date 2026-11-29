@@ -5,7 +5,7 @@ use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
 
-use super::FAMILY;
+use super::{obstacle_data, obstacle_listeners, FAMILY};
 
 /// Callees.
 const NI_POINTER_INIT: u32 = 0x0063_3c90;
@@ -22,10 +22,7 @@ const MAP_REMOVE: u32 = 0x0040_5430;
 const OPERATOR_NEW_SIZED: u32 = 0x00aa_13e0;
 const ADD_OBSTACLE_FOR_REFERENCE: u32 = 0x006c_0c30;
 const REMOVE_OBSTACLE_FOR_REFERENCE: u32 = 0x006c_0c80;
-const REGISTER_LISTENERS: u32 = 0x006c_1d60;
-const REMOVE_RIGID_BODY: u32 = 0x006c_1e00;
 const LIST_REMOVE_OBSTACLE_DATA: u32 = 0x0063_1620;
-const OBSTACLE_DATA_CTOR: u32 = 0x006c_23c0;
 const OBSTACLE_PREPARE: u32 = 0x006c_2650;
 const OBSTACLE_REFRESH: u32 = 0x006c_3440;
 const OBSTACLE_ARRAY_REFRESH: u32 = 0x006c_3520;
@@ -340,7 +337,11 @@ pub fn replace_reference_obstacles(e: &mut Engine, this: Ptr, form_id: u32, othe
                 e.call(REMOVE_BOUNDING_BOX_NODE, &args![this, obstacle]);
             }
             let rigid_body = rigid_body_of(e, obstacle);
-            e.call(REMOVE_RIGID_BODY, &args![this, rigid_body]);
+            typed_call!(
+                FAMILY,
+                0x006c_1e00,
+                obstacle_listeners::unregister_listeners(e, this, rigid_body)
+            );
             let rigid_body = rigid_body_of(e, obstacle);
             e.call(
                 MAP_REMOVE,
@@ -367,7 +368,11 @@ pub fn replace_reference_obstacles(e: &mut Engine, this: Ptr, form_id: u32, othe
                 e.call(ADD_BOUNDING_BOX_NODE, &args![this, obstacle]);
             }
             let rigid_body = rigid_body_of(e, obstacle);
-            e.call(REGISTER_LISTENERS, &args![this, rigid_body]);
+            typed_call!(
+                FAMILY,
+                0x006c_1d60,
+                obstacle_listeners::register_listeners(e, this, rigid_body)
+            );
             pointer_release(e, obstacle);
             index += 1;
         }
@@ -392,7 +397,13 @@ pub fn collect_node_obstacles(e: &mut Engine, node: u32, array: u32) -> bool {
         if rigid_body != 0 && rigid_body_has_motion_type(e, rigid_body, &[2, 4, 0x0a, 0x14, 0x1c]) {
             let memory = e.call(OPERATOR_NEW_SIZED, &args![OBSTACLE_DATA_SIZE]).u32();
             let created = if memory != 0 {
-                e.call(OBSTACLE_DATA_CTOR, &args![memory]).u32()
+                let memory = Ptr::new(memory);
+                let created: Ptr = typed_call!(
+                    FAMILY,
+                    0x006c_23c0,
+                    obstacle_data::obstacle_data_new(e, memory)
+                );
+                created.addr()
             } else {
                 0
             };

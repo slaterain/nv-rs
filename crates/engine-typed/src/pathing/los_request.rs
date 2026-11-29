@@ -6,6 +6,7 @@
 //! address.
 
 use super::layout::PathingRequestLOS;
+use super::{los, navmesh, FAMILY};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
@@ -38,18 +39,10 @@ const ARRAY_DTOR: u32 = 0x0049_f1f0;
 /// sizes it on load.
 const ARRAY_COPY_TO: u32 = 0x0069_cfe0;
 const ARRAY_SET_SIZE: u32 = 0x0069_cea0;
-/// `00979260(request)`: `fSearchCenterRadius` (`+0xD4`), in ST0; `006ab150(request, out)`: copies
-/// `SearchCenter` (`+0xC8`) to `out`.
+/// `00979260(request)`: `fSearchCenterRadius` (`+0xD4`), in ST0.
 const SEARCH_CENTER_RADIUS: u32 = 0x0097_9260;
-const SEARCH_CENTER: u32 = 0x006a_b150;
 /// `00aa1460(block, size)` (cdecl): frees a block through the memory manager.
 const DEALLOCATE: u32 = 0x00aa_1460;
-/// `006e58d0`: the destructor (registered in this family).
-const DESTRUCTOR: u32 = 0x006e_58d0;
-/// `006e5a40`: the search-centre setter (registered in this family).
-const SET_SEARCH_CENTER: u32 = 0x006e_5a40;
-/// `006a7af0(array, index)`: the address of a 12-byte element.
-const POINT_ELEMENT: u32 = 0x006a_7af0;
 /// `00865e50(buffer, data, size, 0)` / `00865f60(buffer, value)`: write bytes / a variable-sized
 /// value to the save buffer.
 const SAVE_DATA: u32 = 0x0086_5e50;
@@ -96,7 +89,7 @@ pub fn scalar_deleting_destructor(
     this: Ptr<PathingRequestLOS>,
     flags: u32,
 ) -> Ptr<PathingRequestLOS> {
-    e.call(DESTRUCTOR, &args![this]);
+    typed_call!(FAMILY, 0x006e_58d0, destructor(e, this));
     if flags & 1 != 0 {
         e.call(DEALLOCATE, &args![this, 0xd8u32]);
     }
@@ -144,11 +137,20 @@ pub fn copy_new(
     );
     let search_radius = e.call(SEARCH_CENTER_RADIUS, &args![source]).f32();
     e.with_stack(0xc, |e, center| {
-        let copy = e.call(SEARCH_CENTER, &args![source, center]).u32();
+        let copy = typed_call!(
+            FAMILY,
+            0x006a_b150,
+            los::copy_member_c8(e, source.cast(), center)
+        );
+        let copy = copy.addr();
         let x = e.mem.u32(copy);
         let y = e.mem.u32(copy + 4);
         let z = e.mem.u32(copy + 8);
-        e.call(SET_SEARCH_CENTER, &args![this, x, y, z, search_radius]);
+        typed_call!(
+            FAMILY,
+            0x006e_5a40,
+            set_search_center(e, this, x, y, z, search_radius)
+        );
     });
     this
 }
@@ -193,7 +195,11 @@ pub fn copy_to(e: &mut Engine, this: Ptr<PathingRequestLOS>, dest: Ptr<PathingRe
     let x = e.mem.u32(t + SEARCH_CENTER_OFFSET);
     let y = e.mem.u32(t + SEARCH_CENTER_OFFSET + 4);
     let z = e.mem.u32(t + SEARCH_CENTER_OFFSET + 8);
-    e.call(SET_SEARCH_CENTER, &args![dest, x, y, z, search_radius]);
+    typed_call!(
+        FAMILY,
+        0x006e_5a40,
+        set_search_center(e, dest, x, y, z, search_radius)
+    );
 }
 
 // Typed from 006e5b20
@@ -212,7 +218,11 @@ pub fn save_game(e: &mut Engine, this: Ptr<PathingRequestLOS>, buffer: Ptr) {
     e.call(SAVE_VARIABLE, &args![buffer, count]);
     let mut index = 0u32;
     while index < count {
-        let item = e.call(POINT_ELEMENT, &args![array, index]).u32();
+        let item = typed_call!(
+            FAMILY,
+            0x006a_7af0,
+            navmesh::entry_12_of(e, Ptr::new(array), index)
+        );
         e.call(SAVE_DATA, &args![buffer, item, 0xcu32, 0u32]);
         index += 1;
     }
@@ -240,7 +250,11 @@ pub fn load_game(e: &mut Engine, this: Ptr<PathingRequestLOS>, buffer: Ptr) {
     e.call(ARRAY_SET_SIZE, &args![array, count, 1u32]);
     let mut index = 0u32;
     while index < count {
-        let item = e.call(POINT_ELEMENT, &args![array, index]).u32();
+        let item = typed_call!(
+            FAMILY,
+            0x006a_7af0,
+            navmesh::entry_12_of(e, Ptr::new(array), index)
+        );
         e.call(LOAD_DATA, &args![buffer, item, 0xcu32]);
         index += 1;
     }

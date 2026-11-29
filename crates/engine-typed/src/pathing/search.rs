@@ -725,8 +725,20 @@ pub fn construct_32s(e: &mut Engine, _this: Ptr, elements: u32, count: u32) {
 }
 
 // Typed from 006e95d0
+/// Constructs `count` 0x30-byte virtual nodes: each placement that isn't null runs
+/// [`location::virtual_node_new`] (`006f4cd0`).
 pub fn construct_virtual_nodes(e: &mut Engine, _array: Ptr, elements: u32, count: u32) {
-    construct_elements(e, elements, count, 0x30, 0x006f_4cd0);
+    for index in 0..count {
+        let at = elements.wrapping_add(index.wrapping_mul(0x30));
+        let placed = e.call(PLACEMENT_NEW, &args![0x30u32, at]).u32();
+        if placed != 0 {
+            typed_call!(
+                FAMILY,
+                0x006f_4cd0,
+                location::virtual_node_new(e, Ptr::new(placed))
+            );
+        }
+    }
 }
 
 // Typed from 006e9700

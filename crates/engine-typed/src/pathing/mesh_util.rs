@@ -2,8 +2,9 @@
 //! obstacle-undo removal, and the embedded-list destructor.
 
 use super::layout::NavMeshTriangle;
+use super::{search, FAMILY};
 use engine_core::ptr::Ptr;
-use engine_core::{args, Engine};
+use engine_core::{args, typed_call, Engine};
 
 /// The packed edge bits of `TriangleFlags` (mask `0x0FFF0000`).
 const PACKED_EDGE_BITS: u32 = 0x0fff_0000;
@@ -12,7 +13,6 @@ const TYPE_FIELD: u32 = 0xe000;
 
 /// Callees.
 const UNDO_REMOVE: u32 = 0x0069_b120;
-const LIST_DROP: u32 = 0x0069_b2f0;
 
 /// The obstacle undo array (+0xD0) and the embedded lists (+0x18, +8).
 const UNDO_ARRAY: u32 = 0xd0;
@@ -53,6 +53,8 @@ pub fn undo_remove(e: &mut Engine, this: Ptr, index: u32) {
 // Typed from 0069a7d0
 /// Destroys the embedded list members at `this + 0x18` and `this + 8`.
 pub fn drop_embedded_lists(e: &mut Engine, this: Ptr) {
-    e.call(LIST_DROP, &args![this.addr() + LIST_A]);
-    e.call(LIST_DROP, &args![this.addr() + LIST_B]);
+    let list_a = Ptr::new(this.addr() + LIST_A);
+    typed_call!(FAMILY, 0x0069_b2f0, search::edge_array_drop(e, list_a));
+    let list_b = Ptr::new(this.addr() + LIST_B);
+    typed_call!(FAMILY, 0x0069_b2f0, search::edge_array_drop(e, list_b));
 }

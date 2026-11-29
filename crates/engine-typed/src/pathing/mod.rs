@@ -425,7 +425,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006d_cce0, location::assign(Ptr<PathingLocation>, Ptr<PathingLocation>) -> Ptr<PathingLocation>),
         entry!(0x006d_5320, location::world_location_new(Ptr) -> Ptr),
         // The max-cost search.
-        entry!(0x006a_b480, max_cost::ctor_body(Ptr)),
+        entry!(0x006a_b480, max_cost::dtor_body(Ptr)),
         entry!(0x006a_bc30, max_cost::simple_array_dtor(Ptr)),
         entry!(0x006a_bc50, max_cost::scrap_array_dtor(Ptr)),
         entry!(0x006a_b450, max_cost::scalar_deleting_dtor(Ptr, u32) -> Ptr),
@@ -579,9 +579,9 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006e_b3b0, manager_state::resume(Ptr)),
         entry!(0x006e_b420, manager_state::is_running(Ptr) -> bool),
         entry!(0x006e_b670, manager_state::cancel_unless_complete(Ptr, u8)),
-        entry!(0x006e_b790, manager_state::pause_event_signalled(Ptr) -> bool),
+        entry!(0x006e_b790, manager_state::try_read_lock(Ptr) -> bool),
         // The path manager's small message and flag helpers.
-        entry!(0x006e_b7b0, manager_messages::reset_pause_event(Ptr)),
+        entry!(0x006e_b7b0, manager_messages::read_unlock(Ptr)),
         entry!(0x006e_b7d0, manager_messages::cancel_flag(Ptr) -> u8),
         entry!(0x006e_b7f0, manager_messages::enqueue_message(Ptr, u32)),
         entry!(0x006e_b820, manager_messages::build_path_message_new(Ptr) -> Ptr),
@@ -619,7 +619,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         // The pathfind solvers' random-angle helpers.
         entry!(0x006d_1600, pathfind::random_angle() -> f32),
         entry!(0x006d_1620, pathfind::random_angle_on(Ptr) -> f32),
-        // The manager's task-data delete, pause event, message queue and message lifecycle.
+        // The manager's task-data delete, task read lock, message queue and message lifecycle.
         entry!(0x006e_9c90, manager_events::task_data_scalar_delete(Ptr, u32) -> Ptr),
         // The manager's yield flag and completion result.
         entry!(0x006e_a9d0, manager_result::completion_init(Ptr) -> Ptr),

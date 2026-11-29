@@ -3,7 +3,7 @@
 //! verts, the meshes).
 
 use super::layout::{EdgePair, SimpleArray};
-use super::{pov, search, FAMILY};
+use super::{pov, search, smoother_pov, FAMILY};
 use engine_core::ptr::Ptr;
 use engine_core::{args, typed_call, Engine};
 
@@ -19,9 +19,6 @@ const EDGE_VERT_INIT: u32 = 0x006b_4190;
 const LINK_INDEX_OF_NEW: u32 = 0x006b_3fd0;
 const LINK_PREPARE: u32 = 0x006a_2630;
 const LINK_COPY: u32 = 0x006b_3910;
-const POV_ARRAY_DTOR: u32 = 0x006b_35a0;
-const NODE_ARRAY_DTOR: u32 = 0x006b_35f0;
-const LINK_ARRAY_DTOR: u32 = 0x006b_3640;
 
 /// The shape shared by the arrays' constructors: the vtable, then the array set-up with reserved
 /// size and size 0.
@@ -120,7 +117,7 @@ fn free_if_flagged(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// `BSSimpleArray<PathSmootherPOV*,1024>::`scalar deleting destructor'`: the destructor `006b35a0`,
 /// then frees the object when bit 0 of `flags` is set; returns `this`.
 pub fn pov_array_scalar_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    e.call(POV_ARRAY_DTOR, &args![this]);
+    typed_call!(FAMILY, 0x006b_35a0, smoother_pov::pov_array_dtor(e, this));
     free_if_flagged(e, this, flags)
 }
 
@@ -128,7 +125,7 @@ pub fn pov_array_scalar_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// `BSSimpleArray<PathSmootherPOVNode,1024>::`scalar deleting destructor'`: the destructor
 /// `006b35f0`, then frees the object when bit 0 of `flags` is set; returns `this`.
 pub fn node_array_scalar_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    e.call(NODE_ARRAY_DTOR, &args![this]);
+    typed_call!(FAMILY, 0x006b_35f0, smoother_pov::node_array_dtor(e, this));
     free_if_flagged(e, this, flags)
 }
 
@@ -136,6 +133,6 @@ pub fn node_array_scalar_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// `BSSimpleArray<PathSmootherPOVLink,1024>::`scalar deleting destructor'`: the destructor
 /// `006b3640`, then frees the object when bit 0 of `flags` is set; returns `this`.
 pub fn link_array_scalar_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    e.call(LINK_ARRAY_DTOR, &args![this]);
+    typed_call!(FAMILY, 0x006b_3640, smoother_pov::link_array_dtor(e, this));
     free_if_flagged(e, this, flags)
 }
