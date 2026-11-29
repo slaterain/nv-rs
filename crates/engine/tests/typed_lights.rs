@@ -1272,6 +1272,9 @@ mod queue {
                     0x00b5_ef90,
                     0x00e7_4d40,
                     0x00b5_aa40,
+                    // The property's light list fence, the scene node family's.
+                    0x00b7_18b0,
+                    0x00b7_1600,
                 ])
                 .max_calls(50_000)
                 .float_sweep(64)

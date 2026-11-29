@@ -24,6 +24,13 @@
 //!   (`UpdateDynamicShadows` `00b5b880`), the destructor (`00b5e5a0`) and its deleting form
 //!   (`00b5f980`), and the jump to `RemoveAll` (`00b5c7c0`).
 //!
+//! - [`pointer_list`]: the `NiTPointerList` removals every pointer list shares (the head `00b602d0`,
+//!   the tail `00e7d5b0`, at a position `00e7d7f0`, of an element `00e7db70`, an item given back
+//!   `00e6e8a0`), and a lighting property's light list fence round each geometry's light pass
+//!   (`FenceAllLights` `00b718b0`, `RemoveFencedLights` `00b71600`).
+//! - [`visible`]: the visibility walk's root, `OnVisible` (`00b5f9b0`), and `PreOnVisible` (`00b5e870`)
+//!   before it.
+//!
 //! The node's functions the other families already hold stay there: the queue drain and the object
 //! lighting updates (lights), the shadow light walk and sort (set-up), the object queue (cell
 //! references), the dominant light (lights), the multibound test (multibound), the light at an index
@@ -32,9 +39,10 @@
 //! **Which threads.** The main thread (the frame's light passes, the cell's attach, the moved
 //! lights) and the loading thread (a cell's lights added and removed under the queues' lock), so
 //! [`Threads::Both`]. **Floats.** Only the light value at a point (`00b5b4d0`, which the actors'
-//! light value reaches on the AI threads too) works one out: over `native::Real`, at the running
-//! thread's precision. The rest only compare loaded floats or store a float as the exe's
-//! `FLD`/`FSTP` stores it (see [`lists`]); the Diff tests run both control words.
+//! light value reaches on the AI threads too) and `PreOnVisible`'s fog span and blend share work one
+//! out: over `native::Real`, at the running thread's precision. The rest only compare loaded floats
+//! or store a float as the exe's `FLD`/`FSTP` stores it (see [`lists`]); the Diff tests run both
+//! control words.
 //!
 //! Stage 1: the objects stay in guest memory; each function stays registered at its exe address.
 
@@ -45,6 +53,8 @@ use engine_core::{entry, AbiFn};
 
 pub mod lists;
 pub mod node;
+pub mod pointer_list;
+pub mod visible;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(47);
@@ -109,5 +119,14 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00b5_b880, node::update_dynamic_shadows(Ptr, u32)),
         entry!(0x00b5_e5a0, node::destruct(Ptr)),
         entry!(0x00b5_f980, node::delete(Ptr, u32) -> Ptr),
+        entry!(0x00b5_f9b0, visible::on_visible(Ptr, u32)),
+        entry!(0x00b5_e870, visible::pre_on_visible(Ptr, u32)),
+        entry!(0x00e6_e8a0, pointer_list::free_item(Ptr, Ptr)),
+        entry!(0x00b6_02d0, pointer_list::remove_head(Ptr) -> u32),
+        entry!(0x00e7_d5b0, pointer_list::remove_tail(Ptr) -> u32),
+        entry!(0x00e7_d7f0, pointer_list::remove_at(Ptr, Ptr) -> u32),
+        entry!(0x00e7_db70, pointer_list::remove_element(Ptr, Ptr) -> u32),
+        entry!(0x00b7_18b0, pointer_list::fence_all_lights(Ptr)),
+        entry!(0x00b7_1600, pointer_list::remove_fenced_lights(Ptr, u32)),
     ]
 }

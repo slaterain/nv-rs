@@ -1871,3 +1871,406 @@ fn the_pass_seeds_reach_every_branch() {
         );
     }
 }
+
+// ---- The pointer lists' removals and the light list fence (`scene_node::pointer_list`) ----
+
+use engine_typed::scene_node::{pointer_list, visible};
+
+/// The fence item's marker word (`011fa310`).
+const FENCE_MARKER: u32 = 0x011f_a310;
+
+/// A list of `n` items (elements `0x0e00_0000 + i`) at `at`; its items.
+fn numbered_list(e: &mut Engine, at: u32, n: u32) -> Vec<u32> {
+    let elements: Vec<u32> = (0..n).map(|i| 0x0e00_0000 + i).collect();
+    list(e, at, &elements)
+}
+
+#[test]
+fn pointer_list_free_item() {
+    Diff::new(entry!(0x00e6_e8a0, pointer_list::free_item(Ptr<_>, Ptr<_>)))
+        .node()
+        .inputs(&[Input::Of(&[0, 1, 2])])
+        .setup(|e, case| {
+            world(e);
+            let at = block(e, 0xc, &[]);
+            let items = numbered_list(e, at, 3);
+            vec![at, items[case.word(0) as usize]]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn pointer_list_remove_head() {
+    Diff::new(entry!(
+        0x00b6_02d0,
+        pointer_list::remove_head(Ptr<_>) -> u32
+    ))
+    .node()
+    .inputs(&[Input::Of(&[1, 2, 3])])
+    .setup(|e, case| {
+        world(e);
+        let at = block(e, 0xc, &[]);
+        numbered_list(e, at, case.word(0));
+        vec![at]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn pointer_list_remove_tail() {
+    Diff::new(entry!(
+        0x00e7_d5b0,
+        pointer_list::remove_tail(Ptr<_>) -> u32
+    ))
+    .node()
+    .inputs(&[Input::Of(&[1, 2, 3])])
+    .setup(|e, case| {
+        world(e);
+        let at = block(e, 0xc, &[]);
+        numbered_list(e, at, case.word(0));
+        vec![at]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn pointer_list_remove_at() {
+    // A list of 1 to 4 items, the position at each of them.
+    Diff::new(entry!(
+        0x00e7_d7f0,
+        pointer_list::remove_at(Ptr<_>, Ptr<_>) -> u32
+    ))
+    .node()
+    .inputs(&[Input::Of(&[1, 2, 3, 4]), Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, case| {
+        world(e);
+        let at = block(e, 0xc, &[]);
+        let items = numbered_list(e, at, case.word(0));
+        let item = items[(case.word(1) as usize).min(items.len() - 1)];
+        vec![at, block(e, 4, &[item])]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn pointer_list_remove_element() {
+    // A list of 0 to 3 items, the element wanted: each of theirs, or one not there.
+    Diff::new(entry!(
+        0x00e7_db70,
+        pointer_list::remove_element(Ptr<_>, Ptr<_>) -> u32
+    ))
+    .node()
+    .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Of(&[0, 1, 2, 9])])
+    .setup(|e, case| {
+        world(e);
+        let at = block(e, 0xc, &[]);
+        numbered_list(e, at, case.word(0));
+        vec![at, block(e, 4, &[0x0e00_0000 + case.word(1)])]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The list node pool's allocation (`0043a010`, the draw family's): a stand-in that answers a
+/// fresh item.
+fn allocate_item(e: &mut Engine, a: &[u32]) -> Ret {
+    log(e, 0xa010, a[0]);
+    ret(block(e, 0xc, &[0x0bad_0001, 0x0bad_0002, 0x0bad_0003]))
+}
+
+/// A lighting property (0x80 bytes) whose light list (+0x60) holds `before` lights, then the fence
+/// item (when `fenced`), then `after` lights (every other one a shadow caster); its fence word set
+/// to that item.
+fn fenced_property(e: &mut Engine, before: u32, fenced: bool, after: u32) -> u32 {
+    let property = block(e, 0x80, &[]);
+    e.mem.set_u32(property + 0x38, 0x0505_0505);
+    let light = |e: &mut Engine, i: u32| {
+        let l = block(e, 0x100, &[]);
+        e.mem.set_u8(l + 0xec, (i & 1) as u8);
+        l
+    };
+    let mut elements: Vec<u32> = (0..before).map(|i| light(e, i)).collect();
+    if fenced {
+        elements.push(FENCE_MARKER);
+    }
+    elements.extend((0..after).map(|i| light(e, i + 1)));
+    let items = list(e, property + 0x60, &elements);
+    if fenced {
+        e.mem.set_u32(property + 0x78, items[before as usize]);
+    }
+    property
+}
+
+#[test]
+fn pointer_list_fence_all_lights() {
+    // Lights before, an old fence or none, lights after.
+    Diff::new(entry!(0x00b7_18b0, pointer_list::fence_all_lights(Ptr<_>)))
+        .node()
+        .goes_by_address(&[0x0043_a010])
+        .inputs(&[Input::Of(&[0, 1, 2]), Input::Flag, Input::Of(&[0, 2])])
+        .setup(|e, case| {
+            world(e);
+            e.register(0x0043_a010, allocate_item);
+            vec![fenced_property(
+                e,
+                case.word(0),
+                case.word(1) != 0,
+                case.word(2),
+            )]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn pointer_list_remove_fenced_lights() {
+    // Lights before the fence (the fence at the head or not), lights after it (none: the fence is
+    // the tail), the geometry word.
+    Diff::new(entry!(
+        0x00b7_1600,
+        pointer_list::remove_fenced_lights(Ptr<_>, u32)
+    ))
+    .node()
+    .inputs(&[Input::Of(&[0, 1, 2]), Input::Of(&[0, 1, 2, 3]), Input::Word])
+    .setup(|e, case| {
+        world(e);
+        vec![
+            fenced_property(e, case.word(0), true, case.word(1)),
+            case.word(2),
+        ]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- The visibility walk's root (`scene_node::visible`) ----
+
+/// What `OnVisible` and `PreOnVisible` call in other families with `typed_call!` (stand-ins here or
+/// their translations; their own tests run the typed ones): the accumulator's set-up slot, the
+/// light's frustum test, `NiNode::OnVisible`, `NiAVObject::Cull`, the shared add, the portal graph's
+/// always-rendered objects, the shader accumulator and `memset`.
+const VISIBLE_CROSS: [u32; 9] = [
+    0x00c4_f360,
+    0x00b9_e970,
+    0x00a5_dbe0,
+    0x00a5_9e00,
+    0x00c4_f320,
+    0x00c5_b5a0,
+    0x00c5_b5d0,
+    0x00b4_f5c0,
+    0x00ec_61c0,
+];
+
+/// The shared add's stand-in: the object's count's low bit is the answer, with garbage above.
+fn add_shared(e: &mut Engine, a: &[u32]) -> Ret {
+    log(e, 0xf320, a[1]);
+    ret((e.mem.u32(a[1] + 4) & 1) | 0x7700)
+}
+
+/// A removal's stand-in: logs and clears the out pointer (its second word).
+fn removal<const TAG: u32>(e: &mut Engine, a: &[u32]) -> Ret {
+    log(e, TAG, a[0]);
+    e.mem.set_u32(a[1], 0);
+    ret(0)
+}
+
+/// What the visibility walk reaches beside [`world`]: the pages of the globals it publishes, the
+/// callees above stood in (the accumulator a counted object of count `held`), the scrap heap.
+fn visible_world(e: &mut Engine, held: u32) {
+    for page in [
+        0x011f_9000,
+        0x011f_a000,
+        0x0120_0000,
+        0x011a_d000,
+        0x010a_2000,
+    ] {
+        e.map(page, 0x1000);
+    }
+    e.mem.set_u32(0x010a_2720, 4);
+    for (address, f) in [
+        (0x00c4_f360u32, logged::<0x50> as AbiFn),
+        (0x00b9_e970, logged::<0x51>),
+        (0x00a5_dbe0, logged::<0x52>),
+        (0x00a5_9e00, logged::<0x53>),
+        (0x005b_f7b0, logged::<0x54>),
+        (0x00c4_7660, logged::<0x55>),
+        (0x00c4_7770, logged::<0x56>),
+        (0x00b5_ba80, logged::<0x57>),
+        (0x00aa_42e0, logged::<0x58>),
+        (0x00aa_5610, logged::<0x59>),
+        (0x00b4_f5c0, logged::<0x5a>),
+    ] {
+        e.register(address, f);
+    }
+    e.register(0x00c4_f320, add_shared);
+    // A room's or a portal object's `OnVisible` (+0xd4).
+    e.register(VT_FN + 0xd4, logged::<0x5e>);
+    e.register(0x00b9_fcc0, removal::<0x5b>);
+    e.register(0x00b9_efa0, removal::<0x5c>);
+    e.register(0x00aa_54a0, |e, a| {
+        log(e, 0x54a0, a[1]);
+        ret(block(e, a[1].max(4), &[]))
+    });
+    let accumulator = counted(e, 0x40, held);
+    set_logged_answer(e, 0x5a, accumulator);
+    set_logged_answer(e, 0x58, 0x0eee_0000);
+    set_logged_answer(e, 0x54, 1);
+}
+
+/// A fog property: its colour (+0x20, a signalling NaN in it), near and far (+0x2c, +0x30) and +0x60.
+fn fog(e: &mut Engine, near: u32, far: u32) -> u32 {
+    let f = block(e, 0x70, &[]);
+    words(e, f + 0x20, &[HALF, THIRD, 0x7fa0_0001]);
+    words(e, f + 0x2c, &[near, far]);
+    e.mem.set_u32(f + 0x60, MINUS_ONE);
+    f
+}
+
+/// `PreOnVisible`'s floats: the fog's near and far, the blend's base and target (a signalling NaN
+/// and a rounding product among them).
+const VISIBLE_FLOATS: &[u32] = &[ONE, 0x7fa0_0001, THIRD, 0, 0xc2c8_0000];
+
+#[test]
+fn scene_node_pre_on_visible() {
+    // The seed's lights; light updates off or on; the switch (the plain walk, or the published
+    // values with the mode byte set or clear and a saved mode or none); a fog or none; the floats;
+    // the dark light in the node's portal graph (the queued removal) or another's; which lights'
+    // `NiLight`s are held elsewhere too (those are tested, not dropped).
+    Diff::new(entry!(0x00b5_e870, visible::pre_on_visible(Ptr<_>, u32)))
+        .node()
+        .goes_by_address(&VISIBLE_CROSS)
+        .inputs(&seeds_and(&[
+            Input::Flag,
+            Input::Of(&[0, 1, 2]),
+            Input::Flag,
+            Input::Of(VISIBLE_FLOATS),
+            Input::Of(VISIBLE_FLOATS),
+            Input::Flag,
+            Input::Of(&[0, 1, 2, 3]),
+        ]))
+        .max_cases(600)
+        .setup(|e, case| {
+            let w = node_world(e, case.word(0));
+            visible_world(e, 2);
+            for (i, light) in w.lights.iter().enumerate() {
+                let ni = e.mem.u32(light + 0xf8);
+                if ni != 0 && (case.word(7) >> (i % 2)) & 1 != 0 {
+                    e.mem.set_u32(ni + 4, 2);
+                }
+            }
+            let graph = block(e, 0x60, &[]);
+            e.mem.set_u32(w.node + 0x1e0, graph);
+            if w.dark != 0 && case.word(6) != 0 {
+                e.mem.set_u32(w.dark + 0x240, graph);
+            }
+            e.mem.set_u8(w.node + 0x130, case.word(1) as u8);
+            e.mem.set_u8(w.node + 0x120, 3);
+            let switch = case.word(2);
+            e.mem.set_u32(0x011f_91c0, u32::from(switch != 0));
+            e.mem.set_u8(0x011f_91a7, (switch & 1) as u8);
+            e.mem
+                .set_u32(0x011a_d868, if switch == 2 { 5 } else { u32::MAX });
+            e.mem.set_u32(0x011f_91d8, 7);
+            if case.word(3) != 0 {
+                let f = fog(e, case.word(4), case.word(5));
+                e.mem.set_u32(w.node + 0x134, f);
+            }
+            words(e, 0x0120_0500, &[case.word(4), case.word(5)]);
+            e.mem.set_u32(0x011a_d824, THIRD);
+            let culler = block(e, 0xc8, &[]);
+            let camera = block(e, 0x120, &[]);
+            words(
+                e,
+                camera + 0x68,
+                &[ONE, TWO, HALF, THIRD, 0x7fa0_0001, MINUS_ONE],
+            );
+            words(e, camera + 0x80, &[ONE, 0, TWO, HALF, THIRD, MINUS_ONE]);
+            e.mem.set_u32(culler + 0xc, camera);
+            vec![w.node, culler]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn scene_node_on_visible() {
+    // The accumulator's count (0: held twice); always-rendered objects (0 to 3, a null one and
+    // flag 1 set on some); the unbound space byte; the culler's mode; the rooms (none; a null room
+    // then a room with two portals and a null one; the room alone), with the graph's own portals;
+    // 4 or 6 children (past index 4 culled, a null one).
+    Diff::new(entry!(0x00b5_f9b0, visible::on_visible(Ptr<_>, u32)))
+        .node()
+        .goes_by_address(&VISIBLE_CROSS)
+        .inputs(&[
+            Input::Of(&[0, 1]),
+            Input::Of(&[0, 1, 2, 3]),
+            Input::Flag,
+            Input::Of(&[0, 1, 2, 3]),
+            Input::Of(&[0, 1, 2]),
+            Input::Of(&[4, 6]),
+        ])
+        .max_cases(500)
+        .setup(|e, case| {
+            world(e);
+            visible_world(e, case.word(0));
+            let node = block(e, 0x200, &[]);
+            let children = case.word(5);
+            let slots = block(e, 4 * children, &[]);
+            for i in 0..children {
+                if i != 5 {
+                    let child = counted(e, 0x40, i);
+                    e.mem.set_u32(slots + 4 * i, child);
+                }
+            }
+            e.mem.set_u32(node + 0xa0, slots);
+            e.mem.set_u16(node + 0xa6, children as u16);
+            let culler = block(e, 0xc8, &[]);
+            let camera = block(e, 0x40, &[]);
+            e.mem.set_u32(culler + 0xc, camera);
+            e.mem.set_u32(culler + 0x90, case.word(3));
+            e.mem.set_u8(node + 0x1dc, case.word(2) as u8);
+            let always = case.word(1);
+            if always != 0 || case.word(4) != 0 {
+                let graph = block(e, 0x60, &[]);
+                let base = block(e, 4 * always.max(1), &[]);
+                for i in 0..always {
+                    let o = counted(e, 0x40, 1);
+                    e.mem.set_u32(o + 0x30, i & 1);
+                    e.mem.set_u32(base + 4 * i, if i == 1 { 0 } else { o });
+                }
+                e.mem.set_u32(graph + 0x40, base);
+                e.mem.set_u16(graph + 0x48, always as u16);
+                let extra = counted(e, 0x40, 1);
+                e.mem.set_u32(graph + 0x4c, extra);
+                if case.word(4) != 0 {
+                    let portal = |e: &mut Engine, count: u32| {
+                        let p = block(e, 0x110, &[]);
+                        let object = counted(e, 0x40, count);
+                        e.mem.set_u32(p + 0x104, object);
+                        p
+                    };
+                    let room = counted(e, 0xc0, 1);
+                    let p1 = portal(e, 1);
+                    let p2 = portal(e, 2);
+                    list(e, room + 0xb4, &[p1, 0, p2]);
+                    let rooms = if case.word(4) == 1 {
+                        vec![0, room]
+                    } else {
+                        vec![room]
+                    };
+                    list(e, graph + 0x30, &rooms);
+                    list(e, graph + 0x20, &rooms);
+                    let own = portal(e, 1);
+                    list(e, graph + 0x14, &[own]);
+                }
+                e.mem.set_u32(node + 0x1e0, graph);
+            }
+            vec![node, culler]
+        })
+        .run()
+        .assert_same();
+}

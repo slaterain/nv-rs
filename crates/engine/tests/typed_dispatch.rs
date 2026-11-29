@@ -16,6 +16,7 @@ use engine_core::typed::diff::{Case, Diff, Input, Value};
 use engine_core::typed::{MAIN_THREAD, OTHER_THREADS};
 use engine_typed::culling;
 use engine_typed::dispatch::{self, math, refs, scene};
+use engine_typed::scene::passes;
 
 /// Where the test's virtual functions are registered: past `.text`, one per vtable slot.
 const VT_FN: u32 = 0x00ff_2000;
@@ -272,10 +273,10 @@ fn list(e: &mut Engine, items: &[u32]) -> u32 {
     next
 }
 
-/// A node (0xb0 bytes) with flags, `children` children (one of them null) with bounds whose radius
+/// A node (0xc4 bytes, room for the billboard and fade nodes' fields) with flags, `children` children (one of them null) with bounds whose radius
 /// comes from `radius`, two controllers and a property list with one property with controllers.
 fn node(e: &mut Engine, flags: u32, children: u32, radius: u32) -> u32 {
-    let n = object(e, 0xb0);
+    let n = object(e, 0xc4);
     e.mem.set_u32(n + 0x30, flags);
     let bound = block(e, 0x10, &[ONE, TWO, HALF, THIRD]);
     e.mem.set_u32(n + 0x20, bound);
@@ -294,7 +295,7 @@ fn node(e: &mut Engine, flags: u32, children: u32, radius: u32) -> u32 {
         let child = if i == 1 {
             0
         } else {
-            let c = object(e, 0xb0);
+            let c = object(e, 0xc4);
             e.mem
                 .set_u32(c + 0x30, [2, 0x12, 0x16, 0][(i & 3) as usize]);
             let r = if i == 0 { radius } else { TWO };
@@ -376,6 +377,15 @@ const PLAIN: &[(u32, &[u32])] = &[
     (0x00a5_9c60, &[0x004f_0000]),
     (0x00a5_dd70, &[0x004f_0000]),
     (0x00a5_ded0, &[0x004f_0000]),
+    (0x00a5_9fd0, &[0x004f_0000]),
+    (0x00a5_e1f0, &[0x004f_0000]),
+    (0x00a5_e280, &[0x004f_0000]),
+    (0x00a5_a030, &[0x004f_0000]),
+    (0x00a7_da80, &[0x004f_0000]),
+    (0x00a7_dae0, &[0x004f_0000]),
+    (0x00a7_dab0, &[0x004f_0000]),
+    (0x00b4_ea20, &[0x004f_0000]),
+    (0x00a5_9cc0, &[0x004f_0000]),
     (0x004b_5fc0, &[0x004b_5ff0, 0x004b_6100]),
     (0x004b_5ff0, &[0x004b_6100]),
     (0x004c_8f30, &[0x004b_ffb0, 0x004b_fba0]),
@@ -3497,6 +3507,537 @@ fn array_find() {
         Input::Of(&[0, 1]),
     ])
     .setup(array_find_words)
+    .run()
+    .assert_same();
+}
+
+// ---- The scene family's other update passes (`engine_typed::scene::passes`) ----
+
+/// Update times (the float at the data's +0): a signalling NaN among them, which the billboard and
+/// fade nodes move through the x87.
+const TIMES: &[u32] = &[ONE, 0x7fa0_0001, MINUS_ONE, 0, 0x8000_0000];
+/// The classes a child's selected (+0xa8), rigid (+0xac), transform-and-bounds (+0xc0) and
+/// controllers' (+0x8c) passes meet: a stand-in (0), then the typed ones.
+const SELECTED_SLOTS: &[u32] = &[0, 0x00a5_ded0, 0x00a5_9fd0, 0x00a7_da80, 0x00b4_ea20];
+const RIGID_SLOTS: &[u32] = &[0, 0x00a5_e1f0, 0x00a5_9fd0, 0x00a7_dab0];
+const BOUNDS_SLOTS: &[u32] = &[0, 0x00a5_e0b0, 0x00a5_9d80];
+const CONTROLLER_SLOTS: &[u32] = &[0, 0x00a5_e280, 0x00a5_a030];
+/// A slot stand-in that answers 1 (a transform controller's `IsTransformController`).
+const YES_FN: u32 = 0x00ff_1d00;
+/// The fade node's check (`00c80090`): its answer is the node's word at +0xb4.
+const FADE_CHECK: u32 = 0x00c8_0090;
+
+fn yes(e: &mut Engine, a: &[u32]) -> Ret {
+    log(e, 0x1d00, a[0]);
+    ret(1)
+}
+
+fn fade_check(e: &mut Engine, a: &[u32]) -> Ret {
+    log(e, 0xc80, a[0]);
+    ret(e.mem.u32(a[0] + 0xb4))
+}
+
+/// [`stand_ins`] with what the passes reach besides: the fading byte's page (`011ad7b4`), the
+/// fade node's check, and the slot that answers yes.
+fn pass_stand_ins(e: &mut Engine) {
+    stand_ins(e);
+    e.map(0x011a_d000, 0x1000);
+    e.register(YES_FN, yes);
+    e.register(FADE_CHECK, fade_check);
+}
+
+/// Each non-null child of `n` (of `count`) gets `table[(i + shift) % len]` at `slot` (0 leaves the
+/// stand-in).
+fn child_classes(e: &mut Engine, n: u32, count: u32, slot: u32, table: &[u32], shift: u32) {
+    let base = e.mem.u32(n + 0xa0);
+    for i in 0..count {
+        let child = e.mem.u32(base + 4 * i);
+        let class = table[((i + shift) as usize) % table.len()];
+        if child != 0 && class != 0 {
+            set_slot(e, child, slot, class);
+        }
+    }
+}
+
+#[test]
+fn scene_object_transform_and_bounds() {
+    // The flags (bit 2 or not), the world data slot a stand-in or `NiAVObject`'s.
+    Diff::new(entry!(
+        0x00a5_9d80,
+        passes::object_transform_and_bounds(Ptr<_>, Ptr<_>)
+    ))
+    .common(0x00a5_9d80)
+    .inputs(&[Input::Of(NODE_FLAGS), Input::Flag])
+    .setup(|e, case| {
+        pass_stand_ins(e);
+        let n = node(e, case.word(0), 0, ONE);
+        if case.word(1) != 0 {
+            set_slot(e, n, 0xb8, 0x00a6_8c60);
+        }
+        vec![n, block(e, 8, &[ONE, 0])]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn scene_object_update_selected() {
+    Diff::new(entry!(
+        0x00a5_9fd0,
+        passes::object_update_selected(Ptr<_>, Ptr<_>, u32)
+    ))
+    .common(0x00a5_9fd0)
+    .inputs(&[Input::Of(NODE_FLAGS), Input::Of(DATA_FLAGS), Input::Flag])
+    .setup(|e, case| {
+        pass_stand_ins(e);
+        let n = node(e, case.word(0), 0, ONE);
+        if case.word(2) != 0 {
+            set_slot(e, n, 0xb8, 0x00a6_8c60);
+        }
+        vec![n, block(e, 8, &[ONE, case.word(1)]), 3]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn scene_node_update_upward() {
+    // The node's flags, children and radius; bit 0 of the last word: its bound slot `NiNode`'s;
+    // bit 1: a parent, whose upward slot is `NiNode`'s (with a grandparent) when bit 2 is set too.
+    Diff::new(entry!(0x00a5_db30, passes::node_update_upward(Ptr<_>)))
+        .common(0x00a5_db30)
+        .inputs(&[
+            Input::Of(NODE_FLAGS),
+            Input::Of(&[3, 0, 1]),
+            Input::Of(&[ONE, 0, 0x7fc0_0000]),
+            Input::Of(&[0, 1, 2, 3, 6, 7]),
+        ])
+        .setup(|e, case| {
+            pass_stand_ins(e);
+            let n = node(e, case.word(0), case.word(1), case.word(2));
+            let how = case.word(3);
+            if how & 1 != 0 {
+                set_slot(e, n, 0xbc, 0x00a5_e2d0);
+            }
+            if how & 2 != 0 {
+                let parent = node(e, 0x0008_0000, 2, ONE);
+                e.mem.set_u32(n + 0x18, parent);
+                if how & 4 != 0 {
+                    set_slot(e, parent, 0xfc, 0x00a5_db30);
+                    set_slot(e, parent, 0xbc, 0x00a5_e2d0);
+                    let grandparent = node(e, 0, 0, ONE);
+                    e.mem.set_u32(parent + 0x18, grandparent);
+                }
+            }
+            vec![n]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn scene_node_update_rigid() {
+    // The node's flags, children, radius and data flags, the flags word, the children's classes.
+    Diff::new(entry!(
+        0x00a5_e1f0,
+        passes::node_update_rigid(Ptr<_>, u32, u32)
+    ))
+    .common(0x00a5_e1f0)
+    .inputs(&inputs(&[
+        &PASS,
+        &[Input::Of(&[0, 1, 6]), Input::Of(&[0, 1, 2, 3])],
+    ]))
+    .setup(|e, case| {
+        pass_stand_ins(e);
+        let n = node(e, case.word(0) | 8, case.word(1), case.word(2));
+        child_classes(e, n, case.word(1), 0xac, RIGID_SLOTS, case.word(5));
+        vec![n, data(e, case, 3), case.word(4)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn scene_node_update_controllers() {
+    Diff::new(entry!(
+        0x00a5_e280,
+        passes::node_update_controllers(Ptr<_>, u32)
+    ))
+    .common(0x00a5_e280)
+    .inputs(&[
+        Input::Of(NODE_FLAGS),
+        Input::Of(&[3, 0, 1, 4]),
+        Input::Of(DATA_FLAGS),
+        Input::Of(&[0, 1, 2]),
+    ])
+    .setup(|e, case| {
+        pass_stand_ins(e);
+        let n = node(e, case.word(0), case.word(1), ONE);
+        child_classes(e, n, case.word(1), 0x8c, CONTROLLER_SLOTS, case.word(3));
+        vec![n, block(e, 8, &[ONE, case.word(2)])]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn scene_object_update_controllers() {
+    Diff::new(entry!(
+        0x00a5_a030,
+        passes::object_update_controllers(Ptr<_>, Ptr<_>)
+    ))
+    .common(0x00a5_a030)
+    .inputs(&[Input::Of(NODE_FLAGS), Input::Of(DATA_FLAGS)])
+    .setup(|e, case| {
+        pass_stand_ins(e);
+        let n = node(e, case.word(0), 0, ONE);
+        vec![n, block(e, 8, &[ONE, case.word(1)])]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn scene_has_transform_controller() {
+    // Bit 0: the first controller answers yes; bit 1: the second; 4: no controllers.
+    Diff::new(entry!(
+        0x00a5_a0e0,
+        passes::has_transform_controller(Ptr<_>) -> bool
+    ))
+    .common(0x00a5_a0e0)
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
+    .setup(|e, case| {
+        pass_stand_ins(e);
+        let n = node(e, 0, 0, ONE);
+        let c1 = e.mem.u32(n + 0xc);
+        let c2 = e.mem.u32(c1 + 0x30);
+        if case.word(0) & 1 != 0 {
+            set_slot(e, c1, 0x9c, YES_FN);
+        }
+        if case.word(0) & 2 != 0 {
+            set_slot(e, c2, 0x9c, YES_FN);
+        }
+        if case.word(0) == 4 {
+            e.mem.set_u32(n + 0xc, 0);
+        }
+        vec![n]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn scene_has_property_controller() {
+    // The property list (an `NiTPointerList` at +0x24: items of next, previous, property) of two
+    // properties: 0: the second has a controller; 1: neither has; 2: an empty list; 3: a null
+    // property first, then one with a controller.
+    Diff::new(entry!(
+        0x00a5_a110,
+        passes::has_property_controller(Ptr<_>) -> bool
+    ))
+    .common(0x00a5_a110)
+    .inputs(&[Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, case| {
+        pass_stand_ins(e);
+        let n = object(e, 0x40);
+        let controller = object(e, 0x40);
+        let with = object(e, 0x40);
+        let without = object(e, 0x40);
+        if case.word(0) != 1 {
+            e.mem.set_u32(with + 0xc, controller);
+        }
+        let first = if case.word(0) == 3 { 0 } else { without };
+        let second = block(e, 0xc, &[0, 0, with]);
+        let head = block(e, 0xc, &[second, 0, first]);
+        e.mem.set_u32(second + 4, head);
+        if case.word(0) != 2 {
+            words(e, n + 0x24, &[head, second, 2]);
+        }
+        vec![n]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn scene_get_controller() {
+    // Two controllers whose classes (slot 8: the word at +0x40) are a two-deep chain and a lone
+    // record; the class asked for: the base, the derived, the lone, an unrelated one. Or none.
+    Diff::new(entry!(
+        0x00a5_c570,
+        passes::get_controller(Ptr<_>, Ptr<_>) -> Ptr<_>
+    ))
+    .common(0x00a5_c570)
+    .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Flag])
+    .setup(|e, case| {
+        pass_stand_ins(e);
+        let base = block(e, 8, &[0x5100, 0]);
+        let derived = block(e, 8, &[0x5200, base]);
+        let lone = block(e, 8, &[0x5300, 0]);
+        let unrelated = block(e, 8, &[0x5400, 0]);
+        let c2 = object(e, 0x48);
+        e.mem.set_u32(c2 + 0x40, lone);
+        let c1 = object(e, 0x48);
+        e.mem.set_u32(c1 + 0x40, derived);
+        e.mem.set_u32(c1 + 0x30, c2);
+        let n = object(e, 0x40);
+        if case.word(1) == 0 {
+            e.mem.set_u32(n + 0xc, c1);
+        }
+        vec![n, [base, derived, lone, unrelated][case.word(0) as usize]]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn scene_property_update() {
+    // A property with two controllers, one, or none.
+    Diff::new(entry!(0x00a5_d7c0, passes::property_update(Ptr<_>, u32)))
+        .common(0x00a5_d7c0)
+        .inputs(&[Input::Of(&[0, 1, 2]), Input::Word])
+        .setup(|e, case| {
+            pass_stand_ins(e);
+            let n = node(e, 0, 0, ONE);
+            let property = object(e, 0x40);
+            match case.word(0) {
+                0 => {
+                    let c1 = e.mem.u32(n + 0xc);
+                    e.mem.set_u32(property + 0xc, c1);
+                }
+                1 => {
+                    let c = object(e, 0x40);
+                    e.mem.set_u32(property + 0xc, c);
+                }
+                _ => {}
+            }
+            vec![property, case.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+/// The billboard passes' inputs: the node's flags and children, the update's time and flags, the
+/// node's own flag word (+0xac).
+const BILLBOARD: [Input; 5] = [
+    Input::Of(NODE_FLAGS),
+    Input::Of(&[3, 0]),
+    Input::Of(TIMES),
+    Input::Of(DATA_FLAGS),
+    Input::Of(&[0, 8, 0xffff, 0x0101]),
+];
+
+/// A billboard node from [`BILLBOARD`]'s inputs, and its update data.
+fn billboard(e: &mut Engine, case: &Case) -> (u32, u32) {
+    pass_stand_ins(e);
+    let n = node(e, case.word(0), case.word(1), ONE);
+    e.mem.set_u16(n + 0xac, case.word(4) as u16);
+    e.mem.set_u32(n + 0xb0, 0x1234_5678);
+    (n, block(e, 8, &[case.word(2), case.word(3)]))
+}
+
+#[test]
+fn scene_billboard_update_selected() {
+    Diff::new(entry!(
+        0x00a7_da80,
+        passes::billboard_update_selected(Ptr<_>, Ptr<_>, u32)
+    ))
+    .common(0x00a7_da80)
+    .inputs(&BILLBOARD)
+    .setup(|e, case| {
+        let (n, d) = billboard(e, case);
+        vec![n, d, 1]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn scene_billboard_update_downward() {
+    Diff::new(entry!(
+        0x00a7_dae0,
+        passes::billboard_update_downward(Ptr<_>, Ptr<_>, u32)
+    ))
+    .common(0x00a7_dae0)
+    .inputs(&BILLBOARD)
+    .setup(|e, case| {
+        let (n, d) = billboard(e, case);
+        vec![n, d, 0]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn scene_billboard_update_rigid() {
+    Diff::new(entry!(
+        0x00a7_dab0,
+        passes::billboard_update_rigid(Ptr<_>, Ptr<_>, u32)
+    ))
+    .common(0x00a7_dab0)
+    .inputs(&BILLBOARD)
+    .setup(|e, case| {
+        let (n, d) = billboard(e, case);
+        vec![n, d, 6]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn scene_fade_update_selected() {
+    // The node's flags and children, the time, the fading byte, the check's answer, the first
+    // child's controller: none, one of the cast's class (a chain to `011f36ac`), one of another.
+    Diff::new(entry!(
+        0x00b4_ea20,
+        passes::fade_update_selected(Ptr<_>, Ptr<_>, u32)
+    ))
+    .common(0x00b4_ea20)
+    .inputs(&[
+        Input::Of(NODE_FLAGS),
+        Input::Of(&[3, 0, 1]),
+        Input::Of(TIMES),
+        Input::Flag,
+        Input::Flag,
+        Input::Of(&[0, 1, 2]),
+    ])
+    .max_cases(400)
+    .setup(|e, case| {
+        pass_stand_ins(e);
+        let n = node(e, case.word(0) | 8, case.word(1), ONE);
+        e.mem.set_u8(0x011a_d7b4, case.word(3) as u8);
+        e.mem.set_u32(n + 0xb4, case.word(4));
+        e.mem.set_u32(n + 0xc0, 0x1234_5678);
+        let first = e.mem.u32(e.mem.u32(n + 0xa0));
+        if first != 0 && case.word(5) != 0 {
+            let class = if case.word(5) == 1 {
+                block(e, 8, &[0x5500, 0x011f_36ac])
+            } else {
+                block(e, 8, &[0x5600, 0])
+            };
+            let c = object(e, 0x48);
+            e.mem.set_u32(c + 0x40, class);
+            e.mem.set_u32(first + 0xc, c);
+        }
+        vec![n, block(e, 8, &[case.word(2), 0]), 2]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn scene_pre_attach_update() {
+    // The object's downward class (slot +0xa4) and flags, the data's flags.
+    Diff::new(entry!(
+        0x00a5_9cc0,
+        passes::pre_attach_update(Ptr<_>, Ptr<_>, Ptr<_>)
+    ))
+    .common(0x00a5_9cc0)
+    .inputs(&[
+        Input::Of(DOWNWARD_SLOTS),
+        Input::Of(NODE_FLAGS),
+        Input::Of(DATA_FLAGS),
+    ])
+    .setup(|e, case| {
+        pass_stand_ins(e);
+        let n = node(e, case.word(1), 2, ONE);
+        if case.word(0) != 0 {
+            set_slot(e, n, 0xa4, case.word(0));
+        }
+        let parent = node(e, 0, 0, ONE);
+        vec![n, parent, block(e, 8, &[ONE, case.word(2)])]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn scene_post_attach_update() {
+    // The parent's upward slot a stand-in or `NiNode`'s (with a parent of its own or none).
+    Diff::new(entry!(0x00a5_9cf0, passes::post_attach_update(Ptr<_>)))
+        .common(0x00a5_9cf0)
+        .inputs(&[Input::Of(&[0, 1, 2])])
+        .setup(|e, case| {
+            pass_stand_ins(e);
+            let n = node(e, 0, 0, ONE);
+            let parent = node(e, 0x0008_0000, 3, ONE);
+            e.mem.set_u32(n + 0x18, parent);
+            if case.word(0) != 0 {
+                set_slot(e, parent, 0xfc, 0x00a5_db30);
+            }
+            if case.word(0) == 2 {
+                let grandparent = node(e, 0, 0, ONE);
+                e.mem.set_u32(parent + 0x18, grandparent);
+            }
+            vec![n]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn scene_attach_parent() {
+    // An old parent or none; the new parent.
+    Diff::new(entry!(0x00a5_9d00, passes::attach_parent(Ptr<_>, Ptr<_>)))
+        .common(0x00a5_9d00)
+        .inputs(&[Input::Flag])
+        .setup(|e, case| {
+            pass_stand_ins(e);
+            let n = node(e, 0, 0, ONE);
+            if case.word(0) != 0 {
+                let old = node(e, 0, 0, ONE);
+                e.mem.set_u32(n + 0x18, old);
+            }
+            let parent = node(e, 0, 0, ONE);
+            vec![n, parent]
+        })
+        .run()
+        .assert_same();
+}
+
+/// `NiNode`'s selected pass with children of every class the scene family takes on slots +0xa8
+/// and +0xac: each child's pass a Rust call when the family is on.
+#[test]
+fn update_selected_downward_scene_children() {
+    Diff::new(entry!(
+        0x00a5_ded0,
+        scene::update_selected_downward(Ptr<_>, u32, u32)
+    ))
+    .common(0x00a5_ded0)
+    .inputs(&inputs(&[
+        &PASS,
+        &[Input::Of(&[0, 1, 6]), Input::Of(&[0, 1, 2, 3, 4])],
+    ]))
+    .setup(|e, case| {
+        pass_stand_ins(e);
+        let n = node(e, case.word(0) | 8, case.word(1), case.word(2));
+        child_classes(e, n, case.word(1), 0xa8, SELECTED_SLOTS, case.word(5));
+        child_classes(e, n, case.word(1), 0xac, RIGID_SLOTS, case.word(5));
+        vec![n, data(e, case, 3), case.word(4)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `NiNode`'s transform-and-bounds pass with children of every class the scene family takes on
+/// slot +0xc0, and its own world data slot `NiAVObject`'s or not.
+#[test]
+fn update_transform_and_bounds_scene_children() {
+    Diff::new(entry!(
+        0x00a5_e0b0,
+        scene::update_transform_and_bounds(Ptr<_>, u32)
+    ))
+    .common(0x00a5_e0b0)
+    .inputs(&inputs(&[&PASS, &[Input::Of(&[0, 1, 2]), Input::Flag]]))
+    .setup(|e, case| {
+        pass_stand_ins(e);
+        let n = node(e, case.word(0), case.word(1), case.word(2));
+        child_classes(e, n, case.word(1), 0xc0, BOUNDS_SLOTS, case.word(4));
+        if case.word(5) != 0 {
+            set_slot(e, n, 0xb8, 0x00a6_8c60);
+        }
+        vec![n, data(e, case, 3)]
+    })
     .run()
     .assert_same();
 }
