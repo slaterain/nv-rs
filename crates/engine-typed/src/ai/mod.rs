@@ -28,10 +28,13 @@
 //!   damage modifiers on top of `LowProcess`'s actor values, the hourly package check, the combat
 //!   rounds, `Update` (the package's procedure actions), the destructors, the copy and the save,
 //!   load and revert of its part of the process; and `Calendar::GetDay`, which the processes ask.
-//! - [`process_lists`]: `ProcessLists` (its Xbox PDB source unit): the passes AI thread 1 makes
-//!   over the high-process actors each frame: the level-0 update with the followers, the
-//!   animation step, `Actor::Update` for the actors to process and a visitor over one level. (The
-//!   main thread's passes are the process family's.)
+//! - [`process_lists`]: `ProcessLists` (its Xbox PDB source unit): the passes AI threads 1 and 2
+//!   make over the high-process actors each frame: the level-0 update with the followers (and its
+//!   temporary change list, the package check's test and the two `AITaskManager.cpp` byte
+//!   setters), the animation step, the slot-0x350 pass and its task, `Actor::Update` for the actors
+//!   to process, the player's followers check, the movement, ragdoll and detection passes, the
+//!   fade-in skip and a visitor over one level. (The main thread's passes are the process
+//!   family's.)
 //!
 //! Reached: each stays registered at its exe address, so the translations' calls by address and
 //! the vtable slots that hold them reach the typed functions; between them the calls are typed
@@ -288,6 +291,18 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0096_c7c0, process_lists::update_actors(Ptr)),
         entry!(0x0096_cca0, process_lists::animation_step(Ptr)),
         entry!(0x0096_bcd0, process_lists::update_high(Ptr, f32, u32)),
+        entry!(0x0096_cda0, process_lists::update_slot_350(Ptr)),
+        entry!(0x0096_cf60, process_lists::slot_350_task(u32, u32)),
+        entry!(0x0096_cb50, process_lists::ragdoll_pass(Ptr)),
+        entry!(0x0096_cc80, process_lists::set_ragdoll_byte(Ptr, u8)),
+        entry!(0x0096_cfa0, process_lists::skip_fade_in(Ptr)),
+        entry!(0x0096_d520, process_lists::check_player_followers()),
+        entry!(0x0096_db30, process_lists::movement_pass(Ptr, f32, u8, u32)),
+        entry!(0x0096_c330, process_lists::detection_pass(Ptr)),
+        entry!(0x0096_e870, process_lists::add_to_temp_change_list(Ptr, u32)),
+        entry!(0x008b_0520, process_lists::package_check_due(Ptr) -> bool),
+        entry!(0x008c_8bd0, process_lists::clear_level_0_byte()),
+        entry!(0x008c_8fd0, process_lists::set_package_step(Ptr, u8)),
         entry!(0x0092_c9d0, middle_low_process::scalar_deleting_destructor(Ptr, u32) -> Ptr),
         entry!(0x0092_ca00, middle_low_process::destructor(Ptr)),
         entry!(0x0092_ca70, middle_low_process::copy(Ptr, Ptr)),

@@ -43,17 +43,11 @@ const EXTRA_LIST: u32 = 0x44;
 const PARENT_CELL: u32 = 0x40;
 const PROCESS_ME: u32 = 0xbc;
 const FOLLOWER_LIST: u32 = 0xc;
-/// By address: the start of the level-0 update (`008c8bd0`), its end (`00977130`), the character
-/// test before the package check (`008b0520`), the process's package step (`008c8fd0`),
-/// `ProcessLists::AddActorToTempChangeList` (`0096e870`), `PlayerCharacter::IsSleepingorResting`
+/// By address: the end of the level-0 update (`00977130`), `PlayerCharacter::IsSleepingorResting`
 /// (`0094df60`), `Actor::RestoreHealth` and `RestoreFatigue` (`0088b510`, `0088b5a0`),
 /// `Actor::GetPackageSetAsPcurrent` (`00881510`), `Calendar::GetHour` (`00867da0`), the cell's
 /// test (`00450ff0`) and the lists' add (`00905820`, the item) and push (`005ae3d0`, its address).
-const LEVEL_0_START: u32 = 0x008c_8bd0;
 const LEVEL_0_END: u32 = 0x0097_7130;
-const CHARACTER_TEST: u32 = 0x008b_0520;
-const PACKAGE_STEP: u32 = 0x008c_8fd0;
-const ADD_TO_TEMP_CHANGE_LIST: u32 = 0x0096_e870;
 const PLAYER_SLEEPING_OR_RESTING: u32 = 0x0094_df60;
 const RESTORE_HEALTH: u32 = 0x0088_b510;
 const RESTORE_FATIGUE: u32 = 0x0088_b5a0;
@@ -69,6 +63,99 @@ const SLOT_GET_NODE: u32 = 0x1d0;
 const SLOT_UPDATE: u32 = 0x25c;
 const SLOT_ANIMATION_STEP: u32 = 0x268;
 const SLOT_ACTOR_UPDATE: u32 = 0x2f8;
+/// The byte the level-0 update clears first (`008c8bd0`).
+const LEVEL_0_BYTE: u32 = 0x011e_01dd;
+/// The game's own process lists (`011e0e80`), which the movement pass walks.
+const PROCESS_LISTS: u32 = 0x011e_0e80;
+/// The slot-0x350 pass: the bool setting's value address (`00408d60`) and the game's switch at
+/// `011f126c`; the scrap array of actors (constructor, destructor, `AddUninitialized`); the task's
+/// build (`0087cf10`), the parallel task manager (global `01202df4`), its run of a split task
+/// (`00c44c90`) and the task body (`0096cf60`).
+const SETTING_VALUE: u32 = 0x0040_8d60;
+const TASKLET_SETTING: u32 = 0x011f_126c;
+const SCRAP_CONSTRUCT: u32 = 0x0097_8ae0;
+const SCRAP_DESTRUCT: u32 = 0x0097_8b60;
+const SCRAP_PUSH: u32 = 0x007c_b2e0;
+const TASK_BUILD: u32 = 0x0087_cf10;
+const TASK_MANAGER: u32 = 0x0120_2df4;
+const TASK_RUN: u32 = 0x00c4_4c90;
+const SLOT_350_TASK: u32 = 0x0096_cf60;
+/// The ragdoll pass: an actor's ragdoll controller (+0xac), its test (`00552490`), the node's test
+/// (`00552470`), the dialogue with the player (`00933840`), the ragdoll update (`00888970`); the
+/// fade-in skip (`HighProcess::SkipFadeIn`, `008ff030`).
+const RAGDOLL_CONTROLLER: u32 = 0xac;
+const RAGDOLL_TEST: u32 = 0x0055_2490;
+const NODE_TEST: u32 = 0x0055_2470;
+const IN_DIALOGUE_WITH_PLAYER: u32 = 0x0093_3840;
+const RAGDOLL_UPDATE: u32 = 0x0088_8970;
+const SKIP_FADE_IN: u32 = 0x008f_f030;
+/// The player's followers: `Actor::EndInterruptPackage` (`00881680`) and the float the kept ones
+/// get (`01084838`).
+const END_INTERRUPT_PACKAGE: u32 = 0x0088_1680;
+const FOLLOWER_DELAY: u32 = 0x0108_4838;
+/// The movement pass: the frame timer's milliseconds (`00825c00`), 1000.0 (a double), the process's
+/// move (`008e51b0`) and the two other objects' moves (`009bec10`, `009ae580`).
+const MILLISECONDS: u32 = 0x0082_5c00;
+const MILLISECONDS_PER_SECOND: u32 = 0x0101_7b70;
+const PROCESS_MOVE: u32 = 0x008e_51b0;
+const MOVE_224: u32 = 0x009b_ec10;
+const MOVE_220: u32 = 0x009a_e580;
+/// The detection pass: the spread's upper end (5.0, a float), the call for an empty level or the
+/// first index (`008c8bb0`), `TESObjectREFR::GetDistanceFromReference` (`005723b0`), the test
+/// before a check (`00437bd0`), the fader manager and its alpha (`FaderManager::GetFaderAlpha`,
+/// `007014e0`), `RandomFloat` (`00476b70`), the detection level (`008a0d10`), `GetShouldAttackActor`
+/// (`008b06d0`), `IsInCombatWithActor` (`008bc700`), the reaction test (`00705cf0`),
+/// `ShouldSkipFallOutBehavior` (`008a78f0`), a setting's value address (`00403e20`) and the two
+/// settings, the insert near the player (`0096e3c0`), the report (`00966f20`) and
+/// `PlayerCharacter::RemovePerceivedActor` (`00967350`).
+const SPREAD_CAP: u32 = 0x0101_712c;
+const EMPTY_LEVEL: u32 = 0x008c_8bb0;
+const DISTANCE_FROM_REFERENCE: u32 = 0x0057_23b0;
+const CHECK_TEST: u32 = 0x0043_7bd0;
+const FADER_MANAGER: u32 = 0x011d_8804;
+const FADER_ALPHA: u32 = 0x0070_14e0;
+const RANDOM_FLOAT: u32 = 0x0047_6b70;
+const DETECTION_LEVEL: u32 = 0x008a_0d10;
+const SHOULD_ATTACK: u32 = 0x008b_06d0;
+const IN_COMBAT_WITH: u32 = 0x008b_c700;
+const REACTION_TEST: u32 = 0x0070_5cf0;
+const SKIP_BEHAVIOR: u32 = 0x008a_78f0;
+const SETTING_ADDRESS: u32 = 0x0040_3e20;
+const CLOSE_SETTING: u32 = 0x011c_cf94;
+const REPORT_SETTING: u32 = 0x011d_13c8;
+const INSERT_NEAR_PLAYER: u32 = 0x0096_e3c0;
+const REPORT: u32 = 0x0096_6f20;
+const REMOVE_PERCEIVED: u32 = 0x0096_7350;
+/// The temporary change list (`TempShouldMoveList`, +0x78), its contains test (`005f65d0`) and
+/// the desired process level (`009334b0`).
+const TEMP_CHANGE_LIST: u32 = 0x78;
+const LIST_CONTAINS: u32 = 0x005f_65d0;
+const DESIRED_LEVEL: u32 = 0x0093_34b0;
+/// The package check's test: the frame count (`00524c90`), 0.8 (a float) and the node's test
+/// against them (`00b4e030`).
+const FRAME_COUNT: u32 = 0x0052_4c90;
+const NODE_LIMIT: u32 = 0x0103_0ff0;
+const NODE_TEST_LIMIT: u32 = 0x00b4_e030;
+/// More actor slots: `SetNeedToChangeProcess` (+0xd8), +0x160, the walk's +0x220 and +0x224
+/// (objects that are not actors), +0x22c, the check's +0x2b0, +0x2b4 (a float) and +0x2b8, the
+/// move (+0x348), +0x350 and +0x434; the process's +0x70 (accepts a detection), +0x22c, +0x280,
+/// +0x360, +0x5f8 and +0x5fc.
+const SLOT_CHANGE_PROCESS: u32 = 0xd8;
+const SLOT_160: u32 = 0x160;
+const SLOT_220: u32 = 0x220;
+const SLOT_224: u32 = 0x224;
+const SLOT_22C: u32 = 0x22c;
+const SLOT_2B0: u32 = 0x2b0;
+const SLOT_2B4: u32 = 0x2b4;
+const SLOT_2B8: u32 = 0x2b8;
+const SLOT_MOVE: u32 = 0x348;
+const SLOT_350: u32 = 0x350;
+const SLOT_434: u32 = 0x434;
+const SLOT_ACCEPTS: u32 = 0x70;
+const SLOT_280: u32 = 0x280;
+const SLOT_360: u32 = 0x360;
+const SLOT_5F8: u32 = 0x5f8;
+const SLOT_5FC: u32 = 0x5fc;
 
 /// The process array (the lists' +4), a level's start and end and the object at an index.
 fn array_at(this: Ptr) -> Ptr {
@@ -180,7 +267,8 @@ pub fn update_high(e: &mut Engine, this: Ptr, time: f32, _unused: u32) {
             SCOPE_ENTER,
             &args![scope, 0x2au32, 1u32, SOURCE_FILE, 0x235u32],
         );
-        e.call(LEVEL_0_START, &[]);
+        // `008c8bd0`, in place.
+        e.mem.set_u8(LEVEL_0_BYTE, 0);
         e.mem.set_u32(this.addr().wrapping_add(CHARACTER_COUNT), 0);
         let mut index = level_start(e, this, 0);
         while index < level_end(e, this, 0) {
@@ -207,7 +295,11 @@ fn level_0_actor(e: &mut Engine, this: Ptr, actor: u32, time: f32) {
         && e.mem.u8(UPDATES_DISABLED) == 0;
     if !eligible {
         if typed_call!(leaf::FAMILY, 0x0044_0da0, leaf::form_flag_800(e, actor)) {
-            e.call(ADD_TO_TEMP_CHANGE_LIST, &args![this, actor]);
+            typed_call!(
+                super::FAMILY,
+                0x0096_e870,
+                add_to_temp_change_list(e, this, actor)
+            );
         }
         return;
     }
@@ -217,12 +309,18 @@ fn level_0_actor(e: &mut Engine, this: Ptr, actor: u32, time: f32) {
         let count = e.mem.u32(at);
         e.mem.set_u32(at, count.wrapping_add(1));
     }
-    let checked = character && e.call(CHARACTER_TEST, &args![actor]).bool();
+    let checked = character
+        && typed_call!(
+            super::FAMILY,
+            0x008b_0520,
+            package_check_due(e, Ptr::new(actor))
+        );
     if checked {
         let process = process_of(e, actor);
         check_for_new_package(e, process, actor, 0);
         let process = process_of(e, actor);
-        e.call(PACKAGE_STEP, &args![process, 1u32]);
+        // `008c8fd0(process, 1)`, in place.
+        e.mem.set_u8(process.wrapping_add(0x2c7), 1);
     } else {
         e.vcall(actor, SLOT_UPDATE, &args![x87_quiet_bits(time.to_bits())]);
     }
@@ -316,4 +414,484 @@ fn level_0_followers(e: &mut Engine, actor: u32) {
             extra_data::followers::remove_follower_extra(e, extra)
         );
     }
+}
+
+/// Whether an actor's animation and movement passes take it: a 3D node (slot 0x1d0, asked after
+/// its parent cell is read), neither form flag 0x20 nor 0x800, a parent cell that passes
+/// `00450ff0` and `bProcessMe` set.
+fn processable(e: &mut Engine, actor: u32) -> bool {
+    let cell = e.mem.u32(actor.wrapping_add(PARENT_CELL));
+    let node = e.vcall(actor, SLOT_GET_NODE, &[]).u32();
+    node != 0
+        && !typed_call!(leaf::FAMILY, 0x0044_0d80, leaf::form_flag_20(e, actor))
+        && !typed_call!(leaf::FAMILY, 0x0044_0da0, leaf::form_flag_800(e, actor))
+        && cell != 0
+        && e.call(CELL_TEST, &args![cell]).bool()
+        && e.mem.u8(actor.wrapping_add(PROCESS_ME)) != 0
+}
+
+// Typed from 0096cda0
+/// The slot-0x350 pass (`thiscall(lists)`; AI thread 1, after the animation step): every
+/// character of level 0 (its start and end asked once, before the switch) that the animation
+/// step would take ([`processable`]) gets its slot 0x350; with the game's switch at `011f126c` on,
+/// the actors go into a scrap array instead, which goes to the parallel task manager (`0096cf60`
+/// on each) when it holds any. An empty level returns before the scrap array is made.
+pub fn update_slot_350(e: &mut Engine, this: Ptr) {
+    let first = level_start(e, this, 0);
+    let last = level_end(e, this, 0);
+    let setting = e.call(SETTING_VALUE, &args![TASKLET_SETTING]).u32();
+    let tasklets = e.mem.u8(setting) != 0;
+    if last == first {
+        return;
+    }
+    e.with_stack(0x30, |e, frame| {
+        let scrap = frame.addr();
+        let slot = scrap.wrapping_add(0x14);
+        let task = scrap.wrapping_add(0x20);
+        e.call(SCRAP_CONSTRUCT, &args![scrap]);
+        let mut index = first;
+        while index < last {
+            let actor = object_at(e, this, index);
+            if actor != 0 && is_actor(e, actor) && processable(e, actor) {
+                if tasklets {
+                    e.mem.set_u32(slot, actor);
+                    e.call(SCRAP_PUSH, &args![scrap, slot]);
+                } else {
+                    e.vcall(actor, SLOT_350, &[]);
+                }
+            }
+            index = index.wrapping_add(1);
+        }
+        // The scrap array's count (+8, `0044ddc0`), read twice as the exe does.
+        if e.mem.u32(scrap.wrapping_add(8)) != 0 {
+            let queued = e.mem.u32(scrap.wrapping_add(8));
+            e.call(TASK_BUILD, &args![task, SLOT_350_TASK, scrap, queued]);
+            let manager = e.mem.u32(TASK_MANAGER);
+            e.call(TASK_RUN, &args![manager, task]);
+        }
+        e.call(SCRAP_DESTRUCT, &args![scrap]);
+    });
+}
+
+// Typed from 0096cf60
+/// The task body of [`update_slot_350`] (`cdecl(scrap, index)`): slot 0x350 of the actor at
+/// `index` of the scrap array (`006a7ad0`, its element block at +4, in place).
+pub fn slot_350_task(e: &mut Engine, scrap: u32, index: u32) {
+    let element = e
+        .mem
+        .u32(scrap.wrapping_add(4))
+        .wrapping_add(index.wrapping_mul(4));
+    let actor = e.mem.u32(element);
+    e.vcall(actor, SLOT_350, &[]);
+}
+
+// Typed from 0096cb50
+/// The ragdoll pass (`thiscall(lists)`; AI thread 2): for every character of level 0 (the end
+/// asked again each step) whose ragdoll controller (+0xac) passes `00552490`: with a 3D node
+/// (slot 0x1d0, asked again for the test) that fails `00552470` and no dialogue with the player
+/// (`00933840`), `00888970(actor, 1)`; otherwise the controller's byte +0x50 is set (`0096cc80`).
+/// The 3D node is asked even when the controller is missing or fails.
+pub fn ragdoll_pass(e: &mut Engine, this: Ptr) {
+    let mut index = level_start(e, this, 0);
+    while index < level_end(e, this, 0) {
+        let actor = object_at(e, this, index);
+        if actor != 0 && is_actor(e, actor) {
+            let ragdoll = e.mem.u32(actor.wrapping_add(RAGDOLL_CONTROLLER));
+            let ragdoll_ok = ragdoll != 0 && e.call(RAGDOLL_TEST, &args![ragdoll]).bool();
+            let node = e.vcall(actor, SLOT_GET_NODE, &[]).u32();
+            let handled = node != 0 && ragdoll_ok && {
+                let node = e.vcall(actor, SLOT_GET_NODE, &[]).u32();
+                !e.call(NODE_TEST, &args![node]).bool()
+                    && !e.call(IN_DIALOGUE_WITH_PLAYER, &args![actor]).bool()
+            };
+            if handled {
+                e.call(RAGDOLL_UPDATE, &args![actor, 1u32]);
+            } else if ragdoll_ok {
+                set_ragdoll_byte(e, Ptr::new(ragdoll), 1);
+            }
+        }
+        index = index.wrapping_add(1);
+    }
+}
+
+// Typed from 0096cc80
+/// The ragdoll controller's byte +0x50 (`thiscall(controller, byte)`, `RET 4`).
+pub fn set_ragdoll_byte(e: &mut Engine, this: Ptr, value: u8) {
+    e.mem.set_u8(this.addr().wrapping_add(0x50), value);
+}
+
+// Typed from 0096cfa0
+/// The skip of the fade-in (`thiscall(lists)`): for every character from index 0 to level 0's end
+/// (asked again each step), `HighProcess::SkipFadeIn(process, actor)` (`008ff030`, by address)
+/// with its process object (0 when it has none).
+pub fn skip_fade_in(e: &mut Engine, this: Ptr) {
+    let mut index = 0u32;
+    while index < level_end(e, this, 0) {
+        let actor = object_at(e, this, index);
+        if actor != 0 && is_actor(e, actor) {
+            let process = process_of(e, actor);
+            e.call(SKIP_FADE_IN, &args![process, actor]);
+        }
+        index = index.wrapping_add(1);
+    }
+}
+
+// Typed from 0096d520
+/// The player's followers check (no words; `ECX` not read; AI thread 1, after the level-0
+/// update): with a followers extra on the player, its list is copied; each follower other than
+/// the player with a process keeps following while its package (`GetPackageSetAsPcurrent`, or the
+/// extra package when it has one) has procedure 1 or 7, and then, unless its process level is 0,
+/// gets slot 0x434 with 0, `Actor::EndInterruptPackage(0)` and slot 0x25c with the float at
+/// `01084838`; the others are let go: removed from the player's extra, both lists emptied and
+/// deleted, and an emptied follower list removes the extra.
+pub fn check_player_followers(e: &mut Engine) {
+    let player = e.mem.u32(PLAYER);
+    let extra = player.wrapping_add(EXTRA_LIST);
+    let followers = typed_call!(
+        dispatch::FAMILY,
+        0x0042_2700,
+        dispatch::extra::followers(e, Ptr::new(extra))
+    )
+    .addr();
+    if followers == 0 {
+        return;
+    }
+    let dropped = new_list(e);
+    let all = new_list(e);
+    let mut node = e.mem.u32(followers.wrapping_add(FOLLOWER_LIST));
+    while node != 0 && e.mem.u32(node) != 0 {
+        e.call(LIST_ADD_ITEM, &args![all, node]);
+        node = e.mem.u32(node.wrapping_add(4));
+    }
+    let mut node = all;
+    while node != 0 && e.mem.u32(node) != 0 {
+        let follower = e.mem.u32(node);
+        if follower != player && process_of(e, follower) != 0 {
+            let current = e.call(PACKAGE_SET_AS_CURRENT, &args![follower]).u32();
+            let package = match typed_call!(
+                extra_data::FAMILY,
+                0x0041_cb10,
+                extra_data::packages::package(e, follower.wrapping_add(EXTRA_LIST))
+            ) {
+                0 => current,
+                extra_package => extra_package,
+            };
+            if package == 0 || !matches!(procedure(e, package), 1 | 7) {
+                e.with_stack(4, |e, local| {
+                    e.mem.set_u32(local.addr(), follower);
+                    e.call(LIST_PUSH, &args![dropped, local]);
+                });
+            } else if process_level(e, follower) != 0 {
+                e.vcall(follower, SLOT_434, &args![0u32]);
+                e.call(END_INTERRUPT_PACKAGE, &args![follower, 0u32]);
+                let delay = e.mem.u32(FOLLOWER_DELAY);
+                e.vcall(follower, SLOT_UPDATE, &args![delay]);
+            }
+        }
+        node = e.mem.u32(node.wrapping_add(4));
+    }
+    let mut node = dropped;
+    while node != 0 && e.mem.u32(node) != 0 {
+        let follower = e.mem.u32(node);
+        typed_call!(
+            extra_data::FAMILY,
+            0x0042_2690,
+            extra_data::followers::remove_follower(e, extra, follower)
+        );
+        node = e.mem.u32(node.wrapping_add(4));
+    }
+    delete_list(e, dropped);
+    delete_list(e, all);
+    let list = e.mem.u32(followers.wrapping_add(FOLLOWER_LIST));
+    if list_empty(e, list) {
+        typed_call!(
+            extra_data::FAMILY,
+            0x0042_2720,
+            extra_data::followers::remove_follower_extra(e, extra)
+        );
+    }
+}
+
+// Typed from 0096db30
+/// The movement pass of one level (`thiscall(lists, time, flag, level)`, `RET 0xc`, `this` not
+/// read; AI thread 2 runs it for level 0): over the process lists' array (`00717e50` on
+/// `011e0e80`: its +4), every object that is not `00576d30`: a character gets slot 0x348 with a
+/// time and `flag` (level 0: `time`; otherwise the frame timer's milliseconds (`00825c00`) over
+/// 1000.0 less its process's last hour (`007df1f0`), in doubles stored as a float, and kept for
+/// the next ones), then at level 0 `008e51b0(process, actor)`; any other object gets
+/// `009bec10(object, 0.0)` when its slot 0x224 holds, else `009ae580(object, 0.0)` when its slot
+/// 0x220 does.
+pub fn movement_pass(e: &mut Engine, _this: Ptr, time: f32, flag: u8, level: u32) {
+    let lists = Ptr::new(PROCESS_LISTS);
+    let mut time = time;
+    let mut index = level_start(e, lists, level);
+    while index < level_end(e, lists, level) {
+        let object = object_at(e, lists, index);
+        let skip = object != 0
+            && typed_call!(leaf::FAMILY, 0x0057_6d30, leaf::form_flag_200000(e, object));
+        if !skip {
+            if object != 0 && is_actor(e, object) {
+                if level != 0 {
+                    let milliseconds = e.call(MILLISECONDS, &args![FRAME_TIMER]).u32();
+                    let now = f64::from(milliseconds) / f64::from_bits(e.mem.u64(MILLISECONDS_PER_SECOND));
+                    let process = process_of(e, object);
+                    let last = typed_call!(
+                        process::FAMILY,
+                        0x007d_f1f0,
+                        process::levels::hour_last_processed(e, Ptr::new(process))
+                    );
+                    time = (now - f64::from(last)) as f32;
+                }
+                e.vcall(object, SLOT_MOVE, &args![time, flag]);
+                if level == 0 {
+                    let process = process_of(e, object);
+                    e.call(PROCESS_MOVE, &args![process, object]);
+                }
+            } else if e.vcall(object, SLOT_224, &[]).bool() {
+                e.call(MOVE_224, &args![object, 0.0f32]);
+            } else if e.vcall(object, SLOT_220, &[]).bool() {
+                e.call(MOVE_220, &args![object, 0.0f32]);
+            }
+        }
+        index = index.wrapping_add(1);
+    }
+}
+
+// Typed from 0096c330
+/// The player's perception pass over level 0 (`thiscall(lists)`; AI thread 2): the spread, the
+/// level's end times the frame time stored as a float, no more than the float at `0101712c`
+/// (`0040ebd0`, in place); with no actor `008c8bb0(player, 0)`. Then each character (the end
+/// asked again each step) goes to [`perceive`].
+pub fn detection_pass(e: &mut Engine, this: Ptr) {
+    let count = level_end(e, this, 0);
+    let frame = f32::from_bits(x87_quiet_bits(e.mem.u32(FRAME_TIMER + 0xc)));
+    let spread = (f64::from(frame) * f64::from(count)) as f32;
+    let cap = f32::from_bits(x87_quiet_bits(e.mem.u32(SPREAD_CAP)));
+    let spread = if cap > spread { spread } else { cap };
+    let spread = x87_quiet_bits(spread.to_bits());
+    if count == 0 {
+        let player = e.mem.u32(PLAYER);
+        e.call(EMPTY_LEVEL, &args![player, 0u32]);
+    }
+    let mut index = level_start(e, this, 0);
+    while index < level_end(e, this, 0) {
+        let actor = object_at(e, this, index);
+        if actor != 0 && is_actor(e, actor) {
+            perceive(e, actor, index, spread);
+        }
+        index = index.wrapping_add(1);
+    }
+}
+
+/// One character of [`detection_pass`]: with `bProcessMe` and a 3D node, its distance to the
+/// player is read (`GetDistanceFromReference(player, 0, 0)`, stored as a float); the player itself
+/// is skipped (the base data's test `0047c850` answers false: no skip). Its slot 0x2b4 (stored as
+/// a float) below 0.0, with neither `00437bd0` nor its slot 0x22c (with 0), starts a check when
+/// the fader's alpha is not above 0.0 (a NaN is): slot 0x2b0 gets `RandomFloat(0.0, spread)`;
+/// unless the slot 0x20 of its form's extra data (`004181e0`, +0x20, in place) +0x30 holds and
+/// when its process's slot 0x70 accepts it, [`detect`]. Otherwise a negative one is removed from
+/// the perceived actors and its slot 0x2b8 runs. The first index runs `008c8bb0(player, 0)` after
+/// the slot is read.
+fn perceive(e: &mut Engine, actor: u32, index: u32, spread: u32) {
+    if e.mem.u8(actor.wrapping_add(PROCESS_ME)) == 0
+        || e.vcall(actor, SLOT_GET_NODE, &[]).u32() == 0
+    {
+        return;
+    }
+    let player = e.mem.u32(PLAYER);
+    let distance = e
+        .call(DISTANCE_FROM_REFERENCE, &args![actor, player, 0u32, 0u32])
+        .f64() as f32;
+    if actor == player {
+        return;
+    }
+    let value = e.vcall(actor, SLOT_2B4, &[]).f64() as f32;
+    if index == 0 {
+        e.call(EMPTY_LEVEL, &args![player, 0u32]);
+    }
+    let negative = value < 0.0;
+    if negative
+        && !e.call(CHECK_TEST, &args![actor]).bool()
+        && !e.vcall(actor, SLOT_22C, &args![0u32]).bool()
+    {
+        let fader = e.mem.u32(FADER_MANAGER);
+        let alpha = e.call(FADER_ALPHA, &args![fader, 1u32]).f64();
+        if !(alpha <= 0.0) {
+            return;
+        }
+        let random = e.call(RANDOM_FLOAT, &args![0.0f32, spread]).f64() as f32;
+        e.vcall(actor, SLOT_2B0, &args![x87_quiet_bits(random.to_bits())]);
+        let data = e.mem.u32(actor.wrapping_add(0x20)).wrapping_add(0x30);
+        if e.vcall(data, 0x20, &[]).bool() {
+            return;
+        }
+        let process = process_of(e, actor);
+        if e.vcall(process, SLOT_ACCEPTS, &args![actor]).bool() {
+            detect(e, actor, distance);
+        }
+        return;
+    }
+    if negative {
+        e.call(REMOVE_PERCEIVED, &args![player, actor]);
+    }
+    e.vcall(actor, SLOT_2B8, &[]);
+}
+
+/// The detection of a character [`perceive`] checks: its detection level against the player
+/// (`Actor::GetDetectionLevelAgainstActor`, `008a0d10`, with the crouch byte +0x104 and two stack
+/// bytes it may set) and its hostility (`GetShouldAttackActor` with a reaction word it may set,
+/// `IsInCombatWithActor`, or a reaction of 0 or 1 with `00705cf0` on its form's extra data +0x90
+/// and not `ShouldSkipFallOutBehavior(6)`). Closer than the setting `011ccf94`: inserted near the
+/// player (`0096e3c0`); a level above the setting `011d13c8` reports it (`00966f20(player, actor,
+/// hostile, 0)`), else a noticed or unseen one (`.., 1`), else it is removed from the perceived
+/// actors.
+fn detect(e: &mut Engine, actor: u32, distance: f32) {
+    e.with_stack(8, |e, locals| {
+        let noticed = locals.addr();
+        let unseen = noticed.wrapping_add(1);
+        let reaction = noticed.wrapping_add(4);
+        e.mem.set_u8(noticed, 0);
+        let crouching = e.mem.u8(actor.wrapping_add(0x104));
+        e.mem.set_u8(unseen, 0);
+        let player = e.mem.u32(PLAYER);
+        let level = e
+            .call(
+                DETECTION_LEVEL,
+                &args![
+                    player,
+                    1u32,
+                    actor,
+                    noticed,
+                    u32::from(crouching),
+                    0u32,
+                    0u32,
+                    unseen
+                ],
+            )
+            .i32();
+        e.mem.set_u32(reaction, 0);
+        let mut hostile = e
+            .call(SHOULD_ATTACK, &args![actor, player, 0u32, reaction, 0u32])
+            .bool()
+            || e.call(IN_COMBAT_WITH, &args![actor, player]).bool();
+        if !hostile && matches!(e.mem.u32(reaction), 0 | 1) {
+            let data = e.mem.u32(actor.wrapping_add(0x20)).wrapping_add(0x90);
+            hostile = e.call(REACTION_TEST, &args![data]).bool()
+                && !e.call(SKIP_BEHAVIOR, &args![actor, 6u32]).bool();
+        }
+        let close = e.call(SETTING_ADDRESS, &args![CLOSE_SETTING]).u32();
+        if f32::from_bits(e.mem.u32(close)) > distance {
+            e.call(INSERT_NEAR_PLAYER, &args![PROCESS_LISTS, actor]);
+        }
+        let report = e.call(SETTING_ADDRESS, &args![REPORT_SETTING]).u32();
+        let threshold = f32::from_bits(e.mem.u32(report));
+        if f64::from(threshold) < f64::from(level) {
+            e.call(REPORT, &args![player, actor, u32::from(hostile), 0u32]);
+        } else if e.mem.u8(unseen) != 0 || e.mem.u8(noticed) != 0 {
+            e.call(REPORT, &args![player, actor, u32::from(hostile), 1u32]);
+        } else {
+            e.call(REMOVE_PERCEIVED, &args![player, actor]);
+        }
+    });
+}
+
+// Typed from 0096e870
+/// `ProcessLists::AddActorToTempChangeList` (Xbox PDB; `thiscall(lists, actor)`, `RET 4`): an
+/// actor already on the list (`005f65d0`) stays as it is; anything else that is not a character
+/// is told to change process (slot 0xd8 with 1) and pushed. A character with a process is too,
+/// with its byte +0x82 set, when its slot 0x22c (with 0) holds, its process level (+0x28) is not
+/// the desired one (`009334b0`), its process's slot 0x360 holds, form flag 0x20 is set or the
+/// player sleeps or rests.
+pub fn add_to_temp_change_list(e: &mut Engine, this: Ptr, actor: u32) {
+    let list = this.addr().wrapping_add(TEMP_CHANGE_LIST);
+    let present = e.with_stack(4, |e, local| {
+        e.mem.set_u32(local.addr(), actor);
+        e.call(LIST_CONTAINS, &args![list, local]).bool()
+    });
+    if present {
+        return;
+    }
+    let push = |e: &mut Engine| {
+        e.vcall(actor, SLOT_CHANGE_PROCESS, &args![1u32]);
+        e.with_stack(4, |e, local| {
+            e.mem.set_u32(local.addr(), actor);
+            e.call(LIST_PUSH, &args![list, local]);
+        });
+    };
+    if !is_actor(e, actor) {
+        push(e);
+        return;
+    }
+    let process = process_of(e, actor);
+    if process == 0 {
+        return;
+    }
+    let level = e.mem.u32(process.wrapping_add(0x28));
+    let desired = e.call(DESIRED_LEVEL, &args![actor]).u32();
+    let change = e.vcall(actor, SLOT_22C, &args![0u32]).bool()
+        || level != desired
+        || {
+            let process = process_of(e, actor);
+            e.vcall(process, SLOT_360, &[]).bool()
+        }
+        || typed_call!(leaf::FAMILY, 0x0044_0d80, leaf::form_flag_20(e, actor))
+        || {
+            let player = e.mem.u32(PLAYER);
+            e.call(PLAYER_SLEEPING_OR_RESTING, &args![player]).bool()
+        };
+    if change {
+        push(e);
+        e.mem.set_u8(actor.wrapping_add(0x82), 1);
+    }
+}
+
+// Typed from 008b0520
+/// The test before a level-0 character's package check (`thiscall(actor)`; `Actor.cpp`): false
+/// when its slot 0x160 holds; when its process's slot 0x22c names an object, only one of
+/// procedure 5 or 6 (`0041ca90`, in place) whose process's slot 0x280 answers goes on; a process
+/// whose slot 0x5fc holds gets slot 0x5f8 with 0 and false; then true when the 3D node (slot
+/// 0x1d0) answers its slot 0x10 and `00b4e030(node, 00524c90(), 0.8)` fails.
+pub fn package_check_due(e: &mut Engine, this: Ptr) -> bool {
+    let actor = this.addr();
+    if e.vcall(actor, SLOT_160, &[]).bool() {
+        return false;
+    }
+    let process = process_of(e, actor);
+    let object = e.vcall(process, SLOT_22C, &[]).u32();
+    if object != 0 {
+        let goes_on = matches!(procedure(e, object), 5 | 6) && {
+            let process = process_of(e, actor);
+            e.vcall(process, SLOT_280, &[]).u32() != 0
+        };
+        if !goes_on {
+            return false;
+        }
+    }
+    let process = process_of(e, actor);
+    if e.vcall(process, SLOT_5FC, &[]).bool() {
+        let process = process_of(e, actor);
+        e.vcall(process, SLOT_5F8, &args![0u32]);
+        return false;
+    }
+    let node = e.vcall(actor, SLOT_GET_NODE, &[]).u32();
+    if node != 0 && e.vcall(node, 0x10, &[]).u32() != 0 {
+        let first = e.call(FRAME_COUNT, &[]).u32();
+        let limit = e.mem.u32(NODE_LIMIT);
+        if !e.call(NODE_TEST_LIMIT, &args![node, first, limit]).bool() {
+            return true;
+        }
+    }
+    false
+}
+
+// Typed from 008c8bd0
+/// Clears the byte at `011e01dd` (no words; `AITaskManager.cpp`), the level-0 update's start.
+pub fn clear_level_0_byte(e: &mut Engine) {
+    e.mem.set_u8(LEVEL_0_BYTE, 0);
+}
+
+// Typed from 008c8fd0
+/// A process's byte +0x2c7 (`thiscall(process, byte)`, `RET 4`; `AITaskManager.cpp`).
+pub fn set_package_step(e: &mut Engine, this: Ptr, value: u8) {
+    e.mem.set_u8(this.addr().wrapping_add(0x2c7), value);
 }

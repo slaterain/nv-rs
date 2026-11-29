@@ -142,15 +142,15 @@ fn update_body(e: &mut Engine, this: Ptr) {
         0x0086_7d60,
         ai::middle_low_process::calendar_day(e, Ptr::new(CALENDAR))
     );
-    e.mem.set_u8(GAME_DAY, day as u8);
+    e.mem.set_u8(GAME_DAY, day.to_le_bytes()[0]);
     e.call(0x008d_5bc0, &[]);
     // `009640b0` and `00964060` take no stack word; the pushed 0 and the first answer are the last
     // two words of `00977cb0` (`RET 0xc`).
-    let player = e.mem.u32(PLAYER);
-    let first = e.call(0x0096_40b0, &args![player]).u32();
-    let second = e.call(0x0096_4060, &args![player]).u32();
+    let player = Ptr::new(e.mem.u32(PLAYER));
+    let first = first_action_object(e, player);
+    let second = first_action_kind(e, player);
     e.call(0x0097_7cb0, &args![base, second, first, 0u32]);
-    e.call(0x008d_1560, &[]);
+    run_queued_list(e);
     if e.mem.u32(SETTING + 4) == 1 {
         e.call(0x0047_72f0, &[]);
     }
@@ -238,4 +238,49 @@ pub fn set_system_time_clock(e: &mut Engine, _this: Ptr, clock: f32) {
         clock
     };
     e.mem.set_u32(SYSTEM_TIME_CLOCK, kept.to_bits());
+}
+
+/// The list `008d1560` empties (`011dfe14`) and its head's removal (`0063f7b0`).
+const QUEUED_LIST: u32 = 0x011d_fe14;
+const LIST_REMOVE_HEAD: u32 = 0x0063_f7b0;
+/// The player's action list (`pListofActions`, +0x60c).
+const ACTION_LIST: u32 = 0x60c;
+
+// Typed from 008d1560
+/// Empties the list at `011dfe14` (no words; `ECX` not read): while it is not empty (`008256d0`:
+/// both its words 0), its first item's slot 0x1c4 runs and the head is removed (`0063f7b0`).
+pub fn run_queued_list(e: &mut Engine) {
+    while e.mem.u32(QUEUED_LIST.wrapping_add(4)) != 0 || e.mem.u32(QUEUED_LIST) != 0 {
+        let item = e.mem.u32(QUEUED_LIST);
+        e.vcall(item, 0x1c4, &[]);
+        e.call(LIST_REMOVE_HEAD, &args![QUEUED_LIST]);
+    }
+}
+
+/// The player's first action (the first word of its action list), 0 with no list.
+fn first_action(e: &Engine, player: Ptr) -> u32 {
+    match e.mem.u32(player.addr().wrapping_add(ACTION_LIST)) {
+        0 => 0,
+        list => e.mem.u32(list),
+    }
+}
+
+// Typed from 009640b0
+/// `thiscall(player)`: the object (+8) of the first entry of the player's action list (+0x60c), 0
+/// when the list is missing or empty.
+pub fn first_action_object(e: &mut Engine, this: Ptr) -> u32 {
+    match first_action(e, this) {
+        0 => 0,
+        action => e.mem.u32(action.wrapping_add(8)),
+    }
+}
+
+// Typed from 00964060
+/// `thiscall(player)`: the kind (its first word) of the first entry of the player's action list
+/// (+0x60c), 0 when the list is missing or empty.
+pub fn first_action_kind(e: &mut Engine, this: Ptr) -> u32 {
+    match first_action(e, this) {
+        0 => 0,
+        action => e.mem.u32(action),
+    }
 }

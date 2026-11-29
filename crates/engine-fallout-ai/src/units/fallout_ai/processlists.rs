@@ -571,7 +571,7 @@ pub fn fn_0096cb50(e: &mut Engine, this: Ptr<ProcessLists>) {
                 }
             }
             if !handled && ragdoll_ok {
-                fn_0096cc80(e, ragdoll, 1);
+                e.call(0x0096_cc80, &args![ragdoll, 1u32]);
             }
         }
         index = index.wrapping_add(1);
@@ -1276,7 +1276,7 @@ pub fn fn_0096e150(e: &mut Engine, this: Ptr<ProcessLists>, list: u32, flag: u8)
             continue;
         }
         if flag == 0 {
-            processlists_add_actor_to_temp_change_list(e, this, found);
+            e.call(0x0096_e870, &args![this, found]);
             continue;
         }
         if typed_call!(leaf::FAMILY, 0x0044_0d80, leaf::form_flag_20(e, found))

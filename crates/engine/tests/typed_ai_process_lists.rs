@@ -17,7 +17,7 @@ use engine_core::typed::diff::{Diff, Input};
 use engine_typed::ai::{process_lists, AI};
 
 const VT_FN: u32 = 0x00ff_4000;
-const VT_SLOTS: u32 = 0x400;
+const VT_SLOTS: u32 = 0x800;
 /// The log (a count, then tag and word pairs) and the stand-ins' answers (one word a tag).
 const LOG: u32 = 0x0300_0000;
 const ANSWERS: u32 = LOG + 0x3f00;
@@ -28,6 +28,15 @@ const PLAYER: u32 = 0x011d_ea3c;
 const UPDATES_DISABLED: u32 = 0x011e_0e34;
 const FRAME_TIME: u32 = 0x011f_6394 + 0xc;
 const REST_AMOUNT: u32 = 0x0101_62c0;
+/// The float the player's followers get (`01084838`), the tasklet switch's value (`011f126c` +4), the
+/// fader manager, the two settings the detection pass reads (+4: their values) and where the
+/// stand-ins find the fader's alpha.
+const FOLLOWER_DELAY: u32 = 0x0108_4838;
+const TASKLET_BYTE: u32 = 0x011f_1270;
+const FADER: u32 = 0x011d_8804;
+const CLOSE_SETTING: u32 = 0x011c_cf94;
+const REPORT_SETTING: u32 = 0x011d_13c8;
+const ALPHA: u32 = 0x011d_8808;
 /// Where the stand-ins find an actor's followers extra (its extra list +0x20), its extra package
 /// (the list +0x28) and its current package (+0x70).
 const FOLLOWERS_AT: u32 = 0x20;
@@ -78,9 +87,29 @@ fn logged<const TAG: u32>(e: &mut Engine, a: &[u32]) -> Ret {
 /// The stand-in for a slot: logs the slot and its words, answers the object's answer for it (the
 /// word at its vtable + `VT_SLOTS` + the slot).
 fn slot<const SLOT: u32>(e: &mut Engine, a: &[u32]) -> Ret {
-    log_words(e, 0xff00 | SLOT, a);
+    log_words(e, 0x8000 | SLOT, a);
     let vt = e.mem.u32(a[0]);
     ret(e.mem.u32(vt + VT_SLOTS + SLOT))
+}
+
+/// The stand-in for a slot answering a float: logs like [`slot`], answers the object's word for it
+/// as a float in `ST0`.
+fn slot_float<const SLOT: u32>(e: &mut Engine, a: &[u32]) -> Ret {
+    log_words(e, 0x8000 | SLOT, a);
+    let vt = e.mem.u32(a[0]);
+    Ret {
+        st0: f64::from(f32::from_bits(e.mem.u32(vt + VT_SLOTS + SLOT))),
+        ..Ret::default()
+    }
+}
+
+/// A stand-in that logs its words under `TAG` and answers the float at `AT` in `ST0`.
+fn logged_float<const TAG: u32, const AT: u32>(e: &mut Engine, a: &[u32]) -> Ret {
+    log_words(e, TAG, a);
+    Ret {
+        st0: f64::from(f32::from_bits(e.mem.u32(AT))),
+        ..Ret::default()
+    }
 }
 
 /// Appends `item` to the list at `list` (its first node in place: item, next).
@@ -132,14 +161,34 @@ fn answer(e: &mut Engine, object: u32, slot: u32, word: u32) {
 /// The stand-ins and the exe's data.
 fn stand_ins(e: &mut Engine) {
     e.map(LOG, 0x4000);
-    for page in [0x0101_6000, 0x011d_e000, 0x011e_0000, 0x011f_6000] {
+    for page in [
+        0x0101_2000,
+        0x0101_6000,
+        0x0103_0000,
+        0x011c_c000,
+        0x011d_1000,
+        0x011d_8000,
+        0x0101_7000,
+        0x0108_4000,
+        0x011d_e000,
+        0x011e_0000,
+        0x011f_1000,
+        0x011f_6000,
+        0x0120_2000,
+    ] {
         e.map(page, 0x1000);
     }
     e.mem.set_f32(REST_AMOUNT, 2.0);
+    // The exe's doubles 0.0 and 1.0 the translations compare with, 1000.0 (milliseconds a second)
+    // and the float the player's followers get (`01084838`).
+    e.mem.set_u64(0x0101_2070, 1.0f64.to_bits());
+    e.mem.set_u64(0x0101_7b70, 1000.0f64.to_bits());
+    e.mem.set_f32(FOLLOWER_DELAY, 0.25);
     macro_rules! slots {
         ($($s:literal)*) => { $( e.register(VT_FN + $s, slot::<$s>); )* };
     }
-    slots!(0x0 0x24 0x100 0x1d0 0x25c 0x268 0x2f8);
+    slots!(0x0 0x24 0x70 0x100 0x160 0x1d0 0x220 0x224 0x22c 0x25c 0x268 0x280 0x2b0 0x2b8 0x2f8 0x348 0x350 0x360 0x434 0x5f8 0x5fc 0xd8);
+    e.register(VT_FN + 0x2b4, slot_float::<0x2b4>);
     // The process array: a level's start (+0x10) and end (+0x20) and the element store (+4).
     e.register(0x005d_e0f0, |e, a| {
         log_words(e, 0x50, a);
@@ -234,14 +283,102 @@ fn stand_ins(e: &mut Engine) {
     e.register(0x0042_2720, logged::<0x02>);
     e.register(0x0040_4eb0, logged::<0x03>);
     e.register(0x0040_4ee0, logged::<0x04>);
-    e.register(0x008c_8bd0, logged::<0x05>);
     e.register(0x0097_7130, logged::<0x06>);
-    e.register(0x008b_0520, logged::<0x07>);
-    e.register(0x008c_8fd0, logged::<0x08>);
-    e.register(0x0096_e870, logged::<0x09>);
     e.register(0x0094_df60, logged::<0x0a>);
     e.register(0x0088_b510, logged::<0x0b>);
     e.register(0x0088_b5a0, logged::<0x0c>);
+    // The passes AI threads 1 and 2 add: the tasklet switch's value, the scrap array (made with
+    // an element block, pushed onto, destroyed), the task's build and run.
+    e.register(0x0040_8d60, |e, a| {
+        log_words(e, 0x60, a);
+        ret(TASKLET_BYTE)
+    });
+    e.register(0x0097_8ae0, |e, a| {
+        log_words(e, 0x61, a);
+        let block = e.mem.alloc(0x40);
+        e.mem.set_u32(a[0] + 4, block);
+        e.mem.set_u32(a[0] + 8, 0);
+        ret(a[0])
+    });
+    e.register(0x007c_b2e0, |e, a| {
+        let item = e.mem.u32(a[1]);
+        log_words(e, 0x62, &[a[0], item]);
+        let n = e.mem.u32(a[0] + 8);
+        let block = e.mem.u32(a[0] + 4);
+        e.mem.set_u32(block + 4 * n, item);
+        e.mem.set_u32(a[0] + 8, n + 1);
+        ret(0)
+    });
+    e.register(0x0097_8b60, logged::<0x0d>);
+    e.register(0x0087_cf10, logged::<0x0e>);
+    e.register(0x00c4_4c90, logged::<0x0f>);
+    // The ragdoll controller's test (its first word), the node's test, the dialogue with the
+    // player, the ragdoll update, the fade-in skip, the end of the interrupt package.
+    e.register(0x0055_2490, |e, a| {
+        log_words(e, 0x63, a);
+        ret(e.mem.u32(a[0]))
+    });
+    e.register(0x0055_2470, logged::<0x20>);
+    e.register(0x0093_3840, logged::<0x21>);
+    e.register(0x0088_8970, logged::<0x22>);
+    e.register(0x008f_f030, logged::<0x23>);
+    e.register(0x0088_1680, logged::<0x24>);
+    // The movement pass: the milliseconds, the process's move and the two other objects' moves.
+    e.register(0x0082_5c00, logged::<0x25>);
+    e.register(0x008e_51b0, logged::<0x26>);
+    e.register(0x009b_ec10, logged::<0x27>);
+    e.register(0x009a_e580, logged::<0x28>);
+    // The detection pass: the distance to the player (the float at the actor's +0xf0), the test
+    // before the check, the fader's alpha, the random spread (half the upper end), the detection
+    // level (writes the noticed and unseen bytes), the attack test (writes the reaction), the
+    // combat and reaction tests, the settings' values (+4), the insert near the player, the
+    // report and the removal of the perceived actor, the empty-level call.
+    e.register(0x0057_23b0, |e, a| {
+        log_words(e, 0x64, a);
+        Ret {
+            st0: f64::from(e.mem.f32(a[0] + 0xf0)),
+            ..Ret::default()
+        }
+    });
+    e.register(0x0043_7bd0, logged::<0x29>);
+    e.register(0x0070_14e0, logged_float::<0x65, ALPHA>);
+    e.register(0x0047_6b70, |e, a| {
+        log_words(e, 0x66, a);
+        Ret {
+            st0: f64::from(f32::from_bits(a[1])) * 0.5,
+            ..Ret::default()
+        }
+    });
+    e.register(0x008a_0d10, |e, a| {
+        log_words(e, 0x67, a);
+        let bytes = e.mem.u32(ANSWERS + 4 * 0x2a);
+        e.mem.set_u8(a[3], (bytes & 1) as u8);
+        e.mem.set_u8(a[7], ((bytes >> 1) & 1) as u8);
+        ret(e.mem.u32(ANSWERS + 4 * 0x2b))
+    });
+    e.register(0x008b_06d0, |e, a| {
+        log_words(e, 0x68, a);
+        let reaction = e.mem.u32(ANSWERS + 4 * 0x2c);
+        e.mem.set_u32(a[3], reaction);
+        ret(e.mem.u32(ANSWERS + 4 * 0x2d))
+    });
+    e.register(0x008b_c700, logged::<0x2e>);
+    e.register(0x0070_5cf0, logged::<0x2f>);
+    e.register(0x008a_78f0, logged::<0x30>);
+    e.register(0x0040_3e20, |e, a| {
+        log_words(e, 0x69, a);
+        ret(a[0] + 4)
+    });
+    e.register(0x0096_e3c0, logged::<0x31>);
+    e.register(0x0096_6f20, logged::<0x32>);
+    e.register(0x0096_7350, logged::<0x33>);
+    e.register(0x008c_8bb0, logged::<0x34>);
+    // The temporary change list: whether it holds the actor, the desired level.
+    e.register(0x005f_65d0, logged::<0x35>);
+    e.register(0x0093_34b0, logged::<0x36>);
+    // The package check's test: the actor's frame count (`00524c90`) and the node's test.
+    e.register(0x0052_4c90, logged::<0x37>);
+    e.register(0x00b4_e030, logged::<0x38>);
 }
 
 /// A package of procedure `procedure`.
@@ -274,7 +411,7 @@ fn actor(e: &mut Engine, r: &mut Rng, followers: &[u32]) -> u32 {
     e.mem.set_u8(a + 0xbc, r.pick(&[0, 1, 1]) as u8);
     let level = r.pick(&[0, 0, 0, 1, 0xffff_ffff]);
     if level != 0xffff_ffff {
-        let process = object(e, 0x40);
+        let process = object(e, 0x300);
         e.mem.set_u32(process + 0x28, level);
         e.mem.set_u32(a + 0x68, process);
     }
@@ -296,7 +433,7 @@ fn follower(e: &mut Engine, r: &mut Rng) -> u32 {
     let f = object(e, 0x100);
     let level = r.pick(&[0, 1, 2, 0xffff_ffff]);
     if level != 0xffff_ffff {
-        let process = object(e, 0x40);
+        let process = object(e, 0x300);
         e.mem.set_u32(process + 0x28, level);
         e.mem.set_u32(f + 0x68, process);
     }
@@ -354,7 +491,72 @@ fn world(e: &mut Engine, seed: u32) -> u32 {
         .set_u32(FRAME_TIME, r.pick(&[0x3c88_8889, 0x7f80_0001]));
     e.mem.set_u32(ANSWERS + 4 * 7, r.pick(&[0, 1, 0x100]));
     e.mem.set_u32(ANSWERS + 4 * 0xa, r.pick(&[0, 1]));
+    let actors: Vec<u32> = level_0.iter().chain(&level_1).copied().collect();
+    seed_passes(e, seed, &actors);
     lists
+}
+
+/// A float's bits from the seed's picks.
+const FLOATS: [u32; 5] = [0xbf80_0000, 0, 0x3f00_0000, 0x4120_0000, 0x7fc0_0000];
+
+/// The fields the AI threads' other passes read, from a second word stream (so the first one's
+/// picks stay as they were): each actor's ragdoll controller (+0xac, its first word the test's
+/// answer), a 3D node object (slot 0x10's answer), the slots 0x160, 0x220, 0x224, 0x22c, 0x2b4 (a
+/// float) and 0x360, the distance to the player (+0xf0) and the crouch byte (+0x104); its
+/// process's slots 0x22c (a package of procedure 5, 6 or 3, or none), 0x280, 0x360, 0x5fc and
+/// 0x70; and the switches, the callees' answers and the settings.
+fn seed_passes(e: &mut Engine, seed: u32, actors: &[u32]) {
+    let mut r = Rng(0x2545_f491_4f6c_dd1d ^ ((u64::from(seed) << 24) | u64::from(seed)));
+    for &a in actors.iter().filter(|&&a| a != 0) {
+        let ragdoll = match r.pick(&[0, 1, 2, 2]) {
+            0 => 0,
+            test => {
+                let c = e.mem.alloc(0x60);
+                e.mem.set_u32(c, test - 1);
+                c
+            }
+        };
+        e.mem.set_u32(a + 0xac, ragdoll);
+        let vt = e.mem.u32(a);
+        if e.mem.u32(vt + VT_SLOTS + 0x1d0) != 0 {
+            let node = object(e, 0x20);
+            answer(e, node, 0x10, r.pick(&[0, 1, 1]));
+            answer(e, a, 0x1d0, node);
+        }
+        for s in [0x160, 0x220, 0x224, 0x22c, 0x360] {
+            answer(e, a, s, r.pick(&[0, 0, 1]));
+        }
+        answer(e, a, 0x2b4, r.pick(&FLOATS));
+        e.mem.set_u32(a + 0xf0, r.pick(&[0x42c8_0000, 0x459c_4000, 0x7fc0_0000]));
+        e.mem.set_u8(a + 0x104, r.pick(&[0, 1]) as u8);
+        let process = e.mem.u32(a + 0x68);
+        if process != 0 {
+            let p = match r.pick(&[0, 0, 5, 6, 3]) {
+                0 => 0,
+                procedure => package(e, procedure),
+            };
+            answer(e, process, 0x22c, p);
+            for s in [0x280, 0x360, 0x5fc, 0x70] {
+                answer(e, process, s, r.pick(&[0, 1, 1]));
+            }
+        }
+    }
+    e.mem.set_u8(TASKLET_BYTE, r.pick(&[0, 1]) as u8);
+    for tag in [0x20, 0x21, 0x29, 0x2e, 0x2f, 0x30, 0x35, 0x38] {
+        e.mem.set_u32(ANSWERS + 4 * tag, r.pick(&[0, 0, 1]));
+    }
+    e.mem.set_u32(ANSWERS + 4 * 0x25, r.pick(&[0, 1500, 123_456]));
+    e.mem.set_u32(ANSWERS + 4 * 0x2a, r.pick(&[0, 1, 2, 3]));
+    e.mem.set_u32(ANSWERS + 4 * 0x2b, r.pick(&[0, 1, 2, 3, 0xffff_ffff]));
+    e.mem.set_u32(ANSWERS + 4 * 0x2c, r.pick(&[0, 1, 2, 3]));
+    e.mem.set_u32(ANSWERS + 4 * 0x2d, r.pick(&[0, 0, 1]));
+    e.mem.set_u32(ANSWERS + 4 * 0x36, r.pick(&[0, 1, 2]));
+    e.mem.set_u32(ALPHA, r.pick(&[0, 0, 0x3f00_0000, 0x7fc0_0000, 0xbf80_0000]));
+    e.mem.set_u32(FADER, 0x00fa_de00);
+    e.mem.set_u32(CLOSE_SETTING + 4, r.pick(&[0x447a_0000, 0x42c8_0000]));
+    e.mem.set_u32(REPORT_SETTING + 4, r.pick(&[0x3f80_0000, 0x4000_0000, 0x7fc0_0000]));
+    e.mem.set_u32(0x0103_0ff0, 0x3f4c_cccd);
+    e.mem.set_u32(0x0101_712c, r.pick(&[0x40a0_0000, 0x3f00_0000]));
 }
 
 /// The common part of every test here.
@@ -465,8 +667,8 @@ fn process_lists_update_high_reaches_every_branch() {
         let lists = world(&mut e, seed);
         e.call(0x0096_bcd0, &[lists, 0x3f80_0000, 0]);
         let hits = [
-            count(&e, 0xff00 | 0x25c),
-            count(&e, 0xff00 | 0x24),
+            count(&e, 0x8000 | 0x25c),
+            count(&e, 0x8000 | 0x24),
             count(&e, 0x0b),
             count(&e, 0x09),
             count(&e, 0x5b),
@@ -491,12 +693,204 @@ fn process_lists_steps_reach_their_calls() {
         let mut e = Engine::new_untyped_for_test();
         let lists = world(&mut e, seed);
         e.call(0x0096_cca0, &[lists]);
-        stepped += u32::from(count(&e, 0xff00 | 0x268) > 0);
+        stepped += u32::from(count(&e, 0x8000 | 0x268) > 0);
         let mut e = Engine::new_untyped_for_test();
         let lists = world(&mut e, seed);
         e.call(0x0096_c7c0, &[lists]);
-        updated += u32::from(count(&e, 0xff00 | 0x2f8) > 0);
+        updated += u32::from(count(&e, 0x8000 | 0x2f8) > 0);
     }
     assert!(stepped > 0 && stepped < 256, "0096cca0: {stepped}");
     assert!(updated > 0 && updated < 256, "0096c7c0: {updated}");
+}
+
+/// The process lists of a seed copied to the game's own (`011e0e80`), which the movement pass
+/// walks whatever its `this`.
+fn world_at_the_game_lists(e: &mut Engine, seed: u32) -> u32 {
+    let lists = world(e, seed);
+    let header = e.mem.bytes(lists + 4, 0x40);
+    e.mem.write(0x011e_0e84, &header);
+    lists
+}
+
+#[test]
+fn process_lists_slot_350_pass_and_task() {
+    // The scrap array's count (`0044ddc0`), its element (`006a7ad0`, `00877a30`) and the parent
+    // cell (`008d6f30`): one-load bodies done in place.
+    common(Diff::new(entry!(
+        0x0096_cda0,
+        process_lists::update_slot_350(Ptr<_>)
+    )))
+    .ignore_calls(&[0x008d_6f30, 0x0044_ddc0])
+    .inputs(&[Input::Of(&SEEDS)])
+    .setup(|e, case| vec![world(e, case.word(0))])
+    .run()
+    .assert_same();
+    common(Diff::new(entry!(
+        0x0096_cf60,
+        process_lists::slot_350_task(u32, u32)
+    )))
+    .ignore_calls(&[0x006a_7ad0, 0x0087_7a30])
+    .inputs(&[Input::Of(&SEEDS[..32]), Input::Of(&[0, 1, 5])])
+    .setup(|e, case| {
+        let lists = world(e, case.word(0));
+        // The process array's element store as the scrap array (its block at +4).
+        vec![lists + 4, case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn process_lists_ragdoll_pass_and_skip_fade_in() {
+    common(Diff::new(entry!(
+        0x0096_cb50,
+        process_lists::ragdoll_pass(Ptr<_>)
+    )))
+    .ignore_calls(&[0x0096_cc80])
+    .inputs(&[Input::Of(&SEEDS)])
+    .setup(|e, case| vec![world(e, case.word(0))])
+    .run()
+    .assert_same();
+    common(Diff::new(entry!(
+        0x0096_cc80,
+        process_lists::set_ragdoll_byte(Ptr<_>, u8)
+    )))
+    .inputs(&[Input::Of(&[0, 1, 0xff])])
+    .setup(|e, case| {
+        let controller = e.mem.alloc(0x60);
+        vec![controller, case.word(0)]
+    })
+    .run()
+    .assert_same();
+    common(Diff::new(entry!(
+        0x0096_cfa0,
+        process_lists::skip_fade_in(Ptr<_>)
+    )))
+    .inputs(&[Input::Of(&SEEDS[..64])])
+    .setup(|e, case| vec![world(e, case.word(0))])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn process_lists_check_player_followers() {
+    // The player gets the followers of the seed's first actor that has some.
+    common(Diff::new(entry!(
+        0x0096_d520,
+        process_lists::check_player_followers()
+    )))
+    .ignore_calls(&[
+        0x0093_1850,
+        0x005d_43c0,
+        0x0041_ca90,
+        0x0082_56d0,
+        0x0068_15c0,
+        0x0072_6070,
+    ])
+    .inputs(&[Input::Of(&SEEDS)])
+    .setup(|e, case| {
+        let lists = world(e, case.word(0));
+        give_player_followers(e, lists);
+        vec![]
+    })
+    .run()
+    .assert_same();
+}
+
+/// Moves the followers extra of the first level-0 actor that has one onto the player.
+fn give_player_followers(e: &mut Engine, lists: u32) {
+    let elements = e.mem.u32(lists + 8);
+    let player = e.mem.u32(PLAYER);
+    for i in 0..6 {
+        let a = e.mem.u32(elements + 4 * i);
+        if a != 0 && e.mem.u32(a + 0x44 + FOLLOWERS_AT) != 0 {
+            let extra = e.mem.u32(a + 0x44 + FOLLOWERS_AT);
+            e.mem.set_u32(player + 0x44 + FOLLOWERS_AT, extra);
+            return;
+        }
+    }
+}
+
+#[test]
+fn process_lists_movement_pass() {
+    // The time (a 60th of a second, a NaN), the flag, the level (0, 1 and one past the array's).
+    common(Diff::new(entry!(
+        0x0096_db30,
+        process_lists::movement_pass(Ptr<_>, f32, u8, u32)
+    )))
+    .goes_by_address(&[0x007d_f1f0])
+    .ignore_calls(&[0x0071_7e50])
+    .inputs(&[
+        Input::Of(&SEEDS),
+        Input::Of(&[0x3c88_8889, 0x7fc0_0000]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1, 2]),
+    ])
+    .max_cases(768)
+    .setup(|e, case| {
+        world_at_the_game_lists(e, case.word(0));
+        vec![0x55, case.word(1), case.word(2), case.word(3)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn process_lists_detection_pass() {
+    // The frame time (`0084d030`), the spread's minimum (`0040ebd0`), the base data's test
+    // (`0047c850`, always false), the crouch byte (`00493bb0`) and the form's extra data
+    // (`004181e0`): done in place.
+    common(Diff::new(entry!(
+        0x0096_c330,
+        process_lists::detection_pass(Ptr<_>)
+    )))
+    .ignore_calls(&[
+        0x0084_d030,
+        0x0040_ebd0,
+        0x0047_c850,
+        0x0049_3bb0,
+        0x0041_81e0,
+    ])
+    .inputs(&[Input::Of(&SEEDS)])
+    .setup(|e, case| vec![world(e, case.word(0))])
+    .run()
+    .assert_same();
+}
+
+/// The new passes' calls, on the translations: some seed, and not every one, reaches each.
+#[test]
+fn process_lists_passes_reach_their_calls() {
+    let rows: [(&str, u32, u32); 12] = [
+        ("0096cda0: slot 0x350", 0x0096_cda0, 0x8000 | 0x350),
+        ("0096cda0: the scrap array pushed", 0x0096_cda0, 0x62),
+        ("0096cda0: the task run", 0x0096_cda0, 0x0f),
+        ("0096cb50: the ragdoll update", 0x0096_cb50, 0x22),
+        ("0096cb50: the controller's byte", 0x0096_cb50, 0x0096_cc80),
+        ("0096c330: the check started", 0x0096_c330, 0x8000 | 0x2b0),
+        ("0096c330: inserted near the player", 0x0096_c330, 0x31),
+        ("0096c330: reported", 0x0096_c330, 0x32),
+        ("0096c330: removed", 0x0096_c330, 0x33),
+        ("0096c330: slot 0x2b8", 0x0096_c330, 0x8000 | 0x2b8),
+        ("0096d520: a follower let go", 0x0096_d520, 0x56),
+        ("0096d520: a follower kept", 0x0096_d520, 0x24),
+    ];
+    let mut taken = [0u32; 12];
+    for &seed in &SEEDS {
+        for (row, t) in rows.iter().zip(taken.iter_mut()) {
+            let mut e = Engine::new_untyped_for_test();
+            let lists = world(&mut e, seed);
+            give_player_followers(&mut e, lists);
+            if row.2 == 0x0096_cc80 {
+                // The byte set on some controller: `0096cc80` is a plain call there.
+                e.register(0x0096_cc80, logged::<0x39>);
+            }
+            let words: &[u32] = if row.1 == 0x0096_d520 { &[] } else { &[lists] };
+            e.call(row.1, words);
+            let tag = if row.2 == 0x0096_cc80 { 0x39 } else { row.2 };
+            *t += u32::from(count(&e, tag) > 0);
+        }
+    }
+    for (row, n) in rows.iter().zip(taken) {
+        assert!(n > 0 && n < 256, "{}: {n} seeds of 256", row.0);
+    }
 }
