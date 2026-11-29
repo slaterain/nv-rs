@@ -79,6 +79,7 @@ pub mod pov_arrays;
 pub mod pov_search_misc;
 pub mod queue;
 pub mod request_scan;
+pub mod ray_arrays;
 pub mod search;
 pub mod smoother_pov;
 pub mod search_variants;
@@ -376,6 +377,12 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006e_bdc0, storage::task_stack_base_destruct(Ptr)),
         entry!(0x006e_be60, storage::task_stack_base_delete(Ptr, u32) -> Ptr),
         entry!(0x006e_c900, request_scan::match_item(Ptr<request_scan::RequestScanner>, u32) -> u8),
+        entry!(0x006e_be90, ray_arrays::ray_request_array_new(Ptr<SimpleArray>) -> Ptr<SimpleArray>),
+        entry!(0x006e_bec0, ray_arrays::ray_request_array_destruct(Ptr<SimpleArray>)),
+        entry!(0x006e_ca20, ray_arrays::ray_request_array_delete(Ptr<SimpleArray>, u32) -> Ptr<SimpleArray>),
+        entry!(0x006e_bee0, ray_arrays::ray_result_array_new(Ptr<SimpleArray>) -> Ptr<SimpleArray>),
+        entry!(0x006e_bf10, ray_arrays::ray_result_array_destruct(Ptr<SimpleArray>)),
+        entry!(0x006e_ca50, ray_arrays::ray_result_array_delete(Ptr<SimpleArray>, u32) -> Ptr<SimpleArray>),
         // Pathing locations.
         entry!(0x0044_1110, location::world_space(Ptr<PathingLocation>) -> u32),
         entry!(0x006a_9520, location::is_valid(Ptr<PathingLocation>) -> bool),
