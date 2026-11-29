@@ -52,6 +52,7 @@ pub mod los_grid;
 pub mod mesh_util;
 pub mod navmesh;
 pub mod obstacle;
+pub mod navmesh_misc;
 pub mod point;
 pub mod pov;
 pub mod request;
@@ -432,5 +433,14 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006b_3880, smoother_arrays::pov_array_scalar_delete(Ptr, u32) -> Ptr),
         entry!(0x006b_38b0, smoother_arrays::node_array_scalar_delete(Ptr, u32) -> Ptr),
         entry!(0x006b_38e0, smoother_arrays::link_array_scalar_delete(Ptr, u32) -> Ptr),
+        // Smaller navmesh_util helpers.
+        entry!(0x0069_6a10, navmesh_misc::grid_bounds_copy(Ptr<NavMeshGrid>, Ptr, Ptr)),
+        entry!(0x0069_6c00, navmesh_misc::grid_forward(Ptr<NavMesh>, u32, u32, u32)),
+        entry!(0x0069_6c30, navmesh_misc::copy_assign_54(Ptr, Ptr) -> Ptr),
+        entry!(0x0069_6c60, navmesh_misc::copy_44(Ptr, Ptr) -> Ptr),
+        entry!(0x0069_97b0, navmesh_misc::obstacle_map_lookup(Ptr, u16, Ptr) -> bool),
+        entry!(0x0069_a730, navmesh_misc::embedded_lists_new(Ptr) -> Ptr),
+        entry!(0x0069_a700, navmesh_misc::pack_edge_descriptor(Ptr, Ptr)),
+        entry!(0x0069_ae60, navmesh_misc::compare_keys(Ptr, Ptr) -> u32),
     ]
 }
