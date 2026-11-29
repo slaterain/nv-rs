@@ -49,6 +49,7 @@ pub mod los_request;
 pub mod max_cost;
 pub mod los_map;
 pub mod los_grid;
+pub mod mesh_util;
 pub mod navmesh;
 pub mod obstacle;
 pub mod point;
@@ -413,5 +414,12 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0069_07d0, triangle::clear_edge_info_to(Ptr<NavMeshTriangle>, u32, u16)),
         entry!(0x0069_0e30, triangle::set_edge_info(Ptr<NavMeshTriangle>, u32, u16)),
         entry!(0x0069_0fe0, triangle::add_vertex(Ptr<NavMesh>, Ptr) -> u32),
+        // The navmesh utilities.
+        entry!(0x0069_57d0, mesh_util::has_packed_edge_bits(Ptr<NavMeshTriangle>) -> bool),
+        entry!(0x0069_8030, mesh_util::packed_edge_bits(Ptr<NavMeshTriangle>, u16) -> u32),
+        entry!(0x0069_9760, mesh_util::max_word(u32, u16) -> u32),
+        entry!(0x0069_9790, mesh_util::triangle_type(Ptr) -> u32),
+        entry!(0x0069_9590, mesh_util::undo_remove(Ptr, u32)),
+        entry!(0x0069_a7d0, mesh_util::drop_embedded_lists(Ptr)),
     ]
 }
