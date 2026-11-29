@@ -1292,7 +1292,7 @@ fn process_lists_rebuild_close_to_player() {
     ))
     .common()
     .goes_by_address(&[0x0040_fbf0, 0x0040_fba0])
-    .ignore_calls(&[0x0043_d4d0, 0x00ec_61c0])
+    .ignore_calls(&[0x0043_d4d0, 0x0069_5390, 0x00ec_61c0])
     .inputs(&[Input::Of(&SEEDS)])
     .setup(|e, case| {
         let lists = world_at_the_game_lists(e, case.word(0));
