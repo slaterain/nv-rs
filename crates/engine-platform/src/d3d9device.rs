@@ -11905,8 +11905,15 @@ pub(crate) mod tests {
         s.end(&mut w.e);
         rt::direct_end();
         // Every call taken at the entry left the lock's depth and the call stack as it found them.
-        assert!(!rt::device_lock_held(&w.e), "the device lock given back after the half");
-        assert_eq!(w.e.call_stack.len(), stack, "the call stack as before the half");
+        assert!(
+            !rt::device_lock_held(&w.e),
+            "the device lock given back after the half"
+        );
+        assert_eq!(
+            w.e.call_stack.len(),
+            stack,
+            "the call stack as before the half"
+        );
         let taken = rt::native_entry_calls() - before;
         if cfg!(debug_assertions) {
             let direct_writes = rt::native_direct_calls() - direct_before;
@@ -11999,13 +12006,22 @@ pub(crate) mod tests {
             before + 1,
             "a slot still the layer's is taken"
         );
+        // SetRenderState written straight into the section before the mods come (their registration
+        // must make the entry look its slot up again).
+        assert_eq!(
+            rt::device_set_render_state(&mut w.e, dev, 7, 0).u32(),
+            D3D_OK
+        );
+        assert_eq!(rt::native_entry_calls(), before + 2, "SetRenderState taken");
         // A replaced vtable word: SetFVF's word now names a mod's function elsewhere.
         let elsewhere = 0x7e0e_0000;
         w.e.register(elsewhere, mods);
         w.e.mem.set_u32(vtable.wrapping_add(0x164), elsewhere);
         // A mod's function registered over each of the writer's slots and SetVertexDeclaration's.
         let (tex, vb) = (w.textures[0], w.vertex[0]);
-        for slot in [0xe4, 0x104, 0x10c, 0x114, 0x144, 0x148, 0x178, 0x190, 0x1b4, 0x15c] {
+        for slot in [
+            0xe4, 0x104, 0x10c, 0x114, 0x144, 0x148, 0x178, 0x190, 0x1b4, 0x15c,
+        ] {
             let at = slot_at(&w.e, slot);
             w.e.register(at, mods);
         }
@@ -12026,11 +12042,14 @@ pub(crate) mod tests {
                 rt::device_vcall(e, dev, 0x15c, &[decl]),
             ]
             .map(|r| r.u32());
-            assert_eq!(answers, [0x1234; 11], "the mods' functions answer (round {round})");
+            assert_eq!(
+                answers, [0x1234; 11],
+                "the mods' functions answer (round {round})"
+            );
         }
         assert_eq!(
             rt::native_entry_calls(),
-            before + 1,
+            before + 2,
             "nothing a mod replaced or registered over is taken"
         );
         s.end(&mut w.e);
