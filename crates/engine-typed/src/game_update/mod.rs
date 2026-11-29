@@ -31,7 +31,9 @@
 //! exterior world's word (`00559450`). A word the exe reads twice with nothing written between is
 //! read once. The other families' functions are typed calls; a virtual call is the typed
 //! call of the body its slot holds when that is a known typed body (a reference's actor test at
-//! 0x100, its 3D at 0x1d0), and through the slot otherwise.
+//! 0x100, its 3D at 0x1d0), and through the slot otherwise. Where the exe calls a body directly,
+//! so does this: the cell's script walk asks `TESObjectREFR::Get3D` (`0043fcd0`) itself, never the
+//! reference's slot 0x1d0 (which the player's class overrides).
 //!
 //! What stays by address: the pass itself where others call it (`00455490`) and `Script::Run`
 //! (`005ac1e0`), both in `overridable.tsv`; the cell's per-frame update of its 3D (`00551890`: it
@@ -41,14 +43,17 @@
 //! function of the engine below.
 //!
 //! **JIP LN NVSE and the other extenders.** None of them wraps or hooks a site inside these
-//! functions (`extend.rs` holds no address in their ranges); the extenders call `00455490`,
-//! `005ac1e0` and `00565870` by address, which reaches the registrations.
+//! functions (`extend.rs` holds no address in their ranges). xNVSE and JIP call `Script::Run`
+//! (`005ac1e0`) by address. JIP's animated-lights hook (H12) wraps the two call sites of
+//! `TES::RunAnimations` (`008c7c4e`, `008c7e18`) and calls `00455640` by address, which reaches the
+//! registration: no typed caller may fold `00455640` in.
 //!
 //! **Which threads.** The script pass and the passes over the cells run on main; the grid's
 //! managed-node steps run under the world manager's step (`00453550`), and a reference's script
 //! run is also reached from the AI threads' process updates: [`Threads::Both`]. The floats (the
 //! activate children's timer, the sound chance) are `f64` rounded to `f32` where the exe stores
-//! one, as the translations do; logic and integers are exact.
+//! one, as the translations do, and a float the exe hands on through the x87 (the managed nodes'
+//! time, a sound's position) is quieted as the x87 does; logic and integers are exact.
 
 use engine_core::ptr::Ptr;
 use engine_core::typed::{Family, FamilyId, Threads};

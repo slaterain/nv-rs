@@ -436,6 +436,9 @@ fn border_pattern(x: u32, y: u32, last: u32, toggle: bool) -> bool {
 /// `hidden` is the opposite of the border pattern for the slot. The map
 /// gives it no name.
 pub fn fn_004ba9a0(e: &mut Engine, this: Ptr<GridCellArray>, value: f32) {
+    // Both calls get the value through the x87 (`FLD` / `FSTP`): a signalling
+    // NaN arrives quiet.
+    let value = x87_quiet(value);
     e.call(FLOAT_HOOK_554780, &args![value]);
     let limit = dimension(e, this);
     let last = limit.wrapping_sub(1);

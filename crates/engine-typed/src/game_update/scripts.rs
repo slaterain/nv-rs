@@ -201,7 +201,7 @@ pub fn quest_run_script(e: &mut Engine, this: u32) {
 /// `TESObjectCELL::RunScripts` (`thiscall(cell, all, unused)`, `ret 8`): under the cell's lock, the
 /// references of the loaded data's list (+0x4c) or, with no loaded data and `all` set, of the
 /// cell's list run their scripts ([`reference_run_script`]). Without `all` only references with a
-/// 3D or form flag 0x800 run, and the walk stops at the first whose script ran (answer 1). If
+/// 3D (`TESObjectREFR::Get3D`, called directly) or form flag 0x800 run, and the walk stops at the first whose script ran (answer 1). If
 /// nothing ran, there is loaded data and no menu is open, the loaded data's child-activate list
 /// (+0x54) drops every reference whose update ([`update_child_activates`]) says nothing is pending.
 pub fn cell_run_scripts(e: &mut Engine, this: u32, all: u8, _unused: u32) -> u8 {
@@ -221,8 +221,16 @@ pub fn cell_run_scripts(e: &mut Engine, this: u32, all: u8, _unused: u32) -> u8 
         if item == 0 {
             continue;
         }
+        // The exe calls `TESObjectREFR::Get3D` (`0043fcd0`) directly here, not through the
+        // reference's slot 0x1d0: a class that overrides the slot (the player's) does not decide.
         if all == 0
-            && ref_3d(e, item) == 0
+            && typed_call!(
+                dispatch::FAMILY,
+                0x0043_fcd0,
+                dispatch::scene::reference_3d(e, Ptr::new(item))
+            )
+            .addr()
+                == 0
             && e.mem.u32(item.wrapping_add(FORM_FLAGS)) & FORM_FLAG_800 == 0
         {
             continue;

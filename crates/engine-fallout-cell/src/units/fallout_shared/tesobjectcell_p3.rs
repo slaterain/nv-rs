@@ -367,9 +367,17 @@ fn node_item(e: &mut Engine, node: Ptr) -> Ptr {
     Ptr::new(e.mem.u32(address))
 }
 
-/// Helper: the `NiTMap` walk the map loops share. `visit` gets the key and
-/// the value of every entry, in the order `006b7f20` gives them.
-fn for_each_map_entry(e: &mut Engine, map: Ptr, mut visit: impl FnMut(&mut Engine, Ptr, Ptr)) {
+/// Helper: the walk of the cell's animated reference map (`map`, in its
+/// loaded data) the map loops share. `visit` gets the key and the value of
+/// every entry, in the order `006b7f20` gives them. Each step reads the
+/// cell's `pLoadedData` again, as the exe does (the visit's virtual calls
+/// may change it).
+fn for_each_map_entry(
+    e: &mut Engine,
+    cell: Ptr<TESObjectCELL>,
+    map: Ptr,
+    mut visit: impl FnMut(&mut Engine, Ptr, Ptr),
+) {
     e.with_stack(12, |e, scratch| {
         let position = scratch.addr();
         let key = scratch.addr() + 4;
@@ -379,6 +387,9 @@ fn for_each_map_entry(e: &mut Engine, map: Ptr, mut visit: impl FnMut(&mut Engin
         while e.mem.u32(position) != 0 {
             e.mem.set_u32(key, 0);
             e.mem.set_u32(value, 0);
+            let map = e
+                .get(cell, TESObjectCELL::pLoadedData)
+                .byte_add(LoadedCellData::AnimatedRefMap.off);
             e.call(MAP_NEXT, &args![map, position, key, value]);
             let (k, v) = (Ptr::new(e.mem.u32(key)), Ptr::new(e.mem.u32(value)));
             visit(e, k, v);
@@ -602,7 +613,7 @@ pub fn fn_00552840(e: &mut Engine, this: Ptr<TESObjectCELL>) {
         let loaded = e.get(this, TESObjectCELL::pLoadedData);
         if !loaded.is_null() {
             let map = loaded.byte_add(LoadedCellData::AnimatedRefMap.off);
-            for_each_map_entry(e, map, |e, _key, value| {
+            for_each_map_entry(e, this, map, |e, _key, value| {
                 if !value.is_null() && e.call(ANIMATED_NODE_OWNER, &args![value]).ptr::<()>() != own
                 {
                     e.vcall(value.addr(), 0xc0, &args![record]);
@@ -1146,7 +1157,7 @@ pub fn fn_00553820(e: &mut Engine, this: Ptr<TESObjectCELL>) {
         return;
     }
     let map = loaded.byte_add(LoadedCellData::AnimatedRefMap.off);
-    for_each_map_entry(e, map, |e, reference, _node| {
+    for_each_map_entry(e, this, map, |e, reference, _node| {
         if !e.vcall(reference.addr(), 0x100, &[]).bool() {
             let base = typed_call!(leaf::FAMILY, 0x007a_f430, leaf::word_at_20(e, reference));
             if base != 0 {
@@ -1239,10 +1250,12 @@ fn update_reference_sound(e: &mut Engine, reference: Ptr) {
             e.call(SOUND_HANDLE_FOLLOW, &args![handle, follow]);
         }
         let position = e.vcall(reference.addr(), 0x1f4, &[]).u32();
+        // Each word goes through the x87 onto the stack: a signalling NaN
+        // arrives quiet.
         let (x, y, z) = (
-            e.mem.f32(position),
-            e.mem.f32(position + 4),
-            e.mem.f32(position + 8),
+            x87_quiet(e.mem.f32(position)),
+            x87_quiet(e.mem.f32(position + 4)),
+            x87_quiet(e.mem.f32(position + 8)),
         );
         e.call(SOUND_HANDLE_SET_POSITION, &args![handle, x, y, z]);
         e.call(SOUND_HANDLE_SET_PRIORITY, &args![handle, SOUND_PRIORITY]);

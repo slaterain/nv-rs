@@ -7,7 +7,7 @@ use super::{
 };
 use crate::{cell_refs, dispatch, multibound, pathing};
 use engine_core::ptr::Ptr;
-use engine_core::x87::fistp_chop64;
+use engine_core::x87::{fistp_chop64, x87_quiet};
 use engine_core::{args, typed_call, Engine};
 
 /// The count `TES::RunAnimations` clears first.
@@ -60,13 +60,11 @@ const FORM_SOUND_CHANCE: u32 = 0x68;
 const FORM_SOUND_RANGE: u32 = 0x45;
 const FORM_ID: u32 = 0xc;
 const SOUND_HOLDER: u32 = 0x1c;
-/// The grid's two border toggles, the cell's per-frame update of its 3D (`ret 8(cell, time,
-/// hidden)`: it holds xNVSE's `OnCellRefsLoaded` site, so by address) and the exterior world's call
-/// (`00554780`, which the exe hands the time it does not read: by address, with that word).
+/// The grid's two border toggles and the cell's per-frame update of its 3D (`ret 8(cell, time,
+/// hidden)`: it holds xNVSE's `OnCellRefsLoaded` site, so by address).
 const BORDER_TOGGLE_A: u32 = 0x011c_642c;
 const BORDER_TOGGLE_B: u32 = 0x011c_642d;
 const CELL_UPDATE_3D: u32 = 0x0055_1890;
-const EXTERIOR_WORLD_STEP: u32 = 0x0055_4780;
 /// The update record (`thiscall(record, time, a, b)`, 12 bytes), the cell's node (`005497a0`) and an
 /// animated node's owner (`009611e0`).
 const UPDATE_RECORD_CONSTRUCT: u32 = 0x0043_d410;
@@ -91,17 +89,30 @@ const SLOT_MARKED_OBJECT: u32 = 0x18;
 const CELL_LOCK: u32 = 0x80;
 const CELL_LOCK_NAME: u32 = 0x0102_eaec;
 
-/// Every entry of a map (`NiTMap`), in the map's order, through its first position and step.
-fn for_each_map_entry(e: &mut Engine, map: u32, mut visit: impl FnMut(&mut Engine, u32, u32)) {
+/// Every entry of the cell's animated reference map (`NiTMap`), in the map's order, through its
+/// first position (in the loaded data `loaded`) and step. The exe reads the cell's loaded data
+/// (+0xc4) again before each step, after the visit's virtual calls, so this does too.
+fn for_each_map_entry(
+    e: &mut Engine,
+    cell: u32,
+    loaded: u32,
+    mut visit: impl FnMut(&mut Engine, u32, u32),
+) {
     e.with_stack(12, |e, scratch| {
         let position = scratch.addr();
         let key = position + 4;
         let value = position + 8;
-        let first = e.call(MAP_FIRST_POSITION, &args![map]).u32();
+        let first = e
+            .call(MAP_FIRST_POSITION, &args![loaded + ANIMATED_REFERENCES])
+            .u32();
         e.mem.set_u32(position, first);
         while e.mem.u32(position) != 0 {
             e.mem.set_u32(key, 0);
             e.mem.set_u32(value, 0);
+            let map = e
+                .mem
+                .u32(cell.wrapping_add(CELL_LOADED_DATA))
+                .wrapping_add(ANIMATED_REFERENCES);
             e.call(MAP_NEXT, &args![map, position, key, value]);
             let (k, v) = (e.mem.u32(key), e.mem.u32(value));
             visit(e, k, v);
@@ -195,7 +206,7 @@ pub fn cell_animations(e: &mut Engine, this: u32) {
     if loaded == 0 {
         return;
     }
-    for_each_map_entry(e, loaded + ANIMATED_REFERENCES, |e, reference, _node| {
+    for_each_map_entry(e, this, loaded, |e, reference, _node| {
         if cell_refs::is_actor(e, reference) {
             return;
         }
@@ -286,10 +297,12 @@ fn reference_sound(e: &mut Engine, reference: u32) {
             e.call(SOUND_HANDLE_FOLLOW, &args![handle, follow]);
         }
         let position = e.vcall(reference, SLOT_POSITION, &args![]).u32();
+        // Each word goes through the x87 (`FLD` / `FSTP`) onto the stack: a signalling NaN
+        // arrives quiet.
         let (x, y, z) = (
-            e.mem.f32(position),
-            e.mem.f32(position + 4),
-            e.mem.f32(position + 8),
+            x87_quiet(e.mem.f32(position)),
+            x87_quiet(e.mem.f32(position + 4)),
+            x87_quiet(e.mem.f32(position + 8)),
         );
         e.call(SOUND_HANDLE_SET_POSITION, &args![handle, x, y, z]);
         e.call(SOUND_HANDLE_SET_PRIORITY, &args![handle, SOUND_PRIORITY]);
@@ -353,12 +366,15 @@ fn flip(e: &mut Engine, toggle: u32) -> bool {
 }
 
 // Typed from 004ba9a0
-/// The grid's managed nodes' step (`thiscall(grid, time)`): the exterior world's call (`00554780`),
-/// then the first border toggle flips and every filled slot's cell runs its per-frame update of its
-/// 3D (`00551890(cell, time, hidden)`, by address), `hidden` being the opposite of the border
-/// pattern for the slot.
+/// The grid's managed nodes' step (`thiscall(grid, time)`): the exterior world's call
+/// ([`exterior_world_step`]), then the first border toggle flips and every filled slot's cell runs
+/// its per-frame update of its 3D (`00551890(cell, time, hidden)`, by address), `hidden` being the
+/// opposite of the border pattern for the slot. The exe hands both callees the time through the
+/// x87 (`FLD` / `FSTP`), so a signalling NaN arrives quiet.
 pub fn grid_managed_nodes(e: &mut Engine, this: u32, time: f32) {
-    e.call(EXTERIOR_WORLD_STEP, &args![time]);
+    let time = x87_quiet(time);
+    // `00554780` never reads the word the exe pushes for it: the call notes it all the same.
+    typed_call!(FAMILY, 0x0055_4780, exterior_world_step(e); words time);
     let limit = grid_side(e, this);
     let last = limit.wrapping_sub(1);
     let toggle = flip(e, BORDER_TOGGLE_A);
@@ -407,7 +423,7 @@ pub fn cell_node_update(e: &mut Engine, this: u32) {
         }
         let loaded = e.mem.u32(this.wrapping_add(CELL_LOADED_DATA));
         if loaded != 0 {
-            for_each_map_entry(e, loaded + ANIMATED_REFERENCES, |e, _reference, node| {
+            for_each_map_entry(e, this, loaded, |e, _reference, node| {
                 if node != 0 && e.call(ANIMATED_NODE_OWNER, &args![node]).u32() != own {
                     e.vcall(node, SLOT_NODE_UPDATE, &args![record]);
                 }

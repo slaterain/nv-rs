@@ -29,6 +29,11 @@ const VTABLE_REFERENCE: u32 = CONFIG + 0x400;
 const VTABLE_ACTOR: u32 = CONFIG + 0x800;
 const VTABLE_OBJECT: u32 = CONFIG + 0xc00;
 const SLOT_FN: u32 = 0x00ff_4000;
+/// The map swap: a slot body ([`swap_mid_walk`]) that gives the cell at `SWAP_CELL` the loaded data
+/// at `SWAP_DATA`, as a virtual call in the middle of a map walk could.
+const SWAP_FN: u32 = SLOT_FN + 0x400;
+const SWAP_CELL: u32 = CONFIG + 0x30;
+const SWAP_DATA: u32 = CONFIG + 0x34;
 /// The globals.
 const PROCESS_SCRIPTS: u32 = 0x0118_c685;
 const PASS_RUNNING: u32 = 0x011c_3ed1;
@@ -59,15 +64,17 @@ const PAGES: &[u32] = &[
 ];
 
 /// A reference's words the stand-ins read (the test's own layout past the real fields): the
-/// inventory changes (+0x64), the process (+0x68), has-a-container (+0x70), the 3D (+0x74), its hash
-/// (unused), destroyed (+0x7c), slots 0x21c and 0x22c (+0x80, +0x84), position (+0x88), distance
-/// (+0x94), slot 0xfc (+0x98), the sound form (+0xa0). Its extra list at +0x44 holds, as the extra
+/// inventory changes (+0x64), the process (+0x68), has-a-container (+0x70), the 3D (+0x74, what
+/// `0043fcd0` answers), slot 0x1d0's answer (+0x78: the same 3D, or an override's own, as the
+/// player's first-person node), destroyed (+0x7c), slots 0x21c and 0x22c (+0x80, +0x84), position
+/// (+0x88), distance (+0x94), slot 0xfc (+0x98), the sound form (+0xa0). Its extra list at +0x44 holds, as the extra
 /// data stand-ins read it: the script (+4), locals (+8), "say to" (+0xc), activate children
 /// (+0x10), their timer (+0x14), the locals' set (+0x18) and the copyable removal (+0x1c).
 const R_CHANGES: u32 = 0x64;
 const R_PROCESS: u32 = 0x68;
 const R_CONTAINER: u32 = 0x70;
 const R_3D: u32 = 0x74;
+const R_3D_SLOT: u32 = 0x78;
 const R_DESTROYED: u32 = 0x7c;
 const R_21C: u32 = 0x80;
 const R_22C: u32 = 0x84;
@@ -183,7 +190,7 @@ fn slot_body(e: &mut Engine, a: &[u32], s: u32) -> Ret {
     fold(e, HASH, s ^ a[0], &words);
     let field = match s {
         0xfc => R_ACTOR_LIKE,
-        0x1d0 => R_3D,
+        0x1d0 => R_3D_SLOT,
         0x21c => R_21C,
         0x22c => R_22C,
         0x18 => 0x10,
@@ -341,9 +348,11 @@ fn world(e: &mut Engine) {
     );
     // The grid (`GridCellArray::Get`, `004ba490`) is the translation: its side at +0xc, its slots
     // from the word at +0x10.
-    // The maps: the map's word +0 is its first node; a node is (next, key, value).
+    // The maps: the map's word +0 is its first node; a node is (next, key, value). The step folds
+    // the map it is handed and follows the position.
     e.register(0x004b_9ba0, |e, a| ret(e.mem.u32(a[0])));
     e.register(0x006b_7f20, |e, a| {
+        fold(e, HASH, 0x7f20, &[a[0]]);
         let node = e.mem.u32(a[1]);
         let (key, value, next) = (e.mem.u32(node + 4), e.mem.u32(node + 8), e.mem.u32(node));
         e.mem.set_u32(a[2], key);
@@ -360,6 +369,13 @@ fn world(e: &mut Engine) {
     });
     e.register(0x0054_97a0, |e, a| ret(e.mem.u32(a[0] + 0x90)));
     e.register(0x0096_11e0, |e, a| ret(e.mem.u32(a[0] + 0x20)));
+    e.register(SWAP_FN, |e, a| {
+        fold(e, HASH, SWAP_FN, &[a[0]]);
+        let cell = e.mem.u32(SWAP_CELL);
+        let data = e.mem.u32(SWAP_DATA);
+        e.mem.set_u32(cell + 0xc4, data);
+        ret(0)
+    });
     // The sounds.
     e.register(0x0044_1110, |e, a| ret(e.mem.u32(a[0] + R_SOUND_FORM)));
     e.register(0x004d_ff00, |e, a| {
@@ -453,7 +469,8 @@ fn form(e: &mut Engine, kind: u8) -> u32 {
 
 /// A reference: `knobs` picks its kind and answers; bit by bit: 0 actor vtable, 1 deleted, 2 flag
 /// 0x800, 3 a 3D, 4 a process at level 0, 5 has a container, 6 a script that runs, 7 locals, 8
-/// "say to", 9 slot 0xfc true; `kind` is its base form's type (0 for none).
+/// "say to", 9 slot 0xfc true, 10 a process at level 1, 11 slot 0x1d0 answers the opposite of the 3D
+/// (an override, as the player's); `kind` is its base form's type (0 for none).
 fn reference(e: &mut Engine, knobs: u32, kind: u8) -> u32 {
     let r = e.mem.alloc(0x100);
     let bit = |n: u32| knobs >> n & 1 != 0;
@@ -473,7 +490,13 @@ fn reference(e: &mut Engine, knobs: u32, kind: u8) -> u32 {
     }
     e.mem
         .set_u32(r + R_3D, if bit(3) { 0x0320_0000 } else { 0 });
-    if bit(4) || knobs >> 10 & 1 != 0 {
+    let slot_3d = match (bit(3), bit(11)) {
+        (true, false) => 0x0320_0000,
+        (false, true) => 0x0321_0000,
+        _ => 0,
+    };
+    e.mem.set_u32(r + R_3D_SLOT, slot_3d);
+    if bit(4) || bit(10) {
         let process = e.mem.alloc(0x40);
         e.mem.set_u32(process + 0x28, u32::from(!bit(4)));
         e.mem.set_u32(r + R_PROCESS, process);
@@ -575,7 +598,10 @@ fn scene(e: &mut Engine, interior: bool, quests: u32, cells_kind: u32) -> u32 {
     }
     let g = grid(e, 2, &grid_cells);
     let inner = if interior {
-        cell(e, true, true, &[idle, runs], &[])
+        // First, a reference whose slot 0x1d0 answers a 3D that `0043fcd0` does not: the walk skips
+        // it.
+        let first_person = make(e, 0x841);
+        cell(e, true, true, &[first_person, idle, runs], &[])
     } else {
         0
     };
@@ -670,19 +696,23 @@ fn game_update_cell_run_scripts() {
         Input::Flag,
         Input::Flag,
         Input::Flag,
-        Input::Of(&[0, 1, 2, 3]),
+        Input::Of(&[0, 1, 2, 3, 4, 5]),
         Input::Of(&[0, 1, 2]),
     ])
     .setup(|e, case| {
         world(e);
         e.mem.set_u32(MENU_MODE, case.word(2));
         // References: no 3D and no flag (skipped unless `all`), flag 0x800, a 3D whose script does
-        // not run, a 3D whose script runs; an empty item between.
+        // not run, a 3D whose script runs; an empty item between. Then the actor's vtable, whose
+        // slot 0x1d0 answers otherwise than `0043fcd0` (as the player's in first person): a 3D
+        // only through the slot (skipped), and a 3D only through `0043fcd0` (runs).
         let refs_by = [
             vec![reference(e, 0x40, 0x30), reference(e, 0x04, 0x30)],
             vec![reference(e, 0x08, 0x30), 0, reference(e, 0x48, 0x30)],
             vec![reference(e, 0x44, 0x30), reference(e, 0x48, 0x30)],
             vec![],
+            vec![reference(e, 0x841, 0x30), reference(e, 0x48, 0x30)],
+            vec![reference(e, 0x849, 0x30), reference(e, 0x48, 0x30)],
         ];
         let refs = refs_by[case.word(3) as usize].clone();
         // Child activates: references whose update keeps them (a pending child) or drops them.
@@ -901,11 +931,7 @@ fn cells_scene(e: &mut Engine, kinds: u32, side: u32) -> (u32, Vec<u32>) {
             cs.push(0);
             continue;
         }
-        let refs = vec![
-            sound_reference(e, 0),
-            sound_reference(e, 1),
-            sound_reference(e, 2),
-        ];
+        let refs: Vec<u32> = (0..11).map(|which| sound_reference(e, which)).collect();
         let c = cell(e, kind != 1, kind != 2, &refs, &[]);
         let data = e.mem.u32(c + 0xc4);
         let own = e.mem.alloc(0x40);
@@ -935,24 +961,45 @@ fn cells_scene(e: &mut Engine, kinds: u32, side: u32) -> (u32, Vec<u32>) {
     (grid(e, side, &cs), cs)
 }
 
-/// A reference for the sound pass: `which` 0 starts a sound (with a 3D), 1 is too far, 2 is flagged.
+/// A reference for the sound pass, `which` of each gate: 0 starts a sound (with a 3D), 1 is too far,
+/// 2 is flagged 0x800, 3 is destroyed, 4 is excluded (slots 0x21c and 0x22c true), 5 is not (slot
+/// 0x22c false) and starts a sound with no 3D at a position whose y is a signalling NaN, 6's
+/// holder's record lacks bit 1, 7 has no holder, 8's sound has an empty name, 9 has no sound form,
+/// 10's form has no chance (bit 1 of +0x48 clear).
 fn sound_reference(e: &mut Engine, which: u32) -> u32 {
-    let r = reference(e, if which == 2 { 0x0c } else { 0x08 }, 0x30);
-    let holder = e.mem.alloc(0x40);
-    e.mem.set_u32(holder + 4, 2);
-    e.mem.set_u32(r + 0x1c, holder);
+    let knobs = match which {
+        2 => 0x0c,
+        5 => 0,
+        _ => 0x08,
+    };
+    let r = reference(e, knobs, 0x30);
+    e.mem.set_u32(r + R_DESTROYED, u32::from(which == 3));
+    e.mem
+        .set_u32(r + R_21C, u32::from(which == 4 || which == 5));
+    e.mem.set_u32(r + R_22C, u32::from(which == 4));
+    if which != 7 {
+        let holder = e.mem.alloc(0x40);
+        e.mem.set_u32(holder + 4, if which == 6 { 1 } else { 2 });
+        e.mem.set_u32(r + 0x1c, holder);
+    }
     let f = form(e, 0x30);
-    e.mem.set_u32(f + 0x48, 2);
+    e.mem
+        .set_u32(f + 0x48, if which == 10 { 0xfffd } else { 2 });
     e.mem.set_i8(f + 0x68, 75);
     e.mem.set_u8(f + 0x45, 3);
     e.mem.set_u32(f + 0xc, 0x0012_3400 + which);
     let name = e.mem.alloc(8);
-    e.mem.set_u8(name, b'a');
+    e.mem.set_u8(name, if which == 8 { 0 } else { b'a' });
     e.mem.set_u32(f + 0x70, name);
-    e.mem.set_u32(r + R_SOUND_FORM, f);
+    if which != 9 {
+        e.mem.set_u32(r + R_SOUND_FORM, f);
+    }
     e.mem
         .set_f32(r + R_DISTANCE, if which == 1 { 300.5 } else { 120.75 });
     e.mem.set_f32(r + R_POSITION, 1.5);
+    if which == 5 {
+        e.mem.set_u32(r + R_POSITION + 4, 0x7f80_0001);
+    }
     e.mem.set_f32(r + R_POSITION + 8, -2.0);
     r
 }
@@ -1001,6 +1048,8 @@ fn game_update_grid_passes() {
             Input::Of(&[1, 2, 3]),
             Input::Of(&[0, 1, 7]),
             Input::Flag,
+            // The time: 0.25, and a signalling NaN the x87 hands on quiet.
+            Input::Of(&[0x3e80_0000, 0x7f80_0001]),
         ])
         .setup(|e, case| {
             let (g, _) = cells_scene(e, case.word(0), case.word(1));
@@ -1010,7 +1059,7 @@ fn game_update_grid_passes() {
                 e.mem.set_u32(world_object, VTABLE_OBJECT);
                 e.mem.set_u32(EXTERIOR_WORLD, world_object);
             }
-            vec![g, 0.25f32.to_bits()]
+            vec![g, case.word(4)]
         })
         .run()
         .assert_same();
@@ -1235,12 +1284,14 @@ fn grid_pass(diff: Diff) -> Diff {
         })
 }
 
-/// A cell's own passes: not loaded with data, loaded without, loaded with.
+/// A cell's own passes: not loaded with data, loaded without, loaded with; and the map walks with a
+/// visit that gives the cell new loaded data ([`swap_mid_walk`]).
 fn cell_pass(diff: Diff) -> Diff {
     diff.common()
         .inputs(&[
             Input::Of(&[1, 2, 3]),
             Input::Of(&[0x3f80_0000, 0x4080_0000]),
+            Input::Flag,
         ])
         .setup(|e, case| {
             let (_, cs) = cells_scene(e, case.word(0), 1);
@@ -1248,8 +1299,37 @@ fn cell_pass(diff: Diff) -> Diff {
                 SOUND_DIVISOR,
                 f64::from(f32::from_bits(case.word(1))) * 100.0,
             );
+            if case.word(2) != 0 {
+                swap_mid_walk(e, cs[0]);
+            }
             vec![cs[0]]
         })
+}
+
+/// Makes the visit of the cell's second animated map entry (its reference's slot 0x1e0, its node's
+/// slot 0xc0) give the cell new loaded data (`SWAP_FN`), as a virtual call could: the exe steps the
+/// walk on through the new data's map, which it reads again before each step.
+fn swap_mid_walk(e: &mut Engine, cell: u32) {
+    let data = e.mem.u32(cell + 0xc4);
+    if data == 0 {
+        return;
+    }
+    let second = e.mem.u32(e.mem.u32(data + 0xc));
+    for (object, vtable, slot) in [
+        (e.mem.u32(second + 4), VTABLE_REFERENCE, 0x1e0),
+        (e.mem.u32(second + 8), VTABLE_OBJECT, 0xc0),
+    ] {
+        let copy = e.mem.alloc(0x240);
+        for s in (0..0x240).step_by(4) {
+            let w = e.mem.u32(vtable + s);
+            e.mem.set_u32(copy + s, w);
+        }
+        e.mem.set_u32(copy + slot, SWAP_FN);
+        e.mem.set_u32(object, copy);
+    }
+    let other = e.mem.alloc(0x80);
+    e.mem.set_u32(SWAP_CELL, cell);
+    e.mem.set_u32(SWAP_DATA, other);
 }
 
 /// The cell's lock, at counts 0, 1 and 2.
