@@ -80,6 +80,7 @@ pub mod pov_search_misc;
 pub mod queue;
 pub mod request_scan;
 pub mod ray_arrays;
+pub mod routing;
 pub mod search;
 pub mod smoother_pov;
 pub mod search_variants;
@@ -160,6 +161,8 @@ fn funcs() -> Vec<(u32, AbiFn)> {
     vec![
         entry!(0x006e_9f60, task_data::request_delete(Ptr, u32) -> Ptr),
         entry!(0x006e_9f90, task_data::ray_cast_path_delete(Ptr, u32) -> Ptr),
+        entry!(0x006e_b200, routing::enqueue(Ptr, u32, u8) -> bool),
+        entry!(0x006e_bbd0, routing::enqueue_from_owner(Ptr, u32, u8) -> bool),
         // Point helpers.
         entry!(0x006a_b360, point::member_b4(Ptr) -> Ptr),
         entry!(0x006a_b380, point::copy_member_point(Ptr, Ptr<NiPoint3>) -> Ptr<NiPoint3>),
