@@ -1018,7 +1018,7 @@ fn the_seeds_reach_every_branch() {
         |e, _, _| {
             vec![
                 calls(e, ADJUST) == 0,
-                calls(e, ADJUST) > 0 && e.mem.u32(block(double(ADJUST)) + 0x28) & 0xff != 0x100,
+                calls(e, ADJUST) > 0 && e.mem.u32(block(double(ADJUST)) + 0x28) <= 0xff,
                 calls(e, 0x0066_eea0) > 0,
             ]
         },
