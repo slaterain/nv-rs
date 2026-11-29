@@ -64,6 +64,7 @@ pub mod pathfind_accessors;
 pub mod obstacle_listeners;
 pub mod obstacle_listener_ctors;
 pub mod obstacle_data;
+pub mod obstacle_manager;
 pub mod point;
 pub mod pov;
 pub mod request;
@@ -539,5 +540,12 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006c_23c0, obstacle_data::obstacle_data_new(Ptr) -> Ptr),
         entry!(0x006c_24d0, obstacle_data::obstacle_data_drop(Ptr)),
         entry!(0x006c_2490, obstacle_data::obstacle_data_scalar_delete(Ptr, u32) -> Ptr),
+        // The obstacle manager's queues and bookkeeping.
+        entry!(0x006c_1130, obstacle_manager::queue_navmesh_enable(Ptr, u32)),
+        entry!(0x006c_1150, obstacle_manager::queue_navmesh_disable(Ptr, u32)),
+        entry!(0x006c_1170, obstacle_manager::request_update_all(Ptr)),
+        entry!(0x006c_1190, obstacle_manager::add_reference_obstacles(Ptr, u32)),
+        entry!(0x006c_1590, obstacle_manager::remove_reference_obstacles(Ptr, u32)),
+        entry!(0x006c_1760, obstacle_manager::reregister_obstacle(Ptr, u32)),
     ]
 }
