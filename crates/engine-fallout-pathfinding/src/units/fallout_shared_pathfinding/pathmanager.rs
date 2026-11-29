@@ -788,7 +788,7 @@ pub fn fn_006eae40(e: &mut Engine, this: Ptr) {
             if popped {
                 // disassembly reads the third c640 out-argument at EBP-0x34;
                 // the preceding out-argument at EBP-0x38 is not task data.
-                let task_data = Ptr::new(e.mem.u32(task_out));
+                let task_data: Ptr = Ptr::new(e.mem.u32(task_out));
                 if e.call(0x005d_c980, &args![task_data]).bool() {
                     let built = e.call(0x006e_a350, &args![task_data]).i32();
                     let total = e.mem.u32(locals.addr() + 0x48).wrapping_add(built as u32);
@@ -1224,7 +1224,7 @@ pub fn fn_006eb9d0(
         let request_copy = locals.addr() + 8;
         let listener_copy = locals.addr() + 12;
         let solution_slot = locals.addr() + 16;
-        let message = Ptr::new(locals.addr() + 20);
+        let message: Ptr = Ptr::new(locals.addr() + 20);
         e.mem.set_u32(request_slot, request);
         e.mem.set_u32(listener_slot, listener);
         let setting = e.call(0x0040_8d60, &args![0x011d_77ccu32]).u32();
