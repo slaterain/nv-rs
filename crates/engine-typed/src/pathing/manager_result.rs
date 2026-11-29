@@ -4,12 +4,6 @@
 use engine_core::ptr::Ptr;
 use engine_core::Engine;
 
-// Typed from 006ea330
-/// Sets the path-data yield flag (byte at +4).
-pub fn set_yield_flag(e: &mut Engine, this: Ptr) {
-    e.mem.set_u8(this.addr() + 4, 1);
-}
-
 // Typed from 006ea9d0
 /// Initializes the two-word completion result used by the path-manager worker: `0xffffffff`,
 /// then `0`. Returns `this`.

@@ -40,14 +40,6 @@ pub fn info_get_mesh(e: &mut Engine, this: Ptr, result: Ptr) -> bool {
     mesh != 0
 }
 
-// Typed from 00690fe0
-/// Appends a copy of the 12-byte vertex at `vertex` to the mesh's vertex array (`00691ab0`);
-/// returns the new vertex's index.
-pub fn append_vertex(e: &mut Engine, this: Ptr<NavMesh>, vertex: Ptr) -> u32 {
-    e.call(ARRAY_ADD_12, &args![this.at(NavMesh::vertices), vertex])
-        .u32()
-}
-
 // Typed from 00691000
 /// Appends a copy of the 16-byte triangle at `triangle` to the mesh's triangle array
 /// (`00691b60`); returns the new triangle's index.

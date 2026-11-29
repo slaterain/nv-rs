@@ -76,18 +76,6 @@ pub fn find_virtual_node_run(e: &mut Engine, this: Ptr, index: i32, first: u32, 
     true
 }
 
-// Typed from 006ca830
-/// Whether bit 0 of the virtual node's `iFlags` (Xbox PDB, +0) is set.
-pub fn virtual_node_has_navmesh(e: &mut Engine, this: u32) -> bool {
-    e.mem.u32(this) & FLAG_NAVMESH != 0
-}
-
-// Typed from 006caa20
-/// The request's byte at +0xA1.
-pub fn request_byte_0xa1(e: &mut Engine, this: u32) -> bool {
-    e.mem.u8(this + B_0XA1) != 0
-}
-
 // Typed from 006cd1d0
 /// The request's byte at +0xA3.
 pub fn request_byte_0xa3(e: &mut Engine, this: u32) -> bool {

@@ -536,7 +536,6 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         // The navmesh's record helpers.
         entry!(0x0068_ef50, navmesh_records::get_save_parent_cell(Ptr) -> u32),
         entry!(0x0069_0860, navmesh_records::info_get_mesh(Ptr, Ptr) -> bool),
-        entry!(0x0069_0fe0, navmesh_records::append_vertex(Ptr<NavMesh>, Ptr) -> u32),
         entry!(0x0069_1000, navmesh_records::append_triangle(Ptr<NavMesh>, Ptr) -> u32),
         entry!(0x0069_1020, navmesh_records::append_edge_info(Ptr<NavMesh>, Ptr) -> u32),
         entry!(0x0069_0e90, navmesh_records::delete_extra_edge_info(Ptr<NavMesh>, u16)),
@@ -551,12 +550,6 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006d_2c40, pathfind_accessors::max_distance(Ptr) -> f32),
         entry!(0x006d_2c60, pathfind_accessors::set_cost_limit(Ptr, f32)),
         // Small navmeshpovsearch helpers.
-        entry!(0x0069_ef40, pov_search_misc::low_14_bits(Ptr) -> u32),
-        entry!(0x0069_ef60, pov_search_misc::top_2_bits(Ptr) -> u32),
-        entry!(0x0069_f900, pov_search_misc::add_words(Ptr, u32, u32) -> u32),
-        entry!(0x006a_1420, pov_search_misc::first_element(Ptr) -> u32),
-        entry!(0x006a_1f70, pov_search_misc::scrap_init(Ptr) -> Ptr),
-        entry!(0x006a_28b0, pov_search_misc::block_copy(Ptr, u32, u32) -> u32),
         entry!(0x0069_f920, pov_search_misc::append_node(Ptr, u32, u32) -> u32),
         // The obstacle manager's update queues and Havok listeners.
         entry!(0x006c_1c70, obstacle_listeners::queue_obstacle_add(Ptr, u32)),
@@ -621,26 +614,15 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006c_99c0, builder_nodes::add_virtual_node_point_info(u32, u32, u32) -> u32),
         entry!(0x006c_9a70, builder_nodes::add_virtual_node_info_point_door(u32, u32, u32, u32) -> u32),
         entry!(0x006c_a0c0, builder_nodes::virtual_node_is_door(u32) -> bool),
-        entry!(0x006c_a4c0, builder_nodes::request_first_tangent_uses_heading(Ptr) -> bool),
-        entry!(0x006c_a4e0, builder_nodes::request_initial_path_heading(Ptr) -> f32),
         // The builder's virtual-node run finder and flag accessors.
         entry!(0x006c_9fc0, builder_run::find_virtual_node_run(Ptr, i32, u32, u32) -> bool),
-        entry!(0x006c_a830, builder_run::virtual_node_has_navmesh(u32) -> bool),
-        entry!(0x006c_aa20, builder_run::request_byte_0xa1(u32) -> bool),
         entry!(0x006c_d1d0, builder_run::request_byte_0xa3(u32) -> bool),
         // The pathfind solvers' random-angle helpers.
         entry!(0x006d_1600, pathfind::random_angle() -> f32),
         entry!(0x006d_1620, pathfind::random_angle_on(Ptr) -> f32),
         // The manager's task-data delete, pause event, message queue and message lifecycle.
         entry!(0x006e_9c90, manager_events::task_data_scalar_delete(Ptr, u32) -> Ptr),
-        entry!(0x006e_b790, manager_events::pause_event_signalled(Ptr) -> bool),
-        entry!(0x006e_b7b0, manager_events::signal_pause_event(Ptr)),
-        entry!(0x006e_b7d0, manager_events::cancel_paths_flag(Ptr) -> u8),
-        entry!(0x006e_b7f0, manager_events::enqueue_message(Ptr, u32)),
-        entry!(0x006e_b820, manager_events::construct_build_path_message(Ptr) -> Ptr),
-        entry!(0x006e_b850, manager_events::stop_owned_task(Ptr)),
         // The manager's yield flag and completion result.
-        entry!(0x006e_a330, manager_result::set_yield_flag(Ptr)),
         entry!(0x006e_a9d0, manager_result::completion_init(Ptr) -> Ptr),
         entry!(0x006e_aa00, manager_result::completion_copy(Ptr, Ptr) -> Ptr),
     ]

@@ -76,15 +76,3 @@ pub fn virtual_node_is_door(e: &mut Engine, this: u32) -> bool {
     e.mem.u32(this) & 4 == 4
 }
 
-// Typed from 006ca4c0
-/// The request's `bFirstTangentUsesHeading` (Xbox PDB, +0xA0).
-pub fn request_first_tangent_uses_heading(e: &mut Engine, this: Ptr) -> bool {
-    e.mem.u8(this.addr() + B_FIRST_TANGENT_USES_HEADING) != 0
-}
-
-// Typed from 006ca4e0
-/// The request's `fInitialPathHeading` (Xbox PDB, +0x90), as `FLD` loads it.
-pub fn request_initial_path_heading(e: &mut Engine, this: Ptr) -> f32 {
-    let bits = e.mem.u32(this.addr() + F_INITIAL_PATH_HEADING);
-    f32::from_bits(x87_quiet_bits(bits))
-}
