@@ -65,6 +65,7 @@ pub mod obstacle_listeners;
 pub mod obstacle_listener_ctors;
 pub mod obstacle_data;
 pub mod obstacle_manager;
+pub mod obstacle_ops;
 pub mod point;
 pub mod pov;
 pub mod request;
@@ -551,5 +552,11 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006c_1190, obstacle_manager::add_reference_obstacles(Ptr, u32)),
         entry!(0x006c_1590, obstacle_manager::remove_reference_obstacles(Ptr, u32)),
         entry!(0x006c_1760, obstacle_manager::reregister_obstacle(Ptr, u32)),
+        // The obstacle manager's door handlers, reference replacement and node-tree builders.
+        entry!(0x006c_0dc0, obstacle_ops::door_opened(Ptr, u32)),
+        entry!(0x006c_1060, obstacle_ops::door_gone(Ptr, u32)),
+        entry!(0x006c_1920, obstacle_ops::replace_reference_obstacles(Ptr, u32, u32)),
+        entry!(0x006c_2210, obstacle_ops::collect_node_obstacles(u32, u32) -> bool),
+        entry!(0x006c_2550, obstacle_ops::fill_obstacle_from_node(u32, u32) -> bool),
     ]
 }
