@@ -72,6 +72,10 @@ const ARRAY_DTOR_VTABLE: u32 = 0x0106_aba4;
 const ARRAY_DTOR_BODY_VTABLE: u32 = 0x0106_abf8;
 /// `NavMeshSearchFlee`'s vtable (`0106b78c`, RTTI `.?AVNavMeshSearchFlee@@`).
 const FLEE_SEARCH_VTABLE: u32 = 0x0106_b78c;
+/// `NavMeshSearch`'s vtable (`0106b63c`; RTTI `.?AVNavMeshSearch@@`).
+const NAV_SEARCH_VTABLE: u32 = 0x0106_b63c;
+/// The constructor of the six-word member a navmesh search keeps at +0x208c.
+const SIX_WORD_MEMBER_CTOR: u32 = 0x0050_1cd0;
 /// An array's vtable slots: allocate a buffer, free one.
 const SLOT_ALLOCATE: u32 = 0x4;
 const SLOT_FREE: u32 = 0x8;
@@ -759,6 +763,21 @@ pub fn flee_deleting_dtor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
+    this
+}
+
+// Typed from 006a6a40
+/// The `NavMeshSearch` constructor (`thiscall(this) -> this`): the `AStarSearch` base (`006a7b10`),
+/// the `NavMeshSearch` vtable, the six-word member at +0x208c constructed, and the words at
+/// +0x2058, +0x2084 and +0x2088 cleared. Returns `this`.
+pub fn nav_search_new(e: &mut Engine, this: Ptr<AStarSearch>) -> Ptr<AStarSearch> {
+    let base = this.addr();
+    typed_call!(FAMILY, 0x006a_7b10, search_new(e, this));
+    e.set(this, AStarSearch::vtable, NAV_SEARCH_VTABLE);
+    e.call(SIX_WORD_MEMBER_CTOR, &args![base + 0x208c]);
+    e.mem.set_u32(base + 0x2058, 0);
+    e.mem.set_u32(base + 0x2084, 0);
+    e.mem.set_u32(base + 0x2088, 0);
     this
 }
 

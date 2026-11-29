@@ -286,6 +286,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006a_9200, search::flee_search_new(Ptr) -> Ptr),
         entry!(0x006a_92c0, search::flee_dtor(Ptr)),
         entry!(0x006a_9290, search::flee_deleting_dtor(Ptr, u32) -> Ptr),
+        entry!(0x006a_6a40, search::nav_search_new(Ptr<AStarSearch>) -> Ptr<AStarSearch>),
         entry!(0x006c_9900, search::at_5c(u32) -> u32),
         entry!(0x006a_9540, search::at_34(Ptr) -> u32),
         entry!(0x006b_05d0, search::byte_at_40(Ptr) -> u8),
