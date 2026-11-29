@@ -100,13 +100,10 @@ const PLACEMENT_NEW: u32 = 0x006e_6da0;
 const SMOOTHER_EDGE_NEW: u32 = 0x006a_eb70;
 const MEMSET: u32 = 0x0040_3d30;
 const OPEN_LIST_NEW: u32 = 0x006a_8380;
-const SEARCH_BASE_CONSTRUCT: u32 = 0x006a_6a40;
 /// The hash table clean-up (`00438af0`) and the block release (`00aa10f0`).
 const TABLE_CLEAN_UP: u32 = 0x0043_8af0;
 const RELEASE_BLOCK: u32 = 0x00aa_10f0;
-/// The `NavMeshSearch` part's constructor (`006a7b10`), the `AStarSearch` destructor (`006a7bc0`)
-/// and `operator delete` (`00401030`).
-const SEARCH_BASE_CONSTRUCT: u32 = 0x006a_7b10;
+/// The `AStarSearch` destructor and `operator delete` (`00401030`).
 const A_STAR_DTOR: u32 = 0x006a_7bc0;
 const OPERATOR_DELETE: u32 = 0x0040_1030;
 const NEXT_EDGE_SLOT: u32 = 0x0097_8bc0;
@@ -762,7 +759,7 @@ pub fn queue_new(e: &mut Engine, this: Ptr<AStarQueue>) -> Ptr<AStarQueue> {
 
 // Typed from 006ab410
 pub fn max_cost_search_new(e: &mut Engine, this: Ptr<MaxCostSearch>) -> Ptr<MaxCostSearch> {
-    e.call(0x006a_6a40, &args![this]);
+    typed_call!(FAMILY, 0x006a_6a40, nav_search_new(e, this.cast()));
     e.set(
         this.at(MaxCostSearch::base),
         AStarSearch::vtable,
@@ -798,7 +795,7 @@ pub fn search_new(e: &mut Engine, this: Ptr<AStarSearch>) -> Ptr<AStarSearch> {
 /// +0x20cc, the word at +0x20a4 cleared.
 pub fn hide_search_new(e: &mut Engine, this: Ptr) -> Ptr {
     let base = this.addr();
-    e.call(SEARCH_BASE_CONSTRUCT, &args![this]);
+    typed_call!(FAMILY, 0x006a_6a40, nav_search_new(e, this.cast()));
     e.mem.set_u32(base, HIDE_SEARCH_VTABLE);
     typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, base + 0x20bc));
     typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, base + 0x20cc));
@@ -812,7 +809,7 @@ pub fn hide_search_new(e: &mut Engine, this: Ptr) -> Ptr {
 /// +0x2084, the word at +0x2058 and the byte at +0x2080 cleared.
 pub fn flee_search_new(e: &mut Engine, this: Ptr) -> Ptr {
     let base = this.addr();
-    e.call(SEARCH_BASE_CONSTRUCT, &args![this]);
+    typed_call!(FAMILY, 0x006a_7b10, search_new(e, this.cast()));
     e.mem.set_u32(base, FLEE_SEARCH_VTABLE);
     typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, base + 0x2070));
     typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, base + 0x2084));

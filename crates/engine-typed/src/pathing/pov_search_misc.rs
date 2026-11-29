@@ -1,13 +1,11 @@
-//! Small `navmeshpovsearch` helpers: the packed edge-reference unpackers, the word adder, the
-//! scrap heap init, the block copy, the first-element getter, and the solution node append.
+//! A small `navmeshpovsearch` helper: the solution node append (the packed edge-reference
+//! unpackers, the word adder, the scrap heap init, the block copy and the first-element getter
+//! are in [`super::pov_search`]).
 
-use super::{navmesh, FAMILY};
 use engine_core::ptr::Ptr;
-use engine_core::{args, typed_call, Engine};
+use engine_core::{args, Engine};
 
 /// Callees.
-const SCRAP_INIT: u32 = 0x00aa_5410;
-const BYTES_COPY: u32 = 0x0042_f5d0;
 const ARRAY_INDEX: u32 = 0x006a_1920;
 const ARRAY_AT: u32 = 0x006e_8f80;
 const PLACEMENT_NEW: u32 = 0x006e_6da0;

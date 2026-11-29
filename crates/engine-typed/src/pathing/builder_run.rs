@@ -1,5 +1,6 @@
-//! The `PathBuilder`'s virtual-node run finder (`006c9fc0`) and the node/request flag
-//! accessors (`006ca830`, `006caa20`, `006cd1d0`).
+//! The `PathBuilder`'s virtual-node run finder (`006c9fc0`) and the request flag accessor
+//! `006cd1d0`; the node and request flag accessors `006ca830` and `006caa20` are in
+//! [`super::builder_accessors`].
 
 use engine_core::ptr::Ptr;
 use engine_core::{args, typed_call, Engine};
@@ -15,12 +16,8 @@ const VIRTUAL_NODE_IS_DOOR: u32 = 0x006c_a0c0;
 /// The `PathBuilder`'s `pSolution` offset (Xbox PDB).
 const P_SOLUTION: u32 = 0x04;
 
-/// The request's `+0xA1` and `+0xA3` byte offsets.
-const B_0XA1: u32 = 0xa1;
+/// The request's `+0xA3` byte offset.
 const B_0XA3: u32 = 0xa3;
-
-/// The `VirtualNode`'s `iFlags` navmesh bit.
-const FLAG_NAVMESH: u32 = 1;
 
 /// The `PathingSolution` of the builder.
 fn solution(e: &mut Engine, this: Ptr) -> u32 {

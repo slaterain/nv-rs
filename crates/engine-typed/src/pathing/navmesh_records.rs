@@ -1,6 +1,6 @@
 //! The navmesh's record helpers: the child-cell base's parent-cell getter, the info's mesh
-//! holder assignment, the vertex/triangle/edge-info appends, and the extra edge info removal
-//! with its triangle repairs.
+//! holder assignment, the triangle and edge-info appends (the vertex append is
+//! [`super::triangle`]'s), and the extra edge info removal with its triangle repairs.
 
 use super::layout::NavMesh;
 use super::{navmesh, FAMILY};
@@ -10,7 +10,6 @@ use engine_core::{args, typed_call, Engine};
 
 /// Callees.
 const GET_PARENT_CELL: u32 = 0x0059_bb30;
-const ARRAY_ADD_12: u32 = 0x0069_1ab0;
 const ARRAY_ADD_16: u32 = 0x0069_1b60;
 const EXTRA_INFO_ADD: u32 = 0x0069_1c10;
 const ARRAY_REMOVE_12: u32 = 0x0069_1c90;

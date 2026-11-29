@@ -1,5 +1,5 @@
-//! The path manager's path-data yield flag (`006ea330`) and the two-word completion result's
-//! init/copy (`006ea9d0`, `006eaa00`).
+//! The two-word completion result's init and copy (`006ea9d0`, `006eaa00`); the path data's
+//! yield flag (`006ea330`) is [`super::task_messages`]'s.
 
 use engine_core::ptr::Ptr;
 use engine_core::Engine;

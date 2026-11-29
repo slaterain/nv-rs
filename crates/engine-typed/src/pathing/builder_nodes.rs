@@ -1,9 +1,7 @@
-//! The `PathBuilder`'s virtual-node appenders (`006c9920`, `006c99c0`, `006c9a70`), the
-//! virtual node's door-flag test (`006ca0c0`) and the request's heading accessors (`006ca4c0`,
-//! `006ca4e0`).
+//! The `PathBuilder`'s virtual-node appenders (`006c9920`, `006c99c0`, `006c9a70`) and the
+//! virtual node's door-flag test (`006ca0c0`); the request's heading accessors are in
+//! [`super::builder_accessors`].
 
-use engine_core::ptr::Ptr;
-use engine_core::x87::x87_quiet_bits;
 use engine_core::{args, Engine};
 
 /// Callees.
@@ -18,10 +16,6 @@ const VIRTUAL_NODE_CONSTRUCT_INFO_POINT_DOOR: u32 = 0x006f_4f00;
 const VIRTUAL_NODES: u32 = 0x08;
 /// The `VirtualNode`'s size (the placement-new argument).
 const VIRTUAL_NODE_SIZE: u32 = 0x30;
-
-/// The request's `bFirstTangentUsesHeading` and `fInitialPathHeading` offsets.
-const B_FIRST_TANGENT_USES_HEADING: u32 = 0xa0;
-const F_INITIAL_PATH_HEADING: u32 = 0x90;
 
 /// Appends a virtual node built by `construct` from `words`: the array's size is the index, the
 /// element slot is placement-new'd (`0x30` bytes) and the constructor runs on the placement.
