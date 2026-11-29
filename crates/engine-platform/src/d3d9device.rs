@@ -12068,8 +12068,14 @@ pub(crate) mod tests {
         for seed in [3, 0x9e37_79b9_7f4a_7c15, 0x00c0_ffee] {
             let usual = entry_run(false, false, false, seed, 1500);
             let entry = entry_run(true, false, false, seed, 1500);
-            let direct = entry_run(true, true, false, seed, 1500);
+            // The check first: a direct write unlike its taking function is named here, before
+            // the run that keeps what the direct writes did.
             let checked = entry_run(true, true, true, seed, 1500);
+            assert_eq!(
+                checked.differed, 0,
+                "direct writes unlike the taking function (seed {seed:#x}): see the log"
+            );
+            let direct = entry_run(true, true, false, seed, 1500);
             assert_eq!(
                 direct.taken, entry.taken,
                 "taken at the entry, seed {seed:#x}"
