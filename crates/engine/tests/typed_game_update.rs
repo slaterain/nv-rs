@@ -868,6 +868,8 @@ fn game_update_run_actor_scripts() {
             e.mem.set_u32(lists + 12, 4);
             vec![lists]
         })
+        .run()
+        .assert_same();
 }
 
 /// The cells' world: the grid of 2 x 2 (or 3 x 3) slots with cells whose animated reference maps
@@ -1085,6 +1087,8 @@ fn game_update_sound_readers() {
             }
             vec![r]
         })
+        .run()
+        .assert_same();
 }
 
 /// The quadrants' world: a 5 x 5 grid whose loaded cells have a quadrant list of four nodes, some
@@ -1168,6 +1172,8 @@ fn game_update_quadrant_marking() {
             }
             vec![c, case.word(1)]
         })
+        .run()
+        .assert_same();
 }
 
 /// The family is reached: each address is registered by this family only, and the engine with every
