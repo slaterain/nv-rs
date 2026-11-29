@@ -550,6 +550,13 @@ const BY_ADDRESS: &[u32] = &[
 trait Common {
     fn common(self) -> Diff;
     fn in_place(self) -> Diff;
+    /// Every seed's actor, with the real slots or not (no process for a third of the seeds).
+    fn on_actor(self) -> Diff;
+    /// Every seed's actor value owner (the actor's +0xa4, its base form given) with the index
+    /// 0x10 or 3, with the real slots or not (no process for a third of the seeds).
+    fn on_owner(self) -> Diff;
+    /// The first 32 seeds' actor (`which` 0) or process (1).
+    fn on_getter(self, which: u32) -> Diff;
 }
 
 impl Common for Diff {
@@ -561,6 +568,35 @@ impl Common for Diff {
     }
     fn in_place(self) -> Diff {
         self.common().ignore_calls(IN_PLACE)
+    }
+    fn on_actor(self) -> Diff {
+        self.inputs(&[Input::Of(&SEEDS), Input::Flag])
+            .setup(|e, case| {
+                let w = world(e, case.word(0), case.word(1) != 0);
+                no_process_now_and_then(e, &w, case.word(0));
+                vec![w.actor]
+            })
+    }
+    fn on_owner(self) -> Diff {
+        self.inputs(&[Input::Of(&SEEDS), Input::Of(&[0x10, 3]), Input::Flag])
+            .setup(|e, case| {
+                let w = world(e, case.word(0), case.word(2) != 0);
+                no_process_now_and_then(e, &w, case.word(0));
+                // The actor values read the base form's component: every actor has one here.
+                e.mem.set_u32(w.actor + 0x20, w.base);
+                vec![w.actor + 0xa4, case.word(1)]
+            })
+    }
+    fn on_getter(self, which: u32) -> Diff {
+        self.inputs(&[Input::Of(&SEEDS[..32]), Input::Of(&[which])])
+            .setup(|e, case| {
+                let w = world(e, case.word(0), false);
+                vec![if case.word(1) == 0 {
+                    w.actor
+                } else {
+                    w.process
+                }]
+            })
     }
 }
 
@@ -622,31 +658,31 @@ fn actor_frame_non_player_step_and_animation_step() {
 
 #[test]
 fn actor_frame_actor_values() {
-    // The owner is the actor's +0xa4; the index 0x10 (with `00566950`) and others.
-    for entry in [
-        entry!(0x0088_0580, actor_frame::actor_value(Ptr<_>, u32) -> u32),
-        entry!(
-            0x0088_05f0,
-            actor_frame::actor_value_float(Ptr<_>, u32) -> f64
-        ),
-        entry!(
-            0x0088_03a0,
-            actor_frame::actor_value_modified(Ptr<_>, u32) -> f32
-        ),
-    ] {
-        Diff::new(entry)
-            .in_place()
-            .inputs(&[Input::Of(&SEEDS), Input::Of(&[0x10, 3]), Input::Flag])
-            .setup(|e, case| {
-                let w = world(e, case.word(0), case.word(2) != 0);
-                no_process_now_and_then(e, &w, case.word(0));
-                // The actor values read the base form's component: every actor has one here.
-                e.mem.set_u32(w.actor + 0x20, w.base);
-                vec![w.actor + 0xa4, case.word(1)]
-            })
-            .run()
-            .assert_same();
-    }
+    // The owner is the actor's +0xa4; the index 0x10 (with `00566950`) and another.
+    Diff::new(entry!(
+        0x0088_0580,
+        actor_frame::actor_value(Ptr<_>, u32) -> u32
+    ))
+    .in_place()
+    .on_owner()
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0088_05f0,
+        actor_frame::actor_value_float(Ptr<_>, u32) -> f64
+    ))
+    .in_place()
+    .on_owner()
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0088_03a0,
+        actor_frame::actor_value_modified(Ptr<_>, u32) -> f32
+    ))
+    .in_place()
+    .on_owner()
+    .run()
+    .assert_same();
     Diff::new(entry!(
         0x0090_02b0,
         actor_frame::high_process_actor_value(Ptr<_>, u32, u32, u32) -> i32
@@ -701,72 +737,128 @@ fn no_process_now_and_then(e: &mut Engine, w: &World, seed: u32) {
 #[test]
 fn actor_frame_tests_and_getters() {
     // The actor's bodies (the real slots now and then; no process for a third of the seeds).
-    for entry in [
-        entry!(0x0088_45a0, actor_frame::can_knock_down(Ptr<_>) -> bool),
-        entry!(0x0088_4990, actor_frame::refresh_swimming(Ptr<_>)),
-        entry!(0x0088_46e0, actor_frame::mover_flags(Ptr<_>) -> u32),
-        entry!(0x008b_70d0, actor_frame::actor_animation(Ptr<_>) -> u32),
-        entry!(0x0088_4560, actor_frame::knocked(Ptr<_>) -> bool),
-        entry!(0x0087_d750, actor_frame::base_is_immobile(Ptr<_>) -> bool),
-        entry!(0x0087_d6a0, actor_frame::life_state_is_1(Ptr<_>) -> bool),
-    ] {
-        Diff::new(entry)
-            .in_place()
-            .inputs(&[Input::Of(&SEEDS), Input::Flag])
-            .setup(|e, case| {
-                let w = world(e, case.word(0), case.word(1) != 0);
-                no_process_now_and_then(e, &w, case.word(0));
-                vec![w.actor]
-            })
-            .run()
-            .assert_same();
-    }
+    Diff::new(entry!(
+        0x0088_45a0,
+        actor_frame::can_knock_down(Ptr<_>) -> bool
+    ))
+    .in_place()
+    .on_actor()
+    .run()
+    .assert_same();
+    Diff::new(entry!(0x0088_4990, actor_frame::refresh_swimming(Ptr<_>)))
+        .in_place()
+        .on_actor()
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0088_46e0, actor_frame::mover_flags(Ptr<_>) -> u32))
+        .in_place()
+        .on_actor()
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x008b_70d0,
+        actor_frame::actor_animation(Ptr<_>) -> u32
+    ))
+    .in_place()
+    .on_actor()
+    .run()
+    .assert_same();
+    Diff::new(entry!(0x0088_4560, actor_frame::knocked(Ptr<_>) -> bool))
+        .in_place()
+        .on_actor()
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x0087_d750,
+        actor_frame::base_is_immobile(Ptr<_>) -> bool
+    ))
+    .in_place()
+    .on_actor()
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0087_d6a0,
+        actor_frame::life_state_is_1(Ptr<_>) -> bool
+    ))
+    .in_place()
+    .on_actor()
+    .run()
+    .assert_same();
     // The one-load getters and setter (no calls): the actor's, the process's.
-    for entry in [
-        entry!(0x0087_d770, actor_frame::byte_at_145(Ptr<_>) -> u8),
-        entry!(0x0096_11e0, actor_frame::word_at_18(Ptr<_>) -> u32),
-    ] {
-        Diff::new(entry)
-            .common()
-            .inputs(&[Input::Of(&SEEDS[..32])])
-            .setup(|e, case| vec![world(e, case.word(0), false).actor])
-            .run()
-            .assert_same();
-    }
-    for entry in [
-        entry!(0x008d_8540, actor_frame::knock_state(Ptr<_>) -> i32),
-        entry!(0x008d_8800, actor_frame::attached_arrow_list(Ptr<_>) -> u32),
-        entry!(0x0060_2150, actor_frame::process_animation(Ptr<_>) -> u32),
-        entry!(0x0080_41a0, actor_frame::generic_location(Ptr<_>) -> u32),
-        entry!(0x008d_8920, actor_frame::lip_synch_anim(Ptr<_>) -> u32),
-        entry!(
-            0x008d_8940,
-            actor_frame::lip_synch_start_time(Ptr<_>) -> u32
-        ),
-    ] {
-        Diff::new(entry)
-            .common()
-            .inputs(&[Input::Of(&SEEDS[..32])])
-            .setup(|e, case| vec![world(e, case.word(0), false).process])
-            .run()
-            .assert_same();
-    }
+    Diff::new(entry!(0x0087_d770, actor_frame::byte_at_145(Ptr<_>) -> u8))
+        .common()
+        .on_getter(0)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0096_11e0, actor_frame::word_at_18(Ptr<_>) -> u32))
+        .common()
+        .on_getter(0)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x008d_8540, actor_frame::knock_state(Ptr<_>) -> i32))
+        .common()
+        .on_getter(1)
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x008d_8800,
+        actor_frame::attached_arrow_list(Ptr<_>) -> u32
+    ))
+    .common()
+    .on_getter(1)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0060_2150,
+        actor_frame::process_animation(Ptr<_>) -> u32
+    ))
+    .common()
+    .on_getter(1)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0080_41a0,
+        actor_frame::generic_location(Ptr<_>) -> u32
+    ))
+    .common()
+    .on_getter(1)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x008d_8920,
+        actor_frame::lip_synch_anim(Ptr<_>) -> u32
+    ))
+    .common()
+    .on_getter(1)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x008d_8940,
+        actor_frame::lip_synch_start_time(Ptr<_>) -> u32
+    ))
+    .common()
+    .on_getter(1)
+    .run()
+    .assert_same();
     // The two the translations read through `00559450` (in place on the typed side).
-    for entry in [
-        entry!(0x008d_83e0, actor_frame::run_once_package(Ptr<_>) -> u32),
-        entry!(
-            0x008d_8480,
-            actor_frame::process_char_controller(Ptr<_>) -> u32
-        ),
-    ] {
-        Diff::new(entry)
-            .common()
-            .ignore_calls(&[0x0055_9450])
-            .inputs(&[Input::Of(&SEEDS[..32])])
-            .setup(|e, case| vec![world(e, case.word(0), false).process])
-            .run()
-            .assert_same();
-    }
+    Diff::new(entry!(
+        0x008d_83e0,
+        actor_frame::run_once_package(Ptr<_>) -> u32
+    ))
+    .common()
+    .ignore_calls(&[0x0055_9450])
+    .on_getter(1)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x008d_8480,
+        actor_frame::process_char_controller(Ptr<_>) -> u32
+    ))
+    .common()
+    .ignore_calls(&[0x0055_9450])
+    .on_getter(1)
+    .run()
+    .assert_same();
     Diff::new(entry!(
         0x0091_eec0,
         actor_frame::package_that_is_running(Ptr<_>) -> u32
@@ -822,7 +914,7 @@ fn actor_frame_tests_and_getters() {
     .setup(|e, case| vec![world(e, case.word(0), false).animation])
     .run()
     .assert_same();
-    Diff::new(entry!(0x0088_7a00, actor_frame::global_011c6260() -> u32))
+    Diff::new(entry!(0x0088_7a00, actor_frame::second_collision_key() -> u32))
         .common()
         .inputs(&[Input::Of(&SEEDS[..4])])
         .setup(|e, case| {

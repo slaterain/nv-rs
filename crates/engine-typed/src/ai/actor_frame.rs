@@ -264,8 +264,9 @@ pub fn generic_location(e: &mut Engine, this: Ptr) -> u32 {
 }
 
 // Typed from 00887a00
-/// The global word at `011c6260` (no `this`).
-pub fn global_011c6260(e: &mut Engine) -> u32 {
+/// The global word at `011c6260` (no `this`): the collision key `00886cb0`'s second re-sync pass
+/// looks the actor's 3D up by.
+pub fn second_collision_key(e: &mut Engine) -> u32 {
     e.mem.u32(0x011c_6260)
 }
 

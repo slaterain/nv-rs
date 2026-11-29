@@ -344,7 +344,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0060_2150, actor_frame::process_animation(Ptr) -> u32),
         entry!(0x0096_11e0, actor_frame::word_at_18(Ptr) -> u32),
         entry!(0x0080_41a0, actor_frame::generic_location(Ptr) -> u32),
-        entry!(0x0088_7a00, actor_frame::global_011c6260() -> u32),
+        entry!(0x0088_7a00, actor_frame::second_collision_key() -> u32),
         entry!(0x0087_d770, actor_frame::byte_at_145(Ptr) -> u8),
         entry!(0x0087_d6a0, actor_frame::life_state_is_1(Ptr) -> bool),
         entry!(0x0087_d750, actor_frame::base_is_immobile(Ptr) -> bool),

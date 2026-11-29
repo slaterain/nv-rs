@@ -742,44 +742,44 @@ impl Common for Diff {
     }
 }
 
-/// The level-0 update's comparison over `seeds` and the three times (1.0, 0.0, a signalling NaN),
-/// at most `cases` of them.
-fn update_high_diff(seeds: &'static [u32], cases: usize) {
-    Diff::new(entry!(
-        0x0096_bcd0,
-        process_lists::update_high(Ptr<_>, f32, u32)
-    ))
-    .common()
-    // The process level, the extra list, the package's procedure, the list's empty test, the
-    // list node's item and next, the frame time, the integer setting's value, the held-back byte
-    // and the words +0x108 and +0x28: one-load bodies done in place; the byte clear (`008c8bd0`)
-    // and the package step's byte (`008c8fd0`) done in place too.
-    .ignore_calls(&[
-        0x008c_8bd0,
-        0x008c_8fd0,
-        0x0043_d4d0,
-        0x0052_5420,
-        0x004f_8960,
-        0x0045_cd60,
-        0x0093_1850,
-        0x005d_43c0,
-        0x0041_ca90,
-        0x0082_56d0,
-        0x0068_15c0,
-        0x0072_6070,
-        0x0084_d030,
-    ])
-    // The profiling scope: its own word (the translation keeps the current actor beside it).
-    .local_at(0x0040_4eb0, 0, 4)
-    .local_at(0x0040_4ee0, 0, 4)
-    .inputs(&[Input::Of(seeds), Input::Of(&[0x3f80_0000, 0, 0x7f80_0001])])
-    .max_cases(cases)
-    .setup(|e, case| {
-        let lists = world(e, case.word(0));
-        vec![lists, case.word(1), 0x77]
-    })
-    .run()
-    .assert_same();
+/// The level-0 update's comparisons.
+trait Level0 {
+    /// Over `seeds` and the three times (1.0, 0.0, a signalling NaN), at most `cases` of them.
+    fn level_0(self, seeds: &'static [u32], cases: usize) -> Diff;
+}
+
+impl Level0 for Diff {
+    fn level_0(self, seeds: &'static [u32], cases: usize) -> Diff {
+        self.common()
+            // The process level, the extra list, the package's procedure, the list's empty test,
+            // the list node's item and next, the frame time, the integer setting's value, the
+            // held-back byte and the words +0x108 and +0x28: one-load bodies done in place; the
+            // byte clear (`008c8bd0`) and the package step's byte (`008c8fd0`) done in place too.
+            .ignore_calls(&[
+                0x008c_8bd0,
+                0x008c_8fd0,
+                0x0043_d4d0,
+                0x0052_5420,
+                0x004f_8960,
+                0x0045_cd60,
+                0x0093_1850,
+                0x005d_43c0,
+                0x0041_ca90,
+                0x0082_56d0,
+                0x0068_15c0,
+                0x0072_6070,
+                0x0084_d030,
+            ])
+            // The profiling scope: its own word (the translation keeps the current actor beside it).
+            .local_at(0x0040_4eb0, 0, 4)
+            .local_at(0x0040_4ee0, 0, 4)
+            .inputs(&[Input::Of(seeds), Input::Of(&[0x3f80_0000, 0, 0x7f80_0001])])
+            .max_cases(cases)
+            .setup(|e, case| {
+                let lists = world(e, case.word(0));
+                vec![lists, case.word(1), 0x77]
+            })
+    }
 }
 
 #[test]
@@ -788,8 +788,20 @@ fn process_lists_update_high() {
     // 256 asked, the 258 cases are every seed at 1.0 and the first seed at each time (the
     // branches are the reach test's, on every seed). The time reaches only the actors' own update
     // (slot 0x25c's word, quieted), so 16 seeds at each of the three times compare that too.
-    update_high_diff(&SEEDS, 256);
-    update_high_diff(&SEEDS[..16], 48);
+    Diff::new(entry!(
+        0x0096_bcd0,
+        process_lists::update_high(Ptr<_>, f32, u32)
+    ))
+    .level_0(&SEEDS, 256)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0096_bcd0,
+        process_lists::update_high(Ptr<_>, f32, u32)
+    ))
+    .level_0(&SEEDS[..16], 48)
+    .run()
+    .assert_same();
 }
 
 #[test]
