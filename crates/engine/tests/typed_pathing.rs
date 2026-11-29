@@ -43,7 +43,6 @@ const FOUR: u32 = 0x4080_0000;
 const EIGHT: u32 = 0x4100_0000;
 
 fn task_data_delete_args(e: &mut Engine, case: &Case) -> Vec<u32> {
-    e.register(0x006c_b410, |_, _| ret(0));
     e.register(0x006c_b4a0, |_, _| ret(0));
     e.register(0x0040_1030, |_, _| ret(0));
     vec![e.mem.alloc(16), case.word(0)]
@@ -678,7 +677,6 @@ const PLAIN: &[(u32, &[u32])] = &[
         ],
     ),
     (0x0069_0800, &[0x0069_0830]),
-    (0x0069_69e0, &[0x0069_6a10]),
     (0x0069_6a50, &[0x0040_8860]),
     (0x0069_6cf0, &[0x0040_8860, 0x0055_82d0, 0x0055_82f0]),
     (0x0069_8620, &[0x0069_85f0]),
@@ -707,10 +705,7 @@ const PLAIN: &[(u32, &[u32])] = &[
     (0x006b_3570, &[0x006b_3eb0]),
     (0x006b_3730, &[0x006a_eb70]),
     (0x006b_3800, &[0x006b_3eb0]),
-    (0x006b_3880, &[0x006b_35a0]),
-    (0x006b_38b0, &[0x006b_35f0]),
-    (0x006b_38e0, &[0x006b_3640]),
-    (0x0069_6c30, &[0x0069_6c60, 0x0069_6ca0]),
+    (0x0069_6c30, &[0x0069_6ca0]),
     (0x0069_6c60, &[0x0069_6ca0]),
     (0x0069_0860, &[0x0069_0890]),
     (
@@ -724,35 +719,18 @@ const PLAIN: &[(u32, &[u32])] = &[
         ],
     ),
     (0x0069_f920, &[0x006a_1920]),
-    (0x006c_1d60, &[0x006c_1dd0, 0x006c_1da0]),
-    (0x006c_1e00, &[0x006c_1e70, 0x006c_1e40]),
     (0x006c_b480, &[0x006c_f180]),
-    (0x006c_0230, &[0x006c_0260]),
-    (0x006c_2490, &[0x006c_24d0]),
-    (
-        0x006c_1190,
-        &[
-            0x006c_1480,
-            0x006c_1d60,
-            0x006c_1dd0,
-            0x006c_1da0,
-            0x006c_1c70,
-        ],
-    ),
+    (0x006c_1190, &[0x006c_1480, 0x006c_1d60, 0x006c_1c70]),
     (0x006c_1590, &[0x0063_1620]),
     (0x006c_0dc0, &[0x006c_0c30]),
     (0x006c_1060, &[0x006c_0c80]),
-    (
-        0x006c_1920,
-        &[0x006c_1d60, 0x006c_1dd0, 0x006c_1da0, 0x0063_1620],
-    ),
+    (0x006c_1920, &[0x006c_1d60, 0x0063_1620]),
     (0x006c_2210, &[0x006c_23c0, 0x006c_2650]),
     (0x006c_2550, &[0x006c_2650]),
     (0x006c_9920, &[0x006c_ef10]),
     (0x006c_99c0, &[0x006c_ef10]),
     (0x006c_9a70, &[0x006c_ef10]),
-    (0x006c_9fc0, &[0x006c_a0c0, 0x006e_8f40]),
-    (0x006d_1600, &[0x006d_1620]),
+    (0x006c_9fc0, &[0x006e_8f40]),
     (0x006e_9c90, &[0x006e_9e20, 0x006e_9f60, 0x006e_9f90]),
 ];
 
@@ -3323,7 +3301,6 @@ fn linked_message_queue_pop() {
     ))
     .family(&pathing::PATHING)
     .family(&leaf::LEAVES)
-    .translation_calls_plainly(&[0x006e_aa00])
     .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
         let queue = e.mem.alloc(0x14);
@@ -3382,21 +3359,13 @@ fn max_cost_search_new() {
     // The translated A* base constructor calls its heap constructor directly.
     .translation_calls_plainly(&[0x006a_8380])
     .inputs(&[Input::Flag])
-    .setup(|e, case| {
+    .setup(|e, _| {
         stand_ins(e);
         let search = e.mem.alloc(0x20ac);
         for offset in (0..0x20ac).step_by(4) {
             e.mem.set_u32(search + offset, 0x7575_7575);
         }
-        if case.word(0) != 0 {
-            // Distinguish writes performed before the base constructor from writes after it.
-            e.register(0x006a_6a40, |e, args| {
-                e.mem.set_u32(args[0], 0x1234);
-                e.mem.set_u32(args[0] + 0x20a4, 0x3f80_0000);
-                e.mem.set_u32(args[0] + 0x20a8, 0x7654_3210);
-                ret(0)
-            });
-        }
+        // The base constructor 006a6a40 is the family's (#1216): it runs on both sides.
         vec![search]
     })
     .run()
@@ -8273,14 +8242,6 @@ fn delete_extra_edge_info() {
     .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
         stand_ins(e);
-        e.register(0x0069_1c90, |e, a| {
-            log(e, 0x0069_1c90, a[1]);
-            let size = e.mem.u32(a[0] + 8);
-            if size > 0 {
-                e.mem.set_u32(a[0] + 8, size - 1);
-            }
-            ret(0)
-        });
         vec![record_mesh(e), case.word(0) & 0xffff]
     })
     .run()
@@ -8966,10 +8927,6 @@ fn ray_cast_path_drop() {
     .inputs(&[Input::Flag])
     .setup(|e, _| {
         stand_ins(e);
-        e.register(0x006a_bfc0, |e, a| {
-            log(e, 0x006a_bfc0, a[0]);
-            ret(0)
-        });
         vec![e.mem.alloc(0x20)]
     })
     .run()
@@ -9909,17 +9866,6 @@ fn flee_deleting_dtor() {
     .assert_same();
 }
 
-#[test]
-fn placement_new() {
-    Diff::new(entry!(0x006e_6da0, search::placement_new(u32, u32) -> u32))
-        .common()
-        .plain(0x006e_6da0)
-        .inputs(&[Input::Word, Input::Word])
-        .setup(|_, case| vec![case.word(0), case.word(1)])
-        .run()
-        .assert_same();
-}
-
 // ---- NavMeshObstacleManager door handlers, reference replacement, node-tree builders ----
 
 /// The case's cells the obstacle-ops stubs read.
@@ -10031,11 +9977,6 @@ fn obstacle_ops_stubs(e: &mut Engine) {
     e.register(0x006c_5c50, |e, a| {
         log(e, 0x006c_5c50, a[0]);
         log(e, 0x006c_5c50 + 1, a[1]);
-        ret(0)
-    });
-    e.register(0x006c_1e00, |e, a| {
-        log(e, 0x006c_1e00, a[0]);
-        log(e, 0x006c_1e00 + 1, a[1]);
         ret(0)
     });
     e.register(0x006c_3520, |e, a| {
@@ -10727,16 +10668,8 @@ fn manager_events_stubs(e: &mut Engine) {
         log(e, 0x006e_bf10, a[0]);
         ret(0)
     });
-    e.register(0x006e_bec0, |e, a| {
-        log(e, 0x006e_bec0, a[0]);
-        ret(0)
-    });
     e.register(0x0045_cec0, |e, a| {
         log(e, 0x0045_cec0, a[0]);
-        ret(0)
-    });
-    e.register(0x006c_b410, |e, a| {
-        log(e, 0x006c_b410, a[0]);
         ret(0)
     });
     e.register(0x006c_b4a0, |e, a| {
@@ -11059,14 +10992,12 @@ fn get_ray_path() {
     .family(&pathing::PATHING)
     .inputs(&[Input::Of(&[0, 0x8123_4567])])
     .setup(|e, case| {
+        // 006eb2b0 is the family's (#1241): it runs on the ray lookup's manager.
+        let mut args = ray_lookup_args(e, case);
         let owner = e.mem.alloc(4);
-        e.mem.set_u32(owner, 0x0042_0000);
-        e.register(0x006e_b2b0, |_, a| {
-            assert_eq!(a[0], 0x0042_0000);
-            assert_eq!(&a[2..5], &[0x1100, 0x2200, 0x3300]);
-            ret(a[1])
-        });
-        vec![owner, case.word(0), 0x1100, 0x2200, 0x3300]
+        e.mem.set_u32(owner, args[0]);
+        args[0] = owner;
+        args
     })
     .run()
     .assert_same();
@@ -11078,14 +11009,13 @@ fn get_ray_path_to_navmesh() {
         .family(&pathing::PATHING)
         .inputs(&[Input::Of(&[0, 0x8123_4567]), Input::Of(&[0, 1, 0x1fe])])
         .setup(|e, case| {
+            // 006eb250 is the family's (#1241): it runs on the ray lookup's manager.
+            let mut args = ray_lookup_args(e, case);
             let owner = e.mem.alloc(4);
-            e.mem.set_u32(owner, 0x0042_0000);
-            e.register(0x006e_b250, |_, a| {
-                assert_eq!(a[0], 0x0042_0000);
-                assert_eq!(&a[2..5], &[0x1100, 0x2200, 0x3300]);
-                ret(a[1] ^ a[5])
-            });
-            vec![owner, case.word(0), 0x1100, 0x2200, 0x3300, case.word(1)]
+            e.mem.set_u32(owner, args[0]);
+            args[0] = owner;
+            args.push(case.word(1));
+            args
         })
         .run()
         .assert_same();
@@ -11106,7 +11036,6 @@ fn pause_control_args(e: &mut Engine, case: &Case) -> Vec<u32> {
 fn pause_control_pause() {
     Diff::new(entry!(0x006e_bc70, pathing::pause_control::pause(Ptr)))
         .family(&pathing::PATHING)
-        .translation_calls_plainly(&[0x006e_b310])
         .inputs(&[Input::Of(&[0, 1, 2, 3, u32::MAX])])
         .setup(pause_control_args)
         .run()
@@ -11117,7 +11046,6 @@ fn pause_control_pause() {
 fn pause_control_is_paused() {
     Diff::new(entry!(0x006e_bc90, pathing::pause_control::is_paused(Ptr) -> bool))
         .family(&pathing::PATHING)
-        .translation_calls_plainly(&[0x006e_b390])
         .inputs(&[Input::Of(&[0, 1, 2, 3, u32::MAX])])
         .setup(pause_control_args)
         .run()
@@ -11128,7 +11056,6 @@ fn pause_control_is_paused() {
 fn pause_control_is_running() {
     Diff::new(entry!(0x006e_bcb0, pathing::pause_control::is_running(Ptr) -> bool))
         .family(&pathing::PATHING)
-        .translation_calls_plainly(&[0x006e_b420])
         .inputs(&[Input::Of(&[0, 1, 2, 3, u32::MAX])])
         .setup(pause_control_args)
         .run()
@@ -11139,7 +11066,6 @@ fn pause_control_is_running() {
 fn pause_control_resume() {
     Diff::new(entry!(0x006e_bcd0, pathing::pause_control::resume(Ptr)))
         .family(&pathing::PATHING)
-        .translation_calls_plainly(&[0x006e_b3b0])
         .inputs(&[Input::Of(&[0, 1, 2, 3, u32::MAX])])
         .setup(pause_control_args)
         .run()

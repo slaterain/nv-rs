@@ -1251,7 +1251,10 @@ pub fn fn_006eb9d0(
             let built = e.call(0x006d_0900, &args![request, solution]).bool();
             let listener =
                 typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, listener_slot));
-            e.call(0x006e_9c00, &args![message, u32::from(!built), solution_slot]);
+            e.call(
+                0x006e_9c00,
+                &args![message, u32::from(!built), solution_slot],
+            );
             e.vcall(listener, 4, &args![message]);
             e.call(0x0080_0190, &args![message]);
             e.call(0x0045_cec0, &args![solution_slot]);
