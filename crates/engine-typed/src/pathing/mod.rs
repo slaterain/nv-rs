@@ -54,6 +54,7 @@ pub mod navmesh;
 pub mod obstacle;
 pub mod navmesh_misc;
 pub mod navmesh_records;
+pub mod pathfind_accessors;
 pub mod point;
 pub mod pov;
 pub mod request;
@@ -450,5 +451,15 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0069_1000, navmesh_records::append_triangle(Ptr<NavMesh>, Ptr) -> u32),
         entry!(0x0069_1020, navmesh_records::append_edge_info(Ptr<NavMesh>, Ptr) -> u32),
         entry!(0x0069_0e90, navmesh_records::delete_extra_edge_info(Ptr<NavMesh>, u16)),
+        // The small accessors of pathfind.
+        entry!(0x006d_1bc0, pathfind_accessors::set_embedded_location(Ptr, Ptr)),
+        entry!(0x006d_1be0, pathfind_accessors::first_ignored_goal(Ptr) -> u32),
+        entry!(0x006d_1c00, pathfind_accessors::last_valid_node(Ptr) -> u32),
+        entry!(0x006d_1c20, pathfind_accessors::closest_node(Ptr) -> u32),
+        entry!(0x006d_1c40, pathfind_accessors::los_map(Ptr) -> u32),
+        entry!(0x006d_2c00, pathfind_accessors::location_set_flag_2(Ptr<PathingLocation>)),
+        entry!(0x006d_2c20, pathfind_accessors::min_distance(Ptr) -> f32),
+        entry!(0x006d_2c40, pathfind_accessors::max_distance(Ptr) -> f32),
+        entry!(0x006d_2c60, pathfind_accessors::set_cost_limit(Ptr, f32)),
     ]
 }
