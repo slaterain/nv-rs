@@ -97,6 +97,7 @@ pub mod task_messages;
 pub mod storage;
 pub mod task_data;
 pub mod static_queue;
+pub mod task_group;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(7);
@@ -242,6 +243,8 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006b_7850, navmesh::info_in_world(Ptr, Ptr, u32) -> u32),
         entry!(0x006d_6f40, navmesh::potential_info(u32) -> u32),
         entry!(0x006d_6f60, navmesh::potential_info_in_world(u32, u32) -> u32),
+        entry!(0x006e_abe0, task_group::initialize(Ptr) -> bool),
+        entry!(0x006e_ac40, task_group::destroy(Ptr)),
         // The search.
         entry!(0x0069_28a0, search::move_elements_40(Ptr<SimpleArray>, u32, u32, u32)),
         entry!(0x006c_72f0, search::allocate_record(Ptr) -> Ptr),
