@@ -40,6 +40,7 @@ use engine_typed::pathing::{self, location, navmesh, point, pov, search, task_me
 use engine_typed::pathing::{self, builder_accessors, location, navmesh, point, pov, search};
 use engine_typed::pathing::{self, location, manager_state, navmesh, point, pov, search};
 use engine_typed::pathing::{self, location, manager_messages, navmesh, point, pov, search};
+use engine_typed::pathing::{self, location, navmesh, obstacle_listener_ctors, point, pov, search};
 use std::cell::Cell;
 
 /// Where the test's virtual functions are registered: past `.text`, one per vtable slot.
@@ -723,6 +724,7 @@ const PLAIN: &[(u32, &[u32])] = &[
     (0x006c_1d60, &[0x006c_1dd0, 0x006c_1da0]),
     (0x006c_1e00, &[0x006c_1e70, 0x006c_1e40]),
     (0x006c_b480, &[0x006c_f180]),
+    (0x006c_0230, &[0x006c_0260]),
 ];
 
 trait Common {
@@ -8653,4 +8655,96 @@ fn stop_task() {
         })
         .run()
         .assert_same();
+}
+
+#[test]
+fn deactivation_listener_new() {
+    Diff::new(entry!(
+        0x006c_00b0,
+        obstacle_listener_ctors::deactivation_listener_new(Ptr) -> Ptr
+    ))
+    .common()
+    .plain(0x006c_00b0)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        e.register(0x006c_0100, |e, a| {
+            log(e, 0x006c_0100, a[0]);
+            ret(a[0])
+        });
+        let o = e.mem.alloc(0x10);
+        e.mem.set_u32(o, case.word(0));
+        vec![o]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn removal_listener_new() {
+    Diff::new(entry!(
+        0x006c_0210,
+        obstacle_listener_ctors::removal_listener_new(Ptr) -> Ptr
+    ))
+    .common()
+    .plain(0x006c_0210)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        e.register(0x0061_f580, |e, a| {
+            log(e, 0x0061_f580, a[0]);
+            ret(a[0])
+        });
+        let o = e.mem.alloc(0x10);
+        e.mem.set_u32(o, case.word(0));
+        vec![o]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn removal_listener_drop() {
+    Diff::new(entry!(
+        0x006c_0260,
+        obstacle_listener_ctors::removal_listener_drop(Ptr)
+    ))
+    .common()
+    .plain(0x006c_0260)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        e.register(0x0055_4650, |e, a| {
+            log(e, 0x0055_4650, a[0]);
+            ret(0)
+        });
+        let o = e.mem.alloc(0x10);
+        e.mem.set_u32(o, case.word(0));
+        vec![o]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn removal_listener_scalar_delete() {
+    Diff::new(entry!(
+        0x006c_0230,
+        obstacle_listener_ctors::removal_listener_scalar_delete(Ptr, u32) -> Ptr
+    ))
+    .common()
+    .plain(0x006c_0230)
+    .inputs(&[Input::Word, Input::Of(&[0, 1, 2, 0xffff_fffe])])
+    .setup(|e, case| {
+        stand_ins(e);
+        e.register(0x0055_4650, |e, a| {
+            log(e, 0x0055_4650, a[0]);
+            ret(0)
+        });
+        let o = e.mem.alloc(0x10);
+        e.mem.set_u32(o, case.word(0));
+        vec![o, case.word(1)]
+    })
+    .run()
+    .assert_same();
 }

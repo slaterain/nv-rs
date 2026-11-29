@@ -62,6 +62,7 @@ pub mod navmesh_misc;
 pub mod navmesh_records;
 pub mod pathfind_accessors;
 pub mod obstacle_listeners;
+pub mod obstacle_listener_ctors;
 pub mod point;
 pub mod pov;
 pub mod request;
@@ -517,5 +518,10 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006e_b7f0, manager_messages::enqueue_message(Ptr, u32)),
         entry!(0x006e_b820, manager_messages::build_path_message_new(Ptr) -> Ptr),
         entry!(0x006e_b850, manager_messages::stop_task(Ptr)),
+        // The obstacle listeners' constructors and destructors.
+        entry!(0x006c_00b0, obstacle_listener_ctors::deactivation_listener_new(Ptr) -> Ptr),
+        entry!(0x006c_0210, obstacle_listener_ctors::removal_listener_new(Ptr) -> Ptr),
+        entry!(0x006c_0260, obstacle_listener_ctors::removal_listener_drop(Ptr)),
+        entry!(0x006c_0230, obstacle_listener_ctors::removal_listener_scalar_delete(Ptr, u32) -> Ptr),
     ]
 }
