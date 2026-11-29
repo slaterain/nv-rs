@@ -458,15 +458,29 @@ impl Recorder {
     /// `count` registers of `kind` from `start` (checked by the caller against [`registers`]),
     /// from `bytes` (16 a register, 4 a bool one): into the next packet at once, kept for the model.
     pub fn set_constants(&mut self, kind: u8, start: u32, count: u32, bytes: &[u8]) {
+        self.set_constants_with(kind, start, count, bytes.len() / 4, |words| {
+            for (w, b) in words.iter_mut().zip(bytes.chunks_exact(4)) {
+                *w = u32::from_le_bytes(b.try_into().expect("4 bytes"));
+            }
+        });
+    }
+
+    /// [`Recorder::set_constants`] with the registers' `words` written by `fill` straight into the
+    /// packet (the game's side reads them from game memory there: one copy).
+    pub fn set_constants_with(
+        &mut self,
+        kind: u8,
+        start: u32,
+        count: u32,
+        words: usize,
+        fill: impl FnOnce(&mut [u32]),
+    ) {
         let bool_kind = kind % 3 == 2;
-        let words = bytes.len() / 4;
         self.put(CONST, words as u32);
         self.arena.extend_from_slice(&[u32::from(kind), start, count]);
         let at = self.arena.len();
         self.arena.resize(at + words, 0);
-        for (w, b) in self.arena[at..].iter_mut().zip(bytes.chunks_exact(4)) {
-            *w = u32::from_le_bytes(b.try_into().expect("4 bytes"));
-        }
+        fill(&mut self.arena[at..]);
         let regs = &mut self.regs[usize::from(kind)];
         let marks = &mut self.regs_to_model[usize::from(kind)];
         for k in 0..count as usize {
@@ -534,17 +548,32 @@ impl Recorder {
     /// `DrawPrimitiveUP` in a scene with a stride: its vertices into the packet; stream 0 is left
     /// empty after it (the measured runtime's answer, as the model leaves it).
     pub fn draw_up(&mut self, kind: u32, count: u32, stride: u32, vertices: &[u8]) {
+        self.draw_up_with(kind, count, stride, vertices.len(), |words| {
+            for (w, b) in words.iter_mut().zip(vertices.chunks(4)) {
+                let mut x = [0u8; 4];
+                x[..b.len()].copy_from_slice(b);
+                *w = u32::from_le_bytes(x);
+            }
+        });
+    }
+
+    /// [`Recorder::draw_up`] with the vertices' `bytes` written by `fill` straight into the packet
+    /// (whole words; the last word's spare bytes are zero when `fill` leaves them).
+    pub fn draw_up_with(
+        &mut self,
+        kind: u32,
+        count: u32,
+        stride: u32,
+        bytes: usize,
+        fill: impl FnOnce(&mut [u32]),
+    ) {
         self.emit();
-        let words = vertices.len().div_ceil(4);
+        let words = bytes.div_ceil(4);
         self.put(DRAWUP, words as u32);
         self.arena.extend_from_slice(&[kind, count, stride]);
         let at = self.arena.len();
         self.arena.resize(at + words, 0);
-        for (w, b) in self.arena[at..].iter_mut().zip(vertices.chunks(4)) {
-            let mut x = [0u8; 4];
-            x[..b.len()].copy_from_slice(b);
-            *w = u32::from_le_bytes(x);
-        }
+        fill(&mut self.arena[at..]);
         self.draws += 1;
         self.cur.streams[0] = (0, 0, 0);
         self.to_draw.streams.set(0);
@@ -846,6 +875,34 @@ impl Recorder {
                 *x = UNKNOWN;
             }
         }
+    }
+
+    /// The stream was handed to other commands (B.10's boundary: a call no section takes, or the
+    /// time between two sections): any of them may make the render side's native block forget a
+    /// handle (an object destroyed or made) or set its viewport and scissor (a render target set).
+    /// So no handle, viewport or scissor is taken as known there until the next packet sends it
+    /// again ([`Recorder::forget`] and [`Recorder::target_set`] for every handle and both
+    /// rectangles at once; values the section holds are marked to go with the next packet).
+    pub fn forget_sent(&mut self) {
+        let s = &mut self.sent;
+        s.tex = [UNKNOWN; SLOTS];
+        s.streams = [(UNKNOWN, 0, 0); STREAMS];
+        s.indices = UNKNOWN;
+        s.vs = UNKNOWN;
+        s.ps = UNKNOWN;
+        s.decl = UNKNOWN;
+        s.fvf = UNKNOWN;
+        s.viewport = None;
+        s.scissor = None;
+        let m = &mut self.to_draw;
+        m.tex.all(SLOTS);
+        m.streams.all(STREAMS);
+        m.vs = true;
+        m.ps = true;
+        m.layout = true;
+        m.indices = true;
+        m.viewport = true;
+        m.scissor = true;
     }
 
     /// `SetRenderTarget(0, a surface)`: the device set the viewport and the scissor rectangle to the

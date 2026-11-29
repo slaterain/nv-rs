@@ -295,7 +295,9 @@ pub fn second_half(e: &mut Engine, camera: u32, accumulator: u32, third: u32) {
 fn call_first(e: &mut Engine, camera: u32, accumulator: u32, third: u32) {
     let _time = stage_time::scope(Column::WorldDrawFirst);
     let _direct = real_threads::DirectHalf::begin(e);
+    let section = crate::native_draw::Section::begin(e, ON.load(Relaxed) != 0);
     e.call(WORLD_DRAW_FIRST, &args![camera, accumulator, third]);
+    section.end(e);
 }
 
 /// The world draw's second half called on `e`'s thread, timed (`NV_STAGE_TIME`).
@@ -303,7 +305,9 @@ fn call_first(e: &mut Engine, camera: u32, accumulator: u32, third: u32) {
 fn call_second(e: &mut Engine, camera: u32, accumulator: u32, third: u32) {
     let _time = stage_time::scope(Column::WorldDrawSecond);
     let _direct = real_threads::DirectHalf::begin(e);
+    let section = crate::native_draw::Section::begin(e, ON.load(Relaxed) != 0);
     e.call(WORLD_DRAW_SECOND, &args![camera, accumulator, third]);
+    section.end(e);
 }
 
 /// Main's wait for the drawing job at a join point: the job joined, the device joined, the packet closed on main.

@@ -22,6 +22,16 @@
 use super::d3d9::{CODE_BASE, D3DERR_INVALIDCALL, D3D_OK, E_NOINTERFACE};
 use crate::{Engine, Ptr};
 
+pub(super) mod native;
+
+/// A reach of the device state while a native section is open ([`crate::device_mut`]): the model
+/// takes the section's state and its packets go into the stream first ([`native`]).
+#[cold]
+#[inline(never)]
+pub(crate) fn native_boundary(state: &mut super::d3d9::DeviceState) {
+    native::boundary(state);
+}
+
 /// Where the device's slots sit (after `IDirect3D9`'s).
 pub const DEVICE_CODE: u32 = CODE_BASE + 0x0200;
 /// Where a surface's slots sit.
@@ -474,6 +484,10 @@ pub struct Objects {
     /// of the devices' state while it is open.
     pub(super) draw: super::d3d9draw::DrawSide,
     draw_devices: engine_core::AddrMap<u32, Device>,
+    /// The native world draw's recording context ([`native`]), made at the first section, and
+    /// whether a section is open (every [`crate::device_mut`] is then a boundary first: one load).
+    pub(crate) native: Option<Box<native::Section>>,
+    pub(crate) native_open: bool,
     /// Whether states set again to the value they hold still reach the backend ([`skip_repeats`]):
     /// `NV_D3D9_REPEATS=keep`, read at the first such set; tests set it ([`keep_repeats`]).
     keep_repeats: Option<bool>,
@@ -599,6 +613,11 @@ pub(crate) fn keep_repeats(e: &mut Engine, keep: bool) {
 /// already holds is not passed on ([`skip_repeats`]): in a crowded street about 1,900 of the
 /// frame's 2,200 sampler sets (measured 2026-11-20).
 fn fwd_set_sampler_state(e: &mut Engine, this: Ptr, sampler: u32, kind: u32, value: u32) -> u32 {
+    if engine_core::native_draw::in_section() {
+        if let Some(model) = native::sampler_state(e, this, sampler, kind, value) {
+            return model;
+        }
+    }
     if let Some(model) = state_one_pass(e, this, StateSet::Sampler, sampler, kind, value) {
         return model;
     }
@@ -618,6 +637,11 @@ fn fwd_set_sampler_state(e: &mut Engine, this: Ptr, sampler: u32, kind: u32, val
 /// `SetRenderState` forwarded as the others ([`forwarded`]), in one pass when it can
 /// ([`state_one_pass`]).
 fn fwd_set_render_state(e: &mut Engine, this: Ptr, state: u32, value: u32) -> u32 {
+    if engine_core::native_draw::in_section() {
+        if let Some(model) = native::render_state(e, this, state, value) {
+            return model;
+        }
+    }
     if let Some(model) = state_one_pass(e, this, StateSet::Render, state, 0, value) {
         return model;
     }
@@ -637,6 +661,11 @@ fn fwd_set_texture_stage_state(
     kind: u32,
     value: u32,
 ) -> u32 {
+    if engine_core::native_draw::in_section() {
+        if let Some(model) = native::stage_state(e, this, stage, kind, value) {
+            return model;
+        }
+    }
     if let Some(model) = state_one_pass(e, this, StateSet::Stage, stage, kind, value) {
         return model;
     }
@@ -650,6 +679,11 @@ fn fwd_set_texture_stage_state(
 /// `SetTexture` forwarded as the others ([`forwarded`]), in one pass when it can
 /// ([`texture_one_pass`]).
 fn fwd_set_texture(e: &mut Engine, this: Ptr, sampler: u32, texture: u32) -> u32 {
+    if engine_core::native_draw::in_section() {
+        if let Some(model) = native::texture(e, this, sampler, texture) {
+            return model;
+        }
+    }
     if let Some(model) = texture_one_pass(e, this, sampler, texture) {
         return model;
     }
@@ -1019,9 +1053,9 @@ forwarded! {
     fn fwd_set_render_target = set_render_target(index: u32, surface: u32) => set_render_target;
     fn fwd_set_depth_stencil_surface = set_depth_stencil_surface(surface: u32)
         => set_depth_stencil_surface;
-    fn fwd_set_viewport = set_viewport(viewport: Ptr) => set_viewport;
-    fn fwd_set_transform = set_transform(state: u32, matrix: Ptr) => set_transform;
-    fn fwd_set_scissor_rect = set_scissor_rect(rect: Ptr) => set_scissor_rect;
+    fn model_set_viewport = set_viewport(viewport: Ptr) => set_viewport;
+    fn model_set_transform = set_transform(state: u32, matrix: Ptr) => set_transform;
+    fn model_set_scissor_rect = set_scissor_rect(rect: Ptr) => set_scissor_rect;
     fn fwd_set_clip_plane = set_clip_plane(index: u32, plane: Ptr) => set_clip_plane;
     fn fwd_set_gamma_ramp = set_gamma_ramp(swap_chain: u32, flags: u32, ramp: Ptr)
         => set_gamma_ramp;
@@ -1034,6 +1068,36 @@ forwarded! {
     fn fwd_stretch_rect = stretch_rect(
         source: u32, source_rect: u32, destination: u32, destination_rect: u32, filter: u32
     ) => stretch_rect;
+}
+
+/// `SetViewport` forwarded ([`forwarded`]), or taken by a native section on this thread ([`native`]).
+fn fwd_set_viewport(e: &mut Engine, this: Ptr, viewport: Ptr) -> u32 {
+    if engine_core::native_draw::in_section() {
+        if let Some(model) = native::viewport(e, this, viewport) {
+            return model;
+        }
+    }
+    model_set_viewport(e, this, viewport)
+}
+
+/// `SetTransform`, as [`fwd_set_viewport`].
+fn fwd_set_transform(e: &mut Engine, this: Ptr, state: u32, matrix: Ptr) -> u32 {
+    if engine_core::native_draw::in_section() {
+        if let Some(model) = native::transform(e, this, state, matrix) {
+            return model;
+        }
+    }
+    model_set_transform(e, this, state, matrix)
+}
+
+/// `SetScissorRect`, as [`fwd_set_viewport`].
+fn fwd_set_scissor_rect(e: &mut Engine, this: Ptr, rect: Ptr) -> u32 {
+    if engine_core::native_draw::in_section() {
+        if let Some(model) = native::scissor(e, this, rect) {
+            return model;
+        }
+    }
+    model_set_scissor_rect(e, this, rect)
 }
 
 /// `CreateTexture`, then (`NV_D3D9=real`) the real texture of the same arguments.
@@ -1290,6 +1354,7 @@ static WRITER: engine_core::real_threads::DeviceWriter = {
 fn register_code(e: &mut Engine) {
     engine_core::real_threads::install_device_writer(&WRITER);
     engine_core::draw_items::install(&super::d3d9items::HOOKS);
+    engine_core::native_draw::install(&native::HOOKS);
     let device: [(u32, crate::AbiFn); 48] = [
         (16, crate::entry!(0, reset(Ptr, Ptr) -> u32).1),
         (
@@ -3478,6 +3543,8 @@ fn reset(e: &mut Engine, this: Ptr, present: Ptr) -> u32 {
     if field(e, PP_FORMAT) == D3DFMT_UNKNOWN {
         e.mem.set_u32(p + PP_FORMAT, display_format);
     }
+    // A native section's context: nothing it sent is known on the render side any more.
+    native::reset(e);
     // The device's bindings and states go back to their defaults.
     let old = {
         let d = device(e, this);

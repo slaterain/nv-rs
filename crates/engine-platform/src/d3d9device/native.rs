@@ -1,0 +1,701 @@
+//! The world draw recorded natively on the game's side (`measure\dx9-removal` DESIGN.md B.1-B.6 and
+//! B.10, stage 1, PR 1.1; the switch and the sections are `engine_core::native_draw`'s).
+//!
+//! Inside a section the device functions of the world draw's state sets and draws (render, stage and
+//! sampler states, textures, shaders, the vertex layout, streams, indices, constants, viewport,
+//! scissor, transforms, the three draws) take the call here first: checked as the model checks it,
+//! the objects' bound counts kept at the call (an object let go of for good ends right there), then
+//! a plain store into the recording context (`d3d9_stream::native::Recorder`); a draw writes one
+//! packet. No device model table, no Direct3D 9 command and no backend state is touched for them.
+//!
+//! Every other reach of the device state while a section is open goes through
+//! [`crate::device_mut`], which is a boundary first ([`boundary`]): the model's tables take the
+//! section's state in one pass (no counting: the counts were kept at the calls) and the packets go
+//! into the stream as one `Cmd::Packets`, ahead of whatever the caller sends (B.10's order). The next
+//! call the section takes loads again what the call in between may have changed (the bindings, the
+//! viewport, the scissor rectangle, the clip planes and the scene; everything after a call the
+//! section handed back to the model, from another thread, or a `Reset`), and sends the handles and
+//! rectangles again, since the render side may have forgotten them (an object destroyed or made, a
+//! render target set).
+//!
+//! A call the section cannot take as the model would (an object not of this layer, a draw the model
+//! does not provide, memory not mapped) goes the old way, after the boundary; the section then
+//! loads everything again at its next call.
+
+use super::{is_sampler, is_transform, sampler_index, stage_index, texture_destroy, Device};
+use crate::d3d9::{DeviceState, D3DERR_INVALIDCALL, D3D_OK};
+use crate::d3d9resource as res;
+use crate::{Engine, Ptr};
+use d3d9_stream::native::{sampler_of, slot_of, ModelSink, Recorder, CLIP_PLANES, SLOTS, STREAMS};
+
+/// The hooks `engine_core::native_draw` calls at each world-draw half.
+pub(super) static HOOKS: engine_core::native_draw::Hooks = engine_core::native_draw::Hooks { open, close };
+
+/// Halves between two lines of the log.
+const REPORT_EVERY: u64 = 4096;
+
+/// A device's native section: the recording context and what the next taken call must load first.
+pub(crate) struct Section {
+    rec: Recorder,
+    /// The modelled device the section records for (the backend's).
+    device: u32,
+    /// What the next taken call loads from the model first: 0 nothing; 1 the handles and rectangles
+    /// sent again, the bindings, viewport, scissor, clip planes and scene; 2 also every state.
+    reload: u8,
+    /// Whether the device is in a scene (`BeginScene`; the model's, as last loaded).
+    in_scene: bool,
+    /// For the log: halves, boundaries that handed anything over (this thread's, another's),
+    /// calls that went the old way, chunks of packets sent.
+    halves: u64,
+    boundaries: [u64; 2],
+    fallbacks: u64,
+    chunks: u64,
+}
+
+impl std::fmt::Debug for Section {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Section")
+            .field("device", &self.device)
+            .field("reload", &self.reload)
+            .field("halves", &self.halves)
+            .finish()
+    }
+}
+
+impl Section {
+    fn new(device: u32) -> Section {
+        Section {
+            rec: Recorder::new(),
+            device,
+            reload: 2,
+            in_scene: false,
+            halves: 0,
+            boundaries: [0; 2],
+            fallbacks: 0,
+            chunks: 0,
+        }
+    }
+}
+
+/// A binding word a section takes ([`bind`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Bound {
+    Indices,
+    Declaration,
+    VertexShader,
+    PixelShader,
+}
+
+// ---- Sections ---------------------------------------------------------------------------------
+
+/// A world-draw half begins: a section opens on the backend's device when wgpu alone draws and no
+/// drawing cut is open. The section's state is the model's (loaded at its first taken call).
+fn open(e: &mut Engine) -> bool {
+    if !crate::d3d9real::wgpu_alone() || crate::d3d9draw::any_cut() {
+        return false;
+    }
+    let _device = engine_core::real_threads::device_guard(e);
+    let held = crate::device_held(e);
+    let state = crate::device_raw(&mut e.device, held);
+    let Some(device) = crate::d3d9real::first_device_in(&state.real) else {
+        return false;
+    };
+    if !state.device_objects.devices.contains_key(&device) {
+        return false;
+    }
+    // A section a panic left open: ended first.
+    if state.device_objects.native_open {
+        close_in(state);
+    }
+    let n = state.device_objects.native.get_or_insert_with(|| {
+        eprintln!(
+            "NV_NATIVE_DRAW=1: the world draw's sets and draws go to the renderer as native packets (no Direct3D 9 model or commands for them)"
+        );
+        Box::new(Section::new(device))
+    });
+    if n.device != device {
+        n.rec.reset();
+        n.device = device;
+    }
+    n.reload = 2;
+    n.halves += 1;
+    if n.halves % REPORT_EVERY == 0 {
+        report(n);
+    }
+    state.device_objects.native_open = true;
+    true
+}
+
+/// The half ends: the model takes the section's state and the packets go into the stream.
+fn close(e: &mut Engine) {
+    let _device = engine_core::real_threads::device_guard(e);
+    let held = crate::device_held(e);
+    close_in(crate::device_raw(&mut e.device, held));
+}
+
+fn close_in(state: &mut DeviceState) {
+    boundary(state);
+    state.device_objects.native_open = false;
+}
+
+/// `Reset` (or a device made again): nothing the section sent is known on the render side, and
+/// its state is the model's again.
+pub(super) fn reset(e: &mut Engine) {
+    if let Some(n) = device!(e).device_objects.native.as_deref_mut() {
+        n.rec.reset();
+        n.reload = 2;
+    }
+}
+
+fn report(n: &mut Section) {
+    let halves = REPORT_EVERY as f64;
+    eprintln!(
+        "NV_NATIVE_DRAW: {} halves: {:.0} draws a half, {:.1} KB of packets a half ({:.1} chunks), boundaries {:.2} a half on this thread and {:.2} from others, {} calls the old way",
+        n.halves,
+        n.rec.draws as f64 / halves,
+        n.rec.words as f64 * 4.0 / 1024.0 / halves,
+        n.chunks as f64 / halves,
+        n.boundaries[0] as f64 / halves,
+        n.boundaries[1] as f64 / halves,
+        n.fallbacks,
+    );
+    n.rec.draws = 0;
+    n.rec.words = 0;
+    n.chunks = 0;
+    n.boundaries = [0; 2];
+    n.fallbacks = 0;
+}
+
+/// A reach of the device state while a section is open ([`crate::device_mut`]): the model takes
+/// the section's changes, the packets go into the stream, and the section's next taken call loads
+/// again what the reach may change.
+pub(super) fn boundary(state: &mut DeviceState) {
+    let DeviceState {
+        device_objects: o,
+        real,
+        ..
+    } = state;
+    let Some(n) = o.native.as_deref_mut() else {
+        return;
+    };
+    let mut busy = false;
+    if n.rec.model_pending() {
+        if let Some(d) = o.devices.get_mut(&n.device) {
+            let b = res::bindings_in(&mut o.resources.bindings, n.device);
+            n.rec.hand_over(&mut Model { d, b });
+        }
+        busy = true;
+    }
+    if n.rec.has_packets() || n.rec.to_draw_pending() {
+        let packets = n.rec.packets();
+        if !packets.is_empty() {
+            crate::d3d9real::submit_packets(real, n.device, packets);
+            n.chunks += 1;
+        }
+        n.rec.clear_packets();
+        busy = true;
+    }
+    let here = engine_core::native_draw::in_section();
+    if busy {
+        n.boundaries[usize::from(!here)] += 1;
+    }
+    n.reload = n.reload.max(if here { 1 } else { 2 });
+}
+
+// ---- The model's tables ----------------------------------------------------------------------
+
+/// The model's tables as a hand-over writes them: values only (the counts were kept at the calls).
+struct Model<'a> {
+    d: &'a mut Device,
+    b: &'a mut res::Bindings,
+}
+
+impl ModelSink for Model<'_> {
+    fn render_state(&mut self, state: u32, value: u32) {
+        self.d.render_states.set(state as usize, value);
+    }
+    fn stage_state(&mut self, stage: u32, kind: u32, value: u32) {
+        if let Some(i) = stage_index(stage, kind) {
+            self.d.stage_states.set(i, value);
+        }
+    }
+    fn sampler_state(&mut self, sampler: u32, kind: u32, value: u32) {
+        if let Some(i) = sampler_index(sampler, kind) {
+            self.d.sampler_states.set(i, value);
+        }
+    }
+    fn texture(&mut self, sampler: u32, texture: u32) {
+        if texture != 0 {
+            self.d.textures.insert(sampler, texture);
+        } else {
+            self.d.textures.remove(&sampler);
+        }
+    }
+    fn shader(&mut self, pixel: bool, shader: u32) {
+        if pixel {
+            self.b.pixel_shader = shader;
+        } else {
+            self.b.vertex_shader = shader;
+        }
+    }
+    fn declaration(&mut self, declaration: u32) {
+        self.b.declaration = declaration;
+    }
+    fn fvf(&mut self, fvf: u32) {
+        self.b.fvf = fvf;
+    }
+    fn layout(&mut self, fvf_last: bool) {
+        self.b.fvf_last = fvf_last;
+    }
+    fn stream(&mut self, stream: u32, buffer: u32, offset: u32, stride: u32, empty: Option<u32>) {
+        if buffer != 0 {
+            self.b.streams.insert(stream, (buffer, offset, stride));
+        } else {
+            self.b.streams.remove(&stream);
+        }
+        match empty {
+            Some(stride) => {
+                self.b.empty_strides.insert(stream, stride);
+            }
+            None => {
+                if !self.b.empty_strides.is_empty() {
+                    self.b.empty_strides.remove(&stream);
+                }
+            }
+        }
+    }
+    fn indices(&mut self, buffer: u32) {
+        self.b.indices = buffer;
+    }
+    fn constants(&mut self, kind: u8, start: u32, registers: &[[u32; 4]]) {
+        let b = &mut *self.b;
+        if b.constants.is_empty() {
+            b.constants = vec![[0; 4]; 6 * res::CONSTANT_SLOTS];
+            b.constants_set = vec![0; 6 * res::CONSTANT_SLOTS / 64];
+        }
+        let first = usize::from(kind) * res::CONSTANT_SLOTS + start as usize;
+        b.constants[first..first + registers.len()].copy_from_slice(registers);
+        for slot in first..first + registers.len() {
+            b.constants_set[slot / 64] |= 1 << (slot % 64);
+        }
+    }
+    fn viewport(&mut self, viewport: [u32; 6]) {
+        self.d.viewport = viewport;
+    }
+    fn scissor(&mut self, rect: d3d9_stream::Rect) {
+        self.d.scissor = rect.map(|x| x as u32);
+    }
+    fn transform(&mut self, state: u32, matrix: &[u32; 16]) {
+        self.d.transforms.insert(state, *matrix);
+    }
+    fn drawn_from_memory(&mut self) {
+        self.b.drawn_from_memory = true;
+    }
+}
+
+/// What the model holds, into the section's context (`n.reload`'s level).
+fn load(n: &mut Section, d: &Device, b: &res::Bindings) {
+    let rec = &mut n.rec;
+    if n.reload >= 2 {
+        for (i, v) in d.render_states.0.iter().enumerate() {
+            rec.load_render_state(i, *v);
+        }
+        for stage in 0..8 {
+            for kind in 1..=32 {
+                let v = d.stage_states.get(stage_index(stage, kind));
+                rec.load_stage_state(stage as usize, kind as usize, v);
+            }
+        }
+        for slot in 0..SLOTS {
+            for kind in 1..=13 {
+                let v = d.sampler_states.get(sampler_index(sampler_of(slot), kind));
+                rec.load_sampler_state(slot, kind as usize, v);
+            }
+        }
+    }
+    let textures: [u32; SLOTS] =
+        std::array::from_fn(|slot| d.textures.get(&sampler_of(slot)).copied().unwrap_or(0));
+    let streams: [(u32, u32, u32); STREAMS] =
+        std::array::from_fn(|s| b.streams.get(&(s as u32)).copied().unwrap_or((0, 0, 0)));
+    rec.load_bindings(
+        &textures,
+        b.vertex_shader,
+        b.pixel_shader,
+        (b.declaration, b.fvf, b.fvf_last),
+        &streams,
+        b.indices,
+    );
+    let clip: [Option<[u32; 4]>; CLIP_PLANES] =
+        std::array::from_fn(|i| d.clip_planes.get(&(i as u32)).copied());
+    rec.load_pass(d.viewport, d.scissor.map(|x| x as i32), &clip);
+    // The render side may have forgotten handles or set its rectangles meanwhile.
+    rec.forget_sent();
+    n.in_scene = d.in_scene;
+    n.reload = 0;
+}
+
+// ---- The calls a section takes ---------------------------------------------------------------
+
+/// The parts of the device state a taken call reaches, with no boundary.
+struct Parts<'a> {
+    n: &'a mut Section,
+    devices: &'a engine_core::AddrMap<u32, Device>,
+    surfaces: &'a engine_core::AddrMap<u32, super::Surface>,
+    textures: &'a mut engine_core::AddrMap<u32, super::Texture>,
+    objects: &'a mut engine_core::AddrMap<u32, res::Object>,
+}
+
+/// This thread's section for a call on `this`, loaded from the model first when a boundary or a
+/// call the old way came before; `None` (the old way, nothing changed) unless a section of `this`
+/// is open.
+#[inline]
+fn parts(state: &mut DeviceState, this: Ptr) -> Option<Parts<'_>> {
+    let o = &mut state.device_objects;
+    if !o.native_open {
+        return None;
+    }
+    let n = o.native.as_deref_mut().filter(|n| n.device == this.addr())?;
+    if n.reload != 0 {
+        let d = o.devices.get(&n.device)?;
+        let b = res::bindings_in(&mut o.resources.bindings, n.device);
+        load(n, d, b);
+    }
+    Some(Parts {
+        n,
+        devices: &o.devices,
+        surfaces: &o.surfaces,
+        textures: &mut o.textures,
+        objects: &mut o.resources.objects,
+    })
+}
+
+/// The device state with no boundary ([`crate::device_raw`]).
+macro_rules! raw {
+    ($e:expr) => {{
+        let held = crate::device_held(&$e);
+        crate::device_raw(&mut $e.device, held)
+    }};
+}
+
+/// The call goes the old way: everything is loaded again at the section's next call.
+#[cold]
+fn fallback(n: &mut Section) -> Option<u32> {
+    n.reload = 2;
+    n.fallbacks += 1;
+    None
+}
+
+pub(crate) fn render_state(e: &mut Engine, this: Ptr, state: u32, value: u32) -> Option<u32> {
+    let p = parts(raw!(e), this)?;
+    if state >= 256 {
+        return fallback(p.n);
+    }
+    p.n.rec.set_render_state(state as usize, value);
+    Some(D3D_OK)
+}
+
+pub(crate) fn stage_state(e: &mut Engine, this: Ptr, stage: u32, kind: u32, value: u32) -> Option<u32> {
+    let p = parts(raw!(e), this)?;
+    if stage >= 8 {
+        return Some(D3DERR_INVALIDCALL);
+    }
+    if stage_index(stage, kind).is_none() {
+        return fallback(p.n);
+    }
+    p.n.rec.set_stage_state(stage as usize, kind as usize, value);
+    Some(D3D_OK)
+}
+
+pub(crate) fn sampler_state(
+    e: &mut Engine,
+    this: Ptr,
+    sampler: u32,
+    kind: u32,
+    value: u32,
+) -> Option<u32> {
+    let p = parts(raw!(e), this)?;
+    if !is_sampler(sampler) {
+        return Some(D3DERR_INVALIDCALL);
+    }
+    let (Some(slot), Some(_)) = (slot_of(sampler), sampler_index(sampler, kind)) else {
+        return fallback(p.n);
+    };
+    p.n.rec.set_sampler_state(slot, kind as usize, value);
+    Some(D3D_OK)
+}
+
+/// `SetTexture`: the texture counted for the sampler, the one let go of uncounted (it ends when
+/// neither the program nor a device holds it: its end goes after the boundary that ending makes).
+pub(crate) fn texture(e: &mut Engine, this: Ptr, sampler: u32, texture: u32) -> Option<u32> {
+    let p = parts(raw!(e), this)?;
+    if !is_sampler(sampler) {
+        return Some(D3DERR_INVALIDCALL);
+    }
+    let Some(slot) = slot_of(sampler) else {
+        return fallback(p.n);
+    };
+    let old = p.n.rec.texture(slot);
+    if old == texture {
+        return Some(D3D_OK);
+    }
+    if texture != 0 {
+        let Some(t) = p.textures.get_mut(&texture) else {
+            return fallback(p.n);
+        };
+        t.bound += 1;
+    }
+    p.n.rec.set_texture(slot, texture);
+    if old != 0 {
+        let t = p
+            .textures
+            .get_mut(&old)
+            .expect("an IDirect3DTexture9 of this layer");
+        t.bound -= 1;
+        if t.bound == 0 && t.references == 0 {
+            texture_destroy(e, Ptr::new(old));
+        }
+    }
+    Some(D3D_OK)
+}
+
+/// The object `old` let go of by a binding: it ends once neither the program nor a device holds it.
+fn unbind(e: &mut Engine, old: u32) {
+    let o = raw!(e)
+        .device_objects
+        .resources
+        .objects
+        .get_mut(&old)
+        .expect("a bound object lives");
+    o.bound -= 1;
+    if o.bound == 0 && o.references == 0 {
+        res::destroy(e, Ptr::new(old));
+    }
+}
+
+pub(crate) fn stream_source(
+    e: &mut Engine,
+    this: Ptr,
+    stream: u32,
+    buffer: u32,
+    offset: u32,
+    stride: u32,
+) -> Option<u32> {
+    let p = parts(raw!(e), this)?;
+    if stream as usize >= STREAMS {
+        return Some(D3DERR_INVALIDCALL);
+    }
+    let old = p.n.rec.stream(stream as usize).0;
+    if old != buffer {
+        let Ok(new) = res::checked(p.objects, buffer, res::VERTEX_BUFFER_CODE) else {
+            return Some(D3DERR_INVALIDCALL);
+        };
+        if let Some(o) = new {
+            o.bound += 1;
+        }
+    }
+    p.n.rec.set_stream(stream as usize, buffer, offset, stride);
+    if old != buffer && old != 0 {
+        unbind(e, old);
+    }
+    Some(D3D_OK)
+}
+
+/// `SetIndices`, `SetVertexDeclaration`, `SetVertexShader`, `SetPixelShader`: as the model's bind
+/// (an object of another kind refused, the new one counted, the old one let go of).
+pub(crate) fn bind(e: &mut Engine, this: Ptr, object: u32, which: Bound) -> Option<u32> {
+    let p = parts(raw!(e), this)?;
+    let rec = &mut p.n.rec;
+    let (old, code) = match which {
+        Bound::Indices => (rec.indices(), res::INDEX_BUFFER_CODE),
+        Bound::Declaration => (rec.layout().0, res::DECLARATION_CODE),
+        Bound::VertexShader => (rec.shader(false), res::VERTEX_SHADER_CODE),
+        Bound::PixelShader => (rec.shader(true), res::PIXEL_SHADER_CODE),
+    };
+    if old != object {
+        let Ok(new) = res::checked(p.objects, object, code) else {
+            return Some(D3DERR_INVALIDCALL);
+        };
+        if let Some(o) = new {
+            o.bound += 1;
+        }
+    }
+    match which {
+        Bound::Indices => rec.set_indices(object),
+        // The declaration is the layout in force now, the same one set again too.
+        Bound::Declaration => rec.set_layout(false, object),
+        Bound::VertexShader => rec.set_shader(false, object),
+        Bound::PixelShader => rec.set_shader(true, object),
+    }
+    if old != object && old != 0 {
+        unbind(e, old);
+    }
+    Some(D3D_OK)
+}
+
+pub(crate) fn fvf(e: &mut Engine, this: Ptr, fvf: u32) -> Option<u32> {
+    let p = parts(raw!(e), this)?;
+    p.n.rec.set_layout(true, fvf);
+    Some(D3D_OK)
+}
+
+/// Whether the `len` bytes at `at` are mapped (both ends).
+fn mapped(mem: &engine_core::Mem, at: u32, len: u64) -> bool {
+    len == 0
+        || (u64::from(at) + len - 1 <= u64::from(u32::MAX)
+            && mem.is_mapped(at)
+            && mem.is_mapped(at + (len - 1) as u32))
+}
+
+/// `Set*ShaderConstant{F,I,B}` (`kind` 0 to 5): the registers' words from game memory straight into
+/// the packet.
+pub(crate) fn constants(
+    e: &mut Engine,
+    this: Ptr,
+    kind: u8,
+    start: u32,
+    data: Ptr,
+    count: u32,
+) -> Option<u32> {
+    let held = crate::device_held(e);
+    let mem = &e.mem;
+    let p = parts(crate::device_raw(&mut e.device, held), this)?;
+    if data.is_null() || u64::from(start) + u64::from(count) > u64::from(res::registers(kind)) {
+        return Some(D3DERR_INVALIDCALL);
+    }
+    let words = if kind % 3 == 2 { count } else { 4 * count };
+    if !mapped(mem, data.addr(), 4 * u64::from(words)) {
+        return fallback(p.n);
+    }
+    if count == 0 {
+        return Some(D3D_OK);
+    }
+    let at = data.addr();
+    p.n.rec
+        .set_constants_with(kind, start, count, words as usize, |out| {
+            for (i, w) in out.iter_mut().enumerate() {
+                *w = mem.u32(at + 4 * i as u32);
+            }
+        });
+    Some(D3D_OK)
+}
+
+/// What every draw needs (the model's `draw_checks`): a scene, a known primitive type, a
+/// declaration or an FVF, stream 0.
+fn drawable(n: &Section, kind: u32) -> bool {
+    let (decl, fvf) = n.rec.layout();
+    n.in_scene && (1..=6).contains(&kind) && (decl != 0 || fvf != 0) && n.rec.stream(0).0 != 0
+}
+
+pub(crate) fn draw(e: &mut Engine, this: Ptr, kind: u32, start: u32, count: u32) -> Option<u32> {
+    let p = parts(raw!(e), this)?;
+    if !drawable(p.n, kind) {
+        return fallback(p.n);
+    }
+    p.n.rec.draw(kind, start, count);
+    Some(D3D_OK)
+}
+
+/// `DrawIndexedPrimitive(kind, base vertex, min index, vertices, start index, count)`.
+pub(crate) fn draw_indexed(e: &mut Engine, this: Ptr, kind: u32, words: [u32; 5]) -> Option<u32> {
+    let p = parts(raw!(e), this)?;
+    if !drawable(p.n, kind) || p.n.rec.indices() == 0 || kind == 1 {
+        return fallback(p.n);
+    }
+    let [base_vertex, min_index, vertices, start_index, count] = words;
+    p.n.rec
+        .draw_indexed(kind, base_vertex as i32, min_index, vertices, start_index, count);
+    Some(D3D_OK)
+}
+
+/// `DrawPrimitiveUP` in a scene with a stride, a vertex pointer and a known type: the vertices into
+/// the packet, stream 0 left empty (its buffer let go of), as the model and the measured runtime
+/// leave it.
+pub(crate) fn draw_up(
+    e: &mut Engine,
+    this: Ptr,
+    kind: u32,
+    count: u32,
+    vertices: u32,
+    stride: u32,
+) -> Option<u32> {
+    let held = crate::device_held(e);
+    let mem = &e.mem;
+    let p = parts(crate::device_raw(&mut e.device, held), this)?;
+    let (decl, fvf) = p.n.rec.layout();
+    let len = u64::from(res::vertices_of(kind, count)) * u64::from(stride);
+    if !(p.n.in_scene
+        && stride != 0
+        && vertices != 0
+        && (1..=6).contains(&kind)
+        && (decl != 0 || fvf != 0)
+        && len < 1 << 26
+        && mapped(mem, vertices, len))
+    {
+        return fallback(p.n);
+    }
+    let old = p.n.rec.stream(0).0;
+    let len = len as usize;
+    p.n.rec.draw_up_with(kind, count, stride, len, |out| {
+        for (i, w) in out.iter_mut().enumerate() {
+            let at = vertices + 4 * i as u32;
+            *w = if 4 * i + 4 <= len {
+                mem.u32(at)
+            } else {
+                (0..len - 4 * i).fold(0, |w, k| w | u32::from(mem.u8(at + k as u32)) << (8 * k))
+            };
+        }
+    });
+    if old != 0 {
+        unbind(e, old);
+    }
+    Some(D3D_OK)
+}
+
+pub(crate) fn viewport(e: &mut Engine, this: Ptr, viewport: Ptr) -> Option<u32> {
+    let held = crate::device_held(e);
+    let mem = &e.mem;
+    let p = parts(crate::device_raw(&mut e.device, held), this)?;
+    if viewport.is_null() {
+        return Some(D3DERR_INVALIDCALL);
+    }
+    let words: [u32; 6] = std::array::from_fn(|i| mem.u32(viewport.addr() + 4 * i as u32));
+    let Some(desc) = p
+        .devices
+        .get(&this.addr())
+        .and_then(|d| p.surfaces.get(&d.render_targets[0]))
+        .map(|s| s.desc)
+    else {
+        return fallback(p.n);
+    };
+    let right = u64::from(words[0]) + u64::from(words[2]);
+    let bottom = u64::from(words[1]) + u64::from(words[3]);
+    if right > u64::from(desc[6]) || bottom > u64::from(desc[7]) {
+        return Some(D3DERR_INVALIDCALL);
+    }
+    p.n.rec.set_viewport(words);
+    Some(D3D_OK)
+}
+
+pub(crate) fn scissor(e: &mut Engine, this: Ptr, rect: Ptr) -> Option<u32> {
+    let held = crate::device_held(e);
+    let mem = &e.mem;
+    let p = parts(crate::device_raw(&mut e.device, held), this)?;
+    if rect.is_null() {
+        return Some(D3DERR_INVALIDCALL);
+    }
+    let r: [i32; 4] = std::array::from_fn(|i| mem.u32(rect.addr() + 4 * i as u32) as i32);
+    p.n.rec.set_scissor(r);
+    Some(D3D_OK)
+}
+
+pub(crate) fn transform(e: &mut Engine, this: Ptr, state: u32, matrix: Ptr) -> Option<u32> {
+    let held = crate::device_held(e);
+    let mem = &e.mem;
+    let p = parts(crate::device_raw(&mut e.device, held), this)?;
+    if matrix.is_null() || !is_transform(state) {
+        return Some(D3DERR_INVALIDCALL);
+    }
+    let m: [u32; 16] = std::array::from_fn(|i| mem.u32(matrix.addr() + 4 * i as u32));
+    p.n.rec.set_transform(state, m);
+    Some(D3D_OK)
+}
