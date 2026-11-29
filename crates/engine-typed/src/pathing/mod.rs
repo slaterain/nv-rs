@@ -32,8 +32,8 @@ use crate::native::Real;
 use engine_core::ptr::{Field, Ptr};
 use layout::{
     AStarQueue, AStarSearch, Arc, Counter, EdgeLocation, EdgePair, MeshEdge, NavMesh, NavMeshGrid,
-    NavMeshInfo, NavMeshTriangle, PathingLocation, Point2, SearchLocation, SimpleArray, SortNode,
-    Sphere,
+    NavMeshInfo, NavMeshTriangle, PathingLocation, PathingRequestSafeStraightLine, Point2,
+    SearchLocation, SimpleArray, SortNode, Sphere,
 };
 
 pub mod avoid_node;
@@ -43,6 +43,7 @@ pub mod los;
 pub mod navmesh;
 pub mod point;
 pub mod pov;
+pub mod request;
 pub mod search;
 
 /// This family's bit: what each `typed_call!` of it names.
@@ -269,6 +270,15 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006a_abd0, los::location_position(Ptr, Ptr) -> Ptr),
         entry!(0x006a_b150, los::copy_member_c8(Ptr, Ptr) -> Ptr),
         entry!(0x006a_b3b0, los::los_score(Ptr, u32, u32) -> u8),
+        // The safe straight-line request.
+        entry!(0x006e_5fd0, request::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x006e_5fa0, request::new(Ptr<PathingRequestSafeStraightLine>) -> Ptr<PathingRequestSafeStraightLine>),
+        entry!(0x006e_6010, request::copy_new(Ptr<PathingRequestSafeStraightLine>, Ptr) -> Ptr<PathingRequestSafeStraightLine>),
+        entry!(0x006e_6080, request::copy_to(Ptr<PathingRequestSafeStraightLine>, Ptr)),
+        entry!(0x006e_60c0, request::set_target(Ptr<PathingRequestSafeStraightLine>, u32)),
+        entry!(0x006e_60e0, request::save_game(Ptr<PathingRequestSafeStraightLine>, u32)),
+        entry!(0x006e_6110, request::load_game(Ptr<PathingRequestSafeStraightLine>, u32)),
+        entry!(0x006e_6140, request::init_load_game(Ptr<PathingRequestSafeStraightLine>, u32)),
         // Pathing locations.
         entry!(0x0044_1110, location::world_space(Ptr<PathingLocation>) -> u32),
         entry!(0x006a_9520, location::is_valid(Ptr<PathingLocation>) -> bool),
