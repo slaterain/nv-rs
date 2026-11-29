@@ -1894,7 +1894,6 @@ pub fn fn_006a1500(e: &mut Engine, this: Ptr) -> Ptr {
     let base = this.addr();
     e.mem.set_u32(base, ASTAR_SEARCH_VTABLE);
     e.call(0x006a_1f70, &args![base + 4]);
-    let _: u32 = e.call(0x006a_1f70, &args![base + 4]).u32();
     e.call(NODE_MAP_CTOR_006B3DE0, &args![base + SEARCH_NODE_MAP]);
     e.call(QUEUE_CTOR_006B9470, &args![base + SEARCH_QUEUE]);
     e.mem.set_u32(base + BEST_NODE_SO_FAR, 0);

@@ -176,10 +176,8 @@ pub fn pathing_task_data_process(e: &mut Engine, this: Ptr) {
         let was_signaled = e.call(0x006e_b790, &args![category]).bool();
 
         if was_signaled {
-            if !fn_006ea490(e, this) {
-                e.call(0x006e_a330, &args![this]);
             if !e.call(0x006e_a490, &args![this]).bool() {
-                fn_006ea330(e, this);
+                e.call(0x006e_a330, &args![this]);
             } else {
                 let allocation = e.call(0x00aa_13e0, &args![0x44u32]).u32();
                 let token = if allocation == 0 {

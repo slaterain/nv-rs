@@ -553,22 +553,14 @@ pub fn path_smoother_pov_search_scalar_deleting_destructor(
 pub fn fn_006ad690(e: &mut Engine, this: Ptr<PathSmootherPOVSearch>) {
     let s = this.addr();
     e.mem.set_u32(s, VTABLE_SEARCH);
-    fn_006b3710(e, Ptr::new(s + RIGHT_VERTS));
-    fn_006b3710(e, Ptr::new(s + LEFT_VERTS));
+    e.call(0x006b_3710, &args![s + RIGHT_VERTS]);
+    e.call(0x006b_3710, &args![s + LEFT_VERTS]);
     e.call(0x006b_3640, &args![s + LINKS]);
     e.call(0x006b_35f0, &args![s + NODES]);
     e.call(0x006b_35a0, &args![s + ALL_POVS]);
     e.call(0x006b_35a0, &args![s + AVOID_NODE_POVS]);
     e.call(0x006b_35a0, &args![s + RIGHT_POVS]);
     e.call(0x006b_35a0, &args![s + LEFT_POVS]);
-    e.call(0x006b_3710, &args![s + RIGHT_VERTS]);
-    e.call(0x006b_3710, &args![s + LEFT_VERTS]);
-    fn_006b3640(e, Ptr::new(s + LINKS));
-    fn_006b35f0(e, Ptr::new(s + NODES));
-    fn_006b35a0(e, Ptr::new(s + ALL_POVS));
-    fn_006b35a0(e, Ptr::new(s + AVOID_NODE_POVS));
-    fn_006b35a0(e, Ptr::new(s + RIGHT_POVS));
-    fn_006b35a0(e, Ptr::new(s + LEFT_POVS));
     fn_006b3270(e, this.cast());
 }
 
