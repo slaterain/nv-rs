@@ -1298,6 +1298,9 @@ pub struct Device {
     /// Each draw's digest ([`Device::record_draw_digests`]) in the order the pass was given the
     /// draws: a held draw's when its key is drawn ([`Device::take_emitted_digests`]).
     emitted_digests: Option<Vec<u64>>,
+    /// With the digests: each draw's holding, in the order the game gave the draws (0 given to the
+    /// pass at once, 1 held with the opaque draws, 2 held after them: [`Device::take_hold_decisions`]).
+    hold_decisions: Option<Vec<u8>>,
     uniform_layout: wgpu::BindGroupLayout,
     up: Vec<u8>,
     up_buffer: wgpu::Buffer,
@@ -2236,6 +2239,7 @@ impl Device {
             held_drawn: (0, 0),
             held_mismatches: 0,
             emitted_digests: None,
+            hold_decisions: None,
             uniform_layout,
             up: Vec::new(),
             up_buffer,
@@ -3718,6 +3722,19 @@ impl Device {
     pub fn record_draw_digests(&mut self, on: bool) {
         self.draw_digests = on.then(Vec::new);
         self.emitted_digests = on.then(Vec::new);
+        self.hold_decisions = on.then(Vec::new);
+    }
+
+    /// Each draw's holding since the last call, in the order the game gave the draws: 0 given to the
+    /// pass at once, 1 held with the opaque draws ([`Device::may_hold`]), 2 held after them
+    /// ([`Device::may_hold_after`]). Unlike the order the pass is given the draws, it does not depend
+    /// on how a sort orders wgpu's objects, so two builds' replays compare draw for draw
+    /// ([`Device::record_draw_digests`]).
+    pub fn take_hold_decisions(&mut self) -> Vec<u8> {
+        self.hold_decisions
+            .as_mut()
+            .map(std::mem::take)
+            .unwrap_or_default()
     }
 
     /// The digests noted since the last call ([`Device::record_draw_digests`]).
@@ -6560,6 +6577,13 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
             (kind, base_vertex, start, n, up_offset, use_sun).hash(&mut h);
             (stencil_ref, bf, scissor, viewport).hash(&mut h);
             digests.push(h.finish());
+        }
+        if let Some(d) = self.hold_decisions.as_mut() {
+            d.push(match held {
+                None => 0,
+                Some((false, _)) => 1,
+                Some((true, _)) => 2,
+            });
         }
         // Its digest in the order the pass is given the draws ([`Device::take_emitted_digests`]).
         let digest = self.draw_digests.as_ref().and_then(|d| d.last().copied());
