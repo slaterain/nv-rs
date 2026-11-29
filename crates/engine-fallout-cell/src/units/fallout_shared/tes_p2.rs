@@ -3302,7 +3302,7 @@ pub fn fn_0045c780(e: &mut Engine, this: Ptr<TES>) {
             } else {
                 e.mem.u8(GRID_FLAGS_FIRST + x * 5 + y)
             };
-            fn_0045c8d0(e, this, x, y, flag);
+            e.call(0x0045_c8d0, &args![this, x, y, u32::from(flag)]);
             y += 1;
         }
         x += 1;
@@ -3327,7 +3327,7 @@ pub fn fn_0045c840(e: &mut Engine, this: Ptr<TES>) {
         let mut y = 0;
         while y < grid_side(e, this) {
             let flag = e.mem.u8(GRID_FLAGS_SECOND + x * 5 + y);
-            fn_0045c9e0(e, this, x, y, flag);
+            e.call(0x0045_c9e0, &args![this, x, y, u32::from(flag)]);
             y += 1;
         }
         x += 1;
@@ -3347,8 +3347,8 @@ fn mark_cell_objects(e: &mut Engine, this: Ptr<TES>, x: u32, y: u32, operation: 
     let mut index = 0;
     while index < 4 {
         let cell = e.mem.u32(slot);
-        let node = fn_0045c9a0(e, Ptr::new(cell), index);
-        let object = if fn_0045bc00(e, Ptr::new(node), 0) != 0 {
+        let node = e.call(0x0045_c9a0, &args![cell, index]).u32();
+        let object = if e.call(0x0045_bc00, &args![node, 0u32]).u32() != 0 {
             let first = e.call(NODE_CHILD_AT, &args![node, 0u32]).u32();
             e.vcall(first, 0x18, &[]).u32()
         } else {

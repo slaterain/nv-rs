@@ -1,0 +1,192 @@
+//! The game update family (`NV_TYPED=game_update`): the per-frame work of the game update on main
+//! (stage U of the frame: from `Main::OnIdle` to the swap) that runs the scripts and walks the
+//! loaded cells, typed hottest first.
+//!
+//! - [`scripts`]: the frame's script pass (`0086f670`, the condition caches' clear `005a38e0`, and
+//!   the pass itself `00455490`: the running quests, the loaded interior cell or the first loaded
+//!   exterior cell whose scripts ran, then the player), a quest's run (`0060d4d0`), a cell's walk
+//!   over its references (`TESObjectCELL::RunScripts`, `0054c740`), a reference's run
+//!   (`TESObjectREFR::RunScript`, `00565870`: its inventory's scripts, then its own), the inventory's
+//!   run (`InventoryChanges::RunScripts`, `004d2480`), the activate children's update
+//!   (`TESObjectREFR::UpdateChildActivates`, `0056a380`) and the process lists' run of the actors'
+//!   scripts (`ProcessLists::RunActorScripts`, `00978550`).
+//! - [`cells`]: the passes over the loaded cells: `TES::RunAnimations` (`00455640`) and the
+//!   references' sounds (`00455690`) over the interior cell or the grid (`004baba0`, `004bac20`;
+//!   the cell's halves `00553820` and `TESObjectCELL::UpdateRefSounds` `005538e0` with its three
+//!   form readers), the grid's managed-node steps (`004ba9a0`, `004baab0`, the cell's node update
+//!   `00552840` and the exterior world's call `00554780`), the land quadrants' two marking passes
+//!   (`0045c780`, `0045c840` and their cell walks), the cell's loaded test (`00450ff0`) and its
+//!   reference lock (`00541ac0`, `00541ae0`).
+//!
+//! **Native.** The exe's order of work and every call that does work stay the exe's. The folded
+//! getters the exe calls for a field are read in place: `TES::GetInteriorCell` (`005f36f0`, the
+//! word at +0x34), `Script::GetProcessScripts` (`005ac740`, the byte at `0118c685`), a quest's data
+//! (`005a8080`, +0x3c), a reference's extra data list (`005d43c0`, +0x44), a form's type
+//! (`00401170`, the byte at +4), a cell's reference list (`009604f0`, +0xac), the current process
+//! type (`00931850`: -1 without a process, else the process's level) and an integer setting's value
+//! (`0043d4d0`, the word at +4 of the setting); and the one-instruction readers it calls: a simple
+//! list's item, next and end test (`006815c0`, `00726070`, `008256d0`), a form's flags (`00440d80`,
+//! `00440da0`), a reference's base form and process (`007af430`, `008d8520`), a process's level
+//! (`0045cd60`), an inventory entry's form (`0044ddc0`), a grid's side (`0084e3a0`) and the
+//! exterior world's word (`00559450`). A word the exe reads twice with nothing written between is
+//! read once. The other families' functions are typed calls; a virtual call is the typed
+//! call of the body its slot holds when that is a known typed body (a reference's actor test at
+//! 0x100, its 3D at 0x1d0), and through the slot otherwise.
+//!
+//! What stays by address: the pass itself where others call it (`00455490`) and `Script::Run`
+//! (`005ac1e0`), both in `overridable.tsv`; the cell's per-frame update of its 3D (`00551890`: it
+//! holds xNVSE's `OnCellRefsLoaded` site, so it stays out of this default-on family); the menu mode
+//! test, the inventory changes' getter (which may make them), the scratch reference's setters, the
+//! memory context's entry and exit, the list removals, the sounds, the maps' iteration and every
+//! function of the engine below.
+//!
+//! **JIP LN NVSE and the other extenders.** None of them wraps or hooks a site inside these
+//! functions (`extend.rs` holds no address in their ranges); the extenders call `00455490`,
+//! `005ac1e0` and `00565870` by address, which reaches the registrations.
+//!
+//! **Which threads.** The script pass and the passes over the cells run on main; the grid's
+//! managed-node steps run under the world manager's step (`00453550`), and a reference's script
+//! run is also reached from the AI threads' process updates: [`Threads::Both`]. The floats (the
+//! activate children's timer, the sound chance) are `f64` rounded to `f32` where the exe stores
+//! one, as the translations do; logic and integers are exact.
+
+use engine_core::ptr::Ptr;
+use engine_core::typed::{Family, FamilyId, Threads};
+use engine_core::{entry, typed_call, AbiFn, Engine};
+
+pub mod cells;
+pub mod scripts;
+
+/// This family's bit: what each `typed_call!` of it names. Id 48: the next free after the families
+/// in main (up to 47) and the open pull requests (none adds one).
+pub const FAMILY: FamilyId = FamilyId::new(48);
+
+/// `NV_TYPED=game_update`. A native conversion proved by its differential tests: on unless
+/// `NV_TYPED` says otherwise (`NV_TYPED=off` or `game_update:off`).
+pub static GAME_UPDATE: Family = Family {
+    name: "game_update",
+    id: FAMILY,
+    past_gate: true,
+    threads: Threads::Both,
+    stage2: false,
+    funcs,
+};
+
+/// The family's functions, by exe address.
+#[rustfmt::skip]
+fn funcs() -> Vec<(u32, AbiFn)> {
+    vec![
+        entry!(0x0086_f670, scripts::frame_scripts(u32)),
+        entry!(0x005a_38e0, scripts::clear_condition_caches()),
+        entry!(0x0045_5490, scripts::run_scripts_pass(u32)),
+        entry!(0x0060_d4d0, scripts::quest_run_script(u32)),
+        entry!(0x0054_c740, scripts::cell_run_scripts(u32, u8, u32) -> u8),
+        entry!(0x0056_5870, scripts::reference_run_script(u32) -> bool),
+        entry!(0x004d_2480, scripts::inventory_run_scripts(u32, u32) -> bool),
+        entry!(0x0056_a380, scripts::update_child_activates(u32) -> bool),
+        entry!(0x0097_8550, scripts::run_actor_scripts(u32)),
+        entry!(0x0045_5640, cells::run_animations(u32)),
+        entry!(0x0045_5680, cells::clear_animation_count()),
+        entry!(0x0045_5690, cells::update_ref_sounds_pass(u32)),
+        entry!(0x004b_aba0, cells::grid_animations(u32)),
+        entry!(0x004b_ac20, cells::grid_ref_sounds(u32)),
+        entry!(0x0055_3820, cells::cell_animations(u32)),
+        entry!(0x0055_38e0, cells::cell_update_ref_sounds(u32)),
+        entry!(0x0055_3b60, cells::sound_chance(u32) -> i8),
+        entry!(0x0055_3b90, cells::sound_range(u32) -> u8),
+        entry!(0x0055_3bb0, cells::sound_record_flag(u32) -> bool),
+        entry!(0x004b_a9a0, cells::grid_managed_nodes(u32, f32)),
+        entry!(0x004b_aab0, cells::grid_node_updates(u32)),
+        entry!(0x0055_2840, cells::cell_node_update(u32)),
+        entry!(0x0055_4780, cells::exterior_world_step()),
+        entry!(0x0045_c780, cells::mark_quadrants_first(u32)),
+        entry!(0x0045_c840, cells::mark_quadrants_second(u32)),
+        entry!(0x0045_c8d0, cells::mark_cell_first(u32, u32, u32, u8)),
+        entry!(0x0045_c9a0, cells::quadrant_node(u32, u32) -> u32),
+        entry!(0x0045_c9e0, cells::mark_cell_second(u32, u32, u32, u8)),
+        entry!(0x0045_0ff0, cells::cell_is_loaded(u32) -> bool),
+        entry!(0x0054_1ac0, cells::cell_lock_enter(u32)),
+        entry!(0x0054_1ae0, cells::cell_lock_leave(u32)),
+    ]
+}
+
+/// The setting `uGridsToLoad` (`011c63cc`): its value is the word at +4 (`0043d4d0`, in place).
+const GRIDS_TO_LOAD: u32 = 0x011c_63cc;
+/// `TES`'s grid (+8) and loaded interior cell (+0x34, `TES::GetInteriorCell` `005f36f0`).
+const TES_GRID: u32 = 0x08;
+const TES_INTERIOR_CELL: u32 = 0x34;
+/// A cell's load state (+0x26, 6 when loaded), its reference list (+0xac, `009604f0`) and its
+/// loaded data (+0xc4).
+const CELL_STATE: u32 = 0x26;
+const CELL_LOADED: u8 = 6;
+const CELL_REFERENCES: u32 = 0xac;
+const CELL_LOADED_DATA: u32 = 0xc4;
+/// A form's type byte (+4, `00401170`) and a reference's extra data list (+0x44, `005d43c0`).
+const FORM_TYPE: u32 = 4;
+const REFERENCE_EXTRA_LIST: u32 = 0x44;
+
+/// `uGridsToLoad`'s value, read in place each time the exe asks.
+#[inline]
+fn grids_to_load(e: &Engine) -> u32 {
+    e.mem.u32(GRIDS_TO_LOAD + 4)
+}
+
+/// A form's type byte, as the exe's `00401170` answers it.
+#[inline]
+fn form_type(e: &Engine, form: u32) -> u32 {
+    u32::from(e.mem.u8(form.wrapping_add(FORM_TYPE)))
+}
+
+/// The item a simple list's node holds (`006815c0` answers the node, the item is its first word).
+#[inline]
+fn node_item(e: &Engine, node: u32) -> u32 {
+    e.mem.u32(node)
+}
+
+/// The node after `node` (`00726070`, the word at +4).
+#[inline]
+fn node_next(e: &Engine, node: u32) -> u32 {
+    e.mem.u32(node.wrapping_add(4))
+}
+
+/// The list's end test (`008256d0`: both words of the node zero).
+#[inline]
+fn node_is_end(e: &Engine, node: u32) -> bool {
+    e.mem.u32(node.wrapping_add(4)) == 0 && e.mem.u32(node) == 0
+}
+
+/// A grid's side (`0084e3a0`, the word at +0xc).
+#[inline]
+fn grid_side(e: &Engine, grid: u32) -> u32 {
+    e.mem.u32(grid.wrapping_add(0xc))
+}
+/// The address of the grid's slot at (x, y) (`GridCellArray::Get`, the multibound family's).
+#[inline]
+fn grid_slot(e: &mut Engine, grid: u32, x: u32, y: u32) -> u32 {
+    typed_call!(
+        crate::multibound::FAMILY,
+        0x004b_a490,
+        crate::multibound::getters::grid_cell(e, Ptr::new(grid), x, y)
+    )
+}
+
+/// A reference's 3D slot (0x1d0) and `TESObjectREFR`'s body in it (`0043fcd0`, the dispatch
+/// family's).
+const SLOT_3D: u32 = 0x1d0;
+const REFERENCE_3D_BODY: u32 = 0x0043_fcd0;
+
+/// A reference's 3D: `TESObjectREFR`'s body as its typed call when the slot holds it, any other
+/// through the slot.
+#[inline]
+fn reference_3d(e: &mut Engine, reference: u32) -> u32 {
+    if crate::slot_target(e, reference, SLOT_3D) == REFERENCE_3D_BODY {
+        typed_call!(
+            crate::dispatch::FAMILY,
+            0x0043_fcd0,
+            crate::dispatch::scene::reference_3d(e, Ptr::new(reference))
+        )
+        .addr()
+    } else {
+        e.vcall(reference, SLOT_3D, &engine_core::args![]).u32()
+    }
+}

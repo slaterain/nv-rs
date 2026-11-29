@@ -1788,6 +1788,8 @@ fn scene_world(e: &mut Engine, seed: u32, flag: u32) -> Vec<u32> {
 /// source's node, the node's parent.
 const SCENE_INLINED: &[u32] = &[
     0x0040_1170,
+    // The cell's loaded test (`00450ff0`), which the translation now calls by address.
+    0x0045_0ff0,
     0x0042_ce10,
     0x0043_0830,
     0x0045_2440,

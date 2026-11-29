@@ -1196,7 +1196,7 @@ pub fn tes_object_cell_update_ref_sounds(e: &mut Engine, this: Ptr<TESObjectCELL
 fn update_reference_sound(e: &mut Engine, reference: Ptr) {
     if typed_call!(leaf::FAMILY, 0x0044_0da0, leaf::form_flag_800(e, reference))
         || e.call(REFERENCE_IS_DESTROYED, &args![reference]).bool()
-        || !fn_00553bb0(e, reference)
+        || !e.call(0x0055_3bb0, &args![reference]).bool()
     {
         return;
     }
@@ -1209,7 +1209,7 @@ fn update_reference_sound(e: &mut Engine, reference: Ptr) {
     if form.is_null() {
         return;
     }
-    let chance = fn_00553b60(e, form) as i32;
+    let chance = e.call(0x0055_3b60, &args![form]).u8() as i8 as i32;
     let divisor: f64 = e.global(SOUND_CHANCE_DIVISOR);
     let chance = (chance as f64 / divisor) as f32;
     if !e.call(SOUND_CHANCE_TEST, &args![chance]).bool() {
@@ -1219,7 +1219,7 @@ fn update_reference_sound(e: &mut Engine, reference: Ptr) {
     if e.mem.i8(name) == 0 {
         return;
     }
-    let range = fn_00553b90(e, form) as u32 * 100;
+    let range = e.call(0x0055_3b90, &args![form]).u8() as u32 * 100;
     let source: u32 = e.global(DISTANCE_SOURCE_SINGLETON);
     let distance = e
         .call(REFERENCE_DISTANCE, &args![source, reference, 0u32, 0u32])
