@@ -33,4 +33,3 @@ pub fn task_data_scalar_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     }
     this
 }
-

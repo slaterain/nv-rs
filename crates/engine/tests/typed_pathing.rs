@@ -15,7 +15,14 @@ use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
 use engine_core::typed::{MAIN_THREAD, OTHER_THREADS};
-use engine_typed::pathing::{self, avoid_node, builder_accessors, builder_nodes, builder_run, cover_request, location, los, los_grid, los_map, los_request, manager_events, manager_messages, manager_result, manager_state, max_cost, mesh_util, navmesh, navmesh_misc, navmesh_records, obstacle, obstacle_data, obstacle_listener_ctors, obstacle_listeners, obstacle_manager, obstacle_ops, pathfind, pathfind_accessors, point, pov, pov_arrays, pov_search, pov_search_misc, request, search, search_variants, smoother_arrays, smoother_pov, task_messages, triangle};
+use engine_typed::pathing::{
+    self, avoid_node, builder_accessors, builder_nodes, builder_run, cover_request, location, los,
+    los_grid, los_map, los_request, manager_events, manager_messages, manager_result,
+    manager_state, max_cost, mesh_util, navmesh, navmesh_misc, navmesh_records, obstacle,
+    obstacle_data, obstacle_listener_ctors, obstacle_listeners, obstacle_manager, obstacle_ops,
+    pathfind, pathfind_accessors, point, pov, pov_arrays, pov_search, pov_search_misc, request,
+    search, search_variants, smoother_arrays, smoother_pov, task_messages, triangle,
+};
 use std::cell::Cell;
 
 /// Where the test's virtual functions are registered: past `.text`, one per vtable slot.

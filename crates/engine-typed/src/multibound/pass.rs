@@ -602,11 +602,11 @@ fn release_queued(e: &mut Engine, held: u32) {
     e.call(OBJECT_SET_CC, &args![object, 0u32]);
     let object = pointer_at(e, held);
     let list = typed_call!(
-                pathing::FAMILY,
-                0x006a_b360,
-                pathing::point::member_b4(e, Ptr::new(object))
-            )
-            .addr();
+        pathing::FAMILY,
+        0x006a_b360,
+        pathing::point::member_b4(e, Ptr::new(object))
+    )
+    .addr();
     e.with_stack(4, |e, position| {
         let start = pointer_at(e, list);
         e.mem.set_u32(position.addr(), start);

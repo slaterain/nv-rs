@@ -2,8 +2,8 @@
 //! triangle under a point and the height on it, the grid of triangle lists, and the navmesh infos.
 
 use super::layout::{
-    link_field, vertex_field, CutterEdge, EdgeInfo, MeshEdge, NavMesh, NavMeshGrid, NavMeshInfo, NavMeshPortal,
-    NavMeshTriangle, Point2, SimpleArray,
+    link_field, vertex_field, CutterEdge, EdgeInfo, MeshEdge, NavMesh, NavMeshGrid, NavMeshInfo,
+    NavMeshPortal, NavMeshTriangle, Point2, SimpleArray,
 };
 use super::point::{abs, length_squared, subtract};
 use super::{

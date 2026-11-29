@@ -75,4 +75,3 @@ pub fn add_virtual_node_info_point_door(
 pub fn virtual_node_is_door(e: &mut Engine, this: u32) -> bool {
     e.mem.u32(this) & 4 == 4
 }
-
