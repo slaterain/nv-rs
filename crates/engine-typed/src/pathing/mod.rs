@@ -1054,6 +1054,77 @@ fn funcs() -> Vec<(u32, AbiFn)> {
             raycast::construct(Ptr<PathingSearchRayCast>) -> Ptr<PathingSearchRayCast>
         ),
 
+        entry!(0x006e_4980, cover_request::cover_location_load(Ptr<cover_request::PathingCoverLocation>, u32)),
+        entry!(0x006e_48a0, cover_request::cover_location_save(Ptr<cover_request::PathingCoverLocation>, u32)),
+        entry!(0x006e_4840, cover_request::right_vertex_farther(Ptr<cover_request::PathingCoverLocation>, u32) -> bool),
+        entry!(0x006e_4820, cover_request::cover_height_is_2(Ptr<cover_request::PathingCoverLocation>) -> bool),
+        entry!(0x006e_4740, cover_request::cover_owner_word(Ptr<cover_request::PathingCoverLocation>) -> u32),
+        entry!(0x006e_4650, cover_request::cover_owner_is(Ptr<cover_request::PathingCoverLocation>, u32) -> bool),
+        entry!(0x006e_4630, cover_request::cover_key(u32, u16, u8) -> u32),
+        entry!(0x006e_4570, cover_request::cover_location_key(Ptr<cover_request::PathingCoverLocation>) -> u32),
+        entry!(
+            0x006e_4500,
+            cover_request::cover_location_set_heights(Ptr<cover_request::PathingCoverLocation>, u16, u16, u16, u8, u8, u8)
+        ),
+        entry!(
+            0x006e_4430,
+            cover_request::cover_location_assign(Ptr<cover_request::PathingCoverLocation>, Ptr<cover_request::PathingCoverLocation>) -> Ptr<cover_request::PathingCoverLocation>
+        ),
+        entry!(0x006e_4220, cover_request::cover_copy_to(Ptr<PathingRequestCover>, Ptr)),
+        // The cover request's constructor and `CopyTo`, and the `PathingCoverLocation` assignment,
+        // height set-up, key, owner tests, right-vertex test and save/load.
+        entry!(0x006e_4080, cover_request::cover_request_new(Ptr<PathingRequestCover>) -> Ptr<PathingRequestCover>),
+        entry!(0x006a_bf30, max_cost::scrap_link_array_scalar_dtor(Ptr, u32) -> Ptr),
+        entry!(0x006a_bf00, max_cost::scrap_node_array_scalar_dtor(Ptr, u32) -> Ptr),
+        entry!(0x006a_bed0, max_cost::simple_link_array_scalar_dtor(Ptr, u32) -> Ptr),
+        entry!(0x006a_bea0, max_cost::simple_node_array_scalar_dtor(Ptr, u32) -> Ptr),
+        entry!(0x006a_bd40, max_cost::scrap_link_array_ctor(Ptr) -> Ptr),
+        entry!(0x006a_bce0, max_cost::scrap_node_array_reallocate(Ptr, u32, u32) -> u32),
+        entry!(0x006a_bcb0, max_cost::scrap_node_array_allocate(Ptr, u32) -> u32),
+        entry!(0x006a_bbb0, max_cost::scrap_node_array_ctor(Ptr) -> Ptr),
+        entry!(0x006a_b8e0, max_cost::get_node_connections(Ptr, Ptr, Ptr) -> bool),
+        entry!(
+            0x006a_b670,
+            max_cost::search_point(Ptr, Ptr, u32, Ptr, Ptr, Ptr, f32) -> Ptr
+        ),
+        // The max-cost search's constructor-time helpers and searches: the scrap node/link array
+        // constructors, allocate and reallocate, their scalar deleting destructors, `BuildNodePath`,
+        // the point search and `GetNodeConnections`.
+        entry!(
+            0x006a_b4a0,
+            max_cost::build_node_path(Ptr, u32, Ptr, u32, u32, u32) -> bool
+        ),
+        entry!(0x006b_9760, info_search::simple_array_ctor(Ptr) -> Ptr),
+        entry!(0x006b_9730, info_search::scrap_array_scalar_deleting_dtor(Ptr, u32) -> Ptr),
+        entry!(0x006b_96c0, info_search::node_ctor(Ptr) -> Ptr),
+        entry!(0x006b_9660, info_search::scrap_array_dtor_body(Ptr)),
+        entry!(0x006b_9630, info_search::simple_array_scalar_deleting_dtor(Ptr, u32) -> Ptr),
+        entry!(0x006b_9610, info_search::simple_array_dtor_body(Ptr)),
+        entry!(0x006b_9590, info_search::scrap_array_ctor(Ptr) -> Ptr),
+        entry!(0x006b_9540, info_search::queue_remove(Ptr, Ptr)),
+        entry!(0x006b_94a0, info_search::queue_insert(Ptr, Ptr)),
+        entry!(0x006b_9420, info_search::node_new(Ptr) -> u32),
+        entry!(0x006b_9400, info_search::heap_ctor(Ptr) -> Ptr),
+        entry!(0x006b_9180, info_search::search(Ptr) -> u32),
+        entry!(0x006b_9150, info_search::astar_scalar_deleting_dtor(Ptr, u32) -> Ptr),
+        entry!(0x006b_8fe0, info_search::node_for_key(Ptr, u32, f32, Ptr) -> u32),
+        entry!(0x006b_8f40, info_search::run(Ptr, u32, u32, u8) -> bool),
+        entry!(0x006b_8ec0, info_search::add_start_node(Ptr, u32, Ptr, f32) -> u32),
+        entry!(0x006b_8e40, info_search::astar_dtor_body(Ptr)),
+        entry!(0x006b_8d90, info_search::astar_ctor(Ptr) -> Ptr),
+        entry!(
+            0x006b_8c50,
+            info_search::run_from_locations(Ptr, u32, Ptr, u32, Ptr, u32, u32, u32, u32) -> bool
+        ),
+        entry!(0x006b_8490, info_search::get_node_connections(Ptr, Ptr, Ptr) -> bool),
+        entry!(0x006b_8420, info_search::info_search_dtor_body(Ptr)),
+        // ---- batch 22: batch22-searches ----
+        // The navmesh-info search (`NavMeshInfoSearch`): its destructor body and scalar deleting
+        // destructor, the `AStarSearch` base's constructor, destructor body and scalar deleting
+        // destructor, the node heap, the queue's insert and remove, the node-for-key and start-node
+        // helpers, the array constructors and destructors and their scalar deleting destructors,
+        // `Search`, its run wrapper, the set-up run and `GetNodeConnections`.
+        entry!(0x006b_83f0, info_search::info_search_scalar_deleting_dtor(Ptr, u32) -> Ptr),
         entry!(
             0x006e_6280,
             raycast::scalar_delete(Ptr<PathingSearchRayCast>, u32) -> Ptr<PathingSearchRayCast>
