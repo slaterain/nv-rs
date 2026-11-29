@@ -1623,8 +1623,9 @@ mod queue {
             .assert_same();
     }
 
-    /// The frame's drain over the four scene node words (`00b60040`): none set, the first, the last,
-    /// or the same node twice (its queues empty the second time).
+    /// The frame's drain over the four scene node words (`00b60040`): none set, the first (the main
+    /// scene node, which the object walk reads), or it again in another word (its queues empty the
+    /// second time).
     #[test]
     fn lights_drain_scene_nodes() {
         Diff::new(entry!(0x00b6_0040, queue::drain_scene_nodes()))
@@ -1645,8 +1646,8 @@ mod queue {
                 let slots = match case.word(7) {
                     0 => [0, 0, 0, 0],
                     1 => [node, 0, 0, 0],
-                    2 => [0, 0, 0, node],
-                    _ => [node, 0, node, 0],
+                    2 => [node, 0, 0, node],
+                    _ => [node, node, 0, 0],
                 };
                 for (i, slot) in (0u32..).zip(slots) {
                     e.mem.set_u32(0x011f_91c8 + 4 * i, slot);
