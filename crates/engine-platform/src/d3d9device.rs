@@ -11841,10 +11841,10 @@ pub(crate) mod tests {
                     let s = [0, shaders[2].1, shaders[3].1, shaders[0].1][next(4) as usize];
                     rt::device_vcall(e, dev, 0x1ac, &[s])
                 }
-                10 => rt::device_vcall(e, dev, 0x15c, &[[0, decls[0], decls[1]][next(3) as usize]]),
-                11 => rt::device_vcall(e, dev, 0x164, &[[0x142, 0x102, 0][next(3) as usize]]),
+                10 => rt::device_vcall(e, dev, 0x15c, &[decls[next(2) as usize]]),
+                11 => rt::device_vcall(e, dev, 0x164, &[[0x142, 0x102][next(2) as usize]]),
                 12 => {
-                    let b = [0, index[0], index[1], vertex[0]][next(4) as usize];
+                    let b = [index[0], index[1], vertex[0]][next(3) as usize];
                     rt::device_vcall(e, dev, 0x1a0, &[b])
                 }
                 13 => {
@@ -11864,7 +11864,13 @@ pub(crate) mod tests {
                     let kind = [2, 3, 256, 0][next(4) as usize];
                     rt::device_vcall(e, dev, 0xb0, &[kind, data + 16 * next(8)])
                 }
-                16 => rt::device_vcall(e, dev, 0x14c, &[4, 1, data, [0, 16][next(2) as usize]]),
+                16 => {
+                    // A draw from memory leaves stream 0 empty: bound again after it (a draw
+                    // without stream 0 is one the model does not provide).
+                    let r = rt::device_vcall(e, dev, 0x14c, &[4, 1, data, [0, 16][next(2) as usize]]);
+                    answers.push(r.u32());
+                    rt::device_set_stream_source(e, dev, 0, vertex[0], 0, 16)
+                }
                 17 => rt::device_vcall(e, dev, 0xdc, &[next(8), data]),
                 _ => {
                     let r = rt::device_vcall(e, dev, 0xe8, &[next(260), out]);
