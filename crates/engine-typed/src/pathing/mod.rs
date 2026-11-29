@@ -68,6 +68,7 @@ pub mod obstacle_listener_ctors;
 pub mod obstacle_data;
 pub mod obstacle_manager;
 pub mod obstacle_ops;
+pub mod pathfind;
 pub mod point;
 pub mod pov;
 pub mod request;
@@ -574,5 +575,8 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006c_a830, builder_run::virtual_node_has_navmesh(u32) -> bool),
         entry!(0x006c_aa20, builder_run::request_byte_0xa1(u32) -> bool),
         entry!(0x006c_d1d0, builder_run::request_byte_0xa3(u32) -> bool),
+        // The pathfind solvers' random-angle helpers.
+        entry!(0x006d_1600, pathfind::random_angle() -> f32),
+        entry!(0x006d_1620, pathfind::random_angle_on(Ptr) -> f32),
     ]
 }

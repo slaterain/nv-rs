@@ -46,6 +46,7 @@ use engine_typed::pathing::{self, location, navmesh, obstacle_manager, point, po
 use engine_typed::pathing::{self, location, navmesh, obstacle_ops, point, pov, search};
 use engine_typed::pathing::{self, builder_nodes, location, navmesh, point, pov, search};
 use engine_typed::pathing::{self, builder_run, location, navmesh, point, pov, search};
+use engine_typed::pathing::{self, location, navmesh, pathfind, point, pov, search};
 use std::cell::Cell;
 
 /// Where the test's virtual functions are registered: past `.text`, one per vtable slot.
@@ -757,6 +758,7 @@ const PLAIN: &[(u32, &[u32])] = &[
     (0x006c_99c0, &[0x006c_ef10]),
     (0x006c_9a70, &[0x006c_ef10]),
     (0x006c_9fc0, &[0x006c_a0c0, 0x006e_8f40]),
+    (0x006d_1600, &[0x006d_1620]),
 ];
 
 trait Common {
@@ -10328,4 +10330,69 @@ fn request_byte_0xa3() {
     })
     .run()
     .assert_same();
+}
+
+// ---- Pathfind random-angle helpers ----
+
+/// The random angle's data pages and doubles: the scale at `0101e5a0` (`2*pi/2^32`) and pi at
+/// `0101ff40`.
+fn random_angle_globals(e: &mut Engine) {
+    e.map(0x0101_f000, 0x1000);
+    e.mem.set_u64(
+        0x0101_e5a0,
+        (2.0 * std::f64::consts::PI / 4_294_967_296.0).to_bits(),
+    );
+    e.mem.set_u64(0x0101_ff40, std::f64::consts::PI.to_bits());
+}
+
+/// Stands in for the random generator: the object getter returns the `RNG` cell's object, the
+/// unsigned draw returns the object's first word.
+const RNG: u32 = 0x0300_2f28;
+
+fn random_stubs(e: &mut Engine) {
+    e.register(0x0047_6c00, |e, _a| {
+        log(e, 0x0047_6c00, 0);
+        ret(e.mem.u32(RNG))
+    });
+    e.register(0x0047_6be0, |e, a| {
+        log(e, 0x0047_6be0, a[0]);
+        ret(e.mem.u32(a[0]))
+    });
+}
+
+#[test]
+fn random_angle_on() {
+    Diff::new(entry!(0x006d_1620, pathfind::random_angle_on(Ptr) -> f32))
+        .common()
+        .plain(0x006d_1620)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            stand_ins(e);
+            random_angle_globals(e);
+            random_stubs(e);
+            let rng = e.mem.alloc(4);
+            e.mem.set_u32(rng, case.word(0));
+            vec![rng]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn random_angle() {
+    Diff::new(entry!(0x006d_1600, pathfind::random_angle() -> f32))
+        .common()
+        .plain(0x006d_1600)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            stand_ins(e);
+            random_angle_globals(e);
+            random_stubs(e);
+            let rng = e.mem.alloc(4);
+            e.mem.set_u32(rng, case.word(0));
+            e.mem.set_u32(RNG, rng);
+            vec![]
+        })
+        .run()
+        .assert_same();
 }
