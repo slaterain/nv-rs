@@ -37,6 +37,12 @@ pub struct Hooks {
     pub entry: fn(&mut Engine, this: u32, slot: u32, args: &[u32]) -> u32,
     /// The recording context written straight from the typed draw code's calls ([`Direct`]).
     pub direct: Direct,
+    /// The same writes checked (`NV_NATIVE_DRAW_CHECK`, [`check_on`]): each call the direct write
+    /// for its kind would take is made through the layer's taking function instead, on the same
+    /// state, and what the two did is compared (the answer, no load or fallback, the recording
+    /// context in every part with the packets written, the objects' counts); a difference is
+    /// counted and written to the log. The game goes on with what the taking function did.
+    pub check: Direct,
 }
 
 /// The recording context written straight from the device entry (DESIGN F, PR 1.2), one function
@@ -200,6 +206,26 @@ pub fn direct_for_tests(on: bool) {
 #[inline]
 pub fn direct_on() -> bool {
     !DIRECT_OFF.load(Relaxed)
+}
+
+/// Tests: the direct writes checked ([`check_for_tests`]).
+static CHECK_ON: AtomicBool = AtomicBool::new(false);
+
+/// Tests: the direct writes checked against the layer's taking functions ([`Hooks::check`]) on or
+/// off for every engine from now on (`NV_NATIVE_DRAW_CHECK=1` turns it on for a run).
+#[doc(hidden)]
+pub fn check_for_tests(on: bool) {
+    CHECK_ON.store(on, Relaxed);
+    crate::real_threads::native_look_again();
+}
+
+/// Whether the device entry checks its direct writes ([`Hooks::check`]): `NV_NATIVE_DRAW_CHECK`
+/// is `1` or `on` (read once), or a test turned it on. Looked at once a half, with the device
+/// entry's other conditions.
+pub fn check_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    CHECK_ON.load(Relaxed)
+        || *ON.get_or_init(|| parse(std::env::var("NV_NATIVE_DRAW_CHECK").ok().as_deref()))
 }
 
 /// `NV_NATIVE_DRAW`: `1` or `on` turns the sections on.

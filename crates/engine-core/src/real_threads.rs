@@ -1756,6 +1756,55 @@ pub fn kernel_lock_free_probe(e: &Engine) -> impl Fn() -> bool + Send + 'static 
     }
 }
 
+/// Tests: another OS thread that takes the device lock of `e`'s run once (waiting while another thread holds it) and
+/// gives it back; the channel answers once it has it. `None` without real threads.
+#[cfg(any(test, feature = "test-support"))]
+pub fn device_taker_for_tests(
+    e: &Engine,
+) -> Option<(std::sync::mpsc::Receiver<()>, std::thread::JoinHandle<()>)> {
+    let world = e.real.as_ref()?.world;
+    let (tx, rx) = std::sync::mpsc::channel();
+    let h = std::thread::spawn(move || {
+        world.device.lock(world);
+        let _ = tx.send(());
+        world.device.unlock();
+    });
+    Some((rx, h))
+}
+
+/// Tests: until a thread waits for the device lock of `e`'s run (false after five seconds, or without real threads).
+#[cfg(any(test, feature = "test-support"))]
+pub fn device_waited_for_tests(e: &Engine) -> bool {
+    let Some(world) = e.real.as_ref().map(|r| r.world) else {
+        return false;
+    };
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while world.device.waiters.load(Ordering::SeqCst) == 0 {
+        if std::time::Instant::now() > deadline {
+            return false;
+        }
+        std::thread::yield_now();
+    }
+    true
+}
+
+/// Tests: `f` registered at `addr` by another game thread's engine, as [`registered`] hands it over (the run's list
+/// and count of late registrations), with nothing done on `e`'s thread: `e` takes it at its next look
+/// ([`sync_registered`]). Nothing without real threads.
+#[cfg(any(test, feature = "test-support"))]
+pub fn register_on_another_thread_for_tests(e: &Engine, addr: u32, f: AbiFn) {
+    let Some(world) = e.real.as_ref().map(|r| r.world) else {
+        return;
+    };
+    std::thread::spawn(move || {
+        let mut late = guard(&world.late);
+        late.push((addr, f));
+        world.late_count.store(late.len(), Ordering::Release);
+    })
+    .join()
+    .expect("the other thread's registration");
+}
+
 /// [`without_kernel_lock_mut`] only when this thread holds the kernel lock once (a platform function the game called
 /// directly): inside a nested hold (a platform function that runs game code that calls this one) the outer function
 /// may be part way through changing platform state, so `f` then runs with the lock held, as before. For game code a
@@ -1947,7 +1996,10 @@ pub(crate) fn sync_registered(e: &mut Engine) -> bool {
     for (addr, f) in new {
         install(e, addr, f);
     }
-    native_look_again();
+    // Only a registration changes what the device entry's look found (the slots' functions).
+    if any {
+        native_look_again();
+    }
     any
 }
 
@@ -6552,8 +6604,9 @@ struct Ready {
     own: u128,
     world: Option<&'static World>,
     hooks: Option<&'static crate::native_draw::Hooks>,
-    /// Whether the layer's direct writes are on (`native_draw::direct_on`).
-    direct: bool,
+    /// The layer's direct writes when on (`native_draw::direct_on`): `native_draw::Hooks::direct`,
+    /// or its checked form when `native_draw::check_on` (`native_draw::Hooks::check`).
+    direct: Option<&'static crate::native_draw::Direct>,
     /// The typed draw code's writer when on ([`device_writer`]): [`device_typed`] takes a
     /// section's calls only then, as before.
     writer: Option<&'static DeviceWriter>,
@@ -6567,7 +6620,7 @@ impl Ready {
         own: 0,
         world: None,
         hooks: None,
-        direct: false,
+        direct: None,
         writer: None,
     };
 }
@@ -6614,7 +6667,21 @@ fn native_ready(e: &Engine, this: u32, slot: u32) -> Option<(u32, Ready)> {
         native_look_again();
         return None;
     }
-    debug_assert!(world.device.held_here(), "the half's hold (direct calls 2)");
+    // The per-call guard the look stands for (what the usual way's device entry checked at every
+    // call before the look): a change that did not look again is caught here in debug builds.
+    debug_assert!(
+        world.device.held_here()
+            && DIRECT.with(Cell::get) == 2
+            && RECORDING.with(Cell::get) == 0
+            && crate::native_draw::in_section()
+            && e.real.as_ref().is_some_and(|c| std::ptr::eq(c.world, world)),
+        "the device entry's look is stale: device lock held here {}, direct calls {}, recorder {}, \
+         in a section {}",
+        world.device.held_here(),
+        DIRECT.with(Cell::get),
+        RECORDING.with(Cell::get),
+        crate::native_draw::in_section()
+    );
     let addr = e.mem.u32(e.mem.u32(this).wrapping_add(slot));
     (addr == r.code.wrapping_add(slot)).then_some((addr, r))
 }
@@ -6668,7 +6735,13 @@ fn native_looked(e: &Engine) -> Option<Ready> {
         own,
         world: Some(world),
         hooks: Some(hooks),
-        direct: crate::native_draw::direct_on(),
+        direct: crate::native_draw::direct_on().then(|| {
+            if crate::native_draw::check_on() {
+                &hooks.check
+            } else {
+                &hooks.direct
+            }
+        }),
         writer: device_writer(),
     })
 }
@@ -6713,11 +6786,12 @@ fn native_vcall(
     if args.len() != words {
         return None;
     }
-    if r.direct
-        && crate::native_draw::DIRECT_SLOTS & crate::native_draw::slot_bit(slot) != 0
-        && crate::native_draw::direct_words(&h.direct, e, this, slot, args)
-    {
-        return Some(native_ok());
+    if let Some(d) = r.direct {
+        if crate::native_draw::DIRECT_SLOTS & crate::native_draw::slot_bit(slot) != 0
+            && crate::native_draw::direct_words(d, e, this, slot, args)
+        {
+            return Some(native_ok());
+        }
     }
     Some(native_entry_run(e, addr, |e| {
         (h.entry)(e, this, slot, args)
@@ -6753,7 +6827,7 @@ fn device_words(
         if let Some((addr, r)) = native_ready(e, this, slot) {
             if let Some(h) = r.hooks {
                 debug_assert_eq!((h.own)(slot).map(|o| o.1), Some(args.len()));
-                if r.direct && direct(e, &h.direct) {
+                if r.direct.is_some_and(|d| direct(e, d)) {
                     return native_ok();
                 }
                 return native_entry_run(e, addr, |e| (h.entry)(e, this, slot, args));
@@ -6839,7 +6913,7 @@ fn device_typed(
             if let (Some(w), Some(h)) = (r.writer, r.hooks) {
                 // The function the look found registered at the slot is the writer's.
                 debug_assert!((h.own)(slot).is_some_and(|o| crate::abi::same_fn(o.0, pick(w))));
-                if r.direct && direct(e, &h.direct) {
+                if r.direct.is_some_and(|d| direct(e, d)) {
                     return native_ok();
                 }
                 return native_entry_run(e, addr, |e| typed(e, w));

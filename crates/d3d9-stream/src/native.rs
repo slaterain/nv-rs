@@ -83,7 +83,7 @@ pub fn registers(kind: u8) -> u32 {
 }
 
 /// A bit for each of `N` things.
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 struct Bits<const W: usize>([u64; W]);
 
 impl<const W: usize> Default for Bits<W> {
@@ -131,7 +131,7 @@ impl<const W: usize> Bits<W> {
 /// The values a section's state holds: what the game set (and what the model held when the section
 /// opened or took its last hand-over), the resources by handle. A value never set (the model has none)
 /// is not known: neither side has changed it from the device's default.
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 struct Values {
     rs: [u32; 256],
     rs_known: Bits<4>,
@@ -179,7 +179,7 @@ impl Values {
 }
 
 /// Marks of what changed, by kind.
-#[derive(Clone, Default)]
+#[derive(Clone, Default, PartialEq, Eq)]
 struct Marks {
     rs: Bits<4>,
     tss: Bits<5>,
@@ -1039,6 +1039,90 @@ impl Recorder {
         self.stream0_emptied = false;
         self.drawn_from_memory = false;
     }
+
+    // ---- A copy to compare (the game side's check of its direct writes) ------------------------
+
+    /// How many words of packets the context holds now (not yet handed over): where the packets a
+    /// call writes from here begin ([`Recorder::same_as`]).
+    pub fn packet_words(&self) -> usize {
+        self.arena.len()
+    }
+
+    /// This context made `other`'s, all but its packets (none here): a copy to make one call on
+    /// beside `other` and compare after ([`Recorder::same_as`]; the game side's
+    /// `NV_NATIVE_DRAW_CHECK`). Reuses this context's storage.
+    pub fn copy_state_from(&mut self, other: &Recorder) {
+        let Recorder {
+            cur,
+            sent,
+            to_draw,
+            to_model,
+            regs,
+            regs_to_model,
+            regs_known,
+            skip_repeats,
+            repeats,
+            transforms,
+            stream0_emptied,
+            drawn_from_memory,
+            arena: _,
+            draws,
+            words,
+        } = other;
+        self.cur.clone_from(cur);
+        self.sent.clone_from(sent);
+        self.to_draw.clone_from(to_draw);
+        self.to_model.clone_from(to_model);
+        *self.regs = **regs;
+        self.regs_to_model.clone_from(regs_to_model);
+        self.regs_known.clone_from(regs_known);
+        self.skip_repeats = *skip_repeats;
+        self.repeats = *repeats;
+        self.transforms.clone_from(transforms);
+        self.stream0_emptied = *stream0_emptied;
+        self.drawn_from_memory = *drawn_from_memory;
+        self.arena.clear();
+        self.draws = *draws;
+        self.words = *words;
+    }
+
+    /// Whether this context, made from `other` by [`Recorder::copy_state_from`] when `other` held
+    /// `from` words of packets, holds what `other` holds now: the same state in every part, and as
+    /// its packets the ones `other` wrote after its first `from` words.
+    pub fn same_as(&self, other: &Recorder, from: usize) -> bool {
+        let Recorder {
+            cur,
+            sent,
+            to_draw,
+            to_model,
+            regs,
+            regs_to_model,
+            regs_known,
+            skip_repeats,
+            repeats,
+            transforms,
+            stream0_emptied,
+            drawn_from_memory,
+            arena,
+            draws,
+            words,
+        } = self;
+        *cur == other.cur
+            && *sent == other.sent
+            && *to_draw == other.to_draw
+            && *to_model == other.to_model
+            && **regs == *other.regs
+            && *regs_to_model == other.regs_to_model
+            && *regs_known == other.regs_known
+            && *skip_repeats == other.skip_repeats
+            && *repeats == other.repeats
+            && *transforms == other.transforms
+            && *stream0_emptied == other.stream0_emptied
+            && *drawn_from_memory == other.drawn_from_memory
+            && other.arena.get(from..) == Some(&arena[..])
+            && *draws == other.draws
+            && *words == other.words
+    }
 }
 
 /// The object a command destroys or makes (at a handle another object may have had): what
@@ -1504,4 +1588,46 @@ fn words_as_bytes(words: &[u32]) -> &[u8] {
     // SAFETY: `words` is `4 * len` initialised bytes; a byte view has no alignment or validity
     // requirement of its own.
     unsafe { std::slice::from_raw_parts(words.as_ptr().cast(), 4 * words.len()) }
+}
+
+#[cfg(test)]
+mod copy_tests {
+    use super::Recorder;
+
+    /// A copy made beside a context and given the same calls holds what the context holds, with
+    /// the packets those calls wrote; one call more or different on either side, and it does not.
+    #[test]
+    fn a_copy_given_the_same_calls_is_the_same() {
+        let mut a = Recorder::new();
+        a.load_render_state(7, Some(1));
+        a.set_render_state(7, 2);
+        a.set_texture(0, 0x40);
+        a.draw(4, 0, 1);
+        let mut b = Recorder::new();
+        b.set_render_state(9, 9);
+        b.copy_state_from(&a);
+        let from = a.packet_words();
+        assert!(from > 0 && b.same_as(&a, from));
+        for r in [&mut a, &mut b] {
+            r.set_render_state(7, 3);
+            r.set_constants(0, 4, 1, &[1; 16]);
+            r.draw(4, 0, 2);
+        }
+        assert!(b.same_as(&a, from), "the same calls");
+        assert!(
+            !b.same_as(&a, from - 1),
+            "the packets compared from where the copy began"
+        );
+        b.set_render_state(7, 4);
+        assert!(!b.same_as(&a, from), "a state more");
+        b.copy_state_from(&a);
+        let from = a.packet_words();
+        a.set_render_state(8, 1);
+        b.set_render_state(8, 2);
+        assert!(!b.same_as(&a, from), "a different value");
+        b.copy_state_from(&a);
+        let from = a.packet_words();
+        a.draw(4, 0, 1);
+        assert!(!b.same_as(&a, from), "a draw only on one side");
+    }
 }
