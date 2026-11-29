@@ -86,6 +86,7 @@ const LIP_SYNCH_ANIM_BODY: u32 = 0x008d_8920;
 const LIP_SYNCH_START_BODY: u32 = 0x008d_8940;
 const SET_LIP_SYNCH_START_BODY: u32 = 0x0087_d7d0;
 const IS_RUNNING_RUN_ONCE: u32 = 0x008d_8310;
+const MOVE_MODE: u32 = 0x009d_db70;
 /// The process's creature lip-sync animation (+0x1a0) and its start time (+0x1a4).
 const LIP_SYNCH_ANIM: u32 = 0x1a0;
 const LIP_SYNCH_START: u32 = 0x1a4;
@@ -382,10 +383,14 @@ pub fn package_that_is_running(e: &mut Engine, this: Ptr) -> u32 {
 }
 
 // Typed from 008846e0
-/// The actor mover's flags (its slot 0x20), 0 without a mover (+0x190).
+/// The actor mover's flags (its slot 0x20: `ActorMover`'s [`move_mode`] as a typed call when it
+/// holds it), 0 without a mover (+0x190).
 pub fn mover_flags(e: &mut Engine, this: Ptr) -> u32 {
     match e.mem.u32(this.addr().wrapping_add(MOVER)) {
         0 => 0,
+        mover if slot_target(e, mover, 0x20) == MOVE_MODE => {
+            typed_call!(FAMILY, 0x009d_db70, move_mode(e, Ptr::new(mover)))
+        }
         mover => e.vcall(mover, 0x20, &[]).u32(),
     }
 }

@@ -304,7 +304,7 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
             let m = object(e, 0x80);
             answer(e, m, 0x20, r.pick(&[0, 0x800, 0x200, 0x0a00]));
             e.mem.set_u8(m + 0x70, r.pick(&[0, 1]) as u8);
-            e.mem.set_u32(m + 0x3c, r.pick(&[1, 2, 3]));
+            e.mem.set_u32(m + 0x3c, r.pick(&[0x800, 0x200, 3]));
             m
         }
     };
@@ -444,6 +444,10 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
             if r.pick(&[0, 1]) == 1 {
                 real(e, o, s, target);
             }
+        }
+        // The mover's slot 0x20: `ActorMover::GetMoveMode`.
+        if mover != 0 && r.pick(&[0, 1]) == 1 {
+            real(e, mover, 0x20, 0x009d_db70);
         }
     }
     World {
