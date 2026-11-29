@@ -878,7 +878,7 @@ pub(super) fn set_process_flag(
 }
 
 /// The process's slot 0x24 (`CheckforNewPackage`).
-fn check_for_new_package(e: &mut Engine, process: u32, actor: u32, force: u8) -> bool {
+pub(super) fn check_for_new_package(e: &mut Engine, process: u32, actor: u32, force: u8) -> bool {
     if slot_target(e, process, 0x24) == 0x0092_cfd0 {
         typed_call!(
             FAMILY,

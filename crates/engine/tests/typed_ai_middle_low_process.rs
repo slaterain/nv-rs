@@ -417,6 +417,7 @@ impl World {
                 e.mem.set_u32(block, n + 1);
                 e.mem.set_u32(block + 0x24, a.first().copied().unwrap_or(0));
                 e.mem.set_u32(block + 0x28, a.get(1).copied().unwrap_or(0));
+                e.mem.set_u32(block + 0x2c, a.get(3).copied().unwrap_or(0));
                 let answer = e.mem.u32(block + 4 + 4 * (n % 8));
                 let next = e.mem.u32(block + 4 + 4 * ((n + 1) % 8));
                 let (bytes, moves) = match kind {
@@ -1018,8 +1019,8 @@ fn the_seeds_reach_every_branch() {
         |e, _, _| {
             vec![
                 calls(e, ADJUST) == 0,
-                calls(e, ADJUST) > 0 && e.mem.u32(block(double(ADJUST)) + 0x28) <= 0xff,
-                calls(e, 0x0066_eea0) > 0,
+                calls(e, ADJUST) > 0 && e.mem.u32(block(double(ADJUST)) + 0x2c) == 0,
+                calls(e, ADJUST) > 0 && e.mem.u32(block(double(ADJUST)) + 0x2c) == 1,
             ]
         },
     );

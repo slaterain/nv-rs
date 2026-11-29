@@ -1001,7 +1001,7 @@ pub fn package_update_task_data_handle_count_message(
 ) {
     e.set(this, PackageUpdateTaskData::iPackageUpdated, 0);
     e.set(this, PackageUpdateTaskData::iActorsProcessed, 0);
-    fn_008c8bd0(e);
+    e.call(0x008c_8bd0, &[]);
     let player = player_character(e);
     fn_008c8bb0(e, player, 0);
     e.call(
@@ -1078,7 +1078,7 @@ pub fn package_update_task_data_handle_mob_message(
             n.wrapping_add(1),
         );
         let process = typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, actor));
-        fn_008c8fd0(e, Ptr::new(process), 1);
+        e.call(0x008c_8fd0, &args![process, 1u32]);
     } else {
         e.vcall(mob.addr(), 0x25c, &args![0.0f32]);
         let n = e.get(this, PackageUpdateTaskData::iPackageUpdated);

@@ -571,7 +571,7 @@ pub fn fn_0096cb50(e: &mut Engine, this: Ptr<ProcessLists>) {
                 }
             }
             if !handled && ragdoll_ok {
-                fn_0096cc80(e, ragdoll, 1);
+                e.call(0x0096_cc80, &args![ragdoll, 1u32]);
             }
         }
         index = index.wrapping_add(1);
@@ -1028,9 +1028,10 @@ fn update_process_lists_body(e: &mut Engine, this: Ptr<ProcessLists>) {
     }
 
     let dt = frame_time(e);
-    let clock = processlists_get_system_time_clock(e, this);
-    processlists_set_system_time_clock(e, this, (clock as f64 + dt as f64) as f32);
-    let frame_rate = float_to_int(e, 1.0 / dt as f64);
+    let clock = e.call(0x0096_d490, &args![this]).f32();
+    e.call(0x0096_d4b0, &args![this, (clock as f64 + dt as f64) as f32]);
+    // `FLD1`, `FDIVRP` at the main thread's precision (24 bits): a float division, then `_ftol2`.
+    let frame_rate = float_to_int(e, f64::from(1.0 / dt));
     let mut run = true;
     let tail = array_tail(e, mob_process_array(this), 0);
     e.set(this, ProcessLists::iNumberHighActors, tail);
@@ -1055,7 +1056,8 @@ fn update_process_lists_body(e: &mut Engine, this: Ptr<ProcessLists>) {
             e.set(
                 this,
                 ProcessLists::fSecondsPassedNoProcess,
-                ((1.0 - dt as f64) / two + passed as f64) as f32,
+                // Each operation rounded to a float (the main thread's precision).
+                (1.0 - dt) / two as f32 + passed,
             );
             run = false;
         } else {
@@ -1274,7 +1276,7 @@ pub fn fn_0096e150(e: &mut Engine, this: Ptr<ProcessLists>, list: u32, flag: u8)
             continue;
         }
         if flag == 0 {
-            processlists_add_actor_to_temp_change_list(e, this, found);
+            e.call(0x0096_e870, &args![this, found]);
             continue;
         }
         if typed_call!(leaf::FAMILY, 0x0044_0d80, leaf::form_flag_20(e, found))
@@ -6025,12 +6027,12 @@ pub fn processlists_rebuild_actors_close_to_player(e: &mut Engine, this: Ptr<Pro
             let distance = e.call(0x0057_23b0, &args![actor, player, 0u32, 0u32]).f32();
             let address = e.call(SETTING_FLOAT_VALUE, &args![0x011c_cf94u32]).u32();
             if distance < e.mem.f32(address) {
-                processlists_insert_actor_close_to_player(e, Ptr::new(PROCESS_LISTS), actor);
+                e.call(0x0096_e3c0, &args![PROCESS_LISTS, actor]);
             }
         }
         index = index.wrapping_add(1);
     }
-    processlists_sort_actors_close_to_player(e, Ptr::new(PROCESS_LISTS));
+    e.call(0x0096_e570, &args![PROCESS_LISTS]);
 }
 
 // Translated from 00977770 (decompiled, FalloutNV.exe 1.4.0.525)

@@ -485,6 +485,7 @@ const BY_ADDRESS_6: &[u32] = &[
     0x0067_0f90,
     0x0067_0ef0,
     0x0067_0f10,
+    0x004c_8f30,
 ];
 /// The slots the sixth part's functions call that the worlds had none of, stand-ins unless the
 /// seed gives the exe's body.
@@ -496,6 +497,8 @@ const REAL_SLOTS_6: &[(u32, u32)] = &[
     (0x7b4, 0x0090_9430),
     (0x7c8, 0x0090_d620),
     (0x7f8, 0x0091_2db0),
+    (0x350, 0x008d_05e0),
+    (0x1c0, 0x008d_8080),
 ];
 /// The callees the sixth part's translations call and its typed code does in place.
 const IN_PLACE_6: &[u32] = &[
@@ -507,6 +510,9 @@ const IN_PLACE_6: &[u32] = &[
     0x0056_8680, // the furniture test
     0x008d_0540, // the slot 0x34c's body (0x101)
     0x0055_9450, // the item's extra list
+    0x008d_05e0, // the slot 0x350's empty body
+    0x008d_8080, // the slot 0x1c0's body (the process flag 0x80)
+    0x008d_7e00,
 ];
 /// The blocks the allocation gives, the list the list constructor gives (and an empty one) with
 /// its second node, the followers extra and its list, an inventory item, the inventory changes
@@ -525,6 +531,13 @@ const CHANGES_6: u32 = BUFFER + 0xb300;
 const CHANGES_LIST_6: u32 = BUFFER + 0xb340;
 const CHANGE_6: u32 = BUFFER + 0xb380;
 const POINT_6: u32 = BUFFER + 0xb400;
+/// The acquire object the activate's byte 8 branch gets ([`World::seed_activate_byte_8`]) and the
+/// inventory item's extra list and its first word ([`World::seed_acquire_inventory`]).
+const ACQUIRE_6: u32 = BUFFER + 0xb480;
+const ITEM_EXTRA_6: u32 = BUFFER + 0xb4c0;
+const ITEM_EXTRA_WORD_6: u32 = 0x0e0e_0e0e;
+/// The missed package's target ([`World::seed_missed_placement`]): kind 0, a reference at +4.
+const MISSED_TARGET_6: u32 = BUFFER + 0xb500;
 /// The sixth part's globals: the guard's radius factor (`double` 0.5) and least radius (15.0),
 /// the patrol's walk limit (64.0), the door path's limit (4096.0), the activate wait (300.0), the
 /// door search radius, `FLT_MAX` as a float, the data handler and the acquire radius setting.
@@ -1646,6 +1659,99 @@ impl World {
         e.mem.set_u32(vt + ANSWERS + 0x20c, package);
         e.mem.set_u8(package + 0x20, 0xe);
         e.mem.set_u32(vt + 0x270, 0x00ac_bb70);
+    }
+
+    /// The acquire callback's inventory records, made for about half of the seeds (from the sixth
+    /// stream): no acquire settings on either process (anything is wanted, type 0 is searched),
+    /// every reference in the same space, a container for the first and third records with its
+    /// changes and a count, and the inventory item with an extra list.
+    fn seed_acquire_inventory(&mut self, e: &mut Engine) {
+        if !self.flag6() {
+            return;
+        }
+        for o in [self.objects[0], self.objects[5]] {
+            e.mem.set_u32(o + 0x84, 0);
+            e.mem.set_u32(o + 0x8c, 0);
+        }
+        let form = self.resolve(FORM);
+        self.set_answers_6(e, 0x0057_5ca0, &[form]);
+        self.set_answers_6(e, 0x0055_d310, &[1, 0, 1]);
+        self.set_answers_6(e, 0x004b_f220, &[CHANGES_6]);
+        self.set_answers_6(e, 0x004c_8f30, &[4, 0, 7]);
+        e.mem.set_u32(ITEM_5, ITEM_EXTRA_6);
+        e.mem.set_u32(ITEM_EXTRA_6, ITEM_EXTRA_WORD_6);
+    }
+
+    /// The acquire callback's levelled base: both processes in acquire state 0 wanting an object
+    /// ([`RECORD`]) and no type, so an actor reference whose base is another form asks for its
+    /// levelled base. No picks: the sixth stream stays as it was.
+    fn seed_acquire_levelled(&mut self, e: &mut Engine) {
+        let record = self.resolve(RECORD);
+        for o in [self.objects[0], self.objects[5]] {
+            e.mem.set_u32(o + 0x28, 0);
+            e.mem.set_u32(o + 0x84, record);
+            e.mem.set_u32(o + 0x8c, 0);
+        }
+    }
+
+    /// The missed packages' placements: the list the list constructor gives holds [`PACKAGE`]
+    /// alone, of procedure 0 or 1 (from the sixth stream), its conditions true and its target the
+    /// reference [`FORM`] (no flag 0x20 or 0x800, no actor, never the player, in a cell); neither
+    /// package skips as the current one (no flags, no script package).
+    fn seed_missed_placement(&mut self, e: &mut Engine) {
+        self.set_answers_6(e, 0x0040_1000, &[BLOCK_6]);
+        self.set_answers_6(e, 0x0096_a2d0, &[LIST_6]);
+        self.set_answers_6(e, 0x0067_4dd0, &[0]);
+        self.set_answers_6(e, 0x0068_0c30, &[1]);
+        let package = self.resolve(PACKAGE);
+        e.mem.set_u32(LIST_6, package);
+        e.mem.set_u32(LIST_6 + 4, 0);
+        for o in [package, self.resolve(PACKAGE_B)] {
+            e.mem.set_u32(o + 0x1c, 0);
+        }
+        let procedure = u8::from(self.flag6());
+        e.mem.set_u8(package + 0x20, procedure);
+        e.mem.set_u32(package + 0x30, MISSED_TARGET_6);
+        let reference = self.resolve(FORM);
+        e.mem.set_u8(MISSED_TARGET_6, 0);
+        e.mem.set_u32(MISSED_TARGET_6 + 4, reference);
+        e.mem.set_u32(reference + 8, 0);
+        let cell = self.resolve(LOCATION);
+        e.mem.set_u32(reference + 0x40, cell);
+        let vt = e.mem.u32(reference);
+        e.mem.set_u32(vt + ANSWERS + 0x100, 0);
+    }
+
+    /// The activate's byte 8 branch, made for about half of the seeds (from the sixth stream): the
+    /// process's acquire object is [`ACQUIRE_6`], whose reference (the actor) is kept (alive, slot
+    /// 0x218 true), with its byte 8 set and byte 9 clear; its word at +0x3c marks the seed.
+    fn seed_activate_byte_8(&mut self, e: &mut Engine) {
+        if !self.flag6() {
+            return;
+        }
+        let actor = self.objects[1];
+        let vt = e.mem.u32(actor);
+        e.mem.set_u32(vt + ANSWERS + 0x22c, 0);
+        e.mem.set_u32(vt + ANSWERS + 0x218, 1);
+        e.mem.set_u32(ACQUIRE_6, actor);
+        e.mem.set_u32(ACQUIRE_6 + 4, 2);
+        e.mem.set_u8(ACQUIRE_6 + 8, 1);
+        e.mem.set_u8(ACQUIRE_6 + 9, 0);
+        e.mem.set_u32(ACQUIRE_6 + 0xc, 1);
+        e.mem.set_u32(ACQUIRE_6 + 0x3c, 1);
+        e.mem.set_u32(self.objects[0] + 0x64, ACQUIRE_6);
+    }
+
+    /// Sets the answers of the sixth part's double at `addr` (cycled over its eight).
+    fn set_answers_6(&mut self, e: &mut Engine, addr: u32, answers: &[u32]) {
+        let k = DOUBLES_6
+            .iter()
+            .position(|(a, _)| *a == addr)
+            .expect("a sixth part's double");
+        for i in 0..8 {
+            e.mem
+                .set_u32(block_6(k) + 4 + 4 * i as u32, answers[i % answers.len()]);
+        }
     }
 
     /// The escort follow's package save through the exe's body, made for about half of the seeds
@@ -3961,11 +4067,13 @@ fn escort_activate_acquire_and_missed_packages() {
     ))
     // `WIDE`: the combat branch needs a reached actor target, a living acquire object and its byte 9
     // at once.
-    .in_world_6(&WIDE, |w| {
-        let mut words = process_actor_6(w);
-        let acquire = w.pick6(&[0, 1, 1, 0x100]);
-        words.push(acquire);
-        words
+    .in_world_6(&WIDE, activate_words)
+    .setup(|e, case| {
+        let mut w = World::new(e, case.word(0));
+        w.seed_part_5(e);
+        w.seed_part_6(e);
+        w.seed_activate_byte_8(e);
+        activate_words(&mut w)
     })
     .run()
     .assert_same();
@@ -3974,22 +4082,51 @@ fn escort_activate_acquire_and_missed_packages() {
         low_process::acquire_callback(u32, u32) -> bool
     ))
     // `WIDE`: an inventory record needs a searched reference, its changes or items and the same space.
-    .in_world_6(&WIDE, |w| {
-        let reference = w.one_of6(&[0, TARGET, ACTOR, FORM, FORM]);
-        let actor = w.one_of6(&[0, ACTOR, ACTOR, TARGET]);
-        vec![reference, actor]
+    .in_world_6(&WIDE, callback_words)
+    .setup(|e, case| {
+        let mut w = World::new(e, case.word(0));
+        w.seed_part_5(e);
+        w.seed_part_6(e);
+        w.seed_acquire_inventory(e);
+        callback_words(&mut w)
     })
     .run()
     .assert_same();
+    // `MOST`, as its reach row: the levelled base asked.
+    Diff::new(entry!(
+        0x0090_dd80,
+        low_process::acquire_callback(u32, u32) -> bool
+    ))
+    .in_world_6(&MOST, callback_words)
+    .setup(|e, case| {
+        let mut w = World::new(e, case.word(0));
+        w.seed_part_5(e);
+        w.seed_part_6(e);
+        w.seed_acquire_levelled(e);
+        callback_words(&mut w)
+    })
+    .run()
+    .assert_same();
+    // `WIDE`, as its reach rows: the guard's body in slot 0x7f4 with a true procedure 0xe package.
     Diff::new(entry!(
         0x0090_c3e0,
         low_process::update_missed_packages(Ptr, Ptr, u8)
     ))
-    .in_world_6(&MOST, |w| {
-        let mut words = process_actor_6(w);
-        let flag = w.pick6(&[0, 1, 0x100]);
-        words.push(flag);
-        words
+    .in_world_6(&WIDE, missed_words)
+    .run()
+    .assert_same();
+    // `MOST`, as its reach rows: one missed package of procedure 0 or 1 placed at its target.
+    Diff::new(entry!(
+        0x0090_c3e0,
+        low_process::update_missed_packages(Ptr, Ptr, u8)
+    ))
+    .in_world_6(&MOST, missed_words)
+    .setup(|e, case| {
+        let mut w = World::new(e, case.word(0));
+        w.seed_part_5(e);
+        w.seed_part_6(e);
+        w.seed_missed_placement(e);
+        missed_words(&mut w)
     })
     .run()
     .assert_same();
@@ -4009,6 +4146,43 @@ fn acquire_and_guard_reach_the_sixth_part() {
         .assert_same();
 }
 
+/// The activate's words: the process, an actor (or none) and the acquire flag.
+fn activate_words(w: &mut World) -> Vec<u32> {
+    let mut words = process_actor_6(w);
+    let acquire = w.pick6(&[0, 1, 1, 0x100]);
+    words.push(acquire);
+    words
+}
+
+/// The missed packages' words: the process, an actor (or none) and the flag.
+fn missed_words(w: &mut World) -> Vec<u32> {
+    let mut words = process_actor_6(w);
+    let flag = w.pick6(&[0, 1, 0x100]);
+    words.push(flag);
+    words
+}
+
+/// The acquire callback's words: a reference and an actor.
+fn callback_words(w: &mut World) -> Vec<u32> {
+    let reference = w.one_of6(&[0, TARGET, ACTOR, FORM, FORM]);
+    let actor = w.one_of6(&[0, ACTOR, ACTOR, TARGET]);
+    vec![reference, actor]
+}
+
+/// The first word of the last call of the sixth part's double at `addr`.
+fn last_first_6(e: &Engine, addr: u32) -> u32 {
+    let k = DOUBLES_6
+        .iter()
+        .position(|(a, _)| *a == addr)
+        .expect("a sixth part's double");
+    e.mem.u32(block_6(k) + 0x24)
+}
+
+/// Whether the stand-in slot `slot` of `object` answers true (the world's answers).
+fn answers_true(e: &Engine, object: u32, slot: u32) -> bool {
+    object != 0 && e.mem.u32(e.mem.u32(object) + ANSWERS + slot) & 0xff != 0
+}
+
 /// [`reaches`] in the sixth part's world. `seen` is the answer, then the call's words.
 fn reaches_6(
     addr: u32,
@@ -4017,12 +4191,25 @@ fn reaches_6(
     branches: &[&str],
     check: fn(&Engine, &[u32]) -> Vec<bool>,
 ) {
+    reaches_6_in(addr, seeds, |_, _| {}, words, branches, check);
+}
+
+/// [`reaches_6`] with `seed` made over the sixth part's world, as the function's Diff makes it.
+fn reaches_6_in(
+    addr: u32,
+    seeds: &[u32],
+    seed: fn(&mut World, &mut Engine),
+    words: fn(&mut World) -> Vec<u32>,
+    branches: &[&str],
+    check: fn(&Engine, &[u32]) -> Vec<bool>,
+) {
     let mut taken = vec![0u32; branches.len()];
-    for &seed in seeds {
+    for &one in seeds {
         let mut e = Engine::new_untyped_for_test();
-        let mut w = World::new(&mut e, seed);
+        let mut w = World::new(&mut e, one);
         w.seed_part_5(&mut e);
         w.seed_part_6(&mut e);
+        seed(&mut w, &mut e);
         let args = words(&mut w);
         let answer = e.call(addr, &args).eax;
         let mut seen = vec![answer];
@@ -4169,24 +4356,25 @@ fn the_sixth_part_reaches_every_branch() {
             ]
         },
     );
-    reaches_6(
+    reaches_6_in(
         0x0090_d620,
         &WIDE,
-        |w| {
-            let mut words = process_actor_6(w);
-            let acquire = w.pick6(&[0, 1, 1, 0x100]);
-            words.push(acquire);
-            words
-        },
+        World::seed_activate_byte_8,
+        activate_words,
         &[
             "paths to the target",
             "activated for the acquire",
             "activated without it",
             "combat for the acquire object",
             "a script run",
+            "activated for byte 8",
         ],
         |e, seen| {
             let activated = calls_6(e, 0x0057_3170) > 0;
+            // The byte 8 object kept alive, and an actor target: neither the non-actor nor the
+            // dead object's activation can have run.
+            let byte_8 = e.mem.u32(ACQUIRE_6 + 0x3c) == 1
+                && answers_true(e, last_first_6(e, 0x0057_3170), 0x100);
             vec![
                 calls(e, 0x008b_36f0) > 0,
                 activated && seen[3] & 0xff != 0,
@@ -4194,47 +4382,54 @@ fn the_sixth_part_reaches_every_branch() {
                 // The slot itself, or the exe's body in it (the actor's slot 0x424).
                 (slot_calls(e, 0x33c) > 0 || slot_calls(e, 0x424) > 0) && seen[3] & 0xff != 0,
                 calls_6(e, 0x0056_5870) > 0,
+                activated && seen[3] & 0xff != 0 && byte_8,
             ]
         },
     );
-    reaches_6(
+    reaches_6_in(
         0x0090_dd80,
         &WIDE,
-        |w| {
-            let reference = w.one_of6(&[0, TARGET, ACTOR, FORM, FORM]);
-            let actor = w.one_of6(&[0, ACTOR, ACTOR, TARGET]);
-            vec![reference, actor]
-        },
+        World::seed_acquire_inventory,
+        callback_words,
         &[
             "a record",
             "the faction asked",
-            "the levelled base asked",
             "the book test",
             "the value asked",
             "a change walked",
             "an inventory record",
+            "a record counted from the changes",
+            "an item record with its extra list",
         ],
         |e, _| {
+            let entry = last_answer_6(e, 0x0040_1000);
             vec![
                 calls_6(e, 0x0040_1000) > 0,
                 calls_6(e, 0x008b_8e90) > 0,
-                calls_6(e, 0x0042_16f0) > 0,
                 calls_6(e, 0x0073_b460) > 0,
                 calls_6(e, 0x0056_8ad0) > 0,
                 calls_6(e, 0x004d_0650) > 0,
                 calls_6(e, 0x0055_d310) > 0,
+                calls_6(e, 0x004c_8f30) > 0,
+                calls_5(e, 0x0057_54a0) > 0
+                    && entry != 0
+                    && e.mem.u32(entry + 0x18) == 1
+                    && e.mem.u32(entry + 0x14) == ITEM_EXTRA_WORD_6,
             ]
         },
+    );
+    reaches_6_in(
+        0x0090_dd80,
+        &MOST,
+        World::seed_acquire_levelled,
+        callback_words,
+        &["the levelled base asked"],
+        |e, _| vec![calls_6(e, 0x0042_16f0) > 0],
     );
     reaches_6(
         0x0090_c3e0,
         &MOST,
-        |w| {
-            let mut words = process_actor_6(w);
-            let flag = w.pick6(&[0, 1, 0x100]);
-            words.push(flag);
-            words
-        },
+        missed_words,
         &[
             "skipped",
             "a package played",
@@ -4243,17 +4438,40 @@ fn the_sixth_part_reaches_every_branch() {
             "activated",
             "once a day",
             "doors",
-            "moved, the angle set",
         ],
         |e, _| {
             vec![
                 calls_6(e, 0x0088_1470) == 0,
                 calls_6(e, 0x008a_6a40) > 0,
-                calls_6(e, 0x0057_5830) > 0 && slot_calls(e, 0x1f4) > 0,
+                // GetWorldSpace of the reference: only the target placements ask it.
+                calls(e, 0x0057_5d70) > 0 && calls_6(e, 0x0057_5830) > 0,
                 calls(e, 0x0067_5de0) > 0,
                 calls_6(e, 0x0057_3170) > 0,
                 slot_calls(e, 0x28c) > 0,
                 calls_6(e, 0x0046_f280) > 0,
+            ]
+        },
+    );
+    // The placements the missed package's procedure picks, as its `MOST` Diff seeds them.
+    reaches_6_in(
+        0x0090_c3e0,
+        &MOST,
+        World::seed_missed_placement,
+        missed_words,
+        &["procedure 1 placed at its target", "moved, the angle set"],
+        |e, _| {
+            vec![
+                // The last placement's reference is no actor and not flagged, so procedure 0
+                // would have activated it, and no guard ran: procedure 1's placement.
+                {
+                    let reference = last_first(e, 0x0057_5d70);
+                    calls(e, 0x0057_5d70) > 0
+                        && calls_6(e, 0x0057_3170) == 0
+                        && slot_calls(e, 0x7f4) == 0
+                        && calls(e, 0x0067_59e0) == 0
+                        && !answers_true(e, reference, 0x100)
+                        && e.mem.u32(reference + 8) & 0x820 == 0
+                },
                 calls_6(e, 0x0057_5770) > 0 && calls(e, 0x0057_3800) > 0,
             ]
         },
@@ -4263,6 +4481,41 @@ fn the_sixth_part_reaches_every_branch() {
 /// The processes' slots holding the exe's bodies take their direct branches, on the translations.
 #[test]
 fn the_sixth_part_reaches_the_exe_bodies() {
+    // The empty body in slot 0x350: the step got past its reference test (the package's flag
+    // 0x2000 asked) and called no stand-in.
+    reaches_6(
+        0x0091_25b0,
+        &MOST,
+        |w| {
+            let mut words = process_actor_6(w);
+            let time = w.pick6(&[0x4140_0000, 0x3f80_0000, 0x7f80_0001]);
+            words.extend([w.objects[7], time]);
+            words
+        },
+        &["slot 0x350's body"],
+        |e, seen| {
+            vec![
+                holds(e, seen[1], 0x350, 0x008d_05e0)
+                    && calls_6(e, 0x0067_a480) > 0
+                    && slot_calls(e, 0x350) == 0,
+            ]
+        },
+    );
+    // `SetLockedLocation` in slot 0x1c0: the missed packages were asked for (so the last call on
+    // the actor's process is made) and no stand-in was called.
+    reaches_6(
+        0x0090_c3e0,
+        &WIDE,
+        missed_words,
+        &["slot 0x1c0's body"],
+        |e, seen| {
+            vec![
+                holds(e, seen[1], 0x1c0, 0x008d_8080)
+                    && calls_6(e, 0x0088_1470) > 0
+                    && slot_calls(e, 0x1c0) == 0,
+            ]
+        },
+    );
     reaches_6(
         0x0091_25b0,
         &MOST,

@@ -216,11 +216,13 @@ pub fn fn_008d5bc0(e: &mut Engine) {
         {
             let speaker = e.get(entry, FollowerBarkEntry::m_pSpeaker).addr();
             let mut said = false;
-            if fn_008d5e30(e, entry) && e.call(SPEAKER_FLAG, &args![speaker]).bool() {
+            if e.call(0x008d_5e30, &args![entry]).bool()
+                && e.call(SPEAKER_FLAG, &args![speaker]).bool()
+            {
                 let speaker = e.get(entry, FollowerBarkEntry::m_pSpeaker).addr();
                 let kind = e.get(entry, FollowerBarkEntry::m_eBarkType);
-                fn_008d6000(e, entry, speaker, kind);
-                fn_008d6050(e, entry);
+                e.call(0x008d_6000, &args![entry, speaker, kind]);
+                e.call(0x008d_6050, &args![entry]);
                 said = true;
             }
             if !said {

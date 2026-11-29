@@ -12,7 +12,7 @@ use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
 use engine_typed::ai::AI;
-use engine_typed::process::{self, array, forget, levels};
+use engine_typed::process::{self, array, forget, levels, update};
 use engine_typed::{dispatch, multibound};
 
 const VT_FN: u32 = 0x00ff_2000;
@@ -1236,4 +1236,355 @@ fn process_parallel_update_animation_scenegraph() {
     })
     .run()
     .assert_same();
+}
+
+// ---- The per-frame update (`0096d810`) and the system time clock (`0096d490`, `0096d4b0`) ----
+
+/// The frame timer's time (its float at +0xc), the clock, the setting `004772f0` waits on and the
+/// byte that holds processing back.
+const FRAME_TIME: u32 = 0x011f_6394 + 0xc;
+const CLOCK: u32 = 0x011e_0e2c;
+const SETTING_VALUE: u32 = 0x011c_3ea4 + 4;
+const PAUSED: u32 = 0x011d_ea2a;
+
+/// The update's callees by address, stand-ins that log their words (tags 0x20 to 0x2c), and the
+/// exe's doubles it compares with.
+fn update_stand_ins(e: &mut Engine) {
+    for page in [
+        0x0101_1000,
+        0x0102_0000,
+        0x0108_c000,
+        0x011c_3000,
+        0x011d_f000,
+        0x011f_6000,
+    ] {
+        e.map(page, 0x1000);
+    }
+    e.mem.set_u64(0x0101_1590, 2.0f64.to_bits());
+    e.mem.set_u64(0x0108_c160, 100_000.0f64.to_bits());
+    e.mem.set_u64(0x0102_0758, 10.0f64.to_bits());
+    e.register(0x0040_4eb0, logged::<0x20>);
+    e.register(0x0040_4ee0, logged::<0x21>);
+    e.register(0x0086_7c60, logged::<0x22>);
+    e.register(0x0086_7d20, logged::<0x23>);
+    e.register(0x0086_7d60, logged::<0x24>);
+    // The barks' tick count, condition, renewal, saying, speaker flag and free.
+    e.register(0x0045_7fe0, logged::<0x30>);
+    e.register(0x008d_5e30, logged::<0x31>);
+    e.register(0x008d_6000, logged::<0x32>);
+    e.register(0x008d_6050, logged::<0x33>);
+    e.register(0x0056_6950, logged::<0x34>);
+    e.register(0x0040_1030, logged::<0x35>);
+    e.register(0x0097_7cb0, logged::<0x28>);
+    // The queued list's head removed (`0063f7b0`): the next node's words moved up.
+    e.register(0x0063_f7b0, |e, a| {
+        log(e, 0x29, a[0]);
+        let next = e.mem.u32(a[0] + 4);
+        let (item, after) = if next == 0 {
+            (0, 0)
+        } else {
+            (e.mem.u32(next), e.mem.u32(next + 4))
+        };
+        e.mem.set_u32(a[0], item);
+        e.mem.set_u32(a[0] + 4, after);
+        Ret::default()
+    });
+    e.register(0x0047_72f0, logged::<0x2a>);
+    e.register(0x0078_d200, logged::<0x2b>);
+    // The crime update's callees (the lists are empty unless a test fills them).
+    e.register(0x009e_b8a0, logged::<0x2c>);
+    e.register(0x009e_ba30, logged::<0x2d>);
+    e.register(0x008f_25e0, logged::<0x2e>);
+    e.register(0x0090_5330, |e, a| {
+        log(e, 0x2f, a[0]);
+        let head = a[0];
+        let next = e.mem.u32(head + 4);
+        let (item, after) = if next == 0 {
+            (0, 0)
+        } else {
+            (e.mem.u32(next), e.mem.u32(next + 4))
+        };
+        e.mem.set_u32(head, item);
+        e.mem.set_u32(head + 4, after);
+        Ret::default()
+    });
+    set_logged_answer(e, 0x22, 2281);
+    set_logged_answer(e, 0x23, 4);
+    set_logged_answer(e, 0x24, 0x113);
+}
+
+/// The frame times the update cases try: a 60th, a 20th and a tenth of a second (`1 / 0.1` chops to
+/// 10 at the main thread's precision, 9 in double precision), half a second, 0 and a NaN.
+const FRAME_TIMES: [u32; 6] = [
+    0x3c88_8889,
+    0x3d4c_cccd,
+    0x3dcc_cccd,
+    0x3f00_0000,
+    0,
+    0x7fc0_0000,
+];
+/// The time with no processing it starts from (0, 0.5, 0.99, 1.0, a NaN) and the timers' values
+/// (-1.0, 0.0, 2.0, a NaN).
+const PASSED: [u32; 5] = [0, 0x3f00_0000, 0x3f7d_70a4, ONE, 0x7fc0_0000];
+const TIMERS: [u32; 4] = [MINUS_ONE, 0, 0x4000_0000, 0x7fc0_0000];
+
+#[test]
+fn process_update_process_lists() {
+    // The frame time; the time with no processing; the three lists' flags (bits 0 to 2: low,
+    // middle-low, middle-high); processing held back; the lock's try-enter answer; the comment
+    // timers; the crime timer; the setting (1 runs `004772f0`); the actors' kinds pattern and the
+    // level they are on; the clock (near its limit: the sum crosses 100000.0).
+    Diff::new(entry!(0x0096_d810, update::update_process_lists(Ptr<_>)))
+        .common()
+        .goes_by_address(&[0x0086_7d60])
+        // The frame time, the setting's value, the held-back byte, the clock and `_ftol2`,
+        // `_isnan` and `_finite` (the clock's setter): one-load bodies and maths done in place. The player's
+        // first action's kind and object and the queued list: the family's, done in place. The follower
+        // barks' list node's item and next (`006815c0`, `00726070`): done in place there.
+        .ignore_calls(&[
+            0x0068_15c0,
+            0x0072_6070,
+            0x0096_40b0,
+            0x0096_4060,
+            0x008d_1560,
+            0x0084_d030,
+            0x0043_d4d0,
+            0x0052_5420,
+            0x0096_d490,
+            0x00ec_62c0,
+            0x00ec_75b1,
+            0x00ec_7595,
+        ])
+        .inputs(&[
+            Input::Of(&FRAME_TIMES),
+            Input::Of(&PASSED),
+            Input::Of(&[0, 1, 2, 4, 7]),
+            Input::Flag,
+            Input::Flag,
+            Input::Of(&TIMERS),
+            Input::Of(&TIMERS),
+            Input::Of(&[0, 1, 2]),
+            Input::Of(&[0, 3, 7]),
+            Input::Of(&[1, 2, 3]),
+            Input::Of(&[0, 0x47c3_4ff0]),
+        ])
+        .max_cases(768)
+        .setup(|e, case| {
+            stand_ins(e);
+            update_stand_ins(e);
+            let level = case.word(9);
+            let small = lists_world(e, level, 9, case.word(8), &LASTS);
+            let lists = block(e, 0x10400, &[]);
+            let bytes = e.mem.bytes(small + 4, 0x40);
+            e.mem.write(lists + 4, &bytes);
+            e.mem.set_u32(FRAME_TIME, case.word(0));
+            e.mem.set_u32(lists, case.word(1));
+            let flags = case.word(2);
+            e.mem.set_u8(lists + 0x103a9, (flags & 1) as u8);
+            e.mem.set_u8(lists + 0x103ab, ((flags >> 1) & 1) as u8);
+            e.mem.set_u8(lists + 0x103aa, ((flags >> 2) & 1) as u8);
+            e.mem.set_u8(PAUSED, case.word(3) as u8);
+            set_logged_answer(e, 0x2b, case.word(4));
+            e.mem.set_u32(lists + 0x154, case.word(5));
+            e.mem.set_u32(lists + 0x158, case.word(6));
+            e.mem
+                .set_u32(lists + 0x103b4, case.word(6) ^ (case.word(5) & 0x8000_0000));
+            e.mem.set_u32(SETTING_VALUE, case.word(7));
+            e.mem.set_u32(CLOCK, case.word(10));
+            let player = object(e, 0x700, 0);
+            let action = block(e, 0x10, &[0x0def_0000, 0, 0x0abc_0000]);
+            let list = block(e, 8, &[action, 0]);
+            e.mem.set_u32(player + 0x60c, list);
+            e.mem.set_u32(0x011d_ea3c, player);
+            e.mem.set_u32(HOUR, 0x4140_0000);
+            e.mem.set_u32(BUDGET, 3);
+            e.mem.set_u64(FREQUENCY, 1_000_000);
+            set_logged_answer(e, 0x03, 1);
+            vec![lists]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn process_system_time_clock() {
+    // Below the limit, at it, above it, a NaN, a signalling NaN and both infinities.
+    let clocks: &[u32] = &[
+        0x4120_0000,
+        0x47c3_5000,
+        0x47c3_5080,
+        0x7fc0_0000,
+        0x7f80_0001,
+        0x7f80_0000,
+        0xff80_0000,
+        MINUS_ONE,
+    ];
+    Diff::new(entry!(
+        0x0096_d4b0,
+        update::set_system_time_clock(Ptr<_>, f32)
+    ))
+    .common()
+    .ignore_calls(&[0x00ec_75b1, 0x00ec_7595])
+    .inputs(&[Input::Of(clocks)])
+    .setup(|e, case| {
+        stand_ins(e);
+        update_stand_ins(e);
+        vec![0, case.word(0)]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0096_d490,
+        update::system_time_clock(Ptr<_>) -> f32
+    ))
+    .common()
+    .inputs(&[Input::Of(clocks)])
+    .setup(|e, case| {
+        stand_ins(e);
+        e.mem.set_u32(CLOCK, case.word(0));
+        vec![0]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The player's first action: no action list, an empty one (its first word 0), an action of a kind
+/// and an object.
+trait FirstAction {
+    fn first_action_world(self) -> Diff;
+}
+
+impl FirstAction for Diff {
+    fn first_action_world(self) -> Diff {
+        self.common()
+            .ignore_calls(&[0x0068_15c0])
+            .inputs(&[Input::Of(&[0, 1, 2])])
+            .setup(|e, case| {
+                stand_ins(e);
+                let player = object(e, 0x700, 0);
+                let action = block(e, 0x10, &[7, 0, 0x0abc_0000]);
+                let list = match case.word(0) {
+                    0 => 0,
+                    1 => block(e, 8, &[0, 0]),
+                    _ => block(e, 8, &[action, 0]),
+                };
+                e.mem.set_u32(player + 0x60c, list);
+                vec![player]
+            })
+    }
+}
+
+#[test]
+fn process_player_first_action() {
+    Diff::new(entry!(
+        0x0096_40b0,
+        update::first_action_object(Ptr<_>) -> u32
+    ))
+    .first_action_world()
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0096_4060,
+        update::first_action_kind(Ptr<_>) -> u32
+    ))
+    .first_action_world()
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn process_run_queued_list() {
+    // The queued list empty, of one item or of three (each answering its slot 0x1c4).
+    Diff::new(entry!(0x008d_1560, update::run_queued_list()))
+        .common()
+        .ignore_calls(&[0x0082_56d0, 0x0068_15c0])
+        .inputs(&[Input::Of(&[0, 1, 3])])
+        .setup(|e, case| {
+            stand_ins(e);
+            update_stand_ins(e);
+            let mut next = 0;
+            let mut first = [0, 0];
+            for i in 0..case.word(0) {
+                let item = object(e, 0x20, i);
+                if i + 1 == case.word(0) {
+                    first = [item, next];
+                } else {
+                    next = block(e, 8, &[item, next]);
+                }
+            }
+            e.mem.set_u32(0x011d_fe14, first[0]);
+            e.mem.set_u32(0x011d_fe18, first[1]);
+            vec![]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn process_update_crimes() {
+    // Whether each crime goes (the removal takes the head), the number of high actors (0, 7, -3).
+    Diff::new(entry!(0x0097_23f0, update::update_crimes(Ptr<_>)))
+        .common()
+        .ignore_calls(&[0x0068_15c0, 0x0072_6070])
+        .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 7, 0xffff_fffd])])
+        .setup(|e, case| {
+            stand_ins(e);
+            update_stand_ins(e);
+            set_logged_answer(e, 0x2c, case.word(0));
+            let lists = block(e, 0x10400, &[]);
+            for kind in 0..5u32 {
+                let mut next = 0;
+                for n in 0..kind {
+                    let crime = block(e, 0x40, &[n]);
+                    next = block(e, 8, &[crime, next]);
+                }
+                let head = if next == 0 { block(e, 8, &[]) } else { next };
+                e.mem.set_u32(lists + 0x44 + 4 * kind, head);
+            }
+            e.mem.set_u32(lists + 0x103b0, case.word(1));
+            vec![lists]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn process_update_barks() {
+    // The tick count; the condition's and the speaker flag's answers; three entries (a null one,
+    // one without a speaker and three with times before and after the tick).
+    Diff::new(entry!(0x008d_5bc0, update::update_barks()))
+        .common()
+        .ignore_calls(&[0x0068_15c0, 0x0072_6070])
+        .inputs(&[
+            Input::Of(&[0, 100, 1000]),
+            Input::Flag,
+            Input::Flag,
+            Input::Of(&[0, 1, 2, 3]),
+        ])
+        .setup(|e, case| {
+            stand_ins(e);
+            update_stand_ins(e);
+            set_logged_answer(e, 0x30, case.word(0));
+            set_logged_answer(e, 0x31, case.word(1));
+            set_logged_answer(e, 0x34, case.word(2));
+            let speaker = object(e, 0x20, 0);
+            let entries = [
+                0,
+                block(e, 0x10, &[0, 1, 0, 0]),
+                block(e, 0x10, &[speaker, 2, 50, 500]),
+                block(e, 0x10, &[speaker, 3, 500, 50]),
+                block(e, 0x10, &[speaker, 4, 2000, 2000]),
+            ];
+            // The list: its first node in place, then `case.word(3)` more.
+            let first = case.word(3) as usize;
+            let mut next = 0;
+            for &entry in entries[first + 1..].iter().rev() {
+                next = block(e, 8, &[entry, next]);
+            }
+            e.mem.set_u32(0x011e_0098, entries[first]);
+            e.mem.set_u32(0x011e_009c, next);
+            vec![]
+        })
+        .run()
+        .assert_same();
 }
