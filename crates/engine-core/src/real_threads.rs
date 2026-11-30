@@ -6395,6 +6395,13 @@ pub fn direct_holds() -> bool {
     DIRECT.with(Cell::get) == 2
 }
 
+/// Whether this thread has direct calls on, the device lock held for them or not yet (tests: a
+/// native section's pass turns them on, `native_draw::pass`).
+#[doc(hidden)]
+pub fn direct_on_here() -> bool {
+    DIRECT.with(Cell::get) != 0
+}
+
 /// The world draw's halves begin on `e`'s thread: direct calls on with the switch (stepped threads too, where
 /// a call goes by its address with the time slice counted as by the vtable, so a stepped run is unchanged).
 /// Answers whether they were turned on here (then [`direct_end`] after the halves).

@@ -336,6 +336,10 @@ const WATER_UPDATE: u32 = 0x004e_21b0;
 // Translated from JIP LN NVSE 57.30 (5a30ac4), nvse/GameData.cpp: WaterManager::UpdateEx (asm).
 /// With water to update: the water's reflections for `camera`, with the two settings words 0 and
 /// the byte `011F91C5` 1 for the call, then put back.
+///
+/// Port-added: the update runs as the water's pass (`engine_core::native_draw::pass`, a native
+/// section of the water with `NV_NATIVE_DRAW`), as the game's own water update (`004e1bc0`) runs
+/// it; JIP calls the placeable water's update directly, outside that one.
 pub fn update_water(e: &mut Engine, camera: u32) {
     let tes = e.mem.u32(TES);
     if tes == 0 {
@@ -350,7 +354,9 @@ pub fn update_water(e: &mut Engine, camera: u32) {
     let second = e.mem.u32(WATER_SETTINGS + 0x50);
     e.mem.set_u32(WATER_SETTINGS + 0x50, 0);
     e.mem.set_u8(EXTRA_CAMERA_BYTE, 1);
-    e.call(WATER_UPDATE, &args![water, camera, 0u32]);
+    engine_core::native_draw::pass(e, engine_core::native_draw::Pass::Water, |e| {
+        e.call(WATER_UPDATE, &args![water, camera, 0u32]);
+    });
     e.mem.set_u8(EXTRA_CAMERA_BYTE, 0);
     e.mem.set_u32(WATER_SETTINGS + 0x50, second);
     e.mem.set_u32(WATER_SETTINGS, first);

@@ -1,7 +1,8 @@
 //! The world draw recorded natively on the game's side (`measure\dx9-removal` DESIGN.md B.1-B.6 and
 //! B.10, stage 1, PR 1.1; the switch and the sections are `engine_core::native_draw`'s). Since stage
-//! 2's PR 2.1 the shadow maps and the water are sections too, each opened as its kind of pass
-//! (`engine_core::native_draw::Pass`) and counted by kind for the log.
+//! 2's PR 2.1 the shadow maps and the water are sections too, and since PR 2.2 the first person and
+//! the extra scenes, each opened as its kind of pass (`engine_core::native_draw::Pass`) and counted
+//! by kind for the log.
 //!
 //! Inside a section the device functions of the world draw's state sets and draws (render, stage and
 //! sampler states, textures, shaders, the vertex layout, streams, indices, constants, viewport,
@@ -45,7 +46,7 @@ use d3d9_stream::native::{
 use engine_core::native_draw::Pass;
 
 /// The hooks `engine_core::native_draw` calls at each section (a world-draw half, the shadow maps, the
-/// water).
+/// water, the first person, an extra scene).
 pub(super) static HOOKS: engine_core::native_draw::Hooks = engine_core::native_draw::Hooks {
     open,
     close,
@@ -77,10 +78,14 @@ pub(super) static HOOKS: engine_core::native_draw::Hooks = engine_core::native_d
     },
 };
 
-/// Halves between two lines of the log.
+/// Sections (of any kind) between two lines of the log.
 const REPORT_EVERY: u64 = 4096;
 
-/// Halves between two lines of `NV_NATIVE_DRAW_CHECK`'s totals.
+/// Targets set and copies made inside world-draw halves whose callers the log names, each kind for
+/// the run (REVIEW-1282 low 1: what game code sets targets and copies inside the world draw).
+const NAMED: u8 = 3;
+
+/// Sections between two lines of `NV_NATIVE_DRAW_CHECK`'s totals.
 const CHECK_REPORT_EVERY: u64 = 512;
 
 /// A device's native section: the recording context and what the next taken call must load first.
@@ -96,8 +101,9 @@ pub(crate) struct Section {
     /// The kind of the section open (or last open).
     pass: Pass,
     /// For the log: sections opened (its cadence), and of each kind since the last report (world-draw
-    /// halves, shadow-map passes, water passes); boundaries that handed anything over (this
-    /// thread's, another's), calls that went the old way, chunks of packets sent.
+    /// halves, shadow-map passes, water passes, first-person passes, extra scenes); boundaries that
+    /// handed anything over (this thread's, another's), calls that went the old way, chunks of
+    /// packets sent.
     sections: u64,
     passes: [u64; Pass::KINDS],
     boundaries: [u64; 2],
@@ -110,6 +116,16 @@ pub(crate) struct Section {
     /// as packet entries since the last report (stage 2, PR 2.0; the log), by the kind of section
     /// they were taken in and by kind of entry ([`TARGET`] and its kin).
     entries: [[u64; ENTRY_KINDS]; Pass::KINDS],
+    /// Draws and packet words sent since the last report by the kind of section they were recorded
+    /// in (REVIEW-1282 nit 3: a world-draw half's averages stay comparable with the earlier runs'
+    /// "a half", and a run shows which passes drew), and the recording context's two counts when the
+    /// open section opened.
+    draws: [u64; Pass::KINDS],
+    words: [u64; Pass::KINDS],
+    at_open: [u64; 2],
+    /// Targets set and copies made inside world-draw halves whose callers the log has named (the
+    /// first [`NAMED`] of each for the run; REVIEW-1282 low 1).
+    named: [u8; 2],
     /// This thread's count of calls made through the layer's functions at the device entry at the
     /// last report (the log).
     entry_seen: u64,
@@ -183,6 +199,10 @@ impl Section {
             chunks: 0,
             clears: [0; 2],
             entries: [[0; ENTRY_KINDS]; Pass::KINDS],
+            draws: [0; Pass::KINDS],
+            words: [0; Pass::KINDS],
+            at_open: [0; 2],
+            named: [0; 2],
             entry_seen: 0,
             direct: 0,
             check: None,
@@ -210,6 +230,12 @@ impl Section {
             entries,
             entry_seen,
             direct,
+            // Counted at a section's open and close, and at calls no direct write takes (targets,
+            // copies): no checked call changes them.
+            draws: _,
+            words: _,
+            at_open: _,
+            named: _,
             // The check's own: the copy and its counts.
             check: _,
             checked: _,
@@ -302,7 +328,7 @@ fn open(e: &mut Engine, pass: Pass) -> bool {
     let skip_repeats = super::skip_repeats_in(&mut state.device_objects);
     let n = state.device_objects.native.get_or_insert_with(|| {
         eprintln!(
-            "NV_NATIVE_DRAW=1: the world draw's, the shadow maps' and the water's sets and draws go to the renderer as native packets (no Direct3D 9 model or commands for them)"
+            "NV_NATIVE_DRAW=1: the world draw's, the shadow maps', the water's, the first person's and the extra scenes' sets and draws go to the renderer as native packets (no Direct3D 9 model or commands for them)"
         );
         Box::new(Section::new(device))
     });
@@ -318,6 +344,7 @@ fn open(e: &mut Engine, pass: Pass) -> bool {
     if n.sections % REPORT_EVERY == 0 {
         report(n);
     }
+    n.at_open = [n.rec.draws, n.rec.words];
     if n.checked + n.declined > 0 && n.sections % CHECK_REPORT_EVERY == 0 {
         eprintln!(
             "NV_NATIVE_DRAW_CHECK: {} sections: {} calls written straight in checked against the taking functions, {} declines checked, {} differed",
@@ -346,6 +373,13 @@ fn close(e: &mut Engine) {
 fn close_in(state: &mut DeviceState) {
     hand_over(state, false);
     state.device_objects.native_open = false;
+    // The section's draws and packet words (the hand-over sent its last), counted for its kind.
+    if let Some(n) = state.device_objects.native.as_deref_mut() {
+        let k = n.pass.index();
+        n.draws[k] += n.rec.draws.saturating_sub(n.at_open[0]);
+        n.words[k] += n.rec.words.saturating_sub(n.at_open[1]);
+        n.at_open = [n.rec.draws, n.rec.words];
+    }
 }
 
 /// `Reset`, or a device made (`create_device`, also again at the address of one that ended): nothing
@@ -361,13 +395,17 @@ fn report(n: &mut Section) {
     let sections = REPORT_EVERY as f64;
     // The sections run on the thread that reports (main: the drawing thread is off with sections).
     let entry = engine_core::real_threads::native_entry_calls();
-    let [halves, shadows, water] = n.passes;
-    let [in_halves, in_shadows, in_water] = n.entries;
+    let [halves, shadows, water, first, scenes] = n.passes;
+    let [in_halves, in_shadows, in_water, in_first, in_scenes] = n.entries;
+    let (draws, kb) = (n.draws, n.words.map(|w| w * 4 / 1024));
+    // A world-draw half's averages (the earlier runs' "a half"); every other average below is over
+    // all the sections of any kind (REVIEW-1282 nit 3).
+    let half = halves.max(1) as f64;
     eprintln!(
-        "NV_NATIVE_DRAW: {} sections (of the last {REPORT_EVERY}: {halves} world-draw halves, {shadows} shadow-map passes, {water} water passes): {:.0} draws a section, {:.1} KB of packets a section ({:.1} chunks), boundaries {:.2} a section on this thread and {:.2} from others, {} calls the old way, {:.0} register sets a section left out as repeats, {:.0} calls a section taken at the device entry (real threads; this thread), {:.0} of them written straight in, clears inside the sections: {} of the depth without colour and {} of colour and depth; packet entries [targets, depth surfaces, clears, copies, query issues, the new lighting's words] in the halves {in_halves:?}, the shadow maps {in_shadows:?}, the water {in_water:?}",
+        "NV_NATIVE_DRAW: {} sections (of the last {REPORT_EVERY}: {halves} world-draw halves, {shadows} shadow-map passes, {water} water passes, {first} first-person passes, {scenes} extra scenes): draws by kind of section [halves, shadow maps, water, first person, extra scenes] {draws:?}, {:.0} a world-draw half; KB of packets by kind {kb:?}, {:.1} a world-draw half; over all {REPORT_EVERY} sections of any kind, not a half's: {:.1} chunks a section, boundaries {:.2} a section on this thread and {:.2} from others, {} calls the old way, {:.0} register sets a section left out as repeats, {:.0} calls a section taken at the device entry (real threads; this thread), {:.0} of them written straight in; clears inside the sections: {} of the depth without colour and {} of colour and depth; packet entries [targets, depth surfaces, clears, copies, query issues, the new lighting's words] in the halves {in_halves:?}, the shadow maps {in_shadows:?}, the water {in_water:?}, the first person {in_first:?}, the extra scenes {in_scenes:?}",
         n.sections,
-        n.rec.draws as f64 / sections,
-        n.rec.words as f64 * 4.0 / 1024.0 / sections,
+        draws[Pass::Half.index()] as f64 / half,
+        n.words[Pass::Half.index()] as f64 * 4.0 / 1024.0 / half,
         n.chunks as f64 / sections,
         n.boundaries[0] as f64 / sections,
         n.boundaries[1] as f64 / sections,
@@ -382,6 +420,8 @@ fn report(n: &mut Section) {
     n.clears = [0; 2];
     n.passes = [0; Pass::KINDS];
     n.entries = [[0; ENTRY_KINDS]; Pass::KINDS];
+    n.draws = [0; Pass::KINDS];
+    n.words = [0; Pass::KINDS];
     n.rec.draws = 0;
     n.rec.repeats = 0;
     n.rec.words = 0;
@@ -462,14 +502,24 @@ pub(super) fn counts_for_tests(state: &DeviceState) -> Option<(u8, [u64; 2], u64
 }
 
 /// Tests: the device's section's sections of each kind since its last report (world-draw halves,
-/// shadow maps, water) and the packet entries taken in each, by kind (`TARGET` and its kin), if one
-/// was made.
+/// shadow maps, water, first person, extra scenes) and the packet entries taken in each, by kind
+/// (`TARGET` and its kin), if one was made.
 #[cfg(test)]
 pub(super) fn passes_for_tests(
     state: &DeviceState,
 ) -> Option<([u64; Pass::KINDS], [[u64; ENTRY_KINDS]; Pass::KINDS])> {
     let n = state.device_objects.native.as_deref()?;
     Some((n.passes, n.entries))
+}
+
+/// Tests: the device's section's draws and packet words since its last report by the kind of
+/// section, and how many targets set and copies made inside halves the log named, if one was made.
+#[cfg(test)]
+pub(super) fn draws_for_tests(
+    state: &DeviceState,
+) -> Option<([u64; Pass::KINDS], [u64; Pass::KINDS], [u8; 2])> {
+    let n = state.device_objects.native.as_deref()?;
+    Some((n.draws, n.words, n.named))
 }
 
 /// Tests: the calls written straight into the device's section from the device entry (0 without a
@@ -1943,6 +1993,7 @@ fn simultaneous_rts(state: &DeviceState, device: u32) -> Option<u32> {
 /// in the model).
 pub(crate) fn render_target(e: &mut Engine, this: Ptr, index: u32, surface: u32) -> Option<u32> {
     let mut notes = [None; 2];
+    let mut named = None;
     {
         let state = raw!(e);
         let rts = simultaneous_rts(state, this.addr());
@@ -1963,8 +2014,18 @@ pub(crate) fn render_target(e: &mut Engine, this: Ptr, index: u32, surface: u32)
         }
         p.n.rec.set_target(index as usize, surface);
         p.n.entry(TARGET, 1);
+        if p.n.pass == Pass::Half && p.n.named[0] < NAMED {
+            p.n.named[0] += 1;
+            let size = p.surfaces.get(&surface).map(|s| (s.desc[6], s.desc[7]));
+            named = Some(format!(
+                "target {index} set to {surface:#x} (width and height {size:?})"
+            ));
+        }
     }
     note_all(e, &notes);
+    if let Some(what) = named {
+        name_caller(e, &what);
+    }
     Some(D3D_OK)
 }
 
@@ -2092,7 +2153,34 @@ pub(crate) fn stretch_rect(
     };
     p.n.rec.stretch_rect(source, a, destination, b, filter);
     p.n.entry(COPY, 1);
+    if p.n.pass == Pass::Half && p.n.named[1] < NAMED {
+        p.n.named[1] += 1;
+        let what = format!(
+            "copy from {source:#x} ({}x{}) to {destination:#x} ({}x{})",
+            from[6], from[7], to[6], to[7]
+        );
+        name_caller(e, &what);
+    }
     Some(D3D_OK)
+}
+
+/// The log's line naming who made `what` (a target set or a copy) inside a world-draw half: the
+/// guest functions called by address on this thread, innermost first (functions the typed code
+/// calls directly are not on that stack). REVIEW-1282 low 1; the first [`NAMED`] of each kind.
+#[cold]
+#[inline(never)]
+fn name_caller(e: &Engine, what: &str) {
+    let chain: Vec<String> = e
+        .call_stack
+        .iter()
+        .rev()
+        .take(12)
+        .map(|a| format!("{a:08x}"))
+        .collect();
+    eprintln!(
+        "NV_NATIVE_DRAW: {what} inside a world-draw half, called from {}",
+        chain.join(" < ")
+    );
 }
 
 /// A query's `Issue(flags)` (checked by the caller) taken by this thread's open section of the

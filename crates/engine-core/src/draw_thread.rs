@@ -210,13 +210,6 @@ fn runs() -> MutexGuard<'static, Vec<Run>> {
     RUNS.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Whether the drawing thread is on for any run (the halves' test before a native section; the
-/// frame's other passes test it too, `native_draw::pass`).
-#[inline]
-pub(crate) fn any_on() -> bool {
-    ON.load(Relaxed) != 0
-}
-
 fn with_run<R>(id: usize, f: impl FnOnce(&mut Run) -> R) -> Option<R> {
     runs().iter_mut().find(|r| r.id == id).map(f)
 }

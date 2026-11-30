@@ -12416,11 +12416,264 @@ pub(crate) mod tests {
         );
         let (passes, entries) =
             super::native::passes_for_tests(device_ref!(nat.e)).expect("a section made");
-        assert_eq!(passes, [1, 1, 1], "one of each kind");
+        assert_eq!(passes, [1, 1, 1, 0, 0], "one of each of the three kinds");
         // [targets, depth surfaces, clears, copies, query issues, the new lighting's words]
         assert_eq!(entries[Pass::ShadowMaps.index()], [2, 2, 1, 0, 0, 0]);
         assert_eq!(entries[Pass::Half.index()], [0; 6]);
         assert_eq!(entries[Pass::Water.index()], [2, 0, 1, 1, 0, 0]);
+    }
+
+    /// The first person and the extra scenes are sections of their own kinds too (stage 2, PR 2.2).
+    /// An extra scene drawn into a rendered texture as `00b6c0d0` draws one for JIP's rendered
+    /// textures, the local map or the Pip-Boy's screen (the caller sets the texture's level as
+    /// target 0 and clears it outside the scene's draw; inside, the camera's viewport and the
+    /// draws), the back buffer set back between sections, a world-draw half that samples the
+    /// texture, then the first person (`00875110`: the depth-only clear before the arms, then the
+    /// arms' draws). Every call of the sections is theirs (nothing reaches the stream before a
+    /// section's end, no boundary, nothing the old way), each answers as on an engine without
+    /// sections, both models hold the same after each section and the render side gets the same
+    /// ([`NativeSim`]). Then a first-person section with the new lighting's sun shadows on: the
+    /// clear taken (its words, then the clear) and JIP's `ToggleDepthClear` point in a frame that
+    /// skips it (the words alone), each between the arms' draws; the log counts each kind of
+    /// section and the entries in the first person's row.
+    #[test]
+    fn the_first_person_and_an_extra_scene_are_sections_of_their_own_kinds() {
+        use engine_core::native_draw::Pass;
+        let mut old = native_world_with_targets();
+        let mut nat = native_world_with_targets();
+        let mut sims = [native_sim(&mut old), native_sim(&mut nat)];
+        let (back, map) = (nat.targets[0], nat.targets[3]);
+        let (scene_depth, map_depth) = (nat.depths[0], nat.depths[1]);
+        let map_texture = device_ref!(nat.e).device_objects.surfaces[&map].container;
+        assert_ne!(map_texture, 0, "the rendered texture's level");
+        // TEST DATA, not a capture: the rendered texture's viewport (128 square) and the screen's.
+        let viewport = |w: u32, h: u32| {
+            let words = [0u32, 0, w, h, 0, 1f32.to_bits()];
+            let bytes = words.iter().flat_map(|x| x.to_le_bytes()).collect();
+            NativeOp::Call(47, vec![NATIVE_IN], bytes)
+        };
+        let call = |slot: u32, words: &[u32]| NativeOp::Call(slot, words.to_vec(), vec![]);
+        let one = 1f32.to_bits();
+        // Before the scene and after it, outside any section: the texture's target and depth
+        // surface set and cleared; the back buffer and the scene's depth surface set back.
+        let into_texture = [
+            call(37, &[0, map]),
+            call(39, &[map_depth]),
+            call(43, &[0, 0, 3, 0x0010_2030, one, 0]),
+        ];
+        let back_again = [
+            call(37, &[0, back]),
+            call(39, &[scene_depth]),
+            viewport(640, 480),
+        ];
+        let scene = [
+            viewport(128, 128),
+            call(57, &[7, 1]),
+            call(81, &[4, 0, 1]),
+            call(57, &[14, 0]),
+            call(81, &[4, 0, 1]),
+        ];
+        let half = [
+            call(65, &[0, map_texture]),
+            call(57, &[14, 1]),
+            call(81, &[4, 0, 1]),
+            call(65, &[0, 0]),
+        ];
+        let first_person = [
+            call(43, &[0, 0, 2, 0, one, 0]),
+            call(57, &[7, 1]),
+            call(81, &[4, 0, 1]),
+            call(81, &[4, 0, 1]),
+        ];
+        // What the worlds sent before (their bindings) into the sims' blocks, not compared.
+        for (sim, w) in sims.iter_mut().zip([&old, &nat]) {
+            native_cmds(&native_drain(&w.log), |cmd| sim.take(cmd));
+            sim.seen.clear();
+        }
+        let outside = |old: &mut BulkWorld, nat: &mut BulkWorld, ops: &[NativeOp], at: &str| {
+            for op in ops {
+                assert_eq!(native_both(old, nat, op, at), D3D_OK, "{op:?}");
+            }
+        };
+        let expected: [(Pass, &[NativeOp], Vec<&str>); 3] = [
+            (Pass::Scene, &scene, vec!["draw", "draw"]),
+            (Pass::Half, &half, vec!["draw"]),
+            (
+                Pass::FirstPerson,
+                &first_person,
+                vec!["clear 2 rects 0", "draw", "draw"],
+            ),
+        ];
+        for (pass, calls, order) in expected {
+            let at = format!("{pass:?}");
+            if pass == Pass::Scene {
+                outside(&mut old, &mut nat, &into_texture, "into the texture");
+                native_compare(&mut sims, &old, &nat, "into the texture");
+            }
+            let s = Section::open_as(&mut nat.e, pass);
+            assert!(in_section(), "{at}");
+            for op in calls {
+                assert_eq!(native_both(&mut old, &mut nat, op, &at), D3D_OK, "{op:?}");
+            }
+            assert!(
+                native_drain(&nat.log).is_empty(),
+                "nothing sent before the end ({at})"
+            );
+            s.end(&mut nat.e);
+            assert!(!in_section(), "{at}");
+            if pass == Pass::Scene {
+                outside(&mut old, &mut nat, &back_again, "back again");
+            }
+            assert!(
+                native_model(&mut old.e, old.dev) == native_model(&mut nat.e, nat.dev),
+                "the models differ ({at})"
+            );
+            let bytes = native_drain(&nat.log);
+            let seen = native_seen_in(&bytes);
+            let packets: Vec<&String> = seen.iter().filter(|c| c.starts_with("Packets")).collect();
+            assert_eq!(packets.len(), 1, "one chunk of packets ({at}): {seen:?}");
+            let entries: Vec<&str> = packets[0]
+                .trim_start_matches("Packets ")
+                .split("; ")
+                .filter(|e| {
+                    ["target", "depth", "clear", "draw", "copy", "words"]
+                        .iter()
+                        .any(|k| e.starts_with(k))
+                })
+                .collect();
+            assert_eq!(entries, order, "{at}: {seen:?}");
+            native_cmds(&native_drain(&old.log), |cmd| sims[0].take(cmd));
+            native_cmds(&bytes, |cmd| sims[1].take(cmd));
+            let [a, b] = &mut sims;
+            let (a, b) = (std::mem::take(&mut a.seen), std::mem::take(&mut b.seen));
+            assert!(!a.is_empty(), "{at}");
+            assert_eq!(a, b, "what reached the card ({at})");
+        }
+        let (_, boundaries, fallbacks, _, _) =
+            super::native::counts_for_tests(device_ref!(nat.e)).expect("a section made");
+        assert_eq!(
+            (boundaries, fallbacks),
+            ([0, 0], 0),
+            "every call the sections'"
+        );
+        let clears = super::native::clears_for_tests(device_ref!(nat.e)).expect("a section made");
+        assert_eq!(clears, [1, 0], "the first person's depth-only clear");
+        let (passes, entries) =
+            super::native::passes_for_tests(device_ref!(nat.e)).expect("a section made");
+        assert_eq!(passes, [1, 0, 0, 1, 1], "a half, the first person, a scene");
+        // [targets, depth surfaces, clears, copies, query issues, the new lighting's words]
+        assert_eq!(entries[Pass::Scene.index()], [0; 6], "draws alone");
+        assert_eq!(entries[Pass::Half.index()], [0; 6]);
+        assert_eq!(entries[Pass::FirstPerson.index()], [0, 0, 1, 0, 0, 0]);
+        // Draws and packet words by kind of section (REVIEW-1282 nit 3).
+        let draws = |w: &BulkWorld| {
+            super::native::draws_for_tests(device_ref!(w.e)).expect("a section made")
+        };
+        let (by_kind, words, named) = draws(&nat);
+        assert_eq!(
+            by_kind,
+            [1, 0, 0, 2, 2],
+            "[halves, shadows, water, first, scenes]"
+        );
+        for (k, w) in words.iter().enumerate() {
+            assert_eq!(*w > 0, by_kind[k] > 0, "words sent by kind {k}: {words:?}");
+        }
+        assert_eq!(named, [0, 0], "no target or copy inside the half");
+        // The first person with the sun shadows on: the clear's words before it, JIP's skipped
+        // point's words alone; both among the arms' draws, in order.
+        let draw =
+            |w: &mut BulkWorld| assert_eq!(w.e.vcall(w.dev, 4 * 81, &[4, 0, 1]).u32(), D3D_OK);
+        let s = Section::open_as(&mut nat.e, Pass::FirstPerson);
+        draw(&mut nat);
+        let taken = super::native::sunny_clear_taken_for_tests(&mut nat.e, nat.dev, 2);
+        assert_eq!(taken, Some(D3D_OK), "the depth-only clear taken");
+        draw(&mut nat);
+        super::super::d3d9real::depth_clear_skipped_sunny_for_tests(&mut nat.e);
+        draw(&mut nat);
+        assert!(
+            native_drain(&nat.log).is_empty(),
+            "nothing sent before the end"
+        );
+        s.end(&mut nat.e);
+        let seen = native_seen(&nat.log);
+        assert_eq!(seen.len(), 1, "{seen:?}");
+        let order: Vec<&str> = seen[0]
+            .trim_start_matches("Packets ")
+            .split("; ")
+            .filter(|e| ["draw", "words", "clear"].iter().any(|k| e.starts_with(k)))
+            .collect();
+        assert_eq!(
+            order,
+            [
+                "draw",
+                "words NVAO",
+                "words NVSS",
+                "clear 2 rects 0",
+                "draw",
+                "words NVAO",
+                "words NVSS",
+                "draw"
+            ],
+            "{seen:?}"
+        );
+        let (passes, entries) =
+            super::native::passes_for_tests(device_ref!(nat.e)).expect("a section made");
+        assert_eq!(passes, [1, 0, 0, 2, 1]);
+        assert_eq!(
+            entries[Pass::FirstPerson.index()],
+            [0, 0, 2, 0, 0, 4],
+            "two depth-only clears, four words"
+        );
+        assert_eq!(
+            draws(&nat).0,
+            [1, 0, 0, 5, 2],
+            "three more in the first person"
+        );
+    }
+
+    /// REVIEW-1282 low 1: the log names the callers of the targets set and the copies made inside
+    /// world-draw halves (the game code behind the halves' shape of two targets and one copy), the
+    /// first three of each for the run; those in the other passes are taken as entries, unnamed.
+    #[test]
+    fn targets_and_copies_inside_a_half_name_their_callers() {
+        use engine_core::native_draw::Pass;
+        let mut w = native_world_with_targets();
+        let (back, big, small) = (w.targets[0], w.targets[1], w.targets[2]);
+        let call =
+            |w: &mut BulkWorld, slot: u32, args: &[u32]| w.e.vcall(w.dev, 4 * slot, args).u32();
+        let named = |w: &BulkWorld| {
+            super::native::draws_for_tests(device_ref!(w.e))
+                .expect("a section made")
+                .2
+        };
+        // TEST DATA, not a capture: a target swapped, the scene copied, the back buffer set back.
+        let shape = |w: &mut BulkWorld| {
+            assert_eq!(call(w, 37, &[0, small]), D3D_OK);
+            assert_eq!(call(w, 34, &[back, 0, big, 0, 2]), D3D_OK);
+            assert_eq!(call(w, 37, &[0, back]), D3D_OK);
+        };
+        native_drain(&w.log);
+        let s = Section::open_as(&mut w.e, Pass::Water);
+        shape(&mut w);
+        s.end(&mut w.e);
+        native_drain(&w.log);
+        assert_eq!(named(&w), [0, 0], "the water's: not named");
+        for round in 1..=4u8 {
+            let s = Section::open(&mut w.e);
+            shape(&mut w);
+            assert!(native_drain(&w.log).is_empty(), "taken: nothing sent yet");
+            s.end(&mut w.e);
+            native_drain(&w.log);
+            assert_eq!(
+                named(&w),
+                [(2 * round).min(3), round.min(3)],
+                "round {round}"
+            );
+        }
+        let (_, entries) =
+            super::native::passes_for_tests(device_ref!(w.e)).expect("a section made");
+        assert_eq!(entries[Pass::Half.index()], [8, 0, 0, 4, 0, 0]);
+        assert_eq!(entries[Pass::Water.index()], [2, 0, 0, 1, 0, 0]);
     }
 
     /// REVIEW-1278 low 2: an occlusion query's `BEGIN` and `END` taken by a section (entries of its

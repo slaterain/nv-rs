@@ -3114,6 +3114,10 @@ pub fn fn_008750e0(e: &mut Engine, this: Ptr, first: u32, second: u32, third: u3
 ///   the zero vector (`00870790`, `008750e0`);
 /// - the mode field of view, the holder of `overlay_node` (when its flag
 ///   is clear), `006426a0` for it, and the field of view again.
+///
+/// Port-added: everything after the drawing thread's join is one native section of the first
+/// person when the run asks for them (`NV_NATIVE_DRAW`; `engine_core::native_draw::pass`): the
+/// depth-only clear (or JIP's skipped point), the scenes drawn here and the overlay.
 pub fn fn_00875110(
     e: &mut Engine,
     this: Ptr,
@@ -3122,12 +3126,34 @@ pub fn fn_00875110(
     overlay_node: u32,
     target_texture: u32,
 ) {
-    let this_addr = this.addr();
     // The drawing thread's job may still walk the world accumulator (+0x88): the screens' and the overlay's blocks
     // below accumulate into it. No earlier join covers every frame: the sun query's (`006426a0`) needs a sky, the
     // water pass's (`008746d0`, `00875e40`) water, and the refraction normals' (`00b63a90`, `00874920`) `005b9b00`
     // (`measure/draw-thread/PLAN-C.md`, "Latent race in #551"). Off, or with nothing posted, one load.
     engine_core::draw_thread::finish_at(e, 0x0087_5110);
+    // The rest as the first person's pass, after the join (no pass opens a section with the drawing thread on).
+    engine_core::native_draw::pass(e, engine_core::native_draw::Pass::FirstPerson, |e| {
+        draw_rest_in(
+            e,
+            this,
+            interface_arg,
+            menu_node,
+            overlay_node,
+            target_texture,
+        );
+    });
+}
+
+/// [`fn_00875110`] after the drawing thread's join.
+fn draw_rest_in(
+    e: &mut Engine,
+    this: Ptr,
+    interface_arg: u32,
+    menu_node: u32,
+    overlay_node: u32,
+    target_texture: u32,
+) {
+    let this_addr = this.addr();
     let root = e.call(GET_ROOT, &args![]).u32();
     let target = e.call(GET_SCENE_TARGET, &args![root]).u32();
     let node = player_node(e, 1);
@@ -9043,7 +9069,9 @@ mod tests_second {
     /// JIP's `ToggleDepthClear` seam (0x8751C6): asked only while JIP is installed; its answer
     /// skips the depth clear, no answer leaves it. A skipped clear reaches the port-added point
     /// `engine_core::world_drawn::depth_clear_skipped` in its place, before the rest of the draw
-    /// (the colour, the first-person arms); a clear that runs does not (the clear marks it).
+    /// (the colour, the first-person arms); a clear that runs does not (the clear marks it). The
+    /// point is reached inside the first person's pass (port-added, a native section with
+    /// `NV_NATIVE_DRAW`), so its words land among that section's draws.
     #[test]
     fn frame_pass_depth_clear_asks_jips_seam() {
         const MARK: u32 = 0x7fff_0020;
@@ -9051,6 +9079,8 @@ mod tests_second {
             static ASKED: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
             static ANSWER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
             static ARMED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+            static PASS: std::cell::Cell<Option<engine_core::native_draw::Pass>> =
+                const { std::cell::Cell::new(None) };
         }
         // Process-wide once installed: it calls only on this test's thread, while armed.
         fn hook(e: &mut Engine) {
@@ -9072,7 +9102,11 @@ mod tests_second {
             r.e.set_jip_patches(word);
             ASKED.with(|a| a.set(0));
             ANSWER.with(|a| a.set(answer));
-            r.e.register_double(MARK, |_, _| Ret::default());
+            PASS.with(|p| p.set(None));
+            r.e.register_double(MARK, |_, _| {
+                PASS.with(|p| p.set(engine_core::native_draw::pass_now()));
+                Ret::default()
+            });
             r.e.on_site_for_test(0x0087_51c6, |_, _| {
                 ASKED.with(|a| a.set(a.get() + 1));
                 ANSWER.with(|a| a.get()).then_some(0)
@@ -9090,8 +9124,47 @@ mod tests_second {
                 [first, SET_COLOR],
                 "{word:x} {answer}"
             );
+            let pass = (clears == 0).then_some(engine_core::native_draw::Pass::FirstPerson);
+            assert_eq!(PASS.with(std::cell::Cell::get), pass, "{word:x} {answer}");
+            assert_eq!(
+                engine_core::native_draw::pass_now(),
+                None,
+                "ended with the call"
+            );
         }
         ARMED.with(|a| a.set(false));
+    }
+
+    /// Port-added: the rest of the draw runs as the first person's pass
+    /// (`engine_core::native_draw::pass`, a native section with `NV_NATIVE_DRAW`): the depth-only
+    /// clear, the 1st-person block's stage and its scene's draw (`00b6c0d0`) run inside it (the
+    /// drawing thread's join before it), and the pass ends with the call.
+    #[test]
+    fn frame_pass_runs_as_the_first_persons_pass() {
+        use engine_core::native_draw::{pass_now, Pass};
+        let (mut r, this) = scene_rig();
+        r.set(MEMBER_8C_B, &[0x6200]);
+        r.set(GET_MT_SYSTEM, &[0x1234]);
+        let seen = Rc::new(RefCell::new(Vec::new()));
+        for addr in [0x0071_48c0u32, 0x00b9_8380, 0x00b6_c0d0] {
+            let seen = seen.clone();
+            r.e.register_double(addr, move |_, _| {
+                seen.borrow_mut().push((addr, pass_now()));
+                Ret::default()
+            });
+        }
+        assert_eq!(pass_now(), None);
+        r.run(0x0087_5110, &args![this, 0x1000u32, 0u32, 0u32, 0x40u32]);
+        let first = Some(Pass::FirstPerson);
+        assert_eq!(
+            *seen.borrow(),
+            vec![
+                (0x0071_48c0, first),
+                (0x00b9_8380, first),
+                (0x00b6_c0d0, first)
+            ]
+        );
+        assert_eq!(pass_now(), None, "the pass ended with the call");
     }
 
     #[test]

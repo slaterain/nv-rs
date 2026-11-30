@@ -5674,11 +5674,23 @@ fn scene_draw() {
             acc_slots(e, d.w.acc, c.word(2) != 0);
             set(e, d.w.acc + 0x19c, c.word(4));
             held(e, d.w.acc, c.word(3));
+            // The stand-in finish (slot 0xac) marks the frame's pass it runs in.
+            e.register(VT_FN + 0xac, scene_finish);
             let camera = if c.word(1) != 0 { d.w.camera } else { 0 };
             vec![camera, d.w.acc]
         })
         .run()
         .assert_same();
+}
+
+/// The accumulator's stand-in slot 0xac for [`scene_draw`]: the frame's pass it runs in (port-added:
+/// the extra scenes' pass, `engine_core::native_draw::pass_now`; 1 + its number, 0 for none) folded
+/// into a mark (`RETS + 0x7e8`), then [`slot_answer`].
+fn scene_finish(e: &mut Engine, a: &[u32]) -> Ret {
+    let pass = engine_core::native_draw::pass_now().map_or(0, |p| p.index() as u32 + 1);
+    let h = e.mem.u32(RETS + 0x7e8).wrapping_mul(31).wrapping_add(pass);
+    set(e, RETS + 0x7e8, h);
+    slot_answer::<0xac>(e, a)
 }
 
 #[test]

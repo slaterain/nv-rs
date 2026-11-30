@@ -14,6 +14,14 @@
 //! `004e1bc0`: the reflections and depth maps of the water groups). Both set render targets and
 //! clear them, which the sections take as packet entries since PR 2.0.
 //!
+//! PR 2.2 adds two more: the first person (the rest of the frame's draw, `00875110`: the depth-only
+//! clear before the arms, or JIP's `ToggleDepthClear` point in its place, the rendered menu's
+//! scene, the first-person node, the overlay) and the extra scenes (`00b6c0d0`, the one function
+//! that draws an accumulator's scene outside the world draw: the 3D menus' scenes, the Pip-Boy's
+//! screen, the HUD's 3D scene with the scope, the cube maps, the local map, JIP's rendered
+//! textures and minimap). A scene drawn inside another pass (the water's reflections, a shadow map,
+//! the first person's menu scene) is that pass's; only the main thread opens a pass's section.
+//!
 //! Never with the kept draw records (`NV_DRAW_ITEMS` on or `check`) or the drawing thread
 //! (`NV_DRAW_THREAD`): both keep state of their own around the same calls. The platform layer also
 //! refuses a section (its `open` answers false) unless wgpu alone draws (not `NV_D3D9=real`, the
@@ -35,11 +43,17 @@ pub enum Pass {
     ShadowMaps = 1,
     /// The water (`004e1bc0`): the water groups' reflections and depth maps.
     Water = 2,
+    /// The first person (`00875110`): the depth-only clear (or JIP's skipped point), the rendered
+    /// menu's scene, the first-person node, the overlay.
+    FirstPerson = 3,
+    /// An extra scene drawn outside the world draw (`00b6c0d0`): a 3D menu, the Pip-Boy's screen,
+    /// the HUD's 3D scene, a cube map, the local map, JIP's rendered textures and minimap.
+    Scene = 4,
 }
 
 impl Pass {
     /// How many kinds there are (the platform layer counts each).
-    pub const KINDS: usize = 3;
+    pub const KINDS: usize = 5;
 
     /// Its place in a table of [`Pass::KINDS`].
     #[inline]
@@ -47,6 +61,10 @@ impl Pass {
         self as usize
     }
 }
+
+// The last kind closes the tables (REVIEW-1282 nit 4): a kind added after it must move this line
+// and raise `KINDS`, or the platform layer's tables would be one short.
+const _: () = assert!(Pass::Scene as usize + 1 == Pass::KINDS);
 
 /// The platform layer's side ([`install`]).
 pub struct Hooks {
@@ -386,12 +404,14 @@ impl Drop for Now {
 }
 
 /// `f`, one of the frame's passes outside the world-draw halves (the shadow maps, the water: DESIGN
-/// F, PR 2.1), run on `e`'s thread as a native section of `pass` when the run asked for sections
-/// (`NV_NATIVE_DRAW`), unless this thread is in a section already (a pass inside a half or another
-/// pass: that section takes its calls), the drawing thread is on (it keeps state of its own around
-/// the halves' device calls, as for the halves), or [`Section::open_as`] refuses. With its section,
-/// the pass's device calls hold the device lock as a half's do (`real_threads::DirectHalf`), so the
-/// device entry takes them into the section. Off: `f` alone.
+/// F, PR 2.1; the first person, the extra scenes: PR 2.2), run on `e`'s thread as a native section
+/// of `pass` when the run asked for sections (`NV_NATIVE_DRAW`), unless this thread is in a section
+/// already (a pass inside a half or another pass: that section takes its calls), it is not the main
+/// thread (the device's one section is the main thread's; another thread's calls are boundaries of
+/// it), the drawing thread is on for the run (it keeps state of its own around the halves' device
+/// calls, as for the halves), or [`Section::open_as`] refuses. With its section, the pass's device
+/// calls hold the device lock as a half's do (`real_threads::DirectHalf`), so the device entry takes
+/// them into the section. Off: `f` alone.
 #[inline]
 pub fn pass<R>(e: &mut Engine, pass: Pass, f: impl FnOnce(&mut Engine) -> R) -> R {
     let _now = Now::enter(pass);
@@ -410,7 +430,9 @@ pub fn pass_for_tests<R>(e: &mut Engine, pass: Pass, f: impl FnOnce(&mut Engine)
 
 /// [`pass`]'s section, when one opens.
 fn section_pass<R>(e: &mut Engine, pass: Pass, f: impl FnOnce(&mut Engine) -> R) -> R {
-    if in_section() || crate::draw_thread::any_on() {
+    // The drawing thread asked for the run (one load when it is off for every run): a run's own
+    // test, so another engine's drawing thread (tests run side by side) changes nothing here.
+    if in_section() || !crate::thread_host::on_main(e) || crate::draw_thread::is_on(e) {
         return f(e);
     }
     let section = Section::open_as(e, pass);
@@ -572,5 +594,120 @@ mod tests {
         });
         assert!(opened().is_empty());
         assert_eq!(pass_now(), None);
+    }
+
+    /// The first person and the extra scenes (PR 2.2): each a section of its own kind; the scenes
+    /// the first person draws (the rendered menu's, the first-person node's, the overlay's) are
+    /// the first person's section, each its own pass while it runs.
+    #[test]
+    fn the_first_person_and_an_extra_scene_are_sections_of_their_kinds() {
+        let mut e = engine();
+        assert_eq!(Pass::KINDS, 5);
+        assert_eq!(
+            [Pass::FirstPerson.index(), Pass::Scene.index()],
+            [3, 4],
+            "each its place in a table of the kinds"
+        );
+        pass_for_tests(&mut e, Pass::FirstPerson, |e| {
+            assert!(in_section());
+            assert_eq!(pass_now(), Some(Pass::FirstPerson));
+            for _ in 0..3 {
+                pass_for_tests(e, Pass::Scene, |_| {
+                    assert!(in_section(), "the first person's section");
+                    assert_eq!(pass_now(), Some(Pass::Scene));
+                });
+                assert_eq!(pass_now(), Some(Pass::FirstPerson));
+            }
+            assert_eq!(CLOSED.with(Cell::get), 0, "no scene ended a section");
+        });
+        assert_eq!(opened(), vec![Pass::FirstPerson], "the scenes opened none");
+        assert_eq!(CLOSED.with(Cell::get), 1);
+        // A scene on its own (a 3D menu's, JIP's rendered texture): a section of its own kind.
+        pass_for_tests(&mut e, Pass::Scene, |_| assert!(in_section()));
+        assert_eq!(opened(), vec![Pass::FirstPerson, Pass::Scene]);
+        assert_eq!(CLOSED.with(Cell::get), 2);
+        assert_eq!(pass_now(), None);
+    }
+
+    /// A pass on a thread other than the main one opens no section (the device's section is the
+    /// main thread's), but it is still that thread's pass.
+    #[test]
+    fn a_pass_off_the_main_thread_opens_none() {
+        let mut e = engine();
+        e.kernel.threads.current = 1;
+        let mut ran = false;
+        pass_for_tests(&mut e, Pass::Scene, |_| {
+            ran = true;
+            assert!(!in_section());
+            assert_eq!(pass_now(), Some(Pass::Scene));
+        });
+        assert!(ran);
+        assert!(opened().is_empty(), "no section off the main thread");
+        e.kernel.threads.current = 0;
+        pass_for_tests(&mut e, Pass::Scene, |_| assert!(in_section()));
+        assert_eq!(opened(), vec![Pass::Scene], "the main thread's");
+    }
+
+    /// REVIEW-1282 nit 1: with the drawing thread on for the run, a pass opens no section (the
+    /// drawing thread keeps state of its own around the device calls) and turns no direct calls on;
+    /// another run's drawing thread changes nothing for this run's passes.
+    #[test]
+    fn a_pass_with_the_drawing_thread_on_opens_none() {
+        let mut e = engine();
+        let hooks = crate::draw_thread::testing::hooks_finishing_with(|_| {});
+        crate::draw_thread::turn_on(&e, hooks);
+        let mut ran = false;
+        pass_for_tests(&mut e, Pass::ShadowMaps, |_| {
+            ran = true;
+            assert!(!in_section());
+            assert!(!crate::real_threads::direct_on_here());
+            assert_eq!(pass_now(), Some(Pass::ShadowMaps));
+        });
+        assert!(ran, "the body ran");
+        assert!(opened().is_empty(), "no section with the drawing thread on");
+        // Another run (its own kernel) with the drawing thread off: its pass is a section.
+        let mut other = Engine::new();
+        pass_for_tests(&mut other, Pass::Water, |_| assert!(in_section()));
+        assert_eq!(opened(), vec![Pass::Water], "the other run's");
+        crate::draw_thread::turn_off(&mut e);
+        pass_for_tests(&mut e, Pass::ShadowMaps, |_| assert!(in_section()));
+        assert_eq!(opened(), vec![Pass::Water, Pass::ShadowMaps], "off again");
+    }
+
+    /// REVIEW-1282 nit 1: a pass's section turns the direct calls on (the device entry writes the
+    /// typed draw code's calls straight in, holding the device lock as a half does) for the pass
+    /// alone: off again after it, after a pass that panics, and never for a refused pass or one
+    /// inside another section (the outer turned them on).
+    #[test]
+    fn a_pass_s_section_turns_the_direct_calls_on_while_it_runs() {
+        crate::real_threads::force_direct_for_tests();
+        let mut e = engine();
+        assert!(!crate::real_threads::direct_on_here());
+        pass_for_tests(&mut e, Pass::FirstPerson, |e| {
+            assert!(in_section());
+            assert!(crate::real_threads::direct_on_here(), "on in the section");
+            pass_for_tests(e, Pass::Scene, |_| {
+                assert!(crate::real_threads::direct_on_here(), "still the outer's");
+            });
+            assert!(
+                crate::real_threads::direct_on_here(),
+                "the scene left them on"
+            );
+        });
+        assert!(!crate::real_threads::direct_on_here(), "off after the pass");
+        let mut on = false;
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            pass_for_tests::<()>(&mut e, Pass::Scene, |_| {
+                on = crate::real_threads::direct_on_here();
+                panic!("in the pass")
+            })
+        }));
+        assert!(r.is_err());
+        assert!(on, "on in the pass that panicked");
+        assert!(!crate::real_threads::direct_on_here(), "off after a panic");
+        REFUSE.with(|r| r.set(true));
+        pass_for_tests(&mut e, Pass::Scene, |_| {
+            assert!(!crate::real_threads::direct_on_here(), "a refused pass")
+        });
     }
 }

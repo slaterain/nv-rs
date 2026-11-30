@@ -9,6 +9,8 @@ use super::super::rendered_textures::tests::*;
 use super::*;
 use crate::commands::test_support::{call_on, calls, calls_to, n, s, z, CALLS};
 
+/// The water's pass as the water update's stand-in records it (1 + its number).
+const WATER_PASS: u32 = engine_core::native_draw::Pass::Water.index() as u32 + 1;
 /// `NiNode::AddObject` (vtable +0xDC; a stand-in address of the test's), `RemoveObject` (+0xE8:
 /// `00A5D8F0`), the camera's deleting destructor (`NiCamera` vtable +0; the test's), the game's
 /// fixed-string maker `00A5B690`.
@@ -386,8 +388,9 @@ fn project_shows_high_actors_and_updates_water() {
     assert_eq!(e.mem.u32(actor_root + 0x30), 3);
     assert_eq!(
         calls_to(WATER_UPDATE),
-        vec![vec![WATER_AT, camera, 0, 1, 0, 0]]
+        vec![vec![WATER_AT, camera, 0, 1, 0, 0, WATER_PASS]]
     );
+    assert_eq!(engine_core::native_draw::pass_now(), None, "the pass ended");
     assert_eq!(e.mem.u8(EXTRA_CAMERA), 0);
     assert_eq!(e.mem.u32(WATER_WORDS), 0x11);
     assert_eq!(e.mem.u32(WATER_WORDS + 0x50), 0x22);
