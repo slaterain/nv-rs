@@ -16,11 +16,13 @@
 //! (`01084254`) holds `008b70d0` at +0x1e4, `008844f0` at +0x22c, `0043fcd0` at +0x1d0, `0087d770`
 //! at +0x26c, `00884560` at +0x230, `0087d750` at +0x4b4 and `0047c850` (false) at +0x21c and
 //! +0x360; the `HighProcess` vtable (`01087864`) holds `00602150` at +0x1b8,
-//! `008d8540` at +0x40c, `008d83e0` at +0x20c, `009002b0` at +0x398 and `009076a0` at +0x30. Any
-//! other target goes through the slot. The one-load callees are done in place (the process at
-//! +0x68, its level at +0x28, the base form at +0x20, the parent cell at +0x40, the extra data
-//! list at +0x44, a setting's value at +4, the frame time at the timer's +0xc, the VATS state's
-//! +8, the empty profiling call `00483710`).
+//! `008d8540` at +0x40c, `008d83e0` at +0x20c, `009002b0` at +0x398 and `009076a0` at +0x30. The
+//! process slots 0x22c (`007fa950`, every class: the ai queries family's typed call), 0x6b8
+//! (`008d9300`, `00acbb70`), 0x3e4 (`008da230`, `00acb7e0`) and 0x454 (`00915d40`) are answered
+//! in place. Any other target goes through the slot. The one-load callees are done in place (the
+//! process at +0x68, its level at +0x28, the base form at +0x20, the parent cell at +0x40, the
+//! extra data list at +0x44, a setting's value at +4, the frame time at the timer's +0xc, the VATS
+//! state's +8, the empty profiling call `00483710`).
 //!
 //! **Threads and floats.** `00886360` runs on main (the middle-high level) and on AI thread 1 (the
 //! high level); `00888070` on AI thread 1; the actor values on every thread. The floats are moved
@@ -28,16 +30,16 @@
 //! operation on two floats stored as a float (the timers less the frame time, the VATS scale, the
 //! modified actor value's sum), which is the exe's result at either precision. Two computed values
 //! depend on the thread's precision and follow the float rule (`crate::native`): the dead body's
-//! wait added to the hour counter before the compare (rounded to 24 bits on main), and the
-//! animation's time in milliseconds before its 64-bit truncation.
+//! wait added to the hour counter before the compare, and the animation's time in milliseconds
+//! before its 64-bit truncation: each one x87 operation at the running thread's precision with one
+//! rounding (`x87_add`, `x87_mul`).
 
-use super::middle_low_process::{calendar_day, procedure};
+use super::middle_low_process::{calendar_day, current_package, procedure};
 use super::FAMILY;
-use crate::native::{float_precision, round_to_24_bits};
 use crate::{dispatch, extra_data, forms, slot_target};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
-use engine_core::x87::{fistp_chop, fistp_chop64, x87_quiet_bits};
+use engine_core::x87::{fistp_chop, fistp_chop64, x87_add, x87_mul, x87_quiet_bits};
 use engine_core::{args, typed_call, Engine};
 
 /// The player.
@@ -76,6 +78,7 @@ const BYTE_145: u32 = 0x0087_d770;
 const KNOCKED: u32 = 0x0088_4560;
 const BASE_IMMOBILE: u32 = 0x0087_d750;
 const ANSWERS_FALSE: u32 = 0x0047_c850;
+const ANSWERS_ZERO: u32 = 0x00ac_bb70;
 const LOCATION_ON_REFERENCE: u32 = 0x008a_e4c0;
 const PROCESS_ANIMATION: u32 = 0x0060_2150;
 const PROCESS_KNOCK_STATE: u32 = 0x008d_8540;
@@ -221,14 +224,16 @@ fn player_sleeping(e: &mut Engine, player: u32) -> bool {
 
 // Typed from 008d83e0
 /// The run-once package's first word (`thiscall(process)`: `00559450` of the package embedded at
-/// +0xe4, its word 0).
+/// +0xe4, its word 0). `00559450` carries JIP LN's null check (a null `this` answers 0); this
+/// `this` is a process plus 0xe4, never null.
 pub fn run_once_package(e: &mut Engine, this: Ptr) -> u32 {
     e.mem.u32(this.addr().wrapping_add(0xe4))
 }
 
 // Typed from 008d8480
 /// `MiddleHighProcess::GetCharController` (Xbox PDB): the controller the pointer at +0x138 holds
-/// (`00559450`, in place).
+/// (`00559450`, in place; its JIP LN null check never applies: the `this` is a process plus
+/// 0x138, never null).
 pub fn process_char_controller(e: &mut Engine, this: Ptr) -> u32 {
     e.mem.u32(this.addr().wrapping_add(0x138))
 }
@@ -375,7 +380,7 @@ pub fn package_that_is_running(e: &mut Engine, this: Ptr) -> u32 {
     if running != 0 {
         running
     } else {
-        e.vcall(process, 0x22c, &[]).u32()
+        current_package(e, process)
     }
 }
 
@@ -535,7 +540,14 @@ pub fn actor_value_modified(e: &mut Engine, this: Ptr, index: u32) -> f32 {
         (modifier, e.mem.u8(flag.addr()) != 0)
     });
     let modifier = f32::from_bits(x87_quiet_bits(modifier.to_bits()));
-    let is_stat = |e: &mut Engine| e.call(0x0047_f060, &args![index]).bool();
+    #[allow(clippy::cast_possible_wrap)]
+    let is_stat = |e: &mut Engine| {
+        typed_call!(
+            forms::FAMILY,
+            0x0047_f060,
+            forms::ai_form::is_skill(e, index as i32)
+        )
+    };
     let has = |e: &mut Engine, flag: u32| e.call(0x0040_6d70, &args![index, flag]).bool();
     if flagged && !is_stat(e) {
         return modifier;
@@ -610,11 +622,11 @@ pub fn can_knock_down(e: &mut Engine, this: Ptr) -> bool {
     }
     let process = process_of(e, actor);
     if process != 0 {
-        if e.vcall(process, 0x3e4, &[]).i32() == 9 {
+        if anim_action_of(e, process) == 9 {
             return false;
         }
         let process = process_of(e, actor);
-        if e.vcall(process, 0x3e4, &[]).i32() == 0x11 {
+        if anim_action_of(e, process) == 0x11 {
             return false;
         }
     }
@@ -674,9 +686,9 @@ pub fn non_player_step(e: &mut Engine, this: Ptr, time: f32, _unused: u32) {
         let process = process_of(e, actor);
         e.vcall(process, 0x464, &args![actor]);
         let process = process_of(e, actor);
-        if e.vcall(process, 0x6b8, &[]).u32() != 0 {
+        if flash_of(e, process) != 0 {
             let process = process_of(e, actor);
-            let flash = e.vcall(process, 0x6b8, &[]).u32();
+            let flash = flash_of(e, process);
             e.call(0x009b_b080, &args![flash, time, actor]);
         }
     }
@@ -864,13 +876,8 @@ fn dead_body_step(e: &mut Engine, actor: u32, player: u32, step: f32) {
     let process = process_of(e, actor);
     let wait = e.vcall(process, 0x69c, &[]).f64();
     let hours = e.mem.u32(setting(0x011c_a160));
-    // `FILD qword`, `FADD double` at the thread's precision, `FSTP double`.
-    let due = f64::from(hours) + wait;
-    let due = if float_precision() {
-        round_to_24_bits(due)
-    } else {
-        due
-    };
+    // `FILD qword`, `FADD double` at the thread's precision (one rounding), `FSTP double`.
+    let due = x87_add(f64::from(hours), wait);
     let now = e.call(0x0086_7e30, &args![CALENDAR]).u32();
     // `FCOMP`, `TEST AH, 0x41`: the hours above the due time (ordered).
     if f64::from(now) > due {
@@ -935,7 +942,7 @@ fn package_step(e: &mut Engine, actor: u32, player: u32, time: f32) {
     if !knocked {
         let package = |e: &mut Engine| {
             let process = process_of(e, actor);
-            e.vcall(process, 0x22c, &[]).u32()
+            current_package(e, process)
         };
         let update = e.mem.u8(0x011f_122c) != 0 || {
             package(e) != 0 && {
@@ -995,18 +1002,13 @@ pub fn animation_step(e: &mut Engine, this: Ptr, time: f32) {
 }
 
 /// The milliseconds of an animation's time (`00453700`, its float at +0xd0, in place) times
-/// 1000.0 (`FMUL double` at the thread's precision), truncated to 64 bits (`FISTP qword` with
-/// the chop mode): its low word.
+/// 1000.0 (`FMUL double` at the thread's precision, one rounding), truncated to 64 bits
+/// (`FISTP qword` with the chop mode): its low word.
 fn milliseconds(e: &Engine, animation: u32) -> u32 {
     let seconds = f64::from(f32::from_bits(x87_quiet_bits(
         e.mem.u32(animation.wrapping_add(0xd0)),
     )));
-    let product = seconds * f64::from_bits(e.mem.u64(0x0101_7b70));
-    let product = if float_precision() {
-        round_to_24_bits(product)
-    } else {
-        product
-    };
+    let product = x87_mul(seconds, f64::from_bits(e.mem.u64(0x0101_7b70)));
     let [b0, b1, b2, b3, ..] = fistp_chop64(product).to_le_bytes();
     u32::from_le_bytes([b0, b1, b2, b3])
 }
@@ -1043,7 +1045,7 @@ fn animation_body(e: &mut Engine, actor: u32, time: f32) {
     }
     if !in_state(e, actor, false) {
         let process = process_of(e, actor);
-        if e.vcall(process, 0x454, &[]).bool()
+        if weapon_drawn_of(e, process)
             && animation != 0
             && e.call(0x0049_1040, &args![animation, 4u32]).u32() == 0
         {
@@ -1062,6 +1064,38 @@ fn animation_body(e: &mut Engine, actor: u32, time: f32) {
     };
     let speed = x87_quiet_bits(e.mem.u32(setting(speed_setting)));
     e.call(0x0089_5110, &args![actor, 1.0f32, speed]);
+}
+
+/// The process's flash (its slot 0x6b8): in place (0) when it holds `MiddleHighProcess`' `00acbb70`,
+/// through the slot otherwise. `HighProcess`' `008d9300` (the word at +0x3d4) is called through the
+/// slot: JIP LN wraps it (its muzzle flash hook clears the flash and the projectile node a
+/// `FireWeaponEx` flash left), and the wrap runs only through the call.
+fn flash_of(e: &mut Engine, process: u32) -> u32 {
+    match slot_target(e, process, 0x6b8) {
+        ANSWERS_ZERO => 0,
+        _ => e.vcall(process, 0x6b8, &[]).u32(),
+    }
+}
+
+/// The process's animation action (its slot 0x3e4): in place when it holds `HighProcess`'
+/// `008da230` (the signed word at +0x2ec) or `MiddleHighProcess`' `00acb7e0` (-1), through the
+/// slot otherwise.
+fn anim_action_of(e: &mut Engine, process: u32) -> i32 {
+    match slot_target(e, process, 0x3e4) {
+        0x008d_a230 => i32::from(e.mem.i16(process.wrapping_add(0x2ec))),
+        0x00ac_b7e0 => -1,
+        _ => e.vcall(process, 0x3e4, &[]).i32(),
+    }
+}
+
+/// Whether the process's weapon is drawn (its slot 0x454): in place when it holds `00915d40` (the
+/// byte at +0x135, both process classes), through the slot otherwise.
+fn weapon_drawn_of(e: &mut Engine, process: u32) -> bool {
+    if slot_target(e, process, 0x454) == 0x0091_5d40 {
+        e.mem.u8(process.wrapping_add(0x135)) != 0
+    } else {
+        e.vcall(process, 0x454, &[]).bool()
+    }
 }
 
 /// The process's creature lip-sync animation (its slot 0x748, [`lip_synch_anim`] in place when it
@@ -1087,7 +1121,9 @@ fn lip_synch_start_of(e: &mut Engine, process: u32) -> u32 {
 /// The lip-sync part of [`animation_body`] (the process asked again before each slot): with a
 /// lip-sync animation, its fraction at the count of 33 ms steps the animation's time is past the
 /// start time goes to `0049bdc0`; a count past the animation's end clears it (slot 0x744 with 0)
-/// and the start time (slot 0x74c with 0, [`set_lip_synch_start_time`] in place).
+/// and the start time (slot 0x74c with 0, [`set_lip_synch_start_time`] in place). The lip-sync
+/// animation's end (`00559450` of it, in place) is read only once it is tested non-zero, so
+/// `00559450`'s JIP LN null check never applies.
 fn lip_synch_step(e: &mut Engine, actor: u32, animation: u32) {
     let process = process_of(e, actor);
     if lip_synch_of(e, process) == 0 {

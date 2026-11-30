@@ -1051,7 +1051,7 @@ pub fn fn_0087eac0(e: &mut Engine, this: Ptr<Actor>, package: Ptr, flag_a: bool,
     }
     e.vcall(process_address, 0x12c, &args![0u32]);
     e.vcall(process_address, 0x244, &args![]);
-    if !e.call(0x0049_3bb0, &args![this]).bool() && fn_0087eeb0(e, this) == 0 {
+    if !e.call(0x0049_3bb0, &args![this]).bool() && e.call(0x0087_eeb0, &args![this]).u8() == 0 {
         e.call(0x008b_3d30, &args![this]);
     }
     e.call(0x008a_8f60, &args![this]);
@@ -4414,7 +4414,7 @@ pub fn fn_008848c0(e: &mut Engine, this: Ptr, mask: u32) {
 /// flags (`00884940`).
 pub fn fn_008848e0(e: &mut Engine, this: Ptr<Actor>) {
     let process = process_of(e, this);
-    if process != 0 && fn_00884920(e, Ptr::new(process)) {
+    if process != 0 && e.call(0x0088_4920, &args![process]).bool() {
         fn_00884940(e, Ptr::new(process), 0x4000);
     }
 }

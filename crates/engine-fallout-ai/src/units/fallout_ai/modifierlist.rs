@@ -247,7 +247,7 @@ pub fn fn_00937380(e: &mut Engine, this: Ptr<ModifierList>, modifier: u32) {
     if modifier == 0 {
         return;
     }
-    let kind = fn_009373f0(e, Ptr::new(modifier)) as i8;
+    let kind = e.call(0x0093_73f0, &args![modifier]).u8() as i8;
     let info = e.call(ACTOR_VALUE_INFO, &args![i32::from(kind)]).u32();
     // ActorValueInfo +0x44: flags; bit 0 marks a value kept in a fast slot.
     if info != 0 && e.mem.u32(info + 0x44) & 1 != 0 {
@@ -270,13 +270,13 @@ pub fn fn_00937400(e: &mut Engine, this: Ptr<ModifierList>, modifier: u32) {
     if modifier == 0 {
         return;
     }
-    let kind = fn_009373f0(e, Ptr::new(modifier)) as i8;
+    let kind = e.call(0x0093_73f0, &args![modifier]).u8() as i8;
     let info = e.call(ACTOR_VALUE_INFO, &args![i32::from(kind)]).u32();
     if info != 0
         && e.mem.u32(info + 0x44) & 1 != 0
         && e.get(this, ModifierList::pFastModifiers) != 0
     {
-        let kind = fn_009373f0(e, Ptr::new(modifier)) as i8;
+        let kind = e.call(0x0093_73f0, &args![modifier]).u8() as i8;
         let collection = e.get(this, ModifierList::pFastModifiers);
         e.call(FAST_SLOT_REMOVE, &args![collection, i32::from(kind)]);
     } else {
@@ -318,7 +318,7 @@ pub fn modifier_list_adjust_modifier(
 ) {
     let delta_bits = x87_store32(x87_load32(delta.to_bits()));
     let zero = e.mem.f64(ZERO_DOUBLE);
-    let modifier = fn_00937760(e, this, kind as i8);
+    let modifier = e.call(0x0093_7760, &args![this, u32::from(kind)]).u32();
     if modifier == 0 {
         // FCOMP 0.0; TEST AH,0x44; JP: not equal (or unordered) adds.
         if x87_load32(delta.to_bits()) != zero || e.get(this, ModifierList::bZeroValuesAllowed) != 0
@@ -364,7 +364,7 @@ pub fn fn_009375e0(e: &mut Engine, this: Ptr<ModifierList>, kind: u8, value: f32
     let value_bits = x87_store32(x87_load32(value.to_bits()));
     let zero = e.mem.f64(ZERO_DOUBLE);
     let is_zero = x87_load32(value.to_bits()) == zero;
-    let modifier = fn_00937760(e, this, kind as i8);
+    let modifier = e.call(0x0093_7760, &args![this, u32::from(kind)]).u32();
     if modifier == 0 {
         if !is_zero || e.get(this, ModifierList::bZeroValuesAllowed) != 0 {
             let made = new_modifier(e, kind, value_bits);
@@ -387,7 +387,7 @@ pub fn modifier_list_get_modifier_item(
     kind: u8,
     found: Ptr,
 ) -> f64 {
-    let modifier = fn_00937760(e, this, kind as i8);
+    let modifier = e.call(0x0093_7760, &args![this, u32::from(kind)]).u32();
     e.mem.set_u8(found.addr(), (modifier != 0) as u8);
     let bits = if modifier != 0 {
         x87_store32(e.call(MODIFIER_VALUE, &args![modifier]).f64())
@@ -404,7 +404,8 @@ pub fn modifier_list_get_modifier_item(
 pub fn modifier_list_get_modifier(e: &mut Engine, this: Ptr<ModifierList>, kind: u8) -> f64 {
     e.with_stack(4, |e, found| {
         e.mem.set_u8(found.addr(), 0);
-        modifier_list_get_modifier_item(e, this, kind, found)
+        e.call(0x0093_76e0, &args![this, u32::from(kind), found])
+            .f64()
     })
 }
 
@@ -428,7 +429,7 @@ pub fn fn_00937760(e: &mut Engine, this: Ptr<ModifierList>, kind: i8) -> u32 {
         }
         let item_address = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
         let item = e.mem.u32(item_address);
-        if item != 0 && fn_009373f0(e, Ptr::new(item)) as i8 == kind {
+        if item != 0 && e.call(0x0093_73f0, &args![item]).u8() as i8 == kind {
             found = item;
         }
         node = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, node));
@@ -629,7 +630,7 @@ pub fn fn_00937870(e: &mut Engine, _unused_0: Ptr<ModifierList>, modifier: u32) 
     e.with_stack(8, |e, local| {
         let kind_at = local.addr() + 3;
         let value_at = local.addr() + 4;
-        let kind = fn_009373f0(e, Ptr::new(modifier));
+        let kind = e.call(0x0093_73f0, &args![modifier]).u8();
         e.mem.set_u8(kind_at, kind);
         let value = e.call(MODIFIER_VALUE, &args![modifier]).f64();
         e.mem.set_u32(value_at, x87_store32(value));

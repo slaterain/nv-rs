@@ -171,7 +171,14 @@ fn stand_ins(e: &mut Engine) {
     }
     slots!(0x0 0x8 0xc 0x10 0x20 0x28 0x30 0xd8 0xf8 0xfc 0x100 0x140 0x1b8 0x1d0 0x1e4 0x1f4 0x208 0x20c 0x21c 0x22c 0x230 0x26c 0x28c 0x2a0 0x324 0x35c 0x360 0x38c 0x398 0x3e4 0x40c 0x41c 0x454 0x464 0x4b4 0x6b8 0x740 0x744 0x748 0x74c 0x750);
     e.register(VT_FN + 0x39c, slot_float::<0x39c>);
-    e.register(VT_FN + 0x48c, slot_float::<0x48c>);
+    // Slot 0x48c also sets the flag its second word points at (tag 0x3e's answer, a byte).
+    e.register(VT_FN + 0x48c, |e, a| {
+        let flag = e.mem.u8(ANSWERS + 4 * 0x3e);
+        if let Some(&at) = a.get(2) {
+            e.mem.set_u8(at, flag);
+        }
+        slot_float::<0x48c>(e, a)
+    });
     e.register(VT_FN + 0x69c, slot_float::<0x69c>);
     // The other families' typed callees (by address here) and the exe's callees.
     e.register(0x0088_44f0, logged::<0x01>);
@@ -493,6 +500,30 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
         actor + 0xcc,
         r.pick(&[frame_time, 0, 0xbf80_0000, 0x4120_0000, 0x7fc0_0000]),
     );
+    // Picked after the alarm, so the picks above keep their streams: the flag slot 0x48c sets
+    // (tag 0x3e), the words the process's known slot bodies read (its current package at +4, the
+    // flash at +0x3d4, the animation action at +0x2ec, the weapon drawn byte at +0x135) and, with
+    // `real_slots`, those bodies in its slots 0x22c, 0x6b8, 0x3e4 and 0x454 now and then.
+    e.mem.set_u32(ANSWERS + 4 * 0x3e, r.pick(&[0, 0, 1]));
+    e.mem.set_u32(process + 4, package);
+    e.mem.set_u32(process + 0x3d4, r.pick(&[0, 0x0bad_03d4]));
+    e.mem
+        .set_u16(process + 0x2ec, r.pick(&[0, 9, 0x11, 0xffff]) as u16);
+    e.mem.set_u8(process + 0x135, r.pick(&[0, 1]) as u8);
+    if real_slots {
+        let flash = r.pick(&[0x008d_9300, 0x00ac_bb70]);
+        let action = r.pick(&[0x008d_a230, 0x00ac_b7e0]);
+        for (s, target) in [
+            (0x22c, 0x007f_a950),
+            (0x6b8, flash),
+            (0x3e4, action),
+            (0x454, 0x0091_5d40),
+        ] {
+            if r.pick(&[0, 1]) == 1 {
+                real(e, process, s, target);
+            }
+        }
+    }
     World {
         actor,
         process,
@@ -539,6 +570,10 @@ const IN_PLACE: &[u32] = &[
     0x008d_8920,
     0x008d_8940,
     0x0087_d7d0,
+    0x00ac_bb70,
+    0x008d_a230,
+    0x00ac_b7e0,
+    0x0091_5d40,
 ];
 
 /// The other families' typed callees, by address in these tests.
@@ -553,6 +588,8 @@ const BY_ADDRESS: &[u32] = &[
     0x0067_8610,
     0x0045_11e0,
     0x00ec_62c0,
+    0x0047_f060,
+    0x007f_a950,
 ];
 
 /// The common part of every test here, and of those whose bodies make calls the typed side does in
@@ -942,7 +979,11 @@ fn count(e: &Engine, tag: u32) -> u32 {
     (0..n).filter(|i| e.mem.u32(LOG + 4 + 8 * i) == tag).count() as u32
 }
 
-/// The bodies' branches, on the translations: some seed of 512 reaches each.
+/// The bodies' branches, on the translations: some seed of 512 reaches each. Their scope: seeds
+/// 1-512 with the real slots off, wider than the Diffs' seeds 1-128 (each with the real slots off
+/// and on), so a rare row here may be reached by only a few of the Diffs' worlds; the rows on the
+/// edges the review named have their own Diffs and checks ([`actor_frame_update_due_hour`],
+/// [`actor_frame_lip_synch`], [`actor_frame_review_inputs_are_reached`]).
 #[test]
 fn actor_frame_bodies_reach_their_branches() {
     // (row, function, its words after `this`, the tag that shows the branch)
@@ -1138,4 +1179,153 @@ fn actor_frame_real_slots_are_reached() {
         }
     }
     assert!(animation > 0 && knock > 0, "{animation} {knock}");
+}
+
+/// Puts the actor on `00886360`'s dead path up to the due hour's compare (no form flag 0x800, to be
+/// processed, in its dead state, a process, not essential, `0087f4a0` true, the cell not loaded):
+/// the hour counter 5000, the calendar's hour 5001 and the process's wait `wait`.
+fn dead_body_due(e: &mut Engine, w: &World, wait: u32) {
+    e.mem.set_u32(w.actor + 8, 0);
+    e.mem.set_u8(w.actor + 0xbc, 1);
+    answer(e, w.actor, 0x22c, 1);
+    e.mem.set_u32(w.actor + 0x68, w.process);
+    e.mem.set_u32(ANSWERS + 4 * 0x20, 0);
+    e.mem.set_u32(ANSWERS + 4 * 0x21, 1);
+    e.mem.set_u32(ANSWERS + 4 * 0x09, 0);
+    e.mem.set_u32(0x011c_a160 + 4, 5000);
+    e.mem.set_u32(ANSWERS + 4 * 0x22, 5001);
+    answer(e, w.process, 0x69c, wait);
+}
+
+/// The waits of the due hour's Diff: 0.99993896 (5000.99994 rounds to 5001 on main, so the body
+/// is not past due; it stays below on the AI threads, so it is), 1.0 and 0.5.
+const DUE_WAITS: [u32; 3] = [0x3f7f_fc00, 0x3f80_0000, 0x3f00_0000];
+
+/// The dead body's due hour on the edge of the thread's precision, every case on the dead path.
+#[test]
+fn actor_frame_update_due_hour() {
+    Diff::new(entry!(0x0088_6360, actor_frame::update(Ptr<_>, f32)))
+        .in_place()
+        .inputs(&[Input::Of(&SEEDS[..32]), Input::Of(&DUE_WAITS)])
+        .setup(|e, case| {
+            let w = world(e, case.word(0), false);
+            dead_body_due(e, &w, case.word(1));
+            vec![w.actor, 0x3c88_8889]
+        })
+        .run()
+        .assert_same();
+}
+
+/// Puts the actor on `00888070`'s lip-sync step (its 3D with +0x18 set, a process, slot 0x21c
+/// true, an animation with group 0xe1, tag 0x29) with the animation's time `time`, the start time
+/// `start` and a lip-sync animation whose end is 0; with `real_slots` the process's slots 0x748,
+/// 0x750 and 0x74c hold the exe's bodies.
+fn lip_synch_world(e: &mut Engine, w: &World, real_slots: bool, time: u32, start: u32) {
+    let skeleton = e.mem.alloc(0x40);
+    e.mem.set_u32(skeleton + 0x18, 1);
+    answer(e, w.actor, 0x1d0, skeleton);
+    e.mem.set_u32(w.actor + 0x68, w.process);
+    answer(e, w.actor, 0x21c, 1);
+    answer(e, w.actor, 0x1e4, w.animation);
+    e.mem.set_u32(ANSWERS + 4 * 0x29, 1);
+    e.mem.set_u32(w.animation + 0xd0, time);
+    let list = e.mem.alloc(8);
+    answer(e, w.process, 0x748, list);
+    e.mem.set_u32(w.process + 0x1a0, list);
+    answer(e, w.process, 0x750, start);
+    e.mem.set_u32(w.process + 0x1a4, start);
+    if real_slots {
+        real(e, w.process, 0x748, 0x008d_8920);
+        real(e, w.process, 0x750, 0x008d_8940);
+        real(e, w.process, 0x74c, 0x0087_d7d0);
+    }
+}
+
+/// The animation times of the lip-sync Diff: 2.0 (2000 ms) and 0.033 (33 ms on main, 32 on the AI
+/// threads: with start 0 a count of 1 against 0).
+const LIP_SYNCH_TIMES: [u32; 2] = [0x4000_0000, 0x3d07_2b02];
+
+/// The lip-sync step with the real slots or not, its milliseconds on the edge of the thread's
+/// precision, and its clear of the start time (in place through `0087d7d0`).
+#[test]
+fn actor_frame_lip_synch() {
+    Diff::new(entry!(
+        0x0088_8070,
+        actor_frame::animation_step(Ptr<_>, f32)
+    ))
+    .in_place()
+    .inputs(&[
+        Input::Of(&SEEDS[..16]),
+        Input::Flag,
+        Input::Of(&LIP_SYNCH_TIMES),
+        Input::Of(&[0, 1]),
+    ])
+    .setup(|e, case| {
+        let w = world(e, case.word(0), false);
+        lip_synch_world(e, &w, case.word(1) != 0, case.word(2), case.word(3));
+        vec![w.actor, 0x3c88_8889]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The review's inputs, on the translations: the due hour's compare is reached by every case of
+/// its Diff; the lip-sync start is cleared through the real `0087d7d0`; and `008803a0`'s three
+/// flagged branches (a flagged value that is not a skill gives the modifier; a flagged skill takes
+/// the modifier as its base; the flag alone picks the sum) are taken by the actor values' worlds.
+#[test]
+fn actor_frame_review_inputs_are_reached() {
+    let mut due = 0;
+    for &seed in &SEEDS[..32] {
+        let mut e = Engine::new_untyped_for_test();
+        let w = world(&mut e, seed, false);
+        dead_body_due(&mut e, &w, DUE_WAITS[0]);
+        e.call(0x0088_6360, &[w.actor, 0x3c88_8889]);
+        due += u32::from(count(&e, 0x22) > 0);
+    }
+    assert_eq!(due, 32, "00886360: the due hour asked in {due} of 32");
+    let mut cleared = 0;
+    for &seed in &SEEDS[..16] {
+        let mut e = Engine::new_untyped_for_test();
+        let w = world(&mut e, seed, false);
+        lip_synch_world(&mut e, &w, true, LIP_SYNCH_TIMES[0], 1);
+        e.call(0x0088_8070, &[w.actor, 0x3c88_8889]);
+        cleared += u32::from(e.mem.u32(w.process + 0x1a4) == 0);
+    }
+    assert!(
+        cleared > 0,
+        "00888070: no lip-sync start cleared through 0087d7d0"
+    );
+    // (not a skill, the modifier given back), (a skill, the modifier as the base), (the flag alone
+    // picking the sum), over the actor values' worlds (seeds 1-128, both indexes, real slots off).
+    let mut flagged = [0u32; 3];
+    for &seed in &SEEDS {
+        for index in [0x10, 3] {
+            let mut e = Engine::new_untyped_for_test();
+            let w = world(&mut e, seed, false);
+            no_process_now_and_then(&mut e, &w, seed);
+            e.mem.set_u32(w.actor + 0x20, w.base);
+            if e.mem.u8(ANSWERS + 4 * 0x3e) == 0 {
+                continue;
+            }
+            let skill = e.mem.u8(ANSWERS + 4 * 0x0e) != 0;
+            let modifier = e.mem.u32(e.mem.u32(w.actor) + VT_SLOTS + 0x48c);
+            let value = e
+                .call(0x0088_03a0, &[w.actor + 0xa4, index])
+                .f32()
+                .to_bits();
+            let asked = count(&e, 0x11) > 0;
+            if !skill && value == modifier {
+                flagged[0] += 1;
+            }
+            if skill && asked {
+                flagged[1] += 1;
+                let accepted = e.mem.u32(ANSWERS + 4 * 0x11) & 0xff != 0;
+                if accepted && e.mem.u32(ANSWERS + 4 * 0x0f) & 0x40 == 0 {
+                    flagged[2] += 1;
+                }
+            }
+        }
+    }
+    assert!(flagged.iter().all(|n| *n > 0), "008803a0: {flagged:?}");
 }

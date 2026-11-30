@@ -4799,7 +4799,7 @@ pub fn fn_00974cb0(e: &mut Engine, this: Ptr<ProcessLists>, worldspace: u32) -> 
     for_each_effect_of_type(e, list, EFFECT_TYPE_011DC804, |e, effect| {
         if effect_worldspace(e, effect) == worldspace {
             let value = e.call(0x0062_1b00, &args![effect]).f32();
-            if value < best_value && fn_00974d90(e, Ptr::new(effect)) == 0 {
+            if value < best_value && e.call(0x0097_4d90, &args![effect]).u8() == 0 {
                 best = effect;
                 best_value = e.call(0x0062_1b00, &args![effect]).f32();
             }
@@ -4830,7 +4830,7 @@ pub fn processlists_find_and_cleanup_weapon_shader_hit_effect(
     let mut found = 0u32;
     for_each_effect_of_type(e, list, EFFECT_TYPE_011DC804, |e, effect| {
         if effect_worldspace(e, effect) == worldspace
-            && fn_00974d90(e, Ptr::new(effect)) != 0
+            && e.call(0x0097_4d90, &args![effect]).u8() != 0
             && !e.call(0x0054_3c30, &args![effect]).bool()
         {
             if typed_call!(leaf::FAMILY, 0x0067_1d10, leaf::word_at_30(e, effect)) == shader
