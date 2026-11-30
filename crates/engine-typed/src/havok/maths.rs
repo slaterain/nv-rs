@@ -8,7 +8,7 @@
 use super::FAMILY;
 use engine_core::ptr::Ptr;
 use engine_core::x87::x87_quiet_bits;
-use engine_core::{typed_call, Engine};
+use engine_core::{args, typed_call, Engine};
 
 /// The sign masks the exe flips lanes with (`XORPS`): every lane (`010c44d0`), lanes 1 to 3
 /// (`010c8780`) and lanes 0, 2 and 3 (`010c8770`); and `(1, 0, 0, 0)` (`010c7180`).
@@ -17,13 +17,13 @@ const SIGN_LANES_1_TO_3: u32 = 0x010c_8780;
 const SIGN_LANES_0_2_3: u32 = 0x010c_8770;
 const UNIT_FIRST_LANE: u32 = 0x010c_7180;
 
-type Vec4 = [f32; 4];
+pub(super) type Vec4 = [f32; 4];
 
-fn load(e: &Engine, at: u32) -> Vec4 {
+pub(super) fn load(e: &Engine, at: u32) -> Vec4 {
     [0u32, 4, 8, 12].map(|lane| e.mem.f32(at.wrapping_add(lane)))
 }
 
-fn store(e: &mut Engine, at: u32, v: Vec4) {
+pub(super) fn store(e: &mut Engine, at: u32, v: Vec4) {
     for (lane, value) in (0u32..).zip(v) {
         e.mem.set_f32(at.wrapping_add(4 * lane), value);
     }
@@ -68,14 +68,14 @@ pub fn set_transpose(e: &mut Engine, this: Ptr, source: Ptr) {
 }
 
 /// `(y * c1 + x * c0) + z * c2`, lane by lane.
-fn rotate(v: Vec4, columns: &[Vec4; 3]) -> Vec4 {
+pub(super) fn rotate(v: Vec4, columns: &[Vec4; 3]) -> Vec4 {
     core::array::from_fn(|lane| {
         (v[1] * columns[1][lane] + v[0] * columns[0][lane]) + v[2] * columns[2][lane]
     })
 }
 
 /// The three columns at `at`.
-fn columns(e: &Engine, at: u32) -> [Vec4; 3] {
+pub(super) fn columns(e: &Engine, at: u32) -> [Vec4; 3] {
     [0u32, 0x10, 0x20].map(|offset| load(e, at.wrapping_add(offset)))
 }
 
@@ -119,7 +119,7 @@ pub fn set_mul(e: &mut Engine, this: Ptr, a: Ptr, b: Ptr) {
 
 /// The rows the compiler's transpose of the columns at `at` leaves in its registers (their fourth
 /// lanes as the shuffles leave them).
-fn rows(e: &Engine, at: u32) -> [Vec4; 3] {
+pub(super) fn rows(e: &Engine, at: u32) -> [Vec4; 3] {
     let [c0, c1, c2] = columns(e, at);
     [
         [c0[0], c1[0], c2[0], c2[1]],
@@ -207,4 +207,110 @@ pub fn rotation_from_quaternion(e: &mut Engine, this: Ptr, quaternion: Ptr) {
     one_minus[0] -= pairs[0];
     let column2 = [column1[3], column0[3], one_minus[0], one_minus[2]];
     store(e, this.addr().wrapping_add(0x20), column2);
+}
+
+// Typed from 00c7f700
+/// `hkVector4::setRotatedDir` (Xbox PDB; `thiscall(this, &rotation, &vector)`): `this` the vector
+/// rotated by the rotation's three columns, `(y * c1 + x * c0) + z * c2`.
+pub fn set_rotated_dir(e: &mut Engine, this: Ptr, rotation: Ptr, vector: Ptr) {
+    let v = load(e, vector.addr());
+    let rotated = rotate(v, &columns(e, rotation.addr()));
+    store(e, this.addr(), rotated);
+}
+
+// Typed from 004b4ab0
+/// The rows times a vector (no map name; `thiscall(this, &rows, &vector)`, the wrapper of
+/// `004b4ad0`, whose body it does in place): see [`rows_times_vector_body`].
+pub fn rows_times_vector(e: &mut Engine, this: Ptr, rows: Ptr, vector: Ptr) {
+    rows_times_vector_body(e, this, rows, vector);
+}
+
+// Typed from 004b4ad0
+/// The rows times a vector (no map name; `thiscall(this, &rows, &vector)`): the three 16-byte rows
+/// transposed the way [`rows`] leaves them, then `(x * c0 + y * c1) + z * c2`; lanes 0 to 2 are the
+/// rows' dot products with the vector, lane 3 what the shuffles leave.
+pub fn rows_times_vector_body(e: &mut Engine, this: Ptr, rows_at: Ptr, vector: Ptr) {
+    let transposed = rows(e, rows_at.addr());
+    let v = load(e, vector.addr());
+    store(e, this.addr(), rotate(v, &transposed));
+}
+
+/// The quaternion at `at` normalised in place: the squared length `(p3 + p1) + (p2 + p0)` of the
+/// lane products (`00561440`), its reciprocal root estimate (`RSQRTSS`) refined once,
+/// `(0.5 r) (3 - (s r) r)` (`005612a0`; `+0` for a zero length, the `CMPEQSS`/`ANDNPS` pair),
+/// times each lane (`MULPS` with the factor first).
+fn normalize_at(e: &mut Engine, at: u32) {
+    let q = load(e, at);
+    let p = zip(q, q, |a, b| a * b);
+    let s = (p[3] + p[1]) + (p[2] + p[0]);
+    let factor = if s == 0.0 {
+        0.0
+    } else {
+        let r = engine_core::x87::rsqrt_estimate(s);
+        (0.5 * r) * (3.0 - (s * r) * r)
+    };
+    store(e, at, q.map(|lane| factor * lane));
+}
+
+// Typed from 005611c0
+/// The `hkQuaternion` at `this` normalised (no map name; `thiscall`): `005611e0`'s body in place,
+/// see [`normalize_body`].
+pub fn normalize(e: &mut Engine, this: Ptr) {
+    normalize_at(e, this.addr());
+}
+
+// Typed from 005611e0
+/// The `hkQuaternion` at `this` normalised (no map name; `thiscall`): the factor of `005612a0`
+/// (with the dot product `00561440` and the splat `00561240` in place) times each lane.
+pub fn normalize_body(e: &mut Engine, this: Ptr) {
+    normalize_at(e, this.addr());
+}
+
+/// The pack's lane factor and bias (`010d4020`, `010d4010`).
+const PACK_FACTOR: u32 = 0x42e8_ba2e;
+const PACK_BIAS: u32 = 0x4840_2020;
+
+// Typed from 00d975d0
+/// `hkVector4Util::packQuaternionIntoInt32` (Xbox PDB; cdecl `(&quaternion)`): each lane times the
+/// factor plus the bias (`MULPS`, `ADDPS`), and bits 6 to 13 of each lane's integer bits packed into
+/// one word, `w` highest.
+pub fn pack_quaternion(e: &mut Engine, quaternion: Ptr) -> u32 {
+    let (factor, bias) = (f32::from_bits(PACK_FACTOR), f32::from_bits(PACK_BIAS));
+    let lanes = load(e, quaternion.addr()).map(|q| (q * factor + bias).to_bits());
+    let packed = ((lanes[3] & 0xffff_ffc0) << 8) | (lanes[2] & 0x3fc0);
+    let packed = (packed << 8) | (lanes[1] & 0x3fc0);
+    (packed << 2) | ((lanes[0] >> 6) & 0xff)
+}
+
+/// The C runtime's arc cosine (`00eca1d0`, the argument and the answer in `ST0`) and pi as a float
+/// (`0102b3c8`).
+const ARC_COSINE: u32 = 0x00ec_a1d0;
+const PI_FLOAT: u32 = 0x4049_0fdb;
+
+/// `hkMath::acos` of the float `x`: the C runtime's arc cosine below 1 in magnitude (or for a NaN),
+/// else exactly 0 for a positive `x` and pi for any other; stored as a float.
+fn arc_cosine(e: &mut Engine, x: u32) -> f32 {
+    let x = f64::from(f32::from_bits(x87_quiet_bits(x)));
+    if matches!(x.abs().partial_cmp(&1.0), None | Some(core::cmp::Ordering::Less)) {
+        e.call(ARC_COSINE, &args![x]).f64() as f32
+    } else if 0.0 < x {
+        0.0
+    } else {
+        f32::from_bits(PI_FLOAT)
+    }
+}
+
+// Typed from 00c74a70
+/// `hkMath::acos` (no map name; cdecl with one float, the answer in `ST0`): see [`arc_cosine`].
+pub fn acos(e: &mut Engine, x: f32) -> f32 {
+    arc_cosine(e, x.to_bits())
+}
+
+// Typed from 00c74c20
+/// The quaternion's angle (no map name, `hkQuaternion::getAngle`; `thiscall`, the answer in `ST0`):
+/// twice the arc cosine of `|w|` (the float at +0xC, its magnitude stored as a float first).
+pub fn quaternion_angle(e: &mut Engine, this: Ptr) -> f32 {
+    let w = x87_quiet_bits(e.mem.u32(this.addr().wrapping_add(0xc)));
+    let arc = arc_cosine(e, w & 0x7fff_ffff);
+    arc + arc
 }

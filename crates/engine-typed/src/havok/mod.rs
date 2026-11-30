@@ -1,40 +1,54 @@
 //! The Havok family: the physics world's step (`bhkWorld::Update`, `00c6ae70`, once a frame) and what
 //! it calls for every body and every pair of touching shapes each frame, hottest first (the street's
-//! calls a frame, 2026-11-21 profile): the collision filter's tests, the terrain's height field
-//! triangles, the shapes' bounding boxes and vertices, the transform, rotation and quaternion maths,
-//! and the rigid bodies' position and rotation getters.
+//! calls a frame, 2026-11-21 profile): the bodies' integrator, the narrow phase's agents, the collision
+//! filter's tests, the terrain's height field triangles, the shapes' bounding boxes and vertices, the
+//! transform, rotation and quaternion maths, the bodies' accessors and the collision objects'
+//! world-data update.
 //!
+//! - [`motion`]: `hkRigidMotionUtilApplyForcesAndStep`, `ApplyForcesAndBuildAccumulators` and
+//!   `ApplyAccumulators`: every body's gravity, damping, integration and deactivation check.
+//! - [`agents`]: `hkBvTreeAgent3::process`, `hkPredGskAgent3::process` and the thread's memory
+//!   router.
 //! - [`filter`]: `bhkCollisionFilter::IsCollisionEnabled` and the filter's four pair tests (two
 //!   collidables, two bodies' roots, a ray against a shape key, a world ray against a collidable).
 //! - [`height_field`]: the terrain's height (`hkBSHeightFieldShape::getHeightAtImpl`), its triangle
 //!   split, and the triangle height field collection's child shape, bounding box, welding info and
 //!   height field.
-//! - [`shapes`]: the capsule's and the sphere's bounding boxes, and the vertices the convex agents
-//!   ask the sphere, the triangle and the convex vertices shapes for.
+//! - [`shapes`]: the capsule's and the sphere's bounding boxes, the vertices the convex agents ask
+//!   the sphere, the triangle and the convex vertices shapes for, and the packed triangle strips'
+//!   child triangle.
 //! - [`maths`]: `hkMatrix3::setTranspose`, `hkTransform::setInverse`, `setMul` and
-//!   `setMulInverseMul`, `hkQuaternion::setMul` and the rotation of a quaternion.
-//! - [`bodies`]: `bhkRigidBody::GetPosition` and `GetRotation` (the collision family's world-data
-//!   update calls them directly).
+//!   `setMulInverseMul`, `hkQuaternion::setMul`, the rotation of a quaternion, its normalisation,
+//!   packing and angle, the rotated direction and the rows times a vector.
+//! - [`bodies`]: `bhkRigidBody`'s position, rotation and centre of mass getters, the motions'
+//!   velocity setters, `hkpEntity::activate` and the other accessors read for every moving body.
+//! - [`objects`]: `bhkCollisionObject::UpdateWorldData` and the base update it continues in.
 //!
-//! Callers in this family call each other directly (`typed_call!`), and a shape's slot is answered
-//! directly when it holds the known body; everything else stays by address.
+//! Callers in this family call each other directly (`typed_call!`), and a shape's or a collision
+//! object's slot is answered directly when it holds the known body; everything else stays by
+//! address.
 //!
 //! **Threads.** The original runs the step on an AI thread and the scene's world-data update and
 //! the ray casts on the main thread too: [`Threads::Both`]. **Floats.** The SSE parts compute in
 //! `f32` lane by lane in the exe's operand order (`MINPS`/`MAXPS` keep the exe's operand choice). The
-//! few x87 steps are single operations on two floats (a radius plus a tolerance, a height plus the
-//! bias): one `f32` operation, which is the exe's result at 53 bits and at 24 bits alike (a float
-//! sum correctly rounded once; ADR-0014 leaves results outside float range and NaN payloads aside).
-//! Floats the exe only moves through the x87 are quieted as `FLD`/`FSTP` quiets them.
+//! integrator's x87 steps run at the thread's precision (`crate::native::Real`); a few x87 steps of
+//! the solver set-up and the predictive agent are in `f64`, as their translations (the Havok
+//! threads' 53 bits); the rest are single operations on two floats (a radius plus a tolerance, a
+//! height plus the bias): one `f32` operation, which is the exe's result at 53 bits and at 24 bits
+//! alike (ADR-0014 leaves results outside float range and NaN payloads aside). Floats the exe only
+//! moves through the x87 are quieted as `FLD`/`FSTP` quiets them.
 
 use engine_core::ptr::Ptr;
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn};
 
+pub mod agents;
 pub mod bodies;
 pub mod filter;
 pub mod height_field;
 pub mod maths;
+pub mod motion;
+pub mod objects;
 pub mod shapes;
 
 /// This family's bit: what each `typed_call!` of it names.
@@ -80,5 +94,35 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00cb_2d90, maths::rotation_from_quaternion(Ptr, Ptr)),
         entry!(0x00c8_d0f0, bodies::position(Ptr, Ptr) -> Ptr),
         entry!(0x00c8_d130, bodies::rotation(Ptr, Ptr) -> Ptr),
+        entry!(0x00d2_8a30, motion::apply_forces_and_step(Ptr, Ptr, Ptr, Ptr, i32, u32) -> i32),
+        entry!(0x00d2_9bf0, motion::apply_accumulators(Ptr, Ptr, Ptr, Ptr, i32, u32) -> i32),
+        entry!(0x00d2_9830, motion::apply_forces_and_build_accumulators(Ptr, Ptr, i32, u32, Ptr) -> Ptr),
+        entry!(0x00c7_f700, maths::set_rotated_dir(Ptr, Ptr, Ptr)),
+        entry!(0x004b_4ab0, maths::rows_times_vector(Ptr, Ptr, Ptr)),
+        entry!(0x004b_4ad0, maths::rows_times_vector_body(Ptr, Ptr, Ptr)),
+        entry!(0x0056_11c0, maths::normalize(Ptr)),
+        entry!(0x0056_11e0, maths::normalize_body(Ptr)),
+        entry!(0x00d9_75d0, maths::pack_quaternion(Ptr) -> u32),
+        entry!(0x00c7_4a70, maths::acos(f32) -> f32),
+        entry!(0x00c7_4c20, maths::quaternion_angle(Ptr) -> f32),
+        entry!(0x00c8_d200, bodies::centre_of_mass_local(Ptr, Ptr) -> Ptr),
+        entry!(0x00c8_d240, bodies::centre_of_mass_in_world(Ptr, Ptr) -> Ptr),
+        entry!(0x00c8_64b0, bodies::set_linear_velocity(Ptr, Ptr)),
+        entry!(0x00c8_64d0, bodies::set_angular_velocity(Ptr, Ptr)),
+        entry!(0x00ca_86c0, bodies::keyframed_word(Ptr) -> u32),
+        entry!(0x00c8_7a40, bodies::world_of(Ptr) -> u32),
+        entry!(0x00ca_c980, bodies::proxy_phantom(Ptr) -> u32),
+        entry!(0x00c9_c1d0, bodies::activate(Ptr)),
+        entry!(0x00c6_63d0, bodies::ref_assign(Ptr, Ptr) -> Ptr),
+        entry!(0x00c6_5890, objects::update_world_data(Ptr, u32)),
+        entry!(0x00c6_b670, objects::ni_update_world_data(Ptr, u32)),
+        entry!(0x00c6_59a0, objects::q_keyframe(Ptr) -> bool),
+        entry!(0x00ca_3b10, shapes::welding_enabled(Ptr) -> bool),
+        entry!(0x00ca_39a0, shapes::triangle_construct(Ptr, f32) -> Ptr),
+        entry!(0x00ca_3c40, shapes::strips_child_shape(Ptr, u32, Ptr) -> Ptr),
+        entry!(0x00d0_70a0, shapes::nothing(Ptr, u32, u32)),
+        entry!(0x00c8_5750, agents::memory_router() -> u32),
+        entry!(0x00d2_d890, agents::bv_tree_process(Ptr, u32, u32, u32, u32) -> u32),
+        entry!(0x00d4_1a30, agents::pred_gsk_process(Ptr, Ptr, Ptr, Ptr, Ptr) -> u32),
     ]
 }
