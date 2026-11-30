@@ -2486,7 +2486,8 @@ fn havok_set_transform() {
     // reported or not; the rotation and the translation the same or not; the hook; the floats.
     Diff::new(entry!(0x00c6_bbb0, objects::set_transform(Ptr, Ptr)))
         .hk()
-        .goes_by_address(&[0x004b_4880, 0x0062_c250, 0x0049_e2f0])
+        // The dispatch family's transform maths and the leaves their translations call.
+        .goes_by_address(&[0x004b_4880, 0x0062_c250, 0x0049_e2f0, 0x0041_6870, 0x0068_15c0])
         .inputs(&inputs(&[
             &[
                 Input::Of(&[1, 0]),
