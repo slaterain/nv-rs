@@ -84,7 +84,7 @@ jobs:
       - name: Lints
         if: ${{ !cancelled() }}
         run: |
-          cargo clippy --locked --workspace --all-targets -- -D warnings
+          cargo clippy --locked --keep-going --workspace --all-targets -- -D warnings
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       # The texture crate's other arithmetic path: truncation done in software rather than by
       # the processor's rounding mode (the path for processors without one); same bytes.
