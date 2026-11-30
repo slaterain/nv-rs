@@ -6107,28 +6107,34 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
             .ffp_ps
             .then(|| ffp::pixel_constants(self.b().rs[RS_TEXTUREFACTOR], &self.b().tss));
         // The sun shadows' caster record's own inputs, while it records casters this frame (the
-        // executor's test before [`Device::sun_record`]).
-        let sun = self
+        // executor's test before [`Device::sun_record`]); not for a draw from memory, which it
+        // never records.
+        let recording = self
             .sun
             .as_ref()
-            .is_some_and(|s| s.recording(self.presents))
-            .then(|| {
-                let b = self.b();
-                let mut streams: [(Option<Arc<Buf>>, Handle, u32, u32); 16] = Default::default();
-                for e in &block.decl.elements {
-                    let k = usize::from(e.stream);
-                    if let (Some(s), Some(&(h, _, _))) = (b.streams.get(k), b.bound.streams.get(k))
-                    {
-                        streams[k] = (s.buffer.clone(), h, s.offset, s.stride);
-                    }
+            .is_some_and(|s| s.recording(self.presents));
+        let sun = (recording && up_stride.is_none()).then(|| {
+            let b = self.b();
+            let mut streams: [(Option<Arc<Buf>>, Handle, u32, u32); 16] = Default::default();
+            // Each stream once (a declaration names one stream in several elements).
+            let mut seen = 0u16;
+            for e in &block.decl.elements {
+                let k = usize::from(e.stream);
+                if k >= 16 || seen & (1 << k) != 0 {
+                    continue;
                 }
-                SunSources {
-                    texture0: b.textures[0].clone(),
-                    streams,
-                    indices: b.indices.clone(),
-                    bound_indices: b.bound.indices,
+                seen |= 1 << k;
+                if let (Some(s), Some(&(h, _, _))) = (b.streams.get(k), b.bound.streams.get(k)) {
+                    streams[k] = (s.buffer.clone(), h, s.offset, s.stride);
                 }
-            });
+            }
+            Box::new(SunSources {
+                texture0: b.textures[0].clone(),
+                streams,
+                indices: b.indices.clone(),
+                bound_indices: b.bound.indices,
+            })
+        });
         let r = &self.b().rs;
         Some(DrawPacket {
             kind,
@@ -6813,7 +6819,7 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
                 samplers,
                 &key_states,
                 sources,
-                p.sun.as_ref(),
+                p.sun.as_deref(),
                 strides,
                 kind,
                 indexed.then_some(index32),

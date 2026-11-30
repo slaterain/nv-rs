@@ -13354,6 +13354,28 @@ pub(crate) mod tests {
         assert_eq!(rs[7], Some(2), "what the taking function stored");
     }
 
+    /// The check finds a direct write that takes a call as the taking function does and also changes
+    /// a field of the section outside its recording context (a load made due): only the compare of
+    /// the fields after a taken write sees it (REVIEW-1276 nit 2). A counted difference; the game
+    /// keeps the taking function's state (no load due, the state stored).
+    #[test]
+    fn the_check_finds_a_direct_write_that_takes_a_call_and_changes_a_field() {
+        let mut w = native_world();
+        let dev = w.dev;
+        let s = Section::open(&mut w.e);
+        assert_eq!(w.e.vcall(dev, 4 * 57, &[7, 2]).u32(), D3D_OK);
+        let checks = |w: &BulkWorld| super::native::checks_for_tests(device_ref!(w.e));
+        assert!(super::native::check_a_planted_take_for_tests(&mut w.e, dev));
+        assert_eq!(checks(&w), (1, 0, 1), "taken, and found");
+        let (reload, ..) = super::native::counts_for_tests(device_ref!(w.e)).expect("a section");
+        assert_eq!(reload, 0, "the taking function's fields kept");
+        s.end(&mut w.e);
+        let rs = &device_ref!(w.e).device_objects.devices[&dev]
+            .render_states
+            .0;
+        assert_eq!(rs[7], Some(1), "what the taking function stored");
+    }
+
     /// The cost of a native section's calls with real threads and the half holding the device lock
     /// as in play, per call, over frames of 350 draws of 16 calls each made as the typed draw code
     /// makes them (two shaders, three constant sets, three render states, two textures, two sampler

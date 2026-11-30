@@ -109,8 +109,9 @@ pub(crate) struct Section {
     /// and its kin; the log).
     direct: u64,
     /// `NV_NATIVE_DRAW_CHECK` ([`checked`]): the copy of the recording context a direct write is
-    /// made on, the calls checked, the declines checked (nothing changed), and those where the
-    /// direct write and the taking function differed or a decline changed something (for the run).
+    /// made on, the calls checked, the declines checked (each, whether it changed something or
+    /// not), and those where the direct write and the taking function differed or a decline
+    /// changed something (for the run).
     check: Option<Box<Recorder>>,
     checked: u64,
     declined: u64,
@@ -278,7 +279,7 @@ fn open(e: &mut Engine) -> bool {
     }
     if n.checked + n.declined > 0 && n.halves % CHECK_REPORT_EVERY == 0 {
         eprintln!(
-            "NV_NATIVE_DRAW_CHECK: {} halves: {} calls written straight in checked against the taking functions, {} declined by the direct writes checked to change nothing, {} differed",
+            "NV_NATIVE_DRAW_CHECK: {} halves: {} calls written straight in checked against the taking functions, {} declines checked, {} differed",
             n.halves, n.checked, n.declined, n.differed
         );
     }
@@ -320,7 +321,7 @@ fn report(n: &mut Section) {
     // The halves run on the thread that reports (the drawing thread is off with sections).
     let entry = engine_core::real_threads::native_entry_calls();
     eprintln!(
-        "NV_NATIVE_DRAW: {} halves: {:.0} draws a half, {:.1} KB of packets a half ({:.1} chunks), boundaries {:.2} a half on this thread and {:.2} from others, {} calls the old way, {:.0} register sets a half left out as repeats, {:.0} calls a half taken at the device entry (real threads; this thread), {:.0} of them written straight in, clears inside the halves: {} depth only and {} colour and depth, {} targets, clears, copies, queries and the new lighting's words taken as packet entries",
+        "NV_NATIVE_DRAW: {} halves: {:.0} draws a half, {:.1} KB of packets a half ({:.1} chunks), boundaries {:.2} a half on this thread and {:.2} from others, {} calls the old way, {:.0} register sets a half left out as repeats, {:.0} calls a half taken at the device entry (real threads; this thread), {:.0} of them written straight in, clears inside the halves: {} of the depth without colour and {} of colour and depth, {} targets, clears, copies, queries and the new lighting's words taken as packet entries",
         n.halves,
         n.rec.draws as f64 / halves,
         n.rec.words as f64 * 4.0 / 1024.0 / halves,
@@ -1179,6 +1180,10 @@ fn direct_transform(e: &mut Engine, this: u32, state: u32, matrix: u32) -> bool 
 // two real-thread runs, which differ by timing anyway, this compares each call with itself, so
 // any difference is a real one.
 //
+// The counts compared are those of the objects the call names (the old and the new binding: the
+// ten direct writes count no other): a change to another object's counts or fields would be
+// neither compared nor put back (REVIEW-1276 nit 3).
+//
 // What it compares is each direct write with the section's taking function, not with the
 // Direct3D 9 path: what both share (the recording context's stores, the constants read from game
 // memory, the checks of objects, slots and ranges) is the same on both sides, and the taking
@@ -1597,6 +1602,29 @@ pub(super) fn check_a_planted_decline_for_tests(
                 Planted::Load => p.n.reload = 1,
             }
             false
+        },
+        |e| render_state(e, Ptr::new(this), 7, 1),
+    )
+}
+
+/// Tests: a `SetRenderState(7, 1)` checked with a direct write that takes it as the taking function
+/// does and also makes a load due (a field of the section outside the recording context, which only
+/// the compare of the fields after a taken write sees: REVIEW-1276 nit 2); answers as [`checked`].
+#[cfg(test)]
+pub(super) fn check_a_planted_take_for_tests(e: &mut Engine, this: u32) -> bool {
+    checked(
+        e,
+        this,
+        format_args!("SetRenderState(7, 1) taken with a load made due"),
+        |_| [0; 2],
+        |e| {
+            let Some(p) = loaded!(e, this) else {
+                return false;
+            };
+            p.n.rec.set_render_state(7, 1);
+            p.n.direct += 1;
+            p.n.reload = 1;
+            true
         },
         |e| render_state(e, Ptr::new(this), 7, 1),
     )
