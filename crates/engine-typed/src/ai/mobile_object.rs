@@ -634,8 +634,7 @@ fn controller_step(
         };
         e.mem.set_u8(at(0x1e4), u8::from(in_reach));
     }
-    let on_its_own = controller_flags(e, controller, 0x800);
-    if on_its_own && !can_move {
+    if controller_flags(e, controller, 0x800) && !can_move {
         // `006815c0` at -0x224: made in place.
         heading_matrix(e, object, at(0x248));
         turn(e, at(0x248), at(0x254), input);
@@ -696,7 +695,8 @@ fn controller_step(
         e.mem.set_f32(at(0x2a0) + 8, raised);
         set_location(e, object, at(0x2a0));
     }
-    if !on_its_own {
+    // The flag 0x800 read again (`00930069`): the step and the location set may change it.
+    if !controller_flags(e, controller, 0x800) {
         e.call(0x0081_2b00, &args![controller, at(0x30)]);
         if controller_flags(e, controller, 1) && !immobile {
             let angle = quiet(e.mem.f32(at(0x204) + 8));

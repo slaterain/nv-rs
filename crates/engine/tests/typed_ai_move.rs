@@ -106,6 +106,18 @@ fn set_answer(e: &mut Engine, tag: u32, word: u32) {
     e.mem.set_u32(ANSWERS + 4 * tag, word);
 }
 
+/// The answer tag holding the flag mask the controller's step flips in its flag word (+0x414).
+const STEP_FLIP: u32 = 0xf0;
+
+/// The controller's step stand-ins' change: the world's mask flipped in the flag word (+0x414).
+fn flip_step(e: &mut Engine, controller: u32) {
+    let mask = answer_of(e, STEP_FLIP);
+    if mask != 0 {
+        let flags = e.mem.u32(controller + 0x414);
+        e.mem.set_u32(controller + 0x414, flags ^ mask);
+    }
+}
+
 /// Logs its words under `TAG`, answers the tag's word.
 fn logged<const TAG: u32>(e: &mut Engine, a: &[u32]) -> Ret {
     log_words(e, TAG, a);
@@ -222,7 +234,7 @@ fn stand_ins(e: &mut Engine) {
     macro_rules! slots {
         ($($s:literal)*) => { $( e.register(VT_FN + $s, slot::<$s>); )* };
     }
-    slots!(0x0 0x8 0x10 0x1b8 0x20 0x24 0x28 0x44 0x48 0x94 0xc8 0x100 0x130 0x1d0 0x1e4 0x1f4 0x214
+    slots!(0x0 0x8 0x10 0x1b8 0x20 0x24 0x28 0x44 0x48 0x94 0x100 0x130 0x1d0 0x1e4 0x1f4 0x214
         0x218 0x224 0x22c 0x230 0x250 0x28c 0x2a0 0x2a8 0x2c4 0x2d8 0x2e8 0x338 0x360 0x38c 0x398
         0x3ac 0x40c 0x4b4 0x6fc);
     e.register(VT_FN + 0x2bc, slot_float::<0x2bc>);
@@ -263,7 +275,14 @@ fn stand_ins(e: &mut Engine) {
     e.register(0x00b4_e030, logged::<0x1e>);
     e.register(0x0081_2b00, writes::<0x1f, 1, 3>);
     e.register(0x008a_0b10, logged_float::<0x20>);
-    e.register(0x00c7_0b60, logged::<0x21>);
+    e.register(0x00c7_0b60, |e, a| {
+        flip_step(e, a[0]);
+        logged::<0x21>(e, a)
+    });
+    e.register(VT_FN + 0xc8, |e, a| {
+        flip_step(e, a[0]);
+        slot::<0xc8>(e, a)
+    });
     e.register(0x00c6_e280, logged_float::<0x22>);
     e.register(0x0045_87d0, logged_float::<0x23>);
     e.register(0x0045_72e0, |e, a| {
@@ -768,6 +787,9 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
     let animation = e.mem.alloc(0x40);
     answer(e, process, 0x1b8, if seed % 2 == 0 { animation } else { 0 });
     answer(e, actor, 0x1e4, if seed % 3 != 0 { animation } else { 0 });
+    // The controller's step (slot 0xc8, `00c70b60`) flips its flag 0x800 for a quarter of the seeds (from
+    // the seed): the second test of the flag (`00930069`) reads it after the step.
+    set_answer(e, STEP_FLIP, if seed % 4 == 1 { 0x800 } else { 0 });
     World {
         actor,
         controller,

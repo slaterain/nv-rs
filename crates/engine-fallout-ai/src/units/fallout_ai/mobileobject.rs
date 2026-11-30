@@ -1759,7 +1759,7 @@ pub fn fn_009319c0(e: &mut Engine, this: Ptr<MobileObject>, level: i32) -> bool 
         };
         e.set(this, MobileObject::pCurrentProcess, process);
     }
-    if mobile_object_get_current_process_type(e, this) == level {
+    if e.call(0x0093_1850, &args![this]).i32() == level {
         return false;
     }
     let slot = match level {
@@ -2153,7 +2153,7 @@ pub fn fn_00932750(e: &mut Engine, this: Ptr<MobileObject>, flags: u32) {
         return;
     }
     e.call(0x0040_fbf0, &args![0x011f_11a0u32, 0u32]);
-    let process_type = mobile_object_get_current_process_type(e, this);
+    let process_type = e.call(0x0093_1850, &args![this]).i32();
     e.call(0x0096_d470, &args![0x011e_0e80u32, this, process_type]);
     let process = e.get(this, MobileObject::pCurrentProcess);
     if !process.is_null() {
@@ -2531,7 +2531,7 @@ pub fn mobile_object_get_desired_process_level(e: &mut Engine, this: Ptr<MobileO
     if !e.call(0x0047_c850, &args![manager]).bool() {
         let player = e.global::<u32>(0x011d_ea3c);
         if e.call(0x0094_df60, &args![player]).bool() {
-            return mobile_object_get_current_process_type(e, this);
+            return e.call(0x0093_1850, &args![this]).i32();
         }
     }
     let cell = e.call(0x008d_6f30, &args![this]).u32();
@@ -3510,8 +3510,8 @@ pub fn fn_00934fd0(
     _unused_8: u32,
     _unused_9: u32,
 ) -> bool {
-    if mobile_object_get_current_process_type(e, this) != 0
-        || mobile_object_get_current_process_type(e, target) != 0
+    if e.call(0x0093_1850, &args![this]).i32() != 0
+        || e.call(0x0093_1850, &args![target]).i32() != 0
     {
         return false;
     }
