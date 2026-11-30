@@ -21344,7 +21344,3 @@ fn mlist_tls_data_init() {
     .run()
     .assert_same();
 }
-
-use std::cell::Cell;
-
-use std::cell::Cell;

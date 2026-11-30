@@ -59,6 +59,7 @@ pub mod los_grid;
 pub mod los_map;
 pub mod los_request;
 pub mod manager_events;
+pub mod manager_lists;
 pub mod manager_messages;
 pub mod manager_result;
 pub mod manager_state;
@@ -81,6 +82,7 @@ pub mod pathbuilder;
 pub mod pathfind;
 pub mod pathfind_accessors;
 pub mod pause_control;
+pub mod placement_new;
 pub mod point;
 pub mod pov;
 pub mod pov_arrays;
@@ -109,7 +111,9 @@ pub mod task_data;
 pub mod task_group;
 pub mod task_messages;
 pub mod teleport;
+pub mod teleport_door;
 pub mod triangle;
+pub mod virtual_node;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(7);

@@ -6,7 +6,7 @@ use crate::dispatch;
 use crate::image;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
-use engine_core::{Engine, args, typed_call};
+use engine_core::{args, typed_call, Engine};
 
 image! {
     /// The free-list item's base (`BSTFreeListItemBase`): only its vtable.
