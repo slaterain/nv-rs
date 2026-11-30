@@ -5401,6 +5401,7 @@ fn no_family_past_its_gate_holds_an_overridable_address() {
         ("scripts", 0x0059_3870),
         ("scripts", 0x005a_c1e0),
         ("scripts", 0x005a_c7a0),
+        ("game_update", 0x0045_5490),
     ];
     let rows: Vec<(u32, &str)> = include_str!("../../engine-core/data/overridable.tsv")
         .lines()
