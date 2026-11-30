@@ -635,6 +635,8 @@ pub fn ni_pointer_operator_assign(e: &mut Engine, this: Ptr, source: Ptr) -> Ptr
         if old != 0 {
             e.call(NI_REF_RELEASE, &args![old]);
         }
+        // 006e5ce8: the source read again after the release, which may change it.
+        let new = e.mem.u32(source.addr());
         e.mem.set_u32(this.addr(), new);
         let stored = e.mem.u32(this.addr());
         if stored != 0 {
