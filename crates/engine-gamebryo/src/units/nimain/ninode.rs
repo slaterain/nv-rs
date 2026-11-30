@@ -642,7 +642,7 @@ pub fn ni_node_update_properties_upward(e: &mut Engine, this: Ptr, state_out: u3
         e.mem.set_u32(t + AV_FLAGS, flags);
         let parent = e.mem.u32(t + AV_PARENT);
         if parent != 0 {
-            ni_node_update_properties_upward(e, Ptr::new(parent), slot);
+            e.call(0x00a5_e3a0, &args![parent, slot]);
         } else {
             let block = e
                 .call(MEMORY_ALLOCATE, &args![MEMORY_MANAGER, 0x1cu32])

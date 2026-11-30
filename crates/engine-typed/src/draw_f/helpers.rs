@@ -71,7 +71,9 @@ pub fn allocate_node(e: &mut Engine, _this: Ptr) -> Ptr {
 // Typed from 00b4f580
 /// `NiShader::DynamicCast` (`thiscall(object, record)`): `object` when `record` is its RTTI (the
 /// virtual slot +8) or one of that record's bases (each record's +4), else 0. The light walk asks it
-/// of every geometry it reaches (`AddTriGeom`).
+/// of every geometry it reaches (`AddTriGeom`). The RTTI slot stays a call through the vtable: each
+/// shader property class has its own `GetRTTI` body, so no one constant body could be answered in
+/// place for the objects it meets.
 pub fn cast_to_record(e: &mut Engine, this: Ptr, record: u32) -> u32 {
     let mut current = e.vcall(this.addr(), 8, &args![]).u32();
     while current != 0 {

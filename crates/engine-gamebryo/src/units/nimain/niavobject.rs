@@ -829,7 +829,8 @@ pub fn ni_av_object_pre_attach_update_properties(
     parent: Ptr,
 ) {
     e.set(this, NiAVObject::m_pkParent, parent.addr());
-    ni_av_object_update_properties(e, this);
+    // By address, so the typed version (the scene family's) runs when it is on.
+    e.call(0x00a5_a040, &args![this]);
     e.set(this, NiAVObject::m_pkParent, 0);
 }
 
@@ -1210,7 +1211,7 @@ pub fn ni_av_object_scalar_deleting_destructor(
     this: Ptr<NiAVObject>,
     flags: u32,
 ) -> Ptr<NiAVObject> {
-    fn_00a5a390(e, this);
+    e.call(0x00a5_a390, &args![this]);
     if flags & 1 != 0 {
         e.call(SIZED_DELETE, &args![this, 0x9cu32]);
     }

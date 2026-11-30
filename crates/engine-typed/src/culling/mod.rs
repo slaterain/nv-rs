@@ -243,6 +243,24 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00a6_9940, camera::plane_new(Ptr) -> Ptr),
         entry!(0x00a6_9970, camera::plane_from_normal(Ptr, Ptr, f32) -> Ptr),
         entry!(0x00a6_99d0, camera::plane_through_points(Ptr, Ptr, Ptr, Ptr) -> Ptr),
+        // The camera's constructor and deleting destructor.
+        entry!(0x00a7_12f0, camera::camera_new(Ptr) -> Ptr),
+        entry!(0x00a7_0050, camera::camera_delete(Ptr, u32) -> Ptr),
+        // NiCullingProcess: its class, constructor, deleting destructor and both `Process` forms.
+        entry!(0x00a6_93f0, process::rtti() -> Ptr),
+        entry!(
+            0x00a6_9400,
+            process::process_new(Ptr<NiCullingProcess>, u32) -> Ptr
+        ),
+        entry!(0x00a6_9470, process::process_delete(Ptr, u32) -> Ptr),
+        entry!(
+            0x00a6_9570,
+            process::process_scene(Ptr<NiCullingProcess>, Ptr, Ptr<NiAVObject>, u32)
+        ),
+        entry!(
+            0x00a6_9640,
+            process::process_object(Ptr<NiCullingProcess>, Ptr<NiAVObject>)
+        ),
         // The scene graph's camera: its field of view, far distances (the base class's and the game's),
         // the port reset, the far plane moved by the frame rate, the camera under the first child.
         entry!(

@@ -108,11 +108,12 @@ fn read_children_ahead(e: &Engine, node: Ptr<NiNode>) {
 
 // Typed from 00a59e00
 /// `NiAVObject::Cull` (Xbox PDB, `thiscall(object, process)`): unless the application culled the
-/// object, the process's `Process` (slot 0x44) gets it.
+/// object, the process's `Process` (slot 0x44) gets it: `BSCullingProcess`'s (`00c4ee90`) and
+/// `NiCullingProcess`'s (`00a69640`) directly when the slot holds them.
 pub fn cull(e: &mut Engine, this: Ptr<NiAVObject>, process: Ptr<NiCullingProcess>) {
     if e.get(this, NiAVObject::m_uFlags) & FLAG_APP_CULLED == 0 {
-        // `BSCullingProcess::Process` (`00c4ee90`) directly when the slot holds it.
-        if crate::slot_target(e, process.addr(), SLOT_PROCESS) == 0x00c4_ee90 {
+        let target = crate::slot_target(e, process.addr(), SLOT_PROCESS);
+        if target == 0x00c4_ee90 {
             typed_call!(
                 FAMILY,
                 0x00c4_ee90,
@@ -122,7 +123,15 @@ pub fn cull(e: &mut Engine, this: Ptr<NiAVObject>, process: Ptr<NiCullingProcess
             // Another process class: its walk is timed too (`NV_PAR_RENDER=time`).
             let _walk = super::probe::on()
                 .then(|| super::probe::walk_begins(e, this.addr(), process.addr()));
-            e.vcall(process.addr(), SLOT_PROCESS, &args![this]);
+            if target == 0x00a6_9640 {
+                typed_call!(
+                    FAMILY,
+                    0x00a6_9640,
+                    super::process::process_object(e, process, this)
+                );
+            } else {
+                e.vcall(process.addr(), SLOT_PROCESS, &args![this]);
+            }
         }
     }
 }

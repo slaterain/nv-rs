@@ -6,8 +6,8 @@
 //! destructor (`00b71720`, `00b71760`). A moving light runs the add for every object it reaches,
 //! every frame it moves.
 //!
-//! Done in place: the search the add makes (`00b70340`'s body, also registered here for its other
-//! callers). Typed calls: the list moves, adds and removals (this family's [`super::pointer_list`]),
+//! Typed calls: the search the add makes (this family's `00b70340`, whose only caller is the add),
+//! the list moves, adds and removals (this family's [`super::pointer_list`]),
 //! the list item pool (the `draw_f` family's `0043a010`) and the light list's `RemoveAll` (the draw
 //! family's `00b71300`). What stays by address: the shader property's constructor and destructor,
 //! the sized free and `DebugBreak` (the exe's check that a removed light is gone).

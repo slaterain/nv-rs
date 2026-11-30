@@ -24,6 +24,16 @@
 //! caller in the exe (no code or data reference): `00c5df00`, `00c5e010` and the array's plain
 //! destructor `00c5eb60` (its vtable holds the deleting one); they are native for completeness only.
 //!
+//! [`properties`]: the property passes (`UpdateProperties` `00a5a040` and its attach form `00a5a430`,
+//! the downward passes `00a5a140` and `00a5db60`, the upward pass `00a5e3a0`, the local push
+//! `00a5a170`) and `NiPropertyState` (`00a89ab0`, `00a89960`, `00a89900`, `00a89810`, `00a89890`).
+//! [`children`]: `NiNode`'s attach, detaches and stores at an index (`00a5ed10`, `00a5eb20`,
+//! `00a5d8f0`, `00a5d8a0`, `00a93ea0`, `00a5e690`, `00a5e780`, `00a5ee30`). [`node`]: the selective
+//! update flags (`00a5a450`, `00a5e440`), the bound's block (`00a59dc0`), the effects' attach update
+//! (`00a59db0`), the search by name (`00a59e20`, `00a5e560`), the classes' `GetRTTI` (`00a5a420`,
+//! `00a5e9c0`), `NiAVObject`'s and `NiNode`'s constructors and destructors (`00a5aa20`, `00a5a390`,
+//! `00a5ecb0`, `00a5e930`, `00a5ece0`).
+//!
 //! Stage 1: the objects stay in guest memory where the game made them. Each function stays
 //! registered at its exe address, so the vtables reach the typed version unchanged; a call into a
 //! family is a `typed_call!`, and a virtual call is direct only when the slot holds the typed
@@ -42,8 +52,11 @@ use engine_core::{entry, AbiFn};
 
 use crate::culling::layout::{NiAVObject, NiNode};
 
+pub mod children;
 pub mod master;
+pub mod node;
 pub mod passes;
+pub mod properties;
 pub mod queue;
 pub mod skin;
 pub mod walk;
@@ -112,5 +125,40 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00c5_eca0, master::array_delete(Ptr, u32) -> Ptr),
         entry!(0x00c5_db90, master::destruct(Ptr)),
         entry!(0x00c5_eb20, master::delete(Ptr, u32) -> Ptr),
+        // The property passes and the property state.
+        entry!(0x00a5_a040, properties::update_properties(Ptr)),
+        entry!(0x00a5_a430, properties::pre_attach_update_properties(Ptr, Ptr)),
+        entry!(0x00a5_a140, properties::object_properties_downward(Ptr, u32)),
+        entry!(0x00a5_a170, properties::push_local_properties(Ptr, Ptr, bool, Ptr) -> Ptr),
+        entry!(0x00a5_db60, properties::node_properties_downward(Ptr, u32)),
+        entry!(0x00a5_e3a0, properties::node_properties_upward(Ptr, u32)),
+        entry!(0x00a8_9ab0, properties::state_new(Ptr) -> Ptr),
+        entry!(0x00a8_9960, properties::state_reset(Ptr)),
+        entry!(0x00a8_9900, properties::state_assign(Ptr, Ptr) -> Ptr),
+        entry!(0x00a8_9810, properties::state_copy(Ptr, Ptr) -> Ptr),
+        entry!(0x00a8_9890, properties::state_drop(Ptr)),
+        // A node's children.
+        entry!(0x00a5_ed10, children::attach_child(Ptr, u32, u32)),
+        entry!(0x00a5_eb20, children::add_first_empty(Ptr, Ptr) -> u32),
+        entry!(0x00a5_d8f0, children::detach_child(Ptr, u32)),
+        entry!(0x00a5_d8a0, children::detach_child_at(Ptr, u32)),
+        entry!(0x00a9_3ea0, children::set_at_dropping(Ptr, u32, u32)),
+        entry!(0x00a5_e690, children::detach_child_at_out(Ptr, u32, u32)),
+        entry!(0x00a5_e780, children::detach_child_out(Ptr, u32, u32)),
+        entry!(0x00a5_ee30, children::set_at(Ptr, u32, u32, u32)),
+        // Flags, bounds, names, classes, making and taking down.
+        entry!(0x00a5_9db0, node::pre_attach_update_effects(Ptr, u32)),
+        entry!(0x00a5_9dc0, node::set_bound(Ptr, Ptr)),
+        entry!(0x00a5_a450, node::object_selective_flags(Ptr, Ptr, bool, Ptr)),
+        entry!(0x00a5_e440, node::node_selective_flags(Ptr, u32, u32, u32)),
+        entry!(0x00a5_9e20, node::object_by_name(Ptr, Ptr) -> Ptr),
+        entry!(0x00a5_e560, node::node_by_name(Ptr, u32) -> u32),
+        entry!(0x00a5_a420, node::object_rtti() -> Ptr),
+        entry!(0x00a5_e9c0, node::node_rtti() -> Ptr),
+        entry!(0x00a5_aa20, node::object_new(Ptr) -> Ptr),
+        entry!(0x00a5_a390, node::object_drop(Ptr)),
+        entry!(0x00a5_ecb0, node::node_new(Ptr, u32) -> Ptr),
+        entry!(0x00a5_e930, node::node_drop(Ptr)),
+        entry!(0x00a5_ece0, node::node_delete(Ptr, u32) -> Ptr),
     ]
 }

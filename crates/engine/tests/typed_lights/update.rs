@@ -597,8 +597,10 @@ fn lights_array_delete() {
 
 /// The portal graph of an update case: `rooms` rooms (each inside by its shape, by its bound, or
 /// not: `inside` two bits each; holding the light already when `listed` says), each with one
-/// portal whose far object lists the light when `linked_far` says; the graph's own portal, its
-/// objects (a tree and a null) and two always-rendered objects (one with a parent).
+/// portal whose far object lists the light when `linked_far` says, and a portal both rooms share
+/// (listed after room 0's own and first in room 1's, which also holds a null: an inside room 0
+/// links it before the outside room 1 meets it); the graph's own portal, its objects (a tree and a
+/// null) and two always-rendered objects (one with a parent).
 fn portal_graph(
     e: &mut Engine,
     case: &Case,
@@ -611,6 +613,16 @@ fn portal_graph(
     e.mem.set_u32(graph + 0x28, 1);
     let mut rooms = Vec::new();
     let mut graph_portals = Vec::new();
+    let shared_far = object(e, 0x100, 0, 0, OTHER_RTTI);
+    let svt = e.mem.u32(shared_far);
+    e.mem.set_u32(svt + VT_SLOTS, shared_far);
+    array(
+        e,
+        shared_far + 0xb0,
+        &if linked_far { vec![light] } else { vec![] },
+    );
+    let shared = block(e, 0x110, &[]);
+    e.mem.set_u32(shared + 0x104, shared_far);
     for r in 0..2u32 {
         // A room is a node (its `IsNode` answers itself) with a bound and no children.
         let room = object(e, 0x100, 0, 0, OTHER_RTTI);
@@ -637,7 +649,12 @@ fn portal_graph(
         let portal = block(e, 0x110, &[]);
         e.mem.set_u32(portal + 0x104, far);
         let portals = block(e, 0xc, &[]);
-        linked(e, portals, &[portal]);
+        let own = if r == 0 {
+            vec![portal, shared]
+        } else {
+            vec![shared, 0, portal]
+        };
+        linked(e, portals, &own);
         e.mem.set_u32(room + 0xb4, e.mem.u32(portals));
         rooms.push(room);
         if r == 0 {
@@ -670,7 +687,8 @@ fn lights_update_light() {
     // rooms, with rooms); the node the world's (its children 3 and 6 only) or another; its
     // children's pattern; the rooms' answers (two bits each: not, by the shape, by the bound); the
     // light already in each room and in each portal's far object; a marker shape already; floats
-    // for the places.
+    // for the places; the node's child count (the world node's size guards at 3 and 6); the light's
+    // portal array without a buffer.
     Diff::new(entry!(0x00b5_d300, update::update_light(Ptr<_>, Ptr<_>)))
         .own()
         .inputs(&[
@@ -685,6 +703,8 @@ fn lights_update_light() {
             Input::Flag,
             Input::F32Swept(ONE),
             Input::F32Swept(HALF),
+            Input::Of(&[7, 3, 4, 6]),
+            Input::Flag,
         ])
         .max_cases(400)
         .float_sweep(16)
@@ -707,6 +727,9 @@ fn lights_update_light() {
             for offset in [0x210u32, 0x220, 0x230] {
                 array(e, l + offset, &[0x5a5a_0000]);
             }
+            if case.word(12) != 0 {
+                array(e, l + 0x220, &[]);
+            }
             let world_node = e.mem.u32(0x011f_91c8);
             let node = if case.word(3) != 0 {
                 world_node
@@ -715,9 +738,10 @@ fn lights_update_light() {
                 words(e, n + 0x1e4, &[HALF, 0, 0]);
                 n
             };
-            // Seven children: trees, a geometry (no node), a null, by the pattern.
+            // The children (seven, or 3, 4 or 6): trees, a geometry (no node), a null, by the pattern.
             let k = case.word(4);
-            let children: Vec<u32> = (0..7u32)
+            let count = case.word(11);
+            let children: Vec<u32> = (0..count)
                 .map(|i| match (i + k) % 4 {
                     0 => tree(e, case, k + i, 9),
                     1 => geometry(e, true, 1, true),
@@ -727,7 +751,7 @@ fn lights_update_light() {
                 .collect();
             let base = block(e, 4 * 8, &children);
             e.mem.set_u32(node + 0xa0, base);
-            e.mem.set_u16(node + 0xa6, 7);
+            e.mem.set_u16(node + 0xa6, count as u16);
             let graph = match case.word(2) {
                 0 => 0,
                 1 => {
@@ -912,15 +936,12 @@ const ANSWERED_IN_PLACE: [(u32, u32); 8] = [
 
 /// None of those bodies is one an extender wraps (`WRAPS`, the game patches' `PATCH_WRAPS`: JIP LN
 /// models its vtable hooks as wraps, so the slot still holds the plain body), holds an extender's
-/// patch site, or is one a fix or plugin registers over (`overridable.tsv`).
+/// patch site (`all_sites`: the main table and the game patches' `PATCH_SITES`), or is one a
+/// fix or plugin registers over (`overridable.tsv`).
 #[test]
 fn lights_slot_answers_are_not_wrapped() {
-    use engine_core::extend::{PATCH_WRAPS, SITES, WRAPS};
-    let wrapped: Vec<u32> = WRAPS
-        .iter()
-        .chain(PATCH_WRAPS.iter().copied().flatten())
-        .map(|w| w.addr)
-        .collect();
+    use engine_core::extend::{all_sites, all_wraps};
+    let wrapped: Vec<u32> = all_wraps().map(|w| w.addr).collect();
     let overridable: Vec<u32> = include_str!("../../../engine-core/data/overridable.tsv")
         .lines()
         .filter(|l| !l.starts_with('#') && !l.is_empty())
@@ -936,7 +957,7 @@ fn lights_slot_answers_are_not_wrapped() {
             !overridable.iter().any(|&a| inside(a)),
             "{start:08x} is overridable"
         );
-        let site = SITES.iter().find(|s| inside(s.addr));
+        let site = all_sites().find(|s| inside(s.addr));
         assert!(site.is_none(), "{start:08x} holds a site: {site:x?}");
     }
 }
