@@ -18,9 +18,11 @@
 //!
 //! [`master`]: `BSMasterParticleSystem`'s three downward passes (`00c5e350`, `00c5e3d0`,
 //! `00c5e450`), its emitters' clearing (`00c5e080`), the child systems' active test (`00c5eb90`),
-//! and the child list (`00c5de70` with its walk `00c5e280`, `00c5dea0`, `00c5df00`, `00c5e010`); the
-//! child array's constructor and destructors (`00c5ec10`, `00c5eb60`, `00c5eca0`) and the system's
-//! (`00c5db90`, `00c5eb20`).
+//! and the child list (`00c5de70` with its walk `00c5e280`, reached from `00c513f0` and
+//! `PostLinkObject`, not from the passes; `00c5dea0`); the child array's constructor and deleting
+//! destructor (`00c5ec10`, `00c5eca0`) and the system's (`00c5db90`, `00c5eb20`). Three have no
+//! caller in the exe (no code or data reference): `00c5df00`, `00c5e010` and the array's plain
+//! destructor `00c5eb60` (its vtable holds the deleting one); they are native for completeness only.
 //!
 //! Stage 1: the objects stay in guest memory where the game made them. Each function stays
 //! registered at its exe address, so the vtables reach the typed version unchanged; a call into a

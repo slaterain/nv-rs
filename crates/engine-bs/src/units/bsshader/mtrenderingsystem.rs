@@ -492,7 +492,7 @@ pub fn fn_00ba3190(e: &mut Engine) {
     let mut stage = 1i32;
     let mut task = TASK_1_LIST_012000F0;
     loop {
-        fn_00ba3130(e, Ptr::new(RENDERING_SYSTEM_01200088), 0, stage);
+        e.call(0x00ba_3130, &args![RENDERING_SYSTEM_01200088, 0i32, stage]);
         if e.mem.u32(task + 8) != 0 {
             let tls = e.tls();
             let last = e.mem.u32(task + 0x10);

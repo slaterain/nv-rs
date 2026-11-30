@@ -196,6 +196,58 @@ layout! {
 type Frustum = Ptr<BSCompoundFrustum>;
 type Array = Ptr<BSSimpleArray>;
 
+/// The array functions this unit calls inside its own code, by address: the culling family has native
+/// versions of them (`engine_typed::culling::compound_arrays`), which a plain call would skip.
+mod by_address {
+    use super::Array;
+    #[allow(unused_imports)]
+    use crate::prelude::*;
+
+    pub(super) fn planes_array_new(e: &mut Engine, this: Array) {
+        e.call(0x00c4_9fe0, &args![this]);
+    }
+
+    pub(super) fn ops_array_new(e: &mut Engine, this: Array) {
+        e.call(0x00c4_a1b0, &args![this]);
+    }
+
+    pub(super) fn ops_init(e: &mut Engine, this: Array, capacity: u32, size: u32) {
+        e.call(0x00c4_a5a0, &args![this, capacity, size]);
+    }
+
+    pub(super) fn planes_set_size(e: &mut Engine, this: Array, count: u32, shrink: bool) {
+        e.call(0x00c4_a070, &args![this, count, shrink]);
+    }
+
+    pub(super) fn ops_set_size(e: &mut Engine, this: Array, count: u32, shrink: bool) {
+        e.call(0x00c4_a1e0, &args![this, count, shrink]);
+    }
+
+    pub(super) fn planes_construct_items(e: &mut Engine, this: Array, first: u32, count: u32) {
+        e.call(0x00c4_a360, &args![this, first, count]);
+    }
+
+    pub(super) fn planes_reallocate_buffer(e: &mut Engine, this: Array, new: u32, old: u32) {
+        e.call(0x00c4_a420, &args![this, new, old]);
+    }
+
+    pub(super) fn ops_reallocate_buffer(e: &mut Engine, this: Array, new: u32, old: u32) {
+        e.call(0x00c4_a4e0, &args![this, new, old]);
+    }
+
+    pub(super) fn planes_move_items(e: &mut Engine, this: Array, to: u32, from: u32, count: u32) {
+        e.call(0x00c4_a640, &args![this, to, from, count]);
+    }
+
+    pub(super) fn planes_array_destroy(e: &mut Engine, this: Array) {
+        e.call(0x00c4_a840, &args![this]);
+    }
+
+    pub(super) fn ops_array_destroy(e: &mut Engine, this: Array) {
+        e.call(0x00c4_a8e0, &args![this]);
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Helpers
 
@@ -274,12 +326,7 @@ fn ensure_op_room(e: &mut Engine, this: Frustum, count: i32, grow: i32) {
     let reserved = e.get(ops_array(this), BSSimpleArray::iReservedSize) as i32;
     let free = e.get(this, BSCompoundFrustum::iFreeOp);
     if reserved <= free.wrapping_add(count) {
-        bs_simple_array_function_op_set_size(
-            e,
-            ops_array(this),
-            reserved.wrapping_add(grow) as u32,
-            true,
-        );
+        by_address::ops_set_size(e, ops_array(this), reserved.wrapping_add(grow) as u32, true);
     }
 }
 
@@ -288,7 +335,7 @@ fn ensure_plane_room(e: &mut Engine, this: Frustum, count: i32, grow: i32) {
     let reserved = e.get(planes_array(this), BSSimpleArray::iReservedSize) as i32;
     let free = e.get(this, BSCompoundFrustum::iFreePlane);
     if reserved <= free.wrapping_add(count) {
-        bs_simple_array_ni_frustum_planes_set_size(
+        by_address::planes_set_size(
             e,
             planes_array(this),
             reserved.wrapping_add(grow) as u32,
@@ -366,8 +413,8 @@ fn walk_ops(
 /// from the global camera position. Returns `this`. The exception frame is
 /// not translated.
 pub fn bs_compound_frustum_bs_compound_frustum(e: &mut Engine, this: Frustum) -> Frustum {
-    fn_00c49fe0(e, planes_array(this));
-    fn_00c4a1b0(e, ops_array(this));
+    by_address::planes_array_new(e, planes_array(this));
+    by_address::ops_array_new(e, ops_array(this));
     let mut plane = view_frustum(this).addr();
     for _ in 0..6 {
         e.call(NI_PLANE_CONSTRUCT, &args![plane]);
@@ -385,8 +432,8 @@ pub fn bs_compound_frustum_bs_compound_frustum(e: &mut Engine, this: Frustum) ->
         let value: u32 = e.global(VIEW_POSITION_GLOBAL + word * 4);
         e.mem.set_u32(position + word * 4, value);
     }
-    bs_simple_array_ni_frustum_planes_set_size(e, planes_array(this), 4, true);
-    bs_simple_array_function_op_set_size(e, ops_array(this), 10, true);
+    by_address::planes_set_size(e, planes_array(this), 4, true);
+    by_address::ops_set_size(e, ops_array(this), 10, true);
     e.set(this, BSCompoundFrustum::bPrethreaded, false);
     e.set(this, BSCompoundFrustum::iFirstOp, 0);
     e.set(this, BSCompoundFrustum::bSkipViewFrustum, false);
@@ -400,8 +447,8 @@ pub fn bs_compound_frustum_bs_compound_frustum(e: &mut Engine, this: Frustum) ->
 pub fn bs_compound_frustum_destructor(e: &mut Engine, this: Frustum) {
     e.call(ARRAY_CLEAR, &args![planes_array(this), true]);
     e.call(ARRAY_CLEAR, &args![ops_array(this), true]);
-    fn_00c4a8e0(e, ops_array(this));
-    bs_simple_array_ni_frustum_planes_destructor(e, planes_array(this));
+    by_address::ops_array_destroy(e, ops_array(this));
+    by_address::planes_array_destroy(e, planes_array(this));
 }
 
 // Translated from 00c477f0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -429,7 +476,7 @@ pub fn bs_compound_frustum_copy_members(e: &mut Engine, this: Frustum, target: F
     );
 
     let op_capacity = e.get(ops_array(this), BSSimpleArray::iReservedSize);
-    bs_simple_array_function_op_set_size(e, ops_array(target), op_capacity, true);
+    by_address::ops_set_size(e, ops_array(target), op_capacity, true);
     let mut index = 0u32;
     while index < e.get(ops_array(this), BSSimpleArray::iReservedSize) {
         let from = op_address(e, this, index as i32);
@@ -442,7 +489,7 @@ pub fn bs_compound_frustum_copy_members(e: &mut Engine, this: Frustum, target: F
     }
 
     let plane_capacity = e.get(planes_array(this), BSSimpleArray::iReservedSize);
-    bs_simple_array_ni_frustum_planes_set_size(e, planes_array(target), plane_capacity, true);
+    by_address::planes_set_size(e, planes_array(target), plane_capacity, true);
     let mut index = 0u32;
     while index < e.get(planes_array(this), BSSimpleArray::iReservedSize) {
         let from = plane_address(e, this, index as i32);
@@ -895,9 +942,9 @@ pub fn bs_compound_frustum_build_for_portal(
     portal: Ptr,
 ) {
     let op_count = e.get(source, BSCompoundFrustum::iFreeOp);
-    bs_simple_array_function_op_set_size(e, ops_array(this), op_count as u32, true);
+    by_address::ops_set_size(e, ops_array(this), op_count as u32, true);
     let source_planes = e.get(source, BSCompoundFrustum::iFreePlane);
-    bs_simple_array_ni_frustum_planes_set_size(e, planes_array(this), source_planes as u32, true);
+    by_address::planes_set_size(e, planes_array(this), source_planes as u32, true);
     let mut index = 0;
     while index < op_count {
         let op = op_code(e, source, index);
@@ -1381,11 +1428,11 @@ pub fn bs_simple_array_ni_frustum_planes_set_size(
             e.set(this, BSSimpleArray::pBuffer, buffer);
             e.set(this, BSSimpleArray::iReservedSize, count);
         } else {
-            bs_simple_array_ni_frustum_planes_reallocate_buffer(e, this, count, size);
+            by_address::planes_reallocate_buffer(e, this, count, size);
             e.set(this, BSSimpleArray::iReservedSize, count);
         }
         let buffer = e.get(this, BSSimpleArray::pBuffer);
-        bs_simple_array_ni_frustum_planes_construct_items(
+        by_address::planes_construct_items(
             e,
             this,
             buffer.wrapping_add(size.wrapping_mul(FRUSTUM_PLANES_SIZE)),
@@ -1396,12 +1443,12 @@ pub fn bs_simple_array_ni_frustum_planes_set_size(
         // The destruction loop over the dropped elements is empty.
         e.set(this, BSSimpleArray::iSize, count);
         if shrink && count <= reserved >> 2 {
-            bs_simple_array_ni_frustum_planes_reallocate_buffer(e, this, count, count);
+            by_address::planes_reallocate_buffer(e, this, count, count);
             e.set(this, BSSimpleArray::iReservedSize, count);
         }
     } else {
         let buffer = e.get(this, BSSimpleArray::pBuffer);
-        bs_simple_array_ni_frustum_planes_construct_items(
+        by_address::planes_construct_items(
             e,
             this,
             buffer.wrapping_add(size.wrapping_mul(FRUSTUM_PLANES_SIZE)),
@@ -1416,7 +1463,7 @@ pub fn bs_simple_array_ni_frustum_planes_set_size(
 /// initialises the array empty with `00c4a5a0(0, 0)`. Returns `this`.
 pub fn fn_00c4a1b0(e: &mut Engine, this: Array) -> Array {
     e.mem.set_u32(this.addr(), OPS_ARRAY_VTABLE);
-    fn_00c4a5a0(e, this, 0, 0);
+    by_address::ops_init(e, this, 0, 0);
     this
 }
 
@@ -1439,14 +1486,14 @@ pub fn bs_simple_array_function_op_set_size(e: &mut Engine, this: Array, count: 
             e.set(this, BSSimpleArray::pBuffer, buffer);
             e.set(this, BSSimpleArray::iReservedSize, count);
         } else {
-            fn_00c4a4e0(e, this, count, size);
+            by_address::ops_reallocate_buffer(e, this, count, size);
             e.set(this, BSSimpleArray::iReservedSize, count);
         }
         e.set(this, BSSimpleArray::iSize, count);
     } else if count < size {
         e.set(this, BSSimpleArray::iSize, count);
         if shrink && count <= reserved >> 2 {
-            fn_00c4a4e0(e, this, count, count);
+            by_address::ops_reallocate_buffer(e, this, count, count);
             e.set(this, BSSimpleArray::iReservedSize, count);
         }
     } else {
@@ -1512,7 +1559,7 @@ pub fn bs_simple_array_ni_frustum_planes_reallocate_buffer(
             .vcall(this.addr(), ARRAY_SLOT_ALLOCATE, &args![new_count])
             .u32();
         let old = e.get(this, BSSimpleArray::pBuffer);
-        bs_simple_array_ni_frustum_planes_move_items(e, this, block, old, old_count);
+        by_address::planes_move_items(e, this, block, old, old_count);
         e.vcall(this.addr(), ARRAY_SLOT_FREE, &args![old]);
         e.set(this, BSSimpleArray::pBuffer, 0);
         e.set(this, BSSimpleArray::pBuffer, block);
@@ -1767,7 +1814,7 @@ pub fn bs_simple_array_ni_frustum_planes_scalar_deleting_destructor(
     this: Array,
     flags: u32,
 ) -> u32 {
-    bs_simple_array_ni_frustum_planes_destructor(e, this);
+    by_address::planes_array_destroy(e, this);
     if flags & 1 != 0 {
         e.call(MEMORY_DEALLOCATE, &args![MEMORY_MANAGER, this]);
     }
@@ -1783,7 +1830,7 @@ pub fn bs_simple_array_function_op_scalar_deleting_destructor(
     this: Array,
     flags: u32,
 ) -> u32 {
-    fn_00c4a8e0(e, this);
+    by_address::ops_array_destroy(e, this);
     if flags & 1 != 0 {
         e.call(MEMORY_DEALLOCATE, &args![MEMORY_MANAGER, this]);
     }

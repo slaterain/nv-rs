@@ -11,7 +11,8 @@
 //! translation has them.
 
 use super::FAMILY;
-use super::{frame, overlay, pass, shadows};
+use super::{frame, overlay, pass, shadows, stage_release, stage_wait};
+use crate::{culling, shader};
 use engine_core::ptr::Ptr;
 use engine_core::stage_time::{self, Column};
 use engine_core::typed::leaf;
@@ -34,11 +35,6 @@ const SCENE_NODE_TABLE: u32 = 0x011f_91c8;
 /// byte (+0x9c).
 pub(super) const MAIN_WORLD_ACCUM: u32 = 0x88;
 const MAIN_RENDERING_MENU: u32 = 0x9c;
-/// The rendering system (`01200088`) and its stage calls.
-const MT_SYSTEM: u32 = 0x0120_0088;
-const MT_SET_THREAD_STAGE: u32 = 0x00ba_30f0;
-const MT_ADVANCE_THREAD_STAGE: u32 = 0x00ba_3130;
-
 /// The value of a byte setting (`00408d60` on a setting that is never null).
 #[inline(always)]
 fn setting_byte(e: &Engine, setting: u32) -> u8 {
@@ -76,8 +72,8 @@ fn world_word(e: &Engine) -> u32 {
 }
 
 fn both_threads(e: &mut Engine, stage: u32) {
-    e.call(MT_SET_THREAD_STAGE, &args![MT_SYSTEM, 0u32, stage]);
-    e.call(MT_ADVANCE_THREAD_STAGE, &args![MT_SYSTEM, 1u32, stage]);
+    stage_release(e, 0, stage);
+    stage_wait(e, 1, stage);
 }
 
 /// `00874b50(main, frame, byte_flag, slot)`: the frame's texture group made current in `slot`.
@@ -132,11 +128,26 @@ pub fn camera_setup(e: &mut Engine, this: Ptr) -> u32 {
         let player = e.mem.u32(PLAYER);
         let field_of_view = e.call(0x0071_0ab0, &args![player]).f32();
         let root = root(e);
-        e.call(0x00c5_2020, &args![root, field_of_view, 0u32, 0u32, 1u32]);
+        typed_call!(
+            culling::FAMILY,
+            0x00c5_2020,
+            culling::scene_graph::set_camera_fov(
+                e,
+                Ptr::new(root),
+                field_of_view,
+                false,
+                Ptr::NULL,
+                true
+            )
+        );
     }
     let player = e.mem.u32(PLAYER);
     let field_of_view = e.call(0x0071_0ab0, &args![player]).f32();
-    e.call(0x00b5_4000, &args![field_of_view]);
+    typed_call!(
+        shader::FAMILY,
+        0x00b5_4000,
+        shader::tasks::fov_ratio(e, field_of_view)
+    );
     if e.mem.u8(this.addr().wrapping_add(MAIN_RENDERING_MENU)) != 0 {
         e.with_stack(0x10, |e, color| {
             e.call(COLOR_CTOR, &args![color, 0.0f32, 1.0f32, 1.0f32, 0.0f32]);
@@ -352,7 +363,11 @@ pub fn world_frame(e: &mut Engine, this: Ptr, target: u32, skip_world: u8) {
             leaf::word_at_0(e, this.addr().wrapping_add(MAIN_WORLD_ACCUM))
         );
         let check = timed(Column::AccumulatorCheck, || {
-            e.call(0x00b6_3a90, &args![accumulator_slot]).u32()
+            typed_call!(
+                shader::FAMILY,
+                0x00b6_3a90,
+                shader::tasks::group_items(e, Ptr::new(accumulator_slot))
+            )
         });
         if check != 0 {
             let accumulator_slot = typed_call!(
@@ -378,7 +393,7 @@ pub fn world_frame(e: &mut Engine, this: Ptr, target: u32, skip_world: u8) {
             texture_group(e, this, frame, byte_flag, 0)
         });
         if !water_drawn {
-            e.call(MT_ADVANCE_THREAD_STAGE, &args![MT_SYSTEM, 1u32, 0x16u32]);
+            stage_wait(e, 1, 0x16);
         }
         timed(Column::DrawRest, || {
             e.call(
@@ -441,7 +456,11 @@ pub fn world_frame(e: &mut Engine, this: Ptr, target: u32, skip_world: u8) {
     let margins_time = (margins != 0).then(|| stage_time::scope(Column::Margins));
     if margins != 0 {
         if margins_enabled {
-            e.call(0x00b5_40d0, &args![]);
+            typed_call!(
+                shader::FAMILY,
+                0x00b5_40d0,
+                shader::tasks::lower_counters(e)
+            );
         }
         if eyefinity(e) {
             let renderer_object = e.global::<u32>(RENDERER);

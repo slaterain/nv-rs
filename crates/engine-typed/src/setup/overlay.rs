@@ -15,6 +15,7 @@ use super::pass::{
 };
 use super::world::{child, flag, root, set_flag};
 use super::FAMILY;
+use crate::{culling, shader};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
@@ -41,8 +42,6 @@ const SET_SHADER_STATE: u32 = 0x00b9_8380;
 const END_GROUP: u32 = 0x004e_ced0;
 /// `SetCameraFOV(root, fov, ...)` (`00c52020`), the field of view's set (`00b54000`) and the
 /// player's own field of view (`00710ab0`).
-const SET_CAMERA_FOV: u32 = 0x00c5_2020;
-const SET_FOV: u32 = 0x00b5_4000;
 const PLAYER_FOV: u32 = 0x0071_0ab0;
 /// The colour's constructor (`00414430`, four floats).
 const COLOR_CTOR: u32 = 0x0041_4430;
@@ -77,13 +76,33 @@ fn draw_target(e: &mut Engine, words: [u32; 5]) {
     );
 }
 
+/// `SetCameraFOV(root, fov, 0, camera, 0)` (the culling family's `00c52020`).
+fn camera_fov(e: &mut Engine, root: u32, fov: f32, camera: u32) {
+    typed_call!(
+        culling::FAMILY,
+        0x00c5_2020,
+        culling::scene_graph::set_camera_fov(
+            e,
+            Ptr::new(root),
+            fov,
+            false,
+            Ptr::new(camera),
+            false
+        )
+    );
+}
+
 /// `SetCameraFOV(root, fov, 0, made, 0)` then the field of view's set, each with a fresh field of
 /// view (`00874900` on the player when `own`, else the player's `00710ab0`).
 fn set_camera_fov(e: &mut Engine, root: u32, own: bool) {
     let fov = player_fov(e, own);
-    e.call(SET_CAMERA_FOV, &args![root, fov, 0u32, 0u32, 0u32]);
+    camera_fov(e, root, fov, 0);
     let fov = player_fov(e, own);
-    e.call(SET_FOV, &args![fov]);
+    typed_call!(
+        shader::FAMILY,
+        0x00b5_4000,
+        shader::tasks::fov_ratio(e, fov)
+    );
 }
 
 /// The field of view: the player's +0x674 (`00874900`) when `own`, else `00710ab0` on the player.
@@ -276,10 +295,14 @@ pub fn water_pass(e: &mut Engine, _this: Ptr, accumulator: u32, last: u32) {
     let root = root(e);
     if mode_not_4(e) {
         let fov = player_fov(e, false);
-        e.call(SET_CAMERA_FOV, &args![root, fov, 0u32, 0u32, 0u32]);
+        camera_fov(e, root, fov, 0);
     }
     let fov = player_fov(e, false);
-    e.call(SET_FOV, &args![fov]);
+    typed_call!(
+        shader::FAMILY,
+        0x00b5_4000,
+        shader::tasks::fov_ratio(e, fov)
+    );
     e.with_stack(0x20, |e, frame| {
         let temporary = frame.addr();
         let guard = temporary + 0x10;
@@ -288,7 +311,7 @@ pub fn water_pass(e: &mut Engine, _this: Ptr, accumulator: u32, last: u32) {
         let made = e.vcall(root_child, 0x48, &args![temporary]).u32();
         if mode_not_4(e) {
             let fov = player_fov(e, true);
-            e.call(SET_CAMERA_FOV, &args![root, fov, 0u32, made, 0u32]);
+            camera_fov(e, root, fov, made);
         }
         e.call(
             PROFILE_SCOPE,

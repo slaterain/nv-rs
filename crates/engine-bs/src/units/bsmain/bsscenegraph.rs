@@ -336,17 +336,17 @@ pub fn bs_scene_graph_bs_scene_graph(
         let camera = e.get(this, BSSceneGraph::spCamera).cast::<NiCamera>();
         e.set(camera, NiCamera::m_fMinNearPlaneDist, 1.0);
         let near = load_float(e, NEAR_DISTANCE);
-        let far = bs_scene_graph_get_far_distance(e, this);
+        let far = e.call(0x00c5_2450, &args![this]).f32();
         e.set(
             camera,
             NiCamera::m_fMaxFarNearRatio,
             (far as f64 / near) as f32,
         );
         let fov = x87_quiet(e.mem.f32(DEFAULT_FOV));
-        bs_scene_graph_set_camera_fov(e, this, fov, true, Ptr::NULL, false);
+        e.call(0x00c5_2020, &args![this, fov, true, 0u32, false]);
     }
 
-    fn_00c51f20(e, this);
+    e.call(0x00c5_1f20, &args![this]);
     e.call(SCENE_GRAPH_FINISH, &args![this, 1u32]);
     let flags_field = this.cast::<NiAVObject>();
     let flags = e.get(flags_field, NiAVObject::m_uFlags);
@@ -553,7 +553,7 @@ pub fn fn_00c52520(e: &mut Engine, this: Graph) {
     e.set(camera, NiCamera::m_kPort_m_top, 1.0);
     e.set(camera, NiCamera::m_kPort_m_bottom, 0.0);
     let fov = x87_quiet(e.get(this, BSSceneGraph::fCurrentFOV));
-    bs_scene_graph_set_camera_fov(e, this, fov, true, Ptr::NULL, false);
+    e.call(0x00c5_2020, &args![this, fov, true, 0u32, false]);
 }
 
 /// The x87 test `FCOMP`, `TEST AH,0x41`, `JZ`: taken only when `a > b`

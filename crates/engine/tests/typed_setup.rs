@@ -480,6 +480,19 @@ impl Common for Diff {
                 0x0045_bba0,
                 0x0043_9ef0,
             ])
+            // The culling and shader families' members the set-up calls typed: the scene graph's field of
+            // view, the shader manager's field of view, accumulator and counters, the accumulator's count,
+            // the rendering system's task and its threads' stages (their own tests).
+            .goes_by_address(&[
+                0x00c5_2020,
+                0x00b5_4000,
+                0x00b5_4ac0,
+                0x00b5_40d0,
+                0x00b6_3a90,
+                0x00ba_3390,
+                0x00ba_30f0,
+                0x00ba_3130,
+            ])
             // The scene node family's members the set-up calls typed: its passes, the counted list's
             // `RemoveAll`, the list move and the shadow scene set.
             .goes_by_address(&[
