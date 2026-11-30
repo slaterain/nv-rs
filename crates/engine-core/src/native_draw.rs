@@ -8,6 +8,12 @@
 //! and its packets reach the renderer as one command whenever anything else would enter the stream.
 //! The platform layer installs the hooks ([`install`]); this crate cannot name its types.
 //!
+//! Stage 2 (DESIGN F, PR 2.1): two more passes of the frame are sections of their own ([`pass`]),
+//! the shadow maps (`ShadowSceneNode::UpdateDynamicShadows`, `00b5b880`, which draws each light's
+//! map through `MTRenderFrustumDepthMap`, `00b9f780`) and the water (`TESWaterSystem`'s update,
+//! `004e1bc0`: the reflections and depth maps of the water groups). Both set render targets and
+//! clear them, which the sections take as packet entries since PR 2.0.
+//!
 //! Never with the kept draw records (`NV_DRAW_ITEMS` on or `check`) or the drawing thread
 //! (`NV_DRAW_THREAD`): both keep state of their own around the same calls. The platform layer also
 //! refuses a section (its `open` answers false) unless wgpu alone draws (not `NV_D3D9=real`, the
@@ -20,10 +26,33 @@ use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::OnceLock;
 
+/// What a section records: a world-draw half, or one of the frame's other passes ([`pass`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Pass {
+    /// One of the world draw's two halves (`00b6ba20`, `00b6b930`).
+    Half = 0,
+    /// The shadow maps (`00b5b880`): each shadow light's depth map.
+    ShadowMaps = 1,
+    /// The water (`004e1bc0`): the water groups' reflections and depth maps.
+    Water = 2,
+}
+
+impl Pass {
+    /// How many kinds there are (the platform layer counts each).
+    pub const KINDS: usize = 3;
+
+    /// Its place in a table of [`Pass::KINDS`].
+    #[inline]
+    pub const fn index(self) -> usize {
+        self as usize
+    }
+}
+
 /// The platform layer's side ([`install`]).
 pub struct Hooks {
-    /// A section opens on this thread (the model's state taken as the section's); false: refused.
-    pub open: fn(&mut Engine) -> bool,
+    /// A section of `pass` opens on this thread (the model's state taken as the section's); false:
+    /// refused.
+    pub open: fn(&mut Engine, pass: Pass) -> bool,
     /// The section ends: the model takes the section's state, the packets go into the stream.
     pub close: fn(&mut Engine),
     /// The layer's own function for a call of the device's vtable slot `slot` (its byte offset)
@@ -277,18 +306,25 @@ impl Section {
         Section::open(e)
     }
 
-    /// Opens a section on this thread whatever `NV_NATIVE_DRAW` says (the platform layer's tests),
-    /// unless the kept draw records are on or the platform layer refuses.
+    /// Opens a section of a world-draw half on this thread whatever `NV_NATIVE_DRAW` says (the
+    /// platform layer's tests), unless the kept draw records are on or the platform layer refuses.
     #[cold]
     #[inline(never)]
     pub fn open(e: &mut Engine) -> Section {
+        Section::open_as(e, Pass::Half)
+    }
+
+    /// [`Section::open`] for a section of `pass`.
+    #[cold]
+    #[inline(never)]
+    pub fn open_as(e: &mut Engine, pass: Pass) -> Section {
         if crate::draw_items::mode() != crate::draw_items::Mode::Off {
             return Section(false);
         }
         let Some(h) = HOOKS.get() else {
             return Section(false);
         };
-        if !(h.open)(e) {
+        if !(h.open)(e, pass) {
             return Section(false);
         }
         EVER.store(true, Relaxed);
@@ -320,9 +356,76 @@ impl Drop for Section {
     }
 }
 
+thread_local! {
+    /// The frame's pass this thread runs ([`pass`]), with or without a section.
+    static PASS_NOW: Cell<Option<Pass>> = const { Cell::new(None) };
+}
+
+/// The frame's pass (outside the world-draw halves) this thread is running ([`pass`]), whether or
+/// not a section records it; `None` outside one. What the tests read to see where a pass's calls
+/// run.
+pub fn pass_now() -> Option<Pass> {
+    PASS_NOW.with(Cell::get)
+}
+
+/// [`PASS_NOW`] for one pass, the one before put back when dropped (also when the pass panics).
+struct Now(Option<Pass>);
+
+impl Now {
+    #[inline]
+    fn enter(pass: Pass) -> Now {
+        Now(PASS_NOW.with(|p| p.replace(Some(pass))))
+    }
+}
+
+impl Drop for Now {
+    #[inline]
+    fn drop(&mut self) {
+        PASS_NOW.with(|p| p.set(self.0));
+    }
+}
+
+/// `f`, one of the frame's passes outside the world-draw halves (the shadow maps, the water: DESIGN
+/// F, PR 2.1), run on `e`'s thread as a native section of `pass` when the run asked for sections
+/// (`NV_NATIVE_DRAW`), unless this thread is in a section already (a pass inside a half or another
+/// pass: that section takes its calls), the drawing thread is on (it keeps state of its own around
+/// the halves' device calls, as for the halves), or [`Section::open_as`] refuses. With its section,
+/// the pass's device calls hold the device lock as a half's do (`real_threads::DirectHalf`), so the
+/// device entry takes them into the section. Off: `f` alone.
+#[inline]
+pub fn pass<R>(e: &mut Engine, pass: Pass, f: impl FnOnce(&mut Engine) -> R) -> R {
+    let _now = Now::enter(pass);
+    if !wanted() {
+        return f(e);
+    }
+    section_pass(e, pass, f)
+}
+
+/// [`pass`] whatever `NV_NATIVE_DRAW` says (tests).
+#[doc(hidden)]
+pub fn pass_for_tests<R>(e: &mut Engine, pass: Pass, f: impl FnOnce(&mut Engine) -> R) -> R {
+    let _now = Now::enter(pass);
+    section_pass(e, pass, f)
+}
+
+/// [`pass`]'s section, when one opens.
+fn section_pass<R>(e: &mut Engine, pass: Pass, f: impl FnOnce(&mut Engine) -> R) -> R {
+    if in_section() || crate::draw_thread::any_on() {
+        return f(e);
+    }
+    let section = Section::open_as(e, pass);
+    let direct = section.0.then(|| crate::real_threads::DirectHalf::begin(e));
+    let r = f(e);
+    // The section ends with the device lock still held, as a half's does.
+    section.end(e);
+    drop(direct);
+    r
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::cell::RefCell;
 
     #[test]
     fn parse_words() {
@@ -331,5 +434,143 @@ mod tests {
         assert!(!parse(Some("0")));
         assert!(!parse(Some("off")));
         assert!(!parse(None));
+    }
+
+    thread_local! {
+        /// This thread's sections opened (their kinds) and ended, by the stand-in hooks below.
+        static OPENED: RefCell<Vec<Pass>> = const { RefCell::new(Vec::new()) };
+        static CLOSED: Cell<u32> = const { Cell::new(0) };
+        /// The stand-in layer refuses every section on this thread.
+        static REFUSE: Cell<bool> = const { Cell::new(false) };
+    }
+
+    /// A direct write that never takes a call.
+    const NONE: Direct = Direct {
+        render_state: |_, _, _, _| false,
+        stage_state: |_, _, _, _, _| false,
+        sampler_state: |_, _, _, _, _| false,
+        texture: |_, _, _, _| false,
+        stream_source: |_, _, _, _, _, _| false,
+        binding: |_, _, _, _| false,
+        constants: |_, _, _, _, _, _| false,
+        draw: |_, _, _, _, _| false,
+        draw_indexed: |_, _, _, _, _, _, _, _| false,
+        transform: |_, _, _, _| false,
+    };
+
+    /// A platform layer that counts this thread's sections (nothing in this crate's tests installs
+    /// the real one, and nothing else here opens a section).
+    static STAND_IN: Hooks = Hooks {
+        open: |_, pass| {
+            if REFUSE.with(Cell::get) {
+                return false;
+            }
+            OPENED.with(|o| o.borrow_mut().push(pass));
+            true
+        },
+        close: |_| CLOSED.with(|c| c.set(c.get() + 1)),
+        own: |_| None,
+        entry: |_, _, _, _| 0,
+        direct: NONE,
+        check: NONE,
+    };
+
+    /// A fresh engine with the stand-in layer, this thread's counts cleared.
+    fn engine() -> Engine {
+        install(&STAND_IN);
+        OPENED.with(|o| o.borrow_mut().clear());
+        CLOSED.with(|c| c.set(0));
+        REFUSE.with(|r| r.set(false));
+        Engine::new()
+    }
+
+    fn opened() -> Vec<Pass> {
+        OPENED.with(|o| o.borrow().clone())
+    }
+
+    #[test]
+    fn a_pass_is_a_section_of_its_kind_ended_with_it() {
+        let mut e = engine();
+        assert_eq!(pass_now(), None);
+        let r = pass_for_tests(&mut e, Pass::ShadowMaps, |_| {
+            assert!(in_section(), "inside the pass's section");
+            assert_eq!(pass_now(), Some(Pass::ShadowMaps));
+            assert_eq!(CLOSED.with(Cell::get), 0);
+            7
+        });
+        assert_eq!(r, 7, "the pass's answer");
+        assert_eq!(opened(), vec![Pass::ShadowMaps]);
+        assert_eq!(CLOSED.with(Cell::get), 1, "ended with the pass");
+        assert!(!in_section());
+        assert_eq!(pass_now(), None);
+        // The water: a section of its own kind.
+        pass_for_tests(&mut e, Pass::Water, |_| assert!(in_section()));
+        assert_eq!(opened(), vec![Pass::ShadowMaps, Pass::Water]);
+        assert_eq!(CLOSED.with(Cell::get), 2);
+    }
+
+    #[test]
+    fn a_pass_inside_a_section_opens_none_and_ends_none() {
+        let mut e = engine();
+        let half = Section::open(&mut e);
+        assert!(in_section());
+        pass_for_tests(&mut e, Pass::Water, |e| {
+            assert!(in_section(), "the half's section takes the pass's calls");
+            assert_eq!(pass_now(), Some(Pass::Water));
+            // A pass inside that one: still the half's section; its own pass put back after.
+            pass_for_tests(e, Pass::ShadowMaps, |_| {
+                assert_eq!(pass_now(), Some(Pass::ShadowMaps));
+            });
+            assert_eq!(pass_now(), Some(Pass::Water));
+        });
+        assert!(in_section(), "the half's section still open after the pass");
+        assert_eq!(CLOSED.with(Cell::get), 0);
+        half.end(&mut e);
+        assert_eq!(opened(), vec![Pass::Half], "no section of the passes");
+        assert_eq!(CLOSED.with(Cell::get), 1);
+        assert_eq!(pass_now(), None);
+    }
+
+    #[test]
+    fn a_refused_pass_runs_without_a_section() {
+        let mut e = engine();
+        REFUSE.with(|r| r.set(true));
+        let mut ran = false;
+        pass_for_tests(&mut e, Pass::ShadowMaps, |_| {
+            ran = true;
+            assert!(!in_section());
+            assert_eq!(pass_now(), Some(Pass::ShadowMaps));
+        });
+        assert!(ran);
+        assert!(opened().is_empty());
+        assert_eq!(CLOSED.with(Cell::get), 0, "nothing to end");
+    }
+
+    #[test]
+    fn a_pass_that_panics_leaves_no_section_or_pass_behind() {
+        let mut e = engine();
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            pass_for_tests::<()>(&mut e, Pass::ShadowMaps, |_| panic!("in the pass"))
+        }));
+        assert!(r.is_err());
+        assert!(!in_section(), "the guard's drop left the section");
+        assert_eq!(pass_now(), None);
+        // The layer's next open ends the section a panic left open (its own rule); none ended here.
+        assert_eq!(CLOSED.with(Cell::get), 0);
+    }
+
+    #[test]
+    fn a_pass_without_native_draw_is_its_body_alone() {
+        if wanted() {
+            // `NV_NATIVE_DRAW` set for this test run: nothing to see here.
+            return;
+        }
+        let mut e = engine();
+        pass(&mut e, Pass::Water, |_| {
+            assert!(!in_section());
+            assert_eq!(pass_now(), Some(Pass::Water));
+        });
+        assert!(opened().is_empty());
+        assert_eq!(pass_now(), None);
     }
 }

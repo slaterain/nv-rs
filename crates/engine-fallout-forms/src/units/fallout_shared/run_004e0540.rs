@@ -480,7 +480,16 @@ fn water_height(e: &mut Engine) -> f64 {
 /// `004e2160` is set, `004dc060(0)` is at least 2 and `0076b610` is clear)
 /// and the sounds (`004e6a80`). Finally clears `011c7a66`/`011c7a67` and
 /// sets `011ad7b4`.
+///
+/// Port-added: the whole update is one native section of the water (its groups' reflections and
+/// depth maps) when the run asks for them (`NV_NATIVE_DRAW`; `engine_core::native_draw::pass`).
 pub fn fn_004e1bc0(e: &mut Engine, this: Ptr, camera: u32, _unused_2: u32) {
+    engine_core::native_draw::pass(e, engine_core::native_draw::Pass::Water, |e| {
+        water_update(e, this, camera);
+    });
+}
+
+fn water_update(e: &mut Engine, this: Ptr, camera: u32) {
     let base = this.addr();
     // The frame from EBP-0x48: the colour at EBP-0x44 (+0x04), the guard at
     // EBP-0x28 (+0x20), the direction at EBP-0x24 (+0x24).
@@ -1516,6 +1525,14 @@ mod tests {
     fn at_004e1bc0_under_water() {
         let mut e = engine(&[]);
         let (this, _, state) = water_world(&mut e, 5.0, 10.5, 0x3100);
+        // The pass the placeable water (its reflections and depth maps) is drawn in (port-added: the
+        // water's pass, a native section with `NV_NATIVE_DRAW`): 1 + its number, 0 for none.
+        let seen = e.mem.alloc(4);
+        e.register_double(0x004e_21b0, move |e, _| {
+            let pass = engine_core::native_draw::pass_now().map_or(0, |p| p.index() as u32 + 1);
+            e.mem.set_u32(seen, pass);
+            Ret::default()
+        });
         e.set_global(WATER_ENABLED, 1u8);
         e.set_global(WATER_REFRESH, 1u8);
         e.call(0x004e_1bc0, &args![this, 0x77u32, 0u32]);
@@ -1540,6 +1557,17 @@ mod tests {
         assert_eq!(calls(&e, 0x004e_8ec0), vec![vec![this]]);
         assert_eq!(calls(&e, 0x004e_6a80), vec![vec![this]]);
         assert_eq!(e.global::<u8>(WATER_BYTE_7B4), 1);
+        let water = engine_core::native_draw::Pass::Water.index() as u32 + 1;
+        assert_eq!(
+            e.mem.u32(seen),
+            water,
+            "the placeable water drawn inside the water's pass"
+        );
+        assert_eq!(
+            engine_core::native_draw::pass_now(),
+            None,
+            "the pass ended with the call"
+        );
     }
 
     #[test]

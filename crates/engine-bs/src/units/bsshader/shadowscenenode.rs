@@ -1371,12 +1371,21 @@ fn add_tail_held(e: &mut Engine, this: Ptr<ShadowSceneNode>, list: u32, light: u
 /// its depth map (`MTRenderFrustumDepthMap` with the word and the running count). The
 /// rendering system's `00ba3130` (1, index) then runs for the indices from count + 0x11 up to
 /// 0x14. Finally the camera's `NiPointer` at +0x130 is released and cleared.
+///
+/// Port-added: the whole pass is one native section of the shadow maps when the run asks for them
+/// (`NV_NATIVE_DRAW`; `engine_core::native_draw::pass`).
 // Translation incomplete: 00b5b880 - the C++ exception frame (FS:[0] chain, unwind state 0 for the new camera) is not translated.
 pub fn shadow_scene_node_update_dynamic_shadows(
     e: &mut Engine,
     this: Ptr<ShadowSceneNode>,
     word: u32,
 ) {
+    engine_core::native_draw::pass(e, engine_core::native_draw::Pass::ShadowMaps, |e| {
+        update_dynamic_shadows_in(e, this, word);
+    });
+}
+
+fn update_dynamic_shadows_in(e: &mut Engine, this: Ptr<ShadowSceneNode>, word: u32) {
     let tls = e.tls();
     let saved = e.mem.u32(tls + TLS_WORD_2B4);
     e.mem.set_u32(tls + TLS_WORD_2B4, 0x20);
@@ -5951,7 +5960,14 @@ mod b064_tests {
             a[0].into_ret()
         });
         e.register(OBJECT_UPDATE_00A59C60, |_, _| Ret::default());
-        e.register(LIGHT_RENDER_FRUSTUM_DEPTH_MAP, |_, _| Ret::default());
+        // The pass each depth map is drawn in (port-added: the shadow maps' pass, a native section
+        // with `NV_NATIVE_DRAW`): 1 + its number, 0 for none.
+        let seen = e.mem.alloc(4);
+        e.register_double(LIGHT_RENDER_FRUSTUM_DEPTH_MAP, move |e, _| {
+            let pass = engine_core::native_draw::pass_now().map_or(0, |p| p.index() as u32 + 1);
+            e.mem.set_u32(seen, pass);
+            Ret::default()
+        });
         e.register(LIGHT_00B9EF30, |_, _| Ret::default());
         e.register(RENDERING_SYSTEM_00BA3130, |_, _| Ret::default());
         let culled = e.mem.alloc(0x250);
@@ -5984,6 +6000,17 @@ mod b064_tests {
             .collect();
         assert_eq!(stages, vec![0x12, 0x13, 0x14]);
         assert_eq!(e.mem.u32(tls + TLS_WORD_2B4), 7);
+        let shadow_maps = engine_core::native_draw::Pass::ShadowMaps.index() as u32 + 1;
+        assert_eq!(
+            e.mem.u32(seen),
+            shadow_maps,
+            "the map drawn inside the shadow maps' pass"
+        );
+        assert_eq!(
+            engine_core::native_draw::pass_now(),
+            None,
+            "the pass ended with the call"
+        );
     }
 
     #[test]

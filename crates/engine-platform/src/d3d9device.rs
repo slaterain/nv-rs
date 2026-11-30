@@ -12251,6 +12251,159 @@ pub(crate) mod tests {
         assert!(!device_ref!(w.e).device_objects.surfaces.contains_key(&big));
     }
 
+    /// The frame's other passes are sections of their own kinds (stage 2, PR 2.1): the shadow maps
+    /// (a light's map as `MTRenderFrustumDepthMap` draws it through the renderer: the map's target
+    /// and depth surface set, the viewport, a white clear of all three, draws into it, then the
+    /// back buffer, the scene's depth surface and the screen's viewport set back) and the water (a
+    /// copy of the scene, a reflection target cleared and drawn into, the back buffer set back),
+    /// with a world-draw half between them that samples the shadow map's texture. Every call is the
+    /// section's (nothing reaches the stream before its end, no boundary, nothing the old way),
+    /// each answers as on an engine without sections, both models hold the same after each
+    /// section, and the render side gets the same ([`NativeSim`]). The log counts each kind of
+    /// section and each kind of entry taken inside it.
+    #[test]
+    fn the_shadow_maps_and_the_water_are_sections_of_their_own_kinds() {
+        use engine_core::native_draw::Pass;
+        let mut old = native_world_with_targets();
+        let mut nat = native_world_with_targets();
+        let mut sims = [native_sim(&mut old), native_sim(&mut nat)];
+        let (back, big, small, map) = (
+            nat.targets[0],
+            nat.targets[1],
+            nat.targets[2],
+            nat.targets[3],
+        );
+        let (scene_depth, map_depth) = (nat.depths[0], nat.depths[1]);
+        let map_texture = device_ref!(nat.e).device_objects.surfaces[&map].container;
+        assert_ne!(map_texture, 0, "the map is a texture's level");
+        // TEST DATA, not a capture: the map's viewport (128 square) and the screen's (640x480).
+        let viewport = |w: u32, h: u32| {
+            let words = [0u32, 0, w, h, 0, 1f32.to_bits()];
+            let bytes = words.iter().flat_map(|x| x.to_le_bytes()).collect();
+            NativeOp::Call(47, vec![NATIVE_IN], bytes)
+        };
+        let call = |slot: u32, words: &[u32]| NativeOp::Call(slot, words.to_vec(), vec![]);
+        let one = 1f32.to_bits();
+        let shadow_maps = [
+            call(37, &[0, map]),
+            call(39, &[map_depth]),
+            viewport(128, 128),
+            call(43, &[0, 0, 7, 0xffff_ffff, one, 0]),
+            call(57, &[7, 1]),
+            call(81, &[4, 0, 1]),
+            call(57, &[14, 0]),
+            call(81, &[4, 0, 1]),
+            call(37, &[0, back]),
+            call(39, &[scene_depth]),
+            viewport(640, 480),
+        ];
+        let half = [
+            call(65, &[0, map_texture]),
+            call(57, &[14, 1]),
+            call(81, &[4, 0, 1]),
+            call(65, &[0, 0]),
+        ];
+        let water = [
+            call(34, &[back, 0, big, 0, 2]),
+            call(37, &[0, small]),
+            call(43, &[0, 0, 1, 0x0020_4060, 0, 0]),
+            call(81, &[4, 0, 1]),
+            call(37, &[0, back]),
+            viewport(640, 480),
+        ];
+        // What the worlds sent before (their bindings) into the sims' blocks, not compared.
+        for (sim, w) in sims.iter_mut().zip([&old, &nat]) {
+            native_cmds(&native_drain(&w.log), |cmd| sim.take(cmd));
+            sim.seen.clear();
+        }
+        let map_target = format!("target 0={map:#x}");
+        let back_target = format!("target 0={back:#x}");
+        let small_target = format!("target 0={small:#x}");
+        let (map_depth_entry, scene_depth_entry) = (
+            format!("depth {map_depth:#x}"),
+            format!("depth {scene_depth:#x}"),
+        );
+        let copy = format!("copy {back:#x} {big:#x}");
+        let expected: [(Pass, &[NativeOp], Vec<&str>); 3] = [
+            (
+                Pass::ShadowMaps,
+                &shadow_maps,
+                vec![
+                    map_target.as_str(),
+                    map_depth_entry.as_str(),
+                    "clear 7 rects 0",
+                    "draw",
+                    "draw",
+                    back_target.as_str(),
+                    scene_depth_entry.as_str(),
+                ],
+            ),
+            (Pass::Half, &half, vec!["draw"]),
+            (
+                Pass::Water,
+                &water,
+                vec![
+                    copy.as_str(),
+                    small_target.as_str(),
+                    "clear 1 rects 0",
+                    "draw",
+                    back_target.as_str(),
+                ],
+            ),
+        ];
+        for (pass, calls, order) in expected {
+            let at = format!("{pass:?}");
+            let s = Section::open_as(&mut nat.e, pass);
+            assert!(in_section(), "{at}");
+            for op in calls {
+                assert_eq!(native_both(&mut old, &mut nat, op, &at), D3D_OK, "{op:?}");
+            }
+            assert!(
+                native_drain(&nat.log).is_empty(),
+                "nothing sent before the end ({at})"
+            );
+            s.end(&mut nat.e);
+            assert!(!in_section(), "{at}");
+            assert!(
+                native_model(&mut old.e, old.dev) == native_model(&mut nat.e, nat.dev),
+                "the models differ ({at})"
+            );
+            let bytes = native_drain(&nat.log);
+            let seen = native_seen_in(&bytes);
+            assert_eq!(seen.len(), 1, "one chunk of packets ({at}): {seen:?}");
+            let entries: Vec<&str> = seen[0]
+                .trim_start_matches("Packets ")
+                .split("; ")
+                .filter(|e| {
+                    ["target", "depth", "clear", "draw", "copy"]
+                        .iter()
+                        .any(|k| e.starts_with(k))
+                })
+                .collect();
+            assert_eq!(entries, order, "{at}: {seen:?}");
+            native_cmds(&native_drain(&old.log), |cmd| sims[0].take(cmd));
+            native_cmds(&bytes, |cmd| sims[1].take(cmd));
+            let [a, b] = &mut sims;
+            let (a, b) = (std::mem::take(&mut a.seen), std::mem::take(&mut b.seen));
+            assert!(!a.is_empty(), "{at}");
+            assert_eq!(a, b, "what reached the card ({at})");
+        }
+        let (_, boundaries, fallbacks, _, _) =
+            super::native::counts_for_tests(device_ref!(nat.e)).expect("a section made");
+        assert_eq!(
+            (boundaries, fallbacks),
+            ([0, 0], 0),
+            "every call the section's"
+        );
+        let (passes, entries) =
+            super::native::passes_for_tests(device_ref!(nat.e)).expect("a section made");
+        assert_eq!(passes, [1, 1, 1], "one of each kind");
+        // [targets, depth surfaces, clears, copies, query issues, the new lighting's words]
+        assert_eq!(entries[Pass::ShadowMaps.index()], [2, 2, 1, 0, 0, 0]);
+        assert_eq!(entries[Pass::Half.index()], [0; 6]);
+        assert_eq!(entries[Pass::Water.index()], [2, 0, 1, 1, 0, 0]);
+    }
+
     /// A state a section sets back to what the render side's native block holds, after the calls
     /// between sections set another (the Direct3D 9 side's block and the model alone), is sent
     /// all the same: the render side's hand-over gives the Direct3D 9 side's block the section's

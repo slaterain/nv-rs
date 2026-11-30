@@ -545,7 +545,16 @@ const RENDERING_SYSTEM_STAGE: u32 = 0x00ba_3130;
 /// (`MTRenderFrustumDepthMap` with the word and the running count). Then the rendering system's
 /// `00ba3130` (1, index) for the indices from count + 0x11 up to 0x14. The camera's held object
 /// let go and cleared.
+///
+/// Port-added: the whole pass is one native section of the shadow maps when the run asks for them
+/// (`NV_NATIVE_DRAW`; `engine_core::native_draw::pass`).
 pub fn update_dynamic_shadows(e: &mut Engine, this: Ptr, word: u32) {
+    engine_core::native_draw::pass(e, engine_core::native_draw::Pass::ShadowMaps, |e| {
+        update_dynamic_shadows_in(e, this, word);
+    });
+}
+
+fn update_dynamic_shadows_in(e: &mut Engine, this: Ptr, word: u32) {
     let node = this.addr();
     let tls = e.tls();
     let saved = e.mem.u32(tls + TLS_WORD);
