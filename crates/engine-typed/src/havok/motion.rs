@@ -51,16 +51,6 @@ const PACKED_SCALE: u64 = 0x3f81_9999_a000_0000;
 /// The float the largest angle is replaced by (`010177e8`, `0.9`).
 const ANGLE_LIMIT_FLOAT: u32 = 0x3f66_6666;
 
-/// `004b4ab0` (the rows times a vector), `hkVector4::setRotatedDir`, `hkQuaternion::setMul`, the
-/// quaternion's normalisation, the rotation from a quaternion and
-/// `hkVector4Util::packQuaternionIntoInt32`.
-const ROWS_TIMES_VECTOR: u32 = 0x004b_4ab0;
-const SET_ROTATED_DIR: u32 = 0x00c7_f700;
-const QUATERNION_SET_MUL: u32 = 0x00c6_6320;
-const QUATERNION_NORMALIZE: u32 = 0x0056_11c0;
-const SET_ROTATION: u32 = 0x00cb_2d90;
-const PACK_QUATERNION: u32 = 0x00d9_75d0;
-
 fn load(e: &Engine, at: u32) -> Vec4 {
     maths::load(e, at)
 }
@@ -276,10 +266,10 @@ fn integrate<R: Real>(e: &mut Engine, info: u32, state: u32, at: &Integration) {
     let (rotation, delta) = (Ptr::new(at.rotation), Ptr::new(at.delta));
     typed_call!(
         FAMILY,
-        QUATERNION_SET_MUL,
+        0x00c6_6320,
         maths::quaternion_set_mul(e, rotation, delta, rotation)
     );
-    typed_call!(FAMILY, QUATERNION_NORMALIZE, maths::normalize(e, rotation));
+    typed_call!(FAMILY, 0x0056_11c0, maths::normalize(e, rotation));
     let delta = load(e, at.delta);
     store(e, state + 0xa0, add(delta, delta));
     let wide = angle.wide();
@@ -290,7 +280,7 @@ fn integrate<R: Real>(e: &mut Engine, info: u32, state: u32, at: &Integration) {
     let (columns, rotation) = (Ptr::new(state + 0x10), Ptr::new(state + 0x80));
     typed_call!(
         FAMILY,
-        SET_ROTATION,
+        0x00cb_2d90,
         maths::rotation_from_quaternion(e, columns, rotation)
     );
     let rotated = maths::rotate(load(e, state + 0x90), &maths::columns(e, state + 0x10));
@@ -402,7 +392,7 @@ fn deactivation_step<R: Real>(e: &mut Engine, solver: u32, state: u32) {
         }
         e.mem.set_u32(reference + 12, 0);
         let rotation = Ptr::new(state + 0x80);
-        let word = typed_call!(FAMILY, PACK_QUATERNION, maths::pack_quaternion(e, rotation));
+        let word = typed_call!(FAMILY, 0x00d9_75d0, maths::pack_quaternion(e, rotation));
         e.mem.set_u32(state + 0x110 + 4 * index, word);
     }
 }
@@ -420,7 +410,7 @@ fn rows_times(e: &mut Engine, out: u32, state: u32, vector: u32) {
     let (out, rows, vector) = (Ptr::new(out), Ptr::new(state + 0x10), Ptr::new(vector));
     typed_call!(
         FAMILY,
-        ROWS_TIMES_VECTOR,
+        0x004b_4ab0,
         maths::rows_times_vector(e, out, rows, vector)
     );
 }
@@ -430,7 +420,7 @@ fn rotated_dir(e: &mut Engine, out: u32, state: u32, vector: u32) {
     let (out, rotation, vector) = (Ptr::new(out), Ptr::new(state + 0x10), Ptr::new(vector));
     typed_call!(
         FAMILY,
-        SET_ROTATED_DIR,
+        0x00c7_f700,
         maths::set_rotated_dir(e, out, rotation, vector)
     );
 }

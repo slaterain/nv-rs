@@ -189,21 +189,21 @@ fn shape_vertices(e: &mut Engine, shape: u32, ids: u32, count: u32, out: u32) {
         SPHERE_VERTICES => {
             typed_call!(
                 FAMILY,
-                SPHERE_VERTICES,
+                0x00cd_8080,
                 shapes::sphere_vertices(e, this, ids_at, n, out_at)
             );
         }
         TRIANGLE_VERTICES => {
             typed_call!(
                 FAMILY,
-                TRIANGLE_VERTICES,
+                0x00d2_0370,
                 shapes::triangle_vertices(e, this, ids_at, n, out_at)
             );
         }
         CONVEX_VERTICES => {
             typed_call!(
                 FAMILY,
-                CONVEX_VERTICES,
+                0x00d5_9060,
                 shapes::convex_vertices(e, this, ids_at, n, out_at)
             );
         }
