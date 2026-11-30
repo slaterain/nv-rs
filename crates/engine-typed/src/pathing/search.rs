@@ -7,7 +7,9 @@ use super::layout::{
 };
 use super::location;
 use super::point::{length_xy_squared, subtract};
-use super::{double_global, float_global, low_word, navmesh, real, FAMILY};
+use super::{
+    arrays, double_global, float_global, los_map, low_word, navmesh, real, requests, FAMILY,
+};
 use crate::culling::layout::NiPoint3;
 use crate::dispatch;
 use crate::native::{float_precision, Real};
@@ -596,7 +598,11 @@ pub fn search_link_array_new(e: &mut Engine, this: Ptr<SimpleArray>) -> Ptr<Simp
 // Typed from 006abfc0
 pub fn location_array_drop(e: &mut Engine, this: Ptr<SimpleArray>) {
     e.set(this, SimpleArray::vtable, 0x0106_b91c);
-    e.call(0x006a_c010, &args![this, 1u32]);
+    typed_call!(
+        FAMILY,
+        0x006a_c010,
+        self::array_clear_sized(e, this.cast(), 1u8)
+    );
 }
 
 // Typed from 00691c60
@@ -627,9 +633,10 @@ pub fn remove_entries_12(e: &mut Engine, array: Ptr<SimpleArray>, index: u32, co
     let data = e.get(array, SimpleArray::data);
     let tail_index = e.get(array, SimpleArray::size).wrapping_sub(tail);
     let source = data.wrapping_add(tail_index.wrapping_mul(12));
-    e.call(
+    typed_call!(
+        FAMILY,
         0x006d_c6e0,
-        &args![array, data.wrapping_add(offset), source, tail],
+        arrays::move_dc6e0(e, array.cast(), data.wrapping_add(offset), source, tail)
     );
     let size = e.get(array, SimpleArray::size).wrapping_sub(count);
     e.set(array, SimpleArray::size, size);
@@ -779,7 +786,17 @@ pub fn construct_virtual_nodes(e: &mut Engine, _array: Ptr, elements: u32, count
 
 // Typed from 006e9700
 pub fn construct_current_nodes(e: &mut Engine, _array: Ptr, elements: u32, count: u32) {
-    construct_elements(e, elements, count, 0x3c, 0x006e_2210);
+    for index in 0..count {
+        let at = elements.wrapping_add(index.wrapping_mul(0x3c));
+        let placed = e.call(PLACEMENT_NEW, &args![0x3c, at]).u32();
+        if placed != 0 {
+            typed_call!(
+                FAMILY,
+                0x006e_2210,
+                requests::default_new_2210(e, Ptr::new(placed))
+            );
+        }
+    }
 }
 
 // Typed from 006b3de0
@@ -971,7 +988,11 @@ pub fn bounds_triangle_array_delete(e: &mut Engine, this: Ptr, flags: u32) -> Pt
 /// -> this`): the destructor body `006abfc0`, then `operator delete` on `this` when bit 0 of
 /// `flags` is set.
 pub fn location_array_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    e.call(LOCATION_ARRAY_DESTRUCT, &args![this]);
+    typed_call!(
+        FAMILY,
+        LOCATION_ARRAY_DESTRUCT,
+        self::location_array_drop(e, this.cast())
+    );
     if flags & 1 != 0 {
         e.call(FREE, &args![this]);
     }
@@ -1112,7 +1133,11 @@ pub fn los_map_new(
     let base = this.addr();
     e.call(REF_OBJECT_CTOR, &args![this]);
     e.mem.set_u32(base, LOS_MAP_VTABLE);
-    e.call(MAP_CTOR, &args![base + 8, 0x25]);
+    typed_call!(
+        FAMILY,
+        MAP_CTOR,
+        los_map::construct(e, Ptr::new(base + 8), 0x25)
+    );
     e.call(ARRAY_CTOR, &args![base + 0x1c]);
     e.mem.set_u32(base + 0x3c, center_x);
     e.mem.set_u32(base + 0x40, center_y);
@@ -1359,7 +1384,11 @@ pub fn array_clear_sized(e: &mut Engine, this: Ptr<SimpleArray>, free_buffer: u8
 /// (`006a6a40`), vtable `0106b96c`, the location at +0x20a4 (`006dcbb0`), and the words at +0x20cc,
 /// +0x20d8 and +0x20e4 constructed (`006815c0`).
 pub fn sl_point_search_new(e: &mut Engine, this: Ptr) -> Ptr {
-    e.call(SEARCH_BASE_CTOR, &args![this]);
+    typed_call!(
+        FAMILY,
+        SEARCH_BASE_CTOR,
+        self::nav_search_new(e, this.cast())
+    );
     e.mem.set_u32(this.addr(), SL_POINT_SEARCH_VTABLE);
     typed_call!(
         FAMILY,

@@ -4,7 +4,7 @@
 //! No floats: each function moves words and makes the calls the translations make, by address.
 
 use super::layout::PathingRequestSafeStraightLine;
-use super::FAMILY;
+use super::{requests, FAMILY};
 use engine_core::ptr::Ptr;
 use engine_core::{args, typed_call, Engine};
 
@@ -52,7 +52,7 @@ pub fn new(
     e: &mut Engine,
     this: Ptr<PathingRequestSafeStraightLine>,
 ) -> Ptr<PathingRequestSafeStraightLine> {
-    e.call(BASE_CTOR, &args![this]);
+    typed_call!(FAMILY, BASE_CTOR, requests::close_point_new(e, this.cast()));
     e.mem.set_u32(this.addr(), VTABLE);
     e.set(this, PathingRequestSafeStraightLine::pTarget, 0);
     this
@@ -66,7 +66,11 @@ pub fn copy_new(
     this: Ptr<PathingRequestSafeStraightLine>,
     other: Ptr,
 ) -> Ptr<PathingRequestSafeStraightLine> {
-    e.call(BASE_COPY_CTOR, &args![this, other]);
+    typed_call!(
+        FAMILY,
+        BASE_COPY_CTOR,
+        requests::close_point_copy_new(e, this.cast(), other.cast())
+    );
     e.mem.set_u32(this.addr(), VTABLE);
     let target = e.call(GET_TARGET, &args![other]).u32();
     e.set(this, PathingRequestSafeStraightLine::pTarget, target);
@@ -95,7 +99,11 @@ pub fn set_target(e: &mut Engine, this: Ptr<PathingRequestSafeStraightLine>, _un
 /// `PathingRequestSafeStraightLine::SaveGame` (Xbox PDB): the distances' save (`006e5f00`), then
 /// the target as a form (`SaveFormID_ov2` with 0).
 pub fn save_game(e: &mut Engine, this: Ptr<PathingRequestSafeStraightLine>, buffer: u32) {
-    e.call(DISTANCES_SAVE, &args![this, buffer]);
+    typed_call!(
+        FAMILY,
+        DISTANCES_SAVE,
+        requests::opt_save(e, this.cast(), buffer)
+    );
     let target = e.get(this, PathingRequestSafeStraightLine::pTarget);
     e.call(SAVE_FORM, &args![buffer, target, 0u32]);
 }
@@ -105,7 +113,11 @@ pub fn save_game(e: &mut Engine, this: Ptr<PathingRequestSafeStraightLine>, buff
 /// the target's form id into `pTarget` (`LoadFormID_ov2`; [`init_load_game`] turns it into the
 /// reference).
 pub fn load_game(e: &mut Engine, this: Ptr<PathingRequestSafeStraightLine>, buffer: u32) {
-    e.call(DISTANCES_LOAD, &args![this, buffer]);
+    typed_call!(
+        FAMILY,
+        DISTANCES_LOAD,
+        requests::opt_load(e, this.cast(), buffer)
+    );
     e.call(LOAD_FORM_ID, &args![buffer, this.addr() + 0xb8]);
 }
 

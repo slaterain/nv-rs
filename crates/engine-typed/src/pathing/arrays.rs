@@ -7,7 +7,7 @@ use super::navmesh::portal_new;
 use super::search::{
     array_grow, construct_small_elements, free_data, init_array, init_nodes, next_of,
 };
-use super::{pov, FAMILY};
+use super::{pathbuilder, pov, FAMILY};
 use crate::extra_data;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
@@ -110,7 +110,11 @@ pub fn construct_8a90(e: &mut Engine, _this: Ptr, elements: u32, count: u32) {
 pub fn destruct_8b90(e: &mut Engine, _this: Ptr, elements: u32, count: u32) {
     for index in 0..count {
         let slot = index.wrapping_shl(4).wrapping_add(elements);
-        e.call(ELEMENT_DESTRUCT_6C8D00, &args![slot, 0u32]);
+        typed_call!(
+            FAMILY,
+            ELEMENT_DESTRUCT_6C8D00,
+            pathbuilder::builder_delete(e, Ptr::new(slot), 0u32)
+        );
     }
 }
 

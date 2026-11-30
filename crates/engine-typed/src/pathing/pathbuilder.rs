@@ -4,7 +4,7 @@
 //! current-node array helpers.
 
 use super::layout::{PathingLocation, SimpleArray, SimpleArrayImage};
-use super::{location, search, FAMILY};
+use super::{builder_run, location, search, FAMILY};
 use crate::image;
 use engine_core::ptr::{Inline, Ptr};
 use engine_core::typed::leaf;
@@ -294,7 +294,11 @@ pub fn add_virtual_node(e: &mut Engine, this: Ptr<PathingSolution>, location: Pt
     // The 0x30-byte virtual node.
     let node = e.call(PLACEMENT_NEW, &args![0x30u32, slot]).u32();
     if node != 0 {
-        e.call(VIRTUAL_NODE_CONSTRUCT, &args![node, location]);
+        typed_call!(
+            FAMILY,
+            VIRTUAL_NODE_CONSTRUCT,
+            location::virtual_node_from_location(e, Ptr::new(node), location.cast())
+        );
     }
     index
 }
@@ -315,9 +319,11 @@ pub fn update_from_node(e: &mut Engine, this: Ptr<PathBuilder>, index: u32, poin
         let last = range.addr() + 4;
         e.mem.set_u32(first, u32::MAX);
         e.mem.set_u32(last, u32::MAX);
-        let found = e
-            .call(BUILDER_FIND_RANGE, &args![this, index, first, last])
-            .bool();
+        let found = typed_call!(
+            FAMILY,
+            BUILDER_FIND_RANGE,
+            builder_run::find_virtual_node_run(e, this.cast(), index as i32, first, last)
+        );
         let solution = e.get(this, PathBuilder::solution);
         if !found {
             if e.call(SOLUTION_NODE_COUNT, &args![solution]).u32() == 0 {
@@ -435,10 +441,11 @@ pub fn reset_nodes(e: &mut Engine, this: Ptr<PathBuilder>, index: u32) -> i32 {
         let last = range.addr() + 4;
         e.mem.set_u32(first, u32::MAX);
         e.mem.set_u32(last, u32::MAX);
-        if !e
-            .call(BUILDER_FIND_RANGE, &args![this, index, first, last])
-            .bool()
-        {
+        if !typed_call!(
+            FAMILY,
+            BUILDER_FIND_RANGE,
+            builder_run::find_virtual_node_run(e, this.cast(), index as i32, first, last)
+        ) {
             return 0;
         }
         let mut i = 0u32;

@@ -3,6 +3,7 @@
 //! (`006b4b50`), its byte count (`006b4880`) and its save to the record (`006b48f0`), and the
 //! three connection arrays' byte count (`006b4e10`) and save (`006b4e80`).
 
+use super::{navmesh_records, FAMILY};
 use crate::extra_data::{self, arrays};
 use crate::forms::{self, tesform};
 use engine_core::ptr::Ptr;
@@ -285,7 +286,11 @@ pub fn save_connections(e: &mut Engine, this: Ptr, out: u32) {
                     0x0042_fb00,
                     arrays::navmesh_ptr_null(e, local)
                 );
-                if e.call(ELEMENT_FILL, &args![element, local]).bool() {
+                if typed_call!(
+                    FAMILY,
+                    ELEMENT_FILL,
+                    navmesh_records::info_get_mesh(e, Ptr::new(element), Ptr::new(local))
+                ) {
                     let object = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, local));
                     let id = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, object));
                     e.mem.set_u32(value, id);

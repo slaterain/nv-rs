@@ -6,7 +6,7 @@ use super::layout::{
     PathingLocation, PathingRequestClosePoint, PathingRequestFlee, PathingRequestHide,
     PathingRequestOptimalLocation,
 };
-use super::{location, FAMILY};
+use super::{cover_request, location, pathfind_accessors, FAMILY};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::{x87_quiet_bits, x87_store32};
@@ -191,9 +191,17 @@ pub fn close_point_copy_new(
 ) -> Ptr<PathingRequestClosePoint> {
     e.call(REQUEST_COPY_CONSTRUCT, &args![this, other]);
     e.mem.set_u32(this.addr(), CLOSE_POINT_VTABLE);
-    let minimum = e.call(GET_MIN_DISTANCE, &args![other]).f32();
+    let minimum = typed_call!(
+        FAMILY,
+        GET_MIN_DISTANCE,
+        pathfind_accessors::min_distance(e, other.cast())
+    );
     e.set(this, PathingRequestClosePoint::fMinDistance, minimum);
-    let maximum = e.call(GET_MAX_DISTANCE, &args![other]).f32();
+    let maximum = typed_call!(
+        FAMILY,
+        GET_MAX_DISTANCE,
+        pathfind_accessors::max_distance(e, other.cast())
+    );
     e.set(this, PathingRequestClosePoint::fMaxDistance, maximum);
     this
 }
@@ -263,7 +271,11 @@ pub fn flee_copy_new(
 ) -> Ptr<PathingRequestFlee> {
     e.call(REQUEST_COPY_CONSTRUCT, &args![this, other]);
     e.mem.set_u32(this.addr(), FLEE_VTABLE);
-    let distance = e.call(GET_MIN_DISTANCE, &args![other]).f64();
+    let distance = f64::from(typed_call!(
+        FAMILY,
+        GET_MIN_DISTANCE,
+        pathfind_accessors::min_distance(e, other.cast())
+    ));
     e.mem.set_u32(this.addr() + 0xb0, x87_store32(distance));
     this
 }
@@ -344,7 +356,11 @@ pub fn hide_new(e: &mut Engine, this: Ptr<PathingRequestHide>) -> Ptr<PathingReq
     );
     let distance = x87_quiet_bits(e.mem.u32(DEFAULT_MIN_DISTANCE));
     e.mem.set_u32(base + HIDE_DISTANCE, distance);
-    e.call(LOCATION_SET_FLAG, &args![base + 0x34]);
+    typed_call!(
+        FAMILY,
+        LOCATION_SET_FLAG,
+        pathfind_accessors::location_set_flag_2(e, Ptr::new(base + 0x34))
+    );
     this
 }
 
@@ -387,7 +403,11 @@ pub fn hide_copy_new(
     let distance = e.call(GET_HIDE_DISTANCE, &args![other]).f64();
     e.mem
         .set_u32(this.addr() + HIDE_DISTANCE, x87_store32(distance));
-    e.call(LOCATION_SET_FLAG, &args![this.addr() + 0x34]);
+    typed_call!(
+        FAMILY,
+        LOCATION_SET_FLAG,
+        pathfind_accessors::location_set_flag_2(e, Ptr::new(this.addr() + 0x34))
+    );
     this
 }
 
@@ -521,7 +541,11 @@ pub fn opt_copy_to(e: &mut Engine, this: Ptr<PathingRequestOptimalLocation>, oth
         super::covered_move::set_height_4ef0(e, other.cast(), f32::from_bits(value))
     );
     let value = x87_quiet_bits(e.mem.u32(base + 0xbc));
-    e.call(SET_BC, &args![other, value]);
+    typed_call!(
+        FAMILY,
+        SET_BC,
+        cover_request::set_max_cover_distance(e, other.cast(), f32::from_bits(value))
+    );
 }
 
 // Typed from 006e5f00

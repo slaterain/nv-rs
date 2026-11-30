@@ -4,7 +4,7 @@
 //! deleting destructors, and the folded `CopyTo` body.
 
 use super::layout::{SimpleArray, TeleportPath};
-use super::{navmesh, point, search, FAMILY};
+use super::{navmesh, point, pov_search, search, FAMILY};
 use crate::culling::layout::NiPoint3;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
@@ -118,7 +118,11 @@ pub fn teleport_path_compute_length(e: &mut Engine, this: Ptr<TeleportPath>) -> 
             return distance(e, end, start, locals);
         }
         let mut total = 0.0f32;
-        let first = e.call(FIRST_ELEMENT, &args![doors]).u32();
+        let first = typed_call!(
+            FAMILY,
+            FIRST_ELEMENT,
+            pov_search::first_triangle(e, Ptr::new(doors))
+        );
         let door = e.mem.u32(first);
         let position = e.vcall(door, REFERENCE_POSITION_SLOT, &args![]).u32();
         let length = distance(e, position, start, locals.byte_add(0xc));
@@ -234,7 +238,11 @@ pub fn doors_init(e: &mut Engine, this: Ptr<SimpleArray>, capacity: u32, count: 
     }
     if count != 0 {
         let buffer = e.get(this, SimpleArray::data);
-        e.call(DOORS_CONSTRUCT_ELEMENTS, &args![this, buffer, count]);
+        typed_call!(
+            FAMILY,
+            DOORS_CONSTRUCT_ELEMENTS,
+            search::construct_16s(e, this.cast(), buffer, count)
+        );
         e.set(this, SimpleArray::size, count);
     }
 }

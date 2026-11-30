@@ -222,7 +222,7 @@ pub fn fn_006df5f0(e: &mut Engine, this: Ptr, other: Ptr) -> bool {
         let mut index = 0u32;
         while index < typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, indices)) {
             let at = index_at(e, indices, index);
-            if at == e.call(0x006d_f760, &args![other]).u32() {
+            if at == u32::from(e.call(0x006d_f760, &args![other]).u16()) {
                 let value = byte_at(e, base, index);
                 return e.mem.i8(value) > 0;
             }
@@ -263,7 +263,7 @@ pub fn fn_006df780(e: &mut Engine, this: Ptr, other: Ptr, on: u8) -> bool {
             let mut index = 0u32;
             while index < typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, indices)) {
                 let at = index_at(e, indices, index);
-                let value = if at == e.call(0x006d_f760, &args![other]).u32() {
+                let value = if at == u32::from(e.call(0x006d_f760, &args![other]).u16()) {
                     0xff
                 } else {
                     1
@@ -282,7 +282,7 @@ pub fn fn_006df780(e: &mut Engine, this: Ptr, other: Ptr, on: u8) -> bool {
         let mut index = 0u32;
         while index < typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, indices)) {
             let at = index_at(e, indices, index);
-            if at == e.call(0x006d_f760, &args![other]).u32() {
+            if at == u32::from(e.call(0x006d_f760, &args![other]).u16()) {
                 // `NEG; SBB; AND 2; ADD -1`: 1 when set, 0xFF when clear.
                 let value = if on != 0 { 1 } else { 0xff };
                 let target = byte_at(e, base, index);

@@ -2,8 +2,9 @@
 //! unpackers, the word adder, the scrap heap init, the block copy and the first-element getter
 //! are in [`super::pov_search`]).
 
+use super::{requests, FAMILY};
 use engine_core::ptr::Ptr;
-use engine_core::{args, Engine};
+use engine_core::{args, typed_call, Engine};
 
 /// Callees.
 const ARRAY_INDEX: u32 = 0x006a_1920;
@@ -21,7 +22,11 @@ pub fn append_node(e: &mut Engine, this: Ptr, first: u32, second: u32) -> u32 {
     let place = e.call(ARRAY_AT, &args![array, index]).u32();
     let node = e.call(PLACEMENT_NEW, &args![0x3cu32, place]).u32();
     if node != 0 {
-        e.call(NODE_CTOR, &args![node, first, second]);
+        typed_call!(
+            FAMILY,
+            NODE_CTOR,
+            requests::construct_2280(e, Ptr::new(node), first, Ptr::new(second))
+        );
     }
     index
 }

@@ -4,7 +4,7 @@
 use engine_core::ptr::Ptr;
 use engine_core::{args, typed_call, Engine};
 
-use super::FAMILY;
+use super::{activation_listener, FAMILY};
 
 /// Callees and data.
 const ACTIVATION_LISTENER_BASE_CTOR: u32 = 0x006c_0100;
@@ -18,7 +18,11 @@ const REMOVAL_LISTENER_VTABLE: u32 = 0x0106_c3d4;
 /// Constructor of `bhkObstacleDeactivationListener`: the activation-listener base constructor
 /// (`006c0100`), then the class's vtable. Returns `this`.
 pub fn deactivation_listener_new(e: &mut Engine, this: Ptr) -> Ptr {
-    e.call(ACTIVATION_LISTENER_BASE_CTOR, &args![this]);
+    typed_call!(
+        FAMILY,
+        ACTIVATION_LISTENER_BASE_CTOR,
+        activation_listener::activation_listener_new(e, this)
+    );
     e.mem.set_u32(this.addr(), DEACTIVATION_LISTENER_VTABLE);
     this
 }

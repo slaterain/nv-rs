@@ -9,7 +9,7 @@
 //! answered the same way, and the tests run under both.
 
 use super::layout::{NavMesh, NavMeshInfo, NavMeshTriangle, PathingLocation, SearchLocation};
-use super::{location, navmesh, navsearch, point, search, FAMILY};
+use super::{location, max_cost, navmesh, navsearch, pathfind_accessors, point, search, FAMILY};
 use crate::crt;
 use crate::culling::layout::NiPoint3;
 use crate::dispatch;
@@ -116,11 +116,19 @@ fn take_request(e: &mut Engine, this: u32, request: u32) {
     );
     let base_range = e.call(REQUEST_BASE, &args![request]).f64();
     e.mem.set_u32(this + BASE_DISTANCE, x87_store32(base_range));
-    let outer = e.call(REQUEST_OUTER, &args![request]).f64();
+    let outer = f64::from(typed_call!(
+        FAMILY,
+        REQUEST_OUTER,
+        pathfind_accessors::max_distance(e, Ptr::new(request))
+    ));
     let base_range = e.call(REQUEST_BASE, &args![request]).f64();
     e.mem
         .set_u32(this + FAR_DISTANCE, x87_store32(x87_add(base_range, outer)));
-    let inner = e.call(REQUEST_INNER, &args![request]).f64();
+    let inner = f64::from(typed_call!(
+        FAMILY,
+        REQUEST_INNER,
+        pathfind_accessors::min_distance(e, Ptr::new(request))
+    ));
     let base_range = e.call(REQUEST_BASE, &args![request]).f64();
     e.mem.set_u32(
         this + NEAR_DISTANCE,
@@ -199,7 +207,11 @@ pub fn sl_point_run(e: &mut Engine, this: Ptr, request: u32, first: u32, second:
             )
             .u8();
         e.call(LINK_SCRAP_DTOR, &args![links]);
-        e.call(NODE_SCRAP_DTOR, &args![nodes]);
+        typed_call!(
+            FAMILY,
+            NODE_SCRAP_DTOR,
+            max_cost::scrap_array_dtor(e, Ptr::new(nodes))
+        );
         found != 0
     })
 }

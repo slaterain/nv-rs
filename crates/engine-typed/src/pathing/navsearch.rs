@@ -2,7 +2,7 @@
 //! of `fallout shared/pathfinding`): the two `BSScrapArray` constructors, the side-field packer,
 //! the float quantizer, the POV search constructor and the point scaler.
 
-use super::{search, FAMILY};
+use super::{search, smoother_pov, FAMILY};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::{
@@ -192,7 +192,11 @@ pub fn pov_search_new(e: &mut Engine, this: Ptr) -> Ptr {
     typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, base + 0x2060));
     typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, base + 0x206c));
     for offset in [0x2084u32, 0x2094, 0x20a4, 0x20b4] {
-        e.call(POV_ARRAY_NEW, &args![base + offset]);
+        typed_call!(
+            FAMILY,
+            POV_ARRAY_NEW,
+            smoother_pov::pov_array_ctor(e, Ptr::new(base + offset))
+        );
     }
     e.call(POV_NODE_ARRAY_NEW, &args![base + 0x20cc]);
     e.call(POV_LINK_ARRAY_NEW, &args![base + 0x20dc]);
