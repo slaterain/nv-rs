@@ -35,7 +35,7 @@
 //! rounding (`x87_add`, `x87_mul`).
 
 use super::middle_low_process::{calendar_day, current_package, procedure};
-use super::FAMILY;
+use super::{movement, FAMILY};
 use crate::{dispatch, extra_data, forms, slot_target};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
@@ -142,7 +142,7 @@ fn vats_scaled(e: &mut Engine, actor: u32, value: f32) -> f32 {
 }
 
 /// The actor's slot 0x22c with `exclude_six` (its life state test): `008844f0` as a typed call.
-fn in_state(e: &mut Engine, actor: u32, exclude_six: bool) -> bool {
+pub(super) fn in_state(e: &mut Engine, actor: u32, exclude_six: bool) -> bool {
     if slot_target(e, actor, 0x22c) == IN_STATE {
         typed_call!(
             dispatch::FAMILY,
@@ -155,7 +155,7 @@ fn in_state(e: &mut Engine, actor: u32, exclude_six: bool) -> bool {
 }
 
 /// The actor's 3D (slot 0x1d0): `0043fcd0` as a typed call.
-fn reference_3d(e: &mut Engine, actor: u32) -> u32 {
+pub(super) fn reference_3d(e: &mut Engine, actor: u32) -> u32 {
     if slot_target(e, actor, 0x1d0) == REFERENCE_3D {
         typed_call!(
             dispatch::FAMILY,
@@ -169,7 +169,7 @@ fn reference_3d(e: &mut Engine, actor: u32) -> u32 {
 }
 
 /// The actor's animation (slot 0x1e4): [`actor_animation`] as a typed call.
-fn animation_of(e: &mut Engine, actor: u32) -> u32 {
+pub(super) fn animation_of(e: &mut Engine, actor: u32) -> u32 {
     if slot_target(e, actor, 0x1e4) == ACTOR_ANIMATION {
         typed_call!(FAMILY, 0x008b_70d0, actor_animation(e, Ptr::new(actor)))
     } else {
@@ -188,7 +188,7 @@ fn slot_360(e: &mut Engine, actor: u32) -> bool {
 }
 
 /// The actor's position (slot 0x1f4): `008ae4c0` as a typed call.
-fn position_of(e: &mut Engine, actor: u32) -> u32 {
+pub(super) fn position_of(e: &mut Engine, actor: u32) -> u32 {
     if slot_target(e, actor, 0x1f4) == LOCATION_ON_REFERENCE {
         typed_call!(
             dispatch::FAMILY,
@@ -217,7 +217,7 @@ fn day(e: &mut Engine) -> u32 {
 
 /// `PlayerCharacter::IsSleepingorResting` (`0094df60`) of the player.
 fn player_sleeping(e: &mut Engine, player: u32) -> bool {
-    e.call(0x0094_df60, &args![player]).bool()
+    movement::sleeping(e, player)
 }
 
 // ---- The one-load getters -------------------------------------------------------------------
@@ -558,7 +558,12 @@ pub fn actor_value_modified(e: &mut Engine, this: Ptr, index: u32) -> f32 {
     let combine = has(e, 0x800)
         || slot_360(e, actor)
         || has(e, 0x80)
-        || (e.call(0x0056_6950, &args![actor]).bool() && index == 0x10);
+        || ((typed_call!(
+            FAMILY,
+            0x0056_6950,
+            movement::force_next_update(e, Ptr::new(actor))
+        ) != 0)
+            && index == 0x10);
     if !combine {
         return base;
     }

@@ -5383,6 +5383,1075 @@ fn no_family_past_its_gate_holds_a_wrapped_address() {
     );
 }
 
+/// The code of `text` as the guards below read it: each line up to its `//`, with every string
+/// literal's contents blanked (a format string's braces and brackets would upset the bracket
+/// matching).
+fn scan_code(text: &str) -> String {
+    let stripped: Vec<&str> = text
+        .lines()
+        .map(|line| {
+            // A `//` inside a string literal is rare in typed code; the string blanking below runs
+            // on what is left.
+            line.find("//").map_or(line, |at| &line[..at])
+        })
+        .collect();
+    let joined = stripped.join("\n");
+    let mut out = String::with_capacity(joined.len());
+    let mut chars = joined.chars().peekable();
+    let mut in_string = false;
+    while let Some(c) = chars.next() {
+        if in_string {
+            match c {
+                '\\' => {
+                    out.push(' ');
+                    if chars.next().is_some() {
+                        out.push(' ');
+                    }
+                }
+                '"' => {
+                    in_string = false;
+                    out.push('"');
+                }
+                '\n' => out.push('\n'),
+                _ => out.push(' '),
+            }
+        } else if c == '\'' {
+            // A char literal (`'"'`, `'{'`, `'\''`) is kept out; a lifetime is copied as it is.
+            let rest: String = chars.clone().take(3).collect();
+            let close = if rest.starts_with('\\') { 2 } else { 1 };
+            if rest.chars().nth(close) == Some('\'') {
+                out.push_str("' '");
+                for _ in 0..=close {
+                    chars.next();
+                }
+            } else {
+                out.push(c);
+            }
+        } else {
+            if c == '"' {
+                in_string = true;
+            }
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// The text from the bracket at `open` (`(`, `[` or `{`) to the one closing it.
+fn scan_group(text: &str, open: usize) -> &str {
+    let (o, c) = match text.as_bytes()[open] {
+        b'(' => (b'(', b')'),
+        b'[' => (b'[', b']'),
+        _ => (b'{', b'}'),
+    };
+    let mut depth = 0;
+    for (i, b) in text.bytes().enumerate().skip(open) {
+        if b == o {
+            depth += 1;
+        } else if b == c {
+            depth -= 1;
+            if depth == 0 {
+                return &text[open..=i];
+            }
+        }
+    }
+    &text[open..]
+}
+
+/// `text` split at its commas outside brackets.
+fn scan_split(text: &str, by: u8) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let mut depth = 0i32;
+    let mut start = 0;
+    for (i, b) in text.bytes().enumerate() {
+        match b {
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => depth -= 1,
+            _ if b == by && depth == 0 => {
+                parts.push(&text[start..i]);
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    parts.push(&text[start..]);
+    parts
+}
+
+fn scan_rust_files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for path in entries.flatten().map(|entry| entry.path()) {
+        if path.is_dir() {
+            scan_rust_files(&path, out);
+        } else if path.extension().is_some_and(|x| x == "rs") {
+            out.push(path);
+        }
+    }
+}
+
+/// A hex literal's value (`_` allowed).
+fn scan_literal(token: &str) -> Option<u32> {
+    let digits: String = token
+        .trim()
+        .strip_prefix("0x")?
+        .chars()
+        .filter(|c| *c != '_')
+        .collect();
+    u32::from_str_radix(digits.trim_end_matches("u32"), 16).ok()
+}
+
+/// A file's constants as [`scan_consts`] reads them: each `u32` constant and each `u32` list's
+/// values, and the elements of a list that resolve to nothing (by the list's name).
+struct ScanConsts {
+    values: std::collections::HashMap<String, Vec<u32>>,
+    bad: std::collections::HashMap<String, Vec<String>>,
+    /// Every constant's initializer (any type), for a list of tuples a closure searches.
+    texts: std::collections::HashMap<String, String>,
+}
+
+/// The `u32` constants (`const NAME: u32 = ..;`, a literal or another constant of the file or of
+/// `global`) and the `u32` lists (`const NAME: &[u32] = &[..];` or `[u32; N] = [..];`, each element
+/// so) of a file's code.
+fn scan_consts(text: &str, global: &std::collections::HashMap<String, Vec<u32>>) -> ScanConsts {
+    use std::collections::HashMap;
+    // Each `const NAME: TYPE = VALUE`: its name, type and the value's offset.
+    let mut decls = Vec::new();
+    for (at, _) in text.match_indices("const ") {
+        if at > 0
+            && (text.as_bytes()[at - 1].is_ascii_alphanumeric() || text.as_bytes()[at - 1] == b'_')
+        {
+            continue;
+        }
+        let rest = &text[at + 6..];
+        let name: String = rest
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+            .collect();
+        let after = rest[name.len()..].trim_start();
+        let Some(after) = after.strip_prefix(':') else {
+            continue;
+        };
+        let Some(eq) = after.find('=') else {
+            continue;
+        };
+        let kind: String = after[..eq].split_whitespace().collect();
+        let value = after[eq + 1..].trim_start();
+        decls.push((name, kind, text.len() - value.len()));
+    }
+    let lookup = |values: &HashMap<String, Vec<u32>>, token: &str| -> Option<Vec<u32>> {
+        let token = token.trim();
+        if let Some(v) = scan_literal(token) {
+            return Some(vec![v]);
+        }
+        let last = token.rsplit("::").next().unwrap_or(token);
+        values.get(last).or_else(|| global.get(last)).cloned()
+    };
+    let mut values: HashMap<String, Vec<u32>> = HashMap::new();
+    // The `u32` constants (twice: one may name a later one).
+    for _ in 0..2 {
+        for (name, kind, at) in &decls {
+            if kind == "u32" {
+                let token = scan_split(&text[*at..], b';')[0];
+                if let Some(v) = lookup(&values, token) {
+                    values.insert(name.clone(), v);
+                }
+            }
+        }
+    }
+    let mut bad: HashMap<String, Vec<String>> = HashMap::new();
+    for (name, kind, at) in &decls {
+        if kind != "&[u32]" && !(kind.starts_with("[u32;") && kind.ends_with(']')) {
+            continue;
+        }
+        let open = *at + text[*at..].find('[').unwrap_or(0);
+        let list = scan_group(text, open);
+        let mut elements = Vec::new();
+        for token in scan_split(&list[1..list.len().saturating_sub(1)], b',') {
+            let token = token.trim();
+            if token.is_empty() {
+                continue;
+            }
+            match lookup(&values, token) {
+                Some(v) => elements.extend(v),
+                None => bad.entry(name.clone()).or_default().push(token.to_string()),
+            }
+        }
+        values.insert(name.clone(), elements);
+    }
+    let texts = decls
+        .iter()
+        .map(|(name, _, at)| (name.clone(), scan_split(&text[*at..], b';')[0].to_string()))
+        .collect();
+    ScanConsts { values, bad, texts }
+}
+/// A function of a file's code: its name, its parameters' names and its body's span.
+struct ScanFn {
+    name: String,
+    params: Vec<String>,
+    body: (usize, usize),
+}
+
+fn scan_fns(text: &str) -> Vec<ScanFn> {
+    let mut fns = Vec::new();
+    for (at, _) in text.match_indices("fn ") {
+        if at > 0
+            && (text.as_bytes()[at - 1].is_ascii_alphanumeric() || text.as_bytes()[at - 1] == b'_')
+        {
+            continue;
+        }
+        let rest = &text[at + 3..];
+        let name: String = rest
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+            .collect();
+        if name.is_empty() {
+            continue;
+        }
+        let Some(open) = text[at..].find('(').map(|o| at + o) else {
+            continue;
+        };
+        let params_text = scan_group(text, open);
+        let params = scan_split(&params_text[1..params_text.len().saturating_sub(1)], b',')
+            .iter()
+            .map(|p| {
+                p.split(':')
+                    .next()
+                    .unwrap_or_default()
+                    .trim()
+                    .trim_start_matches("mut ")
+                    .to_string()
+            })
+            .collect();
+        let after = open + params_text.len();
+        let Some(brace) = text[after..].find(['{', ';']).map(|b| after + b) else {
+            continue;
+        };
+        if text.as_bytes()[brace] == b';' {
+            continue;
+        }
+        let body = scan_group(text, brace);
+        fns.push(ScanFn {
+            name,
+            params,
+            body: (brace, brace + body.len()),
+        });
+    }
+    fns
+}
+
+/// The identifier ending just before `at` (letters, digits, `_` and `::`), and where it starts.
+fn scan_ident_before(text: &str, at: usize) -> (&str, usize) {
+    let bytes = text.as_bytes();
+    let mut start = at;
+    while start > 0 {
+        let b = bytes[start - 1];
+        if b.is_ascii_alphanumeric() || b == b'_' || b == b':' {
+            start -= 1;
+        } else {
+            break;
+        }
+    }
+    (&text[start..at], start)
+}
+
+/// Uses of a slot's or a vtable's word that compare nothing (file, line): the downward pass's census
+/// key and its log line, the RTTI locator before a vtable, and the render probe's record of the
+/// `OnVisible` slot's word.
+const SLOT_WORDS_NOT_COMPARED: &[(&str, &str)] = &[
+    (
+        "process/bones.rs",
+        "_ => (2, slot_target(e, object, SLOT_DOWNWARD)),",
+    ),
+    ("process/bones.rs", "slot_target(e, object, SLOT_DOWNWARD),"),
+    (
+        "crt/string.rs",
+        "let locator = e.mem.u32(vtable.wrapping_sub(4));",
+    ),
+    ("culling/probe.rs", "target,"),
+];
+
+/// The scan of the typed sources for [`bodies_answered_in_place`].
+struct SlotScan<'a> {
+    files: &'a [(String, String)],
+    fns: Vec<Vec<ScanFn>>,
+    consts: Vec<ScanConsts>,
+    global: std::collections::HashMap<String, Vec<u32>>,
+    found: Vec<(u32, String)>,
+    unresolved: Vec<String>,
+    followed: std::collections::HashSet<(usize, usize, String)>,
+}
+
+impl SlotScan<'_> {
+    fn line_of(&self, file: usize, at: usize) -> String {
+        let text = &self.files[file].1;
+        let line = text[..at].matches('\n').count() + 1;
+        format!("{}:{line}", self.files[file].0)
+    }
+
+    /// The function of `file` whose body holds `at` (the innermost).
+    fn enclosing(&self, file: usize, at: usize) -> Option<usize> {
+        self.fns[file]
+            .iter()
+            .enumerate()
+            .filter(|(_, f)| f.body.0 <= at && at < f.body.1)
+            .min_by_key(|(_, f)| f.body.1 - f.body.0)
+            .map(|(i, _)| i)
+    }
+
+    fn add(&mut self, value: u32, file: usize, at: usize) {
+        if (0x0040_0000..0x0100_0000).contains(&value) {
+            let place = self.line_of(file, at);
+            self.found.push((value, place));
+        }
+    }
+
+    /// The values a compared token stands for: a literal, a constant of the file or of any typed
+    /// source (imported or written as a path), a list constant's elements, a local `let` (every
+    /// literal and constant of its initializer) or a parameter (the arguments its function's
+    /// callers pass there). Anything else is unresolved.
+    fn operand(&mut self, file: usize, at: usize, token: &str, depth: u32) {
+        let token = token.trim().trim_start_matches('&').trim();
+        let token = token.strip_suffix(".addr()").unwrap_or(token);
+        if token.is_empty() || token == "_" {
+            return;
+        }
+        if let Some(v) = scan_literal(token) {
+            self.add(v, file, at);
+            return;
+        }
+        let last = token.rsplit("::").next().unwrap_or(token).to_string();
+        if !last.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+            self.unresolved.push(format!(
+                "{}: compared with `{token}`",
+                self.line_of(file, at)
+            ));
+            return;
+        }
+        if last.starts_with(|c: char| c.is_ascii_uppercase()) {
+            if self.consts[file].bad.contains_key(&last) {
+                self.unresolved.push(format!(
+                    "{}: compared with `{token}`, a list with elements of no address",
+                    self.line_of(file, at)
+                ));
+                return;
+            }
+            let values = self.consts[file]
+                .values
+                .get(&last)
+                .or_else(|| self.global.get(&last))
+                .cloned();
+            match values {
+                Some(values) => values.into_iter().for_each(|v| self.add(v, file, at)),
+                None => self.unresolved.push(format!(
+                    "{}: compared with `{token}`",
+                    self.line_of(file, at)
+                )),
+            }
+            return;
+        }
+        let Some(f) = self.enclosing(file, at) else {
+            self.unresolved.push(format!(
+                "{}: compared with `{token}`",
+                self.line_of(file, at)
+            ));
+            return;
+        };
+        let text = self.files[file].1.clone();
+        // A closure's binding over a constant list (`LIST.iter().find(|(body, _)| *body == word)`):
+        // every address of the list.
+        let stmt_start = text[..at].rfind([';', '{', '\n']).map_or(0, |p| p + 1);
+        let stmt = &text[stmt_start..at];
+        if let Some(iter) = stmt.find(".iter()") {
+            let (list, _) = scan_ident_before(stmt, iter);
+            let list = list.rsplit("::").next().unwrap_or(list).to_string();
+            let closure = &stmt[iter..];
+            if closure.contains(&format!("|({last}"))
+                || closure.contains(&format!("|{last}"))
+                || closure.contains(&format!("&({last}"))
+            {
+                if let Some(init) = self.consts[file].texts.get(&list).cloned() {
+                    for word in init
+                        .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == ':'))
+                        .filter(|w| {
+                            w.starts_with("0x") || w.starts_with(|c: char| c.is_ascii_uppercase())
+                        })
+                    {
+                        let word = word.to_string();
+                        self.operand(file, at, &word, depth);
+                    }
+                    return;
+                }
+            }
+        }
+        let (start, _) = self.fns[file][f].body;
+        if let Some(init) = scan_let(&text, start, at, &last) {
+            let end = init + scan_split(&text[init..], b';')[0].len();
+            let mut any = false;
+            for word in text[init..end]
+                .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == ':'))
+                .filter(|w| !w.is_empty())
+            {
+                let word_last = word.rsplit("::").next().unwrap_or(word);
+                if word.starts_with("0x") || word_last.starts_with(|c: char| c.is_ascii_uppercase())
+                {
+                    if scan_literal(word).is_some()
+                        || self.consts[file].values.contains_key(word_last)
+                        || self.global.contains_key(word_last)
+                    {
+                        any = true;
+                        self.operand(file, at, word, depth);
+                    }
+                }
+            }
+            if !any {
+                self.unresolved.push(format!(
+                    "{}: compared with `{token}`, a local of no address",
+                    self.line_of(file, at)
+                ));
+            }
+            return;
+        }
+        let params = self.fns[file][f].params.clone();
+        let Some(index) = params.iter().position(|p| *p == last) else {
+            self.unresolved.push(format!(
+                "{}: compared with `{token}`",
+                self.line_of(file, at)
+            ));
+            return;
+        };
+        if depth > 3 {
+            self.unresolved.push(format!(
+                "{}: `{token}` followed too far",
+                self.line_of(file, at)
+            ));
+            return;
+        }
+        let name = self.fns[file][f].name.clone();
+        let mut callers = 0;
+        for other in 0..self.files.len() {
+            let text = self.files[other].1.clone();
+            for (call, _) in text.match_indices(&format!("{name}(")) {
+                let before = text[..call].chars().last();
+                if before.is_some_and(|c| c.is_ascii_alphanumeric() || c == '_')
+                    || text[..call].ends_with("fn ")
+                {
+                    continue;
+                }
+                let args = scan_group(&text, call + name.len());
+                let args = scan_split(&args[1..args.len().saturating_sub(1)], b',');
+                if let Some(arg) = args.get(index) {
+                    callers += 1;
+                    let arg = arg.trim().to_string();
+                    self.operand(other, call, &arg, depth + 1);
+                }
+            }
+        }
+        if callers == 0 {
+            self.unresolved.push(format!(
+                "{}: compared with the parameter `{token}`, which no call passes",
+                self.line_of(file, at)
+            ));
+        }
+    }
+
+    /// A match block's (or a `matches!` pattern's) arms: each pattern up to its `=>`, an `if`
+    /// guard's compared operand followed, the alternatives resolved; a binding alone matches
+    /// anything else.
+    fn patterns(&mut self, file: usize, at: usize, pattern: &str) {
+        let (pattern, guard) = match pattern.find(" if ") {
+            Some(g) => (&pattern[..g], Some(&pattern[g + 4..])),
+            None => (pattern, None),
+        };
+        for token in scan_split(pattern, b'|') {
+            let token = token.trim();
+            if token.starts_with(|c: char| c.is_ascii_lowercase()) && !token.contains("::") {
+                if let Some(guard) = guard {
+                    for op in ["==", "!="] {
+                        for (g, _) in guard.match_indices(op) {
+                            let left = guard[..g].trim();
+                            let right = guard[g + 2..].trim();
+                            let other = if left == token { right } else { left };
+                            let other: String = other
+                                .chars()
+                                .take_while(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == ':')
+                                .collect();
+                            self.operand(file, at, &other, 0);
+                        }
+                    }
+                }
+                continue;
+            }
+            self.operand(file, at, token, 0);
+        }
+    }
+
+    fn arms(&mut self, file: usize, open: usize) {
+        let text = self.files[file].1.clone();
+        let block = scan_group(&text, open);
+        let inner = &block[1..block.len().saturating_sub(1)];
+        let base = open + 1;
+        let mut i = 0;
+        let bytes = inner.as_bytes();
+        while i < inner.len() {
+            while i < inner.len() && (bytes[i].is_ascii_whitespace() || bytes[i] == b',') {
+                i += 1;
+            }
+            if i >= inner.len() {
+                break;
+            }
+            let Some(arrow) = scan_split(&inner[i..], b'=').first().map(|p| p.len()) else {
+                break;
+            };
+            // `=>` at depth 0: the first `=` followed by `>`.
+            let mut j = i + arrow;
+            while j + 1 < inner.len() && !(bytes[j] == b'=' && bytes[j + 1] == b'>') {
+                j += 1 + scan_split(&inner[j + 1..], b'=')[0].len();
+            }
+            if j + 1 >= inner.len() {
+                break;
+            }
+            let pattern = inner[i..j].to_string();
+            self.patterns(file, base + i, &pattern);
+            let mut k = j + 2;
+            while k < inner.len() && bytes[k].is_ascii_whitespace() {
+                k += 1;
+            }
+            if k < inner.len() && bytes[k] == b'{' {
+                k += scan_group(inner, k).len();
+            } else {
+                k += scan_split(&inner[k..], b',')[0].len();
+            }
+            i = k;
+        }
+    }
+
+    /// One use of a slot's word: the expression `inner` at `at..end` of `file` (a `slot_target`
+    /// call, a raw vtable read or a variable holding one).
+    fn slot_word(&mut self, file: usize, at: usize, end: usize, depth: u32) {
+        let text = self.files[file].1.clone();
+        let line_start = text[..at].rfind('\n').map_or(0, |n| n + 1);
+        let line_end = text[at..].find('\n').map_or(text.len(), |n| at + n);
+        let line = text[line_start..line_end].trim();
+        if SLOT_WORDS_NOT_COMPARED
+            .iter()
+            .any(|(f, l)| self.files[file].0.ends_with(f) && line == *l)
+        {
+            return;
+        }
+        let after = text[end..].trim_start();
+        let after_at = text.len() - after.len();
+        if let Some(rest) = after
+            .strip_prefix("==")
+            .or_else(|| after.strip_prefix("!="))
+        {
+            if !rest.starts_with('=') {
+                let token: String = rest
+                    .trim_start()
+                    .chars()
+                    .take_while(|c| {
+                        c.is_ascii_alphanumeric() || *c == '_' || *c == ':' || *c == '&'
+                    })
+                    .collect();
+                self.operand(file, after_at, &token, 0);
+                return;
+            }
+        }
+        let before = text[..at].trim_end();
+        if before.ends_with("==") || before.ends_with("!=") {
+            let left = before[..before.len() - 2].trim_end();
+            let (token, _) = scan_ident_before(left, left.len());
+            let token = token.to_string();
+            self.operand(file, at, &token, 0);
+            return;
+        }
+        if before.ends_with("match") && after.starts_with('{') {
+            self.arms(file, after_at);
+            return;
+        }
+        if before.ends_with("contains(&") || before.ends_with("contains(") {
+            let dot = before.rfind(".contains").unwrap_or(0);
+            let (list, _) = scan_ident_before(&text, dot);
+            let list = list.to_string();
+            self.operand(file, at, &list, 0);
+            return;
+        }
+        if before.ends_with("matches!(") {
+            let open = before.len() - 1;
+            let args = scan_group(&text, open);
+            let parts = scan_split(&args[1..args.len().saturating_sub(1)], b',');
+            let pattern = parts[1..].join(",");
+            self.patterns(file, at, &pattern);
+            return;
+        }
+        // `let NAME =` (a type allowed): the name holds the slot's word in the rest of its function.
+        if let Some(eq) = before.strip_suffix('=') {
+            // The statement: from the last `;` or brace before.
+            let stmt = &eq[eq.rfind([';', '{', '}']).map_or(0, |p| p + 1)..];
+            let stmt = stmt.trim();
+            let stmt = stmt.strip_prefix("let ").unwrap_or("");
+            let stmt = stmt.strip_prefix("mut ").unwrap_or(stmt);
+            let name = stmt.split(':').next().unwrap_or_default().trim();
+            if !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+                let name = name.to_string();
+                self.variable(file, end, &name, depth);
+                return;
+            }
+        }
+        // An argument of a function: its parameter holds the slot's word in that function.
+        let mut depth_paren = 0i32;
+        let mut open = None;
+        for (i, b) in text[..at].bytes().enumerate().rev() {
+            match b {
+                b')' | b']' | b'}' => depth_paren += 1,
+                b'(' | b'[' | b'{' if depth_paren > 0 => depth_paren -= 1,
+                b'(' => {
+                    open = Some(i);
+                    break;
+                }
+                b'[' | b'{' => break,
+                _ => {}
+            }
+        }
+        if let Some(open) = open {
+            let (name, _) = scan_ident_before(&text, open);
+            let name = name.rsplit("::").next().unwrap_or(name).to_string();
+            if !name.is_empty() && !text[..open].ends_with('!') {
+                let args = scan_group(&text, open);
+                let index = scan_split(&args[1..at - open], b',').len() - 1;
+                // A method call: its `self` is not among the words written.
+                let method = text[..open - name.len()].ends_with('.');
+                let mut defined = false;
+                for other in 0..self.files.len() {
+                    let targets: Vec<(usize, String)> = self.fns[other]
+                        .iter()
+                        .filter(|f| f.name == name)
+                        .filter_map(|f| {
+                            let own = f.params.first().is_some_and(|p| p.contains("self"));
+                            let shift = usize::from(method && own);
+                            f.params.get(index + shift).map(|p| (f.body.0, p.clone()))
+                        })
+                        .collect();
+                    for (body, param) in targets {
+                        defined = true;
+                        self.variable(other, body, &param, depth + 1);
+                    }
+                }
+                if defined {
+                    return;
+                }
+            }
+        }
+        self.unresolved.push(format!(
+            "{}: a slot's word used where the scan can't follow it",
+            self.line_of(file, at)
+        ));
+    }
+
+    /// The uses of `name` (a slot's word) in its function from `from` on.
+    fn variable(&mut self, file: usize, from: usize, name: &str, depth: u32) {
+        if depth > 4 || !self.followed.insert((file, from, name.to_string())) {
+            return;
+        }
+        let Some(f) = self.enclosing(file, from) else {
+            return;
+        };
+        let (_, end) = self.fns[file][f].body;
+        let text = self.files[file].1.clone();
+        for (at, _) in text[from..end].match_indices(name) {
+            let at = from + at;
+            let before = text[..at].chars().last();
+            let after = text[at + name.len()..].chars().next();
+            if before.is_some_and(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.' || c == ':')
+                || after.is_some_and(|c| c.is_ascii_alphanumeric() || c == '_')
+            {
+                continue;
+            }
+            // Its binding, or a field or argument of the same name in a pattern, is not a use.
+            let rest = text[at + name.len()..].trim_start();
+            let lead = text[..at].trim_end();
+            if (rest.starts_with(':') && !rest.starts_with("::"))
+                || rest.starts_with("=>")
+                || lead.ends_with("let")
+                || lead.ends_with("let mut")
+            {
+                continue;
+            }
+            self.slot_word(file, at, at + name.len(), depth);
+        }
+    }
+}
+
+/// The bodies the typed code answers in place or calls directly instead of through a slot, with
+/// where it names them; and every callee a test says the typed code does in place.
+///
+/// Sources: every typed family's crate (`engine-typed/src`, `engine-fallout-forms/src`,
+/// `engine-core/src/typed`; each member of every family must have its `Typed from` mark there, or
+/// the scan fails). A slot's word is a `slot_target(..)` call, a raw read of a vtable's word
+/// (`e.mem.u32(vtable..)`), a `let` holding one, or a parameter a function is handed one in; each use
+/// is followed into `==` and `!=`, `match` arms (patterns up to their `=>`, alternatives and `if`
+/// guards), `matches!`, a list's `contains`, a `let` and a function's parameter. A compared token
+/// is a literal, a constant of the file or of any typed source (imported or a path), a list's
+/// elements, a local's initializer or the arguments a parameter is given; anything it can't resolve
+/// fails the test, as does a use of a slot's word it can't follow (except the logging uses listed).
+///
+/// Tests: every address of every `ignore_calls(..)` of the `typed_*.rs` files (inline lists, list
+/// constants, path-qualified ones, locals and parameters followed to the constants they are built
+/// from) and every list constant named `*IN_PLACE*`, `*INLINED*` or `SLOT_BODIES`; a token that
+/// resolves to nothing fails the test.
+fn bodies_answered_in_place() -> Vec<(u32, String)> {
+    use std::collections::HashMap;
+    let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut paths = Vec::new();
+    for root in [
+        "engine-typed/src",
+        "engine-fallout-forms/src",
+        "engine-core/src/typed",
+    ] {
+        scan_rust_files(&crates.join(root), &mut paths);
+    }
+    let raw: Vec<(String, String)> = paths
+        .iter()
+        .map(|p| {
+            let text = std::fs::read_to_string(p).unwrap_or_else(|why| panic!("{p:?}: {why}"));
+            (p.display().to_string().replace('\\', "/"), text)
+        })
+        .collect();
+    let marked: std::collections::HashSet<u32> = raw
+        .iter()
+        .flat_map(|(_, text)| {
+            text.match_indices("Typed from ")
+                .map(move |(at, _)| &text[at + 11..])
+        })
+        .filter_map(|rest| u32::from_str_radix(rest.get(..8)?, 16).ok())
+        .collect();
+    let mut unmarked = Vec::new();
+    for family in every_family() {
+        for (addr, _) in (family.funcs)() {
+            if !marked.contains(&addr) {
+                unmarked.push((family.name, addr));
+            }
+        }
+    }
+    assert!(
+        unmarked.is_empty(),
+        "members whose typed bodies the scan of the typed sources does not reach (family, \
+         address): {unmarked:x?}; add their crate's sources to the scan"
+    );
+    // The files that hold typed code (the forms crate's translations compare no slot).
+    let files: Vec<(String, String)> = raw
+        .into_iter()
+        .filter(|(_, text)| text.contains("Typed from") || text.contains("slot_target"))
+        .map(|(name, text)| (name, scan_code(&text)))
+        .collect();
+    let mut global: HashMap<String, Vec<u32>> = HashMap::new();
+    for _ in 0..2 {
+        let known = global.clone();
+        for (_, text) in &files {
+            for (k, v) in scan_consts(text, &known).values {
+                global.entry(k).or_default().extend(v);
+            }
+        }
+        for v in global.values_mut() {
+            v.sort_unstable();
+            v.dedup();
+        }
+    }
+    let consts = files
+        .iter()
+        .map(|(_, text)| scan_consts(text, &global))
+        .collect();
+    let fns = files.iter().map(|(_, text)| scan_fns(text)).collect();
+    let mut scan = SlotScan {
+        files: &files,
+        fns,
+        consts,
+        global,
+        found: Vec::new(),
+        unresolved: Vec::new(),
+        followed: std::collections::HashSet::new(),
+    };
+    for file in 0..files.len() {
+        let text = files[file].1.clone();
+        let mut uses = Vec::new();
+        for (at, _) in text.match_indices("slot_target(") {
+            if text[..at].ends_with("fn ") {
+                continue;
+            }
+            let args = scan_group(&text, at + "slot_target".len());
+            let start = text[..at].strip_suffix("crate::").map_or(at, str::len);
+            uses.push((start, at + "slot_target".len() + args.len()));
+        }
+        for (at, _) in text.match_indices("e.mem.u32(") {
+            let args = scan_group(&text, at + "e.mem.u32".len());
+            if args.contains("vtable") && !files[file].0.ends_with("engine-typed/src/lib.rs") {
+                uses.push((at, at + "e.mem.u32".len() + args.len()));
+            }
+        }
+        for (start, end) in uses {
+            scan.slot_word(file, start, end, 0);
+        }
+    }
+    let mut found = std::mem::take(&mut scan.found);
+    let mut unresolved = std::mem::take(&mut scan.unresolved);
+
+    // The tests' in-place callees.
+    let mut tests = Vec::new();
+    scan_rust_files(&crates.join("engine/tests"), &mut tests);
+    let no_global = HashMap::new();
+    for f in &tests {
+        if !f
+            .file_name()
+            .is_some_and(|n| n.to_string_lossy().starts_with("typed_"))
+        {
+            continue;
+        }
+        let file = f.display().to_string().replace('\\', "/");
+        let text = scan_code(&std::fs::read_to_string(f).unwrap_or_default());
+        let consts = scan_consts(&text, &no_global);
+        let fns = scan_fns(&text);
+        let line_of = |at: usize| format!("{file}:{}", text[..at].matches('\n').count() + 1);
+        for (name, values) in &consts.values {
+            if name.contains("IN_PLACE") || name.contains("INLINED") || name == "SLOT_BODIES" {
+                if let Some(bad) = consts.bad.get(name) {
+                    unresolved.push(format!("{file}: {name}'s elements {bad:?}"));
+                }
+                found.extend(values.iter().map(|v| (*v, format!("{file} ({name})"))));
+            }
+        }
+        for (at, _) in text.match_indices(".ignore_calls(") {
+            let args = scan_group(&text, at + ".ignore_calls".len());
+            let arg = &args[1..args.len().saturating_sub(1)];
+            match scan_test_list(&text, &fns, &consts, at, arg, 0) {
+                Ok(values) => found.extend(values.into_iter().map(|v| (v, line_of(at)))),
+                Err(token) => unresolved.push(format!("{}: ignore_calls({token})", line_of(at))),
+            }
+        }
+    }
+    assert!(
+        unresolved.is_empty(),
+        "the in-place scan could not resolve (where: what): {unresolved:#?}; write the token so the \
+         scan reads it, or follow the new shape in `bodies_answered_in_place`"
+    );
+    found
+}
+
+/// Where the initializer of `let NAME` (with `mut` or a type) nearest before `at` in `from..at`
+/// starts (after its `=`).
+fn scan_let(text: &str, from: usize, at: usize, name: &str) -> Option<usize> {
+    let mut best = None;
+    for (p, _) in text[from..at].match_indices("let ") {
+        let rest = &text[from + p + 4..at];
+        let rest = rest.strip_prefix("mut ").unwrap_or(rest);
+        // A tuple pattern (`let (a, NAME, b) = ..`): its initializer holds the name's value.
+        let rest = if rest.starts_with('(') {
+            let pattern = scan_group(rest, 0);
+            let named = scan_split(&pattern[1..pattern.len().saturating_sub(1)], b',')
+                .iter()
+                .any(|p| p.trim().trim_start_matches("mut ").trim() == name);
+            if !named {
+                continue;
+            }
+            let tail = &rest[pattern.len()..];
+            if let Some(eq) = tail.find('=') {
+                best = Some(at - tail.len() + eq + 1);
+            }
+            continue;
+        } else {
+            rest
+        };
+        let Some(after) = rest.strip_prefix(name) else {
+            continue;
+        };
+        if !after.starts_with(|c: char| c.is_whitespace() || c == ':' || c == '=') {
+            continue;
+        }
+        let Some(eq) = after.find('=') else {
+            continue;
+        };
+        best = Some(at - after.len() + eq + 1);
+    }
+    best
+}
+
+/// The addresses an `ignore_calls(..)` argument names: an inline list's elements, a list constant
+/// (a path or `&` allowed), a local followed to every constant and literal of its initializer, a
+/// parameter to what its function's callers pass there. A token that resolves to nothing is the
+/// error.
+fn scan_test_list(
+    text: &str,
+    fns: &[ScanFn],
+    consts: &ScanConsts,
+    at: usize,
+    arg: &str,
+    depth: u32,
+) -> Result<Vec<u32>, String> {
+    let arg = arg.trim().trim_start_matches('&').trim();
+    // A slice of a list (`LIST[1..]`): the whole list.
+    let arg = match arg.find('[') {
+        Some(open) if open > 0 => &arg[..open],
+        _ => arg,
+    };
+    if arg.starts_with('[') {
+        let mut values = Vec::new();
+        for token in scan_split(&arg[1..arg.len().saturating_sub(1)], b',') {
+            let token = token.trim();
+            if !token.is_empty() {
+                values.extend(scan_test_list(text, fns, consts, at, token, depth)?);
+            }
+        }
+        return Ok(values);
+    }
+    if let Some(v) = scan_literal(arg) {
+        return Ok(vec![v]);
+    }
+    let last = arg.rsplit("::").next().unwrap_or(arg);
+    if let Some(values) = consts.values.get(last) {
+        if let Some(bad) = consts.bad.get(last) {
+            return Err(format!("{arg}: elements {bad:?}"));
+        }
+        return Ok(values.clone());
+    }
+    if depth > 3 || !last.starts_with(|c: char| c.is_ascii_lowercase()) {
+        return Err(arg.to_string());
+    }
+    let f = fns
+        .iter()
+        .filter(|f| f.body.0 <= at && at < f.body.1)
+        .min_by_key(|f| f.body.1 - f.body.0)
+        .ok_or_else(|| arg.to_string())?;
+    if let Some(init) = scan_let(text, f.body.0, at, last) {
+        let end = init + scan_split(&text[init..], b';')[0].len();
+        let mut values = Vec::new();
+        for word in text[init..end]
+            .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == ':'))
+            .filter(|w| !w.is_empty())
+        {
+            let word_last = word.rsplit("::").next().unwrap_or(word);
+            if let Some(v) = scan_literal(word) {
+                values.push(v);
+            } else if let Some(v) = consts.values.get(word_last) {
+                if let Some(bad) = consts.bad.get(word_last) {
+                    return Err(format!("{word}: elements {bad:?}"));
+                }
+                values.extend(v);
+            }
+        }
+        return if values.is_empty() {
+            Err(arg.to_string())
+        } else {
+            Ok(values)
+        };
+    }
+    let index = f
+        .params
+        .iter()
+        .position(|p| p == last)
+        .ok_or_else(|| arg.to_string())?;
+    let own = f.params.first().is_some_and(|p| p.contains("self"));
+    let mut values = Vec::new();
+    for (call, _) in text.match_indices(&format!("{}(", f.name)) {
+        let before = text[..call].chars().last();
+        if text[..call].ends_with("fn ")
+            || before.is_some_and(|c| c.is_ascii_alphanumeric() || c == '_')
+        {
+            continue;
+        }
+        let args = scan_group(text, call + f.name.len());
+        let args = scan_split(&args[1..args.len().saturating_sub(1)], b',');
+        // A method call: its `self` is not among the words written.
+        let index = if before == Some('.') && own {
+            index - 1
+        } else {
+            index
+        };
+        if let Some(a) = args.get(index) {
+            values.extend(scan_test_list(text, fns, consts, call, a, depth + 1)?);
+        }
+    }
+    if values.is_empty() {
+        Err(arg.to_string())
+    } else {
+        Ok(values)
+    }
+}
+
+/// No body a family answers in place or calls directly instead of through a slot, and no callee a
+/// test leaves out of the calls (`ignore_calls`) or lists as done in place ([`bodies_answered_in_place`]:
+/// every crate's typed sources and every `typed_*.rs`, failing on what it can't read), is an
+/// address an extender wraps (`all_wraps()`), one `overridable.tsv` lists, or a function holding a
+/// patched site (`all_sites()`: the translated function starting nearest below it): the wrap, the
+/// override or the seam runs only through the call. #1281's muzzle flash (`008d9300`, JIP LN's H01
+/// wrap, reached through `HighProcess`' vtable) answered in place skipped JIP's hook. Except the
+/// bodies whose typed versions keep the site's `e.site` call (the guard of the seams below checks
+/// them).
+#[test]
+fn no_slot_answer_or_in_place_callee_is_wrapped_or_patched() {
+    const KEEPS_ITS_SITE: &[(u32, &str)] = &[
+        (
+            0x0050_ee50,
+            "a forms member compared in `forms/object.rs`; its typed body keeps `e.site` at its seam",
+        ),
+        (
+            0x00c6_5b00,
+            "a collision member compared in `process/bones.rs`; its typed body keeps `e.site` at its \
+             seam",
+        ),
+    ];
+    // Compared, not answered: `process/bones.rs` sorts the interpolators by it for the off-by-default
+    // `NV_PAR_BONES` and still calls it through the slot; kNVSE, which overrides it, is not built in.
+    const COMPARED_ONLY: &[u32] = &[0x00a3_fdb0];
+    let e = Engine::new_untyped_for_test();
+    let mut why = std::collections::HashMap::new();
+    for w in engine_core::extend::all_wraps() {
+        why.insert(w.addr, "wrapped");
+    }
+    for line in include_str!("../../engine-core/data/overridable.tsv").lines() {
+        if let Some(addr) = line
+            .split('\t')
+            .next()
+            .and_then(|a| u32::from_str_radix(a, 16).ok())
+        {
+            why.entry(addr).or_insert("overridable");
+        }
+    }
+    for site in engine_core::extend::all_sites() {
+        let holder = (0..0x8000u32)
+            .map(|back| site.addr.wrapping_sub(back))
+            .find(|&start| e.is_translated(start));
+        if let Some(start) = holder {
+            why.entry(start).or_insert("holds a patched site");
+        }
+    }
+    let bodies = bodies_answered_in_place();
+    let distinct: std::collections::HashSet<u32> = bodies.iter().map(|(a, _)| *a).collect();
+    assert!(
+        distinct.len() > 200,
+        "only {} bodies found answered in place: the scan no longer reads the sources",
+        distinct.len()
+    );
+    let mut hits: Vec<_> = bodies
+        .iter()
+        .filter(|(addr, _)| !KEEPS_ITS_SITE.iter().any(|(a, _)| a == addr))
+        .filter(|(addr, _)| !COMPARED_ONLY.contains(addr))
+        .filter_map(|(addr, file)| why.get(addr).map(|w| (*addr, *w, file.clone())))
+        .collect();
+    hits.sort();
+    hits.dedup();
+    assert!(
+        hits.is_empty(),
+        "bodies answered in place that an extender wraps, a fix overrides or a patch holds \
+         (address, why, where): {hits:x?}; call them through the slot or by address"
+    );
+    for (addr, reason) in KEEPS_ITS_SITE {
+        assert!(
+            distinct.contains(addr) && why.get(addr) == Some(&"holds a patched site"),
+            "{addr:08x} ({reason}) is no longer a compared body holding a site"
+        );
+    }
+}
+
 /// A plain registration over a member (a fix row, an nv-rs built-in, a plugin's override: the
 /// addresses of `overridable.tsv`) clears the family's direct bit too, for the run, once it is
 /// registered. So no family on by default, in any crate, holds one, except the rows below, each

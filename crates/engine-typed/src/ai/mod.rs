@@ -33,11 +33,19 @@
 //!   damage modifiers on top of `LowProcess`'s actor values, the hourly package check, the combat
 //!   rounds, `Update` (the package's procedure actions), the destructors, the copy and the save,
 //!   load and revert of its part of the process; and `Calendar::GetDay`, which the processes ask.
+//! - [`mobile_object`]: `MobileObject` (its Xbox PDB source unit): `MobileObject::Move` (the move
+//!   `Actor::Move` and the projectiles make each frame: the controller's step, the warp onto the
+//!   navmesh, the ground), the character controller's flag tests and setters, the controller and
+//!   process level getters, the dialogue with the player test and the unit's one-store setters.
 //! - [`movement`]: the actors' movement and the getters the per-frame AI asks most: `Actor::Move`,
 //!   `MobileObject`'s location set, looking angle, heading, controller word and process vectors,
 //!   the combat target map's attacker array, `NiPointer`'s assignment, the processes' and
 //!   actors' one-load getters, the running procedure index and sit/sleep state, the mover's
 //!   pathing tests, `Actor::GetHeading`, a creature's actor values and the modifier lookups.
+//! - [`movement_step`]: the actor's movement step (slot 0x348, which AI thread 2's movement pass
+//!   calls for every actor: the move along the mover's path through `Actor::Move`, the level of
+//!   detail, the death ragdoll, the turret's collision re-sync) with the bip blend step, the
+//!   controller's flag setters and the constraint handles' helpers.
 //! - [`process_lists`]: `ProcessLists` (its Xbox PDB source unit): the passes AI threads 1 and 2
 //!   make over the high-process actors each frame: the level-0 update with the followers (and its
 //!   temporary change list, the package check's test, the excess dead and the two
@@ -71,7 +79,9 @@ pub mod actor_package;
 pub mod base_process;
 pub mod low_process;
 pub mod middle_low_process;
+pub mod mobile_object;
 pub mod movement;
+pub mod movement_step;
 pub mod process_lists;
 
 /// This family's bit: what each `typed_call!` of it names (39).
@@ -408,96 +418,41 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x008d_4870, movement::creature_actor_value_float(Ptr, u32) -> f64),
         entry!(0x0093_7760, movement::modifier_of(Ptr, u8) -> u32),
         entry!(0x0093_76e0, movement::modifier_value(Ptr, u8, Ptr) -> f64),
+        entry!(0x0094_df60, movement::is_sleeping_or_resting(Ptr) -> bool),
+        entry!(0x0056_6950, movement::force_next_update(Ptr) -> u8),
+        entry!(0x008b_8e90, movement::is_in_faction(Ptr, u32) -> bool),
+        entry!(0x0092_f260, mobile_object::move_by(Ptr, f32, u32, u32) -> u32),
+        entry!(0x0093_04a0, mobile_object::period_index() -> u32),
+        entry!(0x0093_04b0, mobile_object::flag_20(Ptr) -> bool),
+        entry!(0x0093_04d0, mobile_object::init_step_record(Ptr) -> u32),
+        entry!(0x0093_0540, mobile_object::set_flag_100(Ptr, u8)),
+        entry!(0x0093_0570, mobile_object::flag_40000(Ptr) -> bool),
+        entry!(0x0093_05a0, mobile_object::flag_2000000(Ptr) -> bool),
+        entry!(0x0093_05d0, mobile_object::flag_4000000(Ptr) -> bool),
+        entry!(0x0093_0600, mobile_object::set_float_558(Ptr, f32)),
+        entry!(0x0093_0620, mobile_object::copy_float_530(Ptr)),
+        entry!(0x0093_06b0, mobile_object::state_is_5(Ptr) -> bool),
+        entry!(0x0093_06d0, mobile_object::char_controller(Ptr) -> u32),
+        entry!(0x0093_0c50, mobile_object::word_18_set(Ptr) -> bool),
+        entry!(0x0093_14d0, mobile_object::set_float_ac(Ptr, f32)),
+        entry!(0x0093_14f0, mobile_object::set_byte_97(Ptr, u8)),
+        entry!(0x0093_1510, mobile_object::set_byte_96(Ptr, u8)),
+        entry!(0x0093_1530, mobile_object::set_flag_400000(Ptr, u8)),
+        entry!(0x0093_1560, mobile_object::set_float_55c(Ptr, f32)),
+        entry!(0x0093_1580, mobile_object::word_at_434(Ptr) -> u32),
+        entry!(0x0093_15a0, mobile_object::set_byte_241(Ptr, u8)),
+        entry!(0x0093_1850, mobile_object::current_process_type(Ptr) -> i32),
+        entry!(0x0093_3840, mobile_object::in_dialogue_with_player(Ptr) -> bool),
+        entry!(0x0088_6cb0, movement_step::step(Ptr, f32, u32)),
+        entry!(0x0088_6b30, movement_step::bip_step(Ptr, u32) -> bool),
+        entry!(0x0088_6c80, movement_step::set_flag_1000(Ptr, u8)),
+        entry!(0x0088_79d0, movement_step::set_flag_40000(Ptr, u8)),
+        entry!(0x0088_7a10, movement_step::handle_target(Ptr) -> u32),
+        entry!(0x0088_7a80, movement_step::set_motor(Ptr, u8)),
+        entry!(0x0088_7ac0, movement_step::set_target_float(Ptr, f32)),
+        entry!(0x0088_7af0, movement_step::set_proxy_value(Ptr, u32)),
+        entry!(0x0088_7b20, movement_step::set_value_40(Ptr, u32)),
+        entry!(0x0088_7b40, movement_step::set_proxy_byte(Ptr, u8)),
+        entry!(0x0088_7b70, movement_step::set_byte_5c(Ptr, u8)),
     ]
-}
-
-#[cfg(test)]
-mod tests {
-    /// The family's source, file by file.
-    const SOURCES: &[(&str, &str)] = &[
-        ("mod.rs", include_str!("mod.rs")),
-        ("actor_frame.rs", include_str!("actor_frame.rs")),
-        ("actor_package.rs", include_str!("actor_package.rs")),
-        ("base_process.rs", include_str!("base_process.rs")),
-        ("low_process.rs", include_str!("low_process.rs")),
-        (
-            "middle_low_process.rs",
-            include_str!("middle_low_process.rs"),
-        ),
-        ("movement.rs", include_str!("movement.rs")),
-        ("process_lists.rs", include_str!("process_lists.rs")),
-    ];
-
-    /// The wrapped addresses the family names only as callees it calls by address (`e.call`), so
-    /// the wrap runs: `ExtraDataList`'s action flag setter, the NPC's default worn items, the
-    /// actor's name.
-    const CALLED_BY_ADDRESS: &[u32] = &[0x005a_c750, 0x0060_6540, 0x0055_d520];
-
-    /// Every exe address written in `source` (`0x` and eight hex digits, with or without the `_`).
-    fn addresses(source: &str) -> Vec<u32> {
-        let bytes = source.as_bytes();
-        let mut found = Vec::new();
-        let mut i = 0;
-        while i + 2 < bytes.len() {
-            if bytes[i] == b'0' && bytes[i + 1] == b'x' {
-                let digits: String = source[i + 2..]
-                    .chars()
-                    .take_while(|c| c.is_ascii_hexdigit() || *c == '_')
-                    .filter(char::is_ascii_hexdigit)
-                    .collect();
-                if digits.len() == 8 {
-                    if let Ok(addr) = u32::from_str_radix(&digits, 16) {
-                        found.push(addr);
-                    }
-                }
-                i += 2;
-            } else {
-                i += 1;
-            }
-        }
-        found
-    }
-
-    /// A slot body this family answers in place skips whatever an extender wraps it with or a game
-    /// patch hooks there (JIP LN's muzzle flash hook on `008d9300` cleared a `FireWeaponEx` flash
-    /// only through the call): no address an extender wraps may appear in the family's code except
-    /// the callees it calls by address.
-    #[test]
-    fn no_wrapped_address_is_answered_in_place() {
-        let wrapped: Vec<u32> = engine_core::extend::WRAPS
-            .iter()
-            .chain(engine_core::extend::PATCH_WRAPS.iter().copied().flatten())
-            .map(|w| w.addr)
-            .collect();
-        let mut named = Vec::new();
-        for (file, source) in SOURCES {
-            for addr in addresses(source) {
-                if wrapped.contains(&addr) && !CALLED_BY_ADDRESS.contains(&addr) {
-                    named.push((*file, addr));
-                }
-            }
-        }
-        assert!(
-            named.is_empty(),
-            "the AI family names wrapped addresses (file, address): {named:x?}; a slot body or \
-             callee done in place skips the wrap: call it through the slot or by address"
-        );
-    }
-
-    /// Every module of the family is scanned.
-    #[test]
-    fn every_module_is_scanned() {
-        for line in include_str!("mod.rs").lines() {
-            if let Some(name) = line
-                .strip_prefix("pub mod ")
-                .and_then(|r| r.strip_suffix(';'))
-            {
-                let file = format!("{name}.rs");
-                assert!(
-                    SOURCES.iter().any(|(f, _)| *f == file),
-                    "{file} is not in SOURCES"
-                );
-            }
-        }
-    }
 }

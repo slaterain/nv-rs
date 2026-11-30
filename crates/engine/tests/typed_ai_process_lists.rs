@@ -193,7 +193,7 @@ fn stand_ins(e: &mut Engine) {
     macro_rules! slots {
         ($($s:literal)*) => { $( e.register(VT_FN + $s, slot::<$s>); )* };
     }
-    slots!(0x0 0x10 0x20 0x24 0x70 0xc8 0xd8 0x100 0x160 0x1d0 0x220 0x224 0x22c 0x25c 0x268 0x27c 0x280 0x2b0 0x2b8 0x2f8 0x348 0x350 0x360 0x434 0x5f8 0x5fc);
+    slots!(0x0 0x10 0x20 0x24 0x70 0xc8 0xd8 0x100 0x160 0x1d0 0x220 0x224 0x22c 0x25c 0x268 0x27c 0x280 0x28c 0x2b0 0x2b8 0x2d8 0x2f8 0x348 0x350 0x360 0x434 0x5f8 0x5fc);
     e.register(VT_FN + 0x2b4, slot_float::<0x2b4>);
     e.register(VT_FN + 0x4b0, slot_float::<0x4b0>);
     e.register(VT_FN + 0x610, slot::<0x610>);
@@ -291,7 +291,6 @@ fn stand_ins(e: &mut Engine) {
     e.register(0x0042_2720, logged::<0x02>);
     e.register(0x0040_4eb0, logged::<0x03>);
     e.register(0x0040_4ee0, logged::<0x04>);
-    e.register(0x0094_df60, logged::<0x0a>);
     e.register(0x0088_b510, logged::<0x0b>);
     e.register(0x0088_b5a0, logged::<0x0c>);
     // The passes AI threads 1 and 2 add: the tasklet switch's value, the scrap array (made with
@@ -326,7 +325,9 @@ fn stand_ins(e: &mut Engine) {
         ret(e.mem.u32(a[0]))
     });
     e.register(0x0055_2470, logged::<0x20>);
-    e.register(0x0093_3840, logged::<0x21>);
+    // The interface's dialogue test (`IsInDialoguewithPlayer`'s first question; the process's
+    // slot 0x2d8 its second).
+    e.register(0x0070_50d0, logged::<0x21>);
     e.register(0x0088_8970, logged::<0x22>);
     e.register(0x008f_f030, logged::<0x23>);
     e.register(0x0088_1680, logged::<0x24>);
@@ -376,12 +377,8 @@ fn stand_ins(e: &mut Engine) {
         log_words(e, 0x69, a);
         ret(a[0] + 4)
     });
-    // The actors close to the player: the character controller (the actor's word +0xfc), its
-    // distance (the controller's float), the compare of two actors' distances (+0xf0).
-    e.register(0x0093_06d0, |e, a| {
-        log_words(e, 0x6b, a);
-        ret(e.mem.u32(a[0] + 0xfc))
-    });
+    // The actors close to the player: the character controller's distance (the controller's
+    // float), the compare of two actors' distances (+0xf0).
     e.register(0x008a_3b50, |e, a| {
         log_words(e, 0x6c, a);
         Ret {
@@ -511,8 +508,10 @@ fn follower(e: &mut Engine, r: &mut Rng) -> u32 {
 fn world(e: &mut Engine, seed: u32) -> u32 {
     stand_ins(e);
     let mut r = Rng(0x9e37_79b9_7f4a_7c15 ^ ((u64::from(seed) << 20) | u64::from(seed)));
-    let player = object(e, 0x100);
+    let player = object(e, 0x700);
     e.mem.set_u32(PLAYER, player);
+    // The player's sleep time (`0094df60`: sleeping or resting while above 0).
+    e.mem.set_u32(player + 0x654, u32::from(seed % 4 == 0));
     let mut level_0 = Vec::new();
     for i in 0..6 {
         if i == 4 && r.pick(&[0, 1]) == 1 {
@@ -611,7 +610,12 @@ fn seed_passes(e: &mut Engine, seed: u32, actors: &[u32]) {
                 c
             }
         };
-        e.mem.set_u32(a + 0xfc, controller);
+        // The character controller: the process's slot 0x28c (`009306d0`).
+        let process = e.mem.u32(a + 0x68);
+        if process != 0 {
+            answer(e, process, 0x28c, controller);
+            answer(e, process, 0x2d8, 1);
+        }
         // The form's extra data (+0x20): its object at +0x30 answers slot 0x20.
         let form = e.mem.alloc(0xa0);
         let data = object(e, 0x10);
@@ -727,6 +731,7 @@ impl Common for Diff {
         self.family(&AI)
             .family(&leaf::LEAVES)
             .goes_by_address(&[
+                0x0070_50d0,
                 0x005d_e0f0,
                 0x005b_e5c0,
                 0x0096_8670,
@@ -1082,7 +1087,11 @@ fn process_lists_passes_reach_their_calls() {
         ("0096cb50: the ragdoll update", 0x0096_cb50, 0x22),
         ("0096cb50: the controller's byte", 0x0096_cb50, 0x0096_cc80),
         ("0096c330: the check started", 0x0096_c330, 0x8000 | 0x2b0),
-        ("0096c330: inserted near the player", 0x0096_c330, 0x6b),
+        (
+            "0096c330: inserted near the player",
+            0x0096_c330,
+            0x8000 | 0x28c,
+        ),
         ("0096c330: reported", 0x0096_c330, 0x32),
         ("0096c330: removed", 0x0096_c330, 0x33),
         ("0096c330: slot 0x2b8", 0x0096_c330, 0x8000 | 0x2b8),

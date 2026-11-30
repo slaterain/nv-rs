@@ -59,8 +59,9 @@ const SLOTS: &[u32] = &[
     0x7d8, 0x7dc, 0x7e0, 0x7e4, 0x7e8, 0x7ec, 0x7f0, 0x7f4, 0x7fc, 0x800, 0x808,
 ];
 /// Slots `LowProcess`'s typed functions call (`ResetTarget`'s 0x12c, `Update_ov2`'s 0x14 and the
-/// actor's 0x25c): stand-ins that count and answer 0, drawing nothing from the seed.
-const QUIET_SLOTS: &[u32] = &[0x14, 0x12c, 0x25c];
+/// actor's 0x25c; `0091ec20`'s run-once slots 0x20c and 0x21c): stand-ins that count and answer 0,
+/// drawing nothing from the seed.
+const QUIET_SLOTS: &[u32] = &[0x14, 0x12c, 0x25c, 0x20c, 0x21c];
 /// The exe's bodies a slot may hold instead.
 const REAL_SLOTS: &[(u32, u32)] = &[
     (0x24, 0x0092_cfd0),
@@ -496,6 +497,13 @@ impl World {
             }
             for &(slot, body) in REAL_SLOTS {
                 if w.flag() {
+                    // Slot 0x280: `HighProcess`' body (`0091ec20`, its run-once slots 0x20c and 0x21c
+                    // quiet) for every other object, `BaseProcess`' for the rest.
+                    let body = if slot == 0x280 && (vt >> 4) & 1 == 1 {
+                        0x0091_ec20
+                    } else {
+                        body
+                    };
                     e.mem.set_u32(vt + slot, body);
                 }
             }

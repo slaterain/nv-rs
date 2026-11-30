@@ -123,6 +123,17 @@ fn slots(e: &mut Engine) {
 
 /// The exe's data and the stand-ins.
 fn stand_ins(e: &mut Engine) {
+    stand_ins_base(e);
+    // The process type of an actor: its word +0xf0.
+    e.register(0x0093_1850, |e, a| {
+        log(e, 0x1850, a[0]);
+        ret(e.mem.u32(a[0] + 0xf0))
+    });
+}
+
+/// The stand-ins but the process type's (`00931850`, the AI family's: a Diff naming that family runs
+/// it as itself).
+fn stand_ins_base(e: &mut Engine) {
     e.map(LOG, 0x4000);
     for page in [
         0x0101_2000,
@@ -167,11 +178,6 @@ fn stand_ins(e: &mut Engine) {
     e.register(0x0086_7da0, |e, a| {
         log(e, 0x7da0, a[0]);
         ret_f(f64::from(e.mem.f32(HOUR)))
-    });
-    // The process type of an actor: its word +0xf0.
-    e.register(0x0093_1850, |e, a| {
-        log(e, 0x1850, a[0]);
-        ret(e.mem.u32(a[0] + 0xf0))
     });
     // `operator new` and `operator delete` (the actor list's nodes).
     e.register(0x0040_1000, |e, a| {
@@ -841,7 +847,7 @@ fn forget_actor(
 /// their slots answer; `answers` which callees answer 0, a decoy object or the target; `which` the
 /// target (an actor, a non-actor, or none). Returns the lists and the target.
 fn forget_world(e: &mut Engine, pattern: u32, answers: u32, which: u32) -> (u32, u32) {
-    stand_ins(e);
+    stand_ins_base(e);
     forget_callees(e);
     forget_high_slots(e);
     // The extra data's dirty count and lock.
