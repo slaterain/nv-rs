@@ -5571,6 +5571,9 @@ fn no_slot_answer_or_in_place_callee_is_wrapped_or_patched() {
              seam",
         ),
     ];
+    // Compared, not answered: `process/bones.rs` sorts the interpolators by it for the off-by-default
+    // `NV_PAR_BONES` and still calls it through the slot; kNVSE, which overrides it, is not built in.
+    const COMPARED_ONLY: &[u32] = &[0x00a3_fdb0];
     let e = Engine::new_untyped_for_test();
     let mut why = std::collections::HashMap::new();
     for w in engine_core::extend::all_wraps() {
