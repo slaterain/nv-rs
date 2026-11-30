@@ -1223,7 +1223,11 @@ fn culling_process_scene() {
         0x00a6_9570,
         culling::process::process_scene(Ptr<_>, Ptr<_>, Ptr<_>, u32)
     ))
-    .nodes(0x00a6_9570)
+    // The culling family's calls by address to their translations on both sides: the planes' set-up
+    // from the camera is native maths (the culling tests compare it within their tolerance), here
+    // compared bit for bit. The scene's cull and the renderer's camera hand-over too.
+    .culling_translated(0x00a6_9570)
+    .goes_by_address(&[0x00a5_9e00, 0x004e_9bb0])
     .inputs(&[
         Input::Flag,
         Input::Of(&[0, 1, 2]),
