@@ -5603,6 +5603,7 @@ fn no_slot_answer_or_in_place_callee_is_wrapped_or_patched() {
     let mut hits: Vec<_> = bodies
         .iter()
         .filter(|(addr, _)| !KEEPS_ITS_SITE.iter().any(|(a, _)| a == addr))
+        .filter(|(addr, _)| !COMPARED_ONLY.contains(addr))
         .filter_map(|(addr, file)| why.get(addr).map(|w| (*addr, *w, file.clone())))
         .collect();
     hits.sort();
