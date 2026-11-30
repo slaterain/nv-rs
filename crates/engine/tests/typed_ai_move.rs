@@ -696,7 +696,9 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
     answer(e, node_b, 0x44, r.pick(&[handle, 0]));
     set_answer(e, 0x66, r.pick(&[0x1d, 3]));
     let proxy = e.mem.alloc(0x80);
-    e.mem.set_u32(proxy + 0xc, 0x0bad_0c0c);
+    // The proxy's form (+0xc): the target the handles' helpers write to.
+    let proxy_form = e.mem.alloc(0x100);
+    e.mem.set_u32(proxy + 0xc, proxy_form);
     set_answer(e, 0x7a, r.pick(&[0, proxy]));
     // The step's proxy lookup (`004ae750`) runs its translation: `00620b80` (tag 0x7a) answers it.
     // The muzzle and the controller word.
@@ -765,6 +767,7 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
 /// the base form, the form type, the form id, the cell's load state, the combat byte, the turret
 /// byte, the player's sleep time, the list's node and next; and the slots' constant bodies.
 const IN_PLACE: &[u32] = &[
+    0x004f_8960,
     0x0045_cd60,
     0x008d_8540,
     0x005d_43c0,
