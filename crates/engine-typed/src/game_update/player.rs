@@ -1168,9 +1168,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                         typed_call!(
                             interface::FAMILY,
                             0x0070_9c40,
-                            interface::interface_cpp_p3::interface_set_gun_scope_visible(
-                                e, 0 as u8
-                            )
+                            interface::interface_cpp_p3::interface_set_gun_scope_visible(e, 0)
                         );
                         let setting = setting(e, CAMERA_SETTING_011CD62C);
                         e.mem.set_f32(TIMER_011A3B34, setting);
@@ -1195,7 +1193,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                 typed_call!(
                     interface::FAMILY,
                     0x0070_9c40,
-                    interface::interface_cpp_p3::interface_set_gun_scope_visible(e, 0 as u8)
+                    interface::interface_cpp_p3::interface_set_gun_scope_visible(e, 0)
                 );
                 let reactor = e.mem.u32(FAST_TRAVEL_REACTOR);
                 if e.call(0x0085_1230, &args![reactor]).bool() {
@@ -1258,7 +1256,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
             typed_call!(
                 cell_refs::FAMILY,
                 0x00b5_d9f0,
-                cell_refs::lighting::update_object_lighting(e, tes_object, node, 1 as u8)
+                cell_refs::lighting::update_object_lighting(e, tes_object, node, 1)
             );
             let parent = e.mem.u32(this.wrapping_add(0x40));
             let music = e.call(0x0054_74b0, &args![parent, 0u32]).u32();
@@ -1291,7 +1289,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                         e.mem.set_f32(ACTIVATE_TIMER_011E0BC4, timer);
                         while (timer as f64) < zero {
                             let interval = setting(e, ACTIVATE_INTERVAL_SETTING);
-                            timer = timer + interval;
+                            timer += interval;
                             e.mem.set_f32(ACTIVATE_TIMER_011E0BC4, timer);
                             let pending = e.mem.u32(PENDING_OBJECT_011E0788);
                             if pending != 0 {
@@ -1419,9 +1417,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                     typed_call!(
                         interface::FAMILY,
                         0x0070_62e0,
-                        interface::interface_cpp_p2::interface_set_info_for_ref(
-                            e, 0, 0 as u8, 0 as u8
-                        )
+                        interface::interface_cpp_p2::interface_set_info_for_ref(e, 0, 0, 0)
                     );
                     if reference != 0 {
                         e.with_stack(8, |e, list| {
@@ -2481,7 +2477,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                                             interface::FAMILY,
                                             0x0070_54f0,
                                             interface::interface_cpp::interface_create_sleep_menu(
-                                                e, 0 as u8
+                                                e, 0
                                             )
                                         );
                                     }
@@ -2634,7 +2630,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                     typed_call!(
                         FAMILY,
                         0x0086_fd90,
-                        image_space::update_image_space(e, main, 1 as u8)
+                        image_space::update_image_space(e, main, 1)
                     );
                     typed_call!(
                         interface::FAMILY,
@@ -2864,9 +2860,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                         typed_call!(
                             interface::FAMILY,
                             0x0070_62e0,
-                            interface::interface_cpp_p2::interface_set_info_for_ref(
-                                e, 0, 0 as u8, 0 as u8
-                            )
+                            interface::interface_cpp_p2::interface_set_info_for_ref(e, 0, 0, 0)
                         );
                     }
                     if reference != 0 && !weapon_ready {
@@ -3108,7 +3102,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
         typed_call!(
             cell_refs::FAMILY,
             0x00b5_d9f0,
-            cell_refs::lighting::update_object_lighting(e, tes_object, node, 1 as u8)
+            cell_refs::lighting::update_object_lighting(e, tes_object, node, 1)
         );
         let process = process_of(e, this);
         let tracked = e.vcall(process, 0x6b8, &args![]).u32();

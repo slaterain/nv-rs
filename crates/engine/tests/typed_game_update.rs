@@ -2905,6 +2905,8 @@ const PW_PAGES: &[u32] = &[
 /// The one-instruction readers the batch's typed code does in place (and the batch 2 steps', for
 /// the image-space update the player's update can reach).
 const PW_IN_PLACE: &[u32] = &[
+    0x007f_df30,
+    0x0084_e3a0,
     0x007a_f430,
     0x0040_3e20,
     0x0040_8d60,
