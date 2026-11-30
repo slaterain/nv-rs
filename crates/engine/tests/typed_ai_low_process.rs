@@ -154,6 +154,17 @@ const DOUBLES: &[(u32, &[u32])] = &[
 /// (so the rest of that world stays as it was) but they run as themselves.
 const TYPED_NOW: &[u32] = &[0x0091_2340];
 
+/// The family's functions the first part's world doubles in the reach tests only (`REACHING`): a
+/// Diff may not double a member, so there they run as themselves (`0094df60` reads the player's
+/// sleep time at +0x654).
+const REACH_ONLY: &[u32] = &[0x0094_df60];
+
+thread_local! {
+    /// Set by the reach tests (each runs on a thread of its own): their worlds keep the doubles of
+    /// `REACH_ONLY`.
+    static REACHING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// The callees the second part's functions call by address, with the words each may answer (drawn
 /// from the second stream).
 const DOUBLES_2: &[(u32, &[u32])] = &[
@@ -468,6 +479,7 @@ const DOUBLES_6: &[(u32, &[u32])] = &[
 ];
 /// The sixth part's typed callees of families its tests do not run.
 const BY_ADDRESS_6: &[u32] = &[
+    0x0042_e800,
     0x0042_2700,
     0x0042_2690,
     0x0042_2720,
@@ -829,7 +841,9 @@ impl World {
                 let answer = w.pick(answers);
                 e.mem.set_u32(block + 4 + 4 * i, answer);
             }
-            if TYPED_NOW.contains(addr) {
+            if TYPED_NOW.contains(addr)
+                || (REACH_ONLY.contains(addr) && !REACHING.with(std::cell::Cell::get))
+            {
                 continue;
             }
             e.register_double(*addr, move |e, a| {
@@ -1800,7 +1814,14 @@ impl World {
                 e.map(page, 0x1000);
             }
         }
+        // `Actor::IsInFaction` (`008b8e90`, this family's) runs as itself: its base form's list test
+        // (`0047ebf0`) takes its double, the answer the whole test had (no faction changes here).
         for (k, (addr, answers)) in DOUBLES_6.iter().enumerate() {
+            let addr = &if *addr == 0x008b_8e90 {
+                0x0047_ebf0
+            } else {
+                *addr
+            };
             let block = block_6(k);
             for i in 0..8 {
                 let answer = self.pick6(answers);
@@ -2711,6 +2732,7 @@ fn reaches(
     let mut taken = vec![0u32; branches.len()];
     for &seed in seeds {
         let mut e = Engine::new_untyped_for_test();
+        REACHING.with(|r| r.set(true));
         let mut w = World::new(&mut e, seed);
         let args = words(&mut w);
         let before = [
@@ -3535,6 +3557,7 @@ fn reaches_5_in(
     let mut taken = vec![0u32; branches.len()];
     for &seed in seeds {
         let mut e = Engine::new_untyped_for_test();
+        REACHING.with(|r| r.set(true));
         let mut w = World::new(&mut e, seed);
         w.seed_part_5(&mut e);
         more(&mut w, &mut e);
@@ -3922,6 +3945,7 @@ fn procedure_30_takes_the_target_radius_and_31_the_default() {
     for &seed in MOST.iter() {
         for (n, procedure) in [30u32, 31].into_iter().enumerate() {
             let mut e = Engine::new_untyped_for_test();
+            REACHING.with(|r| r.set(true));
             let mut w = World::new(&mut e, seed);
             w.seed_part_5(&mut e);
             for kind in 0..6 {
@@ -4206,6 +4230,7 @@ fn reaches_6_in(
     let mut taken = vec![0u32; branches.len()];
     for &one in seeds {
         let mut e = Engine::new_untyped_for_test();
+        REACHING.with(|r| r.set(true));
         let mut w = World::new(&mut e, one);
         w.seed_part_5(&mut e);
         w.seed_part_6(&mut e);

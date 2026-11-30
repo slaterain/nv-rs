@@ -5383,6 +5383,243 @@ fn no_family_past_its_gate_holds_a_wrapped_address() {
     );
 }
 
+/// The bodies the typed code answers in place or calls directly instead of through a slot, with the
+/// files naming them: each literal or constant a family compares a slot's word with
+/// (`slot_target(..) == X` or `!= X`, the arms of `match slot_target(..)`, and the bodies handed to
+/// the slot helpers `slot_word` and `process_flag`) in the typed families' sources; and every
+/// address of a test's in-place list (a `const` whose name holds `IN_PLACE`) in `typed_*.rs`.
+fn bodies_answered_in_place() -> Vec<(u32, String)> {
+    use std::collections::HashMap;
+    fn rust_files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for path in entries.flatten().map(|entry| entry.path()) {
+            if path.is_dir() {
+                rust_files(&path, out);
+            } else if path.extension().is_some_and(|x| x == "rs") {
+                out.push(path);
+            }
+        }
+    }
+    /// The code of `text`: each line up to its `//`.
+    fn code(text: &str) -> String {
+        text.lines()
+            .map(|line| line.find("//").map_or(line, |at| &line[..at]))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+    /// An address literal (`0x` and eight hex digits, `_` allowed) or a constant of `consts`.
+    fn value(token: &str, consts: &HashMap<String, u32>) -> Option<u32> {
+        let token = token.trim();
+        if let Some(hex) = token.strip_prefix("0x") {
+            let digits: String = hex.chars().filter(|c| *c != '_').collect();
+            if digits.len() != 8 {
+                return None;
+            }
+            return u32::from_str_radix(&digits, 16).ok();
+        }
+        consts.get(token).copied()
+    }
+    /// The text from the bracket at `open` (`(`, `[` or `{`) to the one closing it.
+    fn group(text: &str, open: usize) -> &str {
+        let (o, c) = match text.as_bytes()[open] {
+            b'(' => (b'(', b')'),
+            b'[' => (b'[', b']'),
+            _ => (b'{', b'}'),
+        };
+        let mut depth = 0;
+        for (i, b) in text.bytes().enumerate().skip(open) {
+            if b == o {
+                depth += 1;
+            } else if b == c {
+                depth -= 1;
+                if depth == 0 {
+                    return &text[open..=i];
+                }
+            }
+        }
+        &text[open..]
+    }
+    let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut found = Vec::new();
+    let mut files = Vec::new();
+    rust_files(&crates.join("engine-typed/src"), &mut files);
+    rust_files(&crates.join("engine-core/src/typed"), &mut files);
+    for f in &files {
+        let text = code(&std::fs::read_to_string(f).unwrap_or_default());
+        let file = f.display().to_string();
+        let mut consts = HashMap::new();
+        for line in text.lines() {
+            let line = line.trim_start();
+            let line = ["pub ", "pub(crate) ", "pub(super) "]
+                .iter()
+                .find_map(|p| line.strip_prefix(p))
+                .unwrap_or(line);
+            if let Some((name, rest)) = line
+                .strip_prefix("const ")
+                .and_then(|l| l.split_once(": u32 = "))
+            {
+                if let Some(v) = value(rest.trim().trim_end_matches(';'), &consts) {
+                    consts.insert(name.to_string(), v);
+                }
+            }
+        }
+        let mut add = |token: &str| {
+            if let Some(v) = value(token, &consts) {
+                if (0x0040_0000..0x0100_0000).contains(&v) {
+                    found.push((v, file.clone()));
+                }
+            }
+        };
+        for (at, _) in text.match_indices("slot_target(") {
+            let open = at + "slot_target".len();
+            let args = group(&text, open);
+            let after = text[open + args.len()..].trim_start();
+            if let Some(rest) = after
+                .strip_prefix("==")
+                .or_else(|| after.strip_prefix("!="))
+            {
+                let token: String = rest
+                    .trim_start()
+                    .chars()
+                    .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                    .collect();
+                add(&token);
+            }
+            let line_start = text[..at].rfind('\n').map_or(0, |n| n + 1);
+            if text[line_start..at].contains("match ") && after.starts_with('{') {
+                let block = group(&text, text.len() - after.len());
+                let mut depth = 0i32;
+                for line in block.lines() {
+                    if depth == 1 {
+                        if let Some((pattern, _)) = line.split_once("=>") {
+                            for token in pattern.split('|') {
+                                add(token);
+                            }
+                        }
+                    }
+                    depth += line.matches('{').count() as i32;
+                    depth -= line.matches('}').count() as i32;
+                }
+            }
+        }
+        for helper in ["slot_word(", "process_flag("] {
+            for (at, _) in text.match_indices(helper) {
+                let args = group(&text, at + helper.len() - 1);
+                for token in args[1..args.len().saturating_sub(1)].split(',') {
+                    add(token);
+                }
+            }
+        }
+    }
+    let mut tests = Vec::new();
+    rust_files(&crates.join("engine/tests"), &mut tests);
+    let no_consts = HashMap::new();
+    for f in &tests {
+        if !f
+            .file_name()
+            .is_some_and(|n| n.to_string_lossy().starts_with("typed_"))
+        {
+            continue;
+        }
+        let text = code(&std::fs::read_to_string(f).unwrap_or_default());
+        for (at, _) in text.match_indices("const ") {
+            let name: String = text[at + 6..]
+                .chars()
+                .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                .collect();
+            if !name.contains("IN_PLACE") {
+                continue;
+            }
+            let Some(eq) = text[at..].find("= &[") else {
+                continue;
+            };
+            let list = group(&text, at + eq + 3);
+            for token in list
+                .trim_start_matches('[')
+                .trim_end_matches(']')
+                .split(',')
+            {
+                if let Some(v) = value(token, &no_consts) {
+                    found.push((v, format!("{} ({name})", f.display())));
+                }
+            }
+        }
+    }
+    found
+}
+
+/// No body a family answers in place or calls directly instead of through a slot, and no callee a
+/// test's in-place list says the typed code does in place ([`bodies_answered_in_place`]), is an
+/// address an extender wraps (`all_wraps()`), one `overridable.tsv` lists, or a function holding a
+/// patched site (`all_sites()`: the translated function starting nearest below it): the wrap, the
+/// override or the seam runs only through the call. #1281's muzzle flash (`008d9300`, JIP LN's H01
+/// wrap, reached through `HighProcess`' vtable) answered in place skipped JIP's hook. Except the
+/// bodies whose typed versions keep the site's `e.site` call (the guard of the seams below checks
+/// them).
+#[test]
+fn no_slot_answer_or_in_place_callee_is_wrapped_or_patched() {
+    const KEEPS_ITS_SITE: &[(u32, &str)] = &[
+        (
+            0x0050_ee50,
+            "a forms member compared in `forms/object.rs`; its typed body keeps `e.site` at its seam",
+        ),
+        (
+            0x00c6_5b00,
+            "a collision member compared in `process/bones.rs`; its typed body keeps `e.site` at its \
+             seam",
+        ),
+    ];
+    let e = Engine::new_untyped_for_test();
+    let mut why = std::collections::HashMap::new();
+    for w in engine_core::extend::all_wraps() {
+        why.insert(w.addr, "wrapped");
+    }
+    for line in include_str!("../../engine-core/data/overridable.tsv").lines() {
+        if let Some(addr) = line
+            .split('\t')
+            .next()
+            .and_then(|a| u32::from_str_radix(a, 16).ok())
+        {
+            why.entry(addr).or_insert("overridable");
+        }
+    }
+    for site in engine_core::extend::all_sites() {
+        let holder = (0..0x8000u32)
+            .map(|back| site.addr.wrapping_sub(back))
+            .find(|&start| e.is_translated(start));
+        if let Some(start) = holder {
+            why.entry(start).or_insert("holds a patched site");
+        }
+    }
+    let bodies = bodies_answered_in_place();
+    let distinct: std::collections::HashSet<u32> = bodies.iter().map(|(a, _)| *a).collect();
+    assert!(
+        distinct.len() > 200,
+        "only {} bodies found answered in place: the scan no longer reads the sources",
+        distinct.len()
+    );
+    let mut hits: Vec<_> = bodies
+        .iter()
+        .filter(|(addr, _)| !KEEPS_ITS_SITE.iter().any(|(a, _)| a == addr))
+        .filter_map(|(addr, file)| why.get(addr).map(|w| (*addr, *w, file.clone())))
+        .collect();
+    hits.sort();
+    hits.dedup();
+    assert!(
+        hits.is_empty(),
+        "bodies answered in place that an extender wraps, a fix overrides or a patch holds \
+         (address, why, where): {hits:x?}; call them through the slot or by address"
+    );
+    for (addr, reason) in KEEPS_ITS_SITE {
+        assert!(
+            distinct.contains(addr) && why.get(addr) == Some(&"holds a patched site"),
+            "{addr:08x} ({reason}) is no longer a compared body holding a site"
+        );
+    }
+}
+
 /// A plain registration over a member (a fix row, an nv-rs built-in, a plugin's override: the
 /// addresses of `overridable.tsv`) clears the family's direct bit too, for the run, once it is
 /// registered. So no family on by default, in any crate, holds one, except the rows below, each

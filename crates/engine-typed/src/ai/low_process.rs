@@ -53,7 +53,7 @@ use super::middle_low_process::{
     package_kind, procedure, procedure_index_running, process_flag, report_part,
     set_procedure_index_running, set_process_flag, truncate, value_has_flag,
 };
-use super::{actor_package, base_process, FAMILY};
+use super::{actor_package, base_process, movement, FAMILY};
 use crate::native::to_float;
 use crate::{
     ai_queries, cell_refs, crt, dispatch, draw_f, extra_data, forms, pathing, save, slot_target,
@@ -4859,7 +4859,8 @@ const ACQUIRE_COUNT: u32 = 0xc;
 const ACQUIRE_EXTRA: u32 = 0x14;
 /// The book's test (`0073b460`), the reference's value (`00568ad0`, in ST0),
 /// `InventoryChanges::GetInventoryItem` (`004d0650`, two stack words), `TESObjectREFR::GetSpace`
-/// (`00575ca0`), `InventoryChanges::GetInventoryChanges` (`004bf220`, `cdecl`); `GetObjectCount` (`004c8f30`) is the dispatch family's, called typed.
+/// (`00575ca0`), `InventoryChanges::GetInventoryChanges` (`004bf220`, `cdecl`); `GetObjectCount`
+/// (`004c8f30`) is the dispatch family's, called typed.
 const BOOK_TEST: u32 = 0x0073_b460;
 const REFERENCE_VALUE: u32 = 0x0056_8ad0;
 const CHANGES_INVENTORY_ITEM: u32 = 0x004d_0650;
@@ -5157,8 +5158,7 @@ pub fn patrol_travel_step(e: &mut Engine, this: Ptr, actor: Ptr, data: Ptr, time
     let reference_cell = parent_cell(e, reference);
     let same_cell = actor_cell != 0 && actor_cell == reference_cell;
     let player = e.mem.u32(PLAYER);
-    let fast = movement::sleeping(e, player)
-        || cells_unloaded(e, actor_cell, reference_cell);
+    let fast = movement::sleeping(e, player) || cells_unloaded(e, actor_cell, reference_cell);
     if !fast && e.call(ACTOR_MOVER_TEST, &args![actor_word]).bool() {
         typed_call!(
             FAMILY,

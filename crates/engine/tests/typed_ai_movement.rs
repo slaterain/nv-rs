@@ -1,5 +1,6 @@
 //! The differential test of the AI family's movement and getters (`engine_typed::ai::movement`)
-//! against their translations: `Actor::Move` (`008a62b0`), `MobileObject`'s location set
+//! against their translations (`Actor::Move`'s, which runs `MobileObject::Move`, is in
+//! `typed_ai_move.rs`): `MobileObject`'s location set
 //! (`00931620`), looking angle (`00931d70`, `00931d90`), heading (`00931b60`), controller word
 //! (`00931ed0`) and process vectors (`00933630`, `00933700`), the combat target map's attacker
 //! array (`009a4250`), `NiPointer`'s assignment (`006e5cc0`), the one-load getters, the process
@@ -159,7 +160,7 @@ fn stand_ins(e: &mut Engine) {
     macro_rules! slots {
         ($($s:literal)*) => { $( e.register(VT_FN + $s, slot::<$s>); )* };
     }
-    slots!(0x0 0x100 0x20c 0x214 0x218 0x21c 0x230 0x23c 0x28c 0x2d8 0x338 0x360 0x398 0x39c 0x3ac 0x4c8 0x5f0 0x618);
+    slots!(0x0 0x100 0x20c 0x214 0x218 0x21c 0x230 0x23c 0x28c 0x2d8 0x338 0x360 0x398 0x39c 0x3ac 0x40c 0x4c8 0x5f0 0x618);
     // The location set's callees.
     e.register(0x0057_5830, logged::<0x01>);
     e.register(0x0056_20e0, logged::<0x02>);
@@ -201,15 +202,13 @@ fn stand_ins(e: &mut Engine) {
     e.register(0x0056_fb10, writes_vector::<0x12>);
     e.register(0x0056_fba0, writes_vector::<0x13>);
     // `Actor::Move`'s callees.
-    e.register(0x0093_3840, logged::<0x14>);
-    e.register(0x0093_06d0, logged::<0x15>);
-    e.register(0x0092_f260, logged::<0x16>);
+    // The interface's dialogue test (`IsInDialoguewithPlayer`'s first question).
+    e.register(0x0070_50d0, logged::<0x14>);
     e.register(0x00c7_0550, logged_float::<0x17>);
     e.register(0x004d_d130, logged_float::<0x18>);
     e.register(0x005f_0c40, logged::<0x19>);
     e.register(0x0057_5d70, logged::<0x1a>);
     e.register(0x0058_6320, logged::<0x1b>);
-    e.register(0x0056_6950, logged::<0x1c>);
     e.register(0x0041_a250, logged_this::<0x1d>);
     e.register(0x0045_3a70, logged::<0x1e>);
     e.register(0x00ad_7550, logged::<0x1f>);
@@ -229,7 +228,17 @@ fn stand_ins(e: &mut Engine) {
         ret(hit)
     });
     // The reference counts (the dispatch family's).
-    e.register(0x0040_1970, logged::<0x27>);
+    e.register(0x0040_1970, |e, a| {
+        log_words(e, 0x27, a);
+        // Now and then the release changes the word the assignment copies (a pointer the released
+        // object held): the word at tag 0x3e's address set to tag 0x3d's.
+        let watched = answer_of(e, 0x3e);
+        if watched != 0 {
+            let word = answer_of(e, 0x3d);
+            e.mem.set_u32(watched, word);
+        }
+        ret(answer_of(e, 0x27))
+    });
     e.register(0x0040_f6e0, logged::<0x28>);
     // The mover's path test, the actor value flags test, the base form's immobile test (the forms
     // family's).
@@ -330,9 +339,12 @@ fn world(e: &mut Engine, seed: u32) -> World {
     }
     let controller = e.mem.alloc(0x500);
     e.mem.set_u32(ANSWERS + 4 * 0x14, r.pick(&[0, 0, 0, 1]));
-    e.mem.set_u32(ANSWERS + 4 * 0x15, r.pick(&[0, controller]));
-    e.mem.set_u32(
-        ANSWERS + 4 * 0x16,
+    // The controller (the process's slot 0x28c) and the process's dialogue with the player.
+    answer(e, process, 0x28c, r.pick(&[0, controller]));
+    answer(
+        e,
+        process,
+        0x2d8,
         r.pick(&[controller, controller, controller, 0]),
     );
     e.mem.set_u32(ANSWERS + 4 * 0x06, r.pick(&[1, 1, 1, 0]));
@@ -391,8 +403,37 @@ fn world(e: &mut Engine, seed: u32) -> World {
     e.mem.set_u32(actor + 0xa4, vt);
     let word = r.next();
     answer(e, actor, 0, word);
+    // The actor's byte at +0x18d (`00566950`) from tag 0x1c's answer. Picked last, so the picks
+    // above keep their streams: the actor's state word (+0x1ac), the process's attack word (+0x140)
+    // and vector object (+0x224), its knock state slot, and (half the seeds each) the real bodies
+    // in the actor's slots 0x100 (`008d0360`), 0x230 (`00884560`) and 0x214 (`008d8800`) and the
+    // process's slots 0x4c8 (`008d8b80`) and 0x5f0 (`009ee020`).
+    let byte = e.mem.u32(ANSWERS + 4 * 0x1c) as u8;
+    e.mem.set_u8(actor + 0x18d, byte);
+    e.mem.set_u32(actor + 0x1ac, r.pick(&[0, 1, 4, 5, 9, 10]));
+    e.mem.set_u32(process + 0x140, r.pick(&[0, 1]));
+    e.mem.set_u32(process + 0x224, r.pick(&[0, vector, vector]));
+    answer(e, process, 0x40c, r.pick(&[0, 1]));
+    let (avt, pvt) = (e.mem.u32(actor), e.mem.u32(process));
+    for (vt, s, body) in REAL_BODIES
+        .iter()
+        .map(|&(o, s, b)| (if o == 0 { avt } else { pvt }, s, b))
+    {
+        if r.pick(&[0, 1]) == 1 {
+            e.mem.set_u32(vt + s, body);
+        }
+    }
     World { actor, process }
 }
+
+/// The actor's (0) and the process's (1) slots that hold their real bodies for half the seeds.
+const REAL_BODIES: [(u32, u32, u32); 5] = [
+    (0, 0x100, 0x008d_0360),
+    (0, 0x230, 0x0088_4560),
+    (0, 0x214, 0x008d_8800),
+    (1, 0x4c8, 0x008d_8b80),
+    (1, 0x5f0, 0x009e_e020),
+];
 
 /// The process slots' bodies the typed code answers in place (`HighProcess` and
 /// `MiddleHighProcess` hold them): the run-once package, its procedure index, the current
@@ -482,6 +523,10 @@ fn modifiers(e: &mut Engine, seed: u32) -> u32 {
 /// setting's value (two getters), the angles, the loaded 3D's node word, the empty sound
 /// handle destructor and the actor's process (+0x68).
 const IN_PLACE: &[u32] = &[
+    0x008d_0360,
+    0x008d_8800,
+    0x008d_8b80,
+    0x009e_e020,
     0x0041_81e0,
     0x0040_3e20,
     0x0043_d4d0,
@@ -563,28 +608,6 @@ fn bytes(e: &mut Engine, seed: u32) -> u32 {
         e.mem.set_u32(o + at, w);
     }
     o
-}
-
-/// The steps `Actor::Move` gets.
-const TIMES: [u32; 2] = [0x3c88_8889, 0];
-/// The flags `Actor::Move` gets: none of the low six bits, some, and a high one alone.
-const MOVE_FLAGS: [u32; 3] = [0, 0x21, 0x40];
-
-#[test]
-fn movement_actor_move() {
-    Diff::new(entry!(
-        0x008a_62b0,
-        movement::actor_move(Ptr<_>, f32, u32, u32) -> u32
-    ))
-    .common()
-    .inputs(&[Input::Of(&SEEDS), Input::Of(&TIMES), Input::Of(&MOVE_FLAGS)])
-    .max_cases(768)
-    .setup(|e, case| {
-        let w = world(e, case.word(0));
-        vec![w.actor, case.word(1), 0x0bad_0010, case.word(2)]
-    })
-    .run()
-    .assert_same();
 }
 
 /// The angles `SetLooking` and `SetHeading` get: inside and beyond the bounds, beyond pi, NaNs.
@@ -700,6 +723,12 @@ fn movement_target_map_and_pointer_assign() {
         let source = e.mem.alloc(4);
         e.mem.set_u32(this, objects[case.word(1) as usize]);
         e.mem.set_u32(source, objects[case.word(2) as usize]);
+        // Half the seeds: the release puts the next object in the source.
+        if case.word(0) % 2 == 0 {
+            e.mem.set_u32(ANSWERS + 4 * 0x3e, source);
+            e.mem
+                .set_u32(ANSWERS + 4 * 0x3d, objects[(case.word(2) as usize + 1) % 3]);
+        }
         vec![this, source]
     })
     .run()
@@ -796,65 +825,7 @@ fn count(e: &Engine, tag: u32) -> u32 {
 #[test]
 fn movement_bodies_reach_their_branches() {
     // (row, function, its words after `this`, the tag that shows the branch, taken or not)
-    let rows: [(&str, u32, &[u32], u32, bool); 16] = [
-        (
-            "008a62b0: in dialogue, stays",
-            0x008a_62b0,
-            &[0, 0, 0],
-            0x16,
-            false,
-        ),
-        ("008a62b0: moved", 0x008a_62b0, &[0, 0, 0x21], 0x16, true),
-        (
-            "008a62b0: on the ground",
-            0x008a_62b0,
-            &[0, 0, 0x21],
-            0x17,
-            true,
-        ),
-        (
-            "008a62b0: the fall's power",
-            0x008a_62b0,
-            &[0, 0, 0x21],
-            0x18,
-            true,
-        ),
-        (
-            "008a62b0: a creature asked",
-            0x008a_62b0,
-            &[0, 0, 0x21],
-            0x19,
-            true,
-        ),
-        (
-            "008a62b0: the world space asked",
-            0x008a_62b0,
-            &[0, 0, 0x21],
-            0x1b,
-            true,
-        ),
-        (
-            "008a62b0: the damage slot",
-            0x008a_62b0,
-            &[0, 0, 0x21],
-            0x8000 | 0x338,
-            true,
-        ),
-        (
-            "008a62b0: the landing",
-            0x008a_62b0,
-            &[0, 0, 0x21],
-            0x21,
-            true,
-        ),
-        (
-            "008a62b0: a leg hurt",
-            0x008a_62b0,
-            &[0, 0, 0x21],
-            0x8000 | 0x3ac,
-            true,
-        ),
-        ("008a62b0: the pain", 0x008a_62b0, &[0, 0, 0x21], 0x24, true),
+    let rows: [(&str, u32, &[u32], u32, bool); 6] = [
         ("00931d90: set", 0x0093_1d90, &[0x4096_cbe4], 0x09, true),
         (
             "00931b60: relative",
@@ -886,8 +857,8 @@ fn movement_bodies_reach_their_branches() {
             true,
         ),
     ];
-    let mut taken = [0u32; 16];
-    let mut missed = [0u32; 16];
+    let mut taken = [0u32; 6];
+    let mut missed = [0u32; 6];
     for &seed in &SEEDS {
         for ((row, t), m) in rows.iter().zip(taken.iter_mut()).zip(missed.iter_mut()) {
             let mut e = Engine::new_untyped_for_test();
@@ -896,9 +867,6 @@ fn movement_bodies_reach_their_branches() {
             words.extend_from_slice(row.2);
             if row.1 == 0x0093_3630 {
                 words[1] = e.mem.alloc(12);
-            }
-            if row.1 == 0x008a_62b0 {
-                words[1] = 0x3c88_8889;
             }
             e.call(row.1, &words);
             if count(&e, row.3) > 0 {
@@ -1144,4 +1112,59 @@ fn movement_slots_mover_and_modifiers_reach_their_branches() {
         fast_hit > 0 && fast_past > 0 && listed > 0 && none > 0,
         "00937760: fast {fast_hit}, past the table {fast_past}, listed {listed}, none {none}"
     );
+}
+
+/// The real bodies in the actor's and the process's slots (`REAL_BODIES`) are reached in place:
+/// `SetHeading` with `008d0360` in slot 0x100 sets the heading without asking the slot; the
+/// vectors with `009ee020` in slot 0x5f0 take the process's object without asking; `SetHeading`
+/// in states 4, 5, 9 and 10 with `008d8b80` in slot 0x4c8 reads the attack word.
+#[test]
+fn movement_real_slots_are_reached() {
+    let mut reached = [0u32; 3];
+    for &seed in &SEEDS {
+        let mut e = Engine::new_untyped_for_test();
+        let w = world(&mut e, seed);
+        let (avt, pvt) = (e.mem.u32(w.actor), e.mem.u32(w.process));
+        let has_process = e.mem.u32(w.actor + 0x68) != 0;
+        e.call(0x0093_1b60, &[w.actor, 0x4096_cbe4]);
+        if e.mem.u32(avt + 0x100) == 0x008d_0360
+            && count(&e, 0x8000 | 0x100) == 0
+            && count(&e, 0x0e) + count(&e, 0x0f) > 0
+        {
+            reached[0] += 1;
+        }
+        let state = e.mem.u32(w.actor + 0x1ac);
+        if has_process
+            && e.mem.u32(pvt + 0x4c8) == 0x008d_8b80
+            && e.mem.u32(avt + 0x214) == 0x008d_8800
+            && matches!(state, 4 | 5 | 9 | 10)
+            && e.mem.u32(w.process + 0x140) == 0
+            && count(&e, 0x0c) > 0
+            && count(&e, 0x8000 | 0x4c8) == 0
+        {
+            reached[1] += 1;
+        }
+        let mut e = Engine::new_untyped_for_test();
+        let w = world(&mut e, seed);
+        let pvt = e.mem.u32(w.process);
+        let out = e.mem.alloc(12);
+        e.call(0x0093_3630, &[w.actor, out]);
+        if e.mem.u32(w.actor + 0x68) != 0
+            && e.mem.u32(pvt + 0x5f0) == 0x009e_e020
+            && count(&e, 0x10) > 0
+            && count(&e, 0x8000 | 0x5f0) == 0
+        {
+            reached[2] += 1;
+        }
+    }
+    for (row, n) in [
+        "slot 0x100 in place",
+        "slot 0x4c8 in place",
+        "slot 0x5f0 in place",
+    ]
+    .iter()
+    .zip(reached)
+    {
+        assert!(n > 0, "{row}: no seed of {}", SEEDS.len());
+    }
 }

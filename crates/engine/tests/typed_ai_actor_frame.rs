@@ -205,7 +205,6 @@ fn stand_ins(e: &mut Engine) {
         log_words(e, 0x0f, a);
         ret(u32::from(e.mem.u32(ANSWERS + 4 * 0x0f) & a[1] != 0))
     });
-    e.register(0x0056_6950, logged::<0x10>);
     e.register(0x0066_ed60, |e, a| {
         log_words(e, 0x11, a);
         let result = e.mem.u32(ANSWERS + 4 * 0x31);
@@ -258,7 +257,6 @@ fn stand_ins(e: &mut Engine) {
     e.register(0x005a_e3d0, logged::<0x3a>);
     e.register(0x0093_34b0, logged::<0x3b>);
     // `PlayerCharacter::IsSleepingorResting`.
-    e.register(0x0094_df60, logged::<0x3c>);
 }
 
 /// The objects of a seed's world.
@@ -444,6 +442,9 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
     for tag in 1u32..0x3d {
         e.mem.set_u32(ANSWERS + 4 * tag, r.pick(&[0, 1]));
     }
+    // The actor's byte at +0x18d (`00566950`) from tag 0x10's answer.
+    let byte = e.mem.u32(ANSWERS + 4 * 0x10) as u8;
+    e.mem.set_u8(actor + 0x18d, byte);
     e.mem
         .set_u32(ANSWERS + 4 * 0x0a, r.pick(&[0x3f80_0000, 0x3f00_0000]));
     e.mem.set_u32(

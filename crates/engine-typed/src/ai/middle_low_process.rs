@@ -32,7 +32,7 @@ use super::base_process::{
     self, buffer_position, current_version, form_name, loading_record, low_half, record_words,
     runtime_cast, save_load_game, save_log_enabled, saving_record, use_save_game_blocks,
 };
-use super::{low_process, FAMILY};
+use super::{low_process, movement, FAMILY};
 use crate::native::{float_precision, to_float, Real};
 use crate::{ai_queries, crt, forms, interface, slot_target};
 use engine_core::ptr::Ptr;
@@ -821,16 +821,21 @@ pub(super) fn current_package(e: &mut Engine, process: u32) -> u32 {
     ai_queries::queries::process_slot_22c(e, process)
 }
 
-/// The process's slot 0x280 (the running procedure index).
+/// The process's slot 0x280 (the running procedure index): `BaseProcess`' body (`008d0450`) or
+/// `HighProcess`' and `MiddleHighProcess`' (`0091ec20`) as typed calls when it holds them.
 pub(super) fn procedure_index_running(e: &mut Engine, process: u32) -> u32 {
-    if slot_target(e, process, 0x280) == 0x008d_0450 {
-        typed_call!(
+    match slot_target(e, process, 0x280) {
+        0x008d_0450 => typed_call!(
             FAMILY,
             0x008d_0450,
             base_process::procedure_index_running(e, Ptr::new(process))
-        )
-    } else {
-        e.vcall(process, 0x280, &[]).u32()
+        ),
+        0x0091_ec20 => typed_call!(
+            FAMILY,
+            0x0091_ec20,
+            movement::procedure_index_running(e, Ptr::new(process))
+        ),
+        _ => e.vcall(process, 0x280, &[]).u32(),
     }
 }
 

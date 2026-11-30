@@ -35,7 +35,7 @@
 //! rounding (`x87_add`, `x87_mul`).
 
 use super::middle_low_process::{calendar_day, current_package, procedure};
-use super::FAMILY;
+use super::{movement, FAMILY};
 use crate::{dispatch, extra_data, forms, slot_target};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
@@ -558,7 +558,12 @@ pub fn actor_value_modified(e: &mut Engine, this: Ptr, index: u32) -> f32 {
     let combine = has(e, 0x800)
         || slot_360(e, actor)
         || has(e, 0x80)
-        || ((typed_call!(FAMILY, 0x0056_6950, movement::force_next_update(e, Ptr::new(actor))) != 0) && index == 0x10);
+        || ((typed_call!(
+            FAMILY,
+            0x0056_6950,
+            movement::force_next_update(e, Ptr::new(actor))
+        ) != 0)
+            && index == 0x10);
     if !combine {
         return base;
     }

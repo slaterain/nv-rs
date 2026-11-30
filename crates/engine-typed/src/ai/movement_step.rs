@@ -180,11 +180,7 @@ pub fn step(e: &mut Engine, this: Ptr, delta: f32, _unused: u32) {
             delta = quiet(f32::from_bits(step_bits));
         }
     }
-    typed_call!(
-        FAMILY,
-        0x0088_4990,
-        actor_frame::refresh_swimming(e, this)
-    );
+    typed_call!(FAMILY, 0x0088_4990, actor_frame::refresh_swimming(e, this));
     if actor != player {
         follow_path(e, actor, player, delta);
     }
@@ -212,8 +208,7 @@ pub fn step(e: &mut Engine, this: Ptr, delta: f32, _unused: u32) {
         let flag = e.call(0x0052_5420, &[]).u8();
         e.call(0x0081_0610, &args![turret, u32::from(flag)]);
     }
-    if e.mem.u8(actor.wrapping_add(DEAD_FLAG)) != 0 && e.mem.u32(actor.wrapping_add(PROCESS)) != 0
-    {
+    if e.mem.u8(actor.wrapping_add(DEAD_FLAG)) != 0 && e.mem.u32(actor.wrapping_add(PROCESS)) != 0 {
         let collision = typed_call!(
             dispatch::FAMILY,
             0x0043_fcd0,
@@ -339,7 +334,12 @@ fn level_of_detail(e: &mut Engine, actor: u32, player: u32, skeleton: u32, contr
             typed_call!(
                 pathing::FAMILY,
                 0x0043_9e90,
-                pathing::point::add(e, Ptr::new(player.wrapping_add(0x30)), Ptr::new(sum), eye_vector)
+                pathing::point::add(
+                    e,
+                    Ptr::new(player.wrapping_add(0x30)),
+                    Ptr::new(sum),
+                    eye_vector
+                )
             )
             .addr()
         };
@@ -448,9 +448,7 @@ fn dead_ragdoll(e: &mut Engine, actor: u32, collision: u32) {
         e.vcall(process, 0x28, &[]);
     } else {
         let animation = actor_frame::animation_of(e, actor);
-        if animation != 0
-            && e.call(0x0049_4710, &args![animation, 0xe0u32]).bool()
-        {
+        if animation != 0 && e.call(0x0049_4710, &args![animation, 0xe0u32]).bool() {
             e.call(
                 0x0049_55c0,
                 &args![animation, 0x14u32, 0xe0u32, u32::MAX, 0.0f32, u32::MAX],
@@ -519,15 +517,10 @@ fn resync_collision(e: &mut Engine, actor: u32, skeleton: u32, key: u32, second:
             let found = e.call(0x0065_3270, &args![ENTRY_TABLE_B, node]).u32();
             if found != 0 {
                 let heading = heading(e, actor);
-                let first = e
-                    .call(0x005b_9e80, &args![heading, 0.0f32, 0.0f32])
-                    .f32();
+                let first = e.call(0x005b_9e80, &args![heading, 0.0f32, 0.0f32]).f32();
                 let angle = e.call(0x005c_53d0, &args![heading, first]).f32();
                 e.with_stack(0x10, |e, out| {
-                    e.call(
-                        0x0055_32a0,
-                        &args![out, angle, first, 0.0f32, 0.0f32],
-                    );
+                    e.call(0x0055_32a0, &args![out, angle, first, 0.0f32, 0.0f32]);
                     typed_call!(FAMILY, 0x0088_7b40, set_proxy_byte(e, Ptr::new(found), 1));
                     typed_call!(
                         FAMILY,
@@ -615,7 +608,11 @@ pub fn bip_step(e: &mut Engine, this: Ptr, vector: u32) -> bool {
     e.call(0x00c8_21b0, &args![blend, vector, not_in_state]);
     let controller = typed_call!(FAMILY, 0x0093_06d0, mobile_object::char_controller(e, this));
     if controller != 0 {
-        typed_call!(FAMILY, 0x0088_6c80, set_flag_1000(e, Ptr::new(controller), 1));
+        typed_call!(
+            FAMILY,
+            0x0088_6c80,
+            set_flag_1000(e, Ptr::new(controller), 1)
+        );
     }
     // `00430830`: the angles (+0x24); the heading their third.
     let heading = e.mem.f32(actor.wrapping_add(0x2c));

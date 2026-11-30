@@ -830,7 +830,9 @@ pub fn mobile_object_move(
                     let rotated = e.call(0x004b_4500, &args![inverse, at(0x26c), input]).u32();
                     move_copy_vec(e, at(0x1f8), rotated);
                 }
-                if e.call(0x0093_05a0, &args![controller]).bool() || e.call(0x0093_05d0, &args![controller]).bool() {
+                if e.call(0x0093_05a0, &args![controller]).bool()
+                    || e.call(0x0093_05d0, &args![controller]).bool()
+                {
                     e.call(0x0062_9650, &args![controller.addr() + 0x410, 0u32]);
                     let setting = e.call(0x0040_3e20, &args![0x011e_0574u32]).u32();
                     let factor = e.call(0x0084_d030, &args![0x011f_6394u32]).f64();
@@ -853,7 +855,9 @@ pub fn mobile_object_move(
                     let is_player = u8::from(this.addr() == e.global::<u32>(0x011d_ea3c));
                     e.call(0x00c7_0b60, &args![controller, at(0x208), is_player]);
                 }
-                if e.call(0x0093_04b0, &args![controller.addr() + 0x410]).bool() {
+                if e.call(0x0093_04b0, &args![controller.addr() + 0x410])
+                    .bool()
+                {
                     typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, at(0x2a0)));
                     e.call(0x0081_2b00, &args![controller, at(0x2a0)]);
                     let radius = e.call(0x00c6_e280, &args![controller]).f32();

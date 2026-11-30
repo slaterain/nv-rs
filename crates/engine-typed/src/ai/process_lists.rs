@@ -26,7 +26,8 @@
 //! signalling NaN).
 
 use super::low_process::{delete_list, list_empty, new_list, process_level};
-use super::middle_low_process::{check_for_new_package, procedure};
+use super::middle_low_process::{check_for_new_package, procedure, procedure_index_running};
+use super::{mobile_object, movement, movement_step, FAMILY};
 use crate::{dispatch, extra_data, process};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
@@ -158,10 +159,11 @@ const SLOT_2B0: u32 = 0x2b0;
 const SLOT_2B4: u32 = 0x2b4;
 const SLOT_2B8: u32 = 0x2b8;
 const SLOT_MOVE: u32 = 0x348;
+/// The actors' movement step (`00886cb0`, slot 0x348 of `Character` and `Creature`).
+const MOVEMENT_STEP: u32 = 0x0088_6cb0;
 const SLOT_350: u32 = 0x350;
 const SLOT_434: u32 = 0x434;
 const SLOT_ACCEPTS: u32 = 0x70;
-const SLOT_280: u32 = 0x280;
 const SLOT_360: u32 = 0x360;
 const SLOT_5F8: u32 = 0x5f8;
 const SLOT_5FC: u32 = 0x5fc;
@@ -683,11 +685,17 @@ pub fn movement_pass(e: &mut Engine, _this: Ptr, time: f32, flag: u8, level: u32
                     time = stored(now - f64::from(last));
                 }
                 // `FLD`/`FSTP` of the time onto the stack (0096dc11): a signalling NaN quieted.
-                e.vcall(
-                    object,
-                    SLOT_MOVE,
-                    &args![x87_quiet_bits(time.to_bits()), flag],
-                );
+                // The actors' own step (`00886cb0`) as a typed call when the slot holds it.
+                let quiet = f32::from_bits(x87_quiet_bits(time.to_bits()));
+                if crate::slot_target(e, object, SLOT_MOVE) == MOVEMENT_STEP {
+                    typed_call!(
+                        FAMILY,
+                        0x0088_6cb0,
+                        movement_step::step(e, Ptr::new(object), quiet, u32::from(flag))
+                    );
+                } else {
+                    e.vcall(object, SLOT_MOVE, &args![quiet, flag]);
+                }
                 if level == 0 {
                     let process = process_of(e, object);
                     e.call(PROCESS_MOVE, &args![process, object]);
@@ -911,7 +919,7 @@ pub fn package_check_due(e: &mut Engine, this: Ptr) -> bool {
     if object != 0 {
         let goes_on = matches!(procedure(e, object), 5 | 6) && {
             let process = process_of(e, actor);
-            e.vcall(process, SLOT_280, &[]).u32() != 0
+            procedure_index_running(e, process) != 0
         };
         if !goes_on {
             return false;

@@ -3,7 +3,8 @@
 # direct Rust calls the translations already make to it (a ratchet: repo_hygiene.rs fails on a new one,
 # and asks to lower the number when one goes), and what overrides it. Sources: the plugins' literal
 # jumps at translated function entries, a lower bound (named constants and run-time addresses are
-# missed), nv-rs's own fixes preset (crates/host/src/fixes.rs), and the four fixes-preset guards the audit left.
+# missed), the two wraps reached only through vtable words (008d9300, 0095d3f0), nv-rs's own fixes
+# preset (crates/host/src/fixes.rs), and the four fixes-preset guards the audit left.
 00418b10	0	JIP
 0041af70	0	YUP,xNVSE
 0043c3b0	0	JG,nv-rs direct file access
@@ -94,10 +95,12 @@
 008b39f0	0	ITR
 008bca90	0	JIP
 008d4e80	0	ITR
+008d9300	0	JIP (H01, its muzzle flash hook: a wrap reached through HighProcess' vtable word 01087f1c)
 00903180	0	kNVSE
 00932a00	1	nv-rs half-loaded actor's level change
 00932b70	1	nv-rs half-loaded actor's level change
 009334b0	4	nv-rs the player keeps the high process
+0095d3f0	0	xNVSE (the player's reload: a wrap reached through PlayerCharacter's vtable word 0108ae28)
 0095f6c0	1	nv-rs dragged bodies by time
 00960520	3	nv-rs dragged bodies by time
 009613c0	1	nv-rs dragged bodies by time

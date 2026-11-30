@@ -5,8 +5,9 @@
 //! controller's word and its two process vectors; the combat target map's attacker array;
 //! `NiPointer`'s assignment; the one-load getters of the processes and the actors; the processes'
 //! running procedure index and sit/sleep state with their known slot bodies answered in place; the
-//! mover's pathing tests; `Actor::GetHeading`; a creature's actor values; and the modifier list's
-//! lookup and value.
+//! mover's pathing tests; `Actor::GetHeading`; a creature's actor values; the modifier list's
+//! lookup and value; `PlayerCharacter::IsSleepingorResting`, `MiddleHighProcess::GetForceNextUpdate`
+//! and `Actor::IsInFaction`.
 //!
 //! Their callees that other families type are made as typed calls (the forms family's points
 //! difference and sum and creature flag, the extra data family's sound handle, the dispatch
@@ -301,7 +302,10 @@ pub fn actor_move(e: &mut Engine, this: Ptr, delta: f32, movement: u32, flags: u
         let world = e.call(0x0057_5d70, &args![this]).u32();
         hurt = e.call(0x0058_6320, &args![world]).bool();
     }
-    if hurt && (e.vcall(actor, 0x360, &[]).bool() || typed_call!(FAMILY, 0x0056_6950, force_next_update(e, this)) == 0) {
+    if hurt
+        && (e.vcall(actor, 0x360, &[]).bool()
+            || typed_call!(FAMILY, 0x0056_6950, force_next_update(e, this)) == 0)
+    {
         e.vcall(actor, 0x338, &args![damage, 0.0f32, 0u32]);
     }
     if e.vcall(actor, 0x360, &[]).bool() {
@@ -812,4 +816,13 @@ pub fn is_in_faction(e: &mut Engine, this: Ptr, faction: u32) -> bool {
         return true;
     }
     e.call(0x0043_7010, &args![changes, faction]).bool()
+}
+
+/// Whether the player sleeps or rests ([`is_sleeping_or_resting`] as a typed call).
+pub(super) fn sleeping(e: &mut Engine, player: u32) -> bool {
+    typed_call!(
+        FAMILY,
+        0x0094_df60,
+        is_sleeping_or_resting(e, Ptr::new(player))
+    )
 }

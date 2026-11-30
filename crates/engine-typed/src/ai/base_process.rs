@@ -15,7 +15,7 @@
 //! name) is [`empty_name`] on the classes that keep the default.
 
 use super::FAMILY;
-use super::{actor_package, low_process, middle_low_process};
+use super::{actor_package, low_process, middle_low_process, movement};
 use crate::{ai_queries, dispatch, forms, multibound, slot_target};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
@@ -940,10 +940,14 @@ pub fn finish_init_load_game(
     if ai_queries::queries::process_slot_22c(e, process) != 0 {
         return;
     }
-    let running = if slot_target(e, process, 0x280) == 0x008d_0450 {
-        typed_call!(FAMILY, 0x008d_0450, procedure_index_running(e, this))
-    } else {
-        e.vcall(process, 0x280, &[]).u32()
+    let running = match slot_target(e, process, 0x280) {
+        0x008d_0450 => typed_call!(FAMILY, 0x008d_0450, procedure_index_running(e, this)),
+        0x0091_ec20 => typed_call!(
+            FAMILY,
+            0x0091_ec20,
+            movement::procedure_index_running(e, this)
+        ),
+        _ => e.vcall(process, 0x280, &[]).u32(),
     };
     if running != u32::MAX {
         return;

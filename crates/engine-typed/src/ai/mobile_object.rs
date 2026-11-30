@@ -383,7 +383,12 @@ pub fn move_by(e: &mut Engine, this: Ptr, delta: f32, input: u32, flags: u32) ->
             let turned = typed_call!(
                 dispatch::FAMILY,
                 0x004b_4500,
-                dispatch::math::rotate(e, Ptr::new(inverse), Ptr::new(at(0xc4)), Ptr::new(at(0x94)))
+                dispatch::math::rotate(
+                    e,
+                    Ptr::new(inverse),
+                    Ptr::new(at(0xc4)),
+                    Ptr::new(at(0x94))
+                )
             );
             add_to(e, input, turned.addr());
         }
@@ -424,7 +429,9 @@ pub fn move_by(e: &mut Engine, this: Ptr, delta: f32, input: u32, flags: u32) ->
                 set_controller_flags(e, controller, 0x0800_0000, immobile);
             }
             if controller != 0 && !actor_frame::in_state(e, object, true) {
-                controller_step(e, object, controller, delta, input, flags, actor, immobile, can_move, &at);
+                controller_step(
+                    e, object, controller, delta, input, flags, actor, immobile, can_move, &at,
+                );
             } else {
                 // `006815c0` at -0x2d8: the matrix is made in place.
                 if slot_224(e, object) {
@@ -498,7 +505,12 @@ fn warp_to_navmesh(
     let turned = typed_call!(
         dispatch::FAMILY,
         0x004b_4500,
-        dispatch::math::rotate(e, Ptr::new(at(0x158)), Ptr::new(at(0x164)), Ptr::new(at(0x134)))
+        dispatch::math::rotate(
+            e,
+            Ptr::new(at(0x158)),
+            Ptr::new(at(0x164)),
+            Ptr::new(at(0x134))
+        )
     );
     copy3(e, at(0x134), turned.addr());
     add_to(e, at(0x128), at(0x134));
