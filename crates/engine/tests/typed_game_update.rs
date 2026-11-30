@@ -3014,9 +3014,9 @@ const PW_OTHER: &[u32] = &[
 ];
 
 /// What a stand-in answers: nothing (Z), a flag (B), a rare flag (R, one case in eight), a small
-/// integer or the universal object (I), a count 0 to 3 (C), any word (W), the universal object (P),
-/// it or 0 (N), a float (F, in `ST0` and as the word), its first or second word (T, O: a maths
-/// function's `this` or its out point).
+/// integer or the universal object (I), a count 0 to 3 (C), a state 0 to 5 (S), any word (W), the
+/// universal object (P), it or 0 (N), a float (F, in `ST0` and as the word), its first or second
+/// word (T, O: a maths function's `this` or its out point).
 #[derive(Clone, Copy)]
 enum K {
     Z,
@@ -3024,6 +3024,7 @@ enum K {
     R,
     I,
     C,
+    S,
     W,
     P,
     N,
@@ -3073,6 +3074,7 @@ fn pw_answer(e: &mut Engine, a: &[u32], tag: u32, k: K) -> Ret {
         K::R => u32::from(r & 7 == 0),
         K::I => PW_INTS[r as usize % PW_INTS.len()],
         K::C => r % 4,
+        K::S => r % 6,
         K::W => r,
         K::P => UNI,
         K::N => {
@@ -3126,6 +3128,9 @@ fn player_world(e: &mut Engine, seed: u32) -> u32 {
     }
     e.map(PW, PW_SIZE);
     e.mem.set_u32(PW_SEED, seed);
+    // A node's word +0x18 (`009611e0`, done in place by the auto aim): the real read, over the
+    // scripts' world's stand-in.
+    e.register(0x0096_11e0, |e, a| ret(e.mem.u32(a[0] + 0x18)));
     let r = |n: u32| mix(seed.wrapping_mul(0x0100_0193) ^ n);
     let pick = |n: u32| PW_FLOATS[r(n) as usize % PW_FLOATS.len()];
     for k in 1..0x800u32 {
@@ -3136,7 +3141,7 @@ fn player_world(e: &mut Engine, seed: u32) -> u32 {
     pw_slots!(
         e, 8 I, 0xc I, 0x14 Z, 0x18 Z, 0xb4 Z, 0xd4 Z, 0x100 B, 0x104 Z, 0x114 Z, 0x124 Z,
         0x148 N, 0x14c N, 0x180 I, 0x1d0 N, 0x1dc P, 0x1e0 Z, 0x1e4 I, 0x1f4 P, 0x20c I,
-        0x214 I, 0x224 B, 0x228 B, 0x22c R, 0x230 B, 0x234 B, 0x254 Z, 0x27c I, 0x2a0 Z,
+         0x214 S, 0x224 B, 0x228 B, 0x22c R, 0x230 B, 0x234 B, 0x254 Z, 0x27c I, 0x2a0 Z,
         0x2a8 Z, 0x2b0 B, 0x2b4 F, 0x2b8 B, 0x2bc F, 0x2c8 Z, 0x2e8 B, 0x310 Z, 0x340 Z,
         0x358 B, 0x3e4 I, 0x3f8 B, 0x40c I, 0x41c Z, 0x434 Z, 0x444 F, 0x448 B, 0x454 B,
         0x464 Z, 0x474 B, 0x47c Z, 0x4a4 Z, 0x4bc I, 0x4c8 I, 0x500 Z, 0x610 I, 0x618 I,
@@ -3501,7 +3506,7 @@ fn game_update_player_update_reaches_its_parts() {
         ("the hello timer's end", 0x0045_7fe0 ^ 0x00fd_f060),
     ];
     let mut taken = [0u32; 14];
-    for &seed in PW_SEEDS {
+    for seed in 1..=512u32 {
         for delta in [0x3d88_8889u32, 0xbf80_0000] {
             let mut e = Engine::new_untyped_for_test();
             let p = player_world(&mut e, seed);

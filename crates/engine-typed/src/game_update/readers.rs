@@ -12,7 +12,6 @@
 //! `011f35cc`) is read in place; the actor mover's flags (`008846e0`) and a node's child
 //! (`0045bc00`) are the AI and multibound families' typed calls. `GetTickCount` is the import.
 
-use super::FAMILY;
 use crate::{ai, multibound};
 use engine_core::ptr::Ptr;
 use engine_core::x87::x87_quiet_bits;
@@ -196,14 +195,11 @@ pub fn set_animation_speed(e: &mut Engine, animation: u32, speed: f32) {
 }
 
 // Typed from 004b71d0
-/// Whether the platform's buttons are swapped: with the swap enabled (`011d8a84`), its word read
-/// (`004b7210`), then whether its setting (`011d8c4c`) is off ([`setting_off`]).
+/// Whether the platform's buttons are swapped: with the swap enabled (`011d8a84`), whether its
+/// setting (`011d8c4c`) is off (its byte +4 is 0, `004b9930`, in place). The exe also reads the
+/// swap's word (`004b7210`) and drops it: not read.
 pub fn platform_swap(e: &mut Engine) -> bool {
-    if e.mem.u8(PLATFORM_SWAP_ENABLED) == 0 {
-        return false;
-    }
-    typed_call!(FAMILY, 0x004b_7210, platform_swap_word(e));
-    typed_call!(FAMILY, 0x004b_9930, setting_off(e, PLATFORM_SWAP_SETTING))
+    e.mem.u8(PLATFORM_SWAP_ENABLED) != 0 && e.mem.u8(PLATFORM_SWAP_SETTING.wrapping_add(4)) == 0
 }
 
 // Typed from 004b7210
