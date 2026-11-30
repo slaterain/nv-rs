@@ -12778,24 +12778,114 @@ pub(crate) mod tests {
             assert_eq!(*w > 0, draws[k] > 0, "words sent by kind {k}: {words:?}");
         }
         assert_eq!(named, [0, 0], "no target or copy inside a half");
-        // Outside any section: a draw and a draw from memory, counted apart; not inside one.
+        // Outside any section: a draw and a draw from memory (last: it leaves stream 0 empty),
+        // counted apart; a section's draw between them not counted.
         let before = super::native::outside_for_tests();
         assert_eq!(nat.e.vcall(nat.dev, 4 * 81, &[4, 0, 1]).u32(), D3D_OK);
+        let s = Section::open_as(&mut nat.e, Pass::ImageSpace);
+        assert_eq!(nat.e.vcall(nat.dev, 4 * 81, &[4, 0, 1]).u32(), D3D_OK);
+        s.end(&mut nat.e);
         let vertices = nat.e.mem.alloc(0x60);
         nat.e.vcall(nat.dev, 4 * 83, &[4, 1, vertices, 0x20]);
         let after = super::native::outside_for_tests();
         assert_eq!(
             [after[0] - before[0], after[1] - before[1]],
             [1, 1],
-            "[indexed and plain, from memory]"
+            "[indexed and plain, from memory]: the section's draw not counted"
         );
-        let s = Section::open_as(&mut nat.e, Pass::ImageSpace);
-        assert_eq!(nat.e.vcall(nat.dev, 4 * 81, &[4, 0, 1]).u32(), D3D_OK);
-        s.end(&mut nat.e);
+    }
+
+    /// REVIEW-1286 low 1: the decals' occlusion query begins and ends in the main loop's decal
+    /// update, outside every pass, around their scene (`00b6c0d0`), which is an extra scene's
+    /// section of its own: the query's `Issue`s stay commands on both sides of the section's one
+    /// chunk of packets (the render side counts that chunk's draws: `d3d9-wgpu`'s
+    /// `an_occlusion_query_issued_outside_a_section_counts_its_packets_draws`), the answers and the
+    /// models as without sections. The log names the scene's caller once.
+    #[test]
+    fn an_occlusion_query_around_a_scene_section_is_commands_around_its_packets() {
+        use engine_core::native_draw::Pass;
+        let mut old = native_world_with_targets();
+        let mut nat = native_world_with_targets();
+        let query = nat.queries[0];
+        native_drain(&old.log);
+        native_drain(&nat.log);
+        // TEST DATA, not a capture: the decal's scene, two draws.
+        let draw = NativeOp::Call(81, vec![4, 0, 1], vec![]);
         assert_eq!(
-            super::native::outside_for_tests(),
-            after,
-            "a section's draw"
+            native_both(&mut old, &mut nat, &NativeOp::Issue(query, 2), "begin"),
+            D3D_OK
+        );
+        // The scene's caller as the decal update calls it (`004a04c0` -> `00b6c0d0`).
+        nat.e.call_stack.extend([0x004a_0030, 0x004a_04c0, 0x00b6_c0d0]);
+        let s = Section::open_as(&mut nat.e, Pass::Scene);
+        for _ in 0..2 {
+            assert_eq!(native_both(&mut old, &mut nat, &draw, "scene"), D3D_OK);
+        }
+        s.end(&mut nat.e);
+        nat.e.call_stack.clear();
+        assert_eq!(
+            native_both(&mut old, &mut nat, &NativeOp::Issue(query, 1), "end"),
+            D3D_OK
+        );
+        let seen: Vec<String> = native_seen(&nat.log)
+            .into_iter()
+            .filter(|c| c.starts_with("Query") || c.starts_with("Packets"))
+            .map(|c| {
+                if c.starts_with("Packets") {
+                    let draws = c.matches("draw").count();
+                    format!("Packets with {draws} draws")
+                } else {
+                    c
+                }
+            })
+            .collect();
+        assert_eq!(
+            seen,
+            ["QueryIssue", "Packets with 2 draws", "QueryIssue"],
+            "commands around the section's one chunk"
+        );
+        assert!(
+            native_model(&mut old.e, old.dev) == native_model(&mut nat.e, nat.dev),
+            "the models differ"
+        );
+        let named =
+            super::native::named_passes_for_tests(device_ref!(nat.e)).expect("a section made");
+        assert_eq!(named, [(Pass::Scene, [0x00b6_c0d0, 0x004a_04c0])]);
+    }
+
+    /// REVIEW-1286 low 1: the log names each caller of an extra scene's, the image space's or a 3D
+    /// menu's section once (the pass's function and its caller, from the guest call stack), not
+    /// the halves' or the other passes' sections, and not the same caller twice.
+    #[test]
+    fn each_caller_of_a_scene_an_effect_or_a_menu_is_named_once() {
+        use engine_core::native_draw::Pass;
+        let mut w = native_world_with_targets();
+        let open = |w: &mut BulkWorld, pass: Pass, stack: &[u32]| {
+            w.e.call_stack.clear();
+            w.e.call_stack.extend_from_slice(stack);
+            let s = Section::open_as(&mut w.e, pass);
+            s.end(&mut w.e);
+            w.e.call_stack.clear();
+        };
+        // TEST DATA, not a capture: callers as the exe's (the Pip-Boy's menu, the chain, the HUD).
+        let pipboy = [0x0087_0bd0, 0x0087_5110, 0x00b6_c0d0];
+        open(&mut w, Pass::Scene, &pipboy);
+        open(&mut w, Pass::Scene, &pipboy);
+        open(&mut w, Pass::ImageSpace, &[0x0087_5fd0, 0x00b5_5ac0]);
+        open(&mut w, Pass::Menu, &[0x0070_9b40, 0x0077_f0d0]);
+        open(&mut w, Pass::Scene, &[0x0077_f0d0, 0x00b6_c0d0]);
+        open(&mut w, Pass::Half, &[0x0087_0bd0, 0x00b6_ba20]);
+        open(&mut w, Pass::Water, &[0x0087_0bd0, 0x004e_1bc0]);
+        open(&mut w, Pass::Menu, &[0x0070_9b40, 0x0077_f0d0]);
+        let named = super::native::named_passes_for_tests(device_ref!(w.e)).expect("a section made");
+        assert_eq!(
+            named,
+            [
+                (Pass::Scene, [0x00b6_c0d0, 0x0087_5110]),
+                (Pass::ImageSpace, [0x00b5_5ac0, 0x0087_5fd0]),
+                (Pass::Menu, [0x0077_f0d0, 0x0070_9b40]),
+                (Pass::Scene, [0x00b6_c0d0, 0x0077_f0d0]),
+            ]
         );
     }
 

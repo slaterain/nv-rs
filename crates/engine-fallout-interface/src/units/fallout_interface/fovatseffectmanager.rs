@@ -240,7 +240,6 @@ fn draw_target_in(
     finish: u8,
 ) {
     let base = this.addr();
-    let target = e.mem.u32(base + 4);
     let renderer = e.call(RENDERER_0043C4B0, &args![]).u32();
     // The frame below `EBP`: the saved color at `EBP - 0x3c`, the zero color at
     // `EBP - 0x4c`, the entry point's value at `EBP - 0x28`.

@@ -9200,8 +9200,28 @@ mod tests_second {
         let (mut r, this) = scene_rig();
         r.set(MEMBER_8C_B, &[0x6200]);
         r.set(GET_MT_SYSTEM, &[0x1234]);
+        // REVIEW-1286 nit 1: every scene the first person draws. The rendered menu (the Pip-Boy's
+        // own, not open as the Pip-Boy menu, so the 1st-person block runs too), a flagged entry
+        // of the 1st-person block's list, and the overlay node (its holder's flag clear).
+        let menu = r.object(0x40);
+        r.set(GET_CURRENT_RENDERED_MENU, &[menu]);
+        r.set(GET_PIPBOY, &[menu]);
+        r.set(IS_IN_RENDERED_MENU, &[1]);
+        r.set(IS_IN_PIPBOY_MENU, &[0]);
+        r.set(GET_MENU_SCREEN, &[0x7100]);
+        r.set(0x00aa_13e0, &[0x2800]);
+        r.set(0x00b6_60d0, &[0x2900]);
+        let block = r.object(0x40);
+        r.set(MEMBER_8C, &[block]);
+        let entry = r.object_with_slots(&[(0xc0, 1), (0x98, 0x7c00)]);
+        let list = r.object(0x40);
+        r.set(0x0043_c490, &[list]);
+        r.set(0x006815c0, &[list]);
+        r.e.mem.set_u32(list, entry);
+        r.set(0x0072_6070, &[0]);
+        r.set(0x0043_b230, &[0xb000]);
         let seen = Rc::new(RefCell::new(Vec::new()));
-        for addr in [0x0071_48c0u32, 0x00b9_8380, 0x00b6_c0d0] {
+        for addr in [0x0071_48c0u32, 0x00b9_8380, 0x00b6_c0d0, 0x0064_26a0] {
             let seen = seen.clone();
             r.e.register_double(addr, move |_, _| {
                 seen.borrow_mut().push((addr, pass_now()));
@@ -9209,14 +9229,23 @@ mod tests_second {
             });
         }
         assert_eq!(pass_now(), None);
-        r.run(0x0087_5110, &args![this, 0x1000u32, 0u32, 0u32, 0x40u32]);
+        r.run(
+            0x0087_5110,
+            &args![this, 0x1000u32, 0x6500u32, 0x9999u32, 0x40u32],
+        );
         let first = Some(Pass::FirstPerson);
+        // The depth-only clear, the rendered menu's scene, the 1st-person block's stage and its
+        // node's scene, the list's scene, the overlay's scene, the sun's query (`006426a0`).
         assert_eq!(
             *seen.borrow(),
             vec![
                 (0x0071_48c0, first),
+                (0x00b6_c0d0, first),
                 (0x00b9_8380, first),
-                (0x00b6_c0d0, first)
+                (0x00b6_c0d0, first),
+                (0x00b6_c0d0, first),
+                (0x00b6_c0d0, first),
+                (0x0064_26a0, first)
             ]
         );
         assert_eq!(pass_now(), None, "the pass ended with the call");

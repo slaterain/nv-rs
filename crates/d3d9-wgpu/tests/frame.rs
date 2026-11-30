@@ -1764,6 +1764,65 @@ fn occlusion_queries_count_the_samples_their_draws_pass() {
     }
 }
 
+/// REVIEW-1286 low 1: the decals' occlusion query (`IssueDecalOcclusionQuery`, from the decal
+/// update in the main loop, outside every pass) begins and ends around their scene, which is an
+/// extra scene's section of its own since PR 2.2: the query's `Issue`s stay commands and the
+/// scene's draws reach the renderer between them as packets. Its count spans those chunks and
+/// counts their draws as it counts the same draws sent as commands: a triangle in front of the
+/// cleared depth (every sample) and one behind it (none).
+#[test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "Metal: multisampled occlusion counts and queries differ on the CI runner's device (Linux and macOS track, the window and drawing step)"
+)]
+fn an_occlusion_query_issued_outside_a_section_counts_its_packets_draws() {
+    const QUERY: u32 = 0x2000;
+    for samples in [1u32, 4] {
+        // (the count, the chunks of packets between the query's begin and end), commands first.
+        let mut counts = Vec::new();
+        for native in [false, true] {
+            let env: &[(&str, &str)] = if native {
+                &[("NV_WGPU_FRAME_NATIVE", "1")]
+            } else {
+                &[]
+            };
+            let Some(mut g) = Gpu::make(4, samples, None, env) else {
+                return;
+            };
+            // As a section holds them: the draws handed over as one chunk when the section ends.
+            g.b.each_draw = false;
+            g.run(Cmd::CreateQuery {
+                device: DEVICE,
+                query: QUERY,
+                kind: 9,
+            });
+            g.colour([1.0, 0.0, 0.0, 1.0]);
+            g.clear(3, 0, 1.0);
+            // The begin as the decal update makes it, outside the section: a command.
+            g.b.flush();
+            g.b.inner.execute(Cmd::QueryIssue {
+                query: QUERY,
+                flags: 2,
+            });
+            let before = g.b.chunks;
+            g.cover(0.25);
+            g.cover(0.75);
+            // The section's end: its packets, then the end of the query, a command again.
+            g.b.flush();
+            let chunks = g.b.chunks - before;
+            g.b.inner.execute(Cmd::QueryIssue {
+                query: QUERY,
+                flags: 1,
+            });
+            counts.push((g.wait(QUERY, 1), chunks));
+        }
+        let all = 16 * samples;
+        assert_eq!(counts[0], (all, 0), "{samples}: commands");
+        assert_eq!(counts[1].0, all, "{samples}: packets between commands");
+        assert!(counts[1].1 >= 1, "{samples}: the draws went as packets");
+    }
+}
+
 /// `GetData` never waits: `S_FALSE` while the count is not there. Without `D3DGETDATA_FLUSH`
 /// nothing sends the batch that counted, so the answer stays `S_FALSE` (the real Direct3D 9 here
 /// answered so 20,000 times in a row); with the flag, or after a `Present` sent the batch, the

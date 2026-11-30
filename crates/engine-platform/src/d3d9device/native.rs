@@ -89,6 +89,10 @@ const NAMED: u8 = 3;
 /// Sections between two lines of `NV_NATIVE_DRAW_CHECK`'s totals.
 const CHECK_REPORT_EVERY: u64 = 512;
 
+/// Distinct callers of the extra scenes', the image space's and the 3D menus' sections the log
+/// names for the run ([`Section::named_passes`]).
+const NAMED_PASSES: usize = 64;
+
 thread_local! {
     /// Draws made on this thread outside any section since the last report, once a section has
     /// opened in the process ([`outside_draw`]): `DrawPrimitive` and `DrawIndexedPrimitive`, and
@@ -109,6 +113,13 @@ pub(crate) fn outside_draw(from_memory: bool) {
             o.set(c);
         });
     }
+}
+
+/// Tests: the callers of the extra scenes', the image space's and the 3D menus' sections the log
+/// named ([`Section::named_passes`]), if a section was made.
+#[cfg(test)]
+pub(super) fn named_passes_for_tests(state: &DeviceState) -> Option<Vec<(Pass, [u32; 2])>> {
+    Some(state.device_objects.native.as_deref()?.named_passes.clone())
 }
 
 /// Tests: this thread's draws outside any section since the last report ([`outside_draw`]).
@@ -156,6 +167,11 @@ pub(crate) struct Section {
     /// Targets set and copies made inside world-draw halves whose callers the log has named (the
     /// first [`NAMED`] of each for the run; REVIEW-1282 low 1).
     named: [u8; 2],
+    /// The callers of the extra scenes', the image space's and the 3D menus' sections the log has
+    /// named, each once: the kind and the two innermost guest functions called by address (the
+    /// pass's own and its caller), at most [`NAMED_PASSES`] for the run (REVIEW-1286 low 1: which
+    /// scenes, effects and menus drew in a run).
+    named_passes: Vec<(Pass, [u32; 2])>,
     /// This thread's count of calls made through the layer's functions at the device entry at the
     /// last report (the log).
     entry_seen: u64,
@@ -233,6 +249,7 @@ impl Section {
             words: [0; Pass::KINDS],
             at_open: [0; 2],
             named: [0; 2],
+            named_passes: Vec::new(),
             entry_seen: 0,
             direct: 0,
             check: None,
@@ -266,6 +283,7 @@ impl Section {
             words: _,
             at_open: _,
             named: _,
+            named_passes: _,
             // The check's own: the copy and its counts.
             check: _,
             checked: _,
@@ -339,6 +357,12 @@ fn open(e: &mut Engine, pass: Pass) -> bool {
     if recording() || !crate::d3d9real::wgpu_draws() {
         return false;
     }
+    // The kinds whose sites many callers reach: the pass's function and its caller, for the log.
+    let caller = matches!(pass, Pass::Scene | Pass::ImageSpace | Pass::Menu).then(|| {
+        let mut top = e.call_stack.iter().rev().copied();
+        [top.next().unwrap_or(0), top.next().unwrap_or(0)]
+    });
+    let mut name = false;
     let _device = engine_core::real_threads::device_guard(e);
     let held = crate::device_held(e);
     let state = crate::device_raw(&mut e.device, held);
@@ -370,6 +394,12 @@ fn open(e: &mut Engine, pass: Pass) -> bool {
     n.reload = 2;
     n.pass = pass;
     n.passes[pass.index()] += 1;
+    if let Some(key) = caller {
+        if n.named_passes.len() < NAMED_PASSES && !n.named_passes.contains(&(pass, key)) {
+            n.named_passes.push((pass, key));
+            name = true;
+        }
+    }
     n.sections += 1;
     if n.sections % REPORT_EVERY == 0 {
         report(n);
@@ -382,7 +412,36 @@ fn open(e: &mut Engine, pass: Pass) -> bool {
         );
     }
     state.device_objects.native_open = true;
+    if name {
+        name_pass(e, pass);
+    }
     true
+}
+
+/// The log's line naming who opened a section of `pass` (an extra scene, the image space, a 3D
+/// menu) the first time that caller does: the guest functions called by address on this thread,
+/// innermost first (the pass's own function, then its caller; functions the typed code calls
+/// directly are not on that stack). REVIEW-1286 low 1.
+#[cold]
+#[inline(never)]
+fn name_pass(e: &Engine, pass: Pass) {
+    let chain: Vec<String> = e
+        .call_stack
+        .iter()
+        .rev()
+        .take(10)
+        .map(|a| format!("{a:08x}"))
+        .collect();
+    eprintln!(
+        "NV_NATIVE_DRAW: a section of {} opened, called from {}",
+        match pass {
+            Pass::Scene => "an extra scene",
+            Pass::ImageSpace => "the image space",
+            Pass::Menu => "a 3D menu",
+            _ => "another pass",
+        },
+        chain.join(" < ")
+    );
 }
 
 /// Whether `NV_D3D9_RECORD` records the stream: its tools (draw counts, digests, compares) read
