@@ -154,7 +154,7 @@ const DOUBLES: &[(u32, &[u32])] = &[
 /// (so the rest of that world stays as it was) but they run as themselves.
 const TYPED_NOW: &[u32] = &[0x0091_2340];
 
-/// The family's functions the first part's world doubles in the reach tests only (`REACHING`): a
+/// The family's functions the second part's world doubles in the reach tests only (`REACHING`): a
 /// Diff may not double a member, so there they run as themselves (`0094df60` reads the player's
 /// sleep time at +0x654).
 const REACH_ONLY: &[u32] = &[0x0094_df60];
@@ -841,9 +841,7 @@ impl World {
                 let answer = w.pick(answers);
                 e.mem.set_u32(block + 4 + 4 * i, answer);
             }
-            if TYPED_NOW.contains(addr)
-                || (REACH_ONLY.contains(addr) && !REACHING.with(std::cell::Cell::get))
-            {
+            if TYPED_NOW.contains(addr) {
                 continue;
             }
             e.register_double(*addr, move |e, a| {
@@ -1074,7 +1072,10 @@ impl World {
                 e.mem.set_u32(block + 4 + 4 * i, answer);
             }
             // A callee done in place runs as itself on the translation's side.
-            if IN_PLACE.contains(addr) || TYPED_NOW_2.contains(addr) {
+            if IN_PLACE.contains(addr)
+                || TYPED_NOW_2.contains(addr)
+                || (REACH_ONLY.contains(addr) && !REACHING.with(std::cell::Cell::get))
+            {
                 continue;
             }
             let empties = *addr == LIST_REMOVE_ITEM;
