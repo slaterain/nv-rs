@@ -5059,7 +5059,7 @@ pub fn fn_00561690(e: &mut Engine, this: Ptr, velocity: Ptr) {
 /// and sets the velocity through the motion's virtual at +0x40.
 pub fn hkp_rigid_body_set_linear_velocity(e: &mut Engine, this: Ptr, velocity: Ptr) {
     let epsilon: f32 = e.global(VELOCITY_EPSILON);
-    let current = e.call(0x0056_0dc0, &args![this]).ptr();
+    let current: Ptr = e.call(0x0056_0dc0, &args![this]).ptr();
     if e.call(0x0056_1730, &args![velocity, current, epsilon]).u32() == 0 {
         e.call(ENTITY_ACTIVATE, &args![this]);
         let motion = e.call(BODY_VECTOR_PART, &args![this]).u32();
@@ -5111,7 +5111,7 @@ pub fn fn_005617c0(e: &mut Engine, this: Ptr, velocity: Ptr) {
 /// +0x44.
 pub fn hkp_rigid_body_set_angular_velocity(e: &mut Engine, this: Ptr, velocity: Ptr) {
     let epsilon: f32 = e.global(VELOCITY_EPSILON);
-    let current = e.call(0x0056_0e50, &args![this]).ptr();
+    let current: Ptr = e.call(0x0056_0e50, &args![this]).ptr();
     if e.call(0x0056_1730, &args![velocity, current, epsilon]).u32() == 0 {
         e.call(ENTITY_ACTIVATE, &args![this]);
         let motion = e.call(BODY_VECTOR_PART, &args![this]).u32();

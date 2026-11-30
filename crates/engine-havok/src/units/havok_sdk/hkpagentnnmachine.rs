@@ -40,6 +40,8 @@ fn aligned_frame_at(raw: u32, below: u32) -> u32 {
 }
 
 /// Size of an agent entry and of a sector (four entries).
+/// `hkAgentMachine_processTransformedShapes` (`00cfe1d0`, cdecl, five words).
+const PROCESS_TRANSFORMED_SHAPES: u32 = 0x00cf_e1d0;
 const ENTRY_SIZE: u32 = 0x80;
 const SECTOR_SIZE: u32 = 0x200;
 /// `hkMemoryRouter` lookup (`00c85750`, no arguments); its field `+0x10` is the allocator.
@@ -727,24 +729,20 @@ fn process_entry(
                 return;
             }
             10 | 12 | 14 => {
-                first = hk_agent_machine_process_transformed_shapes(
-                    e,
-                    Ptr::new(first),
-                    Ptr::new(base + 0x180),
-                    Ptr::new(base + 0x200),
-                    4,
-                    Ptr::new(base - 9),
-                )
-                .addr();
-                second = hk_agent_machine_process_transformed_shapes(
-                    e,
-                    Ptr::new(second),
-                    Ptr::new(base + 0x1c0),
-                    Ptr::new(base + 0x4c0),
-                    4,
-                    Ptr::new(base - 9),
-                )
-                .addr();
+                // By address (`00cfe1d0`), as the typed `ProcessAgent` calls it.
+                let changed = base - 9;
+                first = e
+                    .call(
+                        PROCESS_TRANSFORMED_SHAPES,
+                        &args![first, base + 0x180, base + 0x200, 4u32, changed],
+                    )
+                    .u32();
+                second = e
+                    .call(
+                        PROCESS_TRANSFORMED_SHAPES,
+                        &args![second, base + 0x1c0, base + 0x4c0, 4u32, changed],
+                    )
+                    .u32();
                 kind &= 0xf7;
                 if kind.wrapping_sub(2) > 0xc {
                     return;
@@ -799,7 +797,7 @@ fn sweep_entry(
     if update {
         copy_float(e, ctx + 0x54, entry + 0x18);
         let dot = entry_dot(e, entry + 0x20, base + 0x70);
-        let remaining = (f64::from(e.mem.f32(entry + 0x2c)) - f64::from(dot)) as f32;
+        let remaining = f32::from_bits(x87_store32(x87_sub(x87_m32(e.mem.u32(entry + 0x2c)), f64::from(dot))));
         if e.mem.f32(ctx + 8) <= remaining {
             e.mem.set_f32(entry + 0x2c, remaining);
             if e.mem.u8(entry + 2) != 0 {

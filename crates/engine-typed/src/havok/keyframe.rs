@@ -10,12 +10,13 @@
 //! `bhkRigidBodyT`'s); the empty lock calls the PC build kept around the Havok accesses (`00a29680`,
 //! a bare `RET`) are left out.
 //!
-//! Floats as the translation computes them: the SSE lanes in `f32` in the exe's order, the x87
-//! steps (the distance from one, the inverse step, the limits' compares) in `f64` with the stores'
-//! roundings.
+//! Floats: the SSE lanes in `f32` in the exe's order; the x87 steps (the distance from one, the
+//! inverse step, the largest velocity's square) at the running thread's precision with the
+//! stores' roundings; a product of two floats (exact before its one rounding) as one `f32` product.
 
 use super::{bodies, maths, FAMILY};
 use crate::{animation, collision, dispatch};
+use crate::native::Real;
 use engine_core::ptr::Ptr;
 use engine_core::x87::{rsqrt_estimate, x87_quiet_bits};
 use engine_core::{args, typed_call, Engine};
@@ -201,10 +202,10 @@ pub fn apply_hard_keyframe(e: &mut Engine, this: Ptr, position: Ptr, rotation: P
     if world == 0 || e.mem.u32(world.wrapping_add(0x350)) == 0 {
         return;
     }
-    let scale = f64::from(e.mem.f32(POSITION_SCALE));
+    let scale = e.mem.f32(POSITION_SCALE);
     let at = position.addr();
     let [x, y, z] = [0u32, 4, 8]
-        .map(|lane| (f64::from(e.mem.f32(at.wrapping_add(lane))) * scale) as f32);
+        .map(|lane| e.mem.f32(at.wrapping_add(lane)) * scale);
     let target = [x, y, z, 0.0];
     let r = rotation.addr();
     let rotation_bits = [4u32, 8, 0xc, 0].map(|lane| x87_quiet_bits(e.mem.u32(r.wrapping_add(lane))));
@@ -230,9 +231,10 @@ pub fn apply_hard_keyframe(e: &mut Engine, this: Ptr, position: Ptr, rotation: P
             let product = mul(quaternion, maths::load(e, current_rotation));
             let pairs = add([product[2], product[3], product[0], product[1]], product);
             let dot = pairs[1] + pairs[0];
-            let from_one = (f64::from(dot) - 1.0) as f32;
+            let dot = dot.to_bits();
+            let from_one = f32::from_bits(at_precision!((R::load(dot) - R::ONE).store()));
             let tolerance = e.mem.f32(ROTATION_TOLERANCE);
-            moving = f64::from(from_one.abs()) > f64::from(tolerance);
+            moving = from_one.abs() > tolerance;
         }
         if !moving {
             settle(e, me);
@@ -242,7 +244,8 @@ pub fn apply_hard_keyframe(e: &mut Engine, this: Ptr, position: Ptr, rotation: P
         if step == 0.0 {
             return;
         }
-        let inverse_step = (1.0f64 / f64::from(step)) as f32;
+        let step = step.to_bits();
+        let inverse_step = f32::from_bits(at_precision!((R::ONE / R::load(step)).store()));
         let centre = centre_local(e, me, local);
         let rotated = rotate_half(
             maths::load(e, centre),
@@ -257,8 +260,9 @@ pub fn apply_hard_keyframe(e: &mut Engine, this: Ptr, position: Ptr, rotation: P
         );
         maths::store(e, velocity_at, velocity);
         let squared = squared_length(velocity);
-        let limit = f64::from(e.call(MAX_LINEAR_VELOCITY, &args![me]).f32());
-        if f64::from(squared) > limit * limit {
+        let limit = e.call(MAX_LINEAR_VELOCITY, &args![me]).f32().to_bits();
+        let squared_bits = squared.to_bits();
+        if at_precision!(R::load(squared_bits) > R::load(limit) * R::load(limit)) {
             let (to, from) = (Ptr::new(converted), position.cast());
             typed_call!(dispatch::FAMILY, 0x004a_3e00, dispatch::math::havok_vector(e, to, from));
             for (lane, bits) in (0u32..).zip(rotation_bits) {
@@ -299,7 +303,7 @@ pub fn apply_hard_keyframe(e: &mut Engine, this: Ptr, position: Ptr, rotation: P
             maths::store(e, axis, [0.0; 4]);
         } else {
             typed_call!(FAMILY, 0x00c7_4c90, quaternion_axis(e, out, Ptr::new(axis)));
-            let scaled = (f64::from(angle) * f64::from(inverse_step)) as f32;
+            let scaled = angle * inverse_step;
             let spin = mul([scaled; 4], maths::load(e, axis));
             maths::store(e, axis, spin);
         }

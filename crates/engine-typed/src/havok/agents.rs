@@ -10,12 +10,12 @@
 //! word, while the stream has room. The time stamp is the host's clock, as in the translation (the
 //! exe's `RDTSC`; nothing in the game reads it back).
 //!
-//! The predictive agent's few x87 steps are done in `f64` with a float store where the exe stores,
-//! as its translation does (the narrow phase runs on the Havok threads, at 53 bits).
+//! The agents' few x87 steps run at the running thread's precision with a float store where the
+//! exe stores (`at_precision`).
 
 use super::maths::{self, Vec4};
 use super::{shapes, FAMILY};
-use crate::native::to_float;
+use crate::native::Real;
 use engine_core::ptr::Ptr;
 use engine_core::x87::x87_quiet_bits;
 use engine_core::{args, sync_direct, typed_call, Engine};
@@ -168,12 +168,13 @@ fn root_body(e: &Engine, body: u32) -> u32 {
     }
 }
 
-/// `min(m * f, weight + g * m)` of the settings' floats at `at` and `at + 4`, each step in `f64`
-/// and the two ends stored as floats; on a tie or a NaN the second.
+/// `min(m * f, weight + g * m)` of the settings' floats at `at` and `at + 4`, each step at the
+/// thread's precision and the two ends stored as floats; on a tie or a NaN the second.
 fn smaller_bound(e: &Engine, at: u32, scale: f32, weight: f32) -> f32 {
-    let upper = to_float(f64::from(quiet(e, at)) * f64::from(scale));
-    let lower =
-        to_float(f64::from(quiet(e, at.wrapping_add(4))) * f64::from(scale) + f64::from(weight));
+    let (f, g) = (quiet(e, at).to_bits(), quiet(e, at.wrapping_add(4)).to_bits());
+    let (m, w) = (scale.to_bits(), weight.to_bits());
+    let upper = f32::from_bits(at_precision!((R::load(f) * R::load(m)).store()));
+    let lower = f32::from_bits(at_precision!((R::load(g) * R::load(m) + R::load(w)).store()));
     if lower > upper {
         upper
     } else {
@@ -266,9 +267,10 @@ fn collide_vertices(
             let word = e.mem.u32(input.wrapping_add(lane));
             e.mem.set_u32(f.wrapping_add(0x170 + lane), word);
         }
-        let sum = to_float((f64::from(radius_a) + f64::from(tolerance)) + f64::from(radius_b));
-        let squared = to_float(f64::from(sum) * f64::from(sum));
-        e.mem.set_u32(f.wrapping_add(0x18c), squared.to_bits());
+        let (a, t, b) = (radius_a.to_bits(), tolerance.to_bits(), radius_b.to_bits());
+        let sum = at_precision!(((R::load(a) + R::load(t)) + R::load(b)).store());
+        let squared = at_precision!((R::load(sum) * R::load(sum)).store());
+        e.mem.set_u32(f.wrapping_add(0x18c), squared);
         let count_a = u32::from(e.mem.u8(data.wrapping_add(CACHE)));
         let count_b = u32::from(e.mem.u8(data.wrapping_add(CACHE + 1)));
         let source = data.wrapping_add(0x10 + entries * 8);
@@ -437,16 +439,21 @@ fn relative_transform(e: &mut Engine, out: u32, a: u32, b: u32) {
 
 /// The bodies' sweep over the step (`x` and `y` the two motions): `(x[0x40] - x[0x50]) * a +
 /// (y[0x50] - y[0x40]) * b` lane by lane with `a = step * x.f[0x5c]`, `b = step * y.f[0x5c]`, its
-/// fourth lane `x.f[0x9c] * a * x.f[0xa0] + y.f[0x9c] * b * y.f[0xa0]` on the x87 (53 bits).
+/// fourth lane `x.f[0x9c] * a * x.f[0xa0] + y.f[0x9c] * b * y.f[0xa0]` on the x87 at the thread's
+/// precision.
 fn swept_offset(e: &Engine, x: u32, y: u32, step: f32) -> Vec4 {
     let a = e.mem.f32(x.wrapping_add(0x5c)) * step;
     let b = step * e.mem.f32(y.wrapping_add(0x5c));
     let (x40, x50) = (maths::load(e, x.wrapping_add(0x40)), maths::load(e, x.wrapping_add(0x50)));
     let (y40, y50) = (maths::load(e, y.wrapping_add(0x40)), maths::load(e, y.wrapping_add(0x50)));
     let mut v: Vec4 = std::array::from_fn(|l| (x40[l] - x50[l]) * a + (y50[l] - y40[l]) * b);
-    let f = |at: u32| f64::from(e.mem.f32(at));
-    v[3] = (f(x.wrapping_add(0x9c)) * f64::from(a) * f(x.wrapping_add(0xa0))
-        + f(y.wrapping_add(0x9c)) * f64::from(b) * f(y.wrapping_add(0xa0))) as f32;
+    let w = |at: u32| e.mem.u32(at);
+    let (xs, xt) = (w(x.wrapping_add(0x9c)), w(x.wrapping_add(0xa0)));
+    let (ys, yt) = (w(y.wrapping_add(0x9c)), w(y.wrapping_add(0xa0)));
+    let (a, b) = (a.to_bits(), b.to_bits());
+    v[3] = f32::from_bits(at_precision!(
+        (R::load(xs) * R::load(a) * R::load(xt) + R::load(ys) * R::load(b) * R::load(yt)).store()
+    ));
     v
 }
 
@@ -557,8 +564,9 @@ fn sweep_entry(e: &mut Engine, base: u32, entry: u32, ctx: u32, output: u32, bod
         let v = maths::load(e, entry.wrapping_add(0x20));
         let s = maths::load(e, base + 0x70);
         let dot = (v[2] * s[2] + s[3]) + (v[1] * s[1] + v[0] * s[0]);
-        let left = f64::from(e.mem.f32(entry.wrapping_add(0x2c)));
-        let remaining = (left - f64::from(dot)) as f32;
+        let left = e.mem.u32(entry.wrapping_add(0x2c));
+        let remaining =
+            f32::from_bits(at_precision!((R::load(left) - R::load(dot.to_bits())).store()));
         if e.mem.f32(ctx.wrapping_add(8)) <= remaining {
             e.mem.set_f32(entry.wrapping_add(0x2c), remaining);
             if e.mem.u8(entry.wrapping_add(2)) != 0 {

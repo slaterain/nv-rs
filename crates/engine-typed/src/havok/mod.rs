@@ -31,16 +31,32 @@
 //! **Threads.** The original runs the step on an AI thread and the scene's world-data update and
 //! the ray casts on the main thread too: [`Threads::Both`]. **Floats.** The SSE parts compute in
 //! `f32` lane by lane in the exe's operand order (`MINPS`/`MAXPS` keep the exe's operand choice). The
-//! integrator's x87 steps run at the thread's precision (`crate::native::Real`); a few x87 steps of
-//! the solver set-up and the predictive agent are in `f64`, as their translations (the Havok
-//! threads' 53 bits); the rest are single operations on two floats (a radius plus a tolerance, a
-//! height plus the bias): one `f32` operation, which is the exe's result at 53 bits and at 24 bits
-//! alike (ADR-0014 leaves results outside float range and NaN payloads aside). Floats the exe only
-//! moves through the x87 are quieted as `FLD`/`FSTP` quiets them.
+//! x87 steps run at the running thread's precision (`crate::native::Real`, `at_precision`): the
+//! step runs on main and on the Havok threads, and `solve` runs the solver set-up beside the
+//! integrator on one thread, so every part of it rounds alike; the rest are single operations on
+//! two floats (a radius plus a tolerance, a height plus the bias): one `f32` operation, which is the
+//! exe's result at 53 bits and at 24 bits alike (ADR-0014 leaves results outside float range and
+//! NaN payloads aside). Floats the exe only moves through the x87 are quieted as `FLD`/`FSTP`
+//! quiets them.
 
 use engine_core::ptr::Ptr;
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn};
+
+/// `$e` computed with `R` the running thread's x87 precision ([`crate::native::Real`]): `f32` on main
+/// (24 bits), `f64` on the Havok threads (53 bits): the x87 steps between two float stores, each
+/// rounded as the exe rounds it on that thread.
+macro_rules! at_precision {
+    ($e:expr) => {
+        if crate::native::float_precision() {
+            type R = f32;
+            $e
+        } else {
+            type R = f64;
+            $e
+        }
+    };
+}
 
 pub mod agents;
 pub mod bodies;

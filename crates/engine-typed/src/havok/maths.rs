@@ -227,8 +227,9 @@ pub fn rows_times_vector(e: &mut Engine, this: Ptr, rows: Ptr, vector: Ptr) {
 
 // Typed from 004b4ad0
 /// The rows times a vector (no map name; `thiscall(this, &rows, &vector)`): the three 16-byte rows
-/// transposed the way [`rows`] leaves them, then `(x * c0 + y * c1) + z * c2`; lanes 0 to 2 are the
-/// rows' dot products with the vector, lane 3 what the shuffles leave.
+/// transposed the way [`rows`] leaves them, then the sum in [`rotate`]'s order, `(y * c1 + x * c0) +
+/// z * c2` (the exe adds `(x * c0 + y * c1) + z * c2`: equal but for which NaN payload survives);
+/// lanes 0 to 2 are the rows' dot products with the vector, lane 3 what the shuffles leave.
 pub fn rows_times_vector_body(e: &mut Engine, this: Ptr, rows_at: Ptr, vector: Ptr) {
     rows_times(e, this.addr(), rows_at.addr(), vector.addr());
 }

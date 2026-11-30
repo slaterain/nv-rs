@@ -10,6 +10,7 @@
 use super::FAMILY;
 use crate::{culling, dispatch};
 use engine_core::ptr::Ptr;
+use engine_core::x87::x87_quiet_bits;
 use engine_core::{args, typed_call, Engine};
 
 /// The word `Synchronize` sets in the thread block (`+0x2C0`): 1 and 2 hold back one direction of
@@ -170,7 +171,7 @@ pub fn set_transform(e: &mut Engine, this: Ptr, transform: Ptr) {
         if !typed_call!(FAMILY, 0x00c6_b5f0, rotations_match(e, world, transform, tolerance)) {
             flags = 2;
         }
-        let tolerance = e.mem.f32(TRANSLATION_TOLERANCE);
+        let tolerance = f32::from_bits(x87_quiet_bits(e.mem.u32(TRANSLATION_TOLERANCE)));
         let (here, there) = (
             Ptr::new(scene.wrapping_add(0x8c)),
             Ptr::new(t.wrapping_add(0x24)),
@@ -198,14 +199,26 @@ pub fn set_transform(e: &mut Engine, this: Ptr, transform: Ptr) {
 // Typed from 00c6b5f0
 /// Whether two 3x3 rotations (rows of three floats) match row by row within `tolerance` (no map
 /// name; cdecl `(a, b, tolerance)`): each row pair through `0049e2f0`, false at the first that
-/// does not (the exe compares float copies of the rows; the copies change no comparison).
+/// does not. Each row pair is first copied through the x87 to the stack (`b`'s row at +0, `a`'s at
+/// +0xC), as the exe hands the copies on.
 pub fn rotations_match(e: &mut Engine, a: Ptr, b: Ptr, tolerance: f32) -> bool {
-    (0..3u32).all(|row| {
-        let (row_a, row_b) = (a.byte_add(12 * row).cast(), b.byte_add(12 * row).cast());
-        typed_call!(
-            dispatch::FAMILY,
-            0x0049_e2f0,
-            dispatch::math::points_close(e, row_a, row_b, tolerance)
-        )
+    let tolerance = f32::from_bits(x87_quiet_bits(tolerance.to_bits()));
+    e.with_stack(0x18, |e, rows| {
+        let (row_b, row_a) = (rows.addr(), rows.addr() + 0xc);
+        (0..3u32).all(|row| {
+            for lane in 0..3u32 {
+                let at = 12 * row + 4 * lane;
+                let from_a = x87_quiet_bits(e.mem.u32(a.addr().wrapping_add(at)));
+                e.mem.set_u32(row_a + 4 * lane, from_a);
+                let from_b = x87_quiet_bits(e.mem.u32(b.addr().wrapping_add(at)));
+                e.mem.set_u32(row_b + 4 * lane, from_b);
+            }
+            let (first, second) = (Ptr::new(row_a), Ptr::new(row_b));
+            typed_call!(
+                dispatch::FAMILY,
+                0x0049_e2f0,
+                dispatch::math::points_close(e, first, second, tolerance)
+            )
+        })
     })
 }

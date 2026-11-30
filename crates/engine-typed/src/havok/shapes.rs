@@ -315,8 +315,9 @@ pub fn strips_aabb(e: &mut Engine, this: Ptr, transform: Ptr, tolerance: f32, ou
     let out = out.addr();
     let mut cached = false;
     if f64::from(e.mem.f32(me.wrapping_add(SHAPE_BOX))) != e.mem.f64(BOX_UNSET) {
-        let epsilon = e.mem.f32(BOX_TOLERANCE);
-        let equal = e.with_stack(4, |e, flag| {
+        let epsilon = f32::from_bits(x87_quiet_bits(e.mem.u32(BOX_TOLERANCE)));
+        let equal = e.with_stack(0x30, |e, scratch| {
+            let flag = scratch.byte_add(0x20);
             let stored = Ptr::new(me.wrapping_add(SHAPE_BOX_TRANSFORM));
             let answer = typed_call!(
                 FAMILY,

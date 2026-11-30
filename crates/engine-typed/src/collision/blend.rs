@@ -18,7 +18,7 @@ const TLS_UPDATE_STATE: u32 = 0x2c0;
 const SLOT_HK_TO_NI: u32 = 0xa4;
 const SLOT_MOTION: u32 = 0xa8;
 const SLOT_NODE_TRANSFORM: u32 = 0xb8;
-/// The body's velocities set (`00561690`, `005617c0`, `thiscall(body, vector)`) from the shared
+/// The body's velocities set (`00561690`, `005617c0`, the Havok family's, directly) from the shared
 /// vector at `01267e30`.
 const SHARED_VECTOR: u32 = 0x0126_7e30;
 /// The Havok lock (`01267b80`: owner, count) and `bhkCollisionObject::SetMotionType` (`00c65f40`,

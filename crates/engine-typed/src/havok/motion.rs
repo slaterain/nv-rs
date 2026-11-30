@@ -20,7 +20,7 @@
 use super::maths::{self, Vec4};
 use super::FAMILY;
 use crate::crt;
-use crate::native::{float_precision, to_float, Real};
+use crate::native::{float_precision, Real};
 use engine_core::estimate;
 use engine_core::ptr::Ptr;
 use engine_core::x87::x87_quiet_bits;
@@ -100,8 +100,12 @@ fn refined_rcp(x: Vec4) -> Vec4 {
     })
 }
 
-/// A value times a double constant, the product rounded once at the thread's precision (an
-/// `FMUL qword` or a product with a double the x87 holds).
+/// A value times a double constant at the thread's precision (an `FMUL qword` or a product with a
+/// double the x87 holds): rounded once, as the exe does, for every constant here that is a widened
+/// float (0.5, 0.9, pi, the series, the packed scale), whose products are exact in `f64`. The true
+/// double 4/pi^2 (`010ce4b0`) on main is rounded twice (to 53 bits, then 24); the two differ only
+/// where the 53-bit product falls exactly on a 24-bit tie (about 2^-29 of float significands,
+/// likely none).
 #[inline(always)]
 fn times<R: Real>(value: R, constant: u64) -> R {
     R::narrow(value.wide() * f64::from_bits(constant))
@@ -640,9 +644,10 @@ fn not_below<R: Real>(a: R, b: R) -> bool {
 }
 
 /// The damping factor `1 - damping * step`, `+0` below zero (a NaN stays): the product and the
-/// difference in `f64`, stored as a float (`00d29830`'s steps at 53 bits, as its translation).
+/// difference at the thread's precision, stored as a float.
 fn damping_factor(damping: f32, step: f32) -> f32 {
-    let factor = to_float(1.0 - f64::from(damping) * f64::from(step));
+    let (d, s) = (damping.to_bits(), step.to_bits());
+    let factor = f32::from_bits(at_precision!((R::ONE - R::load(d) * R::load(s)).store()));
     if factor < 0.0 {
         0.0
     } else {
@@ -663,13 +668,13 @@ fn damp_velocities(e: &mut Engine, info: u32, state: u32) {
 }
 
 /// The position between the previous (`+0x50`) and the new one (`+0x60`) by `(the info's start
-/// time - the previous fourth lane) * the new fourth lane` (in `f64`, stored as a float):
-/// `(1 - blend) * previous + new * blend`, into `target`.
+/// time - the previous fourth lane) * the new fourth lane` (at the thread's precision, stored as a
+/// float): `(1 - blend) * previous + new * blend`, into `target`.
 fn blend_position(e: &mut Engine, info: u32, state: u32, target: u32) {
-    let blend = to_float(
-        (f64::from(e.mem.f32(info)) - f64::from(e.mem.f32(state + 0x5c)))
-            * f64::from(e.mem.f32(state + 0x6c)),
-    );
+    let [start, previous, rate] = [info, state + 0x5c, state + 0x6c].map(|at| e.mem.u32(at));
+    let blend = f32::from_bits(at_precision!(
+        ((R::load(start) - R::load(previous)) * R::load(rate)).store()
+    ));
     let kept = splat_mul(1.0 - blend, load(e, state + 0x50));
     let taken = load(e, state + 0x60).map(|lane| lane * blend);
     store(e, target, add(kept, taken));
@@ -701,8 +706,8 @@ fn store_group(e: &mut Engine, state: u32, accumulator: u32) {
 /// columns (+0x20), the class byte (+4) and the group (+8); 2 and 7 damp and take type 0 or 2 with
 /// both velocities as they are and the identity inertia; 4 takes type 1, no inverse inertia, the
 /// position, the velocities and the identity; 5 type 1 and zeros; any other nothing. The blend and
-/// the damping are in `f64`, stored as floats, as the translation (the solver set-up runs on the
-/// Havok threads, at 53 bits).
+/// the damping are at the running thread's precision (`solve` runs this beside the integrator, on
+/// one thread), stored as floats.
 pub fn apply_forces_and_build_accumulators(
     e: &mut Engine,
     info: Ptr,

@@ -398,7 +398,7 @@ impl Rebuild {
 /// The velocity-corrected offset of the two motion states over `step` (the exe's SSE/x87 mix):
 /// `(x[0x40..] - x[0x50..]) * a + (y[0x50..] - y[0x40..]) * b` per lane with `a = step * x.f[0x5c]`
 /// and `b = step * y.f[0x5c]` (both rounded to `float`), and a fourth lane of
-/// `x.f[0x9c] * a * x.f[0xa0] + y.f[0x9c] * b * y.f[0xa0]` (computed in `f64`).
+/// `x.f[0x9c] * a * x.f[0xa0] + y.f[0x9c] * b * y.f[0xa0]` on the x87 at the thread's precision.
 pub(super) fn swept_offset(e: &Engine, x: u32, y: u32, step: f32) -> Vec4 {
     let a = (f64::from(e.mem.f32(x + 0x5c)) * f64::from(step)) as f32;
     let b = (f64::from(step) * f64::from(e.mem.f32(y + 0x5c))) as f32;
@@ -406,9 +406,11 @@ pub(super) fn swept_offset(e: &Engine, x: u32, y: u32, step: f32) -> Vec4 {
     let (y40, y50) = (load_vec(e, y + 0x40), load_vec(e, y + 0x50));
     let mut vector: Vec4 =
         std::array::from_fn(|lane| (x40[lane] - x50[lane]) * a + (y50[lane] - y40[lane]) * b);
-    vector[3] = (f64::from(e.mem.f32(x + 0x9c)) * f64::from(a) * f64::from(e.mem.f32(x + 0xa0))
-        + f64::from(e.mem.f32(y + 0x9c)) * f64::from(b) * f64::from(e.mem.f32(y + 0xa0)))
-        as f32;
+    let term = |motion: u32, factor: f32| {
+        let scaled = x87_mul(x87_m32(e.mem.u32(motion + 0x9c)), f64::from(factor));
+        x87_mul(scaled, x87_m32(e.mem.u32(motion + 0xa0)))
+    };
+    vector[3] = f32::from_bits(x87_store32(x87_add(term(x, a), term(y, b))));
     vector
 }
 
@@ -596,7 +598,7 @@ impl One {
         if update {
             copy_float(e, collision_input + 0x54, entry + 0xc);
             let dot = entry_dot(e, entry + 0x10, ctx + 0x70);
-            let remaining = (f64::from(e.mem.f32(entry + 0x1c)) - f64::from(dot)) as f32;
+            let remaining = f32::from_bits(x87_store32(x87_sub(x87_m32(e.mem.u32(entry + 0x1c)), f64::from(dot))));
             let collision_input = e.mem.u32(ctx + 0xc);
             if e.mem.f32(collision_input + 8) <= remaining {
                 e.mem.set_f32(entry + 0x1c, remaining);
@@ -669,7 +671,7 @@ impl One {
         if update {
             copy_float(e, collision_input + 0x54, entry + 0xc);
             let dot = entry_dot(e, entry + 0x10, s + 0x1f0);
-            let remaining = (f64::from(e.mem.f32(entry + 0x1c)) - f64::from(dot)) as f32;
+            let remaining = f32::from_bits(x87_store32(x87_sub(x87_m32(e.mem.u32(entry + 0x1c)), f64::from(dot))));
             let collision_input = e.mem.u32(s + 0x18c);
             if e.mem.f32(collision_input + 8) <= remaining {
                 e.mem.set_f32(entry + 0x1c, remaining);
@@ -1144,7 +1146,7 @@ impl Many {
         if update {
             copy_float(e, collision_input + 0x54, entry + 0xc);
             let dot = entry_dot(e, entry + 0x10, s + 0x100);
-            let remaining = (f64::from(e.mem.f32(entry + 0x1c)) - f64::from(dot)) as f32;
+            let remaining = f32::from_bits(x87_store32(x87_sub(x87_m32(e.mem.u32(entry + 0x1c)), f64::from(dot))));
             let collision_input = e.mem.u32(ctx + 0xc);
             if e.mem.f32(collision_input + 8) <= remaining {
                 e.mem.set_f32(entry + 0x1c, remaining);
@@ -1217,7 +1219,7 @@ impl Many {
         if update {
             copy_float(e, collision_input + 0x54, entry + 0xc);
             let dot = entry_dot(e, entry + 0x10, s + 0x190);
-            let remaining = (f64::from(e.mem.f32(entry + 0x1c)) - f64::from(dot)) as f32;
+            let remaining = f32::from_bits(x87_store32(x87_sub(x87_m32(e.mem.u32(entry + 0x1c)), f64::from(dot))));
             let collision_input = e.mem.u32(s + 0x12c);
             if e.mem.f32(collision_input + 8) <= remaining {
                 e.mem.set_f32(entry + 0x1c, remaining);
