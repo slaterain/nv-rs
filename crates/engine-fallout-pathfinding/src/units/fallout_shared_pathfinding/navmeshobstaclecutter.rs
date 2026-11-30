@@ -175,11 +175,11 @@ pub fn fn_006bf6e0(e: &mut Engine, this: Ptr) -> Ptr {
 pub fn nav_mesh_obstacle_cutter_nav_mesh_obstacle_cutter(e: &mut Engine, this: Ptr) -> Ptr {
     let base = this.addr();
     e.call(0x0063_3c90, &args![base + 4, 0u32]);
-    fn_006bbc30(e, Ptr::new(base + 0xc));
+    e.call(0x006b_bc30, &args![base + 0xc]);
     let heap = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, base + 0xc));
-    fn_006bf7d0(e, Ptr::new(base + 0x1c), 0x100, 0, heap);
+    e.call(0x006b_f7d0, &args![base + 0x1c, 0x100u32, 0u32, heap]);
     let heap = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, base + 0xc));
-    fn_006bfa10(e, Ptr::new(base + 0x30), 0x100, 0, heap);
+    e.call(0x006b_fa10, &args![base + 0x30, 0x100u32, 0u32, heap]);
     this
 }
 
@@ -212,8 +212,8 @@ pub fn nav_mesh_obstacle_cutter_destructor(e: &mut Engine, this: Ptr) {
         }
         index += 1;
     }
-    fn_006bfad0(e, Ptr::new(base + 0x30));
-    fn_006bf890(e, Ptr::new(base + 0x1c));
+    e.call(0x006b_fad0, &args![base + 0x30]);
+    e.call(0x006b_f890, &args![base + 0x1c]);
     e.call(0x0098_2610, &args![base + 0xc]);
     e.call(0x0045_cec0, &args![base + 4]);
 }
@@ -231,9 +231,9 @@ pub fn fn_006bc230(e: &mut Engine, this: Ptr) -> Ptr {
     e.mem.set_u32(base, UNDO_DATA_VTABLE);
     e.call(0x0063_3c90, &args![base + 0xc, 0u32]);
     e.call(0x0069_ada0, &args![base + 0x20, 0x20u32, 0u32]);
-    fn_006bf690(e, Ptr::new(base + 0x30), 0x20, 0);
+    e.call(0x006b_f690, &args![base + 0x30, 0x20u32, 0u32]);
     e.call(0x0069_16f0, &args![base + 0x40, 0x25u32]);
-    fn_006bf6e0(e, Ptr::new(base + 0x50));
+    e.call(0x006b_f6e0, &args![base + 0x50]);
     e.call(0x0069_17d0, &args![base + 0x60]);
     e.mem.set_u32(base + 8, 0);
     this
@@ -249,9 +249,9 @@ pub fn fn_006bc230(e: &mut Engine, this: Ptr) -> Ptr {
 pub fn fn_006bc330(e: &mut Engine, this: Ptr) {
     let base = this.addr();
     e.call(0x0069_1800, &args![base + 0x60]);
-    fn_006bf710(e, Ptr::new(base + 0x50));
+    e.call(0x006b_f710, &args![base + 0x50]);
     e.call(0x0069_19a0, &args![base + 0x40]);
-    fn_006bf6c0(e, Ptr::new(base + 0x30));
+    e.call(0x006b_f6c0, &args![base + 0x30]);
     e.call(0x0069_1800, &args![base + 0x20]);
     e.call(0x0045_cec0, &args![base + 0xc]);
     e.call(0x0049_6910, &args![this]);
@@ -596,8 +596,8 @@ pub fn nav_mesh_obstacle_cutter_remove_invalid_edges(e: &mut Engine, this: Ptr) 
     let mut index = 0u32;
     while index < array_count(e, edges) {
         let edge = array_word(e, edges, index);
-        let remove =
-            fn_006bf340(e, this, Ptr::new(edge)) || kind_one_with_lone_vertex(e, edges, index);
+        let remove = e.call(0x006b_f340, &args![this, edge]).bool()
+            || kind_one_with_lone_vertex(e, edges, index);
         if remove {
             release_edge_object(e, edges, index);
             e.call(0x009a_4320, &args![edges, index, 1u32]);
@@ -943,7 +943,7 @@ fn remove_listed_portals(e: &mut Engine, list: u32, indices: u32) {
     let mut position = array_count(e, indices).wrapping_sub(1) as i32;
     while position >= 0 {
         let index = array_word(e, indices, position as u32);
-        bs_simple_array_nav_mesh_edge_handle_remove(e, Ptr::new(list), index, 1);
+        e.call(0x0061_bf70, &args![list, index, 1u32]);
         position -= 1;
     }
 }
@@ -1475,7 +1475,7 @@ pub fn nav_mesh_obstacle_cutter_split_nav_mesh_from_obstacle(
     let undo = if block == 0 {
         0
     } else {
-        fn_006bc230(e, Ptr::new(block)).addr()
+        e.call(0x006b_c230, &args![block]).u32()
     };
     e.mem.set_u32(base + 8, undo);
     let size_bits = x87_quiet_bits(e.global::<u32>(0x0101_712c));
@@ -1511,10 +1511,10 @@ pub fn nav_mesh_obstacle_cutter_split_nav_mesh_from_obstacle(
     let triangle_count = e.call(0x0055_8200, &args![navmesh]).u32();
     let undo = e.mem.u32(base + 8);
     e.mem.set_u32(undo + 0x18, triangle_count);
-    let level = fn_006bc940(e, this);
+    let level = e.call(0x006b_c940, &args![this]).u32();
     e.mem.set_u32(base + 0x44, level);
     let undo = e.mem.u32(base + 8);
-    fn_006bca20(e, this, Ptr::new(undo + 0x30));
+    e.call(0x006b_ca20, &args![this, undo + 0x30]);
     let mut index = 0u32;
     loop {
         let undo = e.mem.u32(base + 8);
@@ -1527,7 +1527,7 @@ pub fn nav_mesh_obstacle_cutter_split_nav_mesh_from_obstacle(
         e.call(0x0069_1570, &args![tri, 0x20u32]);
         index += 1;
     }
-    fn_006bcc60(e, this);
+    e.call(0x006b_cc60, &args![this]);
     let mut index = 0u32;
     loop {
         let undo = e.mem.u32(base + 8);
@@ -1550,26 +1550,26 @@ pub fn nav_mesh_obstacle_cutter_split_nav_mesh_from_obstacle(
                 e.call(0x0069_46a0, &args![undo + 0x40, key, pointer]);
                 let navmesh = e.mem.u32(base);
                 let map = e.mem.u32(navmesh + 0xe0);
-                ni_t_map_base_obstacle_data_remove_at(e, Ptr::new(map), key as u16);
+                e.call(0x0049_c250, &args![map, key as u16]);
             }
             e.call(0x0045_cec0, &args![data]);
         });
         index += 1;
     }
     e.call(0x006b_d040, &args![this]);
-    nav_mesh_obstacle_cutter_split_edges(e, this);
+    e.call(0x006b_d540, &args![this]);
     let mut index = 0u32;
     while index < array_count(e, base + 0x1c) {
         let vertex = array_word(e, base + 0x1c, index);
-        if fn_006bf2a0(e, this, Ptr::new(vertex)) {
+        if e.call(0x006b_f2a0, &args![this, vertex]).bool() {
             let vertex = array_word(e, base + 0x1c, index);
             e.mem.set_u8(vertex + 6, 1);
         }
         index += 1;
     }
-    nav_mesh_obstacle_cutter_remove_invalid_edges(e, this);
-    fn_006bde50(e, this);
-    if !fn_006be120(e, this) {
+    e.call(0x006b_dcb0, &args![this]);
+    e.call(0x006b_de50, &args![this]);
+    if !e.call(0x006b_e120, &args![this]).bool() {
         let navmesh = e.mem.u32(base);
         let undo = e.mem.u32(base + 8);
         let saved = e.mem.u32(undo + 0x10);
@@ -1581,10 +1581,10 @@ pub fn nav_mesh_obstacle_cutter_split_nav_mesh_from_obstacle(
         delete_undo(e);
         return false;
     }
-    fn_006bdf50(e, this);
-    fn_006be120(e, this);
-    fn_006be830(e, this);
-    fn_006be950(e, this, portals);
+    e.call(0x006b_df50, &args![this]);
+    e.call(0x006b_e120, &args![this]);
+    e.call(0x006b_e830, &args![this]);
+    e.call(0x006b_e950, &args![this, portals]);
     let navmesh = e.mem.u32(base);
     let count = e.call(0x0099_0a60, &args![navmesh]).u32();
     let undo = e.mem.u32(base + 8);
@@ -1595,7 +1595,7 @@ pub fn nav_mesh_obstacle_cutter_split_nav_mesh_from_obstacle(
     let undo = e.mem.u32(base + 8);
     let added = count.wrapping_sub(e.mem.u32(undo + 0x18));
     e.mem.set_u32(undo + 0x1c, added);
-    fn_006be770(e, this);
+    e.call(0x006b_e770, &args![this]);
     let undo = e.mem.u32(base + 8);
     let mut index = e.mem.u32(undo + 0x18);
     loop {
@@ -1613,9 +1613,9 @@ pub fn nav_mesh_obstacle_cutter_split_nav_mesh_from_obstacle(
         });
         index += 1;
     }
-    fn_006beb80(e, this);
-    fn_006bec20(e, this);
-    fn_006be660(e, this);
+    e.call(0x006b_eb80, &args![this]);
+    e.call(0x006b_ec20, &args![this]);
+    e.call(0x006b_e660, &args![this]);
     let navmesh = e.mem.u32(base);
     let undo = e.mem.u32(base + 8);
     e.call(0x0069_9510, &args![navmesh, undo]);
@@ -1745,7 +1745,7 @@ pub fn nav_mesh_obstacle_cutter_undo_nav_mesh_from_obstacle_undo_data(
             }
             let navmesh = e.mem.u32(base);
             let map = e.mem.u32(navmesh + 0xe0);
-            ni_t_map_base_obstacle_data_remove_at(e, Ptr::new(map), index as u16);
+            e.call(0x0049_c250, &args![map, index as u16]);
             index += 1;
         }
         e.with_stack(0x10, |e, iteration| {
@@ -1769,8 +1769,8 @@ pub fn nav_mesh_obstacle_cutter_undo_nav_mesh_from_obstacle_undo_data(
                 e.call(0x0045_cec0, &args![data]);
             }
         });
-        fn_006bec20(e, this);
-        fn_006be6f0(e, this);
+        e.call(0x006b_ec20, &args![this]);
+        e.call(0x006b_e6f0, &args![this]);
         let undo = e.mem.u32(base + 8);
         e.mem.set_u32(undo + 8, 3);
         e.call(0x0043_8690, &args![indices]);
@@ -1800,7 +1800,7 @@ pub fn bs_simple_array_bounds_triangle_info_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    fn_006bf6c0(e, this);
+    e.call(0x006b_f6c0, &args![this]);
     if flags & 1 != 0 {
         e.call(DEALLOCATE, &args![this]);
     }
@@ -1816,7 +1816,7 @@ pub fn bs_simple_array_portal_edge_swap_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    fn_006bf710(e, this);
+    e.call(0x006b_f710, &args![this]);
     if flags & 1 != 0 {
         e.call(DEALLOCATE, &args![this]);
     }
@@ -1867,7 +1867,7 @@ pub fn bs_scrap_array_nav_mesh_obstacle_vertex_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    fn_006bf890(e, this);
+    e.call(0x006b_f890, &args![this]);
     if flags & 1 != 0 {
         e.call(DEALLOCATE, &args![this]);
     }
@@ -1899,7 +1899,7 @@ pub fn bs_scrap_array_nav_mesh_obstacle_edge_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    fn_006bfad0(e, this);
+    e.call(0x006b_fad0, &args![this]);
     if flags & 1 != 0 {
         e.call(DEALLOCATE, &args![this]);
     }
