@@ -5691,7 +5691,7 @@ pub fn fn_006d74c0(
                 e.call(NAV_HOLDER_RELEASE, &args![start_holder]);
                 return false;
             }
-            if fn_006d7a20(e, Ptr::new(next_holder), Ptr::new(holder)) {
+            if e.call(0x006d7a20, &args![next_holder, holder]).bool() {
                 let triangle = e.mem.u16(next_triangle) as u32;
                 let edge_value = e.mem.u32(next_edge);
                 let navmesh =
@@ -5900,7 +5900,7 @@ pub fn fn_006d7ca0(e: &mut Engine, grid_map_slot: Ptr, locations: Ptr, headings:
     with_frame(e, 0x140, |e, f| {
         let slot = grid_map_slot.addr();
         let grid_map = held(e, slot);
-        if !fn_006d7f00(e, Ptr::new(grid_map)) {
+        if !e.call(0x006d7f00, &args![grid_map]).bool() {
             return false;
         }
         let memory = e.call(OBJECT_ALLOCATE, &args![0x50u32]).u32();
@@ -5942,13 +5942,9 @@ pub fn fn_006d7ca0(e: &mut Engine, grid_map_slot: Ptr, locations: Ptr, headings:
             };
             let grid_map = held(e, slot);
             let sight_radius = e.call(FLOAT_AT_OFFSET_0X48, &args![grid_map]).f32();
-            fn_006d7f40(
-                e,
-                Ptr::new(location),
-                Ptr::new(holder),
-                true,
-                sight_radius,
-                heading,
+            e.call(
+                0x006d7f40,
+                &args![location, holder, true, sight_radius, heading],
             );
         }
         let (mut seen, mut unseen) = (0u32, 0u32);
@@ -5959,7 +5955,7 @@ pub fn fn_006d7ca0(e: &mut Engine, grid_map_slot: Ptr, locations: Ptr, headings:
                 break;
             }
             let los_map = held(e, holder);
-            let score = fn_006d7ee0(e, Ptr::new(los_map), triangle) as i8;
+            let score = e.call(0x006d7ee0, &args![los_map, triangle]).u8() as i8;
             if score != 0x7f {
                 if score > 0 {
                     seen += 1;
@@ -6033,7 +6029,7 @@ pub fn fn_006d7f40(
     with_frame(e, 0x140, |e, f| {
         let slot = los_map_slot.addr();
         let los_map = held(e, slot);
-        if fn_006d8990(e, Ptr::new(los_map)) == 0 {
+        if e.call(0x006d8990, &args![los_map]).u32() == 0 {
             return false;
         }
         if !e
@@ -6077,11 +6073,11 @@ pub fn fn_006d7f40(
         let mut navmesh_index = 0u32;
         loop {
             let los_map = held(e, slot);
-            if navmesh_index >= fn_006d8990(e, Ptr::new(los_map)) {
+            if navmesh_index >= e.call(0x006d8990, &args![los_map]).u32() {
                 break;
             }
             let los_map = held(e, slot);
-            let element = fn_006d89b0(e, Ptr::new(los_map), navmesh_index);
+            let element = e.call(0x006d89b0, &args![los_map, navmesh_index]).u32();
             let holder = f.at(-0x54);
             e.call(NAV_HOLDER_COPY_CONSTRUCT, &args![holder, element]);
             let offset = f.at(-0x50);
@@ -6107,7 +6103,7 @@ pub fn fn_006d7f40(
                 loop {
                     let index = triangle.wrapping_add(e.mem.u32(offset));
                     let los_map = held(e, slot);
-                    let score = fn_006d7ee0(e, Ptr::new(los_map), index) as i8;
+                    let score = e.call(0x006d7ee0, &args![los_map, index]).u8() as i8;
                     if score == 0x7f {
                         let navmesh = held(e, holder);
                         let record = e
@@ -6175,13 +6171,14 @@ pub fn fn_006d7f40(
                     if blocked {
                         let index = triangle.wrapping_add(e.mem.u32(offset));
                         let los_map = held(e, slot);
-                        if fn_006d7ee0(e, Ptr::new(los_map), index) as i8 == 0x7f {
+                        if e.call(0x006d7ee0, &args![los_map, index]).u8() as i8 == 0x7f {
                             let navmesh = held(e, holder);
-                            let edges = fn_006d8910(e, Ptr::new(navmesh), triangle as u16) as i8;
+                            let edges =
+                                e.call(0x006d8910, &args![navmesh, triangle as u16]).u8() as i8;
                             let value = (-(edges as i32)) as u32;
                             let index = triangle.wrapping_add(e.mem.u32(offset));
                             let los_map = held(e, slot);
-                            fn_006d8970(e, Ptr::new(los_map), index, value as u8);
+                            e.call(0x006d8970, &args![los_map, index, value as u8]);
                         }
                         triangle += 1;
                         continue 'triangles;
@@ -6215,9 +6212,11 @@ pub fn fn_006d7f40(
                     SCORE_ENTRY_ARRAY_CONSTRUCT,
                     &args![entries, 0x40u32, 0u32, 0u32],
                 );
-                let edges = fn_006d8910(e, Ptr::new(current_navmesh), current_triangle);
+                let edges = e
+                    .call(0x006d8910, &args![current_navmesh, current_triangle])
+                    .u8();
                 let index = (current_triangle as u32).wrapping_add(e.mem.u32(current_offset));
-                let entry = fn_006d89d0(e, Ptr::new(f.at(-0x118)), index, edges);
+                let entry = e.call(0x006d89d0, &args![f.at(-0x118), index, edges]).u32();
                 e.call(SCORE_ENTRY_ARRAY_ADD, &args![entries, entry]);
                 if current_triangle == e.mem.u16(start_triangle)
                     && current_navmesh == held(e, start_holder)
@@ -6309,10 +6308,12 @@ pub fn fn_006d7f40(
                         }
                         current_navmesh = next_navmesh;
                         current_triangle = e.mem.u16(next_triangle_slot);
-                        let edges = fn_006d8910(e, Ptr::new(current_navmesh), current_triangle);
+                        let edges = e
+                            .call(0x006d8910, &args![current_navmesh, current_triangle])
+                            .u8();
                         let index =
                             (current_triangle as u32).wrapping_add(e.mem.u32(current_offset));
-                        let entry = fn_006d89d0(e, Ptr::new(f.at(-0x128)), index, edges);
+                        let entry = e.call(0x006d89d0, &args![f.at(-0x128), index, edges]).u32();
                         e.call(SCORE_ENTRY_ARRAY_ADD, &args![entries, entry]);
                         let new_hit = f.at(-0xd4);
                         typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, new_hit));
@@ -6350,7 +6351,7 @@ pub fn fn_006d7f40(
                         let element = e.call(SCORE_ENTRY_ARRAY_ELEMENT, &args![entries, k]).u32();
                         let index = e.mem.u32(element);
                         let los_map = held(e, slot);
-                        fn_006d8970(e, Ptr::new(los_map), index, score);
+                        e.call(0x006d8970, &args![los_map, index, score]);
                         k += 1;
                     }
                     let mut k = 0u32;
@@ -6378,7 +6379,7 @@ pub fn fn_006d7f40(
                         let element = e.call(SCORE_ENTRY_ARRAY_ELEMENT, &args![entries, k]).u32();
                         let index = e.mem.u32(element);
                         let los_map = held(e, slot);
-                        if fn_006d7ee0(e, Ptr::new(los_map), index) as i8 == 0x7f {
+                        if e.call(0x006d7ee0, &args![los_map, index]).u8() as i8 == 0x7f {
                             let element =
                                 e.call(SCORE_ENTRY_ARRAY_ELEMENT, &args![entries, k]).u32();
                             let value = (-(e.mem.i8(element + 4) as i32)) as u32;
@@ -6386,7 +6387,7 @@ pub fn fn_006d7f40(
                                 e.call(SCORE_ENTRY_ARRAY_ELEMENT, &args![entries, k]).u32();
                             let index = e.mem.u32(element);
                             let los_map = held(e, slot);
-                            fn_006d8970(e, Ptr::new(los_map), index, value as u8);
+                            e.call(0x006d8970, &args![los_map, index, value as u8]);
                         }
                         k += 1;
                     }
@@ -6485,14 +6486,16 @@ pub fn fn_006d89d0(e: &mut Engine, this: Ptr, index: u32, score: u8) -> Ptr {
 /// `fn_006d8a40` with `single_navmesh` false: collects the navmeshes within
 /// `radius` of `location` in `list`.
 pub fn fn_006d8a00(e: &mut Engine, location: Ptr, radius: f32, list: Ptr) -> bool {
-    fn_006d8a40(e, location, radius, list, false)
+    e.call(0x006d8a40, &args![location, radius, list, false])
+        .bool()
 }
 
 // Translated from 006d8a20 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `fn_006d8a40` with `single_navmesh` true: collects only the navmesh of
 /// `location` in `list`.
 pub fn fn_006d8a20(e: &mut Engine, location: Ptr, radius: f32, list: Ptr) -> bool {
-    fn_006d8a40(e, location, radius, list, true)
+    e.call(0x006d8a40, &args![location, radius, list, true])
+        .bool()
 }
 
 // Translated from 006d8a40 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -6571,13 +6574,12 @@ pub fn fn_006d8a40(
                             0x0041_6870,
                             leaf::point3_new(e, cell_high, high_x, high_y, highest)
                         );
-                        if fn_006d93d0(
-                            e,
-                            Ptr::new(cell_low),
-                            Ptr::new(cell_high),
-                            Ptr::new(search_minimum),
-                            Ptr::new(search_maximum),
-                        ) {
+                        if e.call(
+                            0x006d93d0,
+                            &args![cell_low, cell_high, search_minimum, search_maximum],
+                        )
+                        .bool()
+                        {
                             let worldspace = e.call(CELL_GET_WORLDSPACE, &args![cell]).u32();
                             let neighbour = e
                                 .call(
@@ -6727,13 +6729,16 @@ pub fn fn_006d8a40(
                                     let navmesh = held(e, found);
                                     if e.call(NAVMESH_GET_BOUNDS, &args![navmesh, minimum, maximum])
                                         .bool()
-                                        && fn_006d93d0(
-                                            e,
-                                            Ptr::new(minimum),
-                                            Ptr::new(maximum),
-                                            Ptr::new(search_minimum),
-                                            Ptr::new(search_maximum),
+                                        && e.call(
+                                            0x006d93d0,
+                                            &args![
+                                                minimum,
+                                                maximum,
+                                                search_minimum,
+                                                search_maximum
+                                            ],
                                         )
+                                        .bool()
                                     {
                                         e.call(NAV_HOLDER_LIST_ADD, &args![list, found]);
                                     }
@@ -6884,7 +6889,8 @@ pub fn fn_006d9480(e: &mut Engine, location: Ptr, radius: f32) -> bool {
         e.call(TRIANGLE_REFERENCE_ARRAY_CONSTRUCT, &args![triangles]);
         let navmeshes = f.at(-0x3c);
         e.call(NAVMESH_LIST_CONSTRUCT, &args![navmeshes]);
-        fn_006d8a20(e, location, radius, Ptr::new(navmeshes));
+        e.call(0x006d8a20, &args![location, radius, navmeshes])
+            .bool();
         let mut navmesh_index = 0u32;
         while navmesh_index < typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, navmeshes))
         {
@@ -7036,7 +7042,7 @@ pub fn pathing_get_nav_mesh_z_for_location(
             LOCATION_CONSTRUCT_FROM_PARTS,
             &args![location, position, cell, worldspace],
         );
-        let found = pathing_get_nav_mesh_z_for_location_ov2(e, Ptr::new(location), out);
+        let found = e.call(0x006d9830, &args![location, out]).bool();
         e.call(LOCATION_DESTRUCT, &args![location]);
         found
     })
@@ -7596,12 +7602,12 @@ pub fn pathing_profile_pathing(
                     e.call(COVER_REQUEST_CONSTRUCT, &args![request]);
                     fn_006d3ac0(e, Ptr::new(request), Ptr::new(location));
                     let element = e.call(POINT_ARRAY_ELEMENT, &args![points, index]).u32();
-                    fn_006dad40(e, Ptr::new(request), Ptr::new(element));
+                    e.call(0x006dad40, &args![request, element]);
                     let results = f.at(-0xbc);
-                    fn_006dae60(e, Ptr::new(results));
+                    e.call(0x006dae60, &args![results]);
                     fn_006d62e0(e, Ptr::new(request), Ptr::new(results));
-                    fn_006dae90(e, Ptr::new(results));
-                    fn_006dad70(e, Ptr::new(request));
+                    e.call(0x006dae90, &args![results]);
+                    e.call(0x006dad70, &args![request]);
                 }
                 2 => {
                     let worldspace = e.call(LOCATION_GET_WORLDSPACE, &args![location]).u32();
@@ -7987,10 +7993,9 @@ pub fn fn_006db400(e: &mut Engine, this: Ptr, item: Ptr) -> u32 {
         &args![this, index.wrapping_mul(0x20).wrapping_add(buffer), 1u32],
     );
     let buffer = e.mem.u32(this.addr() + 4);
-    fn_006dbb40(
-        e,
-        Ptr::new(index.wrapping_mul(0x20).wrapping_add(buffer)),
-        item,
+    e.call(
+        0x006dbb40,
+        &args![index.wrapping_mul(0x20).wrapping_add(buffer), item],
     );
     index
 }
@@ -8044,10 +8049,9 @@ pub fn fn_006db4f0(e: &mut Engine, this: Ptr, item: Ptr) -> u32 {
         &args![this, index.wrapping_mul(0xc).wrapping_add(buffer), 1u32],
     );
     let buffer = e.mem.u32(this.addr() + 4);
-    fn_006dbbb0(
-        e,
-        Ptr::new(index.wrapping_mul(0xc).wrapping_add(buffer)),
-        item,
+    e.call(
+        0x006dbbb0,
+        &args![index.wrapping_mul(0xc).wrapping_add(buffer), item],
     );
     index
 }
@@ -8193,7 +8197,7 @@ pub fn fn_006dba10(e: &mut Engine, this: Ptr) {
 /// (Xbox PDB): runs the destructor `fn_006dae90` and, when bit 0 of
 /// `flags` is set, frees the object (`00401030`). Returns `this`.
 pub fn fn_006dba80(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_006dae90(e, this);
+    e.call(0x006dae90, &args![this]);
     if flags & 1 != 0 {
         e.call(MEMORY_FREE, &args![this]);
     }
@@ -8217,7 +8221,7 @@ pub fn fn_006dbab0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// PDB): runs the destructor `fn_006db350` and, when bit 0 of `flags` is
 /// set, frees the object. Returns `this`.
 pub fn fn_006dbae0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_006db350(e, this);
+    e.call(0x006db350, &args![this]);
     if flags & 1 != 0 {
         e.call(MEMORY_FREE, &args![this]);
     }
@@ -8230,7 +8234,7 @@ pub fn fn_006dbae0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// `fn_006db3e0` and, when bit 0 of `flags` is set, frees the object.
 /// Returns `this`.
 pub fn fn_006dbb10(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_006db3e0(e, this);
+    e.call(0x006db3e0, &args![this]);
     if flags & 1 != 0 {
         e.call(MEMORY_FREE, &args![this]);
     }
@@ -8255,7 +8259,7 @@ pub fn fn_006dbb40(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
 /// PDB): runs the destructor `fn_006db4d0` and, when bit 0 of `flags` is
 /// set, frees the object. Returns `this`.
 pub fn fn_006dbb80(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_006db4d0(e, this);
+    e.call(0x006db4d0, &args![this]);
     if flags & 1 != 0 {
         e.call(MEMORY_FREE, &args![this]);
     }
@@ -8316,7 +8320,7 @@ pub fn fn_006dbc60(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// PDB): runs the destructor `fn_006db950` and, when bit 0 of `flags` is
 /// set, frees the object. Returns `this`.
 pub fn fn_006dbc90(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_006db950(e, this);
+    e.call(0x006db950, &args![this]);
     if flags & 1 != 0 {
         e.call(MEMORY_FREE, &args![this]);
     }
@@ -8328,7 +8332,7 @@ pub fn fn_006dbc90(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// (Xbox PDB): runs the destructor `fn_006dba10` and, when bit 0 of `flags`
 /// is set, frees the object. Returns `this`.
 pub fn fn_006dbcc0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_006dba10(e, this);
+    e.call(0x006dba10, &args![this]);
     if flags & 1 != 0 {
         e.call(MEMORY_FREE, &args![this]);
     }
@@ -15580,7 +15584,7 @@ mod tests {
         // The request's point (+0xB0) is the profiler's point.
         let request = calls_to(&log, COVER_REQUEST_CONSTRUCT)[1][0];
         assert_eq!(point(&e, request + 0xb0), point(&e, points + 12));
-        assert_eq!(calls_to(&log, REQUEST_COPY_DESTRUCT).len(), 2);
+        assert_eq!(calls_to(&log, REQUEST_BASE_DESTRUCT).len(), 2);
         assert_eq!(calls_to(&log, COVER_LOCATION_ARRAY_CLEAR).len(), 2);
     }
 
@@ -16059,18 +16063,15 @@ mod tests {
         let cases: Vec<(Destructor, Calls)> = vec![
             (
                 fn_006dba80,
-                vec![(COVER_LOCATION_ARRAY_CLEAR, vec![0x3000, 1])],
-            ),
-            (fn_006dbab0, vec![(SCRAP_ARRAY_BASE_DESTRUCT, vec![0x3000])]),
-            (
-                fn_006dbae0,
                 vec![
-                    (ARRAY_CLEAR, vec![0x3000, 1]),
-                    (SCRAP_ARRAY_BASE_DESTRUCT, vec![0x3000]),
+                    (0x006d_ae90, vec![0x3000]),
+                    (COVER_LOCATION_ARRAY_CLEAR, vec![0x3000, 1]),
                 ],
             ),
-            (fn_006dbb10, vec![(ARRAY_CLEAR, vec![0x3000, 1])]),
-            (fn_006dbb80, vec![(ARRAY_CLEAR, vec![0x3000, 1])]),
+            (fn_006dbab0, vec![(SCRAP_ARRAY_BASE_DESTRUCT, vec![0x3000])]),
+            (fn_006dbae0, vec![(NODE_ARRAY_C_DESTRUCT, vec![0x3000])]),
+            (fn_006dbb10, vec![(CANDIDATE_ARRAY_DESTRUCT, vec![0x3000])]),
+            (fn_006dbb80, vec![(TRIANGLE_ARRAY_DESTRUCT, vec![0x3000])]),
             (
                 fn_006dbc00,
                 vec![(FLOAT_SIMPLE_ARRAY_DESTRUCT, vec![0x3000])],
@@ -16082,12 +16083,12 @@ mod tests {
             ),
             (
                 fn_006dbc90,
-                vec![
-                    (ARRAY_CLEAR, vec![0x3000, 1]),
-                    (CROSSED_TRIANGLE_SCRAP_ARRAY_BASE_DESTRUCT, vec![0x3000]),
-                ],
+                vec![(SCORE_ENTRY_ARRAY_DESTRUCT, vec![0x3000])],
             ),
-            (fn_006dbcc0, vec![(ARRAY_CLEAR, vec![0x3000, 1])]),
+            (
+                fn_006dbcc0,
+                vec![(TRIANGLE_REFERENCE_ARRAY_DESTRUCT, vec![0x3000])],
+            ),
         ];
         for (destructor, inner) in cases {
             let mut e = engine();
@@ -16125,6 +16126,7 @@ mod tests {
             vec![
                 (EDGE_PROXY_ARRAY_ADD_SLOT, vec![array]),
                 (EDGE_PROXY_ARRAY_CONSTRUCT, vec![array, entry, 1]),
+                (0x006d_bb40, vec![entry, item]),
                 (PATH_POINT_ASSIGN, vec![entry, item])
             ]
         );
@@ -16187,6 +16189,7 @@ mod tests {
             vec![
                 (ARRAY_ADD_SLOT, vec![array]),
                 (TRI_FAN_ARRAY_CONSTRUCT, vec![array, entry, 1]),
+                (0x006d_bbb0, vec![entry, item]),
                 (TRIANGLE_REFERENCE_ASSIGN, vec![entry, item])
             ]
         );
