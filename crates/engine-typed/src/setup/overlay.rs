@@ -87,10 +87,13 @@ fn set_camera_fov(e: &mut Engine, root: u32, own: bool) {
 }
 
 /// The field of view: the player's +0x674 (`00874900`) when `own`, else `00710ab0` on the player.
+/// The exe's `00874900` loads the float with `FLD` and its callers push it with `FSTP`, so a
+/// signalling NaN arrives quiet, as the translation's call by address gives it.
 fn player_fov(e: &mut Engine, own: bool) -> f32 {
     let player = player(e);
     if own {
-        typed_call!(FAMILY, 0x0087_4900, fov(e, Ptr::new(player)))
+        let fov = typed_call!(FAMILY, 0x0087_4900, fov(e, Ptr::new(player)));
+        f32::from_bits(engine_core::x87::x87_quiet_bits(fov.to_bits()))
     } else {
         e.call(PLAYER_FOV, &args![player]).f32()
     }
@@ -303,7 +306,9 @@ pub fn water_pass(e: &mut Engine, _this: Ptr, accumulator: u32, last: u32) {
 
 // Typed from 00875fa0
 /// `thiscall(main, accumulator, last)`: `00b651e0(accumulator, root's child, last)`. `this` is not
-/// read.
+/// read. Unreachable in the exe: its one caller, the world frame `00870bd0` at `00870fdc`, sits
+/// behind a jump that is always taken (`XOR ECX,ECX; JZ`), so neither the translation nor the typed
+/// world frame calls it; it is typed for callers by address only.
 pub fn water_accumulate(e: &mut Engine, _this: Ptr, accumulator: u32, last: u32) {
     let root_child = child(e, root(e));
     e.call(0x00b6_51e0, &args![accumulator, root_child, last]);

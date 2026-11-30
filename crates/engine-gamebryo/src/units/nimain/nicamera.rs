@@ -1234,7 +1234,7 @@ pub fn fn_00a71080(
 /// (`00a68c60`), then [`ni_camera_world_to_camera_matrix`].
 pub fn ni_camera_update_world_data(e: &mut Engine, this: Ptr<NiCamera>, update_data: Ptr) {
     e.call(AV_OBJECT_UPDATE_WORLD_DATA, &args![this, update_data]);
-    ni_camera_world_to_camera_matrix(e, this);
+    e.call(0x00a7_0ba0, &args![this]);
 }
 
 /// Adds a reference to the object (`InterlockedIncrement` of its count at
@@ -1345,8 +1345,9 @@ pub fn fn_00a712f0(e: &mut Engine, this: Ptr<NiCamera>) -> Ptr<NiCamera> {
             &args![this, update_data.addr()],
         );
     });
-    ni_camera_world_to_camera_matrix(e, this);
-    ni_camera_update_world_bound(e, this);
+    // By address, so the typed versions (the culling family's) run when they are on.
+    e.call(0x00a7_0ba0, &args![this]);
+    e.call(0x00a7_0b40, &args![this]);
     this
 }
 
@@ -3355,6 +3356,9 @@ mod tests {
                 AV_OBJECT_CONSTRUCT,
                 FRUSTUM_CONSTRUCT,
                 AV_OBJECT_UPDATE_WORLD_DATA,
+                // The matrix and the bound by address (the culling family's when it is on).
+                0x00a7_0ba0,
+                0x00a7_0b40,
                 BOUND_ALLOCATE,
                 SET_BOUND_DOUBLE
             ]

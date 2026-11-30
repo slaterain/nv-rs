@@ -473,3 +473,58 @@ pub fn floats_close(e: &mut Engine, a: f32, b: f32, tolerance: f32) -> bool {
     );
     tolerance >= magnitude
 }
+
+/// `NiPoint3::ZERO` (`011f426c`), the translation an identity transform copies.
+const POINT_ZERO: u32 = 0x011f_426c;
+/// The `double` -1.0 (`0101a6b0`) and the float pi (`0109afc0`) the clamped arc cosine uses, and
+/// the CRT's arc cosine of `ST0` (`00eca1d0`).
+const MINUS_ONE_DOUBLE: u32 = 0x0101_a6b0;
+const PI_FLOAT: u32 = 0x0109_afc0;
+const ACOS: u32 = 0x00ec_a1d0;
+
+// Typed from 0053d280
+/// `thiscall(this, out, length)`: `this` scaled by `1 / length` (stored as a float) into a new point
+/// at `out`, z first. Each step is one operation on two floats, so plain `f32` is the exe's on either
+/// thread.
+pub fn divided(
+    e: &mut Engine,
+    this: Ptr<NiPoint3>,
+    out: Ptr<NiPoint3>,
+    length: f32,
+) -> Ptr<NiPoint3> {
+    let inverse = 1.0 / length;
+    let z = inverse * e.get(this, NiPoint3::z);
+    let y = inverse * e.get(this, NiPoint3::y);
+    let x = inverse * e.get(this, NiPoint3::x);
+    typed_call!(leaf::FAMILY, 0x0041_6870, leaf::point3_new(e, out, x, y, z));
+    out
+}
+
+// Typed from 00a86bf0
+/// `NiTransform::MakeIdentity` (`thiscall(this)`): the identity rotation, the translation copied
+/// from `NiPoint3::ZERO` (`011f426c`) and a scale of 1.
+pub fn make_identity(e: &mut Engine, this: Ptr<NiTransform>) {
+    let t = this.addr();
+    for (k, word) in (0u32..).zip([1.0f32, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]) {
+        e.mem.set_u32(t + 4 * k, word.to_bits());
+    }
+    copy_words(e, POINT_ZERO, t + 0x24, 3);
+    e.mem.set_u32(t + 0x30, 1.0f32.to_bits());
+}
+
+// Typed from 00a58510
+/// `cdecl(value)`, the answer in `ST0`: the arc cosine clamped to its domain: pi (the float at
+/// `0109afc0`, loaded as the x87 loads it) when the value is not above -1 (`0101a6b0`, so NaN too),
+/// 0 when 1 is not above it, otherwise the CRT's `acos` (`00eca1d0`) stored as a float.
+#[allow(clippy::neg_cmp_op_on_partial_ord)] // NaN-aware as the exe's flag tests.
+pub fn clamped_acos(e: &mut Engine, value: f32) -> f32 {
+    let v = f64::from(value);
+    if !(v > e.global::<f64>(MINUS_ONE_DOUBLE)) {
+        return f32::from_bits(engine_core::x87::x87_quiet_bits(e.mem.u32(PI_FLOAT)));
+    }
+    if !(1.0 > v) {
+        return 0.0;
+    }
+    let angle = e.call(ACOS, &args![v]).f64();
+    crate::native::to_float(angle)
+}

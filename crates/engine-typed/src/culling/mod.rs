@@ -20,7 +20,10 @@
 //! quotient rounded to 53 bits and then to 24 rounds as once, since 53 >= 2 * 24 + 2); what only the
 //! main thread runs (the fade-node culler) in plain `f32`, the exe's 24-bit arithmetic there.
 //! Comparisons read the floats plainly, NaN-aware as the exe; a float the exe copies through the x87
-//! stack is copied as it is (a signalling NaN keeps its payload).
+//! stack is copied as it is (a signalling NaN keeps its payload). The billboard node's turn to the camera and
+//! the camera's matrix, frustum and projection ([`billboard`], [`camera`]) are written over
+//! [`crate::native::Real`] (the exe's arithmetic at either thread's precision) and move a float the exe
+//! moves through the x87 stack quiet, as the exe does.
 
 use engine_core::ptr::{Field, Ptr};
 use engine_core::typed::{Family, FamilyId, Threads};
@@ -31,7 +34,9 @@ use layout::{
     NiTransform,
 };
 
+pub mod billboard;
 pub mod bound;
+pub mod camera;
 pub mod compact;
 pub mod compound;
 pub mod fade;
@@ -219,5 +224,22 @@ fn funcs() -> Vec<(u32, AbiFn)> {
             0x00a9_2660,
             update::bound_equal(Ptr<NiBound>, Ptr<NiBound>) -> bool
         ),
+        // The billboard node turned to the camera, its camera frame and world bound.
+        entry!(0x00a7_de40, billboard::rotate_to_camera(Ptr, Ptr)),
+        entry!(0x00a7_dc40, billboard::camera_frame(Ptr, Ptr, Ptr, Ptr, Ptr) -> bool),
+        entry!(0x00a7_e630, billboard::update_world_bound(Ptr)),
+        // The camera's matrix, bound, world data, frustum, aspect and projection; the frustum's and
+        // the plane's constructors.
+        entry!(0x00a7_0ba0, camera::world_to_camera(Ptr)),
+        entry!(0x00a7_0b40, camera::update_world_bound(Ptr)),
+        entry!(0x00a7_11b0, camera::update_world_data(Ptr, u32)),
+        entry!(0x00a6_faf0, camera::set_view_frustum(Ptr, Ptr)),
+        entry!(0x00a6_fb90, camera::fit_aspect(Ptr, f32, bool)),
+        entry!(0x00a6_fdb0, camera::project(Ptr, Ptr, Ptr, Ptr, Ptr, f32) -> bool),
+        entry!(0x00a7_1b70, camera::frustum_new(Ptr, u32) -> Ptr),
+        entry!(0x00a7_1b80, camera::frustum_from_planes(Ptr, f32, f32, f32, f32, f32, f32, u32) -> Ptr),
+        entry!(0x00a6_9940, camera::plane_new(Ptr) -> Ptr),
+        entry!(0x00a6_9970, camera::plane_from_normal(Ptr, Ptr, f32) -> Ptr),
+        entry!(0x00a6_99d0, camera::plane_through_points(Ptr, Ptr, Ptr, Ptr) -> Ptr),
     ]
 }

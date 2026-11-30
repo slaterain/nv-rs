@@ -2456,53 +2456,6 @@ fn always_render_count() {
     .assert_same();
 }
 
-/// `NiBillboardNode::RotateToCamera`'s stand-in (`00a7de40`): logged.
-const ROTATE_TO_CAMERA: u32 = 0x00a7_de40;
-
-#[test]
-fn billboard_on_visible() {
-    // The node's bound: none or with a radius; the real process or a stand-in; a camera or none.
-    Diff::new(entry!(
-        0x00a7_e610,
-        culling::shared::billboard_on_visible(Ptr<_>, Ptr<_>)
-    ))
-    .common()
-    .inputs(&[
-        Input::Of(&[0, 1]),
-        Input::Of(FEW_FLOATS),
-        Input::Flag,
-        Input::Flag,
-    ])
-    .setup(|e, case| {
-        let s = scene(e);
-        e.register(ROTATE_TO_CAMERA, |e, a| {
-            log(e, 0xde40, a[0]);
-            log(e, 0xde41, a[1]);
-            ret(0)
-        });
-        let b = if case.word(0) != 0 {
-            bound_of(e, 0, 0, 0, case.word(1))
-        } else {
-            0
-        };
-        e.mem.set_u32(s.node + 0x20, b);
-        let process = if case.word(2) != 0 {
-            s.process
-        } else {
-            let p = e.mem.alloc(0xc8);
-            e.mem.set_u32(p, s.stand_in_vt);
-            p
-        };
-        if case.word(3) != 0 {
-            let cam = e.mem.alloc(0x120);
-            e.mem.set_u32(process + 0xc, cam);
-        }
-        vec![s.node, process]
-    })
-    .run()
-    .assert_same();
-}
-
 // ---- The particle sort: `NiParticles::OnVisible`, `SortParticles` and its quicksort ----
 //
 // The sort's order has to be the exe's exactly: the cases tie depths (repeated positions, a
@@ -2834,6 +2787,659 @@ fn bound_equal() {
         }
         let b = bound_of(e, changed[0], changed[1], changed[2], changed[3]);
         vec![a, b]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- The billboard node turned to the camera, the camera's matrix, frustum and projection, the
+// frustum's and the plane's constructors (the scene lane's third batch) ----
+//
+// The arithmetic is written over `native::Real`: the exe's at either thread's precision. Their
+// translations (but the projection's) work with the x87 helpers, also the exe's on either word, so
+// these compare bit for bit (NaN payloads aside) under both control words, with the floats folded
+// into the range play has ([`unit`]): no product or sum overflows or leaves the normal range, where
+// the x87's wider exponent would part from a float. The dispatch, CRT and extra-data functions they
+// call go by address to their translations on both sides ([`BILLBOARD_CALLED`]): their own tests
+// compare them.
+
+/// The dispatch family's transform, matrix and point helpers, the CRT's square root and the
+/// extra-data family's rotation the billboard calls.
+const BILLBOARD_CALLED: &[u32] = &[
+    0x0062_c250,
+    0x0043_f8d0,
+    0x004a_0c10,
+    0x004b_4500,
+    0x0053_d280,
+    0x00a5_8510,
+    0x00a8_6bf0,
+    0x00ec_6040,
+    0x0041_68a0,
+];
+
+trait Billboard {
+    /// [`Common::common`] with [`BILLBOARD_CALLED`] by address and NaN payloads aside.
+    fn billboard(self) -> Diff;
+}
+
+impl Billboard for Diff {
+    fn billboard(self) -> Diff {
+        self.common()
+            .goes_by_address(BILLBOARD_CALLED)
+            .allow_nan_payloads()
+    }
+}
+
+/// The constants the billboard reads: the rotation it starts from (`011a9448`, a few degrees about
+/// z), the lengths it compares with (`010959f4`, `0109deb8`, `01017d00` floats; `0109deb0` a double),
+/// the clamped arc cosine's -1.0 and pi, `NiPoint3::ZERO`.
+fn billboard_constants(e: &mut Engine) {
+    // The children's `UpdateDownwardPass` (slot 0xa4): the child and the flags logged; the harness
+    // compares the update record's bytes.
+    e.register(VT_FN + 0xa4, |e, a| {
+        log(e, 0xa4, a[0]);
+        log(e, 0xa5, a[2]);
+        ret(0)
+    });
+    for page in [
+        0x0109_5000,
+        0x0109_d000,
+        0x0101_7000,
+        0x0101_a000,
+        0x0109_a000,
+    ] {
+        e.map(page, 0x1000);
+    }
+    for (i, w) in ROTATION.iter().enumerate() {
+        e.mem.set_u32(0x011a_9448 + 4 * i as u32, *w);
+    }
+    e.mem.set_u32(0x0109_59f4, 0x3a83_126f);
+    e.mem.set_u32(0x0109_deb8, 0x3a83_126f);
+    e.mem.set_u32(0x0101_7d00, 0x3c23_d70a);
+    e.mem.set_u64(0x0109_deb0, 0.5f64.to_bits());
+    e.mem.set_u64(0x0101_a6b0, (-1.0f64).to_bits());
+    e.mem.set_u32(0x0109_afc0, 0x4049_0fdb);
+    e.mem.set_u64(0x0101_7cf8, 1e-6f64.to_bits());
+    for k in 0..3 {
+        e.mem.set_u32(0x011f_426c + 4 * k, 0);
+    }
+}
+
+/// Camera rotations: [`ROTATION`], one about x, and the swept floats (folded into play's range).
+fn camera_rotation(case: &Case, choice: u32, at: usize) -> [u32; 9] {
+    match choice {
+        0 => ROTATION,
+        1 => [
+            ONE,
+            0,
+            0,
+            0,
+            0x3f7e_8a6e,
+            0xbdcc_6c67,
+            0,
+            0x3dcc_6c67,
+            0x3f7e_8a6e,
+        ],
+        _ => std::array::from_fn(|i| unit(bits(case, at + i))),
+    }
+}
+
+/// A camera (0x120 bytes): its world rotation from [`camera_rotation`], its translation the case's
+/// three floats from `at` (folded), or the node's own position when `near` (inside the near distance).
+fn billboard_camera(e: &mut Engine, rotation: [u32; 9], position: [u32; 3]) -> u32 {
+    let camera = e.mem.alloc(0x120);
+    transform_at(e, camera + 0x68, rotation, position, ONE);
+    camera
+}
+
+/// A billboard node (0xc0 bytes): its mode and bit 3 from `flags`, the time `time`, a parent with a
+/// world transform or none, the local transform the rotation and a move, two children (one slot
+/// empty) with stand-in vtables, a world bound or none.
+fn billboard_node(
+    e: &mut Engine,
+    flags: u32,
+    parent: bool,
+    position: [u32; 3],
+    bound: bool,
+) -> u32 {
+    let vt = vtable(e, &[]);
+    let b = if bound {
+        bound_of(e, ONE, TWO, HALF_F, TWO)
+    } else {
+        0
+    };
+    let n = object(e, 0xc0, vt, b, 0);
+    transform_at(e, n + 0x34, ROTATION, position, ONE);
+    if parent {
+        let p = object(e, 0xc0, vt, 0, 0);
+        transform_at(e, p + 0x68, ROTATION, [ONE, MINUS_TEN, HALF_F], TWO);
+        e.mem.set_u32(n + 0x18, p);
+    }
+    let slots = e.mem.alloc(0xc);
+    let first_bound = bound_of(e, ONE, 0, 0, ONE);
+    let first = object(e, 0xc0, vt, first_bound, 0);
+    let third_bound = bound_of(e, 0x41f0_0000, 0, 0, ONE);
+    let third = object(e, 0xc0, vt, third_bound, 0);
+    for (i, c) in [first, 0, third].iter().enumerate() {
+        e.mem.set_u32(slots + 4 * i as u32, *c);
+    }
+    e.mem.set_u32(n + 0xa0, slots);
+    e.mem.set_u16(n + 0xa4, 3);
+    e.mem.set_u16(n + 0xa6, 3);
+    e.mem.set_u16(n + 0xa8, 2);
+    e.mem.set_u16(n + 0xac, flags as u16);
+    e.mem.set_u32(n + 0xb0, 0x3dcc_cccd);
+    n
+}
+
+/// `RotateToCamera`'s inputs: the mode and bit 3; a parent; the camera's rotation (2: swept); the
+/// camera near the node or not; swept: the camera's position (3), the node's (3), the camera's
+/// rotation (9).
+fn rotate_inputs() -> Vec<Input> {
+    let mut v = vec![
+        Input::Of(&[0, 1, 2, 3, 4, 5, 6, 8, 0xb, 0xc, 0xd]),
+        Input::Flag,
+        Input::Of(&[0, 1, 2]),
+        Input::Flag,
+    ];
+    v.extend([TWO, MINUS_TEN, HALF_F, ONE, HALF_F, 0].map(Input::F32Swept));
+    v.extend(ROTATION.map(Input::F32Swept));
+    v
+}
+
+/// `RotateToCamera`'s world from [`rotate_inputs`]: the node and the camera.
+fn rotate_world(e: &mut Engine, case: &Case) -> (u32, u32) {
+    stand_ins(e);
+    billboard_constants(e);
+    let node_at = [7, 8, 9].map(|i| unit(bits(case, i)));
+    let n = billboard_node(e, case.word(0), case.word(1) != 0, node_at, true);
+    let rotation = camera_rotation(case, case.word(2), 10);
+    let camera_at = if case.word(3) != 0 {
+        node_at
+    } else {
+        [4, 5, 6].map(|i| unit(bits(case, i)))
+    };
+    // The camera relative to the node's world position, which the parent moves.
+    (n, billboard_camera(e, rotation, camera_at))
+}
+
+#[test]
+fn billboard_rotate_to_camera() {
+    Diff::new(entry!(
+        0x00a7_de40,
+        culling::billboard::rotate_to_camera(Ptr<_>, Ptr<_>)
+    ))
+    .billboard()
+    .inputs(&rotate_inputs())
+    .max_cases(600)
+    .setup(|e, case| {
+        let (n, camera) = rotate_world(e, case);
+        vec![n, camera]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn billboard_on_visible() {
+    // The node turned to the process's camera (the real process or a stand-in), then walked.
+    Diff::new(entry!(
+        0x00a7_e610,
+        culling::shared::billboard_on_visible(Ptr<_>, Ptr<_>)
+    ))
+    .billboard()
+    .inputs(&[Input::Of(&[0, 1, 4, 5]), Input::Flag])
+    .setup(|e, case| {
+        let s = scene(e);
+        billboard_constants(e);
+        let n = billboard_node(e, case.word(0), false, [ONE, TWO, HALF_F], true);
+        e.mem.set_u32(n, s.node_vt);
+        let process = if case.word(1) != 0 {
+            s.process
+        } else {
+            let p = e.mem.alloc(0xc8);
+            e.mem.set_u32(p, s.stand_in_vt);
+            p
+        };
+        let camera = billboard_camera(e, ROTATION, [MINUS_TEN, ONE, TWO]);
+        e.mem.set_u32(process + 0xc, camera);
+        vec![n, process]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn billboard_camera_frame() {
+    // The camera's rotation; near or not; the camera's and the position's floats (folded).
+    Diff::new(entry!(
+        0x00a7_dc40,
+        culling::billboard::camera_frame(Ptr<_>, Ptr<_>, Ptr<_>, Ptr<_>, Ptr<_>) -> bool
+    ))
+    .billboard()
+    .inputs(&rotate_inputs()[2..])
+    .max_cases(300)
+    .setup(|e, case| {
+        stand_ins(e);
+        billboard_constants(e);
+        let position = [5, 6, 7].map(|i| unit(bits(case, i)));
+        let rotation = camera_rotation(case, case.word(0), 8);
+        let camera_at = if case.word(1) != 0 {
+            position
+        } else {
+            [2, 3, 4].map(|i| unit(bits(case, i)))
+        };
+        let camera = billboard_camera(e, rotation, camera_at);
+        let at = e.mem.alloc(0xc);
+        for (k, w) in (0u32..).zip(position) {
+            e.mem.set_u32(at + 4 * k, w);
+        }
+        let out = e.mem.alloc(0x24);
+        vec![camera, at, out, out + 0xc, out + 0x18]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn billboard_update_world_bound() {
+    // Children in use or none; a bound or none; the bound's and the translation's floats.
+    Diff::new(entry!(
+        0x00a7_e630,
+        culling::billboard::update_world_bound(Ptr<_>)
+    ))
+    .billboard()
+    .inputs(&[
+        Input::Of(&[0, 2]),
+        Input::Flag,
+        Input::F32,
+        Input::F32Swept(ONE),
+        Input::F32Swept(MINUS_TEN),
+        Input::F32Swept(TWO),
+    ])
+    .setup(|e, case| {
+        stand_ins(e);
+        billboard_constants(e);
+        let position = [3, 4, 5].map(|i| unit(bits(case, i)));
+        let n = billboard_node(e, 0, false, position, case.word(1) != 0);
+        e.mem.set_u16(n + 0xa8, case.word(0) as u16);
+        transform_at(e, n + 0x68, ROTATION, position, ONE);
+        let b = e.mem.u32(n + 0x20);
+        if b != 0 {
+            e.mem.set_u32(b, unit(bits(case, 2)));
+        }
+        vec![n]
+    })
+    .run()
+    .assert_same();
+}
+
+/// A camera (0x114 bytes) with a world transform (the rotation from [`camera_rotation`]), a frustum
+/// (left, right, top, bottom, near, far from `frustum`), the ortho byte, the near-plane limits and a
+/// port.
+fn camera_object(
+    e: &mut Engine,
+    rotation: [u32; 9],
+    position: [u32; 3],
+    frustum: [u32; 6],
+    ortho: u32,
+) -> u32 {
+    let vt = vtable(e, &[]);
+    let c = object(e, 0x114, vt, 0, 0);
+    transform_at(e, c + 0x68, rotation, position, ONE);
+    for (k, w) in (0u32..).zip(frustum) {
+        e.mem.set_u32(c + 0xdc + 4 * k, w);
+    }
+    e.mem.set_u8(c + 0xf4, ortho as u8);
+    e.mem.set_u32(c + 0xf8, ONE);
+    e.mem.set_u32(c + 0xfc, 0x4680_0000);
+    for (k, w) in (0u32..).zip([0, ONE, ONE, 0]) {
+        e.mem.set_u32(c + 0x100 + 4 * k, w);
+    }
+    c
+}
+
+/// The frustums a camera has: a perspective one, a narrow one, one with a zero width, a NaN edge.
+const FRUSTUMS: [[u32; 6]; 4] = [
+    [
+        0xbf80_0000,
+        ONE,
+        0x3f40_0000,
+        0xbf40_0000,
+        0x40a0_0000,
+        0x4680_0000,
+    ],
+    [0xbe80_0000, 0x3e80_0000, ONE, 0xbf80_0000, ONE, 0x4120_0000],
+    [ONE, ONE, ONE, 0xbf80_0000, ONE, TWO],
+    [0x7fc0_0000, ONE, ONE, 0xbf80_0000, ONE, TWO],
+];
+
+/// The camera tests' constants: the doubles 0.5 and 2.0.
+fn camera_constants(e: &mut Engine) {
+    stand_ins(e);
+    e.mem.set_u64(0x0101_1590, 2.0f64.to_bits());
+}
+
+/// The matrix's inputs: the frustum (4: the swept floats); ortho; the rotation (2: swept); swept: the
+/// translation (3), the rotation (9), the frustum (6).
+fn matrix_inputs() -> Vec<Input> {
+    let mut v = vec![
+        Input::Of(&[0, 1, 2, 3, 4]),
+        Input::Flag,
+        Input::Of(&[0, 1, 2]),
+    ];
+    v.extend([ONE, TWO, MINUS_TEN].map(Input::F32Swept));
+    v.extend(ROTATION.map(Input::F32Swept));
+    v.extend(FRUSTUMS[0].map(Input::F32Swept));
+    v
+}
+
+/// A camera from [`matrix_inputs`].
+fn matrix_camera(e: &mut Engine, case: &Case) -> u32 {
+    camera_constants(e);
+    let rotation = camera_rotation(case, case.word(2), 6);
+    let position = [3, 4, 5].map(|i| unit(bits(case, i)));
+    let frustum = match case.word(0) {
+        4 => std::array::from_fn(|i| unit(bits(case, 15 + i))),
+        n => FRUSTUMS[n as usize],
+    };
+    camera_object(e, rotation, position, frustum, case.word(1))
+}
+
+#[test]
+fn camera_world_to_camera() {
+    Diff::new(entry!(
+        0x00a7_0ba0,
+        culling::camera::world_to_camera(Ptr<_>)
+    ))
+    .common()
+    .allow_nan_payloads()
+    .inputs(&matrix_inputs())
+    .max_cases(400)
+    .setup(|e, case| vec![matrix_camera(e, case)])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn camera_update_world_data() {
+    // `NiAVObject`'s update (the parent's world times the local transform), then the matrix.
+    Diff::new(entry!(
+        0x00a7_11b0,
+        culling::camera::update_world_data(Ptr<_>, u32)
+    ))
+    .common()
+    .allow_nan_payloads()
+    .inputs(&[Input::Of(&[0, 1, 2]), Input::Flag, Input::Flag])
+    .setup(|e, case| {
+        camera_constants(e);
+        let c = camera_object(
+            e,
+            ROTATION,
+            [ONE, TWO, HALF_F],
+            FRUSTUMS[case.word(0) as usize],
+            case.word(1),
+        );
+        if case.word(2) != 0 {
+            let vt = vtable(e, &[]);
+            let p = object(e, 0xc0, vt, 0, 0);
+            e.mem.set_u32(c + 0x18, p);
+        }
+        vec![c, 0]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn camera_update_world_bound() {
+    Diff::new(entry!(
+        0x00a7_0b40,
+        culling::camera::update_world_bound(Ptr<_>)
+    ))
+    .common()
+    .inputs(&[Input::Flag, Input::F32])
+    .setup(|e, case| {
+        camera_constants(e);
+        let c = camera_object(e, ROTATION, [bits(case, 1), TWO, HALF_F], FRUSTUMS[0], 0);
+        if case.word(0) != 0 {
+            let b = bound_of(e, ONE, ONE, ONE, TWO);
+            e.mem.set_u32(c + 0x20, b);
+        }
+        vec![c]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn camera_set_view_frustum() {
+    // The frustum's near and far planes, the camera's far-near ratio and least near plane: each case
+    // or swept, so every order of the two raises (and NaNs) is met.
+    Diff::new(entry!(
+        0x00a6_faf0,
+        culling::camera::set_view_frustum(Ptr<_>, Ptr<_>)
+    ))
+    .common()
+    .allow_nan_payloads()
+    .inputs(&[
+        Input::Of(&[ONE, 0x3dcc_cccd, 0x4120_0000, 0x7fc0_0000, 0]),
+        Input::Of(&[0x4680_0000, 0x447a_0000, 0x7fa0_0000, ONE]),
+        Input::Of(&[0x4680_0000, 0x42c8_0000, ONE, 0]),
+        Input::Of(&[ONE, 0x40a0_0000, 0x7fc0_0000, 0]),
+        Input::Flag,
+        Input::F32Swept(0xbf80_0000),
+    ])
+    .setup(|e, case| {
+        camera_constants(e);
+        let c = camera_object(e, ROTATION, [ONE, TWO, HALF_F], FRUSTUMS[1], 0);
+        e.mem.set_u32(c + 0xfc, case.word(2));
+        e.mem.set_u32(c + 0xf8, case.word(3));
+        let f = e.mem.alloc(0x1c);
+        let planes = [
+            bits(case, 5),
+            ONE,
+            ONE,
+            0x7fa0_0000,
+            case.word(0),
+            case.word(1),
+        ];
+        for (k, w) in (0u32..).zip(planes) {
+            e.mem.set_u32(f + 4 * k, w);
+        }
+        e.mem.set_u32(f + 0x18, case.word(4) | 0x5a00);
+        vec![c, f]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn camera_fit_aspect() {
+    // The frustum, the ratio, which way.
+    Diff::new(entry!(
+        0x00a6_fb90,
+        culling::camera::fit_aspect(Ptr<_>, f32, bool)
+    ))
+    .common()
+    .allow_nan_payloads()
+    .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::F32, Input::Flag])
+    .setup(|e, case| {
+        camera_constants(e);
+        let c = camera_object(
+            e,
+            ROTATION,
+            [ONE, TWO, HALF_F],
+            FRUSTUMS[case.word(0) as usize],
+            0,
+        );
+        vec![c, unit(bits(case, 1)), case.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The projection's world: a camera whose matrix holds the case's floats (folded), the point's floats,
+/// the port's, `min_w`.
+fn project_world(e: &mut Engine, case: &Case) -> Vec<u32> {
+    let c = matrix_camera(e, case);
+    for k in 0..16u32 {
+        let w = unit(bits(case, 3 + k as usize));
+        e.mem.set_u32(c + 0x9c + 4 * k, w);
+    }
+    let point = e.mem.alloc(0xc);
+    for (k, i) in (0u32..).zip([21, 22, 23]) {
+        e.mem.set_u32(point + 4 * k, unit(bits(case, i)));
+    }
+    for (k, i) in (0u32..).zip([24, 25, 26, 27]) {
+        e.mem.set_u32(c + 0x100 + 4 * k, unit(bits(case, i)));
+    }
+    let out = e.mem.alloc(0xc);
+    vec![c, point, out, out + 4, out + 8, case.word(28)]
+}
+
+fn project_inputs() -> Vec<Input> {
+    let mut v = matrix_inputs();
+    v.extend([ONE, MINUS_TEN, TWO, 0, ONE, ONE, 0].map(Input::F32Swept));
+    v.push(Input::Of(&[0, 0x3a83_126f, 0x7fc0_0000, 0x4120_0000]));
+    v
+}
+
+#[test]
+fn camera_project() {
+    // Under the other threads' control word bit for bit.
+    Diff::new(entry!(
+        0x00a6_fdb0,
+        culling::camera::project(Ptr<_>, Ptr<_>, Ptr<_>, Ptr<_>, Ptr<_>, f32) -> bool
+    ))
+    .common()
+    .inputs(&project_inputs())
+    .max_cases(300)
+    .setup(project_world)
+    .other_threads()
+    .run()
+    .assert_same();
+    // Under the main thread's, the translation sums in `f64` and rounds once where the exe and the
+    // native code round each step: within 4 ulps or 2^-12 in value (the port positions are below 16).
+    let report = Diff::new(entry!(
+        0x00a6_fdb0,
+        culling::camera::project(Ptr<_>, Ptr<_>, Ptr<_>, Ptr<_>, Ptr<_>, f32) -> bool
+    ))
+    .common()
+    .inputs(&project_inputs())
+    .max_cases(300)
+    .setup(project_world)
+    .main_thread(4)
+    .float_abs(2f32.powi(-12))
+    .run();
+    println!("camera_project on the main thread: {report}");
+    report.assert_same();
+}
+
+#[test]
+fn frustum_and_plane_constructors() {
+    // The floats as they come (a signalling NaN arrives quiet), the ortho word's low byte.
+    Diff::new(entry!(
+        0x00a7_1b70,
+        culling::camera::frustum_new(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .common()
+    .inputs(&[Input::Of(&[0, 1, 0x1234_5601])])
+    .setup(|e, case| {
+        stand_ins(e);
+        vec![e.mem.alloc(0x1c), case.word(0)]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x00a7_1b80,
+        culling::camera::frustum_from_planes(Ptr<_>, f32, f32, f32, f32, f32, f32, u32) -> Ptr<_>
+    ))
+    .common()
+    .allow_nan_payloads()
+    .inputs(&[
+        Input::F32,
+        Input::F32Swept(ONE),
+        Input::F32Swept(0x7fa0_0000),
+        Input::F32Swept(MINUS_TEN),
+        Input::F32Swept(HALF_F),
+        Input::F32Swept(TWO),
+        Input::Of(&[0, 1, 0x1234_5601]),
+    ])
+    .setup(|e, case| {
+        stand_ins(e);
+        let mut v = vec![e.mem.alloc(0x1c)];
+        v.extend((0..6).map(|i| bits(case, i)));
+        v.push(case.word(6));
+        v
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x00a6_9940,
+        culling::camera::plane_new(Ptr<_>) -> Ptr<_>
+    ))
+    .common()
+    .inputs(&[Input::F32])
+    .setup(|e, case| {
+        stand_ins(e);
+        e.mem.set_u32(0x011f_426c, bits(case, 0));
+        vec![e.mem.alloc(0x10)]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x00a6_9970,
+        culling::camera::plane_from_normal(Ptr<_>, Ptr<_>, f32) -> Ptr<_>
+    ))
+    .common()
+    .allow_nan_payloads()
+    .inputs(&[Input::F32, Input::F32])
+    .setup(|e, case| {
+        stand_ins(e);
+        let normal = bound_of(e, bits(case, 0), ONE, 0x7fa0_0000, 0);
+        vec![e.mem.alloc(0x10), normal, bits(case, 1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn plane_through_points() {
+    // Three points of the case's floats (folded), two of them the same when `case.word(9)`.
+    Diff::new(entry!(
+        0x00a6_99d0,
+        culling::camera::plane_through_points(Ptr<_>, Ptr<_>, Ptr<_>, Ptr<_>) -> Ptr<_>
+    ))
+    .billboard()
+    .inputs(&[
+        Input::F32,
+        Input::F32Swept(ONE),
+        Input::F32Swept(TWO),
+        Input::F32Swept(MINUS_TEN),
+        Input::F32Swept(HALF_F),
+        Input::F32Swept(ONE),
+        Input::F32Swept(0),
+        Input::F32Swept(TWO),
+        Input::F32Swept(ONE),
+        Input::Flag,
+    ])
+    .setup(|e, case| {
+        stand_ins(e);
+        billboard_constants(e);
+        let point = |e: &mut Engine, at: usize| {
+            bound_of(
+                e,
+                unit(bits(case, at)),
+                unit(bits(case, at + 1)),
+                unit(bits(case, at + 2)),
+                0,
+            )
+        };
+        let p0 = point(e, 0);
+        let p1 = point(e, 3);
+        let p2 = if case.word(9) != 0 { p1 } else { point(e, 6) };
+        vec![e.mem.alloc(0x10), p0, p1, p2]
     })
     .run()
     .assert_same();

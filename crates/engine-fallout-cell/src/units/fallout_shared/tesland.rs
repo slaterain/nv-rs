@@ -5629,7 +5629,7 @@ pub fn ni_point3_unit_cross(e: &mut Engine, this: Ptr, out: Ptr, other: Ptr) -> 
         );
         let length = e.call(NI_POINT3_LENGTH, &args![cross]).f32();
         if (length as f64) > e.global::<f64>(F64_MILLIONTH) {
-            fn_0053d280(e, cross, out, length);
+            e.call(0x0053_d280, &args![cross, out, length]);
         } else {
             typed_call!(
                 leaf::FAMILY,
@@ -6252,8 +6252,8 @@ pub fn fn_0053e290(
                 return;
             }
         }
-        let averaged = Ptr::new(slot(4));
-        fn_0053d280(e, blend.sum, averaged, blend.scale);
+        let averaged: Ptr = Ptr::new(slot(4));
+        e.call(0x0053_d280, &args![blend.sum, averaged, blend.scale]);
         copy_words(e, averaged.addr(), out.addr(), 3);
         mark_normal_set(e, this, quadrant, vertex);
     });

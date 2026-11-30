@@ -227,9 +227,10 @@ pub fn bs_master_particle_system_update_downward_pass(
     time: Ptr,
     flags: u32,
 ) {
-    bs_master_particle_system_clear_unreferenced_emitters(e, this);
+    // By address, so the typed versions (the scene family's) run when they are on.
+    e.call(0x00c5_e080, &args![this]);
     if e.get(this, BSMasterParticleSystem::usActiveEmitterObjCount) == 0
-        && !bs_master_particle_system_child_has_active_particles(e, this)
+        && !e.call(0x00c5_eb90, &args![this]).bool()
     {
         return;
     }
@@ -458,7 +459,7 @@ pub fn bs_master_particle_system_update_particle_system_list(
 ) {
     let array = this.addr() + CHILD_PARTICLES;
     e.call(ARRAY_00_5E03D0, &args![array]);
-    fn_00c5e280(e, this, this.cast(), Ptr::new(array));
+    e.call(0x00c5_e280, &args![this, this, array]);
 }
 
 // Translated from 00c5dea0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -555,7 +556,7 @@ pub fn fn_00c5e280(e: &mut Engine, this: Ptr<BSMasterParticleSystem>, node: Ptr,
     for index in 0..count {
         let child = e.mem.u32(e.mem.u32(as_node + 0xa0).wrapping_add(4 * index));
         if child != 0 {
-            fn_00c5e280(e, this, Ptr::new(child), array);
+            e.call(0x00c5_e280, &args![this, child, array]);
         }
     }
 }
@@ -569,9 +570,10 @@ fn downward_pass(
     flags: u32,
     pass: u32,
 ) {
-    bs_master_particle_system_clear_unreferenced_emitters(e, this);
+    // By address, so the typed versions (the scene family's) run when they are on.
+    e.call(0x00c5_e080, &args![this]);
     if e.get(this, BSMasterParticleSystem::usActiveEmitterObjCount) == 0
-        && !bs_master_particle_system_child_has_active_particles(e, this)
+        && !e.call(0x00c5_eb90, &args![this]).bool()
     {
         return;
     }
@@ -1182,7 +1184,12 @@ mod master_tests {
         e.call(0x00c5_e350, &args![this, time, 7u32]);
         assert_eq!(e.get(this, BSMasterParticleSystem::fMasterPSysTime), 1.5);
         assert_eq!(e.mem.f32(time), 0.5);
-        assert_eq!(calls(&mut e).len(), 2);
+        // The clearing and the active test by address, the child's count slot, the node's pass.
+        let called: Vec<u32> = calls(&mut e).iter().map(|c| c.0).collect();
+        assert_eq!(
+            called,
+            vec![0x00c5_e080, 0x00c5_eb90, SLOT_B, NODE_UPDATE_DOWNWARD_PASS]
+        );
 
         // Nothing active: no update.
         child(&mut e, this, 0);
