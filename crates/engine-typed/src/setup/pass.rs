@@ -590,7 +590,7 @@ fn sort_and_accumulate(e: &mut Engine, this: u32, target: u32, root_child: u32) 
                 1
             )
         );
-        super::set_thread_stage(e, 0, 0x15);
+        super::stage_release(e, 0, 0x15);
         let tls = e.tls();
         e.mem.set_u32(tls + 0x2bc, 0);
         e.call(0x004a_0eb0, &args![culler, 0u32]);
@@ -607,7 +607,7 @@ fn sort_and_accumulate(e: &mut Engine, this: u32, target: u32, root_child: u32) 
         e.call(ACCUMULATE_SCENE_LIST, &args![root_child, list_b, culler]);
         typed_call!(FAMILY, 0x0087_4460, set_operations(e, Ptr::new(culler), 0));
         e.call(ACCUMULATE_SCENE_LIST, &args![root_child, list_c, culler]);
-        super::wait_thread_stage(e, 1, 0x15);
+        super::stage_wait(e, 1, 0x15);
         e.call(LIST_REMOVE_ALL, &args![list_a]);
         e.call(LIST_REMOVE_ALL, &args![list_b]);
         e.call(0x004a_0f60, &args![culler]);

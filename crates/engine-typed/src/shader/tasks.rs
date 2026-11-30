@@ -334,7 +334,7 @@ fn fov_ratio_body<R: Real>(e: &mut Engine, value: u32) {
 }
 
 // Typed from 00b54000
-/// `cdecl(fov)` (`bsshadermanager.cpp`): with `a = fov * 0.5 * pi / 180` stored as a float,
+/// `cdecl(fov)` (the shader manager's unit): with `a = fov * 0.5 * pi / 180` stored as a float,
 /// `tan(a) / tan(reference)` as `sin / cos` of each (each `sin` and `cos` stored as a float, the
 /// first quotient too), into the float at `011adcc8`.
 pub fn fov_ratio(e: &mut Engine, fov: f32) {

@@ -11,7 +11,7 @@
 //! translation has them.
 
 use super::FAMILY;
-use super::{frame, overlay, pass, set_thread_stage, shadows, wait_thread_stage};
+use super::{frame, overlay, pass, shadows, stage_release, stage_wait};
 use crate::{culling, shader};
 use engine_core::ptr::Ptr;
 use engine_core::stage_time::{self, Column};
@@ -72,8 +72,8 @@ fn world_word(e: &Engine) -> u32 {
 }
 
 fn both_threads(e: &mut Engine, stage: u32) {
-    set_thread_stage(e, 0, stage);
-    wait_thread_stage(e, 1, stage);
+    stage_release(e, 0, stage);
+    stage_wait(e, 1, stage);
 }
 
 /// `00874b50(main, frame, byte_flag, slot)`: the frame's texture group made current in `slot`.
@@ -393,7 +393,7 @@ pub fn world_frame(e: &mut Engine, this: Ptr, target: u32, skip_world: u8) {
             texture_group(e, this, frame, byte_flag, 0)
         });
         if !water_drawn {
-            wait_thread_stage(e, 1, 0x16);
+            stage_wait(e, 1, 0x16);
         }
         timed(Column::DrawRest, || {
             e.call(

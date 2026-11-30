@@ -42,7 +42,7 @@ pub mod world;
 const MT_SYSTEM: u32 = 0x0120_0088;
 
 /// `MTRenderingSystem::SetThreadStage(thread, stage)` (`00ba30f0`, the shader family's).
-pub(crate) fn set_thread_stage(e: &mut Engine, thread: u32, stage: u32) {
+pub(crate) fn stage_release(e: &mut Engine, thread: u32, stage: u32) {
     let thread = i32::from_ne_bytes(thread.to_ne_bytes());
     typed_call!(
         shader::FAMILY,
@@ -52,7 +52,7 @@ pub(crate) fn set_thread_stage(e: &mut Engine, thread: u32, stage: u32) {
 }
 
 /// The rendering system's wait for `thread` to reach `stage` (`00ba3130`, the shader family's).
-pub(crate) fn wait_thread_stage(e: &mut Engine, thread: u32, stage: u32) {
+pub(crate) fn stage_wait(e: &mut Engine, thread: u32, stage: u32) {
     let (thread, stage) = (
         i32::from_ne_bytes(thread.to_ne_bytes()),
         i32::from_ne_bytes(stage.to_ne_bytes()),

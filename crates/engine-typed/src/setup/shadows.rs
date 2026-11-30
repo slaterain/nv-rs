@@ -129,7 +129,7 @@ fn set_depth_flag(e: &mut Engine, on: bool) {
 
 /// `MTRenderingSystem::SetThreadStage(thread, stage)`.
 fn set_stage(e: &mut Engine, thread: u32, stage: u32) {
-    super::set_thread_stage(e, thread, stage);
+    super::stage_release(e, thread, stage);
 }
 
 /// The shadow-caster limit: the interior setting when the world's +0x34 is set, else the exterior one.
@@ -199,7 +199,7 @@ pub fn prepare(e: &mut Engine, this: Ptr) {
     } else {
         for stage in 0x11..0x15u32 {
             set_stage(e, 0, stage);
-            super::wait_thread_stage(e, 1, stage);
+            super::stage_wait(e, 1, stage);
         }
     }
     e.call(UPDATE_OFFSCREEN_INTERFACE, &args![this]);
