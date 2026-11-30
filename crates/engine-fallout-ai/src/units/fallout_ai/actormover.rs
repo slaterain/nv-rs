@@ -1766,7 +1766,7 @@ pub fn actor_mover_is_pathing_complete(e: &mut Engine, this: Ptr<ActorMover>) ->
     }
     if current_path(e, this) != 0 {
         let path = current_path(e, this);
-        if fn_009dc530(e, path) {
+        if e.call(0x009d_c530, &args![path]).bool() {
             return false;
         }
     }
@@ -1789,7 +1789,7 @@ pub fn actor_mover_is_pathing(e: &mut Engine, this: Ptr<ActorMover>) -> bool {
     }
     if current_path(e, this) != 0 {
         let path = current_path(e, this);
-        if fn_009dc530(e, path) {
+        if e.call(0x009d_c530, &args![path]).bool() {
             return !e.get(this, ActorMover::bPathingFailed);
         }
     }

@@ -318,7 +318,7 @@ pub fn modifier_list_adjust_modifier(
 ) {
     let delta_bits = x87_store32(x87_load32(delta.to_bits()));
     let zero = e.mem.f64(ZERO_DOUBLE);
-    let modifier = fn_00937760(e, this, kind as i8);
+    let modifier = e.call(0x0093_7760, &args![this, u32::from(kind)]).u32();
     if modifier == 0 {
         // FCOMP 0.0; TEST AH,0x44; JP: not equal (or unordered) adds.
         if x87_load32(delta.to_bits()) != zero || e.get(this, ModifierList::bZeroValuesAllowed) != 0
@@ -364,7 +364,7 @@ pub fn fn_009375e0(e: &mut Engine, this: Ptr<ModifierList>, kind: u8, value: f32
     let value_bits = x87_store32(x87_load32(value.to_bits()));
     let zero = e.mem.f64(ZERO_DOUBLE);
     let is_zero = x87_load32(value.to_bits()) == zero;
-    let modifier = fn_00937760(e, this, kind as i8);
+    let modifier = e.call(0x0093_7760, &args![this, u32::from(kind)]).u32();
     if modifier == 0 {
         if !is_zero || e.get(this, ModifierList::bZeroValuesAllowed) != 0 {
             let made = new_modifier(e, kind, value_bits);
@@ -387,7 +387,7 @@ pub fn modifier_list_get_modifier_item(
     kind: u8,
     found: Ptr,
 ) -> f64 {
-    let modifier = fn_00937760(e, this, kind as i8);
+    let modifier = e.call(0x0093_7760, &args![this, u32::from(kind)]).u32();
     e.mem.set_u8(found.addr(), (modifier != 0) as u8);
     let bits = if modifier != 0 {
         x87_store32(e.call(MODIFIER_VALUE, &args![modifier]).f64())

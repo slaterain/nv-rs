@@ -225,7 +225,9 @@ pub fn fn_008d47f0(e: &mut Engine, this: Ptr) -> f32 {
 /// word; no Xbox PDB name): `00880580` with the actor value mapped by
 /// [`fn_008d4a80`].
 pub fn fn_008d4840(e: &mut Engine, this: Ptr, index: u32) -> u32 {
-    let mapped = fn_008d4a80(e, Ptr::new(this.addr().wrapping_sub(0xa4)), index);
+    let mapped = e
+        .call(0x008d_4a80, &args![this.addr().wrapping_sub(0xa4), index])
+        .u32();
     e.call(OWNER_CALL_00880580, &args![this, mapped]).u32()
 }
 
@@ -236,7 +238,9 @@ pub fn fn_008d4840(e: &mut Engine, this: Ptr, index: u32) -> u32 {
 /// between that call and its `RET 4`, so `ST0` goes back to the caller as it
 /// came. This is slot `+0xC` of the owner, the current actor value.
 pub fn fn_008d4870(e: &mut Engine, this: Ptr, index: u32) -> f64 {
-    let mapped = fn_008d4a80(e, Ptr::new(this.addr().wrapping_sub(0xa4)), index);
+    let mapped = e
+        .call(0x008d_4a80, &args![this.addr().wrapping_sub(0xa4), index])
+        .u32();
     e.call(OWNER_CALL_008805F0, &args![this, mapped]).f64()
 }
 
@@ -245,7 +249,7 @@ pub fn fn_008d4870(e: &mut Engine, this: Ptr, index: u32) -> f64 {
 /// three words; no Xbox PDB name), the actor value mapped by
 /// [`fn_008d4a80`].
 pub fn fn_008d4930(e: &mut Engine, this: Ptr, index: u32, value: f32, extra: u32) -> u32 {
-    let mapped = fn_008d4a80(e, this, index);
+    let mapped = e.call(0x008d_4a80, &args![this, index]).u32();
     e.call(
         OWNER_CALL_00880AD0,
         &args![this, mapped, x87_quiet_bits(value.to_bits()), extra],
@@ -413,7 +417,7 @@ pub fn fn_008d4750(e: &mut Engine, this: Ptr) -> f32 {
 /// `008806d0(mapped actor value, value)` on `this` (`thiscall`, two words;
 /// no Xbox PDB name), the actor value mapped by [`fn_008d4a80`].
 pub fn fn_008d48a0(e: &mut Engine, this: Ptr, index: u32, value: u32) {
-    let mapped = fn_008d4a80(e, this, index);
+    let mapped = e.call(0x008d_4a80, &args![this, index]).u32();
     e.call(0x0088_06d0, &args![this, mapped, value]);
 }
 
@@ -423,7 +427,7 @@ pub fn fn_008d48a0(e: &mut Engine, this: Ptr, index: u32, value: u32) {
 /// actor value mapped by [`fn_008d4a80`].
 pub fn fn_008d48d0(e: &mut Engine, this: Ptr, index: u32, value: f32) {
     let value = x87_quiet_bits(value.to_bits());
-    let mapped = fn_008d4a80(e, this, index);
+    let mapped = e.call(0x008d_4a80, &args![this, index]).u32();
     e.call(0x0088_0700, &args![this, mapped, value]);
 }
 
@@ -432,7 +436,7 @@ pub fn fn_008d48d0(e: &mut Engine, this: Ptr, index: u32, value: f32) {
 /// three words; no Xbox PDB name), the actor value mapped by
 /// [`fn_008d4a80`].
 pub fn fn_008d4900(e: &mut Engine, this: Ptr, index: u32, value: u32, extra: u32) {
-    let mapped = fn_008d4a80(e, this, index);
+    let mapped = e.call(0x008d_4a80, &args![this, index]).u32();
     e.call(0x0088_0950, &args![this, mapped, value, extra]);
 }
 
@@ -441,7 +445,7 @@ pub fn fn_008d4900(e: &mut Engine, this: Ptr, index: u32, value: u32, extra: u32
 /// three words; no Xbox PDB name), the actor value mapped by
 /// [`fn_008d4a80`].
 pub fn fn_008d4960(e: &mut Engine, this: Ptr, index: u32, value: u32, extra: u32) {
-    let mapped = fn_008d4a80(e, this, index);
+    let mapped = e.call(0x008d_4a80, &args![this, index]).u32();
     e.call(0x0088_0c70, &args![this, mapped, value, extra]);
 }
 
@@ -451,7 +455,7 @@ pub fn fn_008d4960(e: &mut Engine, this: Ptr, index: u32, value: u32, extra: u32
 /// PDB name), the actor value mapped by [`fn_008d4a80`].
 pub fn fn_008d4990(e: &mut Engine, this: Ptr, index: u32, value: f32, extra: u32) {
     let value = x87_quiet_bits(value.to_bits());
-    let mapped = fn_008d4a80(e, this, index);
+    let mapped = e.call(0x008d_4a80, &args![this, index]).u32();
     e.call(0x0088_0e00, &args![this, mapped, value, extra]);
 }
 
@@ -460,7 +464,7 @@ pub fn fn_008d4990(e: &mut Engine, this: Ptr, index: u32, value: f32, extra: u32
 /// three words; no Xbox PDB name), the actor value mapped by
 /// [`fn_008d4a80`].
 pub fn fn_008d49c0(e: &mut Engine, this: Ptr, index: u32, value: u32, extra: u32) {
-    let mapped = fn_008d4a80(e, this, index);
+    let mapped = e.call(0x008d_4a80, &args![this, index]).u32();
     e.call(0x0088_0fb0, &args![this, mapped, value, extra]);
 }
 
@@ -470,7 +474,7 @@ pub fn fn_008d49c0(e: &mut Engine, this: Ptr, index: u32, value: u32, extra: u32
 /// PDB name), the actor value mapped by [`fn_008d4a80`].
 pub fn fn_008d49f0(e: &mut Engine, this: Ptr, index: u32, value: f32, extra: u32) {
     let value = x87_quiet_bits(value.to_bits());
-    let mapped = fn_008d4a80(e, this, index);
+    let mapped = e.call(0x008d_4a80, &args![this, index]).u32();
     e.call(0x0088_1130, &args![this, mapped, value, extra]);
 }
 
@@ -478,7 +482,7 @@ pub fn fn_008d49f0(e: &mut Engine, this: Ptr, index: u32, value: f32, extra: u32
 /// `00881330(mapped actor value, value)` on `this` (`thiscall`, two words;
 /// no Xbox PDB name), the actor value mapped by [`fn_008d4a80`].
 pub fn fn_008d4a20(e: &mut Engine, this: Ptr, index: u32, value: u32) {
-    let mapped = fn_008d4a80(e, this, index);
+    let mapped = e.call(0x008d_4a80, &args![this, index]).u32();
     e.call(0x0088_1330, &args![this, mapped, value]);
 }
 
@@ -488,7 +492,7 @@ pub fn fn_008d4a20(e: &mut Engine, this: Ptr, index: u32, value: u32) {
 /// actor value mapped by [`fn_008d4a80`].
 pub fn fn_008d4a50(e: &mut Engine, this: Ptr, index: u32, value: f32) {
     let value = x87_quiet_bits(value.to_bits());
-    let mapped = fn_008d4a80(e, this, index);
+    let mapped = e.call(0x008d_4a80, &args![this, index]).u32();
     e.call(0x0088_1360, &args![this, mapped, value]);
 }
 

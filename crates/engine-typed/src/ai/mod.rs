@@ -7,7 +7,7 @@
 //!   `MobileObject`, `HighProcess`, `MiddleHighProcess`, `PlayerCharacter`, `ActorMover`): the
 //!   actor's update with the frame time, the step of an actor that is not the player, the
 //!   animation step and its movement without a world update, the swimming flag, the actor values
-//!   and the modified value, the faction and knock-down tests, and the one-load getters those ask.
+//!   and the modified value, the knock-down test, and the one-load getters those ask.
 //! - [`actor_package`]: `ActorPackage` (its Xbox PDB source unit): the package record a process
 //!   holds (the current one is embedded in every process): its clear, its start from a package,
 //!   its move, its reference count, its save and load (the save/load game's and a buffer's) and
@@ -35,8 +35,9 @@
 //!   load and revert of its part of the process; and `Calendar::GetDay`, which the processes ask.
 //! - [`movement`]: the actors' movement and the getters the per-frame AI asks most: `Actor::Move`,
 //!   `MobileObject`'s location set, looking angle, heading, controller word and process vectors,
-//!   the combat target map's attacker array, `NiPointer`'s assignment and the processes' and
-//!   actors' one-load getters.
+//!   the combat target map's attacker array, `NiPointer`'s assignment, the processes' and
+//!   actors' one-load getters, the running procedure index and sit/sleep state, the mover's
+//!   pathing tests, `Actor::GetHeading`, a creature's actor values and the modifier lookups.
 //! - [`process_lists`]: `ProcessLists` (its Xbox PDB source unit): the passes AI threads 1 and 2
 //!   make over the high-process actors each frame: the level-0 update with the followers (and its
 //!   temporary change list, the package check's test, the excess dead and the two
@@ -394,5 +395,18 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0088_4920, movement::word_2c_set(Ptr) -> bool),
         entry!(0x0088_4e90, movement::flags_clear(Ptr, u32) -> bool),
         entry!(0x008b_0140, movement::set_vis_flags(Ptr, u8, u32)),
+        entry!(0x008d_91e0, movement::currently_reanimating(Ptr) -> u8),
+        entry!(0x0087_eeb0, movement::turret_behavior(Ptr) -> u8),
+        entry!(0x008d_8420, movement::run_once_procedure_index(Ptr) -> u32),
+        entry!(0x0091_ec20, movement::procedure_index_running(Ptr) -> u32),
+        entry!(0x008d_8b20, movement::sit_sleep_state(Ptr) -> u32),
+        entry!(0x009d_cd40, movement::is_pathing_complete(Ptr) -> bool),
+        entry!(0x009d_cdb0, movement::is_pathing(Ptr) -> bool),
+        entry!(0x008b_d7b0, movement::heading(Ptr, u8) -> f32),
+        entry!(0x008d_4a80, movement::creature_value_index(Ptr, u32) -> u32),
+        entry!(0x008d_4840, movement::creature_actor_value(Ptr, u32) -> u32),
+        entry!(0x008d_4870, movement::creature_actor_value_float(Ptr, u32) -> f64),
+        entry!(0x0093_7760, movement::modifier_of(Ptr, i8) -> u32),
+        entry!(0x0093_76e0, movement::modifier_value(Ptr, u8, Ptr) -> f64),
     ]
 }

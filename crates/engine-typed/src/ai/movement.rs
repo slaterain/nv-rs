@@ -3,7 +3,10 @@
 //! PDB source units): `Actor::Move` (`008a62b0`, which the movement pass's slot 0x348 body calls
 //! for every actor that moves); `MobileObject`'s location set, looking angle and heading, the
 //! controller's word and its two process vectors; the combat target map's attacker array;
-//! `NiPointer`'s assignment; and the one-load getters of the processes and the actors.
+//! `NiPointer`'s assignment; the one-load getters of the processes and the actors; the processes'
+//! running procedure index and sit/sleep state with their known slot bodies answered in place; the
+//! mover's pathing tests; `Actor::GetHeading`; a creature's actor values; and the modifier list's
+//! lookup and value.
 //!
 //! Their callees that other families type are made as typed calls (the forms family's points
 //! difference and sum and creature flag, the extra data family's sound handle, the dispatch
@@ -18,8 +21,9 @@
 //! float rule (`crate::native`); the looking angle's and the heading's steps with a double operand
 //! are the translation's (a double step stored as a float).
 
+use super::{actor_frame, FAMILY};
 use crate::native::{float_precision, Real};
-use crate::{dispatch, extra_data, forms};
+use crate::{dispatch, extra_data, forms, slot_target};
 use engine_core::ptr::Ptr;
 use engine_core::x87::x87_quiet_bits;
 use engine_core::{args, typed_call, Engine};
@@ -94,7 +98,7 @@ pub fn looking(e: &mut Engine, this: Ptr) -> f64 {
 pub fn set_looking(e: &mut Engine, this: Ptr, angle: f32) {
     let object = this.addr();
     let mut upper = quiet(e.mem.f32(0x0108_a7f8));
-    if e.vcall(object, 0x100, &[]).bool() {
+    if is_character(e, object) {
         let state = e.vcall(object, 0x214, &[]).i32();
         if (1..=5).contains(&state) {
             let limit = quiet(e.mem.f32(setting(0x011c_d8cc)));
@@ -142,7 +146,8 @@ pub fn controller_word(e: &mut Engine, this: Ptr, output: u32) -> u32 {
 /// `MobileObject::SetHeading` (Xbox PDB): nothing for a knocked actor (slot 0x230) or a character
 /// in states 4, 5, 9 or 10 whose process's slot 0x4c8 answers; otherwise the heading normalized
 /// (`004b1480`), made relative to the reference's +0x2c and brought into [-pi, pi) for a
-/// character the test `0087eeb0` passes (`005757a0`), else set as it is (`005757d0`).
+/// character whose turret behaviour byte is set (`0087eeb0`, +0x1b0, in place; `005757a0`), else
+/// set as it is (`005757d0`).
 pub fn set_heading(e: &mut Engine, this: Ptr, angle: f32) {
     let object = this.addr();
     if process_of(e, object) != 0 {
@@ -152,14 +157,14 @@ pub fn set_heading(e: &mut Engine, this: Ptr, angle: f32) {
         let state = e.vcall(object, 0x214, &[]).u32();
         if matches!(state, 4 | 5 | 9 | 10) {
             let process = process_of(e, object);
-            if e.vcall(process, 0x4c8, &[]).u32() != 0 && e.vcall(object, 0x100, &[]).bool() {
+            if e.vcall(process, 0x4c8, &[]).u32() != 0 && is_character(e, object) {
                 return;
             }
         }
     }
     #[allow(clippy::cast_possible_truncation)]
     let mut heading = e.call(0x004b_1480, &args![quiet(angle)]).f64() as f32;
-    if e.vcall(object, 0x100, &[]).bool() && e.call(0x0087_eeb0, &args![this]).bool() {
+    if is_character(e, object) && e.mem.u8(object.wrapping_add(TURRET_BEHAVIOR)) != 0 {
         // The translation's double steps, each stored as a float.
         #[allow(clippy::cast_possible_truncation)]
         {
@@ -462,4 +467,263 @@ pub fn set_vis_flags(e: &mut Engine, this: Ptr, set: u8, mask: u32) {
             flags & !mask
         },
     );
+}
+
+// Typed from 008d91e0
+/// `HighProcess::GetCurrentlyReanimating` (Xbox PDB): the byte at +0x3b9 (`AL`).
+pub fn currently_reanimating(e: &mut Engine, this: Ptr) -> u8 {
+    e.mem.u8(this.addr().wrapping_add(0x3b9))
+}
+
+// Typed from 0087eeb0
+/// The actor's turret behaviour byte (+0x1b0, `AL`).
+pub fn turret_behavior(e: &mut Engine, this: Ptr) -> u8 {
+    e.mem.u8(this.addr().wrapping_add(TURRET_BEHAVIOR))
+}
+
+/// The actor's turret behaviour byte (`0087eeb0`, done in place).
+const TURRET_BEHAVIOR: u32 = 0x1b0;
+
+// ---- The process slots answered in place ----------------------------------------------------
+
+/// The process bodies these slots hold on `HighProcess` (`01087864`) and `MiddleHighProcess`
+/// (`0108904c`): the run-once package's word (`008d83e0`, +0xe4), its procedure index (`008d8420`,
+/// `0084e3a0` of +0xe4), the current package's procedure index (`008d03e0`, `0084e3a0` of +4), the
+/// post-animation actions (`004727d0`, +0x424) and `MiddleHighProcess`'s zero (`00acbb70`).
+const RUN_ONCE_PACKAGE: u32 = 0x008d_83e0;
+const RUN_ONCE_PROCEDURE_INDEX: u32 = 0x008d_8420;
+const CURRENT_PROCEDURE_INDEX: u32 = 0x008d_03e0;
+const POST_ANIMATION_ACTIONS: u32 = 0x0047_27d0;
+const ANSWERS_ZERO: u32 = 0x00ac_bb70;
+
+/// A process's slot: the word at `at` when the slot holds `body`, through the slot otherwise.
+fn slot_word(e: &mut Engine, process: u32, slot: u32, body: u32, at: u32) -> u32 {
+    if slot_target(e, process, slot) == body {
+        e.mem.u32(process.wrapping_add(at))
+    } else {
+        e.vcall(process, slot, &[]).u32()
+    }
+}
+
+// Typed from 008d8420
+/// The run-once package's procedure index (`0084e3a0` of the package embedded at +0xe4: its word
+/// at +0x0c, so the process's +0xf0).
+pub fn run_once_procedure_index(e: &mut Engine, this: Ptr) -> u32 {
+    e.mem.u32(this.addr().wrapping_add(0xf0))
+}
+
+// Typed from 0091ec20
+/// `MiddleHighProcess::GetProcedureIndexRunning` (Xbox PDB; slot 0x280 of `HighProcess` and
+/// `MiddleHighProcess`): with a run-once package (slot 0x20c), its procedure index (slot 0x21c);
+/// otherwise the current package's (slot 0x23c). Each slot answered in place when it holds its
+/// known body.
+pub fn procedure_index_running(e: &mut Engine, this: Ptr) -> u32 {
+    let process = this.addr();
+    if slot_word(e, process, 0x20c, RUN_ONCE_PACKAGE, 0xe4) != 0 {
+        slot_word(e, process, 0x21c, RUN_ONCE_PROCEDURE_INDEX, 0xf0)
+    } else {
+        slot_word(e, process, 0x23c, CURRENT_PROCEDURE_INDEX, 0x10)
+    }
+}
+
+// Typed from 008d8b20
+/// `MiddleHighProcess::GetSitSleepState` (Xbox PDB): the state byte at +0x13d, one more for
+/// states 4 and 9 when the post-animation actions (slot 0x618, in place for `004727d0` and
+/// `00acbb70`) have flag 8.
+pub fn sit_sleep_state(e: &mut Engine, this: Ptr) -> u32 {
+    let process = this.addr();
+    let actions = match slot_target(e, process, 0x618) {
+        POST_ANIMATION_ACTIONS => e.mem.u32(process.wrapping_add(0x424)),
+        ANSWERS_ZERO => 0,
+        _ => e.vcall(process, 0x618, &[]).u32(),
+    };
+    let state = u32::from(e.mem.u8(process.wrapping_add(0x13d)));
+    if actions & 8 != 0 && (state == 4 || state == 9) {
+        state + 1
+    } else {
+        state
+    }
+}
+
+// ---- ActorMover -----------------------------------------------------------------------------
+
+/// `ActorMover`'s state (+0x6c), its path (the word at +0x20, `00559450` in place), and its
+/// bytes: the path failed (+0x70), the forced move mode (+0x71), waiting for a path (+0x74).
+const MOVER_STATE: u32 = 0x6c;
+const MOVER_PATH: u32 = 0x20;
+const PATHING_FAILED: u32 = 0x70;
+const FORCE_MOVE_MODE: u32 = 0x71;
+const WAITING_FOR_PATH: u32 = 0x74;
+
+/// Whether the mover's path is there and `009dc530` (asked by address) accepts it.
+fn path_accepted(e: &mut Engine, mover: u32) -> bool {
+    let path = e.mem.u32(mover.wrapping_add(MOVER_PATH));
+    path != 0 && e.call(0x009d_c530, &args![path]).bool()
+}
+
+// Typed from 009dcd40
+/// `ActorMover::IsPathingComplete` (Xbox PDB): false while waiting for a path; true in states 6
+/// and 7; false with an accepted path; otherwise whether the state is not 4.
+pub fn is_pathing_complete(e: &mut Engine, this: Ptr) -> bool {
+    let mover = this.addr();
+    if e.mem.u8(mover.wrapping_add(WAITING_FOR_PATH)) != 0 {
+        return false;
+    }
+    let state = e.mem.u32(mover.wrapping_add(MOVER_STATE));
+    if state == 6 || state == 7 {
+        return true;
+    }
+    if path_accepted(e, mover) {
+        return false;
+    }
+    e.mem.u32(mover.wrapping_add(MOVER_STATE)) != 4
+}
+
+// Typed from 009dcdb0
+/// `ActorMover::IsPathing` (Xbox PDB): false in the forced move mode; true in state 4 or while
+/// waiting for a path; with an accepted path, whether it has not failed; otherwise false.
+pub fn is_pathing(e: &mut Engine, this: Ptr) -> bool {
+    let mover = this.addr();
+    if e.mem.u8(mover.wrapping_add(FORCE_MOVE_MODE)) != 0 {
+        return false;
+    }
+    if e.mem.u32(mover.wrapping_add(MOVER_STATE)) == 4
+        || e.mem.u8(mover.wrapping_add(WAITING_FOR_PATH)) != 0
+    {
+        return true;
+    }
+    path_accepted(e, mover) && e.mem.u8(mover.wrapping_add(PATHING_FAILED)) == 0
+}
+
+// ---- Actor's heading, Creature's actor values -----------------------------------------------
+
+/// `Actor`'s slot 0x100 (whether it is a character): in place when it holds `008d0360`
+/// (`MOV AL, 1`), through the slot otherwise.
+fn is_character(e: &mut Engine, actor: u32) -> bool {
+    slot_target(e, actor, 0x100) == 0x008d_0360 || e.vcall(actor, 0x100, &[]).bool()
+}
+
+// Typed from 008bd7b0
+/// `Actor::GetHeading` (Xbox PDB): the third angle (+0x2c; `00430830`'s +0x24 in place); unless
+/// `skip_adjust`, for a character whose base form is immobile (`005f0c80`, the forms family's),
+/// that plus the second angle, normalized (`004b1480`).
+pub fn heading(e: &mut Engine, this: Ptr, skip_adjust: u8) -> f32 {
+    let actor = this.addr();
+    let heading = e.mem.f32(actor.wrapping_add(0x2c));
+    if skip_adjust != 0 || !is_character(e, actor) {
+        return heading;
+    }
+    let base = e.mem.u32(actor.wrapping_add(0x20));
+    if !typed_call!(
+        forms::FAMILY,
+        0x005f_0c80,
+        forms::actor_base::is_immobile(e, base)
+    ) {
+        return heading;
+    }
+    // `FADD dword` stored as a float: one float operation, the exe's result at either precision.
+    #[allow(clippy::cast_possible_truncation)]
+    let sum = (f64::from(heading) + f64::from(e.mem.f32(actor.wrapping_add(0x28)))) as f32;
+    e.call(0x004b_1480, &args![sum]).f32()
+}
+
+/// The owner's (the `ActorValueOwner` at +0xa4) actor value test of `008d4a80`.
+const AV_FLAGS: u32 = 0x0040_6d70;
+
+// Typed from 008d4a80
+/// The actor value a creature reads for `index`: 0x2d for a value with flag 0x400
+/// (`00406d70`), `index` itself otherwise.
+pub fn creature_value_index(e: &mut Engine, _this: Ptr, index: u32) -> u32 {
+    if e.call(AV_FLAGS, &args![index, 0x400u32]).bool() {
+        0x2d
+    } else {
+        index
+    }
+}
+
+// Typed from 008d4840
+/// A creature's actor value (`thiscall(owner, index)`, the owner at the actor's +0xa4): the
+/// value index mapped (`008d4a80`), then `00880580`.
+pub fn creature_actor_value(e: &mut Engine, this: Ptr, index: u32) -> u32 {
+    let owner_actor = Ptr::new(this.addr().wrapping_sub(0xa4));
+    let mapped = typed_call!(
+        FAMILY,
+        0x008d_4a80,
+        creature_value_index(e, owner_actor, index)
+    );
+    typed_call!(
+        FAMILY,
+        0x0088_0580,
+        actor_frame::actor_value(e, this, mapped)
+    )
+}
+
+// Typed from 008d4870
+/// A creature's actor value as a float: the value index mapped (`008d4a80`), then `008805f0`'s
+/// answer in `ST0`.
+pub fn creature_actor_value_float(e: &mut Engine, this: Ptr, index: u32) -> f64 {
+    let owner_actor = Ptr::new(this.addr().wrapping_sub(0xa4));
+    let mapped = typed_call!(
+        FAMILY,
+        0x008d_4a80,
+        creature_value_index(e, owner_actor, index)
+    );
+    typed_call!(
+        FAMILY,
+        0x0088_05f0,
+        actor_frame::actor_value_float(e, this, mapped)
+    )
+}
+
+// ---- ModifierList ---------------------------------------------------------------------------
+
+/// The fast modifiers' slot of each actor value (a word a value; 0x4d and above: none).
+const FAST_SLOT_OF: u32 = 0x011e_0618;
+
+// Typed from 00937760
+/// The modifier of actor value `kind`: with fast modifiers (+0x0c) and a slot below 0x4d, the
+/// slot's word; otherwise the first item of the list (embedded at `this`: item, next) whose
+/// value byte (`009373f0`) is `kind`, the walk ending at an empty item. 0 when none.
+pub fn modifier_of(e: &mut Engine, this: Ptr, kind: i8) -> u32 {
+    let list = this.addr();
+    let fast = e.mem.u32(list.wrapping_add(0xc));
+    if fast != 0 {
+        #[allow(clippy::cast_sign_loss)]
+        let at = (i32::from(kind) as u32)
+            .wrapping_mul(4)
+            .wrapping_add(FAST_SLOT_OF);
+        let slot = e.mem.i32(at);
+        if slot < 0x4d {
+            let slots = e.mem.u32(fast);
+            #[allow(clippy::cast_sign_loss)]
+            return e.mem.u32(slots.wrapping_add((slot as u32).wrapping_mul(4)));
+        }
+    }
+    // `006815c0` (the node itself) and `00726070` (its next, +4) in place.
+    let mut node = list;
+    while node != 0 {
+        let item = e.mem.u32(node);
+        if item == 0 {
+            break;
+        }
+        if e.mem.u8(item) as i8 == kind {
+            return item;
+        }
+        node = e.mem.u32(node.wrapping_add(4));
+    }
+    0
+}
+
+// Typed from 009376e0
+/// `ModifierList::GetModifierItem`-like (no Xbox PDB name): whether the modifier of `kind`
+/// (`00937760`) is there, stored at `found`, and its value (the float at +4, `006b9130` in
+/// place) stored as a float, 0.0 without one, in `ST0`.
+pub fn modifier_value(e: &mut Engine, this: Ptr, kind: u8, found: Ptr) -> f64 {
+    #[allow(clippy::cast_possible_wrap)]
+    let modifier = modifier_of(e, this, kind as i8);
+    e.mem.set_u8(found.addr(), u8::from(modifier != 0));
+    if modifier == 0 {
+        return 0.0;
+    }
+    f64::from(quiet(e.mem.f32(modifier.wrapping_add(4))))
 }

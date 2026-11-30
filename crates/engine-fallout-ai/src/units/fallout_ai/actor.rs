@@ -1051,7 +1051,7 @@ pub fn fn_0087eac0(e: &mut Engine, this: Ptr<Actor>, package: Ptr, flag_a: bool,
     }
     e.vcall(process_address, 0x12c, &args![0u32]);
     e.vcall(process_address, 0x244, &args![]);
-    if !e.call(0x0049_3bb0, &args![this]).bool() && fn_0087eeb0(e, this) == 0 {
+    if !e.call(0x0049_3bb0, &args![this]).bool() && e.call(0x0087_eeb0, &args![this]).u8() == 0 {
         e.call(0x008b_3d30, &args![this]);
     }
     e.call(0x008a_8f60, &args![this]);
