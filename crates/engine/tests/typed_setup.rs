@@ -1562,7 +1562,11 @@ fn overlay_world(e: &mut Engine, k: u32) -> u32 {
     let player = object(e);
     let model = flagged(e, k & 2 != 0);
     e.mem.set_u32(player + 0x1e4, model);
-    let fov = if k & 0x200 != 0 { 0x7fa0_0000 } else { 0x42aa_0000 };
+    let fov = if k & 0x200 != 0 {
+        0x7fa0_0000
+    } else {
+        0x42aa_0000
+    };
     e.mem.set_u32(player + 0x674, fov);
     e.mem.set_u32(PLAYER, player);
     set_logged(e, 0x63, k & 1);

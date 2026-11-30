@@ -56,7 +56,8 @@ pub(super) fn world_bound(e: &mut Engine, object: Ptr<NiAVObject>) {
 
 /// `UpdateDownwardPass` (vtable +0xa4) of `object` with the update data and the flags: the typed
 /// pass of the classes whose slot holds one (`NiNode` 00a5dd70, the fade node 00b4ded0, a plain
-/// object 00a59f90, the particle system 00c1ad90) as a Rust call, any other through the vtable.
+/// object 00a59f90, the particle system 00c1ad90, the master particle system 00c5e350) as a Rust
+/// call, any other through the vtable.
 pub fn downward(e: &mut Engine, object: u32, data: u32, flags: u32) {
     // An actor's walk for the parallel bone pass: what must run on main is logged there instead.
     if crate::process::bones::walking() && crate::process::bones::logs_subtree(e, object, flags) {
@@ -94,6 +95,11 @@ pub(super) fn downward_slot(e: &mut Engine, object: u32, data: u32, flags: u32) 
             0x00a7_dae0,
             passes::billboard_update_downward(e, Ptr::new(object), Ptr::new(data), flags)
         ),
+        0x00c5_e350 => typed_call!(
+            FAMILY,
+            0x00c5_e350,
+            super::master::update_downward(e, Ptr::new(object), Ptr::new(data), flags)
+        ),
         _ => {
             e.vcall(object, SLOT_UPDATE_DOWNWARD, &args![data, flags]);
         }
@@ -102,7 +108,8 @@ pub(super) fn downward_slot(e: &mut Engine, object: u32, data: u32, flags: u32) 
 
 /// `UpdateSelectedDownwardPass` (vtable +0xa8) of `object` with the update data and the flags: the
 /// typed pass of the classes whose slot holds one (`NiNode` 00a5ded0, a plain object 00a59fd0, the
-/// billboard node 00a7da80, the fade node 00b4ea20) as a Rust call, any other through the vtable.
+/// billboard node 00a7da80, the fade node 00b4ea20, the master particle system 00c5e3d0) as a Rust
+/// call, any other through the vtable.
 pub fn selected(e: &mut Engine, object: u32, data: u32, flags: u32) {
     match slot_target(e, object, SLOT_UPDATE_SELECTED) {
         0x00a5_ded0 => typed_call!(
@@ -125,6 +132,11 @@ pub fn selected(e: &mut Engine, object: u32, data: u32, flags: u32) {
             0x00b4_ea20,
             passes::fade_update_selected(e, Ptr::new(object), Ptr::new(data), flags)
         ),
+        0x00c5_e3d0 => typed_call!(
+            FAMILY,
+            0x00c5_e3d0,
+            super::master::update_selected(e, Ptr::new(object), Ptr::new(data), flags)
+        ),
         _ => {
             e.vcall(object, SLOT_UPDATE_SELECTED, &args![data, flags]);
         }
@@ -132,8 +144,8 @@ pub fn selected(e: &mut Engine, object: u32, data: u32, flags: u32) {
 }
 
 /// `UpdateRigidDownwardPass` (vtable +0xac) of `object` with the update data and the flags:
-/// `NiNode`'s (00a5e1f0), a plain object's (00a59fd0) or the billboard node's (00a7dab0) as a Rust
-/// call, any other through the vtable.
+/// `NiNode`'s (00a5e1f0), a plain object's (00a59fd0), the billboard node's (00a7dab0) or the
+/// master particle system's (00c5e450) as a Rust call, any other through the vtable.
 pub fn rigid(e: &mut Engine, object: u32, data: u32, flags: u32) {
     match slot_target(e, object, SLOT_UPDATE_RIGID) {
         0x00a5_e1f0 => typed_call!(
@@ -150,6 +162,11 @@ pub fn rigid(e: &mut Engine, object: u32, data: u32, flags: u32) {
             FAMILY,
             0x00a7_dab0,
             passes::billboard_update_rigid(e, Ptr::new(object), Ptr::new(data), flags)
+        ),
+        0x00c5_e450 => typed_call!(
+            FAMILY,
+            0x00c5_e450,
+            super::master::update_rigid(e, Ptr::new(object), Ptr::new(data), flags)
         ),
         _ => {
             e.vcall(object, SLOT_UPDATE_RIGID, &args![data, flags]);

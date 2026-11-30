@@ -16,6 +16,10 @@
 //! (`downward`, `selected`, `rigid`, `transform_and_bounds`, `upward`), which the typed `NiNode`
 //! passes of the dispatch family use for their children too.
 //!
+//! [`master`]: `BSMasterParticleSystem`'s three downward passes (`00c5e350`, `00c5e3d0`,
+//! `00c5e450`), its emitters' clearing (`00c5e080`), the child systems' active test (`00c5eb90`),
+//! and the child list (`00c5de70` with its walk `00c5e280`, `00c5dea0`, `00c5df00`, `00c5e010`).
+//!
 //! Stage 1: the objects stay in guest memory where the game made them. Each function stays
 //! registered at its exe address, so the vtables reach the typed version unchanged; a call into a
 //! family is a `typed_call!`, and a virtual call is direct only when the slot holds the typed
@@ -34,6 +38,7 @@ use engine_core::{entry, AbiFn};
 
 use crate::culling::layout::{NiAVObject, NiNode};
 
+pub mod master;
 pub mod passes;
 pub mod queue;
 pub mod skin;
@@ -87,5 +92,16 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0055_26b0, queue::waiting(Ptr) -> bool),
         entry!(0x0055_26d0, queue::set_waiting(Ptr, bool)),
         entry!(0x0055_26f0, queue::update_geometries(Ptr)),
+        // BSMasterParticleSystem's passes and the child list they ask.
+        entry!(0x00c5_eb90, master::child_has_active_particles(Ptr) -> bool),
+        entry!(0x00c5_e080, master::clear_unreferenced_emitters(Ptr)),
+        entry!(0x00c5_e350, master::update_downward(Ptr, Ptr, u32)),
+        entry!(0x00c5_e3d0, master::update_selected(Ptr, Ptr, u32)),
+        entry!(0x00c5_e450, master::update_rigid(Ptr, Ptr, u32)),
+        entry!(0x00c5_de70, master::update_particle_system_list(Ptr)),
+        entry!(0x00c5_e280, master::collect(Ptr, Ptr, Ptr)),
+        entry!(0x00c5_dea0, master::mark_children(Ptr)),
+        entry!(0x00c5_df00, master::counts(Ptr, Ptr)),
+        entry!(0x00c5_e010, master::has_multi_target_emitter(Ptr) -> bool),
     ]
 }

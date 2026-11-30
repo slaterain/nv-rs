@@ -15,8 +15,6 @@ const SLOT_BEGIN: u32 = 0xa0;
 /// its element block (+0x40) and its count of non-null elements (+0x48).
 const ALWAYS_RENDER_BASE: u32 = 0x40;
 const ALWAYS_RENDER_COUNT: u32 = 0x48;
-/// `NiBillboardNode::RotateToCamera` (`00a7de40`, translated, by address).
-const ROTATE_TO_CAMERA: u32 = 0x00a7_de40;
 
 // Typed from 00c4f320
 /// `BSCullingProcess::AddShared` (`thiscall(this, object)`): the accumulator's slot +0x9c with the
@@ -51,10 +49,14 @@ pub fn always_render_count(e: &mut Engine, this: Ptr) -> u16 {
 
 // Typed from 00a7e610
 /// `NiBillboardNode::OnVisible` (`thiscall(this, process)`): the node turned to the process's
-/// camera (`RotateToCamera` with the word at +0xc, by address), then `NiNode::OnVisible`.
+/// camera (`RotateToCamera` with the word at +0xc), then `NiNode::OnVisible`.
 pub fn billboard_on_visible(e: &mut Engine, this: Ptr<NiNode>, process: Ptr<NiCullingProcess>) {
     let camera = e.mem.u32(process.addr().wrapping_add(0xc));
-    e.call(ROTATE_TO_CAMERA, &args![this, camera]);
+    typed_call!(
+        FAMILY,
+        0x00a7_de40,
+        super::billboard::rotate_to_camera(e, this.cast(), Ptr::new(camera))
+    );
     typed_call!(
         FAMILY,
         0x00a5_dbe0,

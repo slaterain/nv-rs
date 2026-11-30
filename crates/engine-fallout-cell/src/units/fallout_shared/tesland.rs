@@ -5582,10 +5582,11 @@ fn triangle_normal(
         fn_00534240(e, this, quadrant as u32, indices[2], Ptr::new(other_b));
         e.call(NI_POINT3_SUBTRACT_IN_PLACE, &args![edge_b, other_b]);
         let target = Ptr::new(slot(13));
+        // By address, so the typed `UnitCross` (the dispatch family's) runs when it is on.
         let cross = if odd != second {
-            ni_point3_unit_cross(e, Ptr::new(edge_a), target, Ptr::new(edge_b))
+            e.call(0x0053_d1a0, &args![edge_a, target, edge_b]).ptr()
         } else {
-            ni_point3_unit_cross(e, Ptr::new(edge_b), target, Ptr::new(edge_a))
+            e.call(0x0053_d1a0, &args![edge_b, target, edge_a]).ptr()
         };
         copy_words(e, cross.addr(), out_normal.addr(), 3);
     });
@@ -5629,7 +5630,7 @@ pub fn ni_point3_unit_cross(e: &mut Engine, this: Ptr, out: Ptr, other: Ptr) -> 
         );
         let length = e.call(NI_POINT3_LENGTH, &args![cross]).f32();
         if (length as f64) > e.global::<f64>(F64_MILLIONTH) {
-            fn_0053d280(e, cross, out, length);
+            e.call(0x0053_d280, &args![cross, out, length]);
         } else {
             typed_call!(
                 leaf::FAMILY,
@@ -6253,7 +6254,7 @@ pub fn fn_0053e290(
             }
         }
         let averaged = Ptr::new(slot(4));
-        fn_0053d280(e, blend.sum, averaged, blend.scale);
+        e.call(0x0053_d280, &args![blend.sum, averaged, blend.scale]);
         copy_words(e, averaged.addr(), out.addr(), 3);
         mark_normal_set(e, this, quadrant, vertex);
     });

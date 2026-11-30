@@ -4090,3 +4090,618 @@ fn update_transform_and_bounds_scene_children() {
     .run()
     .assert_same();
 }
+
+// ---- The scene lane's third batch: the vector helpers and BSMasterParticleSystem ----
+//
+// The vector times a matrix (004b3ae0) and the unit cross product (0053d1a0) are written over
+// `native::Real`, the exe's arithmetic at either thread's precision. Their translations sum in `f64`:
+// the exe's arithmetic on the other threads' word, so those comparisons are bit for bit for every
+// input; on the main thread's word the translation rounds once where the exe (and the native code)
+// rounds each step, so those comparisons take the floats play has ([`unit`]) and a tolerance.
+
+/// `vector_times`' words: a point and a matrix of the case's floats (entry 4 the case's too), an
+/// output.
+fn vector_times_words(e: &mut Engine, case: &Case) -> Vec<u32> {
+    stand_ins(e);
+    let m = transform(e, case, 0);
+    e.mem.set_u32(m + 0x10, bits(case, 2));
+    vec![e.mem.alloc(0xc), point(e, case, 3), m]
+}
+
+#[test]
+fn vector_times() {
+    let diff = || {
+        Diff::new(entry!(
+            0x004b_3ae0,
+            math::vector_times(Ptr<_>, Ptr<_>, Ptr<_>) -> Ptr<_>
+        ))
+        .common(0x004b_3ae0)
+        .inputs(&inputs(&[&P3, &P3]))
+        .max_cases(128)
+    };
+    diff()
+        .other_threads()
+        .setup(vector_times_words)
+        .run()
+        .assert_same();
+    // On the main thread's word the translation's sums round once: within 4 ulps or 2^-16.
+    let report = diff()
+        .main_thread(4)
+        .float_abs(2f32.powi(-16))
+        .setup(|e, case| vector_times_words(e, &folded(case, unit)))
+        .run();
+    println!("vector_times on the main thread: {report}");
+    report.assert_same();
+}
+
+#[test]
+fn divided() {
+    // One operation on two floats at a time: bit for bit on both words, every input.
+    for word in [OTHER_THREADS, MAIN_THREAD] {
+        Diff::new(entry!(
+            0x0053_d280,
+            math::divided(Ptr<_>, Ptr<_>, f32) -> Ptr<_>
+        ))
+        .common(0x0053_d280)
+        .control_words(&[word])
+        .allow_nan_payloads()
+        .inputs(&inputs(&[&P3, &[Input::F32]]))
+        .setup(|e, case| {
+            stand_ins(e);
+            vec![point(e, case, 0), e.mem.alloc(0xc), bits(case, 3)]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+/// `unit_cross`' words: two points of the case's floats (the second the first when `case.word(6)`,
+/// so the product is zero), an output.
+fn unit_cross_words(e: &mut Engine, case: &Case) -> Vec<u32> {
+    stand_ins(e);
+    let a = point(e, case, 0);
+    let b = if case.word(6) != 0 {
+        point(e, case, 0)
+    } else {
+        point(e, case, 3)
+    };
+    vec![a, e.mem.alloc(0xc), b]
+}
+
+#[test]
+fn unit_cross() {
+    let diff = || {
+        Diff::new(entry!(
+            0x0053_d1a0,
+            math::unit_cross(Ptr<_>, Ptr<_>, Ptr<_>) -> Ptr<_>
+        ))
+        .common(0x0053_d1a0)
+        .inputs(&inputs(&[&P3, &P3, &[Input::Flag]]))
+        .max_cases(160)
+    };
+    diff()
+        .other_threads()
+        .setup(unit_cross_words)
+        .run()
+        .assert_same();
+    // On the main thread's word the translation's differences of products round once: within 4 ulps
+    // or 2^-16 (the unit vector's components are below 1).
+    let report = diff()
+        .main_thread(4)
+        .float_abs(2f32.powi(-16))
+        .setup(|e, case| unit_cross_words(e, &folded(case, unit)))
+        .run();
+    println!("unit_cross on the main thread: {report}");
+    report.assert_same();
+}
+
+#[test]
+fn make_identity() {
+    Diff::new(entry!(0x00a8_6bf0, math::make_identity(Ptr<_>)))
+        .common(0x00a8_6bf0)
+        .inputs(&[Input::F32])
+        .setup(|e, case| {
+            stand_ins(e);
+            words(e, 0x011f_426c, &[bits(case, 0), HALF, MINUS_ONE]);
+            vec![transform(e, case, 0)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn clamped_acos() {
+    // Below, at and above both ends, NaNs, and values inside; pi a signalling NaN or not.
+    Diff::new(entry!(0x00a5_8510, math::clamped_acos(f32) -> f32))
+        .common(0x00a5_8510)
+        .allow_nan_payloads()
+        .inputs(&[
+            Input::Of(&[
+                ONE,
+                MINUS_ONE,
+                0,
+                HALF,
+                0xbf00_0000,
+                0x3f7f_ffff,
+                0xbf7f_ffff,
+                0x3f80_0001,
+                0xbf80_0001,
+                0x7fc0_0000,
+                0x7fa0_0000,
+                0xffc0_0000,
+                0x7f80_0000,
+                0xff80_0000,
+            ]),
+            Input::Flag,
+        ])
+        .setup(|e, case| {
+            stand_ins(e);
+            e.map(0x0101_a000, 0x1000);
+            e.map(0x0109_a000, 0x1000);
+            e.mem.set_u64(0x0101_a6b0, (-1.0f64).to_bits());
+            let pi = if case.word(1) != 0 {
+                0x7fa0_0001
+            } else {
+                0x4049_0fdb
+            };
+            e.mem.set_u32(0x0109_afc0, pi);
+            vec![case.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+/// `00c5bfb0` (`thiscall(list, out, cursor)`) standing in: the cursor's node unlinked from the list
+/// (head, tail and count kept), its item into `out`, the cursor moved to the next node.
+const LIST_REMOVE_AT: u32 = 0x00c5_bfb0;
+/// `005e03d0` and `00c4c8d0` on the child array: logged.
+const ARRAY_RESET: u32 = 0x005e_03d0;
+const ARRAY_ADD: u32 = 0x00c4_c8d0;
+
+fn list_remove_at(e: &mut Engine, a: &[u32]) -> Ret {
+    let (list, out, cursor) = (a[0], a[1], a[2]);
+    let node = e.mem.u32(cursor);
+    log(e, 0xbfb0, node);
+    let (next, previous) = (e.mem.u32(node), e.mem.u32(node + 4));
+    if previous != 0 {
+        e.mem.set_u32(previous, next);
+    } else {
+        e.mem.set_u32(list, next);
+    }
+    if next != 0 {
+        e.mem.set_u32(next + 4, previous);
+    } else {
+        e.mem.set_u32(list + 4, previous);
+    }
+    let count = e.mem.u32(list + 8).wrapping_sub(1);
+    e.mem.set_u32(list + 8, count);
+    e.mem.set_u32(out, e.mem.u32(node + 8));
+    e.mem.set_u32(cursor, next);
+    ret(out)
+}
+
+/// The shape of a master system's world ([`master_system`]).
+#[derive(Clone, Copy, Default)]
+struct Master {
+    /// The node's flags.
+    flags: u32,
+    /// How many emitters the list holds (0-3) and their kinds (two bits each: bit 0 held only by the
+    /// list, bit 1 flag bit 0 set).
+    emitters: u32,
+    kinds: u32,
+    /// The most kept, and the cursor: unset, at the head or at the second node.
+    maximum: u32,
+    cursor: u32,
+    /// The child systems (one null) and their data: bit `i` an active count of 2 (else 0), bit
+    /// `i + 2` the particles' slot 0x90 (`00a923a0`, else a stand-in answering 0).
+    children: u32,
+    active: u32,
+}
+
+/// `BSMasterParticleSystem`'s world: a node of 0xe0 bytes (its node part from [`node`]) with an
+/// emitter list, the active count 7 before the clearing, a child array, its time 0.5.
+fn master_system(e: &mut Engine, s: Master) -> u32 {
+    pass_stand_ins(e);
+    e.register(LIST_REMOVE_AT, list_remove_at);
+    e.register(ARRAY_RESET, |e, a| {
+        log(e, 0x03d0, a[0]);
+        ret(0)
+    });
+    e.register(ARRAY_ADD, |e, a| {
+        log(e, 0xc8d0, a[0]);
+        let element = e.mem.u32(a[1]);
+        log(e, 0xc8d1, element);
+        ret(0)
+    });
+    let n = node(e, s.flags, 3, ONE);
+    let m = e.mem.alloc(0xe0);
+    for k in (0..0xc4).step_by(4) {
+        let w = e.mem.u32(n + k);
+        e.mem.set_u32(m + k, w);
+    }
+    let mut nodes = Vec::new();
+    for i in 0..s.emitters {
+        let emitter = object(e, 0x40);
+        let kind = (s.kinds >> (2 * i)) & 3;
+        e.mem
+            .set_u32(emitter + 4, if kind & 1 != 0 { 1 } else { 2 });
+        e.mem.set_u32(emitter + 0x30, kind >> 1);
+        nodes.push(block(e, 0xc, &[0, 0, emitter]));
+    }
+    for i in 0..nodes.len() {
+        let next = nodes.get(i + 1).copied().unwrap_or(0);
+        let previous = if i == 0 { 0 } else { nodes[i - 1] };
+        e.mem.set_u32(nodes[i], next);
+        e.mem.set_u32(nodes[i] + 4, previous);
+    }
+    e.mem.set_u32(m + 0xac, nodes.first().copied().unwrap_or(0));
+    e.mem.set_u32(m + 0xb0, nodes.last().copied().unwrap_or(0));
+    e.mem.set_u32(m + 0xb4, s.emitters);
+    e.mem.set_u16(m + 0xb8, 7);
+    e.mem.set_u16(m + 0xba, s.maximum as u16);
+    let start = match s.cursor {
+        1 => nodes.first().copied().unwrap_or(0),
+        2 => nodes.get(1).copied().unwrap_or(0),
+        _ => 0,
+    };
+    e.mem.set_u32(m + 0xc0, start);
+    let base = e.mem.alloc(4 * s.children.max(1));
+    for i in 0..s.children {
+        let child = if i == 1 {
+            0
+        } else {
+            let c = object(e, 0xe0);
+            let data = object(e, 0x60);
+            if (s.active >> (i + 2)) & 1 != 0 {
+                set_slot(e, data, 0x90, 0x00a9_23a0);
+            }
+            let count = if (s.active >> i) & 1 != 0 { 2 } else { 0 };
+            e.mem.set_u16(data + 0x50, count);
+            e.mem.set_u16(data + 8, 5 + i as u16);
+            e.mem.set_u32(c + 0xb8, data);
+            e.mem.set_u32(c + 0xd0, 0x1000 + i);
+            c
+        };
+        e.mem.set_u32(base + 4 * i, child);
+    }
+    e.mem.set_u32(m + 0xd0, base);
+    e.mem.set_u16(m + 0xd6, s.children as u16);
+    e.mem.set_u32(m + 0xdc, HALF);
+    m
+}
+
+/// The master system's tests' families: [`Common::common`]'s, with the particles' active count (the
+/// draw family's) by address to its translation.
+fn master_diff(d: Diff, function: u32) -> Diff {
+    d.common(function)
+        .goes_by_address(&[0x00a9_23a0, 0x00a6_69e0])
+}
+
+/// The emitters (0-3), their kinds, the most kept, the cursor.
+const EMITTERS: [Input; 4] = [
+    Input::Of(&[0, 1, 2, 3]),
+    Input::Of(&[
+        0, 0b01_01_01, 0b10_00_11, 0b00_10_01, 0b11_11_11, 0b01_00_10,
+    ]),
+    Input::Of(&[0, 1, 2]),
+    Input::Of(&[0, 1, 2]),
+];
+/// The children (0-4) and their active counts and slots.
+const CHILDREN: [Input; 2] = [
+    Input::Of(&[0, 1, 3, 4]),
+    Input::Of(&[0, 0b11_1101, 0b100, 0b01_0001, 0b1101, 0b10_0101, 0b11_1111]),
+];
+
+#[test]
+fn master_child_has_active_particles() {
+    master_diff(
+        Diff::new(entry!(
+            0x00c5_eb90,
+            engine_typed::scene::master::child_has_active_particles(Ptr<_>) -> bool
+        )),
+        0x00c5_eb90,
+    )
+    .inputs(&CHILDREN)
+    .setup(|e, case| {
+        let s = Master {
+            children: case.word(0),
+            active: case.word(1),
+            ..Master::default()
+        };
+        vec![master_system(e, s)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn master_clear_unreferenced_emitters() {
+    master_diff(
+        Diff::new(entry!(
+            0x00c5_e080,
+            engine_typed::scene::master::clear_unreferenced_emitters(Ptr<_>)
+        )),
+        0x00c5_e080,
+    )
+    .inputs(&EMITTERS)
+    .setup(|e, case| {
+        let s = Master {
+            emitters: case.word(0),
+            kinds: case.word(1),
+            maximum: case.word(2),
+            cursor: case.word(3),
+            ..Master::default()
+        };
+        vec![master_system(e, s)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The three passes' world: every emitter and child shape, the node's flags, the data's flags.
+fn master_pass_world(e: &mut Engine, case: &Case) -> Vec<u32> {
+    let s = Master {
+        emitters: case.word(0),
+        kinds: case.word(1),
+        maximum: case.word(2),
+        cursor: case.word(3),
+        children: case.word(4),
+        active: case.word(5),
+        flags: case.word(6),
+    };
+    let m = master_system(e, s);
+    vec![m, data(e, case, 7), 0x11]
+}
+
+fn master_pass_inputs() -> Vec<Input> {
+    inputs(&[
+        &EMITTERS,
+        &CHILDREN,
+        &[Input::Of(NODE_FLAGS), Input::Of(DATA_FLAGS)],
+    ])
+}
+
+#[test]
+fn master_update_downward() {
+    master_diff(
+        Diff::new(entry!(
+            0x00c5_e350,
+            engine_typed::scene::master::update_downward(Ptr<_>, Ptr<_>, u32)
+        )),
+        0x00c5_e350,
+    )
+    .inputs(&master_pass_inputs())
+    .max_cases(300)
+    .setup(master_pass_world)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn master_update_selected() {
+    master_diff(
+        Diff::new(entry!(
+            0x00c5_e3d0,
+            engine_typed::scene::master::update_selected(Ptr<_>, Ptr<_>, u32)
+        )),
+        0x00c5_e3d0,
+    )
+    .inputs(&master_pass_inputs())
+    .max_cases(300)
+    .setup(master_pass_world)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn master_update_rigid() {
+    master_diff(
+        Diff::new(entry!(
+            0x00c5_e450,
+            engine_typed::scene::master::update_rigid(Ptr<_>, Ptr<_>, u32)
+        )),
+        0x00c5_e450,
+    )
+    .inputs(&master_pass_inputs())
+    .max_cases(300)
+    .setup(master_pass_world)
+    .run()
+    .assert_same();
+}
+
+/// The master's children (from [`node`]) made, two bits of `shape` each, particle geometries (slot
+/// 0x30 answering 1) or nodes (slot 0xc answering themselves) with two children of their own, the
+/// first a particle geometry, the second null.
+fn particle_tree(e: &mut Engine, m: u32, shape: u32) {
+    e.register(AS_SELF, |e, a| {
+        log(e, 0x1f00, a[0]);
+        ret(a[0])
+    });
+    let base = e.mem.u32(m + 0xa0);
+    let count = u32::from(e.mem.u16(m + 0xa6));
+    for i in 0..count {
+        let child = e.mem.u32(base + 4 * i);
+        if child == 0 {
+            continue;
+        }
+        match (shape >> (2 * i)) & 3 {
+            1 => set_slot(e, child, 0x30, YES_FN),
+            2 => {
+                set_slot(e, child, 0xc, AS_SELF);
+                let leaf = object(e, 0xc4);
+                set_slot(e, leaf, 0x30, YES_FN);
+                let inner = block(e, 8, &[leaf, 0]);
+                e.mem.set_u32(child + 0xa0, inner);
+                e.mem.set_u16(child + 0xa6, 2);
+            }
+            _ => {}
+        }
+    }
+}
+
+/// The child list's shapes ([`particle_tree`]).
+const TREES: &[u32] = &[0, 0b01, 0b10_00_01, 0b10_10_10, 0b01_00_10];
+
+#[test]
+fn master_particle_system_list() {
+    master_diff(
+        Diff::new(entry!(
+            0x00c5_de70,
+            engine_typed::scene::master::update_particle_system_list(Ptr<_>)
+        )),
+        0x00c5_de70,
+    )
+    .inputs(&[Input::Of(TREES)])
+    .setup(|e, case| {
+        let m = master_system(e, Master::default());
+        particle_tree(e, m, case.word(0));
+        set_slot(e, m, 0xc, AS_SELF);
+        vec![m]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn master_collect() {
+    // The tree; the walk from nothing, the master itself, or its first child.
+    master_diff(
+        Diff::new(entry!(
+            0x00c5_e280,
+            engine_typed::scene::master::collect(Ptr<_>, Ptr<_>, Ptr<_>)
+        )),
+        0x00c5_e280,
+    )
+    .inputs(&[Input::Of(TREES), Input::Of(&[0, 1, 2])])
+    .setup(|e, case| {
+        let m = master_system(e, Master::default());
+        particle_tree(e, m, case.word(0));
+        set_slot(e, m, 0xc, AS_SELF);
+        let start = match case.word(1) {
+            0 => 0,
+            1 => m,
+            _ => e.mem.u32(e.mem.u32(m + 0xa0)),
+        };
+        vec![m, start, m + 0xcc]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The children marks' and counts' world: emitters and children as the case says.
+fn master_counts_world(e: &mut Engine, case: &Case) -> u32 {
+    let s = Master {
+        emitters: case.word(0),
+        children: case.word(1),
+        active: case.word(2),
+        ..Master::default()
+    };
+    master_system(e, s)
+}
+
+#[test]
+fn master_mark_children() {
+    master_diff(
+        Diff::new(entry!(
+            0x00c5_dea0,
+            engine_typed::scene::master::mark_children(Ptr<_>)
+        )),
+        0x00c5_dea0,
+    )
+    .inputs(&inputs(&[&EMITTERS[..1], &CHILDREN]))
+    .setup(|e, case| vec![master_counts_world(e, case)])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn master_counts() {
+    master_diff(
+        Diff::new(entry!(
+            0x00c5_df00,
+            engine_typed::scene::master::counts(Ptr<_>, Ptr<_>)
+        )),
+        0x00c5_df00,
+    )
+    .inputs(&inputs(&[&EMITTERS[..1], &CHILDREN]))
+    .setup(|e, case| {
+        let m = master_counts_world(e, case);
+        vec![m, e.mem.alloc(0x18)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn master_multi_target_emitter() {
+    // The controllers: none, one, three; which one (if any) is the multi-target emitter.
+    master_diff(
+        Diff::new(entry!(
+            0x00c5_e010,
+            engine_typed::scene::master::has_multi_target_emitter(Ptr<_>) -> bool
+        )),
+        0x00c5_e010,
+    )
+    .inputs(&[Input::Of(&[0, 1, 3]), Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, case| {
+        stand_ins(e);
+        let o = object(e, 0x40);
+        let mut next = 0;
+        for i in (0..case.word(0)).rev() {
+            let c = object(e, 0x44);
+            let rtti = if i + 1 == case.word(1) {
+                0x0120_3340
+            } else {
+                0x0120_3344
+            };
+            e.mem.set_u32(c + 0x40, rtti);
+            e.mem.set_u32(c + 0x30, next);
+            next = c;
+        }
+        e.mem.set_u32(o + 0xc, next);
+        vec![o]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The master system in the scene family's slot dispatch: a node whose children's downward,
+/// selected and rigid slots hold the master system's passes.
+#[test]
+fn master_in_the_walk() {
+    Diff::new(entry!(
+        0x00a5_dd70,
+        scene::update_downward(Ptr<_>, u32, u32)
+    ))
+    .common(0x00a5_dd70)
+    .goes_by_address(&[0x00a9_23a0, 0x00a6_69e0])
+    .inputs(&inputs(&[
+        &EMITTERS[..2],
+        &CHILDREN,
+        &[Input::Of(DATA_FLAGS)],
+    ]))
+    .max_cases(120)
+    .setup(|e, case| {
+        let s = Master {
+            emitters: case.word(0),
+            kinds: case.word(1),
+            children: case.word(2),
+            active: case.word(3),
+            ..Master::default()
+        };
+        let m = master_system(e, s);
+        for (slot, pass) in [
+            (0xa4, 0x00c5_e350),
+            (0xa8, 0x00c5_e3d0),
+            (0xac, 0x00c5_e450),
+        ] {
+            set_slot(e, m, slot, pass);
+        }
+        let n = node(e, 0, 3, ONE);
+        let base = e.mem.u32(n + 0xa0);
+        e.mem.set_u32(base + 4, m);
+        vec![n, data(e, case, 4), 0]
+    })
+    .run()
+    .assert_same();
+}

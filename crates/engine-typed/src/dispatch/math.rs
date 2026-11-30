@@ -4,6 +4,7 @@
 use super::{copy_words, FAMILY};
 use crate::anim_keys::{narrow, wide};
 use crate::culling::layout::{BSMultiBoundAABB, NiMatrix3, NiPoint3, NiTransform};
+use crate::native::{float_precision, Real};
 use crate::pathing;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
@@ -472,4 +473,151 @@ pub fn floats_close(e: &mut Engine, a: f32, b: f32, tolerance: f32) -> bool {
         pathing::point::abs(e, difference)
     );
     tolerance >= magnitude
+}
+
+/// `NiPoint3::ZERO` (`011f426c`), the translation an identity transform copies.
+const POINT_ZERO: u32 = 0x011f_426c;
+/// The `double` a cross product's length must be above to be made a unit (`01017cf8`, 1e-6).
+const MINIMUM_CROSS_LENGTH: u32 = 0x0101_7cf8;
+/// The `double` -1.0 (`0101a6b0`) and the float pi (`0109afc0`) the clamped arc cosine uses, and
+/// the CRT's arc cosine of `ST0` (`00eca1d0`).
+const MINUS_ONE_DOUBLE: u32 = 0x0101_a6b0;
+const PI_FLOAT: u32 = 0x0109_afc0;
+const ACOS: u32 = 0x00ec_a1d0;
+
+/// `v . column` of the nine floats `m` by rows, as the exe sums it: `(v0 m[c] + v1 m[c+3]) + v2
+/// m[c+6]`, each operation at the running thread's precision, stored as a float.
+fn column_dot<R: Real>(v: [u32; 3], m: [u32; 9], c: usize) -> f32 {
+    let p = |i: usize| R::load(v[i]) * R::load(m[c + 3 * i]);
+    f32::from_bits(((p(0) + p(1)) + p(2)).store())
+}
+
+/// The vector times the matrix's three columns, z first.
+fn vector_columns<R: Real>(v: [u32; 3], m: [u32; 9]) -> [f32; 3] {
+    let z = column_dot::<R>(v, m, 2);
+    let y = column_dot::<R>(v, m, 1);
+    let x = column_dot::<R>(v, m, 0);
+    [x, y, z]
+}
+
+// Typed from 004b3ae0
+/// `NiPoint3 * NiMatrix3` (`cdecl(out, vector, matrix)`): each column of the matrix (by rows) dotted
+/// with the vector, z first, into a new point at `out` (`00416870`), which it answers. The sums are
+/// the exe's at the running thread's precision ([`Real`]).
+pub fn vector_times(
+    e: &mut Engine,
+    out: Ptr<NiPoint3>,
+    vector: Ptr<NiPoint3>,
+    matrix: Ptr<NiMatrix3>,
+) -> Ptr<NiPoint3> {
+    let v = [axis(e, vector, 0), axis(e, vector, 1), axis(e, vector, 2)];
+    let m: [u32; 9] = [0u32, 1, 2, 3, 4, 5, 6, 7, 8].map(|i| entry(e, matrix, i));
+    let [x, y, z] = if float_precision() {
+        vector_columns::<f32>(v, m)
+    } else {
+        vector_columns::<f64>(v, m)
+    };
+    typed_call!(leaf::FAMILY, 0x0041_6870, leaf::point3_new(e, out, x, y, z));
+    out
+}
+
+// Typed from 0053d280
+/// `thiscall(this, out, length)`: `this` scaled by `1 / length` (stored as a float) into a new point
+/// at `out`, z first. Each step is one operation on two floats, so plain `f32` is the exe's on either
+/// thread.
+pub fn divided(
+    e: &mut Engine,
+    this: Ptr<NiPoint3>,
+    out: Ptr<NiPoint3>,
+    length: f32,
+) -> Ptr<NiPoint3> {
+    let inverse = 1.0 / length;
+    let z = inverse * e.get(this, NiPoint3::z);
+    let y = inverse * e.get(this, NiPoint3::y);
+    let x = inverse * e.get(this, NiPoint3::x);
+    typed_call!(leaf::FAMILY, 0x0041_6870, leaf::point3_new(e, out, x, y, z));
+    out
+}
+
+/// `this x other` as the exe works it out: `z = a0 b1 - a1 b0`, `y = a2 b0 - a0 b2`, `x = a1 b2 - a2
+/// b1`, each at the running thread's precision and stored as a float.
+fn cross<R: Real>(a: [u32; 3], b: [u32; 3]) -> [f32; 3] {
+    let p = |i: usize, j: usize| R::load(a[i]) * R::load(b[j]);
+    let f = |r: R| f32::from_bits(r.store());
+    let z = f(p(0, 1) - p(1, 0));
+    let y = f(p(2, 0) - p(0, 2));
+    let x = f(p(1, 2) - p(2, 1));
+    [x, y, z]
+}
+
+// Typed from 0053d1a0
+/// `NiPoint3::UnitCross` (`thiscall(this, out, other)`): the cross product into a local point
+/// (`00416870`), its length (`00457990`) stored as a float; above 1e-6 (`01017cf8`, ordered) the
+/// product divided by it into `out` (`0053d280`), otherwise `out` the zero point. Answers `out`.
+#[allow(clippy::neg_cmp_op_on_partial_ord)] // NaN-aware as the exe: not above, including unordered.
+pub fn unit_cross(
+    e: &mut Engine,
+    this: Ptr<NiPoint3>,
+    out: Ptr<NiPoint3>,
+    other: Ptr<NiPoint3>,
+) -> Ptr<NiPoint3> {
+    let a = [axis(e, this, 0), axis(e, this, 1), axis(e, this, 2)];
+    let b = [axis(e, other, 0), axis(e, other, 1), axis(e, other, 2)];
+    let [x, y, z] = if float_precision() {
+        cross::<f32>(a, b)
+    } else {
+        cross::<f64>(a, b)
+    };
+    e.with_stack(12, |e, local| {
+        let product = local.cast::<NiPoint3>();
+        typed_call!(
+            leaf::FAMILY,
+            0x0041_6870,
+            leaf::point3_new(e, product, x, y, z)
+        );
+        let length = typed_call!(
+            pathing::FAMILY,
+            0x0045_7990,
+            pathing::point::length(e, product)
+        );
+        if !(f64::from(length) > e.global::<f64>(MINIMUM_CROSS_LENGTH)) {
+            typed_call!(
+                leaf::FAMILY,
+                0x0041_6870,
+                leaf::point3_new(e, out, 0.0, 0.0, 0.0)
+            );
+        } else {
+            typed_call!(FAMILY, 0x0053_d280, divided(e, product, out, length));
+        }
+    });
+    out
+}
+
+// Typed from 00a86bf0
+/// `NiTransform::MakeIdentity` (`thiscall(this)`): the identity rotation, the translation copied
+/// from `NiPoint3::ZERO` (`011f426c`) and a scale of 1.
+pub fn make_identity(e: &mut Engine, this: Ptr<NiTransform>) {
+    let t = this.addr();
+    for (k, word) in (0u32..).zip([1.0f32, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]) {
+        e.mem.set_u32(t + 4 * k, word.to_bits());
+    }
+    copy_words(e, POINT_ZERO, t + 0x24, 3);
+    e.mem.set_u32(t + 0x30, 1.0f32.to_bits());
+}
+
+// Typed from 00a58510
+/// `cdecl(value)`, the answer in `ST0`: the arc cosine clamped to its domain: pi (the float at
+/// `0109afc0`, loaded as the x87 loads it) when the value is not above -1 (`0101a6b0`, so NaN too),
+/// 0 when 1 is not above it, otherwise the CRT's `acos` (`00eca1d0`) stored as a float.
+#[allow(clippy::neg_cmp_op_on_partial_ord)] // NaN-aware as the exe's flag tests.
+pub fn clamped_acos(e: &mut Engine, value: f32) -> f32 {
+    let v = f64::from(value);
+    if !(v > e.global::<f64>(MINUS_ONE_DOUBLE)) {
+        return f32::from_bits(engine_core::x87::x87_quiet_bits(e.mem.u32(PI_FLOAT)));
+    }
+    if !(1.0 > v) {
+        return 0.0;
+    }
+    let angle = e.call(ACOS, &args![v]).f64();
+    crate::native::to_float(angle)
 }
