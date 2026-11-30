@@ -120,7 +120,7 @@ const CONTROLS: u32 = 0x011f_35cc;
 const WORLD_ROOT: u32 = 0x011d_eb7c;
 const WORLD_FLAG: u32 = 0x011c_3c0d;
 const FAST_TRAVEL_REACTOR: u32 = 0x011d_e134;
-const CELL_MANAGER_011C3B3C: u32 = 0x011c_3b3c;
+const CELL_TRACKER: u32 = 0x011c_3b3c;
 const ZERO_VECTOR: u32 = 0x011f_426c;
 const VATS_SOUND_HANDLE: u32 = 0x011f_6df0;
 const ZERO_DOUBLE: u32 = 0x0101_2060;
@@ -133,7 +133,7 @@ const AXIS_DIVISOR: u32 = 0x0101_7a40;
 const LOOK_SCALE: u32 = 0x0101_6ff0;
 const HELLO_SCALE: u32 = 0x0101_7b70;
 const ORBIT_SCALE: u32 = 0x0102_3128;
-const FACE_RELAX_01016248: u32 = 0x0101_6248;
+const FACE_RELAX: u32 = 0x0101_6248;
 const SLOW_MOTION_TIME_SCALE: u32 = 0x0101_7870;
 const SLOW_MOTION_ANIMATION_SPEED: u32 = 0x0108_b084;
 const AUDIO_LEVEL_LIMIT: u32 = 0x0106_d508;
@@ -148,7 +148,7 @@ const STICK_THRESHOLD_HIGH: u32 = 0x0107_d1b8;
 const STICK_THRESHOLD_LOW: u32 = 0x0102_17d8;
 const MARKER_OFFSET_XY: u32 = 0x0102_40c0;
 const MARKER_OFFSET_Z: u32 = 0x0102_e430;
-const INTERACT_DISTANCE_01084D20: u32 = 0x0108_4d20;
+const INTERACT_DISTANCE: u32 = 0x0108_4d20;
 const FAST_TRAVEL_ICON: u32 = 0x0102_08a0;
 const UPDATE_GUARD_FILE: u32 = 0x0108_a8e0;
 const TURBO_MODIFIER_NAME: u32 = 0x0108_b078;
@@ -161,76 +161,76 @@ const FORM_ID_8CD8C: u32 = 0x0008_cd8c;
 /// The settings.
 const ACTIVATE_INTERVAL_SETTING: u32 = 0x011c_d5c8;
 const AMMO_SWAP_SETTING: u32 = 0x011c_d158;
-const CAMERA_SETTING_011CD62C: u32 = 0x011c_d62c;
-const CAMERA_SETTING_011CDE8C: u32 = 0x011c_de8c;
+const FAST_TRAVEL_PROMPT_DELAY: u32 = 0x011c_d62c;
+const VIEW_TOGGLE_HOLD_TIME: u32 = 0x011c_de8c;
 const CHASE_SETTING: u32 = 0x011d_0b08;
-const COMBAT_SETTING_011CE3A8: u32 = 0x011c_e3a8;
-const FLAG_SETTING_011E0B64: u32 = 0x011e_0b64;
-const HELD_SETTING_011CDFCC: u32 = 0x011c_dfcc;
-const HELLO_SETTING_011D03A0: u32 = 0x011d_03a0;
-const IDLE_SETTING_011CCF50: u32 = 0x011c_cf50;
-const IDLE_OBJECT_011E09E0: u32 = 0x011e_09e0;
-const INT_SETTING_011CDDE0: u32 = 0x011c_dde0;
+const COMBAT_YIELD_WINDOW: u32 = 0x011c_e3a8;
+const FREE_FLIGHT_SETTING: u32 = 0x011e_0b64;
+const ATTACK_HOLD_TIME: u32 = 0x011c_dfcc;
+const HELLO_INTERVAL: u32 = 0x011d_03a0;
+const AUTO_VANITY_DELAY: u32 = 0x011c_cf50;
+const AUTO_VANITY_DISABLED: u32 = 0x011e_09e0;
+const BUMP_ACTION_VALUE: u32 = 0x011c_dde0;
 const ITEM_CHECK_INTERVAL_SETTING: u32 = 0x011d_0658;
-const ORBIT_SETTING_011CD198: u32 = 0x011c_d198;
-const ORBIT_SETTING_011CD4CC: u32 = 0x011c_d4cc;
-const ORBIT_SETTING_011CD984: u32 = 0x011c_d984;
+const ORBIT_TURN_SPEED: u32 = 0x011c_d198;
+const ORBIT_ZOOM_SPEED: u32 = 0x011c_d4cc;
+const ORBIT_AMPLITUDE: u32 = 0x011c_d984;
 const RUN_WEIGHT_SETTING: u32 = 0x011d_097c;
 const SORT_ACTOR_DISTANCE_SETTING: u32 = 0x011c_d8f0;
 const STICK_SCALE_SETTING: u32 = 0x011e_0b94;
 const TURBO_TIME_SCALE_SETTING: u32 = 0x011d_0fa8;
 const VATS_AUDIO_SETTING: u32 = 0x011c_a7c0;
 const WALK_SPEED_SETTING: u32 = 0x011e_0b78;
-const YIELD_SETTING_011CEDB8: u32 = 0x011c_edb8;
-const MESSAGE_SETTING_011D20AC: u32 = 0x011d_20ac;
-const MESSAGE_SETTING_011D28B0: u32 = 0x011d_28b0;
-const MESSAGE_SETTING_011D2E50: u32 = 0x011d_2e50;
-const MESSAGE_SETTING_011D3E20: u32 = 0x011d_3e20;
-const MESSAGE_SETTING_011D400C: u32 = 0x011d_400c;
-const MESSAGE_SETTING_011D4474: u32 = 0x011d_4474;
-const MESSAGE_SETTING_011D4528: u32 = 0x011d_4528;
-const MESSAGE_SETTING_011D47D4: u32 = 0x011d_47d4;
-const MESSAGE_SETTING_011D4948: u32 = 0x011d_4948;
-const MESSAGE_SETTING_011D4B10: u32 = 0x011d_4b10;
-const MESSAGE_SETTING_011D4B40: u32 = 0x011d_4b40;
+const YIELD_INTERVAL: u32 = 0x011c_edb8;
+const WAIT_MESSAGE_NOT_HERE: u32 = 0x011d_20ac;
+const WAIT_MESSAGE_PLAYER_STATE: u32 = 0x011d_28b0;
+const WAIT_MESSAGE_PROCESS_LISTS: u32 = 0x011d_2e50;
+const WAIT_MESSAGE_IN_AIR: u32 = 0x011d_3e20;
+const FAST_TRAVEL_PROMPT_BUTTON_B: u32 = 0x011d_400c;
+const WAIT_MESSAGE_ACTOR_STATE: u32 = 0x011d_4474;
+const FAST_TRAVEL_PROMPT_BUTTON_A: u32 = 0x011d_4528;
+const WAIT_MESSAGE_MAGIC: u32 = 0x011d_47d4;
+const WAIT_MESSAGE_ENEMIES_NEAR: u32 = 0x011d_4948;
+const WAIT_MESSAGE_BUSY: u32 = 0x011d_4b10;
+const FAST_TRAVEL_PROMPT_TEXT: u32 = 0x011d_4b40;
 /// The update's own globals (the exe's statics).
-const ACTIVATE_TIMER_011E0BC4: u32 = 0x011e_0bc4;
-const ALERT_TIME_011E0BA8: u32 = 0x011e_0ba8;
-const CAMERA_FLAG_011A3B31: u32 = 0x011a_3b31;
-const CAMERA_TIMER_011E07C8: u32 = 0x011e_07c8;
-const CAMERA_VALUE_011E07BC: u32 = 0x011e_07bc;
-const CAMERA_VALUE_011E07C4: u32 = 0x011e_07c4;
-const CAMERA_VALUE_011E0B58: u32 = 0x011e_0b58;
-const CAMERA_VALUE_011E0B5C: u32 = 0x011e_0b5c;
-const CAMERA_VALUE_011E0B60: u32 = 0x011e_0b60;
-const CAMERA_VALUE_011E0BBC: u32 = 0x011e_0bbc;
-const CLEARED_EACH_FRAME_011E077C: u32 = 0x011e_077c;
-const CONTROL_COUNTER_011E0798: u32 = 0x011e_0798;
+const AI_ACTIVATE_TIMER: u32 = 0x011e_0bc4;
+const ALERT_SOUND_TIME: u32 = 0x011e_0ba8;
+const VIEW_TOGGLE_ALLOWED: u32 = 0x011a_3b31;
+const VIEW_TOGGLE_TIMER: u32 = 0x011e_07c8;
+const VANITY_START_DISTANCE: u32 = 0x011e_07bc;
+const IDLE_TIME: u32 = 0x011e_07c4;
+const CAMERA_ZOOM_STEP: u32 = 0x011e_0b58;
+const CAMERA_DISTANCE: u32 = 0x011e_0b5c;
+const CAMERA_ZOOM_TARGET: u32 = 0x011e_0b60;
+const SAVED_CAMERA_DISTANCE: u32 = 0x011e_0bbc;
+const FRAME_CLEARED_WORD: u32 = 0x011e_077c;
+const CONTROLLED_TIME: u32 = 0x011e_0798;
 const COUNTDOWN_TIMER: u32 = 0x011e_07e8;
-const FACE_FACTOR_011E0BAC: u32 = 0x011e_0bac;
-const HELD_FLAG_011E0BC1: u32 = 0x011e_0bc1;
-const HELD_TIMER_011E07E0: u32 = 0x011e_07e0;
-const HOLD_VALUE_011E07AC: u32 = 0x011e_07ac;
-const HOLD_VALUE_011E07B0: u32 = 0x011e_07b0;
-const LOOK_SPEED_011A3B40: u32 = 0x011a_3b40;
-const MARKER_COUNT_011E0BB4: u32 = 0x011e_0bb4;
-const MARKER_OBJECT_011E07EC: u32 = 0x011e_07ec;
-const MESSAGE_SHOWN_011E07C0: u32 = 0x011e_07c0;
-const MOVE_SPEED_011A3B3C: u32 = 0x011a_3b3c;
-const ORBIT_ANGLE_011E0BB8: u32 = 0x011e_0bb8;
-const ORBIT_VALUE_011E08F4: u32 = 0x011e_08f4;
-const ORBIT_VALUE_011E08FC: u32 = 0x011e_08fc;
-const PENDING_OBJECT_011E0788: u32 = 0x011e_0788;
-const QUICK_STATE_011E0780: u32 = 0x011e_0780;
-const SAVED_VIEW_011E0BC0: u32 = 0x011e_0bc0;
-const STATE_FLAG_011E07AA: u32 = 0x011e_07aa;
-const STATE_FLAG_011E07B8: u32 = 0x011e_07b8;
-const STATE_FLAG_011E07B9: u32 = 0x011e_07b9;
-const STATE_FLAG_011E07C1: u32 = 0x011e_07c1;
-const STATE_FLAG_011E07C3: u32 = 0x011e_07c3;
-const STATIC_FLAGS_011E0BC8: u32 = 0x011e_0bc8;
-const TIMER_011A3B34: u32 = 0x011a_3b34;
-const TRACKED_CELL_011E0BB0: u32 = 0x011e_0bb0;
+const FACE_EXPRESSION: u32 = 0x011e_0bac;
+const ATTACK_HOLD_DONE: u32 = 0x011e_0bc1;
+const ATTACK_HOLD_TIMER: u32 = 0x011e_07e0;
+const AIM_HOLD_WORD: u32 = 0x011e_07ac;
+const AIM_HOLD_TIME: u32 = 0x011e_07b0;
+const LOOK_SPEED: u32 = 0x011a_3b40;
+const MARKER_FRAMES: u32 = 0x011e_0bb4;
+const MARKER_OBJECT: u32 = 0x011e_07ec;
+const FAST_TRAVEL_PROMPT_SHOWN: u32 = 0x011e_07c0;
+const MOVE_SPEED: u32 = 0x011a_3b3c;
+const ORBIT_ANGLE: u32 = 0x011e_0bb8;
+const ORBIT_HEADING: u32 = 0x011e_08f4;
+const ORBIT_ZOOM: u32 = 0x011e_08fc;
+const PENDING_ACTIVATION: u32 = 0x011e_0788;
+const QUICK_MENU_HELD: u32 = 0x011e_0780;
+const SAVED_THIRD_PERSON: u32 = 0x011e_0bc0;
+const ATTACK_HELD: u32 = 0x011e_07aa;
+const VANITY_ON: u32 = 0x011e_07b8;
+const VANITY_ORBITING: u32 = 0x011e_07b9;
+const VIEW_TOGGLE_HELD: u32 = 0x011e_07c1;
+const AUTO_VANITY_STARTED: u32 = 0x011e_07c3;
+const AI_ACTIVATE_STARTED: u32 = 0x011e_0bc8;
+const FAST_TRAVEL_PROMPT_TIMER: u32 = 0x011a_3b34;
+const TRACKED_CELL: u32 = 0x011e_0bb0;
 const VATS_ENDED_FLAG: u32 = 0x011f_21d0;
 const VATS_ENDED_THIRD_PERSON: u32 = 0x011f_21d1;
 
@@ -435,7 +435,7 @@ fn held_attack_goes_on(e: &mut Engine, this: u32, main_state: u32) -> bool {
         0x00a2_4660,
         controls::control_state(e, main_state, 4, 0)
     ) != 0
-        && e.mem.u8(STATE_FLAG_011E07AA) != 0
+        && e.mem.u8(ATTACK_HELD) != 0
         && e.vcall(process, 0x14c, &args![]).u32() != 0
         && e.call(0x008a_6970, &args![this]).bool()
 }
@@ -671,7 +671,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                 e.mem.set_u8(this.wrapping_add(F_BLOCK_ACTIVATE), 0);
             }
         }
-        e.mem.set_u32(CLEARED_EACH_FRAME_011E077C, 0u32);
+        e.mem.set_u32(FRAME_CLEARED_WORD, 0u32);
         let targeted = e.mem.u32(this.wrapping_add(F_TARGETED_3D));
         let target = e.call(0x0056_f930, &args![targeted]).u32(); // -0x4c
         let distant = e.mem.u8(this.wrapping_add(F_TARGET_DISTANT));
@@ -722,7 +722,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
         if e.call(0x0096_7a00, &args![this]).u32() != 0 {
             let actor_timer = e.mem.f32(this.wrapping_add(F_ACTION_TIMER));
             if actor_timer as f64 <= zero {
-                let setting = INT_SETTING_011CDDE0.wrapping_add(4);
+                let setting = BUMP_ACTION_VALUE.wrapping_add(4);
                 let value = e.mem.u32(setting);
                 e.call(0x008b_c240, &args![this, value]);
             }
@@ -1014,7 +1014,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
         {
             moved_flag = true;
         }
-        let blocked_a = e.mem.u8(STATE_FLAG_011E07B8) != 0 || e.mem.u8(STATE_FLAG_011E07C1) != 0;
+        let blocked_a = e.mem.u8(VANITY_ON) != 0 || e.mem.u8(VIEW_TOGGLE_HELD) != 0;
         let view_switch_allowed = if blocked_a {
             let process = process_of(e, this);
             e.vcall(process, 0x610, &args![]).u32() != 0
@@ -1064,7 +1064,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
         if e.vcall(process, 0x40c, &args![]).u32() != 0 || e.vcall(this, 0x234, &args![]).bool() {
             e.call(0x009c_8950, &args![VATS_OBJECT, 0u32, 0u32]);
             e.mem.set_u8(this.wrapping_add(F_AI_ACTIVATE), 0);
-            e.mem.set_u32(PENDING_OBJECT_011E0788, 0u32);
+            e.mem.set_u32(PENDING_ACTIVATION, 0u32);
             if !byte(e, this.wrapping_add(F_THIRD_PERSON)) {
                 e.call(0x0095_0340, &args![this, 1u32]);
             }
@@ -1085,7 +1085,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
             let mover = e.mem.u32(this.wrapping_add(F_MOVER));
             let word_value = e.mem.u16(word_slot) as u32;
             e.vcall(mover, 0xc, &args![word_value]);
-            let counter: f32 = e.mem.f32(CONTROL_COUNTER_011E0798);
+            let counter: f32 = e.mem.f32(CONTROLLED_TIME);
             let counter_limit: f64 = e.mem.f64(CONTROL_COUNTER_LIMIT);
             if counter as f64 > counter_limit {
                 let in_state = e.vcall(this, 0x214, &args![]).u32();
@@ -1107,16 +1107,16 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                         let process = process_of(e, this);
                         e.vcall(process, 0x214, &args![]);
                         e.call(0x0093_a5f0, &args![this, 0u32]);
-                        e.mem.set_f32(CONTROL_COUNTER_011E0798, 0.0f32);
+                        e.mem.set_f32(CONTROLLED_TIME, 0.0f32);
                     }
                     e.call(0x0088_d640, &args![this]);
-                    e.mem.set_f32(CONTROL_COUNTER_011E0798, 0.0f32);
+                    e.mem.set_f32(CONTROLLED_TIME, 0.0f32);
                     break 'update;
                 }
             }
             if e.call(0x0093_a5d0, &args![this]).u8() != 0 {
-                let counter: f32 = e.mem.f32(CONTROL_COUNTER_011E0798);
-                e.mem.set_f32(CONTROL_COUNTER_011E0798, counter + delta);
+                let counter: f32 = e.mem.f32(CONTROLLED_TIME);
+                e.mem.set_f32(CONTROLLED_TIME, counter + delta);
                 let process = process_of(e, this);
                 let mut reset = e.vcall(process, 0x228, &args![this]).bool();
                 if !reset {
@@ -1134,16 +1134,16 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                     e.call(0x0093_a5f0, &args![this, 0u32]);
                     let process = process_of(e, this);
                     e.vcall(process, 0x214, &args![]);
-                    e.mem.set_f32(CONTROL_COUNTER_011E0798, 0.0f32);
+                    e.mem.set_f32(CONTROLLED_TIME, 0.0f32);
                 }
             } else if e.call(0x0093_a640, &args![this]).u8() != 0 {
-                let counter: f32 = e.mem.f32(CONTROL_COUNTER_011E0798);
-                e.mem.set_f32(CONTROL_COUNTER_011E0798, counter + delta);
+                let counter: f32 = e.mem.f32(CONTROLLED_TIME);
+                e.mem.set_f32(CONTROLLED_TIME, counter + delta);
                 if e.vcall(this, 0x214, &args![]).u32() == 0 {
                     e.call(0x0093_a6f0, &args![this, 0u32]);
                     let process = process_of(e, this);
                     e.vcall(process, 0x214, &args![]);
-                    e.mem.set_f32(CONTROL_COUNTER_011E0798, 0.0f32);
+                    e.mem.set_f32(CONTROLLED_TIME, 0.0f32);
                 }
             }
             if e.mem.u8(this.wrapping_add(F_WANT_THIRD_PERSON))
@@ -1159,35 +1159,35 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
             e.call(0x009e_a570, &args![mover, ZERO_VECTOR]);
             let mover = e.mem.u32(this.wrapping_add(F_MOVER));
             e.vcall(mover, 0x14, &args![delta]);
-            let chase_scale = setting(e, CAMERA_SETTING_011CD62C);
+            let chase_scale = setting(e, FAST_TRAVEL_PROMPT_DELAY);
             if chase_scale as f64 > zero {
                 let mode = e.mem.u32(this.wrapping_add(0x108));
                 if mode == 2 || e.mem.u32(this.wrapping_add(0x108)) == 1 {
-                    let value: f32 = e.mem.f32(TIMER_011A3B34);
+                    let value: f32 = e.mem.f32(FAST_TRAVEL_PROMPT_TIMER);
                     if (value as f64) < zero {
                         typed_call!(
                             interface::FAMILY,
                             0x0070_9c40,
                             interface::interface_cpp_p3::interface_set_gun_scope_visible(e, 0)
                         );
-                        let setting = setting(e, CAMERA_SETTING_011CD62C);
-                        e.mem.set_f32(TIMER_011A3B34, setting);
+                        let setting = setting(e, FAST_TRAVEL_PROMPT_DELAY);
+                        e.mem.set_f32(FAST_TRAVEL_PROMPT_TIMER, setting);
                     }
-                    let value: f32 = e.mem.f32(TIMER_011A3B34);
+                    let value: f32 = e.mem.f32(FAST_TRAVEL_PROMPT_TIMER);
                     let value = value - delta;
-                    e.mem.set_f32(TIMER_011A3B34, value);
+                    e.mem.set_f32(FAST_TRAVEL_PROMPT_TIMER, value);
                     if (value as f64) < zero {
-                        e.mem.set_f32(TIMER_011A3B34, e.mem.f32(TIMER_RESET));
+                        e.mem.set_f32(FAST_TRAVEL_PROMPT_TIMER, e.mem.f32(TIMER_RESET));
                         let reactor = e.mem.u32(FAST_TRAVEL_REACTOR);
                         if !e.call(0x0085_12f0, &args![reactor]).bool() {
                             e.call(0x007d_0a70, &args![]);
                         }
                     }
                 } else {
-                    e.mem.set_f32(TIMER_011A3B34, e.mem.f32(TIMER_RESET));
+                    e.mem.set_f32(FAST_TRAVEL_PROMPT_TIMER, e.mem.f32(TIMER_RESET));
                 }
             } else if e.mem.u32(this.wrapping_add(0x108)) == 2
-                && e.mem.u8(MESSAGE_SHOWN_011E07C0) == 0
+                && e.mem.u8(FAST_TRAVEL_PROMPT_SHOWN) == 0
             {
                 e.vcall(this, 0x2a0, &args![]);
                 typed_call!(
@@ -1197,9 +1197,9 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                 );
                 let reactor = e.mem.u32(FAST_TRAVEL_REACTOR);
                 if e.call(0x0085_1230, &args![reactor]).bool() {
-                    let text_a = e.mem.u32(MESSAGE_SETTING_011D4528.wrapping_add(4));
-                    let text_b = e.mem.u32(MESSAGE_SETTING_011D400C.wrapping_add(4));
-                    let text_c = e.mem.u32(MESSAGE_SETTING_011D4B40.wrapping_add(4));
+                    let text_a = e.mem.u32(FAST_TRAVEL_PROMPT_BUTTON_A.wrapping_add(4));
+                    let text_b = e.mem.u32(FAST_TRAVEL_PROMPT_BUTTON_B.wrapping_add(4));
+                    let text_c = e.mem.u32(FAST_TRAVEL_PROMPT_TEXT.wrapping_add(4));
                     e.call(
                         0x0070_3e80,
                         &args![
@@ -1219,11 +1219,11 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                 } else {
                     e.call(0x007d_0a70, &args![]);
                 }
-                e.mem.set_u8(MESSAGE_SHOWN_011E07C0, 1);
+                e.mem.set_u8(FAST_TRAVEL_PROMPT_SHOWN, 1);
             }
             e.vcall(this, 0x1e0, &args![]);
-            let ahead: f32 = e.mem.f32(MOVE_SPEED_011A3B3C);
-            let behind: f32 = e.mem.f32(LOOK_SPEED_011A3B40);
+            let ahead: f32 = e.mem.f32(MOVE_SPEED);
+            let behind: f32 = e.mem.f32(LOOK_SPEED);
             if byte(e, this.wrapping_add(F_THIRD_PERSON)) {
                 e.call(0x0089_5110, &args![this, ahead, behind]);
             }
@@ -1262,12 +1262,12 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
             let music = e.call(0x0054_74b0, &args![parent, 0u32]).u32();
             e.mem.set_u32(this.wrapping_add(F_MUSIC_TYPE), music);
             if byte(e, this.wrapping_add(F_AI_ACTIVATE)) {
-                if e.mem.u32(PENDING_OBJECT_011E0788) != 0 {
-                    if e.mem.u32(STATIC_FLAGS_011E0BC8) & 1 == 0 {
-                        let flags = e.mem.u32(STATIC_FLAGS_011E0BC8);
-                        e.mem.set_u32(STATIC_FLAGS_011E0BC8, flags | 1);
+                if e.mem.u32(PENDING_ACTIVATION) != 0 {
+                    if e.mem.u32(AI_ACTIVATE_STARTED) & 1 == 0 {
+                        let flags = e.mem.u32(AI_ACTIVATE_STARTED);
+                        e.mem.set_u32(AI_ACTIVATE_STARTED, flags | 1);
                         let interval = setting(e, ACTIVATE_INTERVAL_SETTING);
-                        e.mem.set_f32(ACTIVATE_TIMER_011E0BC4, interval);
+                        e.mem.set_f32(AI_ACTIVATE_TIMER, interval);
                     }
                     let wait_a = typed_call!(
                         FAMILY,
@@ -1284,18 +1284,18 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                     {
                         let node = e.vcall(this, 0x1e4, &args![]).u32();
                         e.call(0x0092_2650, &args![node, 7u32, 1u32]);
-                        let timer: f32 = e.mem.f32(ACTIVATE_TIMER_011E0BC4);
+                        let timer: f32 = e.mem.f32(AI_ACTIVATE_TIMER);
                         let mut timer = timer - delta;
-                        e.mem.set_f32(ACTIVATE_TIMER_011E0BC4, timer);
+                        e.mem.set_f32(AI_ACTIVATE_TIMER, timer);
                         while (timer as f64) < zero {
                             let interval = setting(e, ACTIVATE_INTERVAL_SETTING);
                             timer += interval;
-                            e.mem.set_f32(ACTIVATE_TIMER_011E0BC4, timer);
-                            let pending = e.mem.u32(PENDING_OBJECT_011E0788);
+                            e.mem.set_f32(AI_ACTIVATE_TIMER, timer);
+                            let pending = e.mem.u32(PENDING_ACTIVATION);
                             if pending != 0 {
                                 e.vcall(pending, 0x124, &args![0u32, this, 0u32, 0u32, 0u32]);
                             }
-                            timer = e.global(ACTIVATE_TIMER_011E0BC4);
+                            timer = e.global(AI_ACTIVATE_TIMER);
                         }
                     } else {
                         e.with_stack(12, |e, handle| {
@@ -1311,8 +1311,8 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                             let node = e.vcall(this, 0x1e4, &args![]).u32();
                             e.call(0x0092_2650, &args![node, 7u32, 0u32]);
                             let interval = setting(e, ACTIVATE_INTERVAL_SETTING);
-                            e.mem.set_f32(ACTIVATE_TIMER_011E0BC4, interval);
-                            e.mem.set_u32(PENDING_OBJECT_011E0788, 0u32);
+                            e.mem.set_f32(AI_ACTIVATE_TIMER, interval);
+                            e.mem.set_u32(PENDING_ACTIVATION, 0u32);
                             e.call(SOUND_HANDLE_DESTRUCT, &args![handle]);
                         });
                     }
@@ -1324,7 +1324,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                         let process = process_of(e, this);
                         if e.vcall(process, 0x40c, &args![]).u32() == 0 {
                             e.mem.set_u8(this.wrapping_add(F_AI_ACTIVATE), 0);
-                            e.mem.set_u32(PENDING_OBJECT_011E0788, 0u32);
+                            e.mem.set_u32(PENDING_ACTIVATION, 0u32);
                         }
                     }
                 }
@@ -1337,7 +1337,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
             {
                 let reactor = e.mem.u32(FAST_TRAVEL_REACTOR);
                 if e.call(0x0085_09f0, &args![reactor]).bool() {
-                    e.mem.set_f32(TIMER_011A3B34, e.mem.f32(TIMER_RESET));
+                    e.mem.set_f32(FAST_TRAVEL_PROMPT_TIMER, e.mem.f32(TIMER_RESET));
                 }
             }
             'activation: {
@@ -1572,15 +1572,15 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
             ) != 0
         {
             if !typed_call!(FAMILY, 0x005a_03f0, readers::controls_disabled(e, this, 8)) {
-                let held: f32 = e.mem.f32(HELD_TIMER_011E07E0);
-                e.mem.set_f32(HELD_TIMER_011E07E0, held + delta);
+                let held: f32 = e.mem.f32(ATTACK_HOLD_TIMER);
+                e.mem.set_f32(ATTACK_HOLD_TIMER, held + delta);
                 if e.call(0x0088_43a0, &args![this]).bool()
                     && e.call(0x008a_7570, &args![this]).u32() == u32::MAX
                 {
                     let mut handled = false;
-                    if e.mem.u8(HELD_FLAG_011E0BC1) == 0 {
-                        let limit = setting(e, HELD_SETTING_011CDFCC);
-                        let held: f32 = e.mem.f32(HELD_TIMER_011E07E0);
+                    if e.mem.u8(ATTACK_HOLD_DONE) == 0 {
+                        let limit = setting(e, ATTACK_HOLD_TIME);
+                        let held: f32 = e.mem.f32(ATTACK_HOLD_TIMER);
                         let mut run = (limit as f64) < held as f64;
                         if !run {
                             run = if weapon_form == 0 {
@@ -1597,12 +1597,12 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                         if run && e.call(0x008a_6970, &args![this]).bool() {
                             looked_flag = true;
                             e.call(0x008a_6840, &args![this, 0u32]);
-                            e.mem.set_u8(HELD_FLAG_011E0BC1, 1);
+                            e.mem.set_u8(ATTACK_HOLD_DONE, 1);
                             handled = true;
                         }
                     }
                     if !handled
-                        && e.mem.u8(HELD_FLAG_011E0BC1) == 0
+                        && e.mem.u8(ATTACK_HOLD_DONE) == 0
                         && !e.call(0x008a_6970, &args![this]).bool()
                     {
                         if typed_call!(
@@ -1614,7 +1614,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                         {
                             e.call(0x008a_6840, &args![this, 1u32]);
                         }
-                        e.mem.set_u8(HELD_FLAG_011E0BC1, 1);
+                        e.mem.set_u8(ATTACK_HOLD_DONE, 1);
                     }
                 }
             }
@@ -1624,8 +1624,8 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
             controls::control_state(e, main_state, 7, 2)
         ) == 0
         {
-            e.mem.set_f32(HELD_TIMER_011E07E0, 0.0f32);
-            e.mem.set_u8(HELD_FLAG_011E0BC1, 0);
+            e.mem.set_f32(ATTACK_HOLD_TIMER, 0.0f32);
+            e.mem.set_u8(ATTACK_HOLD_DONE, 0);
         }
         e.call(0x0096_73d0, &args![this, delta]);
         if typed_call!(
@@ -1834,9 +1834,9 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
             0
         };
         let one: f64 = e.mem.f64(ONE_DOUBLE);
-        let move_speed: f32 = e.mem.f32(MOVE_SPEED_011A3B3C);
+        let move_speed: f32 = e.mem.f32(MOVE_SPEED);
         if move_speed as f64 > one {
-            e.mem.set_f32(MOVE_SPEED_011A3B3C, 1.0f32);
+            e.mem.set_f32(MOVE_SPEED, 1.0f32);
         }
         if typed_call!(FAMILY, 0x004b_71d0, readers::platform_swap(e)) {
             let divisor: f64 = e.mem.f64(AXIS_DIVISOR);
@@ -1879,7 +1879,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
             e.mem.set_f32(stick, stick_x);
             e.mem.set_f32(stick + 4, stick_y);
             e.mem.set_f32(stick + 8, 0.0);
-            e.mem.set_f32(MOVE_SPEED_011A3B3C, 0.0f32);
+            e.mem.set_f32(MOVE_SPEED, 0.0f32);
             let mut full_speed = false; // -0x24a
             let lengthed = local(frame, -0x258);
             e.mem.set_f32(lengthed, stick_x);
@@ -1899,12 +1899,12 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                     pathing::point::length(e, Ptr::new(lengthed))
                 )
             };
-            let speed: f32 = e.mem.f32(MOVE_SPEED_011A3B3C);
+            let speed: f32 = e.mem.f32(MOVE_SPEED);
             if (speed as f64) < one {
                 let high: f64 = e.mem.f64(STICK_THRESHOLD_HIGH);
                 let low: f64 = e.mem.f64(STICK_THRESHOLD_LOW);
                 if clamped as f64 > high {
-                    e.mem.set_f32(MOVE_SPEED_011A3B3C, 1.0f32);
+                    e.mem.set_f32(MOVE_SPEED, 1.0f32);
                     full_speed = true;
                 } else if clamped as f64 > low {
                     let a: f32 = e.mem.f32(STICK_REMAP_A);
@@ -1912,14 +1912,14 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                     let mapped = e
                         .call(0x004b_3ab0, &args![a, 1.0f32, c, 1.0f32, clamped])
                         .f32();
-                    e.mem.set_f32(MOVE_SPEED_011A3B3C, mapped);
+                    e.mem.set_f32(MOVE_SPEED, mapped);
                     full_speed = true;
                 } else {
                     let a: f32 = e.mem.f32(STICK_REMAP_D);
                     let b: f32 = e.mem.f32(STICK_REMAP_E);
                     let c: f32 = e.mem.f32(STICK_REMAP_C);
                     let mapped = e.call(0x004b_3ab0, &args![a, b, 0.0f32, c, clamped]).f32();
-                    e.mem.set_f32(MOVE_SPEED_011A3B3C, mapped);
+                    e.mem.set_f32(MOVE_SPEED, mapped);
                 }
             }
             let stick_length = f64::from(typed_call!(
@@ -1959,20 +1959,20 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                         or_word(e, word_slot, 0x200);
                     } else {
                         let walk = setting(e, WALK_SPEED_SETTING);
-                        e.mem.set_f32(MOVE_SPEED_011A3B3C, walk);
+                        e.mem.set_f32(MOVE_SPEED, walk);
                         or_word(e, word_slot, 0x100);
                     }
                 } else {
                     or_word(e, word_slot, 0x100);
                 }
             }
-            let speed: f32 = e.mem.f32(MOVE_SPEED_011A3B3C);
+            let speed: f32 = e.mem.f32(MOVE_SPEED);
             if speed as f64 > one && e.vcall(this, 0x358, &args![]).bool() {
-                e.mem.set_f32(MOVE_SPEED_011A3B3C, 1.0f32);
+                e.mem.set_f32(MOVE_SPEED, 1.0f32);
             }
-            let speed: f32 = e.mem.f32(MOVE_SPEED_011A3B3C);
+            let speed: f32 = e.mem.f32(MOVE_SPEED);
             if speed as f64 > one && e.call(0x008b_bc10, &args![this]).bool() {
-                e.mem.set_f32(MOVE_SPEED_011A3B3C, 1.0f32);
+                e.mem.set_f32(MOVE_SPEED, 1.0f32);
             }
             let look_scale: f64 = e.mem.f64(LOOK_SCALE);
             let abs_z = f64::from(typed_call!(
@@ -2017,9 +2017,9 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                 ))
             };
             e.mem
-                .set_f32(LOOK_SPEED_011A3B40, narrow(look_axis * look_scale));
+                .set_f32(LOOK_SPEED, narrow(look_axis * look_scale));
             let speed = e.call(0x008a_0b10, &args![this]).f64();
-            let move_speed: f32 = e.mem.f32(MOVE_SPEED_011A3B3C);
+            let move_speed: f32 = e.mem.f32(MOVE_SPEED);
             let step = narrow(speed * move_speed as f64);
             typed_call!(
                 pathing::FAMILY,
@@ -2054,7 +2054,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                 e.mem.set_u32(forward + 4 * i, *word);
             }
         } else {
-            e.mem.set_f32(MOVE_SPEED_011A3B3C, 1.0f32);
+            e.mem.set_f32(MOVE_SPEED, 1.0f32);
             or_word(e, word_slot, 0x40);
             let keys = local(frame, -0x2ac);
             e.mem.set_f32(keys, axis_a as f32);
@@ -2129,7 +2129,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                 and_word(e, word_slot, 0xfdff);
             }
             let speed = e.call(0x008a_0b10, &args![this]).f32();
-            let move_speed: f32 = e.mem.f32(MOVE_SPEED_011A3B3C);
+            let move_speed: f32 = e.mem.f32(MOVE_SPEED);
             let step = speed * move_speed;
             typed_call!(
                 pathing::FAMILY,
@@ -2234,8 +2234,8 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
         if !busy && !typed_call!(FAMILY, 0x005a_03f0, readers::controls_disabled(e, this, 8)) {
             let grab_type = e.mem.u32(this.wrapping_add(F_GRAB_TYPE));
             if grab_type == 2 || grab_type == 3 {
-                e.mem.set_u32(HOLD_VALUE_011E07AC, 0u32);
-                e.mem.set_f32(HOLD_VALUE_011E07B0, 0.0f32);
+                e.mem.set_u32(AIM_HOLD_WORD, 0u32);
+                e.mem.set_f32(AIM_HOLD_TIME, 0.0f32);
             } else {
                 // xNVSE's `GetControlState_Aiming_IsPressedHook` and `_IsHeldHook` (the calls at
                 // 00941f4f and 00941f5f): each read is made, and answers 0 with the mods' aiming
@@ -2279,7 +2279,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                         } else {
                             e.call(0x008b_b650, &args![this, 1u32, 0u32, 0u32]);
                         }
-                        if e.mem.u8(STATE_FLAG_011E07B8) == 0 || e.mem.u8(STATE_FLAG_011E07B9) != 0
+                        if e.mem.u8(VANITY_ON) == 0 || e.mem.u8(VANITY_ORBITING) != 0
                         {
                             moved_flag = true;
                         }
@@ -2314,8 +2314,8 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                         moved_flag = true;
                     }
                 } else {
-                    e.mem.set_u32(HOLD_VALUE_011E07AC, 0u32);
-                    e.mem.set_f32(HOLD_VALUE_011E07B0, 0.0f32);
+                    e.mem.set_u32(AIM_HOLD_WORD, 0u32);
+                    e.mem.set_f32(AIM_HOLD_TIME, 0.0f32);
                 }
             }
         }
@@ -2417,24 +2417,24 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
         {
             let icon = FAST_TRAVEL_ICON;
             if e.vcall(this, 0x448, &args![]).bool() {
-                show_text(e, MESSAGE_SETTING_011D4474, icon);
+                show_text(e, WAIT_MESSAGE_ACTOR_STATE, icon);
             } else if e.call(0x0095_3c80, &args![this]).bool() {
-                show_text(e, MESSAGE_SETTING_011D28B0, icon);
+                show_text(e, WAIT_MESSAGE_PLAYER_STATE, icon);
             } else {
-                let distance: f32 = e.mem.f32(INTERACT_DISTANCE_01084D20);
+                let distance: f32 = e.mem.f32(INTERACT_DISTANCE);
                 let parent = e.mem.u32(this.wrapping_add(0x40));
                 let position = e.vcall(this, 0x1f4, &args![]).u32();
                 if e.call(0x0088_5520, &args![this, position, parent, distance])
                     .bool()
                 {
-                    show_text(e, MESSAGE_SETTING_011D4948, icon);
+                    show_text(e, WAIT_MESSAGE_ENEMIES_NEAR, icon);
                 } else {
                     let player = e.mem.u32(PLAYER_SINGLETON);
                     let interior = e.call(0x0057_5d10, &args![player]).u8();
                     if e.call(0x0097_64a0, &args![PROCESS_LISTS, interior as u32])
                         .bool()
                     {
-                        show_text(e, MESSAGE_SETTING_011D2E50, icon);
+                        show_text(e, WAIT_MESSAGE_PROCESS_LISTS, icon);
                     } else {
                         let player = e.mem.u32(PLAYER_SINGLETON);
                         let controller = e.call(0x0093_06d0, &args![player]).u32();
@@ -2447,7 +2447,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                             e.call(0x005c_0880, &args![controller]).u32()
                         };
                         if first == 1 || second == 2 {
-                            show_text(e, MESSAGE_SETTING_011D3E20, icon);
+                            show_text(e, WAIT_MESSAGE_IN_AIR, icon);
                         } else {
                             let player = e.mem.u32(PLAYER_SINGLETON);
                             let parent = e.mem.u32(player.wrapping_add(0x40));
@@ -2456,22 +2456,22 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                                 !e.call(0x0094_4360, &args![player]).bool()
                             };
                             if cannot_wait {
-                                show_text(e, MESSAGE_SETTING_011D20AC, icon);
+                                show_text(e, WAIT_MESSAGE_NOT_HERE, icon);
                             } else if e.call(0x0050_98e0, &args![PROCESS_LISTS]).bool() {
-                                show_text(e, MESSAGE_SETTING_011D4B10, icon);
+                                show_text(e, WAIT_MESSAGE_BUSY, icon);
                             } else {
                                 let waiting = e.mem.u32(this.wrapping_add(F_PROCESS)) != 0 && {
                                     let process_like = e.mem.u32(this.wrapping_add(F_PROCESS));
                                     e.vcall(process_like, 0x764, &args![]).f64() != zero
                                 };
                                 if waiting {
-                                    show_text(e, MESSAGE_SETTING_011D4B10, icon);
+                                    show_text(e, WAIT_MESSAGE_BUSY, icon);
                                 } else {
                                     let player = e.mem.u32(PLAYER_SINGLETON);
                                     if e.call(0x0082_2e00, &args![player + MAGIC_TARGET_BASE])
                                         .bool()
                                     {
-                                        show_text(e, MESSAGE_SETTING_011D47D4, icon);
+                                        show_text(e, WAIT_MESSAGE_MAGIC, icon);
                                     } else {
                                         typed_call!(
                                             interface::FAMILY,
@@ -2490,8 +2490,8 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
         }
         e.mem.set_u8(this.wrapping_add(F_THIRD_PERSON), 1);
         e.vcall(this, 0x1e0, &args![]);
-        let ahead: f32 = e.mem.f32(MOVE_SPEED_011A3B3C);
-        let behind: f32 = e.mem.f32(LOOK_SPEED_011A3B40);
+        let ahead: f32 = e.mem.f32(MOVE_SPEED);
+        let behind: f32 = e.mem.f32(LOOK_SPEED);
         e.call(0x0089_5110, &args![this, ahead, behind]);
         let process = process_of(e, this);
         e.vcall(process, 0x41c, &args![this]);
@@ -2503,7 +2503,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
             e.call(0x0094_df80, &args![this]);
         }
         if e.mem.u8(WORLD_FLAG) != 0 || {
-            let setting = FLAG_SETTING_011E0B64.wrapping_add(4);
+            let setting = FREE_FLIGHT_SETTING.wrapping_add(4);
             e.mem.u8(setting) != 0
         } {
             if !(e.mem.u32(this.wrapping_add(8)) & 0x10 != 0) {
@@ -2553,7 +2553,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
             controls::control_state(e, main_state, 0x10, 1)
         ) > 0 // -0x309
             && !alt_blocked(e, engine_core::extend::controls_alt::ENTER_VATS);
-        let mut run_body = e.mem.u8(QUICK_STATE_011E0780) != 0;
+        let mut run_body = e.mem.u8(QUICK_MENU_HELD) != 0;
         if !run_body && quick_slot {
             run_body = !(typed_call!(FAMILY, 0x005a_03f0, readers::controls_disabled(e, this, 8))
                 || e.vcall(this, 0x214, &args![]).u32() != 0
@@ -2637,9 +2637,9 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                         0x0070_5640,
                         interface::interface_cpp::interface_create_vats_menu(e)
                     );
-                    e.mem.set_u8(QUICK_STATE_011E0780, 0);
+                    e.mem.set_u8(QUICK_MENU_HELD, 0);
                 } else {
-                    e.mem.set_u8(QUICK_STATE_011E0780, 1);
+                    e.mem.set_u8(QUICK_MENU_HELD, 1);
                     e.call(0x008a_6840, &args![this, 1u32]);
                     if e.call(0x0095_0090, &args![this]).bool()
                         || byte(e, this.wrapping_add(F_THIRD_PERSON))
@@ -2662,16 +2662,16 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                     e.call(SOUND_HANDLE_PLAY, &args![result, 0u32]);
                     e.call(SOUND_HANDLE_DESTRUCT, &args![found]);
                 });
-                e.mem.set_u8(QUICK_STATE_011E0780, 0);
+                e.mem.set_u8(QUICK_MENU_HELD, 0);
             }
             moved_flag = true;
         }
         if !e.call(0x0096_7ae0, &args![this]).bool()
-            && e.mem.u32(PENDING_OBJECT_011E0788) == 0
+            && e.mem.u32(PENDING_ACTIVATION) == 0
             && !byte(e, this.wrapping_add(F_TEMP_FIRST_PERSON))
             && (!byte(e, this.wrapping_add(F_TEMP_THIRD_PERSON))
-                || e.mem.u8(STATE_FLAG_011E07B8) != 0)
-            && e.mem.u8(QUICK_STATE_011E0780) == 0
+                || e.mem.u8(VANITY_ON) != 0)
+            && e.mem.u8(QUICK_MENU_HELD) == 0
         {
             if (typed_call!(
                 FAMILY,
@@ -2694,24 +2694,24 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                         interface::FAMILY,
                         0x0070_2360,
                         interface::interface_cpp::interface_is_in_menu_mode(e)
-                    ) && e.mem.u8(CAMERA_FLAG_011A3B31) != 0
+                    ) && e.mem.u8(VIEW_TOGGLE_ALLOWED) != 0
                     {
                         moved_flag = true;
-                        e.mem.set_u8(STATE_FLAG_011E07C1, 1);
-                        if e.mem.u8(STATE_FLAG_011E07B8) == 0 {
+                        e.mem.set_u8(VIEW_TOGGLE_HELD, 1);
+                        if e.mem.u8(VANITY_ON) == 0 {
                             let actually = e.mem.u8(this.wrapping_add(F_ACTUALLY_THIRD_PERSON));
-                            e.mem.set_u8(SAVED_VIEW_011E0BC0, actually);
+                            e.mem.set_u8(SAVED_THIRD_PERSON, actually);
                             e.call(0x0095_0110, &args![this, 0u32]);
-                            e.mem.set_f32(CAMERA_VALUE_011E07C4, 0.0f32);
-                            e.mem.set_u8(STATE_FLAG_011E07B9, 0);
-                            e.mem.set_u8(STATE_FLAG_011E07B8, 1);
+                            e.mem.set_f32(IDLE_TIME, 0.0f32);
+                            e.mem.set_u8(VANITY_ORBITING, 0);
+                            e.mem.set_u8(VANITY_ON, 1);
                             e.call(0x0077_1700, &args![0x14u32]);
-                            e.mem.set_f32(CAMERA_VALUE_011E0B60, 0.0f32);
-                            let value: f32 = e.mem.f32(CAMERA_VALUE_011E0B5C);
-                            e.mem.set_f32(CAMERA_VALUE_011E0BBC, value);
+                            e.mem.set_f32(CAMERA_ZOOM_TARGET, 0.0f32);
+                            let value: f32 = e.mem.f32(CAMERA_DISTANCE);
+                            e.mem.set_f32(SAVED_CAMERA_DISTANCE, value);
                         }
-                        let timer: f32 = e.mem.f32(CAMERA_TIMER_011E07C8);
-                        e.mem.set_f32(CAMERA_TIMER_011E07C8, timer + delta);
+                        let timer: f32 = e.mem.f32(VIEW_TOGGLE_TIMER);
+                        e.mem.set_f32(VIEW_TOGGLE_TIMER, timer + delta);
                     }
                 }
             } else if typed_call!(
@@ -2719,20 +2719,20 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                 0x00a2_4660,
                 controls::control_state(e, main_state, 0x0d, 2)
             ) != 0
-                || (e.mem.u8(STATE_FLAG_011E07B8) != 0 && e.mem.u8(STATE_FLAG_011E07B9) == 0)
+                || (e.mem.u8(VANITY_ON) != 0 && e.mem.u8(VANITY_ORBITING) == 0)
             {
-                e.mem.set_f32(CAMERA_VALUE_011E07C4, 0.0f32);
-                e.mem.set_u8(STATE_FLAG_011E07B9, 0);
-                e.mem.set_u8(STATE_FLAG_011E07B8, 0);
+                e.mem.set_f32(IDLE_TIME, 0.0f32);
+                e.mem.set_u8(VANITY_ORBITING, 0);
+                e.mem.set_u8(VANITY_ON, 0);
                 e.call(0x0077_1700, &args![1u32]);
-                let limit = setting(e, CAMERA_SETTING_011CDE8C);
-                let timer: f32 = e.mem.f32(CAMERA_TIMER_011E07C8);
+                let limit = setting(e, VIEW_TOGGLE_HOLD_TIME);
+                let timer: f32 = e.mem.f32(VIEW_TOGGLE_TIMER);
                 if limit as f64 > timer as f64 {
                     let same = if typed_call!(FAMILY, 0x004b_71d0, readers::platform_swap(e)) {
                         true
                     } else {
-                        let a: f32 = e.mem.f32(CAMERA_VALUE_011E0B5C);
-                        let b: f32 = e.mem.f32(CAMERA_VALUE_011E0BBC);
+                        let a: f32 = e.mem.f32(CAMERA_DISTANCE);
+                        let b: f32 = e.mem.f32(SAVED_CAMERA_DISTANCE);
                         a == b
                     };
                     if same
@@ -2742,7 +2742,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                             readers::controls_disabled(e, this, 0x10)
                         )
                     {
-                        if e.mem.u8(SAVED_VIEW_011E0BC0) != 0 {
+                        if e.mem.u8(SAVED_THIRD_PERSON) != 0 {
                             let flag = e.mem.u8(this.wrapping_add(F_TEMP_SWITCH_BACK)) == 0;
                             e.call(0x0095_0110, &args![this, flag as u32]);
                         }
@@ -2750,11 +2750,11 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                         e.mem.set_u8(this.wrapping_add(F_TEMP_SWITCH_BACK), 0);
                     }
                 }
-                e.mem.set_f32(CAMERA_TIMER_011E07C8, 0.0f32);
+                e.mem.set_f32(VIEW_TOGGLE_TIMER, 0.0f32);
                 moved_flag = true;
-                e.mem.set_u8(STATE_FLAG_011E07C1, 0);
-                e.mem.set_f32(CAMERA_VALUE_011E0B58, 0.0f32);
-                e.mem.set_f32(CAMERA_VALUE_011E0B60, 0.0f32);
+                e.mem.set_u8(VIEW_TOGGLE_HELD, 0);
+                e.mem.set_f32(CAMERA_ZOOM_STEP, 0.0f32);
+                e.mem.set_f32(CAMERA_ZOOM_TARGET, 0.0f32);
             }
         }
         let mut weapon_ready = false; // -0x345
@@ -2770,7 +2770,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
             || weapon_ready
         {
             'second_activation: {
-                if e.mem.u8(QUICK_STATE_011E0780) != 0
+                if e.mem.u8(QUICK_MENU_HELD) != 0
                     || e.call(0x0096_7ae0, &args![this]).bool()
                     || typed_call!(
                         interface::FAMILY,
@@ -2810,7 +2810,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                 }
                 if reference != 0 && e.vcall(reference, 0x100, &args![]).bool() {
                     let ref_process = e.mem.u32(reference.wrapping_add(0x68));
-                    let distance: f32 = e.mem.f32(INTERACT_DISTANCE_01084D20);
+                    let distance: f32 = e.mem.f32(INTERACT_DISTANCE);
                     if !e.vcall(reference, 0x22c, &args![0u32]).bool() {
                         let position = e.vcall(reference, 0x1f4, &args![]).u32();
                         let cell = e.mem.u32(reference.wrapping_add(0x40));
@@ -2975,7 +2975,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
             }
         }
         // ---- 00943487: camera orbit, effects and animation refresh ----
-        if e.mem.u8(STATE_FLAG_011E07B9) != 0 {
+        if e.mem.u8(VANITY_ORBITING) != 0 {
             if moved_flag
                 || typed_call!(
                     FAMILY,
@@ -2986,39 +2986,39 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                 e.call(0x0095_00a0, &args![this]);
             } else {
                 let orbit_scale: f64 = e.mem.f64(ORBIT_SCALE);
-                let speed_a = setting(e, ORBIT_SETTING_011CD4CC);
-                let value: f32 = e.mem.f32(ORBIT_VALUE_011E08FC);
+                let speed_a = setting(e, ORBIT_ZOOM_SPEED);
+                let value: f32 = e.mem.f32(ORBIT_ZOOM);
                 let step = speed_a as f64 * orbit_scale * delta as f64;
                 e.mem
-                    .set_f32(ORBIT_VALUE_011E08FC, narrow(value as f64 - step));
-                let speed_b = setting(e, ORBIT_SETTING_011CD198);
-                let angle: f32 = e.mem.f32(ORBIT_ANGLE_011E0BB8);
+                    .set_f32(ORBIT_ZOOM, narrow(value as f64 - step));
+                let speed_b = setting(e, ORBIT_TURN_SPEED);
+                let angle: f32 = e.mem.f32(ORBIT_ANGLE);
                 let step = speed_b as f64 * orbit_scale * delta as f64;
                 let angle = narrow(angle as f64 + step);
-                e.mem.set_f32(ORBIT_ANGLE_011E0BB8, angle);
+                e.mem.set_f32(ORBIT_ANGLE, angle);
                 let wave = e.call(0x004e_44b0, &args![angle]).f64();
-                let amplitude = setting(e, ORBIT_SETTING_011CD984);
+                let amplitude = setting(e, ORBIT_AMPLITUDE);
                 e.mem.set_f32(
-                    ORBIT_VALUE_011E08F4,
+                    ORBIT_HEADING,
                     narrow(amplitude as f64 * wave * orbit_scale),
                 );
-                let angle: f32 = e.mem.f32(ORBIT_ANGLE_011E0BB8);
+                let angle: f32 = e.mem.f32(ORBIT_ANGLE);
                 let two_pi: f64 = e.mem.f64(TWO_PI_DOUBLE);
                 if angle as f64 > two_pi {
                     e.mem
-                        .set_f32(ORBIT_ANGLE_011E0BB8, narrow(angle as f64 - two_pi));
+                        .set_f32(ORBIT_ANGLE, narrow(angle as f64 - two_pi));
                 }
             }
-        } else if e.mem.u8(STATE_FLAG_011E07B8) == 0 {
+        } else if e.mem.u8(VANITY_ON) == 0 {
             if moved_flag {
-                e.mem.set_f32(CAMERA_VALUE_011E07C4, 0.0f32);
+                e.mem.set_f32(IDLE_TIME, 0.0f32);
             } else {
-                let idle: f32 = e.mem.f32(CAMERA_VALUE_011E07C4);
-                e.mem.set_f32(CAMERA_VALUE_011E07C4, idle + delta);
+                let idle: f32 = e.mem.f32(IDLE_TIME);
+                e.mem.set_f32(IDLE_TIME, idle + delta);
             }
-            if e.mem.u8(IDLE_OBJECT_011E09E0.wrapping_add(4)) == 0 {
-                let limit = setting(e, IDLE_SETTING_011CCF50);
-                let idle: f32 = e.mem.f32(CAMERA_VALUE_011E07C4);
+            if e.mem.u8(AUTO_VANITY_DISABLED.wrapping_add(4)) == 0 {
+                let limit = setting(e, AUTO_VANITY_DELAY);
+                let idle: f32 = e.mem.f32(IDLE_TIME);
                 if (limit as f64) < idle as f64
                     && !typed_call!(
                         FAMILY,
@@ -3026,28 +3026,28 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                         readers::controls_disabled(e, this, 0x10)
                     )
                 {
-                    let value: f32 = e.mem.f32(CAMERA_VALUE_011E0B5C);
-                    e.mem.set_f32(CAMERA_VALUE_011E07BC, value);
-                    e.mem.set_f32(ORBIT_VALUE_011E08FC, 0.0f32);
+                    let value: f32 = e.mem.f32(CAMERA_DISTANCE);
+                    e.mem.set_f32(VANITY_START_DISTANCE, value);
+                    e.mem.set_f32(ORBIT_ZOOM, 0.0f32);
                     if byte(e, this.wrapping_add(F_THIRD_PERSON)) {
                         let heading = e.call(0x0093_1d70, &args![this]).f32();
-                        e.mem.set_f32(ORBIT_VALUE_011E08F4, heading);
+                        e.mem.set_f32(ORBIT_HEADING, heading);
                     } else {
-                        e.mem.set_f32(ORBIT_VALUE_011E08F4, 0.0f32);
+                        e.mem.set_f32(ORBIT_HEADING, 0.0f32);
                     }
                     e.call(0x0095_0340, &args![this, 1u32]);
-                    e.mem.set_u8(STATE_FLAG_011E07B9, 1);
-                    e.mem.set_u8(STATE_FLAG_011E07B8, 1);
+                    e.mem.set_u8(VANITY_ORBITING, 1);
+                    e.mem.set_u8(VANITY_ON, 1);
                     e.call(0x0077_1700, &args![0x14u32]);
-                    e.mem.set_u8(STATE_FLAG_011E07C3, 1);
+                    e.mem.set_u8(AUTO_VANITY_STARTED, 1);
                 }
             }
         }
         e.call(0x0095_f6c0, &args![this, delta]);
-        let marker = e.mem.u32(MARKER_OBJECT_011E07EC);
+        let marker = e.mem.u32(MARKER_OBJECT);
         if marker != 0 {
-            let count = e.mem.u32(MARKER_COUNT_011E0BB4);
-            e.mem.set_u32(MARKER_COUNT_011E0BB4, count.wrapping_add(1));
+            let count = e.mem.u32(MARKER_FRAMES);
+            e.mem.set_u32(MARKER_FRAMES, count.wrapping_add(1));
             if count < 0x14 {
                 let mut at = read_floats(e, position_copy);
                 let z: f64 = e.mem.f64(MARKER_OFFSET_Z);
@@ -3132,16 +3132,16 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
             e.call(0x0055_5c20, &args![]);
         }
         // ---- 009438fb: tracked cell, level up, combat updates ----
-        let tracked_cell = e.mem.u32(TRACKED_CELL_011E0BB0);
+        let tracked_cell = e.mem.u32(TRACKED_CELL);
         if tracked_cell == 0 || tracked_cell != e.mem.u32(this.wrapping_add(0x40)) {
             let cell = e.mem.u32(this.wrapping_add(0x40));
-            e.mem.set_u32(TRACKED_CELL_011E0BB0, cell);
-            let manager = e.mem.u32(CELL_MANAGER_011C3B3C);
+            e.mem.set_u32(TRACKED_CELL, cell);
+            let manager = e.mem.u32(CELL_TRACKER);
             if e.call(0x0044_7950, &args![manager, cell]).bool() {
                 let tes = e.mem.u32(TES_SINGLETON);
                 e.call(0x0045_81e0, &args![tes, CELL_CHANGE_STRING]);
-                let cell = e.mem.u32(TRACKED_CELL_011E0BB0);
-                let manager = e.mem.u32(CELL_MANAGER_011C3B3C);
+                let cell = e.mem.u32(TRACKED_CELL);
+                let manager = e.mem.u32(CELL_TRACKER);
                 e.call(0x0044_6b50, &args![manager, cell]);
                 let io = e.mem.u32(IO_MANAGER);
                 e.call(0x00c3_dfa0, &args![io, 0u32]);
@@ -3172,34 +3172,34 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
         e.call(0x0094_44d0, &args![this, delta]);
         let player = e.mem.u32(PLAYER_SINGLETON);
         if e.call(0x0089_4900, &args![player]).bool() {
-            let factor: f32 = e.mem.f32(FACE_FACTOR_011E0BAC);
+            let factor: f32 = e.mem.f32(FACE_EXPRESSION);
             if (factor as f64) < one {
-                e.mem.set_f32(FACE_FACTOR_011E0BAC, 1.0f32);
+                e.mem.set_f32(FACE_EXPRESSION, 1.0f32);
                 let face = e.call(0x008a_dcb0, &args![this]).u32();
                 if face != 0 {
                     e.vcall(face, 0x114, &args![0x0eu32, 1.0f32]);
                 }
             }
         } else {
-            let factor: f32 = e.mem.f32(FACE_FACTOR_011E0BAC);
+            let factor: f32 = e.mem.f32(FACE_EXPRESSION);
             if factor as f64 > zero {
-                e.mem.set_f32(FACE_FACTOR_011E0BAC, 0.0f32);
+                e.mem.set_f32(FACE_EXPRESSION, 0.0f32);
                 let face = e.call(0x008a_dcb0, &args![this]).u32();
                 if face != 0 {
-                    let relax: f32 = e.mem.f32(FACE_RELAX_01016248);
+                    let relax: f32 = e.mem.f32(FACE_RELAX);
                     e.vcall(face, 0xb4, &args![relax, 1u32, 0u32, 0u32, 0u32, 0u32]);
                 }
             }
         }
         if looked_flag {
-            let combat_limit = setting(e, COMBAT_SETTING_011CE3A8);
+            let combat_limit = setting(e, COMBAT_YIELD_WINDOW);
             let combat_timer = e.mem.f32(this.wrapping_add(F_COMBAT_TIMER));
             let yield_timer = e.mem.f32(this.wrapping_add(F_YIELD_TIMER));
             if combat_limit as f64 > combat_timer as f64
                 && yield_timer as f64 <= zero
                 && e.call(0x0096_7da0, &args![this]).u32() != 0
             {
-                let interval = setting(e, YIELD_SETTING_011CEDB8);
+                let interval = setting(e, YIELD_INTERVAL);
                 e.mem.set_f32(this.wrapping_add(F_YIELD_TIMER), interval);
             }
         }
@@ -3265,7 +3265,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
             if cell != 0 {
                 let mut list = cell.wrapping_add(0xac);
                 let now = typed_call!(FAMILY, 0x0045_7fe0, readers::ticks(e));
-                if e.mem.u32(ALERT_TIME_011E0BA8) < now {
+                if e.mem.u32(ALERT_SOUND_TIME) < now {
                     while list != 0 {
                         // The exe reads the node's reference afresh for the test and for each use
                         // below; another thread can change the cell's list in between (the fast
@@ -3330,7 +3330,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                                             typed_call!(FAMILY, 0x0045_7fe0, readers::ticks(e));
                                         let wait =
                                             e.call(0x0094_4460, &args![0x5dcu32, 0x7d0u32]).u32();
-                                        e.mem.set_u32(ALERT_TIME_011E0BA8, now.wrapping_add(wait));
+                                        e.mem.set_u32(ALERT_SOUND_TIME, now.wrapping_add(wait));
                                     }
                                 }
                             }
@@ -3346,7 +3346,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
         if last_hello as f64 > zero {
             let now = typed_call!(FAMILY, 0x0045_7fe0, readers::ticks(e));
             let elapsed = now as f64 - last_hello as f64;
-            let limit = setting(e, HELLO_SETTING_011D03A0);
+            let limit = setting(e, HELLO_INTERVAL);
             let scale: f64 = e.mem.f64(HELLO_SCALE);
             if (limit as f64 * scale) < elapsed {
                 let reset: f32 = e.mem.f32(TIMER_RESET);

@@ -3666,47 +3666,159 @@ fn game_update_controls() {
 
 // ---- The readers.
 
+/// A setting or none.
+fn setting_pass(diff: Diff) -> Diff {
+    diff.inputs(&[Input::Flag, Input::Of(&[1, 2])])
+        .setup(|e, case| {
+            player_world(e, case.word(1));
+            e.mem.set_u32(0x0120_2800, 0x3f80_0000);
+            let setting = if case.word(0) != 0 { PW_REFS } else { 0 };
+            vec![setting]
+        })
+}
+
+/// The player's world, no words.
+fn singleton_pass(diff: Diff) -> Diff {
+    diff.inputs(&[Input::Of(&[1, 2, 3, 4, 5, 6])])
+        .setup(|e, case| {
+            player_world(e, case.word(0));
+            vec![]
+        })
+}
+
+/// The player with its bytes and words from the seed (a form's type, flags, a weapon's type and
+/// ammunition per shot, a biped model's flags, the weight mode).
+fn object_pass(diff: Diff) -> Diff {
+    diff.inputs(&[Input::Of(PW_SEEDS)]).setup(|e, case| {
+        let p = player_world(e, case.word(0));
+        let r = mix(case.word(0));
+        e.mem.set_u8(p + 0x4, r as u8);
+        e.mem.set_u32(p + 0x8, r & 0x13);
+        e.mem.set_u8(p + 0xf4, (r >> 8) as u8 % 5);
+        e.mem.set_u8(p + 0x102, (r >> 16) as u8);
+        e.mem.set_u32(p + 0x12c, r & 0x3000);
+        e.mem.set_u32(p + 0x7bc, (r >> 4) % 3);
+        vec![p]
+    })
+}
+
 #[test]
 fn game_update_readers() {
-    // The settings' values: a setting or none.
-    for addr in [0x0040_3e20u32, 0x0040_8d60, 0x0040_3df0] {
-        let f = match addr {
-            0x0040_3e20 => entry!(0x0040_3e20, readers::setting_float(u32) -> u32),
-            0x0040_8d60 => entry!(0x0040_8d60, readers::setting_byte(u32) -> u32),
-            _ => entry!(0x0040_3df0, readers::setting_string(u32) -> u32),
-        };
-        Diff::new(f)
-            .players_of(f.0)
-            .inputs(&[Input::Flag, Input::Of(&[1, 2])])
-            .setup(|e, case| {
-                player_world(e, case.word(1));
-                e.map(0x0120_2000, 0x1000);
-                e.mem.set_u32(0x0120_2800, 0x3f80_0000);
-                let setting = if case.word(0) != 0 { PW_REFS } else { 0 };
-                vec![setting]
-            })
-            .run()
-            .assert_same();
-    }
-    // The singletons and the time.
-    for f in [
-        entry!(0x0045_3a70, readers::audio() -> u32),
-        entry!(0x0045_7fe0, readers::ticks() -> u32),
-        entry!(0x0045_c670, readers::world_root() -> u32),
-        entry!(0x004b_71d0, readers::platform_swap() -> bool),
-        entry!(0x004b_7210, readers::platform_swap_word() -> u32),
-        entry!(0x0045_6c70, readers::world_flag() -> u8),
-    ] {
-        Diff::new(f)
-            .players_of(f.0)
-            .inputs(&[Input::Of(&[1, 2, 3, 4, 5, 6])])
-            .setup(|e, case| {
-                player_world(e, case.word(0));
-                vec![]
-            })
-            .run()
-            .assert_same();
-    }
+    Diff::new(entry!(0x0040_3e20, readers::setting_float(u32) -> u32))
+        .players_of(0x0040_3e20)
+        .pass(setting_pass)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0040_8d60, readers::setting_byte(u32) -> u32))
+        .players_of(0x0040_8d60)
+        .pass(setting_pass)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0040_3df0, readers::setting_string(u32) -> u32))
+        .players_of(0x0040_3df0)
+        .pass(setting_pass)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0045_3a70, readers::audio() -> u32))
+        .players_of(0x0045_3a70)
+        .pass(singleton_pass)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0045_7fe0, readers::ticks() -> u32))
+        .players_of(0x0045_7fe0)
+        .pass(singleton_pass)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0045_c670, readers::world_root() -> u32))
+        .players_of(0x0045_c670)
+        .pass(singleton_pass)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x004b_71d0, readers::platform_swap() -> bool))
+        .players_of(0x004b_71d0)
+        .pass(singleton_pass)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x004b_7210, readers::platform_swap_word() -> u32))
+        .players_of(0x004b_7210)
+        .pass(singleton_pass)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0045_6c70, readers::world_flag() -> u8))
+        .players_of(0x0045_6c70)
+        .pass(singleton_pass)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0055_8310, readers::first_child(u32) -> u32))
+        .players_of(0x0055_8310)
+        .pass(object_pass)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x004e_af60, readers::third_person(u32) -> u8))
+        .players_of(0x004e_af60)
+        .pass(object_pass)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x005a_03d0, readers::control_flags(u32) -> u8))
+        .players_of(0x005a_03d0)
+        .pass(object_pass)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x005a_1e50, readers::byte_658(u32) -> u8))
+        .players_of(0x005a_1e50)
+        .pass(object_pass)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0057_21e0, readers::temporary_view(u32) -> bool))
+        .players_of(0x0057_21e0)
+        .pass(object_pass)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x004d_1360, readers::weight_mode_one(u32) -> bool))
+        .players_of(0x004d_1360)
+        .pass(object_pass)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0049_38e0, readers::is_moving(u32) -> bool))
+        .players_of(0x0049_38e0)
+        .pass(object_pass)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0049_97b0, readers::is_walking(u32) -> bool))
+        .players_of(0x0049_97b0)
+        .pass(object_pass)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x004b_9930, readers::setting_off(u32) -> bool))
+        .players_of(0x004b_9930)
+        .pass(object_pass)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0052_5430, readers::word_8_set(u32) -> bool))
+        .players_of(0x0052_5430)
+        .pass(object_pass)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0052_4b60, readers::ammo_per_shot(u32) -> u8))
+        .players_of(0x0052_4b60)
+        .pass(object_pass)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0064_50c0, readers::is_melee(u32) -> bool))
+        .players_of(0x0064_50c0)
+        .pass(object_pass)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0050_d4a0, readers::flag_10(u32) -> bool))
+        .players_of(0x0050_d4a0)
+        .pass(object_pass)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x004a_d030, readers::biped_flag_2000(u32) -> bool))
+        .players_of(0x004a_d030)
+        .pass(object_pass)
+        .run()
+        .assert_same();
     Diff::new(entry!(0x0087_7720, readers::controls(u32) -> u32))
         .players_of(0x0087_7720)
         .inputs(&[Input::Of(&[1, 2])])
@@ -3716,40 +3828,6 @@ fn game_update_readers() {
         })
         .run()
         .assert_same();
-    // The player's and an object's words and bytes.
-    for f in [
-        entry!(0x0055_8310, readers::first_child(u32) -> u32),
-        entry!(0x004e_af60, readers::third_person(u32) -> u8),
-        entry!(0x005a_03d0, readers::control_flags(u32) -> u8),
-        entry!(0x005a_1e50, readers::byte_658(u32) -> u8),
-        entry!(0x0057_21e0, readers::temporary_view(u32) -> bool),
-        entry!(0x004d_1360, readers::weight_mode_one(u32) -> bool),
-        entry!(0x0049_38e0, readers::is_moving(u32) -> bool),
-        entry!(0x0049_97b0, readers::is_walking(u32) -> bool),
-        entry!(0x004b_9930, readers::setting_off(u32) -> bool),
-        entry!(0x0052_5430, readers::word_8_set(u32) -> bool),
-        entry!(0x0052_4b60, readers::ammo_per_shot(u32) -> u8),
-        entry!(0x0064_50c0, readers::is_melee(u32) -> bool),
-        entry!(0x0050_d4a0, readers::flag_10(u32) -> bool),
-        entry!(0x004a_d030, readers::biped_flag_2000(u32) -> bool),
-    ] {
-        Diff::new(f)
-            .players_of(f.0)
-            .inputs(&[Input::Of(PW_SEEDS)])
-            .setup(|e, case| {
-                let p = player_world(e, case.word(0));
-                let r = mix(case.word(0));
-                e.mem.set_u8(p + 0x4, r as u8);
-                e.mem.set_u32(p + 0x8, r & 0x13);
-                e.mem.set_u8(p + 0xf4, (r >> 8) as u8 % 5);
-                e.mem.set_u8(p + 0x102, (r >> 16) as u8);
-                e.mem.set_u32(p + 0x12c, r & 0x3000);
-                e.mem.set_u32(p + 0x7bc, (r >> 4) % 3);
-                vec![p]
-            })
-            .run()
-            .assert_same();
-    }
     Diff::new(entry!(0x005a_03f0, readers::controls_disabled(u32, u32) -> bool))
         .players_of(0x005a_03f0)
         .inputs(&[

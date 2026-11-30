@@ -9126,11 +9126,15 @@ mod tests {
             addresses(&calls(&e)),
             vec![
                 RENDER_HANDLE,
+                // The first child (`00558310`, by address since it is native).
+                0x0055_8310,
                 SCENE_NODE_CHILD,
                 NODE_SET_TRANSLATION,
+                0x0055_8310,
                 SCENE_NODE_CHILD,
                 NODE_SET_ROTATION,
                 UPDATE_RECORD_CONSTRUCT,
+                0x0055_8310,
                 SCENE_NODE_CHILD,
                 CONTROLLER_UPDATE,
                 TICK_COUNT,
