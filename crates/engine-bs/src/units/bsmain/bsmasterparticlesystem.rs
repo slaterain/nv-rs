@@ -1184,7 +1184,12 @@ mod master_tests {
         e.call(0x00c5_e350, &args![this, time, 7u32]);
         assert_eq!(e.get(this, BSMasterParticleSystem::fMasterPSysTime), 1.5);
         assert_eq!(e.mem.f32(time), 0.5);
-        assert_eq!(calls(&mut e).len(), 2);
+        // The clearing and the active test by address, the child's count slot, the node's pass.
+        let called: Vec<u32> = calls(&mut e).iter().map(|c| c.0).collect();
+        assert_eq!(
+            called,
+            vec![0x00c5_e080, 0x00c5_eb90, SLOT_B, NODE_UPDATE_DOWNWARD_PASS]
+        );
 
         // Nothing active: no update.
         child(&mut e, this, 0);

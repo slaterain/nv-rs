@@ -3356,6 +3356,9 @@ mod tests {
                 AV_OBJECT_CONSTRUCT,
                 FRUSTUM_CONSTRUCT,
                 AV_OBJECT_UPDATE_WORLD_DATA,
+                // The matrix and the bound by address (the culling family's when it is on).
+                0x00a7_0ba0,
+                0x00a7_0b40,
                 BOUND_ALLOCATE,
                 SET_BOUND_DOUBLE
             ]
