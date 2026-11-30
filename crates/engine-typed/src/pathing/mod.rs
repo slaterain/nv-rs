@@ -51,6 +51,7 @@ pub mod cover_request;
 pub mod covered_move;
 pub mod element_array;
 pub mod geometry;
+pub mod info_search;
 pub mod layout;
 pub mod loadsave;
 pub mod location;

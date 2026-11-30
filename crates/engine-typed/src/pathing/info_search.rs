@@ -10,14 +10,14 @@
 //! exe's `double`s (0.1, 3.0) are one operation each, taken as a `double` and rounded once to a float.
 
 use super::layout::{AStarQueue, NavMeshInfo, SortNode};
-use super::{FAMILY, double_global, navmesh, point, real, search};
+use super::{double_global, navmesh, point, real, search, FAMILY};
 use crate::culling::layout::NiPoint3;
-use crate::native::{Real, float_precision, to_float};
+use crate::native::{float_precision, to_float, Real};
 use crate::{dispatch, extra_data, process};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::x87_quiet_bits;
-use engine_core::{Engine, args, typed_call};
+use engine_core::{args, typed_call, Engine};
 
 /// The vtable of the `BSSimpleArray` instance with RTTI name `.?AV?$BSSimpleArray@PAV?$AStarNode@PBVNavMeshInfo@@PAVTESObjectREFR@@@@$0EAA@@`.
 const ARRAY_VTABLE: u32 = 0x0106_c264;
