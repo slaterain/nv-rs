@@ -471,8 +471,8 @@ fn modifiers(e: &mut Engine, seed: u32) -> u32 {
 }
 
 /// The callees the translations call and the typed bodies do in place: the base form, a
-/// setting's value (two getters), the angles, the loaded 3D's node word and the empty sound
-/// handle destructor.
+/// setting's value (two getters), the angles, the loaded 3D's node word, the empty sound
+/// handle destructor and the actor's process (+0x68).
 const IN_PLACE: &[u32] = &[
     0x0041_81e0,
     0x0040_3e20,
@@ -480,6 +480,7 @@ const IN_PLACE: &[u32] = &[
     0x0043_0830,
     0x0055_9450,
     0x0048_3710,
+    0x008d_8520,
 ];
 
 /// The other families' typed callees, by address in these tests.
@@ -928,6 +929,7 @@ fn movement_process_slots_and_mover() {
         movement::run_once_procedure_index(Ptr<_>) -> u32
     ))
     .common()
+    .ignore_calls(&[0x0084_e3a0])
     .on_bytes()
     .run()
     .assert_same();

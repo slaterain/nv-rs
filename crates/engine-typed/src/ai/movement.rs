@@ -720,7 +720,8 @@ pub fn modifier_of(e: &mut Engine, this: Ptr, kind: i8) -> u32 {
 /// place) stored as a float, 0.0 without one, in `ST0`.
 pub fn modifier_value(e: &mut Engine, this: Ptr, kind: u8, found: Ptr) -> f64 {
     #[allow(clippy::cast_possible_wrap)]
-    let modifier = modifier_of(e, this, kind as i8);
+    let kind = kind as i8;
+    let modifier = typed_call!(FAMILY, 0x0093_7760, modifier_of(e, this, kind));
     e.mem.set_u8(found.addr(), u8::from(modifier != 0));
     if modifier == 0 {
         return 0.0;
