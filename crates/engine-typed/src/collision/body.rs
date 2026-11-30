@@ -68,7 +68,11 @@ fn move_body(e: &mut Engine, body: u32, translation: u32, quaternion: u32) {
             let bits = e.mem.u32(quaternion + source);
             e.mem.set_u32(rotation + target, bits);
         }
-        typed_call!(havok::FAMILY, 0x0056_11c0, havok::maths::normalize(e, Ptr::new(rotation)));
+        typed_call!(
+            havok::FAMILY,
+            0x0056_11c0,
+            havok::maths::normalize(e, Ptr::new(rotation))
+        );
         typed_call!(
             dispatch::FAMILY,
             0x0040_fbf0,
@@ -92,7 +96,11 @@ fn fixed_body_stops(e: &mut Engine, this: u32, body: u32, object: u32) -> bool {
             return answer & 0xff != 0;
         }
     }
-    typed_call!(havok::FAMILY, 0x00c8_7a40, havok::bodies::world_of(e, Ptr::new(body))) != 0
+    typed_call!(
+        havok::FAMILY,
+        0x00c8_7a40,
+        havok::bodies::world_of(e, Ptr::new(body))
+    ) != 0
 }
 
 // Typed from 00c65b00
@@ -209,7 +217,8 @@ pub fn ni_to_hk(e: &mut Engine, this: Ptr) {
         if e.call(OBJECT_TEST, &args![this]).bool()
             || e.call(MOTION_TYPE_TEST, &args![type_word]).bool()
         {
-            let (body, at, rotation) = (Ptr::new(body), Ptr::new(translation), Ptr::new(quaternion));
+            let (body, at, rotation) =
+                (Ptr::new(body), Ptr::new(translation), Ptr::new(quaternion));
             typed_call!(
                 havok::FAMILY,
                 0x00c8_e160,

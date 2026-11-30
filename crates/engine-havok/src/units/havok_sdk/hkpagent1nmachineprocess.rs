@@ -598,7 +598,10 @@ impl One {
         if update {
             copy_float(e, collision_input + 0x54, entry + 0xc);
             let dot = entry_dot(e, entry + 0x10, ctx + 0x70);
-            let remaining = f32::from_bits(x87_store32(x87_sub(x87_m32(e.mem.u32(entry + 0x1c)), f64::from(dot))));
+            let remaining = f32::from_bits(x87_store32(x87_sub(
+                x87_m32(e.mem.u32(entry + 0x1c)),
+                f64::from(dot),
+            )));
             let collision_input = e.mem.u32(ctx + 0xc);
             if e.mem.f32(collision_input + 8) <= remaining {
                 e.mem.set_f32(entry + 0x1c, remaining);
@@ -671,7 +674,10 @@ impl One {
         if update {
             copy_float(e, collision_input + 0x54, entry + 0xc);
             let dot = entry_dot(e, entry + 0x10, s + 0x1f0);
-            let remaining = f32::from_bits(x87_store32(x87_sub(x87_m32(e.mem.u32(entry + 0x1c)), f64::from(dot))));
+            let remaining = f32::from_bits(x87_store32(x87_sub(
+                x87_m32(e.mem.u32(entry + 0x1c)),
+                f64::from(dot),
+            )));
             let collision_input = e.mem.u32(s + 0x18c);
             if e.mem.f32(collision_input + 8) <= remaining {
                 e.mem.set_f32(entry + 0x1c, remaining);
@@ -1146,7 +1152,10 @@ impl Many {
         if update {
             copy_float(e, collision_input + 0x54, entry + 0xc);
             let dot = entry_dot(e, entry + 0x10, s + 0x100);
-            let remaining = f32::from_bits(x87_store32(x87_sub(x87_m32(e.mem.u32(entry + 0x1c)), f64::from(dot))));
+            let remaining = f32::from_bits(x87_store32(x87_sub(
+                x87_m32(e.mem.u32(entry + 0x1c)),
+                f64::from(dot),
+            )));
             let collision_input = e.mem.u32(ctx + 0xc);
             if e.mem.f32(collision_input + 8) <= remaining {
                 e.mem.set_f32(entry + 0x1c, remaining);
@@ -1219,7 +1228,10 @@ impl Many {
         if update {
             copy_float(e, collision_input + 0x54, entry + 0xc);
             let dot = entry_dot(e, entry + 0x10, s + 0x190);
-            let remaining = f32::from_bits(x87_store32(x87_sub(x87_m32(e.mem.u32(entry + 0x1c)), f64::from(dot))));
+            let remaining = f32::from_bits(x87_store32(x87_sub(
+                x87_m32(e.mem.u32(entry + 0x1c)),
+                f64::from(dot),
+            )));
             let collision_input = e.mem.u32(s + 0x12c);
             if e.mem.f32(collision_input + 8) <= remaining {
                 e.mem.set_f32(entry + 0x1c, remaining);

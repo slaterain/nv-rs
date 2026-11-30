@@ -171,7 +171,10 @@ fn root_body(e: &Engine, body: u32) -> u32 {
 /// `min(m * f, weight + g * m)` of the settings' floats at `at` and `at + 4`, each step at the
 /// thread's precision and the two ends stored as floats; on a tie or a NaN the second.
 fn smaller_bound(e: &Engine, at: u32, scale: f32, weight: f32) -> f32 {
-    let (f, g) = (quiet(e, at).to_bits(), quiet(e, at.wrapping_add(4)).to_bits());
+    let (f, g) = (
+        quiet(e, at).to_bits(),
+        quiet(e, at.wrapping_add(4)).to_bits(),
+    );
     let (m, w) = (scale.to_bits(), weight.to_bits());
     let upper = f32::from_bits(at_precision!((R::load(f) * R::load(m)).store()));
     let lower = f32::from_bits(at_precision!((R::load(g) * R::load(m) + R::load(w)).store()));
@@ -423,7 +426,11 @@ fn run_agent(e: &mut Engine, function: u32, w: [u32; 5]) {
         }
         0x00d2_d890 => {
             let agent = Ptr::new(w[0]);
-            typed_call!(FAMILY, 0x00d2_d890, bv_tree_process(e, agent, w[1], w[2], w[3], w[4]));
+            typed_call!(
+                FAMILY,
+                0x00d2_d890,
+                bv_tree_process(e, agent, w[1], w[2], w[3], w[4])
+            );
         }
         _ => {
             e.call(function, &w);
@@ -434,7 +441,11 @@ fn run_agent(e: &mut Engine, function: u32, w: [u32; 5]) {
 /// The relative transform of the two motions (`hkTransform::setMulInverseMul`, directly).
 fn relative_transform(e: &mut Engine, out: u32, a: u32, b: u32) {
     let (out, a, b) = (Ptr::new(out), Ptr::new(a), Ptr::new(b));
-    typed_call!(FAMILY, 0x00cb_22f0, maths::set_mul_inverse_mul(e, out, a, b));
+    typed_call!(
+        FAMILY,
+        0x00cb_22f0,
+        maths::set_mul_inverse_mul(e, out, a, b)
+    );
 }
 
 /// The bodies' sweep over the step (`x` and `y` the two motions): `(x[0x40] - x[0x50]) * a +
@@ -444,16 +455,22 @@ fn relative_transform(e: &mut Engine, out: u32, a: u32, b: u32) {
 fn swept_offset(e: &Engine, x: u32, y: u32, step: f32) -> Vec4 {
     let a = e.mem.f32(x.wrapping_add(0x5c)) * step;
     let b = step * e.mem.f32(y.wrapping_add(0x5c));
-    let (x40, x50) = (maths::load(e, x.wrapping_add(0x40)), maths::load(e, x.wrapping_add(0x50)));
-    let (y40, y50) = (maths::load(e, y.wrapping_add(0x40)), maths::load(e, y.wrapping_add(0x50)));
+    let (x40, x50) = (
+        maths::load(e, x.wrapping_add(0x40)),
+        maths::load(e, x.wrapping_add(0x50)),
+    );
+    let (y40, y50) = (
+        maths::load(e, y.wrapping_add(0x40)),
+        maths::load(e, y.wrapping_add(0x50)),
+    );
     let mut v: Vec4 = std::array::from_fn(|l| (x40[l] - x50[l]) * a + (y50[l] - y40[l]) * b);
     let w = |at: u32| e.mem.u32(at);
     let (xs, xt) = (w(x.wrapping_add(0x9c)), w(x.wrapping_add(0xa0)));
     let (ys, yt) = (w(y.wrapping_add(0x9c)), w(y.wrapping_add(0xa0)));
     let (a, b) = (a.to_bits(), b.to_bits());
-    v[3] = f32::from_bits(at_precision!(
-        (R::load(xs) * R::load(a) * R::load(xt) + R::load(ys) * R::load(b) * R::load(yt)).store()
-    ));
+    v[3] = f32::from_bits(at_precision!((R::load(xs) * R::load(a) * R::load(xt)
+        + R::load(ys) * R::load(b) * R::load(yt))
+    .store()));
     v
 }
 
@@ -481,7 +498,13 @@ fn copy_float(e: &mut Engine, from: u32, to: u32) {
 /// The other types do nothing. This family's agents run directly.
 pub fn process_agent(e: &mut Engine, entry: Ptr, ctx: Ptr, output: Ptr) {
     e.with_stack(0x7c0, |e, frame| {
-        process_entry(e, frame.addr() + 0x20, entry.addr(), ctx.addr(), output.addr());
+        process_entry(
+            e,
+            frame.addr() + 0x20,
+            entry.addr(),
+            ctx.addr(),
+            output.addr(),
+        );
     });
 }
 
@@ -493,13 +516,20 @@ fn process_entry(e: &mut Engine, base: u32, entry: u32, ctx: u32, output: u32) {
         match kind {
             2 => {
                 fill_input(e, base, first, second, ctx, entry);
-                let (a, b) = (e.mem.u32(first.wrapping_add(8)), e.mem.u32(second.wrapping_add(8)));
+                let (a, b) = (
+                    e.mem.u32(first.wrapping_add(8)),
+                    e.mem.u32(second.wrapping_add(8)),
+                );
                 let step = e.mem.f32(ctx.wrapping_add(0x58));
                 let sweep = swept_offset(e, a, b, step);
                 maths::store(e, base + 0x70, sweep);
                 relative_transform(e, base + 0x20, a, b);
                 let function = agent_function(e, entry, ctx, AGENT_PROCESS);
-                run_agent(e, function, [base, entry, entry.wrapping_add(0x20), 0, output]);
+                run_agent(
+                    e,
+                    function,
+                    [base, entry, entry.wrapping_add(0x20), 0, output],
+                );
                 return;
             }
             4 => {
@@ -541,13 +571,18 @@ fn process_entry(e: &mut Engine, base: u32, entry: u32, ctx: u32, output: u32) {
 fn sweep_entry(e: &mut Engine, base: u32, entry: u32, ctx: u32, output: u32, bodies: (u32, u32)) {
     let (first, second) = bodies;
     fill_input(e, base, first, second, ctx, entry);
-    let (a, b) = (e.mem.u32(first.wrapping_add(8)), e.mem.u32(second.wrapping_add(8)));
+    let (a, b) = (
+        e.mem.u32(first.wrapping_add(8)),
+        e.mem.u32(second.wrapping_add(8)),
+    );
     let step = e.mem.f32(ctx.wrapping_add(0x58));
     let sweep = swept_offset(e, a, b, step);
     maths::store(e, base + 0x70, sweep);
     let same_time = e.mem.f32(entry.wrapping_add(0x18)) == e.mem.f32(ctx.wrapping_add(0x50));
     let pending = if !same_time
-        && e.mem.u32(e.mem.u32(ctx.wrapping_add(0x60)).wrapping_add(0x10)) == 0
+        && e.mem
+            .u32(e.mem.u32(ctx.wrapping_add(0x60)).wrapping_add(0x10))
+            == 0
     {
         copy_float(e, ctx.wrapping_add(0x54), entry.wrapping_add(0x18));
         for word in 0..4u32 {
@@ -565,15 +600,19 @@ fn sweep_entry(e: &mut Engine, base: u32, entry: u32, ctx: u32, output: u32, bod
         let s = maths::load(e, base + 0x70);
         let dot = (v[2] * s[2] + s[3]) + (v[1] * s[1] + v[0] * s[0]);
         let left = e.mem.u32(entry.wrapping_add(0x2c));
-        let remaining =
-            f32::from_bits(at_precision!((R::load(left) - R::load(dot.to_bits())).store()));
+        let remaining = f32::from_bits(at_precision!(
+            (R::load(left) - R::load(dot.to_bits())).store()
+        ));
         if e.mem.f32(ctx.wrapping_add(8)) <= remaining {
             e.mem.set_f32(entry.wrapping_add(0x2c), remaining);
             if e.mem.u8(entry.wrapping_add(2)) != 0 {
                 let function = agent_function(e, entry, ctx, AGENT_PASS_ON);
                 let word = e.mem.u32(base + 0x10);
                 let passed = e.mem.u32(output.wrapping_add(4));
-                e.call(function, &args![entry, entry.wrapping_add(0x30), word, passed]);
+                e.call(
+                    function,
+                    &args![entry, entry.wrapping_add(0x30), word, passed],
+                );
             }
             return;
         }
@@ -630,6 +669,11 @@ fn prepare_at_time(e: &mut Engine, base: u32, entry: u32, ctx: u32) {
     let function = agent_function(e, entry, ctx, AGENT_PREPARE);
     e.call(
         function,
-        &args![base + 0x120, entry, entry.wrapping_add(0x30), entry.wrapping_add(0x20)],
+        &args![
+            base + 0x120,
+            entry,
+            entry.wrapping_add(0x30),
+            entry.wrapping_add(0x20)
+        ],
     );
 }

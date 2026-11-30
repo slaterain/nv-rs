@@ -15,8 +15,8 @@
 //! stores' roundings; a product of two floats (exact before its one rounding) as one `f32` product.
 
 use super::{bodies, maths, FAMILY};
-use crate::{animation, collision, dispatch};
 use crate::native::Real;
+use crate::{animation, collision, dispatch};
 use engine_core::ptr::Ptr;
 use engine_core::x87::{rsqrt_estimate, x87_quiet_bits};
 use engine_core::{args, typed_call, Engine};
@@ -136,7 +136,12 @@ fn centre_local(e: &mut Engine, this: u32, out: u32) -> u32 {
 fn centre_world(e: &mut Engine, this: u32, out: u32) -> u32 {
     if crate::slot_target(e, this, SLOT_CENTRE_WORLD) == 0x00c8_d240 {
         let (me, to) = (Ptr::new(this), Ptr::new(out));
-        return typed_call!(FAMILY, 0x00c8_d240, bodies::centre_of_mass_in_world(e, me, to)).addr();
+        return typed_call!(
+            FAMILY,
+            0x00c8_d240,
+            bodies::centre_of_mass_in_world(e, me, to)
+        )
+        .addr();
     }
     e.vcall(this, SLOT_CENTRE_WORLD, &args![out]).u32()
 }
@@ -176,9 +181,17 @@ fn settle(e: &mut Engine, this: u32) {
         if !velocity_is_small(e, velocity, tolerance) && body != 0 {
             let (entity, zero) = (Ptr::new(body), Ptr::new(ZERO_VECTOR));
             if linear {
-                typed_call!(FAMILY, 0x0056_16d0, rigid_set_linear_velocity(e, entity, zero));
+                typed_call!(
+                    FAMILY,
+                    0x0056_16d0,
+                    rigid_set_linear_velocity(e, entity, zero)
+                );
             } else {
-                typed_call!(FAMILY, 0x0056_1800, rigid_set_angular_velocity(e, entity, zero));
+                typed_call!(
+                    FAMILY,
+                    0x0056_1800,
+                    rigid_set_angular_velocity(e, entity, zero)
+                );
             }
         }
     }
@@ -204,11 +217,11 @@ pub fn apply_hard_keyframe(e: &mut Engine, this: Ptr, position: Ptr, rotation: P
     }
     let scale = e.mem.f32(POSITION_SCALE);
     let at = position.addr();
-    let [x, y, z] = [0u32, 4, 8]
-        .map(|lane| e.mem.f32(at.wrapping_add(lane)) * scale);
+    let [x, y, z] = [0u32, 4, 8].map(|lane| e.mem.f32(at.wrapping_add(lane)) * scale);
     let target = [x, y, z, 0.0];
     let r = rotation.addr();
-    let rotation_bits = [4u32, 8, 0xc, 0].map(|lane| x87_quiet_bits(e.mem.u32(r.wrapping_add(lane))));
+    let rotation_bits =
+        [4u32, 8, 0xc, 0].map(|lane| x87_quiet_bits(e.mem.u32(r.wrapping_add(lane))));
     let quaternion = rotation_bits.map(f32::from_bits);
     e.with_stack(0x90, |e, scratch| {
         let area = scratch.addr();
@@ -264,7 +277,11 @@ pub fn apply_hard_keyframe(e: &mut Engine, this: Ptr, position: Ptr, rotation: P
         let squared_bits = squared.to_bits();
         if at_precision!(R::load(squared_bits) > R::load(limit) * R::load(limit)) {
             let (to, from) = (Ptr::new(converted), position.cast());
-            typed_call!(dispatch::FAMILY, 0x004a_3e00, dispatch::math::havok_vector(e, to, from));
+            typed_call!(
+                dispatch::FAMILY,
+                0x004a_3e00,
+                dispatch::math::havok_vector(e, to, from)
+            );
             for (lane, bits) in (0u32..).zip(rotation_bits) {
                 e.mem.set_u32(converted_rotation + 4 * lane, bits);
             }
@@ -289,8 +306,16 @@ pub fn apply_hard_keyframe(e: &mut Engine, this: Ptr, position: Ptr, rotation: P
             velocity_at
         };
         let linear = Ptr::new(linear);
-        typed_call!(FAMILY, 0x0056_1690, object_set_linear_velocity(e, this, linear));
-        let (out, a, b) = (Ptr::new(difference), Ptr::new(wanted), Ptr::new(current_rotation));
+        typed_call!(
+            FAMILY,
+            0x0056_1690,
+            object_set_linear_velocity(e, this, linear)
+        );
+        let (out, a, b) = (
+            Ptr::new(difference),
+            Ptr::new(wanted),
+            Ptr::new(current_rotation),
+        );
         typed_call!(
             animation::FAMILY,
             0x00c7_4ac0,
@@ -307,7 +332,11 @@ pub fn apply_hard_keyframe(e: &mut Engine, this: Ptr, position: Ptr, rotation: P
             let spin = mul([scaled; 4], maths::load(e, axis));
             maths::store(e, axis, spin);
         }
-        typed_call!(FAMILY, 0x0056_17c0, object_set_angular_velocity(e, this, Ptr::new(axis)));
+        typed_call!(
+            FAMILY,
+            0x0056_17c0,
+            object_set_angular_velocity(e, this, Ptr::new(axis))
+        );
     });
 }
 
@@ -381,10 +410,18 @@ fn set_motion_velocity(e: &mut Engine, entity: Ptr, slot: u32, velocity: Ptr) {
     );
     match crate::slot_target(e, motion.addr(), slot) {
         0x00c8_64b0 if slot == SLOT_MOTION_LINEAR => {
-            typed_call!(FAMILY, 0x00c8_64b0, bodies::set_linear_velocity(e, motion, velocity));
+            typed_call!(
+                FAMILY,
+                0x00c8_64b0,
+                bodies::set_linear_velocity(e, motion, velocity)
+            );
         }
         0x00c8_64d0 if slot == SLOT_MOTION_ANGULAR => {
-            typed_call!(FAMILY, 0x00c8_64d0, bodies::set_angular_velocity(e, motion, velocity));
+            typed_call!(
+                FAMILY,
+                0x00c8_64d0,
+                bodies::set_angular_velocity(e, motion, velocity)
+            );
         }
         _ => {
             e.vcall(motion.addr(), slot, &args![velocity]);

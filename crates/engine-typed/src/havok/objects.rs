@@ -168,7 +168,11 @@ pub fn set_transform(e: &mut Engine, this: Ptr, transform: Ptr) {
         let tolerance = e.mem.f32(ROTATION_TOLERANCE);
         let world = Ptr::new(scene.wrapping_add(0x68));
         let mut flags = 0;
-        if !typed_call!(FAMILY, 0x00c6_b5f0, rotations_match(e, world, transform, tolerance)) {
+        if !typed_call!(
+            FAMILY,
+            0x00c6_b5f0,
+            rotations_match(e, world, transform, tolerance)
+        ) {
             flags = 2;
         }
         let tolerance = f32::from_bits(x87_quiet_bits(e.mem.u32(TRANSLATION_TOLERANCE)));

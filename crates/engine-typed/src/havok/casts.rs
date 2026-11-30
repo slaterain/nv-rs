@@ -44,7 +44,11 @@ fn cast_with_collector(e: &mut Engine, shape: u32, input: u32, body: u32, collec
     match crate::slot_target(e, shape, SLOT_CAST_COLLECTOR) {
         0x00d2_6b30 => {
             let this = Ptr::new(shape);
-            typed_call!(FAMILY, 0x00d2_6b30, tree_cast(e, this, input, body, collector));
+            typed_call!(
+                FAMILY,
+                0x00d2_6b30,
+                tree_cast(e, this, input, body, collector)
+            );
         }
         0x00d2_60d0 => {
             let (this, ray, hits) = (Ptr::new(shape), Ptr::new(input), Ptr::new(collector));
@@ -203,7 +207,11 @@ pub fn convex_cast(e: &mut Engine, this: Ptr, input: u32, body: Ptr, collector: 
         maths::store(e, output, turned);
         if crate::slot_target(e, collector.addr(), SLOT_ADD_HIT) == 0x00ca_9440 {
             let out = Ptr::new(output);
-            typed_call!(FAMILY, 0x00ca_9440, closest_add_hit(e, collector, body, out));
+            typed_call!(
+                FAMILY,
+                0x00ca_9440,
+                closest_add_hit(e, collector, body, out)
+            );
         } else {
             e.vcall(collector.addr(), SLOT_ADD_HIT, &args![body, output]);
         }
@@ -218,7 +226,11 @@ pub fn convex_cast(e: &mut Engine, this: Ptr, input: u32, body: Ptr, collector: 
 /// root (+0x60).
 pub fn closest_add_hit(e: &mut Engine, this: Ptr, body: Ptr, hit: Ptr) {
     let (me, new) = (this.addr(), hit.addr());
-    if !(e.mem.f32(me.wrapping_add(0x20)) > e.mem.f32(new.wrapping_add(0x10))) {
+    let (stored, fraction) = (
+        e.mem.f32(me.wrapping_add(0x20)),
+        e.mem.f32(new.wrapping_add(0x10)),
+    );
+    if stored.partial_cmp(&fraction) != Some(core::cmp::Ordering::Greater) {
         return;
     }
     for word in 0..4u32 {

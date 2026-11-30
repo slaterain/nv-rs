@@ -336,7 +336,7 @@ pub fn set_transformed_pos(e: &mut Engine, this: Ptr, transform: Ptr, vector: Pt
 
 /// A transform's three rotation columns and its translation (+0x30).
 pub(super) fn columns4(e: &Engine, at: u32) -> [Vec4; 4] {
-    std::array::from_fn(|c| load(e, at.wrapping_add(0x10 * c as u32)))
+    [0u32, 1, 2, 3].map(|c| load(e, at.wrapping_add(0x10 * c)))
 }
 
 /// `setTransformedPos`'s sums: `(y * c1 + x * c0) + (z * c2 + t)` lane by lane.
@@ -351,16 +351,23 @@ const ABS_MASK: u32 = 0x0101_7d10;
 /// the mask, `CMPLEPS`: a NaN is not).
 fn lanes_within(e: &Engine, a: u32, b: u32, epsilon: f32) -> bool {
     let (x, y) = (load(e, a), load(e, b));
-    (0..3).all(|lane| {
-        let mask = e.mem.u32(ABS_MASK + 4 * lane as u32);
-        f32::from_bits((x[lane] - y[lane]).to_bits() & mask) <= epsilon
+    (0..3u32).zip(x.iter().zip(y)).all(|(lane, (x, y))| {
+        let mask = e.mem.u32(ABS_MASK + 4 * lane);
+        f32::from_bits((x - y).to_bits() & mask) <= epsilon
     })
 }
 
 /// Whether the three columns of two matrices are within `epsilon`, stopping at the first that is
 /// not.
 fn columns_within(e: &Engine, a: u32, b: u32, epsilon: f32) -> bool {
-    (0..3u32).all(|c| lanes_within(e, a.wrapping_add(0x10 * c), b.wrapping_add(0x10 * c), epsilon))
+    (0..3u32).all(|c| {
+        lanes_within(
+            e,
+            a.wrapping_add(0x10 * c),
+            b.wrapping_add(0x10 * c),
+            epsilon,
+        )
+    })
 }
 
 // Typed from 00cd4e00

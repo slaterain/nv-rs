@@ -436,12 +436,18 @@ pub fn convex_supporting_vertex(e: &mut Engine, this: Ptr, direction: Ptr, out: 
         second
     };
     let value = f64::from(best_numbers[winner]);
-    let number = typed_call!(crt::FAMILY, 0x00ec_62c0, crt::math::ftol2_sse(e, value)) as u32;
+    // `EAX` of the truncation's `EDX:EAX`.
+    let [a, b, c, d, ..] =
+        typed_call!(crt::FAMILY, 0x00ec_62c0, crt::math::ftol2_sse(e, value)).to_le_bytes();
+    let number = u32::from_le_bytes([a, b, c, d]);
     let block = data.wrapping_add((number >> 2).wrapping_mul(0x30));
     let to = out.addr();
     for axis in 0..3u32 {
-        let word = e.mem.u32(block.wrapping_add(0x10 * axis + 4 * (number & 3)));
-        e.mem.set_u32(to.wrapping_add(4 * axis), x87_quiet_bits(word));
+        let word = e
+            .mem
+            .u32(block.wrapping_add(0x10 * axis + 4 * (number & 3)));
+        e.mem
+            .set_u32(to.wrapping_add(4 * axis), x87_quiet_bits(word));
     }
     e.mem.set_u32(to.wrapping_add(0xc), number | 0x3f00_0000);
 }

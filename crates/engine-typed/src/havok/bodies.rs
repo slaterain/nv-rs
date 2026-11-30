@@ -223,7 +223,11 @@ pub fn rigid_t_position(e: &mut Engine, this: Ptr, out: Ptr) -> Ptr {
     });
     typed_call!(FAMILY, 0x00c8_d0f0, position(e, this, out));
     let at = maths::load(e, out.addr());
-    maths::store(e, out.addr(), std::array::from_fn(|i| at[i] - (half[i] + half[i])));
+    maths::store(
+        e,
+        out.addr(),
+        std::array::from_fn(|i| at[i] - (half[i] + half[i])),
+    );
     out
 }
 
@@ -265,7 +269,8 @@ pub fn world_object_property(e: &mut Engine, out: Ptr, object: u32, key: u32) ->
         })
     };
     e.mem.set_u32(out.addr(), value);
-    e.mem.set_u32(out.addr().wrapping_add(4), ((value as i32) >> 31) as u32);
+    e.mem
+        .set_u32(out.addr().wrapping_add(4), ((value as i32) >> 31) as u32);
     out
 }
 

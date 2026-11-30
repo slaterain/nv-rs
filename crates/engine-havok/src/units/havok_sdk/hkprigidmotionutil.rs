@@ -289,7 +289,10 @@ fn damp_velocities(e: &mut Engine, info: u32, state: u32) {
 /// `(info float 0 - previous w) * new w`, written to `target`.
 fn blend_position(e: &mut Engine, info: u32, state: u32, target: u32) {
     let since = x87_sub(x87_m32(e.mem.u32(info)), x87_m32(e.mem.u32(state + 0x5c)));
-    let blend = f32::from_bits(x87_store32(x87_mul(since, x87_m32(e.mem.u32(state + 0x6c)))));
+    let blend = f32::from_bits(x87_store32(x87_mul(
+        since,
+        x87_m32(e.mem.u32(state + 0x6c)),
+    )));
     let ones = load_vec(e, ONES);
     let previous = load_vec(e, state + 0x50);
     let current = load_vec(e, state + 0x60);

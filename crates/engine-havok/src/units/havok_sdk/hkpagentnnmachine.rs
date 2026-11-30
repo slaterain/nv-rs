@@ -797,7 +797,10 @@ fn sweep_entry(
     if update {
         copy_float(e, ctx + 0x54, entry + 0x18);
         let dot = entry_dot(e, entry + 0x20, base + 0x70);
-        let remaining = f32::from_bits(x87_store32(x87_sub(x87_m32(e.mem.u32(entry + 0x2c)), f64::from(dot))));
+        let remaining = f32::from_bits(x87_store32(x87_sub(
+            x87_m32(e.mem.u32(entry + 0x2c)),
+            f64::from(dot),
+        )));
         if e.mem.f32(ctx + 8) <= remaining {
             e.mem.set_f32(entry + 0x2c, remaining);
             if e.mem.u8(entry + 2) != 0 {

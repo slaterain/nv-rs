@@ -312,7 +312,13 @@ impl Common for Diff {
             .family(&leaf::LEAVES)
             .goes_by_address(&[0x00ec_6040])
             // The Havok family's: the world, the hard keyframe, the normalisation, the velocities.
-            .goes_by_address(&[0x00c8_7a40, 0x00c8_e160, 0x0056_11c0, 0x0056_1690, 0x0056_17c0])
+            .goes_by_address(&[
+                0x00c8_7a40,
+                0x00c8_e160,
+                0x0056_11c0,
+                0x0056_1690,
+                0x0056_17c0,
+            ])
             // The native quaternion takes its square roots with `FSQRT`, not the CRT's `_CIsqrt`.
             .ignore_calls(&[0x00ec_6040])
             // What the dispatch family's translations call plainly (its PLAIN list): the Havok position's

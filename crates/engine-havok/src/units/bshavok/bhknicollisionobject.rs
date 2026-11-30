@@ -515,7 +515,10 @@ pub fn bhk_ni_collision_object_set_transform(
         change_flags = 3;
     } else {
         let epsilon = e.mem.f32(ROTATION_EPSILON);
-        if !e.call(0x00c6_b5f0, &args![scene + 0x68, transform, epsilon]).bool() {
+        if !e
+            .call(0x00c6_b5f0, &args![scene + 0x68, transform, epsilon])
+            .bool()
+        {
             change_flags = 2;
         }
         let epsilon_bits = x87_quiet_bits(e.mem.u32(TRANSLATION_EPSILON));

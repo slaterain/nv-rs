@@ -672,9 +672,9 @@ fn damp_velocities(e: &mut Engine, info: u32, state: u32) {
 /// float): `(1 - blend) * previous + new * blend`, into `target`.
 fn blend_position(e: &mut Engine, info: u32, state: u32, target: u32) {
     let [start, previous, rate] = [info, state + 0x5c, state + 0x6c].map(|at| e.mem.u32(at));
-    let blend = f32::from_bits(at_precision!(
-        ((R::load(start) - R::load(previous)) * R::load(rate)).store()
-    ));
+    let blend = f32::from_bits(at_precision!(((R::load(start) - R::load(previous))
+        * R::load(rate))
+    .store()));
     let kept = splat_mul(1.0 - blend, load(e, state + 0x50));
     let taken = load(e, state + 0x60).map(|lane| lane * blend);
     store(e, target, add(kept, taken));
