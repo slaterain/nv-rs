@@ -19,11 +19,12 @@ use engine_typed::pathing::{
     self, activation_listener, arrays, avoid_node, builder_accessors, builder_nodes, builder_run,
     circle, cover_request, covered_move, element_array, geometry, loadsave, location, los,
     los_grid, los_map, los_request, manager_events, manager_messages, manager_result,
-    manager_state, mark_set, max_cost, mesh_util, navmesh, navmesh_misc, navmesh_records,
-    navmeshmath, navsearch, obstacle, obstacle_data, obstacle_listener_ctors, obstacle_listeners,
-    obstacle_manager, obstacle_ops, pathbuilder, pathfind, pathfind_accessors, point, pov,
-    pov_arrays, pov_search, pov_search_misc, raycast, request, requests, search, search_variants,
-    slpoint, smoother, smoother_arrays, smoother_pov, task_messages, teleport, triangle,
+    manager_state, mark_set, max_cost, mesh_util, navmesh, navmesh_members, navmesh_misc,
+    navmesh_records, navmeshmath, navsearch, obstacle, obstacle_data, obstacle_listener_ctors,
+    obstacle_listeners, obstacle_manager, obstacle_ops, pathbuilder, pathfind, pathfind_accessors,
+    point, pov, pov_arrays, pov_search, pov_search_misc, raycast, request, requests, search,
+    search_variants, slpoint, smoother, smoother_arrays, smoother_pov, task_messages, teleport,
+    triangle,
 };
 use std::cell::Cell;
 
@@ -7896,15 +7897,11 @@ fn navmesh_add_vertex() {
     .inputs(&[Input::Word])
     .setup(|e, case| {
         stand_ins(e);
-        // The vertex array's append, logged with both words.
-        e.register(0x0069_1ab0, |e, a| {
-            log(e, 0x1ab0, a[0]);
-            log(e, 0x1ab1, a[1]);
-            ret(7)
-        });
+        // The vertex array's append `0069_1ab0` is a pathing member now: it runs for real,
+        // growing the empty inline array through its vtable's allocate slot.
         let mesh = e.mem.alloc(0x108);
-        let vertices = e.mem.alloc(0x10);
-        e.mem.set_u32(mesh + 0x28, vertices);
+        let vt = vtable(e);
+        e.mem.set_u32(mesh + 0x28, vt);
         let vertex = point(e, [case.word(0), ONE, TWO]);
         vec![mesh, vertex]
     })
@@ -8446,16 +8443,6 @@ fn info_get_mesh() {
     .assert_same();
 }
 
-/// Stands in for one of the array-append callees: logs the element and answers the array's size.
-macro_rules! append_stub {
-    ($e:ident, $addr:expr) => {
-        $e.register($addr, |e, a| {
-            log(e, $addr, a[1]);
-            ret(e.mem.u32(a[0] + 8))
-        })
-    };
-}
-
 #[test]
 fn append_triangle() {
     Diff::new(entry!(
@@ -8467,7 +8454,8 @@ fn append_triangle() {
     .inputs(&[Input::Word])
     .setup(|e, case| {
         stand_ins(e);
-        append_stub!(e, 0x0069_1b60);
+        // The triangle array's append `0069_1b60` is a pathing member now: it runs for real on
+        // the mesh's full triangle array, growing it through the vtable's reallocate slot.
         let t = e.mem.alloc(0x10);
         for i in 0..4 {
             e.mem.set_u32(t + 4 * i, case.word(0).wrapping_mul(i + 1));
@@ -8489,7 +8477,8 @@ fn append_edge_info() {
     .inputs(&[Input::Word])
     .setup(|e, case| {
         stand_ins(e);
-        append_stub!(e, 0x0069_1c10);
+        // The extra edge info array's append `0069_1c10` is a pathing member now: it runs for
+        // real on the mesh's full info array, growing it through the vtable's reallocate slot.
         let info = e.mem.alloc(0xc);
         for i in 0..3 {
             e.mem
@@ -18264,4 +18253,794 @@ fn circle_test() {
         .run()
         .assert_same();
     }
+}
+
+// ---------------------------------------------------------------------------
+// Batch 27b: the navmesh unit's member containers (0x006918c0 to 0x00692740),
+// native in navmesh_members.rs. The native code calls every callee by address
+// too, so the runs log the same calls and no `goes_by_address` entries are
+// needed.
+// ---------------------------------------------------------------------------
+
+/// The exe's array and map vtables the batch-27b constructors and destructors store, each slot
+/// the stand-in for it (page `0106a000` is mapped by `stand_ins`).
+fn nm_vtables(e: &mut Engine) {
+    for vt in [
+        0x0106_abf8u32, // the NiTMap base
+        0x0106_abc4,    // the POV map
+        0x0106_ac7c,    // the POV map's base
+        0x0106_ac18,    // the vertex array
+        0x0106_ac2c,    // the triangle array
+        0x0106_ac40,    // the extra edge info array
+        0x0106_ac54,    // the door portal array
+        0x0106_ac68,    // the closed door array
+        0x0106_ac9c,    // the obstacle array
+        0x0106_acb0,    // the static avoid node array
+    ] {
+        for slot in (0..0x20).step_by(4) {
+            e.mem.set_u32(vt + slot, VT_FN + slot);
+        }
+    }
+}
+
+/// A mapped page of filled words for the arrays' buffers.
+fn nm_buffer(e: &mut Engine, fill: u32) {
+    e.map(0x2000, 0x1000);
+    for i in 0..0x400 {
+        e.mem.set_u32(0x2000 + 4 * i, fill + i);
+    }
+}
+
+/// `006918c0`: the `NiTMap` base constructor: vtable `0106abf8`, the bucket count, a zero item
+/// count, the zeroed bucket table.
+#[test]
+fn nm_map_base_new() {
+    Diff::new(entry!(
+        0x0069_18c0,
+        navmesh_members::map_base_new(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x0069_18c0)
+    .inputs(&[Input::Of(&[0, 1, 0x25])])
+    .setup(|e, case| {
+        stand_ins(e);
+        map_stubs(e);
+        vec![e.mem.alloc(0x10), case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `00691930`: the obstacle map's `SetValue`: the key at `item + 4`, the `NiPointer` assigned to
+/// `item + 8` through a temporary, then released.
+#[test]
+fn nm_obstacle_map_set_value() {
+    Diff::new(entry!(
+        0x0069_1930,
+        navmesh_members::obstacle_map_set_value(Ptr<_>, Ptr, u16, Ptr)
+    ))
+    .common()
+    .plain(0x0069_1930)
+    .inputs(&[Input::Word, Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        // The `NiPointer` assignment copies the word at its argument; the release stands in.
+        e.register(0x006e_5cc0, |e, a| {
+            log(e, 0x5cc0, a[0]);
+            log(e, 0x5cc1, a[1]);
+            let held = e.mem.u32(a[1]);
+            e.mem.set_u32(a[0], held);
+            ret(0)
+        });
+        e.register(0x0045_cec0, |e, a| {
+            log(e, 0xcec0, a[0]);
+            ret(0)
+        });
+        let item = e.mem.alloc(12);
+        for i in 0..3 {
+            e.mem.set_u32(
+                item + 4 * i,
+                0x500u32.wrapping_add(case.word(0).wrapping_mul(i + 1)),
+            );
+        }
+        vec![e.mem.alloc(0x10), item, case.word(0), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `00691a60`: the vertex array's constructor: vtable `0106ac18`, then `0069ba70(this, 0, 0)`.
+#[test]
+fn nm_vertex_array_new() {
+    Diff::new(entry!(
+        0x0069_1a60,
+        navmesh_members::vertex_array_new(Ptr<_>) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x0069_1a60)
+    .inputs(&[Input::Word])
+    .setup(|e, _| {
+        stand_ins(e);
+        vec![e.mem.alloc(0x10)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `00691a90`: the vertex array's destructor: vtable, then `008454f0(this, 1)`, with and without
+/// a buffer to release through the stored vtable's free slot.
+#[test]
+fn nm_vertex_array_drop() {
+    Diff::new(entry!(
+        0x0069_1a90,
+        navmesh_members::vertex_array_drop(Ptr<_>)
+    ))
+    .common()
+    .plain(0x0069_1a90)
+    .inputs(&[Input::Of(&[0, 0x2000])])
+    .setup(|e, case| {
+        stand_ins(e);
+        nm_vtables(e);
+        nm_buffer(e, 0x1c1c_0000);
+        vec![array(e, case.word(0), 2, 4)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `00691ab0`: the vertex array's append: a slot from `00978bc0` (grown through the allocate or
+/// the reallocate slot), the element constructed (`0069b9d0`), the three words copied.
+#[test]
+fn nm_vertex_array_add() {
+    Diff::new(entry!(
+        0x0069_1ab0,
+        navmesh_members::vertex_array_add(Ptr<_>, Ptr) -> u32
+    ))
+    .common()
+    .plain(0x0069_1ab0)
+    .inputs(&[Input::Word, Input::Of(&[0, 4])])
+    .setup(|e, case| {
+        stand_ins(e);
+        nm_buffer(e, 0x2828_0000);
+        let capacity = case.word(1);
+        // With no capacity the array is also empty, so the push grows it through slot +4; with
+        // a full capacity the grow takes the reallocate slot +0xc (count equals capacity).
+        let a = array(e, u32::from(capacity > 0) * 0x2000, capacity, capacity);
+        let value = e.mem.alloc(12);
+        for i in 0..3 {
+            e.mem
+                .set_u32(value + 4 * i, case.word(0).wrapping_mul(i + 1));
+        }
+        vec![a, value]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `00691b10`: the triangle array's constructor: vtable `0106ac2c`, then `00644400(this, 0, 0)`.
+#[test]
+fn nm_triangle_array_new() {
+    Diff::new(entry!(
+        0x0069_1b10,
+        navmesh_members::triangle_array_new(Ptr<_>) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x0069_1b10)
+    .inputs(&[Input::Word])
+    .setup(|e, _| {
+        stand_ins(e);
+        vec![e.mem.alloc(0x10)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `00691b40`: the triangle array's destructor.
+#[test]
+fn nm_triangle_array_drop() {
+    Diff::new(entry!(
+        0x0069_1b40,
+        navmesh_members::triangle_array_drop(Ptr<_>)
+    ))
+    .common()
+    .plain(0x0069_1b40)
+    .inputs(&[Input::Of(&[0, 0x2000])])
+    .setup(|e, case| {
+        stand_ins(e);
+        nm_vtables(e);
+        nm_buffer(e, 0x3131_0000);
+        vec![array(e, case.word(0), 2, 4)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `00691b60`: the triangle array's append: a slot from `006f31f0`, the element constructed
+/// (`00644490`), the four words copied.
+#[test]
+fn nm_triangle_array_add() {
+    Diff::new(entry!(
+        0x0069_1b60,
+        navmesh_members::triangle_array_add(Ptr<_>, Ptr) -> u32
+    ))
+    .common()
+    .plain(0x0069_1b60)
+    .inputs(&[Input::Word, Input::Of(&[0, 4])])
+    .setup(|e, case| {
+        stand_ins(e);
+        nm_buffer(e, 0x4242_0000);
+        let capacity = case.word(1);
+        let a = array(e, u32::from(capacity > 0) * 0x2000, capacity, capacity);
+        let value = e.mem.alloc(16);
+        for i in 0..4 {
+            e.mem
+                .set_u32(value + 4 * i, case.word(0).wrapping_mul(i + 1));
+        }
+        vec![a, value]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `00691bc0`: the extra edge info array's constructor: vtable `0106ac40`, then `006923f0(this,
+/// 0, 0)`.
+#[test]
+fn nm_edge_info_array_new() {
+    Diff::new(entry!(
+        0x0069_1bc0,
+        navmesh_members::edge_info_array_new(Ptr<_>) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x0069_1bc0)
+    .inputs(&[Input::Word])
+    .setup(|e, _| {
+        stand_ins(e);
+        vec![e.mem.alloc(0x10)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `00691bf0`: the extra edge info array's destructor.
+#[test]
+fn nm_edge_info_array_drop() {
+    Diff::new(entry!(
+        0x0069_1bf0,
+        navmesh_members::edge_info_array_drop(Ptr<_>)
+    ))
+    .common()
+    .plain(0x0069_1bf0)
+    .inputs(&[Input::Of(&[0, 0x2000])])
+    .setup(|e, case| {
+        stand_ins(e);
+        nm_vtables(e);
+        nm_buffer(e, 0x5353_0000);
+        vec![array(e, case.word(0), 2, 4)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `00691c10`: the extra edge info array's append: a slot from `00978bc0`, the element constructed
+/// (`00692320`), then copy-constructed from the value (`00691c60`).
+#[test]
+fn nm_edge_info_array_add() {
+    Diff::new(entry!(
+        0x0069_1c10,
+        navmesh_members::edge_info_array_add(Ptr<_>, Ptr) -> u32
+    ))
+    .common()
+    .plain(0x0069_1c10)
+    .inputs(&[Input::Word, Input::Of(&[0, 4])])
+    .setup(|e, case| {
+        stand_ins(e);
+        nm_buffer(e, 0x6464_0000);
+        let capacity = case.word(1);
+        let a = array(e, u32::from(capacity > 0) * 0x2000, capacity, capacity);
+        let value = e.mem.alloc(12);
+        for i in 0..3 {
+            e.mem
+                .set_u32(value + 4 * i, case.word(0).wrapping_mul(i + 1));
+        }
+        vec![a, value]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `00691d40`: the door portal array's constructor: vtable `0106ac54`, then `00692520(this, 0, 0)`.
+#[test]
+fn nm_door_portal_array_new() {
+    Diff::new(entry!(
+        0x0069_1d40,
+        navmesh_members::door_portal_array_new(Ptr<_>) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x0069_1d40)
+    .inputs(&[Input::Word])
+    .setup(|e, _| {
+        stand_ins(e);
+        vec![e.mem.alloc(0x10)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `00691d70`: the door portal array's destructor.
+#[test]
+fn nm_door_portal_array_drop() {
+    Diff::new(entry!(
+        0x0069_1d70,
+        navmesh_members::door_portal_array_drop(Ptr<_>)
+    ))
+    .common()
+    .plain(0x0069_1d70)
+    .inputs(&[Input::Of(&[0, 0x2000])])
+    .setup(|e, case| {
+        stand_ins(e);
+        nm_vtables(e);
+        nm_buffer(e, 0x7575_0000);
+        vec![array(e, case.word(0), 2, 4)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `00691d90`: the closed door array's constructor: vtable `0106ac68`, then `00692520(this, 0, 0)`.
+#[test]
+fn nm_closed_door_array_new() {
+    Diff::new(entry!(
+        0x0069_1d90,
+        navmesh_members::closed_door_array_new(Ptr<_>) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x0069_1d90)
+    .inputs(&[Input::Word])
+    .setup(|e, _| {
+        stand_ins(e);
+        vec![e.mem.alloc(0x10)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `00691dc0`: the closed door array's destructor.
+#[test]
+fn nm_closed_door_array_drop() {
+    Diff::new(entry!(
+        0x0069_1dc0,
+        navmesh_members::closed_door_array_drop(Ptr<_>)
+    ))
+    .common()
+    .plain(0x0069_1dc0)
+    .inputs(&[Input::Of(&[0, 0x2000])])
+    .setup(|e, case| {
+        stand_ins(e);
+        nm_vtables(e);
+        nm_buffer(e, 0x8686_0000);
+        vec![array(e, case.word(0), 2, 4)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `00691de0`: the POV map's base constructor: vtable `0106ac7c`, then the shared base body.
+#[test]
+fn nm_pov_map_base_new() {
+    Diff::new(entry!(
+        0x0069_1de0,
+        navmesh_members::pov_map_base_new(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x0069_1de0)
+    .inputs(&[Input::Of(&[0, 1, 0x25])])
+    .setup(|e, case| {
+        stand_ins(e);
+        map_stubs(e);
+        vec![e.mem.alloc(0x10), case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `00691e70`: the POV map's `SetValue`: the key at `item + 4`, the packed value at `item + 6`.
+#[test]
+fn nm_pov_map_set_value() {
+    Diff::new(entry!(
+        0x0069_1e70,
+        navmesh_members::pov_map_set_value(Ptr<_>, Ptr, u16, u32)
+    ))
+    .common()
+    .plain(0x0069_1e70)
+    .inputs(&[Input::Word, Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        let item = e.mem.alloc(8);
+        for i in 0..2 {
+            e.mem.set_u32(
+                item + 4 * i,
+                0x9000u32.wrapping_add(case.word(0).wrapping_mul(i + 1)),
+            );
+        }
+        vec![e.mem.alloc(0x10), item, case.word(0), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The POV map's arguments for the destructor tests: the bucket count, the table and the item
+/// count, swept.
+fn nm_pov_map(e: &mut Engine, case: &Case) -> Vec<u32> {
+    stand_ins(e);
+    map_stubs(e);
+    let map = e.mem.alloc(0x10);
+    e.mem.set_u32(map + 4, 0x25);
+    e.mem.set_u32(map + 8, case.word(0));
+    e.mem.set_u32(map + 0xc, u32::from(case.word(0) != 0));
+    vec![map]
+}
+
+/// `00691ea0`: the POV map's destructor: vtable `0106abc4`, every item removed, then the base
+/// destructor `00691f00`.
+#[test]
+fn nm_pov_map_drop() {
+    Diff::new(entry!(0x0069_1ea0, navmesh_members::pov_map_drop(Ptr<_>)))
+        .common()
+        .plain(0x0069_1ea0)
+        .inputs(&[Input::Of(&[0, 0x4444])])
+        .setup(nm_pov_map)
+        .run()
+        .assert_same();
+}
+
+/// `00691f00`: the POV map's base destructor: vtable `0106ac7c`, every item removed, the bucket
+/// table freed.
+#[test]
+fn nm_pov_map_base_drop() {
+    Diff::new(entry!(
+        0x0069_1f00,
+        navmesh_members::pov_map_base_drop(Ptr<_>)
+    ))
+    .common()
+    .plain(0x0069_1f00)
+    .inputs(&[Input::Of(&[0, 0x4444])])
+    .setup(nm_pov_map)
+    .run()
+    .assert_same();
+}
+
+/// `00691f30`: the POV map's item release: the value at `item + 6` reset (`0065de30` with 0),
+/// the item freed through the map's allocator (`006b8310` on `map + 0xc`).
+#[test]
+fn nm_pov_map_release_item() {
+    Diff::new(entry!(
+        0x0069_1f30,
+        navmesh_members::pov_map_release_item(Ptr<_>, Ptr)
+    ))
+    .common()
+    .plain(0x0069_1f30)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        map_stubs(e);
+        let item = e.mem.alloc(8);
+        for i in 0..2 {
+            e.mem
+                .set_u32(item + 4 * i, case.word(0).wrapping_mul(i + 1));
+        }
+        vec![e.mem.alloc(0x10), item]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `00691f60`: the obstacle array's constructor: vtable `0106ac9c`, then `00822860(this, 0, 0)`.
+#[test]
+fn nm_obstacle_array_new() {
+    Diff::new(entry!(
+        0x0069_1f60,
+        navmesh_members::obstacle_array_new(Ptr<_>) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x0069_1f60)
+    .inputs(&[Input::Word])
+    .setup(|e, _| {
+        stand_ins(e);
+        vec![e.mem.alloc(0x10)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `00691f90`: the obstacle array's destructor: vtable, then `006c6200(this, 1)`, with and
+/// without a buffer.
+#[test]
+fn nm_obstacle_array_drop() {
+    Diff::new(entry!(
+        0x0069_1f90,
+        navmesh_members::obstacle_array_drop(Ptr<_>)
+    ))
+    .common()
+    .plain(0x0069_1f90)
+    .inputs(&[Input::Of(&[0, 0x2000])])
+    .setup(|e, case| {
+        stand_ins(e);
+        nm_vtables(e);
+        nm_buffer(e, 0x9797_0000);
+        // Size 0: the item destruction loop runs over nothing.
+        vec![array(e, case.word(0), 0, 4)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `00691fb0`: the static avoid node array's constructor: vtable `0106acb0`, then `00692740(this,
+/// 0, 0)`.
+#[test]
+fn nm_avoid_node_array_new() {
+    Diff::new(entry!(
+        0x0069_1fb0,
+        navmesh_members::avoid_node_array_new(Ptr<_>) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x0069_1fb0)
+    .inputs(&[Input::Word])
+    .setup(|e, _| {
+        stand_ins(e);
+        vec![e.mem.alloc(0x10)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `00691fe0`: the static avoid node array's destructor.
+#[test]
+fn nm_avoid_node_array_drop() {
+    Diff::new(entry!(
+        0x0069_1fe0,
+        navmesh_members::avoid_node_array_drop(Ptr<_>)
+    ))
+    .common()
+    .plain(0x0069_1fe0)
+    .inputs(&[Input::Of(&[0, 0x2000])])
+    .setup(|e, case| {
+        stand_ins(e);
+        nm_vtables(e);
+        nm_buffer(e, 0xaaaa_0000);
+        vec![array(e, case.word(0), 2, 4)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `00692000`: the static avoid node array's append: a slot from `006925b0`, the element
+/// constructed (`00692640`), the ten words copied. The allocate slot stands in with 0x28-byte
+/// elements.
+#[test]
+fn nm_avoid_node_array_add() {
+    Diff::new(entry!(
+        0x0069_2000,
+        navmesh_members::avoid_node_array_add(Ptr<_>, Ptr) -> u32
+    ))
+    .common()
+    .plain(0x0069_2000)
+    .inputs(&[Input::Word, Input::Of(&[0, 4])])
+    .setup(|e, case| {
+        stand_ins(e);
+        nm_buffer(e, 0xbbbb_0000);
+        e.register(VT_FN + 4, |e, a| {
+            ret(e.mem.alloc(a[1].max(1).wrapping_mul(0x28)))
+        });
+        let capacity = case.word(1);
+        // With no capacity the push grows through slot +4; with capacity 4 and size 2 it is not
+        // full, so no grow runs.
+        let a = array(
+            e,
+            u32::from(capacity > 0) * 0x2000,
+            u32::from(capacity > 0) * 2,
+            capacity,
+        );
+        let value = e.mem.alloc(40);
+        for i in 0..10 {
+            e.mem
+                .set_u32(value + 4 * i, case.word(0).wrapping_mul(i + 1));
+        }
+        vec![a, value]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `00692740`: the static avoid node array's sized initialiser: emptied, the capacity raised to
+/// the count, the allocate slot, `count` elements constructed, the size set.
+#[test]
+fn nm_avoid_node_array_init() {
+    Diff::new(entry!(
+        0x0069_2740,
+        navmesh_members::avoid_node_array_init(Ptr<_>, u32, u32)
+    ))
+    .common()
+    .plain(0x0069_2740)
+    .inputs(&[Input::Of(&[0, 2, 6]), Input::Of(&[0, 2, 6])])
+    .setup(|e, case| {
+        stand_ins(e);
+        nm_buffer(e, 0xeeee_0000);
+        e.register(VT_FN + 4, |e, a| {
+            ret(e.mem.alloc(a[1].max(1).wrapping_mul(0x28)))
+        });
+        let a = array(e, 0x2000, 5, 5);
+        vec![a, case.word(0), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `00692050`: the obstacle map's scalar deleting destructor: the body `00691a00` (its table
+/// clean-up `00438af0` and the block release `00aa10f0` stand in), then the free on bit 0.
+#[test]
+fn nm_obstacle_map_scalar_delete() {
+    Diff::new(entry!(
+        0x0069_2050,
+        navmesh_members::obstacle_map_scalar_delete(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x0069_2050)
+    .inputs(&[Input::Of(&[0, 0x4444]), Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, case| {
+        stand_ins(e);
+        map_stubs(e);
+        let map = e.mem.alloc(0x10);
+        e.mem.set_u32(map + 4, 0x25);
+        e.mem.set_u32(map + 8, case.word(0));
+        e.mem.set_u32(map + 0xc, 1);
+        vec![map, case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The arguments for one of the arrays' scalar deleting destructors: a buffer (null or not) and
+/// the flags.
+fn nm_scalar_args(e: &mut Engine, case: &Case) -> Vec<u32> {
+    stand_ins(e);
+    map_stubs(e);
+    nm_vtables(e);
+    nm_buffer(e, 0xcccc_0000 + case.word(1));
+    vec![array(e, case.word(0), 2, 4), case.word(1)]
+}
+
+/// `00692080`: the vertex array's scalar deleting destructor.
+#[test]
+fn nm_vertex_array_scalar_delete() {
+    Diff::new(entry!(
+        0x0069_2080,
+        navmesh_members::vertex_array_scalar_delete(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x0069_2080)
+    .inputs(&[Input::Of(&[0, 0x2000]), Input::Of(&[0, 1, 2, 3])])
+    .setup(nm_scalar_args)
+    .run()
+    .assert_same();
+}
+
+/// `006920b0`: the triangle array's scalar deleting destructor.
+#[test]
+fn nm_triangle_array_scalar_delete() {
+    Diff::new(entry!(
+        0x0069_20b0,
+        navmesh_members::triangle_array_scalar_delete(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x0069_20b0)
+    .inputs(&[Input::Of(&[0, 0x2000]), Input::Of(&[0, 1, 2, 3])])
+    .setup(nm_scalar_args)
+    .run()
+    .assert_same();
+}
+
+/// `006920e0`: the extra edge info array's scalar deleting destructor.
+#[test]
+fn nm_edge_info_array_scalar_delete() {
+    Diff::new(entry!(
+        0x0069_20e0,
+        navmesh_members::edge_info_array_scalar_delete(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x0069_20e0)
+    .inputs(&[Input::Of(&[0, 0x2000]), Input::Of(&[0, 1, 2, 3])])
+    .setup(nm_scalar_args)
+    .run()
+    .assert_same();
+}
+
+/// `00692110`: the door portal array's scalar deleting destructor.
+#[test]
+fn nm_door_portal_array_scalar_delete() {
+    Diff::new(entry!(
+        0x0069_2110,
+        navmesh_members::door_portal_array_scalar_delete(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x0069_2110)
+    .inputs(&[Input::Of(&[0, 0x2000]), Input::Of(&[0, 1, 2, 3])])
+    .setup(nm_scalar_args)
+    .run()
+    .assert_same();
+}
+
+/// `00692140`: the closed door array's scalar deleting destructor.
+#[test]
+fn nm_closed_door_array_scalar_delete() {
+    Diff::new(entry!(
+        0x0069_2140,
+        navmesh_members::closed_door_array_scalar_delete(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x0069_2140)
+    .inputs(&[Input::Of(&[0, 0x2000]), Input::Of(&[0, 1, 2, 3])])
+    .setup(nm_scalar_args)
+    .run()
+    .assert_same();
+}
+
+/// `00692170`: the POV map's base scalar deleting destructor: the base destructor `00691f00`,
+/// then the free on bit 0.
+#[test]
+fn nm_pov_map_base_scalar_delete() {
+    Diff::new(entry!(
+        0x0069_2170,
+        navmesh_members::pov_map_base_scalar_delete(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x0069_2170)
+    .inputs(&[Input::Of(&[0, 0x4444]), Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, case| {
+        stand_ins(e);
+        map_stubs(e);
+        let map = e.mem.alloc(0x10);
+        e.mem.set_u32(map + 4, 0x25);
+        e.mem.set_u32(map + 8, case.word(0));
+        e.mem.set_u32(map + 0xc, 1);
+        vec![map, case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `006921a0`: the obstacle array's scalar deleting destructor.
+#[test]
+fn nm_obstacle_array_scalar_delete() {
+    Diff::new(entry!(
+        0x0069_21a0,
+        navmesh_members::obstacle_array_scalar_delete(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x0069_21a0)
+    .inputs(&[Input::Of(&[0, 0x2000]), Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, case| {
+        stand_ins(e);
+        map_stubs(e);
+        nm_vtables(e);
+        nm_buffer(e, 0xdddd_0000 + case.word(1));
+        // Size 0: the item destruction loop runs over nothing.
+        vec![array(e, case.word(0), 0, 4), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `006921d0`: the static avoid node array's scalar deleting destructor.
+#[test]
+fn nm_avoid_node_array_scalar_delete() {
+    Diff::new(entry!(
+        0x0069_21d0,
+        navmesh_members::avoid_node_array_scalar_delete(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x0069_21d0)
+    .inputs(&[Input::Of(&[0, 0x2000]), Input::Of(&[0, 1, 2, 3])])
+    .setup(nm_scalar_args)
+    .run()
+    .assert_same();
 }
