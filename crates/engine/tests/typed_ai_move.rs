@@ -409,6 +409,12 @@ fn stand_ins(e: &mut Engine) {
         ret(a[1])
     });
     e.register(0x0062_0b80, logged::<0x7a>);
+    // `Actor::IsInFaction`'s callees: the base form's list test, the changes' two tests and the
+    // extra data lookup `0042e800` makes.
+    e.register(0x0047_ebf0, logged::<0x7c>);
+    e.register(0x0043_7080, logged::<0x7d>);
+    e.register(0x0043_7010, logged::<0x7e>);
+    e.register(0x0041_0220, logged::<0x7f>);
 }
 
 /// The objects of a seed's world.
@@ -759,6 +765,8 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
 /// the base form, the form type, the form id, the cell's load state, the combat byte, the turret
 /// byte, the player's sleep time, the list's node and next; and the slots' constant bodies.
 const IN_PLACE: &[u32] = &[
+    0x005d_43c0,
+    0x0041_81e0,
     0x005f_36f0,
     0x0062_1270,
     0x0062_1240,
@@ -911,6 +919,48 @@ fn move_step() {
         .assert_same();
 }
 
+/// A constraint handle of a seed (`world`'s stand-ins): its link (+0xc) to a word for two thirds of
+/// the seeds, none for the rest; with `target`, the link's word is a new object of 0x100 bytes.
+fn handle(e: &mut Engine, seed: u32, target: bool) -> u32 {
+    world(e, seed, false);
+    let handle = e.mem.alloc(0x40);
+    let link = e.mem.alloc(8);
+    let word = if target {
+        e.mem.alloc(0x100)
+    } else {
+        0x0bad_0a10
+    };
+    e.mem.set_u32(link, word);
+    e.mem
+        .set_u32(handle + 0xc, if seed % 3 == 0 { 0 } else { link });
+    handle
+}
+
+/// The common part of the helpers' Diffs: a seed's handle or controller (`handle`, its flag word
+/// at +0x414 from the seed) and a byte or word from `words`.
+trait OnHandle {
+    fn on_handle(self, words: &'static [u32]) -> Diff;
+}
+
+impl OnHandle for Diff {
+    fn on_handle(self, words: &'static [u32]) -> Diff {
+        self.common()
+            .inputs(&[Input::Of(&SEEDS[..32]), Input::Of(words)])
+            .setup(|e, case| {
+                world(e, case.word(0), false);
+                let this = e.mem.alloc(0x600);
+                e.mem.set_u32(this + 0xc, 0);
+                e.mem
+                    .set_u32(this + 0x414, case.word(0).wrapping_mul(0x1111));
+                vec![this, case.word(1)]
+            })
+    }
+}
+
+/// Bytes and words the helpers get.
+const BYTES: [u32; 3] = [0, 1, 0x100];
+const WORDS: [u32; 3] = [0, 1, 0x1234_5678];
+
 #[test]
 fn move_step_helpers() {
     Diff::new(entry!(
@@ -932,142 +982,200 @@ fn move_step_helpers() {
     ))
     .common()
     .inputs(&[Input::Of(&SEEDS[..64])])
-    .setup(|e, case| {
-        world(e, case.word(0), false);
-        let handle = e.mem.alloc(0x40);
-        let link = e.mem.alloc(8);
-        e.mem.set_u32(link, 0x0bad_0a10);
-        e.mem
-            .set_u32(handle + 0xc, if case.word(0) % 3 == 0 { 0 } else { link });
-        vec![handle]
-    })
+    .setup(|e, case| vec![handle(e, case.word(0), false)])
     .run()
     .assert_same();
-    for f in [
-        entry!(0x0088_7a80, movement_step::set_motor(Ptr<_>, u8)),
-        entry!(0x0088_7b40, movement_step::set_proxy_byte(Ptr<_>, u8)),
-        entry!(0x0088_6c80, movement_step::set_flag_1000(Ptr<_>, u8)),
-        entry!(0x0088_79d0, movement_step::set_flag_40000(Ptr<_>, u8)),
-    ] {
-        Diff::new(f)
-            .common()
-            .inputs(&[Input::Of(&SEEDS[..32]), Input::Of(&[0, 1, 0x100])])
-            .setup(|e, case| {
-                let w = world(e, case.word(0), false);
-                let handle = e.mem.alloc(0x600);
-                e.mem.set_u32(handle + 0xc, 0);
-                e.mem.set_u32(handle + 0x414, case.word(0) * 0x1111);
-                let _ = w;
-                vec![handle, case.word(1)]
-            })
-            .run()
-            .assert_same();
-    }
+    Diff::new(entry!(0x0088_7a80, movement_step::set_motor(Ptr<_>, u8)))
+        .common()
+        .inputs(&[Input::Of(&SEEDS[..64]), Input::Of(&BYTES)])
+        .setup(|e, case| vec![handle(e, case.word(0), false), case.word(1)])
+        .run()
+        .assert_same();
     Diff::new(entry!(
         0x0088_7ac0,
         movement_step::set_target_float(Ptr<_>, f32)
     ))
     .common()
     .inputs(&[Input::Of(&SEEDS[..32]), Input::Of(&FLOATS)])
-    .setup(|e, case| {
-        world(e, case.word(0), false);
-        let handle = e.mem.alloc(0x40);
-        let target = e.mem.alloc(0x100);
-        let link = e.mem.alloc(8);
-        e.mem.set_u32(link, target);
-        e.mem
-            .set_u32(handle + 0xc, if case.word(0) % 3 == 0 { 0 } else { link });
-        vec![handle, case.word(1)]
-    })
+    .setup(|e, case| vec![handle(e, case.word(0), true), case.word(1)])
     .run()
     .assert_same();
-    for f in [
-        entry!(0x0088_7af0, movement_step::set_proxy_value(Ptr<_>, u32)),
-        entry!(0x0088_7b20, movement_step::set_value_40(Ptr<_>, u32)),
-        entry!(0x0088_7b70, movement_step::set_byte_5c(Ptr<_>, u8)),
-    ] {
-        Diff::new(f)
-            .common()
-            .inputs(&[Input::Of(&SEEDS[..32]), Input::Of(&[0, 1, 0x1234_5678])])
-            .setup(|e, case| {
-                world(e, case.word(0), false);
-                let this = e.mem.alloc(0x80);
-                vec![this, case.word(1)]
-            })
-            .run()
-            .assert_same();
-    }
+    Diff::new(entry!(
+        0x0088_7b40,
+        movement_step::set_proxy_byte(Ptr<_>, u8)
+    ))
+    .on_handle(&BYTES)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0088_6c80,
+        movement_step::set_flag_1000(Ptr<_>, u8)
+    ))
+    .on_handle(&BYTES)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0088_79d0,
+        movement_step::set_flag_40000(Ptr<_>, u8)
+    ))
+    .on_handle(&BYTES)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0088_7af0,
+        movement_step::set_proxy_value(Ptr<_>, u32)
+    ))
+    .on_handle(&WORDS)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0088_7b20,
+        movement_step::set_value_40(Ptr<_>, u32)
+    ))
+    .on_handle(&WORDS)
+    .run()
+    .assert_same();
+    Diff::new(entry!(0x0088_7b70, movement_step::set_byte_5c(Ptr<_>, u8)))
+        .on_handle(&BYTES)
+        .run()
+        .assert_same();
 }
 
-#[test]
-fn move_controller_flags_and_setters() {
-    static FLAGS: [u32; 7] = [0, 0x20, 0x100, 0x40000, 0x0200_0000, 0x0400_0000, u32::MAX];
-    let flags = &FLAGS;
-    for f in [
-        entry!(0x0093_04b0, mobile_object::flag_20(Ptr<_>) -> bool),
-        entry!(0x0093_0570, mobile_object::flag_40000(Ptr<_>) -> bool),
-        entry!(0x0093_05a0, mobile_object::flag_2000000(Ptr<_>) -> bool),
-        entry!(0x0093_05d0, mobile_object::flag_4000000(Ptr<_>) -> bool),
-        entry!(0x0093_0620, mobile_object::copy_float_530(Ptr<_>)),
-        entry!(0x0093_0c50, mobile_object::word_18_set(Ptr<_>) -> bool),
-        entry!(0x0093_1580, mobile_object::word_at_434(Ptr<_>) -> u32),
-        entry!(0x0093_04d0, mobile_object::init_step_record(Ptr<_>) -> u32),
-    ] {
-        Diff::new(f)
-            .common()
-            .inputs(&[Input::Of(&SEEDS[..8]), Input::Of(flags)])
+/// The controller's flag words the tests and setters get.
+static FLAGS: [u32; 7] = [0, 0x20, 0x100, 0x40000, 0x0200_0000, 0x0400_0000, u32::MAX];
+
+/// The common part of the controller's Diffs: a controller (0x600 bytes) whose flag set (+0x410,
+/// its word at +4, and `this`'s own +4 for `009304b0`) holds the case's flags, +0x18 its flag 0x20,
+/// +0x434 a word from them; and the global float `00930620` copies (a signalling NaN for odd seeds).
+trait OnController {
+    fn on_controller(self) -> Diff;
+    fn on_controller_with(self, words: &'static [u32]) -> Diff;
+}
+
+impl OnController for Diff {
+    fn on_controller(self) -> Diff {
+        self.common()
+            .inputs(&[Input::Of(&SEEDS[..8]), Input::Of(&FLAGS)])
             .setup(|e, case| {
                 world(e, case.word(0), false);
                 let c = e.mem.alloc(0x600);
-                // `009304b0` gets the flag set itself (+0x410): its word at +4 too.
                 e.mem.set_u32(c + 4, case.word(1));
                 e.mem.set_u32(c + 0x18, case.word(1) & 0x20);
                 e.mem.set_u32(c + 0x414, case.word(1));
                 e.mem.set_u32(c + 0x434, case.word(1) ^ 0x55);
-                e.mem.set_u32(
-                    CONTROLLER_FLOAT,
-                    [0x3f80_0000, 0x7f80_0001][case.word(0) as usize & 1],
-                );
+                let float = [0x3f80_0000, 0x7f80_0001][case.word(0) as usize & 1];
+                e.mem.set_u32(CONTROLLER_FLOAT, float);
                 vec![c]
             })
-            .run()
-            .assert_same();
     }
-    for f in [
-        entry!(0x0093_0540, mobile_object::set_flag_100(Ptr<_>, u8)),
-        entry!(0x0093_1530, mobile_object::set_flag_400000(Ptr<_>, u8)),
-        entry!(0x0093_14f0, mobile_object::set_byte_97(Ptr<_>, u8)),
-        entry!(0x0093_1510, mobile_object::set_byte_96(Ptr<_>, u8)),
-        entry!(0x0093_15a0, mobile_object::set_byte_241(Ptr<_>, u8)),
-    ] {
-        Diff::new(f)
-            .common()
-            .inputs(&[Input::Of(flags), Input::Of(&[0, 1, 0x100])])
+    fn on_controller_with(self, words: &'static [u32]) -> Diff {
+        self.common()
+            .inputs(&[Input::Of(&FLAGS), Input::Of(words)])
             .setup(|e, case| {
                 stand_ins(e);
                 let c = e.mem.alloc(0x600);
                 e.mem.set_u32(c + 0x414, case.word(0));
                 vec![c, case.word(1)]
             })
-            .run()
-            .assert_same();
     }
-    for f in [
-        entry!(0x0093_0600, mobile_object::set_float_558(Ptr<_>, f32)),
-        entry!(0x0093_14d0, mobile_object::set_float_ac(Ptr<_>, f32)),
-        entry!(0x0093_1560, mobile_object::set_float_55c(Ptr<_>, f32)),
-    ] {
-        Diff::new(f)
-            .common()
-            .inputs(&[Input::F32])
-            .setup(|e, case| {
-                stand_ins(e);
-                let c = e.mem.alloc(0x600);
-                vec![c, case.word(0)]
-            })
-            .run()
-            .assert_same();
-    }
+}
+
+#[test]
+fn move_controller_flags_and_setters() {
+    Diff::new(entry!(0x0093_04b0, mobile_object::flag_20(Ptr<_>) -> bool))
+        .on_controller()
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x0093_0570,
+        mobile_object::flag_40000(Ptr<_>) -> bool
+    ))
+    .on_controller()
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0093_05a0,
+        mobile_object::flag_2000000(Ptr<_>) -> bool
+    ))
+    .on_controller()
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0093_05d0,
+        mobile_object::flag_4000000(Ptr<_>) -> bool
+    ))
+    .on_controller()
+    .run()
+    .assert_same();
+    Diff::new(entry!(0x0093_0620, mobile_object::copy_float_530(Ptr<_>)))
+        .on_controller()
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x0093_0c50,
+        mobile_object::word_18_set(Ptr<_>) -> bool
+    ))
+    .on_controller()
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0093_1580,
+        mobile_object::word_at_434(Ptr<_>) -> u32
+    ))
+    .on_controller()
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0093_04d0,
+        mobile_object::init_step_record(Ptr<_>) -> u32
+    ))
+    .on_controller()
+    .run()
+    .assert_same();
+    Diff::new(entry!(0x0093_0540, mobile_object::set_flag_100(Ptr<_>, u8)))
+        .on_controller_with(&BYTES)
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x0093_1530,
+        mobile_object::set_flag_400000(Ptr<_>, u8)
+    ))
+    .on_controller_with(&BYTES)
+    .run()
+    .assert_same();
+    Diff::new(entry!(0x0093_14f0, mobile_object::set_byte_97(Ptr<_>, u8)))
+        .on_controller_with(&BYTES)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0093_1510, mobile_object::set_byte_96(Ptr<_>, u8)))
+        .on_controller_with(&BYTES)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0093_15a0, mobile_object::set_byte_241(Ptr<_>, u8)))
+        .on_controller_with(&BYTES)
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x0093_0600,
+        mobile_object::set_float_558(Ptr<_>, f32)
+    ))
+    .on_controller_with(&FLOATS)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0093_14d0,
+        mobile_object::set_float_ac(Ptr<_>, f32)
+    ))
+    .on_controller_with(&FLOATS)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0093_1560,
+        mobile_object::set_float_55c(Ptr<_>, f32)
+    ))
+    .on_controller_with(&FLOATS)
+    .run()
+    .assert_same();
     Diff::new(entry!(0x0093_04a0, mobile_object::period_index() -> u32))
         .common()
         .inputs(&[Input::Of(&[0, 1, 0x8000_0000])])
@@ -1127,6 +1235,63 @@ fn move_controller_process_level_and_dialogue() {
     .setup(|e, case| {
         let w = world(e, case.word(0), false);
         vec![w.actor]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The sleep times `0094df60` reads: none, one, a negative one (`JLE`: not sleeping).
+const SLEEP_TIMES: [u32; 4] = [0, 1, 0x7fff_ffff, 0xffff_fff0];
+
+#[test]
+fn move_sleeping_force_next_update_and_faction() {
+    Diff::new(entry!(
+        0x0094_df60,
+        movement::is_sleeping_or_resting(Ptr<_>) -> bool
+    ))
+    .common()
+    .inputs(&[Input::Of(&SLEEP_TIMES)])
+    .setup(|e, case| {
+        stand_ins(e);
+        let player = e.mem.alloc(0x700);
+        e.mem.set_u32(player + 0x654, case.word(0));
+        vec![player]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0056_6950,
+        movement::force_next_update(Ptr<_>) -> u8
+    ))
+    .common()
+    .inputs(&[Input::Of(&[0, 1, 0xff])])
+    .setup(|e, case| {
+        stand_ins(e);
+        let actor = e.mem.alloc(0x200);
+        e.mem.set_u8(actor + 0x18d, case.word(0) as u8);
+        vec![actor]
+    })
+    .run()
+    .assert_same();
+    // The faction changes (`0042e800` on the actor's extra data list, run as its translation; its
+    // lookup `00410220` answers tag 0x7f: none or an object), the base form's list test and the
+    // changes' tests (tags 0x7c-0x7e) answer the seed's words.
+    Diff::new(entry!(
+        0x008b_8e90,
+        movement::is_in_faction(Ptr<_>, u32) -> bool
+    ))
+    .common()
+    .goes_by_address(&[0x0042_e800])
+    .inputs(&[Input::Of(&SEEDS[..32]), Input::Of(&[0x0bad_fac1])])
+    .setup(|e, case| {
+        let w = world(e, case.word(0), false);
+        let mut r = Rng(u64::from(case.word(0)) * 0x9e37_79b9);
+        for tag in [0x7c, 0x7d, 0x7e] {
+            set_answer(e, tag, r.pick(&[0, 1, 0x100]));
+        }
+        let changes = e.mem.alloc(0x20);
+        set_answer(e, 0x7f, r.pick(&[0, changes]));
+        vec![w.actor, case.word(1)]
     })
     .run()
     .assert_same();
