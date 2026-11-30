@@ -1332,18 +1332,12 @@ fn update_movement(e: &mut Engine, this: Ptr<ActorMover>, actor: u32, delta_time
                         0 => {
                             e.set(this, ActorMover::eState, STATE_MOVING);
                             e.set(this, ActorMover::bWaitingForPath, false);
-                            e.call(
-                                0x006e_5cc0,
-                                &args![Ptr::new(base + 0x20), Ptr::new(message + 4)],
-                            );
+                            e.call(0x006e_5cc0, &args![base + 0x20, message + 4]);
                             fn_009dbdc0(e, this, delta_time);
                         }
                         1 => {
                             e.set(this, ActorMover::bWaitingForPath, false);
-                            e.call(
-                                0x006e_5cc0,
-                                &args![Ptr::new(base + 0x20), Ptr::new(message + 4)],
-                            );
+                            e.call(0x006e_5cc0, &args![base + 0x20, message + 4]);
                             path_message_error(e, this, delta_time);
                         }
                         _ => {}
