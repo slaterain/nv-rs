@@ -9989,6 +9989,9 @@ pub(crate) mod tests {
         targets: Vec<u32>,
         depths: Vec<u32>,
         queries: Vec<u32>,
+        /// Surfaces that are no render target, for the copies to name too (REVIEW-1278 nit 3): a
+        /// system-memory offscreen surface and a level of a default-pool texture.
+        copies: Vec<u32>,
     }
 
     impl BulkWorld {
@@ -10094,6 +10097,7 @@ pub(crate) mod tests {
             targets: Vec::new(),
             depths: Vec::new(),
             queries: Vec::new(),
+            copies: Vec::new(),
         };
         for o in world.objects() {
             super::super::d3d9real::test_forwarded(&mut world.e, o);
@@ -10838,6 +10842,7 @@ pub(crate) mod tests {
             + "\nCheckDeviceFormat\t0 1 16 0 3\t0\t\td1"
             + "\nCheckDeviceFormat\t0 1 16 200 3\t0\t\td1"
             + "\nCheckDeviceFormat\t0 1 16 0 5\t0\t\td1"
+            + "\nCheckDeviceFormat\t0 1 16 0 1\t0\t\td1"
             + "\nDomain\td7\t15\nCheckDeviceFormat\t0 1 16 1 1\t0\t\td7"
             + "\nCheckDeviceFormat\t0 1 16 1 3\t0\t\td7"
             + "\nDomain\td8\t4b\nCheckDeviceFormat\t0 1 16 2 1\t0\t\td8"
@@ -10858,6 +10863,12 @@ pub(crate) mod tests {
         let texture = make(&mut w.e, 23, &[128, 128, 1, 1, A8R8G8B8, 0]);
         assert_eq!(w.e.vcall(texture, 4 * 18, &[0, out]).u32(), D3D_OK);
         let level = w.e.mem.u32(out);
+        // Copies' other surfaces: system memory (a refused source), a default-pool texture's level
+        // (a source taken, a destination refused).
+        let memory = make(&mut w.e, 36, &[64, 64, A8R8G8B8, D3DPOOL_SYSTEMMEM]);
+        let plain = make(&mut w.e, 23, &[64, 64, 1, 0, A8R8G8B8, 0]);
+        assert_eq!(w.e.vcall(plain, 4 * 18, &[0, out]).u32(), D3D_OK);
+        let plain_level = w.e.mem.u32(out);
         let depths: Vec<u32> = (0..2)
             .map(|_| make(&mut w.e, 29, &[640, 480, 0x4b, 0, 0, 0]))
             .collect();
@@ -10869,8 +10880,14 @@ pub(crate) mod tests {
             })
             .collect();
         w.e.mem.free(out);
+        w.copies = vec![memory, plain_level];
         w.targets = vec![back, big, small, level];
-        for s in w.targets.iter().chain(&depths).chain([&texture]) {
+        for s in w
+            .targets
+            .iter()
+            .chain(&depths)
+            .chain([&texture, &plain, &memory, &plain_level])
+        {
             super::super::d3d9real::test_forwarded(&mut w.e, *s);
         }
         w.depths = depths;
@@ -11093,8 +11110,10 @@ pub(crate) mod tests {
                     NativeOp::Issue(q, [1, 2][next(2) as usize])
                 }
                 _ => {
-                    let t = &w.targets;
-                    let (a, b) = (t[next(4) as usize], t[next(4) as usize]);
+                    // Mostly targets; now and then a surface that is no target (REVIEW-1278 nit 3).
+                    let t: Vec<u32> = w.targets.iter().chain(&w.copies).copied().collect();
+                    let n = t.len() as u32;
+                    let (a, b) = (t[next(n) as usize], t[next(n) as usize]);
                     let with = |next: &mut dyn FnMut(u32) -> u32| {
                         if next(2) == 0 {
                             0
@@ -12402,6 +12421,159 @@ pub(crate) mod tests {
         assert_eq!(entries[Pass::ShadowMaps.index()], [2, 2, 1, 0, 0, 0]);
         assert_eq!(entries[Pass::Half.index()], [0; 6]);
         assert_eq!(entries[Pass::Water.index()], [2, 0, 1, 1, 0, 0]);
+    }
+
+    /// REVIEW-1278 low 2: an occlusion query's `BEGIN` and `END` taken by a section (entries of its
+    /// packets) count the `END` its answers wait for, as the old way counts it: after the section
+    /// both engines have one `END` counted, and `GetData` answers "not in yet" and then the count
+    /// the render side posts for that `END`, alike. Without the count, the section's query would
+    /// answer "not in yet" for ever.
+    #[test]
+    fn an_occlusion_query_ended_in_a_section_is_counted_and_answers_as_without_one() {
+        let mut old = native_world_with_targets();
+        let mut nat = native_world_with_targets();
+        let q = nat.queries[0];
+        assert_eq!(q, old.queries[0], "the occlusion query, alike");
+        let boards: Vec<_> = [&mut old, &mut nat]
+            .into_iter()
+            .map(|w| {
+                super::super::d3d9real::test_forwarded(&mut w.e, q);
+                super::super::d3d9real::query_answers_for_tests(&mut w.e, q)
+            })
+            .collect();
+        native_drain(&old.log);
+        native_drain(&nat.log);
+        let s = Section::open(&mut nat.e);
+        for op in [
+            NativeOp::Issue(q, 2),
+            NativeOp::Call(81, vec![4, 0, 1], vec![]),
+            NativeOp::Issue(q, 1),
+        ] {
+            assert_eq!(native_both(&mut old, &mut nat, &op, "the query"), D3D_OK);
+        }
+        assert!(native_drain(&nat.log).is_empty(), "taken: nothing sent yet");
+        s.end(&mut nat.e);
+        let seen = native_seen(&nat.log);
+        assert_eq!(seen.len(), 1, "{seen:?}");
+        let order: Vec<&str> = seen[0]
+            .trim_start_matches("Packets ")
+            .split("; ")
+            .filter(|e| e.starts_with("issue") || e.starts_with("draw"))
+            .collect();
+        let (begin, end) = (format!("issue {q:#x} 2"), format!("issue {q:#x} 1"));
+        assert_eq!(order, [begin.as_str(), "draw", end.as_str()], "{seen:?}");
+        for w in [&mut old, &mut nat] {
+            let ends = super::super::d3d9real::query_ends_for_tests(&mut w.e, q);
+            assert_eq!(ends, Some(1), "one END counted");
+        }
+        let get = |w: &mut BulkWorld| {
+            let out = w.scratch + 0x100;
+            w.e.mem.set_u32(out, 0);
+            let answer = w.e.vcall(q, 4 * 7, &[out, 4, 0]).u32();
+            (answer, w.e.mem.u32(out))
+        };
+        for w in [&mut old, &mut nat] {
+            assert_eq!(get(w), (1, 0), "S_FALSE before the render side's count");
+        }
+        for b in &boards {
+            let n = b.ended(q);
+            assert_eq!(n, 1);
+            b.post(q, n, 42);
+        }
+        for w in [&mut old, &mut nat] {
+            assert_eq!(get(w), (D3D_OK, 42), "the count of that END");
+        }
+    }
+
+    /// REVIEW-1278 nit 1: a render-target texture's level set as a target in a section, the
+    /// program's references to the texture given back, then the set that lets go of the level: that
+    /// release would end the texture, so the set goes the old way after the boundary, and the
+    /// texture's end comes before it, as without a section (the shadow maps and the water's
+    /// reflections are such textures).
+    #[test]
+    fn a_target_texture_let_go_of_ends_at_the_set_that_lets_go_of_its_level() {
+        let mut w = native_world_with_targets();
+        let level = w.targets[3];
+        let texture = device_ref!(w.e).device_objects.surfaces[&level].container;
+        let call =
+            |w: &mut BulkWorld, slot: u32, args: &[u32]| w.e.vcall(w.dev, 4 * slot, args).u32();
+        let refs = |w: &BulkWorld| device_ref!(w.e).device_objects.textures[&texture].references;
+        native_drain(&w.log);
+        let s = Section::open(&mut w.e);
+        let before = refs(&w);
+        assert_eq!(call(&mut w, 37, &[1, level]), D3D_OK);
+        assert_eq!(
+            refs(&w),
+            before + 1,
+            "the level's texture counted at the call"
+        );
+        // The program gives back what it holds: the level, then the texture (each a boundary).
+        w.e.vcall(level, 8, &[]);
+        while refs(&w) > 1 {
+            w.e.vcall(texture, 8, &[]);
+        }
+        assert_eq!(refs(&w), 1, "the target's own reference left");
+        assert_eq!(call(&mut w, 37, &[1, 0]), D3D_OK);
+        s.end(&mut w.e);
+        let seen = native_seen(&w.log);
+        let target = format!("target 1={level:#x}");
+        assert!(
+            seen.iter()
+                .any(|c| c.starts_with("Packets") && c.contains(&target)),
+            "{seen:?}"
+        );
+        let destroy = format!("Destroy {texture:#x}");
+        let at = seen
+            .iter()
+            .position(|c| *c == destroy)
+            .expect("the texture ended");
+        assert_eq!(seen[at + 1..], ["SetRenderTarget"], "{seen:?}");
+        assert!(!device_ref!(w.e)
+            .device_objects
+            .textures
+            .contains_key(&texture));
+        let (_, _, fallbacks, _, _) =
+            super::native::counts_for_tests(device_ref!(w.e)).expect("a section made");
+        assert_eq!(fallbacks, 1);
+    }
+
+    /// REVIEW-1278 nit 2: the new lighting's marks at JIP's skipped depth clear (the frame's camera
+    /// and sun, the sun shadows' frame) are commands outside a section and entries of its packets
+    /// inside one, between the draws around them, with nothing sent before the section's end.
+    #[test]
+    fn the_skipped_depth_clears_words_are_entries_between_the_draws_in_a_section() {
+        use engine_core::native_draw::Pass;
+        let mut w = native_world();
+        let call =
+            |w: &mut BulkWorld, slot: u32, args: &[u32]| w.e.vcall(w.dev, 4 * slot, args).u32();
+        native_drain(&w.log);
+        super::super::d3d9real::depth_clear_skipped_sunny_for_tests(&mut w.e);
+        let seen = native_seen(&w.log);
+        assert_eq!(seen, ["SetTransform", "SetTransform"], "outside: commands");
+        let s = Section::open(&mut w.e);
+        assert_eq!(call(&mut w, 81, &[4, 0, 1]), D3D_OK);
+        super::super::d3d9real::depth_clear_skipped_sunny_for_tests(&mut w.e);
+        assert_eq!(call(&mut w, 81, &[4, 0, 1]), D3D_OK);
+        assert!(
+            native_drain(&w.log).is_empty(),
+            "nothing sent before the end"
+        );
+        s.end(&mut w.e);
+        let seen = native_seen(&w.log);
+        assert_eq!(seen.len(), 1, "{seen:?}");
+        let order: Vec<&str> = seen[0]
+            .trim_start_matches("Packets ")
+            .split("; ")
+            .filter(|e| e.starts_with("draw") || e.starts_with("words"))
+            .collect();
+        assert_eq!(
+            order,
+            ["draw", "words NVAO", "words NVSS", "draw"],
+            "{seen:?}"
+        );
+        let (_, entries) =
+            super::native::passes_for_tests(device_ref!(w.e)).expect("a section made");
+        assert_eq!(entries[Pass::Half.index()], [0, 0, 0, 0, 0, 2], "two words");
     }
 
     /// A state a section sets back to what the render side's native block holds, after the calls

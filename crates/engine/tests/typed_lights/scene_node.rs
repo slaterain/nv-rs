@@ -1334,7 +1334,7 @@ fn passes_stand_ins(e: &mut Engine) {
     e.register(0x00b5_a980, compare_words);
     e.register(0x00b9_bc50, luminance);
     e.register(0x00bd_8290, this_logged::<0x58>);
-    e.register(0x00b9_f780, logged::<0x59>);
+    e.register(0x00b9_f780, depth_map::<0x59>);
     e.register(0x00ba_3130, logged::<0x5a>);
     e.register(0x00b4_f2f0, logged::<0x5b>);
     e.register(0x00b6_da10, logged::<0x5c>);

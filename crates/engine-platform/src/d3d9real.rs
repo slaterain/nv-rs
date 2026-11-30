@@ -1700,6 +1700,35 @@ pub(crate) fn with_sun_for_tests<T>(f: impl FnOnce(fn(&Engine) -> Option<SceneVi
     out
 }
 
+/// Tests: the render thread's answers board for the occlusion query `query` (made once at the
+/// backend and on the game's side, as a run on wgpu has it), read by `query_get_data` from now on;
+/// the board, for the test to carry the backend's side.
+#[cfg(test)]
+pub(crate) fn query_answers_for_tests(
+    e: &mut Engine,
+    query: u32,
+) -> std::sync::Arc<d3d9_wgpu::QueryAnswers> {
+    let answers = std::sync::Arc::new(d3d9_wgpu::QueryAnswers::default());
+    answers.made(query, true);
+    let r = real(e);
+    r.wgpu_answers = Some(std::sync::Arc::clone(&answers));
+    r.queries_made.insert(query, 1);
+    answers
+}
+
+/// Tests: the game's `END`s of `query` counted for its answers (`query_get_data`).
+#[cfg(test)]
+pub(crate) fn query_ends_for_tests(e: &mut Engine, query: u32) -> Option<u64> {
+    real(e).query_ends.get(&query).copied()
+}
+
+/// Tests: JIP's skipped depth clear's marks ([`depth_clear_skipped`]) with the sun shadows on and
+/// a sunny exterior camera ([`with_sun_for_tests`]).
+#[cfg(test)]
+pub(crate) fn depth_clear_skipped_sunny_for_tests(e: &mut Engine) {
+    with_sun_for_tests(|sunny| depth_clear_skipped_lit(e, sunny));
+}
+
 /// The rectangle at `at` (left, top, right, bottom), none for a null pointer.
 fn rect_words(e: &Engine, at: u32) -> Option<[u32; 4]> {
     (at != 0).then(|| words(e, at))
