@@ -142,7 +142,7 @@ fn vats_scaled(e: &mut Engine, actor: u32, value: f32) -> f32 {
 }
 
 /// The actor's slot 0x22c with `exclude_six` (its life state test): `008844f0` as a typed call.
-fn in_state(e: &mut Engine, actor: u32, exclude_six: bool) -> bool {
+pub(super) fn in_state(e: &mut Engine, actor: u32, exclude_six: bool) -> bool {
     if slot_target(e, actor, 0x22c) == IN_STATE {
         typed_call!(
             dispatch::FAMILY,
@@ -155,7 +155,7 @@ fn in_state(e: &mut Engine, actor: u32, exclude_six: bool) -> bool {
 }
 
 /// The actor's 3D (slot 0x1d0): `0043fcd0` as a typed call.
-fn reference_3d(e: &mut Engine, actor: u32) -> u32 {
+pub(super) fn reference_3d(e: &mut Engine, actor: u32) -> u32 {
     if slot_target(e, actor, 0x1d0) == REFERENCE_3D {
         typed_call!(
             dispatch::FAMILY,
@@ -169,7 +169,7 @@ fn reference_3d(e: &mut Engine, actor: u32) -> u32 {
 }
 
 /// The actor's animation (slot 0x1e4): [`actor_animation`] as a typed call.
-fn animation_of(e: &mut Engine, actor: u32) -> u32 {
+pub(super) fn animation_of(e: &mut Engine, actor: u32) -> u32 {
     if slot_target(e, actor, 0x1e4) == ACTOR_ANIMATION {
         typed_call!(FAMILY, 0x008b_70d0, actor_animation(e, Ptr::new(actor)))
     } else {
@@ -188,7 +188,7 @@ fn slot_360(e: &mut Engine, actor: u32) -> bool {
 }
 
 /// The actor's position (slot 0x1f4): `008ae4c0` as a typed call.
-fn position_of(e: &mut Engine, actor: u32) -> u32 {
+pub(super) fn position_of(e: &mut Engine, actor: u32) -> u32 {
     if slot_target(e, actor, 0x1f4) == LOCATION_ON_REFERENCE {
         typed_call!(
             dispatch::FAMILY,
