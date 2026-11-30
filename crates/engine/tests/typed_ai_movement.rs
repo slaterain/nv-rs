@@ -454,8 +454,16 @@ fn modifiers(e: &mut Engine, seed: u32) -> u32 {
     if r.pick(&[0, 1]) == 1 {
         let slots = e.mem.alloc(0x68 * 4) + 0x10;
         for k in 0..0x64u32 {
-            e.mem
-                .set_u32(slots - 4 + 4 * k, r.pick(&[0, 0x0bad_0000 + k]));
+            let item = match r.pick(&[0, 1]) {
+                0 => 0,
+                _ => {
+                    let item = e.mem.alloc(8);
+                    e.mem.set_u8(item, k as u8);
+                    e.mem.set_u32(item + 4, r.pick(&FLOATS));
+                    item
+                }
+            };
+            e.mem.set_u32(slots - 4 + 4 * k, item);
         }
         let fast = e.mem.alloc(4);
         e.mem.set_u32(fast, slots);
@@ -1016,7 +1024,7 @@ fn movement_heading_values_and_modifiers() {
     .assert_same();
     Diff::new(entry!(
         0x0093_7760,
-        movement::modifier_of(Ptr<_>, i8) -> u32
+        movement::modifier_of(Ptr<_>, u8) -> u32
     ))
     .common()
     .ignore_calls(LIST_STEPS)

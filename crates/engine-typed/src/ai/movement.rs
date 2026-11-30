@@ -683,8 +683,11 @@ const FAST_SLOT_OF: u32 = 0x011e_0618;
 // Typed from 00937760
 /// The modifier of actor value `kind`: with fast modifiers (+0x0c) and a slot below 0x4d, the
 /// slot's word; otherwise the first item of the list (embedded at `this`: item, next) whose
-/// value byte (`009373f0`) is `kind`, the walk ending at an empty item. 0 when none.
-pub fn modifier_of(e: &mut Engine, this: Ptr, kind: i8) -> u32 {
+/// value byte (`009373f0`) is `kind`, the walk ending at an empty item. 0 when none. `kind` is
+/// the low byte of its word (`MOVSX`; the callers push it with `MOVZX`).
+pub fn modifier_of(e: &mut Engine, this: Ptr, kind: u8) -> u32 {
+    #[allow(clippy::cast_possible_wrap)]
+    let kind = kind as i8;
     let list = this.addr();
     let fast = e.mem.u32(list.wrapping_add(0xc));
     if fast != 0 {
@@ -719,8 +722,6 @@ pub fn modifier_of(e: &mut Engine, this: Ptr, kind: i8) -> u32 {
 /// (`00937760`) is there, stored at `found`, and its value (the float at +4, `006b9130` in
 /// place) stored as a float, 0.0 without one, in `ST0`.
 pub fn modifier_value(e: &mut Engine, this: Ptr, kind: u8, found: Ptr) -> f64 {
-    #[allow(clippy::cast_possible_wrap)]
-    let kind = kind as i8;
     let modifier = typed_call!(FAMILY, 0x0093_7760, modifier_of(e, this, kind));
     e.mem.set_u8(found.addr(), u8::from(modifier != 0));
     if modifier == 0 {

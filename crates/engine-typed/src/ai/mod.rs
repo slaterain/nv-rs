@@ -406,7 +406,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x008d_4a80, movement::creature_value_index(Ptr, u32) -> u32),
         entry!(0x008d_4840, movement::creature_actor_value(Ptr, u32) -> u32),
         entry!(0x008d_4870, movement::creature_actor_value_float(Ptr, u32) -> f64),
-        entry!(0x0093_7760, movement::modifier_of(Ptr, i8) -> u32),
+        entry!(0x0093_7760, movement::modifier_of(Ptr, u8) -> u32),
         entry!(0x0093_76e0, movement::modifier_value(Ptr, u8, Ptr) -> f64),
     ]
 }
