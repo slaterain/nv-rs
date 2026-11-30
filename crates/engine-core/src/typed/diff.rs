@@ -20,8 +20,9 @@
 //!     .assert_same();
 //! ```
 //!
-//! The engines hold the translations only ([`Engine::new_untyped`]): whatever `NV_TYPED` says, the
-//! function differs, and with [`Diff::family`] the families named, and everything else is the same.
+//! The engines hold the translations only ([`Engine::new_untyped_from_kept_table`]): whatever
+//! `NV_TYPED` says, the function differs, and with [`Diff::family`] the families named, and
+//! everything else is the same.
 //!
 //! Three runs per case:
 //!
@@ -852,7 +853,7 @@ impl Diff {
 
     /// One engine's run of the case.
     fn side(&self, case: &Case, word: u16, branch: Branch) -> Side {
-        let mut e = Engine::new_untyped();
+        let mut e = Engine::new_untyped_from_kept_table();
         // Made first on every side, so an engine's first local or TLS read doesn't move the heap
         // blocks after it: a typed version with native locals may never make them.
         e.with_stack(8, |_, _| ());
