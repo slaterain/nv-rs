@@ -398,7 +398,11 @@ fn dead_ragdoll(e: &mut Engine, actor: u32, collision: u32) {
     let mut knock_down = true;
     // `007af430`: the base form (+0x20); `00401170`: its form type (+4).
     let form = e.mem.u32(actor.wrapping_add(BASE_FORM));
-    if e.mem.u8(form.wrapping_add(4)) == 0x2b && !e.vcall(actor, 0x38c, &[]).bool() {
+    // Slot 0x38c: in place when it holds the constant true body (`008d0360`).
+    if e.mem.u8(form.wrapping_add(4)) == 0x2b
+        && slot_target(e, actor, 0x38c) != 0x008d_0360
+        && !e.vcall(actor, 0x38c, &[]).bool()
+    {
         knock_down = false;
     }
     let ragdoll = e.mem.u32(actor.wrapping_add(RAGDOLL));

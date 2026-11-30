@@ -53,11 +53,9 @@ const EXTRA_LIST: u32 = 0x44;
 const PARENT_CELL: u32 = 0x40;
 const PROCESS_ME: u32 = 0xbc;
 const FOLLOWER_LIST: u32 = 0xc;
-/// By address: `PlayerCharacter::IsSleepingorResting`
-/// (`0094df60`), `Actor::RestoreHealth` and `RestoreFatigue` (`0088b510`, `0088b5a0`),
+/// By address: `Actor::RestoreHealth` and `RestoreFatigue` (`0088b510`, `0088b5a0`),
 /// `Actor::GetPackageSetAsPcurrent` (`00881510`), `Calendar::GetHour` (`00867da0`), the cell's
 /// test (`00450ff0`) and the lists' add (`00905820`, the item) and push (`005ae3d0`, its address).
-const PLAYER_SLEEPING_OR_RESTING: u32 = 0x0094_df60;
 const RESTORE_HEALTH: u32 = 0x0088_b510;
 const RESTORE_FATIGUE: u32 = 0x0088_b5a0;
 const PACKAGE_SET_AS_CURRENT: u32 = 0x0088_1510;
@@ -99,7 +97,6 @@ const SLOT_350_TASK: u32 = 0x0096_cf60;
 const RAGDOLL_CONTROLLER: u32 = 0xac;
 const RAGDOLL_TEST: u32 = 0x0055_2490;
 const NODE_TEST: u32 = 0x0055_2470;
-const IN_DIALOGUE_WITH_PLAYER: u32 = 0x0093_3840;
 const RAGDOLL_UPDATE: u32 = 0x0088_8970;
 const SKIP_FADE_IN: u32 = 0x008f_f030;
 /// The player's followers: `Actor::EndInterruptPackage` (`00881680`) and the float the kept ones
@@ -360,7 +357,7 @@ fn level_0_actor(e: &mut Engine, this: Ptr, actor: u32, time: f32) {
     }
     if character {
         let player = e.mem.u32(PLAYER);
-        if e.call(PLAYER_SLEEPING_OR_RESTING, &args![player]).bool() {
+        if movement::sleeping(e, player) {
             let amount = x87_quiet_bits(e.mem.u32(REST_AMOUNT));
             e.call(RESTORE_HEALTH, &args![actor, amount]);
             let amount = x87_quiet_bits(e.mem.u32(REST_AMOUNT));
@@ -540,7 +537,11 @@ pub fn ragdoll_pass(e: &mut Engine, this: Ptr) {
             let handled = node != 0 && ragdoll_ok && {
                 let node = e.vcall(actor, SLOT_GET_NODE, &[]).u32();
                 !e.call(NODE_TEST, &args![node]).bool()
-                    && !e.call(IN_DIALOGUE_WITH_PLAYER, &args![actor]).bool()
+                    && !typed_call!(
+                        FAMILY,
+                        0x0093_3840,
+                        mobile_object::in_dialogue_with_player(e, Ptr::new(actor))
+                    )
             };
             if handled {
                 e.call(RAGDOLL_UPDATE, &args![actor, 1u32]);
@@ -886,7 +887,7 @@ pub fn add_to_temp_change_list(e: &mut Engine, this: Ptr, actor: u32) {
         || typed_call!(leaf::FAMILY, 0x0044_0d80, leaf::form_flag_20(e, actor))
         || {
             let player = e.mem.u32(PLAYER);
-            e.call(PLAYER_SLEEPING_OR_RESTING, &args![player]).bool()
+            movement::sleeping(e, player)
         };
     if change {
         push(e);
@@ -1166,7 +1167,6 @@ const CLOSE_COUNT: u32 = 0x150;
 const CLOSE_LOCK: u32 = 0x10300;
 const CLOSE_CAPACITY: i32 = 50;
 const CLOSE_CAP_SETTING: u32 = 0x011c_de2c;
-const CHARACTER_CONTROLLER: u32 = 0x0093_06d0;
 const CONTROLLER_DISTANCE: u32 = 0x008a_3b50;
 const DISTANCE_COMPARE: u32 = 0x0097_0ee0;
 const MEMMOVE: u32 = 0x0086_61e0;
@@ -1206,7 +1206,11 @@ fn close_cap(e: &Engine) -> i32 {
 
 /// An actor's distance key: its character controller's distance, none without a controller.
 fn distance_key(e: &mut Engine, actor: u32) -> Option<f32> {
-    match e.call(CHARACTER_CONTROLLER, &args![actor]).u32() {
+    match typed_call!(
+        FAMILY,
+        0x0093_06d0,
+        mobile_object::char_controller(e, Ptr::new(actor))
+    ) {
         0 => None,
         controller => Some(e.call(CONTROLLER_DISTANCE, &args![controller]).f32()),
     }

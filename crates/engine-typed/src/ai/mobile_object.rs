@@ -19,7 +19,7 @@
 //! thread's precision); everything else is moved, compared or quieted.
 
 use super::{actor_frame, movement, FAMILY};
-use crate::{ai_queries, cell_refs, dispatch, interface, pathing, slot_target};
+use crate::{ai_queries, dispatch, interface, pathing, slot_target};
 use engine_core::ptr::Ptr;
 use engine_core::x87::{x87_add, x87_div, x87_load32, x87_m32, x87_mul, x87_quiet_bits, x87_sub};
 use engine_core::{args, typed_call, Engine};
@@ -121,15 +121,15 @@ fn is_actor(e: &mut Engine, object: u32) -> bool {
     }
 }
 
-/// Slot 0x224 (a reference kind test): in place for its known bodies.
+/// Slot 0x224 (a reference kind test): in place for its known bodies (`005725b0`: the form type,
+/// the byte at +4, in 0x3d..=0x40 or 0x69).
 fn slot_224(e: &mut Engine, object: u32) -> bool {
     match slot_target(e, object, 0x224) {
         ANSWERS_TRUE => true,
-        KIND_TEST => typed_call!(
-            cell_refs::FAMILY,
-            0x0057_25b0,
-            cell_refs::kind_3d_to_40_or_69(e, object)
-        ),
+        KIND_TEST => {
+            let kind = e.mem.u8(object.wrapping_add(4));
+            (0x3d..=0x40).contains(&kind) || kind == 0x69
+        }
         _ => e.vcall(object, 0x224, &[]).bool(),
     }
 }

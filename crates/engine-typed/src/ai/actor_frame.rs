@@ -217,7 +217,7 @@ fn day(e: &mut Engine) -> u32 {
 
 /// `PlayerCharacter::IsSleepingorResting` (`0094df60`) of the player.
 fn player_sleeping(e: &mut Engine, player: u32) -> bool {
-    e.call(0x0094_df60, &args![player]).bool()
+    movement::sleeping(e, player)
 }
 
 // ---- The one-load getters -------------------------------------------------------------------
@@ -558,7 +558,7 @@ pub fn actor_value_modified(e: &mut Engine, this: Ptr, index: u32) -> f32 {
     let combine = has(e, 0x800)
         || slot_360(e, actor)
         || has(e, 0x80)
-        || (e.call(0x0056_6950, &args![actor]).bool() && index == 0x10);
+        || ((typed_call!(FAMILY, 0x0056_6950, movement::force_next_update(e, Ptr::new(actor))) != 0) && index == 0x10);
     if !combine {
         return base;
     }

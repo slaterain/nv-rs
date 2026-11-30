@@ -2127,7 +2127,7 @@ pub fn fn_00886b30(e: &mut Engine, this: Ptr<Actor>, vector: Ptr) -> bool {
     e.call(SET_BIP_TRANSFORM, &args![blend, vector, not_flag]);
     let controller = e.call(GET_CHAR_CONTROLLER, &args![this]).u32();
     if controller != 0 {
-        fn_00886c80(e, Ptr::new(controller), 1);
+        e.call(0x0088_6c80, &args![controller, 1u32]);
     }
     let rotation = e.call(ACTOR_ROTATION_VECTOR, &args![this]).u32();
     let heading = e.mem.f32(rotation + 8);
@@ -2195,7 +2195,7 @@ pub fn fn_00887a10(e: &mut Engine, this: Ptr) -> u32 {
 /// (`00622570` stores the byte) and the `004ae750` pointer of `this`
 /// (`hkpLimitedHingeConstraintData::setMotorActive` in the engine map).
 pub fn fn_00887a80(e: &mut Engine, this: Ptr, flag: u8) {
-    let target = fn_00887a10(e, this);
+    let target = e.call(0x0088_7a10, &args![this]).u32();
     if target == 0 {
         return;
     }
@@ -2210,7 +2210,7 @@ pub fn fn_00887a80(e: &mut Engine, this: Ptr, flag: u8) {
 // Translated from 00887ac0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Passes `value` to `009314d0` of the object `00887a10` finds, if any.
 pub fn fn_00887ac0(e: &mut Engine, this: Ptr, value: f32) {
-    let target = fn_00887a10(e, this);
+    let target = e.call(0x0088_7a10, &args![this]).u32();
     if target != 0 {
         e.call(SET_FLOAT_ON_TARGET, &args![target, value]);
     }
@@ -2220,7 +2220,7 @@ pub fn fn_00887ac0(e: &mut Engine, this: Ptr, value: f32) {
 /// Forwards `value` to `00887b20` of the `004ae750` pointer of `this`.
 pub fn fn_00887af0(e: &mut Engine, this: Ptr, value: u32) {
     let proxy = e.call(PROXY_OF, &args![this]).u32();
-    fn_00887b20(e, Ptr::new(proxy), value);
+    e.call(0x0088_7b20, &args![proxy, value]);
 }
 
 // Translated from 00887b20 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2234,7 +2234,7 @@ pub fn fn_00887b20(e: &mut Engine, this: Ptr, value: u32) {
 /// `this`.
 pub fn fn_00887b40(e: &mut Engine, this: Ptr, value: u8) {
     let proxy = e.call(PROXY_OF, &args![this]).u32();
-    fn_00887b70(e, Ptr::new(proxy), value);
+    e.call(0x0088_7b70, &args![proxy, value]);
 }
 
 // Translated from 00887b70 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2527,7 +2527,7 @@ fn follow_mover_path(e: &mut Engine, this: Ptr<Actor>, player: u32, delta: f32) 
             e.mem.set_u32(vector + 4 * i, word);
         }
         if !e.vcall(this.addr(), VSLOT_0X4B4, &args![]).bool()
-            && !fn_00886b30(e, this, Ptr::new(vector))
+            && !e.call(0x0088_6b30, &args![this, vector]).bool()
         {
             let mover = e.get(this, Actor::pActorMover);
             extra = e.vcall(mover.addr(), MOVER_VSLOT_0X20, &args![]).u32();
@@ -2629,7 +2629,7 @@ fn level_of_detail(e: &mut Engine, this: Ptr<Actor>, player: u32, skeleton: u32,
             e.call(ACCUMULATOR_UPDATE, &args![accumulator, id, bound, value]);
         }
         if turret != 0 {
-            fn_008879d0(e, Ptr::new(turret), u8::from(far));
+            e.call(0x0088_79d0, &args![turret, u8::from(far)]);
         }
     });
 }
@@ -2800,15 +2800,15 @@ fn resync_collision(
                         QUATERNION_SET,
                         &args![out, second_value, first, 0.0f32, 0.0f32],
                     );
-                    fn_00887b40(e, Ptr::new(found), 1);
-                    fn_00887af0(e, Ptr::new(found), out.addr());
+                    e.call(0x0088_7b40, &args![found, 1u32]);
+                    e.call(0x0088_7af0, &args![found, out.addr()]);
                 });
                 break;
             }
         } else {
             let handle = e.vcall(node, NODE_VSLOT_0X44, &args![]).u32();
             if handle != 0 {
-                let target = fn_00887a10(e, Ptr::new(handle));
+                let target = e.call(0x0088_7a10, &args![handle]).u32();
                 let value = e.mem.f32(this.addr() + 0x24);
                 let upper = e.call(HANDLE_FLOAT_0X9A1260, &args![target]).f32();
                 let lower = e.call(HANDLE_FLOAT_0X644A50, &args![target]).f32();
@@ -2820,8 +2820,8 @@ fn resync_collision(
                 // 0088791d / 00887932 MOV ECX,[EBP-0x1a4]: both callees get
                 // the handle (they run `00887a10` on it themselves), not the
                 // `00887a10` result kept at [EBP-0x1a8].
-                fn_00887a80(e, Ptr::new(handle), 1);
-                fn_00887ac0(e, Ptr::new(handle), clamped);
+                e.call(0x0088_7a80, &args![handle, 1u32]);
+                e.call(0x0088_7ac0, &args![handle, clamped]);
                 break;
             }
         }

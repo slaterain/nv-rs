@@ -1042,7 +1042,6 @@ const LIST_REMOVE_ITEM: u32 = 0x0090_5330;
 const LIST_CLEAR: u32 = 0x0047_0470;
 const EXTRA_PATROL_WAIT: u32 = 0x0041_fe90;
 const POINT_SUBTRACT: u32 = 0x0045_78c0;
-const PLAYER_IS_SLEEPING_OR_RESTING: u32 = 0x0094_df60;
 const PATROL_TRAVEL_TIME: u32 = 0x006e_25d0;
 const PACKAGE_COUNT_FOR: u32 = 0x0067_6280;
 const PATHING_REQUEST_CONSTRUCT: u32 = 0x006e_2420;
@@ -1561,7 +1560,7 @@ pub fn process_patrol_start_travel_to_next_ref(e: &mut Engine, this: Ptr, actor:
     }
     set_target_slot(e, process, reference);
     let player = e.mem.u32(PLAYER);
-    let skip = e.call(PLAYER_IS_SLEEPING_OR_RESTING, &args![player]).bool()
+    let skip = movement::sleeping(e, player)
         || (e.vcall(actor, 0x1d0, &[]).u32() == 0 && {
             let actor_cell = e.mem.u32(actor.wrapping_add(PARENT_CELL));
             let reference_cell = e.mem.u32(reference.wrapping_add(PARENT_CELL));
@@ -3950,7 +3949,7 @@ pub fn process_combat(e: &mut Engine, this: Ptr, actor: u32) {
     }
     let player = e.mem.u32(PLAYER);
     if e.mem.u32(process.wrapping_add(TARGET)) == player
-        && e.call(PLAYER_IS_SLEEPING_OR_RESTING, &args![player]).bool()
+        && movement::sleeping(e, player)
         && e.mem.u8(e.mem.u32(PLAYER).wrapping_add(PLAYER_BYTE_20C)) == 0
     {
         let player = e.mem.u32(PLAYER);
@@ -4858,11 +4857,9 @@ const FURNITURE_FORM_TYPE: u8 = 0x27;
 const FACTION_TO_ACQUIRE: u32 = 0x90;
 const ACQUIRE_COUNT: u32 = 0xc;
 const ACQUIRE_EXTRA: u32 = 0x14;
-/// `Actor::IsInFaction` (`008b8e90`, one stack word), the book's test (`0073b460`), the
-/// reference's value (`00568ad0`, in ST0), `InventoryChanges::GetInventoryItem` (`004d0650`, two
-/// stack words), `TESObjectREFR::GetSpace` (`00575ca0`), `InventoryChanges::GetInventoryChanges`
-/// (`004bf220`, `cdecl`); `GetObjectCount` (`004c8f30`) is the dispatch family's, called typed.
-const ACTOR_IS_IN_FACTION: u32 = 0x008b_8e90;
+/// The book's test (`0073b460`), the reference's value (`00568ad0`, in ST0),
+/// `InventoryChanges::GetInventoryItem` (`004d0650`, two stack words), `TESObjectREFR::GetSpace`
+/// (`00575ca0`), `InventoryChanges::GetInventoryChanges` (`004bf220`, `cdecl`); `GetObjectCount` (`004c8f30`) is the dispatch family's, called typed.
 const BOOK_TEST: u32 = 0x0073_b460;
 const REFERENCE_VALUE: u32 = 0x0056_8ad0;
 const CHANGES_INVENTORY_ITEM: u32 = 0x004d_0650;
@@ -5160,7 +5157,7 @@ pub fn patrol_travel_step(e: &mut Engine, this: Ptr, actor: Ptr, data: Ptr, time
     let reference_cell = parent_cell(e, reference);
     let same_cell = actor_cell != 0 && actor_cell == reference_cell;
     let player = e.mem.u32(PLAYER);
-    let fast = e.call(PLAYER_IS_SLEEPING_OR_RESTING, &args![player]).bool()
+    let fast = movement::sleeping(e, player)
         || cells_unloaded(e, actor_cell, reference_cell);
     if !fast && e.call(ACTOR_MOVER_TEST, &args![actor_word]).bool() {
         typed_call!(
@@ -5656,7 +5653,7 @@ pub fn process_escort(e: &mut Engine, this: Ptr, actor: u32) {
 fn player_resting(e: &mut Engine, reference: u32) -> bool {
     let player = e.mem.u32(PLAYER);
     reference == player
-        && e.call(PLAYER_IS_SLEEPING_OR_RESTING, &args![player]).bool()
+        && movement::sleeping(e, player)
         && e.mem.u8(e.mem.u32(PLAYER).wrapping_add(PLAYER_BYTE_20C)) == 0
 }
 
@@ -5949,8 +5946,11 @@ pub fn acquire_callback(e: &mut Engine, reference: u32, actor: u32) -> bool {
         let faction = e.mem.u32(process.wrapping_add(FACTION_TO_ACQUIRE));
         faction == 0
             || !is_actor
-            || e.call(ACTOR_IS_IN_FACTION, &args![reference, faction])
-                .bool()
+            || typed_call!(
+                FAMILY,
+                0x008b_8e90,
+                movement::is_in_faction(e, Ptr::new(reference), faction)
+            )
     } else if object(e) != 0 {
         object(e) == base_form
             || (is_actor

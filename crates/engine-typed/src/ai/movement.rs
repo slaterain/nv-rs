@@ -17,12 +17,12 @@
 //! **Threads and floats.** These run on main and on the AI threads. Their floats are moved,
 //! compared, or one float operation on two floats stored as a float (the fall distance less its
 //! threshold, the fall damage's leg share), which is the exe's result at either precision; the
-//! fall damage (the power `004dd130` left in `ST0` times a setting, stored as a float) follows the
-//! float rule (`crate::native`); the looking angle's and the heading's steps with a double operand
-//! are the translation's (a double step stored as a float).
+//! fall damage is one too (`004dd130` ends `FSTP float` / `FLD float`, so the power it leaves in
+//! `ST0` is an exact float); the looking angle's and the heading's double constants are floats
+//! widened (`01023128`, `0101ff40/48/58`), so their double steps stored as floats are the exe's at
+//! either precision too.
 
-use super::{actor_frame, FAMILY};
-use crate::native::{float_precision, Real};
+use super::{actor_frame, mobile_object, FAMILY};
 use crate::{dispatch, extra_data, forms, slot_target};
 use engine_core::ptr::Ptr;
 use engine_core::x87::x87_quiet_bits;
@@ -93,13 +93,14 @@ pub fn looking(e: &mut Engine, this: Ptr) -> f64 {
 
 // Typed from 00931d90
 /// `MobileObject::SetLooking` (Xbox PDB): `angle` kept between the lower bound (`0108a7f0`,
-/// answered by `0108a7ec`) and the upper bound (`0108a7f8`, or for a character in states 1 to 5
+/// answered by `0108a7ec`) and the upper bound (`0108a7f8`, or for an actor in states 1 to 5
 /// the setting `011cd8cc` times `01023128`), set by `00575770`.
 pub fn set_looking(e: &mut Engine, this: Ptr, angle: f32) {
     let object = this.addr();
     let mut upper = quiet(e.mem.f32(0x0108_a7f8));
-    if is_character(e, object) {
-        let state = e.vcall(object, 0x214, &[]).i32();
+    if is_actor(e, object) {
+        #[allow(clippy::cast_possible_wrap)]
+        let state = state_of(e, object) as i32;
         if (1..=5).contains(&state) {
             let limit = quiet(e.mem.f32(setting(0x011c_d8cc)));
             // `FMUL qword` stored as a float (the translation's double step).
@@ -143,28 +144,28 @@ pub fn controller_word(e: &mut Engine, this: Ptr, output: u32) -> u32 {
 }
 
 // Typed from 00931b60
-/// `MobileObject::SetHeading` (Xbox PDB): nothing for a knocked actor (slot 0x230) or a character
-/// in states 4, 5, 9 or 10 whose process's slot 0x4c8 answers; otherwise the heading normalized
+/// `MobileObject::SetHeading` (Xbox PDB): nothing for a knocked actor (slot 0x230) or an actor in
+/// states 4, 5, 9 or 10 whose process's slot 0x4c8 answers; otherwise the heading normalized
 /// (`004b1480`), made relative to the reference's +0x2c and brought into [-pi, pi) for a
 /// character whose turret behaviour byte is set (`0087eeb0`, +0x1b0, in place; `005757a0`), else
 /// set as it is (`005757d0`).
 pub fn set_heading(e: &mut Engine, this: Ptr, angle: f32) {
     let object = this.addr();
     if process_of(e, object) != 0 {
-        if e.vcall(object, 0x230, &[]).bool() {
+        if knocked(e, object) {
             return;
         }
-        let state = e.vcall(object, 0x214, &[]).u32();
+        let state = state_of(e, object);
         if matches!(state, 4 | 5 | 9 | 10) {
             let process = process_of(e, object);
-            if e.vcall(process, 0x4c8, &[]).u32() != 0 && is_character(e, object) {
+            if attacking(e, process) != 0 && is_actor(e, object) {
                 return;
             }
         }
     }
     #[allow(clippy::cast_possible_truncation)]
     let mut heading = e.call(0x004b_1480, &args![quiet(angle)]).f64() as f32;
-    if is_character(e, object) && e.mem.u8(object.wrapping_add(TURRET_BEHAVIOR)) != 0 {
+    if is_actor(e, object) && e.mem.u8(object.wrapping_add(TURRET_BEHAVIOR)) != 0 {
         // The translation's double steps, each stored as a float.
         #[allow(clippy::cast_possible_truncation)]
         {
@@ -188,9 +189,9 @@ pub fn set_heading(e: &mut Engine, this: Ptr, angle: f32) {
 fn vector_from_process(e: &mut Engine, this: Ptr, output: u32, sum: bool, base: u32) -> u32 {
     let into = if sum { 0x011e_05e0 } else { 0x011e_05d0 };
     let process = process_of(e, this.addr());
-    if process != 0 && e.vcall(process, 0x5f0, &[]).u32() != 0 {
+    if process != 0 && vector_object(e, process) != 0 {
         let process = process_of(e, this.addr());
-        let object = e.vcall(process, 0x5f0, &[]).u32();
+        let object = vector_object(e, process);
         if sum {
             typed_call!(
                 forms::FAMILY,
@@ -241,19 +242,27 @@ pub fn second_process_vector(e: &mut Engine, this: Ptr, output: u32) -> u32 {
 /// what `MobileObject::Move` returned.
 pub fn actor_move(e: &mut Engine, this: Ptr, delta: f32, movement: u32, flags: u32) -> u32 {
     let actor = this.addr();
-    if e.call(0x0093_3840, &args![this]).bool() && flags & 0x3f == 0 {
+    if typed_call!(
+        FAMILY,
+        0x0093_3840,
+        mobile_object::in_dialogue_with_player(e, this)
+    ) && flags & 0x3f == 0
+    {
         return 0;
     }
     if process_of(e, actor) != 0 {
         // The controller is asked and not used.
-        e.call(0x0093_06d0, &args![this]).u32();
+        typed_call!(FAMILY, 0x0093_06d0, mobile_object::char_controller(e, this));
     }
     if e.mem.u32(actor.wrapping_add(LOADED_DATA)) == 0 {
         return 0;
     }
-    let moved = e
-        .call(0x0092_f260, &args![this, delta, movement, flags])
-        .u32();
+    // `FLD float` / `FSTP float` of the step (`008a6330`): a signalling NaN quieted.
+    let moved = typed_call!(
+        FAMILY,
+        0x0092_f260,
+        mobile_object::move_by(e, this, quiet(delta), movement, flags)
+    );
     if moved == 0 || !e.call(0x0087_cee0, &args![moved]).bool() {
         return moved;
     }
@@ -267,11 +276,10 @@ pub fn actor_move(e: &mut Engine, this: Ptr, delta: f32, movement: u32, flags: u
     let multiplier = e.mem.u32(setting(FALL_MULTIPLIER));
     let exponent = e.mem.f32(setting(FALL_EXPONENT));
     let power = e.call(0x004d_d130, &args![excess, exponent]).f64();
-    let mut damage = if float_precision() {
-        fall_damage::<f32>(power, multiplier)
-    } else {
-        fall_damage::<f64>(power, multiplier)
-    };
+    // `004dd150` ends `FSTP float` / `FLD float`: the power is an exact float, and a float times a
+    // float stored as a float (`FMUL dword`) is the same at either precision.
+    #[allow(clippy::cast_possible_truncation)]
+    let mut damage = (power as f32) * f32::from_bits(multiplier);
     let base = e.mem.u32(actor.wrapping_add(0x20));
     if base != 0
         && typed_call!(
@@ -293,7 +301,7 @@ pub fn actor_move(e: &mut Engine, this: Ptr, delta: f32, movement: u32, flags: u
         let world = e.call(0x0057_5d70, &args![this]).u32();
         hurt = e.call(0x0058_6320, &args![world]).bool();
     }
-    if hurt && (e.vcall(actor, 0x360, &[]).bool() || !e.call(0x0056_6950, &args![this]).bool()) {
+    if hurt && (e.vcall(actor, 0x360, &[]).bool() || typed_call!(FAMILY, 0x0056_6950, force_next_update(e, this)) == 0) {
         e.vcall(actor, 0x338, &args![damage, 0.0f32, 0u32]);
     }
     if e.vcall(actor, 0x360, &[]).bool() {
@@ -301,12 +309,6 @@ pub fn actor_move(e: &mut Engine, this: Ptr, delta: f32, movement: u32, flags: u
     }
     e.call(0x008a_7d50, &args![this, 1u32, 1u32]);
     moved
-}
-
-/// The fall damage: the power left in `ST0` times the multiplier (`FMUL dword`) at the running
-/// thread's precision, stored as a float.
-fn fall_damage<R: Real>(power: f64, multiplier: u32) -> f32 {
-    f32::from_bits((R::narrow(power) * R::load(multiplier)).store())
 }
 
 /// `Actor::Move`'s landing (the actor's slot 0x360 answered): the sound handle (`0041a250`), the
@@ -372,12 +374,12 @@ pub fn target_attacker_array(e: &mut Engine, this: Ptr, key: u32) -> u32 {
 
 // Typed from 006e5cc0
 /// `NiPointer<T>::operator=` (Xbox PDB; one body for every `NiPointer`): when the two pointers
-/// differ, the old object released (`00401970`), the pointer copied and the new object's count
-/// raised (`0040f6e0`); returns `this`.
+/// differ, the old object released (`00401970`), the pointer copied (read again after the
+/// release, which may change it: `006e5ce8`) and the new object's count raised (`0040f6e0`);
+/// returns `this`.
 pub fn ni_pointer_assign(e: &mut Engine, this: Ptr, source: Ptr) -> u32 {
     let old = e.mem.u32(this.addr());
-    let new = e.mem.u32(source.addr());
-    if old != new {
+    if old != e.mem.u32(source.addr()) {
         if old != 0 {
             typed_call!(
                 dispatch::FAMILY,
@@ -385,6 +387,7 @@ pub fn ni_pointer_assign(e: &mut Engine, this: Ptr, source: Ptr) -> u32 {
                 dispatch::refs::release(e, Ptr::new(old))
             );
         }
+        let new = e.mem.u32(source.addr());
         e.mem.set_u32(this.addr(), new);
         if new != 0 {
             typed_call!(
@@ -597,20 +600,61 @@ pub fn is_pathing(e: &mut Engine, this: Ptr) -> bool {
 
 // ---- Actor's heading, Creature's actor values -----------------------------------------------
 
-/// `Actor`'s slot 0x100 (whether it is a character): in place when it holds `008d0360`
-/// (`MOV AL, 1`), through the slot otherwise.
-fn is_character(e: &mut Engine, actor: u32) -> bool {
+/// `Actor`'s slot 0x100 (`IsActor`): in place when it holds `008d0360` (`MOV AL, 1`), through the
+/// slot otherwise.
+fn is_actor(e: &mut Engine, actor: u32) -> bool {
     slot_target(e, actor, 0x100) == 0x008d_0360 || e.vcall(actor, 0x100, &[]).bool()
+}
+
+/// The actor's slot 0x230 (knocked): [`actor_frame::knocked`] as a typed call when it holds it.
+fn knocked(e: &mut Engine, actor: u32) -> bool {
+    if slot_target(e, actor, 0x230) == 0x0088_4560 {
+        typed_call!(
+            FAMILY,
+            0x0088_4560,
+            actor_frame::knocked(e, Ptr::new(actor))
+        )
+    } else {
+        e.vcall(actor, 0x230, &[]).bool()
+    }
+}
+
+/// The actor's slot 0x214 (its state): the word at +0x1ac in place when it holds `008d8800`.
+fn state_of(e: &mut Engine, actor: u32) -> u32 {
+    if slot_target(e, actor, 0x214) == 0x008d_8800 {
+        e.mem.u32(actor.wrapping_add(0x1ac))
+    } else {
+        e.vcall(actor, 0x214, &[]).u32()
+    }
+}
+
+/// The process's slot 0x4c8: the word at +0x140 in place when it holds `008d8b80`.
+fn attacking(e: &mut Engine, process: u32) -> u32 {
+    if slot_target(e, process, 0x4c8) == 0x008d_8b80 {
+        e.mem.u32(process.wrapping_add(0x140))
+    } else {
+        e.vcall(process, 0x4c8, &[]).u32()
+    }
+}
+
+/// The process's slot 0x5f0 (the object of its vectors): the word at +0x224 in place when it holds
+/// `009ee020`.
+fn vector_object(e: &mut Engine, process: u32) -> u32 {
+    if slot_target(e, process, 0x5f0) == 0x009e_e020 {
+        e.mem.u32(process.wrapping_add(0x224))
+    } else {
+        e.vcall(process, 0x5f0, &[]).u32()
+    }
 }
 
 // Typed from 008bd7b0
 /// `Actor::GetHeading` (Xbox PDB): the third angle (+0x2c; `00430830`'s +0x24 in place); unless
-/// `skip_adjust`, for a character whose base form is immobile (`005f0c80`, the forms family's),
+/// `skip_adjust`, for an actor whose base form is immobile (`005f0c80`, the forms family's),
 /// that plus the second angle, normalized (`004b1480`).
 pub fn heading(e: &mut Engine, this: Ptr, skip_adjust: u8) -> f32 {
     let actor = this.addr();
     let heading = e.mem.f32(actor.wrapping_add(0x2c));
-    if skip_adjust != 0 || !is_character(e, actor) {
+    if skip_adjust != 0 || !is_actor(e, actor) {
         return heading;
     }
     let base = e.mem.u32(actor.wrapping_add(0x20));
@@ -728,4 +772,44 @@ pub fn modifier_value(e: &mut Engine, this: Ptr, kind: u8, found: Ptr) -> f64 {
         return 0.0;
     }
     f64::from(quiet(e.mem.f32(modifier.wrapping_add(4))))
+}
+
+// Typed from 0094df60
+/// `PlayerCharacter::IsSleepingorResting` (Xbox PDB): whether the sleep time (+0x654) is above 0
+/// (signed, `JLE`).
+pub fn is_sleeping_or_resting(e: &mut Engine, this: Ptr) -> bool {
+    e.mem.i32(this.addr().wrapping_add(0x654)) > 0
+}
+
+// Typed from 00566950
+/// `MiddleHighProcess::GetForceNextUpdate` (Xbox PDB; the actors' callers pass the actor): the byte
+/// at +0x18d (`AL`).
+pub fn force_next_update(e: &mut Engine, this: Ptr) -> u8 {
+    e.mem.u8(this.addr().wrapping_add(0x18d))
+}
+
+// Typed from 008b8e90
+/// `Actor::IsInFaction` (Xbox PDB): with no faction changes in the reference's extra data (+0x44,
+/// `005d43c0` in place; `0042e800`, the extra data family's), whether the base form's faction list
+/// (the base form at +0x20, `004181e0` in place; its list at +0x30) holds `faction` (`0047ebf0`);
+/// with changes, whether the base form holds it and the changes do not expel the actor
+/// (`00437080`), else whether the changes hold it (`00437010`).
+pub fn is_in_faction(e: &mut Engine, this: Ptr, faction: u32) -> bool {
+    let list = this.addr().wrapping_add(0x44);
+    let changes = typed_call!(
+        extra_data::FAMILY,
+        0x0042_e800,
+        extra_data::more_setters::faction_changes(e, list)
+    );
+    let base = e.mem.u32(this.addr().wrapping_add(0x20));
+    let in_base = e
+        .call(0x0047_ebf0, &args![base.wrapping_add(0x30), faction])
+        .bool();
+    if changes == 0 {
+        return in_base;
+    }
+    if in_base && !e.call(0x0043_7080, &args![changes, faction]).bool() {
+        return true;
+    }
+    e.call(0x0043_7010, &args![changes, faction]).bool()
 }
