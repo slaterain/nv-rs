@@ -404,7 +404,6 @@ fn stand_ins(e: &mut Engine) {
         ret(a[1])
     });
     e.register(0x0062_0b80, logged::<0x7a>);
-    e.register(0x005f_36f0, logged::<0x7b>);
 }
 
 /// The objects of a seed's world.
@@ -755,6 +754,7 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
 /// the base form, the form type, the form id, the cell's load state, the combat byte, the turret
 /// byte, the player's sleep time, the list's node and next; and the slots' constant bodies.
 const IN_PLACE: &[u32] = &[
+    0x005f_36f0,
     0x0062_1270,
     0x0062_1240,
     0x0062_9670,
