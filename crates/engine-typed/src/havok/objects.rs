@@ -8,9 +8,9 @@
 //! byte +0xE8).
 
 use super::FAMILY;
-use crate::culling;
+use crate::{culling, dispatch};
 use engine_core::ptr::Ptr;
-use engine_core::{typed_call, Engine};
+use engine_core::{args, typed_call, Engine};
 
 /// The word `Synchronize` sets in the thread block (`+0x2C0`): 1 and 2 hold back one direction of
 /// the transform exchange, 3 both.
@@ -102,4 +102,110 @@ pub fn q_keyframe(e: &mut Engine, this: Ptr) -> bool {
     }
     let object = e.mem.u32(body.wrapping_add(8));
     object == 0 || matches!(e.mem.u8(object.wrapping_add(0xe8)), 4 | 5)
+}
+
+/// The hook told of a changed transform (`01267b68`), the byte that reports every transform as
+/// changed (`01267b6c`), the rotation's (`01017d00`) and the translation's (`01013ea4`) tolerances.
+const CHANGE_HOOK: u32 = 0x0126_7b68;
+const ALWAYS_CHANGED: u32 = 0x0126_7b6c;
+const ROTATION_TOLERANCE: u32 = 0x0101_7d00;
+const TRANSLATION_TOLERANCE: u32 = 0x0101_3ea4;
+
+fn copy_words(e: &mut Engine, from: u32, to: u32, count: u32) {
+    for word in 0..count {
+        let value = e.mem.u32(from.wrapping_add(4 * word));
+        e.mem.set_u32(to.wrapping_add(4 * word), value);
+    }
+}
+
+// Typed from 00c6bbb0
+/// `bhkNiCollisionObject::SetTransform` (Xbox PDB; `thiscall(this, &transform)`, an `NiTransform`:
+/// rotation +0, translation +0x24): nothing without a scene object (+8). With `bSetLocal` (flags
+/// +0xC bit 3) the transform is first taken into the parent's space (the inverse of the parent's
+/// world transform, `004b4880`, times it, `0062c250`) and becomes the scene object's local
+/// rotation (+0x34) and translation (+0x58). The world transform (+0x68, +0x8C) is then replaced
+/// unless nothing changed: the rotation within 0.001 row by row (`0049e2f0`) and the translation
+/// within `01013ea4`, or always when the byte at `01267b6c` is set (flags 3). With `bNotify` (bit 2)
+/// the hook at `01267b68`, if any, hears `(this, flags)`: 2 for the rotation, 1 for the
+/// translation.
+pub fn set_transform(e: &mut Engine, this: Ptr, transform: Ptr) {
+    let me = this.addr();
+    let scene = e.mem.u32(me.wrapping_add(8));
+    if scene == 0 {
+        return;
+    }
+    let t = transform.addr();
+    if e.mem.u8(me.wrapping_add(0xc)) & 8 != 0 {
+        let parent = e.mem.u32(scene.wrapping_add(0x18));
+        e.with_stack(0x68, |e, area| {
+            let local = area.addr();
+            let source = if parent == 0 {
+                t
+            } else {
+                let (from, inverse) = (Ptr::new(parent.wrapping_add(0x68)), Ptr::new(local));
+                typed_call!(
+                    dispatch::FAMILY,
+                    0x004b_4880,
+                    dispatch::math::invert_non_uniform(e, from, inverse)
+                );
+                let product = Ptr::new(local + 0x34);
+                typed_call!(
+                    dispatch::FAMILY,
+                    0x0062_c250,
+                    dispatch::math::compose(e, inverse, product, transform.cast())
+                )
+                .addr()
+            };
+            copy_words(e, source, local, 0xd);
+            copy_words(e, local, scene.wrapping_add(0x34), 9);
+            copy_words(e, local + 0x24, scene.wrapping_add(0x58), 3);
+        });
+    }
+    let flags = if e.mem.u8(ALWAYS_CHANGED) != 0 {
+        3
+    } else {
+        let tolerance = e.mem.f32(ROTATION_TOLERANCE);
+        let world = Ptr::new(scene.wrapping_add(0x68));
+        let mut flags = 0;
+        if !typed_call!(FAMILY, 0x00c6_b5f0, rotations_match(e, world, transform, tolerance)) {
+            flags = 2;
+        }
+        let tolerance = e.mem.f32(TRANSLATION_TOLERANCE);
+        let (here, there) = (
+            Ptr::new(scene.wrapping_add(0x8c)),
+            Ptr::new(t.wrapping_add(0x24)),
+        );
+        if !typed_call!(
+            dispatch::FAMILY,
+            0x0049_e2f0,
+            dispatch::math::points_close(e, here, there, tolerance)
+        ) {
+            flags |= 1;
+        }
+        if flags == 0 {
+            return;
+        }
+        flags
+    };
+    copy_words(e, t, scene.wrapping_add(0x68), 9);
+    copy_words(e, t.wrapping_add(0x24), scene.wrapping_add(0x8c), 3);
+    let hook = e.mem.u32(CHANGE_HOOK);
+    if hook != 0 && e.mem.u8(me.wrapping_add(0xc)) & 4 != 0 {
+        e.call(hook, &args![me, flags]);
+    }
+}
+
+// Typed from 00c6b5f0
+/// Whether two 3x3 rotations (rows of three floats) match row by row within `tolerance` (no map
+/// name; cdecl `(a, b, tolerance)`): each row pair through `0049e2f0`, false at the first that
+/// does not (the exe compares float copies of the rows; the copies change no comparison).
+pub fn rotations_match(e: &mut Engine, a: Ptr, b: Ptr, tolerance: f32) -> bool {
+    (0..3u32).all(|row| {
+        let (row_a, row_b) = (a.byte_add(12 * row).cast(), b.byte_add(12 * row).cast());
+        typed_call!(
+            dispatch::FAMILY,
+            0x0049_e2f0,
+            dispatch::math::points_close(e, row_a, row_b, tolerance)
+        )
+    })
 }

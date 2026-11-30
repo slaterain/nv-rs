@@ -44,8 +44,10 @@ use engine_core::{entry, AbiFn};
 
 pub mod agents;
 pub mod bodies;
+pub mod casts;
 pub mod filter;
 pub mod height_field;
+pub mod keyframe;
 pub mod maths;
 pub mod motion;
 pub mod objects;
@@ -124,5 +126,40 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00c8_5750, agents::memory_router() -> u32),
         entry!(0x00d2_d890, agents::bv_tree_process(Ptr, u32, u32, u32, u32) -> u32),
         entry!(0x00d4_1a30, agents::pred_gsk_process(Ptr, Ptr, Ptr, Ptr, Ptr) -> u32),
+        entry!(0x00c8_e160, keyframe::apply_hard_keyframe(Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00c7_4c90, keyframe::quaternion_axis(Ptr, Ptr)),
+        entry!(0x0056_1690, keyframe::object_set_linear_velocity(Ptr, Ptr)),
+        entry!(0x0056_17c0, keyframe::object_set_angular_velocity(Ptr, Ptr)),
+        entry!(0x0056_16d0, keyframe::rigid_set_linear_velocity(Ptr, Ptr)),
+        entry!(0x0056_1800, keyframe::rigid_set_angular_velocity(Ptr, Ptr)),
+        entry!(0x0056_1730, keyframe::within(Ptr, Ptr, f32) -> u32),
+        entry!(0x00c6_bbb0, objects::set_transform(Ptr, Ptr)),
+        entry!(0x00c6_b5f0, objects::rotations_match(Ptr, Ptr, f32) -> bool),
+        entry!(0x00cb_3200, bodies::rigid_t_rotation(Ptr, Ptr) -> Ptr),
+        entry!(0x00cb_3370, bodies::rigid_t_position(Ptr, Ptr) -> Ptr),
+        entry!(0x00c6_d840, bodies::get_property(Ptr, Ptr, u32, u32) -> Ptr),
+        entry!(0x00c8_5ef0, bodies::world_object_property(Ptr, u32, u32) -> Ptr),
+        entry!(0x00ca_c0f0, bodies::proxy_world(Ptr) -> u32),
+        entry!(0x00ca_c110, bodies::un_mark_write(Ptr) -> u32),
+        entry!(0x00cf_cc20, bodies::release(Ptr)),
+        entry!(0x0062_1270, bodies::flags_masked(u32, u32) -> u32),
+        entry!(0x0062_6870, bodies::clear_count(Ptr)),
+        entry!(0x0062_6790, bodies::empty_loop(u32, i32)),
+        entry!(0x00c7_f640, maths::set_transformed_pos(Ptr, Ptr, Ptr)),
+        entry!(0x00cd_4e00, maths::matrix_approximately_equal(Ptr, Ptr, Ptr, f32) -> Ptr),
+        entry!(0x00cb_2160, maths::transform_approximately_equal(Ptr, Ptr, Ptr, f32) -> Ptr),
+        entry!(0x00ca_37e0, shapes::strips_aabb(Ptr, Ptr, f32, Ptr)),
+        entry!(0x00d5_8ee0, shapes::convex_supporting_vertex(Ptr, Ptr, Ptr)),
+        entry!(0x00d5_8d10, shapes::convex_sphere_count(Ptr) -> u32),
+        entry!(0x00cf_edd0, agents::process_agent(Ptr, Ptr, Ptr)),
+        entry!(0x00cb_f710, casts::add_broad_phase_handle(Ptr, Ptr, u32) -> f32),
+        entry!(0x00cf_2510, casts::phantom_cast_ray(Ptr, Ptr, u32)),
+        entry!(0x00d2_6b30, casts::tree_cast(Ptr, u32, u32, u32)),
+        entry!(0x00d2_60d0, casts::field_cast(Ptr, Ptr, u32, Ptr)),
+        entry!(0x00c9_e2a0, casts::convex_cast(Ptr, u32, Ptr, Ptr)),
+        entry!(0x00ca_9440, casts::closest_add_hit(Ptr, Ptr, Ptr)),
+        entry!(0x00cf_0860, casts::shape_keys(Ptr, i32, Ptr) -> i32),
+        entry!(0x0043_b4d0, filter::layer_of(Ptr) -> u32),
+        entry!(0x0062_4070, filter::biped_layer(Ptr) -> bool),
     ]
 }

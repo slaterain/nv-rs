@@ -425,7 +425,7 @@ pub fn fn_00621210(e: &mut Engine, this: u32, result: u32) -> u32 {
 /// Whether bit 0x800 is set in the flags of the controller part at +0x410
 /// (`00621270`).
 pub fn fn_00621240(e: &mut Engine, this: u32) -> bool {
-    fn_00621270(e, this.wrapping_add(0x410), 0x800) != 0
+    e.call(0x0062_1270, &args![this.wrapping_add(0x410), 0x800u32]).u32() != 0
 }
 
 // Translated from 00621270 (decompiled, FalloutNV.exe 1.4.0.525)

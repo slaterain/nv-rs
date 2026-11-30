@@ -5,8 +5,11 @@
 //! `bhkWorldObject::GethkWorld`, the character proxy's phantom, `hkpEntity::activate` and the
 //! reference-counted pointer's assignment.
 
+use super::maths::{self, Vec4};
+use super::{keyframe, FAMILY};
+use crate::animation;
 use engine_core::ptr::Ptr;
-use engine_core::{args, sync_direct, Engine};
+use engine_core::{args, sync_direct, typed_call, Engine};
 
 /// The shared zero vector (`01267e30`) and the default rotation (`012683b0`) a body without a Havok
 /// body answers.
@@ -170,3 +173,147 @@ pub fn ref_assign(e: &mut Engine, this: Ptr, source: Ptr) -> Ptr {
     }
     this
 }
+
+/// The constant vector of four -0.5 (`010c71e0`) the offset's turn adds to `w * w`.
+const MINUS_HALF: u32 = 0x010c_71e0;
+
+// Typed from 00cb3200
+/// `bhkRigidBodyT::GetRotation` (Xbox PDB; `thiscall(this, &out)`): the body's rotation
+/// (`bhkRigidBody`'s, `00c8d130`) times the inverse of the local rotation (+0x20, `00c74ac0`), into
+/// `out`; answers `out`.
+pub fn rigid_t_rotation(e: &mut Engine, this: Ptr, out: Ptr) -> Ptr {
+    e.with_stack(0x10, |e, body_rotation| {
+        typed_call!(FAMILY, 0x00c8_d130, rotation(e, this, body_rotation));
+        let local = this.byte_add(0x20);
+        typed_call!(
+            animation::FAMILY,
+            0x00c7_4ac0,
+            animation::bhk_blend::relative_rotation(e, out, body_rotation, local)
+        );
+    });
+    out
+}
+
+// Typed from 00cb3370
+/// `bhkRigidBodyT::GetPosition` (Xbox PDB; `thiscall(this, &out)`): without `this` or a Havok body
+/// the zero vector (`01267e30`); otherwise the body's position (`00c8d0f0`) less the local offset
+/// (+0x30) turned by the rotation (slot 0xD8): `2 * (cross(q.xyz, o) * w + (w * w - 0.5) * o +
+/// dot(o, q) * q)`. Answers `out`.
+pub fn rigid_t_position(e: &mut Engine, this: Ptr, out: Ptr) -> Ptr {
+    let me = this.addr();
+    if this.is_null() || e.mem.u32(me.wrapping_add(8)) == 0 {
+        copy_vector(e, out.addr(), NO_POSITION);
+        return out;
+    }
+    let half = e.with_stack(0x10, |e, rotation| {
+        keyframe::body_rotation(e, me, rotation.addr());
+        let q = maths::load(e, rotation.addr());
+        let o = maths::load(e, me.wrapping_add(0x30));
+        let bias = maths::load(e, MINUS_HALF);
+        let m = |a: Vec4, b: Vec4| -> Vec4 { std::array::from_fn(|i| a[i] * b[i]) };
+        let s = |a: Vec4, b: Vec4| -> Vec4 { std::array::from_fn(|i| a[i] + b[i]) };
+        let product = m(o, q);
+        let dot = product[2] + (product[1] + product[0]);
+        let backward = m([o[1], o[2], o[0], o[3]], [q[2], q[0], q[1], q[3]]);
+        let forward = m([o[2], o[0], o[1], o[3]], [q[1], q[2], q[0], q[3]]);
+        let w = [q[3]; 4];
+        let cross = m(std::array::from_fn(|i| forward[i] - backward[i]), w);
+        let along = m(s(m(w, w), bias), o);
+        s(cross, s(along, m([dot; 4], q)))
+    });
+    typed_call!(FAMILY, 0x00c8_d0f0, position(e, this, out));
+    let at = maths::load(e, out.addr());
+    maths::store(e, out.addr(), std::array::from_fn(|i| at[i] - (half[i] + half[i])));
+    out
+}
+
+// Typed from 00c6d840
+/// `hkpWorldObject::getProperty` (Xbox PDB; `thiscall(this, &out, key, unused)`): the 8-byte value
+/// of the first property with `key` (+0x78 the 16-byte entries: key, pad, value; +0x7C their
+/// count), or zeros, at `out`; answers `out`.
+pub fn get_property(e: &mut Engine, this: Ptr, out: Ptr, key: u32, _unused: u32) -> Ptr {
+    let me = this.addr();
+    let count = e.mem.i32(me.wrapping_add(0x7c));
+    let data = e.mem.u32(me.wrapping_add(0x78));
+    let found = (0..count.max(0) as u32)
+        .map(|index| data.wrapping_add(index << 4))
+        .find(|entry| e.mem.u32(*entry) == key);
+    let (low, high) = match found {
+        Some(entry) => (e.mem.u32(entry + 8), e.mem.u32(entry + 0xc)),
+        None => (0, 0),
+    };
+    e.mem.set_u32(out.addr().wrapping_add(4), high);
+    e.mem.set_u32(out.addr(), low);
+    out
+}
+
+// Typed from 00c85ef0
+/// `bhkWorldObject::GetProperty` (map name; cdecl `(&out, object, key)`): the low word of the
+/// Havok object's property `key` (`00c6d840`), 0 without an object, stored at `out` as a signed
+/// 64-bit value; answers `out`.
+pub fn world_object_property(e: &mut Engine, out: Ptr, object: u32, key: u32) -> Ptr {
+    let value = if object == 0 {
+        0
+    } else {
+        e.with_stack(8, |e, pair| {
+            let property = typed_call!(
+                FAMILY,
+                0x00c6_d840,
+                get_property(e, Ptr::new(object), pair, key, 0)
+            );
+            e.mem.u32(property.addr())
+        })
+    };
+    e.mem.set_u32(out.addr(), value);
+    e.mem.set_u32(out.addr().wrapping_add(4), ((value as i32) >> 31) as u32);
+    out
+}
+
+// Typed from 00cac0f0
+/// `bhkCharacterProxy::GethkWorld` (Xbox PDB; `thiscall`): the world (+8) of the Havok proxy's
+/// (+8) shape phantom (`00cac980`), 0 without either.
+pub fn proxy_world(e: &mut Engine, this: Ptr) -> u32 {
+    let proxy = e.mem.u32(this.addr().wrapping_add(8));
+    if proxy == 0 {
+        return 0;
+    }
+    let phantom = typed_call!(FAMILY, 0x00ca_c980, proxy_phantom(e, Ptr::new(proxy)));
+    if phantom == 0 {
+        0
+    } else {
+        e.mem.u32(phantom.wrapping_add(8))
+    }
+}
+
+// Typed from 00cac110
+/// `bhkCharacterProxy::UnMarkWrite` (Xbox PDB; `thiscall`): the object's slot 0x98, its answer.
+pub fn un_mark_write(e: &mut Engine, this: Ptr) -> u32 {
+    e.vcall(this.addr(), 0x98, &[]).u32()
+}
+
+// Typed from 00cfcc20
+/// Deletes an object (no map name; `thiscall`): its deleting destructor (slot 0) with 1, unless
+/// `this` is null.
+pub fn release(e: &mut Engine, this: Ptr) {
+    if !this.is_null() {
+        e.vcall(this.addr(), 0, &args![1u32]);
+    }
+}
+
+// Typed from 00621270
+/// The flags word (+4) of a caster's record, masked (no map name; `thiscall(this, mask)`).
+pub fn flags_masked(e: &mut Engine, this: u32, mask: u32) -> u32 {
+    e.mem.u32(this.wrapping_add(4)) & mask
+}
+
+// Typed from 00626870
+/// Empties a list's count (no map name; `fastcall`): the loop over its entries that `00626790`
+/// makes has an empty body, so only the count (+4) is cleared.
+pub fn clear_count(e: &mut Engine, this: Ptr) {
+    e.mem.set_u32(this.addr().wrapping_add(4), 0);
+}
+
+// Typed from 00626790
+/// A loop over `count` entries with an empty body (no map name; cdecl `(unused, count)`): does
+/// nothing.
+pub fn empty_loop(_e: &mut Engine, _unused: u32, _count: i32) {}

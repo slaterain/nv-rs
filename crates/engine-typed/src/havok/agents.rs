@@ -13,7 +13,8 @@
 //! The predictive agent's few x87 steps are done in `f64` with a float store where the exe stores,
 //! as its translation does (the narrow phase runs on the Havok threads, at 53 bits).
 
-use super::{maths, shapes, FAMILY};
+use super::maths::{self, Vec4};
+use super::{shapes, FAMILY};
 use crate::native::to_float;
 use engine_core::ptr::Ptr;
 use engine_core::x87::x87_quiet_bits;
@@ -66,7 +67,7 @@ fn profile_stream(e: &mut Engine) -> u32 {
 }
 
 /// A 12-byte record (`label`, time stamp) while the stream has room.
-fn profile_record(e: &mut Engine, label: u32) {
+pub(super) fn profile_record(e: &mut Engine, label: u32) {
     let stream = profile_stream(e);
     let cursor = e.mem.u32(stream.wrapping_add(4));
     if cursor < e.mem.u32(stream.wrapping_add(0xc)) {
@@ -389,4 +390,238 @@ pub fn pred_gsk_process(
         (((counts[1] + counts[2] * 4 + counts[0]) * 2 + 0x1f) & 0xffff_fff0).wrapping_add(data);
     profile_record(e, GSK_END);
     next
+}
+
+/// The agent machine's helpers that stay by address: `hkAgentMachine_processTransformedShapes`
+/// (`00cfe1d0`, cdecl, five words) and `hkSweptTransformUtil::lerp2` (`00cf1510`, cdecl, three).
+const PROCESS_TRANSFORMED_SHAPES: u32 = 0x00cf_e1d0;
+const SWEPT_LERP2: u32 = 0x00cf_1510;
+/// The distance a restarted entry keeps (`0104e148`).
+const UNSET_DISTANCE: u32 = 0x0104_e148;
+/// The dispatcher's tables of agent functions, by the entry's agent type (byte +1, 0x50 bytes
+/// each): process (+0x16DC), prepare at a time (+0x16D8) and pass on (+0x16B8).
+const AGENT_PROCESS: u32 = 0x16dc;
+const AGENT_PREPARE: u32 = 0x16d8;
+const AGENT_PASS_ON: u32 = 0x16b8;
+
+/// The agent function of `table` for the entry's agent type.
+fn agent_function(e: &Engine, entry: u32, ctx: u32, table: u32) -> u32 {
+    let dispatcher = e.mem.u32(ctx);
+    let record = u32::from(e.mem.u8(entry.wrapping_add(1))) * 0x50;
+    e.mem
+        .u32(dispatcher.wrapping_add(record).wrapping_add(table))
+}
+
+/// An agent's process function with its five words: this family's agents directly.
+fn run_agent(e: &mut Engine, function: u32, w: [u32; 5]) {
+    match function {
+        0x00d4_1a30 => {
+            let [a, b, c, d, f] = w.map(Ptr::new);
+            typed_call!(FAMILY, 0x00d4_1a30, pred_gsk_process(e, a, b, c, d, f));
+        }
+        0x00d2_d890 => {
+            let agent = Ptr::new(w[0]);
+            typed_call!(FAMILY, 0x00d2_d890, bv_tree_process(e, agent, w[1], w[2], w[3], w[4]));
+        }
+        _ => {
+            e.call(function, &w);
+        }
+    }
+}
+
+/// The relative transform of the two motions (`hkTransform::setMulInverseMul`, directly).
+fn relative_transform(e: &mut Engine, out: u32, a: u32, b: u32) {
+    let (out, a, b) = (Ptr::new(out), Ptr::new(a), Ptr::new(b));
+    typed_call!(FAMILY, 0x00cb_22f0, maths::set_mul_inverse_mul(e, out, a, b));
+}
+
+/// The bodies' sweep over the step (`x` and `y` the two motions): `(x[0x40] - x[0x50]) * a +
+/// (y[0x50] - y[0x40]) * b` lane by lane with `a = step * x.f[0x5c]`, `b = step * y.f[0x5c]`, its
+/// fourth lane `x.f[0x9c] * a * x.f[0xa0] + y.f[0x9c] * b * y.f[0xa0]` on the x87 (53 bits).
+fn swept_offset(e: &Engine, x: u32, y: u32, step: f32) -> Vec4 {
+    let a = e.mem.f32(x.wrapping_add(0x5c)) * step;
+    let b = step * e.mem.f32(y.wrapping_add(0x5c));
+    let (x40, x50) = (maths::load(e, x.wrapping_add(0x40)), maths::load(e, x.wrapping_add(0x50)));
+    let (y40, y50) = (maths::load(e, y.wrapping_add(0x40)), maths::load(e, y.wrapping_add(0x50)));
+    let mut v: Vec4 = std::array::from_fn(|l| (x40[l] - x50[l]) * a + (y50[l] - y40[l]) * b);
+    let f = |at: u32| f64::from(e.mem.f32(at));
+    v[3] = (f(x.wrapping_add(0x9c)) * f64::from(a) * f(x.wrapping_add(0xa0))
+        + f(y.wrapping_add(0x9c)) * f64::from(b) * f(y.wrapping_add(0xa0))) as f32;
+    v
+}
+
+/// The input record's five words: the two bodies, 0, the collision input and the entry's +8.
+fn fill_input(e: &mut Engine, base: u32, first: u32, second: u32, ctx: u32, entry: u32) {
+    let word = e.mem.u32(entry.wrapping_add(8));
+    for (k, w) in (0u32..).zip([first, second, 0, ctx, word]) {
+        e.mem.set_u32(base + 4 * k, w);
+    }
+}
+
+/// A float copied through the x87 (`FLD`/`FSTP`).
+fn copy_float(e: &mut Engine, from: u32, to: u32) {
+    let bits = x87_quiet_bits(e.mem.u32(from));
+    e.mem.set_u32(to, bits);
+}
+
+// Typed from 00cfedd0
+/// `hkAgentNnMachine_ProcessAgent` (engine map; cdecl `(entry, input, output)`): one agent entry
+/// brought to the collision input's time and its agent run. In a frame of 0x7C0 bytes the input
+/// record is at +0x20: the bodies, the input, the entry's word, the relative transform (+0x20), the
+/// pending distance (+0x60) and the bodies' sweep (+0x70). Type 2 runs its agent at once; type 4
+/// first checks the entry's time and remaining distance; type 6 is its object's slot 0x18; types
+/// 10, 12 and 14 resolve the bodies' transform shapes first (`00cfe1d0`) and go on as 2, 4 or 6.
+/// The other types do nothing. This family's agents run directly.
+pub fn process_agent(e: &mut Engine, entry: Ptr, ctx: Ptr, output: Ptr) {
+    e.with_stack(0x7c0, |e, frame| {
+        process_entry(e, frame.addr() + 0x20, entry.addr(), ctx.addr(), output.addr());
+    });
+}
+
+fn process_entry(e: &mut Engine, base: u32, entry: u32, ctx: u32, output: u32) {
+    let mut kind = u32::from(e.mem.u8(entry));
+    let mut first = e.mem.u32(entry.wrapping_add(0x10));
+    let mut second = e.mem.u32(entry.wrapping_add(0x14));
+    loop {
+        match kind {
+            2 => {
+                fill_input(e, base, first, second, ctx, entry);
+                let (a, b) = (e.mem.u32(first.wrapping_add(8)), e.mem.u32(second.wrapping_add(8)));
+                let step = e.mem.f32(ctx.wrapping_add(0x58));
+                let sweep = swept_offset(e, a, b, step);
+                maths::store(e, base + 0x70, sweep);
+                relative_transform(e, base + 0x20, a, b);
+                let function = agent_function(e, entry, ctx, AGENT_PROCESS);
+                run_agent(e, function, [base, entry, entry.wrapping_add(0x20), 0, output]);
+                return;
+            }
+            4 => {
+                sweep_entry(e, base, entry, ctx, output, (first, second));
+                return;
+            }
+            6 => {
+                let object = e.mem.u32(entry.wrapping_add(0x20));
+                e.vcall(object, 0x18, &args![first, second, ctx, output]);
+                return;
+            }
+            10 | 12 | 14 => {
+                let changed = base.wrapping_sub(9);
+                first = e
+                    .call(
+                        PROCESS_TRANSFORMED_SHAPES,
+                        &args![first, base + 0x180, base + 0x200, 4u32, changed],
+                    )
+                    .u32();
+                second = e
+                    .call(
+                        PROCESS_TRANSFORMED_SHAPES,
+                        &args![second, base + 0x1c0, base + 0x4c0, 4u32, changed],
+                    )
+                    .u32();
+                kind &= 0xf7;
+            }
+            _ => return,
+        }
+    }
+}
+
+/// Type 4: an entry with a time (+0x18), a separating vector (+0x20) and a remaining distance
+/// (+0x2C). At another time than the input's it is restarted (no state at `[input + 0x60] + 0x10`:
+/// the input's second time stored, the vector cleared, the unset distance) or prepared at the time
+/// (`+0x16D8` with both bodies there). Then the distance less the vector's dot product with the
+/// sweep: not below the input's limit (+8) it is kept and the entry passed on (`+0x16B8`, when its
+/// byte +2 asks); otherwise the agent runs with that distance pending.
+fn sweep_entry(e: &mut Engine, base: u32, entry: u32, ctx: u32, output: u32, bodies: (u32, u32)) {
+    let (first, second) = bodies;
+    fill_input(e, base, first, second, ctx, entry);
+    let (a, b) = (e.mem.u32(first.wrapping_add(8)), e.mem.u32(second.wrapping_add(8)));
+    let step = e.mem.f32(ctx.wrapping_add(0x58));
+    let sweep = swept_offset(e, a, b, step);
+    maths::store(e, base + 0x70, sweep);
+    let same_time = e.mem.f32(entry.wrapping_add(0x18)) == e.mem.f32(ctx.wrapping_add(0x50));
+    let pending = if !same_time
+        && e.mem.u32(e.mem.u32(ctx.wrapping_add(0x60)).wrapping_add(0x10)) == 0
+    {
+        copy_float(e, ctx.wrapping_add(0x54), entry.wrapping_add(0x18));
+        for word in 0..4u32 {
+            e.mem.set_u32(entry.wrapping_add(0x20 + 4 * word), 0);
+        }
+        let restarted = x87_quiet_bits(e.mem.u32(UNSET_DISTANCE));
+        e.mem.set_u32(entry.wrapping_add(0x2c), restarted);
+        f32::from_bits(restarted)
+    } else {
+        if !same_time {
+            prepare_at_time(e, base, entry, ctx);
+        }
+        copy_float(e, ctx.wrapping_add(0x54), entry.wrapping_add(0x18));
+        let v = maths::load(e, entry.wrapping_add(0x20));
+        let s = maths::load(e, base + 0x70);
+        let dot = (v[2] * s[2] + s[3]) + (v[1] * s[1] + v[0] * s[0]);
+        let left = f64::from(e.mem.f32(entry.wrapping_add(0x2c)));
+        let remaining = (left - f64::from(dot)) as f32;
+        if e.mem.f32(ctx.wrapping_add(8)) <= remaining {
+            e.mem.set_f32(entry.wrapping_add(0x2c), remaining);
+            if e.mem.u8(entry.wrapping_add(2)) != 0 {
+                let function = agent_function(e, entry, ctx, AGENT_PASS_ON);
+                let word = e.mem.u32(base + 0x10);
+                let passed = e.mem.u32(output.wrapping_add(4));
+                e.call(function, &args![entry, entry.wrapping_add(0x30), word, passed]);
+            }
+            return;
+        }
+        remaining
+    };
+    e.mem.set_f32(base + 0x60, pending);
+    relative_transform(e, base + 0x20, a, b);
+    let function = agent_function(e, entry, ctx, AGENT_PROCESS);
+    let words = [
+        base,
+        entry,
+        entry.wrapping_add(0x30),
+        entry.wrapping_add(0x20),
+        output,
+    ];
+    run_agent(e, function, words);
+}
+
+/// Both motions interpolated to the input's time (`lerp2` into +0xA0 and +0xE0), two body records
+/// (+0x80, +0x90) and a second input (+0x120, its transform +0x140) made of them, and the agent's
+/// prepare function (`+0x16D8`) run with it.
+fn prepare_at_time(e: &mut Engine, base: u32, entry: u32, ctx: u32) {
+    let first = e.mem.u32(base);
+    e.mem.set_u32(base + 0x128, 0);
+    let motion_a = e.mem.u32(first.wrapping_add(8)).wrapping_add(0x40);
+    let time = x87_quiet_bits(e.mem.u32(ctx.wrapping_add(0x50)));
+    e.call(SWEPT_LERP2, &args![motion_a, time, base + 0xa0]);
+    let second = e.mem.u32(base + 4);
+    let motion_b = e.mem.u32(second.wrapping_add(8)).wrapping_add(0x40);
+    let input = e.mem.u32(base + 0xc);
+    let time = x87_quiet_bits(e.mem.u32(input.wrapping_add(0x50)));
+    e.call(SWEPT_LERP2, &args![motion_b, time, base + 0xe0]);
+    let word = e.mem.u32(base + 0x10);
+    e.mem.set_u32(base + 0x130, word);
+    let first_words = [e.mem.u32(first), e.mem.u32(first.wrapping_add(4))];
+    let second_words = [e.mem.u32(second), e.mem.u32(second.wrapping_add(4))];
+    e.mem.set_u32(base + 0x120, base + 0x80);
+    let input = e.mem.u32(base + 0xc);
+    e.mem.set_u32(base + 0x12c, input);
+    e.mem.set_u32(base + 0x124, base + 0x90);
+    for (at, w) in [
+        (0x84, first_words[1]),
+        (0x80, first_words[0]),
+        (0x9c, second),
+        (0x94, second_words[1]),
+        (0x98, base + 0xe0),
+        (0x8c, first),
+        (0x88, base + 0xa0),
+        (0x90, second_words[0]),
+    ] {
+        e.mem.set_u32(base + at, w);
+    }
+    relative_transform(e, base + 0x140, base + 0xa0, base + 0xe0);
+    let function = agent_function(e, entry, ctx, AGENT_PREPARE);
+    e.call(
+        function,
+        &args![base + 0x120, entry, entry.wrapping_add(0x30), entry.wrapping_add(0x20)],
+    );
 }

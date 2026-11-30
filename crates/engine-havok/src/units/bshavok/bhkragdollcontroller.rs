@@ -6173,7 +6173,7 @@ fn turn_bone_body(e: &mut Engine, this: u32, entry: u32, target: Ptr, turn: u32,
     let limit = x87_mul(x87_load32(limit_degrees), radians);
     if x87_load32(angle) > limit {
         angle = x87_store32(limit);
-        fn_00c74c90(e, Ptr::new(turn), Ptr::new(axis));
+        e.call(0x00c7_4c90, &args![turn, axis]);
         let normalised = refined_normal(e, load4(e, axis));
         store4(e, axis, normalised);
         e.call(SET_AXIS_ANGLE, &args![turn, axis, angle]);

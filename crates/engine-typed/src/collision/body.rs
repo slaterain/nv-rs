@@ -16,11 +16,8 @@ use engine_core::{args, typed_call, Engine};
 const GET_HK_WORLD: u32 = 0x00c8_7a40;
 const OBJECT_TEST: u32 = 0x0047_b470;
 const MOTION_TYPE_TEST: u32 = 0x00c8_cce0;
-const APPLY_HARD_KEYFRAME: u32 = 0x00c8_e160;
 const NORMALIZE_QUATERNION: u32 = 0x0056_11c0;
 /// The body's velocities set (`00561690`, `005617c0`, `thiscall(body, vector)`), by address.
-const SET_LINEAR_VELOCITY: u32 = 0x0056_1690;
-const SET_ANGULAR_VELOCITY: u32 = 0x0056_17c0;
 /// The Havok lock (`01267b80`: owner, count), the zero vector (`01267e30`), the velocity epsilon
 /// (`01017d00`) and the absolute-value mask (`01017d10`).
 const LOCK: u32 = 0x0126_7b80;
@@ -189,7 +186,12 @@ pub fn ni_to_hk(e: &mut Engine, this: Ptr) {
                 // Near: zero the velocities that are not already (nearly) zero.
                 let linear = typed_call!(FAMILY, 0x0056_0d80, linear_velocity(e, Ptr::new(body)));
                 if !velocity_within_epsilon(e, linear.addr(), 4) {
-                    e.call(SET_LINEAR_VELOCITY, &args![body, ZERO_VECTOR]);
+                    let (body, zero) = (Ptr::new(body), Ptr::new(ZERO_VECTOR));
+                    typed_call!(
+                        havok::FAMILY,
+                        0x0056_1690,
+                        havok::keyframe::object_set_linear_velocity(e, body, zero)
+                    );
                 }
                 let angular = typed_call!(
                     dispatch::FAMILY,
@@ -197,7 +199,12 @@ pub fn ni_to_hk(e: &mut Engine, this: Ptr) {
                     dispatch::scene::body_vector(e, Ptr::new(body))
                 );
                 if !velocity_within_epsilon(e, angular.addr(), 4) {
-                    e.call(SET_ANGULAR_VELOCITY, &args![body, ZERO_VECTOR]);
+                    let (body, zero) = (Ptr::new(body), Ptr::new(ZERO_VECTOR));
+                    typed_call!(
+                        havok::FAMILY,
+                        0x0056_17c0,
+                        havok::keyframe::object_set_angular_velocity(e, body, zero)
+                    );
                 }
                 return;
             }
@@ -205,9 +212,11 @@ pub fn ni_to_hk(e: &mut Engine, this: Ptr) {
         if e.call(OBJECT_TEST, &args![this]).bool()
             || e.call(MOTION_TYPE_TEST, &args![type_word]).bool()
         {
-            e.call(
-                APPLY_HARD_KEYFRAME,
-                &args![body, translation, quaternion, LOCK],
+            let (body, at, rotation) = (Ptr::new(body), Ptr::new(translation), Ptr::new(quaternion));
+            typed_call!(
+                havok::FAMILY,
+                0x00c8_e160,
+                havok::keyframe::apply_hard_keyframe(e, body, at, rotation, Ptr::new(LOCK))
             );
             return;
         }

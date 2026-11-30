@@ -12,7 +12,8 @@ use engine_core::sse::{addps, subps};
 use engine_core::x87::x87_quiet_bits;
 use engine_core::{typed_call, Engine};
 
-use super::FAMILY;
+use super::{maths, FAMILY};
+use crate::crt;
 
 /// The triangle's vertex index table (`011b3b4c`) and extrusion factor table (`011b3b20`), one word
 /// per vertex id.
@@ -283,3 +284,169 @@ pub fn strips_child_shape(e: &mut Engine, this: Ptr, key: u32, buffer: Ptr) -> P
 /// An empty virtual method (`thiscall(this, word, word)`, `RET 8`; in the slots at `0109650c`,
 /// `0109651c`, `0109675c` and `0109676c`): does nothing.
 pub fn nothing(_e: &mut Engine, _this: Ptr, _first: u32, _second: u32) {}
+
+/// `hkPackedNiTriStripsShape` (from the shape, not its container): the box's transform (+0x20)
+/// and the box it gave (+0x60), the scale the box was made at (`fAabbScale`, +0x80), the data
+/// (+0x84: the vertex count +0xC, the vertices, 12 bytes each, +0x18), the scale (`vScale`, +0x90)
+/// and the radius (`fRadius`, +0xA0).
+const SHAPE_BOX_TRANSFORM: u32 = 0x20;
+const SHAPE_BOX: u32 = 0x60;
+const SHAPE_BOX_SCALE: u32 = 0x80;
+const SHAPE_DATA: u32 = 0x84;
+const SHAPE_SCALE: u32 = 0x90;
+const SHAPE_RADIUS: u32 = 0xa0;
+/// The box's "never made" test (`0104e138`, a `double`), the empty box's fills (`0104da48`,
+/// `0104e148`, `01011d78`) and the transform's tolerance (0.001, `01017d00`).
+const BOX_UNSET: u32 = 0x0104_e138;
+const EMPTY_MIN: u32 = 0x0104_da48;
+const EMPTY_MAX: u32 = 0x0104_e148;
+const EMPTY_W: u32 = 0x0101_1d78;
+const BOX_TOLERANCE: u32 = 0x0101_7d00;
+
+// Typed from 00ca37e0
+/// `hkPackedNiTriStripsShape::getAabbImpl` (Xbox PDB; `thiscall(this, &transform, tolerance, &out)`,
+/// the shape slot 0x1C): the box made before (+0x60) while it was made (its first lane not the
+/// unset value, as a `double`), at a transform within 0.001 of this one (`00cb2160`, in place) and
+/// at this scale (+0x80 equal to the scale's first lane); otherwise from the empty box the lane-wise
+/// `MINPS`/`MAXPS` of every vertex (through the x87, fourth lane 0, times the scale, moved by the
+/// transform as `setTransformedPos` does). Then the box grows by the radius plus `tolerance`.
+pub fn strips_aabb(e: &mut Engine, this: Ptr, transform: Ptr, tolerance: f32, out: Ptr) {
+    let me = this.addr();
+    let out = out.addr();
+    let mut cached = false;
+    if f64::from(e.mem.f32(me.wrapping_add(SHAPE_BOX))) != e.mem.f64(BOX_UNSET) {
+        let epsilon = e.mem.f32(BOX_TOLERANCE);
+        let equal = e.with_stack(4, |e, flag| {
+            let stored = Ptr::new(me.wrapping_add(SHAPE_BOX_TRANSFORM));
+            let answer = typed_call!(
+                FAMILY,
+                0x00cb_2160,
+                maths::transform_approximately_equal(e, stored, flag, transform, epsilon)
+            );
+            e.mem.u8(answer.addr()) != 0
+        });
+        cached = equal
+            && e.mem.f32(me.wrapping_add(SHAPE_SCALE))
+                == e.mem.f32(me.wrapping_add(SHAPE_BOX_SCALE));
+    }
+    let (low, high) = if cached {
+        (
+            load(e, me.wrapping_add(SHAPE_BOX)),
+            load(e, me.wrapping_add(SHAPE_BOX + 0x10)),
+        )
+    } else {
+        let (min_fill, max_fill, w_fill) = (
+            e.mem.u32(EMPTY_MIN),
+            e.mem.u32(EMPTY_MAX),
+            e.mem.u32(EMPTY_W),
+        );
+        let fill = |a: u32| [a, a, a, w_fill].map(f32::from_bits);
+        let (mut low, mut high) = (fill(min_fill), fill(max_fill));
+        let data = e.mem.u32(me.wrapping_add(SHAPE_DATA));
+        let count = e.mem.u32(data.wrapping_add(0xc));
+        if count != 0 {
+            let scale = load(e, me.wrapping_add(SHAPE_SCALE));
+            let columns = maths::columns4(e, transform.addr());
+            let vertices = e.mem.u32(data.wrapping_add(0x18));
+            for index in 0..count {
+                let at = vertices.wrapping_add(index.wrapping_mul(12));
+                let raw = [0u32, 4, 8]
+                    .map(|lane| f32::from_bits(x87_quiet_bits(e.mem.u32(at.wrapping_add(lane)))));
+                let vertex = [
+                    scale[0] * raw[0],
+                    scale[1] * raw[1],
+                    scale[2] * raw[2],
+                    scale[3] * 0.0,
+                ];
+                let corner = maths::transformed_pos(&columns, vertex);
+                low = std::array::from_fn(|l| min(low[l], corner[l]));
+                high = std::array::from_fn(|l| max(high[l], corner[l]));
+            }
+        }
+        (low, high)
+    };
+    let margin = e.mem.f32(me.wrapping_add(SHAPE_RADIUS)) + tolerance;
+    store(e, out, low.map(|lane| lane - margin));
+    store(e, out.wrapping_add(0x10), high.map(|lane| lane + margin));
+}
+
+/// `hkpConvexVerticesShape`: the rotated vertices (+0x40, `FourVectors` of 0x30 bytes: four
+/// vertices' x, y and z lanes) and their count of blocks (+0x44), the vertex count (+0x4C).
+const CONVEX_ROTATED: u32 = 0x40;
+const CONVEX_BLOCKS: u32 = 0x44;
+const CONVEX_COUNT: u32 = 0x4c;
+/// The supporting vertex's function-local static (four copies of the float at `0104e148` at
+/// `01268fa0`, made once under the guard bit 0 of `01268fb0`), the lane numbers it starts from
+/// (`010d9fe0`: 0.5, 1.5, 2.5, 3.5) and their step (`010d0fa0`: four 4.0).
+const BEST_SOURCE: u32 = 0x0104_e148;
+const BEST_INITIAL: u32 = 0x0126_8fa0;
+const BEST_GUARD: u32 = 0x0126_8fb0;
+const LANE_NUMBERS: u32 = 0x010d_9fe0;
+const LANE_STEP: u32 = 0x010d_0fa0;
+
+// Typed from 00d58ee0
+/// `hkpConvexVerticesShape::getSupportingVertexImpl` (Xbox PDB; `thiscall(this, &direction,
+/// &out)`): the vertex furthest along `direction`. Per lane of each block the greatest dot product
+/// `(y * dy + x * dx) + z * dz` (strictly greater wins, NaN never does) and its lane number; the four
+/// lanes then reduced in pairs (the second of a pair wins a tie), the winning number truncated
+/// (`_ftol2_sse`). The vertex goes to `out` through the x87 with `0x3f000000 | index` in the fourth
+/// lane.
+pub fn convex_supporting_vertex(e: &mut Engine, this: Ptr, direction: Ptr, out: Ptr) {
+    let me = this.addr();
+    if e.mem.u8(BEST_GUARD) & 1 == 0 {
+        let initial = x87_quiet_bits(e.mem.u32(BEST_SOURCE));
+        let guard = e.mem.u32(BEST_GUARD);
+        e.mem.set_u32(BEST_GUARD, guard | 1);
+        for lane in 0..4 {
+            e.mem.set_u32(BEST_INITIAL + 4 * lane, initial);
+        }
+    }
+    let data = e.mem.u32(me.wrapping_add(CONVEX_ROTATED));
+    let blocks = e.mem.i32(me.wrapping_add(CONVEX_BLOCKS)).wrapping_mul(4);
+    let d = load(e, direction.addr());
+    let mut best = load(e, BEST_INITIAL);
+    let mut numbers = load(e, LANE_NUMBERS);
+    let step = load(e, LANE_STEP);
+    let mut best_numbers: Vec4 = [0.0; 4];
+    if blocks > 0 {
+        let block_count = (((blocks - 1) as u32) >> 2) + 1;
+        for block in 0..block_count {
+            let base = data.wrapping_add(block.wrapping_mul(0x30));
+            let (x, y, z) = (
+                load(e, base),
+                load(e, base.wrapping_add(0x10)),
+                load(e, base.wrapping_add(0x20)),
+            );
+            for lane in 0..4 {
+                let dot = (y[lane] * d[1] + x[lane] * d[0]) + z[lane] * d[2];
+                if best[lane] < dot {
+                    best[lane] = dot;
+                    best_numbers[lane] = numbers[lane];
+                }
+                numbers[lane] += step[lane];
+            }
+        }
+    }
+    let first = if best[1] < best[0] { 0 } else { 1 };
+    let second = if best[3] < best[2] { 2 } else { 3 };
+    let winner = if best[second] < best[first] {
+        first
+    } else {
+        second
+    };
+    let value = f64::from(best_numbers[winner]);
+    let number = typed_call!(crt::FAMILY, 0x00ec_62c0, crt::math::ftol2_sse(e, value)) as u32;
+    let block = data.wrapping_add((number >> 2).wrapping_mul(0x30));
+    let to = out.addr();
+    for axis in 0..3u32 {
+        let word = e.mem.u32(block.wrapping_add(0x10 * axis + 4 * (number & 3)));
+        e.mem.set_u32(to.wrapping_add(4 * axis), x87_quiet_bits(word));
+    }
+    e.mem.set_u32(to.wrapping_add(0xc), number | 0x3f00_0000);
+}
+
+// Typed from 00d58d10
+/// `hkpConvexVerticesShape::getNumCollisionSpheresImpl` (Xbox PDB; `thiscall`): the vertex count.
+pub fn convex_sphere_count(e: &mut Engine, this: Ptr) -> u32 {
+    e.mem.u32(this.addr().wrapping_add(CONVEX_COUNT))
+}

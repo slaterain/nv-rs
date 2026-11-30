@@ -345,8 +345,9 @@ pub fn fn_00cd4e90(e: &mut Engine, this: Ptr, epsilon: f32) -> bool {
             copy_through_x87(e, to + destination, from + origin);
         }
         e.with_stack(4, |e, result| {
-            let answer =
-                hk_matrix3_is_approximately_equal(e, this, result, local, x87_quiet(epsilon));
+            let answer = e
+                .call(0x00cd_4e00, &args![this, result, local, x87_quiet(epsilon)])
+                .ptr();
             e.mem.u8(answer.addr()) != 0
         })
     })
