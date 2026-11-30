@@ -14,6 +14,7 @@
 //! as its translation does (the narrow phase runs on the Havok threads, at 53 bits).
 
 use super::{maths, shapes, FAMILY};
+use crate::native::to_float;
 use engine_core::ptr::Ptr;
 use engine_core::x87::x87_quiet_bits;
 use engine_core::{args, sync_direct, typed_call, Engine};
@@ -169,9 +170,9 @@ fn root_body(e: &Engine, body: u32) -> u32 {
 /// `min(m * f, weight + g * m)` of the settings' floats at `at` and `at + 4`, each step in `f64`
 /// and the two ends stored as floats; on a tie or a NaN the second.
 fn smaller_bound(e: &Engine, at: u32, scale: f32, weight: f32) -> f32 {
-    let upper = (f64::from(quiet(e, at)) * f64::from(scale)) as f32;
+    let upper = to_float(f64::from(quiet(e, at)) * f64::from(scale));
     let lower =
-        (f64::from(quiet(e, at.wrapping_add(4))) * f64::from(scale) + f64::from(weight)) as f32;
+        to_float(f64::from(quiet(e, at.wrapping_add(4))) * f64::from(scale) + f64::from(weight));
     if lower > upper {
         upper
     } else {
@@ -264,8 +265,8 @@ fn collide_vertices(
             let word = e.mem.u32(input.wrapping_add(lane));
             e.mem.set_u32(f.wrapping_add(0x170 + lane), word);
         }
-        let sum = ((f64::from(radius_a) + f64::from(tolerance)) + f64::from(radius_b)) as f32;
-        let squared = (f64::from(sum) * f64::from(sum)) as f32;
+        let sum = to_float((f64::from(radius_a) + f64::from(tolerance)) + f64::from(radius_b));
+        let squared = to_float(f64::from(sum) * f64::from(sum));
         e.mem.set_u32(f.wrapping_add(0x18c), squared.to_bits());
         let count_a = u32::from(e.mem.u8(data.wrapping_add(CACHE)));
         let count_b = u32::from(e.mem.u8(data.wrapping_add(CACHE + 1)));

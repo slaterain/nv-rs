@@ -295,7 +295,7 @@ fn arc_cosine(e: &mut Engine, x: u32) -> f32 {
         x.abs().partial_cmp(&1.0),
         None | Some(core::cmp::Ordering::Less)
     ) {
-        e.call(ARC_COSINE, &args![x]).f64() as f32
+        crate::native::to_float(e.call(ARC_COSINE, &args![x]).f64())
     } else if 0.0 < x {
         0.0
     } else {

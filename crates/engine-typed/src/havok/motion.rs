@@ -20,7 +20,7 @@
 use super::maths::{self, Vec4};
 use super::FAMILY;
 use crate::crt;
-use crate::native::{float_precision, Real};
+use crate::native::{float_precision, to_float, Real};
 use engine_core::estimate;
 use engine_core::ptr::Ptr;
 use engine_core::x87::x87_quiet_bits;
@@ -342,7 +342,7 @@ fn limit_velocities<R: Real>(e: &mut Engine, state: u32, copy_at: u32) {
 /// `m_deactivationNumInactiveFramesSelectFlag[index]` in bits 14 and up.
 fn deactivation_step<R: Real>(e: &mut Engine, solver: u32, state: u32) {
     let counter = u32::from(e.mem.u8(state + 9)) + 1;
-    e.mem.set_u8(state + 9, counter as u8);
+    e.mem.set_u8(state + 9, counter.to_le_bytes()[0]);
     if counter & 3 != 0 {
         return;
     }
@@ -652,7 +652,7 @@ fn not_below<R: Real>(a: R, b: R) -> bool {
 /// The damping factor `1 - damping * step`, `+0` below zero (a NaN stays): the product and the
 /// difference in `f64`, stored as a float (`00d29830`'s steps at 53 bits, as its translation).
 fn damping_factor(damping: f32, step: f32) -> f32 {
-    let factor = (1.0 - f64::from(damping) * f64::from(step)) as f32;
+    let factor = to_float(1.0 - f64::from(damping) * f64::from(step));
     if factor < 0.0 {
         0.0
     } else {
@@ -676,8 +676,10 @@ fn damp_velocities(e: &mut Engine, info: u32, state: u32) {
 /// time - the previous fourth lane) * the new fourth lane` (in `f64`, stored as a float):
 /// `(1 - blend) * previous + new * blend`, into `target`.
 fn blend_position(e: &mut Engine, info: u32, state: u32, target: u32) {
-    let blend = ((f64::from(e.mem.f32(info)) - f64::from(e.mem.f32(state + 0x5c)))
-        * f64::from(e.mem.f32(state + 0x6c))) as f32;
+    let blend = to_float(
+        (f64::from(e.mem.f32(info)) - f64::from(e.mem.f32(state + 0x5c)))
+            * f64::from(e.mem.f32(state + 0x6c)),
+    );
     let kept = splat_mul(1.0 - blend, load(e, state + 0x50));
     let taken = load(e, state + 0x60).map(|lane| lane * blend);
     store(e, target, add(kept, taken));
