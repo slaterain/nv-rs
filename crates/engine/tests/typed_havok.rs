@@ -1980,6 +1980,8 @@ fn havok_pred_gsk_process() {
             let body_b = gsk_body(e, c, shape_b, 2, root);
             let settings = block(e, 0x30, &played_n(c, MF, 1, 12));
             e.mem.set_u32(settings + 0x10, c.word(0));
+            // The threshold apart from the time of impact, so either side of it comes up.
+            e.mem.set_u32(settings + 0xc, played(c, MF, 6));
             let owner = block(e, 0x70, &[0x5555_5555; 28]);
             words(e, owner + 8, &[played(c, MF, 7)]);
             e.mem.set_u32(owner + 0x60, settings);

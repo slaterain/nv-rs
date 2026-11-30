@@ -84,7 +84,7 @@ pub fn ni_update_world_data(e: &mut Engine, this: Ptr, _word: u32) {
                 e.vcall(me, SLOT_Q_KEYFRAME, &[]).bool()
             };
             if keyframed {
-                if e.mem.u32(synchronize) != 2 {
+                if e.mem.u32(synchronize) != 1 {
                     e.vcall(me, SLOT_TO_HAVOK, &[]);
                     return;
                 }
