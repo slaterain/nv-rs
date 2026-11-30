@@ -178,7 +178,7 @@ pub(super) fn animation_of(e: &mut Engine, actor: u32) -> u32 {
 }
 
 /// The actor's slot 0x21c (false in place when it holds `0047c850`).
-fn slot_21c(e: &mut Engine, actor: u32) -> bool {
+pub(super) fn slot_21c(e: &mut Engine, actor: u32) -> bool {
     slot_target(e, actor, 0x21c) != ANSWERS_FALSE && e.vcall(actor, 0x21c, &[]).bool()
 }
 

@@ -229,7 +229,7 @@ fn heading_of(e: &mut Engine, object: u32) -> f32 {
 
 /// The actor value `index` of the actor's `ActorValueOwner` (+0xa4, its slot 8).
 #[allow(clippy::cast_possible_wrap)]
-fn actor_value(e: &mut Engine, object: u32, index: u32) -> i32 {
+pub(super) fn actor_value(e: &mut Engine, object: u32, index: u32) -> i32 {
     let owner = object.wrapping_add(0xa4);
     match slot_target(e, owner, 8) {
         ACTOR_VALUE => typed_call!(
