@@ -25,6 +25,9 @@ use engine_typed::shader::{
 };
 use engine_typed::{crt, culling, pathing, render};
 
+#[path = "typed_shader/tasks.rs"]
+mod tasks;
+
 /// The stand-in virtual functions, one per slot, and the table of what each answers.
 const VT_FN: u32 = 0x00ff_2000;
 const RETS: u32 = 0x0300_0000;
@@ -2509,6 +2512,8 @@ fn register_object() {
         e.mem.set_u8(w.skin + 0x3c, (c.word(1) & 1) as u8);
         set(e, w.acc + 0x19c, c.word(1));
         set(e, 0x011f_9f84, 0x00b6_4020);
+        // Mode 2: the item list's generic register function, answered in place.
+        set(e, 0x011f_9f88, 0x00b6_5a90);
         vec![w.acc, geometry]
     })
     .run()
