@@ -996,15 +996,8 @@ fn move_step_helpers() {
 
 #[test]
 fn move_controller_flags_and_setters() {
-    let flags = [
-        0u32,
-        0x20,
-        0x100,
-        0x40000,
-        0x0200_0000,
-        0x0400_0000,
-        u32::MAX,
-    ];
+    static FLAGS: [u32; 7] = [0, 0x20, 0x100, 0x40000, 0x0200_0000, 0x0400_0000, u32::MAX];
+    let flags = &FLAGS;
     for f in [
         entry!(0x0093_04b0, mobile_object::flag_20(Ptr<_>) -> bool),
         entry!(0x0093_0570, mobile_object::flag_40000(Ptr<_>) -> bool),
@@ -1017,7 +1010,7 @@ fn move_controller_flags_and_setters() {
     ] {
         Diff::new(f)
             .common()
-            .inputs(&[Input::Of(&SEEDS[..8]), Input::Of(&flags)])
+            .inputs(&[Input::Of(&SEEDS[..8]), Input::Of(flags)])
             .setup(|e, case| {
                 world(e, case.word(0), false);
                 let c = e.mem.alloc(0x600);
@@ -1044,7 +1037,7 @@ fn move_controller_flags_and_setters() {
     ] {
         Diff::new(f)
             .common()
-            .inputs(&[Input::Of(&flags), Input::Of(&[0, 1, 0x100])])
+            .inputs(&[Input::Of(flags), Input::Of(&[0, 1, 0x100])])
             .setup(|e, case| {
                 stand_ins(e);
                 let c = e.mem.alloc(0x600);
