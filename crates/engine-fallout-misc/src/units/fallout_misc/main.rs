@@ -2732,11 +2732,11 @@ pub fn fn_0086e650(e: &mut Engine, this: Ptr) {
     if kind == 3 && !other_menu {
         e.call(0x0087_82b0, &args![]);
     }
-    main_on_idle_update_player(e, this);
+    e.call(0x0086_f940, &args![this]);
     let helper = e.call(0x006f_f580, &args![]).u32();
     e.call(0x006f_f860, &args![helper]);
     let running = !byte_flag(e, IN_MENU_FLAG) && !main_flag(e, this, MAIN_FREEZE_TIME);
-    main_on_idle_update_image_space(e, this, running as u8);
+    e.call(0x0086_fd90, &args![this, running as u32]);
 
     refresh_interface_flags(e);
     if byte_flag(e, 0x011d_eefc) {
@@ -2833,9 +2833,9 @@ pub fn fn_0086e650(e: &mut Engine, this: Ptr) {
     let paused = byte_flag(e, IN_MENU_FLAG) || main_flag(e, this, MAIN_FREEZE_TIME);
     let scene_data = e.call(SCENE_DATA_GETTER, &args![]).u32();
     e.call(0x0066_52e0, &args![scene_data, paused as u32]);
-    fn_0086fbe0(e, this);
+    e.call(0x0086_fbe0, &args![this]);
     if processor_count(e) == 1 {
-        fn_0086fd70(e, this);
+        e.call(0x0086_fd70, &args![this]);
     }
     e.call(0x0048_3710, &args![this]);
     let object = e.call(0x0049_fef0, &args![]).u32();
@@ -2876,9 +2876,9 @@ pub fn fn_0086e650(e: &mut Engine, this: Ptr) {
             e.call(0x008c_a070, &args![0x011e_0fe0u32]);
         }
     }
-    fn_0086fc60(e, this);
+    e.call(0x0086_fc60, &args![this]);
     if processor_count(e) > 1 && !render_world {
-        fn_0086fd70(e, this);
+        e.call(0x0086_fd70, &args![this]);
         if e.call(IS_IN_MENU_MODE, &args![]).u8() != 0 {
             e.call(0x0070_58e0, &args![]);
         }
@@ -3451,13 +3451,13 @@ pub fn main_on_idle_update_player(e: &mut Engine, this: Ptr) {
                 e.call(0x0045_7d70, &args![tes, 0u32, 0u32, 0u32]);
             }
         }
-        fn_0086fba0(e, 1);
-        fn_0086fbc0(e, Ptr::new(player), 1);
+        e.call(0x0086_fba0, &args![1u32]);
+        e.call(0x0086_fbc0, &args![player, 1u32]);
         e.call(0x0054_8230, &args![grid_cell, player, 0u32]);
         let acoustic_space = e.call(0x0054_7590, &args![grid_cell]).u32();
-        fn_0086fbb0(e, acoustic_space);
-        fn_0086fbc0(e, Ptr::new(player), 0);
-        fn_0086fba0(e, 0);
+        e.call(0x0086_fbb0, &args![acoustic_space]);
+        e.call(0x0086_fbc0, &args![player, 0u32]);
+        e.call(0x0086_fba0, &args![0u32]);
         let accumulator = e.call(0x00b4_f5c0, &args![]).u32();
         if accumulator != 0 {
             e.call(0x00b6_55b0, &args![accumulator]);
@@ -3576,7 +3576,7 @@ pub fn main_on_idle_update_image_space(e: &mut Engine, _this: Ptr, running: u8) 
     e.call(0x00b8_b9a0, &args![manager]);
     if running != 0 {
         let seconds = timer_seconds(e);
-        fn_0086ff50(e, seconds);
+        e.call(0x0086_ff50, &args![seconds]);
     }
     let tes = e.global::<u32>(TES_OBJECT);
     let mut list = e.call(0x0043_b5d0, &args![tes]).u32();
@@ -3601,7 +3601,7 @@ pub fn main_on_idle_update_image_space(e: &mut Engine, _this: Ptr, running: u8) 
                 });
                 continue;
             }
-            if fn_0086ff40(e) != 0 {
+            if e.call(0x0086_ff40, &args![]).u8() != 0 {
                 e.vcall(node, 0x90, &args![]);
                 let value = e.call(TIMER_GET_SECONDS, &args![node]).f32() as f64;
                 if value > e.global::<f64>(0x0101_2060) && e.mem.u8(node + 8) != 0 {
@@ -8450,14 +8450,12 @@ mod tests {
                     ..left
                 },
             ];
-            // The translation calls this file's three small setters as Rust functions, not
-            // through the engine, so they aren't in the log.
-            let direct = [0x0086_fba0, 0x0086_fbb0, 0x0086_fbc0];
+            // The three small setters are called by address too (the game update family has them
+            // native), so every call of the model is in the log.
             for s in states {
                 let want: Vec<u32> = calls_run(&s)
                     .into_iter()
                     .map(|i| UPDATE_PLAYER[i].callee.address())
-                    .filter(|a| !direct.contains(a))
                     .collect();
                 assert_eq!(update_player_calls(&s), want, "{s:?}");
             }

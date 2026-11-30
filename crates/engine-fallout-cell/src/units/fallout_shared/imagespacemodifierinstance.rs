@@ -117,6 +117,9 @@ const EFFECT_MANAGER: u32 = 0x004e_3270;
 /// The target's data or the shared default when it has none (`0043d450`).
 #[cfg(test)]
 const TARGET_OR_DEFAULT: u32 = 0x0043_d450;
+/// The clock (`00529990`), now asked by address.
+#[cfg(test)]
+const CLOCK_NOW: u32 = 0x0052_9990;
 /// Depth of field, no target: strength, mode, mask constant, distance, range.
 const MANAGER_DOF_WITHOUT_TARGET: u32 = 0x00b8_b0d0;
 /// Depth of field with a target: strength, mode, mask constant, target data.
@@ -337,7 +340,7 @@ fn begin_apply(e: &mut Engine, this: Ptr<Base>) -> bool {
 fn fix_start_time(e: &mut Engine, this: Ptr<Base>) {
     let limit = e.global::<f64>(NOT_STARTED_LIMIT);
     if (e.get(this, Base::fStartTime) as f64) < limit {
-        let now = fn_00529990(e);
+        let now = e.call(0x0052_9990, &args![]).f32();
         e.set(this, Base::fStartTime, now);
     }
 }
@@ -507,10 +510,12 @@ pub fn form_apply(e: &mut Engine, this: Ptr<Form>) {
         apply_current_form(e, this);
         return;
     }
-    let now = fn_00529990(e);
+    let now = e.call(0x0052_9990, &args![]).f32();
     let start_time = e.get(base, Base::fStartTime);
     let transition = e.get(this, Form::fTransitionTime);
-    let blend = ((now as f64 - start_time as f64) / transition as f64) as f32;
+    // `FSUB`, `FDIV` at the thread's x87 precision, then `FSTP dword`.
+    let elapsed = x87_sub(x87_load32(now.to_bits()), x87_m32(start_time.to_bits()));
+    let blend = f32::from_bits(x87_store32(x87_div(elapsed, x87_m32(transition.to_bits()))));
     let one = e.global::<f64>(ONE);
     if (blend as f64) < one {
         let target = pointer_value(e, this.addr() + 0x10);
@@ -682,7 +687,7 @@ pub fn fn_00529df0(
         NI_POINTER_ASSIGN_FROM,
         &args![this.byte_add(0x28), this.byte_add(0x10)],
     );
-    let now = fn_00529990(e);
+    let now = e.call(0x0052_9990, &args![]).f32();
     e.set(base, Base::fStartTime, now);
     e.set(this, Form::fTransitionTime, quiet(transition_time));
     e.set(this, Form::pImageSpaceMod, new_form);
@@ -1220,8 +1225,10 @@ pub fn temp_is_expired(e: &mut Engine, this: Ptr<Temp>) -> bool {
     if duration == zero {
         return false;
     }
-    let now = fn_00529990(e);
-    let elapsed = now as f64 - e.get(this.cast::<Base>(), Base::fStartTime) as f64;
+    let now = e.call(0x0052_9990, &args![]).f32();
+    // `FSUB` at the thread's x87 precision, compared on the x87 stack (`FCOMPP`).
+    let start = e.get(this.cast::<Base>(), Base::fStartTime);
+    let elapsed = x87_sub(x87_load32(now.to_bits()), x87_m32(start.to_bits()));
     duration < elapsed
 }
 
@@ -1847,6 +1854,7 @@ mod tests {
         assert_eq!(
             recorded(&mut e),
             vec![
+                (CLOCK_NOW, vec![]),
                 (NODE_ITEM, vec![this + 0x10]),
                 (NODE_ITEM, vec![this + 0x28]),
                 (
@@ -2035,6 +2043,7 @@ mod tests {
             recorded(&mut e),
             vec![
                 (NI_POINTER_ASSIGN_FROM, vec![this + 0x28, this + 0x10]),
+                (CLOCK_NOW, vec![]),
                 (NI_POINTER_ASSIGN, vec![this + 0x10, new_target]),
             ]
         );
@@ -2208,6 +2217,7 @@ mod tests {
         assert_eq!(
             recorded(&mut e),
             vec![
+                (CLOCK_NOW, vec![]),
                 (EFFECT_MANAGER, vec![]),
                 (NODE_ITEM, vec![this + 0x10]),
                 (NODE_ITEM, vec![this + 0x10]),
@@ -2561,5 +2571,21 @@ mod tests {
         // NaN is "not zero" but compares false.
         e.mem.set_f32(this + 0x1c, f32::NAN);
         assert!(!e.call(0x0052a920, &args![this]).bool());
+    }
+
+    #[test]
+    fn temp_is_expired_rounds_the_elapsed_time_at_the_threads_precision() {
+        // On main (x87 precision 24 bits) `FSUB` rounds the elapsed time to a float: 2^24 less
+        // -0.5 is 2^24 there, not below the duration 2^24; at 53 bits it is 2^24 + 0.5, above it.
+        let mut e = world();
+        let this = e.mem.alloc(0x20);
+        e.mem.set_f32(0x011c_96fc, 16_777_216.0);
+        e.mem.set_f32(this + 0x14, -0.5);
+        e.mem.set_f32(this + 0x1c, 16_777_216.0);
+        assert!(e.call(0x0052a920, &args![this]).bool());
+        crate::x87::set_control_word(0x007f);
+        let on_main = e.call(0x0052a920, &args![this]).bool();
+        crate::x87::set_control_word(crate::x87::DEFAULT_CONTROL_WORD);
+        assert!(!on_main);
     }
 }

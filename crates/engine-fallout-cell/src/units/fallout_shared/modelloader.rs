@@ -2411,7 +2411,7 @@ pub(crate) fn queued_model_finish_in_context(e: &mut Engine, this: Ptr<QueuedMod
 pub(crate) fn fade_range(e: &mut Engine, this: Ptr<QueuedModel>, fade_node: Ptr) {
     // The update record of the game's stack frame (12 bytes).
     e.with_stack(NiUpdateData::SIZE, |e, update| {
-        fn_0043d410(e, update.cast(), 0.0, 0, 0);
+        e.call(0x0043_d410, &args![update, 0.0f32, 0u32, 0u32]);
         e.call(NI_AV_OBJECT_UPDATE, &args![fade_node, update]);
     });
     let bound = ni_av_object_get_world_bound(e, fade_node);

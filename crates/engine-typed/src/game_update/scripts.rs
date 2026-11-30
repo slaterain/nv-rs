@@ -2,8 +2,8 @@
 //! documentation ([`super`]) for what is done in place and what stays by address.
 
 use super::{
-    form_type, grid_slot, grids_to_load, node_is_end, node_item, node_next, ref_3d,
-    CELL_LOADED_DATA, CELL_REFERENCES, FAMILY, REFERENCE_EXTRA_LIST, TES_GRID, TES_INTERIOR_CELL,
+    form_type, node_is_end, node_item, node_next, ref_3d, CELL_LOADED_DATA, CELL_REFERENCES,
+    FAMILY, REFERENCE_EXTRA_LIST,
 };
 use crate::{ai_queries, cell_refs, dispatch, extra_data, process, scripts};
 use engine_core::ptr::Ptr;
@@ -18,23 +18,11 @@ const RUN_SCRIPTS_PASS: u32 = 0x0045_5490;
 /// float results), `011caae8` to `011cab20`.
 const CONDITION_CACHE: u32 = 0x011c_aae8;
 const CONDITION_CACHE_WORDS: u32 = 15;
-/// The pass's re-entry byte, `Script::GetProcessScripts`'s byte (`005ac740`, read in place) and the
-/// pass's lock (a `LightLock`, the dispatch family's lock and unlock).
-const PASS_RUNNING: u32 = 0x011c_3ed1;
-const PROCESS_SCRIPTS: u32 = 0x0118_c685;
-const PASS_LOCK: u32 = 0x011f_11a0;
-/// The data handler and its quest list (+0x118, `00455600`); a quest's data (+0x3c, `005a8080`:
-/// the running flag is bit 0), its script component (+0x18: the script is its second word) and its
-/// locals (+0x5c).
-const DATA_HANDLER: u32 = 0x011c_3f2c;
-const QUEST_LIST: u32 = 0x118;
-const QUEST_DATA: u32 = 0x3c;
+/// A quest's script component (+0x18: the script is its second word) and its locals (+0x5c).
 const QUEST_SCRIPTABLE: u32 = 0x18;
 const QUEST_LOCALS: u32 = 0x5c;
 /// `Script::Run` (`thiscall(script, reference, locals, container, unused)`): overridable.
 const SCRIPT_RUN: u32 = 0x005a_c1e0;
-/// The player.
-const PLAYER: u32 = 0x011d_ea3c;
 /// The loaded data's reference list (+0x4c) and child-activate list (+0x54).
 const LOADED_REFERENCES: u32 = 0x4c;
 const LOADED_CHILD_ACTIVATES: u32 = 0x54;
@@ -58,7 +46,8 @@ const REFERENCE_PROCESS: u32 = 0x68;
 const FORM_TYPE_CONTAINER: u32 = 0x1b;
 const FORM_TYPE_NPC: u32 = 0x2a;
 const FORM_TYPE_CREATURE: u32 = 0x2b;
-/// A reference's slots: its locals' changed mark (0x48), its actor-like test (0xfc), the "say to" call (0x140) and its changed mark (0x4c).
+/// A reference's slots: its locals' changed mark (0x48), its actor-like test (0xfc), the "say to"
+/// call (0x140) and its changed mark (0x4c).
 const SLOT_LOCALS_CHANGED: u32 = 0x48;
 const SLOT_ACTOR_LIKE: u32 = 0xfc;
 const SLOT_SAY_TO: u32 = 0x140;
@@ -134,56 +123,6 @@ pub fn clear_condition_caches(e: &mut Engine) {
     }
 }
 
-// Typed from 00455490
-/// The script pass (`thiscall(tes)`), once at a time (a byte guards against re-entry) and only while
-/// scripts are processed: under the pass lock, every quest of the data handler's list whose data's
-/// bit 0 is set runs its script ([`quest_run_script`]); then the loaded interior cell's references
-/// ([`cell_run_scripts`]) or, outside, the first loaded cell of the grid (x outer, y inner, the
-/// setting read at each step) whose walk ran a script; then the player's
-/// ([`reference_run_script`]).
-pub fn run_scripts_pass(e: &mut Engine, this: u32) {
-    if e.mem.u8(PASS_RUNNING) != 0 || e.mem.u8(PROCESS_SCRIPTS) == 0 {
-        return;
-    }
-    e.mem.set_u8(PASS_RUNNING, 1);
-    lock(e, PASS_LOCK);
-    let data_handler: u32 = e.global(DATA_HANDLER);
-    let mut node = data_handler.wrapping_add(QUEST_LIST);
-    while node != 0 {
-        let quest = node_item(e, node);
-        node = node_next(e, node);
-        if quest != 0 && e.mem.u8(quest.wrapping_add(QUEST_DATA)) & 1 != 0 {
-            typed_call!(FAMILY, 0x0060_d4d0, quest_run_script(e, quest));
-        }
-    }
-    let interior = e.mem.u32(this.wrapping_add(TES_INTERIOR_CELL));
-    if interior != 0 {
-        typed_call!(FAMILY, 0x0054_c740, cell_run_scripts(e, interior, 0, 0));
-    } else {
-        let mut x = 0;
-        'grid: while x < grids_to_load(e) {
-            let mut y = 0;
-            while y < grids_to_load(e) {
-                let grid = e.mem.u32(this.wrapping_add(TES_GRID));
-                let slot = grid_slot(e, grid, x, y);
-                let cell = e.mem.u32(slot);
-                if cell != 0
-                    && typed_call!(FAMILY, 0x0045_0ff0, super::cells::cell_is_loaded(e, cell))
-                    && typed_call!(FAMILY, 0x0054_c740, cell_run_scripts(e, cell, 0, 0)) != 0
-                {
-                    break 'grid;
-                }
-                y += 1;
-            }
-            x += 1;
-        }
-    }
-    let player: u32 = e.global(PLAYER);
-    typed_call!(FAMILY, 0x0056_5870, reference_run_script(e, player));
-    unlock(e, PASS_LOCK);
-    e.mem.set_u8(PASS_RUNNING, 0);
-}
-
 // Typed from 0060d4d0
 /// A quest's script run: with a script (its script component's second word), `Script::Run` with no
 /// reference and the quest's locals.
@@ -201,9 +140,10 @@ pub fn quest_run_script(e: &mut Engine, this: u32) {
 /// `TESObjectCELL::RunScripts` (`thiscall(cell, all, unused)`, `ret 8`): under the cell's lock, the
 /// references of the loaded data's list (+0x4c) or, with no loaded data and `all` set, of the
 /// cell's list run their scripts ([`reference_run_script`]). Without `all` only references with a
-/// 3D (`TESObjectREFR::Get3D`, called directly) or form flag 0x800 run, and the walk stops at the first whose script ran (answer 1). If
-/// nothing ran, there is loaded data and no menu is open, the loaded data's child-activate list
-/// (+0x54) drops every reference whose update ([`update_child_activates`]) says nothing is pending.
+/// 3D (`TESObjectREFR::Get3D`, called directly) or form flag 0x800 run, and the walk stops at the
+/// first whose script ran (answer 1). If nothing ran, there is loaded data and no menu is open, the
+/// loaded data's child-activate list (+0x54) drops every reference whose update
+/// ([`update_child_activates`]) says nothing is pending.
 pub fn cell_run_scripts(e: &mut Engine, this: u32, all: u8, _unused: u32) -> u8 {
     let mut ran = 0u8;
     typed_call!(FAMILY, 0x0054_1ac0, super::cells::cell_lock_enter(e, this));
