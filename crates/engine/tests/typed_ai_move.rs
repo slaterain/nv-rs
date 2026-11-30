@@ -694,7 +694,9 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
     set_answer(e, 0x5e, r.pick(&[0, found]));
     let handle = e.mem.alloc(0x40);
     let link = e.mem.alloc(8);
-    e.mem.set_u32(link, 0x0bad_0a10);
+    // The link's word: the handle's target (its float at +0xac set by the second pass).
+    let linked = e.mem.alloc(0x100);
+    e.mem.set_u32(link, linked);
     e.mem.set_u32(handle + 0xc, r.pick(&[0, link]));
     answer(e, node_a, 0x44, r.pick(&[0, handle]));
     answer(e, node_b, 0x44, r.pick(&[handle, 0]));
