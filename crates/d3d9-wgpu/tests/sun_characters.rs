@@ -15,6 +15,9 @@ use d3d9_wgpu::scene_light::{self, Params};
 use d3d9_wgpu::sun_shadow::{self, Frame};
 use d3d9_wgpu::{Output, WgpuBackend};
 
+mod packets;
+use packets::{Gpu, Inner as _};
+
 const END: u32 = 0x0000_FFFF;
 const DEVICE: u32 = 0x1000;
 const BACK: u32 = 0x1100;
@@ -66,7 +69,7 @@ fn floats(f: &[f32]) -> Vec<u8> {
     f.iter().flat_map(|f| f.to_le_bytes()).collect()
 }
 
-fn run(b: &mut WgpuBackend, cmd: Cmd<Data<'_>>) {
+fn run(b: &mut Gpu, cmd: Cmd<Data<'_>>) {
     b.execute(cmd);
 }
 
@@ -285,7 +288,7 @@ fn lit_ps() -> Vec<u32> {
     t
 }
 
-fn bytes_buffer(b: &mut WgpuBackend, handle: u32, bytes: &[u8]) {
+fn bytes_buffer(b: &mut Gpu, handle: u32, bytes: &[u8]) {
     run(
         b,
         Cmd::CreateBuffer {
@@ -335,7 +338,7 @@ fn bar_part(z0: f32, z1: f32, bone: usize, out: &mut Vec<u8>) {
     }
 }
 
-fn backend() -> Option<WgpuBackend> {
+fn backend() -> Option<Gpu> {
     let mut b = WgpuBackend::new(Output::Offscreen);
     let present = words(&[SIZE, SIZE, A8R8G8B8, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0]);
     let back = words(&[BACK]);
@@ -352,6 +355,7 @@ fn backend() -> Option<WgpuBackend> {
         eprintln!("no GPU adapter: the characters' tests are skipped");
         return None;
     }
+    let mut b = packets::wrap(b, DEVICE);
     for (surface, is_depth, format) in [(RT, false, A8R8G8B8), (DS, true, D24S8)] {
         run(
             &mut b,
@@ -477,7 +481,7 @@ fn backend() -> Option<WgpuBackend> {
     Some(b)
 }
 
-fn constants(b: &mut WgpuBackend, kind: u8, start: u32, regs: &[f32]) {
+fn constants(b: &mut Gpu, kind: u8, start: u32, regs: &[f32]) {
     let bytes = floats(regs);
     run(
         b,
@@ -491,7 +495,7 @@ fn constants(b: &mut WgpuBackend, kind: u8, start: u32, regs: &[f32]) {
     );
 }
 
-fn set(b: &mut WgpuBackend, vs: u32, decl: u32) {
+fn set(b: &mut Gpu, vs: u32, decl: u32) {
     run(
         b,
         Cmd::SetShader {
@@ -518,7 +522,7 @@ fn set(b: &mut WgpuBackend, vs: u32, decl: u32) {
 }
 
 /// Render state `state` set to `value`.
-fn state(b: &mut WgpuBackend, state: u32, value: u32) {
+fn state(b: &mut Gpu, state: u32, value: u32) {
     run(
         b,
         Cmd::SetRenderState {
@@ -530,7 +534,7 @@ fn state(b: &mut WgpuBackend, state: u32, value: u32) {
 }
 
 /// The pixel shader `ps`.
-fn set_ps(b: &mut WgpuBackend, ps: u32) {
+fn set_ps(b: &mut Gpu, ps: u32) {
     run(
         b,
         Cmd::SetShader {
@@ -541,7 +545,7 @@ fn set_ps(b: &mut WgpuBackend, ps: u32) {
     );
 }
 
-fn draw(b: &mut WgpuBackend, buffer: u32, stride: u32, triangles: u32) {
+fn draw(b: &mut Gpu, buffer: u32, stride: u32, triangles: u32) {
     run(
         b,
         Cmd::SetStreamSource {
@@ -563,7 +567,7 @@ fn draw(b: &mut WgpuBackend, buffer: u32, stride: u32, triangles: u32) {
     );
 }
 
-fn hook(b: &mut WgpuBackend, states: [u32; 2]) {
+fn hook(b: &mut Gpu, states: [u32; 2]) {
     let (pos, axes) = camera();
     let sun = to_sun();
     let view = Params {
@@ -597,7 +601,7 @@ fn hook(b: &mut WgpuBackend, states: [u32; 2]) {
     }
 }
 
-fn clear(b: &mut WgpuBackend, flags: u32) {
+fn clear(b: &mut Gpu, flags: u32) {
     run(
         b,
         Cmd::Clear {
@@ -627,7 +631,7 @@ fn bones_two(s0: [f32; 3], s1: [f32; 3]) -> Vec<f32> {
 
 /// Frames of the ground and the skinned bar, bone 1 moved by each of `shifts` in turn, with the
 /// words the platform records when `words`; each frame's pixels (B, G, R, A).
-fn frames(b: &mut WgpuBackend, shifts: &[[f32; 3]], words: bool) -> Vec<Vec<[u8; 4]>> {
+fn frames(b: &mut Gpu, shifts: &[[f32; 3]], words: bool) -> Vec<Vec<[u8; 4]>> {
     let shots: Vec<Shot> = shifts
         .iter()
         .map(|s| Shot {
@@ -655,7 +659,7 @@ struct Shot {
 }
 
 /// Frames as `shots` say, with the words when `words`; each frame's pixels.
-fn frames_of(b: &mut WgpuBackend, shots: &[Shot], words: bool) -> Vec<Vec<[u8; 4]>> {
+fn frames_of(b: &mut Gpu, shots: &[Shot], words: bool) -> Vec<Vec<[u8; 4]>> {
     let mut out = Vec::new();
     for (f, shot) in shots.iter().enumerate() {
         if words {
@@ -1252,4 +1256,37 @@ fn a_character_not_cast_keeps_the_games_shadow_while_another_casts() {
         at(&on[3], tip),
         at(&off[3], tip)
     );
+}
+
+/// The new lighting fed from packets (`measure\dx9-removal` DESIGN F, PR 1.4): a moving skinned
+/// bar and a face sent as a native section's packets (`Cmd::Packets`; the bones' spheres read from
+/// the vertex buffers the packet's `SunSources` names, with their offsets and strides) give, frame by
+/// frame and bit for bit, the pictures the commands give, with shadows there from the third frame
+/// (not the frames with the sun shadows off; the maps are drawn from the frame before's casters).
+#[test]
+fn packets_cast_the_characters_shadows_the_commands_cast() {
+    let shots: Vec<Shot> = (0..4)
+        .map(|f| Shot {
+            bar: Some(([0.0; 3], [0.0, 60.0 * f as f32, 0.0])),
+            head: f % 2 == 0,
+            ..Shot::default()
+        })
+        .collect();
+    let Some((commands, packets)) = packets::both_ways(|| picture_of(true, true, &shots)) else {
+        return;
+    };
+    let off = picture_of(false, true, &shots).expect("the adapter");
+    for (f, (c, p)) in commands.iter().zip(&packets).enumerate() {
+        let differ = c.iter().zip(p).filter(|(a, b)| a != b).count();
+        assert_eq!(
+            differ, 0,
+            "frame {f}: {differ} pixels differ, commands against packets"
+        );
+    }
+    for (f, (c, o)) in commands.iter().zip(&off).enumerate().skip(2) {
+        assert!(
+            c != o,
+            "frame {f}: no shadow (the frame is the one with the sun shadows off)"
+        );
+    }
 }

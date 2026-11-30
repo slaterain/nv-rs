@@ -82,6 +82,10 @@ pub(crate) struct Section {
     boundaries: [u64; 2],
     fallbacks: u64,
     chunks: u64,
+    /// Clears inside this thread's halves since the last report (depth only, colour and depth): the
+    /// new lighting's words recorded at them go after the section's packets (the clear is a
+    /// boundary first; PR 1.4). For the log.
+    clears: [u64; 2],
     /// This thread's count of calls made through the layer's functions at the device entry at the
     /// last report (the log).
     entry_seen: u64,
@@ -109,6 +113,7 @@ struct Fields {
     boundaries: [u64; 2],
     fallbacks: u64,
     chunks: u64,
+    clears: [u64; 2],
     entry_seen: u64,
     direct: u64,
 }
@@ -134,6 +139,7 @@ impl Section {
             boundaries: [0; 2],
             fallbacks: 0,
             chunks: 0,
+            clears: [0; 2],
             entry_seen: 0,
             direct: 0,
             check: None,
@@ -155,6 +161,7 @@ impl Section {
             boundaries,
             fallbacks,
             chunks,
+            clears,
             entry_seen,
             direct,
             // The check's own: the copy and its counts.
@@ -171,6 +178,7 @@ impl Section {
             boundaries,
             fallbacks,
             chunks,
+            clears,
             entry_seen,
             direct,
         }
@@ -186,12 +194,13 @@ impl Section {
             boundaries,
             fallbacks,
             chunks,
+            clears,
             entry_seen,
             direct,
         } = f;
         (self.device, self.reload, self.in_scene, self.halves) = (device, reload, in_scene, halves);
         (self.boundaries, self.fallbacks, self.chunks) = (boundaries, fallbacks, chunks);
-        (self.entry_seen, self.direct) = (entry_seen, direct);
+        (self.entry_seen, self.direct, self.clears) = (entry_seen, direct, clears);
     }
 }
 
@@ -289,7 +298,7 @@ fn report(n: &mut Section) {
     // The halves run on the thread that reports (the drawing thread is off with sections).
     let entry = engine_core::real_threads::native_entry_calls();
     eprintln!(
-        "NV_NATIVE_DRAW: {} halves: {:.0} draws a half, {:.1} KB of packets a half ({:.1} chunks), boundaries {:.2} a half on this thread and {:.2} from others, {} calls the old way, {:.0} register sets a half left out as repeats, {:.0} calls a half taken at the device entry (real threads; this thread), {:.0} of them written straight in",
+        "NV_NATIVE_DRAW: {} halves: {:.0} draws a half, {:.1} KB of packets a half ({:.1} chunks), boundaries {:.2} a half on this thread and {:.2} from others, {} calls the old way, {:.0} register sets a half left out as repeats, {:.0} calls a half taken at the device entry (real threads; this thread), {:.0} of them written straight in, clears inside the halves: {} depth only and {} colour and depth",
         n.halves,
         n.rec.draws as f64 / halves,
         n.rec.words as f64 * 4.0 / 1024.0 / halves,
@@ -300,8 +309,11 @@ fn report(n: &mut Section) {
         n.rec.repeats as f64 / halves,
         (entry - n.entry_seen + n.direct) as f64 / halves,
         n.direct as f64 / halves,
+        n.clears[0],
+        n.clears[1],
     );
     n.direct = 0;
+    n.clears = [0; 2];
     n.rec.draws = 0;
     n.rec.repeats = 0;
     n.rec.words = 0;
@@ -309,6 +321,19 @@ fn report(n: &mut Section) {
     n.entry_seen = entry;
     n.boundaries = [0; 2];
     n.fallbacks = 0;
+}
+
+/// A clear (`flags`: `D3DCLEAR_*`) on this thread inside a half: counted for the log when it clears
+/// the depth (the new lighting records its words at the depth-only clear and at the scene's colour
+/// and depth clear; inside a half they go after the section's packets, the clear being a boundary
+/// first).
+pub(super) fn clear_in_half(e: &mut Engine, flags: u32) {
+    if !engine_core::native_draw::in_section() || flags & 2 == 0 {
+        return;
+    }
+    if let Some(n) = device!(e).device_objects.native.as_deref_mut() {
+        n.clears[usize::from(flags & 1 != 0)] += 1;
+    }
 }
 
 /// A reach of the device state while a section is open ([`crate::device_mut`]): the model takes
@@ -351,6 +376,13 @@ fn hand_over(state: &mut DeviceState, count: bool) {
         n.boundaries[usize::from(!here)] += 1;
     }
     n.reload = n.reload.max(if here { 1 } else { 2 });
+}
+
+/// Tests: the device's section's clears inside a half since its last report (depth only, colour and
+/// depth; [`clear_in_half`]), if one was made.
+#[cfg(test)]
+pub(super) fn clears_for_tests(state: &DeviceState) -> Option<[u64; 2]> {
+    Some(state.device_objects.native.as_deref()?.clears)
 }
 
 /// Tests: the device's section, if one was made: what its next taken call loads, its boundaries

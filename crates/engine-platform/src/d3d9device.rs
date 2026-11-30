@@ -2540,6 +2540,7 @@ fn clear(
     stencil: u32,
 ) -> u32 {
     let model = clear_answer(e, this, count, rects, flags);
+    native::clear_in_half(e, flags);
     super::d3d9real::clear(
         e,
         this.addr(),
@@ -11698,6 +11699,67 @@ pub(crate) mod tests {
         assert_eq!(seen.len(), 2, "{seen:?}");
         assert!(seen[0].contains("tex 1=0x0"), "{seen:?}");
         assert_eq!(seen[1], format!("Destroy {t1:#x}"));
+    }
+
+    /// The new lighting's camera and sun at a clear inside a half (PR 1.4, the new lighting fed from
+    /// packets): the clear reaches the device state, a boundary first, so the section's packets go
+    /// into the stream ahead of the words it records (the scene's colour and depth clear: the
+    /// world, the camera and the sun shadows' frame; the depth-only clear: the camera and the sun
+    /// shadows' frame), then the clear; the render side takes the words after the draws before
+    /// them, as when the world draw came as commands, and the section goes on after it. Clears of
+    /// the depth inside a half are counted for the log (a colour clear is not, nor one outside a
+    /// half).
+    #[test]
+    fn a_clear_in_a_section_sends_the_new_lightings_words_after_its_packets() {
+        let mut w = native_world();
+        let call =
+            |w: &mut BulkWorld, slot: u32, args: &[u32]| w.e.vcall(w.dev, 4 * slot, args).u32();
+        native_drain(&w.log);
+        let s = Section::open(&mut w.e);
+        for (flags, words, z) in [(3, 3, 2), (2, 2, 1)] {
+            assert_eq!(call(&mut w, 57, &[7, z]), D3D_OK);
+            assert_eq!(call(&mut w, 81, &[4, 0, 1]), D3D_OK);
+            assert!(native_drain(&w.log).is_empty(), "taken calls send nothing");
+            super::super::d3d9real::sunny_clear_for_tests(&mut w.e, w.dev, flags);
+            let seen = native_seen(&w.log);
+            assert_eq!(seen.len(), 2 + words, "{seen:?}");
+            assert!(
+                seen[0].contains(&format!("rs 7={z}")) && seen[0].ends_with("draw"),
+                "the packets first: {seen:?}"
+            );
+            assert!(
+                seen[1..=words].iter().all(|c| c == "SetTransform"),
+                "then the words: {seen:?}"
+            );
+            assert_eq!(seen[words + 1], "Clear", "then the clear: {seen:?}");
+            assert!(in_section(), "the half goes on");
+        }
+        // The section goes on: the next draw is a packet of its own.
+        assert_eq!(call(&mut w, 81, &[4, 0, 1]), D3D_OK);
+        let clears = |w: &mut BulkWorld| {
+            super::native::clears_for_tests(device_ref!(w.e)).expect("a section made")
+        };
+        assert_eq!(
+            clears(&mut w),
+            [0, 0],
+            "the words' clears above are not the model's"
+        );
+        for flags in [3, 2, 6, 1] {
+            call(&mut w, 43, &[0, 0, flags, 0, 0, 0]);
+        }
+        assert_eq!(
+            clears(&mut w),
+            [2, 1],
+            "depth only (2, 6), colour and depth (3)"
+        );
+        s.end(&mut w.e);
+        let seen = native_seen(&w.log);
+        assert!(
+            seen.iter().filter(|c| *c == "Clear").count() == 4,
+            "{seen:?}"
+        );
+        call(&mut w, 43, &[0, 0, 2, 0, 0, 0]);
+        assert_eq!(clears(&mut w), [2, 1], "outside a half: not counted");
     }
 
     /// A state a section sets back to what the render side's native block holds, after the calls
