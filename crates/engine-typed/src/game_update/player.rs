@@ -1177,14 +1177,16 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                     let value = value - delta;
                     e.mem.set_f32(FAST_TRAVEL_PROMPT_TIMER, value);
                     if (value as f64) < zero {
-                        e.mem.set_f32(FAST_TRAVEL_PROMPT_TIMER, e.mem.f32(TIMER_RESET));
+                        e.mem
+                            .set_f32(FAST_TRAVEL_PROMPT_TIMER, e.mem.f32(TIMER_RESET));
                         let reactor = e.mem.u32(FAST_TRAVEL_REACTOR);
                         if !e.call(0x0085_12f0, &args![reactor]).bool() {
                             e.call(0x007d_0a70, &args![]);
                         }
                     }
                 } else {
-                    e.mem.set_f32(FAST_TRAVEL_PROMPT_TIMER, e.mem.f32(TIMER_RESET));
+                    e.mem
+                        .set_f32(FAST_TRAVEL_PROMPT_TIMER, e.mem.f32(TIMER_RESET));
                 }
             } else if e.mem.u32(this.wrapping_add(0x108)) == 2
                 && e.mem.u8(FAST_TRAVEL_PROMPT_SHOWN) == 0
@@ -1337,7 +1339,8 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
             {
                 let reactor = e.mem.u32(FAST_TRAVEL_REACTOR);
                 if e.call(0x0085_09f0, &args![reactor]).bool() {
-                    e.mem.set_f32(FAST_TRAVEL_PROMPT_TIMER, e.mem.f32(TIMER_RESET));
+                    e.mem
+                        .set_f32(FAST_TRAVEL_PROMPT_TIMER, e.mem.f32(TIMER_RESET));
                 }
             }
             'activation: {
@@ -2016,8 +2019,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                     pathing::point::abs(e, stick_x)
                 ))
             };
-            e.mem
-                .set_f32(LOOK_SPEED, narrow(look_axis * look_scale));
+            e.mem.set_f32(LOOK_SPEED, narrow(look_axis * look_scale));
             let speed = e.call(0x008a_0b10, &args![this]).f64();
             let move_speed: f32 = e.mem.f32(MOVE_SPEED);
             let step = narrow(speed * move_speed as f64);
@@ -2279,8 +2281,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                         } else {
                             e.call(0x008b_b650, &args![this, 1u32, 0u32, 0u32]);
                         }
-                        if e.mem.u8(VANITY_ON) == 0 || e.mem.u8(VANITY_ORBITING) != 0
-                        {
+                        if e.mem.u8(VANITY_ON) == 0 || e.mem.u8(VANITY_ORBITING) != 0 {
                             moved_flag = true;
                         }
                     }
@@ -2669,8 +2670,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
         if !e.call(0x0096_7ae0, &args![this]).bool()
             && e.mem.u32(PENDING_ACTIVATION) == 0
             && !byte(e, this.wrapping_add(F_TEMP_FIRST_PERSON))
-            && (!byte(e, this.wrapping_add(F_TEMP_THIRD_PERSON))
-                || e.mem.u8(VANITY_ON) != 0)
+            && (!byte(e, this.wrapping_add(F_TEMP_THIRD_PERSON)) || e.mem.u8(VANITY_ON) != 0)
             && e.mem.u8(QUICK_MENU_HELD) == 0
         {
             if (typed_call!(
@@ -2989,8 +2989,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                 let speed_a = setting(e, ORBIT_ZOOM_SPEED);
                 let value: f32 = e.mem.f32(ORBIT_ZOOM);
                 let step = speed_a as f64 * orbit_scale * delta as f64;
-                e.mem
-                    .set_f32(ORBIT_ZOOM, narrow(value as f64 - step));
+                e.mem.set_f32(ORBIT_ZOOM, narrow(value as f64 - step));
                 let speed_b = setting(e, ORBIT_TURN_SPEED);
                 let angle: f32 = e.mem.f32(ORBIT_ANGLE);
                 let step = speed_b as f64 * orbit_scale * delta as f64;
@@ -2998,15 +2997,12 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                 e.mem.set_f32(ORBIT_ANGLE, angle);
                 let wave = e.call(0x004e_44b0, &args![angle]).f64();
                 let amplitude = setting(e, ORBIT_AMPLITUDE);
-                e.mem.set_f32(
-                    ORBIT_HEADING,
-                    narrow(amplitude as f64 * wave * orbit_scale),
-                );
+                e.mem
+                    .set_f32(ORBIT_HEADING, narrow(amplitude as f64 * wave * orbit_scale));
                 let angle: f32 = e.mem.f32(ORBIT_ANGLE);
                 let two_pi: f64 = e.mem.f64(TWO_PI_DOUBLE);
                 if angle as f64 > two_pi {
-                    e.mem
-                        .set_f32(ORBIT_ANGLE, narrow(angle as f64 - two_pi));
+                    e.mem.set_f32(ORBIT_ANGLE, narrow(angle as f64 - two_pi));
                 }
             }
         } else if e.mem.u8(VANITY_ON) == 0 {
