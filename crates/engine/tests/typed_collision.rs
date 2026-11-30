@@ -14,7 +14,7 @@ use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
 use engine_core::typed::{MAIN_THREAD, OTHER_THREADS};
 use engine_typed::collision::{self, blend, body, islands};
-use engine_typed::{culling, dispatch, havok, pathing};
+use engine_typed::{culling, dispatch, pathing};
 
 const VT_FN: u32 = 0x00ff_2000;
 const VT_SLOTS: u32 = 0x200;
@@ -569,12 +569,12 @@ fn collision_ni_to_hk() {
         })
         .run()
         .assert_same();
-    // The body's position slot holding `bhkRigidBody::GetPosition` (the Havok family's, called
-    // directly): the Havok object's position (+0x120) near or far; each pair of velocities, each
-    // test; floats.
+    // The body's position slot holding `bhkRigidBody::GetPosition` (the Havok family's, a typed call;
+    // by address on both sides here, since the stand-ins double a Havok member, `00cb2d90`): the Havok
+    // object's position (+0x120) near or far; each pair of velocities, each test; floats.
     Diff::new(entry!(0x00c6_5b00, body::ni_to_hk(Ptr<_>)))
         .common()
-        .family(&havok::HAVOK)
+        .goes_by_address(&[0x00c8_d0f0])
         .inputs(&inputs(&[
             &[
                 Input::Flag,
