@@ -133,10 +133,6 @@ fn copy_words(e: &mut Engine, from: u32, to: u32, words: u32) {
     }
 }
 
-fn node(e: &mut Engine, at: u32) {
-    typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, at));
-}
-
 /// `NiPoint3::operator-` (`00439ef0`): `out = a - b`; `out`.
 fn subtract(e: &mut Engine, a: u32, out: u32, b: u32) -> u32 {
     typed_call!(
@@ -223,9 +219,7 @@ fn candidate(
     if (*range).partial_cmp(&distance) != Some(std::cmp::Ordering::Greater) {
         return;
     }
-    for offset in [0xffff_ffa0u32, 0xffff_ff94, 0xffff_ff88, 0xffff_ff7c] {
-        node(e, f.at(offset));
-    }
+    for offset in [0xffff_ffa0u32, 0xffff_ff94, 0xffff_ff88, 0xffff_ff7c] {}
     let actor_node = e.vcall(actor, 0x1d0, &args![]).u32();
     let bound = typed_call!(leaf::FAMILY, 0x0043_d450, leaf::world_bound(e, actor_node));
     copy_words(e, bound, f.at(0xffff_ff6c), 4);
@@ -321,12 +315,9 @@ fn cast(e: &mut Engine, at: u32, origin: u32, end: u32, distance: u32) -> u32 {
     .u32()
 }
 
-fn interface_mode(e: &mut Engine) -> u32 {
-    typed_call!(
-        leaf::FAMILY,
-        0x0044_ddc0,
-        leaf::word_at_8(e, INTERFACE_MODE)
-    )
+/// V.A.T.S.'s mode (`0044ddc0` on `011f2250`: its word +8, in place).
+fn interface_mode(e: &Engine) -> u32 {
+    e.mem.u32(INTERFACE_MODE.wrapping_add(8))
 }
 
 // Typed from 00964260
@@ -395,8 +386,6 @@ fn in_frame(e: &mut Engine, f: Frame, this: u32) {
         let lift = e.call(LIFT, &args![this]).f32();
         let z = e.mem.f32(origin + 8);
         e.mem.set_f32(origin + 8, lift + z);
-        node(e, f.at(0xffff_fde4));
-        node(e, f.at(0xffff_fdc0));
         let heading = e.vcall(this, 0x2bc, &args![0u32]).f32();
         e.call(Z_ROTATION, &args![f.at(0xffff_fde4), heading]);
         let looking = e.call(LOOKING, &args![this]).f32();
@@ -419,8 +408,6 @@ fn in_frame(e: &mut Engine, f: Frame, this: u32) {
     } else {
         let matrix = e.call(CAMERA_MATRIX, &args![camera]).u32();
         copy_words(e, matrix, f.at(0xffff_fd60), 9);
-        node(e, f.at(0xffff_fd3c));
-        node(e, f.at(0xffff_fd30));
         for axis in 0..3u32 {
             e.call(
                 MATRIX_ROW,
@@ -482,10 +469,10 @@ fn in_frame(e: &mut Engine, f: Frame, this: u32) {
     .addr();
     let aim = add(e, origin, f.at(0xffff_fcdc), scaled);
     copy_words(e, aim, this + AIM_POINT, 3);
-    let process = typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, this));
+    let process = e.mem.u32(this.wrapping_add(0x68));
     let weapon = e.vcall(process, 0x148, &args![]).u32();
     let weapon_form = if weapon != 0 {
-        typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, weapon))
+        e.mem.u32(weapon.wrapping_add(8))
     } else {
         0
     };
@@ -493,8 +480,6 @@ fn in_frame(e: &mut Engine, f: Frame, this: u32) {
         let best_node = e.vcall(best, 0x1d0, &args![]).u32();
         let reach = setting(e, RANGE);
         e.mem.set_f32(f.at(0xffff_fcc4), reach);
-        node(e, f.at(0xffff_fcb8));
-        node(e, f.at(0xffff_fcac));
         window_ray(e, f.at(0xffff_fcb8), f.at(0xffff_fcac));
         let hit = cast(
             e,
@@ -528,8 +513,6 @@ fn in_frame(e: &mut Engine, f: Frame, this: u32) {
             f.at(0xffff_fc90),
             narrow(f64::from(gap) + e.mem.f64(DISTANCE_PAD)),
         );
-        node(e, f.at(0xffff_fc84));
-        node(e, f.at(0xffff_fc78));
         window_ray(e, f.at(0xffff_fc84), f.at(0xffff_fc78));
         let hit = cast(
             e,
@@ -571,7 +554,6 @@ fn in_frame(e: &mut Engine, f: Frame, this: u32) {
     }
     e.mem.set_u32(this + AUTO_AIM_ACTOR, best);
     let aimed = f.at(0xffff_fc50);
-    node(e, aimed);
     if picked_reference != 0 {
         let at = e.vcall(picked_reference, 0x1f4, &args![]).u32();
         let difference = subtract(e, at, f.at(0xffff_fc44), origin);

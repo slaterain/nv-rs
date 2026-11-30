@@ -4,12 +4,12 @@
 //! image-space manager's per-frame steps and the setters and adders the values go through. See the
 //! family's documentation ([`super`]) for the rules.
 //!
-//! **Floats.** A sum or difference of two floats the exe stores at once is the float operation
-//! itself (rounded once at both thread precisions). A product or quotient goes through the x87's
-//! own rounding (`x87_mul_store32`, `x87_div`): on main (24-bit precision) one below the float's
-//! normal range is rounded twice, as the exe does. Where the exe keeps an intermediate on the
-//! x87 stack (a product added before it is stored, a difference divided, an elapsed time compared)
-//! the step runs over [`Real`] at the running thread's precision. A float the exe only copies
+//! **Floats.** A sum, difference, product or quotient the exe computes and stores goes through the
+//! x87 helpers (`x87_mul_store32` and the rest) at the running thread's precision: on main (24-bit)
+//! a product or quotient below the float's normal range is rounded twice, and a NaN pair keeps
+//! the x87's choice of payload, as the exe does; the table's steps kept on the x87 stack (a
+//! product added, a difference times the factor) too. An elapsed time compared and a difference
+//! divided run over [`Real`] at the running thread's precision. A float the exe only copies
 //! (`FLD`/`FSTP`) is quieted as the x87 does.
 
 use super::FAMILY;
@@ -18,7 +18,8 @@ use crate::{animation, crt, dispatch, extra_data};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::{
-    x87_div, x87_load32, x87_m32, x87_mul_store32, x87_quiet_bits, x87_store32,
+    x87_add, x87_div, x87_load32, x87_m32, x87_mul, x87_mul_store32, x87_quiet_bits, x87_store32,
+    x87_sub,
 };
 use engine_core::{args, typed_call, Engine};
 
@@ -139,14 +140,16 @@ fn mul(a: u32, b: u32) -> u32 {
     x87_mul_store32(a, b)
 }
 
+/// `FLD dword a; FADD dword b; FSTP dword` (a NaN pair keeps the x87's choice of payload).
 #[inline]
 fn add(a: u32, b: u32) -> u32 {
-    (f32::from_bits(a) + f32::from_bits(b)).to_bits()
+    x87_store32(x87_add(x87_load32(a), x87_m32(b)))
 }
 
+/// `FLD dword a; FSUB dword b; FSTP dword`.
 #[inline]
 fn sub(a: u32, b: u32) -> u32 {
-    (f32::from_bits(a) - f32::from_bits(b)).to_bits()
+    x87_store32(x87_sub(x87_load32(a), x87_m32(b)))
 }
 
 /// `FLD dword a; FDIV dword b; FSTP dword`, at the running thread's precision.
@@ -155,28 +158,14 @@ fn div(a: u32, b: u32) -> u32 {
     x87_store32(x87_div(x87_load32(a), x87_m32(b)))
 }
 
-/// `a * b + c` kept on the x87 stack, stored as a float.
+/// `a * b + c` kept on the x87 stack (`FLD a; FLD b; FMULP; FADD dword c`), stored as a float.
 fn product_plus(a: u32, b: u32, c: u32) -> u32 {
-    fn at<R: Real>(a: u32, b: u32, c: u32) -> u32 {
-        (R::load(a) * R::load(b) + R::load(c)).store()
-    }
-    if float_precision() {
-        at::<f32>(a, b, c)
-    } else {
-        at::<f64>(a, b, c)
-    }
+    x87_store32(x87_add(x87_mul(x87_load32(a), x87_load32(b)), x87_m32(c)))
 }
 
-/// `a - b * c` kept on the x87 stack, stored as a float.
+/// `a - b * c` kept on the x87 stack (`FLD a; FLD b; FMUL dword c; FSUBP`), stored as a float.
 fn minus_product(a: u32, b: u32, c: u32) -> u32 {
-    fn at<R: Real>(a: u32, b: u32, c: u32) -> u32 {
-        (R::load(a) - R::load(b) * R::load(c)).store()
-    }
-    if float_precision() {
-        at::<f32>(a, b, c)
-    } else {
-        at::<f64>(a, b, c)
-    }
+    x87_store32(x87_sub(x87_load32(a), x87_mul(x87_load32(b), x87_m32(c))))
 }
 
 /// `(a - b) / c` kept on the x87 stack, stored as a float.

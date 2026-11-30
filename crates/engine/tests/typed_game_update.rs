@@ -2905,6 +2905,7 @@ const PW_PAGES: &[u32] = &[
 /// The one-instruction readers the batch's typed code does in place (and the batch 2 steps', for
 /// the image-space update the player's update can reach).
 const PW_IN_PLACE: &[u32] = &[
+    0x007a_f430,
     0x0040_3e20,
     0x0040_8d60,
     0x0040_3df0,
@@ -3229,6 +3230,11 @@ fn player_world(e: &mut Engine, seed: u32) -> u32 {
         let v = if r(0x310 + n as u32) & 1 != 0 { UNI } else { 0 };
         e.mem.set_u32(p + field, v);
     }
+    // A beam only with a weapon (slot 0x148 answers one): the exe reads the weapon's ammunition
+    // per shot for it.
+    if mix(seed ^ 0x5000_0148) & 1 == 0 {
+        e.mem.set_u32(p + 0x1a0, 0);
+    }
     e.mem.set_f32(p + 0x30, 9000.0);
     e.mem.set_f32(p + 0x34, -10000.0);
     e.mem.set_f32(p + 0x38, 55.0);
@@ -3420,6 +3426,8 @@ fn player_world(e: &mut Engine, seed: u32) -> u32 {
 /// The batch's Diffs: this family, the other families by address, the readers done in place.
 trait PlayerPass {
     fn players(self) -> Diff;
+    /// [`PlayerPass::players`] for one of the readers done in place itself: its own call compared.
+    fn players_of(self, own: u32) -> Diff;
 }
 
 impl PlayerPass for Diff {
@@ -3427,6 +3435,13 @@ impl PlayerPass for Diff {
         self.family(&game_update::GAME_UPDATE)
             .goes_by_address(PW_OTHER)
             .ignore_calls(PW_IN_PLACE)
+    }
+
+    fn players_of(self, own: u32) -> Diff {
+        let in_place: Vec<u32> = PW_IN_PLACE.iter().copied().filter(|a| *a != own).collect();
+        self.family(&game_update::GAME_UPDATE)
+            .goes_by_address(PW_OTHER)
+            .ignore_calls(&in_place)
     }
 }
 
@@ -3654,7 +3669,7 @@ fn game_update_readers() {
             _ => entry!(0x0040_3df0, readers::setting_string(u32) -> u32),
         };
         Diff::new(f)
-            .players()
+            .players_of(f.0)
             .inputs(&[Input::Flag, Input::Of(&[1, 2])])
             .setup(|e, case| {
                 player_world(e, case.word(1));
@@ -3676,7 +3691,7 @@ fn game_update_readers() {
         entry!(0x0045_6c70, readers::world_flag() -> u8),
     ] {
         Diff::new(f)
-            .players()
+            .players_of(f.0)
             .inputs(&[Input::Of(&[1, 2, 3, 4, 5, 6])])
             .setup(|e, case| {
                 player_world(e, case.word(0));
@@ -3686,7 +3701,7 @@ fn game_update_readers() {
             .assert_same();
     }
     Diff::new(entry!(0x0087_7720, readers::controls(u32) -> u32))
-        .players()
+        .players_of(0x0087_7720)
         .inputs(&[Input::Of(&[1, 2])])
         .setup(|e, case| {
             player_world(e, case.word(0));
@@ -3712,7 +3727,7 @@ fn game_update_readers() {
         entry!(0x004a_d030, readers::biped_flag_2000(u32) -> bool),
     ] {
         Diff::new(f)
-            .players()
+            .players_of(f.0)
             .inputs(&[Input::Of(PW_SEEDS)])
             .setup(|e, case| {
                 let p = player_world(e, case.word(0));
@@ -3729,7 +3744,7 @@ fn game_update_readers() {
             .assert_same();
     }
     Diff::new(entry!(0x005a_03f0, readers::controls_disabled(u32, u32) -> bool))
-        .players()
+        .players_of(0x005a_03f0)
         .inputs(&[
             Input::Of(&[0, 1, 0x10, 0x40, 0x7f, 0x80]),
             Input::Of(&[1, 2, 3, 4]),
@@ -3741,7 +3756,7 @@ fn game_update_readers() {
         .run()
         .assert_same();
     Diff::new(entry!(0x0088_b030, readers::set_animation_speed(u32, f32)))
-        .players()
+        .players_of(0x0088_b030)
         .inputs(&[Input::F32])
         .setup(|e, case| {
             player_world(e, 1);
