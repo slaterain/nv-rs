@@ -58,7 +58,7 @@ const TABLE_FREE: u32 = 0x00aa_10f0;
 /// The quadrature's five abscissas (`011a854c`) and weights (`011a8538`): read where they are.
 const ABSCISSAS: u32 = 0x011a_854c;
 const WEIGHTS: u32 = 0x011a_8538;
-/// The arc-length search's tolerance (the double 0.0001 at `01032980`), the invalid point
+/// The arc-length search's tolerance (the float 0.0001 as a double at `01032980`), the invalid point
 /// (`011a9424`, three floats) and `-FLT_MAX` (`01015f5c`); 1.0's bits.
 const ARC_LENGTH_TOLERANCE: u32 = 0x0103_2980;
 const INVALID_POINT: u32 = 0x011a_9424;
@@ -339,7 +339,7 @@ fn constant_speed_segment_in<R: Real>(e: &mut Engine, this: Ptr, time: f32, outs
 /// `_CIfmod(time, 1)`. The partial lengths give the segment holding `time * total` and a linear
 /// first guess (the first segment and ratio 0 when none holds it), refined by up to 32 Newton steps
 /// ([`length`] against the distance into the segment, over the [`speed`]) until the error is within
-/// the double 0.0001 (`01032980`).
+/// the float 0.0001 as a double (`01032980`).
 pub fn constant_speed_segment(
     e: &mut Engine,
     this: Ptr,

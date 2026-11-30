@@ -1987,7 +1987,7 @@ pub fn fn_00c68b50(e: &mut Engine, this: Ptr, item: Ptr) {
         return;
     }
     if e.mem.u32(this.addr()) == 0 {
-        hk_ref_counted_pointer_assign(e, this, item);
+        e.call(0x00c6_63d0, &args![this, item]);
         return;
     }
     let node = e.call(HEAP_ALLOC, &args![HEAP_SINGLETON, 8u32]).u32();
@@ -2002,7 +2002,7 @@ pub fn fn_00c68b50(e: &mut Engine, this: Ptr, item: Ptr) {
     let second = e.mem.u32(this.addr() + 4);
     e.mem.set_u32(node + 4, second);
     e.mem.set_u32(this.addr() + 4, node);
-    hk_ref_counted_pointer_assign(e, this, item);
+    e.call(0x00c6_63d0, &args![this, item]);
 }
 
 // Translated from 00c68bc0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2256,7 +2256,7 @@ pub fn bs_simple_list_ni_pointer_bhk_action_remove(e: &mut Engine, this: Ptr, it
                 if second != 0 {
                     let after = e.mem.u32(second + 4);
                     e.mem.set_u32(this.addr() + 4, after);
-                    hk_ref_counted_pointer_assign(e, this, Ptr::new(second));
+                    e.call(0x00c6_63d0, &args![this, second]);
                     e.mem.set_u32(second + 4, 0);
                     fn_00c68ae0(e, Ptr::new(second));
                     e.call(HEAP_FREE, &args![HEAP_SINGLETON, second]);

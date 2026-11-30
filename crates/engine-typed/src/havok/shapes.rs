@@ -269,7 +269,11 @@ pub fn strips_child_shape(e: &mut Engine, this: Ptr, key: u32, buffer: Ptr) -> P
         for corner in 0..3u32 {
             let at = out.wrapping_add(0x20 + 0x10 * corner);
             let vertex = load(e, at);
-            store(e, at, core::array::from_fn(|lane| vertex[lane] * scale[lane]));
+            store(
+                e,
+                at,
+                core::array::from_fn(|lane| vertex[lane] * scale[lane]),
+            );
         }
     }
     Ptr::new(out)

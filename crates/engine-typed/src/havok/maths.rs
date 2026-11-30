@@ -291,7 +291,10 @@ const PI_FLOAT: u32 = 0x4049_0fdb;
 /// else exactly 0 for a positive `x` and pi for any other; stored as a float.
 fn arc_cosine(e: &mut Engine, x: u32) -> f32 {
     let x = f64::from(f32::from_bits(x87_quiet_bits(x)));
-    if matches!(x.abs().partial_cmp(&1.0), None | Some(core::cmp::Ordering::Less)) {
+    if matches!(
+        x.abs().partial_cmp(&1.0),
+        None | Some(core::cmp::Ordering::Less)
+    ) {
         e.call(ARC_COSINE, &args![x]).f64() as f32
     } else if 0.0 < x {
         0.0

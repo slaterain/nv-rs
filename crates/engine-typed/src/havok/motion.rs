@@ -488,10 +488,7 @@ fn forces_and_step<R: Real>(
                 add_gravity(e, state, gravity);
                 damp::<R>(e, info, state);
                 rows_times(e, frame + 0xd0, state, state + 0xe0);
-                let momentum = mul(
-                    refined_rcp(load(e, state + 0xc0)),
-                    load(e, frame + 0xd0),
-                );
+                let momentum = mul(refined_rcp(load(e, state + 0xc0)), load(e, frame + 0xd0));
                 store(e, frame + 0xd0, momentum);
                 rotated_dir(e, frame + 0xf0, state, frame + 0xd0);
                 check_velocities(e, info, state);

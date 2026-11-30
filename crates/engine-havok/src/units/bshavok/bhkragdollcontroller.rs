@@ -6162,7 +6162,7 @@ pub fn fn_00c755e0(e: &mut Engine, this: Ptr, index: u32, target: Ptr) -> f32 {
 fn turn_bone_body(e: &mut Engine, this: u32, entry: u32, target: Ptr, turn: u32, axis: u32) -> f32 {
     let current_at = entry.wrapping_add(0x120);
     e.call(0x00c7_4ac0, &args![turn, target, current_at]);
-    let mut angle = x87_store32(f64::from(fn_00c74c20(e, Ptr::new(turn))));
+    let mut angle = x87_store32(e.call(0x00c7_4c20, &args![turn]).f64());
     let limit_at = if e.mem.u8(this + 0xb2) == 0 {
         ANGLE_LIMIT_SOFT
     } else {

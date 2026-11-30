@@ -309,7 +309,7 @@ pub fn hk_packed_ni_tri_strips_shape_get_child_shape(
         0
     } else {
         let radius = e.get(shape, HkPackedNiTriStripsShape::fRadius);
-        hk_normal_triangle_shape_construct(e, buffer, x87_quiet(radius)).addr()
+        e.call(0x00ca_39a0, &args![buffer, x87_quiet(radius)]).u32()
     };
     for corner in 0..3u32 {
         let vertex_index = u32::from(e.mem.u16(triangle + 2 * corner));

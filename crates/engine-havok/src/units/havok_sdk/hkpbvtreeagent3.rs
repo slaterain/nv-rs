@@ -25,6 +25,8 @@ const MEMORY_ROUTER: u32 = 0x00c8_5750;
 /// (`00cfbd60`, `this` the dispatcher, the table, -1 and 8).
 const CALC_1N_STATISTICS: u32 = 0x00d9_7250;
 const TRANSFORM_SET_INVERSE: u32 = 0x00cb_21e0;
+/// `hkBvTreeAgent3::calcAabbAndQueryTree` (`00d2d4f0`).
+const CALC_AABB_AND_QUERY_TREE: u32 = 0x00d2_d4f0;
 const AGENT_1N_PROCESS: u32 = 0x00da_4aa0;
 const REGISTER_AGENT: u32 = 0x00cf_bd60;
 /// The profiling labels `process` writes: `"LtBvTree3"` and `"StQueryTree"` (one record of
@@ -328,17 +330,22 @@ pub fn hk_bv_tree_agent3_process(
         let first = e.mem.u32(agent);
         let second = e.mem.u32(agent + 4);
         let input = e.mem.u32(agent + 0xc);
-        let count = hk_bv_tree_agent3_calc_aabb_and_query_tree(
-            e,
-            Ptr::new(first),
-            Ptr::new(second),
-            transform,
-            Ptr::new(agent + 0x70),
-            Ptr::new(input),
-            Ptr::new(0),
-            buffer,
-            0x1000,
-        );
+        // By address: the Havok family's typed version calls it so, and its words compare.
+        let count = e
+            .call(
+                CALC_AABB_AND_QUERY_TREE,
+                &args![
+                    first,
+                    second,
+                    transform,
+                    agent + 0x70,
+                    input,
+                    0u32,
+                    buffer,
+                    0x1000u32
+                ],
+            )
+            .i32();
         let source = fn_00d2d4b0(e, Ptr::new(second), tree_boxes);
         (count, source)
     });

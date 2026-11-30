@@ -71,7 +71,8 @@ fn profile_record(e: &mut Engine, label: u32) {
     if cursor < e.mem.u32(stream.wrapping_add(0xc)) {
         e.mem.set_u32(cursor, label);
         e.mem.set_u32(cursor.wrapping_add(4), time_stamp_low());
-        e.mem.set_u32(stream.wrapping_add(4), cursor.wrapping_add(0xc));
+        e.mem
+            .set_u32(stream.wrapping_add(4), cursor.wrapping_add(0xc));
     }
 }
 
@@ -106,7 +107,8 @@ pub fn bv_tree_process(
         e.mem.set_u32(cursor, TREE_BEGIN);
         e.mem.set_u32(cursor.wrapping_add(0xc), TREE_QUERY);
         e.mem.set_u32(cursor.wrapping_add(4), time_stamp_low());
-        e.mem.set_u32(stream.wrapping_add(4), cursor.wrapping_add(0x10));
+        e.mem
+            .set_u32(stream.wrapping_add(4), cursor.wrapping_add(0x10));
     }
     let router = typed_call!(FAMILY, 0x00c8_5750, memory_router(e));
     let buffer = e.mem.u32(router);
@@ -168,7 +170,8 @@ fn root_body(e: &Engine, body: u32) -> u32 {
 /// and the two ends stored as floats; on a tie or a NaN the second.
 fn smaller_bound(e: &Engine, at: u32, scale: f32, weight: f32) -> f32 {
     let upper = (f64::from(quiet(e, at)) * f64::from(scale)) as f32;
-    let lower = (f64::from(quiet(e, at.wrapping_add(4))) * f64::from(scale) + f64::from(weight)) as f32;
+    let lower =
+        (f64::from(quiet(e, at.wrapping_add(4))) * f64::from(scale) + f64::from(weight)) as f32;
     if lower > upper {
         upper
     } else {
@@ -236,7 +239,14 @@ fn transform_vertices(e: &mut Engine, transform: u32, first: u32, count: u32) {
 /// above the array for `00dae3a0`; both shapes' vertices of the cache, each moved by its body's
 /// transform; the points added. When entries are left the collector's newest record
 /// (`first - 0x30 * entries`) is appended to the list at +0x3080.
-fn collide_vertices(e: &mut Engine, pair: u32, data: u32, entries: u32, input: u32, collector: u32) {
+fn collide_vertices(
+    e: &mut Engine,
+    pair: u32,
+    data: u32,
+    entries: u32,
+    input: u32,
+    collector: u32,
+) {
     e.with_stack(0x184, |e, frame| {
         let f = frame.addr().wrapping_sub(0xc);
         let owner = e.mem.u32(pair.wrapping_add(0xc));
@@ -374,7 +384,8 @@ pub fn pred_gsk_process(
     let entries = e.mem.u8(cache.wrapping_add(2));
     e.mem.set_u8(entry.wrapping_add(2), entries);
     let counts = [0u32, 1, 2].map(|at| u32::from(e.mem.u8(cache.wrapping_add(at))));
-    let next = (((counts[1] + counts[2] * 4 + counts[0]) * 2 + 0x1f) & 0xffff_fff0).wrapping_add(data);
+    let next =
+        (((counts[1] + counts[2] * 4 + counts[0]) * 2 + 0x1f) & 0xffff_fff0).wrapping_add(data);
     profile_record(e, GSK_END);
     next
 }
