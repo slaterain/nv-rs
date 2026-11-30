@@ -25,6 +25,7 @@
 //! Integers and logic are exact.
 
 use engine_core::typed::{Family, FamilyId, Threads};
+use engine_core::types::NiTPointerMap;
 use engine_core::{entry, AbiFn, Engine};
 
 use crate::culling::layout::NiPoint3;
@@ -36,7 +37,7 @@ use layout::{
     PathingRequestClosePoint, PathingRequestCover, PathingRequestCoveredMove, PathingRequestFlee,
     PathingRequestHide, PathingRequestLOS, PathingRequestOptimalLocation,
     PathingRequestSafeStraightLine, Point2, SearchLocation, SimpleArray, SortNode, Sphere,
-    TeleportPath,
+    StaticAvoidNode, TeleportPath,
 };
 use raycast::{PathingSearchRayCast, RayCastPath, RayCastPathRequest};
 
@@ -254,6 +255,44 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006b_7850, navmesh::info_in_world(Ptr, Ptr, u32) -> u32),
         entry!(0x006d_6f40, navmesh::potential_info(u32) -> u32),
         entry!(0x006d_6f60, navmesh::potential_info_in_world(u32, u32) -> u32),
+        // Batch 27a: the mesh's constructor and destructor, its parent space and check, the
+        // matching edge record, the grid cell lookups, the cover list, the static avoid nodes
+        // and the two map instances.
+        entry!(0x0068_eb80, navmesh::mesh_new(Ptr<NavMesh>) -> Ptr<NavMesh>),
+        entry!(0x0068_ed30, navmesh::mesh_delete(Ptr<NavMesh>, u32) -> Ptr<NavMesh>),
+        entry!(0x0068_ed70, navmesh::mesh_destroy(Ptr<NavMesh>)),
+        entry!(0x0068_ef70, navmesh::parent_space(Ptr<NavMesh>) -> Ptr),
+        entry!(0x0068_f160, navmesh::triangle_vertex_points(Ptr<NavMesh>, u16, Ptr, Ptr, Ptr)),
+        entry!(0x0068_f2e0, navmesh::info_to_mesh(Ptr, Ptr) -> bool),
+        entry!(0x0068_f320, navmesh::info_formless(Ptr) -> bool),
+        entry!(0x0068_f340, navmesh::matching_edge_ref(Ptr<NavMesh>, Ptr, Ptr) -> bool),
+        entry!(0x0068_f6b0, navmesh::door_portal(Ptr<NavMesh>, u16) -> u32),
+        entry!(0x0068_f6d0, navmesh::check_mesh(Ptr<NavMesh>, u32) -> bool),
+        entry!(0x0069_08f0, navmesh::check_neighbour_cells(Ptr<NavMesh>) -> bool),
+        entry!(0x0069_0d50, navmesh::clear_mesh(Ptr<NavMesh>, u32)),
+        entry!(0x0069_1040, navmesh::unpack_edge_bits(Ptr<NavMeshTriangle>, u16, Ptr, Ptr, Ptr)),
+        entry!(0x0069_10a0, navmesh::rebuild_cover(Ptr<NavMesh>)),
+        entry!(0x0069_1160, navmesh::triangle_new(Ptr<NavMeshTriangle>) -> Ptr<NavMeshTriangle>),
+        entry!(0x0069_11c0, navmesh::grid_cell_count(Ptr<NavMesh>) -> u32),
+        entry!(0x0069_11f0, navmesh::mesh_cell(Ptr<NavMesh>, u32) -> Ptr),
+        entry!(0x0069_1210, navmesh::cell_at_index(Ptr<NavMeshGrid>, u32) -> Ptr),
+        entry!(0x0069_1240, navmesh::mesh_cell_number(Ptr<NavMesh>, Ptr) -> u32),
+        entry!(0x0069_1260, navmesh::grid_cell_number(Ptr<NavMeshGrid>, Ptr) -> u32),
+        entry!(0x0069_12a0, navmesh::grid_cell_of_point(Ptr<NavMeshGrid>, Ptr, Ptr, Ptr)),
+        entry!(0x0069_1350, navmesh::cells_touching_triangle(Ptr<NavMesh>, u16, Ptr<SimpleArray>) -> u32),
+        entry!(0x0069_14e0, navmesh::cell_contains_triangle(Ptr<NavMeshGrid>, u16, u32, u32) -> bool),
+        entry!(0x0069_1510, navmesh::add_avoid_node(Ptr<NavMesh>, Ptr, u16, f32, f32) -> u32),
+        entry!(0x0069_1570, navmesh::set_triangle_flags(Ptr<NavMeshTriangle>, u32)),
+        entry!(0x0069_1590, navmesh::avoid_node_new(Ptr<StaticAvoidNode>, Ptr, u16, f32, f32) -> Ptr<StaticAvoidNode>),
+        entry!(0x0069_15d0, navmesh::avoid_node_base_new(Ptr<StaticAvoidNode>, Ptr, f32, f32) -> Ptr<StaticAvoidNode>),
+        entry!(0x0069_1620, navmesh::avoid_node_count(Ptr<NavMesh>) -> u32),
+        entry!(0x0069_1640, navmesh::avoid_node_at(Ptr<NavMesh>, u32) -> Ptr),
+        entry!(0x0069_1660, navmesh::avoid_nodes_for_triangle(Ptr<NavMesh>, u16, Ptr<SimpleArray>) -> bool),
+        entry!(0x0069_16f0, navmesh::obstacle_map_new(Ptr<NiTPointerMap>, u32) -> Ptr<NiTPointerMap>),
+        entry!(0x0069_1720, navmesh::pov_map_new(Ptr<NiTPointerMap>, u32) -> Ptr<NiTPointerMap>),
+        entry!(0x0069_1750, navmesh::element_28(Ptr<SimpleArray>, u32) -> Ptr),
+        entry!(0x0069_1770, navmesh::obstacle_map_delete(Ptr<NiTPointerMap>, u32) -> Ptr<NiTPointerMap>),
+        entry!(0x0069_17a0, navmesh::pov_map_delete(Ptr<NiTPointerMap>, u32) -> Ptr<NiTPointerMap>),
         entry!(0x006e_abe0, task_group::initialize(Ptr) -> bool),
         entry!(0x006e_ac40, task_group::destroy(Ptr)),
         // The search.
