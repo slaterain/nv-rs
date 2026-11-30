@@ -12816,7 +12816,9 @@ pub(crate) mod tests {
             D3D_OK
         );
         // The scene's caller as the decal update calls it (`004a04c0` -> `00b6c0d0`).
-        nat.e.call_stack.extend([0x004a_0030, 0x004a_04c0, 0x00b6_c0d0]);
+        nat.e
+            .call_stack
+            .extend([0x004a_0030, 0x004a_04c0, 0x00b6_c0d0]);
         let s = Section::open_as(&mut nat.e, Pass::Scene);
         for _ in 0..2 {
             assert_eq!(native_both(&mut old, &mut nat, &draw, "scene"), D3D_OK);
@@ -12877,7 +12879,8 @@ pub(crate) mod tests {
         open(&mut w, Pass::Half, &[0x0087_0bd0, 0x00b6_ba20]);
         open(&mut w, Pass::Water, &[0x0087_0bd0, 0x004e_1bc0]);
         open(&mut w, Pass::Menu, &[0x0070_9b40, 0x0077_f0d0]);
-        let named = super::native::named_passes_for_tests(device_ref!(w.e)).expect("a section made");
+        let named =
+            super::native::named_passes_for_tests(device_ref!(w.e)).expect("a section made");
         assert_eq!(
             named,
             [

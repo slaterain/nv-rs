@@ -2306,7 +2306,10 @@ mod la1_render_tests {
         // with `NV_NATIVE_DRAW`), which ended with the call.
         let wanted = Some(engine_core::native_draw::Pass::Menu);
         assert!(!menu_passes.borrow().is_empty());
-        assert!(menu_passes.borrow().iter().all(|p| *p == wanted), "{menu_passes:?}");
+        assert!(
+            menu_passes.borrow().iter().all(|p| *p == wanted),
+            "{menu_passes:?}"
+        );
         assert_eq!(engine_core::native_draw::pass_now(), None);
         let log = e.call_log.take().unwrap();
         let held = log.iter().find(|(a, _)| *a == POINTER_CONSTRUCT).unwrap().1[0];
