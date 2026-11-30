@@ -270,6 +270,8 @@ fn lights_set_up_fence() {
         .inputs(&[Input::Flag, Input::Flag, Input::Flag, Input::Flag])
         .setup(|e, case| {
             world(e, false);
+            // The list's add at the head (the scene node family's) stands in, as in the walk tests.
+            e.register(0x00c1_b4a0, logged::<0x05>);
             let l = plain_light(e, 0);
             if case.word(0) != 0 {
                 let shape = counted(e, 0xc4, 3);
