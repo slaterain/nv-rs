@@ -481,6 +481,7 @@ fn setting(e: &Engine, value: u32) -> f32 {
 /// interior cell's distance when it is above 0 or NaN and not above `fNoLODFarDistanceMax`, else that
 /// setting); in every other case the default (`010c26d8`), or the interior cell's distance when it is
 /// above 0 or NaN and not above the default.
+#[allow(clippy::neg_cmp_op_on_partial_ord)] // NaN-aware as the exe's flag tests.
 pub fn game_far_distance(e: &mut Engine, this: Ptr) -> f32 {
     if e.mem.u8(this.addr() + MENU) != 0 {
         return f32::from_bits(moved(e, MENU_FAR));
