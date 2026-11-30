@@ -20521,3 +20521,822 @@ const POV29_LOCALS: [LocalAt; 23] = [
     (0x006b_b540, 0, 8),
     (0x006b_b540, 1, 8),
 ];
+
+// ---- batch 29b (pathsmootherpov part 2) ----
+
+/// The search's far stand-ins: the heap release (`00401030`), the scrap heap's destroy
+/// (`00aa5460`), the tasklet manager instance (`00b00a00`) whose virtual slot +0xc is
+/// `VT_FN + 0x3c` (answering the word at the manager's +4), the sleep (`0040fca0`), the memory
+/// manager (`00401020`) and the thread scrap heap (`00aa42e0`). Answers the manager object.
+fn astar_stubs(e: &mut Engine) -> u32 {
+    stand_ins(e);
+    smoother_stubs(e);
+    e.map(MANAGER_SLOT, 0x1000);
+    e.register(0x0040_1030, |e, a| {
+        log(e, 0x1030, a[0]);
+        ret(0)
+    });
+    e.register(0x00aa_5460, |e, a| {
+        log(e, 0x5460, a[0]);
+        ret(0)
+    });
+    let manager = e.mem.alloc(0x10);
+    let vt = vtable(e);
+    e.mem.set_u32(manager, vt);
+    e.mem.set_u32(vt + 0xc, VT_FN + 0x3c);
+    e.register(VT_FN + 0x3c, |e, a| {
+        log(e, 0x3c, a[1]);
+        ret(e.mem.u32(a[0] + 4))
+    });
+    e.register(0x00b0_0a00, |e, _| {
+        log(e, 0x0a00, 0);
+        ret(e.mem.u32(MANAGER_SLOT))
+    });
+    e.mem.set_u32(MANAGER_SLOT, manager);
+    e.register(0x0040_fca0, |e, a| {
+        log(e, 0xfca0, a[0]);
+        ret(0)
+    });
+    e.register(0x0040_1020, |e, _| {
+        log(e, 0x1020, 0);
+        ret(0x4000_0000)
+    });
+    e.register(0x00aa_42e0, |e, a| {
+        log(e, 0x42e0, a[0]);
+        ret(0x5000_0000)
+    });
+    // The `GetCurrentThreadId` import the `0040fc90` wrapper calls.
+    e.register(0x00fd_f1d0, |e, _| {
+        log(e, 0xf1d0, 0);
+        ret(1)
+    });
+    manager
+}
+
+/// A link array (0x40-byte elements) with `size` of `capacity`.
+fn link_array(e: &mut Engine, size: u32, capacity: u32) -> u32 {
+    let data = e.mem.alloc(0x40 * capacity.max(1));
+    array(e, data, size, capacity)
+}
+
+/// A 0x40-byte link filled with the seed.
+fn link_src(e: &mut Engine, seed: u32) -> u32 {
+    let l = e.mem.alloc(0x40);
+    for i in 0..0x10 {
+        e.mem.set_u32(l + 4 * i, seed.wrapping_mul(i + 1));
+    }
+    l
+}
+
+/// Links `nodes` into the queue bucket whose head word is at `slot`, head first.
+fn queue_chain(e: &mut Engine, slot: u32, nodes: &[u32]) {
+    for (i, n) in nodes.iter().enumerate() {
+        let next = nodes.get(i + 1).copied().unwrap_or(0);
+        e.mem.set_u32(n + 0x5c, next);
+        e.mem
+            .set_u32(n + 0x58, if i == 0 { slot } else { nodes[i - 1] + 0x5c });
+    }
+    if let Some(first) = nodes.first() {
+        e.mem.set_u32(slot, *first);
+    }
+}
+
+/// A node of the search tests: 0x68 bytes, its children (count at +0x68, pointers from +0x6c)
+/// in the extra 0x40 bytes.
+fn search_node(
+    e: &mut Engine,
+    cost: u32,
+    heuristic: u32,
+    key: u32,
+    parent: u32,
+    children: &[u32],
+) -> u32 {
+    let n = e.mem.alloc(0x68 + 0x40);
+    e.mem.set_u32(n, cost);
+    e.mem.set_u32(n + 4, heuristic);
+    e.mem.set_u32(n + 0x54, parent);
+    e.mem.set_u32(n + 0x60, key);
+    e.mem.set_u32(n + 0x68, children.len() as u32);
+    for (i, c) in children.iter().enumerate() {
+        e.mem.set_u32(n + 0x6c + 4 * i as u32, *c);
+    }
+    n
+}
+
+/// The search object of the search tests (0x2058 bytes): the vtable's slots +4/+8 at the
+/// stand-ins, the queue's limit float 10.0 at +0x1ff4, `bIsRunningInTasklet` from word 2.
+fn search_obj(e: &mut Engine, case: &Case) -> u32 {
+    search_vcalls(e);
+    let s = e.mem.alloc(0x2058);
+    let vt = vtable(e);
+    e.mem.set_u32(vt + 4, GET_CONNECTIONS);
+    e.mem.set_u32(vt + 8, IS_GOAL_NODE);
+    e.mem.set_u32(s, vt);
+    e.mem.set_u32(s + 0x1ff4, 0x4120_0000);
+    e.mem.set_u8(s + 0x2054, (case.word(2) & 1) as u8);
+    s
+}
+
+/// The search-loop scenarios (word 0): 0 empty queue; 1 one goal node; 2 a plain node then a
+/// goal; 3 the node's own parent is its child; 4 a child cheaper than the best; 5 fifty plain
+/// nodes in a tasklet. Word 1 picks the initial `BestNodeSoFar` (0 or the extra node). Answers
+/// the search object and the extra node.
+fn search_scenario(e: &mut Engine, case: &Case) -> (u32, u32) {
+    astar_stubs(e);
+    let s = search_obj(e, case);
+    let queue = s + 0x1ff4;
+    match case.word(0) {
+        1 => {
+            let n = search_node(e, ONE, ONE, GOAL_KEY, 0, &[]);
+            queue_chain(e, queue + 4, &[n]);
+        }
+        2 => {
+            let a = search_node(e, ONE, ONE, 1, 0, &[]);
+            let g = search_node(e, TWO, ONE, GOAL_KEY, 0, &[]);
+            queue_chain(e, queue + 4, &[a, g]);
+        }
+        3 => {
+            let b = search_node(e, ONE, ONE, 9, 0, &[]);
+            let a = search_node(e, ONE, ONE, 2, b, &[b]);
+            queue_chain(e, queue + 4, &[a]);
+        }
+        4 => {
+            let c = search_node(e, ONE, HALF, 5, 0, &[]);
+            let a = search_node(e, ONE, ONE, 2, 0, &[c]);
+            queue_chain(e, queue + 4, &[a]);
+        }
+        5 => {
+            let mut nodes = Vec::new();
+            for i in 0..50 {
+                nodes.push(search_node(e, ONE, ONE, 100 + i, 0, &[]));
+            }
+            queue_chain(e, queue + 4, &nodes);
+        }
+        _ => {}
+    }
+    let extra = search_node(e, TWO, TWO, 0x777, 0, &[]);
+    e.mem
+        .set_u32(s + 0x2048, if case.word(1) == 0 { 0 } else { extra });
+    e.mem.set_u32(s + 0x204c, 0);
+    (s, extra)
+}
+
+/// Registers the search object's virtual slot stand-ins.
+fn search_vcalls(e: &mut Engine) {
+    e.register(GET_CONNECTIONS, |e, a| {
+        log(e, 0x10, a[0]);
+        let (node, scrap) = (a[0], a[1]);
+        if e.mem.u32(scrap + 4) == 0 {
+            let buffer = e.mem.alloc(0x40);
+            e.mem.set_u32(scrap + 4, buffer);
+        }
+        let count = e.mem.u32(node + 0x68).min(0x10);
+        for i in 0..count {
+            let child = e.mem.u32(node + 0x6c + 4 * i);
+            e.mem.set_u32(e.mem.u32(scrap + 4) + 4 * i, child);
+        }
+        e.mem.set_u32(scrap + 8, count);
+        ret(0)
+    });
+    e.register(IS_GOAL_NODE, |e, a| {
+        log(e, 0x14, a[0]);
+        ret(u32::from(e.mem.u32(a[0] + 0x60) == GOAL_KEY))
+    });
+}
+
+/// The node-map scenarios (word 0) for the start-node tests: 0 an empty map; 1 a node with the
+/// key and cost 5.0; 2 with cost 0.5; 3 a different key at the bucket's head, the key behind
+/// it. Seeds the map of the search object `s` for `key`.
+fn seed_node_map(e: &mut Engine, s: u32, key: u32, scenario: u32) {
+    let bucket = s + 0x14 + (key % 0x7f7) * 4;
+    match scenario {
+        1 | 2 => {
+            let cost = if scenario == 1 {
+                0x40a0_0000
+            } else {
+                0x3f00_0000
+            };
+            let existing = search_node(e, cost, 0, key, 0, &[]);
+            e.mem.set_u32(bucket, existing);
+        }
+        3 => {
+            let other = search_node(e, ONE, 0, key + 1, 0, &[]);
+            let existing = search_node(e, 0x40a0_0000, 0, key, 0, &[]);
+            e.mem.set_u32(bucket, other);
+            e.mem.set_u32(other + 0x64, existing);
+        }
+        _ => {}
+    }
+}
+
+#[test]
+fn smoother_add_start_node() {
+    Diff::new(entry!(
+        0x006b_32f0,
+        smoother_pov::add_start_node(Ptr, u32, Ptr, f32) -> u32
+    ))
+    .common()
+    .plain(0x006b_32f0)
+    .inputs(&[
+        Input::Of(&[0, 1, 2, 3]),
+        Input::Of(&[0, 1, 0x7f6]),
+        Input::Word,
+        Input::Of(&[0x3f80_0000, 0x4000_0000, 0x7fc0_0000]),
+    ])
+    .setup(|e, case| {
+        stand_ins(e);
+        let s = e.mem.alloc(0x2058);
+        e.mem.set_u32(s + 0x1ff4, 0x4120_0000);
+        let key = case.word(1);
+        seed_node_map(e, s, key, case.word(0));
+        let data = e.mem.alloc(0xc);
+        for i in 0..3 {
+            e.mem
+                .set_u32(data + 4 * i, case.word(2).wrapping_mul(i + 1));
+        }
+        vec![s, key, data, case.word(3)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn smoother_astar_ctor() {
+    Diff::new(entry!(0x006b_31c0, smoother_pov::astar_ctor(Ptr) -> Ptr))
+        .common()
+        .plain(0x006b_31c0)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            stand_ins(e);
+            let this = e.mem.alloc(0x2058);
+            e.mem.set_u32(this, case.word(0));
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn smoother_astar_dtor() {
+    Diff::new(entry!(0x006b_3270, smoother_pov::astar_dtor(Ptr)))
+        .common()
+        .plain(0x006b_3270)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            astar_stubs(e);
+            let this = e.mem.alloc(0x2058);
+            e.mem.set_u32(this, case.word(0));
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn smoother_astar_node_array_ctor() {
+    Diff::new(entry!(0x006b_4670, smoother_pov::astar_node_array_ctor(Ptr) -> Ptr))
+        .common()
+        .plain(0x006b_4670)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            stand_ins(e);
+            let this = e.mem.alloc(0x10);
+            e.mem.set_u32(this, case.word(0));
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn smoother_astar_node_array_dtor() {
+    Diff::new(entry!(
+        0x006b_42a0,
+        smoother_pov::astar_node_array_dtor(Ptr)
+    ))
+    .common()
+    .plain(0x006b_42a0)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        smoother_stubs(e);
+        let this = e.mem.alloc(0x10);
+        e.mem.set_u32(this, case.word(0));
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn smoother_astar_scalar_delete() {
+    Diff::new(entry!(
+        0x006b_3850,
+        smoother_pov::astar_scalar_delete(Ptr, u32) -> Ptr
+    ))
+    .common()
+    .plain(0x006b_3850)
+    .inputs(&[Input::Of(&[0, 1, 2, 0xffff_fffe])])
+    .setup(|e, case| {
+        astar_stubs(e);
+        let this = e.mem.alloc(0x2058);
+        vec![this, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn smoother_build_path() {
+    Diff::new(entry!(
+        0x006b_3cb0,
+        smoother_pov::build_path(Ptr, Ptr, Ptr, Ptr) -> bool
+    ))
+    .common()
+    .plain(0x006b_3cb0)
+    .inputs(&[Input::Of(&[0, 1]), Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        smoother_stubs(e);
+        let this = e.mem.alloc(0x2058);
+        let c = search_node(e, ONE, ONE, 3, 0, &[]);
+        let b = search_node(e, ONE, ONE, 2, c, &[]);
+        let a = search_node(e, ONE, ONE, 1, b, &[]);
+        let node = if case.word(0) == 0 { 0 } else { a };
+        for i in 0..3 {
+            e.mem
+                .set_u32(a + 8 + 4 * i, case.word(1).wrapping_mul(i + 1));
+        }
+        let data = e.mem.alloc(0x40);
+        let nodes = array(e, data, 0, 4);
+        let links = link_array(e, 0, 4);
+        vec![this, node, nodes, links]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn smoother_edge_vert_array_scalar_delete() {
+    Diff::new(entry!(
+        0x006b_3970,
+        smoother_pov::edge_vert_array_scalar_delete(Ptr, u32) -> Ptr
+    ))
+    .common()
+    .plain(0x006b_3970)
+    .inputs(&[Input::Of(&[0, 1, 2, 0xffff_fffe])])
+    .setup(|e, case| {
+        astar_stubs(e);
+        vec![vert_array(e, 2, 4), case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn smoother_edge_vert_at() {
+    Diff::new(entry!(0x006b_3120, smoother_pov::edge_vert_at(Ptr, u32) -> Ptr))
+        .common()
+        .plain(0x006b_3120)
+        .inputs(&[Input::Of(&[0, 1, 2, 3, 0x20, 0x7ff_ffff])])
+        .setup(|e, case| {
+            stand_ins(e);
+            vec![vert_array(e, 3, 4), case.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn smoother_edge_vert_init() {
+    Diff::new(entry!(
+        0x006b_4190,
+        smoother_pov::edge_vert_init(Ptr, u32, u32)
+    ))
+    .common()
+    .plain(0x006b_4190)
+    .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Of(&[0, 1, 3, 5])])
+    .setup(|e, case| {
+        stand_ins(e);
+        vec![array(e, 0x77, 0x77, 0x77), case.word(0), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn smoother_edge_vert_last() {
+    Diff::new(entry!(0x006b_3140, smoother_pov::edge_vert_last(Ptr) -> Ptr))
+        .common()
+        .plain(0x006b_3140)
+        .inputs(&[Input::Of(&[1, 2, 3, 4, 0])])
+        .setup(|e, case| {
+            stand_ins(e);
+            vec![vert_array(e, case.word(0), 4)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn smoother_find_or_add_node() {
+    Diff::new(entry!(
+        0x006b_3420,
+        smoother_pov::find_or_add_node(Ptr, u32, f32, Ptr) -> u32
+    ))
+    .common()
+    .plain(0x006b_3420)
+    .inputs(&[
+        Input::Of(&[0, 1, 2, 3]),
+        Input::Of(&[0, 1, 0x7f6, 0x1234]),
+        Input::Of(&[0x3f80_0000, 0x4000_0000, 0x3f00_0000, 0x4120_0000]),
+    ])
+    .setup(|e, case| {
+        stand_ins(e);
+        let s = e.mem.alloc(0x2058);
+        let key = case.word(1);
+        seed_node_map(e, s, key, case.word(0));
+        let out = e.mem.alloc(4);
+        vec![s, key, case.word(2), out]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn smoother_heap_new_node() {
+    Diff::new(entry!(0x006b_3d90, smoother_pov::heap_new_node(Ptr) -> u32))
+        .common()
+        .plain(0x006b_3d90)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            stand_ins(e);
+            let heap = e.mem.alloc(0x20);
+            e.mem.set_u32(heap, case.word(0));
+            vec![heap]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn smoother_link_at() {
+    Diff::new(entry!(0x006b_30e0, smoother_pov::link_at(Ptr, u32) -> Ptr))
+        .common()
+        .plain(0x006b_30e0)
+        .inputs(&[Input::Of(&[0, 1, 2, 3, 0x40, 0x3ff_ffff])])
+        .setup(|e, case| {
+            stand_ins(e);
+            vec![link_array(e, 3, 4), case.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn smoother_link_copy() {
+    Diff::new(entry!(0x006b_3910, smoother_pov::link_copy(Ptr, Ptr) -> Ptr))
+        .common()
+        .plain(0x006b_3910)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            stand_ins(e);
+            vec![
+                link_src(e, case.word(0)),
+                link_src(e, case.word(0).wrapping_add(7)),
+            ]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn smoother_link_grow() {
+    Diff::new(entry!(0x006b_4590, smoother_pov::link_grow(Ptr, u32, u32)))
+        .common()
+        .plain(0x006b_4590)
+        .inputs(&[
+            Input::Of(&[0, 1, 2]),
+            Input::Of(&[1, 3, 8]),
+            Input::Of(&[0, 2, 4]),
+        ])
+        .setup(|e, case| {
+            stand_ins(e);
+            let a = match case.word(0) {
+                0 => array(e, 0, 0, 0),
+                1 => link_array(e, 4, 4),
+                _ => link_array(e, 2, 4),
+            };
+            vec![a, case.word(1), case.word(2)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn smoother_link_index_of_new() {
+    Diff::new(entry!(0x006b_3fd0, smoother_pov::link_index_of_new(Ptr) -> u32))
+        .common()
+        .plain(0x006b_3fd0)
+        .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
+        .setup(|e, case| {
+            stand_ins(e);
+            let (size, capacity) =
+                [(0, 0), (2, 4), (4, 4), (3, 0x400), (0x401, 0x401)][case.word(0) as usize];
+            vec![link_array(e, size, capacity)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn smoother_link_last() {
+    Diff::new(entry!(0x006b_3100, smoother_pov::link_last(Ptr) -> Ptr))
+        .common()
+        .plain(0x006b_3100)
+        .inputs(&[Input::Of(&[1, 2, 3, 4, 0])])
+        .setup(|e, case| {
+            stand_ins(e);
+            vec![link_array(e, case.word(0), 4)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn smoother_link_set_size() {
+    Diff::new(entry!(
+        0x006b_4450,
+        smoother_pov::link_set_size(Ptr, u32, u8)
+    ))
+    .common()
+    .plain(0x006b_4450)
+    .inputs(&[
+        Input::Of(&[0, 1, 2, 3, 4]),
+        Input::Of(&[0, 1, 2, 3, 5, 8]),
+        Input::Flag,
+    ])
+    .setup(|e, case| {
+        stand_ins(e);
+        smoother_stubs(e);
+        let (size, capacity) =
+            [(0, 0), (2, 4), (4, 4), (3, 0x400), (0x401, 0x401)][case.word(0) as usize];
+        vec![link_array(e, size, capacity), case.word(1), case.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn smoother_navmesh_array_scalar_delete() {
+    Diff::new(entry!(
+        0x006b_3a00,
+        smoother_pov::navmesh_array_scalar_delete(Ptr, u32) -> Ptr
+    ))
+    .common()
+    .plain(0x006b_3a00)
+    .inputs(&[Input::Of(&[0, 1, 2, 0xffff_fffe])])
+    .setup(|e, case| {
+        astar_stubs(e);
+        let data = e.mem.alloc(0x10);
+        vec![array(e, data, 2, 4), case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn smoother_node_array_scalar_delete() {
+    Diff::new(entry!(
+        0x006b_42c0,
+        smoother_pov::node_array_scalar_delete(Ptr, u32) -> Ptr
+    ))
+    .common()
+    .plain(0x006b_42c0)
+    .inputs(&[Input::Of(&[0, 1, 2, 0xffff_fffe])])
+    .setup(|e, case| {
+        astar_stubs(e);
+        let data = e.mem.alloc(0x10);
+        vec![array(e, data, 2, 4), case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn smoother_node_ctor() {
+    Diff::new(entry!(0x006b_43f0, smoother_pov::node_ctor(Ptr) -> Ptr))
+        .common()
+        .plain(0x006b_43f0)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            stand_ins(e);
+            let this = e.mem.alloc(0x68);
+            for i in 0..0x1a {
+                e.mem
+                    .set_u32(this + 4 * i, case.word(0).wrapping_mul(i + 1));
+            }
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn smoother_queue_pop() {
+    Diff::new(entry!(0x006b_4350, smoother_pov::queue_pop(Ptr) -> u32))
+        .common()
+        .plain(0x006b_4350)
+        .inputs(&[Input::Of(&[0, 1, 2])])
+        .setup(|e, case| {
+            stand_ins(e);
+            let queue = e.mem.alloc(0x54);
+            match case.word(0) {
+                1 => {
+                    let a = search_node(e, ONE, 0, 0, 0, &[]);
+                    let b = search_node(e, TWO, 0, 0, 0, &[]);
+                    queue_chain(e, queue + 4 + 4, &[a, b]);
+                }
+                2 => {
+                    let a = search_node(e, ONE, 0, 0, 0, &[]);
+                    queue_chain(e, queue + 4 + 8, &[a]);
+                }
+                _ => {}
+            }
+            vec![queue]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn smoother_queue_push() {
+    Diff::new(entry!(0x006b_3e10, smoother_pov::queue_push(Ptr, Ptr)))
+        .common()
+        .plain(0x006b_3e10)
+        .inputs(&[Input::Of(&[
+            0x3f00_0000,
+            0x3f80_0000,
+            0x4000_0000,
+            0x4120_0000,
+        ])])
+        .setup(|e, case| {
+            stand_ins(e);
+            let queue = e.mem.alloc(0x54);
+            e.mem.set_u32(queue, 0x4120_0000);
+            let a = search_node(e, 0x3f00_0000, 0, 0, 0, &[]);
+            let b = search_node(e, 0x4000_0000, 0, 0, 0, &[]);
+            queue_chain(e, queue + 4 + 4, &[a, b]);
+            let node = search_node(e, case.word(0), 0, 0, 0, &[]);
+            vec![queue, node]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn smoother_run_search() {
+    Diff::new(entry!(
+        0x006b_3380,
+        smoother_pov::run_search(Ptr, Ptr, Ptr, u8) -> bool
+    ))
+    .common()
+    .plain(0x006b_3380)
+    .inputs(&[
+        Input::Of(&[0, 1, 4]),
+        Input::Of(&[0, 1]),
+        Input::Flag,
+        Input::Flag,
+    ])
+    .setup(|e, case| {
+        let manager = astar_stubs(e);
+        e.mem.set_u32(manager + 4, case.word(2));
+        let (s, _) = search_scenario(e, case);
+        let data = e.mem.alloc(0x40);
+        let nodes = array(e, data, 0, 4);
+        let links = link_array(e, 0, 4);
+        vec![s, nodes, links, case.word(3)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn smoother_scrap_array_ctor() {
+    Diff::new(entry!(0x006b_4220, smoother_pov::scrap_array_ctor(Ptr) -> Ptr))
+        .common()
+        .plain(0x006b_4220)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            astar_stubs(e);
+            let this = e.mem.alloc(0x14);
+            e.mem.set_u32(this, case.word(0));
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn smoother_scrap_array_dtor() {
+    Diff::new(entry!(0x006b_42f0, smoother_pov::scrap_array_dtor(Ptr)))
+        .common()
+        .plain(0x006b_42f0)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            stand_ins(e);
+            smoother_stubs(e);
+            let this = e.mem.alloc(0x14);
+            e.mem.set_u32(this, case.word(0));
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn smoother_scrap_array_scalar_delete() {
+    Diff::new(entry!(
+        0x006b_4640,
+        smoother_pov::scrap_array_scalar_delete(Ptr, u32) -> Ptr
+    ))
+    .common()
+    .plain(0x006b_4640)
+    .inputs(&[Input::Of(&[0, 1, 2, 0xffff_fffe])])
+    .setup(|e, case| {
+        astar_stubs(e);
+        vec![e.mem.alloc(0x14), case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn smoother_search_loop() {
+    Diff::new(entry!(0x006b_3a30, smoother_pov::search_loop_entry(Ptr) -> u32))
+        .common()
+        .plain(0x006b_3a30)
+        .inputs(&[
+            Input::Of(&[0, 1, 2, 3, 4, 5]),
+            Input::Of(&[0, 1]),
+            Input::Flag,
+        ])
+        .setup(|e, case| {
+            let (s, _) = search_scenario(e, case);
+            vec![s]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn smoother_triangle_first() {
+    Diff::new(entry!(0x006b_3180, smoother_pov::triangle_first(Ptr) -> Ptr))
+        .common()
+        .plain(0x006b_3180)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            stand_ins(e);
+            let a = tri_array(e, 3, 4);
+            e.mem.set_u32(a, case.word(0));
+            vec![a]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn smoother_triangle_last() {
+    Diff::new(entry!(0x006b_31a0, smoother_pov::triangle_last(Ptr) -> Ptr))
+        .common()
+        .plain(0x006b_31a0)
+        .inputs(&[Input::Of(&[1, 2, 3, 4, 0])])
+        .setup(|e, case| {
+            stand_ins(e);
+            vec![tri_array(e, case.word(0), 4)]
+        })
+        .run()
+        .assert_same();
+}
+
+/// A triangle array (0x14-byte elements) with `size` of `capacity`.
+fn tri_array(e: &mut Engine, size: u32, capacity: u32) -> u32 {
+    let data = e.mem.alloc(0x14 * capacity.max(1));
+    array(e, data, size, capacity)
+}
+
+/// An edge-vert array (0x20-byte elements) with `size` of `capacity`.
+fn vert_array(e: &mut Engine, size: u32, capacity: u32) -> u32 {
+    let data = e.mem.alloc(0x20 * capacity.max(1));
+    array(e, data, size, capacity)
+}
+
+/// Where [`astar_stubs`] keeps the tasklet manager object.
+const MANAGER_SLOT: u32 = 0x0400_0000;
+
+/// The search object's virtual slots: +4 (`GetNodeConnections`) fills the scrap array with the
+/// node's children (count at node +0x68, pointers from +0x6c), +8 (`IsGoalNode`) answers whether
+/// the node's key (+0x60) is the goal key.
+const GET_CONNECTIONS: u32 = VT_FN + 0x10;
+const IS_GOAL_NODE: u32 = VT_FN + 0x14;
+const GOAL_KEY: u32 = 0xdead;
