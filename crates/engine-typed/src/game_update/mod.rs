@@ -83,9 +83,13 @@ use engine_core::ptr::Ptr;
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, typed_call, AbiFn, Engine};
 
+pub mod aim;
 pub mod cells;
+pub mod controls;
 pub mod frame;
 pub mod image_space;
+pub mod player;
+pub mod readers;
 pub mod scripts;
 
 /// This family's bit: what each `typed_call!` of it names. Id 48: the next free after the families
@@ -200,6 +204,43 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00b8_cc20, image_space::manager_add_table(u32, u32, u32, Ptr, f32)),
         entry!(0x00b8_ccb0, image_space::manager_settle(u32)),
         entry!(0x00b8_d020, image_space::manager_hand_out(u32)),
+        entry!(0x0093_e860, player::update(u32, f32)),
+        entry!(0x0096_4260, aim::update_auto_aim_actor(u32)),
+        entry!(0x00a2_4660, controls::control_state(u32, i32, u32) -> i32),
+        entry!(0x00a2_4560, controls::device_state(u32, i32, u8, u32) -> i32),
+        entry!(0x00a2_4180, controls::keyboard_state(u32, i32, u32) -> bool),
+        entry!(0x00a2_3a50, controls::mouse_state(u32, i32, u32) -> bool),
+        entry!(0x00a2_3e10, controls::gamepad_state(u32, i32, u32) -> bool),
+        entry!(0x00a2_4080, controls::button_mask(u32, u32) -> u32),
+        entry!(0x00a2_4280, controls::set_control_held(u32, i32)),
+        entry!(0x00a2_3d40, controls::gamepad_press(u32, i32)),
+        entry!(0x00a2_3390, controls::axis_value(u32, i32, u32) -> i32),
+        entry!(0x0040_3e20, readers::setting_float(u32) -> u32),
+        entry!(0x0040_8d60, readers::setting_byte(u32) -> u32),
+        entry!(0x0040_3df0, readers::setting_string(u32) -> u32),
+        entry!(0x0045_3a70, readers::audio() -> u32),
+        entry!(0x0087_7720, readers::controls(u32) -> u32),
+        entry!(0x0045_7fe0, readers::ticks() -> u32),
+        entry!(0x0045_c670, readers::world_root() -> u32),
+        entry!(0x0055_8310, readers::first_child(u32) -> u32),
+        entry!(0x004e_af60, readers::third_person(u32) -> u8),
+        entry!(0x005a_03f0, readers::controls_disabled(u32, u32) -> bool),
+        entry!(0x005a_03d0, readers::control_flags(u32) -> u8),
+        entry!(0x005a_1e50, readers::byte_658(u32) -> u8),
+        entry!(0x0057_21e0, readers::temporary_view(u32) -> bool),
+        entry!(0x004d_1360, readers::weight_mode_one(u32) -> bool),
+        entry!(0x0049_38e0, readers::is_moving(u32) -> bool),
+        entry!(0x0049_97b0, readers::is_walking(u32) -> bool),
+        entry!(0x0088_b030, readers::set_animation_speed(u32, f32)),
+        entry!(0x004b_71d0, readers::platform_swap() -> bool),
+        entry!(0x004b_7210, readers::platform_swap_word() -> u32),
+        entry!(0x004b_9930, readers::setting_off(u32) -> bool),
+        entry!(0x0045_6c70, readers::world_flag() -> u8),
+        entry!(0x0052_5430, readers::word_8_set(u32) -> bool),
+        entry!(0x0052_4b60, readers::ammo_per_shot(u32) -> u8),
+        entry!(0x0064_50c0, readers::is_melee(u32) -> bool),
+        entry!(0x0050_d4a0, readers::flag_10(u32) -> bool),
+        entry!(0x004a_d030, readers::biped_flag_2000(u32) -> bool),
     ]
 }
 
