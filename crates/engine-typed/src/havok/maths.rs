@@ -222,7 +222,7 @@ pub fn set_rotated_dir(e: &mut Engine, this: Ptr, rotation: Ptr, vector: Ptr) {
 /// The rows times a vector (no map name; `thiscall(this, &rows, &vector)`, the wrapper of
 /// `004b4ad0`, whose body it does in place): see [`rows_times_vector_body`].
 pub fn rows_times_vector(e: &mut Engine, this: Ptr, rows: Ptr, vector: Ptr) {
-    rows_times_vector_body(e, this, rows, vector);
+    rows_times(e, this.addr(), rows.addr(), vector.addr());
 }
 
 // Typed from 004b4ad0
@@ -230,9 +230,14 @@ pub fn rows_times_vector(e: &mut Engine, this: Ptr, rows: Ptr, vector: Ptr) {
 /// transposed the way [`rows`] leaves them, then `(x * c0 + y * c1) + z * c2`; lanes 0 to 2 are the
 /// rows' dot products with the vector, lane 3 what the shuffles leave.
 pub fn rows_times_vector_body(e: &mut Engine, this: Ptr, rows_at: Ptr, vector: Ptr) {
-    let transposed = rows(e, rows_at.addr());
-    let v = load(e, vector.addr());
-    store(e, this.addr(), rotate(v, &transposed));
+    rows_times(e, this.addr(), rows_at.addr(), vector.addr());
+}
+
+/// The rows at `at` transposed as [`rows`] leaves them, times the vector at `vector`, into `out`.
+fn rows_times(e: &mut Engine, out: u32, at: u32, vector: u32) {
+    let transposed = rows(e, at);
+    let v = load(e, vector);
+    store(e, out, rotate(v, &transposed));
 }
 
 /// The quaternion at `at` normalised in place: the squared length `(p3 + p1) + (p2 + p0)` of the
