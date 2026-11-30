@@ -610,6 +610,9 @@ fn scene(e: &mut Engine, interior: bool, quests: u32, cells_kind: u32) -> u32 {
 fn game_update_frame_scripts_and_caches() {
     Diff::new(entry!(0x0086_f670, scripts::frame_scripts(u32)))
         .common()
+        // The pass (`00455490`) goes by address and runs its translation on both sides, whose
+        // list readers are the leaf family's.
+        .goes_by_address(&[0x0068_15c0, 0x0072_6070])
         .inputs(&[Input::Flag, Input::Of(&[0x3f, 0x09])])
         .setup(|e, case| {
             let t = scene(e, case.word(0) != 0, case.word(1), 0xe6);
