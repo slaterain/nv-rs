@@ -387,6 +387,10 @@ const PLAIN: &[(u32, &[u32])] = &[
     (0x00a7_dab0, &[0x004f_0000]),
     (0x00b4_ea20, &[0x004f_0000]),
     (0x00a5_9cc0, &[0x004f_0000]),
+    // BSMasterParticleSystem's three passes reach `NiNode`'s.
+    (0x00c5_e350, &[0x004f_0000]),
+    (0x00c5_e3d0, &[0x004f_0000]),
+    (0x00c5_e450, &[0x004f_0000]),
     (0x004b_5fc0, &[0x004b_5ff0, 0x004b_6100]),
     (0x004b_5ff0, &[0x004b_6100]),
     (0x004c_8f30, &[0x004b_ffb0, 0x004b_fba0]),
@@ -4118,7 +4122,7 @@ fn divided() {
 fn make_identity() {
     Diff::new(entry!(0x00a8_6bf0, math::make_identity(Ptr<_>)))
         .common(0x00a8_6bf0)
-        .inputs(&[Input::F32])
+        .inputs(&[Input::F32, Input::F32])
         .setup(|e, case| {
             stand_ins(e);
             words(e, 0x011f_426c, &[bits(case, 0), HALF, MINUS_ONE]);
