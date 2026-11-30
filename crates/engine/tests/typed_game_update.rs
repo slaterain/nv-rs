@@ -3751,3 +3751,52 @@ fn game_update_readers() {
         .run()
         .assert_same();
 }
+
+/// The bodies this family's typed code answers in place or calls directly (its typed calls into this
+/// family and the others, the readers it does in place, `PlayerCharacter::Update` through the
+/// player's slot 0x2f8, `Controls::GetInstance`): none is wrapped by an extender (`extend.rs`'s
+/// wraps and the game patches' areas: a wrap has to run, so its body goes by address) or in
+/// `overridable.tsv` (a fix or a plugin may replace it).
+#[test]
+fn game_update_direct_bodies_are_not_wrapped() {
+    let mut direct: Vec<u32> = (game_update::GAME_UPDATE.funcs)()
+        .iter()
+        .map(|(a, _)| *a)
+        .collect();
+    for list in [
+        IN_PLACE,
+        OTHER_FAMILIES,
+        STEP_IN_PLACE,
+        STEP_OTHER,
+        PW_IN_PLACE,
+        PW_OTHER,
+        &[0x007f_df30, 0x0093_e860, 0x0043_fcd0][..],
+    ] {
+        direct.extend_from_slice(list);
+    }
+    let wrapped: Vec<u32> = engine_core::extend::all_wraps().map(|w| w.addr).collect();
+    let held: Vec<u32> = direct
+        .iter()
+        .copied()
+        .filter(|a| wrapped.contains(a))
+        .collect();
+    assert!(
+        held.is_empty(),
+        "bodies answered in place or called directly that an extender wraps: {held:08x?}"
+    );
+    let overridable: Vec<u32> = include_str!("../../engine-core/data/overridable.tsv")
+        .lines()
+        .filter(|l| !l.starts_with('#') && !l.is_empty())
+        .filter_map(|l| u32::from_str_radix(l.split('\t').next().unwrap_or_default(), 16).ok())
+        .collect();
+    let replaced: Vec<u32> = direct
+        .iter()
+        .copied()
+        .filter(|a| overridable.contains(a))
+        .collect();
+    assert!(
+        replaced.is_empty(),
+        "bodies answered in place or called directly that a fix or plugin may replace: \
+         {replaced:08x?}"
+    );
+}
