@@ -1729,7 +1729,15 @@ fn show_message(e: &mut Engine, text: u32, icon: u32, sound: u32) {
 /// without one) accumulated (`AccumulateScene(scene, 00450b80(1), accumulator)`) and drawn
 /// (`00b6c0d0(scene, the pointer, 0)`); then `004a0fd0(0)`, the local cleared, `00c4f2d0` and
 /// the local destroyed.
+///
+/// Port-added: the whole draw (its clear, its scene) is one native section of a 3D menu when the
+/// run asks for them (`NV_NATIVE_DRAW`; `engine_core::native_draw::pass`).
 pub fn fn_007bbcf0(e: &mut Engine) {
+    engine_core::native_draw::pass(e, engine_core::native_draw::Pass::Menu, fn_007bbcf0_in);
+}
+
+/// [`fn_007bbcf0`]'s draw.
+fn fn_007bbcf0_in(e: &mut Engine) {
     let object = e.call(RENDER_0043C4B0, &args![]).u32();
     e.call(RENDER_007148C0, &args![object, 0u32, 4u32]);
     let source = e.call(RENDER_0045C670, &args![]).u32();
@@ -3822,7 +3830,27 @@ mod n058_tests {
         e.register(RENDER_008D80E0, |_, _| 0x00ab_8000u32.into_ret());
         e.register(RENDER_006629F0, |_, _| 0x00ab_9000u32.into_ret());
         e.call_log = Some(vec![]);
+        // Port-added: the clear and the scene record the frame's pass they run in.
+        let menu_passes = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        for addr in [0x0071_48c0u32, 0x00b6_c0d0] {
+            let menu_passes = menu_passes.clone();
+            e.register_double(addr, move |_, _| {
+                menu_passes
+                    .borrow_mut()
+                    .push(engine_core::native_draw::pass_now());
+                Ret::default()
+            });
+        }
         e.call(0x007b_bcf0, &args![]);
+        // Port-added: they ran as a 3D menu's pass (`engine_core::native_draw::pass`, a native section
+        // with `NV_NATIVE_DRAW`), which ended with the call.
+        let wanted = Some(engine_core::native_draw::Pass::Menu);
+        assert!(!menu_passes.borrow().is_empty());
+        assert!(
+            menu_passes.borrow().iter().all(|p| *p == wanted),
+            "{menu_passes:?}"
+        );
+        assert_eq!(engine_core::native_draw::pass_now(), None);
         let scene = e.call(SCENE_00450B80, &args![1u32]).u32();
         assert_eq!(
             calls_to(&e, ACCUMULATE_SCENE),

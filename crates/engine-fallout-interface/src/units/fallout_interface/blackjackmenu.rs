@@ -646,7 +646,15 @@ pub fn fn_00731800(e: &mut Engine, this: Ptr) {
 /// `006629f0` of the object when the holder is empty) and rendered (`00b6c0d0(camera,
 /// texture, 0)`); the accumulator is cleared, the local released and destroyed and
 /// `00c4f2d0` closes the culler.
+///
+/// Port-added: the whole draw (its clear, its scene) is one native section of a 3D menu when the
+/// run asks for them (`NV_NATIVE_DRAW`; `engine_core::native_draw::pass`).
 pub fn fn_00733500(e: &mut Engine) {
+    engine_core::native_draw::pass(e, engine_core::native_draw::Pass::Menu, fn_00733500_in);
+}
+
+/// [`fn_00733500`]'s draw.
+fn fn_00733500_in(e: &mut Engine) {
     let renderer = e.call(RENDERER_0043C4B0, &args![]).u32();
     e.call(RENDERER_007148C0, &args![renderer, 0u32, 4u32]);
     let object = e.call(GETTER_0045C670, &args![]).u32();
@@ -4079,7 +4087,27 @@ mod n051_tests {
             Ret::default()
         });
         e.call_log = Some(vec![]);
+        // Port-added: the clear and the scene record the frame's pass they run in.
+        let menu_passes = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        for addr in [0x0071_48c0u32, 0x00b6_c0d0] {
+            let menu_passes = menu_passes.clone();
+            e.register_double(addr, move |_, _| {
+                menu_passes
+                    .borrow_mut()
+                    .push(engine_core::native_draw::pass_now());
+                Ret::default()
+            });
+        }
         e.call(0x0073_3500, &args![]);
+        // Port-added: they ran as a 3D menu's pass (`engine_core::native_draw::pass`, a native section
+        // with `NV_NATIVE_DRAW`), which ended with the call.
+        let wanted = Some(engine_core::native_draw::Pass::Menu);
+        assert!(!menu_passes.borrow().is_empty());
+        assert!(
+            menu_passes.borrow().iter().all(|p| *p == wanted),
+            "{menu_passes:?}"
+        );
+        assert_eq!(engine_core::native_draw::pass_now(), None);
         assert_eq!(calls_to(&e, RENDERER_007148C0)[0][1..], [0, 4]);
         assert_eq!(calls_to(&e, CULLER_00C4F270), vec![vec![0x6100, 1]]);
         assert_eq!(

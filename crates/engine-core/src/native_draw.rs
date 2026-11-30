@@ -22,6 +22,12 @@
 //! textures and minimap). A scene drawn inside another pass (the water's reflections, a shadow map,
 //! the first person's menu scene) is that pass's; only the main thread opens a pass's section.
 //!
+//! Stage 3's PR 3.1 adds the image space (the scene's effects chain `00b55ac0` -> `00b97900`, HDR,
+//! bloom, the cinematic and damage looks, depth of field and its mask, and every effect drawn on its
+//! own through `00b97550`: the menus' background blur, the 3D menus' screen effect) and the 3D menus
+//! (the whole draw of one: its target and clear, its scene, its screen effect; the rendered menus
+//! with the Pip-Boy, the minigames, the HUD's 3D scene, the frame's rendered-menu passes).
+//!
 //! Never with the kept draw records (`NV_DRAW_ITEMS` on or `check`) or the drawing thread
 //! (`NV_DRAW_THREAD`): both keep state of their own around the same calls. The platform layer also
 //! refuses a section (its `open` answers false) unless wgpu alone draws (not `NV_D3D9=real`, the
@@ -49,11 +55,20 @@ pub enum Pass {
     /// An extra scene drawn outside the world draw (`00b6c0d0`): a 3D menu, the Pip-Boy's screen,
     /// the HUD's 3D scene, a cube map, the local map, JIP's rendered textures and minimap.
     Scene = 4,
+    /// The image space (`00b55ac0`: the scene's effects chain `00b97900` and the texture stages it
+    /// resets; `00b97550`: one effect drawn on its own, as the menus' background blur and the 3D
+    /// menus' screen effect are). Depth of field and its mask are effects of the chain.
+    ImageSpace = 5,
+    /// A 3D menu's whole draw: its target and clear, its scene (an extra scene inside it), its
+    /// screen effect (image space inside it). The rendered menus (`007fba00`: the Pip-Boy, the
+    /// terminals, the race menu's `007fe1f0`), the minigames, the HUD's 3D scene (`0077f0d0`) and
+    /// the frame's rendered-menu passes (`00875bf0`, `008761e0`).
+    Menu = 6,
 }
 
 impl Pass {
     /// How many kinds there are (the platform layer counts each).
-    pub const KINDS: usize = 5;
+    pub const KINDS: usize = 7;
 
     /// Its place in a table of [`Pass::KINDS`].
     #[inline]
@@ -64,7 +79,7 @@ impl Pass {
 
 // The last kind closes the tables (REVIEW-1282 nit 4): a kind added after it must move this line
 // and raise `KINDS`, or the platform layer's tables would be one short.
-const _: () = assert!(Pass::Scene as usize + 1 == Pass::KINDS);
+const _: () = assert!(Pass::Menu as usize + 1 == Pass::KINDS);
 
 /// The platform layer's side ([`install`]).
 pub struct Hooks {
@@ -404,7 +419,7 @@ impl Drop for Now {
 }
 
 /// `f`, one of the frame's passes outside the world-draw halves (the shadow maps, the water: DESIGN
-/// F, PR 2.1; the first person, the extra scenes: PR 2.2), run on `e`'s thread as a native section
+/// F, PR 2.1; the first person, the extra scenes: PR 2.2; the image space, the 3D menus: PR 3.1), run on `e`'s thread as a native section
 /// of `pass` when the run asked for sections (`NV_NATIVE_DRAW`), unless this thread is in a section
 /// already (a pass inside a half or another pass: that section takes its calls), it is not the main
 /// thread (the device's one section is the main thread's; another thread's calls are boundaries of
@@ -602,7 +617,6 @@ mod tests {
     #[test]
     fn the_first_person_and_an_extra_scene_are_sections_of_their_kinds() {
         let mut e = engine();
-        assert_eq!(Pass::KINDS, 5);
         assert_eq!(
             [Pass::FirstPerson.index(), Pass::Scene.index()],
             [3, 4],
@@ -709,5 +723,64 @@ mod tests {
         pass_for_tests(&mut e, Pass::Scene, |_| {
             assert!(!crate::real_threads::direct_on_here(), "a refused pass")
         });
+    }
+
+    /// The image space and the 3D menus (PR 3.1): each a section of its own kind. A 3D menu's
+    /// scene and screen effect are its section (each their own pass while they run); the effects
+    /// of the scene's chain are the chain's section; an effect drawn inside a world-draw half or
+    /// another pass (the water's refraction copy, a shadow map's blur, the first person's menu) is
+    /// that section's.
+    #[test]
+    fn the_image_space_and_a_3d_menu_are_sections_of_their_kinds() {
+        let mut e = engine();
+        assert_eq!(Pass::KINDS, 7);
+        assert_eq!(
+            [Pass::ImageSpace.index(), Pass::Menu.index()],
+            [5, 6],
+            "each its place in a table of the kinds"
+        );
+        // A 3D menu: its target and clear, its scene, its screen effect.
+        pass_for_tests(&mut e, Pass::Menu, |e| {
+            assert!(in_section());
+            assert_eq!(pass_now(), Some(Pass::Menu));
+            pass_for_tests(e, Pass::Scene, |_| {
+                assert_eq!(pass_now(), Some(Pass::Scene));
+            });
+            pass_for_tests(e, Pass::ImageSpace, |_| {
+                assert!(in_section(), "the menu's section");
+                assert_eq!(pass_now(), Some(Pass::ImageSpace));
+            });
+            assert_eq!(pass_now(), Some(Pass::Menu));
+            assert_eq!(CLOSED.with(Cell::get), 0, "neither ended a section");
+        });
+        assert_eq!(
+            opened(),
+            vec![Pass::Menu],
+            "its scene and effect opened none"
+        );
+        assert_eq!(CLOSED.with(Cell::get), 1);
+        // The scene's chain: one section, its effects inside it.
+        pass_for_tests(&mut e, Pass::ImageSpace, |e| {
+            for _ in 0..3 {
+                pass_for_tests(e, Pass::ImageSpace, |_| assert!(in_section()));
+            }
+        });
+        assert_eq!(opened(), vec![Pass::Menu, Pass::ImageSpace]);
+        assert_eq!(CLOSED.with(Cell::get), 2);
+        // An effect inside a half (the water surface's refraction copy) or the first person: theirs.
+        let half = Section::open(&mut e);
+        pass_for_tests(&mut e, Pass::ImageSpace, |_| assert!(in_section()));
+        half.end(&mut e);
+        pass_for_tests(&mut e, Pass::FirstPerson, |e| {
+            pass_for_tests(e, Pass::Menu, |e| {
+                pass_for_tests(e, Pass::ImageSpace, |_| assert!(in_section()));
+            });
+        });
+        assert_eq!(
+            opened(),
+            vec![Pass::Menu, Pass::ImageSpace, Pass::Half, Pass::FirstPerson]
+        );
+        assert_eq!(CLOSED.with(Cell::get), 4);
+        assert_eq!(pass_now(), None);
     }
 }

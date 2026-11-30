@@ -2165,7 +2165,17 @@ pub fn fn_00b55a10(e: &mut Engine) {
 /// the object at `011f91ac` (the two words' stack slots), then the
 /// renderer's object at +0x8B8 gets its vtable +0xDC with `(stage, 0)` for
 /// the stages 0 to 7.
+///
+/// Port-added: the whole of it (the effects chain and the stages' resets) is one native section of
+/// the image space when the run asks for them (`NV_NATIVE_DRAW`; `engine_core::native_draw::pass`).
 pub fn fn_00b55ac0(e: &mut Engine, index: u32, second: u32, third: u32) {
+    engine_core::native_draw::pass(e, engine_core::native_draw::Pass::ImageSpace, |e| {
+        image_space_in(e, index, second, third)
+    });
+}
+
+/// [`fn_00b55ac0`]'s work.
+fn image_space_in(e: &mut Engine, index: u32, second: u32, third: u32) {
     e.with_stack(8, |e, slots| {
         e.mem.set_u32(slots.addr(), second);
         e.mem.set_u32(slots.addr() + 4, third);
@@ -5594,6 +5604,39 @@ mod b047_tests {
         assert_eq!(query[0][..2], [0x4400, 2]);
         let stages: Vec<Vec<u32>> = (0..8).map(|stage| vec![state, stage, 0]).collect();
         assert_eq!(calls_to(&e, 0x0000_70dc), stages);
+    }
+
+    /// Port-added: the effects chain (`00b97900`) and the eight stages' resets run as the image
+    /// space's pass (`engine_core::native_draw::pass`, a native section with `NV_NATIVE_DRAW`),
+    /// which ends with the call.
+    #[test]
+    fn fn_00b55ac0_runs_as_the_image_space_pass() {
+        use engine_core::native_draw::{pass_now, Pass};
+        let mut e = engine();
+        // Each callee adds the pass it runs in (1 + its number, 0 for none) to the words at `seen`.
+        let seen = e.mem.alloc(8);
+        e.register_double(QUERY_00B97900, move |e, _| {
+            let pass = pass_now().map_or(0, |p| p.index() as u32 + 1);
+            e.mem.set_u32(seen, pass);
+            Ret::default()
+        });
+        e.register_double(0x0000_70dc, move |e, _| {
+            let pass = pass_now().map_or(0, |p| p.index() as u32 + 1);
+            let sum = e.mem.u32(seen + 4) + pass;
+            e.mem.set_u32(seen + 4, sum);
+            Ret::default()
+        });
+        let state = object(&mut e, 1);
+        let renderer = e.mem.alloc(0x900);
+        e.mem.set_u32(renderer + 0x8b8, state);
+        e.set_global(GLOBAL_011F9508, renderer);
+        e.set_global(OBJECT_011F91AC, 0x4400u32);
+        assert_eq!(pass_now(), None);
+        e.call(0x00b5_5ac0, &args![2u32, 7u32, 8u32]);
+        let image_space = Pass::ImageSpace.index() as u32 + 1;
+        assert_eq!(e.mem.u32(seen), image_space, "the chain");
+        assert_eq!(e.mem.u32(seen + 4), 8 * image_space, "the eight resets");
+        assert_eq!(pass_now(), None, "the pass ended with the call");
     }
 
     /// A shader whose vtable slot +8 answers `class`.

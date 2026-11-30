@@ -715,7 +715,15 @@ pub fn fn_007e4540(e: &mut Engine, this: Ptr) -> bool {
 /// to the interface texture as the accumulator, the scene node 1 is accumulated and
 /// rendered, the skin shown (app-culled 0), then the scene node 3; the accumulator
 /// cleared, the pointer released and `00c4f2d0` closes the culler.
+///
+/// Port-added: the whole draw (its clear, its scene) is one native section of a 3D menu when the
+/// run asks for them (`NV_NATIVE_DRAW`; `engine_core::native_draw::pass`).
 pub fn fn_007e47a0(e: &mut Engine) {
+    engine_core::native_draw::pass(e, engine_core::native_draw::Pass::Menu, fn_007e47a0_in);
+}
+
+/// [`fn_007e47a0`]'s draw.
+fn fn_007e47a0_in(e: &mut Engine) {
     if typed_call!(
         leaf::FAMILY,
         0x0055_9450,
@@ -3303,7 +3311,27 @@ mod n059_tests {
         e.call(0x007e_3750, &args![this]);
         assert_eq!(calls(&e, slot(0x114)), vec![vec![skin, 0xd, bits(0.5)]]);
         assert_eq!(calls(&e, UPDATE_DATA_INIT)[0][1..], [bits(2.0), 1, 0]);
+        // Port-added: the clear and the scene record the frame's pass they run in.
+        let menu_passes = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        for addr in [0x0071_48c0u32, 0x00b6_c0d0] {
+            let menu_passes = menu_passes.clone();
+            e.register_double(addr, move |_, _| {
+                menu_passes
+                    .borrow_mut()
+                    .push(engine_core::native_draw::pass_now());
+                Ret::default()
+            });
+        }
         e.call(0x007e_47a0, &args![]);
+        // Port-added: they ran as a 3D menu's pass (`engine_core::native_draw::pass`, a native section
+        // with `NV_NATIVE_DRAW`), which ended with the call.
+        let wanted = Some(engine_core::native_draw::Pass::Menu);
+        assert!(!menu_passes.borrow().is_empty());
+        assert!(
+            menu_passes.borrow().iter().all(|p| *p == wanted),
+            "{menu_passes:?}"
+        );
+        assert_eq!(engine_core::native_draw::pass_now(), None);
         assert_eq!(calls(&e, ACCUMULATE_SCENE).len(), 2);
         assert_eq!(calls(&e, SET_APP_CULLED), vec![vec![skin, 0]]);
         e.call(0x007e_4fe0, &args![1.0f32, 2.0f32, 3.0f32]);

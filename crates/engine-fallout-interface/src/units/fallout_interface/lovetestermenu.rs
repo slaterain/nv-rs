@@ -862,7 +862,15 @@ pub fn love_tester_menu_init_camera(e: &mut Engine, _this: Ptr) -> u32 {
 ///
 /// The exception frame (`FS:[0]`) is not translated.
 // Translation incomplete: 007948d0 - the FS:[0] exception frame (unwinding on a throw) is not translated
+///
+/// Port-added: the whole draw (its clear, its scene) is one native section of a 3D menu when the
+/// run asks for them (`NV_NATIVE_DRAW`; `engine_core::native_draw::pass`).
 pub fn fn_007948d0(e: &mut Engine) {
+    engine_core::native_draw::pass(e, engine_core::native_draw::Pass::Menu, fn_007948d0_in);
+}
+
+/// [`fn_007948d0`]'s draw.
+fn fn_007948d0_in(e: &mut Engine) {
     if menu(e) == 0
         || typed_call!(
             leaf::FAMILY,
@@ -2807,7 +2815,27 @@ mod menu_tests {
             ],
         );
         e.call_log = Some(vec![]);
+        // Port-added: the clear and the scene record the frame's pass they run in.
+        let menu_passes = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        for addr in [0x0071_48c0u32, 0x00b6_c0d0] {
+            let menu_passes = menu_passes.clone();
+            e.register_double(addr, move |_, _| {
+                menu_passes
+                    .borrow_mut()
+                    .push(engine_core::native_draw::pass_now());
+                Ret::default()
+            });
+        }
         e.call(0x0079_48d0, &[]);
+        // Port-added: they ran as a 3D menu's pass (`engine_core::native_draw::pass`, a native section
+        // with `NV_NATIVE_DRAW`), which ended with the call.
+        let wanted = Some(engine_core::native_draw::Pass::Menu);
+        assert!(!menu_passes.borrow().is_empty());
+        assert!(
+            menu_passes.borrow().iter().all(|p| *p == wanted),
+            "{menu_passes:?}"
+        );
+        assert_eq!(engine_core::native_draw::pass_now(), None);
         assert_eq!(
             called(&e, SCENE_SET_NODE_004A0FD0),
             vec![vec![0x8d80, 0xd640], vec![0x8d80, 0]]

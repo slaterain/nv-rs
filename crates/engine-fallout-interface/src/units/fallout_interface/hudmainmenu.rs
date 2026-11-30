@@ -7958,6 +7958,9 @@ pub fn hud_main_menu_create_3d_camera(e: &mut Engine, _this: Ptr<HUDMainMenu>) -
 /// Renders the HUD's 3D scene when its camera exists and the HUD is allowed
 /// to show it, restoring scene and cancellation state afterward.
 // Translation incomplete: 0077f0d0 - compiler SEH unwinding.
+///
+/// Port-added: the draw after the two tests (its clear, its scene) is one native section of a 3D
+/// menu when the run asks for them (`NV_NATIVE_DRAW`; `engine_core::native_draw::pass`).
 pub fn fn_0077f0d0(e: &mut Engine) {
     let camera = typed_call!(
         leaf::FAMILY,
@@ -7971,6 +7974,11 @@ pub fn fn_0077f0d0(e: &mut Engine) {
     if hud != 0 && e.mem.u8(hud + 0x1fc) == 0 {
         return;
     }
+    engine_core::native_draw::pass(e, engine_core::native_draw::Pass::Menu, fn_0077f0d0_in);
+}
+
+/// [`fn_0077f0d0`]'s draw, after its tests.
+fn fn_0077f0d0_in(e: &mut Engine) {
     let renderer = e.call(0x0045_0b80, &args![1_u32]).u32();
     if e.call(0x0045_3470, &args![renderer]).u32() == 0 {
         let renderer = e.call(0x0045_0b80, &args![1_u32]).u32();
@@ -17202,8 +17210,12 @@ mod tests {
             assert_eq!(words, &[0xe000, 0x8000, 0xb000]);
             Ret::default()
         });
-        e.register_double(0x00b6_c0d0, |_, words| {
+        // Port-added: the scene records the frame's pass it runs in.
+        let pass = std::rc::Rc::new(std::cell::Cell::new(None));
+        let seen = pass.clone();
+        e.register_double(0x00b6_c0d0, move |_, words| {
             assert_eq!(words, &[0xe000, 0xf000, 0]);
+            seen.set(engine_core::native_draw::pass_now());
             Ret::default()
         });
         e.register_double(0x0066_b0d0, |_, words| {
@@ -17222,6 +17234,10 @@ mod tests {
         fn_0077f0d0(&mut e);
         let calls = e.call_log.as_ref().unwrap();
         assert_eq!(calls.last().unwrap().0, 0x0045_cec0);
+        // Port-added: it ran as a 3D menu's pass (`engine_core::native_draw::pass`, a native
+        // section with `NV_NATIVE_DRAW`), which ended with the call.
+        assert_eq!(pass.get(), Some(engine_core::native_draw::Pass::Menu));
+        assert_eq!(engine_core::native_draw::pass_now(), None);
     }
 
     #[test]

@@ -769,6 +769,10 @@ pub fn fn_007fb790(
 /// menus (`fn_007fc790`, `fn_007fc8d0`), accumulates and renders the scene, then
 /// restores every hidden state, calls slot +0x50 with the texture and `first`,
 /// `second`, the partial-screen update `007fbeb0` when used, and slot +0x10.
+///
+/// Port-added: the draw after the two tests (its target set and cleared, its scene, its screen
+/// effect through slot +0x50) is one native section of a 3D menu when the run asks for them
+/// (`NV_NATIVE_DRAW`; `engine_core::native_draw::pass`).
 pub fn fn_007fba00(
     e: &mut Engine,
     this: Ptr<FORenderedMenu>,
@@ -783,6 +787,14 @@ pub fn fn_007fba00(
     if typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, base + 0x14)) == 0 {
         return;
     }
+    engine_core::native_draw::pass(e, engine_core::native_draw::Pass::Menu, |e| {
+        menu_draw_in(e, this, first, second, texture)
+    });
+}
+
+/// [`fn_007fba00`]'s draw, after its tests.
+fn menu_draw_in(e: &mut Engine, this: Ptr<FORenderedMenu>, first: u32, second: u32, texture: u32) {
+    let base = this.addr();
     // The frame below `EBP`: `local(n)` is `EBP - n`.
     e.with_stack(0xa0, |e, frame| {
         let local = |offset: u32| frame.addr() + 0xa0 - offset;
@@ -2308,7 +2320,27 @@ mod tests {
         e.set(this, FORenderedMenu::bInitialized, 1);
         e.set(this, FORenderedMenu::spMenuRoot, 0x6100);
         e.mem.set_u32(this.addr() + ACCUMULATOR, 0x6200);
+        // Port-added: the clear and the scene record the frame's pass they run in.
+        let menu_passes = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        for addr in [0x0071_48c0u32, 0x00b6_c0d0, RENDER_SLOTS + 0x50] {
+            let menu_passes = menu_passes.clone();
+            e.register_double(addr, move |_, _| {
+                menu_passes
+                    .borrow_mut()
+                    .push(engine_core::native_draw::pass_now());
+                Ret::default()
+            });
+        }
         e.call(0x007f_ba00, &args![this, 1u32, 2u32, 0u32]);
+        // Port-added: they ran as a 3D menu's pass (`engine_core::native_draw::pass`, a native section
+        // with `NV_NATIVE_DRAW`), which ended with the call.
+        let wanted = Some(engine_core::native_draw::Pass::Menu);
+        assert!(!menu_passes.borrow().is_empty());
+        assert!(
+            menu_passes.borrow().iter().all(|p| *p == wanted),
+            "{menu_passes:?}"
+        );
+        assert_eq!(engine_core::native_draw::pass_now(), None);
         let borrowed = calls(&e, TEXTURE_MANAGER_GET_RENDERED_00B6E110);
         assert_eq!(borrowed[0][2..], [0x31, 0, 0, 0]);
         assert_eq!(

@@ -3477,8 +3477,11 @@ pub fn fn_00875bd0(e: &mut Engine, this: Ptr, index: u32) -> u32 {
 /// it is the pipboy. Otherwise accumulates the menu's scene twice (the
 /// vtable slot `0x08` of the menu gives the scene), with the render state
 /// of the pipboy overlay between the two.
+///
+/// Port-added: the draw after the three tests (both scenes and the states between them) is one
+/// native section of a 3D menu when the run asks for them (`NV_NATIVE_DRAW`;
+/// `engine_core::native_draw::pass`).
 pub fn fn_00875bf0(e: &mut Engine, this: Ptr) {
-    let this_addr = this.addr();
     if pointer_get(e, FIRST_PERSON_TARGET_POINTER) != 0 {
         return;
     }
@@ -3491,6 +3494,14 @@ pub fn fn_00875bf0(e: &mut Engine, this: Ptr) {
     if again == pipboy {
         return;
     }
+    engine_core::native_draw::pass(e, engine_core::native_draw::Pass::Menu, |e| {
+        menu_pass_in(e, this)
+    });
+}
+
+/// [`fn_00875bf0`]'s draw, after its tests.
+fn menu_pass_in(e: &mut Engine, this: Ptr) {
+    let this_addr = this.addr();
     let root = e.call(GET_ROOT, &args![]).u32();
     let target = e.call(GET_SCENE_TARGET, &args![root]).u32();
     e.call(0x00c4_f270, &args![target, 1u32]);
@@ -3686,7 +3697,17 @@ pub fn fn_00875fd0(
 /// scene is accumulated into the menu accumulators (`+0x8c`, `+0x98`) and
 /// the transform is put back. `interface_arg` goes to `007148c0`. The
 /// first stack word is not read.
+///
+/// Port-added: the whole draw (the clear, both scenes) is one native section of a 3D menu when the
+/// run asks for them (`NV_NATIVE_DRAW`; `engine_core::native_draw::pass`).
 pub fn fn_008761e0(e: &mut Engine, this: Ptr, _unused_0: u32, interface_arg: u32) {
+    engine_core::native_draw::pass(e, engine_core::native_draw::Pass::Menu, |e| {
+        rendered_menu_pass_in(e, this, interface_arg)
+    });
+}
+
+/// [`fn_008761e0`]'s draw.
+fn rendered_menu_pass_in(e: &mut Engine, this: Ptr, interface_arg: u32) {
     let this_addr = this.addr();
     e.with_stack(0x1a0, |e, frame| {
         let frame = frame.addr();
@@ -8865,6 +8886,40 @@ mod tests_second {
         assert_eq!(calls_to(&log, 0x0041_fd00), vec![vec![0x5000, 0x6600]]);
     }
 
+    /// Port-added: the draw after the three tests (both scenes, the states between them) runs as a
+    /// 3D menu's pass (`engine_core::native_draw::pass`, a native section with `NV_NATIVE_DRAW`),
+    /// which ends with the call.
+    #[test]
+    fn menu_pass_runs_as_a_3d_menus_pass() {
+        use engine_core::native_draw::{pass_now, Pass};
+        let (mut r, this) = scene_rig();
+        let menu = r.object_with_slots(&[(8, 0x7a00)]);
+        r.set(GET_CURRENT_RENDERED_MENU, &[menu]);
+        r.set(GET_PIPBOY, &[0x1111]);
+        let seen = Rc::new(RefCell::new(Vec::new()));
+        for addr in [0x00b4_f450u32, 0x00b9_8380, 0x00b6_c0d0] {
+            let seen = seen.clone();
+            r.e.register_double(addr, move |_, _| {
+                seen.borrow_mut().push((addr, pass_now()));
+                Ret::default()
+            });
+        }
+        assert_eq!(pass_now(), None);
+        r.run(0x0087_5bf0, &args![this]);
+        let menu = Some(Pass::Menu);
+        assert_eq!(
+            *seen.borrow(),
+            vec![
+                (0x00b4_f450, menu),
+                (0x00b9_8380, menu),
+                (0x00b6_c0d0, menu),
+                (0x00b4_f450, menu),
+                (0x00b6_c0d0, menu)
+            ]
+        );
+        assert_eq!(pass_now(), None, "the pass ended with the call");
+    }
+
     #[test]
     fn menu_pass_asks_the_menu_scene_without_a_stack_word() {
         let (mut r, this) = scene_rig();
@@ -9296,6 +9351,41 @@ mod tests_second {
         let (_, log) = r.run(0x0087_5110, &args![this, 0x1000u32, 0u32, 0u32, 0x40u32]);
         assert!(calls_to(&log, ACCUMULATE_SCENE).is_empty());
         assert_eq!(calls_to(&log, 0x00b6_c0d0).len(), 1);
+    }
+
+    /// Port-added: the whole draw (the clear, both scenes) runs as a 3D menu's pass
+    /// (`engine_core::native_draw::pass`, a native section with `NV_NATIVE_DRAW`), which ends with
+    /// the call.
+    #[test]
+    fn menu_background_pass_runs_as_a_3d_menus_pass() {
+        use engine_core::native_draw::{pass_now, Pass};
+        let (mut r, this) = scene_rig();
+        r.set(GET_CURRENT_RENDERED_MENU, &[0x7000]);
+        r.set(0x0055_85e0, &[0x7200]);
+        r.set(GET_MENU_SCREEN, &[0x7300]);
+        r.set(MEMBER_8C, &[0x7400]);
+        let block = r.object(0x40);
+        r.set(0x004a_0d10, &[block]);
+        let seen = Rc::new(RefCell::new(Vec::new()));
+        for addr in [0x0071_48c0u32, 0x00b6_c0d0] {
+            let seen = seen.clone();
+            r.e.register_double(addr, move |_, _| {
+                seen.borrow_mut().push((addr, pass_now()));
+                Ret::default()
+            });
+        }
+        assert_eq!(pass_now(), None);
+        r.run(0x0087_61e0, &args![this, 0u32, 0x1000u32]);
+        let menu = Some(Pass::Menu);
+        assert_eq!(
+            *seen.borrow(),
+            vec![
+                (0x0071_48c0, menu),
+                (0x00b6_c0d0, menu),
+                (0x00b6_c0d0, menu)
+            ]
+        );
+        assert_eq!(pass_now(), None, "the pass ended with the call");
     }
 
     #[test]

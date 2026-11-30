@@ -964,7 +964,15 @@ pub fn slot_machine_menu_setup_active_reels(e: &mut Engine, this: Ptr<SlotMachin
 // Translation incomplete: 007c19c0 - the C++ exception frame (FS:[0] chain, unwind state 0 for the NiPointer local) is not translated.
 /// Unnamed (no arguments): the slot machine menu's render function, as the roulette
 /// menu's (`007bbcf0`) with this menu's camera (`011da9d0`).
+///
+/// Port-added: the whole draw (its clear, its scene) is one native section of a 3D menu when the
+/// run asks for them (`NV_NATIVE_DRAW`; `engine_core::native_draw::pass`).
 pub fn fn_007c19c0(e: &mut Engine) {
+    engine_core::native_draw::pass(e, engine_core::native_draw::Pass::Menu, fn_007c19c0_in);
+}
+
+/// [`fn_007c19c0`]'s draw.
+fn fn_007c19c0_in(e: &mut Engine) {
     let object = e.call(RENDER_0043C4B0, &args![]).u32();
     e.call(RENDER_007148C0, &args![object, 0u32, 4u32]);
     let source = e.call(RENDER_0045C670, &args![]).u32();
@@ -2761,7 +2769,27 @@ mod n058_tests {
         // The render function draws through the slot camera.
         e.set_global(CAMERA_011DA9D0, 0x00ab_4000u32);
         e.call_log = Some(vec![]);
+        // Port-added: the clear and the scene record the frame's pass they run in.
+        let menu_passes = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        for addr in [0x0071_48c0u32, 0x00b6_c0d0] {
+            let menu_passes = menu_passes.clone();
+            e.register_double(addr, move |_, _| {
+                menu_passes
+                    .borrow_mut()
+                    .push(engine_core::native_draw::pass_now());
+                Ret::default()
+            });
+        }
         e.call(0x007c_19c0, &args![]);
+        // Port-added: they ran as a 3D menu's pass (`engine_core::native_draw::pass`, a native section
+        // with `NV_NATIVE_DRAW`), which ended with the call.
+        let wanted = Some(engine_core::native_draw::Pass::Menu);
+        assert!(!menu_passes.borrow().is_empty());
+        assert!(
+            menu_passes.borrow().iter().all(|p| *p == wanted),
+            "{menu_passes:?}"
+        );
+        assert_eq!(engine_core::native_draw::pass_now(), None);
         assert_eq!(calls_to(&e, ACCUMULATE_SCENE)[0][0], 0x00ab_4000);
     }
 

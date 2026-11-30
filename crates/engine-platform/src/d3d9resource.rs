@@ -1792,6 +1792,8 @@ pub(super) fn fwd_draw_primitive(
         if let Some(model) = super::d3d9device::native::draw(e, this, kind, start, count) {
             return model;
         }
+    } else {
+        super::d3d9device::native::outside_draw(false);
     }
     let cmd = d3d9_stream::Cmd::DrawPrimitive {
         device: this.addr(),
@@ -1831,6 +1833,8 @@ pub(super) fn fwd_draw_indexed_primitive(
         ) {
             return model;
         }
+    } else {
+        super::d3d9device::native::outside_draw(false);
     }
     // As `super::d3d9real::draw_indexed_primitive`'s command.
     let cmd = d3d9_stream::Cmd::DrawIndexedPrimitive {
@@ -2100,6 +2104,8 @@ pub(super) fn fwd_draw_primitive_up(
         {
             return model;
         }
+    } else {
+        super::d3d9device::native::outside_draw(true);
     }
     let model = draw_primitive_up(e, this, kind, count, vertices, stride);
     if model == D3D_OK && vertices != 0 && (D3DPT_POINTLIST..=D3DPT_TRIANGLEFAN).contains(&kind) {

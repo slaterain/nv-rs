@@ -149,7 +149,15 @@ const CAMERA_POINTER: u32 = POINTER_011DAA9C;
 /// (`BSShaderUtil::AccumulateScene(camera, object, culler)`), renders
 /// (`00b6c0d0(camera, object, 0)`), clears the process's object (`004a0fd0(0)`), pops the
 /// mode and releases the pointer.
+///
+/// Port-added: the whole draw (its clear, its scene) is one native section of a 3D menu when the
+/// run asks for them (`NV_NATIVE_DRAW`; `engine_core::native_draw::pass`).
 pub fn fn_007c9ca0(e: &mut Engine) {
+    engine_core::native_draw::pass(e, engine_core::native_draw::Pass::Menu, fn_007c9ca0_in);
+}
+
+/// [`fn_007c9ca0`]'s draw.
+fn fn_007c9ca0_in(e: &mut Engine) {
     if e.global::<u32>(SPECIAL_BOOK_MENU) == 0 {
         return;
     }
@@ -2282,7 +2290,24 @@ mod la1_render_tests {
         let mut e = render_engine(camera);
         e.set_global(SPECIAL_BOOK_MENU, 0x0e00_0000u32);
         e.call_log = Some(vec![]);
+        // Port-added: the clear and the scene record the frame's pass they run in.
+        let menu_passes = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        for addr in [0x0071_48c0u32, 0x00b6_c0d0] {
+            let menu_passes = menu_passes.clone();
+            e.register_double(addr, move |_, _| {
+                menu_passes
+                    .borrow_mut()
+                    .push(engine_core::native_draw::pass_now());
+                Ret::default()
+            });
+        }
         e.call(0x007c_9ca0, &args![]);
+        // Port-added: they ran as a 3D menu's pass (`engine_core::native_draw::pass`, a native section
+        // with `NV_NATIVE_DRAW`), which ended with the call.
+        let wanted = Some(engine_core::native_draw::Pass::Menu);
+        assert!(!menu_passes.borrow().is_empty());
+        assert!(menu_passes.borrow().iter().all(|p| *p == wanted), "{menu_passes:?}");
+        assert_eq!(engine_core::native_draw::pass_now(), None);
         let log = e.call_log.take().unwrap();
         let held = log.iter().find(|(a, _)| *a == POINTER_CONSTRUCT).unwrap().1[0];
         let calls: Vec<(u32, Vec<u32>)> = log

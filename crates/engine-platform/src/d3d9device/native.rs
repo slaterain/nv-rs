@@ -1,8 +1,9 @@
 //! The world draw recorded natively on the game's side (`measure\dx9-removal` DESIGN.md B.1-B.6 and
 //! B.10, stage 1, PR 1.1; the switch and the sections are `engine_core::native_draw`'s). Since stage
-//! 2's PR 2.1 the shadow maps and the water are sections too, and since PR 2.2 the first person and
-//! the extra scenes, each opened as its kind of pass (`engine_core::native_draw::Pass`) and counted
-//! by kind for the log.
+//! 2's PR 2.1 the shadow maps and the water are sections too, since PR 2.2 the first person and the
+//! extra scenes, and since stage 3's PR 3.1 the image space and the 3D menus, each opened as its kind
+//! of pass (`engine_core::native_draw::Pass`) and counted by kind for the log, with the draws that
+//! still go the old way outside any section ([`outside_draw`]).
 //!
 //! Inside a section the device functions of the world draw's state sets and draws (render, stage and
 //! sampler states, textures, shaders, the vertex layout, streams, indices, constants, viewport,
@@ -46,7 +47,7 @@ use d3d9_stream::native::{
 use engine_core::native_draw::Pass;
 
 /// The hooks `engine_core::native_draw` calls at each section (a world-draw half, the shadow maps, the
-/// water, the first person, an extra scene).
+/// water, the first person, an extra scene, the image space, a 3D menu).
 pub(super) static HOOKS: engine_core::native_draw::Hooks = engine_core::native_draw::Hooks {
     open,
     close,
@@ -88,6 +89,34 @@ const NAMED: u8 = 3;
 /// Sections between two lines of `NV_NATIVE_DRAW_CHECK`'s totals.
 const CHECK_REPORT_EVERY: u64 = 512;
 
+thread_local! {
+    /// Draws made on this thread outside any section since the last report, once a section has
+    /// opened in the process ([`outside_draw`]): `DrawPrimitive` and `DrawIndexedPrimitive`, and
+    /// `DrawPrimitiveUP`. What still goes through the Direct3D 9 model (the interface, the loading
+    /// screens, the frame-level draws: DESIGN F, PR 3.2); the report runs on the sections' thread.
+    static OUTSIDE: std::cell::Cell<[u64; 2]> = const { std::cell::Cell::new([0; 2]) };
+}
+
+/// A draw outside any section (`from_memory`: `DrawPrimitiveUP`), counted for the log when a section
+/// has ever opened in the process (one plain load otherwise). The device's draw functions call it
+/// before the old way.
+#[inline]
+pub(crate) fn outside_draw(from_memory: bool) {
+    if engine_core::native_draw::ever() {
+        OUTSIDE.with(|o| {
+            let mut c = o.get();
+            c[usize::from(from_memory)] += 1;
+            o.set(c);
+        });
+    }
+}
+
+/// Tests: this thread's draws outside any section since the last report ([`outside_draw`]).
+#[cfg(test)]
+pub(super) fn outside_for_tests() -> [u64; 2] {
+    OUTSIDE.with(std::cell::Cell::get)
+}
+
 /// A device's native section: the recording context and what the next taken call must load first.
 pub(crate) struct Section {
     rec: Recorder,
@@ -101,7 +130,8 @@ pub(crate) struct Section {
     /// The kind of the section open (or last open).
     pass: Pass,
     /// For the log: sections opened (its cadence), and of each kind since the last report (world-draw
-    /// halves, shadow-map passes, water passes, first-person passes, extra scenes); boundaries that
+    /// halves, shadow-map passes, water passes, first-person passes, extra scenes, image space, 3D
+    /// menus); boundaries that
     /// handed anything over (this thread's, another's), calls that went the old way, chunks of
     /// packets sent.
     sections: u64,
@@ -328,7 +358,7 @@ fn open(e: &mut Engine, pass: Pass) -> bool {
     let skip_repeats = super::skip_repeats_in(&mut state.device_objects);
     let n = state.device_objects.native.get_or_insert_with(|| {
         eprintln!(
-            "NV_NATIVE_DRAW=1: the world draw's, the shadow maps', the water's, the first person's and the extra scenes' sets and draws go to the renderer as native packets (no Direct3D 9 model or commands for them)"
+            "NV_NATIVE_DRAW=1: the world draw's, the shadow maps', the water's, the first person's, the extra scenes', the image space's and the 3D menus' sets and draws go to the renderer as native packets (no Direct3D 9 model or commands for them)"
         );
         Box::new(Section::new(device))
     });
@@ -395,14 +425,15 @@ fn report(n: &mut Section) {
     let sections = REPORT_EVERY as f64;
     // The sections run on the thread that reports (main: the drawing thread is off with sections).
     let entry = engine_core::real_threads::native_entry_calls();
-    let [halves, shadows, water, first, scenes] = n.passes;
-    let [in_halves, in_shadows, in_water, in_first, in_scenes] = n.entries;
+    let [halves, shadows, water, first, scenes, image, menus] = n.passes;
+    let [in_halves, in_shadows, in_water, in_first, in_scenes, in_image, in_menus] = n.entries;
+    let outside = OUTSIDE.with(|o| o.replace([0; 2]));
     let (draws, kb) = (n.draws, n.words.map(|w| w * 4 / 1024));
     // A world-draw half's averages (the earlier runs' "a half"); every other average below is over
     // all the sections of any kind (REVIEW-1282 nit 3).
     let half = halves.max(1) as f64;
     eprintln!(
-        "NV_NATIVE_DRAW: {} sections (of the last {REPORT_EVERY}: {halves} world-draw halves, {shadows} shadow-map passes, {water} water passes, {first} first-person passes, {scenes} extra scenes): draws by kind of section [halves, shadow maps, water, first person, extra scenes] {draws:?}, {:.0} a world-draw half; KB of packets by kind {kb:?}, {:.1} a world-draw half; over all {REPORT_EVERY} sections of any kind, not a half's: {:.1} chunks a section, boundaries {:.2} a section on this thread and {:.2} from others, {} calls the old way, {:.0} register sets a section left out as repeats, {:.0} calls a section taken at the device entry (real threads; this thread), {:.0} of them written straight in; clears inside the sections: {} of the depth without colour and {} of colour and depth; packet entries [targets, depth surfaces, clears, copies, query issues, the new lighting's words] in the halves {in_halves:?}, the shadow maps {in_shadows:?}, the water {in_water:?}, the first person {in_first:?}, the extra scenes {in_scenes:?}",
+        "NV_NATIVE_DRAW: {} sections (of the last {REPORT_EVERY}: {halves} world-draw halves, {shadows} shadow-map passes, {water} water passes, {first} first-person passes, {scenes} extra scenes, {image} image space, {menus} 3D menus): draws by kind of section [halves, shadow maps, water, first person, extra scenes, image space, 3D menus] {draws:?}, {:.0} a world-draw half; draws outside any section (the old way, this thread) [indexed and plain, from memory] {outside:?}; KB of packets by kind {kb:?}, {:.1} a world-draw half; over all {REPORT_EVERY} sections of any kind, not a half's: {:.1} chunks a section, boundaries {:.2} a section on this thread and {:.2} from others, {} calls the old way, {:.0} register sets a section left out as repeats, {:.0} calls a section taken at the device entry (real threads; this thread), {:.0} of them written straight in; clears inside the sections: {} of the depth without colour and {} of colour and depth; packet entries [targets, depth surfaces, clears, copies, query issues, the new lighting's words] in the halves {in_halves:?}, the shadow maps {in_shadows:?}, the water {in_water:?}, the first person {in_first:?}, the extra scenes {in_scenes:?}, the image space {in_image:?}, the 3D menus {in_menus:?}",
         n.sections,
         draws[Pass::Half.index()] as f64 / half,
         n.words[Pass::Half.index()] as f64 * 4.0 / 1024.0 / half,
@@ -502,7 +533,7 @@ pub(super) fn counts_for_tests(state: &DeviceState) -> Option<(u8, [u64; 2], u64
 }
 
 /// Tests: the device's section's sections of each kind since its last report (world-draw halves,
-/// shadow maps, water, first person, extra scenes) and the packet entries taken in each, by kind
+/// shadow maps, water, first person, extra scenes, image space, 3D menus) and the packet entries taken in each, by kind
 /// (`TARGET` and its kin), if one was made.
 #[cfg(test)]
 pub(super) fn passes_for_tests(
@@ -514,6 +545,7 @@ pub(super) fn passes_for_tests(
 
 /// Tests: the device's section's draws and packet words since its last report by the kind of
 /// section, and how many targets set and copies made inside halves the log named, if one was made.
+/// (This thread's draws outside any section: [`outside_for_tests`].)
 #[cfg(test)]
 pub(super) fn draws_for_tests(
     state: &DeviceState,
