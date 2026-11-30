@@ -578,12 +578,9 @@ pub fn bip_step(e: &mut Engine, this: Ptr, vector: u32) -> bool {
     let mut proceed = false;
     if knocked(e, actor) {
         let process = e.mem.u32(actor.wrapping_add(PROCESS));
+        // `008d8540` in place: the signed byte at +0x13c.
         let state = if slot_target(e, process, 0x40c) == KNOCK_STATE {
-            typed_call!(
-                FAMILY,
-                0x008d_8540,
-                actor_frame::knock_state(e, Ptr::new(process))
-            )
+            i32::from(e.mem.i8(process.wrapping_add(0x13c)))
         } else {
             e.vcall(process, 0x40c, &[]).i32()
         };

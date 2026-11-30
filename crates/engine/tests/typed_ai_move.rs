@@ -222,7 +222,7 @@ fn stand_ins(e: &mut Engine) {
     macro_rules! slots {
         ($($s:literal)*) => { $( e.register(VT_FN + $s, slot::<$s>); )* };
     }
-    slots!(0x0 0x8 0x10 0x20 0x24 0x28 0x44 0x48 0x94 0xc8 0x100 0x130 0x1d0 0x1e4 0x1f4 0x214
+    slots!(0x0 0x8 0x10 0x1b8 0x20 0x24 0x28 0x44 0x48 0x94 0xc8 0x100 0x130 0x1d0 0x1e4 0x1f4 0x214
         0x218 0x224 0x22c 0x230 0x250 0x28c 0x2a0 0x2a8 0x2c4 0x2d8 0x2e8 0x338 0x360 0x38c 0x398
         0x3ac 0x40c 0x4b4 0x6fc);
     e.register(VT_FN + 0x2bc, slot_float::<0x2bc>);
@@ -765,6 +765,8 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
 /// the base form, the form type, the form id, the cell's load state, the combat byte, the turret
 /// byte, the player's sleep time, the list's node and next; and the slots' constant bodies.
 const IN_PLACE: &[u32] = &[
+    0x0045_cd60,
+    0x008d_8540,
     0x005d_43c0,
     0x0041_81e0,
     0x005f_36f0,
@@ -843,6 +845,10 @@ const BY_ADDRESS: &[u32] = &[
 /// The common part of every test here.
 trait Common {
     fn common(self) -> Diff;
+    /// For the small members that are themselves in [`IN_PLACE`] (the bodies done in place by the
+    /// others): only their own callees done in place (the controller's flag test and setter, the
+    /// word at 0) left out.
+    fn plain(self) -> Diff;
 }
 
 impl Common for Diff {
@@ -853,6 +859,13 @@ impl Common for Diff {
             .ignore_calls(IN_PLACE)
             .max_calls(8000)
             .stack_bytes(0x40)
+    }
+    fn plain(self) -> Diff {
+        self.family(&AI)
+            .family(&leaf::LEAVES)
+            .goes_by_address(BY_ADDRESS)
+            .ignore_calls(&[0x0062_1270, 0x0062_9670, 0x0055_9450])
+            .max_calls(8000)
     }
 }
 
@@ -1054,7 +1067,7 @@ trait OnController {
 
 impl OnController for Diff {
     fn on_controller(self) -> Diff {
-        self.common()
+        self.plain()
             .inputs(&[Input::Of(&SEEDS[..8]), Input::Of(&FLAGS)])
             .setup(|e, case| {
                 world(e, case.word(0), false);
@@ -1069,7 +1082,7 @@ impl OnController for Diff {
             })
     }
     fn on_controller_with(self, words: &'static [u32]) -> Diff {
-        self.common()
+        self.plain()
             .inputs(&[Input::Of(&FLAGS), Input::Of(words)])
             .setup(|e, case| {
                 stand_ins(e);
@@ -1177,7 +1190,7 @@ fn move_controller_flags_and_setters() {
     .run()
     .assert_same();
     Diff::new(entry!(0x0093_04a0, mobile_object::period_index() -> u32))
-        .common()
+        .plain()
         .inputs(&[Input::Of(&[0, 1, 0x8000_0000])])
         .setup(|e, case| {
             stand_ins(e);
@@ -1249,7 +1262,7 @@ fn move_sleeping_force_next_update_and_faction() {
         0x0094_df60,
         movement::is_sleeping_or_resting(Ptr<_>) -> bool
     ))
-    .common()
+    .plain()
     .inputs(&[Input::Of(&SLEEP_TIMES)])
     .setup(|e, case| {
         stand_ins(e);
