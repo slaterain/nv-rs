@@ -33,6 +33,10 @@
 //!   damage modifiers on top of `LowProcess`'s actor values, the hourly package check, the combat
 //!   rounds, `Update` (the package's procedure actions), the destructors, the copy and the save,
 //!   load and revert of its part of the process; and `Calendar::GetDay`, which the processes ask.
+//! - [`movement`]: the actors' movement and the getters the per-frame AI asks most: `Actor::Move`,
+//!   `MobileObject`'s location set, looking angle, heading, controller word and process vectors,
+//!   the combat target map's attacker array, `NiPointer`'s assignment and the processes' and
+//!   actors' one-load getters.
 //! - [`process_lists`]: `ProcessLists` (its Xbox PDB source unit): the passes AI threads 1 and 2
 //!   make over the high-process actors each frame: the level-0 update with the followers (and its
 //!   temporary change list, the package check's test, the excess dead and the two
@@ -66,6 +70,7 @@ pub mod actor_package;
 pub mod base_process;
 pub mod low_process;
 pub mod middle_low_process;
+pub mod movement;
 pub mod process_lists;
 
 /// This family's bit: what each `typed_call!` of it names (39).
@@ -369,5 +374,25 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x008d_8940, actor_frame::lip_synch_start_time(Ptr) -> u32),
         entry!(0x0087_d7d0, actor_frame::set_lip_synch_start_time(Ptr, u32)),
         entry!(0x008d_8310, actor_frame::is_running_run_once(Ptr) -> bool),
+        entry!(0x0093_1620, movement::set_location(Ptr, u32)),
+        entry!(0x0093_1d70, movement::looking(Ptr) -> f64),
+        entry!(0x0093_1d90, movement::set_looking(Ptr, f32)),
+        entry!(0x0093_1ed0, movement::controller_word(Ptr, u32) -> u32),
+        entry!(0x0093_1b60, movement::set_heading(Ptr, f32)),
+        entry!(0x0093_3630, movement::first_process_vector(Ptr, u32) -> u32),
+        entry!(0x0093_3700, movement::second_process_vector(Ptr, u32) -> u32),
+        entry!(0x008a_62b0, movement::actor_move(Ptr, f32, u32, u32) -> u32),
+        entry!(0x009a_4250, movement::target_attacker_array(Ptr, u32) -> u32),
+        entry!(0x006e_5cc0, movement::ni_pointer_assign(Ptr, Ptr) -> u32),
+        entry!(0x005f_36f0, movement::word_at_34(Ptr) -> u32),
+        entry!(0x0093_73f0, movement::byte_at_0(Ptr) -> u8),
+        entry!(0x0097_4d90, movement::byte_at_28(Ptr) -> u8),
+        entry!(0x008d_a230, movement::anim_action(Ptr) -> i32),
+        entry!(0x008d_81e0, movement::current_weapon(Ptr) -> u32),
+        entry!(0x0047_27d0, movement::post_animation_actions(Ptr) -> u32),
+        entry!(0x0091_5d40, movement::weapon_drawn(Ptr) -> u8),
+        entry!(0x0088_4920, movement::word_2c_set(Ptr) -> bool),
+        entry!(0x0088_4e90, movement::flags_clear(Ptr, u32) -> bool),
+        entry!(0x008b_0140, movement::set_vis_flags(Ptr, u8, u32)),
     ]
 }

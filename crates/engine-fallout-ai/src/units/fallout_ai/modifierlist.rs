@@ -247,7 +247,7 @@ pub fn fn_00937380(e: &mut Engine, this: Ptr<ModifierList>, modifier: u32) {
     if modifier == 0 {
         return;
     }
-    let kind = fn_009373f0(e, Ptr::new(modifier)) as i8;
+    let kind = e.call(0x0093_73f0, &args![Ptr::new(modifier)]).u8() as i8;
     let info = e.call(ACTOR_VALUE_INFO, &args![i32::from(kind)]).u32();
     // ActorValueInfo +0x44: flags; bit 0 marks a value kept in a fast slot.
     if info != 0 && e.mem.u32(info + 0x44) & 1 != 0 {
@@ -270,13 +270,13 @@ pub fn fn_00937400(e: &mut Engine, this: Ptr<ModifierList>, modifier: u32) {
     if modifier == 0 {
         return;
     }
-    let kind = fn_009373f0(e, Ptr::new(modifier)) as i8;
+    let kind = e.call(0x0093_73f0, &args![Ptr::new(modifier)]).u8() as i8;
     let info = e.call(ACTOR_VALUE_INFO, &args![i32::from(kind)]).u32();
     if info != 0
         && e.mem.u32(info + 0x44) & 1 != 0
         && e.get(this, ModifierList::pFastModifiers) != 0
     {
-        let kind = fn_009373f0(e, Ptr::new(modifier)) as i8;
+        let kind = e.call(0x0093_73f0, &args![Ptr::new(modifier)]).u8() as i8;
         let collection = e.get(this, ModifierList::pFastModifiers);
         e.call(FAST_SLOT_REMOVE, &args![collection, i32::from(kind)]);
     } else {
@@ -428,7 +428,7 @@ pub fn fn_00937760(e: &mut Engine, this: Ptr<ModifierList>, kind: i8) -> u32 {
         }
         let item_address = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
         let item = e.mem.u32(item_address);
-        if item != 0 && fn_009373f0(e, Ptr::new(item)) as i8 == kind {
+        if item != 0 && e.call(0x0093_73f0, &args![Ptr::new(item)]).u8() as i8 == kind {
             found = item;
         }
         node = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, node));
@@ -629,7 +629,7 @@ pub fn fn_00937870(e: &mut Engine, _unused_0: Ptr<ModifierList>, modifier: u32) 
     e.with_stack(8, |e, local| {
         let kind_at = local.addr() + 3;
         let value_at = local.addr() + 4;
-        let kind = fn_009373f0(e, Ptr::new(modifier));
+        let kind = e.call(0x0093_73f0, &args![Ptr::new(modifier)]).u8();
         e.mem.set_u8(kind_at, kind);
         let value = e.call(MODIFIER_VALUE, &args![modifier]).f64();
         e.mem.set_u32(value_at, x87_store32(value));

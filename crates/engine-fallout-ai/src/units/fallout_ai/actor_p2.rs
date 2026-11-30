@@ -963,7 +963,10 @@ pub fn fn_00884e30(e: &mut Engine, this: Ptr<BaseProcess>, owner: Ptr<CachedValu
     if cached.is_null() {
         return 0.0;
     }
-    if !fn_00884e90(e, cached, CACHED_WALK_SPEED_FLAG) {
+    if !e
+        .call(0x0088_4e90, &args![cached, CACHED_WALK_SPEED_FLAG])
+        .bool()
+    {
         e.get(cached, CachedValues::fCachedWalkSpeed)
     } else {
         e.vcall(owner.addr(), OWNER_VSLOT_WALK_SPEED, &args![])
@@ -1003,7 +1006,10 @@ pub fn fn_00884f20(e: &mut Engine, this: Ptr<BaseProcess>, owner: Ptr<CachedValu
     if cached.is_null() {
         return 0.0;
     }
-    if !fn_00884e90(e, cached, CACHED_RUN_SPEED_FLAG) {
+    if !e
+        .call(0x0088_4e90, &args![cached, CACHED_RUN_SPEED_FLAG])
+        .bool()
+    {
         e.get(cached, CachedValues::fCachedRunSpeed)
     } else {
         e.vcall(owner.addr(), OWNER_VSLOT_RUN_SPEED, &args![]).f32()

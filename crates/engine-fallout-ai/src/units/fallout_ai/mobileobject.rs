@@ -580,7 +580,7 @@ pub fn mobile_object_move(
     e.with_stack(0x390, |e, stack| {
         let at = |offset: u32| stack.addr() + 0x390 - offset;
         let actor = e.vcall(this.addr(), 0x100, &args![]).bool();
-        let controller = mobile_object_get_char_controller(e, this);
+        let controller = e.call(0x0093_06d0, &args![this]).ptr::<()>();
         let _initial_state = e.vcall(this.addr(), 0x224, &args![]).u8();
         if actor {
             let process = this.addr() + 0xa4;
@@ -1024,7 +1024,7 @@ pub fn fn_00930620(e: &mut Engine, this: Ptr) {
 /// Scales a character-controller property by the reference scale and a
 /// setting. Controller state five adds a second setting multiplier.
 pub fn fn_00930640(e: &mut Engine, this: Ptr<MobileObject>) -> Ptr {
-    let controller = mobile_object_get_char_controller(e, this);
+    let controller = e.call(0x0093_06d0, &args![this]).ptr::<()>();
     if !controller.is_null() {
         let setting = e.call(0x0040_3e20, &args![0x011d_0274u32]).u32();
         let scale = e.call(0x0056_7400, &args![this]).f32();
@@ -1068,7 +1068,7 @@ pub fn fn_00930700(e: &mut Engine, this: Ptr<MobileObject>, cell: Ptr) {
     if cell.is_null() || e.call(0x0057_4900, &args![this]).bool() {
         return;
     }
-    let controller = mobile_object_get_char_controller(e, this);
+    let controller = e.call(0x0093_06d0, &args![this]).ptr::<()>();
     if controller.is_null() {
         return;
     }
@@ -1110,7 +1110,7 @@ pub fn fn_00930810(e: &mut Engine, this: Ptr<MobileObject>) -> u8 {
 /// Removes the controller's display geometry and clears its world, returning
 /// whether this object had a controller.
 pub fn fn_009307d0(e: &mut Engine, this: Ptr<MobileObject>) -> bool {
-    let controller = mobile_object_get_char_controller(e, this);
+    let controller = e.call(0x0093_06d0, &args![this]).ptr::<()>();
     if controller.is_null() {
         return false;
     }
@@ -1143,7 +1143,7 @@ pub fn fn_00930870(e: &mut Engine, this: Ptr<MobileObject>) -> u8 {
 /// Synchronizes the character controller's world, attached geometry and
 /// actor-specific ragdoll state after the reference changes cell or world.
 pub fn fn_009308f0(e: &mut Engine, this: Ptr<MobileObject>, _unused_1: u32) {
-    let controller = mobile_object_get_char_controller(e, this);
+    let controller = e.call(0x0093_06d0, &args![this]).ptr::<()>();
     if controller.is_null() {
         return;
     }
@@ -1344,7 +1344,7 @@ pub fn mobile_object_init_havok(e: &mut Engine, this: Ptr<MobileObject>) {
             });
         }
     }
-    let mut controller = mobile_object_get_char_controller(e, this);
+    let mut controller = e.call(0x0093_06d0, &args![this]).ptr::<()>();
     if controller.is_null() {
         e.with_stack(0x140, |e, temporary| {
             e.call(0x00c6_da50, &args![temporary, 1u32]);
@@ -1569,7 +1569,7 @@ pub fn fn_009315a0(e: &mut Engine, this: Ptr, value: u8) {
 /// Shows the controller geometry and recursively sets wireframe when enabled;
 /// otherwise destroys its display geometry.
 pub fn fn_009315c0(e: &mut Engine, this: Ptr<MobileObject>, show: u8) {
-    let controller = mobile_object_get_char_controller(e, this);
+    let controller = e.call(0x0093_06d0, &args![this]).ptr::<()>();
     if controller.is_null() {
         return;
     }
@@ -1587,7 +1587,7 @@ pub fn fn_009315c0(e: &mut Engine, this: Ptr<MobileObject>, show: u8) {
 /// when those parts exist.
 pub fn fn_00931620(e: &mut Engine, this: Ptr<MobileObject>, location: Ptr) {
     e.call(0x0057_5830, &args![this, location]);
-    let controller = mobile_object_get_char_controller(e, this);
+    let controller = e.call(0x0093_06d0, &args![this]).ptr::<()>();
     if !controller.is_null() {
         e.call(0x0056_20e0, &args![controller, location]);
         let status = e.call(0x0045_8b20, &args![]).u32();
@@ -1856,8 +1856,8 @@ pub fn mobile_object_set_looking(e: &mut Engine, this: Ptr<MobileObject>, angle:
 // Translated from 00931e50 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Adds to the current looking angle, then applies the usual clamp.
 pub fn fn_00931e50(e: &mut Engine, this: Ptr<MobileObject>, increment: f32) {
-    let angle = mobile_object_get_looking(e, this);
-    mobile_object_set_looking(e, this, (angle + increment as f64) as f32);
+    let angle = e.call(0x0093_1d70, &args![this]).f64();
+    e.call(0x0093_1d90, &args![this, (angle + increment as f64) as f32]);
 }
 
 // Translated from 00931e80 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1874,7 +1874,7 @@ pub fn fn_00931e80(e: &mut Engine, this: Ptr<MobileObject>) {
 /// Returns the first word of a controller-derived value, or a default value
 /// constructed into a stack temporary when no controller exists.
 pub fn fn_00931ed0(e: &mut Engine, this: Ptr<MobileObject>, output: Ptr) -> Ptr {
-    let controller = mobile_object_get_char_controller(e, this);
+    let controller = e.call(0x0093_06d0, &args![this]).ptr::<()>();
     e.with_stack(16, |e, temporary| {
         let source = if controller.is_null() {
             e.call(0x008c_71b0, &args![temporary, 0u32]).ptr::<u8>()
@@ -1891,7 +1891,7 @@ pub fn fn_00931ed0(e: &mut Engine, this: Ptr<MobileObject>, output: Ptr) -> Ptr 
 // Translated from 00931f30 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Reads controller linear velocity, or copies the three global defaults.
 pub fn fn_00931f30(e: &mut Engine, this: Ptr<MobileObject>, output: Ptr) {
-    let controller = mobile_object_get_char_controller(e, this);
+    let controller = e.call(0x0093_06d0, &args![this]).ptr::<()>();
     if controller.is_null() {
         for index in 0..3 {
             let value = e.global::<u32>(0x011f_426c + index * 4);
@@ -1905,7 +1905,7 @@ pub fn fn_00931f30(e: &mut Engine, this: Ptr<MobileObject>, output: Ptr) {
 // Translated from 00931f80 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Forwards a size value to the character controller when present.
 pub fn fn_00931f80(e: &mut Engine, this: Ptr<MobileObject>, size: f32) {
-    let controller = mobile_object_get_char_controller(e, this);
+    let controller = e.call(0x0093_06d0, &args![this]).ptr::<()>();
     if !controller.is_null() {
         e.call(0x00c7_08a0, &args![controller, quiet_f32(size)]);
     }
@@ -1914,7 +1914,7 @@ pub fn fn_00931f80(e: &mut Engine, this: Ptr<MobileObject>, size: f32) {
 // Translated from 00931fb0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `MobileObject::SetChaseBip` (Xbox PDB): sets controller bit 0x800.
 pub fn mobile_object_set_chase_bip(e: &mut Engine, this: Ptr<MobileObject>, enabled: u8) {
-    let controller = mobile_object_get_char_controller(e, this);
+    let controller = e.call(0x0093_06d0, &args![this]).ptr::<()>();
     if !controller.is_null() {
         e.call(
             0x0062_9670,
@@ -2062,7 +2062,7 @@ pub fn mobile_object_finish_init_load_game(
     if actor_state {
         e.vcall(this.addr(), 0x2a0, &args![]);
     } else if flags & 6 != 0 {
-        let controller = mobile_object_get_char_controller(e, this);
+        let controller = e.call(0x0093_06d0, &args![this]).ptr::<()>();
         if !controller.is_null() && e.call(0x008d_6f30, &args![this]).u32() != 0 {
             let cell = e.call(0x008d_6f30, &args![this]).ptr::<u8>();
             let world = e.call(0x0045_43c0, &args![cell]).u32();
@@ -2269,7 +2269,7 @@ pub fn fn_00932b70(e: &mut Engine, this: Ptr<MobileObject>, buffer: Ptr) {
     }
     if e.vcall(this.addr(), 0x1d0, &args![]).u32() != 0
         && !e.vcall(this.addr(), 0x224, &args![]).bool()
-        && mobile_object_get_char_controller(e, this).is_null()
+        && e.call(0x0093_06d0, &args![this]).ptr::<()>().is_null()
     {
         e.vcall(this.addr(), 0x1c4, &args![]);
     }
@@ -2662,7 +2662,7 @@ pub fn fn_00933790(_e: &mut Engine, _this: Ptr<MobileObject>, _unused_1: u32) ->
 // Translated from 009337b0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Tests whether the controller's current state object reports state two.
 pub fn fn_009337b0(e: &mut Engine, this: Ptr<MobileObject>) -> bool {
-    let controller = mobile_object_get_char_controller(e, this);
+    let controller = e.call(0x0093_06d0, &args![this]).ptr::<()>();
     if controller.is_null() || fn_00933810(e, controller).is_null() {
         return false;
     }

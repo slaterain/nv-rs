@@ -4414,7 +4414,7 @@ pub fn fn_008848c0(e: &mut Engine, this: Ptr, mask: u32) {
 /// flags (`00884940`).
 pub fn fn_008848e0(e: &mut Engine, this: Ptr<Actor>) {
     let process = process_of(e, this);
-    if process != 0 && fn_00884920(e, Ptr::new(process)) {
+    if process != 0 && e.call(0x0088_4920, &args![Ptr::new(process)]).bool() {
         fn_00884940(e, Ptr::new(process), 0x4000);
     }
 }
