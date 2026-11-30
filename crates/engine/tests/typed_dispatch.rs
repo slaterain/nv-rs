@@ -4293,12 +4293,18 @@ fn master_system(e: &mut Engine, s: Master) -> u32 {
     m
 }
 
-/// The master system's tests' families: [`Common::common`]'s, with the particles' active count (the
-/// draw family's) and the pointer list's `RemoveAll` (the scene node family's) by address to their
-/// translations.
-fn master_diff(d: Diff, function: u32) -> Diff {
-    d.common(function)
-        .goes_by_address(&[0x00a9_23a0, 0x00a6_69e0, 0x00e7_4d40])
+trait MasterSystem {
+    /// The master system's tests' families: [`Common::common`]'s, with the particles' active count
+    /// (the draw family's) and the pointer list's `RemoveAll` (the scene node family's) by address
+    /// to their translations.
+    fn master(self, function: u32) -> Diff;
+}
+
+impl MasterSystem for Diff {
+    fn master(self, function: u32) -> Diff {
+        self.common(function)
+            .goes_by_address(&[0x00a9_23a0, 0x00a6_69e0, 0x00e7_4d40])
+    }
 }
 
 /// The emitters (0-3), their kinds, the most kept, the cursor.
@@ -4318,13 +4324,11 @@ const CHILDREN: [Input; 2] = [
 
 #[test]
 fn master_child_has_active_particles() {
-    master_diff(
-        Diff::new(entry!(
-            0x00c5_eb90,
-            engine_typed::scene::master::child_has_active_particles(Ptr<_>) -> bool
-        )),
+    Diff::new(entry!(
         0x00c5_eb90,
-    )
+        engine_typed::scene::master::child_has_active_particles(Ptr<_>) -> bool
+    ))
+    .master(0x00c5_eb90)
     .inputs(&CHILDREN)
     .setup(|e, case| {
         let s = Master {
@@ -4340,13 +4344,11 @@ fn master_child_has_active_particles() {
 
 #[test]
 fn master_clear_unreferenced_emitters() {
-    master_diff(
-        Diff::new(entry!(
-            0x00c5_e080,
-            engine_typed::scene::master::clear_unreferenced_emitters(Ptr<_>)
-        )),
+    Diff::new(entry!(
         0x00c5_e080,
-    )
+        engine_typed::scene::master::clear_unreferenced_emitters(Ptr<_>)
+    ))
+    .master(0x00c5_e080)
     .inputs(&EMITTERS)
     .setup(|e, case| {
         let s = Master {
@@ -4387,13 +4389,11 @@ fn master_pass_inputs() -> Vec<Input> {
 
 #[test]
 fn master_update_downward() {
-    master_diff(
-        Diff::new(entry!(
-            0x00c5_e350,
-            engine_typed::scene::master::update_downward(Ptr<_>, Ptr<_>, u32)
-        )),
+    Diff::new(entry!(
         0x00c5_e350,
-    )
+        engine_typed::scene::master::update_downward(Ptr<_>, Ptr<_>, u32)
+    ))
+    .master(0x00c5_e350)
     .inputs(&master_pass_inputs())
     .max_cases(300)
     .setup(master_pass_world)
@@ -4403,13 +4403,11 @@ fn master_update_downward() {
 
 #[test]
 fn master_update_selected() {
-    master_diff(
-        Diff::new(entry!(
-            0x00c5_e3d0,
-            engine_typed::scene::master::update_selected(Ptr<_>, Ptr<_>, u32)
-        )),
+    Diff::new(entry!(
         0x00c5_e3d0,
-    )
+        engine_typed::scene::master::update_selected(Ptr<_>, Ptr<_>, u32)
+    ))
+    .master(0x00c5_e3d0)
     .inputs(&master_pass_inputs())
     .max_cases(300)
     .setup(master_pass_world)
@@ -4419,13 +4417,11 @@ fn master_update_selected() {
 
 #[test]
 fn master_update_rigid() {
-    master_diff(
-        Diff::new(entry!(
-            0x00c5_e450,
-            engine_typed::scene::master::update_rigid(Ptr<_>, Ptr<_>, u32)
-        )),
+    Diff::new(entry!(
         0x00c5_e450,
-    )
+        engine_typed::scene::master::update_rigid(Ptr<_>, Ptr<_>, u32)
+    ))
+    .master(0x00c5_e450)
     .inputs(&master_pass_inputs())
     .max_cases(300)
     .setup(master_pass_world)
@@ -4468,13 +4464,11 @@ const TREES: &[u32] = &[0, 0b01, 0b10_00_01, 0b10_10_10, 0b01_00_10];
 
 #[test]
 fn master_particle_system_list() {
-    master_diff(
-        Diff::new(entry!(
-            0x00c5_de70,
-            engine_typed::scene::master::update_particle_system_list(Ptr<_>)
-        )),
+    Diff::new(entry!(
         0x00c5_de70,
-    )
+        engine_typed::scene::master::update_particle_system_list(Ptr<_>)
+    ))
+    .master(0x00c5_de70)
     .inputs(&[Input::Of(TREES)])
     .setup(|e, case| {
         let m = master_system(e, Master::default());
@@ -4489,13 +4483,11 @@ fn master_particle_system_list() {
 #[test]
 fn master_collect() {
     // The tree; the walk from nothing, the master itself, or its first child.
-    master_diff(
-        Diff::new(entry!(
-            0x00c5_e280,
-            engine_typed::scene::master::collect(Ptr<_>, Ptr<_>, Ptr<_>)
-        )),
+    Diff::new(entry!(
         0x00c5_e280,
-    )
+        engine_typed::scene::master::collect(Ptr<_>, Ptr<_>, Ptr<_>)
+    ))
+    .master(0x00c5_e280)
     .inputs(&[Input::Of(TREES), Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
         let m = master_system(e, Master::default());
@@ -4525,13 +4517,11 @@ fn master_counts_world(e: &mut Engine, case: &Case) -> u32 {
 
 #[test]
 fn master_mark_children() {
-    master_diff(
-        Diff::new(entry!(
-            0x00c5_dea0,
-            engine_typed::scene::master::mark_children(Ptr<_>)
-        )),
+    Diff::new(entry!(
         0x00c5_dea0,
-    )
+        engine_typed::scene::master::mark_children(Ptr<_>)
+    ))
+    .master(0x00c5_dea0)
     .inputs(&inputs(&[&EMITTERS[..1], &CHILDREN]))
     .setup(|e, case| vec![master_counts_world(e, case)])
     .run()
@@ -4540,13 +4530,11 @@ fn master_mark_children() {
 
 #[test]
 fn master_counts() {
-    master_diff(
-        Diff::new(entry!(
-            0x00c5_df00,
-            engine_typed::scene::master::counts(Ptr<_>, Ptr<_>)
-        )),
+    Diff::new(entry!(
         0x00c5_df00,
-    )
+        engine_typed::scene::master::counts(Ptr<_>, Ptr<_>)
+    ))
+    .master(0x00c5_df00)
     .inputs(&inputs(&[&EMITTERS[..1], &CHILDREN]))
     .setup(|e, case| {
         let m = master_counts_world(e, case);
@@ -4559,13 +4547,11 @@ fn master_counts() {
 #[test]
 fn master_multi_target_emitter() {
     // The controllers: none, one, three; which one (if any) is the multi-target emitter.
-    master_diff(
-        Diff::new(entry!(
-            0x00c5_e010,
-            engine_typed::scene::master::has_multi_target_emitter(Ptr<_>) -> bool
-        )),
+    Diff::new(entry!(
         0x00c5_e010,
-    )
+        engine_typed::scene::master::has_multi_target_emitter(Ptr<_>) -> bool
+    ))
+    .master(0x00c5_e010)
     .inputs(&[Input::Of(&[0, 1, 3]), Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
         stand_ins(e);
@@ -4653,13 +4639,11 @@ fn logged_free<const TAG: u32>(e: &mut Engine, a: &[u32]) -> Ret {
 #[test]
 fn master_child_array() {
     // The constructor's most and growth (none, some, the top bit), the destructors' flags.
-    master_diff(
-        Diff::new(entry!(
-            0x00c5_ec10,
-            engine_typed::scene::master::array_new(Ptr<_>, u16, u16) -> Ptr<_>
-        )),
+    Diff::new(entry!(
         0x00c5_ec10,
-    )
+        engine_typed::scene::master::array_new(Ptr<_>, u16, u16) -> Ptr<_>
+    ))
+    .master(0x00c5_ec10)
     .inputs(&[Input::Of(&[0, 1, 5, 0x8001]), Input::Of(&[0, 2, 0xffff])])
     .setup(|e, case| {
         stand_ins(e);
@@ -4674,24 +4658,20 @@ fn master_child_array() {
         let elements = e.mem.alloc(8);
         block(e, 0x10, &[7, elements, 0x0002_0004, 0x0001_0001])
     };
-    master_diff(
-        Diff::new(entry!(
-            0x00c5_eb60,
-            engine_typed::scene::master::array_drop(Ptr<_>)
-        )),
+    Diff::new(entry!(
         0x00c5_eb60,
-    )
+        engine_typed::scene::master::array_drop(Ptr<_>)
+    ))
+    .master(0x00c5_eb60)
     .inputs(&[Input::Flag])
     .setup(move |e, _| vec![array(e)])
     .run()
     .assert_same();
-    master_diff(
-        Diff::new(entry!(
-            0x00c5_eca0,
-            engine_typed::scene::master::array_delete(Ptr<_>, u32) -> Ptr<_>
-        )),
+    Diff::new(entry!(
         0x00c5_eca0,
-    )
+        engine_typed::scene::master::array_delete(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .master(0x00c5_eca0)
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(move |e, case| vec![array(e), case.word(0)])
     .run()
@@ -4711,24 +4691,20 @@ fn master_destructors() {
         master_frees(e);
         m
     };
-    master_diff(
-        Diff::new(entry!(
-            0x00c5_db90,
-            engine_typed::scene::master::destruct(Ptr<_>)
-        )),
+    Diff::new(entry!(
         0x00c5_db90,
-    )
+        engine_typed::scene::master::destruct(Ptr<_>)
+    ))
+    .master(0x00c5_db90)
     .inputs(&CHILDREN[..1])
     .setup(move |e, case| vec![world(e, case)])
     .run()
     .assert_same();
-    master_diff(
-        Diff::new(entry!(
-            0x00c5_eb20,
-            engine_typed::scene::master::delete(Ptr<_>, u32) -> Ptr<_>
-        )),
+    Diff::new(entry!(
         0x00c5_eb20,
-    )
+        engine_typed::scene::master::delete(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .master(0x00c5_eb20)
     .inputs(&[CHILDREN[0], Input::Of(&[0, 1, 3])])
     .setup(move |e, case| vec![world(e, case), case.word(1)])
     .run()

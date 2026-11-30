@@ -2817,11 +2817,17 @@ const BILLBOARD_CALLED: &[u32] = &[
     0x0041_68a0,
 ];
 
-/// [`Common::common`] with [`BILLBOARD_CALLED`] by address and NaN payloads aside.
-fn billboard_diff(d: Diff) -> Diff {
-    d.common()
-        .goes_by_address(BILLBOARD_CALLED)
-        .allow_nan_payloads()
+trait Billboard {
+    /// [`Common::common`] with [`BILLBOARD_CALLED`] by address and NaN payloads aside.
+    fn billboard(self) -> Diff;
+}
+
+impl Billboard for Diff {
+    fn billboard(self) -> Diff {
+        self.common()
+            .goes_by_address(BILLBOARD_CALLED)
+            .allow_nan_payloads()
+    }
 }
 
 /// The constants the billboard reads: the rotation it starts from (`011a9448`, a few degrees about
@@ -2959,10 +2965,11 @@ fn rotate_world(e: &mut Engine, case: &Case) -> (u32, u32) {
 
 #[test]
 fn billboard_rotate_to_camera() {
-    billboard_diff(Diff::new(entry!(
+    Diff::new(entry!(
         0x00a7_de40,
         culling::billboard::rotate_to_camera(Ptr<_>, Ptr<_>)
-    )))
+    ))
+    .billboard()
     .inputs(&rotate_inputs())
     .max_cases(600)
     .setup(|e, case| {
@@ -2976,10 +2983,11 @@ fn billboard_rotate_to_camera() {
 #[test]
 fn billboard_on_visible() {
     // The node turned to the process's camera (the real process or a stand-in), then walked.
-    billboard_diff(Diff::new(entry!(
+    Diff::new(entry!(
         0x00a7_e610,
         culling::shared::billboard_on_visible(Ptr<_>, Ptr<_>)
-    )))
+    ))
+    .billboard()
     .inputs(&[Input::Of(&[0, 1, 4, 5]), Input::Flag])
     .setup(|e, case| {
         let s = scene(e);
@@ -3004,10 +3012,11 @@ fn billboard_on_visible() {
 #[test]
 fn billboard_camera_frame() {
     // The camera's rotation; near or not; the camera's and the position's floats (folded).
-    billboard_diff(Diff::new(entry!(
+    Diff::new(entry!(
         0x00a7_dc40,
         culling::billboard::camera_frame(Ptr<_>, Ptr<_>, Ptr<_>, Ptr<_>, Ptr<_>) -> bool
-    )))
+    ))
+    .billboard()
     .inputs(&rotate_inputs()[2..])
     .max_cases(300)
     .setup(|e, case| {
@@ -3035,10 +3044,11 @@ fn billboard_camera_frame() {
 #[test]
 fn billboard_update_world_bound() {
     // Children in use or none; a bound or none; the bound's and the translation's floats.
-    billboard_diff(Diff::new(entry!(
+    Diff::new(entry!(
         0x00a7_e630,
         culling::billboard::update_world_bound(Ptr<_>)
-    )))
+    ))
+    .billboard()
     .inputs(&[
         Input::Of(&[0, 2]),
         Input::Flag,
@@ -3298,20 +3308,30 @@ fn project_inputs() -> Vec<Input> {
 #[test]
 fn camera_project() {
     // Under the other threads' control word bit for bit.
-    let diff = || {
-        Diff::new(entry!(
-            0x00a6_fdb0,
-            culling::camera::project(Ptr<_>, Ptr<_>, Ptr<_>, Ptr<_>, Ptr<_>, f32) -> bool
-        ))
-        .common()
-        .inputs(&project_inputs())
-        .max_cases(300)
-        .setup(project_world)
-    };
-    diff().other_threads().run().assert_same();
+    Diff::new(entry!(
+        0x00a6_fdb0,
+        culling::camera::project(Ptr<_>, Ptr<_>, Ptr<_>, Ptr<_>, Ptr<_>, f32) -> bool
+    ))
+    .common()
+    .inputs(&project_inputs())
+    .max_cases(300)
+    .setup(project_world)
+    .other_threads()
+    .run()
+    .assert_same();
     // Under the main thread's, the translation sums in `f64` and rounds once where the exe and the
     // native code round each step: within 4 ulps or 2^-12 in value (the port positions are below 16).
-    let report = diff().main_thread(4).float_abs(2f32.powi(-12)).run();
+    let report = Diff::new(entry!(
+        0x00a6_fdb0,
+        culling::camera::project(Ptr<_>, Ptr<_>, Ptr<_>, Ptr<_>, Ptr<_>, f32) -> bool
+    ))
+    .common()
+    .inputs(&project_inputs())
+    .max_cases(300)
+    .setup(project_world)
+    .main_thread(4)
+    .float_abs(2f32.powi(-12))
+    .run();
     println!("camera_project on the main thread: {report}");
     report.assert_same();
 }
@@ -3387,10 +3407,11 @@ fn frustum_and_plane_constructors() {
 #[test]
 fn plane_through_points() {
     // Three points of the case's floats (folded), two of them the same when `case.word(9)`.
-    billboard_diff(Diff::new(entry!(
+    Diff::new(entry!(
         0x00a6_99d0,
         culling::camera::plane_through_points(Ptr<_>, Ptr<_>, Ptr<_>, Ptr<_>) -> Ptr<_>
-    )))
+    ))
+    .billboard()
     .inputs(&[
         Input::F32,
         Input::F32Swept(ONE),
