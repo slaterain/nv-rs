@@ -485,6 +485,14 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
             real(e, mover, 0x20, 0x009d_db70);
         }
     }
+    // The dead body's alarm (+0xcc), picked last so the other picks keep their streams: now and
+    // then the frame time's own bits, so the alarm less the step is exactly 0.0 (the edge of
+    // `00886360`'s "no longer positive") for many seeds, not only when both are 0.
+    let frame_time = e.mem.u32(FRAME_TIME);
+    e.mem.set_u32(
+        actor + 0xcc,
+        r.pick(&[frame_time, 0, 0xbf80_0000, 0x4120_0000, 0x7fc0_0000]),
+    );
     World {
         actor,
         process,
@@ -1068,6 +1076,7 @@ fn actor_frame_bodies_reach_their_branches() {
     ];
     let mut taken = [0u32; 21];
     let mut timer_ran = 0;
+    let mut alarm_at_zero = 0;
     for seed in 1..=512 {
         for (row, t) in rows.iter().zip(taken.iter_mut()) {
             let mut e = Engine::new_untyped_for_test();
@@ -1079,12 +1088,21 @@ fn actor_frame_bodies_reach_their_branches() {
                 w.actor
             };
             let before = e.mem.u32(w.actor + 0x154);
+            // The dead path's step is the frame time unless VATS plays the actor's part.
+            let vats = e.mem.u32(VATS_MODE) == 4 && e.mem.u32(VATS_TARGET) == w.actor;
+            let alarm = f32::from_bits(e.mem.u32(w.actor + 0xcc));
+            let at_zero = !vats && alarm - f32::from_bits(e.mem.u32(FRAME_TIME)) == 0.0;
             let mut words = vec![this];
             words.extend_from_slice(row.2);
             e.call(row.1, &words);
             *t += u32::from(count(&e, row.3) > 0);
             if row.1 == 0x0088_6360 && e.mem.u32(w.actor + 0x154) != before {
                 timer_ran += 1;
+            }
+            // The alarm less the step exactly 0.0 counts as run out: it starts again from the
+            // float at `01017718` (10.0; the step is never 10.0, so the alarm was not 10.0).
+            if row.1 == 0x0088_6360 && at_zero && e.mem.u32(w.actor + 0xcc) == 0x4120_0000 {
+                alarm_at_zero += 1;
             }
         }
     }
@@ -1094,6 +1112,10 @@ fn actor_frame_bodies_reach_their_branches() {
     assert!(
         timer_ran > 0,
         "00886360: no seed runs the action timer down"
+    );
+    assert!(
+        alarm_at_zero > 0,
+        "00886360: no seed's dead body alarm runs out at exactly 0.0"
     );
 }
 
