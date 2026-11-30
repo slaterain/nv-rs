@@ -1546,7 +1546,7 @@ pub fn fn_009dc7f0(e: &mut Engine, this: Ptr<ActorMover>) {
         return;
     }
     let handler = e.get(this, ActorMover::pCurrentPathHandler).addr();
-    if handler == 0 || actor_mover_is_pathing_complete(e, this) {
+    if handler == 0 || e.call(0x009d_cd40, &args![this]).bool() {
         let flags_object = e.global::<u32>(GLOBAL_FLAGS_OBJECT);
         if !e.call(GLOBAL_FLAGS_TEST, &args![flags_object]).bool() {
             e.call(ACTOR_STOP_MOVEMENT, &args![actor, false]);

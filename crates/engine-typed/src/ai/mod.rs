@@ -410,3 +410,94 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0093_76e0, movement::modifier_value(Ptr, u8, Ptr) -> f64),
     ]
 }
+
+#[cfg(test)]
+mod tests {
+    /// The family's source, file by file.
+    const SOURCES: &[(&str, &str)] = &[
+        ("mod.rs", include_str!("mod.rs")),
+        ("actor_frame.rs", include_str!("actor_frame.rs")),
+        ("actor_package.rs", include_str!("actor_package.rs")),
+        ("base_process.rs", include_str!("base_process.rs")),
+        ("low_process.rs", include_str!("low_process.rs")),
+        (
+            "middle_low_process.rs",
+            include_str!("middle_low_process.rs"),
+        ),
+        ("movement.rs", include_str!("movement.rs")),
+        ("process_lists.rs", include_str!("process_lists.rs")),
+    ];
+
+    /// The wrapped addresses the family names only as callees it calls by address (`e.call`), so
+    /// the wrap runs: `ExtraDataList`'s action flag setter, the NPC's default worn items, the
+    /// actor's name.
+    const CALLED_BY_ADDRESS: &[u32] = &[0x005a_c750, 0x0060_6540, 0x0055_d520];
+
+    /// Every exe address written in `source` (`0x` and eight hex digits, with or without the `_`).
+    fn addresses(source: &str) -> Vec<u32> {
+        let bytes = source.as_bytes();
+        let mut found = Vec::new();
+        let mut i = 0;
+        while i + 2 < bytes.len() {
+            if bytes[i] == b'0' && bytes[i + 1] == b'x' {
+                let digits: String = source[i + 2..]
+                    .chars()
+                    .take_while(|c| c.is_ascii_hexdigit() || *c == '_')
+                    .filter(char::is_ascii_hexdigit)
+                    .collect();
+                if digits.len() == 8 {
+                    if let Ok(addr) = u32::from_str_radix(&digits, 16) {
+                        found.push(addr);
+                    }
+                }
+                i += 2;
+            } else {
+                i += 1;
+            }
+        }
+        found
+    }
+
+    /// A slot body this family answers in place skips whatever an extender wraps it with or a game
+    /// patch hooks there (JIP LN's muzzle flash hook on `008d9300` cleared a `FireWeaponEx` flash
+    /// only through the call): no address an extender wraps may appear in the family's code except
+    /// the callees it calls by address.
+    #[test]
+    fn no_wrapped_address_is_answered_in_place() {
+        let wrapped: Vec<u32> = engine_core::extend::WRAPS
+            .iter()
+            .chain(engine_core::extend::PATCH_WRAPS.iter().copied().flatten())
+            .map(|w| w.addr)
+            .collect();
+        let mut named = Vec::new();
+        for (file, source) in SOURCES {
+            for addr in addresses(source) {
+                if wrapped.contains(&addr) && !CALLED_BY_ADDRESS.contains(&addr) {
+                    named.push((*file, addr));
+                }
+            }
+        }
+        assert!(
+            named.is_empty(),
+            "the AI family names wrapped addresses (file, address): {named:x?}; a slot body or \
+             callee done in place skips the wrap: call it through the slot or by address"
+        );
+    }
+
+    /// Every module of the family is scanned.
+    #[test]
+    fn every_module_is_scanned() {
+        for line in include_str!("mod.rs").lines() {
+            if let Some(name) = line
+                .strip_prefix("pub mod ")
+                .and_then(|r| r.strip_suffix(';'))
+            {
+                let file = format!("{name}.rs");
+                assert!(
+                    SOURCES.iter().any(|(f, _)| *f == file),
+                    "{file} is not in SOURCES"
+                );
+            }
+        }
+    }
+}

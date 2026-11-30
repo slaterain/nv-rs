@@ -404,7 +404,8 @@ pub fn modifier_list_get_modifier_item(
 pub fn modifier_list_get_modifier(e: &mut Engine, this: Ptr<ModifierList>, kind: u8) -> f64 {
     e.with_stack(4, |e, found| {
         e.mem.set_u8(found.addr(), 0);
-        modifier_list_get_modifier_item(e, this, kind, found)
+        e.call(0x0093_76e0, &args![this, u32::from(kind), found])
+            .f64()
     })
 }
 

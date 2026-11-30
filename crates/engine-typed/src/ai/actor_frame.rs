@@ -78,6 +78,7 @@ const BYTE_145: u32 = 0x0087_d770;
 const KNOCKED: u32 = 0x0088_4560;
 const BASE_IMMOBILE: u32 = 0x0087_d750;
 const ANSWERS_FALSE: u32 = 0x0047_c850;
+const ANSWERS_ZERO: u32 = 0x00ac_bb70;
 const LOCATION_ON_REFERENCE: u32 = 0x008a_e4c0;
 const PROCESS_ANIMATION: u32 = 0x0060_2150;
 const PROCESS_KNOCK_STATE: u32 = 0x008d_8540;
@@ -1065,12 +1066,13 @@ fn animation_body(e: &mut Engine, actor: u32, time: f32) {
     e.call(0x0089_5110, &args![actor, 1.0f32, speed]);
 }
 
-/// The process's flash (its slot 0x6b8): in place when it holds `HighProcess`' `008d9300` (the word
-/// at +0x3d4) or `MiddleHighProcess`' `00acbb70` (0), through the slot otherwise.
+/// The process's flash (its slot 0x6b8): in place (0) when it holds `MiddleHighProcess`' `00acbb70`,
+/// through the slot otherwise. `HighProcess`' `008d9300` (the word at +0x3d4) is called through the
+/// slot: JIP LN wraps it (its muzzle flash hook clears the flash and the projectile node a
+/// `FireWeaponEx` flash left), and the wrap runs only through the call.
 fn flash_of(e: &mut Engine, process: u32) -> u32 {
     match slot_target(e, process, 0x6b8) {
-        0x008d_9300 => e.mem.u32(process.wrapping_add(0x3d4)),
-        0x00ac_bb70 => 0,
+        ANSWERS_ZERO => 0,
         _ => e.vcall(process, 0x6b8, &[]).u32(),
     }
 }
