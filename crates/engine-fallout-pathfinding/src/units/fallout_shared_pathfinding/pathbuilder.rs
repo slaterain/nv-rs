@@ -1324,12 +1324,12 @@ fn add_resolved_location(
         return 2;
     }
     if call_bool(e, LOCATION_HAS_NAVMESH_INFO, &[location]) {
-        fn_006cf1b0(e, out, location);
+        e.call(0x006cf1b0, &args![out, location]);
         return 1;
     }
     match e.call(FIND_EDGES, &[location, 10, edges]).i32() {
         1 => {
-            fn_006cf1b0(e, out, location);
+            e.call(0x006cf1b0, &args![out, location]);
             1
         }
         2 => {
@@ -1376,7 +1376,7 @@ pub fn fn_006caa40(
             if let Some(location) = local {
                 e.call(LOCATION_CONSTRUCT, &[location]);
                 if fn_006cde50(e, this, previous, node, location) {
-                    fn_006cf1b0(e, out, location);
+                    e.call(0x006cf1b0, &args![out, location]);
                     e.call(LOCATION_DESTRUCT, &[location]);
                     return 1;
                 }
@@ -1438,7 +1438,7 @@ pub fn fn_006cac90(
                 if fn_006ce2d0(e, this, node, next, location) {
                     let node_loc = node_location(e, node);
                     e.call(LOCATION_ASSIGN, &[node_loc, location]);
-                    fn_006cf1b0(e, out, location);
+                    e.call(0x006cf1b0, &args![out, location]);
                     e.call(LOCATION_DESTRUCT, &[location]);
                     return 1;
                 }
@@ -1453,12 +1453,12 @@ pub fn fn_006cac90(
             return 2;
         }
         if call_bool(e, LOCATION_HAS_NAVMESH_INFO, &[location]) {
-            fn_006cf1b0(e, out, location);
+            e.call(0x006cf1b0, &args![out, location]);
             return 1;
         }
         match e.call(FIND_EDGES, &[location, 10, edges]).i32() {
             1 => {
-                fn_006cf1b0(e, out, location);
+                e.call(0x006cf1b0, &args![out, location]);
                 1
             }
             2 => {
@@ -1486,7 +1486,7 @@ pub fn fn_006cac90(
                             LOCATION_CONSTRUCT_FROM_MESH_POINT,
                             &[local, edge + 0xc, info, triangle],
                         );
-                        fn_006cf1b0(e, out, local);
+                        e.call(0x006cf1b0, &args![out, local]);
                         e.call(LOCATION_DESTRUCT, &[local]);
                         return 1;
                     }
@@ -1525,7 +1525,7 @@ pub fn path_builder_build_path_to_valid_nav_mesh_triangle(
             match e.call(FIND_EDGES, &[location, 10, edges]).i32() {
                 0 => 2,
                 1 => {
-                    fn_006cf1b0(e, out, location);
+                    e.call(0x006cf1b0, &args![out, location]);
                     1
                 }
                 2 => {
@@ -1584,8 +1584,8 @@ pub fn path_builder_build_path_to_valid_nav_mesh_triangle(
                 fn_006cdb40(e, this, argument.addr(), closest, flag)
             });
             let result = if found {
-                fn_006cf1b0(e, out, location);
-                fn_006cf1b0(e, out, closest);
+                e.call(0x006cf1b0, &args![out, location]);
+                e.call(0x006cf1b0, &args![out, closest]);
                 1
             } else {
                 2
@@ -1621,7 +1621,7 @@ pub fn fn_006cb410(e: &mut Engine, this: u32) {
 /// Constructs the `BSSimpleArray<PathingLocation>` at +8 (`fn_006cf180`;
 /// the Xbox PDB's `RayCastPath::Nodes`); returns `this`.
 pub fn fn_006cb480(e: &mut Engine, this: u32) -> u32 {
-    fn_006cf180(e, this + 8);
+    e.call(0x006cf180, &args![this + 8]);
     this
 }
 
@@ -1760,7 +1760,7 @@ pub fn fn_006cb6a0(
                             LOCATION_CONSTRUCT_FROM_MESH_POINT,
                             &[local, f.at(-0x4c), info, triangle],
                         );
-                        fn_006cf1b0(e, out, local);
+                        e.call(0x006cf1b0, &args![out, local]);
                         e.call(LOCATION_DESTRUCT, &[local]);
                         e.call(NAV_HOLDER_RELEASE, &[holder]);
                         return true;
@@ -1895,7 +1895,7 @@ pub fn fn_006cb950(e: &mut Engine, this: Ptr<PathBuilder>, first: u32, last: u32
             end_locations: f.at(-0x2c),
         };
         e.call(EDGE_ARRAY_CONSTRUCT, &[arrays.start_edges]);
-        fn_006cf180(e, arrays.start_locations);
+        e.call(0x006cf180, &args![arrays.start_locations]);
         let start_result = fn_006caa40(
             e,
             this,
@@ -1904,7 +1904,7 @@ pub fn fn_006cb950(e: &mut Engine, this: Ptr<PathBuilder>, first: u32, last: u32
             arrays.start_edges,
         );
         e.call(EDGE_ARRAY_CONSTRUCT, &[arrays.end_edges]);
-        fn_006cf180(e, arrays.end_locations);
+        e.call(0x006cf180, &args![arrays.end_locations]);
         let end_result = fn_006cac90(e, this, last as i32, arrays.end_locations, arrays.end_edges);
         if start_result == 0 || end_result == 0 {
             arrays.destroy(e);
@@ -1933,7 +1933,7 @@ pub fn fn_006cb950(e: &mut Engine, this: Ptr<PathBuilder>, first: u32, last: u32
         }
         if straight {
             let path = f.at(-0x94);
-            fn_006cf180(e, path);
+            e.call(0x006cf180, &args![path]);
             let node = virtual_node(e, sol, last);
             let goal = node_location(e, node);
             let node = virtual_node(e, sol, first);
@@ -1978,7 +1978,7 @@ pub fn fn_006cb950(e: &mut Engine, this: Ptr<PathBuilder>, first: u32, last: u32
                 LOCATION_CONSTRUCT_FROM_MESH_POINT,
                 &[local, edge + 0xc, info, triangle],
             );
-            fn_006cf1b0(e, arrays.end_locations, local);
+            e.call(0x006cf1b0, &args![arrays.end_locations, local]);
             e.call(LOCATION_DESTRUCT, &[local]);
         }
         let mut index = 0u32;
@@ -2024,7 +2024,7 @@ pub fn fn_006cb950(e: &mut Engine, this: Ptr<PathBuilder>, first: u32, last: u32
                             return false;
                         }
                         let path = f.at(-0xdc);
-                        fn_006cf180(e, path);
+                        e.call(0x006cf180, &args![path]);
                         let node = virtual_node(e, sol, last);
                         let goal = node_location(e, node);
                         let node = virtual_node(e, sol, first);
@@ -3669,7 +3669,7 @@ pub fn fn_006cf1b0(e: &mut Engine, this: u32, location: u32) -> u32 {
 /// (`fn_006d0310` with 0, 0); returns `this`.
 pub fn fn_006cf200(e: &mut Engine, this: u32) -> u32 {
     e.mem.set_u32(this, EDGE_ARRAY_VTABLE);
-    fn_006d0310(e, this, 0, 0);
+    e.call(0x006d0310, &args![this, 0, 0]);
     this
 }
 
@@ -3977,7 +3977,7 @@ pub fn bs_simple_array_nav_mesh_edge_location_scalar_deleting_destructor(
     this: u32,
     flags: u32,
 ) -> u32 {
-    fn_006cf230(e, this);
+    e.call(0x006cf230, &args![this]);
     free_when_flagged(e, this, flags)
 }
 
@@ -4003,7 +4003,7 @@ pub fn bs_scrap_array_tes_object_refr_p_scalar_deleting_destructor(
     this: u32,
     flags: u32,
 ) -> u32 {
-    fn_006cf440(e, this);
+    e.call(0x006cf440, &args![this]);
     free_when_flagged(e, this, flags)
 }
 
@@ -4042,7 +4042,7 @@ pub fn bs_scrap_array_path_builder_virtual_node_segment_scalar_deleting_destruct
     this: u32,
     flags: u32,
 ) -> u32 {
-    fn_006cf840(e, this);
+    e.call(0x006cf840, &args![this]);
     free_when_flagged(e, this, flags)
 }
 
@@ -4068,7 +4068,7 @@ pub fn bs_scrap_array_fast_nav_mesh_tri_handle_scalar_deleting_destructor(
     this: u32,
     flags: u32,
 ) -> u32 {
-    fn_006cfac0(e, this);
+    e.call(0x006cfac0, &args![this]);
     free_when_flagged(e, this, flags)
 }
 
@@ -4077,7 +4077,7 @@ pub fn bs_scrap_array_fast_nav_mesh_tri_handle_scalar_deleting_destructor(
 /// `fn_006cfbc0`, then frees `this` when bit 0 of `flags` is set. Returns
 /// `this`.
 pub fn bs_scrap_array_int_scalar_deleting_destructor(e: &mut Engine, this: u32, flags: u32) -> u32 {
-    fn_006cfbc0(e, this);
+    e.call(0x006cfbc0, &args![this]);
     free_when_flagged(e, this, flags)
 }
 
@@ -6634,9 +6634,10 @@ mod tests {
 
     #[test]
     fn edge_array_scalar_deleting_destructor() {
+        // The destructor `006cf230` is now called by address, so it is the call the log shows.
         check_scalar_deleting(
             bs_simple_array_nav_mesh_edge_location_scalar_deleting_destructor,
-            ARRAY_CLEAR_008454F0,
+            EDGE_ARRAY_DESTRUCT,
         );
     }
 
@@ -6650,9 +6651,10 @@ mod tests {
 
     #[test]
     fn reference_scrap_array_scalar_deleting_destructor() {
+        // The destructor `006cf440` is now called by address, so it is the call the log shows.
         check_scalar_deleting(
             bs_scrap_array_tes_object_refr_p_scalar_deleting_destructor,
-            REFERENCE_ARRAY_BASE_DESTRUCT,
+            DOOR_SCRAP_ARRAY_DESTRUCT,
         );
     }
 
@@ -6674,9 +6676,10 @@ mod tests {
 
     #[test]
     fn segment_scrap_array_scalar_deleting_destructor() {
+        // The destructor `006cf840` is now called by address, so it is the call the log shows.
         check_scalar_deleting(
             bs_scrap_array_path_builder_virtual_node_segment_scalar_deleting_destructor,
-            SEGMENT_ARRAY_BASE_DESTRUCT,
+            SEGMENT_SCRAP_ARRAY_DESTRUCT,
         );
     }
 
@@ -6690,17 +6693,19 @@ mod tests {
 
     #[test]
     fn triangle_handle_scrap_array_scalar_deleting_destructor() {
+        // The destructor `006cfac0` is now called by address, so it is the call the log shows.
         check_scalar_deleting(
             bs_scrap_array_fast_nav_mesh_tri_handle_scalar_deleting_destructor,
-            TRIANGLE_HANDLE_ARRAY_BASE_DESTRUCT,
+            INFO_HANDLE_ARRAY_DESTRUCT,
         );
     }
 
     #[test]
     fn integer_scrap_array_scalar_deleting_destructor() {
+        // The destructor `006cfbc0` is now called by address, so it is the call the log shows.
         check_scalar_deleting(
             bs_scrap_array_int_scalar_deleting_destructor,
-            INTEGER_ARRAY_BASE_DESTRUCT,
+            PORTAL_ARRAY_DESTRUCT,
         );
     }
 
