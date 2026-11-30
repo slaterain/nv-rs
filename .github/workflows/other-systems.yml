@@ -76,8 +76,17 @@ jobs:
       # suites (tests/typed_*.rs and the others: the typed families' Diff tests against the
       # translation, about 6,500 s of the 7,900 s the whole workspace took on this runner,
       # typed_shader alone 2,450 s); its library tests run.
+      # Two compilers here, not the job's four: the engine crates' test builds (each crate with its
+      # thousands of tests) take up to 7.5 GB a compiler, and four at once took this runner to 15.5
+      # of its 16 GB with its 3 GB of swap full (sampled 2026-11-30, run 46452194230); a little more
+      # and the runner was starved and lost (runs 46422947756, 46440748483) or the build was killed
+      # (exit 143, run 46315692899). With two the peak was 11.8 GB, no swap, and the build took no
+      # longer (7 min 23 s against 7 min 44 s, run 46457089181). The play build above peaks at 6.8 GB
+      # with four.
       - name: Test the workspace
         if: ${{ !cancelled() }}
+        env:
+          CARGO_BUILD_JOBS: 2
         run: |
           failed=0
           cargo test --locked --no-fail-fast --workspace --exclude engine || failed=1
