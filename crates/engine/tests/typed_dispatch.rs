@@ -3835,6 +3835,8 @@ fn scene_property_update_particle_controller() {
     Diff::new(entry!(0x00a5_d7c0, passes::property_update(Ptr<_>, u32)))
         .common(0x00a5_d7c0)
         .family(&particles::PARTICLES)
+        // The update controller's `DontDoUpdate` (the animation family's; `typed_animation` runs it).
+        .goes_by_address(&[0x00a3_6250])
         .inputs(&[
             Input::Of(&[0x08, 0, 0x0c, 0x0a]),
             Input::Of(&[ONE, 0, HALF, TWO]),
