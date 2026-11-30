@@ -2217,23 +2217,24 @@ fn game_update_manager_colors() {
 }
 
 /// The table's calls: each kind (2 changes nothing in the add; the set's kind 2 reads address 0, a
-/// case left out), indices, a pair and a factor.
+/// case left out), indices, a pair and a factor. The pair's first float and the factor are any
+/// float (denormals, low mantissa bits, NaNs), so the float sweep runs too.
 fn table_pass(diff: Diff) -> Diff {
     diff.steps()
         .inputs(&[
             Input::Of(&[0, 1, 2]),
             Input::Of(&[0, 1, 3]),
             Input::Of(&[0, 2, 13]),
-            Input::Of(&[0x3f00_0000, 0x4040_0000, 0xbe80_0000, 0x3eaa_aaab]),
-            Input::Of(&[0x3f40_0000, 0x3dcc_cccd, 0x4000_0000]),
+            Input::F32,
+            Input::F32,
         ])
         .setup(|e, case| {
             step_world(e);
             let m = manager(e, case.word(0));
             let pair = e.mem.alloc(8);
-            e.mem.set_u32(pair, case.word(3));
+            e.mem.set_u32(pair, case.f32(3).to_bits());
             e.mem.set_f32(pair + 4, -0.375);
-            vec![m, case.word(1), case.word(2), pair, case.word(4)]
+            vec![m, case.word(1), case.word(2), pair, case.f32(4).to_bits()]
         })
 }
 
@@ -2326,12 +2327,29 @@ fn game_update_clock_and_modifier_helpers() {
         .assert_same();
     Diff::new(entry!(0x0053_21d0, image_space::scale_color(u32, f32) -> u32))
         .steps()
-        .inputs(&[Input::Of(&[0x3f00_0000, 0xc040_0000, 0x3dcc_cccd])])
+        .inputs(&[Input::F32])
         .setup(|e, case| {
             step_world(e);
             let color = e.mem.alloc(0x10);
             for (k, v) in [0.3f32, -1.25, 5.0, 0.1].into_iter().enumerate() {
                 e.mem.set_f32(color + 4 * k as u32, v);
+            }
+            vec![color, case.f32(0).to_bits()]
+        })
+        .run()
+        .assert_same();
+    // A product below the float's normal range at main's precision: rounded to 24 bits, then to
+    // the denormal grid (0x3f800001 times 0x00400002 stores 0x00400002; rounded once, 0x00400003).
+    Diff::new(entry!(0x0053_21d0, image_space::scale_color(u32, f32) -> u32))
+        .steps()
+        .control_words(&[0x007f])
+        .inputs(&[Input::Of(&[0x0040_0002, 0x0000_0003, 0x8040_0002])])
+        .setup(|e, case| {
+            step_world(e);
+            let color = e.mem.alloc(0x10);
+            let floats = [0x3f80_0001u32, 0x3f80_0003, 0x3fc0_0001, 0x3f00_0000];
+            for (k, v) in floats.into_iter().enumerate() {
+                e.mem.set_u32(color + 4 * k as u32, v);
             }
             vec![color, case.word(0)]
         })
@@ -2522,7 +2540,8 @@ fn game_update_modifier_values() {
 
 /// The player's scene: the position request (bit 0), a menu (bit 1) without the Pipboy opening
 /// (bit 2), the fly camera (bit 3), the player's 3D (bit 4), time frozen (bit 5); its cell (none,
-/// interior, exterior holding the position, exterior not holding it, at the rounding's edge); the
+/// interior, exterior holding the position, exterior not holding it, at the rounding's edge, an x
+/// that is a signalling NaN); the
 /// cell found at the position (none, in state 3, loaded, neither) and `TES`'s cell tests; the VATS
 /// multiplier.
 fn player_scene(e: &mut Engine, knobs: u32, place: u32, found: u32, vats: u32) -> u32 {
@@ -2542,6 +2561,8 @@ fn player_scene(e: &mut Engine, knobs: u32, place: u32, found: u32, vats: u32) -
     let (x, y) = match place {
         3 => (13000.0f32, -10000.0f32),
         4 => (12287.6, -8192.4),
+        // An x that is a signalling NaN: the exe copies it through the x87 before 00461bc0.
+        5 => (f32::from_bits(0x7f80_0001), -10000.0),
         _ => (9000.0, -10000.0),
     };
     e.mem.set_f32(player + 0x30, x);
@@ -2581,7 +2602,7 @@ fn game_update_player() {
         .ignore_calls(&[0x0055_0200])
         .inputs(&[
             Input::Of(&[0x10, 0x11, 0x02, 0x06, 0x18, 0x08, 0x00, 0x16, 0x30, 0x38]),
-            Input::Of(&[0, 1, 2, 3, 4]),
+            Input::Of(&[0, 1, 2, 3, 4, 5]),
             Input::Of(&[0, 1, 2, 3]),
             Input::Of(&[0x3f80_0000, 0x3eaa_aaab]),
         ])

@@ -4,9 +4,10 @@
 //! image-space manager's per-frame steps and the setters and adders the values go through. See the
 //! family's documentation ([`super`]) for the rules.
 //!
-//! **Floats.** Each value the exe computes with one x87 operation and stores as a float is the
-//! float operation itself: the exact product, sum, difference or quotient of two floats rounded
-//! once to a float is what both thread precisions store. Where the exe keeps an intermediate on the
+//! **Floats.** A sum or difference of two floats the exe stores at once is the float operation
+//! itself (rounded once at both thread precisions). A product or quotient goes through the x87's
+//! own rounding (`x87_mul_store32`, `x87_div`): on main (24-bit precision) one below the float's
+//! normal range is rounded twice, as the exe does. Where the exe keeps an intermediate on the
 //! x87 stack (a product added before it is stored, a difference divided, an elapsed time compared)
 //! the step runs over [`Real`] at the running thread's precision. A float the exe only copies
 //! (`FLD`/`FSTP`) is quieted as the x87 does.
@@ -16,7 +17,7 @@ use crate::native::{float_precision, Real};
 use crate::{animation, crt, dispatch, extra_data};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
-use engine_core::x87::x87_quiet_bits;
+use engine_core::x87::{x87_div, x87_load32, x87_m32, x87_mul_store32, x87_quiet_bits, x87_store32};
 use engine_core::{args, typed_call, Engine};
 
 /// The image-space manager (`004e3270` answers the word at `011f91ac`).
@@ -130,10 +131,10 @@ fn float(e: &Engine, at: u32) -> f32 {
     f32::from_bits(e.mem.u32(at))
 }
 
-/// One x87 operation on two floats, stored as a float (see the module's note on floats).
+/// `FLD dword a; FMUL dword b; FSTP dword` (see the module's note on floats).
 #[inline]
 fn mul(a: u32, b: u32) -> u32 {
-    (f32::from_bits(a) * f32::from_bits(b)).to_bits()
+    x87_mul_store32(a, b)
 }
 
 #[inline]
@@ -146,9 +147,10 @@ fn sub(a: u32, b: u32) -> u32 {
     (f32::from_bits(a) - f32::from_bits(b)).to_bits()
 }
 
+/// `FLD dword a; FDIV dword b; FSTP dword`, at the running thread's precision.
 #[inline]
 fn div(a: u32, b: u32) -> u32 {
-    (f32::from_bits(a) / f32::from_bits(b)).to_bits()
+    x87_store32(x87_div(x87_load32(a), x87_m32(b)))
 }
 
 /// `a * b + c` kept on the x87 stack, stored as a float.
