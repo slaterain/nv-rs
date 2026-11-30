@@ -4558,7 +4558,7 @@ pub fn fn_00561150(e: &mut Engine, this: Ptr, quaternion: Ptr) {
     e.with_stack(0x18, |e, scratch| {
         e.call(QUATERNION_CONSTRUCT, &args![scratch]);
         e.call(NI_QUATERNION_TO_HAVOK, &args![scratch, quaternion]);
-        fn_005611c0(e, scratch);
+        e.call(0x0056_11c0, &args![scratch]);
         e.vcall(this.addr(), 0xe0, &args![scratch]);
     });
 }
@@ -4566,7 +4566,7 @@ pub fn fn_00561150(e: &mut Engine, this: Ptr, quaternion: Ptr) {
 // Translated from 005611c0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Normalizes the `hkQuaternion` at `this` (`fn_005611e0`).
 pub fn fn_005611c0(e: &mut Engine, this: Ptr) {
-    fn_005611e0(e, this);
+    e.call(0x0056_11e0, &args![this]);
 }
 
 // Translated from 005611e0 (decompiled, FalloutNV.exe 1.4.0.525)

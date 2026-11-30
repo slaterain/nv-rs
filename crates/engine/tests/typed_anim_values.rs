@@ -329,7 +329,7 @@ fn world(e: &mut Engine) {
     words(e, BOOL_TABLE, &[0, BOOL_STAND_IN, 0, 0, 0, BOOL_STEP]);
     words(e, 0x011f_3c18, &[0, VT_FN + 0x400, 0x00a2_7d60, 0, 0, 0]);
     // The path searches' tolerance; a position interpolation the family does not know (key type 4).
-    e.mem.set_u64(0x0103_2980, 0.0001f64.to_bits());
+    e.mem.set_u64(0x0103_2980, f64::from(0.0001f32).to_bits());
     e.mem.set_u32(0x011f_3cb8, VT_FN + 0x400);
     // The allocator's table allocation (a fresh block, logged) and free (logged), `_CIfmod` (the
     // dividend and divisor as doubles, the remainder in ST0) and `CalcRefFrame` (logs, writes a
@@ -1871,7 +1871,7 @@ fn values_path_segment() {
 #[test]
 fn values_path_update() {
     // The time (1.0: the interpolator's last time); the kept position invalid; the flags (follow,
-    // constant speed); the percentage data (none, no keys, keys); the path data.
+    // constant speed); the percentage data (none, no keys, keys); the path data (keys, none, no keys).
     on_both(|word| {
         Diff::new(entry!(
             0x00a3_f120,
@@ -1886,7 +1886,7 @@ fn values_path_update() {
                 Input::Of(&[0, 1]),
                 Input::Of(&[0, 0x20, 0x10, 0x30]),
                 Input::Of(&[2, 0, 1]),
-                Input::Of(&[1, 0]),
+                Input::Of(&[1, 0, 2]),
             ],
             &SWEPT6,
         ]))
@@ -1895,8 +1895,14 @@ fn values_path_update() {
             world(e);
             let o = path_object(e, c, 2, [4, c.word(2), 0, 0], 5);
             e.mem.set_u32(o + 8, ONE);
-            if c.word(4) == 0 {
-                e.mem.set_u32(o + 0x18, 0);
+            match c.word(4) {
+                0 => e.mem.set_u32(o + 0x18, 0),
+                // Path data with no keys.
+                2 => {
+                    let data = e.mem.u32(o + 0x18);
+                    e.mem.set_u32(data + 0xc, 0);
+                }
+                _ => {}
             }
             let percentage = match c.word(3) {
                 0 => 0,

@@ -54,7 +54,9 @@ pub fn height_at(e: &mut Engine, this: Ptr, x: i32, z: i32) -> f32 {
 
 // Typed from 00cb0020
 /// The height field's triangle split (no engine-map name; `thiscall(this, &flip)`, `this` not read):
-/// the split is never flipped, so the byte at `flip` is cleared; answers `flip`.
+/// the split is never flipped, so the byte at `flip` is cleared; answers `flip`. It is the exe's
+/// shared "clear a byte" body: the linker folded 27 vtable words onto it (the height field's +0x38 at
+/// `010c8574` among them), so every one of those slots runs this.
 pub fn triangle_flip(e: &mut Engine, _this: Ptr, flip: Ptr) -> Ptr {
     e.mem.set_u8(flip.addr(), 0);
     flip
@@ -149,19 +151,15 @@ fn height(e: &mut Engine, field: u32, x: i32, z: u32) -> f32 {
     }
 }
 
-/// Whether the height field's cells are split the other way: [`triangle_flip`] directly when its
-/// slot holds it (a byte the exe does not clear first; the local starts at zero).
+/// Whether the height field's cells are split the other way: 0 in place when its slot holds
+/// [`triangle_flip`] (which only clears the byte), else the slot's answer in a byte local (one the
+/// exe does not clear first; the local starts at zero).
 fn flipped(e: &mut Engine, field: u32) -> u32 {
+    if slot_target(e, field, SLOT_FLIP) == 0x00cb_0020 {
+        return 0;
+    }
     e.with_stack(1, |e, local| {
-        if slot_target(e, field, SLOT_FLIP) == 0x00cb_0020 {
-            typed_call!(
-                FAMILY,
-                0x00cb_0020,
-                triangle_flip(e, Ptr::new(field), local)
-            );
-        } else {
-            e.vcall(field, SLOT_FLIP, &args![local]);
-        }
+        e.vcall(field, SLOT_FLIP, &args![local]);
         u32::from(e.mem.u8(local.addr()) != 0)
     })
 }
@@ -193,11 +191,21 @@ pub fn child_shape(e: &mut Engine, this: Ptr, key: u32, buffer: Ptr) -> Ptr {
         e.mem.set_u8(target.wrapping_add(0x17), 0);
     }
     let lane_four = e.mem.f32(VERTEX_LANE_FOUR);
+    // `getHeightAtImpl` writes no memory: a slot that holds it still holds it at the next corner.
+    let known_height = slot_target(e, field, SLOT_HEIGHT) == 0x00ca_fec0;
     let mut corners = [[0f32; 4]; 4];
     for (i, corner) in (0u32..).zip(corners.iter_mut()) {
         let z = (i & 1).wrapping_add(z0);
         let x = ((i >> 1) as i32).wrapping_add(x0 as i32);
-        let height = height(e, field, x, z);
+        let height = if known_height {
+            typed_call!(
+                FAMILY,
+                0x00ca_fec0,
+                height_at(e, Ptr::new(field), x, z as i32)
+            )
+        } else {
+            height(e, field, x, z)
+        };
         let scale = load(e, field.wrapping_add(0x20));
         let unscaled = [x as f32, height, z as i32 as f32, lane_four];
         *corner = core::array::from_fn(|lane| scale[lane] * unscaled[lane]);

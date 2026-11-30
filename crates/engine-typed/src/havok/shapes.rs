@@ -10,7 +10,9 @@
 use engine_core::ptr::Ptr;
 use engine_core::sse::{addps, subps};
 use engine_core::x87::x87_quiet_bits;
-use engine_core::Engine;
+use engine_core::{typed_call, Engine};
+
+use super::FAMILY;
 
 /// The triangle's vertex index table (`011b3b4c`) and extrusion factor table (`011b3b20`), one word
 /// per vertex id.
@@ -185,3 +187,99 @@ pub fn convex_vertices(e: &mut Engine, this: Ptr, ids: Ptr, count: i32, out: Ptr
         e.mem.set_u32(to.wrapping_add(0xc), id | 0x3f00_0000);
     }
 }
+
+/// The packed triangle strips shape's container sub-object sits at +0x10 of the shape; from the
+/// container: the data (`spTriStripsData`, +0x74), the scale (`vScale`, +0x80), the radius
+/// (`fRadius`, +0x90) and `m_disableWelding` (+4). The data: `uiKeyCount` +8, the triangles
+/// (`paTriData`, 8 bytes each: three vertex indices) +0x14 and the vertices (`paVertData`, 12 bytes
+/// each) +0x18.
+const STRIPS_DATA: u32 = 0x74;
+const STRIPS_SCALE: u32 = 0x80;
+const STRIPS_RADIUS: u32 = 0x90;
+/// `hkNormalTriangleShape`'s virtual table (`010c74ec`).
+const TRIANGLE_SHAPE_VTABLE: u32 = 0x010c_74ec;
+
+// Typed from 00ca3b10
+/// `hkPackedNiTriStripsShape::isWeldingEnabled` (Xbox PDB; `thiscall` on the container sub-object,
+/// a body the linker shares with twelve other slots): true when the byte at +4 is 0.
+pub fn welding_enabled(e: &mut Engine, this: Ptr) -> bool {
+    e.mem.u8(this.addr().wrapping_add(4)) == 0
+}
+
+// Typed from 00ca39a0
+/// The triangle shape's constructor (`hkNormalTriangleShape`; `thiscall(this, radius)`): the radius
+/// (+0x10, through the x87), the reference count 1 (+6), no user data (+8), shape type 3 (+0xC),
+/// welding info 0 (+0x14), welding type 6 (+0x16), not extruded (+0x17), the extrusion zeroed
+/// (+0x50) and the virtual table. Answers `this`.
+pub fn triangle_construct(e: &mut Engine, this: Ptr, radius: f32) -> Ptr {
+    let me = this.addr();
+    e.mem
+        .set_u32(me.wrapping_add(0x10), x87_quiet_bits(radius.to_bits()));
+    e.mem.set_u16(me.wrapping_add(6), 1);
+    e.mem.set_u32(me.wrapping_add(8), 0);
+    e.mem.set_u32(me.wrapping_add(0xc), 3);
+    e.mem.set_u16(me.wrapping_add(0x14), 0);
+    e.mem.set_u8(me.wrapping_add(0x16), 6);
+    for lane in [0u32, 4, 8, 12] {
+        e.mem.set_u32(me.wrapping_add(0x50 + lane), 0);
+    }
+    e.mem.set_u8(me.wrapping_add(0x17), 0);
+    e.mem.set_u32(me, TRIANGLE_SHAPE_VTABLE);
+    this
+}
+
+// Typed from 00ca3c40
+/// `hkPackedNiTriStripsShape::getChildShape` (Xbox PDB; `thiscall(container, key, buffer)`, the
+/// shape slot 0x14 of the narrow phase): 0 for a key whose triangle (its low 24 bits) is not below
+/// the data's key count; otherwise a triangle shape built in `buffer` ([`triangle_construct`],
+/// directly) with the triangle's three vertices (through the x87, fourth lanes zero), each scaled
+/// lane by lane when the scale's first lane is not exactly 1. Answers the buffer.
+pub fn strips_child_shape(e: &mut Engine, this: Ptr, key: u32, buffer: Ptr) -> Ptr {
+    let container = this.addr();
+    let data = e.mem.u32(container.wrapping_add(STRIPS_DATA));
+    let index = key & 0x00ff_ffff;
+    if index >= e.mem.u32(data.wrapping_add(8)) {
+        return Ptr::new(0);
+    }
+    let triangle = e
+        .mem
+        .u32(data.wrapping_add(0x14))
+        .wrapping_add(index.wrapping_mul(8));
+    let out = if buffer.is_null() {
+        0
+    } else {
+        // The radius goes through the x87 on its way to the stack.
+        let radius = x87_quiet_bits(e.mem.u32(container.wrapping_add(STRIPS_RADIUS)));
+        let radius = f32::from_bits(radius);
+        typed_call!(FAMILY, 0x00ca_39a0, triangle_construct(e, buffer, radius)).addr()
+    };
+    let vertices = e.mem.u32(data.wrapping_add(0x18));
+    for corner in 0..3u32 {
+        let vertex_index = u32::from(e.mem.u16(triangle.wrapping_add(2 * corner)));
+        let vertex = vertices.wrapping_add(vertex_index.wrapping_mul(12));
+        let at = out.wrapping_add(0x20 + 0x10 * corner);
+        for lane in [0u32, 4, 8] {
+            let bits = x87_quiet_bits(e.mem.u32(vertex.wrapping_add(lane)));
+            e.mem.set_u32(at.wrapping_add(lane), bits);
+        }
+        e.mem.set_u32(at.wrapping_add(12), 0);
+    }
+    let scale = load(e, container.wrapping_add(STRIPS_SCALE));
+    if scale[0] != 1.0 {
+        for corner in 0..3u32 {
+            let at = out.wrapping_add(0x20 + 0x10 * corner);
+            let vertex = load(e, at);
+            store(
+                e,
+                at,
+                core::array::from_fn(|lane| vertex[lane] * scale[lane]),
+            );
+        }
+    }
+    Ptr::new(out)
+}
+
+// Typed from 00d070a0
+/// An empty virtual method (`thiscall(this, word, word)`, `RET 8`; in the slots at `0109650c`,
+/// `0109651c`, `0109675c` and `0109676c`): does nothing.
+pub fn nothing(_e: &mut Engine, _this: Ptr, _first: u32, _second: u32) {}
