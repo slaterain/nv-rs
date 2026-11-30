@@ -160,8 +160,8 @@ const TYPED_NOW: &[u32] = &[0x0091_2340];
 const REACH_ONLY: &[u32] = &[0x0094_df60];
 
 thread_local! {
-    /// Set by the reach tests (each runs on a thread of its own): their worlds keep the doubles of
-    /// `REACH_ONLY`.
+    /// Set by the reach tests around their worlds' making: those worlds keep the doubles of
+    /// `REACH_ONLY` (a test that also runs Diffs makes theirs with it clear).
     static REACHING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
@@ -2734,6 +2734,7 @@ fn reaches(
         let mut e = Engine::new_untyped_for_test();
         REACHING.with(|r| r.set(true));
         let mut w = World::new(&mut e, seed);
+        REACHING.with(|r| r.set(false));
         let args = words(&mut w);
         let before = [
             w.process() + 0x40,
@@ -3559,6 +3560,7 @@ fn reaches_5_in(
         let mut e = Engine::new_untyped_for_test();
         REACHING.with(|r| r.set(true));
         let mut w = World::new(&mut e, seed);
+        REACHING.with(|r| r.set(false));
         w.seed_part_5(&mut e);
         more(&mut w, &mut e);
         let args = words(&mut w);
@@ -3947,6 +3949,7 @@ fn procedure_30_takes_the_target_radius_and_31_the_default() {
             let mut e = Engine::new_untyped_for_test();
             REACHING.with(|r| r.set(true));
             let mut w = World::new(&mut e, seed);
+            REACHING.with(|r| r.set(false));
             w.seed_part_5(&mut e);
             for kind in 0..6 {
                 let row = LISTS + 0x10 + 0x20 * kind;
@@ -4232,6 +4235,7 @@ fn reaches_6_in(
         let mut e = Engine::new_untyped_for_test();
         REACHING.with(|r| r.set(true));
         let mut w = World::new(&mut e, one);
+        REACHING.with(|r| r.set(false));
         w.seed_part_5(&mut e);
         w.seed_part_6(&mut e);
         seed(&mut w, &mut e);
