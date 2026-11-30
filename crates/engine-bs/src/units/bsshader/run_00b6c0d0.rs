@@ -671,7 +671,18 @@ const SHADER_MANAGER_00B54B10: u32 = 0x00b5_4b10;
 /// keeps `first` at `011f917c`, runs `00b54b10(second)` and `second`'s
 /// virtual slots +0x8C (with `first`) and +0xA8. Always ends in a jump to
 /// `second`'s slot +0xAC, whose result it passes on.
+///
+/// Port-added: the whole draw is one native section of an extra scene when the run asks for them
+/// (`NV_NATIVE_DRAW`; `engine_core::native_draw::pass`), unless another pass's section takes it
+/// (a scene drawn by the water, a shadow map or the first person).
 pub fn fn_00b6c0d0(e: &mut Engine, first: u32, second: Ptr) -> u32 {
+    engine_core::native_draw::pass(e, engine_core::native_draw::Pass::Scene, |e| {
+        scene_draw_in(e, first, second)
+    })
+}
+
+/// [`fn_00b6c0d0`]'s draw.
+fn scene_draw_in(e: &mut Engine, first: u32, second: Ptr) -> u32 {
     let holder = e.mem.u32(OBJECT_011F4748);
     let second = second.addr();
     if holder != 0 && first != 0 {
@@ -1429,6 +1440,41 @@ mod b061_tests {
         assert_eq!(calls(&e, 0x0066_00a8), vec![vec![second]]);
         assert_eq!(calls(&e, 0x0066_00ac).len(), 3);
         assert_eq!(e.mem.u32(CURRENT_011F917C), 0x500);
+    }
+
+    /// Port-added: the whole draw (the set-up, `00b54b10`, the slots +0x8C, +0xA8 and +0xAC) runs
+    /// as an extra scene's pass (`engine_core::native_draw::pass`, a native section with
+    /// `NV_NATIVE_DRAW`), which ends with the call; the slot's answer is still passed on.
+    #[test]
+    fn the_draw_runs_as_an_extra_scenes_pass() {
+        use engine_core::native_draw::{pass_now, Pass};
+        let mut e = Engine::new();
+        e.map(0x011f_4000, 0x6000);
+        e.mem.set_u32(OBJECT_011F4748, 0x4000);
+        let second = object(&mut e);
+        // Each callee writes the pass it runs in (1 + its number, 0 for none) to its own word.
+        let seen = e.mem.alloc(0x14);
+        let callees = [
+            OBJECT_METHOD_004E9BB0,
+            SHADER_MANAGER_00B54B10,
+            0x0066_008c,
+            0x0066_00a8,
+            0x0066_00ac,
+        ];
+        for (k, addr) in callees.into_iter().enumerate() {
+            e.register_double(addr, move |e, _| {
+                let pass = pass_now().map_or(0, |p| p.index() as u32 + 1);
+                e.mem.set_u32(seen + 4 * k as u32, pass);
+                0x1234u32.into_ret()
+            });
+        }
+        assert_eq!(pass_now(), None);
+        assert_eq!(e.call(0x00b6_c0d0, &[0x500, second]).u32(), 0x1234);
+        let scene = Pass::Scene.index() as u32 + 1;
+        for (k, addr) in callees.into_iter().enumerate() {
+            assert_eq!(e.mem.u32(seen + 4 * k as u32), scene, "{addr:#x}");
+        }
+        assert_eq!(pass_now(), None, "the pass ended with the call");
     }
 
     #[test]

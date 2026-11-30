@@ -129,9 +129,15 @@ pub fn world_draw_second(e: &mut Engine, camera: u32, acc: Ptr<BSShaderAccumulat
 /// renderer and a camera; always its slot 0xac, whose answer it passes on. Both slots are direct when
 /// they hold the accumulator's own ([`accumulator_finish`] answers nothing: 0, as its translation's
 /// uniform form does).
+///
+/// Port-added: the whole draw is one native section of an extra scene when the run asks for them
+/// (`NV_NATIVE_DRAW`; `engine_core::native_draw::pass`), unless another pass's section takes it
+/// (a scene drawn by the water, a shadow map or the first person).
 pub fn scene_draw(e: &mut Engine, camera: u32, acc: Ptr<BSShaderAccumulator>) -> u32 {
-    // Not the world draw, also when drawn from inside it: nothing kept (`super::keep`).
-    super::keep::outside_world_draw(|| scene_draw_now(e, camera, acc))
+    engine_core::native_draw::pass(e, engine_core::native_draw::Pass::Scene, |e| {
+        // Not the world draw, also when drawn from inside it: nothing kept (`super::keep`).
+        super::keep::outside_world_draw(|| scene_draw_now(e, camera, acc))
+    })
 }
 
 /// [`scene_draw`]'s work.

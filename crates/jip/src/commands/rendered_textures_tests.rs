@@ -142,6 +142,9 @@ pub(crate) fn drawing(e: &mut Engine) {
         words.push(u32::from(e.mem.u8(EXTRA_CAMERA)));
         words.push(e.mem.u32(WATER_WORDS));
         words.push(e.mem.u32(WATER_WORDS + 0x50));
+        // The frame's pass it runs in (port-added: the water's; 1 + its number, 0 for none).
+        let pass = engine_core::native_draw::pass_now().map_or(0, |p| p.index() as u32 + 1);
+        words.push(pass);
         record(WATER_UPDATE, &words);
         Ret::default()
     });
