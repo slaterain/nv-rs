@@ -6252,7 +6252,7 @@ pub fn fn_0053e290(
                 return;
             }
         }
-        let averaged = Ptr::new(slot(4));
+        let averaged: Ptr = Ptr::new(slot(4));
         e.call(0x0053_d280, &args![blend.sum, averaged, blend.scale]);
         copy_words(e, averaged.addr(), out.addr(), 3);
         mark_normal_set(e, this, quadrant, vertex);
