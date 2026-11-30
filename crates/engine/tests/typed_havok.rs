@@ -2043,7 +2043,8 @@ fn havok_pred_gsk_process() {
 /// scale (1), near distance (0.01), rotation and velocity tolerances (0.001), step (1/60) and the
 /// vector of four -0.5; the collision object's translation tolerance; the strips' unset box value
 /// (`FLT_MAX` as a double) and the empty box's fills; the supporting vertex's static (unset), its
-/// lane numbers and step; the C runtime's SSE2 flag (the truncation's path).
+/// lane numbers and step; the C runtime's SSE2 flag (the truncation's path) and its page at
+/// `011c1000` (what its maths reads on a NaN).
 fn body_world(e: &mut Engine) {
     motion_world(e);
     for page in [
@@ -2055,6 +2056,7 @@ fn body_world(e: &mut Engine) {
         0x010d_0000,
         0x010d_9000,
         0x011a_f000,
+        0x011c_1000,
         0x0127_0000,
     ] {
         e.map(page, 0x1000);
@@ -2077,6 +2079,9 @@ fn body_world(e: &mut Engine) {
     e.register(0x00ec_a1d0, acos_slot);
     // `GetLastError`, which the C runtime's maths reaches on a NaN: no import runs in a Diff.
     e.register(0x00fd_f094, |_, _| ret(0));
+    // The absolute value of a float (`00408840`, the rows' comparison): on a NaN the C runtime's
+    // `fabs` sets `errno` through the thread's data, which no Diff engine has.
+    e.register(0x0040_8840, |_, a| ret_f(f64::from(f32::from_bits(a[0]).abs())));
 }
 
 /// What the velocity setters' within test (`00561730`) calls, done in place: `006815c0`, the
