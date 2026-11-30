@@ -12416,7 +12416,11 @@ pub(crate) mod tests {
         );
         let (passes, entries) =
             super::native::passes_for_tests(device_ref!(nat.e)).expect("a section made");
-        assert_eq!(passes, [1, 1, 1, 0, 0], "one of each of the three kinds");
+        assert_eq!(
+            passes,
+            [1, 1, 1, 0, 0, 0, 0],
+            "one of each of the three kinds"
+        );
         // [targets, depth surfaces, clears, copies, query issues, the new lighting's words]
         assert_eq!(entries[Pass::ShadowMaps.index()], [2, 2, 1, 0, 0, 0]);
         assert_eq!(entries[Pass::Half.index()], [0; 6]);
@@ -12560,7 +12564,11 @@ pub(crate) mod tests {
         assert_eq!(clears, [1, 0], "the first person's depth-only clear");
         let (passes, entries) =
             super::native::passes_for_tests(device_ref!(nat.e)).expect("a section made");
-        assert_eq!(passes, [1, 0, 0, 1, 1], "a half, the first person, a scene");
+        assert_eq!(
+            passes,
+            [1, 0, 0, 1, 1, 0, 0],
+            "a half, the first person, a scene"
+        );
         // [targets, depth surfaces, clears, copies, query issues, the new lighting's words]
         assert_eq!(entries[Pass::Scene.index()], [0; 6], "draws alone");
         assert_eq!(entries[Pass::Half.index()], [0; 6]);
@@ -12572,8 +12580,8 @@ pub(crate) mod tests {
         let (by_kind, words, named) = draws(&nat);
         assert_eq!(
             by_kind,
-            [1, 0, 0, 2, 2],
-            "[halves, shadows, water, first, scenes]"
+            [1, 0, 0, 2, 2, 0, 0],
+            "[halves, shadows, water, first, scenes, image space, menus]"
         );
         for (k, w) in words.iter().enumerate() {
             assert_eq!(*w > 0, by_kind[k] > 0, "words sent by kind {k}: {words:?}");
@@ -12618,7 +12626,7 @@ pub(crate) mod tests {
         );
         let (passes, entries) =
             super::native::passes_for_tests(device_ref!(nat.e)).expect("a section made");
-        assert_eq!(passes, [1, 0, 0, 2, 1]);
+        assert_eq!(passes, [1, 0, 0, 2, 1, 0, 0]);
         assert_eq!(
             entries[Pass::FirstPerson.index()],
             [0, 0, 2, 0, 0, 4],
@@ -12626,8 +12634,261 @@ pub(crate) mod tests {
         );
         assert_eq!(
             draws(&nat).0,
-            [1, 0, 0, 5, 2],
+            [1, 0, 0, 5, 2, 0, 0],
             "three more in the first person"
+        );
+    }
+
+    /// The image space and the 3D menus are sections of their own kinds too (stage 3, PR 3.1). The
+    /// image space as the scene's effects chain draws it: an effect into a rendered texture's level,
+    /// the next onto the back buffer sampling that texture, the scene copied; a 3D menu as
+    /// `007fba00` draws one: its texture's level and depth surface set and cleared (colour and
+    /// depth), its scene, the back buffer and the scene's depth surface set back, its screen effect
+    /// sampling the texture. Every call of the sections is theirs (nothing reaches the stream before
+    /// a section's end, no boundary, nothing the old way), each answers as on an engine without
+    /// sections, both models hold the same after each section and the render side gets the same
+    /// ([`NativeSim`]); the log counts each kind of section, its entries and its draws. Draws outside
+    /// any section are counted for the log apart (what still goes the old way), from memory apart.
+    #[test]
+    fn the_image_space_and_a_3d_menu_are_sections_of_their_own_kinds() {
+        use engine_core::native_draw::Pass;
+        let mut old = native_world_with_targets();
+        let mut nat = native_world_with_targets();
+        let mut sims = [native_sim(&mut old), native_sim(&mut nat)];
+        let (back, big, map) = (nat.targets[0], nat.targets[1], nat.targets[3]);
+        let (scene_depth, map_depth) = (nat.depths[0], nat.depths[1]);
+        let map_texture = device_ref!(nat.e).device_objects.surfaces[&map].container;
+        assert_ne!(map_texture, 0, "the rendered texture's level");
+        // TEST DATA, not a capture: the rendered texture's viewport (128 square) and the screen's.
+        let viewport = |w: u32, h: u32| {
+            let words = [0u32, 0, w, h, 0, 1f32.to_bits()];
+            let bytes = words.iter().flat_map(|x| x.to_le_bytes()).collect();
+            NativeOp::Call(47, vec![NATIVE_IN], bytes)
+        };
+        let call = |slot: u32, words: &[u32]| NativeOp::Call(slot, words.to_vec(), vec![]);
+        let one = 1f32.to_bits();
+        let image_space = [
+            call(37, &[0, map]),
+            viewport(128, 128),
+            call(81, &[4, 0, 1]),
+            call(37, &[0, back]),
+            viewport(640, 480),
+            call(65, &[0, map_texture]),
+            call(81, &[4, 0, 1]),
+            call(65, &[0, 0]),
+            call(34, &[back, 0, big, 0, 2]),
+        ];
+        let menu = [
+            call(37, &[0, map]),
+            call(39, &[map_depth]),
+            viewport(128, 128),
+            call(43, &[0, 0, 3, 0x0010_2030, one, 0]),
+            call(57, &[7, 1]),
+            call(81, &[4, 0, 1]),
+            call(37, &[0, back]),
+            call(39, &[scene_depth]),
+            viewport(640, 480),
+            call(65, &[0, map_texture]),
+            call(81, &[4, 0, 1]),
+            call(65, &[0, 0]),
+        ];
+        // What the worlds sent before (their bindings) into the sims' blocks, not compared.
+        for (sim, w) in sims.iter_mut().zip([&old, &nat]) {
+            native_cmds(&native_drain(&w.log), |cmd| sim.take(cmd));
+            sim.seen.clear();
+        }
+        let expected: [(Pass, &[NativeOp], Vec<&str>); 2] = [
+            (
+                Pass::ImageSpace,
+                &image_space,
+                vec!["target", "draw", "target", "draw", "copy"],
+            ),
+            (
+                Pass::Menu,
+                &menu,
+                vec![
+                    "target",
+                    "depth",
+                    "clear 3 rects 0",
+                    "draw",
+                    "target",
+                    "depth",
+                    "draw",
+                ],
+            ),
+        ];
+        for (pass, calls, order) in expected {
+            let at = format!("{pass:?}");
+            let s = Section::open_as(&mut nat.e, pass);
+            assert!(in_section(), "{at}");
+            for op in calls {
+                assert_eq!(native_both(&mut old, &mut nat, op, &at), D3D_OK, "{op:?}");
+            }
+            assert!(
+                native_drain(&nat.log).is_empty(),
+                "nothing sent before the end ({at})"
+            );
+            s.end(&mut nat.e);
+            assert!(!in_section(), "{at}");
+            assert!(
+                native_model(&mut old.e, old.dev) == native_model(&mut nat.e, nat.dev),
+                "the models differ ({at})"
+            );
+            let bytes = native_drain(&nat.log);
+            let seen = native_seen_in(&bytes);
+            let packets: Vec<&String> = seen.iter().filter(|c| c.starts_with("Packets")).collect();
+            assert_eq!(packets.len(), 1, "one chunk of packets ({at}): {seen:?}");
+            // Each entry by its kind (a clear in full: its flags and rectangles).
+            let entries: Vec<&str> = packets[0]
+                .trim_start_matches("Packets ")
+                .split("; ")
+                .filter_map(|e| match e.split(' ').next() {
+                    Some("clear") => Some(e),
+                    Some(k @ ("target" | "depth" | "draw" | "copy" | "words")) => Some(k),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(entries, order, "{at}: {seen:?}");
+            native_cmds(&native_drain(&old.log), |cmd| sims[0].take(cmd));
+            native_cmds(&bytes, |cmd| sims[1].take(cmd));
+            let [a, b] = &mut sims;
+            let (a, b) = (std::mem::take(&mut a.seen), std::mem::take(&mut b.seen));
+            assert!(!a.is_empty(), "{at}");
+            assert_eq!(a, b, "what reached the card ({at})");
+        }
+        let (_, boundaries, fallbacks, _, _) =
+            super::native::counts_for_tests(device_ref!(nat.e)).expect("a section made");
+        assert_eq!(
+            (boundaries, fallbacks),
+            ([0, 0], 0),
+            "every call the sections'"
+        );
+        let clears = super::native::clears_for_tests(device_ref!(nat.e)).expect("a section made");
+        assert_eq!(clears, [0, 1], "the menu's colour and depth clear");
+        let (passes, entries) =
+            super::native::passes_for_tests(device_ref!(nat.e)).expect("a section made");
+        assert_eq!(passes, [0, 0, 0, 0, 0, 1, 1], "the image space, a 3D menu");
+        // [targets, depth surfaces, clears, copies, query issues, the new lighting's words]
+        assert_eq!(entries[Pass::ImageSpace.index()], [2, 0, 0, 1, 0, 0]);
+        assert_eq!(entries[Pass::Menu.index()], [2, 2, 1, 0, 0, 0]);
+        let (draws, words, named) =
+            super::native::draws_for_tests(device_ref!(nat.e)).expect("a section made");
+        assert_eq!(draws, [0, 0, 0, 0, 0, 2, 2], "two draws in each");
+        for (k, w) in words.iter().enumerate() {
+            assert_eq!(*w > 0, draws[k] > 0, "words sent by kind {k}: {words:?}");
+        }
+        assert_eq!(named, [0, 0], "no target or copy inside a half");
+        // Outside any section: a draw and a draw from memory (last: it leaves stream 0 empty),
+        // counted apart; a section's draw between them not counted.
+        let before = super::native::outside_for_tests();
+        assert_eq!(nat.e.vcall(nat.dev, 4 * 81, &[4, 0, 1]).u32(), D3D_OK);
+        let s = Section::open_as(&mut nat.e, Pass::ImageSpace);
+        assert_eq!(nat.e.vcall(nat.dev, 4 * 81, &[4, 0, 1]).u32(), D3D_OK);
+        s.end(&mut nat.e);
+        let vertices = nat.e.mem.alloc(0x60);
+        nat.e.vcall(nat.dev, 4 * 83, &[4, 1, vertices, 0x20]);
+        let after = super::native::outside_for_tests();
+        assert_eq!(
+            [after[0] - before[0], after[1] - before[1]],
+            [1, 1],
+            "[indexed and plain, from memory]: the section's draw not counted"
+        );
+    }
+
+    /// REVIEW-1286 low 1: the decals' occlusion query begins and ends in the main loop's decal
+    /// update, outside every pass, around their scene (`00b6c0d0`), which is an extra scene's
+    /// section of its own: the query's `Issue`s stay commands on both sides of the section's one
+    /// chunk of packets (the render side counts that chunk's draws: `d3d9-wgpu`'s
+    /// `an_occlusion_query_issued_outside_a_section_counts_its_packets_draws`), the answers and the
+    /// models as without sections. The log names the scene's caller once.
+    #[test]
+    fn an_occlusion_query_around_a_scene_section_is_commands_around_its_packets() {
+        use engine_core::native_draw::Pass;
+        let mut old = native_world_with_targets();
+        let mut nat = native_world_with_targets();
+        let query = nat.queries[0];
+        native_drain(&old.log);
+        native_drain(&nat.log);
+        // TEST DATA, not a capture: the decal's scene, two draws.
+        let draw = NativeOp::Call(81, vec![4, 0, 1], vec![]);
+        assert_eq!(
+            native_both(&mut old, &mut nat, &NativeOp::Issue(query, 2), "begin"),
+            D3D_OK
+        );
+        // The scene's caller as the decal update calls it (`004a04c0` -> `00b6c0d0`).
+        nat.e
+            .call_stack
+            .extend([0x004a_0030, 0x004a_04c0, 0x00b6_c0d0]);
+        let s = Section::open_as(&mut nat.e, Pass::Scene);
+        for _ in 0..2 {
+            assert_eq!(native_both(&mut old, &mut nat, &draw, "scene"), D3D_OK);
+        }
+        s.end(&mut nat.e);
+        nat.e.call_stack.clear();
+        assert_eq!(
+            native_both(&mut old, &mut nat, &NativeOp::Issue(query, 1), "end"),
+            D3D_OK
+        );
+        let seen: Vec<String> = native_seen(&nat.log)
+            .into_iter()
+            .filter(|c| c.starts_with("Query") || c.starts_with("Packets"))
+            .map(|c| {
+                if c.starts_with("Packets") {
+                    let draws = c.matches("draw").count();
+                    format!("Packets with {draws} draws")
+                } else {
+                    c
+                }
+            })
+            .collect();
+        assert_eq!(
+            seen,
+            ["QueryIssue", "Packets with 2 draws", "QueryIssue"],
+            "commands around the section's one chunk"
+        );
+        assert!(
+            native_model(&mut old.e, old.dev) == native_model(&mut nat.e, nat.dev),
+            "the models differ"
+        );
+        let named =
+            super::native::named_passes_for_tests(device_ref!(nat.e)).expect("a section made");
+        assert_eq!(named, [(Pass::Scene, [0x00b6_c0d0, 0x004a_04c0])]);
+    }
+
+    /// REVIEW-1286 low 1: the log names each caller of an extra scene's, the image space's or a 3D
+    /// menu's section once (the pass's function and its caller, from the guest call stack), not
+    /// the halves' or the other passes' sections, and not the same caller twice.
+    #[test]
+    fn each_caller_of_a_scene_an_effect_or_a_menu_is_named_once() {
+        use engine_core::native_draw::Pass;
+        let mut w = native_world_with_targets();
+        let open = |w: &mut BulkWorld, pass: Pass, stack: &[u32]| {
+            w.e.call_stack.clear();
+            w.e.call_stack.extend_from_slice(stack);
+            let s = Section::open_as(&mut w.e, pass);
+            s.end(&mut w.e);
+            w.e.call_stack.clear();
+        };
+        // TEST DATA, not a capture: callers as the exe's (the Pip-Boy's menu, the chain, the HUD).
+        let pipboy = [0x0087_0bd0, 0x0087_5110, 0x00b6_c0d0];
+        open(&mut w, Pass::Scene, &pipboy);
+        open(&mut w, Pass::Scene, &pipboy);
+        open(&mut w, Pass::ImageSpace, &[0x0087_5fd0, 0x00b5_5ac0]);
+        open(&mut w, Pass::Menu, &[0x0070_9b40, 0x0077_f0d0]);
+        open(&mut w, Pass::Scene, &[0x0077_f0d0, 0x00b6_c0d0]);
+        open(&mut w, Pass::Half, &[0x0087_0bd0, 0x00b6_ba20]);
+        open(&mut w, Pass::Water, &[0x0087_0bd0, 0x004e_1bc0]);
+        open(&mut w, Pass::Menu, &[0x0070_9b40, 0x0077_f0d0]);
+        let named =
+            super::native::named_passes_for_tests(device_ref!(w.e)).expect("a section made");
+        assert_eq!(
+            named,
+            [
+                (Pass::Scene, [0x00b6_c0d0, 0x0087_5110]),
+                (Pass::ImageSpace, [0x00b5_5ac0, 0x0087_5fd0]),
+                (Pass::Menu, [0x0077_f0d0, 0x0070_9b40]),
+                (Pass::Scene, [0x00b6_c0d0, 0x0077_f0d0]),
+            ]
         );
     }
 

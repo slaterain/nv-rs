@@ -988,7 +988,15 @@ pub fn lock_pick_menu_prepare_3d_elements(e: &mut Engine, this: Ptr) {
 /// accumulates scene root 1 through the camera (or the scene's own camera
 /// when there is none), renders it into the texture, and clears the
 /// culling target, the local pointer and the culling process.
+///
+/// Port-added: the whole draw (its clear, its scene) is one native section of a 3D menu when the
+/// run asks for them (`NV_NATIVE_DRAW`; `engine_core::native_draw::pass`).
 pub fn fn_0078e7c0(e: &mut Engine) {
+    engine_core::native_draw::pass(e, engine_core::native_draw::Pass::Menu, fn_0078e7c0_in);
+}
+
+/// [`fn_0078e7c0`]'s draw.
+fn fn_0078e7c0_in(e: &mut Engine) {
     if lock_model(e) == 0 {
         return;
     }
@@ -3166,7 +3174,27 @@ mod tests {
             Ret::default()
         });
         e.call_log = Some(vec![]);
+        // Port-added: the clear and the scene record the frame's pass they run in.
+        let menu_passes = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        for addr in [0x0071_48c0u32, 0x00b6_c0d0] {
+            let menu_passes = menu_passes.clone();
+            e.register_double(addr, move |_, _| {
+                menu_passes
+                    .borrow_mut()
+                    .push(engine_core::native_draw::pass_now());
+                Ret::default()
+            });
+        }
         e.call(0x0078_e7c0, &args![]);
+        // Port-added: they ran as a 3D menu's pass (`engine_core::native_draw::pass`, a native section
+        // with `NV_NATIVE_DRAW`), which ended with the call.
+        let wanted = Some(engine_core::native_draw::Pass::Menu);
+        assert!(!menu_passes.borrow().is_empty());
+        assert!(
+            menu_passes.borrow().iter().all(|p| *p == wanted),
+            "{menu_passes:?}"
+        );
+        assert_eq!(engine_core::native_draw::pass_now(), None);
         assert_eq!(calls(&e, RENDERER_BEGIN_7148C0), vec![vec![0x4100, 0, 4]]);
         assert_eq!(
             calls(&e, ACCUMULATE_SCENE),

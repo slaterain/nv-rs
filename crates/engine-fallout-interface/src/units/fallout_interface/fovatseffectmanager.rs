@@ -203,6 +203,10 @@ const NO_ENTIRE_QUERY_TEXT: u32 = 0x0107_8e90;
 /// for a partial one, or prints its missing-query message), runs `00b6b790` with the last
 /// flag, restores the actor (slot +0x384 with 1 and the saved value), clears the draw
 /// flags and restores the background color.
+///
+/// Port-added: the draw after the target's test (the texture's target, the target's scenes, its
+/// queries) is one native section of the image space when the run asks for them (`NV_NATIVE_DRAW`;
+/// `engine_core::native_draw::pass`): the VATS look's target, drawn for its screen effect.
 #[allow(clippy::too_many_arguments)]
 pub fn fovats_effect_manager_draw_target_to_texture(
     e: &mut Engine,
@@ -214,11 +218,28 @@ pub fn fovats_effect_manager_draw_target_to_texture(
     stop_word: u32,
     finish: u8,
 ) {
-    let base = this.addr();
-    let target = e.mem.u32(base + 4);
+    let target = e.mem.u32(this.addr() + 4);
     if e.vcall(target, 0x22c, &args![0u32]).bool() {
         return;
     }
+    engine_core::native_draw::pass(e, engine_core::native_draw::Pass::ImageSpace, |e| {
+        draw_target_in(e, this, texture, mode, flag, word, stop_word, finish)
+    });
+}
+
+/// [`fovats_effect_manager_draw_target_to_texture`]'s draw, after the target's test.
+#[allow(clippy::too_many_arguments)]
+fn draw_target_in(
+    e: &mut Engine,
+    this: Ptr,
+    texture: u32,
+    mode: i32,
+    flag: u8,
+    word: u32,
+    stop_word: u32,
+    finish: u8,
+) {
+    let base = this.addr();
     let renderer = e.call(RENDERER_0043C4B0, &args![]).u32();
     // The frame below `EBP`: the saved color at `EBP - 0x3c`, the zero color at
     // `EBP - 0x4c`, the entry point's value at `EBP - 0x28`.
@@ -582,11 +603,27 @@ mod n051_tests {
         e.mem.set_u32(this + 0x12c + 8, 0x7100);
         answer(&mut e, OPERATOR_NEW, 0x7200);
         answer(&mut e, QUERY_CONSTRUCT_00C4ECF0, 0x7300);
+        // Port-added: the draw and its state set record the frame's pass they run in.
+        let passes = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        for addr in [DRAW_00801450, SHADER_MANAGER_00B4F450, QUERY_BEGIN_00C4ED70] {
+            let passes = passes.clone();
+            e.register_double(addr, move |_, _| {
+                passes
+                    .borrow_mut()
+                    .push(engine_core::native_draw::pass_now());
+                Ret::default()
+            });
+        }
         e.call_log = Some(vec![]);
         e.call(
             0x0080_0f30,
             &args![this, 0x6000u32, 2i32, 1u32, 0x55u32, 0x66u32, 1u32],
         );
+        // Port-added: they ran as the image space's pass (`engine_core::native_draw::pass`, a
+        // native section with `NV_NATIVE_DRAW`), which ended with the call.
+        let image_space = Some(engine_core::native_draw::Pass::ImageSpace);
+        assert_eq!(*passes.borrow(), vec![image_space; 4]);
+        assert_eq!(engine_core::native_draw::pass_now(), None);
         assert_eq!(calls_to(&e, QUERY_DELETE_004A4410), vec![vec![0x7100, 1]]);
         assert_eq!(e.mem.u32(this + 0x12c + 8), 0x7300);
         assert_eq!(calls_to(&e, QUERY_BEGIN_00C4ED70), vec![vec![0x7300]]);

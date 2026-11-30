@@ -6229,7 +6229,19 @@ const NI_POINTER_DESTRUCTOR: u32 = 0x0045_cec0;
 ///
 /// The exception frame (`FS:[0]`) is not translated.
 // Translation incomplete: 00740f30 - the FS:[0] exception frame (unwinding on a throw) is not translated
+///
+/// Port-added: the whole draw (its clear, its scene) is one native section of a 3D menu when the
+/// run asks for them (`NV_NATIVE_DRAW`; `engine_core::native_draw::pass`).
 pub fn caravan_menu_render_scene(e: &mut Engine) {
+    engine_core::native_draw::pass(
+        e,
+        engine_core::native_draw::Pass::Menu,
+        caravan_menu_render_scene_in,
+    );
+}
+
+/// [`caravan_menu_render_scene`]'s draw.
+fn caravan_menu_render_scene_in(e: &mut Engine) {
     let owner = e.call(RENDER_OWNER_0043C4B0, &args![]).u32();
     e.call(RENDER_CLEAR_007148C0, &args![owner, 0u32, 4u32]);
     let holder = e.call(MAIN_CAMERA_0045C670, &args![]).u32();
@@ -11088,7 +11100,27 @@ mod n052_tests {
         });
         e.set_global(CAMERA_POINTER, 0xca);
         e.call_log = Some(vec![]);
+        // Port-added: the clear and the scene record the frame's pass they run in.
+        let menu_passes = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        for addr in [0x0071_48c0u32, 0x00b6_c0d0] {
+            let menu_passes = menu_passes.clone();
+            e.register_double(addr, move |_, _| {
+                menu_passes
+                    .borrow_mut()
+                    .push(engine_core::native_draw::pass_now());
+                Ret::default()
+            });
+        }
         e.call(0x0074_0f30, &args![]);
+        // Port-added: they ran as a 3D menu's pass (`engine_core::native_draw::pass`, a native section
+        // with `NV_NATIVE_DRAW`), which ended with the call.
+        let wanted = Some(engine_core::native_draw::Pass::Menu);
+        assert!(!menu_passes.borrow().is_empty());
+        assert!(
+            menu_passes.borrow().iter().all(|p| *p == wanted),
+            "{menu_passes:?}"
+        );
+        assert_eq!(engine_core::native_draw::pass_now(), None);
         assert_eq!(calls_to(&e, RENDER_CLEAR_007148C0), vec![vec![0x0e1, 0, 4]]);
         assert_eq!(calls_to(&e, SCENE_BEGIN_00C4F270), vec![vec![0x5ce, 1]]);
         assert_eq!(

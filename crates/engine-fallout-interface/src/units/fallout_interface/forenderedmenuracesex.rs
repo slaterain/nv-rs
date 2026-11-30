@@ -821,6 +821,10 @@ pub fn fn_007fdf40(e: &mut Engine, this: Ptr<FORenderedMenuRaceSex>) {
 ///
 /// Only `argument` is used; the other two words of the 12-byte argument list
 /// are never read.
+///
+/// Port-added: the whole draw (the target, its clear, the scene, `007fba00`'s draw inside it) is
+/// one native section of a 3D menu when the run asks for them (`NV_NATIVE_DRAW`;
+/// `engine_core::native_draw::pass`).
 pub fn forendered_menu_race_sex_draw(
     e: &mut Engine,
     this: Ptr<FORenderedMenuRaceSex>,
@@ -828,6 +832,13 @@ pub fn forendered_menu_race_sex_draw(
     _unused_1: u32,
     _unused_2: u32,
 ) {
+    engine_core::native_draw::pass(e, engine_core::native_draw::Pass::Menu, |e| {
+        race_sex_draw_in(e, this, argument)
+    });
+}
+
+/// [`forendered_menu_race_sex_draw`]'s draw.
+fn race_sex_draw_in(e: &mut Engine, this: Ptr<FORenderedMenuRaceSex>, argument: u32) {
     let me = this.addr();
     // The exe's frame (`SUB ESP,0x110` under the exception record, then the record link): the
     // render target at `EBP-0xe0`, the colours at `EBP-0x108`, `EBP-0xf8` and `EBP-0x118`, the
@@ -2199,7 +2210,27 @@ mod tests {
         // The frame of 0x120 bytes: the render target at +0x40, the colours at +0x18, +0x28 and
         // +0x8, the accumulator at +0x44, the shader pointer at +0x38.
         let frame = next_frame(&mut e, 0x120);
+        // Port-added: the clear and the scene record the frame's pass they run in.
+        let menu_passes = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        for addr in [0x0071_48c0u32, 0x00b6_c0d0] {
+            let menu_passes = menu_passes.clone();
+            e.register_double(addr, move |_, _| {
+                menu_passes
+                    .borrow_mut()
+                    .push(engine_core::native_draw::pass_now());
+                Ret::default()
+            });
+        }
         e.call(0x007f_e1f0, &args![menu, 0x55u32, 0u32, 0u32]);
+        // Port-added: they ran as a 3D menu's pass (`engine_core::native_draw::pass`, a native section
+        // with `NV_NATIVE_DRAW`), which ended with the call.
+        let wanted = Some(engine_core::native_draw::Pass::Menu);
+        assert!(!menu_passes.borrow().is_empty());
+        assert!(
+            menu_passes.borrow().iter().all(|p| *p == wanted),
+            "{menu_passes:?}"
+        );
+        assert_eq!(engine_core::native_draw::pass_now(), None);
         let log = e.call_log.take().unwrap();
         assert_eq!(
             firsts(&log, COLOR_A_CONSTRUCT),
