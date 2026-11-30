@@ -117,6 +117,9 @@ const EFFECT_MANAGER: u32 = 0x004e_3270;
 /// The target's data or the shared default when it has none (`0043d450`).
 #[cfg(test)]
 const TARGET_OR_DEFAULT: u32 = 0x0043_d450;
+/// The clock (`00529990`), now asked by address.
+#[cfg(test)]
+const CLOCK_NOW: u32 = 0x0052_9990;
 /// Depth of field, no target: strength, mode, mask constant, distance, range.
 const MANAGER_DOF_WITHOUT_TARGET: u32 = 0x00b8_b0d0;
 /// Depth of field with a target: strength, mode, mask constant, target data.
@@ -1851,6 +1854,7 @@ mod tests {
         assert_eq!(
             recorded(&mut e),
             vec![
+                (CLOCK_NOW, vec![]),
                 (NODE_ITEM, vec![this + 0x10]),
                 (NODE_ITEM, vec![this + 0x28]),
                 (
@@ -2039,6 +2043,7 @@ mod tests {
             recorded(&mut e),
             vec![
                 (NI_POINTER_ASSIGN_FROM, vec![this + 0x28, this + 0x10]),
+                (CLOCK_NOW, vec![]),
                 (NI_POINTER_ASSIGN, vec![this + 0x10, new_target]),
             ]
         );
@@ -2212,6 +2217,7 @@ mod tests {
         assert_eq!(
             recorded(&mut e),
             vec![
+                (CLOCK_NOW, vec![]),
                 (EFFECT_MANAGER, vec![]),
                 (NODE_ITEM, vec![this + 0x10]),
                 (NODE_ITEM, vec![this + 0x10]),

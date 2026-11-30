@@ -7240,6 +7240,7 @@ mod tests {
                 0x0041_6870,
                 0x0045_72e0,
                 0x0057_d0a0,
+                0x0045_1530,
                 SETTING_VALUE_ADDRESS_FLOAT,
                 0x0070_0960,
                 0x0045_9870,

@@ -8450,14 +8450,12 @@ mod tests {
                     ..left
                 },
             ];
-            // The translation calls this file's three small setters as Rust functions, not
-            // through the engine, so they aren't in the log.
-            let direct = [0x0086_fba0, 0x0086_fbb0, 0x0086_fbc0];
+            // The three small setters are called by address too (the game update family has them
+            // native), so every call of the model is in the log.
             for s in states {
                 let want: Vec<u32> = calls_run(&s)
                     .into_iter()
                     .map(|i| UPDATE_PLAYER[i].callee.address())
-                    .filter(|a| !direct.contains(a))
                     .collect();
                 assert_eq!(update_player_calls(&s), want, "{s:?}");
             }

@@ -1401,6 +1401,7 @@ const STEP_OTHER: &[u32] = &[
     0x0070_27e0,
     0x0070_2810,
     0x0070_2840,
+    0x0043_d450,
 ];
 
 /// The steps' own page: knobs, vtables and their slots' stand-ins.
@@ -1718,6 +1719,9 @@ fn manager(e: &mut Engine, variant: u32) -> u32 {
     e.mem.set_u32(m + 0x2ec, variant % 4);
     e.mem.set_u8(m + 0x2cc, (variant & 1) as u8);
     e.mem.set_u32(m + 0xa8, 0x77);
+    // The blocks are pointers: none, or one of them.
+    e.mem.set_u32(m + 0xac, 0);
+    e.mem.set_u32(m + 0xb0, 0);
     if variant & 1 != 0 {
         let block = e.mem.alloc(0x98);
         e.mem.set_f32(block + 8, 3.5);
@@ -1738,15 +1742,16 @@ fn manager(e: &mut Engine, variant: u32) -> u32 {
         e.mem.set_u32(effect + 0x58, variant % 3);
         e.mem.set_u32(effects + 4 * index, effect);
     }
-    let passes = e.mem.alloc(0x10);
+    // Effect 4's pass array lies in it at +0x58 (`00b8bc20` hands `effect + 0x58` on): its bytes
+    // (+4), size (+0xa) and count of set bytes (+0xc).
+    let dof = e.mem.u32(effects + 16);
+    let passes = dof + 0x58;
     let bytes = e.mem.alloc(8);
     e.mem.set_u32(bytes, 0x0001_0100);
     e.mem.set_u32(passes + 4, bytes);
     e.mem
         .set_u16(passes + 0xa, if variant == 2 { 2 } else { 4 });
     e.mem.set_u16(passes + 0xc, 1);
-    let dof = e.mem.u32(effects + 16);
-    e.mem.set_u32(dof + 0x58, passes);
     e.mem.set_u32(m + 8, effects);
     e.mem.set_u32(MANAGER, m);
     m
@@ -1814,6 +1819,8 @@ fn instances(e: &mut Engine, items: &[u32]) {
 
 trait Steps {
     fn steps(self) -> Diff;
+    /// [`Steps::steps`] for one of the getters done in place itself: its own call stays compared.
+    fn steps_of(self, own: u32) -> Diff;
 }
 
 impl Steps for Diff {
@@ -1821,6 +1828,17 @@ impl Steps for Diff {
         self.family(&game_update::GAME_UPDATE)
             .goes_by_address(STEP_OTHER)
             .ignore_calls(STEP_IN_PLACE)
+    }
+
+    fn steps_of(self, own: u32) -> Diff {
+        let in_place: Vec<u32> = STEP_IN_PLACE
+            .iter()
+            .copied()
+            .filter(|a| *a != own)
+            .collect();
+        self.family(&game_update::GAME_UPDATE)
+            .goes_by_address(STEP_OTHER)
+            .ignore_calls(&in_place)
     }
 }
 
@@ -1953,7 +1971,7 @@ fn game_update_manager_steps() {
     .run()
     .assert_same();
     Diff::new(entry!(0x004e_3270, image_space::image_space_manager() -> u32))
-        .steps()
+        .steps_of(0x004e_3270)
         .setup(|e, _| {
             step_world(e);
             manager(e, 0);
@@ -2287,7 +2305,7 @@ fn game_update_clock_and_modifier_helpers() {
         .run()
         .assert_same();
     Diff::new(entry!(0x0052_9990, image_space::clock() -> f64))
-        .steps()
+        .steps_of(0x0052_9990)
         .inputs(&[Input::Of(&[0x4120_0000, 0x7f80_0001])])
         .setup(|e, case| {
             step_world(e);
@@ -2297,7 +2315,7 @@ fn game_update_clock_and_modifier_helpers() {
         .run()
         .assert_same();
     Diff::new(entry!(0x0086_ff40, image_space::instances_apply() -> u8))
-        .steps()
+        .steps_of(0x0086_ff40)
         .inputs(&[Input::Of(&[0, 1, 0xff])])
         .setup(|e, case| {
             step_world(e);
@@ -2675,6 +2693,7 @@ fn game_update_frame_steps() {
     Diff::new(entry!(0x0087_cf50, frame::node_update_task(u32, u32)))
         .family(&game_update::GAME_UPDATE)
         .goes_by_address(STEP_OTHER)
+        .goes_by_address(&[0x0055_9450])
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, case| {
             step_world(e);
@@ -2709,7 +2728,7 @@ fn game_update_frame_steps() {
 
 /// A cell: interior (bit 0) or exterior with data (bit 1) at grid (2, -3), its other flag bits
 /// set.
-fn cell_pass(diff: Diff) -> Diff {
+fn cell_reader_pass(diff: Diff) -> Diff {
     diff.steps()
         .inputs(&[Input::Of(&[0, 1, 2, 3, 0xfe])])
         .setup(|e, case| {
@@ -2729,22 +2748,22 @@ fn cell_pass(diff: Diff) -> Diff {
 #[test]
 fn game_update_cell_readers() {
     Diff::new(entry!(0x0042_5fd0, frame::cell_is_interior(u32) -> bool))
-        .pass(cell_pass)
+        .pass(cell_reader_pass)
         .run()
         .assert_same();
     Diff::new(entry!(0x0054_45d0, frame::cell_exterior_data(u32) -> u32))
         .ignore_calls(&[0x0042_5fd0])
-        .pass(cell_pass)
+        .pass(cell_reader_pass)
         .run()
         .assert_same();
     Diff::new(entry!(0x0054_4c30, frame::cell_grid_x(u32) -> i32))
         .ignore_calls(&[0x0042_5fd0, 0x0054_45d0])
-        .pass(cell_pass)
+        .pass(cell_reader_pass)
         .run()
         .assert_same();
     Diff::new(entry!(0x0054_4c60, frame::cell_grid_y(u32) -> i32))
         .ignore_calls(&[0x0042_5fd0, 0x0054_45d0])
-        .pass(cell_pass)
+        .pass(cell_reader_pass)
         .run()
         .assert_same();
     // The point test: inside, past the cell, at the rounding's edge (12287.6 rounds to the next
