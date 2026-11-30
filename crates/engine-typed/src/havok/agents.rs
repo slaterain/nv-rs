@@ -187,7 +187,7 @@ fn smaller_bound(e: &Engine, at: u32, scale: f32, weight: f32) -> f32 {
 
 /// The shape's vertices of the cache's ids into `out` (slot 0x3C), the sphere's, the triangle's and
 /// the convex vertices shape's directly.
-fn shape_vertices(e: &mut Engine, shape: u32, ids: u32, count: u32, out: u32) {
+pub(super) fn shape_vertices(e: &mut Engine, shape: u32, ids: u32, count: u32, out: u32) {
     let (this, ids_at, out_at) = (Ptr::new(shape), Ptr::new(ids), Ptr::new(out));
     let n = count as i32;
     match crate::slot_target(e, shape, SLOT_GET_VERTICES) {

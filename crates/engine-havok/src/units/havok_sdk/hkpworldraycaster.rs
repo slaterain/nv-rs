@@ -268,7 +268,10 @@ pub fn hkp_world_ray_caster_cast_ray_group(
         let mut ray = rays;
         let mut left = count.wrapping_sub(1);
         while left >= 0 {
-            hkp_world_ray_caster_cast_ray(e, this, broad_phase, ray, filter, buffer, results);
+            e.call(
+                0x00cb_f860,
+                &args![this, broad_phase, ray, filter, buffer, results],
+            );
             results = results.wrapping_add(stride);
             ray = Ptr::new(ray.addr() + 0x30);
             left -= 1;

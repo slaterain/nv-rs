@@ -14,9 +14,8 @@ use engine_core::ptr::Ptr;
 use engine_core::x87::x87_quiet_bits;
 use engine_core::{args, typed_call, Engine};
 
-/// The height field's slots: the box (+0x1c), the height at a grid point (+0x34) and the triangle
-/// split (+0x38).
-const SLOT_AABB: u32 = 0x1c;
+/// The height field's slots: the height at a grid point (+0x34) and the triangle split (+0x38); its
+/// box (+0x1c) is [`super::bounds::field_box`].
 const SLOT_HEIGHT: u32 = 0x34;
 const SLOT_FLIP: u32 = 0x38;
 /// The vtable of the triangle shape a child shape is built in (`010c749c`) and the float its
@@ -70,7 +69,7 @@ pub fn height_field_of(e: &mut Engine, this: Ptr) -> Ptr {
 }
 
 /// The collection's height field ([`height_field_of`]).
-fn height_field(e: &mut Engine, collection: u32) -> u32 {
+pub(super) fn height_field(e: &mut Engine, collection: u32) -> u32 {
     typed_call!(
         FAMILY,
         0x00d2_6450,
@@ -91,8 +90,7 @@ pub fn collection_aabb(e: &mut Engine, this: Ptr, transform: Ptr, tolerance: f32
         (e.mem.f32(at.wrapping_add(0x20)) + tolerance).to_bits(),
     ));
     let (min, max) = e.with_stack(0x20, |e, local| {
-        let words = args![transform, margin.to_bits(), local];
-        e.vcall(field, SLOT_AABB, &words);
+        super::bounds::field_box(e, field, transform.addr(), margin, local.addr());
         (
             load(e, local.addr()),
             load(e, local.addr().wrapping_add(0x10)),
@@ -139,7 +137,7 @@ pub fn set_welding_info(e: &mut Engine, this: Ptr, key: u32, info: u16) {
 }
 
 /// The height field's height at `(x, z)`: [`height_at`] directly when its slot holds it.
-fn height(e: &mut Engine, field: u32, x: i32, z: u32) -> f32 {
+pub(super) fn height(e: &mut Engine, field: u32, x: i32, z: u32) -> f32 {
     if slot_target(e, field, SLOT_HEIGHT) == 0x00ca_fec0 {
         typed_call!(
             FAMILY,
