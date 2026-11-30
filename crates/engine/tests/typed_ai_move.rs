@@ -495,7 +495,7 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
     let base = e.mem.alloc(0x40);
     e.mem.set_u8(base + 4, r.pick(&[0x2b, 0x2b, 0x2a]) as u8);
     e.mem.set_u32(actor + 0x20, base);
-    e.mem.set_u32(actor + 0x108, r.pick(&[0, 0, 1, 2, 6]));
+    e.mem.set_u32(actor + 0x108, r.pick(&[0, 0, 0, 1, 2, 6]));
     let loaded = e.mem.alloc(0x20);
     e.mem
         .set_u32(loaded + 8, r.pick(&[0x3f80_0000, 0xff7f_ffff, 0xff7f_ffff]));
@@ -617,6 +617,9 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
     }
     // The camera (`00524c90`), after the loop above.
     set_answer(e, 0x06, camera);
+    // The warp: the blocked test (tag 7) mostly false and the navmesh (tag 9) mostly found.
+    set_answer(e, 0x07, r.pick(&[0, 0, 0, 1]));
+    set_answer(e, 0x09, r.pick(&[1, 1, 0]));
     set_answer(e, 0x0a, r.pick(&[0x3f00_0000, 0x4000_0000, 0x7fc0_0000]));
     set_answer(e, 0x0b, r.pick(&[0, 2, 5, 5]));
     set_answer(e, 0x0c, r.pick(&[0x3f80_0000, 0x4040_0000]));
@@ -729,7 +732,11 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
     if real_slots {
         let picks: [(u32, u32, u32); 16] = [
             (actor, 0x100, 0x008d_0360),
-            (actor, 0x224, r.pick(&[0x008d_0360, 0x0057_25b0])),
+            (
+                actor,
+                0x224,
+                r.pick(&[0x008d_0360, 0x0057_25b0, 0x0057_25b0]),
+            ),
             (actor, 0x214, r.pick(&[0x008d_8800, 0x00ac_bb70])),
             (actor, 0x4b4, 0x0087_d750),
             (actor, 0x2e8, 0x0087_d6a0),
