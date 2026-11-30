@@ -940,3 +940,41 @@ fn havok_body_rotation() {
         .run()
         .assert_same();
 }
+
+// ---- What is answered in place ----
+
+/// The bodies answered in place (or called directly) because a vtable slot holds them, with their
+/// last instruction's address in the exe: the height field's height and split slots (the child
+/// shape), `bhkRigidBody::GetPosition` (the collision family's world-data update) and the path
+/// interpolator's update (the animation family's blends).
+const ANSWERED_IN_PLACE: [(u32, u32); 4] = [
+    (0x00ca_fec0, 0x00ca_fee4),
+    (0x00cb_0020, 0x00cb_0027),
+    (0x00c8_d0f0, 0x00c8_d12a),
+    (0x00a3_f120, 0x00a3_f2ed),
+];
+
+/// None of those bodies is one an extender wraps (`WRAPS`, the game patches' `PATCH_WRAPS`: JIP LN
+/// models its vtable hooks as wraps, so the slot still holds the plain body), holds an extender's
+/// patch site, or is one a fix or plugin registers over (`overridable.tsv`): an answer in place
+/// would skip what the game expects to run.
+#[test]
+fn havok_slot_answers_are_not_wrapped() {
+    use engine_core::extend::{PATCH_WRAPS, SITES, WRAPS};
+    let wrapped: Vec<u32> = WRAPS
+        .iter()
+        .chain(PATCH_WRAPS.iter().copied().flatten())
+        .map(|w| w.addr)
+        .collect();
+    let overridable: Vec<u32> = include_str!("../../engine-core/data/overridable.tsv")
+        .lines()
+        .filter(|l| !l.starts_with('#') && !l.is_empty())
+        .filter_map(|l| u32::from_str_radix(l.split('\t').next().unwrap_or_default(), 16).ok())
+        .collect();
+    for (start, last) in ANSWERED_IN_PLACE {
+        assert!(!wrapped.contains(&start), "{start:08x} is wrapped");
+        assert!(!overridable.contains(&start), "{start:08x} is overridable");
+        let site = SITES.iter().find(|s| (start..=last).contains(&s.addr));
+        assert!(site.is_none(), "{start:08x} holds a site: {site:x?}");
+    }
+}

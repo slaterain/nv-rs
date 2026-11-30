@@ -171,7 +171,7 @@ pub fn quaternion_set_mul(e: &mut Engine, this: Ptr, left: Ptr, right: Ptr) {
 }
 
 // Typed from 00cb2d90
-/// The rotation of a quaternion (no engine-map name, `hkrotation.cpp`; `thiscall(this,
+/// The rotation of a quaternion (no engine-map name, `hkRotation`'s unit; `thiscall(this,
 /// &quaternion)`): three columns at `this` from `(x, y, z, w)`: `(1 - 2zz - 2yy, 2wz + 2yx, 2zx -
 /// 2wy, 2zy - 2wx)`, `(2yx - 2wz, 1 - 2zz - 2xx, 2wx + 2zy, 2wy + 2zx)` and `(2wy + 2zx, 2zy - 2wx,
 /// 1 - 2xx - 2yy, 0)`, every step as the exe's SSE code takes it (the sign flips `XORPS` with its
