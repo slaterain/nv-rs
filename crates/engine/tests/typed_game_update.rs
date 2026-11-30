@@ -3772,8 +3772,8 @@ fn game_update_readers() {
         .assert_same();
 }
 
-/// The bodies this family's typed code answers in place or calls directly (its typed calls into this
-/// family and the others, the readers it does in place, `PlayerCharacter::Update` through the
+/// The bodies this family's typed code answers in place or calls directly (its typed calls into
+/// this family and the others, the readers it does in place, `PlayerCharacter::Update` through the
 /// player's slot 0x2f8, `Controls::GetInstance`): none is wrapped by an extender (`extend.rs`'s
 /// wraps and the game patches' areas: a wrap has to run, so its body goes by address) or in
 /// `overridable.tsv` (a fix or a plugin may replace it).
