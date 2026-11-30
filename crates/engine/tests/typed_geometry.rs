@@ -1065,13 +1065,12 @@ fn get_interpolator() {
 
 /// `00a3b080`: morph data or none; the update data's byte +5; a forced update; `DontDoUpdate`'s
 /// answer; always updating; a target or none; the update tasks off, refused, for a shared data word,
-/// made or not, queued or run at once. The translation calls `GenMorphInterp` plainly.
+/// made or not, queued or run at once.
 #[test]
 fn update() {
     Diff::new(entry!(0x00a3_b080, morph::update(Ptr, Ptr)))
         .family(&geometry::GEOMETRY)
         .goes_by_address(&[0x00a3_6250])
-        .translation_calls_plainly(&[0x00a3_aa10])
         .max_calls(MAX_CALLS)
         .inputs(&[
             Input::Of(&[1, 0]),

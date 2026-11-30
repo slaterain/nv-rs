@@ -995,8 +995,8 @@ fn update_data(e: &mut Engine, same: u32) -> u32 {
     block(e, 0x10, &[time, 0x0101_0000, 0x0303_0302])
 }
 
-/// The time controllers' flags: inactive, active, forced, active and forced, active with the
-/// update flag (0x80).
+/// The time controllers' flags (8 is the active flag: `DontDoUpdate` skips without it): active,
+/// inactive, active and forced, forced, active with 0x80.
 const CONTROLLER_FLAGS: &[u32] = &[8, 0, 0x28, 0x20, 0x88];
 
 #[test]
@@ -1279,6 +1279,49 @@ fn values_timeline_update() {
     });
 }
 
+/// Key patterns with one key apart from the rest: key 0, key 2 and key 7, each way round.
+const LONE_PATTERNS: &[u32] = &[
+    0x0000_0001,
+    0xffff_fffe,
+    0x0000_0004,
+    0xffff_fffb,
+    0x0000_0080,
+    0xffff_ff7f,
+];
+
+#[test]
+fn values_timeline_update_scans() {
+    // Every combination (216) of the time (keys 0, 2 and 5), the count, a pattern with a lone
+    // opposite key, the previous index (also the key search's last index) and the previous value:
+    // pins where the two backward scans start and stop.
+    on_both(|word| {
+        Diff::new(entry!(
+            0x00a5_2d80,
+            bools::timeline_update(Ptr, f32, u32, Ptr) -> bool
+        ))
+        .vals()
+        .ignore_calls(&[BOOL_STEP])
+        .inputs(&[
+            Input::Of(&[HALF, 0x3fa0_0000, 0x4040_0000]),
+            Input::Of(&[8, 3]),
+            Input::Of(LONE_PATTERNS),
+            Input::Of(&[0, 2, 6]),
+            Input::Of(&[0, 1]),
+        ])
+        .max_cases(216)
+        .setup(|e, c| {
+            world(e);
+            let setup = [1, c.word(1), c.word(2), 0, c.word(3)];
+            let o = bool_interpolator(e, 0x00a5_2d80, setup);
+            words(e, o + 0x18, &[c.word(3), c.word(4)]);
+            let out = block(e, 4, &[0x6666_6666]);
+            vec![o, c.word(0), 0x1234, out]
+        })
+        .control_words(&[word])
+        .run()
+        .assert_same();
+    });
+}
 #[test]
 fn values_blend_bool_rtti() {
     Diff::new(entry!(0x00a5_6620, bools::blend_bool_rtti() -> Ptr))

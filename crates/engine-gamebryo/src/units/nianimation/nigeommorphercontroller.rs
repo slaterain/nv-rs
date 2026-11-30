@@ -672,7 +672,7 @@ pub fn ni_geom_morpher_controller_update(e: &mut Engine, this: Ptr, update: Ptr)
         return;
     }
     let time = x87_quiet_bits(e.mem.u32(this.wrapping_add(SCALED_TIME)));
-    ni_geom_morpher_controller_gen_morph_interp(e, Ptr::new(this), time);
+    e.call(0x00a3_aa10, &args![this, time]);
     if e.mem.u8(UPDATE_TASKS_ENABLED) == 0 {
         return;
     }

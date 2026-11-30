@@ -284,7 +284,7 @@ pub fn bs_bip_node_update_bip_only(e: &mut Engine, this: Ptr, time: f32, node: P
     if !node.is_null() {
         e.with_stack(0xc, |e, data| {
             e.call(UPDATE_DATA_CONSTRUCTOR, &args![data, time_bits, 1u32, 0u32]);
-            ni_av_object_update_object_controllers(e, node, data, 1);
+            e.call(0x004e_ff50, &args![node, data, 1u32]);
         });
     }
     fn_004f0020(e, 0);

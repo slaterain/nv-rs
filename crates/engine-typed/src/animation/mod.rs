@@ -26,7 +26,8 @@
 //! - [`sequence`]: the controller sequence's scaled time and its weights' and times' hand-out;
 //! - [`bhk_blend`]: the physics blend controller's update, and the ragdoll's relative rotation;
 //! - [`bspline`]: the compact B-spline interpolator's update, its curves' values (compact and
-//!   float), the degree-3 basis and the compacted values' expansion;
+//!   float), the degree-3 basis (`00a62660`, the exe's shared `this + 8` getter, which extra data,
+//!   the shader library and cloning call too) and the compacted values' expansion;
 //! - [`colors`]: the material color and alpha controllers, the point interpolator and the point
 //!   blend (update, single store, blend of several);
 //! - [`bools`]: the visibility controller, the bool and bool timeline interpolators and the bool

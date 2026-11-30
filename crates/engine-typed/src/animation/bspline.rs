@@ -70,7 +70,9 @@ fn k<R: Real>(value: f32) -> R {
 
 // Typed from 00a62660
 /// `NiBSplineBasisData::GetDegree3Basis` (Xbox PDB; `ECX` only): the basis inside the object, at
-/// `this + 8`.
+/// `this + 8`. The exe folds identical code, so this address is the shared `this + 8` getter that
+/// about 20 places call (extra data, the shader library, cloning, link fix-ups, control point
+/// counts): the same body for all of them, under this family's switch.
 pub fn degree3_basis(_e: &mut Engine, this: Ptr) -> Ptr {
     Ptr::new(this.addr().wrapping_add(8))
 }
