@@ -536,21 +536,15 @@ pub fn fn_006a2130(e: &mut Engine, this: Ptr, reserve: u32, size: u32) {
     }
     if size > 0 {
         let buffer = e.mem.u32(base + 4);
-        fn_006a2630(e, this, buffer, size);
+        e.call(0x006a_2630, &args![this, buffer, size]);
         e.mem.set_u32(base + 8, size);
     }
 }
 
 /// The shared body of `006a21c0` and `006a2770` (a `BSSimpleArray`'s
-/// buffer change to `capacity`, keeping `count` elements, `mover` moving
-/// them to a new buffer).
-fn array_reserve(
-    e: &mut Engine,
-    this: Ptr,
-    capacity: u32,
-    count: u32,
-    mover: fn(&mut Engine, Ptr, u32, u32, u32),
-) {
+/// buffer change to `capacity`, keeping `count` elements, the mover at
+/// `mover` moving them to a new buffer).
+fn array_reserve(e: &mut Engine, this: Ptr, capacity: u32, count: u32, mover: u32) {
     let base = this.addr();
     if e.mem.u32(base + 4) != 0 {
         if count == e.mem.u32(base + 0xc) {
@@ -560,7 +554,7 @@ fn array_reserve(
         } else {
             let buffer = e.vcall(base, SLOT_ALLOCATE, &args![capacity]).u32();
             let old = e.mem.u32(base + 4);
-            mover(e, this, buffer, old, count);
+            e.call(mover, &args![this, buffer, old, count]);
             e.call(ARRAY_FREE_BUFFER_006A8500, &args![this]);
             e.mem.set_u32(base + 4, buffer);
         }
@@ -613,14 +607,14 @@ pub fn fn_006a2270(e: &mut Engine, _this: Ptr, destination: u32, source: u32, co
 /// (`006a2270`), frees the old buffer (`006a8500`) and keeps the new one
 /// (the capacity is left to the caller).
 pub fn fn_006a21c0(e: &mut Engine, this: Ptr, capacity: u32, count: u32) {
-    array_reserve(e, this, capacity, count, fn_006a2270);
+    array_reserve(e, this, capacity, count, 0x006a_2270);
 }
 
 // Translated from 006a2770 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Unnamed in the engine map (`RET 8`): as `006a21c0`, with the elements
 /// moved by `00692480`.
 pub fn fn_006a2770(e: &mut Engine, this: Ptr, capacity: u32, count: u32) {
-    array_reserve(e, this, capacity, count, move_by_address);
+    array_reserve(e, this, capacity, count, MOVE_ELEMENTS_00692480);
 }
 
 // Translated from 006a1920 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -640,7 +634,7 @@ pub fn fn_006a1920(e: &mut Engine, this: Ptr) -> u32 {
         } else {
             let capacity = e.call(ARRAY_GROWN_CAPACITY_009A3910, &args![this]).u32();
             let count = e.mem.u32(base + 8);
-            fn_006a21c0(e, this, capacity, count);
+            e.call(0x006a_21c0, &args![this, capacity, count]);
             e.mem.set_u32(base + 0xc, capacity);
         }
     }
@@ -1669,7 +1663,7 @@ pub fn fn_006a1b20(e: &mut Engine, this: Ptr, other: Ptr) -> bool {
 // Translated from 006a1b00 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Unnamed in the engine map (cdecl, two words): `006a1b20(first, second)`.
 pub fn fn_006a1b00(e: &mut Engine, first: Ptr, second: Ptr) -> bool {
-    fn_006a1b20(e, first, second)
+    e.call(0x006a_1b20, &args![first, second]).bool()
 }
 
 // Translated from 006a1b80 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1704,7 +1698,9 @@ pub fn fn_006a1aa0(e: &mut Engine, this: Ptr, key: u32, start: u32, compare: u32
 /// Unnamed in the engine map (`RET 4`): whether the array holds an element
 /// `006a1b80` matches with `key` (`006a1aa0` from 0).
 pub fn fn_006a1460(e: &mut Engine, this: Ptr, key: u32) -> bool {
-    fn_006a1aa0(e, this, key, 0, 0x006a_1b80) != 0xffff_ffff
+    e.call(0x006a_1aa0, &args![this, key, 0u32, 0x006a_1b80])
+        .u32()
+        != 0xffff_ffff
 }
 
 // Translated from 006a2440 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1772,14 +1768,9 @@ pub fn fn_006a26d0(e: &mut Engine, _this: Ptr, first: u32, count: u32) {
 /// `006a2310` and `006a2470` (as `006a2130`): clears buffer, size and
 /// capacity; the reserve is raised to `size` when smaller; a non-zero
 /// reserve allocates through vtable slot +4 and sets the capacity; a
-/// non-zero size constructs the elements and sets the size.
-fn array_initialize(
-    e: &mut Engine,
-    this: Ptr,
-    reserve: u32,
-    size: u32,
-    construct: fn(&mut Engine, Ptr, u32, u32),
-) {
+/// non-zero size constructs the elements (at `construct`, by address, so
+/// a native body runs) and sets the size.
+fn array_initialize(e: &mut Engine, this: Ptr, reserve: u32, size: u32, construct: u32) {
     let base = this.addr();
     e.mem.set_u32(base + 4, 0);
     e.mem.set_u32(base + 8, 0);
@@ -1795,7 +1786,7 @@ fn array_initialize(
     }
     if size > 0 {
         let buffer = e.mem.u32(base + 4);
-        construct(e, this, buffer, size);
+        e.call(construct, &args![this, buffer, size]);
         e.mem.set_u32(base + 8, size);
     }
 }
@@ -1805,7 +1796,7 @@ fn array_initialize(
 /// `BSSimpleArray` of `BSSimpleArray<NavMeshPOV*,1024>` elements (see
 /// `array_initialize`; elements by `006a2000`).
 pub fn fn_006a20a0(e: &mut Engine, this: Ptr, reserve: u32, size: u32) {
-    array_initialize(e, this, reserve, size, fn_006a2000);
+    array_initialize(e, this, reserve, size, 0x006a_2000);
 }
 
 // Translated from 006a2310 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1813,7 +1804,7 @@ pub fn fn_006a20a0(e: &mut Engine, this: Ptr, reserve: u32, size: u32) {
 /// `BSSimpleArray` of `BSSimpleArray<FastNavMeshVertHandle,1024>` elements
 /// (see `array_initialize`; elements by `006a26d0`).
 pub fn fn_006a2310(e: &mut Engine, this: Ptr, reserve: u32, size: u32) {
-    array_initialize(e, this, reserve, size, fn_006a26d0);
+    array_initialize(e, this, reserve, size, 0x006a_26d0);
 }
 
 // Translated from 006a2470 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1821,7 +1812,7 @@ pub fn fn_006a2310(e: &mut Engine, this: Ptr, reserve: u32, size: u32) {
 /// `BSSimpleArray` of 8-byte elements (see `array_initialize`; elements by
 /// `006a23a0`).
 pub fn fn_006a2470(e: &mut Engine, this: Ptr, reserve: u32, size: u32) {
-    array_initialize(e, this, reserve, size, fn_006a23a0);
+    array_initialize(e, this, reserve, size, 0x006a_23a0);
 }
 
 // Translated from 006a16d0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1830,7 +1821,7 @@ pub fn fn_006a2470(e: &mut Engine, this: Ptr, reserve: u32, size: u32) {
 /// Returns `this`.
 pub fn fn_006a16d0(e: &mut Engine, this: Ptr) -> Ptr {
     e.mem.set_u32(this.addr(), ARRAY_VTABLE_0106B3D4);
-    fn_006a20a0(e, this, 0, 0);
+    e.call(0x006a_20a0, &args![this, 0u32, 0u32]);
     this
 }
 
@@ -1850,7 +1841,7 @@ pub fn fn_006a1860(e: &mut Engine, this: Ptr) -> Ptr {
 /// `this`.
 pub fn fn_006a18b0(e: &mut Engine, this: Ptr) -> Ptr {
     e.mem.set_u32(this.addr(), ARRAY_VTABLE_0106B3FC);
-    fn_006a2130(e, this, 0, 0);
+    e.call(0x006a_2130, &args![this, 0u32, 0u32]);
     this
 }
 
@@ -1861,7 +1852,7 @@ pub fn fn_006a18b0(e: &mut Engine, this: Ptr) -> Ptr {
 /// `006a2310(this, count, count)`. Returns `this`.
 pub fn fn_006a19b0(e: &mut Engine, this: Ptr, count: u32) -> Ptr {
     e.mem.set_u32(this.addr(), ARRAY_VTABLE_0106B410);
-    fn_006a2310(e, this, count, count);
+    e.call(0x006a_2310, &args![this, count, count]);
     this
 }
 
@@ -1870,7 +1861,7 @@ pub fn fn_006a19b0(e: &mut Engine, this: Ptr, count: u32) -> Ptr {
 /// stores): the vtable, then `006a2470(this, 0, 0)`. Returns `this`.
 pub fn fn_006a1a00(e: &mut Engine, this: Ptr) -> Ptr {
     e.mem.set_u32(this.addr(), ARRAY_VTABLE_0106B424);
-    fn_006a2470(e, this, 0, 0);
+    e.call(0x006a_2470, &args![this, 0u32, 0u32]);
     this
 }
 
@@ -1892,7 +1883,7 @@ pub fn fn_006a2850(e: &mut Engine, this: Ptr) -> Ptr {
 /// vtable, the scrap heap at +0x10 (`00aa42e0` on the holder `00401020`
 /// returns), then `006b3eb0(this, 0, 0)`. Returns `this`.
 pub fn fn_006a2500(e: &mut Engine, this: Ptr) -> Ptr {
-    fn_006a2850(e, this);
+    e.call(0x006a_2850, &args![this]);
     e.mem.set_u32(this.addr(), SCRAP_ARRAY_VTABLE_0106B438);
     let holder = e.call(SCRAP_HOLDER_00401020, &args![]).u32();
     let heap = e.call(SCRAP_HEAP_00AA42E0, &args![holder]).u32();
@@ -2069,7 +2060,7 @@ pub fn fn_006a1720(e: &mut Engine, this: Ptr, count: u32, shrink: u8) {
         }
         let size = e.mem.u32(base + 8);
         let first = (size << 4).wrapping_add(e.mem.u32(base + 4));
-        fn_006a2000(e, this, first, count.wrapping_sub(size));
+        e.call(0x006a_2000, &args![this, first, count.wrapping_sub(size)]);
         e.mem.set_u32(base + 8, count);
     } else if count < e.mem.u32(base + 8) {
         let rest = e.mem.u32(base + 8).wrapping_sub(count);
@@ -2083,7 +2074,7 @@ pub fn fn_006a1720(e: &mut Engine, this: Ptr, count: u32, shrink: u8) {
     } else {
         let size = e.mem.u32(base + 8);
         let first = (size << 4).wrapping_add(e.mem.u32(base + 4));
-        fn_006a2000(e, this, first, count.wrapping_sub(size));
+        e.call(0x006a_2000, &args![this, first, count.wrapping_sub(size)]);
         e.mem.set_u32(base + 8, count);
     }
 }
@@ -2097,7 +2088,7 @@ pub fn fn_006a1a50(e: &mut Engine, this: Ptr, value: Ptr) -> u32 {
     let base = this.addr();
     let index = e.call(ARRAY_RESERVE_00845460, &args![this]).u32();
     let place = e.mem.u32(base + 4).wrapping_add(index.wrapping_mul(8));
-    fn_006a23a0(e, this, place, 1);
+    e.call(0x006a_23a0, &args![this, place, 1u32]);
     let low = e.mem.u32(value.addr());
     let high = e.mem.u32(value.addr() + 4);
     let element = e.mem.u32(base + 4).wrapping_add(index.wrapping_mul(8));
