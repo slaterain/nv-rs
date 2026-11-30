@@ -1820,7 +1820,11 @@ fn an_occlusion_query_issued_outside_a_section_counts_its_packets_draws() {
         // (With `NV_WGPU_FRAME_NATIVE=1` the whole file goes through packets, the first run too.)
         let everywhere = std::env::var_os("NV_WGPU_FRAME_NATIVE").is_some_and(|v| v == "1");
         assert_eq!(counts[0].0, all, "{samples}: commands");
-        assert_eq!(counts[0].1 == 0, !everywhere, "{samples}: commands, no chunk");
+        assert_eq!(
+            counts[0].1 == 0,
+            !everywhere,
+            "{samples}: commands, no chunk"
+        );
         assert_eq!(counts[1].0, all, "{samples}: packets between commands");
         assert!(counts[1].1 >= 1, "{samples}: the draws went as packets");
     }
