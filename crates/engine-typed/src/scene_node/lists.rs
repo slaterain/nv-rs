@@ -337,7 +337,16 @@ pub fn find(e: &mut Engine, this: Ptr, value: u32, start: u32, compare: u32) -> 
         let buffer = e.mem.u32(array.wrapping_add(ARRAY_BUFFER));
         if buffer != 0 {
             let element = buffer.wrapping_add(index.wrapping_mul(4));
-            if e.call(compare, &args![element, value]).u8() != 0 {
+            let equal = if compare == WORDS_EQUAL {
+                typed_call!(
+                    lights::FAMILY,
+                    0x00b5_a980,
+                    lights::update::words_equal(e, Ptr::new(element), Ptr::new(value))
+                )
+            } else {
+                e.call(compare, &args![element, value]).u8() != 0
+            };
+            if equal {
                 return index;
             }
         }
@@ -355,10 +364,15 @@ pub fn find(e: &mut Engine, this: Ptr, value: u32, start: u32, compare: u32) -> 
 /// elements before the index and then `count - 1` from after it move into it, the old buffer goes
 /// to the free slot, and the count, buffer and capacity are set.
 pub fn remove_at(e: &mut Engine, this: Ptr, index: u32, shrink: u8) {
-    let array = this.addr();
+    remove_index(e, this.addr(), index, shrink != 0);
+}
+
+/// [`remove_at`]'s body, which the portal graph's switch ([`set_portal_graph`]) also inlines with the
+/// shrink on.
+fn remove_index(e: &mut Engine, array: u32, index: u32, shrink: bool) {
     let capacity = e.mem.u32(array.wrapping_add(ARRAY_CAPACITY));
     let count = e.mem.u32(array.wrapping_add(ARRAY_COUNT));
-    let shrinks = shrink != 0
+    let shrinks = shrink
         && if capacity > 0x400 {
             count <= capacity.wrapping_sub(0x800)
         } else {
@@ -1167,4 +1181,137 @@ pub fn remove_all(e: &mut Engine, this: Ptr<NiTPointerList>) {
     e.mem.set_u32(list.wrapping_add(8), 0);
     e.mem.set_u32(list, 0);
     e.mem.set_u32(list.wrapping_add(4), 0);
+}
+
+/// The node's object queues (`lObjectQueueUpdate` +0x108, `lObjectQueueUpdateActiveOnly` +0x114)
+/// and their lock (`011f9ec0`).
+const OBJECT_QUEUE: u32 = 0x108;
+const OBJECT_QUEUE_ACTIVE: u32 = 0x114;
+const OBJECT_QUEUE_LOCK: u32 = 0x011f_9ec0;
+/// A room's lights (an array: buffer +0xe0, count +0xe4, the array itself at +0xdc) and portals
+/// (list +0xb4); a portal's far object (+0x104) with its lights (array +0xb0: buffer +0xb4, count
+/// +0xb8); a light's rooms (+0x210) and portals (+0x220).
+const ROOM_LIGHTS: u32 = 0xdc;
+const ROOM_PORTALS: u32 = 0xb4;
+const PORTAL_TARGET: u32 = 0x104;
+const TARGET_LIGHTS: u32 = 0xb0;
+const LIGHT_ROOMS: u32 = 0x210;
+const LIGHT_PORTALS: u32 = 0x220;
+
+/// An array emptied as the exe inlines it: with a buffer, the buffer given to the free slot and
+/// buffer, capacity and count cleared.
+fn free_array(e: &mut Engine, array: u32) {
+    let buffer = e.mem.u32(array.wrapping_add(ARRAY_BUFFER));
+    if buffer != 0 {
+        e.vcall(array, SLOT_ARRAY_FREE, &args![buffer]);
+        e.mem.set_u32(array.wrapping_add(ARRAY_BUFFER), 0);
+        e.mem.set_u32(array.wrapping_add(ARRAY_CAPACITY), 0);
+        e.mem.set_u32(array.wrapping_add(ARRAY_COUNT), 0);
+    }
+}
+
+/// The first index of `value` in an array (its count read once, its buffer at each step, a null
+/// buffer never matching), as the exe inlines the search.
+fn index_in(e: &Engine, array: u32, value: u32) -> Option<u32> {
+    let count = e.mem.u32(array.wrapping_add(ARRAY_COUNT));
+    (0..count).find(|&i| {
+        let buffer = e.mem.u32(array.wrapping_add(ARRAY_BUFFER));
+        buffer != 0 && e.mem.u32(buffer.wrapping_add(4 * i)) == value
+    })
+}
+
+// Typed from 00b5ddf0
+/// The node's portal graph set (`thiscall(node, graph)`, a cell's attach or detach). For the
+/// current graph only the store. Otherwise, under the light queues' and the object queues' locks
+/// with `bAllowLightRemoveQueues` cleared: the five queues emptied; each room of the old graph taken
+/// out of the rooms of each of its lights and its light array freed; each portal of the room taken
+/// out of the portals of each light of its far object, and that object's light array freed. Then
+/// the flag set again, both locks given back, every light queued for removal ([`queue_all_removals`])
+/// and the graph stored.
+pub fn set_portal_graph(e: &mut Engine, this: Ptr, graph: u32) {
+    let node = this.addr();
+    if graph == e.mem.u32(node.wrapping_add(PORTAL_GRAPH)) {
+        e.mem.set_u32(node.wrapping_add(PORTAL_GRAPH), graph);
+        return;
+    }
+    lock_queues(e);
+    typed_call!(
+        dispatch::FAMILY,
+        0x0040_fbf0,
+        dispatch::refs::lock(e, Ptr::<LightLock>::new(OBJECT_QUEUE_LOCK), 0u32)
+    );
+    e.mem.set_u8(node.wrapping_add(ALLOW_REMOVE_QUEUES), 0);
+    for queue in [
+        LIGHT_QUEUE_ADD,
+        LIGHT_QUEUE_REMOVE,
+        LIGHT_QUEUE_UPDATE,
+        OBJECT_QUEUE,
+        OBJECT_QUEUE_ACTIVE,
+    ] {
+        let list = Ptr::new(node.wrapping_add(queue));
+        typed_call!(FAMILY, 0x00e7_4d40, remove_all(e, list));
+    }
+    let old = e.mem.u32(node.wrapping_add(PORTAL_GRAPH));
+    let mut rooms = if old != 0 {
+        e.mem.u32(old.wrapping_add(0x20))
+    } else {
+        0
+    };
+    while rooms != 0 {
+        let room = element_of(e, rooms);
+        rooms = next_of(e, rooms);
+        if room != 0 {
+            forget_room(e, room);
+        }
+    }
+    e.mem.set_u8(node.wrapping_add(ALLOW_REMOVE_QUEUES), 1);
+    unlock_queues(e);
+    dispatch::refs::unlock_inline(e, Ptr::<LightLock>::new(OBJECT_QUEUE_LOCK));
+    typed_call!(FAMILY, 0x00b5_d180, queue_all_removals(e, this));
+    e.mem.set_u32(node.wrapping_add(PORTAL_GRAPH), graph);
+}
+
+/// One room of the old graph let go (see [`set_portal_graph`]).
+fn forget_room(e: &mut Engine, room: u32) {
+    let lights = room.wrapping_add(ROOM_LIGHTS);
+    let mut index = 0u32;
+    while index < e.mem.u32(lights.wrapping_add(ARRAY_COUNT)) {
+        let buffer = e.mem.u32(lights.wrapping_add(ARRAY_BUFFER));
+        let light = e.mem.u32(buffer.wrapping_add(4 * index));
+        let rooms_of_light = light.wrapping_add(LIGHT_ROOMS);
+        if let Some(found) = index_in(e, rooms_of_light, room) {
+            typed_call!(
+                FAMILY,
+                0x00b5_ade0,
+                remove_at(e, Ptr::new(rooms_of_light), found, 1u8)
+            );
+        }
+        index += 1;
+    }
+    free_array(e, lights);
+    let mut portals = e.mem.u32(room.wrapping_add(ROOM_PORTALS));
+    while portals != 0 {
+        let portal = element_of(e, portals);
+        portals = next_of(e, portals);
+        if portal == 0 {
+            continue;
+        }
+        let target = e.mem.u32(portal.wrapping_add(PORTAL_TARGET));
+        let total = e
+            .mem
+            .i32(target.wrapping_add(TARGET_LIGHTS + ARRAY_COUNT));
+        let mut index = 0i32;
+        while index < total {
+            let target = e.mem.u32(portal.wrapping_add(PORTAL_TARGET));
+            let buffer = e.mem.u32(target.wrapping_add(TARGET_LIGHTS + ARRAY_BUFFER));
+            let light = e.mem.u32(buffer.wrapping_add(4 * index.unsigned_abs()));
+            let portals_of_light = light.wrapping_add(LIGHT_PORTALS);
+            if let Some(slot) = index_in(e, portals_of_light, portal) {
+                remove_index(e, portals_of_light, slot, true);
+            }
+            index += 1;
+        }
+        let target = e.mem.u32(portal.wrapping_add(PORTAL_TARGET));
+        free_array(e, target.wrapping_add(TARGET_LIGHTS));
+    }
 }
