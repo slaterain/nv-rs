@@ -27,7 +27,7 @@ const BOUND_BLOCK_SETUP: u32 = 0x0054_6890;
 const FLAG_WORLD_IS_PARENTS: u32 = 0x200;
 const FLAG_BOUND_FIXED: u32 = 0x2000;
 const FLAG_BOUND_FROM_CHILDREN: u32 = 0x0008_0000;
-const FLAG_BOUND_CHANGED: u32 = 0x0040_0000;
+const FLAG_BOUND_UNCHANGED: u32 = 0x0040_0000;
 
 /// The thirteen words of a transform, as `REP MOVSD` copies them.
 #[inline(always)]
@@ -194,8 +194,8 @@ pub fn bound_equal(e: &mut Engine, this: Ptr<NiBound>, other: Ptr<NiBound>) -> b
 /// the copy's radius is zero (a NaN radius stops). Without a bound one comes from the bound pool
 /// (slot 0x78), centred at zero with radius 0. A skinned geometry has its skin update the bound and
 /// moves it by the world transform in place (`00a7fea0`); the others move the model's bound
-/// (`00a7fdd0`). With bit 22 of the flags set, it stays set only when the bound changed
-/// (`00a92660` against the copy).
+/// (`00a7fdd0`). With bit 22 of the flags set, it stays set only when the new world bound equals the
+/// copy (`00a92660`).
 pub fn geometry_update_world_bound(e: &mut Engine, this: Ptr<NiGeometry>) {
     let object = this.cast::<NiAVObject>();
     let bound = e.get(object, NiAVObject::m_kWorldBound);
@@ -244,13 +244,13 @@ pub fn geometry_update_world_bound(e: &mut Engine, this: Ptr<NiGeometry>) {
             typed_call!(FAMILY, 0x00a7_fdd0, bound_update(e, bound, model, world));
         }
         let flags = e.get(object, NiAVObject::m_uFlags);
-        if flags & FLAG_BOUND_CHANGED != 0 {
+        if flags & FLAG_BOUND_UNCHANGED != 0 {
             let bound = e.get(object, NiAVObject::m_kWorldBound);
-            let changed = typed_call!(FAMILY, 0x00a9_2660, bound_equal(e, bound, old));
-            let flags = if changed {
-                flags | FLAG_BOUND_CHANGED
+            let unchanged = typed_call!(FAMILY, 0x00a9_2660, bound_equal(e, bound, old));
+            let flags = if unchanged {
+                flags | FLAG_BOUND_UNCHANGED
             } else {
-                flags & !FLAG_BOUND_CHANGED
+                flags & !FLAG_BOUND_UNCHANGED
             };
             e.set(object, NiAVObject::m_uFlags, flags);
         }
