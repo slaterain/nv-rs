@@ -7710,3 +7710,54 @@ fn a_native_chunk_hands_over_every_state_it_carries() {
     g.cover(0.5);
     assert_eq!(g.reds(), vec![255; 16], "after the second section");
 }
+
+/// A clear reads the viewport, the scissor rectangle and its switch set before it (stage 2, PR
+/// 2.0: with `NV_WGPU_FRAME_NATIVE=1` the sets and the clear are a section's packet, and the clear
+/// reads the native block the packet brought up to date): a colour clear of the viewport cut by
+/// the scissor rectangle, then one of a rectangle with the whole target's viewport.
+#[test]
+fn a_clear_reads_the_viewport_and_scissor_set_before_it() {
+    const SCISSORTESTENABLE: u32 = 174;
+    let Some(mut g) = Gpu::new(8, 1) else { return };
+    let (black, green, white) = ([0, 0, 0, 255], [0, 255, 0, 255], [255; 4]);
+    g.clear(1, 0xff00_0000, 1.0);
+    g.run(Cmd::SetViewport {
+        device: DEVICE,
+        viewport: [2, 2, 4, 4, 0f32.to_bits(), 1f32.to_bits()],
+    });
+    g.state(SCISSORTESTENABLE, 1);
+    g.run(Cmd::SetScissorRect {
+        device: DEVICE,
+        rect: [0, 0, 8, 5],
+    });
+    g.clear(1, 0xff00_ff00, 1.0);
+    g.state(SCISSORTESTENABLE, 0);
+    g.run(Cmd::SetViewport {
+        device: DEVICE,
+        viewport: [0, 0, 8, 8, 0f32.to_bits(), 1f32.to_bits()],
+    });
+    let rect = [7u32, 7, 8, 8];
+    g.run(Cmd::Clear {
+        device: DEVICE,
+        count: 1,
+        rects: Some(Data::from_words(&rect)),
+        flags: 1,
+        colour: 0xffff_ffff,
+        z: 0,
+        stencil: 0,
+        model: 0,
+    });
+    let px = g.pixels();
+    for y in 0..8 {
+        for x in 0..8 {
+            let want = if (x, y) == (7, 7) {
+                white
+            } else if (2..6).contains(&x) && (2..5).contains(&y) {
+                green
+            } else {
+                black
+            };
+            assert_eq!(px[8 * y + x], want, "pixel {x},{y}");
+        }
+    }
+}

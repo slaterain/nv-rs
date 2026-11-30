@@ -8,6 +8,13 @@
 //! a plain store into the recording context (`d3d9_stream::native::Recorder`); a draw writes one
 //! packet. No device model table, no Direct3D 9 command and no backend state is touched for them.
 //!
+//! The render targets, the depth surface, the clears, the copies (`StretchRect`), the queries'
+//! `Issue` and the new lighting's words at a clear are taken too (stage 2, PR 2.0): checked as the
+//! model checks them, the surfaces' counts kept at the call, each an entry of the packets in the
+//! stream's order. The section keeps the targets (the model's tables take them at the hand-over),
+//! so its viewport and clear checks read its own. A call that needs a reply (a query's `GetData`,
+//! a read-back) is still a boundary.
+//!
 //! Every other reach of the device state while a section is open goes through
 //! [`crate::device_mut`], which is a boundary first ([`boundary`]): the model's tables take the
 //! section's state in one pass (no counting: the counts were kept at the calls) and the packets go
@@ -22,11 +29,17 @@
 //! does not provide, memory not mapped) goes the old way, after the boundary; the section then
 //! loads everything again at its next call.
 
-use super::{is_sampler, is_transform, sampler_index, stage_index, texture_destroy, Device};
+use super::{
+    is_sampler, is_transform, sampler_index, stage_index, texture_destroy, Device,
+    CAPS_SIMULTANEOUS_RTS, D3DPOOL_DEFAULT, D3DPOOL_SYSTEMMEM, D3DUSAGE_DEPTHSTENCIL,
+    D3DUSAGE_RENDERTARGET,
+};
 use crate::d3d9::{DeviceState, D3DERR_INVALIDCALL, D3D_OK};
 use crate::d3d9resource as res;
 use crate::{Engine, Ptr};
-use d3d9_stream::native::{sampler_of, slot_of, ModelSink, Recorder, CLIP_PLANES, SLOTS, STREAMS};
+use d3d9_stream::native::{
+    sampler_of, slot_of, ModelSink, Recorder, CLIP_PLANES, SLOTS, STREAMS, TARGETS,
+};
 
 /// The hooks `engine_core::native_draw` calls at each world-draw half.
 pub(super) static HOOKS: engine_core::native_draw::Hooks = engine_core::native_draw::Hooks {
@@ -86,6 +99,9 @@ pub(crate) struct Section {
     /// new lighting's words recorded at them go after the section's packets (the clear is a
     /// boundary first; PR 1.4). For the log.
     clears: [u64; 2],
+    /// Targets, depth surfaces, clears, copies, queries' `Issue`s and the new lighting's words taken
+    /// as packet entries since the last report (stage 2, PR 2.0; the log).
+    entries: u64,
     /// This thread's count of calls made through the layer's functions at the device entry at the
     /// last report (the log).
     entry_seen: u64,
@@ -114,6 +130,7 @@ struct Fields {
     fallbacks: u64,
     chunks: u64,
     clears: [u64; 2],
+    entries: u64,
     entry_seen: u64,
     direct: u64,
 }
@@ -140,6 +157,7 @@ impl Section {
             fallbacks: 0,
             chunks: 0,
             clears: [0; 2],
+            entries: 0,
             entry_seen: 0,
             direct: 0,
             check: None,
@@ -162,6 +180,7 @@ impl Section {
             fallbacks,
             chunks,
             clears,
+            entries,
             entry_seen,
             direct,
             // The check's own: the copy and its counts.
@@ -179,6 +198,7 @@ impl Section {
             fallbacks,
             chunks,
             clears,
+            entries,
             entry_seen,
             direct,
         }
@@ -195,12 +215,14 @@ impl Section {
             fallbacks,
             chunks,
             clears,
+            entries,
             entry_seen,
             direct,
         } = f;
         (self.device, self.reload, self.in_scene, self.halves) = (device, reload, in_scene, halves);
         (self.boundaries, self.fallbacks, self.chunks) = (boundaries, fallbacks, chunks);
         (self.entry_seen, self.direct, self.clears) = (entry_seen, direct, clears);
+        self.entries = entries;
     }
 }
 
@@ -298,7 +320,7 @@ fn report(n: &mut Section) {
     // The halves run on the thread that reports (the drawing thread is off with sections).
     let entry = engine_core::real_threads::native_entry_calls();
     eprintln!(
-        "NV_NATIVE_DRAW: {} halves: {:.0} draws a half, {:.1} KB of packets a half ({:.1} chunks), boundaries {:.2} a half on this thread and {:.2} from others, {} calls the old way, {:.0} register sets a half left out as repeats, {:.0} calls a half taken at the device entry (real threads; this thread), {:.0} of them written straight in, clears inside the halves: {} depth only and {} colour and depth",
+        "NV_NATIVE_DRAW: {} halves: {:.0} draws a half, {:.1} KB of packets a half ({:.1} chunks), boundaries {:.2} a half on this thread and {:.2} from others, {} calls the old way, {:.0} register sets a half left out as repeats, {:.0} calls a half taken at the device entry (real threads; this thread), {:.0} of them written straight in, clears inside the halves: {} depth only and {} colour and depth, {} targets, clears, copies, queries and the new lighting's words taken as packet entries",
         n.halves,
         n.rec.draws as f64 / halves,
         n.rec.words as f64 * 4.0 / 1024.0 / halves,
@@ -311,9 +333,11 @@ fn report(n: &mut Section) {
         n.direct as f64 / halves,
         n.clears[0],
         n.clears[1],
+        n.entries,
     );
     n.direct = 0;
     n.clears = [0; 2];
+    n.entries = 0;
     n.rec.draws = 0;
     n.rec.repeats = 0;
     n.rec.words = 0;
@@ -323,10 +347,9 @@ fn report(n: &mut Section) {
     n.fallbacks = 0;
 }
 
-/// A clear (`flags`: `D3DCLEAR_*`) on this thread inside a half: counted for the log when it clears
-/// the depth (the new lighting records its words at the depth-only clear and at the scene's colour
-/// and depth clear; inside a half they go after the section's packets, the clear being a boundary
-/// first).
+/// A clear (`flags`: `D3DCLEAR_*`) on this thread inside a half that went the old way: counted for
+/// the log when it clears the depth (the new lighting records its words at the depth-only clear and
+/// at the scene's colour and depth clear; a clear the section takes, [`clear`], counts there).
 pub(super) fn clear_in_half(e: &mut Engine, flags: u32) {
     if !engine_core::native_draw::in_section() || flags & 2 == 0 {
         return;
@@ -358,7 +381,8 @@ fn hand_over(state: &mut DeviceState, count: bool) {
     if n.rec.model_pending() {
         if let Some(d) = o.devices.get_mut(&n.device) {
             let b = res::bindings_in(&mut o.resources.bindings, n.device);
-            n.rec.hand_over(&mut Model { d, b });
+            let surfaces = &o.surfaces;
+            n.rec.hand_over(&mut Model { d, b, surfaces });
         }
         busy = true;
     }
@@ -410,6 +434,8 @@ pub(super) fn direct_writes_for_tests(state: &DeviceState) -> u64 {
 struct Model<'a> {
     d: &'a mut Device,
     b: &'a mut res::Bindings,
+    /// The surfaces (a target's size, for the rectangles `SetRenderTarget(0)` sets).
+    surfaces: &'a engine_core::AddrMap<u32, super::Surface>,
 }
 
 impl ModelSink for Model<'_> {
@@ -481,6 +507,20 @@ impl ModelSink for Model<'_> {
             b.constants_set[slot / 64] |= 1 << (slot % 64);
         }
     }
+    /// As the model's `SetRenderTarget` leaves its tables (the counts were kept at the call).
+    fn target(&mut self, index: u32, surface: u32) {
+        self.d.render_targets[index as usize] = surface;
+        if index == 0 {
+            if let Some(s) = self.surfaces.get(&surface) {
+                let (w, h) = (s.desc[6], s.desc[7]);
+                self.d.viewport = [0, 0, w, h, 0f32.to_bits(), 1f32.to_bits()];
+                self.d.scissor = [0, 0, w, h];
+            }
+        }
+    }
+    fn depth_stencil(&mut self, surface: u32) {
+        self.d.depth_stencil = surface;
+    }
     fn viewport(&mut self, viewport: [u32; 6]) {
         self.d.viewport = viewport;
     }
@@ -530,6 +570,8 @@ fn load(n: &mut Section, d: &Device, b: &res::Bindings) {
     let clip: [Option<[u32; 4]>; CLIP_PLANES] =
         std::array::from_fn(|i| d.clip_planes.get(&(i as u32)).copied());
     rec.load_pass(d.viewport, d.scissor.map(|x| x as i32), &clip);
+    let targets: &[u32; TARGETS] = &d.render_targets;
+    rec.load_targets(targets, d.depth_stencil);
     // The render side may have forgotten handles or set its rectangles meanwhile.
     rec.forget_sent();
     // Its register store holds the model's registers (the repeats left out against them).
@@ -552,8 +594,7 @@ fn load(n: &mut Section, d: &Device, b: &res::Bindings) {
 /// The parts of the device state a taken call reaches, with no boundary.
 struct Parts<'a> {
     n: &'a mut Section,
-    devices: &'a engine_core::AddrMap<u32, Device>,
-    surfaces: &'a engine_core::AddrMap<u32, super::Surface>,
+    surfaces: &'a mut engine_core::AddrMap<u32, super::Surface>,
     textures: &'a mut engine_core::AddrMap<u32, super::Texture>,
     objects: &'a mut engine_core::AddrMap<u32, res::Object>,
 }
@@ -578,8 +619,7 @@ fn parts(state: &mut DeviceState, this: Ptr) -> Option<Parts<'_>> {
     }
     Some(Parts {
         n,
-        devices: &o.devices,
-        surfaces: &o.surfaces,
+        surfaces: &mut o.surfaces,
         textures: &mut o.textures,
         objects: &mut o.resources.objects,
     })
@@ -1664,12 +1704,8 @@ pub(crate) fn viewport(e: &mut Engine, this: Ptr, viewport: Ptr) -> Option<u32> 
         return Some(D3DERR_INVALIDCALL);
     }
     let words: [u32; 6] = std::array::from_fn(|i| mem.u32(viewport.addr() + 4 * i as u32));
-    let Some(desc) = p
-        .devices
-        .get(&this.addr())
-        .and_then(|d| p.surfaces.get(&d.render_targets[0]))
-        .map(|s| s.desc)
-    else {
+    // Against the section's render target 0 (the model's at the load, or one set in the section).
+    let Some(desc) = p.surfaces.get(&p.n.rec.target(0)).map(|s| s.desc) else {
         return fallback(p.n);
     };
     let right = u64::from(words[0]) + u64::from(words[2]);
@@ -1703,4 +1739,317 @@ pub(crate) fn transform(e: &mut Engine, this: Ptr, state: u32, matrix: Ptr) -> O
     let m: [u32; 16] = std::array::from_fn(|i| mem.u32(matrix.addr() + 4 * i as u32));
     p.n.rec.set_transform(state, m);
     Some(D3D_OK)
+}
+
+// ---- Targets, clears, copies, queries and the port's words (stage 2, PR 2.0) -----------------
+//
+// Each checked as the model checks it, the surfaces' counts kept at the call as the model keeps
+// them, then an entry of the packets in the stream's order (`d3d9_stream::native::Recorder`'s
+// stage 2 entries). What the model would refuse is refused here with nothing done (its refusal
+// sends nothing); what it would do otherwise than these (a surface's end, a call it does not
+// provide, memory not mapped) goes the old way after the boundary.
+
+/// What a surface's references count on: the surface, or the texture whose level it is.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Holder {
+    Surface(u32),
+    Texture(u32),
+}
+
+fn holder(surfaces: &engine_core::AddrMap<u32, super::Surface>, s: u32) -> Option<Holder> {
+    let x = surfaces.get(&s)?;
+    Some(if x.container != 0 {
+        Holder::Texture(x.container)
+    } else {
+        Holder::Surface(s)
+    })
+}
+
+/// A texture's count moved by a taken call, for `NV_D3D9_REFS` (`super::note_reference`, after the
+/// call): the texture, the change, the count after it.
+type Note = Option<(u32, &'static str, u32)>;
+
+/// The model's `AddRef` of the device's new surface `new` for a slot, then its `Release` of the old
+/// one `old` (either 0 for none), when that release would not end `old`: false with nothing done
+/// otherwise (the call then goes the old way, which ends it). The textures' changes into `notes`.
+fn swap_surfaces(p: &mut Parts<'_>, new: u32, old: u32, notes: &mut [Note; 2]) -> bool {
+    let new = if new == 0 {
+        None
+    } else {
+        match holder(p.surfaces, new) {
+            Some(h) => Some(h),
+            None => return false,
+        }
+    };
+    let old = if old == 0 {
+        None
+    } else {
+        match holder(p.surfaces, old) {
+            Some(h) => Some(h),
+            None => return false,
+        }
+    };
+    // The release's count after the add, checked first.
+    let again = |h: Holder| u32::from(new == Some(h));
+    match old {
+        Some(Holder::Surface(s)) => {
+            let x = &p.surfaces[&s];
+            if (x.references + again(Holder::Surface(s))).saturating_sub(1) == 0 && !x.implicit {
+                return false;
+            }
+        }
+        Some(Holder::Texture(t)) => {
+            let Some(x) = p.textures.get(&t) else {
+                return false;
+            };
+            let left = x.references + again(Holder::Texture(t));
+            if left == 0 || (left == 1 && x.bound == 0) {
+                return false;
+            }
+        }
+        None => {}
+    }
+    match new {
+        Some(Holder::Surface(s)) => p.surfaces.get_mut(&s).expect("a surface").references += 1,
+        Some(Holder::Texture(t)) => {
+            let x = p.textures.get_mut(&t).expect("a level's texture");
+            x.references += 1;
+            notes[0] = Some((t, "AddRef", x.references));
+        }
+        None => {}
+    }
+    match old {
+        Some(Holder::Surface(s)) => {
+            let x = p.surfaces.get_mut(&s).expect("a surface");
+            x.references = x.references.saturating_sub(1);
+        }
+        Some(Holder::Texture(t)) => {
+            let x = p.textures.get_mut(&t).expect("a level's texture");
+            x.references -= 1;
+            notes[1] = Some((t, "Release", x.references));
+        }
+        None => {}
+    }
+    true
+}
+
+/// `notes` given to `NV_D3D9_REFS` as the model's `AddRef` and `Release` give them.
+fn note_all(e: &Engine, notes: &[Note; 2]) {
+    for (t, what, left) in notes.iter().flatten() {
+        super::note_reference(e, Ptr::new(*t), what, *left);
+    }
+}
+
+/// `NumSimultaneousRTs` of the device's caps as the model's `SetRenderTarget` asks them
+/// (`IDirect3D9::GetDeviceCaps` of adapter 0 and the device's type, read from the machine table
+/// with no boundary); none where that call would not answer.
+fn simultaneous_rts(state: &DeviceState, device: u32) -> Option<u32> {
+    let d = state.device_objects.devices.get(&device)?;
+    let [adapter, device_type, ..] = d.creation;
+    if adapter != 0 {
+        return None;
+    }
+    let caps = crate::d3d9::caps_in(state, device_type)?;
+    let at = CAPS_SIMULTANEOUS_RTS;
+    Some(u32::from_le_bytes(caps.get(at..at + 4)?.try_into().ok()?))
+}
+
+/// `SetRenderTarget(index, surface)` as the model's: an index at or past the caps'
+/// `NumSimultaneousRTs`, a null surface at index 0, or a surface that is no render target refused;
+/// the new surface counted and the old one let go of; the target into the packets (index 0 sets the
+/// viewport and the scissor rectangle to the whole target on the render side and, at the hand-over,
+/// in the model).
+pub(crate) fn render_target(e: &mut Engine, this: Ptr, index: u32, surface: u32) -> Option<u32> {
+    let mut notes = [None; 2];
+    {
+        let state = raw!(e);
+        let rts = simultaneous_rts(state, this.addr());
+        let mut p = parts(state, this)?;
+        let Some(rts) = rts else {
+            return fallback(p.n);
+        };
+        if index >= rts || index as usize >= TARGETS || (surface == 0 && index == 0) {
+            return Some(D3DERR_INVALIDCALL);
+        }
+        let target = |s: &super::Surface| s.desc[2] & D3DUSAGE_RENDERTARGET != 0;
+        if surface != 0 && !p.surfaces.get(&surface).is_some_and(target) {
+            return Some(D3DERR_INVALIDCALL);
+        }
+        let old = p.n.rec.target(index as usize);
+        if !swap_surfaces(&mut p, surface, old, &mut notes) {
+            return fallback(p.n);
+        }
+        p.n.rec.set_target(index as usize, surface);
+        p.n.entries += 1;
+    }
+    note_all(e, &notes);
+    Some(D3D_OK)
+}
+
+/// `SetDepthStencilSurface(surface)` as the model's: a surface that is no depth surface refused,
+/// the new one counted and the old one let go of; into the packets.
+pub(crate) fn depth_stencil(e: &mut Engine, this: Ptr, surface: u32) -> Option<u32> {
+    let mut notes = [None; 2];
+    {
+        let mut p = parts(raw!(e), this)?;
+        let depth = |s: &super::Surface| s.desc[2] & D3DUSAGE_DEPTHSTENCIL != 0;
+        if surface != 0 && !p.surfaces.get(&surface).is_some_and(depth) {
+            return Some(D3DERR_INVALIDCALL);
+        }
+        let old = p.n.rec.depth();
+        if !swap_surfaces(&mut p, surface, old, &mut notes) {
+            return fallback(p.n);
+        }
+        p.n.rec.set_depth(surface);
+        p.n.entries += 1;
+    }
+    note_all(e, &notes);
+    Some(D3D_OK)
+}
+
+/// A `Clear`'s words: count, rectangles, flags, colour, z (bits), stencil.
+pub(crate) type ClearCall = (u32, Ptr, u32, u32, u32, u32);
+
+/// `Clear` the model answers `D3D_OK` (its `clear_answer`, with the section's depth surface): the
+/// new lighting's words for it (`light`, the frame's reader: `crate::d3d9real::clear_words`), then
+/// the clear, into the packets; a depth clear counted for the log. A clear the model refuses (the
+/// old way records it all the same) or rectangles not in mapped memory go the old way.
+pub(crate) fn clear(
+    e: &mut Engine,
+    this: Ptr,
+    (count, rects, flags, colour, z, stencil): ClearCall,
+    light: Option<fn(&Engine) -> Option<crate::d3d9real::SceneView>>,
+) -> Option<u32> {
+    let words = crate::d3d9real::clear_words(e, flags, light);
+    let held = crate::device_held(e);
+    let mem = &e.mem;
+    let p = parts(crate::device_raw(&mut e.device, held), this)?;
+    // `D3DCLEAR_TARGET`, `ZBUFFER`, `STENCIL`.
+    let all = 1 | 2 | 4;
+    let n = 4 * u64::from(count);
+    if (count == 0) != rects.is_null()
+        || flags == 0
+        || flags & !all != 0
+        || (flags & 6 != 0 && p.n.rec.depth() == 0)
+        // Its words fit a packet entry's 24-bit count.
+        || n >= 1 << 23
+        || !mapped(mem, rects.addr(), 4 * n)
+    {
+        return fallback(p.n);
+    }
+    for (state, m) in &words {
+        p.n.rec.words(*state, m);
+    }
+    // The rectangles' words on the stack up to 16 rectangles (the game clears one or none).
+    let mut inline = [0u32; 64];
+    let mut heap = Vec::new();
+    let w: &mut [u32] = if n <= 64 {
+        &mut inline[..n as usize]
+    } else {
+        heap.resize(n as usize, 0);
+        &mut heap
+    };
+    for (i, word) in w.iter_mut().enumerate() {
+        *word = mem.u32(rects.addr() + 4 * i as u32);
+    }
+    let rect_words = (!rects.is_null()).then_some(&*w);
+    p.n.rec.clear(rect_words, flags, colour, z, stencil);
+    if flags & 2 != 0 {
+        p.n.clears[usize::from(flags & 1 != 0)] += 1;
+    }
+    p.n.entries += 1 + words.len() as u64;
+    Some(D3D_OK)
+}
+
+/// `StretchRect(source, (source rectangle, destination rectangle), destination, filter)` as the
+/// model answers it: a render-target destination in the default pool and a default-pool source
+/// other than it, into the packets; else refused (nothing sent, as the model's refusal sends
+/// nothing). A source the model does not provide (not of this layer, a depth surface, a kind not
+/// measured) or a rectangle not in mapped memory goes the old way.
+pub(crate) fn stretch_rect(
+    e: &mut Engine,
+    this: Ptr,
+    source: u32,
+    (source_rect, destination_rect): (u32, u32),
+    destination: u32,
+    filter: u32,
+) -> Option<u32> {
+    let held = crate::device_held(e);
+    let mem = &e.mem;
+    let p = parts(crate::device_raw(&mut e.device, held), this)?;
+    let desc = |s: u32| p.surfaces.get(&s).map(|s| (s.desc, s.container));
+    let (Some((from, from_texture)), to) = (desc(source), desc(destination)) else {
+        return fallback(p.n);
+    };
+    let Some((to, _)) = to else {
+        return Some(D3DERR_INVALIDCALL);
+    };
+    let measured =
+        from[2] & D3DUSAGE_RENDERTARGET != 0 || from_texture != 0 || from[3] == D3DPOOL_SYSTEMMEM;
+    if (from[2] | to[2]) & D3DUSAGE_DEPTHSTENCIL != 0 || !measured {
+        return fallback(p.n);
+    }
+    // `D3DSURFACE_DESC`: Usage +2, Pool +3.
+    let ok = source != destination
+        && to[2] & D3DUSAGE_RENDERTARGET != 0
+        && to[3] == D3DPOOL_DEFAULT
+        && from[3] == D3DPOOL_DEFAULT;
+    if !ok {
+        return Some(D3DERR_INVALIDCALL);
+    }
+    let rect = |at: u32| match at {
+        0 => Some(None),
+        at if mapped(mem, at, 16) => {
+            Some(Some(std::array::from_fn(|i| mem.u32(at + 4 * i as u32))))
+        }
+        _ => None,
+    };
+    let (Some(a), Some(b)) = (rect(source_rect), rect(destination_rect)) else {
+        return fallback(p.n);
+    };
+    p.n.rec.stretch_rect(source, a, destination, b, filter);
+    p.n.entries += 1;
+    Some(D3D_OK)
+}
+
+/// A query's `Issue(flags)` (checked by the caller) taken by this thread's open section of the
+/// query's device `device`: its entry written when the backend has the query's counterpart (the
+/// command is recorded only then; an `END` counted as `crate::d3d9real::query_issue` counts it).
+/// False, with nothing done, without such a section.
+pub(crate) fn query_issue(state: &mut DeviceState, device: u32, query: u32, flags: u32) -> bool {
+    if parts(state, Ptr::new(device)).is_none() {
+        return false;
+    }
+    if crate::d3d9real::query_issue_taken(&mut state.real, query, flags) {
+        let p = parts(state, Ptr::new(device)).expect("loaded just now");
+        p.n.rec.query_issue(query, flags);
+        p.n.entries += 1;
+    }
+    true
+}
+
+/// The port's own words `words` for the render side (the new lighting's camera and sun,
+/// `crate::d3d9real`'s) as entries of this thread's open section of `this`: true; false, with
+/// nothing done, without one (the caller records them as commands).
+pub(crate) fn words(e: &mut Engine, this: u32, words: &[(u32, [u32; 16])]) -> bool {
+    if !engine_core::native_draw::in_section() {
+        return false;
+    }
+    let Some(p) = parts(raw!(e), Ptr::new(this)) else {
+        return false;
+    };
+    for (state, m) in words {
+        p.n.rec.words(*state, m);
+    }
+    p.n.entries += words.len() as u64;
+    true
+}
+
+/// Tests: the device's `Clear(flags)` of the whole viewport taken by this thread's section of
+/// `this` with the sun shadows on and a sunny exterior camera (its words first), as a run with the
+/// new lighting takes it ([`clear`]).
+#[cfg(test)]
+pub(super) fn sunny_clear_taken_for_tests(e: &mut Engine, this: u32, flags: u32) -> Option<u32> {
+    let call = (0, Ptr::new(0), flags, 0, 0, 0);
+    crate::d3d9real::with_sun_for_tests(|sunny| clear(e, Ptr::new(this), call, Some(sunny)))
 }

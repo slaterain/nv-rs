@@ -480,30 +480,12 @@ impl Backend for WgpuBackend {
             }
             Cmd::SetClipPlane { index, plane, .. } => d.set_clip_plane(index, plane),
             Cmd::ColorFill { .. } => d.not_provided("ColorFill is not provided (skipped)"),
-            // The new lighting's frame parameters, recorded just before the game's depth-only
-            // clear of its scene ([`scene_light`]); no Direct3D 9 transform has this number.
-            Cmd::SetTransform { state, matrix, .. } if state == scene_light::STATE => {
-                d.scene_light(&matrix.to_words());
-            }
-            // The sun shadows' frame, recorded just after the new lighting's ([`sun_shadow`]).
-            Cmd::SetTransform { state, matrix, .. } if state == sun_shadow::STATE => {
-                d.sun_shadows(&matrix.to_words());
-            }
-            // The sun shadows' camera and frame at the scene's clear, for this frame's lit draws.
-            Cmd::SetTransform { state, matrix, .. } if state == sun_shadow::VIEW_STATE => {
-                d.sun_begin_view(&matrix.to_words());
-            }
-            // The world the camera is in, before them: a new one forgets the casters kept.
-            Cmd::SetTransform { state, matrix, .. } if state == sun_shadow::WORLD_STATE => {
-                d.sun_world(&matrix.to_words());
-            }
-            Cmd::SetTransform { state, matrix, .. } if state == sun_shadow::BEGIN_STATE => {
-                d.sun_lookup(&matrix.to_words());
-            }
-            // The new lighting switched while playing, recorded right after the game's `Present`:
-            // its parts on or off from the next frame ([`scene_light::SWITCH_STATE`]).
-            Cmd::SetTransform { state, matrix, .. } if state == scene_light::SWITCH_STATE => {
-                d.switch_lighting(&matrix.to_words());
+            // The port's own words: the new lighting's camera and sun, its switch
+            // ([`device::Device::port_words`]; no Direct3D 9 transform has these numbers).
+            Cmd::SetTransform { state, matrix, .. }
+                if d3d9_stream::native::is_port_words(state) =>
+            {
+                d.port_words(state, &matrix.to_words());
             }
             // The game's brightness: kept for the frames shown in the window ([`ramp`]).
             Cmd::SetGammaRamp {

@@ -4649,9 +4649,10 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
             (None, Some(d)) => (d.width, d.height),
             _ => return,
         };
-        let v = self.st.viewport;
-        let scissored =
-            self.st.rs[rs::SCISSORTESTENABLE] != 0 && self.st.scissor != [0, 0, w as i32, h as i32];
+        // The block in force ([`Device::b`]): a native section's clear reads the section's.
+        let b = self.b();
+        let (v, scissor, scissor_on) = (b.viewport, b.scissor, b.rs[rs::SCISSORTESTENABLE] != 0);
+        let scissored = scissor_on && scissor != [0, 0, w as i32, h as i32];
         let whole = v.x == 0 && v.y == 0 && v.w >= w && v.h >= h && !scissored;
         let rects_whole = match rects {
             None => true,
@@ -4673,8 +4674,8 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
                 (v.x + v.w).min(w) as i32,
                 (v.y + v.h).min(h) as i32,
             ];
-            if self.st.rs[rs::SCISSORTESTENABLE] != 0 {
-                let s = self.st.scissor;
+            if scissor_on {
+                let s = scissor;
                 area = [
                     area[0].max(s[0]),
                     area[1].max(s[1]),
@@ -8410,6 +8411,28 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
         pass.set_pipeline(&pipeline);
         pass.set_bind_group(0, &group, &[]);
         pass.draw(0..3, 0..1);
+    }
+
+    /// The port's own words (`SetTransform` of a number no Direct3D 9 transform has; a command,
+    /// or a native section's entry): the new lighting's camera and sun at the game's clears, its
+    /// switch after a `Present`. Other numbers are not the port's: nothing.
+    pub(crate) fn port_words(&mut self, state: u32, words: &[u32]) {
+        match state {
+            // The new lighting's frame parameters, recorded just before the game's depth-only
+            // clear of its scene ([`scene_light`]).
+            scene_light::STATE => self.scene_light(words),
+            // The sun shadows' frame, recorded just after the new lighting's ([`sun_shadow`]).
+            sun_shadow::STATE => self.sun_shadows(words),
+            // The sun shadows' camera and frame at the scene's clear, for this frame's lit draws.
+            sun_shadow::VIEW_STATE => self.sun_begin_view(words),
+            // The world the camera is in, before them: a new one forgets the casters kept.
+            sun_shadow::WORLD_STATE => self.sun_world(words),
+            sun_shadow::BEGIN_STATE => self.sun_lookup(words),
+            // The new lighting switched while playing, recorded right after the game's `Present`:
+            // its parts on or off from the next frame ([`scene_light::SWITCH_STATE`]).
+            scene_light::SWITCH_STATE => self.switch_lighting(words),
+            _ => {}
+        }
     }
 
     /// The new lighting's step ([`scene_light`]) on the bound colour target and depth surface,

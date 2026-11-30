@@ -203,9 +203,34 @@ fn issue(e: &mut Engine, this: Ptr, flags: u32) -> u32 {
         ISSUE_END => State::Ended,
         _ => panic!("IDirect3DQuery9::Issue({flags:#x}) is not provided"),
     };
+    // Taken by a native section of the query's device on this thread: an entry of its packets
+    // (`super::d3d9device`'s `native`), with no boundary.
+    if engine_core::native_draw::in_section() {
+        let held = crate::device_held(e);
+        let s = crate::device_raw(&mut e.device, held);
+        let device = s.device_objects.queries.queries[&this.addr()].device;
+        if super::d3d9device::native::query_issue(s, device, this.addr(), flags) {
+            if let Some(q) = s.device_objects.queries.queries.get_mut(&this.addr()) {
+                q.state = state;
+            }
+            return D3D_OK;
+        }
+    }
     query(e, this).state = state;
     super::d3d9real::query_issue(e, this.addr(), flags);
     D3D_OK
+}
+
+/// Tests: each query's address, state (0 fresh, 1 begun, 2 ended) and count, by address.
+#[cfg(test)]
+pub(crate) fn states_for_tests(e: &mut Engine) -> Vec<u32> {
+    let mut all: Vec<[u32; 3]> = queries(e)
+        .queries
+        .iter()
+        .map(|(q, x)| [*q, x.state as u32, x.references])
+        .collect();
+    all.sort_unstable();
+    all.concat()
 }
 
 /// Writes `size` bytes of `value` (zero-extended past its 4 bytes) at `data`.
