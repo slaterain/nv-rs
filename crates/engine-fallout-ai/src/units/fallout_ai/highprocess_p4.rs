@@ -1224,7 +1224,8 @@ pub fn high_process_update_3d_model(e: &mut Engine, this: Ptr, actor: Ptr) {
             if e.call(0x005b_9b00, &args![]).bool() && e.call(0x008c_51c0, &args![actor]).bool() {
                 let list = e.call(EXTRA_DATA_LIST, &args![actor]).u32();
                 let extra = e.call(0x0042_2820, &args![list]).u32();
-                let power = e.mem.f32(extra + 0xc);
+                // `FLD`/`FSTP` (008f6d81): a signalling NaN quieted.
+                let power = x87_quiet(e.mem.f32(extra + 0xc));
                 e.vcall(actor.addr(), 0x384, &args![1u32, power]);
             } else {
                 e.call(0x008c_4640, &args![actor]);
@@ -5740,7 +5741,7 @@ pub fn high_process_fade_update(e: &mut Engine, this: Ptr, actor: u32) -> bool {
         _ => {}
     }
     e.call(ACTOR_UPDATE_ALPHA, &args![actor]);
-    fn_008ff080(e, this)
+    e.call(0x008f_f080, &args![this]).bool()
 }
 
 // ---- Special idles and sounds ----------------------------------------------------------

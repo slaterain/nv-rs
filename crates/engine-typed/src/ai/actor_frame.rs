@@ -78,6 +78,9 @@ const BYTE_145: u32 = 0x0087_d770;
 const KNOCKED: u32 = 0x0088_4560;
 const BASE_IMMOBILE: u32 = 0x0087_d750;
 const ANSWERS_FALSE: u32 = 0x0047_c850;
+/// `HighProcess::Update3dModel` (its slot 0x464) and the other classes' `004534f0` there.
+const UPDATE_3D_MODEL: u32 = 0x008f_69e0;
+const NOTHING_ONE_WORD: u32 = 0x0045_34f0;
 const ANSWERS_ZERO: u32 = 0x00ac_bb70;
 const LOCATION_ON_REFERENCE: u32 = 0x008a_e4c0;
 const PROCESS_ANIMATION: u32 = 0x0060_2150;
@@ -677,9 +680,10 @@ fn move_out_of_cell(e: &mut Engine, actor: u32) {
 /// The step of an actor that is not the player (`thiscall(actor, time, unused)`, `RET 8`): none
 /// for a reference with the form flag 0x200000 (`00576d30`); the time (quieted, scaled for VATS);
 /// with a process and the menu 0x3f0 not shown (`00702680(0x3f0, 0)`), the process's slot 0x464
-/// with the actor and, when its muzzle flash (slot 0x6b8) is there, `009bb080(flash, time,
-/// actor)`; a reference with a base form gets [`move_out_of_cell`]; a process at level 0 gets
-/// `008fec10(process, actor)`.
+/// with the actor (`HighProcess::Update3dModel` as a typed call, nothing for `004534f0`) and, when
+/// its muzzle flash (slot 0x6b8) is there, `MuzzleFlash::Update(flash, time, actor)` (a typed
+/// call); a reference with a base form gets [`move_out_of_cell`]; a process at level 0 gets
+/// `HighProcess::FadeUpdate(process, actor)` (a typed call).
 pub fn non_player_step(e: &mut Engine, this: Ptr, time: f32, _unused: u32) {
     let actor = this.addr();
     let time = f32::from_bits(x87_quiet_bits(time.to_bits()));
@@ -689,12 +693,27 @@ pub fn non_player_step(e: &mut Engine, this: Ptr, time: f32, _unused: u32) {
     let time = vats_scaled(e, actor, time);
     if process_of(e, actor) != 0 && !e.call(0x0070_2680, &args![0x3f0u32, 0u32]).bool() {
         let process = process_of(e, actor);
-        e.vcall(process, 0x464, &args![actor]);
+        // `HighProcess::Update3dModel` as a typed call; the other classes' `004534f0` does nothing.
+        match slot_target(e, process, 0x464) {
+            UPDATE_3D_MODEL => typed_call!(
+                FAMILY,
+                0x008f_69e0,
+                super::actor_step::update_3d_model(e, Ptr::new(process), Ptr::new(actor))
+            ),
+            NOTHING_ONE_WORD => {}
+            _ => {
+                e.vcall(process, 0x464, &args![actor]);
+            }
+        }
         let process = process_of(e, actor);
         if flash_of(e, process) != 0 {
             let process = process_of(e, actor);
             let flash = flash_of(e, process);
-            e.call(0x009b_b080, &args![flash, time, actor]);
+            typed_call!(
+                FAMILY,
+                0x009b_b080,
+                super::actor_step::flash_update(e, Ptr::new(flash), time, Ptr::new(actor))
+            );
         }
     }
     if e.mem.u32(actor.wrapping_add(0x20)) != 0 {
@@ -702,7 +721,11 @@ pub fn non_player_step(e: &mut Engine, this: Ptr, time: f32, _unused: u32) {
     }
     let process = process_of(e, actor);
     if process != 0 && level_of(e, process) == 0 {
-        e.call(0x008f_ec10, &args![process, actor]);
+        typed_call!(
+            FAMILY,
+            0x008f_ec10,
+            super::actor_step::fade_update(e, Ptr::new(process), actor)
+        );
     }
 }
 

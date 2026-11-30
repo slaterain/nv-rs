@@ -27,15 +27,16 @@
 //! the process's slots, wherever the game calls those. The floats are moved (a load that quiets a
 //! signalling NaN where the exe loads with `FLD`), compared, or one operation on two floats stored
 //! as a float (the timers less a time, the fade's step, the muzzle flash's time over the time
-//! divisor), which is the exe's result at either precision. The light value's sums and scale are
-//! the exe's x87 steps at the running thread's precision (`engine_core::x87`).
+//! divisor), which is the exe's result at either precision. The light value's height (two
+//! subtractions) and its timer (a product and a sum) are the exe's x87 steps at the running
+//! thread's precision (`engine_core::x87`), as are their translations.
 
-use super::{actor_frame, movement, FAMILY};
-use crate::{ai_queries, cell_refs, dispatch, extra_data, game_update, multibound};
+use super::{actor_frame, FAMILY};
+use crate::native::to_float;
+use crate::{cell_refs, dispatch, extra_data, game_update, multibound};
 use crate::{pathing, scene, scene_node, slot_target};
 use engine_core::ptr::Ptr;
-use engine_core::typed::leaf;
-use engine_core::x87::{x87_add, x87_div, x87_m32, x87_mul, x87_quiet_bits, x87_sub};
+use engine_core::x87::{x87_add, x87_m32, x87_mul, x87_quiet_bits, x87_sub};
 use engine_core::{args, typed_call, Engine};
 
 /// The player.
@@ -526,7 +527,10 @@ pub fn pending_actions(e: &mut Engine, this: Ptr) {
     if flags & 0x10000 != 0 {
         let process = process_of(e, actor);
         let sights = e.vcall(process, 0x404, &[]).u8();
-        e.call(SET_IRON_SIGHTS, &args![actor, u32::from(sights), 1u32, 0u32]);
+        e.call(
+            SET_IRON_SIGHTS,
+            &args![actor, u32::from(sights), 1u32, 0u32],
+        );
     }
 }
 
@@ -615,7 +619,10 @@ fn equip_or_reload(e: &mut Engine, actor: u32, animation: u32, equipped_form: u3
     if weapon != 0 && equipped_form != 0 {
         let modded = e.call(HAS_MOD_EFFECT_ACTIVE, &args![weapon, 2u32]).u8();
         clip = e
-            .call(GET_FORM_CLIP_ROUNDS, &args![equipped_form, u32::from(modded)])
+            .call(
+                GET_FORM_CLIP_ROUNDS,
+                &args![equipped_form, u32::from(modded)],
+            )
             .i32();
     }
     let inventory = e.call(GET_INVENTORY_CHANGES, &args![actor]).u32();
@@ -631,13 +638,21 @@ fn equip_or_reload(e: &mut Engine, actor: u32, animation: u32, equipped_form: u3
     let mut index = 0i32;
     if ammo != 0 {
         let next = e.mem.u32(ammo.wrapping_add(4));
-        index = (next as i32).wrapping_add(1);
+        index = i32::from_le_bytes(next.to_le_bytes()).wrapping_add(1);
     }
     if ammo != 0 && index <= count {
         let form = entry_form(e, ammo);
         e.call(
             QUEUE_EQUIP_OBJECT,
-            &args![actor, form, index as u32, 0u32, 1u32, 0u32, 0u32],
+            &args![
+                actor,
+                form,
+                u32::from_le_bytes(index.to_le_bytes()),
+                0u32,
+                1u32,
+                0u32,
+                0u32
+            ],
         );
     }
     if index < clip && count != index && count != 0 {
@@ -765,7 +780,7 @@ fn weapon_form_setup(e: &mut Engine, actor: u32) {
 
 /// A package's type (`0041ca90`: its signed byte at +0x20).
 fn package_type(e: &Engine, package: u32) -> i32 {
-    i32::from(e.mem.u8(package.wrapping_add(0x20)) as i8)
+    i32::from(e.mem.i8(package.wrapping_add(0x20)))
 }
 
 /// The 0x2 block of [`pending_actions`]: the weapon in hand equipped (the actor's slot 0x3ec with
@@ -1050,11 +1065,9 @@ fn reload_3d(e: &mut Engine, process: u32, actor: u32, flags: u8, player: u32) {
 }
 
 /// The global whose position the target notice measures from (the player), the limit setting
-/// (`011cd2f4`, its float at +4), the distance to a point (`00572380`, a float) and the singleton
-/// `004534f0` is called on (`011c3b3c`).
+/// (`011cd2f4`, its float at +4) and the distance to a point (`00572380`, a float).
 const NOTICE_LIMIT: u32 = 0x011c_d2f4;
 const DISTANCE_TO: u32 = 0x0057_2380;
-const NOTICE_SINGLETON: u32 = 0x011c_3b3c;
 
 // Typed from 00936ef0
 /// Whether `this` is within the notice limit of the player (`thiscall(reference)`): its distance
@@ -1078,20 +1091,12 @@ pub fn notice_flag(e: &mut Engine, this: u32) -> bool {
 /// The target notice (`thiscall(reference, force)`, `RET 4`): the reference's 3D (slot 0x1d0),
 /// when it is there and either its flag ([`notice_flag`]) is clear or `force` is set, and the
 /// reference is within the limit ([`within_notice_limit`]), goes to `004534f0` on the singleton at
-/// `011c3b3c`, a body that does nothing.
+/// `011c3b3c`: a body that does nothing, so only the tests are made (in the exe's order).
 pub fn notice_target(e: &mut Engine, this: u32, force: u8) {
     let object = actor_frame::reference_3d(e, this);
-    if object != 0
+    let _ = object != 0
         && (!typed_call!(FAMILY, 0x0093_6fb0, notice_flag(e, object)) || force != 0)
-        && typed_call!(FAMILY, 0x0093_6ef0, within_notice_limit(e, this))
-    {
-        let singleton = e.mem.u32(NOTICE_SINGLETON);
-        typed_call!(
-            dispatch::FAMILY,
-            0x0045_34f0,
-            dispatch::refs::nothing_2(e, singleton, object)
-        );
-    }
+        && typed_call!(FAMILY, 0x0093_6ef0, within_notice_limit(e, this));
 }
 
 // ---- The expired detection event ------------------------------------------------------------
@@ -1197,13 +1202,14 @@ fn set_light_level_slot(e: &mut Engine, process: u32, bits: u32) {
 /// light at the actor ([`light_sum`]) times 100.0, kept within 0.0 and 100.0 (a NaN stays), is the
 /// light level (slot 0x738), and the timer is the level times 0.01 plus 3.0 (two x87 steps at the
 /// running thread's precision, stored as a float).
+#[allow(clippy::neg_cmp_op_on_partial_ord)] // The exe's flag tests: a NaN takes the side its jump gives it.
 pub fn calculate_light_value(e: &mut Engine, this: Ptr, actor: u32, extra: u8) {
     let process = this.addr();
     let timer = light_timer_slot(e, process);
     // `FCOMP` with 0.0, `TEST AH, 0x41`: above or unordered only runs the timer down.
     if !(timer <= double_at(e, ZERO)) {
         let again = light_timer_slot(e, process);
-        let left = (again - f64::from(frame_time(e))) as f32;
+        let left = to_float(again - f64::from(frame_time(e)));
         set_light_timer_slot(e, process, x87_quiet_bits(left.to_bits()));
         return;
     }
@@ -1217,10 +1223,10 @@ pub fn calculate_light_value(e: &mut Engine, this: Ptr, actor: u32, extra: u8) {
         value = 0.0;
     }
     set_light_level_slot(e, process, x87_quiet_bits(value.to_bits()));
-    let scaled = x87_add(
+    let scaled = to_float(x87_add(
         x87_mul(f64::from(value), double_at(e, HUNDREDTH)),
         double_at(e, THREE),
-    ) as f32;
+    ));
     set_light_timer_slot(e, process, x87_quiet_bits(scaled.to_bits()));
 }
 
@@ -1273,7 +1279,21 @@ fn light_sum(e: &mut Engine, process: u32, actor: u32, extra: bool) -> f32 {
             e.call(INIT_LIGHTING, &args![actor, node]);
             0.0f32
         } else {
-            lit_scene(e, scene, actor, light, held, [counter, second_sum, out_value, state, top_buffer, bottom_buffer])
+            lit_scene(
+                e,
+                scene,
+                actor,
+                light,
+                held,
+                [
+                    counter,
+                    second_sum,
+                    out_value,
+                    state,
+                    top_buffer,
+                    bottom_buffer,
+                ],
+            )
         };
         typed_call!(
             dispatch::FAMILY,
@@ -1285,7 +1305,14 @@ fn light_sum(e: &mut Engine, process: u32, actor: u32, extra: bool) -> f32 {
 }
 
 /// [`light_sum`] with the scene's lighting: the sums at the raised point, times 100.0.
-fn lit_scene(e: &mut Engine, scene: u32, actor: u32, first: u32, held: u32, locals: [u32; 6]) -> f32 {
+fn lit_scene(
+    e: &mut Engine,
+    scene: u32,
+    actor: u32,
+    first: u32,
+    held: u32,
+    locals: [u32; 6],
+) -> f32 {
     let [counter, second_sum, out_value, state, top_buffer, bottom_buffer] = locals;
     let player = e.mem.u32(PLAYER);
     let node = e.call(SCENE_NODE_OF, &args![scene]).u32();
@@ -1297,15 +1324,15 @@ fn lit_scene(e: &mut Engine, scene: u32, actor: u32, first: u32, held: u32, loca
     let top = e.vcall(actor, 0x1dc, &args![top_buffer]).u32();
     let bottom = e.vcall(actor, 0x1d8, &args![bottom_buffer]).u32();
     // `FLD`, `FSUB dword`, `FSUB` 1.0 (double), stored; `FDIV` 2.0 (double), stored; `FADD dword`.
-    let height = x87_sub(
+    let height = to_float(x87_sub(
         x87_sub(
             x87_m32(e.mem.u32(top.wrapping_add(8))),
             x87_m32(e.mem.u32(bottom.wrapping_add(8))),
         ),
         double_at(e, ONE),
-    ) as f32;
-    let half = (f64::from(height) / double_at(e, TWO)) as f32;
-    let z = (f64::from(f32::from_bits(z)) + f64::from(half)) as f32;
+    ));
+    let half = to_float(f64::from(height) / double_at(e, TWO));
+    let z = to_float(f64::from(f32::from_bits(z)) + f64::from(half));
     let z = z.to_bits();
     let mut total;
     if actor == player {
@@ -1333,7 +1360,7 @@ fn lit_scene(e: &mut Engine, scene: u32, actor: u32, first: u32, held: u32, loca
                 0x00b9_bc50,
                 crate::lights::scene_light::luminance_at(e, Ptr::new(light), x, y, z, held)
             );
-            total = (f64::from(amount) + f64::from(total)) as f32;
+            total = to_float(f64::from(amount) + f64::from(total));
             // 00922de0: `00e93000` takes the iterator alone (`RET 4`); the property is not read.
             light = e.call(NEXT_LIGHT, &args![state]).u32();
             let seen = e.mem.u32(counter);
@@ -1346,7 +1373,7 @@ fn lit_scene(e: &mut Engine, scene: u32, actor: u32, first: u32, held: u32, loca
             let pair = e.call(NODE_PAIR, &args![node]).u32();
             let point = typed_call!(FAMILY, 0x0092_3000, member_at_d4(e, pair));
             let second_length = point_length(e, point);
-            let sum = (f64::from(first_length) + f64::from(second_length)) as f32;
+            let sum = to_float(f64::from(first_length) + f64::from(second_length));
             e.mem.set_u32(second_sum, sum.to_bits());
         }
     }
@@ -1359,17 +1386,17 @@ fn lit_scene(e: &mut Engine, scene: u32, actor: u32, first: u32, held: u32, loca
             game_update::frame::cell_is_interior(e, cell)
         );
     if interior {
-        total = (f64::from(total) + f64::from(f32::from_bits(e.mem.u32(second_sum)))) as f32;
+        total = to_float(f64::from(total) + f64::from(f32::from_bits(e.mem.u32(second_sum))));
     } else if node != 0 {
         let amount = typed_call!(
             crate::lights::FAMILY,
             0x00b9_bc50,
             crate::lights::scene_light::luminance_at(e, Ptr::new(node), x, y, z, 0)
         );
-        total = (f64::from(amount) + f64::from(total)) as f32;
+        total = to_float(f64::from(amount) + f64::from(total));
     }
     let total = f32::from_bits(x87_quiet_bits(total.to_bits()));
-    (f64::from(total) * double_at(e, HUNDRED)) as f32
+    to_float(f64::from(total) * double_at(e, HUNDRED))
 }
 
 /// `00404010` of a point's floats twice (`f(x, f(y, z))`), each loaded with `FLD` and the inner
@@ -1436,7 +1463,9 @@ pub fn update_reparent_weapon(e: &mut Engine, this: Ptr, actor: u32) {
         if !e.call(ANIMATION_BUSY, &args![animation]).bool() {
             let animation = e.mem.u32(process.wrapping_add(0x1c0));
             if e.call(ANIMATION_DATA, &args![animation]).u32() != 0 {
-                let group = e.call(PACK_ANIM_GROUP, &args![0u32, kind, 0x18u32, 0u32]).u16();
+                let group = e
+                    .call(PACK_ANIM_GROUP, &args![0u32, kind, 0x18u32, 0u32])
+                    .u16();
                 let animation = e.mem.u32(process.wrapping_add(0x1c0));
                 if !e
                     .call(GROUP_LOADED, &args![animation, u32::from(group)])
@@ -1527,18 +1556,18 @@ fn timer_rate(e: &Engine) -> f32 {
 
 // Typed from 009bb080
 /// `MuzzleFlash::Update` (Xbox PDB; `thiscall(flash, elapsed, reference)`, `RET 8`): with a flash
-/// node, it is positioned ([`position_3d`]) and hidden while not enabled; the master particle
+/// node, it is positioned ([`flash_position_3d`]) and hidden while not enabled; the master particle
 /// addon nodes follow `bEnabled` against `bMPSEnabled`; the light is updated when asked
 /// (`009bb8a0`). The time is the elapsed time over the timer rate in VATS (its mode 4, a positive
 /// rate) or for an actor whose actor value 0x33 is positive. The enable timer runs down by it and,
 /// while enabled, the duration: at or below 0.0 (not a NaN) the duration is the projectile's flash
 /// duration again, the enable timer its reset, the flash disabled and its light to update.
-pub fn update(e: &mut Engine, this: Ptr, elapsed: f32, reference: Ptr) {
+pub fn flash_update(e: &mut Engine, this: Ptr, elapsed: f32, reference: Ptr) {
     let flash = this.addr();
     if flash_node(e, flash) == 0 {
         return;
     }
-    typed_call!(FAMILY, 0x009b_b240, position_3d(e, this, reference));
+    typed_call!(FAMILY, 0x009b_b240, flash_position_3d(e, this, reference));
     let hidden = u32::from(e.mem.u8(flash.wrapping_add(FLASH_ENABLED)) == 0);
     let node = flash_node(e, flash);
     e.call(SET_HIDDEN, &args![node, hidden]);
@@ -1563,32 +1592,29 @@ pub fn update(e: &mut Engine, this: Ptr, elapsed: f32, reference: Ptr) {
     }
     let mut elapsed = f32::from_bits(x87_quiet_bits(elapsed.to_bits()));
     // `0044ddc0`: the VATS state's mode at +8. `FCOMP` with 0.0: only a positive rate (not a NaN).
-    let scaled = if e.mem.u32(VATS_STATE + 8) == 4 && f64::from(timer_rate(e)) > double_at(e, ZERO)
-    {
-        true
-    } else if is_actor(e, reference.addr()) {
-        super::mobile_object::actor_value(e, reference.addr(), 0x33) > 0
-    } else {
-        false
-    };
+    let scaled = (e.mem.u32(VATS_STATE + 8) == 4 && f64::from(timer_rate(e)) > double_at(e, ZERO))
+        || (is_actor(e, reference.addr())
+            && super::mobile_object::actor_value(e, reference.addr(), 0x33) > 0);
     if scaled {
-        elapsed = (f64::from(elapsed) / f64::from(timer_rate(e))) as f32;
+        elapsed = to_float(f64::from(elapsed) / f64::from(timer_rate(e)));
     }
     let at = flash.wrapping_add(FLASH_ENABLE_TIMER);
     let timer = f32::from_bits(e.mem.u32(at));
-    e.mem
-        .set_u32(at, ((f64::from(timer) - f64::from(elapsed)) as f32).to_bits());
+    e.mem.set_u32(
+        at,
+        to_float(f64::from(timer) - f64::from(elapsed)).to_bits(),
+    );
     if e.mem.u8(flash.wrapping_add(FLASH_ENABLED)) == 0 {
         return;
     }
     let at = flash.wrapping_add(FLASH_DURATION);
     let duration = f32::from_bits(e.mem.u32(at));
-    let duration = (f64::from(duration) - f64::from(elapsed)) as f32;
+    let duration = to_float(f64::from(duration) - f64::from(elapsed));
     e.mem.set_u32(at, duration.to_bits());
     // `FCOMP` with 0.0, `TEST AH, 0x41`, `JP`: at most 0.0, not a NaN.
     if f64::from(f32::from_bits(e.mem.u32(at))) <= double_at(e, ZERO) {
         let projectile = e.mem.u32(flash.wrapping_add(FLASH_PROJECTILE));
-        let reload = e.call(FLASH_DURATION_OF, &args![projectile]).f64() as f32;
+        let reload = to_float(e.call(FLASH_DURATION_OF, &args![projectile]).f64());
         e.mem.set_u32(at, reload.to_bits());
         let reset = x87_quiet_bits(e.mem.u32(ENABLE_TIMER_RESET));
         e.mem.set_u32(flash.wrapping_add(FLASH_ENABLE_TIMER), reset);
@@ -1648,7 +1674,7 @@ fn copy_words(e: &mut Engine, to: u32, from: u32, words: u32) {
 /// node not under that parent yet is attached (through the parent's slot 0xdc on the main thread,
 /// queued otherwise) and its fade alpha set to 1.0. Off the main thread the player's update is
 /// skipped and a warning printed once.
-pub fn position_3d(e: &mut Engine, this: Ptr, reference: Ptr) {
+pub fn flash_position_3d(e: &mut Engine, this: Ptr, reference: Ptr) {
     let flash = this.addr();
     let reference = reference.addr();
     if flash_node(e, flash) == 0
@@ -1710,7 +1736,7 @@ fn position_in_frame(
             copy_words(e, inverse, transposed.addr(), 9);
             // `FLD1`, `FDIV dword`, stored: one operation on floats.
             let scale = f32::from_bits(e.mem.u32(world.wrapping_add(0x30)));
-            let scale = (1.0 / f64::from(scale)) as f32;
+            let scale = to_float(1.0 / f64::from(scale));
             e.mem.set_u32(inverse.wrapping_add(0x30), scale.to_bits());
             let negated = typed_call!(
                 pathing::FAMILY,
@@ -1744,12 +1770,7 @@ fn position_in_frame(
         let product = typed_call!(
             dispatch::FAMILY,
             0x0062_c250,
-            dispatch::math::compose(
-                e,
-                Ptr::new(inverse),
-                Ptr::new(at(PRODUCT)),
-                Ptr::new(world)
-            )
+            dispatch::math::compose(e, Ptr::new(inverse), Ptr::new(at(PRODUCT)), Ptr::new(world))
         );
         copy_words(e, local, product.addr(), 13);
         player_update = true;
@@ -1764,7 +1785,7 @@ fn position_in_frame(
             } else {
                 e.call(PLAYER_GET_ANIMATION, &args![player, 1u32]).u32()
             };
-            time = e.call(ANIMATION_TIME, &args![animation]).f64() as f32;
+            time = to_float(e.call(ANIMATION_TIME, &args![animation]).f64());
         }
         parent
     } else {
@@ -1813,7 +1834,11 @@ fn position_in_frame(
             game_update::frame::update_data_new(e, data, time, 0, 0)
         );
         let node = flash_node(e, flash);
-        typed_call!(scene::FAMILY, 0x00a5_9c60, scene::walk::update(e, Ptr::new(node), data));
+        typed_call!(
+            scene::FAMILY,
+            0x00a5_9c60,
+            scene::walk::update(e, Ptr::new(node), data)
+        );
     }
 }
 
@@ -1829,7 +1854,8 @@ fn transform_new(e: &mut Engine, at: u32) {
 // Typed from 009bb690
 /// The flash fired (`thiscall(flash)`) once its enable timer has run out (at most 0.0, not a
 /// NaN): enabled, its light to update and its duration the projectile's flash duration.
-pub fn fire(e: &mut Engine, this: Ptr) {
+#[allow(clippy::neg_cmp_op_on_partial_ord)] // The exe's flag test: a NaN is not run out.
+pub fn flash_fire(e: &mut Engine, this: Ptr) {
     let flash = this.addr();
     let timer = f32::from_bits(e.mem.u32(flash.wrapping_add(FLASH_ENABLE_TIMER)));
     if !(f64::from(timer) <= double_at(e, ZERO)) {
@@ -1838,7 +1864,7 @@ pub fn fire(e: &mut Engine, this: Ptr) {
     e.mem.set_u8(flash.wrapping_add(FLASH_ENABLED), 1);
     e.mem.set_u8(flash.wrapping_add(FLASH_UPDATE_LIGHT), 1);
     let projectile = e.mem.u32(flash.wrapping_add(FLASH_PROJECTILE));
-    let duration = e.call(FLASH_DURATION_OF, &args![projectile]).f64() as f32;
+    let duration = to_float(e.call(FLASH_DURATION_OF, &args![projectile]).f64());
     e.mem
         .set_u32(flash.wrapping_add(FLASH_DURATION), duration.to_bits());
 }
@@ -1875,7 +1901,7 @@ pub fn update_flashes(e: &mut Engine, this: Ptr, delta: f32) {
             typed_call!(
                 FAMILY,
                 0x009b_b080,
-                update(e, Ptr::new(item), delta, Ptr::new(reference))
+                flash_update(e, Ptr::new(item), delta, Ptr::new(reference))
             );
             if remove {
                 e.with_stack(4, |e, local| {
@@ -2021,7 +2047,7 @@ pub fn fade_update(e: &mut Engine, this: Ptr, actor: u32) -> bool {
     };
     // `FDIVR double` of the frame time by the setting's float, stored as a float.
     let time = f64::from(frame_time(e));
-    let step = (time / f64::from(setting_float(e, setting))) as f32;
+    let step = to_float(time / f64::from(setting_float(e, setting)));
     let alpha = alpha_at(e, process);
     match state {
         1 | 3 => {

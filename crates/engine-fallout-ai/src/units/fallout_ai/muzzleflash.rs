@@ -226,7 +226,7 @@ pub fn muzzle_flash_update(e: &mut Engine, this: Ptr<MuzzleFlash>, elapsed: f32,
     if flash_node(e, this) == 0 {
         return;
     }
-    muzzle_flash_position_3d(e, this, reference);
+    e.call(0x009b_b240, &args![this, reference]);
     let hidden = !e.get(this, MuzzleFlash::bEnabled) as u32;
     let node = flash_node(e, this);
     e.call(NODE_SET_HIDDEN, &args![node, hidden]);
@@ -244,7 +244,7 @@ pub fn muzzle_flash_update(e: &mut Engine, this: Ptr<MuzzleFlash>, elapsed: f32,
         e.set(this, MuzzleFlash::bMPSEnabled, false);
     }
     if e.get(this, MuzzleFlash::bUpdateLight) {
-        muzzle_flash_update_light(e, this);
+        e.call(0x009b_b8a0, &args![this]);
     }
 
     let mut elapsed = elapsed;
@@ -534,7 +534,7 @@ pub fn fn_009bb6d0(e: &mut Engine, reference: Ptr, source: Ptr) {
     }
     if e.vcall(process, 0x6b8, &args![]).u32() != 0 {
         let flash = e.vcall(process, 0x6b8, &args![]).u32();
-        fn_009bb690(e, Ptr::new(flash));
+        e.call(0x009b_b690, &args![flash]);
     }
 }
 

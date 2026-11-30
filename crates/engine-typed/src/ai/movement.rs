@@ -659,7 +659,8 @@ pub fn heading(e: &mut Engine, this: Ptr, skip_adjust: u8) -> f32 {
     let actor = this.addr();
     let heading = e.mem.f32(actor.wrapping_add(0x2c));
     if skip_adjust != 0 || !is_actor(e, actor) {
-        return heading;
+        // `FLD` (the exe returns it in `ST0`): a signalling NaN quieted.
+        return f32::from_bits(x87_quiet_bits(heading.to_bits()));
     }
     let base = e.mem.u32(actor.wrapping_add(0x20));
     if !typed_call!(

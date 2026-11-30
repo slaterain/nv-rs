@@ -77,7 +77,10 @@ pub fn fn_00936ef0(e: &mut Engine, this: u32) -> bool {
 /// `0x011c3b3c` with the object.
 pub fn fn_00936f50(e: &mut Engine, this: u32, force: u8) {
     let object = e.vcall(this, 0x1d0, &args![]).u32();
-    if object != 0 && (!fn_00936fb0(e, object) || force != 0) && fn_00936ef0(e, this) {
+    if object != 0
+        && (!e.call(0x0093_6fb0, &args![object]).bool() || force != 0)
+        && e.call(0x0093_6ef0, &args![this]).bool()
+    {
         let singleton: u32 = e.global(TARGET_SINGLETON);
         e.call(NOTIFY, &args![singleton, object]);
     }

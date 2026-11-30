@@ -358,7 +358,7 @@ pub fn move_by(e: &mut Engine, this: Ptr, delta: f32, input: u32, flags: u32) ->
             if e.mem.u8(PERIOD_SKIPS) != 0 && controller_flags(e, controller, 0x100) {
                 heading_matrix(e, object, at(0x70));
                 turn(e, at(0x70), at(0x7c), input);
-                // The 3D's world translate (`0043c490`: +0x58) plus the vector.
+                // The 3D's local translate (`0043c490`: +0x58) plus the vector.
                 let node = actor_frame::reference_3d(e, object);
                 let moved = typed_call!(
                     pathing::FAMILY,

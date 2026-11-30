@@ -562,7 +562,7 @@ pub fn explosion_initialize(e: &mut Engine, this: Ptr) {
         // Keep this through the registry so Initialize's existing regression
         // doubles can still isolate its 3D initialization branch.
         e.call(0x009a_d670, &args![this]);
-        let distant = fn_009ad5f0(e, this);
+        let distant = e.call(0x009a_d5f0, &args![this]).bool();
         if distant {
             explosion_attach_distant(e, this);
         } else {
@@ -814,7 +814,7 @@ pub fn explosion_init_3d(e: &mut Engine, this: Ptr) {
     }
 
     let mut scale = 1.0f32;
-    if fn_009ad5f0(e, this) {
+    if e.call(0x009a_d5f0, &args![this]).bool() {
         let scene = e.vcall(node, 0xc, &args![]).u32();
         let fade = if scene == 0 {
             0
@@ -1263,7 +1263,7 @@ pub fn fn_009ae5d0(e: &mut Engine, this: Ptr, _unused_1: u32) {
 
     let frame_count = e.mem.u32(this.addr() + 0xe4).wrapping_add(1);
     e.mem.set_u32(this.addr() + 0xe4, frame_count);
-    if !fn_009ad5f0(e, this) {
+    if !e.call(0x009a_d5f0, &args![this]).bool() {
         fn_009b13a0(e, this);
         light_fade(e, this);
     }
@@ -2308,7 +2308,8 @@ pub fn fn_009b1720(e: &mut Engine, this: Ptr, reference: Ptr) -> Ptr {
 /// RET 4 preserves an unread caller argument; the pending record argument
 /// belongs to 00a59c60, not the intervening virtual getter.
 pub fn fn_009b17a0(e: &mut Engine, this: Ptr, _unused_1: u32) {
-    if fn_009ad5f0(e, this) && e.vcall(this.addr(), 0x1d0, &args![]).u32() != 0 {
+    if e.call(0x009a_d5f0, &args![this]).bool() && e.vcall(this.addr(), 0x1d0, &args![]).u32() != 0
+    {
         e.with_stack(12, |e, record| {
             let time = quiet_f32(e.global::<f32>(0x011c_3c08));
             e.call(0x0043_d410, &args![record, time, 1u32, 0u32]);
@@ -2532,7 +2533,7 @@ pub fn fn_009b25b0(e: &mut Engine, this: Ptr, buffer: Ptr) {
         e.mem.set_u32(actor_cause + 0x20, form);
     }
 
-    if fn_009ad5f0(e, this) {
+    if e.call(0x009a_d5f0, &args![this]).bool() {
         e.vcall(this.addr(), 0x304, &args![]);
     }
 }
@@ -2610,7 +2611,7 @@ pub fn fn_009b2940(e: &mut Engine, this: Ptr) -> bool {
     let margin = e.mem.f32(setting.addr());
     let cell = e.call(0x008d_6f30, &args![this]).ptr::<()>();
 
-    if !fn_009ad5f0(e, this) && !cell.is_null() {
+    if !e.call(0x009a_d5f0, &args![this]).bool() && !cell.is_null() {
         let bounds = e.vcall(this.addr(), 0x1f4, &args![]).ptr::<()>();
         let radius = e.call(0x0064_4930, &args![this]).f32();
         let top_z = radius as f64 * margin as f64 + e.mem.f32(bounds.addr() + 8) as f64;

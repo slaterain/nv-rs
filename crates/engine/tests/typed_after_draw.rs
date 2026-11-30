@@ -200,6 +200,20 @@ fn level0(e: &mut Engine, kind: u32) -> u32 {
     o
 }
 
+/// The AI family's functions the ragdoll step calls as typed calls (the pending actions, the
+/// expired detection event, the ragdoll controller's flag, the light value, the weapon's reparent,
+/// the muzzle flashes and the explosion's step): by address here, to their stand-ins or their
+/// translations (`typed_ai_step.rs` runs them).
+const AI_BY_ADDRESS: &[u32] = &[
+    0x008b_a600,
+    0x0090_3f90,
+    0x0097_8400,
+    0x0092_2b80,
+    0x0092_3020,
+    0x0097_8890,
+    0x009b_17a0,
+];
+
 /// The families every test of this file runs with (a method, so that each test is one chain from
 /// `Diff::new` to `.assert_same()`).
 trait Common {
@@ -213,6 +227,7 @@ impl Common for Diff {
         self.family(&process::PROCESS)
             .family(&dispatch::DISPATCH)
             .family(&leaf::LEAVES)
+            .goes_by_address(AI_BY_ADDRESS)
             .max_calls(50_000)
     }
 

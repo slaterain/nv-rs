@@ -10,23 +10,27 @@
 //! (the 3D, the location, the state test, the knocked test, the immobile base, the heading, the
 //! animation, the mover's move mode, the process's controller and knock state) are typed calls;
 //! the parent cell, the points' sum, difference, length and scaling, the matrix rotation, the
-//! controller's word and the proxy are other families' typed calls; the one-instruction callees
-//! are done in place (the empty scope marks, the process at +0x68, the base form at +0x20, its
-//! form type at +4, the angles at +0x24, the position at +0x30, the world translate at +0x8c, the
-//! frame timer's step and a bound's radius at +0xc, the combat byte at +0x104, the turret byte at
-//! +0x1b0, the cell's load state, the player's sleep time, the controller's flag word). The stack
+//! controller's word, the proxy, the shader accumulator, the skeleton's minimum distance and the
+//! re-sync's collision word, entry casts, loaded 3D and clamp are other families' typed calls;
+//! the one-instruction callees are done in place (the empty scope marks, the process at +0x68,
+//! the base form at +0x20, its form type at +4, the angles at +0x24, the position at +0x30, the
+//! world translate at +0x8c, the frame timer's step and a bound's radius at +0xc, the combat byte
+//! at +0x104, the turret byte at +0x1b0, the cell's load state, the player's sleep time, the
+//! controller's flag word). The stack
 //! frames and every store into them are the translation's: the callees read those locals.
 //!
-//! **Threads and floats.** AI thread 2 runs the step (the player's from main). Its floats are the
-//! translation's: the VATS step a product of two floats stored as a float, the level of detail's
-//! distance less the scaled radius and its quotient in doubles stored as floats, the rest moved or
-//! compared.
+//! **Threads and floats.** AI thread 2 runs the step, and main too: the player's, and every
+//! level-0 actor's each simulated hour of `FastTravel` (`0093d281`, which runs the movement pass).
+//! The VATS step is a product of two floats stored as a float; the level of detail's distance less
+//! the scaled radius and its quotient are the exe's x87 steps at the running thread's precision
+//! (`engine_core::x87`), stored as floats; the rest is moved (a load that quiets a signalling NaN
+//! where the exe loads with `FLD`) or compared.
 
 use super::{actor_frame, mobile_object, movement, FAMILY};
-use crate::{ai_queries, dispatch, pathing, slot_target};
+use crate::{ai_queries, dispatch, game_update, pathing, slot_target};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
-use engine_core::x87::{x87_load32, x87_quiet_bits};
+use engine_core::x87::{x87_div, x87_load32, x87_mul, x87_quiet_bits, x87_sub};
 use engine_core::{args, typed_call, Engine};
 
 /// The player character (the global word).
@@ -152,7 +156,8 @@ fn proxy_of(e: &mut Engine, this: u32) -> u32 {
 /// step from the frame timer (VATS' multiplier for its target) when `delta` is 0 and the process
 /// is at level 0; the swimming flag (`00884990`); for an actor that is not the player, the move
 /// along its mover's path; the combat update (`008b00c0`) when in combat; the level of detail of
-/// its 3D and the controller's flag for it; the turret's fade flag; the death ragdoll once the
+/// its 3D and the character controller's flag for it (the process's slot 0x28c); the controller's
+/// fade flag (`00810610`); the death ragdoll once the
 /// dead flag is set; for a turret not in a state and not blocked, the collision re-sync of both
 /// keys and slot 0x48 with 4 when a body was added.
 pub fn step(e: &mut Engine, this: Ptr, delta: f32, _unused: u32) {
@@ -189,7 +194,7 @@ pub fn step(e: &mut Engine, this: Ptr, delta: f32, _unused: u32) {
         e.call(0x008b_00c0, &args![actor]);
     }
     let process = e.mem.u32(actor.wrapping_add(PROCESS));
-    let turret = match process {
+    let controller = match process {
         0 => 0,
         process if slot_target(e, process, 0x28c) == PROCESS_CHAR_CONTROLLER => typed_call!(
             FAMILY,
@@ -201,12 +206,12 @@ pub fn step(e: &mut Engine, this: Ptr, delta: f32, _unused: u32) {
     if actor != player {
         let skeleton = actor_frame::reference_3d(e, actor);
         if skeleton != 0 {
-            level_of_detail(e, actor, player, skeleton, turret);
+            level_of_detail(e, actor, player, skeleton, controller);
         }
     }
-    if turret != 0 {
+    if controller != 0 {
         let flag = e.call(0x0052_5420, &[]).u8();
-        e.call(0x0081_0610, &args![turret, u32::from(flag)]);
+        e.call(0x0081_0610, &args![controller, u32::from(flag)]);
     }
     if e.mem.u8(actor.wrapping_add(DEAD_FLAG)) != 0 && e.mem.u32(actor.wrapping_add(PROCESS)) != 0 {
         let collision = typed_call!(
@@ -284,7 +289,7 @@ fn follow_path(e: &mut Engine, actor: u32, player: u32, delta: f32) {
             || e.mem.i32(player.wrapping_add(SLEEP_TIME)) > 0
         {
             // `006815c0` on the matrix: made in place. The heading: the angles' third (+0x2c).
-            let heading = e.mem.f32(actor.wrapping_add(0x2c));
+            let heading = quiet(e.mem.f32(actor.wrapping_add(0x2c)));
             e.call(0x004a_0c90, &args![matrix, heading]);
             let turned = rotate(e, matrix, turned, vector);
             let position = actor_frame::position_of(e, actor);
@@ -298,10 +303,10 @@ fn follow_path(e: &mut Engine, actor: u32, player: u32, delta: f32) {
             typed_call!(
                 FAMILY,
                 0x008a_62b0,
-                movement::actor_move(e, Ptr::new(actor), delta, vector, mode)
+                movement::actor_move(e, Ptr::new(actor), quiet(delta), vector, mode)
             );
         } else {
-            e.vcall(actor, 0x250, &args![delta, vector, mode]);
+            e.vcall(actor, 0x250, &args![quiet(delta), vector, mode]);
         }
     });
 }
@@ -361,18 +366,29 @@ fn level_of_detail(e: &mut Engine, actor: u32, player: u32, skeleton: u32, contr
         ));
         // `0084d030` on the bound: its radius (+0xc), in place.
         let radius = x87_load32(e.mem.u32(bound + 0xc));
+        // `FMUL double` (`0088705a`), `FSUBR double`, stored: two x87 steps at the thread's
+        // precision (main runs this pass too, in `FastTravel`).
         #[allow(clippy::cast_possible_truncation)]
-        let lod = (distance - radius * e.mem.f64(RADIUS_FACTOR)) as f32;
+        let lod = x87_sub(distance, x87_mul(radius, e.mem.f64(RADIUS_FACTOR))) as f32;
         let mut far = false;
         let owner = e.vcall(skeleton, 0x10, &[]).u32();
         if owner != 0 {
             let divisor = e.call(0x007d_1d00, &args![3u32]).f64();
+            // `FDIVR dword` (`00887099`), stored.
             #[allow(clippy::cast_possible_truncation)]
-            let quotient = (f64::from(lod) / divisor) as f32;
-            let reference = e.call(0x006d_2c20, &args![owner]).f64();
+            let quotient = x87_div(x87_load32(lod.to_bits()), divisor) as f32;
+            let reference = f64::from(typed_call!(
+                pathing::FAMILY,
+                0x006d_2c20,
+                pathing::pathfind_accessors::min_distance(e, Ptr::new(owner))
+            ));
             far = reference < f64::from(quotient);
         }
-        let accumulator = e.call(0x00b4_f5c0, &[]).u32();
+        let accumulator = typed_call!(
+            crate::render::FAMILY,
+            0x00b4_f5c0,
+            crate::render::passes::shader_accumulator(e)
+        );
         if accumulator != 0 && e.call(0x004b_6e70, &args![accumulator]).u32() != 0 {
             let value = !far && f64::from(lod) > 0.0;
             // `0084e3a0`: the form id (+0xc), in place.
@@ -467,6 +483,24 @@ fn dead_ragdoll(e: &mut Engine, actor: u32, collision: u32) {
     e.mem.set_u8(actor.wrapping_add(DEAD_FLAG), 0);
 }
 
+/// A collision object's word (`006838b0`), the dispatch family's typed call.
+fn collision_word(e: &mut Engine, collision: u32) -> u32 {
+    typed_call!(
+        dispatch::FAMILY,
+        0x0068_38b0,
+        dispatch::scene::collision_word(e, Ptr::new(collision))
+    )
+}
+
+/// `00653270(table, word)`: the dispatch family's typed call.
+fn cast_if(e: &mut Engine, table: u32, word: u32) -> u32 {
+    typed_call!(
+        dispatch::FAMILY,
+        0x0065_3270,
+        dispatch::scene::cast_if(e, table, word)
+    )
+}
+
 /// One pass of the turret's collision re-sync: the 3D's collision object for `key`, its entry's
 /// rigid body added to the world when it is not there (true), its kind 0x1d's collision flag, the
 /// body activated, then along its list the first node with an entry (the first pass: the heading's
@@ -477,9 +511,9 @@ fn resync_collision(e: &mut Engine, actor: u32, skeleton: u32, key: u32, second:
     if collision == 0 {
         return false;
     }
-    e.call(0x0068_38b0, &args![collision]);
-    let name = e.call(0x0068_38b0, &args![collision]).u32();
-    let entry = e.call(0x0065_3270, &args![ENTRY_TABLE_A, name]).u32();
+    collision_word(e, collision);
+    let name = collision_word(e, collision);
+    let entry = cast_if(e, ENTRY_TABLE_A, name);
     if entry == 0 {
         return false;
     }
@@ -499,7 +533,11 @@ fn resync_collision(e: &mut Engine, actor: u32, skeleton: u32, key: u32, second:
         added = true;
     }
     let kind = e.with_stack(4, |e, slot| {
-        e.call(0x0043_b4f0, &args![body, slot]);
+        typed_call!(
+            dispatch::FAMILY,
+            0x0043_b4f0,
+            dispatch::scene::loaded_3d(e, Ptr::new(body), slot)
+        );
         e.call(0x0043_b4d0, &args![slot]).u32()
     });
     if kind == 0x1d {
@@ -514,7 +552,7 @@ fn resync_collision(e: &mut Engine, actor: u32, skeleton: u32, key: u32, second:
             break;
         }
         if !second {
-            let found = e.call(0x0065_3270, &args![ENTRY_TABLE_B, node]).u32();
+            let found = cast_if(e, ENTRY_TABLE_B, node);
             if found != 0 {
                 let heading = heading(e, actor);
                 let first = e.call(0x005b_9e80, &args![heading, 0.0f32, 0.0f32]).f32();
@@ -534,12 +572,21 @@ fn resync_collision(e: &mut Engine, actor: u32, skeleton: u32, key: u32, second:
             let handle = e.vcall(node, 0x44, &[]).u32();
             if handle != 0 {
                 let target = typed_call!(FAMILY, 0x0088_7a10, handle_target(e, Ptr::new(handle)));
-                let value = e.mem.f32(actor.wrapping_add(0x24));
+                let value = quiet(e.mem.f32(actor.wrapping_add(0x24)));
                 let upper = e.call(0x009a_1260, &args![target]).f32();
                 let lower = e.call(0x0064_4a50, &args![target]).f32();
                 let clamped = e.with_stack(4, |e, slot| {
                     e.mem.set_f32(slot.addr(), value);
-                    e.call(0x0053_30e0, &args![slot, lower, upper]);
+                    typed_call!(
+                        game_update::FAMILY,
+                        0x0053_30e0,
+                        game_update::image_space::clamp(
+                            e,
+                            slot.addr(),
+                            lower.to_bits(),
+                            upper.to_bits()
+                        )
+                    );
                     e.mem.f32(slot.addr())
                 });
                 // Both get the handle (they find its target themselves).
@@ -612,7 +659,7 @@ pub fn bip_step(e: &mut Engine, this: Ptr, vector: u32) -> bool {
         );
     }
     // `00430830`: the angles (+0x24); the heading their third.
-    let heading = e.mem.f32(actor.wrapping_add(0x2c));
+    let heading = quiet(e.mem.f32(actor.wrapping_add(0x2c)));
     e.with_stack(0x30, |e, base| {
         let matrix = base.addr();
         let result = base.addr() + 0x24;

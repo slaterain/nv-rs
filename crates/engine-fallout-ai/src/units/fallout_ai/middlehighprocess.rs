@@ -10332,8 +10332,11 @@ pub fn middle_high_process_calculate_light_value(
         value = 0.0;
     }
     e.vcall(p, 0x738, &args![x87_quiet(value).to_bits()]);
-    let scaled = (f64::from(value) * e.global::<f64>(HUNDREDTH_DOUBLE)
-        + e.global::<f64>(THREE_DOUBLE)) as f32;
+    // `FMUL` 0.01, `FADD` 3.0 (doubles): two x87 steps at the thread's precision.
+    let scaled = x87_add(
+        x87_mul(f64::from(value), e.global::<f64>(HUNDREDTH_DOUBLE)),
+        e.global::<f64>(THREE_DOUBLE),
+    ) as f32;
     e.vcall(p, 0x510, &args![x87_quiet(scaled).to_bits()]);
 }
 
@@ -10385,9 +10388,11 @@ fn light_sum(e: &mut Engine, p: u32, actor: u32, include_extra: bool) -> f32 {
             let z = e.mem.f32(at + 8);
             let top = e.vcall(actor, 0x1dc, &args![top_buffer]).u32();
             let bottom = e.vcall(actor, 0x1d8, &args![bottom_buffer]).u32();
-            let height = (f64::from(e.mem.f32(top + 8))
-                - f64::from(e.mem.f32(bottom + 8))
-                - e.global::<f64>(ONE_DOUBLE)) as f32;
+            // `FLD`, `FSUB dword`, `FSUB` 1.0 (double): two x87 steps at the thread's precision.
+            let height = x87_sub(
+                x87_sub(x87_m32(e.mem.u32(top + 8)), x87_m32(e.mem.u32(bottom + 8))),
+                e.global::<f64>(ONE_DOUBLE),
+            ) as f32;
             let half = (f64::from(height) / e.global::<f64>(TWO_DOUBLE)) as f32;
             let z = (f64::from(z) + f64::from(half)) as f32;
             let z_bits = z.to_bits();
@@ -10417,7 +10422,7 @@ fn light_sum(e: &mut Engine, p: u32, actor: u32, include_extra: bool) -> f32 {
                     let first_point = e.call(LIGHT_CALL_006377E0, &args![first]).u32();
                     let first_length = point_magnitude(e, first_point);
                     let second = e.call(LIGHT_CALL_004E6540, &args![node]).u32();
-                    let second_point = fn_00923000(e, second);
+                    let second_point = e.call(0x0092_3000, &args![second]).u32();
                     let second_length = point_magnitude(e, second_point);
                     let sum = (f64::from(first_length) + f64::from(second_length)) as f32;
                     e.mem.set_f32(second_sum, sum);
@@ -10508,7 +10513,10 @@ pub fn middle_high_process_update_reparent_weapon(
         let animation = e.vcall(actor, 0x1e4, &[]).u32();
         let bones = e.vcall(actor, 0x1e8, &[]).u32();
         let draw = e.mem.u8(p + 0x135);
-        middle_high_process_reparent_weapon(e, this, draw, bones, animation, actor);
+        e.call(
+            0x0092_3960,
+            &args![this, u32::from(draw), bones, animation, actor],
+        );
     } else {
         e.call(REFERENCE_REMOVE_WEAPON, &args![actor]);
     }

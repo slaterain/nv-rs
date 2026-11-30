@@ -1492,8 +1492,8 @@ fn equip_or_reload(e: &mut Engine, this: Ptr<Actor>, animation: u32, equipped_fo
         }
         return;
     }
-    let first = fn_008ba3e0(e, this);
-    let flag = first != 0 || fn_008ba410(e, this) != 0;
+    let first = e.call(0x008b_a3e0, &args![this]).u8();
+    let flag = first != 0 || e.call(0x008b_a410, &args![this]).u8() != 0;
     let packed = e
         .call(
             PACK_ANIM_GROUP,

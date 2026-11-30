@@ -481,7 +481,9 @@ impl World {
         };
         e.map(CONTROL, 0x2000);
         e.map(BUFFER, 0x2_0000);
-        for slot in SLOTS {
+        // `MiddleHighProcess::GetProcedureIndexRunning` (`0091ec20`, in slot 0x280 below) asks slots
+        // 0x20c and 0x21c too: stand-ins answering 0.
+        for slot in SLOTS.into_iter().chain([0x20c, 0x21c]) {
             e.register_double(VT_FN + slot, move |e, a| {
                 let n = e.mem.u32(SLOT_COUNTS + slot);
                 e.mem.set_u32(SLOT_COUNTS + slot, n + 1);
@@ -549,6 +551,13 @@ impl World {
                 if w.flag() {
                     e.mem.set_u32(vt + slot, body);
                 }
+            }
+            // The process under test of odd seeds (from the seed, so the streams stay): slot 0x280
+            // holds `MiddleHighProcess`' body (`0091ec20`) instead of `BaseProcess`' when real.
+            e.mem.set_u32(vt + 0x20c, VT_FN + 0x20c);
+            e.mem.set_u32(vt + 0x21c, VT_FN + 0x21c);
+            if i == 0 && seed % 2 == 1 && e.mem.u32(vt + 0x280) == 0x008d_0450 {
+                e.mem.set_u32(vt + 0x280, 0x0091_ec20);
             }
         }
         // The processes: the embedded package (its package, data, target, procedure index, start
