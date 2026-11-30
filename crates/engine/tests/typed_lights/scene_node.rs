@@ -1298,6 +1298,15 @@ fn luminance(e: &mut Engine, a: &[u32]) -> Ret {
     ret_f(f64::from(f32::from_bits(e.mem.u32(a[0] + 0x1f0))))
 }
 
+/// `MTRenderFrustumDepthMap`'s stand-in: logs the frame's pass it runs in (port-added: the shadow
+/// maps' pass, `engine_core::native_draw::pass_now`; 1 + its number, 0 for none), then its words as
+/// [`logged`] does.
+fn depth_map<const TAG: u32>(e: &mut Engine, a: &[u32]) -> Ret {
+    let pass = engine_core::native_draw::pass_now().map_or(0, |p| p.index() as u32 + 1);
+    log(e, TAG | 0x2_0000, pass);
+    logged::<TAG>(e, a)
+}
+
 /// The passes' stand-ins and data (part of [`world`]).
 fn passes_stand_ins(e: &mut Engine) {
     // The sun colour, the zero point, the renderer's map word.
@@ -1325,7 +1334,7 @@ fn passes_stand_ins(e: &mut Engine) {
     e.register(0x00b5_a980, compare_words);
     e.register(0x00b9_bc50, luminance);
     e.register(0x00bd_8290, this_logged::<0x58>);
-    e.register(0x00b9_f780, logged::<0x59>);
+    e.register(0x00b9_f780, depth_map::<0x59>);
     e.register(0x00ba_3130, logged::<0x5a>);
     e.register(0x00b4_f2f0, logged::<0x5b>);
     e.register(0x00b6_da10, logged::<0x5c>);

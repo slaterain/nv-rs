@@ -1,5 +1,7 @@
 //! The world draw recorded natively on the game's side (`measure\dx9-removal` DESIGN.md B.1-B.6 and
-//! B.10, stage 1, PR 1.1; the switch and the sections are `engine_core::native_draw`'s).
+//! B.10, stage 1, PR 1.1; the switch and the sections are `engine_core::native_draw`'s). Since stage
+//! 2's PR 2.1 the shadow maps and the water are sections too, each opened as its kind of pass
+//! (`engine_core::native_draw::Pass`) and counted by kind for the log.
 //!
 //! Inside a section the device functions of the world draw's state sets and draws (render, stage and
 //! sampler states, textures, shaders, the vertex layout, streams, indices, constants, viewport,
@@ -40,8 +42,10 @@ use crate::{Engine, Ptr};
 use d3d9_stream::native::{
     sampler_of, slot_of, ModelSink, Recorder, CLIP_PLANES, SLOTS, STREAMS, TARGETS,
 };
+use engine_core::native_draw::Pass;
 
-/// The hooks `engine_core::native_draw` calls at each world-draw half.
+/// The hooks `engine_core::native_draw` calls at each section (a world-draw half, the shadow maps, the
+/// water).
 pub(super) static HOOKS: engine_core::native_draw::Hooks = engine_core::native_draw::Hooks {
     open,
     close,
@@ -89,19 +93,23 @@ pub(crate) struct Section {
     reload: u8,
     /// Whether the device is in a scene (`BeginScene`; the model's, as last loaded).
     in_scene: bool,
-    /// For the log: halves, boundaries that handed anything over (this thread's, another's),
-    /// calls that went the old way, chunks of packets sent.
-    halves: u64,
+    /// The kind of the section open (or last open).
+    pass: Pass,
+    /// For the log: sections opened (its cadence), and of each kind since the last report (world-draw
+    /// halves, shadow-map passes, water passes); boundaries that handed anything over (this
+    /// thread's, another's), calls that went the old way, chunks of packets sent.
+    sections: u64,
+    passes: [u64; Pass::KINDS],
     boundaries: [u64; 2],
     fallbacks: u64,
     chunks: u64,
-    /// Clears inside this thread's halves since the last report (depth only, colour and depth): the
-    /// new lighting's words recorded at them go after the section's packets (the clear is a
-    /// boundary first; PR 1.4). For the log.
+    /// Depth clears inside this thread's sections since the last report (depth only, colour and
+    /// depth), taken or the old way: where the new lighting records its words. For the log.
     clears: [u64; 2],
     /// Targets, depth surfaces, clears, copies, queries' `Issue`s and the new lighting's words taken
-    /// as packet entries since the last report (stage 2, PR 2.0; the log).
-    entries: u64,
+    /// as packet entries since the last report (stage 2, PR 2.0; the log), by the kind of section
+    /// they were taken in and by kind of entry ([`TARGET`] and its kin).
+    entries: [[u64; ENTRY_KINDS]; Pass::KINDS],
     /// This thread's count of calls made through the layer's functions at the device entry at the
     /// last report (the log).
     entry_seen: u64,
@@ -126,12 +134,14 @@ struct Fields {
     device: u32,
     reload: u8,
     in_scene: bool,
-    halves: u64,
+    pass: Pass,
+    sections: u64,
+    passes: [u64; Pass::KINDS],
     boundaries: [u64; 2],
     fallbacks: u64,
     chunks: u64,
     clears: [u64; 2],
-    entries: u64,
+    entries: [[u64; ENTRY_KINDS]; Pass::KINDS],
     entry_seen: u64,
     direct: u64,
 }
@@ -141,10 +151,22 @@ impl std::fmt::Debug for Section {
         f.debug_struct("Section")
             .field("device", &self.device)
             .field("reload", &self.reload)
-            .field("halves", &self.halves)
+            .field("pass", &self.pass)
+            .field("sections", &self.sections)
             .finish()
     }
 }
+
+/// The kinds of packet entry a section counts for the log ([`Section::entries`]), each a place in
+/// its table: a render target, a depth surface, a clear, a copy (`StretchRect`), a query's `Issue`,
+/// one of the new lighting's words.
+const TARGET: usize = 0;
+const DEPTH: usize = 1;
+const CLEAR: usize = 2;
+const COPY: usize = 3;
+const QUERY: usize = 4;
+const WORDS: usize = 5;
+const ENTRY_KINDS: usize = 6;
 
 impl Section {
     fn new(device: u32) -> Section {
@@ -153,12 +175,14 @@ impl Section {
             device,
             reload: 2,
             in_scene: false,
-            halves: 0,
+            pass: Pass::Half,
+            sections: 0,
+            passes: [0; Pass::KINDS],
             boundaries: [0; 2],
             fallbacks: 0,
             chunks: 0,
             clears: [0; 2],
-            entries: 0,
+            entries: [[0; ENTRY_KINDS]; Pass::KINDS],
             entry_seen: 0,
             direct: 0,
             check: None,
@@ -176,7 +200,9 @@ impl Section {
             device,
             reload,
             in_scene,
-            halves,
+            pass,
+            sections,
+            passes,
             boundaries,
             fallbacks,
             chunks,
@@ -194,7 +220,9 @@ impl Section {
             device,
             reload,
             in_scene,
-            halves,
+            pass,
+            sections,
+            passes,
             boundaries,
             fallbacks,
             chunks,
@@ -211,7 +239,9 @@ impl Section {
             device,
             reload,
             in_scene,
-            halves,
+            pass,
+            sections,
+            passes,
             boundaries,
             fallbacks,
             chunks,
@@ -220,10 +250,18 @@ impl Section {
             entry_seen,
             direct,
         } = f;
-        (self.device, self.reload, self.in_scene, self.halves) = (device, reload, in_scene, halves);
+        (self.device, self.reload, self.in_scene) = (device, reload, in_scene);
+        (self.pass, self.sections, self.passes) = (pass, sections, passes);
         (self.boundaries, self.fallbacks, self.chunks) = (boundaries, fallbacks, chunks);
         (self.entry_seen, self.direct, self.clears) = (entry_seen, direct, clears);
         self.entries = entries;
+    }
+
+    /// `n` more packet entries of kind `kind` ([`TARGET`] and its kin) in the open section, for the
+    /// log.
+    #[inline]
+    fn entry(&mut self, kind: usize, n: u64) {
+        self.entries[self.pass.index()][kind] += n;
     }
 }
 
@@ -238,9 +276,10 @@ pub(crate) enum Bound {
 
 // ---- Sections ---------------------------------------------------------------------------------
 
-/// A world-draw half begins: a section opens on the backend's device when wgpu alone draws and no
-/// drawing cut is open. The section's state is the model's (loaded at its first taken call).
-fn open(e: &mut Engine) -> bool {
+/// A world-draw half or another pass of the frame (`pass`) begins: a section opens on the backend's
+/// device when wgpu alone draws and no drawing cut is open. The section's state is the model's
+/// (loaded at its first taken call).
+fn open(e: &mut Engine, pass: Pass) -> bool {
     if recording() || !crate::d3d9real::wgpu_draws() {
         return false;
     }
@@ -263,7 +302,7 @@ fn open(e: &mut Engine) -> bool {
     let skip_repeats = super::skip_repeats_in(&mut state.device_objects);
     let n = state.device_objects.native.get_or_insert_with(|| {
         eprintln!(
-            "NV_NATIVE_DRAW=1: the world draw's sets and draws go to the renderer as native packets (no Direct3D 9 model or commands for them)"
+            "NV_NATIVE_DRAW=1: the world draw's, the shadow maps' and the water's sets and draws go to the renderer as native packets (no Direct3D 9 model or commands for them)"
         );
         Box::new(Section::new(device))
     });
@@ -273,14 +312,16 @@ fn open(e: &mut Engine) -> bool {
     }
     n.rec.skip_repeats = skip_repeats;
     n.reload = 2;
-    n.halves += 1;
-    if n.halves % REPORT_EVERY == 0 {
+    n.pass = pass;
+    n.passes[pass.index()] += 1;
+    n.sections += 1;
+    if n.sections % REPORT_EVERY == 0 {
         report(n);
     }
-    if n.checked + n.declined > 0 && n.halves % CHECK_REPORT_EVERY == 0 {
+    if n.checked + n.declined > 0 && n.sections % CHECK_REPORT_EVERY == 0 {
         eprintln!(
-            "NV_NATIVE_DRAW_CHECK: {} halves: {} calls written straight in checked against the taking functions, {} declines checked, {} differed",
-            n.halves, n.checked, n.declined, n.differed
+            "NV_NATIVE_DRAW_CHECK: {} sections: {} calls written straight in checked against the taking functions, {} declines checked, {} differed",
+            n.sections, n.checked, n.declined, n.differed
         );
     }
     state.device_objects.native_open = true;
@@ -294,7 +335,7 @@ fn recording() -> bool {
     *ON.get_or_init(|| std::env::var_os("NV_D3D9_RECORD").is_some())
 }
 
-/// The half ends: the model takes the section's state and the packets go into the stream.
+/// The section ends: the model takes its state and the packets go into the stream.
 fn close(e: &mut Engine) {
     let _device = engine_core::real_threads::device_guard(e);
     let held = crate::device_held(e);
@@ -317,28 +358,30 @@ pub(super) fn reset(e: &mut Engine) {
 }
 
 fn report(n: &mut Section) {
-    let halves = REPORT_EVERY as f64;
-    // The halves run on the thread that reports (the drawing thread is off with sections).
+    let sections = REPORT_EVERY as f64;
+    // The sections run on the thread that reports (main: the drawing thread is off with sections).
     let entry = engine_core::real_threads::native_entry_calls();
+    let [halves, shadows, water] = n.passes;
+    let [in_halves, in_shadows, in_water] = n.entries;
     eprintln!(
-        "NV_NATIVE_DRAW: {} halves: {:.0} draws a half, {:.1} KB of packets a half ({:.1} chunks), boundaries {:.2} a half on this thread and {:.2} from others, {} calls the old way, {:.0} register sets a half left out as repeats, {:.0} calls a half taken at the device entry (real threads; this thread), {:.0} of them written straight in, clears inside the halves: {} of the depth without colour and {} of colour and depth, {} targets, clears, copies, queries and the new lighting's words taken as packet entries",
-        n.halves,
-        n.rec.draws as f64 / halves,
-        n.rec.words as f64 * 4.0 / 1024.0 / halves,
-        n.chunks as f64 / halves,
-        n.boundaries[0] as f64 / halves,
-        n.boundaries[1] as f64 / halves,
+        "NV_NATIVE_DRAW: {} sections (of the last {REPORT_EVERY}: {halves} world-draw halves, {shadows} shadow-map passes, {water} water passes): {:.0} draws a section, {:.1} KB of packets a section ({:.1} chunks), boundaries {:.2} a section on this thread and {:.2} from others, {} calls the old way, {:.0} register sets a section left out as repeats, {:.0} calls a section taken at the device entry (real threads; this thread), {:.0} of them written straight in, clears inside the sections: {} of the depth without colour and {} of colour and depth; packet entries [targets, depth surfaces, clears, copies, query issues, the new lighting's words] in the halves {in_halves:?}, the shadow maps {in_shadows:?}, the water {in_water:?}",
+        n.sections,
+        n.rec.draws as f64 / sections,
+        n.rec.words as f64 * 4.0 / 1024.0 / sections,
+        n.chunks as f64 / sections,
+        n.boundaries[0] as f64 / sections,
+        n.boundaries[1] as f64 / sections,
         n.fallbacks,
-        n.rec.repeats as f64 / halves,
-        (entry - n.entry_seen + n.direct) as f64 / halves,
-        n.direct as f64 / halves,
+        n.rec.repeats as f64 / sections,
+        (entry - n.entry_seen + n.direct) as f64 / sections,
+        n.direct as f64 / sections,
         n.clears[0],
         n.clears[1],
-        n.entries,
     );
     n.direct = 0;
     n.clears = [0; 2];
-    n.entries = 0;
+    n.passes = [0; Pass::KINDS];
+    n.entries = [[0; ENTRY_KINDS]; Pass::KINDS];
     n.rec.draws = 0;
     n.rec.repeats = 0;
     n.rec.words = 0;
@@ -348,7 +391,7 @@ fn report(n: &mut Section) {
     n.fallbacks = 0;
 }
 
-/// A clear (`flags`: `D3DCLEAR_*`) on this thread inside a half that went the old way: counted for
+/// A clear (`flags`: `D3DCLEAR_*`) on this thread inside a section that went the old way: counted for
 /// the log when it clears the depth (the new lighting records its words at the depth-only clear and
 /// at the scene's colour and depth clear; a clear the section takes, [`clear`], counts there).
 pub(super) fn clear_in_half(e: &mut Engine, flags: u32) {
@@ -403,7 +446,7 @@ fn hand_over(state: &mut DeviceState, count: bool) {
     n.reload = n.reload.max(if here { 1 } else { 2 });
 }
 
-/// Tests: the device's section's clears inside a half since its last report (depth only, colour and
+/// Tests: the device's section's clears inside a section since its last report (depth only, colour and
 /// depth; [`clear_in_half`]), if one was made.
 #[cfg(test)]
 pub(super) fn clears_for_tests(state: &DeviceState) -> Option<[u64; 2]> {
@@ -416,6 +459,17 @@ pub(super) fn clears_for_tests(state: &DeviceState) -> Option<[u64; 2]> {
 pub(super) fn counts_for_tests(state: &DeviceState) -> Option<(u8, [u64; 2], u64, u64, u64)> {
     let n = state.device_objects.native.as_deref()?;
     Some((n.reload, n.boundaries, n.fallbacks, n.chunks, n.rec.draws))
+}
+
+/// Tests: the device's section's sections of each kind since its last report (world-draw halves,
+/// shadow maps, water) and the packet entries taken in each, by kind (`TARGET` and its kin), if one
+/// was made.
+#[cfg(test)]
+pub(super) fn passes_for_tests(
+    state: &DeviceState,
+) -> Option<([u64; Pass::KINDS], [[u64; ENTRY_KINDS]; Pass::KINDS])> {
+    let n = state.device_objects.native.as_deref()?;
+    Some((n.passes, n.entries))
 }
 
 /// Tests: the calls written straight into the device's section from the device entry (0 without a
@@ -1908,7 +1962,7 @@ pub(crate) fn render_target(e: &mut Engine, this: Ptr, index: u32, surface: u32)
             return fallback(p.n);
         }
         p.n.rec.set_target(index as usize, surface);
-        p.n.entries += 1;
+        p.n.entry(TARGET, 1);
     }
     note_all(e, &notes);
     Some(D3D_OK)
@@ -1929,7 +1983,7 @@ pub(crate) fn depth_stencil(e: &mut Engine, this: Ptr, surface: u32) -> Option<u
             return fallback(p.n);
         }
         p.n.rec.set_depth(surface);
-        p.n.entries += 1;
+        p.n.entry(DEPTH, 1);
     }
     note_all(e, &notes);
     Some(D3D_OK)
@@ -1985,7 +2039,8 @@ pub(crate) fn clear(
     if flags & 2 != 0 {
         p.n.clears[usize::from(flags & 1 != 0)] += 1;
     }
-    p.n.entries += 1 + words.len() as u64;
+    p.n.entry(CLEAR, 1);
+    p.n.entry(WORDS, words.len() as u64);
     Some(D3D_OK)
 }
 
@@ -2036,7 +2091,7 @@ pub(crate) fn stretch_rect(
         return fallback(p.n);
     };
     p.n.rec.stretch_rect(source, a, destination, b, filter);
-    p.n.entries += 1;
+    p.n.entry(COPY, 1);
     Some(D3D_OK)
 }
 
@@ -2051,7 +2106,7 @@ pub(crate) fn query_issue(state: &mut DeviceState, device: u32, query: u32, flag
     if crate::d3d9real::query_issue_taken(&mut state.real, query, flags) {
         let p = parts(state, Ptr::new(device)).expect("loaded just now");
         p.n.rec.query_issue(query, flags);
-        p.n.entries += 1;
+        p.n.entry(QUERY, 1);
     }
     true
 }
@@ -2069,7 +2124,7 @@ pub(crate) fn words(e: &mut Engine, this: u32, words: &[(u32, [u32; 16])]) -> bo
     for (state, m) in words {
         p.n.rec.words(*state, m);
     }
-    p.n.entries += words.len() as u64;
+    p.n.entry(WORDS, words.len() as u64);
     true
 }
 
