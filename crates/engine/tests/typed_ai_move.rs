@@ -566,7 +566,6 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
         let p = r.pick(&[0, 0x4120_0000, 0x447a_0000]);
         e.mem.set_u32(camera + 0x8c + 4 * i, p);
     }
-    set_answer(e, 0x06, camera);
     // The input vector.
     let input = e.mem.alloc(0x10);
     for i in 0..3 {
@@ -616,6 +615,8 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
     for tag in 1u32..0x80 {
         set_answer(e, tag, r.pick(&[0, 1]));
     }
+    // The camera (`00524c90`), after the loop above.
+    set_answer(e, 0x06, camera);
     set_answer(e, 0x0a, r.pick(&[0x3f00_0000, 0x4000_0000, 0x7fc0_0000]));
     set_answer(e, 0x0b, r.pick(&[0, 2, 5, 5]));
     set_answer(e, 0x0c, r.pick(&[0x3f80_0000, 0x4040_0000]));
