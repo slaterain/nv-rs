@@ -31,7 +31,8 @@
 //!   blend (update, single store, blend of several);
 //! - [`bools`]: the visibility controller, the bool and bool timeline interpolators and the bool
 //!   blend;
-//! - [`path`]: the path interpolator's speed and segment length.
+//! - [`path`]: the path interpolator: its transform update, the segment searches (by key time, and at
+//!   constant speed by arc length), the point, the speed, the segment length and the total length.
 //!
 //! The scene's controller walks (`004eff50`, `00a5d7c0`) call this family's controllers' updates
 //! directly when a slot holds one ([`controllers`]), and the controllers and blends call a compact
@@ -158,5 +159,10 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00a4_4e10, bools::vis_update(Ptr, Ptr)),
         entry!(0x00a3_e5f0, path::speed(Ptr, u32, u32, f32) -> f32),
         entry!(0x00a3_e680, path::length(Ptr, u32, u32, f32) -> f32),
+        entry!(0x00a3_ddf0, path::point(Ptr, Ptr, u32, u32, f32) -> Ptr),
+        entry!(0x00a3_e9a0, path::total_length(Ptr) -> f32),
+        entry!(0x00a3_ea60, path::constant_speed_segment(Ptr, f32, Ptr, Ptr, Ptr)),
+        entry!(0x00a3_ec30, path::segment(Ptr, f32, Ptr, Ptr, Ptr)),
+        entry!(0x00a3_f120, path::update(Ptr, f32, u32, Ptr) -> bool),
     ]
 }

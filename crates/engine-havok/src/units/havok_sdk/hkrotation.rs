@@ -116,7 +116,7 @@ pub fn hk_rotation_set_axis_angle(e: &mut Engine, this: Ptr, axis: u32, angle: f
             QUATERNION_SET_AXIS_ANGLE,
             &args![quaternion, axis, x87_quiet(angle)],
         );
-        fn_00cb2d90(e, this, quaternion);
+        e.call(0x00cb_2d90, &args![this, quaternion]);
     });
 }
 
@@ -128,7 +128,7 @@ pub fn hk_rotation_set_axis_angle(e: &mut Engine, this: Ptr, axis: u32, angle: f
 pub fn hk_rotation_renormalize(e: &mut Engine, this: Ptr) {
     e.with_stack(0x10, |e, quaternion| {
         e.call(QUATERNION_SET_AND_NORMALIZE, &args![quaternion, this]);
-        fn_00cb2d90(e, this, quaternion);
+        e.call(0x00cb_2d90, &args![this, quaternion]);
     });
 }
 

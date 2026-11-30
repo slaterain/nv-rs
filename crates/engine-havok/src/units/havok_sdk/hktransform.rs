@@ -169,7 +169,7 @@ const TRANSFORM_SIZE: u32 = 0x40;
 pub fn fn_00cb22c0(e: &mut Engine, this: Ptr, source: Ptr, other: Ptr) {
     e.with_stack(TRANSFORM_SIZE, |e, temporary| {
         e.call(CONVERT_TO_TRANSFORM, &args![source, temporary]);
-        hk_transform_set_mul(e, this, temporary, other);
+        e.call(0x00cb_2240, &args![this, temporary, other]);
     });
 }
 
@@ -183,7 +183,7 @@ pub fn hk_transform_set_mul_eq(e: &mut Engine, this: Ptr, other: Ptr) {
             let lanes = load_lanes(e, this.addr() + 0x10 * column);
             store_lanes(e, copy.addr() + 0x10 * column, lanes);
         }
-        hk_transform_set_mul(e, this, copy, other);
+        e.call(0x00cb_2240, &args![this, copy, other]);
     });
 }
 
@@ -193,8 +193,8 @@ pub fn hk_transform_set_mul_eq(e: &mut Engine, this: Ptr, other: Ptr) {
 /// `setMul(this, a, temporary)` runs.
 pub fn hk_transform_set_mul_mul_inverse(e: &mut Engine, this: Ptr, a: Ptr, b: Ptr) {
     e.with_stack(TRANSFORM_SIZE, |e, inverse| {
-        hk_transform_set_inverse(e, inverse, b);
-        hk_transform_set_mul(e, this, a, inverse);
+        e.call(0x00cb_21e0, &args![inverse, b]);
+        e.call(0x00cb_2240, &args![this, a, inverse]);
     });
 }
 

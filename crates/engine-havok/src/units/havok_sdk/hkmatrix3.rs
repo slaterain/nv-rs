@@ -667,7 +667,7 @@ pub fn fn_00cd55a0(e: &mut Engine, matrix: Ptr) {
 /// `setMul` second overload does (`00cd55b0`: `a` is read before `this` is written).
 pub fn hk_matrix3_set_mul_inverse(e: &mut Engine, this: Ptr, a: Ptr, b: Ptr) {
     e.with_stack(0x30, |e, transposed| {
-        hk_matrix3_set_transpose(e, transposed, b);
+        e.call(0x00cd_4ba0, &args![transposed, b]);
         hk_matrix3_set_mul_ov2(e, this, a, transposed);
     });
 }
