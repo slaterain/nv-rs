@@ -6960,8 +6960,8 @@ pub fn fn_00b8ccb0(e: &mut Engine, this: Ptr) {
             });
         }
     }
-    fn_00b8b540(e, this, Ptr::new(base + 0x224));
-    fn_00b8b610(e, this, Ptr::new(base + 0x248));
+    e.call(0x00b8_b540, &args![this, base + 0x224]);
+    e.call(0x00b8_b610, &args![this, base + 0x248]);
     for (field, source) in [(0x25cu32, 0x260u32), (0x264, 0x268)] {
         let value = x87_quiet_bits(e.mem.u32(base + source));
         if field_below(e, base + field, f32::from_bits(value)) {
@@ -7089,7 +7089,7 @@ pub fn fn_00b8d020(e: &mut Engine, this: Ptr) {
     if e.mem.u8(base + 0x2cc) != 0 {
         e.call(SET_UP_00B8BC80, &args![target]);
     } else {
-        fn_00b8bc20(e, Ptr::new(target));
+        e.call(0x00b8_bc20, &args![target]);
     }
     let target = effect(e, 5);
     e.mem.set_u8(target + 5, 1);
@@ -7112,7 +7112,7 @@ pub fn fn_00b8d020(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(target + 0x7c, x87_store32(x87_sub(y, z)));
     e.mem.set_u32(target + 0x80, x87_store32(x87_add(y, z)));
     let mode = e.mem.u32(base + 0x2ec);
-    fn_00b8b210(e, Ptr::new(target), mode);
+    e.call(0x00b8_b210, &args![target, mode]);
     let first = x87_quiet_bits(e.mem.u32(base + 0x2d4));
     let second = x87_quiet_bits(e.mem.u32(base + 0x2d8));
     copy_float(e, base + 0x2d0, target + 0x8c);
@@ -7547,16 +7547,18 @@ pub fn fn_00b8b7d0(
         e.call(PROJECT_00B59D30, &args![point, screen, slot]);
         let depth = x87_store32(x87_add(x87_m32(e.mem.u32(slot)), x87_m32(fourth)));
         let distance = x87_quiet_bits(distance);
-        fn_00b8b060(
-            e,
-            this,
-            x87_quiet_bits(strength),
-            second,
-            distance,
-            distance,
-            x87_quiet_bits(third),
-            x87_quiet_bits(depth),
-            screen,
+        e.call(
+            0x00b8_b060,
+            &args![
+                this,
+                x87_quiet_bits(strength),
+                second,
+                distance,
+                distance,
+                x87_quiet_bits(third),
+                x87_quiet_bits(depth),
+                screen
+            ],
         );
     });
 }

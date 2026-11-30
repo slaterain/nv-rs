@@ -2020,7 +2020,7 @@ fn render_depth_maps(e: &mut Engine, this: Ptr<TESWaterSystem>, viewer: Ptr) {
                 e.call(SET_STENCIL_STATE, &args![2u32, 0xffu32, stencil, 0u32]);
                 let texture = pointer_in_slot(e, DEPTH_MAP);
                 let renderer = e.call(RENDERER, &[]).u32();
-                let manager = fn_004e3270(e);
+                let manager = e.call(0x004e_3270, &args![]).u32();
                 e.call(
                     IMAGE_SPACE_RENDER_EFFECT,
                     &args![manager, 0x28u32, renderer, texture, param, 0u32],
@@ -2641,7 +2641,7 @@ fn scroll_and_render_noise(
         address_of(property, WaterShaderProperty::spNoiseHeightMap),
     );
     let renderer = e.call(RENDERER, &[]).u32();
-    let manager = fn_004e3270(e);
+    let manager = e.call(0x004e_3270, &args![]).u32();
     e.call(
         IMAGE_SPACE_RENDER_NOISE,
         &args![
@@ -5781,7 +5781,7 @@ pub fn tes_water_system_update_water_displacement_simulation(
             let first = pointer_in_slot(e, WADING_WATER_HEIGHT_MAP);
             let second = pointer_in_slot(e, WADING_WATER_HEIGHT_MAP);
             let renderer = e.call(RENDERER, &[]).u32();
-            let manager = fn_004e3270(e);
+            let manager = e.call(0x004e_3270, &args![]).u32();
             e.call(
                 IMAGE_SPACE_RENDER_DISPLACEMENT,
                 &args![manager, 0x20u32, renderer, second, first, 0u32, 1u32],
@@ -6964,7 +6964,7 @@ fn blur_world_reflection(e: &mut Engine, scratch: u32) {
     let one = e.global::<f64>(ONE);
     e.set_global(WATER_BLUR_FACTOR, (amount as f64 + one) as f32);
     let index = setting_int(e, SETTING_WATER_BLUR_AMOUNT).wrapping_add(BLUR_EFFECT_BASE_INDEX);
-    let manager = fn_004e3270(e);
+    let manager = e.call(0x004e_3270, &args![]).u32();
     let effect = fn_004ebbc0(e, manager, index);
     e.call(
         IMAGE_SPACE_EFFECT_SET_TEXTURE,
@@ -6973,7 +6973,7 @@ fn blur_world_reflection(e: &mut Engine, scratch: u32) {
     let texture_a = pointer_in_slot(e, WORLD_REFLECTION_MAP);
     let texture_b = pointer_in_slot(e, WORLD_REFLECTION_MAP);
     let renderer = e.call(RENDERER, &[]).u32();
-    let manager = fn_004e3270(e);
+    let manager = e.call(0x004e_3270, &args![]).u32();
     e.call(
         IMAGE_SPACE_RENDER_DISPLACEMENT,
         &args![manager, index, renderer, texture_b, texture_a, param, 1u32],

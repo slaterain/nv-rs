@@ -5576,6 +5576,7 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
         (0x0045_234e, "cell_refs"),
         (0x00c6_5b5b, "collision"),
         (0x00a0_968c, "dispatch"),
+        (0x0086_fe75, "game_update"),
         (0x0041_1978, "extra_data"),
         (0x0041_2675, "extra_data"),
         (0x0041_271e, "extra_data"),

@@ -6,8 +6,8 @@
 //!   the pass itself `00455490`: the running quests, the loaded interior cell or the first loaded
 //!   exterior cell whose scripts ran, then the player), a quest's run (`0060d4d0`), a cell's walk
 //!   over its references (`TESObjectCELL::RunScripts`, `0054c740`), a reference's run
-//!   (`TESObjectREFR::RunScript`, `00565870`: its inventory's scripts, then its own), the inventory's
-//!   run (`InventoryChanges::RunScripts`, `004d2480`), the activate children's update
+//!   (`TESObjectREFR::RunScript`, `00565870`: its inventory's scripts, then its own), the
+//!   inventory's run (`InventoryChanges::RunScripts`, `004d2480`), the activate children's update
 //!   (`TESObjectREFR::UpdateChildActivates`, `0056a380`) and the process lists' run of the actors'
 //!   scripts (`ProcessLists::RunActorScripts`, `00978550`).
 //! - [`cells`]: the passes over the loaded cells: `TES::RunAnimations` (`00455640`) and the
@@ -17,6 +17,21 @@
 //!   `00552840` and the exterior world's call `00554780`), the land quadrants' two marking passes
 //!   (`0045c780`, `0045c840` and their cell walks), the cell's loaded test (`00450ff0`) and its
 //!   reference lock (`00541ac0`, `00541ae0`).
+//! - [`frame`]: `Main::OnIdle`'s steps: the player's update (`Main::OnIdle_UpdatePlayer`,
+//!   `0086f940`) with the cell readers it asks every frame (`00425fd0`, `005445d0`, `00544c30`,
+//!   `00544c60`, `00550200`, `TES`'s cell tests `00451530`) and its setters (`0086fba0`,
+//!   `0086fbb0`, `0086fbc0`), the current grid cell's follow (`0086fbe0`), the process lists' and
+//!   current cell's step (`0086fc60`), the menus' updates (`0086fd70`), the update record
+//!   (`NiUpdateData`'s constructor `0043d410`) and the scene graph's parallel node update task
+//!   (`0087cf50`).
+//! - [`image_space`]: `Main::OnIdle_UpdateImageSpace` (`0086fd90`) and what it runs every frame:
+//!   the running image-space modifier instances' expiry and apply (`005297b0`, `0052a920`,
+//!   `005297e0`, `0052a060`, `0052a330`, `0052a670`), the modifier forms' expiry and the push of
+//!   their interpolated values (`005316c0`, `00531720`, `00531d20` and their helpers `005330e0`,
+//!   `005321d0`), the image-space manager (`004e3270`) and its per-frame steps (`00b8b500`,
+//!   `00b8b9a0`, `00b8aea0`, `00b8ccb0`, `00b8d020`, `00b8b440`) with the setters, adders and
+//!   effect steps the values go through; the clock (`00529990`, `0086ff50`) and the apply switch
+//!   (`0086ff40`).
 //!
 //! **Native.** The exe's order of work and every call that does work stay the exe's. The folded
 //! getters the exe calls for a field are read in place: `TES::GetInteriorCell` (`005f36f0`, the
@@ -29,11 +44,16 @@
 //! `00440da0`), a reference's base form and process (`007af430`, `008d8520`), a process's level
 //! (`0045cd60`), an inventory entry's form (`0044ddc0`), a grid's side (`0084e3a0`) and the
 //! exterior world's word (`00559450`). A word the exe reads twice with nothing written between is
-//! read once. The other families' functions are typed calls; a virtual call is the typed
-//! call of the body its slot holds when that is a known typed body (a reference's actor test at
-//! 0x100, its 3D at 0x1d0), and through the slot otherwise. Where the exe calls a body directly,
-//! so does this: the cell's script walk asks `TESObjectREFR::Get3D` (`0043fcd0`) itself, never the
-//! reference's slot 0x1d0 (which the player's class overrides).
+//! read once. The family's own getters (the manager `004e3270`, the clock `00529990`, the apply
+//! switch `0086ff40`, the point test `00550200`) and the one-instruction readers of other families
+//! (a reference's cell `008d6f30` and position `00436aa0`, `TES`'s instance list `0043b5d0`, the
+//! frame timer's seconds `0084d030`) are read in place too, and `TES`'s world space getter
+//! (`004fd3e0`), whose answer `0086fbe0` drops, is not asked. The other families' functions are
+//! typed calls; a virtual call is the typed call of the body its slot holds when that is a known
+//! typed body (a reference's actor test at 0x100, its 3D at 0x1d0), and through the slot otherwise.
+//! Where the exe calls a body directly, so does this: the cell's script walk asks
+//! `TESObjectREFR::Get3D` (`0043fcd0`) itself, never the reference's slot 0x1d0 (which the player's
+//! class overrides).
 //!
 //! What stays by address: the pass itself where others call it (`00455490`) and `Script::Run`
 //! (`005ac1e0`), both in `overridable.tsv`; the cell's per-frame update of its 3D (`00551890`: it
@@ -42,24 +62,30 @@
 //! memory context's entry and exit, the list removals, the sounds, the maps' iteration and every
 //! function of the engine below.
 //!
-//! **JIP LN NVSE and the other extenders.** None of them wraps or hooks a site inside these
-//! functions (`extend.rs` holds no address in their ranges). xNVSE and JIP call `Script::Run`
-//! (`005ac1e0`) by address. JIP's animated-lights hook (H12) wraps the two call sites of
-//! `TES::RunAnimations` (`008c7c4e`, `008c7e18`) and calls `00455640` by address, which reaches the
-//! registration: no typed caller may fold `00455640` in.
+//! **JIP LN NVSE and the other extenders.** None of them wraps one of these functions. One seam
+//! lies inside one: xNVSE's `OnRemoveIMOD` at the removal of an instance that ran out (`0086fe75`,
+//! in `0086fd90`), whose `e.site` the typed body keeps at the same point.
+//! `TES::UpdateCurrentGridCell` (`00452580`, JIP's mini map seam at `00452737`) stays by address.
+//! xNVSE and JIP call `Script::Run` (`005ac1e0`) by address. JIP's animated-lights hook (H12) wraps
+//! the two call sites of `TES::RunAnimations` (`008c7c4e`, `008c7e18`) and calls `00455640` by
+//! address, which reaches the registration: no typed caller may fold `00455640` in.
 //!
 //! **Which threads.** The script pass and the passes over the cells run on main; the grid's
-//! managed-node steps run under the world manager's step (`00453550`), and a reference's script
-//! run is also reached from the AI threads' process updates: [`Threads::Both`]. The floats (the
-//! activate children's timer, the sound chance) are `f64` rounded to `f32` where the exe stores
-//! one, as the translations do, and a float the exe hands on through the x87 (the managed nodes'
-//! time, a sound's position) is quieted as the x87 does; logic and integers are exact.
+//! managed-node steps run under the world manager's step (`00453550`), and a reference's script run
+//! is also reached from the AI threads' process updates, and the node update task runs on the
+//! parallel task threads: [`Threads::Both`]. The player's update and the image-space update run on
+//! main. The floats (the activate children's timer, the sound chance) are `f64` rounded to `f32`
+//! where the exe stores one, as the translations do, and a float the exe hands on through the x87
+//! (the managed nodes' time, a sound's position) is quieted as the x87 does; logic and integers are
+//! exact. The image-space floats: see [`image_space`].
 
 use engine_core::ptr::Ptr;
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, typed_call, AbiFn, Engine};
 
 pub mod cells;
+pub mod frame;
+pub mod image_space;
 pub mod scripts;
 
 /// This family's bit: what each `typed_call!` of it names. Id 48: the next free after the families
@@ -112,6 +138,69 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0045_0ff0, cells::cell_is_loaded(u32) -> bool),
         entry!(0x0054_1ac0, cells::cell_lock_enter(u32)),
         entry!(0x0054_1ae0, cells::cell_lock_leave(u32)),
+        entry!(0x0086_f940, frame::update_player(u32)),
+        entry!(0x0086_fba0, frame::set_attaching(u8)),
+        entry!(0x0086_fbb0, frame::set_acoustic_space(u32)),
+        entry!(0x0086_fbc0, frame::set_player_attaching(u32, u8)),
+        entry!(0x0086_fbe0, frame::update_current_grid_cell(u32)),
+        entry!(0x0086_fc60, frame::update_process_lists(u32)),
+        entry!(0x0086_fd70, frame::menu_updates(u32)),
+        entry!(0x0087_cf50, frame::node_update_task(u32, u32)),
+        entry!(0x0043_d410, frame::update_data_new(u32, f32, u8, u8) -> u32),
+        entry!(0x0042_5fd0, frame::cell_is_interior(u32) -> bool),
+        entry!(0x0054_45d0, frame::cell_exterior_data(u32) -> u32),
+        entry!(0x0054_4c30, frame::cell_grid_x(u32) -> i32),
+        entry!(0x0054_4c60, frame::cell_grid_y(u32) -> i32),
+        entry!(0x0055_0200, frame::cell_holds_point(u32, u32) -> bool),
+        entry!(0x0045_1530, frame::tes_running_cell_tests(u32) -> bool),
+        entry!(0x0086_fd90, image_space::update_image_space(u32, u8)),
+        entry!(0x0086_ff40, image_space::instances_apply() -> u8),
+        entry!(0x0086_ff50, image_space::add_shader_time(f32)),
+        entry!(0x004e_3270, image_space::image_space_manager() -> u32),
+        entry!(0x0052_9990, image_space::clock() -> f64),
+        entry!(0x0052_97b0, image_space::form_instance_expired(u32) -> bool),
+        entry!(0x0052_a920, image_space::temp_instance_expired(u32) -> bool),
+        entry!(0x0052_97e0, image_space::form_instance_apply(u32)),
+        entry!(0x0052_a060, image_space::dof_apply(u32)),
+        entry!(0x0052_a330, image_space::rb_apply(u32)),
+        entry!(0x0052_a670, image_space::drb_apply(u32)),
+        entry!(0x0053_16c0, image_space::modifier_is_expired(u32, f32) -> bool),
+        entry!(0x0053_1720, image_space::modifier_set_values(u32, f32, f32, u32)),
+        entry!(0x0053_1d20, image_space::modifier_add_values(u32, f32, f32)),
+        entry!(0x0053_30e0, image_space::clamp(u32, u32, u32)),
+        entry!(0x0053_21d0, image_space::scale_color(u32, f32) -> u32),
+        entry!(0x00b8_b500, image_space::manager_start_frame(u32)),
+        entry!(0x00b8_b9a0, image_space::manager_reset_values(u32)),
+        entry!(0x00b8_aea0, image_space::manager_reset_blend(u32)),
+        entry!(0x00b8_af10, image_space::manager_keep_larger_25c(u32, f32)),
+        entry!(0x00b8_af40, image_space::manager_add_260(u32, f32)),
+        entry!(0x00b8_af60, image_space::manager_keep_larger_2f0(u32, f32)),
+        entry!(0x00b8_af90, image_space::manager_add_2f4(u32, f32)),
+        entry!(0x00b8_afb0, image_space::manager_keep_larger_264(u32, f32)),
+        entry!(0x00b8_afe0, image_space::manager_add_268(u32, f32)),
+        entry!(0x00b8_b000, image_space::manager_radial_blur(u32, f32, f32, f32, f32, f32, u32)),
+        entry!(
+            0x00b8_b060,
+            image_space::manager_depth_radial_blur(u32, u32, u32, u32, u32, u32, u32, u32)
+        ),
+        entry!(0x00b8_b0d0, image_space::manager_dof(u32, f32, u32, f32, f32, f32)),
+        entry!(0x00b8_b130, image_space::manager_add_dof(u32, f32, u32, f32, f32, f32)),
+        entry!(0x00b8_b210, image_space::effect_set_mode(u32, u32)),
+        entry!(0x00b8_b270, image_space::byte_array_set(u32, u32, u32)),
+        entry!(0x00b8_bc20, image_space::effect_passes_on(u32)),
+        entry!(0x00b8_b440, image_space::manager_set_globals(u32, u32)),
+        entry!(0x00b8_b540, image_space::manager_weigh_color(u32, Ptr)),
+        entry!(0x00b8_b610, image_space::manager_weigh_color_b(u32, Ptr)),
+        entry!(0x00b8_b5c0, image_space::manager_add_color(u32, Ptr)),
+        entry!(0x00b8_b690, image_space::manager_add_color_b(u32, Ptr)),
+        entry!(
+            0x00b8_b6e0,
+            image_space::manager_add_radial_blur(u32, f32, f32, f32, f32, f32, Ptr)
+        ),
+        entry!(0x00b8_cb30, image_space::manager_set_table(u32, u32, u32, Ptr, f32)),
+        entry!(0x00b8_cc20, image_space::manager_add_table(u32, u32, u32, Ptr, f32)),
+        entry!(0x00b8_ccb0, image_space::manager_settle(u32)),
+        entry!(0x00b8_d020, image_space::manager_hand_out(u32)),
     ]
 }
 

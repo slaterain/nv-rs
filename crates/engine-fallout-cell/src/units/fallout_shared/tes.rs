@@ -1414,7 +1414,7 @@ pub fn fn_004512c0(e: &mut Engine, this: Ptr<TES>, pos: Ptr, reload: u8) {
             );
         });
         fn_00451590(e, 1);
-        if !fn_00451530(e, this) {
+        if !e.call(0x0045_1530, &args![this]).bool() {
             let seconds = setting_float(e, SETTING_FADE_TO_BLACK_FADE_SECONDS);
             let fader_manager: u32 = e.global(FADER_MANAGER);
             // `FaderManager::CreateFader` (Xbox PDB): the trailing 0 is the
@@ -3298,7 +3298,7 @@ pub(crate) fn loaded_square_cells(e: &mut Engine, this: Ptr<TES>) -> u32 {
 pub fn fn_00453dc0(e: &mut Engine, this: Ptr<TES>, cell: Ptr, pos: Ptr) {
     engine_core::draw_thread::finish_at(e, 0x0045_3dc0);
     let script_context: u32 = e.global(SCRIPT_CONTEXT);
-    if !fn_00451530(e, this) {
+    if !e.call(0x0045_1530, &args![this]).bool() {
         let main: u32 = e.global(MAIN_OBJECT);
         e.call(0x0087_1dc0, &args![main]);
     }
@@ -3422,7 +3422,7 @@ pub fn fn_00453dc0(e: &mut Engine, this: Ptr<TES>, cell: Ptr, pos: Ptr) {
         }
         let tes_singleton: u32 = e.global(TES_SINGLETON);
         e.call(0x0045_cda0, &args![tes_singleton]);
-        if !fn_00451530(e, this) && !script_running {
+        if !e.call(0x0045_1530, &args![this]).bool() && !script_running {
             let player: u32 = e.global(PLAYER_CHARACTER);
             if e.vcall(player, PLAYER_SLOT_FADE_OBJECT, &args![]).u32() != 0 {
                 let fader_manager: u32 = e.global(FADER_MANAGER);
@@ -3461,7 +3461,7 @@ pub fn fn_00453dc0(e: &mut Engine, this: Ptr<TES>, cell: Ptr, pos: Ptr) {
         let grid_cells = e.get(this, TES::pGridCellA);
         e.call(0x004b_aec0, &args![grid_cells]);
     }
-    if fn_00451530(e, this) {
+    if e.call(0x0045_1530, &args![this]).bool() {
         e.call(0x0045_7d70, &args![this, 0u32, 0u32, 0u32]);
     }
     tes_clean_up_unused_textures(e, this, 0);
@@ -3696,7 +3696,7 @@ pub fn fn_00454450(e: &mut Engine, this: Ptr<TES>, pos: Ptr) {
         );
     });
     fn_00451590(e, 1);
-    if !fn_00451530(e, this) && !script_running {
+    if !e.call(0x0045_1530, &args![this]).bool() && !script_running {
         let seconds = setting_float(e, SETTING_FADE_TO_BLACK_FADE_SECONDS);
         let fader_manager: u32 = e.global(FADER_MANAGER);
         // The trailing 1 is the word the code pushed before reading the
@@ -3726,7 +3726,7 @@ pub fn fn_00454450(e: &mut Engine, this: Ptr<TES>, pos: Ptr) {
     let object_root = e.get(this, TES::pObjRoot);
     e.call(NODE_UPDATE_PROPERTIES, &args![object_root]);
     e.call(0x0070_38b0, &args![0u32]);
-    if fn_00451530(e, this) {
+    if e.call(0x0045_1530, &args![this]).bool() {
         e.call(0x0045_7d70, &args![this, 0u32, 0u32, 0u32]);
     }
     tes_clean_up_unused_textures(e, this, 0);

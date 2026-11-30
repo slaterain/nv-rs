@@ -2433,7 +2433,7 @@ pub fn fn_00544520(e: &mut Engine, this: Ptr<TESObjectCELL>) -> u8 {
 /// Whether bit `bit & 31` of the exterior data's `cLandHideFlags` (a `char`,
 /// sign-extended) is set; false for a cell without exterior data.
 pub fn fn_00544590(e: &mut Engine, this: Ptr<TESObjectCELL>, bit: u32) -> bool {
-    let data: Ptr<ExteriorData> = fn_005445d0(e, this).cast();
+    let data: Ptr<ExteriorData> = e.call(0x0054_45d0, &args![this]).ptr();
     if data.is_null() {
         return false;
     }
@@ -2684,7 +2684,7 @@ pub fn fn_00544bd0(e: &mut Engine, this: Ptr<TESObjectCELL>) -> f32 {
 /// `TESObjectCELL::GetDataX` (Xbox PDB): `iCellX` of the exterior data, 0 for
 /// a cell without it.
 pub fn tes_object_cell_get_data_x(e: &mut Engine, this: Ptr<TESObjectCELL>) -> i32 {
-    let data: Ptr<ExteriorData> = fn_005445d0(e, this).cast();
+    let data: Ptr<ExteriorData> = e.call(0x0054_45d0, &args![this]).ptr();
     if data.is_null() {
         0
     } else {
@@ -2696,7 +2696,7 @@ pub fn tes_object_cell_get_data_x(e: &mut Engine, this: Ptr<TESObjectCELL>) -> i
 /// `TESObjectCELL::GetDataY` (Xbox PDB): `iCellY` of the exterior data, 0 for
 /// a cell without it.
 pub fn tes_object_cell_get_data_y(e: &mut Engine, this: Ptr<TESObjectCELL>) -> i32 {
-    let data: Ptr<ExteriorData> = fn_005445d0(e, this).cast();
+    let data: Ptr<ExteriorData> = e.call(0x0054_45d0, &args![this]).ptr();
     if data.is_null() {
         0
     } else {
@@ -2711,7 +2711,7 @@ pub fn tes_object_cell_set_data_coord(e: &mut Engine, this: Ptr<TESObjectCELL>, 
     if is_interior(e, this.cast()) {
         return;
     }
-    let data: Ptr<ExteriorData> = fn_005445d0(e, this).cast();
+    let data: Ptr<ExteriorData> = e.call(0x0054_45d0, &args![this]).ptr();
     if !data.is_null() {
         e.set(data, ExteriorData::iCellX, x);
         e.set(data, ExteriorData::iCellY, y);
@@ -3949,8 +3949,8 @@ pub fn fn_00546b10(e: &mut Engine, this: Ptr<TESObjectCELL>, time: u32, keep: bo
     }
     e.vcall(this.addr(), 0x48, &args![0x4000_0000u32]);
     if !is_interior(e, this.cast()) {
-        let x = tes_object_cell_get_data_x(e, this);
-        let y = tes_object_cell_get_data_y(e, this);
+        let x = e.call(0x0054_4c30, &args![this]).i32();
+        let y = e.call(0x0054_4c60, &args![this]).i32();
         let bit = if (-0x80..=0x7f).contains(&x) && (-0x80..=0x7f).contains(&y) {
             0x2000_0000u32
         } else {

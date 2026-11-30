@@ -58,7 +58,8 @@ const REFERENCE_PROCESS: u32 = 0x68;
 const FORM_TYPE_CONTAINER: u32 = 0x1b;
 const FORM_TYPE_NPC: u32 = 0x2a;
 const FORM_TYPE_CREATURE: u32 = 0x2b;
-/// A reference's slots: its locals' changed mark (0x48), its actor-like test (0xfc), the "say to" call (0x140) and its changed mark (0x4c).
+/// A reference's slots: its locals' changed mark (0x48), its actor-like test (0xfc), the "say to"
+/// call (0x140) and its changed mark (0x4c).
 const SLOT_LOCALS_CHANGED: u32 = 0x48;
 const SLOT_ACTOR_LIKE: u32 = 0xfc;
 const SLOT_SAY_TO: u32 = 0x140;
@@ -201,9 +202,10 @@ pub fn quest_run_script(e: &mut Engine, this: u32) {
 /// `TESObjectCELL::RunScripts` (`thiscall(cell, all, unused)`, `ret 8`): under the cell's lock, the
 /// references of the loaded data's list (+0x4c) or, with no loaded data and `all` set, of the
 /// cell's list run their scripts ([`reference_run_script`]). Without `all` only references with a
-/// 3D (`TESObjectREFR::Get3D`, called directly) or form flag 0x800 run, and the walk stops at the first whose script ran (answer 1). If
-/// nothing ran, there is loaded data and no menu is open, the loaded data's child-activate list
-/// (+0x54) drops every reference whose update ([`update_child_activates`]) says nothing is pending.
+/// 3D (`TESObjectREFR::Get3D`, called directly) or form flag 0x800 run, and the walk stops at the
+/// first whose script ran (answer 1). If nothing ran, there is loaded data and no menu is open, the
+/// loaded data's child-activate list (+0x54) drops every reference whose update
+/// ([`update_child_activates`]) says nothing is pending.
 pub fn cell_run_scripts(e: &mut Engine, this: u32, all: u8, _unused: u32) -> u8 {
     let mut ran = 0u8;
     typed_call!(FAMILY, 0x0054_1ac0, super::cells::cell_lock_enter(e, this));

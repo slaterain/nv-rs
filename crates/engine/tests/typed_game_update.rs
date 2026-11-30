@@ -15,7 +15,7 @@
 use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
-use engine_typed::game_update::{self, cells, scripts};
+use engine_typed::game_update::{self, cells, frame, image_space, scripts};
 
 /// Knobs and the stand-ins' hashes.
 const CONFIG: u32 = 0x0300_0000;
@@ -67,9 +67,10 @@ const PAGES: &[u32] = &[
 /// inventory changes (+0x64), the process (+0x68), has-a-container (+0x70), the 3D (+0x74, what
 /// `0043fcd0` answers), slot 0x1d0's answer (+0x78: the same 3D, or an override's own, as the
 /// player's first-person node), destroyed (+0x7c), slots 0x21c and 0x22c (+0x80, +0x84), position
-/// (+0x88), distance (+0x94), slot 0xfc (+0x98), the sound form (+0xa0). Its extra list at +0x44 holds, as the extra
-/// data stand-ins read it: the script (+4), locals (+8), "say to" (+0xc), activate children
-/// (+0x10), their timer (+0x14), the locals' set (+0x18) and the copyable removal (+0x1c).
+/// (+0x88), distance (+0x94), slot 0xfc (+0x98), the sound form (+0xa0). Its extra list at +0x44
+/// holds, as the extra data stand-ins read it: the script (+4), locals (+8), "say to" (+0xc),
+/// activate children (+0x10), their timer (+0x14), the locals' set (+0x18) and the copyable removal
+/// (+0x1c).
 const R_CHANGES: u32 = 0x64;
 const R_PROCESS: u32 = 0x68;
 const R_CONTAINER: u32 = 0x70;
@@ -360,13 +361,8 @@ fn world(e: &mut Engine) {
         e.mem.set_u32(a[1], next);
         ret(0)
     });
-    // The update record, the cell's node (+0x90), a node's owner (+0x20).
-    e.register(0x0043_d410, |e, a| {
-        for (i, w) in a.iter().skip(1).take(3).enumerate() {
-            e.mem.set_u32(a[0] + 4 * i as u32, *w);
-        }
-        ret(a[0])
-    });
+    // The cell's node (+0x90), a node's owner (+0x20). The update record (`0043d410`) is this
+    // family's own.
     e.register(0x0054_97a0, |e, a| ret(e.mem.u32(a[0] + 0x90)));
     e.register(0x0096_11e0, |e, a| ret(e.mem.u32(a[0] + 0x20)));
     e.register(SWAP_FN, |e, a| {
@@ -1247,11 +1243,11 @@ fn game_update_quadrant_marking() {
 #[test]
 fn game_update_registrations() {
     let funcs = (game_update::GAME_UPDATE.funcs)();
-    assert_eq!(funcs.len(), 31);
+    assert_eq!(funcs.len(), 88);
     let mut addrs: Vec<u32> = funcs.iter().map(|(a, _)| *a).collect();
     addrs.sort_unstable();
     addrs.dedup();
-    assert_eq!(addrs.len(), 31);
+    assert_eq!(addrs.len(), 88);
     let _engine = Engine::new();
 }
 
@@ -1368,4 +1364,1439 @@ fn mark_cell_pass(diff: Diff) -> Diff {
             let t = quadrants_scene(e, 5, case.word(3));
             vec![t, case.word(0), case.word(1), case.word(2)]
         })
+}
+
+// -------------------------------------------------------------------------------------------------
+// `Main::OnIdle`'s steps and the image-space update (`frame`, `image_space`).
+
+/// What the steps do in place: the family's getters (the manager, the clock, the apply switch) and
+/// other families' one-instruction readers.
+const STEP_IN_PLACE: &[u32] = &[
+    0x004e_3270,
+    0x0052_9990,
+    0x0086_ff40,
+    0x008d_6f30,
+    0x0043_6aa0,
+    0x0043_b5d0,
+    0x0084_d030,
+    0x004f_d3e0,
+    0x0068_15c0,
+    0x0055_9450,
+    0x0072_6070,
+    0x005f_36f0,
+    0x0043_d4d0,
+];
+
+/// The other families' functions the steps call: by address here.
+const STEP_OTHER: &[u32] = &[
+    0x0070_9bc0,
+    0x00b4_f5c0,
+    0x006a_7ad0,
+    0x0041_4430,
+    0x0045_2dc0,
+    0x00ec_44d0,
+    0x00ec_61c0,
+    0x00a3_c6d0,
+    0x0045_cec0,
+    0x0070_27e0,
+    0x0070_2810,
+    0x0070_2840,
+];
+
+/// The steps' own page: knobs, vtables and their slots' stand-ins.
+const STEP: u32 = 0x0301_0000;
+const STEP_FN: u32 = 0x00ff_6000;
+const COLOR_FN: u32 = 0x00ff_7090;
+const PLAYER_VT: u32 = STEP;
+const KNOB_REQUEST: u32 = STEP + 0x300;
+const KNOB_PIPBOY: u32 = STEP + 0x304;
+const KNOB_VATS: u32 = STEP + 0x308;
+const KNOB_GRID_CELL: u32 = STEP + 0x30c;
+const KNOB_ACCUMULATOR: u32 = STEP + 0x310;
+const VT_FORM: u32 = STEP + 0x400;
+const VT_DOF: u32 = STEP + 0x4a0;
+const VT_RB: u32 = STEP + 0x540;
+const VT_DRB: u32 = STEP + 0x5e0;
+const VT_FOREIGN: u32 = STEP + 0x680;
+const VT_TEMP: u32 = STEP + 0x720;
+const VT_TARGET: u32 = STEP + 0x800;
+const VT_FLOAT_TYPED: u32 = STEP + 0x8c0;
+const VT_FLOAT_OTHER: u32 = STEP + 0x960;
+const VT_COLOR: u32 = STEP + 0xa00;
+const VT_NODE: u32 = STEP + 0xaa0;
+const VT_EFFECT: u32 = STEP + 0xb80;
+/// The globals the steps read and write.
+const IN_MENU: u32 = 0x011d_ea2b;
+const MANAGER: u32 = 0x011f_91ac;
+const CLOCK: u32 = 0x011c_96fc;
+const APPLY_SWITCH: u32 = 0x0118_abb0;
+const STEP_PAGES: &[u32] = &[
+    0x0101_2000,
+    0x0101_6000,
+    0x0101_8000,
+    0x0102_d000,
+    0x0118_a000,
+    0x011a_d000,
+    0x011c_9000,
+    0x011d_8000,
+    0x011d_c000,
+    0x011e_0000,
+    0x011f_2000,
+    0x011f_9000,
+    0x011f_f000,
+    0x0120_0000,
+    0x0120_2000,
+];
+
+/// A step slot's stand-in: folds the slot, its object and words; the player's 3D (0x1d0) is its
+/// word +0x78, a foreign instance's expiry (0x8c) its word +0x30, a float interpolator's value
+/// (0x9c) its float +0xc plus the time into the out word (none when its word +0x10 is set), a
+/// node's update (0xc0) folds the update record too.
+fn step_slot(e: &mut Engine, a: &[u32], s: u32) -> Ret {
+    let words: Vec<u32> = a.iter().take(4).copied().collect();
+    fold(e, HASH, s ^ a[0], &words);
+    match s {
+        0x1d0 => ret(e.mem.u32(a[0] + 0x78)),
+        0x8c => ret(e.mem.u32(a[0] + 0x30) & 1),
+        0x9c => float_value(e, a),
+        0xc0 => {
+            let record = [e.mem.u32(a[1]), e.mem.u32(a[1] + 4), e.mem.u32(a[1] + 8)];
+            fold(e, HASH, 0xc0, &record);
+            ret(0)
+        }
+        _ => ret(0),
+    }
+}
+
+/// A float interpolator's value at `t` (`thiscall(object, t, target, &out)`).
+fn float_value(e: &mut Engine, a: &[u32]) -> Ret {
+    if e.mem.u32(a[0] + 0x10) != 0 {
+        return ret(0);
+    }
+    let value = e.mem.f32(a[0] + 0xc) + f32::from_bits(a[1]);
+    e.mem.set_f32(a[3], value);
+    ret(1)
+}
+
+macro_rules! step_slots {
+    ($e:expr, $($s:literal),* $(,)?) => {
+        $(
+            $e.register(STEP_FN + $s, |e, a| step_slot(e, a, $s));
+        )*
+    };
+}
+
+/// A vtable at `at` with `slots` holding their targets.
+fn vtable(e: &mut Engine, at: u32, slots: &[(u32, u32)]) {
+    for (slot, target) in slots {
+        e.mem.set_u32(at + slot, *target);
+    }
+}
+
+/// Batch 1's world and the steps': their pages, the constants, the vtables and every stand-in.
+fn step_world(e: &mut Engine) {
+    world(e);
+    for page in STEP_PAGES {
+        e.map(*page, 0x1000);
+    }
+    e.map(STEP, 0x1000);
+    e.mem.set_f64(0x0101_2070, 1.0);
+    e.mem.set_f64(0x0102_d268, -10000.0);
+    e.mem.set_f32(0x0101_8f98, 0.75);
+    e.mem.set_f32(0x0101_6248, 0.5);
+    for k in 0..0x26u32 {
+        e.mem.set_f32(0x011f_f940 + 4 * k, 0.125 * k as f32);
+    }
+    e.mem.set_f32(CLOCK, 10.0);
+    e.mem.set_f32(0x011f_6394 + 0xc, 0.25);
+    e.mem.set_f32(0x011d_ea30, 0.5);
+    e.mem.set_u32(0x011c_3ea4 + 4, 2);
+    e.mem.set_f32(KNOB_VATS, 1.0);
+    vtable(
+        e,
+        PLAYER_VT,
+        &[(0x1d0, STEP_FN + 0x1d0), (0x2f8, STEP_FN + 0x2f8)],
+    );
+    vtable(e, VT_FORM, &[(0x8c, 0x0052_97b0), (0x90, 0x0052_97e0)]);
+    vtable(e, VT_DOF, &[(0x8c, 0x0052_a920), (0x90, 0x0052_a060)]);
+    vtable(e, VT_RB, &[(0x8c, 0x0052_a920), (0x90, 0x0052_a330)]);
+    vtable(e, VT_DRB, &[(0x8c, 0x0052_a920), (0x90, 0x0052_a670)]);
+    vtable(
+        e,
+        VT_FOREIGN,
+        &[(0x8c, STEP_FN + 0x8c), (0x90, STEP_FN + 0x90)],
+    );
+    vtable(e, VT_TEMP, &[(0x8c, 0x0052_a920), (0x90, STEP_FN + 0x90)]);
+    vtable(e, VT_TARGET, &[(0xbc, STEP_FN + 0xbc)]);
+    vtable(e, VT_FLOAT_TYPED, &[(0x9c, 0x00a3_c6d0)]);
+    vtable(e, VT_FLOAT_OTHER, &[(0x9c, STEP_FN + 0x9c)]);
+    vtable(e, VT_COLOR, &[(0x90, COLOR_FN)]);
+    vtable(e, VT_NODE, &[(0xc0, STEP_FN + 0xc0)]);
+    vtable(
+        e,
+        VT_EFFECT,
+        &[
+            (0x20, STEP_FN + 0x20),
+            (0x24, STEP_FN + 0x24),
+            (0x28, STEP_FN + 0x28),
+        ],
+    );
+    step_slots!(e, 0x1d0, 0x2f8, 0x8c, 0x90, 0xbc, 0x9c, 0xc0, 0x20, 0x24, 0x28);
+    // `NiFloatInterpolator::Update` (the animation family's) answers as the other float slot does.
+    e.register(0x00a3_c6d0, |e, a| {
+        fold(e, HASH, 0xc6d0, &[a[0], a[1], a[3]]);
+        float_value(e, a)
+    });
+    // A colour interpolator's value: four floats from its float +0xc and the time.
+    e.register(COLOR_FN, |e, a| {
+        fold(e, HASH, COLOR_FN, &[a[0], a[1], a[3]]);
+        let v = e.mem.f32(a[0] + 0xc);
+        let t = f32::from_bits(a[1]);
+        for (k, value) in [v, v * 0.5, v + t, 0.25 + v].into_iter().enumerate() {
+            e.mem.set_f32(a[3] + 4 * k as u32, value);
+        }
+        ret(1)
+    });
+    e.register(0x0093_bea0, |e, a| {
+        fold(e, HASH, 0xbea0, &[a[0]]);
+        ret(e.mem.u32(KNOB_REQUEST))
+    });
+    e.register(0x0070_9bc0, |e, _| ret(e.mem.u32(KNOB_PIPBOY)));
+    e.register(0x009c_8cc0, |e, a| {
+        fold(e, HASH, 0x8cc0, &[a[0]]);
+        ret_f(f64::from(e.mem.f32(KNOB_VATS)))
+    });
+    e.register(0x0054_ddd0, |e, a| {
+        fold(e, HASH, 0xddd0, &[a[0]]);
+        ret(0x0350_0000)
+    });
+    e.register(0x0046_1bc0, |e, a| {
+        fold(e, HASH, 0x1bc0, &[a[0], a[1], a[2], a[3], a[4]]);
+        ret(e.mem.u32(KNOB_GRID_CELL))
+    });
+    e.register(0x0045_0fb0, |e, a| ret(u32::from(e.mem.u8(a[0] + 0x60))));
+    e.register(0x0054_7590, |e, a| {
+        fold(e, HASH, 0x7590, &[a[0]]);
+        ret(0x0360_0000)
+    });
+    e.register(0x00b4_f5c0, |e, _| ret(e.mem.u32(KNOB_ACCUMULATOR)));
+    e.register(0x0045_a190, |_, _| ret(0x0370_0000));
+    e.register(0x00c5_0610, |e, a| {
+        let record = [e.mem.u32(a[1]), e.mem.u32(a[1] + 4), e.mem.u32(a[1] + 8)];
+        fold(e, HASH, 0x0610, &[a[0], record[0], record[1], record[2]]);
+        ret(0)
+    });
+    e.register(0x006a_7ad0, |e, a| ret(e.mem.u32(a[0]) + 4 * a[1]));
+    // The held pointer of a removal: made, the node's item removed (the next item takes its node),
+    // released.
+    e.register(0x0063_3c90, |e, a| {
+        fold(e, HASH, 0x3c90, &[a[0], a[1]]);
+        e.mem.set_u32(a[0], a[1]);
+        ret(a[0])
+    });
+    e.register(0x0063_1620, |e, a| {
+        fold(e, HASH, 0x1620, &[a[0], e.mem.u32(a[1])]);
+        let next = e.mem.u32(a[0] + 4);
+        let (item, after) = if next != 0 {
+            (e.mem.u32(next), e.mem.u32(next + 4))
+        } else {
+            (0, 0)
+        };
+        e.mem.set_u32(a[0], item);
+        e.mem.set_u32(a[0] + 4, after);
+        ret(0)
+    });
+    e.register(0x0045_cec0, |e, a| {
+        fold(e, HASH, 0xcec0, &[a[0], e.mem.u32(a[0])]);
+        ret(0)
+    });
+    // The modifier's point scaled into the answer.
+    e.register(0x004a_4f40, |e, a| {
+        let s = f32::from_bits(a[2]);
+        let (x, y) = (e.mem.f32(a[0]) * s, e.mem.f32(a[0] + 4) * s);
+        e.mem.set_f32(a[1], x);
+        e.mem.set_f32(a[1] + 4, y);
+        fold(e, HASH, 0x4f40, &[a[0], a[2]]);
+        ret(a[1])
+    });
+    logged!(
+        e,
+        0x0094_81d0,
+        0x0094_66d0,
+        0x0045_2580,
+        0x0045_7d70,
+        0x0054_8230,
+        0x00b6_55b0,
+        0x0057_5d70,
+        0x0097_46c0,
+        0x0097_4420,
+        0x0045_3550,
+        0x0045_37c0,
+        0x0070_27e0,
+        0x0070_2810,
+        0x0070_2840,
+        0x0053_2220,
+        0x00b8_b8d0,
+        0x00b8_b760,
+        0x00b8_b7d0,
+        0x00b8_bc80,
+    );
+}
+
+/// A target whose world bound (`0043d450`: its word +0x20) is set.
+fn target(e: &mut Engine) -> u32 {
+    let t = e.mem.alloc(0x40);
+    e.mem.set_u32(t, VT_TARGET);
+    e.mem.set_u32(t + 0x20, 0x0380_0000);
+    t
+}
+
+/// An interpolator at `at` with `vtable` and value `value` (+0xc); `silent` makes the float ones
+/// answer nothing.
+fn interpolator(e: &mut Engine, at: u32, vtable: u32, value: f32, silent: bool) {
+    e.mem.set_u32(at, vtable);
+    e.mem.set_f32(at + 0xc, value);
+    e.mem.set_u32(at + 0x10, u32::from(silent));
+}
+
+/// A modifier form: timed or not (length 4.0), its pairs, colours and singles (the typed float
+/// slot on every third pair member and every other single, one member silent), its point and its
+/// three bytes from `bytes` (bit 0 +0xe8, bit 1 +0x100, bit 2 +0x101).
+fn modifier(e: &mut Engine, timed: bool, bytes: u32) -> u32 {
+    let m = e.mem.alloc(0x700);
+    e.mem.set_u8(m + 0x20, u8::from(timed));
+    e.mem.set_f32(m + 0x24, 4.0);
+    for k in 0..42u32 {
+        let vt = if k % 3 == 0 {
+            VT_FLOAT_TYPED
+        } else {
+            VT_FLOAT_OTHER
+        };
+        interpolator(e, m + 0x114 + 0x18 * k, vt, 0.0625 * k as f32 - 0.5, k == 7);
+    }
+    let singles = [
+        0x504u32, 0x51c, 0x57c, 0x594, 0x5ac, 0x5c4, 0x5dc, 0x5f4, 0x60c, 0x624, 0x63c,
+    ];
+    for (k, offset) in singles.into_iter().enumerate() {
+        let vt = if k % 2 == 0 {
+            VT_FLOAT_TYPED
+        } else {
+            VT_FLOAT_OTHER
+        };
+        interpolator(e, m + offset, vt, 0.375 * k as f32 + 0.25, false);
+    }
+    interpolator(e, m + 0x534, VT_COLOR, 0.75, false);
+    interpolator(e, m + 0x558, VT_COLOR, 1.5, false);
+    e.mem.set_f32(m + 0xec, 0.3);
+    e.mem.set_f32(m + 0xf0, -0.7);
+    e.mem.set_u8(m + 0xe8, u8::from(bytes & 1 != 0));
+    e.mem.set_u8(m + 0x100, u8::from(bytes & 2 != 0));
+    e.mem.set_u8(m + 0x101, u8::from(bytes & 4 != 0));
+    m
+}
+
+/// The image-space manager at `011f91ac`: its floats from +0x14 to +0x2f4 from `variant`, the two
+/// modes and bytes, a block at +0xac or +0xb0 and its effect array (+8) of 13 effects (2, 7, 9, 10
+/// and 11 empty) with their own floats; effect 4's pass array (+0x58).
+fn manager(e: &mut Engine, variant: u32) -> u32 {
+    let m = e.mem.alloc(0x300);
+    for k in (0x14..0x2f8u32).step_by(4) {
+        let value = match (variant + k / 4) % 5 {
+            0 => 0.0,
+            1 => 0.5 + k as f32 / 64.0,
+            2 => -0.25 * k as f32 / 16.0,
+            3 => 2.0,
+            _ => 0.125,
+        };
+        e.mem.set_f32(m + k, value);
+    }
+    for k in [0x294u32, 0x298, 0x29c, 0x2a0, 0x2e4, 0x2e8] {
+        e.mem.set_u32(m + k, 0x1000 + k);
+    }
+    e.mem.set_u32(m + 0x2c4, variant % 3);
+    e.mem.set_u32(m + 0x2c8, 1 + variant * 2);
+    e.mem.set_u32(m + 0x2ec, variant % 4);
+    e.mem.set_u8(m + 0x2cc, (variant & 1) as u8);
+    e.mem.set_u32(m + 0xa8, 0x77);
+    if variant & 1 != 0 {
+        let block = e.mem.alloc(0x98);
+        e.mem.set_f32(block + 8, 3.5);
+        let at = if variant & 2 != 0 { 0xb0 } else { 0xac };
+        e.mem.set_u32(m + at, block);
+    }
+    let effects = e.mem.alloc(4 * 13);
+    for index in 0..13u32 {
+        if [2, 7, 9, 10, 11].contains(&index) {
+            continue;
+        }
+        let effect = e.mem.alloc(0xa0);
+        e.mem.set_u32(effect, VT_EFFECT);
+        for k in (0x58..0xa0u32).step_by(4) {
+            e.mem.set_f32(effect + k, 0.0625 * (k + index) as f32);
+        }
+        e.mem.set_u32(effect + 0x74, 1);
+        e.mem.set_u32(effect + 0x58, variant % 3);
+        e.mem.set_u32(effects + 4 * index, effect);
+    }
+    let passes = e.mem.alloc(0x10);
+    let bytes = e.mem.alloc(8);
+    e.mem.set_u32(bytes, 0x0001_0100);
+    e.mem.set_u32(passes + 4, bytes);
+    e.mem
+        .set_u16(passes + 0xa, if variant == 2 { 2 } else { 4 });
+    e.mem.set_u16(passes + 0xc, 1);
+    let dof = e.mem.u32(effects + 16);
+    e.mem.set_u32(dof + 0x58, passes);
+    e.mem.set_u32(m + 8, effects);
+    e.mem.set_u32(MANAGER, m);
+    m
+}
+
+/// A running instance of `kind` (0 form, 1 depth of field, 2 radial blur, 3 depth radial blur, 4
+/// a temporary, 5 foreign) with `knobs`: bit 0 weather, bit 1 a target, bit 2 not started yet, bit
+/// 3 strength 0 (and last strength 0), bit 4 a last modifier, bit 5 expired, bit 6 a modifier
+/// (forms), bit 7 the modifier timed, bits 8-10 the modifier's bytes ([`modifier`]).
+fn instance(e: &mut Engine, kind: u32, knobs: u32) -> u32 {
+    let bit = |n: u32| knobs >> n & 1 != 0;
+    let i = e.mem.alloc(0x48);
+    let vt = [VT_FORM, VT_DOF, VT_RB, VT_DRB, VT_TEMP, VT_FOREIGN][kind as usize];
+    e.mem.set_u32(i, vt);
+    e.mem.set_u8(i + 8, u8::from(bit(0)));
+    e.mem.set_f32(i + 0xc, if bit(3) { 0.0 } else { 0.8 });
+    if bit(1) {
+        let t = target(e);
+        e.mem.set_u32(i + 0x10, t);
+    }
+    // The start: not started yet, long ago (past a form's modifier length 4.0) or 7.0.
+    let start = if bit(2) {
+        -20000.0
+    } else if bit(5) {
+        1.0
+    } else {
+        7.0
+    };
+    e.mem.set_f32(i + 0x14, start);
+    if kind == 0 {
+        if bit(6) {
+            let m = modifier(e, bit(7), knobs >> 8);
+            e.mem.set_u32(i + 0x1c, m);
+        }
+        if bit(4) {
+            let last = modifier(e, true, 0);
+            e.mem.set_u32(i + 0x20, last);
+            let t = target(e);
+            e.mem.set_u32(i + 0x28, t);
+        }
+        e.mem.set_f32(i + 0x24, if bit(3) { 0.0 } else { 0.4 });
+        // The transition: past at the clock 10.0 when expired, ahead otherwise.
+        e.mem.set_f32(i + 0x2c, if bit(5) { 2.0 } else { 6.0 });
+    } else {
+        // The duration: past (expired) or ahead.
+        e.mem.set_f32(i + 0x1c, if bit(5) { 1.0 } else { 9.0 });
+        for (k, offset) in (0x20..0x44u32).step_by(4).enumerate() {
+            e.mem.set_f32(i + offset, 0.5 + k as f32);
+        }
+        e.mem.set_u32(i + 0x2c, 2 + knobs % 3);
+        e.mem.set_u32(i + 0x40, 4 + knobs % 2);
+    }
+    e.mem.set_u32(i + 0x30, u32::from(bit(5)));
+    i
+}
+
+/// `TES`'s list of running instances (+0x6c) holding `items`.
+fn instances(e: &mut Engine, items: &[u32]) {
+    let tes = e.mem.alloc(0x100);
+    let head = list(e, items);
+    e.mem.set_u32(tes + 0x6c, e.mem.u32(head));
+    e.mem.set_u32(tes + 0x70, e.mem.u32(head + 4));
+    e.mem.set_u32(TES_OBJECT, tes);
+}
+
+trait Steps {
+    fn steps(self) -> Diff;
+}
+
+impl Steps for Diff {
+    fn steps(self) -> Diff {
+        self.family(&game_update::GAME_UPDATE)
+            .goes_by_address(STEP_OTHER)
+            .ignore_calls(STEP_IN_PLACE)
+    }
+}
+
+#[test]
+fn game_update_image_space_frame() {
+    Diff::new(entry!(
+        0x0086_fd90,
+        image_space::update_image_space(u32, u8)
+    ))
+    .steps()
+    .inputs(&[
+        Input::Of(&[0, 1, 2, 3]),
+        Input::Flag,
+        Input::Flag,
+        Input::Of(&[0, 1, 2]),
+    ])
+    .setup(|e, case| {
+        step_world(e);
+        manager(e, case.word(3));
+        e.mem.set_u8(APPLY_SWITCH, case.word(2) as u8);
+        let items = match case.word(0) {
+            0 => vec![],
+            // Every kind applying: weather forms with a timed modifier, with a last modifier,
+            // past its transition; a form with its target; the temporaries; a foreign one.
+            1 => vec![
+                instance(e, 0, 0xc1 | 0x300),
+                instance(e, 0, 0x51 | 0x100),
+                instance(e, 0, 0x71),
+                instance(e, 0, 0x42 | 0x700),
+                instance(e, 0, 0x40 | 0x100),
+                instance(e, 0, 0xc0 | 0x600),
+                instance(e, 0, 0x40),
+                instance(e, 1, 0x02),
+                instance(e, 1, 0x00),
+                instance(e, 2, 0x02),
+                instance(e, 2, 0x04),
+                instance(e, 3, 0x02),
+                instance(e, 3, 0x00),
+                instance(e, 5, 0x00),
+                instance(e, 4, 0x00),
+            ],
+            // Weather instances past every fourth, with removals between: expired ones of each
+            // expiry, a strengthless one, an empty node.
+            2 => vec![
+                instance(e, 0, 0x41),
+                instance(e, 5, 0x21),
+                instance(e, 0, 0x49),
+                instance(e, 1, 0x21),
+                instance(e, 0, 0x45),
+                0,
+                instance(e, 0, 0xc1 | 0x500),
+                instance(e, 0, 0xe1),
+                instance(e, 0, 0xc5),
+                instance(e, 0, 0x01),
+                instance(e, 2, 0x09),
+                instance(e, 3, 0x01),
+            ],
+            // Four weather instances without strength: none positive.
+            _ => vec![
+                instance(e, 0, 0x49),
+                instance(e, 1, 0x09),
+                instance(e, 2, 0x09),
+                instance(e, 3, 0x09),
+                instance(e, 5, 0x01),
+            ],
+        };
+        instances(e, &items);
+        vec![0x0300_0f00, case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// Floats the setters and adders are handed: ordinary values, one larger than every manager field,
+/// a negative one, zero, a quiet and a signalling NaN.
+const STEP_FLOATS: &[u32] = &[
+    0x3e80_0000,
+    0x4120_0000,
+    0xbf40_0000,
+    0x0000_0000,
+    0x7fc0_0000,
+    0x7f80_0001,
+];
+
+/// A manager of each variant, then the case's words after it.
+fn manager_pass(diff: Diff) -> Diff {
+    diff.steps().setup(|e, case| {
+        step_world(e);
+        let m = manager(e, case.word(0));
+        let mut words = vec![m];
+        words.extend(case.words().into_iter().skip(1));
+        words
+    })
+}
+
+#[test]
+fn game_update_manager_steps() {
+    let variants = [Input::Of(&[0, 1, 2, 3])];
+    Diff::new(entry!(0x00b8_b500, image_space::manager_start_frame(u32)))
+        .inputs(&variants)
+        .pass(manager_pass)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00b8_b9a0, image_space::manager_reset_values(u32)))
+        .inputs(&variants)
+        .pass(manager_pass)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00b8_aea0, image_space::manager_reset_blend(u32)))
+        .inputs(&variants)
+        .pass(manager_pass)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00b8_ccb0, image_space::manager_settle(u32)))
+        .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
+        .pass(manager_pass)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00b8_d020, image_space::manager_hand_out(u32)))
+        .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
+        .pass(manager_pass)
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x00b8_b440,
+        image_space::manager_set_globals(u32, u32)
+    ))
+    .inputs(&[Input::Of(&[0, 1, 2]), Input::Of(&[0, 1, 0x100])])
+    .pass(manager_pass)
+    .run()
+    .assert_same();
+    Diff::new(entry!(0x004e_3270, image_space::image_space_manager() -> u32))
+        .steps()
+        .setup(|e, _| {
+            step_world(e);
+            manager(e, 0);
+            vec![]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn game_update_manager_effects() {
+    // An effect's mode: the same as held, and each other mode.
+    Diff::new(entry!(0x00b8_b210, image_space::effect_set_mode(u32, u32)))
+        .inputs(&[Input::Of(&[0, 1, 2]), Input::Of(&[0, 1, 2, 3, 7])])
+        .pass(manager_pass)
+        .setup(|e, case| {
+            step_world(e);
+            let m = manager(e, case.word(0));
+            let effect = e.mem.u32(e.mem.u32(m + 8) + 20);
+            vec![effect, case.word(1)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00b8_bc20, image_space::effect_passes_on(u32)))
+        .inputs(&[Input::Of(&[0, 1, 2])])
+        .pass(manager_pass)
+        .setup(|e, case| {
+            step_world(e);
+            let m = manager(e, case.word(0));
+            vec![e.mem.u32(e.mem.u32(m + 8) + 16)]
+        })
+        .run()
+        .assert_same();
+    // The byte array's set-at: below and past its size, a set or clear byte over each.
+    Diff::new(entry!(
+        0x00b8_b270,
+        image_space::byte_array_set(u32, u32, u32)
+    ))
+    .steps()
+    .inputs(&[
+        Input::Of(&[0, 1, 2, 3, 5]),
+        Input::Of(&[0, 1, 0x100]),
+        Input::Of(&[2, 4]),
+    ])
+    .setup(|e, case| {
+        step_world(e);
+        let array = e.mem.alloc(0x10);
+        let bytes = e.mem.alloc(8);
+        e.mem.set_u32(bytes, 0x0001_0100);
+        e.mem.set_u32(array + 4, bytes);
+        e.mem.set_u16(array + 0xa, case.word(2) as u16);
+        e.mem.set_u16(array + 0xc, 1);
+        let value = e.mem.alloc(4);
+        e.mem.set_u32(value, case.word(1));
+        vec![array, case.word(0), value]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn game_update_manager_values() {
+    let one = [Input::Of(&[0, 1, 2]), Input::Of(STEP_FLOATS)];
+    Diff::new(entry!(
+        0x00b8_af10,
+        image_space::manager_keep_larger_25c(u32, f32)
+    ))
+    .inputs(&one)
+    .pass(manager_pass)
+    .run()
+    .assert_same();
+    Diff::new(entry!(0x00b8_af40, image_space::manager_add_260(u32, f32)))
+        .inputs(&one)
+        .pass(manager_pass)
+        .allow_nan_payloads()
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x00b8_af60,
+        image_space::manager_keep_larger_2f0(u32, f32)
+    ))
+    .inputs(&one)
+    .pass(manager_pass)
+    .run()
+    .assert_same();
+    Diff::new(entry!(0x00b8_af90, image_space::manager_add_2f4(u32, f32)))
+        .inputs(&one)
+        .pass(manager_pass)
+        .allow_nan_payloads()
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x00b8_afb0,
+        image_space::manager_keep_larger_264(u32, f32)
+    ))
+    .inputs(&one)
+    .pass(manager_pass)
+    .run()
+    .assert_same();
+    Diff::new(entry!(0x00b8_afe0, image_space::manager_add_268(u32, f32)))
+        .inputs(&one)
+        .pass(manager_pass)
+        .allow_nan_payloads()
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x00b8_b000,
+        image_space::manager_radial_blur(u32, f32, f32, f32, f32, f32, u32)
+    ))
+    .inputs(&[
+        Input::Of(&[0, 1, 2]),
+        Input::Of(STEP_FLOATS),
+        Input::Of(&[0x3f00_0000, 0x7f80_0001]),
+    ])
+    .pass(manager_pass)
+    .setup(|e, case| {
+        step_world(e);
+        let m = manager(e, case.word(0));
+        let point = e.mem.alloc(8);
+        e.mem.set_u32(point, 0x1234);
+        e.mem.set_u32(point + 4, 0x5678);
+        let w = case.word(2);
+        vec![m, case.word(1), w, 0x4000_0000, w, 0xc000_0000, point]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x00b8_b060,
+        image_space::manager_depth_radial_blur(u32, u32, u32, u32, u32, u32, u32, u32)
+    ))
+    .inputs(&[
+        Input::Of(&[0, 1, 2]),
+        Input::Of(STEP_FLOATS),
+        Input::Of(&[0x3f00_0000, 0x7f80_0001]),
+    ])
+    .pass(manager_pass)
+    .setup(|e, case| {
+        step_world(e);
+        let m = manager(e, case.word(0));
+        let point = e.mem.alloc(8);
+        e.mem.set_u32(point, 0x1234);
+        e.mem.set_u32(point + 4, 0x5678);
+        let w = case.word(2);
+        vec![m, case.word(1), 5, w, 0x4000_0000, w, 0xc000_0000, point]
+    })
+    .run()
+    .assert_same();
+    let dof = [
+        Input::Of(&[0, 1, 2]),
+        Input::Of(STEP_FLOATS),
+        Input::Of(&[0, 2, 3, 5]),
+        Input::Of(&[0x3f00_0000, 0x7f80_0001]),
+    ];
+    Diff::new(entry!(
+        0x00b8_b0d0,
+        image_space::manager_dof(u32, f32, u32, f32, f32, f32)
+    ))
+    .inputs(&dof)
+    .pass(manager_pass)
+    .setup(|e, case| {
+        step_world(e);
+        let m = manager(e, case.word(0));
+        let w = case.word(3);
+        vec![m, case.word(1), case.word(2), w, 0x4000_0000, w]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x00b8_b130,
+        image_space::manager_add_dof(u32, f32, u32, f32, f32, f32)
+    ))
+    .inputs(&dof)
+    .pass(manager_pass)
+    .allow_nan_payloads()
+    .setup(|e, case| {
+        step_world(e);
+        let m = manager(e, case.word(0));
+        let w = case.word(3);
+        vec![m, case.word(1), case.word(2), w, 0x4000_0000, w]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x00b8_b6e0,
+        image_space::manager_add_radial_blur(u32, f32, f32, f32, f32, f32, Ptr)
+    ))
+    .inputs(&[Input::Of(&[0, 1, 2]), Input::Of(STEP_FLOATS)])
+    .pass(manager_pass)
+    .allow_nan_payloads()
+    .setup(|e, case| {
+        step_world(e);
+        let m = manager(e, case.word(0));
+        let point = e.mem.alloc(8);
+        e.mem.set_f32(point, 0.75);
+        e.mem.set_u32(point + 4, case.word(1));
+        let w = case.word(1);
+        vec![m, w, 0x4000_0000, w, 0xc000_0000, 0x3e00_0000, point]
+    })
+    .run()
+    .assert_same();
+}
+
+/// A colour of four floats for the weighted sums and adders: its alpha from the case.
+fn color_pass(diff: Diff) -> Diff {
+    diff.steps()
+        .inputs(&[
+            Input::Of(&[0, 1, 2]),
+            Input::Of(&[0x3f00_0000, 0x4040_0000, 0xbf80_0000, 0, 0x7fc0_0000]),
+            Input::Flag,
+        ])
+        .allow_nan_payloads()
+        .setup(|e, case| {
+            step_world(e);
+            let m = manager(e, case.word(0));
+            // The colour: its own block, or (as `00b8ccb0` hands it) the manager's +0x224.
+            let color = if case.word(2) != 0 {
+                m + 0x224
+            } else {
+                e.mem.alloc(0x10)
+            };
+            e.mem.set_f32(color, 0.3);
+            e.mem.set_f32(color + 4, -1.25);
+            e.mem.set_f32(color + 8, 5.0);
+            e.mem.set_u32(color + 0xc, case.word(1));
+            vec![m, color]
+        })
+}
+
+#[test]
+fn game_update_manager_colors() {
+    Diff::new(entry!(
+        0x00b8_b540,
+        image_space::manager_weigh_color(u32, Ptr)
+    ))
+    .pass(color_pass)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x00b8_b610,
+        image_space::manager_weigh_color_b(u32, Ptr)
+    ))
+    .pass(color_pass)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x00b8_b5c0,
+        image_space::manager_add_color(u32, Ptr)
+    ))
+    .pass(color_pass)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x00b8_b690,
+        image_space::manager_add_color_b(u32, Ptr)
+    ))
+    .pass(color_pass)
+    .run()
+    .assert_same();
+}
+
+/// The table's calls: each kind (2 changes nothing in the add; the set's kind 2 reads address 0, a
+/// case left out), indices, a pair and a factor.
+fn table_pass(diff: Diff) -> Diff {
+    diff.steps()
+        .inputs(&[
+            Input::Of(&[0, 1, 2]),
+            Input::Of(&[0, 1, 3]),
+            Input::Of(&[0, 2, 13]),
+            Input::Of(&[0x3f00_0000, 0x4040_0000, 0xbe80_0000, 0x3eaa_aaab]),
+            Input::Of(&[0x3f40_0000, 0x3dcc_cccd, 0x4000_0000]),
+        ])
+        .setup(|e, case| {
+            step_world(e);
+            let m = manager(e, case.word(0));
+            let pair = e.mem.alloc(8);
+            e.mem.set_u32(pair, case.word(3));
+            e.mem.set_f32(pair + 4, -0.375);
+            vec![m, case.word(1), case.word(2), pair, case.word(4)]
+        })
+}
+
+#[test]
+fn game_update_manager_tables() {
+    Diff::new(entry!(
+        0x00b8_cb30,
+        image_space::manager_set_table(u32, u32, u32, Ptr, f32)
+    ))
+    .pass(table_pass)
+    .float_sweep(64)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x00b8_cc20,
+        image_space::manager_add_table(u32, u32, u32, Ptr, f32)
+    ))
+    .pass(table_pass)
+    .float_sweep(64)
+    .run()
+    .assert_same();
+    // Kinds the add leaves alone (the guard still set and put back).
+    Diff::new(entry!(
+        0x00b8_cc20,
+        image_space::manager_add_table(u32, u32, u32, Ptr, f32)
+    ))
+    .steps()
+    .inputs(&[Input::Of(&[2, 4, 0x8000_0001])])
+    .setup(|e, case| {
+        step_world(e);
+        let m = manager(e, 1);
+        let pair = e.mem.alloc(8);
+        vec![m, case.word(0), 1, pair, 0x3f80_0000]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn game_update_clock_and_modifier_helpers() {
+    Diff::new(entry!(0x0086_ff50, image_space::add_shader_time(f32)))
+        .steps()
+        .inputs(&[
+            Input::Of(STEP_FLOATS),
+            Input::Of(&[0x4120_0000, 0x4b80_0000]),
+        ])
+        .allow_nan_payloads()
+        .setup(|e, case| {
+            step_world(e);
+            e.mem.set_u32(CLOCK, case.word(1));
+            vec![case.word(0)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0052_9990, image_space::clock() -> f64))
+        .steps()
+        .inputs(&[Input::Of(&[0x4120_0000, 0x7f80_0001])])
+        .setup(|e, case| {
+            step_world(e);
+            e.mem.set_u32(CLOCK, case.word(0));
+            vec![]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0086_ff40, image_space::instances_apply() -> u8))
+        .steps()
+        .inputs(&[Input::Of(&[0, 1, 0xff])])
+        .setup(|e, case| {
+            step_world(e);
+            e.mem.set_u8(APPLY_SWITCH, case.word(0) as u8);
+            vec![]
+        })
+        .run()
+        .assert_same();
+    // The clamp: below, inside and above the range, a NaN value and NaN bounds.
+    Diff::new(entry!(0x0053_30e0, image_space::clamp(u32, u32, u32)))
+        .steps()
+        .inputs(&[
+            Input::Of(&[0xbf80_0000, 0x3f00_0000, 0x4000_0000, 0x7fc0_0000]),
+            Input::Of(&[0, 0x7f80_0001]),
+            Input::Of(&[0x3f80_0000, 0x7f80_0001]),
+        ])
+        .setup(|e, case| {
+            step_world(e);
+            let at = e.mem.alloc(4);
+            e.mem.set_u32(at, case.word(0));
+            vec![at, case.word(1), case.word(2)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0053_21d0, image_space::scale_color(u32, f32) -> u32))
+        .steps()
+        .inputs(&[Input::Of(&[0x3f00_0000, 0xc040_0000, 0x3dcc_cccd])])
+        .setup(|e, case| {
+            step_world(e);
+            let color = e.mem.alloc(0x10);
+            for (k, v) in [0.3f32, -1.25, 5.0, 0.1].into_iter().enumerate() {
+                e.mem.set_f32(color + 4 * k as u32, v);
+            }
+            vec![color, case.word(0)]
+        })
+        .run()
+        .assert_same();
+    // The modifier's expiry: untimed, not started, NaN start; a clock before, at and past the
+    // length; at main's precision the elapsed time 2^24 + 0.5 rounds to the length.
+    Diff::new(entry!(0x0053_16c0, image_space::modifier_is_expired(u32, f32) -> bool))
+        .steps()
+        .inputs(&[
+            Input::Flag,
+            Input::Of(&[0x40e0_0000, 0xc6a0_0000, 0x7fc0_0000, 0xbf00_0000]),
+            Input::Of(&[0x4120_0000, 0x4130_0000, 0x4140_0000, 0x4b80_0000]),
+            Input::Of(&[0x4080_0000, 0x4b80_0000]),
+        ])
+        .setup(|e, case| {
+            step_world(e);
+            let m = e.mem.alloc(0x40);
+            e.mem.set_u8(m + 0x20, case.word(0) as u8);
+            e.mem.set_u32(m + 0x24, case.word(3));
+            e.mem.set_u32(CLOCK, case.word(2));
+            vec![m, case.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn game_update_instance_expiry() {
+    // A form instance: no modifier, an untimed or timed one, started long ago, lately, not yet.
+    Diff::new(entry!(0x0052_97b0, image_space::form_instance_expired(u32) -> bool))
+        .steps()
+        .inputs(&[Input::Of(&[0x00, 0x40, 0xc0, 0xe0, 0xc4])])
+        .setup(|e, case| {
+            step_world(e);
+            vec![instance(e, 0, case.word(0))]
+        })
+        .run()
+        .assert_same();
+    // A temporary: its duration 0.0, -0.0, NaN, below, at and above the elapsed time; the clock
+    // 2^24 against the start -0.5 at both precisions.
+    Diff::new(entry!(0x0052_a920, image_space::temp_instance_expired(u32) -> bool))
+        .steps()
+        .inputs(&[
+            Input::Of(&[
+                0,
+                0x8000_0000,
+                0x7fc0_0000,
+                0x3f80_0000,
+                0x4040_0000,
+                0x4b80_0000,
+            ]),
+            Input::Of(&[0x40e0_0000, 0xbf00_0000]),
+            Input::Of(&[0x4120_0000, 0x4b80_0000]),
+        ])
+        .setup(|e, case| {
+            step_world(e);
+            let i = instance(e, 1, 0);
+            e.mem.set_u32(i + 0x1c, case.word(0));
+            e.mem.set_u32(i + 0x14, case.word(1));
+            e.mem.set_u32(CLOCK, case.word(2));
+            vec![i]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn game_update_instance_apply() {
+    // A form instance: strengthless (both), no modifier, a last modifier inside and past its
+    // transition, not started yet, weather or with or without a target, the modifier's bytes.
+    Diff::new(entry!(0x0052_97e0, image_space::form_instance_apply(u32)))
+        .steps()
+        .inputs(&[Input::Of(&[
+            0x08,
+            0x00,
+            0x41,
+            0x51,
+            0x71,
+            0x45,
+            0xc1,
+            0x42,
+            0x40,
+            0x5a,
+            0x1c0 | 0x200,
+            0x4c2,
+            0x6c0,
+        ])])
+        .setup(|e, case| {
+            step_world(e);
+            manager(e, 1);
+            vec![instance(e, 0, case.word(0))]
+        })
+        .run()
+        .assert_same();
+    // The strength of a strengthless form instance (only the last strength) still applies.
+    Diff::new(entry!(0x0052_97e0, image_space::form_instance_apply(u32)))
+        .steps()
+        .inputs(&[Input::Of(&[0x7fc0_0000, 0xbf80_0000, 0])])
+        .setup(|e, case| {
+            step_world(e);
+            manager(e, 2);
+            let i = instance(e, 0, 0x41);
+            e.mem.set_u32(i + 0xc, case.word(0));
+            vec![i]
+        })
+        .run()
+        .assert_same();
+    let temporaries = [Input::Of(&[0x00, 0x02, 0x04, 0x08, 0x06, 0x0b])];
+    Diff::new(entry!(0x0052_a060, image_space::dof_apply(u32)))
+        .steps()
+        .inputs(&temporaries)
+        .setup(|e, case| {
+            step_world(e);
+            manager(e, 0);
+            vec![instance(e, 1, case.word(0))]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0052_a330, image_space::rb_apply(u32)))
+        .steps()
+        .inputs(&temporaries)
+        .setup(|e, case| {
+            step_world(e);
+            manager(e, 1);
+            vec![instance(e, 2, case.word(0))]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0052_a670, image_space::drb_apply(u32)))
+        .steps()
+        .inputs(&temporaries)
+        .setup(|e, case| {
+            step_world(e);
+            manager(e, 2);
+            vec![instance(e, 3, case.word(0))]
+        })
+        .run()
+        .assert_same();
+}
+
+/// A modifier's push: timed or not, its bytes, a target or none, the scale, the start.
+fn modifier_pass(diff: Diff) -> Diff {
+    diff.steps()
+        .inputs(&[
+            Input::Flag,
+            Input::Of(&[0, 1, 2, 3, 4, 7]),
+            Input::Flag,
+            Input::Of(&[0x3f00_0000, 0x4000_0000, 0x3dcc_cccd]),
+            Input::Of(&[0x40e0_0000, 0x4110_0000, 0x4120_0000]),
+        ])
+        .setup(|e, case| {
+            step_world(e);
+            manager(e, 3);
+            let m = modifier(e, case.word(0) != 0, case.word(1));
+            let t = if case.word(2) != 0 { target(e) } else { 0 };
+            vec![m, case.word(4), case.word(3), t]
+        })
+}
+
+/// [`modifier_pass`] with the three words `00531d20` takes.
+fn modifier_add_pass(diff: Diff) -> Diff {
+    modifier_pass(diff).setup(|e, case| {
+        step_world(e);
+        manager(e, 3);
+        let m = modifier(e, case.word(0) != 0, case.word(1));
+        vec![m, case.word(4), case.word(3)]
+    })
+}
+
+#[test]
+fn game_update_modifier_values() {
+    Diff::new(entry!(
+        0x0053_1720,
+        image_space::modifier_set_values(u32, f32, f32, u32)
+    ))
+    .pass(modifier_pass)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0053_1d20,
+        image_space::modifier_add_values(u32, f32, f32)
+    ))
+    .pass(modifier_add_pass)
+    .run()
+    .assert_same();
+}
+
+/// The player's scene: the position request (bit 0), a menu (bit 1) without the Pipboy opening
+/// (bit 2), the fly camera (bit 3), the player's 3D (bit 4), time frozen (bit 5); its cell (none,
+/// interior, exterior holding the position, exterior not holding it, at the rounding's edge); the
+/// cell found at the position (none, in state 3, loaded, neither) and `TES`'s cell tests; the VATS
+/// multiplier.
+fn player_scene(e: &mut Engine, knobs: u32, place: u32, found: u32, vats: u32) -> u32 {
+    step_world(e);
+    let bit = |n: u32| knobs >> n & 1 != 0;
+    e.mem.set_u32(KNOB_REQUEST, u32::from(bit(0)));
+    e.mem.set_u8(IN_MENU, u8::from(bit(1)));
+    e.mem.set_u32(KNOB_PIPBOY, u32::from(!bit(2)));
+    e.mem.set_u32(KNOB_VATS, vats);
+    let main = e.mem.alloc(0x40);
+    e.mem.set_u8(main + 6, u8::from(bit(3)));
+    e.mem.set_u8(main + 7, u8::from(bit(5)));
+    let player = e.mem.alloc(0x600);
+    e.mem.set_u32(player, PLAYER_VT);
+    e.mem
+        .set_u32(player + 0x78, if bit(4) { 0x0390_0000 } else { 0 });
+    let (x, y) = match place {
+        3 => (13000.0f32, -10000.0f32),
+        4 => (12287.6, -8192.4),
+        _ => (9000.0, -10000.0),
+    };
+    e.mem.set_f32(player + 0x30, x);
+    e.mem.set_f32(player + 0x34, y);
+    e.mem.set_f32(player + 0x38, 55.0);
+    if place != 0 {
+        let cell = e.mem.alloc(0x80);
+        e.mem.set_u8(cell + 0x24, u8::from(place == 1) | 0x10);
+        let data = e.mem.alloc(8);
+        e.mem.set_u32(data, 2);
+        e.mem.set_u32(data + 4, (-3i32) as u32);
+        e.mem.set_u32(cell + 0x48, data);
+        e.mem.set_u32(player + 0x40, cell);
+    }
+    e.mem.set_u32(PLAYER, player);
+    let grid_cell = if found == 0 {
+        0
+    } else {
+        let c = e.mem.alloc(0x80);
+        e.mem.set_u8(c + 0x60, u8::from(found == 1));
+        e.mem.set_u8(c + 0x26, if found == 2 { 6 } else { 4 });
+        c
+    };
+    e.mem.set_u32(KNOB_GRID_CELL, grid_cell);
+    let tes = e.mem.alloc(0x100);
+    e.mem.set_u8(tes + 0x51, u8::from(found == 3));
+    e.mem.set_u32(TES_OBJECT, tes);
+    e.mem
+        .set_u32(KNOB_ACCUMULATOR, if found == 3 { 0x03a0_0000 } else { 0 });
+    main
+}
+
+#[test]
+fn game_update_player() {
+    Diff::new(entry!(0x0086_f940, frame::update_player(u32)))
+        .steps()
+        .ignore_calls(&[0x0055_0200])
+        .inputs(&[
+            Input::Of(&[0x10, 0x11, 0x02, 0x06, 0x18, 0x08, 0x00, 0x16, 0x30, 0x38]),
+            Input::Of(&[0, 1, 2, 3, 4]),
+            Input::Of(&[0, 1, 2, 3]),
+            Input::Of(&[0x3f80_0000, 0x3eaa_aaab]),
+        ])
+        .setup(|e, case| {
+            let main = player_scene(e, case.word(0), case.word(1), case.word(2), case.word(3));
+            vec![main]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn game_update_frame_steps() {
+    // The current grid cell's follow: a menu, the grid held, time frozen; `TES`'s cell tests, an
+    // interior cell.
+    Diff::new(entry!(0x0086_fbe0, frame::update_current_grid_cell(u32)))
+        .steps()
+        .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6])])
+        .setup(|e, case| {
+            let main = player_scene(e, 0x10, 2, 0, 0x3f80_0000);
+            let k = case.word(0);
+            e.mem.set_u8(IN_MENU, u8::from(k == 1));
+            e.mem.set_u8(0x011d_8907, u8::from(k == 2));
+            e.mem.set_u8(main + 7, u8::from(k == 3));
+            let tes = e.mem.u32(TES_OBJECT);
+            e.mem.set_u8(tes + 0x51, u8::from(k >= 4));
+            e.mem.set_u8(tes + 0x52, u8::from(k == 6));
+            e.mem.set_u32(tes + 0x34, u32::from(k == 5) * 0x0123_0000);
+            vec![main]
+        })
+        .run()
+        .assert_same();
+    // The process lists' step: the interface flags, time frozen, one or several processors.
+    Diff::new(entry!(0x0086_fc60, frame::update_process_lists(u32)))
+        .steps()
+        .inputs(&[
+            Input::Of(&[0, 1, 3, 5, 7]),
+            Input::Flag,
+            Input::Of(&[1, 2, 0]),
+        ])
+        .setup(|e, case| {
+            let main = player_scene(e, 0x10, 2, 0, 0x3f80_0000);
+            let flags = case.word(0);
+            for (k, at) in [0x011d_ea2bu32, 0x011d_ea2c, 0x011d_ea2d]
+                .into_iter()
+                .enumerate()
+            {
+                e.mem.set_u8(at, (flags >> k & 1) as u8);
+            }
+            e.mem.set_u8(main + 7, case.word(1) as u8);
+            e.mem.set_u32(0x011c_3ea4 + 4, case.word(2));
+            vec![main]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0086_fd70, frame::menu_updates(u32)))
+        .steps()
+        .setup(|e, _| {
+            step_world(e);
+            vec![0x0300_0f00]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0086_fba0, frame::set_attaching(u8)))
+        .steps()
+        .inputs(&[Input::Of(&[0, 1, 0x1ff])])
+        .setup(|e, case| {
+            step_world(e);
+            vec![case.word(0)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0086_fbb0, frame::set_acoustic_space(u32)))
+        .steps()
+        .inputs(&[Input::Of(&[0, 0x0360_0000])])
+        .setup(|e, case| {
+            step_world(e);
+            vec![case.word(0)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0086_fbc0, frame::set_player_attaching(u32, u8)))
+        .steps()
+        .inputs(&[Input::Of(&[0, 1, 0x101])])
+        .setup(|e, case| {
+            step_world(e);
+            let player = e.mem.alloc(0x600);
+            vec![player, case.word(0)]
+        })
+        .run()
+        .assert_same();
+    // The parallel node update task: an entry with a node, an empty one.
+    Diff::new(entry!(0x0087_cf50, frame::node_update_task(u32, u32)))
+        .family(&game_update::GAME_UPDATE)
+        .goes_by_address(STEP_OTHER)
+        .inputs(&[Input::Of(&[0, 1, 2])])
+        .setup(|e, case| {
+            step_world(e);
+            let array = e.mem.alloc(0x10);
+            let entries = e.mem.alloc(0xc);
+            let node = e.mem.alloc(0x40);
+            e.mem.set_u32(node, VT_NODE);
+            e.mem.set_u32(entries, node);
+            e.mem.set_u32(entries + 8, node);
+            e.mem.set_u32(array, entries);
+            vec![array, case.word(0)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0043_d410, frame::update_data_new(u32, f32, u8, u8) -> u32))
+        .steps()
+        .inputs(&[
+            Input::Of(&[0, 0x3f00_0000, 0x7f80_0001]),
+            Input::Of(&[0, 1, 0x1ff]),
+            Input::Flag,
+        ])
+        .setup(|e, case| {
+            step_world(e);
+            let record = e.mem.alloc(0xc);
+            e.mem.set_u32(record + 4, 0xffff_ffff);
+            e.mem.set_u32(record + 8, 0xffff_ffff);
+            vec![record, case.word(0), case.word(1), case.word(2)]
+        })
+        .run()
+        .assert_same();
+}
+
+/// A cell: interior (bit 0) or exterior with data (bit 1) at grid (2, -3), its other flag bits
+/// set.
+fn cell_pass(diff: Diff) -> Diff {
+    diff.steps()
+        .inputs(&[Input::Of(&[0, 1, 2, 3, 0xfe])])
+        .setup(|e, case| {
+            step_world(e);
+            let cell = e.mem.alloc(0x80);
+            e.mem.set_u8(cell + 0x24, (case.word(0) & 1) as u8 | 0x70);
+            if case.word(0) & 2 != 0 {
+                let data = e.mem.alloc(8);
+                e.mem.set_u32(data, 2);
+                e.mem.set_u32(data + 4, (-3i32) as u32);
+                e.mem.set_u32(cell + 0x48, data);
+            }
+            vec![cell]
+        })
+}
+
+#[test]
+fn game_update_cell_readers() {
+    Diff::new(entry!(0x0042_5fd0, frame::cell_is_interior(u32) -> bool))
+        .pass(cell_pass)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0054_45d0, frame::cell_exterior_data(u32) -> u32))
+        .ignore_calls(&[0x0042_5fd0])
+        .pass(cell_pass)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0054_4c30, frame::cell_grid_x(u32) -> i32))
+        .ignore_calls(&[0x0042_5fd0, 0x0054_45d0])
+        .pass(cell_pass)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0054_4c60, frame::cell_grid_y(u32) -> i32))
+        .ignore_calls(&[0x0042_5fd0, 0x0054_45d0])
+        .pass(cell_pass)
+        .run()
+        .assert_same();
+    // The point test: inside, past the cell, at the rounding's edge (12287.6 rounds to the next
+    // cell), on a cell border, a NaN.
+    Diff::new(entry!(0x0055_0200, frame::cell_holds_point(u32, u32) -> bool))
+        .steps()
+        .ignore_calls(&[
+            0x0042_5fd0,
+            0x0054_45d0,
+            0x0054_4c30,
+            0x0054_4c60,
+            0x0040_6d90,
+        ])
+        .inputs(&[
+            Input::Of(&[0, 1, 2]),
+            Input::Of(&[
+                0x460c_a000,
+                0x464b_2000,
+                0x463f_fe66,
+                0x4600_0000,
+                0x7fc0_0000,
+            ]),
+            Input::Of(&[0xc61c_4000, 0xc600_0000, 0xc5ff_fccd]),
+        ])
+        .setup(|e, case| {
+            step_world(e);
+            let cell = e.mem.alloc(0x80);
+            e.mem.set_u8(cell + 0x24, u8::from(case.word(0) == 1));
+            if case.word(0) != 2 {
+                let data = e.mem.alloc(8);
+                e.mem.set_u32(data, 2);
+                e.mem.set_u32(data + 4, (-3i32) as u32);
+                e.mem.set_u32(cell + 0x48, data);
+            }
+            let point = e.mem.alloc(0xc);
+            e.mem.set_u32(point, case.word(1));
+            e.mem.set_u32(point + 4, case.word(2));
+            vec![cell, point]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0045_1530, frame::tes_running_cell_tests(u32) -> bool))
+        .steps()
+        .inputs(&[Input::Of(&[0, 1, 2, 3, 0x100])])
+        .setup(|e, case| {
+            step_world(e);
+            let tes = e.mem.alloc(0x100);
+            e.mem.set_u8(tes + 0x51, (case.word(0) & 1) as u8);
+            e.mem.set_u8(tes + 0x52, (case.word(0) >> 1 & 0x7f) as u8);
+            e.mem.set_u8(tes + 0x50, (case.word(0) >> 8) as u8);
+            vec![tes]
+        })
+        .run()
+        .assert_same();
 }

@@ -264,7 +264,10 @@ pub fn fn_00531720(e: &mut Engine, this: Ptr, start: u32, scale: u32, object: Pt
         let t_at = frame.slot(0x3c);
         let t = position(e, node, start);
         e.mem.set_u32(t_at, t);
-        fn_005330e0(e, Ptr::new(t_at), x87_store32(0.0), x87_store32(1.0));
+        e.call(
+            0x0053_30e0,
+            &args![t_at, x87_store32(0.0), x87_store32(1.0)],
+        );
         let manager = e.call(MANAGER, &args![]).u32();
         let t = e.mem.u32(t_at);
         push_pairs(e, node, &frame, t, manager, scale, SET_TABLE_VALUE);
@@ -277,7 +280,10 @@ pub fn fn_00531720(e: &mut Engine, this: Ptr, start: u32, scale: u32, object: Pt
             let alpha = frame.slot(8);
             let product = x87_mul(x87_load32(e.mem.u32(alpha)), x87_m32(scale));
             e.mem.set_u32(alpha, x87_store32(product));
-            fn_005330e0(e, Ptr::new(alpha), x87_store32(0.0), x87_store32(1.0));
+            e.call(
+                0x0053_30e0,
+                &args![alpha, x87_store32(0.0), x87_store32(1.0)],
+            );
             e.call(setter, &args![manager, color]);
         }
         for (offset, slot) in SINGLES {
@@ -289,7 +295,7 @@ pub fn fn_00531720(e: &mut Engine, this: Ptr, start: u32, scale: u32, object: Pt
         let product = x87_mul(x87_load32(e.mem.u32(first)), x87_m32(scale));
         e.mem.set_u32(first, x87_store32(product));
         let limit = x87_quiet_bits(e.mem.u32(FIRST_VALUE_LIMIT));
-        fn_005330e0(e, Ptr::new(first), x87_store32(0.0), limit);
+        e.call(0x0053_30e0, &args![first, x87_store32(0.0), limit]);
         let first = value(e, 4);
         e.call(SET_VALUE_A, &args![manager, first]);
         let second = scaled(e, frame.slot(0x30), scale);
@@ -377,7 +383,7 @@ pub fn fn_00531d20(e: &mut Engine, this: Ptr, start: u32, scale: u32) {
         for (offset, adder) in [(0x534, ADD_COLOR_A), (0x558, ADD_COLOR_B)] {
             let t = x87_quiet_bits(e.mem.u32(t_at));
             e.vcall(node + offset, 0x90, &args![t, 0u32, color]);
-            fn_005321d0(e, Ptr::new(color), x87_quiet_bits(scale));
+            e.call(0x0053_21d0, &args![color, x87_quiet_bits(scale)]);
             e.call(adder, &args![manager, color]);
         }
         for (offset, slot) in SINGLES {
@@ -617,7 +623,10 @@ pub fn fn_00532220(
             let alpha = slot(0x14);
             let product = x87_mul(x87_load32(e.mem.u32(alpha)), x87_m32(e.mem.u32(slot(0x6c))));
             e.mem.set_u32(alpha, x87_store32(product));
-            fn_005330e0(e, Ptr::new(alpha), x87_store32(0.0), x87_store32(1.0));
+            e.call(
+                0x0053_30e0,
+                &args![alpha, x87_store32(0.0), x87_store32(1.0)],
+            );
             e.call(setter, &args![manager, color]);
         }
         let mine_single = slot(0x94);
@@ -645,7 +654,7 @@ pub fn fn_00532220(
         );
         e.mem.set_u32(first_value, x87_store32(product));
         let limit = x87_quiet_bits(e.mem.u32(FIRST_VALUE_LIMIT));
-        fn_005330e0(e, Ptr::new(first_value), x87_store32(0.0), limit);
+        e.call(0x0053_30e0, &args![first_value, x87_store32(0.0), limit]);
         let value = x87_quiet_bits(e.mem.u32(first_value));
         e.call(SET_VALUE_A, &args![manager, value]);
         let value = scaled(e, slot(0x68), e.mem.u32(slot(0x6c)));
