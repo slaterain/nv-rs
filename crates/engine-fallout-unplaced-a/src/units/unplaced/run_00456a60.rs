@@ -152,7 +152,7 @@ pub fn fn_00456b10(e: &mut Engine, _this: Ptr, name: u32) {
 /// is 0) to `00454380` on the current physics world when there is one, and to
 /// [`fn_00456c90`].
 pub fn fn_00456be0(e: &mut Engine, _this: Ptr) {
-    let flag = u8::from(fn_00456c70(e) == 0);
+    let flag = u8::from(e.call(0x0045_6c70, &args![]).u8() == 0);
     fn_00456c80(e, flag);
     let world = current_world(e);
     if world != 0 {

@@ -158,20 +158,31 @@ pub fn weight_mode_one(e: &mut Engine, player: u32) -> bool {
 // Typed from 004938e0
 /// Whether an actor moves: any of the four direction bits of its mover's flags (`008846e0`).
 pub fn is_moving(e: &mut Engine, actor: u32) -> bool {
-    typed_call!(ai::FAMILY, 0x0088_46e0, ai::actor_frame::mover_flags(e, Ptr::new(actor))) & 0xf
+    typed_call!(
+        ai::FAMILY,
+        0x0088_46e0,
+        ai::actor_frame::mover_flags(e, Ptr::new(actor))
+    ) & 0xf
         != 0
 }
 
 // Typed from 004997b0
 /// Whether an actor walks (`008846e0`'s bit 0x400 set and then, asked again, 0x800 clear).
 pub fn is_walking(e: &mut Engine, actor: u32) -> bool {
-    if typed_call!(ai::FAMILY, 0x0088_46e0, ai::actor_frame::mover_flags(e, Ptr::new(actor)))
-        & 0x400
+    if typed_call!(
+        ai::FAMILY,
+        0x0088_46e0,
+        ai::actor_frame::mover_flags(e, Ptr::new(actor))
+    ) & 0x400
         == 0
     {
         return false;
     }
-    typed_call!(ai::FAMILY, 0x0088_46e0, ai::actor_frame::mover_flags(e, Ptr::new(actor))) & 0x800
+    typed_call!(
+        ai::FAMILY,
+        0x0088_46e0,
+        ai::actor_frame::mover_flags(e, Ptr::new(actor))
+    ) & 0x800
         == 0
 }
 

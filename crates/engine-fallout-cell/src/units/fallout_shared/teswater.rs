@@ -6561,7 +6561,7 @@ fn setup_world_reflections(e: &mut Engine, this: Ptr<TESWaterSystem>, viewer: u3
     let static_objects = STATIC_WORLD_REFLECTIVE_OBJECTS;
     if setting_flag(e, SETTING_FORCE_HIGH_DETAIL_REFLECTIONS) {
         let player = e.global::<u32>(PLAYER_CHARACTER);
-        if fn_004eaf60(e, player) == 0 {
+        if e.call(0x004e_af60, &args![player]).u8() == 0 {
             e.set(this, TESWaterSystem::bCull3rdPerson, true);
             let node = reference_node(e, player);
             e.call(NODE_SET_CULLED, &args![node, 1u32]);
@@ -7058,7 +7058,7 @@ fn add_actor_depth_objects(
         let slot = e.call(LIST_ITEM_SLOT, &args![actors, position]).u32();
         let actor = e.mem.u32(slot);
         let player = e.global::<u32>(PLAYER_CHARACTER);
-        if actor != player || fn_004eaf60(e, player) != 0 {
+        if actor != player || e.call(0x004e_af60, &args![player]).u8() != 0 {
             add_depth_object(e, this, dynamic_objects, actor);
         }
         position = next;
@@ -7224,7 +7224,7 @@ fn finish_world_reflections(e: &mut Engine, this: Ptr<TESWaterSystem>) {
         set_thread_stage_one(e, stage);
         if e.get(this, TESWaterSystem::bCull3rdPerson) {
             let player = e.global::<u32>(PLAYER_CHARACTER);
-            if fn_004eaf60(e, player) != 0 {
+            if e.call(0x004e_af60, &args![player]).u8() != 0 {
                 let node = reference_node(e, player);
                 e.call(NODE_SET_CULLED, &args![node, 0u32]);
             }

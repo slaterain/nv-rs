@@ -10001,7 +10001,7 @@ pub fn fn_004d1180(e: &mut Engine, this: Ptr<InventoryChanges>, actor: u32) -> f
                 weight = heavy_weapon_adjusted(e, weight);
             } else {
                 let player = e.global::<u32>(PLAYER_GLOBAL);
-                let mode = fn_004d1360(e, Ptr::new(player));
+                let mode = e.call(0x004d_1360, &args![player]).bool();
                 weight = e
                     .call(WEIGHT_FORM_GET_WEIGHT, &args![form, mode as u32])
                     .f32();

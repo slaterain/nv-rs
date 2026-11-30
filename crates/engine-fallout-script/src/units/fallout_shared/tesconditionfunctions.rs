@@ -3847,14 +3847,14 @@ pub fn script_get_player_controls_disabled_condition_function(
     result: Ptr,
 ) -> bool {
     set_result(e, result, 0.0);
-    let player = Ptr::new(e.global::<u32>(PLAYER));
-    if fn_005a03f0(e, player, mask) {
+    let player: Ptr = Ptr::new(e.global::<u32>(PLAYER));
+    if e.call(0x005a_03f0, &args![player, mask]).bool() {
         set_result(e, result, 1.0);
     }
     if trace_enabled(e) {
         // "GetPlayerControlsDisabled: %0.2f"
         trace_result(e, 0x0103_5580, result);
-        let mut flags = fn_005a03d0(e, player) as i8;
+        let mut flags = e.call(0x005a_03d0, &args![player]).u8() as i8;
         for index in 0..7u32 {
             let name = e.global::<u32>(CONTROL_NAMES + 4 * index);
             if flags & 1 != 0 {
@@ -4779,8 +4779,8 @@ pub fn script_is_pc_sleeping_condition_function(
     result: Ptr,
 ) -> bool {
     set_result(e, result, 0.0);
-    let player = Ptr::new(e.global::<u32>(PLAYER));
-    let sleeping = fn_005a1e50(e, player) != 0;
+    let player: Ptr = Ptr::new(e.global::<u32>(PLAYER));
+    let sleeping = e.call(0x005a_1e50, &args![player]).u8() != 0;
     set_result(e, result, if sleeping { 1.0 } else { 0.0 });
     if trace_enabled(e) {
         // "IsPlayerSleeping >> %0.2f"

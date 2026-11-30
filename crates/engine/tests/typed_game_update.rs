@@ -15,7 +15,9 @@
 use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
-use engine_typed::game_update::{self, cells, frame, image_space, scripts};
+use engine_typed::game_update::{
+    self, aim, cells, controls, frame, image_space, player, readers, scripts,
+};
 
 /// Knobs and the stand-ins' hashes.
 const CONFIG: u32 = 0x0300_0000;
@@ -382,7 +384,8 @@ fn world(e: &mut Engine) {
         fold(e, HASH, 0x23b0, &[a[0], a[1], a[2], a[3]]);
         ret_f(f64::from(e.mem.f32(a[1] + R_DISTANCE)))
     });
-    e.register(0x0045_3a70, |_, _| ret(0x0310_0000));
+    // The audio manager (`00453a70`, this family's: it reads the word).
+    e.mem.set_u32(0x011f_6d98, 0x0310_0000);
     e.register(0x00ad_73b0, |e, a| {
         fold(e, HASH, 0x73b0, &[a[0], a[2], a[3]]);
         e.mem.set_u32(a[1], a[2] ^ a[3]);
@@ -2541,9 +2544,8 @@ fn game_update_modifier_values() {
 /// The player's scene: the position request (bit 0), a menu (bit 1) without the Pipboy opening
 /// (bit 2), the fly camera (bit 3), the player's 3D (bit 4), time frozen (bit 5); its cell (none,
 /// interior, exterior holding the position, exterior not holding it, at the rounding's edge, an x
-/// that is a signalling NaN); the
-/// cell found at the position (none, in state 3, loaded, neither) and `TES`'s cell tests; the VATS
-/// multiplier.
+/// that is a signalling NaN); the cell found at the position (none, in state 3, loaded, neither)
+/// and `TES`'s cell tests; the VATS multiplier.
 fn player_scene(e: &mut Engine, knobs: u32, place: u32, found: u32, vats: u32) -> u32 {
     step_world(e);
     let bit = |n: u32| knobs >> n & 1 != 0;
@@ -2821,6 +2823,931 @@ fn game_update_cell_readers() {
             e.mem.set_u8(tes + 0x50, (case.word(0) >> 8) as u8);
             vec![tes]
         })
+        .run()
+        .assert_same();
+}
+
+// ---- Batch 3: the player's update (`0093e860`), its auto aim (`00964260`), the controls' state
+// ---- and the small readers they ask every frame.
+
+/// The player world's page: the case's seed the stand-ins answer from, the universal objects, the
+/// vtable of slot stand-ins, the player, its cell and references, the controls, `Main`, `TES`, the
+/// world root and the platform swap's object.
+const PW: u32 = 0x0302_0000;
+const PW_SEED: u32 = PW;
+/// Which stand-ins a run reached (one byte a tag's hash), for the reach test.
+const PW_SEEN: u32 = PW + 0x100;
+/// The universal object: vtable [`PW_VT`], every other word [`UNI2`]; and `UNI2`: the vtable, every
+/// other word 0. A pointer the stand-ins answer is `UNI`, so two dereferences stay mapped.
+const UNI: u32 = PW + 0x2000;
+const UNI2: u32 = PW + 0x4000;
+const PW_VT: u32 = PW + 0x6000;
+const PW_SLOT_FN: u32 = 0x00ff_8000;
+const PW_PLAYER: u32 = PW + 0x7000;
+const PW_CELL: u32 = PW + 0x8000;
+const PW_REFS: u32 = PW + 0x8400;
+const PW_CONTROLS: u32 = PW + 0x9000;
+const PW_MAIN: u32 = PW + 0xb000;
+const PW_TES: u32 = PW + 0xb400;
+const PW_HOLDER: u32 = PW + 0xb800;
+const PW_SCREEN: u32 = PW + 0xbc00;
+const PW_SIZE: u32 = 0xc000;
+const PW_PAGES: &[u32] = &[
+    0x0101_1000,
+    0x0101_2000,
+    0x0101_5000,
+    0x0101_6000,
+    0x0101_7000,
+    0x0101_8000,
+    0x0101_a000,
+    0x0101_e000,
+    0x0101_f000,
+    0x0102_0000,
+    0x0102_1000,
+    0x0102_3000,
+    0x0102_4000,
+    0x0102_e000,
+    0x0103_0000,
+    0x0105_3000,
+    0x0106_6000,
+    0x0106_d000,
+    0x0107_1000,
+    0x0107_7000,
+    0x0107_d000,
+    0x0108_4000,
+    0x0108_a000,
+    0x0108_b000,
+    0x0118_3000,
+    0x0118_4000,
+    0x0118_6000,
+    0x011a_2000,
+    0x011a_3000,
+    0x011a_5000,
+    0x011c_3000,
+    0x011c_a000,
+    0x011c_c000,
+    0x011c_d000,
+    0x011c_e000,
+    0x011d_0000,
+    0x011d_2000,
+    0x011d_3000,
+    0x011d_4000,
+    0x011d_8000,
+    0x011d_e000,
+    0x011e_0000,
+    0x011f_2000,
+    0x011f_3000,
+    0x011f_4000,
+    0x011f_6000,
+    0x0120_2000,
+];
+
+/// The one-instruction readers the batch's typed code does in place (and the batch 2 steps', for
+/// the image-space update the player's update can reach).
+const PW_IN_PLACE: &[u32] = &[
+    0x0040_3e20,
+    0x0040_8d60,
+    0x0040_3df0,
+    0x0043_d4d0,
+    0x0045_3a70,
+    0x0087_7720,
+    0x0045_c670,
+    0x008d_6f30,
+    0x0043_6aa0,
+    0x005d_43c0,
+    0x0096_04f0,
+    0x0040_1170,
+    0x0084_d030,
+    0x004e_af60,
+    0x005a_03d0,
+    0x005a_1e50,
+    0x0057_21e0,
+    0x004d_1360,
+    0x0045_6c70,
+    0x0052_5430,
+    0x0052_4b60,
+    0x0064_50c0,
+    0x0050_d4a0,
+    0x004a_d030,
+    0x004b_9930,
+    0x004b_7210,
+    0x006a_9540,
+    0x004f_8960,
+    0x005a_2030,
+    0x0088_b030,
+    0x0096_11e0,
+    0x0066_29f0,
+    0x0044_ddc0,
+    0x008d_8520,
+    0x0055_9450,
+    0x0068_15c0,
+    0x0072_6070,
+    0x0082_56d0,
+    0x004e_3270,
+    0x0052_9990,
+    0x0086_ff40,
+    0x0043_b5d0,
+    0x004f_d3e0,
+    0x005f_36f0,
+];
+
+/// The other families' functions the batch's typed calls reach: by address here, standing in (the
+/// leaf family's point and bound and the C runtime's `_ftol2_sse` run their translations).
+const PW_OTHER: &[u32] = &[
+    0x0040_8840,
+    0x0043_9180,
+    0x0043_9ef0,
+    0x0043_9e90,
+    0x0045_7990,
+    0x004a_7290,
+    0x0058_9850,
+    0x0063_c8a0,
+    0x004a_0c10,
+    0x0045_2dc0,
+    0x0096_8670,
+    0x004b_4500,
+    0x0043_f8d0,
+    0x0045_bb20,
+    0x008c_71b0,
+    0x0045_bb80,
+    0x0045_0b80,
+    0x0045_bc00,
+    0x0048_39c0,
+    0x0070_2360,
+    0x0070_3350,
+    0x0070_38a0,
+    0x0070_50d0,
+    0x0070_54f0,
+    0x0070_5640,
+    0x0070_5a00,
+    0x0070_62e0,
+    0x0070_9bc0,
+    0x0070_9c40,
+    0x0088_46e0,
+    0x0088_6360,
+    0x0096_e570,
+    0x00b5_d9f0,
+    0x0041_8940,
+    0x0041_8a40,
+    0x0041_a090,
+    0x0041_cd70,
+    0x0041_cda0,
+    0x0043_01b0,
+    0x0043_09e0,
+    0x0040_4010,
+    0x00ec_62c0,
+    0x0041_6870,
+    0x0043_d450,
+    // The image-space update's (batch 2).
+    0x00b4_f5c0,
+    0x006a_7ad0,
+    0x0041_4430,
+    0x00ec_44d0,
+    0x00ec_61c0,
+    0x00a3_c6d0,
+    0x0045_cec0,
+    0x0070_27e0,
+    0x0070_2810,
+    0x0070_2840,
+    0x0043_d450,
+];
+
+/// What a stand-in answers: nothing (Z), a flag (B), a rare flag (R, one case in eight), a small
+/// integer or the universal object (I), a count 0 to 3 (C), any word (W), the universal object (P),
+/// it or 0 (N), a float (F, in `ST0` and as the word), its first or second word (T, O: a maths
+/// function's `this` or its out point).
+#[derive(Clone, Copy)]
+enum K {
+    Z,
+    B,
+    R,
+    I,
+    C,
+    W,
+    P,
+    N,
+    F,
+    T,
+    O,
+}
+
+const PW_INTS: &[u32] = &[
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    0xa,
+    0xb,
+    0xc,
+    0xc5,
+    0xffff_ffff,
+    UNI,
+];
+const PW_FLOATS: &[f32] = &[0.0, 0.5, -1.0, 2.0, 100.0, -0.25, 1.0];
+
+fn mix(x: u32) -> u32 {
+    let mut h = x.wrapping_mul(0x9e37_79b9);
+    h ^= h >> 15;
+    h = h.wrapping_mul(0x85eb_ca6b);
+    h ^ (h >> 13)
+}
+
+/// A stand-in's answer: its words folded into the hash, the tag marked seen, the answer of its kind
+/// from the case's seed and its tag (the same for every call in one run).
+fn pw_answer(e: &mut Engine, a: &[u32], tag: u32, k: K) -> Ret {
+    let words: Vec<u32> = a.iter().take(6).copied().collect();
+    fold(e, HASH, tag, &words);
+    e.mem.set_u8(PW_SEEN + (mix(tag) & 0xfff), 1);
+    let r = mix(e.mem.u32(PW_SEED) ^ tag);
+    let float = PW_FLOATS[(r >> 8) as usize % PW_FLOATS.len()];
+    let eax = match k {
+        K::Z => 0,
+        K::B => r & 1,
+        K::R => u32::from(r & 7 == 0),
+        K::I => PW_INTS[r as usize % PW_INTS.len()],
+        K::C => r % 4,
+        K::W => r,
+        K::P => UNI,
+        K::N => {
+            if r & 1 != 0 {
+                UNI
+            } else {
+                0
+            }
+        }
+        K::F => float.to_bits(),
+        K::T => a[0],
+        K::O => a[1],
+    };
+    Ret {
+        eax,
+        st0: f64::from(float),
+        ..Ret::default()
+    }
+}
+
+macro_rules! pw_standins {
+    ($e:expr, $($addr:literal $k:ident),* $(,)?) => {
+        $( $e.register($addr, |e, a| pw_answer(e, a, $addr, K::$k)); )*
+    };
+}
+
+macro_rules! pw_slots {
+    ($e:expr, $($s:literal $k:ident),* $(,)?) => {
+        $(
+            $e.register(PW_SLOT_FN + $s, |e, a| pw_answer(e, a, 0x5000_0000 | $s, K::$k));
+            $e.mem.set_u32(PW_VT + $s, PW_SLOT_FN + $s);
+        )*
+    };
+}
+
+/// Whether a run reached the stand-in with `tag`.
+fn pw_seen(e: &Engine, tag: u32) -> bool {
+    e.mem.u8(PW_SEEN + (mix(tag) & 0xfff)) != 0
+}
+
+/// The player's world for `seed`: batch 2's steps (the image-space manager included, for the quick
+/// menu's image-space update), the universal objects, every callee and slot standing in, the
+/// player's fields, its cell with two references, the controls, the globals and the settings.
+/// Answers the player.
+fn player_world(e: &mut Engine, seed: u32) -> u32 {
+    step_world(e);
+    manager(e, 0);
+    instances(e, &[]);
+    for page in PW_PAGES {
+        e.map(*page, 0x1000);
+    }
+    e.map(PW, PW_SIZE);
+    e.mem.set_u32(PW_SEED, seed);
+    let r = |n: u32| mix(seed.wrapping_mul(0x0100_0193) ^ n);
+    let pick = |n: u32| PW_FLOATS[r(n) as usize % PW_FLOATS.len()];
+    for k in 1..0x800u32 {
+        e.mem.set_u32(UNI + 4 * k, UNI2);
+    }
+    e.mem.set_u32(UNI, PW_VT);
+    e.mem.set_u32(UNI2, PW_VT);
+    pw_slots!(
+        e, 8 I, 0xc I, 0x14 Z, 0x18 Z, 0xb4 Z, 0xd4 Z, 0x100 B, 0x104 Z, 0x114 Z, 0x124 Z,
+        0x148 N, 0x14c N, 0x180 I, 0x1d0 N, 0x1dc P, 0x1e0 Z, 0x1e4 I, 0x1f4 P, 0x20c I,
+        0x214 I, 0x224 B, 0x228 B, 0x22c R, 0x230 B, 0x234 B, 0x254 Z, 0x27c I, 0x2a0 Z,
+        0x2a8 Z, 0x2b0 B, 0x2b4 F, 0x2b8 B, 0x2bc F, 0x2c8 Z, 0x2e8 B, 0x310 Z, 0x340 Z,
+        0x358 B, 0x3e4 I, 0x3f8 B, 0x40c I, 0x41c Z, 0x434 Z, 0x444 F, 0x448 B, 0x454 B,
+        0x464 Z, 0x474 B, 0x47c Z, 0x4a4 Z, 0x4bc I, 0x4c8 I, 0x500 Z, 0x610 I, 0x618 I,
+        0x61c Z, 0x658 Z, 0x65c F, 0x6b8 I, 0x6dc B, 0x708 Z, 0x764 F,
+    );
+    pw_standins!(
+        e,
+        0x0040_4010 F, 0x0040_4eb0 Z, 0x0040_4ee0 Z, 0x0040_8840 F, 0x0041_81e0 P, 0x0041_8900 Z,
+        0x0041_8940 I, 0x0041_8a40 I, 0x0041_a090 Z, 0x0041_a250 Z, 0x0041_cd70 I, 0x0041_cda0 Z,
+        0x0043_01b0 I, 0x0043_09e0 I, 0x0043_7bd0 B, 0x0043_7bf0 B, 0x0043_9180 T, 0x0043_9e90 O,
+        0x0043_9ef0 O, 0x0043_9f50 Z, 0x0043_f8d0 O, 0x0044_6b50 Z, 0x0044_7950 B, 0x0045_0b80 I,
+        0x0045_2dc0 T, 0x0045_78c0 Z, 0x0045_7990 F, 0x0045_81e0 Z, 0x0045_8420 N, 0x0045_8b20 I,
+        0x0045_bb20 O, 0x0045_bb80 P, 0x0045_bc00 P, 0x0046_1130 P, 0x0046_4e10 I, 0x0046_ffb0 Z,
+        0x0047_4a80 B, 0x0048_1610 Z, 0x0048_1680 Z, 0x0048_18e0 Z, 0x0048_21a0 Z, 0x0048_3710 Z,
+        0x0048_39c0 I, 0x0048_3a00 I, 0x0048_f7f0 I, 0x0049_1040 I, 0x0049_74a0 Z, 0x0049_85f0 B,
+        0x0049_94f0 Z, 0x004a_0c10 Z, 0x004a_0c90 Z, 0x004a_39f0 Z, 0x004a_3a20 I, 0x004a_3c20 Z,
+        0x004a_3da0 Z, 0x004a_3eb0 Z, 0x004a_3f70 Z, 0x004a_4040 B, 0x004a_7290 F, 0x004b_3ab0 F,
+        0x004b_3ae0 T, 0x004b_4500 O, 0x004b_da70 B, 0x004c_0c90 Z, 0x004e_44b0 F, 0x004f_e160 I,
+        0x0050_8070 F, 0x0050_98e0 B, 0x0051_1840 I, 0x0051_9020 Z, 0x0052_4ac0 Z, 0x0052_5980 I,
+        0x0052_99a0 Z, 0x0052_9c90 Z, 0x0054_44c0 B, 0x0054_74b0 I, 0x0054_a070 Z, 0x0055_5c20 Z,
+        0x0056_10f0 Z, 0x0056_15d0 Z, 0x0056_20e0 Z, 0x0056_8680 B, 0x0056_9160 I, 0x0056_f930 P,
+        0x0057_1760 Z, 0x0057_3170 B, 0x0057_5d10 B, 0x0057_b460 B, 0x0058_9850 F, 0x0059_5f50 F,
+        0x0059_5fc0 F, 0x0059_ce80 Z, 0x0059_ceb0 Z, 0x0059_cee0 Z, 0x005b_e5c0 C, 0x005c_0880 I,
+        0x005c_7870 B, 0x005d_2860 I, 0x005d_f510 Z, 0x005d_f560 Z, 0x005d_f5b0 P, 0x005e_2a70 N,
+        0x005e_50f0 I, 0x005e_5190 B, 0x005e_58f0 Z, 0x005f_2420 I, 0x005f_2670 B, 0x005f_4db0 B,
+        0x0061_55f0 Z, 0x0062_a190 Z, 0x0063_c8a0 T, 0x0063_f790 Z, 0x0066_b0d0 Z, 0x0068_a7d0 Z,
+        0x0069_3ef0 Z, 0x006e_cd40 Z, 0x0070_2360 B, 0x0070_3350 N, 0x0070_38a0 I, 0x0070_3e80 Z,
+        0x0070_50d0 B, 0x0070_52f0 Z, 0x0070_54f0 Z, 0x0070_5640 Z, 0x0070_5a00 B, 0x0070_62e0 B,
+        0x0070_9430 F, 0x0070_9bc0 B, 0x0070_9be0 B, 0x0070_9c40 Z, 0x0070_c3b0 F, 0x0071_6440 F,
+        0x0071_7a40 I, 0x0071_7e50 I, 0x0077_1700 Z, 0x0077_2d10 Z, 0x0077_8930 I, 0x0079_2760 F,
+        0x007a_a720 B, 0x007b_8f10 I, 0x007d_0a70 Z, 0x007f_3b40 Z, 0x007f_52c0 B, 0x0080_fb00 Z,
+        0x0082_2e00 B, 0x0082_ec10 I, 0x0085_09a0 Z, 0x0085_09f0 B, 0x0085_1230 B, 0x0085_12f0 B,
+        0x0087_ce50 F, 0x0088_43a0 B, 0x0088_46e0 W, 0x0088_49c0 B, 0x0088_4f80 Z, 0x0088_5520 B,
+        0x0088_6360 Z, 0x0088_85e0 Z, 0x0088_8960 B, 0x0088_b880 B, 0x0088_c830 Z, 0x0088_d640 Z,
+        0x0089_4900 B, 0x0089_4cc0 Z, 0x0089_4d60 B, 0x0089_4f90 Z, 0x0089_50f0 Z, 0x0089_5110 Z,
+        0x0089_f4e0 I, 0x008a_0b10 F, 0x008a_16d0 B, 0x008a_1710 N, 0x008a_6840 Z, 0x008a_6970 B,
+        0x008a_73e0 Z, 0x008a_7570 I, 0x008a_dcb0 N, 0x008b_3ef0 I, 0x008b_a600 Z, 0x008b_b650 Z,
+        0x008b_bc10 B, 0x008b_bdb0 Z, 0x008b_c240 Z, 0x008c_3c40 Z, 0x008c_71b0 T, 0x008c_e390 I,
+        0x008c_fbc0 N, 0x008d_3550 Z, 0x008d_51f0 B, 0x008d_5210 Z, 0x008f_ec10 R, 0x0092_2650 Z,
+        0x0093_06d0 I, 0x0093_1850 I, 0x0093_1d70 F, 0x0093_1ed0 Z, 0x0093_a5d0 B, 0x0093_a5f0 Z,
+        0x0093_a640 B, 0x0093_a6f0 Z, 0x0093_a740 R, 0x0093_dd80 Z, 0x0093_df50 Z, 0x0093_e750 Z,
+        0x0093_e770 Z, 0x0093_e840 Z, 0x0094_4270 B, 0x0094_42a0 F, 0x0094_42c0 B, 0x0094_42e0 Z,
+        0x0094_4300 F, 0x0094_4320 R, 0x0094_4340 B, 0x0094_4360 B, 0x0094_4380 Z, 0x0094_43a0 F,
+        0x0094_43c0 B, 0x0094_43f0 F, 0x0094_4400 B, 0x0094_4430 B, 0x0094_4460 I, 0x0094_44a0 B,
+        0x0094_44d0 Z, 0x0094_45b0 B, 0x0094_62c0 Z, 0x0094_7b10 Z, 0x0094_81d0 Z, 0x0094_8310 B,
+        0x0094_ae40 Z, 0x0094_dbe0 Z, 0x0094_df80 Z, 0x0095_0090 B, 0x0095_00a0 Z, 0x0095_0110 Z,
+        0x0095_0340 Z, 0x0095_03d0 Z, 0x0095_0530 Z, 0x0095_0a60 P, 0x0095_1a10 Z, 0x0095_3c50 B,
+        0x0095_3c80 B, 0x0095_3d00 Z, 0x0095_3d40 Z, 0x0095_de30 Z, 0x0095_f6a0 Z, 0x0095_f6c0 Z,
+        0x0096_13c0 B, 0x0096_2190 Z, 0x0096_2350 Z, 0x0096_2d00 Z, 0x0096_3bf0 Z, 0x0096_3e00 Z,
+        0x0096_3eb0 Z, 0x0096_4100 I, 0x0096_50a0 Z, 0x0096_5270 Z, 0x0096_6a20 F,
+        0x0096_7090 N, 0x0096_73d0 Z, 0x0096_78a0 B, 0x0096_7950 I, 0x0096_7a00 I, 0x0096_7ae0 B,
+        0x0096_7da0 I, 0x0096_8670 N, 0x0096_9c30 Z, 0x0096_a2d0 Z, 0x0096_e570 Z, 0x0097_3de0 Z,
+        0x0097_4af0 Z, 0x0097_64a0 B, 0x009a_9350 F, 0x009a_b9a0 Z, 0x009b_b080 Z, 0x009c_71c0 N,
+        0x009c_8950 Z, 0x009c_a1f0 Z, 0x009e_a360 Z, 0x009e_a570 Z, 0x00a2_34c0 B, 0x00a2_35f0 I,
+        0x00a7_05f0 Z, 0x00a7_1080 Z, 0x00aa_4db0 Z, 0x00ad_73b0 I, 0x00ad_7480 I, 0x00ad_7550 I,
+        0x00ad_7c80 F, 0x00ad_7da0 Z, 0x00ad_7ec0 Z, 0x00ad_8830 Z, 0x00ad_88f0 Z, 0x00ad_8930 B,
+        0x00ad_8ce0 B, 0x00ad_8da0 Z, 0x00b5_d9f0 Z, 0x00c3_dfa0 Z, 0x00c6_6230 Z, 0x00ca_1410 Z,
+        0x00ec_43fb N, 0x00ec_7d40 I, 0x00fd_f060 I,
+    );
+    // The player: every word the universal object, then its fields from the seed.
+    let p = PW_PLAYER;
+    for k in 0..0x400u32 {
+        e.mem.set_u32(p + 4 * k, UNI);
+    }
+    e.mem.set_u32(p, PW_VT);
+    e.mem.set_u32(p + 0xa4, PW_VT);
+    for (n, field) in [
+        0x154u32, 0x22c, 0x234, 0x640, 0x660, 0x664, 0x668, 0x684, 0x6e0, 0xd50, 0xd6c, 0xd70,
+        0xe18, 0xe1c, 0xe24, 0xe30,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        e.mem.set_f32(p + field, pick(0x100 + n as u32));
+    }
+    for (n, field) in [
+        0x205u32, 0x648, 0x649, 0x64a, 0x64b, 0x64c, 0x64d, 0x64e, 0x64f, 0x651, 0x652, 0x66c,
+        0x681, 0x79a, 0x79d, 0x7c4, 0xd40, 0xe08, 0xe20, 0xe21, 0xe2d, 0xe2e, 0x658, 0x14d,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        e.mem.set_u8(p + field, (r(0x200 + n as u32) & 1) as u8);
+    }
+    e.mem.set_u8(p + 0x680, (r(0x300) & r(0x301) & 0x7f) as u8);
+    e.mem.set_u32(p + 0x63c, r(0x302) % 4);
+    e.mem.set_u32(p + 0x7c0, r(0x303) % 3);
+    e.mem.set_u32(p + 0x7bc, r(0x304) % 2);
+    e.mem.set_u32(p + 0x108, r(0x305) % 3);
+    for (n, field) in [0x1f0u32, 0xe0c, 0x1a0, 0x7b4].into_iter().enumerate() {
+        let v = if r(0x310 + n as u32) & 1 != 0 { UNI } else { 0 };
+        e.mem.set_u32(p + field, v);
+    }
+    e.mem.set_f32(p + 0x30, 9000.0);
+    e.mem.set_f32(p + 0x34, -10000.0);
+    e.mem.set_f32(p + 0x38, 55.0);
+    // Its cell: interior or not, two references on its list (a door of type 0x3a and another).
+    e.mem.set_u32(p + 0x40, PW_CELL);
+    e.mem.set_u8(PW_CELL + 0x24, (r(0x320) & 1) as u8);
+    let (first, second) = (PW_REFS, PW_REFS + 0x100);
+    e.mem.set_u32(PW_CELL + 0xac, first);
+    e.mem.set_u32(PW_CELL + 0xb0, PW_REFS + 0x200);
+    e.mem.set_u32(PW_REFS + 0x200, second);
+    for (reference, kind) in [(first, 0x3au8), (second, (r(0x321) % 3) as u8 + 0x39)] {
+        e.mem.set_u32(reference, PW_VT);
+        e.mem.set_u8(reference + 4, kind);
+        e.mem.set_u32(reference + 0x20, UNI);
+    }
+    // The controls: keys and buttons down now and before, the bindings, a joystick.
+    let c = PW_CONTROLS;
+    for k in 0..0x200u32 {
+        e.mem.set_u8(c + 0x18f8 + k, (r(0x1000 + k) & 0x80) as u8);
+    }
+    for k in 0..0x28u32 {
+        e.mem.set_u8(c + 0x1b30 + k, (r(0x1400 + k) & 0x80) as u8);
+    }
+    for k in 0..0x54u32 {
+        let v = r(0x1500 + k);
+        let key = if v & 3 == 0 {
+            0xff
+        } else {
+            ((v >> 2) % 0x28) as u8
+        };
+        e.mem.set_u8(c + 0x1b94 + k, key);
+    }
+    for k in 0..0x1cu32 {
+        e.mem.set_u8(c + 0x1be8 + k, (r(0x1600 + k) % 0x1d) as u8);
+    }
+    e.mem.set_u32(c + 0x18f4, 1);
+    e.mem.set_u16(c + 0x1b92, (r(0x1700) & 8) as u16);
+    // The globals.
+    e.mem.set_u32(0x011d_ea3c, p);
+    e.mem.set_u32(0x011d_ea0c, PW_MAIN);
+    e.mem.set_u32(PW_TES + 0x68, UNI);
+    e.mem.set_u32(0x011d_ea10, PW_TES);
+    e.mem.set_u32(0x011c_3f2c, UNI);
+    e.mem.set_u32(0x011f_35cc, c);
+    e.mem.set_u32(PW_HOLDER + 0xac, UNI);
+    e.mem.set_u32(0x011d_eb7c, PW_HOLDER);
+    e.mem.set_u32(0x011d_8a80, PW_SCREEN);
+    e.mem.set_u32(PW_SCREEN + 0x18, 300);
+    e.mem.set_u8(0x011d_8a84, (r(0x400) & 1) as u8);
+    e.mem.set_u8(0x011d_8c4c + 4, (r(0x401) & 1) as u8);
+    e.mem.set_u8(0x011f_35c8, (r(0x402) & 1) as u8);
+    for k in 0..0x14u32 {
+        e.mem.set_u8(0x011f_35ac + k, r(0x410 + k) as u8);
+    }
+    e.mem
+        .set_u32(0x011f_2250 + 8, [0, 2, 4, 0][(r(0x403) % 4) as usize]);
+    e.mem
+        .set_u32(0x011f_21cc, if r(0x404) & 1 != 0 { UNI } else { 0 });
+    for (n, flag) in [
+        0x011e_07b8u32,
+        0x011e_07b9,
+        0x011e_07c1,
+        0x011e_0780,
+        0x011e_0bc1,
+        0x011e_07c0,
+        0x011a_3b31,
+        0x011e_07aa,
+        0x011e_0bc0,
+        0x011f_21d0,
+        0x011f_21d1,
+        0x011c_3c0d,
+        0x011e_0b64 + 4,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        e.mem.set_u8(flag, (r(0x500 + n as u32) & 1) as u8);
+    }
+    for (n, word) in [0x011e_0788u32, 0x011e_07ec].into_iter().enumerate() {
+        let v = if r(0x520 + n as u32) & 1 != 0 { UNI } else { 0 };
+        e.mem.set_u32(word, v);
+    }
+    e.mem.set_u32(0x011e_0bb4, r(0x530) % 0x18);
+    e.mem
+        .set_u32(0x011e_0bb0, if r(0x531) & 1 != 0 { PW_CELL } else { 0 });
+    e.mem.set_u32(0x011e_0bc8, r(0x532) & 1);
+    e.mem.set_u32(0x011e_0ba8, r(0x533) % 3);
+    e.mem.set_u8(0x011e_09e0 + 4, (r(0x534) & 1) as u8);
+    for (n, float) in [
+        0x011e_07e8u32,
+        0x011e_0798,
+        0x011a_3b34,
+        0x011a_3b3c,
+        0x011a_3b40,
+        0x011e_07c8,
+        0x011e_07c4,
+        0x011e_0b58,
+        0x011e_0b5c,
+        0x011e_0b60,
+        0x011e_0bbc,
+        0x011e_0bb8,
+        0x011e_08f4,
+        0x011e_08fc,
+        0x011e_07e0,
+        0x011e_0bac,
+        0x011e_0bc4,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        e.mem.set_f32(float, pick(0x600 + n as u32));
+    }
+    // The settings: positive (the activation timer adds its interval until it is not negative).
+    for (n, setting) in [
+        0x011c_d5c8u32,
+        0x011c_d158,
+        0x011c_d62c,
+        0x011c_de8c,
+        0x011d_0b08,
+        0x011c_e3a8,
+        0x011c_dfcc,
+        0x011d_03a0,
+        0x011c_cf50,
+        0x011d_0658,
+        0x011c_d198,
+        0x011c_d4cc,
+        0x011c_d984,
+        0x011d_097c,
+        0x011c_d8f0,
+        0x011e_0b94,
+        0x011d_0fa8,
+        0x011c_a7c0,
+        0x011e_0b78,
+        0x011c_edb8,
+        0x011c_ed64,
+        0x011c_efa4,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let value = if r(0x700 + n as u32) & 1 != 0 {
+            0.5
+        } else {
+            2.0
+        };
+        e.mem.set_f32(setting + 4, value);
+    }
+    e.mem.set_u32(0x011c_dde0 + 4, 3);
+    // The constants.
+    for (at, value) in [
+        (0x0101_2060u32, 0.0f64),
+        (0x0101_2070, 1.0),
+        (0x0101_ff48, 6.283_185_307_179_586),
+        (0x0106_d508, 0.5),
+        (0x0106_6808, 0.1),
+        (0x0101_5a38, 1.0),
+        (0x0101_7a40, 100.0),
+        (0x0101_6ff0, 1.5),
+        (0x0101_7b70, 1000.0),
+        (0x0102_3128, 1.0),
+        (0x0102_40c0, 10.0),
+        (0x0102_e430, 20.0),
+        (0x0107_d1b8, 0.9),
+        (0x0102_17d8, 0.25),
+        (0x0102_3b88, 0.5),
+        (0x0101_a6b0, -1.0),
+    ] {
+        e.mem.set_f64(at, value);
+    }
+    for (at, value) in [
+        (0x0101_2054u32, -1.0f32),
+        (0x0101_62c0, 2.0),
+        (0x0101_7868, 0.75),
+        (0x0101_7870, 0.25),
+        (0x0108_b084, 0.5),
+        (0x0108_b044, 1.25),
+        (0x0101_8238, 0.3),
+        (0x0103_0ff0, 0.6),
+        (0x0101_e2bc, 0.1),
+        (0x0105_3154, 0.2),
+        (0x0108_4d20, 150.0),
+        (0x0107_18c0, 0.001),
+    ] {
+        e.mem.set_f32(at, value);
+    }
+    p
+}
+
+/// The batch's Diffs: this family, the other families by address, the readers done in place.
+trait PlayerPass {
+    fn players(self) -> Diff;
+}
+
+impl PlayerPass for Diff {
+    fn players(self) -> Diff {
+        self.family(&game_update::GAME_UPDATE)
+            .goes_by_address(PW_OTHER)
+            .ignore_calls(PW_IN_PLACE)
+    }
+}
+
+/// The seeds of the player's worlds.
+const PW_SEEDS: &[u32] = &[
+    1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26,
+    27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50,
+    51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64,
+];
+
+#[test]
+fn game_update_player_update() {
+    Diff::new(entry!(0x0093_e860, player::update(u32, f32)))
+        .players()
+        .inputs(&[
+            Input::Of(PW_SEEDS),
+            Input::Of(&[0x3d88_8889, 0xbf80_0000, 0]),
+        ])
+        .setup(|e, case| {
+            let p = player_world(e, case.word(0));
+            vec![p, case.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn game_update_auto_aim() {
+    Diff::new(entry!(0x0096_4260, aim::update_auto_aim_actor(u32)))
+        .players()
+        .inputs(&[Input::Of(PW_SEEDS)])
+        .setup(|e, case| {
+            let p = player_world(e, case.word(0));
+            vec![p]
+        })
+        .run()
+        .assert_same();
+}
+
+/// The player's update reaches its parts, on the translation: some seed reaches each.
+#[test]
+fn game_update_player_update_reaches_its_parts() {
+    let rows: [(&str, u32); 14] = [
+        ("the V.A.T.S. ending's view", 0x0095_0110),
+        ("the forced activation", 0x0051_9020),
+        ("the view switch", 0x0094_81d0),
+        ("the controlled player's end", 0x0088_d640),
+        ("the ammunition swap", 0x0094_62c0),
+        ("the auto move's control press", 0x0045_7990),
+        ("the crouch's sound", 0x0068_a7d0),
+        ("the free flight", 0x0069_3ef0),
+        ("the quick menu or V.A.T.S.", 0x007f_52c0),
+        ("the activation", 0x0057_3170),
+        ("the camera orbit's wave", 0x004e_44b0),
+        ("the level-up test", 0x008d_51f0),
+        ("the alert sound", 0x005e_2a70),
+        ("the hello timer's end", 0x0045_7fe0 ^ 0x00fd_f060),
+    ];
+    let mut taken = [0u32; 14];
+    for &seed in PW_SEEDS {
+        for delta in [0x3d88_8889u32, 0xbf80_0000] {
+            let mut e = Engine::new_untyped_for_test();
+            let p = player_world(&mut e, seed);
+            e.call(0x0093_e860, &[p, delta]);
+            for (row, t) in rows.iter().zip(taken.iter_mut()) {
+                let tag = if row.1 == 0x0045_7fe0 ^ 0x00fd_f060 {
+                    0x00fd_f060
+                } else {
+                    row.1
+                };
+                *t += u32::from(pw_seen(&e, tag));
+            }
+        }
+    }
+    for (row, n) in rows.iter().zip(taken) {
+        assert!(n > 0, "{}: no seed reaches it", row.0);
+    }
+}
+
+// ---- The controls.
+
+/// The controls' world: [`player_world`]'s controls block, a gamepad active or not, the joysticks'
+/// button test and bound key standing in.
+fn controls_world(e: &mut Engine, seed: u32) -> u32 {
+    player_world(e, seed);
+    PW_CONTROLS
+}
+
+#[test]
+fn game_update_controls() {
+    Diff::new(entry!(0x00a2_4660, controls::control_state(u32, i32, u32) -> i32))
+        .players()
+        .inputs(&[
+            Input::Of(&[0, 1, 5, 0xc, 0xe, 0x12, 0x1b, 0x1c, 0x1d, 0x1e, 0x1f]),
+            Input::Of(&[0, 1, 2, 3, 4]),
+            Input::Of(&[1, 2, 3, 4, 5, 6, 7, 8]),
+        ])
+        .setup(|e, case| {
+            let c = controls_world(e, case.word(2));
+            vec![c, case.word(0), case.word(1)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00a2_4560, controls::device_state(u32, i32, u8, u32) -> i32))
+        .players()
+        .inputs(&[
+            Input::Of(&[0, 1, 2, 3, 4, 0xff]),
+            Input::Of(&[0, 1, 8, 9, 0x10, 0x13, 0x1f, 0x20, 0x29]),
+            Input::Of(&[0, 1, 2, 3, 4]),
+            Input::Of(&[1, 2, 3]),
+        ])
+        .setup(|e, case| {
+            let c = controls_world(e, case.word(3));
+            vec![c, case.word(0), case.word(1), case.word(2)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00a2_4180, controls::keyboard_state(u32, i32, u32) -> bool))
+        .players()
+        .inputs(&[
+            Input::Of(&[0, 1, 0x29, 0xb7, 0xff]),
+            Input::Of(&[0, 1, 2, 3, 4]),
+            Input::Of(&[1, 2, 3, 4]),
+        ])
+        .setup(|e, case| {
+            let c = controls_world(e, case.word(2));
+            vec![c, case.word(0), case.word(1)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00a2_3a50, controls::mouse_state(u32, i32, u32) -> bool))
+        .players()
+        .inputs(&[
+            Input::Of(&[0, 1, 2, 7, 8, 9]),
+            Input::Of(&[0, 1, 2, 3, 4, 5]),
+            Input::Of(&[1, 2, 3]),
+            Input::Of(&[0, 1, 0xffff_ffff]),
+        ])
+        .setup(|e, case| {
+            let c = controls_world(e, case.word(2));
+            e.mem.set_u32(c + 0x1b4c, case.word(3) & 1);
+            e.mem.set_u32(c + 0x1b2c, case.word(3));
+            vec![c, case.word(0), case.word(1)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00a2_3e10, controls::gamepad_state(u32, i32, u32) -> bool))
+        .players()
+        .inputs(&[
+            Input::Of(&[1, 4, 6, 0xe, 0x10, 0x11, 0x13, 0x14, 0x16, 0x17, 0x1c]),
+            Input::Of(&[0, 1, 2, 3, 4]),
+            Input::Of(&[1, 2, 3, 4, 5, 6]),
+        ])
+        .setup(|e, case| {
+            let c = controls_world(e, case.word(2));
+            e.mem.set_u8(0x011f_35c8, u8::from(case.word(2) != 1));
+            vec![c, case.word(0), case.word(1)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00a2_4080, controls::button_mask(u32, u32) -> u32))
+        .players()
+        .inputs(&[Input::Of(&[
+            0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
+        ])])
+        .setup(|e, case| {
+            let c = controls_world(e, 1);
+            vec![c, case.word(0)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00a2_4280, controls::set_control_held(u32, i32)))
+        .players()
+        .inputs(&[
+            Input::Of(&[0, 1, 2, 5, 9, 0xc, 0xd]),
+            Input::Of(&[1, 2, 3, 4, 5, 6, 7, 8]),
+            Input::Of(&[0xffff_ffff, 0, 9000, 0x6978]),
+        ])
+        .setup(|e, case| {
+            let c = controls_world(e, case.word(1));
+            // A joystick binding from 0x20 (a hat direction) for some controls, the first hat.
+            let at = c + 0x1b94 + 2 * 0x1c + case.word(0);
+            e.mem.set_u8(at, 0x20 + (case.word(1) % 8) as u8);
+            e.mem.set_u32(c + 0x54, case.word(2));
+            vec![c, case.word(0)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00a2_3d40, controls::gamepad_press(u32, i32)))
+        .players()
+        .inputs(&[
+            Input::Of(&[1, 6, 0x10, 0x11, 0x13, 0x14, 0x16, 0x17, 0x1c, 0x1d]),
+            Input::Of(&[1, 2, 3, 4]),
+        ])
+        .setup(|e, case| {
+            let c = controls_world(e, case.word(1));
+            vec![c, case.word(0)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00a2_3390, controls::axis_value(u32, i32, u32) -> i32))
+        .players()
+        .inputs(&[
+            Input::Of(&[0, 1]),
+            Input::Of(&[0, 1, 3, 6, 7, 8, 10, 11]),
+            Input::Of(&[1, 2, 3]),
+        ])
+        .setup(|e, case| {
+            let c = controls_world(e, case.word(2));
+            vec![c, case.word(0), case.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+// ---- The readers.
+
+#[test]
+fn game_update_readers() {
+    // The settings' values: a setting or none.
+    for addr in [0x0040_3e20u32, 0x0040_8d60, 0x0040_3df0] {
+        let f = match addr {
+            0x0040_3e20 => entry!(0x0040_3e20, readers::setting_float(u32) -> u32),
+            0x0040_8d60 => entry!(0x0040_8d60, readers::setting_byte(u32) -> u32),
+            _ => entry!(0x0040_3df0, readers::setting_string(u32) -> u32),
+        };
+        Diff::new(f)
+            .players()
+            .inputs(&[Input::Flag, Input::Of(&[1, 2])])
+            .setup(|e, case| {
+                player_world(e, case.word(1));
+                e.map(0x0120_2000, 0x1000);
+                e.mem.set_u32(0x0120_2800, 0x3f80_0000);
+                let setting = if case.word(0) != 0 { PW_REFS } else { 0 };
+                vec![setting]
+            })
+            .run()
+            .assert_same();
+    }
+    // The singletons and the time.
+    for f in [
+        entry!(0x0045_3a70, readers::audio() -> u32),
+        entry!(0x0045_7fe0, readers::ticks() -> u32),
+        entry!(0x0045_c670, readers::world_root() -> u32),
+        entry!(0x004b_71d0, readers::platform_swap() -> bool),
+        entry!(0x004b_7210, readers::platform_swap_word() -> u32),
+        entry!(0x0045_6c70, readers::world_flag() -> u8),
+    ] {
+        Diff::new(f)
+            .players()
+            .inputs(&[Input::Of(&[1, 2, 3, 4, 5, 6])])
+            .setup(|e, case| {
+                player_world(e, case.word(0));
+                vec![]
+            })
+            .run()
+            .assert_same();
+    }
+    Diff::new(entry!(0x0087_7720, readers::controls(u32) -> u32))
+        .players()
+        .inputs(&[Input::Of(&[1, 2])])
+        .setup(|e, case| {
+            player_world(e, case.word(0));
+            vec![PW_MAIN]
+        })
+        .run()
+        .assert_same();
+    // The player's and an object's words and bytes.
+    for f in [
+        entry!(0x0055_8310, readers::first_child(u32) -> u32),
+        entry!(0x004e_af60, readers::third_person(u32) -> u8),
+        entry!(0x005a_03d0, readers::control_flags(u32) -> u8),
+        entry!(0x005a_1e50, readers::byte_658(u32) -> u8),
+        entry!(0x0057_21e0, readers::temporary_view(u32) -> bool),
+        entry!(0x004d_1360, readers::weight_mode_one(u32) -> bool),
+        entry!(0x0049_38e0, readers::is_moving(u32) -> bool),
+        entry!(0x0049_97b0, readers::is_walking(u32) -> bool),
+        entry!(0x004b_9930, readers::setting_off(u32) -> bool),
+        entry!(0x0052_5430, readers::word_8_set(u32) -> bool),
+        entry!(0x0052_4b60, readers::ammo_per_shot(u32) -> u8),
+        entry!(0x0064_50c0, readers::is_melee(u32) -> bool),
+        entry!(0x0050_d4a0, readers::flag_10(u32) -> bool),
+        entry!(0x004a_d030, readers::biped_flag_2000(u32) -> bool),
+    ] {
+        Diff::new(f)
+            .players()
+            .inputs(&[Input::Of(PW_SEEDS)])
+            .setup(|e, case| {
+                let p = player_world(e, case.word(0));
+                let r = mix(case.word(0));
+                e.mem.set_u8(p + 0x4, r as u8);
+                e.mem.set_u32(p + 0x8, r & 0x13);
+                e.mem.set_u8(p + 0xf4, (r >> 8) as u8 % 5);
+                e.mem.set_u8(p + 0x102, (r >> 16) as u8);
+                e.mem.set_u32(p + 0x12c, r & 0x3000);
+                e.mem.set_u32(p + 0x7bc, (r >> 4) % 3);
+                vec![p]
+            })
+            .run()
+            .assert_same();
+    }
+    Diff::new(entry!(0x005a_03f0, readers::controls_disabled(u32, u32) -> bool))
+        .players()
+        .inputs(&[
+            Input::Of(&[0, 1, 0x10, 0x40, 0x7f, 0x80]),
+            Input::Of(&[1, 2, 3, 4]),
+        ])
+        .setup(|e, case| {
+            let p = player_world(e, case.word(1));
+            vec![p, case.word(0)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0088_b030, readers::set_animation_speed(u32, f32)))
+        .players()
+        .inputs(&[Input::F32])
+        .setup(|e, case| {
+            player_world(e, 1);
+            vec![UNI, case.f32(0).to_bits()]
+        })
+        .allow_nan_payloads()
         .run()
         .assert_same();
 }

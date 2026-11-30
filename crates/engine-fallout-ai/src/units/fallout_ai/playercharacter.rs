@@ -3598,7 +3598,7 @@ fn update_in_frame(e: &mut Engine, this: Ptr<PlayerCharacter>, delta: f32, frame
                 slow_mo_running = true;
             } else {
                 let setting = e.get(this, PlayerCharacter::eKillCameraSetting) as i32;
-                fn_0093e770(e, this, setting, false);
+                e.call(0x0093_e770, &args![this, setting, false]);
             }
         } else {
             refresh_animation_speed(e, this, 1.0, true);
@@ -3617,7 +3617,7 @@ fn update_in_frame(e: &mut Engine, this: Ptr<PlayerCharacter>, delta: f32, frame
             .i32();
         if has_perk > 0 && !slow_mo_running {
             if !e.get(this, PlayerCharacter::bTurboISM) {
-                fn_0093e750(e);
+                e.call(0x0093_e750, &args![]);
                 let modifier = e.call(0x0048_3a00, &args![TURBO_MODIFIER_NAME]).u32();
                 e.call(0x0052_99a0, &args![modifier, 1.0f32, 0u32]);
                 e.set(this, PlayerCharacter::bTurboISM, true);
@@ -3632,7 +3632,7 @@ fn update_in_frame(e: &mut Engine, this: Ptr<PlayerCharacter>, delta: f32, frame
             let modifier = e.call(0x0048_3a00, &args![TURBO_MODIFIER_NAME]).u32();
             e.call(0x0052_9c90, &args![modifier]);
             if e.get(this, PlayerCharacter::bTurboISM) {
-                fn_0093e840(e, Ptr::new(GAME_TIMER));
+                e.call(0x0093_e840, &args![GAME_TIMER]);
             }
             e.set(this, PlayerCharacter::bTurboISM, false);
         }
@@ -3797,7 +3797,7 @@ fn update_in_frame(e: &mut Engine, this: Ptr<PlayerCharacter>, delta: f32, frame
             });
             if delay as f64 > zero {
                 e.set(this, PlayerCharacter::bHasSpotterActive, true);
-                fn_0093dd80(e, this);
+                e.call(0x0093_dd80, &args![this]);
             }
         } else if e.get(this, PlayerCharacter::bHasSpotterActive) && !cached {
             let handler = e.global::<u32>(DATA_HANDLER);
@@ -3828,7 +3828,7 @@ fn update_in_frame(e: &mut Engine, this: Ptr<PlayerCharacter>, delta: f32, frame
         if item_delay as f64 > zero && check as f64 <= zero && cached {
             let interval = setting_float(e, ITEM_CHECK_INTERVAL_SETTING);
             e.set(this, PlayerCharacter::fCheckForItems, interval);
-            fn_0093df50(e, this);
+            e.call(0x0093_df50, &args![this]);
         }
         e.call(0x0096_3bf0, &args![this]);
         if e.call(0x004d_1360, &args![this]).bool() {
@@ -4078,7 +4078,8 @@ fn update_in_frame(e: &mut Engine, this: Ptr<PlayerCharacter>, delta: f32, frame
                 e.call(0x0095_0340, &args![this, 1u32]);
             }
         }
-        let controlled = fn_0093a740(e, this) || e.vcall(this.addr(), 0x22c, &args![0u32]).bool();
+        let controlled = e.call(0x0093_a740, &args![this]).bool()
+            || e.vcall(this.addr(), 0x22c, &args![0u32]).bool();
         if controlled {
             if e.get(this, PlayerCharacter::bActually3rdPerson)
                 && !e.get(this, PlayerCharacter::b3rdPerson)
@@ -4099,9 +4100,10 @@ fn update_in_frame(e: &mut Engine, this: Ptr<PlayerCharacter>, delta: f32, frame
                     0
                 };
                 if in_state == 0 || in_state_again == 4 {
-                    if fn_0093a640(e, this) != 0 && e.vcall(this.addr(), 0x214, &args![]).u32() == 4
+                    if e.call(0x0093_a640, &args![this]).u8() != 0
+                        && e.vcall(this.addr(), 0x214, &args![]).u32() == 4
                     {
-                        fn_0093a6f0(e, this, 0);
+                        e.call(0x0093_a6f0, &args![this, 0u32]);
                         let process = process_of(e, this);
                         e.vcall(process, 0x214, &args![]);
                     } else if e.vcall(this.addr(), 0x22c, &args![0u32]).bool()
@@ -4109,7 +4111,7 @@ fn update_in_frame(e: &mut Engine, this: Ptr<PlayerCharacter>, delta: f32, frame
                     {
                         let process = process_of(e, this);
                         e.vcall(process, 0x214, &args![]);
-                        fn_0093a5f0(e, this, 0);
+                        e.call(0x0093_a5f0, &args![this, 0u32]);
                         e.set_global(CONTROL_COUNTER_011E0798, 0.0f32);
                     }
                     e.call(0x0088_d640, &args![this]);
@@ -4117,7 +4119,7 @@ fn update_in_frame(e: &mut Engine, this: Ptr<PlayerCharacter>, delta: f32, frame
                     break 'update;
                 }
             }
-            if fn_0093a5d0(e, this) != 0 {
+            if e.call(0x0093_a5d0, &args![this]).u8() != 0 {
                 let counter: f32 = e.global(CONTROL_COUNTER_011E0798);
                 e.set_global(
                     CONTROL_COUNTER_011E0798,
@@ -4137,19 +4139,19 @@ fn update_in_frame(e: &mut Engine, this: Ptr<PlayerCharacter>, delta: f32, frame
                     reset = e.vcall(process, 0x27c, &args![]).u32() == 0;
                 }
                 if reset {
-                    fn_0093a5f0(e, this, 0);
+                    e.call(0x0093_a5f0, &args![this, 0u32]);
                     let process = process_of(e, this);
                     e.vcall(process, 0x214, &args![]);
                     e.set_global(CONTROL_COUNTER_011E0798, 0.0f32);
                 }
-            } else if fn_0093a640(e, this) != 0 {
+            } else if e.call(0x0093_a640, &args![this]).u8() != 0 {
                 let counter: f32 = e.global(CONTROL_COUNTER_011E0798);
                 e.set_global(
                     CONTROL_COUNTER_011E0798,
                     (counter as f64 + delta as f64) as f32,
                 );
                 if e.vcall(this.addr(), 0x214, &args![]).u32() == 0 {
-                    fn_0093a6f0(e, this, 0);
+                    e.call(0x0093_a6f0, &args![this, 0u32]);
                     let process = process_of(e, this);
                     e.vcall(process, 0x214, &args![]);
                     e.set_global(CONTROL_COUNTER_011E0798, 0.0f32);

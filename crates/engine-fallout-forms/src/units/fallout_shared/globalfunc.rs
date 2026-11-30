@@ -3211,7 +3211,7 @@ pub fn fn_004b70f0(e: &mut Engine, object: Ptr, value: f32) {
 // Translated from 004b71a0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// [`fn_004b71d0`] as a `bool`.
 pub fn fn_004b71a0(e: &mut Engine) -> bool {
-    fn_004b71d0(e)
+    e.call(0x004b_71d0, &args![]).bool()
 }
 
 // Translated from 004b71d0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -3222,8 +3222,8 @@ pub fn fn_004b71d0(e: &mut Engine) -> bool {
     if e.mem.u8(PLATFORM_SWAP_ENABLED) == 0 {
         return false;
     }
-    fn_004b7210(e);
-    fn_004b9930(e, Ptr::new(PLATFORM_SWAP_STRING))
+    e.call(0x004b_7210, &args![]).u32();
+    e.call(0x004b_9930, &args![PLATFORM_SWAP_STRING]).bool()
 }
 
 // Translated from 004b7210 (decompiled, FalloutNV.exe 1.4.0.525)

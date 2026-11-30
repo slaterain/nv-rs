@@ -232,7 +232,13 @@ fn candidate(
     let epsilon = e.mem.f32(EPSILON);
     e.call(
         BOUND_TO_SCREEN,
-        &args![camera, f.at(0xffff_ff6c), f.at(0xffff_ff88), f.at(0xffff_ff7c), epsilon],
+        &args![
+            camera,
+            f.at(0xffff_ff6c),
+            f.at(0xffff_ff88),
+            f.at(0xffff_ff7c),
+            epsilon
+        ],
     );
     let radius_at = e.vcall(actor, 0x1dc, &args![f.at(0xffff_ff60)]).u32();
     let radius = e.mem.f32(radius_at);
@@ -240,7 +246,13 @@ fn candidate(
     let epsilon = e.mem.f32(EPSILON);
     e.call(
         BOUND_TO_SCREEN,
-        &args![camera, f.at(0xffff_ff6c), f.at(0xffff_ffa0), f.at(0xffff_ff94), epsilon],
+        &args![
+            camera,
+            f.at(0xffff_ff6c),
+            f.at(0xffff_ffa0),
+            f.at(0xffff_ff94),
+            epsilon
+        ],
     );
     let low = e.mem.f32(f.at(0xffff_ffcc));
     let high = e.mem.f32(f.at(0xffff_ffd0));
@@ -259,8 +271,7 @@ fn candidate(
     if hidden {
         return;
     }
-    if e
-        .call(LINE_OF_SIGHT, &args![player, 0u32, actor, 1u32, 0u32, 0u32])
+    if e.call(LINE_OF_SIGHT, &args![player, 0u32, actor, 1u32, 0u32, 0u32])
         .u8()
         == 0
     {
@@ -297,7 +308,11 @@ fn window_ray(e: &mut Engine, origin: u32, direction: u32) {
 
 /// `008cfbc0(node, origin xyz, end xyz, &distance, 0)`.
 fn cast(e: &mut Engine, at: u32, origin: u32, end: u32, distance: u32) -> u32 {
-    let o = [e.mem.u32(origin), e.mem.u32(origin + 4), e.mem.u32(origin + 8)];
+    let o = [
+        e.mem.u32(origin),
+        e.mem.u32(origin + 4),
+        e.mem.u32(origin + 8),
+    ];
     let d = [e.mem.u32(end), e.mem.u32(end + 4), e.mem.u32(end + 8)];
     e.call(
         CAST_RAY,
@@ -307,7 +322,11 @@ fn cast(e: &mut Engine, at: u32, origin: u32, end: u32, distance: u32) -> u32 {
 }
 
 fn interface_mode(e: &mut Engine) -> u32 {
-    typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, INTERFACE_MODE))
+    typed_call!(
+        leaf::FAMILY,
+        0x0044_ddc0,
+        leaf::word_at_8(e, INTERFACE_MODE)
+    )
 }
 
 // Typed from 00964260
@@ -536,8 +555,7 @@ fn in_frame(e: &mut Engine, f: Frame, this: u32) {
                     let found = e.call(BODY_PART, &args![parts, piece]).u32();
                     if found != 0 {
                         let byte = e.call(BODY_PART_BYTE, &args![found]).u8();
-                        e.mem
-                            .set_u32(AIMED_BODY_PART, i32::from(byte as i8) as u32);
+                        e.mem.set_u32(AIMED_BODY_PART, i32::from(byte as i8) as u32);
                     }
                 }
             }

@@ -107,8 +107,7 @@ pub fn control_state(e: &mut Engine, this: u32, control: i32, mode: u32) -> i32 
     if control >= 0x1c {
         if gamepad {
             return i32::from(
-                control == 0x1c
-                    && typed_call!(FAMILY, 0x00a2_3e10, gamepad_state(e, this, 6, 1)),
+                control == 0x1c && typed_call!(FAMILY, 0x00a2_3e10, gamepad_state(e, this, 6, 1)),
             );
         }
         return match control {
@@ -116,8 +115,16 @@ pub fn control_state(e: &mut Engine, this: u32, control: i32, mode: u32) -> i32 
                 typed_call!(FAMILY, 0x00a2_4180, keyboard_state(e, this, 1, 1))
                     || typed_call!(FAMILY, 0x00a2_3e10, gamepad_state(e, this, 6, 1)),
             ),
-            0x1d => i32::from(typed_call!(FAMILY, 0x00a2_4180, keyboard_state(e, this, 0x29, 1))),
-            0x1e => i32::from(typed_call!(FAMILY, 0x00a2_4180, keyboard_state(e, this, 0xb7, 1))),
+            0x1d => i32::from(typed_call!(
+                FAMILY,
+                0x00a2_4180,
+                keyboard_state(e, this, 0x29, 1)
+            )),
+            0x1e => i32::from(typed_call!(
+                FAMILY,
+                0x00a2_4180,
+                keyboard_state(e, this, 0xb7, 1)
+            )),
             _ => 0,
         };
     }
@@ -129,7 +136,11 @@ pub fn control_state(e: &mut Engine, this: u32, control: i32, mode: u32) -> i32 
         for device in 0..2 {
             let key = binding(e, this, device, control);
             if key != UNBOUND {
-                let state = typed_call!(FAMILY, 0x00a2_4560, device_state(e, this, device, key, mode));
+                let state = typed_call!(
+                    FAMILY,
+                    0x00a2_4560,
+                    device_state(e, this, device, key, mode)
+                );
                 total = total.wrapping_add(state);
             }
         }
@@ -157,9 +168,27 @@ pub fn control_state(e: &mut Engine, this: u32, control: i32, mode: u32) -> i32 
 pub fn device_state(e: &mut Engine, this: u32, device: i32, key: u8, mode: u32) -> i32 {
     let key_word = i32::from(key);
     match device {
-        3 => return i32::from(typed_call!(FAMILY, 0x00a2_3e10, gamepad_state(e, this, key_word, mode))),
-        0 => return i32::from(typed_call!(FAMILY, 0x00a2_4180, keyboard_state(e, this, key_word, mode))),
-        1 => return i32::from(typed_call!(FAMILY, 0x00a2_3a50, mouse_state(e, this, key_word, mode))),
+        3 => {
+            return i32::from(typed_call!(
+                FAMILY,
+                0x00a2_3e10,
+                gamepad_state(e, this, key_word, mode)
+            ))
+        }
+        0 => {
+            return i32::from(typed_call!(
+                FAMILY,
+                0x00a2_4180,
+                keyboard_state(e, this, key_word, mode)
+            ))
+        }
+        1 => {
+            return i32::from(typed_call!(
+                FAMILY,
+                0x00a2_3a50,
+                mouse_state(e, this, key_word, mode)
+            ))
+        }
         0xff => return 0,
         _ => {}
     }
@@ -168,9 +197,15 @@ pub fn device_state(e: &mut Engine, this: u32, device: i32, key: u8, mode: u32) 
         return 0;
     }
     if key < 0x20 {
-        e.call(JOYSTICK_BUTTON_TEST, &args![this, joystick, u32::from(key), mode]).i32()
+        e.call(
+            JOYSTICK_BUTTON_TEST,
+            &args![this, joystick, u32::from(key), mode],
+        )
+        .i32()
     } else {
-        let bound = e.call(JOYSTICK_BOUND_KEY, &args![this, joystick, 0u32]).u32();
+        let bound = e
+            .call(JOYSTICK_BOUND_KEY, &args![this, joystick, 0u32])
+            .u32();
         i32::from(bound == u32::from(key))
     }
 }
@@ -318,7 +353,11 @@ pub fn set_control_held(e: &mut Engine, this: u32, control: i32) {
         }
         3 => {
             let control = e.mem.u8(at(this, GAMEPAD_BINDINGS, control));
-            typed_call!(FAMILY, 0x00a2_3d40, gamepad_press(e, this, i32::from(control)));
+            typed_call!(
+                FAMILY,
+                0x00a2_3d40,
+                gamepad_press(e, this, i32::from(control))
+            );
         }
         _ => {
             let key = binding(e, this, device, control);
@@ -333,7 +372,8 @@ pub fn set_control_held(e: &mut Engine, this: u32, control: i32) {
                 let difference = old.wrapping_sub(direction);
                 if e.call(ABSOLUTE_VALUE, &args![difference]).i32() == 9000 {
                     let scaled = f64::from(difference) * e.mem.f64(HALF);
-                    let half = typed_call!(crt::FAMILY, 0x00ec_62c0, crt::math::ftol2_sse(e, scaled));
+                    let half =
+                        typed_call!(crt::FAMILY, 0x00ec_62c0, crt::math::ftol2_sse(e, scaled));
                     direction = direction.wrapping_add(half as u32 as i32);
                 } else if e.call(ABSOLUTE_VALUE, &args![difference]).i32() == 27000 {
                     direction = 0x7b0c;

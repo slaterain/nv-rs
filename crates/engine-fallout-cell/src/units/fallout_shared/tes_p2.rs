@@ -322,10 +322,10 @@ pub fn fn_00457d70(e: &mut Engine, this: Ptr<TES>, show: u8, form: Ptr, force_cl
             close_loading_menu(e);
         } else {
             if e.global::<u32>(LOADING_MENU_DEADLINE) == 0 {
-                let now = fn_00457fe0(e);
+                let now = e.call(0x0045_7fe0, &args![]).u32();
                 e.set_global(LOADING_MENU_DEADLINE, now.wrapping_add(5000));
             }
-            let now = fn_00457fe0(e);
+            let now = e.call(0x0045_7fe0, &args![]).u32();
             if now > e.global::<u32>(LOADING_MENU_DEADLINE) {
                 close_loading_menu(e);
             }
@@ -1620,7 +1620,7 @@ pub fn tes_run_cell_test(e: &mut Engine, this: Ptr<TES>, mode: u32) {
     e.call(0x0095_26a0, &args![1u32]);
     typed_call!(leaf::FAMILY, 0x0040_fbe0, leaf::nothing(e); words 0x0101_7e5cu32);
     e.call(0x0070_37e0, &args![]);
-    let start = fn_00457fe0(e);
+    let start = e.call(0x0045_7fe0, &args![]).u32();
     let handler: u32 = e.global(DATA_HANDLER);
     let mut node = e
         .call(DATA_HANDLER_FIRST_WORLD_SPACE, &args![handler])
@@ -1701,13 +1701,13 @@ pub fn tes_test_cell(e: &mut Engine, _this: Ptr<TES>, cell: Ptr, mode: u32, star
         let form_id = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, cell));
         typed_call!(leaf::FAMILY, 0x0040_fbe0, leaf::nothing(e); words 0x0101_7f2cu32, form_id, data_x, data_y, name);
     }
-    let before = fn_00457fe0(e);
+    let before = e.call(0x0045_7fe0, &args![]).u32();
     let player: u32 = e.global(PLAYER_CHARACTER);
     e.call(0x0093_db60, &args![player, 0u32, cell]);
     let io_manager: u32 = e.global(IO_MANAGER);
     e.call(0x0045_6520, &args![io_manager]);
-    let after = fn_00457fe0(e);
-    let total = fn_00457fe0(e).wrapping_sub(start_time);
+    let after = e.call(0x0045_7fe0, &args![]).u32();
+    let total = e.call(0x0045_7fe0, &args![]).u32().wrapping_sub(start_time);
     let hours = total / 3_600_000;
     let rest = total - hours * 3_600_000;
     let minutes = rest / 60_000;

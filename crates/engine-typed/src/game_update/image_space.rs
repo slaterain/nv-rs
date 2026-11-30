@@ -17,7 +17,9 @@ use crate::native::{float_precision, Real};
 use crate::{animation, crt, dispatch, extra_data};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
-use engine_core::x87::{x87_div, x87_load32, x87_m32, x87_mul_store32, x87_quiet_bits, x87_store32};
+use engine_core::x87::{
+    x87_div, x87_load32, x87_m32, x87_mul_store32, x87_quiet_bits, x87_store32,
+};
 use engine_core::{args, typed_call, Engine};
 
 /// The image-space manager (`004e3270` answers the word at `011f91ac`).

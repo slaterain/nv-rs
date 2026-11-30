@@ -1650,7 +1650,7 @@ fn load_part(
             fn_004ab750(e, this, form, mod_slots);
             if fn_004ad010(e, form)
                 && player_biped(e, 0) == this.addr()
-                && (!fn_004ad030(e, form) || has_effect)
+                && (!e.call(0x004a_d030, &args![form]).bool() || has_effect)
             {
                 let value = e.call(WEAPON_MODEL_VALUE, &args![form]).u32();
                 e.call(SHOW_WEAPON, &args![value]);

@@ -465,7 +465,7 @@ pub fn tes_object_ligh_clone_3d(e: &mut Engine, this: Ptr, reference: u32) -> u3
                     e.call(NAME_DESTRUCT, &args![name_at]);
                 }
             }
-            if fn_0050d4a0(e, this) && reference != 0 {
+            if e.call(0x0050_d4a0, &args![this]).bool() && reference != 0 {
                 e.call(0x0069_3ef0, &args![reference, 1u32]);
             }
             let mut scale = 1.0f32.to_bits();

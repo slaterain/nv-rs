@@ -6644,7 +6644,7 @@ fn auto_aim_candidate(
         || e.vcall(actor, 0x22c, &args![0u32]).bool()
         || e.call(GET_CURRENT_PROCESS_TYPE, &args![actor]).u32() != 0
         || e.vcall(actor, 0x1d0, &args![]).u32() == 0
-        || player_character_is_actor_perceived(e, Ptr::new(player), actor).is_null()
+        || (e.call(0x0096_7090, &args![player, actor]).u32() == 0)
     {
         return;
     }
@@ -6655,7 +6655,7 @@ fn auto_aim_candidate(
         &args![actor_position, f.at(0xffff_ffb4), own_position],
     );
     let distance = e.call(VECTOR_LENGTH, &args![f.at(0xffff_ffb4)]).f32();
-    let entry = player_character_is_actor_perceived(e, Ptr::new(player), actor).addr();
+    let entry = e.call(0x0096_7090, &args![player, actor]).u32();
     let hostile = e.mem.u8(entry + 4);
     if (*range).partial_cmp(&distance) != Some(std::cmp::Ordering::Greater) {
         return;
@@ -7076,8 +7076,8 @@ fn update_auto_aim_actor_in_frame(e: &mut Engine, f: Frame, this: Ptr<PlayerChar
         false
     };
     e.set(this, PlayerCharacter::bTarget3DDistant, u8::from(distant));
-    player_character_update_image_space_ironsights(e, this);
-    player_character_update_image_space_vats(e, this);
+    e.call(0x0096_50a0, &args![this]);
+    e.call(0x0096_5270, &args![this]);
     e.call(FUNCTION_0059CEE0, &args![f.at(0xffff_fe20)]);
 }
 
