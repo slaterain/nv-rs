@@ -9,6 +9,10 @@
 //! executor's register store, in order. Nothing of the Direct3D 9 side's block, setters or
 //! command handling runs for a packet.
 //!
+//! A section's targets, clears, copies, queries' `Issue` and the port's words (stage 2, PR 2.0) are
+//! entries too, each carried out by the function its command reaches; the targets are the device's
+//! (both blocks take `SetRenderTarget(0)`'s rectangles there), and a clear reads the native block.
+//!
 //! The bridge left (B.10's hand-over, until stage 6 deletes the Direct3D 9 side): at the end of
 //! each chunk the values it carried are copied into the Direct3D 9 side's block, so the commands
 //! after the section (the shadows, water, first person, image space, interface) go on from the
@@ -174,9 +178,68 @@ impl Device {
                         .min(vertices.len());
                     self.native_draw(kind, false, 0, 0, count, Some((&vertices[..len], stride)));
                 }
+                // Stage 2's entries (PR 2.0): each through the function its command reaches,
+                // after what the command dispatch does first for it ([`Device::entry_command`]).
+                Entry::Target { index, surface } => {
+                    self.entry_command();
+                    self.set_render_target(index, surface);
+                }
+                Entry::DepthStencil(surface) => {
+                    self.entry_command();
+                    self.set_depth_stencil(surface);
+                }
+                Entry::Clear {
+                    flags,
+                    colour,
+                    z,
+                    stencil,
+                    rects,
+                } => {
+                    self.entry_command();
+                    let rects: Option<Vec<i32>> =
+                        rects.map(|w| (0..w.len()).map(|i| w.get(i) as i32).collect());
+                    // With the section's viewport, scissor rectangle and switch (the native block).
+                    self.on_native = true;
+                    self.clear(rects.as_deref(), flags, colour, f32::from_bits(z), stencil);
+                    self.on_native = false;
+                }
+                Entry::StretchRect {
+                    source,
+                    source_rect,
+                    destination,
+                    destination_rect,
+                    filter,
+                } => {
+                    self.entry_command();
+                    let rect = |r: Option<[u32; 4]>| r.map(|r| r.map(|x| x as i32));
+                    self.stretch_rect(
+                        source,
+                        rect(source_rect),
+                        destination,
+                        rect(destination_rect),
+                        filter,
+                    );
+                }
+                Entry::QueryIssue { query, flags } => {
+                    self.entry_command();
+                    self.query_issue(query, flags);
+                }
+                Entry::Words { state, matrix } => {
+                    self.entry_command();
+                    self.port_words(state, &matrix);
+                }
             }
         }
         self.hand_over_native(&changed);
+    }
+
+    /// What the command dispatch (`crate::WgpuBackend`'s) does before a command that is neither
+    /// a draw nor a set: a batch at its most sent, the resolved draws' state taken as changed, the
+    /// held draws given to the pass first.
+    fn entry_command(&mut self) {
+        self.bound_batch();
+        self.state_changed();
+        self.emit_held();
     }
 
     /// A draw of the native block: its packet built from that block and drawn.

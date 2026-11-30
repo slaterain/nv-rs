@@ -82,7 +82,7 @@ pub(super) struct DrawPacket {
     pub(super) touch: [bool; 2],
     /// The sun shadows' caster record's own inputs while it records casters this frame (None
     /// otherwise).
-    pub(super) sun: Option<SunSources>,
+    pub(super) sun: Option<Box<SunSources>>,
 }
 
 /// What the sun shadows' caster record reads besides the draw's own inputs

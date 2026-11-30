@@ -376,6 +376,14 @@ pub fn query_support(e: &mut Engine, kind: u32) -> Option<u32> {
     device_adapter(e).queries.get(&kind).copied()
 }
 
+/// The `D3DCAPS9` adapter 0's `GetDeviceCaps(device_type)` answers, read from the device state as
+/// it is (a native section's `SetRenderTarget`, with no boundary): none where that call would not
+/// answer `D3D_OK` (the table lacks it, or holds a refusal).
+pub(crate) fn caps_in(state: &DeviceState, device_type: u32) -> Option<&[u8]> {
+    let (hr, data) = state.adapter.as_deref()?.caps.get(&device_type)?;
+    (*hr == D3D_OK && data.len() == CAPS_SIZE).then_some(&data[..])
+}
+
 pub fn window_style(e: &mut Engine, style: u32, child: u32) -> Option<(u32, u32)> {
     adapter(e).window_styles.get(&(style, child)).copied()
 }

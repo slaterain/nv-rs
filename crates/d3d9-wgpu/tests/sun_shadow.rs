@@ -26,6 +26,8 @@ const PS: u32 = 0x1310;
 const DECL: u32 = 0x1400;
 const GROUND: u32 = 0x1500;
 const BOX: u32 = 0x1510;
+/// A buffer holding a far box's corners, then [`BOX`]'s: the box drawn from it at a stream offset.
+const OFFSET_BOX: u32 = 0x1518;
 const ARMS: u32 = 0x1520;
 /// The box of [`BOX`]'s size around its own origin (placed by its `ModelViewProj`: it moves).
 const MOVING_BOX: u32 = 0x1530;
@@ -490,6 +492,29 @@ fn draw(b: &mut Gpu, buffer: u32, triangles: u32) {
     );
 }
 
+/// `triangles` of `buffer` from `offset` bytes in.
+fn draw_at(b: &mut Gpu, buffer: u32, offset: u32, triangles: u32) {
+    run(
+        b,
+        Cmd::SetStreamSource {
+            device: DEVICE,
+            stream: 0,
+            buffer,
+            offset,
+            stride: 16,
+        },
+    );
+    run(
+        b,
+        Cmd::DrawPrimitive {
+            device: DEVICE,
+            kind: 4,
+            start: 0,
+            count: triangles,
+        },
+    );
+}
+
 /// The new lighting's words (the frustum, the sun in view space) and the sun shadows' (the
 /// camera's rotation and place, the sun).
 fn hook_words() -> ([u32; 16], [u32; 16]) {
@@ -903,6 +928,9 @@ fn lit_picture(samples: u32, on: bool, sun: f32) -> Option<Vec<[u8; 4]>> {
 struct Extra {
     /// The box standing still at (0, 150) ([`BOX`]).
     still_box: bool,
+    /// The same box drawn from [`OFFSET_BOX`] at the stream offset of its corners (a far box's
+    /// before them).
+    offset_box: bool,
     /// The moving box ([`MOVING_BOX`]) standing at (x, y).
     moving_box: Option<(f32, f32)>,
     /// A second copy of the moving box (the same buffer) standing at (x, y).
@@ -1351,6 +1379,9 @@ fn extras(b: &mut Gpu) {
         &cuboid(1500.0, 2500.0, 19_500.0, 20_500.0, 4000.0),
     );
     buffer(b, WALL, &cuboid(1400.0, 1600.0, 5000.0, 14_000.0, 1000.0));
+    let mut corners = box_corners(4000.0, 4000.0, 30.0, 60.0);
+    corners.extend(box_corners(0.0, 150.0, 30.0, 60.0));
+    buffer(b, OFFSET_BOX, &corners);
     let mut seg = cuboid(-140.0, -100.0, 80.0, 120.0, 80.0);
     seg.extend(cuboid(250.0, 290.0, 80.0, 120.0, 80.0));
     buffer(b, SEG_VB, &seg);
@@ -1832,6 +1863,9 @@ fn lit_sequence_with(
         draw(b, GROUND, 2);
         if e.still_box {
             draw(b, BOX, 10);
+        }
+        if e.offset_box {
+            draw_at(b, OFFSET_BOX, 30 * 16, 10);
         }
         if e.far_ground {
             draw(b, FAR_GROUND, 2);
@@ -5142,8 +5176,12 @@ fn packets_cast_the_shadows_the_commands_cast() {
             ..Extra::default()
         },
     ];
-    let Some((commands, packets)) = packets::both_ways(|| lit_sequence_picture(1, true, &frames))
-    else {
+    // Whole chunks, many draws each, as in the game (REVIEW-1276 nit 5): the two blocks drift apart
+    // by more than one draw.
+    packets::each_draw_here(false);
+    let both = packets::both_ways(|| lit_sequence_picture(1, true, &frames));
+    packets::each_draw_here(true);
+    let Some((commands, packets)) = both else {
         return;
     };
     let off = lit_sequence_picture(1, false, &frames).expect("the adapter");
@@ -5162,4 +5200,38 @@ fn packets_cast_the_shadows_the_commands_cast() {
         shadowed.len() >= 2,
         "shadows only in frames {shadowed:?} (the others are the ones with the sun shadows off)"
     );
+}
+
+/// A caster bound at a stream offset (a far box's corners before its own in the buffer) is
+/// recorded from the vertices it draws (REVIEW-1276 low 1): it casts exactly the shadow the same
+/// box drawn from offset 0 casts, through commands and through packets.
+#[test]
+fn a_caster_at_a_stream_offset_casts_what_it_draws() {
+    let frames = |offset_box: bool| {
+        [Extra {
+            still_box: !offset_box,
+            offset_box,
+            ..Extra::default()
+        }; 3]
+    };
+    for here in [false, true] {
+        packets::packets_here(Some(here));
+        let zero = lit_sequence_picture(1, true, &frames(false));
+        let moved = lit_sequence_picture(1, true, &frames(true));
+        packets::packets_here(None);
+        let (Some(zero), Some(moved)) = (zero, moved) else {
+            return;
+        };
+        let differ: usize = zero
+            .iter()
+            .zip(&moved)
+            .map(|(a, b)| a.iter().zip(b).filter(|(x, y)| x != y).count())
+            .sum();
+        assert_eq!(
+            differ, 0,
+            "pixels differ, offset against 0 (packets {here})"
+        );
+        let off = lit_sequence_picture(1, false, &frames(false)).expect("the adapter");
+        assert_ne!(zero[2], off[2], "the box casts (packets {here})");
+    }
 }

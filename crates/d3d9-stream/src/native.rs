@@ -16,6 +16,13 @@
 //! mirror of the render side's native state block (`sent`), so a packet carries only real changes.
 //! A handle the stream destroys is forgotten on both sides at the same place ([`Recorder::forget`]).
 //!
+//! The targets, the clears, the copies between surfaces, the queries' `Issue` and the port's own
+//! words for the render side (the new lighting's camera and sun) are entries too (stage 2, PR 2.0):
+//! written in the stream's order among the draws, so a section goes on through them with no
+//! boundary. A clear sends the values changed so far first (it reads the viewport, the scissor
+//! rectangle and its switch). The calls that need a reply (a query's `GetData`, a read-back) stay
+//! boundaries.
+//!
 //! The packet format: little-endian words. Each entry starts with a word holding its kind (the low
 //! 8 bits) and a count (the high 24); the kinds and their words are [`Entry`]'s.
 
@@ -39,6 +46,12 @@ const CLIP: u32 = 12;
 const DRAW: u32 = 16;
 const DRAWI: u32 = 17;
 const DRAWUP: u32 = 18;
+const TARGET: u32 = 19;
+const DEPTH: u32 = 20;
+const CLEAR: u32 = 21;
+const STRETCH: u32 = 22;
+const QUERY: u32 = 23;
+const WORDS: u32 = 24;
 
 /// Sampler slots as the render side numbers them: the 16 pixel samplers, then the 4 vertex
 /// samplers (`D3DVERTEXTEXTURESAMPLER0` = 257 ..), then the displacement map's (256), which only the
@@ -52,6 +65,8 @@ const STAGE_KINDS: usize = 33;
 const STAGES: usize = 8;
 pub const STREAMS: usize = 16;
 pub const CLIP_PLANES: usize = 6;
+/// Render targets a device holds (`SetRenderTarget`'s indices).
+pub const TARGETS: usize = 4;
 
 /// A sampler number's slot ([`SLOTS`]).
 pub fn slot_of(sampler: u32) -> Option<usize> {
@@ -152,6 +167,10 @@ struct Values {
     viewport: Option<[u32; 6]>,
     scissor: Option<Rect>,
     clip: [Option<[u32; 4]>; CLIP_PLANES],
+    /// The render targets and the depth surface (the section's: `sent` keeps none, their entries
+    /// go into the packets at each set).
+    targets: [Handle; TARGETS],
+    depth: Handle,
 }
 
 impl Values {
@@ -174,6 +193,8 @@ impl Values {
             viewport: None,
             scissor: None,
             clip: [None; CLIP_PLANES],
+            targets: [UNKNOWN; TARGETS],
+            depth: UNKNOWN,
         }
     }
 }
@@ -195,6 +216,9 @@ struct Marks {
     viewport: bool,
     scissor: bool,
     clip: Bits<1>,
+    /// The model's only (the packets carry each set as it comes).
+    targets: Bits<1>,
+    depth: bool,
 }
 
 impl Marks {
@@ -240,6 +264,10 @@ pub trait ModelSink {
     fn indices(&mut self, buffer: Handle);
     /// Registers of `kind` from `start` (a bool register's word is the first of its four).
     fn constants(&mut self, kind: u8, start: u32, registers: &[[u32; 4]]);
+    /// A render target (given before the viewport and the scissor rectangle: index 0 with a
+    /// surface sets both to the whole target, as the model's `SetRenderTarget`).
+    fn target(&mut self, index: u32, surface: Handle);
+    fn depth_stencil(&mut self, surface: Handle);
     fn viewport(&mut self, viewport: [u32; 6]);
     fn scissor(&mut self, rect: Rect);
     fn transform(&mut self, state: u32, matrix: &[u32; 16]);
@@ -398,6 +426,12 @@ impl Recorder {
         self.to_draw.clip.all(CLIP_PLANES);
     }
 
+    /// The model's render targets and depth surface (each load: a call between may set them).
+    pub fn load_targets(&mut self, targets: &[Handle; TARGETS], depth: Handle) {
+        self.cur.targets = *targets;
+        self.cur.depth = depth;
+    }
+
     /// A clip plane as the model holds it now (a section does not take `SetClipPlane`: the context
     /// loads the model's planes again after the call's hand-over). Marked for the next packet.
     pub fn load_clip(&mut self, index: usize, plane: [u32; 4]) {
@@ -429,6 +463,13 @@ impl Recorder {
     /// The declaration and the FVF code bound (each the last set).
     pub fn layout(&self) -> (Handle, u32) {
         (self.cur.decl, self.cur.fvf)
+    }
+    /// The render target at `index` (0 none) and the depth surface.
+    pub fn target(&self, index: usize) -> Handle {
+        self.cur.targets[index]
+    }
+    pub fn depth(&self) -> Handle {
+        self.cur.depth
     }
 
     #[inline]
@@ -662,6 +703,83 @@ impl Recorder {
         self.drawn_from_memory = true;
     }
 
+    // ---- Targets, clears, copies, queries, the port's words (stage 2, PR 2.0) -------------------
+    //
+    // Each into the packets at once, in the stream's order among the draws (the caller checked the
+    // call as the model checks it and kept the objects' counts). None of them changes what the
+    // render side's native block holds but `SetRenderTarget(0, a surface)`'s rectangles, nor its
+    // register store.
+
+    /// `SetRenderTarget(index, surface)`: the render side sets the viewport and the scissor
+    /// rectangle to the whole target for index 0 with a surface (the device's rule, on both
+    /// sides): neither is known here then ([`Recorder::target_set`]) until the game sets it or the
+    /// model's is loaded again (the model takes the same rule at the hand-over).
+    pub fn set_target(&mut self, index: usize, surface: Handle) {
+        self.cur.targets[index] = surface;
+        self.to_model.targets.set(index);
+        self.put(TARGET, 0);
+        self.arena.extend_from_slice(&[index as u32, surface]);
+        if index == 0 && surface != 0 {
+            self.target_set();
+        }
+    }
+
+    /// `SetDepthStencilSurface(surface)`.
+    pub fn set_depth(&mut self, surface: Handle) {
+        self.cur.depth = surface;
+        self.to_model.depth = true;
+        self.put(DEPTH, 0);
+        self.arena.push(surface);
+    }
+
+    /// `Clear` with the rectangles' words (4 a rectangle; none: the whole viewport): the values
+    /// changed since the last packet first, so the render side clears with the section's viewport,
+    /// scissor rectangle and scissor switch.
+    pub fn clear(&mut self, rects: Option<&[u32]>, flags: u32, colour: u32, z: u32, stencil: u32) {
+        self.emit();
+        let n = rects.map_or(0, <[u32]>::len);
+        self.put(CLEAR, n as u32);
+        self.arena
+            .extend_from_slice(&[flags, colour, z, stencil, u32::from(rects.is_some())]);
+        if let Some(r) = rects {
+            self.arena.extend_from_slice(r);
+        }
+    }
+
+    /// `StretchRect(source, source rectangle, destination, destination rectangle, filter)`.
+    pub fn stretch_rect(
+        &mut self,
+        source: Handle,
+        source_rect: Option<[u32; 4]>,
+        destination: Handle,
+        destination_rect: Option<[u32; 4]>,
+        filter: u32,
+    ) {
+        let rects = [source_rect, destination_rect];
+        let n = 4 * rects.iter().flatten().count();
+        self.put(STRETCH, n as u32);
+        let mask = u32::from(source_rect.is_some()) | u32::from(destination_rect.is_some()) << 1;
+        self.arena
+            .extend_from_slice(&[source, destination, filter, mask]);
+        for r in rects.iter().flatten() {
+            self.arena.extend_from_slice(r);
+        }
+    }
+
+    /// A query's `Issue(flags)`.
+    pub fn query_issue(&mut self, query: Handle, flags: u32) {
+        self.put(QUERY, 0);
+        self.arena.extend_from_slice(&[query, flags]);
+    }
+
+    /// The port's own words for the render side (`SetTransform` of a number no Direct3D 9
+    /// transform has, [`is_port_words`]: the new lighting's camera and sun at a clear).
+    pub fn words(&mut self, state: u32, matrix: &[u32; 16]) {
+        self.put(WORDS, 0);
+        self.arena.push(state);
+        self.arena.extend_from_slice(matrix);
+    }
+
     // ---- Packets ------------------------------------------------------------------------------
 
     /// An entry's first word.
@@ -853,6 +971,8 @@ impl Recorder {
             || m.indices
             || m.viewport
             || m.scissor
+            || m.targets.any()
+            || m.depth
             || self.regs_to_model.iter().any(Bits::any)
             || !self.transforms.is_empty()
             || self.drawn_from_memory
@@ -917,6 +1037,13 @@ impl Recorder {
             if let Some((a, b)) = run {
                 model.constants(kind as u8, a as u32, &regs[a..b]);
             }
+        }
+        // Before the rectangles: a target at index 0 sets them to the whole target.
+        for i in m.targets.take() {
+            model.target(i as u32, cur.targets[i]);
+        }
+        if std::mem::take(&mut m.depth) {
+            model.depth_stencil(cur.depth);
         }
         if std::mem::take(&mut m.viewport) {
             if let Some(v) = cur.viewport {
@@ -1187,8 +1314,19 @@ fn entry_words(kind: u32, n: usize) -> usize {
         DRAW => 3,
         DRAWI => 6,
         DRAWUP => 3 + n,
+        TARGET | QUERY => 2,
+        DEPTH => 1,
+        CLEAR => 5 + n,
+        STRETCH => 4 + n,
+        WORDS => 17,
         _ => 0,
     }
+}
+
+/// Whether a `SetTransform` of `state` carries the port's own words for the render side (a number
+/// no Direct3D 9 transform has: the model refuses those, so only the port records them).
+pub fn is_port_words(state: u32) -> bool {
+    !matches!(state, 2 | 3 | 16..=23 | 256..=511)
 }
 
 /// One entry of a packet chunk ([`entries`]): what changed in the native state block, or a draw.
@@ -1246,6 +1384,39 @@ pub enum Entry<'a> {
         count: u32,
         stride: u32,
         vertices: &'a [u8],
+    },
+    /// `SetRenderTarget(index, surface)`.
+    Target {
+        index: u32,
+        surface: Handle,
+    },
+    /// `SetDepthStencilSurface(surface)`.
+    DepthStencil(Handle),
+    /// `Clear`: the rectangles' words (4 a rectangle) or none (the whole viewport).
+    Clear {
+        flags: u32,
+        colour: u32,
+        z: u32,
+        stencil: u32,
+        rects: Option<Words<'a>>,
+    },
+    /// `StretchRect`: each rectangle's 4 words or none.
+    StretchRect {
+        source: Handle,
+        source_rect: Option<[u32; 4]>,
+        destination: Handle,
+        destination_rect: Option<[u32; 4]>,
+        filter: u32,
+    },
+    /// A query's `Issue(flags)`.
+    QueryIssue {
+        query: Handle,
+        flags: u32,
+    },
+    /// The port's own words for the render side ([`is_port_words`]).
+    Words {
+        state: u32,
+        matrix: [u32; 16],
     },
 }
 
@@ -1309,6 +1480,12 @@ pub fn entries(chunk: &[u8]) -> impl Iterator<Item = Result<Entry<'_>, BadPacket
                 | DRAW
                 | DRAWI
                 | DRAWUP
+                | TARGET
+                | DEPTH
+                | CLEAR
+                | STRETCH
+                | QUERY
+                | WORDS
         ) || 4 * (at + 1 + len) > chunk.len()
         {
             bad = true;
@@ -1316,6 +1493,17 @@ pub fn entries(chunk: &[u8]) -> impl Iterator<Item = Result<Entry<'_>, BadPacket
         }
         let body = Words(&chunk[4 * (at + 1)..4 * (at + 1 + len)]);
         let g = |i: usize| body.get(i);
+        // A clear's rectangles in whole fours, none without its flag; a copy's as its mask says.
+        let shaped = match kind {
+            CLEAR => n % 4 == 0 && (g(4) != 0 || n == 0),
+            STRETCH => g(3) < 4 && n == 4 * g(3).count_ones() as usize,
+            _ => true,
+        };
+        if !shaped {
+            bad = true;
+            return Some(Err(BadPacket { at: 4 * at }));
+        }
+        let rect = |i: usize| -> [u32; 4] { std::array::from_fn(|k| g(i + k)) };
         at += 1 + len;
         Some(Ok(match kind {
             RS => Entry::RenderStates(body),
@@ -1357,14 +1545,50 @@ pub fn entries(chunk: &[u8]) -> impl Iterator<Item = Result<Entry<'_>, BadPacket
                 start_index: g(4),
                 count: g(5),
             },
-            _ => Entry::DrawUp {
+            DRAWUP => Entry::DrawUp {
                 kind: g(0),
                 count: g(1),
                 stride: g(2),
                 vertices: &body.0[12..],
             },
+            TARGET => Entry::Target {
+                index: g(0),
+                surface: g(1),
+            },
+            DEPTH => Entry::DepthStencil(g(0)),
+            CLEAR => Entry::Clear {
+                flags: g(0),
+                colour: g(1),
+                z: g(2),
+                stencil: g(3),
+                rects: (g(4) != 0).then(|| Words(&body.0[20..])),
+            },
+            STRETCH => {
+                let mask = g(3);
+                let source = mask & 1 != 0;
+                Entry::StretchRect {
+                    source: g(0),
+                    source_rect: source.then(|| rect(4)),
+                    destination: g(1),
+                    destination_rect: (mask & 2 != 0).then(|| rect(4 + 4 * usize::from(source))),
+                    filter: g(2),
+                }
+            }
+            QUERY => Entry::QueryIssue {
+                query: g(0),
+                flags: g(1),
+            },
+            _ => Entry::Words {
+                state: g(0),
+                matrix: matrix_of(&body),
+            },
         }))
     })
+}
+
+/// A port's words entry's matrix (its words 1 to 16).
+fn matrix_of(body: &Words<'_>) -> [u32; 16] {
+    std::array::from_fn(|k| body.get(1 + k))
 }
 
 /// `chunk` with each handle it names (textures, shaders, a declaration, streams' and indices'
@@ -1404,6 +1628,19 @@ pub fn map_handles(chunk: &[u8], mut f: impl FnMut(Handle) -> Handle) -> Vec<u8>
                 let (a, h) = word(1);
                 put(a, h, &mut f)
             }
+            // A target's surface; the depth surface, a query; a copy's two surfaces.
+            TARGET => {
+                let (a, h) = word(1);
+                put(a, h, &mut f)
+            }
+            DEPTH | QUERY => {
+                let (a, h) = word(0);
+                put(a, h, &mut f)
+            }
+            STRETCH => (0..2).for_each(|k| {
+                let (a, h) = word(k);
+                put(a, h, &mut f)
+            }),
             _ => {}
         }
         at += 1 + len;
@@ -1413,14 +1650,16 @@ pub fn map_handles(chunk: &[u8], mut f: impl FnMut(Handle) -> Handle) -> Vec<u8>
 
 /// A command stream turned into native sections in front of a backend (the proofs: a recording
 /// replayed both ways, the frame tests): every run of the commands a section takes (state sets,
-/// register sets, draws, viewport and scissor) goes through a [`Recorder`] into
+/// register sets, draws, viewport and scissor; targets, clears the model answered `D3D_OK`, copies,
+/// queries' `Issue` and the port's words) goes through a [`Recorder`] into
 /// [`crate::Cmd::Packets`], handed over before any other command, which goes on as it came. The
 /// commands come from the device model, so a section takes them as given (nothing to answer).
 pub struct Transcoder<B> {
     pub inner: B,
     /// Off: every command goes on as it came ([`Transcoder::passing`]).
     on: bool,
-    /// Each draw handed over at once (tests that read the device right after a draw).
+    /// Each draw handed over at once, and each target, clear, copy, query's `Issue` and the port's
+    /// words (tests that read the device right after one).
     pub each_draw: bool,
     recorder: Recorder,
     /// The device the packets are of (the stream's `CreateDevice`).
@@ -1538,6 +1777,57 @@ impl<B: crate::Backend> Transcoder<B> {
                 vertices,
                 ..
             } => r.draw_up(kind, count, stride, &vertices.bytes()),
+            Cmd::SetRenderTarget { index, surface, .. } if (index as usize) < TARGETS => {
+                r.set_target(index as usize, surface)
+            }
+            Cmd::SetDepthStencilSurface { surface, .. } => r.set_depth(surface),
+            // As the game side's sections: a clear the model refused goes the old way.
+            Cmd::Clear {
+                ref rects,
+                flags,
+                colour,
+                z,
+                stencil,
+                model: 0,
+                ..
+            } => {
+                let rects = rects.as_ref().map(crate::Data::to_words);
+                if rects
+                    .as_ref()
+                    .is_some_and(|r| r.len() % 4 != 0 || r.len() >= 1 << 23)
+                {
+                    return false;
+                }
+                r.clear(rects.as_deref(), flags, colour, z, stencil)
+            }
+            Cmd::StretchRect {
+                source,
+                ref source_rect,
+                destination,
+                ref destination_rect,
+                filter,
+                ..
+            } => {
+                let four = |d: &Option<crate::Data<'_>>| -> Result<Option<[u32; 4]>, ()> {
+                    match d {
+                        None => Ok(None),
+                        Some(d) => d.to_words()[..].try_into().map(Some).map_err(|_| ()),
+                    }
+                };
+                let (Ok(a), Ok(b)) = (four(source_rect), four(destination_rect)) else {
+                    return false;
+                };
+                r.stretch_rect(source, a, destination, b, filter)
+            }
+            Cmd::QueryIssue { query, flags } => r.query_issue(query, flags),
+            Cmd::SetTransform {
+                state, ref matrix, ..
+            } if is_port_words(state) => {
+                let Ok(m) = <[u32; 16]>::try_from(&matrix.to_words()[..]) else {
+                    return false;
+                };
+                r.words(state, &m)
+            }
             _ => return false,
         }
         true
@@ -1552,11 +1842,18 @@ impl<B: crate::Backend> crate::Backend for Transcoder<B> {
         }
         if self.on && self.take(&cmd) {
             self.taken += 1;
+            // A draw, or a call that is no state set (stage 2's kinds).
             let draw = matches!(
                 cmd,
                 Cmd::DrawPrimitive { .. }
                     | Cmd::DrawIndexedPrimitive { .. }
                     | Cmd::DrawPrimitiveUp { .. }
+                    | Cmd::SetRenderTarget { .. }
+                    | Cmd::SetDepthStencilSurface { .. }
+                    | Cmd::Clear { .. }
+                    | Cmd::StretchRect { .. }
+                    | Cmd::QueryIssue { .. }
+                    | Cmd::SetTransform { .. }
             );
             if self.each_draw && draw {
                 self.flush();
@@ -1569,12 +1866,9 @@ impl<B: crate::Backend> crate::Backend for Transcoder<B> {
         if let Some(h) = made_or_gone(&cmd) {
             self.recorder.forget(h);
         }
-        match cmd {
-            Cmd::Reset { .. } => self.recorder.reset(),
-            Cmd::SetRenderTarget {
-                index: 0, surface, ..
-            } if surface != 0 => self.recorder.target_set(),
-            _ => {}
+        // (A target set is taken: its entry forgets the rectangles, [`Recorder::set_target`].)
+        if let Cmd::Reset { .. } = cmd {
+            self.recorder.reset();
         }
         self.inner.execute(cmd)
     }
@@ -1629,5 +1923,276 @@ mod copy_tests {
         let from = a.packet_words();
         a.draw(4, 0, 1);
         assert!(!b.same_as(&a, from), "a draw only on one side");
+    }
+}
+
+#[cfg(test)]
+mod stage2_tests {
+    use super::{entries, map_handles, Entry, Recorder, Transcoder};
+    use crate::{Backend, Cmd, Data, Reply};
+
+    /// Each entry of `r`'s packets in words, and the packets emptied.
+    fn seen(r: &mut Recorder) -> Vec<String> {
+        let out = entries(r.packets())
+            .map(|e| match e.expect("a packet that reads") {
+                Entry::RenderStates(w) => format!("rs {:?}", w.groups::<2>().collect::<Vec<_>>()),
+                Entry::Viewport(_) => "viewport".into(),
+                Entry::Draw { .. } => "draw".into(),
+                Entry::Target { index, surface } => format!("target {index} {surface:#x}"),
+                Entry::DepthStencil(s) => format!("depth {s:#x}"),
+                Entry::Clear {
+                    flags,
+                    colour,
+                    z,
+                    stencil,
+                    rects,
+                } => format!(
+                    "clear {flags} {colour:#x} {z:#x} {stencil} {:?}",
+                    rects.map(|w| (0..w.len()).map(|i| w.get(i)).collect::<Vec<_>>())
+                ),
+                Entry::StretchRect {
+                    source,
+                    source_rect,
+                    destination,
+                    destination_rect,
+                    filter,
+                } => format!(
+                    "copy {source:#x} {source_rect:?} {destination:#x} {destination_rect:?} {filter}"
+                ),
+                Entry::QueryIssue { query, flags } => format!("issue {query:#x} {flags}"),
+                Entry::Words { state, matrix } => format!("words {state:#x} {}", matrix[15]),
+                other => format!("{other:?}"),
+            })
+            .collect();
+        r.clear_packets();
+        out
+    }
+
+    /// What a hand-over gives the model, in order (the targets, the depth surface, the
+    /// viewport, the render states).
+    #[derive(Default)]
+    struct Order(Vec<String>);
+
+    impl super::ModelSink for Order {
+        fn render_state(&mut self, s: u32, _: u32) {
+            self.0.push(format!("rs {s}"));
+        }
+        fn stage_state(&mut self, _: u32, _: u32, _: u32) {}
+        fn sampler_state(&mut self, _: u32, _: u32, _: u32) {}
+        fn texture(&mut self, _: u32, _: u32) {}
+        fn shader(&mut self, _: bool, _: u32) {}
+        fn declaration(&mut self, _: u32) {}
+        fn fvf(&mut self, _: u32) {}
+        fn layout(&mut self, _: bool) {}
+        fn stream(&mut self, _: u32, _: u32, _: u32, _: u32, _: Option<u32>) {}
+        fn indices(&mut self, _: u32) {}
+        fn constants(&mut self, _: u8, _: u32, _: &[[u32; 4]]) {}
+        fn target(&mut self, index: u32, surface: u32) {
+            self.0.push(format!("target {index} {surface:#x}"));
+        }
+        fn depth_stencil(&mut self, surface: u32) {
+            self.0.push(format!("depth {surface:#x}"));
+        }
+        fn viewport(&mut self, _: [u32; 6]) {
+            self.0.push("viewport".into());
+        }
+        fn scissor(&mut self, _: crate::Rect) {}
+        fn transform(&mut self, _: u32, _: &[u32; 16]) {}
+        fn drawn_from_memory(&mut self) {}
+    }
+
+    /// Stage 2's entries read back as written, in the order written; a clear sends the values
+    /// changed before it first; `SetRenderTarget(0, a surface)` leaves the viewport unknown (the
+    /// render side set it to the whole target), so a viewport set before it is not sent after it,
+    /// and the model takes the target before the rectangles at the hand-over.
+    #[test]
+    fn stage_two_entries_read_back_in_order() {
+        let mut r = Recorder::new();
+        r.set_viewport([0, 0, 64, 64, 0, 0x3f80_0000]);
+        r.set_target(0, 0x10);
+        r.set_target(1, 0);
+        r.set_depth(0x20);
+        r.set_render_state(174, 1);
+        r.clear(Some(&[1, 2, 3, 4]), 3, 0xff00_0000, 0x3f80_0000, 7);
+        r.clear(None, 2, 0, 0, 0);
+        r.stretch_rect(0x30, None, 0x40, Some([5, 6, 7, 8]), 2);
+        r.stretch_rect(0x30, Some([1, 1, 2, 2]), 0x40, None, 1);
+        r.query_issue(0x50, 1);
+        r.words(0x4f41_564e, &[9; 16]);
+        r.draw(4, 0, 1);
+        assert_eq!(
+            seen(&mut r),
+            [
+                "target 0 0x10",
+                "target 1 0x0",
+                "depth 0x20",
+                "rs [[174, 1]]",
+                "clear 3 0xff000000 0x3f800000 7 Some([1, 2, 3, 4])",
+                "clear 2 0x0 0x0 0 None",
+                "copy 0x30 None 0x40 Some([5, 6, 7, 8]) 2",
+                "copy 0x30 Some([1, 1, 2, 2]) 0x40 None 1",
+                "issue 0x50 1",
+                "words 0x4f41564e 9",
+                "draw",
+            ]
+        );
+        assert_eq!((r.target(0), r.target(1), r.depth()), (0x10, 0, 0x20));
+        let mut model = Order::default();
+        r.hand_over(&mut model);
+        assert_eq!(
+            model.0,
+            ["rs 174", "target 0 0x10", "target 1 0x0", "depth 0x20"],
+            "the viewport set before the target is not the model's: the target's is"
+        );
+        // A viewport set after the target goes with the next draw and to the model after it.
+        r.set_viewport([0, 0, 32, 32, 0, 0x3f80_0000]);
+        r.draw(4, 0, 1);
+        assert_eq!(seen(&mut r), ["viewport", "draw"]);
+        let mut model = Order::default();
+        r.hand_over(&mut model);
+        assert_eq!(model.0, ["viewport"]);
+    }
+
+    /// Stage 2's handles (a target, the depth surface, a copy's two surfaces, a query) are renamed
+    /// with the rest; a clear's or a copy's rectangles of the wrong shape do not read.
+    #[test]
+    fn stage_two_handles_rename_and_bad_shapes_do_not_read() {
+        let mut r = Recorder::new();
+        r.set_target(2, 0x10);
+        r.set_depth(0x20);
+        r.stretch_rect(0x30, Some([0x10; 4]), 0x40, None, 0);
+        r.query_issue(0x50, 2);
+        r.set_target(3, 0);
+        let renamed = map_handles(r.packets(), |h| h + 1);
+        let mut copy = Recorder::new();
+        copy.set_target(2, 0x11);
+        copy.set_depth(0x21);
+        copy.stretch_rect(0x31, Some([0x10; 4]), 0x41, None, 0);
+        copy.query_issue(0x51, 2);
+        copy.set_target(3, 0);
+        assert_eq!(
+            renamed,
+            copy.packets(),
+            "handles renamed, 0 and rectangles kept"
+        );
+        let bad = |words: &[u32]| {
+            let bytes: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
+            let bad = entries(&bytes).any(|e| e.is_err());
+            bad
+        };
+        // A clear of 3 rectangle words; rectangles without their word; a copy's mask of one
+        // rectangle with two; the same copy with both.
+        assert!(bad(&[21 | 3 << 8, 3, 0, 0, 0, 1, 1, 2, 3]));
+        assert!(bad(&[21 | 4 << 8, 3, 0, 0, 0, 0, 1, 2, 3, 4]));
+        assert!(bad(&[22 | 8 << 8, 1, 2, 0, 1, 1, 2, 3, 4, 5, 6, 7, 8]));
+        assert!(!bad(&[22 | 8 << 8, 1, 2, 0, 3, 1, 2, 3, 4, 5, 6, 7, 8]));
+    }
+
+    /// The commands a test backend got, a packet chunk with its entries' kinds.
+    #[derive(Default)]
+    struct Log(Vec<String>);
+
+    impl Backend for Log {
+        fn execute(&mut self, cmd: Cmd<Data<'_>>) -> Reply {
+            self.0.push(match &cmd {
+                Cmd::Packets { packets, .. } => {
+                    let kinds: Vec<String> = entries(&packets.bytes())
+                        .map(|e| {
+                            let e = format!("{:?}", e.expect("reads"));
+                            e.split([' ', '(']).next().unwrap_or("").to_string()
+                        })
+                        .collect();
+                    format!("Packets {}", kinds.join(","))
+                }
+                other => other.name().to_string(),
+            });
+            Reply::None
+        }
+    }
+
+    /// The transcoder takes stage 2's commands into the packets in the stream's order: a target,
+    /// the depth surface, a clear the model answered `D3D_OK`, a copy, a query's `Issue`, the
+    /// port's words; a clear the model refused, a Direct3D 9 transform and a sync call go on as
+    /// commands after the packets before them.
+    #[test]
+    fn the_transcoder_takes_stage_two_commands_in_order() {
+        let mut t = Transcoder::new(Log::default());
+        let rect = [0u32, 0, 8, 8];
+        let m = [1u32; 16];
+        for cmd in [
+            Cmd::SetRenderTarget {
+                device: 1,
+                index: 0,
+                surface: 0x10,
+            },
+            Cmd::SetDepthStencilSurface {
+                device: 1,
+                surface: 0x20,
+            },
+            Cmd::Clear {
+                device: 1,
+                count: 1,
+                rects: Some(Data::from_words(&rect)),
+                flags: 3,
+                colour: 0,
+                z: 0,
+                stencil: 0,
+                model: 0,
+            },
+            Cmd::StretchRect {
+                device: 1,
+                source: 0x10,
+                source_rect: None,
+                destination: 0x30,
+                destination_rect: Some(Data::from_words(&rect)),
+                filter: 2,
+            },
+            Cmd::QueryIssue {
+                query: 0x50,
+                flags: 2,
+            },
+            Cmd::SetTransform {
+                device: 1,
+                state: u32::from_le_bytes(*b"NVAO"),
+                matrix: Data::from_words(&m),
+            },
+            Cmd::Clear {
+                device: 1,
+                count: 0,
+                rects: None,
+                flags: 2,
+                colour: 0,
+                z: 0,
+                stencil: 0,
+                model: 0x8876_086c,
+            },
+            Cmd::DrawPrimitive {
+                device: 1,
+                kind: 4,
+                start: 0,
+                count: 1,
+            },
+            Cmd::SetTransform {
+                device: 1,
+                state: 2,
+                matrix: Data::from_words(&m),
+            },
+            Cmd::QueryGetData {
+                query: 0x50,
+                flags: 0,
+            },
+        ] {
+            t.execute(cmd);
+        }
+        assert_eq!(
+            t.inner.0,
+            [
+                "Packets Target,DepthStencil,Clear,StretchRect,QueryIssue,Words",
+                "Clear",
+                "Packets Draw",
+                "SetTransform",
+                "QueryGetData",
+            ]
+        );
     }
 }

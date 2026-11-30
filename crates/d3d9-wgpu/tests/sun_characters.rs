@@ -28,10 +28,15 @@ const SKIN_VS: u32 = 0x1301;
 const LIT_PS: u32 = 0x1320;
 const DECL: u32 = 0x1400;
 const SKIN_DECL: u32 = 0x1401;
+/// The skinned layout with the bone weights and indices in stream 1 (the positions in stream 0).
+const SKIN2_DECL: u32 = 0x1402;
 const GROUND: u32 = 0x1500;
 /// The far view's ground: x -8,000 to 8,000, y 0 to 20,000.
 const FAR_GROUND: u32 = 0x1501;
 const BAR: u32 = 0x1510;
+/// The bar split in two streams: the positions, then the bone weights and indices ([`SKIN2_DECL`]).
+const BAR_POS: u32 = 0x1511;
+const BAR_BONES: u32 = 0x1512;
 /// A rigid box where a head would be (60 to 120 high at (0, 150)), its face pixel shader, the
 /// pixel shader with the game's actor shadow (s6), and the black texture bound there.
 const HEAD: u32 = 0x1520;
@@ -396,7 +401,16 @@ fn backend() -> Option<Gpu> {
         0u8, 0, 0, 0, 3, 0, 0, 0, 0, 0, 16, 0, 1, 0, 1, 0, 0, 0, 24, 0, 4, 0, 2, 0, 0xFF, 0, 0, 0,
         17, 0, 0, 0,
     ];
-    for (declaration, elements) in [(DECL, &decl[..]), (SKIN_DECL, &skin_decl[..])] {
+    // The same in two streams: the weights and indices in stream 1.
+    let skin2_decl = [
+        0u8, 0, 0, 0, 3, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 1, 0, 8, 0, 4, 0, 2, 0, 0xFF, 0, 0, 0,
+        17, 0, 0, 0,
+    ];
+    for (declaration, elements) in [
+        (DECL, &decl[..]),
+        (SKIN_DECL, &skin_decl[..]),
+        (SKIN2_DECL, &skin2_decl[..]),
+    ] {
         run(
             &mut b,
             Cmd::CreateDeclaration {
@@ -447,6 +461,16 @@ fn backend() -> Option<Gpu> {
     bar_part(0.0, JOINT, 0, &mut bar);
     bar_part(JOINT, TOP, 1, &mut bar);
     bytes_buffer(&mut b, BAR, &bar);
+    let (pos, bones): (Vec<u8>, Vec<u8>) = (
+        bar.chunks_exact(28)
+            .flat_map(|v| v[..16].to_vec())
+            .collect(),
+        bar.chunks_exact(28)
+            .flat_map(|v| v[16..].to_vec())
+            .collect(),
+    );
+    bytes_buffer(&mut b, BAR_POS, &pos);
+    bytes_buffer(&mut b, BAR_BONES, &bones);
     // The head: a box from 60 to 120 high at (0, 150), positions only.
     let head: Vec<f32> = box_part(JOINT, TOP)
         .iter()
@@ -567,6 +591,20 @@ fn draw(b: &mut Gpu, buffer: u32, stride: u32, triangles: u32) {
     );
 }
 
+/// Stream `stream` bound to `buffer` (0: none) with `stride`, at offset 0.
+fn stream(b: &mut Gpu, stream: u32, buffer: u32, stride: u32) {
+    run(
+        b,
+        Cmd::SetStreamSource {
+            device: DEVICE,
+            stream,
+            buffer,
+            offset: 0,
+            stride,
+        },
+    );
+}
+
 fn hook(b: &mut Gpu, states: [u32; 2]) {
     let (pos, axes) = camera();
     let sun = to_sun();
@@ -656,6 +694,8 @@ struct Shot {
     bar_blended: bool,
     /// The bar's bones scaled by this round the origin (before their moves).
     bar_scale: Option<f32>,
+    /// The bar drawn from two streams ([`SKIN2_DECL`]: its bone weights and indices in stream 1).
+    bar_split: bool,
 }
 
 /// Frames as `shots` say, with the words when `words`; each frame's pixels.
@@ -699,7 +739,14 @@ fn frames_of(b: &mut Gpu, shots: &[Shot], words: bool) -> Vec<Vec<[u8; 4]>> {
             state(b, 22, CULL.get());
             state(b, 27, u32::from(shot.bar_blended));
             constants(b, 3, 3, &[0.5, 0.5, 0.5, 0.0]);
-            draw(b, BAR, 28, 24);
+            if shot.bar_split {
+                set(b, SKIN_VS, SKIN2_DECL);
+                stream(b, 1, BAR_BONES, 12);
+                draw(b, BAR_POS, 16, 24);
+                stream(b, 1, 0, 0);
+            } else {
+                draw(b, BAR, 28, 24);
+            }
             constants(b, 3, 3, &[0.6, 0.6, 0.6, 0.0]);
             state(b, 22, 1);
             state(b, 27, 0);
@@ -1239,6 +1286,7 @@ fn a_character_not_cast_keeps_the_games_shadow_while_another_casts() {
             bar_blended: true,
             game_shadow: true,
             bar_scale: None,
+            bar_split: false,
         })
         .collect();
     let Some(off) = picture_of(false, true, &shots) else {
@@ -1287,6 +1335,42 @@ fn packets_cast_the_characters_shadows_the_commands_cast() {
         assert!(
             c != o,
             "frame {f}: no shadow (the frame is the one with the sun shadows off)"
+        );
+    }
+}
+
+/// A skinned caster whose bone weights and indices sit in a second stream (REVIEW-1276 low 1): the
+/// caster record reads them from the stream the declaration names, so the bar drawn from two
+/// streams casts exactly what the one-stream bar casts, through commands and through packets.
+#[test]
+fn a_skinned_caster_with_its_bones_in_stream_1_casts_as_from_one_stream() {
+    let moved = [0.0, 200.0, 0.0];
+    let shot = |bar_split| Shot {
+        bar: Some(([0.0; 3], moved)),
+        bar_split,
+        ..Shot::default()
+    };
+    for here in [false, true] {
+        packets::packets_here(Some(here));
+        let one = picture_of(true, true, &[shot(false); 3]);
+        let two = picture_of(true, true, &[shot(true); 3]);
+        packets::packets_here(None);
+        let (Some(one), Some(two)) = (one, two) else {
+            return;
+        };
+        let differ: usize = one
+            .iter()
+            .zip(&two)
+            .map(|(a, b)| a.iter().zip(b).filter(|(x, y)| x != y).count())
+            .sum();
+        assert_eq!(
+            differ, 0,
+            "pixels differ, two streams against one (packets {here})"
+        );
+        let off = picture_of(false, true, &[shot(false); 3]).expect("the adapter");
+        assert!(
+            dark(&one[2], &off[2], upper_shadow(200.0)),
+            "the moved half's shadow (packets {here})"
         );
     }
 }
