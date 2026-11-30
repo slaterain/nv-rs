@@ -343,7 +343,7 @@ pub fn bs_scene_graph_bs_scene_graph(
             (far as f64 / near) as f32,
         );
         let fov = x87_quiet(e.mem.f32(DEFAULT_FOV));
-        e.call(0x00c5_2020, &args![this, fov, true, Ptr::NULL, false]);
+        e.call(0x00c5_2020, &args![this, fov, true, 0u32, false]);
     }
 
     e.call(0x00c5_1f20, &args![this]);
@@ -553,7 +553,7 @@ pub fn fn_00c52520(e: &mut Engine, this: Graph) {
     e.set(camera, NiCamera::m_kPort_m_top, 1.0);
     e.set(camera, NiCamera::m_kPort_m_bottom, 0.0);
     let fov = x87_quiet(e.get(this, BSSceneGraph::fCurrentFOV));
-    e.call(0x00c5_2020, &args![this, fov, true, Ptr::NULL, false]);
+    e.call(0x00c5_2020, &args![this, fov, true, 0u32, false]);
 }
 
 /// The x87 test `FCOMP`, `TEST AH,0x41`, `JZ`: taken only when `a > b`
