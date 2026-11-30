@@ -9,8 +9,10 @@
 //!   `D3DFMT_X8R8G8B8` ([`modes`]); `EnumDisplayDevicesA` (one device per monitor, the primary
 //!   one flagged). Where winit names no primary monitor (Wayland) the first one is taken for the
 //!   table ([`described`]); the game's borderless window is then left for the compositor to place
-//!   (`d3d9real::winit_window`'s `Fullscreen::Borderless(None)`), which opens it on the desktop's
-//!   main monitor. Not known here: a
+//!   (`d3d9real::winit_window`'s `Fullscreen::Borderless(None)`), which opens it on the monitor
+//!   the compositor chooses (usually the desktop's main one). So on Wayland the mode the game is
+//!   told about (the first monitor's) can belong to another monitor than the one the window lands
+//!   on. Not known here: a
 //!   rotated output on Wayland reads unrotated (winit 0.30 reports the mode before the output's
 //!   transform and gives no transform), so a portrait monitor there reads as landscape.
 //! - **The card** (wgpu's adapter, `d3d9_wgpu::device::card_facts`): `GetAdapterIdentifier`'s

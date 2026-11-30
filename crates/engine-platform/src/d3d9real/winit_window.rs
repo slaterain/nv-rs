@@ -13,8 +13,9 @@
 //!   primary one, else the first: `crate::machine_table::display::described`), in its real
 //!   pixels (Windows: a popup window over the primary monitor). Where the window system names no
 //!   primary monitor (Wayland does not), the borderless window is left for the compositor to
-//!   place (`Fullscreen::Borderless(None)`), which opens it on the monitor the desktop treats as
-//!   the main one, not on the first one winit listed (#1222). A framed window is sized and placed
+//!   place (`Fullscreen::Borderless(None)`): the compositor's choice of output, usually the
+//!   focused one or the desktop's main monitor, not on the first one winit listed (#1222). A
+//!   framed window is sized and placed
 //!   in the system's scaled pixels, as the Win32 window thread, which is not DPI aware then, is; its
 //!   client area is the rectangle the game asks for less the frame the game added for it
 //!   (`input::inner_for_game_rect`). Of what the game's style gives its frame on Windows
@@ -463,8 +464,9 @@ fn described_monitor() -> Option<winit::monitor::MonitorHandle> {
 
 /// Whether the window system named a primary monitor when the monitors were read (X11 and macOS
 /// do; Wayland does not). Where it did not, a borderless window is not forced onto the first
-/// monitor winit listed but left for the compositor to place ([`borderless_target`]): the
-/// compositor opens it on the monitor the desktop treats as the main one (#1222).
+/// monitor winit listed but left for the compositor to place ([`borderless_target`]): with
+/// `Fullscreen::Borderless(None)` the output is the compositor's choice (usually the focused
+/// one), which on a desktop is the monitor it treats as the main one (#1222).
 static PRIMARY_NAMED: AtomicBool = AtomicBool::new(false);
 
 /// The monitor a borderless window is put on: the described one where the window system named a
@@ -1026,15 +1028,21 @@ pub fn window_moved(e: &mut Engine, handle: u32, rect: [i32; 4], flags: u32) {
     }
 }
 
-/// The game's framed window made the borderless one over `monitor` (the described one), as a
-/// borderless start makes it (`Layer::make`): no frame, winit's borderless full screen on that
-/// monitor, no size held (the compositor gives the monitor's).
+/// The game's framed window made the borderless one, as a borderless start makes it
+/// (`Layer::make`): no frame, winit's borderless full screen, no size held (the compositor gives
+/// the monitor's). The target is `borderless_target` like in `Layer::make`: the described
+/// `monitor` where the window system named a primary one, else `None` for the compositor to place
+/// the window on the desktop's main monitor (#1222) — on Wayland this second path into borderless
+/// must not force the first monitor winit listed either.
 fn fill_screen(w: &Window, monitor: winit::monitor::MonitorHandle) {
     w.set_resizable(true);
     w.set_min_inner_size(None::<LogicalSize<u32>>);
     w.set_max_inner_size(None::<LogicalSize<u32>>);
     w.set_decorations(false);
-    w.set_fullscreen(Some(Fullscreen::Borderless(Some(monitor))));
+    w.set_fullscreen(Some(Fullscreen::Borderless(borderless_target(
+        PRIMARY_NAMED.load(Ordering::Relaxed),
+        Some(monitor),
+    ))));
 }
 
 #[cfg(test)]
