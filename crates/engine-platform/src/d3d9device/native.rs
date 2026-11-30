@@ -82,6 +82,10 @@ pub(crate) struct Section {
     boundaries: [u64; 2],
     fallbacks: u64,
     chunks: u64,
+    /// Clears inside this thread's halves since the last report (depth only, colour and depth): the
+    /// new lighting's words recorded at them go after the section's packets (the clear is a
+    /// boundary first; PR 1.4). For the log.
+    clears: [u64; 2],
     /// This thread's count of calls made through the layer's functions at the device entry at the
     /// last report (the log).
     entry_seen: u64,
@@ -89,11 +93,29 @@ pub(crate) struct Section {
     /// and its kin; the log).
     direct: u64,
     /// `NV_NATIVE_DRAW_CHECK` ([`checked`]): the copy of the recording context a direct write is
-    /// made on, the calls checked, and those where the direct write and the taking function
-    /// differed (for the run).
+    /// made on, the calls checked, the declines checked (nothing changed), and those where the
+    /// direct write and the taking function differed or a decline changed something (for the run).
     check: Option<Box<Recorder>>,
     checked: u64,
+    declined: u64,
     differed: u64,
+}
+
+/// A section's fields outside its recording context that a call could change (what
+/// [`checked`] compares besides the recording context and the objects' counts): the device,
+/// the load due, the scene, and the log's counts.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct Fields {
+    device: u32,
+    reload: u8,
+    in_scene: bool,
+    halves: u64,
+    boundaries: [u64; 2],
+    fallbacks: u64,
+    chunks: u64,
+    clears: [u64; 2],
+    entry_seen: u64,
+    direct: u64,
 }
 
 impl std::fmt::Debug for Section {
@@ -117,12 +139,68 @@ impl Section {
             boundaries: [0; 2],
             fallbacks: 0,
             chunks: 0,
+            clears: [0; 2],
             entry_seen: 0,
             direct: 0,
             check: None,
             checked: 0,
+            declined: 0,
             differed: 0,
         }
+    }
+
+    /// The fields [`checked`] compares ([`Fields`]); every field of the section is named here, so
+    /// a new one must be placed among them or left out on purpose.
+    fn fields(&self) -> Fields {
+        let Section {
+            rec: _,
+            device,
+            reload,
+            in_scene,
+            halves,
+            boundaries,
+            fallbacks,
+            chunks,
+            clears,
+            entry_seen,
+            direct,
+            // The check's own: the copy and its counts.
+            check: _,
+            checked: _,
+            declined: _,
+            differed: _,
+        } = *self;
+        Fields {
+            device,
+            reload,
+            in_scene,
+            halves,
+            boundaries,
+            fallbacks,
+            chunks,
+            clears,
+            entry_seen,
+            direct,
+        }
+    }
+
+    /// The fields [`Section::fields`] read, put back.
+    fn set_fields(&mut self, f: Fields) {
+        let Fields {
+            device,
+            reload,
+            in_scene,
+            halves,
+            boundaries,
+            fallbacks,
+            chunks,
+            clears,
+            entry_seen,
+            direct,
+        } = f;
+        (self.device, self.reload, self.in_scene, self.halves) = (device, reload, in_scene, halves);
+        (self.boundaries, self.fallbacks, self.chunks) = (boundaries, fallbacks, chunks);
+        (self.entry_seen, self.direct, self.clears) = (entry_seen, direct, clears);
     }
 }
 
@@ -176,10 +254,10 @@ fn open(e: &mut Engine) -> bool {
     if n.halves % REPORT_EVERY == 0 {
         report(n);
     }
-    if n.checked > 0 && n.halves % CHECK_REPORT_EVERY == 0 {
+    if n.checked + n.declined > 0 && n.halves % CHECK_REPORT_EVERY == 0 {
         eprintln!(
-            "NV_NATIVE_DRAW_CHECK: {} halves: {} calls written straight in checked against the taking functions, {} differed",
-            n.halves, n.checked, n.differed
+            "NV_NATIVE_DRAW_CHECK: {} halves: {} calls written straight in checked against the taking functions, {} declined by the direct writes checked to change nothing, {} differed",
+            n.halves, n.checked, n.declined, n.differed
         );
     }
     state.device_objects.native_open = true;
@@ -220,7 +298,7 @@ fn report(n: &mut Section) {
     // The halves run on the thread that reports (the drawing thread is off with sections).
     let entry = engine_core::real_threads::native_entry_calls();
     eprintln!(
-        "NV_NATIVE_DRAW: {} halves: {:.0} draws a half, {:.1} KB of packets a half ({:.1} chunks), boundaries {:.2} a half on this thread and {:.2} from others, {} calls the old way, {:.0} register sets a half left out as repeats, {:.0} calls a half taken at the device entry (real threads; this thread), {:.0} of them written straight in",
+        "NV_NATIVE_DRAW: {} halves: {:.0} draws a half, {:.1} KB of packets a half ({:.1} chunks), boundaries {:.2} a half on this thread and {:.2} from others, {} calls the old way, {:.0} register sets a half left out as repeats, {:.0} calls a half taken at the device entry (real threads; this thread), {:.0} of them written straight in, clears inside the halves: {} depth only and {} colour and depth",
         n.halves,
         n.rec.draws as f64 / halves,
         n.rec.words as f64 * 4.0 / 1024.0 / halves,
@@ -231,8 +309,11 @@ fn report(n: &mut Section) {
         n.rec.repeats as f64 / halves,
         (entry - n.entry_seen + n.direct) as f64 / halves,
         n.direct as f64 / halves,
+        n.clears[0],
+        n.clears[1],
     );
     n.direct = 0;
+    n.clears = [0; 2];
     n.rec.draws = 0;
     n.rec.repeats = 0;
     n.rec.words = 0;
@@ -240,6 +321,19 @@ fn report(n: &mut Section) {
     n.entry_seen = entry;
     n.boundaries = [0; 2];
     n.fallbacks = 0;
+}
+
+/// A clear (`flags`: `D3DCLEAR_*`) on this thread inside a half: counted for the log when it clears
+/// the depth (the new lighting records its words at the depth-only clear and at the scene's colour
+/// and depth clear; inside a half they go after the section's packets, the clear being a boundary
+/// first).
+pub(super) fn clear_in_half(e: &mut Engine, flags: u32) {
+    if !engine_core::native_draw::in_section() || flags & 2 == 0 {
+        return;
+    }
+    if let Some(n) = device!(e).device_objects.native.as_deref_mut() {
+        n.clears[usize::from(flags & 1 != 0)] += 1;
+    }
 }
 
 /// A reach of the device state while a section is open ([`crate::device_mut`]): the model takes
@@ -282,6 +376,13 @@ fn hand_over(state: &mut DeviceState, count: bool) {
         n.boundaries[usize::from(!here)] += 1;
     }
     n.reload = n.reload.max(if here { 1 } else { 2 });
+}
+
+/// Tests: the device's section's clears inside a half since its last report (depth only, colour and
+/// depth; [`clear_in_half`]), if one was made.
+#[cfg(test)]
+pub(super) fn clears_for_tests(state: &DeviceState) -> Option<[u64; 2]> {
+    Some(state.device_objects.native.as_deref()?.clears)
 }
 
 /// Tests: the device's section, if one was made: what its next taken call loads, its boundaries
@@ -1024,14 +1125,26 @@ fn direct_transform(e: &mut Engine, this: u32, state: u32, matrix: u32) -> bool 
 //
 // `engine_core::native_draw::Hooks::check`: with the check on, each call the device entry would
 // write straight in goes through [`checked`] instead. The direct write is made on a copy of the
-// section's recording context (the objects' counts it changes put back after), then the taking
-// function on the section itself, on the same state; the game goes on with what the taking
-// function did. Where the direct write takes the call, the taking function must have answered
-// `D3D_OK` with no load and no fallback, and left the recording context in every part as the
-// direct write left the copy, with the same packets, and the objects' counts as the direct write
-// left them. A difference is counted ([`Section::differed`]) and written to the log (the first
-// twenty). Unlike pictures of two real-thread runs, which differ by timing anyway, this compares
-// each call with itself, so any difference is a real one.
+// section's recording context (the objects' counts and the section's other fields it changes put
+// back after), then the taking function on the section itself, on the same state; the game goes
+// on with what the taking function did. Where the direct write takes the call, the taking
+// function must have answered `D3D_OK` with no load and no fallback, and left the recording
+// context in every part as the direct write left the copy, with the same packets, the objects'
+// counts as the direct write left them, and the section's other fields ([`Fields`]) as the direct
+// write left them. Where the direct write declines, it must have changed nothing: the copy still
+// the recording context in every part with no packet written, the objects' counts and the
+// section's other fields as before (in direct mode a decline's partial work would stay, and the
+// device entry would then make the call again through the layer's function). A difference is
+// counted ([`Section::differed`]) and written to the log (the first twenty). Unlike pictures of
+// two real-thread runs, which differ by timing anyway, this compares each call with itself, so
+// any difference is a real one.
+//
+// What it compares is each direct write with the section's taking function, not with the
+// Direct3D 9 path: what both share (the recording context's stores, the constants read from game
+// memory, the checks of objects, slots and ranges) is the same on both sides, and the taking
+// functions' own decisions (refusals, fallbacks, loads after boundaries) are compared with the
+// usual path only by the unit tests (`a_section_takes_calls_at_the_device_entry_as_the_layer_does`
+// and the section tests) and the stream-side recording proofs.
 
 /// The bound count and the program's references of the texture or object at `h` (`None`: none,
 /// or no object there).
@@ -1070,10 +1183,18 @@ macro_rules! section_of {
 
 /// One call checked (see above): `objects` names the (at most two) objects whose counts the call
 /// may change, from the section's state before it; `direct` is the call's direct write, `take` its
-/// taking function. Answers whether the call was answered here (`D3D_OK`): false, with nothing
-/// done, where the direct write declines (the device entry then makes the call through the
-/// layer's function, as without the check), and where the taking function sent the call the old
-/// way (the same then: its fallback changed nothing but the next load).
+/// taking function. Answers whether the call was answered here with `D3D_OK`, the taking
+/// function's answer. False where the direct write declines: the device entry then makes the call
+/// through the layer's function, as without the check (nothing was done here, or a counted
+/// difference names what the decline changed; that was put back). False too where the taking
+/// function did not answer `D3D_OK` (a counted difference): a refusal then goes the device entry's
+/// way, which refuses again with nothing done and gives the game the refusal's answer; a fallback
+/// (the call sent the old way) goes it too, so the taking function runs a second time there and
+/// falls back again after a load (a second fallback counted). The taking function runs here at
+/// the half's lock depth without the slot's address on the call stack (the device entry's way
+/// adds both): that differs only where it ends an object (a wait inside that end could then give
+/// the half's hold up), which a direct write that took the call never does, so only after a
+/// counted difference.
 fn checked(
     e: &mut Engine,
     this: u32,
@@ -1082,20 +1203,22 @@ fn checked(
     direct: impl FnOnce(&mut Engine) -> bool,
     take: impl FnOnce(&mut Engine) -> Option<u32>,
 ) -> bool {
-    // The direct write on a copy of the recording context, the counts it changes put back.
+    // The direct write on a copy of the recording context, the counts and the section's other
+    // fields it changes put back.
     let Some(p) = loaded!(e, this) else {
         return false;
     };
     let objects = objects(&*p.n);
     let before = objects.map(|h| counts_of(p.textures, p.objects, h));
+    let fields = p.n.fields();
     let mut copy = p.n.check.take().unwrap_or_default();
     copy.copy_state_from(&p.n.rec);
     std::mem::swap(&mut p.n.rec, &mut *copy);
-    let writes = p.n.direct;
     let wrote = direct(e);
     let p = section_of!(e, this).expect("the section the direct write was made in");
     std::mem::swap(&mut p.n.rec, &mut *copy);
-    p.n.direct = writes;
+    let fields_direct = p.n.fields();
+    p.n.set_fields(fields);
     let after_direct = objects.map(|h| counts_of(p.textures, p.objects, h));
     for (h, was) in objects.into_iter().zip(before) {
         if let Some((bound, references)) = was {
@@ -1112,7 +1235,22 @@ fn checked(
         }
     }
     if !wrote {
-        p.n.check = Some(copy);
+        // A decline: nothing changed (the recording context, no packet, the counts, the fields).
+        let n = p.n;
+        let same = copy.same_as(&n.rec, n.rec.packet_words());
+        n.declined += 1;
+        if !same || after_direct != before || fields_direct != fields {
+            n.differed += 1;
+            if n.differed <= 20 {
+                eprintln!(
+                    "NV_NATIVE_DRAW_CHECK: {what} declined by the direct write after changing \
+                     something: the recording context the same {same}, counts before {before:?} \
+                     after the direct write {after_direct:?}, the section's fields before \
+                     {fields:?} after the direct write {fields_direct:?}"
+                );
+            }
+        }
+        n.check = Some(copy);
         return false;
     }
     let (from, fallbacks) = (p.n.rec.packet_words(), p.n.fallbacks);
@@ -1129,20 +1267,32 @@ fn checked(
     let n = p.n;
     let loads = (n.reload, n.fallbacks - fallbacks);
     let same = copy.same_as(&n.rec, from);
+    // The direct write counts itself in the log's `direct`; the taking function does not.
+    let fields_take = Fields {
+        direct: n.direct + 1,
+        ..n.fields()
+    };
     n.checked += 1;
-    if answer != Some(D3D_OK) || !open || loads != (0, 0) || !same || after != after_direct {
+    if answer != Some(D3D_OK)
+        || !open
+        || loads != (0, 0)
+        || !same
+        || after != after_direct
+        || fields_take != fields_direct
+    {
         n.differed += 1;
         if n.differed <= 20 {
             eprintln!(
                 "NV_NATIVE_DRAW_CHECK: {what} written straight in differs from the taking function: \
                  its answer {answer:x?}, section open {open}, load due and fallbacks {loads:?}, the \
                  recording context the same {same}, counts before {before:?} after the direct write \
-                 {after_direct:?} after the taking function {after:?}"
+                 {after_direct:?} after the taking function {after:?}, the section's fields after \
+                 the direct write {fields_direct:?} after the taking function {fields_take:?}"
             );
         }
     }
     n.check = Some(copy);
-    answer.is_some()
+    answer == Some(D3D_OK)
 }
 
 /// [`direct_render_state`] checked against [`render_state`].
@@ -1329,14 +1479,15 @@ fn check_transform(e: &mut Engine, this: u32, state: u32, matrix: u32) -> bool {
     )
 }
 
-/// Tests: the device's section's checked calls and the differences found (`NV_NATIVE_DRAW_CHECK`).
+/// Tests: the device's section's checked calls, the declines checked, and the differences found
+/// (`NV_NATIVE_DRAW_CHECK`).
 #[cfg(test)]
-pub(super) fn checks_for_tests(state: &DeviceState) -> (u64, u64) {
+pub(super) fn checks_for_tests(state: &DeviceState) -> (u64, u64, u64) {
     state
         .device_objects
         .native
         .as_deref()
-        .map_or((0, 0), |n| (n.checked, n.differed))
+        .map_or((0, 0, 0), |n| (n.checked, n.declined, n.differed))
 }
 
 /// Tests: a `SetRenderState(state, value)` checked with a direct write that writes `stored` (a
@@ -1356,6 +1507,73 @@ pub(super) fn check_a_wrong_write_for_tests(
         |_| [0; 2],
         |e| direct_render_state(e, this, stored.0, stored.1),
         |e| render_state(e, Ptr::new(this), state, value),
+    )
+}
+
+/// Tests: what a planted direct write changes before it declines
+/// ([`check_a_planted_decline_for_tests`]).
+#[cfg(test)]
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Planted {
+    /// Nothing (a decline as the direct writes make them).
+    Nothing,
+    /// A render state stored in the recording context.
+    Stored,
+    /// A draw's packet written.
+    Packet,
+    /// This texture's bound count raised.
+    Counted(u32),
+    /// A load made due (a field of the section outside the recording context).
+    Load,
+}
+
+/// Tests: a `SetRenderState(7, 1)` checked with a direct write that changes what `planted` says
+/// and then declines (the check's own test: such a decline is found and put back); answers as
+/// [`checked`].
+#[cfg(test)]
+pub(super) fn check_a_planted_decline_for_tests(
+    e: &mut Engine,
+    this: u32,
+    planted: Planted,
+) -> bool {
+    let t = match planted {
+        Planted::Counted(t) => t,
+        _ => 0,
+    };
+    checked(
+        e,
+        this,
+        format_args!("SetRenderState(7, 1) with a planted decline ({planted:?})"),
+        |_| [t, 0],
+        |e| {
+            let Some(p) = loaded!(e, this) else {
+                return false;
+            };
+            match planted {
+                Planted::Nothing => {}
+                Planted::Stored => p.n.rec.set_render_state(7, 0x5555),
+                Planted::Packet => p.n.rec.draw(4, 0, 1),
+                Planted::Counted(t) => p.textures.get_mut(&t).expect("a texture").bound += 1,
+                Planted::Load => p.n.reload = 1,
+            }
+            false
+        },
+        |e| render_state(e, Ptr::new(this), 7, 1),
+    )
+}
+
+/// Tests: a `SetTextureStageState` the taking function refuses (stage 9) checked with a direct
+/// write that takes a render state instead; answers as [`checked`] (false: the refusal goes the
+/// device entry's way).
+#[cfg(test)]
+pub(super) fn check_a_refused_call_for_tests(e: &mut Engine, this: u32) -> bool {
+    checked(
+        e,
+        this,
+        format_args!("SetTextureStageState(9, 1, 0) written as SetRenderState(7, 1)"),
+        |_| [0; 2],
+        |e| direct_render_state(e, this, 7, 1),
+        |e| stage_state(e, Ptr::new(this), 9, 1, 0),
     )
 }
 

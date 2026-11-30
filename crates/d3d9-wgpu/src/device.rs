@@ -32,7 +32,7 @@ use crate::state::{self, rs, SamplerKey};
 use crate::sun_shadow;
 use d3d9_stream::hitch;
 use d3d9_stream::{Handle, Rect};
-use packet::{DrawPacket, VertexSources};
+use packet::{DrawPacket, SunSources, VertexSources};
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::Arc;
@@ -6105,6 +6105,29 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
         let ffp_pixel = block
             .ffp_ps
             .then(|| ffp::pixel_constants(self.b().rs[RS_TEXTUREFACTOR], &self.b().tss));
+        // The sun shadows' caster record's own inputs, while it records casters this frame (the
+        // executor's test before [`Device::sun_record`]).
+        let sun = self
+            .sun
+            .as_ref()
+            .is_some_and(|s| s.recording(self.presents))
+            .then(|| {
+                let b = self.b();
+                let mut streams: [(Option<Arc<Buf>>, Handle, u32, u32); 16] = Default::default();
+                for e in &block.decl.elements {
+                    let k = usize::from(e.stream);
+                    if let (Some(s), Some(&(h, _, _))) = (b.streams.get(k), b.bound.streams.get(k))
+                    {
+                        streams[k] = (s.buffer.clone(), h, s.offset, s.stride);
+                    }
+                }
+                SunSources {
+                    texture0: b.textures[0].clone(),
+                    streams,
+                    indices: b.indices.clone(),
+                    bound_indices: b.bound.indices,
+                }
+            });
         let r = &self.b().rs;
         Some(DrawPacket {
             kind,
@@ -6129,6 +6152,7 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
             header: self.b().header,
             header_gen: self.b().header_gen,
             touch,
+            sun,
             block,
         })
     }
@@ -6788,6 +6812,7 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
                 samplers,
                 &key_states,
                 sources,
+                p.sun.as_ref(),
                 strides,
                 kind,
                 indexed.then_some(index32),
@@ -8919,6 +8944,7 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
         samplers: &[((u32, u8, bool), usize)],
         states: &[u32; 30],
         sources: &VertexSources,
+        own: Option<&SunSources>,
         strides: [u32; 8],
         kind: u32,
         index32: Option<bool>,
@@ -8926,6 +8952,11 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
         start: u32,
         count: u32,
     ) {
+        // Its own inputs, in the packet while it records casters (the executor's test).
+        debug_assert!(own.is_some(), "a caster record without its inputs");
+        let Some(own) = own else {
+            return;
+        };
         // The depth and blend states from the pipeline key, the alpha test from the pixel block's
         // inputs ([`store::HeaderInputs`]).
         const ZENABLE: usize = key_state(rs::ZENABLE);
@@ -9029,7 +9060,7 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
                     // kept meanwhile.
                     None => {
                         if !per_frame {
-                            self.sun_wait(link, indexed, start, count, base_vertex);
+                            self.sun_wait(own, link, indexed, start, count, base_vertex);
                         }
                         self.sun_reject(2, vs, ps, count);
                         return;
@@ -9107,7 +9138,7 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
                 Some(s) => s,
                 None => {
                     let s = self
-                        .sun_skin_spheres(decl, index32.is_some(), base_vertex, start, count)
+                        .sun_skin_spheres(own, decl, index32.is_some(), base_vertex, start, count)
                         .map(Arc::new);
                     let sun = self.sun.as_mut().expect("on");
                     if sun.skins.len() >= sun_shadow::body_limit() {
@@ -9163,6 +9194,7 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
                     .collect();
                 let b = self
                     .sun_bounds(
+                        own,
                         decl,
                         index32.is_some(),
                         topology == wgpu::PrimitiveTopology::TriangleStrip,
@@ -9270,9 +9302,8 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
         // cable's share of each texel) added into the coverage maps; an opaque ribbon is a solid
         // strip and casts as one.
         // A cut-out of ribbons is cables only when its texture is mostly clear (a fence is not).
-        // The one read of the Direct3D 9 side's state left in the executor (the bridge until the
-        // new lighting is fed from packets, PR 1.4): sampler 0's texture, sampled by the shader or not.
-        let alpha = self.b().textures[0].as_ref().map_or(f32::NAN, |t| {
+        // Sampler 0's texture, sampled by the shader or not (the packet's [`SunSources`]).
+        let alpha = own.texture0.as_ref().map_or(f32::NAN, |t| {
             f32::from_bits(t.alpha.load(Ordering::Relaxed))
         });
         // Ribbons that are no cables (opaque, or a texture too opaque) beside round cables: the
@@ -9509,6 +9540,7 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
     #[allow(clippy::too_many_arguments)]
     fn sun_bounds(
         &self,
+        own: &SunSources,
         decl: &Decl,
         indexed: bool,
         strip: bool,
@@ -9527,13 +9559,13 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
             _ => return None,
         };
         let k = usize::from(e.stream);
-        let stream = self.b().streams.get(k)?;
+        let (buffer, handle, offset, stride) = own.streams.get(k)?;
         let held = |h: Handle, b: &Arc<Buf>| match self.objects.get(&h) {
             Some(Obj::Buffer(x, bytes)) if Arc::ptr_eq(x, b) => Some(bytes),
             _ => None,
         };
-        let vertices = held(self.b().bound.streams[k].0, stream.buffer.as_ref()?)?;
-        let (offset, stride) = (stream.offset as usize, stream.stride as usize);
+        let vertices = held(*handle, buffer.as_ref()?)?;
+        let (offset, stride) = (*offset as usize, *stride as usize);
         let position = |v: i64| -> Option<[f32; 3]> {
             let at = offset + usize::try_from(v).ok()? * stride + usize::from(e.offset);
             let b = vertices.get(at..at + 3 * width)?;
@@ -9551,8 +9583,8 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
         }
         // Each corner's place and its number in the draw (the index as read, or the vertex).
         let points: Option<Vec<([f32; 3], u32)>> = if indexed {
-            let ib = self.b().indices.as_ref()?;
-            let indices = held(self.b().bound.indices, ib)?;
+            let ib = own.indices.as_ref()?;
+            let indices = held(own.bound_indices, ib)?;
             let size = if ib.index32 { 4 } else { 2 };
             (start..start + count)
                 .map(|i| {
@@ -9650,6 +9682,7 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
     /// layout every byte of a vertex counts. None when they cannot be read.
     fn sun_skin_spheres(
         &self,
+        own: &SunSources,
         decl: &Decl,
         indexed: bool,
         base_vertex: i32,
@@ -9670,9 +9703,9 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
                 .iter()
                 .find(|e| e.usage == usage && e.index == 0)?;
             let k = usize::from(e.stream);
-            let stream = self.b().streams.get(k)?;
-            let bytes = held(self.b().bound.streams[k].0, stream.buffer.as_ref()?)?;
-            Some((e, bytes, stream.offset as usize, stream.stride as usize))
+            let (buffer, handle, offset, stride) = own.streams.get(k)?;
+            let bytes = held(*handle, buffer.as_ref()?)?;
+            Some((e, bytes, *offset as usize, *stride as usize))
         };
         // Its bytes for vertex `v` (`size` of them, at most 16), copied into a fixed array.
         let read = |(e, bytes, offset, stride): &(Element, &Vec<u8>, usize, usize),
@@ -9736,8 +9769,8 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
         };
         // The vertices the draw uses, each once (one list, sorted; no allocation a vertex).
         let mut numbers: Vec<i64> = if indexed {
-            let ib = self.b().indices.as_ref()?;
-            let bytes = held(self.b().bound.indices, ib)?;
+            let ib = own.indices.as_ref()?;
+            let bytes = held(own.bound_indices, ib)?;
             let size = if ib.index32 { 4 } else { 2 };
             let mut n = Vec::with_capacity(count as usize);
             for i in start..start + count {
@@ -9817,6 +9850,7 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
     /// the stream sources and indices hold it, waiting ([`Device::sun_waiting`]).
     fn sun_wait(
         &mut self,
+        own: &SunSources,
         link: &VertexLink,
         indexed: bool,
         start: u32,
@@ -9828,12 +9862,12 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
             if a.is_empty() {
                 continue;
             }
-            let Some(b) = self.b().streams[k].buffer.as_ref() else {
+            let (Some(b), _, offset, _) = &own.streams[k] else {
                 return;
             };
-            streams[k] = (b.id, u64::from(self.b().streams[k].offset));
+            streams[k] = (b.id, u64::from(*offset));
         }
-        let index = match (indexed, self.b().indices.as_ref()) {
+        let index = match (indexed, own.indices.as_ref()) {
             (true, Some(b)) => b.id,
             (true, None) => return,
             (false, _) => 0,

@@ -2540,6 +2540,7 @@ fn clear(
     stencil: u32,
 ) -> u32 {
     let model = clear_answer(e, this, count, rects, flags);
+    native::clear_in_half(e, flags);
     super::d3d9real::clear(
         e,
         this.addr(),
@@ -11700,6 +11701,67 @@ pub(crate) mod tests {
         assert_eq!(seen[1], format!("Destroy {t1:#x}"));
     }
 
+    /// The new lighting's camera and sun at a clear inside a half (PR 1.4, the new lighting fed from
+    /// packets): the clear reaches the device state, a boundary first, so the section's packets go
+    /// into the stream ahead of the words it records (the scene's colour and depth clear: the
+    /// world, the camera and the sun shadows' frame; the depth-only clear: the camera and the sun
+    /// shadows' frame), then the clear; the render side takes the words after the draws before
+    /// them, as when the world draw came as commands, and the section goes on after it. Clears of
+    /// the depth inside a half are counted for the log (a colour clear is not, nor one outside a
+    /// half).
+    #[test]
+    fn a_clear_in_a_section_sends_the_new_lightings_words_after_its_packets() {
+        let mut w = native_world();
+        let call =
+            |w: &mut BulkWorld, slot: u32, args: &[u32]| w.e.vcall(w.dev, 4 * slot, args).u32();
+        native_drain(&w.log);
+        let s = Section::open(&mut w.e);
+        for (flags, words, z) in [(3, 3, 2), (2, 2, 1)] {
+            assert_eq!(call(&mut w, 57, &[7, z]), D3D_OK);
+            assert_eq!(call(&mut w, 81, &[4, 0, 1]), D3D_OK);
+            assert!(native_drain(&w.log).is_empty(), "taken calls send nothing");
+            super::super::d3d9real::sunny_clear_for_tests(&mut w.e, w.dev, flags);
+            let seen = native_seen(&w.log);
+            assert_eq!(seen.len(), 2 + words, "{seen:?}");
+            assert!(
+                seen[0].contains(&format!("rs 7={z}")) && seen[0].ends_with("draw"),
+                "the packets first: {seen:?}"
+            );
+            assert!(
+                seen[1..=words].iter().all(|c| c == "SetTransform"),
+                "then the words: {seen:?}"
+            );
+            assert_eq!(seen[words + 1], "Clear", "then the clear: {seen:?}");
+            assert!(in_section(), "the half goes on");
+        }
+        // The section goes on: the next draw is a packet of its own.
+        assert_eq!(call(&mut w, 81, &[4, 0, 1]), D3D_OK);
+        let clears = |w: &mut BulkWorld| {
+            super::native::clears_for_tests(device_ref!(w.e)).expect("a section made")
+        };
+        assert_eq!(
+            clears(&mut w),
+            [0, 0],
+            "the words' clears above are not the model's"
+        );
+        for flags in [3, 2, 6, 1] {
+            call(&mut w, 43, &[0, 0, flags, 0, 0, 0]);
+        }
+        assert_eq!(
+            clears(&mut w),
+            [2, 1],
+            "depth only (2, 6), colour and depth (3)"
+        );
+        s.end(&mut w.e);
+        let seen = native_seen(&w.log);
+        assert!(
+            seen.iter().filter(|c| *c == "Clear").count() == 4,
+            "{seen:?}"
+        );
+        call(&mut w, 43, &[0, 0, 2, 0, 0, 0]);
+        assert_eq!(clears(&mut w), [2, 1], "outside a half: not counted");
+    }
+
     /// A state a section sets back to what the render side's native block holds, after the calls
     /// between sections set another (the Direct3D 9 side's block and the model alone), is sent
     /// all the same: the render side's hand-over gives the Direct3D 9 side's block the section's
@@ -11789,8 +11851,10 @@ pub(crate) mod tests {
         taken: u64,
         /// Of those, the ones written straight into the section.
         direct: u64,
-        /// With the check on: the ones checked against the taking function, and those that differed.
+        /// With the check on: the ones checked against the taking function, the declines of the
+        /// direct writes checked to change nothing, and those that differed.
         checked: u64,
+        declined: u64,
         differed: u64,
     }
 
@@ -12021,7 +12085,7 @@ pub(crate) mod tests {
             stack,
             "the call stack as before the half"
         );
-        let (direct_writes, (checked, differed)) = {
+        let (direct_writes, (checked, declined, differed)) = {
             let _device = rt::device_guard(&w.e);
             let state = device_ref!(w.e);
             (
@@ -12050,6 +12114,7 @@ pub(crate) mod tests {
             taken,
             direct: direct_writes,
             checked,
+            declined,
             differed,
         }
     }
@@ -12111,6 +12176,13 @@ pub(crate) mod tests {
                 (checked.checked, checked.differed, checked.taken),
                 (direct.direct, 0, direct.taken),
                 "every direct write checked, none different (seed {seed:#x})"
+            );
+            // The declines checked to change nothing: at least the six objects let go of for
+            // good at the end and the six loads after their releases.
+            assert!(
+                checked.declined >= 12,
+                "declines checked: {} (seed {seed:#x})",
+                checked.declined
             );
             assert!(usual.answers.contains(&D3DERR_INVALIDCALL));
             assert!(usual.commands.len() > 10, "{}", usual.commands.len());
@@ -12410,7 +12482,8 @@ pub(crate) mod tests {
     /// layer's function, then straight in again); the device's vtable moved to a copy (its words
     /// the layer's: straight in) and one word of the copy replaced (that slot the usual way, the
     /// others straight in); and a registration over a slot by another thread while this one keeps
-    /// its hold (seen at the next call: the mod's function answers there).
+    /// its hold (seen at the next call: the mod's function answers there). After each section's
+    /// end, one call before the half's end (the usual way: the section's end looked again).
     fn entry_looks_again(on: bool) -> (Vec<u32>, Vec<Vec<u8>>, Vec<u32>) {
         use engine_core::real_threads as rt;
         use Way::{Direct, Entry, Usual};
@@ -12448,6 +12521,14 @@ pub(crate) mod tests {
         };
         let end = |e: &mut Engine, s: Section| {
             s.end(e);
+            // Between the section's end and the half's (nothing runs there in the game): the
+            // section's end looked again, so the usual way (the answer is the mod's after the
+            // registration over the slot).
+            assert_eq!(
+                entry_way(e, state(0x77)).1,
+                Usual,
+                "after the section's end"
+            );
             rt::direct_end();
             assert!(
                 !rt::device_lock_held(e),
@@ -12698,15 +12779,21 @@ pub(crate) mod tests {
         let checks = |w: &BulkWorld| super::native::checks_for_tests(device_ref!(w.e));
         let wrong = super::native::check_a_wrong_write_for_tests;
         assert!(wrong(&mut w.e, dev, (7, 2), (7, 2)), "answered");
-        assert_eq!(checks(&w), (1, 0), "the same store");
+        assert_eq!(checks(&w), (1, 0, 0), "the same store");
         assert!(wrong(&mut w.e, dev, (7, 3), (7, 4)), "answered");
-        assert_eq!(checks(&w), (2, 1), "another value stored");
+        assert_eq!(checks(&w), (2, 0, 1), "another value stored");
         assert!(wrong(&mut w.e, dev, (8, 1), (7, 1)), "answered");
-        assert_eq!(checks(&w), (3, 2), "another state stored");
+        assert_eq!(checks(&w), (3, 0, 2), "another state stored");
+        // A refusal goes the device entry's way, which gives the game the refusal's answer.
+        assert!(
+            !super::native::check_a_refused_call_for_tests(&mut w.e, dev),
+            "refused: not answered here"
+        );
+        assert_eq!(checks(&w), (4, 0, 3), "a call the taking function refuses");
         assert!(!wrong(&mut w.e, dev, (300, 1), (7, 1)), "sent the old way");
         assert_eq!(
             checks(&w),
-            (4, 3),
+            (5, 0, 4),
             "a call the taking function sends the old way"
         );
         s.end(&mut w.e);
@@ -12718,6 +12805,64 @@ pub(crate) mod tests {
             (Some(3), Some(1)),
             "what the taking functions stored"
         );
+    }
+
+    /// The check of the direct writes (`NV_NATIVE_DRAW_CHECK`) finds a direct write that changes
+    /// something and then declines: a state stored, a packet written, an object's bound count
+    /// raised, a load made due (a field of the section outside its recording context). Each is a
+    /// counted difference and is put back, so the call goes on as without the write (the section
+    /// still loaded, holding what it held, the count as before); a decline that changes nothing is
+    /// counted as a decline only.
+    #[test]
+    fn the_check_finds_a_direct_write_that_declines_after_changing_something() {
+        use super::native::Planted;
+        let mut w = native_world();
+        let dev = w.dev;
+        let t = w.textures[0];
+        let s = Section::open(&mut w.e);
+        // The first taken call loads the section.
+        assert_eq!(w.e.vcall(dev, 4 * 57, &[7, 1]).u32(), D3D_OK);
+        let checks = |w: &BulkWorld| super::native::checks_for_tests(device_ref!(w.e));
+        let bound = |w: &BulkWorld| {
+            device_ref!(w.e)
+                .device_objects
+                .textures
+                .get(&t)
+                .map(|t| t.bound)
+        };
+        let planted = super::native::check_a_planted_decline_for_tests;
+        let was = bound(&w);
+        assert!(was.is_some(), "a texture of this layer");
+        assert!(!planted(&mut w.e, dev, Planted::Nothing), "declined");
+        assert_eq!(checks(&w), (0, 1, 0), "a decline that changes nothing");
+        for (i, p) in [
+            Planted::Stored,
+            Planted::Packet,
+            Planted::Counted(t),
+            Planted::Load,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            assert!(!planted(&mut w.e, dev, p), "declined ({p:?})");
+            let i = i as u64;
+            assert_eq!(checks(&w), (0, 2 + i, 1 + i), "found: {p:?}");
+            assert_eq!(bound(&w), was, "the count put back ({p:?})");
+        }
+        // Put back: the section still loaded (the same store written straight in and checked
+        // alike) and holding what it held.
+        assert!(super::native::check_a_wrong_write_for_tests(
+            &mut w.e,
+            dev,
+            (7, 2),
+            (7, 2)
+        ));
+        assert_eq!(checks(&w), (1, 5, 4), "loaded, nothing left over");
+        s.end(&mut w.e);
+        let rs = &device_ref!(w.e).device_objects.devices[&dev]
+            .render_states
+            .0;
+        assert_eq!(rs[7], Some(2), "what the taking function stored");
     }
 
     /// The cost of a native section's calls with real threads and the half holding the device lock

@@ -21,12 +21,12 @@
 //! own decisions are its own: the bind groups are made again when the stage table differs from the
 //! one they were made from ([`Device::stage_group`]), the register blocks when a register set or a
 //! packet's header inputs marked them; no mark depends on a Direct3D 9 setter having run. It reads
-//! no state block, with one exception, the bridge left until the new lighting is fed from packets
-//! (stage 1, PR 1.4): the sun shadows' caster record ([`Device::sun_record`], the new lighting's
-//! inference from a draw) reads, in the state block the packet was built from, sampler 0's texture
-//! (sampled or not: a cut-out's alpha), and its helpers `sun_bounds`, `sun_skin_spheres` and
-//! `sun_wait` read that block's bound vertex and index buffers with their handles and strides (the
-//! streams the declaration names, read or not); its samplers come from the packet. What a state
+//! no state block. The sun shadows' caster record ([`Device::sun_record`], the new lighting's
+//! inference from a draw) takes its own inputs from the packet too ([`SunSources`], stage 1, PR
+//! 1.4, carried while the sun shadows record casters): sampler 0's texture (sampled or not: a
+//! cut-out's alpha), and the vertex buffers of the streams the declaration names (read or not)
+//! with the handles, offsets and strides they were bound with, and the index buffer; its samplers
+//! are the packet's. What a state
 //! block's builder reads to build a packet (render, sampler and texture stage states, the clip
 //! planes as set, the bound handles) is the block's ([`Device::b`]).
 //!
@@ -80,6 +80,24 @@ pub(super) struct DrawPacket {
     pub(super) header: super::store::HeaderInputs,
     pub(super) header_gen: u64,
     pub(super) touch: [bool; 2],
+    /// The sun shadows' caster record's own inputs while it records casters this frame (None
+    /// otherwise).
+    pub(super) sun: Option<SunSources>,
+}
+
+/// What the sun shadows' caster record reads besides the draw's own inputs
+/// ([`Device::sun_record`] and its helpers `sun_bounds`, `sun_skin_spheres` and `sun_wait`), from
+/// the state block the packet is built from.
+pub(super) struct SunSources {
+    /// Sampler 0's texture, sampled by the shaders or not (a cut-out's alpha).
+    pub(super) texture0: Option<Arc<Tex>>,
+    /// For each stream the declaration names (read by the shaders or not: the positions, bone
+    /// indices and weights), its buffer and the handle, offset and stride it was bound with;
+    /// nothing for the others.
+    pub(super) streams: [(Option<Arc<Buf>>, Handle, u32, u32); 16],
+    /// The index buffer and its handle.
+    pub(super) indices: Option<Arc<Buf>>,
+    pub(super) bound_indices: Handle,
 }
 
 /// The vertex and index buffers a draw reads.

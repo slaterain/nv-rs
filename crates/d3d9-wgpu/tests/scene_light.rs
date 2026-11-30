@@ -10,6 +10,9 @@ use d3d9_stream::{Backend, Cmd, Data};
 use d3d9_wgpu::scene_light::{self, Params};
 use d3d9_wgpu::{Output, WgpuBackend};
 
+mod packets;
+use packets::{Gpu, Inner as _};
+
 const END: u32 = 0x0000_FFFF;
 const DEVICE: u32 = 0x1000;
 const BACK: u32 = 0x1100;
@@ -65,18 +68,18 @@ fn params() -> Params {
     }
 }
 
-fn run(b: &mut WgpuBackend, cmd: Cmd<Data<'_>>) {
+fn run(b: &mut Gpu, cmd: Cmd<Data<'_>>) {
     b.execute(cmd);
 }
 
 /// A backend with the scene's target and depth (`samples` per pixel), a pass-through vertex
 /// shader (positions in clip space) and a pixel shader writing `c0`; none without an adapter.
-fn backend(samples: u32) -> Option<WgpuBackend> {
+fn backend(samples: u32) -> Option<Gpu> {
     backend_sized(SIZE, SIZE, samples, A8R8G8B8)
 }
 
 /// [`backend`] with a `width` by `height` target of `format` (and the back buffer of that size).
-fn backend_sized(width: u32, height: u32, samples: u32, format: u32) -> Option<WgpuBackend> {
+fn backend_sized(width: u32, height: u32, samples: u32, format: u32) -> Option<Gpu> {
     let mut b = WgpuBackend::new(Output::Offscreen);
     let present = words(&[width, height, A8R8G8B8, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0]);
     let back = words(&[BACK]);
@@ -93,6 +96,7 @@ fn backend_sized(width: u32, height: u32, samples: u32, format: u32) -> Option<W
         eprintln!("no GPU adapter: the new lighting's tests are skipped");
         return None;
     }
+    let mut b = packets::wrap(b, DEVICE);
     for (surface, is_depth, format) in [(RT, false, format), (DS, true, D24S8)] {
         run(
             &mut b,
@@ -180,7 +184,7 @@ fn backend_sized(width: u32, height: u32, samples: u32, format: u32) -> Option<W
     Some(b)
 }
 
-fn colour(b: &mut WgpuBackend, c: [f32; 4]) {
+fn colour(b: &mut Gpu, c: [f32; 4]) {
     let regs = floats(&c);
     run(
         b,
@@ -194,7 +198,7 @@ fn colour(b: &mut WgpuBackend, c: [f32; 4]) {
     );
 }
 
-fn clear(b: &mut WgpuBackend, flags: u32) {
+fn clear(b: &mut Gpu, flags: u32) {
     run(
         b,
         Cmd::Clear {
@@ -211,7 +215,7 @@ fn clear(b: &mut WgpuBackend, flags: u32) {
 }
 
 /// Triangles (clip-space x, y and depth per corner).
-fn triangles(b: &mut WgpuBackend, corners: &[[f32; 3]]) {
+fn triangles(b: &mut Gpu, corners: &[[f32; 3]]) {
     let v: Vec<f32> = corners
         .iter()
         .flat_map(|c| [c[0], c[1], c[2], 1.0])
@@ -243,7 +247,7 @@ enum Points {
 }
 
 /// The new lighting's parameters at `strength`, into the stream.
-fn light_here(b: &mut WgpuBackend, strength: f32) {
+fn light_here(b: &mut Gpu, strength: f32) {
     let m = Params {
         strength,
         ..params()
@@ -263,7 +267,7 @@ fn light_here(b: &mut WgpuBackend, strength: f32) {
 type Pixels = Vec<[u8; 4]>;
 
 /// The target's pixels (B, G, R, A).
-fn pixels(b: &mut WgpuBackend, surface: u32) -> Vec<[u8; 4]> {
+fn pixels(b: &mut Gpu, surface: u32) -> Vec<[u8; 4]> {
     let d = b.device().expect("the device");
     let (_, _, px) = d.read_surface_pixels(surface).expect("the target's pixels");
     px.chunks_exact(4)
@@ -273,7 +277,7 @@ fn pixels(b: &mut WgpuBackend, surface: u32) -> Vec<[u8; 4]> {
 
 /// The world of [`frame`]: a valley of two walls meeting along the middle column (near at the
 /// sides, far in the middle) below a strip of sky.
-fn world(b: &mut WgpuBackend) {
+fn world(b: &mut Gpu) {
     clear(b, 7);
     colour(b, [0.5, 0.5, 0.5, 1.0]);
     let (side, middle) = (depth(120.0), depth(250.0));
@@ -300,7 +304,7 @@ fn world(b: &mut WgpuBackend) {
 /// The frame: the [`world`], the depth-only clear (after the new lighting's parameters when
 /// `light`), a small near valley drawn after it (the arms: a crease the step would darken if it ran
 /// after them), and the target's pixels.
-fn frame(b: &mut WgpuBackend, light: bool) -> Vec<[u8; 4]> {
+fn frame(b: &mut Gpu, light: bool) -> Vec<[u8; 4]> {
     let points = if light { Points::Clear } else { Points::None };
     frame_with(b, points, true, scene_light::STRENGTH)
 }
@@ -309,12 +313,7 @@ fn frame(b: &mut WgpuBackend, light: bool) -> Vec<[u8; 4]> {
 /// (`depth_clear`), the depth-only clear; then the small near valley (the arms in first person,
 /// in third person something drawn after the world such as the HUD's: either way a crease the step
 /// would darken if it ran after it); and the target's pixels.
-fn frame_with(
-    b: &mut WgpuBackend,
-    points: Points,
-    depth_clear: bool,
-    strength: f32,
-) -> Vec<[u8; 4]> {
+fn frame_with(b: &mut Gpu, points: Points, depth_clear: bool, strength: f32) -> Vec<[u8; 4]> {
     world(b);
     if matches!(points, Points::World | Points::Both) {
         light_here(b, strength);
@@ -330,7 +329,7 @@ fn frame_with(
 }
 
 /// The small near valley drawn after the world (clip x -0.1..0.1, y -0.9..-0.6).
-fn after_world(b: &mut WgpuBackend) {
+fn after_world(b: &mut Gpu) {
     colour(b, [0.25, 0.75, 0.5, 1.0]);
     let (near, deep) = (depth(12.0), depth(25.0));
     let (lo, hi) = (-0.9, -0.6);
@@ -544,7 +543,7 @@ fn a_smaller_target_is_not_shaded() {
                 },
             );
         }
-        let bind = |b: &mut WgpuBackend, rt: u32, ds: u32| {
+        let bind = |b: &mut Gpu, rt: u32, ds: u32| {
             run(
                 b,
                 Cmd::SetRenderTarget {
@@ -817,5 +816,30 @@ fn cost_at_2560x1440() {
         off * 1e3,
         on * 1e3,
         (on - off) * 1e3
+    );
+}
+
+/// The new lighting fed from packets (`measure\dx9-removal` DESIGN F, PR 1.4): the frame sent as a
+/// native section's packets (`Cmd::Packets`; its parameters' words and the depth-only clear after
+/// the packets before them, as the game side's boundary sends them) is, bit for bit, the frame the
+/// commands give, and the crease is shaded (not the frame with the new lighting off).
+#[test]
+fn packets_are_lit_as_the_commands_are() {
+    let Some((commands, packets)) = packets::both_ways(|| picture(1, true, true)) else {
+        return;
+    };
+    let off = picture(1, false, true).expect("the adapter");
+    let differ = commands
+        .iter()
+        .zip(&packets)
+        .filter(|(a, b)| a != b)
+        .count();
+    assert_eq!(
+        differ, 0,
+        "{differ} pixels differ, commands against packets"
+    );
+    assert!(
+        commands != off,
+        "nothing shaded: the frame is the one with the new lighting off"
     );
 }

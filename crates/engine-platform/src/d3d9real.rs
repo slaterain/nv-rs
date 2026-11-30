@@ -1654,6 +1654,34 @@ fn clear_lit(
     );
 }
 
+/// Tests: the sun shadows' switch is the run's: the tests that turn it on hold this.
+#[cfg(test)]
+static SUN_SWITCH: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// Tests: [`clear_lit`] on the device `this` with the sun shadows on and a sunny exterior camera, as
+/// a run with the new lighting records the scene's colour and depth clear (`flags` 3: the world, the
+/// camera and the frame's words, then the clear) and the depth-only clear (2: the camera and the sun
+/// shadows' frame, then the clear).
+#[cfg(test)]
+pub(crate) fn sunny_clear_for_tests(e: &mut Engine, this: u32, flags: u32) {
+    fn sunny(_: &Engine) -> Option<SceneView> {
+        Some(SceneView {
+            frustum: [-0.7, 0.7, 0.4, -0.4, 5.0, 5000.0],
+            ortho: false,
+            rotate: [0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0],
+            position: [100.0, 200.0, 300.0],
+            to_sun: Some([0.2, -0.1, 0.9]),
+            sun_colour: [1.0, 0.9, 0.8],
+            interior: false,
+            world: 0x0013_b308,
+        })
+    }
+    let _switch = SUN_SWITCH.lock().unwrap_or_else(|p| p.into_inner());
+    d3d9_wgpu::sun_shadow::enable(true);
+    clear_lit(e, this, 0, 0, flags, 0, 0, 0, 0, Some(sunny));
+    d3d9_wgpu::sun_shadow::enable(false);
+}
+
 /// The rectangle at `at` (left, top, right, bottom), none for a null pointer.
 fn rect_words(e: &Engine, at: u32) -> Option<[u32; 4]> {
     (at != 0).then(|| words(e, at))
@@ -4363,9 +4391,6 @@ mod tests {
         );
         assert_eq!(got[0].1, d3d9_wgpu::sun_shadow::world_words(0x0013_b308));
     }
-
-    /// The sun shadows' switch is the run's: the tests that turn it on hold this.
-    static SUN_SWITCH: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     /// The player's switch of the new lighting reaches the device right after the game's
     /// `Present`, as one `SetTransform` of the switch's state carrying the parts, once; nothing when
