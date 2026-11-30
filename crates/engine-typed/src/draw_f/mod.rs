@@ -30,6 +30,6 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0040_ebd0, helpers::float_min(f32, f32) -> f32),
         entry!(0x0043_b300, helpers::is_kind_of(u32, Ptr<()>) -> bool),
         entry!(0x0043_a010, helpers::allocate_node(Ptr<()>) -> Ptr<()>),
-        entry!(0x00b4_f580, helpers::dynamic_cast(Ptr<()>, u32) -> u32),
+        entry!(0x00b4_f580, helpers::cast_to_record(Ptr<()>, u32) -> u32),
     ]
 }

@@ -759,11 +759,11 @@ fn lights_update_light() {
 }
 
 #[test]
-fn draw_f_dynamic_cast() {
+fn draw_f_cast_to_record() {
     // The object's record: the one asked, a record whose base is it, an unrelated one, none.
     Diff::new(entry!(
         0x00b4_f580,
-        draw_f::helpers::dynamic_cast(Ptr<_>, u32) -> u32
+        draw_f::helpers::cast_to_record(Ptr<_>, u32) -> u32
     ))
     .family(&draw_f::DRAW_F)
     .family(&leaf::LEAVES)

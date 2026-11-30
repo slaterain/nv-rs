@@ -72,7 +72,7 @@ pub fn allocate_node(e: &mut Engine, _this: Ptr) -> Ptr {
 /// `NiShader::DynamicCast` (`thiscall(object, record)`): `object` when `record` is its RTTI (the
 /// virtual slot +8) or one of that record's bases (each record's +4), else 0. The light walk asks it
 /// of every geometry it reaches (`AddTriGeom`).
-pub fn dynamic_cast(e: &mut Engine, this: Ptr, record: u32) -> u32 {
+pub fn cast_to_record(e: &mut Engine, this: Ptr, record: u32) -> u32 {
     let mut current = e.vcall(this.addr(), 8, &args![]).u32();
     while current != 0 {
         if current == record {

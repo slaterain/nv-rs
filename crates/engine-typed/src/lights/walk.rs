@@ -191,7 +191,7 @@ pub fn add_tri_geom(e: &mut Engine, this: Ptr<ShadowSceneLight>, geometry: u32) 
         || typed_call!(
             draw_f::FAMILY,
             0x00b4_f580,
-            draw_f::helpers::dynamic_cast(e, Ptr::new(object), GEOMETRY_TEST_RECORD)
+            draw_f::helpers::cast_to_record(e, Ptr::new(object), GEOMETRY_TEST_RECORD)
         ) == 0
     {
         return;
