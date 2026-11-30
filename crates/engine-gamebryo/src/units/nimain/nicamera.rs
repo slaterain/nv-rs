@@ -423,8 +423,10 @@ pub fn fn_00a6fa30(
 /// the near plane: that is the frustum's near plane raised to
 /// `far / m_fMaxFarNearRatio` when that is larger, then raised to
 /// `m_fMinNearPlaneDist` when that is larger.
+///
+/// Every float is moved through the x87 stack (`FLD`/`FSTP`), so a signalling NaN arrives quiet.
 pub fn ni_camera_set_view_frustum(e: &mut Engine, this: Ptr<NiCamera>, frustum: Ptr) {
-    let near = e.mem.f32(frustum.addr() + 0x10);
+    let near = x87_quiet(e.mem.f32(frustum.addr() + 0x10));
     e.set(this, NiCamera::m_kViewFrustum_m_fNear, near);
     let far = e.mem.f32(frustum.addr() + 0x14);
     let ratio = e.get(this, NiCamera::m_fMaxFarNearRatio);
@@ -435,17 +437,17 @@ pub fn ni_camera_set_view_frustum(e: &mut Engine, this: Ptr<NiCamera>, frustum: 
     let current = e.get(this, NiCamera::m_kViewFrustum_m_fNear);
     let minimum = e.get(this, NiCamera::m_fMinNearPlaneDist);
     if minimum > current {
-        e.set(this, NiCamera::m_kViewFrustum_m_fNear, minimum);
+        e.set(this, NiCamera::m_kViewFrustum_m_fNear, x87_quiet(minimum));
     }
-    let left = e.mem.f32(frustum.addr());
+    let left = x87_quiet(e.mem.f32(frustum.addr()));
     e.set(this, NiCamera::m_kViewFrustum_m_fLeft, left);
-    let right = e.mem.f32(frustum.addr() + 4);
+    let right = x87_quiet(e.mem.f32(frustum.addr() + 4));
     e.set(this, NiCamera::m_kViewFrustum_m_fRight, right);
-    let top = e.mem.f32(frustum.addr() + 8);
+    let top = x87_quiet(e.mem.f32(frustum.addr() + 8));
     e.set(this, NiCamera::m_kViewFrustum_m_fTop, top);
-    let bottom = e.mem.f32(frustum.addr() + 0xc);
+    let bottom = x87_quiet(e.mem.f32(frustum.addr() + 0xc));
     e.set(this, NiCamera::m_kViewFrustum_m_fBottom, bottom);
-    e.set(this, NiCamera::m_kViewFrustum_m_fFar, far);
+    e.set(this, NiCamera::m_kViewFrustum_m_fFar, x87_quiet(far));
     let ortho = e.mem.u8(frustum.addr() + 0x18);
     e.mem.set_u8(this.addr() + 0xf4, ortho);
 }
@@ -1930,6 +1932,35 @@ mod tests {
         let source = frustum_source(&mut e, [-1.0, 1.0, 1.0, -1.0, 30.0, 100.0], 0);
         e.call(0x00a6_faf0, &args![cam, source]);
         assert_eq!(e.get(cam, NiCamera::m_kViewFrustum_m_fNear), 30.0);
+    }
+
+    #[test]
+    fn signalling_nans_arrive_quiet() {
+        // The exe moves each float through the x87 stack: a signalling NaN comes out quiet.
+        // A NaN far plane and least near plane leave the near plane as it is (unordered compares).
+        let mut e = engine();
+        let cam = camera(&mut e);
+        e.set(cam, NiCamera::m_fMaxFarNearRatio, 4.0);
+        e.mem.set_u32(cam.addr() + 0xf8, 0x7fa0_0003);
+        let source = frustum_source(&mut e, [-1.0, 1.0, 1.0, -1.0, 0.5, 100.0], 0);
+        for offset in [0, 4, 8, 0xc, 0x14] {
+            e.mem.set_u32(source.addr() + offset, 0x7fa0_0000 + offset);
+        }
+        e.call(0x00a6_faf0, &args![cam, source]);
+        let words: Vec<u32> = (0..6)
+            .map(|k| e.mem.u32(cam.addr() + 0xdc + 4 * k))
+            .collect();
+        assert_eq!(
+            words,
+            vec![
+                0x7fe0_0000,
+                0x7fe0_0004,
+                0x7fe0_0008,
+                0x7fe0_000c,
+                0x3f00_0000,
+                0x7fe0_0014
+            ]
+        );
     }
 
     // ---- fn_00a6fb90

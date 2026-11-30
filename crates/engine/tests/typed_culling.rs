@@ -3472,6 +3472,11 @@ fn scene_graph_constants(e: &mut Engine) {
     e.mem.set_u64(0x0101_de30, 0.75f64.to_bits());
     e.mem.set_u64(0x0102_0758, 10.0f64.to_bits());
     e.mem.set_u32(0x010c_26d8, 353_840f32.to_bits());
+    // The C runtime's tangent (a double in two words): the host's, the same on both sides.
+    e.register(0x00ec_a590, |_, a| Ret {
+        st0: f64::from_bits(u64::from(a[0]) | u64::from(a[1]) << 32).tan(),
+        ..Ret::default()
+    });
     e.register(SG_FAR, |e, a| {
         log(e, 0x2800, a[0]);
         Ret {
@@ -3612,11 +3617,20 @@ fn camera_fov_inputs() -> Vec<Input> {
     v
 }
 
+/// A field of view as play has one: its magnitude in 4 to 256 degrees (sign and mantissa kept), an
+/// infinity 75 degrees, a NaN quiet.
+fn degrees(bits: u32) -> u32 {
+    if bits & 0x7fff_ffff == 0x7f80_0000 {
+        return 0x4296_0000;
+    }
+    fold(bits, 129, 6)
+}
+
 /// The scene graph and camera from [`camera_fov_inputs`]: answers the call's words.
 fn camera_fov_world(e: &mut Engine, case: &Case) -> Vec<u32> {
     scene_graph_constants(e);
     let f = |i: usize| bits(case, 11 + i);
-    let fov = f(0);
+    let fov = degrees(f(0));
     let current = if case.word(2) != 0 { fov } else { fov ^ 1 };
     let g = scene_graph(e, case.word(5), case.word(6), current, unit(f(10)));
     let own = e.mem.u32(g + 0xac);
@@ -3822,6 +3836,8 @@ fn scene_graph_camera_under_first_child() {
         culling::scene_graph::camera_under_first_child(Ptr<_>)
     ))
     .scene_graph()
+    // No children but a parent: the first child is null, and its `AttachChild` stops both.
+    .expect_stops(|c| c.word(0) == 0 && c.word(1) != 0)
     .inputs(&[Input::Of(&[0, 1, 2]), Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
         scene_graph_constants(e);
@@ -3905,6 +3921,7 @@ fn scene_graph_view_distance_by_frame_rate() {
     ))
     .scene_graph()
     .other_threads()
+    .ignore_calls(&[0x00ec_6cde])
     .inputs(&view_distance_inputs())
     .max_cases(600)
     .setup(view_distance_world)
@@ -3916,6 +3933,7 @@ fn scene_graph_view_distance_by_frame_rate() {
     ))
     .scene_graph()
     .main_thread(16)
+    .ignore_calls(&[0x00ec_6cde])
     .inputs(&view_distance_inputs())
     .max_cases(600)
     .setup(view_distance_world)
@@ -3957,7 +3975,7 @@ fn array_constants(e: &mut Engine, real: bool) {
     }
     e.register(ARRAY_ALLOCATE, |e, a| {
         log(e, 0x2a04, a[1]);
-        ret(e.mem.alloc(a[1].min(0x40) * 0x10 + 0x10))
+        ret(e.mem.alloc(a[1].min(0x40) * 0x64 + 0x10))
     });
     e.register(ARRAY_FREE, |e, a| {
         log(e, 0x2a08, a[1]);
@@ -3966,7 +3984,7 @@ fn array_constants(e: &mut Engine, real: bool) {
     e.register(ARRAY_REALLOCATE, |e, a| {
         log(e, 0x2a0c, a[1]);
         log(e, 0x2a0d, a[2]);
-        ret(e.mem.alloc(a[2].min(0x40) * 0x10 + 0x10))
+        ret(e.mem.alloc(a[2].min(0x40) * 0x64 + 0x10))
     });
     e.register(MEMORY_FREE, |e, a| {
         log(e, 0x4060, a[1]);
@@ -4190,7 +4208,13 @@ fn array_items() {
         } else {
             0
         };
-        vec![a, first, case.word(1)]
+        // From address 0 only the null item (more would write at 0x64).
+        let count = if first == 0 {
+            case.word(1).min(1)
+        } else {
+            case.word(1)
+        };
+        vec![a, first, count]
     })
     .run()
     .assert_same();

@@ -7,7 +7,7 @@
 //! the counters' follow-up `00b984f0`, the culling process's constructor and destructor and the two
 //! accumulations, the room map's `RemoveAll`, the occlusion query's result and destructor. The
 //! compound frustum's constructor and copy (the culling family's) run by address, their translations
-//! on both sides, over the exe's array vtables; `sin` and `cos` are the C runtime's translations.
+//! on both sides, over the exe's array vtables; `sin` and `cos` (the C runtime's) are the host's.
 
 use super::{obj, ret, set, stand_ins, vtable, world, Common};
 use engine_core::prelude::*;
@@ -53,6 +53,15 @@ fn task_stand_ins(e: &mut Engine) {
     ] {
         e.register(addr, |_, _| ret(1));
     }
+    // The C runtime's `sin` and `cos` (a double in two words): the host's, the same on both sides.
+    e.register(0x00ec_a0a0, |_, a| Ret {
+        st0: f64::from_bits(u64::from(a[0]) | u64::from(a[1]) << 32).sin(),
+        ..Ret::default()
+    });
+    e.register(0x00ec_9f70, |_, a| Ret {
+        st0: f64::from_bits(u64::from(a[0]) | u64::from(a[1]) << 32).cos(),
+        ..Ret::default()
+    });
     // The query's result: the next two bits of the answers word (0 ready, 1 not yet, else failed),
     // the count into the out slot when ready.
     e.register(0x00c4_edf0, |e, a| {
@@ -258,6 +267,8 @@ fn tasks_add_accum_task() {
         shader::tasks::add_accum_task(Ptr<_>, u32, u32, u32, u32, u32, u32, u32, u32, u32)
     ))
     .tasks()
+    // With the threads, a frustum and the allocation failing, the copy goes to a null frustum: both stop.
+    .expect_stops(|c| c.word(0) != 0 && c.word(1) != 0 && c.word(6) != 0)
     .inputs(&[
         Input::Flag,
         Input::Of(&[0, 1, 2]),
