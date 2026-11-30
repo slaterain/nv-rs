@@ -72,6 +72,19 @@ fn floats(f: &[f32]) -> Vec<u8> {
 /// The game makes one device, so only the tests need this.
 static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
+thread_local! {
+    /// This thread's next devices through packets (`Some(true)`) or commands (`Some(false)`),
+    /// whatever `NV_WGPU_FRAME_NATIVE` says; `None`: as it says (the tests that compare the two).
+    static PACKETS_HERE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
+/// Whether this thread's next device sends packets ([`PACKETS_HERE`], `NV_WGPU_FRAME_NATIVE=1`).
+fn packets_here() -> bool {
+    PACKETS_HERE
+        .with(std::cell::Cell::get)
+        .unwrap_or_else(|| std::env::var_os("NV_WGPU_FRAME_NATIVE").is_some_and(|v| v == "1"))
+}
+
 /// A backend with a `size` by `size` A8R8G8B8 target (`samples` per pixel), a D24S8 depth
 /// surface of the same, a pass-through vertex shader (`mov oPos, v0`: positions in clip space)
 /// and a pixel shader writing `c0`.
@@ -171,7 +184,7 @@ impl Gpu {
             r
         });
         b.execute(create);
-        let mut b = if std::env::var_os("NV_WGPU_FRAME_NATIVE").is_some_and(|v| v == "1") {
+        let mut b = if packets_here() {
             let mut t = d3d9_stream::native::Transcoder::new(b);
             t.each_draw = true;
             t.device = DEVICE;
@@ -1781,12 +1794,10 @@ fn an_occlusion_query_issued_outside_a_section_counts_its_packets_draws() {
         // (the count, the chunks of packets between the query's begin and end), commands first.
         let mut counts = Vec::new();
         for native in [false, true] {
-            let env: &[(&str, &str)] = if native {
-                &[("NV_WGPU_FRAME_NATIVE", "1")]
-            } else {
-                &[]
-            };
-            let Some(mut g) = Gpu::make(4, samples, None, env) else {
+            PACKETS_HERE.with(|h| h.set(Some(native)));
+            let g = Gpu::new(4, samples);
+            PACKETS_HERE.with(|h| h.set(None));
+            let Some(mut g) = g else {
                 return;
             };
             // As a section holds them: the draws handed over as one chunk when the section ends.
@@ -1817,14 +1828,7 @@ fn an_occlusion_query_issued_outside_a_section_counts_its_packets_draws() {
             counts.push((g.wait(QUERY, 1), chunks));
         }
         let all = 16 * samples;
-        // (With `NV_WGPU_FRAME_NATIVE=1` the whole file goes through packets, the first run too.)
-        let everywhere = std::env::var_os("NV_WGPU_FRAME_NATIVE").is_some_and(|v| v == "1");
-        assert_eq!(counts[0].0, all, "{samples}: commands");
-        assert_eq!(
-            counts[0].1 == 0,
-            !everywhere,
-            "{samples}: commands, no chunk"
-        );
+        assert_eq!(counts[0], (all, 0), "{samples}: commands");
         assert_eq!(counts[1].0, all, "{samples}: packets between commands");
         assert!(counts[1].1 >= 1, "{samples}: the draws went as packets");
     }
