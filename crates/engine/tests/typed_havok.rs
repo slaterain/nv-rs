@@ -182,6 +182,17 @@ fn inputs(parts: &[&[Input]]) -> Vec<Input> {
 
 /// What every test adds: the family, NaN payloads (the x87 copies quiet a signalling NaN, the SSE
 /// maths picks NaN operands its own way), the call budget and the float sweep.
+/// A set-up two functions share, as a step of the comparison's chain.
+trait With {
+    fn with(self, step: fn(Diff) -> Diff) -> Diff;
+}
+
+impl With for Diff {
+    fn with(self, step: fn(Diff) -> Diff) -> Diff {
+        step(self)
+    }
+}
+
 trait Hk {
     fn hk(self) -> Diff;
 }
@@ -1270,20 +1281,20 @@ fn rows_times_vector(diff: Diff) -> Diff {
 #[test]
 fn havok_rows_times_vector() {
     // The wrapper, its body in place.
-    rows_times_vector(
-        Diff::new(entry!(0x004b_4ab0, maths::rows_times_vector(Ptr, Ptr, Ptr)))
-            .ignore_calls(&[0x004b_4ad0]),
-    )
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x004b_4ab0, maths::rows_times_vector(Ptr, Ptr, Ptr)))
+        .ignore_calls(&[0x004b_4ad0])
+        .with(rows_times_vector)
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn havok_rows_times_vector_body() {
-    rows_times_vector(Diff::new(entry!(
+    Diff::new(entry!(
         0x004b_4ad0,
         maths::rows_times_vector_body(Ptr, Ptr, Ptr)
-    )))
+    ))
+    .with(rows_times_vector)
     .run()
     .assert_same();
 }
@@ -1313,24 +1324,22 @@ fn normalize(diff: Diff) -> Diff {
 #[test]
 fn havok_normalize() {
     // The wrapper: its body and what that calls in place.
-    normalize(
-        Diff::new(entry!(0x0056_11c0, maths::normalize(Ptr)))
-            .hk()
-            .ignore_calls(&MOTION_IN_PLACE[1..]),
-    )
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x0056_11c0, maths::normalize(Ptr)))
+        .hk()
+        .ignore_calls(&MOTION_IN_PLACE[1..])
+        .with(normalize)
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn havok_normalize_body() {
-    normalize(
-        Diff::new(entry!(0x0056_11e0, maths::normalize_body(Ptr)))
-            .hk()
-            .ignore_calls(&MOTION_IN_PLACE[2..]),
-    )
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x0056_11e0, maths::normalize_body(Ptr)))
+        .hk()
+        .ignore_calls(&MOTION_IN_PLACE[2..])
+        .with(normalize)
+        .run()
+        .assert_same();
 }
 
 #[test]
@@ -1415,20 +1424,22 @@ fn centre_of_mass(diff: Diff) -> Diff {
 
 #[test]
 fn havok_centre_of_mass_local() {
-    centre_of_mass(Diff::new(entry!(
+    Diff::new(entry!(
         0x00c8_d200,
         bodies::centre_of_mass_local(Ptr, Ptr) -> Ptr
-    )))
+    ))
+    .with(centre_of_mass)
     .run()
     .assert_same();
 }
 
 #[test]
 fn havok_centre_of_mass_in_world() {
-    centre_of_mass(Diff::new(entry!(
+    Diff::new(entry!(
         0x00c8_d240,
         bodies::centre_of_mass_in_world(Ptr, Ptr) -> Ptr
-    )))
+    ))
+    .with(centre_of_mass)
     .run()
     .assert_same();
 }
@@ -1445,22 +1456,18 @@ fn velocity_setter(diff: Diff) -> Diff {
 
 #[test]
 fn havok_set_linear_velocity() {
-    velocity_setter(Diff::new(entry!(
-        0x00c8_64b0,
-        bodies::set_linear_velocity(Ptr, Ptr)
-    )))
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x00c8_64b0, bodies::set_linear_velocity(Ptr, Ptr)))
+        .with(velocity_setter)
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn havok_set_angular_velocity() {
-    velocity_setter(Diff::new(entry!(
-        0x00c8_64d0,
-        bodies::set_angular_velocity(Ptr, Ptr)
-    )))
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x00c8_64d0, bodies::set_angular_velocity(Ptr, Ptr)))
+        .with(velocity_setter)
+        .run()
+        .assert_same();
 }
 
 #[test]
@@ -1676,22 +1683,18 @@ fn havok_q_keyframe() {
 
 #[test]
 fn havok_collision_update_world_data() {
-    update_world_data(Diff::new(entry!(
-        0x00c6_5890,
-        objects::update_world_data(Ptr, u32)
-    )))
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x00c6_5890, objects::update_world_data(Ptr, u32)))
+        .with(update_world_data)
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn havok_ni_collision_update_world_data() {
-    update_world_data(Diff::new(entry!(
-        0x00c6_b670,
-        objects::ni_update_world_data(Ptr, u32)
-    )))
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x00c6_b670, objects::ni_update_world_data(Ptr, u32)))
+        .with(update_world_data)
+        .run()
+        .assert_same();
 }
 
 /// The world-data updates' comparison: the body (none, without, with a Havok object); its flags
