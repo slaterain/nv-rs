@@ -2017,7 +2017,9 @@ pub(crate) fn render_target(e: &mut Engine, this: Ptr, index: u32, surface: u32)
         if p.n.pass == Pass::Half && p.n.named[0] < NAMED {
             p.n.named[0] += 1;
             let size = p.surfaces.get(&surface).map(|s| (s.desc[6], s.desc[7]));
-            named = Some(format!("target {index} set to {surface:#x} (width and height {size:?})"));
+            named = Some(format!(
+                "target {index} set to {surface:#x} (width and height {size:?})"
+            ));
         }
     }
     note_all(e, &notes);
@@ -2168,7 +2170,13 @@ pub(crate) fn stretch_rect(
 #[cold]
 #[inline(never)]
 fn name_caller(e: &Engine, what: &str) {
-    let chain: Vec<String> = e.call_stack.iter().rev().take(12).map(|a| format!("{a:08x}")).collect();
+    let chain: Vec<String> = e
+        .call_stack
+        .iter()
+        .rev()
+        .take(12)
+        .map(|a| format!("{a:08x}"))
+        .collect();
     eprintln!(
         "NV_NATIVE_DRAW: {what} inside a world-draw half, called from {}",
         chain.join(" < ")

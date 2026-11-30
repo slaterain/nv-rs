@@ -689,7 +689,10 @@ mod tests {
             pass_for_tests(e, Pass::Scene, |_| {
                 assert!(crate::real_threads::direct_on_here(), "still the outer's");
             });
-            assert!(crate::real_threads::direct_on_here(), "the scene left them on");
+            assert!(
+                crate::real_threads::direct_on_here(),
+                "the scene left them on"
+            );
         });
         assert!(!crate::real_threads::direct_on_here(), "off after the pass");
         let mut on = false;

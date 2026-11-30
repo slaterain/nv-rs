@@ -12570,7 +12570,11 @@ pub(crate) mod tests {
             super::native::draws_for_tests(device_ref!(w.e)).expect("a section made")
         };
         let (by_kind, words, named) = draws(&nat);
-        assert_eq!(by_kind, [1, 0, 0, 2, 2], "[halves, shadows, water, first, scenes]");
+        assert_eq!(
+            by_kind,
+            [1, 0, 0, 2, 2],
+            "[halves, shadows, water, first, scenes]"
+        );
         for (k, w) in words.iter().enumerate() {
             assert_eq!(*w > 0, by_kind[k] > 0, "words sent by kind {k}: {words:?}");
         }
@@ -12620,7 +12624,11 @@ pub(crate) mod tests {
             [0, 0, 2, 0, 0, 4],
             "two depth-only clears, four words"
         );
-        assert_eq!(draws(&nat).0, [1, 0, 0, 5, 2], "three more in the first person");
+        assert_eq!(
+            draws(&nat).0,
+            [1, 0, 0, 5, 2],
+            "three more in the first person"
+        );
     }
 
     /// REVIEW-1282 low 1: the log names the callers of the targets set and the copies made inside
@@ -12648,12 +12656,14 @@ pub(crate) mod tests {
         let s = Section::open_as(&mut w.e, Pass::Water);
         shape(&mut w);
         s.end(&mut w.e);
+        native_drain(&w.log);
         assert_eq!(named(&w), [0, 0], "the water's: not named");
         for round in 1..=4u8 {
             let s = Section::open(&mut w.e);
             shape(&mut w);
             assert!(native_drain(&w.log).is_empty(), "taken: nothing sent yet");
             s.end(&mut w.e);
+            native_drain(&w.log);
             assert_eq!(
                 named(&w),
                 [(2 * round).min(3), round.min(3)],
