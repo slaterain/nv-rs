@@ -1037,6 +1037,13 @@ fn motion_world(e: &mut Engine) {
     words(e, 0x0101_7718, &[0x4040_0000]);
     words(e, 0x0101_2068, &[ONE, 0]);
     words(e, 0x0102_b3c8, &[0x4049_0fdb]);
+    // The square root (its double in two words, the answer in ST0), by address on both sides: the C
+    // runtime's own reaches `GetLastError` on a NaN or a negative.
+    e.register(SQRT, |e, a| {
+        log(e, 0x6040, a[1]);
+        let x = f64::from_bits(u64::from(a[0]) | u64::from(a[1]) << 32);
+        ret_f(x.sqrt())
+    });
 }
 
 /// Motion types: rigid (0), the box inertia (2, 3), keyframed (4), fixed (5), the thin box (6), a
@@ -1253,9 +1260,14 @@ fn havok_rows_times_vector() {
         entry!(0x004b_4ab0, maths::rows_times_vector(Ptr, Ptr, Ptr)),
         entry!(0x004b_4ad0, maths::rows_times_vector_body(Ptr, Ptr, Ptr)),
     ] {
+        let addr = f.0;
         Diff::new(f)
             .hk()
-            .ignore_calls(&[0x004b_4ad0])
+            .ignore_calls(if addr == 0x004b_4ab0 {
+                &[0x004b_4ad0][..]
+            } else {
+                &[]
+            })
             .inputs(&inputs(&[&[Input::Of(&[0, 2])], &SWEPT8]))
             .max_cases(100)
             .setup(|e, c| {
@@ -1288,9 +1300,14 @@ fn havok_normalize() {
         entry!(0x0056_11c0, maths::normalize(Ptr)),
         entry!(0x0056_11e0, maths::normalize_body(Ptr)),
     ] {
+        let addr = f.0;
         Diff::new(f)
             .hk()
-            .ignore_calls(&MOTION_IN_PLACE[1..])
+            .ignore_calls(if addr == 0x0056_11c0 {
+                &MOTION_IN_PLACE[1..]
+            } else {
+                &MOTION_IN_PLACE[2..]
+            })
             .inputs(&inputs(&[&[Input::Of(&[4, 0, 1, 2, 3])], &SWEPT8]))
             .max_cases(150)
             .setup(|e, c| {
@@ -1508,6 +1525,19 @@ fn havok_entity_activate() {
         .assert_same();
 }
 
+/// `InterlockedDecrement` and `InterlockedIncrement` (the imports): the word down or up by one, its
+/// new value.
+fn interlocked<const UP: bool>(e: &mut Engine, a: &[u32]) -> Ret {
+    let v = e.mem.u32(a[0]);
+    let n = if UP {
+        v.wrapping_add(1)
+    } else {
+        v.wrapping_sub(1)
+    };
+    e.mem.set_u32(a[0], n);
+    ret(n)
+}
+
 #[test]
 fn havok_ref_assign() {
     // The held object (none, one at one reference, one at two); the source (the same, another,
@@ -1532,6 +1562,8 @@ fn havok_ref_assign() {
             };
             let this = block(e, 4, &[held]);
             let from = block(e, 4, &[source]);
+            e.register(0x00fd_f1c4, interlocked::<false>);
+            e.register(0x00fd_f1c0, interlocked::<true>);
             vec![this, from]
         })
         .run()
