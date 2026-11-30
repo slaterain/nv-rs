@@ -4802,8 +4802,9 @@ mod tests {
         Ret::default()
     }
 
-    /// Set by the holder test once main's own locked call is done: until then its game thread takes the kernel lock
-    /// no more (its exit would take it while main still waits, a second hold).
+    /// Set by the holder tests once main's own locked call is done: until then their game thread takes the kernel
+    /// lock no more (its exit would take it while main still waits, a second hold) and stays alive (main reads its
+    /// processor clock after the wait).
     static MAIN_DONE: AtomicBool = AtomicBool::new(false);
 
     /// The holder test's game thread: calls the platform function whose slot is its parameter, then (without the
@@ -4910,8 +4911,54 @@ mod tests {
         );
     }
 
+    /// How long the section test's owner keeps working once main waits for the section.
+    const SECTION_HOLD: Duration = Duration::from_millis(250);
+
+    /// The section test's busy platform function, called with the section: works under the kernel lock until main
+    /// is counted among the section's waiters (its word at +4, which main's wait raises only once it has started
+    /// timing and read this thread's processor clock), then works on for [`SECTION_HOLD`] and until at least three
+    /// quarters of that stretch was on the processor (where the system tells it; the clock the hitch log reads).
+    /// So main waits that long, with its owner working, however late main came to the section or how busy the
+    /// machine is: no race against a fixed stretch.
+    fn busy_until_main_waits(e: &mut Engine, a: &[u32]) -> Ret {
+        BUSY_STARTED.store(true, Ordering::SeqCst);
+        let (run, me) = (ctx(e).world.run, ctx(e).id);
+        let waiters = e.mem.atomic_u32(a[0] + 4).expect("the section's own words");
+        let limit = Duration::from_millis(STRESS_TIMEOUT_MS.into());
+        let t = std::time::Instant::now();
+        let mut x = 0u64;
+        let mut work = || {
+            for _ in 0..1000 {
+                x = std::hint::black_box(x.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1));
+            }
+        };
+        while waiters.load(Ordering::SeqCst) == 0 {
+            assert!(t.elapsed() < limit, "main never waited for the section");
+            work();
+        }
+        let (from, cpu_from) = (
+            std::time::Instant::now(),
+            crate::thread_cpu::cpu_ns(run, me),
+        );
+        loop {
+            work();
+            let held = from.elapsed();
+            let worked = cpu_from
+                .zip(crate::thread_cpu::cpu_ns(run, me))
+                .map(|(before, now)| now.saturating_sub(before));
+            let working = worked.map_or(true, |cpu| u128::from(cpu) * 4 >= held.as_nanos() * 3);
+            // Past the limit it stops anyway: the test's assertions then say what was missing.
+            if (held >= SECTION_HOLD && working) || t.elapsed() >= limit {
+                break;
+            }
+        }
+        Ret::default()
+    }
+
     /// The section test's game thread: enters the section at `p[0]` (`EnterCriticalSection` at `p[1]`), calls the
-    /// busy platform function at `p[2]` holding it, and leaves (`LeaveCriticalSection` at `p[3]`).
+    /// busy platform function at `p[2]` with it while holding it, and leaves (`LeaveCriticalSection` at `p[3]`);
+    /// then (without the lock) it waits for main to have had its turn before it ends: main reads the owner's
+    /// processor time after its wait, and an ended thread's clock is gone on Linux (its `/proc` task with it).
     fn holds_a_section_in_the_busy_function(e: &mut Engine, a: &[u32]) -> Ret {
         let p = a[0];
         let (section, enter, busy, leave) = (
@@ -4921,19 +4968,24 @@ mod tests {
             e.mem.u32(p + 0xc),
         );
         e.call(enter, &args![section]);
-        e.call(busy, &args![0u32]);
+        e.call(busy, &args![section]);
         e.call(leave, &args![section]);
+        while !MAIN_DONE.load(Ordering::SeqCst) {
+            std::thread::yield_now();
+        }
         Ret::default()
     }
 
     /// Main's wait for a game critical section names its owner: the section, the game thread, the platform
     /// function it was in while holding the section, and (where the system tells it) that it was working.
+    /// Handshakes, no race against a clock: the owner holds the section until main waits for it, and lives until
+    /// main has read its processor time.
     #[test]
     fn main_s_long_wait_for_a_section_names_its_owner() {
         let _one = guard(&HOLDER_TESTS);
         let (mut e, slot) = engine_with_imports();
         let busy = slot("D3DPERF_SetOptions");
-        e.register(busy, busy_under_the_lock);
+        e.register(busy, busy_until_main_waits);
         e.register(0x0040_f100, holds_a_section_in_the_busy_function);
         start(&mut e).expect("real threads on");
         ctx(&e).frame_begins(false);
@@ -4952,6 +5004,7 @@ mod tests {
             e.mem.set_u32(p + 4 * i as u32, word);
         }
         BUSY_STARTED.store(false, Ordering::SeqCst);
+        MAIN_DONE.store(false, Ordering::SeqCst);
         let h = e
             .call(
                 slot("CreateThread"),
@@ -4964,6 +5017,7 @@ mod tests {
         let _ = crate::hitch::take_section_holder(e.kernel.id());
         e.call(slot("EnterCriticalSection"), &args![section]);
         e.call(slot("LeaveCriticalSection"), &args![section]);
+        MAIN_DONE.store(true, Ordering::SeqCst);
         let owned = crate::hitch::take_section_holder(e.kernel.id()).expect("a named owner");
         assert_eq!(owned.section, section);
         assert_eq!(owned.call_name, "D3DPERF_SetOptions");
