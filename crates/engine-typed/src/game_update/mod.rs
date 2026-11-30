@@ -31,6 +31,16 @@
 //!   `00b8b9a0`, `00b8aea0`, `00b8ccb0`, `00b8d020`, `00b8b440`) with the setters, adders and
 //!   effect steps the values go through; the clock (`00529990`, `0086ff50`) and the apply switch
 //!   (`0086ff40`).
+//! - [`player`]: `PlayerCharacter::Update` (`0093e860`), the player's per-frame update, which
+//!   `Main::OnIdle_UpdatePlayer` (`0086f940`) calls through the player's slot 0x2f8 (in place when
+//!   the slot holds it), and [`aim`]: `PlayerCharacter::UpdateAutoAimActor` (`00964260`), the
+//!   auto aim and crosshair pick it runs every frame.
+//! - [`controls`]: the controls' state the update asks for every key (`00a24660` and the device
+//!   queries `00a24560`, `00a24180`, `00a23a50`, `00a23e10`, `00a24080`), the presses
+//!   (`00a24280`, `00a23d40`) and the gamepad's axes (`00a23390`).
+//! - [`readers`]: the small readers and setters the update asks every frame (settings' values,
+//!   singletons, the player's view and control bytes, the moving tests, an animation's speed, the
+//!   platform swap, a weapon's and a form's flags).
 //!
 //! **Native.** The exe's order of work and every call that does work stay the exe's. The folded
 //! getters the exe calls for a field are read in place: `TES::GetInteriorCell` (`005f36f0`, the
@@ -69,12 +79,17 @@
 //! xNVSE and JIP call `Script::Run` (`005ac1e0`) by address. JIP's animated-lights hook (H12) wraps
 //! the two call sites of `TES::RunAnimations` (`008c7c4e`, `008c7e18`) and calls `00455640` by
 //! address, which reaches the registration: no typed caller may fold `00455640` in.
+//! `PlayerCharacter::Update` holds three seams, kept at the same points (JIP's ammunition switch
+//! test `0x940998`, its `InteractionDisabled` activation `0x943279`, its mini map's seen bits
+//! `0x9438f6`), and the auto aim one (JIP's `SetPCTarget`, `0x964675`): see [`player`] and
+//! [`aim`]. xNVSE's `DisablePlayerControlsAlt` is read where the translations read it (the
+//! control flags' test `005a03f0` and the update's control tests).
 //!
 //! **Which threads.** The script pass and the passes over the cells run on main; the grid's
 //! managed-node steps run under the world manager's step (`00453550`), and a reference's script run
 //! is also reached from the AI threads' process updates, and the node update task runs on the
-//! parallel task threads: [`Threads::Both`]. The player's update and the image-space update run on
-//! main. The floats (the activate children's timer, the sound chance) are `f64` rounded to `f32`
+//! parallel task threads: [`Threads::Both`]. The player's update, its auto aim, the controls'
+//! state and the image-space update run on main. The floats (the activate children's timer, the sound chance) are `f64` rounded to `f32`
 //! where the exe stores one, as the translations do, and a float the exe hands on through the x87
 //! (the managed nodes' time, a sound's position) is quieted as the x87 does; logic and integers are
 //! exact. The image-space floats: see [`image_space`].

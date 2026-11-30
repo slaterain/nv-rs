@@ -574,43 +574,42 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                 e.call(SOUND_HANDLE_PLAY, &args![VATS_SOUND_HANDLE, 0u32]);
             }
         }
-        let cooldown = e.mem.f32(this.wrapping_add(0xe1c));
+        let cooldown = e.mem.f32(this.wrapping_add(F_KILL_CAM_COOLDOWN));
         if cooldown as f64 > zero {
             e.mem.set_f32(
-                this.wrapping_add(0xe1c),
+                this.wrapping_add(F_KILL_CAM_COOLDOWN),
                 (cooldown as f64 - delta as f64) as f32,
             );
         }
         let mut slow_mo_running = false; // -0x35
-        let slow_mo_time = e.mem.f32(this.wrapping_add(0xe18));
+        let slow_mo_time = e.mem.f32(this.wrapping_add(F_SLOW_MO_TIME));
         if slow_mo_time as f64 > zero {
-            if (typed_call!(
+            if typed_call!(
                 FAMILY,
                 0x00a2_4660,
-                controls::control_state(e, main_state, 5 as i32, 1)
-            ) as u32)
-                != 0
+                controls::control_state(e, main_state, 5, 1)
+            ) != 0
             {
-                e.mem.set_f32(this.wrapping_add(0xe18), 0.0);
+                e.mem.set_f32(this.wrapping_add(F_SLOW_MO_TIME), 0.0);
             }
-            let remaining = e.mem.f32(this.wrapping_add(0xe18));
+            let remaining = e.mem.f32(this.wrapping_add(F_SLOW_MO_TIME));
             e.mem.set_f32(
-                this.wrapping_add(0xe18),
+                this.wrapping_add(F_SLOW_MO_TIME),
                 (remaining as f64 - delta as f64) as f32,
             );
             let slow_scale: f32 = e.mem.f32(SLOW_MOTION_TIME_SCALE);
             e.call(0x00aa_4db0, &args![GAME_TIMER, slow_scale, 0u32]);
-            if byte(e, this.wrapping_add(0xe20)) {
+            if byte(e, this.wrapping_add(F_IGNORES_TIME_MULTIPLIER)) {
                 let strength: f32 = e.mem.f32(SLOW_MOTION_ANIMATION_SPEED);
                 refresh_animation_speed(e, this, strength, true);
                 let strength: f32 = e.mem.f32(SLOW_MOTION_ANIMATION_SPEED);
                 refresh_animation_speed(e, this, strength, false);
             }
-            let remaining = e.mem.f32(this.wrapping_add(0xe18));
+            let remaining = e.mem.f32(this.wrapping_add(F_SLOW_MO_TIME));
             if remaining as f64 > zero || remaining.is_nan() {
                 slow_mo_running = true;
             } else {
-                let setting = e.mem.u32(this.wrapping_add(0x7c0)) as i32;
+                let setting = e.mem.u32(this.wrapping_add(F_KILL_CAMERA_SETTING)) as i32;
                 e.call(0x0093_e770, &args![this, setting as u32, 0u32]);
             }
         } else {
@@ -629,11 +628,11 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
             .vcall(this + ACTOR_VALUE_OWNER_BASE, 8, &args![0x33u32])
             .i32();
         if has_perk > 0 && !slow_mo_running {
-            if !byte(e, this.wrapping_add(0xe21)) {
+            if !byte(e, this.wrapping_add(F_TURBO)) {
                 e.call(0x0093_e750, &args![]);
                 let modifier = e.call(0x0048_3a00, &args![TURBO_MODIFIER_NAME]).u32();
                 e.call(0x0052_99a0, &args![modifier, 1.0f32, 0u32]);
-                e.mem.set_u8(this.wrapping_add(0xe21), u8::from(true));
+                e.mem.set_u8(this.wrapping_add(F_TURBO), 1);
             }
             let scale = setting(e, TURBO_TIME_SCALE_SETTING);
             e.call(0x00aa_4db0, &args![GAME_TIMER, scale, 0u32]);
@@ -644,42 +643,48 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
         } else if !slow_mo_running {
             let modifier = e.call(0x0048_3a00, &args![TURBO_MODIFIER_NAME]).u32();
             e.call(0x0052_9c90, &args![modifier]);
-            if byte(e, this.wrapping_add(0xe21)) {
+            if byte(e, this.wrapping_add(F_TURBO)) {
                 e.call(0x0093_e840, &args![GAME_TIMER]);
             }
-            e.mem.set_u8(this.wrapping_add(0xe21), u8::from(false));
+            e.mem.set_u8(this.wrapping_add(F_TURBO), 0);
         }
-        let attach = e.mem.u32(this.wrapping_add(0x1f0));
+        let attach = e.mem.u32(this.wrapping_add(F_QUEUED_WEAPON_ATTACH));
         if attach != 0 {
-            let process = e.mem.u32(this.wrapping_add(0x68));
+            let process = e.mem.u32(this.wrapping_add(F_PROCESS));
             if !e.vcall(process, 0x474, &args![1u32]).bool() {
-                let attach = e.mem.u32(this.wrapping_add(0x1f0));
+                let attach = e.mem.u32(this.wrapping_add(F_QUEUED_WEAPON_ATTACH));
                 e.call(0x0057_1760, &args![this, attach]);
-                e.mem.set_u32(this.wrapping_add(0x1f0), 0);
+                e.mem.set_u32(this.wrapping_add(F_QUEUED_WEAPON_ATTACH), 0);
             }
         }
-        if byte(e, this.wrapping_add(0x681)) && !e.call(0x0094_43c0, &args![main]).bool() {
-            let timer = e.mem.f32(this.wrapping_add(0x684));
+        if byte(e, this.wrapping_add(F_BLOCK_ACTIVATE)) && !e.call(0x0094_43c0, &args![main]).bool()
+        {
+            let timer = e.mem.f32(this.wrapping_add(F_BLOCK_ACTIVATE_TIMER));
             let timer = (timer as f64 - delta as f64) as f32;
-            e.mem.set_f32(this.wrapping_add(0x684), timer);
+            e.mem
+                .set_f32(this.wrapping_add(F_BLOCK_ACTIVATE_TIMER), timer);
             if (timer as f64) < zero {
-                e.mem.set_f32(this.wrapping_add(0x684), 0.0);
-                e.mem.set_u8(this.wrapping_add(0x681), u8::from(false));
+                e.mem
+                    .set_f32(this.wrapping_add(F_BLOCK_ACTIVATE_TIMER), 0.0);
+                e.mem.set_u8(this.wrapping_add(F_BLOCK_ACTIVATE), 0);
             }
         }
         e.mem.set_u32(CLEARED_EACH_FRAME_011E077C, 0u32);
-        let targeted = e.mem.u32(this.wrapping_add(0xd3c));
+        let targeted = e.mem.u32(this.wrapping_add(F_TARGETED_3D));
         let target = e.call(0x0056_f930, &args![targeted]).u32(); // -0x4c
         let distant = e.mem.u8(this.wrapping_add(F_TARGET_DISTANT));
         e.call(0x0077_2d10, &args![target, distant as u32]);
-        e.call(NI_POINTER_ASSIGN, &args![this.wrapping_add(0xd3c), 0u32]);
+        e.call(
+            NI_POINTER_ASSIGN,
+            &args![this.wrapping_add(F_TARGETED_3D), 0u32],
+        );
         e.call(0x008b_bdb0, &args![this]);
         e.call(
             0x0040_4eb0,
             &args![guard, 0x34u32, 1u32, UPDATE_GUARD_FILE, 0xc41u32],
         );
         let root = e.mem.u32(WORLD_ROOT); // -0x54
-        let process = e.mem.u32(this.wrapping_add(0x68));
+        let process = e.mem.u32(this.wrapping_add(F_PROCESS));
         let weapon = e.vcall(process, 0x148, &args![]).u32();
         let weapon_form = if weapon != 0 {
             e.mem.u32(weapon.wrapping_add(0x8))
@@ -691,21 +696,21 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
         let mut moved_flag = false; // -0x65
         e.mem.set_u16(local(frame, -0x6c), 0);
         e.call(SOUND_HANDLE_CONSTRUCT, &args![handle]);
-        e.mem.set_f32(this.wrapping_add(0x870), 0.0);
-        e.mem.set_f32(this.wrapping_add(0x874), 0.0);
-        let actor_timer = e.mem.f32(this.wrapping_add(0x154));
+        e.mem.set_f32(this.wrapping_add(F_DROP_ANGLE), 0.0);
+        e.mem.set_f32(this.wrapping_add(F_LAST_DROP_ANGLE), 0.0);
+        let actor_timer = e.mem.f32(this.wrapping_add(F_ACTION_TIMER));
         if actor_timer as f64 > zero {
             let elapsed = x87_load32(e.mem.u32(GAME_TIMER.wrapping_add(0xc)));
-            let actor_timer = e.mem.f32(this.wrapping_add(0x154));
+            let actor_timer = e.mem.f32(this.wrapping_add(F_ACTION_TIMER));
             e.mem.set_f32(
-                this.wrapping_add(0x154),
+                this.wrapping_add(F_ACTION_TIMER),
                 (actor_timer as f64 - elapsed) as f32,
             );
         } else {
-            e.mem.set_u32(this.wrapping_add(0x150), 0);
+            e.mem.set_u32(this.wrapping_add(F_ACTION_VALUE), 0);
         }
         e.call(0x0096_2d00, &args![this]);
-        let process = e.mem.u32(this.wrapping_add(0x68));
+        let process = e.mem.u32(this.wrapping_add(F_PROCESS));
         e.vcall(process, 0x464, &args![this]);
         if e.call(0x0096_7950, &args![this]).u32() != 0 {
             let item = e.call(0x0096_7950, &args![this]).u32();
@@ -713,7 +718,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
             e.call(0x0096_3eb0, &args![this, 7u32, duration, item]);
         }
         if e.call(0x0096_7a00, &args![this]).u32() != 0 {
-            let actor_timer = e.mem.f32(this.wrapping_add(0x154));
+            let actor_timer = e.mem.f32(this.wrapping_add(F_ACTION_TIMER));
             if actor_timer as f64 <= zero {
                 let setting = INT_SETTING_011CDDE0.wrapping_add(4);
                 let value = e.mem.u32(setting);
@@ -721,7 +726,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
             }
         }
         let cached = e.call(0x008b_bc10, &args![this]).bool(); // -0x79
-        let process = e.mem.u32(this.wrapping_add(0x68));
+        let process = e.mem.u32(this.wrapping_add(F_PROCESS));
         let combat_process_flag = cached && e.vcall(process, 0x454, &args![]).bool();
         if combat_process_flag {
             let tes = e.mem.u32(TES_SINGLETON);
@@ -740,11 +745,11 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                 }
             }
             if e.mem.u32(VATS_OBJECT.wrapping_add(0x8)) != 0
-                || e.mem.f32(this.wrapping_add(0xe18)) as f64 > zero
+                || e.mem.f32(this.wrapping_add(F_SLOW_MO_TIME)) as f64 > zero
             {
                 dark = false;
             }
-            let process = e.mem.u32(this.wrapping_add(0x68));
+            let process = e.mem.u32(this.wrapping_add(F_PROCESS));
             let combat_object = e.vcall(process, 0x148, &args![]).u32(); // -0x90
             let combat_state = if combat_object != 0 {
                 e.mem.u32(combat_object.wrapping_add(0x8))
@@ -754,7 +759,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
             let mut applied = false;
             if combat_state != 0
                 && e.call(0x0094_42c0, &args![combat_state]).bool()
-                && !byte(e, this.wrapping_add(0xe08))
+                && !byte(e, this.wrapping_add(F_NIGHT_VISION))
                 && dark
             {
                 let ready = if (e.mem.u32(combat_state.wrapping_add(0x12c)) & 0x2000 != 0) {
@@ -763,7 +768,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                     true
                 };
                 if ready {
-                    e.mem.set_u8(this.wrapping_add(0xe08), u8::from(true));
+                    e.mem.set_u8(this.wrapping_add(F_NIGHT_VISION), 1);
                     let modifier = typed_call!(
                         forms::FAMILY,
                         0x0048_39c0,
@@ -781,26 +786,26 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                 );
                 e.call(0x0052_9c90, &args![modifier]);
                 e.call(0x0096_3e00, &args![this, 9u32, 0u32]);
-                e.mem.set_u8(this.wrapping_add(0xe08), u8::from(false));
+                e.mem.set_u8(this.wrapping_add(F_NIGHT_VISION), 0);
             }
             if e.call(0x0096_4100, &args![this, 9u32]).u32() == 0 {
                 let strength: f32 = e.mem.f32(EFFECT_PARAMETER);
                 e.call(0x0096_3eb0, &args![this, 9u32, strength, 0u32]);
             }
         } else {
-            if byte(e, this.wrapping_add(0xe08)) {
+            if byte(e, this.wrapping_add(F_NIGHT_VISION)) {
                 let modifier = typed_call!(
                     forms::FAMILY,
                     0x0048_39c0,
                     forms::tesform::form_by_id(e, FORM_ID_8CD8C)
                 );
                 e.call(0x0052_9c90, &args![modifier]);
-                e.mem.set_u8(this.wrapping_add(0xe08), u8::from(false));
+                e.mem.set_u8(this.wrapping_add(F_NIGHT_VISION), 0);
             }
             e.call(0x0096_3e00, &args![this, 9u32, 0u32]);
         }
         if cached
-            && !byte(e, this.wrapping_add(0xe2e))
+            && !byte(e, this.wrapping_add(F_SPOTTER))
             && e.mem.u32(VATS_OBJECT.wrapping_add(0x8)) != 4
         {
             let delay = e.with_stack(4, |e, slot| {
@@ -810,24 +815,25 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                 e.mem.f32(slot.addr())
             });
             if delay as f64 > zero {
-                e.mem.set_u8(this.wrapping_add(0xe2e), u8::from(true));
+                e.mem.set_u8(this.wrapping_add(F_SPOTTER), 1);
                 e.call(0x0093_dd80, &args![this]);
             }
-        } else if byte(e, this.wrapping_add(0xe2e)) && !cached {
+        } else if byte(e, this.wrapping_add(F_SPOTTER)) && !cached {
             let handler = e.mem.u32(DATA_HANDLER);
             let object = e.call(0x007b_8f10, &args![handler]).u32();
             e.call(0x0097_4af0, &args![PROCESS_LISTS, object]);
-            e.mem.set_u8(this.wrapping_add(0xe2e), u8::from(false));
+            e.mem.set_u8(this.wrapping_add(F_SPOTTER), 0);
         }
         let owner = this + ACTOR_VALUE_OWNER_BASE;
         if e.vcall(owner, 8, &args![0x32u32]).i32() > 0 {
-            e.mem.set_u8(this.wrapping_add(0xe2d), u8::from(true));
-        } else if byte(e, this.wrapping_add(0xe2d)) && e.vcall(owner, 8, &args![0x32u32]).i32() <= 0
+            e.mem.set_u8(this.wrapping_add(F_CATEYE), 1);
+        } else if byte(e, this.wrapping_add(F_CATEYE))
+            && e.vcall(owner, 8, &args![0x32u32]).i32() <= 0
         {
             let handler = e.mem.u32(DATA_HANDLER);
             let object = e.call(0x0089_f4e0, &args![handler]).u32();
             e.call(0x0097_4af0, &args![PROCESS_LISTS, object]);
-            e.mem.set_u8(this.wrapping_add(0xe2d), u8::from(false));
+            e.mem.set_u8(this.wrapping_add(F_CATEYE), 0);
         }
         let player = e.mem.u32(PLAYER_SINGLETON);
         let item_delay = e.with_stack(4, |e, slot| {
@@ -835,19 +841,20 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
             e.call(0x005e_58f0, &args![0x47u32, player, slot]);
             e.mem.f32(slot.addr())
         });
-        let check = e.mem.f32(this.wrapping_add(0xe30));
+        let check = e.mem.f32(this.wrapping_add(F_CHECK_FOR_ITEMS));
         let check = (check as f64 - delta as f64) as f32;
-        e.mem.set_f32(this.wrapping_add(0xe30), check);
+        e.mem.set_f32(this.wrapping_add(F_CHECK_FOR_ITEMS), check);
         if item_delay as f64 > zero && check as f64 <= zero && cached {
             let interval = setting(e, ITEM_CHECK_INTERVAL_SETTING);
-            e.mem.set_f32(this.wrapping_add(0xe30), interval);
+            e.mem
+                .set_f32(this.wrapping_add(F_CHECK_FOR_ITEMS), interval);
             e.call(0x0093_df50, &args![this]);
         }
         e.call(0x0096_3bf0, &args![this]);
         if (e.mem.u32(this.wrapping_add(0x7bc)) == 1) {
             e.call(0x0096_9c30, &args![this]);
         }
-        let sky_process = e.mem.u32(this.wrapping_add(0x68));
+        let sky_process = e.mem.u32(this.wrapping_add(F_PROCESS));
         e.vcall(sky_process, 0x500, &args![this, 0u32]);
         if e.call(0x0096_78a0, &args![this]).bool() && e.vcall(this, 0x214, &args![]).u32() == 0 {
             if e.call(0x0096_4100, &args![this, 8u32]).u32() == 0 {
@@ -859,27 +866,27 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
         }
         let controller = e.call(0x0093_06d0, &args![this]).u32();
         if controller != 0 && e.call(0x0094_4430, &args![controller]).bool() {
-            if !byte(e, this.wrapping_add(0x205)) {
+            if !byte(e, this.wrapping_add(F_ON_ELEVATOR)) {
                 e.call(0x0097_3de0, &args![PROCESS_LISTS]);
-                e.mem.set_u8(this.wrapping_add(0x205), u8::from(true));
+                e.mem.set_u8(this.wrapping_add(F_ON_ELEVATOR), 1);
             }
         } else {
-            e.mem.set_u8(this.wrapping_add(0x205), u8::from(false));
+            e.mem.set_u8(this.wrapping_add(F_ON_ELEVATOR), 0);
         }
-        let mover_process = e.mem.u32(this.wrapping_add(0x68));
+        let mover_process = e.mem.u32(this.wrapping_add(F_PROCESS));
         let speed_factor = e.vcall(mover_process, 0x65c, &args![]).f64();
         if speed_factor > zero {
-            let mover_process = e.mem.u32(this.wrapping_add(0x68));
+            let mover_process = e.mem.u32(this.wrapping_add(F_PROCESS));
             e.vcall(mover_process, 0x658, &args![]);
         } else {
-            let mover_process = e.mem.u32(this.wrapping_add(0x68));
+            let mover_process = e.mem.u32(this.wrapping_add(F_PROCESS));
             e.vcall(mover_process, 0x4a4, &args![0.0f32]);
         }
-        if byte(e, this.wrapping_add(0x7c4)) {
+        if byte(e, this.wrapping_add(F_BEING_CHASED)) {
             let value = e.vcall(this, 0x2b4, &args![]).f64();
             if value <= zero {
                 e.call(0x0096_2190, &args![this]);
-                let tes_object = e.mem.u32(this.wrapping_add(0x68));
+                let tes_object = e.mem.u32(this.wrapping_add(F_PROCESS));
                 let amount = setting(e, CHASE_SETTING);
                 e.vcall(tes_object, 0x2c8, &args![amount]);
             } else {
@@ -888,28 +895,28 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
         }
         // The warning timers count down; once they run out they are set to -1.
         let reset: f32 = e.mem.f32(TIMER_RESET);
-        let steal = e.mem.f32(this.wrapping_add(0x22c));
+        let steal = e.mem.f32(this.wrapping_add(F_STEAL_TIMER));
         if steal as f64 > zero {
             e.mem.set_f32(
-                this.wrapping_add(0x22c),
+                this.wrapping_add(F_STEAL_TIMER),
                 (steal as f64 - delta as f64) as f32,
             );
         } else {
-            e.mem.set_f32(this.wrapping_add(0x22c), reset);
+            e.mem.set_f32(this.wrapping_add(F_STEAL_TIMER), reset);
         }
-        let pickpocket = e.mem.f32(this.wrapping_add(0x234));
+        let pickpocket = e.mem.f32(this.wrapping_add(F_PICKPOCKET_TIMER));
         if pickpocket as f64 > zero {
             e.mem.set_f32(
-                this.wrapping_add(0x234),
+                this.wrapping_add(F_PICKPOCKET_TIMER),
                 (pickpocket as f64 - delta as f64) as f32,
             );
         } else {
-            e.mem.set_f32(this.wrapping_add(0x234), reset);
+            e.mem.set_f32(this.wrapping_add(F_PICKPOCKET_TIMER), reset);
         }
-        let sort_timer = e.mem.f32(this.wrapping_add(0x6e0));
+        let sort_timer = e.mem.f32(this.wrapping_add(F_SORT_TIMER));
         if sort_timer as f64 > zero || sort_timer.is_nan() {
             e.mem.set_f32(
-                this.wrapping_add(0x6e0),
+                this.wrapping_add(F_SORT_TIMER),
                 (sort_timer as f64 - delta as f64) as f32,
             );
         } else {
@@ -919,10 +926,11 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                 ai::process_lists::sort_close_to_player(e, Ptr::new(PROCESS_LISTS))
             );
             let interval = setting(e, SORT_ACTOR_DISTANCE_SETTING);
-            e.mem.set_f32(this.wrapping_add(0x6e0), interval);
+            e.mem.set_f32(this.wrapping_add(F_SORT_TIMER), interval);
         }
-        if byte(e, this.wrapping_add(0x79d)) {
-            e.mem.set_u8(this.wrapping_add(0x79d), u8::from(false));
+        if byte(e, this.wrapping_add(F_RETURN_TO_GOOD_POSITION)) {
+            e.mem
+                .set_u8(this.wrapping_add(F_RETURN_TO_GOOD_POSITION), 0);
             e.call(0x0094_dbe0, &args![this, 1u32]);
         }
         let force_activate = e.call(0x0094_4320, &args![this]).u32();
@@ -932,7 +940,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
             e.call(0x0051_9020, &args![this, 0u32]);
             break 'update;
         }
-        let tes_object = e.mem.u32(this.wrapping_add(0x68));
+        let tes_object = e.mem.u32(this.wrapping_add(F_PROCESS));
         e.vcall(tes_object, 0xd4, &args![this]);
         let process = process_of(e, this);
         let process_flags = e.vcall(process, 0x618, &args![]).u32(); // -0xcc
@@ -967,15 +975,15 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                 interface::interface_cpp::fn_007038a0(e)
             ) as i32)
                 < 3
-                && byte(e, this.wrapping_add(0x66c))
+                && byte(e, this.wrapping_add(F_IN_SNEAK_RANGE))
             {
-                let sneaking = e.mem.f32(this.wrapping_add(0x668));
+                let sneaking = e.mem.f32(this.wrapping_add(F_SECONDS_SNEAKING));
                 if sneaking as f64 > one {
                     e.vcall(this, 0x47c, &args![0x2au32, 0u32]);
-                    e.mem.set_f32(this.wrapping_add(0x668), 0.0);
+                    e.mem.set_f32(this.wrapping_add(F_SECONDS_SNEAKING), 0.0);
                 } else {
                     e.mem.set_f32(
-                        this.wrapping_add(0x668),
+                        this.wrapping_add(F_SECONDS_SNEAKING),
                         (sneaking as f64 + delta as f64) as f32,
                     );
                 }
@@ -983,31 +991,31 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
         } else if (e.mem.u8(this.wrapping_add(0x14d)) != 0)
             && typed_call!(FAMILY, 0x0049_38e0, readers::is_moving(e, this))
         {
-            let swimming = e.mem.f32(this.wrapping_add(0x664));
+            let swimming = e.mem.f32(this.wrapping_add(F_SECONDS_SWIMMING));
             if swimming as f64 > one {
-                e.mem.set_f32(this.wrapping_add(0x664), 0.0);
+                e.mem.set_f32(this.wrapping_add(F_SECONDS_SWIMMING), 0.0);
             } else {
                 e.mem.set_f32(
-                    this.wrapping_add(0x664),
+                    this.wrapping_add(F_SECONDS_SWIMMING),
                     (swimming as f64 + delta as f64) as f32,
                 );
             }
         } else if state_flags & 0x200 != 0
             && typed_call!(FAMILY, 0x0049_38e0, readers::is_moving(e, this))
         {
-            let running = e.mem.f32(this.wrapping_add(0x660));
+            let running = e.mem.f32(this.wrapping_add(F_SECONDS_RUNNING));
             if running as f64 > one {
-                e.mem.set_f32(this.wrapping_add(0x660), 0.0);
+                e.mem.set_f32(this.wrapping_add(F_SECONDS_RUNNING), 0.0);
             } else {
                 e.mem.set_f32(
-                    this.wrapping_add(0x660),
+                    this.wrapping_add(F_SECONDS_RUNNING),
                     (running as f64 + delta as f64) as f32,
                 );
             }
         }
         let word_slot = local(frame, -0x6c);
         e.mem.set_u16(word_slot, state_flags & 0xcc00);
-        let penetration = e.mem.u32(this.wrapping_add(0xb0));
+        let penetration = e.mem.u32(this.wrapping_add(F_PENETRATION));
         e.call(0x00ca_1410, &args![penetration]);
         if e.call(0x0094_45b0, &args![this, delta, 0u32, word_slot, 0u32])
             .bool()
@@ -1026,68 +1034,54 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
             e.call(0x008f_ec10, &args![process, this]).bool()
         } {
             // The player's view is switched by the process; refresh both views.
-            if e.mem.u32(this.wrapping_add(0x634)) != 0 {
+            if e.mem.u32(this.wrapping_add(F_GRAB_SPRING)) != 0 {
                 e.call(0x0095_f6a0, &args![this]);
             }
             e.call(0x0094_81d0, &args![this]);
             for _ in 0..2 {
-                let toggled = !byte(e, this.wrapping_add(0x64a));
-                e.mem.set_u8(this.wrapping_add(0x64a), u8::from(toggled));
+                let toggled = !byte(e, this.wrapping_add(F_THIRD_PERSON));
+                e.mem
+                    .set_u8(this.wrapping_add(F_THIRD_PERSON), u8::from(toggled));
                 e.call(0x008d_3550, &args![this, delta]);
-                let first_person = !byte(e, this.wrapping_add(0x64a));
+                let first_person = !byte(e, this.wrapping_add(F_THIRD_PERSON));
                 let animation = e.call(0x0095_0a60, &args![this, first_person]).u32();
                 e.call(0x0088_85e0, &args![this, animation, delta]);
             }
             e.call(0x0094_ae40, &args![this, 0u32, 0u32]);
             break 'update;
         }
-        let tes_object = e.mem.u32(this.wrapping_add(0x68));
-        let mut attack_ok = false; // -0xdd; only written
-        if e.vcall(tes_object, 0x6dc, &args![]).bool()
-            && !(e.mem.u32(VATS_OBJECT.wrapping_add(8)) != 0)
-        {
+        // The attack test (the exe's local -0xdd, only written): its calls stay, its reads go.
+        let process = process_of(e, this);
+        if e.vcall(process, 0x6dc, &args![]).bool() && e.mem.u32(VATS_OBJECT.wrapping_add(8)) == 0 {
             let process = process_of(e, this);
-            if e.vcall(process, 0x148, &args![]).u32() != 0 {
-                let kind = e.call(0x008a_7570, &args![this]).u32();
-                if (2..=6).contains(&kind) {
+            if e.vcall(process, 0x148, &args![]).u32() != 0
+                && (2..=6).contains(&e.call(0x008a_7570, &args![this]).u32())
+            {
+                let process = process_of(e, this);
+                let target = e.vcall(process, 0x148, &args![]).u32();
+                let target_state = e.mem.u32(target.wrapping_add(8));
+                let player = e.mem.u32(PLAYER_SINGLETON);
+                if target_state != 0 && e.call(0x0052_5980, &args![target_state, player]).u32() != 0
+                {
                     let process = process_of(e, this);
-                    let target = e.vcall(process, 0x148, &args![]).u32();
-                    let target_state = e.mem.u32(target.wrapping_add(0x8));
-                    if target_state != 0 {
-                        attack_ok = true;
-                        let player = e.mem.u32(PLAYER_SINGLETON);
-                        if e.call(0x0052_5980, &args![target_state, player]).u32() != 0 {
-                            let process = process_of(e, this);
-                            let list = e.vcall(process, 0x14c, &args![]).u32();
-                            if list == 0 {
-                                attack_ok = false;
-                            } else {
-                                let count = (e.mem.u32(list.wrapping_add(0x4)) as i32);
-                                let limit = e.mem.u8(target_state.wrapping_add(0x102)) as i32;
-                                if count < limit {
-                                    attack_ok = false;
-                                }
-                            }
-                        }
-                    }
+                    e.vcall(process, 0x14c, &args![]);
                 }
             }
         }
-        let _ = attack_ok;
         let process = process_of(e, this);
         if e.vcall(process, 0x40c, &args![]).u32() != 0 || e.vcall(this, 0x234, &args![]).bool() {
             e.call(0x009c_8950, &args![VATS_OBJECT, 0u32, 0u32]);
-            e.mem.set_u8(this.wrapping_add(0x79a), u8::from(false));
+            e.mem.set_u8(this.wrapping_add(F_AI_ACTIVATE), 0);
             e.mem.set_u32(PENDING_OBJECT_011E0788, 0u32);
-            if !byte(e, this.wrapping_add(0x64a)) {
+            if !byte(e, this.wrapping_add(F_THIRD_PERSON)) {
                 e.call(0x0095_0340, &args![this, 1u32]);
             }
         }
         let controlled =
             e.call(0x0093_a740, &args![this]).bool() || e.vcall(this, 0x22c, &args![0u32]).bool();
         if controlled {
-            if byte(e, this.wrapping_add(0x64b))
-                && !byte(e, this.wrapping_add(0x64a))
+            if byte(e, this.wrapping_add(F_ACTUALLY_THIRD_PERSON))
+                && !byte(e, this.wrapping_add(F_THIRD_PERSON))
                 && typed_call!(
                     FAMILY,
                     0x005a_03f0,
@@ -1096,7 +1090,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
             {
                 e.call(0x0095_1a10, &args![this, 1u32]);
             }
-            let mover = e.mem.u32(this.wrapping_add(0x190));
+            let mover = e.mem.u32(this.wrapping_add(F_MOVER));
             let word_value = e.mem.u16(word_slot) as u32;
             e.vcall(mover, 0xc, &args![word_value]);
             let counter: f32 = e.mem.f32(CONTROL_COUNTER_011E0798);
@@ -1166,16 +1160,18 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                     e.mem.set_f32(CONTROL_COUNTER_011E0798, 0.0f32);
                 }
             }
-            if e.mem.u8(this + 0x64c) == e.mem.u8(this + 0x64a) {
+            if e.mem.u8(this.wrapping_add(F_WANT_THIRD_PERSON))
+                == e.mem.u8(this.wrapping_add(F_THIRD_PERSON))
+            {
                 typed_call!(
                     ai::FAMILY,
                     0x0088_6360,
                     ai::actor_frame::update(e, Ptr::new(this), delta)
                 );
             }
-            let mover = e.mem.u32(this.wrapping_add(0x190));
+            let mover = e.mem.u32(this.wrapping_add(F_MOVER));
             e.call(0x009e_a570, &args![mover, ZERO_VECTOR]);
-            let mover = e.mem.u32(this.wrapping_add(0x190));
+            let mover = e.mem.u32(this.wrapping_add(F_MOVER));
             e.vcall(mover, 0x14, &args![delta]);
             let chase_scale = setting(e, CAMERA_SETTING_011CD62C);
             if chase_scale as f64 > zero {
@@ -1244,22 +1240,24 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
             e.vcall(this, 0x1e0, &args![]);
             let ahead: f32 = e.mem.f32(MOVE_SPEED_011A3B3C);
             let behind: f32 = e.mem.f32(LOOK_SPEED_011A3B40);
-            if byte(e, this.wrapping_add(0x64a)) {
+            if byte(e, this.wrapping_add(F_THIRD_PERSON)) {
                 e.call(0x0089_5110, &args![this, ahead, behind]);
             }
-            let toggled = !byte(e, this.wrapping_add(0x64a));
-            e.mem.set_u8(this.wrapping_add(0x64a), u8::from(toggled));
-            if byte(e, this.wrapping_add(0x64a)) {
+            let toggled = !byte(e, this.wrapping_add(F_THIRD_PERSON));
+            e.mem
+                .set_u8(this.wrapping_add(F_THIRD_PERSON), u8::from(toggled));
+            if byte(e, this.wrapping_add(F_THIRD_PERSON)) {
                 e.call(0x0089_5110, &args![this, ahead, behind]);
             }
             e.call(0x008d_3550, &args![this, delta]);
-            let first_person = !byte(e, this.wrapping_add(0x64a));
+            let first_person = !byte(e, this.wrapping_add(F_THIRD_PERSON));
             let animation = e.call(0x0095_0a60, &args![this, first_person]).u32();
             e.call(0x0088_85e0, &args![this, animation, delta]);
-            let toggled = !byte(e, this.wrapping_add(0x64a));
-            e.mem.set_u8(this.wrapping_add(0x64a), u8::from(toggled));
+            let toggled = !byte(e, this.wrapping_add(F_THIRD_PERSON));
+            e.mem
+                .set_u8(this.wrapping_add(F_THIRD_PERSON), u8::from(toggled));
             e.call(0x008d_3550, &args![this, delta]);
-            let first_person = !byte(e, this.wrapping_add(0x64a));
+            let first_person = !byte(e, this.wrapping_add(F_THIRD_PERSON));
             let animation = e.call(0x0095_0a60, &args![this, first_person]).u32();
             e.call(0x0088_85e0, &args![this, animation, delta]);
             e.call(0x0094_ae40, &args![this, 0u32, 0u32]);
@@ -1278,8 +1276,8 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
             );
             let parent = e.mem.u32(this.wrapping_add(0x40));
             let music = e.call(0x0054_74b0, &args![parent, 0u32]).u32();
-            e.mem.set_u32(this.wrapping_add(0x7b4), music);
-            if byte(e, this.wrapping_add(0x79a)) {
+            e.mem.set_u32(this.wrapping_add(F_MUSIC_TYPE), music);
+            if byte(e, this.wrapping_add(F_AI_ACTIVATE)) {
                 if e.mem.u32(PENDING_OBJECT_011E0788) != 0 {
                     if e.mem.u32(STATIC_FLAGS_011E0BC8) & 1 == 0 {
                         let flags = e.mem.u32(STATIC_FLAGS_011E0BC8);
@@ -1287,18 +1285,16 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                         let interval = setting(e, ACTIVATE_INTERVAL_SETTING);
                         e.mem.set_f32(ACTIVATE_TIMER_011E0BC4, interval);
                     }
-                    let wait_a = (typed_call!(
+                    let wait_a = typed_call!(
                         FAMILY,
                         0x00a2_4660,
-                        controls::control_state(e, main_state, 5 as i32, 1)
-                    ) as u32)
-                        != 0
-                        || (typed_call!(
+                        controls::control_state(e, main_state, 5, 1)
+                    ) != 0
+                        || typed_call!(
                             FAMILY,
                             0x00a2_4660,
-                            controls::control_state(e, main_state, 5 as i32, 0)
-                        ) as u32)
-                            != 0;
+                            controls::control_state(e, main_state, 5, 0)
+                        ) != 0;
                     if wait_a
                         && !typed_call!(FAMILY, 0x005a_03f0, readers::controls_disabled(e, this, 1))
                     {
@@ -1343,18 +1339,17 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                     if e.vcall(process, 0x3e4, &args![]).i32() == -1 {
                         let process = process_of(e, this);
                         if e.vcall(process, 0x40c, &args![]).u32() == 0 {
-                            e.mem.set_u8(this.wrapping_add(0x79a), u8::from(false));
+                            e.mem.set_u8(this.wrapping_add(F_AI_ACTIVATE), 0);
                             e.mem.set_u32(PENDING_OBJECT_011E0788, 0u32);
                         }
                     }
                 }
             }
-            if (typed_call!(
+            if typed_call!(
                 FAMILY,
                 0x00a2_4660,
-                controls::control_state(e, main_state, 0x1au32 as i32, 1)
-            ) as u32)
-                != 0
+                controls::control_state(e, main_state, 0x1a, 1)
+            ) != 0
             {
                 let reactor = e.mem.u32(FAST_TRAVEL_REACTOR);
                 if e.call(0x0085_09f0, &args![reactor]).bool() {
@@ -1368,12 +1363,11 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                     break 'activation;
                 }
                 e.call(0x008c_3c40, &args![this, 0u32, 0u32]);
-                if (typed_call!(
+                if typed_call!(
                     FAMILY,
                     0x00a2_4660,
-                    controls::control_state(e, main_state, 5 as i32, 1)
-                ) as u32)
-                    == 0
+                    controls::control_state(e, main_state, 5, 1)
+                ) == 0
                     || e.call(0x0096_7ae0, &args![this]).bool()
                     || typed_call!(
                         interface::FAMILY,
@@ -1381,8 +1375,8 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                         interface::interface_cpp::interface_is_in_menu_mode(e)
                     )
                     || e.vcall(this, 0x234, &args![]).bool()
-                    || (e.mem.u8(this.wrapping_add(0x64f)) != 0
-                        || e.mem.u8(this.wrapping_add(0x64d)) != 0)
+                    || (e.mem.u8(this.wrapping_add(F_TEMP_FIRST_PERSON)) != 0
+                        || e.mem.u8(this.wrapping_add(F_TEMP_THIRD_PERSON)) != 0)
                 {
                     break 'activation;
                 }
@@ -1426,7 +1420,9 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                 if class != u32::MAX {
                     blocked = true;
                 }
-                if e.mem.u8(this + 0x64c) != e.mem.u8(this + 0x64a) {
+                if e.mem.u8(this.wrapping_add(F_WANT_THIRD_PERSON))
+                    != e.mem.u8(this.wrapping_add(F_THIRD_PERSON))
+                {
                     blocked = true;
                 }
                 if e.call(0x0094_4340, &args![this]).bool() {
@@ -1539,17 +1535,16 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
         e.call(0x0095_3d40, &args![this]);
         e.call(0x0095_3d00, &args![this]);
         let mut looked_flag = false; // -0x139
-        let ammo_timer = e.mem.f32(this.wrapping_add(0xd50));
+        let ammo_timer = e.mem.f32(this.wrapping_add(F_AMMO_SWAP_TIMER));
         e.mem.set_f32(
-            this.wrapping_add(0xd50),
+            this.wrapping_add(F_AMMO_SWAP_TIMER),
             (ammo_timer as f64 + delta as f64) as f32,
         );
-        if (typed_call!(
+        if typed_call!(
             FAMILY,
             0x00a2_4660,
-            controls::control_state(e, main_state, 0x12 as i32, 1)
-        ) as u32)
-            != 0
+            controls::control_state(e, main_state, 0x12, 1)
+        ) != 0
         {
             // Seam (JIP LN NVSE's InitRockItLauncher, `PCAmmoSwitchHook` jumped to from
             // `0x940998` in place of the weapon entry test): no words; an answer of 1 skips the
@@ -1576,27 +1571,25 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                 let third_up = third == 2 || third == 0;
                 if !first_up || (!second_up && !third_up) {
                     let interval = setting(e, AMMO_SWAP_SETTING);
-                    let timer = e.mem.f32(this.wrapping_add(0xd50));
+                    let timer = e.mem.f32(this.wrapping_add(F_AMMO_SWAP_TIMER));
                     let long_enough = (interval as f64) < timer as f64;
                     e.call(0x0094_62c0, &args![this, long_enough, 0u32]);
                     if long_enough {
-                        e.mem.set_f32(this.wrapping_add(0xd50), 0.0);
+                        e.mem.set_f32(this.wrapping_add(F_AMMO_SWAP_TIMER), 0.0);
                     }
                 }
             }
         }
-        if (typed_call!(
+        if typed_call!(
             FAMILY,
             0x00a2_4660,
-            controls::control_state(e, main_state, 7 as i32, 1)
-        ) as u32)
-            != 0
-            || (typed_call!(
+            controls::control_state(e, main_state, 7, 1)
+        ) != 0
+            || typed_call!(
                 FAMILY,
                 0x00a2_4660,
-                controls::control_state(e, main_state, 7 as i32, 0)
-            ) as u32)
-                != 0
+                controls::control_state(e, main_state, 7, 0)
+            ) != 0
         {
             if !typed_call!(FAMILY, 0x005a_03f0, readers::controls_disabled(e, this, 8)) {
                 let held: f32 = e.mem.f32(HELD_TIMER_011E07E0);
@@ -1646,38 +1639,37 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                     }
                 }
             }
-        } else if (typed_call!(
+        } else if typed_call!(
             FAMILY,
             0x00a2_4660,
-            controls::control_state(e, main_state, 7 as i32, 2)
-        ) as u32)
-            == 0
+            controls::control_state(e, main_state, 7, 2)
+        ) == 0
         {
             e.mem.set_f32(HELD_TIMER_011E07E0, 0.0f32);
             e.mem.set_u8(HELD_FLAG_011E0BC1, 0);
         }
         e.call(0x0096_73d0, &args![this, delta]);
-        if (typed_call!(
+        if typed_call!(
             FAMILY,
             0x00a2_4660,
-            controls::control_state(e, main_state, 0x0au32 as i32, 1)
-        ) as u32)
-            != 0
+            controls::control_state(e, main_state, 0x0a, 1)
+        ) != 0
         {
-            let toggled = !byte(e, this.wrapping_add(0x651));
-            e.mem.set_u8(this.wrapping_add(0x651), u8::from(toggled));
+            let toggled = !byte(e, this.wrapping_add(F_ALWAYS_RUN));
+            e.mem
+                .set_u8(this.wrapping_add(F_ALWAYS_RUN), u8::from(toggled));
         }
-        if (typed_call!(
+        if typed_call!(
             FAMILY,
             0x00a2_4660,
-            controls::control_state(e, main_state, 0x0bu32 as i32, 1)
-        ) as u32)
-            != 0
+            controls::control_state(e, main_state, 0x0b, 1)
+        ) != 0
         {
-            let toggled = !byte(e, this.wrapping_add(0x652));
-            e.mem.set_u8(this.wrapping_add(0x652), u8::from(toggled));
+            let toggled = !byte(e, this.wrapping_add(F_AUTO_MOVE));
+            e.mem
+                .set_u8(this.wrapping_add(F_AUTO_MOVE), u8::from(toggled));
         }
-        if byte(e, this.wrapping_add(0x652))
+        if byte(e, this.wrapping_add(F_AUTO_MOVE))
             && !typed_call!(
                 interface::FAMILY,
                 0x0070_9bc0,
@@ -1689,47 +1681,42 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                 interface::interface_cpp::interface_is_in_menu_mode(e)
             )
         {
-            if (typed_call!(
+            if typed_call!(
                 FAMILY,
                 0x00a2_4660,
-                controls::control_state(e, main_state, 0 as i32, 0)
-            ) as u32)
-                != 0
-                || (typed_call!(
+                controls::control_state(e, main_state, 0, 0)
+            ) != 0
+                || typed_call!(
                     FAMILY,
                     0x00a2_4660,
-                    controls::control_state(e, main_state, 1 as i32, 0)
-                ) as u32)
-                    != 0
-                || (typed_call!(
+                    controls::control_state(e, main_state, 1, 0)
+                ) != 0
+                || typed_call!(
                     FAMILY,
                     0x00a2_4660,
-                    controls::control_state(e, main_state, 3 as i32, 0)
-                ) as u32)
-                    != 0
-                || (typed_call!(
+                    controls::control_state(e, main_state, 3, 0)
+                ) != 0
+                || typed_call!(
                     FAMILY,
                     0x00a2_4660,
-                    controls::control_state(e, main_state, 2 as i32, 0)
-                ) as u32)
-                    != 0
+                    controls::control_state(e, main_state, 2, 0)
+                ) != 0
             {
-                e.mem.set_u8(this.wrapping_add(0x652), u8::from(false));
+                e.mem.set_u8(this.wrapping_add(F_AUTO_MOVE), 0);
             } else {
                 typed_call!(
                     FAMILY,
                     0x00a2_4280,
-                    controls::set_control_held(e, main_state, 0 as i32)
+                    controls::set_control_held(e, main_state, 0)
                 );
             }
         }
         let mut crouch_handled = false; // -0x160
-        if (typed_call!(
+        if typed_call!(
             FAMILY,
             0x00a2_4660,
-            controls::control_state(e, main_state, 8 as i32, 1)
-        ) as u32)
-            != 0
+            controls::control_state(e, main_state, 8, 1)
+        ) != 0
         {
             let busy = e.vcall(this, 0x234, &args![]).bool()
                 || e.vcall(this, 0x22c, &args![0u32]).bool()
@@ -1773,7 +1760,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                     e.call(0x0068_a7d0, &args![handle, position]);
                     e.call(SOUND_HANDLE_PLAY, &args![handle, 0u32]);
                     e.vcall(this, 0x340, &args![argument]);
-                    if e.mem.u8(this + 0x64f) == 0 {
+                    if e.mem.u8(this.wrapping_add(F_TEMP_FIRST_PERSON)) == 0 {
                         e.call(0x008b_b650, &args![this, 0u32, 0u32, 0u32]);
                         e.call(0x0089_4cc0, &args![this, 0u32]);
                     }
@@ -1806,7 +1793,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
             e.mem.set_u32(forward + 4 * i as u32, *word);
         }
         e.call(0x0043_9f50, &args![matrix, 1u32, right]);
-        if !(e.mem.u32(this.wrapping_add(8)) & 0x10 != 0) {
+        if e.mem.u32(this.wrapping_add(8)) & 0x10 == 0 {
             e.mem.set_f32(right + 8, 0.0);
             typed_call!(
                 dispatch::FAMILY,
@@ -1817,7 +1804,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
             e.call(0x0043_9f50, &args![matrix, 0u32, forward]);
         }
         let mut grab_flag = false; // -0x1ed
-        if e.mem.u32(this.wrapping_add(0x63c)) == 2 {
+        if e.mem.u32(this.wrapping_add(F_GRAB_TYPE)) == 2 {
             grab_flag = e.call(0x0096_13c0, &args![this, delta]).bool();
         }
         e.call(0x0096_2350, &args![this]);
@@ -1829,17 +1816,17 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
             axis_a = typed_call!(
                 FAMILY,
                 0x00a2_3390,
-                controls::axis_value(e, main_state, 0 as i32, 7)
+                controls::axis_value(e, main_state, 0, 7)
             );
             axis_c = typed_call!(
                 FAMILY,
                 0x00a2_3390,
-                controls::axis_value(e, main_state, 0 as i32, 9)
+                controls::axis_value(e, main_state, 0, 9)
             );
             axis_b = typed_call!(
                 FAMILY,
                 0x00a2_3390,
-                controls::axis_value(e, main_state, 0 as i32, 8)
+                controls::axis_value(e, main_state, 0, 8)
             );
             // The dead zones: the exe's `0x1ea9` (immediates `0x941157`, `0x941177`) and `0x21f1`
             // (`0x941197`) unless JIP LN NVSE's `SetDeadZoneLS` and `SetDeadZoneRS` rewrote them.
@@ -1962,18 +1949,16 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                 pathing::point::length(e, Ptr::new(stick))
             ));
             if stick_length > zero {
-                let run_asked = (typed_call!(
+                let run_asked = typed_call!(
                     FAMILY,
                     0x00a2_4660,
-                    controls::control_state(e, main_state, 9 as i32, 1)
-                ) as u32)
-                    != 0
-                    || (typed_call!(
+                    controls::control_state(e, main_state, 9, 1)
+                ) != 0
+                    || typed_call!(
                         FAMILY,
                         0x00a2_4660,
-                        controls::control_state(e, main_state, 9 as i32, 0)
-                    ) as u32)
-                        != 0
+                        controls::control_state(e, main_state, 9, 0)
+                    ) != 0
                     || full_speed;
                 // xNVSE's `MaybePreventRunningForControllers` (a jump at 00941702, the run block's
                 // first instruction) is meant to skip to 00941792 (the walk flag) with the mods'
@@ -1988,7 +1973,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                         && !e.call(0x008b_bc10, &args![this]).bool();
                     if run {
                         let limit = setting(e, RUN_WEIGHT_SETTING);
-                        let weight = e.mem.f32(this.wrapping_add(0x640));
+                        let weight = e.mem.f32(this.wrapping_add(F_GRAB_WEIGHT));
                         run = (limit as f64) >= weight as f64;
                     }
                     if run {
@@ -2105,7 +2090,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                 typed_call!(
                     FAMILY,
                     0x00a2_4280,
-                    controls::set_control_held(e, main_state, 9 as i32)
+                    controls::set_control_held(e, main_state, 9)
                 );
                 let process = process_of(e, this);
                 if e.vcall(process, 0x3e4, &args![]).u32() != 7
@@ -2116,21 +2101,19 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                 }
             }
             let run_held = |e: &mut Engine| {
-                (typed_call!(
+                typed_call!(
                     FAMILY,
                     0x00a2_4660,
-                    controls::control_state(e, main_state, 9 as i32, 1)
-                ) as u32)
-                    != 0
-                    || (typed_call!(
+                    controls::control_state(e, main_state, 9, 1)
+                ) != 0
+                    || typed_call!(
                         FAMILY,
                         0x00a2_4660,
-                        controls::control_state(e, main_state, 9 as i32, 0)
-                    ) as u32)
-                        != 0
+                        controls::control_state(e, main_state, 9, 0)
+                    ) != 0
             };
             if !typed_call!(FAMILY, 0x004b_71d0, readers::platform_swap(e))
-                && byte(e, this.wrapping_add(0x651))
+                && byte(e, this.wrapping_add(F_ALWAYS_RUN))
             {
                 if !run_held(e) {
                     let process = process_of(e, this);
@@ -2141,7 +2124,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                         typed_call!(
                             FAMILY,
                             0x00a2_4280,
-                            controls::set_control_held(e, main_state, 9 as i32)
+                            controls::set_control_held(e, main_state, 9)
                         );
                         or_word(e, word_slot, 0x200);
                     }
@@ -2156,7 +2139,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                 }
             }
             let limit = setting(e, RUN_WEIGHT_SETTING);
-            let weight = e.mem.f32(this.wrapping_add(0x640));
+            let weight = e.mem.f32(this.wrapping_add(F_GRAB_WEIGHT));
             if (limit as f64) < weight as f64 {
                 and_word(e, word_slot, 0xfdff);
             }
@@ -2218,25 +2201,24 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                 or_word(e, word_slot, 0x8);
             }
         }
-        let _ = grab_flag;
         // ---- 00941d13: apply the input ----
         if e.mem.u32(VATS_OBJECT.wrapping_add(0x8)) == 4 {
             and_word(e, word_slot, 0xffc0);
         }
-        let mover = e.mem.u32(this.wrapping_add(0x190));
+        let mover = e.mem.u32(this.wrapping_add(F_MOVER));
         let word_value = e.mem.u16(word_slot) as u32;
         e.vcall(mover, 0xc, &args![word_value]);
         if crouch_handled {
             e.call(0x0088_4f80, &args![this]);
         }
-        let mover = e.mem.u32(this.wrapping_add(0x190));
+        let mover = e.mem.u32(this.wrapping_add(F_MOVER));
         e.vcall(mover, 0x18, &args![delta]);
         e.call(0x0095_03d0, &args![this]);
         e.call(0x0095_0530, &args![this]);
-        let third_person = e.mem.u8(this + 0x64a);
-        e.mem.set_u8(this + 0x648, third_person);
-        e.mem.set_u8(this.wrapping_add(0x649), u8::from(true));
-        e.mem.set_u8(this + 0x64a, 1);
+        let third_person = e.mem.u8(this.wrapping_add(F_THIRD_PERSON));
+        e.mem.set_u8(this.wrapping_add(0x648), third_person);
+        e.mem.set_u8(this.wrapping_add(F_THIRD_PERSON_SAVED), 1);
+        e.mem.set_u8(this.wrapping_add(F_THIRD_PERSON), 1);
         let skip_cancel = held_attack_goes_on(e, this, main_state);
         if !skip_cancel {
             let process = process_of(e, this);
@@ -2267,11 +2249,11 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
             }
         }
         if busy || typed_call!(FAMILY, 0x005a_03f0, readers::controls_disabled(e, this, 1)) {
-            let mover = e.mem.u32(this.wrapping_add(0x190));
+            let mover = e.mem.u32(this.wrapping_add(F_MOVER));
             e.call(0x009e_a360, &args![mover, 0x33fu32, 0u32]);
         }
         if !busy && !typed_call!(FAMILY, 0x005a_03f0, readers::controls_disabled(e, this, 8)) {
-            let grab_type = e.mem.u32(this.wrapping_add(0x63c));
+            let grab_type = e.mem.u32(this.wrapping_add(F_GRAB_TYPE));
             if grab_type == 2 || grab_type == 3 {
                 e.mem.set_u32(HOLD_VALUE_011E07AC, 0u32);
                 e.mem.set_f32(HOLD_VALUE_011E07B0, 0.0f32);
@@ -2280,25 +2262,24 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                 // 00941f4f and 00941f5f): each read is made, and answers 0 with the mods' aiming
                 // disabled.
                 let aim = engine_core::extend::controls_alt::AIMING_OR_BLOCKING;
-                if ((typed_call!(
+                if (typed_call!(
                     FAMILY,
                     0x00a2_4660,
-                    controls::control_state(e, main_state, 6 as i32, 1)
-                ) as u32)
-                    != 0
+                    controls::control_state(e, main_state, 6, 1)
+                ) != 0
                     && !alt_blocked(e, aim))
-                    || ((typed_call!(
+                    || (typed_call!(
                         FAMILY,
                         0x00a2_4660,
-                        controls::control_state(e, main_state, 6 as i32, 0)
-                    ) as u32)
-                        != 0
+                        controls::control_state(e, main_state, 6, 0)
+                    ) != 0
                         && !alt_blocked(e, aim))
                 {
                     let process = process_of(e, this);
                     if e.vcall(process, 0x3e4, &args![]).u32() != 7
                         && !e.call(0x008b_bc10, &args![this]).bool()
-                        && e.mem.u8(this + 0x64c) == e.mem.u8(this + 0x64b)
+                        && e.mem.u8(this.wrapping_add(F_WANT_THIRD_PERSON))
+                            == e.mem.u8(this.wrapping_add(F_ACTUALLY_THIRD_PERSON))
                         && !e.call(0x0096_7ae0, &args![this]).bool()
                         && {
                             let process = process_of(e, this);
@@ -2324,18 +2305,16 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                             moved_flag = true;
                         }
                     }
-                } else if (typed_call!(
+                } else if typed_call!(
                     FAMILY,
                     0x00a2_4660,
-                    controls::control_state(e, main_state, 6 as i32, 2)
-                ) as u32)
-                    != 0
-                    || (typed_call!(
+                    controls::control_state(e, main_state, 6, 2)
+                ) != 0
+                    || typed_call!(
                         FAMILY,
                         0x00a2_4660,
-                        controls::control_state(e, main_state, 6 as i32, 0)
-                    ) as u32)
-                        == 0
+                        controls::control_state(e, main_state, 6, 0)
+                    ) == 0
                     || e.call(0x0096_7ae0, &args![this]).bool()
                 {
                     let mut release = e.call(0x008b_bc10, &args![this]).bool();
@@ -2365,7 +2344,11 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
             && !typed_call!(FAMILY, 0x005a_03f0, readers::controls_disabled(e, this, 1))
             // xNVSE's `GetControlState_JumpingHook` (the call at 0094215f): 0 with the mods'
             // jumping disabled.
-            && (typed_call!(FAMILY, 0x00a2_4660, controls::control_state(e, main_state, 0x0cu32 as i32, 1)) as u32) != 0
+            && typed_call!(
+                FAMILY,
+                0x00a2_4660,
+                controls::control_state(e, main_state, 0x0c, 1)
+            ) != 0
             && !alt_blocked(e, engine_core::extend::controls_alt::JUMPING)
             && !e.vcall(this, 0x358, &args![]).bool()
         {
@@ -2389,14 +2372,13 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                     }
                 }
                 if e.call(0x008a_7570, &args![this]).u32() != 0x0c {
-                    let free_hands = !(e.call(0x0088_49c0, &args![this]).bool()
-                        || (e.mem.u8(this.wrapping_add(0x14d)) != 0));
-                    let held_6 = (typed_call!(
+                    // The free hands test (its answer unused; `005a2030` after it is a read).
+                    e.call(0x0088_49c0, &args![this]);
+                    let held_6 = typed_call!(
                         FAMILY,
                         0x00a2_4660,
-                        controls::control_state(e, main_state, 6 as i32, 0)
-                    ) as u32)
-                        != 0;
+                        controls::control_state(e, main_state, 6, 0)
+                    ) != 0;
                     let blocking = e.call(0x0089_4d60, &args![this]).bool();
                     if held_6 {
                         if typed_call!(
@@ -2422,7 +2404,6 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                             e.vcall(this, 0x254, &args![]);
                         }
                     }
-                    let _ = free_hands;
                     e.call(0x0095_f6a0, &args![this]);
                     moved_flag = true;
                 }
@@ -2444,19 +2425,17 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                 );
             }
         }
-        let mut wait_menu = false; // -0x2c8
-                                   // xNVSE's `WaitMenuControlPress::GetPCControlFlags_Hook` (the call at 0094239c): the
-                                   // flags read, then 1 with the mods' waiting disabled.
-        if (typed_call!(
+        // The wait key. xNVSE's `WaitMenuControlPress::GetPCControlFlags_Hook` (the call at
+        // 0094239c): the control flags read (`005a03d0`, in place), then 1 with the mods' waiting
+        // disabled.
+        if typed_call!(
             FAMILY,
             0x00a2_4660,
-            controls::control_state(e, main_state, 0x0fu32 as i32, 1)
-        ) as u32)
-            != 0
-            && !((e.mem.u8(this.wrapping_add(0x680)) != 0)
+            controls::control_state(e, main_state, 0x0f, 1)
+        ) != 0
+            && !(e.mem.u8(this.wrapping_add(0x680)) != 0
                 || alt_blocked(e, engine_core::extend::controls_alt::WAIT))
         {
-            let _ = &mut wait_menu;
             let icon = FAST_TRAVEL_ICON;
             if e.vcall(this, 0x448, &args![]).bool() {
                 show_text(e, MESSAGE_SETTING_011D4474, icon);
@@ -2502,8 +2481,8 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                             } else if e.call(0x0050_98e0, &args![PROCESS_LISTS]).bool() {
                                 show_text(e, MESSAGE_SETTING_011D4B10, icon);
                             } else {
-                                let waiting = e.mem.u32(this.wrapping_add(0x68)) != 0 && {
-                                    let process_like = e.mem.u32(this.wrapping_add(0x68));
+                                let waiting = e.mem.u32(this.wrapping_add(F_PROCESS)) != 0 && {
+                                    let process_like = e.mem.u32(this.wrapping_add(F_PROCESS));
                                     e.vcall(process_like, 0x764, &args![]).f64() != zero
                                 };
                                 if waiting {
@@ -2530,16 +2509,17 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                 }
             }
         }
-        e.mem.set_u8(this + 0x64a, 1);
+        e.mem.set_u8(this.wrapping_add(F_THIRD_PERSON), 1);
         e.vcall(this, 0x1e0, &args![]);
         let ahead: f32 = e.mem.f32(MOVE_SPEED_011A3B3C);
         let behind: f32 = e.mem.f32(LOOK_SPEED_011A3B40);
         e.call(0x0089_5110, &args![this, ahead, behind]);
         let process = process_of(e, this);
         e.vcall(process, 0x41c, &args![this]);
-        let saved_third_person = e.mem.u8(this + 0x648);
-        e.mem.set_u8(this + 0x64a, saved_third_person);
-        e.mem.set_u8(this.wrapping_add(0x649), u8::from(false));
+        let saved_third_person = e.mem.u8(this.wrapping_add(0x648));
+        e.mem
+            .set_u8(this.wrapping_add(F_THIRD_PERSON), saved_third_person);
+        e.mem.set_u8(this.wrapping_add(F_THIRD_PERSON_SAVED), 0);
         if (e.mem.u8(this.wrapping_add(0x658)) != 0) {
             e.call(0x0094_df80, &args![this]);
         }
@@ -2548,7 +2528,6 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
             e.mem.u8(setting) != 0
         } {
             if !(e.mem.u32(this.wrapping_add(8)) & 0x10 != 0) {
-                let _ = local(frame, -0x2e0);
                 let controller = e.call(0x0093_06d0, &args![this]).u32();
                 if controller != 0 {
                     e.call(0x0056_20e0, &args![controller, position_copy]);
@@ -2561,37 +2540,39 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
         } else {
             e.call(0x0069_3ef0, &args![this, 0u32]);
         }
-        let mover = e.mem.u32(this.wrapping_add(0x190));
+        let mover = e.mem.u32(this.wrapping_add(F_MOVER));
         e.call(0x009e_a570, &args![mover, forward]);
-        let mover = e.mem.u32(this.wrapping_add(0x190));
+        let mover = e.mem.u32(this.wrapping_add(F_MOVER));
         e.vcall(mover, 0x14, &args![delta]);
         e.call(0x0094_7b10, &args![this]);
         if e.mem.u16(word_slot) & 0xf != 0 {
             moved_flag = true;
         }
-        if (typed_call!(
+        if typed_call!(
             FAMILY,
             0x00a2_4660,
-            controls::control_state(e, main_state, 0x19 as i32, 1)
-        ) as u32)
-            != 0
+            controls::control_state(e, main_state, 0x19, 1)
+        ) != 0
         {
             let reactor = e.mem.u32(FAST_TRAVEL_REACTOR);
             e.call(0x0085_09a0, &args![reactor]);
         }
-        if (typed_call!(
+        if typed_call!(
             FAMILY,
             0x00a2_4660,
-            controls::control_state(e, main_state, 0x1au32 as i32, 1)
-        ) as u32)
-            != 0
+            controls::control_state(e, main_state, 0x1a, 1)
+        ) != 0
         {
             let reactor = e.mem.u32(FAST_TRAVEL_REACTOR);
             e.call(0x0085_09f0, &args![reactor]);
         }
         // xNVSE's `GetControlState_VATSHook` (the call at 00942884): 0 with the mods' V.A.T.S.
         // disabled.
-        let quick_slot = typed_call!(FAMILY, 0x00a2_4660, controls::control_state(e, main_state, 0x10 as i32, 1)) > 0 // -0x309
+        let quick_slot = typed_call!(
+            FAMILY,
+            0x00a2_4660,
+            controls::control_state(e, main_state, 0x10, 1)
+        ) > 0 // -0x309
             && !alt_blocked(e, engine_core::extend::controls_alt::ENTER_VATS);
         let mut run_body = e.mem.u8(QUICK_STATE_011E0780) != 0;
         if !run_body && quick_slot {
@@ -2650,15 +2631,16 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                     }
                 }
                 let mut opened = false;
-                if pipboy_ok && !byte(e, this.wrapping_add(0x64f)) {
+                if pipboy_ok && !byte(e, this.wrapping_add(F_TEMP_FIRST_PERSON)) {
                     let first = e.call(0x0071_6440, &args![]).f64();
                     let second = e.call(0x0094_43f0, &args![]).f64();
                     if first == second
-                        && !byte(e, this.wrapping_add(0x64d))
+                        && !byte(e, this.wrapping_add(F_TEMP_THIRD_PERSON))
                         && e.call(0x008a_16d0, &args![this]).bool()
                         && !e.call(0x0095_0090, &args![this]).bool()
-                        && !byte(e, this.wrapping_add(0x64a))
-                        && e.mem.u8(this + 0x64c) == e.mem.u8(this + 0x64a)
+                        && !byte(e, this.wrapping_add(F_THIRD_PERSON))
+                        && e.mem.u8(this.wrapping_add(F_WANT_THIRD_PERSON))
+                            == e.mem.u8(this.wrapping_add(F_THIRD_PERSON))
                     {
                         opened = true;
                     }
@@ -2680,12 +2662,13 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                 } else {
                     e.mem.set_u8(QUICK_STATE_011E0780, 1);
                     e.call(0x008a_6840, &args![this, 1u32]);
-                    if e.call(0x0095_0090, &args![this]).bool() || byte(e, this.wrapping_add(0x64a))
+                    if e.call(0x0095_0090, &args![this]).bool()
+                        || byte(e, this.wrapping_add(F_THIRD_PERSON))
                     {
                         e.call(0x0095_00a0, &args![this]);
                         e.call(0x0095_1a10, &args![this, 1u32]);
-                        e.mem.set_u8(this.wrapping_add(0x64c), u8::from(false));
-                        e.mem.set_u8(this.wrapping_add(0x64a), u8::from(false));
+                        e.mem.set_u8(this.wrapping_add(F_WANT_THIRD_PERSON), 0);
+                        e.mem.set_u8(this.wrapping_add(F_THIRD_PERSON), 0);
                     }
                 }
             } else {
@@ -2706,22 +2689,21 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
         }
         if !e.call(0x0096_7ae0, &args![this]).bool()
             && e.mem.u32(PENDING_OBJECT_011E0788) == 0
-            && !byte(e, this.wrapping_add(0x64f))
-            && (!byte(e, this.wrapping_add(0x64d)) || e.mem.u8(STATE_FLAG_011E07B8) != 0)
+            && !byte(e, this.wrapping_add(F_TEMP_FIRST_PERSON))
+            && (!byte(e, this.wrapping_add(F_TEMP_THIRD_PERSON))
+                || e.mem.u8(STATE_FLAG_011E07B8) != 0)
             && e.mem.u8(QUICK_STATE_011E0780) == 0
         {
-            if ((typed_call!(
+            if (typed_call!(
                 FAMILY,
                 0x00a2_4660,
-                controls::control_state(e, main_state, 0x0du32 as i32, 1)
-            ) as u32)
-                != 0
-                || (typed_call!(
+                controls::control_state(e, main_state, 0x0d, 1)
+            ) != 0
+                || typed_call!(
                     FAMILY,
                     0x00a2_4660,
-                    controls::control_state(e, main_state, 0x0du32 as i32, 0)
-                ) as u32)
-                    != 0)
+                    controls::control_state(e, main_state, 0x0d, 0)
+                ) != 0)
                 && !typed_call!(
                     FAMILY,
                     0x005a_03f0,
@@ -2738,7 +2720,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                         moved_flag = true;
                         e.mem.set_u8(STATE_FLAG_011E07C1, 1);
                         if e.mem.u8(STATE_FLAG_011E07B8) == 0 {
-                            let actually = e.mem.u8(this + 0x64b);
+                            let actually = e.mem.u8(this.wrapping_add(F_ACTUALLY_THIRD_PERSON));
                             e.mem.set_u8(SAVED_VIEW_011E0BC0, actually);
                             e.call(0x0095_0110, &args![this, 0u32]);
                             e.mem.set_f32(CAMERA_VALUE_011E07C4, 0.0f32);
@@ -2754,12 +2736,11 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                             .set_f32(CAMERA_TIMER_011E07C8, (timer as f64 + delta as f64) as f32);
                     }
                 }
-            } else if (typed_call!(
+            } else if typed_call!(
                 FAMILY,
                 0x00a2_4660,
-                controls::control_state(e, main_state, 0x0du32 as i32, 2)
-            ) as u32)
-                != 0
+                controls::control_state(e, main_state, 0x0d, 2)
+            ) != 0
                 || (e.mem.u8(STATE_FLAG_011E07B8) != 0 && e.mem.u8(STATE_FLAG_011E07B9) == 0)
             {
                 e.mem.set_f32(CAMERA_VALUE_011E07C4, 0.0f32);
@@ -2784,11 +2765,11 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                         )
                     {
                         if e.mem.u8(SAVED_VIEW_011E0BC0) != 0 {
-                            let flag = e.mem.u8(this + 0x64e) == 0;
+                            let flag = e.mem.u8(this.wrapping_add(F_TEMP_SWITCH_BACK)) == 0;
                             e.call(0x0095_0110, &args![this, flag as u32]);
                         }
-                        e.mem.set_u8(this.wrapping_add(0x64d), u8::from(false));
-                        e.mem.set_u8(this.wrapping_add(0x64e), u8::from(false));
+                        e.mem.set_u8(this.wrapping_add(F_TEMP_THIRD_PERSON), 0);
+                        e.mem.set_u8(this.wrapping_add(F_TEMP_SWITCH_BACK), 0);
                     }
                 }
                 e.mem.set_f32(CAMERA_TIMER_011E07C8, 0.0f32);
@@ -2803,12 +2784,11 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
         if e.vcall(process, 0x4c8, &args![]).u32() != 0 && e.mem.u16(word_slot) & 0xf != 0 {
             weapon_ready = true;
         }
-        if (typed_call!(
+        if typed_call!(
             FAMILY,
             0x00a2_4660,
-            controls::control_state(e, main_state, 5 as i32, 1)
-        ) as u32)
-            != 0
+            controls::control_state(e, main_state, 5, 1)
+        ) != 0
             || weapon_ready
         {
             'second_activation: {
@@ -2821,8 +2801,8 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                     )
                     || e.vcall(this, 0x234, &args![]).bool()
                     || grab_flag
-                    || (e.mem.u8(this.wrapping_add(0x64f)) != 0
-                        || e.mem.u8(this.wrapping_add(0x64d)) != 0)
+                    || (e.mem.u8(this.wrapping_add(F_TEMP_FIRST_PERSON)) != 0
+                        || e.mem.u8(this.wrapping_add(F_TEMP_THIRD_PERSON)) != 0)
                 {
                     break 'second_activation;
                 }
@@ -2888,7 +2868,9 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                 if e.call(0x008a_7570, &args![this]).u32() != u32::MAX {
                     blocked = true;
                 }
-                if e.mem.u8(this + 0x64c) != e.mem.u8(this + 0x64a) {
+                if e.mem.u8(this.wrapping_add(F_WANT_THIRD_PERSON))
+                    != e.mem.u8(this.wrapping_add(F_THIRD_PERSON))
+                {
                     blocked = true;
                 }
                 if e.call(0x0094_4340, &args![this]).bool() {
@@ -3072,7 +3054,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                     let value: f32 = e.mem.f32(CAMERA_VALUE_011E0B5C);
                     e.mem.set_f32(CAMERA_VALUE_011E07BC, value);
                     e.mem.set_f32(ORBIT_VALUE_011E08FC, 0.0f32);
-                    if byte(e, this.wrapping_add(0x64a)) {
+                    if byte(e, this.wrapping_add(F_THIRD_PERSON)) {
                         let heading = e.call(0x0093_1d70, &args![this]).f32();
                         e.mem.set_f32(ORBIT_VALUE_011E08F4, heading);
                     } else {
@@ -3122,10 +3104,11 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
             e.call(0x0095_de30, &args![this, delta]);
         }
         for _ in 0..2 {
-            let toggled = !byte(e, this.wrapping_add(0x64a));
-            e.mem.set_u8(this.wrapping_add(0x64a), u8::from(toggled));
+            let toggled = !byte(e, this.wrapping_add(F_THIRD_PERSON));
+            e.mem
+                .set_u8(this.wrapping_add(F_THIRD_PERSON), u8::from(toggled));
             e.call(0x008d_3550, &args![this, delta]);
-            let first_person = !byte(e, this.wrapping_add(0x64a));
+            let first_person = !byte(e, this.wrapping_add(F_THIRD_PERSON));
             let animation = e.call(0x0095_0a60, &args![this, first_person]).u32();
             e.call(0x0088_85e0, &args![this, animation, delta]);
         }
@@ -3192,10 +3175,10 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
         let status_slot = local(frame, -0x2c8);
         e.mem.set_u8(status_slot, 0);
         update_levelup(e, this, status_slot);
-        let reputation = e.mem.u32(this.wrapping_add(0xe0c));
+        let reputation = e.mem.u32(this.wrapping_add(F_REPUTATION_UPDATE));
         if reputation != 0
             && !e.call(0x0095_3c50, &args![this, status_slot]).bool()
-            && !(e.mem.u32(VATS_OBJECT.wrapping_add(8)) != 0)
+            && e.mem.u32(VATS_OBJECT.wrapping_add(8)) == 0
             && !(typed_call!(
                 interface::FAMILY,
                 0x0070_50d0,
@@ -3203,11 +3186,11 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
             ) != 0)
             && !e.call(0x004a_4040, &args![]).bool()
         {
-            let reputation = e.mem.u32(this.wrapping_add(0xe0c));
+            let reputation = e.mem.u32(this.wrapping_add(F_REPUTATION_UPDATE));
             e.call(0x0061_55f0, &args![reputation]);
-            e.mem.set_u32(this.wrapping_add(0xe0c), 0);
+            e.mem.set_u32(this.wrapping_add(F_REPUTATION_UPDATE), 0);
         }
-        if e.mem.u32(this.wrapping_add(0x68)) != 0 {
+        if e.mem.u32(this.wrapping_add(F_PROCESS)) != 0 {
             let process = process_of(e, this);
             e.vcall(process, 0x104, &args![]);
         }
@@ -3235,26 +3218,26 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
         }
         if looked_flag {
             let combat_limit = setting(e, COMBAT_SETTING_011CE3A8);
-            let combat_timer = e.mem.f32(this.wrapping_add(0xd6c));
-            let yield_timer = e.mem.f32(this.wrapping_add(0xd70));
+            let combat_timer = e.mem.f32(this.wrapping_add(F_COMBAT_TIMER));
+            let yield_timer = e.mem.f32(this.wrapping_add(F_YIELD_TIMER));
             if combat_limit as f64 > combat_timer as f64
                 && yield_timer as f64 <= zero
                 && e.call(0x0096_7da0, &args![this]).u32() != 0
             {
                 let interval = setting(e, YIELD_SETTING_011CEDB8);
-                e.mem.set_f32(this.wrapping_add(0xd70), interval);
+                e.mem.set_f32(this.wrapping_add(F_YIELD_TIMER), interval);
             }
         }
-        let yield_timer = e.mem.f32(this.wrapping_add(0xd70));
+        let yield_timer = e.mem.f32(this.wrapping_add(F_YIELD_TIMER));
         if yield_timer as f64 > zero {
             let reduced = (yield_timer as f64 - delta as f64) as f32;
-            e.mem.set_f32(this.wrapping_add(0xd70), reduced);
+            e.mem.set_f32(this.wrapping_add(F_YIELD_TIMER), reduced);
             let floor = typed_call!(
                 draw_f::FAMILY,
                 0x0040_4010,
                 draw_f::helpers::float_max(e, reduced, 0.0f32)
             );
-            e.mem.set_f32(this.wrapping_add(0xd70), floor);
+            e.mem.set_f32(this.wrapping_add(F_YIELD_TIMER), floor);
         }
         let process = process_of(e, this);
         let target = e.vcall(process, 0x148, &args![]).u32();
@@ -3384,7 +3367,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
         }
         typed_call!(FAMILY, 0x0096_4260, aim::update_auto_aim_actor(e, this));
         update_player_beam(e, this, weapon_form, main_state);
-        let last_hello = e.mem.f32(this.wrapping_add(0xe24));
+        let last_hello = e.mem.f32(this.wrapping_add(F_LAST_HELLO));
         if last_hello as f64 > zero {
             let now = typed_call!(FAMILY, 0x0045_7fe0, readers::ticks(e));
             let elapsed = now as f64 - last_hello as f64;
@@ -3392,7 +3375,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
             let scale: f64 = e.mem.f64(HELLO_SCALE);
             if (limit as f64 * scale) < elapsed {
                 let reset: f32 = e.mem.f32(TIMER_RESET);
-                e.mem.set_f32(this.wrapping_add(0xe24), reset);
+                e.mem.set_f32(this.wrapping_add(F_LAST_HELLO), reset);
             }
         }
     }
