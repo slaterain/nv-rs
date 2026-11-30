@@ -2,8 +2,8 @@
 //! and scale from its `NiTransformData`'s keys, the per-bone work of every animation every frame)
 //! with the data's three key getters, and `NiFloatInterpolator::Update` (a float from
 //! `NiFloatData`'s keys: the face morphs, material and alpha controllers). The keys' search and
-//! interpolation run in place through the animation keys family's native code ([`anim_keys`]), at
-//! the running thread's precision.
+//! interpolation run in place through the animation keys family's native code ([`anim_keys`]) when
+//! that family is direct (at the running thread's precision), by address when it is off or replaced.
 //!
 //! Fields as the code reads them (Xbox PDB): `NiTransformInterpolator`'s last time (+8), its
 //! transform value (`NiQuatTransform`: translation +0xc, rotation +0x18 as w, x, y, z, scale
@@ -14,10 +14,11 @@
 //! and last index (+0x14); `NiFloatData`'s key count (+8), keys (+0xc), type (+0x10) and key size
 //! (+0x14).
 
-use crate::anim_keys::{float_keys, pos_keys, rot_keys};
-use crate::native::{float_precision, Real};
+use crate::anim_keys::{float_keys, pos_keys, rot_keys, runs_in_place};
+use crate::native::to_float;
 use engine_core::ptr::Ptr;
-use engine_core::Engine;
+use engine_core::x87::x87_quiet_bits;
+use engine_core::{args, Engine};
 
 /// `NiTransformInterpolator`'s fields.
 const LAST_TIME: u32 = 0x8;
@@ -116,6 +117,12 @@ pub fn scale_keys(e: &mut Engine, this: Ptr, count: Ptr, kind: Ptr, size: Ptr) -
     get_keys(e, this, SCALE_KEYS, count, kind, size)
 }
 
+/// `NiPosKey::GenInterp`, `NiRotKey::GenInterp` and `NiFloatKey::GenInterp`: the animation keys
+/// family's.
+const POS_GEN_INTERP: u32 = 0x00a2_7490;
+const ROT_GEN_INTERP: u32 = 0x00a2_8740;
+const FLOAT_GEN_INTERP: u32 = 0x00a2_6b40;
+
 /// The low 16 bits of an index (the exe keeps the last key indices as `u16`).
 fn low16(value: u32) -> u16 {
     let [low, high, _, _] = value.to_le_bytes();
@@ -136,37 +143,102 @@ fn transform_unset(e: &Engine, this: u32) -> bool {
     unset(SCALE) && unset(ROTATE_X) && unset(TRANSLATE)
 }
 
-/// The three parts from their keys at precision `R`, each stored with its last index as it is done.
-fn interpolate_parts<R: Real>(e: &mut Engine, this: u32, time: f32) {
-    let data = e.mem.u32(this.wrapping_add(DATA));
-    let index_at = |offset: u32| this.wrapping_add(offset);
-    let (n, key_type, size, keys) = key_list(e, data, TRANSLATE_KEYS);
-    if n != 0 {
-        let mut index = u32::from(e.mem.u16(index_at(LAST_TRANSLATE_INDEX)));
-        let size = u32::from(size);
-        let point = pos_keys::point::<R>(e, time, keys, key_type, n, &mut index, size);
-        for (i, word) in (0u32..).zip(point) {
-            e.mem.set_u32(this.wrapping_add(TRANSLATE + 4 * i), word);
+/// The exe's locals for the three parts: the last index, the count, the key size and the key type
+/// the getters fill, and the result a `GenInterp` writes.
+#[derive(Clone, Copy)]
+struct Locals {
+    index: u32,
+    count: u32,
+    size: u32,
+    kind: u32,
+    result: u32,
+}
+
+/// One part's key list into the locals (the getter, in place): its keys, or `None` without keys.
+/// With keys the part's last index (`u16` at `index_at`) goes into the index local.
+fn part_keys(e: &mut Engine, this: Ptr, list: KeyList, l: Locals, index_at: u32) -> Option<u32> {
+    let (count, kind, size) = (Ptr::new(l.count), Ptr::new(l.kind), Ptr::new(l.size));
+    let keys = get_keys(e, this, list, count, kind, size);
+    if e.mem.u32(l.count) == 0 {
+        return None;
+    }
+    let index = u32::from(e.mem.u16(index_at));
+    e.mem.set_u32(l.index, index);
+    Some(keys)
+}
+
+/// The three parts from their keys, each stored with its last index as it is done. Each
+/// `GenInterp` runs in place when the animation keys family is direct (at the running thread's
+/// precision), else by address, with the exe's words either way.
+fn interpolate_parts(e: &mut Engine, this: Ptr, time: u32) {
+    let t = this.addr();
+    e.with_stack(0x20, |e, frame| {
+        let f = frame.addr();
+        let l = Locals {
+            index: f,
+            count: f + 4,
+            size: f + 8,
+            kind: f + 0xc,
+            result: f + 0x10,
+        };
+        let part = |e: &Engine| (e.mem.u32(l.kind), e.mem.u32(l.count), e.mem.u32(l.size));
+        if let Some(keys) = part_keys(
+            e,
+            this,
+            TRANSLATE_KEYS,
+            l,
+            t.wrapping_add(LAST_TRANSLATE_INDEX),
+        ) {
+            let (kind, n, size) = part(e);
+            let words = args![l.result, time, keys, kind, n, l.index, size];
+            let at = if runs_in_place(e, POS_GEN_INTERP, &words) {
+                let time = f32::from_bits(time);
+                pos_keys::gen_interp_at(e, l.result, time, keys, kind, n, l.index, size)
+            } else {
+                e.call(POS_GEN_INTERP, &words).u32()
+            };
+            for i in 0..3u32 {
+                let word = e.mem.u32(at.wrapping_add(4 * i));
+                e.mem.set_u32(t.wrapping_add(TRANSLATE + 4 * i), word);
+            }
+            let index = low16(e.mem.u32(l.index));
+            e.mem.set_u16(t.wrapping_add(LAST_TRANSLATE_INDEX), index);
         }
-        e.mem.set_u16(index_at(LAST_TRANSLATE_INDEX), low16(index));
-    }
-    let (n, key_type, size, keys) = key_list(e, data, ROTATE_KEYS);
-    if n != 0 {
-        let mut index = u32::from(e.mem.u16(index_at(LAST_ROTATE_INDEX)));
-        let q = rot_keys::rotation(e, time, keys, key_type, n, &mut index, size);
-        for (i, word) in (0u32..).zip(q) {
-            e.mem.set_u32(this.wrapping_add(ROTATE + 4 * i), word);
+        if let Some(keys) = part_keys(e, this, ROTATE_KEYS, l, t.wrapping_add(LAST_ROTATE_INDEX)) {
+            let (kind, n, size) = part(e);
+            let words = args![l.result, time, keys, kind, n, l.index, size];
+            let at = if runs_in_place(e, ROT_GEN_INTERP, &words) {
+                let time = f32::from_bits(time);
+                rot_keys::gen_interp_at(e, l.result, time, keys, kind, n, l.index, size)
+            } else {
+                e.call(ROT_GEN_INTERP, &words).u32()
+            };
+            for i in 0..4u32 {
+                let word = e.mem.u32(at.wrapping_add(4 * i));
+                e.mem.set_u32(t.wrapping_add(ROTATE + 4 * i), word);
+            }
+            let index = low16(e.mem.u32(l.index));
+            e.mem.set_u16(t.wrapping_add(LAST_ROTATE_INDEX), index);
         }
-        e.mem.set_u16(index_at(LAST_ROTATE_INDEX), low16(index));
-    }
-    let (n, key_type, size, keys) = key_list(e, data, SCALE_KEYS);
-    if n != 0 {
-        let mut index = u32::from(e.mem.u16(index_at(LAST_SCALE_INDEX)));
-        let size = u32::from(size);
-        let scale = float_keys::value::<R>(e, time, keys, key_type, n, &mut index, size);
-        e.mem.set_u32(this.wrapping_add(SCALE), scale);
-        e.mem.set_u16(index_at(LAST_SCALE_INDEX), low16(index));
-    }
+        if let Some(keys) = part_keys(e, this, SCALE_KEYS, l, t.wrapping_add(LAST_SCALE_INDEX)) {
+            let (kind, n, size) = part(e);
+            let words = args![time, keys, kind, n, l.index, size];
+            let scale = if runs_in_place(e, FLOAT_GEN_INTERP, &words) {
+                let time = f32::from_bits(time);
+                float_keys::gen_interp_at(e, time, keys, kind, n, l.index, size)
+            } else {
+                e.call(FLOAT_GEN_INTERP, &words).f64()
+            };
+            e.mem.set_u32(t.wrapping_add(SCALE), stored(scale));
+            let index = low16(e.mem.u32(l.index));
+            e.mem.set_u16(t.wrapping_add(LAST_SCALE_INDEX), index);
+        }
+    });
+}
+
+/// `FSTP dword` of ST0: rounded to a float, a NaN quiet.
+fn stored(value: f64) -> u32 {
+    x87_quiet_bits(to_float(value).to_bits())
 }
 
 // Typed from 00a3fdb0
@@ -175,13 +247,14 @@ fn interpolate_parts<R: Real>(e: &mut Engine, this: u32, time: f32) {
 /// last time. At the last time the value is copied out unchanged. Otherwise the translation,
 /// rotation and scale are interpolated from their keys (`NiPosKey`, `NiRotKey`,
 /// `NiFloatKey::GenInterp`, each from its last key index, which it updates; skipped for a list
-/// without keys), done in place, and the value copied out. Answers 0 when the scale, the rotation's
-/// `X` and the translation's first float are all `-FLT_MAX` (an interpolation then does not take
-/// the time), 1 otherwise.
+/// without keys; the key getters in place), and the value copied out. Answers 0 when the scale, the
+/// rotation's `X` and the translation's first float are all `-FLT_MAX` (an interpolation then does
+/// not take the time), 1 otherwise. The time is moved through the x87 (a signalling NaN quiet).
 pub fn transform_update(e: &mut Engine, this: Ptr, time: f32, _target: u32, value: Ptr) -> bool {
     let t = this.addr();
+    let time_word = x87_quiet_bits(time.to_bits());
     if e.mem.u8(t.wrapping_add(POSE)) != 0 {
-        e.mem.set_u32(t.wrapping_add(LAST_TIME), time.to_bits());
+        e.mem.set_u32(t.wrapping_add(LAST_TIME), time_word);
         copy_transform(e, t, value.addr());
         return true;
     }
@@ -189,16 +262,12 @@ pub fn transform_update(e: &mut Engine, this: Ptr, time: f32, _target: u32, valu
         copy_transform(e, t, value.addr());
         return !transform_unset(e, t);
     }
-    if float_precision() {
-        interpolate_parts::<f32>(e, t, time);
-    } else {
-        interpolate_parts::<f64>(e, t, time);
-    }
+    interpolate_parts(e, this, time_word);
     copy_transform(e, t, value.addr());
     if transform_unset(e, t) {
         return false;
     }
-    e.mem.set_u32(t.wrapping_add(LAST_TIME), time.to_bits());
+    e.mem.set_u32(t.wrapping_add(LAST_TIME), time_word);
     true
 }
 
@@ -216,43 +285,43 @@ const DATA_SIZE: u32 = 0x14;
 /// `NiFloatInterpolator::Update` (Xbox PDB; `thiscall(this, time, target, &value)`, `RET 0xc`): at
 /// the last time the value is copied out, false when it is `INVALID_FLOAT`. Otherwise, with data
 /// holding keys, the value from them (`NiFloatKey::GenInterp` from the last index, which it
-/// updates), done in place; then `INVALID_FLOAT` answers false, any other value is copied out and
-/// `time` becomes the last time.
+/// updates; in place when the animation keys family is direct, else by address); then
+/// `INVALID_FLOAT` answers false, any other value is copied out and `time` becomes the last time.
+/// The value and the time are moved through the x87 (a signalling NaN quiet). The key size word the
+/// exe pushes is the stack word that held `this` with its low byte replaced.
 pub fn float_update(e: &mut Engine, this: Ptr, time: f32, _target: u32, out: Ptr) -> bool {
     let t = this.addr();
+    let time_word = x87_quiet_bits(time.to_bits());
     let value_of = |e: &Engine| e.mem.u32(t.wrapping_add(FLOAT_VALUE));
     if time == f32::from_bits(e.mem.u32(t.wrapping_add(FLOAT_LAST_TIME))) {
         let value = value_of(e);
-        e.mem.set_u32(out.addr(), value);
+        e.mem.set_u32(out.addr(), x87_quiet_bits(value));
         return f32::from_bits(value) != INVALID_FLOAT;
     }
     let data = e.mem.u32(t.wrapping_add(FLOAT_DATA));
     if data != 0 {
         let count = e.mem.u32(data.wrapping_add(DATA_COUNT));
+        let size = e.mem.u8(data.wrapping_add(DATA_SIZE));
+        let key_type = e.mem.u32(data.wrapping_add(DATA_TYPE));
+        let keys = e.mem.u32(data.wrapping_add(DATA_KEYS));
         if count != 0 {
-            let size = u32::from(e.mem.u8(data.wrapping_add(DATA_SIZE)));
-            let key_type = e.mem.u32(data.wrapping_add(DATA_TYPE));
-            let keys = e.mem.u32(data.wrapping_add(DATA_KEYS));
-            let searched = count != 1 && time != f32::MIN;
+            let size_word = (t & 0xffff_ff00) | u32::from(size);
             let index_at = t.wrapping_add(FLOAT_LAST_INDEX);
-            let mut index = if searched { e.mem.u32(index_at) } else { 0 };
-            let value = if float_precision() {
-                float_keys::value::<f32>(e, time, keys, key_type, count, &mut index, size)
+            let words = args![time_word, keys, key_type, count, index_at, size_word];
+            let value = if runs_in_place(e, FLOAT_GEN_INTERP, &words) {
+                let time = f32::from_bits(time_word);
+                float_keys::gen_interp_at(e, time, keys, key_type, count, index_at, size_word)
             } else {
-                float_keys::value::<f64>(e, time, keys, key_type, count, &mut index, size)
+                e.call(FLOAT_GEN_INTERP, &words).f64()
             };
-            if searched {
-                e.mem.set_u32(index_at, index);
-            }
-            e.mem.set_u32(t.wrapping_add(FLOAT_VALUE), value);
+            e.mem.set_u32(t.wrapping_add(FLOAT_VALUE), stored(value));
         }
     }
     let value = value_of(e);
     if f32::from_bits(value) == INVALID_FLOAT {
         return false;
     }
-    e.mem.set_u32(out.addr(), value);
-    e.mem
-        .set_u32(t.wrapping_add(FLOAT_LAST_TIME), time.to_bits());
+    e.mem.set_u32(out.addr(), x87_quiet_bits(value));
+    e.mem.set_u32(t.wrapping_add(FLOAT_LAST_TIME), time_word);
     true
 }

@@ -362,13 +362,8 @@ pub fn ni_blend_transform_interpolator_update(
     let time_bits = x87_quiet_bits(time.to_bits());
     let count = e.mem.u8(this.addr() + INTERP_COUNT);
     let answer = if count == 1 {
-        ni_blend_transform_interpolator_store_single_value(
-            e,
-            this,
-            f32::from_bits(time_bits),
-            object,
-            transform,
-        )
+        e.call(0x00a4_0b30, &args![this, time_bits, object, transform])
+            .bool()
     } else if count > 0 {
         e.call(COMPUTE_NORMALIZED_WEIGHTS, &args![this]);
         e.call(0x00a4_0c10, &args![this, time_bits, object, transform])

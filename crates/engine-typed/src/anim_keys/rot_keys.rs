@@ -9,12 +9,13 @@
 //! [`quaternion`]). A table word this does not know and the Euler keys (type 4, whose angles take
 //! `FSINCOS`) stay calls by address.
 
+use super::float_keys;
 use super::quaternion;
 use super::search::{ratio, search, LOWEST_TIME};
 use super::{Keys, NiQuaternion, FAMILY};
-use crate::native::float_precision;
+use crate::native::{float_precision, to_float, Real};
 use engine_core::ptr::Ptr;
-use engine_core::x87::{x87_add, x87_load32, x87_m32, x87_mul, x87_store32};
+use engine_core::x87::{x87_add, x87_load32, x87_m32, x87_mul, x87_quiet_bits, x87_store32};
 use engine_core::{args, typed_call, Engine};
 
 /// The rotation keys' interpolation functions, one word per key type (`011f3cc0`; each `cdecl`,
@@ -29,6 +30,8 @@ const LINEAR: u32 = 0x00a2_ab90;
 const BEZIER: u32 = 0x00a2_8d90;
 const TCB: u32 = 0x00a2_bc60;
 const STEP: u32 = 0x00a2_cf20;
+/// The Euler keys' function (`00a298f0`'s registration, key type 4).
+const EULER: u32 = 0x00a2_9b10;
 /// 1.0, the identity's `W`.
 const ONE: u32 = 0x3f80_0000;
 /// `float` 0.0 (`01011d78`), the sign test of the dot product, and -1.0 (`01012054`), the lower
@@ -72,6 +75,13 @@ fn interpolate(e: &mut Engine, function: u32, t: u32, key: u32, next: u32) -> Op
             let chosen = if 1.0 > f32::from_bits(t) { key } else { next };
             quaternion::words(e, at(chosen, 4))
         }
+        EULER => {
+            if float_precision() {
+                euler_value::<f32>(e, f32::from_bits(t), key)
+            } else {
+                euler_value::<f64>(e, f32::from_bits(t), key)
+            }
+        }
         _ => return None,
     })
 }
@@ -109,17 +119,33 @@ pub fn gen_interp(
     last_index: Ptr,
     key_size: u8,
 ) -> Ptr<NiQuaternion> {
+    let size = u32::from(key_size);
+    let (at, keys, last_index) = (result.addr(), keys.addr(), last_index.addr());
+    gen_interp_at(e, at, time, keys, key_type, count, last_index, size);
+    result
+}
+
+/// [`gen_interp`] on plain words (the key size its low byte), for a caller that does it in place
+/// with the call noted. Answers `result`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn gen_interp_at(
+    e: &mut Engine,
+    result: u32,
+    time: f32,
+    keys: u32,
+    key_type: u32,
+    count: u32,
+    last_index: u32,
+    key_size: u32,
+) -> u32 {
     let searched = key_type != WHOLE_ARRAY_TYPE && count != 1 && time != LOWEST_TIME;
-    let mut last = if searched {
-        e.mem.u32(last_index.addr())
-    } else {
-        0
-    };
-    let rotation = rotation(e, time, keys.addr(), key_type, count, &mut last, key_size);
+    let mut last = if searched { e.mem.u32(last_index) } else { 0 };
+    let [size, ..] = key_size.to_le_bytes();
+    let rotation = rotation(e, time, keys, key_type, count, &mut last, size);
     if searched {
-        e.mem.set_u32(last_index.addr(), last);
+        e.mem.set_u32(last_index, last);
     }
-    quaternion::set_words(e, result.addr(), rotation);
+    quaternion::set_words(e, result, rotation);
     result
 }
 
@@ -282,4 +308,65 @@ pub fn prepare(e: &mut Engine, keys: Ptr, count: u32, size: u8) {
         clamp_w(e, w(k), low);
         k += 1;
     }
+}
+
+/// The Euler keys' fields: each axis's key count (+0x14), type (+0x20), key size byte (+0x2c),
+/// keys (+0x30) and last index (+0x3c), one word (or byte) per axis.
+const EULER_COUNTS: u32 = 0x14;
+const EULER_TYPES: u32 = 0x20;
+const EULER_SIZES: u32 = 0x2c;
+const EULER_KEYS: u32 = 0x30;
+const EULER_LAST: u32 = 0x3c;
+
+/// A double's `FSTP dword`, loaded back at precision `R`.
+fn stored<R: Real>(value: f64) -> R {
+    R::load(to_float(value).to_bits())
+}
+
+/// The Euler keys' quaternion at `time` at precision `R` (see [`euler`]).
+fn euler_value<R: Real>(e: &mut Engine, time: f32, key: u32) -> [u32; 4] {
+    let time = f32::from_bits(x87_quiet_bits(time.to_bits()));
+    let field = |offset: u32, axis: u32| key.wrapping_add(offset + 4 * axis);
+    let mut sines = [R::ZERO; 3];
+    let mut cosines = [R::ZERO; 3];
+    for axis in 0..3u32 {
+        let count = e.mem.u32(field(EULER_COUNTS, axis));
+        let angle = if count == 0 {
+            0.0
+        } else {
+            let size = u32::from(e.mem.u8(key.wrapping_add(EULER_SIZES + axis)));
+            let keys = e.mem.u32(field(EULER_KEYS, axis));
+            let kind = e.mem.u32(field(EULER_TYPES, axis));
+            let last = field(EULER_LAST, axis);
+            float_keys::gen_interp_at(e, time, keys, kind, count, last, size)
+        };
+        let half = stored::<R>(angle) * R::load(0.5f32.to_bits());
+        let halved = f64::from(f32::from_bits(half.store()));
+        sines[axis as usize] = stored(halved.sin());
+        cosines[axis as usize] = stored(halved.cos());
+    }
+    let ([s0, s1, s2], [c0, c1, c2]) = (sines, cosines);
+    let (s2s1, c2c1) = (s2 * s1, c2 * c1);
+    let w = c0 * c2c1 + s0 * s2s1;
+    let x = c2c1 * s0 - s2s1 * c0;
+    let (s2c1, s1c2) = (s2 * c1, s1 * c2);
+    let y = c0 * s1c2 + s0 * s2c1;
+    let z = s2c1 * c0 - s0 * s1c2;
+    [w.store(), x.store(), y.store(), z.store()]
+}
+
+// Typed from 00a29b10
+/// The Euler rotation keys' function (no engine-map name; `cdecl`, (time, key, next key (not read),
+/// &result)): each axis's angle at `time` from its float keys (`NiFloatKey::GenInterp` in place,
+/// from and updating the axis's last index; 0 for an axis without keys), then the quaternion of
+/// the three rotations from the half angles' sines and cosines (`FSINCOS`, each stored as a float)
+/// at `result` (`w x y z`). At the running thread's precision; the sines and cosines in `f64`, as
+/// the translation computes them.
+pub fn euler(e: &mut Engine, time: f32, key: Ptr, _next: u32, result: Ptr) {
+    let q = if float_precision() {
+        euler_value::<f32>(e, time, key.addr())
+    } else {
+        euler_value::<f64>(e, time, key.addr())
+    };
+    quaternion::set_words(e, result.addr(), q);
 }

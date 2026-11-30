@@ -11,10 +11,12 @@
 //! stays a virtual call, since a built-in may replace `NiTransformInterpolator::Update`, and so
 //! does `ComputeNormalizedWeights` where `Update` calls it.
 
+use super::bspline::transform_slot;
 use super::FAMILY;
 use crate::crt;
 use crate::native::{float_precision, Real};
 use engine_core::ptr::Ptr;
+use engine_core::x87::x87_quiet;
 use engine_core::{args, typed_call, Engine};
 
 /// The fields.
@@ -52,8 +54,6 @@ const INVALID_SCALE: u32 = 0x0109_6b8c;
 /// `NiBlendInterpolator::ComputeNormalizedWeights` (`00a37260`): a built-in may replace it, so
 /// `Update` calls it by address.
 const COMPUTE_NORMALIZED_WEIGHTS: u32 = 0x00a3_7260;
-/// An interpolator's transform `Update` (slot +0x8c, `(time, object, transform)`, a byte).
-const SLOT_TRANSFORM_UPDATE: u32 = 0x8c;
 
 /// A float word as `R`.
 #[inline(always)]
@@ -80,6 +80,8 @@ fn root<R: Real>(e: &mut Engine, value: R) -> R {
 /// [`blend_values`], with none nothing (false); the last time becomes `time`. Answers what the
 /// store or blend answered.
 pub fn update_transform(e: &mut Engine, this: Ptr, time: f32, object: Ptr, transform: Ptr) -> bool {
+    // The exe moves the time through the x87: a signalling NaN is quiet in the calls and the store.
+    let time = x87_quiet(time);
     let count = e.mem.u8(this.addr().wrapping_add(INTERP_COUNT));
     let answer = if count == 1 {
         typed_call!(
@@ -132,14 +134,7 @@ pub fn store_single_value(
         return false;
     }
     let single = e.mem.u32(this.addr().wrapping_add(SINGLE_INTERPOLATOR));
-    let gave = e
-        .vcall(
-            single,
-            SLOT_TRANSFORM_UPDATE,
-            &args![time_bits, object, transform],
-        )
-        .u8()
-        != 0;
+    let gave = transform_slot(e, single, time_bits, object.addr(), transform.addr());
     if !gave {
         invalidate(e, transform.addr());
         return false;
@@ -305,13 +300,7 @@ fn blend<R: Real>(e: &mut Engine, this: u32, time: f32, object: u32, out: u32) -
                 e.mem.set_u32(local + 4 * i, *word);
             }
             e.mem.set_u32(local + SCALE, fresh_s);
-            let gave = e
-                .vcall(
-                    interpolator,
-                    SLOT_TRANSFORM_UPDATE,
-                    &args![item_time, object, local],
-                )
-                .bool();
+            let gave = transform_slot(e, interpolator, item_time, object, local);
             let mut part = [0u32; 8];
             for (i, word) in (0u32..).zip(part.iter_mut()) {
                 *word = e.mem.u32(local + 4 * i);
