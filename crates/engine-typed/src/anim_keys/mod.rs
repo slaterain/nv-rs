@@ -18,9 +18,10 @@
 //!
 //! Each `GenInterp` does a known key type's interpolation in place (a table word holding the
 //! function this family has for it), with no call; so is the spherical quadrangle interpolation the
-//! Bezier and TCB rotation keys use. What stays by address: the Euler rotation keys (`FSINCOS`), a
-//! table word this family does not know, and every other user of the keys (`LoadBinary`, the stream
-//! reads that fill the arrays, the colour, boolean and text keys).
+//! Bezier and TCB rotation keys use, and the Euler rotation keys (their three float key lists, the
+//! sines and cosines in `f64`). What stays by address: a table word this family does not know, and
+//! every other user of the keys (`LoadBinary`, the stream reads that fill the arrays, the colour and
+//! text keys). [`bool_keys`]: `NiBoolKey::GenInterp` and its step function.
 //!
 //! A key array is `count` keys of `size` bytes (the size the key type has, handed in as a byte),
 //! each starting with its float time; a float key's value, a position key's point or a rotation
@@ -41,6 +42,7 @@ use engine_core::ptr::Ptr;
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn, Engine};
 
+pub mod bool_keys;
 pub mod float_keys;
 pub mod pos_keys;
 pub mod quaternion;
@@ -124,6 +126,21 @@ pub fn rounded(value: f64) -> f64 {
     f64::from(narrow(value))
 }
 
+/// Whether this family's function at `addr` runs in place in a caller of another family: the family
+/// on and nothing registered over it. The call is then noted with the exe's `words` as `typed_call!`
+/// notes it (the words a call by address would take: the caller keeps the exe's locals for them);
+/// otherwise the caller calls it by address with them.
+pub(crate) fn runs_in_place(e: &mut Engine, addr: u32, words: &[u32]) -> bool {
+    if !e.typed_direct(FAMILY, addr) {
+        return false;
+    }
+    if cfg!(debug_assertions) && e.typed_noting_direct() {
+        e.typed_note_direct(addr, words);
+    }
+    e.typed_slice_step(addr);
+    true
+}
+
 /// The family's functions, by exe address.
 #[rustfmt::skip]
 fn funcs() -> Vec<(u32, AbiFn)> {
@@ -153,5 +170,10 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00a2_a7f0, pos_keys::linear(f32, Ptr, Ptr, Ptr)),
         entry!(0x00a2_7c80, pos_keys::bezier(f32, Ptr, Ptr, Ptr)),
         entry!(0x00a2_af70, pos_keys::tcb(f32, Ptr, Ptr, Ptr)),
+        entry!(0x00a2_9250, bool_keys::gen_interp(f32, Ptr, u32, u32, Ptr, u8) -> u8),
+        entry!(0x00a2_cc40, bool_keys::step(f32, Ptr, Ptr, Ptr)),
+        entry!(0x00a2_9b10, rot_keys::euler(f32, Ptr, u32, Ptr)),
+        entry!(0x00a2_7d60, pos_keys::bezier_slope(f32, Ptr, u32, Ptr)),
+        entry!(0x00a2_7e40, pos_keys::bezier_curvature(f32, Ptr, u32, Ptr)),
     ]
 }

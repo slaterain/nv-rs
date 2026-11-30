@@ -1,7 +1,9 @@
 //! The geometry morpher (`NiGeomMorpherController`): its update, which blends the morph targets into
 //! the target geometry's position array each time the controller runs (`GenMorphInterp`), the
 //! position array it blends into (`GetVertexData`, which makes one when the data has none) and the
-//! weighted add of one target (`00a7ec90`).
+//! weighted add of one target (`00a7ec90`) and the item's interpolator (`GetInterpolator`, which the
+//! update calls directly when the slot holds it). The time controllers' `DontDoUpdate` and the
+//! float interpolators' updates are the animation family's, called directly when their slots hold them.
 
 use super::data;
 use super::layout::{GeometryData, MorphData, MorpherController};
@@ -29,14 +31,13 @@ const UPDATE_TASK_OWNER: u32 = 0x011f_5b04;
 
 /// The memory manager (`011f6238`) and its allocate (`00aa3e40`, `thiscall`, the size), `memset`
 /// (`00ec61c0`), `NiGeometryData::MarkAsChanged` (`00a67090`, `thiscall`, the flags),
-/// `DontDoUpdate` (`00a36250`, `thiscall`, the time; a byte), the update task checks and calls
+/// the update task checks and calls
 /// (`00714a00`, no words, a byte; `00a56f90`, no words, a task or null; `00a56c60`, `thiscall` on the
 /// task: the controller and the target; `00a3a730`, `thiscall` on the owner: the task and 2, a byte).
 const MEMORY_MANAGER: u32 = 0x011f_6238;
 const ALLOCATE: u32 = 0x00aa_3e40;
 const MEMSET: u32 = 0x00ec_61c0;
 const MARK_AS_CHANGED: u32 = 0x00a6_7090;
-const DONT_DO_UPDATE: u32 = 0x00a3_6250;
 const UPDATE_TASKS_ALLOWED: u32 = 0x0071_4a00;
 const NEW_UPDATE_TASK: u32 = 0x00a5_6f90;
 const UPDATE_TASK_SET: u32 = 0x00a5_6c60;
@@ -105,6 +106,16 @@ pub fn add_scaled_points(e: &mut Engine, dest: Ptr, scale: f32, source: Ptr, cou
     }
 }
 
+// Typed from 00a3a8a0
+/// `NiGeomMorpherController::GetInterpolator` (Xbox PDB; `thiscall(this, index)`, `RET 4`, the index a
+/// `u16`): the interpolator of item `index` (the first word of its 8 bytes in the items at +0x3c).
+pub fn get_interpolator(e: &mut Engine, this: Ptr, index: u32) -> u32 {
+    let controller = this.cast::<MorpherController>();
+    let items = e.get(controller, MorpherController::m_pkInterpItems);
+    let item = (index & 0xffff).wrapping_mul(ITEM_SIZE);
+    e.mem.u32(items.wrapping_add(item))
+}
+
 // Typed from 00a3aa10
 /// `NiGeomMorpherController::GenMorphInterp` (Xbox PDB; `thiscall`, a word it does not read): each
 /// item's weight is brought up to date, then the targets are blended into the position array (slot
@@ -132,7 +143,11 @@ pub fn gen_morph_interp(e: &mut Engine, this: Ptr, _unused: u32) {
     e.with_stack(4, |e, value| {
         let value = value.addr();
         for i in 0..num_targets {
-            let interpolator = e.vcall(base, SLOT_INTERPOLATOR, &args![i]).u32();
+            let interpolator = if crate::slot_target(e, base, SLOT_INTERPOLATOR) == 0x00a3_a8a0 {
+                typed_call!(FAMILY, 0x00a3_a8a0, get_interpolator(e, this, i))
+            } else {
+                e.vcall(base, SLOT_INTERPOLATOR, &args![i]).u32()
+            };
             let items = e.get(controller, MorpherController::m_pkInterpItems);
             let mut weight = 0u32;
             if items != 0 {
@@ -153,9 +168,7 @@ pub fn gen_morph_interp(e: &mut Engine, this: Ptr, _unused: u32) {
             } else if interpolator != 0 {
                 let time = x87_quiet_bits(e.get(controller, MorpherController::m_fScaledTime));
                 let target = e.get(controller, MorpherController::m_pkTarget);
-                e.vcall(interpolator, SLOT_UPDATE_FLOAT, &args![time, target, value])
-                    .u8()
-                    != 0
+                crate::animation::colors::float_slot(e, interpolator, time, target, value)
             } else {
                 false
             };
@@ -286,8 +299,12 @@ pub fn update(e: &mut Engine, this: Ptr, update: Ptr) {
         );
     } else {
         let time = x87_quiet_bits(e.mem.u32(update));
-        if e.call(DONT_DO_UPDATE, &args![base, time]).u8() == 0
-            || e.get(controller, MorpherController::m_bAlwaysUpdate) != 0
+        let time = f32::from_bits(time);
+        if !typed_call!(
+            crate::animation::FAMILY,
+            0x00a3_6250,
+            crate::animation::controllers::dont_do_update(e, this, time)
+        ) || e.get(controller, MorpherController::m_bAlwaysUpdate) != 0
         {
             e.set(controller, MorpherController::m_bNeedPreDisplay, 1);
         }

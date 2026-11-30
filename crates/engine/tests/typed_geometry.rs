@@ -883,8 +883,9 @@ struct MorphCase {
     boundary: u32,
 }
 
-/// The morpher's world: a controller (slot 0xc4 answers the item's interpolator from the table, 0xe8
-/// the real `GetVertexData` or a stand-in answering an array) on a target geometry (slot 0x18 from
+/// The morpher's world: a controller (slot 0xc4 answers the item's interpolator from the table, or with
+/// the real slots and items the real `GetInterpolator` from the items; 0xe8 the real `GetVertexData`
+/// or a stand-in answering an array) on a target geometry (slot 0x18 from
 /// the table) whose data has six vertices, morph data of `targets` targets, relative or not, the items
 /// with their weights or none, interpolators whose slot 0x9c writes `weight` and answers `answer`.
 fn morph_world(e: &mut Engine, m: &MorphCase) -> u32 {
@@ -898,12 +899,12 @@ fn morph_world(e: &mut Engine, m: &MorphCase) -> u32 {
     });
     let controller_vt = e.mem.alloc(0x200);
     for slot in (0..0x200).step_by(4) {
-        let real = slot == 0xe8 && m.real_slot;
-        set(
-            e,
-            controller_vt + slot,
-            if real { 0x00a3_b010 } else { VT_FN + slot },
-        );
+        let real = match slot {
+            0xe8 if m.real_slot => 0x00a3_b010,
+            0xc4 if m.real_slot && m.items => 0x00a3_a8a0,
+            _ => VT_FN + slot,
+        };
+        set(e, controller_vt + slot, real);
     }
     let data = geometry_data(e, vt, 1);
     set(e, data + 0x30, 0);
@@ -944,6 +945,14 @@ fn morph_world(e: &mut Engine, m: &MorphCase) -> u32 {
             obj(e, 0x10, vt)
         };
         set(e, RETS + 0x700 + 4 * i, interpolator);
+    }
+    // With the real slots and items, the real `GetInterpolator` (slot 0xc4) reads the items.
+    if m.real_slot && m.items {
+        let items = e.mem.u32(controller + 0x3c);
+        for i in 0..count {
+            let interpolator = e.mem.u32(RETS + 0x700 + 4 * i);
+            set(e, items + 8 * i, interpolator);
+        }
     }
     set(e, RETS + 0x9c, m.answer);
     let written = match m.boundary {
@@ -1034,6 +1043,26 @@ fn vertex_data() {
         .assert_same();
 }
 
+/// `00a3a8a0`: the items' interpolators by index, with indices whose high half the exe drops.
+#[test]
+fn get_interpolator() {
+    Diff::new(entry!(0x00a3_a8a0, morph::get_interpolator(Ptr, u32) -> u32))
+        .family(&geometry::GEOMETRY)
+        .inputs(&[Input::Of(&[0, 1, 3, 0x1_0001, 0xffff_0002])])
+        .setup(|e, c| {
+            let items = e.mem.alloc(0x20);
+            for i in 0..4u32 {
+                set(e, items + 8 * i, 0x1000 + i);
+                set(e, items + 8 * i + 4, 0x2000 + i);
+            }
+            let controller = e.mem.alloc(0x44);
+            set(e, controller + 0x3c, items);
+            vec![controller, c.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
 /// `00a3b080`: morph data or none; the update data's byte +5; a forced update; `DontDoUpdate`'s
 /// answer; always updating; a target or none; the update tasks off, refused, for a shared data word,
 /// made or not, queued or run at once. The translation calls `GenMorphInterp` plainly.
@@ -1041,6 +1070,7 @@ fn vertex_data() {
 fn update() {
     Diff::new(entry!(0x00a3_b080, morph::update(Ptr, Ptr)))
         .family(&geometry::GEOMETRY)
+        .goes_by_address(&[0x00a3_6250])
         .translation_calls_plainly(&[0x00a3_aa10])
         .max_calls(MAX_CALLS)
         .inputs(&[

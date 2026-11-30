@@ -446,7 +446,8 @@ fn families(d: Diff) -> Diff {
     d.family(&particles::PARTICLES)
         .family(&pathing::PATHING)
         .family(&leaf::LEAVES)
-        .goes_by_address(&[0x00ec_6040])
+        // The square root, and `DontDoUpdate` (the animation family's, which these tests leave out).
+        .goes_by_address(&[0x00ec_6040, 0x00a3_6250])
         // What the translations of the dispatch family's matrix functions and of the controller walk
         // call plainly (its PLAIN list).
         .translation_calls_plainly(&[

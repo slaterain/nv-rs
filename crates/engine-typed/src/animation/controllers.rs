@@ -12,6 +12,7 @@
 //! sequence's state (+0x44). A bone's flags (+0x30), local rotation (+0x34), translation (+0x58)
 //! and scale (+0x64).
 
+use super::bspline::transform_slot;
 use super::{bip, FAMILY};
 use crate::native::{float_precision, to_float, Real};
 use crate::{crt, slot_target};
@@ -66,9 +67,6 @@ const SEQUENCE_UPDATE: u32 = 0x00a3_4ba0;
 /// controllers.
 const SLOT_COMPUTE_SCALED_TIME: u32 = 0xa4;
 const COMPUTE_SCALED_TIME: u32 = 0x00a6_cd60;
-/// An interpolator's transform `Update` (slot +0x8c, `(time, target, transform)`): the transform
-/// interpolators' and the blend's (both hooked by kNVSE), so a virtual call.
-const SLOT_TRANSFORM_UPDATE: u32 = 0x8c;
 /// The interpolator's "update even when the time is unchanged" test (slot +0xd4).
 const SLOT_ALWAYS_UPDATE: u32 = 0xd4;
 
@@ -326,14 +324,7 @@ pub fn transform_controller_update(e: &mut Engine, this: Ptr, update_data: Ptr) 
         let time = x87_quiet_bits(word(e, at.wrapping_add(SCALED_TIME)));
         fresh_transform(e, transform);
         let target = word(e, at.wrapping_add(TARGET));
-        if !e
-            .vcall(
-                interpolator,
-                SLOT_TRANSFORM_UPDATE,
-                &args![time, target, transform],
-            )
-            .bool()
-        {
+        if !transform_slot(e, interpolator, time, target, transform) {
             return;
         }
         let target = word(e, at.wrapping_add(TARGET));
@@ -367,13 +358,7 @@ pub fn multi_target_update(e: &mut Engine, this: Ptr, update_data: Ptr) {
                 let interpolator = word(e, at.wrapping_add(INTERPOLATORS))
                     .wrapping_add(index.wrapping_mul(INTERPOLATOR_SIZE));
                 let time = x87_quiet_bits(word(e, update_data.addr()));
-                if e.vcall(
-                    interpolator,
-                    SLOT_TRANSFORM_UPDATE,
-                    &args![time, bone, transform],
-                )
-                .bool()
-                {
+                if transform_slot(e, interpolator, time, bone, transform) {
                     apply_transform(e, transform, |e| bone_at(e, index));
                 }
             }
@@ -425,4 +410,35 @@ pub fn manager_rtti(_e: &mut Engine) -> Ptr {
 /// `NiMultiTargetTransformController::GetRTTI`: the class's `NiRTTI` record.
 pub fn multi_target_rtti(_e: &mut Engine) -> Ptr {
     Ptr::new(MULTI_TARGET_RTTI)
+}
+
+/// A controller's `Update` (slot +0x94, `thiscall(this, update data)`) done directly when `update`,
+/// the function its slot holds, is one of this family's controllers' (the transform, multi-target,
+/// manager, physics blend, material color, alpha and visibility controllers'): true when it ran,
+/// false for any other, which the caller calls through the vtable.
+pub(crate) fn update_known(e: &mut Engine, controller: u32, update: u32, data: u32) -> bool {
+    let (this, data) = (Ptr::new(controller), Ptr::new(data));
+    match update {
+        0x00a3_6680 => typed_call!(
+            FAMILY,
+            0x00a3_6680,
+            transform_controller_update(e, this, data)
+        ),
+        0x00a2_fbe0 => typed_call!(FAMILY, 0x00a2_fbe0, multi_target_update(e, this, data)),
+        0x00a2_e220 => typed_call!(FAMILY, 0x00a2_e220, manager_update(e, this, data)),
+        0x00c9_b090 => typed_call!(FAMILY, 0x00c9_b090, super::bhk_blend::update(e, this, data)),
+        0x00a4_b580 => typed_call!(
+            FAMILY,
+            0x00a4_b580,
+            super::colors::material_color_update(e, this, data)
+        ),
+        0x00a5_6a00 => typed_call!(
+            FAMILY,
+            0x00a5_6a00,
+            super::colors::alpha_update(e, this, data)
+        ),
+        0x00a4_4e10 => typed_call!(FAMILY, 0x00a4_4e10, super::bools::vis_update(e, this, data)),
+        _ => return false,
+    }
+    true
 }

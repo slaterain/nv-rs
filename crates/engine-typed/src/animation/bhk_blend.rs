@@ -6,6 +6,9 @@
 //! Fields as the code reads them (Xbox PDB): the controller's flags (`u16` +8), high key time
 //! (+0x18), last time (+0x20), target (+0x2c), key count (+0x48) and saved gains (+0x50, +0x54);
 //! the target's collision object (+0x1c); the blend collision object's gains (+0x18, +0x1c).
+//!
+//! Also the ragdoll's rotation of one quaternion relative to another (`00c74ac0`), which the rigid
+//! bodies call for their animated targets: SSE lane maths, the same on every thread.
 
 use super::controllers;
 use super::FAMILY;
@@ -129,4 +132,32 @@ pub fn update(e: &mut Engine, this: Ptr, update_data: Ptr) {
     e.call(CLEAR_FORCE_CONTROLLER, &args![at]);
     e.call(RESTORE_ORIGINAL_GAINS, &args![at, object]);
     e.vcall(at, SLOT_STOP, &args![]);
+}
+
+/// Four floats at `at`.
+fn lanes(e: &Engine, at: u32) -> [f32; 4] {
+    [0u32, 4, 8, 12].map(|offset| f32::from_bits(e.mem.u32(at.wrapping_add(offset))))
+}
+
+// Typed from 00c74ac0
+/// The product of a quaternion with the inverse of another (no engine-map name; `thiscall(result,
+/// &a, &b)`, `RET 8`; the bhkRagdollController unit): with `v` the vector parts and `w` the fourth
+/// lanes, lanes 0 to 2 are `b.w * a.v + (b.v x a.v - a.w * b.v)` (the cross product's lanes `b1 a2 -
+/// b2 a1`, `b2 a0 - b0 a2`, `b0 a1 - b1 a0`), lane 3 the lane products of `a` and `b` summed `(p3 +
+/// p1) + (p2 + p0)`. The exe's SSE operations lane by lane, each rounded to a float as `MULPS`,
+/// `SUBPS` and `ADDPS` round, so the same on every thread.
+pub fn relative_rotation(e: &mut Engine, this: Ptr, a: Ptr, b: Ptr) {
+    let (a, b) = (lanes(e, a.addr()), lanes(e, b.addr()));
+    let cross = [
+        b[1] * a[2] - b[2] * a[1],
+        b[2] * a[0] - b[0] * a[2],
+        b[0] * a[1] - b[1] * a[0],
+    ];
+    let vector = |i: usize| b[3] * a[i] + (cross[i] - a[3] * b[i]);
+    let p = [0usize, 1, 2, 3].map(|i| b[i] * a[i]);
+    let w = (p[3] + p[1]) + (p[2] + p[0]);
+    for (i, value) in (0u32..).zip([vector(0), vector(1), vector(2), w]) {
+        e.mem
+            .set_u32(this.addr().wrapping_add(4 * i), value.to_bits());
+    }
 }

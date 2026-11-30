@@ -27,6 +27,9 @@ const B_SPLINE_DATA_VTABLE: u32 = 0x0109_9e54;
 /// `NiBSplineBasisData::GetDegree3Basis` (`00a62660`; `thiscall`, no stack word): the
 /// address of the basis data's `NiBSplineBasis<float,3>`.
 const GET_DEGREE3_BASIS: u32 = 0x00a6_2660;
+/// `NiBSplineBasis<float,3>::Compute` (`00a51e80`; `thiscall`, `RET 0xC`: time, address of the
+/// first index, address of the last index), typed in the animation family.
+const BASIS_COMPUTE: u32 = 0x00a5_1e80;
 /// `00a89650` (`cdecl`, six words): expands `count` 16-bit compact control values at
 /// `source` into floats at `destination` with the offset and half range (source, count,
 /// offset, half range, destination, count).
@@ -577,12 +580,10 @@ pub fn ni_b_spline_data_get_compacted_value_degree3(
         let last_slot = first_slot + 4;
         let buffer = first_slot + 8;
         e.mem.set_u32(first_slot, basis_data.addr());
-        ni_b_spline_basis_float3_compute(
-            e,
-            Ptr::new(basis),
-            f32::from_bits(x87_quiet_bits(time.to_bits())),
-            Ptr::new(first_slot),
-            Ptr::new(last_slot),
+        let quiet_time = x87_quiet_bits(time.to_bits());
+        e.call(
+            BASIS_COMPUTE,
+            &args![basis, quiet_time, first_slot, last_slot],
         );
         let compact = e.get(this, NiBSplineData::m_pasCompactControlPoints);
         let first = e.mem.u32(first_slot);
@@ -734,12 +735,10 @@ pub fn ni_b_spline_data_get_value_degree3(
         let last_slot = first_slot + 4;
         e.mem.set_u32(first_slot, time.to_bits());
         e.mem.set_u32(last_slot, this.addr());
-        ni_b_spline_basis_float3_compute(
-            e,
-            Ptr::new(basis),
-            f32::from_bits(x87_quiet_bits(time.to_bits())),
-            Ptr::new(first_slot),
-            Ptr::new(last_slot),
+        let quiet_time = x87_quiet_bits(time.to_bits());
+        e.call(
+            BASIS_COMPUTE,
+            &args![basis, quiet_time, first_slot, last_slot],
         );
         let weight = x87_load32(e.mem.u32(basis + 4));
         let first = e.mem.u32(first_slot);

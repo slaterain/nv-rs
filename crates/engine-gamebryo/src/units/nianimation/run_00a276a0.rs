@@ -338,20 +338,8 @@ pub fn fn_00a28060(e: &mut Engine, keys: Ptr, count: u32) -> f32 {
                         let step = operand(e, CURVATURE_STEP);
                         let time = x87_store32(x87_mul(f64::from(index), step));
                         let time = x87_quiet_bits(time);
-                        fn_00a27d60(
-                            e,
-                            f32::from_bits(time),
-                            Ptr::new(key),
-                            next,
-                            Ptr::new(first),
-                        );
-                        fn_00a27e40(
-                            e,
-                            f32::from_bits(time),
-                            Ptr::new(key),
-                            next,
-                            Ptr::new(second),
-                        );
+                        e.call(0x00a2_7d60, &args![time, key, next, first]);
+                        e.call(0x00a2_7e40, &args![time, key, next, second]);
                         let (d1x, d1y, d1z) =
                             (load(e, first), load(e, first + 4), load(e, first + 8));
                         let (d2x, d2y, d2z) =

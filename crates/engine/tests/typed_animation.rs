@@ -26,7 +26,7 @@ use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
 use engine_core::typed::{MAIN_THREAD, OTHER_THREADS};
 use engine_typed::animation::{self, bhk_blend, bip, blend, blend_float, controllers, sequence};
-use engine_typed::{dispatch, pathing};
+use engine_typed::{anim_keys, dispatch, pathing};
 use std::cell::Cell;
 
 const VT_FN: u32 = 0x00ff_2000;
@@ -54,15 +54,13 @@ const OTHER_RTTI: u32 = 0x0120_0000;
 const BLEND_UPDATE: u32 = 0x00a4_1110;
 
 /// What the translations call with a plain Rust call: the flag 2 test, the rotation and scale
-/// tests, the bone's rotation and `ToRotation` (`bsbipnode.rs`) and the single-value store
-/// (`niblendtransforminterpolator.rs`).
-const PLAIN: [u32; 6] = [
+/// tests, the bone's rotation and `ToRotation` (`bsbipnode.rs`).
+const PLAIN: [u32; 5] = [
     0x004f_0140,
     0x004f_02e0,
     0x004f_0320,
     0x004f_0160,
     0x004f_0180,
-    0x00a4_0b30,
 ];
 
 /// `_CIsqrt` (typed in the C runtime family, which these tests leave out: it goes by address to the
@@ -779,16 +777,47 @@ fn animation_store_single_value() {
 
 // ---- The interpolators, the blend of several, the weights and the normalisation ----
 
-/// What the translation of `NiTransformInterpolator::Update` calls by address and the typed version
-/// does in place: the data's three key getters and the three `GenInterp`s (and so, below them, the
-/// key types' functions, `Slerp`, the quadrangle interpolation and `FastNormalize`).
-const TRANSFORM_IN_PLACE: [u32; 6] = [
+/// What the animation keys family's `GenInterp`s do in place where the translations call by address
+/// (as in `typed_anim_keys.rs`): the float keys' functions (with the empty one, the blend and the
+/// Hermite value), the position keys', the rotation keys' (with the constructor, `Slerp`, its
+/// correction, `FastNormalize` and the quadrangle interpolation). The `GenInterp`s themselves are
+/// called (by address, or noted when they run in place) on both sides.
+const FLOAT_IN_PLACE: [u32; 7] = [
+    0x00a2_9680,
+    0x00a2_a560,
+    0x00a4_2050,
+    0x00a2_6fe0,
+    0x00a4_2070,
+    0x00a2_c610,
+    0x00a2_d200,
+];
+/// What `NiTransformInterpolator::Update` does in place: the data's three key getters, and what the
+/// three `GenInterp`s do in place.
+const TRANSFORM_IN_PLACE: [u32; 24] = [
     0x00a3_f990,
     0x0058_cb00,
     0x00a3_f9e0,
-    0x00a2_7490,
-    0x00a2_8740,
-    0x00a2_6b40,
+    0x00a2_9680,
+    0x00a2_a560,
+    0x00a4_2050,
+    0x00a2_6fe0,
+    0x00a4_2070,
+    0x00a2_c610,
+    0x00a2_d200,
+    0x00a2_7470,
+    0x00a2_a7f0,
+    0x00a2_7c80,
+    0x00a2_af70,
+    0x00a2_86e0,
+    0x00a6_db50,
+    0x00a2_ab90,
+    0x00a6_e330,
+    0x00a6_dc30,
+    0x00a4_ff00,
+    0x00a2_8d90,
+    0x00a2_bc60,
+    0x00a6_e430,
+    0x00a2_cf20,
 ];
 /// The key sizes per key type, for position, rotation and float keys (what each type's function
 /// reads, as in `typed_anim_keys.rs`).
@@ -935,6 +964,7 @@ fn animation_transform_update() {
             animation::interp::transform_update(Ptr<_>, f32, u32, Ptr<_>) -> bool
         ))
         .fresh()
+        .family(&anim_keys::ANIM_KEYS)
         .ignore_calls(&TRANSFORM_IN_PLACE)
         .inputs(&inputs(&[
             &[
@@ -1059,7 +1089,8 @@ fn animation_float_update() {
             animation::interp::float_update(Ptr<_>, f32, u32, Ptr<_>) -> bool
         ))
         .fresh()
-        .ignore_calls(&[0x00a2_6b40])
+        .family(&anim_keys::ANIM_KEYS)
+        .ignore_calls(&FLOAT_IN_PLACE)
         .inputs(&inputs(&[
             &[
                 Input::Of(TIMES),
@@ -1099,10 +1130,10 @@ fn animation_float_update() {
 
 /// A blend transform interpolator (0x30 bytes) of four items for the blend of several: item `i`'s
 /// four bits of `pattern` (from bit `4i`): 1 no interpolator, 2 a weight of 0 (or -0.5 for odd
-/// items), 4 its interpolator gives nothing, 8 its update time the invalid one. Its interpolator gives
-/// the case's transform (its rotation negated for odd items, so a dot product turns negative) with
-/// the three bits of `parts` from bit `3i` setting the translation, the rotation's `X` and the scale
-/// to the unset marker; its weight one of 0.5, 1/3, 0.25 and 1.
+/// items; a NaN weight with 4 as well), 4 its interpolator gives nothing, 8 its update time the
+/// invalid one. Its interpolator gives the case's transform (its rotation negated for odd items, so a
+/// dot product turns negative) with the three bits of `parts` from bit `3i` setting the translation,
+/// the rotation's `X` and the scale to the unset marker; its weight one of 0.5, 1/3, 0.25 and 1.
 fn blend_of_several(e: &mut Engine, case: &Case, [pattern, parts, flags, size]: [u32; 4]) -> u32 {
     let b = block(e, 0x30, &[0x5555_5555; 12]);
     e.mem.set_u8(b + 0xc, flags as u8);
@@ -1132,7 +1163,9 @@ fn blend_of_several(e: &mut Engine, case: &Case, [pattern, parts, flags, size]: 
         } else {
             object(e, 0x10, if bits4 & 4 != 0 { 0x100 } else { 1 }, &t)
         };
-        let weight = if bits4 & 2 != 0 {
+        let weight = if bits4 & 6 == 6 {
+            NAN
+        } else if bits4 & 2 != 0 {
             [0, 0xbf00_0000][i as usize % 2]
         } else {
             [HALF, THIRD, 0x3e80_0000, ONE][i as usize]
@@ -1157,9 +1190,9 @@ fn animation_blend_values() {
         .inputs(&inputs(&[
             &[
                 Input::Of(&[
-                    0x0000, 0x0001, 0x0024, 0x8421, 0x0f00, 0x2222, 0x4444, 0x1248, 0xffff,
+                    0x0000, 0x0001, 0x0024, 0x8421, 0x0f00, 0x2222, 0x4444, 0x1248, 0xffff, 0x0060,
                 ]),
-                Input::Of(&[0, 0o111, 0o222, 0o444, 0o7777, 0o1234]),
+                Input::Of(&[0, 0o111, 0o222, 0o444, 0o7777, 0o1234, 0o5000]),
                 Input::Of(&[0, 1]),
                 Input::Of(&[4, 0, 2]),
                 Input::Of(&[HALF, LOWEST, NAN]),
@@ -1462,7 +1495,6 @@ impl Ctl for Diff {
             .family(&dispatch::DISPATCH)
             .family(&pathing::PATHING)
             .family(&leaf::LEAVES)
-            .translation_calls_plainly(&[0x00a4_0b30])
             .goes_by_address(&[SQRT, FMOD])
             .ignore_calls(&[QUATERNION_NEGATE])
             .allow_nan_payloads()

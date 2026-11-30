@@ -298,22 +298,14 @@ pub fn ni_blend_bool_interpolator_update(
     let time_bits = x87_quiet_bits(time.to_bits());
     let mut result = false;
     if count == 1 {
-        result = ni_blend_bool_interpolator_store_single_value(
-            e,
-            this,
-            f32::from_bits(time_bits),
-            object,
-            out,
-        );
+        result = e
+            .call(0x00a5_66a0, &args![this, time_bits, object, out])
+            .bool();
     } else if count > 0 {
         e.call(COMPUTE_NORMALIZED_WEIGHTS, &args![this]);
-        result = ni_blend_bool_interpolator_blend_values(
-            e,
-            this,
-            f32::from_bits(time_bits),
-            object,
-            out,
-        );
+        result = e
+            .call(0x00a5_6710, &args![this, time_bits, object, out])
+            .bool();
     }
     e.mem.set_u32(base + LAST_TIME, time_bits);
     result

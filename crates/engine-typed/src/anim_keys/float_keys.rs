@@ -13,6 +13,7 @@ use super::search::{ratio, round, search, LOWEST_TIME};
 use super::Keys;
 use crate::native::{float_precision, Real};
 use engine_core::ptr::Ptr;
+use engine_core::x87::x87_quiet_bits;
 use engine_core::{args, Engine};
 
 /// The float key types' interpolation functions, one word per key type (`cdecl`, (ratio, key, next
@@ -51,10 +52,11 @@ fn hermite_value<R: Real>(t: R, start: R, start_tangent: R, end: R, end_tangent:
     ((start_tangent + inner) * t + start).store()
 }
 
-/// The value the step keys pick: the first key's while 1.0 is above `t` (a NaN takes the second).
+/// The value the step keys pick: the first key's while 1.0 is above `t` (a NaN takes the second),
+/// copied through the x87 as the exe copies it (`FLD`, `FSTP`: a signalling NaN comes out quiet).
 fn step_value(e: &Engine, t: f32, key: u32, next: u32) -> u32 {
     let chosen = if 1.0 > t { key } else { next };
-    e.mem.u32(chosen.wrapping_add(4))
+    x87_quiet_bits(e.mem.u32(chosen.wrapping_add(4)))
 }
 
 /// What the key type's function `function` writes for the ratio `t` between `key` and `next`, done
@@ -125,20 +127,39 @@ pub fn gen_interp(
     last_index: Ptr,
     key_size: u8,
 ) -> f64 {
-    let first = count == 1 || time == LOWEST_TIME;
-    let mut last = if first {
-        0
-    } else {
-        e.mem.u32(last_index.addr())
-    };
     let size = u32::from(key_size);
+    gen_interp_at(
+        e,
+        time,
+        keys.addr(),
+        key_type,
+        count,
+        last_index.addr(),
+        size,
+    )
+}
+
+/// [`gen_interp`] on plain words (the key size its low byte), for a caller that does it in place
+/// with the call noted: the value as ST0 holds it.
+pub(crate) fn gen_interp_at(
+    e: &mut Engine,
+    time: f32,
+    keys: u32,
+    key_type: u32,
+    count: u32,
+    last_index: u32,
+    key_size: u32,
+) -> f64 {
+    let first = count == 1 || time == LOWEST_TIME;
+    let mut last = if first { 0 } else { e.mem.u32(last_index) };
+    let size = key_size & 0xff;
     let bits = if float_precision() {
-        value::<f32>(e, time, keys.addr(), key_type, count, &mut last, size)
+        value::<f32>(e, time, keys, key_type, count, &mut last, size)
     } else {
-        value::<f64>(e, time, keys.addr(), key_type, count, &mut last, size)
+        value::<f64>(e, time, keys, key_type, count, &mut last, size)
     };
     if !first {
-        e.mem.set_u32(last_index.addr(), last);
+        e.mem.set_u32(last_index, last);
     }
     f64::from(f32::from_bits(bits))
 }

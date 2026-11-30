@@ -104,6 +104,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         // The geometry morpher.
         entry!(0x00a7_ec90, morph::add_scaled_points(Ptr, f32, Ptr, u32)),
         entry!(0x00a3_aa10, morph::gen_morph_interp(Ptr, u32)),
+        entry!(0x00a3_a8a0, morph::get_interpolator(Ptr, u32) -> u32),
         entry!(0x00a3_b010, morph::vertex_data(Ptr) -> u32),
         entry!(0x00a3_b080, morph::update(Ptr, Ptr)),
         // Where the arrays begin and end: the load and save, the destructor body, the normals' own.

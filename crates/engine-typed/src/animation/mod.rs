@@ -24,16 +24,29 @@
 //! - [`blend_float`]: the float blend interpolator's update, single store and blend of several,
 //!   and the blend's highest weighted index;
 //! - [`sequence`]: the controller sequence's scaled time and its weights' and times' hand-out;
-//! - [`bhk_blend`]: the physics blend controller's update.
+//! - [`bhk_blend`]: the physics blend controller's update, and the ragdoll's relative rotation;
+//! - [`bspline`]: the compact B-spline interpolator's update, its curves' values (compact and
+//!   float), the degree-3 basis and the compacted values' expansion;
+//! - [`colors`]: the material color and alpha controllers, the point interpolator and the point
+//!   blend (update, single store, blend of several);
+//! - [`bools`]: the visibility controller, the bool and bool timeline interpolators and the bool
+//!   blend;
+//! - [`path`]: the path interpolator's speed and segment length.
+//!
+//! The scene's controller walks (`004eff50`, `00a5d7c0`) call this family's controllers' updates
+//! directly when a slot holds one ([`controllers`]), and the controllers and blends call a compact
+//! B-spline, point, float or bool interpolator's update directly when its slot holds it.
 //!
 //! What stays by address: `BSTransCon::UpdateAllButTarget`, `NiBlendTransformInterpolator::Update`,
 //! `NiBlendInterpolator::ComputeNormalizedWeights` and `NiTransformInterpolator::Update` where they
 //! are called (typed here, but kNVSE hooks them, so a built-in may replace them:
-//! `overridable.tsv`), an interpolator's own `Update` (slot +0x8c), the transform's getters and the
-//! bone's setters, the tread controller's update; `NiControllerSequence::Update` (kNVSE's) from the
-//! manager; the physics blend controller's still translated steps (its gains for a time, clearing
-//! its keys and force controller, restoring its gains). A `ComputeScaledTime` slot is done in place
-//! only when it holds the time controller's own body.
+//! `overridable.tsv`), an interpolator's own `Update` (slot +0x8c) but the compact B-spline
+//! one's, the transform's getters and the bone's setters, the tread controller's update;
+//! `NiControllerSequence::Update` (kNVSE's) from the manager; the physics blend controller's still
+//! translated steps (its gains for a time, clearing its keys and force controller, restoring its
+//! gains); `ComputeNormalizedWeights` from the point and bool blends (kNVSE's); an interpolator's
+//! slot +0xd4 test. A `ComputeScaledTime` slot is done in place only when it holds the time
+//! controller's own body.
 //!
 //! Stage 1: the objects stay in guest memory; each function stays registered at its exe address.
 //! **On by default** since 2026-11-11 (`NV_TYPED=animation:off` turns it off): on its differential
@@ -56,8 +69,12 @@ pub mod bhk_blend;
 pub mod bip;
 pub mod blend;
 pub mod blend_float;
+pub mod bools;
+pub mod bspline;
+pub mod colors;
 pub mod controllers;
 pub mod interp;
+pub mod path;
 pub mod queued;
 pub mod sequence;
 pub mod weights;
@@ -117,5 +134,29 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00a3_0970, sequence::compute_scaled_time(Ptr, f32, bool) -> f32),
         entry!(0x00a3_2290, sequence::set_interps_weight_and_time(Ptr, f32, f32, f32)),
         entry!(0x00c9_b090, bhk_blend::update(Ptr, Ptr)),
+        entry!(0x00c7_4ac0, bhk_blend::relative_rotation(Ptr, Ptr, Ptr)),
+        entry!(0x00a6_2660, bspline::degree3_basis(Ptr) -> Ptr),
+        entry!(0x00a5_1e80, bspline::basis_compute(Ptr, f32, Ptr, Ptr)),
+        entry!(0x00a8_9650, bspline::expand_compact(Ptr, u32, f32, f32, Ptr, u32)),
+        entry!(0x00a5_26b0, bspline::compacted_value_degree3(Ptr, f32, Ptr, u32, Ptr, u32, f32, f32)),
+        entry!(0x00a5_2550, bspline::value_degree3(Ptr, f32, Ptr, u32, Ptr, u32)),
+        entry!(0x00a5_0f60, bspline::comp_transform_update(Ptr, f32, u32, Ptr) -> bool),
+        entry!(0x00a4_b580, colors::material_color_update(Ptr, Ptr)),
+        entry!(0x00a5_6a00, colors::alpha_update(Ptr, Ptr)),
+        entry!(0x00a4_9870, colors::point3_update(Ptr, f32, u32, Ptr) -> bool),
+        entry!(0x00a5_5b90, colors::blend_point3_store_single(Ptr, f32, u32, Ptr) -> bool),
+        entry!(0x00a5_5c30, colors::blend_point3_blend_values(Ptr, f32, u32, Ptr) -> bool),
+        entry!(0x00a5_5e00, colors::blend_point3_update(Ptr, f32, u32, Ptr) -> bool),
+        entry!(0x00a5_33c0, bools::bool_update(Ptr, f32, u32, Ptr) -> bool),
+        entry!(0x00a5_30a0, bools::bool_channel_posed(Ptr, u32) -> bool),
+        entry!(0x00a5_2d20, bools::timeline_keys(Ptr, Ptr, Ptr, Ptr) -> u32),
+        entry!(0x00a5_2d80, bools::timeline_update(Ptr, f32, u32, Ptr) -> bool),
+        entry!(0x00a5_6620, bools::blend_bool_rtti() -> Ptr),
+        entry!(0x00a5_66a0, bools::blend_bool_store_single(Ptr, f32, u32, Ptr) -> bool),
+        entry!(0x00a5_6710, bools::blend_bool_blend_values(Ptr, f32, u32, Ptr) -> bool),
+        entry!(0x00a5_6880, bools::blend_bool_update(Ptr, f32, u32, Ptr) -> bool),
+        entry!(0x00a4_4e10, bools::vis_update(Ptr, Ptr)),
+        entry!(0x00a3_e5f0, path::speed(Ptr, u32, u32, f32) -> f32),
+        entry!(0x00a3_e680, path::length(Ptr, u32, u32, f32) -> f32),
     ]
 }

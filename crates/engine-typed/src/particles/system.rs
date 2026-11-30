@@ -12,8 +12,6 @@ use engine_core::{args, typed_call, Engine};
 const LO_KEY_TIME_START: u32 = 0x0101_5f5c;
 const HI_KEY_TIME_START: u32 = 0x010b_e6a8;
 const NO_TIME_DOUBLE: u32 = 0x0102_41b0;
-/// `NiTimeController::DontDoUpdate` (`00a36250`, `thiscall`, the time).
-const DONT_DO_UPDATE: u32 = 0x00a3_6250;
 /// `NiPSysEmitterCtlr`'s `NiRTTI` record, an object's `GetRTTI` slot (+0x08) and a record's base
 /// (+4).
 const EMITTER_CTLR_RTTI: u32 = 0x0120_24e8;
@@ -117,7 +115,11 @@ pub fn update_ctlr(e: &mut Engine, this: Ptr<NiTimeController>, time: Ptr) {
     }
 
     let now = e.mem.u32(time.addr());
-    let skip = e.call(DONT_DO_UPDATE, &args![this, now]).bool();
+    let skip = typed_call!(
+        crate::animation::FAMILY,
+        0x00a3_6250,
+        crate::animation::controllers::dont_do_update(e, this.cast(), f32::from_bits(now))
+    );
     e.set(this, NiTimeController::m_fHiKeyTime, 0);
     e.set(this, NiTimeController::m_fLoKeyTime, 0);
     let target = e.get(this, NiTimeController::m_pkTarget);

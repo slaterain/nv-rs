@@ -129,23 +129,39 @@ pub fn gen_interp(
     last_index: Ptr,
     key_size: u8,
 ) -> Ptr {
-    let first = count == 1 || time == LOWEST_TIME;
-    let mut last = if first {
-        0
-    } else {
-        e.mem.u32(last_index.addr())
-    };
     let size = u32::from(key_size);
+    let (result, keys, last_index) = (result.addr(), keys.addr(), last_index.addr());
+    Ptr::new(gen_interp_at(
+        e, result, time, keys, key_type, count, last_index, size,
+    ))
+}
+
+/// [`gen_interp`] on plain words (the key size its low byte), for a caller that does it in place
+/// with the call noted. Answers `result`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn gen_interp_at(
+    e: &mut Engine,
+    result: u32,
+    time: f32,
+    keys: u32,
+    key_type: u32,
+    count: u32,
+    last_index: u32,
+    key_size: u32,
+) -> u32 {
+    let first = count == 1 || time == LOWEST_TIME;
+    let mut last = if first { 0 } else { e.mem.u32(last_index) };
+    let size = key_size & 0xff;
     let point = if float_precision() {
-        point::<f32>(e, time, keys.addr(), key_type, count, &mut last, size)
+        point::<f32>(e, time, keys, key_type, count, &mut last, size)
     } else {
-        point::<f64>(e, time, keys.addr(), key_type, count, &mut last, size)
+        point::<f64>(e, time, keys, key_type, count, &mut last, size)
     };
     if !first {
-        e.mem.set_u32(last_index.addr(), last);
+        e.mem.set_u32(last_index, last);
     }
     for (i, word) in (0u32..).zip(point) {
-        e.mem.set_u32(result.addr().wrapping_add(4 * i), word);
+        e.mem.set_u32(result.wrapping_add(4 * i), word);
     }
     result
 }
@@ -191,4 +207,74 @@ pub fn bezier(e: &mut Engine, t: f32, key: Ptr, next: Ptr, result: Ptr) {
 /// same cubic with the key's outgoing tangent at +0x28 and coefficients at +0x34 and +0x40.
 pub fn tcb(e: &mut Engine, t: f32, key: Ptr, next: Ptr, result: Ptr) {
     interpolation(e, TCB, t, key, next, result);
+}
+
+/// The Bezier position keys' cubic, as their derivatives read it: the key's value (+4), out
+/// tangent (+0x1c) and its two coefficients `a` (+0x28) and `b` (+0x34), three floats each.
+const CUBIC_TANGENT: u32 = 0x1c;
+const CUBIC_A: u32 = 0x28;
+const CUBIC_B: u32 = 0x34;
+
+/// Three floats at `at`, as `R`.
+fn three<R: Real>(e: &Engine, at: u32) -> [R; 3] {
+    [0u32, 4, 8].map(|offset| R::load(e.mem.u32(at.wrapping_add(offset))))
+}
+
+/// The cubic's first derivative at `t` at precision `R`: per lane `out + (2a + 3t * b) * t`, each
+/// step rounded to a float as the exe stores it.
+pub(crate) fn slope<R: Real>(e: &Engine, t: f32, key: u32) -> [u32; 3] {
+    let t = R::load(t.to_bits());
+    let two = R::ONE + R::ONE;
+    let three_t = round((two + R::ONE) * t);
+    let [a0, a1, a2] = three::<R>(e, key.wrapping_add(CUBIC_A));
+    let [b0, b1, b2] = three::<R>(e, key.wrapping_add(CUBIC_B));
+    let [o0, o1, o2] = three::<R>(e, key.wrapping_add(CUBIC_TANGENT));
+    let lane = |out: R, a: R, b: R| {
+        let sum = round(round(a * two) + round(b * three_t));
+        (out + round(sum * t)).store()
+    };
+    [lane(o0, a0, b0), lane(o1, a1, b1), lane(o2, a2, b2)]
+}
+
+/// The cubic's second derivative at `t` at precision `R`: per lane `2a + 6t * b`.
+fn curvature<R: Real>(e: &Engine, t: f32, key: u32) -> [u32; 3] {
+    let two = R::ONE + R::ONE;
+    let six = two * (two + R::ONE);
+    let six_t = round(R::load(t.to_bits()) * six);
+    let [a0, a1, a2] = three::<R>(e, key.wrapping_add(CUBIC_A));
+    let [b0, b1, b2] = three::<R>(e, key.wrapping_add(CUBIC_B));
+    let lane = |a: R, b: R| (round(a * two) + round(b * six_t)).store();
+    [lane(a0, b0), lane(a1, b1), lane(a2, b2)]
+}
+
+/// Three words at `at`.
+fn set_three(e: &mut Engine, at: u32, words: [u32; 3]) {
+    for (i, word) in (0u32..).zip(words) {
+        e.mem.set_u32(at.wrapping_add(4 * i), word);
+    }
+}
+
+// Typed from 00a27d60
+/// The Bezier position keys' first derivative (no Xbox PDB name; `cdecl`, (time, key, next key (not
+/// read), &out); the first derivative table's position row holds it): per lane `out + (2a + 3t *
+/// b) * t` from the key's cubic, at the running thread's precision.
+pub fn bezier_slope(e: &mut Engine, t: f32, key: Ptr, _next: u32, out: Ptr) {
+    let words = if float_precision() {
+        slope::<f32>(e, t, key.addr())
+    } else {
+        slope::<f64>(e, t, key.addr())
+    };
+    set_three(e, out.addr(), words);
+}
+
+// Typed from 00a27e40
+/// The Bezier position keys' second derivative (no Xbox PDB name; `cdecl`, (time, key, next key (not
+/// read), &out)): per lane `2a + 6t * b` from the key's cubic, at the running thread's precision.
+pub fn bezier_curvature(e: &mut Engine, t: f32, key: Ptr, _next: u32, out: Ptr) {
+    let words = if float_precision() {
+        curvature::<f32>(e, t, key.addr())
+    } else {
+        curvature::<f64>(e, t, key.addr())
+    };
+    set_three(e, out.addr(), words);
 }

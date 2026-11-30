@@ -245,16 +245,12 @@ pub fn ni_blend_point3_interpolator_update(
     let count = e.mem.u8(t + 0xe);
     let time_bits = x87_quiet_bits(time.to_bits());
     let result = if count == 1 {
-        ni_blend_point3_interpolator_store_single_value(
-            e,
-            this,
-            f32::from_bits(time_bits),
-            target,
-            value,
-        )
+        e.call(0x00a5_5b90, &args![this, time_bits, target, value])
+            .bool()
     } else if count > 0 {
         e.call(COMPUTE_NORMALIZED_WEIGHTS, &args![this]);
-        ni_blend_point3_interpolator_blend_values(e, this, f32::from_bits(time_bits), target, value)
+        e.call(0x00a5_5c30, &args![this, time_bits, target, value])
+            .bool()
     } else {
         false
     };
