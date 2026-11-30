@@ -374,7 +374,7 @@ pub fn set_control_held(e: &mut Engine, this: u32, control: i32) {
                     let scaled = f64::from(difference) * e.mem.f64(HALF);
                     let half =
                         typed_call!(crt::FAMILY, 0x00ec_62c0, crt::math::ftol2_sse(e, scaled));
-                    direction = direction.wrapping_add(half as u32 as i32);
+                    direction = direction.wrapping_add(crt::low_word(half) as i32);
                 } else if e.call(ABSOLUTE_VALUE, &args![difference]).i32() == 27000 {
                     direction = 0x7b0c;
                 }
@@ -402,7 +402,9 @@ pub fn gamepad_press(e: &mut Engine, this: u32, control: i32) {
         _ if control < 0x1d => {
             let mask = typed_call!(FAMILY, 0x00a2_4080, button_mask(e, this, control as u32));
             let buttons = e.mem.u16(GAMEPAD_BUTTONS);
-            e.mem.set_u16(GAMEPAD_BUTTONS, buttons | mask as u16);
+            let [low, high, ..] = mask.to_le_bytes();
+            e.mem
+                .set_u16(GAMEPAD_BUTTONS, buttons | u16::from_le_bytes([low, high]));
         }
         _ => {}
     }

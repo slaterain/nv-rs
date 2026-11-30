@@ -46,7 +46,6 @@ const AUTO_AIM_ACTOR: u32 = 0xd2c;
 const TARGET_3D: u32 = 0xd3c;
 const AIM_POINT: u32 = 0xd30;
 const TARGET_DISTANT: u32 = 0xd40;
-const PERCEIVED: u32 = 0xd48;
 
 const FRAME: u32 = 0x440;
 const FRAME_EBP: u32 = 0x400;
@@ -219,7 +218,6 @@ fn candidate(
     if (*range).partial_cmp(&distance) != Some(std::cmp::Ordering::Greater) {
         return;
     }
-    for offset in [0xffff_ffa0u32, 0xffff_ff94, 0xffff_ff88, 0xffff_ff7c] {}
     let actor_node = e.vcall(actor, 0x1d0, &args![]).u32();
     let bound = typed_call!(leaf::FAMILY, 0x0043_d450, leaf::world_bound(e, actor_node));
     copy_words(e, bound, f.at(0xffff_ff6c), 4);
@@ -284,7 +282,7 @@ fn float_to_int(e: &mut Engine, value: f32) -> u32 {
         0x00ec_62c0,
         crate::crt::math::ftol2_sse(e, f64::from(value))
     );
-    low as u32
+    crate::crt::low_word(low)
 }
 
 /// The camera's ray through the screen object's point (+0x38, +0x40, truncated).
@@ -544,12 +542,13 @@ fn in_frame(e: &mut Engine, f: Frame, this: u32) {
             }
         }
     }
-    if picked_reference != 0 && picked_reference == best {
-        if e.call(CURRENT_WEAPON, &args![this]).u32() != 0 {
-            let weapon = e.call(CURRENT_WEAPON, &args![this]).u32();
-            if !is_melee(e, weapon) {
-                best = 0;
-            }
+    if picked_reference != 0
+        && picked_reference == best
+        && e.call(CURRENT_WEAPON, &args![this]).u32() != 0
+    {
+        let weapon = e.call(CURRENT_WEAPON, &args![this]).u32();
+        if !is_melee(e, weapon) {
+            best = 0;
         }
     }
     e.mem.set_u32(this + AUTO_AIM_ACTOR, best);
