@@ -14,6 +14,8 @@ use engine_typed::lights::{self, walk};
 
 #[path = "typed_lights/scene_node.rs"]
 mod scene_node;
+#[path = "typed_lights/update.rs"]
+mod update;
 
 const VT_FN: u32 = 0x00ff_2000;
 const VT_SLOTS: u32 = 0x200;
@@ -32,6 +34,28 @@ const SCENE_NODE: u32 = 0x011f_91c8;
 const RADIUS_FREE_RTTI: u32 = 0x011f_4a68;
 const OTHER_RTTI: u32 = 0x011f_4a00;
 const ADD_GUARD: u32 = 0x011f_ffe4;
+
+/// What the lights family's code calls typed in families these tests leave off (their own tests run
+/// them; here their stand-ins or translations answer by address): the geometry test (`draw_f`), the
+/// property's light add and removal, the lists' adds, move, item free and `RemoveAll`, the arrays'
+/// search, reservation and removal (scene node), the shadow maps (shader) and the portal graph's
+/// always-rendered objects (culling).
+pub(crate) const LIGHTS_CROSS: [u32; 14] = [
+    0x00b4_f580,
+    0x00b7_1560,
+    0x00c1_b4a0,
+    0x00b7_02e0,
+    0x00b7_17a0,
+    0x00e6_e830,
+    0x00e7_4d40,
+    0x00b5_a930,
+    0x00b5_c360,
+    0x00b5_aea0,
+    0x00b6_d4c0,
+    0x00b6_d3f0,
+    0x00c5_b5d0,
+    0x00c5_b5a0,
+];
 
 fn ret(eax: u32) -> Ret {
     Ret {
@@ -113,8 +137,20 @@ fn object(e: &mut Engine, size: u32, node: u32, tri: u32, rtti: u32) -> u32 {
     o
 }
 
-/// The exe's data and the stand-ins.
+/// The exe's data and the stand-ins: [`data_and_slots`] and the walk's callees of other families (the
+/// geometry test, the property's light add, the list's add and move), which the tests of those
+/// families' own functions don't stand in.
 fn stand_ins(e: &mut Engine) {
+    data_and_slots(e);
+    e.register(0x00b4_f580, logged::<0x02>);
+    e.register(0x00b7_1560, logged::<0x04>);
+    e.register(0x00c1_b4a0, logged::<0x05>);
+    e.register(0x00b7_02e0, logged::<0x06>);
+    set_logged_answer(e, 0x02, 1);
+}
+
+/// The exe's data, the CRT's doubles, the property test and the slot answers.
+pub(crate) fn data_and_slots(e: &mut Engine) {
     e.map(LOG, 0x4000);
     for page in [0x011f_4000, 0x011f_9000, 0x011f_f000] {
         e.map(page, 0x1000);
@@ -126,15 +162,10 @@ fn stand_ins(e: &mut Engine) {
     e.mem.set_u32(SCENE_NODE, node);
     e.register(0x00ec_6040, |_, a| ret_f(f64_arg(a, 0).sqrt()));
     e.register(0x00ec_658f, logged::<0x01>);
-    e.register(0x00b4_f580, logged::<0x02>);
     e.register(0x004a_2020, logged::<0x03>);
-    e.register(0x00b7_1560, logged::<0x04>);
-    e.register(0x00c1_b4a0, logged::<0x05>);
-    e.register(0x00b7_02e0, logged::<0x06>);
     e.register(VT_FN + 8, slot_answer::<8, 2>);
     e.register(VT_FN + 0xc, slot_answer::<0xc, 0>);
     e.register(VT_FN + 0x1c, slot_answer::<0x1c, 1>);
-    set_logged_answer(e, 0x02, 1);
 }
 
 trait Common {
@@ -144,6 +175,7 @@ trait Common {
 impl Common for Diff {
     fn common(self) -> Diff {
         self.family(&lights::LIGHTS)
+            .goes_by_address(&crate::LIGHTS_CROSS)
             .family(&leaf::LEAVES)
             // The typed radius test takes its square root natively, not through the CRT's `_CIsqrt`.
             .ignore_calls(&[0x00ec_6040])
@@ -899,6 +931,7 @@ mod lists {
         // for the bound's centre and the lighting offset.
         Diff::new(entry!(0x00b7_0390, resort::resort_lights(Ptr<_>, u32)))
             .family(&lights::LIGHTS)
+            .goes_by_address(&crate::LIGHTS_CROSS)
             .family(&leaf::LEAVES)
             .ignore_calls(&[0x00b9_dbe0, 0x00ec_6040])
             .control_words(&BOTH)
@@ -976,6 +1009,7 @@ mod lists {
             weighted::compute_weighted(Ptr<_>, u32, u32, u32, u32)
         ))
         .family(&lights::LIGHTS)
+        .goes_by_address(&crate::LIGHTS_CROSS)
         .family(&leaf::LEAVES)
         .ignore_calls(&[0x00b5_ac20, 0x00ec_6040])
         .goes_by_address(&[0x00b7_0600, 0x00b7_0700, 0x004a_0c10, 0x00a5_9c60])
@@ -1044,6 +1078,7 @@ mod lists {
             dominant::dominant_light_direction(Ptr<_>, Ptr<_>, Ptr<_>, Ptr<_>) -> u32
         ))
         .family(&lights::LIGHTS)
+        .goes_by_address(&crate::LIGHTS_CROSS)
         .family(&leaf::LEAVES)
         .ignore_calls(&[0x00b5_ac20, 0x00ec_6040])
         .goes_by_address(&[0x004a_0c10])
@@ -1129,13 +1164,16 @@ mod queue {
         e.map(0x011c_5000, 0x1000);
         e.map(0x011f_6000, 0x1000);
         e.mem.set_f32(0x0102_31d0, 150.0);
+        // The light update's dimmer limit (the `double` 0.05 at `0103c7c8`): the queued lights'
+        // `NiLight`s have no dimmer, so their updates cull their geometries.
+        e.map(0x0103_c000, 0x1000);
+        e.set_global(0x0103_c7c8, 0.05f64);
         e.mem.set_u32(0x010a_2720, 4);
         for (address, f) in [
             (0x0040_fbf0u32, logged::<0x07> as AbiFn),
             (0x00b5_cd00, logged::<0x08>),
             (0x00b5_eca0, logged::<0x09>),
             (0x00b5_d930, logged::<0x0a>),
-            (0x00b5_d300, logged::<0x0b>),
             (0x00b5_ef90, logged::<0x0c>),
             (0x00b6_d4c0, logged::<0x0d>),
             (0x00c5_b8d0, logged::<0x0e>),
@@ -1262,6 +1300,7 @@ mod queue {
     impl QueueCommon for Diff {
         fn queue_common(self) -> Diff {
             self.family(&lights::LIGHTS)
+                .goes_by_address(&crate::LIGHTS_CROSS)
                 .family(&leaf::LEAVES)
                 .ignore_calls(&[0x00ec_6040])
                 // The scene node family's members the drain and the object walk call typed.
@@ -1994,15 +2033,21 @@ mod scene_light {
         ret(n)
     }
 
-    /// A stand-in that logs its words under `TAG` and writes its answer word into the `NiPointer`
-    /// its second word points at (a list removal's out pointer).
-    fn out_writer<const TAG: u32>(e: &mut Engine, a: &[u32]) -> Ret {
-        for w in a {
-            log(e, TAG, *w);
+    /// The list at `list` (head, tail, count) holding `elements` as linked items (next, previous,
+    /// element). Answers the items.
+    pub(crate) fn linked(e: &mut Engine, list: u32, elements: &[u32]) -> Vec<u32> {
+        let items: Vec<u32> = elements.iter().map(|_| e.mem.alloc(0xc)).collect();
+        for (i, (&item, &element)) in items.iter().zip(elements).enumerate() {
+            let next = items.get(i + 1).copied().unwrap_or(0);
+            let previous = if i == 0 { 0 } else { items[i - 1] };
+            words(e, item, &[next, previous, element]);
         }
-        let answer = e.mem.u32(LOG + 0x3f00 + 4 * (TAG & 0x3f));
-        e.mem.set_u32(a[1], answer);
-        ret(0)
+        let ends = [
+            items.first().copied().unwrap_or(0),
+            items.last().copied().unwrap_or(0),
+        ];
+        words(e, list, &[ends[0], ends[1], items.len() as u32]);
+        items
     }
 
     /// The renderer's shadow map release: logs and, when `LOG + 0x3e00` names a word, clears it
@@ -2087,6 +2132,7 @@ mod scene_light {
     impl Own for Diff {
         fn own(self) -> Diff {
             self.family(&lights::LIGHTS)
+                .goes_by_address(&crate::LIGHTS_CROSS)
                 .family(&leaf::LEAVES)
                 .ignore_calls(&EXE_BODIES)
                 .max_calls(20_000)
@@ -2506,9 +2552,10 @@ mod scene_light {
 
     #[test]
     fn lights_remove_tri_geom() {
-        // The geometry's property type; an item given or not; the geometry's count (0: its release
-        // deletes it); what the removal hands back (none, an object deleted by its release, one
-        // kept).
+        // The geometry's property type; its item given or not (given while it is not listed: a
+        // stray item); the geometry's count (0: its release deletes it); where `lGeomList` holds
+        // it (not, the head, the middle, the tail; the removals by position and by element are
+        // this family's and run on both sides).
         Diff::new(entry!(
             0x00ba_01a0,
             scene_light::remove_tri_geom(Ptr<_>, u32, u32)
@@ -2518,28 +2565,30 @@ mod scene_light {
             Input::Of(&KINDS),
             Input::Flag,
             Input::Of(&[0, 1]),
-            Input::Of(&[0, 1, 2]),
+            Input::Of(&[0, 1, 2, 3]),
         ])
         .setup(|e, case| {
             world(e);
             e.register(0x00b7_17a0, logged::<0x19>);
-            e.register(0x00b9_efa0, out_writer::<0x1a>);
-            e.register(0x00b9_fcc0, out_writer::<0x1b>);
             let l = plain_light(e, 0, 0);
             let g = lit_geometry(e, case.word(0));
             e.mem.set_u32(g + 4, case.word(2));
-            let item = if case.word(1) != 0 {
-                block(e, 0xc, &[0, 0, g])
-            } else {
-                0
+            let mut elements: Vec<u32> = (0..2).map(|_| counted(e, 0x40, 4)).collect();
+            let at = match case.word(3) {
+                1 => Some(0),
+                2 => Some(1),
+                3 => Some(2),
+                _ => None,
             };
-            let removed = match case.word(3) {
-                0 => 0,
-                1 => counted(e, 0x40, 1),
-                _ => counted(e, 0x40, 4),
+            if let Some(at) = at {
+                elements.insert(at, g);
+            }
+            let items = linked(e, l + 0xe0, &elements);
+            let item = match (case.word(1) != 0, at) {
+                (false, _) => 0,
+                (true, Some(at)) => items[at],
+                (true, None) => block(e, 0xc, &[0, 0, g]),
             };
-            set_logged_answer(e, 0x1a, removed);
-            set_logged_answer(e, 0x1b, removed);
             vec![l, g, item]
         })
         .run()

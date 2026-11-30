@@ -9,9 +9,9 @@
 //! rounded root) and the `NiPointer` counts. Typed calls: the culler's frustum set-up, the scene
 //! graph's update and property, the shader manager's accumulator, the point maths (normalize,
 //! scale, length, add), the frustum planes, the light's accumulator hold (`00b9cfd0`), the scene
-//! draw, the renderer's camera and `D3DXMatrixMultiply`. What stays by address: the cube map
-//! camera, the culler's constructor, `UnitCross`, the extra data, the cameras' set-ups, the
-//! renderer's shadow maps, the rendering system's tasks and stages and the depth pass.
+//! draw, the renderer's camera, `D3DXMatrixMultiply` and the shader manager's shadow maps taken and
+//! given back. What stays by address: the cube map camera, the culler's constructor, `UnitCross`,
+//! the extra data, the cameras' set-ups, the rendering system's tasks and stages and the depth pass.
 //!
 //! `NV_LIGHT_CHECK`'s lines on why `TestFrustumCull` culled a light are the translation's: with
 //! this family on they are not printed (`NV_TYPED=lights:off` brings them back).
@@ -26,7 +26,7 @@ use super::scene_light::{release, set_held_1a0};
 use super::ShadowSceneLight;
 use super::FAMILY;
 use crate::native::{float_precision, to_float, Real};
-use crate::scene_node;
+use crate::{scene_node, shader};
 use engine_core::ptr::Ptr;
 use engine_core::sync_direct::interlocked_increment;
 use engine_core::types::NiTListItem;
@@ -361,7 +361,24 @@ const SHADOW_FAR: u32 = 0x011f_9450;
 const ELAPSED_STEP: u32 = 0x011f_9410;
 const FADE_TIME: u32 = 0x011a_d834;
 const RENDERER: u32 = 0x011f_91a8;
-const RENDERER_RELEASE_MAP: u32 = 0x00b6_d4c0;
+
+/// A shadow map given back to the shader manager (the shader family's `00b6d4c0`).
+fn give_back_map(e: &mut Engine, renderer: u32, map: u32) {
+    typed_call!(
+        shader::FAMILY,
+        0x00b6_d4c0,
+        shader::shadow_maps::give_back_map(e, Ptr::new(renderer), map)
+    );
+}
+
+/// A free shadow map taken from the shader manager (the shader family's `00b6d3f0`).
+fn take_map(e: &mut Engine, renderer: u32) -> u32 {
+    typed_call!(
+        shader::FAMILY,
+        0x00b6_d3f0,
+        shader::shadow_maps::take_map(e, Ptr::new(renderer))
+    )
+}
 /// The culler's planes (+0x2c, six of four words) and their mask (+0x8c).
 const PLANE_MASK: u32 = 0x8c;
 /// A geometry's property (+0xa8), its type (+0x1c, 1 to 12) and its "lights changed" byte (+0x74).
@@ -381,7 +398,7 @@ fn release_shadow_map(e: &mut Engine, this: Ptr<ShadowSceneLight>) -> bool {
         return false;
     }
     let renderer = e.global::<u32>(RENDERER);
-    e.call(RENDERER_RELEASE_MAP, &args![renderer, map]);
+    give_back_map(e, renderer, map);
     let map = e.get(this, ShadowSceneLight::spDynamicShadowMap);
     if map != 0 {
         release(e, map);
@@ -601,10 +618,8 @@ fn test_frustum_cull_in<R: Real>(e: &mut Engine, this: Ptr<ShadowSceneLight>, cu
 // ---------------------------------------------------------------------------------------------
 // 00b9dfc0: MTSetupFrustumDepthMap.
 
-/// The renderer's free shadow map (`00b6d3f0`),
-/// the rendering system (`01200088`) and its `SetThreadStage` (`00ba30f0`, `RET 8`) and
+/// The rendering system (`01200088`) and its `SetThreadStage` (`00ba30f0`, `RET 8`) and
 /// `AddAccumTask` (`00ba3390`, `RET 0x24`); the dimmer limit (`double` 0.05 at `01082cb0`).
-const RENDERER_GET_MAP: u32 = 0x00b6_d3f0;
 const RENDERING_SYSTEM: u32 = 0x0120_0088;
 const SET_THREAD_STAGE: u32 = 0x00ba_30f0;
 const ADD_ACCUM_TASK: u32 = 0x00ba_3390;
@@ -673,7 +688,7 @@ pub fn setup_frustum_depth_map(
         || e.get(this, ShadowSceneLight::bShadowSpotlight) != 0;
     if e.get(this, ShadowSceneLight::spDynamicShadowMap) == 0 {
         let renderer = e.global::<u32>(RENDERER);
-        let map = e.call(RENDERER_GET_MAP, &args![renderer]).u32();
+        let map = take_map(e, renderer);
         if map == 0 {
             let light = e.get(this, ShadowSceneLight::spLight);
             let flags = e.mem.u32(light.wrapping_add(FLAGS));
@@ -1178,7 +1193,7 @@ fn render_frustum_depth_map_in<R: Real>(
 /// shadow map, the map handed back, the locals destroyed.
 fn depth_pass(e: &mut Engine, this: Ptr<ShadowSceneLight>) {
     let renderer = e.global::<u32>(RENDERER);
-    let map = e.call(RENDERER_GET_MAP, &args![renderer]).u32();
+    let map = take_map(e, renderer);
     e.with_stack(0x34, |e, frame| {
         let pass = frame.addr();
         let list = pass + 0x10;
@@ -1204,7 +1219,7 @@ fn depth_pass(e: &mut Engine, this: Ptr<ShadowSceneLight>) {
             &args![manager, 0x11u32, state, shadow_map, shadow_map, list, 1u32],
         );
         let renderer = e.global::<u32>(RENDERER);
-        e.call(RENDERER_RELEASE_MAP, &args![renderer, map]);
+        give_back_map(e, renderer, map);
         e.call(PASS_LIST_DESTRUCT, &args![list]);
         e.call(PASS_LOCAL_DESTRUCT, &args![pass]);
     });

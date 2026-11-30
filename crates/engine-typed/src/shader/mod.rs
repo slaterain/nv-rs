@@ -7,7 +7,8 @@
 //! shaders' per-geometry set-ups (world matrix, light colour, blend states) are in [`accumulator`], the
 //! shadow light shader's per-geometry constants (`SetupGeometryConstants` and the sixteen constant
 //! set-ups it calls) in [`geometry`], its per-geometry textures in [`textures`], the per-light set-up its
-//! light loop runs in [`lighting`], a constant map's upload of its entries for each draw in [`constants`].
+//! light loop runs in [`lighting`], a constant map's upload of its entries for each draw in [`constants`], the shadow maps the shadow
+//! lights take and give back in [`shadow_maps`].
 //!
 //! Stage 1: the objects stay in guest memory where the game made them and are read through their
 //! [`layout`]. Each function stays registered at its exe address; a call inside the family is a
@@ -39,6 +40,7 @@ pub mod constants;
 pub mod geometry;
 pub mod layout;
 pub mod lighting;
+pub mod shadow_maps;
 pub mod state;
 pub mod tasks;
 pub mod textures;
@@ -347,6 +349,8 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00b6_3a90, tasks::group_items(Ptr) -> u32),
         entry!(0x00b6_3b60, tasks::clear_rooms(Ptr)),
         entry!(0x00b6_3680, tasks::occlusion_result(Ptr, u32, u32) -> u8),
+        entry!(0x00b6_d3f0, shadow_maps::take_map(Ptr) -> u32),
+        entry!(0x00b6_d4c0, shadow_maps::give_back_map(Ptr, u32)),
     ]
 }
 

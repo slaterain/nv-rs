@@ -416,7 +416,9 @@ pub fn fn_00b71560(e: &mut Engine, this: Ptr<Lit>, light: u32, second: u32) {
         let node_slot: Ptr = Ptr::new(slots.addr() + 4);
         e.mem.set_u32(light_slot.addr(), light);
         e.mem.set_u32(node_slot.addr(), second);
-        let found = fn_00b70340(e, this, light, second, node_slot);
+        let found = e
+            .call(0x00b7_0340, &args![this, light, second, node_slot])
+            .bool();
         if fence != 0 {
             if found {
                 let mut node = e.mem.u32(node_slot.addr());
@@ -426,7 +428,7 @@ pub fn fn_00b71560(e: &mut Engine, this: Ptr<Lit>, light: u32, second: u32) {
                 e.call(LIST_MOVE_BEFORE, &args![list, node, fence]);
                 return;
             }
-            fn_00b713c0(e, Ptr::new(list), fence, light_slot);
+            e.call(0x00b7_13c0, &args![list, fence, light_slot]);
             e.set(this, Lit::bLightListChanged, 1);
             return;
         }

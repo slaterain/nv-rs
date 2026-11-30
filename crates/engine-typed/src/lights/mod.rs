@@ -31,6 +31,16 @@
 //!   its geometries (`00b9d020`). The luminances also run on other threads (the light sort of the
 //!   render passes on the loading thread, the AI threads' light value `00922dbe`): written once
 //!   over `native::Real`, their Diff tests run both control words.
+//! - [`update`]: the scene node's full update of a light (`00b5d300`): what a new, moved or
+//!   shadow light does each frame it moves (a muzzle flash, a glowing projectile, the Pip-Boy light;
+//!   each shadow light every frame from the shadow preparation): its geometries found again by a
+//!   walk over the loaded world, or over the rooms and portals it touches indoors, and those it no
+//!   longer reaches dropped; with the arrays' word compare its searches use (`00b5a980`).
+//! - [`lifetime`]: the light's geometry list kept between walks and let go: the fence set-up
+//!   (`00b9fba0`), the removal behind the fence (`00ba02b0`), the cull of a dark light's geometries
+//!   (`00b9ef30`), the list's removals by position and by element (`00b9efa0`, `00b9fcc0`), a
+//!   property's first light (`00b70490`), the shadow fade's target (`00b9bb10`), the destructor and
+//!   its deleting form (`00b9f0c0`, `00ba00e0`) and the arrays' (`00b9e8f0`, `00b9e920`).
 //! - [`scene_frustum`]: the rest of the light's own functions, its frustums: the view volume test of
 //!   two cameras (`00b9c020`), the cube face test (`00b9de90`), `TestFrustumCull` (`00b9e970`),
 //!   `MTSetupFrustumDepthMap` (`00b9dfc0`) and `MTRenderFrustumDepthMap` (`00b9f780`), over
@@ -38,8 +48,9 @@
 //!
 //! The objects' `IsNode` and `IsTriBasedGeom` slots and the lights' RTTI slot are answered in place
 //! when they hold the exe's constant bodies (`walk::slot_word`), through the vtable otherwise.
-//! What stays by address: the geometry and lighting property tests, the property's light add and
-//! the list moves and adds.
+//! The geometry test (`NiShader::DynamicCast`, the `draw_f` family's), the property's light add
+//! and the list moves and adds (the scene node family's) are typed calls; what stays by address is
+//! the lighting property test (`004a2020`).
 //!
 //! Stage 1: the objects stay in guest memory; each function stays registered at its exe address.
 //! **Floats.** The bound tests' distances, on the main thread only ([`Threads::Main`]): native `f32`,
@@ -58,11 +69,13 @@ use engine_core::{entry, AbiFn};
 
 pub mod dead;
 pub mod dominant;
+pub mod lifetime;
 mod list;
 pub mod queue;
 pub mod resort;
 pub mod scene_frustum;
 pub mod scene_light;
+pub mod update;
 pub mod walk;
 pub mod weighted;
 
@@ -191,5 +204,18 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00b9_e970, scene_frustum::test_frustum_cull(Ptr<ShadowSceneLight>, u32)),
         entry!(0x00b9_dfc0, scene_frustum::setup_frustum_depth_map(Ptr<ShadowSceneLight>, u32, u32)),
         entry!(0x00b9_f780, scene_frustum::render_frustum_depth_map(Ptr<ShadowSceneLight>, u32, u32)),
+        entry!(0x00b5_d300, update::update_light(Ptr, Ptr<ShadowSceneLight>)),
+        entry!(0x00b5_a980, update::words_equal(Ptr, Ptr) -> bool),
+        entry!(0x00b9_ef30, lifetime::cull_lit(Ptr<ShadowSceneLight>)),
+        entry!(0x00b9_fba0, lifetime::set_up_fence(Ptr<ShadowSceneLight>)),
+        entry!(0x00ba_02b0, lifetime::remove_behind_fence(Ptr<ShadowSceneLight>)),
+        entry!(0x00b9_efa0, lifetime::remove_pos(Ptr<NiTPointerList>, Ptr, Ptr) -> Ptr),
+        entry!(0x00b9_fcc0, lifetime::remove(Ptr<NiTPointerList>, Ptr, Ptr) -> Ptr),
+        entry!(0x00b7_0490, lifetime::first_light(Ptr, Ptr) -> u32),
+        entry!(0x00b9_bb10, lifetime::set_fade_target(Ptr<ShadowSceneLight>, u32, u8)),
+        entry!(0x00b9_f0c0, lifetime::destruct(Ptr<ShadowSceneLight>)),
+        entry!(0x00ba_00e0, lifetime::delete(Ptr<ShadowSceneLight>, u32) -> Ptr<ShadowSceneLight>),
+        entry!(0x00b9_e8f0, lifetime::array_destruct(Ptr)),
+        entry!(0x00b9_e920, lifetime::array_delete(Ptr, u8) -> Ptr),
     ]
 }

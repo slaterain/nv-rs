@@ -61,14 +61,12 @@ const BLEND_BASE: u32 = 0x0120_0500;
 const BLEND_TARGET: u32 = 0x0120_0504;
 const BLEND_FACTOR: u32 = 0x011a_d824;
 const BLEND_RESULT: u32 = 0x0120_0558;
-/// By address: the script test a shadow caster asks (`005bf7b0`), the lists' removals by element
-/// (`00b9fcc0`) and at a position (`00b9efa0`), the thread's scrap heap (`00aa42e0` on the memory
-/// manager `011f6238`), its allocation (`00aa54a0`, with the alignment at `010a2720`) and free
-/// (`00aa5610`), the compound frustum's constructor (`00c47660`) and destructor (`00c47770`), and
+/// By address: the script test a shadow caster asks (`005bf7b0`), the thread's scrap heap
+/// (`00aa42e0` on the memory manager `011f6238`), its allocation (`00aa54a0`, with the alignment
+/// at `010a2720`) and free (`00aa5610`), the compound frustum's constructor (`00c47660`) and
+/// destructor (`00c47770`), and
 /// `BuildSharedCompoundFrustum` (`00b5ba80`).
 const SCRIPT_TEST: u32 = 0x005b_f7b0;
-const LIST_REMOVE: u32 = 0x00b9_fcc0;
-const LIST_REMOVE_POS: u32 = 0x00b9_efa0;
 const SCRAP_HEAP: u32 = 0x00aa_42e0;
 const MEMORY_MANAGER: u32 = 0x011f_6238;
 const SCRAP_ALLOCATE: u32 = 0x00aa_54a0;
@@ -232,9 +230,15 @@ fn drop_light(e: &mut Engine, this: u32, light: u32, current: u32) {
             if e.mem.u8(light.wrapping_add(CAST_SHADOW)) != 0 {
                 e.mem.set_u32(item_slot, light);
                 interlocked_increment(e, light.wrapping_add(4));
-                e.call(
-                    LIST_REMOVE,
-                    &args![this.wrapping_add(SHADOW_LIGHT_LIST), out, item_slot],
+                typed_call!(
+                    lights::FAMILY,
+                    0x00b9_fcc0,
+                    lights::lifetime::remove(
+                        e,
+                        Ptr::new(this.wrapping_add(SHADOW_LIGHT_LIST)),
+                        Ptr::new(out),
+                        Ptr::new(item_slot)
+                    )
                 );
                 let removed = e.mem.u32(out);
                 if removed != 0 {
@@ -245,9 +249,15 @@ fn drop_light(e: &mut Engine, this: u32, light: u32, current: u32) {
                     release(e, held_light);
                 }
             } else {
-                e.call(
-                    LIST_REMOVE_POS,
-                    &args![this.wrapping_add(LIGHT_LIST), out, item_slot],
+                typed_call!(
+                    lights::FAMILY,
+                    0x00b9_efa0,
+                    lights::lifetime::remove_pos(
+                        e,
+                        Ptr::new(this.wrapping_add(LIGHT_LIST)),
+                        Ptr::new(out),
+                        Ptr::new(item_slot)
+                    )
                 );
                 let removed = e.mem.u32(out);
                 if removed != 0 {

@@ -12,7 +12,8 @@
 //!   `RemoveLight` `00b5eed0`, `00b5d180`); every shadow map dropped (`00b5b1f0`); an object's
 //!   geometries taken off their lights (`RemoveGeometryFromPropertyLights` `00b5b0e0`,
 //!   `RemoveObjectRecurse` `00b5b150`, `RemoveObject` `00b5b1c0`); the portal graph's add of a
-//!   missing room (`00b5c6e0`); the light's point, shadow map and shadow scene setters (`00b5a9d0`,
+//!   missing room (`00b5c6e0`) and the graph's switch (`00b5ddf0`, the old rooms' lights let go);
+//!   the light's point, shadow map and shadow scene setters (`00b5a9d0`,
 //!   `00b5aee0`, `00b5af30`), the luminance sort comparison (`00b5aa70`), a node's indexed child
 //!   (`00b5aa40`), `GetRTTI` (`00b5e590`); the list move after an item (`00b5a8d0`); the arrays'
 //!   slot reservation (`00b5c360`), search (`00b5a930`), removals (`00b5ade0`, `00b5aea0`) and clear
@@ -26,13 +27,20 @@
 //!
 //! - [`pointer_list`]: the `NiTPointerList` removals every pointer list shares (the head `00b602d0`,
 //!   the tail `00e7d5b0`, at a position `00e7d7f0`, of an element `00e7db70`, an item given back
-//!   `00e6e8a0`), and a lighting property's light list fence round each geometry's light pass
+//!   `00e6e8a0`, with its `NiPointer` let go `00e6e830`), the adds and
+//!   the move the light passes make (a word at the tail `00b58570`, an `NiPointer` at the
+//!   head `00c1b4a0`, an item appended `00b5a9a0`, an item moved before another `00b702e0`), and a
+//!   lighting property's light list fence round each geometry's light pass
 //!   (`FenceAllLights` `00b718b0`, `RemoveFencedLights` `00b71600`).
+//! - [`property`]: a lighting property's light list as the light passes keep it: a light added when
+//!   a light's walk reaches the object (`00b71560`), found (`00b70340`), put before an item
+//!   (`00b713c0`), taken out (`RemoveLight` `00b717a0`), counted (`00b704b0`); the property's
+//!   constructor, deleting destructor and clone (`00b71720`, `00b71760`, `00b71800`).
 //! - [`visible`]: the visibility walk's root, `OnVisible` (`00b5f9b0`), and `PreOnVisible` (`00b5e870`)
 //!   before it.
 //!
-//! The node's functions the other families already hold stay there: the queue drain and the object
-//! lighting updates (lights), the shadow light walk and sort (set-up), the object queue (cell
+//! The node's functions the other families already hold stay there: the queue drain, the object
+//! lighting updates and the full light update `00b5d300` (lights), the shadow light walk and sort (set-up), the object queue (cell
 //! references), the dominant light (lights), the multibound test (multibound), the light at an index
 //! (shader).
 //!
@@ -54,6 +62,7 @@ use engine_core::{entry, AbiFn};
 pub mod lists;
 pub mod node;
 pub mod pointer_list;
+pub mod property;
 pub mod visible;
 
 /// This family's bit: what each `typed_call!` of it names.
@@ -128,5 +137,19 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00e7_db70, pointer_list::remove_element(Ptr, Ptr) -> u32),
         entry!(0x00b7_18b0, pointer_list::fence_all_lights(Ptr)),
         entry!(0x00b7_1600, pointer_list::remove_fenced_lights(Ptr, u32)),
+        entry!(0x00e6_e830, pointer_list::delete_item(Ptr, Ptr)),
+        entry!(0x00b7_02e0, pointer_list::move_before(Ptr, u32, u32)),
+        entry!(0x00b5_8570, pointer_list::add_tail(Ptr, Ptr)),
+        entry!(0x00c1_b4a0, pointer_list::add_head(Ptr, Ptr)),
+        entry!(0x00b5_a9a0, pointer_list::append_item(Ptr, Ptr)),
+        entry!(0x00b7_0340, property::find_light(Ptr, u32, u32, Ptr) -> bool),
+        entry!(0x00b7_13c0, property::insert_before(Ptr, u32, Ptr)),
+        entry!(0x00b7_1560, property::add_light(Ptr, u32, u32)),
+        entry!(0x00b7_17a0, property::remove_light(Ptr, u32)),
+        entry!(0x00b7_04b0, property::light_count(Ptr) -> u16),
+        entry!(0x00b7_1720, property::construct(Ptr) -> Ptr),
+        entry!(0x00b7_1760, property::delete(Ptr, u32) -> Ptr),
+        entry!(0x00b7_1800, property::clone(Ptr, u32) -> u32),
+        entry!(0x00b5_ddf0, lists::set_portal_graph(Ptr, u32)),
     ]
 }

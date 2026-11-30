@@ -9,9 +9,10 @@
 //! ([`slot_word`]), `NiPlane`'s constructor and the `memset` of the constructor, the C runtime's
 //! square root of a stored float (one correctly rounded root, as `FSQRT` then the float store gives
 //! under either control word), and the facing luminance's point length, unit vectors and clamps.
-//! The object cull is the culling family's. What stays by address: the list item free (`00e6e830`),
-//! the renderer's shadow map release (`00b6d4c0`), the lighting property's light removal and the
-//! list removals, the cull pass's callback, setters and the renderer's busy test.
+//! Typed calls: the object cull (the culling family's), the list item free and the lighting
+//! property's light removal (the scene node family's), the shadow map's return (the shader
+//! family's) and `lGeomList`'s removals (this family's). What stays by address: the cull pass's
+//! callback, setters and the renderer's busy test.
 //!
 //! **Floats.** The luminances run on the main thread (the light queue) and on others (the light
 //! sort of the render passes on the loading thread; the AI's light queries): each is written once
@@ -19,8 +20,9 @@
 //! words.
 
 use super::walk::slot_word;
-use super::ShadowSceneLight;
+use super::{lifetime, ShadowSceneLight, FAMILY};
 use crate::native::{float_precision, Real};
+use crate::{scene_node, shader};
 use engine_core::ptr::{Field, Ptr};
 use engine_core::sync_direct::{interlocked_decrement, interlocked_increment};
 use engine_core::types::{NiTListItem, NiTPointerList};
@@ -225,9 +227,6 @@ pub fn construct(e: &mut Engine, this: Ptr<ShadowSceneLight>) -> Ptr<ShadowScene
     this
 }
 
-/// The list item free (`00e6e830`, `thiscall` on the list: the item).
-const LIST_FREE_ITEM: u32 = 0x00e6_e830;
-
 /// The end of a list's removals: the element held in the out `NiPointer`, the item freed, one fewer.
 fn finish_pop(e: &mut Engine, list: Ptr<NiTPointerList>, item: u32, out: Ptr) -> Ptr {
     let element = e.get(Ptr::<NiTListItem>::new(item), NiTListItem::m_element);
@@ -235,7 +234,11 @@ fn finish_pop(e: &mut Engine, list: Ptr<NiTPointerList>, item: u32, out: Ptr) ->
     if element != 0 {
         hold(e, element);
     }
-    e.call(LIST_FREE_ITEM, &args![list, item]);
+    typed_call!(
+        scene_node::FAMILY,
+        0x00e6_e830,
+        scene_node::pointer_list::delete_item(e, list.cast(), Ptr::new(item))
+    );
     let count = e.get(list, NiTPointerList::m_uiCount).wrapping_sub(1);
     e.set(list, NiTPointerList::m_uiCount, count);
     out
@@ -517,11 +520,10 @@ fn facing_luminance_in<R: Real>(
 }
 
 /// The TLS word the shadow flag holds at 0x20 for its duration (+0x2b4); the renderer object
-/// (`011f91a8`) and its shadow map release (`00b6d4c0`, `thiscall`: the map); the render level
+/// (`011f91a8`) and its shadow map release (the shader family's `00b6d4c0`); the render level
 /// (`011f91c0`, signed, at least 3) and bit 0x10 of the render flags (`011f91d8`) that keep a map.
 const TLS_WORD: u32 = 0x2b4;
 const RENDERER: u32 = 0x011f_91a8;
-const RENDERER_RELEASE_MAP: u32 = 0x00b6_d4c0;
 const RENDER_LEVEL: u32 = 0x011f_91c0;
 const RENDER_FLAGS: u32 = 0x011f_91d8;
 
@@ -544,8 +546,12 @@ pub fn set_cast_shadow(e: &mut Engine, this: Ptr<ShadowSceneLight>, cast: u8) {
     };
     if map != 0 {
         let renderer = e.global::<u32>(RENDERER);
-        e.call(RENDERER_RELEASE_MAP, &args![renderer, map]);
-        // Read again: the release is the renderer's.
+        typed_call!(
+            shader::FAMILY,
+            0x00b6_d4c0,
+            shader::shadow_maps::give_back_map(e, Ptr::new(renderer), map)
+        );
+        // Read again: the release is the shader family's.
         let map = e.get(this, ShadowSceneLight::spDynamicShadowMap);
         if map != 0 {
             release(e, map);
@@ -575,13 +581,6 @@ pub fn clear_fence(e: &mut Engine, this: Ptr<ShadowSceneLight>) {
     e.set(this, ShadowSceneLight::kGeomListFence, 0);
 }
 
-/// `RemoveTriGeom`'s callees: the lighting property's light removal (`00b717a0`, `thiscall`: the
-/// light) and `lGeomList`'s removals by position (`00b9efa0`) and by value (`00b9fcc0`), each
-/// `thiscall(list, out NiPointer, item or value)`.
-const PROPERTY_REMOVE_LIGHT: u32 = 0x00b7_17a0;
-const LIST_REMOVE_POS: u32 = 0x00b9_efa0;
-const LIST_REMOVE: u32 = 0x00b9_fcc0;
-
 // Typed from 00ba01a0
 /// `ShadowSceneLight::RemoveTriGeom` (`thiscall(light, geometry, item)`): the geometry's lighting
 /// property (type 1 to 12) drops the light. With an item, `lGeomList` loses it by position, the
@@ -591,7 +590,11 @@ const LIST_REMOVE: u32 = 0x00b9_fcc0;
 pub fn remove_tri_geom(e: &mut Engine, this: Ptr<ShadowSceneLight>, geometry: u32, item: u32) {
     let property = lighting_property(e, geometry);
     if property != 0 {
-        e.call(PROPERTY_REMOVE_LIGHT, &args![property, this]);
+        typed_call!(
+            scene_node::FAMILY,
+            0x00b7_17a0,
+            scene_node::property::remove_light(e, Ptr::new(property), this.addr())
+        );
     }
     let list = this.addr().wrapping_add(ShadowSceneLight::lGeomList.off);
     // The exe's words: the geometry's argument (+0), the item's (+4), the reserved word (+8).
@@ -601,7 +604,16 @@ pub fn remove_tri_geom(e: &mut Engine, this: Ptr<ShadowSceneLight>, geometry: u3
         e.mem.set_u32(item_word, item);
         e.mem.set_u32(out, this.addr());
         if item != 0 {
-            e.call(LIST_REMOVE_POS, &args![list, geometry_word, item_word]);
+            typed_call!(
+                FAMILY,
+                0x00b9_efa0,
+                lifetime::remove_pos(
+                    e,
+                    Ptr::new(list),
+                    Ptr::new(geometry_word),
+                    Ptr::new(item_word)
+                )
+            );
             let removed = e.mem.u32(geometry_word);
             if removed != 0 {
                 release(e, removed);
@@ -610,7 +622,11 @@ pub fn remove_tri_geom(e: &mut Engine, this: Ptr<ShadowSceneLight>, geometry: u3
         }
         e.mem.set_u32(item_word, geometry);
         hold(e, geometry);
-        e.call(LIST_REMOVE, &args![list, out, item_word]);
+        typed_call!(
+            FAMILY,
+            0x00b9_fcc0,
+            lifetime::remove(e, Ptr::new(list), Ptr::new(out), Ptr::new(item_word))
+        );
         let removed = e.mem.u32(out);
         if removed != 0 {
             release(e, removed);
