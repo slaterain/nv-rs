@@ -961,12 +961,19 @@ fn depth_clear_skipped(e: &mut Engine) {
 /// stream for it, as at the clear).
 fn depth_clear_skipped_lit(e: &mut Engine, read: fn(&Engine) -> Option<SceneView>) {
     let _device = engine_core::real_threads::device_guard(e);
-    let Some(this) = real(e).devices.first().map(|(d, _)| *d) else {
-        return;
+    // The backend's device and its stream read without a boundary (neither is a native section's
+    // state), so inside a section the words land among its draws as `native::words` writes them.
+    let this = {
+        let held = crate::device_held(e);
+        let r = &mut crate::device_raw(&mut e.device, held).real;
+        let Some(this) = r.devices.first().map(|(d, _)| *d) else {
+            return;
+        };
+        if stream_of(r, this).is_none() {
+            return;
+        }
+        this
     };
-    if stream_of(real(e), this).is_none() {
-        return;
-    }
     world_drawn_marks(e, this, read);
 }
 
