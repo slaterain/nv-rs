@@ -6257,19 +6257,19 @@ mod tests {
         let log = e.call_log.take().unwrap();
         assert_eq!(
             log.iter().map(|call| call.0).collect::<Vec<_>>(),
-            vec![0x6000, 0x6100, 0x0081_0660, 0x00b6_b910]
+            vec![0x0093_06d0, 0x6000, 0x6100, 0x0081_0660, 0x00b6_b910]
         );
-        assert_eq!(log[1].1, vec![0x4100, 0]);
-        assert_eq!(log[2].1, vec![0x4100]);
-        assert_eq!(log[3].1, vec![0x7000, 1]);
+        assert_eq!(log[2].1, vec![0x4100, 0]);
+        assert_eq!(log[3].1, vec![0x4100]);
+        assert_eq!(log[4].1, vec![0x7000, 1]);
         e.call_log = Some(vec![]);
         fn_009315c0(&mut e, this, 0);
         let log = e.call_log.unwrap();
         assert_eq!(
             log.iter().map(|call| call.0).collect::<Vec<_>>(),
-            vec![0x6000, 0x00c6_ffc0]
+            vec![0x0093_06d0, 0x6000, 0x00c6_ffc0]
         );
-        assert_eq!(log[1].1, vec![0x4100]);
+        assert_eq!(log[2].1, vec![0x4100]);
     }
 
     #[test]

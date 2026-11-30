@@ -772,8 +772,10 @@ mod creature_tests {
         e.call_log = Some(vec![]);
         assert_eq!(e.call(0x008d_4840, &args![0x1a4u32, 0x10u32]).u32(), 0x2e);
         let log = calls(&mut e);
-        assert_eq!(log[0], (ACTOR_VALUE_HAS_FLAGS, vec![0x10, 0x400]));
-        assert_eq!(log[1], (OWNER_CALL_00880580, vec![0x1a4, 0x2d]));
+        // The mapping (`008d4a80`) is called by address, with the owner less 0xa4.
+        assert_eq!(log[0], (0x008d_4a80, vec![0x100, 0x10]));
+        assert_eq!(log[1], (ACTOR_VALUE_HAS_FLAGS, vec![0x10, 0x400]));
+        assert_eq!(log[2], (OWNER_CALL_00880580, vec![0x1a4, 0x2d]));
         assert_eq!(e.call(0x008d_4870, &args![0x1a4u32, 0x11u32]).f64(), 19.0);
     }
 
@@ -809,7 +811,7 @@ mod creature_tests {
         e.call_log = Some(vec![]);
         e.call(0x008d_4930, &args![0x100u32, 0x10u32, 1.5f32, 7u32]);
         assert_eq!(
-            calls(&mut e)[1],
+            calls(&mut e)[2],
             (OWNER_CALL_00880AD0, vec![0x100, 0x2d, 1.5f32.to_bits(), 7])
         );
     }
