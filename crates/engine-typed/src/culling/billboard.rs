@@ -4,10 +4,11 @@
 //! the camera frame its modes 3 and 4 build, and its world bound.
 //!
 //! The rotation's arithmetic is written once over [`Real`]: the exe's at the running thread's
-//! precision. The transform, matrix and vector products, the division by the world scale and the
-//! square roots are the dispatch and CRT families' typed functions, called with the exe's stack
-//! frame (their results land in the locals the children's update record sits beside); a child's
-//! update goes through the scene family's slot dispatch.
+//! precision. The transform and matrix products, the division by the world scale, the angle and the
+//! square roots are the dispatch, CRT and extra-data families' typed functions, called with the
+//! exe's stack frame (their results land in the locals the children's update record sits beside);
+//! the vector product and the unit cross product (`004b3ae0`, `0053d1a0`) stay translated, by
+//! address; a child's update goes through the scene family's slot dispatch.
 
 use super::FAMILY;
 use crate::native::{float_precision, Real};
@@ -47,6 +48,10 @@ const ALIGNED: u32 = 0x0109_deb0;
 const MIN_LENGTH_A: u32 = 0x0109_59f4;
 const MIN_LENGTH_B: u32 = 0x0109_deb8;
 const START_MATRIX: u32 = 0x011a_9448;
+/// `NiPoint3 * NiMatrix3` (`004b3ae0`, `cdecl(out, vector, matrix)`) and `NiPoint3::UnitCross`
+/// (`0053d1a0`, `thiscall(this, out, other)`): translated, by address.
+const VECTOR_TIMES: u32 = 0x004b_3ae0;
+const UNIT_CROSS: u32 = 0x0053_d1a0;
 
 /// `count` words from `from` to `to` (`REP MOVSD` or word moves: no float is quieted).
 fn copy_words(e: &mut Engine, from: u32, to: u32, count: u32) {
@@ -193,11 +198,7 @@ pub fn camera_frame(
             return true;
         }
         let axis = f + 0x18;
-        typed_call!(
-            dispatch::FAMILY,
-            0x0053_d1a0,
-            dispatch::math::unit_cross(e, frame.cast(), Ptr::new(axis), forward.cast())
-        );
+        e.call(UNIT_CROSS, &args![frame, axis, forward]);
         let angle = typed_call!(
             dispatch::FAMILY,
             0x00a5_8510,
@@ -257,12 +258,8 @@ impl Frame {
 
 /// The vector at `vector` times the world rotation (`004b3ae0` into `out`), copied back over it.
 fn rotate_in_place(e: &mut Engine, out: u32, vector: u32, rotation: u32) {
-    let result = typed_call!(
-        dispatch::FAMILY,
-        0x004b_3ae0,
-        dispatch::math::vector_times(e, Ptr::new(out), Ptr::new(vector), Ptr::new(rotation))
-    );
-    copy_words(e, result.addr(), vector, 3);
+    let result = e.call(VECTOR_TIMES, &args![out, vector, rotation]).u32();
+    copy_words(e, result, vector, 3);
 }
 
 /// The camera's rotation columns into the frame's vectors: column 0 negated into `negated`, column
@@ -287,11 +284,9 @@ fn camera_direction(e: &mut Engine, me: u32, camera: u32, delta: u32, scratch: u
         e.mem.set_u32(delta + k, d.to_bits());
     }
     let scale = f32::from_bits(x87_quiet_bits(e.mem.u32(me + SCALE)));
-    let rotated = typed_call!(
-        dispatch::FAMILY,
-        0x004b_3ae0,
-        dispatch::math::vector_times(e, Ptr::new(scratch), Ptr::new(delta), Ptr::new(me + ROTATE))
-    );
+    let rotated = e
+        .call(VECTOR_TIMES, &args![scratch, delta, me + ROTATE])
+        .ptr();
     typed_call!(
         dispatch::FAMILY,
         0x0053_d280,

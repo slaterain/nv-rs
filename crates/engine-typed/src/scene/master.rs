@@ -290,3 +290,115 @@ pub fn has_multi_target_emitter(e: &mut Engine, object: Ptr) -> bool {
     }
     false
 }
+
+/// The child array's class `NiTArray<NiParticles*, NiTMallocInterface<..>>` (vtable `010c30b8`) and
+/// the system's (`010c2fb4`); the block allocation and free (`00aa1070`, `00aa10f0`, `cdecl`), the
+/// memory manager's free (`00aa4060` on `011f6238`), the sized free (`00aa1460`) and `NiNode`'s
+/// destructor body (`00a5e930`).
+const ARRAY_VTABLE: u32 = 0x010c_30b8;
+const MASTER_VTABLE: u32 = 0x010c_2fb4;
+const BLOCK_ALLOCATE: u32 = 0x00aa_1070;
+const BLOCK_FREE: u32 = 0x00aa_10f0;
+const MEMORY_MANAGER: u32 = 0x011f_6238;
+const MEMORY_FREE: u32 = 0x00aa_4060;
+const SIZED_FREE: u32 = 0x00aa_1460;
+const NODE_DESTRUCT: u32 = 0x00a5_e930;
+
+/// The child array's element block (+4), most (+8), size (+0xa), used count (+0xc), growth (+0xe).
+const ARRAY_BASE: u32 = 4;
+const ARRAY_MAX: u32 = 8;
+const ARRAY_SIZE: u32 = 0xa;
+const ARRAY_USED: u32 = 0xc;
+const ARRAY_GROW: u32 = 0xe;
+
+// Typed from 00c5ec10
+/// The child array's constructor (`thiscall(this, max_size, grow_by)`, 16-bit words): the vtable,
+/// the most and the growth, the size and used count cleared, and `max_size` elements allocated
+/// (`00aa1070`), or none. Answers `this`.
+pub fn array_new(e: &mut Engine, this: Ptr, max_size: u16, grow_by: u16) -> Ptr {
+    let a = this.addr();
+    e.mem.set_u32(a, ARRAY_VTABLE);
+    e.mem.set_u16(a + ARRAY_MAX, max_size);
+    e.mem.set_u16(a + ARRAY_GROW, grow_by);
+    e.mem.set_u16(a + ARRAY_SIZE, 0);
+    e.mem.set_u16(a + ARRAY_USED, 0);
+    let block = if max_size > 0 {
+        e.call(BLOCK_ALLOCATE, &args![u32::from(max_size) << 2])
+            .u32()
+    } else {
+        0
+    };
+    e.mem.set_u32(a + ARRAY_BASE, block);
+    this
+}
+
+// Typed from 00c5eb60
+/// The child array's destructor (`thiscall(this)`): the vtable stored, the elements freed
+/// (`00aa10f0`).
+pub fn array_drop(e: &mut Engine, this: Ptr) {
+    let a = this.addr();
+    e.mem.set_u32(a, ARRAY_VTABLE);
+    let elements = e.mem.u32(a + ARRAY_BASE);
+    e.call(BLOCK_FREE, &args![elements]);
+}
+
+// Typed from 00c5eca0
+/// The child array's deleting destructor (`thiscall(this, flags)`): its destructor's body, then the
+/// array freed (the memory manager) with bit 0 of `flags`. Answers `this`.
+pub fn array_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
+    let a = this.addr();
+    e.mem.set_u32(a, ARRAY_VTABLE);
+    let elements = e.mem.u32(a + ARRAY_BASE);
+    e.call(BLOCK_FREE, &args![elements]);
+    if flags & 1 != 0 {
+        e.call(MEMORY_FREE, &args![MEMORY_MANAGER, this]);
+    }
+    this
+}
+
+// Typed from 00c5db90
+/// `BSMasterParticleSystem`'s destructor (`thiscall(this)`): its vtable stored, the cursor cleared,
+/// the emitter list emptied (`RemoveAll`, the scene node family's `00e74d40`), the child array's
+/// elements nulled (its size read for each), its size and used count cleared, its vtable stored and
+/// its elements freed, the list emptied again as its own destructor does, then `NiNode`'s
+/// destructor body (`00a5e930`).
+pub fn destruct(e: &mut Engine, this: Ptr) {
+    let t = this.addr();
+    e.mem.set_u32(t, MASTER_VTABLE);
+    e.mem.set_u32(t + CURSOR, 0);
+    let list = Ptr::new(t + EMITTERS);
+    typed_call!(
+        crate::scene_node::FAMILY,
+        0x00e7_4d40,
+        crate::scene_node::lists::remove_all(e, list)
+    );
+    let array = t + CHILDREN;
+    let mut index = 0u32;
+    while index < u32::from(e.mem.u16(array + ARRAY_SIZE)) {
+        let elements = e.mem.u32(array + ARRAY_BASE);
+        e.mem.set_u32(elements.wrapping_add(4 * index), 0);
+        index += 1;
+    }
+    e.mem.set_u16(array + ARRAY_SIZE, 0);
+    e.mem.set_u16(array + ARRAY_USED, 0);
+    e.mem.set_u32(array, ARRAY_VTABLE);
+    let elements = e.mem.u32(array + ARRAY_BASE);
+    e.call(BLOCK_FREE, &args![elements]);
+    typed_call!(
+        crate::scene_node::FAMILY,
+        0x00e7_4d40,
+        crate::scene_node::lists::remove_all(e, list)
+    );
+    e.call(NODE_DESTRUCT, &args![this]);
+}
+
+// Typed from 00c5eb20
+/// `BSMasterParticleSystem`'s deleting destructor (`thiscall(this, flags)`): [`destruct`], then the
+/// 0xe0 bytes freed (`00aa1460`) with bit 0 of `flags`. Answers `this`.
+pub fn delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
+    typed_call!(FAMILY, 0x00c5_db90, destruct(e, this));
+    if flags & 1 != 0 {
+        e.call(SIZED_FREE, &args![this, 0xe0u32]);
+    }
+    this
+}

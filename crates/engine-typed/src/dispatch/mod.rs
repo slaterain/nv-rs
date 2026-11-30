@@ -7,9 +7,8 @@
 //!
 //! - [`math`]: the transforms' and matrices' arithmetic (compose, invert, transpose, matrix times
 //!   matrix and vector), points scaled and normalised, the multi-bound box's corners, the 4x4
-//!   inverse for the shaders, the Havok vector scale, float closeness; a vector times a matrix, the
-//!   unit cross product, a point divided by its length, the identity transform, the clamped arc
-//!   cosine;
+//!   inverse for the shaders, the Havok vector scale, float closeness; a point divided by its length,
+//!   the identity transform, the clamped arc cosine;
 //! - [`ray`]: the ray-triangle test every pick of a triangle runs (the crosshair's pick of the actors in
 //!   view, VATS, the decals), at the running thread's precision ([`crate::native::Real`]);
 //! - [`scene`]: the scene graph's walks and getters: an object's controllers, children and their
@@ -54,9 +53,7 @@
 //! and vector products' sums (`dot3`) are where the main thread's result may differ from the exe's in
 //! its last bits: the exe rounds each product and each sum to 24 bits there, native code once. No x87
 //! helper is left in the family; a float the exe copies through the x87 stack is copied as it is (a
-//! signalling NaN keeps its payload). The vector and cross products (`004b3ae0`, `0053d1a0`) are
-//! written over [`crate::native::Real`] instead: the exe's arithmetic at either thread's precision,
-//! the main thread's included.
+//! signalling NaN keeps its payload).
 
 use engine_core::ptr::Ptr;
 use engine_core::typed::{Family, FamilyId, Threads};
@@ -126,9 +123,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0045_2dc0, math::point2_new(Ptr, f32, f32) -> Ptr),
         entry!(0x0049_e2f0, math::points_close(Ptr<NiPoint3>, Ptr<NiPoint3>, f32) -> bool),
         entry!(0x0049_e390, math::floats_close(f32, f32, f32) -> bool),
-        entry!(0x004b_3ae0, math::vector_times(Ptr<NiPoint3>, Ptr<NiPoint3>, Ptr<NiMatrix3>) -> Ptr<NiPoint3>),
         entry!(0x0053_d280, math::divided(Ptr<NiPoint3>, Ptr<NiPoint3>, f32) -> Ptr<NiPoint3>),
-        entry!(0x0053_d1a0, math::unit_cross(Ptr<NiPoint3>, Ptr<NiPoint3>, Ptr<NiPoint3>) -> Ptr<NiPoint3>),
         entry!(0x00a8_6bf0, math::make_identity(Ptr<NiTransform>)),
         entry!(0x00a5_8510, math::clamped_acos(f32) -> f32),
         // The ray-triangle test of the picks.

@@ -18,7 +18,9 @@
 //!
 //! [`master`]: `BSMasterParticleSystem`'s three downward passes (`00c5e350`, `00c5e3d0`,
 //! `00c5e450`), its emitters' clearing (`00c5e080`), the child systems' active test (`00c5eb90`),
-//! and the child list (`00c5de70` with its walk `00c5e280`, `00c5dea0`, `00c5df00`, `00c5e010`).
+//! and the child list (`00c5de70` with its walk `00c5e280`, `00c5dea0`, `00c5df00`, `00c5e010`); the
+//! child array's constructor and destructors (`00c5ec10`, `00c5eb60`, `00c5eca0`) and the system's
+//! (`00c5db90`, `00c5eb20`).
 //!
 //! Stage 1: the objects stay in guest memory where the game made them. Each function stays
 //! registered at its exe address, so the vtables reach the typed version unchanged; a call into a
@@ -103,5 +105,10 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00c5_dea0, master::mark_children(Ptr)),
         entry!(0x00c5_df00, master::counts(Ptr, Ptr)),
         entry!(0x00c5_e010, master::has_multi_target_emitter(Ptr) -> bool),
+        entry!(0x00c5_ec10, master::array_new(Ptr, u16, u16) -> Ptr),
+        entry!(0x00c5_eb60, master::array_drop(Ptr)),
+        entry!(0x00c5_eca0, master::array_delete(Ptr, u32) -> Ptr),
+        entry!(0x00c5_db90, master::destruct(Ptr)),
+        entry!(0x00c5_eb20, master::delete(Ptr, u32) -> Ptr),
     ]
 }

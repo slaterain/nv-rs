@@ -390,17 +390,9 @@ pub fn plane_through_points(e: &mut Engine, this: Ptr, p0: Ptr, p1: Ptr, p2: Ptr
         };
         difference(e, first, p1, p0);
         difference(e, second, p2, p1);
-        let normal = typed_call!(
-            crate::dispatch::FAMILY,
-            0x0053_d1a0,
-            crate::dispatch::math::unit_cross(
-                e,
-                Ptr::new(first),
-                Ptr::new(result),
-                Ptr::new(second)
-            )
-        );
-        copy_words(e, normal.addr(), base, 3);
+        // `NiPoint3::UnitCross` (`0053d1a0`): translated, by address.
+        let normal = e.call(0x0053_d1a0, &args![first, result, second]).u32();
+        copy_words(e, normal, base, 3);
     });
     let n = [0, 4, 8].map(|k| e.mem.u32(base + k));
     let p = [0, 4, 8].map(|k| e.mem.u32(p0 + k));

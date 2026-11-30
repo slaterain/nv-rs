@@ -4091,48 +4091,7 @@ fn update_transform_and_bounds_scene_children() {
     .assert_same();
 }
 
-// ---- The scene lane's third batch: the vector helpers and BSMasterParticleSystem ----
-//
-// The vector times a matrix (004b3ae0) and the unit cross product (0053d1a0) are written over
-// `native::Real`, the exe's arithmetic at either thread's precision. Their translations sum in `f64`:
-// the exe's arithmetic on the other threads' word, so those comparisons are bit for bit for every
-// input; on the main thread's word the translation rounds once where the exe (and the native code)
-// rounds each step, so those comparisons take the floats play has ([`unit`]) and a tolerance.
-
-/// `vector_times`' words: a point and a matrix of the case's floats (entry 4 the case's too), an
-/// output.
-fn vector_times_words(e: &mut Engine, case: &Case) -> Vec<u32> {
-    stand_ins(e);
-    let m = transform(e, case, 0);
-    e.mem.set_u32(m + 0x10, bits(case, 2));
-    vec![e.mem.alloc(0xc), point(e, case, 3), m]
-}
-
-#[test]
-fn vector_times() {
-    let diff = || {
-        Diff::new(entry!(
-            0x004b_3ae0,
-            math::vector_times(Ptr<_>, Ptr<_>, Ptr<_>) -> Ptr<_>
-        ))
-        .common(0x004b_3ae0)
-        .inputs(&inputs(&[&P3, &P3]))
-        .max_cases(128)
-    };
-    diff()
-        .other_threads()
-        .setup(vector_times_words)
-        .run()
-        .assert_same();
-    // On the main thread's word the translation's sums round once: within 4 ulps or 2^-16.
-    let report = diff()
-        .main_thread(4)
-        .float_abs(2f32.powi(-16))
-        .setup(|e, case| vector_times_words(e, &folded(case, unit)))
-        .run();
-    println!("vector_times on the main thread: {report}");
-    report.assert_same();
-}
+// ---- The scene lane's third batch: the point helpers and BSMasterParticleSystem ----
 
 #[test]
 fn divided() {
@@ -4153,46 +4112,6 @@ fn divided() {
         .run()
         .assert_same();
     }
-}
-
-/// `unit_cross`' words: two points of the case's floats (the second the first when `case.word(6)`,
-/// so the product is zero), an output.
-fn unit_cross_words(e: &mut Engine, case: &Case) -> Vec<u32> {
-    stand_ins(e);
-    let a = point(e, case, 0);
-    let b = if case.word(6) != 0 {
-        point(e, case, 0)
-    } else {
-        point(e, case, 3)
-    };
-    vec![a, e.mem.alloc(0xc), b]
-}
-
-#[test]
-fn unit_cross() {
-    let diff = || {
-        Diff::new(entry!(
-            0x0053_d1a0,
-            math::unit_cross(Ptr<_>, Ptr<_>, Ptr<_>) -> Ptr<_>
-        ))
-        .common(0x0053_d1a0)
-        .inputs(&inputs(&[&P3, &P3, &[Input::Flag]]))
-        .max_cases(160)
-    };
-    diff()
-        .other_threads()
-        .setup(unit_cross_words)
-        .run()
-        .assert_same();
-    // On the main thread's word the translation's differences of products round once: within 4 ulps
-    // or 2^-16 (the unit vector's components are below 1).
-    let report = diff()
-        .main_thread(4)
-        .float_abs(2f32.powi(-16))
-        .setup(|e, case| unit_cross_words(e, &folded(case, unit)))
-        .run();
-    println!("unit_cross on the main thread: {report}");
-    report.assert_same();
 }
 
 #[test]
@@ -4371,10 +4290,11 @@ fn master_system(e: &mut Engine, s: Master) -> u32 {
 }
 
 /// The master system's tests' families: [`Common::common`]'s, with the particles' active count (the
-/// draw family's) by address to its translation.
+/// draw family's) and the pointer list's `RemoveAll` (the scene node family's) by address to their
+/// translations.
 fn master_diff(d: Diff, function: u32) -> Diff {
     d.common(function)
-        .goes_by_address(&[0x00a9_23a0, 0x00a6_69e0])
+        .goes_by_address(&[0x00a9_23a0, 0x00a6_69e0, 0x00e7_4d40])
 }
 
 /// The emitters (0-3), their kinds, the most kept, the cursor.
@@ -4702,6 +4622,112 @@ fn master_in_the_walk() {
         e.mem.set_u32(base + 4, m);
         vec![n, data(e, case, 4), 0]
     })
+    .run()
+    .assert_same();
+}
+
+/// The block allocation and frees the child array and the destructors call: logged, the allocation
+/// a new block.
+fn master_frees(e: &mut Engine) {
+    e.register(0x00aa_1070, |e, a| {
+        log(e, 0x1070, a[0]);
+        ret(e.mem.alloc(a[0].max(4)))
+    });
+    for (at, tag) in [
+        (0x00aa_10f0, 0x10f0),
+        (0x00aa_4060, 0x4060),
+        (0x00aa_1460, 0x1460),
+        (0x00a5_e930, 0xe930),
+    ] {
+        e.register(at, move |e, a| {
+            log(e, tag, a[0]);
+            log(e, tag | 0x8000, a.get(1).copied().unwrap_or(0));
+            ret(0)
+        });
+    }
+}
+
+#[test]
+fn master_child_array() {
+    // The constructor's most and growth (none, some, the top bit), the destructors' flags.
+    master_diff(
+        Diff::new(entry!(
+            0x00c5_ec10,
+            engine_typed::scene::master::array_new(Ptr<_>, u16, u16) -> Ptr<_>
+        )),
+        0x00c5_ec10,
+    )
+    .inputs(&[Input::Of(&[0, 1, 5, 0x8001]), Input::Of(&[0, 2, 0xffff])])
+    .setup(|e, case| {
+        stand_ins(e);
+        master_frees(e);
+        vec![block(e, 0x10, &[7, 7, 7, 7]), case.word(0), case.word(1)]
+    })
+    .run()
+    .assert_same();
+    let array = |e: &mut Engine| {
+        stand_ins(e);
+        master_frees(e);
+        let elements = e.mem.alloc(8);
+        block(e, 0x10, &[7, elements, 0x0002_0004, 0x0001_0001])
+    };
+    master_diff(
+        Diff::new(entry!(
+            0x00c5_eb60,
+            engine_typed::scene::master::array_drop(Ptr<_>)
+        )),
+        0x00c5_eb60,
+    )
+    .inputs(&[Input::Flag])
+    .setup(move |e, _| vec![array(e)])
+    .run()
+    .assert_same();
+    master_diff(
+        Diff::new(entry!(
+            0x00c5_eca0,
+            engine_typed::scene::master::array_delete(Ptr<_>, u32) -> Ptr<_>
+        )),
+        0x00c5_eca0,
+    )
+    .inputs(&[Input::Of(&[0, 1, 2, 3])])
+    .setup(move |e, case| vec![array(e), case.word(0)])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn master_destructors() {
+    // The children (their slots nulled), the deleting destructor's flags.
+    let world = |e: &mut Engine, case: &Case| {
+        let s = Master {
+            children: case.word(0),
+            active: 0b11_1101,
+            ..Master::default()
+        };
+        let m = master_system(e, s);
+        master_frees(e);
+        m
+    };
+    master_diff(
+        Diff::new(entry!(
+            0x00c5_db90,
+            engine_typed::scene::master::destruct(Ptr<_>)
+        )),
+        0x00c5_db90,
+    )
+    .inputs(&CHILDREN[..1])
+    .setup(move |e, case| vec![world(e, case)])
+    .run()
+    .assert_same();
+    master_diff(
+        Diff::new(entry!(
+            0x00c5_eb20,
+            engine_typed::scene::master::delete(Ptr<_>, u32) -> Ptr<_>
+        )),
+        0x00c5_eb20,
+    )
+    .inputs(&[CHILDREN[0], Input::Of(&[0, 1, 3])])
+    .setup(move |e, case| vec![world(e, case), case.word(1)])
     .run()
     .assert_same();
 }

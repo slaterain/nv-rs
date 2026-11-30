@@ -2803,15 +2803,13 @@ fn bound_equal() {
 // call go by address to their translations on both sides ([`BILLBOARD_CALLED`]): their own tests
 // compare them.
 
-/// The dispatch family's vector and matrix helpers, the CRT's square root and the extra-data
-/// family's rotation the billboard and the plane call.
+/// The dispatch family's transform, matrix and point helpers, the CRT's square root and the
+/// extra-data family's rotation the billboard calls.
 const BILLBOARD_CALLED: &[u32] = &[
     0x0062_c250,
     0x0043_f8d0,
     0x004a_0c10,
-    0x004b_3ae0,
     0x004b_4500,
-    0x0053_d1a0,
     0x0053_d280,
     0x00a5_8510,
     0x00a8_6bf0,
