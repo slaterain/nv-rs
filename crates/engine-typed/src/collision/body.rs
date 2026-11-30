@@ -6,7 +6,7 @@
 
 use super::FAMILY;
 use crate::native::{float_precision, Real};
-use crate::{culling, dispatch};
+use crate::{culling, dispatch, havok, slot_target};
 use engine_core::ptr::Ptr;
 use engine_core::{args, typed_call, Engine};
 
@@ -107,9 +107,10 @@ fn fixed_body_stops(e: &mut Engine, this: u32, body: u32, object: u32) -> bool {
 /// whose Havok world (`00c87a40`) is set does nothing, nor one without a Havok object. The node's
 /// rotation becomes a quaternion ([`quaternion_from_rotation`]). Then: the object's bit 6 moves the
 /// body ([`move_body`]); a node whose flags (+0x30) have none of bits 3, 4, 22, 27 compares the body's
-/// position (slot +0xd4) with its translation: within 1.0 (squared, NaN near) the body's linear and
-/// angular velocities ([`linear_velocity`], `00560e10`) are zeroed (`00561690`, `005617c0`) unless
-/// within the epsilon, and it ends; otherwise (and with those flag bits) the body is hard keyframed
+/// position (slot +0xd4, the Havok family's `bhkRigidBody::GetPosition` directly when it holds it)
+/// with its translation: within 1.0 (squared, NaN near) the body's linear and angular velocities
+/// ([`linear_velocity`], `00560e10`) are zeroed (`00561690`, `005617c0`) unless within the epsilon,
+/// and it ends; otherwise (and with those flag bits) the body is hard keyframed
 /// (`00c8e160`) when `0047b470` or `00c8cce0` answer true, and moved otherwise.
 pub fn ni_to_hk(e: &mut Engine, this: Ptr) {
     let node = e.mem.u32(this.addr() + 8);
@@ -167,7 +168,16 @@ pub fn ni_to_hk(e: &mut Engine, this: Ptr) {
                     0x004a_3e00,
                     dispatch::math::havok_vector(e, Ptr::new(wanted), Ptr::new(translation))
                 );
-                e.vcall(body, 0xd4, &args![current]);
+                if slot_target(e, body, 0xd4) == 0x00c8_d0f0 {
+                    let (body, current) = (Ptr::new(body), Ptr::new(current));
+                    typed_call!(
+                        havok::FAMILY,
+                        0x00c8_d0f0,
+                        havok::bodies::position(e, body, current)
+                    );
+                } else {
+                    e.vcall(body, 0xd4, &args![current]);
+                }
                 let squares: [f32; 4] = [0u32, 4, 8, 12].map(|lane| {
                     let difference = e.mem.f32(wanted + lane) - e.mem.f32(current + lane);
                     difference * difference

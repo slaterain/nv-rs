@@ -2866,12 +2866,7 @@ fn move_body_to_other(e: &mut Engine, node: Ptr, other: Ptr, collision: u32, bod
         write_vector(e, vector, rotated);
         e.call(TRANSFORM_POSITION, &args![transformed, transform, vector]);
         e.call(QUATERNION_FROM_TRANSFORM, &args![quaternion, transform]);
-        hk_quaternion_set_mul(
-            e,
-            Ptr::new(product),
-            Ptr::new(body + 0x20),
-            Ptr::new(quaternion),
-        );
+        e.call(0x00c6_6320, &args![product, body + 0x20, quaternion]);
         let rotation = read_vector(e, body + 0x20);
         let moved = read_vector(e, transformed);
         let result = rotate_by_quaternion(rotation, moved, bias, true);

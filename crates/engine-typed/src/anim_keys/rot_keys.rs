@@ -6,8 +6,8 @@
 //! `GenInterp` runs for every animated bone every frame: the key search ([`super::search`]), the
 //! ratio at the running thread's precision, and the interpolation of a known key type in place,
 //! with no call (`Slerp`, the quadrangle interpolation and the normalisation native,
-//! [`quaternion`]). A table word this does not know and the Euler keys (type 4, whose angles take
-//! `FSINCOS`) stay calls by address.
+//! [`quaternion`]; the Euler keys, type 4, with their angles' sines and cosines in `f64`). A table
+//! word this does not know stays a call by address.
 
 use super::float_keys;
 use super::quaternion;
@@ -361,7 +361,9 @@ fn euler_value<R: Real>(e: &mut Engine, time: f32, key: u32) -> [u32; 4] {
 /// from and updating the axis's last index; 0 for an axis without keys), then the quaternion of
 /// the three rotations from the half angles' sines and cosines (`FSINCOS`, each stored as a float)
 /// at `result` (`w x y z`). At the running thread's precision; the sines and cosines in `f64`, as
-/// the translation computes them.
+/// the translation computes them. Out of `FSINCOS`'s range (a half angle of 2^63 or more) the exe
+/// differs from both: it leaves the half angle as the cosine and stores the empty stack's NaN as the
+/// sine (the Diff cannot see it: the translation computes as this does).
 pub fn euler(e: &mut Engine, time: f32, key: Ptr, _next: u32, result: Ptr) {
     let q = if float_precision() {
         euler_value::<f32>(e, time, key.addr())

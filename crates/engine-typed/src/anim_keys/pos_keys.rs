@@ -18,10 +18,10 @@ use engine_core::{args, Engine};
 const INTERPOLATIONS: u32 = 0x011f_3ca8;
 /// The functions the table holds (`00a276a0`'s and `00a298f0`'s registrations): none (key type 0),
 /// linear (1), Bezier (2) and TCB (3).
-const NO_INTERPOLATION: u32 = 0x00a2_7470;
-const LINEAR: u32 = 0x00a2_a7f0;
-const BEZIER: u32 = 0x00a2_7c80;
-const TCB: u32 = 0x00a2_af70;
+pub(crate) const NO_INTERPOLATION: u32 = 0x00a2_7470;
+pub(crate) const LINEAR: u32 = 0x00a2_a7f0;
+pub(crate) const BEZIER: u32 = 0x00a2_7c80;
+pub(crate) const TCB: u32 = 0x00a2_af70;
 /// The zero point the empty interpolation copies (`011f426c`, three floats).
 const ZERO_POINT: u32 = 0x011f_426c;
 
@@ -64,7 +64,7 @@ fn cubic_point<R: Real>(e: &Engine, t: R, key: u32, tangent: u32, a: u32, b: u32
 
 /// What the key type's function `function` writes for the ratio `t` between `key` and `next`, done
 /// in place; `None` for a function this does not know.
-fn interpolate<R: Real>(
+pub(crate) fn interpolate<R: Real>(
     e: &Engine,
     function: u32,
     t: u32,

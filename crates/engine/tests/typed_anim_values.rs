@@ -1,8 +1,8 @@
 //! The differential tests of the animation family's value interpolators and controllers (the compact
 //! B-spline interpolator and its basis, the point, color, alpha, bool and visibility interpolators and
-//! controllers, the path's arc length, the ragdoll's relative rotation, the scene's direct controller
-//! updates) and the animation keys family's Euler, Bezier derivative and bool keys, against their
-//! translations.
+//! controllers, the path interpolator (its update, segment searches, point and arc length), the
+//! ragdoll's relative rotation, the scene's direct controller updates) and the animation keys
+//! family's Euler, Bezier derivative and bool keys, against their translations.
 //!
 //! The world: the exe's constants these read, the key types' tables holding the exe's functions, and
 //! stand-in objects whose vtable slots log their words and answer from the object (a stand-in
@@ -63,6 +63,12 @@ const BOOL_STAND_IN: u32 = 0x00ff_3100;
 const NO_POINT: u32 = 0x011a_9424;
 const BOOL_TABLE: u32 = 0x011f_3d08;
 const SSE2_AVAILABLE: u32 = 0x0127_0a6c;
+/// The path interpolator's callees by address: the allocator's table allocation and free, `_CIfmod`
+/// (the C runtime family's, by address on both sides) and `CalcRefFrame`.
+const TABLE_ALLOCATE: u32 = 0x00aa_1070;
+const TABLE_FREE: u32 = 0x00aa_10f0;
+const CI_FMOD: u32 = 0x00ec_913a;
+const CALC_REF_FRAME: u32 = 0x00a3_de50;
 
 fn ret(eax: u32) -> Ret {
     Ret {
@@ -214,6 +220,7 @@ fn world(e: &mut Engine) {
         0x0102_4000,
         0x0102_9000,
         0x0103_0000,
+        0x0103_2000,
         0x0103_4000,
         0x0106_c000,
         0x0109_6000,
@@ -321,6 +328,31 @@ fn world(e: &mut Engine) {
     );
     words(e, BOOL_TABLE, &[0, BOOL_STAND_IN, 0, 0, 0, BOOL_STEP]);
     words(e, 0x011f_3c18, &[0, VT_FN + 0x400, 0x00a2_7d60, 0, 0, 0]);
+    // The path searches' tolerance; a position interpolation the family does not know (key type 4).
+    e.mem.set_u64(0x0103_2980, 0.0001f64.to_bits());
+    e.mem.set_u32(0x011f_3cb8, VT_FN + 0x400);
+    // The allocator's table allocation (a fresh block, logged) and free (logged), `_CIfmod` (the
+    // dividend and divisor as doubles, the remainder in ST0) and `CalcRefFrame` (logs, writes a
+    // quarter turn about z).
+    e.register(TABLE_ALLOCATE, |e, a| {
+        log(e, 0x1070, a[0]);
+        ret(e.mem.alloc(a[0].clamp(4, 0x100)))
+    });
+    e.register(TABLE_FREE, |e, a| {
+        log(e, 0x10f0, a[0]);
+        ret(0)
+    });
+    e.register(CI_FMOD, |e, a| {
+        log(e, 0x913a, a[1]);
+        let x = f64::from_bits(u64::from(a[0]) | u64::from(a[1]) << 32);
+        let y = f64::from_bits(u64::from(a[2]) | u64::from(a[3]) << 32);
+        ret_f(x % y)
+    });
+    e.register(CALC_REF_FRAME, |e, a| {
+        log(e, 0xde50, a[3]);
+        words(e, a[4], &[0, ONE, 0, 0xbf80_0000, 0, 0, 0, 0, ONE]);
+        ret(0)
+    });
     // A bool key function the family does not know: the next key's byte, logged.
     e.register(BOOL_STAND_IN, |e, a| {
         log(e, 0x3100, a[0]);
@@ -963,8 +995,8 @@ fn update_data(e: &mut Engine, same: u32) -> u32 {
     block(e, 0x10, &[time, 0x0101_0000, 0x0303_0302])
 }
 
-/// The time controllers' flags: inactive, active, forced, active and forced, active with the
-/// update flag (0x80).
+/// The time controllers' flags (8 is the active flag: `DontDoUpdate` skips without it): active,
+/// inactive, active and forced, forced, active with 0x80.
 const CONTROLLER_FLAGS: &[u32] = &[8, 0, 0x28, 0x20, 0x88];
 
 #[test]
@@ -1247,6 +1279,49 @@ fn values_timeline_update() {
     });
 }
 
+/// Key patterns with one key apart from the rest: key 0, key 2 and key 7, each way round.
+const LONE_PATTERNS: &[u32] = &[
+    0x0000_0001,
+    0xffff_fffe,
+    0x0000_0004,
+    0xffff_fffb,
+    0x0000_0080,
+    0xffff_ff7f,
+];
+
+#[test]
+fn values_timeline_update_scans() {
+    // Every combination (216) of the time (keys 0, 2 and 5), the count, a pattern with a lone
+    // opposite key, the previous index (also the key search's last index) and the previous value:
+    // pins where the two backward scans start and stop.
+    on_both(|word| {
+        Diff::new(entry!(
+            0x00a5_2d80,
+            bools::timeline_update(Ptr, f32, u32, Ptr) -> bool
+        ))
+        .vals()
+        .ignore_calls(&[BOOL_STEP])
+        .inputs(&[
+            Input::Of(&[HALF, 0x3fa0_0000, 0x4040_0000]),
+            Input::Of(&[8, 3]),
+            Input::Of(LONE_PATTERNS),
+            Input::Of(&[0, 2, 6]),
+            Input::Of(&[0, 1]),
+        ])
+        .max_cases(216)
+        .setup(|e, c| {
+            world(e);
+            let setup = [1, c.word(1), c.word(2), 0, c.word(3)];
+            let o = bool_interpolator(e, 0x00a5_2d80, setup);
+            words(e, o + 0x18, &[c.word(3), c.word(4)]);
+            let out = block(e, 4, &[0x6666_6666]);
+            vec![o, c.word(0), 0x1234, out]
+        })
+        .control_words(&[word])
+        .run()
+        .assert_same();
+    });
+}
 #[test]
 fn values_blend_bool_rtti() {
     Diff::new(entry!(0x00a5_6620, bools::blend_bool_rtti() -> Ptr))
@@ -1617,6 +1692,241 @@ fn values_path_length() {
     });
 }
 
+/// Ratios between two path keys: 0, a half, 1, 0.15, a NaN.
+const PATH_RATIOS: &[u32] = &[0, HALF, ONE, 0x3e19_999a, NAN];
+
+#[test]
+fn values_path_point() {
+    // The key type (none, linear, Bezier, one the family does not know); the keys; the ratio.
+    on_both(|word| {
+        Diff::new(entry!(0x00a3_ddf0, path::point(Ptr, Ptr, u32, u32, f32) -> Ptr))
+            .vals()
+            .inputs(&inputs(&[
+                &[
+                    Input::Of(&[2, 1, 0, 4]),
+                    Input::Of(&[0, 1, 2]),
+                    Input::Of(PATH_RATIOS),
+                ],
+                &SWEPT6,
+            ]))
+            .max_cases(300)
+            .setup(|e, c| {
+                world(e);
+                let o = path_interpolator(e, c, c.word(0), 3);
+                let point = block(e, 0xc, &[0x6666_6666; 3]);
+                vec![o, point, c.word(1), c.word(1) + 1, c.word(2)]
+            })
+            .control_words(&[word])
+            .run()
+            .assert_same();
+    });
+}
+
+/// Partial length tables (four keys) and their totals: even steps, a zero-length segment, short
+/// steps.
+const PATH_TABLES: [([u32; 4], u32); 3] = [
+    ([0, ONE, 0x4000_0000, 0x4040_0000], 0x4040_0000),
+    ([0, HALF, HALF, 0x4000_0000], 0x4000_0000),
+    ([0, 0x3e80_0000, 0x3f40_0000, ONE], ONE),
+];
+
+/// [`path_interpolator`] (its keys from the case's floats at `f`) with `count` keys, the flags, the
+/// last path index and the partial lengths `table` of [`PATH_TABLES`] with its total (none for 3).
+fn path_object(e: &mut Engine, c: &Case, key_type: u32, setup: [u32; 4], f: usize) -> u32 {
+    let [count, flags, last, table] = setup;
+    let o = path_interpolator(e, c, key_type, f);
+    if key_type != 0 {
+        let data = e.mem.u32(o + 0x18);
+        e.mem.set_u32(data + 8, count);
+    }
+    e.mem.set_u16(o + 0xc, flags as u16);
+    e.mem.set_u32(o + 0x10, last);
+    if let Some((lengths, total)) = PATH_TABLES.get(table as usize) {
+        let partial = block(e, 0x10, lengths);
+        words(e, o + 0x20, &[partial, *total]);
+    } else {
+        words(e, o + 0x20, &[0, 0xbf80_0000]);
+    }
+    o
+}
+
+#[test]
+fn values_path_total_length() {
+    // The total (below 0 rebuilds the table); the key type; the count; an old table or none.
+    on_both(|word| {
+        Diff::new(entry!(0x00a3_e9a0, path::total_length(Ptr) -> f32))
+            .vals()
+            .inputs(&inputs(&[
+                &[
+                    Input::Of(&[0xbf80_0000, HALF, NAN, 0x8000_0000]),
+                    Input::Of(&[2, 1]),
+                    Input::Of(&[4, 1, 2]),
+                    Input::Of(&[0, 3]),
+                ],
+                &SWEPT6,
+            ]))
+            .max_cases(200)
+            .setup(|e, c| {
+                world(e);
+                let o = path_object(e, c, c.word(1), [c.word(2), 0, 0, c.word(3)], 4);
+                e.mem.set_u32(o + 0x24, c.word(0));
+                vec![o]
+            })
+            .control_words(&[word])
+            .run()
+            .assert_same();
+    });
+}
+
+/// Times along a path: 0, a half, 1, -0.25, 1.5, 0.9, a NaN, 2.5.
+const PATH_TIMES: &[u32] = &[
+    0,
+    HALF,
+    ONE,
+    0xbe80_0000,
+    0x3fc0_0000,
+    0x3f66_6666,
+    NAN,
+    0x4020_0000,
+];
+
+#[test]
+fn values_path_constant_speed_segment() {
+    // The time; the partial lengths (3: one key, the first table); the key type.
+    on_both(|word| {
+        Diff::new(entry!(
+            0x00a3_ea60,
+            path::constant_speed_segment(Ptr, f32, Ptr, Ptr, Ptr)
+        ))
+        .vals()
+        .goes_by_address(&[CI_FMOD])
+        .inputs(&inputs(&[
+            &[
+                Input::Of(PATH_TIMES),
+                Input::Of(&[0, 1, 2, 3]),
+                Input::Of(&[2, 1]),
+            ],
+            &SWEPT6,
+        ]))
+        .max_cases(300)
+        .setup(|e, c| {
+            world(e);
+            let (count, table) = if c.word(1) == 3 {
+                (1, 0)
+            } else {
+                (4, c.word(1))
+            };
+            let o = path_object(e, c, c.word(2), [count, 0x10, 0, table], 3);
+            let outs: Vec<u32> = (0..3).map(|_| block(e, 4, &[0x6666_6666])).collect();
+            vec![o, c.word(0), outs[0], outs[1], outs[2]]
+        })
+        .control_words(&[word])
+        .run()
+        .assert_same();
+    });
+}
+
+/// Times against the keys at 0.25, 0.75, 1.25 and 1.75: before, on the first, on a middle one,
+/// between, on the last, past it, a NaN, a half.
+const SEGMENT_TIMES: &[u32] = &[
+    0,
+    0x3e80_0000,
+    0x3f40_0000,
+    ONE,
+    0x3fe0_0000,
+    0x4000_0000,
+    NAN,
+    HALF,
+];
+
+#[test]
+fn values_path_segment() {
+    // The time; constant speed or by the key times; the last path index; the count.
+    on_both(|word| {
+        Diff::new(entry!(0x00a3_ec30, path::segment(Ptr, f32, Ptr, Ptr, Ptr)))
+            .vals()
+            .goes_by_address(&[CI_FMOD])
+            .inputs(&inputs(&[
+                &[
+                    Input::Of(SEGMENT_TIMES),
+                    Input::Of(&[0, 0x10]),
+                    Input::Of(&[0, 1, 2, 3]),
+                    Input::Of(&[4, 2]),
+                ],
+                &SWEPT6,
+            ]))
+            .max_cases(400)
+            .setup(|e, c| {
+                world(e);
+                let o = path_object(e, c, 2, [c.word(3), c.word(1), c.word(2), 0], 4);
+                let outs: Vec<u32> = (0..3).map(|_| block(e, 4, &[0x6666_6666])).collect();
+                vec![o, c.word(0), outs[0], outs[1], outs[2]]
+            })
+            .control_words(&[word])
+            .run()
+            .assert_same();
+    });
+}
+
+#[test]
+fn values_path_update() {
+    // The time (1.0: the interpolator's last time); the kept position invalid; the flags (follow,
+    // constant speed); the percentage data (none, no keys, keys); the path data.
+    on_both(|word| {
+        Diff::new(entry!(
+            0x00a3_f120,
+            path::update(Ptr, f32, u32, Ptr) -> bool
+        ))
+        .vals()
+        .goes_by_address(&[CI_FMOD, 0x00a6_df40])
+        .ignore_calls(&FLOAT_IN_PLACE)
+        .inputs(&inputs(&[
+            &[
+                Input::Of(&[HALF, 0x3f40_0000, ONE, 0x3e80_0000]),
+                Input::Of(&[0, 1]),
+                Input::Of(&[0, 0x20, 0x10, 0x30]),
+                Input::Of(&[2, 0, 1]),
+                Input::Of(&[1, 0]),
+            ],
+            &SWEPT6,
+        ]))
+        .max_cases(500)
+        .setup(|e, c| {
+            world(e);
+            let o = path_object(e, c, 2, [4, c.word(2), 0, 0], 5);
+            e.mem.set_u32(o + 8, ONE);
+            if c.word(4) == 0 {
+                e.mem.set_u32(o + 0x18, 0);
+            }
+            let percentage = match c.word(3) {
+                0 => 0,
+                k => {
+                    let keys = if k == 2 {
+                        block(e, 0x18, &[0, 0, HALF, QUARTER, ONE, ONE])
+                    } else {
+                        0
+                    };
+                    block(e, 0x18, &[0, 1, 3, keys, 1, 8])
+                }
+            };
+            words(e, o + 0x14, &[0]);
+            e.mem.set_u32(o + 0x1c, percentage);
+            let rotation: Vec<u32> = (0..4).map(|j| six(c, 5, j)).collect();
+            words(e, o + 0x3c, &rotation);
+            let position: Vec<u32> = if c.word(1) == 1 {
+                vec![LOWEST; 3]
+            } else {
+                (0..3).map(|j| six(c, 5, 2 + j)).collect()
+            };
+            words(e, o + 0x4c, &position);
+            let out = block(e, 0x20, &[0x6666_6666; 8]);
+            vec![o, c.word(0), 0x1234, out]
+        })
+        .control_words(&[word])
+        .run()
+        .assert_same();
+    });
+}
 #[test]
 fn values_relative_rotation() {
     // Two quaternions from every float class the harness has (SSE: the same on every thread).
