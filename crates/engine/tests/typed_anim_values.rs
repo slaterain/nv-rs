@@ -71,6 +71,13 @@ fn ret(eax: u32) -> Ret {
     }
 }
 
+fn ret_f(st0: f64) -> Ret {
+    Ret {
+        st0,
+        ..Ret::default()
+    }
+}
+
 fn log(e: &mut Engine, tag: u32, word: u32) {
     let n = e.mem.u32(LOG);
     if n >= 0x7f0 {
@@ -207,6 +214,7 @@ fn world(e: &mut Engine) {
         0x0102_4000,
         0x0102_9000,
         0x0103_0000,
+        0x0103_4000,
         0x0106_c000,
         0x0109_6000,
         0x0109_9000,
@@ -232,6 +240,7 @@ fn world(e: &mut Engine) {
     e.mem.set_u32(0x0102_3900, 0x7f7f_ffff);
     e.mem.set_u64(0x0102_41b0, f64::from(f32::MIN).to_bits());
     e.mem.set_u64(0x0103_0f28, 0.0001f64.to_bits());
+    e.mem.set_u64(0x0103_4208, 6.0f64.to_bits());
     e.mem.set_u32(0x0106_c2e0, THIRD);
     e.mem.set_u32(0x0109_6324, LOWEST);
     e.mem.set_u32(0x0109_696c, LOWEST);
@@ -327,6 +336,13 @@ fn world(e: &mut Engine) {
             e.mem.set_u32(a[3] + 4 * k, w);
         }
         ret(0)
+    });
+    // The square root (its double argument in two words, the result in ST0), by address on both
+    // sides ([`Vals::vals`]): the C runtime's own reaches `GetLastError` on a NaN or a negative.
+    e.register(SQRT, |e, a| {
+        log(e, 0x6040, a[1]);
+        let x = f64::from_bits(u64::from(a[0]) | u64::from(a[1]) << 32);
+        ret_f(x.sqrt())
     });
     for s in (0..VT_SLOTS).step_by(4) {
         e.register(VT_FN + s, any_slot);
@@ -684,15 +700,32 @@ const KEY_TIMES: &[u32] = &[ONE, 0, 0x3fa0_0000, 0x3f9d_70a4, 0x4120_0000, NAN, 
 /// The key sizes per position key type (none, linear, Bezier, TCB).
 const POINT_SIZES: [u32; 4] = [0x10, 0x10, 0x40, 0x4c];
 
+/// The case's float `shift` places into the six at `f` (wrapping round within them).
+fn six(case: &Case, f: usize, shift: usize) -> u32 {
+    bits(case, f + shift % 6)
+}
+
 /// `count` keys of `size` bytes at times `0.25 + k / 2`, every other word from the case's floats at
 /// `f`.
 fn spread_keys(e: &mut Engine, case: &Case, f: usize, count: u32, size: u32) -> u32 {
+    spread_keys_from(e, case, f, 0, count, size)
+}
+
+/// [`spread_keys`] from the float `shift` places into the six at `f`.
+fn spread_keys_from(
+    e: &mut Engine,
+    case: &Case,
+    f: usize,
+    shift: usize,
+    count: u32,
+    size: u32,
+) -> u32 {
     let keys = e.mem.alloc(size * count.max(1) + 0x50);
     for k in 0..count.max(1) + 1 {
         let key = keys + size * k;
         for w in (4..size).step_by(4) {
-            let i = (k + w / 4) as usize % 6;
-            e.mem.set_u32(key + w, bits(case, f + i));
+            e.mem
+                .set_u32(key + w, six(case, f, shift + (k + w / 4) as usize));
         }
         e.mem.set_f32(key, 0.25 + k as f32 / 2.0);
     }
@@ -700,17 +733,18 @@ fn spread_keys(e: &mut Engine, case: &Case, f: usize, count: u32, size: u32) -> 
 }
 
 /// A point interpolator (0x20 bytes) at its last time 1.0 with its point (unset with `none`) and,
-/// with `data`, position keys of `key_type` (`count` of them) from the case's floats at `f`.
-fn point_interpolator(e: &mut Engine, case: &Case, setup: [u32; 5], f: usize) -> u32 {
+/// with `data`, position keys of `key_type` (`count` of them) from the case's floats `shift` places
+/// into the six at `f`.
+fn point_interpolator(e: &mut Engine, case: &Case, setup: [u32; 5], f: usize, shift: usize) -> u32 {
     let [data, key_type, count, last, none] = setup;
     let point = if none == 1 {
         [LOWEST; 3]
     } else {
-        [bits(case, f), bits(case, f + 1), bits(case, f + 2)]
+        core::array::from_fn(|j| six(case, f, shift + j))
     };
     let d = if data == 1 {
         let size = POINT_SIZES[key_type as usize];
-        let keys = spread_keys(e, case, f, count, size);
+        let keys = spread_keys_from(e, case, f, shift, count, size);
         block(e, 0x18, &[0, 1, count, keys, key_type, size])
     } else {
         0
@@ -746,7 +780,7 @@ fn values_point3_update() {
         .setup(|e, c| {
             world(e);
             let setup = [c.word(1), c.word(2), c.word(3), c.word(4), c.word(5)];
-            let o = point_interpolator(e, c, setup, 6);
+            let o = point_interpolator(e, c, setup, 6, 0);
             let out = block(e, 0xc, &[0x6666_6666; 3]);
             vec![o, c.word(0), 0x1234, out]
         })
@@ -767,15 +801,16 @@ fn stand_in(e: &mut Engine, gives: u32, value: &[u32], always: u32) -> u32 {
 
 /// An interpolator of the kind `kind` for the point blends and the controllers: 0 none, 1 a stand-in
 /// that gives the case's point, 2 one that gives nothing, 3 the real point interpolator at its last
-/// time (it copies its point out), 4 the real one with linear keys.
-fn point_source(e: &mut Engine, case: &Case, kind: u32, f: usize) -> u32 {
-    let point = [bits(case, f), bits(case, f + 1), bits(case, f + 2)];
+/// time (it copies its point out), 4 the real one with linear keys; from the case's floats `shift`
+/// places into the six at `f`.
+fn point_source(e: &mut Engine, case: &Case, kind: u32, f: usize, shift: usize) -> u32 {
+    let point: [u32; 3] = core::array::from_fn(|j| six(case, f, shift + j));
     match kind {
         0 => 0,
         1 => stand_in(e, 1, &point, 0),
         2 => stand_in(e, 0x100, &point, 1),
-        3 => point_interpolator(e, case, [0, 1, 0, 0, 0], f),
-        _ => point_interpolator(e, case, [1, 1, 5, 0, 0], f),
+        3 => point_interpolator(e, case, [0, 1, 0, 0, 0], f, shift),
+        _ => point_interpolator(e, case, [1, 1, 5, 0, 0], f, shift),
     }
 }
 
@@ -791,12 +826,12 @@ fn point_blend(e: &mut Engine, case: &Case, setup: [u32; 6], f: usize) -> u32 {
     let items = e.mem.alloc(4 * 0x18);
     for i in 0..4u32 {
         let item = items + 0x18 * i;
-        let interpolator = point_source(e, case, (kinds >> (4 * i)) & 0xf, f + i as usize);
+        let interpolator = point_source(e, case, (kinds >> (4 * i)) & 0xf, f, i as usize);
         let weight = [HALF, THIRD, 0xbe80_0000, NAN][((weights >> (2 * i)) & 3) as usize];
         let time = if (times >> i) & 1 != 0 { LOWEST } else { HALF };
         words(e, item, &[interpolator, 0x7777_7777, weight, 0, 0, time]);
     }
-    let single = point_source(e, case, kinds & 0xf, f);
+    let single = point_source(e, case, kinds & 0xf, f, 0);
     words(e, b + 0x14, &[items, single, 0x5555_5555, HALF]);
     b
 }
@@ -828,7 +863,7 @@ fn values_blend_point3_store_single() {
         .max_cases(300)
         .setup(|e, c| {
             world(e);
-            let b = point_blend(e, c, [c.word(0), 4, 1, c.word(1), 0, 0], 0);
+            let b = point_blend(e, c, [c.word(0), 4, 1, c.word(1), 0, 0], 4);
             words(e, b + 0x20, &[c.word(2)]);
             let out = block(e, 0xc, &[0x6666_6666; 3]);
             vec![b, c.word(3), 0x1234, out]
@@ -864,7 +899,7 @@ fn values_blend_point3_blend_values() {
         .setup(|e, c| {
             world(e);
             let setup = [c.word(3), c.word(4), 2, c.word(0), c.word(1), c.word(2)];
-            let b = point_blend(e, c, setup, 0);
+            let b = point_blend(e, c, setup, 6);
             let out = block(e, 0xc, &[0x6666_6666; 3]);
             vec![b, c.word(5), 0x1234, out]
         })
@@ -895,7 +930,7 @@ fn values_blend_point3_update() {
         .max_cases(200)
         .setup(|e, c| {
             world(e);
-            let b = point_blend(e, c, [0, 4, c.word(0), c.word(1), 0x1b, 0], 0);
+            let b = point_blend(e, c, [0, 4, c.word(0), c.word(1), 0x1b, 0], 3);
             let out = block(e, 0xc, &[0x6666_6666; 3]);
             vec![b, c.word(2), 0x1234, out]
         })
@@ -956,7 +991,7 @@ fn values_material_color_update() {
             .max_cases(800)
             .setup(|e, c| {
                 world(e);
-                let source = point_source(e, c, c.word(2), 5);
+                let source = point_source(e, c, c.word(2), 5, 0);
                 if c.word(2) == 1 || c.word(2) == 2 {
                     words(e, source + 8, &[bits(c, 5), bits(c, 6), bits(c, 7)]);
                     words(e, source + 0x20, &[c.word(3)]);
@@ -1393,7 +1428,7 @@ fn euler_key(e: &mut Engine, case: &Case, counts: u32, types: u32, last: u32, f:
         let count = (counts >> (4 * axis)) & 0xf;
         let key_type = (types >> (4 * axis)) & 0xf;
         let size = FLOAT_SIZES[key_type as usize];
-        let keys = spread_keys(e, case, f + axis as usize, count, size);
+        let keys = spread_keys_from(e, case, f, axis as usize, count, size);
         words(e, key + 0x14 + 4 * axis, &[count]);
         words(e, key + 0x20 + 4 * axis, &[key_type]);
         e.mem.set_u8(key + 0x2c + axis, size as u8);
@@ -1453,7 +1488,7 @@ fn values_rot_gen_interp_euler() {
         .max_cases(200)
         .setup(|e, c| {
             world(e);
-            let key = euler_key(e, c, c.word(1), 0x111, 0, 4);
+            let key = euler_key(e, c, c.word(1), 0x111, 0, 3);
             let result = block(e, 16, &[0x6666_6666; 4]);
             let last = block(e, 4, &[2]);
             vec![result, c.word(0), key, 4, c.word(2), last, 0x48]
