@@ -1254,7 +1254,7 @@ fn havok_set_rotated_dir() {
 }
 
 /// The rows times a vector's comparison: the result apart or onto the vector; the floats.
-fn rows_times_vector(diff: Diff) {
+fn rows_times_vector(diff: Diff) -> Diff {
     diff.hk()
         .inputs(&inputs(&[&[Input::Of(&[0, 2])], &SWEPT8]))
         .max_cases(100)
@@ -1265,8 +1265,6 @@ fn rows_times_vector(diff: Diff) {
             let this = result_at(e, c.word(0), rows, vector);
             vec![this, rows, vector]
         })
-        .run()
-        .assert_same();
 }
 
 #[test]
@@ -1275,7 +1273,9 @@ fn havok_rows_times_vector() {
     rows_times_vector(
         Diff::new(entry!(0x004b_4ab0, maths::rows_times_vector(Ptr, Ptr, Ptr)))
             .ignore_calls(&[0x004b_4ad0]),
-    );
+    )
+    .run()
+    .assert_same();
 }
 
 #[test]
@@ -1283,7 +1283,9 @@ fn havok_rows_times_vector_body() {
     rows_times_vector(Diff::new(entry!(
         0x004b_4ad0,
         maths::rows_times_vector_body(Ptr, Ptr, Ptr)
-    )));
+    )))
+    .run()
+    .assert_same();
 }
 
 /// Quaternions: a unit one, the identity, zero (the factor 0), a long one and the floats.
@@ -1299,15 +1301,13 @@ fn quaternion(e: &mut Engine, c: &Case, which: u32) -> u32 {
 }
 
 /// The normalisation's comparison: the quaternions; the floats.
-fn normalize(diff: Diff) {
+fn normalize(diff: Diff) -> Diff {
     diff.inputs(&inputs(&[&[Input::Of(&[4, 0, 1, 2, 3])], &SWEPT8]))
         .max_cases(150)
         .setup(|e, c| {
             motion_world(e);
             vec![quaternion(e, c, c.word(0))]
         })
-        .run()
-        .assert_same();
 }
 
 #[test]
@@ -1317,7 +1317,9 @@ fn havok_normalize() {
         Diff::new(entry!(0x0056_11c0, maths::normalize(Ptr)))
             .hk()
             .ignore_calls(&MOTION_IN_PLACE[1..]),
-    );
+    )
+    .run()
+    .assert_same();
 }
 
 #[test]
@@ -1326,7 +1328,9 @@ fn havok_normalize_body() {
         Diff::new(entry!(0x0056_11e0, maths::normalize_body(Ptr)))
             .hk()
             .ignore_calls(&MOTION_IN_PLACE[2..]),
-    );
+    )
+    .run()
+    .assert_same();
 }
 
 #[test]
@@ -1392,7 +1396,7 @@ fn havok_quaternion_angle() {
 
 /// The centre of mass getters' comparison: a body with a Havok body, without one, or none; the
 /// floats.
-fn centre_of_mass(diff: Diff) {
+fn centre_of_mass(diff: Diff) -> Diff {
     diff.hk()
         .inputs(&inputs(&[&[Input::Of(&[0, 1, 2])], &SWEPT8]))
         .max_cases(60)
@@ -1407,8 +1411,6 @@ fn centre_of_mass(diff: Diff) {
             let out = block(e, 0x10, &[0x7777_7777; 4]);
             vec![body, out]
         })
-        .run()
-        .assert_same();
 }
 
 #[test]
@@ -1416,7 +1418,9 @@ fn havok_centre_of_mass_local() {
     centre_of_mass(Diff::new(entry!(
         0x00c8_d200,
         bodies::centre_of_mass_local(Ptr, Ptr) -> Ptr
-    )));
+    )))
+    .run()
+    .assert_same();
 }
 
 #[test]
@@ -1424,22 +1428,19 @@ fn havok_centre_of_mass_in_world() {
     centre_of_mass(Diff::new(entry!(
         0x00c8_d240,
         bodies::centre_of_mass_in_world(Ptr, Ptr) -> Ptr
-    )));
+    )))
+    .run()
+    .assert_same();
 }
 
 /// The velocity setters' comparison: the floats.
-fn velocity_setter(diff: Diff) {
-    diff.hk()
-        .inputs(&SWEPT8)
-        .max_cases(40)
-        .setup(|e, c| {
-            world(e);
-            let motion = block(e, 0x100, &[0x5555_5555; 64]);
-            let velocity = block(e, 0x10, &floats(c, 0, 0, 4));
-            vec![motion, velocity]
-        })
-        .run()
-        .assert_same();
+fn velocity_setter(diff: Diff) -> Diff {
+    diff.hk().inputs(&SWEPT8).max_cases(40).setup(|e, c| {
+        world(e);
+        let motion = block(e, 0x100, &[0x5555_5555; 64]);
+        let velocity = block(e, 0x10, &floats(c, 0, 0, 4));
+        vec![motion, velocity]
+    })
 }
 
 #[test]
@@ -1447,7 +1448,9 @@ fn havok_set_linear_velocity() {
     velocity_setter(Diff::new(entry!(
         0x00c8_64b0,
         bodies::set_linear_velocity(Ptr, Ptr)
-    )));
+    )))
+    .run()
+    .assert_same();
 }
 
 #[test]
@@ -1455,7 +1458,9 @@ fn havok_set_angular_velocity() {
     velocity_setter(Diff::new(entry!(
         0x00c8_64d0,
         bodies::set_angular_velocity(Ptr, Ptr)
-    )));
+    )))
+    .run()
+    .assert_same();
 }
 
 #[test]
@@ -1674,7 +1679,9 @@ fn havok_collision_update_world_data() {
     update_world_data(Diff::new(entry!(
         0x00c6_5890,
         objects::update_world_data(Ptr, u32)
-    )));
+    )))
+    .run()
+    .assert_same();
 }
 
 #[test]
@@ -1682,13 +1689,15 @@ fn havok_ni_collision_update_world_data() {
     update_world_data(Diff::new(entry!(
         0x00c6_b670,
         objects::ni_update_world_data(Ptr, u32)
-    )));
+    )))
+    .run()
+    .assert_same();
 }
 
 /// The world-data updates' comparison: the body (none, without, with a Havok object); its flags
 /// (bit 6 or not); a scene object; the object's flags (reset, active, both, neither); the thread's
 /// synchronize word; the keyframe slot real or a stand-in answering true or false.
-fn update_world_data(diff: Diff) {
+fn update_world_data(diff: Diff) -> Diff {
     diff.hk()
         .goes_by_address(&[0x00a6_8bf0])
         .inputs(&[
@@ -1720,8 +1729,6 @@ fn update_world_data(diff: Diff) {
             e.mem.set_u32(synchronize, c.word(4));
             vec![o, 0x1234]
         })
-        .run()
-        .assert_same();
 }
 
 // ---- The packed triangle strips ----

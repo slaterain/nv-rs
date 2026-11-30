@@ -20,9 +20,8 @@ const SLOT_TO_NI: u32 = 0xa4;
 const SLOT_TO_HAVOK: u32 = 0xa8;
 const SLOT_CLEAR_VELOCITIES: u32 = 0xac;
 const SLOT_Q_KEYFRAME: u32 = 0xb4;
-/// `bhkCollisionObject::QKeyframe` and the base update.
+/// `bhkCollisionObject::QKeyframe`, what slot 0xB4 holds for it.
 const Q_KEYFRAME: u32 = 0x00c6_59a0;
-const BASE_UPDATE_WORLD_DATA: u32 = 0x00c6_b670;
 
 /// The scene object's world transform update (`00a68bf0`, the culling family's), when there is a
 /// scene object.
@@ -48,11 +47,7 @@ pub fn update_world_data(e: &mut Engine, this: Ptr, word: u32) {
         update_scene_object(e, this.addr());
         return;
     }
-    typed_call!(
-        FAMILY,
-        BASE_UPDATE_WORLD_DATA,
-        ni_update_world_data(e, this, word)
-    );
+    typed_call!(FAMILY, 0x00c6_b670, ni_update_world_data(e, this, word));
 }
 
 // Typed from 00c6b670
@@ -79,12 +74,12 @@ pub fn ni_update_world_data(e: &mut Engine, this: Ptr, _word: u32) {
             }
         } else if e.mem.u8(flags_at) & 1 != 0 {
             let keyframed = if crate::slot_target(e, me, SLOT_Q_KEYFRAME) == Q_KEYFRAME {
-                typed_call!(FAMILY, Q_KEYFRAME, q_keyframe(e, this))
+                typed_call!(FAMILY, 0x00c6_59a0, q_keyframe(e, this))
             } else {
                 e.vcall(me, SLOT_Q_KEYFRAME, &[]).bool()
             };
             if keyframed {
-                if e.mem.u32(synchronize) != 1 {
+                if e.mem.u32(synchronize) != 2 {
                     e.vcall(me, SLOT_TO_HAVOK, &[]);
                     return;
                 }
