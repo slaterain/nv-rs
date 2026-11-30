@@ -36,7 +36,6 @@ const SWAP_CELL: u32 = CONFIG + 0x30;
 const SWAP_DATA: u32 = CONFIG + 0x34;
 /// The globals.
 const PROCESS_SCRIPTS: u32 = 0x0118_c685;
-const PASS_RUNNING: u32 = 0x011c_3ed1;
 const DATA_HANDLER: u32 = 0x011c_3f2c;
 const CENTRE_ONLY: u32 = 0x011c_3c0c;
 const ANIMATION_COUNT: u32 = 0x011c_56e8;
@@ -605,27 +604,6 @@ fn scene(e: &mut Engine, interior: bool, quests: u32, cells_kind: u32) -> u32 {
     let player = make(e, 0x48);
     e.mem.set_u32(PLAYER, player);
     t
-}
-
-#[test]
-fn game_update_script_pass() {
-    Diff::new(entry!(0x0045_5490, scripts::run_scripts_pass(u32)))
-        .common()
-        .inputs(&[
-            Input::Flag,
-            Input::Flag,
-            Input::Flag,
-            Input::Of(&[0, 0x3f, 0x2d]),
-            Input::Of(&[0, 0xff, 0x1e, 0xe6, 0x39]),
-        ])
-        .setup(|e, case| {
-            let t = scene(e, case.word(2) != 0, case.word(3), case.word(4));
-            e.mem.set_u8(PASS_RUNNING, case.word(0) as u8);
-            e.mem.set_u8(PROCESS_SCRIPTS, 1 - case.word(1) as u8);
-            vec![t]
-        })
-        .run()
-        .assert_same();
 }
 
 #[test]
@@ -1243,11 +1221,14 @@ fn game_update_quadrant_marking() {
 #[test]
 fn game_update_registrations() {
     let funcs = (game_update::GAME_UPDATE.funcs)();
-    assert_eq!(funcs.len(), 88);
+    assert_eq!(funcs.len(), 87);
     let mut addrs: Vec<u32> = funcs.iter().map(|(a, _)| *a).collect();
     addrs.sort_unstable();
     addrs.dedup();
-    assert_eq!(addrs.len(), 88);
+    assert_eq!(addrs.len(), 87);
+    // The script pass (`00455490`) is in `overridable.tsv` (a script or frame function may replace
+    // it): every caller goes by address and no family registers it.
+    assert!(!addrs.contains(&0x0045_5490));
     let _engine = Engine::new();
 }
 

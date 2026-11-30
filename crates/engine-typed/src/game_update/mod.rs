@@ -2,9 +2,8 @@
 //! (stage U of the frame: from `Main::OnIdle` to the swap) that runs the scripts and walks the
 //! loaded cells, typed hottest first.
 //!
-//! - [`scripts`]: the frame's script pass (`0086f670`, the condition caches' clear `005a38e0`, and
-//!   the pass itself `00455490`: the running quests, the loaded interior cell or the first loaded
-//!   exterior cell whose scripts ran, then the player), a quest's run (`0060d4d0`), a cell's walk
+//! - [`scripts`]: the frame's script pass (`0086f670` and the condition caches' clear `005a38e0`;
+//!   the pass itself, `00455490`, stays by address), a quest's run (`0060d4d0`), a cell's walk
 //!   over its references (`TESObjectCELL::RunScripts`, `0054c740`), a reference's run
 //!   (`TESObjectREFR::RunScript`, `00565870`: its inventory's scripts, then its own), the
 //!   inventory's run (`InventoryChanges::RunScripts`, `004d2480`), the activate children's update
@@ -55,8 +54,9 @@
 //! `TESObjectREFR::Get3D` (`0043fcd0`) itself, never the reference's slot 0x1d0 (which the player's
 //! class overrides).
 //!
-//! What stays by address: the pass itself where others call it (`00455490`) and `Script::Run`
-//! (`005ac1e0`), both in `overridable.tsv`; the cell's per-frame update of its 3D (`00551890`: it
+//! What stays by address: the script pass itself (`00455490`, by every caller and not registered:
+//! a script or frame function may override it) and `Script::Run` (`005ac1e0`), both in
+//! `overridable.tsv`; the cell's per-frame update of its 3D (`00551890`: it
 //! holds xNVSE's `OnCellRefsLoaded` site, so it stays out of this default-on family); the menu mode
 //! test, the inventory changes' getter (which may make them), the scratch reference's setters, the
 //! memory context's entry and exit, the list removals, the sounds, the maps' iteration and every
@@ -109,7 +109,6 @@ fn funcs() -> Vec<(u32, AbiFn)> {
     vec![
         entry!(0x0086_f670, scripts::frame_scripts(u32)),
         entry!(0x005a_38e0, scripts::clear_condition_caches()),
-        entry!(0x0045_5490, scripts::run_scripts_pass(u32)),
         entry!(0x0060_d4d0, scripts::quest_run_script(u32)),
         entry!(0x0054_c740, scripts::cell_run_scripts(u32, u8, u32) -> u8),
         entry!(0x0056_5870, scripts::reference_run_script(u32) -> bool),
