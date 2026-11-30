@@ -4199,7 +4199,7 @@ fn update_spring_in_frame(e: &mut Engine, f: Frame, this: Ptr<PlayerCharacter>) 
             if e.vcall(form, 0x20, &args![]).u32() == 0xb {
                 let owner = e.call(FUNCTION_00825C00, &args![member]).u32();
                 let selected = if owner == entity {
-                    fn_009611e0(e, Ptr::new(member))
+                    e.call(0x0096_11e0, &args![member]).u32()
                 } else {
                     e.call(FUNCTION_00825C00, &args![member]).u32()
                 };
@@ -4248,7 +4248,7 @@ fn update_spring_in_frame(e: &mut Engine, f: Frame, this: Ptr<PlayerCharacter>) 
                 if current == node {
                     member_of_group = true;
                 }
-                current = fn_009611e0(e, Ptr::new(current));
+                current = e.call(0x0096_11e0, &args![current]).u32();
             }
         }
     }
@@ -7030,7 +7030,7 @@ fn update_auto_aim_actor_in_frame(e: &mut Engine, f: Frame, this: Ptr<PlayerChar
                     let part = e.vcall(hit, 0xc, &args![]).u32();
                     e.call(FUNCTION_008B3EF0, &args![reference, part]).u32()
                 } else {
-                    let part = fn_009611e0(e, Ptr::new(hit));
+                    let part = e.call(0x0096_11e0, &args![hit]).u32();
                     e.call(FUNCTION_008B3EF0, &args![reference, part]).u32()
                 };
                 e.call(FUNCTION_007F3B40, &args![piece]);
@@ -7070,7 +7070,7 @@ fn update_auto_aim_actor_in_frame(e: &mut Engine, f: Frame, this: Ptr<PlayerChar
     let distance = e.call(VECTOR_LENGTH, &args![aimed]).f32();
     let distant = if picked_reference != 0 {
         let screen = e.call(GLOBAL_OBJECT_GETTER, &args![]).u32();
-        let limit = fn_009611e0(e, Ptr::new(screen)) as i32;
+        let limit = e.call(0x0096_11e0, &args![screen]).u32() as i32;
         f64::from(distance) > f64::from(limit)
     } else {
         false

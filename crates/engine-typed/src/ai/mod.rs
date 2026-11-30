@@ -3,6 +3,11 @@
 //! source unit's functions, registered at their exe addresses over the translations in
 //! `engine-fallout-ai`.
 //!
+//! - [`actor_frame`]: the actors' per-frame bodies the process lists' passes call (`Actor`,
+//!   `MobileObject`, `HighProcess`, `MiddleHighProcess`, `PlayerCharacter`, `ActorMover`): the
+//!   actor's update with the frame time, the step of an actor that is not the player, the
+//!   animation step and its movement without a world update, the swimming flag, the actor values
+//!   and the modified value, the faction and knock-down tests, and the one-load getters those ask.
 //! - [`actor_package`]: `ActorPackage` (its Xbox PDB source unit): the package record a process
 //!   holds (the current one is embedded in every process): its clear, its start from a package,
 //!   its move, its reference count, its save and load (the save/load game's and a buffer's) and
@@ -56,6 +61,7 @@ use engine_core::ptr::Ptr;
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn};
 
+pub mod actor_frame;
 pub mod actor_package;
 pub mod base_process;
 pub mod low_process;
@@ -331,5 +337,37 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0092_ea30, middle_low_process::save_game_buffer(Ptr, Ptr)),
         entry!(0x0092_eaa0, middle_low_process::load_game_buffer(Ptr, u32)),
         entry!(0x0092_eb00, middle_low_process::revert_buffer(Ptr, u32)),
+        entry!(0x008d_83e0, actor_frame::run_once_package(Ptr) -> u32),
+        entry!(0x008d_8480, actor_frame::process_char_controller(Ptr) -> u32),
+        entry!(0x008d_8540, actor_frame::knock_state(Ptr) -> i32),
+        entry!(0x008d_8800, actor_frame::attached_arrow_list(Ptr) -> u32),
+        entry!(0x0060_2150, actor_frame::process_animation(Ptr) -> u32),
+        entry!(0x0096_11e0, actor_frame::word_at_18(Ptr) -> u32),
+        entry!(0x0080_41a0, actor_frame::generic_location(Ptr) -> u32),
+        entry!(0x0088_7a00, actor_frame::second_collision_key() -> u32),
+        entry!(0x0087_d770, actor_frame::byte_at_145(Ptr) -> u8),
+        entry!(0x0087_d6a0, actor_frame::life_state_is_1(Ptr) -> bool),
+        entry!(0x0087_d750, actor_frame::base_is_immobile(Ptr) -> bool),
+        entry!(0x008b_70d0, actor_frame::actor_animation(Ptr) -> u32),
+        entry!(0x0088_4560, actor_frame::knocked(Ptr) -> bool),
+        entry!(0x0091_eec0, actor_frame::package_that_is_running(Ptr) -> u32),
+        entry!(0x0088_46e0, actor_frame::mover_flags(Ptr) -> u32),
+        entry!(0x009d_db70, actor_frame::move_mode(Ptr) -> u32),
+        entry!(0x0088_4990, actor_frame::refresh_swimming(Ptr)),
+        entry!(0x0088_85a0, actor_frame::update_movement_no_world_update(Ptr)),
+        entry!(0x0088_0580, actor_frame::actor_value(Ptr, u32) -> u32),
+        entry!(0x0088_05f0, actor_frame::actor_value_float(Ptr, u32) -> f64),
+        entry!(0x0090_02b0, actor_frame::high_process_actor_value(Ptr, u32, u32, u32) -> i32),
+        entry!(0x0088_03a0, actor_frame::actor_value_modified(Ptr, u32) -> f32),
+        entry!(0x0088_4690, actor_frame::base_allows_knock_down(Ptr) -> bool),
+        entry!(0x0088_46c0, actor_frame::word_122_set(Ptr) -> bool),
+        entry!(0x0088_45a0, actor_frame::can_knock_down(Ptr) -> bool),
+        entry!(0x0088_7b90, actor_frame::non_player_step(Ptr, f32, u32)),
+        entry!(0x0088_6360, actor_frame::update(Ptr, f32)),
+        entry!(0x0088_8070, actor_frame::animation_step(Ptr, f32)),
+        entry!(0x008d_8920, actor_frame::lip_synch_anim(Ptr) -> u32),
+        entry!(0x008d_8940, actor_frame::lip_synch_start_time(Ptr) -> u32),
+        entry!(0x0087_d7d0, actor_frame::set_lip_synch_start_time(Ptr, u32)),
+        entry!(0x008d_8310, actor_frame::is_running_run_once(Ptr) -> bool),
     ]
 }

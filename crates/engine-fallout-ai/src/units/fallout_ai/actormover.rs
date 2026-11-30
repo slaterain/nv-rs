@@ -2227,7 +2227,7 @@ pub fn actor_mover_is_rotating(e: &mut Engine, this: Ptr<ActorMover>) -> bool {
 /// high part when pathing failed, otherwise the cached last valid mode.
 pub fn actor_mover_get_move_mode(e: &mut Engine, this: Ptr<ActorMover>) -> u32 {
     if e.get(this, ActorMover::bPathingFailed) {
-        fn_009dd130(e, this)
+        e.call(0x009d_d130, &args![this]).u32()
     } else {
         e.get(this, ActorMover::iCachedLastValidMoveMode)
     }
