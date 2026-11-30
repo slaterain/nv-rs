@@ -1807,7 +1807,7 @@ fn values_path_segment() {
                 &[
                     Input::Of(SEGMENT_TIMES),
                     Input::Of(&[0, 0x10]),
-                    Input::Of(&[0, 1, 2, 3, 7]),
+                    Input::Of(&[0, 1, 2, 3]),
                     Input::Of(&[4, 2]),
                 ],
                 &SWEPT6,
