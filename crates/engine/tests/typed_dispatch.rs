@@ -3905,6 +3905,8 @@ fn scene_billboard_update_selected() {
         passes::billboard_update_selected(Ptr<_>, Ptr<_>, u32)
     ))
     .common(0x00a7_da80)
+    // The exe's world bound (one input) reaches the C runtime's square root, run in its own tests.
+    .goes_by_address(&[0x00ec_6040])
     .inputs(&BILLBOARD)
     .setup(|e, case| {
         let (n, d) = billboard(e, case);
@@ -3921,6 +3923,8 @@ fn scene_billboard_update_downward() {
         passes::billboard_update_downward(Ptr<_>, Ptr<_>, u32)
     ))
     .common(0x00a7_dae0)
+    // The exe's world bound (one input) reaches the C runtime's square root, run in its own tests.
+    .goes_by_address(&[0x00ec_6040])
     .inputs(&BILLBOARD)
     .setup(|e, case| {
         let (n, d) = billboard(e, case);
@@ -3937,6 +3941,8 @@ fn scene_billboard_update_rigid() {
         passes::billboard_update_rigid(Ptr<_>, Ptr<_>, u32)
     ))
     .common(0x00a7_dab0)
+    // The exe's world bound (one input) reaches the C runtime's square root, run in its own tests.
+    .goes_by_address(&[0x00ec_6040])
     .inputs(&BILLBOARD)
     .setup(|e, case| {
         let (n, d) = billboard(e, case);
