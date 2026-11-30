@@ -253,7 +253,8 @@ fn lights_cull_lit() {
                 elements.insert(0, 0);
             }
             linked(e, l + 0xe0, &elements);
-            linked(e, l + 0x12c, &[counted(e, 0x40, 2)]);
+            let root = counted(e, 0x40, 2);
+            linked(e, l + 0x12c, &[root]);
             vec![l]
         })
         .run()
@@ -370,7 +371,10 @@ fn lights_remove_pos() {
             0 => items[0],
             1 => items[1.min(n - 1)],
             2 => items[n - 1],
-            _ => block(e, 0xc, &[0, 0, counted(e, 0x40, 2)]),
+            _ => {
+                let stray = counted(e, 0x40, 2);
+                block(e, 0xc, &[0, 0, stray])
+            }
         };
         let position = block(e, 4, &[item]);
         let out = block(e, 4, &[0x0bad_0000]);
@@ -481,7 +485,8 @@ fn dying_light(e: &mut Engine, case: &Case) -> u32 {
     e.mem.set_u32(l, 0x010b_7eb8);
     let elements: Vec<u32> = (0..2usize).map(|i| lit_geometry(e, KINDS[i + 1])).collect();
     linked(e, l + 0xe0, &elements);
-    linked(e, l + 0x12c, &[counted(e, 0x40, 2)]);
+    let root = counted(e, 0x40, 2);
+    linked(e, l + 0x12c, &[root]);
     let pattern = case.word(0);
     for (k, offset) in [0xf0u32, 0xf8, 0x10c, 0x114, 0x128, 0x13c, 0x140, 0x20c]
         .into_iter()
