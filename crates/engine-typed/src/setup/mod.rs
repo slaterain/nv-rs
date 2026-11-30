@@ -26,9 +26,10 @@
 //! **Floats.** Main thread only ([`Threads::Main`]): the sort's fade share is one float operation
 //! stored at once (plain `f32`), the rest compares stored floats with `double`s as the exe does.
 
+use crate::shader;
 use engine_core::ptr::Ptr;
 use engine_core::typed::{Family, FamilyId, Threads};
-use engine_core::{entry, AbiFn};
+use engine_core::{entry, typed_call, AbiFn, Engine};
 
 pub mod frame;
 pub mod lists;
@@ -36,6 +37,32 @@ pub mod overlay;
 pub mod pass;
 pub mod shadows;
 pub mod world;
+
+/// The rendering system (`01200088`) the set-up drives its two task threads' stages through.
+const MT_SYSTEM: u32 = 0x0120_0088;
+
+/// `MTRenderingSystem::SetThreadStage(thread, stage)` (`00ba30f0`, the shader family's).
+pub(crate) fn set_thread_stage(e: &mut Engine, thread: u32, stage: u32) {
+    let thread = i32::from_ne_bytes(thread.to_ne_bytes());
+    typed_call!(
+        shader::FAMILY,
+        0x00ba_30f0,
+        shader::tasks::set_thread_stage(e, Ptr::new(MT_SYSTEM), thread, stage)
+    );
+}
+
+/// The rendering system's wait for `thread` to reach `stage` (`00ba3130`, the shader family's).
+pub(crate) fn wait_thread_stage(e: &mut Engine, thread: u32, stage: u32) {
+    let (thread, stage) = (
+        i32::from_ne_bytes(thread.to_ne_bytes()),
+        i32::from_ne_bytes(stage.to_ne_bytes()),
+    );
+    typed_call!(
+        shader::FAMILY,
+        0x00ba_3130,
+        shader::tasks::wait_thread_stage(e, Ptr::new(MT_SYSTEM), thread, stage)
+    );
+}
 
 /// This family's bit (the id the lead assigned to the set-up drivers).
 pub const FAMILY: FamilyId = FamilyId::new(15);

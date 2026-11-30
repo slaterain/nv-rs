@@ -40,6 +40,7 @@ pub mod geometry;
 pub mod layout;
 pub mod lighting;
 pub mod state;
+pub mod tasks;
 pub mod textures;
 
 use geometry::{eye_pos_words, lights_words};
@@ -326,6 +327,26 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00b5_ac20, accumulator::light_at(Ptr<_>, u32) -> u32),
         entry!(0x00b7_cfb0, accumulator::set_pair_textures(u32, u32)),
         entry!(0x00b7_c320, accumulator::restore_states(u32, u32)),
+        // The frame's set-up: the rendering system's tasks and threads' stages, the shader manager's
+        // accumulator, counters and field of view, the accumulator's lists.
+        entry!(0x00ba_2f30, tasks::start_threads(Ptr)),
+        entry!(0x00ba_2fa0, tasks::wait_threads(Ptr)),
+        entry!(0x00ba_3030, tasks::task_destroy(Ptr)),
+        entry!(0x00ba_30e0, tasks::task_new(Ptr) -> Ptr),
+        entry!(0x00ba_30f0, tasks::set_thread_stage(Ptr, i32, u32)),
+        entry!(0x00ba_3130, tasks::wait_thread_stage(Ptr, i32, i32)),
+        entry!(
+            0x00ba_3390,
+            tasks::add_accum_task(Ptr, u32, u32, u32, u32, u32, u32, u32, u32, u32)
+        ),
+        entry!(0x00b5_4ac0, tasks::set_accumulator(u32)),
+        entry!(0x00b5_40d0, tasks::lower_counters()),
+        entry!(0x00b5_4000, tasks::fov_ratio(f32)),
+        entry!(0x00b6_5a90, tasks::append_item(u32, u32, u32, u32, u32) -> bool),
+        entry!(0x00b6_30c0, tasks::clear_passes(Ptr)),
+        entry!(0x00b6_3a90, tasks::group_items(Ptr) -> u32),
+        entry!(0x00b6_3b60, tasks::clear_rooms(Ptr)),
+        entry!(0x00b6_3680, tasks::occlusion_result(Ptr, u32, u32) -> u8),
     ]
 }
 

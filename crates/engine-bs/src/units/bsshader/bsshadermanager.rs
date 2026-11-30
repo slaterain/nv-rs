@@ -1909,7 +1909,7 @@ pub fn fn_00b54280(e: &mut Engine, this: Ptr) -> Ptr {
     release_global(e, ACCUMULATOR);
     e.set_global(0x011f_9181u32, 0u8);
     let value = x87_quiet_bits(e.global::<u32>(DEFAULT_VALUE_0102F0F8));
-    fn_00b54000(e, f32::from_bits(value));
+    e.call(0x00b5_4000, &args![f32::from_bits(value)]);
     for address in [0x011f_9190u32, 0x011f_918c, 0x011f_9188, 0x011f_9184] {
         e.set_global(address, 1.0f32);
     }

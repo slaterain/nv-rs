@@ -29,6 +29,8 @@ const TLS_THREAD_INDEX: u32 = 0x2bc;
 /// is [`process_commands`].
 const REGISTER_FUNCTIONS: u32 = 0x011f_9f80;
 const PROCESS_COMMANDS: u32 = 0x00b6_4020;
+/// The item list's register function some render modes hold ([`super::tasks::append_item`]).
+const APPEND_ITEM: u32 = 0x00b6_5a90;
 /// The shader flags handed to `GetRenderPasses` (`011f91d8`).
 const SHADER_FLAGS: u32 = 0x011f_91d8;
 /// `NiAVObject`'s empty bound (`011f4288`).
@@ -364,6 +366,12 @@ pub fn register_object(
             FAMILY,
             0x00b6_4020,
             process_commands(e, this, geometry, state, property, shader)
+        )
+    } else if function == APPEND_ITEM {
+        typed_call!(
+            FAMILY,
+            0x00b6_5a90,
+            super::tasks::append_item(e, this.addr(), geometry.addr(), state, property.addr(), shader)
         )
     } else {
         e.call(function, &args![this, geometry, state, property, shader])

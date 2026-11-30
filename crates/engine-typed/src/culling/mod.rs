@@ -39,6 +39,7 @@ pub mod bound;
 pub mod camera;
 pub mod compact;
 pub mod compound;
+pub mod compound_arrays;
 pub mod fade;
 pub mod layout;
 mod par;
@@ -50,6 +51,7 @@ pub use visible::set_read_ahead_for_tests as read_ahead_set_for_tests;
 pub mod planes;
 mod probe;
 pub mod process;
+pub mod scene_graph;
 pub mod shared;
 pub mod update;
 pub mod visible;
@@ -241,5 +243,34 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00a6_9940, camera::plane_new(Ptr) -> Ptr),
         entry!(0x00a6_9970, camera::plane_from_normal(Ptr, Ptr, f32) -> Ptr),
         entry!(0x00a6_99d0, camera::plane_through_points(Ptr, Ptr, Ptr, Ptr) -> Ptr),
+        // The scene graph's camera: its field of view, far distances (the base class's and the game's),
+        // the port reset, the far plane moved by the frame rate, the camera under the first child.
+        entry!(0x00c5_2020, scene_graph::set_camera_fov(Ptr, f32, bool, Ptr, bool)),
+        entry!(0x00c5_2450, scene_graph::far_distance(Ptr) -> f32),
+        entry!(0x0087_86b0, scene_graph::game_far_distance(Ptr) -> f32),
+        entry!(0x00c5_2520, scene_graph::reset_port(Ptr)),
+        entry!(0x00c5_2590, scene_graph::view_distance_by_frame_rate(Ptr, f32)),
+        entry!(0x00c5_1f20, scene_graph::camera_under_first_child(Ptr)),
+        // The compound frustum's life and its two arrays.
+        entry!(0x00c4_7660, compound_arrays::new(Ptr) -> Ptr),
+        entry!(0x00c4_7770, compound_arrays::destroy(Ptr)),
+        entry!(0x00c4_77f0, compound_arrays::copy_members(Ptr, Ptr)),
+        entry!(0x00c4_9fe0, compound_arrays::planes_array_new(Ptr) -> Ptr),
+        entry!(0x00c4_a1b0, compound_arrays::ops_array_new(Ptr) -> Ptr),
+        entry!(0x00c4_a5a0, compound_arrays::ops_init(Ptr, u32, u32)),
+        entry!(0x00c4_a070, compound_arrays::planes_set_size(Ptr, u32, bool)),
+        entry!(0x00c4_a1e0, compound_arrays::ops_set_size(Ptr, u32, bool)),
+        entry!(0x00c4_a360, compound_arrays::planes_construct_items(Ptr, u32, u32)),
+        entry!(0x00c4_a420, compound_arrays::planes_reallocate_buffer(Ptr, u32, u32)),
+        entry!(0x00c4_a4e0, compound_arrays::ops_reallocate_buffer(Ptr, u32, u32)),
+        entry!(0x00c4_a640, compound_arrays::planes_move_items(Ptr, u32, u32, u32)),
+        entry!(0x00c4_a860, compound_arrays::planes_allocate(Ptr, u32) -> u32),
+        entry!(0x00c4_a900, compound_arrays::ops_allocate(Ptr, u32) -> u32),
+        entry!(0x00c4_a890, compound_arrays::array_free(Ptr, u32)),
+        entry!(0x00c4_a8b0, compound_arrays::planes_reallocate(Ptr, u32, u32) -> u32),
+        entry!(0x00c4_a930, compound_arrays::ops_reallocate(Ptr, u32, u32) -> u32),
+        entry!(0x00c4_a840, compound_arrays::planes_array_destroy(Ptr)),
+        entry!(0x00c4_a8e0, compound_arrays::ops_array_destroy(Ptr)),
+        entry!(0x00c4_a9c0, compound_arrays::clear(Ptr, bool)),
     ]
 }

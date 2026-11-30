@@ -50,10 +50,6 @@ const SETTING_LIMIT_EXTERIOR: u32 = 0x011c_72e4;
 /// The world (`011dea10`, its word +0x34 by `005f36f0`) and the player (`011dea3c`).
 const WORLD: u32 = 0x011d_ea10;
 const PLAYER: u32 = 0x011d_ea3c;
-/// The rendering system (`01200088`, `004ea970`) and its stage calls.
-const MT_SYSTEM: u32 = 0x0120_0088;
-const MT_SET_THREAD_STAGE: u32 = 0x00ba_30f0;
-const MT_ADVANCE_THREAD_STAGE: u32 = 0x00ba_3130;
 /// `Main::UpdateOffscreenInterface` (`00871a50`).
 const UPDATE_OFFSCREEN_INTERFACE: u32 = 0x0087_1a50;
 /// The casters: the player's tests (its byte +0x64a, the vanity byte `011e07b8`, `Actor::IsRefractive`
@@ -133,7 +129,7 @@ fn set_depth_flag(e: &mut Engine, on: bool) {
 
 /// `MTRenderingSystem::SetThreadStage(thread, stage)`.
 fn set_stage(e: &mut Engine, thread: u32, stage: u32) {
-    e.call(MT_SET_THREAD_STAGE, &args![MT_SYSTEM, thread, stage]);
+    super::set_thread_stage(e, thread, stage);
 }
 
 /// The shadow-caster limit: the interior setting when the world's +0x34 is set, else the exterior one.
@@ -203,7 +199,7 @@ pub fn prepare(e: &mut Engine, this: Ptr) {
     } else {
         for stage in 0x11..0x15u32 {
             set_stage(e, 0, stage);
-            e.call(MT_ADVANCE_THREAD_STAGE, &args![MT_SYSTEM, 1u32, stage]);
+            super::wait_thread_stage(e, 1, stage);
         }
     }
     e.call(UPDATE_OFFSCREEN_INTERFACE, &args![this]);

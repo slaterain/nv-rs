@@ -9,7 +9,7 @@
 
 use super::world::{child, flag, root, set_flag, MAIN_WORLD_ACCUM};
 use super::FAMILY;
-use crate::{culling, dispatch, multibound, scene_node};
+use crate::{culling, dispatch, multibound, scene_node, shader};
 use engine_core::ptr::Ptr;
 use engine_core::stage_time::{self, Column, Point};
 use engine_core::typed::leaf;
@@ -51,9 +51,6 @@ const LIST_PUSH: u32 = 0x004e_d8c0;
 const LIST_REMOVE_ALL: u32 = 0x004e_d900;
 const LIST_DTOR: u32 = 0x004a_1a30;
 const MT_SYSTEM: u32 = 0x0120_0088;
-const MT_SET_THREAD_STAGE: u32 = 0x00ba_30f0;
-const MT_ADVANCE_THREAD_STAGE: u32 = 0x00ba_3130;
-const ADD_ACCUM_TASK: u32 = 0x00ba_3390;
 /// The profiler scope's source file name.
 pub(super) const SOURCE_FILE_NAME: u32 = 0x0108_29c4;
 
@@ -563,7 +560,11 @@ fn sort_and_accumulate(e: &mut Engine, this: u32, target: u32, root_child: u32) 
         let accumulator = held(e, this.wrapping_add(MAIN_WORLD_ACCUM));
         e.vcall(accumulator, 0x8c, &args![root_child]);
         let accumulator = held(e, this.wrapping_add(MAIN_WORLD_ACCUM));
-        e.call(0x00b5_4ac0, &args![accumulator]);
+        typed_call!(
+            shader::FAMILY,
+            0x00b5_4ac0,
+            shader::tasks::set_accumulator(e, accumulator)
+        );
         let accumulator = held(e, this.wrapping_add(MAIN_WORLD_ACCUM));
         // `0043c4b0`: the renderer.
         let renderer = e.global::<u32>(0x011f_4748);
@@ -572,22 +573,24 @@ fn sort_and_accumulate(e: &mut Engine, this: u32, target: u32, root_child: u32) 
         let node = scene_node(e, 0);
         let operations = typed_call!(FAMILY, 0x0087_4670, compound_frustum(e, Ptr::new(node)));
         // `004ea970`: the rendering system.
-        e.call(
-            ADD_ACCUM_TASK,
-            &args![
-                MT_SYSTEM,
+        typed_call!(
+            shader::FAMILY,
+            0x00ba_3390,
+            shader::tasks::add_accum_task(
+                e,
+                Ptr::new(MT_SYSTEM),
                 root_child,
                 operations.addr(),
-                0u32,
+                0,
                 list_a,
-                0u32,
+                0,
                 accumulator,
-                0u32,
-                0x15u32,
-                1u32
-            ],
+                0,
+                0x15,
+                1
+            )
         );
-        e.call(MT_SET_THREAD_STAGE, &args![MT_SYSTEM, 0u32, 0x15u32]);
+        super::set_thread_stage(e, 0, 0x15);
         let tls = e.tls();
         e.mem.set_u32(tls + 0x2bc, 0);
         e.call(0x004a_0eb0, &args![culler, 0u32]);
@@ -604,7 +607,7 @@ fn sort_and_accumulate(e: &mut Engine, this: u32, target: u32, root_child: u32) 
         e.call(ACCUMULATE_SCENE_LIST, &args![root_child, list_b, culler]);
         typed_call!(FAMILY, 0x0087_4460, set_operations(e, Ptr::new(culler), 0));
         e.call(ACCUMULATE_SCENE_LIST, &args![root_child, list_c, culler]);
-        e.call(MT_ADVANCE_THREAD_STAGE, &args![MT_SYSTEM, 1u32, 0x15u32]);
+        super::wait_thread_stage(e, 1, 0x15);
         e.call(LIST_REMOVE_ALL, &args![list_a]);
         e.call(LIST_REMOVE_ALL, &args![list_b]);
         e.call(0x004a_0f60, &args![culler]);
