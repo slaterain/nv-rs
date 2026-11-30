@@ -1,28 +1,46 @@
 <#
 The engine's integration suites (crates/engine/tests, one test binary each) split over CI's parallel Windows
-jobs (.github/workflows/ci.yml: the "engine tests" jobs, shards 1 and up, and the workspace job, shard 0, which
-takes a smaller share after its own work): together they took more than the 6 hours GitHub gives one job
-(main's runs were cancelled from 2026-11-27 on). Nothing is left out: the suites come from cargo's own list of
-the engine's test targets, each one goes to exactly one shard, and a suite the table below doesn't name (a new
-one) is given to a shard too. Each shard runs its suites as the single job did: the same `test` profile (debug
-assertions and overflow checks on) and `--workspace`, so the dependencies' features are the whole workspace's
-(xNVSE's and JIP's `test-support`, which other crates' tests turn on, among them), not the engine's alone.
+jobs (.github/workflows/ci.yml): together they took more than the 6 hours GitHub gives one job (main's runs were
+cancelled from 2026-11-27 on). ci.yml's plan job works the split out once (-Plan) and hands each job its list:
+the "engine tests" jobs take shards 1 and up, and the workspace job shard 0, a smaller share after its own work.
+Nothing is left out: the suites come from cargo's own list of the engine's test targets, each one goes to
+exactly one shard, and a suite the table below doesn't name (a new one) is given to a shard too. A shard runs
+its suites as the single job did: the same `test` profile (debug assertions and overflow checks on) and
+`--workspace`, so the dependencies' features are the whole workspace's (xNVSE's and JIP's `test-support`, which
+other crates' tests turn on, among them).
 
-  ./scripts/ci-engine-tests.ps1 -Shard 2 -Shards 4    # runs shard 2's suites (of 4 engine tests jobs)
-  ./scripts/ci-engine-tests.ps1 -Shard 0 -Shards 4    # runs the workspace job's share
-  ./scripts/ci-engine-tests.ps1 -Shards 4 -List       # prints every shard's suites, runs nothing
+  ./scripts/ci-engine-tests.ps1 -Plan -Shards 4                # the split (and, on CI, the plan job's outputs)
+  ./scripts/ci-engine-tests.ps1 -Suites 'typed_fade par_tasks'  # runs those suites as a shard does
 
 How the suites are split: the longest first, each to the shard with the least time so far (the times below,
-seconds on a windows-latest runner; a suite not listed counts as $Unknown seconds). A fixed rule on fixed
-numbers: the same commit always gives the same shards. When a shard nears the jobs' limit, update the times
-from a run's log (`Running tests\<suite>.rs` ... `finished in <s>s`) or add a shard in ci.yml.
+seconds on a windows-latest runner; a suite not listed counts as $Unknown seconds), ties in ordinal order of the
+names. A fixed rule on fixed numbers: the same commit always gives the same shards. When a shard nears the
+jobs' limit, update the times from a run's log (`Running tests\<suite>.rs` ... `finished in <s>s`) or add a
+shard in ci.yml's plan job (the one place that number is written).
 #>
 param(
-    [int]$Shard = -1,
-    [Parameter(Mandatory)][int]$Shards,
-    [switch]$List
+    [switch]$Plan,
+    [int]$Shards = 0,
+    [string]$Suites
 )
 $ErrorActionPreference = 'Stop'
+
+if ($PSBoundParameters.ContainsKey('Suites')) {
+    # A shard's run: the suites the plan gave it, with `--workspace` (see above).
+    $mine = @($Suites.Split(' ', [StringSplitOptions]::RemoveEmptyEntries))
+    if ($mine.Count -eq 0) {
+        # `cargo test` with no --test would run every target: an empty shard runs nothing.
+        Write-Output "no suites in this shard"
+        exit 0
+    }
+    $cargoArgs = @('test', '--locked', '--no-fail-fast', '--workspace') + @($mine | ForEach-Object { '--test'; $_ })
+    Write-Output "cargo $($cargoArgs -join ' ')"
+    & cargo @cargoArgs
+    exit $LASTEXITCODE
+}
+if (-not $Plan -or $Shards -lt 1) {
+    throw "-Plan -Shards <engine tests jobs, 1 or more>, or -Suites '<names>'"
+}
 
 # Seconds each suite took in its shard on CI (run 46432453855, 2026-11-30: windows-latest, the Diff sides' engines
 # from the kept function table). A suite not listed (a new one) counts as $Unknown seconds.
@@ -49,10 +67,6 @@ $Unknown = 300
 # against 4), so it starts that far behind.
 $WorkspaceOwn = 2300
 
-if ($Shards -lt 1 -or (-not $List -and ($Shard -lt 0 -or $Shard -gt $Shards))) {
-    throw "shard $Shard of $Shards"
-}
-
 # Cargo's own list of the workspace's test targets (tests/*.rs and any a Cargo.toml declares), by package.
 $meta = cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -60,27 +74,30 @@ $owners = @{}
 foreach ($package in $meta.packages) {
     foreach ($target in $package.targets) {
         if ($target.kind -contains 'test') {
-            $owners[$target.name] = @($owners[$target.name]) + @($package.name) | Where-Object { $_ }
+            $owners[$target.name] = @(@($owners[$target.name]) + @($package.name) | Where-Object { $_ })
         }
     }
 }
-$suites = @($owners.Keys | Where-Object { $owners[$_] -contains 'engine' } | Sort-Object)
+[string[]]$suites = @($owners.Keys | Where-Object { $owners[$_] -contains 'engine' })
 if ($suites.Count -eq 0) { throw "the engine has no test targets" }
+[Array]::Sort($suites, [StringComparer]::Ordinal)
 # `--workspace --test <suite>` runs every package's target of that name: each suite must be the engine's alone.
-$shared = @($suites | Where-Object { @($owners[$_]).Count -ne 1 })
+$shared = @($suites | Where-Object { $owners[$_].Count -ne 1 })
 if ($shared.Count -ne 0) {
     throw "test targets of the engine's that another package has too: $($shared -join ' ')"
 }
 foreach ($name in $Seconds.Keys) {
-    if ($suites -notcontains $name) {
+    if ($suites -cnotcontains $name) {
         Write-Output "::warning::ci-engine-tests.ps1 times a suite the engine no longer has: $name"
     }
 }
 
-# Longest first (ties by name), each to the shard with the least time so far (ties: the lower shard); shard 0, the
-# workspace job, starts $WorkspaceOwn seconds in.
+# Longest first, ties in the names' ordinal order; each to the shard with the least time so far (ties: the lower
+# shard); shard 0, the workspace job, starts $WorkspaceOwn seconds in.
+$rank = @{}
+for ($i = 0; $i -lt $suites.Count; $i++) { $rank[$suites[$i]] = $i }
 $cost = { param($s) if ($Seconds.ContainsKey($s)) { $Seconds[$s] } else { $Unknown } }
-$order = $suites | Sort-Object @{ Expression = { & $cost $_ }; Descending = $true }, @{ Expression = { $_ } }
+$order = $suites | Sort-Object @{ Expression = { & $cost $_ }; Descending = $true }, @{ Expression = { $rank[$_] } }
 $load = @(0) * ($Shards + 1)
 $load[0] = $WorkspaceOwn
 $of = @{}
@@ -94,27 +111,26 @@ foreach ($s in $order) {
 }
 
 # Every suite in exactly one shard: the union of the shards is cargo's list, nothing twice.
+$split = [ordered]@{}
 $given = @()
 for ($k = 0; $k -le $Shards; $k++) {
     $mine = @($suites | Where-Object { $of[$_] -eq $k })
     $who = if ($k -eq 0) { 'shard 0 (the workspace job)' } else { "shard $k of $Shards" }
     Write-Output ("{0}: {1} suites, about {2:n0} s: {3}" -f $who, $mine.Count, $load[$k], ($mine -join ' '))
+    $split["$k"] = $mine -join ' '
     $given += $mine
 }
-$missing = @($suites | Where-Object { $given -notcontains $_ })
-if ($given.Count -ne $suites.Count -or $missing.Count -ne 0) {
-    throw "the shards hold $($given.Count) suites of $($suites.Count); missing: $($missing -join ' ')"
+$missing = @($suites | Where-Object { $given -cnotcontains $_ })
+$twice = @($given | Group-Object | Where-Object { $_.Count -gt 1 } | ForEach-Object { $_.Name })
+if ($given.Count -ne $suites.Count -or $missing.Count -ne 0 -or $twice.Count -ne 0) {
+    throw "the shards hold $($given.Count) suites of $($suites.Count); missing: $($missing -join ' '); twice: $($twice -join ' ')"
 }
 Write-Output "all $($suites.Count) suites of the engine, each in one shard"
-if ($List) { exit 0 }
 
-$mine = @($suites | Where-Object { $of[$_] -eq $Shard })
-if ($mine.Count -eq 0) {
-    # `cargo test` with no --test would run every target: an empty shard runs nothing.
-    Write-Output "shard $Shard has no suites"
-    exit 0
+# On CI, the plan job's outputs: the number of engine tests jobs, their matrix and each shard's suites.
+if ($env:GITHUB_OUTPUT) {
+    $matrix = '[' + ((1..$Shards) -join ',') + ']'
+    $json = $split | ConvertTo-Json -Compress
+    $lines = "count=$Shards`nmatrix=$matrix`nsplit=$json`n"
+    [System.IO.File]::AppendAllText($env:GITHUB_OUTPUT, $lines, [System.Text.UTF8Encoding]::new($false))
 }
-$cargoArgs = @('test', '--locked', '--no-fail-fast', '--workspace') + @($mine | ForEach-Object { '--test'; $_ })
-Write-Output "cargo $($cargoArgs -join ' ')"
-& cargo @cargoArgs
-exit $LASTEXITCODE
