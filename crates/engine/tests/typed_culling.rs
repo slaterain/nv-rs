@@ -2898,7 +2898,7 @@ fn billboard_node(
 ) -> u32 {
     let vt = vtable(e, &[]);
     let b = if bound {
-        bound_of(e, ONE, TWO, HALF, TWO)
+        bound_of(e, ONE, TWO, HALF_F, TWO)
     } else {
         0
     };
@@ -2906,7 +2906,7 @@ fn billboard_node(
     transform_at(e, n + 0x34, ROTATION, position, ONE);
     if parent {
         let p = object(e, 0xc0, vt, 0, 0);
-        transform_at(e, p + 0x68, ROTATION, [ONE, MINUS_TEN, HALF], TWO);
+        transform_at(e, p + 0x68, ROTATION, [ONE, MINUS_TEN, HALF_F], TWO);
         e.mem.set_u32(n + 0x18, p);
     }
     let slots = e.mem.alloc(0xc);
@@ -2936,7 +2936,7 @@ fn rotate_inputs() -> Vec<Input> {
         Input::Of(&[0, 1, 2]),
         Input::Flag,
     ];
-    v.extend([TWO, MINUS_TEN, HALF, ONE, HALF, 0].map(Input::F32Swept));
+    v.extend([TWO, MINUS_TEN, HALF_F, ONE, HALF_F, 0].map(Input::F32Swept));
     v.extend(ROTATION.map(Input::F32Swept));
     v
 }
@@ -2984,7 +2984,7 @@ fn billboard_on_visible() {
     .setup(|e, case| {
         let s = scene(e);
         billboard_constants(e);
-        let n = billboard_node(e, case.word(0), false, [ONE, TWO, HALF], true);
+        let n = billboard_node(e, case.word(0), false, [ONE, TWO, HALF_F], true);
         e.mem.set_u32(n, s.node_vt);
         let process = if case.word(1) != 0 {
             s.process
@@ -3166,7 +3166,7 @@ fn camera_update_world_data() {
         let c = camera_object(
             e,
             ROTATION,
-            [ONE, TWO, HALF],
+            [ONE, TWO, HALF_F],
             FRUSTUMS[case.word(0) as usize],
             case.word(1),
         );
@@ -3191,7 +3191,7 @@ fn camera_update_world_bound() {
     .inputs(&[Input::Flag, Input::F32])
     .setup(|e, case| {
         camera_constants(e);
-        let c = camera_object(e, ROTATION, [bits(case, 1), TWO, HALF], FRUSTUMS[0], 0);
+        let c = camera_object(e, ROTATION, [bits(case, 1), TWO, HALF_F], FRUSTUMS[0], 0);
         if case.word(0) != 0 {
             let b = bound_of(e, ONE, ONE, ONE, TWO);
             e.mem.set_u32(c + 0x20, b);
@@ -3222,7 +3222,7 @@ fn camera_set_view_frustum() {
     ])
     .setup(|e, case| {
         camera_constants(e);
-        let c = camera_object(e, ROTATION, [ONE, TWO, HALF], FRUSTUMS[1], 0);
+        let c = camera_object(e, ROTATION, [ONE, TWO, HALF_F], FRUSTUMS[1], 0);
         e.mem.set_u32(c + 0xfc, case.word(2));
         e.mem.set_u32(c + 0xf8, case.word(3));
         let f = e.mem.alloc(0x1c);
@@ -3259,7 +3259,7 @@ fn camera_fit_aspect() {
         let c = camera_object(
             e,
             ROTATION,
-            [ONE, TWO, HALF],
+            [ONE, TWO, HALF_F],
             FRUSTUMS[case.word(0) as usize],
             0,
         );
@@ -3342,7 +3342,7 @@ fn frustum_and_plane_constructors() {
         Input::F32Swept(ONE),
         Input::F32Swept(0x7fa0_0000),
         Input::F32Swept(MINUS_TEN),
-        Input::F32Swept(HALF),
+        Input::F32Swept(HALF_F),
         Input::F32Swept(TWO),
         Input::Of(&[0, 1, 0x1234_5601]),
     ])
@@ -3396,7 +3396,7 @@ fn plane_through_points() {
         Input::F32Swept(ONE),
         Input::F32Swept(TWO),
         Input::F32Swept(MINUS_TEN),
-        Input::F32Swept(HALF),
+        Input::F32Swept(HALF_F),
         Input::F32Swept(ONE),
         Input::F32Swept(0),
         Input::F32Swept(TWO),

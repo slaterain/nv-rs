@@ -4633,18 +4633,17 @@ fn master_frees(e: &mut Engine) {
         log(e, 0x1070, a[0]);
         ret(e.mem.alloc(a[0].max(4)))
     });
-    for (at, tag) in [
-        (0x00aa_10f0, 0x10f0),
-        (0x00aa_4060, 0x4060),
-        (0x00aa_1460, 0x1460),
-        (0x00a5_e930, 0xe930),
-    ] {
-        e.register(at, move |e, a| {
-            log(e, tag, a[0]);
-            log(e, tag | 0x8000, a.get(1).copied().unwrap_or(0));
-            ret(0)
-        });
-    }
+    e.register(0x00aa_10f0, logged_free::<0x10f0>);
+    e.register(0x00aa_4060, logged_free::<0x4060>);
+    e.register(0x00aa_1460, logged_free::<0x1460>);
+    e.register(0x00a5_e930, logged_free::<0xe930>);
+}
+
+/// A free (or `NiNode`'s destructor body): its first two arguments logged under `TAG`, answers 0.
+fn logged_free<const TAG: u32>(e: &mut Engine, a: &[u32]) -> Ret {
+    log(e, TAG, a[0]);
+    log(e, TAG | 0x8000, a.get(1).copied().unwrap_or(0));
+    ret(0)
 }
 
 #[test]
