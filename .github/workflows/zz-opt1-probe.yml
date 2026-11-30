@@ -1,0 +1,111 @@
+name: zz ci-health opt1 probe
+# SCRATCH (ci-health agent, 2026-11-30, for the lead): every test of PR #1275's final run again (in 3 jobs, not 5: 16 of the 20 runner slots were taken) with the test build
+# at opt-level 1 (debug assertions and overflow checks kept on, MSVC's identical-code folding off), never merged.
+on:
+  push:
+    branches: [claude/ci-health-opt1]
+permissions:
+  contents: read
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: 0
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      split: ${{ steps.plan.outputs.split }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: rustup toolchain install
+      - id: plan
+        shell: pwsh
+        run: ./scripts/ci-engine-tests.ps1 -Plan -Shards 2
+  opt1:
+    name: opt1 (shard ${{ matrix.shard }})
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2]
+    runs-on: windows-latest
+    timeout-minutes: 330
+    env:
+      CARGO_PROFILE_DEV_OPT_LEVEL: 1
+      CARGO_PROFILE_DEV_DEBUG_ASSERTIONS: true
+      CARGO_PROFILE_DEV_OVERFLOW_CHECKS: true
+      RUSTFLAGS: -C link-arg=/OPT:NOICF
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Install the pinned Rust tools (rust-toolchain.toml)
+        run: |
+          rustup toolchain install
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      # No cache: the build below is a cold one, timed.
+      - name: Cold build of the shard's suites (timed)
+        run: |
+          $t = Get-Date
+          $names = '${{ fromJSON(needs.plan.outputs.split)[format('{0}', matrix.shard)] }}'
+          $a = @('test', '--locked', '--workspace', '--no-run') + @($names.Split(' ') | ForEach-Object { '--test'; $_ })
+          & cargo @a
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "PROBE cold build {0:n1} min" -f ((Get-Date) - $t).TotalMinutes
+      - name: One crate changed, built again (timed)
+        if: matrix.shard == 1
+        run: |
+          Add-Content -Path crates/engine-fallout-ai/src/lib.rs -Value "`n// probe"
+          $t = Get-Date
+          $names = '${{ fromJSON(needs.plan.outputs.split)['1'] }}'
+          $a = @('test', '--locked', '--workspace', '--no-run') + @($names.Split(' ') | ForEach-Object { '--test'; $_ })
+          & cargo @a
+          "PROBE one-crate rebuild {0:n1} min" -f ((Get-Date) - $t).TotalMinutes
+      - name: The other crates' tests at opt-level 1
+        if: matrix.shard == 0
+        run: |
+          $t = Get-Date
+          cargo test --locked --no-fail-fast --workspace --exclude engine
+          $failed = $LASTEXITCODE
+          cargo test --locked --no-fail-fast -p engine --lib --bins --examples
+          if ($LASTEXITCODE) { $failed = $LASTEXITCODE }
+          "PROBE other crates {0:n1} min" -f ((Get-Date) - $t).TotalMinutes
+          exit $failed
+      - name: The shard's engine suites at opt-level 1
+        if: ${{ !cancelled() }}
+        run: |
+          $t = Get-Date
+          ./scripts/ci-engine-tests.ps1 -Suites '${{ fromJSON(needs.plan.outputs.split)[format('{0}', matrix.shard)] }}'
+          $code = $LASTEXITCODE
+          "PROBE suites {0:n1} min" -f ((Get-Date) - $t).TotalMinutes
+          exit $code
+  debug-build-times:
+    name: debug build times
+    needs: plan
+    runs-on: windows-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Install the pinned Rust tools (rust-toolchain.toml)
+        run: |
+          rustup toolchain install
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Cold build of shard 1's suites (timed)
+        run: |
+          $t = Get-Date
+          $names = '${{ fromJSON(needs.plan.outputs.split)['1'] }}'
+          $a = @('test', '--locked', '--workspace', '--no-run') + @($names.Split(' ') | ForEach-Object { '--test'; $_ })
+          & cargo @a
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "PROBE cold build {0:n1} min" -f ((Get-Date) - $t).TotalMinutes
+      - name: One crate changed, built again (timed)
+        run: |
+          Add-Content -Path crates/engine-fallout-ai/src/lib.rs -Value "`n// probe"
+          $t = Get-Date
+          $names = '${{ fromJSON(needs.plan.outputs.split)['1'] }}'
+          $a = @('test', '--locked', '--workspace', '--no-run') + @($names.Split(' ') | ForEach-Object { '--test'; $_ })
+          & cargo @a
+          "PROBE one-crate rebuild {0:n1} min" -f ((Get-Date) - $t).TotalMinutes
