@@ -2,15 +2,17 @@
 //! light that casts shadows), the radius walk and a plain geometry add; the walks test each object's
 //! bound against the light, recurse into a node's children and add the tri-based geometries they
 //! reach to the light's list (`AddTriGeom`), which also hands the light to the geometry's lighting
-//! property. The exe's calls within this group are plain calls, and so are these. The objects'
+//! property. The exe's calls within this group are plain calls, and so are these; the geometry
+//! test, the property's light add and the list's add and move are typed calls of the `draw_f` and
+//! scene node families. The objects'
 //! `IsNode` and `IsTriBasedGeom` slots and the light's RTTI slot are answered in place when they hold
 //! the exe's constant bodies ([`slot_word`]).
 
 use super::ShadowSceneLight;
-use crate::slot_target;
+use crate::{draw_f, scene_node, slot_target};
 use engine_core::ptr::{Field, Ptr};
 use engine_core::types::NiTListItem;
-use engine_core::{args, Engine};
+use engine_core::{args, typed_call, Engine};
 
 /// `NiAVObject` members (Xbox PDB names, PC offsets): `m_kWorldBound` (+0x20, its radius at +0xc),
 /// `m_uFlags` (+0x30), the world translation (+0x8c); `NiNode::m_kChildren`' buffer (+0xa0) and
@@ -32,20 +34,17 @@ const SCENE_NODE: u32 = 0x011f_91c8;
 const LIGHTING_OFFSET: u32 = 0x1e4;
 const RADIUS_FREE_RTTI: u32 = 0x011f_4a68;
 /// `AddTriGeom`'s callees and data: the function-local static `NiPointer` (`011fffe0`, guard bit 0
-/// of `011fffe4`, destructor `00fdce10` given to `_atexit` `00ec658f`), the geometry test
-/// `00b4f580` (on the geometry's +0xc0, with the record at `0126f554`), the property test
-/// `004a2020` (with 0xc), the property's light add `00b71560` (the light and a bound), the list's
-/// add at the head `00c1b4a0` (an `NiPointer`'s address) and move `00b702e0`.
+/// of `011fffe4`, destructor `00fdce10` given to `_atexit` `00ec658f`), the geometry test (the
+/// `draw_f` family's `NiShader::DynamicCast` `00b4f580`, on the geometry's +0xc0, with the record at
+/// `0126f554`), the property test `004a2020` (with 0xc), and the scene node family's property light
+/// add `00b71560` (the light and a bound), list add at the head `00c1b4a0` (an `NiPointer`'s address)
+/// and move `00b702e0`.
 const ADD_STATIC: u32 = 0x011f_ffe0;
 const ADD_GUARD: u32 = 0x011f_ffe4;
 const ADD_STATIC_DESTRUCT: u32 = 0x00fd_ce10;
 const ATEXIT: u32 = 0x00ec_658f;
-const GEOMETRY_TEST: u32 = 0x00b4_f580;
 const GEOMETRY_TEST_RECORD: u32 = 0x0126_f554;
 const PROPERTY_TEST: u32 = 0x004a_2020;
-const PROPERTY_ADD_LIGHT: u32 = 0x00b7_1560;
-const LIST_ADD: u32 = 0x00c1_b4a0;
-const LIST_MOVE: u32 = 0x00b7_02e0;
 /// The exe's bodies the walk finds in those slots, each `thiscall` with no stack words: the object
 /// itself (`006815c0`, `NiNode`'s `IsNode`; `00e68810`, the tri-based geometries' `IsTriBasedGeom`),
 /// 0 (`00acbb70`, the other classes' answer in both), and the lights' `GetRTTI`, each a constant
@@ -189,9 +188,11 @@ pub fn add_tri_geom(e: &mut Engine, this: Ptr<ShadowSceneLight>, geometry: u32) 
     }
     let object = e.mem.u32(geometry.wrapping_add(0xc0));
     if object == 0
-        || e.call(GEOMETRY_TEST, &args![object, GEOMETRY_TEST_RECORD])
-            .u32()
-            == 0
+        || typed_call!(
+            draw_f::FAMILY,
+            0x00b4_f580,
+            draw_f::helpers::dynamic_cast(e, Ptr::new(object), GEOMETRY_TEST_RECORD)
+        ) == 0
     {
         return;
     }
@@ -222,10 +223,14 @@ pub fn add_tri_geom(e: &mut Engine, this: Ptr<ShadowSceneLight>, geometry: u32) 
     }
     if found != 0 {
         if fence != 0 {
-            e.call(LIST_MOVE, &args![list, found, fence]);
+            typed_call!(
+                scene_node::FAMILY,
+                0x00b7_02e0,
+                scene_node::pointer_list::move_before(e, Ptr::new(list), found, fence)
+            );
         }
         let bound = bound_or_null(e, geometry);
-        e.call(PROPERTY_ADD_LIGHT, &args![property, this, bound]);
+        add_light(e, property, this, bound);
         return;
     }
     if e.call(PROPERTY_TEST, &args![property, 0xcu32]).u8() != 0 && kind != 4 {
@@ -233,9 +238,23 @@ pub fn add_tri_geom(e: &mut Engine, this: Ptr<ShadowSceneLight>, geometry: u32) 
     }
     e.set_global(ADD_STATIC, geometry);
     let bound = bound_or_null(e, geometry);
-    e.call(PROPERTY_ADD_LIGHT, &args![property, this, bound]);
-    e.call(LIST_ADD, &args![list, ADD_STATIC]);
+    add_light(e, property, this, bound);
+    typed_call!(
+        scene_node::FAMILY,
+        0x00c1_b4a0,
+        scene_node::pointer_list::add_head(e, Ptr::new(list), Ptr::new(ADD_STATIC))
+    );
     e.set_global(ADD_STATIC, 0u32);
+}
+
+/// The property's light add (the scene node family's `00b71560`) of the light with a bound.
+#[inline]
+fn add_light(e: &mut Engine, property: u32, this: Ptr<ShadowSceneLight>, bound: u32) {
+    typed_call!(
+        scene_node::FAMILY,
+        0x00b7_1560,
+        scene_node::property::add_light(e, Ptr::new(property), this.addr(), bound)
+    );
 }
 
 /// The children of a node the walks recurse into: not null, a usable bound (or flag 0x800), not

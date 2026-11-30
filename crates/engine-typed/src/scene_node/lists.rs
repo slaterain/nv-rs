@@ -17,10 +17,11 @@
 //! tail (`00a5a310`, the cell references family's), the object update (`00a59c60`, the scene
 //! family's), the cast (`00653290`, the dispatch family's), the shadow drop of the set-up family
 //! (`00b5c3c0`), the light's constructor, `SetLight`, shadow flag and geometry removal (the lights
-//! family's), and these functions' calls of each other. What stays by address: the allocation, the
-//! `NiLight` constructor, the light update (`00b5d300`) and its cull (`00b9ef30`), the renderer's
-//! shadow map release and end, the property's light walk, the arrays' allocator slots, and an array
-//! search's compare function.
+//! family's), and these functions' calls of each other. The light update (`00b5d300`), its cull
+//! (`00b9ef30`), the property's light walk (`00b70490`) and the arrays' word compare (`00b5a980`, when
+//! a search is given it) are the lights family's and the shadow map release the shader family's,
+//! all called typed. What stays by address: the allocation, the `NiLight` constructor, the
+//! renderer's end of the maps' drop, the arrays' allocator slots, and any other compare function.
 //!
 //! Also here: the counted list's `RemoveAll` (`00e74d40`), which the node's lists, the particle
 //! systems' modifier lists and every other `NiPointer` list of the exe share: each item's pointer
@@ -41,7 +42,7 @@ use super::FAMILY;
 use crate::dispatch::layout::LightLock;
 use crate::lights::walk::slot_word;
 use crate::lights::{self, scene_light, ShadowSceneLight};
-use crate::{cell_refs, dispatch, scene, setup};
+use crate::{cell_refs, dispatch, scene, setup, shader};
 use engine_core::ptr::Ptr;
 use engine_core::sync_direct::{interlocked_decrement, interlocked_increment};
 use engine_core::types::NiTPointerList;
@@ -70,6 +71,8 @@ pub(super) const ITEM_ELEMENT: u32 = 8;
 const QUEUE_LOCK: u32 = 0x011f_9ea0;
 /// A shadow scene light's portal graph (+0x240, the first word of the image's last four).
 pub(super) const LIGHT_PORTAL_GRAPH: u32 = 0x240;
+/// The arrays' word compare the exe gives a search (the lights family's `00b5a980`).
+const WORDS_EQUAL: u32 = 0x00b5_a980;
 /// `NiAVObject` members (PC): `m_uFlags` (+0x30, bit 0 culled), the world translation (+0x8c);
 /// `NiNode`'s children (+0xa0, their used size +0xa6) and the node's child index word (+0xb0).
 pub(super) const AV_FLAGS: u32 = 0x30;
@@ -105,16 +108,12 @@ const SHADOW_SCENE_NODE_RTTI: u32 = 0x011f_9e80;
 /// The renderer object (`011f91a8`), its shadow map release (`00b6d4c0`) and its end of the maps'
 /// drop (`00b6d130`).
 pub(super) const RENDERER: u32 = 0x011f_91a8;
-const RENDERER_RELEASE_MAP: u32 = 0x00b6_d4c0;
 const RENDERER_MAPS_DROPPED: u32 = 0x00b6_d130;
 /// By address: the allocation (`cdecl`, a size), `NiLight`'s constructor (`00a7d670`), the light
 /// update (`00b5d300`) and cull (`00b9ef30`), the lighting property's light walk (`00b70490`, its
 /// iterator a word the caller holds).
 pub(super) const NEW_OBJECT: u32 = 0x00aa_13e0;
 const NI_LIGHT_CONSTRUCT: u32 = 0x00a7_d670;
-pub(super) const LIGHT_UPDATE: u32 = 0x00b5_d300;
-pub(super) const LIGHT_CULL: u32 = 0x00b9_ef30;
-const PROPERTY_NEXT_LIGHT: u32 = 0x00b7_0490;
 /// The size of the `NiLight` `00b5cd00` makes (its `PUSH 0xFC`; JIP's H03 answers its own size at
 /// the seam `00b5cd2a` inside that push).
 const NI_LIGHT_SIZE: u32 = 0xfc;
@@ -157,6 +156,26 @@ pub(super) fn release(e: &mut Engine, object: u32) {
     if interlocked_decrement(e, object.wrapping_add(4)) == 0 {
         e.vcall(object, SLOT_DELETE, &args![]);
     }
+}
+
+/// The lights family's full update of a light (`00b5d300`).
+#[inline]
+pub(super) fn update_light(e: &mut Engine, node: u32, light: u32) {
+    typed_call!(
+        lights::FAMILY,
+        0x00b5_d300,
+        lights::update::update_light(e, Ptr::new(node), Ptr::new(light))
+    );
+}
+
+/// The lights family's cull of a light's geometries (`00b9ef30`).
+#[inline]
+pub(super) fn cull_light(e: &mut Engine, light: u32) {
+    typed_call!(
+        lights::FAMILY,
+        0x00b9_ef30,
+        lights::lifetime::cull_lit(e, Ptr::new(light))
+    );
 }
 
 /// The light queues' lock taken (`0040fbf0` with 0).
@@ -976,7 +995,7 @@ pub fn follow_moved_light(e: &mut Engine, this: Ptr, light: u32) {
     }
     let ni_light = ni_light_of(e, light);
     if e.mem.u32(ni_light.wrapping_add(AV_FLAGS)) & 1 != 0 {
-        e.call(LIGHT_CULL, &args![light]);
+        cull_light(e, light);
         return;
     }
     let point = light.wrapping_add(ShadowSceneLight::bPointPosition.off);
@@ -997,7 +1016,7 @@ pub fn follow_moved_light(e: &mut Engine, this: Ptr, light: u32) {
         0x00b5_a9d0,
         set_point_position(e, Ptr::new(light), x, y, z)
     );
-    e.call(LIGHT_UPDATE, &args![this, light]);
+    update_light(e, this.addr(), light);
 }
 
 // Typed from 00b5b1f0
@@ -1015,7 +1034,11 @@ pub fn drop_all_shadow_maps(e: &mut Engine, this: Ptr) {
         }
         let map = e.mem.u32(light.wrapping_add(map_at));
         let renderer = e.mem.u32(RENDERER);
-        e.call(RENDERER_RELEASE_MAP, &args![renderer, map]);
+        typed_call!(
+            shader::FAMILY,
+            0x00b6_d4c0,
+            shader::shadow_maps::give_back_map(e, Ptr::new(renderer), map)
+        );
         let map = e.mem.u32(light.wrapping_add(map_at));
         if map != 0 {
             release(e, map);
@@ -1055,9 +1078,11 @@ pub fn remove_geometry_from_property_lights(e: &mut Engine, geometry: u32) {
     e.with_stack(4, |e, iterator| {
         e.mem.set_u32(iterator.addr(), geometry);
         loop {
-            let light = e
-                .call(PROPERTY_NEXT_LIGHT, &args![property, iterator])
-                .u32();
+            let light = typed_call!(
+                lights::FAMILY,
+                0x00b7_0490,
+                lights::lifetime::first_light(e, Ptr::new(property), iterator)
+            );
             if light == 0 {
                 break;
             }
@@ -1297,9 +1322,7 @@ fn forget_room(e: &mut Engine, room: u32) {
             continue;
         }
         let target = e.mem.u32(portal.wrapping_add(PORTAL_TARGET));
-        let total = e
-            .mem
-            .i32(target.wrapping_add(TARGET_LIGHTS + ARRAY_COUNT));
+        let total = e.mem.i32(target.wrapping_add(TARGET_LIGHTS + ARRAY_COUNT));
         let mut index = 0i32;
         while index < total {
             let target = e.mem.u32(portal.wrapping_add(PORTAL_TARGET));

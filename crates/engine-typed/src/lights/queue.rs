@@ -32,8 +32,8 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
-use super::{walk, ShadowSceneLight};
-use crate::scene_node;
+use super::{update, walk, ShadowSceneLight};
+use crate::{scene_node, shader};
 use engine_core::ptr::Ptr;
 use engine_core::{args, draw_thread, typed_call, Engine};
 
@@ -126,13 +126,12 @@ const LIGHT_LOCK: u32 = 0x011f_9ea0;
 const LIGHT_LOCK_COUNT: u32 = 0x011f_9ea4;
 const OBJECT_LOCK: u32 = 0x011f_9ec0;
 const OBJECT_LOCK_COUNT: u32 = 0x011f_9ec4;
-/// The light half's callees by address (`thiscall`, one stack word): a light's update; the renderer
-/// (`011f91a8`) and its map release; the portal graph's update. A new shadow caster (`00b5cd00`), a
+/// The light half's callees: a light's update (this family's `00b5d300`); the renderer (`011f91a8`)
+/// and its map release (the shader family's `00b6d4c0`); the portal graph's update (by address,
+/// `thiscall`, no stack words). A new shadow caster (`00b5cd00`), a
 /// new light (`00b5eca0`), a dynamic light's update (`00b5d930`), a removal (`00b5ef90`) and the
 /// list's remove-all (`00e74d40`) are the scene node family's, called typed.
-const LIGHT_UPDATE: u32 = 0x00b5_d300;
 const RENDERER: u32 = 0x011f_91a8;
-const RELEASE_MAP: u32 = 0x00b6_d4c0;
 const PORTAL_GRAPH_UPDATE: u32 = 0x00c5_b8d0;
 /// The node's queues: lights to add (+0xe4), to remove (+0xf0), to update (+0xfc), objects
 /// (+0x108) and objects for active lights only (+0x114); the portal graph (+0x1e0), the drained
@@ -674,7 +673,11 @@ pub fn drain(e: &mut Engine, this: Ptr) {
                 scene_node::lists::follow_moved_light(e, Ptr::new(node), light)
             );
         } else {
-            e.call(LIGHT_UPDATE, &args![node, light]);
+            typed_call!(
+                super::FAMILY,
+                0x00b5_d300,
+                update::update_light(e, Ptr::new(node), Ptr::new(light))
+            );
         }
     });
     each_queued(e, node, QUEUE_REMOVE, &mut |e, light| {
@@ -685,7 +688,11 @@ pub fn drain(e: &mut Engine, this: Ptr) {
             if shadowed {
                 let map = e.mem.u32(light.wrapping_add(LIGHT_SHADOW_MAP));
                 let renderer = e.global::<u32>(RENDERER);
-                e.call(RELEASE_MAP, &args![renderer, map]);
+                typed_call!(
+                    shader::FAMILY,
+                    0x00b6_d4c0,
+                    shader::shadow_maps::give_back_map(e, Ptr::new(renderer), map)
+                );
                 let old = e.mem.u32(light.wrapping_add(LIGHT_SHADOW_MAP));
                 if old != 0 {
                     release(e, old);

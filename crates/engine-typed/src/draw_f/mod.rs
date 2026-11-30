@@ -1,6 +1,6 @@
 //! The `draw_f` family (family 25): group F of the world draw's worklist, the small helpers the typed
-//! families call by address most: the float maximum and minimum, the run-time type test with its null
-//! check, and the list node pool's allocation ([`helpers`]). On by default since 2026-11-11, on its
+//! families call by address most: the float maximum and minimum, the run-time type tests (with its null
+//! check, and `NiShader::DynamicCast`), and the list node pool's allocation ([`helpers`]). On by default since 2026-11-11, on its
 //! differential tests and review (no comparison run for native code, AGENT-RULES.md);
 //! `NV_TYPED=draw_f:off` turns it off. The helpers run on every game thread, so [`Threads::Both`]; they compare floats and
 //! move words, nothing that rounds.
@@ -30,5 +30,6 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0040_ebd0, helpers::float_min(f32, f32) -> f32),
         entry!(0x0043_b300, helpers::is_kind_of(u32, Ptr<()>) -> bool),
         entry!(0x0043_a010, helpers::allocate_node(Ptr<()>) -> Ptr<()>),
+        entry!(0x00b4_f580, helpers::dynamic_cast(Ptr<()>, u32) -> u32),
     ]
 }

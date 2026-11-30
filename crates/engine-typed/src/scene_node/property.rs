@@ -250,3 +250,34 @@ pub fn delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     }
     this
 }
+
+/// The clone's allocation (`00aa13e0`, `cdecl(size)`), the shader property's member copy
+/// (`00ba8b10`, `thiscall(this, copy, process)`) and the property's slot +0xc8 (the copy).
+const ALLOCATE: u32 = 0x00aa_13e0;
+const SHADER_PROPERTY_COPY: u32 = 0x00ba_8b10;
+const SLOT_COPY_MEMBERS: u32 = 0xc8;
+
+// Typed from 00b71800
+/// The property's clone (`thiscall(property, process)`): a new 0x7c-byte property (none when the
+/// allocation fails) made as the constructor makes one (inlined, in the exe's order), then the
+/// shader property's member copy into it and the property's slot +0xc8 with it. Answers the copy.
+pub fn clone(e: &mut Engine, this: Ptr, process: u32) -> u32 {
+    let block = e.call(ALLOCATE, &args![0x7cu32]).u32();
+    if block != 0 {
+        e.call(SHADER_PROPERTY_CONSTRUCT, &args![block]);
+        e.mem.set_u32(block, VTABLE);
+        let list = block.wrapping_add(LIGHT_LIST);
+        e.mem.set_u32(list.wrapping_add(LIST_COUNT), 0);
+        e.mem.set_u32(list, 0);
+        e.mem.set_u32(list.wrapping_add(LIST_TAIL), 0);
+        remove_all(e, list);
+        e.mem.set_u32(block.wrapping_add(FORCED_DARKNESS), ONE);
+        e.mem.set_u32(block.wrapping_add(REFERENCE_ID), 0);
+        e.mem.set_u8(block.wrapping_add(LIST_CHANGED), 0);
+        e.mem.set_u32(block.wrapping_add(PROPERTY_TYPE), 1);
+        e.mem.set_u32(block.wrapping_add(FENCE), 0);
+    }
+    e.call(SHADER_PROPERTY_COPY, &args![this, block, process]);
+    e.vcall(this.addr(), SLOT_COPY_MEMBERS, &args![block]);
+    block
+}

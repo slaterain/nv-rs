@@ -1070,7 +1070,9 @@ pub fn ni_d3d_shader_factory_is_default_implementation(
     if shader == 0 {
         return false;
     }
-    let interface = ni_shader_dynamic_cast(e, Ptr::new(shader), SHADER_INTERFACE_RTTI_0126F75C);
+    let interface = e
+        .call(0x00b4_f580, &args![shader, SHADER_INTERFACE_RTTI_0126F75C])
+        .u32();
     if interface == 0 {
         return false;
     }

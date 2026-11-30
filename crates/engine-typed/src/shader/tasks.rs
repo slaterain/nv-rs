@@ -31,8 +31,9 @@ const MEMORY_MANAGER: u32 = 0x011f_6238;
 const MEMORY_ALLOCATE: u32 = 0x00aa_3e40;
 const MEMORY_FREE: u32 = 0x00aa_4060;
 /// Accumulating at once without the threads: the `NiCullingProcess` constructor (`thiscall(process,
-/// word)`), `BSCullingProcess`'s vtable, `BSShaderUtil::AccumulateScene` (which JIP LN hooks) and
-/// `AccumulateSceneList` (`cdecl(camera, scene or list, process)`), the process's destructor.
+/// word)`), `BSCullingProcess`'s vtable, `BSShaderUtil::AccumulateScene` (by address; no extender
+/// hooks it, JIP LN's commands only call it) and `AccumulateSceneList` (`cdecl(camera, scene or
+/// list, process)`), the process's destructor.
 const CULLING_PROCESS_NEW: u32 = 0x00a6_9400;
 const BS_CULLING_PROCESS_VTABLE: u32 = 0x0101_e2ec;
 const ACCUMULATE_SCENE: u32 = 0x00b6_bee0;

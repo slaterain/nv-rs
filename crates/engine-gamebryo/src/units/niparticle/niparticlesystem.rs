@@ -655,7 +655,7 @@ pub fn ni_particle_system_add_modifier(e: &mut Engine, this: Ptr<NiParticleSyste
             if modifier != 0 {
                 e.call(IMPORT_INTERLOCKED_INCREMENT, &args![modifier + 4]);
             }
-            fn_00c1b4a0(e, Ptr::new(list), slot);
+            e.call(0x00c1_b4a0, &args![list, slot]);
             if modifier != 0 {
                 release(e, modifier);
             }

@@ -240,23 +240,14 @@ pub fn update_light(e: &mut Engine, this: Ptr, light: Ptr<ShadowSceneLight>) {
     let l = light.addr();
     let ni_light = e.get(light, ShadowSceneLight::spLight);
     let culled = e.mem.u32(ni_light.wrapping_add(FLAGS)) & 1 != 0;
-    if culled
-        || f64::from(e.mem.f32(ni_light.wrapping_add(DIMMER))) < e.global::<f64>(DIMMER_LIMIT)
+    if culled || f64::from(e.mem.f32(ni_light.wrapping_add(DIMMER))) < e.global::<f64>(DIMMER_LIMIT)
     {
-        typed_call!(
-            FAMILY,
-            0x00b9_ef30,
-            lifetime::cull_lit(e, light)
-        );
+        typed_call!(FAMILY, 0x00b9_ef30, lifetime::cull_lit(e, light));
         return;
     }
     let graph = e.mem.u32(node.wrapping_add(NODE_PORTAL_GRAPH));
     e.mem.set_u32(l.wrapping_add(LIGHT_PORTAL_GRAPH), graph);
-    typed_call!(
-        FAMILY,
-        0x00b9_fba0,
-        lifetime::set_up_fence(e, light)
-    );
+    typed_call!(FAMILY, 0x00b9_fba0, lifetime::set_up_fence(e, light));
     let graph = e.mem.u32(node.wrapping_add(NODE_PORTAL_GRAPH));
     if graph == 0 || e.mem.u32(graph.wrapping_add(GRAPH_ROOMS_USED)) == 0 {
         walk_children(e, node, light);
@@ -266,11 +257,7 @@ pub fn update_light(e: &mut Engine, this: Ptr, light: Ptr<ShadowSceneLight>) {
     } else {
         walk_rooms(e, node, light);
     }
-    typed_call!(
-        FAMILY,
-        0x00ba_02b0,
-        lifetime::remove_behind_fence(e, light)
-    );
+    typed_call!(FAMILY, 0x00ba_02b0, lifetime::remove_behind_fence(e, light));
 }
 
 /// The node's child nodes walked: for the world's node only children 3 and 6, else every child

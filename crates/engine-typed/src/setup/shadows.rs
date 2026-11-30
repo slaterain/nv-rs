@@ -19,7 +19,7 @@
 
 use super::lists;
 use super::FAMILY;
-use crate::scene_node;
+use crate::{lights, scene_node};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::x87_quiet;
@@ -79,24 +79,26 @@ const CAMERA_ROOT: u32 = 0x011d_eb7c;
 const CAMERA_SET_UP: u32 = 0x00a6_94a0;
 const SAVED_OBJECT: u32 = 0x011c_a438;
 const WATER_BYTE: u32 = 0x011a_d7b4;
-/// The light's calls: the fade restart (`00b9bb10`), the position (`00b9d150`), the camera
-/// (`00b9e970`), the slot (`00b9dfc0`), the portal graph (`00b9fba0`), the end of the update
-/// (`00ba02b0`); the update data (`0043d410`); the object lock (`00454b30`); the scene node's light
-/// update (`00b5d300`); the weight cut-off (`01082cb0`).
-const LIGHT_RESTART: u32 = 0x00b9_bb10;
-const LIGHT_POSITION: u32 = 0x00b9_d150;
-const LIGHT_CAMERA: u32 = 0x00b9_e970;
-const LIGHT_SLOT: u32 = 0x00b9_dfc0;
-const LIGHT_GRAPH: u32 = 0x00b9_fba0;
-const LIGHT_DONE: u32 = 0x00ba_02b0;
+/// The light's calls are the lights family's, typed: the fade restart (`00b9bb10`), the position
+/// (`00b9d150`), the camera (`00b9e970`), the slot (`00b9dfc0`), the fence (`00b9fba0`), the scene
+/// node's light update (`00b5d300`) and the end of the update (`00ba02b0`). By address: the update
+/// data (`0043d410`) and the object lock (`00454b30`). The weight cut-off (`01082cb0`).
 const UPDATE_DATA: u32 = 0x0043_d410;
 const OBJECT_LOCK: u32 = 0x0045_4b30;
-const SCENE_LIGHT_UPDATE: u32 = 0x00b5_d300;
 const WEIGHT_CUTOFF: u32 = 0x0108_2cb0;
 /// The light's fade test (`004e6580`): faded when the elapsed time (+0xdc) is at least the fade time
 /// (`011ad834`) and the target (+0xd8) at most 0.1 (`0101ffa0`).
 const FADE_TIME: u32 = 0x011a_d834;
 const FADE_LIMIT: u32 = 0x0101_ffa0;
+
+/// The light's shadow fade restarted with a target of 0 (the lights family's `00b9bb10`).
+fn restart_fade(e: &mut Engine, light: u32, restart: u8) {
+    typed_call!(
+        lights::FAMILY,
+        0x00b9_bb10,
+        lights::lifetime::set_fade_target(e, Ptr::new(light), 0u32, restart)
+    );
+}
 
 /// The value of a byte setting (`00408d60` on a setting that is never null).
 #[inline(always)]
@@ -366,13 +368,13 @@ fn shadow_light(e: &mut Engine, light: u32, target: u32, limit: i32, processed: 
         if flag(e, geometry) {
             let source = e.mem.u32(source_at);
             if flag(e, source) {
-                e.call(LIGHT_RESTART, &args![light, 0.0f32, 1u32]);
+                restart_fade(e, light, 1);
             } else {
                 if *processed < limit {
                     let geometry = e.mem.u32(geometry_at);
                     set_flag(e, geometry, 0);
                 }
-                e.call(LIGHT_RESTART, &args![light, 0.0f32, 0u32]);
+                restart_fade(e, light, 0);
             }
         }
     }
@@ -390,11 +392,17 @@ fn shadow_light(e: &mut Engine, light: u32, target: u32, limit: i32, processed: 
             e.mem.u32(position.wrapping_add(4)),
             e.mem.u32(position.wrapping_add(8)),
         ];
-        e.call(
-            LIGHT_POSITION,
-            &args![light, 0u32, words[0], words[1], words[2]],
+        let shadow_light = Ptr::new(light);
+        typed_call!(
+            lights::FAMILY,
+            0x00b9_d150,
+            lights::weighted::compute_weighted(e, shadow_light, 0u32, words[0], words[1], words[2])
         );
-        e.call(LIGHT_CAMERA, &args![light, target]);
+        typed_call!(
+            lights::FAMILY,
+            0x00b9_e970,
+            lights::scene_frustum::test_frustum_cull(e, shadow_light, target)
+        );
         if e.mem.u16(light.wrapping_add(0x110)) != 0xff {
             let weight = f64::from(e.mem.f32(light.wrapping_add(0xd4)));
             // `FCOMP` then `TEST AH,1`: skipped when below the cut-off or unordered.
@@ -410,12 +418,24 @@ fn shadow_light(e: &mut Engine, light: u32, target: u32, limit: i32, processed: 
                     );
                 });
                 let slot = u32::from_ne_bytes((*processed - 1).to_ne_bytes());
-                e.call(LIGHT_SLOT, &args![light, target, slot]);
-                e.call(LIGHT_GRAPH, &args![light]);
+                typed_call!(
+                    lights::FAMILY,
+                    0x00b9_dfc0,
+                    lights::scene_frustum::setup_frustum_depth_map(e, shadow_light, target, slot)
+                );
+                typed_call!(
+                    lights::FAMILY,
+                    0x00b9_fba0,
+                    lights::lifetime::set_up_fence(e, shadow_light)
+                );
                 let scene = e.global::<u32>(SCENE_NODE_TABLE);
                 e.call(OBJECT_LOCK, &args![scene]);
                 let scene = e.global::<u32>(SCENE_NODE_TABLE);
-                e.call(SCENE_LIGHT_UPDATE, &args![scene, light]);
+                typed_call!(
+                    lights::FAMILY,
+                    0x00b5_d300,
+                    lights::update::update_light(e, Ptr::new(scene), shadow_light)
+                );
                 if setting_byte(e, SETTING_ADD_OBJECTS) != 0 {
                     let source = e.mem.u32(source_at);
                     typed_call!(
@@ -424,7 +444,11 @@ fn shadow_light(e: &mut Engine, light: u32, target: u32, limit: i32, processed: 
                         crate::lights::walk::add_object(e, Ptr::new(light), source)
                     );
                 }
-                e.call(LIGHT_DONE, &args![light]);
+                typed_call!(
+                    lights::FAMILY,
+                    0x00ba_02b0,
+                    lights::lifetime::remove_behind_fence(e, shadow_light)
+                );
                 queued = true;
             }
         }

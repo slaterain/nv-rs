@@ -464,6 +464,21 @@ impl Common for Diff {
             .family(&leaf::LEAVES)
             .ignore_calls(READ_IN_PLACE)
             .goes_by_address(&[0x00ba_0110, 0x00a5_9c60])
+            // The lights family's shadow-light calls (the fade restart, the position, the camera, the
+            // slot, the fence, the light update, the end of the update), the shader family's shadow
+            // maps and the scene node family's list add at the head and move (batch 5).
+            .goes_by_address(&[
+                0x00b9_bb10,
+                0x00b9_d150,
+                0x00b9_e970,
+                0x00b9_dfc0,
+                0x00b9_fba0,
+                0x00b5_d300,
+                0x00ba_02b0,
+                0x00b6_d4c0,
+                0x00c1_b4a0,
+                0x00b7_02e0,
+            ])
             // The other families' members the world pass calls typed: the culling process's frustum,
             // the shared add and the always-rendered objects (culling), the shadow scene node's
             // `PreOnVisible` (scene node), the node's children (multibound, dispatch), the camera's

@@ -25,15 +25,15 @@
 //! NaN chosen comes back quiet, as the exe's `FLD` makes it).
 
 use super::lists::{
-    self, add_tail_held, assign, element_of, head_of, next_of, ni_light_of, release, AV_FLAGS,
-    LIGHT_CULL, LIGHT_LIST, LIGHT_QUEUE_ADD, LIGHT_QUEUE_REMOVE, LIGHT_QUEUE_UPDATE, LIGHT_UPDATE,
+    self, add_tail_held, assign, cull_light, element_of, head_of, next_of, ni_light_of, release,
+    update_light, AV_FLAGS, LIGHT_LIST, LIGHT_QUEUE_ADD, LIGHT_QUEUE_REMOVE, LIGHT_QUEUE_UPDATE,
     NEW_OBJECT, PORTAL_GRAPH, RENDERER, SHADOW_LIGHT_LIST, SHADOW_SCENE_LIGHT_SIZE,
     WORLD_TRANSLATE,
 };
 use super::FAMILY;
 use crate::lights::{self, scene_frustum, scene_light, ShadowSceneLight};
 use crate::native::{float_precision, Real};
-use crate::{culling, render, scene};
+use crate::{culling, render, scene, shader};
 use engine_core::ptr::Ptr;
 use engine_core::types::NiTPointerList;
 use engine_core::x87::x87_quiet_bits;
@@ -248,13 +248,12 @@ pub fn update_occlusion_plane_visibility(e: &mut Engine, this: Ptr, camera: u32)
 // 00b5eca0: a light listed.
 
 /// The renderer's shadow map calls (`thiscall` on the renderer): a new map (`00b6e110`, `ret
-/// 0x14`: the word at `011f9508`, 0x2a, 0, 0, 0) and a map of its own (`00b6d3f0`, no stack
-/// words); its word +0xa8 (what its getter `00b6d120` answers: read in place);
+/// 0x14`: the word at `011f9508`, 0x2a, 0, 0, 0) and a map of its own (the shader family's
+/// `00b6d3f0`); its word +0xa8 (what its getter `00b6d120` answers: read in place);
 /// `BSRenderedTexture::StopOffscreen` (`00b6b260`) and the slot +0xac its answer's vtable holds.
 const RENDERER_NEW_MAP: u32 = 0x00b6_e110;
 const RENDERER_MAP_WORD: u32 = 0x011f_9508;
 const RENDERER_WORD_A8: u32 = 0xa8;
-const RENDERER_SHADOW_MAP: u32 = 0x00b6_d3f0;
 const STOP_OFFSCREEN: u32 = 0x00b6_b260;
 const SLOT_TARGET_SET: u32 = 0xac;
 /// The byte the exe reads at absolute address 0xed (`CMP byte ptr [0xed], 0`).
@@ -279,7 +278,7 @@ pub fn add_listed_light(e: &mut Engine, this: Ptr, light: u32) -> u32 {
         if listed != 0 && ni_light_of(e, listed) == ni_light {
             let dynamic = e.mem.u8(light.wrapping_add(DYNAMIC_LIGHT));
             e.mem.set_u8(listed.wrapping_add(DYNAMIC_LIGHT), dynamic);
-            e.call(LIGHT_UPDATE, &args![node, listed]);
+            update_light(e, node, listed);
             return listed;
         }
     }
@@ -301,7 +300,11 @@ pub fn add_listed_light(e: &mut Engine, this: Ptr, light: u32) -> u32 {
             map
         } else {
             let renderer = e.mem.u32(RENDERER);
-            e.call(RENDERER_SHADOW_MAP, &args![renderer]).u32()
+            typed_call!(
+                shader::FAMILY,
+                0x00b6_d3f0,
+                shader::shadow_maps::take_map(e, Ptr::new(renderer))
+            )
         };
         typed_call!(
             FAMILY,
@@ -309,7 +312,7 @@ pub fn add_listed_light(e: &mut Engine, this: Ptr, light: u32) -> u32 {
             lists::set_shadow_map(e, Ptr::new(light), map)
         );
     }
-    e.call(LIGHT_UPDATE, &args![node, light]);
+    update_light(e, node, light);
     0
 }
 
@@ -317,10 +320,11 @@ pub fn add_listed_light(e: &mut Engine, this: Ptr, light: u32) -> u32 {
 // 00b5d040, 00b5ef90: the queued lights removed.
 
 /// `NiTPointerList`'s `RemovePos` (`00b9efa0`, `ret 8`: the out `NiPointer`, the position) and
-/// `Remove` (`00b9fcc0`, `ret 8`: the out `NiPointer`, the element's pointer) (engine map).
+/// `Remove` (`00b9fcc0`, `ret 8`: the out `NiPointer`, the element's pointer) (engine map), the
+/// lights family's.
 const LIST_REMOVE_POS: u32 = 0x00b9_efa0;
 const LIST_REMOVE: u32 = 0x00b9_fcc0;
-/// The array search's compare (`00b5a980`): a word against the value's.
+/// The array search's compare (`00b5a980`, the lights family's): a word against the value's.
 const ARRAY_COMPARE: u32 = 0x00b5_a980;
 
 /// The list a light is kept in: `lShadowLightList` for a light with `bCastShadow`, else `lLightList`.
@@ -338,7 +342,20 @@ fn list_of(e: &Engine, node: u32, light: u32) -> u32 {
 fn remove_into_word(e: &mut Engine, callee: u32, list: u32, word: u32, argument: u32) {
     e.with_stack(4, |e, slot| {
         e.mem.set_u32(slot.addr(), word);
-        e.call(callee, &args![list, slot.addr(), argument]);
+        let (list, out, argument) = (Ptr::new(list), Ptr::new(slot.addr()), Ptr::new(argument));
+        if callee == LIST_REMOVE_POS {
+            typed_call!(
+                lights::FAMILY,
+                0x00b9_efa0,
+                lights::lifetime::remove_pos(e, list, out, argument)
+            );
+        } else {
+            typed_call!(
+                lights::FAMILY,
+                0x00b9_fcc0,
+                lights::lifetime::remove(e, list, out, argument)
+            );
+        }
         let removed = e.mem.u32(slot.addr());
         if removed != 0 {
             release(e, removed);
@@ -585,7 +602,7 @@ fn update_dynamic_shadows_in(e: &mut Engine, this: Ptr, word: u32) {
                 continue;
             }
             if e.mem.u32(ni_light.wrapping_add(AV_FLAGS)) & 1 != 0 {
-                e.call(LIGHT_CULL, &args![light]);
+                cull_light(e, light);
                 continue;
             }
             e.with_stack(0xc, |e, data| {

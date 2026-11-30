@@ -3617,9 +3617,16 @@ fn camera_fov_inputs() -> Vec<Input> {
     v
 }
 
+/// The sweep's signalling NaN (`F32_VALUES`).
+const SIGNALLING_NAN: u32 = 0x7f80_0001;
+
 /// A field of view as play has one: its magnitude in 4 to 256 degrees (sign and mantissa kept), an
-/// infinity 75 degrees, a NaN quiet.
+/// infinity 75 degrees, a NaN quiet; but the sweep's signalling NaN passes as it is, so the quieting
+/// store of `fCurrentFOV` meets one ([`scene_graph_set_camera_fov`]'s exact case).
 fn degrees(bits: u32) -> u32 {
+    if bits == SIGNALLING_NAN {
+        return bits;
+    }
     if bits & 0x7fff_ffff == 0x7f80_0000 {
         return 0x4296_0000;
     }
@@ -3695,6 +3702,26 @@ fn scene_graph_set_camera_fov() {
     .inputs(&camera_fov_inputs())
     .max_cases(700)
     .setup(camera_fov_world)
+    .run()
+    .assert_same();
+    // A signalling NaN field of view, forced, under the other threads' word with NaN payloads
+    // compared exactly: `fCurrentFOV` (+0xbc) is stored quiet, as the exe's `FLD`/`FSTP` stores it.
+    // The world's other floats are kept finite so no second NaN meets the field of view's.
+    Diff::new(entry!(
+        0x00c5_2020,
+        culling::scene_graph::set_camera_fov(Ptr<_>, f32, bool, Ptr<_>, bool)
+    ))
+    .scene_graph()
+    .control_words(&[OTHER_THREADS])
+    .inputs(&camera_fov_inputs())
+    .max_cases(64)
+    .setup(|e, case| {
+        let finite = folded(case, |b| if (b >> 23) & 0xff == 0xff { ONE } else { b });
+        let mut words = camera_fov_world(e, &finite);
+        words[1] = SIGNALLING_NAN;
+        words[2] = 1;
+        words
+    })
     .run()
     .assert_same();
 }
@@ -3777,7 +3804,6 @@ fn scene_graph_game_far_distance() {
         culling::scene_graph::game_far_distance(Ptr<_>) -> f32
     ))
     .scene_graph()
-    .allow_nan_payloads()
     .ignore_calls(&[
         0x004f_d3e0,
         0x0045_4b70,
@@ -4405,4 +4431,54 @@ fn array_memory_slots() {
     })
     .run()
     .assert_same();
+}
+
+// ---- What is answered in place ----
+
+/// The scene lane's bodies the culling and shader families answer in place or call directly
+/// because a slot or a table word holds them, each with its last byte in the exe: the scene
+/// graphs' `GetFarDistance` (`BSSceneGraph`'s and `SceneGraph`'s, slot 0x100), the compound
+/// frustum's arrays' allocate, free and reallocate slots, and the render mode's register function
+/// in the table at `011f9f80` (Ghidra made no function there; the next starts at `00b65ae0`).
+const ANSWERED_IN_PLACE: [(u32, u32); 8] = [
+    (0x00c5_2450, 0x00c5_251f),
+    (0x0087_86b0, 0x0087_885c),
+    (0x00c4_a860, 0x00c4_a885),
+    (0x00c4_a900, 0x00c4_a925),
+    (0x00c4_a890, 0x00c4_a8aa),
+    (0x00c4_a8b0, 0x00c4_a8d1),
+    (0x00c4_a930, 0x00c4_a951),
+    (0x00b6_5a90, 0x00b6_5adf),
+];
+
+/// None of those bodies is one an extender wraps (`WRAPS`, the game patches' `PATCH_WRAPS`: JIP LN
+/// models its vtable hooks as wraps, so the slot still holds the plain body), holds an extender's
+/// patch site, or is one a fix or plugin registers over (`overridable.tsv`): an answer in place
+/// would skip what the game expects to run.
+#[test]
+fn scene_slot_answers_are_not_wrapped() {
+    use engine_core::extend::{PATCH_WRAPS, SITES, WRAPS};
+    let wrapped: Vec<u32> = WRAPS
+        .iter()
+        .chain(PATCH_WRAPS.iter().copied().flatten())
+        .map(|w| w.addr)
+        .collect();
+    let overridable: Vec<u32> = include_str!("../../engine-core/data/overridable.tsv")
+        .lines()
+        .filter(|l| !l.starts_with('#') && !l.is_empty())
+        .filter_map(|l| u32::from_str_radix(l.split('\t').next().unwrap_or_default(), 16).ok())
+        .collect();
+    for (start, last) in ANSWERED_IN_PLACE {
+        let inside = |a: u32| (start..=last).contains(&a);
+        assert!(
+            !wrapped.iter().any(|&a| inside(a)),
+            "{start:08x} is wrapped"
+        );
+        assert!(
+            !overridable.iter().any(|&a| inside(a)),
+            "{start:08x} is overridable"
+        );
+        let site = SITES.iter().find(|s| inside(s.addr));
+        assert!(site.is_none(), "{start:08x} holds a site: {site:x?}");
+    }
 }

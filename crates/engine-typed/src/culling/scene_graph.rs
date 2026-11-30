@@ -91,18 +91,19 @@ const SLOT_BUFFER: u32 = 0xb0;
 const TANGENT: u32 = 0x00ec_a590;
 
 /// `SceneGraph::GetFarDistance`'s constants: the default far distance (`float`), the `TES` singleton
-/// (its world space +0x88, interior cell +0x34, the word +0x68 the patch site tests), the terrain
-/// manager of a world space (`00586170`), the test of what +0x68 holds (`00476c90`, which JIP LN
-/// patches: by address), a cell's distance (`00544bd0`, a float in `ST0`), and the far distance's
-/// mix of three settings (`004b3ab0`, five floats, a float in `ST0`). The settings are those of
-/// [`FAR_MAX`], [`FAR_PCT`] and [`FAR_MIN`].
+/// (its world space +0x88, interior cell +0x34, the object at +0x68), the terrain manager of a world
+/// space (`00586170`), the test of what +0x68 holds (`00476c90`, a plain getter of its +0xf8 word,
+/// by address; no extender patches it: JIP LN's G118 patches `8c227f` and only names it), a cell's
+/// distance (`00544bd0`, a float in `ST0`), and the far distance's mix of three settings
+/// (`004b3ab0`, five floats, a float in `ST0`). The settings are those of [`FAR_MAX`],
+/// [`FAR_PCT`] and [`FAR_MIN`].
 const GAME_DEFAULT_FAR: u32 = 0x010c_26d8;
 const TES: u32 = 0x011d_ea10;
 const TES_WORLD_SPACE: u32 = 0x88;
 const TES_INTERIOR: u32 = 0x34;
 const TES_68: u32 = 0x68;
 const TERRAIN_MANAGER: u32 = 0x0058_6170;
-const PATCHED_TEST: u32 = 0x0047_6c90;
+const CELL_TEST: u32 = 0x0047_6c90;
 const CELL_DISTANCE: u32 = 0x0054_4bd0;
 const MIX: u32 = 0x004b_3ab0;
 
@@ -129,7 +130,9 @@ fn div_d<R: Real>(d: f64, a: R) -> R {
     R::narrow(d / a.wide())
 }
 
-/// `FILD` of an integer setting at the running precision.
+/// `FILD` of an integer setting at the running precision. On main (`f32`) this rounds the integer to a
+/// float first, where the exe's `FILD`, `FISUB` and `FIDIV` use it exactly: the two differ only for a
+/// setting above 2^24 in magnitude, which no INI value reaches (on the other threads `f64` is exact).
 #[inline(always)]
 fn fild<R: Real>(value: i32) -> R {
     R::narrow(f64::from(value))
@@ -457,14 +460,14 @@ fn above_or_unordered(value: f32, threshold: f64) -> bool {
     !(f64::from(value) <= threshold)
 }
 
-/// The interior cell's distance, when there is a cell and the patched test of the `TES`'s +0x68
-/// answers 1.
+/// The interior cell's distance, when there is a cell and the test of the `TES`'s +0x68 object
+/// (`00476c90`) answers 1.
 fn interior_distance(e: &mut Engine, tes: u32) -> Option<f32> {
     if tes == 0 || word(e, tes + TES_INTERIOR) == 0 {
         return None;
     }
     let object = word(e, tes + TES_68);
-    if e.call(PATCHED_TEST, &args![object]).u32() != 1 {
+    if e.call(CELL_TEST, &args![object]).u32() != 1 {
         return None;
     }
     let cell = word(e, tes + TES_INTERIOR);

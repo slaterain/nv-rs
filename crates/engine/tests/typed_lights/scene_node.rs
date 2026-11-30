@@ -18,7 +18,7 @@
 //! compound frustum's and `NiNode`'s destructors, the free and the deleting destructor slot.
 
 use super::{
-    block, log, logged, object, ret, ret_f, set_logged_answer, stand_ins, words, EXE_BODIES, HALF,
+    block, data_and_slots, log, logged, object, ret, ret_f, set_logged_answer, words, EXE_BODIES, HALF,
     LOG, MINUS_ONE, ONE, OTHER_RTTI, THIRD, TWO, VT_FN, VT_SLOTS,
 };
 use engine_core::prelude::*;
@@ -43,7 +43,17 @@ const COMPARE: u32 = 0x00ff_3000;
 /// them): the queues' lock, the counted list's add, the shadow drop, the light's constructor,
 /// `SetLight`, shadow flag and `RemoveTriGeom`, the object update, the cast, the culling process's
 /// frustum, the light's luminance at a point and depth map draw, and the shader accumulator.
-const CROSS: [u32; 13] = [
+const CROSS: [u32; 21] = [
+    // The lights family's light update, cull, property walk, word compare and list removals, and the
+    // shader family's shadow maps (batch 5).
+    0x00b5_d300,
+    0x00b9_ef30,
+    0x00b7_0490,
+    0x00b5_a980,
+    0x00b9_efa0,
+    0x00b9_fcc0,
+    0x00b6_d4c0,
+    0x00b6_d3f0,
     0x0040_fbf0,
     0x00a5_a310,
     0x00b5_c3c0,
@@ -157,7 +167,7 @@ fn compare(e: &mut Engine, a: &[u32]) -> Ret {
 
 /// The data and stand-ins every test here uses.
 fn world(e: &mut Engine) {
-    stand_ins(e);
+    data_and_slots(e);
     e.mem.set_u32(RENDERER, 0x0abc_0000);
     words(e, POINT_RTTI, &[0, LIGHT_RTTI]);
     words(e, RADIUS_FREE_RTTI, &[0, LIGHT_RTTI]);
@@ -2062,7 +2072,9 @@ fn pointer_list_remove_fenced_lights() {
 /// their translations; their own tests run the typed ones): the accumulator's set-up slot, the
 /// light's frustum test, `NiNode::OnVisible`, `NiAVObject::Cull`, the shared add, the portal graph's
 /// always-rendered objects, the shader accumulator and `memset`.
-const VISIBLE_CROSS: [u32; 9] = [
+const VISIBLE_CROSS: [u32; 11] = [
+    0x00b9_efa0,
+    0x00b9_fcc0,
     0x00c4_f360,
     0x00b9_e970,
     0x00a5_dbe0,
@@ -2306,3 +2318,6 @@ fn scene_node_on_visible() {
         .run()
         .assert_same();
 }
+
+#[path = "light_list.rs"]
+mod light_list;

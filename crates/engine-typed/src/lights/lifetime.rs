@@ -10,10 +10,10 @@
 //! Done in place: the `NiPointer` counts (`InterlockedIncrement` / `InterlockedDecrement` as direct
 //! import calls). Typed calls: the head and tail removals and `RemoveTriGeom` (this family's), the
 //! property's light removal, the list's add at the head, the item free and the lists' `RemoveAll`
-//! (the scene node family's). What stays by address: the allocation, `NiTriShape`'s constructor,
-//! the pooled string and the name setter (`00a5b690` is overridable), the renderer's shadow map
-//! release, the sized free and the memory manager's `Deallocate` (overridable), and the arrays'
-//! frees through their vtables.
+//! (the scene node family's), the shadow map's return (the shader family's). What stays by
+//! address: the allocation, `NiTriShape`'s constructor, the pooled string and the name setter
+//! (`00a5b690` is overridable), the sized free, the memory manager's `Deallocate` (overridable),
+//! and the arrays' frees through their vtables.
 //!
 //! **Floats.** Only the shadow fade's target (`00b9bb10`, from the shadow preparation on the main
 //! thread): plain `f32`, each step and store the exe's in its order (the main thread's 24-bit
@@ -21,7 +21,7 @@
 
 use super::scene_light::{pop_head, pop_tail, release, remove_tri_geom};
 use super::{ShadowSceneLight, FAMILY};
-use crate::scene_node;
+use crate::{scene_node, shader};
 use engine_core::ptr::Ptr;
 use engine_core::sync_direct::{interlocked_decrement, interlocked_increment};
 use engine_core::types::{NiTListItem, NiTPointerList};
@@ -59,15 +59,14 @@ const NODES_ARRAY_FREE_SLOT: u32 = 0x0101_a8f0;
 const REF_OBJECT_COUNT: u32 = 0x011f_4400;
 /// By address: the allocation (`00aa13e0`, `cdecl(size)`), `NiTriShape`'s constructor (`00a74480`,
 /// `thiscall(this, data)`), the pooled string (`00a5b690`, `cdecl(text)`, overridable), the name
-/// setter (`00a5b950`, `thiscall(object, &name)`), the renderer (`011f91a8`) and its shadow map
-/// release (`00b6d4c0`), the sized free (`00aa1460`, `cdecl(block, size)`) and the memory manager
-/// (`011f6238`) with its `Deallocate` (`00aa4060`, overridable).
+/// setter (`00a5b950`, `thiscall(object, &name)`), the sized free (`00aa1460`, `cdecl(block,
+/// size)`) and the memory manager (`011f6238`) with its `Deallocate` (`00aa4060`, overridable).
+/// The renderer (`011f91a8`), whose shadow map release is the shader family's (`00b6d4c0`).
 const ALLOCATE: u32 = 0x00aa_13e0;
 const TRI_SHAPE_CONSTRUCT: u32 = 0x00a7_4480;
 const FIXED_STRING: u32 = 0x00a5_b690;
 const SET_NAME: u32 = 0x00a5_b950;
 const RENDERER: u32 = 0x011f_91a8;
-const RENDERER_RELEASE_MAP: u32 = 0x00b6_d4c0;
 const SIZED_FREE: u32 = 0x00aa_1460;
 const MEMORY_MANAGER: u32 = 0x011f_6238;
 const DEALLOCATE: u32 = 0x00aa_4060;
@@ -237,10 +236,18 @@ pub fn remove_pos(e: &mut Engine, this: Ptr<NiTPointerList>, out: Ptr, position:
     let next = e.get(at, NiTListItem::m_pkNext);
     e.mem.set_u32(position.addr(), next);
     if previous != 0 {
-        e.set(Ptr::<NiTListItem>::new(previous), NiTListItem::m_pkNext, next);
+        e.set(
+            Ptr::<NiTListItem>::new(previous),
+            NiTListItem::m_pkNext,
+            next,
+        );
     }
     if next != 0 {
-        e.set(Ptr::<NiTListItem>::new(next), NiTListItem::m_pkPrev, previous);
+        e.set(
+            Ptr::<NiTListItem>::new(next),
+            NiTListItem::m_pkPrev,
+            previous,
+        );
     }
     let element = e.get(at, NiTListItem::m_element);
     if element != 0 {
@@ -394,7 +401,11 @@ pub fn destruct(e: &mut Engine, this: Ptr<ShadowSceneLight>) {
     let map = e.mem.u32(at(SHADOW_MAP));
     if map != 0 {
         let renderer = e.global::<u32>(RENDERER);
-        e.call(RENDERER_RELEASE_MAP, &args![renderer, map]);
+        typed_call!(
+            shader::FAMILY,
+            0x00b6_d4c0,
+            shader::shadow_maps::give_back_map(e, Ptr::new(renderer), map)
+        );
     }
     release_and_clear(e, at(SHADOW_MAP));
     e.mem.set_u16(at(FRUSTUM_CULL), 0);
