@@ -134,77 +134,71 @@ fn property_insert_before() {
 fn property_add_light() {
     // Lights before the fence, a fence or none, lights after it; the light added (listed before
     // the fence, after it, not listed); it casts shadows or not; the word starting the out slot.
-    Diff::new(entry!(
-        0x00b7_1560,
-        property::add_light(Ptr<_>, u32, u32)
-    ))
-    .light_list()
-    .inputs(&[
-        Input::Of(&[0, 1, 2]),
-        Input::Flag,
-        Input::Of(&[0, 2]),
-        Input::Of(&[0, 1, 2]),
-        Input::Flag,
-        Input::Of(&[0, 0x0bad_0009]),
-    ])
-    .setup(|e, case| {
-        light_list_world(e);
-        let before: Vec<u32> = (0..case.word(0)).map(|i| plain_light(e, i == 0)).collect();
-        let after: Vec<u32> = (0..case.word(2)).map(|i| plain_light(e, i == 1)).collect();
-        let mut lights = before.clone();
-        let fenced = case.word(1) != 0;
-        if fenced {
-            lights.push(FENCE_MARKER);
-        }
-        lights.extend(&after);
-        let (p, items) = lit_property(e, &lights);
-        if fenced {
-            e.mem.set_u32(p + 0x78, items[before.len()]);
-        }
-        let light = match case.word(3) {
-            0 if !before.is_empty() => before[0],
-            1 if !after.is_empty() => after[after.len() - 1],
-            _ => plain_light(e, false),
-        };
-        e.mem.set_u8(light + 0xec, case.word(4) as u8);
-        vec![p, light, case.word(5)]
-    })
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x00b7_1560, property::add_light(Ptr<_>, u32, u32)))
+        .light_list()
+        .inputs(&[
+            Input::Of(&[0, 1, 2]),
+            Input::Flag,
+            Input::Of(&[0, 2]),
+            Input::Of(&[0, 1, 2]),
+            Input::Flag,
+            Input::Of(&[0, 0x0bad_0009]),
+        ])
+        .setup(|e, case| {
+            light_list_world(e);
+            let before: Vec<u32> = (0..case.word(0)).map(|i| plain_light(e, i == 0)).collect();
+            let after: Vec<u32> = (0..case.word(2)).map(|i| plain_light(e, i == 1)).collect();
+            let mut lights = before.clone();
+            let fenced = case.word(1) != 0;
+            if fenced {
+                lights.push(FENCE_MARKER);
+            }
+            lights.extend(&after);
+            let (p, items) = lit_property(e, &lights);
+            if fenced {
+                e.mem.set_u32(p + 0x78, items[before.len()]);
+            }
+            let light = match case.word(3) {
+                0 if !before.is_empty() => before[0],
+                1 if !after.is_empty() => after[after.len() - 1],
+                _ => plain_light(e, false),
+            };
+            e.mem.set_u8(light + 0xec, case.word(4) as u8);
+            vec![p, light, case.word(5)]
+        })
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn property_remove_light() {
     // A fence or none; the light (listed once, twice, not); it casts shadows or not; the list's
     // other lights.
-    Diff::new(entry!(
-        0x00b7_17a0,
-        property::remove_light(Ptr<_>, u32)
-    ))
-    .light_list()
-    .inputs(&[
-        Input::Flag,
-        Input::Of(&[0, 1, 2]),
-        Input::Flag,
-        Input::Of(&[0, 2]),
-    ])
-    .setup(|e, case| {
-        light_list_world(e);
-        let light = plain_light(e, case.word(2) != 0);
-        let mut lights: Vec<u32> = (0..case.word(3)).map(|_| plain_light(e, false)).collect();
-        for k in 0..case.word(1) as usize {
-            let at = (2 * k).min(lights.len());
-            lights.insert(at, light);
-        }
-        let (p, items) = lit_property(e, &lights);
-        if case.word(0) != 0 {
-            let fence = items.first().copied().unwrap_or(0x0bad_0010);
-            e.mem.set_u32(p + 0x78, fence);
-        }
-        vec![p, light]
-    })
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x00b7_17a0, property::remove_light(Ptr<_>, u32)))
+        .light_list()
+        .inputs(&[
+            Input::Flag,
+            Input::Of(&[0, 1, 2]),
+            Input::Flag,
+            Input::Of(&[0, 2]),
+        ])
+        .setup(|e, case| {
+            light_list_world(e);
+            let light = plain_light(e, case.word(2) != 0);
+            let mut lights: Vec<u32> = (0..case.word(3)).map(|_| plain_light(e, false)).collect();
+            for k in 0..case.word(1) as usize {
+                let at = (2 * k).min(lights.len());
+                lights.insert(at, light);
+            }
+            let (p, items) = lit_property(e, &lights);
+            if case.word(0) != 0 {
+                let fence = items.first().copied().unwrap_or(0x0bad_0010);
+                e.mem.set_u32(p + 0x78, fence);
+            }
+            vec![p, light]
+        })
+        .run()
+        .assert_same();
 }
 
 #[test]
@@ -236,7 +230,11 @@ fn pointer_list_move_before() {
         let lights: Vec<u32> = (0..4).map(|_| plain_light(e, false)).collect();
         let at = block(e, 0xc, &[]);
         let items = list(e, at, &lights);
-        vec![at, items[case.word(0) as usize], items[case.word(1) as usize]]
+        vec![
+            at,
+            items[case.word(0) as usize],
+            items[case.word(1) as usize],
+        ]
     })
     .run()
     .assert_same();
@@ -245,22 +243,19 @@ fn pointer_list_move_before() {
 #[test]
 fn pointer_list_add_tail() {
     // The list's length (0 to 2); the word added.
-    Diff::new(entry!(
-        0x00b5_8570,
-        pointer_list::add_tail(Ptr<_>, Ptr<_>)
-    ))
-    .light_list()
-    .inputs(&[Input::Of(&[0, 1, 2]), Input::Word])
-    .setup(|e, case| {
-        light_list_world(e);
-        let lights: Vec<u32> = (0..case.word(0)).map(|_| plain_light(e, false)).collect();
-        let at = block(e, 0xc, &[]);
-        list(e, at, &lights);
-        let element = block(e, 4, &[case.word(1)]);
-        vec![at, element]
-    })
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x00b5_8570, pointer_list::add_tail(Ptr<_>, Ptr<_>)))
+        .light_list()
+        .inputs(&[Input::Of(&[0, 1, 2]), Input::Word])
+        .setup(|e, case| {
+            light_list_world(e);
+            let lights: Vec<u32> = (0..case.word(0)).map(|_| plain_light(e, false)).collect();
+            let at = block(e, 0xc, &[]);
+            list(e, at, &lights);
+            let element = block(e, 4, &[case.word(1)]);
+            vec![at, element]
+        })
+        .run()
+        .assert_same();
 }
 
 /// The item pool's allocation handing out an item that still holds the object at `LOG + 0x3c00`.
@@ -274,32 +269,29 @@ fn holding_item(e: &mut Engine, a: &[u32]) -> Ret {
 fn pointer_list_add_head() {
     // The list's length (0 to 2); the pointer's object (none, a counted one); the item the pool
     // hands out (cleared, or still holding an object it lets go: count 1 deletes it, 3 keeps it).
-    Diff::new(entry!(
-        0x00c1_b4a0,
-        pointer_list::add_head(Ptr<_>, Ptr<_>)
-    ))
-    .light_list()
-    .inputs(&[Input::Of(&[0, 1, 2]), Input::Flag, Input::Of(&[0, 1, 3])])
-    .setup(|e, case| {
-        light_list_world(e);
-        let lights: Vec<u32> = (0..case.word(0)).map(|_| plain_light(e, false)).collect();
-        let at = block(e, 0xc, &[]);
-        list(e, at, &lights);
-        let object = if case.word(1) != 0 {
-            counted(e, 0x40, 2)
-        } else {
-            0
-        };
-        if case.word(2) != 0 {
-            let held = counted(e, 0x40, case.word(2));
-            e.mem.set_u32(LOG + 0x3c00, held);
-            e.register(0x0043_a010, holding_item);
-        }
-        let pointer = block(e, 4, &[object]);
-        vec![at, pointer]
-    })
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x00c1_b4a0, pointer_list::add_head(Ptr<_>, Ptr<_>)))
+        .light_list()
+        .inputs(&[Input::Of(&[0, 1, 2]), Input::Flag, Input::Of(&[0, 1, 3])])
+        .setup(|e, case| {
+            light_list_world(e);
+            let lights: Vec<u32> = (0..case.word(0)).map(|_| plain_light(e, false)).collect();
+            let at = block(e, 0xc, &[]);
+            list(e, at, &lights);
+            let object = if case.word(1) != 0 {
+                counted(e, 0x40, 2)
+            } else {
+                0
+            };
+            if case.word(2) != 0 {
+                let held = counted(e, 0x40, case.word(2));
+                e.mem.set_u32(LOG + 0x3c00, held);
+                e.register(0x0043_a010, holding_item);
+            }
+            let pointer = block(e, 4, &[object]);
+            vec![at, pointer]
+        })
+        .run()
+        .assert_same();
 }
 
 #[test]
@@ -462,75 +454,72 @@ fn scene_node_set_portal_graph() {
     // The graph given (the current one, another); the old graph (none, two rooms and a null);
     // which of each room's two lights hold the room; which hold the portal; the arrays'
     // capacities (so the removal shrinks or moves); the queues' lengths.
-    Diff::new(entry!(
-        0x00b5_ddf0,
-        lists::set_portal_graph(Ptr<_>, u32)
-    ))
-    .light_list()
-    .inputs(&[
-        Input::Flag,
-        Input::Flag,
-        Input::Of(&[0, 1, 3]),
-        Input::Of(&[0, 1, 3]),
-        Input::Of(&[2, 8, 0x40]),
-        Input::Of(&[0, 1, 2]),
-    ])
-    .setup(|e, case| {
-        light_list_world(e);
-        e.register(VT_FN + 0x104, array_allocate);
-        e.register(VT_FN + 0x108, logged::<0x79>);
-        e.register(VT_FN + 0x10c, logged::<0x7a>);
-        let node = block(e, 0x200, &[]);
-        e.mem.set_u8(node + 0x1fc, 1);
-        for (k, queue) in [0xe4u32, 0xf0, 0xfc, 0x108, 0x114].into_iter().enumerate() {
-            let n = (case.word(5) as usize + k) % 3;
-            let elements: Vec<u32> = (0..n).map(|_| plain_light(e, false)).collect();
-            list(e, node + queue, &elements);
-        }
-        let capacity = case.word(4);
-        let old = if case.word(1) != 0 {
-            let graph = block(e, 0x80, &[]);
-            let other = block(e, 0x100, &[]);
-            let mut rooms = Vec::new();
-            for r in 0..2u32 {
-                let room = block(e, 0x100, &[]);
-                let far = block(e, 0x100, &[]);
-                let portal = block(e, 0x110, &[]);
-                e.mem.set_u32(portal + 0x104, far);
-                let lights: Vec<u32> = (0..2u32)
-                    .map(|i| {
-                        let holds = (
-                            (case.word(2) >> i) & 1 != 0,
-                            (case.word(3) >> ((i + r) % 2)) & 1 != 0,
-                        );
-                        graph_light(e, other, room, portal, holds, capacity)
-                    })
-                    .collect();
-                simple_array(e, room + 0xdc, &lights, 0);
-                simple_array(e, far + 0xb0, &lights, 0);
-                let portals = block(e, 0xc, &[]);
-                list(e, portals, &[portal, 0]);
-                let head = e.mem.u32(portals);
-                e.mem.set_u32(room + 0xb4, head);
-                rooms.push(room);
+    Diff::new(entry!(0x00b5_ddf0, lists::set_portal_graph(Ptr<_>, u32)))
+        .light_list()
+        .inputs(&[
+            Input::Flag,
+            Input::Flag,
+            Input::Of(&[0, 1, 3]),
+            Input::Of(&[0, 1, 3]),
+            Input::Of(&[2, 8, 0x40]),
+            Input::Of(&[0, 1, 2]),
+        ])
+        .setup(|e, case| {
+            light_list_world(e);
+            e.register(VT_FN + 0x104, array_allocate);
+            e.register(VT_FN + 0x108, logged::<0x79>);
+            e.register(VT_FN + 0x10c, logged::<0x7a>);
+            let node = block(e, 0x200, &[]);
+            e.mem.set_u8(node + 0x1fc, 1);
+            for (k, queue) in [0xe4u32, 0xf0, 0xfc, 0x108, 0x114].into_iter().enumerate() {
+                let n = (case.word(5) as usize + k) % 3;
+                let elements: Vec<u32> = (0..n).map(|_| plain_light(e, false)).collect();
+                list(e, node + queue, &elements);
             }
-            rooms.insert(1, 0);
-            let room_list = block(e, 0xc, &[]);
-            list(e, room_list, &rooms);
-            let head = e.mem.u32(room_list);
-            e.mem.set_u32(graph + 0x20, head);
-            graph
-        } else {
-            0
-        };
-        e.mem.set_u32(node + 0x1e0, old);
-        let graph = if case.word(0) != 0 {
-            old
-        } else {
-            block(e, 0x80, &[])
-        };
-        vec![node, graph]
-    })
-    .run()
-    .assert_same();
+            let capacity = case.word(4);
+            let old = if case.word(1) != 0 {
+                let graph = block(e, 0x80, &[]);
+                let other = block(e, 0x100, &[]);
+                let mut rooms = Vec::new();
+                for r in 0..2u32 {
+                    let room = block(e, 0x100, &[]);
+                    let far = block(e, 0x100, &[]);
+                    let portal = block(e, 0x110, &[]);
+                    e.mem.set_u32(portal + 0x104, far);
+                    let lights: Vec<u32> = (0..2u32)
+                        .map(|i| {
+                            let holds = (
+                                (case.word(2) >> i) & 1 != 0,
+                                (case.word(3) >> ((i + r) % 2)) & 1 != 0,
+                            );
+                            graph_light(e, other, room, portal, holds, capacity)
+                        })
+                        .collect();
+                    simple_array(e, room + 0xdc, &lights, 0);
+                    simple_array(e, far + 0xb0, &lights, 0);
+                    let portals = block(e, 0xc, &[]);
+                    list(e, portals, &[portal, 0]);
+                    let head = e.mem.u32(portals);
+                    e.mem.set_u32(room + 0xb4, head);
+                    rooms.push(room);
+                }
+                rooms.insert(1, 0);
+                let room_list = block(e, 0xc, &[]);
+                list(e, room_list, &rooms);
+                let head = e.mem.u32(room_list);
+                e.mem.set_u32(graph + 0x20, head);
+                graph
+            } else {
+                0
+            };
+            e.mem.set_u32(node + 0x1e0, old);
+            let graph = if case.word(0) != 0 {
+                old
+            } else {
+                block(e, 0x80, &[])
+            };
+            vec![node, graph]
+        })
+        .run()
+        .assert_same();
 }

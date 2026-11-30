@@ -1009,7 +1009,7 @@ mod lists {
             weighted::compute_weighted(Ptr<_>, u32, u32, u32, u32)
         ))
         .family(&lights::LIGHTS)
-            .goes_by_address(&crate::LIGHTS_CROSS)
+        .goes_by_address(&crate::LIGHTS_CROSS)
         .family(&leaf::LEAVES)
         .ignore_calls(&[0x00b5_ac20, 0x00ec_6040])
         .goes_by_address(&[0x00b7_0600, 0x00b7_0700, 0x004a_0c10, 0x00a5_9c60])
@@ -1078,7 +1078,7 @@ mod lists {
             dominant::dominant_light_direction(Ptr<_>, Ptr<_>, Ptr<_>, Ptr<_>) -> u32
         ))
         .family(&lights::LIGHTS)
-            .goes_by_address(&crate::LIGHTS_CROSS)
+        .goes_by_address(&crate::LIGHTS_CROSS)
         .family(&leaf::LEAVES)
         .ignore_calls(&[0x00b5_ac20, 0x00ec_6040])
         .goes_by_address(&[0x004a_0c10])
@@ -1300,7 +1300,7 @@ mod queue {
     impl QueueCommon for Diff {
         fn queue_common(self) -> Diff {
             self.family(&lights::LIGHTS)
-            .goes_by_address(&crate::LIGHTS_CROSS)
+                .goes_by_address(&crate::LIGHTS_CROSS)
                 .family(&leaf::LEAVES)
                 .ignore_calls(&[0x00ec_6040])
                 // The scene node family's members the drain and the object walk call typed.
@@ -2132,7 +2132,7 @@ mod scene_light {
     impl Own for Diff {
         fn own(self) -> Diff {
             self.family(&lights::LIGHTS)
-            .goes_by_address(&crate::LIGHTS_CROSS)
+                .goes_by_address(&crate::LIGHTS_CROSS)
                 .family(&leaf::LEAVES)
                 .ignore_calls(&EXE_BODIES)
                 .max_calls(20_000)

@@ -121,11 +121,7 @@ fn world(e: &mut Engine, with_walk: bool) {
     e.set_global(EMPTY_STRING, 0x0e5e_0008u32);
     e.set_global(ARRAY_FREE_SLOT, ARRAY_FREE_FN);
     e.set_global(NODES_ARRAY_FREE_SLOT, ARRAY_FREE_FN);
-    words(
-        e,
-        ARRAY_VTABLE,
-        &[0, ARRAY_ALLOCATE_FN, ARRAY_SLOT_FREE_FN],
-    );
+    words(e, ARRAY_VTABLE, &[0, ARRAY_ALLOCATE_FN, ARRAY_SLOT_FREE_FN]);
     e.register(0x00fd_f1c0, count_up);
     e.register(0x00fd_f1c4, count_down);
     e.register(VT_FN + 4, logged::<0x17>);
@@ -222,16 +218,19 @@ impl Own for Diff {
 
 #[test]
 fn lights_words_equal() {
-    Diff::new(entry!(0x00b5_a980, update::words_equal(Ptr<_>, Ptr<_>) -> bool))
-        .own()
-        .inputs(&[Input::Word, Input::Of(&[0, 1])])
-        .setup(|e, case| {
-            let a = block(e, 4, &[case.word(0)]);
-            let b = block(e, 4, &[case.word(0) ^ case.word(1)]);
-            vec![a, b]
-        })
-        .run()
-        .assert_same();
+    Diff::new(entry!(
+        0x00b5_a980,
+        update::words_equal(Ptr<_>, Ptr<_>) -> bool
+    ))
+    .own()
+    .inputs(&[Input::Word, Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        let a = block(e, 4, &[case.word(0)]);
+        let b = block(e, 4, &[case.word(0) ^ case.word(1)]);
+        vec![a, b]
+    })
+    .run()
+    .assert_same();
 }
 
 #[test]
@@ -239,7 +238,11 @@ fn lights_cull_lit() {
     // The geometries' property kinds (a pattern), a null element among them or not.
     Diff::new(entry!(0x00b9_ef30, lifetime::cull_lit(Ptr<_>)))
         .own()
-        .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5]), Input::Flag, Input::Of(&[0, 1, 3])])
+        .inputs(&[
+            Input::Of(&[0, 1, 2, 3, 4, 5]),
+            Input::Flag,
+            Input::Of(&[0, 1, 3]),
+        ])
         .setup(|e, case| {
             world(e, false);
             let l = plain_light(e, 0);
@@ -298,7 +301,11 @@ fn lights_remove_behind_fence() {
     // The fence (none, the head, the second item, the last); the geometries' kinds; a null element.
     Diff::new(entry!(0x00ba_02b0, lifetime::remove_behind_fence(Ptr<_>)))
         .own()
-        .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Of(&[0, 1, 2, 3]), Input::Flag])
+        .inputs(&[
+            Input::Of(&[0, 1, 2, 3]),
+            Input::Of(&[0, 1, 2, 3]),
+            Input::Flag,
+        ])
         .setup(|e, case| {
             world(e, false);
             let l = plain_light(e, 0);
@@ -522,25 +529,22 @@ fn lights_destruct() {
 #[test]
 fn lights_delete() {
     // The flags (bit 0 frees the block); the pointers' pattern; the arrays' buffers.
-    Diff::new(entry!(
-        0x00ba_00e0,
-        lifetime::delete(Ptr<_>, u32) -> Ptr<_>
-    ))
-    .own()
-    .inputs(&[
-        Input::Of(&[0x9a5c, 0x5555]),
-        Input::Of(&[0, 7]),
-        Input::Of(&[0, 1, 3]),
-    ])
-    .setup(|e, case| {
-        world(e, false);
-        e.register(0x00b6_d4c0, logged::<0x1f>);
-        e.set_global(0x011f_4400, 9u32);
-        let l = dying_light(e, case);
-        vec![l, case.word(2)]
-    })
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x00ba_00e0, lifetime::delete(Ptr<_>, u32) -> Ptr<_>))
+        .own()
+        .inputs(&[
+            Input::Of(&[0x9a5c, 0x5555]),
+            Input::Of(&[0, 7]),
+            Input::Of(&[0, 1, 3]),
+        ])
+        .setup(|e, case| {
+            world(e, false);
+            e.register(0x00b6_d4c0, logged::<0x1f>);
+            e.set_global(0x011f_4400, 9u32);
+            let l = dying_light(e, case);
+            vec![l, case.word(2)]
+        })
+        .run()
+        .assert_same();
 }
 
 #[test]
@@ -618,7 +622,11 @@ fn portal_graph(
         let far = object(e, 0x100, 0, 0, OTHER_RTTI);
         let fvt = e.mem.u32(far);
         e.mem.set_u32(fvt + VT_SLOTS, far);
-        array(e, far + 0xb0, &if linked_far { vec![light] } else { vec![] });
+        array(
+            e,
+            far + 0xb0,
+            &if linked_far { vec![light] } else { vec![] },
+        );
         let portal = block(e, 0x110, &[]);
         e.mem.set_u32(portal + 0x104, far);
         let portals = block(e, 0xc, &[]);
@@ -656,80 +664,91 @@ fn lights_update_light() {
     // children's pattern; the rooms' answers (two bits each: not, by the shape, by the bound); the
     // light already in each room and in each portal's far object; a marker shape already; floats
     // for the places.
-    Diff::new(entry!(
-        0x00b5_d300,
-        update::update_light(Ptr<_>, Ptr<_>)
-    ))
-    .own()
-    .inputs(&[
-        Input::Flag,
-        Input::Of(&[ONE, 0x3d00_0000, 0x7fc0_0000]),
-        Input::Of(&[0, 1, 2]),
-        Input::Flag,
-        Input::Of(&[0, 1, 4, 5]),
-        Input::Of(&[0, 1, 2, 9, 6]),
-        Input::Flag,
-        Input::Flag,
-        Input::Flag,
-        Input::F32Swept(ONE),
-        Input::F32Swept(HALF),
-    ])
-    .max_cases(400)
-    .float_sweep(16)
-    .setup(|e, case| {
-        world(e, true);
-        e.register(0x00b6_d4c0, logged::<0x1f>);
-        // The pooled name answers the empty one, which is never counted.
-        set_logged_answer(e, 0x1d, 0x0e5e_0008);
-        let ni = ni_light(e, case, 9, 0x4248_0000, OTHER_RTTI);
-        e.mem.set_u32(ni + 0x30, case.word(0));
-        e.mem.set_u32(ni + 0xc4, case.word(1));
-        let l = plain_light(e, ni);
-        if case.word(8) != 0 {
-            let shape = counted(e, 0xc4, 2);
-            e.mem.set_u32(l + 0x13c, shape);
-        }
-        set_logged_answer(e, 0x1b, 0);
-        let kept = [geometry(e, true, 1, true), geometry(e, true, 4, true)];
-        linked(e, l + 0xe0, &kept);
-        for offset in [0x210u32, 0x220, 0x230] {
-            array(e, l + offset, &[0x5a5a_0000]);
-        }
-        let world_node = e.mem.u32(0x011f_91c8);
-        let node = if case.word(3) != 0 {
-            world_node
-        } else {
-            let n = block(e, 0x200, &[]);
-            words(e, n + 0x1e4, &[HALF, 0, 0]);
-            n
-        };
-        // Seven children: trees, a geometry (no node), a null, by the pattern.
-        let k = case.word(4);
-        let children: Vec<u32> = (0..7u32)
-            .map(|i| match (i + k) % 4 {
-                0 => tree(e, case, k + i, 9),
-                1 => geometry(e, true, 1, true),
-                2 => 0,
-                _ => tree(e, case, k ^ 1, 9),
-            })
-            .collect();
-        let base = block(e, 4 * 8, &children);
-        e.mem.set_u32(node + 0xa0, base);
-        e.mem.set_u16(node + 0xa6, 7);
-        let graph = match case.word(2) {
-            0 => 0,
-            1 => {
-                let g = portal_graph(e, case, l, case.word(5), case.word(6) != 0, case.word(7) != 0);
-                e.mem.set_u32(g + 0x28, 0);
-                g
+    Diff::new(entry!(0x00b5_d300, update::update_light(Ptr<_>, Ptr<_>)))
+        .own()
+        .inputs(&[
+            Input::Flag,
+            Input::Of(&[ONE, 0x3d00_0000, 0x7fc0_0000]),
+            Input::Of(&[0, 1, 2]),
+            Input::Flag,
+            Input::Of(&[0, 1, 4, 5]),
+            Input::Of(&[0, 1, 2, 9, 6]),
+            Input::Flag,
+            Input::Flag,
+            Input::Flag,
+            Input::F32Swept(ONE),
+            Input::F32Swept(HALF),
+        ])
+        .max_cases(400)
+        .float_sweep(16)
+        .setup(|e, case| {
+            world(e, true);
+            e.register(0x00b6_d4c0, logged::<0x1f>);
+            // The pooled name answers the empty one, which is never counted.
+            set_logged_answer(e, 0x1d, 0x0e5e_0008);
+            let ni = ni_light(e, case, 9, 0x4248_0000, OTHER_RTTI);
+            e.mem.set_u32(ni + 0x30, case.word(0));
+            e.mem.set_u32(ni + 0xc4, case.word(1));
+            let l = plain_light(e, ni);
+            if case.word(8) != 0 {
+                let shape = counted(e, 0xc4, 2);
+                e.mem.set_u32(l + 0x13c, shape);
             }
-            _ => portal_graph(e, case, l, case.word(5), case.word(6) != 0, case.word(7) != 0),
-        };
-        e.mem.set_u32(node + 0x1e0, graph);
-        vec![node, l]
-    })
-    .run()
-    .assert_same();
+            set_logged_answer(e, 0x1b, 0);
+            let kept = [geometry(e, true, 1, true), geometry(e, true, 4, true)];
+            linked(e, l + 0xe0, &kept);
+            for offset in [0x210u32, 0x220, 0x230] {
+                array(e, l + offset, &[0x5a5a_0000]);
+            }
+            let world_node = e.mem.u32(0x011f_91c8);
+            let node = if case.word(3) != 0 {
+                world_node
+            } else {
+                let n = block(e, 0x200, &[]);
+                words(e, n + 0x1e4, &[HALF, 0, 0]);
+                n
+            };
+            // Seven children: trees, a geometry (no node), a null, by the pattern.
+            let k = case.word(4);
+            let children: Vec<u32> = (0..7u32)
+                .map(|i| match (i + k) % 4 {
+                    0 => tree(e, case, k + i, 9),
+                    1 => geometry(e, true, 1, true),
+                    2 => 0,
+                    _ => tree(e, case, k ^ 1, 9),
+                })
+                .collect();
+            let base = block(e, 4 * 8, &children);
+            e.mem.set_u32(node + 0xa0, base);
+            e.mem.set_u16(node + 0xa6, 7);
+            let graph = match case.word(2) {
+                0 => 0,
+                1 => {
+                    let g = portal_graph(
+                        e,
+                        case,
+                        l,
+                        case.word(5),
+                        case.word(6) != 0,
+                        case.word(7) != 0,
+                    );
+                    e.mem.set_u32(g + 0x28, 0);
+                    g
+                }
+                _ => portal_graph(
+                    e,
+                    case,
+                    l,
+                    case.word(5),
+                    case.word(6) != 0,
+                    case.word(7) != 0,
+                ),
+            };
+            e.mem.set_u32(node + 0x1e0, graph);
+            vec![node, l]
+        })
+        .run()
+        .assert_same();
 }
 
 #[test]
@@ -814,22 +833,29 @@ fn add_tail(e: &mut Engine, a: &[u32]) -> Ret {
 #[test]
 fn shader_take_map() {
     // Free maps (none, one, two); used ones; the counts.
-    Diff::new(entry!(0x00b6_d3f0, shader::shadow_maps::take_map(Ptr<_>) -> u32))
-        .maps()
-        .inputs(&[Input::Of(&[0, 1, 2]), Input::Of(&[0, 1]), Input::Of(&[0, 1, 3])])
-        .setup(|e, case| {
-            world(e, false);
-            e.register(0x00a5_a310, add_tail);
-            let (m, _) = manager(
-                e,
-                case.word(0) as usize,
-                case.word(1) as usize,
-                case.word(2),
-            );
-            vec![m]
-        })
-        .run()
-        .assert_same();
+    Diff::new(entry!(
+        0x00b6_d3f0,
+        shader::shadow_maps::take_map(Ptr<_>) -> u32
+    ))
+    .maps()
+    .inputs(&[
+        Input::Of(&[0, 1, 2]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1, 3]),
+    ])
+    .setup(|e, case| {
+        world(e, false);
+        e.register(0x00a5_a310, add_tail);
+        let (m, _) = manager(
+            e,
+            case.word(0) as usize,
+            case.word(1) as usize,
+            case.word(2),
+        );
+        vec![m]
+    })
+    .run()
+    .assert_same();
 }
 
 #[test]
@@ -895,8 +921,14 @@ fn lights_slot_answers_are_not_wrapped() {
         .collect();
     for (start, last) in ANSWERED_IN_PLACE {
         let inside = |a: u32| (start..=last).contains(&a);
-        assert!(!wrapped.iter().any(|&a| inside(a)), "{start:08x} is wrapped");
-        assert!(!overridable.iter().any(|&a| inside(a)), "{start:08x} is overridable");
+        assert!(
+            !wrapped.iter().any(|&a| inside(a)),
+            "{start:08x} is wrapped"
+        );
+        assert!(
+            !overridable.iter().any(|&a| inside(a)),
+            "{start:08x} is overridable"
+        );
         let site = SITES.iter().find(|s| inside(s.addr));
         assert!(site.is_none(), "{start:08x} holds a site: {site:x?}");
     }

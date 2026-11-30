@@ -18,8 +18,8 @@
 //! compound frustum's and `NiNode`'s destructors, the free and the deleting destructor slot.
 
 use super::{
-    block, data_and_slots, log, logged, object, ret, ret_f, set_logged_answer, words, EXE_BODIES, HALF,
-    LOG, MINUS_ONE, ONE, OTHER_RTTI, THIRD, TWO, VT_FN, VT_SLOTS,
+    block, data_and_slots, log, logged, object, ret, ret_f, set_logged_answer, words, EXE_BODIES,
+    HALF, LOG, MINUS_ONE, ONE, OTHER_RTTI, THIRD, TWO, VT_FN, VT_SLOTS,
 };
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};

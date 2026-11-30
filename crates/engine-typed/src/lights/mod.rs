@@ -48,8 +48,9 @@
 //!
 //! The objects' `IsNode` and `IsTriBasedGeom` slots and the lights' RTTI slot are answered in place
 //! when they hold the exe's constant bodies (`walk::slot_word`), through the vtable otherwise.
-//! What stays by address: the geometry and lighting property tests, the property's light add and
-//! the list moves and adds.
+//! The geometry test (`NiShader::DynamicCast`, the `draw_f` family's), the property's light add
+//! and the list moves and adds (the scene node family's) are typed calls; what stays by address is
+//! the lighting property test (`004a2020`).
 //!
 //! Stage 1: the objects stay in guest memory; each function stays registered at its exe address.
 //! **Floats.** The bound tests' distances, on the main thread only ([`Threads::Main`]): native `f32`,
