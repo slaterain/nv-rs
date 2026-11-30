@@ -326,7 +326,7 @@ pub fn node_by_name(e: &mut Engine, this: Ptr, name: u32) -> u32 {
 
 // Typed from 00a5a420
 /// `NiAVObject::GetRTTI`: the class's `NiRTTI` record.
-pub fn object_rtti(_e: &mut Engine) -> Ptr {
+pub fn object_rtti(_e: &mut Engine, _this: Ptr) -> Ptr {
     Ptr::new(NI_AV_OBJECT_RTTI)
 }
 

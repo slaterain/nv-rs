@@ -153,7 +153,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00a5_e440, node::node_selective_flags(Ptr, u32, u32, u32)),
         entry!(0x00a5_9e20, node::object_by_name(Ptr, Ptr) -> Ptr),
         entry!(0x00a5_e560, node::node_by_name(Ptr, u32) -> u32),
-        entry!(0x00a5_a420, node::object_rtti() -> Ptr),
+        entry!(0x00a5_a420, node::object_rtti(Ptr) -> Ptr),
         entry!(0x00a5_e9c0, node::node_rtti() -> Ptr),
         entry!(0x00a5_aa20, node::object_new(Ptr) -> Ptr),
         entry!(0x00a5_a390, node::object_drop(Ptr)),

@@ -4678,7 +4678,8 @@ fn master_walk_world(e: &mut Engine, case: &Case) -> Vec<u32> {
 
 /// The block allocation and frees the child array and the destructors call: logged, the allocation
 /// a new block; and what `NiNode`'s destructor body (the scene family's `00a5e930`) calls past this
-/// family: the child block's free, the property list's `RemoveAll`, `NiObjectNET`'s body.
+/// family: the child block's free, the property list's `RemoveAll`, `NiObjectNET`'s body, and
+/// `NiNode`'s vtable.
 fn master_frees(e: &mut Engine) {
     e.register(0x00aa_1070, |e, a| {
         log(e, 0x1070, a[0]);
@@ -4690,6 +4691,12 @@ fn master_frees(e: &mut Engine) {
     e.register(0x004b_0220, logged_free::<0x0220>);
     e.register(0x004a_4650, logged_free::<0x4650>);
     e.register(0x00a5_c240, logged_free::<0xc240>);
+    // `NiNode`'s vtable, which that body stores before it detaches each child through +0xec: the
+    // slots stand-ins.
+    e.map(0x0109_b000, 0x1000);
+    for s in (0..0x120).step_by(4) {
+        e.mem.set_u32(0x0109_b5ac + s, VT_FN + s);
+    }
 }
 
 /// A free (or a destructor body): its first two arguments logged under `TAG`, answers 0.

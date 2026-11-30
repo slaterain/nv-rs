@@ -28,9 +28,15 @@ const PROPERTY_KIND_FN: u32 = 0x00ff_1c00;
 const CHILD_FLAGS_FN: u32 = 0x00ff_1c10;
 const CHILD_BY_NAME_FN: u32 = 0x00ff_1c20;
 
+/// A property's `Type`: its word, or 8 (no slot of the state) while the memory manager has no block: the
+/// state is then null, and the exe would write through it.
 fn property_kind(e: &mut Engine, a: &[u32]) -> Ret {
     log(e, 0x8c, a[0]);
-    ret(e.mem.u32(a[0] + KIND))
+    if e.mem.u32(NO_MEMORY) != 0 {
+        ret(8)
+    } else {
+        ret(e.mem.u32(a[0] + KIND))
+    }
 }
 
 fn child_flags(e: &mut Engine, a: &[u32]) -> Ret {
@@ -119,9 +125,15 @@ fn world(e: &mut Engine) {
         0x0101_6000,
         0x0101_e000,
         0x0102_2000,
+        0x0101_1000,
+        0x0101_2000,
     ] {
         e.map(page, 0x1000);
     }
+    // The camera's doubles 0.5 and 2.0, the planes' 1.0.
+    e.mem.set_u64(0x0101_1588, 0.5f64.to_bits());
+    e.mem.set_u64(0x0101_1590, 2.0f64.to_bits());
+    e.mem.set_u64(0x0101_2070, 1.0f64.to_bits());
     e.mem.set_u32(0x0109_b220, EMPTY);
     // The camera's constants: far, the half extent and its negative, the nearest near plane, the ratio.
     e.mem.set_u32(0x0101_62c0, 0x4479_8000);
@@ -134,6 +146,11 @@ fn world(e: &mut Engine) {
         e.mem.set_u32(0x0109_cb9c + s, VT_FN + s);
     }
     e.mem.set_u32(0x0109_cb9c + 0x78, 0x00a5_9dc0);
+    // `NiNode`'s vtable (its destructor body stores it, then detaches through +0xec: `00a5e690`).
+    for s in (0..0x120).step_by(4) {
+        e.mem.set_u32(0x0109_b5ac + s, VT_FN + s);
+    }
+    e.mem.set_u32(0x0109_b5ac + 0xec, 0x00a5_e690);
     e.register(0x00aa_3e40, |e, a| {
         log(e, 0x3e40, a[1]);
         if e.mem.u32(NO_MEMORY) != 0 {
@@ -1008,11 +1025,11 @@ fn scene_node_by_name() {
 
 #[test]
 fn scene_object_rtti() {
-    Diff::new(entry!(0x00a5_a420, node::object_rtti() -> Ptr<_>))
+    Diff::new(entry!(0x00a5_a420, node::object_rtti(Ptr<_>) -> Ptr<_>))
         .nodes(0x00a5_a420)
         .setup(|e, _| {
             world(e);
-            vec![]
+            vec![node(e, 0, 0, ONE)]
         })
         .run()
         .assert_same();
@@ -1092,7 +1109,8 @@ fn scene_node_new() {
 
 #[test]
 fn scene_node_drop() {
-    // The children (none, three with a null); the detach slot (a stand-in or `NiNode`'s); a bound.
+    // The children (none, three with a null); the detach slot of `NiNode`'s vtable, which the body
+    // stores before it detaches (`NiNode`'s own, or a stand-in); a bound.
     Diff::new(entry!(0x00a5_e930, node::node_drop(Ptr<_>)))
         .nodes(0x00a5_e930)
         .inputs(&[Input::Of(&[0, 3]), Input::Flag, Input::Flag])
@@ -1100,7 +1118,7 @@ fn scene_node_drop() {
             world(e);
             let n = parent_node(e, case.word(0), case.word(0));
             if case.word(1) != 0 {
-                set_slot(e, n, 0xec, 0x00a5_e690);
+                e.mem.set_u32(0x0109_b5ac + 0xec, VT_FN + 0xec);
             }
             if case.word(2) == 0 {
                 e.mem.set_u32(n + 0x20, 0);
