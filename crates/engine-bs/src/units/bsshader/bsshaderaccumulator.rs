@@ -1617,6 +1617,11 @@ pub fn bs_shader_accumulator_render_alpha_geometry(
 // Translated from 00b65550 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Unnamed in the engine map (thiscall, `RET 0xC`: three words, the third
 /// never read): `00b64a00(first, second)`.
+///
+/// Port-added (PR 3.2): its one caller is the frame's water pass (`00875e40`, after the first
+/// person: the water surfaces drawn from the accumulator's water group), so the draw is one native
+/// section of the water when the run asks for them (`NV_NATIVE_DRAW`;
+/// `engine_core::native_draw::pass`).
 pub fn fn_00b65550(
     e: &mut Engine,
     this: Ptr<BSShaderAccumulator>,
@@ -1624,7 +1629,9 @@ pub fn fn_00b65550(
     second: u32,
     _unused_2: u32,
 ) {
-    fn_00b64a00(e, this, first, second);
+    engine_core::native_draw::pass(e, engine_core::native_draw::Pass::Water, |e| {
+        fn_00b64a00(e, this, first, second);
+    });
 }
 
 // Translated from 00b65570 (decompiled, FalloutNV.exe 1.4.0.525)

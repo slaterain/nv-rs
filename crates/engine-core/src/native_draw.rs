@@ -28,6 +28,13 @@
 //! (the whole draw of one: its target and clear, its scene, its screen effect; the rendered menus
 //! with the Pip-Boy, the minigames, the HUD's 3D scene, the frame's rendered-menu passes).
 //!
+//! Stage 3's PR 3.2 adds the interface (`InterfaceManager::Render`: the HUD and the tile menus, the
+//! loading screen's and the start menu's, with the menu strips' clears and the device's reset after
+//! them), the movies (a movie frame's clear, scene and fixed-function screen draws, not its
+//! present) and the frame's own draws and calls between its passes (the sun's occlusion query after
+//! the world draw, the screen margins' scissor, the side bars' clears). After it the game's drawing makes no draw outside a section on the sections'
+//! thread; the platform layer's log names any caller that still does.
+//!
 //! Never with the kept draw records (`NV_DRAW_ITEMS` on or `check`) or the drawing thread
 //! (`NV_DRAW_THREAD`): both keep state of their own around the same calls. The platform layer also
 //! refuses a section (its `open` answers false) unless wgpu alone draws (not `NV_D3D9=real`, the
@@ -47,7 +54,8 @@ pub enum Pass {
     Half = 0,
     /// The shadow maps (`00b5b880`): each shadow light's depth map.
     ShadowMaps = 1,
-    /// The water (`004e1bc0`): the water groups' reflections and depth maps.
+    /// The water (`004e1bc0`): the water groups' reflections and depth maps; and (PR 3.2) the
+    /// frame's water pass after the first person (`00875e40`'s accumulator draw `00b65550`).
     Water = 2,
     /// The first person (`00875110`): the depth-only clear (or JIP's skipped point), the rendered
     /// menu's scene, the first-person node, the overlay.
@@ -64,11 +72,23 @@ pub enum Pass {
     /// terminals, the race menu's `007fe1f0`), the minigames, the HUD's 3D scene (`0077f0d0`) and
     /// the frame's rendered-menu passes (`00875bf0`, `008761e0`).
     Menu = 6,
+    /// The interface's draw (`InterfaceManager::Render`, `00713fb0`: the viewport and the menu
+    /// strips' clears, the menus' scenes (extra scenes inside it), the device's reset after them):
+    /// the HUD and the tile menus in a frame, the loading screen's and the start menu's.
+    Interface = 7,
+    /// A movie's frame (`Movie::Update`, `00ec1060`: its clear, viewport and scene, the frame's
+    /// fixed-function screen draws `00ebff30`; not its present, which stays the device's).
+    Movie = 8,
+    /// The frame's own draws and calls between its passes: the sun's occlusion query (`006426a0`:
+    /// the world pass calls it after its halves; inside the first person it is that section's),
+    /// and in the world frame `00870bd0` the screen margins' scissor `00b4f540`, its end `00b540d0`
+    /// and the side bars' clears.
+    Frame = 9,
 }
 
 impl Pass {
     /// How many kinds there are (the platform layer counts each).
-    pub const KINDS: usize = 7;
+    pub const KINDS: usize = 10;
 
     /// Its place in a table of [`Pass::KINDS`].
     #[inline]
@@ -79,7 +99,7 @@ impl Pass {
 
 // The last kind closes the tables (REVIEW-1282 nit 4): a kind added after it must move this line
 // and raise `KINDS`, or the platform layer's tables would be one short.
-const _: () = assert!(Pass::Menu as usize + 1 == Pass::KINDS);
+const _: () = assert!(Pass::Frame as usize + 1 == Pass::KINDS);
 
 /// The platform layer's side ([`install`]).
 pub struct Hooks {
@@ -419,11 +439,12 @@ impl Drop for Now {
 }
 
 /// `f`, one of the frame's passes outside the world-draw halves (the shadow maps, the water: DESIGN
-/// F, PR 2.1; the first person, the extra scenes: PR 2.2; the image space, the 3D menus: PR 3.1), run on `e`'s thread as a native section
+/// F, PR 2.1; the first person, the extra scenes: PR 2.2; the image space, the 3D menus: PR 3.1;
+/// the interface, the movies, the frame's own calls: PR 3.2), run on `e`'s thread as a native section
 /// of `pass` when the run asked for sections (`NV_NATIVE_DRAW`), unless this thread is in a section
-/// already (a pass inside a half or another pass: that section takes its calls), it is not the main
-/// thread (the device's one section is the main thread's; another thread's calls are boundaries of
-/// it), the drawing thread is on for the run (it keeps state of its own around the halves' device
+/// already (a pass inside a half or another pass: that section takes its calls), it is neither the
+/// main thread (the device's sections are the main thread's; another thread's calls are boundaries
+/// of them) nor a pass [`off_main`] allows elsewhere, the drawing thread is on for the run (it keeps state of its own around the halves' device
 /// calls, as for the halves), or [`Section::open_as`] refuses. With its section, the pass's device
 /// calls hold the device lock as a half's do (`real_threads::DirectHalf`), so the device entry takes
 /// them into the section. Off: `f` alone.
@@ -443,11 +464,23 @@ pub fn pass_for_tests<R>(e: &mut Engine, pass: Pass, f: impl FnOnce(&mut Engine)
     section_pass(e, pass, f)
 }
 
+/// Whether a pass of `pass` may be a section on a thread other than the main one: the interface
+/// (PR 3.2), which the loading screen's thread (`LoadingMenu`'s `ThreadProc`, `0078d490`) draws
+/// while main loads. The platform layer has one section open a device at a time: a pass on another
+/// thread while one is open opens none (that thread's calls are boundaries of the open one).
+#[inline]
+pub fn off_main(pass: Pass) -> bool {
+    pass == Pass::Interface
+}
+
 /// [`pass`]'s section, when one opens.
 fn section_pass<R>(e: &mut Engine, pass: Pass, f: impl FnOnce(&mut Engine) -> R) -> R {
     // The drawing thread asked for the run (one load when it is off for every run): a run's own
     // test, so another engine's drawing thread (tests run side by side) changes nothing here.
-    if in_section() || !crate::thread_host::on_main(e) || crate::draw_thread::is_on(e) {
+    if in_section()
+        || !(off_main(pass) || crate::thread_host::on_main(e))
+        || crate::draw_thread::is_on(e)
+    {
         return f(e);
     }
     let section = Section::open_as(e, pass);
@@ -781,6 +814,58 @@ mod tests {
             vec![Pass::Menu, Pass::ImageSpace, Pass::Half, Pass::FirstPerson]
         );
         assert_eq!(CLOSED.with(Cell::get), 4);
+        assert_eq!(pass_now(), None);
+    }
+
+    /// The interface, a movie's frame and the frame's own calls (PR 3.2): each a section of its own
+    /// kind. The interface's menus' scenes (extra scenes) and a 3D menu it draws are its section;
+    /// the frame's own calls between two passes open a section each time.
+    #[test]
+    fn the_interface_a_movie_and_the_frame_s_own_calls_are_sections_of_their_kinds() {
+        let mut e = engine();
+        assert_eq!(Pass::KINDS, 10);
+        assert_eq!(
+            [
+                Pass::Interface.index(),
+                Pass::Movie.index(),
+                Pass::Frame.index()
+            ],
+            [7, 8, 9],
+            "each its place in a table of the kinds"
+        );
+        pass_for_tests(&mut e, Pass::Interface, |e| {
+            assert!(in_section());
+            assert_eq!(pass_now(), Some(Pass::Interface));
+            for _ in 0..2 {
+                pass_for_tests(e, Pass::Scene, |_| {
+                    assert!(in_section(), "the interface's section");
+                    assert_eq!(pass_now(), Some(Pass::Scene));
+                });
+            }
+            pass_for_tests(e, Pass::Menu, |_| assert!(in_section()));
+            assert_eq!(pass_now(), Some(Pass::Interface));
+            assert_eq!(CLOSED.with(Cell::get), 0, "no scene or menu ended a section");
+        });
+        assert_eq!(opened(), vec![Pass::Interface], "its scenes opened none");
+        pass_for_tests(&mut e, Pass::Movie, |_| {
+            assert!(in_section());
+            assert_eq!(pass_now(), Some(Pass::Movie));
+        });
+        // The margins' scissor before the world, then the side bars after the interface.
+        pass_for_tests(&mut e, Pass::Frame, |_| assert!(in_section()));
+        pass_for_tests(&mut e, Pass::Interface, |_| {});
+        pass_for_tests(&mut e, Pass::Frame, |_| assert!(in_section()));
+        assert_eq!(
+            opened(),
+            vec![
+                Pass::Interface,
+                Pass::Movie,
+                Pass::Frame,
+                Pass::Interface,
+                Pass::Frame
+            ]
+        );
+        assert_eq!(CLOSED.with(Cell::get), 5);
         assert_eq!(pass_now(), None);
     }
 }

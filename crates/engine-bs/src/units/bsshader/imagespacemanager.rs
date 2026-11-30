@@ -6797,7 +6797,13 @@ fn with_image_space_context<R>(e: &mut Engine, body: impl FnOnce(&mut Engine) ->
 /// and the first at 1, its vtable slot +4 runs with the `NiPointer` at +0x1f8 (when the byte at
 /// +0x1fc is set) or +0x1f0, the word and the last two words, and both textures are taken back
 /// (null at 0 and 1); then both stack textures are destroyed (`00ba3a00`), the second first.
+///
+/// Port-added (REVIEW-1290 nit 2): the whole draw is one native section of the image space when the
+/// run asks for them (`NV_NATIVE_DRAW`; `engine_core::native_draw::pass`). Its callers are
+/// `00b97550` (an effect drawn on its own: already the image space's section) and the interior local
+/// map (`0054e830`, effect 0xe after its scene), which calls it directly.
 // Translation incomplete: 00b8c830 - the C++ exception frame (FS:[0] chain, unwind states 0 to 2 for the two stack textures) is not translated.
+#[allow(clippy::too_many_arguments)]
 pub fn image_space_manager_render_effect_ov2(
     e: &mut Engine,
     this: Ptr,
@@ -6808,6 +6814,19 @@ pub fn image_space_manager_render_effect_ov2(
     fifth: u32,
     sixth: u32,
 ) {
+    engine_core::native_draw::pass(e, engine_core::native_draw::Pass::ImageSpace, |e| {
+        render_effect_ov2_in(
+            e,
+            this,
+            [effect, word, first_source, second_source, fifth, sixth],
+        )
+    });
+}
+
+/// [`image_space_manager_render_effect_ov2`]'s draw: the effect, the word, the two sources and the
+/// last two words.
+fn render_effect_ov2_in(e: &mut Engine, this: Ptr, words: [u32; 6]) {
+    let [effect, word, first_source, second_source, fifth, sixth] = words;
     let base = this.addr();
     with_image_space_context(e, |e| {
         e.with_stack(0x20, |e, locals| {

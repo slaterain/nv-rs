@@ -616,15 +616,19 @@ pub fn fn_00870bd0(e: &mut Engine, this: Ptr, target: u32, skip_world: u8) {
         let inner_width = (width as f64 * factor as f64) as f32;
         let margin = (width as f64 - inner_width as f64) as f32;
         if margins_enabled {
-            e.call(
-                0x00b4_f540,
-                &args![
-                    truncate_low_dword(inner_width),
-                    0u32,
-                    truncate_low_dword(margin),
-                    height
-                ],
-            );
+            // Port-added: the margins' scissor is a native section of the frame's own calls
+            // (`NV_NATIVE_DRAW`; `engine_core::native_draw::pass`).
+            engine_core::native_draw::pass(e, engine_core::native_draw::Pass::Frame, |e| {
+                e.call(
+                    0x00b4_f540,
+                    &args![
+                        truncate_low_dword(inner_width),
+                        0u32,
+                        truncate_low_dword(margin),
+                        height
+                    ],
+                )
+            });
         }
     }
 
@@ -727,31 +731,11 @@ pub fn fn_00870bd0(e: &mut Engine, this: Ptr, target: u32, skip_world: u8) {
 
     let margins_time = (margins_wanted != 0).then(|| stage_time::scope(Column::Margins));
     if margins_wanted != 0 {
-        if margins_enabled {
-            e.call(0x00b5_40d0, &args![]);
-        }
-        if e.call(0x004d_e080, &args![]).bool() {
-            let renderer_object = e.call(GET_GLOBAL_011F4748, &args![]).u32();
-            e.vcall(renderer_object, 0xac, &args![0x011a_9bd0u32]);
-            e.with_stack(0x10, |e, color| {
-                let at = color.addr();
-                color_ctor(e, at, 0.0, 0.0, 0.0, 0.0);
-                e.mem.set_f32(at, 0.0);
-                let second: f32 = e.global(0x0102_6994);
-                e.mem.set_f32(at + 4, second);
-                e.mem.set_f32(at + 8, 1.0);
-                e.mem.set_f32(at + 12, 0.0);
-                let renderer_object = e.call(GET_GLOBAL_011F4748, &args![]).u32();
-                e.call(0x0071_48c0, &args![renderer_object, at, 1u32]);
-                let first: f32 = e.global(0x0103_40a4);
-                e.mem.set_f32(at, first);
-                e.mem.set_f32(at + 4, 1.0);
-                e.mem.set_f32(at + 8, 1.0);
-                e.mem.set_f32(at + 12, 0.0);
-                let renderer_object = e.call(GET_GLOBAL_011F4748, &args![]).u32();
-                e.call(0x0071_48c0, &args![renderer_object, at, 1u32]);
-            });
-        }
+        // Port-added: the scissor's end and the side bars' clears are a native section of the
+        // frame's own calls (`NV_NATIVE_DRAW`; `engine_core::native_draw::pass`).
+        engine_core::native_draw::pass(e, engine_core::native_draw::Pass::Frame, |e| {
+            margins_end(e, margins_enabled)
+        });
     }
     drop(margins_time);
     timed(Column::WindDown, || {
@@ -760,6 +744,36 @@ pub fn fn_00870bd0(e: &mut Engine, this: Ptr, target: u32, skip_world: u8) {
             &args![this, frame, global_91ac, renderer, accumulator],
         )
     });
+}
+
+/// The end of [`fn_00870bd0`]'s screen margins: the scissor's end (`00b540d0`) when they were set,
+/// and the side bars' two clears when `004de080` says so.
+fn margins_end(e: &mut Engine, margins_enabled: bool) {
+    if margins_enabled {
+        e.call(0x00b5_40d0, &args![]);
+    }
+    if e.call(0x004d_e080, &args![]).bool() {
+        let renderer_object = e.call(GET_GLOBAL_011F4748, &args![]).u32();
+        e.vcall(renderer_object, 0xac, &args![0x011a_9bd0u32]);
+        e.with_stack(0x10, |e, color| {
+            let at = color.addr();
+            color_ctor(e, at, 0.0, 0.0, 0.0, 0.0);
+            e.mem.set_f32(at, 0.0);
+            let second: f32 = e.global(0x0102_6994);
+            e.mem.set_f32(at + 4, second);
+            e.mem.set_f32(at + 8, 1.0);
+            e.mem.set_f32(at + 12, 0.0);
+            let renderer_object = e.call(GET_GLOBAL_011F4748, &args![]).u32();
+            e.call(0x0071_48c0, &args![renderer_object, at, 1u32]);
+            let first: f32 = e.global(0x0103_40a4);
+            e.mem.set_f32(at, first);
+            e.mem.set_f32(at + 4, 1.0);
+            e.mem.set_f32(at + 8, 1.0);
+            e.mem.set_f32(at + 12, 0.0);
+            let renderer_object = e.call(GET_GLOBAL_011F4748, &args![]).u32();
+            e.call(0x0071_48c0, &args![renderer_object, at, 1u32]);
+        });
+    }
 }
 
 /// The block of `00870bd0` that projects the position of the reference in

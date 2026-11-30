@@ -36,9 +36,21 @@ pub fn fn_006427a0(e: &mut Engine, this: Ptr, value: f32) {
 /// `this + 0x28`; the object's float at +0x98 is divided by 25 (`0104f2f0`) around
 /// `BSShaderAccumulator::DoSunOcclusionQueury(object, first, third)` on the accumulator and
 /// multiplied back by 25 after it (each result stored as a float through `fn_006427a0`).
+///
+/// Port-added: after the drawing thread's join, the body (the sun's occlusion draws and their
+/// queries) is one native section of the frame's own calls when the run asks for them
+/// (`NV_NATIVE_DRAW`; `engine_core::native_draw::pass`): the world pass calls it after its two
+/// halves, outside them; inside the first person it is that section's.
 // Translation incomplete: 006426a0 - SEH exception unwinding is unsupported.
 pub fn fn_006426a0(e: &mut Engine, this: Ptr, first: u32, accumulator: Ptr, third: u32) {
     engine_core::draw_thread::finish_at(e, 0x0064_26a0);
+    engine_core::native_draw::pass(e, engine_core::native_draw::Pass::Frame, |e| {
+        sun_query_in(e, this, first, accumulator, third)
+    });
+}
+
+/// [`fn_006426a0`]'s body, after the drawing thread's join.
+fn sun_query_in(e: &mut Engine, this: Ptr, first: u32, accumulator: Ptr, third: u32) {
     e.with_stack(4, |e, timer| {
         e.call(
             TIMER_SCOPE_CONSTRUCT,

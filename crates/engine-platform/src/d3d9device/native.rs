@@ -1,9 +1,11 @@
 //! The world draw recorded natively on the game's side (`measure\dx9-removal` DESIGN.md B.1-B.6 and
 //! B.10, stage 1, PR 1.1; the switch and the sections are `engine_core::native_draw`'s). Since stage
 //! 2's PR 2.1 the shadow maps and the water are sections too, since PR 2.2 the first person and the
-//! extra scenes, and since stage 3's PR 3.1 the image space and the 3D menus, each opened as its kind
-//! of pass (`engine_core::native_draw::Pass`) and counted by kind for the log, with the draws that
-//! still go the old way outside any section ([`outside_draw`]).
+//! extra scenes, since stage 3's PR 3.1 the image space and the 3D menus, and since PR 3.2 the
+//! interface, the movies' frames and the frame's own calls between its passes, each opened as its
+//! kind of pass (`engine_core::native_draw::Pass`) and counted by kind for the log, with the draws
+//! and clears that still go the old way outside any section, each caller named once
+//! ([`outside_draw`]).
 //!
 //! Inside a section the device functions of the world draw's state sets and draws (render, stage and
 //! sampler states, textures, shaders, the vertex layout, streams, indices, constants, viewport,
@@ -93,26 +95,89 @@ const CHECK_REPORT_EVERY: u64 = 512;
 /// names for the run ([`Section::named_passes`]).
 const NAMED_PASSES: usize = 64;
 
+/// Distinct callers of the draws and clears outside any section the log names, each thread's for
+/// the run ([`outside_draw`]).
+const NAMED_OUTSIDE: usize = 48;
+
 thread_local! {
     /// Draws made on this thread outside any section since the last report, once a section has
     /// opened in the process ([`outside_draw`]): `DrawPrimitive` and `DrawIndexedPrimitive`, and
-    /// `DrawPrimitiveUP`. What still goes through the Direct3D 9 model (the interface, the loading
-    /// screens, the frame-level draws: DESIGN F, PR 3.2); the report runs on the sections' thread.
-    static OUTSIDE: std::cell::Cell<[u64; 2]> = const { std::cell::Cell::new([0; 2]) };
+    /// `DrawPrimitiveUP`; and the clears ([`outside_clear`]). What still goes through the Direct3D
+    /// 9 model; the report runs on the sections' thread.
+    static OUTSIDE: std::cell::Cell<[u64; 3]> = const { std::cell::Cell::new([0; 3]) };
+    /// The callers of this thread's draws and clears outside any section the log has named: the
+    /// kind (0 a draw, 1 from memory, 2 a clear) and the three innermost guest functions called by
+    /// address, at most [`NAMED_OUTSIDE`] for the run.
+    static OUTSIDE_NAMED: std::cell::RefCell<Vec<(u8, [u32; 3])>> =
+        const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// A draw outside any section (`from_memory`: `DrawPrimitiveUP`), counted for the log when a section
-/// has ever opened in the process (one plain load otherwise). The device's draw functions call it
-/// before the old way.
+/// has ever opened in the process (one plain load otherwise), and its caller named the first time.
+/// The device's draw functions call it before the old way.
 #[inline]
-pub(crate) fn outside_draw(from_memory: bool) {
+pub(crate) fn outside_draw(e: &Engine, from_memory: bool) {
     if engine_core::native_draw::ever() {
-        OUTSIDE.with(|o| {
-            let mut c = o.get();
-            c[usize::from(from_memory)] += 1;
-            o.set(c);
-        });
+        outside(e, u8::from(from_memory));
     }
+}
+
+/// A clear outside any section, as [`outside_draw`].
+#[inline]
+pub(crate) fn outside_clear(e: &Engine) {
+    if engine_core::native_draw::ever() {
+        outside(e, 2);
+    }
+}
+
+/// [`outside_draw`]'s count and name, `kind` 0 a draw, 1 from memory, 2 a clear.
+fn outside(e: &Engine, kind: u8) {
+    OUTSIDE.with(|o| {
+        let mut c = o.get();
+        c[usize::from(kind)] += 1;
+        o.set(c);
+    });
+    let mut top = e.call_stack.iter().rev().copied();
+    let key = (kind, [0; 3].map(|_| top.next().unwrap_or(0)));
+    let new = OUTSIDE_NAMED.with(|n| {
+        let mut n = n.borrow_mut();
+        let new = n.len() < NAMED_OUTSIDE && !n.contains(&key);
+        if new {
+            n.push(key);
+        }
+        new
+    });
+    if new {
+        name_outside(e, kind);
+    }
+}
+
+/// The log's line naming the caller of a draw or clear outside any section the first time it makes
+/// one: the guest functions called by address on this thread, innermost first (functions the typed
+/// code calls directly are not on that stack).
+#[cold]
+#[inline(never)]
+fn name_outside(e: &Engine, kind: u8) {
+    let chain: Vec<String> = e
+        .call_stack
+        .iter()
+        .rev()
+        .take(14)
+        .map(|a| format!("{a:08x}"))
+        .collect();
+    eprintln!(
+        "NV_NATIVE_DRAW: {} outside any section (the old way) on thread {}, called from {}",
+        ["a draw", "a draw from memory", "a clear"][usize::from(kind)],
+        e.thread_index(),
+        chain.join(" < ")
+    );
+}
+
+/// Tests: the callers of this thread's draws and clears outside any section the log named
+/// ([`outside`]).
+#[cfg(test)]
+pub(super) fn outside_named_for_tests() -> Vec<(u8, [u32; 3])> {
+    OUTSIDE_NAMED.with(|n| n.borrow().clone())
 }
 
 /// Tests: the callers of the extra scenes', the image space's and the 3D menus' sections the log
@@ -122,9 +187,10 @@ pub(super) fn named_passes_for_tests(state: &DeviceState) -> Option<Vec<(Pass, [
     Some(state.device_objects.native.as_deref()?.named_passes.clone())
 }
 
-/// Tests: this thread's draws outside any section since the last report ([`outside_draw`]).
+/// Tests: this thread's draws (indexed and plain, from memory) and clears outside any section since
+/// the last report ([`outside_draw`], [`outside_clear`]).
 #[cfg(test)]
-pub(super) fn outside_for_tests() -> [u64; 2] {
+pub(super) fn outside_for_tests() -> [u64; 3] {
     OUTSIDE.with(std::cell::Cell::get)
 }
 
@@ -140,9 +206,13 @@ pub(crate) struct Section {
     in_scene: bool,
     /// The kind of the section open (or last open).
     pass: Pass,
+    /// The thread that opened it (`Engine::thread_index`): one section a device; while it is open,
+    /// another thread's calls are its boundaries and another thread opens none (PR 3.2: the
+    /// loading screen's thread draws the interface while main loads).
+    owner: usize,
     /// For the log: sections opened (its cadence), and of each kind since the last report (world-draw
     /// halves, shadow-map passes, water passes, first-person passes, extra scenes, image space, 3D
-    /// menus); boundaries that
+    /// menus, the interface, movie frames, the frame's own calls); boundaries that
     /// handed anything over (this thread's, another's), calls that went the old way, chunks of
     /// packets sent.
     sections: u64,
@@ -238,6 +308,7 @@ impl Section {
             reload: 2,
             in_scene: false,
             pass: Pass::Half,
+            owner: 0,
             sections: 0,
             passes: [0; Pass::KINDS],
             boundaries: [0; 2],
@@ -277,6 +348,8 @@ impl Section {
             entries,
             entry_seen,
             direct,
+            // Set at a section's open: no call changes it.
+            owner: _,
             // Counted at a section's open and close, and at calls no direct write takes (targets,
             // copies): no checked call changes them.
             draws: _,
@@ -357,12 +430,19 @@ fn open(e: &mut Engine, pass: Pass) -> bool {
     if recording() || !crate::d3d9real::wgpu_draws() {
         return false;
     }
-    // The kinds whose sites many callers reach: the pass's function and its caller, for the log.
-    let caller = matches!(pass, Pass::Scene | Pass::ImageSpace | Pass::Menu).then(|| {
+    // The kinds whose sites many callers reach (an extra scene, the image space, a 3D menu, the
+    // interface, a movie's frame, the frame's own calls): the pass's function and its caller, for
+    // the log.
+    let named = !matches!(
+        pass,
+        Pass::Half | Pass::ShadowMaps | Pass::Water | Pass::FirstPerson
+    );
+    let caller = named.then(|| {
         let mut top = e.call_stack.iter().rev().copied();
         [top.next().unwrap_or(0), top.next().unwrap_or(0)]
     });
     let mut name = false;
+    let thread = e.thread_index();
     let _device = engine_core::real_threads::device_guard(e);
     let held = crate::device_held(e);
     let state = crate::device_raw(&mut e.device, held);
@@ -375,14 +455,24 @@ fn open(e: &mut Engine, pass: Pass) -> bool {
     if !state.device_objects.devices.contains_key(&device) {
         return false;
     }
-    // A section a panic left open: ended first.
     if state.device_objects.native_open {
+        // Another thread's section (the loading screen's thread draws the interface while main
+        // loads): none here; this thread's calls are boundaries of that one.
+        if state
+            .device_objects
+            .native
+            .as_deref()
+            .is_some_and(|n| n.owner != thread)
+        {
+            return false;
+        }
+        // A section a panic left open on this thread: ended first.
         close_in(state);
     }
     let skip_repeats = super::skip_repeats_in(&mut state.device_objects);
     let n = state.device_objects.native.get_or_insert_with(|| {
         eprintln!(
-            "NV_NATIVE_DRAW=1: the world draw's, the shadow maps', the water's, the first person's, the extra scenes', the image space's and the 3D menus' sets and draws go to the renderer as native packets (no Direct3D 9 model or commands for them)"
+            "NV_NATIVE_DRAW=1: the world draw's, the shadow maps', the water's, the first person's, the extra scenes', the image space's, the 3D menus', the interface's, the movies' and the frame's own sets and draws go to the renderer as native packets (no Direct3D 9 model or commands for them)"
         );
         Box::new(Section::new(device))
     });
@@ -393,6 +483,7 @@ fn open(e: &mut Engine, pass: Pass) -> bool {
     n.rec.skip_repeats = skip_repeats;
     n.reload = 2;
     n.pass = pass;
+    n.owner = thread;
     n.passes[pass.index()] += 1;
     if let Some(key) = caller {
         if n.named_passes.len() < NAMED_PASSES && !n.named_passes.contains(&(pass, key)) {
@@ -438,6 +529,9 @@ fn name_pass(e: &Engine, pass: Pass) {
             Pass::Scene => "an extra scene",
             Pass::ImageSpace => "the image space",
             Pass::Menu => "a 3D menu",
+            Pass::Interface => "the interface",
+            Pass::Movie => "a movie's frame",
+            Pass::Frame => "the frame's own calls",
             _ => "another pass",
         },
         chain.join(" < ")
@@ -484,15 +578,17 @@ fn report(n: &mut Section) {
     let sections = REPORT_EVERY as f64;
     // The sections run on the thread that reports (main: the drawing thread is off with sections).
     let entry = engine_core::real_threads::native_entry_calls();
-    let [halves, shadows, water, first, scenes, image, menus] = n.passes;
-    let [in_halves, in_shadows, in_water, in_first, in_scenes, in_image, in_menus] = n.entries;
-    let outside = OUTSIDE.with(|o| o.replace([0; 2]));
+    let [halves, shadows, water, first, scenes, image, menus, interface, movies, frame] = n.passes;
+    let [in_halves, in_shadows, in_water, in_first, in_scenes, in_image, in_menus, in_interface, in_movies, in_frame] =
+        n.entries;
+    let [indexed, from_memory, outside_clears] = OUTSIDE.with(|o| o.replace([0; 3]));
+    let outside = [indexed, from_memory];
     let (draws, kb) = (n.draws, n.words.map(|w| w * 4 / 1024));
     // A world-draw half's averages (the earlier runs' "a half"); every other average below is over
     // all the sections of any kind (REVIEW-1282 nit 3).
     let half = halves.max(1) as f64;
     eprintln!(
-        "NV_NATIVE_DRAW: {} sections (of the last {REPORT_EVERY}: {halves} world-draw halves, {shadows} shadow-map passes, {water} water passes, {first} first-person passes, {scenes} extra scenes, {image} image space, {menus} 3D menus): draws by kind of section [halves, shadow maps, water, first person, extra scenes, image space, 3D menus] {draws:?}, {:.0} a world-draw half; draws outside any section (the old way, this thread) [indexed and plain, from memory] {outside:?}; KB of packets by kind {kb:?}, {:.1} a world-draw half; over all {REPORT_EVERY} sections of any kind, not a half's: {:.1} chunks a section, boundaries {:.2} a section on this thread and {:.2} from others, {} calls the old way, {:.0} register sets a section left out as repeats, {:.0} calls a section taken at the device entry (real threads; this thread), {:.0} of them written straight in; clears inside the sections: {} of the depth without colour and {} of colour and depth; packet entries [targets, depth surfaces, clears, copies, query issues, the new lighting's words] in the halves {in_halves:?}, the shadow maps {in_shadows:?}, the water {in_water:?}, the first person {in_first:?}, the extra scenes {in_scenes:?}, the image space {in_image:?}, the 3D menus {in_menus:?}",
+        "NV_NATIVE_DRAW: {} sections (of the last {REPORT_EVERY}: {halves} world-draw halves, {shadows} shadow-map passes, {water} water passes, {first} first-person passes, {scenes} extra scenes, {image} image space, {menus} 3D menus, {interface} interface, {movies} movie frames, {frame} the frame's own calls): draws by kind of section [halves, shadow maps, water, first person, extra scenes, image space, 3D menus, interface, movie frames, the frame's own] {draws:?}, {:.0} a world-draw half; draws outside any section (the old way, this thread) [indexed and plain, from memory] {outside:?}, clears {outside_clears}; KB of packets by kind {kb:?}, {:.1} a world-draw half; over all {REPORT_EVERY} sections of any kind, not a half's: {:.1} chunks a section, boundaries {:.2} a section on this thread and {:.2} from others, {} calls the old way, {:.0} register sets a section left out as repeats, {:.0} calls a section taken at the device entry (real threads; this thread), {:.0} of them written straight in; clears inside the sections: {} of the depth without colour and {} of colour and depth; packet entries [targets, depth surfaces, clears, copies, query issues, the new lighting's words] in the halves {in_halves:?}, the shadow maps {in_shadows:?}, the water {in_water:?}, the first person {in_first:?}, the extra scenes {in_scenes:?}, the image space {in_image:?}, the 3D menus {in_menus:?}, the interface {in_interface:?}, the movie frames {in_movies:?}, the frame's own {in_frame:?}",
         n.sections,
         draws[Pass::Half.index()] as f64 / half,
         n.words[Pass::Half.index()] as f64 * 4.0 / 1024.0 / half,
@@ -501,7 +597,9 @@ fn report(n: &mut Section) {
         n.boundaries[1] as f64 / sections,
         n.fallbacks,
         n.rec.repeats as f64 / sections,
-        (entry - n.entry_seen + n.direct) as f64 / sections,
+        // Saturating: the report runs on the thread that opens the section it falls on (the loading
+        // screen's thread can be that one), each thread with its own count.
+        (entry.saturating_sub(n.entry_seen) + n.direct) as f64 / sections,
         n.direct as f64 / sections,
         n.clears[0],
         n.clears[1],

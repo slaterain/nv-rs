@@ -6147,7 +6147,19 @@ fn reset_render_pass(e: &mut Engine) {
 /// was active, resets the device ([`reset_render_pass`]). Finally it
 /// releases the worker object's semaphore ([`fn_00714900`]). `_unused_1`
 /// and `_unused_2` are the two words the callers push.
+///
+/// Port-added: the whole draw (the viewport, the menu strips' clears, the menus' scenes, the
+/// device's reset) is one native section of the interface when the run asks for them
+/// (`NV_NATIVE_DRAW`; `engine_core::native_draw::pass`): the HUD and the tile menus in a frame
+/// (`00702870` from `00875fd0`), the loading screen's (`ShowChanges`) and the start menu's.
 pub fn fn_00713fb0(e: &mut Engine, this: Ptr<InterfaceManager>, _unused_1: u32, _unused_2: u32) {
+    engine_core::native_draw::pass(e, engine_core::native_draw::Pass::Interface, |e| {
+        render_menus_in(e, this)
+    });
+}
+
+/// [`fn_00713fb0`]'s draw.
+fn render_menus_in(e: &mut Engine, this: Ptr<InterfaceManager>) {
     let renderer = e.call(RENDERER_GET, &args![]).u32();
     let mut pass_active = false;
     if e.call(RENDER_PASS_ACTIVE, &args![]).bool() {

@@ -2597,6 +2597,8 @@ fn clear(
         if let Some(model) = native::clear(e, this, clear, light) {
             return model;
         }
+    } else {
+        native::outside_clear(e);
     }
     let model = clear_answer(e, this, count, rects, flags);
     native::clear_in_half(e, flags);
@@ -12418,7 +12420,7 @@ pub(crate) mod tests {
             super::native::passes_for_tests(device_ref!(nat.e)).expect("a section made");
         assert_eq!(
             passes,
-            [1, 1, 1, 0, 0, 0, 0],
+            [1, 1, 1, 0, 0, 0, 0, 0, 0, 0],
             "one of each of the three kinds"
         );
         // [targets, depth surfaces, clears, copies, query issues, the new lighting's words]
@@ -12566,7 +12568,7 @@ pub(crate) mod tests {
             super::native::passes_for_tests(device_ref!(nat.e)).expect("a section made");
         assert_eq!(
             passes,
-            [1, 0, 0, 1, 1, 0, 0],
+            [1, 0, 0, 1, 1, 0, 0, 0, 0, 0],
             "a half, the first person, a scene"
         );
         // [targets, depth surfaces, clears, copies, query issues, the new lighting's words]
@@ -12580,8 +12582,8 @@ pub(crate) mod tests {
         let (by_kind, words, named) = draws(&nat);
         assert_eq!(
             by_kind,
-            [1, 0, 0, 2, 2, 0, 0],
-            "[halves, shadows, water, first, scenes, image space, menus]"
+            [1, 0, 0, 2, 2, 0, 0, 0, 0, 0],
+            "[halves, shadows, water, first, scenes, image space, menus, interface, movies, frame]"
         );
         for (k, w) in words.iter().enumerate() {
             assert_eq!(*w > 0, by_kind[k] > 0, "words sent by kind {k}: {words:?}");
@@ -12626,7 +12628,7 @@ pub(crate) mod tests {
         );
         let (passes, entries) =
             super::native::passes_for_tests(device_ref!(nat.e)).expect("a section made");
-        assert_eq!(passes, [1, 0, 0, 2, 1, 0, 0]);
+        assert_eq!(passes, [1, 0, 0, 2, 1, 0, 0, 0, 0, 0]);
         assert_eq!(
             entries[Pass::FirstPerson.index()],
             [0, 0, 2, 0, 0, 4],
@@ -12634,7 +12636,7 @@ pub(crate) mod tests {
         );
         assert_eq!(
             draws(&nat).0,
-            [1, 0, 0, 5, 2, 0, 0],
+            [1, 0, 0, 5, 2, 0, 0, 0, 0, 0],
             "three more in the first person"
         );
     }
@@ -12767,13 +12769,13 @@ pub(crate) mod tests {
         assert_eq!(clears, [0, 1], "the menu's colour and depth clear");
         let (passes, entries) =
             super::native::passes_for_tests(device_ref!(nat.e)).expect("a section made");
-        assert_eq!(passes, [0, 0, 0, 0, 0, 1, 1], "the image space, a 3D menu");
+        assert_eq!(passes, [0, 0, 0, 0, 0, 1, 1, 0, 0, 0], "the image space, a 3D menu");
         // [targets, depth surfaces, clears, copies, query issues, the new lighting's words]
         assert_eq!(entries[Pass::ImageSpace.index()], [2, 0, 0, 1, 0, 0]);
         assert_eq!(entries[Pass::Menu.index()], [2, 2, 1, 0, 0, 0]);
         let (draws, words, named) =
             super::native::draws_for_tests(device_ref!(nat.e)).expect("a section made");
-        assert_eq!(draws, [0, 0, 0, 0, 0, 2, 2], "two draws in each");
+        assert_eq!(draws, [0, 0, 0, 0, 0, 2, 2, 0, 0, 0], "two draws in each");
         for (k, w) in words.iter().enumerate() {
             assert_eq!(*w > 0, draws[k] > 0, "words sent by kind {k}: {words:?}");
         }
@@ -12789,9 +12791,9 @@ pub(crate) mod tests {
         nat.e.vcall(nat.dev, 4 * 83, &[4, 1, vertices, 0x20]);
         let after = super::native::outside_for_tests();
         assert_eq!(
-            [after[0] - before[0], after[1] - before[1]],
-            [1, 1],
-            "[indexed and plain, from memory]: the section's draw not counted"
+            [after[0] - before[0], after[1] - before[1], after[2] - before[2]],
+            [1, 1, 0],
+            "[indexed and plain, from memory, clears]: the section's draw not counted"
         );
     }
 
