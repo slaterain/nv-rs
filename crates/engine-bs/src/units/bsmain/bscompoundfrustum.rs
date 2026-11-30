@@ -326,12 +326,7 @@ fn ensure_op_room(e: &mut Engine, this: Frustum, count: i32, grow: i32) {
     let reserved = e.get(ops_array(this), BSSimpleArray::iReservedSize) as i32;
     let free = e.get(this, BSCompoundFrustum::iFreeOp);
     if reserved <= free.wrapping_add(count) {
-        by_address::ops_set_size(
-            e,
-            ops_array(this),
-            reserved.wrapping_add(grow) as u32,
-            true,
-        );
+        by_address::ops_set_size(e, ops_array(this), reserved.wrapping_add(grow) as u32, true);
     }
 }
 

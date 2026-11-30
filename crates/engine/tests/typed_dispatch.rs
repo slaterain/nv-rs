@@ -3530,6 +3530,8 @@ fn array_find() {
 /// Update times (the float at the data's +0): a signalling NaN among them, which the billboard and
 /// fade nodes move through the x87.
 const TIMES: &[u32] = &[ONE, 0x7fa0_0001, MINUS_ONE, 0, 0x8000_0000];
+/// A master particle system's own time (+0xdc): 0 for 0.5, a NaN, a signalling NaN.
+const SYSTEM_TIMES: &[u32] = &[0, 0x7fc0_0000, 0x7fa0_0002];
 /// The classes a child's selected (+0xa8), rigid (+0xac), transform-and-bounds (+0xc0) and
 /// controllers' (+0x8c) passes meet: a stand-in (0), then the typed ones.
 const SELECTED_SLOTS: &[u32] = &[0, 0x00a5_ded0, 0x00a5_9fd0, 0x00a7_da80, 0x00b4_ea20];
@@ -3873,13 +3875,14 @@ fn scene_property_update_particle_controller() {
 }
 
 /// The billboard passes' inputs: the node's flags and children, the update's time and flags, the
-/// node's own flag word (+0xac).
-const BILLBOARD: [Input; 5] = [
+/// node's own flag word (+0xac), the world bound slot the exe's or a stand-in.
+const BILLBOARD: [Input; 6] = [
     Input::Of(NODE_FLAGS),
     Input::Of(&[3, 0]),
     Input::Of(TIMES),
     Input::Of(DATA_FLAGS),
     Input::Of(&[0, 8, 0xffff, 0x0101]),
+    Input::Flag,
 ];
 
 /// A billboard node from [`BILLBOARD`]'s inputs, and its update data.
@@ -3888,6 +3891,10 @@ fn billboard(e: &mut Engine, case: &Case) -> (u32, u32) {
     let n = node(e, case.word(0), case.word(1), ONE);
     e.mem.set_u16(n + 0xac, case.word(4) as u16);
     e.mem.set_u32(n + 0xb0, 0x1234_5678);
+    // The world bound slot (+0xbc) the exe's, which the passes call directly.
+    if case.word(5) != 0 {
+        set_slot(e, n, 0xbc, 0x00a7_e630);
+    }
     (n, block(e, 8, &[case.word(2), case.word(3)]))
 }
 
@@ -4221,6 +4228,8 @@ struct Master {
     /// `i + 2` the particles' slot 0x90 (`00a923a0`, else a stand-in answering 0).
     children: u32,
     active: u32,
+    /// The system's time (+0xdc): 0 for 0.5.
+    time: u32,
 }
 
 /// `BSMasterParticleSystem`'s world: a node of 0xe0 bytes (its node part from [`node`]) with an
@@ -4291,7 +4300,8 @@ fn master_system(e: &mut Engine, s: Master) -> u32 {
     }
     e.mem.set_u32(m + 0xd0, base);
     e.mem.set_u16(m + 0xd6, s.children as u16);
-    e.mem.set_u32(m + 0xdc, HALF);
+    e.mem
+        .set_u32(m + 0xdc, if s.time != 0 { s.time } else { HALF });
     m
 }
 
@@ -4376,9 +4386,12 @@ fn master_pass_world(e: &mut Engine, case: &Case) -> Vec<u32> {
         children: case.word(4),
         active: case.word(5),
         flags: case.word(6),
+        time: case.word(9),
     };
     let m = master_system(e, s);
-    vec![m, data(e, case, 7), 0x11]
+    // The update time from [`TIMES`] (a signalling NaN among them), the data's flags.
+    let d = block(e, 8, &[case.word(8), case.word(7) & 0xffff]);
+    vec![m, d, 0x11]
 }
 
 fn master_pass_inputs() -> Vec<Input> {
@@ -4386,6 +4399,7 @@ fn master_pass_inputs() -> Vec<Input> {
         &EMITTERS,
         &CHILDREN,
         &[Input::Of(NODE_FLAGS), Input::Of(DATA_FLAGS)],
+        &[Input::Of(TIMES), Input::Of(SYSTEM_TIMES)],
     ])
 }
 
@@ -4581,41 +4595,74 @@ fn master_multi_target_emitter() {
 /// selected and rigid slots hold the master system's passes.
 #[test]
 fn master_in_the_walk() {
+    // NiNode's downward pass, its selected pass and its rigid pass over a master system child (its
+    // flags: selective, selective and rigid, neither), each reaching the master's own pass directly.
     Diff::new(entry!(
         0x00a5_dd70,
         scene::update_downward(Ptr<_>, u32, u32)
     ))
     .common(0x00a5_dd70)
     .goes_by_address(&[0x00a9_23a0, 0x00a6_69e0])
-    .inputs(&inputs(&[
-        &EMITTERS[..2],
-        &CHILDREN,
-        &[Input::Of(DATA_FLAGS)],
-    ]))
+    .inputs(&master_walk_inputs())
     .max_cases(120)
-    .setup(|e, case| {
-        let s = Master {
-            emitters: case.word(0),
-            kinds: case.word(1),
-            children: case.word(2),
-            active: case.word(3),
-            ..Master::default()
-        };
-        let m = master_system(e, s);
-        for (slot, pass) in [
-            (0xa4, 0x00c5_e350),
-            (0xa8, 0x00c5_e3d0),
-            (0xac, 0x00c5_e450),
-        ] {
-            set_slot(e, m, slot, pass);
-        }
-        let n = node(e, 0, 3, ONE);
-        let base = e.mem.u32(n + 0xa0);
-        e.mem.set_u32(base + 4, m);
-        vec![n, data(e, case, 4), 0]
-    })
+    .setup(master_walk_world)
     .run()
     .assert_same();
+    Diff::new(entry!(
+        0x00a5_ded0,
+        scene::update_selected_downward(Ptr<_>, u32, u32)
+    ))
+    .common(0x00a5_ded0)
+    .goes_by_address(&[0x00a9_23a0, 0x00a6_69e0])
+    .inputs(&master_walk_inputs())
+    .max_cases(120)
+    .setup(master_walk_world)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x00a5_e1f0,
+        passes::node_update_rigid(Ptr<_>, u32, u32)
+    ))
+    .common(0x00a5_e1f0)
+    .goes_by_address(&[0x00a9_23a0, 0x00a6_69e0])
+    .inputs(&master_walk_inputs())
+    .max_cases(120)
+    .setup(master_walk_world)
+    .run()
+    .assert_same();
+}
+
+/// [`master_in_the_walk`]'s inputs: two emitters, the children, the data's flags, the master's flags.
+fn master_walk_inputs() -> Vec<Input> {
+    inputs(&[
+        &EMITTERS[..2],
+        &CHILDREN,
+        &[Input::Of(DATA_FLAGS), Input::Of(&[2, 0x12, 0])],
+    ])
+}
+
+/// A node whose second child is a master particle system with the exe's three passes in its slots.
+fn master_walk_world(e: &mut Engine, case: &Case) -> Vec<u32> {
+    let s = Master {
+        emitters: case.word(0),
+        kinds: case.word(1),
+        children: case.word(2),
+        active: case.word(3),
+        flags: case.word(5),
+        ..Master::default()
+    };
+    let m = master_system(e, s);
+    for (slot, pass) in [
+        (0xa4, 0x00c5_e350),
+        (0xa8, 0x00c5_e3d0),
+        (0xac, 0x00c5_e450),
+    ] {
+        set_slot(e, m, slot, pass);
+    }
+    let n = node(e, 0, 3, ONE);
+    let base = e.mem.u32(n + 0xa0);
+    e.mem.set_u32(base + 4, m);
+    vec![n, data(e, case, 4), 0]
 }
 
 /// The block allocation and frees the child array and the destructors call: logged, the allocation

@@ -81,7 +81,14 @@ fn camera_fov(e: &mut Engine, root: u32, fov: f32, camera: u32) {
     typed_call!(
         culling::FAMILY,
         0x00c5_2020,
-        culling::scene_graph::set_camera_fov(e, Ptr::new(root), fov, false, Ptr::new(camera), false)
+        culling::scene_graph::set_camera_fov(
+            e,
+            Ptr::new(root),
+            fov,
+            false,
+            Ptr::new(camera),
+            false
+        )
     );
 }
 
@@ -91,7 +98,11 @@ fn set_camera_fov(e: &mut Engine, root: u32, own: bool) {
     let fov = player_fov(e, own);
     camera_fov(e, root, fov, 0);
     let fov = player_fov(e, own);
-    typed_call!(shader::FAMILY, 0x00b5_4000, shader::tasks::fov_ratio(e, fov));
+    typed_call!(
+        shader::FAMILY,
+        0x00b5_4000,
+        shader::tasks::fov_ratio(e, fov)
+    );
 }
 
 /// The field of view: the player's +0x674 (`00874900`) when `own`, else `00710ab0` on the player.
@@ -287,7 +298,11 @@ pub fn water_pass(e: &mut Engine, _this: Ptr, accumulator: u32, last: u32) {
         camera_fov(e, root, fov, 0);
     }
     let fov = player_fov(e, false);
-    typed_call!(shader::FAMILY, 0x00b5_4000, shader::tasks::fov_ratio(e, fov));
+    typed_call!(
+        shader::FAMILY,
+        0x00b5_4000,
+        shader::tasks::fov_ratio(e, fov)
+    );
     e.with_stack(0x20, |e, frame| {
         let temporary = frame.addr();
         let guard = temporary + 0x10;

@@ -456,7 +456,11 @@ pub fn world_frame(e: &mut Engine, this: Ptr, target: u32, skip_world: u8) {
     let margins_time = (margins != 0).then(|| stage_time::scope(Column::Margins));
     if margins != 0 {
         if margins_enabled {
-            typed_call!(shader::FAMILY, 0x00b5_40d0, shader::tasks::lower_counters(e));
+            typed_call!(
+                shader::FAMILY,
+                0x00b5_40d0,
+                shader::tasks::lower_counters(e)
+            );
         }
         if eyefinity(e) {
             let renderer_object = e.global::<u32>(RENDERER);

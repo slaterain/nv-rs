@@ -383,7 +383,11 @@ pub fn append_item(
 
 /// Batch renderer `i` of the accumulator.
 fn batch_renderer(e: &Engine, this: u32, i: u32) -> u32 {
-    word(e, this.wrapping_add(BATCH_RENDERERS).wrapping_add(i.wrapping_mul(4)))
+    word(
+        e,
+        this.wrapping_add(BATCH_RENDERERS)
+            .wrapping_add(i.wrapping_mul(4)),
+    )
 }
 
 // Typed from 00b630c0
@@ -452,9 +456,7 @@ fn poll_volume(e: &mut Engine, volume: u32, wait: u32) {
             e.mem.set_u32(slot.addr(), wait);
             let state = loop {
                 let query = word(e, volume + VOLUME_QUERY);
-                let state = e
-                    .call(QUERY_RESULT, &args![query, slot.addr(), 1u32])
-                    .u8();
+                let state = e.call(QUERY_RESULT, &args![query, slot.addr(), 1u32]).u8();
                 if state != 1 {
                     break state;
                 }

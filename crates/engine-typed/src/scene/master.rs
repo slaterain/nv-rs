@@ -250,6 +250,8 @@ pub fn mark_children(e: &mut Engine, this: Ptr) {
 }
 
 // Typed from 00c5df00
+/// No caller in the exe (Ghidra has no code or data reference to it): native for completeness only.
+///
 /// `thiscall(this, out)`: six words: the child array's size (word 0), the non-null children's sums
 /// of their data's active count (+0x50, word 1) and vertex count (+8, word 2), the active emitter
 /// count (word 3), the emitter list's count (word 4) and the sum of the children's words +0xd0
@@ -278,6 +280,8 @@ pub fn counts(e: &mut Engine, this: Ptr, out: Ptr) {
 }
 
 // Typed from 00c5e010
+/// No caller in the exe (Ghidra has no code or data reference to it): native for completeness only.
+///
 /// `cdecl(object)`: whether the controller list of `object` (+0xc, next at +0x30) holds a
 /// `BSPSysMultiTargetEmitterCtlr` (its `GetRTTI`, slot 8, answers `01203340`).
 pub fn has_multi_target_emitter(e: &mut Engine, object: Ptr) -> bool {
@@ -333,6 +337,9 @@ pub fn array_new(e: &mut Engine, this: Ptr, max_size: u16, grow_by: u16) -> Ptr 
 }
 
 // Typed from 00c5eb60
+/// No caller in the exe (no code or data reference; the array's vtable holds the deleting destructor
+/// `00c5eca0`): native for completeness only.
+///
 /// The child array's destructor (`thiscall(this)`): the vtable stored, the elements freed
 /// (`00aa10f0`).
 pub fn array_drop(e: &mut Engine, this: Ptr) {

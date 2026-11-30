@@ -246,8 +246,10 @@ fn set_frustum<R: Real>(e: &mut Engine, this: u32, camera: u32, own: bool, half_
         e.mem.set_u32(f + FRUSTUM_FAR, far.to_bits());
         let near = moved(e, NEAR_DISTANCE);
         e.mem.set_u32(f + FRUSTUM_NEAR, near);
-        let ratio = (R::load(moved(e, f + FRUSTUM_FAR)) / R::load(moved(e, f + FRUSTUM_NEAR))).store();
-        e.mem.set_u32(camera + MAX_FAR_NEAR_RATIO, x87_quiet_bits(ratio));
+        let ratio =
+            (R::load(moved(e, f + FRUSTUM_FAR)) / R::load(moved(e, f + FRUSTUM_NEAR))).store();
+        e.mem
+            .set_u32(camera + MAX_FAR_NEAR_RATIO, x87_quiet_bits(ratio));
 
         let (vertical, horizontal) = extents::<R>(e, camera);
         let quotient = R::load(vertical) / R::load(horizontal);

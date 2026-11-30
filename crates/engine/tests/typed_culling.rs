@@ -3221,7 +3221,6 @@ fn camera_set_view_frustum() {
         culling::camera::set_view_frustum(Ptr<_>, Ptr<_>)
     ))
     .common()
-    .allow_nan_payloads()
     .inputs(&[
         Input::Of(&[ONE, 0x3dcc_cccd, 0x4120_0000, 0x7fc0_0000, 0]),
         Input::Of(&[0x4680_0000, 0x447a_0000, 0x7fa0_0000, ONE]),
@@ -3338,7 +3337,8 @@ fn camera_project() {
 
 #[test]
 fn frustum_and_plane_constructors() {
-    // The floats as they come (a signalling NaN arrives quiet), the ortho word's low byte.
+    // The floats as they come (a signalling NaN arrives quiet: compared bit for bit), the ortho
+    // word's low byte.
     Diff::new(entry!(
         0x00a7_1b70,
         culling::camera::frustum_new(Ptr<_>, u32) -> Ptr<_>
@@ -3356,7 +3356,6 @@ fn frustum_and_plane_constructors() {
         culling::camera::frustum_from_planes(Ptr<_>, f32, f32, f32, f32, f32, f32, u32) -> Ptr<_>
     ))
     .common()
-    .allow_nan_payloads()
     .inputs(&[
         Input::F32,
         Input::F32Swept(ONE),
@@ -3393,7 +3392,6 @@ fn frustum_and_plane_constructors() {
         culling::camera::plane_from_normal(Ptr<_>, Ptr<_>, f32) -> Ptr<_>
     ))
     .common()
-    .allow_nan_payloads()
     .inputs(&[Input::F32, Input::F32])
     .setup(|e, case| {
         stand_ins(e);
@@ -3690,20 +3688,26 @@ fn scene_graph_set_camera_fov() {
 #[test]
 fn scene_graph_reset_port() {
     // The port reset and the forced field of view on the own camera, in each world of SetCameraFOV.
-    Diff::new(entry!(0x00c5_2520, culling::scene_graph::reset_port(Ptr<_>)))
-        .scene_graph()
-        .other_threads()
-        .inputs(&camera_fov_inputs())
-        .setup(|e, case| vec![camera_fov_world(e, case)[0]])
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x00c5_2520, culling::scene_graph::reset_port(Ptr<_>)))
-        .scene_graph()
-        .main_thread(16)
-        .inputs(&camera_fov_inputs())
-        .setup(|e, case| vec![camera_fov_world(e, case)[0]])
-        .run()
-        .assert_same();
+    Diff::new(entry!(
+        0x00c5_2520,
+        culling::scene_graph::reset_port(Ptr<_>)
+    ))
+    .scene_graph()
+    .other_threads()
+    .inputs(&camera_fov_inputs())
+    .setup(|e, case| vec![camera_fov_world(e, case)[0]])
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x00c5_2520,
+        culling::scene_graph::reset_port(Ptr<_>)
+    ))
+    .scene_graph()
+    .main_thread(16)
+    .inputs(&camera_fov_inputs())
+    .setup(|e, case| vec![camera_fov_world(e, case)[0]])
+    .run()
+    .assert_same();
 }
 
 /// `BSSceneGraph::GetFarDistance`'s inputs: the menu byte; swept: min, max, pct.
@@ -3861,7 +3865,13 @@ fn view_distance_inputs() -> Vec<Input> {
 
 /// Frame times that reach each branch with the rates 20 and 40: 0.01 (above 1: the far distance),
 /// 0.02 (between), 0.03 (neither test passes), 0.1 (at most 0: the least distance), a NaN.
-const FRAME_TIMES: [u32; 5] = [0x3c23_d70a, 0x3ca3_d70a, 0x3cf5_c28f, 0x3dcc_cccd, 0x7fc0_0000];
+const FRAME_TIMES: [u32; 5] = [
+    0x3c23_d70a,
+    0x3ca3_d70a,
+    0x3cf5_c28f,
+    0x3dcc_cccd,
+    0x7fc0_0000,
+];
 
 fn view_distance_world(e: &mut Engine, case: &Case) -> Vec<u32> {
     scene_graph_constants(e);
@@ -3932,8 +3942,14 @@ fn array_constants(e: &mut Engine, real: bool) {
     stand_ins(e);
     e.map(0x010c_1000, 0x1000);
     if real {
-        e.put_vtable(PLANES_VT, &[0x00c4_a960, 0x00c4_a860, 0x00c4_a890, 0x00c4_a8b0]);
-        e.put_vtable(OPS_VT, &[0x00c4_a990, 0x00c4_a900, 0x00c4_a890, 0x00c4_a930]);
+        e.put_vtable(
+            PLANES_VT,
+            &[0x00c4_a960, 0x00c4_a860, 0x00c4_a890, 0x00c4_a8b0],
+        );
+        e.put_vtable(
+            OPS_VT,
+            &[0x00c4_a990, 0x00c4_a900, 0x00c4_a890, 0x00c4_a930],
+        );
     } else {
         for vt in [PLANES_VT, OPS_VT] {
             e.put_vtable(vt, &[0, ARRAY_ALLOCATE, ARRAY_FREE, ARRAY_REALLOCATE]);
@@ -4017,26 +4033,32 @@ impl Arrays for Diff {
 #[test]
 fn compound_new_and_destroy() {
     // The exe's slot functions or stand-ins; the frustum's memory as the allocator left it.
-    Diff::new(entry!(0x00c4_7660, culling::compound_arrays::new(Ptr<_>) -> Ptr<_>))
-        .arrays()
-        .inputs(&[Input::Flag])
-        .setup(|e, case| {
-            array_constants(e, case.word(0) != 0);
-            vec![compound_of(e, (0, 0), (0, 0))]
-        })
-        .run()
-        .assert_same();
+    Diff::new(entry!(
+        0x00c4_7660,
+        culling::compound_arrays::new(Ptr<_>) -> Ptr<_>
+    ))
+    .arrays()
+    .inputs(&[Input::Flag])
+    .setup(|e, case| {
+        array_constants(e, case.word(0) != 0);
+        vec![compound_of(e, (0, 0), (0, 0))]
+    })
+    .run()
+    .assert_same();
     // Each array with no buffer, an empty one or one in use.
-    Diff::new(entry!(0x00c4_7770, culling::compound_arrays::destroy(Ptr<_>)))
-        .arrays()
-        .inputs(&[Input::Flag, Input::Of(&[0, 1, 2]), Input::Of(&[0, 1, 2])])
-        .setup(|e, case| {
-            array_constants(e, case.word(0) != 0);
-            let shape = |k: u32| [(0, 0), (4, 0), (6, 3)][k as usize];
-            vec![compound_of(e, shape(case.word(1)), shape(case.word(2)))]
-        })
-        .run()
-        .assert_same();
+    Diff::new(entry!(
+        0x00c4_7770,
+        culling::compound_arrays::destroy(Ptr<_>)
+    ))
+    .arrays()
+    .inputs(&[Input::Flag, Input::Of(&[0, 1, 2]), Input::Of(&[0, 1, 2])])
+    .setup(|e, case| {
+        array_constants(e, case.word(0) != 0);
+        let shape = |k: u32| [(0, 0), (4, 0), (6, 3)][k as usize];
+        vec![compound_of(e, shape(case.word(1)), shape(case.word(2)))]
+    })
+    .run()
+    .assert_same();
 }
 
 #[test]

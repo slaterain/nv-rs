@@ -25,7 +25,13 @@ const ANSWERS: u32 = 0x0310_0000;
 /// The set-up's stand-ins and constants on top of the parent's.
 fn task_stand_ins(e: &mut Engine) {
     stand_ins(e, false);
-    for page in [0x0310_0000, 0x0120_0000, 0x0101_1000, 0x0102_3000, 0x010a_d000] {
+    for page in [
+        0x0310_0000,
+        0x0120_0000,
+        0x0101_1000,
+        0x0102_3000,
+        0x010a_d000,
+    ] {
         e.map(page, 0x1000);
     }
     e.mem.set_u64(0x0101_1588, 0.5f64.to_bits());
@@ -209,12 +215,15 @@ fn tasks_task_life() {
         .setup(world)
         .run()
         .assert_same();
-    Diff::new(entry!(0x00ba_30e0, shader::tasks::task_new(Ptr<_>) -> Ptr<_>))
-        .tasks()
-        .inputs(&inputs)
-        .setup(world)
-        .run()
-        .assert_same();
+    Diff::new(entry!(
+        0x00ba_30e0,
+        shader::tasks::task_new(Ptr<_>) -> Ptr<_>
+    ))
+    .tasks()
+    .inputs(&inputs)
+    .setup(world)
+    .run()
+    .assert_same();
 }
 
 /// A compound frustum to copy: its two arrays over the exe's vtables with `planes` and `ops` reserved.
@@ -223,7 +232,10 @@ fn frustum(e: &mut Engine, planes: u32, ops: u32) -> u32 {
     for w in 0..0xa4 / 4 {
         set(e, f + 4 * w, 0x3c00_0000 | w);
     }
-    for (at, vt, n, item) in [(4, 0x010c_1e88, planes, 0x64), (0x14, 0x010c_1e9c, ops, 0xc)] {
+    for (at, vt, n, item) in [
+        (4, 0x010c_1e88, planes, 0x64),
+        (0x14, 0x010c_1e9c, ops, 0xc),
+    ] {
         let buffer = if n == 0 { 0 } else { e.mem.alloc(n * item) };
         for w in 0..n * item / 4 {
             set(e, buffer + 4 * w, 0x6600_0000 | w);
@@ -261,11 +273,7 @@ fn tasks_add_accum_task() {
         let s = system(e, 2);
         let camera = counted(e, 2);
         let scene = counted(e, 1);
-        let object = if case.word(4) != 0 {
-            counted(e, 5)
-        } else {
-            0
-        };
+        let object = if case.word(4) != 0 { counted(e, 5) } else { 0 };
         let index = case.word(5);
         let task = s + 0x3c + 0x20 * index;
         match case.word(2) {
@@ -412,24 +420,27 @@ fn tasks_accumulator_lists() {
         .run()
         .assert_same();
     // The renderers' group counts summed: counts 0, 1, 2, 3, 5 and one negative as a signed word.
-    Diff::new(entry!(0x00b6_3a90, shader::tasks::group_items(Ptr<_>) -> u32))
-        .tasks()
-        .inputs(&[Input::Of(&[0, 1, 2, 3, 5, 0x8000_0001])])
-        .setup(|e, case| {
-            task_stand_ins(e);
-            let a = e.mem.alloc(0x200);
-            for k in 0..5 {
-                let renderer = e.mem.alloc(0x60);
-                let group = e.mem.alloc(8);
-                e.mem.set_u16(group + 2, (0xfff0 + 7 * k) as u16);
-                set(e, renderer + 0x54, group);
-                set(e, a + 0x174 + 4 * k, renderer);
-            }
-            set(e, a + 0x18c, case.word(0));
-            vec![a]
-        })
-        .run()
-        .assert_same();
+    Diff::new(entry!(
+        0x00b6_3a90,
+        shader::tasks::group_items(Ptr<_>) -> u32
+    ))
+    .tasks()
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 5, 0x8000_0001])])
+    .setup(|e, case| {
+        task_stand_ins(e);
+        let a = e.mem.alloc(0x200);
+        for k in 0..5 {
+            let renderer = e.mem.alloc(0x60);
+            let group = e.mem.alloc(8);
+            e.mem.set_u16(group + 2, (0xfff0 + 7 * k) as u16);
+            set(e, renderer + 0x54, group);
+            set(e, a + 0x174 + 4 * k, renderer);
+        }
+        set(e, a + 0x18c, case.word(0));
+        vec![a]
+    })
+    .run()
+    .assert_same();
     Diff::new(entry!(0x00b6_3b60, shader::tasks::clear_rooms(Ptr<_>)))
         .tasks()
         .inputs(&[Input::Flag])

@@ -371,7 +371,14 @@ pub fn register_object(
         typed_call!(
             FAMILY,
             0x00b6_5a90,
-            super::tasks::append_item(e, this.addr(), geometry.addr(), state, property.addr(), shader)
+            super::tasks::append_item(
+                e,
+                this.addr(),
+                geometry.addr(),
+                state,
+                property.addr(),
+                shader
+            )
         )
     } else {
         e.call(function, &args![this, geometry, state, property, shader])
