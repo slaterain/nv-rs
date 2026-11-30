@@ -35,7 +35,7 @@ const COMPACT_POINTS: u32 = 0xc;
 /// 0.5 and 1/3 as the exe's floats and doubles hold them (`01016248`, `0106c2e0`, `01011588`,
 /// `01099ee0`: the double is the float widened).
 const HALF: f32 = 0.5;
-const THIRD: f32 = f32::from_bits(0x3eaa_aaab);
+const THIRD: f32 = 1.0 / 3.0;
 /// The compacted values' scale (`01029790`, the double 32767.0).
 const SHORT_SCALE: f32 = 32767.0;
 

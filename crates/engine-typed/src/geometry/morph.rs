@@ -45,10 +45,10 @@ const UPDATE_TASK_QUEUE: u32 = 0x00a3_a730;
 
 /// Slots: on the controller 0xc4 (the interpolator of an item) and 0xe8 (the position array:
 /// `GetVertexData`); on an interpolator 0x9c (its float at a time: the time, the target and the
-/// address of the float); on the target 0x18; on an update task 0x94 (run it now).
+/// address of the float; the animation family's `float_slot` calls it); on the target 0x18; on an
+/// update task 0x94 (run it now).
 const SLOT_INTERPOLATOR: u32 = 0xc4;
 const SLOT_VERTEX_DATA: u32 = 0xe8;
-const SLOT_UPDATE_FLOAT: u32 = 0x9c;
 const SLOT_TARGET_CHECK: u32 = 0x18;
 const SLOT_TASK_RUN: u32 = 0x94;
 

@@ -17,6 +17,7 @@ use super::FAMILY;
 use crate::anim_keys::{bool_keys, runs_in_place};
 use crate::native::{float_precision, Real};
 use crate::slot_target;
+use core::cmp::Ordering;
 use engine_core::ptr::Ptr;
 use engine_core::x87::x87_quiet_bits;
 use engine_core::{args, typed_call, Engine};
@@ -309,7 +310,10 @@ fn vote<R: Real>(e: &mut Engine, this: Ptr, time: f32, target: u32, out: Ptr) ->
             index = index.wrapping_add(1);
             let item = word(e, t.wrapping_add(ITEMS)).wrapping_add(offset);
             let interpolator = word(e, item);
-            if interpolator == 0 || !(f32::from_bits(word(e, item.wrapping_add(ITEM_WEIGHT))) > 0.0)
+            // Not above zero, NaN included.
+            if interpolator == 0
+                || f32::from_bits(word(e, item.wrapping_add(ITEM_WEIGHT))).partial_cmp(&0.0)
+                    != Some(Ordering::Greater)
             {
                 continue;
             }
@@ -340,7 +344,8 @@ fn vote<R: Real>(e: &mut Engine, this: Ptr, time: f32, target: u32, out: Ptr) ->
         return false;
     }
     let ratio = (sum / total).store();
-    let result = u8::from(!(f32::from_bits(ratio) < 0.5));
+    // Not below one half, NaN included.
+    let result = u8::from(f32::from_bits(ratio).partial_cmp(&0.5) != Some(Ordering::Less));
     e.mem.set_u8(t.wrapping_add(BLEND_VALUE), result);
     e.mem.set_u8(out.addr(), result);
     true
