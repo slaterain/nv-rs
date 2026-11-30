@@ -763,6 +763,11 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
             real(e, mover, 0x20, 0x009d_db70);
         }
     }
+    // The animations: the process's (slot 0x1b8, `Actor::GetAnimation`'s) for even seeds, the
+    // actor's (slot 0x1e4) for two thirds (from the seed, so the picks above keep their streams).
+    let animation = e.mem.alloc(0x40);
+    answer(e, process, 0x1b8, if seed % 2 == 0 { animation } else { 0 });
+    answer(e, actor, 0x1e4, if seed % 3 != 0 { animation } else { 0 });
     World {
         actor,
         controller,
