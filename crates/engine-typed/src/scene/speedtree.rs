@@ -439,7 +439,7 @@ pub fn discrete_leaf_lod_level(e: &mut Engine, this: Ptr, lod: f32) -> u16 {
     } else {
         levels
     };
-    let value = x87_mul(x87_sub(ONE, x87_load32(lod)), f64::from(count as i32));
+    let value = x87_mul(x87_sub(ONE, x87_load32(lod)), f64::from(count));
     let level = fistp_chop(value).to_le_bytes();
     let level = u16::from_le_bytes([level[0], level[1]]);
     if u32::from(level) == count {
@@ -498,6 +498,12 @@ pub fn leaf_lod_record(e: &mut Engine, this: Ptr, out: Ptr, level: u16, _a: u32,
     e.mem.set_u32(o.wrapping_add(8), u32::from(level));
 }
 
+/// `SUB; SAR 2`: the signed distance from `from` to `to` in words, as the word the exe stores.
+fn words_between(to: u32, from: u32) -> u32 {
+    let bytes = i32::from_ne_bytes(to.wrapping_sub(from).to_ne_bytes());
+    u32::from_ne_bytes((bytes >> 2).to_ne_bytes())
+}
+
 // Typed from 00b27870
 /// The leaf geometry's vertex program table filled (unnamed in the engine map; `thiscall(this, out)`,
 /// `RET 4`): with a table (+0x18), vertex pointers (+0x10) whose first is not null, `textures *
@@ -525,7 +531,7 @@ pub fn vertex_program_table(e: &mut Engine, this: Ptr, out: Ptr) -> u32 {
         let end = table.wrapping_add(words.wrapping_mul(4));
         let now = e.mem.u32(t.wrapping_add(LEAF_PROGRAM_TABLE));
         e.mem
-            .set_u32(out.addr(), ((end.wrapping_sub(now) as i32) >> 2) as u32);
+            .set_u32(out.addr(), words_between(end, now));
     }
     e.mem.u32(t.wrapping_add(LEAF_PROGRAM_TABLE))
 }
