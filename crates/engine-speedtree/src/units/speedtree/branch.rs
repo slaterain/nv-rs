@@ -9,10 +9,12 @@
 //! first, last and end pointers at `+0x0C`, `+0x10`, `+0x14`; [`StlVector`]), so every
 //! class that holds one is 8 bytes per vector larger than in the Xbox PDB.
 //!
-//! x87 note: the exe computes in extended precision and stores `float` results. The
-//! translations compute in `f64`, in the exe's order of operations, and round to `f32`
-//! at each `float` store (`FSTP dword`). A float copied through the x87 stack
-//! (`FLD dword`, `FSTP dword`) goes through [`x87_quiet_bits`].
+//! x87 note: the exe computes on the x87 stack at the running thread's precision (24 bits on
+//! the main thread, 53 bits on the others) and stores `float` results. The translations
+//! compute each step with the x87 helpers ([`x87_add`], [`x87_mul`], ...), which round at
+//! that precision, in the exe's order of operations, and round to `f32` at each `float` store
+//! (`FSTP dword`). A float copied through the x87 stack (`FLD dword`, `FSTP dword`) goes
+//! through [`x87_quiet_bits`].
 //!
 //! Functions that carry an `FS:[0]` exception frame are marked `Translation incomplete`
 //! (the unwinding handler is not translated).
@@ -188,6 +190,22 @@ pub(crate) fn ld(e: &Engine, addr: u32) -> f64 {
     f64::from(e.mem.f32(addr))
 }
 
+/// A float field as the memory operand of an x87 arithmetic instruction (`FMUL dword` and the
+/// like): [`x87_m32`].
+pub(crate) fn m32(e: &Engine, addr: u32) -> f64 {
+    x87_m32(e.mem.u32(addr))
+}
+
+/// A float held in a local as the x87 value it was stored as.
+fn wide(value: f32) -> f64 {
+    f64::from(value)
+}
+
+/// `FSTP dword` of an x87 value, as the float it leaves.
+fn narrow(value: f64) -> f32 {
+    f32::from_bits(x87_store32(value))
+}
+
 /// `FSTP dword`: the x87 value rounded to a float field.
 pub(crate) fn st(e: &mut Engine, addr: u32, value: f64) {
     e.mem.set_f32(addr, value as f32);
@@ -232,11 +250,12 @@ pub(crate) fn vector_at(e: &mut Engine, vector: u32, index: u32, size: u32) -> u
         .wrapping_add(e.mem.u32(vector + 0x0C))
 }
 
-/// `trig(angle / divisor)` as the rotation helpers compute it: the quotient is rounded to a
-/// float, passed as a `double` to `function` (`cos` or `sin`) and the result rounded to a float.
+/// `trig(angle / divisor)` as the rotation helpers compute it: the quotient (`FDIV qword`, at the
+/// running precision) is rounded to a float, passed as a `double` to `function` (`cos` or `sin`)
+/// and the result rounded to a float.
 pub(crate) fn scaled_trig(e: &mut Engine, function: u32, angle: f32) -> f32 {
     let divisor: f64 = e.global(ANGLE_DIVISOR);
-    let argument = (f64::from(angle) / divisor) as f32;
+    let argument = narrow(x87_div(x87_load32(angle.to_bits()), divisor));
     e.call(function, &args![f64::from(argument)]).f32()
 }
 
@@ -280,7 +299,7 @@ pub fn c_idv_branch_destructor(e: &mut Engine, this: Ptr<CIdvBranch>) {
         let entry = vector_at(e, children, index, 0x0C);
         let child: Ptr<CIdvBranch> = e.get(Ptr::<SIdvBranch>::new(entry), SIdvBranch::m_pBranch);
         if !child.is_null() {
-            c_idv_branch_destructor(e, child);
+            e.call(0x00b1_0e90, &args![child]);
             e.call(OPERATOR_DELETE, &args![child]);
         }
         let entry = vector_at(e, children, index, 0x0C);
@@ -292,7 +311,7 @@ pub fn c_idv_branch_destructor(e: &mut Engine, this: Ptr<CIdvBranch>) {
         index += 1;
     }
     let flares = this.addr() + 0x38;
-    fn_00b15600(e, Ptr::new(flares));
+    e.call(0x00b1_5600, &args![flares]);
     let flare_proxy = e.mem.u32(flares);
     e.call(OPERATOR_DELETE, &args![flare_proxy]);
     e.call(0x00b1_fca0, &args![children]);
@@ -321,14 +340,17 @@ pub fn c_vec3_angle_between(e: &mut Engine, this: Ptr<CVec3>, other: Ptr<CVec3>)
 /// root are rounded to floats; a zero length gives infinities and NaNs as the exe does).
 pub fn c_vec3_normalize(e: &mut Engine, this: Ptr<CVec3>) {
     let base = this.addr();
-    let (x, y, z) = (ld(e, base), ld(e, base + 4), ld(e, base + 8));
-    let sum = ((x * x + y * y) + z * z) as f32;
-    let root = e.call(SQRT, &args![f64::from(sum)]).f64() as f32;
-    let inverse = (1.0 / f64::from(root)) as f32;
-    let scale = f64::from(inverse);
-    st(e, base, ld(e, base) * scale);
-    st(e, base + 4, ld(e, base + 4) * scale);
-    st(e, base + 8, ld(e, base + 8) * scale);
+    let square = |e: &Engine, at: u32| x87_mul(ld(e, at), m32(e, at));
+    let sum = narrow(x87_add(
+        x87_add(square(e, base), square(e, base + 4)),
+        square(e, base + 8),
+    ));
+    let root = e.call(SQRT, &args![wide(sum)]).f32();
+    // `FLD root; FLD1; FDIVRP`: one over the root.
+    let inverse = narrow(x87_div(1.0, wide(root)));
+    for at in [base, base + 4, base + 8] {
+        st(e, at, x87_mul(ld(e, at), wide(inverse)));
+    }
 }
 
 // Translated from 00b12810 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -403,13 +425,18 @@ pub fn c_rot_transform_operator_p(
     other: Ptr<CRotTransform>,
 ) -> Ptr<CRotTransform> {
     e.with_stack(0x24, |e, temp| {
-        c_rot_transform_c_rot_transform(e, temp.cast());
+        e.call(0x00b1_2af0, &args![temp]);
         let a = matrix(e, this.addr());
         let b = matrix(e, other.addr());
         for row in 0..3 {
             for col in 0..3 {
-                let value = (a[3 * row] * b[col] + a[3 * row + 1] * b[3 + col])
-                    + a[3 * row + 2] * b[6 + col];
+                let value = x87_add(
+                    x87_add(
+                        x87_mul(a[3 * row], b[col]),
+                        x87_mul(a[3 * row + 1], b[3 + col]),
+                    ),
+                    x87_mul(a[3 * row + 2], b[6 + col]),
+                );
                 st(e, temp.addr() + 4 * (3 * row + col) as u32, value);
             }
         }
@@ -473,7 +500,7 @@ pub fn c_rot_transform_rotate_yz(
     angle_b: f32,
 ) {
     e.with_stack(0x24, |e, rotation| {
-        c_rot_transform_c_rot_transform(e, rotation.cast());
+        e.call(0x00b1_2af0, &args![rotation]);
         let cos_a = scaled_trig(e, COS, angle_a);
         let sin_a = scaled_trig(e, SIN, angle_a);
         let cos_b = scaled_trig(e, COS, angle_b);
@@ -485,17 +512,17 @@ pub fn c_rot_transform_rotate_yz(
             f64::from(cos_b),
             f64::from(sin_b),
         );
-        st(e, r, ca * cb);
-        st(e, r + 4, ca * sb);
+        st(e, r, x87_mul(ca, cb));
+        st(e, r + 4, x87_mul(ca, sb));
         e.mem.set_f32(r + 8, -sin_a);
         e.mem.set_f32(r + 12, -sin_b);
         e.mem.set_f32(r + 16, cos_b);
         e.mem.set_f32(r + 20, 0.0);
-        st(e, r + 24, sa * cb);
-        st(e, r + 28, sa * sb);
+        st(e, r + 24, x87_mul(sa, cb));
+        st(e, r + 28, x87_mul(sa, sb));
         e.mem.set_f32(r + 32, cos_a);
         e.with_stack(0x24, |e, product| {
-            c_rot_transform_operator_p(e, rotation.cast(), product.cast(), this);
+            e.call(0x00b1_2940, &args![rotation, product, this]);
             copy_words(e, this.addr(), product.addr(), 9);
         });
     });
@@ -508,23 +535,26 @@ pub fn c_rot_transform_rotate_yz(
 fn axis_rotation(e: &mut Engine, angle: f32, axis: [f32; 3]) -> [f32; 9] {
     let s = scaled_trig(e, SIN, angle);
     let c = scaled_trig(e, COS, angle);
-    let m = (1.0 - f64::from(c)) as f32;
+    // `FLD c; FLD1; FSUBRP`: one minus the cosine.
+    let m = narrow(x87_sub(1.0, wide(c)));
     let (ax, ay, az) = (
         f64::from(x87_quiet(axis[0])),
         f64::from(x87_quiet(axis[1])),
         f64::from(x87_quiet(axis[2])),
     );
-    let (c, s, m) = (f64::from(c), f64::from(s), f64::from(m));
+    let (c, s, m) = (wide(c), wide(s), wide(m));
+    // Each entry `FLD m; FMUL a; FMUL b`, then `FADD c` or a second product added or subtracted.
+    let mm = |a: f64, b: f64| x87_mul(x87_mul(m, a), b);
     [
-        (m * ax * ax + c) as f32,
-        (m * ax * ay + s * az) as f32,
-        (m * ax * az - s * ay) as f32,
-        (m * ax * ay - s * az) as f32,
-        (m * ay * ay + c) as f32,
-        (m * ay * az + s * ax) as f32,
-        (m * ax * az + s * ay) as f32,
-        (m * ay * az - s * ax) as f32,
-        (m * az * az + c) as f32,
+        narrow(x87_add(mm(ax, ax), c)),
+        narrow(x87_add(mm(ax, ay), x87_mul(s, az))),
+        narrow(x87_sub(mm(ax, az), x87_mul(s, ay))),
+        narrow(x87_sub(mm(ax, ay), x87_mul(s, az))),
+        narrow(x87_add(mm(ay, ay), c)),
+        narrow(x87_add(mm(ay, az), x87_mul(s, ax))),
+        narrow(x87_add(mm(ax, az), x87_mul(s, ay))),
+        narrow(x87_sub(mm(ay, az), x87_mul(s, ax))),
+        narrow(x87_add(mm(az, az), c)),
     ]
 }
 
@@ -541,13 +571,13 @@ pub fn c_rot_transform_rotate_axis(
     z: f32,
 ) {
     e.with_stack(0x24, |e, rotation| {
-        c_rot_transform_c_rot_transform(e, rotation.cast());
+        e.call(0x00b1_2af0, &args![rotation]);
         let values = axis_rotation(e, angle, [x, y, z]);
         for (i, value) in values.iter().enumerate() {
             e.mem.set_f32(rotation.addr() + 4 * i as u32, *value);
         }
         e.with_stack(0x24, |e, product| {
-            c_rot_transform_operator_p(e, rotation.cast(), product.cast(), this);
+            e.call(0x00b1_2940, &args![rotation, product, this]);
             copy_words(e, this.addr(), product.addr(), 9);
         });
     });
@@ -583,7 +613,7 @@ pub fn vec_interpolate(
     e.with_stack(0x18, |e, frame| {
         let difference = frame;
         let scaled = frame.byte_add(0x0C);
-        fn_00b13040(e, b, difference.cast(), a);
+        e.call(0x00b1_3040, &args![b, difference, a]);
         e.call(VEC3_SCALE, &args![difference, scaled, x87_quiet(t)]);
         e.call(VEC3_ADD, &args![a, out, scaled]);
     });
@@ -600,9 +630,10 @@ pub fn fn_00b13040(
     other: Ptr<CVec3>,
 ) -> Ptr<CVec3> {
     let (t, o) = (this.addr(), other.addr());
-    let x = ld(e, t) - ld(e, o);
-    let y = ld(e, t + 4) - ld(e, o + 4);
-    let z = ld(e, t + 8) - ld(e, o + 8);
+    // `FLD other[i]; FSUBR this[i]`.
+    let x = x87_sub(m32(e, t), ld(e, o));
+    let y = x87_sub(m32(e, t + 4), ld(e, o + 4));
+    let z = x87_sub(m32(e, t + 8), ld(e, o + 8));
     st(e, out.addr(), x);
     st(e, out.addr() + 4, y);
     st(e, out.addr() + 8, z);
@@ -620,7 +651,7 @@ pub fn s_idv_branch_vertex_s_idv_branch_vertex(
     for offset in [8, 4, 0, 0x14, 0x10, 0x0C] {
         e.mem.set_f32(base + offset, 0.0);
     }
-    c_rot_transform_c_rot_transform(e, Ptr::new(base + 0x1C));
+    e.call(0x00b1_2af0, &args![base + 0x1C]);
     this
 }
 
@@ -631,7 +662,7 @@ pub fn s_idv_branch_vertex_s_idv_branch_vertex(
 /// nothing is returned here.
 pub fn c_rot_transform_rotate_y(e: &mut Engine, this: Ptr<CRotTransform>, angle: f32) {
     e.with_stack(0x24, |e, rotation| {
-        c_rot_transform_c_rot_transform(e, rotation.cast());
+        e.call(0x00b1_2af0, &args![rotation]);
         let cosine = scaled_trig(e, COS, angle);
         let sine = scaled_trig(e, SIN, angle);
         let r = rotation.addr();
@@ -645,7 +676,7 @@ pub fn c_rot_transform_rotate_y(e: &mut Engine, this: Ptr<CRotTransform>, angle:
         e.mem.set_f32(r + 28, 0.0);
         e.mem.set_f32(r + 32, cosine);
         e.with_stack(0x24, |e, product| {
-            c_rot_transform_operator_p(e, rotation.cast(), product.cast(), this);
+            e.call(0x00b1_2940, &args![rotation, product, this]);
             copy_words(e, this.addr(), product.addr(), 9);
         });
     });
@@ -712,15 +743,18 @@ pub fn c_idv_branch_compute_bud(
         // Two vertices, constructed in order.
         let first = at(-0xC0);
         let second = at(-0x78);
-        s_idv_branch_vertex_s_idv_branch_vertex(e, Ptr::new(first));
-        s_idv_branch_vertex_s_idv_branch_vertex(e, Ptr::new(second));
+        e.call(0x00b1_30a0, &args![first]);
+        e.call(0x00b1_30a0, &args![second]);
         let length_spline = e.mem.u32(info + 0x60);
-        let spline_value = e
-            .call(SPLINE_EVALUATE, &args![length_spline, x87_quiet(lerp)])
-            .f32();
-        let scaled_length = (f64::from(spline_value) * f64::from(size)) as f32;
+        // The spline's value stays on the x87 stack for `FMUL size`.
+        let spline_value = spline_value(e, length_spline, lerp);
+        let scaled_length = narrow(x87_mul(spline_value, x87_m32(size.to_bits())));
         let minimum = x87_quiet(e.global::<f32>(0x0101_3ea4));
-        let per_segment = (f64::from(scaled_length) / f64::from(e.mem.i32(info + 4))) as f32;
+        // `FILD segments; FDIVR length`.
+        let per_segment = narrow(x87_div(
+            x87_m32(scaled_length.to_bits()),
+            f64::from(e.mem.i32(info + 4)),
+        ));
         let bud_length = if f64::from(minimum) > f64::from(per_segment) {
             minimum
         } else {
@@ -732,7 +766,7 @@ pub fn c_idv_branch_compute_bud(
         let angle = e
             .call(GET_UNIFORM, &args![RANDOM_GENERATOR, low, high])
             .f32();
-        c_rot_transform_operator_p_ov2(e, matrix, Ptr::new(at(-0x10)), axis);
+        e.call(0x00b1_2b50, &args![matrix, at(-0x10), axis]);
         // The first vertex: position, then the transform.
         copy_words(e, first + 0x0C, position.addr(), 3);
         copy_words(e, first + 0x1C, matrix.addr(), 9);
@@ -741,14 +775,9 @@ pub fn c_idv_branch_compute_bud(
             e.mem.f32(at(-0x0C)),
             e.mem.f32(at(-0x08)),
         );
-        c_rot_transform_rotate_axis(e, Ptr::new(first + 0x1C), angle, ax, ay, az);
-        c_rot_transform_rotate_y(e, Ptr::new(first + 0x1C), y_angle);
-        c_vec3_operator_p_ov2(
-            e,
-            Ptr::new(BUD_AXIS),
-            Ptr::new(at(-0x100)),
-            Ptr::new(first + 0x1C),
-        );
+        e.call(0x00b1_2d50, &args![first + 0x1C, angle, ax, ay, az]);
+        e.call(0x00b1_34d0, &args![first + 0x1C, y_angle]);
+        e.call(0x00b1_2890, &args![BUD_AXIS, at(-0x100), first + 0x1C]);
         copy_words(e, first, at(-0x100), 3);
         // The second vertex lies `bud_length` along the direction.
         let scaled = e
@@ -758,13 +787,8 @@ pub fn c_idv_branch_compute_bud(
             .call(VEC3_ADD, &args![first + 0x0C, at(-0x118), scaled])
             .u32();
         copy_words(e, second + 0x0C, sum, 3);
-        fn_00b13040(
-            e,
-            Ptr::new(second + 0x0C),
-            Ptr::new(at(-0x20)),
-            Ptr::new(first + 0x0C),
-        );
-        c_vec3_normalize(e, Ptr::new(at(-0x20)));
+        e.call(0x00b1_3040, &args![second + 0x0C, at(-0x20), first + 0x0C]);
+        e.call(0x00b1_2790, &args![at(-0x20)]);
         let wide = at(-0xD0);
         for offset in [8, 4, 0] {
             e.mem.set_f32(wide + offset, 0.0);
@@ -786,26 +810,25 @@ pub fn c_idv_branch_compute_bud(
                     copy_words(e, at(-0xE4), vertices + 0x0C, 3);
                 }
             }
-            let difference = fn_00b13040(
-                e,
-                Ptr::new(second + 0x0C),
-                Ptr::new(at(-0x124)),
-                Ptr::new(at(-0xE4)),
-            );
-            copy_words(e, wide, difference.addr(), 3);
+            let difference = e
+                .call(0x00b1_3040, &args![second + 0x0C, at(-0x124), at(-0xE4)])
+                .u32();
+            copy_words(e, wide, difference, 3);
         }
-        c_vec3_normalize(e, Ptr::new(wide));
-        c_idv_branch_make_leaf(
-            e,
-            this,
-            Ptr::new(second + 0x0C),
-            lerp,
-            this,
-            Ptr::new(at(-0x20)),
-            Ptr::new(wide),
-            wind_weight,
-            wind_group,
-            leaves,
+        e.call(0x00b1_2790, &args![wide]);
+        e.call(
+            0x00b1_3c10,
+            &args![
+                this,
+                second + 0x0C,
+                x87_quiet(lerp),
+                this,
+                at(-0x20),
+                wide,
+                x87_quiet(wind_weight),
+                wind_group,
+                leaves
+            ],
         );
     });
 }
@@ -860,14 +883,14 @@ pub fn fn_00b135a0(e: &mut Engine, this: Ptr<CIdvBranch>, ring_length: u16, geom
         put(e, value);
         let value = ftol(e, f64::from(position)).wrapping_add(offset);
         put(e, value);
-        position = (f64::from(position) + f64::from(step)) as f32;
+        position = narrow(x87_add(wide(position), wide(step)));
         let mut segment = 1i32;
         while segment < n {
             let value = base.wrapping_add(ftol(e, f64::from(position)));
             put(e, value);
             let value = ftol(e, f64::from(position)).wrapping_add(offset);
             put(e, value);
-            position = (f64::from(position) + f64::from(step)) as f32;
+            position = narrow(x87_add(wide(position), wide(step)));
             segment += 1;
         }
         put(e, base.wrapping_add(t).wrapping_add(segments as i32));
@@ -892,7 +915,7 @@ pub fn fn_00b13820(e: &mut Engine, this: Ptr<CIdvBranch>, list: Ptr<StlVector>) 
     while index < vector_len(e, children, 0x0C) {
         let entry = vector_at(e, children, index, 0x0C);
         let child = e.mem.u32(entry + 8);
-        fn_00b13820(e, Ptr::new(child), list);
+        e.call(0x00b1_3820, &args![child, list]);
         index += 1;
     }
 }
@@ -908,7 +931,11 @@ pub fn fn_00b138c0(e: &mut Engine, vector: Ptr) -> u32 {
     let last_proxy = checked_iterator(e, base, last);
     let first = e.mem.u32(base + 0x0C);
     let first_proxy = checked_iterator(e, base, first);
-    fn_00b16950(e, first_proxy, first, last_proxy, last, 0)
+    e.call(
+        0x00b1_6950,
+        &args![first_proxy, first, last_proxy, last, 0u32],
+    )
+    .u32()
 }
 
 // Translated from 00b13970 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -937,8 +964,8 @@ pub fn c_tree_file_access_parse_branch_parameter(e: &mut Engine, this: Ptr) -> P
 /// `2 * i` and `2 * i + 1` to the blossom vector when the texture's first byte is set and to
 /// the other vector otherwise.
 pub fn c_idv_branch_build_blossom_vectors(e: &mut Engine, _this: Ptr<CIdvBranch>) {
-    std_vector_int_clear(e, Ptr::new(BLOSSOM_INDICES));
-    std_vector_int_clear(e, Ptr::new(NON_BLOSSOM_INDICES));
+    e.call(0x00b3_2350, &args![BLOSSOM_INDICES]);
+    e.call(0x00b3_2350, &args![NON_BLOSSOM_INDICES]);
     let mut index = 0u32;
     while index < vector_len(e, leaf_info(e) + 0x10, 0x54) {
         let texture = vector_at(e, leaf_info(e) + 0x10, index, 0x54);
@@ -1032,16 +1059,17 @@ pub fn fn_00b14280(
     let second = ld(e, texture + 0x4C);
     let larger = if second < first { first } else { second };
     let larger = f64::from(larger as f32);
-    let half_width = (larger * ld(e, leaf_info(e) + 0x28)) as f32;
-    let half_width = f64::from(half_width);
+    let half_width = narrow(x87_mul(larger, m32(e, leaf_info(e) + 0x28)));
     let mut index = 0u32;
     while index < vector_len(e, list.addr(), 4) && clear {
         let entry = vector_at(e, list.addr(), index, 4);
         let other = e.mem.u32(entry) + 4;
         let p = point.addr();
+        // `FLD other; FADD half` (and `FSUB half`), compared unrounded.
         let inside = |e: &Engine, axis: u32| {
-            ld(e, p + axis) < ld(e, other + axis) + half_width
-                && ld(e, p + axis) > ld(e, other + axis) - half_width
+            let half = x87_m32(half_width.to_bits());
+            ld(e, p + axis) < x87_add(ld(e, other + axis), half)
+                && ld(e, p + axis) > x87_sub(ld(e, other + axis), half)
         };
         if inside(e, 0) && inside(e, 4) && inside(e, 8) {
             clear = false;
@@ -1104,7 +1132,7 @@ pub(crate) fn checked_iterator(e: &mut Engine, vector: u32, position: u32) -> u3
 fn push_value(e: &mut Engine, vector: Ptr<StlVector>, value: u32) {
     e.with_stack(4, |e, slot| {
         e.mem.set_u32(slot.addr(), value);
-        std_vector_int_push_back(e, vector, slot);
+        e.call(0x00b1_5390, &args![vector, slot]);
     });
 }
 
@@ -1133,8 +1161,9 @@ pub fn c_idv_branch_make_leaf(
     if vector_len(e, leaf_info(e) + 0x10, 0x54) == 0 {
         return;
     }
-    let is_blossom =
-        vector_len(e, BLOSSOM_INDICES, 4) != 0 && c_idv_branch_is_blossom(e, this, node, percent);
+    let is_blossom = vector_len(e, BLOSSOM_INDICES, 4) != 0
+        && e.call(0x00b1_3b50, &args![this, node, x87_quiet(percent)])
+            .bool();
     let chosen = if is_blossom {
         let mut index = 0u32;
         let count = vector_len(e, BLOSSOM_INDICES, 4);
@@ -1171,21 +1200,32 @@ pub fn c_idv_branch_make_leaf(
     };
     let texture_index = (chosen / 2) as u32;
     let kept = match e.mem.u32(leaf_info(e) + 0x0C) {
-        1 => fn_00b14280(e, this, position, texture_index, Ptr::new(LOCAL_LEAVES)),
-        2 => fn_00b14280(e, this, position, texture_index, leaves),
+        1 => e
+            .call(
+                0x00b1_4280,
+                &args![this, position, texture_index, LOCAL_LEAVES],
+            )
+            .bool(),
+        2 => e
+            .call(0x00b1_4280, &args![this, position, texture_index, leaves])
+            .bool(),
         _ => true,
     };
     if !kept {
         return;
     }
     let scale = if e.mem.u8(leaf_info(e)) != 0 {
-        let parent_percent = fn_00b15110(e, node);
-        let blended = ((1.0 - f64::from(parent_percent)) * f64::from(percent)
-            + f64::from(parent_percent)) as f32;
-        let blended = f64::from(blended);
-        let cubed = f64::from((blended * blended * blended) as f32);
-        let remaining = f64::from((1.0 - ld(e, leaf_info(e) + 4)) as f32);
-        (remaining * (1.0 - cubed) + cubed) as f32
+        let parent_percent = e.call(0x00b1_5110, &args![node]).f32();
+        // `FLD p; FLD1; FSUBRP; FMUL percent; FADD p`.
+        let p = wide(parent_percent);
+        let blended = wide(narrow(x87_add(
+            x87_mul(x87_sub(1.0, p), x87_m32(percent.to_bits())),
+            p,
+        )));
+        let cubed = wide(narrow(x87_mul(x87_mul(blended, blended), blended)));
+        let remaining = wide(narrow(x87_sub(1.0, ld(e, leaf_info(e) + 4))));
+        // `FLD remaining; FLD cubed; FLD1; FSUBRP; FMULP; FADD cubed`.
+        narrow(x87_add(x87_mul(remaining, x87_sub(1.0, cubed)), cubed))
     } else {
         1.0
     };
@@ -1198,7 +1238,7 @@ pub fn c_idv_branch_make_leaf(
         let random_index = ftol(e, random);
         let textures = e.mem.i32(leaf_info(e) + 0x40);
         let remainder = random_index % textures;
-        let scaled = f64::from(scale) * e.global::<f64>(0x0101_e568);
+        let scaled = x87_mul(wide(scale), e.global::<f64>(0x0101_e568));
         let colour_scale = ftol(e, scaled) as u16;
         e.call(
             BILLBOARD_LEAF_CONSTRUCT,
@@ -1232,22 +1272,24 @@ pub fn c_idv_branch_make_leaf(
         for offset in [8, 4, 0] {
             e.mem.set_f32(normal + offset, 0.0);
         }
-        let length = fn_00b14230(e, start);
+        let length = e.call(0x00b1_4230, &args![start]).f32();
         if f64::from(length) < e.global::<f64>(0x0103_0f28) {
             copy_words(e, normal, direction.addr(), 3);
         } else {
             let radius = x87_quiet(e.mem.f32(texture + 0x10));
-            let offset = fn_00b13040(e, start, Ptr::new(difference), direction);
+            let offset = e
+                .call(0x00b1_3040, &args![start, difference, direction])
+                .u32();
             let scaled_offset = e.call(VEC3_SCALE, &args![offset, scaled, radius]).u32();
             e.call(VEC3_ADD, &args![direction, sum, scaled_offset]);
             copy_words(e, normal, sum, 3);
         }
-        c_vec3_normalize(e, Ptr::new(normal));
+        e.call(0x00b1_2790, &args![normal]);
         copy_words(e, leaf + 0x1C, normal, 3);
         copy_words(e, tangent, normal, 3);
         copy_words(e, leaf + 0x28, tangent, 3);
-        c_vec3_operator_p(e, Ptr::new(tangent), Ptr::new(binormal), Ptr::new(normal));
-        c_vec3_normalize(e, Ptr::new(binormal));
+        e.call(0x00b1_2810, &args![tangent, binormal, normal]);
+        e.call(0x00b1_2790, &args![binormal]);
         copy_words(e, leaf + 0x34, binormal, 3);
         let high = x87_quiet(e.mem.f32(texture + 0x10));
         let low = -x87_quiet(e.mem.f32(texture + 0x10));
@@ -1255,7 +1297,7 @@ pub fn c_idv_branch_make_leaf(
             .call(GET_UNIFORM, &args![RANDOM_GENERATOR, low, high])
             .f32();
         for k in 0..3 {
-            let channel = f64::from(jitter) + ld(e, texture + 4 + 4 * k);
+            let channel = x87_add(wide(jitter), m32(e, texture + 4 + 4 * k));
             st(e, colour + 4 * k, channel);
         }
         e.call(BILLBOARD_LEAF_SET_COLOR, &args![leaf, colour, 1u32]);
@@ -1290,19 +1332,28 @@ pub fn fn_00b14450(
     let vertex = vertex.addr();
     let profile = profile.addr();
     let mut position = 0.0f32;
-    let increment = (1.0 / f64::from(segments)) as f32;
+    // `FILD segments; FLD1; FDIVRP`.
+    let increment = narrow(x87_div(1.0, f64::from(segments)));
     let shade = if e.global::<u32>(LEAF_INFO) == 0 {
         1.0f32
     } else {
-        let blended = ((1.0 - f64::from(parent_percent)) * f64::from(percent)
-            + f64::from(parent_percent)) as f32;
+        // `FLD p; FLD1; FSUBRP; FMUL percent; FADD p`.
+        let p = parent_percent.to_bits();
+        let blended = narrow(x87_add(
+            x87_mul(x87_sub(1.0, x87_load32(p)), x87_m32(percent.to_bits())),
+            x87_m32(p),
+        ));
         let level = if squared == 0 {
-            (f64::from(blended) * f64::from(blended)) as f32
+            narrow(x87_mul(wide(blended), wide(blended)))
         } else {
             blended
         };
-        let strength = ld(e, leaf_info(e) + 8);
-        (f64::from(level) * strength + (1.0 - strength)) as f32
+        // `FLD level; FMUL s; FLD s; FLD1; FSUBRP; FADDP`.
+        let info = leaf_info(e);
+        narrow(x87_add(
+            x87_mul(wide(level), m32(e, info + 8)),
+            x87_sub(1.0, ld(e, info + 8)),
+        ))
     };
     e.with_stack(0x60, |e, frame| {
         let texture = frame.addr();
@@ -1317,11 +1368,17 @@ pub fn fn_00b14450(
         }
         let mut step = 0i32;
         while step <= segments {
-            let angle = (f64::from(e.global::<f32>(ANGLE_PERIOD)) * f64::from(position)) as f32;
-            let first = (f64::from(position) * ld(e, profile)) as f32;
-            let first = (ld(e, profile + 8) * f64::from(percent) + f64::from(first)) as f32;
+            let angle = narrow(x87_mul(ld(e, ANGLE_PERIOD), wide(position)));
+            let first = narrow(x87_mul(wide(position), m32(e, profile)));
+            let first = narrow(x87_add(
+                x87_mul(ld(e, profile + 8), x87_m32(percent.to_bits())),
+                wide(first),
+            ));
             e.mem.set_f32(texture, first);
-            let second = ((f64::from(percent) + f64::from(offset)) * ld(e, profile + 4)) as f32;
+            let second = narrow(x87_mul(
+                x87_add(x87_load32(percent.to_bits()), x87_m32(offset.to_bits())),
+                m32(e, profile + 4),
+            ));
             e.mem.set_f32(texture + 4, second);
             e.call(0x00b3_01f0, &args![geometry, texture, 0xFFFF_FFFFu32]);
             let cosine = ring_trig(e, COS, angle);
@@ -1330,7 +1387,7 @@ pub fn fn_00b14450(
             for (k, value) in axis.iter().enumerate() {
                 e.mem.set_f32(ring + 4 * k as u32, *value);
             }
-            let shifted = (ld(e, RING_ANGLE_OFFSET) + f64::from(angle)) as f32;
+            let shifted = narrow(x87_add(ld(e, RING_ANGLE_OFFSET), wide(angle)));
             let cosine = ring_trig(e, COS, shifted);
             let sine = ring_trig(e, SIN, shifted);
             let axis = ring_basis(e, vertex, cosine, sine);
@@ -1338,34 +1395,49 @@ pub fn fn_00b14450(
                 e.mem.set_f32(rotated + 4 * k as u32, *value);
             }
             e.call(0x00b3_05f0, &args![geometry, rotated]);
-            let crossed = c_vec3_operator_p(e, Ptr::new(rotated), Ptr::new(normal), Ptr::new(ring));
+            let crossed = e.call(0x00b1_2810, &args![rotated, normal, ring]).u32();
             e.call(0x00b3_0660, &args![geometry, crossed]);
             let mut sum = 0.0f32;
             let mut index = 0u32;
             let flares = this.addr() + 0x38;
             while index < vector_len(e, flares, 0x18) {
                 let flare = vector_at(e, flares, index, 0x18);
-                let value = fn_00b14980(e, Ptr::new(flare), angle, percent);
-                sum = (f64::from(value) + f64::from(sum)) as f32;
+                let value = e
+                    .call(
+                        0x00b1_4980,
+                        &args![flare, x87_quiet(angle), x87_quiet(percent)],
+                    )
+                    .f32();
+                // The flare's value on the x87 stack, `FADD sum`.
+                sum = narrow(x87_add(wide(value), wide(sum)));
                 index += 1;
             }
-            let factor = (1.0 + f64::from(sum)) as f32;
-            let radius = ld(e, vertex + 0x18);
+            let factor = narrow(x87_add(1.0, wide(sum)));
             for k in 0..3 {
-                let value = ld(e, ring + 4 * k) * radius + ld(e, vertex + 0x0C + 4 * k);
+                // `FLD ring; FMUL radius; FADD position`.
+                let value = x87_add(
+                    x87_mul(ld(e, ring + 4 * k), m32(e, vertex + 0x18)),
+                    m32(e, vertex + 0x0C + 4 * k),
+                );
                 st(e, point + 4 * k, value);
             }
             if f64::from(factor) != e.global::<f64>(0x0101_2070) {
                 for k in 0..3 {
-                    let value = ld(e, ring + 4 * k) * radius * f64::from(factor)
-                        + ld(e, vertex + 0x0C + 4 * k);
+                    let value = x87_add(
+                        x87_mul(
+                            x87_mul(ld(e, ring + 4 * k), m32(e, vertex + 0x18)),
+                            wide(factor),
+                        ),
+                        m32(e, vertex + 0x0C + 4 * k),
+                    );
                     st(e, moved + 4 * k, value);
                 }
                 for k in 0..3 {
-                    let delta = ld(e, moved + 4 * k) - ld(e, point + 4 * k);
+                    // `FLD point; FSUBR moved`.
+                    let delta = x87_sub(m32(e, moved + 4 * k), ld(e, point + 4 * k));
                     st(e, normal + 4 * k, delta);
                 }
-                c_vec3_normalize(e, Ptr::new(normal));
+                e.call(0x00b1_2790, &args![normal]);
                 copy_words(e, ring, normal, 3);
                 e.call(MEMCPY, &args![point, moved, 0x0Cu32]);
             }
@@ -1380,7 +1452,7 @@ pub fn fn_00b14450(
             let counter = e.mem.u16(geometry.addr() + 0x22);
             e.mem
                 .set_u16(geometry.addr() + 0x22, counter.wrapping_add(1));
-            position = (f64::from(position) + f64::from(increment)) as f32;
+            position = narrow(x87_add(wide(position), wide(increment)));
             step += 1;
         }
     });
@@ -1398,8 +1470,10 @@ fn ring_basis(e: &Engine, vertex: u32, cosine: f32, sine: f32) -> [f32; 3] {
     let mut out = [0.0f32; 3];
     for (k, slot) in out.iter_mut().enumerate() {
         let k = k as u32;
-        *slot = (f64::from(cosine) * ld(e, vertex + 0x28 + 4 * k)
-            + f64::from(sine) * ld(e, vertex + 0x34 + 4 * k)) as f32;
+        *slot = narrow(x87_add(
+            x87_mul(wide(cosine), m32(e, vertex + 0x28 + 4 * k)),
+            x87_mul(wide(sine), m32(e, vertex + 0x34 + 4 * k)),
+        ));
     }
     out
 }
@@ -1417,35 +1491,39 @@ pub fn fn_00b14980(e: &mut Engine, this: Ptr<SIdvBranchFlare>, angle: f32, param
     let mut result = 0.0f32;
     let mut flare_angle = x87_quiet(e.mem.f32(base));
     let mut angle = angle;
-    let difference = (f64::from(angle) - f64::from(flare_angle)) as f32;
+    // `FLD flare; FSUBR angle`.
+    let difference = narrow(x87_sub(x87_m32(angle.to_bits()), wide(flare_angle)));
     let distance = x87_quiet(e.call(ABSOLUTE_VALUE, &args![f64::from(difference)]).f32());
     let limit = ld(e, 0x010a_5494);
     if limit < f64::from(distance) {
-        let period = ld(e, ANGLE_PERIOD);
+        // `FLD a; FADD dword period`.
         if f64::from(flare_angle) > f64::from(angle) {
-            angle = (f64::from(angle) + period) as f32;
+            angle = narrow(x87_add(x87_load32(angle.to_bits()), m32(e, ANGLE_PERIOD)));
         } else {
-            flare_angle = (f64::from(flare_angle) + period) as f32;
+            flare_angle = narrow(x87_add(wide(flare_angle), m32(e, ANGLE_PERIOD)));
         }
     }
-    let difference = (f64::from(angle) - f64::from(flare_angle)) as f32;
+    let difference = narrow(x87_sub(x87_m32(angle.to_bits()), wide(flare_angle)));
     let distance = x87_quiet(e.call(ABSOLUTE_VALUE, &args![f64::from(difference)]).f32());
     let radial = ld(e, base + 4);
     if f64::from(distance) < radial {
-        let remaining = (ld(e, base + 0x0C) - f64::from(param)) as f32;
+        let remaining = narrow(x87_sub(ld(e, base + 0x0C), x87_m32(param.to_bits())));
         if f64::from(remaining) > e.global::<f64>(0x0101_2060) {
-            let ratio = (1.0 - f64::from(distance) / radial) as f32;
+            // `FLD distance; FDIV radial; FLD1; FSUBRP`.
+            let ratio = narrow(x87_sub(1.0, x87_div(wide(distance), m32(e, base + 4))));
             let exponent = x87_quiet(e.mem.f32(base + 8));
             let radial_power = e
                 .call(POW, &args![f64::from(ratio), f64::from(exponent)])
                 .f32();
-            let along = (f64::from(remaining) / ld(e, base + 0x0C)) as f32;
+            let along = narrow(x87_div(wide(remaining), m32(e, base + 0x0C)));
             let exponent = x87_quiet(e.mem.f32(base + 0x10));
             let length_power = e
                 .call(POW, &args![f64::from(along), f64::from(exponent)])
                 .f32();
-            result =
-                (ld(e, base + 0x14) * f64::from(radial_power) * f64::from(length_power)) as f32;
+            result = narrow(x87_mul(
+                x87_mul(ld(e, base + 0x14), wide(radial_power)),
+                wide(length_power),
+            ));
         }
     }
     x87_quiet(result)
@@ -1457,7 +1535,11 @@ pub fn fn_00b14980(e: &mut Engine, this: Ptr<SIdvBranchFlare>, angle: f32, param
 pub fn fn_00b14ae0(e: &mut Engine, _this: Ptr, marker: i32, a: f32, b: f32) -> f32 {
     let mut result = 1.0f32;
     if marker == e.global::<i32>(LEVEL_MARKER) {
-        result = (1.0 - f64::from(a) * f64::from(b)) as f32;
+        // `FLD a; FMUL b; FSUBR one`.
+        result = narrow(x87_sub(
+            1.0,
+            x87_mul(x87_load32(a.to_bits()), x87_m32(b.to_bits())),
+        ));
     }
     x87_quiet(result)
 }
@@ -1465,7 +1547,10 @@ pub fn fn_00b14ae0(e: &mut Engine, _this: Ptr, marker: i32, a: f32, b: f32) -> f
 // Translated from 00b14b10 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `(0 - a) * b + a` (the engine map gives it no name; `this` is not read).
 pub fn fn_00b14b10(_e: &mut Engine, _this: Ptr, a: f32, b: f32) -> f32 {
-    x87_quiet(((0.0 - f64::from(a)) * f64::from(b) + f64::from(a)) as f32)
+    // `FLD b; FLD a; FLDZ; FSUBRP; FMULP; FADD a`.
+    let (a, b) = (a.to_bits(), b.to_bits());
+    let product = x87_mul(x87_load32(b), x87_sub(0.0, x87_load32(a)));
+    x87_quiet(narrow(x87_add(product, x87_m32(a))))
 }
 
 // Translated from 00b14b40 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1490,8 +1575,14 @@ pub fn c_idv_branch_compute_volume(e: &mut Engine, this: Ptr<CIdvBranch>) {
         let distance = e
             .call(VEC3_DISTANCE, &args![first + 0x0C, second + 0x0C])
             .f32();
-        let total =
-            (ld(e, first + 0x18) + ld(e, second + 0x18)) * f64::from(distance) + ld(e, base + 0x30);
+        // `FLD r0; FADD r1; FMUL distance; FADD volume`.
+        let total = x87_add(
+            x87_mul(
+                x87_add(ld(e, first + 0x18), m32(e, second + 0x18)),
+                wide(distance),
+            ),
+            m32(e, base + 0x30),
+        );
         st(e, base + 0x30, total);
         index += 1;
     }
@@ -1526,9 +1617,9 @@ pub fn c_idv_branch_fill_branch(e: &mut Engine, this: Ptr<CIdvBranch>, out: Ptr,
     let upper = (found.wrapping_add(1) as u32)
         .wrapping_mul(0x48)
         .wrapping_add(e.mem.u32(base + 0x20));
-    let along = f64::from(length) - ld(e, lower + 0x40);
-    let span = ld(e, upper + 0x40) - ld(e, lower + 0x40);
-    st(e, out.addr() + 4, along / span);
+    let along = x87_sub(x87_load32(length.to_bits()), m32(e, lower + 0x40));
+    let span = x87_sub(ld(e, upper + 0x40), m32(e, lower + 0x40));
+    st(e, out.addr() + 4, x87_div(along, span));
 }
 
 // Translated from 00b14ca0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1546,10 +1637,11 @@ pub fn fn_00b14ca0(e: &mut Engine, this: Ptr<CIdvBranch>, info: Ptr<SIdvBranchIn
         return;
     }
     let period = x87_quiet(e.global::<f32>(ANGLE_PERIOD));
-    let start = fn_00b14e90(e, 0.0, period);
+    let start = e.call(0x00b1_4e90, &args![0.0f32, period]).f32();
     let count = e.mem.i32(info + 0x28);
-    let spacing = (f64::from(e.global::<f32>(ANGLE_PERIOD)) / f64::from(count)) as f32;
-    let flares = Ptr::new(this.addr() + 0x38);
+    // `FILD count; FDIVR period`.
+    let spacing = narrow(x87_div(m32(e, ANGLE_PERIOD), f64::from(count)));
+    let flares = this.addr() + 0x38;
     e.with_stack(0x18, |e, flare| {
         let base = flare.addr();
         let mut index = 0i32;
@@ -1564,30 +1656,45 @@ pub fn fn_00b14ca0(e: &mut Engine, this: Ptr<CIdvBranch>, info: Ptr<SIdvBranchIn
             ] {
                 e.mem.set_f32(base + offset, value);
             }
-            let low = (ld(e, info + 0x2C) * f64::from(spacing)) as f32;
-            let factor = fn_00b14e90(e, x87_quiet(low), x87_quiet(spacing));
-            let mut angle = (f64::from(factor) * f64::from(index) + f64::from(start)) as f32;
+            let low = narrow(x87_mul(ld(e, info + 0x2C), wide(spacing)));
+            let factor = e
+                .call(0x00b1_4e90, &args![x87_quiet(low), x87_quiet(spacing)])
+                .f32();
+            // The factor on the x87 stack, `FMUL qword index; FADD start`.
+            let mut angle = narrow(x87_add(
+                x87_mul(wide(factor), f64::from(index)),
+                wide(start),
+            ));
             if ld(e, ANGLE_PERIOD) < f64::from(angle) {
-                angle = (f64::from(angle) - ld(e, ANGLE_PERIOD)) as f32;
+                angle = narrow(x87_sub(wide(angle), m32(e, ANGLE_PERIOD)));
             }
             e.mem.set_f32(base, angle);
             copy_float(e, base + 8, info + 0x38);
             copy_float(e, base + 0x10, info + 0x4C);
-            let high = (ld(e, info + 0x34) + ld(e, info + 0x30)) as f32;
-            let low = (ld(e, info + 0x30) - ld(e, info + 0x34)) as f32;
-            let random = fn_00b14e90(e, x87_quiet(low), x87_quiet(high));
+            // `FLD a; FADD b` and `FLD a; FSUB b` (`FLD b; FSUBR a` for the radial influence).
+            let sum =
+                |e: &Engine, a: u32, b: u32| narrow(x87_add(ld(e, info + a), m32(e, info + b)));
+            let high = sum(e, 0x34, 0x30);
+            let low = narrow(x87_sub(m32(e, info + 0x30), ld(e, info + 0x34)));
+            let random = e
+                .call(0x00b1_4e90, &args![x87_quiet(low), x87_quiet(high)])
+                .f32();
             let degrees = e.global::<f64>(ANGLE_DIVISOR);
             e.mem
-                .set_f32(base + 4, (f64::from(random) / degrees) as f32);
-            let high = (ld(e, info + 0x44) + ld(e, info + 0x48)) as f32;
-            let low = (ld(e, info + 0x44) - ld(e, info + 0x48)) as f32;
-            let random = fn_00b14e90(e, x87_quiet(low), x87_quiet(high));
+                .set_f32(base + 4, narrow(x87_div(wide(random), degrees)));
+            let high = sum(e, 0x44, 0x48);
+            let low = narrow(x87_sub(ld(e, info + 0x44), m32(e, info + 0x48)));
+            let random = e
+                .call(0x00b1_4e90, &args![x87_quiet(low), x87_quiet(high)])
+                .f32();
             e.mem.set_f32(base + 0x0C, random);
-            let high = (ld(e, info + 0x3C) + ld(e, info + 0x40)) as f32;
-            let low = (ld(e, info + 0x3C) - ld(e, info + 0x40)) as f32;
-            let random = fn_00b14e90(e, x87_quiet(low), x87_quiet(high));
+            let high = sum(e, 0x3C, 0x40);
+            let low = narrow(x87_sub(ld(e, info + 0x3C), m32(e, info + 0x40)));
+            let random = e
+                .call(0x00b1_4e90, &args![x87_quiet(low), x87_quiet(high)])
+                .f32();
             e.mem.set_f32(base + 0x14, random);
-            fn_00b15280(e, flares, flare);
+            e.call(0x00b1_5280, &args![flares, flare]);
             index += 1;
         }
     });
@@ -1600,9 +1707,13 @@ pub fn fn_00b14ca0(e: &mut Engine, this: Ptr<CIdvBranch>, info: Ptr<SIdvBranchIn
 pub fn fn_00b14e90(e: &mut Engine, low: f32, high: f32) -> f32 {
     let random = e.call(RAND, &args![]).i32();
     let divisor = e.global::<f64>(0x0102_9790);
-    let unit = (f64::from(random) / divisor) as f32;
-    let span = (f64::from(high) - f64::from(low)) as f32;
-    x87_quiet((f64::from(unit) * f64::from(span) + f64::from(low)) as f32)
+    // `FILD random; FDIV qword divisor`.
+    let unit = narrow(x87_div(f64::from(random), divisor));
+    let span = narrow(x87_sub(x87_load32(high.to_bits()), x87_m32(low.to_bits())));
+    x87_quiet(narrow(x87_add(
+        x87_mul(wide(unit), wide(span)),
+        x87_m32(low.to_bits()),
+    )))
 }
 
 // Translated from 00b14ed0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1640,10 +1751,11 @@ pub fn fn_00b14ed0(e: &mut Engine, this: Ptr<CIdvBranch>, geometry: Ptr, ring_le
                 let from = e.call(0x00b3_0f80, &args![geometry, previous]).u32();
                 let to = e.call(0x00b3_0f80, &args![geometry, next]).u32();
                 for k in 0..3 {
-                    let delta = ld(e, to + 4 * k) - ld(e, from + 4 * k);
+                    // `FLD from; FSUBR to`.
+                    let delta = x87_sub(m32(e, to + 4 * k), ld(e, from + 4 * k));
                     st(e, around + 4 * k, delta);
                 }
-                c_vec3_normalize(e, Ptr::new(around));
+                e.call(0x00b1_2790, &args![around]);
                 let before = if ring == 0 {
                     row.wrapping_add(point)
                 } else {
@@ -1659,11 +1771,12 @@ pub fn fn_00b14ed0(e: &mut Engine, this: Ptr<CIdvBranch>, geometry: Ptr, ring_le
                 let from = e.call(0x00b3_0f80, &args![geometry, before]).u32();
                 let to = e.call(0x00b3_0f80, &args![geometry, after]).u32();
                 for k in 0..3 {
-                    let delta = ld(e, to + 4 * k) - ld(e, from + 4 * k);
+                    // `FLD from; FSUBR to`.
+                    let delta = x87_sub(m32(e, to + 4 * k), ld(e, from + 4 * k));
                     st(e, along + 4 * k, delta);
                 }
-                c_vec3_normalize(e, Ptr::new(along));
-                c_vec3_operator_p(e, Ptr::new(around), Ptr::new(normal), Ptr::new(along));
+                e.call(0x00b1_2790, &args![along]);
+                e.call(0x00b1_2810, &args![around, normal, along]);
                 e.call(0x00b3_0190, &args![geometry, normal]);
                 let counter = e.mem.u16(geometry.addr() + 0x22);
                 e.mem
@@ -1687,11 +1800,11 @@ pub fn fn_00b15110(e: &mut Engine, branch: Ptr<CIdvBranch>) -> f32 {
     if parent.is_null() {
         return 0.0;
     }
-    let parent_value = fn_00b15110(e, parent);
+    let parent_value = e.call(0x00b1_5110, &args![parent]).f32();
     let percent = x87_quiet(e.get(branch, CIdvBranch::m_fPercentOfParent));
-    x87_quiet(
-        ((1.0 - f64::from(parent_value)) * f64::from(percent) + f64::from(parent_value)) as f32,
-    )
+    // `FLD p; FLD1; FSUBRP; FMUL percent; FADD p`.
+    let p = wide(parent_value);
+    x87_quiet(narrow(x87_add(x87_mul(x87_sub(1.0, p), wide(percent)), p)))
 }
 
 // Translated from 00b15170 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1722,7 +1835,7 @@ pub fn fn_00b151a0(e: &mut Engine, this: Ptr<StlVector>) {
 /// The destructor of the flare vector (the engine map gives it no name): the elements are
 /// destroyed by `00b15600`, then the proxy block (`+0`) is freed.
 pub fn fn_00b15210(e: &mut Engine, this: Ptr<StlVector>) {
-    fn_00b15600(e, this);
+    e.call(0x00b1_5600, &args![this]);
     let proxy = e.mem.u32(this.addr());
     e.call(OPERATOR_DELETE, &args![proxy]);
 }
@@ -1755,7 +1868,7 @@ pub fn fn_00b15280(e: &mut Engine, this: Ptr<StlVector>, value: Ptr) {
         let last = e.mem.u32(base + 0x10);
         let proxy = checked_iterator(e, base, last);
         e.with_stack(8, |e, out| {
-            fn_00b154d0(e, this, out, proxy, last, value);
+            e.call(0x00b1_54d0, &args![this, out, proxy, last, value]);
         });
     }
 }
@@ -1923,11 +2036,13 @@ fn scaled_variance(e: &mut Engine, spline: u32, t: f32) -> f32 {
 /// from it, `1 - |90 - angle| * 0.0111...` (the constants at `010a4d90`, `01066808` and
 /// `010a5498`).
 fn vertex_shade(e: &mut Engine, vertex: u32) -> (f32, f32) {
-    let angle = c_vec3_angle_between(e, Ptr::new(vertex), Ptr::new(UP_VECTOR));
-    let degrees = (f64::from(angle) * e.global::<f64>(ANGLE_DIVISOR)) as f32;
-    let off = (e.global::<f64>(0x0106_6808) - f64::from(degrees)) as f32;
+    let angle = e.call(0x00b1_2720, &args![vertex, UP_VECTOR]).f32();
+    let degrees = narrow(x87_mul(wide(angle), e.global::<f64>(ANGLE_DIVISOR)));
+    // `FLD degrees; FSUBR qword 90`.
+    let off = narrow(x87_sub(e.global::<f64>(0x0106_6808), wide(degrees)));
     let distance = x87_quiet(e.call(ABSOLUTE_VALUE, &args![f64::from(off)]).f32());
-    let shade = (1.0 - f64::from(distance) * ld(e, 0x010a_5498)) as f32;
+    // `FLD distance; FMUL dword k; FLD1; FSUBRP`.
+    let shade = narrow(x87_sub(1.0, x87_mul(wide(distance), m32(e, 0x010a_5498))));
     (degrees, shade)
 }
 
@@ -1941,27 +2056,27 @@ fn bend_vertex(e: &mut Engine, scratch: u32, vertex: u32, info: u32, t: f32, gra
     let rotation = scratch + 0x0C;
     let product = scratch + 0x30;
     let (degrees, shade) = vertex_shade(e, vertex);
-    c_vec3_operator_p(e, Ptr::new(vertex), Ptr::new(axis), Ptr::new(UP_VECTOR));
-    c_vec3_normalize(e, Ptr::new(axis));
+    e.call(0x00b1_2810, &args![vertex, axis, UP_VECTOR]);
+    e.call(0x00b1_2790, &args![axis]);
     let profile = e.mem.u32(info + 0x70);
     let sample = spline_value(e, profile, t);
-    let half = sample - e.global::<f64>(0x0101_1588);
-    let turn = ((half + half) * e.global::<f64>(0x0101_a6b0)) as f32;
+    // The sample on the x87 stack: `FSUB qword 0.5; FADD ST0,ST0; FMUL qword -1`.
+    let half = x87_sub(sample, e.global::<f64>(0x0101_1588));
+    let turn = narrow(x87_mul(x87_add(half, half), e.global::<f64>(0x0101_a6b0)));
     for k in 0..9 {
         e.mem
             .set_f32(rotation + 4 * k, if k % 4 == 0 { 1.0 } else { 0.0 });
     }
-    let angle =
-        (f64::from(turn) * f64::from(gravity) * f64::from(degrees) * f64::from(shade)) as f32;
+    let angle = narrow(x87_mul(
+        x87_mul(x87_mul(wide(turn), wide(gravity)), wide(degrees)),
+        wide(shade),
+    ));
     let (x, y, z) = (e.mem.f32(axis), e.mem.f32(axis + 4), e.mem.f32(axis + 8));
-    c_rot_transform_rotate_axis_from_identity(e, Ptr::new(rotation), angle, x, y, z);
-    let result = c_rot_transform_operator_p(
-        e,
-        Ptr::new(vertex + 0x1C),
-        Ptr::new(product),
-        Ptr::new(rotation),
-    );
-    copy_words(e, vertex + 0x1C, result.addr(), 9);
+    e.call(0x00b1_2ec0, &args![rotation, x87_quiet(angle), x, y, z]);
+    let result = e
+        .call(0x00b1_2940, &args![vertex + 0x1C, product, rotation])
+        .u32();
+    copy_words(e, vertex + 0x1C, result, 9);
 }
 
 // Translated from 00b11050 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2017,7 +2132,7 @@ pub fn c_idv_branch_compute(
         e.set_global(BRANCH_COUNTER, counter.wrapping_add(1));
     }
     if level == 0 {
-        c_idv_branch_build_blossom_vectors(e, this);
+        e.call(0x00b1_3a40, &args![this]);
     }
     let info = {
         let entry = vector_at(e, BRANCH_INFO_LIST, level as u32, 4);
@@ -2029,12 +2144,14 @@ pub fn c_idv_branch_compute(
     }
     e.mem.set_f32(base + 4, x87_quiet(percent));
     if !is_frond {
-        fn_00b14ca0(e, this, Ptr::new(info));
+        e.call(0x00b1_4ca0, &args![this, info]);
     }
     let length_spline = e.mem.u32(info + 0x60);
-    let length = (spline_value(e, length_spline, percent) * f64::from(size)) as f32;
+    let length = narrow(x87_mul(
+        spline_value(e, length_spline, percent),
+        x87_m32(size.to_bits()),
+    ));
     // The exe divides the length by the segment count here and never uses the quotient.
-    let _segment_length = (f64::from(length) / f64::from(e.mem.i32(info + 4))) as f32;
     let low = x87_quiet(e.global::<f32>(0x010a_54a0));
     let high = x87_quiet(e.global::<f32>(0x0106_b158));
     let start_variance = e
@@ -2045,14 +2162,18 @@ pub fn c_idv_branch_compute(
     let spline = e.mem.u32(info + 0x54);
     let gravity = spline_value(e, spline, percent) as f32;
     let spline = e.mem.u32(info + 0x64);
-    let mut radius = (spline_value(e, spline, percent) * f64::from(size)) as f32;
+    let mut radius = narrow(x87_mul(
+        spline_value(e, spline, percent),
+        x87_m32(size.to_bits()),
+    ));
     let spline = e.mem.u32(info + 0x58);
     let flexibility = spline_value(e, spline, percent) as f32;
     let segments = e.mem.u16(info);
     e.mem.set_u16(base + 0x28, segments);
     let texture_offset = if e.mem.u8(info + 0x1E) != 0 {
-        let sum = f64::from(start_variance) + e.global::<f64>(0x0101_1588);
-        (sum + f64::from(percent)) as f32
+        // `FLD variance; FADD qword 0.5; FADD percent`, kept as a double, then stored as a float.
+        let sum = x87_add(wide(start_variance), e.global::<f64>(0x0101_1588));
+        narrow(x87_add(sum, x87_m32(percent.to_bits())))
     } else {
         0.0
     };
@@ -2065,12 +2186,18 @@ pub fn c_idv_branch_compute(
     let t_tile = if e.mem.u8(info + 0x1D) != 0 {
         ld(e, info + 0x18)
     } else {
-        f64::from(length) / f64::from(size) * ld(e, info + 0x18)
+        x87_mul(
+            x87_div(wide(length), x87_m32(size.to_bits())),
+            m32(e, info + 0x18),
+        )
     };
     let s_tile = if e.mem.u8(info + 0x1C) != 0 {
         ld(e, info + 0x14)
     } else {
-        ld(e, info + 0x14) * f64::from(radius) * ld(e, ANGLE_PERIOD)
+        x87_mul(
+            x87_mul(ld(e, info + 0x14), wide(radius)),
+            m32(e, ANGLE_PERIOD),
+        )
     };
     e.with_stack(0x200, |e, frame| {
         let profile = frame.addr();
@@ -2079,15 +2206,16 @@ pub fn c_idv_branch_compute(
         let child_entry = frame.addr() + 0xC0;
         let interpolated = frame.addr() + 0xD0;
         let word_buffer = frame.addr() + 0x100;
-        e.mem.set_f32(profile, s_tile as f32);
-        e.mem.set_f32(profile + 4, t_tile as f32);
+        e.mem.set_f32(profile, narrow(s_tile));
+        e.mem.set_f32(profile + 4, narrow(t_tile));
         e.mem.set_f32(profile + 8, twist);
         let spline = e.mem.u32(info + 0x68);
-        let mut first_radius = (spline_value(e, spline, 0.0) * f64::from(radius)) as f32;
+        let mut first_radius = narrow(x87_mul(spline_value(e, spline, 0.0), wide(radius)));
         if f64::from(max_radius) > e.global::<f64>(0x0101_2060) {
-            let capped = f64::from(max_radius) * ld(e, 0x010a_549c);
+            // `FLD max; FMUL dword k`, compared unrounded.
+            let capped = x87_mul(x87_load32(max_radius.to_bits()), m32(e, 0x010a_549c));
             if f64::from(first_radius) > capped {
-                first_radius = capped as f32;
+                first_radius = narrow(capped);
                 radius = first_radius;
             }
         }
@@ -2106,7 +2234,7 @@ pub fn c_idv_branch_compute(
                 if remaining < 0 {
                     break;
                 }
-                s_idv_branch_vertex_s_idv_branch_vertex(e, Ptr::new(cursor));
+                e.call(0x00b1_30a0, &args![cursor]);
                 cursor = cursor.wrapping_add(0x48);
             }
             memory
@@ -2171,67 +2299,85 @@ pub fn c_idv_branch_compute(
         let disturbance = e.mem.u32(info + 0x50);
         let variance_b = scaled_variance(e, disturbance, 0.0);
         copy_words(e, first + 0x1C, matrix.addr(), 9);
-        c_rot_transform_operator_p_ov2(e, matrix, Ptr::new(word_buffer), direction);
+        e.call(0x00b1_2b50, &args![matrix, word_buffer, direction]);
         let (x, y, z) = (
             e.mem.f32(word_buffer),
             e.mem.f32(word_buffer + 4),
             e.mem.f32(word_buffer + 8),
         );
-        c_rot_transform_rotate_axis(e, Ptr::new(first + 0x1C), start_variance, x, y, z);
-        let yaw = (f64::from(start_angle) + f64::from(variance_b)) as f32;
-        c_rot_transform_rotate_yz(e, Ptr::new(first + 0x1C), yaw, variance_a);
-        let aimed = c_vec3_operator_p_ov2(
-            e,
-            Ptr::new(BUD_AXIS),
-            Ptr::new(direction_out),
-            Ptr::new(first + 0x1C),
+        e.call(
+            0x00b1_2d50,
+            &args![first + 0x1C, x87_quiet(start_variance), x, y, z],
         );
-        copy_words(e, first, aimed.addr(), 3);
+        let yaw = narrow(x87_add(wide(start_angle), wide(variance_b)));
+        e.call(
+            0x00b1_2c00,
+            &args![first + 0x1C, x87_quiet(yaw), x87_quiet(variance_a)],
+        );
+        let aimed = e
+            .call(0x00b1_2890, &args![BUD_AXIS, direction_out, first + 0x1C])
+            .u32();
+        copy_words(e, first, aimed, 3);
         let spline = e.mem.u32(info + 0x68);
-        let first_scale = (spline_value(e, spline, 0.0) * f64::from(radius)) as f32;
+        let first_scale = narrow(x87_mul(spline_value(e, spline, 0.0), wide(radius)));
         e.mem.set_f32(first + 0x18, first_scale);
         let spline = e.mem.u32(info + 0x5C);
-        let flex_scale = (spline_value(e, spline, 0.0) * f64::from(flexibility)) as f32;
+        let flex_scale = narrow(x87_mul(spline_value(e, spline, 0.0), wide(flexibility)));
         bend_vertex(e, scratch, first, info, 0.0, gravity);
-        let aimed = c_vec3_operator_p_ov2(
-            e,
-            Ptr::new(BUD_AXIS),
-            Ptr::new(direction_out),
-            Ptr::new(first + 0x1C),
-        );
-        copy_words(e, first, aimed.addr(), 3);
+        let aimed = e
+            .call(0x00b1_2890, &args![BUD_AXIS, direction_out, first + 0x1C])
+            .u32();
+        copy_words(e, first, aimed, 3);
         if !geometry.is_null() && level == 0 {
-            let diameter = (ld(e, first + 0x18) + ld(e, first + 0x18)) as f32;
+            // `FLD r; FADD ST0,ST0`.
+            let diameter = narrow(x87_add(ld(e, first + 0x18), ld(e, first + 0x18)));
             e.mem.set_f32(geometry_base + 0x18, diameter);
-            let reach = (f64::from(length) * ld(e, info + 8)) as f32;
+            let reach = narrow(x87_mul(wide(length), m32(e, info + 8)));
             e.mem.set_f32(geometry_base + 0x1C, reach);
         }
         let mut weight = x87_quiet(wind_weight);
         if level <= e.global::<i32>(LEVEL_MARKER) {
-            let value = fn_00b14ae0(e, Ptr::new(base), level, 0.0, flex_scale);
+            let value = e
+                .call(
+                    0x00b1_4ae0,
+                    &args![base, level, 0.0f32, x87_quiet(flex_scale)],
+                )
+                .f32();
             e.mem.set_f32(first + 0x44, value);
             weight = x87_quiet(e.mem.f32(first + 0x44));
         } else if e.global::<u8>(WIND_BLEND_FLAG) != 0 {
-            let value = fn_00b14b10(e, Ptr::new(base), wind_weight, flex_scale);
+            let value = e
+                .call(
+                    0x00b1_4b10,
+                    &args![base, x87_quiet(wind_weight), x87_quiet(flex_scale)],
+                )
+                .f32();
             e.mem.set_f32(first + 0x44, value);
             weight = x87_quiet(e.mem.f32(first + 0x44));
         }
         let ring_segments = i32::from(e.mem.u16(base + 0x28));
         if !is_frond {
-            let ring_parent = if level != 0 { parent_percent } else { 0.0 };
-            fn_00b14450(
-                e,
-                this,
-                Ptr::new(first),
-                0.0,
-                ring_parent,
-                ring_segments,
-                geometry,
-                Ptr::new(profile),
-                weight,
-                wind_group as u8,
-                texture_offset,
-                level,
+            let ring_parent = if level != 0 {
+                x87_quiet(parent_percent)
+            } else {
+                0.0
+            };
+            // The wind group goes as the whole word the exe pushes; the callee reads its byte.
+            e.call(
+                0x00b1_4450,
+                &args![
+                    this,
+                    first,
+                    0.0f32,
+                    ring_parent,
+                    ring_segments,
+                    geometry,
+                    profile,
+                    weight,
+                    wind_group,
+                    x87_quiet(texture_offset),
+                    level
+                ],
             );
         } else {
             let frond = e.global::<u32>(FROND_ENGINE);
@@ -2247,49 +2393,50 @@ pub fn c_idv_branch_compute(
             let vertex = (index as u32)
                 .wrapping_mul(0x48)
                 .wrapping_add(e.mem.u32(base + 0x20));
-            let along =
-                (f64::from(index) / f64::from(e.mem.i32(base + 0x24).wrapping_sub(1))) as f32;
+            // `FILD index; FIDIV count - 1`.
+            let along = narrow(x87_div(
+                f64::from(index),
+                f64::from(e.mem.i32(base + 0x24).wrapping_sub(1)),
+            ));
             let exponent = x87_quiet(e.mem.f32(info + 0x24));
             let packed = e
                 .call(POW, &args![f64::from(along), f64::from(exponent)])
                 .f32();
-            let step = (f64::from(packed) * f64::from(length) - f64::from(running)) as f32;
+            let step = narrow(x87_sub(x87_mul(wide(packed), wide(length)), wide(running)));
             let spline = e.mem.u32(info + 0x68);
-            let vertex_radius = (spline_value(e, spline, packed) * f64::from(radius)) as f32;
+            let vertex_radius = narrow(x87_mul(spline_value(e, spline, packed), wide(radius)));
             e.mem.set_f32(vertex + 0x18, vertex_radius);
             let spline = e.mem.u32(info + 0x5C);
-            let vertex_flex = (spline_value(e, spline, packed) * f64::from(flexibility)) as f32;
+            let vertex_flex = narrow(x87_mul(spline_value(e, spline, packed), wide(flexibility)));
             copy_words(e, vertex + 0x1C, previous + 0x1C, 9);
-            let aimed = c_vec3_operator_p_ov2(
-                e,
-                Ptr::new(BUD_AXIS),
-                Ptr::new(direction_out),
-                Ptr::new(vertex + 0x1C),
-            );
-            copy_words(e, vertex, aimed.addr(), 3);
+            let aimed = e
+                .call(0x00b1_2890, &args![BUD_AXIS, direction_out, vertex + 0x1C])
+                .u32();
+            copy_words(e, vertex, aimed, 3);
             bend_vertex(e, scratch, vertex, info, packed, gravity);
             let disturbance = e.mem.u32(info + 0x50);
             let variance_a = scaled_variance(e, disturbance, packed);
             let disturbance = e.mem.u32(info + 0x50);
             let variance_b = scaled_variance(e, disturbance, packed);
-            c_rot_transform_rotate_yz(e, Ptr::new(vertex + 0x1C), variance_b, variance_a);
-            let aimed = c_vec3_operator_p_ov2(
-                e,
-                Ptr::new(BUD_AXIS),
-                Ptr::new(direction_out),
-                Ptr::new(vertex + 0x1C),
+            e.call(
+                0x00b1_2c00,
+                &args![vertex + 0x1C, x87_quiet(variance_b), x87_quiet(variance_a)],
             );
-            copy_words(e, vertex, aimed.addr(), 3);
+            let aimed = e
+                .call(0x00b1_2890, &args![BUD_AXIS, direction_out, vertex + 0x1C])
+                .u32();
+            copy_words(e, vertex, aimed, 3);
             // `previous` is never null here (it starts as the first vertex); the exe still tests it.
             let source = if previous == 0 {
                 position.addr()
             } else {
                 for k in 0..3 {
-                    let moved = f64::from(step) * ld(e, previous + 4 * k);
+                    let moved = x87_mul(wide(step), m32(e, previous + 4 * k));
                     st(e, interpolated + 4 * k, moved);
                 }
                 for k in 0..3 {
-                    let moved = ld(e, interpolated + 4 * k) + ld(e, previous + 0x0C + 4 * k);
+                    let moved =
+                        x87_add(ld(e, interpolated + 4 * k), m32(e, previous + 0x0C + 4 * k));
                     st(e, interpolated + 0x10 + 4 * k, moved);
                 }
                 interpolated + 0x10
@@ -2297,11 +2444,21 @@ pub fn c_idv_branch_compute(
             copy_words(e, vertex + 0x0C, source, 3);
             let mut vertex_weight = x87_quiet(wind_weight);
             if level <= e.global::<i32>(LEVEL_MARKER) {
-                let value = fn_00b14ae0(e, Ptr::new(base), level, packed, vertex_flex);
+                let value = e
+                    .call(
+                        0x00b1_4ae0,
+                        &args![base, level, x87_quiet(packed), x87_quiet(vertex_flex)],
+                    )
+                    .f32();
                 e.mem.set_f32(vertex + 0x44, value);
                 vertex_weight = x87_quiet(e.mem.f32(vertex + 0x44));
             } else if e.global::<u8>(WIND_BLEND_FLAG) != 0 {
-                let value = fn_00b14b10(e, Ptr::new(base), wind_weight, vertex_flex);
+                let value = e
+                    .call(
+                        0x00b1_4b10,
+                        &args![base, x87_quiet(wind_weight), x87_quiet(vertex_flex)],
+                    )
+                    .f32();
                 e.mem.set_f32(vertex + 0x44, value);
                 vertex_weight = x87_quiet(e.mem.f32(vertex + 0x44));
             }
@@ -2311,31 +2468,36 @@ pub fn c_idv_branch_compute(
                     if f64::from(packed) < f64::from(knee) {
                         1.0
                     } else {
-                        (ld(e, info + 8) * e.global::<f64>(0x0101_a6b0) / (1.0 - ld(e, info + 8)))
-                            as f32
+                        // `FLD k; FMUL qword -1; FLD k; FLD1; FSUBRP; FDIVP`.
+                        narrow(x87_div(
+                            x87_mul(ld(e, info + 8), e.global::<f64>(0x0101_a6b0)),
+                            x87_sub(1.0, ld(e, info + 8)),
+                        ))
                     }
                 } else {
                     parent_percent
                 };
-                fn_00b14450(
-                    e,
-                    this,
-                    Ptr::new(vertex),
-                    packed,
-                    ring_parent,
-                    ring_segments,
-                    geometry,
-                    Ptr::new(profile),
-                    vertex_weight,
-                    wind_group as u8,
-                    texture_offset,
-                    level,
+                e.call(
+                    0x00b1_4450,
+                    &args![
+                        this,
+                        vertex,
+                        x87_quiet(packed),
+                        x87_quiet(ring_parent),
+                        ring_segments,
+                        geometry,
+                        profile,
+                        vertex_weight,
+                        wind_group,
+                        x87_quiet(texture_offset),
+                        level
+                    ],
                 );
             } else {
                 frond_add_point(e, vertex, vertex_weight, wind_group);
             }
             previous = vertex;
-            running = (f64::from(running) + f64::from(step)) as f32;
+            running = narrow(x87_add(wide(running), wide(step)));
             let vertices = e.mem.u32(base + 0x20);
             e.mem.set_f32(
                 (index as u32).wrapping_mul(0x48).wrapping_add(vertices) + 0x40,
@@ -2350,9 +2512,16 @@ pub fn c_idv_branch_compute(
             let offset = e.mem.u16(base + 0x2C);
             e.mem.set_u16(geometry_base + 0x22, offset);
             let ring_length = e.mem.u16(base + 0x28);
-            fn_00b14ed0(e, this, geometry, ring_length);
+            e.call(0x00b1_4ed0, &args![this, geometry, u32::from(ring_length)]);
         }
-        let children = ftol(e, ld(e, info + 0x10) / f64::from(size) * f64::from(length));
+        // `FLD frequency; FDIV size; FMUL length`, then `_ftol2`.
+        let children = ftol(
+            e,
+            x87_mul(
+                x87_div(ld(e, info + 0x10), x87_m32(size.to_bits())),
+                wide(length),
+            ),
+        );
         level = level.wrapping_add(1);
         let is_last = level >= (vector_len(e, BRANCH_INFO_LIST, 4) as i32).wrapping_sub(1);
         if !is_last || e.global::<u8>(EXPAND_LAST_FLAG) != 0 {
@@ -2367,11 +2536,22 @@ pub fn c_idv_branch_compute(
                 }
                 let along_branch = if !is_last && child == 0 {
                     let lower = x87_quiet(e.mem.f32(info + 8));
-                    let upper_a = ((ld(e, info + 0x0C) - f64::from(lower)) * ld(e, 0x0101_ffc0)
-                        + f64::from(lower)) as f32;
+                    // `FLD high; FSUB low; FMUL dword k; FADD low`.
+                    let upper_a = narrow(x87_add(
+                        x87_mul(
+                            x87_sub(ld(e, info + 0x0C), wide(lower)),
+                            m32(e, 0x0101_ffc0),
+                        ),
+                        wide(lower),
+                    ));
                     let lower_b = x87_quiet(e.mem.f32(info + 8));
-                    let upper_b = ((ld(e, info + 0x0C) - f64::from(lower_b)) * ld(e, 0x0101_9de0)
-                        + f64::from(lower_b)) as f32;
+                    let upper_b = narrow(x87_add(
+                        x87_mul(
+                            x87_sub(ld(e, info + 0x0C), wide(lower_b)),
+                            m32(e, 0x0101_9de0),
+                        ),
+                        wide(lower_b),
+                    ));
                     e.call(
                         GET_UNIFORM,
                         &args![RANDOM_GENERATOR, x87_quiet(upper_b), x87_quiet(upper_a)],
@@ -2383,8 +2563,8 @@ pub fn c_idv_branch_compute(
                     e.call(GET_UNIFORM, &args![RANDOM_GENERATOR, lower, upper])
                         .f32()
                 };
-                let distance = (f64::from(along_branch) * f64::from(length)) as f32;
-                c_idv_branch_fill_branch(e, this, Ptr::new(child_entry), distance);
+                let distance = narrow(x87_mul(wide(along_branch), wide(length)));
+                e.call(0x00b1_4be0, &args![this, child_entry, x87_quiet(distance)]);
                 let mut child_weight = x87_quiet(wind_weight);
                 if level.wrapping_sub(1) == e.global::<i32>(LEVEL_MARKER)
                     || e.global::<u8>(WIND_BLEND_FLAG) != 0
@@ -2396,15 +2576,18 @@ pub fn c_idv_branch_compute(
                         e.mem
                             .f32((found as u32).wrapping_mul(0x48).wrapping_add(vertices) + 0x44),
                     );
-                    let upper = ld(
+                    let upper = m32(
                         e,
                         ((found as u32).wrapping_add(1))
                             .wrapping_mul(0x48)
                             .wrapping_add(vertices)
                             + 0x44,
                     );
-                    child_weight = (f64::from(fraction) * (upper - f64::from(lower))
-                        + f64::from(lower)) as f32;
+                    // `FLD fraction; FLD lower; FSUBR upper; FMULP; FADD lower`.
+                    child_weight = narrow(x87_add(
+                        x87_mul(wide(fraction), x87_sub(upper, wide(lower))),
+                        wide(lower),
+                    ));
                 }
                 if !is_last {
                     e.call(RESEED, &args![RANDOM_GENERATOR, seed]);
@@ -2419,32 +2602,33 @@ pub fn c_idv_branch_compute(
                     .wrapping_mul(0x48)
                     .wrapping_add(vertices);
                 let fraction = e.mem.f32(child_entry + 4);
-                vec_interpolate(
-                    e,
-                    Ptr::new(interpolated),
-                    Ptr::new(near + 0x0C),
-                    Ptr::new(far + 0x0C),
-                    fraction,
+                e.call(
+                    0x00b1_3000,
+                    &args![interpolated, near + 0x0C, far + 0x0C, x87_quiet(fraction)],
                 );
                 let mut lerp = 1.0f32;
                 if f64::from(e.mem.f32(info + 0x0C)) != f64::from(e.mem.f32(info + 8)) {
-                    lerp = ((f64::from(along_branch) - ld(e, info + 8))
-                        / (ld(e, info + 0x0C) - ld(e, info + 8))) as f32;
+                    lerp = narrow(x87_div(
+                        x87_sub(wide(along_branch), m32(e, info + 8)),
+                        x87_sub(ld(e, info + 0x0C), m32(e, info + 8)),
+                    ));
                 }
                 if is_last {
-                    c_idv_branch_compute_bud(
-                        e,
-                        this,
-                        this,
-                        size,
-                        level as u32,
-                        Ptr::new(interpolated),
-                        lerp,
-                        Ptr::new(near + 0x1C),
-                        Ptr::new(near),
-                        leaves,
-                        child_weight,
-                        wind_group,
+                    e.call(
+                        0x00b1_3100,
+                        &args![
+                            this,
+                            this,
+                            x87_quiet(size),
+                            level,
+                            interpolated,
+                            x87_quiet(lerp),
+                            near + 0x1C,
+                            near,
+                            leaves,
+                            x87_quiet(child_weight),
+                            wind_group
+                        ],
                     );
                 } else {
                     let found = e.mem.i32(child_entry);
@@ -2456,42 +2640,51 @@ pub fn c_idv_branch_compute(
                         .wrapping_mul(0x48)
                         .wrapping_add(vertices);
                     let fraction = e.mem.f32(child_entry + 4);
-                    let child_radius = (f64::from(fraction)
-                        * (ld(e, far + 0x18) - f64::from(near_radius))
-                        + f64::from(near_radius)) as f32;
+                    // `FLD fraction; FLD near; FSUBR far; FMULP; FADD near`.
+                    let child_radius = narrow(x87_add(
+                        x87_mul(
+                            wide(fraction),
+                            x87_sub(m32(e, far + 0x18), wide(near_radius)),
+                        ),
+                        wide(near_radius),
+                    ));
                     let memory = e.call(OPERATOR_NEW, &args![0x50u32]).u32();
                     let child_branch = if memory != 0 {
-                        c_idv_branch_c_idv_branch(e, Ptr::new(memory), this).addr()
+                        e.call(0x00b1_0dc0, &args![memory, this]).u32()
                     } else {
                         0
                     };
                     e.mem.set_u32(child_entry + 8, child_branch);
-                    let mut child_percent = ((1.0 - f64::from(parent_percent)) * f64::from(lerp)
-                        + f64::from(parent_percent))
-                        as f32;
+                    // `FLD p; FLD1; FSUBRP; FMUL lerp; FADD p`.
+                    let p = parent_percent.to_bits();
+                    let mut child_percent = narrow(x87_add(
+                        x87_mul(x87_sub(1.0, x87_load32(p)), wide(lerp)),
+                        x87_m32(p),
+                    ));
                     if level <= 1 {
-                        child_percent =
-                            (f64::from(child_percent) * f64::from(child_percent)) as f32;
+                        child_percent = narrow(x87_mul(wide(child_percent), wide(child_percent)));
                     }
                     let found = e.mem.i32(child_entry);
                     let vertices = e.mem.u32(base + 0x20);
                     let near = (found as u32).wrapping_mul(0x48).wrapping_add(vertices);
-                    c_idv_branch_compute(
-                        e,
-                        Ptr::new(child_branch),
-                        seed,
-                        size,
-                        level,
-                        Ptr::new(interpolated),
-                        lerp,
-                        child_percent,
-                        Ptr::new(near + 0x1C),
-                        Ptr::new(near),
-                        geometry,
-                        leaves,
-                        child_weight,
-                        wind_group,
-                        child_radius,
+                    e.call(
+                        0x00b1_1050,
+                        &args![
+                            child_branch,
+                            seed,
+                            x87_quiet(size),
+                            level,
+                            interpolated,
+                            x87_quiet(lerp),
+                            x87_quiet(child_percent),
+                            near + 0x1C,
+                            near,
+                            geometry,
+                            leaves,
+                            x87_quiet(child_weight),
+                            wind_group,
+                            x87_quiet(child_radius)
+                        ],
                     );
                     let frond = e.global::<u32>(FROND_ENGINE);
                     let keep = e.call(FROND_FLAG, &args![frond]).bool() && {
@@ -2503,7 +2696,7 @@ pub fn c_idv_branch_compute(
                     } else {
                         let doomed = e.mem.u32(child_entry + 8);
                         if doomed != 0 {
-                            c_idv_branch_destructor(e, Ptr::new(doomed));
+                            e.call(0x00b1_0e90, &args![doomed]);
                             e.call(OPERATOR_DELETE, &args![doomed]);
                         }
                         e.mem.set_u32(child_entry + 8, 0);
@@ -2513,9 +2706,9 @@ pub fn c_idv_branch_compute(
             }
         }
         if is_last {
-            std_vector_int_clear(e, Ptr::new(LOCAL_LEAVES));
+            e.call(0x00b3_2350, &args![LOCAL_LEAVES]);
         }
-        c_idv_branch_compute_volume(e, this);
+        e.call(0x00b1_4b40, &args![this]);
     });
 }
 
@@ -4032,5 +4225,438 @@ mod tests {
         assert_eq!(e.mem.u16(geometry + 0x26), 1);
         assert_eq!(normals.borrow().len(), 6);
         assert_eq!(e.mem.u16(geometry + 0x22), 6);
+    }
+
+    // ---- The x87 steps at the main thread's precision ----
+    //
+    // On the main thread the exe's x87 code runs at 24-bit precision (control word 0x007f), so every
+    // step rounds to a float's 24 bits; on the other threads (0x027f) at 53. The translations compute
+    // each step with the x87 helpers, which follow the control word. Each test runs one input under
+    // the main thread's word and checks the stored floats against the steps done in `f32` (the
+    // exe's arithmetic there), and that the input is one where computing at 53 bits and rounding at
+    // the store gives something else, which is what the translations did before.
+
+    /// Runs the rest of the test under the main thread's control word; puts the default back.
+    struct MainThread;
+
+    impl Drop for MainThread {
+        fn drop(&mut self) {
+            crate::x87::set_control_word(crate::x87::DEFAULT_CONTROL_WORD);
+        }
+    }
+
+    fn main_thread() -> MainThread {
+        crate::x87::set_control_word(0x007f);
+        MainThread
+    }
+
+    fn fl(bits: u32) -> f32 {
+        f32::from_bits(bits)
+    }
+
+    fn bits_of(values: &[f32]) -> Vec<u32> {
+        values.iter().map(|v| v.to_bits()).collect()
+    }
+
+    /// A double standing in for a callee that answers `value` in `ST0`.
+    fn answers(e: &mut Engine, addr: u32, value: f64) {
+        e.register_double(addr, move |_, _| Ret {
+            st0: value,
+            ..Ret::default()
+        });
+    }
+
+    #[test]
+    fn normalize_rounds_each_step_on_the_main_thread() {
+        let mut e = engine();
+        e.register_double(SQRT, |_, a| Ret {
+            st0: dbl(a, 0).sqrt(),
+            ..Ret::default()
+        });
+        let v = [fl(0xc06c_2ffa), fl(0x406c_e497), fl(0xc005_ef7e)];
+        let at = block(&mut e, &v);
+        let main = main_thread();
+        c_vec3_normalize(&mut e, Ptr::new(at));
+        drop(main);
+        let sum = (v[0] * v[0] + v[1] * v[1]) + v[2] * v[2];
+        let inverse = 1.0f32 / (f64::from(sum).sqrt() as f32);
+        let expected = v.map(|x| x * inverse);
+        assert_eq!(bits_of(&floats(&e, at, 3)), bits_of(&expected));
+        let wide = |x: f32| f64::from(x);
+        let sum53 =
+            ((wide(v[0]) * wide(v[0]) + wide(v[1]) * wide(v[1])) + wide(v[2]) * wide(v[2])) as f32;
+        let inverse53 = (1.0 / f64::from(f64::from(sum53).sqrt() as f32)) as f32;
+        let at53 = v.map(|x| (wide(x) * wide(inverse53)) as f32);
+        assert_ne!(bits_of(&expected), bits_of(&at53));
+    }
+
+    #[test]
+    fn the_matrix_product_rounds_each_step_on_the_main_thread() {
+        let mut e = engine();
+        let a = [fl(0xc021_4564), fl(0xc07a_ae5f), fl(0xc060_4c04)];
+        let b = [fl(0xbf80_a054), fl(0x3fca_332a), fl(0x3f90_f726)];
+        let this = block(&mut e, &[a[0], a[1], a[2], 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]);
+        let other = block(&mut e, &[b[0], 0.0, 0.0, b[1], 1.0, 0.0, b[2], 0.0, 1.0]);
+        let out = block(&mut e, &[0.0; 9]);
+        let main = main_thread();
+        c_rot_transform_operator_p(&mut e, Ptr::new(this), Ptr::new(out), Ptr::new(other));
+        drop(main);
+        let expected = (a[0] * b[0] + a[1] * b[1]) + a[2] * b[2];
+        let at53 = ((f64::from(a[0]) * f64::from(b[0]) + f64::from(a[1]) * f64::from(b[1]))
+            + f64::from(a[2]) * f64::from(b[2])) as f32;
+        assert_eq!(e.mem.f32(out).to_bits(), expected.to_bits());
+        assert_ne!(expected.to_bits(), at53.to_bits());
+    }
+
+    #[test]
+    fn the_axis_rotation_rounds_each_step_on_the_main_thread() {
+        let mut e = engine();
+        let (c, s) = (fl(0x3f1b_05bf), fl(0xbf6b_d656));
+        answers(&mut e, SIN, f64::from(s));
+        answers(&mut e, COS, f64::from(c));
+        let axis = [fl(0x3f26_b9f7), fl(0x3f0f_9a1d), fl(0x3f01_d20a)];
+        let out = block(&mut e, &[0.0; 9]);
+        let main = main_thread();
+        c_rot_transform_rotate_axis_from_identity(
+            &mut e,
+            Ptr::new(out),
+            1.0,
+            axis[0],
+            axis[1],
+            axis[2],
+        );
+        drop(main);
+        let m = 1.0 - c;
+        let expected = m * axis[0] * axis[1] + s * axis[2];
+        let (m64, s64) = (f64::from(m), f64::from(s));
+        let at53 =
+            (m64 * f64::from(axis[0]) * f64::from(axis[1]) + s64 * f64::from(axis[2])) as f32;
+        assert_eq!(e.mem.f32(out + 4).to_bits(), expected.to_bits());
+        assert_ne!(expected.to_bits(), at53.to_bits());
+    }
+
+    #[test]
+    fn the_leaf_spacing_box_is_rounded_on_the_main_thread() {
+        // A half width of 2^-30 around a leaf at the point itself: at 53 bits `point < leaf + half`
+        // holds (inside: not clear), at 24 bits the sum rounds back to the leaf's coordinate.
+        let mut e = engine();
+        let info = e.mem.alloc(0x44);
+        e.mem.set_u32(LEAF_INFO, info);
+        let textures = e.mem.alloc(0x54);
+        e.mem.set_f32(textures + 0x48, 1.0);
+        e.mem.set_f32(textures + 0x4c, 1.0);
+        e.mem.set_u32(info + 0x10, PROXY);
+        e.mem.set_u32(info + 0x10 + 0x0c, textures);
+        e.mem.set_u32(info + 0x10 + 0x10, textures + 0x54);
+        e.mem.set_u32(info + 0x28, 0x3080_0000);
+        let point = block(&mut e, &[1.0, 1.0, 1.0]);
+        let leaf = e.mem.alloc(0x10);
+        put(&mut e, leaf + 4, &[1.0, 1.0, 1.0]);
+        let list = e.mem.alloc(0x18);
+        let data = vector(&mut e, list, 4, 1, 1);
+        e.mem.set_u32(data, leaf);
+        let clear = |e: &mut Engine| fn_00b14280(e, Ptr::NULL, Ptr::new(point), 0, Ptr::new(list));
+        assert!(!clear(&mut e));
+        let main = main_thread();
+        let on_main = clear(&mut e);
+        drop(main);
+        assert!(on_main);
+    }
+
+    #[test]
+    fn the_flare_influence_rounds_each_step_on_the_main_thread() {
+        let mut e = engine();
+        e.mem.set_f32(ANGLE_PERIOD, std::f32::consts::TAU);
+        e.mem.set_f32(0x010a_5494, std::f32::consts::PI);
+        e.register_double(ABSOLUTE_VALUE, |_, a| Ret {
+            st0: dbl(a, 0).abs(),
+            ..Ret::default()
+        });
+        e.register_double(POW, |_, a| Ret {
+            st0: dbl(a, 0).powf(dbl(a, 2)),
+            ..Ret::default()
+        });
+        let (d, r) = (fl(0x3f04_f6c7), fl(0x3f09_1354));
+        let flare = block(&mut e, &[0.0, r, 1.0, 2.0, 1.0, 1.0]);
+        let main = main_thread();
+        let value = fn_00b14980(&mut e, Ptr::new(flare), d, 0.0);
+        drop(main);
+        // `1 - d / r`, then the influence 1 times it times `(2 - 0) / 2`.
+        let expected = 1.0 - d / r;
+        let at53 = (1.0 - f64::from(d) / f64::from(r)) as f32;
+        assert_eq!(value.to_bits(), expected.to_bits());
+        assert_ne!(expected.to_bits(), at53.to_bits());
+    }
+
+    #[test]
+    fn the_wind_weights_round_each_step_on_the_main_thread() {
+        let mut e = engine();
+        e.mem.set_i32(LEVEL_MARKER, 1);
+        let (a, b) = (fl(0x3e84_66b0), fl(0x3e9e_15f2));
+        let main = main_thread();
+        let marker = fn_00b14ae0(&mut e, Ptr::NULL, 1, a, b);
+        drop(main);
+        assert_eq!(marker.to_bits(), (1.0 - a * b).to_bits());
+        assert_ne!(
+            marker.to_bits(),
+            ((1.0 - f64::from(a) * f64::from(b)) as f32).to_bits()
+        );
+        let (a, b) = (fl(0x3edd_5a20), fl(0x3f1c_15c4));
+        let main = main_thread();
+        let blend = fn_00b14b10(&mut e, Ptr::NULL, a, b);
+        drop(main);
+        assert_eq!(blend.to_bits(), ((0.0 - a) * b + a).to_bits());
+        let at53 = ((0.0 - f64::from(a)) * f64::from(b) + f64::from(a)) as f32;
+        assert_ne!(blend.to_bits(), at53.to_bits());
+    }
+
+    #[test]
+    fn the_random_float_rounds_each_step_on_the_main_thread() {
+        let mut e = engine();
+        e.mem.set_u64(0x0102_9790, 32767.0f64.to_bits());
+        e.register_double(RAND, |_, _| Ret {
+            eax: 7798,
+            ..Ret::default()
+        });
+        let (low, high) = (fl(0x3f3d_ba85), fl(0xc03d_3939));
+        let main = main_thread();
+        let value = fn_00b14e90(&mut e, low, high);
+        drop(main);
+        let unit = (7798.0f64 / 32767.0) as f32;
+        let expected = unit * (high - low) + low;
+        let at53 = (f64::from(unit) * f64::from(high - low) + f64::from(low)) as f32;
+        assert_eq!(value.to_bits(), expected.to_bits());
+        assert_ne!(expected.to_bits(), at53.to_bits());
+    }
+
+    #[test]
+    fn the_blended_percent_rounds_each_step_on_the_main_thread() {
+        let mut e = engine();
+        let root = e.mem.alloc(0x50);
+        let mid = e.mem.alloc(0x50);
+        let leaf = e.mem.alloc(0x50);
+        let (p, q) = (fl(0x3f66_89a3), fl(0x3f48_3c48));
+        e.mem.set_u32(mid, root);
+        e.mem.set_f32(mid + 4, p);
+        e.mem.set_u32(leaf, mid);
+        e.mem.set_f32(leaf + 4, q);
+        let main = main_thread();
+        let value = fn_00b15110(&mut e, Ptr::new(leaf));
+        drop(main);
+        // The middle branch's value is `(1 - 0) * p + 0 = p`.
+        let expected = (1.0 - p) * q + p;
+        let at53 = ((1.0 - f64::from(p)) * f64::from(q) + f64::from(p)) as f32;
+        assert_eq!(value.to_bits(), expected.to_bits());
+        assert_ne!(expected.to_bits(), at53.to_bits());
+    }
+
+    /// A branch with two vertices: radii `r`, running lengths `lengths`.
+    fn two_vertices(e: &mut Engine, r: [f32; 2], lengths: [f32; 2]) -> u32 {
+        let b = e.mem.alloc(0x50);
+        let v = e.mem.alloc(0x90);
+        for k in 0..2u32 {
+            e.mem.set_f32(v + 0x48 * k + 0x18, r[k as usize]);
+            e.mem.set_f32(v + 0x48 * k + 0x40, lengths[k as usize]);
+        }
+        e.mem.set_u32(b + 0x20, v);
+        e.mem.set_i32(b + 0x24, 2);
+        b
+    }
+
+    #[test]
+    fn the_volume_and_the_fill_round_each_step_on_the_main_thread() {
+        let mut e = engine();
+        let distance = fl(0x4029_8d2c);
+        answers(&mut e, VEC3_DISTANCE, f64::from(distance));
+        let r = [fl(0x3f16_d94b), fl(0x4063_d9b7)];
+        let b = two_vertices(&mut e, r, [0.0, 1.0]);
+        let main = main_thread();
+        c_idv_branch_compute_volume(&mut e, Ptr::new(b));
+        drop(main);
+        let expected = (r[0] + r[1]) * distance + 0.0;
+        let at53 = ((f64::from(r[0]) + f64::from(r[1])) * f64::from(distance)) as f32;
+        assert_eq!(e.mem.f32(b + 0x30).to_bits(), expected.to_bits());
+        assert_ne!(expected.to_bits(), at53.to_bits());
+
+        let (low, high, length) = (fl(0x405e_2970), fl(0x407e_747c), fl(0x3f6e_110f));
+        let b = two_vertices(&mut e, [0.0, 0.0], [low, high]);
+        let out = e.mem.alloc(8);
+        let main = main_thread();
+        c_idv_branch_fill_branch(&mut e, Ptr::new(b), Ptr::new(out), length);
+        drop(main);
+        let expected = (length - low) / (high - low);
+        let at53 =
+            ((f64::from(length) - f64::from(low)) / (f64::from(high) - f64::from(low))) as f32;
+        assert_eq!(e.mem.f32(out + 4).to_bits(), expected.to_bits());
+        assert_ne!(expected.to_bits(), at53.to_bits());
+    }
+
+    #[test]
+    fn the_ring_points_round_each_step_on_the_main_thread() {
+        // At angle 0 the ring direction is the transform's second row; the point is
+        // `ring * radius + position`.
+        let mut e = engine();
+        e.mem.set_u64(0x0101_2070, 1.0f64.to_bits());
+        e.register_double(COS, |_, a| Ret {
+            st0: dbl(a, 0).cos(),
+            ..Ret::default()
+        });
+        e.register_double(SIN, |_, a| Ret {
+            st0: dbl(a, 0).sin(),
+            ..Ret::default()
+        });
+        silence(
+            &mut e,
+            &[
+                0x00b3_01f0,
+                0x00b3_05f0,
+                0x00b3_0660,
+                0x00b3_0020,
+                0x00b1_2810,
+            ],
+        );
+        let points = sample(&mut e, 0x00b3_00c0, 1, 3);
+        let (ring, radius, position) = (fl(0x4015_f443), fl(0x4001_2c5e), fl(0xc059_0f0c));
+        let vertex = e.mem.alloc(0x48);
+        e.mem.set_f32(vertex + 0x0c, position);
+        e.mem.set_f32(vertex + 0x18, radius);
+        e.mem.set_f32(vertex + 0x28, ring);
+        let this = e.mem.alloc(0x50);
+        let geometry = e.mem.alloc(0x190);
+        let profile = block(&mut e, &[1.0, 1.0, 1.0]);
+        let main = main_thread();
+        fn_00b14450(
+            &mut e,
+            Ptr::new(this),
+            Ptr::new(vertex),
+            0.5,
+            0.5,
+            0,
+            Ptr::new(geometry),
+            Ptr::new(profile),
+            1.0,
+            0,
+            0.0,
+            0,
+        );
+        drop(main);
+        let expected = ring * radius + position;
+        let at53 = (f64::from(ring) * f64::from(radius) + f64::from(position)) as f32;
+        assert_eq!(points.borrow()[0][0].to_bits(), expected.to_bits());
+        assert_ne!(expected.to_bits(), at53.to_bits());
+    }
+
+    #[test]
+    fn the_flare_angles_round_each_step_on_the_main_thread() {
+        // The fourth flare's angle `factor * 3 + start`, with the period high enough not to wrap.
+        let mut e = engine();
+        e.mem.set_f32(ANGLE_PERIOD, 10.0);
+        let (start, factor) = (fl(0x3f94_2287), fl(0x3fbd_2ac1));
+        // `rand` and `sqrt` stood in, should a draw or a root reach them.
+        e.register_double(RAND, |_, _| Ret::default());
+        e.register_double(SQRT, |_, a| Ret {
+            st0: dbl(a, 0).sqrt(),
+            ..Ret::default()
+        });
+        let draws = Rc::new(Cell::new(0u32));
+        let count = draws.clone();
+        e.register_double(0x00b1_4e90, move |_, _| {
+            let n = count.get();
+            count.set(n + 1);
+            Ret {
+                st0: f64::from(if n == 0 { start } else { factor }),
+                ..Ret::default()
+            }
+        });
+        let flares = sample(&mut e, 0x00b1_5280, 1, 1);
+        let info = e.mem.alloc(0x74);
+        e.mem.set_i32(info + 0x28, 4);
+        let this = e.mem.alloc(0x50);
+        let main = main_thread();
+        fn_00b14ca0(&mut e, Ptr::new(this), Ptr::new(info));
+        drop(main);
+        let expected = factor * 3.0 + start;
+        let at53 = (f64::from(factor) * 3.0 + f64::from(start)) as f32;
+        assert_eq!(flares.borrow()[3][0].to_bits(), expected.to_bits());
+        assert_ne!(expected.to_bits(), at53.to_bits());
+    }
+
+    #[test]
+    fn the_bud_length_multiplies_the_splines_unrounded_value() {
+        // 00b131c0: `FMUL size` on the length spline's value as `Evaluate` leaves it on the x87
+        // stack: rounding it to a float first (as the translation did) gives another length. At
+        // either precision.
+        let spline_value = 0.100_000_009_1f64;
+        let size = 3.0f32;
+        let expected = (spline_value * f64::from(size)) as f32;
+        assert_ne!(expected, ((spline_value as f32) * size));
+        for word in [crate::x87::DEFAULT_CONTROL_WORD, 0x007f] {
+            let mut e = engine();
+            answers(&mut e, SPLINE_EVALUATE, spline_value);
+            answers(&mut e, GET_UNIFORM, 0.0);
+            e.register_double(SQRT, |_, a| Ret {
+                st0: dbl(a, 0).sqrt(),
+                ..Ret::default()
+            });
+            e.register_double(RAND, |_, _| Ret::default());
+            silence(
+                &mut e,
+                &[
+                    0x00b1_30a0,
+                    0x00b1_2b50,
+                    0x00b1_2d50,
+                    0x00b1_34d0,
+                    0x00b1_2890,
+                    0x00b1_3040,
+                    0x00b1_2790,
+                    0x00b1_3c10,
+                ],
+            );
+            // The sum answers its result slot, which the bud copies from.
+            e.register_double(VEC3_ADD, |_, a| Ret {
+                eax: a[1],
+                ..Ret::default()
+            });
+            let scaled = Rc::new(Cell::new(0u32));
+            let sink = scaled.clone();
+            e.register_double(VEC3_SCALE, move |_, a| {
+                sink.set(a[2]);
+                Ret::default()
+            });
+            let info = e.mem.alloc(0x74);
+            e.mem.set_i32(info + 4, 1);
+            e.mem.set_u32(info + 0x60, 0x1234);
+            let list = e.mem.alloc(0x18);
+            let data = vector(&mut e, list, 4, 1, 1);
+            e.mem.set_u32(data, info);
+            copy_words(&mut e, BRANCH_INFO_LIST, list, 6);
+            let leaf_info_block = e.mem.alloc(0x44);
+            e.mem.set_u32(LEAF_INFO, leaf_info_block);
+            let position = block(&mut e, &[0.0; 3]);
+            let matrix = block(&mut e, &[0.0; 9]);
+            crate::x87::set_control_word(word);
+            c_idv_branch_compute_bud(
+                &mut e,
+                Ptr::NULL,
+                Ptr::NULL,
+                size,
+                0,
+                Ptr::new(position),
+                0.5,
+                Ptr::new(matrix),
+                Ptr::new(position),
+                Ptr::NULL,
+                1.0,
+                0,
+            );
+            crate::x87::set_control_word(crate::x87::DEFAULT_CONTROL_WORD);
+            // The length over one segment is above the minimum (0, the constant unmapped as zero).
+            let product = if word == 0x007f {
+                (spline_value * f64::from(size)) as f32
+            } else {
+                expected
+            };
+            assert_eq!(scaled.get(), product.to_bits(), "control word {word:04x}");
+        }
     }
 }
