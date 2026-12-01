@@ -823,14 +823,26 @@ fn accum_case(e: &mut Engine, case: &Case) -> Vec<u32> {
     vec![a, time, 0x0abc_0de0, result_at(e)]
 }
 
-/// What the accumulation tests add: the blend's in-place quaternion steps, many cases.
+/// What the accumulation tests use: the families but the dispatch family, the blend's in-place
+/// quaternion steps, many cases. `NiMatrix3` times a point (`004b4500`, the dispatch family's, which
+/// turns the items' translations) is native in `f64` on every thread, a few ulps from the exe's on
+/// main (its own test allows them): here its translation runs on both sides, so these comparisons
+/// stay bit for bit; the transform tests reach it directly.
 trait Accum {
     fn accum(self) -> Diff;
 }
 
 impl Accum for Diff {
     fn accum(self) -> Diff {
-        self.common()
+        self.family(&animation::ANIMATION)
+            .family(&anim_keys::ANIM_KEYS)
+            .family(&pathing::PATHING)
+            .family(&leaf::LEAVES)
+            .goes_by_address(&[SQRT, FMOD, 0x004b_4500])
+            .translation_calls_plainly(&[FABS])
+            .allow_nan_payloads()
+            .max_calls(MAX_CALLS)
+            .float_sweep(FLOAT_SWEEP)
             .ignore_calls(&[QUATERNION_SET, QUATERNION_NEGATE, QUATERNION_SCALE])
             .inputs(&inputs(&ACCUM_WORDS))
             .max_cases(768)
