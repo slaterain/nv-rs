@@ -28,7 +28,6 @@ const FLAG_OBJECT_CHECK: u32 = 0x0042_ce10;
 /// The update data's constructor (`0043d410`, `thiscall(data, time, 1, 0)`), the controllers' set
 /// (`00a5c000`), `NiPointer`'s init from a pointer (`00633c90`) and release (`0045cec0`).
 const UPDATE_DATA_CONSTRUCT: u32 = 0x0043_d410;
-const OBJECT_SET_CONTROLLERS: u32 = 0x00a5_c000;
 const NI_POINTER_INIT: u32 = 0x0063_3c90;
 const NI_POINTER_RELEASE: u32 = 0x0045_cec0;
 
@@ -103,21 +102,30 @@ pub fn update_scene_graph_no_controller(e: &mut Engine, this: Ptr) {
             e.with_stack(4, |e, saved_accum| {
                 e.call(NI_POINTER_INIT, &args![saved_accum, accum_controllers]);
                 let root = pointer_get(e, a + ANIM_ROOT);
-                e.call(OBJECT_SET_CONTROLLERS, &args![root, 0u32]);
+                set_controllers(e, root, 0u32);
                 let accum_root = e.mem.u32(a + ACCUM_ROOT);
-                e.call(OBJECT_SET_CONTROLLERS, &args![accum_root, 0u32]);
+                set_controllers(e, accum_root, 0u32);
                 let root = pointer_get(e, a + ANIM_ROOT);
                 // The root's `UpdateDownwardPass` (+0xa4): the scene family's dispatch, directly.
                 scene::walk::downward(e, root, data.addr(), 0);
                 let controllers = pointer_get(e, saved_root.addr());
                 let root = pointer_get(e, a + ANIM_ROOT);
-                e.call(OBJECT_SET_CONTROLLERS, &args![root, controllers]);
+                set_controllers(e, root, controllers);
                 let controllers = pointer_get(e, saved_accum.addr());
                 let accum_root = e.mem.u32(a + ACCUM_ROOT);
-                e.call(OBJECT_SET_CONTROLLERS, &args![accum_root, controllers]);
+                set_controllers(e, accum_root, controllers);
                 e.call(NI_POINTER_RELEASE, &args![saved_accum]);
             });
             e.call(NI_POINTER_RELEASE, &args![saved_root]);
         });
     });
+}
+
+/// `NiObjectNET::SetControllers` (`00a5c000`, the scene family's) of `object`, a typed call.
+fn set_controllers(e: &mut Engine, object: u32, controllers: u32) {
+    typed_call!(
+        scene::FAMILY,
+        0x00a5_c000,
+        scene::node::set_controllers(e, Ptr::new(object), controllers)
+    );
 }

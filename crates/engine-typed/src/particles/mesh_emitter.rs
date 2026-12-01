@@ -128,7 +128,10 @@ pub fn position_velocity(e: &mut Engine, this: Ptr, position: Ptr, velocity: Ptr
         return;
     };
     let at = this.addr();
-    let geometry = word(e, word(e, at.wrapping_add(GEOMETRIES)).wrapping_add(index * 4));
+    let geometry = word(
+        e,
+        word(e, at.wrapping_add(GEOMETRIES)).wrapping_add(index * 4),
+    );
     if geometry == 0 {
         return;
     }
@@ -154,7 +157,11 @@ pub fn position_velocity(e: &mut Engine, this: Ptr, position: Ptr, velocity: Ptr
             );
         }
         1 | 3 => {
-            typed_call!(FAMILY, 0x00c1_eb20, face_emit(e, this, g, position, velocity));
+            typed_call!(
+                FAMILY,
+                0x00c1_eb20,
+                face_emit(e, this, g, position, velocity)
+            );
         }
         2 | 4 if skin != 0 => {
             e.call(
@@ -163,7 +170,11 @@ pub fn position_velocity(e: &mut Engine, this: Ptr, position: Ptr, velocity: Ptr
             );
         }
         2 | 4 => {
-            typed_call!(FAMILY, 0x00c1_dae0, edge_emit(e, this, g, position, velocity));
+            typed_call!(
+                FAMILY,
+                0x00c1_dae0,
+                edge_emit(e, this, g, position, velocity)
+            );
         }
         _ if skin != 0 => {
             e.call(
@@ -172,7 +183,11 @@ pub fn position_velocity(e: &mut Engine, this: Ptr, position: Ptr, velocity: Ptr
             );
         }
         _ => {
-            typed_call!(FAMILY, 0x00c1_d9e0, vertex_emit(e, this, g, position, velocity));
+            typed_call!(
+                FAMILY,
+                0x00c1_d9e0,
+                vertex_emit(e, this, g, position, velocity)
+            );
         }
     }
 }
@@ -334,7 +349,11 @@ fn face_emit_in<R: Real>(
     }
     if e.vcall(g, SLOT_TRIANGLE_BASED, &args![]).u32() == 0 {
         if is_lines(e, g) {
-            return typed_call!(FAMILY, 0x00c1_dae0, edge_emit(e, this, geometry, position, velocity));
+            return typed_call!(
+                FAMILY,
+                0x00c1_dae0,
+                edge_emit(e, this, geometry, position, velocity)
+            );
         }
         return false;
     }
@@ -356,13 +375,21 @@ fn face_emit_in<R: Real>(
     let (oa, ob, oc) = (a * 12, b * 12, c * 12);
     let corner = |e: &Engine, base: u32, offset: u32| -> [u32; 3] {
         let at = base.wrapping_add(offset);
-        [word(e, at), word(e, at.wrapping_add(4)), word(e, at.wrapping_add(8))]
+        [
+            word(e, at),
+            word(e, at.wrapping_add(4)),
+            word(e, at.wrapping_add(8)),
+        ]
     };
     let [ax, ay, az] = corner(e, vertices, oa);
     let [bx, by, bz] = corner(e, vertices, ob);
     let [cx, cy, cz] = corner(e, vertices, oc);
     let l = R::load;
-    let sum = [(l(bx) + l(ax)).store(), (l(ay) + l(by)).store(), (l(az) + l(bz)).store()];
+    let sum = [
+        (l(bx) + l(ax)).store(),
+        (l(ay) + l(by)).store(),
+        (l(az) + l(bz)).store(),
+    ];
     let total = [
         (l(sum[0]) + l(cx)).store(),
         (l(cy) + l(sum[1])).store(),
@@ -379,7 +406,11 @@ fn face_emit_in<R: Real>(
         let [nax, nay, naz] = corner(e, normals, oa);
         let [nbx, nby, nbz] = corner(e, normals, ob);
         let [ncx, ncy, ncz] = corner(e, normals, oc);
-        let u = [(l(nbx) + l(nax)).store(), (l(nay) + l(nby)).store(), (l(naz) + l(nbz)).store()];
+        let u = [
+            (l(nbx) + l(nax)).store(),
+            (l(nay) + l(nby)).store(),
+            (l(naz) + l(nbz)).store(),
+        ];
         let w = [
             (l(u[0]) + l(ncx)).store(),
             (l(ncy) + l(u[1])).store(),
@@ -396,15 +427,24 @@ fn face_emit_in<R: Real>(
         let v = velocity.addr();
         let length = length_of::<R>(e, v);
         for (k, value) in (0u32..).zip(n) {
-            e.mem.set_u32(v.wrapping_add(4 * k), (l(value) * length).store());
+            e.mem
+                .set_u32(v.wrapping_add(4 * k), (l(value) * length).store());
         }
     }
     if word(e, this_at.wrapping_add(EMISSION_TYPE)) != 3 {
         into_system_call(e, this, geometry, position, velocity);
         return true;
     }
-    let edge1 = [(l(bx) - l(ax)).store(), (l(by) - l(ay)).store(), (l(bz) - l(az)).store()];
-    let edge2 = [(l(cx) - l(ax)).store(), (l(cy) - l(ay)).store(), (l(cz) - l(az)).store()];
+    let edge1 = [
+        (l(bx) - l(ax)).store(),
+        (l(by) - l(ay)).store(),
+        (l(bz) - l(az)).store(),
+    ];
+    let edge2 = [
+        (l(cx) - l(ax)).store(),
+        (l(cy) - l(ay)).store(),
+        (l(cz) - l(az)).store(),
+    ];
     let first = random_unit::<R>(e);
     let scale = typed_call!(
         FAMILY,
@@ -414,13 +454,13 @@ fn face_emit_in<R: Real>(
     .to_bits();
     let along = l(random_unit::<R>(e));
     let s = l(scale);
-    for k in 0..3usize {
-        let q = (l(edge2[k]) * along).store();
-        let d = (l(q) - l(edge1[k])).store();
+    for (k, i) in (0u32..).zip(0..3usize) {
+        let q = (l(edge2[i]) * along).store();
+        let d = (l(q) - l(edge1[i])).store();
         let m = (l(d) * s).store();
-        let o = (l(m) + l([ax, ay, az][k])).store();
+        let o = (l(m) + l([ax, ay, az][i])).store();
         e.mem
-            .set_u32(p.wrapping_add(4 * k as u32), (l(edge1[k]) + l(o)).store());
+            .set_u32(p.wrapping_add(4 * k), (l(edge1[i]) + l(o)).store());
     }
     into_system_call(e, this, geometry, position, velocity);
     true
@@ -545,18 +585,22 @@ fn edge_emit_in<R: Real>(
                 return false;
             }
             let random = rand(e);
-            e.mem.set_u32(at(0x5c), u32::from_ne_bytes(random.to_ne_bytes()));
+            e.mem
+                .set_u32(at(0x5c), u32::from_ne_bytes(random.to_ne_bytes()));
             let data = word(e, g.wrapping_add(MODEL_DATA));
             let last = u32::from(e.mem.u16(data.wrapping_add(VERTEX_COUNT))).wrapping_sub(1);
-            let fraction = (R::narrow(f64::from(random)) / R::narrow(e.global::<f64>(RAND_MAX))).store();
+            let fraction =
+                (R::narrow(f64::from(random)) / R::narrow(e.global::<f64>(RAND_MAX))).store();
             e.mem.set_u32(at(0x1c), fraction);
             e.mem.set_u32(at(0x5c), last);
             // `FILD dword` of the count minus one (signed), times the fraction, `FISTP qword` chopped.
             let wide = R::narrow(f64::from(i32::from_ne_bytes(last.to_ne_bytes())));
             let integer = fistp_chop64((wide * R::load(fraction)).wide());
             let [b0, b1, b2, b3, b4, b5, b6, b7] = integer.to_le_bytes();
-            e.mem.set_u32(at(0x1c), u32::from_le_bytes([b0, b1, b2, b3]));
-            e.mem.set_u32(at(0x20), u32::from_le_bytes([b4, b5, b6, b7]));
+            e.mem
+                .set_u32(at(0x1c), u32::from_le_bytes([b0, b1, b2, b3]));
+            e.mem
+                .set_u32(at(0x20), u32::from_le_bytes([b4, b5, b6, b7]));
             let index = u32::from_le_bytes([b0, b1, b2, b3]);
             e.mem.set_u32(at(0x14), u32::from(low16(index)));
             e.mem
@@ -612,8 +656,10 @@ fn edge_emit_in<R: Real>(
         }
         if word(e, this.addr().wrapping_add(EMISSION_TYPE)) == 4 {
             let random = rand(e);
-            e.mem.set_u32(at(0x5c), u32::from_ne_bytes(random.to_ne_bytes()));
-            let fraction = (R::narrow(f64::from(random)) / R::narrow(e.global::<f64>(RAND_MAX))).store();
+            e.mem
+                .set_u32(at(0x5c), u32::from_ne_bytes(random.to_ne_bytes()));
+            let fraction =
+                (R::narrow(f64::from(random)) / R::narrow(e.global::<f64>(RAND_MAX))).store();
             e.mem.set_u32(at(0x5c), fraction);
             let (ax, ay, az) = (lf(e, 0x28), lf(e, 0x2c), lf(e, 0x30));
             let d = (lf(e, 0x1c) - ax).store();
@@ -627,7 +673,9 @@ fn edge_emit_in<R: Real>(
                 let value = (lf(e, from) * fraction).store();
                 e.mem.set_u32(at(to), value);
             }
-            for (k, (a, from, to)) in (0u32..).zip([(ax, 0x40, 0x4c), (ay, 0x44, 0x50), (az, 0x48, 0x54)]) {
+            for (k, (a, from, to)) in
+                (0u32..).zip([(ax, 0x40, 0x4c), (ay, 0x44, 0x50), (az, 0x48, 0x54)])
+            {
                 let value = (a + lf(e, from)).store();
                 e.mem.set_u32(at(to), value);
                 e.mem.set_u32(p.wrapping_add(4 * k), value);
@@ -670,7 +718,12 @@ fn into_system_in<R: Real>(e: &mut Engine, this: Ptr, geometry: Ptr, position: P
     e.with_stack(0xc4, |e, frame| {
         let f = frame.addr();
         let (geometry_world, world, inverse) = (f + 0x5c, f + 0x28, f + 0x90);
-        copy_words(e, geometry.addr().wrapping_add(WORLD_TRANSFORM), geometry_world, 13);
+        copy_words(
+            e,
+            geometry.addr().wrapping_add(WORLD_TRANSFORM),
+            geometry_world,
+            13,
+        );
         let target = word(e, at.wrapping_add(TARGET));
         copy_words(e, target.wrapping_add(WORLD_TRANSFORM), world, 13);
         typed_call!(

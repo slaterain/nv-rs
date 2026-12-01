@@ -94,12 +94,12 @@ fn word(e: &Engine, at: u32) -> u32 {
     e.mem.u32(at)
 }
 
-/// A controller's `Update` (slot +0x94, `thiscall(this, update data)`) done directly when `update`,
-/// the function its slot holds, is one of this family's controllers' (the system's update controller,
-/// the emitter controller, the modifier on/off controller): true when it ran, false for any other.
-pub(crate) fn update_known(e: &mut Engine, controller: u32, update: u32, data: u32) -> bool {
+/// A controller's `Update` (slot +0x94, `thiscall(this, update data)`) done directly when `body`, the
+/// function its slot holds, is one of this family's controllers' (the system's update controller, the
+/// emitter controller, the modifier on/off controller): true when it ran, false for any other.
+pub(crate) fn update_known(e: &mut Engine, controller: u32, body: u32, data: u32) -> bool {
     let (this, data) = (Ptr::new(controller), Ptr::new(data));
-    match update {
+    match body {
         0x00c2_71c0 => typed_call!(
             FAMILY,
             0x00c2_71c0,
@@ -383,9 +383,17 @@ pub fn emit(
     rate: f32,
 ) {
     if float_precision() {
-        emit_in::<f32>(e, this, [time, current, last, start, stop, rate].map(f32::to_bits));
+        emit_in::<f32>(
+            e,
+            this,
+            [time, current, last, start, stop, rate].map(f32::to_bits),
+        );
     } else {
-        emit_in::<f64>(e, this, [time, current, last, start, stop, rate].map(f32::to_bits));
+        emit_in::<f64>(
+            e,
+            this,
+            [time, current, last, start, stop, rate].map(f32::to_bits),
+        );
     }
 }
 
@@ -398,7 +406,11 @@ fn emit_in<R: Real>(e: &mut Engine, this: Ptr, words: EmitWords) {
         return;
     }
     // `FCOM ST2; TEST AH,0x41; JP`: the end is the stop when the current time is past it.
-    let end = if current_r > stop_r { stop_r } else { current_r };
+    let end = if current_r > stop_r {
+        stop_r
+    } else {
+        current_r
+    };
     let span = (end - start_r).store();
     let begin = if start_r <= last_r {
         (last_r - start_r).store()
@@ -533,11 +545,7 @@ fn update_in<R: Real>(e: &mut Engine, this: Ptr<NiTimeController>, time: Ptr) {
     let active_known = !is_no_time(e, active_time);
     let birth_slot = word(e, at.wrapping_add(INTERPOLATOR));
     let birth_time = blend_time(e, BLEND_FLOAT_RTTI, birth_slot);
-    let birth = typed_call!(
-        FAMILY,
-        0x0063_9b60,
-        birth_rate_interpolator(e, this.cast())
-    );
+    let birth = typed_call!(FAMILY, 0x0063_9b60, birth_rate_interpolator(e, this.cast()));
     let birth_known = !is_no_time(e, birth_time);
     if active == 0 || birth == 0 {
         return;
@@ -548,7 +556,8 @@ fn update_in<R: Real>(e: &mut Engine, this: Ptr<NiTimeController>, time: Ptr) {
     } else {
         scaled
     };
-    if e.mem.u8(at.wrapping_add(8)) & 0x20 != 0 && word(e, at.wrapping_add(LAST_BIRTH_RATE)) != birth
+    if e.mem.u8(at.wrapping_add(8)) & 0x20 != 0
+        && word(e, at.wrapping_add(LAST_BIRTH_RATE)) != birth
     {
         let target = e.get(this, NiTimeController::m_pkTarget);
         e.mem.set_u32(at.wrapping_add(LAST_SCALED_TIME), quiet(t));
@@ -559,7 +568,11 @@ fn update_in<R: Real>(e: &mut Engine, this: Ptr<NiTimeController>, time: Ptr) {
     // The exe's frame from E-0x48 to E+8 (E: the stack pointer at entry); the words it passes by
     // address live at their offsets in it.
     e.with_stack(0x50, |e, frame| {
-        let slot = |offset: i32| frame.addr().wrapping_add(0x48u32.wrapping_add_signed(offset));
+        let slot = |offset: i32| {
+            frame
+                .addr()
+                .wrapping_add(0x48u32.wrapping_add_signed(offset))
+        };
         e.mem.set_u32(at.wrapping_add(LAST_BIRTH_RATE), birth);
         let keys = typed_call!(
             animation::FAMILY,
@@ -596,7 +609,11 @@ fn update_posed<R: Real>(
     t: u32,
     frame: Ptr,
 ) {
-    let slot = |offset: i32| frame.addr().wrapping_add(0x48u32.wrapping_add_signed(offset));
+    let slot = |offset: i32| {
+        frame
+            .addr()
+            .wrapping_add(0x48u32.wrapping_add_signed(offset))
+    };
     let at = this.addr();
     let target = e.get(this, NiTimeController::m_pkTarget);
     bool_update(e, active, 0, target, slot(4));
@@ -623,12 +640,18 @@ fn update_posed<R: Real>(
         return;
     }
     let keys = e
-        .call(BIRTH_GET_KEYS, &args![birth, slot(-4), slot(-0x10), slot(-0x41)])
+        .call(
+            BIRTH_GET_KEYS,
+            &args![birth, slot(-4), slot(-0x10), slot(-0x41)],
+        )
         .u32();
     let size = u32::from(e.mem.u8(slot(-0x41)));
     let count = word(e, slot(-4));
     let first_time = quiet(word(e, keys));
-    let last_time = quiet(word(e, keys.wrapping_add(count.wrapping_sub(1).wrapping_mul(size))));
+    let last_time = quiet(word(
+        e,
+        keys.wrapping_add(count.wrapping_sub(1).wrapping_mul(size)),
+    ));
     let half = R::narrow(e.global::<f64>(HALF));
     // What the first stretch adds to the second one's emit time (0 unless the time wrapped).
     let mut offset = 0;
@@ -653,7 +676,11 @@ fn update_posed<R: Real>(
     float_update(e, birth, quiet(middle), target, slot(-0x30));
     let rate = word(e, slot(-0x30));
     let emit_time = (R::load(system_time) + stretch + R::load(offset)).store();
-    emit_words(e, this.cast(), [emit_time, t, previous, first_time, t, rate]);
+    emit_words(
+        e,
+        this.cast(),
+        [emit_time, t, previous, first_time, t, rate],
+    );
 }
 
 /// The middle of `start .. end` as the update computes it: `0.5 * (end - start) + start`, stored.
@@ -673,7 +700,11 @@ fn update_keyed<R: Real>(
     count: u32,
     frame: Ptr,
 ) {
-    let slot = |offset: i32| frame.addr().wrapping_add(0x48u32.wrapping_add_signed(offset));
+    let slot = |offset: i32| {
+        frame
+            .addr()
+            .wrapping_add(0x48u32.wrapping_add_signed(offset))
+    };
     let at = this.addr();
     e.mem.set_u32(slot(-8), 0);
     // `NiBoolKey::GenInterp` (`00a29250`, cdecl) with the exe's six words (the key size is the whole
@@ -690,7 +721,15 @@ fn update_keyed<R: Real>(
         ];
         if anim_keys::runs_in_place(e, BOOL_GEN_INTERP, &words) {
             let [time, keys, kind, count, last, size] = words;
-            anim_keys::bool_keys::gen_interp_at(e, f32::from_bits(time), keys, kind, count, last, size)
+            anim_keys::bool_keys::gen_interp_at(
+                e,
+                f32::from_bits(time),
+                keys,
+                kind,
+                count,
+                last,
+                size,
+            )
         } else {
             e.call(BOOL_GEN_INTERP, &words).u8()
         }
@@ -763,7 +802,11 @@ fn update_keyed<R: Real>(
                 emit_current = quiet(t);
                 emit_last = quiet(word(e, keys));
                 from = start_bits;
-                to = if R::load(end_bits) < now { end_bits } else { quiet(t) };
+                to = if R::load(end_bits) < now {
+                    end_bits
+                } else {
+                    quiet(t)
+                };
                 sample = middle(from, to, half);
             }
         } else if end_time < now {

@@ -144,7 +144,11 @@ fn random_signed<R: Real>(e: &mut Engine) -> u32 {
 
 /// `_ftol2` (typed) of a register value: the truncated integer's low word.
 pub(super) fn ftol<R: Real>(e: &mut Engine, value: R) -> u32 {
-    let integer = typed_call!(crt::FAMILY, 0x00ec_62c0, crt::math::ftol2_sse(e, value.wide()));
+    let integer = typed_call!(
+        crt::FAMILY,
+        0x00ec_62c0,
+        crt::math::ftol2_sse(e, value.wide())
+    );
     u32::from_le_bytes([0, 1, 2, 3].map(|k| integer.to_le_bytes()[k]))
 }
 
@@ -193,7 +197,8 @@ fn emit_particles_in<R: Real>(e: &mut Engine, this: Ptr, time: u32, count: u32, 
         let age = quiet(word(e, ages.addr().wrapping_add(4 * u32::from(i))));
         let unit = random_unit::<R>(e);
         let half = double::<R>(e, HALF);
-        let life_span = ((R::load(unit) - half) * field(e, LIFE_SPAN_VAR) + field(e, LIFE_SPAN)).store();
+        let life_span =
+            ((R::load(unit) - half) * field(e, LIFE_SPAN_VAR) + field(e, LIFE_SPAN)).store();
         if R::load(life_span) < R::load(age) {
             i = i.wrapping_add(1);
             continue;
@@ -229,15 +234,15 @@ fn emit_particles_in<R: Real>(e: &mut Engine, this: Ptr, time: u32, count: u32, 
             (R::load(a_declination) * R::load(entry(e, TABLE_A, planar_index))).store();
         let z_direction = quiet(entry(e, TABLE_B, declination_index));
         let speed = R::load(speed);
-        e.mem
-            .set_u32(info, (R::load(x_direction) * speed).store());
+        e.mem.set_u32(info, (R::load(x_direction) * speed).store());
         e.mem
             .set_u32(info.wrapping_add(4), (R::load(y_direction) * speed).store());
         e.mem
             .set_u32(info.wrapping_add(8), (speed * R::load(z_direction)).store());
         e.mem.set_u32(info.wrapping_add(INFO_AGE), age);
         e.mem.set_u16(info.wrapping_add(INFO_GENERATION), 0);
-        e.mem.set_u32(info.wrapping_add(INFO_LIFE_SPAN), quiet(life_span));
+        e.mem
+            .set_u32(info.wrapping_add(INFO_LIFE_SPAN), quiet(life_span));
 
         let position = vertices.wrapping_add(k * 0xc);
         place(e, at, position, info);
@@ -267,7 +272,8 @@ fn emit_particles_in<R: Real>(e: &mut Engine, this: Ptr, time: u32, count: u32, 
         }
         let age_now = word(e, info.wrapping_add(INFO_AGE));
         let last_update = (R::load(time) - R::load(age_now)).store();
-        e.mem.set_u32(info.wrapping_add(INFO_LAST_UPDATE), last_update);
+        e.mem
+            .set_u32(info.wrapping_add(INFO_LAST_UPDATE), last_update);
         typed_call!(
             FAMILY,
             0x00c1_aee0,
@@ -374,7 +380,8 @@ fn rotation_initialize_in<R: Real>(e: &mut Engine, this: Ptr, data: Ptr<NiPSysDa
             let a = R::load(entry(e, TABLE_A, index));
             let r = R::load(radius);
             e.mem.set_u32(axis, (a * r).store());
-            e.mem.set_u32(axis.wrapping_add(4), (r * R::load(b)).store());
+            e.mem
+                .set_u32(axis.wrapping_add(4), (r * R::load(b)).store());
             e.mem.set_u32(axis.wrapping_add(8), z);
         }
     }
@@ -419,11 +426,16 @@ pub fn volume_position_velocity(e: &mut Engine, this: Ptr, position: Ptr, info: 
                 dispatch::math::make_identity(e, Ptr::new(result))
             );
         } else {
-            let (object_world, inverse, system_world) = (result + 0x34, result + 0x68, result + 0x9c);
-            let bytes = e.mem.bytes(object.wrapping_add(WORLD_TRANSFORM), TRANSFORM_SIZE);
+            let (object_world, inverse, system_world) =
+                (result + 0x34, result + 0x68, result + 0x9c);
+            let bytes = e
+                .mem
+                .bytes(object.wrapping_add(WORLD_TRANSFORM), TRANSFORM_SIZE);
             e.mem.write(object_world, &bytes);
             let system = word(e, at.wrapping_add(TARGET));
-            let bytes = e.mem.bytes(system.wrapping_add(WORLD_TRANSFORM), TRANSFORM_SIZE);
+            let bytes = e
+                .mem
+                .bytes(system.wrapping_add(WORLD_TRANSFORM), TRANSFORM_SIZE);
             e.mem.write(system_world, &bytes);
             typed_call!(
                 dispatch::FAMILY,

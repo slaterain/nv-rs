@@ -937,7 +937,8 @@ fn scene_object_selective_flags() {
 #[test]
 fn scene_node_selective_flags() {
     // The controllers; flag bit 7; the property sets; the transforms word; the children (none, three)
-    // and their flags passes (stand-ins answering by their bytes, `NiNode`'s, `NiAVObject`'s).
+    // and their flags passes (stand-ins answering by their bytes, `NiNode`'s, `NiAVObject`'s, the
+    // particle system's 00c1b020 for a 3 in a child's slot bits).
     Diff::new(entry!(
         0x00a5_e440,
         node::node_selective_flags(Ptr<_>, u32, u32, u32)
@@ -949,7 +950,7 @@ fn scene_node_selective_flags() {
         Input::Of(&[0, 2]),
         Input::Of(&[0, 1, 0x100, 0x101]),
         Input::Of(&[0, 3]),
-        Input::Of(&[0, 0x0101, 0x0100, 0x1_0001, 0x10_1001]),
+        Input::Of(&[0, 0x0101, 0x0100, 0x1_0001, 0x10_1001, 0x30_3001]),
     ])
     .setup(|e, case| {
         world(e);
@@ -976,6 +977,7 @@ fn scene_node_selective_flags() {
                     e.mem.set_u16(child + 0xa6, 0);
                 }
                 2 => set_slot(e, child, 0xa0, 0x00a5_a450),
+                3 => set_slot(e, child, 0xa0, 0x00c1_b020),
                 _ => set_slot(e, child, 0xa0, CHILD_FLAGS_FN),
             }
         }
@@ -1299,9 +1301,10 @@ fn culling_process_scene() {
     .run()
     .assert_same();
     // Under the main thread's word the culling family's calls go by address to their translations on
-    // both sides: the planes' set-up from the camera is native maths rounded once where the exe's
-    // 24-bit code rounds each step (the culling tests compare it within their tolerance), here
-    // compared bit for bit. The scene's cull and the renderer's camera hand-over too.
+    // both sides: the planes' set-up from the camera rounds each step as the exe's 24-bit code does,
+    // but the bounds' native maths still rounds some sums of products once (the culling tests compare
+    // it within their tolerance); the scene's own work here bit for bit. The scene's cull and the
+    // renderer's camera hand-over too.
     Diff::new(entry!(
         0x00a6_9570,
         culling::process::process_scene(Ptr<_>, Ptr<_>, Ptr<_>, u32)
@@ -1391,10 +1394,11 @@ fn camera_delete() {
     .assert_same();
 }
 
-/// The slot bodies this batch calls directly when a slot holds them: the property passes, the
-/// detaches and stores, the flags passes, the searches, `NiCullingProcess::Process`; each with its
-/// size in bytes (the engine map's).
-const DIRECT_BODIES: [(u32, u32); 10] = [
+/// The slot bodies the scene lane calls directly when a slot holds them: batch 6's property passes,
+/// detaches and stores, flags passes, searches and `NiCullingProcess::Process`; batch 7's particle
+/// system, light, multi-bound node and temporary node manager slots (REVIEW-1298 N5); each with its
+/// size in bytes (the engine map's, Ghidra's for batch 7).
+const DIRECT_BODIES: [(u32, u32); 23] = [
     (0x00a5_db60, 127),
     (0x00a5_a140, 48),
     (0x00a5_e780, 254),
@@ -1405,6 +1409,19 @@ const DIRECT_BODIES: [(u32, u32); 10] = [
     (0x00a5_e560, 80),
     (0x00a5_9e20, 35),
     (0x00a6_9640, 70),
+    (0x00c1_add0, 98),
+    (0x00c1_af60, 183),
+    (0x00c1_af20, 62),
+    (0x00c1_b020, 59),
+    (0x00a7_d7a0, 23),
+    (0x00a7_5cb0, 53),
+    (0x00a9_4d90, 53),
+    (0x00c3_a5b0, 45),
+    (0x00c3_a5e0, 35),
+    (0x00c4_7250, 577),
+    (0x00c4_4e40, 46),
+    (0x00c4_4e70, 46),
+    (0x00c4_4ea0, 46),
 ];
 
 /// None of those bodies, nor any function this batch made native, is one an extender wraps or

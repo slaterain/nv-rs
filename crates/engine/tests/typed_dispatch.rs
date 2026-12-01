@@ -449,10 +449,11 @@ const PATHING_CALLED: &[u32] = &[
 trait Common {
     fn common(self, function: u32) -> Diff;
     /// [`Common::common`] with the culling family's functions by address, to their translations on
-    /// both sides. Its maths is native: what also runs off the main thread rounds a sum of products
-    /// once where the exe's 24-bit code rounds each step, so on the main thread's control word it parts
-    /// from the exe in the last bits (the culling family's own tests compare it there, within their
-    /// tolerance). The scene family's maths, compared on that word, runs it translated.
+    /// both sides. Its maths is native: the frustum planes and the plane constructor round each step as
+    /// the exe's 24-bit code does, but the bounds' transforms and merges still round a sum of products
+    /// once, so on the main thread's control word those can part from the exe in the last bits (the
+    /// culling family's own tests compare them there, within their tolerance). The scene family's maths,
+    /// compared on that word, runs it translated.
     fn culling_translated(self, function: u32) -> Diff;
     /// [`Common::culling_translated`] with this family's functions the scene family calls by address too
     /// ([`SCENE_DISPATCH_CALLED`]), so the scene family's own work compares bit for bit on the main

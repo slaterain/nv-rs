@@ -71,6 +71,9 @@ const CHILD_AT: u32 = 0x0043_b4a0;
 /// kind-of cast `00653270` (`cdecl`: the `NiRTTI` record, the object) to the record at
 /// `012024e0`.
 const CHILD_OBJECT_0045BC00: u32 = 0x0045_bc00;
+/// `NiPSysEmitterCtlr::GetBirthRateInterpolator` (`00639b60`): by address, where the particles
+/// family's typed version is registered.
+const GET_BIRTH_RATE_INTERPOLATOR: u32 = 0x0063_9b60;
 const KIND_OF_CAST: u32 = 0x0065_3270;
 const CAST_RTTI_012024E0: u32 = 0x0120_24e0;
 /// `00461130` (`thiscall` on the parent node, no stack words) and `00637890` (this unit,
@@ -1908,8 +1911,9 @@ fn build_precipitation(e: &mut Engine, root: u32, snow: u32, at: &dyn Fn(u32) ->
             emitter = e
                 .call(KIND_OF_CAST, &args![RTTI_EMITTER_01202540, word])
                 .u32();
-            let interpolator =
-                ni_p_sys_emitter_ctlr_get_birth_rate_interpolator(e, Ptr::new(controller));
+            let interpolator = e
+                .call(GET_BIRTH_RATE_INTERPOLATOR, &args![controller])
+                .u32();
             e.vcall(
                 interpolator,
                 0x9c,

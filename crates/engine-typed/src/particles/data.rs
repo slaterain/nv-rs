@@ -86,7 +86,11 @@ pub fn add_particle(e: &mut Engine, this: Ptr<NiPSysData>) -> u16 {
     let base = e.get(this, NiPSysData::m_usAddedParticlesBase);
     // `ADD ESI,EDI; CMP ESI,EDI(capacity); JGE`: the sum of the two zero-extended counts, signed.
     if u32::from(base) + u32::from(added) < u32::from(capacity) {
-        e.set(this, NiPSysData::m_usNumAddedParticles, added.wrapping_add(1));
+        e.set(
+            this,
+            NiPSysData::m_usNumAddedParticles,
+            added.wrapping_add(1),
+        );
         return base.wrapping_add(added);
     }
     INVALID_PARTICLE
@@ -159,12 +163,22 @@ pub fn particles_remove_particle(e: &mut Engine, this: Ptr<NiPSysData>, index: u
         let (from, to) = (u32::from(last), u32::from(index));
         let array = |e: &Engine, field: u32| e.mem.u32(data.wrapping_add(field));
         let vertices = array(e, VERTICES);
-        copy_words(e, vertices.wrapping_add(from * 12), vertices.wrapping_add(to * 12), 3);
+        copy_words(
+            e,
+            vertices.wrapping_add(from * 12),
+            vertices.wrapping_add(to * 12),
+            3,
+        );
         // Each array is read when its turn comes, as the exe does.
         for (field, size) in [(COLORS, 16u32), (NORMALS, 12)] {
             let base = array(e, field);
             if base != 0 {
-                copy_words(e, base.wrapping_add(from * size), base.wrapping_add(to * size), size / 4);
+                copy_words(
+                    e,
+                    base.wrapping_add(from * size),
+                    base.wrapping_add(to * size),
+                    size / 4,
+                );
             }
         }
         for field in [RADII, SIZES] {
@@ -176,7 +190,12 @@ pub fn particles_remove_particle(e: &mut Engine, this: Ptr<NiPSysData>, index: u
         }
         let rotations = array(e, ROTATIONS);
         if rotations != 0 {
-            copy_words(e, rotations.wrapping_add(from * 16), rotations.wrapping_add(to * 16), 4);
+            copy_words(
+                e,
+                rotations.wrapping_add(from * 16),
+                rotations.wrapping_add(to * 16),
+                4,
+            );
         }
         let angles = array(e, ROTATION_ANGLES);
         if angles != 0 {
@@ -185,7 +204,12 @@ pub fn particles_remove_particle(e: &mut Engine, this: Ptr<NiPSysData>, index: u
         }
         let axes = array(e, ROTATION_AXES);
         if axes != 0 {
-            copy_words(e, axes.wrapping_add(from * 12), axes.wrapping_add(to * 12), 3);
+            copy_words(
+                e,
+                axes.wrapping_add(from * 12),
+                axes.wrapping_add(to * 12),
+                3,
+            );
         }
         let indices = array(e, TEXTURE_INDICES);
         if indices != 0 {

@@ -455,22 +455,32 @@ fn scene_multi_bound_update_downward() {
 
 #[test]
 fn scene_multi_bound_update_upward() {
-    // The bound slot a stand-in or the multi-bound node's; a parent or none.
+    // The bound slot a stand-in or the multi-bound node's; no parent, a plain one, or a multi-bound
+    // node whose upward pass is the native one (so the node pass's walk::upward answers it in place).
     Diff::new(entry!(
         0x00c3_a5e0,
         classes::multi_bound_update_upward(Ptr<_>)
     ))
     .common(0x00c3_a5e0)
     .other_threads()
-    .inputs(&[Input::Flag, Input::Flag])
+    .inputs(&[Input::Flag, Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
         world(e);
         let n = multi_bound_node(e, 0x8_0000, 1, ONE, 2);
         if case.word(0) != 0 {
             set_slot(e, n, 0xbc, 0x00c4_7250);
         }
-        if case.word(1) != 0 {
-            let parent = object(e, 0xc4);
+        let parent = match case.word(1) {
+            0 => 0,
+            1 => object(e, 0xc4),
+            _ => {
+                let p = multi_bound_node(e, 0x8_0000, 1, ONE, 2);
+                set_slot(e, p, 0xfc, 0x00c3_a5e0);
+                set_slot(e, p, 0xbc, 0x00c4_7250);
+                p
+            }
+        };
+        if parent != 0 {
             e.mem.set_u32(n + 0x18, parent);
         }
         vec![n]
@@ -617,24 +627,28 @@ fn scene_temp_update_rigid() {
 
 #[test]
 fn scene_class_slots_in_walks() {
-    // A node's downward and selected passes reach the classes' passes through the slots: child 0 a
-    // multi-bound node (its bound slot the native one) or a temporary node manager, child 2 a particle
-    // system (its world data and bound slots the native ones).
+    // A node's downward, selected and rigid passes reach the classes' passes through the slots: child 0
+    // a multi-bound node (its bound slot the native one) or a temporary node manager, child 2 a particle
+    // system (its world data and bound slots the native ones; its selected pass in the rigid slot too).
     for (function, slot, first_class, third_class) in [
         (0x00a5_dd70u32, 0xa4u32, 0x00c3_a5b0u32, 0x00c1_ad90u32),
         (0x00a5_dd70, 0xa4, 0x00c4_4e40, 0x00c1_ad90),
         (0x00a5_ded0, 0xa8, 0x00c4_4e70, 0x00c1_af20),
+        (0x00a5_e1f0, 0xac, 0x00c4_4ea0, 0x00c1_af20),
     ] {
-        let d = if function == 0x00a5_dd70 {
-            Diff::new(entry!(
+        let d = match function {
+            0x00a5_dd70 => Diff::new(entry!(
                 0x00a5_dd70,
                 engine_typed::dispatch::scene::update_downward(Ptr<_>, u32, u32)
-            ))
-        } else {
-            Diff::new(entry!(
+            )),
+            0x00a5_ded0 => Diff::new(entry!(
                 0x00a5_ded0,
                 engine_typed::dispatch::scene::update_selected_downward(Ptr<_>, u32, u32)
-            ))
+            )),
+            _ => Diff::new(entry!(
+                0x00a5_e1f0,
+                engine_typed::scene::passes::node_update_rigid(Ptr<_>, u32, u32)
+            )),
         };
         d.common(function)
             .other_threads()

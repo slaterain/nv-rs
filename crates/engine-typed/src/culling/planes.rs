@@ -42,7 +42,7 @@ fn negated(column: Floats) -> Floats {
 /// One x87 step's rounding on the running thread: to 24 bits under the main thread's word (the
 /// exponent kept, as the x87 keeps it), nothing beyond the `f64`'s 53 under the other threads'.
 #[inline(always)]
-fn step(value: f64) -> f64 {
+pub(super) fn step(value: f64) -> f64 {
     if float_precision() {
         round_to_24_bits(value)
     } else {

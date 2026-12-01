@@ -12,7 +12,9 @@
 //! `GetRTTI` (slot +8) stay calls through the vtable.
 //!
 //! Floats: the particle bound's scaling and the expiry's subtractions are each one operation on two
-//! floats stored at once, the same in plain `f32` on either thread's precision (53 >= 2 * 24 + 2).
+//! floats stored at once: plain `f32` gives the exe's float on the other threads' 53-bit word (53 >= 2 *
+//! 24 + 2) and, on the main thread's 24-bit word, while the result is normal (the x87 keeps its wide
+//! exponent where `f32` goes subnormal), as ADR-0014 accepts.
 
 use super::{children, passes, walk, FAMILY};
 use crate::culling::layout::{NiAVObject, NiBound, NiGeometry, NiNode, NiTransform};
@@ -390,7 +392,8 @@ fn is_temp_node(e: &mut Engine, child: u32) -> bool {
 }
 
 /// The time passed and each temporary node's time left: each one subtraction of two floats stored at
-/// once, which plain `f32` gives on either thread's precision (53 >= 2 * 24 + 2).
+/// once, which plain `f32` gives on the 53-bit word (53 >= 2 * 24 + 2) and on the 24-bit word while
+/// the result is normal (ADR-0014).
 fn expire(e: &mut Engine, this: u32, time: u32, held: u32) {
     let previous = e.mem.u32(this + MANAGER_TIME);
     // FCOMP with 0.0, `TEST AH,0x44`: only an ordered equal keeps the stored time (a zero) as it is.
