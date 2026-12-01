@@ -40,6 +40,8 @@ use run_00b0eca0::{CheckedIterator, StlVector};
 use run_00b32410::{WindEngine, WindInfo};
 
 pub mod branch;
+pub mod branch_sort;
+pub mod frond_vectors;
 pub mod geometry;
 pub mod idv_random;
 pub mod indexedgeometry;
@@ -416,5 +418,91 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00b0_eb30, tree_file::advance_shape_iterator(Ptr) -> Ptr),
         entry!(0x00b0_ebb0, tree_file::dereference_iterator(Ptr) -> u32),
         entry!(0x00b0_ec20, tree_file::advance_word_iterator(Ptr) -> Ptr),
+        entry!(
+            0x00b1_ff50,
+            frond_vectors::copy_guide(Ptr, Ptr) -> Ptr
+        ),
+        entry!(
+            0x00b1_ffd0,
+            frond_vectors::erase_guide_vectors(Ptr, Ptr, u32, u32, u32, u32) -> Ptr
+        ),
+        entry!(
+            0x00b2_00f0,
+            frond_vectors::copy_vertex_vector(Ptr, Ptr) -> Ptr
+        ),
+        entry!(0x00b2_0360, frond_vectors::insert_vertices(Ptr, u32, u32, u32, Ptr)),
+        entry!(
+            0x00b2_0ba0,
+            frond_vectors::construct_proxy(Ptr, u32) -> Ptr
+        ),
+        entry!(0x00b2_0c30, frond_vectors::destroy_guide_vectors(u32, u32, u32)),
+        entry!(0x00b2_0ce0, frond_vectors::insert_guide_vectors(Ptr, u32, u32, u32, Ptr)),
+        entry!(0x00b2_1560, frond_vectors::insert_textures(Ptr, u32, u32, u32, Ptr)),
+        entry!(0x00b2_1e00, frond_vectors::insert_vectors(Ptr, u32, u32, u32, Ptr)),
+        entry!(0x00b2_2650, frond_vectors::destroy_float_vectors(u32, u32, u32)),
+        entry!(0x00b2_2700, frond_vectors::insert_float_vectors(Ptr, u32, u32, u32, Ptr)),
+        entry!(
+            0x00b2_2f80,
+            frond_vectors::copy_texture(Ptr, Ptr) -> Ptr
+        ),
+        entry!(
+            0x00b2_2ff0,
+            frond_vectors::copy_float_vector(Ptr, Ptr) -> Ptr
+        ),
+        entry!(
+            0x00b2_31f0,
+            frond_vectors::copy_guide_vector(Ptr, Ptr) -> Ptr
+        ),
+        entry!(0x00b2_3460, frond_vectors::advance_vertex_iterator(Ptr, i32) -> Ptr),
+        entry!(0x00b2_3520, frond_vectors::advance_texture_iterator(Ptr, i32) -> Ptr),
+        entry!(0x00b2_35e0, frond_vectors::advance_vector_iterator(Ptr, i32) -> Ptr),
+        entry!(0x00b2_36a0, frond_vectors::copy_six_words(u32, u32, u32) -> u32),
+        entry!(0x00b2_3760, frond_vectors::assign_guides(u32, u32, u32) -> u32),
+        entry!(0x00b2_3830, frond_vectors::assign_textures(u32, u32, u32) -> u32),
+        entry!(0x00b2_38e0, frond_vectors::move_guides_backward(u32, u32, u32) -> u32),
+        entry!(0x00b2_3930, frond_vectors::move_vertices_backward(u32, u32, u32) -> u32),
+        entry!(0x00b2_3980, frond_vectors::allocate_vertices(u32, u32) -> u32),
+        entry!(0x00b2_39e0, frond_vectors::move_guide_vectors_backward(u32, u32, u32) -> u32),
+        entry!(0x00b2_3aa0, frond_vectors::allocate_vectors(u32, u32) -> u32),
+        entry!(0x00b2_3b00, frond_vectors::move_textures_backward(u32, u32, u32) -> u32),
+        entry!(0x00b2_3b50, frond_vectors::allocate_textures(u32, u32) -> u32),
+        entry!(0x00b2_3bb0, frond_vectors::allocate_vec3s(u32, u32) -> u32),
+        entry!(0x00b2_3c10, frond_vectors::move_float_vectors_backward(u32, u32, u32) -> u32),
+        entry!(0x00b2_3cd0, frond_vectors::sort_guides(u32, u32, i32, u8)),
+        entry!(0x00b1_69c0, branch_sort::copy_vec3s_backward(u32, u32, u32) -> u32),
+        entry!(0x00b1_6a10, branch_sort::copy_six_words_backward(u32, u32, u32) -> u32),
+        entry!(0x00b1_6a60, branch_sort::copy_words_backward(u32, u32, u32) -> u32),
+        entry!(0x00b1_6b00, branch_sort::allocate_words(u32, u32) -> u32),
+        entry!(0x00b1_6b60, branch_sort::sort_branches(u32, u32, i32, u8)),
+        entry!(0x00b1_6cd0, branch_sort::fill_six_words(u32, u32, u32, u32, u32, u32)),
+        entry!(0x00b1_6dc0, branch_sort::copy_vec3s(u32, u32, u32, u32) -> u32),
+        entry!(0x00b1_6e40, branch_sort::copy_vectors(u32, u32, u32, u32) -> u32),
+        entry!(
+            0x00b1_6ec0,
+            branch_sort::uninit_six_words_backward(u32, u32, u32, u32, u32, u32) -> u32
+        ),
+        entry!(0x00b1_6f70, branch_sort::partition_branches(Ptr, u32, u32, u8) -> Ptr),
+        entry!(0x00b1_74c0, branch_sort::make_heap(u32, u32, u8)),
+        entry!(0x00b1_7530, branch_sort::choose_pivot(u32, u32, u32, u8)),
+        entry!(0x00b1_7630, branch_sort::insertion_sort(u32, u32, u32, u32)),
+        entry!(0x00b1_7740, branch_sort::relocate_vec3s(u32, u32, u32, u32) -> u32),
+        entry!(0x00b1_7790, branch_sort::relocate_vectors(u32, u32, u32, u32) -> u32),
+        entry!(0x00b1_77e0, branch_sort::uninit_words(u32, u32, u32, u32) -> u32),
+        entry!(0x00b1_7850, branch_sort::median_three(u32, u32, u32, u32)),
+        entry!(0x00b1_7980, branch_sort::adjust_heap(u32, i32, i32, u32, u8)),
+        entry!(0x00b1_7a60, branch_sort::pop_heap(u32, u32, u8)),
+        entry!(0x00b1_7ac0, branch_sort::move_words_backward(u32, u32, u32) -> u32),
+        entry!(
+            0x00b1_7b40,
+            branch_sort::uninit_vec3s(u32, u32, u32, u32, u32, u32) -> u32
+        ),
+        entry!(
+            0x00b1_7c20,
+            branch_sort::uninit_vectors(u32, u32, u32, u32, u32, u32) -> u32
+        ),
+        entry!(0x00b1_7d10, branch_sort::push_heap(u32, i32, i32, u32, u8)),
+        entry!(0x00b1_7db0, branch_sort::construct_word_vector(Ptr) -> Ptr),
+        entry!(0x00b1_7e90, branch_sort::buy_words(Ptr, u32) -> bool),
+        entry!(0x00b1_7f50, branch_sort::tidy_words(Ptr)),
     ]
 }
