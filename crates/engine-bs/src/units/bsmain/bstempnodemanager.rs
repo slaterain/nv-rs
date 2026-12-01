@@ -6,6 +6,8 @@ use crate::prelude::*;
 
 /// `NiNode::UpdateDownwardPass` (engine map, `00a5dd70`; `thiscall`, two words).
 const NODE_UPDATE_DOWNWARD_PASS: u32 = 0x00a5_dd70;
+/// `BSTempNodeManager::RemoveExpired` (`00c44ed0`), called by address so its native version runs.
+const REMOVE_EXPIRED: u32 = 0x00c4_4ed0;
 /// `BSTempNodeManager::fPrevTime` and `BSTempNode::fTime` (Xbox PDB +0xD0; `NiNode` is 0xAC
 /// bytes on PC, so both sit at +0xAC).
 const TIME: u32 = 0xac;
@@ -32,7 +34,7 @@ pub fn bs_temp_node_manager_update_downward_pass(
     flags: u32,
 ) {
     let time = x87_quiet_bits(e.mem.u32(update_data));
-    bs_temp_node_manager_remove_expired(e, this, time);
+    e.call(REMOVE_EXPIRED, &args![this, time]);
     e.call(NODE_UPDATE_DOWNWARD_PASS, &args![this, update_data, flags]);
 }
 
@@ -131,7 +133,7 @@ pub fn bs_temp_node_manager_update_selected_downward_pass(
     flags: u32,
 ) {
     let time = x87_quiet_bits(e.mem.u32(update_data));
-    bs_temp_node_manager_remove_expired(e, this, time);
+    e.call(REMOVE_EXPIRED, &args![this, time]);
     e.call(
         NODE_UPDATE_SELECTED_DOWNWARD_PASS,
         &args![this, update_data, flags],
@@ -149,7 +151,7 @@ pub fn bs_temp_node_manager_update_rigid_downward_pass(
     flags: u32,
 ) {
     let time = x87_quiet_bits(e.mem.u32(update_data));
-    bs_temp_node_manager_remove_expired(e, this, time);
+    e.call(REMOVE_EXPIRED, &args![this, time]);
     e.call(
         NODE_UPDATE_RIGID_DOWNWARD_PASS,
         &args![this, update_data, flags],

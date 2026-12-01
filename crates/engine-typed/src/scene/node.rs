@@ -14,7 +14,7 @@ use super::{children, passes, FAMILY};
 use crate::culling::layout::NiTransform;
 use crate::{dispatch, slot_target};
 use engine_core::ptr::Ptr;
-use engine_core::sync_direct::interlocked_decrement;
+use engine_core::sync_direct::{interlocked_decrement, interlocked_increment};
 use engine_core::{args, typed_call, Engine};
 
 /// An object's controllers (+0xc), parent (+0x18), world bound block (+0x20), property list head
@@ -190,6 +190,17 @@ fn child_selective_flags(e: &mut Engine, child: u32, selective: u32, transforms:
                 Ptr::new(child),
                 Ptr::new(selective),
                 transforms & 0xff != 0,
+                Ptr::new(rigid)
+            )
+        ),
+        0x00c1_b020 => typed_call!(
+            FAMILY,
+            0x00c1_b020,
+            super::classes::particles_selective_flags(
+                e,
+                Ptr::new(child),
+                Ptr::new(selective),
+                Ptr::new(transforms),
                 Ptr::new(rigid)
             )
         ),
@@ -455,4 +466,23 @@ pub fn node_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
         e.call(SIZED_DELETE, &args![this, 0xacu32]);
     }
     this
+}
+
+// Typed from 00a5c000
+/// `NiObjectNET`'s controller list set (`thiscall(this, controller)`, the Xbox PDB has no name): the
+/// counted pointer at +0xc made `controller` unless it already is (the old one let go, the new one
+/// counted).
+pub fn set_controllers(e: &mut Engine, this: Ptr, controller: u32) {
+    let at = this.addr() + CONTROLLERS;
+    let old = e.mem.u32(at);
+    if old == controller {
+        return;
+    }
+    if old != 0 {
+        release(e, old);
+    }
+    e.mem.set_u32(at, controller);
+    if controller != 0 {
+        interlocked_increment(e, controller + 4);
+    }
 }

@@ -225,7 +225,8 @@ fn properties_of(e: &mut Engine, node: u32, items: &[u32]) {
 }
 
 /// The property sets the cases choose from: none; kinds 0, 3 and 6; one with controllers and a null
-/// item; kinds 7, 8 and -1 (only below 8 counts); the same property twice.
+/// item; kinds 7, 8 and -1 (only below 8 counts); the same property twice; the property classes'
+/// own kind bodies, which the typed passes answer in place ([`KIND_BODIES`]).
 fn property_set(e: &mut Engine, which: u32) -> Vec<u32> {
     match which {
         0 => vec![],
@@ -240,12 +241,35 @@ fn property_set(e: &mut Engine, which: u32) -> Vec<u32> {
             property(e, 8, 1, false),
             property(e, 0xffff_ffff, 1, false),
         ],
-        _ => {
+        4 => {
             let p = property(e, 4, 1, false);
             vec![p, p]
         }
+        _ => KIND_BODIES
+            .iter()
+            .map(|&body| {
+                let p = property(e, 0x7f, 1, false);
+                set_slot(e, p, 0x8c, body);
+                p
+            })
+            .collect(),
     }
 }
+
+/// The property classes' kind bodies (slot +0x8c): kinds 0 to 5, 8, 9, 0xa, 0xb and 0xd.
+const KIND_BODIES: &[u32] = &[
+    0x00ac_bb70,
+    0x00b6_f470,
+    0x00c1_ba40,
+    0x00a6_a000,
+    0x0081_b6c0,
+    0x00e9_e670,
+    0x00dc_9bc0,
+    0x00a9_50e0,
+    0x00dc_9e60,
+    0x00a5_f500,
+    0x00e0_9620,
+];
 
 /// A property state: seven counted pointers, the first `held` of them set (counts 1 and 2 by turns).
 fn state(e: &mut Engine, held: u32) -> u32 {
@@ -386,8 +410,10 @@ fn scene_push_local_properties() {
         properties::push_local_properties(Ptr<_>, Ptr<_>, bool, Ptr<_>) -> Ptr<_>
     ))
     .nodes(0x00a5_a170)
+    // The kind bodies of set 5 are answered in place.
+    .ignore_calls(KIND_BODIES)
     .inputs(&[
-        Input::Of(&[0, 1, 2, 3, 4]),
+        Input::Of(&[0, 1, 2, 3, 4, 5]),
         Input::Of(&[0, 1, 0x100]),
         Input::Flag,
         Input::Of(&[0, 3, 7]),
@@ -402,7 +428,10 @@ fn scene_push_local_properties() {
             // The parent already holds the kind-0 property.
             e.mem.set_u32(parent, items[0]);
         }
-        e.mem.set_u32(NO_MEMORY, case.word(2));
+        // The kind bodies answer their kinds whatever the memory manager does, so set 5 keeps its
+        // block (out of blocks, the exe would write through a null state).
+        let no_memory = if case.word(0) == 5 { 0 } else { case.word(2) };
+        e.mem.set_u32(NO_MEMORY, no_memory);
         let out = block(e, 4, &[0x0bad_0000]);
         vec![n, parent, case.word(1), out]
     })
@@ -1215,51 +1244,73 @@ fn process_camera(e: &mut Engine) -> u32 {
     c
 }
 
+/// The process scene cases: a camera or none; a scene or none (app-culled or not); a visible set
+/// given or not, the process's own one or none; the renderer's holder (none, deleted at the end,
+/// kept).
+const PROCESS_SCENE_INPUTS: [Input; 5] = [
+    Input::Flag,
+    Input::Of(&[0, 1, 2]),
+    Input::Flag,
+    Input::Flag,
+    Input::Of(&[0, 1, 2]),
+];
+
+fn process_scene_words(e: &mut Engine, case: &Case) -> Vec<u32> {
+    world(e);
+    let process = object(e, 0x90);
+    let camera = if case.word(0) != 0 {
+        process_camera(e)
+    } else {
+        0
+    };
+    let scene = match case.word(1) {
+        0 => 0,
+        1 => node(e, 0, 2, ONE),
+        _ => node(e, 1, 2, ONE),
+    };
+    if case.word(3) != 0 {
+        e.mem.set_u32(process + 8, 0x0bad_0000);
+    }
+    let given = if case.word(2) != 0 { 0x0bad_1000 } else { 0 };
+    let renderer = block(e, 0x10, &[]);
+    e.mem.set_u32(0x011f_4748, renderer);
+    if case.word(4) != 0 {
+        let holder = counted(e, 0x40, case.word(4) - 1);
+        e.mem.set_u32(renderer + 8, holder);
+    }
+    vec![process, camera, scene, given]
+}
+
 #[test]
 fn culling_process_scene() {
-    // A camera or none; a scene or none (app-culled or not); a visible set given or not, the
-    // process's own one or none; the renderer's holder (none, deleted at the end, kept).
+    // With the culling family on, its own direct calls (the frustum set from the camera, the scene's
+    // cull) run: bit for bit under the other threads' word, where the planes' native maths is the
+    // exe's.
     Diff::new(entry!(
         0x00a6_9570,
         culling::process::process_scene(Ptr<_>, Ptr<_>, Ptr<_>, u32)
     ))
-    // The culling family's calls by address to their translations on both sides: the planes' set-up
-    // from the camera is native maths (the culling tests compare it within their tolerance), here
+    .nodes(0x00a6_9570)
+    // `NiPlane::NiPlane(normal, point)`, which the native planes do in place.
+    .ignore_calls(&[0x00a6_9990])
+    .other_threads()
+    .inputs(&PROCESS_SCENE_INPUTS)
+    .setup(process_scene_words)
+    .run()
+    .assert_same();
+    // Under the main thread's word the culling family's calls go by address to their translations on
+    // both sides: the planes' set-up from the camera is native maths rounded once where the exe's
+    // 24-bit code rounds each step (the culling tests compare it within their tolerance), here
     // compared bit for bit. The scene's cull and the renderer's camera hand-over too.
+    Diff::new(entry!(
+        0x00a6_9570,
+        culling::process::process_scene(Ptr<_>, Ptr<_>, Ptr<_>, u32)
+    ))
     .culling_translated(0x00a6_9570)
     .goes_by_address(&[0x00a5_9e00, 0x004e_9bb0])
-    .inputs(&[
-        Input::Flag,
-        Input::Of(&[0, 1, 2]),
-        Input::Flag,
-        Input::Flag,
-        Input::Of(&[0, 1, 2]),
-    ])
-    .setup(|e, case| {
-        world(e);
-        let process = object(e, 0x90);
-        let camera = if case.word(0) != 0 {
-            process_camera(e)
-        } else {
-            0
-        };
-        let scene = match case.word(1) {
-            0 => 0,
-            1 => node(e, 0, 2, ONE),
-            _ => node(e, 1, 2, ONE),
-        };
-        if case.word(3) != 0 {
-            e.mem.set_u32(process + 8, 0x0bad_0000);
-        }
-        let given = if case.word(2) != 0 { 0x0bad_1000 } else { 0 };
-        let renderer = block(e, 0x10, &[]);
-        e.mem.set_u32(0x011f_4748, renderer);
-        if case.word(4) != 0 {
-            let holder = counted(e, 0x40, case.word(4) - 1);
-            e.mem.set_u32(renderer + 8, holder);
-        }
-        vec![process, camera, scene, given]
-    })
+    .main_thread(0)
+    .inputs(&PROCESS_SCENE_INPUTS)
+    .setup(process_scene_words)
     .run()
     .assert_same();
 }
@@ -1350,7 +1401,7 @@ const DIRECT_BODIES: [(u32, u32); 10] = [
     (0x00a5_e690, 233),
     (0x00a5_ee30, 367),
     (0x00a5_e440, 274),
-    (0x00a5_a450, 182),
+    (0x00a5_a450, 185),
     (0x00a5_e560, 80),
     (0x00a5_9e20, 35),
     (0x00a6_9640, 70),

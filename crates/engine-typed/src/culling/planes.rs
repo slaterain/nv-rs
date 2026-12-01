@@ -3,6 +3,7 @@
 
 use super::layout::{NiFrustum, NiFrustumPlanes, NiMatrix3, NiPlane, NiPoint3, NiTransform};
 use crate::anim_keys::narrow;
+use crate::native::{float_precision, round_to_24_bits};
 use engine_core::ptr::{Field, Ptr};
 use engine_core::{args, Engine};
 
@@ -38,20 +39,31 @@ fn negated(column: Floats) -> Floats {
     column.map(|c| -c)
 }
 
-/// `1 / sqrt(x * x + 1)`, each step stored to a float: `x * x`, plus the `double` 1.0 (in `f64`,
-/// rounded once), the root (`00ec6040`), then `FLD1; FDIVRP`.
+/// One x87 step's rounding on the running thread: to 24 bits under the main thread's word (the
+/// exponent kept, as the x87 keeps it), nothing beyond the `f64`'s 53 under the other threads'.
+#[inline(always)]
+fn step(value: f64) -> f64 {
+    if float_precision() {
+        round_to_24_bits(value)
+    } else {
+        value
+    }
+}
+
+/// `1 / sqrt(x * x + 1)`, each step stored to a float: `x * x`, plus the `double` 1.0 (one x87 step,
+/// [`step`]), the root (`00ec6040`), then `FLD1; FDIVRP`.
 #[inline(always)]
 fn inverse_length(e: &mut Engine, x: f32) -> f32 {
     let one = e.global::<f64>(ONE_DOUBLE);
     let square = x * x;
-    let square = narrow(f64::from(square) + one);
+    let square = narrow(step(f64::from(square) + one));
     let root = narrow(e.call(SQUARE_ROOT, &args![f64::from(square)]).f64());
     1.0 / root
 }
 
 /// What `NiPlane::NiPlane(normal, point)` (`00a69990`) makes, done here: the normal's words, and the
-/// constant `(ny*py + nx*px) + nz*pz` (in `f64`, rounded where the exe stores it), stored into plane
-/// `index`.
+/// constant `(ny*py + nx*px) + nz*pz` (each of its five x87 steps rounded as the running thread
+/// rounds it, [`step`], the result where the exe stores it), stored into plane `index`.
 #[inline(always)]
 fn set_plane(
     e: &mut Engine,
@@ -66,8 +78,8 @@ fn set_plane(
     for (component, value) in components.iter().zip(normal) {
         e.set(at, *component, value);
     }
-    let product = |i: usize| f64::from(normal[i]) * f64::from(point[i]);
-    let constant = narrow((product(1) + product(0)) + product(2));
+    let product = |i: usize| step(f64::from(normal[i]) * f64::from(point[i]));
+    let constant = narrow(step(step(product(1) + product(0)) + product(2)));
     e.set(plane, NiPlane::m_fConstant, constant);
 }
 
@@ -80,8 +92,8 @@ fn set_plane(
 /// each edge `x`, every plane through `t`: left `(-left i) c0 + i c2`, right `(right i) c0 + (-i)
 /// c2`, top `(i top) c0 + (-i) c1`, bottom `(-bottom i) c0 + i c1`. Every product and sum is stored to
 /// a float where the exe stores it (a single operation in `f32`, the planes' constants and the edge
-/// lengths' `double` step in `f64`); the near point sums `t` first, the others the product first, as
-/// the exe does.
+/// lengths' `double` step at the running thread's precision, [`step`]); the near point sums `t`
+/// first, the others the product first, as the exe does.
 pub fn frustum_planes_set(
     e: &mut Engine,
     this: Ptr<NiFrustumPlanes>,

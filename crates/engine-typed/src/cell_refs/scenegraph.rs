@@ -102,9 +102,10 @@ fn as_node(e: &mut Engine, object: u32) -> u32 {
     }
 }
 
-/// The property's slot 0x8c (its kind).
+/// The property's slot 0x8c (its kind): the constant of the exe's body found there, in place; any
+/// other body through the vtable. The scene family's property passes ask it too.
 #[inline]
-fn kind_of_property(e: &mut Engine, property: u32) -> u32 {
+pub(crate) fn kind_of_property(e: &mut Engine, property: u32) -> u32 {
     let target = slot_target(e, property, SLOT_PROPERTY_KIND);
     match KIND_BODIES.iter().find(|(body, _)| *body == target) {
         Some(&(_, kind)) => kind,

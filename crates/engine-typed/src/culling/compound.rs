@@ -3,7 +3,7 @@
 
 use super::layout::{BSCompoundFrustum, FunctionOp, NiAVObject, NiBound, NiFrustumPlanes};
 use super::layout::{NiFrustum, NiPoint3, NiTransform};
-use super::{copy_float, FAMILY, NULL_BOUND};
+use super::{compound_build, copy_float, FAMILY, NULL_BOUND};
 use engine_core::ptr::Ptr;
 use engine_core::{args, typed_call, Engine};
 
@@ -15,10 +15,6 @@ const SCRAP_ALLOCATE: u32 = 0x00aa_54a0;
 const SCRAP_FREE: u32 = 0x00aa_5610;
 /// The alignment word the state block is allocated with.
 const SCRAP_ALIGNMENT: u32 = 0x010a_2720;
-/// A bound against a plane set: inside it (`thiscall(frustum, bound, planes)`, a bool), and
-/// outside an occluder (the same form).
-const BOUND_IN_PLANES: u32 = 0x00c4_a6e0;
-const BOUND_PAST_OCCLUDER: u32 = 0x00c4_a790;
 /// The `double` zero the radius is compared with.
 const ZERO_DOUBLE: u32 = 0x0101_2060;
 
@@ -129,7 +125,11 @@ pub fn process(e: &mut Engine, this: Ptr<BSCompoundFrustum>, object: Ptr<NiAVObj
         let mut visible = true;
         if e.get(this, BSCompoundFrustum::bSkipViewFrustum) == 0 {
             let view = this.at(BSCompoundFrustum::kViewFrustum);
-            visible = e.call(BOUND_IN_PLANES, &args![this, copy, view]).bool();
+            visible = typed_call!(
+                FAMILY,
+                0x00c4_a6e0,
+                compound_build::bound_in_planes(e, this, copy, view)
+            );
         }
         if !visible || e.get(this, BSCompoundFrustum::iFreeOp) <= 0 {
             return visible;
@@ -148,12 +148,19 @@ pub fn process(e: &mut Engine, this: Ptr<BSCompoundFrustum>, object: Ptr<NiAVObj
             if code == OP_PORTAL || code == OP_OCCLUDER {
                 let set = e.get(op(e, at.wrapping_add(1)), FunctionOp::op);
                 let planes = plane_set(e, this, set);
-                let test = if code == OP_PORTAL {
-                    BOUND_IN_PLANES
+                held = if code == OP_PORTAL {
+                    typed_call!(
+                        FAMILY,
+                        0x00c4_a6e0,
+                        compound_build::bound_in_planes(e, this, copy, planes)
+                    )
                 } else {
-                    BOUND_PAST_OCCLUDER
+                    typed_call!(
+                        FAMILY,
+                        0x00c4_a790,
+                        compound_build::bound_past_occluder(e, this, copy, planes)
+                    )
                 };
-                held = e.call(test, &args![this, copy, planes]).bool();
             }
             let next = if held {
                 e.get(op(e, at), FunctionOp::jp)

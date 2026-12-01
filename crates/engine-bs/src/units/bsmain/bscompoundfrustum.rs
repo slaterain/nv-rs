@@ -90,6 +90,10 @@ const NI_FRUSTUM_PLANES_CONSTRUCT: u32 = 0x0045_c620;
 const NI_FRUSTUM_PLANES_SET: u32 = 0x00a7_4e10;
 /// `NiBound::WhichSide(plane)` (Xbox PDB), `this` the bound.
 const NI_BOUND_WHICH_SIDE: u32 = 0x004b_6100;
+/// `00c48a10` (the list shifted) and `RemoveEmptyGroups` (`00c49700`), called by address so their
+/// native versions run.
+const SHIFT_OPS: u32 = 0x00c4_8a10;
+const REMOVE_EMPTY_GROUPS: u32 = 0x00c4_9700;
 /// `NiPoint3::Dot(other)` (Xbox PDB), result in `ST0`.
 #[cfg(test)]
 const NI_POINT3_DOT: u32 = 0x004b_6190;
@@ -901,7 +905,7 @@ fn wrap_in_group(e: &mut Engine, this: Frustum, group_op: i32) {
     }
     if wrap {
         ensure_op_room(e, this, 1, 10);
-        fn_00c48a10(e, this, 1, false);
+        e.call(SHIFT_OPS, &args![this, 1u32, false]);
         set_op_code(e, this, 0, group_op);
     } else {
         let free_op = e.get(this, BSCompoundFrustum::iFreeOp);
@@ -982,7 +986,7 @@ pub fn bs_compound_frustum_build_for_portal(
         index += 1;
     }
     e.set(this, BSCompoundFrustum::iFreeOp, op_count);
-    bs_compound_frustum_remove_empty_groups(e, this);
+    e.call(REMOVE_EMPTY_GROUPS, &args![this]);
 }
 
 // Translated from 00c48fe0 (decompiled, FalloutNV.exe 1.4.0.525)

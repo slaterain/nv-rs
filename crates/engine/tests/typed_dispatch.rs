@@ -19,6 +19,10 @@ use engine_typed::dispatch::{self, math, refs, scene};
 use engine_typed::particles;
 use engine_typed::scene::passes;
 
+// Batch 7 of the scene lane: the other classes' update slots, the compound frustum's program and
+// the shadow scene node's shared compound frustum.
+#[path = "typed_dispatch/scene_classes.rs"]
+mod scene_classes;
 // Batch 6 of the scene lane: the scene family's property passes, children and node lifetime, and
 // the culling process and camera constructors.
 #[path = "typed_dispatch/scene_nodes.rs"]
@@ -396,6 +400,11 @@ const PLAIN: &[(u32, &[u32])] = &[
     (0x00c5_e350, &[0x004f_0000]),
     (0x00c5_e3d0, &[0x004f_0000]),
     (0x00c5_e450, &[0x004f_0000]),
+    (0x00c1_af20, &[0x004f_0000]),
+    (0x00c3_a5b0, &[0x004f_0000]),
+    (0x00c4_4e40, &[0x004f_0000]),
+    (0x00c4_4e70, &[0x004f_0000]),
+    (0x00c4_4ea0, &[0x004f_0000]),
     (0x004b_5fc0, &[0x004b_5ff0, 0x004b_6100]),
     (0x004b_5ff0, &[0x004b_6100]),
     (0x004c_8f30, &[0x004b_ffb0, 0x004b_fba0]),

@@ -176,6 +176,8 @@ const UPDATE_DOWNWARD_PASS: u32 = 0x00a5_9f90;
 const UPDATE_SELECTED_DOWNWARD_PASS_00A59FD0: u32 = 0x00a5_9fd0;
 const AV_OBJECT_UPDATE_WORLD_DATA: u32 = 0x00a6_8c60;
 const GEOMETRY_UPDATE_WORLD_BOUND: u32 = 0x00a8_0710;
+/// `NiBound::Update` (`00a7fdd0`, `thiscall(this, bound, transform)`).
+const NI_BOUND_UPDATE: u32 = 0x00a7_fdd0;
 /// The particle-system update's switches: a byte (`012024d8`), the object at `011f5b04`
 /// (its byte +0x1b0, its vtable slot +0x8c), the thread id it compares (`012024dc`) and the
 /// word passed to slot +0x8c (`011ae6e0`).
@@ -452,11 +454,10 @@ pub fn ni_particle_system_update_world_bound(e: &mut Engine, this: Ptr<NiParticl
         .wrapping_add(0x10);
     let bound = e.mem.u32(base + 0x20);
     if !e.get(this, NiParticleSystem::m_bDynamicBounds) {
-        ni_bound_update(
-            e,
-            Ptr::new(bound),
-            Ptr::new(source),
-            Ptr::new(base + UNMODIFIED_WORLD),
+        // By address, so `NiBound::Update`'s native version runs.
+        e.call(
+            NI_BOUND_UPDATE,
+            &args![bound, source, base + UNMODIFIED_WORLD],
         );
         return;
     }
