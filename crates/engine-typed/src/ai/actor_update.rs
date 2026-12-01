@@ -40,8 +40,10 @@
 //! `FCOMP` and flag tests compare it.
 
 use super::{actor_frame, mobile_object, movement, FAMILY};
-use crate::{ai_queries, crt, dispatch, extra_data, facegen, forms, havok, multibound, pathing};
 use crate::process;
+use crate::{
+    ai_queries, crt, dispatch, extra_data, facegen, forms, game_update, havok, multibound, pathing,
+};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::{
@@ -168,9 +170,10 @@ pub fn thread_stage(e: &mut Engine, this: Ptr, slot: i32) -> u32 {
         .wrapping_add(0x18)
         .wrapping_add((slot as u32).wrapping_mul(0xc));
     let first = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, member));
-    let stage = e
-        .mem
-        .u32(base.wrapping_add((slot as u32).wrapping_mul(4)).wrapping_add(0xc));
+    let stage = e.mem.u32(
+        base.wrapping_add((slot as u32).wrapping_mul(4))
+            .wrapping_add(0xc),
+    );
     stage.wrapping_add(first)
 }
 
@@ -204,7 +207,11 @@ pub fn flag_bit_0(e: &mut Engine, this: Ptr) -> bool {
 /// `Actor::IsPathing` (Xbox PDB): `ActorMover::IsPathing` of the actor's mover.
 pub fn is_pathing(e: &mut Engine, this: Ptr) -> bool {
     let mover = e.mem.u32(this.addr().wrapping_add(MOVER));
-    typed_call!(FAMILY, 0x009d_cdb0, movement::is_pathing(e, Ptr::new(mover)))
+    typed_call!(
+        FAMILY,
+        0x009d_cdb0,
+        movement::is_pathing(e, Ptr::new(mover))
+    )
 }
 
 // Typed from 008a1710
@@ -303,7 +310,11 @@ pub fn form_array_at(e: &mut Engine, this: Ptr, index: u32) -> u32 {
     if index >= typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, this)) {
         return 0;
     }
-    let at = typed_call!(leaf::FAMILY, 0x0087_7a30, leaf::array_element(e, this, index));
+    let at = typed_call!(
+        leaf::FAMILY,
+        0x0087_7a30,
+        leaf::array_element(e, this, index)
+    );
     e.mem.u32(at)
 }
 
@@ -597,8 +608,11 @@ pub fn can_use_idle(e: &mut Engine, this: Ptr, idle: u32) -> bool {
             }
             let mut index = 0u32;
             while index < typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, array)) {
-                if typed_call!(FAMILY, 0x004d_6170, form_array_at(e, Ptr::new(array), index))
-                    == idle
+                if typed_call!(
+                    FAMILY,
+                    0x004d_6170,
+                    form_array_at(e, Ptr::new(array), index)
+                ) == idle
                 {
                     return true;
                 }
@@ -690,9 +704,7 @@ pub fn randomly_play_special_idles(e: &mut Engine, this: Ptr, actor: Ptr) {
         return;
     }
     let player = e.mem.u32(PLAYER);
-    let distance = e
-        .call(0x0057_23b0, &args![a, player, 0u32, 1u32])
-        .f64();
+    let distance = e.call(0x0057_23b0, &args![a, player, 0u32, 1u32]).f64();
     let limit = x87_mul(
         x87_load32(setting_bits(e, SPECIAL_IDLE_DISTANCE)),
         x87_m32(scale),
@@ -702,7 +714,11 @@ pub fn randomly_play_special_idles(e: &mut Engine, this: Ptr, actor: Ptr) {
         return;
     }
     if package != 0
-        && (typed_call!(FAMILY, 0x005f_36f0, movement::word_at_34(e, Ptr::new(package))) != 0
+        && (typed_call!(
+            FAMILY,
+            0x005f_36f0,
+            movement::word_at_34(e, Ptr::new(package))
+        ) != 0
             || package_type(e, package) == 0x1a)
     {
         return;
@@ -813,7 +829,10 @@ pub fn check_for_new_package(e: &mut Engine, this: Ptr, actor: Ptr, force: u8) -
     }
     let mut changed = false;
     if !keep {
-        changed = e.call(0x0090_a1a0, &args![process, a, u32::from(force)]).u8() != 0;
+        changed = e
+            .call(0x0090_a1a0, &args![process, a, u32::from(force)])
+            .u8()
+            != 0;
         let whole = hour_as_integer(e, hour);
         e.mem.set_u32(hour_at, whole);
         let reset = x87_quiet_bits(e.mem.u32(PACKAGE_TIMER_RESET));
@@ -1016,10 +1035,7 @@ pub fn update_magic(e: &mut Engine, this: Ptr, use_game_time: bool, use_fixed_st
         if e.mem.u32(actor.wrapping_add(0x8c)) != 0 {
             e.call(0x0081_8b10, &args![caster, step]);
         }
-        e.call(
-            0x0082_3c40,
-            &args![actor.wrapping_add(MAGIC_TARGET), step],
-        );
+        e.call(0x0082_3c40, &args![actor.wrapping_add(MAGIC_TARGET), step]);
         if e.vcall(actor, 0x22c, &args![0u32]).u8() == 0 {
             if e.vcall(actor, 0x360, &[]).u8() != 0 {
                 let amount = f32::from_bits(step);
@@ -1132,8 +1148,11 @@ fn timed_update_body(e: &mut Engine, frame: u32, this: Ptr, time: f32) {
     if sound == 0 || e.vcall(actor, 0x1d0, &[]).u32() == 0 {
         return;
     }
-    let moving = e.call(0x0049_38e0, &args![actor]).u8() != 0
-        || e.call(0x008a_3b30, &args![actor]).u8() != 0;
+    let moving = typed_call!(
+        game_update::FAMILY,
+        0x0049_38e0,
+        game_update::readers::is_moving(e, actor)
+    ) || e.call(0x008a_3b30, &args![actor]).u8() != 0;
     let play = moving && e.vcall(actor, 0x22c, &args![0u32]).u8() == 0;
     let handle = frame.wrapping_add(0x54);
     let sound_data = frame.wrapping_add(0x30);
@@ -1164,7 +1183,11 @@ fn timed_update_body(e: &mut Engine, frame: u32, this: Ptr, time: f32) {
             let first = e.mem.u32(data.wrapping_add(4));
             let flags = e.call(0x005e_39b0, &args![first]).u32() | 2;
             let file_name = e.call(0x0051_1840, &args![sound]).u32();
-            let audio = e.call(0x0045_3a70, &[]).u32();
+            let audio = typed_call!(
+                game_update::FAMILY,
+                0x0045_3a70,
+                game_update::readers::audio(e)
+            );
             let created = e
                 .call(
                     0x00ad_7480,

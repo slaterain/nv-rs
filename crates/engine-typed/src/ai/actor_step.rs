@@ -38,7 +38,9 @@ use crate::native::to_float;
 use crate::{cell_refs, dispatch, extra_data, game_update, multibound};
 use crate::{pathing, scene, scene_node, slot_target};
 use engine_core::ptr::Ptr;
-use engine_core::x87::{x87_add, x87_div, x87_m32, x87_mul, x87_quiet_bits, x87_sub};
+use engine_core::x87::{
+    x87_add, x87_div, x87_load32, x87_m32, x87_mul, x87_quiet_bits, x87_store32, x87_sub,
+};
 use engine_core::{args, typed_call, Engine};
 
 /// The player.
@@ -502,11 +504,13 @@ pub fn pending_actions(e: &mut Engine, this: Ptr) {
         let group = anim_group(e, actor, [0, entry, unarmed, animation]);
         play_group(e, animation, group, u32::MAX, u32::MAX);
     }
-    if flags & 0x100 != 0 && typed_call!(
+    if flags & 0x100 != 0
+        && typed_call!(
             FAMILY,
             0x008a_1710,
             super::actor_update::current_weapon(e, Ptr::new(actor))
-        ) != 0 {
+        ) != 0
+    {
         let weapon = typed_call!(
             FAMILY,
             0x008a_1710,
@@ -1216,8 +1220,10 @@ pub fn calculate_light_value(e: &mut Engine, this: Ptr, actor: u32, extra: u8) {
     // `FCOMP` with 0.0, `TEST AH, 0x41`: above or unordered only runs the timer down.
     if !(timer <= double_at(e, ZERO)) {
         let again = light_timer_slot(e, process);
-        let left = to_float(again - f64::from(frame_time(e)));
-        set_light_timer_slot(e, process, x87_quiet_bits(left.to_bits()));
+        // `FSUBR double` (00922fc0): the timer (stored as a double) less the frame time, the x87's
+        // difference (of a NaN pair the larger significand wins).
+        let left = x87_store32(x87_sub(again, f64::from(frame_time(e))));
+        set_light_timer_slot(e, process, x87_quiet_bits(left));
         return;
     }
     let mut value = 0.0f32;
@@ -1601,27 +1607,29 @@ pub fn flash_update(e: &mut Engine, this: Ptr, elapsed: f32, reference: Ptr) {
     if e.mem.u8(flash.wrapping_add(FLASH_UPDATE_LIGHT)) != 0 {
         e.call(UPDATE_LIGHT, &args![flash]);
     }
-    let mut elapsed = f32::from_bits(x87_quiet_bits(elapsed.to_bits()));
+    // The elapsed time stays the stored float argument (`[EBP+8]`), which the x87 takes as a memory
+    // operand (`FDIVR`/`FSUB float`): of a NaN pair the larger significand wins.
+    let mut elapsed = elapsed.to_bits();
     // `0044ddc0`: the VATS state's mode at +8. `FCOMP` with 0.0: only a positive rate (not a NaN).
     let scaled = (e.mem.u32(VATS_STATE + 8) == 4 && f64::from(timer_rate(e)) > double_at(e, ZERO))
         || (is_actor(e, reference.addr())
             && super::mobile_object::actor_value(e, reference.addr(), 0x33) > 0);
     if scaled {
-        elapsed = to_float(f64::from(elapsed) / f64::from(timer_rate(e)));
+        // `FDIVR float [EBP+8]`, `FSTP` (009bb183, 009bb1ca).
+        elapsed = x87_store32(x87_div(x87_m32(elapsed), f64::from(timer_rate(e))));
     }
+    // `FLD`, `FSUB float [EBP+8]`, `FSTP` (009bb1d3; the duration 009bb1ec).
     let at = flash.wrapping_add(FLASH_ENABLE_TIMER);
-    let timer = f32::from_bits(e.mem.u32(at));
-    e.mem.set_u32(
-        at,
-        to_float(f64::from(timer) - f64::from(elapsed)).to_bits(),
-    );
+    let timer = x87_load32(e.mem.u32(at));
+    e.mem
+        .set_u32(at, x87_store32(x87_sub(timer, x87_m32(elapsed))));
     if e.mem.u8(flash.wrapping_add(FLASH_ENABLED)) == 0 {
         return;
     }
     let at = flash.wrapping_add(FLASH_DURATION);
-    let duration = f32::from_bits(e.mem.u32(at));
-    let duration = to_float(f64::from(duration) - f64::from(elapsed));
-    e.mem.set_u32(at, duration.to_bits());
+    let duration = x87_load32(e.mem.u32(at));
+    e.mem
+        .set_u32(at, x87_store32(x87_sub(duration, x87_m32(elapsed))));
     // `FCOMP` with 0.0, `TEST AH, 0x41`, `JP`: at most 0.0, not a NaN.
     if f64::from(f32::from_bits(e.mem.u32(at))) <= double_at(e, ZERO) {
         let projectile = e.mem.u32(flash.wrapping_add(FLASH_PROJECTILE));
@@ -1809,8 +1817,13 @@ fn position_in_frame(
         let node = flash_node(e, flash);
         if parent != parent_of(e, node) {
             let node = flash_node(e, flash);
-            if typed_call!(FAMILY, 0x008c_7aa0, super::actor_update::thread_is_special(e)) {
-                let queue = typed_call!(FAMILY, 0x0045_37b0, super::actor_update::current_object(e));
+            if typed_call!(
+                FAMILY,
+                0x008c_7aa0,
+                super::actor_update::thread_is_special(e)
+            ) {
+                let queue =
+                    typed_call!(FAMILY, 0x0045_37b0, super::actor_update::current_object(e));
                 e.call(QUEUE_ATTACH, &args![queue, node, parent, 1u32, 0u32]);
             } else {
                 e.vcall(parent, 0xdc, &args![node, 1u32]);
@@ -1832,7 +1845,11 @@ fn position_in_frame(
     if !player_update {
         return;
     }
-    if typed_call!(FAMILY, 0x008c_7aa0, super::actor_update::thread_is_special(e)) {
+    if typed_call!(
+        FAMILY,
+        0x008c_7aa0,
+        super::actor_update::thread_is_special(e)
+    ) {
         if e.mem.u8(WARNING_ONCE) != 0 {
             e.call(PRINT_WARNING, &args![WARNING_TEXT]);
             e.mem.set_u8(WARNING_ONCE, 0);
@@ -1910,6 +1927,8 @@ pub fn update_flashes(e: &mut Engine, this: Ptr, delta: f32) {
         if item != 0 {
             remove = e.mem.u8(item) == 0;
             let reference = e.mem.u32(item.wrapping_add(FLASH_REFERENCE));
+            // `FLD`/`FSTP` of the frame time (00978917): a signalling NaN goes quieted.
+            let delta = f32::from_bits(x87_quiet_bits(delta.to_bits()));
             typed_call!(
                 FAMILY,
                 0x009b_b080,
@@ -1966,10 +1985,10 @@ pub fn actor_fire_node(e: &mut Engine, this: Ptr) -> u32 {
         return 0;
     }
     let weapon = typed_call!(
-            FAMILY,
-            0x008a_1710,
-            super::actor_update::current_weapon(e, Ptr::new(actor))
-        );
+        FAMILY,
+        0x008a_1710,
+        super::actor_update::current_weapon(e, Ptr::new(actor))
+    );
     let node = if weapon != 0 {
         e.call(WEAPON_FIRE_NODE, &args![weapon, scene]).u32()
     } else {

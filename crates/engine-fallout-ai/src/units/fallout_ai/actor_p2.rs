@@ -4775,8 +4775,9 @@ pub fn actor_restore_action_points(e: &mut Engine, this: Ptr<Actor>, amount: f32
     {
         return;
     }
-    let rate = e.call(ACTION_POINT_REGENERATION_FORMULA, &args![]).f32();
-    let scaled = (rate as f64 * amount as f64) as f32;
+    // `FMUL float`, `FSTP`: the x87's product (a NaN pair chooses as the x87 does).
+    let rate = e.call(ACTION_POINT_REGENERATION_FORMULA, &args![]).f64();
+    let scaled = x87_store32(x87_mul(rate, x87_m32(amount.to_bits())));
     let mut item = 0u32;
     let process = e.get(this, Actor::pCurrentProcess);
     if !process.is_null() && e.vcall(process.addr(), PROCESS_VSLOT_ITEM, &args![]).u32() != 0 {
@@ -4784,12 +4785,12 @@ pub fn actor_restore_action_points(e: &mut Engine, this: Ptr<Actor>, amount: f32
         item = typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, held));
     }
     let adjusted = e.with_stack(4, |e, local| {
-        e.mem.set_f32(local.addr(), scaled);
+        e.mem.set_u32(local.addr(), scaled);
         e.call(
             HANDLE_ENTRY_POINT,
             &args![ENTRY_POINT_ACTION_POINT_REGENERATION, this, item, local],
         );
-        e.mem.f32(local.addr())
+        e.mem.u32(local.addr())
     });
     let owner = this.addr() + ACTOR_VALUE_OWNER_OFFSET;
     let multiplier = e
@@ -4798,9 +4799,14 @@ pub fn actor_restore_action_points(e: &mut Engine, this: Ptr<Actor>, amount: f32
             OWNER_VSLOT_VALUE,
             &args![RESTORED_VALUE_ACTION_POINTS],
         )
-        .f32();
-    let result = (adjusted as f64 * multiplier as f64) as f32;
-    e.call(0x0088_b740, &args![this, RESTORED_VALUE_ACTION_POINTS, result]);
+        .f64();
+    // Stored as a float, then `FLD`, `FMUL float`, `FSTP` and pushed through `FLD`/`FSTP`.
+    let multiplier = x87_store32(multiplier);
+    let result = x87_store32(x87_mul(x87_load32(adjusted), x87_m32(multiplier)));
+    e.call(
+        0x0088_b740,
+        &args![this, RESTORED_VALUE_ACTION_POINTS, x87_quiet_bits(result)],
+    );
 }
 
 // Translated from 0088b740 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -12160,6 +12166,22 @@ mod tests {
         let (actor, applied) = action_point_setup(&mut e, true, 1);
         actor_restore_action_points(&mut e, actor, 0.5);
         assert!(applied.borrow().is_empty());
+    }
+
+    /// The rate times the amount is the x87's product (0088b69b, `FMUL float`): of two NaNs the one
+    /// with the larger significand wins, here the amount's.
+    #[test]
+    fn restore_action_points_multiplies_as_the_x87() {
+        let mut e = engine3();
+        let (actor, _) = action_point_setup(&mut e, true, 0);
+        double(
+            &mut e,
+            ACTION_POINT_REGENERATION_FORMULA,
+            st0(f32::from_bits(0x7fc0_0000)),
+        );
+        let restored = record(&mut e, 0x0088_b740, Ret::default());
+        actor_restore_action_points(&mut e, actor, f32::from_bits(0x7fc0_0001));
+        assert_eq!(restored.borrow()[0][2], 0x7fc0_0001);
     }
 
     #[test]

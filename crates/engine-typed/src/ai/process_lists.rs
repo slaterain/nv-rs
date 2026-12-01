@@ -54,11 +54,9 @@ const EXTRA_LIST: u32 = 0x44;
 const PARENT_CELL: u32 = 0x40;
 const PROCESS_ME: u32 = 0xbc;
 const FOLLOWER_LIST: u32 = 0xc;
-/// By address: `Actor::RestoreHealth` and `RestoreFatigue` (`0088b510`, `0088b5a0`),
-/// `Actor::GetPackageSetAsPcurrent` (`00881510`), `Calendar::GetHour` (`00867da0`), the cell's
-/// test (`00450ff0`) and the lists' add (`00905820`, the item) and push (`005ae3d0`, its address).
-const RESTORE_HEALTH: u32 = 0x0088_b510;
-const RESTORE_FATIGUE: u32 = 0x0088_b5a0;
+/// By address: `Actor::GetPackageSetAsPcurrent` (`00881510`), `Calendar::GetHour` (`00867da0`),
+/// the cell's test (`00450ff0`) and the lists' add (`00905820`, the item) and push (`005ae3d0`, its
+/// address).
 const PACKAGE_SET_AS_CURRENT: u32 = 0x0088_1510;
 const GET_HOUR: u32 = 0x0086_7da0;
 const CELL_TEST: u32 = 0x0045_0ff0;
@@ -358,10 +356,18 @@ fn level_0_actor(e: &mut Engine, this: Ptr, actor: u32, time: f32) {
     if character {
         let player = e.mem.u32(PLAYER);
         if movement::sleeping(e, player) {
-            let amount = x87_quiet_bits(e.mem.u32(REST_AMOUNT));
-            e.call(RESTORE_HEALTH, &args![actor, amount]);
-            let amount = x87_quiet_bits(e.mem.u32(REST_AMOUNT));
-            e.call(RESTORE_FATIGUE, &args![actor, amount]);
+            let amount = f32::from_bits(x87_quiet_bits(e.mem.u32(REST_AMOUNT)));
+            typed_call!(
+                FAMILY,
+                0x0088_b510,
+                super::actor_update::restore_health(e, Ptr::new(actor), amount)
+            );
+            let amount = f32::from_bits(x87_quiet_bits(e.mem.u32(REST_AMOUNT)));
+            typed_call!(
+                FAMILY,
+                0x0088_b5a0,
+                super::actor_update::restore_fatigue(e, Ptr::new(actor), amount)
+            );
         }
     }
     if !checked {

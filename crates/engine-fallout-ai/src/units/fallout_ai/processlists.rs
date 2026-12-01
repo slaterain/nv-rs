@@ -6659,6 +6659,8 @@ pub fn fn_00978890(e: &mut Engine, this: Ptr<ProcessLists>, delta: f32) {
         if item != 0 {
             remove = e.call(MUZZLE_FLASH_FLAG, &args![item]).u8() == 0;
             let reference = e.call(MUZZLE_FLASH_REFERENCE, &args![item]).u32();
+            // `FLD`/`FSTP` of the frame time (00978917): a signalling NaN goes quieted.
+            let delta = x87_quiet_bits(delta.to_bits());
             e.call(MUZZLE_FLASH_UPDATE, &args![item, delta, reference]);
             if remove {
                 list_remove_value(e, list, item);

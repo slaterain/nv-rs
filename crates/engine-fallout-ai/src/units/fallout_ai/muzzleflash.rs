@@ -247,7 +247,9 @@ pub fn muzzle_flash_update(e: &mut Engine, this: Ptr<MuzzleFlash>, elapsed: f32,
         e.call(0x009b_b8a0, &args![this]);
     }
 
-    let mut elapsed = elapsed;
+    // The elapsed time stays the stored float argument (`[EBP+8]`), which the x87 takes as a memory
+    // operand (`FDIVR`/`FSUB float`): of a NaN pair the larger significand wins.
+    let mut elapsed = elapsed.to_bits();
     let scaled_by_mode =
         typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, MODE_OBJECT)) == 4 && {
             let divisor = e.call(TIME_DIVISOR, &args![]).f64();
@@ -256,7 +258,7 @@ pub fn muzzle_flash_update(e: &mut Engine, this: Ptr<MuzzleFlash>, elapsed: f32,
         };
     if scaled_by_mode {
         let divisor = e.call(TIME_DIVISOR, &args![]).f64();
-        elapsed = (elapsed as f64 / divisor) as f32;
+        elapsed = x87_store32(x87_div(x87_m32(elapsed), divisor));
     } else if e.vcall(reference.addr(), 0x100, &args![]).bool() {
         // `ECX = reference + 0xA4`, its own vtable's slot 8.
         let count = e
@@ -264,22 +266,23 @@ pub fn muzzle_flash_update(e: &mut Engine, this: Ptr<MuzzleFlash>, elapsed: f32,
             .i32();
         if count > 0 {
             let divisor = e.call(TIME_DIVISOR, &args![]).f64();
-            elapsed = (elapsed as f64 / divisor) as f32;
+            elapsed = x87_store32(x87_div(x87_m32(elapsed), divisor));
         }
     }
 
-    let enable_timer = e.get(this, MuzzleFlash::fEnableTimer);
+    let enable_timer = e.get(this, MuzzleFlash::fEnableTimer).to_bits();
+    let enable_timer = x87_store32(x87_sub(x87_load32(enable_timer), x87_m32(elapsed)));
     e.set(
         this,
         MuzzleFlash::fEnableTimer,
-        (enable_timer as f64 - elapsed as f64) as f32,
+        f32::from_bits(enable_timer),
     );
     if !e.get(this, MuzzleFlash::bEnabled) {
         return;
     }
-    let duration = e.get(this, MuzzleFlash::fDurationTimer);
-    let duration = (duration as f64 - elapsed as f64) as f32;
-    e.set(this, MuzzleFlash::fDurationTimer, duration);
+    let duration = e.get(this, MuzzleFlash::fDurationTimer).to_bits();
+    let duration = x87_store32(x87_sub(x87_load32(duration), x87_m32(elapsed)));
+    e.set(this, MuzzleFlash::fDurationTimer, f32::from_bits(duration));
     let duration = e.get(this, MuzzleFlash::fDurationTimer) as f64;
     if at_most_zero(e, duration) {
         let projectile = e.get(this, MuzzleFlash::pProjectile);
@@ -869,6 +872,25 @@ mod tests {
             (0.1f32 as f64 - 0.25) as f32
         );
         assert_eq!(e.get(this, MuzzleFlash::fDurationTimer), 0.25);
+    }
+
+    /// The enable timer less a signalling NaN elapsed time (the stored argument, a memory operand of
+    /// `FSUB float`, 009bb1d6) is the x87's: of a NaN pair the larger significand wins.
+    #[test]
+    fn update_takes_a_nan_pair_as_the_x87() {
+        let mut e = engine();
+        let node = object(&mut e, 0x0200_a000, &[(0x0c, 0)]);
+        let reference = object(&mut e, 0x0200_b000, &[(0x100, 0), (0x1d0, 0)]);
+        let this = flash(&mut e, node, 0);
+        e.set(this, MuzzleFlash::fEnableTimer, f32::from_bits(0x7fc0_0000));
+        e.call(
+            0x009b_b080,
+            &args![this, 0x7f80_0001u32, Ptr::<()>::new(reference)],
+        );
+        assert_eq!(
+            e.get(this, MuzzleFlash::fEnableTimer).to_bits(),
+            0x7fc0_0001
+        );
     }
 
     #[test]

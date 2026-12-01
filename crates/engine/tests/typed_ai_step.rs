@@ -1117,6 +1117,24 @@ fn step_update_flashes() {
         })
         .run()
         .assert_same();
+    // A signalling NaN frame time reaches `MuzzleFlash::Update` (`009bb080`, a stand-in here: this
+    // Diff names no AI family, so the typed call goes by address) quieted, as the exe's `FLD`/`FSTP`
+    // (00978917) passes it.
+    Diff::new(entry!(0x0097_8890, actor_step::update_flashes(Ptr<_>, f32)))
+        .family(&leaf::LEAVES)
+        .goes_by_address(BY_ADDRESS)
+        .goes_by_address(&[0x009b_b080])
+        .ignore_calls(IN_PLACE)
+        .max_calls(8000)
+        .stack_bytes(0x40)
+        .inputs(&[Input::Of(&SEEDS[..32]), Input::Of(&TIMES)])
+        .setup(|e, case| {
+            let w = world(e, case.word(0), false);
+            e.register(0x009b_b080, logged::<0x86>);
+            vec![w.lists, case.word(1)]
+        })
+        .run()
+        .assert_same();
 }
 
 #[test]

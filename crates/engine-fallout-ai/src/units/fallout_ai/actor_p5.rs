@@ -1674,9 +1674,12 @@ pub fn actor_is_at_point(
                     extra = e.global(0x0101_e340);
                 }
             }
-            radius = (radius as f64 + extra as f64) as f32;
+            // `FLD`, `FADD float`, `FSTP` (a NaN pair chooses as the x87 does).
+            let sum = x87_add(x87_load32(radius.to_bits()), x87_m32(extra.to_bits()));
+            radius = f32::from_bits(x87_store32(sum));
         }
-        let result = e.call(0x004b_5470, &args![delta, radius]).i32();
+        // The radius goes through `FLD`/`FSTP` (008b30ce): a signalling NaN quieted.
+        let result = e.call(0x004b_5470, &args![delta, x87_quiet(radius)]).i32();
         result <= 0
     })
 }
@@ -7529,6 +7532,17 @@ mod tests {
         e.mem.set_f32(point + 8, 80.0);
         e.call(0x008b_2f90, &args![actor, point, 5.0f32, false, true]);
         assert_eq!(f32::from_bits(seen.borrow()[3][2]), 0.0);
+    }
+
+    /// The radius is pushed through `FLD`/`FSTP` (008b30ce): a signalling NaN arrives quieted.
+    #[test]
+    fn the_radius_is_pushed_quieted() {
+        let (mut e, actor, point, seen) = point_world(0.0);
+        e.call(
+            0x008b_2f90,
+            &args![actor, point, 0x7f80_0001u32, false, true],
+        );
+        assert_eq!(seen.borrow()[0][3], 0x7fc0_0001);
     }
 
     #[test]

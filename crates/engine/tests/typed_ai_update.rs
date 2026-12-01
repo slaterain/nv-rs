@@ -208,6 +208,8 @@ const BOUNDS: u32 = 0x60;
 fn stand_ins(e: &mut Engine) {
     e.map(LOG, 0x8000);
     e.map(0, 0x1000);
+    // The other reference (a detection state's actor, an idle that is not the actor's): an empty page.
+    e.map(0x0500_0000, 0x1000);
     for page in [
         0x0101_2000,
         0x0101_7000,
@@ -335,11 +337,16 @@ fn world(e: &mut Engine, seed: u32) -> World {
     let node = e.mem.alloc(0x100);
     let bound = e.mem.alloc(0x20);
     let base = e.mem.alloc(0x200);
-    let player = if seed % 6 == 0 { actor } else { object(e, 0x700) };
+    let player = if seed % 6 == 0 {
+        actor
+    } else {
+        object(e, 0x700)
+    };
     e.mem.set_u32(PLAYER, player);
     // The actor and its embedded objects.
     e.mem.set_u32(actor + 0x20, base);
-    e.mem.set_u32(actor + 0x68, r.pick(&[process, process, process, 0]));
+    e.mem
+        .set_u32(actor + 0x68, r.pick(&[process, process, process, 0]));
     let vt = e.mem.u32(caster);
     e.mem.set_u32(actor + 0x88, vt);
     e.mem.set_u32(actor + 0x8c, r.pick(&[0, 1]));
@@ -348,20 +355,30 @@ fn world(e: &mut Engine, seed: u32) -> World {
     let vt = e.mem.u32(owner);
     e.mem.set_u32(actor + 0xa4, vt);
     e.mem.set_u32(actor + 0x114, r.pick(&FLOATS));
-    e.mem.set_u32(actor + 0x190, r.pick(&[mover, mover, 0]));
+    // No mover only without a process (the timed update asks the mover's slot 0x14 whenever there
+    // is one, as every actor with a process has a mover).
+    let picked = r.pick(&[mover, mover, 0]);
+    let has_process = e.mem.u32(actor + 0x68) != 0;
+    e.mem
+        .set_u32(actor + 0x190, if has_process { mover } else { picked });
     // The 3D, its bound, the position and the bounds' corners.
     e.mem.set_u32(node + 0x20, r.pick(&[bound, 0]));
     e.mem.set_u32(bound + 0xc, r.pick(&FLOATS));
     e.mem.set_u32(0x011f_4288 + 0xc, 0x4280_0000);
     let position = e.mem.alloc(0x30);
     for at in (0..0x30).step_by(4) {
-        e.mem.set_u32(position + at, r.pick(&[0, 0x4120_0000, 0x4300_0000, 0xc120_0000]));
+        e.mem.set_u32(
+            position + at,
+            r.pick(&[0, 0x4120_0000, 0x4300_0000, 0xc120_0000]),
+        );
     }
     let point = e.mem.alloc(0x10);
     e.mem.set_u32(point, r.pick(&[0, 0x4120_0000]));
     e.mem.set_u32(point + 4, r.pick(&[0, 0x4120_0000]));
-    e.mem
-        .set_u32(point + 8, r.pick(&[0, 0x4120_0000, 0x4300_0000, 0xc320_0000, 0x7fc0_0000]));
+    e.mem.set_u32(
+        point + 8,
+        r.pick(&[0, 0x4120_0000, 0x4300_0000, 0xc320_0000, 0x7fc0_0000]),
+    );
     answer(e, actor, 0x1d0, r.pick(&[node, node, 0]));
     answer(e, actor, 0x1dc, position + 0x10);
     answer(e, actor, 0x1d8, position + 0x20);
@@ -382,9 +399,15 @@ fn world(e: &mut Engine, seed: u32) -> World {
     answer(e, owner, 0xc, r.pick(&FLOATS));
     answer(e, owner, 0x14, r.pick(&FLOATS));
     answer(e, caster, 0x34, r.pick(&[0, 0x0700_0010]));
+    // The caster's slot 0x34 answers only with a process: `008c3c40` then asks the process's slot
+    // 0x3e8 (the exe does not test the process first).
+    if !has_process {
+        answer(e, caster, 0x34, 0);
+    }
     // Packages (type byte +0x20, procedure type +0x18, word +0x34) and their procedure tables.
     let package = e.mem.alloc(0x40);
-    e.mem.set_u8(package + 0x20, r.pick(&[3, 3, 0x1a, 0x1c, 8, 0]) as u8);
+    e.mem
+        .set_u8(package + 0x20, r.pick(&[3, 3, 0x1a, 0x1c, 8, 0]) as u8);
     e.mem.set_u32(package + 0x18, r.pick(&[0, 1]));
     e.mem.set_u32(package + 0x34, r.pick(&[0, 0, 1]));
     let other = e.mem.alloc(0x40);
@@ -406,7 +429,12 @@ fn world(e: &mut Engine, seed: u32) -> World {
     answer(e, process, 0x23c, r.pick(&[0, 1, 2]));
     answer(e, process, 0x27c, r.pick(&[package, other, 0]));
     answer(e, process, 0x280, r.pick(&[0, 1, 2]));
-    answer(e, process, 0x334, r.pick(&[0xbf80_0000, 0xbf80_0000, 0x3f80_0000, 0x7fc0_0000]));
+    answer(
+        e,
+        process,
+        0x334,
+        r.pick(&[0xbf80_0000, 0xbf80_0000, 0x3f80_0000, 0x7fc0_0000]),
+    );
     answer(e, process, 0x3d8, r.pick(&[0, 1]));
     answer(e, process, 0x3e4, r.pick(&[0xffff_ffff, 0xffff_ffff, 0]));
     answer(e, process, 0x3e8, r.pick(&[0x0600_0100, 0]));
@@ -423,7 +451,8 @@ fn world(e: &mut Engine, seed: u32) -> World {
     e.mem.set_u32(process + 0x2b4, r.pick(&FLOATS));
     e.mem.set_u32(process + 0x350, r.pick(&[0, 0, 0x0900_0000]));
     e.mem.set_u32(process + 0x3e8, r.pick(&[0, 3, 4]));
-    e.mem.set_u32(process + 0x42c, r.pick(&[0, 0, 0x4120_0000, 0x7f80_0001]));
+    e.mem
+        .set_u32(process + 0x42c, r.pick(&[0, 0, 0x4120_0000, 0x7f80_0001]));
     e.mem.set_u8(process + 0xe1, 1);
     for list in [0x25c, 0x260] {
         let head = e.mem.alloc(8);
@@ -439,18 +468,31 @@ fn world(e: &mut Engine, seed: u32) -> World {
     let data = e.mem.alloc(0x20);
     let count = r.pick(&[0, 2, 4]);
     for i in 0..4 {
-        e.mem.set_u32(data + 4 * i, r.pick(&[idle, end, 0x0500_0000]));
+        e.mem
+            .set_u32(data + 4 * i, r.pick(&[idle, end, 0x0500_0000]));
     }
     e.mem.set_u32(array + 4, data);
     e.mem.set_u32(array + 0xc, count);
     e.mem.set_u32(IDLE_MANAGER, 0x0a00_0000);
     // The globals.
-    e.mem.set_u32(FRAME_TIMER + 0xc, r.pick(&[0x3c88_8889, 0x3c88_8889, 0, 0x7f80_0001]));
+    e.mem.set_u32(
+        FRAME_TIMER + 0xc,
+        r.pick(&[0x3c88_8889, 0x3c88_8889, 0, 0x7f80_0001]),
+    );
     e.mem.set_u32(VATS_STATE + 8, r.pick(&[0, 4]));
     e.mem.set_u32(VATS_TARGET, r.pick(&[actor, 0]));
-    e.mem.set_u32(SYSTEM_CLOCK, r.pick(&[0x3e80_0000, 0x4120_0000, 0xbf80_0000, 0x7fc0_0000]));
-    e.mem.set_u32(SPECIAL_IDLE_DISTANCE + 4, r.pick(&[0x4120_0000, 0x4700_0000]));
-    e.mem.set_u32(SPECIAL_IDLE_TIMER + 4, r.pick(&[0, 0x4120_0000, 0x7fc0_0000]));
+    e.mem.set_u32(
+        SYSTEM_CLOCK,
+        r.pick(&[0x3e80_0000, 0x4120_0000, 0xbf80_0000, 0x7fc0_0000]),
+    );
+    e.mem.set_u32(
+        SPECIAL_IDLE_DISTANCE + 4,
+        r.pick(&[0x4120_0000, 0x4700_0000]),
+    );
+    e.mem.set_u32(
+        SPECIAL_IDLE_TIMER + 4,
+        r.pick(&[0, 0x4120_0000, 0x7fc0_0000]),
+    );
     e.mem.set_u8(SECOND_FLAG, r.pick(&[0, 0, 1]) as u8);
     e.mem.set_u8(ENABLED_FLAG, r.pick(&[1, 1, 0]) as u8);
     let current = e.mem.alloc(0x10);
@@ -538,6 +580,8 @@ const BY_ADDRESS: &[u32] = &[
     0x0041_8980,
     0x0041_8900,
     0x0041_a280,
+    0x0049_38e0,
+    0x0045_3a70,
 ];
 
 /// The common part of every test here.
@@ -581,18 +625,34 @@ const TIMES: [u32; 5] = [0x3c88_8889, 0, 0x8000_0000, 0x7fc0_0000, 0x7f80_0001];
 
 #[test]
 fn update_thread_getters() {
-    diff_of(entry!(0x008c_7bc0, actor_update::second_flag() -> u8), &[], |_, _| vec![])
-        .run()
-        .assert_same();
-    diff_of(entry!(0x0071_3d90, actor_update::enabled_flag() -> u8), &[], |_, _| vec![])
-        .run()
-        .assert_same();
-    diff_of(entry!(0x0045_37b0, actor_update::current_object() -> u32), &[], |_, _| vec![])
-        .run()
-        .assert_same();
-    diff_of(entry!(0x0071_3d80, actor_update::thread_table() -> u32), &[], |_, _| vec![])
-        .run()
-        .assert_same();
+    diff_of(
+        entry!(0x008c_7bc0, actor_update::second_flag() -> u8),
+        &[],
+        |_, _| vec![],
+    )
+    .run()
+    .assert_same();
+    diff_of(
+        entry!(0x0071_3d90, actor_update::enabled_flag() -> u8),
+        &[],
+        |_, _| vec![],
+    )
+    .run()
+    .assert_same();
+    diff_of(
+        entry!(0x0045_37b0, actor_update::current_object() -> u32),
+        &[],
+        |_, _| vec![],
+    )
+    .run()
+    .assert_same();
+    diff_of(
+        entry!(0x0071_3d80, actor_update::thread_table() -> u32),
+        &[],
+        |_, _| vec![],
+    )
+    .run()
+    .assert_same();
 }
 
 #[test]
@@ -630,27 +690,35 @@ fn update_process_flag() {
 
 #[test]
 fn update_fatigue() {
-    diff_of(entry!(0x0089_3500, actor_update::fatigue(Ptr<_>) -> f64), &[], |w, _| {
-        vec![w.actor]
-    })
+    diff_of(
+        entry!(0x0089_3500, actor_update::fatigue(Ptr<_>) -> f64),
+        &[],
+        |w, _| vec![w.actor],
+    )
     .run()
     .assert_same();
 }
 
 #[test]
 fn update_flag_bit_0() {
-    diff_of(entry!(0x008a_5170, actor_update::flag_bit_0(Ptr<_>) -> bool), &[], |w, _| {
-        vec![w.process]
-    })
+    diff_of(
+        entry!(0x008a_5170, actor_update::flag_bit_0(Ptr<_>) -> bool),
+        &[],
+        |w, _| vec![w.process],
+    )
     .run()
     .assert_same();
 }
 
 #[test]
 fn update_is_pathing() {
-    diff_of(entry!(0x008b_3bd0, actor_update::is_pathing(Ptr<_>) -> bool), &[], |w, _| {
-        vec![w.actor]
-    })
+    // The mover's pathing test (`009dcdb0`, typed) reads its word in place (`00559450`).
+    diff_of(
+        entry!(0x008b_3bd0, actor_update::is_pathing(Ptr<_>) -> bool),
+        &[],
+        |w, _| vec![w.actor],
+    )
+    .ignore_calls(&[0x0055_9450])
     .run()
     .assert_same();
 }
@@ -668,9 +736,11 @@ fn update_current_weapon() {
 
 #[test]
 fn update_fade_state() {
-    diff_of(entry!(0x008d_9610, actor_update::fade_state(Ptr<_>) -> u32), &[], |w, _| {
-        vec![w.process]
-    })
+    diff_of(
+        entry!(0x008d_9610, actor_update::fade_state(Ptr<_>) -> u32),
+        &[],
+        |w, _| vec![w.process],
+    )
     .run()
     .assert_same();
 }
@@ -718,7 +788,10 @@ fn update_process_byte_3d8() {
 #[test]
 fn update_clear_shooting_action() {
     diff_of(
-        entry!(0x0092_bf20, actor_update::clear_shooting_action(Ptr<_>, u32)),
+        entry!(
+            0x0092_bf20,
+            actor_update::clear_shooting_action(Ptr<_>, u32)
+        ),
         &[],
         |w, _| vec![w.process, w.actor],
     )
@@ -758,7 +831,10 @@ fn update_form_array_at() {
 #[test]
 fn update_remove_detection_actor() {
     diff_of(
-        entry!(0x008f_66e0, actor_update::remove_detection_actor(Ptr<_>, u32, i32)),
+        entry!(
+            0x008f_66e0,
+            actor_update::remove_detection_actor(Ptr<_>, u32, i32)
+        ),
         &[Input::Of(&[0, 1, 2, 3])],
         |w, case| vec![w.process, w.actor, case.word(1)],
     )
@@ -768,9 +844,11 @@ fn update_remove_detection_actor() {
 
 #[test]
 fn update_height() {
-    diff_of(entry!(0x0088_53a0, actor_update::height(Ptr<_>) -> f32), &[], |w, _| {
-        vec![w.actor]
-    })
+    diff_of(
+        entry!(0x0088_53a0, actor_update::height(Ptr<_>) -> f32),
+        &[],
+        |w, _| vec![w.actor],
+    )
     .run()
     .assert_same();
 }
@@ -778,7 +856,10 @@ fn update_height() {
 #[test]
 fn update_is_at_point() {
     diff_of(
-        entry!(0x008b_2f90, actor_update::is_at_point(Ptr<_>, Ptr<_>, f32, bool, bool) -> bool),
+        entry!(
+            0x008b_2f90,
+            actor_update::is_at_point(Ptr<_>, Ptr<_>, f32, bool, bool) -> bool
+        ),
         &[Input::Of(&RADII), Input::Of(&BOOLS), Input::Of(&BOOLS)],
         |w, case| vec![w.actor, w.point, case.word(1), case.word(2), case.word(3)],
     )
@@ -803,9 +884,11 @@ fn update_can_use_idle() {
 
 #[test]
 fn update_is_eating() {
-    diff_of(entry!(0x008a_7870, actor_update::is_eating(Ptr<_>) -> bool), &[], |w, _| {
-        vec![w.actor]
-    })
+    diff_of(
+        entry!(0x008a_7870, actor_update::is_eating(Ptr<_>) -> bool),
+        &[],
+        |w, _| vec![w.actor],
+    )
     .run()
     .assert_same();
 }
@@ -813,7 +896,10 @@ fn update_is_eating() {
 #[test]
 fn update_special_idles() {
     diff_of(
-        entry!(0x008d_afd0, actor_update::randomly_play_special_idles(Ptr<_>, Ptr<_>)),
+        entry!(
+            0x008d_afd0,
+            actor_update::randomly_play_special_idles(Ptr<_>, Ptr<_>)
+        ),
         &[],
         |w, _| vec![w.process, w.actor],
     )
@@ -824,7 +910,10 @@ fn update_special_idles() {
 #[test]
 fn update_check_for_new_package() {
     diff_of(
-        entry!(0x008d_a670, actor_update::check_for_new_package(Ptr<_>, Ptr<_>, u8) -> bool),
+        entry!(
+            0x008d_a670,
+            actor_update::check_for_new_package(Ptr<_>, Ptr<_>, u8) -> bool
+        ),
         &[Input::Of(&BOOLS)],
         |w, case| vec![w.process, w.actor, case.word(1)],
     )
@@ -849,7 +938,10 @@ fn update_restore_values() {
     .run()
     .assert_same();
     diff_of(
-        entry!(0x0088_b660, actor_update::restore_action_points(Ptr<_>, f32)),
+        entry!(
+            0x0088_b660,
+            actor_update::restore_action_points(Ptr<_>, f32)
+        ),
         &[Input::Of(&TIMES)],
         |w, case| vec![w.actor, case.word(1)],
     )
@@ -889,16 +981,51 @@ fn update_branches_are_reached() {
         ("008c7aa0: the object's test", 0x008c_7aa0, 0, 0x01),
         ("008c7aa0: the other thread", 0x008c_7aa0, 0, 0x04),
         ("008dafd0: the special idle", 0x008d_afd0, 1, 0x8000 | 0x44),
-        ("008dafd0: the timer run down", 0x008d_afd0, 1, 0x8000 | 0x338),
-        ("008dafd0: the end idles cleared", 0x008d_afd0, 1, 0x8000 | 0x590),
+        (
+            "008dafd0: the timer run down",
+            0x008d_afd0,
+            1,
+            0x8000 | 0x338,
+        ),
+        (
+            "008dafd0: the end idles cleared",
+            0x008d_afd0,
+            1,
+            0x8000 | 0x590,
+        ),
         ("008dafd0: the extra data's package", 0x008d_afd0, 1, 0x15),
         ("008dafd0: the distance", 0x008d_afd0, 1, 0x18),
         ("008da670: re-evaluated", 0x008d_a670, 1, 0x1d),
-        ("008da670: the run-once package cleared", 0x008d_a670, 1, 0x8000 | 0x214),
-        ("008da670: the shooting action cleared", 0x008d_a670, 1, 0x07),
-        ("008da670: the script package's procedure", 0x008d_a670, 1, 0x8000 | 0x23c),
-        ("008c3c40: the process's step", 0x008c_3c40, 2, 0x8000 | 0x700),
-        ("008c3c40: the caster's slot 0x40", 0x008c_3c40, 2, 0x8000 | 0x40),
+        (
+            "008da670: the run-once package cleared",
+            0x008d_a670,
+            1,
+            0x8000 | 0x214,
+        ),
+        (
+            "008da670: the shooting action cleared",
+            0x008d_a670,
+            1,
+            0x07,
+        ),
+        (
+            "008da670: the script package's procedure",
+            0x008d_a670,
+            1,
+            0x8000 | 0x23c,
+        ),
+        (
+            "008c3c40: the process's step",
+            0x008c_3c40,
+            2,
+            0x8000 | 0x700,
+        ),
+        (
+            "008c3c40: the caster's slot 0x40",
+            0x008c_3c40,
+            2,
+            0x8000 | 0x40,
+        ),
         ("008c3c40: the caster's step", 0x008c_3c40, 2, 0x23),
         ("008c3c40: the caster's word", 0x008c_3c40, 2, 0x24),
         ("008c3c40: the action points", 0x008c_3c40, 2, 0x26),
@@ -943,7 +1070,11 @@ fn update_branches_are_reached() {
                     7 => vec![w.actor, w.idle],
                     _ => vec![w.process, w.actor, 3],
                 };
-                let words = if function == 0x008c_7aa0 { vec![] } else { words };
+                let words = if function == 0x008c_7aa0 {
+                    vec![]
+                } else {
+                    words
+                };
                 e.call(function, &words);
                 for (row, t) in rows.iter().zip(taken.iter_mut()) {
                     if (row.1, row.2) == (function, kind) {
