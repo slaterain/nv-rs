@@ -471,16 +471,12 @@ layout! {
 /// the element pointer (`+4`). The test calls the invalid-parameter path when the proxy is
 /// null or the pointer is not below the vector's end pointer (`+0x10`).
 fn check_iterator_in_range(e: &mut Engine, iterator: u32) {
-    let proxy = e.mem.u32(iterator);
-    if proxy == 0 {
+    if e.mem.u32(iterator) == 0 {
         e.call(INVALID_PARAMETER, &args![]);
     }
-    // A null proxy reads the vector through address 0, as the exe does.
-    let vector = if e.mem.u32(iterator) != 0 {
-        e.mem.u32(proxy)
-    } else {
-        0
-    };
+    let proxy = e.mem.u32(iterator);
+    // A null proxy leaves the vector null, so the end check reads address 0x10.
+    let vector = if proxy != 0 { e.mem.u32(proxy) } else { 0 };
     if e.mem.u32(iterator + 4) >= e.mem.u32(vector + 0x10) {
         e.call(INVALID_PARAMETER, &args![]);
     }
@@ -2621,9 +2617,9 @@ pub fn c_speed_tree_rt_get_collision_object(
         e.call(0x00b0_9270, &args![0x010a_5298]);
         return;
     }
-    let vector = objects.addr();
-    if index >= vector_len(e, vector, 0x1C) {
-        let count = vector_len(e, vector, 0x1C);
+    let shapes = |e: &Engine| e.get(this, CSpeedTreeRT::m_pCollisionObjects).addr();
+    if index >= vector_len(e, shapes(e), 0x1C) {
+        let count = vector_len(e, shapes(e), 0x1C);
         e.with_stack(0x1C, |e, text| {
             e.call(FORMAT_STRING, &args![text, 0x010a_52c8u32, index, count]);
             let characters = string_text(e, text.addr());
@@ -2632,12 +2628,12 @@ pub fn c_speed_tree_rt_get_collision_object(
         });
         return;
     }
-    let shape = vector_at(e, vector, index, 0x1C);
+    let shape = vector_at(e, shapes(e), index, 0x1C);
     let word = e.mem.u32(shape);
     e.mem.set_u32(type_out, word);
-    let shape = vector_at(e, vector, index, 0x1C);
+    let shape = vector_at(e, shapes(e), index, 0x1C);
     e.call(MEMCPY, &args![position_out, shape + 4, 0xCu32]);
-    let shape = vector_at(e, vector, index, 0x1C);
+    let shape = vector_at(e, shapes(e), index, 0x1C);
     e.call(MEMCPY, &args![dimensions_out, shape + 0x10, 0xCu32]);
 }
 
@@ -2666,7 +2662,7 @@ pub fn c_speed_tree_rt_parse_collision_objects(
     let mut tag = parse_int(e, access);
     loop {
         // The `SShape` (0x1C bytes) with the three floats read for its position behind it.
-        e.with_stack(0x24, |e, frame| {
+        e.with_stack(0x28, |e, frame| {
             let shape = frame.addr();
             let temporaries = shape + 0x1C;
             let kind = match tag {
@@ -3890,18 +3886,18 @@ pub fn c_speed_tree_rt_compute_self_shadow_tex_coords(e: &mut Engine, this: Ptr<
         let factor = f32::from_bits(pushed_float(e, 0x0101_6248));
         let total = fn_00b0cf90(e, Ptr::new(minimum), Ptr::new(sum), Ptr::new(maximum));
         fn_00b0cff0(e, total, Ptr::new(centre), factor);
-        let target = {
-            let embedded = e.get(this, CSpeedTreeRT::m_pEmbeddedTexCoords);
-            if !embedded.is_null() {
-                embedded.addr() + 0x34
-            } else {
-                0
-            }
-        };
+        let has_embedded = !e.get(this, CSpeedTreeRT::m_pEmbeddedTexCoords).is_null();
         for geometry in [
             CSpeedTreeRT::m_pBranchGeometry,
             CSpeedTreeRT::m_pFrondGeometry,
         ] {
+            let target = if has_embedded {
+                e.get(this, CSpeedTreeRT::m_pEmbeddedTexCoords)
+                    .addr()
+                    .wrapping_add(0x34)
+            } else {
+                0
+            };
             let shadow = e.get(this, CSpeedTreeRT::m_pProjectedShadow);
             let geometry = e.get(this, geometry);
             let centre_words: [u32; 3] = std::array::from_fn(|i| e.mem.u32(centre + 4 * i as u32));
@@ -8631,5 +8627,85 @@ mod tests {
         let before = calls_to(&calls, INVALID_PARAMETER).len();
         e.call(0x00b0_ebb0, &args![iterator]);
         assert_eq!(calls_to(&calls, INVALID_PARAMETER).len(), before + 2);
+    }
+
+    #[test]
+    fn rt2_translation_iterator_reloads_its_proxy_after_the_handler() {
+        for address in [0x00b0_eb30, 0x00b0_ebb0, 0x00b0_ec20] {
+            let mut e = Engine::new();
+            let vector = e.mem.alloc(0x18);
+            let start = make_vector(&mut e, vector, 0x38);
+            let proxy = e.mem.u32(vector);
+            let iterator = e.mem.alloc(8);
+            e.mem.set_u32(iterator + 4, start);
+            e.register_double(INVALID_PARAMETER, move |e, _| {
+                e.mem.set_u32(iterator, proxy);
+                Ret::default()
+            });
+            e.call(address, &args![iterator]);
+            assert_eq!(e.mem.u32(iterator), proxy);
+        }
+    }
+
+    #[test]
+    fn rt2_translation_shadow_reloads_the_embedded_coordinates_for_fronds() {
+        let mut e = Engine::new();
+        e.register_double(0x00b0_4d40, |_, _| Ret {
+            st0: 5.0,
+            ..Ret::default()
+        });
+        let (tree, _) = shadow_tree(&mut e);
+        let first = e.mem.alloc(0x54);
+        let second = e.mem.alloc(0x54);
+        e.set(tree, CSpeedTreeRT::m_pEmbeddedTexCoords, Ptr::new(first));
+        let branch = part(&e, tree, CSpeedTreeRT::m_pBranchGeometry);
+        let calls: Calls = Rc::default();
+        let log = calls.clone();
+        e.register_double(0x00b3_ea10, move |e, a| {
+            log.borrow_mut().push((a[1], vec![a[6]]));
+            if a[1] == branch {
+                e.set(tree, CSpeedTreeRT::m_pEmbeddedTexCoords, Ptr::new(second));
+            }
+            Ret::default()
+        });
+        c_speed_tree_rt_compute_self_shadow_tex_coords(&mut e, tree);
+        let targets: Vec<_> = calls.borrow().iter().map(|(_, words)| words[0]).collect();
+        assert_eq!(targets, [first + 0x34, second + 0x34]);
+    }
+
+    #[test]
+    fn rt2_translation_collision_copies_from_the_updated_shape_vector() {
+        let (mut e, _) = recording(&[]);
+        e.register(MEMCPY, memcpy_double);
+        let tree = linked_tree(&mut e);
+        let old_vector = e.mem.alloc(0x18);
+        let new_vector = e.mem.alloc(0x18);
+        let old_shape = make_vector(&mut e, old_vector, 0x1C);
+        let new_shape = make_vector(&mut e, new_vector, 0x1C);
+        e.mem.set_u32(old_shape, new_vector);
+        e.mem.set_f32(old_shape + 4, 1.0);
+        e.mem.set_f32(new_shape + 4, 2.0);
+        e.mem.set_f32(new_shape + 0x10, 3.0);
+        e.set(
+            tree,
+            CSpeedTreeRT::m_pCollisionObjects,
+            Ptr::new(old_vector),
+        );
+        let out = e.mem.alloc(0x18);
+        c_speed_tree_rt_get_collision_object(&mut e, tree, 0, tree.addr() + 0x58, out, out + 0xC);
+        assert_eq!([e.mem.f32(out), e.mem.f32(out + 0xC)], [2.0, 3.0]);
+    }
+
+    #[test]
+    fn rt2_translation_collision_position_fits_its_stack_frame() {
+        let (mut e, calls) = recording(&[]);
+        collision_doubles(&mut e, &calls);
+        file_doubles(&mut e, vec![12002, 12001], vec![1.0, 2.0, 3.0, 4.0]);
+        let tree = linked_tree(&mut e);
+        let file = e.mem.alloc(0x1C);
+        make_vector(&mut e, file + 4, 64);
+        e.mem.enable_block_check(true, true);
+        c_speed_tree_rt_parse_collision_objects(&mut e, tree, Ptr::new(file));
+        assert_eq!(calls_to(&calls, 0x00b0_e880).len(), 1);
     }
 }
