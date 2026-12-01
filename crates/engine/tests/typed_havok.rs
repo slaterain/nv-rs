@@ -16,7 +16,7 @@ use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_typed::havok::{
     self, agents, bodies, bounds, casts, filter, gsk, height_field, keyframe, maths, mopp, motion,
-    objects, shapes, world,
+    objects, shapes, solver, world,
 };
 use std::cell::Cell;
 
@@ -4956,5 +4956,283 @@ fn havok_apply_hard_keyframe_edges() {
         })
         .run()
         .assert_same();
+    });
+}
+
+// ---- The constraint solver ----
+
+/// The chain solvers the translation calls as functions (they run on both sides).
+const SOLVER_CHAINS: [u32; 3] = [0x00d8_93a0, 0x00d8_9690, 0x00d8_a3a0];
+/// The exe's vector callees the typed solver does in place: `00c6ccc0`, `00c6cce0`, `00891060`
+/// (with its word reads `006815c0` and its store `004a3c90`), `005dbf20` and `hkVector4::setMul3`.
+const SOLVER_IN_PLACE: [u32; 7] = [
+    0x00c6_ccc0,
+    0x00c6_cce0,
+    0x0089_1060,
+    0x0068_15c0,
+    0x004a_3c90,
+    0x005d_bf20,
+    0x00c7_f750,
+];
+/// The license check's answer the stand-in sets the flag to.
+const LICENSE_ANSWER: u32 = LOG + 0x3ffc;
+/// Where the solver test's floats start among its inputs.
+const SF: usize = 8;
+/// The accumulator floats of each record type (`011b9434`, as the exe holds it).
+const SOLVER_TABLE: [u8; 32] = [
+    255, 255, 255, 255, 255, 1, 1, 1, 1, 2, 3, 1, 1, 1, 2, 3, 1, 1, 1, 1, 2, 2, 3, 4, 3, 0, 0, 0,
+    255, 255, 255, 255,
+];
+/// The records after the first (which selects two bodies); `0` alone: the first record ends the
+/// schema.
+const SOLVER_PATTERNS: [&[u8]; 9] = [
+    &[5, 6, 16, 18, 12],
+    &[7, 8, 9, 10],
+    &[11, 13, 14, 15, 17, 19],
+    &[20, 21, 22],
+    &[23, 24, 20],
+    &[25, 26, 27, 2, 3, 1, 5, 26],
+    &[29, 30, 31, 6],
+    &[22, 20, 23, 6, 9, 14, 21, 8, 13],
+    &[0],
+];
+/// The element types of the four elements (a type 3 ends them).
+const SOLVER_KINDS: [[u8; 4]; 4] = [[0, 1, 2, 0], [2, 2, 2, 2], [0, 0, 0, 0], [1, 2, 0, 1]];
+
+/// `hkpProcessFlyingColors`' stand-in: logs the flag's address and sets the flag to the answer.
+fn license_check(e: &mut Engine, a: &[u32]) -> Ret {
+    log(e, 0x22f0, a[0]);
+    let answer = e.mem.u8(LICENSE_ANSWER);
+    e.mem.set_u8(a[0], answer);
+    ret(u32::from(answer))
+}
+
+/// The solver's constants as the exe holds them (the zero vector, the sign mask, the velocity
+/// limit, the accumulator table), an acceleration and a reset vector in `.data`, and the license
+/// check's stand-in.
+fn solver_world(e: &mut Engine) {
+    world(e);
+    for page in [0x0101_7000, 0x010d_3000, 0x011b_9000, 0x0126_9000] {
+        e.map(page, 0x1000);
+    }
+    words(e, 0x0101_7d10, &[0x7fff_ffff; 4]);
+    words(e, 0x010d_3da0, &[0x4974_2400; 4]);
+    words(e, 0x010c_7160, &[0; 4]);
+    for (i, b) in (0u32..).zip(SOLVER_TABLE) {
+        e.mem.set_u8(0x011b_9434 + i, b);
+    }
+    words(e, 0x0126_7e30, &[HALF, MINUS_ONE, 0x3e80_0000, 0]);
+    words(e, 0x0126_8370, &[0x3dcc_cccd, 0, 0xbdcc_cccd, ONE]);
+    e.register(0x00df_22f0, license_check);
+}
+
+/// The solver test's float number `k`: the case's eight in turn (in play when the comparison
+/// says so), scaled by a power of two from 1/4 to 4 by `k`, every other round negated.
+fn solver_float(c: &Case, k: usize) -> u32 {
+    let b = played(c, SF, k);
+    let exponent = (b >> 23) & 0xff;
+    let scaled = if exponent == 0 || exponent == 0xff {
+        b
+    } else {
+        let shift = (k * 7 % 5) as u32;
+        let moved = (exponent + shift).saturating_sub(2).clamp(1, 0xfe);
+        (b & 0x807f_ffff) | (moved << 23)
+    };
+    if (k / 8) % 2 == 1 {
+        scaled ^ SIGN
+    } else {
+        scaled
+    }
+}
+
+/// The record sizes of the row types.
+fn row_size(kind: u8) -> u32 {
+    match kind {
+        12 | 25 | 26 => 0x20,
+        5 | 6 | 13 | 14 | 16..=19 => 0x30,
+        7..=9 | 11 | 15 => 0x40,
+        10 | 24 => 0x50,
+        27 => 0x60,
+        20..=22 => 0x70,
+        23 => 0x90,
+        _ => unreachable!("row type {kind}"),
+    }
+}
+
+/// The solver's inputs: the parameter block, the schema of the case's pattern, four elements of
+/// the case's types and the accumulators, filled with the case's floats; ties zero the
+/// velocities, the accumulators and the rows' right-hand sides; a NaN goes to a velocity, a
+/// right-hand side, an accumulator or the pseudo velocities' rate.
+fn solver_setup(e: &mut Engine, c: &Case) -> Vec<u32> {
+    solver_world(e);
+    let ties = c.word(7) == 1;
+    let mut k = 0usize;
+    let mut next = || {
+        k += 1;
+        solver_float(c, k)
+    };
+    let license = c.word(5);
+    e.mem.set_u8(0x0126_9204, u8::from(license == 1));
+    e.mem.set_u8(LICENSE_ANSWER, u8::from(license == 0));
+    let info = e.mem.alloc(0x200);
+    words(e, info, &[0; 0x80]);
+    let limit = next() & 0x7fff_ffff;
+    words(e, info, &[limit, 0, next(), 0, next(), next(), next(), 0]);
+    words(e, info + 0x30, &[next()]);
+    words(e, info + 0x40, &[next()]);
+    for q in 0..3 {
+        words(e, info + 0x64 + 0x1c * q, &[next(), next(), next(), next()]);
+    }
+    words(e, info + 0x114, &[c.word(3), c.word(4), 0, next()]);
+    let elements = e.mem.alloc(0x280);
+    words(e, elements, &[0; 0xa0]);
+    let kinds = SOLVER_KINDS[c.word(1) as usize];
+    for (i, kind) in (0u32..).zip(kinds) {
+        let at = elements + 0x80 * i;
+        e.mem.set_u32(at, u32::from(kind));
+        e.mem.set_u32(at + 4, i % 3);
+        e.mem.set_u32(at + 8, next());
+        for w in 4..0x18 {
+            let value = if ties { 0 } else { next() };
+            e.mem.set_u32(at + 4 * w, value);
+        }
+    }
+    e.mem.set_u32(elements + 0x200, 3);
+    let accumulators = e.mem.alloc(0x100);
+    for w in 0..0x40 {
+        let value = if ties { 0 } else { next() };
+        e.mem.set_u32(accumulators + 4 * w, value);
+    }
+    let schema = e.mem.alloc(0x800);
+    words(e, schema, &[0; 0x200]);
+    let pair = c.word(2);
+    let pattern = SOLVER_PATTERNS[c.word(0) as usize];
+    let mut at = schema;
+    if pattern.first() != Some(&0) {
+        words(e, at, &[1, pair]);
+        at += 0x10;
+    }
+    let mut first_row = 0;
+    for (n, &kind) in (0u32..).zip(pattern) {
+        let size = match kind {
+            0 => break,
+            1 => {
+                words(e, at, &[1, 0x0003_0001]);
+                0x10
+            }
+            2 => {
+                words(e, at, &[2, 0x20]);
+                0x20
+            }
+            3 => {
+                words(e, at, &[3]);
+                0x10
+            }
+            29 => {
+                words(e, at, &[29, 0x20]);
+                0x20
+            }
+            30 => {
+                words(e, at, &[30, 0x30]);
+                0x30
+            }
+            31 => {
+                words(e, at, &[31, 0, 0, 0, 0x80]);
+                0x80
+            }
+            _ => {
+                let size = row_size(kind);
+                for w in 0..size / 4 {
+                    e.mem.set_u32(at + 4 * w, next());
+                }
+                if ties {
+                    e.mem.set_u32(at + 0xc, 0);
+                }
+                if kind == 26 {
+                    e.mem
+                        .set_u32(at + 0x10, [0, 1, 0xffff_ff81][n as usize % 3]);
+                }
+                let first = e.mem.u32(at);
+                e.mem.set_u32(at, (first & !0xff) | u32::from(kind));
+                if first_row == 0 {
+                    first_row = at;
+                }
+                size
+            }
+        };
+        at += size;
+    }
+    e.mem.set_u32(at, 0);
+    let nan = 0x7fc0_1234;
+    match c.word(6) {
+        1 => e.mem.set_u32(elements + 0x10, nan),
+        2 if first_row != 0 => e.mem.set_u32(first_row + 0xc, nan),
+        3 => e.mem.set_u32(accumulators, nan),
+        4 => e.mem.set_u32(info + 0x30, nan),
+        _ => {}
+    }
+    vec![info, schema, elements, accumulators]
+}
+
+fn solver_inputs(patterns: &'static [u32]) -> Vec<Input> {
+    inputs(&[
+        &[
+            Input::Of(patterns),
+            Input::Of(&[0, 1, 2, 3]),
+            Input::Of(&[0x0001_0000, 0x0002_0002, 0x0000_0003]),
+            Input::Of(&[1, 2, 0, 3]),
+            Input::Of(&[1, 2, 0]),
+            Input::Of(&[1, 0, 2]),
+            Input::Of(&[0, 1, 2, 3, 4]),
+            Input::Of(&[0, 1]),
+        ],
+        &SWEPT8,
+    ])
+}
+
+/// What the solver's comparisons share: the family, the C runtime's root by address, the vector
+/// callees done in place, the chain solvers the translation calls as functions, the set-up.
+fn solver_steps(d: Diff) -> Diff {
+    d.hk()
+        .goes_by_address(&[SQRT])
+        .ignore_calls(&SOLVER_IN_PLACE)
+        .translation_calls_plainly(&SOLVER_CHAINS)
+        .max_cases(300)
+        .setup(solver_setup)
+}
+
+#[test]
+fn havok_solve_constraints_rows() {
+    on_both(|word| {
+        Diff::new(entry!(0x00d8_d030, solver::solve_constraints(u32, u32, u32, u32) -> u32))
+            .with(solver_steps)
+            .control_words(&[word])
+            .inputs(&solver_inputs(&[0, 1, 2]))
+            .run()
+            .assert_same();
+    });
+}
+
+#[test]
+fn havok_solve_constraints_contacts() {
+    on_both(|word| {
+        Diff::new(entry!(0x00d8_d030, solver::solve_constraints(u32, u32, u32, u32) -> u32))
+            .with(solver_steps)
+            .control_words(&[word])
+            .inputs(&solver_inputs(&[3, 4, 7]))
+            .run()
+            .assert_same();
+    });
+}
+
+#[test]
+fn havok_solve_constraints_others() {
+    on_both(|word| {
+        Diff::new(entry!(0x00d8_d030, solver::solve_constraints(u32, u32, u32, u32) -> u32))
+            .with(solver_steps)
+            .control_words(&[word])
+            .inputs(&solver_inputs(&[5, 6, 8]))
+            .run()
+            .assert_same();
     });
 }

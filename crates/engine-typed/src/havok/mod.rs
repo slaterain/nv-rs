@@ -31,6 +31,8 @@
 //! - [`world`]: the force controllers, the bodies' position setters, the entity listener, the
 //!   character controller's radius and distance, the ragdoll's bone bodies, `hkArray` growth.
 //! - [`casts`] also: the world's ray cast and ray caster and the ragdoll's penetration cast.
+//! - [`solver`]: the constraint solver's main loop (`hkSolveConstraints`): the elements' set-up, the
+//!   Jacobian rows' impulses of every sub-step and the elements' integration.
 //!
 //! Callers in this family call each other directly (`typed_call!`), and a shape's or a collision
 //! object's slot is answered directly when it holds the known body; everything else stays by
@@ -79,6 +81,7 @@ pub mod mopp;
 pub mod motion;
 pub mod objects;
 pub mod shapes;
+pub mod solver;
 pub mod world;
 
 /// This family's bit: what each `typed_call!` of it names.
@@ -227,5 +230,6 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00ca_1c50, casts::ragdoll_cast_ray(Ptr, Ptr, u32, Ptr, Ptr, Ptr, Ptr) -> Ptr),
         entry!(0x00c7_f750, maths::set_mul3(Ptr, Ptr, Ptr)),
         entry!(0x00cb_32a0, bodies::rigid_t_centre_in_world(Ptr, Ptr) -> Ptr),
+        entry!(0x00d8_d030, solver::solve_constraints(u32, u32, u32, u32) -> u32),
     ]
 }
