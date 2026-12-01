@@ -2983,9 +2983,11 @@ fn havok_process_agent() {
                 e.register(0x00da_4aa0, words_slot);
                 e.mem.set_u32(LOG + 0x3f80, 3);
                 let dispatcher = e.mem.alloc(0x1800);
+                // The predictive agent runs from a swept entry (types 4 and 12), with a collision input.
+                let swept = c.word(0) == 4 || c.word(0) == 12;
                 let agent = match c.word(5) {
                     1 => 0x00d2_d890,
-                    2 => 0x00d4_1a30,
+                    2 if swept => 0x00d4_1a30,
                     _ => VT_FN + 0x40,
                 };
                 for record in [0u32, 0x50] {
@@ -3432,6 +3434,12 @@ fn batch_world(e: &mut Engine) {
     agent_bits(e);
     e.map(KNOBS, 0x1000);
     e.map(0x011f_4000, 0x1000);
+    // The force controller's first step and "no delay" (`010c8ae4`, `010241b0`) and the MOPP range (`01091c00`).
+    e.map(0x0102_4000, 0x1000);
+    e.map(0x0109_1000, 0x1000);
+    e.mem.set_u32(0x010c_8ae4, 0x3c83_126f);
+    e.mem.set_u64(0x0102_41b0, 0xc7ef_ffff_e000_0000);
+    e.mem.set_u64(0x0109_1c00, 0x4170_0000_0000_0000);
     words(e, 0x010c_71d0, &[HALF; 4]);
     words(e, 0x010c_7170, &[ONE; 4]);
     words(e, 0x0126_84b0, &[!0, !0, !0, 0]);
@@ -3610,7 +3618,7 @@ fn havok_field_aabb() {
     ]))
     .max_cases(150)
     .setup(|e, c| {
-        motion_world(e);
+        batch_world(e);
         let field = height_field_object(
             e,
             c,
@@ -4280,7 +4288,7 @@ fn havok_set_axis_angle() {
         .inputs(&inputs(&[&[Input::Of(&[0, 1])], &SWEPT8]))
         .max_cases(60)
         .setup(|e, c| {
-            world(e);
+            motion_world(e);
             e.register(0x00ec_a0a0, sine_slot);
             e.register(0x00ec_9f70, cosine_slot);
             let axis = block(e, 0x10, &played_n(c, 1, 0, 4));
@@ -4456,6 +4464,7 @@ fn havok_body_set_position_and_rotation() {
         world(e);
         e.register(0x00cf_1f80, words_slot);
         e.register(0x00ca_8700, words_slot);
+        e.register(VT_FN + 0x38, any_slot);
         let body = warp_body(e, c.word(0) == 1);
         vec![body, 0x0bad_000b, 0x0bad_000c]
     })
@@ -4473,6 +4482,7 @@ fn havok_set_pos_rot() {
             world(e);
             e.register(0x00cf_1f80, words_slot);
             e.register(0x00ca_8700, words_slot);
+            e.register(VT_FN + 0x38, any_slot);
             let body = warp_body(e, c.word(1) == 1);
             e.mem.set_u32(body + 8, 0x0bad_000d);
             let this = match c.word(0) {
@@ -4686,7 +4696,8 @@ fn havok_world_cast_ray() {
             let world = block(e, 0x100, &[0x5555_5555; 64]);
             e.mem.set_u32(world + 0x58, broad);
             e.mem.set_u32(world + 0x5c, tree);
-            e.mem.set_u32(world + 0x7c, block(e, 0x20, &[0x5555_5555; 8]));
+            let filter = block(e, 0x20, &[0x5555_5555; 8]);
+            e.mem.set_u32(world + 0x7c, filter);
             let input = block(e, 0x28, &played_n(c, 1, 0, 8));
             vec![world, input, 0x0bad_0012]
         })
