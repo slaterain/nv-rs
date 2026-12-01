@@ -225,5 +225,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00cb_f860, casts::caster_cast_ray(Ptr, Ptr, Ptr, Ptr, u32, u32)),
         entry!(0x00c9_1f70, casts::world_cast_ray(Ptr, u32, u32)),
         entry!(0x00ca_1c50, casts::ragdoll_cast_ray(Ptr, Ptr, u32, Ptr, Ptr, Ptr, Ptr) -> Ptr),
+        entry!(0x00c7_f750, maths::set_mul3(Ptr, Ptr, Ptr)),
+        entry!(0x00cb_32a0, bodies::rigid_t_centre_in_world(Ptr, Ptr) -> Ptr),
     ]
 }
