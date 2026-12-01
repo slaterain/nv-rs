@@ -23,8 +23,9 @@ const EXTRA_COUNT: u32 = 0x14;
 /// Entry `index` (a sign-extended 16-bit index, as the exe's `MOVSX`) of the array, read afresh.
 fn entry_at(e: &Engine, this: u32, index: u16) -> u32 {
     let array = e.mem.u32(this.wrapping_add(EXTRA));
-    let offset = u32::from_ne_bytes(i32::from(i16::from_ne_bytes(index.to_ne_bytes())).to_ne_bytes())
-        .wrapping_mul(4);
+    let offset =
+        u32::from_ne_bytes(i32::from(i16::from_ne_bytes(index.to_ne_bytes())).to_ne_bytes())
+            .wrapping_mul(4);
     e.mem.u32(array.wrapping_add(offset))
 }
 

@@ -10,8 +10,8 @@
 use super::data::release_group;
 use super::layout::{BinaryStream, GeometryData, Stream};
 use super::{low_byte, low_half};
-use engine_core::ptr::Ptr;
 use crate::scene;
+use engine_core::ptr::Ptr;
 use engine_core::{args, typed_call, Engine};
 
 /// The memory manager (`011f6238`) and its allocate and free (`00aa3e40`, `00aa4060`, `thiscall`,

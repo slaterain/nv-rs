@@ -2912,6 +2912,8 @@ fn scene_skin_bound() {
         engine_typed::scene::skin::skin_bound(Ptr<_>, Ptr<_>)
     ))
     .common(0x00a8_6530)
+    // The inverse's `00408820` (`FABS`) is done in place.
+    .ignore_calls(&[0x0040_8820])
     .control_words(&[OTHER_THREADS])
     // The transform product copies the scale as it is (a signalling NaN radius's scale keeps its payload).
     .allow_nan_payloads()
@@ -2939,6 +2941,8 @@ fn scene_skin_bound() {
     ))
     // This family's rotate (004b4500) and transform product by address too ([`Common::scene_alone`]).
     .scene_alone(0x00a8_6530)
+    // The inverse's `00408820` (`FABS`) is done in place.
+    .ignore_calls(&[0x0040_8820])
     // The transform product copies the scale as it is (a signalling NaN radius's scale keeps its payload).
     .main_thread(0)
     .inputs(&inputs(&[
@@ -2973,6 +2977,8 @@ fn scene_skin_bound_from_culling() {
         culling::update::geometry_update_world_bound(Ptr<_>)
     ))
     .common(0x00a8_0710)
+    // The inverse's `00408820` (`FABS`) is done in place.
+    .ignore_calls(&[0x0040_8820])
     .other_threads()
     .inputs(&inputs(&[
         &[
@@ -3003,6 +3009,8 @@ fn scene_skin_bound_from_culling() {
         culling::update::geometry_update_world_bound(Ptr<_>)
     ))
     .scene_alone(0x00a8_0710)
+    // The inverse's `00408820` (`FABS`) is done in place.
+    .ignore_calls(&[0x0040_8820])
     .main_thread(0)
     .inputs(&inputs(&[
         &[
@@ -3034,6 +3042,8 @@ fn scene_transform_inverse() {
         engine_typed::scene::skin::transform_inverse(Ptr<_>, Ptr<_>)
     ))
     .common(0x008b_42e0)
+    // The inverse's `00408820` (`FABS`) is done in place.
+    .ignore_calls(&[0x0040_8820])
     .other_threads()
     .inputs(&inputs(&[&P3, &[Input::F32Swept(TWO)]]))
     .max_cases(128)
@@ -3054,6 +3064,8 @@ fn scene_transform_inverse() {
         engine_typed::scene::skin::transform_inverse(Ptr<_>, Ptr<_>)
     ))
     .scene_alone(0x008b_42e0)
+    // The inverse's `00408820` (`FABS`) is done in place.
+    .ignore_calls(&[0x0040_8820])
     .main_thread(0)
     .inputs(&inputs(&[&P3, &[Input::F32Swept(TWO)]]))
     .max_cases(128)

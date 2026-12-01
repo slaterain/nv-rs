@@ -26,8 +26,8 @@
 // NaN-aware as the exe: a negated comparison takes its branch when the operands are unordered too.
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
 
-use super::{helpers, speedtree};
 use super::FAMILY;
+use super::{helpers, speedtree};
 use crate::culling::layout::{NiAVObject, NiNode};
 use crate::{cell_refs, dispatch, slot_target};
 use engine_core::ptr::Ptr;
@@ -727,7 +727,11 @@ fn update_pass(e: &mut Engine, this: Ptr<NiNode>, data: Ptr, flags: u32, selecte
                 }
             }
         }
-        typed_call!(FAMILY, 0x0040_4ee0, helpers::scope_leave(e, Ptr::new(scope)));
+        typed_call!(
+            FAMILY,
+            0x0040_4ee0,
+            helpers::scope_leave(e, Ptr::new(scope))
+        );
     });
 }
 

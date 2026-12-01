@@ -69,11 +69,8 @@ pub fn run_queued(e: &mut Engine) {
                     let node = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, slot));
                     if waiting(e, Ptr::new(node)) {
                         let node = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, slot));
-                        let reference = typed_call!(
-                            FAMILY,
-                            0x0056_f930,
-                            helpers::reference_for_3d(e, node)
-                        );
+                        let reference =
+                            typed_call!(FAMILY, 0x0056_f930, helpers::reference_for_3d(e, node));
                         if reference != 0 && e.call(PARENT_CELL, &args![reference]).u32() != 0 {
                             let cell = e.call(PARENT_CELL, &args![reference]).u32();
                             e.call(

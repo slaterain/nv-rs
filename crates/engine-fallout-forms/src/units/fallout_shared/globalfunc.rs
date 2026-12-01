@@ -1313,7 +1313,13 @@ pub fn fn_004b3890(
 /// FADD a; FSTP dword`: each step at the running thread's precision (the
 /// subtrahends and the last addend memory operands), then stored as a float.
 pub fn fn_004b3ab0(_e: &mut Engine, a: f32, b: f32, t0: f32, t1: f32, t: f32) -> f32 {
-    let (a, b, t0, t1, t) = (a.to_bits(), b.to_bits(), t0.to_bits(), t1.to_bits(), t.to_bits());
+    let (a, b, t0, t1, t) = (
+        a.to_bits(),
+        b.to_bits(),
+        t0.to_bits(),
+        t1.to_bits(),
+        t.to_bits(),
+    );
     let ratio = x87_div(
         x87_sub(x87_load32(t), x87_m32(t0)),
         x87_sub(x87_load32(t1), x87_m32(t0)),
@@ -5001,7 +5007,7 @@ mod tests {
     }
 
     #[test]
-    fn the_inverse_the_row_product_and_the_interpolation_round_each_step_at_the_threads_precision() {
+    fn the_inverse_row_product_and_lerp_round_each_step_at_the_threads_precision() {
         // As in the cross product's test: a product (1 + 2^-12)^2 = 1 + 2^-11 + 2^-24 is a tie at 24
         // bits (main), rounding to 1 + 2^-11, and kept at 53 (the other threads); less 1 it leaves
         // 2^-11 on main and 2^-11 + 2^-24 on the others, where rounding once (the f64 translations

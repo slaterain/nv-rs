@@ -132,7 +132,13 @@ pub fn row_times(e: &mut Engine, out: Ptr, vector: Ptr, matrix: Ptr) -> Ptr {
 /// The linear interpolation (`cdecl(a, b, t0, t1, t)`, `ST0`): `FLD t; FSUB t0; FLD t1; FSUB t0;
 /// FDIVP; FLD b; FSUB a; FMULP; FADD a`, stored as a float and loaded back.
 pub fn lerp(_e: &mut Engine, a: f32, b: f32, t0: f32, t1: f32, t: f32) -> f32 {
-    let (a, b, t0, t1, t) = (a.to_bits(), b.to_bits(), t0.to_bits(), t1.to_bits(), t.to_bits());
+    let (a, b, t0, t1, t) = (
+        a.to_bits(),
+        b.to_bits(),
+        t0.to_bits(),
+        t1.to_bits(),
+        t.to_bits(),
+    );
     let ratio = x87_div(
         x87_sub(x87_load32(t), x87_m32(t0)),
         x87_sub(x87_load32(t1), x87_m32(t0)),

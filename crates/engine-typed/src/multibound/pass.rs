@@ -74,11 +74,19 @@ const OBJECT_ITEMS_B: u32 = 0x0051_4f30;
 /// assignment and copy (`0066b0d0`, `00559a40`) and the object behind
 /// a cell (`004f9bf0`): the scene family's [`scene::helpers`].
 fn graph_held(e: &mut Engine, graph: u32) -> u32 {
-    typed_call!(scene::FAMILY, 0x0056_c7f0, scene::helpers::held_at_2c(e, Ptr::new(graph)))
+    typed_call!(
+        scene::FAMILY,
+        0x0056_c7f0,
+        scene::helpers::held_at_2c(e, Ptr::new(graph))
+    )
 }
 
 fn queue_is_empty(e: &mut Engine, queue: u32) -> bool {
-    typed_call!(scene::FAMILY, 0x0076_b610, scene::helpers::word_8_is_zero(e, Ptr::new(queue)))
+    typed_call!(
+        scene::FAMILY,
+        0x0076_b610,
+        scene::helpers::word_8_is_zero(e, Ptr::new(queue))
+    )
 }
 
 fn pointer_assign(e: &mut Engine, holder: u32, object: u32) {
@@ -98,7 +106,11 @@ fn pointer_copy(e: &mut Engine, holder: u32, from: u32) {
 }
 
 fn cell_object(e: &mut Engine, cell: u32) -> u32 {
-    typed_call!(scene::FAMILY, 0x004f_9bf0, scene::helpers::word_at_ac(e, Ptr::new(cell)))
+    typed_call!(
+        scene::FAMILY,
+        0x004f_9bf0,
+        scene::helpers::word_at_ac(e, Ptr::new(cell))
+    )
 }
 
 /// The stored pointer of the `NiPointer` cell at `cell` (`00559450`).

@@ -530,8 +530,7 @@ pub fn vertex_program_table(e: &mut Engine, this: Ptr, out: Ptr) -> u32 {
         );
         let end = table.wrapping_add(words.wrapping_mul(4));
         let now = e.mem.u32(t.wrapping_add(LEAF_PROGRAM_TABLE));
-        e.mem
-            .set_u32(out.addr(), words_between(end, now));
+        e.mem.set_u32(out.addr(), words_between(end, now));
     }
     e.mem.u32(t.wrapping_add(LEAF_PROGRAM_TABLE))
 }

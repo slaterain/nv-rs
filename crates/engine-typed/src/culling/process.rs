@@ -9,8 +9,8 @@ use super::layout::{
     NiFrustum, NiFrustumPlanes, NiGeometry, NiPlane, NiPoint3, NiTransform,
 };
 use super::{bound, radius_not_zero, FAMILY};
-use crate::scene;
 use crate::anim_keys::narrow;
+use crate::scene;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};

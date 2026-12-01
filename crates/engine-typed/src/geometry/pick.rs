@@ -793,7 +793,11 @@ pub fn pick_shape(e: &mut Engine, origin: Ptr, direction: Ptr, pick: Ptr, object
         clear_lock_block(e, vertex_lock);
         let vertices = e.mem.u32(data.wrapping_add(0x20));
         let locked = lock_vertices(e, data, vertices, vertex_lock);
-        let list = typed_call!(scene::FAMILY, 0x00a7_b850, scene::helpers::tri_list(e, Ptr::new(data)));
+        let list = typed_call!(
+            scene::FAMILY,
+            0x00a7_b850,
+            scene::helpers::tri_list(e, Ptr::new(data))
+        );
         if list == 0 || (vertices == 0 && e.mem.u32(vertex_lock) == 0) {
             return record_distance_to_translation(e, o, p, obj, f + 0x9c, f + 0x2c, Rows::Shape);
         }

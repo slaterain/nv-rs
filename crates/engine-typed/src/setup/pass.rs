@@ -43,11 +43,19 @@ pub(super) fn scope_open(e: &mut Engine, guard: u32, value: u32, source: u32, li
 }
 
 pub(super) fn scope_close(e: &mut Engine, guard: u32) {
-    typed_call!(scene::FAMILY, 0x0040_4ee0, scene::helpers::scope_leave(e, Ptr::new(guard)));
+    typed_call!(
+        scene::FAMILY,
+        0x0040_4ee0,
+        scene::helpers::scope_leave(e, Ptr::new(guard))
+    );
 }
 
 fn scope_restore(e: &mut Engine, guard: u32) {
-    typed_call!(scene::FAMILY, 0x0040_4f70, scene::helpers::scope_restore(e, Ptr::new(guard)));
+    typed_call!(
+        scene::FAMILY,
+        0x0040_4f70,
+        scene::helpers::scope_restore(e, Ptr::new(guard))
+    );
 }
 
 /// The callees by address: the player's 3D (`00950bb0`), the image-space group (`004ebbc0`), the
@@ -771,7 +779,11 @@ pub fn world_pass(
         stage_time::point(Point::DrawEnd);
         if e.global::<u8>(SORTED) != 0 {
             let node = scene_node(e, 0);
-            typed_call!(scene::FAMILY, 0x00a8_9af0, scene::helpers::nothing(e, Ptr::new(node), target));
+            typed_call!(
+                scene::FAMILY,
+                0x00a8_9af0,
+                scene::helpers::nothing(e, Ptr::new(node), target)
+            );
         }
         e.call(SET_ACCUMULATOR, &args![target, 0u32]);
         scope_restore(e, guard);

@@ -10,8 +10,8 @@
 //! `004a0ea0`: the renderer and the texture manager; the root, its child and the scene target).
 
 use super::pass::{
-    held, player_node, scene_target, scope_close, scope_open, ACCUMULATE_SCENE,
-    IMAGE_SPACE, PLAYER, SET_ACCUMULATOR, SOURCE_FILE_NAME,
+    held, player_node, scene_target, scope_close, scope_open, ACCUMULATE_SCENE, IMAGE_SPACE,
+    PLAYER, SET_ACCUMULATOR, SOURCE_FILE_NAME,
 };
 use super::world::{child, flag, root, set_flag};
 use super::FAMILY;

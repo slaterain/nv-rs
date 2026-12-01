@@ -15,9 +15,9 @@
 //! check). None of these is wrapped, patched or overridable (the scene family's guard test).
 
 use super::FAMILY;
+use crate::ai;
 use crate::dispatch::{self, refs};
 use crate::extra_data::{self, arrays};
-use crate::ai;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
@@ -248,11 +248,7 @@ pub fn rendered_texture(e: &mut Engine, this: Ptr, index: u32) -> u32 {
     e.with_stack(4, |e, local| {
         let slot = e.call(0x0063_3c90, &args![local, 0u32]).u32();
         let texture = held(e, slot);
-        typed_call!(
-            dispatch::FAMILY,
-            0x0045_cec0,
-            refs::release_held(e, local)
-        );
+        typed_call!(dispatch::FAMILY, 0x0045_cec0, refs::release_held(e, local));
         texture
     })
 }
@@ -294,8 +290,7 @@ pub fn reference_for_3d(e: &mut Engine, node: u32) -> u32 {
                             0x0096_11e0,
                             ai::actor_frame::word_at_18(e, Ptr::new(current))
                         );
-                        let further =
-                            typed_call!(FAMILY, 0x0056_f930, reference_for_3d(e, parent));
+                        let further = typed_call!(FAMILY, 0x0056_f930, reference_for_3d(e, parent));
                         if further != 0 {
                             found = further;
                         }

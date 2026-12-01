@@ -24,10 +24,21 @@ const DISCRETE_LEAF_FLAG: u32 = 0x011f_8b78;
 /// `4 * n` bytes and answers them; +0x10 answers the object's word at +0x44, a node's owner).
 fn helpers_world(e: &mut Engine) {
     e.map(LOG, 0x4000);
-    for page in [0x0101_7000, 0x0109_b000, 0x011d_e000, 0x011f_4000, 0x011f_8000] {
+    for page in [
+        0x0101_7000,
+        0x0101_a000,
+        0x0109_b000,
+        0x011d_e000,
+        0x011f_4000,
+        0x011f_8000,
+    ] {
         e.map(page, 0x1000);
     }
     e.mem.set_u64(SINGULAR, 1e-6f64.to_bits());
+    // The double -1 the discrete level's translation compares with (`0101a6b0`).
+    e.mem.set_u64(0x0101_a6b0, (-1.0f64).to_bits());
+    // The C runtime's thread data (the float routines' error path), as the dispatch file has it.
+    e.register(0x00ed_1165, |_, _| ret(0));
     e.mem.set_u32(EMPTY_NAME, 0x0bad_0000);
     // `InterlockedIncrement`, `InterlockedDecrement`; `EnterCriticalSection`, `LeaveCriticalSection`.
     e.register(0x00fd_f1c0, |e, a| {
@@ -51,10 +62,16 @@ fn helpers_world(e: &mut Engine) {
     for s in (0..0x440).step_by(4) {
         e.register(VT_FN + s, any_slot);
     }
+    // Slot +4: an array's allocator (with a count) or a counted object's `DeleteThis` (without).
     e.register(VT_FN + 4, |e, a| {
         log(e, 4, a[0]);
-        log(e, 0x8004, a[1]);
-        ret(e.mem.alloc(4 * a[1].clamp(1, 0x1000)))
+        match a.get(1) {
+            Some(&n) => {
+                log(e, 0x8004, n);
+                ret(e.mem.alloc(4 * n.clamp(1, 0x1000)))
+            }
+            None => ret(0),
+        }
     });
     e.register(VT_FN + 0x10, |e, a| {
         log(e, 0x10, a[0]);
@@ -120,6 +137,7 @@ fn maths_inverse_into() {
         maths::inverse_into(Ptr<_>, Ptr<_>) -> bool
     ))
     .helpers()
+    .ignore_calls(&[0x0040_8820])
     .inputs(&MATRIX_INPUTS)
     .setup(matrix_words)
     .run()
@@ -129,13 +147,16 @@ fn maths_inverse_into() {
 #[test]
 fn maths_inverse() {
     // The exe's own zeroing (004b4600's column setter 004b4660) is done in place.
-    Diff::new(entry!(0x004b_45b0, maths::inverse(Ptr<_>, Ptr<_>) -> Ptr<_>))
-        .helpers()
-        .ignore_calls(&[0x004b_4660])
-        .inputs(&MATRIX_INPUTS)
-        .setup(matrix_words)
-        .run()
-        .assert_same();
+    Diff::new(entry!(
+        0x004b_45b0,
+        maths::inverse(Ptr<_>, Ptr<_>) -> Ptr<_>
+    ))
+    .helpers()
+    .ignore_calls(&[0x004b_4660, 0x0040_8820])
+    .inputs(&MATRIX_INPUTS)
+    .setup(matrix_words)
+    .run()
+    .assert_same();
 }
 
 #[test]
@@ -287,12 +308,10 @@ fn counted(e: &mut Engine, count: u32) -> u32 {
 fn helpers_getters() {
     // The one-word getters over a block of the case's word.
     let check = |d: Diff| {
-        d.helpers()
-            .inputs(&[Input::Word])
-            .setup(|e, case| {
-                helpers_world(e);
-                vec![block(e, 0x200, &[case.word(0); 0x80])]
-            })
+        d.helpers().inputs(&[Input::Word]).setup(|e, case| {
+            helpers_world(e);
+            vec![block(e, 0x200, &[case.word(0); 0x80])]
+        })
     };
     Diff::new(entry!(0x0076_b610, helpers::word_8_is_zero(Ptr<_>) -> bool))
         .then_helpers(check)
@@ -631,7 +650,13 @@ fn helpers_reference_for_3d() {
 fn extra_get_extra_data() {
     // Entries 0, 1, 2 or 5, their names' handles sorted by the signed difference (across
     // 0x80000000); the name asked: the empty one, each entry's, or one between or past them.
-    const HANDLES: [u32; 5] = [0x9000_0000, 0xf000_0000, 0x1000_0000, 0x4000_0000, 0x7000_0000];
+    const HANDLES: [u32; 5] = [
+        0x9000_0000,
+        0xf000_0000,
+        0x1000_0000,
+        0x4000_0000,
+        0x7000_0000,
+    ];
     Diff::new(entry!(
         0x00a5_bdd0,
         extra::get_extra_data(Ptr<_>, Ptr<_>) -> Ptr<_>
