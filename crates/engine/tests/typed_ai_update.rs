@@ -569,8 +569,8 @@ fn world(e: &mut Engine, seed: u32) -> World {
 }
 
 /// The callees the typed code does in place (the frame time, a setting's value, the empty
-/// destructor, the process's level in `00931850`): left out of the translations' calls.
-const IN_PLACE: &[u32] = &[0x0084_d030, 0x0040_3e20, 0x0048_3710, 0x0045_cd60];
+/// destructor): left out of the translations' calls.
+const IN_PLACE: &[u32] = &[0x0084_d030, 0x0040_3e20, 0x0048_3710];
 
 /// The other families' typed callees, by address in these tests (stand-ins or their translations).
 const BY_ADDRESS: &[u32] = &[
@@ -957,6 +957,9 @@ fn update_magic() {
 fn update_timed_update() {
     Diff::new(entry!(0x008b_3230, actor_update::timed_update(Ptr<_>, f32)))
         .on_world(&[Input::Of(&TIMES)], |w, case| vec![w.actor, case.word(1)])
+        // The process type (`00931850`, typed) reads the level (`0045cd60`) in place; its
+        // translation calls it.
+        .ignore_calls(&[0x0045_cd60])
         .max_cases(384)
         .run()
         .assert_same();
