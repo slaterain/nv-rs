@@ -386,7 +386,11 @@ pub fn fn_006a0660(e: &mut Engine, this: Ptr, point: Ptr) -> bool {
         let offset = locals.addr() + 8;
         e.call(POINT_MINUS_00698620, &args![end, edge, start]);
         e.call(POINT_MINUS_00698620, &args![point, offset, start]);
-        fn_006a06f0(e, Ptr::new(offset), Ptr::new(edge))
+        e.call(
+            0x006a_06f0,
+            &args![Ptr::<()>::new(offset), Ptr::<()>::new(edge)],
+        )
+        .bool()
     })
 }
 
@@ -401,7 +405,7 @@ pub fn fn_006a07a0(e: &mut Engine, this: Ptr, scale: f32) -> f64 {
     let scale = x87_m32(scale.to_bits());
     let angle_bits = e.with_stack(8, |e, local| {
         e.call(POINT_MINUS_00698620, &args![this.addr() + 8, local, this]);
-        let angle = fn_006a0840(e, local);
+        let angle = e.call(0x006a_0840, &args![local]).f64();
         x87_store32(angle)
     });
     let angle = x87_load32(angle_bits);
@@ -653,8 +657,8 @@ pub fn fn_006a1920(e: &mut Engine, this: Ptr) -> u32 {
 /// gives a place, constructs it with `first` and `second` (`006e2280`).
 /// Returns the index.
 pub fn fn_0069f920(e: &mut Engine, this: Ptr, first: u32, second: u32) -> u32 {
-    let array = Ptr::new(this.addr() + 0x20);
-    let index = fn_006a1920(e, array);
+    let array = Ptr::<()>::new(this.addr() + 0x20);
+    let index = e.call(0x006a_1920, &args![array]).u32();
     let place = e.call(ARRAY_AT_006E8F80, &args![array, index]).u32();
     let node = e.call(PLACEMENT_NEW_006E6DA0, &args![0x3cu32, place]).u32();
     if node != 0 {
@@ -964,14 +968,14 @@ pub fn fn_0069e200(e: &mut Engine, this: Ptr) {
     e.call(LOCATION_DTOR_004FF7E0, &args![base + START_LOCATION]);
     e.call(0x006a_1700, &args![base + POVS]);
     e.call(0x006a_14e0, &args![base + ALL_POVS]);
-    fn_006a15b0(e, this);
+    e.call(0x006a_15b0, &args![this]);
 }
 
 // Translated from 0069e1d0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `NavMeshPOVSearch::scalar deleting destructor` (Xbox PDB): `0069e200`,
 /// then `operator delete` when bit 0 of `flags` is set. Returns `this`.
 pub fn navmesh_pov_search_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_0069e200(e, this);
+    e.call(0x0069_e200, &args![this]);
     delete_if(e, this, flags)
 }
 
@@ -1001,7 +1005,7 @@ pub fn fn_0069e2c0(e: &mut Engine, this: Ptr) -> Ptr {
     e.mem.set_u32(base + 0x2c, x87_store32(1.0));
     let block = e.call(OPERATOR_NEW, &args![0x10u32]).u32();
     let array = if block != 0 {
-        fn_006a14b0(e, Ptr::new(block)).addr()
+        e.call(0x006a_14b0, &args![Ptr::<()>::new(block)]).u32()
     } else {
         0
     };
@@ -1178,8 +1182,8 @@ pub fn fn_006a0940(
         let radius = x87_quiet_bits(e.mem.u32(pov + 0x10));
         fn_006a04b0(
             e,
-            Ptr::new(circle),
-            Ptr::new(pov + 4),
+            Ptr::<()>::new(circle),
+            Ptr::<()>::new(pov + 4),
             f32::from_bits(radius),
         );
         let radius = x87_quiet_bits(e.mem.u32(ebp - 4));
@@ -1193,8 +1197,8 @@ pub fn fn_006a0940(
             let radius = x87_quiet_bits(e.mem.u32(other + 0x10));
             fn_006a04b0(
                 e,
-                Ptr::new(other_circle),
-                Ptr::new(other + 4),
+                Ptr::<()>::new(other_circle),
+                Ptr::<()>::new(other + 4),
                 f32::from_bits(radius),
             );
             let difference = e
@@ -1328,7 +1332,8 @@ pub fn navmesh_pov_search_check_segment_against_navmesh(
                 &args![navmesh, crossing, triangle, extra, position, end],
             );
             if e.mem.u32(crossing) == 0 {
-                let record = fn_006a0c10(e, Ptr::new(ebp - 0x9c), handle, Ptr::new(end));
+                let record =
+                    fn_006a0c10(e, Ptr::<()>::new(ebp - 0x9c), handle, Ptr::<()>::new(end));
                 e.call(RECORD_COPY_006CF900, &args![out, record]);
                 return true;
             }
@@ -1352,7 +1357,7 @@ pub fn navmesh_pov_search_check_segment_against_navmesh(
             e.mem.set_u8(ebp - 0x5d, found);
             if found != 0 {
                 let request = e.mem.u32(this.addr() + REQUEST);
-                let limit = fn_0069ef80(e, Ptr::new(request));
+                let limit = fn_0069ef80(e, Ptr::<()>::new(request));
                 let setting = e
                     .call(SETTING_VALUE_00403E20, &args![SETTING_011D6EF0])
                     .u32();
@@ -1381,7 +1386,12 @@ pub fn navmesh_pov_search_check_segment_against_navmesh(
                 }
             }
             if e.mem.u8(ebp - 0x5d) == 0 {
-                let record = fn_006a0c10(e, Ptr::new(ebp - 0xe4), edge, Ptr::new(crossing + 8));
+                let record = fn_006a0c10(
+                    e,
+                    Ptr::<()>::new(ebp - 0xe4),
+                    edge,
+                    Ptr::<()>::new(crossing + 8),
+                );
                 e.call(RECORD_COPY_006CF900, &args![out, record]);
                 return false;
             }
@@ -1463,29 +1473,39 @@ pub fn navmesh_pov_search_check_arc_against_navmesh2(
         let center = pov.addr();
         let step = arc_step(e, flag);
         let rotation = ebp - 0x68;
-        fn_006a04e0(e, Ptr::new(rotation), step);
+        fn_006a04e0(e, Ptr::<()>::new(rotation), step);
         let current = ebp - 0x38;
         let next = ebp - 0x5c;
         e.call(POINT_SET_006985F0, &args![current, ebp + 0x10]);
-        fn_006a0e90(e, Ptr::new(current), Ptr::new(next), Ptr::new(rotation));
+        fn_006a0e90(
+            e,
+            Ptr::<()>::new(current),
+            Ptr::<()>::new(next),
+            Ptr::<()>::new(rotation),
+        );
         let radius = e.mem.u32(center + 0xc);
         let point = ebp - 0x24;
         arc_point(e, center, current, radius, ebp - 0x74, point);
         let record = ebp - 0x54;
-        fn_006a0e50(e, Ptr::new(record), start);
+        fn_006a0e50(e, Ptr::<()>::new(record), start);
         let reached = ebp - 0x18;
-        fn_006a0480(e, Ptr::new(reached));
+        fn_006a0480(e, Ptr::<()>::new(reached));
         e.mem.set_u32(ebp - 0x3c, 0xffff_ffff);
         let mut steps = 0u32;
-        while fn_006a0660(e, Ptr::new(ebp + 0x10), Ptr::new(next)) && steps < ARC_STEPS {
+        while fn_006a0660(e, Ptr::<()>::new(ebp + 0x10), Ptr::<()>::new(next)) && steps < ARC_STEPS
+        {
             e.mem.set_u32(ebp - 0x4c, 0xffff_ffff);
-            let clear = navmesh_pov_search_check_segment_against_navmesh(
-                e,
-                this,
-                Ptr::new(record),
-                Ptr::new(point),
-                Ptr::new(reached),
-            );
+            let clear = e
+                .call(
+                    0x006a_0ef0,
+                    &args![
+                        this,
+                        Ptr::<()>::new(record),
+                        Ptr::<()>::new(point),
+                        Ptr::<()>::new(reached)
+                    ],
+                )
+                .bool();
             if !clear {
                 e.call(RECORD_COPY_006CF900, &args![out, reached]);
                 return false;
@@ -1494,9 +1514,9 @@ pub fn navmesh_pov_search_check_arc_against_navmesh2(
             e.call(POINT_SET_006985F0, &args![current, next]);
             let rotated = fn_006a0e90(
                 e,
-                Ptr::new(current),
-                Ptr::new(ebp - 0x7c),
-                Ptr::new(rotation),
+                Ptr::<()>::new(current),
+                Ptr::<()>::new(ebp - 0x7c),
+                Ptr::<()>::new(rotation),
             );
             e.call(POINT_SET_006985F0, &args![next, rotated]);
             let radius = e.mem.u32(center + 0xc);
@@ -1514,13 +1534,17 @@ pub fn navmesh_pov_search_check_arc_against_navmesh2(
         let last = ebp - 0x30;
         arc_point(e, center, ebp + 0x18, radius, ebp - 0xa0, last);
         e.mem.set_u32(ebp - 0x4c, 0xffff_ffff);
-        let clear = navmesh_pov_search_check_segment_against_navmesh(
-            e,
-            this,
-            Ptr::new(record),
-            Ptr::new(last),
-            Ptr::new(reached),
-        );
+        let clear = e
+            .call(
+                0x006a_0ef0,
+                &args![
+                    this,
+                    Ptr::<()>::new(record),
+                    Ptr::<()>::new(last),
+                    Ptr::<()>::new(reached)
+                ],
+            )
+            .bool();
         e.call(RECORD_COPY_006CF900, &args![out, reached]);
         clear
     })
@@ -1581,28 +1605,36 @@ pub fn navmesh_pov_search_draw_arc(
         let center = center.addr();
         let radius = radius.to_bits();
         let segment = ebp - 0x40;
-        fn_006a05e0(e, Ptr::new(segment), first, second, flag);
+        fn_006a05e0(e, Ptr::<()>::new(segment), first, second, flag);
         let step = arc_step(e, flag);
         let rotation = ebp - 0x54;
-        fn_006a04e0(e, Ptr::new(rotation), step);
+        fn_006a04e0(e, Ptr::<()>::new(rotation), step);
         let current = ebp - 0x2c;
         let next = ebp - 0x48;
         e.call(POINT_SET_006985F0, &args![current, first]);
-        fn_006a0e90(e, Ptr::new(current), Ptr::new(next), Ptr::new(rotation));
+        fn_006a0e90(
+            e,
+            Ptr::<()>::new(current),
+            Ptr::<()>::new(next),
+            Ptr::<()>::new(rotation),
+        );
         let from = ebp - 0x18;
         let to = ebp - 0xc;
         arc_point(e, center, current, radius, ebp - 0x60, from);
         arc_point(e, center, next, radius, ebp - 0x6c, to);
         let mut steps = 0u32;
-        while fn_006a0660(e, Ptr::new(segment), Ptr::new(next)) && steps < ARC_STEPS {
-            navmesh_pov_search_draw_line(e, Ptr::new(from), Ptr::new(to), colour);
+        while fn_006a0660(e, Ptr::<()>::new(segment), Ptr::<()>::new(next)) && steps < ARC_STEPS {
+            e.call(
+                0x006a_1330,
+                &args![Ptr::<()>::new(from), Ptr::<()>::new(to), colour],
+            );
             copy_words(e, from, to, 3);
             e.call(POINT_SET_006985F0, &args![current, next]);
             let rotated = fn_006a0e90(
                 e,
-                Ptr::new(current),
-                Ptr::new(ebp - 0x74),
-                Ptr::new(rotation),
+                Ptr::<()>::new(current),
+                Ptr::<()>::new(ebp - 0x74),
+                Ptr::<()>::new(rotation),
             );
             e.call(POINT_SET_006985F0, &args![next, rotated]);
             let sum = arc_point(e, center, next, radius, ebp - 0x80, ebp - 0x8c);
@@ -1611,7 +1643,10 @@ pub fn navmesh_pov_search_draw_arc(
         }
         if steps != ARC_STEPS {
             arc_point(e, center, second.addr(), radius, ebp - 0x98, ebp - 0x24);
-            navmesh_pov_search_draw_line(e, Ptr::new(from), Ptr::new(to), colour);
+            e.call(
+                0x006a_1330,
+                &args![Ptr::<()>::new(from), Ptr::<()>::new(to), colour],
+            );
         }
     });
 }
@@ -1685,19 +1720,13 @@ pub fn fn_006a2440(e: &mut Engine, this: Ptr) -> Ptr {
 /// `006a23a0` and `006a26d0`: for each of `count` elements of `size` bytes
 /// from `first`, placement `new` (`006e6da0(size, place)`) and, when that
 /// gives a place, `construct` on it.
-fn construct_elements(
-    e: &mut Engine,
-    first: u32,
-    count: u32,
-    size: u32,
-    construct: fn(&mut Engine, Ptr) -> Ptr,
-) {
+fn construct_elements(e: &mut Engine, first: u32, count: u32, size: u32, construct: u32) {
     let mut index = 0u32;
     while index < count {
         let place = index.wrapping_mul(size).wrapping_add(first);
         let element = e.call(PLACEMENT_NEW_006E6DA0, &args![size, place]).u32();
         if element != 0 {
-            construct(e, Ptr::new(element));
+            e.call(construct, &args![Ptr::<()>::new(element)]);
         }
         index = index.wrapping_add(1);
     }
@@ -1709,7 +1738,7 @@ fn construct_elements(
 /// `BSSimpleArray<NavMeshPOV*,1024>` elements (0x10 bytes, `006a14b0`) from
 /// `first`, each after placement `new`.
 pub fn fn_006a2000(e: &mut Engine, _this: Ptr, first: u32, count: u32) {
-    construct_elements(e, first, count, 0x10, fn_006a14b0);
+    construct_elements(e, first, count, 0x10, 0x006a_14b0);
 }
 
 // Translated from 006a23a0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1717,7 +1746,7 @@ pub fn fn_006a2000(e: &mut Engine, _this: Ptr, first: u32, count: u32) {
 /// Unnamed in the engine map (`RET 8`; `this` unread): constructs `count`
 /// 8-byte elements (`006a2440`) from `first`, each after placement `new`.
 pub fn fn_006a23a0(e: &mut Engine, _this: Ptr, first: u32, count: u32) {
-    construct_elements(e, first, count, 8, fn_006a2440);
+    construct_elements(e, first, count, 8, 0x006a_2440);
 }
 
 // Translated from 006a2880 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1736,7 +1765,7 @@ pub fn fn_006a2880(e: &mut Engine, this: Ptr) -> Ptr {
 /// `BSSimpleArray<FastNavMeshVertHandle,1024>` elements (0x10 bytes,
 /// `006a2880`) from `first`, each after placement `new`.
 pub fn fn_006a26d0(e: &mut Engine, _this: Ptr, first: u32, count: u32) {
-    construct_elements(e, first, count, 0x10, fn_006a2880);
+    construct_elements(e, first, count, 0x10, 0x006a_2880);
 }
 
 /// The shared body of the `BSSimpleArray` initializations `006a20a0`,
@@ -1951,7 +1980,7 @@ pub fn fn_006a1cf0(e: &mut Engine, this: Ptr) -> u32 {
                     leaf::array_element(e, array, index)
                 );
                 let node = e.mem.u32(slot);
-                fn_006a1fb0(e, Ptr::new(queue), Ptr::new(node));
+                fn_006a1fb0(e, Ptr::<()>::new(queue), Ptr::<()>::new(node));
                 let current = e.mem.u32(base + LAST_SEARCHED_NODE);
                 if e.mem.u32(current + PARENT_ASTAR_NODE) == node {
                     fn_006a25d0(e, array);
@@ -1998,7 +2027,7 @@ pub fn fn_006a1630(e: &mut Engine, this: Ptr, first: u32, second: u32, use_best:
     let word = e.call(THREAD_ID_0040FC90, &args![]).u32();
     let tasklet = e.vcall(manager, 0xc, &args![word]).u8();
     e.mem.set_u8(base + RUNNING_IN_TASKLET, tasklet);
-    let found = fn_006a1cf0(e, this);
+    let found = e.call(0x006a_1cf0, &args![this]).u32();
     let (result, node) = if found != 0 {
         (true, found)
     } else if use_best != 0 {
@@ -2367,7 +2396,7 @@ fn debug_draw(e: &mut Engine) -> bool {
 fn new_pov(e: &mut Engine) -> u32 {
     let block = e.call(OPERATOR_NEW, &args![0x38u32]).u32();
     if block != 0 {
-        fn_0069e2c0(e, Ptr::new(block)).addr()
+        e.call(0x0069_e2c0, &args![Ptr::<()>::new(block)]).u32()
     } else {
         0
     }
@@ -2401,7 +2430,7 @@ fn pov_at(e: &mut Engine, lists: u32, list: u32, index: u32) -> u32 {
 /// The radius float of the request (`0069ef80` on `pRequest`), stored.
 fn request_radius(e: &mut Engine, this: u32) -> u32 {
     let request = e.mem.u32(this + REQUEST);
-    x87_store32(fn_0069ef80(e, Ptr::new(request)))
+    x87_store32(fn_0069ef80(e, Ptr::<()>::new(request)))
 }
 
 /// The first loop of `0069e3b0` over one triangle: the vertices `fill`
@@ -2431,12 +2460,17 @@ fn collect_vertices(
         let navmesh = e.mem.u32(element);
         e.call(VERTEX_HANDLE_0069A660, &args![handle, navmesh, id]);
         let list = list_at(e, first, index);
-        if !fn_006a1460(e, Ptr::new(list), handle) {
+        if !e
+            .call(0x006a_1460, &args![Ptr::<()>::new(list), handle])
+            .bool()
+        {
             let target = match second {
                 None => first,
                 Some(second) => {
                     let list = list_at(e, second, index);
-                    if fn_006a1460(e, Ptr::new(list), handle) {
+                    if e.call(0x006a_1460, &args![Ptr::<()>::new(list), handle])
+                        .bool()
+                    {
                         vertex = vertex.wrapping_add(1);
                         continue;
                     }
@@ -2476,9 +2510,9 @@ fn mark_duplicate(
     if limit > distance {
         let removals = ebp - 0x1c;
         let key = e.call(PAIR_004B0680, &args![first_key, i, l]).u32();
-        if fn_006a1aa0(e, Ptr::new(removals), key, 0, 0x006a_1b00) == 0xffff_ffff {
+        if fn_006a1aa0(e, Ptr::<()>::new(removals), key, 0, 0x006a_1b00) == 0xffff_ffff {
             let key = e.call(PAIR_004B0680, &args![second_key, i, l]).u32();
-            fn_006a1a50(e, Ptr::new(removals), Ptr::new(key));
+            fn_006a1a50(e, Ptr::<()>::new(removals), Ptr::<()>::new(key));
         }
     }
 }
@@ -2509,13 +2543,18 @@ pub fn navmesh_pov_search_build_pov_list_for_triangles(
         let triangles = triangles.addr();
         let povs = povs.addr();
         let count = array_size(e, triangles);
-        fn_006a1720(e, Ptr::new(all), count.wrapping_add(1), 1);
+        e.call(
+            0x006a_1720,
+            &args![Ptr::<()>::new(all), count.wrapping_add(1), 1u32],
+        );
         let corners = ebp - 0x50;
         let edges = ebp - 0x2c;
         let size = array_size(e, all);
-        fn_006a19b0(e, Ptr::new(corners), size);
+        e.call(0x006a_19b0, &args![Ptr::<()>::new(corners), size])
+            .u32();
         let size = array_size(e, all);
-        fn_006a19b0(e, Ptr::new(edges), size);
+        e.call(0x006a_19b0, &args![Ptr::<()>::new(edges), size])
+            .u32();
         let vertices = ebp - 0x3c;
         e.call(VERTEX_LIST_CTOR_006917D0, &args![vertices]);
 
@@ -2681,7 +2720,7 @@ pub fn navmesh_pov_search_build_pov_list_for_triangles(
         }
 
         let removals = ebp - 0x1c;
-        fn_006a1a00(e, Ptr::new(removals));
+        e.call(0x006a_1a00, &args![Ptr::<()>::new(removals)]);
         let limit = x87_quiet_bits(e.global::<u32>(DUPLICATE_DISTANCE_SQUARED));
         e.mem.set_u32(ebp - 0x40, limit);
         let mut i = 0u32;
@@ -2734,7 +2773,7 @@ pub fn navmesh_pov_search_build_pov_list_for_triangles(
             let list = e.mem.u32(record);
             let pov = pov_at(e, all, list, position);
             if pov != 0 {
-                fn_0069efa0(e, Ptr::new(pov), 1);
+                e.call(0x0069_efa0, &args![Ptr::<()>::new(pov), 1u32]);
             }
             let record = e
                 .call(RECORD_AT_006950D0, &args![removals, index as u32])
@@ -2906,7 +2945,8 @@ pub fn fn_0069f010(
             e.call(ROOT_SET_0066B0D0, &args![DEBUG_ROOT_011D6DDC, node]);
         }
         let lists = base + POVS;
-        navmesh_pov_search_build_pov_list_for_triangles(e, this, triangles, Ptr::new(lists));
+        e.call(0x0069_e3b0, &args![this, triangles, Ptr::<()>::new(lists)])
+            .bool();
         if debug_draw(e) {
             let mut list = 0u32;
             while list < array_size(e, lists) {
@@ -2965,7 +3005,9 @@ pub fn fn_0069f010(
             START_NODE_006B32F0,
             &args![this, key, start_data, heuristic],
         );
-        let found = fn_006a1630(e, this, base + NODES, base + LINKS, 1);
+        let found = e
+            .call(0x006a_1630, &args![this, base + NODES, base + LINKS, 1u32])
+            .bool();
         e.mem.set_u8(ebp - 0x19, u8::from(found));
 
         let links = base + LINKS;
@@ -3024,7 +3066,7 @@ pub fn fn_0069f010(
             );
             let pov = e.mem.u32(slot);
             if pov != 0 {
-                fn_0069efa0(e, Ptr::new(pov), 1);
+                e.call(0x0069_efa0, &args![Ptr::<()>::new(pov), 1u32]);
             }
             index = index.wrapping_add(1);
         }
@@ -3048,7 +3090,7 @@ struct Connection {
 /// `006a0620` copies it into the outgoing arguments.
 fn segment_words(e: &mut Engine, segment: u32) -> [u32; 5] {
     e.with_stack(0x14, |e, copy| {
-        fn_006a0620(e, copy, Ptr::new(segment));
+        fn_006a0620(e, copy, Ptr::<()>::new(segment));
         let mut words = [0u32; 5];
         for (i, word) in words.iter_mut().enumerate() {
             *word = e.mem.u32(copy.addr() + 4 * i as u32);
@@ -3061,14 +3103,16 @@ fn segment_words(e: &mut Engine, segment: u32) -> [u32; 5] {
 fn draw_wedge_arc(e: &mut Engine, ebp: u32, colour: u32) {
     let radius = f32::from_bits(x87_quiet_bits(e.mem.u32(ebp - 0x38)));
     let flag = e.mem.u32(ebp - 0x120);
-    navmesh_pov_search_draw_arc(
-        e,
-        Ptr::new(ebp - 0x44),
-        radius,
-        Ptr::new(ebp - 0x130),
-        Ptr::new(ebp - 0x128),
-        flag,
-        colour,
+    e.call(
+        0x006a_1180,
+        &args![
+            Ptr::<()>::new(ebp - 0x44),
+            radius.to_bits(),
+            Ptr::<()>::new(ebp - 0x130),
+            Ptr::<()>::new(ebp - 0x128),
+            flag,
+            colour,
+        ],
     );
 }
 
@@ -3091,7 +3135,7 @@ fn height_ok(e: &mut Engine, point: u32, temp: u32, other: u32) -> bool {
 fn connect_tangent(e: &mut Engine, this: Ptr, c: &Connection, k: u32) -> bool {
     let base = this.addr();
     let ebp = c.ebp;
-    let node = Ptr::new(c.node);
+    let node = Ptr::<()>::new(c.node);
     let entry = (ebp - 0x74).wrapping_add(k.wrapping_mul(0x14));
     let first = entry + 4;
     let second = entry + 0xc;
@@ -3101,22 +3145,22 @@ fn connect_tangent(e: &mut Engine, this: Ptr, c: &Connection, k: u32) -> bool {
         e.call(POINT_SET_006985F0, &args![side, c.link + 8]);
         let step = f32::from_bits(x87_quiet_bits(e.global::<u32>(WEDGE_STEP)));
         if e.mem.u32(c.data + 4) == 0 {
-            let rotation = fn_006a04e0(e, Ptr::new(ebp - 0x178), step);
-            fn_006a0520(e, Ptr::new(side), rotation);
+            let rotation = fn_006a04e0(e, Ptr::<()>::new(ebp - 0x178), step);
+            e.call(0x006a_0520, &args![Ptr::<()>::new(side), rotation]);
         } else {
-            let rotation = fn_006a04e0(e, Ptr::new(ebp - 0x180), step);
-            fn_006a0580(e, Ptr::new(side), rotation);
+            let rotation = fn_006a04e0(e, Ptr::<()>::new(ebp - 0x180), step);
+            e.call(0x006a_0580, &args![Ptr::<()>::new(side), rotation]);
         }
         let wedge = ebp - 0x14c;
         let direction = e.mem.u32(c.data + 4);
         fn_006a05e0(
             e,
-            Ptr::new(wedge),
-            Ptr::new(side),
-            Ptr::new(c.link + 8),
+            Ptr::<()>::new(wedge),
+            Ptr::<()>::new(side),
+            Ptr::<()>::new(c.link + 8),
             direction,
         );
-        if fn_006a0660(e, Ptr::new(wedge), Ptr::new(first)) {
+        if fn_006a0660(e, Ptr::<()>::new(wedge), Ptr::<()>::new(first)) {
             return true;
         }
     }
@@ -3179,13 +3223,13 @@ fn connect_tangent(e: &mut Engine, this: Ptr, c: &Connection, k: u32) -> bool {
     let direction = e.mem.u32(c.data + 4);
     fn_006a05e0(
         e,
-        Ptr::new(segment),
-        Ptr::new(c.link + 8),
-        Ptr::new(first),
+        Ptr::<()>::new(segment),
+        Ptr::<()>::new(c.link + 8),
+        Ptr::<()>::new(first),
         direction,
     );
     let from = ebp - 0x110;
-    fn_006a0480(e, Ptr::new(from));
+    fn_006a0480(e, Ptr::<()>::new(from));
     if fn_006a1b60(e, node) == 0 {
         let holder = ebp - 0x170;
         e.call(HOLDER_CTOR_0042FB00, &args![holder]);
@@ -3217,24 +3261,28 @@ fn connect_tangent(e: &mut Engine, this: Ptr, c: &Connection, k: u32) -> bool {
     }
     e.mem.set_u32(ebp - 0xe0, x87_store32(1.0));
     let reached = ebp - 0xdc;
-    fn_006a0480(e, Ptr::new(reached));
+    fn_006a0480(e, Ptr::<()>::new(reached));
     let blocked: f64 = e.global(BLOCKED);
     if fn_006a1b60(e, node) == 0 {
         e.call(RECORD_COPY_006CF900, &args![reached, from]);
     } else {
         let words = segment_words(e, segment);
-        let clear = navmesh_pov_search_check_arc_against_navmesh2(
-            e,
-            this,
-            Ptr::new(from),
-            Ptr::new(ebp - 0x44),
-            words[0],
-            words[1],
-            words[2],
-            words[3],
-            words[4],
-            Ptr::new(reached),
-        );
+        let clear = e
+            .call(
+                0x006a_0c50,
+                &args![
+                    this,
+                    Ptr::<()>::new(from),
+                    Ptr::<()>::new(ebp - 0x44),
+                    words[0],
+                    words[1],
+                    words[2],
+                    words[3],
+                    words[4],
+                    Ptr::<()>::new(reached),
+                ],
+            )
+            .bool();
         if !clear {
             if debug_draw(e) {
                 draw_wedge_arc(e, ebp, COLOUR_BLOCKED);
@@ -3246,9 +3294,12 @@ fn connect_tangent(e: &mut Engine, this: Ptr, c: &Connection, k: u32) -> bool {
         }
         let words = segment_words(e, segment);
         let pov = e.mem.u32(c.data);
-        let cost = fn_006a0940(
-            e, this, pov, words[0], words[1], words[2], words[3], words[4], other,
-        );
+        let cost = e
+            .call(
+                0x006a_0940,
+                &args![this, pov, words[0], words[1], words[2], words[3], words[4], other],
+            )
+            .f64();
         e.mem.set_u32(ebp - 0xe0, x87_store32(cost));
         if x87_load32(e.mem.u32(ebp - 0xe0)) == blocked {
             if debug_draw(e) {
@@ -3258,29 +3309,35 @@ fn connect_tangent(e: &mut Engine, this: Ptr, c: &Connection, k: u32) -> bool {
         }
     }
     let target = ebp - 0xc4;
-    fn_006a0480(e, Ptr::new(target));
+    fn_006a0480(e, Ptr::<()>::new(target));
     let radius_b = x87_quiet_bits(e.mem.u32(ebp - 0x7c));
     let on_b = e
         .call(SCALED_POINT_0069E0C0, &args![second, ebp - 0x1f8, radius_b])
         .u32();
     let touch_b = ebp - 0xf8;
     e.call(POINT3_PLUS_00439E90, &args![ebp - 0x88, touch_b, on_b]);
-    let clear = navmesh_pov_search_check_segment_against_navmesh(
-        e,
-        this,
-        Ptr::new(reached),
-        Ptr::new(touch_b),
-        Ptr::new(target),
-    );
+    let clear = e
+        .call(
+            0x006a_0ef0,
+            &args![
+                this,
+                Ptr::<()>::new(reached),
+                Ptr::<()>::new(touch_b),
+                Ptr::<()>::new(target)
+            ],
+        )
+        .bool();
     let start_point = reached + 0xc;
     let end_point = target + 0xc;
     if !clear {
         if debug_draw(e) {
-            navmesh_pov_search_draw_line(
-                e,
-                Ptr::new(start_point),
-                Ptr::new(end_point),
-                COLOUR_BLOCKED,
+            e.call(
+                0x006a_1330,
+                &args![
+                    Ptr::<()>::new(start_point),
+                    Ptr::<()>::new(end_point),
+                    COLOUR_BLOCKED
+                ],
             );
         }
         return true;
@@ -3289,15 +3346,22 @@ fn connect_tangent(e: &mut Engine, this: Ptr, c: &Connection, k: u32) -> bool {
         return true;
     }
     let pov = e.mem.u32(c.data);
-    let cost = fn_006a0ac0(e, this, pov, start_point, end_point, other);
+    let cost = e
+        .call(
+            0x006a_0ac0,
+            &args![this, pov, start_point, end_point, other],
+        )
+        .f64();
     e.mem.set_u32(ebp - 0xa4, x87_store32(cost));
     if x87_load32(e.mem.u32(ebp - 0xa4)) == blocked {
         if debug_draw(e) {
-            navmesh_pov_search_draw_line(
-                e,
-                Ptr::new(start_point),
-                Ptr::new(end_point),
-                COLOUR_COVERED,
+            e.call(
+                0x006a_1330,
+                &args![
+                    Ptr::<()>::new(start_point),
+                    Ptr::<()>::new(end_point),
+                    COLOUR_COVERED
+                ],
             );
         }
         return true;
@@ -3306,14 +3370,26 @@ fn connect_tangent(e: &mut Engine, this: Ptr, c: &Connection, k: u32) -> bool {
         if fn_006a1b60(e, node) != 0 {
             draw_wedge_arc(e, ebp, COLOUR_CLEAR);
         }
-        navmesh_pov_search_draw_line(e, Ptr::new(start_point), Ptr::new(end_point), COLOUR_CLEAR);
+        e.call(
+            0x006a_1330,
+            &args![
+                Ptr::<()>::new(start_point),
+                Ptr::<()>::new(end_point),
+                COLOUR_CLEAR
+            ],
+        );
     }
     let so_far = e.call(NODE_COST_006A7F50, &args![node]).f64();
     e.mem.set_u32(ebp - 0xac, x87_store32(so_far));
     if fn_006a1b60(e, node) != 0 {
         let pov = e.mem.u32(c.data);
         let radius = f32::from_bits(x87_quiet_bits(e.mem.u32(pov + 0x10)));
-        let arc = fn_006a07a0(e, Ptr::new(segment), radius);
+        let arc = e
+            .call(
+                0x006a_07a0,
+                &args![Ptr::<()>::new(segment), radius.to_bits()],
+            )
+            .f64();
         let factor = x87_load32(e.mem.u32(other + 0x2c));
         let sum = x87_add(factor, x87_m32(e.mem.u32(ebp - 0xe0)));
         let sum = x87_add(sum, x87_m32(e.mem.u32(ebp - 0xa4)));
@@ -3339,7 +3415,10 @@ fn connect_tangent(e: &mut Engine, this: Ptr, c: &Connection, k: u32) -> bool {
         0 => {
             let new_node = e.mem.u32(ebp - 0xa8);
             let direction = e.mem.u32(entry);
-            fn_006a08d0(e, this, Ptr::new(new_node), other, direction, c.list);
+            e.call(
+                0x006a_08d0,
+                &args![this, Ptr::<()>::new(new_node), other, direction, c.list],
+            );
         }
         1 => {}
         _ => return true,
@@ -3363,7 +3442,7 @@ fn connect_tangent(e: &mut Engine, this: Ptr, c: &Connection, k: u32) -> bool {
 /// the whole function returns false.
 fn connect_pov(e: &mut Engine, this: Ptr, c: &Connection) -> bool {
     let ebp = c.ebp;
-    let node = Ptr::new(c.node);
+    let node = Ptr::<()>::new(c.node);
     let other = c.other;
     if other == e.mem.u32(c.data) {
         return true;
@@ -3395,10 +3474,20 @@ fn connect_pov(e: &mut Engine, this: Ptr, c: &Connection) -> bool {
     }
     let pov = e.mem.u32(c.data);
     let radius = f32::from_bits(x87_quiet_bits(e.mem.u32(pov + 0x10)));
-    fn_006a04b0(e, Ptr::new(ebp - 0x44), Ptr::new(pov + 4), radius);
+    fn_006a04b0(
+        e,
+        Ptr::<()>::new(ebp - 0x44),
+        Ptr::<()>::new(pov + 4),
+        radius,
+    );
     let radius = f32::from_bits(x87_quiet_bits(e.mem.u32(other + 0x10)));
-    fn_006a04b0(e, Ptr::new(ebp - 0x88), Ptr::new(other + 4), radius);
-    fn_006a0870(e, Ptr::new(ebp - 0x78));
+    fn_006a04b0(
+        e,
+        Ptr::<()>::new(ebp - 0x88),
+        Ptr::<()>::new(other + 4),
+        radius,
+    );
+    fn_006a0870(e, Ptr::<()>::new(ebp - 0x78));
     let direction = e.mem.u32(c.data + 4);
     let count = e
         .call(

@@ -2125,7 +2125,7 @@ pub fn fn_00698620(e: &mut Engine, this: Ptr, result: Ptr, other: Ptr) -> Ptr {
     e.with_stack(8, |e, product| {
         e.mem.set_f32(product.addr(), x);
         e.mem.set_f32(product.addr() + 4, y);
-        fn_006985f0(e, result, product);
+        e.call(0x0069_85f0, &args![result, product]);
     });
     result
 }

@@ -1122,5 +1122,44 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006b_bad0, circle::random_in_triangle(Ptr<NiPoint3>, Ptr<NiPoint3>, Ptr<NiPoint3>, Ptr<NiPoint3>) -> Ptr<NiPoint3>),
         entry!(0x006b_b8b0, circle::circle_test(Ptr<Sphere>, Ptr, Ptr<Sphere>) -> bool),
 
+        // ---- batch 28a: navmeshpovsearch.rs's 33 functions ----
+        // The POV object and search constructors/destructors and scalar deleting destructors, the
+        // concrete BSSimpleArray constructors, the array reserve/size/contains helpers, the 2D
+        // rotations and angle orders, the node data and goal test, the arc and segment cost
+        // factors, the navmesh walk checks, the debug line and arc drawing, the search run, and
+        // the POV list build, the POV search run and the node connections.
+        entry!(0x0069_e1d0, pov_search::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x0069_e200, pov_search::dtor_body(Ptr)),
+        entry!(0x0069_e2c0, pov_search::pov_ctor(Ptr) -> Ptr),
+        entry!(0x0069_e3b0, pov_search::build_pov_list_for_triangles(Ptr, Ptr, Ptr) -> bool),
+        entry!(0x0069_efa0, pov_search::pov_scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x0069_f010, pov_search::run_pov_search(Ptr, Ptr, Ptr, Ptr, u32, u32) -> bool),
+        entry!(0x0069_f9d0, pov_search::get_node_connections(Ptr, Ptr, Ptr) -> bool),
+        entry!(0x006a_0520, pov_search::rotate(Ptr, Ptr) -> Ptr),
+        entry!(0x006a_0580, pov_search::rotate_back(Ptr, Ptr) -> Ptr),
+        entry!(0x006a_06f0, pov_search::orders_by_angle(Ptr, Ptr) -> bool),
+        entry!(0x006a_07a0, pov_search::segment_angle(Ptr, f32) -> f64),
+        entry!(0x006a_0840, pov_search::angle_of(Ptr) -> f64),
+        entry!(0x006a_08a0, pov_search::is_goal_node(Ptr, Ptr) -> bool),
+        entry!(0x006a_08d0, pov_search::set_node_data(Ptr, Ptr, u32, u32, u32)),
+        entry!(0x006a_0940, pov_search::arc_cost(Ptr, u32, u32, u32, u32, u32, u32, u32) -> f64),
+        entry!(0x006a_0ac0, pov_search::segment_cost(Ptr, u32, u32, u32, u32) -> f64),
+        entry!(0x006a_0c50, pov_search::check_arc_against_navmesh2(Ptr, Ptr, Ptr, u32, u32, u32, u32, u32, Ptr) -> bool),
+        entry!(0x006a_0ef0, pov_search::check_segment_against_navmesh(Ptr, Ptr, Ptr, Ptr) -> bool),
+        entry!(0x006a_1180, pov_search::draw_arc(Ptr, f32, Ptr, Ptr, u32, u32)),
+        entry!(0x006a_1330, pov_search::draw_line(Ptr, Ptr, u32)),
+        entry!(0x006a_1460, pov_search::contains_key(Ptr, u32) -> bool),
+        entry!(0x006a_14b0, pov_search::array_ctor_pov(Ptr) -> Ptr),
+        entry!(0x006a_1500, pov_search::astar_ctor(Ptr) -> Ptr),
+        entry!(0x006a_15b0, pov_search::astar_dtor(Ptr)),
+        entry!(0x006a_1630, pov_search::run_search(Ptr, u32, u32, u8) -> bool),
+        entry!(0x006a_16d0, pov_search::array_ctor_pov_array(Ptr) -> Ptr),
+        entry!(0x006a_1720, pov_search::set_size(Ptr, u32, u8)),
+        entry!(0x006a_1860, pov_search::array_ctor_node(Ptr) -> Ptr),
+        entry!(0x006a_18b0, pov_search::array_ctor_link(Ptr) -> Ptr),
+        entry!(0x006a_1900, pov_search::byte_span_40(Ptr, u32, u32) -> u32),
+        entry!(0x006a_1920, pov_search::reserve_one(Ptr) -> u32),
+        entry!(0x006a_19b0, pov_search::array_ctor_vert_array(Ptr, u32) -> Ptr),
+        entry!(0x006a_1a00, pov_search::array_ctor_remove_index(Ptr) -> Ptr),
     ]
 }

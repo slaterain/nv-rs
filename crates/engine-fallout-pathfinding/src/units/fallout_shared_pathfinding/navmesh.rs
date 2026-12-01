@@ -754,11 +754,11 @@ pub fn nav_mesh_get_edge_vertices(
     edge: i32,
 ) -> Ptr {
     e.with_stack(4, |e, pair| {
-        fn_0068efd0(e, this, pair, triangle, edge);
+        e.call(0x0068_efd0, &args![this, pair, triangle, edge]);
         let first = e.mem.u16(pair.addr());
         let second = e.mem.u16(pair.addr() + 2);
-        let first_vertex = fn_0068f0a0(e, this, first);
-        let second_vertex = fn_0068f0a0(e, this, second);
+        let first_vertex = Ptr::<()>::new(e.call(0x0068_f0a0, &args![this, first]).u32());
+        let second_vertex = Ptr::<()>::new(e.call(0x0068_f0a0, &args![this, second]).u32());
         e.mem.set_u32(result.addr(), first_vertex.addr());
         e.mem.set_u32(result.addr() + 4, second_vertex.addr());
     });
