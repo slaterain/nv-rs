@@ -515,7 +515,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x008b_3bd0, actor_update::is_pathing(Ptr) -> bool),
         entry!(0x008a_1710, actor_update::current_weapon(Ptr) -> u32),
         entry!(0x008d_9610, actor_update::fade_state(Ptr) -> u32),
-        entry!(0x008d_7e00, actor_update::set_process_flag(Ptr, u8, u8)),
+        entry!(0x008d_7e00, actor_update::set_low_process_flag(Ptr, u8, u8)),
         entry!(0x008d_7ee0, actor_update::set_is_aggressor(Ptr, u8)),
         entry!(0x0095_0bb0, actor_update::player_3d(Ptr, u8) -> u32),
         entry!(0x008c_4560, actor_update::process_byte_3d8(Ptr) -> u8),

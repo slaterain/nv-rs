@@ -758,7 +758,10 @@ fn update_fade_state() {
 #[test]
 fn update_process_flag_setters() {
     diff_of(
-        entry!(0x008d_7e00, actor_update::set_process_flag(Ptr<_>, u8, u8)),
+        entry!(
+            0x008d_7e00,
+            actor_update::set_low_process_flag(Ptr<_>, u8, u8)
+        ),
         &[Input::Of(&BOOLS), Input::Of(&[4, 0x80, 0x104])],
         |w, case| vec![w.process, case.word(1), case.word(2)],
     )

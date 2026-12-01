@@ -238,7 +238,7 @@ pub fn fade_state(e: &mut Engine, this: Ptr) -> u32 {
 // Typed from 008d7e00
 /// The process's flag byte at +0x30 (`thiscall(process, on, mask)`, `RET 8`): `mask` set when `on`
 /// is not 0, cleared otherwise.
-pub fn set_process_flag(e: &mut Engine, this: Ptr, on: u8, mask: u8) {
+pub fn set_low_process_flag(e: &mut Engine, this: Ptr, on: u8, mask: u8) {
     let at = this.addr().wrapping_add(0x30);
     let flags = e.mem.u8(at);
     e.mem
@@ -246,9 +246,9 @@ pub fn set_process_flag(e: &mut Engine, this: Ptr, on: u8, mask: u8) {
 }
 
 // Typed from 008d7ee0
-/// `LowProcess::SetIsAggressor` (Xbox PDB): the process flag 0x4 ([`set_process_flag`]).
+/// `LowProcess::SetIsAggressor` (Xbox PDB): the process flag 0x4 ([`set_low_process_flag`]).
 pub fn set_is_aggressor(e: &mut Engine, this: Ptr, on: u8) {
-    typed_call!(FAMILY, 0x008d_7e00, set_process_flag(e, this, on, 4));
+    typed_call!(FAMILY, 0x008d_7e00, set_low_process_flag(e, this, on, 4));
 }
 
 // Typed from 00950bb0
