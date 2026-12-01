@@ -6002,15 +6002,6 @@ fn game_update_script_block_bodies() {
     })
     .run()
     .assert_same();
-    Diff::new(entry!(0x005a_8d20, script_blocks::add_event(u32, u32)))
-        .blocks()
-        .inputs(&[Input::Of(SB_SEEDS), Input::Of(&[0, SB_FORM])])
-        .setup(|e, case| {
-            sb_world(e, case.word(0), false);
-            vec![SB_EVENTS, case.word(1)]
-        })
-        .run()
-        .assert_same();
     Diff::new(entry!(
         0x0057_2d30,
         script_blocks::has_action(u32, u32) -> bool
@@ -6049,6 +6040,21 @@ fn game_update_script_block_bodies() {
     })
     .run()
     .assert_same();
+}
+
+/// The event list's new entry: its list made or there, `operator new` answering 0 for the list,
+/// the entry found or added at the head.
+#[test]
+fn game_update_script_block_add_event() {
+    Diff::new(entry!(0x005a_8d20, script_blocks::add_event(u32, u32)))
+        .blocks()
+        .inputs(&[Input::Of(SB_SEEDS), Input::Of(&[0, SB_FORM])])
+        .setup(|e, case| {
+            sb_world(e, case.word(0), false);
+            vec![SB_EVENTS, case.word(1)]
+        })
+        .run()
+        .assert_same();
 }
 
 /// The command record lookup over each range's edges, with the exe's script table and with a
