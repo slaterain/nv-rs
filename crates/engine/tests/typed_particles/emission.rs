@@ -701,7 +701,8 @@ fn emitter_controller(
     // with its time (kind 4).
     let birth = if kind & 4 != 0 {
         let b = blend(e, BLEND_FLOAT_RTTI, 2, 1);
-        e.mem.set_u32(b + 0x64, interpolator(e, FLOAT_INTERP_RTTI));
+        let inner = interpolator(e, FLOAT_INTERP_RTTI);
+        e.mem.set_u32(b + 0x64, inner);
         let items = e.mem.u32(b + 0x14);
         e.mem.set_u32(items + 0x18 + 0x14, bits(case, 6));
         b
@@ -1643,7 +1644,8 @@ fn particles_skinned_refresh() {
             if case.word(2) != 0 {
                 let skin = object(e, 0x20);
                 if case.word(3) != 0 {
-                    e.mem.set_u32(skin + 0xc, object(e, 0x10));
+                    let partition = object(e, 0x10);
+                    e.mem.set_u32(skin + 0xc, partition);
                 }
                 if case.word(4) != 0 {
                     let sd = e.mem.alloc(0x48);
