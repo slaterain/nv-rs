@@ -62,8 +62,8 @@ pub fn fn_00e987c0(
             engine_core::native_draw::NewBuffer {
                 index: false,
                 length: capacity,
-                usage: usage,
-                format: format,
+                usage,
+                format,
                 pool: 0u32,
                 shared: 0,
             },

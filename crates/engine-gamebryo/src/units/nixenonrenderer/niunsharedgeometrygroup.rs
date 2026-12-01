@@ -119,10 +119,10 @@ pub fn ni_unshared_geometry_group_create_chip(
             device,
             engine_core::native_draw::NewBuffer {
                 index: false,
-                length: length,
-                usage: usage,
+                length,
+                usage,
                 format: fvf,
-                pool: pool,
+                pool,
                 shared: 0,
             },
             slot.addr(),

@@ -98,9 +98,9 @@ pub fn fn_00e94580(e: &mut Engine, this: Ptr, size: u32) -> u32 {
             engine_core::native_draw::NewBuffer {
                 index: false,
                 length: size,
-                usage: usage,
-                format: format,
-                pool: pool,
+                usage,
+                format,
+                pool,
                 shared: 0,
             },
             out,
