@@ -1979,7 +1979,7 @@ pub fn actor_fire_node(e: &mut Engine, this: Ptr) -> u32 {
 /// and the move's block (+0x3f4); the fade time settings of the player and of other actors
 /// (`011cd7c8`, `011cdab8`), `Actor::UpdateAlpha` (`008c4640`), `Script::MoveToFunctionBase`
 /// (`005ccb20`), `TESObjectREFR::Activate` (`00573170`), the desired process level (`009334b0`,
-/// overridable: by address), `HighProcess::FadeIn` (`008ff470`), the actor's slot 0xc4 and
+/// overridable: by address), `HighProcess::FadeIn` (`008fe8f0`), the actor's slot 0xc4 and
 /// `TESObjectREFR::Disable` (`00574400`).
 const FADE_STATE: u32 = 0x3e8;
 const FADE_ALPHA: u32 = 0x3ec;
@@ -1990,7 +1990,7 @@ const FADE_ACTOR_SETTING: u32 = 0x011c_dab8;
 const SCRIPT_MOVE_TO: u32 = 0x005c_cb20;
 const REFERENCE_ACTIVATE: u32 = 0x0057_3170;
 const DESIRED_PROCESS_LEVEL: u32 = 0x0093_34b0;
-const FADE_IN: u32 = 0x008f_f470;
+const FADE_IN: u32 = 0x008f_e8f0;
 const REFERENCE_DISABLE: u32 = 0x0057_4400;
 
 /// The fade's alpha (as a float field) and its store.

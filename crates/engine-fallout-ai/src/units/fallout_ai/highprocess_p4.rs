@@ -5718,7 +5718,7 @@ pub fn high_process_fade_update(e: &mut Engine, this: Ptr, actor: u32) -> bool {
                     );
                 }
                 if actor == player || e.call(GET_DESIRED_PROCESS_LEVEL, &args![actor]).u32() == 0 {
-                    e.call(0x008f_f470, &args![this, actor, 1u32]);
+                    e.call(0x008f_e8f0, &args![this, actor, 1u32]);
                 } else {
                     e.mem.set_u32(base + FADE_STATE, 0);
                     return true;

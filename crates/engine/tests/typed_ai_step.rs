@@ -316,7 +316,7 @@ fn stand_ins(e: &mut Engine) {
         (0x005c_cb20, logged::<0x90>),
         (0x0057_3170, logged::<0x91>),
         (0x0093_34b0, logged::<0x92>),
-        (0x008f_f470, logged::<0x93>),
+        (0x008f_e8f0, logged::<0x93>),
         (0x0057_4400, logged::<0x94>),
     ] {
         e.register(addr, f);
