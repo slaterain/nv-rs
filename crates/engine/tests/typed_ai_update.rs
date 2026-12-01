@@ -275,7 +275,7 @@ fn stand_ins(e: &mut Engine) {
         0x004e_75d0 => 0x38, 0x005e_39b0 => 0x39, 0x0051_1840 => 0x3a, 0x0045_3a70 => 0x3b,
         0x00ad_7480 => 0x3c, 0x0041_8900 => 0x3d, 0x004f_15a0 => 0x3e, 0x0041_a280 => 0x3f,
         0x00ad_8f20 => 0x40, 0x0068_a7d0 => 0x41, 0x00ad_8830 => 0x42, 0x00ad_88f0 => 0x43,
-        0x00ad_8d10 => 0x44, 0x0048_3710 => 0x45,
+        0x00ad_8d10 => 0x44,
     );
     macro_rules! logged_float_at {
         ($($a:literal => $t:literal),* $(,)?) => { $( e.register($a, logged_float::<$t>); )* };
@@ -548,6 +548,11 @@ fn world(e: &mut Engine, seed: u32) -> World {
     set_answer(e, 0x39, 0x10);
     set_answer(e, 0x3c, 0x0d00_0000);
     set_answer(e, BOUNDS, 0);
+    // The character controller (the process's slot 0x28c, `009306d0`) for the even seeds, picked
+    // from the seed so the picks above keep their streams: its flag word +0x414 (`008a5170` on its
+    // +0x410) is the havok mask's stand-in's to answer.
+    let controller = e.mem.alloc(0x420);
+    answer(e, process, 0x28c, if seed % 2 == 0 { controller } else { 0 });
     World {
         actor,
         process,

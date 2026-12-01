@@ -604,6 +604,7 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
 /// the floor and `_ftol2`, and the slots' known bodies done in place.
 const IN_PLACE: &[u32] = &[
     0x0045_34f0,
+    0x0045_6630,
     0x008d_8520,
     0x0045_cd60,
     0x0043_d4d0,

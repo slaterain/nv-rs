@@ -430,7 +430,8 @@ const PENDING: [u32; 19] = [
 fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
     stand_ins(e);
     let mut r = Rng(0x9e37_79b9_7f4a_7c15 ^ u64::from(seed).wrapping_mul(0x2545_f491));
-    let actor = object(e, 0x200);
+    // The actor is the player for some seeds: `00950bb0` reads the first-person model at +0x694.
+    let actor = object(e, 0x700);
     let process = object(e, 0x800);
     let node = object(e, 0x100);
     let parent = object(e, 0x100);
