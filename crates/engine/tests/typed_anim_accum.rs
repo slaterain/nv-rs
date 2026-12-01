@@ -32,10 +32,6 @@ const VT_SLOTS: u32 = 0x100;
 const LOG: u32 = 0x0300_0000;
 const MAX_CALLS: usize = 20_000;
 const FLOAT_SWEEP: usize = 32;
-/// `HierInvert`'s float sweep: its rows reach the rotation's matrix only when the rotation and the
-/// translation are both set and the rotation holds no NaN (two of [`UNSET`]'s ten), so it takes more
-/// cases, enough that a change in the order of a row's sums shows.
-const HIER_INVERT_SWEEP: usize = 320;
 
 const ONE: u32 = 0x3f80_0000;
 const TWO: u32 = 0x4000_0000;
@@ -582,7 +578,6 @@ fn anim8_transform_hier_invert() {
     on_both(|word| {
         Diff::new(entry!(0x00a3_86a0, transform::hier_invert(Ptr<_>, Ptr<_>)))
             .common()
-            .float_sweep(HIER_INVERT_SWEEP)
             .inputs(&inputs(&[UNSET]))
             .setup(|e, case| {
                 world(e);
@@ -592,6 +587,36 @@ fn anim8_transform_hier_invert() {
             .run()
             .assert_same();
     });
+}
+
+/// `HierInvert`'s rows in the exe's order of sums, which random floats rarely show: the rotation
+/// (1/2, -1/2, -1/2, 0) inverts to a matrix whose middle row is (1/2, 1/2, -1/2), and the
+/// translation (-2, -2^-23, 2^-23) makes that row's products 1, 2^-24 and 2^-24. At 24 bits
+/// `(1 + 2^-24) + 2^-24` is 1 and `1 + (2^-24 + 2^-24)` is 1 + 2^-23. Written as they are (no
+/// folding), under main's word.
+#[test]
+fn anim8_transform_hier_invert_order() {
+    Diff::new(entry!(0x00a3_86a0, transform::hier_invert(Ptr<_>, Ptr<_>)))
+        .common()
+        .float_sweep(0)
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            world(e);
+            let words = [
+                0xc000_0000,
+                0xb400_0000,
+                0x3400_0000,
+                HALF,
+                HALF | SIGN,
+                HALF | SIGN,
+                0,
+                ONE,
+            ];
+            vec![block(e, 0x20, &words), result_at(e)]
+        })
+        .control_words(&[MAIN_THREAD])
+        .run()
+        .assert_same();
 }
 
 /// The two transforms of `HierApply` and the product: each part unset by its own pattern.
