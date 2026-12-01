@@ -1322,6 +1322,14 @@ impl Frame {
             ),
         );
         put(
+            g(Count::LoadCatchUps),
+            format!(
+                "the loads' catch-up on ({} waiting, {} ms)",
+                g(Count::LoadCatchUpQueued),
+                g(Count::LoadCatchUpMs)
+            ),
+        );
+        put(
             g(Count::LoaderDrainNs) / TENTH_MS,
             format!(
                 "the model loader's drain {:.1} ms",

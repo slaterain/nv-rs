@@ -2823,7 +2823,8 @@ pub fn tes_all_cells_in_grid_loaded(e: &mut Engine, this: Ptr<TES>) -> bool {
 /// `UpdateGridLights`) treat them as outside. Whatever needs them up first finishes them all: the next shift (before
 /// its cancel and the grid's move, so no cell is still waiting when the grid moves, as in the exe), the next grid
 /// load (`TES::GridArrayLoad`), the area's load at a far place (`004515a0`, before it stores the new centre) and
-/// `004512c0`, the area switch to or from an interior ([`fn_00453dc0`]), the grid's attach or detach
+/// `004512c0`, the area switch to or from an interior ([`fn_00453dc0`]), a change of world space (`TES::SetWorldSpace`,
+/// before it stores the new one), the grid's attach or detach
 /// (`TES::CullGridCells`, which detaches only state 6 cells), any detach of a grid slot (`GridCellArray::Detach`,
 /// also from `GridArray::DetachAll` in the game's unload of every cell `004539a0`), and a save's or a load's start
 /// ([`grid_steps_finish`], called from those entries): so no pending cell is detached before its attach, and xNVSE's

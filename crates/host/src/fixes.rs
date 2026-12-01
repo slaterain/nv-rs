@@ -102,10 +102,13 @@ fn install_io_wait(e: &mut Engine) {
 /// reads 0 right after a cell border, when the new references wait for the walk and their finishes
 /// wait in the queue: neither is in that count), the walk and the completed loads together get
 /// [`LOAD_STEPS_MS`] on the game's clock (so while the walk has work a frame finishes one load),
-/// and a backlog that lasts gets a catch-up: once 32 or more finishes have waited in the queue for
-/// more than 60 frames in a row (`run_00c3dbf0::PLAY_CATCH_UP_AFTER`: dense mods, a low frame rate,
-/// very fast movement), the completed loads get their own clock, started after the walk, of
-/// [`LOAD_STEPS_MS`] plus 1 ms for each 32 waiting, at most 2 more, until fewer than 32 wait. The
+/// and the backlog after a border drains over about 60 frames (up to about a second for objects at
+/// the grid's edge). A backlog main is not getting through gets a catch-up: when 32 or more finishes
+/// have waited for more than 60 frames in a row and their count has not come down by 32 from its
+/// highest in the last 60 (`run_00c3dbf0::PLAY_CATCH_UP_AFTER`; reasoned for dense mods, a low frame
+/// rate or very fast movement, not seen on the 12-01 routes), the completed loads get their own
+/// clock, started after the model loader's drain and walk, of [`LOAD_STEPS_MS`] plus 1 ms for each
+/// 32 waiting, at most 2 more, until fewer than 32 wait (the hitch log marks each such frame). The
 /// game's own waits for loads and the loading screens keep the game's limits. A player's own
 /// `iPostProcessMilliseconds` line in `Fallout.ini` or `FalloutPrefs.ini` wins for the completed
 /// loads (the game's budget and clock, the walk's 1 ms inside it, no catch-up). The same work in
@@ -114,7 +117,7 @@ pub const LOAD_STEPS: Fix = Fix {
     name: "loads finished in small steps",
     env: "NV_LOAD_STEPS",
     addresses: &[0x00c3_dbf0, 0x0044_8cc0],
-    summary: "while running across cell borders the game finishes its background loads in smaller steps each frame, so frame times jump less; far objects may get their models a few frames later",
+    summary: "while running across cell borders the game finishes its background loads in smaller steps each frame, so frame times jump less; objects at the grid's edge may take up to about a second to appear",
     install: install_load_steps,
 };
 
@@ -530,13 +533,13 @@ fn install_havok_ref_counts(e: &mut Engine) {
 /// when one opens wait until it closes; a straight border leaves up to `uGridsToLoad` cells and a diagonal one up to
 /// twice that less one (9 on the default 5, 21 on 11). Meanwhile the cells are loaded but not attached (load state 5,
 /// which the exe has only inside a grid load): their actors count as in the loaded area, and a reference added to one
-/// gets its 3D at once. The next shift, a grid load, an area switch, any detach of a grid cell, a save and a load finish
+/// gets its 3D at once. The next shift, a grid load, an area switch, a change of world space, any detach of a grid cell, a save and a load finish
 /// them first, so none is detached before its attach (`engine::units::fallout_shared::tes`, "cell borders in steps").
 pub const GRID_STEPS: Fix = Fix {
     name: "cell borders in steps",
     env: "NV_GRID_STEPS",
     addresses: &[],
-    summary: "off in every preset until checked: at a cell border the new cells' objects are brought into the world over the next few frames, two cells a frame, so the border frame does less at once",
+    summary: "off in every preset until checked: at a cell border the new cells' objects are brought into the world over the next few grid updates, two cells each (none while a menu is up), so the border frame does less at once",
     install: install_grid_steps,
 };
 

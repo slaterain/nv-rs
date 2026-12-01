@@ -118,7 +118,9 @@ pub enum Count {
     /// the save/load object's and the script context's pass between the loops (`008727b0`'s branch, `008492b0`), and
     /// the second loop's two parts for each cell in load state 5: its references attached (`0054bcf0`: the cell's
     /// scripts, each reference's model queued and its 3D attached) with the buffer entry, and its 3D's properties and
-    /// update (`NiAVObject::UpdateProperties`, `00a59c60`).
+    /// update (`NiAVObject::UpdateProperties`, `00a59c60`). With the cell borders in steps row the second loop's two
+    /// parts (`GridLoadRefsNs`, `GridLoad3dNs`) also count the bring-up at the start of later frames' grid updates,
+    /// outside `GridLoadNs`, whose own Havok drop (flag 1) falls in no named part.
     GridLoadCellsNs,
     GridLoadHavokNs,
     GridLoadPassNs,
@@ -157,10 +159,16 @@ pub enum Count {
     /// its caller's time) (ns), and the scripts run (every run, nested ones included).
     ScriptNsMain,
     ScriptRuns,
+    /// The loads-in-small-steps row's catch-up for a lasting backlog (`IOManager::UpdateQueue` in play,
+    /// `run_00c3dbf0::fn_00c3dbf0_play_budget`): the calls it ran in (one a frame), the finishes waiting in the queue
+    /// at each start, and each one's budget (ms).
+    LoadCatchUps,
+    LoadCatchUpQueued,
+    LoadCatchUpMs,
 }
 
 /// How many counts there are.
-pub const COUNTS: usize = Count::ScriptRuns as usize + 1;
+pub const COUNTS: usize = Count::LoadCatchUpMs as usize + 1;
 
 /// Times main's work from [`Timed::main`] to its drop into a `...Ns` count: nothing on another game thread or with
 /// the log off. One clock read at each end, at places that run a few times a frame at most and do far more work.

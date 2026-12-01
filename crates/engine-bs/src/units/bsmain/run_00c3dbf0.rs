@@ -74,8 +74,9 @@ pub fn fn_00c3dbf0(e: &mut Engine, this: Ptr) -> bool {
 }
 
 /// [`fn_00c3dbf0`]'s body. With `clock_after_first` (the play budget, [`fn_00c3dbf0_play_budget`]) the budget's clock
-/// is read after the first callback instead of before it, so that callback's time (the model loader's walk, which
-/// has its own limit) does not count against the tasks; otherwise it is the translation.
+/// is read after the first callback instead of before it, so that callback's time (`00446e40`: the model loader's
+/// drain `00448c10`, every task queued at the loader's `+0x1c` with no limit, then its walk `00448cc0`, which has
+/// its own limit) does not count against the tasks; otherwise it is the translation.
 fn update_queue(e: &mut Engine, this: Ptr, clock_after_first: bool) -> bool {
     let this = this.addr();
     if e.mem.u8(RUNNING) != 0 {
@@ -168,15 +169,75 @@ pub static PLAY_BUDGET_MS: std::sync::atomic::AtomicU32 = std::sync::atomic::Ato
 pub const PLAY_BACKLOG_PER_MS: u32 = 32;
 pub const PLAY_BACKLOG_MAX_EXTRA_MS: u32 = 2;
 
-/// The play-budget calls (one a frame) in a row with [`PLAY_BACKLOG_PER_MS`] or more finishes waiting before the
-/// catch-up starts. The catch-up from the first frame after a border (measured 12-01) made the next frames 13-19 ms
-/// against a 6.6 ms median (11-13 frames over twice the median after a 9-cell border, 2 without it) for the same
-/// work, which the row's 1 ms spreads within about 60 frames; so only a backlog that lasts (dense mods, a low frame
-/// rate, very fast movement) gets it.
+/// The play-budget calls (one a frame) of the window a backlog is judged over. A backlog gets the catch-up only after
+/// more than this many calls in a row with [`PLAY_BACKLOG_PER_MS`] or more finishes waiting, and only when the count
+/// has not come down by [`PLAY_BACKLOG_PER_MS`] from its highest in the last this many calls: a backlog main is not
+/// getting through. The backlog a border leaves drains at a steady rate with the row's 1 ms (the 12-01 routes: about
+/// 18 finishes a frame, 1,000-1,100 after a 9-cell border, gone in about 60 frames), so its count falls by far more
+/// than that over any window, however large the pile. A catch-up from the first frame after a border (measured 12-01)
+/// made the next frames 13-21 ms against a 6.6 ms median (10-13 frames over twice the median after a 9-cell border,
+/// 2 without it) for the same work; the same gate on the length of the streak alone had no margin over that drain.
 pub const PLAY_CATCH_UP_AFTER: u32 = 60;
+const WINDOW: usize = PLAY_CATCH_UP_AFTER as usize;
 
-/// How many play-budget calls in a row have seen [`PLAY_BACKLOG_PER_MS`] or more finishes waiting.
-static BACKLOG_CALLS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+/// One run's backlog (keyed by its kernel, `KernelRef::id`): the calls in a row with [`PLAY_BACKLOG_PER_MS`] or more
+/// waiting, the counts of the last [`PLAY_CATCH_UP_AFTER`] of them (a ring, by the call's number), and whether the
+/// catch-up is on (it stays on until fewer than [`PLAY_BACKLOG_PER_MS`] wait).
+struct Backlog {
+    id: usize,
+    calls: u32,
+    recent: [u32; WINDOW],
+    on: bool,
+}
+
+static BACKLOGS: std::sync::Mutex<Vec<Backlog>> = std::sync::Mutex::new(Vec::new());
+
+/// Whether this call of `e`'s run catches up, with `queued` finishes waiting; the run's backlog is updated. The
+/// second answer is the length of a catch-up that ended with this call (0 for none).
+fn backlog_catch_up(e: &Engine, queued: u32) -> (bool, u32) {
+    let id = e.kernel.id();
+    let mut runs = BACKLOGS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let at = match runs.iter().position(|r| r.id == id) {
+        Some(at) => at,
+        None => {
+            runs.push(Backlog {
+                id,
+                calls: 0,
+                recent: [0; WINDOW],
+                on: false,
+            });
+            runs.len() - 1
+        }
+    };
+    let run = &mut runs[at];
+    if queued < PLAY_BACKLOG_PER_MS {
+        let ended = if run.on { run.calls } else { 0 };
+        run.calls = 0;
+        run.on = false;
+        return (false, ended);
+    }
+    let highest = run.recent.iter().copied().max().unwrap_or(0);
+    let full = run.calls as usize >= WINDOW;
+    run.recent[run.calls as usize % WINDOW] = queued;
+    run.calls = run.calls.saturating_add(1);
+    if !run.on && full && queued.saturating_add(PLAY_BACKLOG_PER_MS) > highest {
+        run.on = true;
+        run.calls = 1;
+    }
+    (run.on, 0)
+}
+
+/// Forgets `e`'s run's backlog: for an engine that drove [`fn_00c3dbf0_play_budget`] and goes (a test's), since a
+/// later engine can get its kernel's address.
+pub fn play_budget_forget(e: &Engine) {
+    let id = e.kernel.id();
+    BACKLOGS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .retain(|r| r.id != id);
+}
 
 /// The `LockFreePriorityQueue`'s count of queued tasks (`+0x0c`: its slot `0x0c`, `0084e3a0`, returns it;
 /// `IncrementCount` and `DecrementCount`, slots `0x04` and `0x08`, change it with interlocked operations).
@@ -196,12 +257,15 @@ pub fn play_budget_for_backlog(budget: u32, queued: u32) -> u32 {
 /// references' finishes (`QueuedReference`, queued by `IOManager::AddPostProcessTask` `0043d690`
 /// into the queue at `+0x64` only) never enter that count, so it reads 0 exactly while the
 /// backlog after a cell border waits here; that backlog clears over the next frames instead.
-/// The exe's clock starts before the first callback (the model loader's walk over its queued
-/// references, `00446e40`, which the loads-in-small-steps row limits to 1 ms itself), so while that
-/// walk has work a frame finishes only its one task. A backlog that lasts (the queue at `+0x64` holding
-/// [`PLAY_BACKLOG_PER_MS`] or more for more than [`PLAY_CATCH_UP_AFTER`] calls in a row) gets a catch-up: the
-/// tasks' clock starts after the walk and the budget grows with the queue ([`play_budget_for_backlog`]), so such a
-/// frame is the walk's 1 ms plus 1 to 3 ms of finishes, until the queue is under [`PLAY_BACKLOG_PER_MS`] again.
+/// The exe's clock starts before the first callback (`00446e40`: the model loader's drain `00448c10`, every task
+/// queued at its `+0x1c` with no limit, then its walk over its queued references `00448cc0`, which the
+/// loads-in-small-steps row limits to 1 ms itself), so while that walk has work a frame finishes only its one task.
+/// A backlog main is not getting through ([`backlog_catch_up`]: more than [`PLAY_CATCH_UP_AFTER`] calls in a row with
+/// [`PLAY_BACKLOG_PER_MS`] or more waiting, the count not down by [`PLAY_BACKLOG_PER_MS`] from its highest in the
+/// last [`PLAY_CATCH_UP_AFTER`]) gets a catch-up: the tasks' clock starts after the drain and walk, and the budget
+/// grows with the queue ([`play_budget_for_backlog`]), so such a frame is the drain, the walk's 1 ms, 1 to 3 ms of
+/// finishes and the last one, until the queue is under [`PLAY_BACKLOG_PER_MS`] again. Each catch-up frame counts
+/// in the hitch log (`LoadCatchUps`: "the loads' catch-up on"), and its end prints how many frames it ran.
 pub fn fn_00c3dbf0_play_budget(e: &mut Engine, this: Ptr) -> bool {
     let budget = PLAY_BUDGET_MS.load(std::sync::atomic::Ordering::Relaxed);
     if budget == 0
@@ -216,22 +280,21 @@ pub fn fn_00c3dbf0_play_budget(e: &mut Engine, this: Ptr) -> bool {
     } else {
         e.mem.u32(queue.wrapping_add(QUEUE_COUNT))
     };
-    use std::sync::atomic::Ordering::Relaxed;
-    let calls = if queued >= PLAY_BACKLOG_PER_MS {
-        // Only main runs the play budget, so a load and a store do.
-        let calls = BACKLOG_CALLS.load(Relaxed).saturating_add(1);
-        BACKLOG_CALLS.store(calls, Relaxed);
-        calls
-    } else {
-        BACKLOG_CALLS.store(0, Relaxed);
-        0
-    };
-    let catch_up = calls > PLAY_CATCH_UP_AFTER;
+    let (catch_up, ended) = backlog_catch_up(e, queued);
+    if ended != 0 {
+        eprintln!("loads finished in small steps: a catch-up ran {ended} frames");
+    }
     let play = if catch_up {
         play_budget_for_backlog(budget, queued)
     } else {
         budget
     };
+    if catch_up {
+        use engine_core::hitch::{add, one, Count};
+        one(Count::LoadCatchUps);
+        add(Count::LoadCatchUpQueued, u64::from(queued));
+        add(Count::LoadCatchUpMs, u64::from(play));
+    }
     let own = e.mem.u32(BUDGET_SIX);
     e.mem.set_u32(BUDGET_SIX, play);
     let result = update_queue(e, this, catch_up);
@@ -460,6 +523,25 @@ mod tests {
         e.mem.set_u32(queue + QUEUE_COUNT, queued);
     }
 
+    /// Calls the play budget `n` times with `queued` waiting each time: a backlog that does not fall.
+    fn lasting(e: &mut Engine, this: u32, queued: u32, n: u32) {
+        set_queued(e, this, queued);
+        for _ in 0..n {
+            fn_00c3dbf0_play_budget(e, Ptr::new(this));
+        }
+    }
+
+    /// Queues `tasks` again (the runner's queue hands each out once).
+    fn refill(e: &mut Engine, log: &Log, tasks: &[u32]) {
+        let mut next = tasks.to_vec().into_iter();
+        let l = log.clone();
+        e.register_double(QUEUE_NEXT, move |e, a| {
+            l.borrow_mut().push((QUEUE_NEXT, vec![a[0]]));
+            e.mem.set_u32(a[1], next.next().unwrap_or(0));
+            Ret::default()
+        });
+    }
+
     /// In the catch-up the tasks' clock starts after the walk: a walk that took longer than the whole
     /// budget still leaves the tasks theirs (32 waiting: 2 ms, 4 ticks, one tick a read: all three
     /// run). Before the catch-up (and in the exe's order) the clock starts before the walk: the walk's
@@ -471,10 +553,11 @@ mod tests {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         PLAY_BUDGET_MS.store(1, Relaxed);
-        BACKLOG_CALLS.store(PLAY_CATCH_UP_AFTER, Relaxed);
         let (mut e, log, this, tasks) = runner_with_walk(3, 1, 100);
         e.mem.set_u32(this + MODE, 6);
-        set_queued(&mut e, this, 32);
+        lasting(&mut e, this, 32, PLAY_CATCH_UP_AFTER);
+        refill(&mut e, &log, &tasks);
+        log.borrow_mut().clear();
         assert!(fn_00c3dbf0_play_budget(&mut e, Ptr::new(this)));
         assert_eq!(calls(&log, FLOAT_TO_INT64), [vec![4]]);
         assert_eq!(
@@ -483,8 +566,8 @@ mod tests {
         );
         assert!(calls(&log, TASK_RELEASE).is_empty());
         assert_eq!(e.mem.u32(BUDGET_SIX), 10, "the setting keeps its value");
+        play_budget_forget(&e);
         // The first call of a backlog: the row's 1 ms on the exe's clock.
-        BACKLOG_CALLS.store(0, Relaxed);
         let (mut e, log, this, tasks) = runner_with_walk(3, 1, 100);
         e.mem.set_u32(this + MODE, 6);
         set_queued(&mut e, this, 32);
@@ -492,43 +575,65 @@ mod tests {
         assert_eq!(calls(&log, FLOAT_TO_INT64), [vec![2]]);
         assert_eq!(calls(&log, RUN), [vec![tasks[0]]]);
         assert_eq!(calls(&log, TASK_RELEASE), [vec![tasks[0]]]);
-        BACKLOG_CALLS.store(0, Relaxed);
+        play_budget_forget(&e);
     }
 
-    /// The catch-up starts only after [`PLAY_CATCH_UP_AFTER`] calls in a row with 32 or more
-    /// finishes waiting, and a shorter queue ends it and starts the count again.
+    /// The catch-up starts only for a backlog main is not getting through: more than
+    /// [`PLAY_CATCH_UP_AFTER`] calls in a row with 32 or more waiting, the count not down by 32 from
+    /// its highest in the last [`PLAY_CATCH_UP_AFTER`]. A pile that falls about 18 a frame (a border's)
+    /// never gets it, however large; one that holds gets it at the next call and keeps it, falling or
+    /// not, until fewer than 32 wait; then the count starts again. A call outside play leaves it.
     #[test]
-    fn the_catch_up_waits_for_a_lasting_backlog() {
+    fn the_catch_up_waits_for_a_backlog_that_does_not_fall() {
         use std::sync::atomic::Ordering::Relaxed;
         let _one = PLAY_BUDGET_TESTS
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         PLAY_BUDGET_MS.store(1, Relaxed);
-        BACKLOG_CALLS.store(0, Relaxed);
         let (mut e, log, this, _) = runner(3, 1);
         e.mem.set_u32(this + MODE, 6);
-        set_queued(&mut e, this, 100);
-        for _ in 0..PLAY_CATCH_UP_AFTER {
+        for call in 0..200u32 {
+            set_queued(&mut e, this, 5000 - 18 * call);
             fn_00c3dbf0_play_budget(&mut e, Ptr::new(this));
         }
-        let budgets = calls(&log, FLOAT_TO_INT64);
-        assert_eq!(budgets, vec![vec![2]; PLAY_CATCH_UP_AFTER as usize]);
-        log.borrow_mut().clear();
-        fn_00c3dbf0_play_budget(&mut e, Ptr::new(this));
-        assert_eq!(calls(&log, FLOAT_TO_INT64), [vec![6]], "the catch-up");
-        // 31 waiting: back to the row's budget, and the count starts again.
-        set_queued(&mut e, this, 31);
-        log.borrow_mut().clear();
-        fn_00c3dbf0_play_budget(&mut e, Ptr::new(this));
-        set_queued(&mut e, this, 100);
-        fn_00c3dbf0_play_budget(&mut e, Ptr::new(this));
-        assert_eq!(calls(&log, FLOAT_TO_INT64), [vec![2], vec![2]]);
-        assert_eq!(BACKLOG_CALLS.load(Relaxed), 1);
-        // Outside play the count is left alone.
+        assert_eq!(
+            calls(&log, FLOAT_TO_INT64),
+            vec![vec![2]; 200],
+            "a falling pile"
+        );
+        play_budget_forget(&e);
+        // A backlog that holds: 30 calls, a wait for loads (mode 0, left alone), 30 more, then the catch-up.
+        let (mut e, log, this, _) = runner(3, 1);
+        e.mem.set_u32(this + MODE, 6);
+        lasting(&mut e, this, 100, 30);
         e.mem.set_u32(this + MODE, 0);
         fn_00c3dbf0_play_budget(&mut e, Ptr::new(this));
-        assert_eq!(BACKLOG_CALLS.load(Relaxed), 1);
-        BACKLOG_CALLS.store(0, Relaxed);
+        e.mem.set_u32(this + MODE, 6);
+        lasting(&mut e, this, 100, 30);
+        let budgets = calls(&log, FLOAT_TO_INT64);
+        assert_eq!(budgets.len(), 61);
+        assert!(budgets[..30]
+            .iter()
+            .chain(&budgets[31..])
+            .all(|b| *b == [2]));
+        assert_eq!(budgets[30], [40], "the wait's own budget");
+        log.borrow_mut().clear();
+        lasting(&mut e, this, 100, 1);
+        lasting(&mut e, this, 40, 1);
+        assert_eq!(
+            calls(&log, FLOAT_TO_INT64),
+            [vec![6], vec![4]],
+            "the catch-up"
+        );
+        // 31 waiting ends it, and the count starts again.
+        log.borrow_mut().clear();
+        lasting(&mut e, this, 31, 1);
+        lasting(&mut e, this, 100, PLAY_CATCH_UP_AFTER);
+        let budgets = calls(&log, FLOAT_TO_INT64);
+        assert!(budgets.iter().all(|b| *b == [2]), "{budgets:?}");
+        lasting(&mut e, this, 100, 1);
+        assert_eq!(calls(&log, FLOAT_TO_INT64).last(), Some(&vec![6]));
+        play_budget_forget(&e);
     }
 
     /// In the catch-up the budget grows with the finishes waiting in the queue: one millisecond more
@@ -541,27 +646,24 @@ mod tests {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         PLAY_BUDGET_MS.store(1, Relaxed);
         for (queued, ticks) in [(0, 2), (31, 2), (32, 4), (63, 4), (64, 6), (5000, 6)] {
-            BACKLOG_CALLS.store(PLAY_CATCH_UP_AFTER, Relaxed);
             let (mut e, log, this, _) = runner(3, 1);
             e.mem.set_u32(this + MODE, 6);
-            set_queued(&mut e, this, queued);
-            fn_00c3dbf0_play_budget(&mut e, Ptr::new(this));
+            lasting(&mut e, this, queued, PLAY_CATCH_UP_AFTER + 1);
             assert_eq!(
-                calls(&log, FLOAT_TO_INT64),
-                [vec![ticks]],
+                calls(&log, FLOAT_TO_INT64).last(),
+                Some(&vec![ticks]),
                 "{queued} queued"
             );
             assert_eq!(e.mem.u32(BUDGET_SIX), 10, "the setting keeps its value");
+            play_budget_forget(&e);
         }
         assert_eq!(play_budget_for_backlog(1, 100), 3);
         assert_eq!(play_budget_for_backlog(u32::MAX, 100), u32::MAX);
         // Outside play the queue does not matter: the other budget, 20 * 2.0.
-        BACKLOG_CALLS.store(PLAY_CATCH_UP_AFTER, Relaxed);
         let (mut e, log, this, _) = runner(3, 1);
-        set_queued(&mut e, this, 100);
-        fn_00c3dbf0_play_budget(&mut e, Ptr::new(this));
-        assert_eq!(calls(&log, FLOAT_TO_INT64), [vec![40]]);
-        BACKLOG_CALLS.store(0, Relaxed);
+        lasting(&mut e, this, 100, PLAY_CATCH_UP_AFTER + 1);
+        assert!(calls(&log, FLOAT_TO_INT64).iter().all(|b| *b == [40]));
+        play_budget_forget(&e);
     }
 
     #[test]

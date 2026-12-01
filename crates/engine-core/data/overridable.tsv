@@ -182,6 +182,8 @@
 00c058f0	1	nv-rs dead lights in a light list
 00c3d0e0	0	JG,nv-rs direct file access
 00c3d440	0	JG,nv-rs direct file access
+# 00c3dbf0: the one direct call is the loads-in-small-steps wrapper's (run_00c3dbf0::fn_00c3dbf0_play_budget) way
+# to the translation outside play; in play it runs the translation's body (update_queue) itself, which is not counted.
 00c3dbf0	1	nv-rs loads finished in small steps
 00c3dfa0	0	nv-rs IO wait ends on completion
 00c43e90	0	nv-rs full screen written as read
