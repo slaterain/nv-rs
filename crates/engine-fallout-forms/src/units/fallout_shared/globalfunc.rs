@@ -5033,6 +5033,8 @@ mod tests {
             let v = floats(&mut e, &[n, 1.0, 0.0]);
             let rows = floats(&mut e, &[n, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
             let row_out = e.mem.alloc(12);
+            // The word in the main thread's block too: a thread switch between the calls reloads it.
+            engine_core::units::crt::set_x87_control_word(&mut e, word);
             engine_core::x87::set_control_word(word);
             let invertible = e.call(0x004b_46a0, &args![p(m), p(out)]).bool();
             e.call(0x004b_3ae0, &args![p(row_out), p(v), p(rows)]);
