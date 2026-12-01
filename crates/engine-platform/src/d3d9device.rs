@@ -13781,6 +13781,63 @@ pub(crate) mod tests {
         );
     }
 
+    /// REVIEW-1303 low 3: a create slot a mod registered over, or whose vtable word a mod replaced,
+    /// makes the object itself: the layer makes nothing natively there (`create_*` answer `None` and
+    /// the caller goes through the slot, the mod's function answering), the other slots stay native.
+    #[test]
+    fn a_create_slot_a_mod_took_over_is_left_to_the_mod() {
+        use engine_core::native_draw::{self as nd, NewBuffer};
+        fn mods(_: &mut Engine, _: &[u32]) -> crate::Ret {
+            crate::abi::RetVal::into_ret(0x1234u32)
+        }
+        let mut w = native_world();
+        let (at, out) = (w.scratch, w.scratch + 0x80);
+        nd::resources_for_tests(Some(true));
+        let vb = NewBuffer {
+            index: false,
+            length: 0x40,
+            usage: 0x208,
+            format: 0x142,
+            pool: 0,
+            shared: 0,
+        };
+        let ib = NewBuffer {
+            index: true,
+            format: 101,
+            ..vb
+        };
+        w.e.register(super::DEVICE_CODE + 0x68, mods);
+        assert_eq!(
+            nd::create_buffer(&mut w.e, w.dev, vb, out),
+            None,
+            "registered over"
+        );
+        assert_eq!(
+            nd::make_buffer(&mut w.e, w.dev, vb, out).u32(),
+            0x1234,
+            "the mod's answer"
+        );
+        assert_eq!(
+            nd::create_buffer(&mut w.e, w.dev, ib, out),
+            Some(D3D_OK),
+            "another slot"
+        );
+        // A vtable word replaced: the pixel shader's slot holds the vertex shader's function.
+        let vtable = w.e.mem.u32(w.dev);
+        w.e.mem.set_u32(vtable + 0x1a8, super::DEVICE_CODE + 0x16c);
+        native_resource_data(&mut w.e, at, 0xffff_0300);
+        assert_eq!(
+            nd::create_shader(&mut w.e, w.dev, true, at, out),
+            None,
+            "word replaced"
+        );
+        assert_eq!(
+            nd::create_shader(&mut w.e, w.dev, false, at, out),
+            Some(D3D_OK)
+        );
+        nd::resources_for_tests(None);
+    }
+
     /// Stage 4, PR 4.2: a native buffer's old Direct3D 9 interface traps: any of its 14 slots called
     /// through its table stops the run, naming the buffer, the slot and the guest callers; a buffer
     /// made through the device's slot while the run makes them natively is counted for the log.

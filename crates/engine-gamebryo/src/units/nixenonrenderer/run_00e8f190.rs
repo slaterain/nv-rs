@@ -424,7 +424,8 @@ pub fn fn_00e8f200(
     if bytes != 0 {
         let locked = e.with_stack(4, |e, slot| {
             e.mem.set_u32(slot.addr(), 0);
-            let result = engine_core::native_draw::lock(e, buffer, 0u32, bytes, slot.addr(), 0u32).i32();
+            let result =
+                engine_core::native_draw::lock(e, buffer, 0u32, bytes, slot.addr(), 0u32).i32();
             if result < 0 {
                 return false;
             }

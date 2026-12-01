@@ -2772,3 +2772,46 @@ fn property_fade_of_the_slot() {
     }
     assert_eq!(compared, 4 * 3 * 1000);
 }
+
+/// REVIEW-1303 low 4, PR 4.2: with the native resources on (`native_draw::testing`'s stand-in layer),
+/// the typed vertex manager's lock and unlock (`lock_vertices`, `unlock_vertices`, what runs in play)
+/// lock, unlock and count a native buffer through the layer: nothing reaches a buffer's own slots
+/// (`LOCK_FN`, the stand-in's `Unlock`), and the bytes the layer's lock handed out are the ones staged.
+#[test]
+fn the_typed_vertex_lock_goes_through_the_layer_for_a_native_buffer() {
+    use engine_core::native_draw::{testing, NewBuffer};
+    let mut e = Engine::new_untyped_for_test();
+    let (manager, _old) = staging_world(&mut e, 0x80, 0);
+    testing::native_on();
+    let vb = NewBuffer {
+        index: false,
+        length: 0x100,
+        usage: 0x208,
+        format: 0x142,
+        pool: 0,
+        shared: 0,
+    };
+    let native = testing::native_buffer(&mut e, vb);
+    let bits = e.mem.u32(native + 8);
+    for i in 0..0x40u32 {
+        set(&mut e, bits + 4 * i, 0x3000_0000 + i);
+    }
+    e.call_log = Some(vec![]);
+    let staged = packing::lock_vertices(&mut e, Ptr::new(manager), native, 0x20, 0x40, 0);
+    assert_ne!(staged, 0, "locked");
+    assert_eq!(e.mem.u32(staged), 0x3000_0008, "the locked bytes staged");
+    assert!(packing::unlock_vertices(&mut e, Ptr::new(manager), native));
+    let log = e.call_log.take().unwrap();
+    engine_core::native_draw::resources_for_tests(None);
+    assert!(
+        !log.iter().any(|c| c.0 == LOCK_FN),
+        "no buffer slot called: {log:x?}"
+    );
+    assert_eq!(
+        testing::taken(),
+        [
+            format!("lock {native:#x} at 0x20, 0x40 bytes, flags 0x0"),
+            format!("unlock {native:#x}"),
+        ]
+    );
+}

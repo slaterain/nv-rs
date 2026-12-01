@@ -78,7 +78,8 @@ pub fn fn_00e8bff0(
     let base = this.addr();
     let (result, locked) = e.with_stack(4, |e, out| {
         e.mem.set_u32(out.addr(), 0);
-        let result = engine_core::native_draw::lock(e, buffer, offset, size, out.addr(), flags).i32();
+        let result =
+            engine_core::native_draw::lock(e, buffer, offset, size, out.addr(), flags).i32();
         (result, e.mem.u32(out.addr()))
     });
     if result < 0 {
