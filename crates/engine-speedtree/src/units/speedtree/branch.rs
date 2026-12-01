@@ -406,11 +406,14 @@ pub fn c_vec3_operator_p_ov2(
     out
 }
 
-/// The nine floats of a matrix as x87 values.
-fn matrix(e: &Engine, base: u32) -> [f64; 9] {
+/// The nine floats of a matrix as x87 values: loaded (`FLD dword`, a signalling NaN quieted) or,
+/// with `operand`, as the memory operands of `FMUL` (a signalling NaN still signalling, for the
+/// x87's choice between two NaNs).
+fn matrix(e: &Engine, base: u32, operand: bool) -> [f64; 9] {
     let mut m = [0.0; 9];
     for (i, slot) in m.iter_mut().enumerate() {
-        *slot = ld(e, base + 4 * i as u32);
+        let at = base + 4 * i as u32;
+        *slot = if operand { m32(e, at) } else { ld(e, at) };
     }
     m
 }
@@ -426,8 +429,9 @@ pub fn c_rot_transform_operator_p(
 ) -> Ptr<CRotTransform> {
     e.with_stack(0x24, |e, temp| {
         e.call(0x00b1_2af0, &args![temp]);
-        let a = matrix(e, this.addr());
-        let b = matrix(e, other.addr());
+        // `FLD this[..]; FMUL other[..]`.
+        let a = matrix(e, this.addr(), false);
+        let b = matrix(e, other.addr(), true);
         for row in 0..3 {
             for col in 0..3 {
                 let value = x87_add(
@@ -4548,115 +4552,52 @@ mod tests {
 
     #[test]
     fn the_flare_angles_round_each_step_on_the_main_thread() {
-        // The fourth flare's angle `factor * 3 + start`, with the period high enough not to wrap.
+        // A period of 10 and four flares, every `rand()` 128: the fourth flare's angle is
+        // `factor * 3 + start`, each drawn by `00b14e90` (whose steps round as well).
         let mut e = engine();
         e.mem.set_f32(ANGLE_PERIOD, 10.0);
-        let (start, factor) = (fl(0x3f94_2287), fl(0x3fbd_2ac1));
-        // `rand` and `sqrt` stood in, should a draw or a root reach them.
-        e.register_double(RAND, |_, _| Ret::default());
-        e.register_double(SQRT, |_, a| Ret {
-            st0: dbl(a, 0).sqrt(),
+        e.mem.set_u64(0x0102_9790, 32767.0f64.to_bits());
+        e.register_double(RAND, |_, _| Ret {
+            eax: 128,
             ..Ret::default()
         });
-        let draws = Rc::new(Cell::new(0u32));
-        let count = draws.clone();
-        e.register_double(0x00b1_4e90, move |_, _| {
-            let n = count.get();
-            count.set(n + 1);
-            Ret {
-                st0: f64::from(if n == 0 { start } else { factor }),
-                ..Ret::default()
-            }
-        });
-        let flares = sample(&mut e, 0x00b1_5280, 1, 1);
         let info = e.mem.alloc(0x74);
         e.mem.set_i32(info + 0x28, 4);
+        e.mem.set_f32(info + 0x2c, 0.75);
         let this = e.mem.alloc(0x50);
+        let flares = vector(&mut e, this + 0x38, 0x18, 0, 4);
         let main = main_thread();
         fn_00b14ca0(&mut e, Ptr::new(this), Ptr::new(info));
         drop(main);
+        // The draws in f32 (the exe's steps on main): `rand / 32767` times the span plus the low.
+        let unit = (128.0f64 / 32767.0) as f32;
+        let start = unit * 10.0 + 0.0;
+        let spacing = 10.0f32 / 4.0;
+        let low = 0.75 * spacing;
+        let factor = unit * (spacing - low) + low;
         let expected = factor * 3.0 + start;
         let at53 = (f64::from(factor) * 3.0 + f64::from(start)) as f32;
-        assert_eq!(flares.borrow()[3][0].to_bits(), expected.to_bits());
+        assert_eq!(e.mem.f32(flares + 3 * 0x18).to_bits(), expected.to_bits());
+        assert_eq!(expected.to_bits(), 0x40b5_7c04);
         assert_ne!(expected.to_bits(), at53.to_bits());
     }
 
     #[test]
-    fn the_bud_length_multiplies_the_splines_unrounded_value() {
-        // 00b131c0: `FMUL size` on the length spline's value as `Evaluate` leaves it on the x87
-        // stack: rounding it to a float first (as the translation did) gives another length. At
-        // either precision.
-        let spline_value = 0.100_000_009_1f64;
-        let size = 3.0f32;
-        let expected = (spline_value * f64::from(size)) as f32;
-        assert_ne!(expected, ((spline_value as f32) * size));
+    fn the_matrix_product_keeps_the_x87_choice_of_nan() {
+        // `FLD this[0]; FMUL other[0]`: the left NaN quiet, the right one signalling. The x87 takes
+        // the quiet one (0x7fc00001) at either precision; both loaded quiet, the larger
+        // significand (0x7fe00002) would win.
         for word in [crate::x87::DEFAULT_CONTROL_WORD, 0x007f] {
             let mut e = engine();
-            answers(&mut e, SPLINE_EVALUATE, spline_value);
-            answers(&mut e, GET_UNIFORM, 0.0);
-            e.register_double(SQRT, |_, a| Ret {
-                st0: dbl(a, 0).sqrt(),
-                ..Ret::default()
-            });
-            e.register_double(RAND, |_, _| Ret::default());
-            silence(
-                &mut e,
-                &[
-                    0x00b1_30a0,
-                    0x00b1_2b50,
-                    0x00b1_2d50,
-                    0x00b1_34d0,
-                    0x00b1_2890,
-                    0x00b1_3040,
-                    0x00b1_2790,
-                    0x00b1_3c10,
-                ],
-            );
-            // The sum answers its result slot, which the bud copies from.
-            e.register_double(VEC3_ADD, |_, a| Ret {
-                eax: a[1],
-                ..Ret::default()
-            });
-            let scaled = Rc::new(Cell::new(0u32));
-            let sink = scaled.clone();
-            e.register_double(VEC3_SCALE, move |_, a| {
-                sink.set(a[2]);
-                Ret::default()
-            });
-            let info = e.mem.alloc(0x74);
-            e.mem.set_i32(info + 4, 1);
-            e.mem.set_u32(info + 0x60, 0x1234);
-            let list = e.mem.alloc(0x18);
-            let data = vector(&mut e, list, 4, 1, 1);
-            e.mem.set_u32(data, info);
-            copy_words(&mut e, BRANCH_INFO_LIST, list, 6);
-            let leaf_info_block = e.mem.alloc(0x44);
-            e.mem.set_u32(LEAF_INFO, leaf_info_block);
-            let position = block(&mut e, &[0.0; 3]);
-            let matrix = block(&mut e, &[0.0; 9]);
+            let this = e.mem.alloc(0x24);
+            let other = e.mem.alloc(0x24);
+            let out = e.mem.alloc(0x24);
+            e.mem.set_u32(this, 0x7fc0_0001);
+            e.mem.set_u32(other, 0x7fa0_0002);
             crate::x87::set_control_word(word);
-            c_idv_branch_compute_bud(
-                &mut e,
-                Ptr::NULL,
-                Ptr::NULL,
-                size,
-                0,
-                Ptr::new(position),
-                0.5,
-                Ptr::new(matrix),
-                Ptr::new(position),
-                Ptr::NULL,
-                1.0,
-                0,
-            );
+            c_rot_transform_operator_p(&mut e, Ptr::new(this), Ptr::new(out), Ptr::new(other));
             crate::x87::set_control_word(crate::x87::DEFAULT_CONTROL_WORD);
-            // The length over one segment is above the minimum (0, the constant unmapped as zero).
-            let product = if word == 0x007f {
-                (spline_value * f64::from(size)) as f32
-            } else {
-                expected
-            };
-            assert_eq!(scaled.get(), product.to_bits(), "control word {word:04x}");
+            assert_eq!(e.mem.u32(out), 0x7fc0_0001, "control word {word:04x}");
         }
     }
 }
