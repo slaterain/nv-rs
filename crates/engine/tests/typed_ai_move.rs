@@ -8,7 +8,7 @@
 //! its angles, position, form type, life state, flags and bytes; its base form, loaded data with a
 //! water height and a 3D, its process, its actor value owner, its mover, ragdoll and penetration
 //! detection), its process (a vtable of stand-ins, its level, its controller word and knock state),
-//! the character controller (its flag word at +0x414, a vtable), the 3D (its world translate and its
+//! the character controller (its flag word at +0x414, a vtable), the 3D (its local translate and its
 //! fade object slot), the player (the actor itself for some seeds), the camera, and the globals
 //! (the physics steps and periods, the warp distance, the no-water double, the timers, VATS, the
 //! head targets). Now and then the actor's, its owner's, its process's and its mover's slots hold
@@ -235,8 +235,8 @@ fn stand_ins(e: &mut Engine) {
         ($($s:literal)*) => { $( e.register(VT_FN + $s, slot::<$s>); )* };
     }
     slots!(0x0 0x8 0x10 0x1b8 0x20 0x24 0x28 0x44 0x48 0x94 0x100 0x130 0x1d0 0x1e4 0x1f4 0x214
-        0x218 0x224 0x22c 0x230 0x250 0x28c 0x2a0 0x2a8 0x2c4 0x2d8 0x2e8 0x338 0x360 0x38c 0x398
-        0x3ac 0x40c 0x4b4 0x6fc);
+        0x218 0x220 0x224 0x22c 0x230 0x250 0x28c 0x2a0 0x2a8 0x2c4 0x2d8 0x2e8 0x338 0x360 0x38c
+        0x398 0x3ac 0x40c 0x4b4 0x6fc);
     e.register(VT_FN + 0x2bc, slot_float::<0x2bc>);
     // `MobileObject::Move`'s callees.
     e.register(0x005b_5e40, logged::<0x01>);
@@ -553,7 +553,7 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
         }
     }
     e.mem.set_u32(controller + 0x414, flags);
-    // The 3D: its world translate (+0x58 ... the node's) and its fade object (slot 0x10).
+    // The 3D: its local translate (+0x58) and its fade object (slot 0x10).
     for i in 0..3 {
         let p = r.pick(&SMALL);
         e.mem.set_u32(node + 0x58 + 4 * i, p);
@@ -781,6 +781,19 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
         if r.pick(&[0, 1]) == 1 {
             real(e, mover, 0x20, 0x009d_db70);
         }
+        // A third of the seeds (from the seed, so the picks keep their streams): the tests of a
+        // reference that is not an actor (a projectile moves too) hold `0047c850` (false).
+        if seed % 3 == 2 {
+            for s in [0x100, 0x4b4, 0x2e8, 0x230] {
+                real(e, actor, s, 0x0047_c850);
+            }
+        }
+    }
+    // A signalling NaN in the angles for a seventh of the seeds (from the seed): the exe quiets it
+    // where it loads them with `FLD`.
+    if seed % 7 == 3 {
+        e.mem.set_u32(actor + 0x2c, 0x7f80_0001);
+        e.mem.set_u32(actor + 0x24, 0x7f80_0001);
     }
     // The animations: the process's (slot 0x1b8, `Actor::GetAnimation`'s) for even seeds, the
     // actor's (slot 0x1e4) for two thirds (from the seed, so the picks above keep their streams).
@@ -880,6 +893,12 @@ const BY_ADDRESS: &[u32] = &[
     0x0045_7990,
     0x004a_3760,
     0x008c_71b0,
+    0x00b4_f5c0,
+    0x006d_2c20,
+    0x0068_38b0,
+    0x0065_3270,
+    0x0043_b4f0,
+    0x0053_30e0,
 ];
 
 /// The common part of every test here.
@@ -962,8 +981,8 @@ fn move_actor() {
 fn move_step() {
     Diff::new(entry!(0x0088_6cb0, movement_step::step(Ptr<_>, f32, u32)))
         .common()
-        .inputs(&[Input::Of(&SEEDS), Input::Of(&TIMES[..2]), Input::Flag])
-        .max_cases(512)
+        .inputs(&[Input::Of(&SEEDS), Input::Of(&TIMES), Input::Flag])
+        .max_cases(768)
         .setup(|e, case| {
             let w = world(e, case.word(0), case.word(2) != 0);
             vec![w.actor, case.word(1), 0]
@@ -1432,4 +1451,82 @@ fn move_bodies_reach_their_branches() {
     for (row, t) in rows.iter().chain(more.iter()).zip(taken) {
         assert!(t > 0, "{}: no seed of {}", row.0, SEEDS.len());
     }
+    // `Actor::Move` (`008a62b0`), called itself: (row, its flags, the tag that shows the branch,
+    // whether the branch shows the tag or its absence).
+    let moves: [(&str, u32, u32, bool); 10] = [
+        ("008a62b0: in dialogue, stays", 0, 0x1a, false),
+        ("008a62b0: moved", 0x21, 0x1a, true),
+        ("008a62b0: on the ground", 0x21, 0x28, true),
+        ("008a62b0: the fall's power", 0x21, 0x29, true),
+        ("008a62b0: a creature asked", 0x21, 0x2a, true),
+        ("008a62b0: the world space asked", 0x21, 0x2b, true),
+        ("008a62b0: the damage slot", 0x21, 0x8000 | 0x338, true),
+        ("008a62b0: the landing", 0x21, 0x30, true),
+        ("008a62b0: a leg hurt", 0x21, 0x8000 | 0x3ac, true),
+        ("008a62b0: the pain", 0x21, 0x33, true),
+    ];
+    let mut moved = [0u32; 10];
+    for &seed in &SEEDS {
+        for real_slots in [false, true] {
+            for (row, t) in moves.iter().zip(moved.iter_mut()) {
+                let mut e = Engine::new_untyped_for_test();
+                let w = world(&mut e, seed, real_slots);
+                e.call(0x008a_62b0, &[w.actor, 0x3c88_8889, w.input, row.1]);
+                if (count(&e, row.2) > 0) == row.3 {
+                    *t += 1;
+                }
+            }
+        }
+    }
+    for (row, t) in moves.iter().zip(moved) {
+        assert!(t > 0, "{}: no seed of {}", row.0, SEEDS.len());
+    }
+}
+
+/// The process lists (`011e0e80`) with level 0 holding the world's actor alone: its array at +4
+/// (the elements, their count and each level's head and tail).
+fn lists_of(e: &mut Engine, actor: u32) -> u32 {
+    const LISTS: u32 = 0x011e_0e80;
+    e.map(LISTS & !0xfff, 0x1000);
+    let elements = e.mem.alloc(4);
+    e.mem.set_u32(elements, actor);
+    let array = LISTS + 4;
+    e.mem.set_u32(array + 4, elements);
+    for at in [8, 0xa, 0xc] {
+        e.mem.set_u16(array + at, 1);
+    }
+    for level in 0..4u32 {
+        e.mem
+            .set_u32(array + 0x10 + 4 * level, u32::from(level != 0));
+        e.mem.set_u32(array + 0x20 + 4 * level, 1);
+    }
+    LISTS
+}
+
+/// The movement pass (`0096db30`, `process_lists`) over an actor whose slot 0x348 holds the step
+/// (`00886cb0`): the pass's typed call of the step, compared (the other process lists' Diffs keep a
+/// stand-in there).
+#[test]
+fn move_pass_with_the_step_in_its_slot() {
+    Diff::new(entry!(
+        0x0096_db30,
+        engine_typed::ai::process_lists::movement_pass(Ptr<_>, f32, u8, u32)
+    ))
+    .common()
+    .goes_by_address(&[0x007d_f1f0, 0x005d_e0f0, 0x005b_e5c0, 0x0096_8670])
+    .ignore_calls(&[0x0071_7e50])
+    .inputs(&[Input::Of(&SEEDS), Input::Of(&TIMES[..2]), Input::Flag])
+    .max_cases(512)
+    .setup(|e, case| {
+        let w = world(e, case.word(0), case.word(2) != 0);
+        real(e, w.actor, 0x348, 0x0088_6cb0);
+        // The pass's callees: the process's move and the steps of an object that is not an actor.
+        e.register(0x008e_51b0, logged::<0x7b>);
+        e.register(0x009b_ec10, logged::<0x7b>);
+        e.register(0x009a_e580, logged::<0x7b>);
+        lists_of(e, w.actor);
+        vec![0x55, case.word(1), case.word(2), 0]
+    })
+    .run()
+    .assert_same();
 }

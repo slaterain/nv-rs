@@ -1492,8 +1492,8 @@ fn equip_or_reload(e: &mut Engine, this: Ptr<Actor>, animation: u32, equipped_fo
         }
         return;
     }
-    let first = fn_008ba3e0(e, this);
-    let flag = first != 0 || fn_008ba410(e, this) != 0;
+    let first = e.call(0x008b_a3e0, &args![this]).u8();
+    let flag = first != 0 || e.call(0x008b_a410, &args![this]).u8() != 0;
     let packed = e
         .call(
             PACK_ANIM_GROUP,
@@ -3476,12 +3476,15 @@ pub fn fn_008bd700(e: &mut Engine, this: Ptr) -> u8 {
 pub fn actor_get_heading(e: &mut Engine, this: Ptr<Actor>, skip_adjust: u8) -> f32 {
     let actor = this.addr();
     let rotation = e.call(ROTATION_POINTER, &args![actor]).u32();
-    let mut heading = e.mem.f32(rotation + 8);
+    // FLD/FSTP dword into the local every path returns: a signalling NaN quieted.
+    let mut heading = x87_quiet(e.mem.f32(rotation + 8));
     if skip_adjust == 0 && e.vcall(actor, VSLOT_ACTOR_0X100, &args![]).bool() {
         let base = e.call(GET_BASE_FORM, &args![actor]).u32();
         if e.call(BASE_FORM_IS_IMMOBILE, &args![base]).bool() {
             let rotation = e.call(ROTATION_POINTER, &args![actor]).u32();
-            let sum = (heading as f64 + e.mem.f32(rotation + 4) as f64) as f32;
+            // FADD dword: the x87's choice of a NaN (a signalling NaN in memory loses to a
+            // quiet one).
+            let sum = x87_add(heading as f64, x87_m32(e.mem.u32(rotation + 4))) as f32;
             heading = e.call(CLAMP_ANGLE, &args![sum]).f32();
         }
     }

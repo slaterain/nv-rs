@@ -1020,7 +1020,8 @@ fn process_lists_movement_pass() {
     ))
     .common()
     .goes_by_address(&[0x007d_f1f0])
-    .ignore_calls(&[0x0071_7e50])
+    // `008d8520` (the actor's process) is read in place.
+    .ignore_calls(&[0x0071_7e50, 0x008d_8520])
     .inputs(&[
         Input::Of(&SEEDS),
         Input::Of(&[0x3c88_8889, 0x7fc0_0000]),

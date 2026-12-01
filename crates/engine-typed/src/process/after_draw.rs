@@ -10,7 +10,7 @@
 //! No float maths but moves (`009781d0`'s frame time is passed on as the caller gave it).
 
 use super::{array, FAMILY};
-use crate::{collision, dispatch};
+use crate::{ai, collision, dispatch, slot_target};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
@@ -221,13 +221,16 @@ pub fn merge_detection_lists(e: &mut Engine, this: Ptr, owner: Ptr) {
 
 // Typed from 009781d0
 /// The per-actor ragdoll and process step (`thiscall(lists, delta)`): for each object of level 0 (the
-/// end asked again each step): an actor that `00576d30` does not skip gets `008ba600`, its process's
-/// slot +0x104, the ragdoll update of its object at +0xb0 (`00978400`, then `00ca2ad0` with the
-/// actor's 3D node and a value from `00931ed0` and `004a3a20`; `00ca1410`), `ConsolidateSimIslands`
-/// (`0062c430`, the collision family's, a typed call) unless its slot +0x22c(0) is true, its slot
-/// +0x34c(delta, the player resting) and its process's slots +0x500(actor, 0), +0x170(actor) and
-/// +0x1d8(actor); another object with slot +0x220 gets `009b17a0(delta)`. Then `00978890(delta)`, and
-/// the player's process slot +0x170.
+/// end asked again each step): an actor that `00576d30` does not skip gets its pending actions
+/// (`008ba600`), its process's slot +0x104, the ragdoll update of its object at +0xb0 (when its flag
+/// `00978400` holds: `00ca2ad0` with the actor's 3D node and a value from `00931ed0` and `004a3a20`;
+/// then `00ca1410`), `ConsolidateSimIslands` (`0062c430`, the collision family's) unless its slot
+/// +0x22c(0) is true, its slot +0x34c(delta, the player resting) and its process's slots
+/// +0x500(actor, 0), +0x170(actor) and +0x1d8(actor); another object with slot +0x220 gets
+/// `009b17a0(delta)`. Then the muzzle flashes (`00978890(delta)`), and the player's process slot
+/// +0x170. The AI family's functions are typed calls, and the process's slots too when they hold
+/// `HighProcess`' bodies (`00903f90`, `00922b80`, `00923020`; nothing for the other classes' stubs
+/// `00483710` and `004534f0`).
 pub fn ragdoll_step(e: &mut Engine, this: Ptr, delta: f32) {
     let mut index = 0u32;
     while index < tail(e, this, 0) {
@@ -238,11 +241,19 @@ pub fn ragdoll_step(e: &mut Engine, this: Ptr, delta: f32) {
         {
             actor_step(e, object, delta);
         } else if object != 0 && e.vcall(object, SLOT_0X220, &args![]).bool() {
-            e.call(0x009b_17a0, &args![object, delta]);
+            typed_call!(
+                ai::FAMILY,
+                0x009b_17a0,
+                ai::actor_step::explosion_step(e, Ptr::new(object), delta.to_bits())
+            );
         }
         index = index.wrapping_add(1);
     }
-    e.call(0x0097_8890, &args![this, delta]);
+    typed_call!(
+        ai::FAMILY,
+        0x0097_8890,
+        ai::actor_step::update_flashes(e, this, delta)
+    );
     let player = e.mem.u32(PLAYER);
     if process_of(e, player) != 0 {
         let process = process_of(e, player);
@@ -250,14 +261,41 @@ pub fn ragdoll_step(e: &mut Engine, this: Ptr, delta: f32) {
     }
 }
 
+/// `HighProcess`' bodies of the process's slots 0x104, 0x500 and 0x1d8, and the stubs that do
+/// nothing (`00483710`, no words; `004534f0`, one word).
+const EXPIRED_DETECTION_EVENT: u32 = 0x0090_3f90;
+const LIGHT_VALUE: u32 = 0x0092_2b80;
+const REPARENT_WEAPON: u32 = 0x0092_3020;
+const NOTHING: u32 = 0x0048_3710;
+const NOTHING_ONE_WORD: u32 = 0x0045_34f0;
+
 /// One actor of [`ragdoll_step`].
 fn actor_step(e: &mut Engine, actor: u32, delta: f32) {
-    e.call(0x008b_a600, &args![actor]);
+    typed_call!(
+        ai::FAMILY,
+        0x008b_a600,
+        ai::actor_step::pending_actions(e, Ptr::new(actor))
+    );
     let process = process_of(e, actor);
-    e.vcall(process, 0x104, &args![]);
+    match slot_target(e, process, 0x104) {
+        EXPIRED_DETECTION_EVENT => typed_call!(
+            ai::FAMILY,
+            0x0090_3f90,
+            ai::actor_step::check_expired_detection_event(e, Ptr::new(process))
+        ),
+        NOTHING => {}
+        _ => {
+            e.vcall(process, 0x104, &args![]);
+        }
+    }
     let ragdoll = e.mem.u32(actor + 0xb0);
     // `00978400`: the ragdoll controller's flag byte at +0x18.
-    if e.call(0x0097_8400, &args![ragdoll]).bool() {
+    if typed_call!(
+        ai::FAMILY,
+        0x0097_8400,
+        ai::actor_step::byte_at_18(e, Ptr::new(ragdoll))
+    ) != 0
+    {
         e.with_stack(0x10, |e, buffer| {
             let source = e.call(0x0093_1ed0, &args![actor, buffer.addr()]).u32();
             let value = e.call(0x004a_3a20, &args![source]).u32();
@@ -280,8 +318,27 @@ fn actor_step(e: &mut Engine, actor: u32, delta: f32) {
     e.vcall(actor, SLOT_0X34C, &args![delta, u32::from(resting)]);
     let process = process_of(e, actor);
     if process != 0 {
-        e.vcall(process, 0x500, &args![actor, 0u32]);
+        if slot_target(e, process, 0x500) == LIGHT_VALUE {
+            typed_call!(
+                ai::FAMILY,
+                0x0092_2b80,
+                ai::actor_step::calculate_light_value(e, Ptr::new(process), actor, 0)
+            );
+        } else {
+            e.vcall(process, 0x500, &args![actor, 0u32]);
+        }
+        // `MiddleHighProcess::ResolveEquipmentQueue` holds JIP LN's equipment seam: through the slot.
         e.vcall(process, 0x170, &args![actor]);
-        e.vcall(process, 0x1d8, &args![actor]);
+        match slot_target(e, process, 0x1d8) {
+            REPARENT_WEAPON => typed_call!(
+                ai::FAMILY,
+                0x0092_3020,
+                ai::actor_step::update_reparent_weapon(e, Ptr::new(process), actor)
+            ),
+            NOTHING_ONE_WORD => {}
+            _ => {
+                e.vcall(process, 0x1d8, &args![actor]);
+            }
+        }
     }
 }

@@ -8,6 +8,13 @@
 //!   actor's update with the frame time, the step of an actor that is not the player, the
 //!   animation step and its movement without a world update, the swimming flag, the actor values
 //!   and the modified value, the knock-down test, and the one-load getters those ask.
+//! - [`actor_step`]: the actors' per-frame step after the draw on main (the process lists' ragdoll
+//!   and process step, `009781d0`): the actor's pending animation and equipment actions, the
+//!   `HighProcess` bodies the step reaches through the process's slots (the expired detection
+//!   event, the 3D model update, the light value, the weapon's reparent, the fade) with the
+//!   one-load getters and setters they ask, the target notice after a 3D update, the muzzle
+//!   flashes (each flash's update, position and firing, the process lists' own),
+//!   `Actor::GetFireNode`, the ragdoll controller's flag and an explosion's 3D step.
 //! - [`actor_package`]: `ActorPackage` (its Xbox PDB source unit): the package record a process
 //!   holds (the current one is embedded in every process): its clear, its start from a package,
 //!   its move, its reference count, its save and load (the save/load game's and a buffer's) and
@@ -76,6 +83,7 @@ use engine_core::{entry, AbiFn};
 
 pub mod actor_frame;
 pub mod actor_package;
+pub mod actor_step;
 pub mod base_process;
 pub mod low_process;
 pub mod middle_low_process;
@@ -454,5 +462,39 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0088_7b20, movement_step::set_value_40(Ptr, u32)),
         entry!(0x0088_7b40, movement_step::set_proxy_byte(Ptr, u8)),
         entry!(0x0088_7b70, movement_step::set_byte_5c(Ptr, u8)),
+        entry!(0x008b_a600, actor_step::pending_actions(Ptr)),
+        entry!(0x008b_a3e0, actor_step::back_pack_test(Ptr) -> u8),
+        entry!(0x008b_a410, actor_step::power_armor_test(Ptr) -> u8),
+        entry!(0x008d_96b0, actor_step::clear_post_animation_actions(Ptr)),
+        entry!(0x008d_8cf0, actor_step::automatic_fire(Ptr) -> u8),
+        entry!(0x008d_8d10, actor_step::set_automatic_fire(Ptr, u8)),
+        entry!(0x008d_83c0, actor_step::automatic_shot_delay(Ptr) -> f32),
+        entry!(0x008d_82d0, actor_step::back_pack_worn(Ptr) -> u8),
+        entry!(0x008d_8290, actor_step::power_armor_worn(Ptr) -> u8),
+        entry!(0x008d_87e0, actor_step::update_flags(Ptr) -> u8),
+        entry!(0x008d_87a0, actor_step::clear_update_flags(Ptr)),
+        entry!(0x008d_94f0, actor_step::light_level_timer(Ptr) -> f32),
+        entry!(0x008d_9510, actor_step::set_light_level_timer(Ptr, f32)),
+        entry!(0x008d_94d0, actor_step::set_light_level(Ptr, f32)),
+        entry!(0x0050_2430, actor_step::fire_node(Ptr) -> u32),
+        entry!(0x008d_82f0, actor_step::set_fire_node(Ptr, u32)),
+        entry!(0x0092_3000, actor_step::member_at_d4(u32) -> u32),
+        entry!(0x0097_8400, actor_step::byte_at_18(Ptr) -> u8),
+        entry!(0x008f_f080, actor_step::fading_out(Ptr) -> bool),
+        entry!(0x008f_69e0, actor_step::update_3d_model(Ptr, Ptr)),
+        entry!(0x0093_6ef0, actor_step::within_notice_limit(u32) -> bool),
+        entry!(0x0093_6fb0, actor_step::notice_flag(u32) -> bool),
+        entry!(0x0093_6f50, actor_step::notice_target(u32, u8)),
+        entry!(0x0090_3f90, actor_step::check_expired_detection_event(Ptr)),
+        entry!(0x0092_2b80, actor_step::calculate_light_value(Ptr, u32, u8)),
+        entry!(0x0092_3020, actor_step::update_reparent_weapon(Ptr, u32)),
+        entry!(0x009b_b080, actor_step::flash_update(Ptr, f32, Ptr)),
+        entry!(0x009b_b240, actor_step::flash_position_3d(Ptr, Ptr)),
+        entry!(0x009b_b690, actor_step::flash_fire(Ptr)),
+        entry!(0x0097_8890, actor_step::update_flashes(Ptr, f32)),
+        entry!(0x008b_e0a0, actor_step::actor_fire_node(Ptr) -> u32),
+        entry!(0x008f_ec10, actor_step::fade_update(Ptr, u32) -> bool),
+        entry!(0x009a_d5f0, actor_step::without_cell(Ptr) -> bool),
+        entry!(0x009b_17a0, actor_step::explosion_step(Ptr, u32)),
     ]
 }

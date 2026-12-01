@@ -146,14 +146,13 @@ const DESIRED_LEVEL: u32 = 0x0093_34b0;
 const FRAME_COUNT: u32 = 0x0052_4c90;
 const NODE_LIMIT: u32 = 0x0103_0ff0;
 const NODE_TEST_LIMIT: u32 = 0x00b4_e030;
-/// More actor slots: `SetNeedToChangeProcess` (+0xd8), +0x160, the walk's +0x220 and +0x224
-/// (objects that are not actors), +0x22c, the check's +0x2b0, +0x2b4 (a float) and +0x2b8, the
-/// move (+0x348), +0x350 and +0x434; the process's +0x70 (accepts a detection), +0x22c, +0x280,
-/// +0x360, +0x5f8 and +0x5fc.
+/// More actor slots: `SetNeedToChangeProcess` (+0xd8), +0x160, the walk's +0x220 (and +0x224,
+/// `mobile_object::slot_224`; objects that are not actors), +0x22c, the check's +0x2b0, +0x2b4 (a
+/// float) and +0x2b8, the move (+0x348), +0x350 and +0x434; the process's +0x70 (accepts a
+/// detection), +0x22c, +0x280, +0x360, +0x5f8 and +0x5fc.
 const SLOT_CHANGE_PROCESS: u32 = 0xd8;
 const SLOT_160: u32 = 0x160;
 const SLOT_220: u32 = 0x220;
-const SLOT_224: u32 = 0x224;
 const SLOT_22C: u32 = 0x22c;
 const SLOT_2B0: u32 = 0x2b0;
 const SLOT_2B4: u32 = 0x2b4;
@@ -676,7 +675,8 @@ pub fn movement_pass(e: &mut Engine, _this: Ptr, time: f32, flag: u8, level: u32
                     let milliseconds = e.call(MILLISECONDS, &args![FRAME_TIMER]).u32();
                     let now = f64::from(milliseconds)
                         / f64::from_bits(e.mem.u64(MILLISECONDS_PER_SECOND));
-                    let process = process_of(e, object);
+                    // `008d8520` in place here and below: the actor's word at +0x68.
+                    let process = e.mem.u32(object.wrapping_add(0x68));
                     let last = typed_call!(
                         process::FAMILY,
                         0x007d_f1f0,
@@ -697,10 +697,11 @@ pub fn movement_pass(e: &mut Engine, _this: Ptr, time: f32, flag: u8, level: u32
                     e.vcall(object, SLOT_MOVE, &args![quiet, flag]);
                 }
                 if level == 0 {
-                    let process = process_of(e, object);
+                    let process = e.mem.u32(object.wrapping_add(0x68));
                     e.call(PROCESS_MOVE, &args![process, object]);
                 }
-            } else if e.vcall(object, SLOT_224, &[]).bool() {
+            } else if mobile_object::slot_224(e, object) {
+                // Slot 0x224 in place for its known bodies (`008d0360`, `005725b0`), as `Move` does.
                 e.call(MOVE_224, &args![object, 0.0f32]);
             } else if e.vcall(object, SLOT_220, &[]).bool() {
                 e.call(MOVE_220, &args![object, 0.0f32]);

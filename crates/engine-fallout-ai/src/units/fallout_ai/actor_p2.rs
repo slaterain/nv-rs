@@ -2130,7 +2130,7 @@ pub fn fn_00886b30(e: &mut Engine, this: Ptr<Actor>, vector: Ptr) -> bool {
         e.call(0x0088_6c80, &args![controller, 1u32]);
     }
     let rotation = e.call(ACTOR_ROTATION_VECTOR, &args![this]).u32();
-    let heading = e.mem.f32(rotation + 8);
+    let heading = x87_quiet(e.mem.f32(rotation + 8));
     e.with_stack(0x30, |e, base| {
         let matrix = base.addr();
         let result = base.addr() + 0x24;
@@ -2552,7 +2552,7 @@ fn follow_mover_path(e: &mut Engine, this: Ptr<Actor>, player: u32, delta: f32) 
         {
             typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, matrix));
             let rotation = e.call(ACTOR_ROTATION_VECTOR, &args![this]).u32();
-            let heading = e.mem.f32(rotation + 8);
+            let heading = x87_quiet(e.mem.f32(rotation + 8));
             e.call(MATRIX_MAKE_ROTATION, &args![matrix, heading]);
             let rotated = e
                 .call(MATRIX_TIMES_VECTOR, &args![matrix, scratch_a, vector])
@@ -2565,7 +2565,11 @@ fn follow_mover_path(e: &mut Engine, this: Ptr<Actor>, player: u32, delta: f32) 
                 .u32();
             e.call(SET_LOCATION_ON_REFERENCE, &args![this, moved]);
         } else {
-            e.vcall(this.addr(), VSLOT_0X250, &args![delta, vector, extra]);
+            e.vcall(
+                this.addr(),
+                VSLOT_0X250,
+                &args![x87_quiet(delta), vector, extra],
+            );
         }
         let _ = scratch_c;
     });
@@ -2613,12 +2617,17 @@ fn level_of_detail(e: &mut Engine, this: Ptr<Actor>, player: u32, skeleton: u32,
             .u32();
         let distance = e.call(VECTOR_LENGTH, &args![delta]).f64();
         let radius = e.call(UPDATE_STEP_SETTING, &args![bound]).f64();
-        let lod = (distance - radius * e.global::<f64>(FOLLOW_CATCH_UP_FACTOR)) as f32;
+        // `FMUL double`, `FSUBR double` (`0088705a`), stored: two x87 steps at the thread's precision.
+        let lod = x87_sub(
+            distance,
+            x87_mul(radius, e.global::<f64>(FOLLOW_CATCH_UP_FACTOR)),
+        ) as f32;
         let mut far = false;
         let owner = e.vcall(skeleton, SKELETON_VSLOT_0X10, &args![]).u32();
         if owner != 0 {
             let divisor = e.call(LOD_DIVISOR, &args![3u32]).f64();
-            let quotient = (lod as f64 / divisor) as f32;
+            // `FDIVR dword` (`00887099`), stored.
+            let quotient = x87_div(x87_load32(lod.to_bits()), divisor) as f32;
             let reference = e.call(SKELETON_RADIUS, &args![owner]).f64();
             far = reference < quotient as f64;
         }
@@ -2809,7 +2818,7 @@ fn resync_collision(
             let handle = e.vcall(node, NODE_VSLOT_0X44, &args![]).u32();
             if handle != 0 {
                 let target = e.call(0x0088_7a10, &args![handle]).u32();
-                let value = e.mem.f32(this.addr() + 0x24);
+                let value = x87_quiet(e.mem.f32(this.addr() + 0x24));
                 let upper = e.call(HANDLE_FLOAT_0X9A1260, &args![target]).f32();
                 let lower = e.call(HANDLE_FLOAT_0X644A50, &args![target]).f32();
                 let clamped = e.with_stack(4, |e, slot| {

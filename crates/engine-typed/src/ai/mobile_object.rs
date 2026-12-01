@@ -123,7 +123,7 @@ fn is_actor(e: &mut Engine, object: u32) -> bool {
 
 /// Slot 0x224 (a reference kind test): in place for its known bodies (`005725b0`: the form type,
 /// the byte at +4, in 0x3d..=0x40 or 0x69).
-fn slot_224(e: &mut Engine, object: u32) -> bool {
+pub(super) fn slot_224(e: &mut Engine, object: u32) -> bool {
     match slot_target(e, object, 0x224) {
         ANSWERS_TRUE => true,
         KIND_TEST => {
@@ -229,7 +229,7 @@ fn heading_of(e: &mut Engine, object: u32) -> f32 {
 
 /// The actor value `index` of the actor's `ActorValueOwner` (+0xa4, its slot 8).
 #[allow(clippy::cast_possible_wrap)]
-fn actor_value(e: &mut Engine, object: u32, index: u32) -> i32 {
+pub(super) fn actor_value(e: &mut Engine, object: u32, index: u32) -> i32 {
     let owner = object.wrapping_add(0xa4);
     match slot_target(e, owner, 8) {
         ACTOR_VALUE => typed_call!(
@@ -358,7 +358,7 @@ pub fn move_by(e: &mut Engine, this: Ptr, delta: f32, input: u32, flags: u32) ->
             if e.mem.u8(PERIOD_SKIPS) != 0 && controller_flags(e, controller, 0x100) {
                 heading_matrix(e, object, at(0x70));
                 turn(e, at(0x70), at(0x7c), input);
-                // The 3D's world translate (`0043c490`: +0x58) plus the vector.
+                // The 3D's local translate (`0043c490`: +0x58) plus the vector.
                 let node = actor_frame::reference_3d(e, object);
                 let moved = typed_call!(
                     pathing::FAMILY,
