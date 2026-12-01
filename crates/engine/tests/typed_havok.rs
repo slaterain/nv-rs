@@ -5149,12 +5149,14 @@ fn row_size(kind: u8) -> u32 {
 /// The solver's inputs: the parameter block, the schema of the case's pattern, four elements of
 /// the case's types and the accumulators, filled with the case's floats; ties zero the velocities and
 /// every right-hand side, and make the bounds, thresholds and radii signed zeros against
-/// accumulators of the other sign (1: +0 bounds, -0 accumulators; 2: the reverse); a NaN goes to a
-/// velocity, a right-hand side, an accumulator or the pseudo velocities' rate.
+/// accumulators of the other sign (1: +0 bounds, -0 accumulators; 2: the reverse); 3 and 4 are 1
+/// with a contact pair (types 20, 21) tying only one of its two compares (3: the first impulse is
+/// +0, the second positive; 4: the reverse), so each strict compare is seen on its own; a NaN goes
+/// to a velocity, a right-hand side, an accumulator or the pseudo velocities' rate.
 fn solver_setup(e: &mut Engine, c: &Case) -> Vec<u32> {
     solver_world(e);
     let ties = c.word(7) != 0;
-    // Ties 1: -0 accumulators against +0 bounds; ties 2: +0 accumulators against -0 bounds.
+    // Ties 1, 3, 4: -0 accumulators against +0 bounds; ties 2: +0 accumulators against -0 bounds.
     let tie_bound = if c.word(7) == 2 { SIGN } else { 0 };
     let mut k = 0usize;
     let mut next = || {
@@ -5287,6 +5289,24 @@ fn solver_setup(e: &mut Engine, c: &Case) -> Vec<u32> {
                         e.mem.set_u32(at + offset, tie_bound);
                     }
                 }
+                if matches!(kind, 20 | 21) && matches!(c.word(7), 3 | 4) {
+                    // One compare of the pair tied, the other not: the right-hand sides 0 and 1
+                    // (3) or 1 and 0 (4), no shared mass, the pair's masses 1/2 and the lone ones
+                    // 1. With the bodies still, one impulse is +0, equal to its -0 accumulator
+                    // negated, and the other 1/2, above it.
+                    let (rhs1, rhs2) = if c.word(7) == 3 { (0, ONE) } else { (ONE, 0) };
+                    for (offset, value) in [
+                        (0xc, rhs1),
+                        (0x3c, rhs2),
+                        (0x60, 0),
+                        (0x2c, HALF),
+                        (0x5c, HALF),
+                        (0x1c, ONE),
+                        (0x4c, ONE),
+                    ] {
+                        e.mem.set_u32(at + offset, value);
+                    }
+                }
                 if kind == 26 {
                     e.mem
                         .set_u32(at + 0x10, [0, 1, 0xffff_ff81][n as usize % 3]);
@@ -5313,7 +5333,8 @@ fn solver_setup(e: &mut Engine, c: &Case) -> Vec<u32> {
     vec![info, schema, elements, accumulators]
 }
 
-fn solver_inputs(patterns: &'static [u32]) -> Vec<Input> {
+/// The solver's inputs for `patterns`, with the tie modes `ties` ([`solver_setup`]).
+fn solver_inputs(patterns: &'static [u32], ties: &'static [u32]) -> Vec<Input> {
     inputs(&[
         &[
             Input::Of(patterns),
@@ -5323,7 +5344,7 @@ fn solver_inputs(patterns: &'static [u32]) -> Vec<Input> {
             Input::Of(&[1, 2, 0]),
             Input::Of(&[1, 0, 2]),
             Input::Of(&[0, 1, 2, 3, 4]),
-            Input::Of(&[0, 1, 2]),
+            Input::Of(ties),
         ],
         &SWEPT8,
     ])
@@ -5348,7 +5369,7 @@ fn havok_solve_constraints_rows() {
         Diff::new(entry!(0x00d8_d030, solver::solve_constraints(u32, u32, u32, u32) -> u32))
             .with(solver_steps)
             .control_words(&[word])
-            .inputs(&solver_inputs(&[0, 1, 2, 9, 10]))
+            .inputs(&solver_inputs(&[0, 1, 2, 9, 10], &[0, 1, 2]))
             .run()
             .assert_same();
     });
@@ -5360,7 +5381,7 @@ fn havok_solve_constraints_contacts() {
         Diff::new(entry!(0x00d8_d030, solver::solve_constraints(u32, u32, u32, u32) -> u32))
             .with(solver_steps)
             .control_words(&[word])
-            .inputs(&solver_inputs(&[3, 4, 7, 11, 12]))
+            .inputs(&solver_inputs(&[3, 4, 7, 11, 12], &[0, 1, 2, 3, 4]))
             .run()
             .assert_same();
     });
@@ -5372,7 +5393,7 @@ fn havok_solve_constraints_others() {
         Diff::new(entry!(0x00d8_d030, solver::solve_constraints(u32, u32, u32, u32) -> u32))
             .with(solver_steps)
             .control_words(&[word])
-            .inputs(&solver_inputs(&[5, 6, 8]))
+            .inputs(&solver_inputs(&[5, 6, 8], &[0, 1, 2]))
             .run()
             .assert_same();
     });

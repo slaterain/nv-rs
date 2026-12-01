@@ -32,6 +32,10 @@ const VT_SLOTS: u32 = 0x100;
 const LOG: u32 = 0x0300_0000;
 const MAX_CALLS: usize = 20_000;
 const FLOAT_SWEEP: usize = 32;
+/// `HierInvert`'s float sweep: its rows reach the rotation's matrix only when the rotation and the
+/// translation are both set and the rotation holds no NaN (two of [`UNSET`]'s ten), so it takes more
+/// cases, enough that a change in the order of a row's sums shows.
+const HIER_INVERT_SWEEP: usize = 320;
 
 const ONE: u32 = 0x3f80_0000;
 const TWO: u32 = 0x4000_0000;
@@ -578,6 +582,7 @@ fn anim8_transform_hier_invert() {
     on_both(|word| {
         Diff::new(entry!(0x00a3_86a0, transform::hier_invert(Ptr<_>, Ptr<_>)))
             .common()
+            .float_sweep(HIER_INVERT_SWEEP)
             .inputs(&inputs(&[UNSET]))
             .setup(|e, case| {
                 world(e);
@@ -1216,7 +1221,7 @@ fn anim8_sequence_update() {
     on_both(|word| {
         Diff::new(entry!(
             0x00a3_4ba0,
-            sequence_update::update(Ptr<_>, f32, u8)
+            sequence_update::controller_sequence_update(Ptr<_>, f32, u8)
         ))
         .sequence()
         .control_words(&[word])

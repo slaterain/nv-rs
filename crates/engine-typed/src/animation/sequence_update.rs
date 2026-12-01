@@ -178,7 +178,7 @@ fn hold_at_start<R: Real>(e: &Engine, s: u32, t: &mut R, time_bits: &mut u32) {
     }
 }
 
-/// [`update`] at precision `R`.
+/// [`controller_sequence_update`] at precision `R`.
 fn update_at<R: Real>(e: &mut Engine, this: Ptr, time: f32, update: u8) {
     let s = this.addr();
     let at = |offset: u32| s.wrapping_add(offset);
@@ -358,7 +358,7 @@ fn update_at<R: Real>(e: &mut Engine, this: Ptr, time: f32, update: u8) {
 /// go to the blend interpolators (`SetInterpsWeightAndTime`). Then each note after the current one
 /// whose time the frame's time passed is announced to the owner's listener and becomes the current
 /// one; a last scaled time that went back starts them again.
-pub fn update(e: &mut Engine, this: Ptr, time: f32, update: u8) {
+pub fn controller_sequence_update(e: &mut Engine, this: Ptr, time: f32, update: u8) {
     if float_precision() {
         update_at::<f32>(e, this, time, update);
     } else {

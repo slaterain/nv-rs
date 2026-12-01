@@ -203,6 +203,6 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00a3_28b0, sequence_update::set_phase(Ptr, f32, u8)),
         entry!(0x00a4_1410, sequence_update::notify(Ptr, Ptr)),
         entry!(0x00e7_ec00, sequence_update::add_unique(Ptr, Ptr)),
-        entry!(0x00a3_4ba0, sequence_update::update(Ptr, f32, u8)),
+        entry!(0x00a3_4ba0, sequence_update::controller_sequence_update(Ptr, f32, u8)),
     ]
 }
