@@ -276,10 +276,13 @@ fn string_data(e: &Engine, string: u32) -> u32 {
 }
 
 /// `x87 FLD f32 / FSUB / FMUL / FADD / FSTP f32`: `(b - a) * t + a` computed
-/// in double precision from the quieted `a` and rounded to `f32`.
+/// at the running thread's precision, then stored as `f32`.
 fn lerp(a: f32, b: f32, t: f32) -> f32 {
     let a = x87_quiet(a);
-    ((b as f64 - a as f64) * t as f64 + a as f64) as f32
+    f32::from_bits(x87_store32(x87_add(
+        x87_mul(x87_sub(f64::from(b), f64::from(a)), f64::from(t)),
+        f64::from(a),
+    )))
 }
 
 /// The first use of a function-local static `CIdvRandom`: sets the init flag,
@@ -543,14 +546,16 @@ pub fn cidv_bezier_spline_evaluate(e: &mut Engine, this: Ptr<CIdvBezierSpline>, 
     let samples = this.addr() + 0x54;
     if element_count(e, samples, 0x18) == 500 {
         let scale = e.global::<f64>(SAMPLE_SCALE);
-        let index = e.call(FTOL, &args![t as f64 * scale]).u32();
+        let index = e.call(FTOL, &args![x87_mul(f64::from(t), scale)]).u32();
         if index == 499 {
             check_index(e, index, element_count(e, samples, 0x18));
             let point = cvec_element(e, samples, index);
             value = x87_quiet(f32::from_bits(e.mem.u32(point + 4)));
         } else {
             let spacing = e.global::<f32>(SAMPLE_SPACING) as f64;
-            let fraction = ((t as f64 - (index as i32 as f64) * spacing) / spacing) as f32;
+            let base = x87_mul(f64::from(index as i32), spacing);
+            let fraction =
+                f32::from_bits(x87_store32(x87_div(x87_sub(f64::from(t), base), spacing)));
             let next = index.wrapping_add(1);
             check_index(e, next, element_count(e, samples, 0x18));
             let upper = cvec_element(e, samples, next);
@@ -558,11 +563,11 @@ pub fn cidv_bezier_spline_evaluate(e: &mut Engine, this: Ptr<CIdvBezierSpline>, 
             let lower = cvec_element(e, samples, index);
             let low = x87_quiet(f32::from_bits(e.mem.u32(lower + 4)));
             let high = f32::from_bits(e.mem.u32(upper + 4));
-            value = ((high as f64 - low as f64) * fraction as f64 + low as f64) as f32;
+            value = lerp(low, high, fraction);
         }
-        let min = e.get(this, CIdvBezierSpline::m_fMin) as f64;
-        let max = e.get(this, CIdvBezierSpline::m_fMax) as f64;
-        value = ((max - min) * value as f64 + min) as f32;
+        let min = e.get(this, CIdvBezierSpline::m_fMin);
+        let max = e.get(this, CIdvBezierSpline::m_fMax);
+        value = lerp(min, max, value);
         init_static_random(e, EVALUATE_RANDOM);
         let variance = x87_quiet(e.get(this, CIdvBezierSpline::m_fVariance));
         let drawn = e
@@ -571,7 +576,7 @@ pub fn cidv_bezier_spline_evaluate(e: &mut Engine, this: Ptr<CIdvBezierSpline>, 
                 &args![EVALUATE_RANDOM.0, -variance, variance],
             )
             .f64();
-        value = (drawn + value as f64) as f32;
+        value = f32::from_bits(x87_store32(x87_add(drawn, f64::from(value))));
     }
     x87_quiet(value)
 }
@@ -592,20 +597,20 @@ pub fn cidv_bezier_spline_parse(e: &mut Engine, this: Ptr<CIdvBezierSpline>, tex
         let token = frame + 0x24;
         let numbers = frame + 8;
         let mut position = string_data(e, text.addr());
-        position = next_token(e, position, token);
+        position = e.call(0x00b3_7f50, &args![position, token]).u32();
         if e.call(STRCMP, &args![token, BEZIER_SPLINE_TAG]).i32() == 0 {
             for field in [
                 CIdvBezierSpline::m_fMin,
                 CIdvBezierSpline::m_fMax,
                 CIdvBezierSpline::m_fVariance,
             ] {
-                position = next_token(e, position, token);
+                position = e.call(0x00b3_7f50, &args![position, token]).u32();
                 let value = e.call(ATOF, &args![token]).f64() as f32;
                 e.set(this, field, value);
             }
-            position = next_token(e, position, token);
+            position = e.call(0x00b3_7f50, &args![position, token]).u32();
             if e.mem.u8(token) as i8 as i32 == 0x7b {
-                position = next_token(e, position, token);
+                position = e.call(0x00b3_7f50, &args![position, token]).u32();
                 let count = e.call(ATOL, &args![token]).i32();
                 let mut i = 0i32;
                 while i < count {
@@ -614,7 +619,7 @@ pub fn cidv_bezier_spline_parse(e: &mut Engine, this: Ptr<CIdvBezierSpline>, tex
                     // the exe does: point at +0 and +4, length at +8, tangent
                     // at +0xc and +0x10.
                     for offset in [0u32, 4, 0xc, 0x10, 8] {
-                        position = next_token(e, position, token);
+                        position = e.call(0x00b3_7f50, &args![position, token]).u32();
                         let value = e.call(ATOF, &args![token]).f64() as f32;
                         e.mem.set_f32(numbers + offset, value);
                     }
@@ -665,7 +670,9 @@ pub fn cidv_bezier_spline_scaled_variance(
     if element_count(e, samples, 0x18) == 500 {
         let scale = e.global::<f64>(SAMPLE_SCALE);
         let half = e.global::<f64>(HALF);
-        let index = e.call(FTOL, &args![t as f64 * scale + half]).u32();
+        let index = e
+            .call(FTOL, &args![x87_add(x87_mul(f64::from(t), scale), half)])
+            .u32();
         check_index(e, index, element_count(e, samples, 0x18));
         let point = cvec_element(e, samples, index);
         value = x87_quiet(f32::from_bits(e.mem.u32(point + 4)));
@@ -841,7 +848,7 @@ fn resample_in_frame(e: &mut Engine, this: Ptr<CIdvBezierSpline>, count: u32, fr
 
     let mut i = 0u32;
     while i < count {
-        let u = ((i as u64 as i64 as f64) / (count as u64 as i64 as f64)) as f32;
+        let u = x87_div(f64::from(i), f64::from(count)) as f32;
         let result = frame + 0x12c;
         let point = e.call(SPLINE_POINT_AT, &args![this, result, u]).u32();
         check_index(e, i, element_count(e, local, 0x18));
@@ -874,7 +881,7 @@ fn resample_in_frame(e: &mut Engine, this: Ptr<CIdvBezierSpline>, count: u32, fr
 
     let mut k = 1u32;
     while k < count.wrapping_sub(1) {
-        let mut t = ((k as u64 as i64 as f64) / (count as u64 as i64 as f64)) as f32;
+        let mut t = x87_div(f64::from(k), f64::from(count)) as f32;
         let mut j = start;
         while j < count.wrapping_sub(1) {
             check_index(e, j, element_count(e, local, 0x18));
@@ -906,13 +913,15 @@ fn resample_in_frame(e: &mut Engine, this: Ptr<CIdvBezierSpline>, count: u32, fr
         let b = cvec_element(e, local, next);
         check_index(e, start, element_count(e, local, 0x18));
         let c = cvec_element(e, local, start);
-        t = ((t as f64 - e.mem.f32(a) as f64) / (e.mem.f32(b) as f64 - e.mem.f32(c) as f64)) as f32;
+        let offset = x87_sub(f64::from(t), f64::from(e.mem.f32(a)));
+        let width = x87_sub(f64::from(e.mem.f32(b)), f64::from(e.mem.f32(c)));
+        t = f32::from_bits(x87_store32(x87_div(offset, width)));
         check_index(e, next, element_count(e, local, 0x18));
         let d = cvec_element(e, local, next);
         check_index(e, start, element_count(e, local, 0x18));
         let f = cvec_element(e, local, start);
         let low = x87_quiet(e.mem.f32(f + 4));
-        let y = ((e.mem.f32(d + 4) as f64 - low as f64) * t as f64 + low as f64) as f32;
+        let y = lerp(low, e.mem.f32(d + 4), t);
         e.mem.set_f32(sample + 4, x87_quiet(y));
         check_index(e, k, element_count(e, samples, 0x18));
         let destination = cvec_element(e, samples, k);
@@ -971,9 +980,9 @@ fn point_at_in_frame(
         t = x87_quiet(t);
         t = if 1.0 > t { t } else { 1.0 };
         t = x87_quiet(t);
-        t = ((count - 1) as f64 * t as f64) as f32;
+        t = x87_mul(f64::from(count - 1), f64::from(t)) as f32;
         let index = e.call(FTOL, &args![t as f64]).i32();
-        let fraction = (t as f64 - index as f64) as f32;
+        let fraction = x87_sub(f64::from(t), f64::from(index)) as f32;
         let mut found = false;
         let mut i = 0i32;
         let spline_points = this.addr() + 0x6c;
@@ -1772,8 +1781,8 @@ pub fn fn_00b3b100(e: &mut Engine, this: Ptr) {
 
 // Translated from 00b3b440 (decompiled, FalloutNV.exe 1.4.0.525)
 /// The map iterator's `operator--` (identified from the code): the in-order
-/// predecessor. From the head node it moves to the rightmost node; moving
-/// before the first node reports an invalid parameter.
+/// predecessor. From the head it moves to the rightmost node and reports an
+/// invalid parameter if that node is nil.
 pub fn fn_00b3b440(e: &mut Engine, this: Ptr) {
     let iterator = this.addr();
     if e.mem.u32(iterator) == 0 {
@@ -1929,19 +1938,31 @@ pub fn fn_00b3b330(
     color: u32,
 ) -> u32 {
     let node = e.call(TREE_ALLOCATE_NODE, &args![1u32, 0u32]).u32();
-    if node != 0 {
-        e.mem.set_u32(node, left);
-        e.mem.set_u32(node.wrapping_add(4), parent);
-        e.mem.set_u32(node.wrapping_add(8), right);
-        let key = node.wrapping_add(0xc);
-        e.call(STRING_TIDY, &args![key, 0u32, 0u32]);
-        let npos = e.global::<u32>(STRING_NPOS);
-        e.call(STRING_ASSIGN, &args![key, pair, 0u32, npos]);
-        let mapped = e.mem.u32(pair.addr().wrapping_add(0x1c));
-        e.mem.set_u32(key.wrapping_add(0x1c), mapped);
-        e.mem.set_u8(node.wrapping_add(0x2c), color as u8);
-        e.mem.set_u8(node.wrapping_add(0x2d), 0);
+    if node == 0 {
+        return 0;
     }
+    engine_core::cxx_exception::try_catch(
+        e,
+        |e| {
+            e.mem.set_u32(node, left);
+            e.mem.set_u32(node.wrapping_add(4), parent);
+            e.mem.set_u32(node.wrapping_add(8), right);
+            let key = node.wrapping_add(0xc);
+            e.call(STRING_TIDY, &args![key, 0u32, 0u32]);
+            let npos = e.global::<u32>(STRING_NPOS);
+            e.call(STRING_ASSIGN, &args![key, pair, 0u32, npos]);
+            let mapped = e.mem.u32(pair.addr().wrapping_add(0x1c));
+            e.mem.set_u32(key.wrapping_add(0x1c), mapped);
+            e.mem.set_u8(node.wrapping_add(0x2c), color as u8);
+            e.mem.set_u8(node.wrapping_add(0x2d), 0);
+        },
+        |e, _| {
+            // The initializer's catch at 00b3b400 frees the allocation, then rethrows.
+            e.call(OPERATOR_DELETE, &args![node]);
+            e.call(CXX_THROW_EXCEPTION, &args![0u32, 0u32]);
+            unreachable!("__CxxThrowException does not return (00ec7894)")
+        },
+    );
     node
 }
 
