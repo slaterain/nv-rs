@@ -2835,6 +2835,13 @@ fn game_update_cell_readers() {
 /// world root and the platform swap's object.
 const PW: u32 = 0x0302_0000;
 const PW_SEED: u32 = PW;
+/// [`activation_world`]'s words: the state slot 0x214 answers, whether the player is under control
+/// (`0093a740`), the class (`008a7570`), and how often the activation set the info for no
+/// reference (`007062e0`).
+const PW_STATE: u32 = PW + 4;
+const PW_CONTROLLED: u32 = PW + 8;
+const PW_CLASS: u32 = PW + 0xc;
+const PW_INFO_CALLS: u32 = PW + 0x10;
 /// Which stand-ins a run reached (one byte a tag's hash), for the reach test.
 const PW_SEEN: u32 = PW + 0x100;
 /// The universal object: vtable [`PW_VT`], every other word [`UNI2`]; and `UNI2`: the vtable, every
@@ -3018,7 +3025,8 @@ const PW_OTHER: &[u32] = &[
 /// What a stand-in answers: nothing (Z), a flag (B), a rare flag (R, one case in eight), a small
 /// integer or the universal object (I), a count 0 to 3 (C), a state 0 to 10 (S), any word (W), the
 /// universal object (P), it or 0 (N), a float (F, in `ST0` and as the word), its first or second
-/// word (T, O: a maths function's `this` or its out point).
+/// word (T, O: a maths function's `this` or its out point), the word the case put at an address
+/// (At: [`activation_world`]'s state, control and class).
 #[derive(Clone, Copy)]
 enum K {
     Z,
@@ -3033,6 +3041,7 @@ enum K {
     F,
     T,
     O,
+    At(u32),
 }
 
 const PW_INTS: &[u32] = &[
@@ -3089,6 +3098,7 @@ fn pw_answer(e: &mut Engine, a: &[u32], tag: u32, k: K) -> Ret {
         K::F => float.to_bits(),
         K::T => a[0],
         K::O => a[1],
+        K::At(at) => e.mem.u32(at),
     };
     Ret {
         eax,
@@ -3525,6 +3535,110 @@ fn game_update_player_update_reaches_its_parts() {
     }
     for (row, n) in rows.iter().zip(taken) {
         assert!(n > 0, "{}: no seed reaches it", row.0);
+    }
+}
+
+/// The activation world: [`player_world`] for `seed` with the way to both activations' state test
+/// (the exe's `index != 3 && index != 8`) cleared: no forced activation (`00944320`), no view
+/// switch by the process (`008fec10`), not in a menu (`00967ae0`, `00702360`, slot 0x234) nor a
+/// temporary view, nothing under the crosshair (`00703350`), the controls not disabled, the view
+/// as wanted, class -1 (`008a7570`), not quitting the activation (`00944340`), and the activate
+/// control (5) just pressed on the keyboard. The case picks the state slot 0x214 answers and
+/// whether the player is under control (the first activation) or not (the second). Answers the
+/// player.
+fn activation_world(e: &mut Engine, seed: u32, state: u32, controlled: u32) -> u32 {
+    let p = player_world(e, seed);
+    e.mem.set_u32(PW_STATE, state);
+    e.mem.set_u32(PW_CONTROLLED, controlled);
+    e.mem.set_u32(PW_CLASS, u32::MAX);
+    e.mem.set_u32(PW_INFO_CALLS, 0);
+    pw_standins!(
+        e, 0x0094_4320 Z, 0x008f_ec10 Z, 0x0096_7ae0 Z, 0x0070_2360 Z, 0x0070_3350 Z,
+        0x0094_4340 Z,
+    );
+    pw_slots!(e, 0x22c Z, 0x234 Z, 0x2e8 Z);
+    e.register(0x0093_a740, |e, a| {
+        pw_answer(e, a, 0x0093_a740, K::At(PW_CONTROLLED))
+    });
+    e.register(0x008a_7570, |e, a| {
+        pw_answer(e, a, 0x008a_7570, K::At(PW_CLASS))
+    });
+    e.register(PW_SLOT_FN + 0x214, |e, a| {
+        pw_answer(e, a, 0x5000_0214, K::At(PW_STATE))
+    });
+    e.register(0x0070_62e0, |e, a| {
+        let calls = e.mem.u32(PW_INFO_CALLS);
+        e.mem.set_u32(PW_INFO_CALLS, calls + 1);
+        pw_answer(e, a, 0x0070_62e0, K::B)
+    });
+    // Not in a temporary view, the view as wanted, the control flags clear.
+    e.mem.set_u8(p + 0x64d, 0);
+    e.mem.set_u8(p + 0x64f, 0);
+    let third_person = e.mem.u8(p + 0x64a);
+    e.mem.set_u8(p + 0x64c, third_person);
+    e.mem.set_u8(p + 0x680, 0);
+    // No quick menu held, no gamepad; activate is key 0x12, down now and not before, and has no
+    // mouse button.
+    e.mem.set_u8(0x011e_0780, 0);
+    e.mem.set_u8(0x011f_35c8, 0);
+    let c = PW_CONTROLS;
+    e.mem.set_u8(c + 0x1b94 + 5, 0x12);
+    e.mem.set_u8(c + 0x1b94 + 0x1c + 5, 0xff);
+    e.mem.set_u8(c + 0x18f8 + 0x12, 0x80);
+    e.mem.set_u8(c + 0x19f8 + 0x12, 0);
+    p
+}
+
+/// The activation world's seeds and states: 0 and 4 (the exe's index -1 and 3, let through), 8
+/// (index 7, blocked), 9 (index 8, let through) and 10 (index 9, blocked).
+const PW_ACTIVATION_SEEDS: &[u32] = &[1, 2, 3, 4];
+const PW_ACTIVATION_STATES: &[u32] = &[0, 4, 8, 9, 10];
+
+/// Both activations' state test, under control or not.
+#[test]
+fn game_update_player_update_activation() {
+    Diff::new(entry!(0x0093_e860, player::update(u32, f32)))
+        .players()
+        .inputs(&[
+            Input::Of(PW_ACTIVATION_SEEDS),
+            Input::Of(PW_ACTIVATION_STATES),
+            Input::Of(&[0, 1]),
+        ])
+        .setup(|e, case| {
+            let p = activation_world(e, case.word(0), case.word(1), case.word(2));
+            vec![p, 0x3d88_8889]
+        })
+        .run()
+        .assert_same();
+}
+
+/// The activation world reaches both activations' state test, on the translation: with state 9
+/// some seed sets the info for no reference (`007062e0`), with state 8 none does, under control
+/// or not.
+#[test]
+fn game_update_player_update_activation_reaches_its_state_test() {
+    for controlled in [0u32, 1] {
+        let calls = |state: u32| -> Vec<u32> {
+            PW_ACTIVATION_SEEDS
+                .iter()
+                .map(|&seed| {
+                    let mut e = Engine::new_untyped_for_test();
+                    let p = activation_world(&mut e, seed, state, controlled);
+                    e.call(0x0093_e860, &[p, 0x3d88_8889]);
+                    e.mem.u32(PW_INFO_CALLS)
+                })
+                .collect()
+        };
+        let let_through = calls(9);
+        let blocked = calls(8);
+        assert!(
+            let_through.iter().any(|n| *n > 0),
+            "under control {controlled}: state 9 never reaches the activation ({let_through:?})"
+        );
+        assert!(
+            blocked.iter().all(|n| *n == 0),
+            "under control {controlled}: state 8 reaches the activation ({blocked:?})"
+        );
     }
 }
 
