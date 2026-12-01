@@ -1073,7 +1073,7 @@ pub fn update_magic(e: &mut Engine, this: Ptr, use_game_time: bool, use_fixed_st
 
 // Typed from 008b3230
 /// The timed update of an actor that is not the player (`thiscall(actor, time)`, `RET 4`), inside
-/// the profiling scope (id 0x2d, `Actor.cpp` line 0x5d06). With a process: the elapsed time (the
+/// the profiling scope (id 0x2d, line 0x5d06). With a process: the elapsed time (the
 /// time; when exactly 0.0 and the process type (`00931850`) is 0, the frame time, times the VATS
 /// multiplier for the VATS target in VATS mode 4), times the animation's speed (`004e3d00`) when
 /// the actor value owner's slot 8 answers above 0 for 0x33 and the animation (slot 0x1e4) is set,

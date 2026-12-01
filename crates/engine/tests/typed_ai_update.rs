@@ -594,9 +594,16 @@ const BY_ADDRESS: &[u32] = &[
     0x0045_3a70,
 ];
 
-/// The common part of every test here.
+/// The common part of every test here, and the world every Diff runs over.
 trait Common {
     fn common(self) -> Diff;
+    /// One Diff over the world's seeds: `words` gives the call's words from the world and the
+    /// case's further inputs.
+    fn on_world(
+        self,
+        extra: &[Input],
+        words: fn(&World, &engine_core::typed::diff::Case) -> Vec<u32>,
+    ) -> Diff;
 }
 
 impl Common for Diff {
@@ -608,25 +615,22 @@ impl Common for Diff {
             .max_calls(4000)
             .stack_bytes(0x40)
     }
-}
 
-/// One Diff over the world's seeds: `words` gives the call's words from the world and the case's
-/// further inputs.
-fn diff_of(
-    typed: (u32, AbiFn),
-    extra: &[Input],
-    words: fn(&World, &engine_core::typed::diff::Case) -> Vec<u32>,
-) -> Diff {
-    let mut inputs = vec![Input::Of(&SEEDS)];
-    inputs.extend_from_slice(extra);
-    Diff::new(typed)
-        .common()
-        .inputs(&inputs)
-        .max_cases(192)
-        .setup(move |e, case| {
-            let w = world(e, case.word(0));
-            words(&w, case)
-        })
+    fn on_world(
+        self,
+        extra: &[Input],
+        words: fn(&World, &engine_core::typed::diff::Case) -> Vec<u32>,
+    ) -> Diff {
+        let mut inputs = vec![Input::Of(&SEEDS)];
+        inputs.extend_from_slice(extra);
+        self.common()
+            .inputs(&inputs)
+            .max_cases(192)
+            .setup(move |e, case| {
+                let w = world(e, case.word(0));
+                words(&w, case)
+            })
+    }
 }
 
 const BOOLS: [u32; 3] = [0, 1, 0x100];
@@ -635,62 +639,52 @@ const TIMES: [u32; 5] = [0x3c88_8889, 0, 0x8000_0000, 0x7fc0_0000, 0x7f80_0001];
 
 #[test]
 fn update_thread_getters() {
-    diff_of(
-        entry!(0x008c_7bc0, actor_update::second_flag() -> u8),
-        &[],
-        |_, _| vec![],
-    )
-    .run()
-    .assert_same();
-    diff_of(
-        entry!(0x0071_3d90, actor_update::enabled_flag() -> u8),
-        &[],
-        |_, _| vec![],
-    )
-    .run()
-    .assert_same();
-    diff_of(
-        entry!(0x0045_37b0, actor_update::current_object() -> u32),
-        &[],
-        |_, _| vec![],
-    )
-    .run()
-    .assert_same();
-    diff_of(
-        entry!(0x0071_3d80, actor_update::thread_table() -> u32),
-        &[],
-        |_, _| vec![],
-    )
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x008c_7bc0, actor_update::second_flag() -> u8))
+        .on_world(&[], |_, _| vec![])
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0071_3d90, actor_update::enabled_flag() -> u8))
+        .on_world(&[], |_, _| vec![])
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0045_37b0, actor_update::current_object() -> u32))
+        .on_world(&[], |_, _| vec![])
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0071_3d80, actor_update::thread_table() -> u32))
+        .on_world(&[], |_, _| vec![])
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn update_thread_stage() {
-    diff_of(
-        entry!(0x008c_7a30, actor_update::thread_stage(Ptr<_>, i32) -> u32),
-        &[Input::Of(&[0, 1, 2, 0xffff_ffff, 5])],
-        |_, case| vec![THREAD_TABLE, case.word(1)],
-    )
+    Diff::new(entry!(
+        0x008c_7a30,
+        actor_update::thread_stage(Ptr<_>, i32) -> u32
+    ))
+    .on_world(&[Input::Of(&[0, 1, 2, 0xffff_ffff, 5])], |_, case| {
+        vec![THREAD_TABLE, case.word(1)]
+    })
     .run()
     .assert_same();
 }
 
 #[test]
 fn update_thread_is_special() {
-    diff_of(
-        entry!(0x008c_7aa0, actor_update::thread_is_special() -> bool),
-        &[],
-        |_, _| vec![],
-    )
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x008c_7aa0, actor_update::thread_is_special() -> bool))
+        .on_world(&[], |_, _| vec![])
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn update_process_flag() {
-    diff_of(
-        entry!(0x008a_ced0, actor_update::process_flag(Ptr<_>, u32) -> bool),
+    Diff::new(entry!(
+        0x008a_ced0,
+        actor_update::process_flag(Ptr<_>, u32) -> bool
+    ))
+    .on_world(
         &[Input::Of(&[0x2000_0000, 0x4000_0000, 1, 0])],
         |w, case| vec![w.process, case.word(1)],
     )
@@ -700,22 +694,19 @@ fn update_process_flag() {
 
 #[test]
 fn update_fatigue() {
-    diff_of(
-        entry!(0x0089_3500, actor_update::fatigue(Ptr<_>) -> f64),
-        &[],
-        |w, _| vec![w.actor],
-    )
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x0089_3500, actor_update::fatigue(Ptr<_>) -> f64))
+        .on_world(&[], |w, _| vec![w.actor])
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn update_flag_bit_0() {
-    diff_of(
-        entry!(0x008a_5170, actor_update::flag_bit_0(Ptr<_>) -> bool),
-        &[],
-        |w, _| vec![w.process],
-    )
+    Diff::new(entry!(
+        0x008a_5170,
+        actor_update::flag_bit_0(Ptr<_>) -> bool
+    ))
+    .on_world(&[], |w, _| vec![w.process])
     .run()
     .assert_same();
 }
@@ -723,11 +714,11 @@ fn update_flag_bit_0() {
 #[test]
 fn update_is_pathing() {
     // The mover's pathing test (`009dcdb0`, typed) reads its word in place (`00559450`).
-    diff_of(
-        entry!(0x008b_3bd0, actor_update::is_pathing(Ptr<_>) -> bool),
-        &[],
-        |w, _| vec![w.actor],
-    )
+    Diff::new(entry!(
+        0x008b_3bd0,
+        actor_update::is_pathing(Ptr<_>) -> bool
+    ))
+    .on_world(&[], |w, _| vec![w.actor])
     .ignore_calls(&[0x0055_9450])
     .run()
     .assert_same();
@@ -735,144 +726,140 @@ fn update_is_pathing() {
 
 #[test]
 fn update_current_weapon() {
-    diff_of(
-        entry!(0x008a_1710, actor_update::current_weapon(Ptr<_>) -> u32),
-        &[],
-        |w, _| vec![w.actor],
-    )
+    Diff::new(entry!(
+        0x008a_1710,
+        actor_update::current_weapon(Ptr<_>) -> u32
+    ))
+    .on_world(&[], |w, _| vec![w.actor])
     .run()
     .assert_same();
 }
 
 #[test]
 fn update_fade_state() {
-    diff_of(
-        entry!(0x008d_9610, actor_update::fade_state(Ptr<_>) -> u32),
-        &[],
-        |w, _| vec![w.process],
-    )
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x008d_9610, actor_update::fade_state(Ptr<_>) -> u32))
+        .on_world(&[], |w, _| vec![w.process])
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn update_process_flag_setters() {
-    diff_of(
-        entry!(
-            0x008d_7e00,
-            actor_update::set_low_process_flag(Ptr<_>, u8, u8)
-        ),
+    Diff::new(entry!(
+        0x008d_7e00,
+        actor_update::set_low_process_flag(Ptr<_>, u8, u8)
+    ))
+    .on_world(
         &[Input::Of(&BOOLS), Input::Of(&[4, 0x80, 0x104])],
         |w, case| vec![w.process, case.word(1), case.word(2)],
     )
     .run()
     .assert_same();
-    diff_of(
-        entry!(0x008d_7ee0, actor_update::set_is_aggressor(Ptr<_>, u8)),
-        &[Input::Of(&BOOLS)],
-        |w, case| vec![w.process, case.word(1)],
-    )
+    Diff::new(entry!(
+        0x008d_7ee0,
+        actor_update::set_is_aggressor(Ptr<_>, u8)
+    ))
+    .on_world(&[Input::Of(&BOOLS)], |w, case| {
+        vec![w.process, case.word(1)]
+    })
     .run()
     .assert_same();
 }
 
 #[test]
 fn update_player_3d() {
-    diff_of(
-        entry!(0x0095_0bb0, actor_update::player_3d(Ptr<_>, u8) -> u32),
-        &[Input::Of(&BOOLS)],
-        |w, case| vec![w.player, case.word(1)],
-    )
+    Diff::new(entry!(
+        0x0095_0bb0,
+        actor_update::player_3d(Ptr<_>, u8) -> u32
+    ))
+    .on_world(&[Input::Of(&BOOLS)], |w, case| vec![w.player, case.word(1)])
     .run()
     .assert_same();
 }
 
 #[test]
 fn update_process_byte_3d8() {
-    diff_of(
-        entry!(0x008c_4560, actor_update::process_byte_3d8(Ptr<_>) -> u8),
-        &[],
-        |w, _| vec![w.actor],
-    )
+    Diff::new(entry!(
+        0x008c_4560,
+        actor_update::process_byte_3d8(Ptr<_>) -> u8
+    ))
+    .on_world(&[], |w, _| vec![w.actor])
     .run()
     .assert_same();
 }
 
 #[test]
 fn update_clear_shooting_action() {
-    diff_of(
-        entry!(
-            0x0092_bf20,
-            actor_update::clear_shooting_action(Ptr<_>, u32)
-        ),
-        &[],
-        |w, _| vec![w.process, w.actor],
-    )
+    Diff::new(entry!(
+        0x0092_bf20,
+        actor_update::clear_shooting_action(Ptr<_>, u32)
+    ))
+    .on_world(&[], |w, _| vec![w.process, w.actor])
     .run()
     .assert_same();
 }
 
 #[test]
 fn update_cached_height() {
-    diff_of(
-        entry!(0x0088_5490, actor_update::cached_height(Ptr<_>) -> f32),
-        &[],
-        |w, _| vec![w.process],
-    )
+    Diff::new(entry!(
+        0x0088_5490,
+        actor_update::cached_height(Ptr<_>) -> f32
+    ))
+    .on_world(&[], |w, _| vec![w.process])
     .run()
     .assert_same();
-    diff_of(
-        entry!(0x0088_54b0, actor_update::set_cached_height(Ptr<_>, f32)),
-        &[Input::Of(&RADII)],
-        |w, case| vec![w.process, case.word(1)],
-    )
+    Diff::new(entry!(
+        0x0088_54b0,
+        actor_update::set_cached_height(Ptr<_>, f32)
+    ))
+    .on_world(&[Input::Of(&RADII)], |w, case| {
+        vec![w.process, case.word(1)]
+    })
     .run()
     .assert_same();
 }
 
 #[test]
 fn update_form_array_at() {
-    diff_of(
-        entry!(0x004d_6170, actor_update::form_array_at(Ptr<_>, u32) -> u32),
-        &[Input::Of(&[0, 1, 3, 4, 0xffff_ffff])],
-        |w, case| vec![w.array, case.word(1)],
-    )
+    Diff::new(entry!(
+        0x004d_6170,
+        actor_update::form_array_at(Ptr<_>, u32) -> u32
+    ))
+    .on_world(&[Input::Of(&[0, 1, 3, 4, 0xffff_ffff])], |w, case| {
+        vec![w.array, case.word(1)]
+    })
     .run()
     .assert_same();
 }
 
 #[test]
 fn update_remove_detection_actor() {
-    diff_of(
-        entry!(
-            0x008f_66e0,
-            actor_update::remove_detection_actor(Ptr<_>, u32, i32)
-        ),
-        &[Input::Of(&[0, 1, 2, 3])],
-        |w, case| vec![w.process, w.actor, case.word(1)],
-    )
+    Diff::new(entry!(
+        0x008f_66e0,
+        actor_update::remove_detection_actor(Ptr<_>, u32, i32)
+    ))
+    .on_world(&[Input::Of(&[0, 1, 2, 3])], |w, case| {
+        vec![w.process, w.actor, case.word(1)]
+    })
     .run()
     .assert_same();
 }
 
 #[test]
 fn update_height() {
-    diff_of(
-        entry!(0x0088_53a0, actor_update::height(Ptr<_>) -> f32),
-        &[],
-        |w, _| vec![w.actor],
-    )
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x0088_53a0, actor_update::height(Ptr<_>) -> f32))
+        .on_world(&[], |w, _| vec![w.actor])
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn update_is_at_point() {
-    diff_of(
-        entry!(
-            0x008b_2f90,
-            actor_update::is_at_point(Ptr<_>, Ptr<_>, f32, bool, bool) -> bool
-        ),
+    Diff::new(entry!(
+        0x008b_2f90,
+        actor_update::is_at_point(Ptr<_>, Ptr<_>, f32, bool, bool) -> bool
+    ))
+    .on_world(
         &[Input::Of(&RADII), Input::Of(&BOOLS), Input::Of(&BOOLS)],
         |w, case| vec![w.actor, w.point, case.word(1), case.word(2), case.word(3)],
     )
@@ -883,92 +870,84 @@ fn update_is_at_point() {
 
 #[test]
 fn update_can_use_idle() {
-    diff_of(
-        entry!(0x008b_2010, actor_update::can_use_idle(Ptr<_>, u32) -> bool),
-        &[Input::Of(&[0, 1, 2])],
-        |w, case| {
-            let idle = [0, w.idle, 0x0500_0000][case.word(1) as usize];
-            vec![w.actor, idle]
-        },
-    )
+    Diff::new(entry!(
+        0x008b_2010,
+        actor_update::can_use_idle(Ptr<_>, u32) -> bool
+    ))
+    .on_world(&[Input::Of(&[0, 1, 2])], |w, case| {
+        let idle = [0, w.idle, 0x0500_0000][case.word(1) as usize];
+        vec![w.actor, idle]
+    })
     .run()
     .assert_same();
 }
 
 #[test]
 fn update_is_eating() {
-    diff_of(
-        entry!(0x008a_7870, actor_update::is_eating(Ptr<_>) -> bool),
-        &[],
-        |w, _| vec![w.actor],
-    )
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x008a_7870, actor_update::is_eating(Ptr<_>) -> bool))
+        .on_world(&[], |w, _| vec![w.actor])
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn update_special_idles() {
-    diff_of(
-        entry!(
-            0x008d_afd0,
-            actor_update::randomly_play_special_idles(Ptr<_>, Ptr<_>)
-        ),
-        &[],
-        |w, _| vec![w.process, w.actor],
-    )
+    Diff::new(entry!(
+        0x008d_afd0,
+        actor_update::randomly_play_special_idles(Ptr<_>, Ptr<_>)
+    ))
+    .on_world(&[], |w, _| vec![w.process, w.actor])
     .run()
     .assert_same();
 }
 
 #[test]
 fn update_check_for_new_package() {
-    diff_of(
-        entry!(
-            0x008d_a670,
-            actor_update::check_for_new_package(Ptr<_>, Ptr<_>, u8) -> bool
-        ),
-        &[Input::Of(&BOOLS)],
-        |w, case| vec![w.process, w.actor, case.word(1)],
-    )
+    Diff::new(entry!(
+        0x008d_a670,
+        actor_update::check_for_new_package(Ptr<_>, Ptr<_>, u8) -> bool
+    ))
+    .on_world(&[Input::Of(&BOOLS)], |w, case| {
+        vec![w.process, w.actor, case.word(1)]
+    })
     .run()
     .assert_same();
 }
 
 #[test]
 fn update_restore_values() {
-    diff_of(
-        entry!(0x0088_b510, actor_update::restore_health(Ptr<_>, f32)),
-        &[Input::Of(&TIMES)],
-        |w, case| vec![w.actor, case.word(1)],
-    )
+    Diff::new(entry!(
+        0x0088_b510,
+        actor_update::restore_health(Ptr<_>, f32)
+    ))
+    .on_world(&[Input::Of(&TIMES)], |w, case| vec![w.actor, case.word(1)])
     .run()
     .assert_same();
-    diff_of(
-        entry!(0x0088_b5a0, actor_update::restore_fatigue(Ptr<_>, f32)),
-        &[Input::Of(&TIMES)],
-        |w, case| vec![w.actor, case.word(1)],
-    )
+    Diff::new(entry!(
+        0x0088_b5a0,
+        actor_update::restore_fatigue(Ptr<_>, f32)
+    ))
+    .on_world(&[Input::Of(&TIMES)], |w, case| vec![w.actor, case.word(1)])
     .run()
     .assert_same();
-    diff_of(
-        entry!(
-            0x0088_b660,
-            actor_update::restore_action_points(Ptr<_>, f32)
-        ),
-        &[Input::Of(&TIMES)],
-        |w, case| vec![w.actor, case.word(1)],
-    )
+    Diff::new(entry!(
+        0x0088_b660,
+        actor_update::restore_action_points(Ptr<_>, f32)
+    ))
+    .on_world(&[Input::Of(&TIMES)], |w, case| vec![w.actor, case.word(1)])
     .run()
     .assert_same();
 }
 
 #[test]
 fn update_magic() {
-    diff_of(
-        entry!(0x008c_3c40, actor_update::update_magic(Ptr<_>, bool, bool)),
-        &[Input::Of(&BOOLS), Input::Of(&BOOLS)],
-        |w, case| vec![w.actor, case.word(1), case.word(2)],
-    )
+    Diff::new(entry!(
+        0x008c_3c40,
+        actor_update::update_magic(Ptr<_>, bool, bool)
+    ))
+    .on_world(&[Input::Of(&BOOLS), Input::Of(&BOOLS)], |w, case| {
+        vec![w.actor, case.word(1), case.word(2)]
+    })
     .max_cases(384)
     .run()
     .assert_same();
@@ -976,14 +955,11 @@ fn update_magic() {
 
 #[test]
 fn update_timed_update() {
-    diff_of(
-        entry!(0x008b_3230, actor_update::timed_update(Ptr<_>, f32)),
-        &[Input::Of(&TIMES)],
-        |w, case| vec![w.actor, case.word(1)],
-    )
-    .max_cases(384)
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x008b_3230, actor_update::timed_update(Ptr<_>, f32)))
+        .on_world(&[Input::Of(&TIMES)], |w, case| vec![w.actor, case.word(1)])
+        .max_cases(384)
+        .run()
+        .assert_same();
 }
 
 /// Every branch the bodies take is reached by some seed: one engine a call (function and words) of
