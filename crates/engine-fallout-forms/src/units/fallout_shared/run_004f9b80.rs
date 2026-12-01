@@ -151,7 +151,7 @@ pub fn fn_004f9b80(e: &mut Engine, this: Ptr, other: u32) {
         return;
     }
     e.call(0x0051_af50, &args![this, cast]);
-    let word = fn_004f9bf0(e, Ptr::new(cast));
+    let word = e.call(0x004f_9bf0, &args![cast]).u32();
     e.mem.set_u32(base + 0xac, word);
     let started = e.call(0x009e_e040, &args![cast]).u32();
     e.mem.set_u32(base + 0xb0, started);
@@ -175,7 +175,7 @@ pub fn fn_004f9c10(e: &mut Engine, this: Ptr, other: u32) -> bool {
     if e.call(0x0051_afb0, &args![this, cast]).bool() {
         return true;
     }
-    if e.mem.u32(base + 0xac) != fn_004f9bf0(e, Ptr::new(cast)) {
+    if e.mem.u32(base + 0xac) != e.call(0x004f_9bf0, &args![cast]).u32() {
         return true;
     }
     let started = e.call(0x009e_e040, &args![cast]).u32();

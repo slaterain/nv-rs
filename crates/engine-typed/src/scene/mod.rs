@@ -54,6 +54,15 @@
 //! `00b086f0`, `00b08710`, `00b051e0`), the geometry record (`00b029f0`, `00b02ac0` and their parts
 //! `00b02b70`, `00b02c90`, `00b02dc0`, `00b02e00`, `00b02d40`, `00b02c10`) and the leaf shader
 //! data's angles (`00bb39e0`).
+//! SpeedTree's leaves as the leaf geometry asks for them: the discrete leaf level (`00b08610`), a
+//! level's record (`00b28e40`) and the vertex program table (`00b27870` through `00b08af0`).
+//!
+//! [`maths`]: the matrix inverse the skinned bound asks (`004b46a0` with `004b45b0`, `004b4600`), the
+//! row vector times a matrix (`004b3ae0`), the linear interpolation (`004b3ab0`), the distance
+//! against a radius (`004b5440`, `004b5470`) and a map's first item (`004b9ba0`). [`helpers`]: the
+//! small shared helpers the render set-up, the culling walk and the update call by address (list
+//! steps, counted pointers, growing arrays, the heap context scope, the reference of a node, a
+//! rendered texture, one-word getters). [`extra`]: `NiObjectNET::GetExtraData` (`00a5bdd0`).
 //!
 //! Stage 1: the objects stay in guest memory where the game made them. Each function stays
 //! registered at its exe address, so the vtables reach the typed version unchanged; a call into a
@@ -67,9 +76,9 @@
 //! on either thread's word; the bound's radius, which the exe moves through the x87, is copied with
 //! a signalling NaN quieted as the x87 does (one bit). The temporary nodes' expiry (`00c44ed0`)
 //! is one subtraction of two floats stored at once at each step, so plain `f32` too. The trees'
-//! timer and SpeedTree's distance and level of detail keep sums and quotients on the x87 stack
-//! between stores: they go through engine-core's x87 steps, which round as the running thread's
-//! control word does.
+//! timer, SpeedTree's distance and levels of detail and [`maths`] keep sums, products and quotients
+//! on the x87 stack between stores: they go through engine-core's x87 steps, which round as the
+//! running thread's control word does.
 
 use engine_core::ptr::Ptr;
 use engine_core::typed::{Family, FamilyId, Threads};
@@ -79,7 +88,10 @@ use crate::culling::layout::{NiAVObject, NiNode};
 
 pub mod children;
 pub mod classes;
+pub mod extra;
+pub mod helpers;
 pub mod master;
+pub mod maths;
 pub mod node;
 pub mod passes;
 pub mod properties;
@@ -253,5 +265,46 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00b0_2d40, speedtree::leaf_drop(Ptr)),
         entry!(0x00b0_2c10, speedtree::indexed_drop(Ptr)),
         entry!(0x00bb_39e0, speedtree::set_leaf_angles(Ptr, u32, u32)),
+        // SpeedTree's leaves: the discrete level, a level's record, the vertex program table.
+        entry!(0x00b0_8610, speedtree::discrete_leaf_lod_level(Ptr, f32) -> u16),
+        entry!(0x00b2_8e40, speedtree::leaf_lod_record(Ptr, Ptr, u16, u32, u32, u32)),
+        entry!(0x00b2_7870, speedtree::vertex_program_table(Ptr, Ptr) -> u32),
+        entry!(0x00b0_8af0, speedtree::leaf_billboard_table(Ptr, Ptr) -> u32),
+        // The matrix and vector maths.
+        entry!(0x004b_46a0, maths::inverse_into(Ptr, Ptr) -> bool),
+        entry!(0x004b_45b0, maths::inverse(Ptr, Ptr) -> Ptr),
+        entry!(0x004b_4600, maths::zero(Ptr)),
+        entry!(0x004b_3ae0, maths::row_times(Ptr, Ptr, Ptr) -> Ptr),
+        entry!(0x004b_3ab0, maths::lerp(f32, f32, f32, f32, f32) -> f32),
+        entry!(0x004b_5440, maths::distance_against(Ptr, Ptr, f32) -> i32),
+        entry!(0x004b_5470, maths::length_against(Ptr, f32) -> i32),
+        entry!(0x004b_9ba0, maths::map_first(Ptr) -> u32),
+        // The shared helpers: list walks, counted pointers, growing arrays, the heap context scope,
+        // the reference of a node, a rendered texture, the getters.
+        entry!(0x0057_cbe0, helpers::list_step(Ptr, Ptr) -> u32),
+        entry!(0x0076_b610, helpers::word_8_is_zero(Ptr) -> bool),
+        entry!(0x004f_9bf0, helpers::word_at_ac(Ptr) -> u32),
+        entry!(0x0056_c7f0, helpers::held_at_2c(Ptr) -> u32),
+        entry!(0x004b_6e70, helpers::held_at_13c(Ptr) -> u32),
+        entry!(0x0055_9a40, helpers::pointer_copy(Ptr, Ptr) -> Ptr),
+        entry!(0x0066_b0d0, helpers::pointer_assign(Ptr, Ptr) -> Ptr),
+        entry!(0x0045_18e0, helpers::cell_has_water(Ptr) -> bool),
+        entry!(0x00a7_b850, helpers::tri_list(Ptr) -> u32),
+        entry!(0x00a7_b860, helpers::tri_shape_data_rtti() -> Ptr),
+        entry!(0x0049_5d50, helpers::blend_interpolator_at(Ptr, u8) -> Ptr),
+        entry!(0x00a8_9af0, helpers::nothing(Ptr, u32)),
+        entry!(0x0043_8b90, helpers::array_is_full(Ptr) -> bool),
+        entry!(0x009a_3910, helpers::array_next_capacity(Ptr) -> u32),
+        entry!(0x0076_1540, helpers::array_add_slot(Ptr) -> u32),
+        entry!(0x0040_4f50, helpers::heap_context() -> u32),
+        entry!(0x0040_4f30, helpers::set_heap_context(u32)),
+        entry!(0x0040_4f00, helpers::scope_start(Ptr, u32, u8, u32, u32)),
+        entry!(0x0040_4eb0, helpers::scope_enter(Ptr, u32, u8, u32, u32) -> Ptr),
+        entry!(0x0040_4f70, helpers::scope_restore(Ptr)),
+        entry!(0x0040_4ee0, helpers::scope_leave(Ptr)),
+        entry!(0x004b_c320, helpers::rendered_texture(Ptr, u32) -> u32),
+        entry!(0x0056_f930, helpers::reference_for_3d(u32) -> u32),
+        // NiObjectNET's extra data by name.
+        entry!(0x00a5_bdd0, extra::get_extra_data(Ptr, Ptr) -> Ptr),
     ]
 }

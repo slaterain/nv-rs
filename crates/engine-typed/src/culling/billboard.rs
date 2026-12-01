@@ -48,9 +48,8 @@ const ALIGNED: u32 = 0x0109_deb0;
 const MIN_LENGTH_A: u32 = 0x0109_59f4;
 const MIN_LENGTH_B: u32 = 0x0109_deb8;
 const START_MATRIX: u32 = 0x011a_9448;
-/// `NiPoint3 * NiMatrix3` (`004b3ae0`, `cdecl(out, vector, matrix)`) and `NiPoint3::UnitCross`
-/// (`0053d1a0`, `thiscall(this, out, other)`): translated, by address.
-const VECTOR_TIMES: u32 = 0x004b_3ae0;
+/// `NiPoint3::UnitCross` (`0053d1a0`, `thiscall(this, out, other)`): translated, by address (`NiPoint3
+/// * NiMatrix3`, `004b3ae0`, is the scene family's [`scene::maths::row_times`]).
 const UNIT_CROSS: u32 = 0x0053_d1a0;
 
 /// `count` words from `from` to `to` (`REP MOVSD` or word moves: no float is quieted).
@@ -258,7 +257,12 @@ impl Frame {
 
 /// The vector at `vector` times the world rotation (`004b3ae0` into `out`), copied back over it.
 fn rotate_in_place(e: &mut Engine, out: u32, vector: u32, rotation: u32) {
-    let result = e.call(VECTOR_TIMES, &args![out, vector, rotation]).u32();
+    let result = typed_call!(
+        scene::FAMILY,
+        0x004b_3ae0,
+        scene::maths::row_times(e, Ptr::new(out), Ptr::new(vector), Ptr::new(rotation))
+    )
+    .addr();
     copy_words(e, result, vector, 3);
 }
 
@@ -284,9 +288,12 @@ fn camera_direction(e: &mut Engine, me: u32, camera: u32, delta: u32, scratch: u
         e.mem.set_u32(delta + k, d.to_bits());
     }
     let scale = f32::from_bits(x87_quiet_bits(e.mem.u32(me + SCALE)));
-    let rotated = e
-        .call(VECTOR_TIMES, &args![scratch, delta, me + ROTATE])
-        .ptr();
+    let rotated = typed_call!(
+        scene::FAMILY,
+        0x004b_3ae0,
+        scene::maths::row_times(e, Ptr::new(scratch), Ptr::new(delta), Ptr::new(me + ROTATE))
+    )
+    .cast();
     typed_call!(
         dispatch::FAMILY,
         0x0053_d280,

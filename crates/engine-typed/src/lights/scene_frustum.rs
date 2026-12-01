@@ -26,6 +26,7 @@ use super::scene_light::{release, set_held_1a0};
 use super::ShadowSceneLight;
 use super::FAMILY;
 use crate::native::{float_precision, to_float, Real};
+use crate::scene::{extra, helpers};
 use crate::{scene_node, shader};
 use engine_core::ptr::Ptr;
 use engine_core::sync_direct::interlocked_increment;
@@ -636,7 +637,6 @@ const UNIT_CROSS: u32 = 0x0053_d1a0;
 /// scale (`double` 1.5 at `01016ff0`), cap (`float` 256.0 at `01032adc`), the field of view's
 /// scale (`double` 150.0 at `0106c948`), the sun offset (`double` 10.0 at `01020758`), the far
 /// plane's extra (`double` 400.0 at `0106b178`) and the near share (`double` 0.2 at `01018a90`).
-const GET_EXTRA_DATA: u32 = 0x00a5_bdd0;
 const EXTRA_DATA_NAME: u32 = 0x0120_31e4;
 const EXTENT_SCALE: u32 = 0x0101_6ff0;
 const EXTENT_CAP: u32 = 0x0103_2adc;
@@ -651,7 +651,6 @@ const NEAR_SHARE: u32 = 0x0101_8a90;
 /// pass flag (`011f91b0`).
 const SCRIPT_TEST: u32 = 0x005b_f7b0;
 const ACCUMULATOR_SOURCE: u32 = 0x00b5_40f0;
-const NI_POINTER_ASSIGN: u32 = 0x0066_b0d0;
 const NEW_OBJECT: u32 = 0x00aa_13e0;
 const NI_CAMERA_CONSTRUCT: u32 = 0x00a7_12f0;
 const LOOK_AT_WORLD_POINT: u32 = 0x00a7_01b0;
@@ -725,7 +724,12 @@ pub fn setup_frustum_depth_map(
 /// `NiAVObject::GetExtraData` of the extents' name on the shadow scene.
 fn extents_data(e: &mut Engine, scene: u32) -> u32 {
     let name = e.global::<u32>(EXTRA_DATA_NAME);
-    e.call(GET_EXTRA_DATA, &args![scene, name]).u32()
+    typed_call!(
+        crate::scene::FAMILY,
+        0x00a5_bdd0,
+        extra::get_extra_data(e, Ptr::new(scene), Ptr::new(name))
+    )
+    .addr()
 }
 
 /// `NiPoint3::operator*` (`0045bb20`): the point at `point` times `scale` into `out`; answers `out`.
@@ -895,7 +899,11 @@ fn shadow_camera<R: Real>(
     let accumulator_slot = base.wrapping_add(ShadowSceneLight::spShadowAccumulator.off);
     let camera_slot = base.wrapping_add(ShadowSceneLight::spShadowCamera.off);
     let accumulator = e.call(ACCUMULATOR_SOURCE, &args![]).u32();
-    e.call(NI_POINTER_ASSIGN, &args![accumulator_slot, accumulator]);
+    typed_call!(
+        crate::scene::FAMILY,
+        0x0066_b0d0,
+        helpers::pointer_assign(e, Ptr::new(accumulator_slot), Ptr::new(accumulator))
+    );
     let accumulator = e.get(this, ShadowSceneLight::spShadowAccumulator);
     e.mem.set_u32(accumulator.wrapping_add(0x19c), 7);
     if e.get(this, ShadowSceneLight::spShadowCamera) == 0 {
@@ -905,7 +913,11 @@ fn shadow_camera<R: Real>(
         } else {
             0
         };
-        e.call(NI_POINTER_ASSIGN, &args![camera_slot, camera]);
+        typed_call!(
+            crate::scene::FAMILY,
+            0x0066_b0d0,
+            helpers::pointer_assign(e, Ptr::new(camera_slot), Ptr::new(camera))
+        );
     }
     let camera = e.get(this, ShadowSceneLight::spShadowCamera);
     set_three(e, camera.wrapping_add(0x58), origin);
@@ -1034,7 +1046,6 @@ const DEPTH_VALUE_SET: u32 = 0x0120_03c4;
 const RENDER_MANAGER: u32 = 0x011f_91ac;
 const PASS_ADD: u32 = 0x00ba_3cb0;
 const RENDER_PASS: u32 = 0x00b9_7550;
-const DEBUG_TEXTURE: u32 = 0x004b_c320;
 const DEBUG_SHOWER: u32 = 0x00b5_5560;
 const DEBUG_SHOW: u32 = 0x00bd_22c0;
 
@@ -1181,7 +1192,11 @@ fn render_frustum_depth_map_in<R: Real>(
     }
     if e.get(this, ShadowSceneLight::bShowDebugTexture) != 0 {
         let map = e.get(this, ShadowSceneLight::spDynamicShadowMap);
-        let texture = e.call(DEBUG_TEXTURE, &args![map, 0u32]).u32();
+        let texture = typed_call!(
+            crate::scene::FAMILY,
+            0x004b_c320,
+            helpers::rendered_texture(e, Ptr::new(map), 0)
+        );
         let shower = e.call(DEBUG_SHOWER, &args![9u32]).u32();
         e.call(DEBUG_SHOW, &args![shower, texture]);
     }

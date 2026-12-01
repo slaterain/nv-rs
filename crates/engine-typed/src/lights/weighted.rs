@@ -28,8 +28,8 @@ const SUN_LIGHT: u32 = 0xe0;
 const FLAGS: u32 = 0x30;
 const WORLD_TRANSLATE: u32 = 0x8c;
 const WORLD_SCALE: u32 = 0x98;
-/// The extra data (`00a5bdd0` with the name at `012031e4`): its offset (+0xc) and extents (+0x18).
-const GET_EXTRA_DATA: u32 = 0x00a5_bdd0;
+/// The extra data (the scene family's `00a5bdd0` with the name at `012031e4`): its offset (+0xc)
+/// and extents (+0x18).
 const EXTRA_DATA_NAME: u32 = 0x0120_31e4;
 /// The zero point (`011f426c`) and the colour sum's start (`011f4998`).
 const ZERO_POINT: u32 = 0x011f_426c;
@@ -173,7 +173,12 @@ pub fn compute_weighted(
         let mut cursor = NodeLights::new();
         let scene = e.mem.u32(this.wrapping_add(LIGHT_SHADOW_SCENE));
         let name = e.global::<u32>(EXTRA_DATA_NAME);
-        let extra = e.call(GET_EXTRA_DATA, &args![scene, name]).u32();
+        let extra = typed_call!(
+            crate::scene::FAMILY,
+            0x00a5_bdd0,
+            crate::scene::extra::get_extra_data(e, Ptr::new(scene), Ptr::new(name))
+        )
+        .addr();
         let scene = e.mem.u32(this.wrapping_add(LIGHT_SHADOW_SCENE));
         let mut position = read_words(e, scene.wrapping_add(WORLD_TRANSLATE));
         let extents = if extra != 0 {

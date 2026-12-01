@@ -94,8 +94,8 @@ const TANGENT: u32 = 0x00ec_a590;
 /// (its world space +0x88, interior cell +0x34, the object at +0x68), the terrain manager of a world
 /// space (`00586170`), the test of what +0x68 holds (`00476c90`, a plain getter of its +0xf8 word,
 /// by address; no extender patches it: JIP LN's G118 patches `8c227f` and only names it), a cell's
-/// distance (`00544bd0`, a float in `ST0`), and the far distance's mix of three settings
-/// (`004b3ab0`, five floats, a float in `ST0`). The settings are those of [`FAR_MAX`],
+/// distance (`00544bd0`, a float in `ST0`); the far distance's mix of three settings is the scene
+/// family's interpolation (`004b3ab0`, [`scene::maths::lerp`]). The settings are those of [`FAR_MAX`],
 /// [`FAR_PCT`] and [`FAR_MIN`].
 const GAME_DEFAULT_FAR: u32 = 0x010c_26d8;
 const TES: u32 = 0x011d_ea10;
@@ -105,7 +105,6 @@ const TES_68: u32 = 0x68;
 const TERRAIN_MANAGER: u32 = 0x0058_6170;
 const CELL_TEST: u32 = 0x0047_6c90;
 const CELL_DISTANCE: u32 = 0x0054_4bd0;
-const MIX: u32 = 0x004b_3ab0;
 
 #[inline(always)]
 fn word(e: &Engine, at: u32) -> u32 {
@@ -514,5 +513,9 @@ pub fn game_far_distance(e: &mut Engine, this: Ptr) -> f32 {
     };
     let pct = setting(e, FAR_PCT);
     let min = setting(e, FAR_MIN);
-    e.call(MIX, &args![min, d, 0.0f32, 1.0f32, pct]).f32()
+    typed_call!(
+        scene::FAMILY,
+        0x004b_3ab0,
+        scene::maths::lerp(e, min, d, 0.0, 1.0, pct)
+    )
 }

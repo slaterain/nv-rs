@@ -26,7 +26,7 @@
 use super::lifetime;
 use super::walk::{self, slot_word};
 use super::{ShadowSceneLight, FAMILY};
-use crate::{culling, scene_node};
+use crate::{culling, scene, scene_node};
 use engine_core::ptr::Ptr;
 use engine_core::x87::x87_quiet_bits;
 use engine_core::{args, typed_call, Engine};
@@ -75,8 +75,6 @@ const ARRAY_CAPACITY: u32 = 0xc;
 /// The world's scene node (`011f91c8`) and the `double` a light's dimmer must reach (`0103c7c8`).
 const WORLD_NODE: u32 = 0x011f_91c8;
 const DIMMER_LIMIT: u32 = 0x0103_c7c8;
-/// The generic arrays' slot reservation (`00761540`, `fastcall(array)`), by address.
-const ARRAY_RESERVE: u32 = 0x0076_1540;
 /// The search's compare the exe passes (`00b5a980`): this family's [`words_equal`].
 const WORDS_EQUAL: u32 = 0x00b5_a980;
 /// A search's answer for "not there".
@@ -122,7 +120,11 @@ fn inline_index_of(e: &Engine, array: u32, value: u32) -> Option<u32> {
 /// `00761540`) takes `value`.
 fn append(e: &mut Engine, array: u32, value: u32, generic: bool) {
     let slot = if generic {
-        e.call(ARRAY_RESERVE, &args![array]).u32()
+        typed_call!(
+            scene::FAMILY,
+            0x0076_1540,
+            scene::helpers::array_add_slot(e, Ptr::new(array))
+        )
     } else {
         typed_call!(
             scene_node::FAMILY,

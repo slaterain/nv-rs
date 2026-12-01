@@ -43,6 +43,15 @@ layout! {
 }
 
 const INVALID_COST: u32 = 0x0101_2054; // float -1.0 in the exe
+/// The heap context scope (`00404eb0` constructor, `00404ee0` destructor, over `00404f00`,
+/// `00404f70`) and the thread block's context word (`00404f50` get, `00404f30` set): typed in the
+/// scene family, so called by address.
+const SCOPE_ENTER: u32 = 0x0040_4eb0;
+const SCOPE_LEAVE: u32 = 0x0040_4ee0;
+const SCOPE_START: u32 = 0x0040_4f00;
+const SCOPE_RESTORE: u32 = 0x0040_4f70;
+const HEAP_CONTEXT: u32 = 0x0040_4f50;
+const SET_HEAP_CONTEXT: u32 = 0x0040_4f30;
 
 fn quiet_f32(value: f32) -> f32 {
     let bits = value.to_bits();
@@ -725,7 +734,10 @@ pub fn fn_00404dc0(e: &mut Engine, left: Ptr, right: Ptr) -> i32 {
 // Translation incomplete: 00404de0 - compiler SEH unwinding is not modeled.
 pub fn setting_collection_map_add(e: &mut Engine, this: Ptr, setting: Ptr) {
     e.with_stack(8, |e, guard| {
-        fn_00404eb0(e, guard, 9, true, Ptr::new(0x0101_2220), 0x21b);
+        e.call(
+            SCOPE_ENTER,
+            &args![guard, 9u32, 1u8, 0x0101_2220u32, 0x21bu32],
+        );
         if !setting.is_null() {
             let key = typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, setting))
                 .into_ret()
@@ -753,7 +765,7 @@ pub fn setting_collection_map_add(e: &mut Engine, this: Ptr, setting: Ptr) {
                 }
             }
         }
-        fn_00404ee0(e, guard);
+        e.call(SCOPE_LEAVE, &args![guard]);
     });
 }
 
@@ -763,18 +775,19 @@ pub fn fn_00404eb0(
     e: &mut Engine,
     this: Ptr,
     new_value: u32,
-    mode: bool,
+    mode: u8,
     source: Ptr,
     line: u32,
 ) -> Ptr {
-    fn_00404f00(e, this, new_value, mode, source, line);
+    // The mode is pushed as its byte (`MOVZX`).
+    e.call(SCOPE_START, &args![this, new_value, mode, source, line]);
     this
 }
 
 // Translated from 00404ee0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Restore the TLS setting guard's saved value.
 pub fn fn_00404ee0(e: &mut Engine, this: Ptr) {
-    fn_00404f70(e, this);
+    e.call(SCOPE_RESTORE, &args![this]);
 }
 
 // Translated from 00404f00 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -783,13 +796,13 @@ pub fn fn_00404f00(
     e: &mut Engine,
     this: Ptr,
     new_value: u32,
-    _unused_mode: bool,
+    _unused_mode: u8,
     _unused_source: Ptr,
     _unused_line: u32,
 ) {
-    let previous = fn_00404f50(e);
+    let previous = e.call(HEAP_CONTEXT, &args![]).u32();
     e.mem.set_u32(this.addr(), previous);
-    fn_00404f30(e, new_value);
+    e.call(SET_HEAP_CONTEXT, &args![new_value]);
 }
 
 // Translated from 00404f30 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -810,7 +823,7 @@ pub fn fn_00404f50(e: &mut Engine) -> u32 {
 /// Restore a saved thread-local setting guard value.
 pub fn fn_00404f70(e: &mut Engine, this: Ptr) {
     let previous = e.mem.u32(this.addr());
-    fn_00404f30(e, previous);
+    e.call(SET_HEAP_CONTEXT, &args![previous]);
 }
 
 // Translated from 00404f90 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -836,7 +849,10 @@ pub fn setting_collection_map_remove(e: &mut Engine, this: Ptr, setting: Ptr) {
 // Translation incomplete: 00404fd0 - compiler SEH unwinding is not modeled.
 pub fn setting_collection_map_get_viewer_strings(e: &mut Engine, this: Ptr, output: Ptr) -> u32 {
     e.with_stack(4, |e, guard| {
-        fn_00404eb0(e, guard, 9, true, Ptr::new(0x0101_2220), 0x239);
+        e.call(
+            SCOPE_ENTER,
+            &args![guard, 9u32, 1u8, 0x0101_2220u32, 0x239u32],
+        );
         let count = e.with_stack(12, |e, work| {
             let map = this.byte_add(0x10c);
             let first = e.call(0x004b_9ba0, &args![map]).u32();
@@ -855,7 +871,7 @@ pub fn setting_collection_map_get_viewer_strings(e: &mut Engine, this: Ptr, outp
             }
             count
         });
-        fn_00404ee0(e, guard);
+        e.call(SCOPE_LEAVE, &args![guard]);
         count
     })
 }
@@ -898,7 +914,10 @@ pub fn setting_collection_map_read_settings(
     this: Ptr<SettingCollectionMap>,
 ) -> bool {
     e.with_stack(4, |e, guard| {
-        fn_00404eb0(e, guard, 9, true, Ptr::new(0x0101_2220), 0x278);
+        e.call(
+            SCOPE_ENTER,
+            &args![guard, 9u32, 1u8, 0x0101_2220u32, 0x278u32],
+        );
         let mut success = fn_00404d30(e, this) as u8;
         if success != 0 {
             e.with_stack(12, |e, work| {
@@ -918,7 +937,7 @@ pub fn setting_collection_map_read_settings(
                 }
             });
         }
-        fn_00404ee0(e, guard);
+        e.call(SCOPE_LEAVE, &args![guard]);
         success != 0
     })
 }
@@ -1091,9 +1110,9 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00404da0, fn_00404da0(Ptr)),
         entry!(0x00404dc0, fn_00404dc0(Ptr, Ptr) -> i32),
         entry!(0x00404de0, setting_collection_map_add(Ptr, Ptr)),
-        entry!(0x00404eb0, fn_00404eb0(Ptr, u32, bool, Ptr, u32) -> Ptr),
+        entry!(0x00404eb0, fn_00404eb0(Ptr, u32, u8, Ptr, u32) -> Ptr),
         entry!(0x00404ee0, fn_00404ee0(Ptr)),
-        entry!(0x00404f00, fn_00404f00(Ptr, u32, bool, Ptr, u32)),
+        entry!(0x00404f00, fn_00404f00(Ptr, u32, u8, Ptr, u32)),
         entry!(0x00404f30, fn_00404f30(u32)),
         entry!(0x00404f50, fn_00404f50() -> u32),
         entry!(0x00404f70, fn_00404f70(Ptr)),
@@ -2051,7 +2070,7 @@ mod tests {
         fn_00404f30(&mut e, 31);
         let guard = Ptr::new(e.mem.alloc(4));
         assert_eq!(
-            fn_00404eb0(&mut e, guard, 9, true, Ptr::new(0x1234), 44),
+            fn_00404eb0(&mut e, guard, 9, 1, Ptr::new(0x1234), 44),
             guard
         );
         assert_eq!(e.mem.u32(guard.addr()), 31);
@@ -2072,7 +2091,7 @@ mod tests {
         let (mut e, _, _) = setup();
         let guard = Ptr::new(e.mem.alloc(4));
         fn_00404f30(&mut e, 5);
-        fn_00404f00(&mut e, guard, 11, false, Ptr::NULL, 0);
+        fn_00404f00(&mut e, guard, 11, 0, Ptr::NULL, 0);
         assert_eq!(e.mem.u32(guard.addr()), 5);
         assert_eq!(fn_00404f50(&mut e), 11);
     }

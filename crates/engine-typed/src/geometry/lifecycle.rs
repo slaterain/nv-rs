@@ -11,7 +11,8 @@ use super::data::release_group;
 use super::layout::{BinaryStream, GeometryData, Stream};
 use super::{low_byte, low_half};
 use engine_core::ptr::Ptr;
-use engine_core::{args, Engine};
+use crate::scene;
+use engine_core::{args, typed_call, Engine};
 
 /// The memory manager (`011f6238`) and its allocate and free (`00aa3e40`, `00aa4060`, `thiscall`,
 /// one word each).
@@ -29,7 +30,6 @@ const RENDERER: u32 = 0x011f_4748;
 /// `SaveBinary` (`00a69ac0`, `00eb5410`), all `thiscall`.
 const OBJECT_LOAD_BINARY: u32 = 0x00a5_d610;
 const OBJECT_DESTRUCT: u32 = 0x00a5_d3d0;
-const OBJECT_SAVE_STEP: u32 = 0x00a8_9af0;
 const GET_GROUP_FROM_ID: u32 = 0x00a6_34e0;
 const GROUP_ID: u32 = 0x00a6_34f0;
 const LINK_STEP: u32 = 0x00a6_45b0;
@@ -346,7 +346,11 @@ pub fn save_binary(e: &mut Engine, this: Ptr, stream: Ptr) {
     let data = this.cast::<GeometryData>();
     let base = this.addr();
     let s = stream.cast::<Stream>();
-    e.call(OBJECT_SAVE_STEP, &args![this, stream]);
+    typed_call!(
+        scene::FAMILY,
+        0x00a8_9af0,
+        scene::helpers::nothing(e, this, stream.addr())
+    );
     let group = e.mem.u32(GEOMETRY_GROUP);
     let id = e.call(GROUP_ID, &args![stream, group]).u32();
     write_local(e, s, id, 4);

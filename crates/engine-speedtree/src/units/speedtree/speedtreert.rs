@@ -3313,7 +3313,7 @@ pub fn fn_00b0ad00(e: &mut Engine, this: Ptr<CSpeedTreeRT>, out: u32, lod: f32) 
             e.mem.set_u8(out + 0xB4, 0);
         } else {
             let sentinel = f32::from_bits(pushed_float(e, 0x0101_2054));
-            let level = fn_00b08610(e, this, sentinel);
+            let level = e.call(0x00b0_8610, &args![this, sentinel]).u16();
             if u32::from(level) < u32::from(e.call(0x00b0_8710, &args![this]).u16()) {
                 call_leaf_geometry(e, this, 0x00b2_8e40, out + 0x78, u32::from(level), angles);
                 e.mem.set_u8(out + 0x78, 1);
@@ -3398,7 +3398,7 @@ pub fn fn_00b0bc00(e: &mut Engine, this: Ptr<CSpeedTreeRT>, out: u32, level: i16
         e.mem.set_u8(out + 0xB4, 0);
     } else {
         let sentinel = f32::from_bits(pushed_float(e, 0x0101_2054));
-        let discrete = fn_00b08610(e, this, sentinel);
+        let discrete = e.call(0x00b0_8610, &args![this, sentinel]).u16();
         if u32::from(discrete) < u32::from(e.call(0x00b0_8710, &args![this]).u16()) {
             call_leaf_geometry(
                 e,

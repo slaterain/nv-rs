@@ -162,6 +162,14 @@ const POINT3_SCALED: u32 = 0x004a_3760;
 const POINT3_ADD_ASSIGN: u32 = 0x0063_c8a0;
 /// `00408820(float)` (ST0): the absolute value of a float.
 const FLOAT_ABSOLUTE_VALUE: u32 = 0x0040_8820;
+/// `NiMatrix3::Inverse_ov2` (`004b46a0`, `thiscall(this, out)`) and the
+/// matrix zeroing (`004b4600`, `thiscall(this)`), which `NiMatrix3::Inverse`
+/// calls (both typed in the scene family).
+const MATRIX_INVERSE: u32 = 0x004b_46a0;
+const MATRIX_ZERO: u32 = 0x004b_4600;
+/// `004b5470(vector, radius)` (cdecl): the squared length against the
+/// squared radius (typed in the scene family).
+const LENGTH_AGAINST_RADIUS: u32 = 0x004b_5470;
 /// `0040eb10(a, b, tolerance)` (cdecl): whether two floats differ by at
 /// most the tolerance.
 const FLOATS_NEAR: u32 = 0x0040_eb10;
@@ -1301,22 +1309,34 @@ pub fn fn_004b3890(
 
 // Translated from 004b3ab0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Linear interpolation for `(a, b, t0, t1, t)`: `a + (b - a) * (t - t0) /
-/// (t1 - t0)`.
+/// (t1 - t0)`. `FLD t; FSUB t0; FLD t1; FSUB t0; FDIVP; FLD b; FSUB a; FMULP;
+/// FADD a; FSTP dword`: each step at the running thread's precision (the
+/// subtrahends and the last addend memory operands), then stored as a float.
 pub fn fn_004b3ab0(_e: &mut Engine, a: f32, b: f32, t0: f32, t1: f32, t: f32) -> f32 {
-    let ratio = (t as f64 - t0 as f64) / (t1 as f64 - t0 as f64);
-    (ratio * (b as f64 - a as f64) + a as f64) as f32
+    let (a, b, t0, t1, t) = (a.to_bits(), b.to_bits(), t0.to_bits(), t1.to_bits(), t.to_bits());
+    let ratio = x87_div(
+        x87_sub(x87_load32(t), x87_m32(t0)),
+        x87_sub(x87_load32(t1), x87_m32(t0)),
+    );
+    let span = x87_sub(x87_load32(b), x87_m32(a));
+    f32::from_bits(x87_store32(x87_add(x87_mul(ratio, span), x87_m32(a))))
 }
 
 // Translated from 004b3ae0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `NiPoint3 * NiMatrix3` (the vector as a row of the nine floats by rows):
 /// built into `out`, which it returns. `(out, vector, matrix)`, cdecl.
 pub fn fn_004b3ae0(e: &mut Engine, out: Ptr, vector: Ptr, matrix: Ptr) -> Ptr {
-    let v = |e: &Engine, i: u32| e.mem.f32(vector.addr() + 4 * i) as f64;
-    let m = |e: &Engine, i: u32| e.mem.f32(matrix.addr() + 4 * i) as f64;
-    let (v0, v1, v2) = (v(e, 0), v(e, 1), v(e, 2));
-    let z = (v0 * m(e, 2) + v1 * m(e, 5) + v2 * m(e, 8)) as f32;
-    let y = (v0 * m(e, 1) + v1 * m(e, 4) + v2 * m(e, 7)) as f32;
-    let x = (v0 * m(e, 0) + v1 * m(e, 3) + v2 * m(e, 6)) as f32;
+    // Each component as the exe sums it (004b3ae9..004b3b6e): `FLD` the vector's axis, `FMUL` the
+    // matrix's entry (a memory operand), three times, added with `FADDP`, each operation at the
+    // thread's precision, then stored as a float: z first, then y, then x.
+    let v = [0, 1, 2].map(|i| e.mem.u32(vector.addr().wrapping_add(4 * i)));
+    let column = |e: &Engine, c: u32| {
+        let m = [0, 1, 2].map(|r| e.mem.u32(matrix.addr().wrapping_add(4 * (3 * r + c))));
+        f32::from_bits(x87_dot3_store32(v, m))
+    };
+    let z = column(e, 2);
+    let y = column(e, 1);
+    let x = column(e, 0);
     typed_call!(leaf::FAMILY, 0x0041_6870, leaf::point3_new(e, out, x, y, z));
     out
 }
@@ -1463,7 +1483,7 @@ fn snap_geometry(
     );
     let first_transform = e.call(WORLD_TRANSFORM, &args![first]).u32();
     let second_transform = e.call(WORLD_TRANSFORM, &args![second]).u32();
-    ni_matrix3_inverse(e, Ptr::new(second_transform), Ptr::new(inverse));
+    e.call(0x004b_45b0, &args![second_transform, inverse]);
     let rotation = e
         .call(MATRIX_PRODUCT, &args![inverse, product, first_transform])
         .u32();
@@ -1623,13 +1643,14 @@ pub fn fn_004b4500(e: &mut Engine, this: Ptr, out: Ptr, vector: Ptr) -> Ptr {
 /// into `out`, which it returns; all zeros when [`ni_matrix3_inverse_ov2`]
 /// finds `this` singular.
 pub fn ni_matrix3_inverse(e: &mut Engine, this: Ptr, out: Ptr) -> Ptr {
-    let result = e.mem.alloc(0x24);
-    typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, result));
-    if !ni_matrix3_inverse_ov2(e, this, Ptr::new(result)) {
-        fn_004b4600(e, Ptr::new(result));
-    }
-    copy_words(e, out.addr(), result, 9);
-    e.mem.free(result);
+    // The matrix is a 0x24-byte local of the exe's frame.
+    e.with_stack(0x24, |e, result| {
+        typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, result));
+        if !e.call(MATRIX_INVERSE, &args![this, result]).bool() {
+            e.call(MATRIX_ZERO, &args![result]);
+        }
+        copy_words(e, out.addr(), result.addr(), 9);
+    });
     out
 }
 
@@ -1657,36 +1678,47 @@ pub fn fn_004b4660(e: &mut Engine, this: Ptr, column: u32, x: f32, y: f32, z: f3
 /// determinant and returns true; when the determinant's absolute value
 /// (`00408820`) is at most `1e-6` returns false with the unscaled adjugate
 /// left in `out`.
+///
+/// As the exe does it (004b46ac..004b4865), each step at the running
+/// thread's precision: each adjugate entry is `FLD` an entry of `this`,
+/// `FMUL` another, the same for the second product, `FSUBP`, `FSTP dword`
+/// into `out`, the entries of `this` read afresh for each (so an `out` that
+/// is `this` sees the entries already written); the determinant is `this`'s
+/// first row times `out`'s first column (`FMUL` memory operands, `FADDP`),
+/// stored as a float; its reciprocal is `FLD1; FDIVRP`, stored as a float;
+/// each entry of `out` is `FLD`, `FMUL` the reciprocal, `FSTP dword`.
 pub fn ni_matrix3_inverse_ov2(e: &mut Engine, this: Ptr, out: Ptr) -> bool {
-    let mut m = [0.0f64; 9];
-    for (i, value) in m.iter_mut().enumerate() {
-        *value = e.mem.f32(this.addr() + 4 * i as u32) as f64;
-    }
-    let adjugate = [
-        m[4] * m[8] - m[5] * m[7],
-        m[2] * m[7] - m[1] * m[8],
-        m[1] * m[5] - m[2] * m[4],
-        m[5] * m[6] - m[3] * m[8],
-        m[0] * m[8] - m[2] * m[6],
-        m[2] * m[3] - m[0] * m[5],
-        m[3] * m[7] - m[4] * m[6],
-        m[1] * m[6] - m[0] * m[7],
-        m[0] * m[4] - m[1] * m[3],
+    // (first, second, third, fourth): out[k] = this[first] * this[second] - this[third] * this[fourth].
+    const ADJUGATE: [[u32; 4]; 9] = [
+        [4, 8, 5, 7],
+        [2, 7, 1, 8],
+        [1, 5, 2, 4],
+        [5, 6, 3, 8],
+        [0, 8, 2, 6],
+        [2, 3, 0, 5],
+        [3, 7, 4, 6],
+        [1, 6, 0, 7],
+        [0, 4, 1, 3],
     ];
-    for (i, value) in adjugate.iter().enumerate() {
-        e.mem.set_f32(out.addr() + 4 * i as u32, *value as f32);
+    let m = |e: &Engine, i: u32| e.mem.u32(this.addr().wrapping_add(4 * i));
+    let o = |e: &Engine, i: u32| e.mem.u32(out.addr().wrapping_add(4 * i));
+    for (k, [a, b, c, d]) in (0u32..).zip(ADJUGATE) {
+        let first = x87_mul(x87_load32(m(e, a)), x87_m32(m(e, b)));
+        let second = x87_mul(x87_load32(m(e, c)), x87_m32(m(e, d)));
+        let entry = x87_store32(x87_sub(first, second));
+        e.mem.set_u32(out.addr().wrapping_add(4 * k), entry);
     }
-    let o = |e: &Engine, i: u32| e.mem.f32(out.addr() + 4 * i) as f64;
-    let determinant = (m[0] * o(e, 0) + m[1] * o(e, 3) + m[2] * o(e, 6)) as f32;
+    let row = [m(e, 0), m(e, 1), m(e, 2)];
+    let determinant = f32::from_bits(x87_dot3_store32(row, [o(e, 0), o(e, 3), o(e, 6)]));
     let magnitude = e.call(FLOAT_ABSOLUTE_VALUE, &args![determinant]).f64();
     let limit: f64 = e.global(SINGULAR_DETERMINANT);
     if magnitude <= limit {
         return false;
     }
-    let inverse = (1.0 / determinant as f64) as f32;
+    let inverse = x87_store32(x87_div(1.0, x87_load32(determinant.to_bits())));
     for i in 0..9 {
-        let scaled = (o(e, i) * inverse as f64) as f32;
-        e.mem.set_f32(out.addr() + 4 * i, scaled);
+        let scaled = x87_mul_store32(o(e, i), inverse);
+        e.mem.set_u32(out.addr().wrapping_add(4 * i), scaled);
     }
     true
 }
@@ -2110,7 +2142,9 @@ pub fn fn_004b5440(e: &mut Engine, this: Ptr, other: Ptr, radius: f32) -> i32 {
         let vector = e
             .call(POINT3_SUBTRACT, &args![this, difference, other])
             .u32();
-        fn_004b5470(e, Ptr::new(vector), radius)
+        // The radius is pushed through the x87 stack (`FLD; FSTP [ESP]`).
+        e.call(LENGTH_AGAINST_RADIUS, &args![vector, x87_quiet(radius)])
+            .i32()
     })
 }
 
@@ -2121,7 +2155,8 @@ pub fn fn_004b5440(e: &mut Engine, this: Ptr, other: Ptr, radius: f32) -> i32 {
 /// unordered.
 pub fn fn_004b5470(e: &mut Engine, vector: Ptr, radius: f32) -> i32 {
     let length_squared = e.call(VECTOR_LENGTH_SQUARED, &args![vector]).f32();
-    let radius_squared = (radius as f64 * radius as f64) as f32;
+    // `FLD radius; FMUL radius; FSTP dword`: rounded at the thread's precision, then to a float.
+    let radius_squared = f32::from_bits(x87_mul_store32(radius.to_bits(), radius.to_bits()));
     if radius_squared > length_squared {
         -1
     } else if radius_squared < length_squared {
@@ -4962,6 +4997,48 @@ mod tests {
                 expected[axis] = value;
                 assert_eq!(read_floats(&e, out, 3), expected, "axis {axis}, {word:04x}");
             }
+        }
+    }
+
+    #[test]
+    fn the_inverse_the_row_product_and_the_interpolation_round_each_step_at_the_threads_precision() {
+        // As in the cross product's test: a product (1 + 2^-12)^2 = 1 + 2^-11 + 2^-24 is a tie at 24
+        // bits (main), rounding to 1 + 2^-11, and kept at 53 (the other threads); less 1 it leaves
+        // 2^-11 on main and 2^-11 + 2^-24 on the others, where rounding once (the f64 translations
+        // these replaced) gave the second on both.
+        let n = 1.0 + 2f32.powi(-12);
+        for (word, value) in [
+            (0x007f, 2f32.powi(-11)),
+            (
+                engine_core::x87::DEFAULT_CONTROL_WORD,
+                2f32.powi(-11) + 2f32.powi(-24),
+            ),
+        ] {
+            let mut e = engine();
+            point_doubles(&mut e);
+            // The inverse's first adjugate entry, m[4] m[8] - m[5] m[7]; the determinant
+            // 2^-10 times it is below 1e-6, so the unscaled adjugate stays in `out`.
+            let m = floats(
+                &mut e,
+                &[2f32.powi(-10), 0.0, 0.0, 0.0, n, 1.0, 0.0, 1.0, n],
+            );
+            let out = e.mem.alloc(0x24);
+            // The row product's x: v.x m[0] + v.y m[3] + v.z m[6].
+            let v = floats(&mut e, &[n, 1.0, 0.0]);
+            let rows = floats(&mut e, &[n, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
+            let row_out = e.mem.alloc(12);
+            engine_core::x87::set_control_word(word);
+            let invertible = e.call(0x004b_46a0, &args![p(m), p(out)]).bool();
+            e.call(0x004b_3ae0, &args![p(row_out), p(v), p(rows)]);
+            // (n - 0) / (1 - 0) * ((n - 1) - -1) + -1.
+            let lerp = e
+                .call(0x004b_3ab0, &args![-1.0f32, n - 1.0, 0.0f32, 1.0f32, n])
+                .f32();
+            engine_core::x87::set_control_word(engine_core::x87::DEFAULT_CONTROL_WORD);
+            assert!(!invertible, "{word:04x}");
+            assert_eq!(read_floats(&e, out, 1), vec![value], "{word:04x}");
+            assert_eq!(read_floats(&e, row_out, 1), vec![value], "{word:04x}");
+            assert_eq!(lerp, value, "{word:04x}");
         }
     }
 
