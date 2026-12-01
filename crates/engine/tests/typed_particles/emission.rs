@@ -42,7 +42,6 @@ const LINES_RTTI: u32 = 0x011f_4a48;
 /// The real functions a slot can hold.
 const EMIT_PARTICLES: u32 = 0x00c2_20c0;
 const ADD_PARTICLE: u32 = 0x00c2_4ea0;
-const RESOLVE_ADDED: u32 = 0x00c2_4d20;
 const DATA_REMOVE: u32 = 0x00c2_4cc0;
 const VOLUME_PLACE: u32 = 0x00c3_1cf0;
 const MESH_PLACE: u32 = 0x00c1_f5f0;
@@ -669,6 +668,8 @@ fn emit_controller(e: &mut Engine, emitter: u32, capacity: u32) -> u32 {
 fn particles_emit() {
     // The set's capacity (0, 1: grown at once; 8); the most a step emits (1, 5, 1000); the six words,
     // swept (the window and the frame: a NaN, a zero rate, a stop before the start each return early).
+    // The emitter a stand-in or a real one whose `EmitParticles` (slot +0xa4) the controller
+    // answers in place.
     for base in BY_THREAD {
         Diff::new(entry!(
             0x00c1_c3c0,
@@ -678,12 +679,20 @@ fn particles_emit() {
         .inputs(&inputs(&[
             &[Input::Of(&[0, 1, 8]), Input::Of(&[1, 5, 1000])],
             &EMIT_WORDS,
+            &[Input::Flag],
         ]))
         .max_cases(256)
         .setup(|e, case| {
             emission_stand_ins(e, &[]);
             e.mem.set_u16(0x011a_e75c, case.word(1) as u16);
-            let c = emit_controller(e, 0, case.word(0));
+            let em = if case.word(8) != 0 {
+                let em = emitter(e, case, 0, 0, false, 2);
+                set_slot(e, em, 0xa4, EMIT_PARTICLES);
+                em
+            } else {
+                0
+            };
+            let c = emit_controller(e, em, case.word(0));
             let mut args = vec![c];
             args.extend((2..8).map(|i| bits(case, i)));
             args
@@ -1019,8 +1028,9 @@ fn emitter(e: &mut Engine, case: &Case, count: u32, place: u32, rotation: bool, 
 #[test]
 fn particles_emit_particles() {
     // The count asked for (0, 1, 3); the live particles (0, 3: the data fills at 4); the ages (one
-    // above every life span, one below); the placement a stand-in or a box; a rotation modifier or
-    // not; `rand`'s values; the emitter's floats.
+    // above every life span, one below); the placement a stand-in, a box (the volume emitter's) or
+    // the mesh emitter's (one geometry); a rotation modifier or not; `rand`'s values; the emitter's
+    // floats.
     for base in BY_THREAD {
         Diff::new(entry!(
             0x00c2_20c0,
@@ -1032,7 +1042,7 @@ fn particles_emit_particles() {
                 Input::Of(&[0, 1, 3]),
                 Input::Of(&[0, 3]),
                 Input::Of(&[0, TEN]),
-                Input::Flag,
+                Input::Of(&[0, 1, 2]),
                 Input::Flag,
                 Input::Of(&[0, 1, 2]),
             ],
@@ -1046,11 +1056,22 @@ fn particles_emit_particles() {
                 _ => &[12345, 1, 30000, 2],
             };
             emission_stand_ins(e, rands);
-            let place = if case.word(3) != 0 { VOLUME_PLACE } else { 0 };
+            let place = [0, VOLUME_PLACE, MESH_PLACE][case.word(3) as usize];
             let em = emitter(e, case, case.word(1), place, case.word(4) != 0, 6);
-            if place != 0 {
+            if place == VOLUME_PLACE {
                 set_slot(e, em, 0xb0, BOX_PLACE);
                 words(e, em + 0x58, &[ONE, TWO, HALF]);
+            } else if place == MESH_PLACE {
+                // One geometry, no skinned data, the face emission (1), velocity along the normal.
+                let g = geometry(e, case, true, false, false, 6);
+                let geometries = block(e, 8, &[g, 0]);
+                e.mem.set_u32(em + 0x58, geometries);
+                e.mem.set_u16(em + 0x60, 1);
+                e.mem.set_u32(em + 0x68, 0);
+                e.mem.set_u16(em + 0x70, 0);
+                e.mem.set_u32(em + 0x74, 0);
+                e.mem.set_u32(em + 0x78, 1);
+                words(e, em + 0x7c, &[0, ONE, 0]);
             }
             let ages = block(e, 0xc, &[QUARTER, case.word(2), HALF]);
             vec![em, ONE, case.word(0), ages]

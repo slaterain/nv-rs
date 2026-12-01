@@ -24,7 +24,7 @@ mod emission;
 
 /// Where the test's virtual functions are registered: past `.text`, one per vtable slot.
 const VT_FN: u32 = 0x00ff_2000;
-/// The size of a test vtablnd where its slots' answers start after it.
+/// The size of a test vtable, and where its slots' answers start after it.
 const VT_SLOTS: u32 = 0x200;
 /// The log the stand-ins write (a count, then `(tag, word)` pairs), and the words a test sets for
 /// the hand-off's object (`LOG + 0x3ff0`).

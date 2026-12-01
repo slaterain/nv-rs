@@ -2057,7 +2057,7 @@ fn walk_of_the_scene() {
     .run()
     .assert_same();
     // Under the main thread's, the floats in 2^-4 to 4 ([`unit`]): the planes as in
-    // `frustum_planes_set`; the walk's verdicts read them. Within 4 ulps, or 2^-12 in value.
+    // `frustum_planes_set`; the walk's verdicts read them. Bit for bit (0 ulps): the planes are exact on main.
     let report = Diff::new(entry!(
         0x00c4_f070,
         process::bs_process_scene(Ptr<_>, u32, Ptr<_>, u32)
