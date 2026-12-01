@@ -128,7 +128,9 @@ pub fn ni_tri_based_geom_data_get_active_triangle_count(e: &mut Engine, this: Pt
 /// strip holding it, then reads the indices at its position `i` in that
 /// strip: `i`, `i + 1`, `i + 2`, the first two swapped when `i` is odd
 /// (the strip's alternating winding). No bounds checks: the exe reads past
-/// the arrays for an index beyond the last strip.
+/// the arrays for an index beyond the last strip. Each corner is read and
+/// stored in turn (`00a75e87`..`00a75ea5`), so a `first` inside the strip
+/// list changes what the second corner reads.
 pub fn ni_tri_strips_data_get_triangle_indices(
     e: &mut Engine,
     this: Ptr,
@@ -151,12 +153,14 @@ pub fn ni_tri_strips_data_get_triangle_indices(
         triangles = length.wrapping_sub(2) & 0xffff;
     }
     let at = list.wrapping_add((index & 0xffff) * 2);
-    let (a, b) = if index & 1 != 0 {
-        (e.mem.u16(at.wrapping_add(2)), e.mem.u16(at))
+    let (to_first, to_second) = if index & 1 != 0 {
+        (at.wrapping_add(2), at)
     } else {
-        (e.mem.u16(at), e.mem.u16(at.wrapping_add(2)))
+        (at, at.wrapping_add(2))
     };
+    let a = e.mem.u16(to_first);
     e.mem.set_u16(first.addr(), a);
+    let b = e.mem.u16(to_second);
     e.mem.set_u16(second.addr(), b);
     let c = e.mem.u16(at.wrapping_add(4));
     e.mem.set_u16(third.addr(), c);
@@ -652,6 +656,27 @@ mod b014_tests {
             let got = [e.mem.u16(out), e.mem.u16(out + 2), e.mem.u16(out + 4)];
             assert_eq!(got, expected, "triangle {triangle:#x}");
         }
+    }
+
+    #[test]
+    fn get_triangle_indices_reads_and_stores_each_corner_in_turn() {
+        // `first` is the strip list's entry 1: triangle 1 (odd) stores entry 2 there, then reads
+        // entry 1 for the second corner, so the second corner is entry 2's value too.
+        let mut e = Engine::new();
+        let data = e.mem.alloc(0x50);
+        let lengths = e.mem.alloc(8);
+        let lists = e.mem.alloc(0x20);
+        e.mem.set_u16(lengths, 4);
+        for i in 0..4u16 {
+            e.mem.set_u16(lists + 2 * u32::from(i), 100 + i);
+        }
+        e.mem.set_u32(data + 0x48, lengths);
+        e.mem.set_u32(data + 0x4c, lists);
+        let out = e.mem.alloc(6);
+        e.call(0x00a75e40, &args![data, 1u32, lists + 2, out, out + 2]);
+        assert_eq!(e.mem.u16(lists + 2), 102);
+        assert_eq!(e.mem.u16(out), 102);
+        assert_eq!(e.mem.u16(out + 2), 103);
     }
 
     #[test]

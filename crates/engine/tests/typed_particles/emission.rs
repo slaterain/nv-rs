@@ -134,10 +134,15 @@ fn emission_stand_ins(e: &mut Engine, rands: &[u32]) {
         0x0102_9000,
         0x0109_6000,
         0x0109_9000,
+        0x0109_a000,
         0x011f_3000,
     ] {
         e.map(page, 0x1000);
     }
+    // The bool and float interpolators' "no value" (`0109a914`: 2; `0109a918`: -FLT_MAX), which their
+    // own bodies read when a world puts them in the slots.
+    e.mem.set_u32(0x0109_a914, 2);
+    e.mem.set_u32(0x0109_a918, 0xff7f_ffff);
     e.mem.set_u64(0x0102_9790, 32767.0f64.to_bits());
     e.mem.set_u64(0x0101_2070, 1.0f64.to_bits());
     e.mem.set_u64(0x0102_8338, 512.0f64.to_bits());
