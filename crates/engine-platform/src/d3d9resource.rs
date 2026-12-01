@@ -1090,13 +1090,16 @@ const DECLARATION_SLOTS: [&str; 5] = [
     "GetDeclaration",
 ];
 
-/// What the old slot did, after a [`trap`] that let the call go on.
+/// What the old slot did, after a [`trap`] that let the call go on. The device lock first: the
+/// trap looks the object up in the layer's state, and the slot's work reaches it (as REVIEW-1303
+/// medium 1's `AddRef` and `Release`; the lock is taken again inside, which it allows).
 fn trap_forward(
     e: &mut Engine,
     this: Ptr,
     slot: usize,
     forward: impl FnOnce(&mut Engine) -> u32,
 ) -> u32 {
+    let _device = engine_core::real_threads::device_guard(e);
     if trap(e, this, slot).is_none() {
         unreachable!("the trap stops the run");
     }

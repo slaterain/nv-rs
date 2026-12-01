@@ -15407,7 +15407,8 @@ pub(crate) mod tests {
     /// included), as the old path's device entry does. Main, outside any section and without the
     /// lock, counts a native declaration; then, while another game thread holds its interface
     /// section, main's count waits for the lock and is one boundary from another thread of that
-    /// section. `w` is the world that forked before (one pool a process).
+    /// section. The trap of its old interface takes the lock first too. `w` is the world that
+    /// forked before (one pool a process).
     fn a_native_count_takes_the_device_lock(mut w: BulkWorld) -> BulkWorld {
         use engine_core::native_draw::{self as nd, Pass};
         use engine_core::real_threads as rt;
@@ -15427,6 +15428,27 @@ pub(crate) mod tests {
         assert_eq!(nd::add_ref(&mut w.e, decl).u32(), 2);
         assert_eq!(nd::release(&mut w.e, decl).u32(), 1);
         assert!(!rt::device_lock_held(&w.e), "given back");
+        // Its old interface reached without the lock (a path a census missed): the trap looks the
+        // object up under the device lock too (in tests it then stops the run, naming the object).
+        let depth = w.e.call_stack.len();
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            w.e.vcall(decl, 4 * 3, &[scratch + 0xc0])
+        }));
+        w.e.call_stack.truncate(depth);
+        let stop = r.expect_err("the trap stops the run in tests");
+        let text = stop
+            .downcast_ref::<String>()
+            .cloned()
+            .or_else(|| stop.downcast_ref::<&str>().map(|s| s.to_string()))
+            .unwrap_or_default();
+        assert!(
+            text.contains("TRAP: a native vertex declaration"),
+            "the trap, not the state reached unlocked: {text}"
+        );
+        assert!(
+            !rt::device_lock_held(&w.e),
+            "given back as the trap unwound"
+        );
         let game: fn(&mut Engine, u32, u32, &[u32]) -> u32 =
             |e, dev, slot, args| rt::device_vcall(e, dev, slot, args).u32();
         let boundaries = |e: &Engine| {

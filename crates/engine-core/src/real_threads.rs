@@ -1592,8 +1592,6 @@ fn run_thread(engine: SendEngine, world: &'static World, i: usize, start: u32, p
     world.kernel.unlock();
 }
 
-/// A platform function under the kernel lock: the one registered at the called address
-/// ([`Ctx::locked`]), with the thread's last-error code in the kernel table while it runs.
 /// The function a call at `addr` reaches on this engine: what is registered there, or, for a function
 /// real threads wrapped in a lock (the device's and the kernel's, [`locked_call`]), the function behind
 /// the wrapper. `None` when nothing plain is registered there. (The layer's test of its own create slots,
@@ -1606,6 +1604,8 @@ pub fn registered_behind_lock(e: &Engine, addr: u32) -> Option<AbiFn> {
     Some(f)
 }
 
+/// A platform function under the kernel lock: the one registered at the called address
+/// ([`Ctx::locked`]), with the thread's last-error code in the kernel table while it runs.
 fn locked_call(e: &mut Engine, args: &[u32]) -> Ret {
     let addr = *e
         .call_stack
