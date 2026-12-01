@@ -120,10 +120,10 @@ fn double<R: Real>(e: &Engine, at: u32) -> R {
     R::narrow(e.global::<f64>(at))
 }
 
-/// `value * constant` for a double `constant` the exe multiplies a register by: the product rounded
-/// once at the thread's precision.
+/// `value * constant` for a double `constant` the exe multiplies a register by (`FMUL qword`): the
+/// exact product rounded once at the thread's precision (the double held as it is).
 pub(super) fn mul_double<R: Real>(value: R, constant: f64) -> R {
-    R::narrow(value.wide() * constant)
+    value * R::narrow(constant)
 }
 
 /// `rand()` (the C runtime's, typed).
