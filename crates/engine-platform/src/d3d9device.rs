@@ -13010,7 +13010,9 @@ pub(crate) mod tests {
         let named = super::native::outside_named_for_tests();
         // Innermost the device's own function (the frame the call pushes), then the game's.
         assert!(
-            named[named_before..].iter().all(|(_, f)| f[0] != 0 && f[5..] == [0; 3]),
+            named[named_before..]
+                .iter()
+                .all(|(_, f)| f[0] != 0 && f[5..] == [0; 3]),
             "{named:x?}"
         );
         let callers: Vec<(u8, &[u32])> = named[named_before..]

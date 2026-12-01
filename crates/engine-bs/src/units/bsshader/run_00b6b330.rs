@@ -234,7 +234,20 @@ const KEEP_TARGET_00B6B050: u32 = 0x00b6_b050;
 /// one; with the byte +0x208 set `00b6b330` runs first; then the group (asked of slot +0xc8
 /// again when still null) begins (`BeginUsingRenderTargetGroup` with the flags) and `00b6b050`
 /// is given the group.
+///
+/// Port-added (PR 3.2): the whole begin (the group's targets and its clear) is one native section
+/// of the frame's own calls when the run asks for them (`NV_NATIVE_DRAW`;
+/// `engine_core::native_draw::pass`); inside another pass it is that pass's. Its callers are
+/// `00b6b890`, `00b6b8d0` (the frame's target groups, the rendered textures' and the 3D menus')
+/// and the local map's `0054ede0`.
 pub fn fn_00b6b7d0(e: &mut Engine, group: u32, flags: u32) {
+    engine_core::native_draw::pass(e, engine_core::native_draw::Pass::Frame, |e| {
+        begin_group_in(e, group, flags);
+    });
+}
+
+/// [`fn_00b6b7d0`]'s begin.
+fn begin_group_in(e: &mut Engine, group: u32, flags: u32) {
     let renderer = e.global::<u32>(GLOBAL_011F4748);
     let group = if group != 0 {
         group
@@ -291,7 +304,14 @@ const HELD_GROUP_00B6B100: u32 = 0x00b6_b100;
 /// 0), runs `00b6b330` on the renderer at `011f4748`, then `00b6b0b0`, and begins the group
 /// `00b6b100` answers (the renderer's slot +0xc8 when null) with flags 0
 /// (`BeginUsingRenderTargetGroup`).
+///
+/// Port-added (PR 3.2): as [`fn_00b6b7d0`], one native section of the frame's own calls.
 pub fn fn_00b6b840(e: &mut Engine) {
+    engine_core::native_draw::pass(e, engine_core::native_draw::Pass::Frame, begin_held_in);
+}
+
+/// [`fn_00b6b840`]'s begin.
+fn begin_held_in(e: &mut Engine) {
     if e.global::<u32>(TARGET_COUNT_011FA020) == 0 {
         return;
     }
@@ -615,6 +635,41 @@ mod renderer_tests {
         assert_eq!(e.mem.u32(renderer + 0x200), 3);
         assert!(calls(&e, slot(0x17c)).is_empty());
     }
+
+    /// Port-added (PR 3.2): a target group's begin (`00b6b7d0`: its targets and its clear), from
+    /// `00b6b890`, `00b6b8d0` or by itself (the local map's call), runs as a pass of the frame's own
+    /// calls (`engine_core::native_draw::pass`, a native section with `NV_NATIVE_DRAW`).
+    #[test]
+    fn a_target_groups_begin_runs_as_a_pass_of_the_frames_own_calls() {
+        use engine_core::native_draw::{pass_now, Pass};
+        let frame = Pass::Frame.index() as u32 + 1;
+        for (addr, words) in [
+            (0x00b6_b890u32, [7u32, 0x0e7e_0000]),
+            (0x00b6_b8d0, [7, 0x0e7e_0000]),
+            (0x00b6_b7d0, [0x0e7e_0000, 6]),
+        ] {
+            let (mut e, _) = renderer_rig(2, 1, [0, 1, 0, 0, 1]);
+            // The begin and the section's leave (`00b6b330`, the held byte set) log their pass.
+            let seen = e.mem.alloc(8);
+            for (k, callee) in [BEGIN_USING_TARGET_00B6B2A0, IMPORT_LEAVE_CRITICAL_SECTION]
+                .into_iter()
+                .enumerate()
+            {
+                e.register_double(callee, move |e, _| {
+                    let pass = pass_now().map_or(0, |p| p.index() as u32 + 1);
+                    e.mem.set_u32(seen + 4 * k as u32, pass);
+                    Ret::default()
+                });
+            }
+            e.call(addr, &words);
+            assert_eq!(
+                [e.mem.u32(seen), e.mem.u32(seen + 4)],
+                [frame, frame],
+                "{addr:#x}"
+            );
+            assert_eq!(pass_now(), None, "{addr:#x}");
+        }
+    }
 }
 
 #[cfg(test)]
@@ -681,5 +736,22 @@ mod n070_tests {
         let (mut e, _) = rig(0, 0x5555);
         e.call(0x00b6_b840, &args![]);
         assert_eq!(e.call_log.take().unwrap().len(), 1);
+    }
+
+    /// Port-added (PR 3.2): the held group's begin runs as a pass of the frame's own calls
+    /// (`engine_core::native_draw::pass`, a native section with `NV_NATIVE_DRAW`).
+    #[test]
+    fn fn_00b6b840_begins_as_a_pass_of_the_frames_own_calls() {
+        use engine_core::native_draw::{pass_now, Pass};
+        let (mut e, _) = rig(1, 0x5555);
+        let seen = e.mem.alloc(4);
+        e.register_double(BEGIN_USING_TARGET_00B6B2A0, move |e, _| {
+            e.mem
+                .set_u32(seen, pass_now().map_or(0, |p| p.index() as u32 + 1));
+            Ret::default()
+        });
+        e.call(0x00b6_b840, &args![]);
+        assert_eq!(e.mem.u32(seen), Pass::Frame.index() as u32 + 1);
+        assert_eq!(pass_now(), None);
     }
 }

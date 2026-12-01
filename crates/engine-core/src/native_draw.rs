@@ -84,7 +84,8 @@ pub enum Pass {
     /// The frame's own draws and calls between its passes: the sun's occlusion query (`006426a0`:
     /// the world pass calls it after its halves; inside the first person it is that section's),
     /// and in the world frame `00870bd0` the screen margins' scissor `00b4f540`, its end `00b540d0`
-    /// and the side bars' clears.
+    /// and the side bars' clears; and a render-target group's begin (`00b6b7d0`, its targets and
+    /// clear, from `00b6b890` / `00b6b8d0` and the local map; `00b6b840`) outside another pass.
     Frame = 9,
 }
 
