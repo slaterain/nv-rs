@@ -803,19 +803,21 @@ fn parse(e: &mut Engine, a: ScriptArgs, outs: &[u32]) -> bool {
 /// address) initialised to `init`. `None` when the parameters do not parse,
 /// otherwise the values left in the locals.
 fn parse_into<const N: usize>(e: &mut Engine, a: ScriptArgs, init: [u32; N]) -> Option<[u32; N]> {
-    let block = e.mem.alloc(4 * N as u32);
-    let mut outs = [0u32; N];
-    for (i, value) in init.iter().enumerate() {
-        outs[i] = block + 4 * i as u32;
-        e.mem.set_u32(outs[i], *value);
-    }
-    let ok = parse(e, a, &outs);
-    let mut values = init;
-    for (i, value) in values.iter_mut().enumerate() {
-        *value = e.mem.u32(outs[i]);
-    }
-    e.mem.free(block);
-    ok.then_some(values)
+    // The locals are on the stack, as the game's are.
+    e.with_stack(4 * N as u32, |e, block| {
+        let block = block.addr();
+        let mut outs = [0u32; N];
+        for (i, value) in init.iter().enumerate() {
+            outs[i] = block + 4 * i as u32;
+            e.mem.set_u32(outs[i], *value);
+        }
+        let ok = parse(e, a, &outs);
+        let mut values = init;
+        for (i, value) in values.iter_mut().enumerate() {
+            *value = e.mem.u32(outs[i]);
+        }
+        ok.then_some(values)
+    })
 }
 
 fn console_print(e: &mut Engine, words: &[u32]) {

@@ -106,6 +106,9 @@ const FN_0060C950: u32 = 0x0060_c950;
 /// `thiscall` on a script event list (`event, mask`): whether the event is
 /// in the list with one of the mask's bits set (`tesscript.cpp`).
 const SCRIPT_EVENT_LIST_HAS_EVENT: u32 = 0x005a_8ef0;
+/// The event flags' shared body ([`fn_005ca1c0`], `cdecl`: mask, `thisObj`, event, event list,
+/// result): by address, as the game update family types it.
+const EVENT_FLAG_BODY: u32 = 0x005c_a1c0;
 /// `fabs` of a `float` argument, result in `ST0` (`effectsetting.cpp`).
 const FLOAT_ABS: u32 = 0x0040_8840;
 
@@ -216,29 +219,31 @@ fn parse_into_unchecked<const N: usize>(
     a: ScriptArgs,
     init: [u32; N],
 ) -> (bool, [u32; N]) {
-    let block = e.mem.alloc(4 * N as u32);
-    let mut outs = [0u32; N];
-    for (i, value) in init.iter().enumerate() {
-        outs[i] = block + 4 * i as u32;
-        e.mem.set_u32(outs[i], *value);
-    }
-    let mut words = args![
-        a.param_info,
-        a.script_data,
-        a.opcode_offset,
-        a.this_obj,
-        a.containing_obj,
-        a.script_obj,
-        a.event_list
-    ];
-    words.extend_from_slice(&outs);
-    let ok = e.call(PARSE_PARAMETERS, &words).bool();
-    let mut values = init;
-    for (i, value) in values.iter_mut().enumerate() {
-        *value = e.mem.u32(outs[i]);
-    }
-    e.mem.free(block);
-    (ok, values)
+    // The locals are on the stack, as the game's are.
+    e.with_stack(4 * N as u32, |e, block| {
+        let block = block.addr();
+        let mut outs = [0u32; N];
+        for (i, value) in init.iter().enumerate() {
+            outs[i] = block + 4 * i as u32;
+            e.mem.set_u32(outs[i], *value);
+        }
+        let mut words = args![
+            a.param_info,
+            a.script_data,
+            a.opcode_offset,
+            a.this_obj,
+            a.containing_obj,
+            a.script_obj,
+            a.event_list
+        ];
+        words.extend_from_slice(&outs);
+        let ok = e.call(PARSE_PARAMETERS, &words).bool();
+        let mut values = init;
+        for (i, value) in values.iter_mut().enumerate() {
+            *value = e.mem.u32(outs[i]);
+        }
+        (ok, values)
+    })
 }
 
 /// `__RTDynamicCast(object, TESObjectREFR -> Actor)`: the actor, or 0.
@@ -798,7 +803,7 @@ fn event_flag_command(e: &mut Engine, a: ScriptArgs, mask: u32) -> bool {
     let Some([event]) = parse_into(e, a, [0]) else {
         return false;
     };
-    fn_005ca1c0(e, mask, a.this_obj, event, a.event_list, a.result);
+    e.call(EVENT_FLAG_BODY, &args![mask, a.this_obj, event, a.event_list, a.result]);
     true
 }
 
@@ -884,7 +889,7 @@ pub fn fn_005ca4f0(e: &mut Engine, this: Ptr) -> bool {
 /// asks for event 0 (see [`fn_005ca1c0`]).
 pub fn fn_005ca510(e: &mut Engine, a: ScriptArgs) -> bool {
     e.mem.set_f64(a.result.addr(), 0.0);
-    fn_005ca1c0(e, 0x40_0000, a.this_obj, 0, a.event_list, a.result);
+    e.call(EVENT_FLAG_BODY, &args![0x40_0000u32, a.this_obj, 0u32, a.event_list, a.result]);
     true
 }
 
@@ -1234,7 +1239,7 @@ fn show_quest_target(e: &mut Engine, item: u32, number: u32, reference_text: Ptr
 /// for event 0 (see [`fn_005ca1c0`]).
 pub fn fn_005ca540(e: &mut Engine, a: ScriptArgs) -> bool {
     e.mem.set_f64(a.result.addr(), 0.0);
-    fn_005ca1c0(e, 0x1_0000, a.this_obj, 0, a.event_list, a.result);
+    e.call(EVENT_FLAG_BODY, &args![0x1_0000u32, a.this_obj, 0u32, a.event_list, a.result]);
     true
 }
 
@@ -1243,7 +1248,7 @@ pub fn fn_005ca540(e: &mut Engine, a: ScriptArgs) -> bool {
 /// for event 0 (see [`fn_005ca1c0`]).
 pub fn fn_005ca570(e: &mut Engine, a: ScriptArgs) -> bool {
     e.mem.set_f64(a.result.addr(), 0.0);
-    fn_005ca1c0(e, 0x2_0000, a.this_obj, 0, a.event_list, a.result);
+    e.call(EVENT_FLAG_BODY, &args![0x2_0000u32, a.this_obj, 0u32, a.event_list, a.result]);
     true
 }
 
@@ -1252,7 +1257,7 @@ pub fn fn_005ca570(e: &mut Engine, a: ScriptArgs) -> bool {
 /// for event 0 (see [`fn_005ca1c0`]).
 pub fn fn_005ca5a0(e: &mut Engine, a: ScriptArgs) -> bool {
     e.mem.set_f64(a.result.addr(), 0.0);
-    fn_005ca1c0(e, 0x8_0000, a.this_obj, 0, a.event_list, a.result);
+    e.call(EVENT_FLAG_BODY, &args![0x8_0000u32, a.this_obj, 0u32, a.event_list, a.result]);
     true
 }
 
@@ -1261,7 +1266,7 @@ pub fn fn_005ca5a0(e: &mut Engine, a: ScriptArgs) -> bool {
 /// asks for event 0 (see [`fn_005ca1c0`]).
 pub fn fn_005ca5d0(e: &mut Engine, a: ScriptArgs) -> bool {
     e.mem.set_f64(a.result.addr(), 0.0);
-    fn_005ca1c0(e, 0x10_0000, a.this_obj, 0, a.event_list, a.result);
+    e.call(EVENT_FLAG_BODY, &args![0x10_0000u32, a.this_obj, 0u32, a.event_list, a.result]);
     true
 }
 
@@ -1275,7 +1280,7 @@ pub fn fn_005ca600(e: &mut Engine, a: ScriptArgs) -> bool {
     if parse_into(e, a, [0x8000_0000]).is_none() {
         return false;
     }
-    fn_005ca1c0(e, 0x20_0000, a.this_obj, 0, a.event_list, a.result);
+    e.call(EVENT_FLAG_BODY, &args![0x20_0000u32, a.this_obj, 0u32, a.event_list, a.result]);
     true
 }
 
@@ -1303,7 +1308,7 @@ pub fn fn_005ca6e0(e: &mut Engine, a: ScriptArgs) -> bool {
         return false;
     };
     if form == 0 || e.call(FORM_GET_TYPE, &args![form]).u32() != FORM_TYPE_LIST {
-        fn_005ca1c0(e, 0x100, a.this_obj, form, a.event_list, a.result);
+        e.call(EVENT_FLAG_BODY, &args![0x100u32, a.this_obj, form, a.event_list, a.result]);
         return true;
     }
     let mut node = e.call(LIST_FORM_FIRST_NODE, &args![form]).u32();
@@ -1316,7 +1321,7 @@ pub fn fn_005ca6e0(e: &mut Engine, a: ScriptArgs) -> bool {
         } else {
             0
         };
-        fn_005ca1c0(e, 0x100, a.this_obj, entry, a.event_list, a.result);
+        e.call(EVENT_FLAG_BODY, &args![0x100u32, a.this_obj, entry, a.event_list, a.result]);
         if !event_search_goes_on(e.mem.f64(a.result.addr())) {
             break;
         }
@@ -1346,7 +1351,7 @@ pub fn fn_005ca8d0(e: &mut Engine, a: ScriptArgs) -> bool {
 /// An event flag command with mask `0x40` that reads no argument and asks
 /// for event 0 (see [`fn_005ca1c0`], which zeroes the result itself).
 pub fn fn_005ca930(e: &mut Engine, a: ScriptArgs) -> bool {
-    fn_005ca1c0(e, 0x40, a.this_obj, 0, a.event_list, a.result);
+    e.call(EVENT_FLAG_BODY, &args![0x40u32, a.this_obj, 0u32, a.event_list, a.result]);
     true
 }
 
@@ -1357,7 +1362,7 @@ pub fn fn_005ca930(e: &mut Engine, a: ScriptArgs) -> bool {
 /// succeeds.
 pub fn fn_005ca950(e: &mut Engine, a: ScriptArgs) -> bool {
     let (_, [event]) = parse_into_unchecked(e, a, [0]);
-    fn_005ca1c0(e, 0x4_0000, a.this_obj, event, a.event_list, a.result);
+    e.call(EVENT_FLAG_BODY, &args![0x4_0000u32, a.this_obj, event, a.event_list, a.result]);
     true
 }
 
@@ -1383,7 +1388,7 @@ pub fn fn_005caa90(e: &mut Engine, a: ScriptArgs) -> bool {
 /// An event flag command with mask `0x1000` that reads no argument and asks
 /// for event 0 (see [`fn_005ca1c0`]).
 pub fn fn_005cab00(e: &mut Engine, a: ScriptArgs) -> bool {
-    fn_005ca1c0(e, 0x1000, a.this_obj, 0, a.event_list, a.result);
+    e.call(EVENT_FLAG_BODY, &args![0x1000u32, a.this_obj, 0u32, a.event_list, a.result]);
     true
 }
 
@@ -1391,7 +1396,7 @@ pub fn fn_005cab00(e: &mut Engine, a: ScriptArgs) -> bool {
 /// An event flag command with mask `0x80000000` that reads no argument and
 /// asks for event 0 (see [`fn_005ca1c0`]).
 pub fn fn_005cab30(e: &mut Engine, a: ScriptArgs) -> bool {
-    fn_005ca1c0(e, 0x8000_0000, a.this_obj, 0, a.event_list, a.result);
+    e.call(EVENT_FLAG_BODY, &args![0x8000_0000u32, a.this_obj, 0u32, a.event_list, a.result]);
     true
 }
 
