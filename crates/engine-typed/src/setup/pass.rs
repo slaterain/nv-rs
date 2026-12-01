@@ -9,7 +9,7 @@
 
 use super::world::{child, flag, root, set_flag, MAIN_WORLD_ACCUM};
 use super::FAMILY;
-use crate::{culling, dispatch, multibound, scene_node, shader};
+use crate::{culling, dispatch, multibound, scene, scene_node, shader};
 use engine_core::ptr::Ptr;
 use engine_core::stage_time::{self, Column, Point};
 use engine_core::typed::leaf;
@@ -32,18 +32,32 @@ const MOTION_TEST: u32 = 0x011f_94a9;
 /// The double zero the water group's float is compared with (`00871220`).
 const DOUBLE_ZERO: u32 = 0x0101_2060;
 
+/// The heap context scope the passes open (`00404eb0`: the scope, its value, 1, the source file and
+/// line) and close (`00404ee0`, or its body `00404f70` where the exe calls that): the scene family's.
+pub(super) fn scope_open(e: &mut Engine, guard: u32, value: u32, source: u32, line: u32) {
+    typed_call!(
+        scene::FAMILY,
+        0x0040_4eb0,
+        scene::helpers::scope_enter(e, Ptr::new(guard), value, 1, source, line)
+    );
+}
+
+pub(super) fn scope_close(e: &mut Engine, guard: u32) {
+    typed_call!(scene::FAMILY, 0x0040_4ee0, scene::helpers::scope_leave(e, Ptr::new(guard)));
+}
+
+fn scope_restore(e: &mut Engine, guard: u32) {
+    typed_call!(scene::FAMILY, 0x0040_4f70, scene::helpers::scope_restore(e, Ptr::new(guard)));
+}
+
 /// The callees by address: the player's 3D (`00950bb0`), the image-space group (`004ebbc0`), the
-/// culling process's accumulator set (`004a0fd0`), the profiler scope (`00404eb0`, `00404ee0`, and
-/// its end `00404f70`), the scene's culling (`AccumulateScene` `00b6bee0`, `AccumulateSceneList`
+/// culling process's accumulator set (`004a0fd0`), the scene's culling (`AccumulateScene` `00b6bee0`, `AccumulateSceneList`
 /// `00b6bfc0`), the lists' constructor, push, `RemoveAll` and destructor (`0048f200`, `004ed8c0`,
 /// `004ed900`, `004a1a30`), the rendering system's stage calls (`00ba30f0`, `00ba3130`) and task
 /// (`AddAccumTask` `00ba3390`).
 const PLAYER_NODE: u32 = 0x0095_0bb0;
 const IMAGE_SPACE_GROUP: u32 = 0x004e_bbc0;
 pub(super) const SET_ACCUMULATOR: u32 = 0x004a_0fd0;
-pub(super) const PROFILE_SCOPE: u32 = 0x0040_4eb0;
-pub(super) const PROFILE_SCOPE_END: u32 = 0x0040_4ee0;
-const PROFILE_SCOPE_CLOSE: u32 = 0x0040_4f70;
 pub(super) const ACCUMULATE_SCENE: u32 = 0x00b6_bee0;
 const ACCUMULATE_SCENE_LIST: u32 = 0x00b6_bfc0;
 const LIST_CTOR: u32 = 0x0048_f200;
@@ -453,7 +467,11 @@ fn spread_interior(
             continue;
         }
         let members = e.call(0x006a_b360, &args![holder]).u32();
-        if e.call(0x0076_b610, &args![members]).u8() != 0 {
+        if typed_call!(
+            scene::FAMILY,
+            0x0076_b610,
+            scene::helpers::word_8_is_zero(e, Ptr::new(members))
+        ) {
             continue;
         }
         let members = e.call(0x006a_b360, &args![holder]).u32();
@@ -715,10 +733,7 @@ pub fn world_pass(
 
     e.with_stack(0x10, |e, guard| {
         let guard = guard.addr();
-        e.call(
-            PROFILE_SCOPE,
-            &args![guard, 0xfu32, 1u32, SOURCE_FILE_NAME, 0x1eb7u32],
-        );
+        scope_open(e, guard, 0xf, SOURCE_FILE_NAME, 0x1eb7);
         let root_child = child(e, root);
         e.mem.set_u32(target.wrapping_add(0xc), root_child);
         // `0045bbe0`: the address of the root child's +0xdc (its frustum).
@@ -756,10 +771,10 @@ pub fn world_pass(
         stage_time::point(Point::DrawEnd);
         if e.global::<u8>(SORTED) != 0 {
             let node = scene_node(e, 0);
-            e.call(0x00a8_9af0, &args![node, target]);
+            typed_call!(scene::FAMILY, 0x00a8_9af0, scene::helpers::nothing(e, Ptr::new(node), target));
         }
         e.call(SET_ACCUMULATOR, &args![target, 0u32]);
-        e.call(PROFILE_SCOPE_CLOSE, &args![guard]);
+        scope_restore(e, guard);
         for at in [0x38, 0x3a] {
             let accumulator = held(e, this.wrapping_add(MAIN_WORLD_ACCUM));
             e.mem.set_u8(accumulator.wrapping_add(at), 0);
@@ -787,7 +802,7 @@ pub fn world_pass(
         typed_call!(FAMILY, 0x0087_2dd0, set_fc3_fc4(e, 0, 0));
         let node = player_node(e, 1);
         set_flag(e, node, saved_flag);
-        e.call(PROFILE_SCOPE_END, &args![guard]);
+        scope_close(e, guard);
     });
     stage_time::point(Point::PassEnd);
     // A join after this one overlapped the frame's tail (`engine_core::draw_thread`'s counts).

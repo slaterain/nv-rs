@@ -19,7 +19,7 @@
 
 use super::lists;
 use super::FAMILY;
-use crate::{lights, scene_node};
+use crate::{lights, scene, scene_node};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::x87_quiet;
@@ -67,7 +67,6 @@ const LOCK_ACQUIRE: u32 = 0x0040_fbf0;
 const LOCK_RELEASE: u32 = 0x0040_fba0;
 const ACTOR_CASTS: u32 = 0x0087_f200;
 const EXTRA_KEY: u32 = 0x0120_31e4;
-const PROCESS_NODE: u32 = 0x00a5_bdd0;
 const ZERO_POINT: u32 = 0x011f_426c;
 const RANGE_SCALE: u32 = 0x0102_1928;
 /// Actor slots: the process (+0x1d0) and the kind (+0x214).
@@ -254,7 +253,12 @@ fn casters_and_lights(e: &mut Engine, scene: u32, limit: i32) {
         }
         let key = e.global::<u32>(EXTRA_KEY);
         let process = e.vcall(actor, SLOT_PROCESS, &args![]).u32();
-        let node = e.call(PROCESS_NODE, &args![process, key]).u32();
+        let node = typed_call!(
+            scene::FAMILY,
+            0x00a5_bdd0,
+            scene::extra::get_extra_data(e, Ptr::new(process), Ptr::new(key))
+        )
+        .addr();
         let position = if node != 0 {
             node.wrapping_add(0x18)
         } else {

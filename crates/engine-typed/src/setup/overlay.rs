@@ -10,12 +10,12 @@
 //! `004a0ea0`: the renderer and the texture manager; the root, its child and the scene target).
 
 use super::pass::{
-    held, player_node, scene_target, ACCUMULATE_SCENE, IMAGE_SPACE, PLAYER, PROFILE_SCOPE,
-    PROFILE_SCOPE_END, SET_ACCUMULATOR, SOURCE_FILE_NAME,
+    held, player_node, scene_target, scope_close, scope_open, ACCUMULATE_SCENE,
+    IMAGE_SPACE, PLAYER, SET_ACCUMULATOR, SOURCE_FILE_NAME,
 };
 use super::world::{child, flag, root, set_flag};
 use super::FAMILY;
-use crate::{culling, shader};
+use crate::{culling, scene, shader};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
@@ -27,7 +27,6 @@ const INTERFACE_HOLDS: u32 = 0x0055_85e0;
 const DRAW_TARGET_TO_TEXTURE: u32 = 0x0080_0f30;
 /// The offscreen target's `NiPointer` (`011deb38`) and its assignment (`0066b0d0`).
 const TARGET_POINTER: u32 = 0x011d_eb38;
-const POINTER_ASSIGN: u32 = 0x0066_b0d0;
 /// The decal object (`011f9508`), the renderer (`011f4748`), the texture manager (`011f91a8`).
 const DECAL: u32 = 0x011f_9508;
 const RENDERER: u32 = 0x011f_4748;
@@ -205,13 +204,10 @@ pub fn refraction_normals(e: &mut Engine, _this: Ptr, accumulator: u32, target: 
     engine_core::draw_thread::finish_at(e, 0x0087_4920);
     e.with_stack(0x10, |e, guard| {
         let guard = guard.addr();
-        e.call(
-            PROFILE_SCOPE,
-            &args![guard, 0x27u32, 1u32, SOURCE_FILE_NAME, 0x20d5u32],
-        );
+        scope_open(e, guard, 0x27, SOURCE_FILE_NAME, 0x20d5);
         let root_child = child(e, root(e));
         e.call(0x00b6_4570, &args![accumulator, root_child, target]);
-        e.call(PROFILE_SCOPE_END, &args![guard]);
+        scope_close(e, guard);
     });
 }
 
@@ -234,7 +230,11 @@ pub fn overlay_target(e: &mut Engine, _this: Ptr) -> u8 {
                 &args![manager, renderer, 0x2fu32, 0u32, 0u32, 0u32],
             )
             .u32();
-        e.call(POINTER_ASSIGN, &args![TARGET_POINTER, created]);
+        typed_call!(
+            scene::FAMILY,
+            0x0066_b0d0,
+            scene::helpers::pointer_assign(e, Ptr::new(TARGET_POINTER), Ptr::new(created))
+        );
     }
     let object = interface(e);
     if held(e, object) != 0 || held(e, TARGET_POINTER) == 0 || !interface_holds(e) {
@@ -313,16 +313,13 @@ pub fn water_pass(e: &mut Engine, _this: Ptr, accumulator: u32, last: u32) {
             let fov = player_fov(e, true);
             camera_fov(e, root, fov, made);
         }
-        e.call(
-            PROFILE_SCOPE,
-            &args![guard, 0x27u32, 1u32, SOURCE_FILE_NAME, 0x234cu32],
-        );
+        scope_open(e, guard, 0x27, SOURCE_FILE_NAME, 0x234c);
         let root_child = child(e, root);
         e.call(0x00b6_5550, &args![accumulator, root_child, made, last]);
         if made != 0 {
             e.vcall(made, 0, &args![1u32]);
         }
-        e.call(PROFILE_SCOPE_END, &args![guard]);
+        scope_close(e, guard);
         e.call(0x004a_d1d0, &args![temporary]);
     });
 }

@@ -6,10 +6,10 @@
 //!
 //! One world ([`tree_world`]): the dispatch file's stand-ins, the pages of the tree manager, the
 //! trees setting, the update camera, the falling leaves' timer, SpeedTree's camera position and the
-//! constants the translations read; standing in: the tree manager's construction, the profiling
-//! scope, `SetError`, the leaf geometry (`00b0ad00`, which fills the record from the case's
-//! [`RECORDS`]) and the leaf angle table (`00b08af0`), and the tree node's slots where a case wants a
-//! stand-in instead of the class's own body. Everything else runs: translated on one side, typed on
+//! constants the translations read; standing in: the tree manager's construction, `SetError`, the
+//! leaf geometry (`00b0ad00`, which fills the record from the case's [`RECORDS`]) and the tree
+//! node's slots where a case wants a stand-in instead of the class's own body. The trees have a leaf
+//! geometry whose vertex program table the angle table copies (batch 10 typed it). Everything else runs: translated on one side, typed on
 //! the other.
 
 use super::*;
@@ -18,14 +18,12 @@ use engine_typed::scene::{speedtree, trees};
 
 /// The plan the stand-ins read (its own page: the log grows up to its end), written by the setups: the manager's bytes when the stand-in makes
 /// it (+0x18 to +0x1b), the node a part slot answers, the node a level slot answers, the record the
-/// leaf geometry fills (a row of [`RECORDS`]), the angle count and table the angle stand-in gives.
+/// leaf geometry fills (a row of [`RECORDS`]).
 const PLAN: u32 = 0x0310_0000;
 const PLAN_MANAGER_BYTES: u32 = PLAN;
 const PLAN_PART: u32 = PLAN + 4;
 const PLAN_LEVEL: u32 = PLAN + 8;
 const PLAN_RECORD: u32 = PLAN + 0xc;
-const PLAN_ANGLE_COUNT: u32 = PLAN + 0x10;
-const PLAN_ANGLES: u32 = PLAN + 0x14;
 /// The tree node's slot stand-ins: a part getter (+0x104..+0x10c), a level getter (+0x110, +0x114),
 /// a setter (any word list; answers 1) and the model getter (+0x100; answers the word at +0xe4 xor 0).
 const PART_FN: u32 = 0x00ff_4c00;
@@ -114,15 +112,6 @@ fn make_manager(e: &mut Engine, a: &[u32]) -> Ret {
     ret(0)
 }
 
-/// The profiling scope's enter and leave: the words after the scope logged.
-fn scope(e: &mut Engine, a: &[u32]) -> Ret {
-    log(e, 0x4eb0, a.len() as u32);
-    for w in &a[1..] {
-        log(e, 0x4eb1, *w);
-    }
-    ret(a[0])
-}
-
 /// The leaf geometry (`00b0ad00`): logs the tree and the level, fills the record (its stack address,
 /// not logged) from the plan's row.
 fn leaf_geometry(e: &mut Engine, a: &[u32]) -> Ret {
@@ -137,14 +126,6 @@ fn leaf_geometry(e: &mut Engine, a: &[u32]) -> Ret {
         }
     }
     ret(0)
-}
-
-/// The leaf angle table (`00b08af0`): logs the tree, writes the plan's count, answers its table.
-fn leaf_angles(e: &mut Engine, a: &[u32]) -> Ret {
-    log(e, 0x8af0, a[0]);
-    let count = e.mem.u32(PLAN_ANGLE_COUNT);
-    e.mem.set_u32(a[1], count);
-    ret(e.mem.u32(PLAN_ANGLES))
 }
 
 /// The world of these tests.
@@ -167,11 +148,8 @@ fn tree_world(e: &mut Engine) {
     e.mem.set_u8(TREES_SETTING, 1);
     words(e, CAMERA_POSITION, &[ONE, TWO, HALF]);
     e.register(0x0066_4870, make_manager);
-    e.register(0x0040_4eb0, scope);
-    e.register(0x0040_4ee0, scope);
     e.register(0x00b0_9270, logged_one::<0x9270>);
     e.register(0x00b0_ad00, leaf_geometry);
-    e.register(0x00b0_8af0, leaf_angles);
     e.register(PART_FN, part_slot);
     e.register(LEVEL_FN, level_slot);
     e.register(SETTER_FN, logged_one::<0x0128>);
@@ -798,7 +776,8 @@ fn trees_on_visible() {
 /// model slot answering none, 3 no SpeedTree, 4 trees off), the manager's bytes, the record row,
 /// the branch and leaf counts (the low and high halves), the leaf data and instance (0 neither, 1
 /// data and an instance with a parent, 2 data and an instance without one, 3 data and no instance),
-/// the node's own slots or the stand-ins, the angle count; the engine's near distance (swept).
+/// the node's own slots or the stand-ins, the leaf geometry's texture count (the angle count is 32
+/// times it); the engine's near distance (swept).
 fn model_update_world(e: &mut Engine, case: &Case) -> Vec<u32> {
     tree_world(e);
     let gate = case.word(0);
@@ -826,14 +805,30 @@ fn model_update_world(e: &mut Engine, case: &Case) -> Vec<u32> {
     let (part_node, level_node) = (part(e, 2, false), part(e, 3, false));
     e.mem.set_u32(PLAN_PART, part_node);
     e.mem.set_u32(PLAN_LEVEL, level_node);
-    e.mem.set_u32(PLAN_ANGLE_COUNT, case.word(6));
-    let angles = e.mem.alloc(0x400);
-    for i in 0..0x100 {
-        e.mem.set_u32(angles + 4 * i, 0x3c00_0000 + i);
+    for t in [tree, parent] {
+        if t != 0 {
+            let geometry = angle_geometry(e, case.word(6));
+            e.mem.set_u32(t + 8, geometry);
+        }
     }
-    e.mem.set_u32(PLAN_ANGLES, angles);
     let node = if gate == 1 { 0 } else { n };
     vec![model, node]
+}
+
+/// A leaf geometry whose vertex program table (`00b27870`) copies `textures` blocks of 0x80 bytes
+/// (one rocking group), so the angle count is `textures * 32`.
+fn angle_geometry(e: &mut Engine, textures: u32) -> u32 {
+    let bytes = 0x80 * textures.max(1);
+    let first = e.mem.alloc(bytes);
+    for i in 0..bytes / 4 {
+        e.mem.set_u32(first + 4 * i, 0x3c00_0000 + i);
+    }
+    let g = e.mem.alloc(0x30);
+    e.mem.set_u32(g + 0x10, block(e, 4, &[first]));
+    e.mem.set_u16(g + 8, textures as u16);
+    e.mem.set_u16(g + 0x1c, 1);
+    e.mem.set_u32(g + 0x18, e.mem.alloc(bytes));
+    g
 }
 
 #[test]
@@ -848,7 +843,7 @@ fn trees_model_update() {
             Input::Of(&[0x0002_0002, 0, 0x0001_0003, 0x0003_0001, 0x8000_8000]),
             Input::Of(&[1, 0, 2, 3]),
             Input::Flag,
-            Input::Of(&[5, 0, 0xc0, 0x1_0000]),
+            Input::Of(&[1, 0, 6, 7]),
             Input::F32Swept(TWO),
         ])
         .max_cases(320)
