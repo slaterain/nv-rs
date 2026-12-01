@@ -43,6 +43,18 @@
 //! The property passes answer a property class's kind (slot +0x8c) in place. [`node`] also sets an
 //! object's controller list (`00a5c000`).
 //!
+//! [`trees`]: the SpeedTree trees' per-frame update: `BSTreeNode`'s two update passes (`0066c070`,
+//! `0066bf80`), its falling leaves' timer (`0066ca50`), the tree model's level of detail
+//! (`BSTreeModel::Update` `00669a10` with its level counts `00669990`, `006699d0`) and the node's
+//! visibility setters and part getters it drives (`0066bc40`, `0066bc90`, `0066bce0`, `0066bd30`,
+//! `0066bdb0`, `0066be30`, `0066b5c0`, `0066b5e0`, `0066b600`, `0066b7d0`, `0066b840`), the tree
+//! manager's switches (`0054ee20`, `0051d740`, `00664840`, `005b9790`, `00669fb0`) and the cull flag
+//! (`00450f90`, `0043b370`). [`speedtree`]: the `CSpeedTreeRT` and `CTreeEngine` level of detail
+//! those ask (`00b065e0`, `00b08480`, `00b08440`, `00b08200`, `00b2bd40`, `00b04d40`, `00b08530`,
+//! `00b086f0`, `00b08710`, `00b051e0`), the geometry record (`00b029f0`, `00b02ac0` and their parts
+//! `00b02b70`, `00b02c90`, `00b02dc0`, `00b02e00`, `00b02d40`, `00b02c10`) and the leaf shader
+//! data's angles (`00bb39e0`).
+//!
 //! Stage 1: the objects stay in guest memory where the game made them. Each function stays
 //! registered at its exe address, so the vtables reach the typed version unchanged; a call into a
 //! family is a `typed_call!`, and a virtual call is direct only when the slot holds the typed
@@ -50,11 +62,14 @@
 //!
 //! **Floats.** The pass runs on the main thread and, for the actors' animated scenes, on the AI
 //! threads, so the family's row is [`Threads::Both`]. Its x87 code is native maths (ADR-0014's float
-//! rule) with no emulation left: the skinned bound's per-axis sums and the transform inverse's
+//! rule): the skinned bound's per-axis sums and the transform inverse's
 //! reciprocal are each one operation of floats stored at once, so plain `f32` gives the exe's float
 //! on either thread's word; the bound's radius, which the exe moves through the x87, is copied with
 //! a signalling NaN quieted as the x87 does (one bit). The temporary nodes' expiry (`00c44ed0`)
-//! is one subtraction of two floats stored at once at each step, so plain `f32` too.
+//! is one subtraction of two floats stored at once at each step, so plain `f32` too. The trees'
+//! timer and SpeedTree's distance and level of detail keep sums and quotients on the x87 stack
+//! between stores: they go through engine-core's x87 steps, which round as the running thread's
+//! control word does.
 
 use engine_core::ptr::Ptr;
 use engine_core::typed::{Family, FamilyId, Threads};
@@ -70,6 +85,8 @@ pub mod passes;
 pub mod properties;
 pub mod queue;
 pub mod skin;
+pub mod speedtree;
+pub mod trees;
 pub mod walk;
 
 /// This family's bit: what each `typed_call!` of it names.
@@ -190,5 +207,51 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00c4_4ea0, classes::temp_update_rigid(Ptr<NiNode>, u32, u32)),
         entry!(0x00b4_e1d0, classes::fade_node_rtti(Ptr) -> u32),
         entry!(0x00a5_c000, node::set_controllers(Ptr, u32)),
+        // The SpeedTree trees' update: the node's passes, timer, setters and getters, the model's level of
+        // detail, the manager's switches, the cull flag.
+        entry!(0x0066_c070, trees::update_selected(Ptr<NiNode>, Ptr, u32)),
+        entry!(0x0066_bf80, trees::update_downward(Ptr<NiNode>, Ptr, u32)),
+        entry!(0x0066_ca50, trees::timer_fires(Ptr, f32) -> bool),
+        entry!(0x0066_9a10, trees::model_update(Ptr, Ptr)),
+        entry!(0x0066_9990, trees::model_branch_levels(Ptr) -> u16),
+        entry!(0x0066_99d0, trees::model_leaf_levels(Ptr) -> u16),
+        entry!(0x0066_bc40, trees::set_visibility_for_branches(Ptr, u8) -> bool),
+        entry!(0x0066_bc90, trees::set_visibility_for_leaves(Ptr, u8) -> bool),
+        entry!(0x0066_bce0, trees::set_visibility_for_billboards(Ptr, u8) -> bool),
+        entry!(0x0066_bd30, trees::set_visibility_on_branch(Ptr, u16, u8) -> bool),
+        entry!(0x0066_bdb0, trees::set_visibility_on_leaf(Ptr, u16, u8) -> bool),
+        entry!(0x0066_be30, trees::set_visibility_on_billboard(Ptr, u8) -> bool),
+        entry!(0x0066_b5c0, trees::branch_node(Ptr) -> u32),
+        entry!(0x0066_b5e0, trees::leaf_node(Ptr) -> u32),
+        entry!(0x0066_b600, trees::billboard_node(Ptr) -> u32),
+        entry!(0x0066_b7d0, trees::branch_level(Ptr, u16) -> u32),
+        entry!(0x0066_b840, trees::leaf_level(Ptr, u16) -> u32),
+        entry!(0x0054_ee20, trees::trees_on() -> u8),
+        entry!(0x0051_d740, trees::trees_setting() -> u8),
+        entry!(0x0066_4840, trees::tree_manager(u8) -> Ptr),
+        entry!(0x005b_9790, trees::leaves_visible() -> bool),
+        entry!(0x0066_9fb0, trees::lod_forced() -> u8),
+        entry!(0x0045_0f90, trees::set_app_culled(Ptr, u8)),
+        entry!(0x0043_b370, trees::set_flag(Ptr, u8, u32)),
+        // SpeedTree: the position, the level of detail, the level counts, the geometry record.
+        entry!(0x00b0_65e0, speedtree::set_position(Ptr, f32, f32, f32)),
+        entry!(0x00b0_8480, speedtree::set_lod_level(Ptr, f32)),
+        entry!(0x00b0_8440, speedtree::get_lod_level(Ptr) -> f32),
+        entry!(0x00b0_8200, speedtree::compute_lod_level(Ptr)),
+        entry!(0x00b2_bd40, speedtree::compute_lod(Ptr) -> f32),
+        entry!(0x00b0_4d40, speedtree::distance(Ptr, Ptr) -> f32),
+        entry!(0x00b0_8530, speedtree::discrete_branch_lod_level(Ptr, f32) -> u16),
+        entry!(0x00b0_86f0, speedtree::branch_lod_levels(Ptr) -> u16),
+        entry!(0x00b0_8710, speedtree::leaf_lod_levels(Ptr) -> u16),
+        entry!(0x00b0_51e0, speedtree::instance_parent(Ptr) -> Ptr),
+        entry!(0x00b0_29f0, speedtree::geometry_new(Ptr) -> Ptr),
+        entry!(0x00b0_2ac0, speedtree::geometry_drop(Ptr)),
+        entry!(0x00b0_2b70, speedtree::indexed_new(Ptr) -> Ptr),
+        entry!(0x00b0_2c90, speedtree::leaf_new(Ptr) -> Ptr),
+        entry!(0x00b0_2dc0, speedtree::billboard_new(Ptr) -> Ptr),
+        entry!(0x00b0_2e00, speedtree::billboard_drop(Ptr)),
+        entry!(0x00b0_2d40, speedtree::leaf_drop(Ptr)),
+        entry!(0x00b0_2c10, speedtree::indexed_drop(Ptr)),
+        entry!(0x00bb_39e0, speedtree::set_leaf_angles(Ptr, u32, u32)),
     ]
 }

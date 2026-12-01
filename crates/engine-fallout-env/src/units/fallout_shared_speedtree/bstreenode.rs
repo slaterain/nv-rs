@@ -873,7 +873,7 @@ pub fn bs_tree_node_update_bs_tree_node(e: &mut Engine, this: Ptr<BSTreeNode>, t
         e.vcall(model, 8, &args![this]);
     }
     let time = f32::from_bits(x87_quiet_bits(time.to_bits()));
-    if !fn_0066ca50(e, this, time) {
+    if !e.call(0x0066_ca50, &args![this, time]).bool() {
         return;
     }
     let leaf = fn_0066d7c0(e, this.cast());

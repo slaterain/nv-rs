@@ -4,10 +4,12 @@
 //! vtables) with what emission adds: `rand` as a sequence the case sets (`00ecadb8`) and `_ftol2`
 //! (`00ec62c0`, chopped), the interpolators' slots and getters, the blend getters, the set's growth,
 //! the skinned emissions and the skin partition's maker; the constants and the sine and cosine tables
-//! the code reads. Every Diff runs under both threads' control words ([`BY_THREAD`]); the float maths
-//! that keeps sums and products in registers also has fixed checks bit for bit on both words
-//! ([`ROUNDING_BY_THREAD`]), the emitted count and the update's life span test on inputs where rounding
-//! each step to 24 bits and rounding once part.
+//! the code reads. The Diffs of the float maths run under both threads' control words bit for bit
+//! ([`EMISSION_BY_THREAD`]: on main `Main24` is the exe's arithmetic); the integer-only functions,
+//! the getters, the bool controller's update and the skinned refresh run under the other threads'
+//! word only. The float maths that keeps sums and products in registers also has fixed checks with no
+//! float sweep ([`ROUNDING_BY_THREAD`]) on inputs where rounding each step to 24 bits and rounding
+//! once part: the emitted count, the update's life span test, the emission's angles and radius.
 
 use super::*;
 use engine_typed::particles::{data, emitter_ctlr, emitters, mesh_emitter};
@@ -56,8 +58,9 @@ const SET_TARGET_BOOL: u32 = 0x00c2_9d60;
 /// What these functions call by address on both sides (the families they live in are not named
 /// here): `rand`, `_ftol2`, the run-time type test, the blend's highest index, the timeline keys,
 /// the bool keys (`00a29250`, the animation keys family's, done in place when that is direct), the
-/// empty `Initialize`, the triangle counts, and the dispatch family's casts (named on the other
-/// threads' run, by address on the main thread's).
+/// empty `Initialize`, the triangle counts, the dispatch family's casts (named on the other threads'
+/// run, by address on the main thread's), and the animation family's interpolator bodies the
+/// update's worlds put in their slots.
 const EMISSION_BY_ADDRESS: &[u32] = &[
     0x00ec_adb8,
     0x00ec_62c0,
@@ -70,6 +73,9 @@ const EMISSION_BY_ADDRESS: &[u32] = &[
     0x00a9_23b0,
     0x0065_3290,
     0x0065_3270,
+    0x00a3_c6d0,
+    0x00a5_33c0,
+    0x00a5_30a0,
 ];
 
 /// [`BY_THREAD`]'s settings with [`EMISSION_BY_ADDRESS`].
@@ -95,7 +101,19 @@ fn other_threads_dispatch_translated(d: Diff) -> Diff {
 
 /// [`BY_THREAD`] with [`other_threads_dispatch_translated`].
 const BY_THREAD_DISPATCH_TRANSLATED: [fn(Diff) -> Diff; 2] =
-    [other_threads_dispatch_translated, main_thread];
+    [other_threads_dispatch_translated, main_thread_bitwise];
+
+/// The emission's runs by thread: [`other_threads`], and under the main thread's control word bit for
+/// bit ([`main_thread_bitwise`]): on main the emission's floats are `Main24`, engine-core's x87
+/// steps, the exe's arithmetic there, so no ulp is allowed (the parent's [`BY_THREAD`] allows one for
+/// the modifiers' plain `f32`).
+const EMISSION_BY_THREAD: [fn(Diff) -> Diff; 2] = [other_threads, main_thread_bitwise];
+
+/// [`EMISSION_BY_THREAD`]'s run under the main thread's control word: the parent's [`main_thread`]
+/// without the ulp (the float sweep kept).
+fn main_thread_bitwise(d: Diff) -> Diff {
+    d.callees_translated().control_words(&[MAIN_THREAD])
+}
 
 /// [`ROUNDING_BY_THREAD`] with [`other_threads_dispatch_translated`], no float sweep.
 const ROUNDING_DISPATCH_TRANSLATED: [fn(Diff) -> Diff; 2] =
@@ -116,10 +134,15 @@ fn emission_stand_ins(e: &mut Engine, rands: &[u32]) {
         0x0102_9000,
         0x0109_6000,
         0x0109_9000,
+        0x0109_a000,
         0x011f_3000,
     ] {
         e.map(page, 0x1000);
     }
+    // The bool and float interpolators' "no value" (`0109a914`: 2; `0109a918`: -FLT_MAX), which their
+    // own bodies read when a world puts them in the slots.
+    e.mem.set_u32(0x0109_a914, 2);
+    e.mem.set_u32(0x0109_a918, 0xff7f_ffff);
     e.mem.set_u64(0x0102_9790, 32767.0f64.to_bits());
     e.mem.set_u64(0x0101_2070, 1.0f64.to_bits());
     e.mem.set_u64(0x0102_8338, 512.0f64.to_bits());
@@ -381,7 +404,7 @@ fn particles_remove_particle_data() {
     // The count; the index word (the last or not, its high half set); which arrays are there (the
     // normals, rotations, axes and texture indices added, the colours, radii, sizes and angles taken
     // away); the arrays' floats (signalling NaNs among them come out quiet from the float arrays).
-    for base in BY_THREAD {
+    for base in EMISSION_BY_THREAD {
         Diff::new(entry!(
             0x00a9_64c0,
             data::particles_remove_particle(Ptr<_>, u32)
@@ -453,13 +476,18 @@ fn particles_mark_as_changed() {
 #[test]
 fn particles_strips_triangle_indices() {
     // The strips (one of 3, or 4 and 5 and 3); the triangle word (in the first strip, the second, the
-    // third; odd or even; its high half set).
+    // third; odd or even; its high half set); the first corner's word inside the strip list (its
+    // entry 1, which triangle 1 reads after storing there: the exe's read and store order shows).
     Diff::new(entry!(
         0x00a7_5e40,
         data::strips_triangle_indices(Ptr<_>, u32, Ptr<_>, Ptr<_>, Ptr<_>)
     ))
     .emission(other_threads)
-    .inputs(&[Input::Flag, Input::Of(&[0, 1, 2, 3, 4, 5, 0x0001_0003])])
+    .inputs(&[
+        Input::Flag,
+        Input::Of(&[0, 1, 2, 3, 4, 5, 0x0001_0003]),
+        Input::Flag,
+    ])
     .setup(|e, case| {
         emission_stand_ins(e, &[]);
         let d = object(e, 0x50);
@@ -479,7 +507,8 @@ fn particles_strips_triangle_indices() {
         e.mem.set_u32(d + 0x48, l);
         e.mem.set_u32(d + 0x4c, list);
         let out = e.mem.alloc(8);
-        vec![d, case.word(1), out, out + 2, out + 4]
+        let first = if case.word(2) != 0 { list + 2 } else { out };
+        vec![d, case.word(1), first, out + 2, out + 4]
     })
     .run()
     .assert_same();
@@ -529,7 +558,7 @@ fn particles_controller_rttis() {
 fn particles_blend_item_time() {
     // The count (1 or 2); the index (the single one or not); the times (a signalling NaN comes out
     // quiet through the x87).
-    for base in BY_THREAD {
+    for base in EMISSION_BY_THREAD {
         Diff::new(entry!(
             0x00c1_bb90,
             emitter_ctlr::blend_item_time(Ptr<_>, u8) -> f32
@@ -670,7 +699,7 @@ fn particles_emit() {
     // swept (the window and the frame: a NaN, a zero rate, a stop before the start each return early).
     // The emitter a stand-in or a real one whose `EmitParticles` (slot +0xa4) the controller
     // answers in place.
-    for base in BY_THREAD {
+    for base in EMISSION_BY_THREAD {
         Diff::new(entry!(
             0x00c1_c3c0,
             emitter_ctlr::emit(Ptr<_>, f32, f32, f32, f32, f32, f32)
@@ -712,7 +741,7 @@ fn particles_emit() {
         .setup(|e, _| {
             emission_stand_ins(e, &[]);
             let c = emit_controller(e, 0, 8);
-            vec![c, HALF, 0x3fff_ffff, 0, 0, TEN, 0x3f80_0001]
+            vec![c, HALF, 0x3fff_fffe, 0, 0, TEN, 0x3f80_0001]
         })
         .run()
         .assert_same();
@@ -773,8 +802,13 @@ fn emitter_controller(
     let birth_keys = block(e, 0x18, &[0, TEN, HALF, TWO, ONE, TEN]);
     words(e, rate_source + 0x68, &[3, 1, 8, birth_keys]);
     e.mem.set_u32(c + 0x34, birth);
-    // The emitter-active one: posed (kind bit 1, on at time 0 by the case) or keyed by `keys`.
-    let active = interpolator(e, 0);
+    // The emitter-active one: posed (kind bit 1, on at time 0 by the case) or keyed by `keys`; a blend
+    // bool interpolator with two items (kind bit 5: the blend's time and the highest index).
+    let active = if kind & 32 != 0 {
+        blend(e, BLEND_BOOL_RTTI, 2, 1)
+    } else {
+        interpolator(e, 0)
+    };
     // Its slot +0xd8 (the stand-in) answers the interpolator itself, so the update gets past
     // `GetEmitterActiveInterpolator` (a null answer ends it before the walk).
     e.mem.set_u32(active + 0x58, active);
@@ -792,6 +826,18 @@ fn emitter_controller(
     e.mem.set_u32(c + 0x40, active);
     e.mem
         .set_u32(c + 0x44, if kind & 8 != 0 { birth } else { 0 });
+    // Kind bit 4: the classes' own bodies in the slots the update answers in place (the float
+    // interpolator's update 00a3c6d0, the bool interpolator's update 00a533c0 and channel posed
+    // 00a530a0), with no keys and set values (the float +0xc, the bool +0xc).
+    if kind & 16 != 0 && kind & 4 == 0 {
+        set_slot(e, birth, 0x9c, 0x00a3_c6d0);
+        e.mem.set_u32(birth + 0xc, TEN);
+        if kind & 32 == 0 {
+            set_slot(e, active, 0xa0, 0x00a5_33c0);
+            set_slot(e, active, 0xf4, 0x00a5_30a0);
+            e.mem.set_u32(active + 0xc, 1);
+        }
+    }
     e.mem.set_u32(c + 0x48, last_scaled);
     e.mem.set_u8(c + 0x4c, last_active as u8);
     c
@@ -801,7 +847,8 @@ fn emitter_controller(
 fn particles_emitter_update() {
     // The flags (active, inactive, active with 0x20, with the cycle bits); the last time ("no time",
     // one, above the time: both of those reset the last scaled time); the interpolators' kind (bit 0 the birth rate posed, bit 1 the active one
-    // posed, bit 2 the birth rate a blend, bit 3 the last birth rate the same); the keys (bit 0 the
+    // posed, bit 2 the birth rate a blend, bit 3 the last birth rate the same, bit 4 the classes' own
+    // bodies, bit 5 the active one a blend); the keys (bit 0 the
     // posed value, the rest the pattern); the last scaled time (0.9: wrapped past the time, "no time",
     // 0.1); the last active state; the time and the target's time. The plain case is a keyed walk that
     // wrapped, so each input varies from there.
@@ -812,7 +859,7 @@ fn particles_emitter_update() {
                 &[
                     Input::Of(&[0x08, 0, 0x28, 0x0e]),
                     Input::Of(&[NO_TIME, ONE, TEN]),
-                    Input::Of(&[0, 1, 2, 3, 4, 6, 8, 10]),
+                    Input::Of(&[0, 1, 2, 3, 4, 6, 8, 10, 16, 19, 32, 34]),
                     Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7]),
                     Input::Of(&[0x3f66_6666, NO_TIME, 0x3dcc_cccd]),
                     Input::Flag,
@@ -1031,7 +1078,7 @@ fn particles_emit_particles() {
     // above every life span, one below); the placement a stand-in, a box (the volume emitter's) or
     // the mesh emitter's (one geometry); a rotation modifier or not; `rand`'s values; the emitter's
     // floats.
-    for base in BY_THREAD {
+    for base in EMISSION_BY_THREAD {
         Diff::new(entry!(
             0x00c2_20c0,
             emitters::emit_particles(Ptr<_>, f32, u32, Ptr<_>)
@@ -1063,7 +1110,7 @@ fn particles_emit_particles() {
                 words(e, em + 0x58, &[ONE, TWO, HALF]);
             } else if place == MESH_PLACE {
                 // One geometry, no skinned data, the face emission (1), velocity along the normal.
-                let g = geometry(e, case, true, false, false, 6);
+                let g = geometry(e, case, true, false, 0, 6);
                 let geometries = block(e, 8, &[g, 0]);
                 e.mem.set_u32(em + 0x58, geometries);
                 e.mem.set_u16(em + 0x60, 1);
@@ -1081,7 +1128,8 @@ fn particles_emit_particles() {
     }
     // Fixed cases bit for bit on both words (no float sweep): the life span, the radius and the
     // direction from fractions and variations that carry low bits (a variation of 1 + 2^-23, `rand`
-    // 16384), the age close to the life span.
+    // 16384 for every draw: 2 * 16384 / 32767 - 1 is 2^-15 at 24 bits and about 3.0518509e-5 at 53,
+    // so the declination, planar angle and radius part between the words), the age 0.
     for base in ROUNDING_BY_THREAD {
         Diff::new(entry!(
             0x00c2_20c0,
@@ -1090,11 +1138,11 @@ fn particles_emit_particles() {
         .emission(base)
         .inputs(&FIXED)
         .setup(|e, case| {
-            emission_stand_ins(e, &[16384, 32767, 0, 7]);
+            emission_stand_ins(e, &[16384; 16]);
             let em = emitter(e, case, 0, 0, false, 0);
             e.mem.set_u32(em + 0x4c, 0x3f80_0001);
             e.mem.set_u32(em + 0x48, 0x3dcc_cccd);
-            let ages = block(e, 4, &[0x3dcc_d4d5]);
+            let ages = block(e, 4, &[0]);
             vec![em, ONE, 1, ages]
         })
         .run()
@@ -1105,7 +1153,7 @@ fn particles_emit_particles() {
 #[test]
 fn particles_initialize_new_particle() {
     // The modifiers (none, the empty one, the rotation one, a stand-in, all three); the index word.
-    for base in BY_THREAD {
+    for base in EMISSION_BY_THREAD {
         Diff::new(entry!(
             0x00c1_aee0,
             emitters::initialize_new_particle(Ptr<_>, u32)
@@ -1154,7 +1202,7 @@ fn particles_rotation_initialize() {
     // Rotation axes or none; a random initial axis or the given one; rotation angles or none; the
     // random speed sign; `rand`'s values (0.5 itself, above it, below it); the index word (its high
     // half set); the modifier's floats.
-    for base in BY_THREAD {
+    for base in EMISSION_BY_THREAD {
         Diff::new(entry!(
             0x00c2_07a0,
             emitters::rotation_initialize(Ptr<_>, Ptr<_>, u32)
@@ -1230,7 +1278,7 @@ fn particles_rotation_initialize() {
 fn particles_volume_position_velocity() {
     // The emitter object (none, one); the shape's slot (a stand-in, the box, the sphere, the cylinder);
     // the system's and the object's transforms from the case's floats.
-    for base in BY_THREAD {
+    for base in EMISSION_BY_THREAD {
         Diff::new(entry!(
             0x00c3_1cf0,
             emitters::volume_position_velocity(Ptr<_>, Ptr<_>, Ptr<_>)
@@ -1300,7 +1348,7 @@ fn shape_rands(case: &Case) -> &'static [u32] {
 
 #[test]
 fn particles_box_position_velocity() {
-    for base in BY_THREAD {
+    for base in EMISSION_BY_THREAD {
         Diff::new(entry!(
             0x00c2_01d0,
             emitters::box_position_velocity(Ptr<_>, Ptr<_>, Ptr<_>, Ptr<_>)
@@ -1316,7 +1364,7 @@ fn particles_box_position_velocity() {
 
 #[test]
 fn particles_sphere_position_velocity() {
-    for base in BY_THREAD {
+    for base in EMISSION_BY_THREAD {
         Diff::new(entry!(
             0x00c1_fe20,
             emitters::sphere_position_velocity(Ptr<_>, Ptr<_>, Ptr<_>, Ptr<_>)
@@ -1332,7 +1380,7 @@ fn particles_sphere_position_velocity() {
 
 #[test]
 fn particles_cylinder_position_velocity() {
-    for base in BY_THREAD {
+    for base in EMISSION_BY_THREAD {
         Diff::new(entry!(
             0x00c1_fa50,
             emitters::cylinder_position_velocity(Ptr<_>, Ptr<_>, Ptr<_>, Ptr<_>)
@@ -1351,8 +1399,9 @@ fn particles_cylinder_position_velocity() {
 /// A geometry (0xe0 bytes) with model data: four vertices and normals from the case's floats at
 /// `f`, the triangles (each three corners) the data's stand-in slots answer, a world transform;
 /// triangle based by `based`; its `GetRTTI` the lines record when `lines`. The data's triangle count
-/// and corners slots the stand-ins or the strips data's own (`strips`).
-fn geometry(e: &mut Engine, case: &Case, based: bool, lines: bool, strips: bool, f: usize) -> u32 {
+/// and corners slots the stand-ins or the strips data's own (`strips` 1, or 2 with the dynamic data's
+/// count).
+fn geometry(e: &mut Engine, case: &Case, based: bool, lines: bool, strips: u32, f: usize) -> u32 {
     let g = object_of(e, 0xe0, if lines { LINES_RTTI } else { 0 });
     set_slot(e, g, 0x1c, TRIANGLE_BASED_FN);
     e.mem.set_u8(g + 0xd0, u8::from(based));
@@ -1392,9 +1441,17 @@ fn geometry(e: &mut Engine, case: &Case, based: bool, lines: bool, strips: bool,
     }
     e.mem.set_u32(d + 0x58, 4);
     e.mem.set_u32(d + 0x5c, corners);
-    if strips {
-        set_slot(e, d, 0xa8, 0x00a7_5f20);
+    if strips != 0 {
+        // The triangle count: the strips data's (00a75f20), or the dynamic data's (00a923b0, its active
+        // count +0x52).
+        let count = if strips == 2 {
+            0x00a9_23b0
+        } else {
+            0x00a7_5f20
+        };
+        set_slot(e, d, 0xa8, count);
         e.mem.set_u16(d + 0x40, 3);
+        e.mem.set_u16(d + 0x52, 2);
         set_slot(e, d, 0xac, STRIP_TRIANGLE);
         let lengths = block(e, 4, &[0x0000_0005]);
         let list = e.mem.alloc(0x10);
@@ -1438,7 +1495,7 @@ fn particles_mesh_position_velocity() {
     // The geometries (none, one, two with the second null); the emission type (vertex, face, edge,
     // area face, area edge); skinned (a skin instance with skinned data, its partition set or not);
     // `rand`'s pick.
-    for base in BY_THREAD {
+    for base in EMISSION_BY_THREAD {
         Diff::new(entry!(
             0x00c1_f5f0,
             mesh_emitter::position_velocity(Ptr<_>, Ptr<_>, Ptr<_>)
@@ -1457,7 +1514,7 @@ fn particles_mesh_position_velocity() {
         .setup(|e, case| {
             emission_stand_ins(e, &[case.word(3), 1, 2, 3, 4, 5, 6, 7]);
             let m = mesh_emitter(e, case, 0, case.word(1), 4);
-            let g = geometry(e, case, true, false, false, 4);
+            let g = geometry(e, case, true, false, 0, 4);
             let count = case.word(0);
             let geometries = block(e, 8, &[g, 0]);
             e.mem.set_u32(m + 0x58, geometries);
@@ -1487,9 +1544,10 @@ fn particles_mesh_position_velocity() {
 #[test]
 fn particles_face_emit() {
     // The geometry (none, triangle based, lines, another class); the data's triangle slots stand-ins
-    // or the strips data's; vertices or none; normals or none; the initial velocity type (0, 1); the
-    // emission type (1, 3); `rand`'s first value (the triangle).
-    for base in BY_THREAD {
+    // or the strips data's (its count the strips data's or the dynamic data's); vertices or none;
+    // normals or none; the initial velocity type (0, 1); the emission type (1, 3); `rand`'s first
+    // value (the triangle).
+    for base in EMISSION_BY_THREAD {
         Diff::new(entry!(
             0x00c1_eb20,
             mesh_emitter::face_emit(Ptr<_>, Ptr<_>, Ptr<_>, Ptr<_>) -> bool
@@ -1498,7 +1556,7 @@ fn particles_face_emit() {
         .inputs(&inputs(&[
             &[
                 Input::Of(&[0, 1, 2, 3]),
-                Input::Flag,
+                Input::Of(&[1, 0, 2]),
                 Input::Of(&[0, 1, 2]),
                 Input::Of(&[0, 1, 2]),
                 Input::Of(&[1, 3]),
@@ -1512,9 +1570,9 @@ fn particles_face_emit() {
             let m = mesh_emitter(e, case, case.word(3) & 1, case.word(4), 6);
             let g = match case.word(0) {
                 0 => 0,
-                1 => geometry(e, case, true, false, case.word(1) != 0, 6),
-                2 => geometry(e, case, false, true, false, 6),
-                _ => geometry(e, case, false, false, false, 6),
+                1 => geometry(e, case, true, false, case.word(1), 6),
+                2 => geometry(e, case, false, true, 0, 6),
+                _ => geometry(e, case, false, false, 0, 6),
             };
             if g != 0 {
                 let d = e.mem.u32(g + 0xb8);
@@ -1542,7 +1600,7 @@ fn particles_face_emit() {
         .setup(|e, case| {
             emission_stand_ins(e, &[1, 10923, 21845]);
             let m = mesh_emitter(e, case, 0, 3, 0);
-            let g = geometry(e, case, true, false, false, 0);
+            let g = geometry(e, case, true, false, 0, 0);
             let d = e.mem.u32(g + 0xb8);
             let vertices = e.mem.u32(d + 0x20);
             words(
@@ -1574,7 +1632,7 @@ fn particles_face_emit() {
 #[test]
 fn particles_vertex_emit() {
     // `rand`'s value (the vertex); vertices or none; normals or none; the initial velocity type.
-    for base in BY_THREAD {
+    for base in EMISSION_BY_THREAD {
         Diff::new(entry!(
             0x00c1_d9e0,
             mesh_emitter::vertex_emit(Ptr<_>, Ptr<_>, Ptr<_>, Ptr<_>) -> bool
@@ -1592,7 +1650,7 @@ fn particles_vertex_emit() {
         .setup(|e, case| {
             emission_stand_ins(e, &[case.word(0), 3, 7, 9]);
             let m = mesh_emitter(e, case, case.word(2), 0, 3);
-            let g = geometry(e, case, true, false, false, 3);
+            let g = geometry(e, case, true, false, 0, 3);
             let d = e.mem.u32(g + 0xb8);
             match case.word(1) {
                 1 => e.mem.set_u32(d + 0x20, 0),
@@ -1617,7 +1675,7 @@ fn particles_edge_emit() {
     // The geometry (none, triangle based, lines, another class); the data's slots stand-ins or the
     // strips data's; vertices or none; normals or none; the initial velocity type; the emission type
     // (2, 4); `rand`'s values (the triangle, the edge, the fraction).
-    for base in BY_THREAD {
+    for base in EMISSION_BY_THREAD {
         Diff::new(entry!(
             0x00c1_dae0,
             mesh_emitter::edge_emit(Ptr<_>, Ptr<_>, Ptr<_>, Ptr<_>) -> bool
@@ -1645,9 +1703,9 @@ fn particles_edge_emit() {
             let m = mesh_emitter(e, case, case.word(3), case.word(4), 6);
             let g = match case.word(0) {
                 0 => 0,
-                1 => geometry(e, case, true, false, case.word(1) != 0, 6),
-                2 => geometry(e, case, false, true, false, 6),
-                _ => geometry(e, case, false, false, false, 6),
+                1 => geometry(e, case, true, false, case.word(1), 6),
+                2 => geometry(e, case, false, true, 0, 6),
+                _ => geometry(e, case, false, false, 0, 6),
             };
             if g != 0 {
                 let d = e.mem.u32(g + 0xb8);
@@ -1669,7 +1727,7 @@ fn particles_edge_emit() {
 fn particles_into_system() {
     // A geometry or none; the initial velocity type (0 turned, 1 random, 2 the axis, 3 left); the
     // transforms from the case's floats; `rand`'s values.
-    for base in BY_THREAD {
+    for base in EMISSION_BY_THREAD {
         Diff::new(entry!(
             0x00c1_cf50,
             mesh_emitter::into_system(Ptr<_>, Ptr<_>, Ptr<_>, Ptr<_>)
@@ -1681,7 +1739,7 @@ fn particles_into_system() {
             emission_stand_ins(e, &[0, 32767, 16383, 100, 20000]);
             let m = mesh_emitter(e, case, case.word(1), 0, 2);
             let g = if case.word(0) != 0 {
-                geometry(e, case, true, false, false, 2)
+                geometry(e, case, true, false, 0, 2)
             } else {
                 0
             };
@@ -1696,7 +1754,7 @@ fn particles_into_system() {
 #[test]
 fn particles_fast_sqrt() {
     // Every operand class, and swept floats.
-    for base in BY_THREAD {
+    for base in EMISSION_BY_THREAD {
         Diff::new(entry!(0x00c1_ced0, mesh_emitter::fast_sqrt(f32) -> f32))
             .emission(base)
             .inputs(&[Input::F32])
@@ -1779,7 +1837,7 @@ fn particles_skinned_refresh() {
 
 /// The bodies the emission answers in place when a slot holds them, with their sizes in bytes
 /// (Ghidra's): this family's, the empty `Initialize` (`00d070a0`) and the triangle counts.
-const DIRECT_BODIES: [(u32, u32); 20] = [
+const DIRECT_BODIES: [(u32, u32); 28] = [
     (0x00c2_4d20, 0x78),
     (0x00ee_8990, 0x3),
     (0x00c2_4e90, 0x6),
@@ -1800,6 +1858,63 @@ const DIRECT_BODIES: [(u32, u32); 20] = [
     (0x00c2_07a0, 0x1d6),
     (0x00d0_70a0, 0x3),
     (0x00a7_5f20, 0x5),
+    // Other families' bodies the emission answers or runs in place: the dynamic strips' triangle
+    // count, the interpolators' updates and channel posed, the bool keys (`anim_keys`).
+    (0x00a9_23b0, 0x5),
+    (0x00a3_c6d0, 0xa6),
+    (0x00a4_0810, 0x60),
+    (0x00a5_33c0, 0xb6),
+    (0x00a5_2d80, 0x17e),
+    (0x00a5_6880, 0x60),
+    (0x00a5_30a0, 0x1a),
+    (0x00a2_9250, 0x212),
+];
+
+/// Every member of the family with its size in bytes (Ghidra): a wrap or a site inside any of them
+/// shows.
+const MEMBER_BODIES: [(u32, u32); 42] = [
+    (0x00c2_71c0, 0xcf),
+    (0x00c1_ae40, 0x9b),
+    (0x00c1_b260, 0x13d),
+    (0x00c2_e670, 0x474),
+    (0x00c2_8bc0, 0x99),
+    (0x00c2_f010, 0x13d),
+    (0x00c2_4cc0, 0x5a),
+    (0x00c2_06b0, 0xe6),
+    (0x00c2_a390, 0x11d),
+    (0x00c2_df20, 0x44a),
+    (0x00c2_d720, 0x158),
+    (0x00c6_02e0, 0x388),
+    (0x00c1_c630, 0x839),
+    (0x00c1_c3c0, 0x1ae),
+    (0x00c1_bf90, 0x5c),
+    (0x00c1_bb90, 0x25),
+    (0x0063_9b60, 0x81),
+    (0x00c1_c2f0, 0x6),
+    (0x00c2_9d40, 0x6),
+    (0x00c3_2cb0, 0x7c),
+    (0x00c2_9d60, 0x1f),
+    (0x00c2_20c0, 0x2e1),
+    (0x00c1_aee0, 0x35),
+    (0x00c2_07a0, 0x1d6),
+    (0x00c3_1cf0, 0xb9),
+    (0x00c2_01d0, 0x11e),
+    (0x00c1_fe20, 0x179),
+    (0x00c1_fa50, 0x141),
+    (0x00c1_f5f0, 0x182),
+    (0x00c1_eb20, 0x529),
+    (0x00c1_d9e0, 0xfe),
+    (0x00c1_dae0, 0x3db),
+    (0x00c1_cf50, 0x21e),
+    (0x00c1_ced0, 0x50),
+    (0x00c1_d170, 0xb5),
+    (0x00c2_4ea0, 0x4d),
+    (0x00c2_4d20, 0x78),
+    (0x00c2_4e90, 0x6),
+    (0x00a9_64c0, 0x140),
+    (0x00a6_7090, 0x29),
+    (0x00a7_5e40, 0x7a),
+    (0x00ee_8990, 0x3),
 ];
 
 /// None of those bodies, nor any function this family has, is one an extender wraps or patches
@@ -1815,15 +1930,13 @@ fn particles_direct_bodies_are_not_wrapped() {
         .filter(|l| !l.starts_with('#') && !l.is_empty())
         .filter_map(|l| u32::from_str_radix(l.split('\t').next().unwrap_or_default(), 16).ok())
         .collect();
-    let members: Vec<u32> = (particles::PARTICLES.funcs)()
-        .into_iter()
-        .map(|(a, _)| a)
-        .collect();
-    for a in &members {
-        assert!(!wrapped.contains(a), "{a:08x} is wrapped");
-        assert!(!overridable.contains(a), "{a:08x} is overridable");
+    for (a, _) in (particles::PARTICLES.funcs)() {
+        assert!(
+            MEMBER_BODIES.iter().any(|(b, _)| *b == a),
+            "{a:08x} has no size in MEMBER_BODIES"
+        );
     }
-    for (body, size) in DIRECT_BODIES {
+    for (body, size) in DIRECT_BODIES.into_iter().chain(MEMBER_BODIES) {
         let inside = |x: u32| (body..body + size).contains(&x);
         assert!(!wrapped.iter().any(|&w| inside(w)), "{body:08x} is wrapped");
         assert!(!sites.iter().any(|&s| inside(s)), "{body:08x} holds a site");

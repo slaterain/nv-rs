@@ -240,7 +240,7 @@ pub fn fn_00664820(e: &mut Engine, value: u32) {
 /// not exist yet and `create` is set. Returns the singleton (or null).
 pub fn fn_00664840(e: &mut Engine, create: u8) -> Ptr<BSTreeManager> {
     if e.global::<u32>(INSTANCE) == 0 && create != 0 {
-        fn_00664870(e, 0);
+        e.call(0x0066_4870, &args![0u32]);
     }
     Ptr::new(e.global::<u32>(INSTANCE))
 }

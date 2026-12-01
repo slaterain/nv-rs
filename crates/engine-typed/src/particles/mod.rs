@@ -30,14 +30,17 @@
 //! **Floats.** The systems update inside the scene graph's downward pass, so they run wherever the
 //! scene family's pass runs (the main thread, and the AI threads for the actors' animated scenes): the
 //! row is [`Threads::Both`]. The family's float maths is native (ADR-0014; [`crate::native::Real`]): each
-//! function is written once and runs as plain `f32` on main (the exe's 24-bit precision there rounds every
-//! operation to a float) and as `f64` locals rounded at each float store on the AI threads (53 bits: the
-//! exe's own arithmetic, bit for bit), chosen once per call from the thread's control word. The position
+//! function is written once and chosen once per call from the thread's control word: on the AI threads as
+//! `f64` locals rounded at each float store (53 bits: the exe's own arithmetic, bit for bit); on main the
+//! modifiers as plain `f32` (the exe's 24-bit precision there rounds every operation to a float) and the
+//! emission ([`emitter_ctlr`], [`emitters`], [`mesh_emitter`]) through `main24::Main24`, engine-core's
+//! x87 steps (each rounded at the control word's precision with the x87's wide exponent kept, so a step
+//! that leaves the float's range gives the exe's value too). The position
 //! modifier, every step of which is one operation on two floats stored as a float, is plain `f32` on every
 //! thread: one operation rounds to the same float at either precision. Operations stay
 //! in the exe's order; the square roots are `FSQRT`'s, not the CRT's; comparisons are NaN-aware as the
-//! exe's flag tests; floats the exe only moves through the x87 are copied plain (only a signalling NaN's
-//! payload could show the difference). No x87 helper is left in the family. Float fields are declared as
+//! exe's flag tests; floats the exe only moves through the x87 are copied plain in the modifiers (only a
+//! signalling NaN's payload could show the difference) and quiet in the emission. Float fields are declared as
 //! their bits, as the code moves them.
 
 use crate::culling::layout::{

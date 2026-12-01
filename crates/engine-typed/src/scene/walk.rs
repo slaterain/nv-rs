@@ -2,7 +2,7 @@
 //! the fade node's slot, the particle system, and the update's entry; and the slot dispatch the
 //! typed passes use for a child, so a child of a common class is a Rust call.
 
-use super::{classes, passes, FAMILY};
+use super::{classes, passes, trees, FAMILY};
 use crate::culling::layout::{NiAVObject, NiGeometry, NiNode};
 use crate::{culling, dispatch, slot_target};
 use engine_core::ptr::Ptr;
@@ -90,8 +90,8 @@ pub(super) fn world_bound(e: &mut Engine, object: Ptr<NiAVObject>) {
 /// `UpdateDownwardPass` (vtable +0xa4) of `object` with the update data and the flags: the typed
 /// pass of the classes whose slot holds one (`NiNode` 00a5dd70, the fade node 00b4ded0, a plain
 /// object 00a59f90, the particle system 00c1ad90, the master particle system 00c5e350, the
-/// multi-bound node 00c3a5b0, the temporary node manager 00c44e40) as a Rust call, any other
-/// through the vtable.
+/// multi-bound node 00c3a5b0, the temporary node manager 00c44e40, the tree node 0066bf80) as a
+/// Rust call, any other through the vtable.
 pub fn downward(e: &mut Engine, object: u32, data: u32, flags: u32) {
     // An actor's walk for the parallel bone pass: what must run on main is logged there instead.
     if crate::process::bones::walking() && crate::process::bones::logs_subtree(e, object, flags) {
@@ -144,6 +144,11 @@ pub(super) fn downward_slot(e: &mut Engine, object: u32, data: u32, flags: u32) 
             0x00c4_4e40,
             classes::temp_update_downward(e, Ptr::new(object), data, flags)
         ),
+        0x0066_bf80 => typed_call!(
+            FAMILY,
+            0x0066_bf80,
+            trees::update_downward(e, Ptr::new(object), Ptr::new(data), flags)
+        ),
         _ => {
             e.vcall(object, SLOT_UPDATE_DOWNWARD, &args![data, flags]);
         }
@@ -153,8 +158,8 @@ pub(super) fn downward_slot(e: &mut Engine, object: u32, data: u32, flags: u32) 
 /// `UpdateSelectedDownwardPass` (vtable +0xa8) of `object` with the update data and the flags: the
 /// typed pass of the classes whose slot holds one (`NiNode` 00a5ded0, a plain object 00a59fd0, the
 /// billboard node 00a7da80, the fade node 00b4ea20, the master particle system 00c5e3d0, the
-/// particle system 00c1af20, the temporary node manager 00c44e70) as a Rust call, any other
-/// through the vtable.
+/// particle system 00c1af20, the temporary node manager 00c44e70, the tree node 0066c070) as a Rust
+/// call, any other through the vtable.
 pub fn selected(e: &mut Engine, object: u32, data: u32, flags: u32) {
     match slot_target(e, object, SLOT_UPDATE_SELECTED) {
         0x00a5_ded0 => typed_call!(
@@ -191,6 +196,11 @@ pub fn selected(e: &mut Engine, object: u32, data: u32, flags: u32) {
             FAMILY,
             0x00c4_4e70,
             classes::temp_update_selected(e, Ptr::new(object), data, flags)
+        ),
+        0x0066_c070 => typed_call!(
+            FAMILY,
+            0x0066_c070,
+            trees::update_selected(e, Ptr::new(object), Ptr::new(data), flags)
         ),
         _ => {
             e.vcall(object, SLOT_UPDATE_SELECTED, &args![data, flags]);

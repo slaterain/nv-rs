@@ -19,6 +19,9 @@ use engine_typed::dispatch::{self, math, refs, scene};
 use engine_typed::particles;
 use engine_typed::scene::passes;
 
+// Batch 9 of the scene lane: the SpeedTree trees' per-frame update and their culling.
+#[path = "typed_dispatch/scene_trees.rs"]
+mod scene_trees;
 // Batch 7 of the scene lane: the other classes' update slots, the compound frustum's program and
 // the shadow scene node's shared compound frustum.
 #[path = "typed_dispatch/scene_classes.rs"]

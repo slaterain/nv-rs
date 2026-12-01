@@ -1189,7 +1189,7 @@ pub fn tes_cull_grid_cells(e: &mut Engine, this: Ptr<TES>, detach: u8, _unused: 
     let land_root = e.get(this, TES::pObjLandRoot);
     let node = e.call(0x0096_11e0, &args![land_root]).u32();
     if node != 0 {
-        fn_00450f90(e, Ptr::new(node), detach);
+        e.call(0x0045_0f90, &args![node, detach]);
         e.call(0x006f_d1f0, &args![(detach == 0) as u32]);
     }
     e.with_stack(12, |e, update| {
@@ -3616,7 +3616,7 @@ pub fn fn_00454450(e: &mut Engine, this: Ptr<TES>, pos: Ptr) {
     if !land_root.is_null() {
         let node = e.call(0x0096_11e0, &args![land_root]).u32();
         if node != 0 {
-            fn_00450f90(e, Ptr::new(node), 0);
+            e.call(0x0045_0f90, &args![node, 0u32]);
         }
         e.call(0x006f_d1f0, &args![1u32]);
     }

@@ -256,17 +256,17 @@ fn constant(e: &Engine, address: u32) -> f32 {
 /// `SBillboard` (`00b02dc0`).
 pub fn fn_00b029f0(e: &mut Engine, this: Ptr<SpeedTreeGeometry>) -> Ptr<SpeedTreeGeometry> {
     let t = this.addr();
-    fn_00b02b70(e, Ptr::new(t + GEOMETRY_PARTS[0]));
+    e.call(0x00b0_2b70, &args![t + GEOMETRY_PARTS[0]]);
     let value = constant(e, MINUS_ONE);
     e.set(this, SpeedTreeGeometry::m_fBranchAlphaTestValue, value);
-    fn_00b02b70(e, Ptr::new(t + GEOMETRY_PARTS[1]));
+    e.call(0x00b0_2b70, &args![t + GEOMETRY_PARTS[1]]);
     let value = constant(e, MINUS_ONE);
     e.set(this, SpeedTreeGeometry::m_fFrondAlphaTestValue, value);
-    fn_00b02c90(e, Ptr::new(t + GEOMETRY_PARTS[2]));
-    fn_00b02c90(e, Ptr::new(t + GEOMETRY_PARTS[3]));
-    fn_00b02dc0(e, Ptr::new(t + GEOMETRY_PARTS[4]));
-    fn_00b02dc0(e, Ptr::new(t + GEOMETRY_PARTS[5]));
-    fn_00b02dc0(e, Ptr::new(t + GEOMETRY_PARTS[6]));
+    e.call(0x00b0_2c90, &args![t + GEOMETRY_PARTS[2]]);
+    e.call(0x00b0_2c90, &args![t + GEOMETRY_PARTS[3]]);
+    e.call(0x00b0_2dc0, &args![t + GEOMETRY_PARTS[4]]);
+    e.call(0x00b0_2dc0, &args![t + GEOMETRY_PARTS[5]]);
+    e.call(0x00b0_2dc0, &args![t + GEOMETRY_PARTS[6]]);
     this
 }
 
@@ -277,13 +277,13 @@ pub fn fn_00b029f0(e: &mut Engine, this: Ptr<SpeedTreeGeometry>) -> Ptr<SpeedTre
 /// (`00b02d40`), the two `SIndexed` (`00b02c10`).
 pub fn fn_00b02ac0(e: &mut Engine, this: Ptr<SpeedTreeGeometry>) {
     let t = this.addr();
-    fn_00b02e00(e, Ptr::new(t + GEOMETRY_PARTS[6]));
-    fn_00b02e00(e, Ptr::new(t + GEOMETRY_PARTS[5]));
-    fn_00b02e00(e, Ptr::new(t + GEOMETRY_PARTS[4]));
-    fn_00b02d40(e, Ptr::new(t + GEOMETRY_PARTS[3]));
-    fn_00b02d40(e, Ptr::new(t + GEOMETRY_PARTS[2]));
-    fn_00b02c10(e, Ptr::new(t + GEOMETRY_PARTS[1]));
-    fn_00b02c10(e, Ptr::new(t + GEOMETRY_PARTS[0]));
+    e.call(0x00b0_2e00, &args![t + GEOMETRY_PARTS[6]]);
+    e.call(0x00b0_2e00, &args![t + GEOMETRY_PARTS[5]]);
+    e.call(0x00b0_2e00, &args![t + GEOMETRY_PARTS[4]]);
+    e.call(0x00b0_2d40, &args![t + GEOMETRY_PARTS[3]]);
+    e.call(0x00b0_2d40, &args![t + GEOMETRY_PARTS[2]]);
+    e.call(0x00b0_2c10, &args![t + GEOMETRY_PARTS[1]]);
+    e.call(0x00b0_2c10, &args![t + GEOMETRY_PARTS[0]]);
 }
 
 // Translated from 00b02b70 (decompiled, FalloutNV.exe 1.4.0.525)

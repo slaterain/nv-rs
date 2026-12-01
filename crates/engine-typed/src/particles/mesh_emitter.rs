@@ -6,8 +6,9 @@
 //! refreshed first; the skinned emissions themselves stay translated (by address).
 //!
 //! **Floats.** Over [`Real`] at the thread's precision (ADR-0014). The exe stores most steps as
-//! floats; the frame words a callee is handed (the triangle's corners, the normal it normalizes)
-//! keep the exe's frame offsets, so the stack the callee sees is the exe's.
+//! floats; the edge emission and the step into the system's space hand their callees words at the exe's
+//! frame offsets; the face emission hands its own 12-byte locals (the corners, the normal it
+//! normalizes).
 
 // NaN-aware as the exe: a negated comparison takes its branch when the operands are unordered too.
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
