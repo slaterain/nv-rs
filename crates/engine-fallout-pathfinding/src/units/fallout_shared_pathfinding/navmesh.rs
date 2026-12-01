@@ -915,7 +915,7 @@ pub fn nav_mesh_get_matching_edge(
         );
         if found {
             let mesh = e.mem.u32(locals.addr());
-            let info = fn_0068efb0(e, Ptr::new(mesh));
+            let info: Ptr = e.call(0x0068_efb0, &args![Ptr::<NavMesh>::new(mesh)]).ptr();
             e.mem.set_u32(result.addr(), info.addr());
             let other_triangle = e.mem.u16(locals.addr() + 4);
             e.mem.set_u16(result.addr() + 4, other_triangle);
@@ -1010,7 +1010,7 @@ pub fn nav_mesh_get_matching_edge_ov3(
         e.mem.set_i32(edge_out.addr(), other_edge);
         return true;
     }
-    let info = nav_mesh_get_edge_extra_info(e, this, triangle, edge);
+    let info = e.call(0x0068f230, &args![this, triangle, edge]).ptr();
     let portal_info = e.get(info, EdgeExtraInfo::pOtherMesh);
     if portal_info.is_null() {
         return false;
@@ -1029,9 +1029,11 @@ pub fn nav_mesh_get_matching_edge_ov3(
         let mut other_edge = 0i32;
         while other_edge < 3 {
             if fn_0068f1d0(e, other_tri, other_edge as u32) {
-                let back = nav_mesh_get_edge_extra_info(e, other, other_triangle, other_edge);
+                let back = e
+                    .call(0x0068f230, &args![other, other_triangle, other_edge])
+                    .ptr();
                 if !back.is_null() {
-                    let own_info = fn_0068efb0(e, this);
+                    let own_info = e.call(0x0068_efb0, &args![this]).ptr();
                     if e.get(back, EdgeExtraInfo::pOtherMesh) == own_info
                         && e.get(back, EdgeExtraInfo::sTriangle) == triangle
                     {

@@ -5,7 +5,7 @@ use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
 
-use super::{obstacle_data, obstacle_listeners, FAMILY};
+use super::{obstacle, obstacle_data, obstacle_listeners, FAMILY};
 
 /// Callees.
 const NI_POINTER_INIT: u32 = 0x0063_3c90;
@@ -39,7 +39,6 @@ const CHILDREN_COUNT: u32 = 0x0043_b480;
 const CHILDREN_COUNT_SHALLOW: u32 = 0x0045_3470;
 const CHILDREN_AT: u32 = 0x0043_b4a0;
 const OBSTACLE_TASK_FOR_NAVMESH: u32 = 0x006c_5ef0;
-const OBSTACLE_TASK_ADD_OPERATION: u32 = 0x006c_7a30;
 const NAVMESH_ARRAY_CTOR: u32 = 0x006c_6c60;
 const NAVMESH_ARRAY_DTOR: u32 = 0x006c_6ce0;
 const OBSTACLE_OVERLAPPING_NAVMESHES: u32 = 0x006c_2050;
@@ -162,9 +161,10 @@ fn queue_operation(e: &mut Engine, this: Ptr, nav_mesh_info: u32, obstacle: u32,
     let task = e
         .call(OBSTACLE_TASK_FOR_NAVMESH, &args![this, nav_mesh_info])
         .u32();
-    e.call(
-        OBSTACLE_TASK_ADD_OPERATION,
-        &args![task, obstacle, operation],
+    typed_call!(
+        FAMILY,
+        0x006c_7a30,
+        obstacle::add_operation(e, Ptr::new(task), obstacle, operation)
     );
 }
 

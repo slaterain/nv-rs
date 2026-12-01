@@ -103,6 +103,7 @@ pub mod request_scan;
 pub mod requests;
 pub mod routing;
 pub mod search;
+pub mod search_flee;
 pub mod search_variants;
 pub mod slpoint;
 pub mod smoother;
@@ -1121,6 +1122,65 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006b_b540, circle::direction(Ptr<circle::Segment>, Ptr<NiPoint3>) -> Ptr<NiPoint3>),
         entry!(0x006b_bad0, circle::random_in_triangle(Ptr<NiPoint3>, Ptr<NiPoint3>, Ptr<NiPoint3>, Ptr<NiPoint3>) -> Ptr<NiPoint3>),
         entry!(0x006b_b8b0, circle::circle_test(Ptr<Sphere>, Ptr, Ptr<Sphere>) -> bool),
+
+        // ---- batch 23: pathingrequest-requests-los-flee ----
+        // The PathingRequest base and the avoid-node array (the pathingrequest unit).
+        entry!(0x006e_2420, requests::request_construct(Ptr) -> Ptr),
+        entry!(0x006e_25d0, requests::default_target_radius() -> f32),
+        entry!(0x006e_25e0, requests::request_scalar_delete(Ptr, u32) -> Ptr),
+        entry!(0x006e_2620, requests::request_dtor(Ptr)),
+        entry!(0x006e_26a0, requests::request_copy_construct(Ptr, Ptr) -> Ptr),
+        entry!(0x006e_2750, requests::request_copy_to(Ptr, Ptr)),
+        entry!(0x006e_2960, requests::set_goal_z_delta(Ptr, f32)),
+        entry!(0x006e_2980, requests::set_center(Ptr, u32, f32)),
+        entry!(0x006e_29b0, requests::set_lock_data(Ptr, u32)),
+        entry!(0x006e_29d0, requests::set_smoothing_randomness(Ptr, f32)),
+        entry!(0x006e_29f0, requests::fill_from_actor(Ptr, u32)),
+        entry!(0x006e_2b20, requests::set_lock_data_from_actor(Ptr, u32)),
+        entry!(0x006e_2b50, requests::set_cant_open_doors(Ptr, u8)),
+        entry!(0x006e_2b70, requests::set_can_swim(Ptr, u8)),
+        entry!(0x006e_2b90, requests::set_can_fly(Ptr, u8)),
+        entry!(0x006e_2bb0, requests::set_initial_heading(Ptr, f32)),
+        entry!(0x006e_2be0, requests::print_debug_text(Ptr, u32)),
+        entry!(0x006e_2f80, requests::create_pathing_request(u32) -> Ptr),
+        entry!(0x006e_3230, requests::request_save_game(Ptr, u32)),
+        entry!(0x006e_34f0, requests::request_load_game(Ptr, u32)),
+        entry!(0x006e_3850, requests::avoid_array_derived_new(Ptr) -> Ptr),
+        entry!(0x006e_3880, requests::avoid_array_derived_delete(Ptr, u32) -> Ptr),
+        entry!(0x006e_38b0, requests::avoid_array_derived_dtor(Ptr)),
+        entry!(0x006e_38d0, requests::init_load_game(Ptr, u32)),
+        entry!(0x006e_3960, requests::avoid_array_new(Ptr) -> Ptr),
+        entry!(0x006e_39d0, requests::avoid_array_dtor(Ptr)),
+        entry!(0x006e_3a50, requests::scalar_delete_3a50(Ptr, u32) -> Ptr),
+        entry!(0x006e_3a80, requests::avoid_array_base_new(Ptr) -> Ptr),
+        entry!(0x006e_3ab0, requests::avoid_array_base_dtor(Ptr)),
+        entry!(0x006e_3ad0, requests::avoid_array_set_size(Ptr, u32, u8)),
+        entry!(0x006e_3c10, requests::avoid_array_allocate(Ptr, u32) -> u32),
+        entry!(0x006e_3c40, requests::avoid_array_reallocate(Ptr, u32, u32) -> u32),
+        entry!(0x006e_3c60, requests::avoid_array_base_scalar_delete(Ptr, u32) -> Ptr),
+        entry!(0x006e_3de0, requests::avoid_array_init(Ptr, u32, u32)),
+        // The NavMeshSearchLOS search (the navmeshsearchlos unit).
+        entry!(0x006a_a780, los::los_build_node_path(Ptr, u32, Ptr, u32, u32) -> bool),
+        entry!(0x006a_ac10, los::los_set_node_data(Ptr, Ptr, u32, u32)),
+        entry!(0x006a_acb0, los::los_get_node_connections(Ptr, Ptr, Ptr) -> bool),
+        entry!(0x006a_b180, los::los_is_goal_node(Ptr, Ptr) -> bool),
+        // The NavMeshSearchFlee search (the navmeshsearchflee unit).
+        entry!(
+            0x006a_92e0,
+            search_flee::flee_build_node_path(Ptr<search_flee::NavMeshSearchFlee>, Ptr, Ptr, Ptr, u32) -> bool
+        ),
+        entry!(
+            0x006a_9580,
+            search_flee::flee_set_node_data(Ptr<search_flee::NavMeshSearchFlee>, Ptr<search_flee::AStarNode>, Ptr, u16)
+        ),
+        entry!(
+            0x006a_9620,
+            search_flee::flee_get_node_connections(Ptr<search_flee::NavMeshSearchFlee>, Ptr<search_flee::AStarNode>, Ptr) -> bool
+        ),
+        entry!(
+            0x006a_9a70,
+            search_flee::flee_is_goal_node(Ptr<search_flee::NavMeshSearchFlee>, Ptr<search_flee::AStarNode>) -> bool
+        ),
 
     ]
 }

@@ -157,7 +157,7 @@ pub fn pathing_request_pathing_request(e: &mut Engine, this: Ptr) -> Ptr {
     e.mem.set_f32(base + 0x6c, 1.0);
     let goal_z = x87_quiet_bits(e.global::<u32>(DEFAULT_GOAL_Z_DELTA));
     e.mem.set_u32(base + 0x70, goal_z);
-    let target_radius = fn_006e25d0(e);
+    let target_radius = e.call(0x006e_25d0, &[]).f32();
     e.mem
         .set_u32(base + 0x74, x87_store32(f64::from(target_radius)));
     e.mem.set_f32(base + 0x78, 0.0);
@@ -232,7 +232,7 @@ pub fn pathing_request_pathing_request_ov2(e: &mut Engine, this: Ptr, other: Ptr
     e.call(REF_OBJECT_CONSTRUCT, &args![this]);
     e.mem.set_u32(this.addr(), PATHING_REQUEST_VTABLE);
     pathing_request_construct_members(e, this);
-    pathing_request_copy_to(e, other, this);
+    e.call(0x006e_2750, &args![other, this]);
     this
 }
 
@@ -257,22 +257,22 @@ pub fn pathing_request_copy_to(e: &mut Engine, this: Ptr, other: Ptr) {
     let height = st0_to_float(e.call(0x0069_ef80, &args![this]));
     e.call(0x006d_3ae0, &args![other, height]);
     let lock_data = e.call(0x006c_9900, &args![this]).u32();
-    fn_006e29b0(e, other, lock_data);
+    e.call(0x006e_29b0, &args![other, lock_data]);
     let target_radius = st0_to_float(e.call(0x009b_0bd0, &args![this]));
     e.call(0x006d_3b00, &args![other, target_radius]);
     e.with_stack(0xc, |e, center| {
         e.call(0x006a_7910, &args![this, center]);
         let center_radius = st0_to_float(e.call(0x006a_78f0, &args![this]));
-        fn_006e2980(e, other, center.addr(), center_radius);
+        e.call(0x006e_2980, &args![other, center.addr(), center_radius]);
     });
     let goal_z = st0_to_float(e.call(0x0051_b860, &args![this]));
-    fn_006e2960(e, other, goal_z);
+    e.call(0x006e_2960, &args![other, goal_z]);
     let destination = e.call(0x0069_e390, &args![this]).u32();
     e.call(0x006d_61e0, &args![other, destination]);
     let goal_z = st0_to_float(e.call(0x0051_b860, &args![this]));
-    fn_006e2960(e, other, goal_z);
+    e.call(0x006e_2960, &args![other, goal_z]);
     let randomness = st0_to_float(e.call(0x0051_b8e0, &args![this]));
-    fn_006e29d0(e, other, randomness);
+    e.call(0x006e_29d0, &args![other, randomness]);
 
     let from = this.addr();
     let to = other.addr();
@@ -348,18 +348,18 @@ pub fn fn_006e29f0(e: &mut Engine, this: Ptr, actor: u32) {
     let factor = e.global::<f64>(RADIUS_FACTOR);
     let height = x87_store32(x87_mul(size, factor));
     e.call(0x006d_3ae0, &args![this, x87_quiet_bits(height)]);
-    fn_006e2b20(e, this, actor);
+    e.call(0x006e_2b20, &args![this, actor]);
     let can_swim = e.call(0x0087_f350, &args![actor]).u8();
-    fn_006e2b70(e, this, can_swim);
+    e.call(0x006e_2b70, &args![this, can_swim]);
     let can_fly = e.call(0x0087_f390, &args![actor]).u8();
-    fn_006e2b90(e, this, can_fly);
+    e.call(0x006e_2b90, &args![this, can_fly]);
     if e.vcall(actor, 0x21c, &[]).bool() {
         let process = e.call(0x0041_81e0, &args![actor]).u32().wrapping_add(0x30);
         let cant_open = e.vcall(process, 0x28, &[]).u8();
-        fn_006e2b50(e, this, cant_open);
+        e.call(0x006e_2b50, &args![this, cant_open]);
     }
     let heading = st0_to_float(e.vcall(actor, 0x2bc, &args![0u32]));
-    fn_006e2bb0(e, this, heading);
+    e.call(0x006e_2bb0, &args![this, heading]);
 }
 
 // Translated from 006e2b20 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -454,7 +454,7 @@ pub fn pathing_request_save_game(e: &mut Engine, this: Ptr, buffer: u32) {
 /// the engine map): the base constructor (`006e3960`), then the derived
 /// class's two vtables (+0 and +0x10). Returns `this`.
 pub fn fn_006e3850(e: &mut Engine, this: Ptr) -> Ptr {
-    fn_006e3960(e, this);
+    e.call(0x006e_3960, &args![this]);
     e.mem.set_u32(this.addr(), AVOID_ARRAY_DERIVED_VTABLE);
     e.mem
         .set_u32(this.addr() + 0x10, AVOID_ARRAY_DERIVED_SECOND_VTABLE);
@@ -466,7 +466,7 @@ pub fn fn_006e3850(e: &mut Engine, this: Ptr) -> Ptr {
 /// destructor (`006e38b0`), then the 0x18-byte free (`00aa1460`) when
 /// `flags & 1`. Returns `this`.
 pub fn fn_006e3880(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_006e38b0(e, this);
+    e.call(0x006e_38b0, &args![this]);
     if flags & 1 != 0 {
         e.call(FREE_SIZED, &args![this, 0x18u32]);
     }
@@ -477,7 +477,7 @@ pub fn fn_006e3880(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// The derived avoid-node array's destructor: the base destructor body
 /// (`006e39d0`).
 pub fn fn_006e38b0(e: &mut Engine, this: Ptr) {
-    fn_006e39d0(e, this);
+    e.call(0x006e_39d0, &args![this]);
 }
 
 // Translated from 006e3960 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -487,7 +487,7 @@ pub fn fn_006e38b0(e: &mut Engine, this: Ptr) {
 /// `NiRefObject` part at +0x10 (`004968b0`) and the class's two vtables.
 /// Returns `this`.
 pub fn fn_006e3960(e: &mut Engine, this: Ptr) -> Ptr {
-    fn_006e3a80(e, this);
+    e.call(0x006e_3a80, &args![this]);
     e.call(REF_OBJECT_CONSTRUCT, &args![this.addr() + 0x10]);
     e.mem.set_u32(this.addr(), AVOID_ARRAY_VTABLE);
     e.mem.set_u32(this.addr() + 0x10, AVOID_ARRAY_SECOND_VTABLE);
@@ -504,7 +504,7 @@ pub fn fn_006e39d0(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(this.addr() + 0x10, AVOID_ARRAY_SECOND_VTABLE);
     e.call(ARRAY_RELEASE_008454F0, &args![this, 1u32]);
     e.call(REF_OBJECT_DESTRUCT, &args![this.addr() + 0x10]);
-    fn_006e3ab0(e, this);
+    e.call(0x006e_3ab0, &args![this]);
 }
 
 // Translated from 006e3a80 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -512,7 +512,7 @@ pub fn fn_006e39d0(e: &mut Engine, this: Ptr) {
 /// the empty initialisation (`006e3de0(0, 0)`). Returns `this`.
 pub fn fn_006e3a80(e: &mut Engine, this: Ptr) -> Ptr {
     e.mem.set_u32(this.addr(), ARRAY_VTABLE_0106D218);
-    fn_006e3de0(e, this, 0, 0);
+    e.call(0x006e_3de0, &args![this, 0u32, 0u32]);
     this
 }
 
@@ -735,7 +735,7 @@ pub fn pathing_request_create_pathing_request(e: &mut Engine, kind: u32) -> Ptr 
     let by_address =
         |address: u32| move |e: &mut Engine, block: Ptr| e.call(address, &args![block]).ptr();
     match kind {
-        0 => new_request(e, 0xb0, pathing_request_pathing_request),
+        0 => new_request(e, 0xb0, by_address(0x006e_2420)),
         1 => new_request(e, 0xec, by_address(COVER_CONSTRUCT)),
         2 => new_request(e, 0xb8, by_address(CLOSE_POINT_CONSTRUCT)),
         3 => new_request(e, 0xb4, by_address(FLEE_CONSTRUCT)),
@@ -812,15 +812,15 @@ pub fn pathing_request_load_game(e: &mut Engine, this: Ptr, buffer: u32) {
     if count != 0 {
         let block = e.call(NI_ALLOCATE, &args![0x18u32]).ptr::<()>();
         let array = if !block.is_null() {
-            fn_006e3850(e, block)
+            e.call(0x006e_3850, &args![block]).ptr::<()>()
         } else {
             Ptr::NULL
         };
         e.call(AVOID_POINTER_ASSIGN, &args![base + 0x94, array]);
         let array = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, base + 0x94))
             .into_ret()
-            .ptr();
-        fn_006e3ad0(e, array, count, 1);
+            .ptr::<()>();
+        e.call(0x006e_3ad0, &args![array, count, 1u8]);
         let mut index = 0u32;
         while index < count {
             let array = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, base + 0x94));
@@ -943,7 +943,7 @@ pub fn bs_simple_array_pathing_avoid_node_1024_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    fn_006e3ab0(e, this);
+    e.call(0x006e_3ab0, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
