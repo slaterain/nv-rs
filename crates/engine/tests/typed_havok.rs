@@ -5053,8 +5053,13 @@ const SOLVER_TABLE: [u8; 32] = [
     255, 255, 255, 255,
 ];
 /// The records after the first (which selects two bodies); `0` alone: the first record ends the
-/// schema.
-const SOLVER_PATTERNS: [&[u8]; 9] = [
+/// schema. Patterns 9 and 10 give each type the exe's compiler loops back into its own body (5-10,
+/// 12-16, 18) two records in a row, so the loops run (10's through `frame + 0x10` advanced under
+/// six pushes, 15's through `[esp + 0x30]`, 16's and 18's past their set-up); 11 runs the second
+/// contact copy on into 23, 12 runs 24 on into a type other than 23 and 22. The chains of pattern 6
+/// have one link each, so they read the parameter block, the chain block, the elements and the
+/// accumulators, and the type 6 row after them reads the accumulator their strides moved to.
+const SOLVER_PATTERNS: [&[u8]; 13] = [
     &[5, 6, 16, 18, 12],
     &[7, 8, 9, 10],
     &[11, 13, 14, 15, 17, 19],
@@ -5064,6 +5069,10 @@ const SOLVER_PATTERNS: [&[u8]; 9] = [
     &[29, 30, 31, 6],
     &[22, 1, 20, 23, 1, 6, 9, 14, 21, 8, 13],
     &[0],
+    &[5, 5, 6, 6, 16, 16, 18, 18, 12, 12],
+    &[7, 7, 8, 8, 9, 9, 10, 10, 13, 13, 14, 14, 15, 15],
+    &[20, 20, 23],
+    &[24, 5],
 ];
 /// The element types of the four elements (a type 3 ends them).
 const SOLVER_KINDS: [[u8; 4]; 4] = [[0, 1, 2, 0], [2, 2, 2, 2], [0, 0, 0, 0], [1, 2, 0, 1]];
@@ -5134,7 +5143,9 @@ fn row_size(kind: u8) -> u32 {
 /// right-hand side, an accumulator or the pseudo velocities' rate.
 fn solver_setup(e: &mut Engine, c: &Case) -> Vec<u32> {
     solver_world(e);
-    let ties = c.word(7) == 1;
+    let ties = c.word(7) != 0;
+    // Ties 1: -0 accumulators against +0 bounds; ties 2: +0 accumulators against -0 bounds.
+    let tie_bound = if c.word(7) == 2 { SIGN } else { 0 };
     let mut k = 0usize;
     let mut next = || {
         k += 1;
@@ -5169,7 +5180,7 @@ fn solver_setup(e: &mut Engine, c: &Case) -> Vec<u32> {
     e.mem.set_u32(elements + 0x200, 3);
     let accumulators = e.mem.alloc(0x100);
     for w in 0..0x40 {
-        let value = if ties { SIGN } else { next() };
+        let value = if ties { tie_bound ^ SIGN } else { next() };
         e.mem.set_u32(accumulators + 4 * w, value);
     }
     let schema = e.mem.alloc(0x800);
@@ -5198,16 +5209,39 @@ fn solver_setup(e: &mut Engine, c: &Case) -> Vec<u32> {
                 0x10
             }
             29 => {
-                words(e, at, &[29, 0x20]);
-                0x20
+                // One link: `a`, `b`, the Jacobian (three vectors), the three coefficients, the
+                // solution (`T[-1]`, `T[0]`, which the chain writes) and the bodies' offsets.
+                words(e, at, &[29 | 1 << 16, 0x60]);
+                for w in 2..0x13 {
+                    e.mem.set_u32(at + 4 * w, next());
+                }
+                words(e, at + 0x54, &[0, 0x80]);
+                0x60
             }
             30 => {
-                words(e, at, &[30, 0x30]);
-                0x30
+                // One link: the two floats, the link's nine vectors and its nine factors, the
+                // right-hand sides (`t[0]`, which the chain clears, and `t[1]`) and the offsets.
+                words(e, at, &[30 | 1 << 16, 0x160]);
+                for w in 2..0x54 {
+                    e.mem.set_u32(at + 4 * w, next());
+                }
+                words(e, at + 0x150, &[0x80, 0x100]);
+                0x160
             }
             31 => {
-                words(e, at, &[31, 0, 0, 0, 0x80]);
-                0x80
+                // One link (the count at +4; +6, which the stride does not read, 0): the two
+                // floats, the link, second, matrix and vector records, the rows, the bodies'
+                // offsets and the flag record (its three modes 0, its three sources floats).
+                words(e, at, &[31, 1, next(), next(), 0x580, next()]);
+                for w in 6..0x14c {
+                    e.mem.set_u32(at + 4 * w, next());
+                }
+                words(e, at + 0x530, &[0, 0x100]);
+                for w in 0x14e..0x15e {
+                    e.mem.set_u32(at + 4 * w, next());
+                }
+                e.mem.set_u32(at + 0x538, 0);
+                0x580
             }
             _ => {
                 let size = row_size(kind);
@@ -5215,7 +5249,33 @@ fn solver_setup(e: &mut Engine, c: &Case) -> Vec<u32> {
                     e.mem.set_u32(at + 4 * w, next());
                 }
                 if ties {
+                    // The right-hand sides zero, the bounds, thresholds and radii signed zeros,
+                    // so the strict compares and MINPS see equal operands.
                     e.mem.set_u32(at + 0xc, 0);
+                    let rhs: &[u32] = match kind {
+                        12..=15 => &[0x1c],
+                        20..=22 => &[0x3c],
+                        23 => &[0x3c, 0x7c],
+                        24 => &[0x1c, 0x3c],
+                        _ => &[],
+                    };
+                    for &offset in rhs {
+                        e.mem.set_u32(at + offset, 0);
+                    }
+                    let bounds: &[u32] = match kind {
+                        6 | 18 | 19 => &[0x2c],
+                        8 | 10 => &[0x30, 0x34],
+                        9 => &[0x30],
+                        13 | 15 => &[0x20, 0x24],
+                        14 => &[0x20],
+                        22 => &[0x64],
+                        23 => &[0x84],
+                        24 => &[0x40],
+                        _ => &[],
+                    };
+                    for &offset in bounds {
+                        e.mem.set_u32(at + offset, tie_bound);
+                    }
                 }
                 if kind == 26 {
                     e.mem
@@ -5253,7 +5313,7 @@ fn solver_inputs(patterns: &'static [u32]) -> Vec<Input> {
             Input::Of(&[1, 2, 0]),
             Input::Of(&[1, 0, 2]),
             Input::Of(&[0, 1, 2, 3, 4]),
-            Input::Of(&[0, 1]),
+            Input::Of(&[0, 1, 2]),
         ],
         &SWEPT8,
     ])
@@ -5265,8 +5325,10 @@ fn solver_steps(d: Diff) -> Diff {
     d.hk()
         .goes_by_address(&SOLVER_ROOT)
         .ignore_calls(&SOLVER_IN_PLACE)
-        .translation_calls_plainly(&SOLVER_CHAINS)
-        .max_cases(300)
+        .local_at(SOLVER_CHAINS[0], 1, 8)
+        .local_at(SOLVER_CHAINS[1], 1, 8)
+        .local_at(SOLVER_CHAINS[2], 1, 8)
+        .max_cases(400)
         .setup(solver_setup)
 }
 
@@ -5276,7 +5338,7 @@ fn havok_solve_constraints_rows() {
         Diff::new(entry!(0x00d8_d030, solver::solve_constraints(u32, u32, u32, u32) -> u32))
             .with(solver_steps)
             .control_words(&[word])
-            .inputs(&solver_inputs(&[0, 1, 2]))
+            .inputs(&solver_inputs(&[0, 1, 2, 9, 10]))
             .run()
             .assert_same();
     });
@@ -5288,7 +5350,7 @@ fn havok_solve_constraints_contacts() {
         Diff::new(entry!(0x00d8_d030, solver::solve_constraints(u32, u32, u32, u32) -> u32))
             .with(solver_steps)
             .control_words(&[word])
-            .inputs(&solver_inputs(&[3, 4, 7]))
+            .inputs(&solver_inputs(&[3, 4, 7, 11, 12]))
             .run()
             .assert_same();
     });
@@ -5301,6 +5363,63 @@ fn havok_solve_constraints_others() {
             .with(solver_steps)
             .control_words(&[word])
             .inputs(&solver_inputs(&[5, 6, 8]))
+            .run()
+            .assert_same();
+    });
+}
+
+/// 1 + 2^-23: a type 13 or 15 row's tau and right-hand side (or motor offset) in the rounding case.
+const ROUNDING_TAU: u32 = 0x3f80_0001;
+
+/// One row of type 13 (`c.word(0)`) or 15 whose `tau * rhs - p` rounds apart at 24 and 53 bits
+/// (REVIEW-1300 L4): tau and the right-hand side (15: the offset, with no velocity and the third
+/// accumulator 0) 1 + 2^-23, A's angular velocity -2^-24 on lane 1 against the row's 1.0 there and
+/// nothing else, the factor (`solver_info + 8`; 15: `+0x30`) and the mass 1, the accumulators +0
+/// (15: the bounds 2 and -2). So `p` is -2^-24 and `d` 0x3f800002 at 24 bits (main) and 0x3f800003
+/// at 53; the first impulse is `d` and the accumulator becomes it. Written into memory as they are
+/// (no `played` folding), one iteration of one sub-step, the license flag already set.
+fn solver_rounding_setup(e: &mut Engine, c: &Case) -> Vec<u32> {
+    solver_world(e);
+    e.mem.set_u8(0x0126_9204, 1);
+    let info = e.mem.alloc(0x200);
+    words(e, info, &[0; 0x80]);
+    e.mem.set_u32(info + 8, ONE);
+    words(e, info + 0x114, &[1, 1, 0, ONE]);
+    let elements = e.mem.alloc(0x280);
+    words(e, elements, &[0; 0xa0]);
+    for i in 0..4 {
+        e.mem.set_u32(elements + 0x80 * i, 1);
+    }
+    e.mem.set_u32(elements + 0x24, 0xb380_0000);
+    e.mem.set_u32(elements + 0x200, 3);
+    let accumulators = e.mem.alloc(0x40);
+    words(e, accumulators, &[0; 0x10]);
+    let schema = e.mem.alloc(0x100);
+    words(e, schema, &[0; 0x40]);
+    words(e, schema, &[1, 0x0001_0000]);
+    let row = schema + 0x10;
+    let tau = ROUNDING_TAU;
+    if c.word(0) == 13 {
+        words(e, row, &[13, ONE, 0, ONE, 0, 0, 0, tau, 0, 0, tau, 0]);
+    } else {
+        let two = 0x4000_0000;
+        words(
+            e,
+            row,
+            &[15, ONE, 0, ONE, 0, 0, 0, tau, two, two | SIGN, 0, tau, ONE, 0, 0, 0],
+        );
+    }
+    vec![info, schema, elements, accumulators]
+}
+
+#[test]
+fn havok_solve_constraints_rounding() {
+    on_both(|word| {
+        Diff::new(entry!(0x00d8_d030, solver::solve_constraints(u32, u32, u32, u32) -> u32))
+            .with(solver_steps)
+            .setup(solver_rounding_setup)
+            .control_words(&[word])
+            .inputs(&[Input::Of(&[13, 15])])
             .run()
             .assert_same();
     });

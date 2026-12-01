@@ -774,7 +774,7 @@ pub fn queued_reference_use_distant_3d(e: &mut Engine, this: Ptr<QueuedReference
 pub fn queued_reference_attach_distant_3d(e: &mut Engine, this: Ptr<QueuedReference>, node: Ptr) {
     let reference = e.get(this, QueuedReference::pRef);
     let position = e.vcall(reference.addr(), 0x1f4, &args![]).u32();
-    fn_00440460(e, node, Ptr::new(position));
+    e.call(0x0044_0460, &args![node, position]);
     // The game's local for the orientation matrix (0044035a EBP-0x30, up to the frame head at
     // EBP-0xc); 0056fa00 copies 9 dwords into it (0056fa70, 0056fa7b).
     e.with_stack(0x24, |e, buffer| {
@@ -784,7 +784,7 @@ pub fn queued_reference_attach_distant_3d(e: &mut Engine, this: Ptr<QueuedRefere
         fn_0043fa80(e, node, Ptr::new(orientation));
     });
     let scale = e.call(REFERENCE_GET_SCALE, &args![reference]).f32();
-    fn_00440490(e, node, scale);
+    e.call(0x0044_0490, &args![node, scale]);
     let owner = e.global::<u32>(THREAD_OWNER_OBJECT);
     let owner_thread = e.call(OWNER_THREAD_ID, &args![owner]).u32();
     let current_thread = e.call(CURRENT_THREAD_ID, &args![]).u32();

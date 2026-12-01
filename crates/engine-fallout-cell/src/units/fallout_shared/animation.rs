@@ -3491,7 +3491,7 @@ pub fn animation_update_queued_scenegraph(e: &mut Engine, this: Ptr<Animation>) 
         return false;
     }
     animation_update_scene_graph_no_controller(e, this);
-    fn_004939b0(e, this, 0);
+    e.call(0x0049_39b0, &args![this, 0u32]);
     true
 }
 
@@ -3627,7 +3627,7 @@ pub fn animation_update_scene_graph_no_controller(e: &mut Engine, this: Ptr<Anim
         && !fn_00493970(e, this)
         && !e.call(FLAG_OBJECT_CHECK, &args![flag_object]).bool()
     {
-        fn_004939b0(e, this, 1);
+        e.call(0x0049_39b0, &args![this, 1u32]);
         return;
     }
     let time: f32 = e.get(this, Animation::time);
@@ -3735,11 +3735,11 @@ pub fn animation_init_group_speed(e: &mut Engine, this: Ptr<Animation>, group: P
                 e.with_stack(0x80, |e, records| {
                     let (start, finish, difference) =
                         (records.addr(), records.addr() + 0x20, records.addr() + 0x40);
-                    fn_00494260(e, Ptr::new(start));
-                    fn_00494260(e, Ptr::new(finish));
+                    e.call(0x0049_4260, &args![start]);
+                    e.call(0x0049_4260, &args![finish]);
                     e.vcall(interpolator, 0x8c, &args![begin, 0u32, start]);
                     e.vcall(interpolator, 0x8c, &args![end, 0u32, finish]);
-                    if fn_004942c0(e, Ptr::new(start)) && fn_004942c0(e, Ptr::new(finish)) {
+                    if e.call(0x0049_42c0, &args![start]).bool() && e.call(0x0049_42c0, &args![finish]).bool() {
                         let start_translate =
                             typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, start));
                         let finish_translate =
@@ -4196,7 +4196,7 @@ pub fn animation_start_group_ov2(
             {
                 let held = fn_00495560(e, Ptr::new(process), slot - 4);
                 if held != 0 {
-                    let weight = fn_00495460(e, Ptr::new(held));
+                    let weight = e.call(0x0049_5460, &args![held]).f32();
                     fn_00495480(e, Ptr::new(sequence), weight);
                     weight_unset = false;
                 }
@@ -4408,21 +4408,21 @@ pub fn animation_start_group_ov2(
 
     if current == 0 && (slot == 5 || slot == 6) {
         let manager = ni_pointer_get(e, a + Animation::spManager.off);
-        let weight = fn_00495460(e, Ptr::new(sequence));
+        let weight = e.call(0x0049_5460, &args![sequence]).f32();
         e.call(
             MANAGER_ACTIVATE,
             &args![manager, sequence, 0u32, 1u32, weight, blend, 0u32],
         );
     } else if (blend as f64) < double_constant(e, DOUBLE_HUNDREDTH) {
-        let weight = fn_00495460(e, Ptr::new(sequence));
+        let weight = e.call(0x0049_5460, &args![sequence]).f32();
         let manager = ni_pointer_get(e, a + Animation::spManager.off);
         e.call(
             MANAGER_ACTIVATE,
             &args![manager, sequence, 0u32, 1u32, weight, 0.0f32, 0u32],
         );
     } else if morph {
-        let new_weight = fn_00495460(e, Ptr::new(sequence));
-        let old_weight = fn_00495460(e, Ptr::new(current));
+        let new_weight = e.call(0x0049_5460, &args![sequence]).f32();
+        let old_weight = e.call(0x0049_5460, &args![current]).f32();
         let manager = ni_pointer_get(e, a + Animation::spManager.off);
         e.call(
             MANAGER_MORPH_FADE,
@@ -4431,7 +4431,7 @@ pub fn animation_start_group_ov2(
     } else {
         let mut crossed = false;
         if current != 0 && e.call(SEQUENCE_STATE, &args![current]).i32() != 0 {
-            let weight = fn_00495460(e, Ptr::new(sequence));
+            let weight = e.call(0x0049_5460, &args![sequence]).f32();
             let manager = ni_pointer_get(e, a + Animation::spManager.off);
             crossed = e
                 .call(
@@ -5119,7 +5119,7 @@ pub fn fn_00496340(e: &mut Engine, this: Ptr) {
     let transform = Ptr::<()>::new(this.addr() + 0x30);
     if e.mem.u8(this.addr() + 0xe) == 1 {
         e.with_stack(0x20, |e, record| {
-            fn_00494260(e, record);
+            e.call(0x0049_4260, &args![record]);
             for i in 0..8u32 {
                 let word = e.mem.u32(record.addr() + 4 * i);
                 e.mem.set_u32(transform.addr() + 4 * i, word);
@@ -6800,7 +6800,7 @@ pub fn animation_clear_blend_interps(e: &mut Engine, this: Ptr<Animation>) {
         return;
     }
     let manager = manager_of(e, this);
-    let count = fn_00495d00(e, manager);
+    let count = e.call(0x0049_5d00, &args![manager]).u32();
     for index in 0..count {
         let manager = manager_of(e, this);
         let sequence = ni_controller_manager_get_sequence_at(e, manager, index);
@@ -6907,7 +6907,7 @@ pub fn animation_reload_targets(e: &mut Engine, this: Ptr<Animation>, retarget: 
     let mut index = 0u32;
     loop {
         let manager = manager_of(e, this);
-        if index >= fn_00495d00(e, manager) {
+        if index >= e.call(0x0049_5d00, &args![manager]).u32() {
             break;
         }
         let manager = manager_of(e, this);
@@ -6922,7 +6922,7 @@ pub fn animation_reload_targets(e: &mut Engine, this: Ptr<Animation>, retarget: 
     index = 0;
     loop {
         let manager = manager_of(e, this);
-        if index >= fn_00495d00(e, manager) {
+        if index >= e.call(0x0049_5d00, &args![manager]).u32() {
             break;
         }
         let manager = manager_of(e, this);

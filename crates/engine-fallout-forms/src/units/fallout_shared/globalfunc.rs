@@ -1637,9 +1637,9 @@ pub fn ni_matrix3_inverse(e: &mut Engine, this: Ptr, out: Ptr) -> Ptr {
 /// Sets the matrix (nine floats by rows) to all zeros, column by column
 /// through [`fn_004b4660`].
 pub fn fn_004b4600(e: &mut Engine, this: Ptr) {
-    fn_004b4660(e, this, 0, 0.0, 0.0, 0.0);
-    fn_004b4660(e, this, 1, 0.0, 0.0, 0.0);
-    fn_004b4660(e, this, 2, 0.0, 0.0, 0.0);
+    e.call(0x004b_4660, &args![this, 0u32, 0.0f32, 0.0f32, 0.0f32]);
+    e.call(0x004b_4660, &args![this, 1u32, 0.0f32, 0.0f32, 0.0f32]);
+    e.call(0x004b_4660, &args![this, 2u32, 0.0f32, 0.0f32, 0.0f32]);
 }
 
 // Translated from 004b4660 (decompiled, FalloutNV.exe 1.4.0.525)

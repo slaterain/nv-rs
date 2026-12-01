@@ -111,7 +111,7 @@ fn empty_list(e: &mut Engine, node: u32) {
 pub fn tes_spell_list_free_spell_list(e: &mut Engine, this: Ptr) {
     let spells = e.call(SPELL_LIST, &args![this]).u32();
     empty_list(e, spells);
-    let leveled = fn_0048d150(e, this).addr();
+    let leveled = e.call(0x0048_d150, &args![this]).u32();
     empty_list(e, leveled);
 }
 
@@ -338,8 +338,8 @@ pub fn tes_spell_list_copy_component(e: &mut Engine, this: Ptr, other: u32) {
     let from = e.call(SPELL_LIST, &args![source]).u32();
     let to = e.call(SPELL_LIST, &args![this]).u32();
     copy_items(e, from, to);
-    let from = fn_0048d150(e, Ptr::new(source)).addr();
-    let to = fn_0048d150(e, this).addr();
+    let from = e.call(0x0048_d150, &args![source]).u32();
+    let to = e.call(0x0048_d150, &args![this]).u32();
     copy_items(e, from, to);
 }
 
@@ -401,11 +401,11 @@ pub fn tes_spell_list_add_spell_ov2(e: &mut Engine, this: Ptr, spell: u32) -> bo
     }
     e.with_stack(4, |e, slot| {
         e.mem.set_u32(slot.addr(), spell);
-        let list = fn_0048d150(e, this).addr();
+        let list = e.call(0x0048_d150, &args![this]).u32();
         if e.call(LIST_CONTAINS, &args![list, slot]).bool() {
             return false;
         }
-        let list = fn_0048d150(e, this).addr();
+        let list = e.call(0x0048_d150, &args![this]).u32();
         e.call(LIST_ADD, &args![list, slot]);
         true
     })
@@ -449,7 +449,7 @@ fn save_list_ids(e: &mut Engine, mut node: u32) {
 pub fn tes_spell_list_save(e: &mut Engine, this: Ptr) {
     let spells = e.call(SPELL_LIST, &args![this]).u32();
     save_list_ids(e, spells);
-    let leveled = fn_0048d150(e, this).addr();
+    let leveled = e.call(0x0048_d150, &args![this]).u32();
     save_list_ids(e, leveled);
 }
 
@@ -498,7 +498,7 @@ pub fn tes_spell_list_compare_component(e: &mut Engine, this: Ptr, other: u32) -
         return true;
     }
     let mut count = 0u32;
-    let mut node = fn_0048d150(e, this).addr();
+    let mut node = e.call(0x0048_d150, &args![this]).u32();
     while node != 0 {
         let item = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
         if e.mem.u32(item) != 0 {
@@ -511,7 +511,7 @@ pub fn tes_spell_list_compare_component(e: &mut Engine, this: Ptr, other: u32) -
         }
         node = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, node));
     }
-    let list = fn_0048d150(e, Ptr::new(source)).addr();
+    let list = e.call(0x0048_d150, &args![source]).u32();
     e.call(LIST_COUNT, &args![list]).u32() != count
 }
 
@@ -540,7 +540,7 @@ pub fn fn_0048d830(e: &mut Engine, this: Ptr, spell: u32) -> bool {
 /// No map name (`RET 4`: a leveled spell): whether the leveled spell list
 /// (`0048d150`) holds it, walking every node.
 pub fn fn_0048d880(e: &mut Engine, this: Ptr, spell: u32) -> bool {
-    let node = fn_0048d150(e, this).addr();
+    let node = e.call(0x0048_d150, &args![this]).u32();
     list_holds(e, node, spell)
 }
 
@@ -752,7 +752,7 @@ pub fn tes_spell_list_save_game(e: &mut Engine, this: Ptr, flags: u32) {
         e.call(WRITE_BYTES, &args![slg, frame + 8, 2u32]);
         let spells = e.call(SPELL_LIST, &args![this]).u32();
         save_game_list(e, spells, frame + 0xc, &mut count);
-        let leveled = fn_0048d150(e, this).addr();
+        let leveled = e.call(0x0048_d150, &args![this]).u32();
         save_game_list(e, leveled, frame + 0xc, &mut count);
         e.mem.set_u16(count_at, count);
         if save_reports_on(e) {

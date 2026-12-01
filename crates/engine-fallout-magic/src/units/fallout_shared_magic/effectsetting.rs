@@ -746,7 +746,7 @@ fn count_queue(e: &mut Engine, this: Ptr<EffectSetting>, field: Field<EffectSett
 
 fn count_abs(e: &mut Engine, this: Ptr<EffectSetting>, field: Field<EffectSetting, i32>) -> i32 {
     let count = e.get(this, field);
-    let value = fn_00408820(e, count as f32);
+    let value = e.call(0x0040_8820, &args![count as f32]).f32();
     let count = e.call(FTOL, &args![widen(value)]).i32();
     e.set(this, field, count);
     e.get(this, field)
@@ -783,7 +783,7 @@ pub fn fn_004087e0(e: &mut Engine, this: Ptr<EffectSetting>) -> i32 {
 // Translated from 00408820 (decompiled, FalloutNV.exe 1.4.0.525)
 /// The absolute value of a `float` (forwards to `00408840`).
 pub fn fn_00408820(e: &mut Engine, value: f32) -> f32 {
-    fn_00408840(e, quiet_f32(value))
+    e.call(0x0040_8840, &args![quiet_f32(value)]).f32()
 }
 
 // Translated from 00408840 (decompiled, FalloutNV.exe 1.4.0.525)
