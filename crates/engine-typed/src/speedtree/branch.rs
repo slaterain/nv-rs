@@ -41,9 +41,9 @@ const RANDOM_GENERATOR: u32 = 0x011f_8c05;
 const SPLINE_EVALUATE: u32 = 0x00b3_7ad0;
 const SCALED_VARIANCE: u32 = 0x00b3_7fa0;
 const SPLINE_CONSTRUCT: u32 = 0x00b3_7660;
-/// `CTreeFileAccess::ParseString` and the `std::string` tidy (`this`, a flag, a size).
+/// `CTreeFileAccess::ParseString` (`this`, the string to fill); the string's tidy is the forms
+/// family's (`0044a730`).
 const PARSE_STRING: u32 = 0x00b3_ee40;
-const STRING_TIDY: u32 = 0x0044_a730;
 /// `CVec3` helpers of other units: `Distance`, the sum `this + other` into `out` and the product
 /// `this * scalar` into `out`; and the dot product.
 const VEC3_DISTANCE: u32 = 0x00b0_4d40;
@@ -457,11 +457,14 @@ pub fn vector_times_matrix(e: &mut Engine, this: Ptr, out: Ptr, matrix: Ptr) -> 
     out
 }
 
-/// The nine floats of a matrix as x87 values.
-fn matrix(e: &Engine, base: u32) -> [f64; 9] {
+/// The nine floats of a matrix as x87 values: loaded (`FLD dword`, a signalling NaN quieted) or,
+/// with `operand`, as the memory operands of `FMUL` (a signalling NaN still signalling, for the
+/// x87's choice between two NaNs).
+fn matrix(e: &Engine, base: u32, operand: bool) -> [f64; 9] {
     let mut m = [0.0; 9];
     for (i, slot) in (0u32..).zip(m.iter_mut()) {
-        *slot = ld(e, base.wrapping_add(4 * i));
+        let at = base.wrapping_add(4 * i);
+        *slot = if operand { m32(e, at) } else { ld(e, at) };
     }
     m
 }
@@ -472,8 +475,9 @@ fn matrix(e: &Engine, base: u32) -> [f64; 9] {
 pub fn matrix_product(e: &mut Engine, this: Ptr, out: Ptr, other: Ptr) -> Ptr {
     e.with_stack(0x24, |e, temp| {
         typed_call!(FAMILY, 0x00b1_2af0, identity(e, temp));
-        let a = matrix(e, this.addr());
-        let b = matrix(e, other.addr());
+        // `FLD this[..]; FMUL other[..]`.
+        let a = matrix(e, this.addr(), false);
+        let b = matrix(e, other.addr(), true);
         for (row, offset_row) in (0..3usize).zip([0u32, 12, 24]) {
             for (col, offset_col) in (0..3usize).zip([0u32, 4, 8]) {
                 let value = x87_add(
@@ -952,7 +956,11 @@ pub fn parse_branch_parameter(e: &mut Engine, this: Ptr) -> Ptr {
     e.with_stack(0x1c, |e, text| {
         let parsed = e.call(PARSE_STRING, &args![this, text]).u32();
         let spline = e.call(SPLINE_CONSTRUCT, &args![memory, parsed]).u32();
-        e.call(STRING_TIDY, &args![text, 1u32, 0u32]);
+        typed_call!(
+            crate::forms::FAMILY,
+            0x0044_a730,
+            crate::forms::debug_string::tidy(e, text.addr(), true, 0)
+        );
         Ptr::new(spline)
     })
 }

@@ -8,13 +8,17 @@
 //! period and the ring offset, the marker level and the flags), and stand-ins for what lies outside
 //! the family and has no state worth keeping: the C runtime's `cos`, `sin`, `acos`, `pow` and `fabs`
 //! (plain `f64` maths), the splines' `Evaluate` and `ScaledVariance` (a line through two floats of
-//! the spline object, left unrounded on the x87 stack as the real one may leave it), the random
-//! generator's `GetUniform` and `Reseed` (a fixed sequence from a counter, reseeded by the seed), the
-//! frond engine's guide (logging) and `_invalid_parameter_noinfo` (a counter), `sqrt` (plain
-//! `f64`) and `rand` (its linear congruence on a state of the test's). Everything else is the game's own translation: the vectors' proxies, storage and
-//! inserts, the vector helpers of the other units, the billboard leaves, the geometry's constructor
-//! and the C runtime's `_ftol2` and `memcpy` (the crt family's, called by address here: its own
-//! tests compare its native versions).
+//! the spline object) and the random generator's `GetUniform` and `Reseed` (a fixed sequence from a
+//! counter, reseeded by the seed), each answered as a float as the real ones answer, the frond
+//! engine's guide (logging) and `_invalid_parameter_noinfo` (a counter). Everything else is the
+//! game's own translation: the vectors' proxies, storage and inserts, the vector helpers of the
+//! other units, the billboard leaves and the geometry's constructor.
+//!
+//! The crt family's `sqrt`, `_ftol2`, `rand` and `memcpy` are reached two ways. Most comparisons
+//! call them by address (`sqrt` a stand-in, since its translation stops on a NaN at an import, and
+//! `rand` a stand-in, since its translation needs the thread's C runtime data); the comparisons with
+//! [`Tree::tree_crt`] name the crt family, so the native versions call its functions directly as
+//! the game does (with `__getptd` standing in for the thread data `rand` reads).
 //!
 //! The family runs on main and on the loading threads ([`speedtree::SPEEDTREE`] is
 //! `Threads::Both`), so every comparison runs under both control words, bit for bit: the x87 steps
@@ -28,6 +32,7 @@ use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_core::typed::leaf;
 use engine_typed::speedtree::{self, branch, indexedgeometry};
+use engine_typed::{crt, forms};
 
 // ---- The world ----
 
@@ -38,6 +43,10 @@ const LOG_SIZE: u32 = 0x1000;
 const UNIFORM_COUNTER: u32 = LOG + 0xff0;
 const INVALID_COUNT: u32 = LOG + 0xff4;
 const RAND_STATE: u32 = LOG + 0xff8;
+/// The thread data `_getptd` answers (the crt family's `rand` keeps its state at `+0x14`).
+const THREAD_DATA: u32 = LOG + 0xe00;
+/// Whether ParseString builds its string on the heap.
+const HEAP_STRING: u32 = LOG + 0xfe0;
 
 const OPERATOR_NEW: u32 = 0x0040_1000;
 const INVALID_PARAMETER: u32 = 0x00ec_7c56;
@@ -46,6 +55,10 @@ const SIN: u32 = 0x00ec_a060;
 const ACOS: u32 = 0x00ec_a190;
 const SQRT: u32 = 0x00ec_6054;
 const RAND: u32 = 0x00ec_adb8;
+/// `_getptd` and the C runtime's SSE2 switch (its page).
+const GETPTD: u32 = 0x00ed_11de;
+const SSE2_AVAILABLE: u32 = 0x0127_0a6c;
+const SSE2_PAGE: u32 = 0x0127_0000;
 const POW: u32 = 0x00ec_9ac0;
 const ABSOLUTE_VALUE: u32 = 0x00ec_6cde;
 const GET_UNIFORM: u32 = 0x00b3_f130;
@@ -54,7 +67,6 @@ const SPLINE_EVALUATE: u32 = 0x00b3_7ad0;
 const SCALED_VARIANCE: u32 = 0x00b3_7fa0;
 const SPLINE_CONSTRUCT: u32 = 0x00b3_7660;
 const PARSE_STRING: u32 = 0x00b3_ee40;
-const STRING_TIDY: u32 = 0x0044_a730;
 const FROND_BEGIN_GUIDE: u32 = 0x00b1_88d0;
 const FROND_ADD_POINT: u32 = 0x00b1_8a60;
 const FROND_END_GUIDE: u32 = 0x00b1_8b70;
@@ -237,25 +249,31 @@ fn fabs_double(_: &mut Engine, a: &[u32]) -> Ret {
     ret_f(dbl(a, 0).abs())
 }
 
-/// A spline (`this`): the two floats at `this` and `this + 4`, `a + b * t` in `f64`, unrounded.
+/// A value the stand-ins answer in `ST0`, stored as a float and loaded again as the real ones end
+/// (`Evaluate` at 00b37ca3, `ScaledVariance` at 00b380ba, `GetUniform` at 00b3f152).
+fn ret_float(value: f64) -> Ret {
+    ret_f(f64::from(value as f32))
+}
+
+/// A spline (`this`): the two floats at `this` and `this + 4`, `a + b * t`.
 fn spline_evaluate(e: &mut Engine, a: &[u32]) -> Ret {
     let (base, slope) = (f(e.mem.u32(a[0])), f(e.mem.u32(a[0] + 4)));
-    ret_f(f64::from(base) + f64::from(slope) * f64::from(f(a[1])))
+    ret_float(f64::from(base) + f64::from(slope) * f64::from(f(a[1])))
 }
 
-/// A spline's scaled variance: the float at `this + 8` times `t + 1/3`, unrounded.
+/// A spline's scaled variance: the float at `this + 8` times `t + 1/3`.
 fn scaled_variance(e: &mut Engine, a: &[u32]) -> Ret {
     let scale = f(e.mem.u32(a[0] + 8));
-    ret_f(f64::from(scale) * (f64::from(f(a[1])) + 1.0 / 3.0))
+    ret_float(f64::from(scale) * (f64::from(f(a[1])) + 1.0 / 3.0))
 }
 
-/// The uniform sequence: `low + (high - low) * frac(k * golden)` for the counter `k`, unrounded.
+/// The uniform sequence: `low + (high - low) * frac(k * golden)` for the counter `k`.
 fn get_uniform(e: &mut Engine, a: &[u32]) -> Ret {
     let k = e.mem.u32(UNIFORM_COUNTER);
     e.mem.set_u32(UNIFORM_COUNTER, k.wrapping_add(1));
     let fraction = (f64::from(k) * 0.618_033_988_749_894_9).fract();
     let (low, high) = (f64::from(f(a[1])), f64::from(f(a[2])));
-    ret_f(low + (high - low) * fraction)
+    ret_float(low + (high - low) * fraction)
 }
 
 fn reseed(e: &mut Engine, a: &[u32]) -> Ret {
@@ -290,10 +308,23 @@ fn frond_end(e: &mut Engine, a: &[u32]) -> Ret {
     logged(e, a, 0x8b70)
 }
 
-/// `ParseString` answers its string argument; the spline's constructor answers `this`.
+/// `ParseString` builds a `std::string` in its argument (`"oak"` inline, or 20 characters on the
+/// heap when [`HEAP_STRING`] is set) and answers it; the spline's constructor answers `this`.
 fn parse_string(e: &mut Engine, a: &[u32]) -> Ret {
     logged(e, a, 0xee40);
-    ret(a[1])
+    let text = a[1];
+    if e.mem.u32(HEAP_STRING) != 0 {
+        let chars = e.call(OPERATOR_NEW, &args![0x20u32]).u32();
+        for i in 0..0x20 {
+            e.mem.set_u8(chars + i, b'a' + (i % 26) as u8);
+        }
+        words(e, text + 4, &[chars]);
+        words(e, text + 0x14, &[20, 0x1f]);
+    } else {
+        words(e, text + 4, &[0x006b_616f, 0, 0, 0]);
+        words(e, text + 0x14, &[3, 0xf]);
+    }
+    ret(text)
 }
 
 fn spline_construct(e: &mut Engine, a: &[u32]) -> Ret {
@@ -301,12 +332,18 @@ fn spline_construct(e: &mut Engine, a: &[u32]) -> Ret {
     ret(a[0])
 }
 
-fn string_tidy(e: &mut Engine, a: &[u32]) -> Ret {
-    logged(e, a, 0xa730)
-}
-
 /// The exe's constants and the statics, and the stand-ins.
 fn world(e: &mut Engine) {
+    world_with(e, false);
+}
+
+/// The world for the comparisons that name the crt family: no `sqrt` or `rand` stand-in (the crt
+/// family's functions run), `__getptd` answering a thread data block and SSE2 present.
+fn world_crt(e: &mut Engine) {
+    world_with(e, true);
+}
+
+fn world_with(e: &mut Engine, crt_direct: bool) {
     e.map(LOG, LOG_SIZE);
     for page in PAGES {
         e.map(*page, 0x1000);
@@ -353,8 +390,6 @@ fn world(e: &mut Engine) {
         (COS, cos_double as fn(&mut Engine, &[u32]) -> Ret),
         (SIN, sin_double),
         (ACOS, acos_double),
-        (SQRT, sqrt_double),
-        (RAND, rand_double),
         (POW, pow_double),
         (ABSOLUTE_VALUE, fabs_double),
         (SPLINE_EVALUATE, spline_evaluate),
@@ -367,28 +402,55 @@ fn world(e: &mut Engine) {
         (FROND_END_GUIDE, frond_end),
         (PARSE_STRING, parse_string),
         (SPLINE_CONSTRUCT, spline_construct),
-        (STRING_TIDY, string_tidy),
     ] {
         e.register(addr, double);
     }
+    if crt_direct {
+        e.map(SSE2_PAGE, 0x1000);
+        e.mem.set_u32(SSE2_AVAILABLE, 1);
+        e.register(GETPTD, getptd);
+    } else {
+        e.register(SQRT, sqrt_double);
+        e.register(RAND, rand_double);
+    }
+}
+
+/// `_getptd`: the thread data block, in the log page (`rand`'s state at `+0x14`).
+fn getptd(_: &mut Engine, _: &[u32]) -> Ret {
+    ret(THREAD_DATA)
 }
 
 /// The crt family's functions these call (`sqrt`, `_ftol2`, `rand`, `memcpy`): by address in every
-/// run (`sqrt` a stand-in, the others the translations); the crt family's own tests compare them.
+/// run of [`Tree::tree`] (`sqrt` and `rand` stand-ins, the others the translations).
 const CRT_CALLS: [u32; 4] = [0x00ec_6054, 0x00ec_62c0, 0x00ec_adb8, 0x00ec_44d0];
 
 /// What every comparison adds: the family, the core's leaf family (the translations these reach call
 /// its leaves), the crt calls by address and the call budget.
 trait Tree {
     fn tree(self) -> Diff;
+    /// The family and the crt family by name (their calls direct, as the game runs them), with
+    /// what the crt family's `sqrt` does in place left out of the translation's calls; for
+    /// [`world_crt`].
+    fn tree_crt(self) -> Diff;
     fn by(self, run: fn(Diff) -> Diff) -> Diff;
 }
+
+/// What the crt family's `sqrt` does in place: `__fload_withFB` and the shared body.
+const CRT_IN_PLACE: [u32; 2] = [0x00ed_27c5, 0x00ec_605d];
 
 impl Tree for Diff {
     fn tree(self) -> Diff {
         self.family(&speedtree::SPEEDTREE)
             .family(&leaf::LEAVES)
             .goes_by_address(&CRT_CALLS)
+            .max_calls(20_000)
+    }
+
+    fn tree_crt(self) -> Diff {
+        self.family(&speedtree::SPEEDTREE)
+            .family(&leaf::LEAVES)
+            .family(&crt::CRT)
+            .ignore_calls(&CRT_IN_PLACE)
             .max_calls(20_000)
     }
 
@@ -1091,16 +1153,31 @@ fn speedtree_int_vector_code() {
         .assert_same();
 }
 
+/// The string's members the forms family's tidy does in place (`_Eos`, `char_traits::assign`,
+/// `_Myptr`, `max_size`, `_Inside`), as its own tests list them.
+const STRING_IN_PLACE: [u32; 5] = [
+    0x0044_a880,
+    0x0044_a8c0,
+    0x0044_a970,
+    0x0044_a9d0,
+    0x0044_ab90,
+];
+
 #[test]
 fn speedtree_parse_branch_parameter() {
-    // An allocation that works, and one that fails (`operator new` answering null).
+    // An allocation that fails (`operator new` answering null), and one that works with the parsed
+    // string inline or on the heap (the forms family's tidy frees it).
     Diff::new(entry!(0x00b1_3970, branch::parse_branch_parameter(Ptr) -> Ptr))
         .tree()
-        .inputs(&[Input::Flag])
+        .family(&forms::FORMS)
+        .ignore_calls(&STRING_IN_PLACE)
+        .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, c| {
             world(e);
-            if c.word(0) == 0 {
-                e.register(OPERATOR_NEW, |_, _| ret(0));
+            match c.word(0) {
+                0 => e.register(OPERATOR_NEW, |_, _| ret(0)),
+                2 => e.mem.set_u32(HEAP_STRING, 1),
+                _ => {}
             }
             vec![block(e, 0x20, &[0x4444_4444])]
         })
@@ -2754,11 +2831,17 @@ fn speedtree_levels_and_strips() {
 
 /// A geometry for the wind effect: `vertices` coordinates and originals, their weights and matrix
 /// indices, a level of two strips over them (one repeating a vertex), and the wind matrices.
-fn wind_geometry(e: &mut Engine, vertices: u32, valid: bool, flags: bool) -> u32 {
+fn wind_geometry(e: &mut Engine, vertices: u32, valid: bool, flags: bool, originals: bool) -> u32 {
     let g = geometry(e, 0, 1, 1, 1);
     e.mem.set_u8(g + 0x12, u8::from(valid));
     fill_vector(e, g + 0x88, 12, vertices, 0, float_word);
     fill_vector(e, g + 0xa0, 12, vertices, 0, |i| float_word(i + 30));
+    if !originals {
+        // An empty vector over storage that still holds the triples: the checked `[vertex]`
+        // (00b30a69) calls the invalid-parameter path and reads them all the same.
+        let first = e.mem.u32(g + 0xa0 + 0x0c);
+        e.mem.set_u32(g + 0xa0 + 0x10, first);
+    }
     fill_vector(e, g + 0x160, 4, vertices, 0, |i| float_word(i + 3));
     fill_vector(e, g + 0x178, 1, vertices.div_ceil(4) * 4, 0, |i| {
         0x0201_0003 + i
@@ -2783,17 +2866,18 @@ fn wind_geometry(e: &mut Engine, vertices: u32, valid: bool, flags: bool) -> u32
 
 #[test]
 fn speedtree_compute_wind_effect() {
-    // Already valid; the computed bytes to allocate or there; four vertices.
+    // Already valid; the computed bytes to allocate or there; four vertices; the original
+    // coordinates there or an empty vector.
     Diff::new(entry!(
         0x00b3_0800,
         indexedgeometry::compute_wind_effect(Ptr, u16) -> bool
     ))
     .tree()
-    .inputs(&[Input::Flag, Input::Flag])
+    .inputs(&[Input::Flag, Input::Flag, Input::Flag])
     .max_calls(100_000)
     .setup(|e, c| {
         world(e);
-        let g = wind_geometry(e, 4, c.word(0) == 1, c.word(1) == 1);
+        let g = wind_geometry(e, 4, c.word(0) == 1, c.word(1) == 1, c.word(2) == 0);
         vec![g, 0]
     })
     .run()
@@ -2815,7 +2899,7 @@ fn rounding_compute_wind_effect() {
         .max_calls(100_000)
         .setup(|e, _| {
             world(e);
-            let g = wind_geometry(e, 4, false, false);
+            let g = wind_geometry(e, 4, false, false, true);
             e.register(0x00b0_5000, |e, a| {
                 words(e, a[1], &[WIND_MOVED, WIND_MOVED, WIND_MOVED]);
                 ret(a[1])
@@ -2831,4 +2915,217 @@ fn rounding_compute_wind_effect() {
         .run()
         .assert_same();
     }
+}
+
+// ---- The NaN choice and the cross product's rounding ----
+
+#[test]
+fn speedtree_matrix_product_nan_choice() {
+    // `FLD this[0]; FMUL other[0]`: a quiet NaN on the left, a signalling one on the right, all
+    // else zero. The x87 answers the quiet one, 0x7fc00001, at either precision (loading both quiet
+    // would answer 0x7fe00002, the larger significand).
+    Diff::new(entry!(
+        0x00b1_2940,
+        branch::matrix_product(Ptr, Ptr, Ptr) -> Ptr
+    ))
+    .tree()
+    .inputs(&[Input::Flag])
+    .setup(|e, _| {
+        world(e);
+        let mut left = [0u32; 9];
+        let mut right = [0u32; 9];
+        left[0] = 0x7fc0_0001;
+        right[0] = 0x7fa0_0002;
+        let this = block(e, 0x24, &left);
+        let other = block(e, 0x24, &right);
+        let out = block(e, 0x24, &[0; 9]);
+        vec![this, out, other]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn rounding_cross() {
+    // `this.y = 0x3f000004`, `other.z = 0x00800001`, all else zero: `out.x` is 0x00400002 on main
+    // (the product rounded to 24 bits, then to a denormal at the store) and 0x00400003 on the
+    // other threads (rounded once, at the store).
+    for base in ROUNDING_BY_THREAD {
+        Diff::new(entry!(0x00b1_2810, branch::cross(Ptr, Ptr, Ptr) -> Ptr))
+            .tree()
+            .by(base)
+            .inputs(&[Input::Flag])
+            .setup(|e, _| {
+                world(e);
+                let this = block(e, 12, &[0, 0x3f00_0004, 0]);
+                let other = block(e, 12, &[0, 0, 0x0080_0001]);
+                let out = block(e, 12, &[0; 3]);
+                vec![this, out, other]
+            })
+            .run()
+            .assert_same();
+    }
+}
+
+// ---- The crt family's functions called directly ----
+//
+// The game calls the crt family's `sqrt`, `_ftol2`, `rand` and `memcpy` directly from these
+// functions; the comparisons above call them by address. These name the crt family, so the typed
+// runs take the direct route: each function whose result depends on one of them, on ordinary
+// inputs (a NaN reaching `sqrt`'s translation stops at an import).
+
+#[test]
+fn crt_direct_normalize() {
+    Diff::new(entry!(0x00b1_2790, branch::normalize(Ptr)))
+        .tree_crt()
+        .inputs(&SWEPT[..3])
+        .float_sweep(8)
+        .setup(|e, c| {
+            world_crt(e);
+            vec![block(e, 12, &floats(c, 0, 3))]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn crt_direct_pack_color() {
+    // `_ftol2` of each channel times 255: ordinary channels, the parting one, a negative one.
+    Diff::new(entry!(
+        0x00b3_0060,
+        indexedgeometry::pack_color(Ptr, Ptr) -> u32
+    ))
+    .tree_crt()
+    .inputs(&[
+        Input::Of(&[0x3f2a_aaab, PACK_PARTS, 0xbf00_0000, 0x4040_0000]),
+        Input::F32Swept(0x3e99_999a),
+    ])
+    .float_sweep(4)
+    .setup(|e, c| {
+        world_crt(e);
+        vec![0x1234, block(e, 12, &[c.word(0), bits(c, 1), ONE])]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn crt_direct_random_between() {
+    // `rand` through `_getptd`'s thread data, from three states.
+    Diff::new(entry!(0x00b1_4e90, branch::random_between(f32, f32) -> f32))
+        .tree_crt()
+        .inputs(&[
+            Input::Of(&[1, 77, 0x1234_5678]),
+            Input::F32Swept(0xc0a0_0000),
+        ])
+        .float_sweep(4)
+        .setup(|e, c| {
+            world_crt(e);
+            e.mem.set_u32(THREAD_DATA + 0x14, c.word(0));
+            vec![bits(c, 1), 0x40a0_0000]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn crt_direct_build_strips() {
+    // `_ftol2` of the running position.
+    Diff::new(entry!(0x00b1_35a0, branch::build_strips(Ptr, u16, Ptr)))
+        .tree_crt()
+        .inputs(&[Input::Of(&[2, 3]), Input::Of(&[2, 3])])
+        .max_calls(100_000)
+        .setup(|e, c| {
+            world_crt(e);
+            let b = branch(e, 0, 0);
+            e.mem.set_u16(b + 0x28, c.word(0) as u16);
+            e.mem.set_u32(b + 0x24, c.word(1));
+            e.mem.set_u32(b + 0x2c, 5);
+            let g = geometry(e, 0, 0, 1, 1);
+            vec![b, 0, g]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn crt_direct_emit_ring() {
+    // `memcpy` of the moved point and `sqrt` in the normalisation, with one and two flares.
+    Diff::new(entry!(
+        0x00b1_4450,
+        branch::emit_ring(Ptr, Ptr, f32, f32, i32, Ptr, Ptr, f32, u32, f32, i32)
+    ))
+    .tree_crt()
+    .inputs(&[Input::Of(&[1, 2])])
+    .max_calls(100_000)
+    .setup(|e, c| {
+        world_crt(e);
+        let b = branch(e, 0, 0);
+        let flares: [&[u32]; 2] = [
+            &[
+                0x3f80_0000,
+                0x3f99_999a,
+                ONE,
+                0x4000_0000,
+                HALF,
+                0x3e99_999a,
+            ],
+            &[0x4080_0000, 0x4000_0000, TWO, 0x3f00_0000, ONE, 0xbe4c_cccd],
+        ];
+        vector(e, b + 0x38, 0x18, &flares[..c.word(0) as usize], 2);
+        let g = geometry(e, 0, 1, 1, 1);
+        let v = vertex_block(e, [ONE, TWO, 0x4040_0000], 0x3e99_999a, ROWS);
+        let profile = block(e, 12, &[0x3fc0_0000, 0x3f40_0000, 0x3e80_0000]);
+        vec![
+            b,
+            v,
+            0x3f2a_aaab,
+            0x3e99_999a,
+            1,
+            g,
+            profile,
+            0x3f19_999a,
+            0x1234_5607,
+            0x3e80_0000,
+            0,
+        ]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn crt_direct_make_leaf() {
+    // `_ftol2` of the random texture draw and of the colour scale, dimmed and not.
+    Diff::new(entry!(
+        0x00b1_3c10,
+        branch::make_leaf(Ptr, Ptr, f32, Ptr, Ptr, Ptr, f32, i32, Ptr)
+    ))
+    .tree_crt()
+    .inputs(&[Input::Of(&[1, 4]), Input::Flag])
+    .setup(|e, c| {
+        world_crt(e);
+        leaf_world(e, c.word(0), 0, c.word(1));
+        int_vector(e, LOCAL_LEAVES, &[], 2);
+        let position = block(e, 12, &[ONE, TWO, 0x4040_0000]);
+        let leaves = block(e, 0x18, &[]);
+        int_vector(e, leaves, &[], 2);
+        let root = branch(e, 0, 0x3e80_0000);
+        let node = branch(e, root, 0x3f40_0000);
+        let start = block(e, 12, &[0x3f99_999a, 0xbf00_0000, 0x3e80_0000]);
+        let direction = block(e, 12, &[0x3f13_cd3a, 0x3f13_cd3a, 0x3f13_cd3a]);
+        vec![
+            0x1234,
+            position,
+            0x3f2a_aaab,
+            node,
+            start,
+            direction,
+            0x3f4c_cccd,
+            7,
+            leaves,
+        ]
+    })
+    .run()
+    .assert_same();
 }
