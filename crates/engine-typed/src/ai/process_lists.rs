@@ -676,7 +676,8 @@ pub fn movement_pass(e: &mut Engine, _this: Ptr, time: f32, flag: u8, level: u32
                     let milliseconds = e.call(MILLISECONDS, &args![FRAME_TIMER]).u32();
                     let now = f64::from(milliseconds)
                         / f64::from_bits(e.mem.u64(MILLISECONDS_PER_SECOND));
-                    let process = process_of(e, object);
+                    // `008d8520` in place here and below: the actor's word at +0x68.
+                    let process = e.mem.u32(object.wrapping_add(0x68));
                     let last = typed_call!(
                         process::FAMILY,
                         0x007d_f1f0,
@@ -697,7 +698,7 @@ pub fn movement_pass(e: &mut Engine, _this: Ptr, time: f32, flag: u8, level: u32
                     e.vcall(object, SLOT_MOVE, &args![quiet, flag]);
                 }
                 if level == 0 {
-                    let process = process_of(e, object);
+                    let process = e.mem.u32(object.wrapping_add(0x68));
                     e.call(PROCESS_MOVE, &args![process, object]);
                 }
             } else if e.vcall(object, SLOT_224, &[]).bool() {
