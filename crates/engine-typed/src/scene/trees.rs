@@ -212,7 +212,7 @@ pub fn model_leaf_levels(e: &mut Engine, this: Ptr) -> u16 {
 }
 
 /// What a counted pointer at `at` holds (`NiPointer`'s getter `00559450`, the leaf that models JIP
-/// LN's null check there): called where the exe reads one, at most once per read the exe makes.
+/// LN's null check there): called wherever the exe calls it.
 fn pointer(e: &mut Engine, at: u32) -> u32 {
     typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, at))
 }
@@ -249,11 +249,10 @@ pub fn billboard_node(e: &mut Engine, this: Ptr) -> u32 {
 /// array's node at `level` when it is below the model's count (`levels`), else 0.
 fn level_node(e: &mut Engine, this: Ptr, level: u16, array: u32, leaves: bool) -> u32 {
     let t = this.addr();
-    let model = pointer(e, t.wrapping_add(NODE_MODEL));
-    if model == 0 || e.mem.u32(t.wrapping_add(array)) == 0 {
+    if pointer(e, t.wrapping_add(NODE_MODEL)) == 0 || e.mem.u32(t.wrapping_add(array)) == 0 {
         return 0;
     }
-    let model = Ptr::new(model);
+    let model = Ptr::new(pointer(e, t.wrapping_add(NODE_MODEL)));
     let count = if leaves {
         typed_call!(FAMILY, 0x0066_99d0, model_leaf_levels(e, model))
     } else {
@@ -347,6 +346,11 @@ fn set_alpha(e: &mut Engine, node: u32, value: u8) {
         return;
     }
     cull(e, node, 0);
+    give_alpha(e, node, value);
+}
+
+/// The alpha property's byte: the value, when the node has an alpha property (`GetProperty(0)`).
+fn give_alpha(e: &mut Engine, node: u32, value: u8) {
     let property = typed_call!(
         cell_refs::FAMILY,
         0x00a5_9d30,
@@ -385,11 +389,20 @@ pub fn set_visibility_on_leaf(e: &mut Engine, this: Ptr, level: u16, value: u8) 
 /// `BSTreeNode::SetVisibilityOnBillboard` (`thiscall(this, value)`, `RET 4`): the billboard (+0xf0);
 /// none answers false; else the value goes to it ([`set_alpha`]), true.
 pub fn set_visibility_on_billboard(e: &mut Engine, this: Ptr, value: u8) -> bool {
-    let billboard = pointer(e, this.addr().wrapping_add(NODE_BILLBOARD));
-    if billboard == 0 {
+    // The exe asks the counted pointer again before each use.
+    let at = this.addr().wrapping_add(NODE_BILLBOARD);
+    if pointer(e, at) == 0 {
         return false;
     }
-    set_alpha(e, billboard, value);
+    if u32::from(value) == HIDDEN {
+        let billboard = pointer(e, at);
+        cull(e, billboard, 1);
+        return true;
+    }
+    let billboard = pointer(e, at);
+    cull(e, billboard, 0);
+    let billboard = pointer(e, at);
+    give_alpha(e, billboard, value);
     true
 }
 
@@ -465,10 +478,15 @@ fn alpha(e: &Engine, at: u32) -> u32 {
     u32::from(fistp_chop(x87_load32(e.mem.u32(at))).to_le_bytes()[0])
 }
 
-/// The node's model (slot +0x100): the word at +0xe4 when the slot holds `008d83e0`.
+/// The node's model (slot +0x100): `008d83e0` (the AI family's, the word at +0xe4) directly when the
+/// slot holds it.
 fn node_model(e: &mut Engine, node: u32) -> u32 {
     if slot_target(e, node, SLOT_MODEL) == MODEL_BODY {
-        pointer(e, node.wrapping_add(NODE_MODEL))
+        typed_call!(
+            crate::ai::FAMILY,
+            0x008d_83e0,
+            crate::ai::actor_frame::run_once_package(e, Ptr::new(node))
+        )
     } else {
         e.vcall(node, SLOT_MODEL, &args![]).u32()
     }

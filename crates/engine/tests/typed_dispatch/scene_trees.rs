@@ -297,16 +297,13 @@ fn tree_slots(e: &mut Engine, n: u32, own: bool) {
     }
 }
 
-/// The calls the typed code makes in place, or fewer times, that its translation makes: the pointer
-/// getter (`00559450`, asked once where the exe asks again), the point leaf (`006815c0`), the world
-/// translation (`0045bb80`), the node's model getter (`008d83e0`), an alpha property's byte
-/// (`0094db80`), the settings' readers (`00408d60`, `00403e20`, `0043d4d0`), the update camera
-/// (`00552380`) and an instance's tree (`00b051e0`, in the model's update).
+/// The calls the typed code makes in place that its translation makes: the point leaf (`006815c0`),
+/// the world translation (`0045bb80`), an alpha property's byte (`0094db80`), the settings' readers
+/// (`00408d60`, `00403e20`, `0043d4d0`) and the update camera (`00552380`). The model's update also
+/// does an instance's tree (`00b051e0`, this family's) in place: its Diffs list it.
 const IN_PLACE: &[u32] = &[
-    0x0055_9450,
     0x0068_15c0,
     0x0045_bb80,
-    0x008d_83e0,
     0x0094_db80,
     0x0040_8d60,
     0x0040_3e20,
@@ -314,18 +311,23 @@ const IN_PLACE: &[u32] = &[
     0x0055_2380,
 ];
 
-/// The C runtime's functions the trees call (`_ftol2`, `memcpy`, `memset`): by address to their
-/// translations on both sides (the dispatch file's stand-ins replace the runtime's square root, a
-/// member of its family, so the family is not named here; its own tests compare these).
-const CRT_CALLED: &[u32] = &[0x00ec_62c0, 0x00ec_44d0, 0x00ec_61c0];
+/// The other families' functions the trees call, by address to their translations on both sides
+/// (their own tests compare them; the dispatch file's stand-ins replace a member of the C runtime's
+/// and of the cell family, so neither is named here): `_ftol2`, `memcpy`, `memset`, `GetProperty`
+/// (`00a59d30`) and the node's model getter (`008d83e0`, the AI family's).
+const OTHERS_CALLED: &[u32] = &[
+    0x00ec_62c0,
+    0x00ec_44d0,
+    0x00ec_61c0,
+    0x00a5_9d30,
+    0x008d_83e0,
+];
 
 /// The comparison every test here adds: the scene, culling, dispatch and leaf families
-/// ([`Common::common`]), the cell family's property getter, the C runtime by address, the in-place
-/// calls.
+/// ([`Common::common`]), the other families' functions by address, the in-place calls.
 fn trees_common(d: Diff, function: u32) -> Diff {
     d.common(function)
-        .family(&engine_typed::cell_refs::CELL_REFS)
-        .goes_by_address(CRT_CALLED)
+        .goes_by_address(OTHERS_CALLED)
         .ignore_calls(IN_PLACE)
 }
 
@@ -780,6 +782,7 @@ fn trees_model_update() {
         Diff::new(entry!(0x0066_9a10, trees::model_update(Ptr<_>, Ptr<_>))),
         0x0066_9a10,
     )
+    .ignore_calls(&[0x00b0_51e0])
     .inputs(&[
         Input::Of(&[0, 1, 2, 3, 4]),
         Input::Of(&[0x0001_0101, 0x0101_0101, 0x0000_0101, 0x8000_0001]),
@@ -804,6 +807,7 @@ fn trees_model_update_levels() {
         Diff::new(entry!(0x0066_9a10, trees::model_update(Ptr<_>, Ptr<_>))),
         0x0066_9a10,
     )
+    .ignore_calls(&[0x00b0_51e0])
     .inputs(&[
         Input::Of(&[0]),
         Input::Of(&[0x0001_0101]),
