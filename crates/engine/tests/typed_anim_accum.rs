@@ -224,6 +224,9 @@ fn world(e: &mut Engine) {
     ] {
         e.map(page, 0x1000);
     }
+    // The 2.0 `NiQuaternion::ToRotation` doubles with (`01011590`, a double): without it every
+    // rotation's matrix is the identity.
+    e.mem.set_u64(0x0101_1590, 2.0f64.to_bits());
     e.mem.set_u32(0x0101_1d78, 0);
     e.mem.set_u32(0x0101_5f5c, LOWEST);
     e.mem.set_u32(0x0101_d890, 0x7f7f_ffff);
@@ -589,7 +592,7 @@ fn anim8_transform_hier_invert() {
     });
 }
 
-/// `HierInvert`'s rows in the exe's order of sums, which random floats rarely show: the rotation
+/// `HierInvert`'s rows in the exe's order of sums, on exact values: the rotation
 /// (1/2, -1/2, -1/2, 0) inverts to a matrix whose middle row is (1/2, 1/2, -1/2), and the
 /// translation (-2, -2^-23, 2^-23) makes that row's products 1, 2^-24 and 2^-24. At 24 bits
 /// `(1 + 2^-24) + 2^-24` is 1 and `1 + (2^-24 + 2^-24)` is 1 + 2^-23. Written as they are (no
