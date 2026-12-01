@@ -123,7 +123,7 @@ fn is_actor(e: &mut Engine, object: u32) -> bool {
 
 /// Slot 0x224 (a reference kind test): in place for its known bodies (`005725b0`: the form type,
 /// the byte at +4, in 0x3d..=0x40 or 0x69).
-fn slot_224(e: &mut Engine, object: u32) -> bool {
+pub(super) fn slot_224(e: &mut Engine, object: u32) -> bool {
     match slot_target(e, object, 0x224) {
         ANSWERS_TRUE => true,
         KIND_TEST => {
