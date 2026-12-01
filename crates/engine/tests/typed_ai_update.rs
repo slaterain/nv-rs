@@ -558,6 +558,13 @@ fn world(e: &mut Engine, seed: u32) -> World {
         0x28c,
         if seed % 2 == 0 { controller } else { 0 },
     );
+    // The magic clock (+0x114) equal to the system clock for a fifth of the seeds, from the seed
+    // too: `UpdateMagic`'s restart test (`FCOMPP`, 008c3cf9) at its bound, where an equal clock
+    // does not restart.
+    if seed % 5 == 2 {
+        let clock = e.mem.u32(SYSTEM_CLOCK);
+        e.mem.set_u32(actor + 0x114, clock);
+    }
     World {
         actor,
         process,
