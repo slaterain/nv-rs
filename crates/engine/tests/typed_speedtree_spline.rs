@@ -1320,6 +1320,63 @@ fn vectors_copy_and_combine_the_executable_components() {
     .assert_same();
 }
 
+const SMALL_QUIET_NAN: u32 = 0x7fc0_0001;
+const LARGE_QUIET_NAN: u32 = 0xffc0_0100;
+const SIGNALING_NAN: u32 = 0x7f80_2000;
+
+fn cvec_nan_operands(e: &mut Engine) -> [u32; 3] {
+    spline_world(e);
+    let this = cvec(
+        e,
+        &[
+            SMALL_QUIET_NAN,
+            LARGE_QUIET_NAN,
+            SMALL_QUIET_NAN,
+            SIGNALING_NAN,
+        ]
+        .map(f32::from_bits),
+    );
+    let other = cvec(
+        e,
+        &[
+            LARGE_QUIET_NAN,
+            SMALL_QUIET_NAN,
+            SIGNALING_NAN,
+            SMALL_QUIET_NAN,
+        ]
+        .map(f32::from_bits),
+    );
+    [this, e.mem.alloc(0x18), other]
+}
+
+#[test]
+fn cvec_add_and_subtract_match_x87_nan_payloads() {
+    for entry in [
+        entry!(
+            0x00b3_c660,
+            spline::cvec_add(
+                Ptr<spline::CVec>,
+                Ptr<spline::CVec>,
+                Ptr<spline::CVec>,
+            ) -> Ptr<spline::CVec>
+        ),
+        entry!(
+            0x00b3_c750,
+            spline::cvec_subtract(
+                Ptr<spline::CVec>,
+                Ptr<spline::CVec>,
+                Ptr<spline::CVec>,
+            ) -> Ptr<spline::CVec>
+        ),
+    ] {
+        Diff::new(entry)
+            .speedtree()
+            .setup(|e, _| cvec_nan_operands(e).to_vec())
+            .run()
+            .assert_same();
+    }
+}
+
 #[test]
 fn cvec_operators_skip_writes_past_the_six_word_local() {
     fn setup(e: &mut Engine) -> (u32, u32, u32) {
@@ -2062,6 +2119,35 @@ fn call_at_precision(e: &mut Engine, word: u16, address: u32, words: &[u32]) -> 
 
 fn main_thread_call(e: &mut Engine, address: u32, words: &[u32]) -> Ret {
     call_at_precision(e, MAIN_THREAD, address, words)
+}
+
+fn assert_translated_cvec_nan_payloads(address: u32) {
+    for word in [MAIN_THREAD, OTHER_THREADS] {
+        let mut e = Engine::new_untyped_for_test();
+        let args = cvec_nan_operands(&mut e);
+        let out = args[1];
+        call_at_precision(&mut e, word, address, &args);
+        let actual = [0, 4, 8, 12].map(|offset| e.mem.u32(out + offset));
+        // FLD quiets the fourth left component. The third right component is
+        // still signalling at FADD or FSUB, so its quiet counterpart wins.
+        let expected = [
+            LARGE_QUIET_NAN,
+            LARGE_QUIET_NAN,
+            SMALL_QUIET_NAN,
+            0x7fc0_2000,
+        ];
+        assert_eq!(actual, expected, "CW {word:#06x}, payloads {actual:08x?}");
+    }
+}
+
+#[test]
+fn translation_cvec_add_selects_x87_nan_payloads() {
+    assert_translated_cvec_nan_payloads(0x00b3_c660);
+}
+
+#[test]
+fn translation_cvec_subtract_selects_x87_nan_payloads() {
+    assert_translated_cvec_nan_payloads(0x00b3_c750);
 }
 
 #[test]

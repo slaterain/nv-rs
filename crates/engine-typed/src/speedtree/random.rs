@@ -462,7 +462,8 @@ pub fn sym_gen_next(e: &mut Engine, this: Ptr<PosGen>) -> f32 {
 /// name): the `PosGen` constructor, `SymGen`'s vtable, then `Normal`'s. The
 /// first `Normal` builds the symmetric tables (`PosGen::Build(1)`) and
 /// keeps them in the statics; every later one shares them and is marked
-/// ready. `count` goes up by one. Returns `this`.
+/// ready. `count` goes up by one. Returns `this`. ADR-0013 omits the unwind
+/// action at `00f26c80` that destroys the `PosGen` base.
 // Typed from 00b43ae0
 pub fn fn_00b43ae0(e: &mut Engine, this: Ptr<PosGen>) -> Ptr<PosGen> {
     typed_call!(FAMILY, 0x00b4_3630, fn_00b43630(e, this));

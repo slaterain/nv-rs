@@ -1122,10 +1122,12 @@ pub fn cvec_normalize(e: &mut Engine, this: Ptr<CVec>) {
 
 /// The component-wise `CVec` operators apply the operation to `0..this.size`
 /// and copy the local's six words to `out`. For addition and subtraction the
-/// local starts with the smaller size. A malformed size above six can reach
-/// the loop. Skip writes beyond the local that would overwrite the exe's
-/// exception record or saved frame and return address. Constructors cap the
-/// size at five.
+/// local starts with the smaller size. Constructors cap the size at five,
+/// but a malformed size above six reaches the loop. The exe's local starts
+/// at `EBP-0x24`. Writes to components 6–8 overwrite the SEH record, 9–10 the
+/// saved `EBP` and return address, 11–12 the arguments (`out` at `EBP+8`
+/// and `factor` or `other` at `EBP+0xc`), and later components the caller's
+/// frame. The emulator skips writes past the local.
 /// The local sits at `local_offset` of the operator's `frame_size`-byte frame.
 fn cvec_combine(
     e: &mut Engine,
@@ -1182,9 +1184,9 @@ pub fn cvec_add(e: &mut Engine, this: Ptr<CVec>, out: Ptr<CVec>, other: Ptr<CVec
     // The frame: 0x38 bytes, the local at +0x14 (`EBP-0x24`).
     cvec_combine(e, this, out, local_size, (0x38, 0x14), |e, i| {
         let offset = (i as u32).wrapping_mul(4);
-        let a = e.mem.f32(this.addr().wrapping_add(offset));
-        let b = e.mem.f32(other.addr().wrapping_add(offset));
-        (a as f64 + b as f64) as f32
+        let a = e.mem.u32(this.addr().wrapping_add(offset));
+        let b = e.mem.u32(other.addr().wrapping_add(offset));
+        f32::from_bits(x87_store32(x87_add(x87_load32(a), x87_m32(b))))
     })
 }
 
@@ -1205,9 +1207,9 @@ pub fn cvec_subtract(
     // The frame: 0x38 bytes, the local at +0x14 (`EBP-0x24`).
     cvec_combine(e, this, out, local_size, (0x38, 0x14), |e, i| {
         let offset = (i as u32).wrapping_mul(4);
-        let a = e.mem.f32(this.addr().wrapping_add(offset));
-        let b = e.mem.f32(other.addr().wrapping_add(offset));
-        (a as f64 - b as f64) as f32
+        let a = e.mem.u32(this.addr().wrapping_add(offset));
+        let b = e.mem.u32(other.addr().wrapping_add(offset));
+        f32::from_bits(x87_store32(x87_sub(x87_load32(a), x87_m32(b))))
     })
 }
 
