@@ -74,7 +74,6 @@ const SCRAP_ALIGNMENT: u32 = 0x010a_2720;
 const SCRAP_FREE: u32 = 0x00aa_5610;
 const COMPOUND_FRUSTUM_CONSTRUCT: u32 = 0x00c4_7660;
 const COMPOUND_FRUSTUM_DESTRUCT: u32 = 0x00c4_7770;
-const BUILD_SHARED_COMPOUND_FRUSTUM: u32 = 0x00b5_ba80;
 
 /// `NiNode::OnVisible` of the node with the culler.
 #[inline]
@@ -424,7 +423,13 @@ fn visible_with_graph(e: &mut Engine, this: u32, graph: u32, culler: u32) {
                     let target = e.mem.u32(portal.wrapping_add(PORTAL_OBJECT));
                     if add_shared(e, culler, target) {
                         let camera = e.mem.u32(culler.wrapping_add(CULLER_CAMERA));
-                        e.call(BUILD_SHARED_COMPOUND_FRUSTUM, &args![this, camera, portal]);
+                        typed_call!(
+                            FAMILY,
+                            0x00b5_ba80,
+                            super::shared_frustum::build_shared_compound_frustum(
+                                e, this, camera, portal
+                            )
+                        );
                         let target = e.mem.u32(portal.wrapping_add(PORTAL_OBJECT));
                         e.vcall(target, SLOT_ON_VISIBLE, &args![culler]);
                     }

@@ -512,6 +512,7 @@ impl Common for Diff {
             // `RemoveAll`, the list move and the shadow scene set.
             .goes_by_address(&[
                 0x00b5_b1f0,
+                0x00b5_ba80,
                 0x00b5_b880,
                 0x00e7_4d40,
                 0x00b5_a8d0,

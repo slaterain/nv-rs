@@ -2072,7 +2072,12 @@ fn pointer_list_remove_fenced_lights() {
 /// their translations; their own tests run the typed ones): the accumulator's set-up slot, the
 /// light's frustum test, `NiNode::OnVisible`, `NiAVObject::Cull`, the shared add, the portal graph's
 /// always-rendered objects, the shader accumulator and `memset`.
-const VISIBLE_CROSS: [u32; 11] = [
+const VISIBLE_CROSS: [u32; 16] = [
+    0x00c4_7980,
+    0x00c4_7a70,
+    0x00c4_8800,
+    0x00c4_7ae0,
+    0x00c4_9700,
     0x00b9_efa0,
     0x00b9_fcc0,
     0x00c4_f360,
@@ -2129,7 +2134,14 @@ fn visible_world(e: &mut Engine, held: u32) {
         (0x005b_f7b0, logged::<0x54>),
         (0x00c4_7660, logged::<0x55>),
         (0x00c4_7770, logged::<0x56>),
-        (0x00b5_ba80, logged::<0x57>),
+        // The shared compound frustum (`00b5ba80`, this family's) runs; the culling family's frustum
+        // functions it calls stand in.
+        (0x00c4_7980, logged::<0x57>),
+        (0x00c4_7a70, logged::<0x60>),
+        (0x00c4_8800, logged::<0x61>),
+        (0x00c4_7ae0, logged::<0x62>),
+        (0x00c4_9700, logged::<0x63>),
+        (0x00c4_9850, logged::<0x64>),
         (0x00aa_42e0, logged::<0x58>),
         (0x00aa_5610, logged::<0x59>),
         (0x00b4_f5c0, logged::<0x5a>),

@@ -225,7 +225,8 @@ fn properties_of(e: &mut Engine, node: u32, items: &[u32]) {
 }
 
 /// The property sets the cases choose from: none; kinds 0, 3 and 6; one with controllers and a null
-/// item; kinds 7, 8 and -1 (only below 8 counts); the same property twice.
+/// item; kinds 7, 8 and -1 (only below 8 counts); the same property twice; the property classes'
+/// own kind bodies, which the typed passes answer in place ([`KIND_BODIES`]).
 fn property_set(e: &mut Engine, which: u32) -> Vec<u32> {
     match which {
         0 => vec![],
@@ -240,12 +241,35 @@ fn property_set(e: &mut Engine, which: u32) -> Vec<u32> {
             property(e, 8, 1, false),
             property(e, 0xffff_ffff, 1, false),
         ],
-        _ => {
+        4 => {
             let p = property(e, 4, 1, false);
             vec![p, p]
         }
+        _ => KIND_BODIES
+            .iter()
+            .map(|&body| {
+                let p = property(e, 0x7f, 1, false);
+                set_slot(e, p, 0x8c, body);
+                p
+            })
+            .collect(),
     }
 }
+
+/// The property classes' kind bodies (slot +0x8c): kinds 0 to 5, 8, 9, 0xa, 0xb and 0xd.
+const KIND_BODIES: &[u32] = &[
+    0x00ac_bb70,
+    0x00b6_f470,
+    0x00c1_ba40,
+    0x00a6_a000,
+    0x0081_b6c0,
+    0x00e9_e670,
+    0x00dc_9bc0,
+    0x00a9_50e0,
+    0x00dc_9e60,
+    0x00a5_f500,
+    0x00e0_9620,
+];
 
 /// A property state: seven counted pointers, the first `held` of them set (counts 1 and 2 by turns).
 fn state(e: &mut Engine, held: u32) -> u32 {
@@ -386,8 +410,10 @@ fn scene_push_local_properties() {
         properties::push_local_properties(Ptr<_>, Ptr<_>, bool, Ptr<_>) -> Ptr<_>
     ))
     .nodes(0x00a5_a170)
+    // The kind bodies of set 5 are answered in place.
+    .ignore_calls(KIND_BODIES)
     .inputs(&[
-        Input::Of(&[0, 1, 2, 3, 4]),
+        Input::Of(&[0, 1, 2, 3, 4, 5]),
         Input::Of(&[0, 1, 0x100]),
         Input::Flag,
         Input::Of(&[0, 3, 7]),

@@ -366,7 +366,16 @@ fn push_shared(
     {
         let frustum = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, target));
         let node = scene_node(e, 0);
-        e.call(0x00b5_ba80, &args![node, frustum, item]);
+        typed_call!(
+            scene_node::FAMILY,
+            0x00b5_ba80,
+            scene_node::shared_frustum::build_shared_compound_frustum(
+                e,
+                Ptr::new(node),
+                frustum,
+                item
+            )
+        );
     }
     push_by_parity(e, lists, cell, *counter, geometry);
     *counter += 1;

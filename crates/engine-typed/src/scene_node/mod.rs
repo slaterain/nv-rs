@@ -36,6 +36,8 @@
 //!   a light's walk reaches the object (`00b71560`), found (`00b70340`), put before an item
 //!   (`00b713c0`), taken out (`RemoveLight` `00b717a0`), counted (`00b704b0`); the property's
 //!   constructor, deleting destructor and clone (`00b71720`, `00b71760`, `00b71800`).
+//! - [`shared_frustum`]: the compound frustum a portal's target is culled with, from the two rooms'
+//!   frustums (`BuildSharedCompoundFrustum` `00b5ba80`).
 //! - [`visible`]: the visibility walk's root, `OnVisible` (`00b5f9b0`), and `PreOnVisible` (`00b5e870`)
 //!   before it.
 //!
@@ -63,6 +65,7 @@ pub mod lists;
 pub mod node;
 pub mod pointer_list;
 pub mod property;
+pub mod shared_frustum;
 pub mod visible;
 
 /// This family's bit: what each `typed_call!` of it names.
@@ -129,6 +132,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00b5_e5a0, node::destruct(Ptr)),
         entry!(0x00b5_f980, node::delete(Ptr, u32) -> Ptr),
         entry!(0x00b5_f9b0, visible::on_visible(Ptr, u32)),
+        entry!(0x00b5_ba80, shared_frustum::build_shared_compound_frustum(Ptr, u32, u32)),
         entry!(0x00b5_e870, visible::pre_on_visible(Ptr, u32)),
         entry!(0x00e6_e8a0, pointer_list::free_item(Ptr, Ptr)),
         entry!(0x00b6_02d0, pointer_list::remove_head(Ptr) -> u32),

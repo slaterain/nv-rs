@@ -12,6 +12,7 @@
 
 use super::FAMILY;
 use crate::dispatch::layout::LightLock;
+use crate::cell_refs::scenegraph::kind_of_property;
 use crate::{dispatch, scene, slot_target};
 use engine_core::ptr::Ptr;
 use engine_core::sync_direct::{interlocked_decrement, interlocked_increment};
@@ -48,8 +49,7 @@ const PROPERTY_CONTROLLERS: u32 = 0xc;
 /// A node's child array: the element block (+0xa0) and the used size (+0xa6).
 const CHILDREN_BASE: u32 = 0xa0;
 const CHILDREN_SIZE: u32 = 0xa6;
-/// Slots: a property's `Type` (+0x8c), an object's `UpdatePropertiesDownward` (+0xb0).
-const SLOT_PROPERTY_TYPE: u32 = 0x8c;
+/// Slots: an object's `UpdatePropertiesDownward` (+0xb0).
 const SLOT_PROPERTIES_DOWNWARD: u32 = 0xb0;
 
 /// One more reference to `object` (its count at +4).
@@ -231,10 +231,12 @@ pub fn push_local_properties(
     while item != 0 {
         let property = e.mem.u32(item + 8);
         item = e.mem.u32(item);
-        if property == 0 || e.vcall(property, SLOT_PROPERTY_TYPE, &args![]).i32() > 7 {
+        // The kind (slot +0x8c) asked twice, as the exe does: a property class's constant body is
+        // answered in place (`crate::cell_refs::scenegraph::kind_of_property`).
+        if property == 0 || kind_of_property(e, property) as i32 > 7 {
             continue;
         }
-        let kind = e.vcall(property, SLOT_PROPERTY_TYPE, &args![]).u32();
+        let kind = kind_of_property(e, property);
         let slot = state.wrapping_add(kind.wrapping_mul(4));
         let old = e.mem.u32(slot);
         if old != property {
