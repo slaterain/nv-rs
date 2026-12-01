@@ -11,8 +11,8 @@
 //! pass (slot +0xb0) is a Rust call when the slot holds `NiNode`'s or `NiAVObject`'s body.
 
 use super::FAMILY;
-use crate::dispatch::layout::LightLock;
 use crate::cell_refs::scenegraph::kind_of_property;
+use crate::dispatch::layout::LightLock;
 use crate::{dispatch, scene, slot_target};
 use engine_core::ptr::Ptr;
 use engine_core::sync_direct::{interlocked_decrement, interlocked_increment};
