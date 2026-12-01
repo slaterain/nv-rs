@@ -14,6 +14,7 @@ use engine_typed::speedtree::{
     run_00b0eca0::{self, CheckedIterator, StlVector},
     run_00b32410::{self, WindEngine, WindInfo},
 };
+use engine_typed::{crt, forms};
 
 const ALLOCATE: u32 = 0x00aa_3e40;
 const DEALLOCATE: u32 = 0x00aa_4060;
@@ -24,7 +25,7 @@ const INVALID_PARAMETER: u32 = 0x00ec_7c56;
 const CXX_THROW_EXCEPTION: u32 = 0x00ec_7894;
 const EXCEPTION_FROM_MESSAGE: u32 = 0x00ec_78f1;
 const STRING_FROM_C_STRING: u32 = 0x0044_a4c0;
-const RUNTIME_ERROR_FROM_STRING: u32 = 0x0044_a310;
+const LOGIC_ERROR_CONSTRUCT: u32 = 0x0044_a310;
 const CHAR_VECTOR_TOO_LONG: u32 = 0x0065_f640;
 const CHAR_ALLOCATE: u32 = 0x0065_fa30;
 const ALLOCATE_PROXY: u32 = 0x0044_d670;
@@ -58,7 +59,7 @@ const STRUCT_SIZE: u32 = 0x1c;
 const VECTOR_SIZE: u32 = 0x18;
 /// Forms natives called through `typed_call!` from `00b0fb80`; left by address in tests that
 /// enable only the `speedtree` family.
-const FORMS_BY_ADDRESS: &[u32] = &[STRING_FROM_C_STRING, RUNTIME_ERROR_FROM_STRING];
+const FORMS_BY_ADDRESS: &[u32] = &[STRING_FROM_C_STRING, LOGIC_ERROR_CONSTRUCT];
 
 const ROUNDING_BY_THREAD: [fn(Diff) -> Diff; 2] = [other_threads_exact, main_thread_exact];
 
@@ -128,7 +129,7 @@ fn init_world(e: &mut Engine) {
         e.mem.set_u32(a[0], a[1]);
         ret(a[0])
     });
-    e.register(RUNTIME_ERROR_FROM_STRING, |e, a| {
+    e.register(LOGIC_ERROR_CONSTRUCT, |e, a| {
         e.mem.set_u32(a[0], 0xdead_0002);
         e.mem.set_u32(a[0] + 0x0c, e.mem.u32(a[1]));
         ret(a[0])
@@ -539,6 +540,30 @@ fn byte_uninit_fill_n_matches() {
     .assert_same();
 }
 
+/// A synthetic full vector whose byte span is negative when read as a signed distance.
+/// The unsigned count reaches the growth overflow arm. Stop at the allocation boundary
+/// before either implementation can touch the synthetic range.
+fn vector_insert_capacity_overflow(entry: (u32, AbiFn), element_size: u32, allocate: u32) {
+    const BYTE_SPAN: i32 = -0x5400_0000;
+    let needed = (BYTE_SPAN / element_size as i32) as u32 + 1;
+    Diff::new(entry)
+        .goes_by_address(&[allocate])
+        .expect_stops(|_| true)
+        .setup(move |e, _| {
+            let (vector, first, proxy) = make_vector(e, element_size, 1, 1);
+            let end = first.wrapping_add_signed(BYTE_SPAN);
+            e.mem.set_u32(vector + 0x10, end);
+            e.mem.set_u32(vector + 0x14, end);
+            e.register_double(allocate, move |_, args| {
+                assert_eq!(args, [needed, 0]);
+                panic!("stop at vector allocation");
+            });
+            vec![vector, proxy, first, 1, first]
+        })
+        .run()
+        .assert_same();
+}
+
 #[test]
 fn int_vector_insert_n_matches() {
     Diff::new(entry!(
@@ -595,13 +620,52 @@ fn int_vector_insert_n_matches() {
 }
 
 #[test]
+fn int_vector_insert_n_capacity_overflow_matches() {
+    vector_insert_capacity_overflow(
+        entry!(
+            0x00b0_f410,
+            run_00b0eca0::int_vector_insert_n(Ptr<StlVector>, u32, u32, u32, Ptr)
+        ),
+        4,
+        0x00b1_0830,
+    );
+}
+
+#[test]
 fn throw_vector_too_long_matches() {
     Diff::new(entry!(0x00b0_fb80, run_00b0eca0::throw_vector_too_long()))
         .family(&speedtree::SPEEDTREE)
-        .goes_by_address(FORMS_BY_ADDRESS)
+        .family(&forms::FORMS)
+        .family(&crt::CRT)
+        .ignore_calls(&[
+            0x0068_15c0, // empty allocator constructor
+            0x0044_a7b0,
+            0x0044_a7d0, // empty string proxy constructors
+            0x0082_5c00, // string length
+            0x0044_a880,
+            0x0044_a8c0, // string length and terminator stores
+            0x0044_a970,
+            0x0044_a9d0,
+            0x0044_ab90, // data, max size, and overlap checks
+            0x0065_f7f0, // allocator max size
+        ])
         .expect_stops(|_| true)
         .setup(|e, _| {
-            init_world(e);
+            e.map(0x0101_7000, 0x1000);
+            e.mem.write(VECTOR_TOO_LONG_TEXT, b"vector<T> too long\0");
+            e.mem.set_u32(0x0101_73f0, u32::MAX); // std::string::npos
+            e.register(0x0065_f7a0, |e, a| ret(e.mem.alloc(a[1])));
+            e.register(0x0044_ccd0, |e, a| {
+                let bytes = e.mem.bytes(a[2], a[3]);
+                e.mem.write(a[0], &bytes);
+                ret(a[0])
+            });
+            e.register(0x00ec_78e0, |e, a| {
+                e.mem.set_u32(a[0] + 4, 0);
+                e.mem.set_u32(a[0] + 8, 0);
+                ret(a[0])
+            });
+            e.register(CXX_THROW_EXCEPTION, |_, _| panic!("cxx throw"));
             vec![]
         })
         .run()
@@ -675,6 +739,18 @@ fn struct_vector_insert_n_matches() {
     })
     .run()
     .assert_same();
+}
+
+#[test]
+fn struct_vector_insert_n_capacity_overflow_matches() {
+    vector_insert_capacity_overflow(
+        entry!(
+            0x00b0_fc00,
+            run_00b0eca0::struct_vector_insert_n(Ptr<StlVector>, u32, u32, u32, Ptr)
+        ),
+        STRUCT_SIZE,
+        0x00b1_08e0,
+    );
 }
 
 #[test]
@@ -1743,6 +1819,18 @@ fn short_vectors_insert_n_matches() {
 }
 
 #[test]
+fn short_vectors_insert_n_capacity_overflow_matches() {
+    vector_insert_capacity_overflow(
+        entry!(
+            0x00b3_3bd0,
+            run_00b32410::short_vectors_insert_n(Ptr<StlVector>, u32, u32, u32, u32)
+        ),
+        VECTOR_SIZE,
+        ALLOCATE_VECTORS,
+    );
+}
+
+#[test]
 fn word_vectors_insert_n_matches() {
     Diff::new(entry!(
         0x00b3_4450,
@@ -1802,6 +1890,18 @@ fn word_vectors_insert_n_matches() {
     })
     .run()
     .assert_same();
+}
+
+#[test]
+fn word_vectors_insert_n_capacity_overflow_matches() {
+    vector_insert_capacity_overflow(
+        entry!(
+            0x00b3_4450,
+            run_00b32410::word_vectors_insert_n(Ptr<StlVector>, u32, u32, u32, u32)
+        ),
+        VECTOR_SIZE,
+        ALLOCATE_VECTORS,
+    );
 }
 
 #[test]
@@ -1891,6 +1991,18 @@ fn short_vector_insert_n_matches() {
     })
     .run()
     .assert_same();
+}
+
+#[test]
+fn short_vector_insert_n_capacity_overflow_matches() {
+    vector_insert_capacity_overflow(
+        entry!(
+            0x00b3_4e10,
+            run_00b32410::short_vector_insert_n(Ptr<StlVector>, u32, u32, u32, u32)
+        ),
+        2,
+        0x00b3_5f00,
+    );
 }
 
 #[test]

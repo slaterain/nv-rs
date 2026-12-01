@@ -5,6 +5,7 @@
 //! **Floats.** The three `CWindEngine` functions (`00b373c0`, `00b37470`, `00b37510`) keep the
 //! exe's x87 steps through `engine_core::x87`, rounding at each float store and matching both
 //! thread control words (`MAIN_THREAD` 24-bit and `OTHER_THREADS` 53-bit) bit-for-bit.
+//! ADR-0013 leaves the vector helpers' destructor-only unwind frames out.
 
 use super::run_00b0eca0::{throw_vector_too_long, CheckedIterator, StlVector};
 use super::FAMILY;
@@ -1049,6 +1050,7 @@ fn swap_vector_storage(e: &mut Engine, this: Ptr<StlVector>, other: Ptr<StlVecto
 }
 
 // Typed from 00b32410
+/// Appends a 16-bit value to a SpeedTree geometry vector, growing it when the storage is full.
 pub fn short_vector_push_back(e: &mut Engine, this: Ptr<StlVector>, value: u32) {
     let size = vector_len(e, this, 2);
     let capacity = vector_capacity(e, this, 2);
@@ -1070,6 +1072,7 @@ pub fn short_vector_push_back(e: &mut Engine, this: Ptr<StlVector>, value: u32) 
 }
 
 // Typed from 00b32540
+/// Erases the contents of a 16-bit geometry vector through its checked begin and end iterators.
 pub fn short_vector_clear(e: &mut Engine, this: Ptr<StlVector>) {
     let last = e.get(this, StlVector::last);
     let last_proxy = checked_iterator_proxy(e, this, last);
@@ -1085,6 +1088,7 @@ pub fn short_vector_clear(e: &mut Engine, this: Ptr<StlVector>) {
 }
 
 // Typed from 00b32600
+/// Allocates a SpeedTree word vector and fills it with copies of the supplied 32-bit value.
 pub fn word_vector_construct_fill(e: &mut Engine, this: Ptr<StlVector>, count: u32, value: u32) {
     if e.call(WORD_BUY, &args![this, count]).bool() {
         let first = e.get(this, StlVector::first);
@@ -1102,6 +1106,7 @@ pub fn word_vector_construct_fill(e: &mut Engine, this: Ptr<StlVector>, count: u
 }
 
 // Typed from 00b326e0
+/// Allocates the container proxy that ties checked iterators to their SpeedTree vector.
 pub fn vector_construct_proxy(
     e: &mut Engine,
     this: Ptr<StlVector>,
@@ -1112,11 +1117,17 @@ pub fn vector_construct_proxy(
 }
 
 // Typed from 00b32780
+/// Constructs a geometry row table with copies of a supplied 16-bit row.
 pub fn short_vectors_construct_fill(e: &mut Engine, this: Ptr<StlVector>, count: u32, value: u32) {
     construct_vectors(e, this, count, value, InnerKind::Short);
 }
 
 // Typed from 00b32880
+/// Resizes the 16-bit strip-length rows, using and destroying a by-value row.
+///
+/// The sole executable caller, `00b2fb30`, builds the row directly in the callee's argument area.
+/// The translated caller keeps the plain call so the row's proxy stays tied to that area.
+/// That gameplay path bypasses this uniform-ABI entry.
 #[allow(clippy::too_many_arguments)]
 pub fn short_vectors_resize(
     e: &mut Engine,
@@ -1139,6 +1150,7 @@ pub fn short_vectors_resize(
 }
 
 // Typed from 00b32ad0
+/// Erases a range of 16-bit rows, destroys the vacated rows, and returns the next iterator.
 pub fn short_vectors_erase(
     e: &mut Engine,
     this: Ptr<StlVector>,
@@ -1159,21 +1171,29 @@ pub fn short_vectors_erase(
 }
 
 // Typed from 00b32bb0
+/// Frees each 16-bit row's storage and iterator proxy in the given range.
 pub fn short_vectors_destroy_range(e: &mut Engine, _this: Ptr<StlVector>, first: u32, last: u32) {
     destroy_vectors(e, InnerKind::Short, first, last);
 }
 
 // Typed from 00b32c60
+/// Destroys the 16-bit rows and releases the outer vector's storage.
 pub fn short_vectors_tidy(e: &mut Engine, this: Ptr<StlVector>) {
     tidy_vectors(e, this, InnerKind::Short);
 }
 
 // Typed from 00b32ce0
+/// Constructs a geometry row table with copies of a supplied 32-bit row.
 pub fn word_vectors_construct_fill(e: &mut Engine, this: Ptr<StlVector>, count: u32, value: u32) {
     construct_vectors(e, this, count, value, InnerKind::Word);
 }
 
 // Typed from 00b32de0
+/// Resizes the 32-bit strip rows, using and destroying a by-value row.
+///
+/// The sole executable caller, `00b2fb30`, builds the row directly in the callee's argument area.
+/// The translated caller keeps the plain call so the row's proxy stays tied to that area.
+/// That gameplay path bypasses this uniform-ABI entry.
 #[allow(clippy::too_many_arguments)]
 pub fn word_vectors_resize(
     e: &mut Engine,
@@ -1190,6 +1210,7 @@ pub fn word_vectors_resize(
 }
 
 // Typed from 00b33030
+/// Erases a range of 32-bit rows, destroys the vacated rows, and returns the next iterator.
 pub fn word_vectors_erase(
     e: &mut Engine,
     this: Ptr<StlVector>,
@@ -1210,16 +1231,19 @@ pub fn word_vectors_erase(
 }
 
 // Typed from 00b33110
+/// Frees each 32-bit row's storage and iterator proxy in the given range.
 pub fn word_vectors_destroy_range(e: &mut Engine, _this: Ptr<StlVector>, first: u32, last: u32) {
     destroy_vectors(e, InnerKind::Word, first, last);
 }
 
 // Typed from 00b331c0
+/// Destroys the 32-bit rows and releases the outer vector's storage.
 pub fn word_vectors_tidy(e: &mut Engine, this: Ptr<StlVector>) {
     tidy_vectors(e, this, InnerKind::Word);
 }
 
 // Typed from 00b33240
+/// Inserts a 32-bit geometry value and returns a checked iterator to its new location.
 pub fn word_vector_insert_one(
     e: &mut Engine,
     this: Ptr<StlVector>,
@@ -1258,6 +1282,7 @@ pub fn word_vector_insert_one(
 }
 
 // Typed from 00b33370
+/// Releases a 32-bit geometry vector's storage and iterator proxy.
 pub fn word_vector_destroy(e: &mut Engine, this: Ptr<StlVector>) {
     e.call(WORD_TIDY, &args![this]);
     let proxy = e.get(this, StlVector::proxy);
@@ -1265,11 +1290,13 @@ pub fn word_vector_destroy(e: &mut Engine, this: Ptr<StlVector>) {
 }
 
 // Typed from 00b333e0
+/// Grows a 32-bit geometry vector with copies of a value or erases its excess tail.
 pub fn word_vector_resize(e: &mut Engine, this: Ptr<StlVector>, new_size: u32, value: u32) {
     resize_scalar_vector(e, InnerKind::Word, this, new_size, value);
 }
 
 // Typed from 00b335c0
+/// Erases a range of 32-bit geometry values and returns a checked iterator to the next value.
 pub fn word_vector_erase(
     e: &mut Engine,
     this: Ptr<StlVector>,
@@ -1283,6 +1310,7 @@ pub fn word_vector_erase(
 }
 
 // Typed from 00b336a0
+/// Creates an empty 16-bit geometry vector with a checked-iterator proxy.
 pub fn short_vector_default_construct(e: &mut Engine, this: Ptr<StlVector>) -> Ptr<StlVector> {
     construct_proxy(e, this);
     typed_call!(FAMILY, 0x00b3_4cd0, short_vector_buy(e, this, 0));
@@ -1290,6 +1318,7 @@ pub fn short_vector_default_construct(e: &mut Engine, this: Ptr<StlVector>) -> P
 }
 
 // Typed from 00b33780
+/// Releases a 16-bit geometry vector's storage and iterator proxy.
 pub fn short_vector_destroy(e: &mut Engine, this: Ptr<StlVector>) {
     typed_call!(FAMILY, 0x00b3_4d90, short_vector_tidy(e, this));
     let proxy = e.get(this, StlVector::proxy);
@@ -1297,11 +1326,13 @@ pub fn short_vector_destroy(e: &mut Engine, this: Ptr<StlVector>) {
 }
 
 // Typed from 00b337f0
+/// Grows a 16-bit geometry vector with copies of a value or erases its excess tail.
 pub fn short_vector_resize(e: &mut Engine, this: Ptr<StlVector>, new_size: u32, value: u32) {
     resize_scalar_vector(e, InnerKind::Short, this, new_size, value);
 }
 
 // Typed from 00b339d0
+/// Inserts a 16-bit geometry value and returns a checked iterator to its new location.
 pub fn short_vector_insert_one(
     e: &mut Engine,
     this: Ptr<StlVector>,
@@ -1345,6 +1376,7 @@ pub fn short_vector_insert_one(
 }
 
 // Typed from 00b33af0
+/// Erases a range of 16-bit geometry values and returns a checked iterator to the next value.
 pub fn short_vector_erase(
     e: &mut Engine,
     this: Ptr<StlVector>,
@@ -1358,6 +1390,7 @@ pub fn short_vector_erase(
 }
 
 // Typed from 00b33bd0
+/// Inserts copies of a 16-bit geometry row, growing storage or shifting existing rows.
 pub fn short_vectors_insert_n(
     e: &mut Engine,
     this: Ptr<StlVector>,
@@ -1370,6 +1403,7 @@ pub fn short_vectors_insert_n(
 }
 
 // Typed from 00b34450
+/// Inserts copies of a 32-bit geometry row, growing storage or shifting existing rows.
 pub fn word_vectors_insert_n(
     e: &mut Engine,
     this: Ptr<StlVector>,
@@ -1382,6 +1416,7 @@ pub fn word_vectors_insert_n(
 }
 
 // Typed from 00b34cd0
+/// Resets a 16-bit geometry vector's pointers and buys storage for the requested capacity.
 pub fn short_vector_buy(e: &mut Engine, this: Ptr<StlVector>, count: u32) -> bool {
     clear_pointers(e, this);
     if count == 0 {
@@ -1404,6 +1439,7 @@ pub fn short_vector_buy(e: &mut Engine, this: Ptr<StlVector>, count: u32) -> boo
 }
 
 // Typed from 00b34d90
+/// Releases a 16-bit geometry vector's storage and clears its pointers.
 pub fn short_vector_tidy(e: &mut Engine, this: Ptr<StlVector>) {
     let block = e.get(this, StlVector::first);
     if block != 0 {
@@ -1413,6 +1449,7 @@ pub fn short_vector_tidy(e: &mut Engine, this: Ptr<StlVector>) {
 }
 
 // Typed from 00b34e10
+/// Inserts copies of a 16-bit value, growing storage or shifting the remaining geometry values.
 pub fn short_vector_insert_n(
     e: &mut Engine,
     this: Ptr<StlVector>,
@@ -1533,6 +1570,7 @@ pub fn short_vector_insert_n(
 }
 
 // Typed from 00b35580
+/// Fills new storage with repeated 16-bit geometry values and returns the end of the fill.
 pub fn short_uninit_fill_n(
     e: &mut Engine,
     _this: Ptr<StlVector>,
@@ -1549,6 +1587,7 @@ pub fn short_uninit_fill_n(
 }
 
 // Typed from 00b355d0
+/// Creates a 32-bit geometry vector by copying another vector's values through checked iterators.
 pub fn word_vector_copy_construct(
     e: &mut Engine,
     this: Ptr<StlVector>,
@@ -1558,6 +1597,7 @@ pub fn word_vector_copy_construct(
 }
 
 // Typed from 00b357d0
+/// Creates a 16-bit geometry vector by copying another vector's values through checked iterators.
 pub fn short_vector_copy_construct(
     e: &mut Engine,
     this: Ptr<StlVector>,
@@ -1567,6 +1607,7 @@ pub fn short_vector_copy_construct(
 }
 
 // Typed from 00b359d0
+/// Steps a checked iterator over 16-bit geometry values and validates the resulting position.
 pub fn checked_iterator_advance_short(
     e: &mut Engine,
     this: Ptr<CheckedIterator>,
@@ -1609,16 +1650,19 @@ pub fn checked_iterator_advance_short(
 }
 
 // Typed from 00b35a90
+/// Assigns a range of 16-bit geometry rows into existing rows and returns the end of the copy.
 pub fn short_vectors_assign_range(e: &mut Engine, first: u32, last: u32, dest: u32) -> u32 {
     assign_vectors(e, InnerKind::Short, first, last, dest)
 }
 
 // Typed from 00b35b60
+/// Assigns a range of 32-bit geometry rows into existing rows and returns the end of the copy.
 pub fn word_vectors_assign_range(e: &mut Engine, first: u32, last: u32, dest: u32) -> u32 {
     assign_vectors(e, InnerKind::Word, first, last, dest)
 }
 
 // Typed from 00b35c30
+/// Copies a range of 16-bit geometry values and returns the destination end.
 pub fn short_copy(e: &mut Engine, first: u32, last: u32, dest: u32) -> u32 {
     let count = last.wrapping_sub(first) as i32 >> 1;
     let end = dest.wrapping_add((count as u32).wrapping_mul(2));
@@ -1629,6 +1673,7 @@ pub fn short_copy(e: &mut Engine, first: u32, last: u32, dest: u32) -> u32 {
 }
 
 // Typed from 00b35ca0
+/// Fills new storage with repeated 32-bit geometry values through the allocator overload.
 pub fn word_uninit_fill_n_alloc(
     e: &mut Engine,
     first: u32,
@@ -1640,6 +1685,7 @@ pub fn word_uninit_fill_n_alloc(
 }
 
 // Typed from 00b35ce0
+/// Moves 16-bit geometry rows toward the end by swapping rows back to front.
 pub fn short_vectors_move_backward(
     e: &mut Engine,
     first: u32,
@@ -1650,6 +1696,7 @@ pub fn short_vectors_move_backward(
 }
 
 // Typed from 00b35da0
+/// Moves 32-bit geometry rows toward the end by swapping rows back to front.
 pub fn word_vectors_move_backward(
     e: &mut Engine,
     first: u32,
@@ -1660,6 +1707,7 @@ pub fn word_vectors_move_backward(
 }
 
 // Typed from 00b35e60
+/// Copies 16-bit geometry values to a destination specified by its end and returns the start.
 pub fn short_copy_backward(e: &mut Engine, first: u32, last: u32, destination_end: u32) -> u32 {
     let count = last.wrapping_sub(first) as i32 >> 1;
     let start = destination_end.wrapping_sub((count as u32).wrapping_shl(1));
@@ -1670,11 +1718,15 @@ pub fn short_copy_backward(e: &mut Engine, first: u32, last: u32, destination_en
 }
 
 // Typed from 00b35f00
+/// Buys storage for 16-bit geometry values through operator new, throwing if the byte size
+/// overflows.
 pub fn short_allocate(e: &mut Engine, count: u32, _hint: u32) -> u32 {
     allocate_elements(e, count, 2)
 }
 
 // Typed from 00b35f60
+/// Assigns 16-bit geometry rows through the STL tag-dispatch overload and returns the end of the
+/// copy.
 pub fn short_vectors_assign_range_tagged(
     e: &mut Engine,
     first: u32,
@@ -1688,6 +1740,8 @@ pub fn short_vectors_assign_range_tagged(
 }
 
 // Typed from 00b36000
+/// Assigns 32-bit geometry rows through the STL tag-dispatch overload and returns the end of the
+/// copy.
 pub fn word_vectors_assign_range_tagged(
     e: &mut Engine,
     first: u32,
@@ -1701,6 +1755,7 @@ pub fn word_vectors_assign_range_tagged(
 }
 
 // Typed from 00b360a0
+/// Copy-constructs repeated 16-bit geometry rows in newly allocated row storage.
 pub fn short_vectors_uninit_fill_n(
     e: &mut Engine,
     dest: u32,
@@ -1714,6 +1769,7 @@ pub fn short_vectors_uninit_fill_n(
 }
 
 // Typed from 00b361b0
+/// Copy-constructs repeated 32-bit geometry rows in newly allocated row storage.
 pub fn word_vectors_uninit_fill_n(
     e: &mut Engine,
     dest: u32,
@@ -1727,6 +1783,8 @@ pub fn word_vectors_uninit_fill_n(
 }
 
 // Typed from 00b362c0
+/// Copies the 16-bit range named by checked iterators into new storage and returns the destination
+/// end.
 pub fn short_uninit_copy_checked(
     e: &mut Engine,
     _first_proxy: u32,
@@ -1745,6 +1803,7 @@ pub fn short_uninit_copy_checked(
 }
 
 // Typed from 00b36330
+/// Assigns 32-bit geometry values from another vector, reusing existing storage when possible.
 pub fn word_vector_assign(
     e: &mut Engine,
     this: Ptr<StlVector>,
@@ -1754,6 +1813,7 @@ pub fn word_vector_assign(
 }
 
 // Typed from 00b36600
+/// Assigns 16-bit geometry values from another vector, reusing existing storage when possible.
 pub fn short_vector_assign(
     e: &mut Engine,
     this: Ptr<StlVector>,
@@ -1763,6 +1823,7 @@ pub fn short_vector_assign(
 }
 
 // Typed from 00b368d0
+/// Copy-constructs a range of 16-bit geometry rows in new storage and returns the end of the copy.
 pub fn short_vectors_uninit_copy(
     e: &mut Engine,
     first: u32,
@@ -1776,6 +1837,7 @@ pub fn short_vectors_uninit_copy(
 }
 
 // Typed from 00b369f0
+/// Copy-constructs a range of 32-bit geometry rows in new storage and returns the end of the copy.
 pub fn word_vectors_uninit_copy(
     e: &mut Engine,
     first: u32,
@@ -1789,6 +1851,7 @@ pub fn word_vectors_uninit_copy(
 }
 
 // Typed from 00b36b10
+/// Writes copies of a 32-bit geometry value into consecutive element slots.
 pub fn word_fill_n(e: &mut Engine, mut dest: u32, mut count: u32, value: u32) {
     while count != 0 {
         let element = e.mem.u32(value);
@@ -1799,6 +1862,7 @@ pub fn word_fill_n(e: &mut Engine, mut dest: u32, mut count: u32, value: u32) {
 }
 
 // Typed from 00b36b80
+/// Writes copies of a 16-bit geometry value into consecutive element slots.
 pub fn short_fill_n(e: &mut Engine, mut dest: u32, mut count: u32, value: u32) {
     while count != 0 {
         let element = e.mem.u16(value);
@@ -1809,6 +1873,7 @@ pub fn short_fill_n(e: &mut Engine, mut dest: u32, mut count: u32, value: u32) {
 }
 
 // Typed from 00b36bf0
+/// Moves 16-bit geometry rows to new storage by swapping each with a newly constructed empty row.
 pub fn short_vectors_uninit_move(
     e: &mut Engine,
     first: u32,
@@ -1822,6 +1887,7 @@ pub fn short_vectors_uninit_move(
 }
 
 // Typed from 00b36d70
+/// Moves 32-bit geometry rows to new storage by swapping each with a newly constructed empty row.
 pub fn word_vectors_uninit_move(
     e: &mut Engine,
     first: u32,
@@ -1835,6 +1901,7 @@ pub fn word_vectors_uninit_move(
 }
 
 // Typed from 00b36ef0
+/// Copies 16-bit geometry values into new storage and returns the destination end.
 pub fn short_uninit_copy(e: &mut Engine, first: u32, last: u32, dest: u32, _allocator: u32) -> u32 {
     let count = last.wrapping_sub(first) as i32 >> 1;
     let end = dest.wrapping_add((count as u32).wrapping_mul(2));
@@ -1845,16 +1912,20 @@ pub fn short_uninit_copy(e: &mut Engine, first: u32, last: u32, dest: u32, _allo
 }
 
 // Typed from 00b36f60
+/// Exchanges two 32-bit geometry vectors' storage and updates checked iterators' container links.
 pub fn word_vector_swap(e: &mut Engine, this: Ptr<StlVector>, other: Ptr<StlVector>) {
     swap_vector_storage(e, this, other);
 }
 
 // Typed from 00b37190
+/// Exchanges two 16-bit geometry vectors' storage and updates checked iterators' container links.
 pub fn short_vector_swap(e: &mut Engine, this: Ptr<StlVector>, other: Ptr<StlVector>) {
     swap_vector_storage(e, this, other);
 }
 
 // Typed from 00b373c0
+/// Initializes tree wind state with the default strength, leaf rocking enabled, and empty angle
+/// data.
 pub fn wind_engine_construct(e: &mut Engine, this: Ptr<WindEngine>) -> Ptr<WindEngine> {
     e.set(this, WindEngine::time_frequency_shift, 0);
     let strength = x87_quiet_bits(e.mem.u32(DEFAULT_WIND_STRENGTH));
@@ -1878,6 +1949,7 @@ pub fn wind_engine_construct(e: &mut Engine, this: Ptr<WindEngine>) -> Ptr<WindE
 }
 
 // Typed from 00b37470
+/// Sets tree wind strength, recomputes leaf frequency and throw, and returns the updated time shift.
 pub fn wind_engine_set_strength(
     e: &mut Engine,
     this: Ptr<WindEngine>,
@@ -1920,6 +1992,7 @@ pub fn wind_engine_set_strength(
 }
 
 // Typed from 00b37510
+/// Applies the two leaf factors and wind strength, recomputing leaf frequency and throw.
 pub fn wind_engine_set_info(e: &mut Engine, this: Ptr<WindEngine>, info: Ptr<WindInfo>) {
     let first_factor = x87_quiet_bits(e.get(info, WindInfo::leaf_factor_0));
     e.set(this, WindEngine::leaf_factor_0, first_factor);

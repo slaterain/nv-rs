@@ -4,6 +4,7 @@
 //! Covers checked iterator construction, comparison and stepping; `_Insert_n` for byte, integer
 //! and 0x1C-byte element vectors; element allocators; forward/backward range copies and fills;
 //! and the `vector<T> too long` throw path. No floating-point maths lives here.
+//! ADR-0013 leaves the vector helpers' destructor-only unwind frames out.
 
 use super::run_00b32410::word_fill_n;
 use super::FAMILY;
@@ -149,6 +150,7 @@ fn copy_struct(e: &mut Engine, dest: u32, source: u32) {
 }
 
 // Typed from 00b0eca0
+/// Checks that two SpeedTree vector iterators share a container, then compares their positions.
 pub fn checked_iterator_eq(
     e: &mut Engine,
     this: Ptr<CheckedIterator>,
@@ -159,6 +161,7 @@ pub fn checked_iterator_eq(
 }
 
 // Typed from 00b0ecf0
+/// Inserts copies of a byte into a SpeedTree vector, growing storage or shifting the tail in place.
 pub fn byte_vector_insert_n(
     e: &mut Engine,
     this: Ptr<StlVector>,
@@ -283,12 +286,15 @@ pub fn byte_vector_insert_n(
 }
 
 // Typed from 00b0f3c0
+/// Fills new byte-vector storage with copies of a byte and returns the end of the fill.
 pub fn byte_uninit_fill_n(e: &mut Engine, _this: Ptr, dest: u32, count: u32, value: Ptr) -> u32 {
     typed_call!(FAMILY, 0x00b1_0cf0, byte_fill_n(e, dest, count, value));
     dest.wrapping_add(count)
 }
 
 // Typed from 00b0f410
+/// Inserts copies of an integer into a SpeedTree vector, growing storage or shifting the tail in
+/// place.
 pub fn int_vector_insert_n(
     e: &mut Engine,
     this: Ptr<StlVector>,
@@ -412,6 +418,10 @@ pub fn int_vector_insert_n(
 }
 
 // Typed from 00b0fb80
+/// Throws the SpeedTree vector length error with a copy of the diagnostic string.
+///
+/// The executable uses `00f200d0` to destroy its temporary std::string while unwinding. ADR-0013
+/// omits destructor-only unwind frames, so the temporary string leaks on the throw.
 pub fn throw_vector_too_long(e: &mut Engine) {
     e.with_stack(0x1c, |e, text| {
         typed_call!(
@@ -436,6 +446,8 @@ pub fn throw_vector_too_long(e: &mut Engine) {
 }
 
 // Typed from 00b0fc00
+/// Inserts copies of a 28-byte record into a SpeedTree vector, growing storage or shifting the tail
+/// in place.
 pub fn struct_vector_insert_n(
     e: &mut Engine,
     this: Ptr<StlVector>,
@@ -579,6 +591,7 @@ pub fn struct_vector_insert_n(
 }
 
 // Typed from 00b10430
+/// Binds a checked iterator to a position in a SpeedTree vector, including its end.
 pub fn checked_iterator_construct(
     e: &mut Engine,
     this: Ptr<CheckedIterator>,
@@ -599,6 +612,8 @@ pub fn checked_iterator_construct(
 }
 
 // Typed from 00b10490
+/// Checks that two SpeedTree vector iterators share a container, then tests if their positions
+/// differ.
 pub fn checked_iterator_ne(
     e: &mut Engine,
     this: Ptr<CheckedIterator>,
@@ -609,6 +624,7 @@ pub fn checked_iterator_ne(
 }
 
 // Typed from 00b104f0
+/// Steps a checked iterator over 28-byte records and validates the resulting position.
 pub fn checked_iterator_advance_struct(
     e: &mut Engine,
     this: Ptr<CheckedIterator>,
@@ -619,6 +635,7 @@ pub fn checked_iterator_advance_struct(
 }
 
 // Typed from 00b105b0
+/// Steps a checked iterator over 32-bit integers and validates the resulting position.
 pub fn checked_iterator_advance_int(
     e: &mut Engine,
     this: Ptr<CheckedIterator>,
@@ -629,6 +646,7 @@ pub fn checked_iterator_advance_int(
 }
 
 // Typed from 00b10670
+/// Steps a checked byte iterator and validates the resulting position.
 pub fn checked_iterator_advance_byte(
     e: &mut Engine,
     this: Ptr<CheckedIterator>,
@@ -639,6 +657,7 @@ pub fn checked_iterator_advance_byte(
 }
 
 // Typed from 00b10730
+/// Copies a byte range to the given destination and returns the new end.
 pub fn byte_copy(e: &mut Engine, first: u32, last: u32, dest: u32) -> u32 {
     let length = last.wrapping_sub(first);
     if (length as i32) > 0 {
@@ -648,6 +667,7 @@ pub fn byte_copy(e: &mut Engine, first: u32, last: u32, dest: u32) -> u32 {
 }
 
 // Typed from 00b107a0
+/// Copies a byte range to a destination specified by its end and returns the new start.
 pub fn byte_copy_backward(e: &mut Engine, first: u32, last: u32, dest_end: u32) -> u32 {
     let length = last.wrapping_sub(first);
     let dest = dest_end.wrapping_sub(length);
@@ -658,11 +678,13 @@ pub fn byte_copy_backward(e: &mut Engine, first: u32, last: u32, dest_end: u32) 
 }
 
 // Typed from 00b10830
+/// Buys SpeedTree integer-vector storage from the game heap, throwing if the byte size overflows.
 pub fn int_allocate(e: &mut Engine, count: u32, _hint: u32) -> u32 {
     allocate_elements(e, count, 4)
 }
 
 // Typed from 00b10890
+/// Dispatches the backward copy of a 28-byte record range with zeroes for the unused tags.
 pub fn struct_copy_backward_forwarder(e: &mut Engine, first: u32, last: u32, dest_end: u32) -> u32 {
     typed_call!(
         FAMILY,
@@ -672,11 +694,13 @@ pub fn struct_copy_backward_forwarder(e: &mut Engine, first: u32, last: u32, des
 }
 
 // Typed from 00b108e0
+/// Buys storage for 28-byte records from the game heap, throwing if the byte size overflows.
 pub fn struct_allocate(e: &mut Engine, count: u32, _hint: u32) -> u32 {
     allocate_elements(e, count, STRUCT_SIZE)
 }
 
 // Typed from 00b10940
+/// Dispatches the record prefix copy into new vector storage with zeroes for the unused tags.
 pub fn struct_uninit_copy_forwarder(
     e: &mut Engine,
     first: u32,
@@ -692,6 +716,8 @@ pub fn struct_uninit_copy_forwarder(
 }
 
 // Typed from 00b10990
+/// Copy-constructs repeated 28-byte records into new vector storage, skipping a null destination
+/// slot.
 pub fn struct_uninit_fill_n(
     e: &mut Engine,
     mut dest: u32,
@@ -711,6 +737,7 @@ pub fn struct_uninit_fill_n(
 }
 
 // Typed from 00b10a60
+/// Copies a byte range into new storage and returns the end of the copied range.
 pub fn byte_uninit_copy_alt(
     e: &mut Engine,
     first: u32,
@@ -726,6 +753,7 @@ pub fn byte_uninit_copy_alt(
 }
 
 // Typed from 00b10b00
+/// Dispatches the record tail copy into new vector storage with zeroes for the unused tags.
 pub fn struct_uninit_copy_tail_forwarder(
     e: &mut Engine,
     first: u32,
@@ -741,6 +769,7 @@ pub fn struct_uninit_copy_tail_forwarder(
 }
 
 // Typed from 00b10b80
+/// Copies 28-byte records from back to front and returns the start of the copied range.
 pub fn struct_copy_backward(
     e: &mut Engine,
     first: u32,
@@ -764,6 +793,8 @@ pub fn struct_copy_backward(
 }
 
 // Typed from 00b10c20
+/// Copies 28-byte records into new vector storage, skipping a null destination slot, and returns
+/// the new end.
 pub fn struct_uninit_copy(
     e: &mut Engine,
     first: u32,
@@ -785,6 +816,7 @@ pub fn struct_uninit_copy(
 }
 
 // Typed from 00b10cf0
+/// Writes repeated copies of a byte into a SpeedTree vector's storage.
 pub fn byte_fill_n(e: &mut Engine, mut dest: u32, mut count: u32, value: Ptr) {
     while count != 0 {
         let byte = e.mem.u8(value.addr());
@@ -795,6 +827,7 @@ pub fn byte_fill_n(e: &mut Engine, mut dest: u32, mut count: u32, value: Ptr) {
 }
 
 // Typed from 00b10d60
+/// Copies a byte range into new vector storage, returning the destination end for the next copy.
 pub fn byte_uninit_copy(e: &mut Engine, first: u32, last: u32, dest: u32, _allocator: u32) -> u32 {
     let length = last.wrapping_sub(first);
     if length != 0 {
