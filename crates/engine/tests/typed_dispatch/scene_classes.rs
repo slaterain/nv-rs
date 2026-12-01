@@ -76,6 +76,11 @@ fn world(e: &mut Engine) {
     // The `double` constants 0.0 (`01012060`) and 1.0 (`01012070`) the translations read.
     e.map(0x0101_2000, 0x1000);
     e.mem.set_u64(0x0101_2070, 1.0f64.to_bits());
+    // A node's bound merges its children's (`NiBound::Merge`): the double 0.5 and the threshold 1e-6.
+    e.map(0x0101_1000, 0x1000);
+    e.mem.set_u64(0x0101_1588, 0.5f64.to_bits());
+    e.map(0x011a_b000, 0x1000);
+    e.mem.set_u32(0x011a_b3c0, 0x3586_37bd);
     e.map(0x0120_2000, 0x1000);
     words(e, 0x011f_426c, &[0x1111_0001, 0x1111_0002, 0x1111_0003]);
     let rotation: Vec<u32> = (0..9).map(|i| 0x2222_0000 + i).collect();
