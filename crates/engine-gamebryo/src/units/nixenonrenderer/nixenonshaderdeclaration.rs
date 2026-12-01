@@ -437,7 +437,7 @@ pub fn fn_00e76770(
             if chip != 0 {
                 let buffer = e.mem.u32(chip.wrapping_add(8));
                 if buffer != 0 {
-                    e.vcall(buffer, 0x34, &args![description]);
+                    engine_core::native_draw::buffer_desc(e, buffer, description);
                     if e.mem.u32(description) == 0x64 {
                         let per_vertex = e.vcall(base, 0xa0, &args![stream]).u32();
                         if e.mem.u32(description + 0x10) >= per_vertex.wrapping_mul(count) {

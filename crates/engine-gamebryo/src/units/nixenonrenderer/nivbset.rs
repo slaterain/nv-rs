@@ -84,7 +84,7 @@ pub fn fn_00e94330(e: &mut Engine, _this: Ptr, block: u32) {
     }
     let vertex_buffer = e.mem.u32(block + BLOCK_VB);
     if vertex_buffer != 0 {
-        e.vcall(vertex_buffer, 8, &[]);
+        engine_core::native_draw::release(e, vertex_buffer);
         e.mem.set_u32(block + BLOCK_VB, 0);
     }
     e.call(BLOCK_RELEASE_00E942D0, &[block]);

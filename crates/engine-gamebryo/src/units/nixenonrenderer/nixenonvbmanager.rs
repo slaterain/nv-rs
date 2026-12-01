@@ -157,7 +157,7 @@ pub fn ni_xenon_vertex_buffer_manager_pack_untransformed_vb(
             if chip != 0 {
                 let buffer = e.mem.u32(chip.wrapping_add(8));
                 if buffer != 0 {
-                    e.vcall(buffer, VERTEX_BUFFER_GET_DESC, &args![desc]);
+                    engine_core::native_draw::buffer_desc(e, buffer, desc);
                     reuse = e.mem.u32(desc) == VERTEX_DATA_FORMAT
                         && e.mem.u32(desc + 0x14) == e.mem.u32(format_at)
                         && e.mem.u32(desc + 0x10)
@@ -254,7 +254,7 @@ pub fn ni_xenon_vertex_buffer_manager_pack_untransformed_vb(
                 IMPORT_LEAVE_CRITICAL_SECTION,
                 &args![manager.wrapping_add(0x80)],
             );
-            if e.vcall(buffer, VERTEX_BUFFER_UNLOCK, &args![]).i32() < 0 {
+            if engine_core::native_draw::unlock(e, buffer).i32() < 0 {
                 return 0;
             }
         }

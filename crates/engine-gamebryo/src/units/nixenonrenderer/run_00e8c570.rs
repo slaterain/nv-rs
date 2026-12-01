@@ -135,7 +135,7 @@ pub fn fn_00e8ceb0(e: &mut Engine, this: Ptr) {
                 let buffer = e.mem.u32(entry.wrapping_add(0x20));
                 if buffer != 0 {
                     let buffer = e.mem.u32(entry.wrapping_add(0x20));
-                    e.vcall(buffer, 8, &args![]);
+                    engine_core::native_draw::release(e, buffer);
                 }
                 e.call(ENTRY_CLEAN_UP_00E95B80, &args![entry]);
                 e.call(NI_FREE_00AA1460, &args![entry, 0x3cu32]);
@@ -227,7 +227,7 @@ fn unlock_staging(e: &mut Engine, this: u32, buffer: u32) -> i32 {
         IMPORT_LEAVE_CRITICAL_SECTION,
         &args![this.wrapping_add(0x80)],
     );
-    e.vcall(buffer, 0x30, &args![]).i32()
+    engine_core::native_draw::unlock(e, buffer).i32()
 }
 
 /// Whether the record's vertex buffer (+8) can take `count` vertices of `size` bytes in
@@ -243,7 +243,7 @@ fn record_fits(e: &mut Engine, record: u32, format: u32, count: u32, size: u32) 
     }
     e.with_stack(0x18, |e, desc| {
         let desc = desc.addr();
-        e.vcall(buffer, 0x34, &args![desc]);
+        engine_core::native_draw::buffer_desc(e, buffer, desc);
         e.mem.u32(desc) == 0x64
             && e.mem.u32(desc + 0x14) == format
             && e.mem.u32(desc + 0x10) >= count.wrapping_mul(size)
@@ -481,7 +481,7 @@ pub fn fn_00e8c820(
             let fits = record != 0 && {
                 let buffer = e.mem.u32(record.wrapping_add(8));
                 buffer != 0 && {
-                    e.vcall(buffer, 0x34, &args![desc]);
+                    engine_core::native_draw::buffer_desc(e, buffer, desc);
                     e.mem.u32(desc) == 0x64
                         && e.mem.u32(desc + 0x14) == format
                         && e.mem.u32(desc + 0x10) >= (vertex_count & 0xffff).wrapping_mul(size)
@@ -648,7 +648,7 @@ pub fn fn_00e8cd60(e: &mut Engine, this: Ptr) {
                 }
                 let held = e.mem.u32(entry.wrapping_add(0x20));
                 if held != 0 {
-                    e.vcall(held, 8, &args![]);
+                    engine_core::native_draw::release(e, held);
                 }
                 e.call(ENTRY_CLEAN_UP_00E95B80, &args![entry]);
                 e.call(NI_FREE_00AA1460, &args![entry, 0x3cu32]);

@@ -40,11 +40,6 @@ layout! {
 /// `NiVBChip::m_pkVB` (Xbox PDB) +0x08: a chip's vertex buffer.
 const CHIP_VB: u32 = 0x08;
 
-/// `IUnknown::Release` (slot 2). A vertex declaration's `AddRef` and `Release` go through
-/// `engine_core::native_draw::add_ref` and `release`: a declaration made natively (`NV_NATIVE_DRAW`,
-/// `measure\dx9-removal` DESIGN F stage 4, PR 4.1) is counted by the renderer's resources, any other
-/// object through its own slots 1 and 2 as before.
-const RELEASE: u32 = 0x8;
 /// `NiGeometryGroup::ReleaseChip` (Xbox PDB vtable slot +0x1C, `thiscall`: the data and the
 /// stream).
 const GROUP_RELEASE_CHIP: u32 = 0x1c;
@@ -90,7 +85,7 @@ pub fn fn_00e8eeb0(e: &mut Engine, this: Ptr<NiGeometryBufferData>) -> bool {
 pub fn ni_geometry_buffer_data_remove_ib(e: &mut Engine, this: Ptr<NiGeometryBufferData>) {
     let ib = e.get(this, NiGeometryBufferData::m_pkIB);
     if ib != 0 {
-        e.vcall(ib, RELEASE, &[]);
+        engine_core::native_draw::release(e, ib);
         e.set(this, NiGeometryBufferData::m_pkIB, 0);
     }
     e.set(this, NiGeometryBufferData::m_uiIBSize, 0);
@@ -196,7 +191,7 @@ pub fn fn_00e8f0f0(e: &mut Engine, this: Ptr<NiGeometryBufferData>) {
     }
     let ib = e.get(this, NiGeometryBufferData::m_pkIB);
     if ib != 0 {
-        e.vcall(ib, RELEASE, &[]);
+        engine_core::native_draw::release(e, ib);
         e.set(this, NiGeometryBufferData::m_pkIB, 0);
     }
     let chips = e.get(this, NiGeometryBufferData::m_ppkVBChip);

@@ -19,10 +19,6 @@ use crate::shader::{self, state};
 use engine_core::ptr::Ptr;
 use engine_core::{args, typed_call, Engine};
 
-/// `IDirect3DVertexBuffer9::Lock` (slot 11), `Unlock` (slot 12) and `GetDesc` (slot 13).
-const VERTEX_BUFFER_LOCK: u32 = 0x2c;
-const VERTEX_BUFFER_UNLOCK: u32 = 0x30;
-const VERTEX_BUFFER_GET_DESC: u32 = 0x34;
 /// A geometry group's `CreateChip` (slot 0x18; `NiDynamicGeometryGroup`'s is [`create_chip`]) and
 /// `ReleaseChip` (slot 0x1c).
 const SLOT_CREATE_CHIP: u32 = 0x18;
@@ -78,9 +74,7 @@ pub fn lock_vertices(
     let base = this.addr();
     let (result, locked) = e.with_stack(4, |e, out| {
         e.mem.set_u32(out.addr(), 0);
-        let result = e
-            .vcall(buffer, VERTEX_BUFFER_LOCK, &args![offset, size, out, flags])
-            .i32();
+        let result = engine_core::native_draw::lock(e, buffer, offset, size, out.addr(), flags).i32();
         (result, e.mem.u32(out.addr()))
     });
     if result < 0 {
@@ -120,7 +114,7 @@ pub fn unlock_vertices(e: &mut Engine, this: Ptr, buffer: u32) -> bool {
     e.mem.set_u32(base.wrapping_add(0x48), 0);
     e.mem.set_u32(base.wrapping_add(0x4c), 0);
     own::leave_staging(e, base);
-    e.vcall(buffer, VERTEX_BUFFER_UNLOCK, &[]).i32() >= 0
+    engine_core::native_draw::unlock(e, buffer).i32() >= 0
 }
 
 /// What `CreateChip` calls: the arrays' `SetSize` (`00a90180`, the size) and `SetAt` (`00ba3aa0`:
@@ -532,7 +526,7 @@ pub fn pack_stream(
             if chip != 0 {
                 let buffer = e.mem.u32(chip.wrapping_add(8));
                 if buffer != 0 {
-                    e.vcall(buffer, VERTEX_BUFFER_GET_DESC, &args![description]);
+                    engine_core::native_draw::buffer_desc(e, buffer, description);
                     if e.mem.u32(description) == 0x64 {
                         let per_vertex = e.vcall(base, 0xa0, &args![stream]).u32();
                         if e.mem.u32(description + 0x10) >= per_vertex.wrapping_mul(count) {

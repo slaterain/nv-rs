@@ -758,6 +758,7 @@ pub(super) const NATIVE_RESOURCES: engine_core::native_draw::Resources =
         lock: native_lock,
         unlock: native_unlock,
         buffer_desc: native_buffer_desc,
+        slot_own: native_slot_own,
         trap_code: NATIVE_CODE,
     };
 
@@ -827,6 +828,24 @@ fn native_create_declaration(e: &mut Engine, device: u32, elements: u32, out: u3
     first_native(r);
     r.native.made[2] += 1;
     D3D_OK
+}
+
+/// Whether `device`'s create slot at byte offset `slot` still reaches the layer's own function
+/// (REVIEW-1303 low 3): the slot's vtable word the layer's address for it, and the function registered
+/// there the layer's (`super::d3d9device::CREATE`). A mod that replaced the word or registered over the
+/// address makes its own objects: the creation then goes through the slot. Asked at each creation.
+fn native_slot_own(e: &Engine, device: u32, slot: u32) -> bool {
+    let addr = super::d3d9device::DEVICE_CODE.wrapping_add(slot);
+    let Some(own) = super::d3d9device::CREATE
+        .iter()
+        .find(|(s, _)| 4 * s == slot)
+        .map(|c| c.1)
+    else {
+        return false;
+    };
+    e.mem.u32(e.mem.u32(device).wrapping_add(slot)) == addr
+        && engine_core::real_threads::registered_behind_lock(e, addr)
+            .is_some_and(|f| engine_core::abi::same_fn(f, own))
 }
 
 /// The device's `CreateVertexBuffer` or `CreateIndexBuffer` (stage 4, PR 4.2), made natively: as
@@ -1007,15 +1026,20 @@ pub(super) fn native_report(r: &Resources) {
 }
 
 /// A native object's trapping table's slot `slot` was called: code that still treats it as a
-/// Direct3D 9 object (stage 4's proof: the run stops, the caller named).
+/// Direct3D 9 object. Stage 4's proof: with `NV_NATIVE_DRAW_CHECK` (the game check runs) and in this
+/// crate's tests the run stops, the caller named. Otherwise (REVIEW-1303 nit 3: a path a census
+/// missed must not crash a player's game) each caller is named once in the log and the call goes
+/// on to what the object's old slot did ([`trap_forward`]): `Some(answer)`; `None` for a slot the
+/// old object does not provide either (a buffer's private data and priority), which stops the run
+/// as the old object's open slot did.
 #[cold]
 #[inline(never)]
-fn trap(e: &mut Engine, this: Ptr, slot: usize) -> u32 {
+fn trap(e: &mut Engine, this: Ptr, slot: usize) -> Option<()> {
     let (kind, slots): (&str, &[&str]) =
         match resources(e).objects.get(&this.addr()).map(|o| o.code) {
             Some(VERTEX_SHADER_CODE) => ("vertex shader", &SHADER_SLOTS),
             Some(PIXEL_SHADER_CODE) => ("pixel shader", &SHADER_SLOTS),
-            Some(DECLARATION_CODE) => ("vertex declaration", &SHADER_SLOTS),
+            Some(DECLARATION_CODE) => ("vertex declaration", &DECLARATION_SLOTS),
             Some(VERTEX_BUFFER_CODE) => ("vertex buffer", &BUFFER_SLOTS),
             Some(INDEX_BUFFER_CODE) => ("index buffer", &BUFFER_SLOTS),
             _ => ("object (gone)", &BUFFER_SLOTS),
@@ -1036,67 +1060,125 @@ fn trap(e: &mut Engine, this: Ptr, slot: usize) -> u32 {
         e.thread_index(),
         chain.join(" < ")
     );
-    eprintln!("{line}");
-    panic!("{line}");
+    let gone = kind == "object (gone)";
+    let provided = !(slots.len() == BUFFER_SLOTS.len() && (4..=8).contains(&slot));
+    if cfg!(test) || engine_core::native_draw::check_on() || gone || !provided {
+        eprintln!("{line}");
+        panic!("{line}");
+    }
+    let mut top = e.call_stack.iter().rev().copied();
+    let key = (slot, [0; 4].map(|_| top.next().unwrap_or(0)));
+    let mut named = TRAPS_NAMED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if named.len() < OLD_WAY_NAMED && !named.contains(&key) {
+        named.push(key);
+        eprintln!("{line} (named once; the call goes on as the old slot's)");
+    }
+    Some(())
 }
 
-fn trap_query_interface(e: &mut Engine, this: Ptr, _iid: u32, _out: u32) -> u32 {
-    trap(e, this, 0)
+/// The callers [`trap`] named in the log (slot and four guest frames), for the process.
+static TRAPS_NAMED: std::sync::Mutex<Vec<(usize, [u32; 4])>> = std::sync::Mutex::new(Vec::new());
+
+/// A declaration's slots (its fifth is `GetDeclaration`, REVIEW-1303 nit 3).
+const DECLARATION_SLOTS: [&str; 5] = [
+    "QueryInterface",
+    "AddRef",
+    "Release",
+    "GetDevice",
+    "GetDeclaration",
+];
+
+/// What the old slot did, after a [`trap`] that let the call go on.
+fn trap_forward(
+    e: &mut Engine,
+    this: Ptr,
+    slot: usize,
+    forward: impl FnOnce(&mut Engine) -> u32,
+) -> u32 {
+    if trap(e, this, slot).is_none() {
+        unreachable!("the trap stops the run");
+    }
+    forward(e)
+}
+
+fn trap_query_interface(e: &mut Engine, this: Ptr, iid: u32, out: u32) -> u32 {
+    trap_forward(e, this, 0, |e| {
+        let _device = engine_core::real_threads::device_guard(e);
+        query_interface(e, this, Ptr::new(iid), Ptr::new(out))
+    })
 }
 
 fn trap_add_ref(e: &mut Engine, this: Ptr) -> u32 {
-    trap(e, this, 1)
+    trap_forward(e, this, 1, |e| native_add_ref(e, this.addr()))
 }
 
 fn trap_release(e: &mut Engine, this: Ptr) -> u32 {
-    trap(e, this, 2)
+    trap_forward(e, this, 2, |e| native_release(e, this.addr()))
 }
 
-fn trap_get_device(e: &mut Engine, this: Ptr, _out: u32) -> u32 {
-    trap(e, this, 3)
+fn trap_get_device(e: &mut Engine, this: Ptr, out: u32) -> u32 {
+    trap_forward(e, this, 3, |e| {
+        let _device = engine_core::real_threads::device_guard(e);
+        get_device(e, this, Ptr::new(out))
+    })
 }
 
-fn trap_get_bytes(e: &mut Engine, this: Ptr, _data: u32, _size: u32) -> u32 {
-    trap(e, this, 4)
+/// Slot 4: a shader's `GetFunction`, a declaration's `GetDeclaration`; a buffer's
+/// `SetPrivateData` (not provided: the trap stops the run).
+fn trap_get_bytes(e: &mut Engine, this: Ptr, data: u32, size: u32) -> u32 {
+    trap_forward(e, this, 4, |e| {
+        let _device = engine_core::real_threads::device_guard(e);
+        get_bytes(e, this, Ptr::new(data), Ptr::new(size))
+    })
 }
 
-// A buffer's slots 5 to 13 (PR 4.2): `GetPrivateData` to `GetType` (only a buffer's table reaches
-// them; the arguments are not read), `Lock`, `Unlock`, `GetDesc`.
+// A buffer's slots 5 to 13 (PR 4.2): `GetPrivateData` to `GetPriority` (not provided by the old
+// buffer either: the trap stops the run), `PreLoad`, `GetType`, `Lock`, `Unlock`, `GetDesc`.
 
 fn trap_5(e: &mut Engine, this: Ptr) -> u32 {
-    trap(e, this, 5)
+    trap_forward(e, this, 5, |_| unreachable!("not provided"))
 }
 
 fn trap_6(e: &mut Engine, this: Ptr) -> u32 {
-    trap(e, this, 6)
+    trap_forward(e, this, 6, |_| unreachable!("not provided"))
 }
 
 fn trap_7(e: &mut Engine, this: Ptr) -> u32 {
-    trap(e, this, 7)
+    trap_forward(e, this, 7, |_| unreachable!("not provided"))
 }
 
 fn trap_8(e: &mut Engine, this: Ptr) -> u32 {
-    trap(e, this, 8)
+    trap_forward(e, this, 8, |_| unreachable!("not provided"))
 }
 
 fn trap_9(e: &mut Engine, this: Ptr) -> u32 {
-    trap(e, this, 9)
+    trap_forward(e, this, 9, |e| {
+        pre_load(e, this);
+        0
+    })
 }
 
 fn trap_10(e: &mut Engine, this: Ptr) -> u32 {
-    trap(e, this, 10)
+    trap_forward(e, this, 10, |e| {
+        let _device = engine_core::real_threads::device_guard(e);
+        get_type(e, this)
+    })
 }
 
-fn trap_lock(e: &mut Engine, this: Ptr, _offset: u32, _size: u32, _out: u32, _flags: u32) -> u32 {
-    trap(e, this, 11)
+fn trap_lock(e: &mut Engine, this: Ptr, offset: u32, size: u32, out: u32, flags: u32) -> u32 {
+    trap_forward(e, this, 11, |e| {
+        native_lock(e, this.addr(), offset, size, out, flags)
+    })
 }
 
 fn trap_unlock(e: &mut Engine, this: Ptr) -> u32 {
-    trap(e, this, 12)
+    trap_forward(e, this, 12, |e| native_unlock(e, this.addr()))
 }
 
-fn trap_get_desc(e: &mut Engine, this: Ptr, _out: u32) -> u32 {
-    trap(e, this, 13)
+fn trap_get_desc(e: &mut Engine, this: Ptr, out: u32) -> u32 {
+    trap_forward(e, this, 13, |e| native_buffer_desc(e, this.addr(), out))
 }
 
 /// `QueryInterface(iid, out)`: `IUnknown`, and for buffers `IDirect3DResource9` and their own

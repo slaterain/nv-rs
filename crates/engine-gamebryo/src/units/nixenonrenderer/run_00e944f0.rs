@@ -91,10 +91,18 @@ pub fn fn_00e94580(e: &mut Engine, this: Ptr, size: u32) -> u32 {
         let format = e.mem.u32(base.wrapping_add(4));
         let usage = e.mem.u32(base.wrapping_add(0x14));
         e.mem.set_u32(out, 0);
-        if e.vcall(
+        if engine_core::native_draw::make_buffer(
+            e,
             device,
-            CREATE_VERTEX_BUFFER,
-            &args![size, usage, format, pool, out, 0u32],
+            engine_core::native_draw::NewBuffer {
+                index: false,
+                length: size,
+                usage: usage,
+                format: format,
+                pool: pool,
+                shared: 0,
+            },
+            out,
         )
         .i32()
             < 0

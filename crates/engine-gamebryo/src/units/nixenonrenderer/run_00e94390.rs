@@ -86,7 +86,7 @@ pub fn fn_00e943c0(e: &mut Engine, this: Ptr) {
                 if chip != 0 {
                     let buffer = e.mem.u32(chip.wrapping_add(8));
                     if buffer != 0 {
-                        e.vcall(buffer, 8, &args![]);
+                        engine_core::native_draw::release(e, buffer);
                         e.mem.set_u32(chip.wrapping_add(8), 0);
                     }
                     e.call(CHIP_CLEAR_00E942D0, &args![chip]);
@@ -101,7 +101,7 @@ pub fn fn_00e943c0(e: &mut Engine, this: Ptr) {
     }
     let buffer = e.mem.u32(base.wrapping_add(0x10));
     if buffer != 0 {
-        e.vcall(buffer, 8, &args![]);
+        engine_core::native_draw::release(e, buffer);
     }
     e.mem.set_u32(base.wrapping_add(0x10), 0);
     let elements = e.mem.u32(base.wrapping_add(0x20));

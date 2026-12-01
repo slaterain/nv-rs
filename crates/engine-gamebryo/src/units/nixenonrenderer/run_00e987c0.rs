@@ -39,7 +39,7 @@ pub fn fn_00e987c0(
     if e.mem.u32(base + 8) < size {
         let buffer = e.mem.u32(base + 0x10);
         if buffer != 0 {
-            e.vcall(buffer, BUFFER_SLOT_RELEASE, &args![]);
+            engine_core::native_draw::release(e, buffer);
         }
         e.mem.set_u32(base + 0x10, 0);
         let capacity = if size & 0xf != 0 {
@@ -54,13 +54,20 @@ pub fn fn_00e987c0(
         let device = e.mem.u32(base + 0xc);
         let format = e.mem.u32(base + 4);
         let capacity = e.mem.u32(base + 8);
-        let result = e
-            .vcall(
-                device,
-                DEVICE_SLOT_CREATE_VERTEX_BUFFER,
-                &args![capacity, usage, format, 0u32, base + 0x10, 0u32],
-            )
-            .i32();
+        let result = engine_core::native_draw::make_buffer(
+            e,
+            device,
+            engine_core::native_draw::NewBuffer {
+                index: false,
+                length: capacity,
+                usage: usage,
+                format: format,
+                pool: 0u32,
+                shared: 0,
+            },
+            base + 0x10,
+        )
+        .i32();
         if result >= 0 {
             e.mem.set_u32(base + 0x14, 0);
         }

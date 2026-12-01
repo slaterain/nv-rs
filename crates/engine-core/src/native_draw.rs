@@ -176,6 +176,10 @@ pub struct Resources {
     pub unlock: fn(&mut Engine, buffer: u32) -> u32,
     /// A native buffer's `GetDesc(out)`: the call's answer.
     pub buffer_desc: fn(&mut Engine, buffer: u32, out: u32) -> u32,
+    /// Whether `device`'s create slot at byte offset `slot` still reaches the layer's own function
+    /// (REVIEW-1303 low 3): a mod that replaced the slot's word or registered over its function makes
+    /// the object, so the creation goes through the slot ([`create_shader`] and its kin answer `None`).
+    pub slot_own: fn(&Engine, device: u32, slot: u32) -> bool,
     /// The code address of a native object's table's first slot: an object whose table starts with
     /// it is a native one.
     pub trap_code: u32,
@@ -349,6 +353,8 @@ pub fn resources_on(e: &Engine) -> bool {
     };
     wanted
         && crate::draw_items::mode() == crate::draw_items::Mode::Off
+        // Never with the drawing thread, as the sections (REVIEW-1303 nit 3).
+        && !crate::draw_thread::is_on(e)
         && HOOKS.get().is_some_and(|h| (h.resources.on)(e))
 }
 
@@ -363,7 +369,7 @@ pub fn create_shader(
     function: u32,
     out: u32,
 ) -> Option<u32> {
-    if !resources_on(e) {
+    if !resources_on(e) || !slot_own(e, device, if pixel { 0x1a8 } else { 0x16c }) {
         return None;
     }
     let h = HOOKS.get()?;
@@ -374,7 +380,7 @@ pub fn create_shader(
 /// `device`'s `CreateVertexDeclaration` (the elements at `elements`, the object written to `out`)
 /// made natively when [`resources_on`], as [`create_shader`].
 pub fn create_declaration(e: &mut Engine, device: u32, elements: u32, out: u32) -> Option<u32> {
-    if !resources_on(e) {
+    if !resources_on(e) || !slot_own(e, device, 0x158) {
         return None;
     }
     let h = HOOKS.get()?;
@@ -386,12 +392,36 @@ pub fn create_declaration(e: &mut Engine, device: u32, elements: u32, out: u32) 
 /// made natively when [`resources_on`] (stage 4, PR 4.2), as [`create_shader`]: the call's answer,
 /// as the device's slot answers it; `None`: the caller makes it through the device's slot.
 pub fn create_buffer(e: &mut Engine, device: u32, buffer: NewBuffer, out: u32) -> Option<u32> {
-    if !resources_on(e) {
+    if !resources_on(e) || !slot_own(e, device, if buffer.index { 0x6c } else { 0x68 }) {
         return None;
     }
     let h = HOOKS.get()?;
     MADE.store(true, Relaxed);
     Some((h.resources.create_buffer)(e, device, buffer, out))
+}
+
+/// Whether `device`'s create slot `slot` still reaches the layer ([`Resources::slot_own`]).
+fn slot_own(e: &Engine, device: u32, slot: u32) -> bool {
+    HOOKS
+        .get()
+        .is_some_and(|h| (h.resources.slot_own)(e, device, slot))
+}
+
+/// `device`'s `CreateVertexBuffer` or `CreateIndexBuffer`, made natively when it can be
+/// ([`create_buffer`]), else through the device's slot (26 or 27) as before: the call's answer. The
+/// geometry manager's creations call this.
+pub fn make_buffer(e: &mut Engine, device: u32, b: NewBuffer, out: u32) -> crate::abi::Ret {
+    match create_buffer(e, device, b, out) {
+        Some(hr) => crate::abi::RetVal::into_ret(hr),
+        None => {
+            let slot = if b.index { 0x6c } else { 0x68 };
+            e.vcall(
+                device,
+                slot,
+                &[b.length, b.usage, b.format, b.pool, out, b.shared],
+            )
+        }
+    }
 }
 
 /// `IDirect3DVertexBuffer9::Lock` and `IDirect3DIndexBuffer9::Lock` (slot 11).
@@ -860,6 +890,7 @@ pub mod testing {
                 took(format!("desc {buffer:#x}"));
                 0
             },
+            slot_own: |_, _, _| true,
             trap_code: TRAP,
         },
     };
@@ -1025,6 +1056,7 @@ mod tests {
                 e.mem.set_u32(out, e.mem.u32(buffer + 4));
                 55
             },
+            slot_own: |_, _, _| true,
             trap_code: 0x9200,
         },
     };
@@ -1438,11 +1470,15 @@ mod tests {
         // A buffer of the old kind: its own slots answer 11, 22 (counts), 66, 77, 88.
         e.put_vtable(
             0x9400,
-            &[0, 0x9500, 0x9504, 0, 0, 0, 0, 0, 0, 0, 0, 0x9508, 0x950c, 0x9510],
+            &[
+                0, 0x9500, 0x9504, 0, 0, 0, 0, 0, 0, 0, 0, 0x9508, 0x950c, 0x9510,
+            ],
         );
         e.register(0x9500, |_, _| crate::abi::RetVal::into_ret(11u32));
         e.register(0x9504, |_, _| crate::abi::RetVal::into_ret(22u32));
-        e.register(0x9508, |_, a| crate::abi::RetVal::into_ret(66 + a[1] + a[4]));
+        e.register(0x9508, |_, a| {
+            crate::abi::RetVal::into_ret(66 + a[1] + a[4])
+        });
         e.register(0x950c, |_, _| crate::abi::RetVal::into_ret(77u32));
         e.register(0x9510, |e, a| {
             e.mem.set_u32(a[1], 0x99);
@@ -1476,7 +1512,10 @@ mod tests {
         for (k, buffer) in made.into_iter().enumerate() {
             let k = k as u32;
             assert!(is_native(&e, buffer));
-            assert_eq!(lock(&mut e, buffer, 8, 4, 0x9908, 0x2000).u32(), 33 + k + 4 + 0x2000);
+            assert_eq!(
+                lock(&mut e, buffer, 8, 4, 0x9908, 0x2000).u32(),
+                33 + k + 4 + 0x2000
+            );
             assert_eq!(e.mem.u32(0x9908), 0x9808, "the layer's lock");
             assert_eq!(unlock(&mut e, buffer).u32(), 44 + k);
             assert_eq!(buffer_desc(&mut e, buffer, 0x990c).u32(), 55);
@@ -1485,7 +1524,10 @@ mod tests {
             assert_eq!(release(&mut e, buffer).u32(), [0x40, 0x20][k as usize]);
         }
         assert!(!is_native(&e, other));
-        assert_eq!(lock(&mut e, other, 8, 4, 0x9908, 0x1000).u32(), 66 + 8 + 0x1000);
+        assert_eq!(
+            lock(&mut e, other, 8, 4, 0x9908, 0x1000).u32(),
+            66 + 8 + 0x1000
+        );
         assert_eq!(unlock(&mut e, other).u32(), 77, "its own slot");
         assert_eq!(buffer_desc(&mut e, other, 0x990c).u32(), 88);
         assert_eq!(e.mem.u32(0x990c), 0x99, "its own slot's description");

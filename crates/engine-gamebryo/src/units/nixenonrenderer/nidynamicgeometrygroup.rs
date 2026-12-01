@@ -73,7 +73,7 @@ fn free_buffer_record(e: &mut Engine, record: u32) {
     for offset in [0x10u32, 0xc] {
         let object = e.mem.u32(record.wrapping_add(offset));
         if object != 0 {
-            e.vcall(object, 8, &args![]);
+            engine_core::native_draw::release(e, object);
         }
     }
     e.call(NI_FREE_00AA1460, &args![record, 0x18u32]);

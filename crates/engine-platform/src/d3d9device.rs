@@ -1443,6 +1443,36 @@ static OWN: Own = {
     }
 };
 
+/// The device's create slots of the resources the layer can make natively (stage 4: `CreateVertexBuffer`
+/// 26, `CreateIndexBuffer` 27, `CreateVertexDeclaration` 86, `CreateVertexShader` 91,
+/// `CreatePixelShader` 106) and the layer's function registered at each: a native creation is made only
+/// while the slot still reaches it (REVIEW-1303 low 3, `super::d3d9resource`'s `native_slot_own`).
+pub(super) static CREATE: [(u32, crate::AbiFn); 5] = {
+    use super::d3d9resource as r;
+    [
+        (
+            26,
+            crate::entry!(0, r::create_vertex_buffer(Ptr, u32, u32, u32, u32, Ptr, u32) -> u32).1,
+        ),
+        (
+            27,
+            crate::entry!(0, r::create_index_buffer(Ptr, u32, u32, u32, u32, Ptr, u32) -> u32).1,
+        ),
+        (
+            86,
+            crate::entry!(0, r::create_vertex_declaration(Ptr, Ptr, Ptr) -> u32).1,
+        ),
+        (
+            91,
+            crate::entry!(0, r::create_vertex_shader(Ptr, Ptr, Ptr) -> u32).1,
+        ),
+        (
+            106,
+            crate::entry!(0, r::create_pixel_shader(Ptr, Ptr, Ptr) -> u32).1,
+        ),
+    ]
+};
+
 /// The slots a native section takes, for the device entry (`engine_core::native_draw::Hooks::own`):
 /// the function registered at each and the words after the device it takes.
 fn native_own(slot: u32) -> Option<(crate::AbiFn, usize)> {
@@ -1646,25 +1676,13 @@ fn register_code(e: &mut Engine) {
     }
     use super::d3d9resource as r;
     let resource: [(u32, crate::AbiFn); 32] = [
-        (
-            26,
-            crate::entry!(0, r::create_vertex_buffer(Ptr, u32, u32, u32, u32, Ptr, u32) -> u32).1,
-        ),
-        (
-            27,
-            crate::entry!(0, r::create_index_buffer(Ptr, u32, u32, u32, u32, Ptr, u32) -> u32).1,
-        ),
-        (
-            86,
-            crate::entry!(0, r::create_vertex_declaration(Ptr, Ptr, Ptr) -> u32).1,
-        ),
+        (26, CREATE[0].1),
+        (27, CREATE[1].1),
+        (86, CREATE[2].1),
         (87, OWN.declaration),
         (89, OWN.fvf),
         (90, crate::entry!(0, r::get_fvf(Ptr, Ptr) -> u32).1),
-        (
-            91,
-            crate::entry!(0, r::create_vertex_shader(Ptr, Ptr, Ptr) -> u32).1,
-        ),
+        (91, CREATE[3].1),
         (92, OWN.vertex_shader),
         (
             93,
@@ -1699,10 +1717,7 @@ fn register_code(e: &mut Engine) {
         ),
         (104, OWN.indices),
         (105, crate::entry!(0, r::get_indices(Ptr, Ptr) -> u32).1),
-        (
-            106,
-            crate::entry!(0, r::create_pixel_shader(Ptr, Ptr, Ptr) -> u32).1,
-        ),
+        (106, CREATE[4].1),
         (107, OWN.pixel_shader),
         (
             108,
@@ -13479,6 +13494,346 @@ pub(crate) mod tests {
         assert_eq!(
             super::super::d3d9resource::native_counts_for_tests(&mut w.e).4,
             [1, 0, 0, 0, 0]
+        );
+    }
+
+    /// Stage 4, PR 4.2: with the native resources on, a dynamic vertex buffer and a managed index
+    /// buffer made through `engine_core::native_draw` (no device slot) are the model's objects with
+    /// the trapping table: the same handles, memory and commands, byte for byte, as the device's
+    /// slots make. Locked, written, unlocked and described through the layer (outside a section and
+    /// inside one, where the lock is still the boundary before its upload) they give the same
+    /// answers, the same packets and uploads in the same order and the same model; counted and given
+    /// back to the same end. Arguments the device's slot refuses are refused the same way.
+    #[test]
+    fn buffers_made_natively_are_the_device_s_own() {
+        use engine_core::native_draw::{self as nd, NewBuffer};
+        let vertex = NewBuffer {
+            index: false,
+            length: 0x40,
+            usage: 0x208,
+            format: 0x142,
+            pool: 0,
+            shared: 0,
+        };
+        let index = NewBuffer {
+            index: true,
+            length: 0x10,
+            usage: 8,
+            format: 101,
+            pool: 1,
+            shared: 0,
+        };
+        let mut old = native_world();
+        let mut nat = native_world();
+        native_drain(&old.log);
+        native_drain(&nat.log);
+        let mut made = [[0u32; 2]; 2];
+        for (side, w) in [&mut old, &mut nat].into_iter().enumerate() {
+            let native = side == 1;
+            nd::resources_for_tests(Some(native));
+            let out = w.scratch + 0x80;
+            for (i, b) in [vertex, index].into_iter().enumerate() {
+                let hr = match nd::create_buffer(&mut w.e, w.dev, b, out) {
+                    Some(hr) => hr,
+                    None => {
+                        assert!(!native, "made natively when on");
+                        let slot = if b.index { 27 } else { 26 };
+                        let args = [b.length, b.usage, b.format, b.pool, out, b.shared];
+                        w.e.vcall(w.dev, 4 * slot, &args).u32()
+                    }
+                };
+                assert_eq!(hr, D3D_OK);
+                made[side][i] = w.e.mem.u32(out);
+            }
+            if native {
+                for bad in [
+                    NewBuffer {
+                        length: 0,
+                        ..vertex
+                    },
+                    NewBuffer {
+                        shared: 4,
+                        ..vertex
+                    },
+                    NewBuffer { pool: 7, ..vertex },
+                    NewBuffer { pool: 1, ..vertex },
+                    NewBuffer {
+                        format: 0x42,
+                        ..index
+                    },
+                ] {
+                    assert_eq!(
+                        nd::create_buffer(&mut w.e, w.dev, bad, out),
+                        Some(D3DERR_INVALIDCALL),
+                        "{bad:?}: as the device's slot"
+                    );
+                }
+                assert_eq!(
+                    nd::create_buffer(&mut w.e, w.dev, vertex, 0),
+                    Some(D3DERR_INVALIDCALL)
+                );
+            }
+            nd::resources_for_tests(None);
+        }
+        assert_eq!(made[0], made[1], "the same handles");
+        for buffer in made[1] {
+            assert!(nd::is_native(&nat.e, buffer), "{buffer:#x}");
+            assert!(
+                !nd::is_native(&old.e, buffer),
+                "{buffer:#x}: the old world's"
+            );
+            assert_eq!(
+                nat.e.mem.u32(buffer),
+                super::super::d3d9resource::NATIVE_TABLE,
+                "the trapping table"
+            );
+        }
+        let (old_cmds, nat_cmds) = (native_drain(&old.log), native_drain(&nat.log));
+        assert_eq!(native_seen_in(&nat_cmds), ["CreateBuffer", "CreateBuffer"]);
+        assert_eq!(old_cmds, nat_cmds, "the same commands, byte for byte");
+        // Locked, written, unlocked and described outside a section: the same answers and uploads.
+        let [vb, ib] = made[1];
+        let lock_and_write = |w: &mut BulkWorld, buffer: u32, at: u32, size: u32, flags: u32| {
+            let out = w.scratch + 0x90;
+            let hr = nd::lock(&mut w.e, buffer, at, size, out, flags).u32();
+            if hr == D3D_OK {
+                let bits = w.e.mem.u32(out);
+                for i in 0..size / 4 {
+                    w.e.mem.set_u32(bits + 4 * i, 0x1111 * (at + i + 1));
+                }
+            }
+            (hr, nd::unlock(&mut w.e, buffer).u32())
+        };
+        let mut seen = Vec::new();
+        for w in [&mut old, &mut nat] {
+            let desc = w.scratch + 0xa0;
+            let mut answers = vec![
+                lock_and_write(w, vb, 0, 0x20, 0x2000),
+                lock_and_write(w, vb, 0x20, 0x10, 0x1000),
+                lock_and_write(w, ib, 0, 0, 0),
+                lock_and_write(w, ib, 8, 0x10, 0),
+            ];
+            answers.push((nd::unlock(&mut w.e, ib).u32(), 0));
+            for buffer in [vb, ib] {
+                answers.push((nd::buffer_desc(&mut w.e, buffer, desc).u32(), 0));
+                answers.extend((0..6).map(|i| (w.e.mem.u32(desc + 4 * i), 1)));
+            }
+            seen.push(answers);
+        }
+        assert_eq!(seen[0], seen[1], "the same answers");
+        assert_eq!(seen[1][2], (D3D_OK, D3D_OK), "the whole buffer");
+        assert_eq!(seen[1][3].0, D3DERR_INVALIDCALL, "past the end");
+        assert_eq!(seen[1][4].0, D3DERR_INVALIDCALL, "not locked");
+        let (old_cmds, nat_cmds) = (native_drain(&old.log), native_drain(&nat.log));
+        assert_eq!(
+            native_seen_in(&nat_cmds),
+            ["UploadBuffer", "UploadBuffer", "UploadBuffer"]
+        );
+        assert_eq!(old_cmds, nat_cmds, "the same uploads, byte for byte");
+        // Drawn in a world-draw half, the vertex buffer rewritten between two draws: the lock is a
+        // boundary, its upload after the first draw's packets; the same model.
+        for w in [&mut old, &mut nat] {
+            let s = Section::open_as(&mut w.e, engine_core::native_draw::Pass::Half);
+            for (slot, args) in [
+                (100, vec![0, vb, 0, 16]),
+                (104, vec![ib]),
+                (81, vec![4, 0, 1]),
+            ] {
+                assert_eq!(
+                    w.e.vcall(w.dev, 4 * slot, &args).u32(),
+                    D3D_OK,
+                    "slot {slot}"
+                );
+            }
+            assert_eq!(lock_and_write(w, vb, 0, 0x10, 0x2000), (D3D_OK, D3D_OK));
+            assert_eq!(w.e.vcall(w.dev, 4 * 81, &[4, 0, 1]).u32(), D3D_OK);
+            s.end(&mut w.e);
+        }
+        let (old_cmds, nat_cmds) = (native_drain(&old.log), native_drain(&nat.log));
+        let order: Vec<String> = native_seen_in(&nat_cmds)
+            .into_iter()
+            .map(|c| {
+                if c.starts_with("Packets") {
+                    format!("Packets with {} draws", c.matches("draw").count())
+                } else {
+                    c
+                }
+            })
+            .collect();
+        assert_eq!(
+            order,
+            [
+                "Packets with 1 draws",
+                "UploadBuffer",
+                "Packets with 1 draws"
+            ],
+            "the upload between the two draws"
+        );
+        assert_eq!(old_cmds, nat_cmds, "the same packets and uploads");
+        assert!(native_model(&mut old.e, old.dev) == native_model(&mut nat.e, nat.dev));
+        // Counted and given back: a release while bound keeps the buffer until the device lets go.
+        for w in [&mut old, &mut nat] {
+            assert_eq!(nd::add_ref(&mut w.e, vb).u32(), 2);
+            assert_eq!(nd::release(&mut w.e, vb).u32(), 1);
+            assert_eq!(nd::release(&mut w.e, vb).u32(), 0, "none: still bound");
+            assert!(super::super::d3d9resource::alive(&mut w.e, vb));
+            assert_eq!(w.e.vcall(w.dev, 4 * 100, &[0, 0, 0, 0]).u32(), D3D_OK);
+            assert!(!super::super::d3d9resource::alive(&mut w.e, vb), "gone");
+            assert_eq!(nd::release(&mut w.e, ib).u32(), 0, "bound: lives on");
+        }
+        let (old_cmds, nat_cmds) = (native_drain(&old.log), native_drain(&nat.log));
+        assert!(native_seen_in(&nat_cmds).contains(&format!("Destroy {vb:#x}")));
+        assert_eq!(old_cmds, nat_cmds, "the same end");
+        assert_eq!(
+            super::super::d3d9resource::native_counts_for_tests(&mut nat.e),
+            ([0, 0, 0, 1, 1], 1, 3, 1, [0; 5])
+        );
+        assert_eq!(
+            super::super::d3d9resource::native_buffer_calls_for_tests(&mut nat.e),
+            [5, 6, 2]
+        );
+        assert_eq!(
+            super::super::d3d9resource::native_buffer_calls_for_tests(&mut old.e),
+            [0, 0, 0]
+        );
+    }
+
+    thread_local! {
+        /// The addresses the stepped threads' time slice was handed ([`slice_noted`]).
+        static SLICED: std::cell::RefCell<Vec<u32>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+
+    /// A time slice's hook that writes down the address it was handed (REVIEW-1303 low 4: a
+    /// stepped run switches threads only at the layer's own addresses, so the address matters).
+    fn slice_noted(_: &mut Engine, at: u32) {
+        SLICED.with(|s| s.borrow_mut().push(at));
+    }
+
+    /// Stage 4, PRs 4.1 and 4.2 (REVIEW-1303 low 4): a native shader's, declaration's or buffer's
+    /// creation, a buffer's lock, unlock and description, and an `AddRef` and `Release` count the
+    /// stepped threads' time slice as the device's slot and the object's own slots did, and hand the
+    /// slice the same addresses (the slice spent at every step: the hook fires each time).
+    #[test]
+    fn native_resources_hand_the_time_slice_the_old_calls_addresses() {
+        use engine_core::native_draw::{self as nd, NewBuffer};
+        let mut noted = Vec::new();
+        for native in [false, true] {
+            let mut w = native_world();
+            let (at, out) = (w.scratch, w.scratch + 0x80);
+            nd::resources_for_tests(Some(native));
+            SLICED.with(|s| s.borrow_mut().clear());
+            w.e.slice_hook = Some(slice_noted);
+            w.e.slice_left = 0;
+            let mut made = Vec::new();
+            for (k, (slot, version)) in [(91u32, 0xfffe_0300u32), (106, 0xffff_0300), (86, 0)]
+                .into_iter()
+                .enumerate()
+            {
+                native_resource_data(&mut w.e, at, version);
+                let here = match k {
+                    0 | 1 => nd::create_shader(&mut w.e, w.dev, k == 1, at, out),
+                    _ => nd::create_declaration(&mut w.e, w.dev, at + 0x40, out),
+                };
+                if here.is_none() {
+                    let args = if k == 2 { [at + 0x40, out] } else { [at, out] };
+                    w.e.vcall(w.dev, 4 * slot, &args);
+                }
+                made.push(w.e.mem.u32(out));
+            }
+            for index in [false, true] {
+                let b = NewBuffer {
+                    index,
+                    length: 0x40,
+                    usage: 0x208,
+                    format: if index { 101 } else { 0x142 },
+                    pool: 0,
+                    shared: 0,
+                };
+                if nd::create_buffer(&mut w.e, w.dev, b, out).is_none() {
+                    let args = [b.length, b.usage, b.format, b.pool, out, 0];
+                    w.e.vcall(w.dev, 4 * (26 + u32::from(index)), &args);
+                }
+                made.push(w.e.mem.u32(out));
+            }
+            nd::lock(&mut w.e, made[3], 0, 8, out, 0x2000);
+            nd::unlock(&mut w.e, made[3]);
+            nd::buffer_desc(&mut w.e, made[4], out);
+            nd::add_ref(&mut w.e, made[0]);
+            nd::release(&mut w.e, made[1]);
+            nd::release(&mut w.e, made[4]);
+            assert_eq!(made.iter().all(|o| nd::is_native(&w.e, *o)), native);
+            w.e.slice_hook = None;
+            nd::resources_for_tests(None);
+            noted.push(SLICED.with(|s| std::mem::take(&mut *s.borrow_mut())));
+        }
+        assert_eq!(noted[0].len(), 11, "{:x?}", noted[0]);
+        assert_eq!(noted[0], noted[1], "the same addresses, step for step");
+        use super::super::d3d9resource::{INDEX_BUFFER_CODE, VERTEX_BUFFER_CODE};
+        assert_eq!(
+            noted[1][5..9],
+            [
+                VERTEX_BUFFER_CODE + 0x2c,
+                VERTEX_BUFFER_CODE + 0x30,
+                INDEX_BUFFER_CODE + 0x34,
+                super::super::d3d9resource::VERTEX_SHADER_CODE + 4,
+            ],
+            "the buffer's and the shader's own slots"
+        );
+    }
+
+    /// Stage 4, PR 4.2: a native buffer's old Direct3D 9 interface traps: any of its 14 slots called
+    /// through its table stops the run, naming the buffer, the slot and the guest callers; a buffer
+    /// made through the device's slot while the run makes them natively is counted for the log.
+    #[test]
+    fn a_native_buffer_s_old_interface_traps_and_the_old_way_is_counted() {
+        use engine_core::native_draw::{self as nd, NewBuffer};
+        let mut w = native_world();
+        let out = w.scratch + 0x80;
+        nd::resources_for_tests(Some(true));
+        let index = NewBuffer {
+            index: true,
+            length: 0x10,
+            usage: 0x208,
+            format: 101,
+            pool: 0,
+            shared: 0,
+        };
+        assert_eq!(nd::create_buffer(&mut w.e, w.dev, index, out), Some(D3D_OK));
+        let ib = w.e.mem.u32(out);
+        for (slot, name) in super::super::d3d9resource::BUFFER_SLOTS.iter().enumerate() {
+            let slot = 4 * slot as u32;
+            w.e.call_stack.extend([0x00e7_0140, 0x00e8_f200]);
+            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                w.e.vcall(ib, slot, &[0, 0, 0, 0])
+            }));
+            w.e.call_stack.clear();
+            let message = r.expect_err("the trap stops the run");
+            let text = message
+                .downcast_ref::<String>()
+                .cloned()
+                .unwrap_or_default();
+            assert!(text.contains("TRAP: a native index buffer"), "{text}");
+            assert!(
+                text.contains(&format!("({name}, slot {slot:#x})")),
+                "{text}"
+            );
+            assert!(text.contains("00e8f200 < 00e70140"), "{text}");
+        }
+        // The device's slot while on: made the old way, counted.
+        let args = [0x20, 0x208, 0x142, 0, out, 0];
+        assert_eq!(w.e.vcall(w.dev, 4 * 26, &args).u32(), D3D_OK);
+        assert!(!nd::is_native(&w.e, w.e.mem.u32(out)));
+        nd::resources_for_tests(None);
+        assert_eq!(
+            super::super::d3d9resource::native_counts_for_tests(&mut w.e),
+            ([0, 0, 0, 0, 1], 0, 0, 0, [0, 0, 0, 1, 0])
+        );
+        // Off: the device's slot is not counted.
+        let args = [0x20, 0x208, 101, 0, out, 0];
+        assert_eq!(w.e.vcall(w.dev, 4 * 27, &args).u32(), D3D_OK);
+        assert_eq!(
+            super::super::d3d9resource::native_counts_for_tests(&mut w.e).4,
+            [0, 0, 0, 1, 0]
         );
     }
 
