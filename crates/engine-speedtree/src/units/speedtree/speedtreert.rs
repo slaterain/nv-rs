@@ -415,14 +415,14 @@ pub fn c_speed_tree_rt_compute(
                 let sizes = e.get(this, CSpeedTreeRT::m_pTreeSizes).addr();
                 let best = f64::from(best);
                 fstp(e, sizes + 0x18, x87_add(best, best));
+                if !e.get(this, CSpeedTreeRT::m_pProjectedShadow).is_null() {
+                    c_speed_tree_rt_compute_self_shadow_tex_coords(e, this);
+                }
+                fn_00b0d5f0(e, this);
+                e.set(this, CSpeedTreeRT::m_bTreeComputed, 1);
                 e.call(TRIVIAL_DESTRUCTOR, &args![extents.addr() + 0x18]);
                 e.call(TRIVIAL_DESTRUCTOR, &args![extents]);
             });
-            if !e.get(this, CSpeedTreeRT::m_pProjectedShadow).is_null() {
-                c_speed_tree_rt_compute_self_shadow_tex_coords(e, this);
-            }
-            fn_00b0d5f0(e, this);
-            e.set(this, CSpeedTreeRT::m_bTreeComputed, 1);
         } else {
             c_speed_tree_rt_set_error(e, 0x010a_4998);
         }
@@ -1596,11 +1596,10 @@ pub fn c_speed_tree_rt_set_wind_strength(
                     e.mem.set_u8(geometry.addr() + 0x12, 0);
                 }
             }
-            let rocking = {
+            if fn_00b074f0(e, this) == 1 || {
                 let wind = e.get(this, CSpeedTreeRT::m_pWindEngine);
                 e.mem.u8(wind.addr() + 0x14) != 0
-            };
-            if fn_00b074f0(e, this) == 1 || rocking {
+            } {
                 let leaf_geometry = e.get(this, CSpeedTreeRT::m_pLeafGeometry);
                 e.call(0x00b2_7820, &args![leaf_geometry]);
             }
@@ -4649,6 +4648,35 @@ mod tests {
     }
 
     #[test]
+    fn compute_marks_the_tree_before_destroying_extents() {
+        let (mut e, calls) = recording(&[]);
+        compute_doubles(&mut e, &calls);
+        let tree = linked_tree(&mut e);
+        global_f64(&mut e, 0x0101_1588, 0.5);
+        e.set(tree, CSpeedTreeRT::m_bHorizontalBillboard, 1);
+        let log = calls.clone();
+        e.register_double(TRIVIAL_DESTRUCTOR, move |e, _| {
+            log.borrow_mut().push((
+                TRIVIAL_DESTRUCTOR,
+                vec![
+                    u32::from(e.get(tree, CSpeedTreeRT::m_bTreeComputed)),
+                    e.mem.u32(tree.addr() + 0x70),
+                ],
+            ));
+            Ret::default()
+        });
+
+        assert_eq!(
+            e.call(0x00b0_44a0, &args![tree, 0u32, 99u32, false]).u8(),
+            1
+        );
+        assert_eq!(
+            calls_to(&calls, TRIVIAL_DESTRUCTOR),
+            vec![vec![1, 4.0f32.to_bits()]; 2]
+        );
+    }
+
+    #[test]
     fn compute_applies_the_matrix_and_the_texture_sets() {
         let (mut e, calls) = recording(&[]);
         compute_doubles(&mut e, &calls);
@@ -6284,6 +6312,28 @@ mod tests {
         e.mem.set_u32(wind + 0x10, 1);
         e.call(0x00b0_7b00, &args![tree, 0.0f32, 0.5f32, 0.5f32]);
         assert_eq!(calls_to(&calls, 0x00b2_7820).len(), 2);
+    }
+
+    #[test]
+    fn cpu_leaf_wind_does_not_read_the_rocking_flag() {
+        let (mut e, calls) = recording(&[0x00b2_7820]);
+        let tree = linked_tree(&mut e);
+        global_f64(&mut e, 0x0101_2060, 0.0);
+        global_f64(&mut e, 0x0101_a6b0, -1.0);
+        stub_float(&mut e, &calls, 0x00b3_7470, 0.5);
+
+        // The three method words are readable. The rocking byte is past the mapped page.
+        e.map(0x030f_0000, 0x1000);
+        let wind = 0x030f_0fec;
+        e.mem.set_u32(wind + 0x10, 1);
+        e.set(tree, CSpeedTreeRT::m_pWindEngine, Ptr::new(wind));
+
+        assert_eq!(
+            e.call(0x00b0_7b00, &args![tree, 1.0f32, 0.0f32, 0.0f32])
+                .f32(),
+            0.5
+        );
+        assert_eq!(calls_to(&calls, 0x00b2_7820).len(), 1);
     }
 
     #[test]
