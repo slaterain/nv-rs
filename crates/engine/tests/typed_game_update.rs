@@ -5584,9 +5584,10 @@ fn sb_knob(e: &Engine, at: u32, bits: u32) -> u32 {
 /// four) and what it leaves in the local (bits 2-3: 0, the plain form, the list form, nothing
 /// written); no reference (bits 4-5 zero, unless `with_reference`), no event list (bits 6-7
 /// zero), whether `005a90b0` finds the action (bit 8), the action list made already (bit 9),
-/// `operator new` answering 0 first (bit 10), an effect block (bit 11) and its two bytes (12, 13),
-/// no script (bits 14-15 zero) and its byte +0x29 (16), slot 0x168's three answers (bits 17-22,
-/// two each: none, a pointer to 0, a pointer to a word, another pointer to 0), the menu mode
+/// `operator new` answering 0 for the action list (bit 10), an effect block (bit 11) and its two
+/// bytes (12, 13), no script (bits 14-15 zero) and its byte +0x29 (16), slot 0x168's three
+/// answers (bits 17-22, two each: none, a pointer to 0, a pointer to a word, another pointer to
+/// 0), the menu mode
 /// tests' answers (23 in menu mode, 24 top, 25 visible), the bytes "top menu only" (26) and
 /// `GameMode`'s (27), the trace byte (bits 28-29 both set), the original open state (30). From
 /// `q = mix(r)`: the action's flags (all of `q`) and the reference's action flags (bits 0-3);
@@ -5707,7 +5708,8 @@ fn sb_world(e: &mut Engine, seed: u32, with_reference: bool) -> Vec<u32> {
         ret(if sb_knob(e, 8, 1) != 0 { SB_ACTION } else { 0 })
     });
     // What the event list's new entry asks: the scope guard (its own address is a local: not
-    // folded), `operator new` (0 first when the knob says so), the list's constructor and its add
+    // folded), `operator new` (0 for the action list when the knob says so; the exe tests that
+    // one only), the list's constructor and its add
     // at the head (the entry through a local).
     e.register(0x0040_4eb0, |e, a| {
         sb_fold(e, 0x4eb0, SEEN_SCOPE, &a[1..5]);
@@ -5721,11 +5723,13 @@ fn sb_world(e: &mut Engine, seed: u32, with_reference: bool) -> Vec<u32> {
         let n = e.mem.u32(SB_ALLOCS);
         e.mem.set_u32(SB_ALLOCS, n + 1);
         sb_fold(e, 0x1000, SEEN_NEW, &[a[0], n]);
-        ret(if n == 0 && sb_knob(e, 10, 1) != 0 {
-            0
-        } else {
-            SB_HEAP + 0x10 * n
-        })
+        ret(
+            if n == 0 && sb_knob(e, 10, 1) != 0 && e.mem.u32(SB_EVENTS + 8) == 0 {
+                0
+            } else {
+                SB_HEAP + 0x10 * n
+            },
+        )
     });
     e.register(0x0096_a2d0, |e, a| {
         sb_fold(e, 0xa2d0, SEEN_LIST_MADE, &[a[0]]);

@@ -521,7 +521,7 @@ fn script_lines_evaluate_line() {
 /// `005c4240` or JIP LN's routine in its word, `OnActivate` `005ca3f0`, `OnAdd` `005ca200`), with
 /// the game update family named: its run calls the typed handlers direct, the translation's run
 /// calls through the record's word. The extenders' seams on or off, with or without a reference,
-/// the parser's answer either way.
+/// the action flags' and the menu mode test's answers either way.
 #[test]
 fn script_lines_evaluate_line_block_handlers() {
     Diff::new(entry!(
@@ -556,14 +556,10 @@ fn script_lines_evaluate_line_block_handlers() {
         {
             e.mem.set_u32(BLOCK_TYPES + kind as u32 * 0x28 + 8, handler);
         }
-        // The parser (by address: `overridable.tsv`) answers the case's flag and leaves 0; the
-        // action flags and the menu mode test answer from the same flag.
+        // The parser is the family's own (`script_lines`, by address from the handlers): with no
+        // parameter list or the world's, it reads a count of 0 and answers true. The action flags
+        // and the menu mode test answer the case's flag.
         e.mem.set_u32(ANSWER_BLOCK, case.word(4));
-        e.register(0x005a_ccb0, |e, a| {
-            e.mem.set_u32(SEEN + 0x10, a[0] ^ a[2].rotate_left(3));
-            e.mem.set_u32(a[7], 0);
-            ret(e.mem.u32(ANSWER_BLOCK))
-        });
         e.register(0x0041_b3a0, |e, a| {
             e.mem.set_u32(SEEN + 0x14, a[0] ^ a[1]);
             ret(e.mem.u32(ANSWER_BLOCK))
