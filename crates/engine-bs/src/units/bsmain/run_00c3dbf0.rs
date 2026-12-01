@@ -70,6 +70,13 @@ const SLOT_TASK_PREPARE: u32 = 0x18;
 /// which is null there. The callbacks are called with `ECX` holding their
 /// own address, passed here as their first word.
 pub fn fn_00c3dbf0(e: &mut Engine, this: Ptr) -> bool {
+    update_queue(e, this, false)
+}
+
+/// [`fn_00c3dbf0`]'s body. With `clock_after_first` (the play budget, [`fn_00c3dbf0_play_budget`]) the budget's clock
+/// is read after the first callback instead of before it, so that callback's time (the model loader's walk, which
+/// has its own limit) does not count against the tasks; otherwise it is the translation.
+fn update_queue(e: &mut Engine, this: Ptr, clock_after_first: bool) -> bool {
     let this = this.addr();
     if e.mem.u8(RUNNING) != 0 {
         return true;
@@ -92,12 +99,15 @@ pub fn fn_00c3dbf0(e: &mut Engine, this: Ptr) -> bool {
         BUDGET_FALLBACK
     };
     let budget = e.mem.u32(budget_word);
-    let start = e.call(GET_TIMER, &args![]).u64();
+    let mut start = e.call(GET_TIMER, &args![]).u64();
     let ticks = x87_mul(f64::from(budget), x87_m32(e.mem.u32(TIMER_SCALE)));
     let limit = e.call(FLOAT_TO_INT64, &args![ticks]).u64();
     let before = e.mem.u32(this.wrapping_add(BEFORE_RUN));
     if before != 0 {
         result = e.call(before, &args![before]).u8();
+    }
+    if clock_after_first {
+        start = e.call(GET_TIMER, &args![]).u64();
     }
     e.with_stack(4, |e, task| {
         let task = task.addr();
@@ -152,14 +162,46 @@ pub fn fn_00c3dbf0(e: &mut Engine, this: Ptr) -> bool {
 /// fixes row sets it before the first frame.
 pub static PLAY_BUDGET_MS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
-/// [`fn_00c3dbf0`] with [`PLAY_BUDGET_MS`] as the budget in play (mode 6): the setting's word holds
-/// that value for the length of the call and gets its own value back after it, so the setting
-/// reads as before everywhere else. Any other mode (the game's waits for loads and the loading
-/// screens use the other budget), a call while one runs and a budget of 0 are the translation.
+/// The finishes waiting in the queue at `+0x64` for each extra millisecond [`fn_00c3dbf0_play_budget`]'s catch-up
+/// gives the frame, and the most extra milliseconds: about 25 finishes fit in a millisecond (the 12-01 border runs:
+/// 133 in 5.0 ms).
+pub const PLAY_BACKLOG_PER_MS: u32 = 32;
+pub const PLAY_BACKLOG_MAX_EXTRA_MS: u32 = 2;
+
+/// The play-budget calls (one a frame) in a row with [`PLAY_BACKLOG_PER_MS`] or more finishes waiting before the
+/// catch-up starts. The catch-up from the first frame after a border (measured 12-01) made the next frames 13-19 ms
+/// against a 6.6 ms median (11-13 frames over twice the median after a 9-cell border, 2 without it) for the same
+/// work, which the row's 1 ms spreads within about 60 frames; so only a backlog that lasts (dense mods, a low frame
+/// rate, very fast movement) gets it.
+pub const PLAY_CATCH_UP_AFTER: u32 = 60;
+
+/// How many play-budget calls in a row have seen [`PLAY_BACKLOG_PER_MS`] or more finishes waiting.
+static BACKLOG_CALLS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// The `LockFreePriorityQueue`'s count of queued tasks (`+0x0c`: its slot `0x0c`, `0084e3a0`, returns it;
+/// `IncrementCount` and `DecrementCount`, slots `0x04` and `0x08`, change it with interlocked operations).
+const QUEUE_COUNT: u32 = 0x0c;
+
+/// The play budget (milliseconds) for `budget` and `queued` finishes waiting: one more millisecond for each
+/// [`PLAY_BACKLOG_PER_MS`] of them, at most [`PLAY_BACKLOG_MAX_EXTRA_MS`] more.
+pub fn play_budget_for_backlog(budget: u32, queued: u32) -> u32 {
+    budget.saturating_add((queued / PLAY_BACKLOG_PER_MS).min(PLAY_BACKLOG_MAX_EXTRA_MS))
+}
+
+/// [`fn_00c3dbf0`] with [`PLAY_BUDGET_MS`] as the budget in play (mode 6): the setting's word holds that value for
+/// the length of the call and gets its own value back after it, so the setting reads as before everywhere else. Any
+/// other mode (the game's waits for loads and the loading screens use the other budget), a call while one runs and a
+/// budget of 0 are the translation.
 /// In play the smaller budget holds whatever the IO manager's count (`+0x18`) says: the
 /// references' finishes (`QueuedReference`, queued by `IOManager::AddPostProcessTask` `0043d690`
 /// into the queue at `+0x64` only) never enter that count, so it reads 0 exactly while the
 /// backlog after a cell border waits here; that backlog clears over the next frames instead.
+/// The exe's clock starts before the first callback (the model loader's walk over its queued
+/// references, `00446e40`, which the loads-in-small-steps row limits to 1 ms itself), so while that
+/// walk has work a frame finishes only its one task. A backlog that lasts (the queue at `+0x64` holding
+/// [`PLAY_BACKLOG_PER_MS`] or more for more than [`PLAY_CATCH_UP_AFTER`] calls in a row) gets a catch-up: the
+/// tasks' clock starts after the walk and the budget grows with the queue ([`play_budget_for_backlog`]), so such a
+/// frame is the walk's 1 ms plus 1 to 3 ms of finishes, until the queue is under [`PLAY_BACKLOG_PER_MS`] again.
 pub fn fn_00c3dbf0_play_budget(e: &mut Engine, this: Ptr) -> bool {
     let budget = PLAY_BUDGET_MS.load(std::sync::atomic::Ordering::Relaxed);
     if budget == 0
@@ -168,9 +210,31 @@ pub fn fn_00c3dbf0_play_budget(e: &mut Engine, this: Ptr) -> bool {
     {
         return fn_00c3dbf0(e, this);
     }
+    let queue = e.mem.u32(this.addr().wrapping_add(QUEUE));
+    let queued = if queue == 0 {
+        0
+    } else {
+        e.mem.u32(queue.wrapping_add(QUEUE_COUNT))
+    };
+    use std::sync::atomic::Ordering::Relaxed;
+    let calls = if queued >= PLAY_BACKLOG_PER_MS {
+        // Only main runs the play budget, so a load and a store do.
+        let calls = BACKLOG_CALLS.load(Relaxed).saturating_add(1);
+        BACKLOG_CALLS.store(calls, Relaxed);
+        calls
+    } else {
+        BACKLOG_CALLS.store(0, Relaxed);
+        0
+    };
+    let catch_up = calls > PLAY_CATCH_UP_AFTER;
+    let play = if catch_up {
+        play_budget_for_backlog(budget, queued)
+    } else {
+        budget
+    };
     let own = e.mem.u32(BUDGET_SIX);
-    e.mem.set_u32(BUDGET_SIX, budget);
-    let result = fn_00c3dbf0(e, this);
+    e.mem.set_u32(BUDGET_SIX, play);
+    let result = update_queue(e, this, catch_up);
     e.mem.set_u32(BUDGET_SIX, own);
     result
 }
@@ -279,7 +343,8 @@ mod tests {
         logged(&mut e, &log, AFTER, 0);
         logged(&mut e, &log, TASK_RELEASE, 0);
         let this = e.mem.alloc(0x78);
-        e.mem.set_u32(this + QUEUE, 0x4400);
+        let queue = e.mem.alloc(0x10);
+        e.mem.set_u32(this + QUEUE, queue);
         e.mem.set_u32(this + AFTER_TASK, AFTER);
         (e, log, this, queued)
     }
@@ -329,12 +394,18 @@ mod tests {
     /// (queued by `AddPostProcessTask`, `0043d690`, into `+0x64` only) never enter.
     const IN_FLIGHT: u32 = 0x18;
 
+    /// The play budget tests set the one [`PLAY_BUDGET_MS`]: one at a time.
+    static PLAY_BUDGET_TESTS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     /// The play budget: in mode 6 the call runs with the row's budget and the setting keeps its own
     /// value, whatever the IO manager's count says; in any other mode, or with no row budget, the
     /// game's own.
     #[test]
     fn the_play_budget_replaces_the_setting_in_play_only() {
         use std::sync::atomic::Ordering::Relaxed;
+        let _one = PLAY_BUDGET_TESTS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         // Mode 6 with a 1 ms row budget: 1 * 2.0 = 2 ticks (the setting's 10 would be 20).
         let (mut e, log, this, _) = runner(3, 1);
         e.mem.set_u32(this + MODE, 6);
@@ -363,6 +434,134 @@ mod tests {
         e.mem.set_u32(this + MODE, 6);
         fn_00c3dbf0_play_budget(&mut e, Ptr::new(this));
         assert_eq!(calls(&log, FLOAT_TO_INT64), [vec![20]]);
+    }
+
+    /// A runner whose first callback (the model loader's walk) moves the clock by `walk` ticks.
+    fn runner_with_walk(tasks: u32, step: u64, walk: u64) -> (Engine, Log, u32, Vec<u32>) {
+        let (mut e, log, this, queued) = runner(tasks, step);
+        let now = std::rc::Rc::new(std::cell::Cell::new(0u64));
+        let clock = now.clone();
+        e.register_double(GET_TIMER, move |_, _| {
+            let value = clock.get();
+            clock.set(value + step);
+            value.into_ret()
+        });
+        e.register_double(BEFORE, move |_, _| {
+            now.set(now.get() + walk);
+            1u32.into_ret()
+        });
+        e.mem.set_u32(this + BEFORE_RUN, BEFORE);
+        (e, log, this, queued)
+    }
+
+    /// Sets the queue at `+0x64`'s count of waiting finishes.
+    fn set_queued(e: &mut Engine, this: u32, queued: u32) {
+        let queue = e.mem.u32(this + QUEUE);
+        e.mem.set_u32(queue + QUEUE_COUNT, queued);
+    }
+
+    /// In the catch-up the tasks' clock starts after the walk: a walk that took longer than the whole
+    /// budget still leaves the tasks theirs (32 waiting: 2 ms, 4 ticks, one tick a read: all three
+    /// run). Before the catch-up (and in the exe's order) the clock starts before the walk: the walk's
+    /// 100 ticks spend the 2 at once, one task runs and is released.
+    #[test]
+    fn the_catch_up_s_clock_starts_after_the_walk() {
+        use std::sync::atomic::Ordering::Relaxed;
+        let _one = PLAY_BUDGET_TESTS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        PLAY_BUDGET_MS.store(1, Relaxed);
+        BACKLOG_CALLS.store(PLAY_CATCH_UP_AFTER, Relaxed);
+        let (mut e, log, this, tasks) = runner_with_walk(3, 1, 100);
+        e.mem.set_u32(this + MODE, 6);
+        set_queued(&mut e, this, 32);
+        assert!(fn_00c3dbf0_play_budget(&mut e, Ptr::new(this)));
+        assert_eq!(calls(&log, FLOAT_TO_INT64), [vec![4]]);
+        assert_eq!(
+            calls(&log, RUN),
+            tasks.iter().map(|t| vec![*t]).collect::<Vec<_>>()
+        );
+        assert!(calls(&log, TASK_RELEASE).is_empty());
+        assert_eq!(e.mem.u32(BUDGET_SIX), 10, "the setting keeps its value");
+        // The first call of a backlog: the row's 1 ms on the exe's clock.
+        BACKLOG_CALLS.store(0, Relaxed);
+        let (mut e, log, this, tasks) = runner_with_walk(3, 1, 100);
+        e.mem.set_u32(this + MODE, 6);
+        set_queued(&mut e, this, 32);
+        assert!(fn_00c3dbf0_play_budget(&mut e, Ptr::new(this)));
+        assert_eq!(calls(&log, FLOAT_TO_INT64), [vec![2]]);
+        assert_eq!(calls(&log, RUN), [vec![tasks[0]]]);
+        assert_eq!(calls(&log, TASK_RELEASE), [vec![tasks[0]]]);
+        BACKLOG_CALLS.store(0, Relaxed);
+    }
+
+    /// The catch-up starts only after [`PLAY_CATCH_UP_AFTER`] calls in a row with 32 or more
+    /// finishes waiting, and a shorter queue ends it and starts the count again.
+    #[test]
+    fn the_catch_up_waits_for_a_lasting_backlog() {
+        use std::sync::atomic::Ordering::Relaxed;
+        let _one = PLAY_BUDGET_TESTS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        PLAY_BUDGET_MS.store(1, Relaxed);
+        BACKLOG_CALLS.store(0, Relaxed);
+        let (mut e, log, this, _) = runner(3, 1);
+        e.mem.set_u32(this + MODE, 6);
+        set_queued(&mut e, this, 100);
+        for _ in 0..PLAY_CATCH_UP_AFTER {
+            fn_00c3dbf0_play_budget(&mut e, Ptr::new(this));
+        }
+        let budgets = calls(&log, FLOAT_TO_INT64);
+        assert_eq!(budgets, vec![vec![2]; PLAY_CATCH_UP_AFTER as usize]);
+        log.borrow_mut().clear();
+        fn_00c3dbf0_play_budget(&mut e, Ptr::new(this));
+        assert_eq!(calls(&log, FLOAT_TO_INT64), [vec![6]], "the catch-up");
+        // 31 waiting: back to the row's budget, and the count starts again.
+        set_queued(&mut e, this, 31);
+        log.borrow_mut().clear();
+        fn_00c3dbf0_play_budget(&mut e, Ptr::new(this));
+        set_queued(&mut e, this, 100);
+        fn_00c3dbf0_play_budget(&mut e, Ptr::new(this));
+        assert_eq!(calls(&log, FLOAT_TO_INT64), [vec![2], vec![2]]);
+        assert_eq!(BACKLOG_CALLS.load(Relaxed), 1);
+        // Outside play the count is left alone.
+        e.mem.set_u32(this + MODE, 0);
+        fn_00c3dbf0_play_budget(&mut e, Ptr::new(this));
+        assert_eq!(BACKLOG_CALLS.load(Relaxed), 1);
+        BACKLOG_CALLS.store(0, Relaxed);
+    }
+
+    /// In the catch-up the budget grows with the finishes waiting in the queue: one millisecond more
+    /// for each 32, at most two more (under 32 there is no catch-up); the setting keeps its value.
+    #[test]
+    fn the_catch_up_grows_with_the_queue() {
+        use std::sync::atomic::Ordering::Relaxed;
+        let _one = PLAY_BUDGET_TESTS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        PLAY_BUDGET_MS.store(1, Relaxed);
+        for (queued, ticks) in [(0, 2), (31, 2), (32, 4), (63, 4), (64, 6), (5000, 6)] {
+            BACKLOG_CALLS.store(PLAY_CATCH_UP_AFTER, Relaxed);
+            let (mut e, log, this, _) = runner(3, 1);
+            e.mem.set_u32(this + MODE, 6);
+            set_queued(&mut e, this, queued);
+            fn_00c3dbf0_play_budget(&mut e, Ptr::new(this));
+            assert_eq!(
+                calls(&log, FLOAT_TO_INT64),
+                [vec![ticks]],
+                "{queued} queued"
+            );
+            assert_eq!(e.mem.u32(BUDGET_SIX), 10, "the setting keeps its value");
+        }
+        assert_eq!(play_budget_for_backlog(1, 100), 3);
+        assert_eq!(play_budget_for_backlog(u32::MAX, 100), u32::MAX);
+        // Outside play the queue does not matter: the other budget, 20 * 2.0.
+        BACKLOG_CALLS.store(PLAY_CATCH_UP_AFTER, Relaxed);
+        let (mut e, log, this, _) = runner(3, 1);
+        set_queued(&mut e, this, 100);
+        fn_00c3dbf0_play_budget(&mut e, Ptr::new(this));
+        assert_eq!(calls(&log, FLOAT_TO_INT64), [vec![40]]);
+        BACKLOG_CALLS.store(0, Relaxed);
     }
 
     #[test]

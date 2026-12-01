@@ -1489,6 +1489,9 @@ pub fn fn_004515a0(e: &mut Engine, this: Ptr<TES>, pos: Ptr, flag: u8) {
     if !normal && forced == 0 {
         return;
     }
+    // The "cell borders in steps" row: the cells a shift left pending come up while the centre still names their
+    // square (the grid load below, `004512c0`, moves the grid from the new centre and detaches what leaves it).
+    grid_steps_finish(e);
     let saved_x = e.get(this, TES::iCurrentGridX);
     let saved_y = e.get(this, TES::iCurrentGridY);
     if e.call(GET_WORLD_SPACE, &args![this]).u32() == 0 {
@@ -2803,21 +2806,35 @@ pub fn tes_all_cells_in_grid_loaded(e: &mut Engine, this: Ptr<TES>) -> bool {
 /// The "cell borders in steps" row (`NV_GRID_STEPS`, OFF in every preset until its in-game check): at a grid shift in
 /// play, the new cells that `TES::GridArrayLoad`'s second loop would bring up in the shift's frame (load state 5:
 /// `0054bcf0` attaches the cell's references and queues their models, the cell goes into the buffer, its 3D's
-/// properties and update) are left pending and brought up at the start of the next frames' grid update
-/// (`TES::UpdateCurrentGridCell`, run once a frame from `0086fbe0`), [`GRID_STEPS_PER_FRAME`] a frame, in the
-/// loop's order. Each one is brought up by exactly the exe's calls with the exe's arguments; only the frame differs.
-/// The cells keep load state 5 meanwhile, which `TES::IsCellLoaded(cell, 1)` (`004511e0`) already counts as loaded,
-/// so their actors' process level does not change. Whatever needs them up first finishes them all: the next shift
-/// (before its cancel and the grid's move, so no cell is still waiting when the grid moves, as in the exe), the next
-/// grid load (`TES::GridArrayLoad`) and the grid's move and load from `004512c0`, the grid's attach or detach
-/// (`TES::CullGridCells`, which detaches only state 6 cells), and a save's or a load's start ([`grid_steps_finish`],
-/// called from those entries). Not with the loading menu up (a load, a fast travel): the exe's single pass.
+/// properties and update) are left pending and brought up at the start of the next grid updates
+/// (`TES::UpdateCurrentGridCell`, from the frame's update `0086fbe0`), [`GRID_STEPS_PER_FRAME`] each, in the loop's
+/// order. Each one is brought up by exactly the exe's calls with the exe's arguments; only the frame differs.
+/// The frame's update skips the grid while a menu is up (the Pip-Boy, a dialogue, VATS, the console), while the grid
+/// is held and while time is frozen, so cells pending when one opens stay pending until it closes. A straight border
+/// leaves up to `uGridsToLoad` cells pending and a diagonal one up to twice that less one: 5 and 9 on the default 5
+/// (3 and 5 grid updates), 7 and 13 on 7, 11 and 21 on 11; a grid under 5 across leaves none (the exe's single
+/// pass: on 3 the ring around the player's cell is the player's neighbours).
+/// Meanwhile the cells are "loaded but not attached", load state 5, which in the exe exists only inside
+/// `GridArrayLoad`: `TES::IsCellLoaded` (`004511e0`) counts them as loaded with either flag, so
+/// `GetDesiredProcessLevel` and `ChangeProcessLevel` treat their actors as in the loaded area, and
+/// `TESObjectCELL::AddReference` (`00548230`) attaches the 3D of a reference added to one, or queues its model, at
+/// once (`0054bcf0` later queues and attaches it again; `QueueReference` finds it in its map and does not queue it
+/// twice); the tests for state 6 (`00450ff0`: `InitHavok`, `IsActorInLoadedArea`, `ResolveNavMeshInfo`,
+/// `UpdateGridLights`) treat them as outside. Whatever needs them up first finishes them all: the next shift (before
+/// its cancel and the grid's move, so no cell is still waiting when the grid moves, as in the exe), the next grid
+/// load (`TES::GridArrayLoad`), the area's load at a far place (`004515a0`, before it stores the new centre) and
+/// `004512c0`, the area switch to or from an interior ([`fn_00453dc0`]), the grid's attach or detach
+/// (`TES::CullGridCells`, which detaches only state 6 cells), any detach of a grid slot (`GridCellArray::Detach`,
+/// also from `GridArray::DetachAll` in the game's unload of every cell `004539a0`), and a save's or a load's start
+/// ([`grid_steps_finish`], called from those entries): so no pending cell is detached before its attach, and xNVSE's
+/// OnCellDetach never comes without its OnCellAttach. Not with the loading menu up (a load, a fast travel): the
+/// exe's single pass.
 pub const GRID_STEPS_PER_FRAME: usize = 2;
 
 /// One pending cell, by the place the loop found it, never by its pointer: a cell can be unloaded while it waits
-/// (the game's unload of every cell, `004539a0`, runs from a fast travel, which a player can start from the Pip-Boy
-/// opened right after a border, while the menu holds the grid update), and [`grid_steps_cell`] finds it again as the
-/// loop found it.
+/// (the game's unload of every cell, `004539a0`, from `ClearCellsIfTargetNotLoaded`: a door, a `coc` or a teleport to
+/// an unloaded place, which a player can start right after a border, or with the console or a menu open, while the
+/// grid update waits), and [`grid_steps_cell`] finds it again as the loop found it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct GridStepsCell {
     tes: u32,
@@ -2837,7 +2854,14 @@ struct GridStepsRun {
 
 static GRID_STEPS_RUNS: std::sync::Mutex<Vec<GridStepsRun>> = std::sync::Mutex::new(Vec::new());
 
+/// How many runs have the row on (changed under [`GRID_STEPS_RUNS`]'s lock): with none, each call of the row's
+/// entries is this one load, with no lock taken.
+static GRID_STEPS_ON: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
 fn with_grid_steps<R>(e: &Engine, f: impl FnOnce(&mut GridStepsRun) -> R) -> Option<R> {
+    if GRID_STEPS_ON.load(std::sync::atomic::Ordering::Relaxed) == 0 {
+        return None;
+    }
     let id = e.kernel.id();
     let mut runs = GRID_STEPS_RUNS
         .lock()
@@ -2856,7 +2880,37 @@ pub fn grid_steps_turn_on(e: &Engine) {
             id,
             pending: std::collections::VecDeque::new(),
         });
+        GRID_STEPS_ON.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     }
+}
+
+/// Turns the row off for `e`'s run and drops what it had pending. A run is keyed by its kernel's address, which a
+/// later engine can get again (a test binary makes many), so an engine that turned the row on turns it off before
+/// it goes.
+pub fn grid_steps_turn_off(e: &Engine) {
+    let id = e.kernel.id();
+    let mut runs = GRID_STEPS_RUNS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let before = runs.len();
+    runs.retain(|r| r.id != id);
+    if runs.len() < before {
+        GRID_STEPS_ON.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+/// Leaves the cell at `(x, y)` of `world_space` pending as a shift in play does (flag 1), when the row is on for
+/// `e`'s run: for the tests, in other crates, of the entries that finish pending cells (a save's, a load's).
+#[doc(hidden)]
+pub fn grid_steps_leave_pending(e: &Engine, tes: u32, world_space: u32, x: i32, y: i32) {
+    let pending = GridStepsCell {
+        tes,
+        world_space,
+        x,
+        y,
+        flag: 1,
+    };
+    with_grid_steps(e, |r| r.pending.push_back(pending));
 }
 
 /// Whether the row is on for `e`'s run.
@@ -2903,12 +2957,19 @@ fn grid_steps_bring_up(e: &mut Engine, limit: usize) {
     }
 }
 
-/// The cell a pending entry names when the loop would still bring it up now: the TES is in the entry's world space,
-/// the place is inside the current grid (the square of `uGridsToLoad` around `iCurrentGridX`/`Y`, as the loop
-/// walks it), and the cell found there as the loop finds it (`00461c20` with the world space and 0: a look-up that
-/// makes no cell) is in load state 5. No cell pointer is kept from an earlier frame, so an unloaded cell is never read.
+/// The cell a pending entry names when the loop would still bring it up now: no interior is loaded (in one the TES
+/// keeps the exterior's world space, `+0x88`, while `iCurrentGridX`/`Y` take the interior's place, so neither names
+/// the grid any more; the area switch, [`fn_00453dc0`], finishes the pending cells first, so this is a guard), the
+/// TES is in the entry's world space, the place is inside the current grid (the square of `uGridsToLoad` around
+/// `iCurrentGridX`/`Y`, as the loop walks it), and the cell found there as the loop finds it (`00461c20` with the
+/// world space and 0: a look-up that makes no cell) is in load state 5. No cell pointer is kept from an earlier
+/// frame, so an unloaded cell is never read. A cell passed over and still in state 5 comes up in the next grid load's
+/// second loop.
 fn grid_steps_cell(e: &mut Engine, pending: GridStepsCell) -> Option<u32> {
     let this = Ptr::<TES>::new(pending.tes);
+    if e.call(GET_INTERIOR_CELL, &args![this]).u32() != 0 {
+        return None;
+    }
     if e.call(GET_WORLD_SPACE, &args![this]).u32() != pending.world_space {
         return None;
     }
@@ -3470,6 +3531,9 @@ pub(crate) fn loaded_square_cells(e: &mut Engine, this: Ptr<TES>) -> u32 {
 /// Not translated: the compiler's exception-unwinding frame.
 pub fn fn_00453dc0(e: &mut Engine, this: Ptr<TES>, cell: Ptr, pos: Ptr) {
     engine_core::draw_thread::finish_at(e, 0x0045_3dc0);
+    // The "cell borders in steps" row: the cells a shift left pending come up before the area switches (an interior
+    // keeps the exterior's cells as they are, and the grid's centre then names the interior's place).
+    grid_steps_finish(e);
     let script_context: u32 = e.global(SCRIPT_CONTEXT);
     if !e.call(0x0045_1530, &args![this]).bool() {
         let main: u32 = e.global(MAIN_OBJECT);
@@ -9769,14 +9833,32 @@ mod tests {
     /// slot (x, y) is the cell (8 + x, 18 + y), made with load state `state(x, y)`; returned in the loop's order.
     fn steps_engine(state: impl Fn(u32, u32) -> u8) -> (Engine, Ptr<TES>, Vec<u32>) {
         let (mut e, tes, _, _) = update_engine(5);
-        let cells: Vec<u32> = (0..25u32)
-            .map(|i| new_cell(&mut e, state(i / 5, i % 5), 0))
-            .collect();
-        place_lookup(&mut e, cells.clone());
-        returns(&mut e, 0x0045_4e20, 1);
-        returns(&mut e, 0x0054_5cf0, 0xd000);
-        grid_steps_turn_on(&e);
+        let cells = steps_on(&mut e, state);
         (e, tes, cells)
+    }
+
+    /// [`steps_engine`]'s cells, look-up and row on an engine from [`update_engine`]`(5)`.
+    fn steps_on(e: &mut Engine, state: impl Fn(u32, u32) -> u8) -> Vec<u32> {
+        let cells: Vec<u32> = (0..25u32)
+            .map(|i| new_cell(e, state(i / 5, i % 5), 0))
+            .collect();
+        place_lookup(e, cells.clone());
+        returns(e, 0x0045_4e20, 1);
+        returns(e, 0x0054_5cf0, 0xd000);
+        grid_steps_turn_on(e);
+        cells
+    }
+
+    /// The position of the `n`th call to `address` in `log`, and of the first call to `then`.
+    fn nth_and_first(log: &[(u32, Vec<u32>)], address: u32, n: usize, then: u32) -> (usize, usize) {
+        let nth = log
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.0 == address)
+            .nth(n)
+            .unwrap()
+            .0;
+        (nth, log.iter().position(|c| c.0 == then).unwrap())
     }
 
     /// The look-up of a cell by its place (`00461c20`): `cells[(x - 8) * 5 + (y - 18)]` on (8..=12, 18..=22), no
@@ -9863,6 +9945,7 @@ mod tests {
             grid_steps_bring_up(e, GRID_STEPS_PER_FRAME);
         });
         assert!(log.is_empty(), "{log:x?}");
+        grid_steps_turn_off(&e);
     }
 
     /// A cell no longer in state 5 is passed over; the next grid load, a finish and the grid's cull bring up all
@@ -9915,6 +9998,7 @@ mod tests {
             ]
         );
         assert_eq!(grid_steps_pending(&e), 0);
+        grid_steps_turn_off(&e);
     }
 
     /// The frame's grid update (`00452580`, once a frame from `0086fbe0`) brings up the pending cells first, at most
@@ -9941,6 +10025,7 @@ mod tests {
             .unwrap();
         assert!(last_attach < first_own, "before the update's own work");
         assert_eq!(grid_steps_pending(&e), 3);
+        grid_steps_turn_off(&e);
     }
 
     /// A pending cell is found again by its place each time, never by a pointer kept from the shift's frame: what the
@@ -9977,6 +10062,7 @@ mod tests {
         assert_eq!(count_calls(&log, 0x0054_bcf0), 0);
         assert_eq!(count_calls(&log, DATA_HANDLER_GET_CELL), 0);
         assert_eq!(grid_steps_pending(&e), 0);
+        grid_steps_turn_off(&e);
     }
 
     /// A shift brings up what the last one left pending before any of its own work (the cancel of the cell loads and
@@ -10008,6 +10094,7 @@ mod tests {
             "before the shift's own work"
         );
         // `004512c0` (the grid moved and loaded, from the area's load): the pending cells come up before its move.
+        grid_steps_turn_off(&e);
         let (mut e, tes, cells) = steps_engine(new_column);
         noop(
             &mut e,
@@ -10031,6 +10118,7 @@ mod tests {
             .0;
         let moved = order.iter().position(|a| *a == 0x0300_0010).unwrap();
         assert!(fifth < moved, "before the grid moves");
+        grid_steps_turn_off(&e);
     }
 
     /// The exe's single pass: with the loading menu up (a load, a fast travel), with a grid under 5 cells across,
@@ -10050,6 +10138,7 @@ mod tests {
             .collect();
         assert_eq!(calls_to(&log, 0x0054_bcf0), want);
         assert_eq!(grid_steps_pending(&e), 0);
+        grid_steps_turn_off(&e);
         // uGridsToLoad 2, the row on: every state 5 cell in the load.
         let (mut e, tes, _, cells) = array_load_engine([5, 3, 5, 6]);
         grid_steps_turn_on(&e);
@@ -10060,6 +10149,7 @@ mod tests {
             calls_to(&log, 0x0054_bcf0),
             vec![vec![cells[0], 1], vec![cells[2], 1]]
         );
+        grid_steps_turn_off(&e);
         // The row off: the same.
         let (mut e, tes, _, cells) = array_load_engine([5, 3, 5, 6]);
         assert!(!grid_steps_on(&e));
@@ -10071,6 +10161,138 @@ mod tests {
             vec![vec![cells[0], 1], vec![cells[2], 1]]
         );
         assert_eq!(grid_steps_pending(&e), 0);
+        grid_steps_turn_off(&e);
+    }
+
+    /// uGridsToLoad 3 (the small-grid setting), the row on: the ring around the player's cell is the player's
+    /// neighbours, so every state 5 cell comes up in the load, as in the exe.
+    #[test]
+    fn grid_steps_leave_a_three_cell_grid_alone() {
+        let (mut e, tes, _, _) = update_engine(3);
+        let cells: Vec<u32> = (0..9).map(|_| new_cell(&mut e, 5, 0)).collect();
+        let lookup = cells.clone();
+        e.register_double(DATA_HANDLER_GET_CELL, move |_, a| {
+            let (x, y) = (a[1] as i32 - 9, a[2] as i32 - 19);
+            let inside = (0..3).contains(&x) && (0..3).contains(&y);
+            Ret {
+                eax: if inside {
+                    lookup[(x * 3 + y) as usize]
+                } else {
+                    0
+                },
+                ..Ret::default()
+            }
+        });
+        returns(&mut e, 0x0045_4e20, 1);
+        returns(&mut e, 0x0054_5cf0, 0xd000);
+        grid_steps_turn_on(&e);
+        let log = run_logged(&mut e, |e| {
+            e.call(0x0045_2ff0, &args![tes]);
+        });
+        let want: Vec<Vec<u32>> = cells.iter().map(|c| vec![*c, 1]).collect();
+        assert_eq!(calls_to(&log, 0x0054_bcf0), want);
+        assert_eq!(grid_steps_pending(&e), 0);
+        grid_steps_turn_off(&e);
+    }
+
+    /// The area's load at a far place (`004515a0`: the first grid update and the start cell) stores the new centre
+    /// before its grid load (`004512c0`) moves the grid: the pending cells come up before the centre moves, while it
+    /// still names their square, so none is passed over and then detached by the move without its attach.
+    #[test]
+    fn grid_steps_finish_before_a_far_load_moves_the_centre() {
+        let (mut e, tes, cells) = steps_engine(new_column);
+        noop(
+            &mut e,
+            &[
+                0x0045_5490,
+                0x0043_d410,
+                0x00a5_9c60,
+                0x0045_2490,
+                0x0062_f460,
+            ],
+        );
+        returns(&mut e, 0x0047_c850, 0);
+        e.call(0x0045_2ff0, &args![tes]);
+        assert_eq!(grid_steps_pending(&e), 5);
+        let pos = position(&mut e, 30.0 * 4096.0 + 5.0, 20.0 * 4096.0 + 5.0);
+        let log = run_logged(&mut e, |e| {
+            e.call(0x0045_15a0, &args![tes, pos, 0u32]);
+        });
+        let want: Vec<Vec<u32>> = cells[20..25].iter().map(|c| vec![*c, 1]).collect();
+        assert_eq!(calls_to(&log, 0x0054_bcf0), want);
+        let (fifth, moved) = nth_and_first(&log, 0x0054_bcf0, 4, 0x0300_0010);
+        assert!(fifth < moved, "before the grid moves");
+        assert_eq!(e.get(tes, TES::iCurrentGridX), 30);
+        assert_eq!(grid_steps_pending(&e), 0);
+        grid_steps_turn_off(&e);
+    }
+
+    /// Any detach of a grid slot (`GridCellArray::Detach`, `004ba6b0`: also `GridArray::DetachAll` in the game's
+    /// unload of every cell, `004539a0`, from a door or a `coc` to an unloaded place) brings the pending cells up
+    /// first.
+    #[test]
+    fn grid_steps_finish_before_a_grid_slot_is_detached() {
+        let (mut e, tes, cells) = steps_engine(new_column);
+        e.call(0x0045_2ff0, &args![tes]);
+        assert_eq!(grid_steps_pending(&e), 5);
+        // A one-slot grid cell array with an empty slot: only the finish runs.
+        use crate::units::fallout_shared::gridcell::GridCellArray;
+        let array: Ptr<GridCellArray> = e.new_object();
+        let slots = e.mem.alloc(4);
+        e.set(array, GridCellArray::iDimension, 1);
+        e.set(array, GridCellArray::pGridCellA, Ptr::new(slots));
+        // The grid's dimension getter (`0084e3a0`, the word at +0xc; a no-op in the update engine).
+        e.register_double(0x0084_e3a0, |e, a| e.mem.u32(a[0] + 0xc).into_ret());
+        let log = run_logged(&mut e, |e| {
+            e.call(0x004b_a6b0, &args![array, 0u32, 0u32]);
+        });
+        let want: Vec<Vec<u32>> = cells[20..25].iter().map(|c| vec![*c, 1]).collect();
+        assert_eq!(calls_to(&log, 0x0054_bcf0), want);
+        assert_eq!(grid_steps_pending(&e), 0);
+        grid_steps_turn_off(&e);
+    }
+
+    /// Entering an interior (`00453dc0` with a new cell) brings the pending cells up before the area switches; in an
+    /// interior a pending entry is passed over without a look-up (the TES keeps the exterior's world space while the
+    /// grid's centre names the interior's place).
+    #[test]
+    fn grid_steps_finish_before_the_area_switches_and_pass_over_in_an_interior() {
+        let (mut e, tes, _) = switch_engine();
+        let cells = steps_on(&mut e, new_column);
+        e.call(0x0045_2ff0, &args![tes]);
+        assert_eq!(grid_steps_pending(&e), 5);
+        let cell = e.mem.alloc(0x100);
+        let name = e.mem.alloc(8);
+        e.mem.set_u8(name, b'X');
+        returns(&mut e, 0x0040_8da0, name);
+        returns(&mut e, 0x0041_b9a0, 0x8100);
+        returns(&mut e, 0x0042_5fd0, 1);
+        returns(&mut e, 0x0045_4400, 0);
+        returns(&mut e, 0x0070_ec90, 0xe000);
+        e.register(TES_CREATE_TEXTURE_IMAGE, |e, a| {
+            e.mem.set_u32(a[2], 0xe100);
+            Ret::default()
+        });
+        returns(&mut e, 0x0045_4bd0, 1);
+        let pos = position(&mut e, 3.0 * 4096.0 + 5.0, 4.0 * 4096.0 + 5.0);
+        e.set(tes, TES::iSaveGridX, 1);
+        let log = run_logged(&mut e, |e| {
+            e.call(0x0045_3dc0, &args![tes, cell, pos]);
+        });
+        let want: Vec<Vec<u32>> = cells[20..25].iter().map(|c| vec![*c, 1]).collect();
+        assert_eq!(calls_to(&log, 0x0054_bcf0)[..5], want[..]);
+        let (fifth, switched) = nth_and_first(&log, 0x0054_bcf0, 4, 0x008d_7dc0);
+        assert!(fifth < switched, "before the area switches");
+        assert_eq!(grid_steps_pending(&e), 0);
+        // In an interior (the grid's centre is now its place, (3, 4)): passed over with no look-up.
+        grid_steps_leave_pending(&e, tes.addr(), 0x6000, 3, 4);
+        returns(&mut e, GET_INTERIOR_CELL, 0x6200);
+        let log = run_logged(&mut e, grid_steps_finish);
+        assert_eq!(count_calls(&log, DATA_HANDLER_GET_CELL), 0);
+        assert_eq!(count_calls(&log, 0x0054_bcf0), 0);
+        assert_eq!(grid_steps_pending(&e), 0);
+        grid_steps_turn_off(&e);
+        assert!(!grid_steps_on(&e));
     }
 
     #[test]

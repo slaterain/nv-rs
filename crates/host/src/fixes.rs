@@ -94,15 +94,22 @@ fn install_io_wait(e: &mut Engine) {
 
 /// Loads finished in small steps: in play the game finishes background loads on main once a frame
 /// (`IOManager::UpdateQueue`, `00c3dbf0`): first the model loader's walk over its queued references
-/// (`00448cc0`, which starts their loads front to back, up to 5 ms), then completed loads for
-/// `iPostProcessMilliseconds` (5 ms), the clock
-/// looked at only after each one. While the loaders are busy (running across cell borders) both
-/// use their whole 5 ms frame after frame. With the row both get [`LOAD_STEPS_MS`] in play (the IO
-/// manager's mode 6), whatever the IO manager's count of loads says (it reads 0 right after a cell
-/// border, when the new references wait for the walk and their finishes wait in the queue: neither
-/// is in that count); the game's own waits for loads and the loading screens keep the game's
-/// limits. A player's own `iPostProcessMilliseconds` line in `Fallout.ini` or `FalloutPrefs.ini`
-/// wins for the second. The same work in the same order, spread over more frames.
+/// (`00448cc0`, which starts their loads front to back, up to 5 ms), then completed loads until
+/// `iPostProcessMilliseconds` (5 ms) have passed, the clock looked at only after each one. The exe
+/// starts that clock before the walk, so the walk runs inside the same budget. While the loaders
+/// are busy (running across cell borders) the two use the whole 5 ms frame after frame. With the
+/// row, in play (the IO manager's mode 6) and whatever the IO manager's count of loads says (it
+/// reads 0 right after a cell border, when the new references wait for the walk and their finishes
+/// wait in the queue: neither is in that count), the walk and the completed loads together get
+/// [`LOAD_STEPS_MS`] on the game's clock (so while the walk has work a frame finishes one load),
+/// and a backlog that lasts gets a catch-up: once 32 or more finishes have waited in the queue for
+/// more than 60 frames in a row (`run_00c3dbf0::PLAY_CATCH_UP_AFTER`: dense mods, a low frame rate,
+/// very fast movement), the completed loads get their own clock, started after the walk, of
+/// [`LOAD_STEPS_MS`] plus 1 ms for each 32 waiting, at most 2 more, until fewer than 32 wait. The
+/// game's own waits for loads and the loading screens keep the game's limits. A player's own
+/// `iPostProcessMilliseconds` line in `Fallout.ini` or `FalloutPrefs.ini` wins for the completed
+/// loads (the game's budget and clock, the walk's 1 ms inside it, no catch-up). The same work in
+/// the same order, spread over more frames.
 pub const LOAD_STEPS: Fix = Fix {
     name: "loads finished in small steps",
     env: "NV_LOAD_STEPS",
@@ -151,7 +158,8 @@ fn install_thread_heap(e: &mut Engine) {
     e.mem.enable_thread_heap();
 }
 
-/// The milliseconds a frame [`LOAD_STEPS`] gives each of the two in play.
+/// The milliseconds a frame [`LOAD_STEPS`] gives the walk and the completed loads in play (the
+/// completed loads' own budget in the catch-up, before the backlog's extra).
 pub const LOAD_STEPS_MS: u32 = 1;
 
 /// Whether an INI text sets `iPostProcessMilliseconds` in `[BackgroundLoad]`.
@@ -515,11 +523,15 @@ fn install_havok_ref_counts(e: &mut Engine) {
 }
 
 /// Cell borders in steps (OFF in every preset, [`OFF_IN_EVERY_PRESET`], until its in-game check): at a grid shift in
-/// play, the new cells' references are attached and their models queued (`0054bcf0`, with the buffer entry and the 3D
-/// update: `TES::GridArrayLoad`'s second loop) over the next frames, two cells a frame at the start of the frame's grid
-/// update, in the exe's order, instead of all in the shift's frame (about 5 ms of it in the cellb runs). The same calls
-/// with the same arguments; the cells stay loaded (load state 5) meanwhile; a save, a load, the next grid load and the
-/// grid's attach or detach finish them first (`engine::units::fallout_shared::tes`, "cell borders in steps").
+/// play, the outer ring's new cells have their references attached and their models queued (`0054bcf0`, with the
+/// buffer entry and the 3D update: `TES::GridArrayLoad`'s second loop) over the next grid updates, two cells at the
+/// start of each, in the exe's order, instead of all in the shift's frame (about 5 ms of it in the cellb runs). The
+/// same calls with the same arguments. There is no grid update while a menu is up or time is frozen, so cells pending
+/// when one opens wait until it closes; a straight border leaves up to `uGridsToLoad` cells and a diagonal one up to
+/// twice that less one (9 on the default 5, 21 on 11). Meanwhile the cells are loaded but not attached (load state 5,
+/// which the exe has only inside a grid load): their actors count as in the loaded area, and a reference added to one
+/// gets its 3D at once. The next shift, a grid load, an area switch, any detach of a grid cell, a save and a load finish
+/// them first, so none is detached before its attach (`engine::units::fallout_shared::tes`, "cell borders in steps").
 pub const GRID_STEPS: Fix = Fix {
     name: "cell borders in steps",
     env: "NV_GRID_STEPS",
@@ -1413,10 +1425,12 @@ pub fn install(e: &mut Engine, choice: &Choice) {
     }
 }
 
-/// `NV_LOADER_WALK_MS=n` (a measuring switch, off unless set, in every preset): the model loader's
-/// walk over its queued references, run every frame before the IO manager's budget, gives up after
-/// `n` ms in play instead of the exe's 5 ([`fn_00448cc0_limited`]). Unset, 0 or not a number:
-/// nothing registered.
+/// `NV_LOADER_WALK_MS=n` (a measuring switch, off unless set, in every preset, vanilla included):
+/// the model loader's walk over its queued references, run every frame inside the IO manager's
+/// budget (the exe starts its clock before the walk), gives up after `n` ms in play instead of the
+/// exe's 5 ([`fn_00448cc0_limited`]), whatever the IO manager's count says (there is no give-back
+/// to the exe's 5 ms while the count reads 0). Set, it wins over the loads-in-small-steps row's
+/// 1 ms. Unset, 0 or not a number: nothing registered.
 ///
 /// [`fn_00448cc0_limited`]: engine::units::fallout_shared::modelloader_p3::fn_00448cc0_limited
 pub fn install_loader_walk_limit(e: &mut Engine, value: Option<&str>) -> Option<u32> {

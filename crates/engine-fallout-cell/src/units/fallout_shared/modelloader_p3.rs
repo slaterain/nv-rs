@@ -2337,13 +2337,15 @@ pub fn fn_00448c10(e: &mut Engine, this: Ptr) -> bool {
     true
 }
 
-/// The time limit (milliseconds) of [`fn_00448cc0_limited`] in play: 0 = the exe's own (the host's
-/// switch `NV_LOADER_WALK_MS` sets it before the first frame).
+/// The time limit (milliseconds) of [`fn_00448cc0_limited`] in play: 0 = the exe's own. The host sets
+/// it before the first frame: the loads-in-small-steps row (on in the fixes preset) to 1, the
+/// measuring switch `NV_LOADER_WALK_MS` to its value.
 pub static LOADER_WALK_MS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
-/// [`fn_00448cc0`] with another time limit in play, a port-side switch (`NV_LOADER_WALK_MS`, off by
-/// default): the walk over the queued references gives up after [`LOADER_WALK_MS`] instead of the
-/// exe's 5.0 (`0101712c`, on the same timer scale as the IO manager's millisecond budget) when the IO
+/// [`fn_00448cc0`] with another time limit in play, set by the loads-in-small-steps row (fixes
+/// preset) or `NV_LOADER_WALK_MS`: the walk over the queued references gives up after
+/// [`LOADER_WALK_MS`] instead of the exe's 5.0 (`0101712c`, milliseconds on the timer scale the IO
+/// manager's budget uses) when the IO
 /// manager is in mode 6 (play), whatever the IO manager's count (`+0x18`) says: right after a cell
 /// border the new cells' references wait in this map with none of their loads started (this walk
 /// starts them), so the count reads 0 exactly then.
@@ -2351,7 +2353,9 @@ pub static LOADER_WALK_MS: std::sync::atomic::AtomicU32 = std::sync::atomic::Ato
 /// The walk itself is unchanged: from the start of the map each call, each yielded reference's
 /// `QueuedReference::QueueMe` (slot `0x20`, `0043fed0`: starts its loads; the step `0044b8d0`
 /// takes the entry out of the map, so the walk drains it front to back), the timer looked at
-/// between entries.
+/// between entries. The walk runs as `IOManager::UpdateQueue`'s first callback (`00c3dbf0`,
+/// `+0x74`, through `00446e40`): the exe's clock for the completed loads starts before it, and so does the
+/// row's play budget (`run_00c3dbf0::fn_00c3dbf0_play_budget`) except in its catch-up for a lasting backlog.
 pub fn fn_00448cc0_limited(e: &mut Engine, this: Ptr) -> bool {
     let limit_ms = LOADER_WALK_MS.load(std::sync::atomic::Ordering::Relaxed);
     let manager = e.global::<u32>(TASK_MANAGER);
@@ -2392,8 +2396,9 @@ pub fn fn_00448cc0_limited(e: &mut Engine, this: Ptr) -> bool {
 
 // Translated from 00448cc0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Starts a timer ([`fn_00448e00`], [`bs_precision_timer_reset`]) of 5.0
-/// seconds (100000.0 when the task manager's dword at +0x68 is 6,
-/// [`fn_00448de0`]) and walks the map at `this + 0xC`: until the iterator is
+/// (100000.0 when the task manager's dword at +0x68 is not 6, [`fn_00448de0`]:
+/// a wait for loads or a loading screen), in units of the timer scale
+/// (milliseconds), and walks the map at `this + 0xC`: until the iterator is
 /// done or the timer has run out ([`fn_00448e70`]), every task it yields has
 /// its virtual function `0x20` called. Returns whether the iterator is done.
 pub fn fn_00448cc0(e: &mut Engine, this: Ptr) -> bool {
