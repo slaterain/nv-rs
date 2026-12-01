@@ -77,11 +77,10 @@ pub fn obb_query_aabb(e: &mut Engine, this: Ptr, code: Ptr, bounds: Ptr, output:
     for k in (0..12).step_by(4) {
         let origin = x87_quiet_bits(e.mem.u32(m.wrapping_add(0x10 + k)));
         let low = integer(e, b.wrapping_add(k), origin);
-        e.mem
-            .set_u32(t.wrapping_add(0x20 + k), low.wrapping_sub(1) as u32);
+        e.mem.set_i32(t.wrapping_add(0x20 + k), low.wrapping_sub(1));
         let high = integer(e, b.wrapping_add(0x10 + k), origin);
         e.mem
-            .set_u32(t.wrapping_add(0x10 + k), high.wrapping_add(1) as u32);
+            .set_i32(t.wrapping_add(0x10 + k), high.wrapping_add(1));
     }
     e.with_stack(0x40, |e, record| {
         let r = record.addr();
