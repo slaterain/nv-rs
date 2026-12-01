@@ -29,10 +29,15 @@ pub const INDEX_BUFFER_CODE: u32 = CODE_BASE + 0x0680;
 pub const VERTEX_SHADER_CODE: u32 = CODE_BASE + 0x0700;
 pub const PIXEL_SHADER_CODE: u32 = CODE_BASE + 0x0740;
 pub const DECLARATION_CODE: u32 = CODE_BASE + 0x0780;
-/// The table of the shaders and declarations made natively (stage 4, PR 4.1, [`native_create_shader`]):
-/// every slot traps ([`trap`]), so code that still calls one through its Direct3D 9 interface stops the
-/// run, named.
+/// The code of the table of the shaders and declarations made natively (stage 4, PR 4.1,
+/// [`native_create_shader`]): every slot traps ([`trap`]), so code that still calls one through its
+/// Direct3D 9 interface stops the run, named.
 pub const NATIVE_CODE: u32 = CODE_BASE + 0x07c0;
+/// Where that table is: a page of the layer's own outside the game's heap (`engine_core::mem`'s
+/// `PLATFORM_AREA`, beside Bink's state page), mapped and filled with the first resource object, so
+/// making it moves no heap block: a run lays the game's memory out as main does, with the native
+/// resources on or off (one layout for a stepped compare of the two, and none shifted for players).
+pub const NATIVE_TABLE: u32 = 0x7e15_0000;
 
 /// `IDirect3DVertexBuffer9`'s and `IDirect3DIndexBuffer9`'s slots (d3d9.h order).
 pub const BUFFER_SLOTS: [&str; 14] = [
@@ -175,7 +180,7 @@ pub(super) struct Object {
     device: u32,
     pub(super) code: u32,
     kind: Kind,
-    /// Made natively (stage 4, PR 4.1): its table is the trapping one ([`NATIVE_CODE`]), the game counts it
+    /// Made natively (stage 4, PR 4.1): its table is the trapping one ([`NATIVE_TABLE`]), the game counts it
     /// through the layer ([`native_add_ref`], [`native_release`]).
     pub(super) native: bool,
 }
@@ -418,24 +423,32 @@ pub(super) fn register_code(e: &mut Engine) {
             e.register(base + 4 * slot, f);
         }
     }
-    let traps: [crate::AbiFn; 5] = [
-        crate::entry!(0, trap_query_interface(Ptr, u32, u32) -> u32).1,
-        crate::entry!(0, trap_add_ref(Ptr) -> u32).1,
-        crate::entry!(0, trap_release(Ptr) -> u32).1,
-        crate::entry!(0, trap_get_device(Ptr, u32) -> u32).1,
-        crate::entry!(0, trap_get_bytes(Ptr, u32, u32) -> u32).1,
-    ];
-    for (slot, f) in traps.into_iter().enumerate() {
-        e.register(NATIVE_CODE + 4 * slot as u32, f);
-    }
     if resources(e).vtables.is_empty() {
+        // The trapping table's slots, registered once (with real threads a registration after the
+        // start is a late one every thread takes in), and its page.
+        let traps: [crate::AbiFn; 5] = [
+            crate::entry!(0, trap_query_interface(Ptr, u32, u32) -> u32).1,
+            crate::entry!(0, trap_add_ref(Ptr) -> u32).1,
+            crate::entry!(0, trap_release(Ptr) -> u32).1,
+            crate::entry!(0, trap_get_device(Ptr, u32) -> u32).1,
+            crate::entry!(0, trap_get_bytes(Ptr, u32, u32) -> u32).1,
+        ];
+        for (slot, f) in traps.into_iter().enumerate() {
+            e.register(NATIVE_CODE + 4 * slot as u32, f);
+        }
+        if !e.mem.is_mapped(NATIVE_TABLE) {
+            e.mem.map(NATIVE_TABLE, 0x1000);
+        }
+        for slot in 0..SHADER_SLOTS.len() as u32 {
+            e.mem
+                .set_u32(NATIVE_TABLE + 4 * slot, NATIVE_CODE + 4 * slot);
+        }
         for (base, slots) in [
             (VERTEX_BUFFER_CODE, BUFFER_SLOTS.len()),
             (INDEX_BUFFER_CODE, BUFFER_SLOTS.len()),
             (VERTEX_SHADER_CODE, SHADER_SLOTS.len()),
             (PIXEL_SHADER_CODE, SHADER_SLOTS.len()),
             (DECLARATION_CODE, SHADER_SLOTS.len()),
-            (NATIVE_CODE, SHADER_SLOTS.len()),
         ] {
             let table = e.mem.alloc(4 * slots as u32);
             for i in 0..slots as u32 {
@@ -452,7 +465,7 @@ fn make(e: &mut Engine, device: Ptr, code: u32, kind: Kind) -> u32 {
 }
 
 /// [`make`]; `native`: a shader or declaration made natively, whose table is the trapping one
-/// ([`NATIVE_CODE`]).
+/// ([`NATIVE_TABLE`]).
 fn make_as(e: &mut Engine, device: Ptr, code: u32, kind: Kind, native: bool) -> u32 {
     register_code(e);
     if super::d3d9draw::drawing_side(&device!(e).device_objects.draw) {
@@ -465,7 +478,11 @@ fn make_as(e: &mut Engine, device: Ptr, code: u32, kind: Kind, native: bool) -> 
         super::d3d9draw::created_on_drawing_side(e, what);
     }
     let object = e.mem.alloc(8);
-    let table = resources(e).vtables[&if native { NATIVE_CODE } else { code }];
+    let table = if native {
+        NATIVE_TABLE
+    } else {
+        resources(e).vtables[&code]
+    };
     e.mem.set_u32(object, table);
     resources(e).objects.insert(
         object,
@@ -764,7 +781,6 @@ fn first_native(r: &Resources) {
     }
 }
 
-/// A native shader's or declaration's count raised (its `AddRef`): the count after.
 /// The stepped threads' time slice counted for the device call a native creation stands in for (the
 /// function at `device`'s vtable `slot`), as `Engine::call` counts a call by address: so a stepped
 /// run hands over between threads where it does without the native resources (and a run with
@@ -782,17 +798,19 @@ fn own_slot_step(e: &mut Engine, object: u32, slot: u32) {
     }
 }
 
+/// A native shader's or declaration's count raised (its `AddRef`): the count after.
 fn native_add_ref(e: &mut Engine, object: u32) -> u32 {
-    own_slot_step(e, object, 1);
+    // The device lock first: the step looks the object up in the layer's state (REVIEW-1303 medium 1).
     let _device = engine_core::real_threads::device_guard(e);
+    own_slot_step(e, object, 1);
     resources(e).native.add_refs += 1;
     add_ref(e, Ptr::new(object))
 }
 
 /// A native shader's or declaration's count given back (its `Release`): as [`release`].
 fn native_release(e: &mut Engine, object: u32) -> u32 {
-    own_slot_step(e, object, 2);
     let _device = engine_core::real_threads::device_guard(e);
+    own_slot_step(e, object, 2);
     resources(e).native.releases += 1;
     release(e, Ptr::new(object))
 }

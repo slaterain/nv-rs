@@ -6450,7 +6450,7 @@ pub(crate) mod tests {
         // depend on what the layer allocates in the game's memory; the heap holds each block at its
         // exe pool's size (`engine_core::mem::block_bytes`), so a change there re-pins the digest.
         assert_eq!(
-            digest, 10_051_973_335_679_878_958,
+            digest, 6_478_585_233_084_394_086,
             "the model's answers' digest"
         );
     }
@@ -13312,6 +13312,11 @@ pub(crate) mod tests {
                 super::super::d3d9resource::NATIVE_CODE,
                 "the trapping table"
             );
+            assert_eq!(
+                nat.e.mem.u32(object),
+                super::super::d3d9resource::NATIVE_TABLE,
+                "its page, outside the heap"
+            );
         }
         let (old_cmds, nat_cmds) = (native_drain(&old.log), native_drain(&nat.log));
         assert_eq!(
@@ -14186,7 +14191,9 @@ pub(crate) mod tests {
         entry_step("another thread's calls in a half");
         let (w, setup) = another_threads_calls_in_a_half();
         entry_step("another thread's section and main's half");
-        another_threads_section_and_main_s_half(w, setup);
+        let w = another_threads_section_and_main_s_half(w, setup);
+        entry_step("a native object counted without the device lock held");
+        a_native_count_takes_the_device_lock(w);
     }
 
     /// A slot that a mod's function is registered over, or whose vtable word a mod replaced, goes
@@ -14785,7 +14792,7 @@ pub(crate) mod tests {
     /// that thread has ended its section, main's next half opens. The model and what reached the
     /// card are the same as the same calls made in that order without sections. `w` is the world
     /// that forked before (one pool a process), `setup` what its log held before its calls there.
-    fn another_threads_section_and_main_s_half(mut w: BulkWorld, setup: Vec<Vec<u8>>) {
+    fn another_threads_section_and_main_s_half(mut w: BulkWorld, setup: Vec<Vec<u8>>) -> BulkWorld {
         use engine_core::native_draw::{self as nd, Pass};
         use engine_core::real_threads as rt;
         use std::sync::atomic::{AtomicU8, Ordering::SeqCst};
@@ -14929,6 +14936,83 @@ pub(crate) mod tests {
         let [a, b] = &mut sims;
         assert!(!a.seen.is_empty());
         assert_eq!(a.seen, b.seen, "what reached the card");
+        w
+    }
+
+    /// REVIEW-1303 medium 1: with real threads, a native object's `AddRef` and `Release` take the
+    /// device lock before they reach the layer's state (the time slice's look-up of the object
+    /// included), as the old path's device entry does. Main, outside any section and without the
+    /// lock, counts a native declaration; then, while another game thread holds its interface
+    /// section, main's count waits for the lock and is one boundary from another thread of that
+    /// section. `w` is the world that forked before (one pool a process).
+    fn a_native_count_takes_the_device_lock(mut w: BulkWorld) {
+        use engine_core::native_draw::{self as nd, Pass};
+        use engine_core::real_threads as rt;
+        use std::sync::atomic::{AtomicU8, Ordering::SeqCst};
+        let (dev, scratch) = (w.dev, w.scratch);
+        nd::resources_for_tests(Some(true));
+        native_resource_data(&mut w.e, scratch, 0);
+        let decl = {
+            let _device = rt::device_guard(&w.e);
+            let made = nd::create_declaration(&mut w.e, dev, scratch + 0x40, scratch + 0x80);
+            assert_eq!(made, Some(D3D_OK));
+            w.e.mem.u32(scratch + 0x80)
+        };
+        nd::resources_for_tests(None);
+        assert!(nd::is_native(&w.e, decl));
+        assert!(!rt::device_lock_held(&w.e), "main holds no device lock");
+        assert_eq!(nd::add_ref(&mut w.e, decl).u32(), 2);
+        assert_eq!(nd::release(&mut w.e, decl).u32(), 1);
+        assert!(!rt::device_lock_held(&w.e), "given back");
+        let game: fn(&mut Engine, u32, u32, &[u32]) -> u32 =
+            |e, dev, slot, args| rt::device_vcall(e, dev, slot, args).u32();
+        let boundaries = |e: &Engine| {
+            let _device = rt::device_guard(e);
+            let (_, boundaries, ..) =
+                super::native::counts_for_tests(device_ref!(e)).expect("a section");
+            boundaries
+        };
+        let before = boundaries(&w.e);
+        let step = AtomicU8::new(0);
+        let until = |n: u8, what: &str| {
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+            while step.load(SeqCst) < n {
+                assert!(std::time::Instant::now() < deadline, "never came: {what}");
+                std::thread::yield_now();
+            }
+        };
+        let main_s = std::sync::Mutex::new(None);
+        let job: &(dyn Fn(&mut Engine, usize) + Sync) = &|h: &mut Engine, i: usize| {
+            if i == 1 {
+                super::super::d3d9real::TEST_WGPU_DRAWS.with(|t| t.set(Some(true)));
+                nd::pass_for_tests(h, Pass::Interface, |h| {
+                    assert!(nd::in_section(), "the other thread's section opens");
+                    interface_calls(h, dev, scratch, game);
+                    step.store(1, SeqCst);
+                    assert!(
+                        rt::device_waited_for_tests(h),
+                        "main's count waits for the device lock"
+                    );
+                    assert_eq!(game(h, dev, 4 * 57, &[14, 1]), D3D_OK);
+                    until(2, "main's count");
+                });
+                super::super::d3d9real::TEST_WGPU_DRAWS.with(|t| t.set(None));
+            } else {
+                until(1, "the other thread's section");
+                let n = nd::add_ref(h, decl).u32();
+                *main_s.lock().unwrap() = Some((n, boundaries(h)));
+                step.store(2, SeqCst);
+            }
+        };
+        assert!(rt::fork_join(&mut w.e, 1, job), "the helper ran");
+        let (n, during) = main_s.lock().unwrap().take().expect("main's part ran");
+        assert_eq!(n, 2, "counted by the layer");
+        assert_eq!(
+            during[1],
+            before[1] + 1,
+            "one boundary from another thread: {before:?} -> {during:?}"
+        );
+        assert_eq!(nd::release(&mut w.e, decl).u32(), 1);
     }
 
     /// The check of the direct writes (`NV_NATIVE_DRAW_CHECK`) finds a direct write that stores

@@ -110,8 +110,10 @@
 //!   ([`PLATFORM_AREA`]): the code addresses of its COM objects and procedures (DirectInput,
 //!   DirectSound, DirectShow, Direct3D 9, NVAPI, `GetProcAddress` answers, from 0x7E000000),
 //!   module handles (0x7E100000..0x7E130000), the Bink state page (0x7E140000, mapped), the
-//!   D3DX handles (from 0x7E300000, never mapped) and the render helpers' TLS blocks and stacks
-//!   ([`HELPER_AREA`], 0x7E400000..0x7E800000, mapped when the helpers are made); then the
+//!   native Direct3D 9 resources' trapping table (0x7E150000, mapped with the first resource
+//!   object), the D3DX handles (from 0x7E300000, never mapped) and the render helpers' TLS
+//!   blocks and stacks ([`HELPER_AREA`], 0x7E400000..0x7E800000, mapped when the helpers are
+//!   made); then the
 //!   built-in script extenders' code
 //!   addresses ([`EXTENDER_CODE`], 0x7E800000..0x7F000000) and the built-ins' static data
 //!   ([`BUILTIN_DATA`], 0x7F000000..0x80000000: command tables, their strings and parameter
