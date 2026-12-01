@@ -5632,8 +5632,9 @@ fn sb_world(e: &mut Engine, seed: u32, with_reference: bool) -> Vec<u32> {
             SEEN_SLOT_168
         };
         sb_fold(e, 0x168, seen, &[a[0], k]);
+        // Only the first call answers none: the exe reads through the later answers unchecked.
         ret(match sb_knob(e, 17 + 2 * (k % 3), 2) {
-            0 => 0,
+            0 if k == 0 => 0,
             1 => SB_PTRS,
             2 => SB_PTRS + 4,
             _ => SB_PTRS + 8,
