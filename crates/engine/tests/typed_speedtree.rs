@@ -42,8 +42,6 @@ const INVALID_COUNT: u32 = LOG + 0xff4;
 const RAND_STATE: u32 = LOG + 0xff8;
 /// The thread data `_getptd` answers (the crt family's `rand` keeps its state at `+0x14`).
 const THREAD_DATA: u32 = LOG + 0xe00;
-/// Whether ParseString builds its string on the heap.
-const HEAP_STRING: u32 = LOG + 0xfe0;
 
 const OPERATOR_NEW: u32 = 0x0040_1000;
 const INVALID_PARAMETER: u32 = 0x00ec_7c56;
@@ -58,7 +56,6 @@ const SSE2_AVAILABLE: u32 = 0x0127_0a6c;
 const SSE2_PAGE: u32 = 0x0127_0000;
 const POW: u32 = 0x00ec_9ac0;
 const ABSOLUTE_VALUE: u32 = 0x00ec_6cde;
-const PARSE_STRING: u32 = 0x00b3_ee40;
 const FROND_BEGIN_GUIDE: u32 = 0x00b1_88d0;
 const FROND_ADD_POINT: u32 = 0x00b1_8a60;
 const FROND_END_GUIDE: u32 = 0x00b1_8b70;
@@ -287,13 +284,6 @@ fn spline_key(e: &mut Engine, text: u32, on_heap: bool) {
     }
 }
 
-/// `ParseString` reads the spline key into its output string.
-fn parse_string(e: &mut Engine, a: &[u32]) -> Ret {
-    logged(e, a, 0xee40);
-    spline_key(e, a[1], e.mem.u32(HEAP_STRING) != 0);
-    ret(a[1])
-}
-
 /// The exe's constants and the statics, and the stand-ins.
 fn world(e: &mut Engine) {
     world_with(e, false);
@@ -345,6 +335,7 @@ fn world_with(e: &mut Engine, crt_direct: bool) {
         e.mem.set_u32(at, bits);
     }
     e.mem.set_f32(0x010a_57dc, 1.0 / 499.0);
+    e.mem.set_u32(0x0101_73f0, u32::MAX);
     e.mem.set_u32(ANGLE_PERIOD, TWO_PI);
     e.mem.set_u32(RING_ANGLE_OFFSET, 0x3fc9_0fdb);
     words(e, UP_VECTOR, &[0, 0, ONE]);
@@ -362,7 +353,6 @@ fn world_with(e: &mut Engine, crt_direct: bool) {
         (FROND_BEGIN_GUIDE, frond_begin),
         (FROND_ADD_POINT, frond_add),
         (FROND_END_GUIDE, frond_end),
-        (PARSE_STRING, parse_string),
     ] {
         e.register(addr, double);
     }
@@ -1121,14 +1111,16 @@ fn speedtree_int_vector_code() {
         .assert_same();
 }
 
-/// Calls inlined by the Forms family's string tidy and word-vector constructor.
-const FORMS_IN_PLACE: [u32; 6] = [
+/// Calls inlined by the Forms family's string code and word-vector constructor.
+const FORMS_IN_PLACE: [u32; 8] = [
     0x0044_a880,
     0x0044_a8c0,
     0x0044_a970,
     0x0044_a9d0,
     0x0044_ab90,
     0x0068_15c0, // the allocator's empty constructor
+    0x0065_f7f0,
+    0x0082_5c00,
 ];
 
 #[test]
@@ -1147,7 +1139,6 @@ fn speedtree_parse_branch_parameter() {
                 e.register(OPERATOR_NEW, |_, _| ret(0));
             } else {
                 let on_heap = key_kind == 2;
-                e.mem.set_u32(HEAP_STRING, u32::from(on_heap));
                 e.mem.set_u32(0x0101_73f0, u32::MAX); // std::string::npos
                 let comparator = block(e, 4, &[0]);
                 e.call(0x00b3_b770, &args![SPLINE_CACHE, comparator, 0u32]);
@@ -1161,7 +1152,20 @@ fn speedtree_parse_branch_parameter() {
                 e.call(0x0044_9fd0, &args![cached + 0x3c]);
                 e.mem.set_u32(slot, cached);
             }
-            vec![block(e, 0x20, &[0x4444_4444])]
+            let name: &[u8] = if c.word(0) == 2 {
+                b"abcdefghijklmnopqrst"
+            } else {
+                b"oak"
+            };
+            let count = u32::try_from(name.len()).unwrap();
+            let bytes = block(e, count + 4, &[count]);
+            e.mem.write(bytes + 4, name);
+            let file = block(
+                e,
+                0x1c,
+                &[0, 0, 0, 0, bytes, bytes + 4 + count, bytes + 4 + count],
+            );
+            vec![file]
         })
         .run()
         .assert_same();
