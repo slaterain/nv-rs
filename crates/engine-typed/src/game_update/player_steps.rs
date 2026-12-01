@@ -34,16 +34,19 @@
 //! puts a site inside one; JIP's commands call `PlayerCharacter::SetFirstPerson` (`00950110`) by
 //! address, which reaches the registration.
 //!
-//! **Floats.** Main only. A float step is the translation's: the operands widened to `f64`, the
-//! result rounded to the `f32` the exe stores (one operation: the same as `f32` arithmetic); the
-//! turn timer's subtraction goes through the x87 helpers as its translation does, and a float the
-//! exe copies through the x87 (`FLD`/`FSTP`) is quieted.
+//! **Floats.** Main only (24-bit x87 precision). A single sum or difference of two floats is the
+//! translation's step: widened to `f64` and rounded once to the `f32` the exe stores, which is the
+//! x87's result. The steps where that is not so go through the x87 helpers at the running
+//! thread's precision, in the translations too: the animation movement's offset (a product kept on
+//! the x87 stack, then a difference), the products with the update multipliers (which can fall
+//! below the float's normal range), and the turn timer's subtraction. A float the exe copies
+//! through the x87 (`FLD`/`FSTP`) is quieted.
 
 use super::{frame, node_is_end, readers, FAMILY};
 use crate::{ai, animation, collision, crt, dispatch, draw, extra_data, forms, pathing};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
-use engine_core::x87::{x87_load32, x87_m32, x87_quiet, x87_sub};
+use engine_core::x87::{x87_load32, x87_m32, x87_mul, x87_quiet, x87_store32, x87_sub};
 use engine_core::{args, typed_call, Engine};
 
 /// The player's fields (the AI crate's `PlayerCharacter` and `Actor` layouts).
@@ -777,7 +780,8 @@ pub fn update_animations(e: &mut Engine, this: u32) {
     e.mem.set_u8(UPDATE_NESTING, depth.wrapping_add(1));
     let seconds = frame_seconds(e);
     let multiplier = e.call(PLAYER_UPDATE_MULT, &args![VATS_OBJECT]).f64();
-    let delta = narrow(multiplier * seconds);
+    // `FMUL` the seconds (a double) at the thread's precision, then `FSTP`.
+    let delta = f32::from_bits(x87_store32(x87_mul(multiplier, seconds)));
     let minus_one = e.mem.f32(MINUS_ONE_FLOAT);
     let third = typed_call!(FAMILY, 0x0095_0a60, animation(e, this, 0));
     if third != 0 {
@@ -896,7 +900,11 @@ pub fn force_move_mode(e: &mut Engine, this: u32, mode: u32) {
 fn vats_scaled(e: &mut Engine, this: u32, value: f32) -> f32 {
     if e.mem.u32(VATS_OBJECT.wrapping_add(8)) == 4 && this == e.mem.u32(VATS_TARGET_ACTOR) {
         let multiplier = e.call(TARGET_UPDATE_MULT, &args![VATS_OBJECT]).f32();
-        return narrow(f64::from(multiplier) * f64::from(value));
+        // `FMUL` the float at the thread's precision, then `FSTP`.
+        return f32::from_bits(x87_store32(x87_mul(
+            f64::from(multiplier),
+            x87_m32(value.to_bits()),
+        )));
     }
     value
 }
@@ -1005,7 +1013,9 @@ fn animation_movement(e: &mut Engine, this: u32, anim: u32, player: u32) {
         e.mem.f32(slot.addr() + 8)
     });
     if z != 0.0 {
-        let offset = narrow(f64::from(z) - f64::from(z) * f64::from(scale));
+        // `FLD z; FMUL scale; FSUBR z`: the product rounded at the thread's precision first.
+        let product = x87_mul(x87_load32(z.to_bits()), x87_m32(scale.to_bits()));
+        let offset = f32::from_bits(x87_store32(x87_sub(x87_m32(z.to_bits()), product)));
         let position = e.vcall(this, 0x1f4, &args![]).u32();
         let height = e.mem.f32(position.wrapping_add(8));
         let new_height = narrow(f64::from(height) - f64::from(offset));

@@ -2257,7 +2257,11 @@ fn vats_scaled(e: &mut Engine, this: Ptr<Actor>, value: f32) -> f32 {
         let multiplier = e
             .call(VATS_TARGET_UPDATE_MULT, &args![VATS_STATE_OBJECT])
             .f32();
-        return (multiplier as f64 * value as f64) as f32;
+        // `FMUL` the float at the thread's precision, then `FSTP`.
+        return f32::from_bits(x87_store32(x87_mul(
+            multiplier as f64,
+            x87_m32(value.to_bits()),
+        )));
     }
     value
 }
@@ -3136,7 +3140,11 @@ pub fn actor_update_animation_movement(
                     });
                     let z = f32::from_bits(vector[2]);
                     if z != 0.0 {
-                        let offset = (z as f64 - z as f64 * scale as f64) as f32;
+                        // `FLD z; FMUL scale; FSUBR z`: the product rounded at the thread's
+                        // precision first.
+                        let product = x87_mul(x87_load32(z.to_bits()), x87_m32(scale.to_bits()));
+                        let offset =
+                            f32::from_bits(x87_store32(x87_sub(x87_m32(z.to_bits()), product)));
                         let position = e
                             .vcall(this.addr(), VSLOT_GET_POSITION_0X1F4, &args![])
                             .u32();

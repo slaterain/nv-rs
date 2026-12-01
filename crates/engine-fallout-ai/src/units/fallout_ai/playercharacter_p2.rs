@@ -3031,7 +3031,8 @@ pub fn fn_00950930(e: &mut Engine, this: Ptr<PlayerCharacter>) {
     e.set_global(ANIMATION_UPDATE_DEPTH, depth.wrapping_add(1));
     let frame = e.call(0x0084_d030, &args![TIMER_SOURCE_011F6394]).f64();
     let multiplier = e.call(0x009c_8cc0, &args![OBJECT_011F2250]).f64();
-    let delta = (multiplier * frame) as f32;
+    // `FMUL` the seconds (a double) at the thread's precision, then `FSTP`.
+    let delta = f32::from_bits(x87_store32(x87_mul(multiplier, frame)));
     let minus_one = e.global::<f32>(MINUS_ONE_FLOAT);
     let animation = e.call(0x0095_0a60, &args![this, 0u32]).u32();
     if animation != 0 {
