@@ -448,17 +448,18 @@ fn parse_texture(e: &mut Engine, file: Ptr, texture: Ptr<SIdvLeafTexture>, frame
                 e.set(texture, SIdvLeafTexture::m_fColorVariance, variance);
             }
             3 => {
-                let npos = e.mem.u32(STRING_NPOS);
                 let filename = texture.addr() + 0x14;
                 let parsed = frame + parse_frame::PARSED;
                 e.call(PARSE_STRING, &args![file, parsed]);
                 let copy = frame + parse_frame::COPY;
                 e.call(STRING_COPY, &args![copy, parsed]);
                 e.call(STRING_TIDY, &args![parsed, true, 0u32]);
+                let npos = e.mem.u32(STRING_NPOS);
                 e.call(STRING_ASSIGN, &args![filename, copy, 0u32, npos]);
                 e.call(STRING_TIDY, &args![copy, true, 0u32]);
                 let name = frame + parse_frame::NAME;
                 let reduced = e.call(FILENAME_NO_PATH, &args![filename, name]).u32();
+                let npos = e.mem.u32(STRING_NPOS);
                 e.call(STRING_ASSIGN, &args![filename, reduced, 0u32, npos]);
                 e.call(STRING_TIDY, &args![name, true, 0u32]);
             }
@@ -500,17 +501,17 @@ fn parse_textures(e: &mut Engine, this: Ptr<SIdvLeafInfo>, file: Ptr, frame: u32
     let vector = this.at(SIdvLeafInfo::m_vLeafTextures);
     e.call(TEXTURE_VECTOR_CLEAR, &args![vector]);
     let default = frame.wrapping_sub(0x54);
-    fn_00b3d720(e, Ptr::new(default));
+    e.call(0x00b3_d720, &args![default]);
     let mut value = [0u32; 21];
     for (i, word) in value.iter_mut().enumerate() {
         *word = e.mem.u32(default + 4 * i as u32);
     }
-    texture_vector_resize(e, vector.cast(), count as u32, LeafTextureArg(value));
+    e.call(0x00b3_d910, &args![vector, count, LeafTextureArg(value)]);
 
     let mut i: i32 = 0;
     while i < count {
         let local = Ptr::<SIdvLeafTexture>::new(frame + parse_frame::TEXTURE);
-        fn_00b3d720(e, local);
+        e.call(0x00b3_d720, &args![local]);
         parse_texture(e, file, local, frame);
         let textures = vector.addr();
         let size = texture_vector_size(e, textures);
@@ -1038,6 +1039,39 @@ mod tests {
         assert_eq!(e.get(info, SIdvLeafInfo::m_fDimmingScalar), 0.5);
         // Nothing but the file reads happened.
         assert!(calls.borrow().is_empty());
+    }
+
+    #[test]
+    fn leaf_filename_assignment_reads_the_count_at_each_call() {
+        let tokens = vec![0x3f1, 0, 1, 0, 0xfa3, 0x3f0, 0x3f2, 0x3ed];
+        let (mut e, calls) = parse_engine(tokens, vec![], vec![], vec![]);
+        let info = e.new_object::<SIdvLeafInfo>();
+        let elements = e.mem.alloc(0x54);
+        let vector = info.addr() + 0x10;
+        e.mem.set_u32(vector + 0x0c, elements);
+        e.mem.set_u32(vector + 0x10, elements);
+        e.register(TEXTURE_VECTOR_INSERT, |e, a| {
+            let first = e.mem.u32(a[0] + 0x0c);
+            e.mem.set_u32(a[0] + 0x10, first + a[3] * 0x54);
+            Ret::default()
+        });
+        e.register(TEXTURE_COPY, |_, a| a[0].into_ret());
+        e.register(PARSE_STRING, |e, a| {
+            e.set_global(STRING_NPOS, 3u32);
+            a[1].into_ret()
+        });
+        e.register(FILENAME_NO_PATH, |e, a| {
+            e.set_global(STRING_NPOS, 2u32);
+            a[1].into_ret()
+        });
+        e.call(0x00b3_d1b0, &args![info, 0u32]);
+        let counts: Vec<u32> = calls
+            .borrow()
+            .iter()
+            .filter(|(address, _)| *address == STRING_ASSIGN)
+            .map(|(_, arguments)| arguments[3])
+            .collect();
+        assert_eq!(counts, [3, 2]);
     }
 
     #[test]
