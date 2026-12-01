@@ -2913,8 +2913,8 @@ fn speedtree_compute_wind_effect() {
 
 #[test]
 fn rounding_compute_wind_effect() {
-    // `(rotated - original) * weight + original` with the product stood in: 0x414b5853 rounded
-    // each step, 0x414b5852 once.
+    // `(rotated - original) * weight + original` with a translation-only matrix: 0x414b5853
+    // rounded each step, 0x414b5852 once.
     for base in ROUNDING_BY_THREAD {
         Diff::new(entry!(
             0x00b3_0800,
@@ -2936,10 +2936,12 @@ fn rounding_compute_wind_effect() {
                     coords: true,
                 },
             );
-            e.register(0x00b0_5000, |e, a| {
-                words(e, a[1], &[WIND_MOVED, WIND_MOVED, WIND_MOVED]);
-                ret(a[1])
-            });
+            let table = e.mem.u32(WIND_MATRICES);
+            for matrix in 0..8 {
+                let at = table + 0x40 * matrix;
+                words(e, at, &[0; 12]);
+                words(e, at + 0x30, &[WIND_MOVED; 3]);
+            }
             let originals = e.mem.u32(g + 0xa0 + 0x0c);
             let weights = e.mem.u32(g + 0x160 + 0x0c);
             for v in 0..4 {

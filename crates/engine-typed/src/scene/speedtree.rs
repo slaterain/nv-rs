@@ -23,13 +23,13 @@
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
 
 use super::FAMILY;
-use crate::crt;
+use crate::{crt, speedtree as speedtree_family};
 use engine_core::ptr::Ptr;
 use engine_core::x87::{
     fistp_chop, x87_add, x87_div, x87_load32, x87_m32, x87_mul, x87_quiet_bits, x87_store32,
     x87_sub,
 };
-use engine_core::{args, typed_call, Engine};
+use engine_core::{typed_call, Engine};
 
 /// A `CSpeedTreeRT`'s tree engine (+0) and instance data (+0x34); the instance data's position (+4)
 /// and level of detail (+0x10).
@@ -48,9 +48,7 @@ const ENGINE_BRANCH_LEVELS: u32 = 0x78;
 const ENGINE_LEAF_LEVELS: u32 = 0xd8;
 /// The camera position every tree's distance is taken from (`CVec3` at `011f8e9c`).
 const CAMERA_POSITION: u32 = 0x011f_8e9c;
-/// `CSpeedTreeRT::SetError` (`00b09270`, `cdecl`, the message) and the message `SetLodLevel`
-/// reports a level outside 0..1 with (`010a5094`).
-const SET_ERROR: u32 = 0x00b0_9270;
+/// The message `SetLodLevel` reports a level outside 0..1 with (`010a5094`).
 const BAD_LOD_MESSAGE: u32 = 0x010a_5094;
 /// The constants the exe compares and stores: the doubles 0.0 (`01012060`), 1.0 (`01012070`) and
 /// -1.0 (`0101a6b0`), the float -1.0 (`01012054`).
@@ -100,7 +98,11 @@ pub fn set_lod_level(e: &mut Engine, this: Ptr, lod: f32) {
     // `FCOMP 0.0; TEST AH, 1`: below or unordered is the error; `FCOMP 1.0; TEST AH, 0x41; JP`:
     // above (or unordered) is too.
     if !(level >= ZERO) || level > ONE {
-        e.call(SET_ERROR, &args![BAD_LOD_MESSAGE]);
+        typed_call!(
+            speedtree_family::FAMILY,
+            0x00b0_9270,
+            speedtree_family::speedtreert::set_error(e, BAD_LOD_MESSAGE)
+        );
         return;
     }
     let word = x87_quiet_bits(lod.to_bits());
