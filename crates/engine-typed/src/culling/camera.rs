@@ -3,7 +3,9 @@
 //! shadow lights' cameras, the first-person and water cameras: `WorldToCameraMatrix` had 10 of
 //! 14,390 main-thread samples on the street, MEASURED 2026-11-20 on nov20a), its world bound, the
 //! view frustum the shadow lights set each frame, the aspect refit, the projection of a point onto
-//! the port, and the frustum and plane constructors.
+//! the port, the frustum and plane constructors, and the camera's own constructor and deleting
+//! destructor (`00a712f0`, about 11 calls a frame on the street in the 2026-11-16 profile;
+//! `00a70050`).
 //!
 //! The arithmetic is written once over [`Real`]: the exe's operations in its order at the running
 //! thread's precision, a float rounded where the exe stores one. A float the exe moves through the
@@ -402,5 +404,91 @@ pub fn plane_through_points(e: &mut Engine, this: Ptr, p0: Ptr, p1: Ptr, p2: Ptr
         plane_constant::<f64>(n, p)
     };
     e.mem.set_u32(base + 0xc, constant);
+    this
+}
+
+/// `NiCamera`'s vtable, its size, and its `m_fLODAdjust` (+0x110).
+const NI_CAMERA_VTABLE: u32 = 0x0109_cb9c;
+const NI_CAMERA_SIZE: u32 = 0x114;
+const LOD_ADJUST: u32 = 0x110;
+/// The constants a new camera's frustum takes: far (`010162c0`), the half extent (`01016248`) and its
+/// negative (`0102295c`), the minimum near plane (`0101e2bc`), the far-near ratio (`01022958`).
+const DEFAULT_FAR: u32 = 0x0101_62c0;
+const DEFAULT_HALF_EXTENT: u32 = 0x0101_6248;
+const DEFAULT_NEGATIVE_HALF_EXTENT: u32 = 0x0102_295c;
+const DEFAULT_MIN_NEAR: u32 = 0x0101_e2bc;
+const DEFAULT_MAX_FAR_NEAR_RATIO: u32 = 0x0102_2958;
+/// The sized delete (`00aa1460`).
+const SIZED_DELETE: u32 = 0x00aa_1460;
+const ONE: u32 = 0x3f80_0000;
+
+// Typed from 00a712f0
+/// `NiCamera::NiCamera` (`thiscall(this)`): `NiAVObject`'s constructor (`00a5aa20`), the vtable, the
+/// frustum's ortho byte (`00a71b70` with 0); the port (0, 1, 1, 0), the frustum (left and bottom the
+/// negative half extent, right and top the half extent, near 1.0, the far plane, not ortho), the
+/// minimum near plane and the far-near ratio from the exe's constants, `m_fLODAdjust` 1.0. Then the
+/// world data with a cleared update data (`00a68c60`), the world-to-camera matrix (`00a70ba0`) and
+/// the world bound (`00a70b40`). Answers `this`.
+pub fn camera_new(e: &mut Engine, this: Ptr) -> Ptr {
+    let t = this.addr();
+    typed_call!(
+        crate::scene::FAMILY,
+        0x00a5_aa20,
+        crate::scene::node::object_new(e, this)
+    );
+    e.mem.set_u32(t, NI_CAMERA_VTABLE);
+    typed_call!(FAMILY, 0x00a7_1b70, frustum_new(e, Ptr::new(t + LEFT), 0));
+    let half = e.mem.u32(DEFAULT_HALF_EXTENT);
+    let negative = e.mem.u32(DEFAULT_NEGATIVE_HALF_EXTENT);
+    for (at, value) in [
+        (PORT_LEFT, 0),
+        (PORT_RIGHT, ONE),
+        (PORT_TOP, ONE),
+        (PORT_BOTTOM, 0),
+        (NEAR, ONE),
+        (FAR, e.mem.u32(DEFAULT_FAR)),
+        (TOP, half),
+        (BOTTOM, negative),
+        (LEFT, negative),
+        (RIGHT, half),
+        (MIN_NEAR, e.mem.u32(DEFAULT_MIN_NEAR)),
+        (MAX_FAR_NEAR_RATIO, e.mem.u32(DEFAULT_MAX_FAR_NEAR_RATIO)),
+        (LOD_ADJUST, ONE),
+    ] {
+        e.mem.set_u32(t + at, value);
+    }
+    e.mem.set_u8(t + ORTHO, 0);
+    e.with_stack(0xc, |e, data| {
+        let data = data.addr();
+        // `NiUpdateData`: the time 0.0 and its five flag bytes cleared.
+        e.mem.set_u32(data, 0);
+        for flag in 4..9 {
+            e.mem.set_u8(data + flag, 0);
+        }
+        typed_call!(
+            FAMILY,
+            0x00a6_8c60,
+            update::update_world_data(e, this.cast(), data)
+        );
+    });
+    typed_call!(FAMILY, 0x00a7_0ba0, world_to_camera(e, this));
+    typed_call!(FAMILY, 0x00a7_0b40, update_world_bound(e, this));
+    this
+}
+
+// Typed from 00a70050
+/// `NiCamera`'s deleting destructor (`thiscall(this, flags)`): the vtable, `NiAVObject`'s destructor
+/// body (`00a5a390`), then the sized delete of 0x114 bytes (`00aa1460`) with bit 0 of the flags.
+/// Answers `this`.
+pub fn camera_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
+    e.mem.set_u32(this.addr(), NI_CAMERA_VTABLE);
+    typed_call!(
+        crate::scene::FAMILY,
+        0x00a5_a390,
+        crate::scene::node::object_drop(e, this)
+    );
+    if flags & 1 != 0 {
+        e.call(SIZED_DELETE, &args![this, NI_CAMERA_SIZE]);
+    }
     this
 }

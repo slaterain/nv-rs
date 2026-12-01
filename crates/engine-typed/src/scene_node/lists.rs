@@ -1235,14 +1235,12 @@ fn free_array(e: &mut Engine, array: u32) {
     }
 }
 
-/// The first index of `value` in an array (its count read once, its buffer at each step, a null
-/// buffer never matching), as the exe inlines the search.
+/// The first index of `value` in an array (its count and buffer read once before the loop, as the
+/// exe loads them; a null buffer never matching), as the exe inlines the search.
 fn index_in(e: &Engine, array: u32, value: u32) -> Option<u32> {
     let count = e.mem.u32(array.wrapping_add(ARRAY_COUNT));
-    (0..count).find(|&i| {
-        let buffer = e.mem.u32(array.wrapping_add(ARRAY_BUFFER));
-        buffer != 0 && e.mem.u32(buffer.wrapping_add(4 * i)) == value
-    })
+    let buffer = e.mem.u32(array.wrapping_add(ARRAY_BUFFER));
+    (0..count).find(|&i| buffer != 0 && e.mem.u32(buffer.wrapping_add(4 * i)) == value)
 }
 
 // Typed from 00b5ddf0

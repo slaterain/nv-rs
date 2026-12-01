@@ -140,7 +140,9 @@ fn stand_ins(e: &mut Engine) {
         e.mem.set_u32(a[0], n);
         ret(n)
     });
-    e.register(0x00a6_9400, logged::<0x01>);
+    // The culling process's constructor is the culling family's (named here): it runs, its planes
+    // taking `NiPoint3::ZERO` (`011f426c`).
+    e.map(0x011f_4000, 0x1000);
     e.register(0x0041_fd00, logged::<0x02>);
     e.register(0x00a6_93e0, logged::<0x04>);
     e.register(0x005d_8a70, |e, a| {

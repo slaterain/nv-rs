@@ -189,7 +189,7 @@ pub fn ni_culling_process_process(
         return;
     }
     e.mem.set_u32(t + 0xc, camera.addr());
-    fn_00a694a0(e, this, Ptr::new(camera.addr() + 0xdc));
+    e.call(0x00a6_94a0, &args![this, camera.addr() + 0xdc]);
     let mut saved = 0;
     if visible_set != 0 {
         saved = e.mem.u32(t + 8);
@@ -237,7 +237,7 @@ pub fn ni_culling_process_process_ov2(e: &mut Engine, this: Ptr, object: Ptr) {
             return;
         }
     } else if (flags >> 0xb) & 1 == 0 && e.mem.u32(this.addr() + 0x8c) != 0 {
-        ni_culling_process_do_culling(e, this, object);
+        e.call(0x00a6_94e0, &args![this, object]);
         return;
     }
     e.vcall(object.addr(), 0xd4, &args![this]);

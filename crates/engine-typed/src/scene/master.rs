@@ -306,7 +306,6 @@ const BLOCK_FREE: u32 = 0x00aa_10f0;
 const MEMORY_MANAGER: u32 = 0x011f_6238;
 const MEMORY_FREE: u32 = 0x00aa_4060;
 const SIZED_FREE: u32 = 0x00aa_1460;
-const NODE_DESTRUCT: u32 = 0x00a5_e930;
 
 /// The child array's element block (+4), most (+8), size (+0xa), used count (+0xc), growth (+0xe).
 const ARRAY_BASE: u32 = 4;
@@ -396,7 +395,7 @@ pub fn destruct(e: &mut Engine, this: Ptr) {
         0x00e7_4d40,
         crate::scene_node::lists::remove_all(e, list)
     );
-    e.call(NODE_DESTRUCT, &args![this]);
+    typed_call!(FAMILY, 0x00a5_e930, super::node::node_drop(e, this));
 }
 
 // Typed from 00c5eb20

@@ -43,7 +43,7 @@ pub fn ni_property_state_ni_property_state(e: &mut Engine, this: Ptr) -> Ptr {
     for slot in 0..PROPERTY_COUNT {
         e.mem.set_u32(this.addr() + 4 * slot, 0);
     }
-    ni_property_state_reset(e, this);
+    e.call(0x00a8_9960, &args![this]);
     this
 }
 

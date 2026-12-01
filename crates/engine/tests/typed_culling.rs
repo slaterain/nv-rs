@@ -4453,16 +4453,13 @@ const ANSWERED_IN_PLACE: [(u32, u32); 8] = [
 
 /// None of those bodies is one an extender wraps (`WRAPS`, the game patches' `PATCH_WRAPS`: JIP LN
 /// models its vtable hooks as wraps, so the slot still holds the plain body), holds an extender's
-/// patch site, or is one a fix or plugin registers over (`overridable.tsv`): an answer in place
-/// would skip what the game expects to run.
+/// patch site (`all_sites`: the main table and the game patches' `PATCH_SITES`), or is one a
+/// fix or plugin registers over (`overridable.tsv`): an answer in place would skip what the game
+/// expects to run.
 #[test]
 fn scene_slot_answers_are_not_wrapped() {
-    use engine_core::extend::{PATCH_WRAPS, SITES, WRAPS};
-    let wrapped: Vec<u32> = WRAPS
-        .iter()
-        .chain(PATCH_WRAPS.iter().copied().flatten())
-        .map(|w| w.addr)
-        .collect();
+    use engine_core::extend::{all_sites, all_wraps};
+    let wrapped: Vec<u32> = all_wraps().map(|w| w.addr).collect();
     let overridable: Vec<u32> = include_str!("../../engine-core/data/overridable.tsv")
         .lines()
         .filter(|l| !l.starts_with('#') && !l.is_empty())
@@ -4478,7 +4475,7 @@ fn scene_slot_answers_are_not_wrapped() {
             !overridable.iter().any(|&a| inside(a)),
             "{start:08x} is overridable"
         );
-        let site = SITES.iter().find(|s| inside(s.addr));
+        let site = all_sites().find(|s| inside(s.addr));
         assert!(site.is_none(), "{start:08x} holds a site: {site:x?}");
     }
 }

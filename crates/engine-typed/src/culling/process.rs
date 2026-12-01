@@ -1,7 +1,8 @@
 //! The culling processes: the frustum test of one object (`NiCullingProcess::DoCulling`), the
 //! Bethesda process's choice of test (`BSCullingProcess::Process`) and its walk of a scene from a
-//! camera, the hand-off of a visible geometry to the accumulator, the fade-node culler, and the
-//! multi-bound box test.
+//! camera, the hand-off of a visible geometry to the accumulator, the fade-node culler, the
+//! multi-bound box test, and `NiCullingProcess` itself: its class, constructor, deleting destructor
+//! and both `Process` forms (`00a693f0`, `00a69400`, `00a69470`, `00a69570`, `00a69640`).
 
 use super::layout::{
     BSCompoundFrustum, BSCullingProcess, BSMultiBoundAABB, NiAVObject, NiBound, NiCullingProcess,
@@ -320,6 +321,145 @@ pub fn set_frustum(e: &mut Engine, this: Ptr<NiCullingProcess>, frustum: Ptr<NiF
         super::planes::frustum_planes_set(e, planes, own, world)
     );
     e.set(planes, NiFrustumPlanes::m_uiActivePlanes, 0x3f);
+}
+
+/// `NiCullingProcess`'s vtable and `NiRTTI` record.
+const NI_CULLING_PROCESS_VTABLE: u32 = 0x0109_c28c;
+const NI_CULLING_PROCESS_RTTI: u32 = 0x011f_4990;
+/// The memory manager (`011f6238`) and its `Deallocate` (`overridable.tsv`).
+const MEMORY_MANAGER: u32 = 0x011f_6238;
+const DEALLOCATE: u32 = 0x00aa_4060;
+/// The visible set holder's slots the scene form asks: take the camera (+0x8c), finish (+0x90).
+const SLOT_VISIBLE_SET_CAMERA: u32 = 0x8c;
+const SLOT_VISIBLE_SET_FINISH: u32 = 0x90;
+/// An object's flags (+0x30).
+const FLAGS: u32 = 0x30;
+
+// Typed from 00a693f0
+/// `NiCullingProcess::GetRTTI`: the class's `NiRTTI` record.
+pub fn rtti(_e: &mut Engine) -> Ptr {
+    Ptr::new(NI_CULLING_PROCESS_RTTI)
+}
+
+// Typed from 00a69400
+/// `NiCullingProcess::NiCullingProcess` (`thiscall(this, visible_set)`): the vtable, the virtual
+/// append flag cleared, the frustum from six 0.0 planes and no ortho (`00a71b80`), the six planes
+/// constructed (`00a69940`), all six active, the visible set kept and no camera. Answers `this`.
+pub fn process_new(e: &mut Engine, this: Ptr<NiCullingProcess>, visible_set: u32) -> Ptr {
+    let t = this.addr();
+    e.mem.set_u32(t, NI_CULLING_PROCESS_VTABLE);
+    e.mem.set_u8(t + 4, 0);
+    let frustum = this.at(NiCullingProcess::m_kFrustum).addr();
+    typed_call!(
+        FAMILY,
+        0x00a7_1b80,
+        super::camera::frustum_from_planes(e, Ptr::new(frustum), 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0)
+    );
+    let planes = this.at(NiCullingProcess::m_kPlanes);
+    for index in 0..6 {
+        let at = plane(planes, index).addr();
+        typed_call!(
+            FAMILY,
+            0x00a6_9940,
+            super::camera::plane_new(e, Ptr::new(at))
+        );
+    }
+    e.set(planes, NiFrustumPlanes::m_uiActivePlanes, 0x3f);
+    e.set(this, NiCullingProcess::m_pkVisibleSet, visible_set);
+    e.set(this, NiCullingProcess::m_pkCamera, 0);
+    this.cast()
+}
+
+// Typed from 00a69470
+/// `NiCullingProcess`'s deleting destructor (`thiscall(this, flags)`): the vtable; with bit 0 of the
+/// flags the block goes back to the memory manager. Answers `this`.
+pub fn process_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
+    e.mem.set_u32(this.addr(), NI_CULLING_PROCESS_VTABLE);
+    if flags & 1 != 0 {
+        e.call(DEALLOCATE, &args![MEMORY_MANAGER, this]);
+    }
+    this
+}
+
+// Typed from 00a69570
+/// `NiCullingProcess::Process` (the scene form, `thiscall(this, camera, scene, visible_set)`): with a
+/// camera and a scene, keeps the camera and sets the frustum from its own (+0xdc, `00a694a0`); a
+/// given visible set replaces the process's for the call. Without one, the holder at word +8 of
+/// `011f4748` goes into a counted local (`0066b0d0`) and, when there is one, takes the camera (slot
+/// +0x8c). The scene culls itself (`00a59e00`); with the holder, the renderer gets the camera
+/// (`004e9bb0`) and the holder finishes (slot +0x90). The visible set comes back, the camera is
+/// cleared and the local released.
+pub fn process_scene(
+    e: &mut Engine,
+    this: Ptr<NiCullingProcess>,
+    camera: Ptr,
+    scene: Ptr<NiAVObject>,
+    visible_set: u32,
+) {
+    if camera.is_null() || scene.is_null() {
+        return;
+    }
+    e.set(this, NiCullingProcess::m_pkCamera, camera.addr());
+    let camera_frustum = Ptr::<NiFrustum>::new(camera.addr().wrapping_add(0xdc));
+    typed_call!(FAMILY, 0x00a6_94a0, set_frustum(e, this, camera_frustum));
+    let mut saved = 0;
+    if visible_set != 0 {
+        saved = e.get(this, NiCullingProcess::m_pkVisibleSet);
+        e.set(this, NiCullingProcess::m_pkVisibleSet, visible_set);
+    }
+    let holder = e.with_stack(4, |e, local| {
+        if e.get(this, NiCullingProcess::m_pkVisibleSet) != 0 {
+            return 0;
+        }
+        let renderer: u32 = e.global(DEFAULT_ACCUMULATOR_HOLDER);
+        let candidate = e.mem.u32(renderer.wrapping_add(8));
+        e.call(POINTER_ASSIGN, &args![local, candidate]);
+        let holder = e.mem.u32(local.addr());
+        if holder != 0 {
+            e.vcall(holder, SLOT_VISIBLE_SET_CAMERA, &args![camera]);
+        }
+        holder
+    });
+    typed_call!(FAMILY, 0x00a5_9e00, super::visible::cull(e, scene, this));
+    if holder != 0 {
+        let renderer: u32 = e.global(DEFAULT_ACCUMULATOR_HOLDER);
+        typed_call!(
+            crate::draw::FAMILY,
+            0x004e_9bb0,
+            crate::draw::packet::hand_camera(e, renderer, camera.addr())
+        );
+        e.vcall(holder, SLOT_VISIBLE_SET_FINISH, &args![]);
+    }
+    if visible_set != 0 {
+        e.set(this, NiCullingProcess::m_pkVisibleSet, saved);
+    }
+    e.set(this, NiCullingProcess::m_pkCamera, 0);
+    if holder != 0
+        && engine_core::sync_direct::interlocked_decrement(e, holder.wrapping_add(4)) as u32 == 0
+    {
+        e.vcall(holder, SLOT_DELETE, &args![]);
+    }
+}
+
+// Typed from 00a69640
+/// `NiCullingProcess::Process` (the object form, `thiscall(this, object)`): by the object's flags.
+/// The verdict in (bit 12): skipped when culled (bit 20), else shown (its `OnVisible`). Otherwise
+/// shown when always visible (bit 11) or no plane is active, and tested against the planes
+/// (`00a694e0`) when not.
+pub fn process_object(e: &mut Engine, this: Ptr<NiCullingProcess>, object: Ptr<NiAVObject>) {
+    let flags = e.mem.u32(object.addr() + FLAGS);
+    if flags & FLAG_FADE_TESTED != 0 {
+        if flags & FLAG_FADE_CULLED != 0 {
+            return;
+        }
+    } else if flags & FLAG_ALWAYS_VISIBLE == 0 {
+        let planes = this.at(NiCullingProcess::m_kPlanes);
+        if e.get(planes, NiFrustumPlanes::m_uiActivePlanes) != 0 {
+            typed_call!(FAMILY, 0x00a6_94e0, do_culling(e, this, object));
+            return;
+        }
+    }
+    object_on_visible(e, object, this.addr());
 }
 
 // Typed from 00c4f070

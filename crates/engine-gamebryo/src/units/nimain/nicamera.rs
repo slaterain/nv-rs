@@ -1365,7 +1365,7 @@ pub fn ni_camera_create_clone(
 ) -> Ptr<NiCamera> {
     let block = e.call(NI_ALLOCATE, &args![NI_CAMERA_SIZE]).u32();
     if block != 0 {
-        let clone = fn_00a712f0(e, Ptr::new(block));
+        let clone: Ptr<NiCamera> = Ptr::new(e.call(0x00a7_12f0, &args![block]).u32());
         fn_00a70f60(e, this, clone, copy_process);
         clone
     } else {
@@ -1566,7 +1566,7 @@ pub fn fn_00a71430(e: &mut Engine) -> Ptr<NiCamera> {
     if block == 0 {
         return Ptr::NULL;
     }
-    fn_00a712f0(e, Ptr::new(block))
+    Ptr::new(e.call(0x00a7_12f0, &args![block]).u32())
 }
 
 #[cfg(test)]
