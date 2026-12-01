@@ -270,12 +270,12 @@ fn stand_ins(e: &mut Engine) {
     // answers its value, as they do.
     e.register(0x00ed_5837, |e, a| {
         log(e, 0x5837, a[0]);
-        engine_core::x87::set_control_word(a[3] as u16);
+        leaf::ctrlfp(e, a[3], 0xffff);
         ret_f(f64::from_bits(u64::from(a[1]) | u64::from(a[2]) << 32))
     });
     e.register(0x00ed_588c, |e, a| {
         log(e, 0x588c, a[1]);
-        engine_core::x87::set_control_word(a[6] as u16);
+        leaf::ctrlfp(e, a[6], 0xffff);
         ret_f(f64::from_bits(u64::from(a[4]) | u64::from(a[5]) << 32))
     });
     // The square root (its double argument in two words, the result in ST0), by address on both

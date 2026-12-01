@@ -5027,7 +5027,8 @@ fn havok_apply_hard_keyframe_edges() {
 
 // ---- The constraint solver ----
 
-/// The chain solvers the translation calls as functions (they run on both sides).
+/// The chain solvers, by address on both sides (their words compare; the chain block they get is a
+/// local each side places in its own frame: `local_at`).
 const SOLVER_CHAINS: [u32; 3] = [0x00d8_93a0, 0x00d8_9690, 0x00d8_a3a0];
 /// The exe's vector callees the typed solver does in place: `00c6ccc0`, `00c6cce0`, `00891060`
 /// (with its word reads `006815c0` and its store `004a3c90`), `005dbf20` and `hkVector4::setMul3`.
@@ -5146,9 +5147,10 @@ fn row_size(kind: u8) -> u32 {
 }
 
 /// The solver's inputs: the parameter block, the schema of the case's pattern, four elements of
-/// the case's types and the accumulators, filled with the case's floats; ties zero the
-/// velocities and the rows' right-hand sides and make the accumulators -0; a NaN goes to a velocity, a
-/// right-hand side, an accumulator or the pseudo velocities' rate.
+/// the case's types and the accumulators, filled with the case's floats; ties zero the velocities and
+/// every right-hand side, and make the bounds, thresholds and radii signed zeros against
+/// accumulators of the other sign (1: +0 bounds, -0 accumulators; 2: the reverse); a NaN goes to a
+/// velocity, a right-hand side, an accumulator or the pseudo velocities' rate.
 fn solver_setup(e: &mut Engine, c: &Case) -> Vec<u32> {
     solver_world(e);
     let ties = c.word(7) != 0;

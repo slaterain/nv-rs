@@ -244,15 +244,15 @@ fn world(e: &mut Engine) {
     });
     // The C runtime's NaN and exception paths of `fabs` (`_handle_qnan1`, `_except1`): they set
     // `errno` through the thread's data, which no Diff engine has. Each puts back the saved control
-    // word (its last word) and answers its value, as they do.
+    // word (its last word, through `_ctrlfp`) and answers its value, as they do.
     e.register(0x00ed_5837, |e, a| {
         log(e, 0x5837, a[0]);
-        engine_core::x87::set_control_word(a[3] as u16);
+        leaf::ctrlfp(e, a[3], 0xffff);
         ret_f(f64::from_bits(u64::from(a[1]) | u64::from(a[2]) << 32))
     });
     e.register(0x00ed_588c, |e, a| {
         log(e, 0x588c, a[1]);
-        engine_core::x87::set_control_word(a[6] as u16);
+        leaf::ctrlfp(e, a[6], 0xffff);
         ret_f(f64::from_bits(u64::from(a[4]) | u64::from(a[5]) << 32))
     });
     // `InterlockedIncrement` and `InterlockedDecrement` (no import runs in a Diff).
@@ -327,9 +327,12 @@ fn inputs(w: &[Input]) -> Vec<Input> {
 }
 
 /// The case's float number `k` of the eight at `f` (in turn), each round after the first negated
-/// or halved, so neighbours differ.
+/// or halved, so neighbours differ. A NaN becomes 1.5: the tests put the one NaN where they want it
+/// (x87 and SSE choose differently between two NaNs, a choice the game can't see but the bytes behind
+/// a stack word show).
 fn float(case: &Case, f: usize, k: usize) -> u32 {
     let b = bits(case, f + k % 8);
+    let b = if f32::from_bits(b).is_nan() { 0x3fc0_0000 } else { b };
     match (k / 8) % 3 {
         0 => b,
         1 => b ^ SIGN,
@@ -790,7 +793,7 @@ const ACCUM_WORDS: [Input; 10] = [
     Input::Of(&[0, 2, 1, 7]),
     Input::Of(&[0, 1, 2]),
     Input::Of(&[0, 7, 2, 1, 4]),
-    Input::Of(&[0, 0x777, 0x123, 0x7f7, 0x248]),
+    Input::Of(&[0, 0x777, 0x123, 0x757, 0x244]),
     Input::Of(&[1, 0, 2]),
     Input::Of(&[0, 1, 6]),
     Input::Of(&[0, 1, 2, 3, 4]),
@@ -1115,7 +1118,7 @@ fn sequence(e: &mut Engine, case: &Case, f: usize, w: [u32; 4], tags: u32, partn
         e.mem.set_u32(s + 0x6c, list);
         e.mem.set_u16(s + 0x70, notes as u16);
     }
-    e.mem.set_u16(s + 0x68, [0xffff, 0, 2, 0x8000][index as usize % 4]);
+    e.mem.set_u16(s + 0x68, [0xffff, 0, 2, 3][index as usize % 4]);
     s
 }
 
