@@ -5640,15 +5640,18 @@ pub fn high_process_fade_update(e: &mut Engine, this: Ptr, actor: u32) -> bool {
     } else {
         FADE_ACTOR_SETTING
     };
+    // `FDIVR double` of the clock by the setting's float (`FLD dword`), stored as a float; the
+    // alpha loaded with `FLD dword` and the step added or taken off with `FADD`/`FSUB dword`: the
+    // x87 helpers give the x87's choice when both are NaNs, which plain Rust leaves open.
     let clock = e.call(FADE_CLOCK_GET_TIME, &args![FADE_CLOCK]).f64();
-    let divisor = setting_float(e, setting);
-    let step = (clock / f64::from(divisor)) as f32;
+    let divisor = x87_quiet(setting_float(e, setting));
+    let step = x87_div(clock, f64::from(divisor)) as f32;
     let zero = e.global::<f64>(ZERO_DOUBLE);
     let one = e.global::<f64>(ONE_DOUBLE);
-    let mut alpha = e.mem.f32(base + FADE_ALPHA);
+    let mut alpha = x87_quiet(e.mem.f32(base + FADE_ALPHA));
     match state {
         1 | 3 => {
-            alpha += step;
+            alpha = x87_add(f64::from(alpha), f64::from(step)) as f32;
             e.mem.set_f32(base + FADE_ALPHA, alpha);
             if f64::from(alpha) > one {
                 e.mem.set_f32(base + FADE_ALPHA, 1.0);
@@ -5657,7 +5660,7 @@ pub fn high_process_fade_update(e: &mut Engine, this: Ptr, actor: u32) -> bool {
         }
         2 => {
             if f64::from(alpha) > zero {
-                alpha -= step;
+                alpha = x87_sub(f64::from(alpha), f64::from(step)) as f32;
                 e.mem.set_f32(base + FADE_ALPHA, alpha);
                 if f64::from(alpha) < zero {
                     e.mem.set_f32(base + FADE_ALPHA, 0.0);
@@ -5667,18 +5670,18 @@ pub fn high_process_fade_update(e: &mut Engine, this: Ptr, actor: u32) -> bool {
         }
         7 => {
             if f64::from(alpha) > zero {
-                alpha -= step;
+                alpha = x87_sub(f64::from(alpha), f64::from(step)) as f32;
                 e.mem.set_f32(base + FADE_ALPHA, alpha);
                 if f64::from(alpha) <= zero {
                     e.mem.set_f32(base + FADE_ALPHA, 0.0);
                     let block = e.mem.u32(base + FADE_MOVE);
                     if block != 0 {
-                        // Script::MoveToFunctionBase(actor, cell, x, y, z), the
-                        // block's words passed as stored.
+                        // Script::MoveToFunctionBase(actor, cell, x, y, z): the cell word as
+                        // stored, x, y and z through `FLD`/`FSTP dword` (quieted).
                         let cell = e.mem.u32(block);
-                        let x = e.mem.u32(block + 4);
-                        let y = e.mem.u32(block + 8);
-                        let z = e.mem.u32(block + 12);
+                        let x = x87_quiet_bits(e.mem.u32(block + 4));
+                        let y = x87_quiet_bits(e.mem.u32(block + 8));
+                        let z = x87_quiet_bits(e.mem.u32(block + 12));
                         e.call(SCRIPT_MOVE_TO, &args![actor, cell, x, y, z]);
                         let block = e.mem.u32(base + FADE_MOVE);
                         e.call(OPERATOR_DELETE, &args![block]);
@@ -5702,7 +5705,7 @@ pub fn high_process_fade_update(e: &mut Engine, this: Ptr, actor: u32) -> bool {
                 e.mem.set_u32(base + FADE_STATE, 0);
                 return true;
             }
-            alpha -= step;
+            alpha = x87_sub(f64::from(alpha), f64::from(step)) as f32;
             e.mem.set_f32(base + FADE_ALPHA, alpha);
             if f64::from(alpha) < zero {
                 e.mem.set_f32(base + FADE_ALPHA, 0.0);
@@ -5723,7 +5726,7 @@ pub fn high_process_fade_update(e: &mut Engine, this: Ptr, actor: u32) -> bool {
             }
         }
         6 => {
-            alpha -= step;
+            alpha = x87_sub(f64::from(alpha), f64::from(step)) as f32;
             e.mem.set_f32(base + FADE_ALPHA, alpha);
             if f64::from(alpha) < zero {
                 e.mem.set_f32(base + FADE_ALPHA, 0.0);
@@ -5731,7 +5734,7 @@ pub fn high_process_fade_update(e: &mut Engine, this: Ptr, actor: u32) -> bool {
             }
         }
         5 => {
-            alpha -= step;
+            alpha = x87_sub(f64::from(alpha), f64::from(step)) as f32;
             e.mem.set_f32(base + FADE_ALPHA, alpha);
             if f64::from(alpha) < zero {
                 e.mem.set_f32(base + FADE_ALPHA, 0.0);
@@ -11121,6 +11124,44 @@ mod tests {
         e.call_log = Some(vec![]);
         assert!(!e.call(0x008f_ec10, &args![process, actor]).bool());
         assert_eq!(calls_to(&e, 0x008c_4640), vec![vec![actor]]);
+    }
+
+    #[test]
+    fn test_high_process_fade_update_nans_as_the_x87_picks_them() {
+        let mut e = Engine::new();
+        // A quiet NaN alpha fading in by 0 / 0 (the indefinite, negative): two NaNs with equal
+        // payloads, of which the x87's FADD keeps the positive one (8fecca).
+        let (process, actor) = fade_update_scene(&mut e, 1, 0.5, false);
+        stub_float(&mut e, 0x0084_d030, 0.0);
+        float_settings(&mut e, &[(0x011c_d7c8, 2.0), (0x011c_dab8, 0.0)]);
+        e.mem.set_u32(process + 0x3ec, 0x7fc0_0000);
+        e.call(0x008f_ec10, &args![process, actor]);
+        assert_eq!(e.mem.u32(process + 0x3ec), 0x7fc0_0000);
+        // A signalling NaN alpha is quieted by its FLD and kept over an ordinary step.
+        let (process, actor) = fade_update_scene(&mut e, 5, 0.5, false);
+        e.mem.set_u32(process + 0x3ec, 0x7f80_0001);
+        e.call(0x008f_ec10, &args![process, actor]);
+        assert_eq!(e.mem.u32(process + 0x3ec), 0x7fc0_0001);
+        // The move's x, y and z go through FLD/FSTP dword (quieted); the cell word is moved.
+        let (process, actor) = fade_update_scene(&mut e, 7, 0.25, false);
+        let block = e.mem.alloc(0x10);
+        e.mem.set_u32(block, 0x7f80_0001);
+        e.mem.set_u32(block + 4, 0x7f80_0001);
+        e.mem.set_f32(block + 8, 2.5);
+        e.mem.set_u32(block + 12, 0xff80_0002);
+        e.mem.set_u32(process + 0x3f4, block);
+        e.call_log = Some(vec![]);
+        e.call(0x008f_ec10, &args![process, actor]);
+        assert_eq!(
+            calls_to(&e, 0x005c_cb20),
+            vec![vec![
+                actor,
+                0x7f80_0001,
+                0x7fc0_0001,
+                2.5f32.to_bits(),
+                0xffc0_0002
+            ]]
+        );
     }
 
     /// Objects for `FindSpecialIdletoPlay`: a process whose slot `0x44`

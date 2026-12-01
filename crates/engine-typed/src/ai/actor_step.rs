@@ -27,16 +27,18 @@
 //! the process's slots, wherever the game calls those. The floats are moved (a load that quiets a
 //! signalling NaN where the exe loads with `FLD`), compared, or one operation on two floats stored
 //! as a float (the timers less a time, the fade's step, the muzzle flash's time over the time
-//! divisor), which is the exe's result at either precision. The light value's height (two
-//! subtractions) and its timer (a product and a sum) are the exe's x87 steps at the running
-//! thread's precision (`engine_core::x87`), as are their translations.
+//! divisor), which is the exe's result at either precision; the fade's step and its alpha go
+//! through the x87 helpers for the x87's choice of a NaN (an alpha and a step can both be NaNs).
+//! The light value's height (two subtractions) and its timer (a product and a sum) are the
+//! exe's x87 steps at the running thread's precision (`engine_core::x87`), as are their
+//! translations.
 
 use super::{actor_frame, FAMILY};
 use crate::native::to_float;
 use crate::{cell_refs, dispatch, extra_data, game_update, multibound};
 use crate::{pathing, scene, scene_node, slot_target};
 use engine_core::ptr::Ptr;
-use engine_core::x87::{x87_add, x87_m32, x87_mul, x87_quiet_bits, x87_sub};
+use engine_core::x87::{x87_add, x87_div, x87_m32, x87_mul, x87_quiet_bits, x87_sub};
 use engine_core::{args, typed_call, Engine};
 
 /// The player.
@@ -757,17 +759,20 @@ fn weapon_form_setup(e: &mut Engine, actor: u32) {
     if attached == 0 {
         return;
     }
+    // The weapon in hand is asked for four times (slot 0x148, 008baf32 to 008bafaf): for the test,
+    // the held object's test, the held object and the target form.
     let process = process_of(e, actor);
     if weapon_entry(e, process) == 0 {
         return;
     }
     let process = process_of(e, actor);
     let entry = weapon_entry(e, process);
-    let held = e.mem.u32(entry);
-    if held == 0 {
+    if e.mem.u32(entry) == 0 {
         return;
     }
-    let value = e.mem.u32(held);
+    let process = process_of(e, actor);
+    let entry = weapon_entry(e, process);
+    let value = e.mem.u32(e.mem.u32(entry));
     let process = process_of(e, actor);
     let entry = weapon_entry(e, process);
     let target = entry_form(e, entry);
@@ -1771,17 +1776,17 @@ fn position_in_frame(
         );
         copy_words(e, local, product.addr(), 13);
         player_update = true;
-        let animation = if e.call(PLAYER_FIRST_PERSON, &args![player]).bool() {
-            actor_frame::animation_of(e, player)
-        } else {
-            e.call(PLAYER_GET_ANIMATION, &args![player, 1u32]).u32()
-        };
-        if animation != 0 {
-            let animation = if e.call(PLAYER_FIRST_PERSON, &args![player]).bool() {
+        // One first-person test (009bb44e), then the animation asked for twice on its branch.
+        let first_person = e.call(PLAYER_FIRST_PERSON, &args![player]).bool();
+        let player_animation = |e: &mut Engine| {
+            if first_person {
                 actor_frame::animation_of(e, player)
             } else {
                 e.call(PLAYER_GET_ANIMATION, &args![player, 1u32]).u32()
-            };
+            }
+        };
+        if player_animation(e) != 0 {
+            let animation = player_animation(e);
             time = to_float(e.call(ANIMATION_TIME, &args![animation]).f64());
         }
         parent
@@ -1992,6 +1997,16 @@ const REFERENCE_DISABLE: u32 = 0x0057_4400;
 fn alpha_at(e: &Engine, process: u32) -> f32 {
     f32::from_bits(e.mem.u32(process.wrapping_add(FADE_ALPHA)))
 }
+/// The alpha with the step added or taken off: `FLD dword` of the alpha, `FADD`/`FSUB dword` of the
+/// stored step, `FSTP dword`. Two floats' sum rounds alike at either precision; the x87 helpers give
+/// the x87's choice when both are NaNs (the larger payload, then the positive one) and its
+/// indefinite for an invalid one, which plain Rust leaves open.
+fn alpha_plus(alpha: f32, step: f32) -> f32 {
+    to_float(x87_add(f64::from(alpha), f64::from(step)))
+}
+fn alpha_less(alpha: f32, step: f32) -> f32 {
+    to_float(x87_sub(f64::from(alpha), f64::from(step)))
+}
 fn set_alpha(e: &mut Engine, process: u32, value: f32) {
     e.mem
         .set_u32(process.wrapping_add(FADE_ALPHA), value.to_bits());
@@ -2042,13 +2057,15 @@ pub fn fade_update(e: &mut Engine, this: Ptr, actor: u32) -> bool {
     } else {
         FADE_ACTOR_SETTING
     };
-    // `FDIVR double` of the frame time by the setting's float, stored as a float.
+    // `FDIVR double` of the frame time (stored as a double) by the setting's float (`FLD dword`),
+    // stored as a float; the alpha is loaded with `FLD dword`.
     let time = f64::from(frame_time(e));
-    let step = to_float(time / f64::from(setting_float(e, setting)));
-    let alpha = alpha_at(e, process);
+    let divisor = float_at(e, setting.wrapping_add(4));
+    let step = to_float(x87_div(time, f64::from(divisor)));
+    let alpha = float_at(e, process.wrapping_add(FADE_ALPHA));
     match state {
         1 | 3 => {
-            let alpha = alpha + step;
+            let alpha = alpha_plus(alpha, step);
             set_alpha(e, process, alpha);
             if f64::from(alpha) > one {
                 set_alpha(e, process, 1.0);
@@ -2057,7 +2074,7 @@ pub fn fade_update(e: &mut Engine, this: Ptr, actor: u32) -> bool {
         }
         2 => {
             if f64::from(alpha) > zero {
-                let alpha = alpha - step;
+                let alpha = alpha_less(alpha, step);
                 set_alpha(e, process, alpha);
                 if f64::from(alpha) < zero {
                     set_alpha(e, process, 0.0);
@@ -2067,14 +2084,16 @@ pub fn fade_update(e: &mut Engine, this: Ptr, actor: u32) -> bool {
         }
         7 => {
             if f64::from(alpha) > zero {
-                let alpha = alpha - step;
+                let alpha = alpha_less(alpha, step);
                 set_alpha(e, process, alpha);
                 if f64::from(alpha) <= zero {
                     set_alpha(e, process, 0.0);
                     let block = e.mem.u32(process.wrapping_add(FADE_MOVE));
                     if block != 0 {
+                        // The cell word as stored; x, y and z through `FLD`/`FSTP dword` (quieted).
                         let [cell, x, y, z] =
                             [0u32, 4, 8, 12].map(|at| e.mem.u32(block.wrapping_add(at)));
+                        let [x, y, z] = [x, y, z].map(x87_quiet_bits);
                         e.call(SCRIPT_MOVE_TO, &args![actor, cell, x, y, z]);
                         let block = e.mem.u32(process.wrapping_add(FADE_MOVE));
                         e.call(OPERATOR_DELETE, &args![block]);
@@ -2091,7 +2110,7 @@ pub fn fade_update(e: &mut Engine, this: Ptr, actor: u32) -> bool {
                 e.mem.set_u32(process.wrapping_add(FADE_STATE), 0);
                 return true;
             }
-            let alpha = alpha - step;
+            let alpha = alpha_less(alpha, step);
             set_alpha(e, process, alpha);
             if f64::from(alpha) < zero {
                 set_alpha(e, process, 0.0);
@@ -2105,7 +2124,7 @@ pub fn fade_update(e: &mut Engine, this: Ptr, actor: u32) -> bool {
             }
         }
         6 => {
-            let alpha = alpha - step;
+            let alpha = alpha_less(alpha, step);
             set_alpha(e, process, alpha);
             if f64::from(alpha) < zero {
                 set_alpha(e, process, 0.0);
@@ -2113,7 +2132,7 @@ pub fn fade_update(e: &mut Engine, this: Ptr, actor: u32) -> bool {
             }
         }
         5 => {
-            let alpha = alpha - step;
+            let alpha = alpha_less(alpha, step);
             set_alpha(e, process, alpha);
             if f64::from(alpha) < zero {
                 set_alpha(e, process, 0.0);

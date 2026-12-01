@@ -300,7 +300,6 @@ fn stand_ins(e: &mut Engine) {
         (0x0057_8170, logged::<0x72>),
         (0x009b_b8a0, logged::<0x73>),
         (0x008d_9f70, logged::<0x75>),
-        (0x0090_5330, logged::<0x76>),
         (0x0052_4d10, logged::<0x77>),
         (0x0054_97a0, logged::<0x79>),
         (0x008c_7aa0, logged::<0x7a>),
@@ -341,6 +340,34 @@ fn stand_ins(e: &mut Engine) {
         log_words(e, 0x52, a);
         e.mem.set_u32(a[0], a[1]);
         ret(a[0])
+    });
+    // The list's removal of a value (`00905330(list, &value)`, as the exe's: the node holding it
+    // unlinked; the first node takes the next one's item and link, or is emptied when alone). The
+    // muzzle flashes' walk stays on the first node while it removes there, so a stand-in that
+    // removed nothing would loop for ever.
+    e.register(0x0090_5330, |e, a| {
+        log_words(e, 0x76, a);
+        let (list, value) = (a[0], e.mem.u32(a[1]));
+        if value == 0 || (e.mem.u32(list) == 0 && e.mem.u32(list + 4) == 0) {
+            return ret(0);
+        }
+        let (mut previous, mut node) = (list, list);
+        while node != 0 && e.mem.u32(node) != value {
+            previous = node;
+            node = e.mem.u32(node + 4);
+        }
+        if node == list {
+            let next = e.mem.u32(list + 4);
+            if next == 0 {
+                e.mem.set_u32(list, 0);
+            } else {
+                e.mem.set_u32(list + 4, e.mem.u32(next + 4));
+                e.mem.set_u32(list, e.mem.u32(next));
+            }
+        } else if node != 0 {
+            e.mem.set_u32(previous + 4, e.mem.u32(node + 4));
+        }
+        ret(0)
     });
     // The head's two words (`00607370(base, &first, &second)`).
     e.register(0x0060_7370, |e, a| {
@@ -487,6 +514,11 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
     e.mem.set_u32(process + 0x3f0, value);
     let value = r.pick(&[0, e.mem.alloc(0x10)]);
     e.mem.set_u32(process + 0x3f4, value);
+    // The fade's move block: a signalling NaN x (quieted by the exe's FLD/FSTP), y 1.0.
+    if value != 0 {
+        e.mem.set_u32(value + 4, 0x7f80_0001);
+        e.mem.set_u32(value + 8, 0x3f80_0000);
+    }
     let mut pending = 0;
     for bit in PENDING {
         if r.next() & 1 != 0 {
@@ -1415,13 +1447,17 @@ fn step_bodies_reach_their_branches() {
         ("00903f90: the event freed", 0x0090_3f90, 5, 0x51),
         ("009b17a0: the 3D updated", 0x009b_17a0, 6, 0x81),
     ];
+    // One engine a call (function and words) of a seed: its log shows each of that call's rows.
+    let mut calls: Vec<(u32, u32)> = rows.iter().map(|row| (row.1, row.2)).collect();
+    calls.sort_unstable();
+    calls.dedup();
     let mut taken = vec![0u32; rows.len()];
     for seed in SEEDS {
         for real_slots in [false, true] {
-            for (row, t) in rows.iter().zip(taken.iter_mut()) {
+            for &(function, kind) in &calls {
                 let mut e = Engine::new_untyped_for_test();
                 let w = world(&mut e, seed, real_slots);
-                let words = match row.2 {
+                let words = match kind {
                     0 => vec![w.actor],
                     1 => vec![w.process, w.actor],
                     6 => vec![w.actor, 0],
@@ -1431,8 +1467,12 @@ fn step_bodies_reach_their_branches() {
                     4 => vec![w.lists, 0x3c88_8889],
                     _ => vec![w.process],
                 };
-                e.call(row.1, &words);
-                *t += u32::from(count(&e, row.3) > 0);
+                e.call(function, &words);
+                for (row, t) in rows.iter().zip(taken.iter_mut()) {
+                    if (row.1, row.2) == (function, kind) {
+                        *t += u32::from(count(&e, row.3) > 0);
+                    }
+                }
             }
         }
     }
