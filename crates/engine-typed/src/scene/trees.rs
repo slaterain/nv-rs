@@ -96,9 +96,6 @@ const TIMER_COUNTER: u32 = 0x011d_5e3c;
 const SOURCE_FILE: u32 = 0x0106_6a30;
 const LINE_DOWNWARD: u32 = 0x20d;
 const LINE_SELECTED: u32 = 0x223;
-/// The leaf geometry for a level (`00b0ad00`: `thiscall(tree, record, lod)`; the leaf angle table
-/// `00b08af0` is [`speedtree::leaf_billboard_table`]).
-const LEAF_GEOMETRY: u32 = 0x00b0_ad00;
 /// The geometry record's bytes the update reads: the billboard shown (+0xf0) with its alpha (+0xfc),
 /// the branch alpha (+0x38), the two leaf levels (shown +0x78 / +0xb4, alpha +0x7c / +0xb8, level
 /// +0x80 / +0xbc).
@@ -553,7 +550,16 @@ fn update_parts(e: &mut Engine, t: u32, n: u32, record: u32, count_at: u32) {
         let lod = typed_call!(FAMILY, 0x00b0_8440, speedtree::get_lod_level(e, tree));
         x87_quiet_bits(lod.to_bits())
     };
-    e.call(LEAF_GEOMETRY, &args![tree, record, level]);
+    typed_call!(
+        crate::speedtree::FAMILY,
+        0x00b0_ad00,
+        crate::speedtree::geometry::get_leaf_geometry_at_lod(
+            e,
+            tree.cast(),
+            record,
+            f32::from_bits(level)
+        )
+    );
     let mut shown = 0;
     if e.mem.u8(record.wrapping_add(RECORD_BILLBOARD)) != 0 {
         shown = 1;
