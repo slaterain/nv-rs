@@ -38,7 +38,10 @@
 //! Stage 4's PR 4.1 moves the first kinds of resources (DESIGN B.2, B.7): the game's shaders and
 //! vertex declarations are made for the renderer directly ([`create_shader`],
 //! [`create_declaration`]) and counted by the layer ([`add_ref`], [`release`]), not through the
-//! Direct3D 9 device or their own Direct3D 9 interface, which traps ([`Resources`]).
+//! Direct3D 9 device or their own Direct3D 9 interface, which traps ([`Resources`]). PR 4.2 moves
+//! the vertex and index buffers the same way: the geometry manager makes them ([`create_buffer`])
+//! and the game's code locks, unlocks and describes them ([`lock`], [`unlock`], [`buffer_desc`])
+//! through the layer.
 //!
 //! Never with the kept draw records (`NV_DRAW_ITEMS` on or `check`) or the drawing thread
 //! (`NV_DRAW_THREAD`): both keep state of their own around the same calls. The platform layer also
@@ -164,9 +167,36 @@ pub struct Resources {
     /// A native object's count given back (what its `Release` answered): the count after; the
     /// object goes when nothing holds it.
     pub release: fn(&mut Engine, object: u32) -> u32,
+    /// `CreateVertexBuffer` or `CreateIndexBuffer` of `device` (stage 4, PR 4.2), the object
+    /// written to `out`: the call's answer.
+    pub create_buffer: fn(&mut Engine, device: u32, buffer: NewBuffer, out: u32) -> u32,
+    /// A native buffer's `Lock(offset, size, out, flags)`: the call's answer.
+    pub lock: fn(&mut Engine, buffer: u32, offset: u32, size: u32, out: u32, flags: u32) -> u32,
+    /// A native buffer's `Unlock()`: the call's answer.
+    pub unlock: fn(&mut Engine, buffer: u32) -> u32,
+    /// A native buffer's `GetDesc(out)`: the call's answer.
+    pub buffer_desc: fn(&mut Engine, buffer: u32, out: u32) -> u32,
     /// The code address of a native object's table's first slot: an object whose table starts with
     /// it is a native one.
     pub trap_code: u32,
+}
+
+/// A vertex or index buffer's creation (stage 4, PR 4.2, [`create_buffer`]): the words
+/// `CreateVertexBuffer` or `CreateIndexBuffer` takes after the device, but the out word.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NewBuffer {
+    /// `CreateIndexBuffer` (else `CreateVertexBuffer`).
+    pub index: bool,
+    /// The buffer's bytes.
+    pub length: u32,
+    /// `D3DUSAGE_*`.
+    pub usage: u32,
+    /// The vertex buffer's FVF, or the index buffer's format (`D3DFMT_INDEX16` or `_INDEX32`).
+    pub format: u32,
+    /// `D3DPOOL_*`.
+    pub pool: u32,
+    /// The shared handle word (Direct3D 9Ex only; the game passes 0).
+    pub shared: u32,
 }
 
 /// The recording context written straight from the device entry (DESIGN F, PR 1.2), one function
@@ -352,9 +382,65 @@ pub fn create_declaration(e: &mut Engine, device: u32, elements: u32, out: u32) 
     Some((h.resources.create_declaration)(e, device, elements, out))
 }
 
-/// The layer's resource side when `object` is a native shader or declaration (its table starts with
-/// [`Resources::trap_code`]); `None` for every other object, at once (one load) when none was ever
-/// made.
+/// `device`'s `CreateVertexBuffer` or `CreateIndexBuffer` (`buffer`, the object written to `out`)
+/// made natively when [`resources_on`] (stage 4, PR 4.2), as [`create_shader`]: the call's answer,
+/// as the device's slot answers it; `None`: the caller makes it through the device's slot.
+pub fn create_buffer(e: &mut Engine, device: u32, buffer: NewBuffer, out: u32) -> Option<u32> {
+    if !resources_on(e) {
+        return None;
+    }
+    let h = HOOKS.get()?;
+    MADE.store(true, Relaxed);
+    Some((h.resources.create_buffer)(e, device, buffer, out))
+}
+
+/// `IDirect3DVertexBuffer9::Lock` and `IDirect3DIndexBuffer9::Lock` (slot 11).
+const SLOT_LOCK: u32 = 0x2c;
+/// `Unlock` (slot 12).
+const SLOT_UNLOCK: u32 = 0x30;
+/// `GetDesc` (slot 13).
+const SLOT_GET_DESC: u32 = 0x34;
+
+/// `buffer->Lock(offset, size, out, flags)` for the game's code that locks a vertex or index buffer
+/// (stage 4, PR 4.2): a native buffer's lock taken by the layer ([`Resources::lock`]: no vtable, no
+/// call by address), any other buffer's own slot as before. Dynamic geometry locks many times a
+/// frame, so off this is one load more than the slot's call.
+#[inline]
+pub fn lock(
+    e: &mut Engine,
+    buffer: u32,
+    offset: u32,
+    size: u32,
+    out: u32,
+    flags: u32,
+) -> crate::abi::Ret {
+    match native_object(e, buffer) {
+        Some(r) => crate::abi::RetVal::into_ret((r.lock)(e, buffer, offset, size, out, flags)),
+        None => e.vcall(buffer, SLOT_LOCK, &[offset, size, out, flags]),
+    }
+}
+
+/// `buffer->Unlock()`, as [`lock`].
+#[inline]
+pub fn unlock(e: &mut Engine, buffer: u32) -> crate::abi::Ret {
+    match native_object(e, buffer) {
+        Some(r) => crate::abi::RetVal::into_ret((r.unlock)(e, buffer)),
+        None => e.vcall(buffer, SLOT_UNLOCK, &[]),
+    }
+}
+
+/// `buffer->GetDesc(out)` (a `D3DVERTEXBUFFER_DESC` or `D3DINDEXBUFFER_DESC` written to `out`), as
+/// [`lock`].
+pub fn buffer_desc(e: &mut Engine, buffer: u32, out: u32) -> crate::abi::Ret {
+    match native_object(e, buffer) {
+        Some(r) => crate::abi::RetVal::into_ret((r.buffer_desc)(e, buffer, out)),
+        None => e.vcall(buffer, SLOT_GET_DESC, &[out]),
+    }
+}
+
+/// The layer's resource side when `object` is a native shader, declaration or buffer (its table
+/// starts with [`Resources::trap_code`]); `None` for every other object, at once (one load) when
+/// none was ever made.
 #[inline]
 fn native_object(e: &Engine, object: u32) -> Option<&'static Resources> {
     if !MADE.load(Relaxed) || object == 0 {
@@ -365,14 +451,14 @@ fn native_object(e: &Engine, object: u32) -> Option<&'static Resources> {
     (e.mem.u32(table) == h.resources.trap_code).then_some(&h.resources)
 }
 
-/// Whether `object` is a shader or declaration made natively ([`create_shader`],
-/// [`create_declaration`]).
+/// Whether `object` is a shader, declaration or buffer made natively ([`create_shader`],
+/// [`create_declaration`], [`create_buffer`]).
 pub fn is_native(e: &Engine, object: u32) -> bool {
     native_object(e, object).is_some()
 }
 
-/// `object->AddRef()` (its slot 4) for the game's code that counts a shader or declaration: a native
-/// one's count raised by the layer ([`Resources::add_ref`]), any other object's own slot as before.
+/// `object->AddRef()` (its slot 4) for the game's code that counts a shader, declaration or buffer:
+/// a native one's count raised by the layer ([`Resources::add_ref`]), any other object's own slot as before.
 /// The answer is the count after.
 pub fn add_ref(e: &mut Engine, object: u32) -> crate::abi::Ret {
     match native_object(e, object) {
@@ -738,9 +824,78 @@ pub mod testing {
                 took(format!("release {object:#x} -> {n}"));
                 n
             },
+            create_buffer: |e, device, b, out| {
+                let o = buffer_object(e, b, out);
+                let kind = if b.index { "index" } else { "vertex" };
+                took(format!(
+                    "{kind} buffer {o:#x} of {device:#x}: {} bytes, usage {:#x}, format {:#x}, pool {}",
+                    b.length, b.usage, b.format, b.pool
+                ));
+                0
+            },
+            lock: |e, buffer, offset, size, out, flags| {
+                e.mem.set_u32(out, e.mem.u32(buffer + 8) + offset);
+                took(format!(
+                    "lock {buffer:#x} at {offset:#x}, {size:#x} bytes, flags {flags:#x}"
+                ));
+                0
+            },
+            unlock: |_, buffer| {
+                took(format!("unlock {buffer:#x}"));
+                0
+            },
+            buffer_desc: |e, buffer, out| {
+                // `D3DVERTEXBUFFER_DESC` (Format `D3DFMT_VERTEXDATA`, Type 6, Usage, Pool, Size,
+                // FVF) or `D3DINDEXBUFFER_DESC` (Format, Type 7, Usage, Pool, Size).
+                let [index, length, usage, format, pool] =
+                    [0xc, 0x10, 0x14, 0x18, 0x1c].map(|at| e.mem.u32(buffer + at));
+                let words: Vec<u32> = if index != 0 {
+                    vec![format, 7, usage, pool, length]
+                } else {
+                    vec![100, 6, usage, pool, length, format]
+                };
+                for (i, w) in words.into_iter().enumerate() {
+                    e.mem.set_u32(out + 4 * i as u32, w);
+                }
+                took(format!("desc {buffer:#x}"));
+                0
+            },
             trap_code: TRAP,
         },
     };
+
+    /// A native buffer: its table (one word, [`TRAP`]), its count at +4, its bytes' block at +8
+    /// (what its lock hands out), then whether it holds indices and its length, usage, format and
+    /// pool (+0xc to +0x1c, what its description answers), written to `out`.
+    fn buffer_object(e: &mut Engine, b: NewBuffer, out: u32) -> u32 {
+        let table = e.mem.alloc(4);
+        e.mem.set_u32(table, TRAP);
+        let object = e.mem.alloc(0x20);
+        e.mem.set_u32(object, table);
+        e.mem.set_u32(object + 4, 1);
+        let bits = e.mem.alloc(b.length.max(4));
+        e.mem.set_u32(object + 8, bits);
+        for (at, word) in [
+            (0xc, u32::from(b.index)),
+            (0x10, b.length),
+            (0x14, b.usage),
+            (0x18, b.format),
+            (0x1c, b.pool),
+        ] {
+            e.mem.set_u32(object + at, word);
+        }
+        e.mem.set_u32(out, object);
+        object
+    }
+
+    /// A native buffer of the stand-in for a test to give the game's code (its count 1), as
+    /// [`create_buffer`] makes it.
+    pub fn native_buffer(e: &mut Engine, b: NewBuffer) -> u32 {
+        let out = e.mem.alloc(4);
+        let o = buffer_object(e, b, out);
+        MADE.store(true, Relaxed);
+        o
+    }
 
     /// The stand-in installed (unless a layer is already: the first install wins), the native
     /// resources on for this thread ([`resources_for_tests`]) and its record emptied. Off again with
@@ -852,6 +1007,23 @@ mod tests {
                 let n = e.mem.u32(object + 4) - 1;
                 e.mem.set_u32(object + 4, n);
                 n
+            },
+            // A native buffer at 0x9020 (vertex) or 0x9028 (index), its bytes at 0x9800.
+            create_buffer: |e, _, b, out| {
+                let object = 0x9020 + 8 * u32::from(b.index);
+                e.mem.set_u32(object, 0x9100);
+                e.mem.set_u32(object + 4, b.length);
+                e.mem.set_u32(out, object);
+                0
+            },
+            lock: |e, buffer, offset, size, out, flags| {
+                e.mem.set_u32(out, 0x9800 + offset);
+                33 + u32::from(buffer == 0x9028) + size + flags
+            },
+            unlock: |_, buffer| 44 + u32::from(buffer == 0x9028),
+            buffer_desc: |e, buffer, out| {
+                e.mem.set_u32(out, e.mem.u32(buffer + 4));
+                55
             },
             trap_code: 0x9200,
         },
@@ -1253,6 +1425,70 @@ mod tests {
         assert!(!is_native(&e, 0));
         assert_eq!(add_ref(&mut e, other).u32(), 11, "its own slot");
         assert_eq!(release(&mut e, other).u32(), 22, "its own slot");
+        resources_for_tests(None);
+    }
+
+    /// Stage 4, PR 4.2: with the resources on, a vertex or index buffer is made through the layer and
+    /// a native one is locked, unlocked, described and counted by the layer; any other buffer keeps
+    /// its own slots (11 `Lock`, 12 `Unlock`, 13 `GetDesc`), and off nothing is made here.
+    #[test]
+    fn buffers_are_made_locked_and_counted_natively_when_on() {
+        let mut e = engine();
+        e.map(0x9000, 0x1000);
+        // A buffer of the old kind: its own slots answer 11, 22 (counts), 66, 77, 88.
+        e.put_vtable(
+            0x9400,
+            &[0, 0x9500, 0x9504, 0, 0, 0, 0, 0, 0, 0, 0, 0x9508, 0x950c, 0x9510],
+        );
+        e.register(0x9500, |_, _| crate::abi::RetVal::into_ret(11u32));
+        e.register(0x9504, |_, _| crate::abi::RetVal::into_ret(22u32));
+        e.register(0x9508, |_, a| crate::abi::RetVal::into_ret(66 + a[1] + a[4]));
+        e.register(0x950c, |_, _| crate::abi::RetVal::into_ret(77u32));
+        e.register(0x9510, |e, a| {
+            e.mem.set_u32(a[1], 0x99);
+            crate::abi::RetVal::into_ret(88u32)
+        });
+        let other = 0x9300;
+        e.mem.set_u32(other, 0x9400);
+        e.mem.set_u32(0x9100, 0x9200);
+        let vb = NewBuffer {
+            index: false,
+            length: 0x40,
+            usage: 0x208,
+            format: 0x142,
+            pool: 0,
+            shared: 0,
+        };
+        resources_for_tests(Some(false));
+        assert_eq!(create_buffer(&mut e, 1, vb, 0x9900), None);
+        assert_eq!(e.mem.u32(0x9900), 0, "nothing made off");
+        resources_for_tests(Some(true));
+        assert_eq!(create_buffer(&mut e, 1, vb, 0x9900), Some(0));
+        let ib = NewBuffer {
+            index: true,
+            length: 0x20,
+            format: 101,
+            ..vb
+        };
+        assert_eq!(create_buffer(&mut e, 1, ib, 0x9904), Some(0));
+        let made = [0x9900, 0x9904].map(|out| e.mem.u32(out));
+        assert_eq!(made, [0x9020, 0x9028]);
+        for (k, buffer) in made.into_iter().enumerate() {
+            let k = k as u32;
+            assert!(is_native(&e, buffer));
+            assert_eq!(lock(&mut e, buffer, 8, 4, 0x9908, 0x2000).u32(), 33 + k + 4 + 0x2000);
+            assert_eq!(e.mem.u32(0x9908), 0x9808, "the layer's lock");
+            assert_eq!(unlock(&mut e, buffer).u32(), 44 + k);
+            assert_eq!(buffer_desc(&mut e, buffer, 0x990c).u32(), 55);
+            assert_eq!(e.mem.u32(0x990c), [0x40, 0x20][k as usize]);
+            assert_eq!(add_ref(&mut e, buffer).u32(), [0x41, 0x21][k as usize]);
+            assert_eq!(release(&mut e, buffer).u32(), [0x40, 0x20][k as usize]);
+        }
+        assert!(!is_native(&e, other));
+        assert_eq!(lock(&mut e, other, 8, 4, 0x9908, 0x1000).u32(), 66 + 8 + 0x1000);
+        assert_eq!(unlock(&mut e, other).u32(), 77, "its own slot");
+        assert_eq!(buffer_desc(&mut e, other, 0x990c).u32(), 88);
+        assert_eq!(e.mem.u32(0x990c), 0x99, "its own slot's description");
         resources_for_tests(None);
     }
 }

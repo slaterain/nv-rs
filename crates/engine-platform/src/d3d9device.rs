@@ -13326,7 +13326,7 @@ pub(crate) mod tests {
         assert_eq!(old_cmds, nat_cmds, "the same commands, byte for byte");
         assert_eq!(
             super::super::d3d9resource::native_counts_for_tests(&mut nat.e),
-            ([1, 1, 1], 0, 0, 0, [0; 3])
+            ([1, 1, 1, 0, 0], 0, 0, 0, [0; 5])
         );
         // Bound and drawn in a world-draw half: the same packets and the same model.
         let [vs, ps, decl] = made[1];
@@ -13377,7 +13377,7 @@ pub(crate) mod tests {
         assert_eq!(old_cmds, nat_cmds, "the same end");
         assert_eq!(
             super::super::d3d9resource::native_counts_for_tests(&mut nat.e),
-            ([1, 1, 1], 1, 3, 1, [0; 3])
+            ([1, 1, 1, 0, 0], 1, 3, 1, [0; 5])
         );
     }
 
@@ -13472,13 +13472,13 @@ pub(crate) mod tests {
         nd::resources_for_tests(None);
         assert_eq!(
             super::super::d3d9resource::native_counts_for_tests(&mut w.e),
-            ([0, 1, 0], 0, 0, 0, [1, 0, 0])
+            ([0, 1, 0, 0, 0], 0, 0, 0, [1, 0, 0, 0, 0])
         );
         // Off: the device's slot is not counted.
         assert_eq!(w.e.vcall(w.dev, 4 * 106, &[at, out]).u32(), D3D_OK);
         assert_eq!(
             super::super::d3d9resource::native_counts_for_tests(&mut w.e).4,
-            [1, 0, 0]
+            [1, 0, 0, 0, 0]
         );
     }
 

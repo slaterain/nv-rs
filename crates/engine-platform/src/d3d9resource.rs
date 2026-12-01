@@ -21,6 +21,7 @@ use super::d3d9device::{
 // What the `forwarded!` calls hand the real side, which only Windows has.
 use super::d3d9device::Word;
 use crate::{Engine, Ptr};
+use engine_core::native_draw::NewBuffer;
 use std::collections::HashMap;
 
 /// Where each kind's slots sit.
@@ -29,9 +30,10 @@ pub const INDEX_BUFFER_CODE: u32 = CODE_BASE + 0x0680;
 pub const VERTEX_SHADER_CODE: u32 = CODE_BASE + 0x0700;
 pub const PIXEL_SHADER_CODE: u32 = CODE_BASE + 0x0740;
 pub const DECLARATION_CODE: u32 = CODE_BASE + 0x0780;
-/// The code of the table of the shaders and declarations made natively (stage 4, PR 4.1,
-/// [`native_create_shader`]): every slot traps ([`trap`]), so code that still calls one through its
-/// Direct3D 9 interface stops the run, named.
+/// The code of the table of the shaders, declarations (stage 4, PR 4.1, [`native_create_shader`])
+/// and vertex and index buffers (PR 4.2, [`native_create_buffer`]) made natively: every slot traps
+/// ([`trap`]), so code that still calls one through its Direct3D 9 interface stops the run, named.
+/// Its 14 slots are a buffer's (a shader's or a declaration's five are the first five).
 pub const NATIVE_CODE: u32 = CODE_BASE + 0x07c0;
 /// Where that table is: a page of the layer's own outside the game's heap (`engine_core::mem`'s
 /// `PLATFORM_AREA`, beside Bink's state page), mapped and filled with the first resource object, so
@@ -180,8 +182,9 @@ pub(super) struct Object {
     device: u32,
     pub(super) code: u32,
     kind: Kind,
-    /// Made natively (stage 4, PR 4.1): its table is the trapping one ([`NATIVE_TABLE`]), the game counts it
-    /// through the layer ([`native_add_ref`], [`native_release`]).
+    /// Made natively (stage 4, PRs 4.1 and 4.2): its table is the trapping one ([`NATIVE_TABLE`]),
+    /// the game counts it through the layer ([`native_add_ref`], [`native_release`]) and locks a
+    /// buffer through it ([`native_lock`], [`native_unlock`], [`native_buffer_desc`]).
     pub(super) native: bool,
 }
 
@@ -235,23 +238,39 @@ pub struct Resources {
     /// ([`one_pass_in`]): on unless `NV_D3D9_ONE_PASS=0`, read at the first set; tests set it
     /// ([`one_pass_for_tests`]).
     one_pass: Option<bool>,
-    /// The shaders and declarations made natively, for the log ([`native_report`]).
+    /// The shaders, declarations and buffers made natively, for the log ([`native_report`]).
     native: NativeCounts,
 }
 
-/// What the native resources did since the run began (stage 4, PR 4.1), for the log.
+/// The kinds of objects made natively, as [`NativeCounts`] counts them: vertex shaders, pixel shaders,
+/// declarations (PR 4.1), vertex buffers, index buffers (PR 4.2).
+const NATIVE_KINDS: usize = 5;
+/// Their names, for the log.
+const NATIVE_KIND_NAMES: [&str; NATIVE_KINDS] = [
+    "vertex shader",
+    "pixel shader",
+    "vertex declaration",
+    "vertex buffer",
+    "index buffer",
+];
+
+/// What the native resources did since the run began (stage 4, PRs 4.1 and 4.2), for the log.
 #[derive(Debug, Default)]
 pub(super) struct NativeCounts {
-    /// Made natively: vertex shaders, pixel shaders, declarations.
-    made: [u64; 3],
+    /// Made natively, by kind ([`NATIVE_KINDS`]).
+    made: [u64; NATIVE_KINDS],
     /// Counts raised and given back through the layer, and the native objects gone.
     add_refs: u64,
     releases: u64,
     gone: u64,
-    /// Made the old way (through the device's slot) while the run makes them natively: vertex
-    /// shaders, pixel shaders, declarations; and the callers named ([`old_way`]).
-    old_way: [u64; 3],
+    /// Made the old way (through the device's slot) while the run makes them natively, by kind; and
+    /// the callers named ([`old_way`]).
+    old_way: [u64; NATIVE_KINDS],
     named: Vec<[u32; OLD_WAY_FRAMES]>,
+    /// Native buffers' locks, unlocks and descriptions through the layer (PR 4.2).
+    locks: u64,
+    unlocks: u64,
+    descs: u64,
 }
 
 /// The guest frames that tell two callers of a creation the old way apart ([`old_way`]).
@@ -426,12 +445,21 @@ pub(super) fn register_code(e: &mut Engine) {
     if resources(e).vtables.is_empty() {
         // The trapping table's slots, registered once (with real threads a registration after the
         // start is a late one every thread takes in), and its page.
-        let traps: [crate::AbiFn; 5] = [
+        let traps: [crate::AbiFn; 14] = [
             crate::entry!(0, trap_query_interface(Ptr, u32, u32) -> u32).1,
             crate::entry!(0, trap_add_ref(Ptr) -> u32).1,
             crate::entry!(0, trap_release(Ptr) -> u32).1,
             crate::entry!(0, trap_get_device(Ptr, u32) -> u32).1,
             crate::entry!(0, trap_get_bytes(Ptr, u32, u32) -> u32).1,
+            crate::entry!(0, trap_5(Ptr) -> u32).1,
+            crate::entry!(0, trap_6(Ptr) -> u32).1,
+            crate::entry!(0, trap_7(Ptr) -> u32).1,
+            crate::entry!(0, trap_8(Ptr) -> u32).1,
+            crate::entry!(0, trap_9(Ptr) -> u32).1,
+            crate::entry!(0, trap_10(Ptr) -> u32).1,
+            crate::entry!(0, trap_lock(Ptr, u32, u32, u32, u32) -> u32).1,
+            crate::entry!(0, trap_unlock(Ptr) -> u32).1,
+            crate::entry!(0, trap_get_desc(Ptr, u32) -> u32).1,
         ];
         for (slot, f) in traps.into_iter().enumerate() {
             e.register(NATIVE_CODE + 4 * slot as u32, f);
@@ -439,7 +467,7 @@ pub(super) fn register_code(e: &mut Engine) {
         if !e.mem.is_mapped(NATIVE_TABLE) {
             e.mem.map(NATIVE_TABLE, 0x1000);
         }
-        for slot in 0..SHADER_SLOTS.len() as u32 {
+        for slot in 0..BUFFER_SLOTS.len() as u32 {
             e.mem
                 .set_u32(NATIVE_TABLE + 4 * slot, NATIVE_CODE + 4 * slot);
         }
@@ -464,8 +492,8 @@ fn make(e: &mut Engine, device: Ptr, code: u32, kind: Kind) -> u32 {
     make_as(e, device, code, kind, false)
 }
 
-/// [`make`]; `native`: a shader or declaration made natively, whose table is the trapping one
-/// ([`NATIVE_TABLE`]).
+/// [`make`]; `native`: a shader, declaration or buffer made natively, whose table is the trapping
+/// one ([`NATIVE_TABLE`]).
 fn make_as(e: &mut Engine, device: Ptr, code: u32, kind: Kind, native: bool) -> u32 {
     register_code(e);
     if super::d3d9draw::drawing_side(&device!(e).device_objects.draw) {
@@ -529,25 +557,49 @@ pub(super) fn create_vertex_buffer(
     out: Ptr,
     shared: u32,
 ) -> u32 {
-    if length == 0 || out.is_null() || shared != 0 || !is_pool(pool) {
-        return D3DERR_INVALIDCALL;
-    }
-    if usage & D3DUSAGE_DYNAMIC != 0 && pool == D3DPOOL_MANAGED {
-        return D3DERR_INVALIDCALL;
-    }
-    let (bits, kept) = buffer_memory(e, length, usage);
-    let desc = vec![
-        D3DFMT_VERTEXDATA,
-        D3DRTYPE_VERTEXBUFFER,
-        usage,
-        pool,
+    old_way(e, 3);
+    let buffer = NewBuffer {
+        index: false,
         length,
-        fvf,
-    ];
-    let buffer = make(
+        usage,
+        format: fvf,
+        pool,
+        shared,
+    };
+    make_buffer(e, this, buffer, out, false)
+}
+
+/// [`create_vertex_buffer`] and [`create_index_buffer`]: the checks, then the buffer's memory, the
+/// object (`native`: made natively, its table the trapping one, stage 4, PR 4.2) and its command.
+fn make_buffer(e: &mut Engine, this: Ptr, b: NewBuffer, out: Ptr, native: bool) -> u32 {
+    if b.length == 0 || out.is_null() || b.shared != 0 || !is_pool(b.pool) {
+        return D3DERR_INVALIDCALL;
+    }
+    if b.index && b.format != D3DFMT_INDEX16 && b.format != D3DFMT_INDEX32 {
+        return D3DERR_INVALIDCALL;
+    }
+    if b.usage & D3DUSAGE_DYNAMIC != 0 && b.pool == D3DPOOL_MANAGED {
+        return D3DERR_INVALIDCALL;
+    }
+    let (bits, kept) = buffer_memory(e, b.length, b.usage);
+    let (code, desc) = if b.index {
+        let desc = vec![b.format, D3DRTYPE_INDEXBUFFER, b.usage, b.pool, b.length];
+        (INDEX_BUFFER_CODE, desc)
+    } else {
+        let desc = vec![
+            D3DFMT_VERTEXDATA,
+            D3DRTYPE_VERTEXBUFFER,
+            b.usage,
+            b.pool,
+            b.length,
+            b.format,
+        ];
+        (VERTEX_BUFFER_CODE, desc)
+    };
+    let buffer = make_as(
         e,
         this,
-        VERTEX_BUFFER_CODE,
+        code,
         Kind::Buffer {
             desc,
             bits,
@@ -555,9 +607,19 @@ pub(super) fn create_vertex_buffer(
             kept,
             staging: 0,
         },
+        native,
     );
     e.mem.set_u32(out.addr(), buffer);
-    super::d3d9real::buffer_created(e, this.addr(), buffer, false, length, usage, fvf, pool);
+    super::d3d9real::buffer_created(
+        e,
+        this.addr(),
+        buffer,
+        b.index,
+        b.length,
+        b.usage,
+        b.format,
+        b.pool,
+    );
     D3D_OK
 }
 
@@ -574,32 +636,16 @@ pub(super) fn create_index_buffer(
     out: Ptr,
     shared: u32,
 ) -> u32 {
-    if length == 0 || out.is_null() || shared != 0 || !is_pool(pool) {
-        return D3DERR_INVALIDCALL;
-    }
-    if format != D3DFMT_INDEX16 && format != D3DFMT_INDEX32 {
-        return D3DERR_INVALIDCALL;
-    }
-    if usage & D3DUSAGE_DYNAMIC != 0 && pool == D3DPOOL_MANAGED {
-        return D3DERR_INVALIDCALL;
-    }
-    let (bits, kept) = buffer_memory(e, length, usage);
-    let desc = vec![format, D3DRTYPE_INDEXBUFFER, usage, pool, length];
-    let buffer = make(
-        e,
-        this,
-        INDEX_BUFFER_CODE,
-        Kind::Buffer {
-            desc,
-            bits,
-            locks: 0,
-            kept,
-            staging: 0,
-        },
-    );
-    e.mem.set_u32(out.addr(), buffer);
-    super::d3d9real::buffer_created(e, this.addr(), buffer, true, length, usage, format, pool);
-    D3D_OK
+    old_way(e, 4);
+    let buffer = NewBuffer {
+        index: true,
+        length,
+        usage,
+        format,
+        pool,
+        shared,
+    };
+    make_buffer(e, this, buffer, out, false)
 }
 
 /// A shader function's bytes: its tokens up to and including the end token.
@@ -692,6 +738,13 @@ fn declaration_elements(e: &Engine, elements: u32) -> Vec<u8> {
 // device entry); the object stays the model's (its address is the handle the game keeps, the
 // bindings and the sections take it as before), its table traps, and its creation reaches the
 // renderer's converter in the stream's order (the same command the device's slot sends).
+//
+// PR 4.2 (DESIGN F stage 4, B.2): the vertex and index buffers the same way. The geometry manager
+// makes them through the layer (`native_create_buffer`: the same memory, object and `CreateBuffer`
+// command as the device's slot), and the game's code locks, unlocks and describes a native one
+// through the layer (`native_lock`, `native_unlock`, `native_buffer_desc`: the model's own lock
+// and unlock, so the same `UploadBuffer` in the stream's order; inside a section a lock is still a
+// boundary, B.10's flush before the upload), not through its Direct3D 9 interface, which traps.
 
 /// The layer's side of `engine_core::native_draw::Resources` (`super::d3d9device`'s hooks).
 pub(super) const NATIVE_RESOURCES: engine_core::native_draw::Resources =
@@ -701,6 +754,10 @@ pub(super) const NATIVE_RESOURCES: engine_core::native_draw::Resources =
         create_declaration: native_create_declaration,
         add_ref: native_add_ref,
         release: native_release,
+        create_buffer: native_create_buffer,
+        lock: native_lock,
+        unlock: native_unlock,
+        buffer_desc: native_buffer_desc,
         trap_code: NATIVE_CODE,
     };
 
@@ -772,11 +829,67 @@ fn native_create_declaration(e: &mut Engine, device: u32, elements: u32, out: u3
     D3D_OK
 }
 
+/// The device's `CreateVertexBuffer` or `CreateIndexBuffer` (stage 4, PR 4.2), made natively: as
+/// [`create_vertex_buffer`] and [`create_index_buffer`] ([`make_buffer`]: the same checks and
+/// answers, the same memory and command), the object's table the trapping one. The device lock is
+/// taken here.
+fn native_create_buffer(e: &mut Engine, device: u32, b: NewBuffer, out: u32) -> u32 {
+    old_call_step(e, device, if b.index { 4 * 27 } else { 4 * 26 });
+    let _device = engine_core::real_threads::device_guard(e);
+    let hr = make_buffer(e, Ptr::new(device), b, Ptr::new(out), true);
+    if hr == D3D_OK {
+        let r = resources(e);
+        first_native(r);
+        r.native.made[3 + usize::from(b.index)] += 1;
+    }
+    hr
+}
+
+/// A native buffer's `Lock` (stage 4, PR 4.2): the layer's lock of the buffer ([`lock`]: the same
+/// model, the same range kept for the unlock's upload) with no vtable read and no call by address,
+/// the device lock taken here. Dynamic geometry locks many times a frame: this adds nothing to the
+/// old call but the layer's count.
+fn native_lock(e: &mut Engine, buffer: u32, offset: u32, size: u32, out: u32, flags: u32) -> u32 {
+    let _device = engine_core::real_threads::device_guard(e);
+    own_slot_step(e, buffer, 11);
+    let hr = lock(e, Ptr::new(buffer), offset, size, Ptr::new(out), flags);
+    native_counts(e).locks += 1;
+    hr
+}
+
+/// A native buffer's `Unlock`, as [`native_lock`] ([`unlock`]: the locked range goes to the renderer).
+fn native_unlock(e: &mut Engine, buffer: u32) -> u32 {
+    let _device = engine_core::real_threads::device_guard(e);
+    own_slot_step(e, buffer, 12);
+    let hr = unlock(e, Ptr::new(buffer));
+    native_counts(e).unlocks += 1;
+    hr
+}
+
+/// A native buffer's `GetDesc`, as [`native_lock`] ([`buffer_get_desc`]).
+fn native_buffer_desc(e: &mut Engine, buffer: u32, out: u32) -> u32 {
+    let _device = engine_core::real_threads::device_guard(e);
+    own_slot_step(e, buffer, 13);
+    let hr = buffer_get_desc(e, Ptr::new(buffer), Ptr::new(out));
+    native_counts(e).descs += 1;
+    hr
+}
+
+/// The native resources' counts for the log, reached without a native section's boundary (a count
+/// is no reach of the device state a section keeps: the call before it made any boundary it needs).
+fn native_counts(e: &mut Engine) -> &mut NativeCounts {
+    let held = crate::device_held(e);
+    &mut crate::device_raw(&mut e.device, held)
+        .device_objects
+        .resources
+        .native
+}
+
 /// The log's line at the run's first native resource.
 fn first_native(r: &Resources) {
-    if r.native.made == [0; 3] {
+    if r.native.made == [0; NATIVE_KINDS] {
         eprintln!(
-            "NV_NATIVE_DRAW=1: the game's shaders and vertex declarations are made for the renderer directly (no Direct3D 9 device call; their old interface traps)"
+            "NV_NATIVE_DRAW=1: the game's shaders, vertex declarations and vertex and index buffers are made for the renderer directly (no Direct3D 9 device call; their old interface traps)"
         );
     }
 }
@@ -790,15 +903,21 @@ fn old_call_step(e: &mut Engine, device: u32, slot: u32) {
     e.typed_slice_step(at);
 }
 
-/// [`old_call_step`] for a native object's `AddRef` (slot 1) or `Release` (2): the function its own
-/// kind's table holds there (what the call reached before).
+/// [`old_call_step`] for a native object's own slot `slot` (`AddRef` 1, `Release` 2, a buffer's
+/// `Lock` 11, `Unlock` 12, `GetDesc` 13): the function its own kind's table holds there (what the
+/// call reached before). Only stepped threads count a slice (the object is looked up then): with
+/// real threads a buffer's many locks a frame read nothing here.
+#[inline]
 fn own_slot_step(e: &mut Engine, object: u32, slot: u32) {
+    if e.slice_hook.is_none() {
+        return;
+    }
     if let Some(code) = resources(e).objects.get(&object).map(|o| o.code) {
         e.typed_slice_step(code + 4 * slot);
     }
 }
 
-/// A native shader's or declaration's count raised (its `AddRef`): the count after.
+/// A native object's count raised (its `AddRef`): the count after.
 fn native_add_ref(e: &mut Engine, object: u32) -> u32 {
     // The device lock first: the step looks the object up in the layer's state (REVIEW-1303 medium 1).
     let _device = engine_core::real_threads::device_guard(e);
@@ -807,7 +926,7 @@ fn native_add_ref(e: &mut Engine, object: u32) -> u32 {
     add_ref(e, Ptr::new(object))
 }
 
-/// A native shader's or declaration's count given back (its `Release`): as [`release`].
+/// A native object's count given back (its `Release`): as [`release`].
 fn native_release(e: &mut Engine, object: u32) -> u32 {
     let _device = engine_core::real_threads::device_guard(e);
     own_slot_step(e, object, 2);
@@ -815,9 +934,10 @@ fn native_release(e: &mut Engine, object: u32) -> u32 {
     release(e, Ptr::new(object))
 }
 
-/// A creation of kind `kind` (0 a vertex shader, 1 a pixel shader, 2 a declaration) through the
-/// device's slot: while the run makes them natively, counted for the log and its caller named the
-/// first time (what still makes them the old way).
+/// A creation of kind `kind` ([`NATIVE_KIND_NAMES`]: 0 a vertex shader, 1 a pixel shader, 2 a
+/// declaration, 3 a vertex buffer, 4 an index buffer) through the device's slot: while the run makes
+/// them natively, counted for the log and its caller named the first time (what still makes them
+/// the old way).
 #[inline]
 fn old_way(e: &mut Engine, kind: usize) {
     if engine_core::native_draw::resources_on(e) {
@@ -843,33 +963,45 @@ fn old_way_named(e: &mut Engine, kind: usize) {
         n.named.push(key);
         eprintln!(
             "NV_NATIVE_DRAW: a {} made the old way (the device's slot), called from {}",
-            ["vertex shader", "pixel shader", "vertex declaration"][kind],
+            NATIVE_KIND_NAMES[kind],
             chain.join(" < ")
         );
     }
 }
 
-/// Tests: what the native resources did: made [vertex, pixel, declarations], counts raised, given
-/// back, objects gone, made the old way.
+/// Tests: what the native resources did: made by kind ([`NATIVE_KIND_NAMES`]), counts raised, given
+/// back, objects gone, made the old way by kind.
 #[cfg(test)]
-pub(super) fn native_counts_for_tests(e: &mut Engine) -> ([u64; 3], u64, u64, u64, [u64; 3]) {
+pub(super) fn native_counts_for_tests(
+    e: &mut Engine,
+) -> ([u64; NATIVE_KINDS], u64, u64, u64, [u64; NATIVE_KINDS]) {
     let n = &resources(e).native;
     (n.made, n.add_refs, n.releases, n.gone, n.old_way)
+}
+
+/// Tests: the native buffers' locks, unlocks and descriptions through the layer.
+#[cfg(test)]
+pub(super) fn native_buffer_calls_for_tests(e: &mut Engine) -> [u64; 3] {
+    let n = &resources(e).native;
+    [n.locks, n.unlocks, n.descs]
 }
 
 /// The log's line of the native resources (with each report of the sections).
 pub(super) fn native_report(r: &Resources) {
     let n = &r.native;
-    if n.made == [0; 3] && n.old_way == [0; 3] {
+    if n.made == [0; NATIVE_KINDS] && n.old_way == [0; NATIVE_KINDS] {
         return;
     }
     eprintln!(
-        "NV_NATIVE_DRAW: resources made natively since the start [vertex shaders, pixel shaders, declarations] {:?}; {} counts raised and {} given back through the layer, {} native objects gone, {} alive; made the old way {:?}",
+        "NV_NATIVE_DRAW: resources made natively since the start [vertex shaders, pixel shaders, declarations, vertex buffers, index buffers] {:?}; {} counts raised and {} given back through the layer, {} native objects gone, {} alive; buffers' locks, unlocks and descriptions through the layer [{}, {}, {}]; made the old way {:?}",
         n.made,
         n.add_refs,
         n.releases,
         n.gone,
         r.objects.values().filter(|o| o.native).count(),
+        n.locks,
+        n.unlocks,
+        n.descs,
         n.old_way,
     );
 }
@@ -879,12 +1011,16 @@ pub(super) fn native_report(r: &Resources) {
 #[cold]
 #[inline(never)]
 fn trap(e: &mut Engine, this: Ptr, slot: usize) -> u32 {
-    let kind = match resources(e).objects.get(&this.addr()).map(|o| o.code) {
-        Some(VERTEX_SHADER_CODE) => "vertex shader",
-        Some(PIXEL_SHADER_CODE) => "pixel shader",
-        Some(DECLARATION_CODE) => "vertex declaration",
-        _ => "object (gone)",
-    };
+    let (kind, slots): (&str, &[&str]) =
+        match resources(e).objects.get(&this.addr()).map(|o| o.code) {
+            Some(VERTEX_SHADER_CODE) => ("vertex shader", &SHADER_SLOTS),
+            Some(PIXEL_SHADER_CODE) => ("pixel shader", &SHADER_SLOTS),
+            Some(DECLARATION_CODE) => ("vertex declaration", &SHADER_SLOTS),
+            Some(VERTEX_BUFFER_CODE) => ("vertex buffer", &BUFFER_SLOTS),
+            Some(INDEX_BUFFER_CODE) => ("index buffer", &BUFFER_SLOTS),
+            _ => ("object (gone)", &BUFFER_SLOTS),
+        };
+    let name = slots.get(slot).copied().unwrap_or("past its interface");
     let chain: Vec<String> = e
         .call_stack
         .iter()
@@ -895,7 +1031,7 @@ fn trap(e: &mut Engine, this: Ptr, slot: usize) -> u32 {
     let line = format!(
         "NV_NATIVE_DRAW: TRAP: a native {kind} ({:08x}) reached through its old Direct3D 9 interface ({}, slot {:#x}) on thread {}, called from {}",
         this.addr(),
-        SHADER_SLOTS[slot],
+        name,
         4 * slot,
         e.thread_index(),
         chain.join(" < ")
@@ -922,6 +1058,45 @@ fn trap_get_device(e: &mut Engine, this: Ptr, _out: u32) -> u32 {
 
 fn trap_get_bytes(e: &mut Engine, this: Ptr, _data: u32, _size: u32) -> u32 {
     trap(e, this, 4)
+}
+
+// A buffer's slots 5 to 13 (PR 4.2): `GetPrivateData` to `GetType` (only a buffer's table reaches
+// them; the arguments are not read), `Lock`, `Unlock`, `GetDesc`.
+
+fn trap_5(e: &mut Engine, this: Ptr) -> u32 {
+    trap(e, this, 5)
+}
+
+fn trap_6(e: &mut Engine, this: Ptr) -> u32 {
+    trap(e, this, 6)
+}
+
+fn trap_7(e: &mut Engine, this: Ptr) -> u32 {
+    trap(e, this, 7)
+}
+
+fn trap_8(e: &mut Engine, this: Ptr) -> u32 {
+    trap(e, this, 8)
+}
+
+fn trap_9(e: &mut Engine, this: Ptr) -> u32 {
+    trap(e, this, 9)
+}
+
+fn trap_10(e: &mut Engine, this: Ptr) -> u32 {
+    trap(e, this, 10)
+}
+
+fn trap_lock(e: &mut Engine, this: Ptr, _offset: u32, _size: u32, _out: u32, _flags: u32) -> u32 {
+    trap(e, this, 11)
+}
+
+fn trap_unlock(e: &mut Engine, this: Ptr) -> u32 {
+    trap(e, this, 12)
+}
+
+fn trap_get_desc(e: &mut Engine, this: Ptr, _out: u32) -> u32 {
+    trap(e, this, 13)
 }
 
 /// `QueryInterface(iid, out)`: `IUnknown`, and for buffers `IDirect3DResource9` and their own
