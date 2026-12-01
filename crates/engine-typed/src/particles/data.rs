@@ -145,7 +145,7 @@ pub fn resolve_added(e: &mut Engine, this: Ptr<NiPSysData>) {
 
 // Typed from 00c24e90
 /// `NiPSysData::GetRTTI`: the class's `NiRTTI` record.
-pub fn data_rtti(_e: &mut Engine) -> Ptr {
+pub fn data_rtti(_e: &mut Engine, _this: Ptr) -> Ptr {
     Ptr::new(DATA_RTTI)
 }
 
@@ -299,7 +299,7 @@ pub(super) fn keep_for_last(e: &mut Engine, modifier: u32) -> bool {
 /// The data's `GetRTTI` (slot +0x08): [`data_rtti`] directly when the slot holds it.
 pub(super) fn data_rtti_slot(e: &mut Engine, data: u32) -> u32 {
     if slot_target(e, data, SLOT_GET_RTTI) == 0x00c2_4e90 {
-        typed_call!(FAMILY, 0x00c2_4e90, data_rtti(e)).addr()
+        typed_call!(FAMILY, 0x00c2_4e90, data_rtti(e, Ptr::new(data))).addr()
     } else {
         e.vcall(data, SLOT_GET_RTTI, &args![]).u32()
     }

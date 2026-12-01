@@ -15,6 +15,7 @@
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
 
 use super::data::{low16, quiet};
+use super::main24::Main24;
 use super::{NiPSysData, FAMILY};
 use crate::native::{float_precision, Real};
 use crate::{crt, dispatch, havok, slot_target};
@@ -173,7 +174,7 @@ fn entry(e: &Engine, table: u32, index: u32) -> u32 {
 /// `InitializeNewParticle`.
 pub fn emit_particles(e: &mut Engine, this: Ptr, time: f32, count: u32, ages: Ptr) {
     if float_precision() {
-        emit_particles_in::<f32>(e, this, time.to_bits(), count, ages);
+        emit_particles_in::<Main24>(e, this, time.to_bits(), count, ages);
     } else {
         emit_particles_in::<f64>(e, this, time.to_bits(), count, ages);
     }
@@ -340,7 +341,7 @@ pub fn initialize_new_particle(e: &mut Engine, this: Ptr, index: u32) {
 /// `rand()/32767` is not above 0.5 (stored without checking the speed array).
 pub fn rotation_initialize(e: &mut Engine, this: Ptr, data: Ptr<NiPSysData>, index: u32) {
     if float_precision() {
-        rotation_initialize_in::<f32>(e, this, data, index);
+        rotation_initialize_in::<Main24>(e, this, data, index);
     } else {
         rotation_initialize_in::<f64>(e, this, data, index);
     }
@@ -366,12 +367,8 @@ fn rotation_initialize_in<R: Real>(e: &mut Engine, this: Ptr, data: Ptr<NiPSysDa
             let z = quiet(entry(e, TABLE_B, index));
             let zz = R::load(z);
             let w = (R::ONE - zz * zz).store();
-            let root = typed_call!(
-                crt::FAMILY,
-                0x00ec_6040,
-                crt::math::ci_sqrt(e, R::load(w).wide())
-            );
-            let radius = quiet(R::narrow(root).store());
+            // `_CIsqrt` as `FSQRT` at the thread's precision, in place.
+            let radius = quiet(R::load(w).sqrt().store());
             let unit = random_unit::<R>(e);
             let phi = (two_pi * R::load(unit)).store();
             let scale = double::<R>(e, TABLE_SIZE) / two_pi;
@@ -521,7 +518,7 @@ pub fn box_position_velocity(
     velocity: Ptr,
 ) {
     if float_precision() {
-        box_in::<f32>(e, this, transform, position, velocity);
+        box_in::<Main24>(e, this, transform, position, velocity);
     } else {
         box_in::<f64>(e, this, transform, position, velocity);
     }
@@ -557,7 +554,7 @@ pub fn sphere_position_velocity(
     velocity: Ptr,
 ) {
     if float_precision() {
-        sphere_in::<f32>(e, this, transform, position, velocity);
+        sphere_in::<Main24>(e, this, transform, position, velocity);
     } else {
         sphere_in::<f64>(e, this, transform, position, velocity);
     }
@@ -604,7 +601,7 @@ pub fn cylinder_position_velocity(
     velocity: Ptr,
 ) {
     if float_precision() {
-        cylinder_in::<f32>(e, this, transform, position, velocity);
+        cylinder_in::<Main24>(e, this, transform, position, velocity);
     } else {
         cylinder_in::<f64>(e, this, transform, position, velocity);
     }

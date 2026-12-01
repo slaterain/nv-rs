@@ -14,10 +14,12 @@
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
 
 use super::data::{low16, quiet};
+use super::main24::Main24;
 use super::{NiTimeController, FAMILY};
 use crate::native::{float_precision, Real};
 use crate::{anim_keys, animation, draw_f, slot_target};
 use engine_core::ptr::Ptr;
+use engine_core::typed::leaf;
 use engine_core::x87::fistp_chop;
 use engine_core::{args, typed_call, Engine};
 
@@ -116,8 +118,17 @@ pub(crate) fn update_known(e: &mut Engine, controller: u32, body: u32, data: u32
 /// controller's answered directly when the slot holds them.
 pub(crate) fn controller_rtti(e: &mut Engine, controller: u32) -> u32 {
     match slot_target(e, controller, 0x08) {
-        0x00c1_c2f0 => typed_call!(FAMILY, 0x00c1_c2f0, emitter_ctlr_rtti(e)).addr(),
-        0x00c2_9d40 => typed_call!(FAMILY, 0x00c2_9d40, active_ctlr_rtti(e)),
+        0x00c1_c2f0 => typed_call!(
+            FAMILY,
+            0x00c1_c2f0,
+            emitter_ctlr_rtti(e, Ptr::new(controller))
+        )
+        .addr(),
+        0x00c2_9d40 => typed_call!(
+            FAMILY,
+            0x00c2_9d40,
+            active_ctlr_rtti(e, Ptr::new(controller))
+        ),
         _ => e.vcall(controller, 0x08, &[]).u32(),
     }
 }
@@ -308,7 +319,9 @@ pub fn emitter_active_interpolator(e: &mut Engine, this: Ptr) -> Ptr {
 /// (`00495d50`), else null.
 pub fn birth_rate_interpolator(e: &mut Engine, this: Ptr) -> u32 {
     let slot = this.addr().wrapping_add(INTERPOLATOR);
-    let interpolator = word(e, slot);
+    // The `NiPointer`'s value through its getter (`00559450`, the leaves family's), as the exe calls it.
+    let pointer = |e: &mut Engine| typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, slot));
+    let interpolator = pointer(e);
     let cast = typed_call!(
         crate::dispatch::FAMILY,
         0x0065_3270,
@@ -317,7 +330,7 @@ pub fn birth_rate_interpolator(e: &mut Engine, this: Ptr) -> u32 {
     if cast != 0 {
         return cast;
     }
-    let interpolator = word(e, slot);
+    let interpolator = pointer(e);
     let blend = typed_call!(
         crate::dispatch::FAMILY,
         0x0065_3270,
@@ -339,13 +352,13 @@ const BLEND_GET_INTERPOLATOR: u32 = 0x0049_5d50;
 
 // Typed from 00c1c2f0
 /// `NiPSysEmitterCtlr::GetRTTI`: the class's `NiRTTI` record.
-pub fn emitter_ctlr_rtti(_e: &mut Engine) -> Ptr {
+pub fn emitter_ctlr_rtti(_e: &mut Engine, _this: Ptr) -> Ptr {
     Ptr::new(EMITTER_CTLR_RTTI)
 }
 
 // Typed from 00c29d40
 /// `NiPSysModifierActiveCtlr::GetRTTI`: the class's `NiRTTI` record.
-pub fn active_ctlr_rtti(_e: &mut Engine) -> u32 {
+pub fn active_ctlr_rtti(_e: &mut Engine, _this: Ptr) -> u32 {
     ACTIVE_CTLR_RTTI
 }
 
@@ -383,7 +396,7 @@ pub fn emit(
     rate: f32,
 ) {
     if float_precision() {
-        emit_in::<f32>(
+        emit_in::<Main24>(
             e,
             this,
             [time, current, last, start, stop, rate].map(f32::to_bits),
@@ -489,7 +502,7 @@ fn add_age(e: &mut Engine, set: u32, age: u32) {
 /// one walks its active stretches ([`update_keyed`]).
 pub fn update(e: &mut Engine, this: Ptr<NiTimeController>, time: Ptr) {
     if float_precision() {
-        update_in::<f32>(e, this, time);
+        update_in::<Main24>(e, this, time);
     } else {
         update_in::<f64>(e, this, time);
     }

@@ -14,9 +14,10 @@
 
 use super::data::{low16, quiet};
 use super::emitters::{rand, random_unit};
+use super::main24::Main24;
 use super::FAMILY;
 use crate::native::{float_precision, Real};
-use crate::{crt, dispatch, draw, slot_target};
+use crate::{dispatch, draw, slot_target};
 use engine_core::ptr::Ptr;
 use engine_core::x87::fistp_chop64;
 use engine_core::{args, typed_call, Engine};
@@ -120,7 +121,7 @@ fn chop_low<R: Real>(value: R) -> u32 {
 /// type: 1 and 3 by face, 2 and 4 by edge, the rest by vertex (the skinned ones by address).
 pub fn position_velocity(e: &mut Engine, this: Ptr, position: Ptr, velocity: Ptr) {
     let index = if float_precision() {
-        pick_geometry::<f32>(e, this)
+        pick_geometry::<Main24>(e, this)
     } else {
         pick_geometry::<f64>(e, this)
     };
@@ -282,8 +283,8 @@ fn is_lines(e: &mut Engine, geometry: u32) -> bool {
 }
 
 /// The velocity's length the emissions use: the squared length (`vy*vy + vx*vx`, then `+ vz*vz`, in
-/// registers) stored as a float in `slot`, its `_CIsqrt` (typed) stored there again and copied through
-/// the x87.
+/// registers) stored as a float in `slot`, its root (`_CIsqrt`, `FSQRT`'s) stored there again and
+/// copied through the x87.
 fn velocity_length<R: Real>(e: &mut Engine, velocity: u32, slot: u32) -> R {
     let (vy, vx, vz) = (
         ld::<R>(e, velocity.wrapping_add(4)),
@@ -292,12 +293,10 @@ fn velocity_length<R: Real>(e: &mut Engine, velocity: u32, slot: u32) -> R {
     );
     let squared = (vy * vy + vx * vx + vz * vz).store();
     e.mem.set_u32(slot, squared);
-    let root = typed_call!(
-        crt::FAMILY,
-        0x00ec_6040,
-        crt::math::ci_sqrt(e, R::load(squared).wide())
-    );
-    e.mem.set_u32(slot, R::narrow(root).store());
+    // `_CIsqrt`'s root is `FSQRT`'s at the thread's precision: taken in place, as the family's
+    // modifiers do.
+    let root = R::load(squared).sqrt();
+    e.mem.set_u32(slot, root.store());
     let copied = quiet(word(e, slot));
     e.mem.set_u32(slot, copied);
     R::load(copied)
@@ -312,12 +311,8 @@ fn length_of<R: Real>(e: &mut Engine, velocity: u32) -> R {
         ld::<R>(e, velocity.wrapping_add(8)),
     );
     let squared = (vy * vy + vx * vx + vz * vz).store();
-    let root = typed_call!(
-        crt::FAMILY,
-        0x00ec_6040,
-        crt::math::ci_sqrt(e, R::load(squared).wide())
-    );
-    R::load(quiet(R::narrow(root).store()))
+    let root = R::load(squared).sqrt();
+    R::load(quiet(root.store()))
 }
 
 // Typed from 00c1eb20
@@ -330,7 +325,7 @@ fn length_of<R: Real>(e: &mut Engine, velocity: u32) -> R {
 /// the system's space ([`into_system`]) and the answer is true.
 pub fn face_emit(e: &mut Engine, this: Ptr, geometry: Ptr, position: Ptr, velocity: Ptr) -> bool {
     if float_precision() {
-        face_emit_in::<f32>(e, this, geometry, position, velocity)
+        face_emit_in::<Main24>(e, this, geometry, position, velocity)
     } else {
         face_emit_in::<f64>(e, this, geometry, position, velocity)
     }
@@ -489,7 +484,7 @@ fn into_system_call(e: &mut Engine, this: Ptr, geometry: Ptr, position: Ptr, vel
 /// space, and true.
 pub fn vertex_emit(e: &mut Engine, this: Ptr, geometry: Ptr, position: Ptr, velocity: Ptr) -> bool {
     if float_precision() {
-        vertex_emit_in::<f32>(e, this, geometry, position, velocity)
+        vertex_emit_in::<Main24>(e, this, geometry, position, velocity)
     } else {
         vertex_emit_in::<f64>(e, this, geometry, position, velocity)
     }
@@ -546,7 +541,7 @@ pub fn edge_emit(e: &mut Engine, this: Ptr, geometry: Ptr, position: Ptr, veloci
         return false;
     }
     if float_precision() {
-        edge_emit_in::<f32>(e, this, geometry, position, velocity)
+        edge_emit_in::<Main24>(e, this, geometry, position, velocity)
     } else {
         edge_emit_in::<f64>(e, this, geometry, position, velocity)
     }
@@ -698,7 +693,7 @@ pub fn into_system(e: &mut Engine, this: Ptr, geometry: Ptr, position: Ptr, velo
         return;
     }
     if float_precision() {
-        into_system_in::<f32>(e, this, geometry, position, velocity);
+        into_system_in::<Main24>(e, this, geometry, position, velocity);
     } else {
         into_system_in::<f64>(e, this, geometry, position, velocity);
     }
@@ -813,7 +808,7 @@ fn into_system_in<R: Real>(e: &mut Engine, this: Ptr, geometry: Ptr, position: P
 /// `(1.5 - 0.5 * x * y * y) * y` stored, then `x` times it stored.
 pub fn fast_sqrt(e: &mut Engine, value: f32) -> f32 {
     let bits = if float_precision() {
-        fast_sqrt_in::<f32>(e, value.to_bits())
+        fast_sqrt_in::<Main24>(e, value.to_bits())
     } else {
         fast_sqrt_in::<f64>(e, value.to_bits())
     };

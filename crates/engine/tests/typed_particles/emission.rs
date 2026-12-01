@@ -216,6 +216,22 @@ fn emission_stand_ins(e: &mut Engine, rands: &[u32]) {
         e.mem.set_u32(set + 4, a[1]);
         ret(0)
     });
+    // `NiNew` (`00aa13e0`: a block, logged) and the interlocked count changes the `NiPointer`
+    // assignment makes (`00fdf1c0`, `00fdf1c4`: the word changed, the new count answered).
+    e.register(0x00aa_13e0, |e, a| {
+        log(e, 0x13e0, a[0]);
+        ret(e.mem.alloc(a[0].clamp(4, 0x400)))
+    });
+    e.register(0x00fd_f1c0, |e, a| {
+        let n = e.mem.u32(a[0]).wrapping_add(1);
+        e.mem.set_u32(a[0], n);
+        ret(n)
+    });
+    e.register(0x00fd_f1c4, |e, a| {
+        let n = e.mem.u32(a[0]).wrapping_sub(1);
+        e.mem.set_u32(a[0], n);
+        ret(n)
+    });
     // The skinned emissions and the skin partition's constructor and maker.
     e.register(0x00c1_e080, logged::<0xe080>);
     e.register(0x00c1_e4e0, logged::<0xe4e0>);
@@ -328,11 +344,11 @@ fn particles_resolve_added() {
 
 #[test]
 fn particles_data_rtti() {
-    Diff::new(entry!(0x00c2_4e90, data::data_rtti() -> Ptr<_>))
+    Diff::new(entry!(0x00c2_4e90, data::data_rtti(Ptr<_>) -> Ptr<_>))
         .emission(other_threads)
         .setup(|e, _| {
             emission_stand_ins(e, &[]);
-            vec![]
+            vec![0x55]
         })
         .run()
         .assert_same();
@@ -463,22 +479,28 @@ fn particles_answer_false() {
 
 #[test]
 fn particles_controller_rttis() {
-    Diff::new(entry!(0x00c1_c2f0, emitter_ctlr::emitter_ctlr_rtti() -> Ptr<_>))
-        .emission(other_threads)
-        .setup(|e, _| {
-            emission_stand_ins(e, &[]);
-            vec![]
-        })
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x00c2_9d40, emitter_ctlr::active_ctlr_rtti() -> u32))
-        .emission(other_threads)
-        .setup(|e, _| {
-            emission_stand_ins(e, &[]);
-            vec![]
-        })
-        .run()
-        .assert_same();
+    Diff::new(entry!(
+        0x00c1_c2f0,
+        emitter_ctlr::emitter_ctlr_rtti(Ptr<_>) -> Ptr<_>
+    ))
+    .emission(other_threads)
+    .setup(|e, _| {
+        emission_stand_ins(e, &[]);
+        vec![0x55]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x00c2_9d40,
+        emitter_ctlr::active_ctlr_rtti(Ptr<_>) -> u32
+    ))
+    .emission(other_threads)
+    .setup(|e, _| {
+        emission_stand_ins(e, &[]);
+        vec![0x55]
+    })
+    .run()
+    .assert_same();
 }
 
 #[test]
