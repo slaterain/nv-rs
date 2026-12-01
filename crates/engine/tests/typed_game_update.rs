@@ -4813,6 +4813,45 @@ const ST_FLOATS: &[u32] = &[
     0x7f80_0001,
 ];
 
+/// The knobs of #1305's review (REVIEW-1305): the vector's z `00494390` writes and the scale
+/// `00567400` answers (the height correction; the products the 24-bit and 53-bit roundings tell
+/// apart), the slots 0x3e4 and 0x40c's answers (the temporary third person's end), the call at which
+/// `004f8360` answers true (the border hit) and whether it did, slot 0x22c's answer (the restored
+/// distance's copy), `009931c0`'s searching count, and the second picked and dropped reference's
+/// vtable (slot 0x1d0 the opposite of the first's, so kept and removed references mix in one walk).
+const ST_KNOB_Z: u32 = PW + 0x1f40;
+const ST_KNOB_SCALE: u32 = PW + 0x1f44;
+const ST_KNOB_3E4: u32 = PW + 0x1f48;
+const ST_KNOB_40C: u32 = PW + 0x1f4c;
+const ST_KNOB_BORDER: u32 = PW + 0x1f50;
+const ST_BORDER_CALLS: u32 = PW + 0x1f54;
+const ST_BORDER_HIT: u32 = PW + 0x1f58;
+const ST_KNOB_22C: u32 = PW + 0x1f5c;
+const ST_KNOB_SEARCH: u32 = PW + 0x1f60;
+const ST_REF_VT: u32 = PW + 0xa000;
+/// The z values: products the 24-bit and 53-bit roundings tell apart (1 + 2^-23 against a scale of
+/// 1 - 2^-24 under 007f: the exe's offset 2^-23, the old f64 step 2^-24 + 2^-47), a negative one, a
+/// denormal, a signalling NaN, and 0 (the gate's exit).
+const ST_Z: &[u32] = &[
+    0x3f80_0001,
+    0x3fff_ffff,
+    0xbf80_0003,
+    0x0000_0003,
+    0x7f80_0001,
+    0,
+];
+/// The reference's scale (`00567400`): just below and above 1.0, 1.0 (the exit), a NaN.
+const ST_SCALES: &[u32] = &[0x3f7f_ffff, 0x3f80_0001, 0x3f80_0000, 0x7fc0_0000];
+/// The frame's seconds: 1/30, 1/60 and a denormal (a product with them is not exact).
+const ST_SECONDS: &[u32] = &[0x3d08_8889, 0x3c88_8889, 0x0000_0005];
+
+/// The opposite of the first reference's slot 0x1d0 (an `N` stand-in: the object or 0).
+fn st_other_root(e: &mut Engine, a: &[u32]) -> Ret {
+    fold(e, HASH, 0x5000_0f00, &[a[0]]);
+    let r = mix(e.mem.u32(PW_SEED) ^ (0x5000_0000 | 0x1d0));
+    ret(if r & 1 != 0 { 0 } else { UNI })
+}
+
 /// The player's world for `seed` with batch 4's objects; answers the player.
 fn steps_world(e: &mut Engine, seed: u32) -> u32 {
     let p = player_world(e, seed);
@@ -4960,6 +4999,105 @@ fn steps_world(e: &mut Engine, seed: u32) -> u32 {
     for k in 0..3u32 {
         e.mem.set_u32(ST_SIDE + 4 * k, float(113 + k));
     }
+    // REVIEW-1305 M1: the height correction of `008885e0` reached. `00494390` writes the vector's z
+    // (the knob), `00567400` answers the scale (the knob: z by the seed modulo 6, the scale by the
+    // seed over 6, so seeds 1 to 24 hold every pair), the copied vector `011f426c` is not zero, and
+    // the frame's seconds vary.
+    e.mem.set_u32(ST_KNOB_Z, ST_Z[(seed % 6) as usize]);
+    e.mem
+        .set_u32(ST_KNOB_SCALE, ST_SCALES[((seed / 6) % 4) as usize]);
+    e.register(0x0049_4390, |e, a| {
+        let answer = pw_answer(e, a, 0x0049_4390, K::Z);
+        let z = e.mem.u32(ST_KNOB_Z);
+        e.mem.set_u32(a[1].wrapping_add(8), z);
+        answer
+    });
+    e.register(0x0056_7400, |e, a| {
+        let answer = pw_answer(e, a, 0x0056_7400, K::Z);
+        let scale = e.mem.u32(ST_KNOB_SCALE);
+        Ret {
+            eax: scale,
+            st0: f64::from(f32::from_bits(scale)),
+            ..answer
+        }
+    });
+    for k in 0..3u32 {
+        e.mem.set_u32(0x011f_426c + 4 * k, float(120 + k));
+    }
+    e.mem
+        .set_u32(0x011f_6394 + 0xc, ST_SECONDS[(r(123) % 3) as usize]);
+    // M2: the temporary third person's end (slot 0x3e4 -1 and slot 0x40c 0 with +0x64d set and both
+    // vanity bytes clear) in a third of the seeds, each slot's answer on its own in the others; the
+    // border region's hit at the first or the second test, or none.
+    let third_end = r(130) % 3 == 0;
+    e.mem.set_u32(
+        ST_KNOB_3E4,
+        if third_end || r(131) & 1 != 0 {
+            0xffff_ffff
+        } else {
+            7
+        },
+    );
+    e.mem.set_u32(
+        ST_KNOB_40C,
+        if third_end || r(132) & 1 != 0 { 0 } else { UNI },
+    );
+    if third_end {
+        e.mem.set_u8(p + 0x64d, 1);
+        e.mem.set_u8(0x011e_07b8, 0);
+        e.mem.set_u8(0x011e_07b9, 0);
+    }
+    e.register(PW_SLOT_FN + 0x3e4, |e, a| {
+        pw_answer(e, a, 0x5000_0000 | 0x3e4, K::At(ST_KNOB_3E4))
+    });
+    e.register(PW_SLOT_FN + 0x40c, |e, a| {
+        pw_answer(e, a, 0x5000_0000 | 0x40c, K::At(ST_KNOB_40C))
+    });
+    e.mem.set_u32(ST_KNOB_BORDER, r(133) % 3);
+    e.register(0x004f_8360, |e, a| {
+        let calls = e.mem.u32(ST_BORDER_CALLS);
+        e.mem.set_u32(ST_BORDER_CALLS, calls + 1);
+        let hit = calls == e.mem.u32(ST_KNOB_BORDER);
+        if hit {
+            e.mem.set_u32(ST_BORDER_HIT, 1);
+        }
+        let answer = pw_answer(e, a, 0x004f_8360, K::Z);
+        Ret {
+            eax: u32::from(hit),
+            ..answer
+        }
+    });
+    // M3: the second picked and dropped reference answers slot 0x1d0 the other way, so one walk
+    // keeps one and removes the other; the picked list's keep test (`00962950`) answers as before.
+    for slot in (0..0x800u32).step_by(4) {
+        let word = e.mem.u32(PW_VT + slot);
+        e.mem.set_u32(ST_REF_VT + slot, word);
+    }
+    e.register(PW_SLOT_FN + 0xf00, st_other_root);
+    e.mem.set_u32(ST_REF_VT + 0x1d0, PW_SLOT_FN + 0xf00);
+    e.mem.set_u32(PW_REFS + 0x100, ST_REF_VT);
+    // L3: slot 0x22c answers true (the camera's distance restored) in a quarter of the seeds, and
+    // then the distance is a signalling NaN.
+    let restore_nan = r(134) % 4 == 0;
+    e.mem
+        .set_u32(ST_KNOB_22C, u32::from(restore_nan || r(135) % 8 == 0));
+    if restore_nan {
+        e.mem.set_u32(0x011c_d618, 0x7f80_0001);
+    }
+    e.register(PW_SLOT_FN + 0x22c, |e, a| {
+        pw_answer(e, a, 0x5000_0000 | 0x22c, K::At(ST_KNOB_22C))
+    });
+    // N4: the weapon data getter answers an object or 0, the controller's reference reader 0
+    // sometimes, and the searching count `009931c0` writes is the count it answers in half the
+    // seeds (+0xdf1 set) and one more in the others.
+    pw_standins!(e, 0x0050_4e60 N, 0x0056_f930 N);
+    e.mem.set_u32(ST_KNOB_SEARCH, r(136) & 1);
+    e.register(0x0099_31c0, |e, a| {
+        let answer = pw_answer(e, a, 0x0099_31c0, K::C);
+        let count = answer.eax.wrapping_add(e.mem.u32(ST_KNOB_SEARCH));
+        e.mem.set_u32(a[2], count);
+        answer
+    });
     p
 }
 
@@ -5244,4 +5382,95 @@ fn game_update_steps_mover_and_movement() {
     })
     .run()
     .assert_same();
+}
+
+/// REVIEW-1305 M1: `008885e0`'s height correction over every z and scale pair and the three frame
+/// seconds, the rescale gate open (slot 0x214 answers kind 3, the animation not the first-person
+/// one): the product rounded to 24 bits first, the difference, the height and `00575b70`'s float.
+#[test]
+fn game_update_steps_movement_offset() {
+    Diff::new(entry!(
+        0x0088_85e0,
+        player_steps::update_animation_movement(u32, u32, f32)
+    ))
+    .player_steps()
+    .inputs(&[
+        Input::Of(&[1, 2]),
+        Input::Of(ST_Z),
+        Input::Of(ST_SCALES),
+        Input::Of(ST_SECONDS),
+    ])
+    .setup(|e, case| {
+        let p = steps_world(e, case.word(0));
+        e.mem.set_u32(ST_KNOB_Z, case.word(1));
+        e.mem.set_u32(ST_KNOB_SCALE, case.word(2));
+        e.mem.set_u32(0x011f_6394 + 0xc, case.word(3));
+        e.mem.set_u32(p + 0x690, UNI2);
+        e.register(PW_SLOT_FN + 0x214, |e, a| {
+            fold(e, HASH, 0x5000_0214, &[a[0]]);
+            ret(3)
+        });
+        vec![p, UNI, 0x3d88_8889]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The steps' worlds reach the arms REVIEW-1305 found unreached, each in some seed: the temporary
+/// third person's end, the border region's hit, a picked walk that keeps a reference before one it
+/// removes (the restart re-tests it) and a dropped walk that keeps a reference before one it
+/// removes, `00575b70` in the animation movement, and the restored camera distance copied from a
+/// signalling NaN (quieted).
+#[test]
+fn game_update_steps_reach_their_arms() {
+    let mut rows = [0u32; 6];
+    for &seed in PW_SEEDS {
+        let world = |e: &mut Engine| steps_world(e, seed);
+        let mut e = Engine::new_untyped_for_test();
+        let p = world(&mut e);
+        let before = e.mem.u8(p + 0x64d);
+        e.call(0x0095_03d0, &[p]);
+        rows[0] += u32::from(before != 0 && e.mem.u8(p + 0x64d) == 0);
+        let mut e = Engine::new_untyped_for_test();
+        let p = world(&mut e);
+        e.call(0x0094_7b10, &[p]);
+        rows[1] += e.mem.u32(ST_BORDER_HIT);
+        // The walks' lists as built: which entries a walk keeps and which it removes.
+        let mut e = Engine::new_untyped_for_test();
+        let p = world(&mut e);
+        let first_root = mix(seed ^ (0x5000_0000 | 0x1d0)) & 1 != 0;
+        let keeps = mix(seed ^ 0x0096_2950) & 1 != 0;
+        let entries = |e: &Engine, head: u32| {
+            let mut out = Vec::new();
+            let mut node = head;
+            while node != 0 && (e.mem.u32(node) != 0 || e.mem.u32(node + 4) != 0) {
+                out.push(e.mem.u32(node));
+                node = e.mem.u32(node + 4);
+            }
+            out
+        };
+        let rooted = |item: u32| item != 0 && ((item == PW_REFS) == first_root);
+        let kept_then_removed = |kept: &dyn Fn(u32) -> bool, list: &[u32]| {
+            list.iter()
+                .enumerate()
+                .any(|(i, a)| kept(*a) && list[i + 1..].iter().any(|b| *b != 0 && !kept(*b)))
+        };
+        let picked = entries(&e, ST_PICKER_LIST);
+        rows[2] += u32::from(kept_then_removed(&|a| rooted(a) && keeps, &picked));
+        let dropped = entries(&e, p + 0x84c);
+        rows[3] += u32::from(kept_then_removed(&|a| a != 0 && !rooted(a), &dropped));
+        let mut e = Engine::new_untyped_for_test();
+        let p = world(&mut e);
+        e.call(0x0088_85e0, &[p, UNI, 0x3d88_8889]);
+        rows[4] += u32::from(pw_seen(&e, 0x0057_5b70));
+        let mut e = Engine::new_untyped_for_test();
+        let p = world(&mut e);
+        e.call(0x0095_0110, &[p, 0]);
+        rows[5] += u32::from(e.mem.u32(0x011e_0b5c) == 0x7fc0_0001);
+    }
+    assert!(
+        rows.iter().all(|n| *n > 0),
+        "rows reached in no seed (third person's end, border hit, picked kept then removed, \
+         dropped kept then removed, 00575b70, NaN distance): {rows:?}"
+    );
 }

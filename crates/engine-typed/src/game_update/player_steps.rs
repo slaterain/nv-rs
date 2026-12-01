@@ -16,9 +16,11 @@
 //! (`00621270`), a NiPointer's target (`00559450`), a list's item, next and end test (`006815c0`,
 //! `00726070`, `008256d0`), a form's word at +8 (`0044ddc0`), a reference's cell (`008d6f30`), the
 //! frame timer's seconds (`0084d030`), a float setting's address (`00403e20`, `00408d60`, `0043d4d0`:
-//! the setting +4). A word the exe reads twice with nothing written between is read once. The
-//! family's own functions and the other families' typed functions (an actor's animation `008b70d0`
-//! and character controller `009306d0`, a reference's 3D `0043fcd0` and position `00436aa0`, the
+//! the setting +4). A word the exe reads twice with nothing written between, or that no callee
+//! between writes (the player singleton `011dea3c`, re-read after calls in `008885e0` and
+//! `009ea3e0`; the combat group +0xd64 after `005a4320`), is read once. The family's own
+//! functions and the other families' typed functions (an actor's animation `008b70d0` and
+//! character controller `009306d0`, a reference's 3D `0043fcd0` and position `00436aa0`, the
 //! scene graph update `00493bd0`, the islands' consolidation `0062c430`, a world translate
 //! `0045bb80`, a sequence's group `004301b0`, an animation's group `0047d3b0`, the extra data's
 //! save form `004181e0`, the array readers `00658930` and `00877a30`, a region's list `00441110`,
@@ -36,11 +38,14 @@
 //!
 //! **Floats.** Main only (24-bit x87 precision). A single sum or difference of two floats is the
 //! translation's step: widened to `f64` and rounded once to the `f32` the exe stores, which is the
-//! x87's result. The steps where that is not so go through the x87 helpers at the running
-//! thread's precision, in the translations too: the animation movement's offset (a product kept on
+//! x87's result for every input but two NaNs: then `f64` keeps the first operand's payload where
+//! the x87 keeps the larger one (no input in play makes both operands NaN: the frame seconds never
+//! are). The steps where that is not so go through the x87 helpers at the running thread's
+//! precision, in the translations too: the animation movement's offset (a product kept on
 //! the x87 stack, then a difference), the products with the update multipliers (which can fall
 //! below the float's normal range), and the turn timer's subtraction. A float the exe copies
-//! through the x87 (`FLD`/`FSTP`) is quieted.
+//! through the x87 (`FLD`/`FSTP`) is quieted, except the constant -1.0 (`01012054`) that `00950930`
+//! hands on, which is passed raw (it is never a NaN).
 
 use super::{frame, node_is_end, readers, FAMILY};
 use crate::{ai, animation, collision, crt, dispatch, draw, extra_data, forms, pathing};
