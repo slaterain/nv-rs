@@ -641,7 +641,11 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
             );
         }
         let has_perk = e
-            .vcall(this.wrapping_add(ACTOR_VALUE_OWNER_BASE), 8, &args![0x33u32])
+            .vcall(
+                this.wrapping_add(ACTOR_VALUE_OWNER_BASE),
+                8,
+                &args![0x33u32],
+            )
             .i32();
         if has_perk > 0 && !slow_mo_running {
             if !byte(e, this.wrapping_add(F_TURBO)) {
@@ -1608,7 +1612,8 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                                 if e.call(0x0052_5980, &args![weapon_form, player]).u32() != 0 {
                                     false
                                 } else {
-                                    !e.call(0x0047_4a80, &args![weapon_form.wrapping_add(0xa4)]).bool()
+                                    !e.call(0x0047_4a80, &args![weapon_form.wrapping_add(0xa4)])
+                                        .bool()
                                 }
                             };
                         }
@@ -2485,8 +2490,11 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                                     show_text(e, WAIT_MESSAGE_BUSY, icon);
                                 } else {
                                     let player = e.mem.u32(PLAYER_SINGLETON);
-                                    if e.call(0x0082_2e00, &args![player.wrapping_add(MAGIC_TARGET_BASE)])
-                                        .bool()
+                                    if e.call(
+                                        0x0082_2e00,
+                                        &args![player.wrapping_add(MAGIC_TARGET_BASE)],
+                                    )
+                                    .bool()
                                     {
                                         show_text(e, WAIT_MESSAGE_MAGIC, icon);
                                     } else {

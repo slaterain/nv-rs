@@ -310,7 +310,11 @@ fn cast(e: &mut Engine, at: u32, origin: u32, end: u32, distance: u32) -> u32 {
         e.mem.u32(origin.wrapping_add(4)),
         e.mem.u32(origin.wrapping_add(8)),
     ];
-    let d = [e.mem.u32(end), e.mem.u32(end.wrapping_add(4)), e.mem.u32(end.wrapping_add(8))];
+    let d = [
+        e.mem.u32(end),
+        e.mem.u32(end.wrapping_add(4)),
+        e.mem.u32(end.wrapping_add(8)),
+    ];
     e.call(
         CAST_RAY,
         &args![at, o[0], o[1], o[2], d[0], d[1], d[2], distance, 0u32],
@@ -345,7 +349,10 @@ fn in_frame(e: &mut Engine, f: Frame, this: u32) {
     let camera = e.mem.u32(holder.wrapping_add(0xac));
     // `FLD` the setting (`FCHS` for the low corner), `FMUL` the double: at the thread's precision.
     let half_bits = setting(e, BOX_HALF).to_bits();
-    let half = f32::from_bits(x87_store32(x87_mul(x87_load32(half_bits), e.mem.f64(BOX_SCALE))));
+    let half = f32::from_bits(x87_store32(x87_mul(
+        x87_load32(half_bits),
+        e.mem.f64(BOX_SCALE),
+    )));
     let half_bits = setting(e, BOX_HALF).to_bits();
     let negative = f32::from_bits(x87_store32(x87_mul(
         -x87_load32(half_bits),
@@ -577,7 +584,8 @@ fn in_frame(e: &mut Engine, f: Frame, this: u32) {
     } else {
         false
     };
-    e.mem.set_u8(this.wrapping_add(TARGET_DISTANT), u8::from(distant));
+    e.mem
+        .set_u8(this.wrapping_add(TARGET_DISTANT), u8::from(distant));
     e.call(IRONSIGHTS, &args![this]);
     e.call(VATS_IMAGE_SPACE, &args![this]);
     e.call(FILTER_FREE, &args![f.at(0xffff_fe20)]);

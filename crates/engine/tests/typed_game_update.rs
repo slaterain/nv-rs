@@ -3501,10 +3501,7 @@ const PW_DELTAS: &[u32] = &[0x3d88_8889, 0xbf80_0000, 0];
 fn game_update_player_update() {
     Diff::new(entry!(0x0093_e860, player::update(u32, f32)))
         .players()
-        .inputs(&[
-            Input::Of(PW_SEEDS),
-            Input::Of(PW_DELTAS),
-        ])
+        .inputs(&[Input::Of(PW_SEEDS), Input::Of(PW_DELTAS)])
         .setup(|e, case| {
             let p = player_world(e, case.word(0));
             vec![p, case.word(1)]
@@ -3671,12 +3668,8 @@ fn aim_world(e: &mut Engine, seed: u32, case: u32) -> u32 {
         let slot = e.mem.u32(PW_VT + s);
         e.mem.set_u32(AIM_VT + s, slot);
     }
-    e.register(AIM_SLOT_FN + 0x100, |e, a| {
-        aim_answer(e, a, 0x5100_0100, 1)
-    });
-    e.register(AIM_SLOT_FN + 0x22c, |e, a| {
-        aim_answer(e, a, 0x5100_022c, 0)
-    });
+    e.register(AIM_SLOT_FN + 0x100, |e, a| aim_answer(e, a, 0x5100_0100, 1));
+    e.register(AIM_SLOT_FN + 0x22c, |e, a| aim_answer(e, a, 0x5100_022c, 0));
     e.register(AIM_SLOT_FN + 0x1d0, |e, a| {
         aim_answer(e, a, 0x5100_01d0, UNI)
     });
@@ -3806,10 +3799,7 @@ const AIM_UPDATE_CASES: &[u32] = &[
 fn game_update_player_update_aims() {
     Diff::new(entry!(0x0093_e860, player::update(u32, f32)))
         .players()
-        .inputs(&[
-            Input::Of(AIM_SEEDS),
-            Input::Of(AIM_UPDATE_CASES),
-        ])
+        .inputs(&[Input::Of(AIM_SEEDS), Input::Of(AIM_UPDATE_CASES)])
         .setup(|e, case| {
             let p = aim_world(e, case.word(0), case.word(1));
             vec![p, 0x3d88_8889]
@@ -3938,9 +3928,10 @@ fn game_update_player_update_reaches_its_parts() {
         let hints: Vec<(&str, Option<u32>)> = missed
             .iter()
             .map(|row| {
-                let seed = more.iter().copied().find(|&s| {
-                    update_reaches(&[*row], &[s], PW_DELTAS, player_world)[0] > 0
-                });
+                let seed = more
+                    .iter()
+                    .copied()
+                    .find(|&s| update_reaches(&[*row], &[s], PW_DELTAS, player_world)[0] > 0);
                 (row.0, seed)
             })
             .collect();
@@ -4068,7 +4059,14 @@ const PW_EXTENDERS: &[(bool, u32, u32, u32, i32, i32)] = &[
     (true, 1, 1, 0, 0x1ea9, 0x21f1),
     (true, 2, 1, 0, 0x1ea9, 0x21f1),
     (false, 2, 0, controls_alt::RUNNING, 0x1ea9, 0x21f1),
-    (false, 2, 0, controls_alt::AIMING_OR_BLOCKING, 0x1ea9, 0x21f1),
+    (
+        false,
+        2,
+        0,
+        controls_alt::AIMING_OR_BLOCKING,
+        0x1ea9,
+        0x21f1,
+    ),
     (false, 2, 0, controls_alt::JUMPING, 0x1ea9, 0x21f1),
     (false, 2, 0, controls_alt::WAIT, 0x1ea9, 0x21f1),
     (false, 2, 0, controls_alt::ENTER_VATS, 0x1ea9, 0x21f1),
@@ -4160,10 +4158,7 @@ fn pressed_world(e: &mut Engine, seed: u32, ext: u32) -> u32 {
 fn game_update_player_update_extenders() {
     Diff::new(entry!(0x0093_e860, player::update(u32, f32)))
         .players()
-        .inputs(&[
-            Input::Of(PW_PRESSED_SEEDS),
-            Input::Of(&PW_EXTENDER_CASES),
-        ])
+        .inputs(&[Input::Of(PW_PRESSED_SEEDS), Input::Of(&PW_EXTENDER_CASES)])
         .setup(|e, case| {
             let p = pressed_world(e, case.word(0), case.word(1));
             vec![p, 0x3d88_8889]
@@ -4210,7 +4205,9 @@ fn game_update_player_update_extenders_reach_their_arms() {
             .zip(&runs[3])
             .any(|(r, none)| r.0 != none.0)
         {
-            missed.push(format!("the seams' answer of case {answered} changes nothing"));
+            missed.push(format!(
+                "the seams' answer of case {answered} changes nothing"
+            ));
         }
     }
     assert!(missed.is_empty(), "{missed:?}");
@@ -4660,7 +4657,9 @@ fn game_update_direct_bodies_are_not_wrapped() {
             .find(&format!("// Typed from {body:08x}"))
             .unwrap_or_else(|| panic!("{body:08x}'s typed body is not in readers.rs"));
         let rest = &readers[start..];
-        let end = rest[1..].find("// Typed from ").map_or(rest.len(), |n| n + 1);
+        let end = rest[1..]
+            .find("// Typed from ")
+            .map_or(rest.len(), |n| n + 1);
         assert!(
             rest[..end].contains(model),
             "{body:08x}'s typed body no longer reads {model}, the stand-in for {patch:08x}"
