@@ -5471,7 +5471,7 @@ pub fn tes_object_cell_take_local_map_picture(
                 water_flag = e.call(WATER_OBJECT_GET_FLAG, &args![water]).u8();
                 e.call(WATER_OBJECT_SET_FLAG, &args![water, 1u32]);
             }
-            let picture_flag = fn_0054ee20(e);
+            let picture_flag = e.call(0x0054_ee20, &args![]).u8();
             e.call(MAP_PICTURE_SET_FLAG, &args![0u32]);
             let target = slot_get(e, first);
             set_picture_target(e, main_pass, Ptr::new(target));

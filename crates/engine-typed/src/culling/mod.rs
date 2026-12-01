@@ -127,6 +127,10 @@ fn funcs() -> Vec<(u32, AbiFn)> {
             visible::node_on_visible(Ptr<NiNode>, Ptr<NiCullingProcess>)
         ),
         entry!(
+            0x0066_bf50,
+            visible::tree_on_visible(Ptr<NiNode>, Ptr<NiCullingProcess>)
+        ),
+        entry!(
             0x00c4_ee90,
             process::bs_process(Ptr<BSCullingProcess>, Ptr<NiAVObject>)
         ),

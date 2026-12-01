@@ -3736,10 +3736,10 @@ pub fn script_toggle_collision_function(e: &mut Engine, a: ScriptArgs) -> bool {
 /// [`bs_tree_manager_are_leaves_visible`] says and echoes "Leaves -> On" or
 /// "Off" for the new state.
 pub fn script_toggle_leaves_function(e: &mut Engine) -> bool {
-    let visible = bs_tree_manager_are_leaves_visible(e);
+    let visible = e.call(0x005b_9790, &args![]).bool();
     fn_005b97d0(e, u8::from(!visible));
     if echo_enabled(e) {
-        let visible = bs_tree_manager_are_leaves_visible(e);
+        let visible = e.call(0x005b_9790, &args![]).bool();
         console_print(e, &args![MSG_LEAVES, on_off(visible)]);
     }
     true

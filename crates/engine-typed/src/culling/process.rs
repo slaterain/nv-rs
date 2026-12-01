@@ -180,9 +180,17 @@ pub(crate) fn object_on_visible(e: &mut Engine, object: Ptr<NiAVObject>, process
                 return;
             }
             // Not audited for other cores: a parallel walk logs it for main (`par`), unless it is
-            // the fade node's.
+            // the fade node's. A tree on main is `BSTreeNode::OnVisible` (`0066bf50`) here.
             if !super::par::defer(e, object.addr(), process, target) {
-                e.vcall(object.addr(), SLOT_ON_VISIBLE, &args![process]);
+                if target == super::par::TREE_NODE_ON_VISIBLE {
+                    typed_call!(
+                        FAMILY,
+                        0x0066_bf50,
+                        super::visible::tree_on_visible(e, object.cast(), Ptr::new(process))
+                    );
+                } else {
+                    e.vcall(object.addr(), SLOT_ON_VISIBLE, &args![process]);
+                }
             }
         }
     }

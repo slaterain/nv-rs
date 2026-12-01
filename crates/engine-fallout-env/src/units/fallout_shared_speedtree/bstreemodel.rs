@@ -807,14 +807,14 @@ pub fn bs_tree_model_init_as_instance(
         } else {
             e.call(NI_POINTER_ASSIGN, &args![t + 0x38, 0u32]);
         }
-        let count = bs_tree_model_get_num_branch_lod_levels(e, this);
+        let count = e.call(0x0066_9990, &args![this]).u16();
         if count > 0
             && e.get(base, BSTreeModel::pspBranchData) != 0
             && e.get(base, BSTreeModel::pspBranchShaderProperties) != 0
         {
             copy_instance_arrays(e, t, b, 0x14, 0x24, count);
         }
-        let count = fn_006699d0(e, this);
+        let count = e.call(0x0066_99d0, &args![this]).u16();
         if count > 0
             && e.get(base, BSTreeModel::pspLeafData) != 0
             && e.get(base, BSTreeModel::pspLeafShaderProperties) != 0
@@ -1091,7 +1091,7 @@ pub fn bs_tree_model_update(e: &mut Engine, this: Ptr<BSTreeModel>, node: Ptr) {
         let z = x87_quiet_bits(e.mem.u32(point + 8));
         let tree = e.get(this, BSTreeModel::pSpeedTree);
         e.call(SPEED_TREE_SET_CAMERA, &args![tree, x, y, z]);
-        let level = if fn_00669fb0(e) != 0 {
+        let level = if e.call(0x0066_9fb0, &args![]).u8() != 0 {
             let tree = e.get(this, BSTreeModel::pSpeedTree);
             e.call(SPEED_TREE_SET_LOD_LEVEL, &args![tree, 1.0f32.to_bits()]);
             1.0f32.to_bits()
@@ -1121,7 +1121,7 @@ pub fn bs_tree_model_update(e: &mut Engine, this: Ptr<BSTreeModel>, node: Ptr) {
             return;
         }
         shown = 0;
-        let count = bs_tree_model_get_num_branch_lod_levels(e, this) as i16;
+        let count = e.call(0x0066_9990, &args![this]).u16() as i16;
         if count > 0 {
             let tree = e.get(this, BSTreeModel::pSpeedTree);
             let current = x87_store32(e.call(SPEED_TREE_GET_LOD_LEVEL, &args![tree]).f64());
@@ -1149,7 +1149,7 @@ pub fn bs_tree_model_update(e: &mut Engine, this: Ptr<BSTreeModel>, node: Ptr) {
             return;
         }
         shown = 0;
-        let count = fn_006699d0(e, this) as i16;
+        let count = e.call(0x0066_99d0, &args![this]).u16() as i16;
         if count > 0 {
             let first = e.mem.u8(record + 0x78) != 0;
             let second = e.mem.u8(record + 0xb4) != 0;
@@ -1316,7 +1316,7 @@ pub fn bs_tree_model_create_art(e: &mut Engine, this: Ptr<BSTreeModel>, scale: f
         if e.get(this, BSTreeModel::pspBranchData) != 0
             && e.get(this, BSTreeModel::pspBranchShaderProperties) != 0
         {
-            let count = bs_tree_model_get_num_branch_lod_levels(e, this);
+            let count = e.call(0x0066_9990, &args![this]).u16();
             let shader = e.call(GET_SHADER, &args![4u32]).u32();
             e.vcall(node, NODE_SLOT_104, &args![]);
             let mut index: u16 = 0;
@@ -1386,7 +1386,7 @@ pub fn bs_tree_model_create_art(e: &mut Engine, this: Ptr<BSTreeModel>, scale: f
         if e.get(this, BSTreeModel::pspLeafData) != 0
             && e.get(this, BSTreeModel::pspLeafShaderProperties) != 0
         {
-            let count = fn_006699d0(e, this);
+            let count = e.call(0x0066_99d0, &args![this]).u16();
             let shader = e.call(GET_SHADER, &args![6u32]).u32();
             let mut index: u16 = 0;
             while u32::from(index) < u32::from(count) {
@@ -1574,7 +1574,7 @@ pub fn bs_tree_model_fn_00667470(e: &mut Engine, this: Ptr<BSTreeModel>) {
         }
         delete_pointer_array(e, t + 0x14);
         delete_pointer_array(e, t + 0x24);
-        let levels = bs_tree_model_get_num_branch_lod_levels(e, this);
+        let levels = e.call(0x0066_9990, &args![this]).u16();
         if levels == 0 {
             e.call(GEOMETRY_DESTRUCTOR, &args![record]);
             return;
@@ -1932,7 +1932,7 @@ pub fn bs_tree_model_fn_00668500(e: &mut Engine, this: Ptr<BSTreeModel>, form: P
         }
         delete_pointer_array(e, t + 0x18);
         delete_pointer_array(e, t + 0x28);
-        let levels = fn_006699d0(e, this);
+        let levels = e.call(0x0066_99d0, &args![this]).u16();
         if levels == 0 {
             finish(e);
             return;

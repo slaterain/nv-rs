@@ -1015,7 +1015,7 @@ pub fn fn_0043b320(e: &mut Engine, this: Ptr, index: u16, child: Ptr) {
 // Translated from 0043b350 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Sets (`set` non-zero) or clears the flag `0x80` of the flag word at +0x30.
 pub fn fn_0043b350(e: &mut Engine, this: Ptr, set: u8) {
-    fn_0043b370(e, this, set, 0x80);
+    e.call(0x0043_b370, &args![this, set, 0x80u32]);
 }
 
 // Translated from 0043b370 (decompiled, FalloutNV.exe 1.4.0.525)

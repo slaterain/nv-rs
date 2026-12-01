@@ -160,6 +160,20 @@ pub fn node_on_visible(e: &mut Engine, this: Ptr<NiNode>, process: Ptr<NiCulling
     }
 }
 
+// Typed from 0066bf50
+/// `BSTreeNode::OnVisible` (Xbox PDB, `thiscall(node, process)`, `RET 4`): `NiNode::OnVisible` when
+/// trees are on (`0054ee20`, the scene family's).
+pub fn tree_on_visible(e: &mut Engine, this: Ptr<NiNode>, process: Ptr<NiCullingProcess>) {
+    if typed_call!(
+        crate::scene::FAMILY,
+        0x0054_ee20,
+        crate::scene::trees::trees_on(e)
+    ) != 0
+    {
+        typed_call!(FAMILY, 0x00a5_dbe0, node_on_visible(e, this, process));
+    }
+}
+
 // Typed from 00a7fd90
 /// `NiGeometry::OnVisible` (Xbox PDB, `thiscall(geometry, process)`): the process's `AppendVirtual`
 /// (slot 0x4c) gets the geometry.

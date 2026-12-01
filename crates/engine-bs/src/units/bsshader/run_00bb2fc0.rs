@@ -915,7 +915,7 @@ pub fn fn_00bb3c60(_e: &mut Engine, _this: Ptr) -> Ptr {
 pub fn fn_00bb3cb0(e: &mut Engine, this: Ptr, source: u32, count: u32) {
     let object = e.mem.u32(this.addr() + POINTER_88);
     if object != 0 {
-        fn_00bb39e0(e, Ptr::new(object), source, count);
+        e.call(0x00bb_39e0, &args![object, source, count]);
     }
 }
 

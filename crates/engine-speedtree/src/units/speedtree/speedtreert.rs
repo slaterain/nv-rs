@@ -249,7 +249,7 @@ pub fn fn_00b036d0(
         // The position is copied word by word from the source engine's `CIdvCamera` position.
         let engine = e.mem.u32(from);
         copy_words(e, data.addr() + 4, engine + 4, 3);
-        let level = c_speed_tree_rt_get_lod_level(e, source);
+        let level = e.call(0x00b0_8440, &args![source]).f32();
         let data = e.get(this, CSpeedTreeRT::m_pInstanceData);
         e.mem
             .set_u32(data.addr() + 0x10, x87_quiet_bits(level.to_bits()));
@@ -398,7 +398,7 @@ pub fn c_speed_tree_rt_compute(
                         copy_float(e, corner, sizes + x);
                         copy_float(e, corner + 4, sizes + y);
                         e.mem.set_f32(corner + 8, 0.0);
-                        c_vec3_distance(e, Ptr::new(origin), Ptr::new(corner))
+                        e.call(0x00b0_4d40, &args![origin, corner]).f32()
                     };
                     let mut best = x87_quiet(measure(e, 0, 4));
                     for (x, y) in [(0u32, 0x10u32), (0xC, 4), (0xC, 0x10)] {
@@ -1758,7 +1758,7 @@ pub fn c_speed_tree_rt_set_lod_level(e: &mut Engine, this: Ptr<CSpeedTreeRT>, le
                 .set_u32(engine + 0x14, x87_quiet_bits(level.to_bits()));
         }
     } else {
-        c_speed_tree_rt_set_error(e, 0x010a_5094);
+        e.call(0x00b0_9270, &args![0x010a_5094u32]);
     }
 }
 
@@ -1796,7 +1796,7 @@ fn discrete_level_through_ftol(
     let mut level = level.to_bits();
     let sentinel: f64 = e.global(0x0101_a6b0);
     if x87_load32(level) == sentinel {
-        level = c_speed_tree_rt_get_lod_level(e, this).to_bits();
+        level = e.call(0x00b0_8440, &args![this]).f32().to_bits();
     }
     let count = levels(e);
     let scaled = x87_mul(x87_sub(1.0, x87_load32(level)), f64::from(count));
@@ -1816,7 +1816,7 @@ pub fn c_speed_tree_rt_get_discrete_branch_lod_level(
     level: f32,
 ) -> u16 {
     discrete_level_through_ftol(e, this, level, |e| {
-        u32::from(c_speed_tree_rt_get_num_branch_lod_levels(e, this))
+        u32::from(e.call(0x00b0_86f0, &args![this]).u16())
     })
 }
 
@@ -1851,12 +1851,12 @@ pub fn fn_00b08610(e: &mut Engine, this: Ptr<CSpeedTreeRT>, level: f32) -> u16 {
     let mut level = level.to_bits();
     let sentinel: f64 = e.global(0x0101_a6b0);
     if x87_load32(level) == sentinel {
-        level = c_speed_tree_rt_get_lod_level(e, this).to_bits();
+        level = e.call(0x00b0_8440, &args![this]).f32().to_bits();
     }
     let count = if e.global::<u8>(DISCRETE_LEAF_LOD_FLAG) != 0 {
-        u32::from(fn_00b08710(e, this)) + 1
+        u32::from(e.call(0x00b0_8710, &args![this]).u16()) + 1
     } else {
-        u32::from(fn_00b08710(e, this))
+        u32::from(e.call(0x00b0_8710, &args![this]).u16())
     };
     let scaled = x87_mul(x87_sub(1.0, x87_load32(level)), f64::from(count as i32));
     let mut discrete = fistp_truncate(scaled) as u16;
@@ -2016,7 +2016,7 @@ pub fn fn_00b08cc0(e: &mut Engine, this: Ptr<CSpeedTreeRT>) {
             }
             let engine = e.mem.u32(this.addr());
             let large_percent = e.mem.u32(engine + 0xEC);
-            let levels = fn_00b08710(e, this);
+            let levels = e.call(0x00b0_8710, &args![this]).u16();
             let lighting = e.get(this, CSpeedTreeRT::m_pLightingEngine);
             e.call(0x00b2_a210, &args![lighting, centre, large_percent, levels]);
         });
@@ -3084,7 +3084,7 @@ fn get_geometry_record(
     e.mem.set_u32(base + 0xC, first);
     let alpha = e.get(this, CSpeedTreeRT::m_ucTargetAlphaValue);
     if e.global::<u8>(DISCRETE_LEAF_LOD_FLAG) != 0 {
-        let count = (u32::from(fn_00b08710(e, this)) + 1) as u16;
+        let count = (u32::from(e.call(0x00b0_8710, &args![this]).u16()) + 1) as u16;
         e.with_stack(0x10, |e, slots| {
             let (first_value, second_value) = (slots.addr(), slots.addr() + 4);
             let (first_level, second_level) = (slots.addr() + 8, slots.addr() + 10);
@@ -3092,7 +3092,7 @@ fn get_geometry_record(
             e.mem.set_u32(second_value, pushed_float(e, 0x0101_2054));
             e.mem.set_u16(first_level, 0xFFFF);
             e.mem.set_u16(second_level, 0xFFFF);
-            let current = c_speed_tree_rt_get_lod_level(e, this);
+            let current = e.call(0x00b0_8440, &args![this]).f32();
             let radius = f32::from_bits(pushed_float(e, this.addr() + 0x1C));
             transition_values(
                 e,
@@ -3237,7 +3237,7 @@ fn level_in_range(level: i16, count: u16) -> bool {
 /// and `+0xB4`, their alphas at `+0x7C` and `+0xB8`, their valid bytes), 3 for level 0 only,
 /// anything else for the discrete level of `00b08610`.
 pub fn fn_00b0ad00(e: &mut Engine, this: Ptr<CSpeedTreeRT>, out: u32, lod: f32) {
-    let levels = fn_00b08710(e, this);
+    let levels = e.call(0x00b0_8710, &args![this]).u16();
     let flag = e.global::<u8>(DISCRETE_LEAF_LOD_FLAG) != 0;
     let total = (u32::from(levels) + u32::from(flag)) as u16;
     e.with_stack(0x10, |e, slots| {
@@ -3314,7 +3314,7 @@ pub fn fn_00b0ad00(e: &mut Engine, this: Ptr<CSpeedTreeRT>, out: u32, lod: f32) 
         } else {
             let sentinel = f32::from_bits(pushed_float(e, 0x0101_2054));
             let level = fn_00b08610(e, this, sentinel);
-            if u32::from(level) < u32::from(fn_00b08710(e, this)) {
+            if u32::from(level) < u32::from(e.call(0x00b0_8710, &args![this]).u16()) {
                 call_leaf_geometry(e, this, 0x00b2_8e40, out + 0x78, u32::from(level), angles);
                 e.mem.set_u8(out + 0x78, 1);
                 e.mem.set_u32(out + 0x7C, alpha_bits);
@@ -3333,12 +3333,12 @@ pub fn fn_00b0ad00(e: &mut Engine, this: Ptr<CSpeedTreeRT>, out: u32, lod: f32) 
 /// (records `+0x78` and `+0xB4`, alphas `+0x7C` and `+0xB8`), 3 level 0 only, anything else
 /// the discrete level of `00b08610`.
 pub fn fn_00b0bc00(e: &mut Engine, this: Ptr<CSpeedTreeRT>, out: u32, level: i16) {
-    let levels = fn_00b08710(e, this);
+    let levels = e.call(0x00b0_8710, &args![this]).u16();
     let flag = e.global::<u8>(DISCRETE_LEAF_LOD_FLAG) != 0;
     let total = (u32::from(levels) + u32::from(flag)) as u16;
     let angles = camera_angles(e);
     let mut index = 0u16;
-    while u32::from(index) < u32::from(fn_00b08710(e, this)) {
+    while u32::from(index) < u32::from(e.call(0x00b0_8710, &args![this]).u16()) {
         call_leaf_geometry(e, this, 0x00b2_88f0, out + 0x78, u32::from(index), angles);
         index = index.wrapping_add(1);
     }
@@ -3366,7 +3366,7 @@ pub fn fn_00b0bc00(e: &mut Engine, this: Ptr<CSpeedTreeRT>, out: u32, level: i16
             e.mem.set_u32(second_value, pushed_float(e, 0x0101_2054));
             e.mem.set_u16(first_level, 0xFFFF);
             e.mem.set_u16(second_level, 0xFFFF);
-            let current = c_speed_tree_rt_get_lod_level(e, this);
+            let current = e.call(0x00b0_8440, &args![this]).f32();
             let radius = f32::from_bits(pushed_float(e, this.addr() + 0x1C));
             transition_values(
                 e,
@@ -3399,7 +3399,7 @@ pub fn fn_00b0bc00(e: &mut Engine, this: Ptr<CSpeedTreeRT>, out: u32, level: i16
     } else {
         let sentinel = f32::from_bits(pushed_float(e, 0x0101_2054));
         let discrete = fn_00b08610(e, this, sentinel);
-        if u32::from(discrete) < u32::from(fn_00b08710(e, this)) {
+        if u32::from(discrete) < u32::from(e.call(0x00b0_8710, &args![this]).u16()) {
             call_leaf_geometry(
                 e,
                 this,
@@ -3445,7 +3445,7 @@ pub fn fn_00b0c4f0(e: &mut Engine, this: Ptr<CSpeedTreeRT>, out: u32) {
         e.mem.set_u8(out + 0x118, 0);
         return;
     }
-    let total = (u32::from(fn_00b08710(e, this)) + 1) as u16;
+    let total = (u32::from(e.call(0x00b0_8710, &args![this]).u16()) + 1) as u16;
     e.with_stack(0x10, |e, slots| {
         let (first_value, second_value) = (slots.addr(), slots.addr() + 4);
         let (first_level, second_level) = (slots.addr() + 8, slots.addr() + 10);
@@ -3453,7 +3453,7 @@ pub fn fn_00b0c4f0(e: &mut Engine, this: Ptr<CSpeedTreeRT>, out: u32) {
         e.mem.set_u32(second_value, pushed_float(e, 0x0101_2054));
         e.mem.set_u16(first_level, 0xFFFF);
         e.mem.set_u16(second_level, 0xFFFF);
-        let current = c_speed_tree_rt_get_lod_level(e, this);
+        let current = e.call(0x00b0_8440, &args![this]).f32();
         let radius = f32::from_bits(pushed_float(e, this.addr() + 0x1C));
         transition_values(
             e,
@@ -3808,7 +3808,7 @@ fn blend_alpha(e: &mut Engine, t: u32, exponent: f32, alpha: f32) -> u32 {
 pub fn fn_00b0cb10(e: &mut Engine, this: Ptr<CSpeedTreeRT>) -> u32 {
     speedtree_try(e, NAME_GET_LEAF_LOD_SIZE_ADJUSTMENTS, |e| {
         if e.get(this, CSpeedTreeRT::m_pLeafLodSizeFactors).is_null() {
-            let levels = i32::from(fn_00b08710(e, this));
+            let levels = i32::from(e.call(0x00b0_8710, &args![this]).u16());
             let size = (levels as u32).checked_mul(4).unwrap_or(u32::MAX);
             let block = e.call(ALLOCATE, &args![MEMORY_MANAGER, size]).u32();
             e.set(this, CSpeedTreeRT::m_pLeafLodSizeFactors, Ptr::new(block));
@@ -3871,7 +3871,7 @@ pub fn c_speed_tree_rt_compute_self_shadow_tex_coords(e: &mut Engine, this: Ptr<
             copy_float(e, minimum + 4 * axis, sizes + 4 * axis);
             copy_float(e, maximum + 4 * axis, sizes + 0xC + 4 * axis);
         }
-        let distance = c_vec3_distance(e, Ptr::new(minimum), Ptr::new(maximum));
+        let distance = e.call(0x00b0_4d40, &args![minimum, maximum]).f32();
         let half: f64 = e.global(0x0101_1588);
         let radius = x87_store32(x87_mul(f64::from(distance), half));
         let factor = f32::from_bits(pushed_float(e, 0x0101_6248));
