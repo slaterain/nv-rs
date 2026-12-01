@@ -67,6 +67,32 @@ pub fn centre_of_mass_in_world(e: &mut Engine, this: Ptr, out: Ptr) -> Ptr {
     copy(e, this, 0x140, out, NO_POSITION)
 }
 
+// Typed from 00cb32a0
+/// `bhkRigidBodyT::GetCenterOfMassInWorld` (Xbox PDB; `thiscall(this, &out)`): `bhkRigidBody`'s
+/// ([`centre_of_mass_in_world`], also for a null `this`), less, with a Havok body (+8), the local
+/// translation (+0x30) turned by the body's rotation (+0xf0; `hkVector4::setMul3` into a 16-byte
+/// local). Answers `out`. (The exe's stack cookie only guards that local.)
+pub fn rigid_t_centre_in_world(e: &mut Engine, this: Ptr, out: Ptr) -> Ptr {
+    typed_call!(FAMILY, 0x00c8_d240, centre_of_mass_in_world(e, this, out));
+    if this.is_null() {
+        return out;
+    }
+    let body = e.mem.u32(this.addr().wrapping_add(8));
+    if body == 0 {
+        return out;
+    }
+    e.with_stack(0x10, |e, moved| {
+        let rotation = Ptr::new(body.wrapping_add(0xf0));
+        let offset = Ptr::new(this.addr().wrapping_add(0x30));
+        typed_call!(FAMILY, 0x00c7_f750, maths::set_mul3(e, moved, rotation, offset));
+        let centre = maths::load(e, out.addr());
+        let turned = maths::load(e, moved.addr());
+        let less: Vec4 = std::array::from_fn(|l| centre[l] - turned[l]);
+        maths::store(e, out.addr(), less);
+    });
+    out
+}
+
 /// The 16 bytes at `from` copied to `to`.
 fn copy_vector(e: &mut Engine, to: u32, from: u32) {
     for word in 0..4u32 {
