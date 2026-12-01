@@ -1593,12 +1593,13 @@ fn run_thread(engine: SendEngine, world: &'static World, i: usize, start: u32, p
 }
 
 /// The function a call at `addr` reaches on this engine: what is registered there, or, for a function
-/// real threads wrapped in a lock (the device's and the kernel's, [`locked_call`]), the function behind
-/// the wrapper. `None` when nothing plain is registered there. (The layer's test of its own create slots,
-/// REVIEW-1303 low 3.)
+/// real threads wrapped in a lock, the function behind the wrapper: the kernel lock's ([`locked_call`],
+/// what the threads' start wraps) or the device lock's ([`device_call`], what a device function
+/// registered after the start gets, as the game's device's are). `None` when nothing plain is
+/// registered there. (The layer's test of its own create slots, REVIEW-1303 low 3.)
 pub fn registered_behind_lock(e: &Engine, addr: u32) -> Option<AbiFn> {
     let f = e.registered_fn(addr)?;
-    if crate::abi::same_fn(f, locked_call) {
+    if crate::abi::same_fn(f, locked_call) || crate::abi::same_fn(f, device_call) {
         return e.real.as_ref()?.locked.device(addr);
     }
     Some(f)

@@ -15407,8 +15407,10 @@ pub(crate) mod tests {
     /// included), as the old path's device entry does. Main, outside any section and without the
     /// lock, counts a native declaration; then, while another game thread holds its interface
     /// section, main's count waits for the lock and is one boundary from another thread of that
-    /// section. The trap of its old interface takes the lock first too. `w` is the world that
-    /// forked before (one pool a process).
+    /// section. The trap of its old interface takes the lock first too. First the device's
+    /// create slots are registered again after the start (as the game's are): still the layer's own,
+    /// a declaration and a vertex buffer made natively. `w` is the world that forked before (one pool
+    /// a process).
     fn a_native_count_takes_the_device_lock(mut w: BulkWorld) -> BulkWorld {
         use engine_core::native_draw::{self as nd, Pass};
         use engine_core::real_threads as rt;
@@ -15416,14 +15418,44 @@ pub(crate) mod tests {
         let (dev, scratch) = (w.dev, w.scratch);
         nd::resources_for_tests(Some(true));
         native_resource_data(&mut w.e, scratch, 0);
+        // The game's device is made after the threads start, so its functions are registered then,
+        // and real threads wrap a device function in the device lock's own wrapper: its create slots
+        // are still the layer's own (REVIEW-1303 low 3's test; the whole mods route made nothing
+        // natively when it saw only the kernel lock's wrapper).
+        for (slot, own) in super::CREATE {
+            let addr = super::DEVICE_CODE + 4 * slot;
+            w.e.register(addr, own);
+            assert!(
+                rt::registered_behind_lock(&w.e, addr)
+                    .is_some_and(|f| engine_core::abi::same_fn(f, own)),
+                "create slot {slot} seen through its wrapper"
+            );
+        }
         let decl = {
             let _device = rt::device_guard(&w.e);
             let made = nd::create_declaration(&mut w.e, dev, scratch + 0x40, scratch + 0x80);
             assert_eq!(made, Some(D3D_OK));
             w.e.mem.u32(scratch + 0x80)
         };
+        let vb = {
+            let _device = rt::device_guard(&w.e);
+            let b = nd::NewBuffer {
+                index: false,
+                length: 0x40,
+                usage: 0x208,
+                format: 0x142,
+                pool: 0,
+                shared: 0,
+            };
+            assert_eq!(
+                nd::create_buffer(&mut w.e, dev, b, scratch + 0x90),
+                Some(D3D_OK)
+            );
+            w.e.mem.u32(scratch + 0x90)
+        };
         nd::resources_for_tests(None);
         assert!(nd::is_native(&w.e, decl));
+        assert!(nd::is_native(&w.e, vb));
         assert!(!rt::device_lock_held(&w.e), "main holds no device lock");
         assert_eq!(nd::add_ref(&mut w.e, decl).u32(), 2);
         assert_eq!(nd::release(&mut w.e, decl).u32(), 1);
