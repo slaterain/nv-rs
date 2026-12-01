@@ -207,6 +207,7 @@ trait Own {
 impl Own for Diff {
     fn own(self) -> Diff {
         self.family(&lights::LIGHTS)
+            .goes_by_address(crate::SCENE_HELPERS)
             .family(&leaf::LEAVES)
             .goes_by_address(&crate::LIGHTS_CROSS)
             .ignore_calls(&EXE_BODIES)
@@ -830,6 +831,7 @@ impl Maps for Diff {
         // translation answers by address here).
         self.family(&shader::SHADER)
             .family(&lights::LIGHTS)
+            .goes_by_address(crate::SCENE_HELPERS)
             .family(&leaf::LEAVES)
             .goes_by_address(&crate::LIGHTS_CROSS)
             .goes_by_address(&[0x00a5_a310])

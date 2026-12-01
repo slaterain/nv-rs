@@ -199,7 +199,7 @@ trait Common {
 impl Common for Diff {
     fn common(self) -> Diff {
         self.family(&lights::LIGHTS)
-            .goes_by_address(SCENE_HELPERS)
+            .goes_by_address(crate::SCENE_HELPERS)
             .goes_by_address(&crate::LIGHTS_CROSS)
             .family(&leaf::LEAVES)
             // The typed radius test takes its square root natively, not through the CRT's `_CIsqrt`.
@@ -956,7 +956,7 @@ mod lists {
         // for the bound's centre and the lighting offset.
         Diff::new(entry!(0x00b7_0390, resort::resort_lights(Ptr<_>, u32)))
             .family(&lights::LIGHTS)
-            .goes_by_address(SCENE_HELPERS)
+            .goes_by_address(crate::SCENE_HELPERS)
             .goes_by_address(&crate::LIGHTS_CROSS)
             .family(&leaf::LEAVES)
             .ignore_calls(&[0x00b9_dbe0, 0x00ec_6040])
@@ -1035,7 +1035,7 @@ mod lists {
             weighted::compute_weighted(Ptr<_>, u32, u32, u32, u32)
         ))
         .family(&lights::LIGHTS)
-        .goes_by_address(SCENE_HELPERS)
+        .goes_by_address(crate::SCENE_HELPERS)
         .goes_by_address(&crate::LIGHTS_CROSS)
         .family(&leaf::LEAVES)
         .ignore_calls(&[0x00b5_ac20, 0x00ec_6040])
@@ -1105,7 +1105,7 @@ mod lists {
             dominant::dominant_light_direction(Ptr<_>, Ptr<_>, Ptr<_>, Ptr<_>) -> u32
         ))
         .family(&lights::LIGHTS)
-        .goes_by_address(SCENE_HELPERS)
+        .goes_by_address(crate::SCENE_HELPERS)
         .goes_by_address(&crate::LIGHTS_CROSS)
         .family(&leaf::LEAVES)
         .ignore_calls(&[0x00b5_ac20, 0x00ec_6040])
@@ -1328,7 +1328,7 @@ mod queue {
     impl QueueCommon for Diff {
         fn queue_common(self) -> Diff {
             self.family(&lights::LIGHTS)
-                .goes_by_address(SCENE_HELPERS)
+                .goes_by_address(crate::SCENE_HELPERS)
                 .goes_by_address(&crate::LIGHTS_CROSS)
                 .family(&leaf::LEAVES)
                 .ignore_calls(&[0x00ec_6040])
@@ -2161,7 +2161,7 @@ mod scene_light {
     impl Own for Diff {
         fn own(self) -> Diff {
             self.family(&lights::LIGHTS)
-                .goes_by_address(SCENE_HELPERS)
+                .goes_by_address(crate::SCENE_HELPERS)
                 .goes_by_address(&crate::LIGHTS_CROSS)
                 .family(&leaf::LEAVES)
                 .ignore_calls(&EXE_BODIES)

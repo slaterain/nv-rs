@@ -243,7 +243,7 @@ const COUNTS: &[u32] = &[0, 1, 3, 0x0001_0006];
 fn copy_same() {
     Diff::new(entry!(0x00e7_8f80, pack::copy_same(u32) -> u32))
         .family(&geometry::GEOMETRY)
-        .goes_by_address(SCENE_HELPERS)
+        .goes_by_address(crate::SCENE_HELPERS)
         .inputs(&[
             Input::Of(SOURCES),
             Input::Of(COUNTS),
@@ -273,7 +273,7 @@ fn copy_same() {
 fn copy_narrower() {
     Diff::new(entry!(0x00e7_8d50, pack::copy_narrower(u32) -> u32))
         .family(&geometry::GEOMETRY)
-        .goes_by_address(SCENE_HELPERS)
+        .goes_by_address(crate::SCENE_HELPERS)
         .inputs(&[
             Input::Of(SOURCES),
             Input::Of(COUNTS),
@@ -303,7 +303,7 @@ fn copy_wider() {
     const PAIRS: [(u32, u32); 6] = [(0, 1), (1, 1), (2, 1), (3, 1), (3, 2), (2, 3)];
     Diff::new(entry!(0x00e7_8e30, pack::copy_wider(u32) -> u32))
         .family(&geometry::GEOMETRY)
-        .goes_by_address(SCENE_HELPERS)
+        .goes_by_address(crate::SCENE_HELPERS)
         .inputs(&[
             Input::Of(SOURCES),
             Input::Of(COUNTS),
@@ -334,7 +334,7 @@ fn copy_wider() {
 fn colour() {
     Diff::new(entry!(0x00e7_9d00, pack::colour(u32) -> u32))
         .family(&geometry::GEOMETRY)
-        .goes_by_address(SCENE_HELPERS)
+        .goes_by_address(crate::SCENE_HELPERS)
         .inputs(&[
             Input::Of(SOURCES),
             Input::Of(COUNTS),
@@ -365,7 +365,7 @@ fn colour() {
 fn floats_to_bytes() {
     Diff::new(entry!(0x00e7_7950, pack::floats_to_bytes(Ptr) -> u32))
         .family(&geometry::GEOMETRY)
-        .goes_by_address(SCENE_HELPERS)
+        .goes_by_address(crate::SCENE_HELPERS)
         .inputs(&[
             Input::Of(SOURCES),
             Input::Of(COUNTS),
@@ -396,7 +396,7 @@ fn floats_to_bytes() {
 fn floats_to_shorts() {
     Diff::new(entry!(0x00e7_6c30, pack::floats_to_shorts(Ptr) -> u32))
         .family(&geometry::GEOMETRY)
-        .goes_by_address(SCENE_HELPERS)
+        .goes_by_address(crate::SCENE_HELPERS)
         .inputs(&[
             Input::Of(SOURCES),
             Input::Of(COUNTS),
@@ -547,7 +547,7 @@ fn pack_entry() {
         pack::pack_entry(Ptr, u32, u32, u32, u32, u32, u32, u32, u32, u32) -> u32
     ))
     .family(&geometry::GEOMETRY)
-    .goes_by_address(SCENE_HELPERS)
+    .goes_by_address(crate::SCENE_HELPERS)
     .max_calls(MAX_CALLS)
     // Usage 15, and the weights or bone indices of a partition with no bones a vertex, leave the
     // format the exe reuses as the first word, the count: with its high half set the converter list
@@ -613,7 +613,7 @@ fn pack_entry() {
 fn texture_set() {
     Diff::new(entry!(0x00a6_6960, pack::texture_set(Ptr, u32) -> u32))
         .family(&geometry::GEOMETRY)
-        .goes_by_address(SCENE_HELPERS)
+        .goes_by_address(crate::SCENE_HELPERS)
         .inputs(&[Input::Of(&[0, 5, 0xffff_ffff])])
         .setup(|e, c| {
             globals(e);
@@ -633,7 +633,7 @@ fn copy_strided() {
         pack::copy_strided(Ptr, u32, u32, u32, u32, u32)
     ))
     .family(&geometry::GEOMETRY)
-    .goes_by_address(SCENE_HELPERS)
+    .goes_by_address(crate::SCENE_HELPERS)
     .inputs(&[
         Input::Of(&[0, 1, 3]),
         Input::Of(&[4, 0xc]),
@@ -755,7 +755,7 @@ fn pack_untransformed() {
         pack::pack_untransformed(Ptr, Ptr, u32, u32, u32, u32) -> u32
     ))
     .family(&geometry::GEOMETRY)
-    .goes_by_address(SCENE_HELPERS)
+    .goes_by_address(crate::SCENE_HELPERS)
     .translation_calls_plainly(&[0x00e8_c090])
     .max_calls(MAX_CALLS)
     .expect_stops(|c| {
@@ -848,7 +848,7 @@ fn points(e: &mut Engine, count: u32, at: u32, value: f32) -> u32 {
 fn compute_from_data() {
     Diff::new(entry!(0x00a7_ee30, bound::compute_from_data(Ptr, i32, Ptr)))
         .family(&geometry::GEOMETRY)
-        .goes_by_address(SCENE_HELPERS)
+        .goes_by_address(crate::SCENE_HELPERS)
         .inputs(&[
             Input::Of(&[0xffff_ffff, 0, 1, 3, 4, 5, 9]),
             Input::Of(&[0, 2, 4, 13, 26, 0x100]),
@@ -877,7 +877,7 @@ fn add_scaled_points() {
         morph::add_scaled_points(Ptr, f32, Ptr, u32)
     ))
     .family(&geometry::GEOMETRY)
-    .goes_by_address(SCENE_HELPERS)
+    .goes_by_address(crate::SCENE_HELPERS)
     .inputs(&[
         Input::Of(&[0, 1, 3, 4, 5, 8, 9]),
         Input::F32,
@@ -1011,7 +1011,7 @@ fn morph_world(e: &mut Engine, m: &MorphCase) -> u32 {
 fn gen_morph_interp() {
     Diff::new(entry!(0x00a3_aa10, morph::gen_morph_interp(Ptr, u32)))
         .family(&geometry::GEOMETRY)
-        .goes_by_address(SCENE_HELPERS)
+        .goes_by_address(crate::SCENE_HELPERS)
         .max_calls(MAX_CALLS)
         .inputs(&[
             Input::Of(&[0, 1, 3]),
@@ -1052,7 +1052,7 @@ fn gen_morph_interp() {
 fn vertex_data() {
     Diff::new(entry!(0x00a3_b010, morph::vertex_data(Ptr) -> u32))
         .family(&geometry::GEOMETRY)
-        .goes_by_address(SCENE_HELPERS)
+        .goes_by_address(crate::SCENE_HELPERS)
         .inputs(&[
             Input::Of(&[1, 0]),
             Input::Of(&[1, 0]),
@@ -1086,7 +1086,7 @@ fn vertex_data() {
 fn get_interpolator() {
     Diff::new(entry!(0x00a3_a8a0, morph::get_interpolator(Ptr, u32) -> u32))
         .family(&geometry::GEOMETRY)
-        .goes_by_address(SCENE_HELPERS)
+        .goes_by_address(crate::SCENE_HELPERS)
         .inputs(&[Input::Of(&[0, 1, 3, 0x1_0001, 0xffff_0002])])
         .setup(|e, c| {
             let items = e.mem.alloc(0x20);
@@ -1109,7 +1109,7 @@ fn get_interpolator() {
 fn update() {
     Diff::new(entry!(0x00a3_b080, morph::update(Ptr, Ptr)))
         .family(&geometry::GEOMETRY)
-        .goes_by_address(SCENE_HELPERS)
+        .goes_by_address(crate::SCENE_HELPERS)
         .goes_by_address(&[0x00a3_6250])
         .max_calls(MAX_CALLS)
         .inputs(&[
@@ -1233,7 +1233,7 @@ fn replace() {
         data::replace(Ptr, u32, u32, u32, u32, u32, u32, u32)
     ))
     .family(&geometry::GEOMETRY)
-    .goes_by_address(SCENE_HELPERS)
+    .goes_by_address(crate::SCENE_HELPERS)
     .inputs(&[
         Input::Flag,
         Input::Of(&[1, 3]),
@@ -1272,7 +1272,7 @@ fn set_data() {
         data::set_data(Ptr, u32, Ptr, Ptr, Ptr, Ptr, u32, u32)
     ))
     .family(&geometry::GEOMETRY)
-    .goes_by_address(SCENE_HELPERS)
+    .goes_by_address(crate::SCENE_HELPERS)
     .inputs(&[
         Input::Of(&[0, 6]),
         Input::Flag,
@@ -1306,7 +1306,7 @@ fn replace_data() {
         data::replace_data(Ptr, u32, u32, u32, u32, u32, u32, u32)
     ))
     .family(&geometry::GEOMETRY)
-    .goes_by_address(SCENE_HELPERS)
+    .goes_by_address(crate::SCENE_HELPERS)
     .inputs(&[
         Input::Of(&[0, 1, 3]),
         Input::Of(&[0, 0xf000, 0x1_0001]),
@@ -1353,7 +1353,7 @@ fn add_scaled_points_nans() {
         morph::add_scaled_points(Ptr, f32, Ptr, u32)
     ))
     .family(&geometry::GEOMETRY)
-    .goes_by_address(SCENE_HELPERS)
+    .goes_by_address(crate::SCENE_HELPERS)
     .inputs(&[
         Input::Of(&[1, 5]),
         Input::Of(NAN_ORDER),
@@ -1388,7 +1388,7 @@ fn pack_entry_derived() {
         pack::pack_entry(Ptr, u32, u32, u32, u32, u32, u32, u32, u32, u32) -> u32
     ))
     .family(&geometry::GEOMETRY)
-    .goes_by_address(SCENE_HELPERS)
+    .goes_by_address(crate::SCENE_HELPERS)
     .max_calls(MAX_CALLS)
     .inputs(&[
         Input::Of(&[13, 14]),
@@ -1428,7 +1428,7 @@ fn pack_entry_additional() {
         pack::pack_entry(Ptr, u32, u32, u32, u32, u32, u32, u32, u32, u32) -> u32
     ))
     .family(&geometry::GEOMETRY)
-    .goes_by_address(SCENE_HELPERS)
+    .goes_by_address(crate::SCENE_HELPERS)
     .max_calls(MAX_CALLS)
     .inputs(&[
         Input::Of(&[0x8000_0002, 0x8000_0000]),
@@ -1642,7 +1642,7 @@ const FILE_VERSIONS: &[u32] = &[
 fn load_binary() {
     Diff::new(entry!(0x00a6_7ea0, lifecycle::load_binary(Ptr, Ptr)))
         .family(&geometry::GEOMETRY)
-        .goes_by_address(SCENE_HELPERS)
+        .goes_by_address(crate::SCENE_HELPERS)
         .max_calls(MAX_CALLS)
         .inputs(&[
             Input::Of(FILE_VERSIONS),
@@ -1665,7 +1665,7 @@ fn load_binary() {
 fn load_binary_short_reads() {
     Diff::new(entry!(0x00a6_7ea0, lifecycle::load_binary(Ptr, Ptr)))
         .family(&geometry::GEOMETRY)
-        .goes_by_address(SCENE_HELPERS)
+        .goes_by_address(crate::SCENE_HELPERS)
         .max_calls(MAX_CALLS)
         .inputs(&[
             Input::Of(&[0x1402_0007, 0x0a01_0072, 0x0400_0002]),
@@ -1839,7 +1839,7 @@ fn load_world(e: &mut Engine, c: &Case) -> Vec<u32> {
 fn save_binary() {
     Diff::new(entry!(0x00a6_8520, lifecycle::save_binary(Ptr, Ptr)))
         .family(&geometry::GEOMETRY)
-        .goes_by_address(SCENE_HELPERS)
+        .goes_by_address(crate::SCENE_HELPERS)
         .translation_calls_plainly(&[0x00a6_7ae0])
         .max_calls(MAX_CALLS)
         .inputs(&[
@@ -1879,7 +1879,7 @@ fn write_texture_coordinates() {
         lifecycle::write_texture_coordinates(Ptr, u32, u32) -> u32
     ))
     .family(&geometry::GEOMETRY)
-    .goes_by_address(SCENE_HELPERS)
+    .goes_by_address(crate::SCENE_HELPERS)
     .inputs(&[Input::Of(&[0, 1, 6])])
     .setup(|e, c| {
         lifecycle_globals(e);
@@ -1899,7 +1899,7 @@ fn write_texture_coordinates() {
 fn destruct() {
     Diff::new(entry!(0x00a6_7c70, lifecycle::destruct(Ptr)))
         .family(&geometry::GEOMETRY)
-        .goes_by_address(SCENE_HELPERS)
+        .goes_by_address(crate::SCENE_HELPERS)
         .inputs(&[
             Input::Flag,
             Input::Of(&[0, 1, 2]),
@@ -1951,7 +1951,7 @@ fn destruct() {
 fn create_normals() {
     Diff::new(entry!(0x00a6_69f0, lifecycle::create_normals(Ptr, u32)))
         .family(&geometry::GEOMETRY)
-        .goes_by_address(SCENE_HELPERS)
+        .goes_by_address(crate::SCENE_HELPERS)
         .inputs(&[
             Input::Flag,
             Input::Of(&[0x0001, 0xf001, 0x1000]),
@@ -1977,7 +1977,7 @@ fn create_normals() {
 fn set_normal_method() {
     Diff::new(entry!(0x00a6_6a60, lifecycle::set_normal_method(Ptr, u32)))
         .family(&geometry::GEOMETRY)
-        .goes_by_address(SCENE_HELPERS)
+        .goes_by_address(crate::SCENE_HELPERS)
         .inputs(&[
             Input::Of(&[0x0001, 0x1001, 0xf001]),
             Input::Of(&[0, 0x1000, 0xf000]),
@@ -2003,7 +2003,7 @@ fn set_normal_method() {
 fn release_normals() {
     Diff::new(entry!(0x00a6_7000, lifecycle::release_normals(Ptr)))
         .family(&geometry::GEOMETRY)
-        .goes_by_address(SCENE_HELPERS)
+        .goes_by_address(crate::SCENE_HELPERS)
         .inputs(&[Input::Flag])
         .setup(|e, c| {
             lifecycle_globals(e);
@@ -2123,7 +2123,7 @@ fn tangent_world(e: &mut Engine, c: &Case) -> u32 {
 fn create_tangent_space() {
     Diff::new(entry!(0x00b5_4b60, tangent::create_tangent_space(u32) -> u32))
         .family(&geometry::GEOMETRY)
-        .goes_by_address(SCENE_HELPERS)
+        .goes_by_address(crate::SCENE_HELPERS)
         .max_calls(MAX_CALLS)
         .inputs(&[
             Input::Of(&[0, 1]),
@@ -2228,7 +2228,7 @@ fn second_shape_triangles(e: &mut Engine) {
 fn create_tangent_space_second_shape() {
     Diff::new(entry!(0x00b5_4b60, tangent::create_tangent_space(u32) -> u32))
         .family(&geometry::GEOMETRY)
-        .goes_by_address(SCENE_HELPERS)
+        .goes_by_address(crate::SCENE_HELPERS)
         .max_calls(MAX_CALLS)
         .inputs(&[
             Input::Of(&[0, 1]),
@@ -2482,7 +2482,7 @@ fn pick_geometry() {
         pick::pick_geometry(Ptr, Ptr, Ptr, Ptr) -> bool
     ))
     .family(&geometry::GEOMETRY)
-    .goes_by_address(SCENE_HELPERS)
+    .goes_by_address(crate::SCENE_HELPERS)
     .family(&leaf::LEAVES)
     .translation_calls_plainly(&[0x00e9_93d0, 0x00e9_a280, 0x00e9_9330])
     .goes_by_address(&[0x00ea_db90])
@@ -2530,7 +2530,7 @@ fn pick_geometry_second_shape() {
         pick::pick_geometry(Ptr, Ptr, Ptr, Ptr) -> bool
     ))
     .family(&geometry::GEOMETRY)
-    .goes_by_address(SCENE_HELPERS)
+    .goes_by_address(crate::SCENE_HELPERS)
     .family(&leaf::LEAVES)
     .translation_calls_plainly(&[0x00e9_93d0, 0x00e9_a280, 0x00e9_9330])
     .goes_by_address(&[0x00ea_db90])
@@ -2555,7 +2555,7 @@ fn pick_strips_and_shape_second_shape() {
     ] {
         Diff::new(function)
             .family(&geometry::GEOMETRY)
-            .goes_by_address(SCENE_HELPERS)
+            .goes_by_address(crate::SCENE_HELPERS)
             .family(&leaf::LEAVES)
             .translation_calls_plainly(&[0x00e9_9330])
             .goes_by_address(&[0x00ea_db90])
@@ -2576,7 +2576,7 @@ fn pick_strips_and_shape_second_shape() {
 fn pick_strips() {
     Diff::new(entry!(0x00e9_93d0, pick::pick_strips(Ptr, Ptr, Ptr, Ptr) -> bool))
         .family(&geometry::GEOMETRY)
-        .goes_by_address(SCENE_HELPERS)
+        .goes_by_address(crate::SCENE_HELPERS)
         .family(&leaf::LEAVES)
         .translation_calls_plainly(&[0x00e9_9330])
         .goes_by_address(&[0x00ea_db90])
@@ -2596,7 +2596,7 @@ fn pick_strips() {
 fn pick_shape() {
     Diff::new(entry!(0x00e9_a280, pick::pick_shape(Ptr, Ptr, Ptr, Ptr) -> bool))
         .family(&geometry::GEOMETRY)
-        .goes_by_address(SCENE_HELPERS)
+        .goes_by_address(crate::SCENE_HELPERS)
         .family(&leaf::LEAVES)
         .translation_calls_plainly(&[0x00e9_9330])
         .goes_by_address(&[0x00ea_db90])
@@ -2952,7 +2952,7 @@ fn pick_real_triangles() {
         pick::pick_geometry(Ptr, Ptr, Ptr, Ptr) -> bool
     ))
     .family(&geometry::GEOMETRY)
-    .goes_by_address(SCENE_HELPERS)
+    .goes_by_address(crate::SCENE_HELPERS)
     .family(&leaf::LEAVES)
     .family(&dispatch::DISPATCH)
     .translation_calls_plainly(&[0x00e9_93d0, 0x00e9_a280, 0x00e9_9330])

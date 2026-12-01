@@ -500,7 +500,7 @@ trait Common {
 impl Common for Diff {
     fn common(self) -> Diff {
         self.family(&culling::CULLING)
-            .goes_by_address(SCENE_HELPERS)
+            .goes_by_address(crate::SCENE_HELPERS)
             .family(&leaf::LEAVES)
             // The transform product and the box's corners are the dispatch family's, the skinned
             // bound the scene family's (their own tests).
@@ -511,7 +511,7 @@ impl Common for Diff {
 
     fn with_dispatch(self) -> Diff {
         self.family(&culling::CULLING)
-            .goes_by_address(SCENE_HELPERS)
+            .goes_by_address(crate::SCENE_HELPERS)
             .family(&leaf::LEAVES)
             .family(&dispatch::DISPATCH)
             .goes_by_address(PATHING_CALLED)

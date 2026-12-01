@@ -465,7 +465,7 @@ impl Common for Diff {
 /// [`Common`]'s families but dispatch and culling, and the rest it adds.
 fn families(d: Diff) -> Diff {
     d.family(&particles::PARTICLES)
-        .goes_by_address(SCENE_HELPERS)
+        .goes_by_address(crate::SCENE_HELPERS)
         .family(&pathing::PATHING)
         .family(&leaf::LEAVES)
         // The square root, and `DontDoUpdate` (the animation family's, which these tests leave out).

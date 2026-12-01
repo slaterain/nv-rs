@@ -495,7 +495,7 @@ trait Common {
 impl Common for Diff {
     fn common(self) -> Diff {
         self.family(&setup::SETUP)
-            .goes_by_address(SCENE_HELPERS)
+            .goes_by_address(crate::SCENE_HELPERS)
             .family(&leaf::LEAVES)
             .ignore_calls(READ_IN_PLACE)
             .goes_by_address(&[0x00ba_0110, 0x00a5_9c60])

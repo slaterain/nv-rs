@@ -413,7 +413,7 @@ trait Common {
 impl Common for Diff {
     fn common(self) -> Diff {
         self.family(&multibound::MULTIBOUND)
-            .goes_by_address(SCENE_HELPERS)
+            .goes_by_address(crate::SCENE_HELPERS)
             .family(&dispatch::DISPATCH)
             .family(&draw::DRAW)
             .family(&pathing::PATHING)
