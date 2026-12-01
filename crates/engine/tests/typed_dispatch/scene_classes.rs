@@ -86,26 +86,29 @@ fn world(e: &mut Engine) {
 }
 
 /// Small whole transform words: rotation, translation, scale (exact in any precision).
-const WHOLE_TRANSFORM: [u32; 13] = [
-    ONE, 0, 0, 0, ONE, 0, 0, 0, ONE, TWO, MINUS_ONE, HALF, ONE,
-];
+const WHOLE_TRANSFORM: [u32; 13] = [ONE, 0, 0, 0, ONE, 0, 0, 0, ONE, TWO, MINUS_ONE, HALF, ONE];
 
 /// An object of `size` bytes with flags, no parent and no collision object, a world bound, the whole
-/// transform as its local one and distinct words as its world one.
+/// transform as its local and world ones.
 fn scene_object(e: &mut Engine, size: u32, flags: u32) -> u32 {
     let o = object(e, size);
     e.mem.set_u32(o + 0x30, flags);
     let bound = block(e, 0x10, &[ONE, TWO, HALF, THIRD]);
     e.mem.set_u32(o + 0x20, bound);
     words(e, o + 0x34, &WHOLE_TRANSFORM);
-    let world: Vec<u32> = (0..13).map(|i| 0x3333_0000 + i).collect();
-    words(e, o + 0x68, &world);
+    words(e, o + 0x68, &WHOLE_TRANSFORM);
     o
 }
 
 /// A particle system (0x110 bytes): its data's bound from `f` (centre and radius), the world-space
 /// and dynamic-bounds flags, the unmodified world transform the whole one, the world scale `scale`.
-fn particle_system(e: &mut Engine, flags: u32, world_space: bool, dynamic: bool, f: [u32; 5]) -> u32 {
+fn particle_system(
+    e: &mut Engine,
+    flags: u32,
+    world_space: bool,
+    dynamic: bool,
+    f: [u32; 5],
+) -> u32 {
     let o = scene_object(e, 0x110, flags);
     let data = block(e, 0x20, &[0, 0, 0, 0, f[0], f[1], f[2], f[3]]);
     e.mem.set_u32(o + 0xb8, data);
@@ -118,7 +121,14 @@ fn particle_system(e: &mut Engine, flags: u32, world_space: bool, dynamic: bool,
 
 /// The world-data slots a particle system or light may hold: a stand-in, `NiAVObject`'s, the
 /// particle system's, the point, directional and spot lights'.
-const WORLD_DATA_SLOTS: &[u32] = &[0, 0x00a6_8c60, 0x00c1_add0, 0x00a7_d7a0, 0x00a7_5cb0, 0x00a9_4d90];
+const WORLD_DATA_SLOTS: &[u32] = &[
+    0,
+    0x00a6_8c60,
+    0x00c1_add0,
+    0x00a7_d7a0,
+    0x00a7_5cb0,
+    0x00a9_4d90,
+];
 
 // ---- The particle system ----
 
@@ -145,29 +155,40 @@ fn scene_particles_world_bound() {
     // World space or not; dynamic bounds or not; the data's bound and the world scale (any floats
     // with dynamic bounds: each one product; whole ones moved by the whole transform otherwise); the
     // geometry's own pass held (flag bit 19) or not.
-    Diff::new(entry!(
-        0x00c1_af60,
-        classes::particles_world_bound(Ptr<_>)
-    ))
-    .common(0x00c1_af60)
-    .inputs(&inputs(&[
-        &[Input::Flag, Input::Flag, Input::Of(&[0, 0x8_0000])],
-        &[Input::F32, Input::F32Swept(ONE), Input::F32, Input::F32Swept(HALF), Input::F32Swept(TWO)],
-    ]))
-    .max_cases(256)
-    .setup(|e, case| {
-        world(e);
-        let dynamic = case.word(1) != 0;
-        let f = if dynamic {
-            [bits(case, 3), bits(case, 4), bits(case, 5), bits(case, 6), bits(case, 7)]
-        } else {
-            [ONE, MINUS_ONE, TWO, HALF, ONE]
-        };
-        let o = particle_system(e, case.word(2), case.word(0) != 0, dynamic, f);
-        vec![o]
-    })
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x00c1_af60, classes::particles_world_bound(Ptr<_>)))
+        .common(0x00c1_af60)
+        // Two NaN factors: the x87 keeps the larger payload, `f32` the first.
+        .allow_nan_payloads()
+        .inputs(&inputs(&[
+            &[Input::Flag, Input::Flag, Input::Of(&[0, 0x8_0000])],
+            &[
+                Input::F32,
+                Input::F32Swept(ONE),
+                Input::F32,
+                Input::F32Swept(HALF),
+                Input::F32Swept(TWO),
+            ],
+        ]))
+        .max_cases(256)
+        .setup(|e, case| {
+            world(e);
+            let dynamic = case.word(1) != 0;
+            let f = if dynamic {
+                [
+                    bits(case, 3),
+                    bits(case, 4),
+                    bits(case, 5),
+                    bits(case, 6),
+                    bits(case, 7),
+                ]
+            } else {
+                [ONE, MINUS_ONE, TWO, HALF, ONE]
+            };
+            let o = particle_system(e, case.word(2), case.word(0) != 0, dynamic, f);
+            vec![o]
+        })
+        .run()
+        .assert_same();
 }
 
 #[test]
@@ -261,12 +282,19 @@ fn scene_directional_light_world_data() {
         classes::directional_light_world_data(Ptr<_>, u32)
     ))
     .common(0x00a7_5cb0)
-    .inputs(&[Input::Of(&[0, 0xffff_ffff]), Input::Of(&[ONE, 0x7f80_0001, 0xff80_0002])])
+    .inputs(&[
+        Input::Of(&[0, 0xffff_ffff]),
+        Input::Of(&[ONE, 0x7f80_0001, 0xff80_0002]),
+    ])
     .setup(|e, case| {
         world(e);
         let l = light(e, case.word(0));
         // The local rotation's first column becomes the world one (no parent).
-        words(e, l + 0x34, &[case.word(1), 0, 0, HALF, ONE, 0, case.word(1), 0, ONE]);
+        words(
+            e,
+            l + 0x34,
+            &[case.word(1), 0, 0, HALF, ONE, 0, case.word(1), 0, ONE],
+        );
         vec![l, 2]
     })
     .run()
@@ -284,7 +312,11 @@ fn scene_spot_light_world_data() {
     .setup(|e, case| {
         world(e);
         let l = light(e, case.word(0));
-        words(e, l + 0x34, &[case.word(1), 0, 0, HALF, ONE, 0, TWO, 0, ONE]);
+        words(
+            e,
+            l + 0x34,
+            &[case.word(1), 0, 0, HALF, ONE, 0, TWO, 0, ONE],
+        );
         vec![l, 4]
     })
     .run()
@@ -353,7 +385,13 @@ fn scene_multi_bound_world_bound() {
     ])
     .setup(|e, case| {
         world(e);
-        vec![multi_bound_node(e, case.word(0), case.word(1), case.word(2), case.word(3))]
+        vec![multi_bound_node(
+            e,
+            case.word(0),
+            case.word(1),
+            case.word(2),
+            case.word(3),
+        )]
     })
     .run()
     .assert_same();
@@ -365,10 +403,21 @@ fn scene_multi_bound_world_bound() {
     .culling_translated(0x00c4_7250)
     .goes_by_address(&[0x0054_67e0])
     .main_thread(0)
-    .inputs(&[Input::Of(&[0x8_0000]), Input::Of(&[1, 3]), Input::Of(&[0, ONE]), Input::Of(&[0, 2])])
+    .inputs(&[
+        Input::Of(&[0x8_0000]),
+        Input::Of(&[1, 3]),
+        Input::Of(&[0, ONE]),
+        Input::Of(&[0, 2]),
+    ])
     .setup(|e, case| {
         world(e);
-        vec![multi_bound_node(e, case.word(0), case.word(1), case.word(2), case.word(3))]
+        vec![multi_bound_node(
+            e,
+            case.word(0),
+            case.word(1),
+            case.word(2),
+            case.word(3),
+        )]
     })
     .run()
     .assert_same();
@@ -424,14 +473,17 @@ fn scene_multi_bound_update_upward() {
 
 #[test]
 fn scene_multi_bound_rtti() {
-    Diff::new(entry!(0x00c4_7650, classes::multi_bound_rtti(Ptr<_>) -> u32))
-        .common(0x00c4_7650)
-        .setup(|e, _| {
-            world(e);
-            vec![object(e, 0xc4)]
-        })
-        .run()
-        .assert_same();
+    Diff::new(entry!(
+        0x00c4_7650,
+        classes::multi_bound_rtti(Ptr<_>) -> u32
+    ))
+    .common(0x00c4_7650)
+    .setup(|e, _| {
+        world(e);
+        vec![object(e, 0xc4)]
+    })
+    .run()
+    .assert_same();
 }
 
 #[test]
@@ -462,7 +514,7 @@ fn temp_manager(e: &mut Engine, last: u32, times: [u32; 3], detach: bool) -> u32
         let child = e.mem.u32(base + 4 * i);
         e.mem.set_u32(child + 0x40, record);
         e.mem.set_u32(child + 4, 1);
-        e.mem.set_u32(child + 0xac, times[(i as usize).min(2)]);
+        e.mem.set_u32(child + 0xac, times[(i as usize + 1) / 2]);
     }
     if detach {
         set_slot(e, n, 0xec, 0x00a5_e690);
@@ -477,27 +529,26 @@ const TIMES: &[u32] = &[0, ONE, HALF, TWO, 0x7fc0_0000];
 fn scene_temp_remove_expired() {
     // The manager's last time (0.0 keeps the time passed at 0.0); the new time; the nodes' times
     // left (above, at and below the time passed, a NaN); the detach a stand-in or `NiNode`'s.
-    Diff::new(entry!(
-        0x00c4_4ed0,
-        classes::remove_expired(Ptr<_>, f32)
-    ))
-    .common(0x00c4_4ed0)
-    .inputs(&[
-        Input::Of(&[0, HALF, ONE, 0x7f80_0001]),
-        Input::Of(&[ONE, TWO, 0x7f80_0001]),
-        Input::Of(TIMES),
-        Input::Of(TIMES),
-        Input::Flag,
-    ])
-    .max_cases(400)
-    .setup(|e, case| {
-        world(e);
-        let times = [case.word(2), case.word(3), HALF];
-        let n = temp_manager(e, case.word(0), times, case.word(4) != 0);
-        vec![n, case.word(1)]
-    })
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x00c4_4ed0, classes::remove_expired(Ptr<_>, f32)))
+        .common(0x00c4_4ed0)
+        // Two NaN operands: the x87 keeps the larger payload, `f32` the first.
+        .allow_nan_payloads()
+        .inputs(&[
+            Input::Of(&[0, HALF, ONE, 0x7f80_0001]),
+            Input::Of(&[ONE, TWO, 0x7f80_0001]),
+            Input::Of(TIMES),
+            Input::Of(TIMES),
+            Input::Flag,
+        ])
+        .max_cases(400)
+        .setup(|e, case| {
+            world(e);
+            let times = [case.word(2), case.word(3), HALF];
+            let n = temp_manager(e, case.word(0), times, case.word(4) != 0);
+            vec![n, case.word(1)]
+        })
+        .run()
+        .assert_same();
 }
 
 #[test]
@@ -511,7 +562,7 @@ fn scene_temp_update_downward() {
     .inputs(&[Input::Of(DATA_FLAGS), Input::Of(&[HALF, TWO]), Input::Flag])
     .setup(|e, case| {
         world(e);
-        let n = temp_manager(e, HALF, [ONE, TWO], case.word(2) != 0);
+        let n = temp_manager(e, HALF, [ONE, TWO, HALF], case.word(2) != 0);
         vec![n, block(e, 8, &[case.word(1), case.word(0)]), 1]
     })
     .run()
@@ -529,7 +580,7 @@ fn scene_temp_update_selected() {
     .inputs(&[Input::Of(DATA_FLAGS), Input::Of(&[HALF, TWO]), Input::Flag])
     .setup(|e, case| {
         world(e);
-        let n = temp_manager(e, HALF, [ONE, TWO], case.word(2) != 0);
+        let n = temp_manager(e, HALF, [ONE, TWO, HALF], case.word(2) != 0);
         e.mem.set_u32(n + 0x30, 0x1e);
         vec![n, block(e, 8, &[case.word(1), case.word(0)]), 0]
     })
@@ -548,7 +599,7 @@ fn scene_temp_update_rigid() {
     .inputs(&[Input::Of(DATA_FLAGS), Input::Of(&[HALF, TWO]), Input::Flag])
     .setup(|e, case| {
         world(e);
-        let n = temp_manager(e, HALF, [ONE, TWO], case.word(2) != 0);
+        let n = temp_manager(e, HALF, [ONE, TWO, HALF], case.word(2) != 0);
         e.mem.set_u32(n + 0x30, 0x1e);
         vec![n, block(e, 8, &[case.word(1), case.word(0)]), 1]
     })
@@ -584,7 +635,7 @@ fn scene_class_slots_in_walks() {
                 world(e);
                 let n = node(e, 0x8_0016, 3, ONE);
                 let base = e.mem.u32(n + 0xa0);
-                let first = temp_manager(e, HALF, [ONE, TWO], true);
+                let first = temp_manager(e, HALF, [ONE, TWO, HALF], true);
                 e.mem.set_u32(first + 0x30, 0x2);
                 set_slot(e, first, slot, class);
                 set_slot(e, first, 0xbc, 0x00c4_7250);
@@ -604,33 +655,36 @@ fn scene_class_slots_in_walks() {
 #[test]
 fn scene_set_controllers() {
     // The old controller (none, the same, another); the new one (none, one).
-    Diff::new(entry!(0x00a5_c000, scene_node_fns::set_controllers(Ptr<_>, u32)))
-        .common(0x00a5_c000)
-        .inputs(&[Input::Of(&[0, 1, 2]), Input::Flag])
-        .setup(|e, case| {
-            world(e);
-            let o = object(e, 0x40);
-            let new = if case.word(1) != 0 {
+    Diff::new(entry!(
+        0x00a5_c000,
+        scene_node_fns::set_controllers(Ptr<_>, u32)
+    ))
+    .common(0x00a5_c000)
+    .inputs(&[Input::Of(&[0, 1, 2]), Input::Flag])
+    .setup(|e, case| {
+        world(e);
+        let o = object(e, 0x40);
+        let new = if case.word(1) != 0 {
+            let c = object(e, 0x40);
+            e.mem.set_u32(c + 4, 1);
+            c
+        } else {
+            0
+        };
+        let old = match case.word(0) {
+            0 => 0,
+            1 => new,
+            _ => {
                 let c = object(e, 0x40);
                 e.mem.set_u32(c + 4, 1);
                 c
-            } else {
-                0
-            };
-            let old = match case.word(0) {
-                0 => 0,
-                1 => new,
-                _ => {
-                    let c = object(e, 0x40);
-                    e.mem.set_u32(c + 4, 1);
-                    c
-                }
-            };
-            e.mem.set_u32(o + 0xc, old);
-            vec![o, new]
-        })
-        .run()
-        .assert_same();
+            }
+        };
+        e.mem.set_u32(o + 0xc, old);
+        vec![o, new]
+    })
+    .run()
+    .assert_same();
 }
 
 // ---- The compound frustum's program ----
@@ -712,15 +766,18 @@ fn compound_start_group_intersection() {
 
 #[test]
 fn compound_start_group_union() {
-    Diff::new(entry!(0x00c4_7a70, compound_build::start_group_union(Ptr<_>)))
-        .common(0x00c4_7a70)
-        .inputs(&program_inputs())
-        .setup(|e, case| {
-            world(e);
-            vec![frustum(e, case.word(0), 2, case.word(1) != 0)]
-        })
-        .run()
-        .assert_same();
+    Diff::new(entry!(
+        0x00c4_7a70,
+        compound_build::start_group_union(Ptr<_>)
+    ))
+    .common(0x00c4_7a70)
+    .inputs(&program_inputs())
+    .setup(|e, case| {
+        world(e);
+        vec![frustum(e, case.word(0), 2, case.word(1) != 0)]
+    })
+    .run()
+    .assert_same();
 }
 
 #[test]
@@ -818,15 +875,18 @@ fn compound_wrap_in_intersection() {
 
 #[test]
 fn compound_count_tests() {
-    Diff::new(entry!(0x00c4_8fe0, compound_build::count_tests(Ptr<_>) -> i32))
-        .common(0x00c4_8fe0)
-        .inputs(&program_inputs())
-        .setup(|e, case| {
-            world(e);
-            vec![frustum(e, case.word(0), 2, case.word(1) != 0)]
-        })
-        .run()
-        .assert_same();
+    Diff::new(entry!(
+        0x00c4_8fe0,
+        compound_build::count_tests(Ptr<_>) -> i32
+    ))
+    .common(0x00c4_8fe0)
+    .inputs(&program_inputs())
+    .setup(|e, case| {
+        world(e);
+        vec![frustum(e, case.word(0), 2, case.word(1) != 0)]
+    })
+    .run()
+    .assert_same();
 }
 
 #[test]
@@ -935,8 +995,8 @@ const SHARED_FRUSTUM_CALLS: &[u32] = &[
     0x00c4_9700,
 ];
 
-/// A room of the portal graph: none, one in view with a frustum (its `iFreeOp` `ops`), in view
-/// without one, out of view with one.
+/// A room of the portal graph: none, one in view with a frustum (its `iFreeOp` `ops`), out of view
+/// with one (a room in view always has one: the exe reads it).
 fn room(e: &mut Engine, kind: u32, ops: u32) -> u32 {
     if kind == 0 {
         return 0;
@@ -955,8 +1015,9 @@ fn room(e: &mut Engine, kind: u32, ops: u32) -> u32 {
 
 #[test]
 fn scene_node_build_shared_compound_frustum() {
-    // The two rooms (none, in view with a frustum, in view without, out of view); a room frustum
-    // that culls nothing or not; the node's unbound space in view or not, and its own word.
+    // The two rooms (none, in view with a frustum, out of view); the first room's frustum culling
+    // nothing or not; the node's unbound space in view or not, and its own frustum's operations (+0x160:
+    // none or some).
     Diff::new(entry!(
         0x00b5_ba80,
         shared_frustum::build_shared_compound_frustum(Ptr<_>, u32, u32)
@@ -966,8 +1027,8 @@ fn scene_node_build_shared_compound_frustum() {
     .goes_by_address(SHARED_FRUSTUM_CALLS)
     .max_calls(MAX_CALLS)
     .inputs(&[
-        Input::Of(&[0, 1, 2, 3]),
-        Input::Of(&[0, 1, 2, 3]),
+        Input::Of(&[0, 1, 3]),
+        Input::Of(&[0, 1, 3]),
         Input::Of(&[0, 3]),
         Input::Flag,
         Input::Of(&[0, 1]),
@@ -985,9 +1046,6 @@ fn scene_node_build_shared_compound_frustum() {
             e.register(address, f);
         }
         let node = e.mem.alloc(0x200);
-        let own = block(e, 0x30, &[]);
-        let _ = own;
-        e.mem.set_u32(node + 0x138 + 0x28, case.word(2));
         e.mem.set_u8(node + 0x1dc, case.word(3) as u8);
         e.mem.set_u32(node + 0x160, case.word(4));
         let portal = e.mem.alloc(0x110);

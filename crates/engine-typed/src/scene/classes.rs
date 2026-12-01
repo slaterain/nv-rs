@@ -253,11 +253,7 @@ pub fn directional_light_world_data(e: &mut Engine, this: Ptr<NiAVObject>, data:
 /// `NiSpotLight::UpdateWorldData` (`thiscall(this, data)`): the point light's (`00a7d7a0`), the
 /// world direction (+0xfc) from the world rotation's first column, the revision up by one more.
 pub fn spot_light_world_data(e: &mut Engine, this: Ptr<NiAVObject>, data: u32) {
-    typed_call!(
-        FAMILY,
-        0x00a7_d7a0,
-        point_light_world_data(e, this, data)
-    );
+    typed_call!(FAMILY, 0x00a7_d7a0, point_light_world_data(e, this, data));
     let t = this.addr();
     direction_from_rotation(e, t, SPOT_DIRECTION);
     let revision = e.mem.u32(t + REVISION).wrapping_add(1);

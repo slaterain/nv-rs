@@ -1358,19 +1358,31 @@ fn within_frustum() {
 
 #[test]
 fn cull() {
-    // Flags: app-culled or not; the process: the real one, or a stand-in.
+    // Flags: app-culled or not; the process: a stand-in, the real one, or one whose `Process` slot
+    // (+0x44) holds `NiCullingProcess`'s (`00a69640`, called directly) with no active planes or all six.
     Diff::new(entry!(0x00a5_9e00, visible::cull(Ptr<_>, Ptr<_>)))
         .common()
-        .inputs(&[Input::Of(&[0, 1, 0x1001, 0x800]), Input::Flag])
+        .inputs(&[Input::Of(&[0, 1, 0x1001, 0x800]), Input::Of(&[0, 1, 2, 3])])
         .setup(|e, case| {
             let s = scene(e);
             e.mem.set_u32(s.geometry + 0x30, case.word(0));
-            let process = if case.word(1) != 0 {
-                s.process
-            } else {
-                let p = e.mem.alloc(0xc8);
-                e.mem.set_u32(p, s.stand_in_vt);
-                p
+            let process = match case.word(1) {
+                1 => s.process,
+                0 => {
+                    let p = e.mem.alloc(0xc8);
+                    e.mem.set_u32(p, s.stand_in_vt);
+                    p
+                }
+                planes => {
+                    let p = e.mem.alloc(0xc8);
+                    let vt = e.mem.alloc(0x100);
+                    let slots = e.mem.bytes(s.stand_in_vt, 0x100);
+                    e.mem.write(vt, &slots);
+                    e.mem.set_u32(vt + 0x44, 0x00a6_9640);
+                    e.mem.set_u32(p, vt);
+                    e.mem.set_u32(p + 0x8c, if planes == 3 { 0x3f } else { 0 });
+                    p
+                }
             };
             vec![s.geometry, process]
         })

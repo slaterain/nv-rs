@@ -1241,51 +1241,71 @@ fn process_camera(e: &mut Engine) -> u32 {
     c
 }
 
+/// The process scene cases: a camera or none; a scene or none (app-culled or not); a visible set
+/// given or not, the process's own one or none; the renderer's holder (none, deleted at the end,
+/// kept).
+const PROCESS_SCENE_INPUTS: [Input; 5] = [
+    Input::Flag,
+    Input::Of(&[0, 1, 2]),
+    Input::Flag,
+    Input::Flag,
+    Input::Of(&[0, 1, 2]),
+];
+
+fn process_scene_words(e: &mut Engine, case: &Case) -> Vec<u32> {
+    world(e);
+    let process = object(e, 0x90);
+    let camera = if case.word(0) != 0 {
+        process_camera(e)
+    } else {
+        0
+    };
+    let scene = match case.word(1) {
+        0 => 0,
+        1 => node(e, 0, 2, ONE),
+        _ => node(e, 1, 2, ONE),
+    };
+    if case.word(3) != 0 {
+        e.mem.set_u32(process + 8, 0x0bad_0000);
+    }
+    let given = if case.word(2) != 0 { 0x0bad_1000 } else { 0 };
+    let renderer = block(e, 0x10, &[]);
+    e.mem.set_u32(0x011f_4748, renderer);
+    if case.word(4) != 0 {
+        let holder = counted(e, 0x40, case.word(4) - 1);
+        e.mem.set_u32(renderer + 8, holder);
+    }
+    vec![process, camera, scene, given]
+}
+
 #[test]
 fn culling_process_scene() {
-    // A camera or none; a scene or none (app-culled or not); a visible set given or not, the
-    // process's own one or none; the renderer's holder (none, deleted at the end, kept).
+    // With the culling family on, its own direct calls (the frustum set from the camera, the scene's
+    // cull) run: bit for bit under the other threads' word, where the planes' native maths is the
+    // exe's.
     Diff::new(entry!(
         0x00a6_9570,
         culling::process::process_scene(Ptr<_>, Ptr<_>, Ptr<_>, u32)
     ))
-    // The culling family's calls by address to their translations on both sides: the planes' set-up
-    // from the camera is native maths (the culling tests compare it within their tolerance), here
+    .nodes(0x00a6_9570)
+    .other_threads()
+    .inputs(&PROCESS_SCENE_INPUTS)
+    .setup(process_scene_words)
+    .run()
+    .assert_same();
+    // Under the main thread's word the culling family's calls go by address to their translations on
+    // both sides: the planes' set-up from the camera is native maths rounded once where the exe's
+    // 24-bit code rounds each step (the culling tests compare it within their tolerance), here
     // compared bit for bit. The scene's cull and the renderer's camera hand-over too.
+    Diff::new(entry!(
+        0x00a6_9570,
+        culling::process::process_scene(Ptr<_>, Ptr<_>, Ptr<_>, u32)
+    ))
     .culling_translated(0x00a6_9570)
     .goes_by_address(&[0x00a5_9e00, 0x004e_9bb0])
-    .inputs(&[
-        Input::Flag,
-        Input::Of(&[0, 1, 2]),
-        Input::Flag,
-        Input::Flag,
-        Input::Of(&[0, 1, 2]),
-    ])
-    .setup(|e, case| {
-        world(e);
-        let process = object(e, 0x90);
-        let camera = if case.word(0) != 0 {
-            process_camera(e)
-        } else {
-            0
-        };
-        let scene = match case.word(1) {
-            0 => 0,
-            1 => node(e, 0, 2, ONE),
-            _ => node(e, 1, 2, ONE),
-        };
-        if case.word(3) != 0 {
-            e.mem.set_u32(process + 8, 0x0bad_0000);
-        }
-        let given = if case.word(2) != 0 { 0x0bad_1000 } else { 0 };
-        let renderer = block(e, 0x10, &[]);
-        e.mem.set_u32(0x011f_4748, renderer);
-        if case.word(4) != 0 {
-            let holder = counted(e, 0x40, case.word(4) - 1);
-            e.mem.set_u32(renderer + 8, holder);
-        }
-        vec![process, camera, scene, given]
-    })
+    .main_thread(0)
+    .inputs(&PROCESS_SCENE_INPUTS)
+    .setup(process_scene_words)
     .run()
     .assert_same();
 }
@@ -1376,7 +1396,7 @@ const DIRECT_BODIES: [(u32, u32); 10] = [
     (0x00a5_e690, 233),
     (0x00a5_ee30, 367),
     (0x00a5_e440, 274),
-    (0x00a5_a450, 182),
+    (0x00a5_a450, 185),
     (0x00a5_e560, 80),
     (0x00a5_9e20, 35),
     (0x00a6_9640, 70),

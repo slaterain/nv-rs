@@ -427,7 +427,10 @@ fn visible_with_graph(e: &mut Engine, this: u32, graph: u32, culler: u32) {
                             FAMILY,
                             0x00b5_ba80,
                             super::shared_frustum::build_shared_compound_frustum(
-                                e, this, camera, portal
+                                e,
+                                Ptr::new(this),
+                                camera,
+                                portal
                             )
                         );
                         let target = e.mem.u32(portal.wrapping_add(PORTAL_OBJECT));

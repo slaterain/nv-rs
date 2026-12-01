@@ -19,10 +19,13 @@ use engine_typed::dispatch::{self, math, refs, scene};
 use engine_typed::particles;
 use engine_typed::scene::passes;
 
+// Batch 7 of the scene lane: the other classes' update slots, the compound frustum's program and
+// the shadow scene node's shared compound frustum.
+#[path = "typed_dispatch/scene_classes.rs"]
+mod scene_classes;
 // Batch 6 of the scene lane: the scene family's property passes, children and node lifetime, and
 // the culling process and camera constructors.
 #[path = "typed_dispatch/scene_nodes.rs"]
-mod scene_classes;
 mod scene_nodes;
 
 /// Where the test's virtual functions are registered: past `.text`, one per vtable slot.

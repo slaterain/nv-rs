@@ -324,7 +324,8 @@ fn side(e: &mut Engine, bound: Ptr<NiBound>, planes: u32, plane: u32) -> u32 {
 /// Plane `plane` of the set made inactive.
 fn drop_plane(e: &mut Engine, planes: u32, plane: u32) {
     let mask = e.mem.u32(planes + ACTIVE_PLANES);
-    e.mem.set_u32(planes + ACTIVE_PLANES, !(1u32 << plane) & mask);
+    e.mem
+        .set_u32(planes + ACTIVE_PLANES, !(1u32 << plane) & mask);
 }
 
 // Typed from 00c4a6e0
