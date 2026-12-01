@@ -3986,8 +3986,10 @@ fn havok_export_cache() {
 }
 
 /// The GSK solver (`00daad40`, `(object, A, B, transform, result)`): logs its words, writes the
-/// result (the four words at `KNOBS + 0x10`) and the object's simplex sizes and changed flag (the
-/// words at `KNOBS`, `+4`, `+8`).
+/// result (the four words at `KNOBS + 0x10`), the object's simplex sizes and changed flag (the
+/// words at `KNOBS`, `+4`, `+8`) and the two simplex vectors the closest point's second and third
+/// arms read (object `+0xa0` and `+0x130`, from `KNOBS + 0x20` and `+0x30`), so that each arm reads
+/// words of its own.
 fn feature_slot(e: &mut Engine, a: &[u32]) -> Ret {
     for w in a {
         log(e, 0xad40, *w);
@@ -3995,6 +3997,10 @@ fn feature_slot(e: &mut Engine, a: &[u32]) -> Ret {
     for k in 0..4 {
         let w = e.mem.u32(KNOBS + 0x10 + 4 * k);
         e.mem.set_u32(a[4] + 4 * k, w);
+        let second = e.mem.u32(KNOBS + 0x20 + 4 * k);
+        e.mem.set_u32(a[0] + 0xa0 + 4 * k, second);
+        let third = e.mem.u32(KNOBS + 0x30 + 4 * k);
+        e.mem.set_u32(a[0] + 0x130 + 4 * k, third);
     }
     let [first, second, changed] = [0u32, 4, 8].map(|k| e.mem.u32(KNOBS + k));
     words(e, a[0], &[first, second]);
@@ -4039,6 +4045,7 @@ fn havok_closest_point() {
             e.register(0x00da_ad40, feature_slot);
             words(e, KNOBS, &[c.word(1), c.word(2), c.word(3)]);
             words(e, KNOBS + 0x10, &played_n(c, 6, 0, 4));
+            words(e, KNOBS + 0x20, &played_n(c, 6, 3, 8));
             let real = c.word(4) == 1;
             let a = closest_shape(e, real, played(c, 6, 4) & !SIGN);
             let b = closest_shape(e, real, played(c, 6, 5) & !SIGN);
