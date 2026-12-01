@@ -909,7 +909,7 @@ pub fn ni_p_sys_mesh_emitter_compute_initial_position_and_velocity(
     if skin != 0 && skinned != 0 && e.mem.u32(skinned + 8) == 0 {
         e.call(SKINNED_DATA_UPDATE, &args![skinned, geometry]);
     }
-    let geometry = Ptr::new(geometry);
+    let geometry: Ptr = Ptr::new(geometry);
     let (with_skin, without) = match e.get(this, NiPSysMeshEmitter::m_eEmissionType) {
         1 | 3 => (EMIT_SKINNED_FACE, None),
         2 | 4 => (EMIT_SKINNED_EDGE, Some(EMIT_EDGE)),
