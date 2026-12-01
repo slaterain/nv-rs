@@ -38,6 +38,7 @@ fn controllers(e: &mut Engine, object: u32) -> u32 {
     .addr()
 }
 
+/// `NiObjectNET::SetControllers` (`00a5c000`, the scene family's) of `object`, a typed call.
 fn set_controllers(e: &mut Engine, object: u32, controllers: u32) {
     typed_call!(
         scene::FAMILY,
