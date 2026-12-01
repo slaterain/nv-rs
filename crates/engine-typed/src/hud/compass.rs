@@ -6,7 +6,7 @@ use crate::dispatch::tile;
 use crate::{crt, dispatch, pathing};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
-use engine_core::x87::x87_quiet;
+use engine_core::x87::{x87_add, x87_div, x87_load32, x87_mul, x87_quiet, x87_store32, x87_sub};
 use engine_core::{args, typed_call, Engine};
 
 /// The player (`PlayerCharacter *`) and the HUD main menu (`HUDMainMenu *`).
@@ -200,12 +200,16 @@ pub(super) fn narrow(value: f64) -> f32 {
     value as f32
 }
 
-/// `004b3ab0`: `(x - low) / (high - low) * (b - a) + a`, in doubles and rounded to a float once at
-/// the end. Each step rounded to a float differs by up to about 20 ulps where `x - low` cancels
-/// (the review of #874's fixed headings found it); the doubles agree with the translation.
+/// `004b3ab0` done in place: `(x - low) / (high - low) * (b - a) + a` with each step at the running
+/// thread's precision, as the exe's body does it (`FLD x; FSUB low; FLD high; FSUB low; FDIVP; FLD b;
+/// FSUB a; FMULP; FADD a; FSTP dword`), the five floats pushed through the x87 stack by the compass
+/// (`UpdateCompass` calls it, e.g. at `007791e3` and `0077973e`). On main (24-bit) this is not the
+/// double computation rounded once: the translation and the scene family's `lerp` round each step
+/// too (scene lane batch 10).
 fn interpolate(a: f32, b: f32, low: f32, high: f32, x: f32) -> f32 {
-    let ratio = (f64::from(x) - f64::from(low)) / (f64::from(high) - f64::from(low));
-    narrow(ratio * (f64::from(b) - f64::from(a)) + f64::from(a))
+    let [a, b, low, high, x] = [a, b, low, high, x].map(|v| x87_load32(v.to_bits()));
+    let ratio = x87_div(x87_sub(x, low), x87_sub(high, low));
+    f32::from_bits(x87_store32(x87_add(x87_mul(ratio, x87_sub(b, a)), a)))
 }
 
 /// A reference's position (its slot +0x1f4 answers the address of three floats).
