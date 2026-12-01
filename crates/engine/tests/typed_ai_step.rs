@@ -512,7 +512,14 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
     e.mem.set_u32(process + 0x3ec, r.pick(&FLOATS));
     let value = r.pick(&[0, e.mem.alloc(0x10)]);
     e.mem.set_u32(process + 0x3f0, value);
-    let value = r.pick(&[0, e.mem.alloc(0x10)]);
+    let block = e.mem.alloc(0x10);
+    let mut value = r.pick(&[0, block]);
+    // A fade out with a move (state 7; no seed's picks reach the move): an alpha that a frame's
+    // step of 1/60 s takes below 0.0, and a block.
+    if e.mem.u32(process + 0x3e8) == 7 {
+        e.mem.set_u32(process + 0x3ec, 0x3c00_0000);
+        value = block;
+    }
     e.mem.set_u32(process + 0x3f4, value);
     // The fade's move block: a signalling NaN x (quieted by the exe's FLD/FSTP), y 1.0.
     if value != 0 {
@@ -687,6 +694,17 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
     e.mem.set_u32(lists + 0x68, r.pick(&[flash, flash, 0]));
     e.mem.set_u32(lists + 0x6c, r.pick(&[second, 0]));
     e.mem.set_u32(second, other);
+    // Four seeds where the actor is the player take the muzzle flash's player update off the main
+    // thread with the warning not printed yet (no seed's picks reach it): the actor in a cell, with
+    // a 3D and a fire node, and the flash with a node.
+    if seed % 20 == 0 {
+        e.mem.set_u32(actor + 0x40, cell);
+        answer(e, actor, 0x1d0, node);
+        answer(e, actor, 0x20c, node);
+        set_answer(e, 0x7a, 1);
+        e.mem.set_u8(WARNING_ONCE, 1);
+        e.mem.set_u32(flash + 0xc, node);
+    }
     if real_slots {
         let actor_picks: [(u32, u32, &[u32]); 7] = [
             (actor, 0x1e4, &[0x008b_70d0]),
