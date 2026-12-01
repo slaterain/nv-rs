@@ -25,9 +25,11 @@ const DISCRETE_LEAF_FLAG: u32 = 0x011f_8b78;
 fn helpers_world(e: &mut Engine) {
     e.map(LOG, 0x4000);
     for page in [
+        0x0101_2000,
         0x0101_7000,
         0x0101_a000,
         0x0109_b000,
+        0x011c_1000,
         0x011d_e000,
         0x011f_4000,
         0x011f_8000,
@@ -37,6 +39,9 @@ fn helpers_world(e: &mut Engine) {
     e.mem.set_u64(SINGULAR, 1e-6f64.to_bits());
     // The double -1 the discrete level's translation compares with (`0101a6b0`).
     e.mem.set_u64(0x0101_a6b0, (-1.0f64).to_bits());
+    // The float -1 `GetLodLevel` starts from (`01012054`); the C runtime's data (`011c1xxx`) is mapped for
+    // `fabs`'s error path.
+    e.mem.set_u32(0x0101_2054, MINUS_ONE);
     // The C runtime's thread data (the float routines' error path), as the dispatch file has it.
     e.register(0x00ed_1165, |_, _| ret(0));
     e.mem.set_u32(EMPTY_NAME, 0x0bad_0000);
@@ -146,13 +151,14 @@ fn maths_inverse_into() {
 
 #[test]
 fn maths_inverse() {
-    // The exe's own zeroing (004b4600's column setter 004b4660) is done in place.
+    // Done in place: the zeroing's column setter (004b4660), the inverse's FABS (00408820) and the
+    // local's empty constructor (006815c0).
     Diff::new(entry!(
         0x004b_45b0,
         maths::inverse(Ptr<_>, Ptr<_>) -> Ptr<_>
     ))
     .helpers()
-    .ignore_calls(&[0x004b_4660, 0x0040_8820])
+    .ignore_calls(&[0x004b_4660, 0x0040_8820, 0x0068_15c0])
     .inputs(&MATRIX_INPUTS)
     .setup(matrix_words)
     .run()
