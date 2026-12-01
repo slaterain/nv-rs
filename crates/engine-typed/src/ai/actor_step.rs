@@ -285,7 +285,8 @@ fn set_fire_flag(e: &mut Engine, process: u32, value: u8) {
 /// `Actor::GetCurrentWeapon` (`008a1710`) and the weapon's animation type (`0051f610`),
 /// `Actor::SetHavokWeapon` (`008a5eb0`), `TESObjectWEAP::ExpelShellCasing` (`00524db0`),
 /// `Actor::SetIronSights` (`008bb650`), the weapon form's test, preparation and state (`004c0c30`,
-/// `00523150`, `00525620`) with the actor's state update (`008bc240`) and `00899200`.
+/// `00523150`, `00525620`) with the actor's state update (`008bc240`), the attack's hit
+/// (`00899200`) and the form's action flag set (`005ac750`, overridable: by address).
 const GET_ANIM_GROUP: u32 = 0x0089_7910;
 const PLAY_GROUP: u32 = 0x0049_4740;
 const START_ATTACK: u32 = 0x0089_3a40;
@@ -321,7 +322,8 @@ const WEAPON_FORM_TEST: u32 = 0x004c_0c30;
 const WEAPON_FORM_PREPARE: u32 = 0x0052_3150;
 const WEAPON_FORM_STATE: u32 = 0x0052_5620;
 const APPLY_WEAPON_STATE: u32 = 0x008b_c240;
-const UPDATE_00899200: u32 = 0x0089_9200;
+const ATTACK_HIT: u32 = 0x0089_9200;
+const SET_ACTION_FLAG: u32 = 0x005a_c750;
 
 /// The form of an inventory entry (`0044ddc0`: its word at +8).
 fn entry_form(e: &Engine, entry: u32) -> u32 {
@@ -753,7 +755,7 @@ fn weapon_form_setup(e: &mut Engine, actor: u32) {
             let object = e.vcall(process, 0x27c, &[]).u32();
             u32::from(object != 0 && matches!(package_type(e, object), 8 | 0x10))
         };
-        e.call(UPDATE_00899200, &args![actor, 0u32, flag]);
+        e.call(ATTACK_HIT, &args![actor, 0u32, flag]);
     }
     let attached = e.mem.u32(form.wrapping_add(0x6c));
     if attached == 0 {
@@ -776,11 +778,8 @@ fn weapon_form_setup(e: &mut Engine, actor: u32) {
     let process = process_of(e, actor);
     let entry = weapon_entry(e, process);
     let target = entry_form(e, entry);
-    typed_call!(
-        crate::script_lines::FAMILY,
-        0x005a_c750,
-        crate::script_lines::params::set_action_flag(e, target, Ptr::new(value), 0x0040_0000)
-    );
+    // `005ac750` (the form's action flag set) is in overridable.tsv: by address.
+    e.call(SET_ACTION_FLAG, &args![target, value, 0x0040_0000u32]);
 }
 
 /// A package's type (`0041ca90`: its signed byte at +0x20).
@@ -1134,9 +1133,9 @@ pub fn check_expired_detection_event(e: &mut Engine, this: Ptr) {
 /// The light value's doubles (0.0 `01012060`, 1.0 `01012070`, 2.0 `01011590`, 100.0 `01017a40`,
 /// 0.01 `01031148`, 3.0 `01021928`) and the float 100.0 (`01016410`); the pointer local's
 /// constructor (`00633c90`), the property's first and next light (`00b70490`, `00e93000`, which
-/// takes the iterator alone), the actor's `005725f0` and the player's animation (`00950bb0`), the
-/// scene's node (`009b0900`), the node's pair and its point (`004e6540`, `006377e0`) and
-/// `InitLightingPropertyPtr` (`008b0bd0`).
+/// takes the iterator alone), the actor's light data (`005725f0`: its extra data 0x29's word at
+/// +0xc) and the player's animation (`00950bb0`), the scene's node (`009b0900`), the node's pair
+/// and its point (`004e6540`, `006377e0`) and `InitLightingPropertyPtr` (`008b0bd0`).
 const ZERO: u32 = 0x0101_2060;
 const ONE: u32 = 0x0101_2070;
 const TWO: u32 = 0x0101_1590;
@@ -1147,7 +1146,7 @@ const THREE: u32 = 0x0102_1928;
 const POINTER_LOCAL: u32 = 0x0063_3c90;
 const FIRST_LIGHT: u32 = 0x00b7_0490;
 const NEXT_LIGHT: u32 = 0x00e9_3000;
-const ACTOR_005725F0: u32 = 0x0057_25f0;
+const EXTRA_LIGHT_DATA: u32 = 0x0057_25f0;
 const PLAYER_ANIMATION_B: u32 = 0x0095_0bb0;
 const SCENE_NODE_OF: u32 = 0x009b_0900;
 const NODE_PAIR: u32 = 0x004e_6540;
@@ -1238,7 +1237,7 @@ pub fn calculate_light_value(e: &mut Engine, this: Ptr, actor: u32, extra: u8) {
 /// scene's lighting (`00450b80(0)`) the actor's lighting property is set up instead and the light
 /// is 0.0. Otherwise the point is the actor's position raised by half its height less one (each an
 /// x87 step stored as a float); the player's light is `00b5b4d0`'s, any other's the sum of each of
-/// the property's lights (`00b9bc50`, the actor's `005725f0` holder's object with `extra`), with
+/// the property's lights (`00b9bc50`, the actor's light data's object with `extra`), with
 /// the node pair's lengths (`00404010` of the three floats) as the second sum. In a cell that is
 /// an interior (`00425fd0`) the second sum is added, otherwise the scene node's own light.
 fn light_sum(e: &mut Engine, process: u32, actor: u32, extra: bool) -> f32 {
@@ -1259,7 +1258,7 @@ fn light_sum(e: &mut Engine, process: u32, actor: u32, extra: bool) -> f32 {
         let mut light = e.call(FIRST_LIGHT, &args![property, state]).u32();
         let mut held = 0u32;
         if extra {
-            let holder = e.call(ACTOR_005725F0, &args![actor]).u32();
+            let holder = e.call(EXTRA_LIGHT_DATA, &args![actor]).u32();
             if holder != 0 {
                 held = e.mem.u32(holder);
             }
