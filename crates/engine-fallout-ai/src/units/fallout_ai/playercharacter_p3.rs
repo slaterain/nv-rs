@@ -6644,7 +6644,7 @@ fn auto_aim_candidate(
         || e.vcall(actor, 0x22c, &args![0u32]).bool()
         || e.call(GET_CURRENT_PROCESS_TYPE, &args![actor]).u32() != 0
         || e.vcall(actor, 0x1d0, &args![]).u32() == 0
-        || player_character_is_actor_perceived(e, Ptr::new(player), actor).is_null()
+        || (e.call(0x0096_7090, &args![player, actor]).u32() == 0)
     {
         return;
     }
@@ -6655,7 +6655,7 @@ fn auto_aim_candidate(
         &args![actor_position, f.at(0xffff_ffb4), own_position],
     );
     let distance = e.call(VECTOR_LENGTH, &args![f.at(0xffff_ffb4)]).f32();
-    let entry = player_character_is_actor_perceived(e, Ptr::new(player), actor).addr();
+    let entry = e.call(0x0096_7090, &args![player, actor]).u32();
     let hostile = e.mem.u8(entry + 4);
     if (*range).partial_cmp(&distance) != Some(std::cmp::Ordering::Greater) {
         return;
@@ -6764,10 +6764,13 @@ fn update_auto_aim_actor_in_frame(e: &mut Engine, f: Frame, this: Ptr<PlayerChar
     let mut range = setting_float(e, SETTING_011CED64);
     let holder = e.call(GET_CAMERA_HOLDER, &args![]).u32();
     let camera = e.call(READ_DWORD_AT_AC, &args![holder]).u32();
+    // `FLD` the setting (`FCHS` for the low corner), `FMUL` the double: at the thread's precision.
     let scale: f64 = e.global(AIM_BOX_SCALE_01023B88);
-    let half = (f64::from(setting_float(e, SETTING_011CEFA4)) * scale) as f32;
+    let setting = setting_float(e, SETTING_011CEFA4).to_bits();
+    let half = f32::from_bits(x87_store32(x87_mul(x87_load32(setting), scale)));
     let scale: f64 = e.global(AIM_BOX_SCALE_01023B88);
-    let negative_half = (-f64::from(setting_float(e, SETTING_011CEFA4)) * scale) as f32;
+    let setting = setting_float(e, SETTING_011CEFA4).to_bits();
+    let negative_half = f32::from_bits(x87_store32(x87_mul(-x87_load32(setting), scale)));
     e.call(
         NI_POINT2_NEW,
         &args![f.at(0xffff_ffcc), negative_half, half],
@@ -7076,8 +7079,8 @@ fn update_auto_aim_actor_in_frame(e: &mut Engine, f: Frame, this: Ptr<PlayerChar
         false
     };
     e.set(this, PlayerCharacter::bTarget3DDistant, u8::from(distant));
-    player_character_update_image_space_ironsights(e, this);
-    player_character_update_image_space_vats(e, this);
+    e.call(0x0096_50a0, &args![this]);
+    e.call(0x0096_5270, &args![this]);
     e.call(FUNCTION_0059CEE0, &args![f.at(0xffff_fe20)]);
 }
 

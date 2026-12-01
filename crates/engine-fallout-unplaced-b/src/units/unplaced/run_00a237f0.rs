@@ -393,7 +393,9 @@ pub fn fn_00a23d40(e: &mut Engine, this: Ptr<Controls>, control: i32) {
         0x17 => e.mem.set_u16(GAMEPAD_THUMB_LX, 0x8001),
         _ => {
             if control < 0x1d {
-                let mask = fn_00a24080(e, this.addr(), control as u32);
+                let mask = e
+                    .call(0x00a2_4080, &args![this.addr(), control as u32])
+                    .u32();
                 let buttons = e.mem.u16(GAMEPAD_BUTTONS);
                 e.mem.set_u16(GAMEPAD_BUTTONS, buttons | mask as u16);
             }
@@ -422,7 +424,11 @@ pub fn fn_00a23e10(e: &mut Engine, this: Ptr<Controls>, control: i32, mode: u32)
         0x14 => result = i32::from(e.mem.i16(GAMEPAD_THUMB_LY)) < threshold.wrapping_neg(),
         0x16 => result = i32::from(e.mem.i16(GAMEPAD_THUMB_LX)) > threshold,
         0x17 => result = i32::from(e.mem.i16(GAMEPAD_THUMB_LX)) < threshold.wrapping_neg(),
-        _ => mask = fn_00a24080(e, this.addr(), control as u32),
+        _ => {
+            mask = e
+                .call(0x00a2_4080, &args![this.addr(), control as u32])
+                .u32()
+        }
     }
     let trigger = match control {
         0x10 => Some((GAMEPAD_LEFT_TRIGGER, GAMEPAD_LEFT_TRIGGER_PREVIOUS)),
@@ -537,7 +543,7 @@ pub fn fn_00a24280(e: &mut Engine, this: Ptr<Controls>, control: i32) {
         }
         3 => {
             let gamepad_control = e.mem.u8(field_addr(this, GAMEPAD_BINDINGS, control));
-            fn_00a23d40(e, this, i32::from(gamepad_control));
+            e.call(0x00a2_3d40, &args![this, i32::from(gamepad_control)]);
         }
         _ => {
             let key = binding(e, this, device, control);
@@ -571,9 +577,24 @@ pub fn fn_00a24280(e: &mut Engine, this: Ptr<Controls>, control: i32) {
 /// equals it. Everything else is 0.
 pub fn fn_00a24560(e: &mut Engine, this: Ptr<Controls>, device: i32, key: u8, mode: u32) -> i32 {
     match device {
-        3 => return i32::from(fn_00a23e10(e, this, i32::from(key), mode)),
-        0 => return i32::from(fn_00a24180(e, this, i32::from(key), mode)),
-        1 => return i32::from(fn_00a23a50(e, this, i32::from(key), mode)),
+        3 => {
+            return i32::from(
+                e.call(0x00a2_3e10, &args![this, i32::from(key), mode])
+                    .bool(),
+            )
+        }
+        0 => {
+            return i32::from(
+                e.call(0x00a2_4180, &args![this, i32::from(key), mode])
+                    .bool(),
+            )
+        }
+        1 => {
+            return i32::from(
+                e.call(0x00a2_3a50, &args![this, i32::from(key), mode])
+                    .bool(),
+            )
+        }
         0xff => return 0,
         _ => {}
     }
@@ -609,15 +630,17 @@ pub fn fn_00a24660(e: &mut Engine, this: Ptr<Controls>, control: i32, mode: u32)
         if e.mem.u8(GAMEPAD_ACTIVE) == 0 {
             match control {
                 0x1c => {
-                    if fn_00a24180(e, this, 1, 1) || fn_00a23e10(e, this, 6, 1) {
+                    if e.call(0x00a2_4180, &args![this, 1, 1]).bool()
+                        || e.call(0x00a2_3e10, &args![this, 6, 1]).bool()
+                    {
                         return 1;
                     }
                 }
-                0x1d => return i32::from(fn_00a24180(e, this, 0x29, 1)),
-                0x1e => return i32::from(fn_00a24180(e, this, 0xb7, 1)),
+                0x1d => return i32::from(e.call(0x00a2_4180, &args![this, 0x29, 1]).bool()),
+                0x1e => return i32::from(e.call(0x00a2_4180, &args![this, 0xb7, 1]).bool()),
                 _ => {}
             }
-        } else if control == 0x1c && fn_00a23e10(e, this, 6, 1) {
+        } else if control == 0x1c && e.call(0x00a2_3e10, &args![this, 6, 1]).bool() {
             return 1;
         }
         return 0;
@@ -625,12 +648,13 @@ pub fn fn_00a24660(e: &mut Engine, this: Ptr<Controls>, control: i32, mode: u32)
     let mut total = 0i32;
     if e.mem.u8(GAMEPAD_ACTIVE) != 0 {
         let key = e.mem.u8(field_addr(this, GAMEPAD_BINDINGS, control));
-        total = fn_00a24560(e, this, 3, key, mode);
+        total = e.call(0x00a2_4560, &args![this, 3, key, mode]).i32();
     } else {
         for device in 0..2 {
             let key = binding(e, this, device, control);
             if key != UNBOUND {
-                total = total.wrapping_add(fn_00a24560(e, this, device, key, mode));
+                total =
+                    total.wrapping_add(e.call(0x00a2_4560, &args![this, device, key, mode]).i32());
             }
         }
     }
@@ -941,7 +965,7 @@ pub fn fn_00a251e0(e: &mut Engine, this: Ptr<Controls>, slot: i32) -> bool {
         return true;
     }
     for button in 1..=3 {
-        if fn_00a23a50(e, this, button, 1) {
+        if e.call(0x00a2_3a50, &args![this, button, 1]).bool() {
             let slot = e.get(this, Controls::rebinding_slot);
             fn_00a25180(e, this, slot, 1, button as u8);
             e.set(this, Controls::nothing_caught, 0);

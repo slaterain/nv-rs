@@ -1604,7 +1604,7 @@ pub fn tes_object_weap_get_num_projectiles(
         if fn_00525be0(e, Ptr::new(ammo)) > 0 {
             let ammo = current_ammo(e, this, actor);
             let per_ammo = fn_00525be0(e, Ptr::new(ammo));
-            let per_shot = fn_00524b60(e, this);
+            let per_shot = e.call(0x0052_4b60, &args![this]).u8();
             count = (per_ammo as u32 * per_shot as u32) as u8;
         }
     }
@@ -2430,7 +2430,7 @@ fn expel_from_node(e: &mut Engine, this: Ptr<TesObjectWeap>, actor: Ptr, node: u
     let first_person_player = actor.addr() == player
         && !player_casing_path_skipped(e)
         && e.call(PLAYER_BIPED_FLAG, &args![player]).u8() == 0
-        && !fn_00525430(e, Ptr::new(OBJECT_011F2250));
+        && !e.call(0x0052_5430, &args![OBJECT_011F2250]).bool();
     let object = e.call(OPERATOR_NEW, &args![0x24u32]).u32();
     let created = if object == 0 {
         0
@@ -3687,7 +3687,7 @@ fn fire_vats_cost(e: &mut Engine, shot: &Fire, vats_action: u32, ap_shot: bool, 
         e.mem
             .set_u8(vats_action + VATS_ACTION_AP_SHOTS, ap_shots - 1);
     } else {
-        let cost = (fn_00524b60(e, shot.this) as i32).max(1);
+        let cost = (e.call(0x0052_4b60, &args![shot.this]).u8() as i32).max(1);
         let left = e.mem.u8(vats_action + VATS_ACTION_SHOTS) as i32;
         e.mem
             .set_u8(vats_action + VATS_ACTION_SHOTS, (left - cost) as u8);

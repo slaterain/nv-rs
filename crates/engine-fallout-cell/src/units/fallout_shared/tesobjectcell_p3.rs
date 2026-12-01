@@ -3685,9 +3685,9 @@ pub fn fn_00558330(e: &mut Engine, cell: Ptr, position: Ptr, config: Ptr) -> boo
 /// no limit was exceeded.
 pub fn fn_00558430(e: &mut Engine, cell: Ptr, position: Ptr, rotation: Ptr, config: Ptr) -> bool {
     let handle = e.call(RENDER_HANDLE, &[]).u32();
-    let node = fn_00558310(e, Ptr::new(handle));
+    let node = e.call(0x0055_8310, &args![handle]).u32();
     e.call(NODE_SET_TRANSLATION, &args![node, position]);
-    let node = fn_00558310(e, Ptr::new(handle));
+    let node = e.call(0x0055_8310, &args![handle]).u32();
     e.call(NODE_SET_ROTATION, &args![node, rotation]);
     // The record is 0x4c bytes; the update record and the word the game's
     // exception state shared with the statistics pointers follow it.
@@ -3696,7 +3696,7 @@ pub fn fn_00558430(e: &mut Engine, cell: Ptr, position: Ptr, rotation: Ptr, conf
         let update = frame.byte_add(0x4c);
         let shared_word = frame.byte_add(0x4c + UPDATE_RECORD_SIZE);
         e.call(UPDATE_RECORD_CONSTRUCT, &args![update, 0.0f32, 0u32, 0u32]);
-        let node = fn_00558310(e, Ptr::new(handle));
+        let node = e.call(0x0055_8310, &args![handle]).u32();
         e.call(CONTROLLER_UPDATE, &args![node, update]);
         let started = e.call(TICK_COUNT, &[]).u32();
         let frame_object: u32 = e.global(RENDER_FRAME_OBJECT);
@@ -3843,11 +3843,11 @@ pub fn tes_object_cell_render_test_cell(e: &mut Engine, cell: Ptr, config: Ptr, 
             0x0068_15c0,
             leaf::same_word(e, saved_rotation)
         );
-        let handle = Ptr::new(e.call(RENDER_HANDLE, &[]).u32());
-        let node = fn_00558310(e, handle);
+        let handle = e.call(RENDER_HANDLE, &[]).u32();
+        let node = e.call(0x0055_8310, &args![handle]).u32();
         let translation = e.call(NODE_LOCAL_TRANSLATION, &args![node]).u32();
         copy_words(e, saved_translation.addr(), translation, 3);
-        let node = fn_00558310(e, handle);
+        let node = e.call(0x0055_8310, &args![handle]).u32();
         let rotation = e.call(NODE_LOCAL_ROTATION, &args![node]).u32();
         copy_words(e, saved_rotation.addr(), rotation, 9);
         if by_reference == 0 {
@@ -3923,12 +3923,12 @@ pub fn tes_object_cell_render_test_cell(e: &mut Engine, cell: Ptr, config: Ptr, 
                 }
             }
         }
-        let node = fn_00558310(e, handle);
+        let node = e.call(0x0055_8310, &args![handle]).u32();
         e.call(NODE_SET_TRANSLATION, &args![node, saved_translation]);
-        let node = fn_00558310(e, handle);
+        let node = e.call(0x0055_8310, &args![handle]).u32();
         e.call(NODE_SET_ROTATION, &args![node, saved_rotation]);
         e.call(UPDATE_RECORD_CONSTRUCT, &args![update, 0.0f32, 0u32, 0u32]);
-        let node = fn_00558310(e, handle);
+        let node = e.call(0x0055_8310, &args![handle]).u32();
         e.call(CONTROLLER_UPDATE, &args![node, update]);
         if !passed {
             e.call(DEBUG_PRINT_LINE, &args![RENDER_FAILED_MESSAGE]);
@@ -9126,11 +9126,15 @@ mod tests {
             addresses(&calls(&e)),
             vec![
                 RENDER_HANDLE,
+                // The first child (`00558310`, by address since it is native).
+                0x0055_8310,
                 SCENE_NODE_CHILD,
                 NODE_SET_TRANSLATION,
+                0x0055_8310,
                 SCENE_NODE_CHILD,
                 NODE_SET_ROTATION,
                 UPDATE_RECORD_CONSTRUCT,
+                0x0055_8310,
                 SCENE_NODE_CHILD,
                 CONTROLLER_UPDATE,
                 TICK_COUNT,

@@ -3598,7 +3598,7 @@ fn update_in_frame(e: &mut Engine, this: Ptr<PlayerCharacter>, delta: f32, frame
                 slow_mo_running = true;
             } else {
                 let setting = e.get(this, PlayerCharacter::eKillCameraSetting) as i32;
-                fn_0093e770(e, this, setting, false);
+                e.call(0x0093_e770, &args![this, setting, false]);
             }
         } else {
             refresh_animation_speed(e, this, 1.0, true);
@@ -3617,7 +3617,7 @@ fn update_in_frame(e: &mut Engine, this: Ptr<PlayerCharacter>, delta: f32, frame
             .i32();
         if has_perk > 0 && !slow_mo_running {
             if !e.get(this, PlayerCharacter::bTurboISM) {
-                fn_0093e750(e);
+                e.call(0x0093_e750, &args![]);
                 let modifier = e.call(0x0048_3a00, &args![TURBO_MODIFIER_NAME]).u32();
                 e.call(0x0052_99a0, &args![modifier, 1.0f32, 0u32]);
                 e.set(this, PlayerCharacter::bTurboISM, true);
@@ -3625,14 +3625,15 @@ fn update_in_frame(e: &mut Engine, this: Ptr<PlayerCharacter>, delta: f32, frame
             let scale = setting_float(e, TURBO_TIME_SCALE_SETTING);
             e.call(0x00aa_4db0, &args![GAME_TIMER, scale, 0u32]);
             let ratio = e.call(0x0071_6440, &args![]).f64();
-            let speed = (1.0 / ratio) as f32;
+            // `FLD1; FDIVRP` at the thread's precision, then `FSTP` (twice rounded below the float's range).
+            let speed = f32::from_bits(x87_store32(x87_div(1.0, ratio)));
             refresh_animation_speed(e, this, speed, true);
             refresh_animation_speed(e, this, speed, false);
         } else if !slow_mo_running {
             let modifier = e.call(0x0048_3a00, &args![TURBO_MODIFIER_NAME]).u32();
             e.call(0x0052_9c90, &args![modifier]);
             if e.get(this, PlayerCharacter::bTurboISM) {
-                fn_0093e840(e, Ptr::new(GAME_TIMER));
+                e.call(0x0093_e840, &args![GAME_TIMER]);
             }
             e.set(this, PlayerCharacter::bTurboISM, false);
         }
@@ -3797,7 +3798,7 @@ fn update_in_frame(e: &mut Engine, this: Ptr<PlayerCharacter>, delta: f32, frame
             });
             if delay as f64 > zero {
                 e.set(this, PlayerCharacter::bHasSpotterActive, true);
-                fn_0093dd80(e, this);
+                e.call(0x0093_dd80, &args![this]);
             }
         } else if e.get(this, PlayerCharacter::bHasSpotterActive) && !cached {
             let handler = e.global::<u32>(DATA_HANDLER);
@@ -3828,7 +3829,7 @@ fn update_in_frame(e: &mut Engine, this: Ptr<PlayerCharacter>, delta: f32, frame
         if item_delay as f64 > zero && check as f64 <= zero && cached {
             let interval = setting_float(e, ITEM_CHECK_INTERVAL_SETTING);
             e.set(this, PlayerCharacter::fCheckForItems, interval);
-            fn_0093df50(e, this);
+            e.call(0x0093_df50, &args![this]);
         }
         e.call(0x0096_3bf0, &args![this]);
         if e.call(0x004d_1360, &args![this]).bool() {
@@ -4078,7 +4079,8 @@ fn update_in_frame(e: &mut Engine, this: Ptr<PlayerCharacter>, delta: f32, frame
                 e.call(0x0095_0340, &args![this, 1u32]);
             }
         }
-        let controlled = fn_0093a740(e, this) || e.vcall(this.addr(), 0x22c, &args![0u32]).bool();
+        let controlled = e.call(0x0093_a740, &args![this]).bool()
+            || e.vcall(this.addr(), 0x22c, &args![0u32]).bool();
         if controlled {
             if e.get(this, PlayerCharacter::bActually3rdPerson)
                 && !e.get(this, PlayerCharacter::b3rdPerson)
@@ -4099,9 +4101,10 @@ fn update_in_frame(e: &mut Engine, this: Ptr<PlayerCharacter>, delta: f32, frame
                     0
                 };
                 if in_state == 0 || in_state_again == 4 {
-                    if fn_0093a640(e, this) != 0 && e.vcall(this.addr(), 0x214, &args![]).u32() == 4
+                    if e.call(0x0093_a640, &args![this]).u8() != 0
+                        && e.vcall(this.addr(), 0x214, &args![]).u32() == 4
                     {
-                        fn_0093a6f0(e, this, 0);
+                        e.call(0x0093_a6f0, &args![this, 0u32]);
                         let process = process_of(e, this);
                         e.vcall(process, 0x214, &args![]);
                     } else if e.vcall(this.addr(), 0x22c, &args![0u32]).bool()
@@ -4109,7 +4112,7 @@ fn update_in_frame(e: &mut Engine, this: Ptr<PlayerCharacter>, delta: f32, frame
                     {
                         let process = process_of(e, this);
                         e.vcall(process, 0x214, &args![]);
-                        fn_0093a5f0(e, this, 0);
+                        e.call(0x0093_a5f0, &args![this, 0u32]);
                         e.set_global(CONTROL_COUNTER_011E0798, 0.0f32);
                     }
                     e.call(0x0088_d640, &args![this]);
@@ -4117,7 +4120,7 @@ fn update_in_frame(e: &mut Engine, this: Ptr<PlayerCharacter>, delta: f32, frame
                     break 'update;
                 }
             }
-            if fn_0093a5d0(e, this) != 0 {
+            if e.call(0x0093_a5d0, &args![this]).u8() != 0 {
                 let counter: f32 = e.global(CONTROL_COUNTER_011E0798);
                 e.set_global(
                     CONTROL_COUNTER_011E0798,
@@ -4137,19 +4140,19 @@ fn update_in_frame(e: &mut Engine, this: Ptr<PlayerCharacter>, delta: f32, frame
                     reset = e.vcall(process, 0x27c, &args![]).u32() == 0;
                 }
                 if reset {
-                    fn_0093a5f0(e, this, 0);
+                    e.call(0x0093_a5f0, &args![this, 0u32]);
                     let process = process_of(e, this);
                     e.vcall(process, 0x214, &args![]);
                     e.set_global(CONTROL_COUNTER_011E0798, 0.0f32);
                 }
-            } else if fn_0093a640(e, this) != 0 {
+            } else if e.call(0x0093_a640, &args![this]).u8() != 0 {
                 let counter: f32 = e.global(CONTROL_COUNTER_011E0798);
                 e.set_global(
                     CONTROL_COUNTER_011E0798,
                     (counter as f64 + delta as f64) as f32,
                 );
                 if e.vcall(this.addr(), 0x214, &args![]).u32() == 0 {
-                    fn_0093a6f0(e, this, 0);
+                    e.call(0x0093_a6f0, &args![this, 0u32]);
                     let process = process_of(e, this);
                     e.vcall(process, 0x214, &args![]);
                     e.set_global(CONTROL_COUNTER_011E0798, 0.0f32);
@@ -4712,7 +4715,8 @@ fn update_in_frame(e: &mut Engine, this: Ptr<PlayerCharacter>, delta: f32, frame
             typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, stick));
             let abs_x = e.call(0x0040_8840, &args![stick_x]).f64();
             let scale = setting_float(e, STICK_SCALE_SETTING);
-            let weighted = (scale as f64 * stick_y as f64) as f32;
+            // `FLD` the setting, `FMUL` the float, `FSTP`.
+            let weighted = f32::from_bits(x87_mul_store32(scale.to_bits(), stick_y.to_bits()));
             let abs_weighted = e.call(0x0040_8840, &args![weighted]).f64();
             let y_dominant = abs_weighted > abs_x;
             if !y_dominant {
@@ -5612,26 +5616,40 @@ fn update_in_frame(e: &mut Engine, this: Ptr<PlayerCharacter>, delta: f32, frame
             if moved_flag || e.call(0x005a_03f0, &args![this, 0x10u32]).bool() {
                 e.call(0x0095_00a0, &args![this]);
             } else {
+                // Each step on the x87 stack at the thread's precision (009434c6..): setting x
+                // scale x delta, then the zoom minus it (`FSUBR`) or the angle plus it (`FADD`).
                 let orbit_scale: f64 = e.global(ORBIT_SCALE);
+                let delta_operand = x87_m32(delta.to_bits());
                 let speed_a = setting_float(e, ORBIT_SETTING_011CD4CC);
                 let value: f32 = e.global(ORBIT_VALUE_011E08FC);
-                let step = speed_a as f64 * orbit_scale * delta as f64;
-                e.set_global(ORBIT_VALUE_011E08FC, (value as f64 - step) as f32);
+                let step = x87_mul(
+                    x87_mul(x87_load32(speed_a.to_bits()), orbit_scale),
+                    delta_operand,
+                );
+                let zoom = f32::from_bits(x87_store32(x87_sub(x87_m32(value.to_bits()), step)));
+                e.set_global(ORBIT_VALUE_011E08FC, zoom);
                 let speed_b = setting_float(e, ORBIT_SETTING_011CD198);
                 let angle: f32 = e.global(ORBIT_ANGLE_011E0BB8);
-                let step = speed_b as f64 * orbit_scale * delta as f64;
-                let angle = (angle as f64 + step) as f32;
+                let step = x87_mul(
+                    x87_mul(x87_load32(speed_b.to_bits()), orbit_scale),
+                    delta_operand,
+                );
+                let angle = f32::from_bits(x87_store32(x87_add(step, x87_m32(angle.to_bits()))));
                 e.set_global(ORBIT_ANGLE_011E0BB8, angle);
                 let wave = e.call(0x004e_44b0, &args![angle]).f64();
                 let amplitude = setting_float(e, ORBIT_SETTING_011CD984);
                 e.set_global(
                     ORBIT_VALUE_011E08F4,
-                    ((amplitude as f64 * wave) * orbit_scale) as f32,
+                    f32::from_bits(x87_store32(x87_mul(
+                        x87_mul(x87_load32(amplitude.to_bits()), wave),
+                        orbit_scale,
+                    ))),
                 );
                 let angle: f32 = e.global(ORBIT_ANGLE_011E0BB8);
                 let two_pi: f64 = e.global(TWO_PI_DOUBLE);
                 if angle as f64 > two_pi {
-                    e.set_global(ORBIT_ANGLE_011E0BB8, (angle as f64 - two_pi) as f32);
+                    let wrapped = x87_sub(x87_load32(angle.to_bits()), two_pi);
+                    e.set_global(ORBIT_ANGLE_011E0BB8, f32::from_bits(x87_store32(wrapped)));
                 }
             }
         } else if e.global::<u8>(STATE_FLAG_011E07B8) == 0 {
@@ -5944,10 +5962,12 @@ fn update_in_frame(e: &mut Engine, this: Ptr<PlayerCharacter>, delta: f32, frame
         let last_hello = e.get(this, PlayerCharacter::fLastHelloTime);
         if last_hello as f64 > zero {
             let now = e.call(0x0045_7fe0, &args![]).u32();
-            let elapsed = now as f64 - last_hello as f64;
+            // `FILD` the ticks, `FSUB` the float (kept as a double); `FLD` the setting, `FMUL` the
+            // double: each rounded at the thread's precision before the compare.
+            let elapsed = x87_sub(f64::from(now), x87_m32(last_hello.to_bits()));
             let limit = setting_float(e, HELLO_SETTING_011D03A0);
             let scale: f64 = e.global(HELLO_SCALE);
-            if (limit as f64 * scale) < elapsed {
+            if x87_mul(x87_load32(limit.to_bits()), scale) < elapsed {
                 let reset: f32 = e.global(TIMER_RESET);
                 e.set(this, PlayerCharacter::fLastHelloTime, reset);
             }

@@ -38,10 +38,11 @@ const PLAYER_UPDATE_DEPTH: u32 = 0x011e_07a8;
 /// at +4: `0043d4d0`).
 const PROCESS_LISTS: u32 = 0x011e_0e80;
 const PROCESSORS: u32 = 0x011c_3ea4;
-/// The player's slots: its 3D (0x1d0) and its update (0x2f8, `PlayerCharacter::Update`, the AI
-/// family's area: through the slot).
+/// The player's slots: its 3D (0x1d0) and its update (0x2f8, `PlayerCharacter::Update`, this
+/// family's [`super::player::update`] when the slot holds it).
 const SLOT_3D: u32 = 0x1d0;
 const SLOT_PLAYER_UPDATE: u32 = 0x2f8;
+const PLAYER_UPDATE_BODY: u32 = 0x0093_e860;
 /// A reference's parent cell (+0x40, `008d6f30`) and position (+0x30, `00436aa0`).
 const REFERENCE_CELL: u32 = 0x40;
 const REFERENCE_POSITION: u32 = 0x30;
@@ -149,7 +150,11 @@ pub fn update_player(e: &mut Engine, this: u32) {
         let multiplier = e.call(VATS_TIME_MULTIPLIER, &args![VATS_MODE]).f32();
         let step = multiplier * seconds;
         let player = e.mem.u32(PLAYER);
-        e.vcall(player, SLOT_PLAYER_UPDATE, &args![step]);
+        if crate::slot_target(e, player, SLOT_PLAYER_UPDATE) == PLAYER_UPDATE_BODY {
+            typed_call!(FAMILY, 0x0093_e860, super::player::update(e, player, step));
+        } else {
+            e.vcall(player, SLOT_PLAYER_UPDATE, &args![step]);
+        }
         let depth = e.mem.u8(PLAYER_UPDATE_DEPTH).wrapping_sub(1);
         e.mem.set_u8(PLAYER_UPDATE_DEPTH, depth);
     }

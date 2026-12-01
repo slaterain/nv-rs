@@ -31,6 +31,16 @@
 //!   `00b8b9a0`, `00b8aea0`, `00b8ccb0`, `00b8d020`, `00b8b440`) with the setters, adders and
 //!   effect steps the values go through; the clock (`00529990`, `0086ff50`) and the apply switch
 //!   (`0086ff40`).
+//! - [`player`]: `PlayerCharacter::Update` (`0093e860`), the player's per-frame update, which
+//!   `Main::OnIdle_UpdatePlayer` (`0086f940`) calls through the player's slot 0x2f8 (in place when
+//!   the slot holds it), and [`aim`]: `PlayerCharacter::UpdateAutoAimActor` (`00964260`), the
+//!   auto aim and crosshair pick it runs every frame.
+//! - [`controls`]: the controls' state the update asks for every key (`00a24660` and the device
+//!   queries `00a24560`, `00a24180`, `00a23a50`, `00a23e10`, `00a24080`), the presses
+//!   (`00a24280`, `00a23d40`) and the gamepad's axes (`00a23390`).
+//! - [`readers`]: the small readers and setters the update asks every frame (settings' values,
+//!   singletons, the player's view and control bytes, the moving tests, an animation's speed, the
+//!   platform swap, a weapon's and a form's flags).
 //!
 //! **Native.** The exe's order of work and every call that does work stay the exe's. The folded
 //! getters the exe calls for a field are read in place: `TES::GetInteriorCell` (`005f36f0`, the
@@ -69,23 +79,33 @@
 //! xNVSE and JIP call `Script::Run` (`005ac1e0`) by address. JIP's animated-lights hook (H12) wraps
 //! the two call sites of `TES::RunAnimations` (`008c7c4e`, `008c7e18`) and calls `00455640` by
 //! address, which reaches the registration: no typed caller may fold `00455640` in.
+//! `PlayerCharacter::Update` holds three seams, kept at the same points (JIP's ammunition switch
+//! test `0x940998`, its `InteractionDisabled` activation `0x943279`, its mini map's seen bits
+//! `0x9438f6`), and the auto aim one (JIP's `SetPCTarget`, `0x964675`): see [`player`] and
+//! [`aim`]. xNVSE's `DisablePlayerControlsAlt` is read where the translations read it (the
+//! control flags' test `005a03f0` and the update's control tests).
 //!
 //! **Which threads.** The script pass and the passes over the cells run on main; the grid's
 //! managed-node steps run under the world manager's step (`00453550`), and a reference's script run
 //! is also reached from the AI threads' process updates, and the node update task runs on the
-//! parallel task threads: [`Threads::Both`]. The player's update and the image-space update run on
-//! main. The floats (the activate children's timer, the sound chance) are `f64` rounded to `f32`
+//! parallel task threads: [`Threads::Both`]. The player's update, its auto aim, the controls'
+//! state and the image-space update run on main. The floats (the activate children's timer, the sound chance) are `f64` rounded to `f32`
 //! where the exe stores one, as the translations do, and a float the exe hands on through the x87
 //! (the managed nodes' time, a sound's position) is quieted as the x87 does; logic and integers are
-//! exact. The image-space floats: see [`image_space`].
+//! exact. The image-space floats: see [`image_space`]; the player's update's and the auto aim's
+//! (which copies are quieted, which steps go through the x87 helpers): see [`player`] and [`aim`].
 
 use engine_core::ptr::Ptr;
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, typed_call, AbiFn, Engine};
 
+pub mod aim;
 pub mod cells;
+pub mod controls;
 pub mod frame;
 pub mod image_space;
+pub mod player;
+pub mod readers;
 pub mod scripts;
 
 /// This family's bit: what each `typed_call!` of it names. Id 48: the next free after the families
@@ -200,6 +220,43 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00b8_cc20, image_space::manager_add_table(u32, u32, u32, Ptr, f32)),
         entry!(0x00b8_ccb0, image_space::manager_settle(u32)),
         entry!(0x00b8_d020, image_space::manager_hand_out(u32)),
+        entry!(0x0093_e860, player::update(u32, f32)),
+        entry!(0x0096_4260, aim::update_auto_aim_actor(u32)),
+        entry!(0x00a2_4660, controls::control_state(u32, i32, u32) -> i32),
+        entry!(0x00a2_4560, controls::device_state(u32, i32, u8, u32) -> i32),
+        entry!(0x00a2_4180, controls::keyboard_state(u32, i32, u32) -> bool),
+        entry!(0x00a2_3a50, controls::mouse_state(u32, i32, u32) -> bool),
+        entry!(0x00a2_3e10, controls::gamepad_state(u32, i32, u32) -> bool),
+        entry!(0x00a2_4080, controls::button_mask(u32, u32) -> u32),
+        entry!(0x00a2_4280, controls::set_control_held(u32, i32)),
+        entry!(0x00a2_3d40, controls::gamepad_press(u32, i32)),
+        entry!(0x00a2_3390, controls::axis_value(u32, i32, u32) -> i32),
+        entry!(0x0040_3e20, readers::setting_float(u32) -> u32),
+        entry!(0x0040_8d60, readers::setting_byte(u32) -> u32),
+        entry!(0x0040_3df0, readers::setting_string(u32) -> u32),
+        entry!(0x0045_3a70, readers::audio() -> u32),
+        entry!(0x0087_7720, readers::controls(u32) -> u32),
+        entry!(0x0045_7fe0, readers::ticks() -> u32),
+        entry!(0x0045_c670, readers::world_root() -> u32),
+        entry!(0x0055_8310, readers::first_child(u32) -> u32),
+        entry!(0x004e_af60, readers::third_person(u32) -> u8),
+        entry!(0x005a_03f0, readers::controls_disabled(u32, u32) -> bool),
+        entry!(0x005a_03d0, readers::control_flags(u32) -> u8),
+        entry!(0x005a_1e50, readers::byte_658(u32) -> u8),
+        entry!(0x0057_21e0, readers::temporary_view(u32) -> bool),
+        entry!(0x004d_1360, readers::weight_mode_one(u32) -> bool),
+        entry!(0x0049_38e0, readers::is_moving(u32) -> bool),
+        entry!(0x0049_97b0, readers::is_walking(u32) -> bool),
+        entry!(0x0088_b030, readers::set_animation_speed(u32, f32)),
+        entry!(0x004b_71d0, readers::platform_swap() -> bool),
+        entry!(0x004b_7210, readers::platform_swap_word() -> u32),
+        entry!(0x004b_9930, readers::setting_off(u32) -> bool),
+        entry!(0x0045_6c70, readers::world_flag() -> u8),
+        entry!(0x0052_5430, readers::word_8_set(u32) -> bool),
+        entry!(0x0052_4b60, readers::ammo_per_shot(u32) -> u8),
+        entry!(0x0064_50c0, readers::is_melee(u32) -> bool),
+        entry!(0x0050_d4a0, readers::flag_10(u32) -> bool),
+        entry!(0x004a_d030, readers::biped_flag_2000(u32) -> bool),
     ]
 }
 

@@ -898,7 +898,7 @@ pub fn combat_formulas_calc_weapon_damage(
     }
 
     let mut arm_factor = 1.0f32;
-    if !owner.is_null() && (weapon.is_null() || fn_006450c0(e, weapon)) {
+    if !owner.is_null() && (weapon.is_null() || e.call(0x0064_50c0, &args![weapon]).bool()) {
         let kind = if weapon.is_null() {
             0
         } else {
@@ -978,7 +978,7 @@ pub fn combat_formulas_calc_weapon_damage(
     let mut weapon_mult = 1.0f32;
     if !weapon.is_null()
         && e.call(WEAPON_FLAG_TEST, &args![weapon]).bool()
-        && fn_006450c0(e, weapon)
+        && e.call(0x0064_50c0, &args![weapon]).bool()
     {
         let unknown = e.call(FUNCTION_00525430, &args![0x011f_2250u32]).bool();
         if !unknown || attacker != player(e) {
@@ -1042,7 +1042,7 @@ pub fn combat_formulas_calc_weapon_damage_for_display(
     );
     let mut result = if !weapon.is_null()
         && e.call(WEAPON_FLAG_TEST, &args![weapon]).bool()
-        && fn_006450c0(e, weapon)
+        && e.call(0x0064_50c0, &args![weapon]).bool()
     {
         fn_00645320(e, weapon, false);
         let holder = actor_value_owner(player(e));
@@ -1142,7 +1142,7 @@ pub fn combat_formulas_get_weapon_rate_of_fire(
     } else {
         Ptr::new(owner.addr().wrapping_sub(ACTOR_VALUE_OWNER))
     };
-    let rate = if fn_006450c0(e, weapon) {
+    let rate = if e.call(0x0064_50c0, &args![weapon]).bool() {
         e.call(FUNCTION_004E4620, &args![weapon]).f32()
     } else {
         let reference = dynamic_cast(e, owner, TYPE_ACTOR_VALUE_OWNER, TYPE_TES_OBJECT_REFR);
@@ -2049,7 +2049,7 @@ pub fn combat_formulas_get_vats_chance_to_hit(
     let visible =
         (visible_factor as f64 * base_chance as f64 + (1.0 - visible_factor as f64)) as f32;
 
-    if !weapon.is_null() && !fn_006450c0(e, weapon) {
+    if !weapon.is_null() && !e.call(0x0064_50c0, &args![weapon]).bool() {
         let ammo_object_first = combat_formulas_get_arm_condition(e, weapon, shooter);
         if !ammo_object_first.is_null() {
             let ammo_object_again = combat_formulas_get_arm_condition(e, weapon, shooter);

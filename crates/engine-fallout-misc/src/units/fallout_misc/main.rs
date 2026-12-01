@@ -3431,8 +3431,9 @@ pub fn main_on_idle_update_player(e: &mut Engine, this: Ptr) {
                 0x0046_1bc0,
                 &args![
                     handler,
-                    f32::from_bits(coordinates[0]),
-                    f32::from_bits(coordinates[1]),
+                    // `FLD`/`FSTP` copies (0086faae, 0086fab5): a signalling NaN quieted.
+                    engine_core::x87::x87_quiet_bits(coordinates[0]),
+                    engine_core::x87::x87_quiet_bits(coordinates[1]),
                     world_space,
                     1u32
                 ],

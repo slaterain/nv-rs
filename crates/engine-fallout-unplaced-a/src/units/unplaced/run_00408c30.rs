@@ -81,7 +81,7 @@ pub fn fn_00408c30(e: &mut Engine) -> u32 {
         }
         entry = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, entry));
     }
-    let text = fn_00408d60(e, Ptr::new(DEBUG_TEXT_OWNER));
+    let text: Ptr = e.call(0x0040_8d60, &args![DEBUG_TEXT_OWNER]).ptr();
     if e.mem.u8(text.addr()) != 0 {
         let reported = size.wrapping_sub(u32::from(start));
         let save_load_game: u32 = e.global(SAVE_LOAD_GAME);

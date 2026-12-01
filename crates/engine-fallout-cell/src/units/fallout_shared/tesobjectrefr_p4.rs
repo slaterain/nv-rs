@@ -1983,7 +1983,8 @@ pub fn tes_object_refr_remove_weapon(e: &mut Engine, this: Ptr<TESObjectREFR>) {
     let player = e.global::<u32>(GLOBAL_PLAYER);
     let mut biped;
     if me == player {
-        if e.call(0x008b_bc10, &args![player]).bool() && fn_005721e0(e, Ptr::new(player)) {
+        if e.call(0x008b_bc10, &args![player]).bool() && e.call(0x0057_21e0, &args![player]).bool()
+        {
             e.call(0x008b_b650, &args![player, 0u32, 0u32, 0u32]);
         }
         biped = e.call(0x0095_0b00, &args![player, 1u32]).u32();

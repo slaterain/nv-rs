@@ -7038,7 +7038,7 @@ pub fn animation_blend_out(e: &mut Engine, this: Ptr<Animation>, slot: i32, flag
             {
                 let group = fn_0048f7f0(e, Ptr::new(sequence));
                 let move_type = e.call(GROUP_MOVE_TYPE, &args![group]).i32();
-                let weapon_flag = fn_004997b0(e, Ptr::new(actor));
+                let weapon_flag = e.call(0x0049_97b0, &args![actor]).bool();
                 if move_type == 1 {
                     if !weapon_flag {
                         time = e.global::<f32>(FLOAT_HALF);
