@@ -16,7 +16,7 @@ use engine_core::x87::{
     x87_add, x87_div, x87_load32, x87_load64, x87_m32, x87_mul, x87_quiet_bits, x87_store32,
     x87_sub,
 };
-use engine_core::{args, typed_call, Engine};
+use engine_core::{typed_call, Engine};
 
 use super::list::NodeLights;
 use super::ShadowSceneLight;

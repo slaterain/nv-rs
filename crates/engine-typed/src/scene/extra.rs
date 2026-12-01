@@ -23,7 +23,7 @@ const EXTRA_COUNT: u32 = 0x14;
 /// Entry `index` (a sign-extended 16-bit index, as the exe's `MOVSX`) of the array, read afresh.
 fn entry_at(e: &Engine, this: u32, index: u16) -> u32 {
     let array = e.mem.u32(this.wrapping_add(EXTRA));
-    let offset = (i32::from(index as i16) as u32).wrapping_mul(4);
+    let offset = (i32::from(i16::from_ne_bytes(index.to_ne_bytes())) as u32).wrapping_mul(4);
     e.mem.u32(array.wrapping_add(offset))
 }
 
@@ -41,9 +41,13 @@ pub fn get_extra_data(e: &mut Engine, this: Ptr, name: Ptr) -> Ptr {
     let mut high = e.mem.u16(t.wrapping_add(EXTRA_COUNT)).wrapping_sub(1);
     let mut low: u16 = 0;
     let mut found = None;
-    while low as i16 <= high as i16 {
+    while i16::from_ne_bytes(low.to_ne_bytes()) <= i16::from_ne_bytes(high.to_ne_bytes()) {
         let key = e.mem.u32(name.addr());
-        let middle = ((i32::from(low as i16) + i32::from(high as i16)) >> 1) as u16;
+        // `MOVSX` both, `ADD`, `SAR 1`, the low half (`MOVZX`).
+        let sum = i32::from(i16::from_ne_bytes(low.to_ne_bytes()))
+            + i32::from(i16::from_ne_bytes(high.to_ne_bytes()));
+        let half = (sum >> 1).to_le_bytes();
+        let middle = u16::from_le_bytes([half[0], half[1]]);
         let entry = entry_at(e, t, middle);
         let at = typed_call!(
             animation::FAMILY,
