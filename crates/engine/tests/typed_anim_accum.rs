@@ -1141,6 +1141,9 @@ fn sequence(e: &mut Engine, case: &Case, f: usize, w: [u32; 4], tags: u32, partn
     for i in 0..4u32 {
         let t = near(-0.75 + 0.5 * i as f32);
         let key = if i % 2 == 0 { 0x7e7e } else { 0x5e5e };
+        // With four notes the first's time is a NaN: the pass compares the frame's time with it and
+        // stops there, as the exe's does (its compare is false for a NaN).
+        let t = if notes == 4 && i == 0 { NAN } else { t };
         let note = block(e, 0x10, &[0, 0, key, t]);
         e.mem.set_u32(list + 4 * i, note);
     }
