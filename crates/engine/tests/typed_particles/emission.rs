@@ -55,14 +55,13 @@ const STRIP_TRIANGLE: u32 = 0x00a7_5e40;
 const SET_TARGET_BOOL: u32 = 0x00c2_9d60;
 
 /// What these functions call by address on both sides (the families they live in are not named
-/// here): `rand`, `_ftol2`, the run-time type test, the blend's weights and highest index, the
+/// here): `rand`, `_ftol2`, the run-time type test, the blend's highest index, the
 /// timeline keys, the empty `Initialize`, the triangle counts, and the dispatch family's casts (named
 /// on the other threads' run, by address on the main thread's).
 const EMISSION_BY_ADDRESS: &[u32] = &[
     0x00ec_adb8,
     0x00ec_62c0,
     0x0043_b300,
-    0x00a3_7260,
     0x00a3_68f0,
     0x00a5_2d20,
     0x00d0_70a0,

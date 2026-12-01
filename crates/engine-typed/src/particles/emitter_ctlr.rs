@@ -76,6 +76,9 @@ const SLOT_OWN: u32 = 0xd8;
 const SLOT_EMIT: u32 = 0xa4;
 const SET_REALLOCATE: u32 = 0x00c1_beb0;
 const MAX_EMIT: u32 = 0x011a_e75c;
+/// `NiBlendInterpolator::ComputeNormalizedWeights` (`00a37260`), which a built-in extender feature
+/// may replace (overridable.tsv): always by address.
+const COMPUTE_NORMALIZED_WEIGHTS: u32 = 0x00a3_7260;
 /// The birth-rate interpolator's keys (`00533000`, `thiscall`: out count, out type, out key size).
 const BIRTH_GET_KEYS: u32 = 0x0053_3000;
 /// 0.5 (the double at `01011588`).
@@ -226,15 +229,13 @@ fn highest_weighted(e: &mut Engine, blend: u32) -> u8 {
 }
 
 /// The update time of `interpolator`'s highest-weighted item when it is a blend of the class of
-/// `rtti` (its weights normalized first, `00a37260`), else "no time yet" (as the float's bits).
+/// `rtti` (its weights normalized first, `00a37260`, by address), else "no time yet" (as the float's
+/// bits).
 fn blend_time(e: &mut Engine, rtti: u32, interpolator: u32) -> u32 {
     let mut time = quiet(e.global::<u32>(NO_TIME));
     if is_kind_of(e, rtti, interpolator) {
-        typed_call!(
-            animation::FAMILY,
-            0x00a3_7260,
-            animation::weights::compute_normalized_weights(e, Ptr::new(interpolator))
-        );
+        // Overridable (kNVSE, overridable.tsv): by address.
+        e.call(COMPUTE_NORMALIZED_WEIGHTS, &args![interpolator]);
         let index = highest_weighted(e, interpolator);
         if index != e.global::<u8>(INVALID_BLEND_INDEX) {
             let value = typed_call!(
@@ -314,12 +315,13 @@ pub fn emitter_active_interpolator(e: &mut Engine, this: Ptr) -> Ptr {
 
 // Typed from 00639b60
 /// `NiPSysEmitterCtlr::GetBirthRateInterpolator` (`thiscall`, no words; the engine map puts its body
-/// in `precipitation.cpp`): the birth-rate interpolator when it is a float interpolator (`00653270`'s
-/// cast), else for a blend float interpolator the interpolator of its highest-weighted item
-/// (`00495d50`), else null.
+/// in the precipitation unit): the birth-rate interpolator when it is a float interpolator
+/// (`00653270`'s cast), else for a blend float interpolator the interpolator of its highest-weighted
+/// item (`00495d50`), else null. The `NiPointer`'s value is read through its getter each time.
 pub fn birth_rate_interpolator(e: &mut Engine, this: Ptr) -> u32 {
     let slot = this.addr().wrapping_add(INTERPOLATOR);
-    // The `NiPointer`'s value through its getter (`00559450`, the leaves family's), as the exe calls it.
+    // The `NiPointer`'s value through its getter (`00559450`, the leaves family's), as the exe
+    // calls it.
     let pointer = |e: &mut Engine| typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, slot));
     let interpolator = pointer(e);
     let cast = typed_call!(
