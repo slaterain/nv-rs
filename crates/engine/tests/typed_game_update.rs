@@ -3230,7 +3230,7 @@ fn player_world(e: &mut Engine, seed: u32) -> u32 {
         0x008a_73e0 Z, 0x008a_7570 I, 0x008a_dcb0 N, 0x008b_3ef0 I, 0x008b_a600 Z, 0x008b_b650 Z,
         0x008b_bc10 B, 0x008b_bdb0 Z, 0x008b_c240 Z, 0x008c_3c40 Z, 0x008c_71b0 T, 0x008c_e390 I,
         0x008c_fbc0 N, 0x008d_3550 Z, 0x008d_51f0 B, 0x008d_5210 Z, 0x008f_ec10 R, 0x0092_2650 Z,
-        0x0093_06d0 I, 0x0093_1850 I, 0x0093_1d70 F, 0x0093_1ed0 Z, 0x0093_a5d0 B, 0x0093_a5f0 Z,
+        0x0093_06d0 N, 0x0093_1850 I, 0x0093_1d70 F, 0x0093_1ed0 Z, 0x0093_a5d0 B, 0x0093_a5f0 Z,
         0x0093_a640 B, 0x0093_a6f0 Z, 0x0093_a740 R, 0x0093_dd80 Z, 0x0093_df50 Z, 0x0093_e750 Z,
         0x0093_e770 Z, 0x0093_e840 Z, 0x0094_4270 B, 0x0094_42c0 B, 0x0094_42e0 Z,
         0x0094_4300 F, 0x0094_4340 B, 0x0094_4360 B, 0x0094_4380 Z,
@@ -3261,7 +3261,35 @@ fn player_world(e: &mut Engine, seed: u32) -> u32 {
         0x008b_cdf0 B, 0x0088_8970 Z, 0x0056_7400 F, 0x0049_4390 Z, 0x0057_5b70 Z, 0x0062_c430 Z,
         0x0049_3bd0 Z, 0x0047_d3b0 C,
     );
-    pw_slots!(e, 0 I, 0x178 Z, 0x494 Z, 0x4cc Z, 0x740 Z);
+    // The process's animation (slot 0x1b8, behind the actor's `008b70d0`).
+    pw_slots!(e, 0 I, 0x178 Z, 0x494 Z, 0x4cc Z, 0x740 Z, 0x1b8 P);
+    // The list's remove (`00905330`): the node holding the item drops out (the head takes its
+    // successor's words, or empties), so the action list's walks end as the exe's do.
+    e.register(0x0090_5330, |e, a| {
+        let item = e.mem.u32(a[1]);
+        let (mut previous, mut node) = (0u32, a[0]);
+        for _ in 0..64 {
+            if node == 0 {
+                break;
+            }
+            let next = e.mem.u32(node + 4);
+            if e.mem.u32(node) == item {
+                if previous != 0 {
+                    e.mem.set_u32(previous + 4, next);
+                } else if next != 0 {
+                    let (moved, after) = (e.mem.u32(next), e.mem.u32(next + 4));
+                    e.mem.set_u32(node, moved);
+                    e.mem.set_u32(node + 4, after);
+                } else {
+                    e.mem.set_u32(node, 0);
+                }
+                break;
+            }
+            previous = node;
+            node = next;
+        }
+        pw_answer(e, a, 0x0090_5330, K::Z)
+    });
     // The player: every word the universal object, then its fields from the seed.
     let p = PW_PLAYER;
     for k in 0..0x400u32 {
@@ -3296,6 +3324,14 @@ fn player_world(e: &mut Engine, seed: u32) -> u32 {
         let v = if r(0x310 + n as u32) & 1 != 0 { UNI } else { 0 };
         e.mem.set_u32(p + field, v);
     }
+    // No action list (+0x60c, `00963bf0`) and no dropped references (the list at +0x84c,
+    // `00962350`): the steps' world gives them.
+    e.mem.set_u32(p + 0x60c, 0);
+    e.mem.set_u32(p + 0x84c, 0);
+    e.mem.set_u32(p + 0x850, 0);
+    // A forced activation (the word +0x688 `00944320` reads) in one world in eight.
+    let forced = if r(0x330) & 7 == 0 { UNI } else { 0 };
+    e.mem.set_u32(p + 0x688, forced);
     // A beam only with a weapon (slot 0x148 answers one): the exe reads the weapon's ammunition
     // per shot for it.
     if mix(seed ^ 0x5000_0148) & 1 == 0 {
@@ -3897,9 +3933,14 @@ fn game_update_auto_aim_chooses_a_best_actor() {
     );
 }
 
-/// Which of `rows` (a stand-in's tag each; `0x0045_7fe0 ^ 0x00fd_f060` stands for `00fdf060`)
+/// Which of `rows` (a stand-in's tag each; `0x0045_7fe0 ^ 0x00fd_f060` stands for `00fdf060`,
+/// [`REACH_VATS_ENDED`] for the V.A.T.S. ending's flag cleared)
 /// the translation of the player's update reaches in the world `world` makes for each seed and
 /// delta: how many runs reach each.
+/// The reach row of the V.A.T.S. ending (its view set by the typed `00950110`): the ended flag
+/// (`011f21d0`) set before the update and clear after.
+const REACH_VATS_ENDED: u32 = 0xffff_0001;
+
 fn update_reaches(
     rows: &[(&str, u32)],
     seeds: &[u32],
@@ -3911,8 +3952,13 @@ fn update_reaches(
         for &delta in deltas {
             let mut e = Engine::new_untyped_for_test();
             let p = world(&mut e, seed);
+            let ended = e.mem.u8(0x011f_21d0) != 0;
             e.call(0x0093_e860, &[p, delta]);
             for (row, t) in rows.iter().zip(taken.iter_mut()) {
+                if row.1 == REACH_VATS_ENDED {
+                    *t += u32::from(ended && e.mem.u8(0x011f_21d0) == 0);
+                    continue;
+                }
                 let tag = if row.1 == 0x0045_7fe0 ^ 0x00fd_f060 {
                     0x00fd_f060
                 } else {
@@ -3932,7 +3978,7 @@ fn update_reaches(
 fn game_update_player_update_reaches_its_parts() {
     let rows: [(&str, u32); 15] = [
         ("the attack control's test", 0x0088_43a0),
-        ("the V.A.T.S. ending's view", 0x0095_0110),
+        ("the V.A.T.S. ending's view", REACH_VATS_ENDED),
         ("the forced activation", 0x0051_9020),
         ("the view switch", 0x0094_81d0),
         ("the controlled player's end", 0x0088_d640),
@@ -3985,9 +4031,10 @@ fn activation_world(e: &mut Engine, seed: u32, state: u32, controlled: u32) -> u
     e.mem.set_u32(PW_CLASS, u32::MAX);
     e.mem.set_u32(PW_INFO_CALLS, 0);
     pw_standins!(
-        e, 0x0094_4320 Z, 0x008f_ec10 Z, 0x0096_7ae0 Z, 0x0070_2360 Z, 0x0070_3350 Z,
-        0x0094_4340 Z,
+        e, 0x008f_ec10 Z, 0x0096_7ae0 Z, 0x0070_2360 Z, 0x0070_3350 Z, 0x0094_4340 Z,
     );
+    // No forced activation: the player's word +0x688 (`00944320`, this family's typed reader).
+    e.mem.set_u32(p + 0x688, 0);
     pw_slots!(e, 0x22c Z, 0x234 Z, 0x2e8 Z);
     e.register(0x0093_a740, |e, a| {
         pw_answer(e, a, 0x0093_a740, K::At(PW_CONTROLLED))
@@ -4121,7 +4168,7 @@ fn pressed_seam(e: &mut Engine, a: &[u32], k: u32) -> Option<u32> {
 
 /// The pressed world: [`activation_world`] for `seed`, not under control and let through, with a
 /// reference under the crosshair (`00703350`) whose activate entry points list something in half
-/// the worlds (`005e58f0`), a gamepad in the odd ones, and the aim (6), attack (7), jump (0xc), wait (0xf), V.A.T.S. (0x10) and ammo
+/// the worlds (`005e58f0`), a gamepad in another quarter, and the aim (6), attack (7), jump (0xc), wait (0xf), V.A.T.S. (0x10) and ammo
 /// swap (0x12) controls bound to keys 0x20 to 0x25, each down or not, and pressed or held, by the
 /// seed. `ext` turns the extenders on as [`PW_EXTENDERS`] says. Answers the player.
 fn pressed_world(e: &mut Engine, seed: u32, ext: u32) -> u32 {
@@ -4129,26 +4176,30 @@ fn pressed_world(e: &mut Engine, seed: u32, ext: u32) -> u32 {
     let (jip, answer, users, alt, left, right) = PW_EXTENDERS[ext as usize];
     // Not busy (slots 0x230, 0x4bc, the word +0x108), not grabbing (+0x63c); nothing in the second
     // activation's way (`00568680`, the reference's slot 0x224, the distance tests `00885520`, a
-    // weapon out: slot 0x4c8), and its entry points' path with the seam (`007aa720`); the run bit
-    // not refused (slot 0x358, `008bbc10`).
-    pw_slots!(e, 0x230 Z, 0x4bc Z, 0x224 Z, 0x4c8 Z, 0x358 Z);
+    // weapon out: slot 0x4c8, the reference's process's state: slot 0x610), and its entry points'
+    // path with the seam (`007aa720`); the run bit not refused (slot 0x358, `008bbc10`).
+    pw_slots!(e, 0x230 Z, 0x4bc Z, 0x224 Z, 0x4c8 Z, 0x358 Z, 0x610 Z);
     pw_standins!(
         e, 0x0070_3350 P, 0x0056_8680 Z, 0x0088_5520 Z, 0x008b_bc10 Z, 0x007a_a720 One,
     );
     e.mem.set_u32(p + 0x108, 0);
     e.mem.set_u32(p + 0x63c, 0);
+    // No V.A.T.S. ending this frame: its view switch (`00950110`) would leave the wanted view
+    // apart from the view and block the activation.
+    e.mem.set_u8(0x011f_21d0, 0);
     // The attack hold not done yet; always run, the run control (9) up, light enough to run.
     e.mem.set_u8(0x011e_0bc1, 0);
     e.mem.set_u8(p + 0x651, 1);
     e.mem.set_f32(p + 0x640, 0.0);
-    // A gamepad (the platform swap on) in half the worlds, for the sticks' dead zones.
-    let pad = (seed & 1) as u8;
+    // A gamepad (the platform swap on) in a quarter of the worlds, for the sticks' dead zones
+    // (the others press activate on the keyboard).
+    let pad = u8::from(seed % 4 == 1);
     e.mem.set_u8(0x011f_35c8, pad);
     e.mem.set_u8(0x011d_8a84, pad);
     e.mem.set_u8(0x011d_8c4c + 4, 0);
     e.register(0x005e_58f0, |e, a| {
-        // Something listed in half the worlds (the other half takes the seam's path).
-        if a[0] == 0x1b && e.mem.u32(PW_SEED) & 2 != 0 {
+        // Something listed in a quarter of the worlds (the others take the seam's path).
+        if a[0] == 0x1b && e.mem.u32(PW_SEED) % 4 == 2 {
             e.mem.set_u32(a[3], UNI);
         }
         pw_answer(e, a, 0x005e_58f0, K::Z)
@@ -4821,7 +4872,8 @@ fn steps_world(e: &mut Engine, seed: u32) -> u32 {
         e.mem.set_u32(head + 4, 0);
         for i in 0..count {
             let node = if i == 0 { head } else { more + 8 * (i - 1) };
-            let item = if r(n + 1 + i) % 5 == 0 {
+            // An empty item only on the dropped list (its walk tests it; the picked walk does not).
+            let item = if n == 50 && r(n + 1 + i) % 5 == 0 {
                 0
             } else {
                 PW_REFS + 0x100 * (i % 2)
@@ -4915,18 +4967,21 @@ fn steps_world(e: &mut Engine, seed: u32) -> u32 {
 /// typed call (the reference's position, the family's readers) compared, and the controller's
 /// bodies' readers done in place.
 trait StepsPass {
-    fn steps(self) -> Diff;
+    fn player_steps(self) -> Diff;
 }
 
 impl StepsPass for Diff {
-    fn steps(self) -> Diff {
+    fn player_steps(self) -> Diff {
         let in_place: Vec<u32> = PW_IN_PLACE
             .iter()
             .copied()
             .filter(|a| ![0x0043_6aa0, 0x004e_af60, 0x0050_d4a0].contains(a))
             .collect();
+        // The leaf word reader (`0044ddc0`) the other families' typed code reaches: the leaf
+        // family's own tests run it.
         self.family(&game_update::GAME_UPDATE)
             .goes_by_address(PW_OTHER)
+            .goes_by_address(&[0x0044_ddc0])
             .ignore_calls(&in_place)
     }
 }
@@ -4934,43 +4989,43 @@ impl StepsPass for Diff {
 #[test]
 fn game_update_steps_readers() {
     Diff::new(entry!(0x0095_0a60, player_steps::animation(u32, u8) -> u32))
-        .steps()
+        .player_steps()
         .inputs(&[Input::Of(PW_SEEDS), Input::Of(&[0, 1])])
         .setup(|e, case| vec![steps_world(e, case.word(0)), case.word(1)])
         .run()
         .assert_same();
     Diff::new(entry!(0x0095_0b60, player_steps::player_3d(u32) -> u32))
-        .steps()
+        .player_steps()
         .inputs(&[Input::Of(PW_SEEDS)])
         .setup(|e, case| vec![steps_world(e, case.word(0))])
         .run()
         .assert_same();
     Diff::new(entry!(0x0094_42a0, player_steps::float_10c(u32) -> f32))
-        .steps()
+        .player_steps()
         .inputs(&[Input::Of(PW_SEEDS)])
         .setup(|e, case| vec![steps_world(e, case.word(0))])
         .run()
         .assert_same();
     Diff::new(entry!(0x0094_4320, player_steps::word_688(u32) -> u32))
-        .steps()
+        .player_steps()
         .inputs(&[Input::Of(PW_SEEDS)])
         .setup(|e, case| vec![steps_world(e, case.word(0))])
         .run()
         .assert_same();
     Diff::new(entry!(0x0094_43a0, player_steps::counter_attack_timer(u32) -> f32))
-        .steps()
+        .player_steps()
         .inputs(&[Input::Of(PW_SEEDS)])
         .setup(|e, case| vec![steps_world(e, case.word(0))])
         .run()
         .assert_same();
     Diff::new(entry!(0x0094_4430, player_steps::flag_20000(u32) -> bool))
-        .steps()
+        .player_steps()
         .inputs(&[Input::Of(PW_SEEDS)])
         .setup(|e, case| vec![steps_world(e, case.word(0))])
         .run()
         .assert_same();
     Diff::new(entry!(0x0095_4910, player_steps::set_flag_400000(u32, u8)))
-        .steps()
+        .player_steps()
         .inputs(&[Input::Of(PW_SEEDS), Input::Of(&[0, 1])])
         .setup(|e, case| {
             let p = steps_world(e, case.word(0));
@@ -4987,7 +5042,7 @@ fn game_update_steps_actions() {
         0x0096_3e00,
         player_steps::remove_player_action(u32, u32, u32)
     ))
-    .steps()
+    .player_steps()
     .inputs(&[
         Input::Of(PW_SEEDS),
         Input::Of(&[5, 8, 9, 3]),
@@ -4997,19 +5052,19 @@ fn game_update_steps_actions() {
     .run()
     .assert_same();
     Diff::new(entry!(0x0096_3bf0, player_steps::age_actions(u32)))
-        .steps()
+        .player_steps()
         .inputs(&[Input::Of(PW_SEEDS)])
         .setup(|e, case| vec![steps_world(e, case.word(0))])
         .run()
         .assert_same();
     Diff::new(entry!(0x0096_2d00, player_steps::update_picked(u32)))
-        .steps()
+        .player_steps()
         .inputs(&[Input::Of(PW_SEEDS)])
         .setup(|e, case| vec![steps_world(e, case.word(0))])
         .run()
         .assert_same();
     Diff::new(entry!(0x0096_2350, player_steps::activate_dropped(u32)))
-        .steps()
+        .player_steps()
         .inputs(&[Input::Of(PW_SEEDS)])
         .setup(|e, case| vec![steps_world(e, case.word(0))])
         .run()
@@ -5019,19 +5074,19 @@ fn game_update_steps_actions() {
 #[test]
 fn game_update_steps_controller_bodies() {
     Diff::new(entry!(0x0096_7950, player_steps::standing_reference(u32) -> u32))
-        .steps()
+        .player_steps()
         .inputs(&[Input::Of(PW_SEEDS)])
         .setup(|e, case| vec![steps_world(e, case.word(0))])
         .run()
         .assert_same();
     Diff::new(entry!(0x0096_7a00, player_steps::bumped_reference(u32) -> u32))
-        .steps()
+        .player_steps()
         .inputs(&[Input::Of(PW_SEEDS)])
         .setup(|e, case| vec![steps_world(e, case.word(0))])
         .run()
         .assert_same();
     Diff::new(entry!(0x0096_78a0, player_steps::standing_on_furniture(u32) -> bool))
-        .steps()
+        .player_steps()
         .inputs(&[Input::Of(PW_SEEDS)])
         .setup(|e, case| vec![steps_world(e, case.word(0))])
         .run()
@@ -5041,7 +5096,7 @@ fn game_update_steps_controller_bodies() {
 #[test]
 fn game_update_steps_border_and_combat() {
     Diff::new(entry!(0x0094_7b10, player_steps::check_border_region(u32)))
-        .steps()
+        .player_steps()
         .inputs(&[Input::Of(PW_SEEDS)])
         .setup(|e, case| vec![steps_world(e, case.word(0))])
         .run()
@@ -5050,7 +5105,7 @@ fn game_update_steps_border_and_combat() {
         0x0094_7c90,
         player_steps::set_last_good_position(u32)
     ))
-    .steps()
+    .player_steps()
     .inputs(&[Input::Of(PW_SEEDS)])
     .setup(|e, case| vec![steps_world(e, case.word(0))])
     .run()
@@ -5059,7 +5114,7 @@ fn game_update_steps_border_and_combat() {
         0x0094_44d0,
         player_steps::update_player_combat(u32, f32)
     ))
-    .steps()
+    .player_steps()
     .inputs(&[
         Input::Of(PW_SEEDS),
         Input::Of(&[0x3d88_8889, 0xbf80_0000, 0x7fc0_0000]),
@@ -5068,31 +5123,31 @@ fn game_update_steps_border_and_combat() {
     .run()
     .assert_same();
     Diff::new(entry!(0x0095_3ce0, player_steps::reset_greet(u32)))
-        .steps()
+        .player_steps()
         .inputs(&[Input::Of(PW_SEEDS)])
         .setup(|e, case| vec![steps_world(e, case.word(0))])
         .run()
         .assert_same();
     Diff::new(entry!(0x0095_3d00, player_steps::greet_timeout(u32)))
-        .steps()
+        .player_steps()
         .inputs(&[Input::Of(PW_SEEDS)])
         .setup(|e, case| vec![steps_world(e, case.word(0))])
         .run()
         .assert_same();
     Diff::new(entry!(0x0095_3d40, player_steps::greet_timer(u32)))
-        .steps()
+        .player_steps()
         .inputs(&[Input::Of(PW_SEEDS)])
         .setup(|e, case| vec![steps_world(e, case.word(0))])
         .run()
         .assert_same();
     Diff::new(entry!(0x0095_4cc0, player_steps::below_value_2e(u32) -> bool))
-        .steps()
+        .player_steps()
         .inputs(&[Input::Of(PW_SEEDS)])
         .setup(|e, case| vec![steps_world(e, case.word(0))])
         .run()
         .assert_same();
     Diff::new(entry!(0x0093_ac20, player_steps::actor_value_sum(u32, u32) -> i32))
-        .steps()
+        .player_steps()
         .inputs(&[Input::Of(PW_SEEDS), Input::Of(&[0x2e, 0x10])])
         .setup(|e, case| vec![steps_world(e, case.word(0)) + 0xa4, case.word(1)])
         .run()
@@ -5105,7 +5160,7 @@ fn game_update_steps_views() {
         0x0095_0530,
         player_steps::update_temp_first_person(u32)
     ))
-    .steps()
+    .player_steps()
     .inputs(&[Input::Of(PW_SEEDS)])
     .setup(|e, case| vec![steps_world(e, case.word(0))])
     .run()
@@ -5114,19 +5169,19 @@ fn game_update_steps_views() {
         0x0095_03d0,
         player_steps::update_temp_third_person(u32)
     ))
-    .steps()
+    .player_steps()
     .inputs(&[Input::Of(PW_SEEDS)])
     .setup(|e, case| vec![steps_world(e, case.word(0))])
     .run()
     .assert_same();
     Diff::new(entry!(0x0095_0110, player_steps::set_first_person(u32, u8) -> bool))
-        .steps()
+        .player_steps()
         .inputs(&[Input::Of(PW_SEEDS), Input::Of(&[0, 1])])
         .setup(|e, case| vec![steps_world(e, case.word(0)), case.word(1)])
         .run()
         .assert_same();
     Diff::new(entry!(0x0095_0930, player_steps::update_animations(u32)))
-        .steps()
+        .player_steps()
         .inputs(&[Input::Of(PW_SEEDS)])
         .setup(|e, case| vec![steps_world(e, case.word(0))])
         .run()
@@ -5136,7 +5191,7 @@ fn game_update_steps_views() {
 #[test]
 fn game_update_steps_mover_and_movement() {
     Diff::new(entry!(0x009e_a570, player_steps::set_side(u32, u32)))
-        .steps()
+        .player_steps()
         .inputs(&[Input::Of(PW_SEEDS)])
         .setup(|e, case| {
             steps_world(e, case.word(0));
@@ -5148,7 +5203,7 @@ fn game_update_steps_mover_and_movement() {
         0x009e_a2f0,
         player_steps::update_turn_timer(u32, f32)
     ))
-    .steps()
+    .player_steps()
     .inputs(&[
         Input::Of(PW_SEEDS),
         Input::Of(&[0x3d88_8889, 0x4000_0000, 0x7f80_0001]),
@@ -5160,7 +5215,7 @@ fn game_update_steps_mover_and_movement() {
     .run()
     .assert_same();
     Diff::new(entry!(0x009e_a3e0, player_steps::force_move_mode(u32, u32)))
-        .steps()
+        .player_steps()
         .inputs(&[
             Input::Of(PW_SEEDS),
             Input::Of(&[0, 0x10, 0x400, 0x430, 0x21]),
@@ -5175,7 +5230,7 @@ fn game_update_steps_mover_and_movement() {
         0x0088_85e0,
         player_steps::update_animation_movement(u32, u32, f32)
     ))
-    .steps()
+    .player_steps()
     .inputs(&[
         Input::Of(PW_SEEDS),
         Input::Of(&[0, UNI, UNI2]),
