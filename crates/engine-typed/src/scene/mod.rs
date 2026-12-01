@@ -60,8 +60,8 @@
 //! [`maths`]: the matrix inverse the skinned bound asks (`004b46a0` with `004b45b0`, `004b4600`), the
 //! row vector times a matrix (`004b3ae0`), the linear interpolation (`004b3ab0`), the distance
 //! against a radius (`004b5440`, `004b5470`) and a map's first item (`004b9ba0`). [`helpers`]: the
-//! small shared helpers the render set-up, the culling walk and the update call by address (list
-//! steps, counted pointers, growing arrays, the heap context scope, the reference of a node, a
+//! small shared helpers the render set-up, the culling walk and the update call by address (a list's
+//! emptiness, counted pointers, growing arrays, the heap context scope, the reference of a node, a
 //! rendered texture, one-word getters). [`extra`]: `NiObjectNET::GetExtraData` (`00a5bdd0`).
 //!
 //! Stage 1: the objects stay in guest memory where the game made them. Each function stays
@@ -279,16 +279,14 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x004b_5440, maths::distance_against(Ptr, Ptr, f32) -> i32),
         entry!(0x004b_5470, maths::length_against(Ptr, f32) -> i32),
         entry!(0x004b_9ba0, maths::map_first(Ptr) -> u32),
-        // The shared helpers: list walks, counted pointers, growing arrays, the heap context scope,
+        // The shared helpers: list emptiness, counted pointers, growing arrays, the heap context scope,
         // the reference of a node, a rendered texture, the getters.
-        entry!(0x0057_cbe0, helpers::list_step(Ptr, Ptr) -> u32),
         entry!(0x0076_b610, helpers::word_8_is_zero(Ptr) -> bool),
         entry!(0x004f_9bf0, helpers::word_at_ac(Ptr) -> u32),
         entry!(0x0056_c7f0, helpers::held_at_2c(Ptr) -> u32),
         entry!(0x004b_6e70, helpers::held_at_13c(Ptr) -> u32),
         entry!(0x0055_9a40, helpers::pointer_copy(Ptr, Ptr) -> Ptr),
         entry!(0x0066_b0d0, helpers::pointer_assign(Ptr, Ptr) -> Ptr),
-        entry!(0x0045_18e0, helpers::cell_has_water(Ptr) -> bool),
         entry!(0x00a7_b850, helpers::tri_list(Ptr) -> u32),
         entry!(0x00a7_b860, helpers::tri_shape_data_rtti() -> Ptr),
         entry!(0x0049_5d50, helpers::blend_interpolator_at(Ptr, u8) -> Ptr),

@@ -1,15 +1,14 @@
 //! The small shared helpers the render set-up, the culling walk and the scene graph's update call by
-//! address each frame (folded templates and getters of the exe): the list walks' step and empty test
-//! (`0057cbe0`, `0076b610`), the counted pointer's copy and assignment (`00559a40`, `0066b0d0`) and
-//! two of its embedded readers (`0056c7f0`, `004b6e70`), a growing array's next slot with its full
-//! test and next capacity (`00761540`, `00438b90`, `009a3910`), the per-thread heap context's scope
-//! (`00404eb0`, `00404ee0` over `00404f00`, `00404f70`, `00404f30`, `00404f50`), the reference a
-//! scene node belongs to (`TESObjectREFR::FindReferenceFor3D` `0056f930`), a rendered texture's
-//! texture (`BSRenderedTexture::GetTexture` `004bc320`), a blend interpolator's entry
-//! (`NiBlendInterpolator::GetInterpolator` `00495d50`), and the one-word getters the set-up asks: a
-//! cell's water bit (`004518e0`), a cell object's word at +0xac (`004f9bf0`), a triangle shape's
-//! triangle list and class (`00a7b850`, `00a7b860`); and the empty body the stream passes share
-//! (`00a89af0`).
+//! address each frame (folded templates and getters of the exe): a list's empty test (`0076b610`),
+//! the counted pointer's copy and assignment (`00559a40`, `0066b0d0`) and two of its embedded readers
+//! (`0056c7f0`, `004b6e70`), a growing array's next slot with its full test and next capacity
+//! (`00761540`, `00438b90`, `009a3910`), the per-thread heap context's scope (`00404eb0`, `00404ee0`
+//! over `00404f00`, `00404f70`, `00404f30`, `00404f50`), the reference a scene node belongs to
+//! (`TESObjectREFR::FindReferenceFor3D` `0056f930`), a rendered texture's texture
+//! (`BSRenderedTexture::GetTexture` `004bc320`), a blend interpolator's entry
+//! (`NiBlendInterpolator::GetInterpolator` `00495d50`), the one-word getters the set-up asks (a cell
+//! object's word at +0xac `004f9bf0`, a triangle shape's triangle list and class `00a7b850`,
+//! `00a7b860`) and the empty body the stream passes share (`00a89af0`).
 //!
 //! No floats. The counted pointer's add and release are the dispatch family's (`0040f6e0`,
 //! `00401970`, `0045cec0`), the embedded reader `00559450` engine-core's leaf (with JIP LN's null
@@ -40,17 +39,6 @@ fn at(e: &Engine, base: u32, offset: u32) -> u32 {
 /// The counted pointer's embedded reader (`00559450`, engine-core's leaf).
 fn held(e: &mut Engine, slot: u32) -> u32 {
     typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, slot))
-}
-
-// Typed from 0057cbe0
-/// A list walk's step (`thiscall(this, position)`, `RET 4`; `this` not read): the node at
-/// `*position` steps it to the node's next (`*node`) and answers the node's item (`node + 8`).
-pub fn list_step(e: &mut Engine, _this: Ptr, position: Ptr) -> u32 {
-    let node = e.mem.u32(position.addr());
-    let item = node.wrapping_add(8);
-    let next = e.mem.u32(node);
-    e.mem.set_u32(position.addr(), next);
-    item
 }
 
 // Typed from 0076b610
@@ -119,12 +107,6 @@ pub fn pointer_assign(e: &mut Engine, this: Ptr, object: Ptr) -> Ptr {
         );
     }
     this
-}
-
-// Typed from 004518e0
-/// Whether a cell's "has water" bit (bit 1 of its flags byte, +0x24) is set (`thiscall(cell)`).
-pub fn cell_has_water(e: &mut Engine, cell: Ptr) -> bool {
-    e.mem.u8(cell.addr().wrapping_add(0x24)) & 2 != 0
 }
 
 // Typed from 00a7b850

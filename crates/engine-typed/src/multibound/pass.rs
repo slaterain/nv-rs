@@ -55,6 +55,7 @@ const GRAPH_CLEAR_LIST: u32 = 0x0045_bc60;
 const GRAPH_SET_HELD: u32 = 0x0045_bc40;
 const GRAPH_TRACKED: u32 = 0x0041_3f40;
 const GRAPH_QUEUE: u32 = 0x0089_1170;
+const LIST_ITERATE: u32 = 0x0057_cbe0;
 /// `NiPointer` constructor (`00633c90`), assignment (`0066b0d0`) and copy constructor (`00559a40`).
 const NI_POINTER_CONSTRUCT: u32 = 0x0063_3c90;
 /// The shadow scene node's candidate (`00b5f170`, `thiscall(scene, object, word, planes, flag)`).
@@ -69,8 +70,8 @@ const OBJECT_SET_STATE: u32 = 0x0045_c570;
 const OBJECT_SET_CC: u32 = 0x0045_c4e0;
 const OBJECT_ITEMS_B: u32 = 0x0051_4f30;
 
-/// The portal graph's held object (`0056c7f0`), the queue's emptiness (`0076b610`), the list walk's
-/// step (`0057cbe0`), `NiPointer`'s assignment and copy (`0066b0d0`, `00559a40`) and the object behind
+/// The portal graph's held object (`0056c7f0`), the queue's emptiness (`0076b610`), `NiPointer`'s
+/// assignment and copy (`0066b0d0`, `00559a40`) and the object behind
 /// a cell (`004f9bf0`): the scene family's [`scene::helpers`].
 fn graph_held(e: &mut Engine, graph: u32) -> u32 {
     typed_call!(scene::FAMILY, 0x0056_c7f0, scene::helpers::held_at_2c(e, Ptr::new(graph)))
@@ -78,14 +79,6 @@ fn graph_held(e: &mut Engine, graph: u32) -> u32 {
 
 fn queue_is_empty(e: &mut Engine, queue: u32) -> bool {
     typed_call!(scene::FAMILY, 0x0076_b610, scene::helpers::word_8_is_zero(e, Ptr::new(queue)))
-}
-
-fn list_step(e: &mut Engine, list: u32, position: u32) -> u32 {
-    typed_call!(
-        scene::FAMILY,
-        0x0057_cbe0,
-        scene::helpers::list_step(e, Ptr::new(list), Ptr::new(position))
-    )
 }
 
 fn pointer_assign(e: &mut Engine, holder: u32, object: u32) {
@@ -472,7 +465,7 @@ fn offer_held_object(e: &mut Engine, camera: u32, scene: u32, process: Ptr) {
                     let start = pointer_at(e, queue);
                     e.mem.set_u32(position.addr(), start);
                     while e.mem.u32(position.addr()) != 0 {
-                        let address = list_step(e, queue, position.addr());
+                        let address = e.call(LIST_ITERATE, &args![queue, position]).u32();
                         let item = pointer_at(e, address);
                         if item != 0 && e.vcall(item, SLOT_ACCEPTS_POINT, &args![point]).u8() != 0 {
                             offer(e, scene, process, item, flag);
@@ -589,7 +582,7 @@ fn release_tracked(e: &mut Engine, with_queue: bool) {
         e.mem.set_u32(position.addr(), start);
         while e.mem.u32(position.addr()) != 0 {
             let list = tracked(e);
-            let address = list_step(e, list, position.addr());
+            let address = e.call(LIST_ITERATE, &args![list, position]).u32();
             let item = e.mem.u32(address);
             if item != 0 {
                 e.call(ITEM_CLEAR, &args![item]);
@@ -606,7 +599,7 @@ fn release_tracked(e: &mut Engine, with_queue: bool) {
         let start = pointer_at(e, queue);
         e.mem.set_u32(position.addr(), start);
         while e.mem.u32(position.addr()) != 0 {
-            let address = list_step(e, queue, position.addr());
+            let address = e.call(LIST_ITERATE, &args![queue, position]).u32();
             e.with_stack(4, |e, held| {
                 pointer_copy(e, held.addr(), address);
                 if pointer_at(e, held.addr()) != 0 {
@@ -651,7 +644,7 @@ fn release_queued(e: &mut Engine, held: u32) {
                 pathing::point::member_b4(e, Ptr::new(object))
             )
             .addr();
-            let address = list_step(e, list, position.addr());
+            let address = e.call(LIST_ITERATE, &args![list, position]).u32();
             let item = e.mem.u32(address);
             if item != 0 {
                 e.call(ITEM_CLEAR, &args![item]);
@@ -676,7 +669,7 @@ fn release_queued(e: &mut Engine, held: u32) {
         while e.mem.u32(position.addr()) != 0 {
             let object = pointer_at(e, held);
             let list = e.call(OBJECT_ITEMS_B, &args![object]).u32();
-            let address = list_step(e, list, position.addr());
+            let address = e.call(LIST_ITERATE, &args![list, position]).u32();
             let item = e.mem.u32(address);
             if item != 0 {
                 e.call(ITEM_CLEAR, &args![item]);
