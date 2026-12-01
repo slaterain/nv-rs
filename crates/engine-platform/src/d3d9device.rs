@@ -13166,17 +13166,18 @@ pub(crate) mod tests {
         open(&mut w, Pass::Water, &[0x0087_0bd0, 0x004e_1bc0]);
         open(&mut w, Pass::Menu, &[0x0070_9b40, 0x0077_f0d0]);
         // PR 3.2 (REVIEW-1290 nit 1): the key is the four innermost frames, so a caller that
-        // differs only at the third (the interface from the frame and from the loading screen's
-        // thread) is named again; the new kinds are named, the water's late pass is not.
+        // differs only at the third (the interface through `Interface::Click` from the main loop and
+        // from the menu frame `0086ff70`, as the route's log names them) is named again; the new
+        // kinds are named, the water's late pass is not.
         open(
             &mut w,
             Pass::Interface,
-            &[0x0086_e650, 0x0087_5fd0, 0x0070_2870, 0x0071_3fb0],
+            &[0x0086_a850, 0x0086_e650, 0x0070_28b0, 0x0071_3fb0],
         );
         open(
             &mut w,
             Pass::Interface,
-            &[0x00aa_64d0, 0x0078_d490, 0x0070_2870, 0x0071_3fb0],
+            &[0x0045_3dc0, 0x0086_ff70, 0x0070_28b0, 0x0071_3fb0],
         );
         open(&mut w, Pass::Movie, &[0x00ec_0f20, 0x00ec_1060]);
         open(
@@ -13200,11 +13201,11 @@ pub(crate) mod tests {
                 (Pass::Scene, [0x00b6_c0d0, 0x0077_f0d0, 0, 0]),
                 (
                     Pass::Interface,
-                    [0x0071_3fb0, 0x0070_2870, 0x0087_5fd0, 0x0086_e650]
+                    [0x0071_3fb0, 0x0070_28b0, 0x0086_e650, 0x0086_a850]
                 ),
                 (
                     Pass::Interface,
-                    [0x0071_3fb0, 0x0070_2870, 0x0078_d490, 0x00aa_64d0]
+                    [0x0071_3fb0, 0x0070_28b0, 0x0086_ff70, 0x0045_3dc0]
                 ),
                 (Pass::Movie, [0x00ec_1060, 0x00ec_0f20, 0, 0]),
                 (Pass::Frame, [0x0064_26a0, 0x0087_3200, 0x0087_0bd0, 0]),

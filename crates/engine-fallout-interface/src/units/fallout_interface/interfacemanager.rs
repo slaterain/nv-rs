@@ -6151,7 +6151,8 @@ fn reset_render_pass(e: &mut Engine) {
 /// Port-added: the whole draw (the viewport, the menu strips' clears, the menus' scenes, the
 /// device's reset) is one native section of the interface when the run asks for them
 /// (`NV_NATIVE_DRAW`; `engine_core::native_draw::pass`): the HUD and the tile menus in a frame
-/// (`00702870` from `00875fd0`), the loading screen's (`ShowChanges`) and the start menu's.
+/// (`Interface::Click` `007028b0` from the main loop), the loading screen's (`ShowChanges`, and the
+/// loading menu's thread `0078d490` while main loads) and the start menu's.
 pub fn fn_00713fb0(e: &mut Engine, this: Ptr<InterfaceManager>, _unused_1: u32, _unused_2: u32) {
     engine_core::native_draw::pass(e, engine_core::native_draw::Pass::Interface, |e| {
         render_menus_in(e, this)
