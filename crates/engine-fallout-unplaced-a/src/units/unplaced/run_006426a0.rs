@@ -158,6 +158,47 @@ mod tests {
         assert_eq!(timers[0][1..], [0x21, 1, SUN_SOURCE_FILE_NAME, 0x222]);
         assert_eq!(calls_at(&e, TIMER_SCOPE_DESTROY).len(), 3);
     }
+
+    /// Port-added (PR 3.2): the body (the scope timer, the accumulator, the occlusion draws and
+    /// their queries) runs as a pass of the frame's own calls (`engine_core::native_draw::pass`, a
+    /// native section with `NV_NATIVE_DRAW`), which ends with the call.
+    #[test]
+    fn fn_006426a0_runs_as_a_pass_of_the_frames_own_calls() {
+        use engine_core::native_draw::{pass_now, Pass};
+        let mut e = Engine::new();
+        e.map(SCALE_25, 8);
+        e.set_global::<f64>(SCALE_25, 25.0);
+        let object = e.mem.alloc(0x9c);
+        e.register_double(OBJECT_006FA820, move |_, _| Ret {
+            eax: object,
+            ..Ret::default()
+        });
+        e.register(FLOAT_AT_98, |_, _| Ret::default());
+        // Each callee adds the pass it runs in (1 + its number, 0 for none) to its own word.
+        let seen = e.mem.alloc(0x10);
+        let callees = [
+            TIMER_SCOPE_CONSTRUCT,
+            SET_ACCUMULATOR_0066B0D0,
+            DO_SUN_OCCLUSION_QUERY,
+            TIMER_SCOPE_DESTROY,
+        ];
+        for (k, addr) in callees.into_iter().enumerate() {
+            e.register_double(addr, move |e, _| {
+                let pass = pass_now().map_or(0, |p| p.index() as u32 + 1);
+                e.mem.set_u32(seen + 4 * k as u32, pass);
+                Ret::default()
+            });
+        }
+        let this = e.mem.alloc(0x30);
+        e.mem.set_u8(this + 0x24, 1);
+        assert_eq!(pass_now(), None);
+        e.call(0x006426a0, &args![this, 1u32, 0x7000u32, 3u32]);
+        let frame = Pass::Frame.index() as u32 + 1;
+        for (k, addr) in callees.into_iter().enumerate() {
+            assert_eq!(e.mem.u32(seen + 4 * k as u32), frame, "{addr:#x}");
+        }
+        assert_eq!(pass_now(), None, "the pass ended with the call");
+    }
 }
 
 /// The drawing thread (`engine_core::draw_thread`): the sun's occlusion query on the world accumulator (006426a0) join a posted world draw before anything else they do.

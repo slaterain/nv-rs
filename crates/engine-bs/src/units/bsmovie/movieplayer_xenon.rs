@@ -1583,6 +1583,50 @@ mod tests {
         assert!(!e.call(0x00ec_1060, &args![movie, 0u32, 1u32, 1u32]).bool());
     }
 
+    /// Port-added (PR 3.2): the frame's clear, letterbox viewport, scene and draw run as a movie
+    /// frame's pass (`engine_core::native_draw::pass`, a native section with `NV_NATIVE_DRAW`); the
+    /// present and the full viewport put back after it run outside any pass.
+    #[test]
+    fn update_draws_the_frame_as_a_movie_frames_pass_and_presents_outside_it() {
+        use engine_core::native_draw::{pass_now, Pass};
+        let (mut e, movie, _) = movie_engine(2);
+        // Each call adds the pass it runs in (1 + its number, 0 for none) to the log, in order.
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let callees = [
+            (0x0020_0000 + CLEAR, "clear"),
+            (0x0020_0000 + SET_VIEWPORT, "viewport"),
+            (0x0020_0000 + BEGIN_SCENE, "begin"),
+            (DRAW_SETUP, "draw"),
+            (0x0020_0000 + END_SCENE, "end"),
+            (0x0020_0000 + PRESENT, "present"),
+        ];
+        for (addr, name) in callees {
+            let seen = seen.clone();
+            e.register_double(addr, move |_, _| {
+                let pass = pass_now().map_or(0, |p| p.index() + 1);
+                seen.borrow_mut().push((name, pass));
+                Ret::default()
+            });
+        }
+        assert!(e.call(0x00ec_1060, &args![movie, 1u32, 0u32, 0u32]).bool());
+        let frame = Pass::Movie.index() + 1;
+        let seen = seen.borrow();
+        assert_eq!(
+            *seen,
+            [
+                ("clear", frame),
+                ("viewport", frame),
+                ("begin", frame),
+                ("draw", frame),
+                ("end", frame),
+                ("present", 0),
+                ("viewport", 0)
+            ],
+            "the frame's draw: its set-up (`00ec0460`) and tiles"
+        );
+        assert_eq!(pass_now(), None);
+    }
+
     #[test]
     fn update_sleeps_on_a_frame_not_ready() {
         let (mut e, movie, _) = movie_engine(2);

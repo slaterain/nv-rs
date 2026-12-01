@@ -74,7 +74,9 @@ pub enum Pass {
     Menu = 6,
     /// The interface's draw (`InterfaceManager::Render`, `00713fb0`: the viewport and the menu
     /// strips' clears, the menus' scenes (extra scenes inside it), the device's reset after them):
-    /// the HUD and the tile menus in a frame, the loading screen's and the start menu's.
+    /// the HUD and the tile menus in a frame, the loading screen's and the start menu's. Its reset
+    /// ends the frame and presents it (`00b6b730`: the renderer's end of frame and display): a
+    /// boundary of the section (the packets before it go first); the present itself is stage 5's.
     Interface = 7,
     /// A movie's frame (`Movie::Update`, `00ec1060`: its clear, viewport and scene, the frame's
     /// fixed-function screen draws `00ebff30`; not its present, which stays the device's).
@@ -695,6 +697,39 @@ mod tests {
         assert_eq!(opened(), vec![Pass::Scene], "the main thread's");
     }
 
+    /// PR 3.2: the interface is a section on another thread too (the loading screen's thread draws
+    /// it while main loads); the scenes it draws are its section; any other kind there opens none.
+    #[test]
+    fn the_interface_off_the_main_thread_is_a_section() {
+        let mut e = engine();
+        e.kernel.threads.current = 2;
+        assert!(off_main(Pass::Interface));
+        pass_for_tests(&mut e, Pass::Interface, |e| {
+            assert!(in_section());
+            pass_for_tests(e, Pass::Scene, |_| {
+                assert!(in_section(), "the interface's section");
+            });
+        });
+        assert_eq!(opened(), vec![Pass::Interface]);
+        assert_eq!(CLOSED.with(Cell::get), 1);
+        for pass in [
+            Pass::Half,
+            Pass::ShadowMaps,
+            Pass::Water,
+            Pass::FirstPerson,
+            Pass::Scene,
+            Pass::ImageSpace,
+            Pass::Menu,
+            Pass::Movie,
+            Pass::Frame,
+        ] {
+            assert!(!off_main(pass), "{pass:?}");
+            pass_for_tests(&mut e, pass, |_| assert!(!in_section(), "{pass:?}"));
+        }
+        assert_eq!(opened(), vec![Pass::Interface], "no other kind off main");
+        e.kernel.threads.current = 0;
+    }
+
     /// REVIEW-1282 nit 1: with the drawing thread on for the run, a pass opens no section (the
     /// drawing thread keeps state of its own around the device calls) and turns no direct calls on;
     /// another run's drawing thread changes nothing for this run's passes.
@@ -766,7 +801,6 @@ mod tests {
     #[test]
     fn the_image_space_and_a_3d_menu_are_sections_of_their_kinds() {
         let mut e = engine();
-        assert_eq!(Pass::KINDS, 7);
         assert_eq!(
             [Pass::ImageSpace.index(), Pass::Menu.index()],
             [5, 6],
@@ -844,7 +878,11 @@ mod tests {
             }
             pass_for_tests(e, Pass::Menu, |_| assert!(in_section()));
             assert_eq!(pass_now(), Some(Pass::Interface));
-            assert_eq!(CLOSED.with(Cell::get), 0, "no scene or menu ended a section");
+            assert_eq!(
+                CLOSED.with(Cell::get),
+                0,
+                "no scene or menu ended a section"
+            );
         });
         assert_eq!(opened(), vec![Pass::Interface], "its scenes opened none");
         pass_for_tests(&mut e, Pass::Movie, |_| {

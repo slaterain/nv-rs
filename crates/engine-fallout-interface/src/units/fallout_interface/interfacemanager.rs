@@ -12344,6 +12344,51 @@ mod tests {
         assert_eq!(calls(&e, RENDER_STATE_004ECED0), vec![vec![0]]);
     }
 
+    /// Port-added (PR 3.2): the whole render runs as the interface's pass
+    /// (`engine_core::native_draw::pass`, a native section with `NV_NATIVE_DRAW`): the pass's
+    /// mode with its clear, the strips' clears, the menus' accumulation and the device's reset;
+    /// the pass ends with the call.
+    #[test]
+    fn the_whole_render_runs_as_the_interface_pass() {
+        use engine_core::native_draw::{pass_now, Pass};
+        let (mut e, m, _, _) = render_world();
+        returns(&mut e, RENDER_CLEAR_ENABLED, 1);
+        returns(&mut e, OBJECT_IS_KIND, 1);
+        let rect_cell = e.mem.alloc(0x10);
+        returns(&mut e, RECT_CONSTRUCT, rect_cell);
+        // Each callee adds the pass it runs in (1 + its number, 0 for none) to its own word.
+        let seen = e.mem.alloc(0x10);
+        let callees = [
+            RENDER_PASS_SET_MODE,
+            OBJECT_IS_KIND,
+            CULLING_PUSH,
+            RENDER_PASS_RESET,
+        ];
+        for (k, addr) in callees.into_iter().enumerate() {
+            let answer = u32::from(addr == OBJECT_IS_KIND);
+            e.register_double(addr, move |e, _| {
+                let pass = pass_now().map_or(0, |p| p.index() as u32 + 1);
+                let at = seen + 4 * k as u32;
+                let sum = e.mem.u32(at) + pass;
+                e.mem.set_u32(at, sum);
+                Ret {
+                    eax: answer,
+                    ..Ret::default()
+                }
+            });
+        }
+        assert_eq!(pass_now(), None);
+        fn_00713fb0(&mut e, m, 0, 0);
+        let interface = Pass::Interface.index() as u32 + 1;
+        let words: Vec<u32> = (0..4).map(|k| e.mem.u32(seen + 4 * k)).collect();
+        assert_eq!(
+            words,
+            [interface, 2 * interface, interface, interface],
+            "the mode, the two strips, the menus, the reset"
+        );
+        assert_eq!(pass_now(), None, "the pass ended with the call");
+    }
+
     #[test]
     fn the_topmost_flag_reaches_the_accumulation_pass() {
         let (mut e, m, _, _) = render_world();

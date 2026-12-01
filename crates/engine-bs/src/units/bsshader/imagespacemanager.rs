@@ -13214,6 +13214,48 @@ mod manager_tests {
         }
     }
 
+    /// Port-added (REVIEW-1290 nit 2): `RenderEffect_ov2` runs as the image space's pass
+    /// (`engine_core::native_draw::pass`, a native section with `NV_NATIVE_DRAW`), so the interior
+    /// local map's direct call (`0054e830`, effect 0xe) draws in a section as `00b97550`'s does:
+    /// the textures set, the effect's draw, the textures destroyed; the pass ends with the call.
+    #[test]
+    fn render_effect_ov2_runs_as_the_image_space_pass() {
+        use engine_core::native_draw::{pass_now, Pass};
+        let mut e = Engine::new();
+        let object = effect(&mut e);
+        let this = manager(&mut e);
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        for addr in [
+            TEXTURE_SET_00BA37A0,
+            EFFECT_SET_TEXTURE_00BA3CB0,
+            0x0f00_1004,
+            IMAGE_SPACE_TEXTURE_DESTRUCT_00BA3A00,
+        ] {
+            let seen = seen.clone();
+            e.register_double(addr, move |_, _| {
+                seen.borrow_mut().push((addr, pass_now()));
+                Ret::default()
+            });
+        }
+        assert_eq!(pass_now(), None);
+        e.call(
+            0x00b8_c830,
+            &args![this, object, 0xeu32, 0x33u32, 0x44u32, 0x55u32, 0x66u32],
+        );
+        let seen = seen.borrow();
+        let image_space = Some(Pass::ImageSpace);
+        assert_eq!(seen.len(), 2 + 4 + 1 + 2, "{seen:x?}");
+        assert!(
+            seen.iter().any(|(a, _)| *a == 0x0f00_1004),
+            "the effect's draw"
+        );
+        assert!(
+            seen.iter().all(|(_, pass)| *pass == image_space),
+            "{seen:x?}"
+        );
+        assert_eq!(pass_now(), None, "the pass ended with the call");
+    }
+
     #[test]
     fn fn_00b8cad0_stores_the_word() {
         let mut e = Engine::new();

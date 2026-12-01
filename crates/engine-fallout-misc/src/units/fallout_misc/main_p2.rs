@@ -5999,6 +5999,60 @@ mod tests {
         assert_eq!(calls_to(&log, 0x00b5_40d0).len(), 1);
     }
 
+    /// Port-added (PR 3.2): the margins' scissor (`00b4f540`) and its end (`00b540d0`), and with the
+    /// Eyefinity test the side bars' clears (`007148c0`), each run as a pass of the frame's own
+    /// calls (`engine_core::native_draw::pass`, a native section with `NV_NATIVE_DRAW`); the world
+    /// pass between them is no such pass.
+    #[test]
+    fn plain_world_frame_margins_run_as_passes_of_the_frames_own_calls() {
+        use engine_core::native_draw::{pass_now, Pass};
+        let seen = Rc::new(RefCell::new(Vec::new()));
+        let watch = |r: &mut Rig, seen: &Rc<RefCell<Vec<(u32, Option<Pass>)>>>| {
+            for addr in [0x00b4_f540u32, 0x0087_3200, 0x00b5_40d0, 0x0071_48c0] {
+                let seen = seen.clone();
+                r.e.register_double(addr, move |_, _| {
+                    seen.borrow_mut().push((addr, pass_now()));
+                    Ret::default()
+                });
+            }
+        };
+        let frame = Some(Pass::Frame);
+        // The scissor and its end.
+        let (mut r, this, _) = frame_rig(0);
+        r.set(0x0070_9cb0, &[1]);
+        r.set(0x004d_ee10, &[1000]);
+        r.set(0x004d_ee70, &[500]);
+        watch(&mut r, &seen);
+        assert_eq!(pass_now(), None);
+        r.run(0x00870bd0, &args![this, 0u32, 0u32]);
+        assert_eq!(
+            *seen.borrow(),
+            vec![
+                (0x00b4_f540, frame),
+                (0x0087_3200, None),
+                (0x00b5_40d0, frame)
+            ]
+        );
+        // The side bars' two clears (Eyefinity: no scissor).
+        seen.borrow_mut().clear();
+        let (mut r, this, _) = frame_rig(0);
+        r.set(0x0070_9cb0, &[1]);
+        r.set(0x004d_e080, &[1]);
+        let renderer = r.object_with_slots(&[(0xac, 0)]);
+        r.set(GET_GLOBAL_011F4748, &[renderer]);
+        watch(&mut r, &seen);
+        r.run(0x00870bd0, &args![this, 0u32, 0u32]);
+        assert_eq!(
+            *seen.borrow(),
+            vec![
+                (0x0087_3200, None),
+                (0x0071_48c0, frame),
+                (0x0071_48c0, frame)
+            ]
+        );
+        assert_eq!(pass_now(), None, "the passes ended");
+    }
+
     #[test]
     fn plain_world_frame_letterbox_is_skipped_when_disabled() {
         let (mut r, this, _) = frame_rig(0);
