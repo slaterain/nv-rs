@@ -505,8 +505,6 @@ pub(crate) fn return_reflection(e: &mut Engine) {
 /// `engine_core::real_threads`'s device functions); `D3DTS_WORLD`.
 const DEVICE_SET_INDICES: u32 = 0x1a0;
 const TRANSFORM_WORLD: u32 = 0x100;
-/// `IUnknown::Release` (slot 2).
-const SLOT_RELEASE: u32 = 8;
 /// The staging block's allocate (`00aa1070`, `cdecl(size)`) and free (`00aa10f0`, `cdecl(block)`), the
 /// aligned allocate (`00aa10b0`, `cdecl(size, alignment)`) and free (`00aa1110`, `cdecl(block)`), the
 /// memory manager's allocate (`00aa3e40`, `thiscall(manager, size)`).
@@ -611,10 +609,12 @@ pub(crate) fn device_indices(e: &mut Engine, renderer: u32, indices: u32) {
     engine_core::real_threads::device_set_binding(e, device, DEVICE_SET_INDICES, indices);
 }
 
-/// A Direct3D object's count given back (`Release`) (condition 7).
+/// A Direct3D object's count given back (`Release`) (condition 7). A declaration made natively
+/// (`NV_NATIVE_DRAW`, DESIGN F stage 4, PR 4.1) is given back through the renderer's resources
+/// (`engine_core::native_draw::release`), any other object through its own slot as before.
 #[inline(always)]
 pub(crate) fn release(e: &mut Engine, object: u32) {
-    e.vcall(object, SLOT_RELEASE, &args![]);
+    engine_core::native_draw::release(e, object);
 }
 
 /// The vertex manager's critical section entered for a lock (held until [`leave_staging`]).

@@ -398,13 +398,19 @@ pub fn build_declaration(e: &mut Engine, this: Ptr) -> u32 {
     }
     let device = e.mem.u32(base.wrapping_add(0x10));
     let elements = e.mem.u32(base.wrapping_add(0x2c));
-    let result = e
-        .vcall(
-            device,
-            DEVICE_CREATE_VERTEX_DECLARATION,
-            &args![elements, base.wrapping_add(0x30)],
-        )
-        .i32();
+    // With the native resources on (`NV_NATIVE_DRAW`, DESIGN F stage 4, PR 4.1): made for the
+    // renderer directly, the same answer.
+    let out = base.wrapping_add(0x30);
+    let result = match engine_core::native_draw::create_declaration(e, device, elements, out) {
+        Some(result) => result as i32,
+        None => e
+            .vcall(
+                device,
+                DEVICE_CREATE_VERTEX_DECLARATION,
+                &args![elements, out],
+            )
+            .i32(),
+    };
     if result < 0 {
         return 0;
     }

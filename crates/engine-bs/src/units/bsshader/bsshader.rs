@@ -570,9 +570,16 @@ fn compile_hlsl(
                 let renderer = e.global::<u32>(RENDERER_011F9508);
                 let device = e.mem.u32(renderer.wrapping_add(0x288));
                 let handle = f + kind.handle;
-                let failed = e
-                    .vcall(device, kind.create_slot, &args![data, handle])
-                    .u32();
+                // With the native resources on (`NV_NATIVE_DRAW`, DESIGN F stage 4, PR 4.1): made
+                // for the renderer directly, the same answer.
+                let failed = match engine_core::native_draw::create_shader(
+                    e, device, kind.pixel, data, handle,
+                ) {
+                    Some(failed) => failed,
+                    None => e
+                        .vcall(device, kind.create_slot, &args![data, handle])
+                        .u32(),
+                };
                 if failed != 0 {
                     return report(e, f + kind.cache_error, kind.create_error, cache_path);
                 }
@@ -1646,6 +1653,36 @@ mod tests {
             vec![vec![MEMORY_MANAGER, bytes]]
         );
         assert!(calls(&e, D3DX_COMPILE_SHADER).is_empty());
+    }
+
+    /// Stage 4, PR 4.1: with the native resources on, the compiled (here: cached) bytes are made
+    /// into a shader for the renderer directly (the renderer's device, the bytes), not through the
+    /// device's slot, and the new `NiD3DVertexShader` / `NiD3DPixelShader` takes that handle.
+    #[test]
+    fn with_the_native_resources_the_compiled_shader_is_made_without_the_device_slot() {
+        use engine_core::native_draw::testing;
+        for pixel_kind in [false, true] {
+            let (mut e, macros) = compile_rig(false, false, 0, true, false);
+            testing::native_on();
+            let shader = if pixel_kind {
+                pixel(&mut e, macros)
+            } else {
+                vertex(&mut e, macros)
+            };
+            engine_core::native_draw::resources_for_tests(None);
+            assert_ne!(shader, 0);
+            let bytes = calls(&e, FILE_READ_00462D80)[0][1];
+            let taken = testing::taken();
+            let kind = if pixel_kind { "pixel" } else { "vertex" };
+            assert_eq!(taken.len(), 1, "{taken:?}");
+            assert!(
+                taken[0].starts_with(&format!("{kind} shader "))
+                    && taken[0].ends_with(&format!(" of {DEVICE:#x} from {bytes:#x}")),
+                "{taken:?}"
+            );
+            assert!(calls(&e, CREATE_VERTEX).is_empty() && calls(&e, CREATE_PIXEL).is_empty());
+            assert!(calls(&e, D3DX_COMPILE_SHADER).is_empty());
+        }
     }
 
     #[test]

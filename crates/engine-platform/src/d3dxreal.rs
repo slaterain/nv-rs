@@ -631,6 +631,28 @@ pub fn compile_shader(
     errors: Ptr,
     constants: Ptr,
 ) -> u32 {
+    // The log names the run's 1st, 10th, 100th and 1000th compile and its caller (DESIGN B.7, stage
+    // 4, PR 4.1: whether the game compiles shaders from their source after its start).
+    static COMPILES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = COMPILES.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+    if matches!(n, 1 | 10 | 100 | 1000) {
+        let chain: Vec<String> = e
+            .call_stack
+            .iter()
+            .rev()
+            .take(8)
+            .map(|a| format!("{a:08x}"))
+            .collect();
+        let profile = if profile.is_null() {
+            String::new()
+        } else {
+            String::from_utf8_lossy(&e.mem.cstr(profile.addr())).into_owned()
+        };
+        eprintln!(
+            "D3DXCompileShader: compile {n} of the run, profile {profile}, called from {}",
+            chain.join(" < ")
+        );
+    }
     let dll = dll();
     let text = e.mem.bytes(source.addr(), length);
     let cstring = |e: &Engine, at: u32| -> Option<Vec<u8>> {

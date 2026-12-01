@@ -40,8 +40,10 @@ layout! {
 /// `NiVBChip::m_pkVB` (Xbox PDB) +0x08: a chip's vertex buffer.
 const CHIP_VB: u32 = 0x08;
 
-/// `IUnknown::AddRef` (slot 1) and `Release` (slot 2).
-const ADD_REF: u32 = 0x4;
+/// `IUnknown::Release` (slot 2). A vertex declaration's `AddRef` and `Release` go through
+/// `engine_core::native_draw::add_ref` and `release`: a declaration made natively (`NV_NATIVE_DRAW`,
+/// `measure\dx9-removal` DESIGN F stage 4, PR 4.1) is counted by the renderer's resources, any other
+/// object through its own slots 1 and 2 as before.
 const RELEASE: u32 = 0x8;
 /// `NiGeometryGroup::ReleaseChip` (Xbox PDB vtable slot +0x1C, `thiscall`: the data and the
 /// stream).
@@ -166,11 +168,11 @@ pub fn fn_00e8f040(e: &mut Engine, this: Ptr<NiGeometryBufferData>, declaration:
     let old = e.get(this, NiGeometryBufferData::m_hDeclaration);
     if declaration != old {
         if old != 0 {
-            e.vcall(old, RELEASE, &[]);
+            engine_core::native_draw::release(e, old);
         }
         e.set(this, NiGeometryBufferData::m_hDeclaration, declaration);
         if declaration != 0 {
-            e.vcall(declaration, ADD_REF, &[]);
+            engine_core::native_draw::add_ref(e, declaration);
         }
     }
     e.set(this, NiGeometryBufferData::m_uiFVF, 0);
@@ -204,7 +206,7 @@ pub fn fn_00e8f0f0(e: &mut Engine, this: Ptr<NiGeometryBufferData>) {
     e.call(FREE_00AA10F0, &args![strides]);
     let declaration = e.get(this, NiGeometryBufferData::m_hDeclaration);
     if declaration != 0 {
-        e.vcall(declaration, RELEASE, &[]);
+        engine_core::native_draw::release(e, declaration);
     }
     e.mem.set_u32(this.addr(), RENDERER_DATA_VTABLE);
 }
@@ -252,7 +254,7 @@ pub fn fn_00e8f010(e: &mut Engine, this: Ptr<NiGeometryBufferData>, fvf: u32) {
     e.set(this, NiGeometryBufferData::m_uiFVF, fvf);
     let declaration = e.get(this, NiGeometryBufferData::m_hDeclaration);
     if declaration != 0 {
-        e.vcall(declaration, RELEASE, &[]);
+        engine_core::native_draw::release(e, declaration);
         e.set(this, NiGeometryBufferData::m_hDeclaration, 0);
     }
 }
@@ -501,6 +503,41 @@ mod tests {
         assert_eq!(calls_to(&log, RELEASE_FN), vec![vec![second]]);
         assert!(calls_to(&log, ADD_REF_FN).is_empty());
         assert_eq!(e.get(data, NiGeometryBufferData::m_hDeclaration), 0);
+    }
+
+    /// Stage 4, PR 4.1: a declaration made natively is counted through the renderer's resources
+    /// (its `AddRef` and `Release` by the layer), a Direct3D 9 one through its own slots; the
+    /// FVF's set and the destructor give a native one back the same way.
+    #[test]
+    fn a_native_declaration_is_counted_through_the_layer() {
+        use engine_core::native_draw::testing;
+        let mut e = engine();
+        testing::native_on();
+        let data: Ptr<NiGeometryBufferData> = e.new_object();
+        let native = testing::native_object(&mut e);
+        let old = com_object(&mut e);
+        e.call_log = Some(vec![]);
+        e.call(0x00e8_f040, &args![data, native]);
+        e.call(0x00e8_f040, &args![data, old]);
+        e.call(0x00e8_f040, &args![data, native]);
+        e.call(0x00e8_f010, &args![data, 0x42u32]);
+        e.call(0x00e8_f040, &args![data, native]);
+        e.call(0x00e8_f0f0, &args![data]);
+        let log = e.call_log.take().unwrap();
+        engine_core::native_draw::resources_for_tests(None);
+        assert_eq!(calls_to(&log, ADD_REF_FN), vec![vec![old]]);
+        assert_eq!(calls_to(&log, RELEASE_FN), vec![vec![old]]);
+        assert_eq!(
+            testing::taken(),
+            [
+                format!("add_ref {native:#x} -> 2"),
+                format!("release {native:#x} -> 1"),
+                format!("add_ref {native:#x} -> 2"),
+                format!("release {native:#x} -> 1"),
+                format!("add_ref {native:#x} -> 2"),
+                format!("release {native:#x} -> 1"),
+            ]
+        );
     }
 
     #[test]

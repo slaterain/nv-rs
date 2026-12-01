@@ -459,11 +459,7 @@ pub fn world_frame(e: &mut Engine, this: Ptr, target: u32, skip_world: u8) {
 
     let margins_time = (margins != 0).then(|| stage_time::scope(Column::Margins));
     if margins != 0 {
-        // Port-added (as the translation): the scissor's end and the side bars' clears are a native
-        // section of the frame's own calls (`NV_NATIVE_DRAW`; `engine_core::native_draw::pass`).
-        engine_core::native_draw::pass(e, engine_core::native_draw::Pass::Frame, |e| {
-            margins_end(e, margins_enabled);
-        });
+        margins_end(e, margins_enabled);
     }
     drop(margins_time);
     timed(Column::WindDown, || {
@@ -475,37 +471,49 @@ pub fn world_frame(e: &mut Engine, this: Ptr, target: u32, skip_world: u8) {
 }
 
 /// The end of [`world_frame`]'s screen margins: the scissor's end (`00b540d0`) when they were set,
-/// and the side bars' two clears when the Eyefinity test says so.
+/// and the side bars' two clears when the Eyefinity test says so. Port-added (as the translation): a native
+/// section of the frame's own calls (`NV_NATIVE_DRAW`; `engine_core::native_draw::pass`), opened only
+/// when one of them runs (REVIEW-1297 nit 5), the calls in the exe's order.
 fn margins_end(e: &mut Engine, margins_enabled: bool) {
+    use engine_core::native_draw::{pass, Pass};
     if margins_enabled {
-        typed_call!(
-            shader::FAMILY,
-            0x00b5_40d0,
-            shader::tasks::lower_counters(e)
-        );
-    }
-    if eyefinity(e) {
-        let renderer_object = e.global::<u32>(RENDERER);
-        e.vcall(renderer_object, 0xac, &args![0x011a_9bd0u32]);
-        e.with_stack(0x10, |e, color| {
-            let at = color.addr();
-            e.call(COLOR_CTOR, &args![at, 0.0f32, 0.0f32, 0.0f32, 0.0f32]);
-            e.mem.set_f32(at, 0.0);
-            let second: f32 = e.global(0x0102_6994);
-            e.mem.set_f32(at + 4, second);
-            e.mem.set_f32(at + 8, 1.0);
-            e.mem.set_f32(at + 12, 0.0);
-            let renderer_object = e.global::<u32>(RENDERER);
-            e.call(0x0071_48c0, &args![renderer_object, at, 1u32]);
-            let first: f32 = e.global(0x0103_40a4);
-            e.mem.set_f32(at, first);
-            e.mem.set_f32(at + 4, 1.0);
-            e.mem.set_f32(at + 8, 1.0);
-            e.mem.set_f32(at + 12, 0.0);
-            let renderer_object = e.global::<u32>(RENDERER);
-            e.call(0x0071_48c0, &args![renderer_object, at, 1u32]);
+        pass(e, Pass::Frame, |e| {
+            typed_call!(
+                shader::FAMILY,
+                0x00b5_40d0,
+                shader::tasks::lower_counters(e)
+            );
+            if eyefinity(e) {
+                side_bars(e);
+            }
         });
+    } else if eyefinity(e) {
+        pass(e, Pass::Frame, side_bars);
     }
+}
+
+/// [`margins_end`]'s side bars: their two clears.
+fn side_bars(e: &mut Engine) {
+    let renderer_object = e.global::<u32>(RENDERER);
+    e.vcall(renderer_object, 0xac, &args![0x011a_9bd0u32]);
+    e.with_stack(0x10, |e, color| {
+        let at = color.addr();
+        e.call(COLOR_CTOR, &args![at, 0.0f32, 0.0f32, 0.0f32, 0.0f32]);
+        e.mem.set_f32(at, 0.0);
+        let second: f32 = e.global(0x0102_6994);
+        e.mem.set_f32(at + 4, second);
+        e.mem.set_f32(at + 8, 1.0);
+        e.mem.set_f32(at + 12, 0.0);
+        let renderer_object = e.global::<u32>(RENDERER);
+        e.call(0x0071_48c0, &args![renderer_object, at, 1u32]);
+        let first: f32 = e.global(0x0103_40a4);
+        e.mem.set_f32(at, first);
+        e.mem.set_f32(at + 4, 1.0);
+        e.mem.set_f32(at + 8, 1.0);
+        e.mem.set_f32(at + 12, 0.0);
+        let renderer_object = e.global::<u32>(RENDERER);
+        e.call(0x0071_48c0, &args![renderer_object, at, 1u32]);
+    });
 }
 
 /// The picked reference's screen position: its node's position projected through the camera root's
