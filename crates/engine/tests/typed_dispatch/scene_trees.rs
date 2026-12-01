@@ -16,10 +16,10 @@ use super::*;
 use engine_typed::culling::visible;
 use engine_typed::scene::{speedtree, trees};
 
-/// The plan the stand-ins read, written by the setups: the manager's bytes when the stand-in makes
+/// The plan the stand-ins read (its own page: the log grows up to its end), written by the setups: the manager's bytes when the stand-in makes
 /// it (+0x18 to +0x1b), the node a part slot answers, the node a level slot answers, the record the
 /// leaf geometry fills (a row of [`RECORDS`]), the angle count and table the angle stand-in gives.
-const PLAN: u32 = LOG + 0x3e00;
+const PLAN: u32 = 0x0310_0000;
 const PLAN_MANAGER_BYTES: u32 = PLAN;
 const PLAN_PART: u32 = PLAN + 4;
 const PLAN_LEVEL: u32 = PLAN + 8;
@@ -150,6 +150,7 @@ fn leaf_angles(e: &mut Engine, a: &[u32]) -> Ret {
 /// The world of these tests.
 fn tree_world(e: &mut Engine) {
     pass_stand_ins(e);
+    e.map(PLAN, 0x1000);
     for page in [
         0x011d_5000,
         0x011f_8000,
@@ -736,9 +737,9 @@ fn trees_on_visible() {
 
 /// The model's update world, from the case's words: the gate (0 everything there, 1 no node, 2 the
 /// model slot answering none, 3 no SpeedTree, 4 trees off), the manager's bytes, the record row,
-/// the branch and leaf counts, the leaf data and instance (0 neither, 1 data and an instance with a
-/// parent, 2 data and an instance without one, 3 data and no instance), the node's own slots or the
-/// stand-ins, the angle count; the engine's near distance (swept).
+/// the branch and leaf counts (the low and high halves), the leaf data and instance (0 neither, 1
+/// data and an instance with a parent, 2 data and an instance without one, 3 data and no instance),
+/// the node's own slots or the stand-ins, the angle count; the engine's near distance (swept).
 fn model_update_world(e: &mut Engine, case: &Case) -> Vec<u32> {
     tree_world(e);
     let gate = case.word(0);
@@ -746,7 +747,7 @@ fn model_update_world(e: &mut Engine, case: &Case) -> Vec<u32> {
     manager(e, true, bytes);
     e.mem.set_u32(PLAN_RECORD, case.word(2));
     let counts = case.word(3);
-    let (branches, leaves) = (counts & 0xf, counts >> 4);
+    let (branches, leaves) = (counts & 0xffff, counts >> 16);
     let engine = tree_engine(e, 0x4120_0000, bits(case, 7), branches, leaves);
     let variant = case.word(4);
     let parent = if variant == 1 {
@@ -787,7 +788,7 @@ fn trees_model_update() {
         Input::Of(&[0, 1, 2, 3, 4]),
         Input::Of(&[0x0001_0101, 0x0101_0101, 0x0000_0101, 0x8000_0001]),
         Input::Of(&[0, 1, 2, 3, 4]),
-        Input::Of(&[0x22, 0x00, 0x31, 0x13, 0x8000]),
+        Input::Of(&[0x0002_0002, 0, 0x0001_0003, 0x0003_0001, 0x8000_8000]),
         Input::Of(&[1, 0, 2, 3]),
         Input::Flag,
         Input::Of(&[5, 0, 0xc0, 0x1_0000]),
@@ -812,7 +813,7 @@ fn trees_model_update_levels() {
         Input::Of(&[0]),
         Input::Of(&[0x0001_0101]),
         Input::Of(&[0, 3]),
-        Input::Of(&[0x22]),
+        Input::Of(&[0x0002_0002]),
         Input::Of(&[2]),
         Input::Of(&[1]),
         Input::Of(&[5]),
