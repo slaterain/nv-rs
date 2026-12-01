@@ -315,7 +315,10 @@ fn update_at<R: Real>(e: &mut Engine, this: Ptr, time: f32, update: u8) {
         if i >= i32::from(e.mem.u16(at(NOTE_COUNT))) {
             break;
         }
-        let slot = e.mem.u32(at(NOTES)).wrapping_add((i as u32).wrapping_mul(4));
+        let slot = e
+            .mem
+            .u32(at(NOTES))
+            .wrapping_add((i as u32).wrapping_mul(4));
         let note = e.mem.u32(slot);
         let note_time = f32::from_bits(e.mem.u32(note.wrapping_add(NOTE_TIME)));
         if !(f32::from_bits(target) > note_time) {

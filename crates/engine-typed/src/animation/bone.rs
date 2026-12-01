@@ -20,8 +20,10 @@ const LOCAL_SCALE: u32 = 0x64;
 pub fn set_column(e: &mut Engine, this: Ptr, column: u32, x: f32, y: f32, z: f32) {
     let base = this.addr().wrapping_add(column.wrapping_mul(4));
     for (row, value) in (0u32..).zip([x, y, z]) {
-        e.mem
-            .set_u32(base.wrapping_add(0xc * row), x87_quiet_bits(value.to_bits()));
+        e.mem.set_u32(
+            base.wrapping_add(0xc * row),
+            x87_quiet_bits(value.to_bits()),
+        );
     }
 }
 

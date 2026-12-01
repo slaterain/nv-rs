@@ -108,9 +108,7 @@ pub fn all_unset(e: &mut Engine, this: Ptr) -> bool {
 
 /// [`all_unset`] where the exe has it inlined.
 pub(super) fn all_unset_at(e: &Engine, t: u32) -> bool {
-    unset_at(e, t.wrapping_add(SCALE))
-        && unset_at(e, t.wrapping_add(ROTATE_X))
-        && unset_at(e, t)
+    unset_at(e, t.wrapping_add(SCALE)) && unset_at(e, t.wrapping_add(ROTATE_X)) && unset_at(e, t)
 }
 
 /// [`inverse`]'s scale and translation at precision `R` (the rotation is a call between them).
@@ -334,9 +332,8 @@ pub fn hier_apply(e: &mut Engine, this: Ptr, result: Ptr, other: Ptr) -> Ptr {
 
 /// [`product`]'s translation at precision `R`: the sums of the two translations.
 fn summed_translation<R: Real>(e: &Engine, t: u32, o: u32) -> [u32; 3] {
-    [0u32, 1, 2].map(|i| {
-        (ld::<R>(e, o.wrapping_add(4 * i)) + ld::<R>(e, t.wrapping_add(4 * i))).store()
-    })
+    [0u32, 1, 2]
+        .map(|i| (ld::<R>(e, o.wrapping_add(4 * i)) + ld::<R>(e, t.wrapping_add(4 * i))).store())
 }
 
 // Typed from 00a38a00

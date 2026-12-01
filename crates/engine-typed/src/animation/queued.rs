@@ -64,7 +64,11 @@ fn pending(e: &Engine, this: u32) -> bool {
 /// two words): the bits of `mask` set when `set` is not 0, else cleared.
 pub fn flag_set(e: &mut Engine, this: Ptr, set: u8, mask: u8) {
     let flags = e.mem.u8(this.addr());
-    let flags = if set != 0 { flags | mask } else { flags & !mask };
+    let flags = if set != 0 {
+        flags | mask
+    } else {
+        flags & !mask
+    };
     e.mem.set_u8(this.addr(), flags);
 }
 

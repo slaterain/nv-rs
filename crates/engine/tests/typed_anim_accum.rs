@@ -23,9 +23,7 @@ use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
 use engine_core::typed::{MAIN_THREAD, OTHER_THREADS};
 use engine_typed::anim_keys::{self, quaternion};
-use engine_typed::animation::{
-    self, accum, bone, controllers, queued, sequence_update, transform,
-};
+use engine_typed::animation::{self, accum, bone, controllers, queued, sequence_update, transform};
 use engine_typed::{dispatch, pathing};
 use std::cell::Cell;
 
@@ -179,7 +177,10 @@ fn transform_slot(e: &mut Engine, a: &[u32]) -> Ret {
 fn range_slot(e: &mut Engine, a: &[u32]) -> Ret {
     log(e, 0xc0, a[0]);
     let vt = e.mem.u32(a[0]);
-    let (begin, end) = (e.mem.u32(vt + VT_SLOTS + 0x24), e.mem.u32(vt + VT_SLOTS + 0x28));
+    let (begin, end) = (
+        e.mem.u32(vt + VT_SLOTS + 0x24),
+        e.mem.u32(vt + VT_SLOTS + 0x28),
+    );
     e.mem.set_u32(a[1], begin);
     e.mem.set_u32(a[2], end);
     ret(0)
@@ -332,7 +333,11 @@ fn inputs(w: &[Input]) -> Vec<Input> {
 /// a stack word show).
 fn float(case: &Case, f: usize, k: usize) -> u32 {
     let b = bits(case, f + k % 8);
-    let b = if f32::from_bits(b).is_nan() { 0x3fc0_0000 } else { b };
+    let b = if f32::from_bits(b).is_nan() {
+        0x3fc0_0000
+    } else {
+        b
+    };
     match (k / 8) % 3 {
         0 => b,
         1 => b ^ SIGN,
@@ -397,17 +402,20 @@ impl Common for Diff {
 #[test]
 fn anim8_set_column() {
     on_both(|word| {
-        Diff::new(entry!(0x004b_4660, bone::set_column(Ptr<_>, u32, f32, f32, f32)))
-            .common()
-            .inputs(&inputs(&[Input::Of(&[0, 1, 2]), Input::F32, Input::F32]))
-            .setup(|e, case| {
-                world(e);
-                let m = block(e, 0x30, &[0x1111_1111; 12]);
-                vec![m, case.word(0), bits(case, 1), bits(case, 2), bits(case, 3)]
-            })
-            .control_words(&[word])
-            .run()
-            .assert_same();
+        Diff::new(entry!(
+            0x004b_4660,
+            bone::set_column(Ptr<_>, u32, f32, f32, f32)
+        ))
+        .common()
+        .inputs(&inputs(&[Input::Of(&[0, 1, 2]), Input::F32, Input::F32]))
+        .setup(|e, case| {
+            world(e);
+            let m = block(e, 0x30, &[0x1111_1111; 12]);
+            vec![m, case.word(0), bits(case, 1), bits(case, 2), bits(case, 3)]
+        })
+        .control_words(&[word])
+        .run()
+        .assert_same();
     });
 }
 
@@ -488,16 +496,19 @@ const UNSET: Input = Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
 #[test]
 fn anim8_transform_translate_valid() {
     on_both(|word| {
-        Diff::new(entry!(0x0049_42c0, transform::translate_valid(Ptr<_>) -> bool))
-            .common()
-            .inputs(&inputs(&[UNSET]))
-            .setup(|e, case| {
-                world(e);
-                vec![transform_at(e, case, 1, 0, case.word(0))]
-            })
-            .control_words(&[word])
-            .run()
-            .assert_same();
+        Diff::new(entry!(
+            0x0049_42c0,
+            transform::translate_valid(Ptr<_>) -> bool
+        ))
+        .common()
+        .inputs(&inputs(&[UNSET]))
+        .setup(|e, case| {
+            world(e);
+            vec![transform_at(e, case, 1, 0, case.word(0))]
+        })
+        .control_words(&[word])
+        .run()
+        .assert_same();
     });
 }
 
@@ -736,7 +747,8 @@ fn accum_interpolator(e: &mut Engine, case: &Case, f: usize, s: &Shape) -> u32 {
     e.mem.set_u8(a + 0xd, 3);
     e.mem.set_u8(a + 0xe, s.count as u8);
     e.mem.set_u8(a + 0xf, s.single as u8);
-    e.mem.set_u32(a + 0x20, [time, LOWEST, HALF][s.flags as usize % 3]);
+    e.mem
+        .set_u32(a + 0x20, [time, LOWEST, HALF][s.flags as usize % 3]);
     let accumulated = transform_words(case, f, 9, s.accumulated);
     words(e, a + 0x30, &accumulated);
     e.mem.set_u8(a + 0x54, s.reset as u8);
@@ -993,35 +1005,41 @@ fn anim8_pending_set() {
 
 #[test]
 fn anim8_pointer_init() {
-    Diff::new(entry!(0x0063_3c90, queued::pointer_init(Ptr<_>, Ptr<_>) -> Ptr<_>))
-        .common()
-        .inputs(&[Input::Of(&[0, 1, 2])])
-        .setup(|e, case| {
-            world(e);
-            let slot = block(e, 4, &[0x7777_7777]);
-            let object = match case.word(0) {
-                0 => 0,
-                n => block(e, 8, &[0x0400_0000, n]),
-            };
-            vec![slot, object]
-        })
-        .run()
-        .assert_same();
+    Diff::new(entry!(
+        0x0063_3c90,
+        queued::pointer_init(Ptr<_>, Ptr<_>) -> Ptr<_>
+    ))
+    .common()
+    .inputs(&[Input::Of(&[0, 1, 2])])
+    .setup(|e, case| {
+        world(e);
+        let slot = block(e, 4, &[0x7777_7777]);
+        let object = match case.word(0) {
+            0 => 0,
+            n => block(e, 8, &[0x0400_0000, n]),
+        };
+        vec![slot, object]
+    })
+    .run()
+    .assert_same();
 }
 
 #[test]
 fn anim8_sequence_count() {
-    Diff::new(entry!(0x0049_5d00, controllers::sequence_count(Ptr<_>) -> u32))
-        .common()
-        .inputs(&[Input::Of(&[0, 3, 0xffff])])
-        .setup(|e, case| {
-            world(e);
-            let m = block(e, 0x60, &[0x6666_6666; 24]);
-            e.mem.set_u16(m + 0x34 + 0xa, case.word(0) as u16);
-            vec![m]
-        })
-        .run()
-        .assert_same();
+    Diff::new(entry!(
+        0x0049_5d00,
+        controllers::sequence_count(Ptr<_>) -> u32
+    ))
+    .common()
+    .inputs(&[Input::Of(&[0, 3, 0xffff])])
+    .setup(|e, case| {
+        world(e);
+        let m = block(e, 0x60, &[0x6666_6666; 24]);
+        e.mem.set_u16(m + 0x34 + 0xa, case.word(0) as u16);
+        vec![m]
+    })
+    .run()
+    .assert_same();
 }
 
 #[test]
@@ -1089,11 +1107,7 @@ fn sequence(e: &mut Engine, case: &Case, f: usize, w: [u32; 4], tags: u32, partn
     e.mem.set_u32(s + 0x1c, float(case, f, 1));
     // The frequency, begin and end keys, last time, weighted last time, last scaled time.
     let last_scaled = float(case, f, 2);
-    words(
-        e,
-        s + 0x28,
-        &[ONE, 0, TWO, LOWEST, 0, last_scaled],
-    );
+    words(e, s + 0x28, &[ONE, 0, TWO, LOWEST, 0, last_scaled]);
     // The offset, the ease start and end, the destination frame, the partner.
     let near = |d: f32| in_play((f32::from_bits(time) + d).to_bits());
     let (offset, start, end, destination) = match starts {
@@ -1103,7 +1117,11 @@ fn sequence(e: &mut Engine, case: &Case, f: usize, w: [u32; 4], tags: u32, partn
         3 => (float(case, f, 3), near(-0.5), near(-0.25), LOWEST),
         _ => (float(case, f, 3), time, time, LOWEST),
     };
-    words(e, s + 0x44, &[state, offset, start, end, destination, partner]);
+    words(
+        e,
+        s + 0x44,
+        &[state, offset, start, end, destination, partner],
+    );
     // The owner: the active set (+0x44: base, capacity, used) and the note listener.
     let owner = e.mem.alloc(0x70);
     let base = block(e, 8, &[0x0abc_0000, s]);
@@ -1130,7 +1148,8 @@ fn sequence(e: &mut Engine, case: &Case, f: usize, w: [u32; 4], tags: u32, partn
         e.mem.set_u32(s + 0x6c, list);
         e.mem.set_u16(s + 0x70, notes as u16);
     }
-    e.mem.set_u16(s + 0x68, [0xffff, 0, 2, 3][index as usize % 4]);
+    e.mem
+        .set_u16(s + 0x68, [0xffff, 0, 2, 3][index as usize % 4]);
     s
 }
 
@@ -1152,7 +1171,11 @@ fn sequence_case(e: &mut Engine, case: &Case) -> Vec<u32> {
     world(e);
     let f = SEQUENCE_WORDS.len();
     // A morph's source (state 6) always has its partner.
-    let partner_word = if case.word(0) == 6 { case.word(5).max(1) } else { case.word(5) };
+    let partner_word = if case.word(0) == 6 {
+        case.word(5).max(1)
+    } else {
+        case.word(5)
+    };
     let partner = match partner_word {
         0 => 0,
         n => {
@@ -1202,16 +1225,19 @@ fn anim8_sequence_update() {
 #[test]
 fn anim8_sequence_set_phase() {
     on_both(|word| {
-        Diff::new(entry!(0x00a3_28b0, sequence_update::set_phase(Ptr<_>, f32, u8)))
-            .sequence()
-            .setup(|e, case| {
-                let w = sequence_case(e, case);
-                // The phase, and whether the controllers get it.
-                vec![w[0], bits(case, SEQUENCE_WORDS.len() + 1), case.word(6)]
-            })
-            .control_words(&[word])
-            .run()
-            .assert_same();
+        Diff::new(entry!(
+            0x00a3_28b0,
+            sequence_update::set_phase(Ptr<_>, f32, u8)
+        ))
+        .sequence()
+        .setup(|e, case| {
+            let w = sequence_case(e, case);
+            // The phase, and whether the controllers get it.
+            vec![w[0], bits(case, SEQUENCE_WORDS.len() + 1), case.word(6)]
+        })
+        .control_words(&[word])
+        .run()
+        .assert_same();
     });
 }
 
@@ -1235,20 +1261,23 @@ fn anim8_sequence_notify() {
 
 #[test]
 fn anim8_sequence_add_unique() {
-    Diff::new(entry!(0x00e7_ec00, sequence_update::add_unique(Ptr<_>, Ptr<_>)))
-        .common()
-        .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Of(&[0, 1, 2])])
-        .setup(|e, case| {
-            world(e);
-            // The set's used count against its capacity (0: empty with none), the element
-            // (in the set or not).
-            let (capacity, used) = [(0, 0), (2, 1), (2, 2), (4, 3)][case.word(0) as usize];
-            let base = block(e, 0x10, &[0x0a0a_0001, 0x0a0a_0002, 0x0a0a_0003, 0]);
-            let set = block(e, 0xc, &[base, capacity, used]);
-            let element = [0x0a0a_0001, 0x0a0a_0003, 0x0b0b_0b0b][case.word(1) as usize];
-            let local = block(e, 4, &[element]);
-            vec![set, local]
-        })
-        .run()
-        .assert_same();
+    Diff::new(entry!(
+        0x00e7_ec00,
+        sequence_update::add_unique(Ptr<_>, Ptr<_>)
+    ))
+    .common()
+    .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Of(&[0, 1, 2])])
+    .setup(|e, case| {
+        world(e);
+        // The set's used count against its capacity (0: empty with none), the element
+        // (in the set or not).
+        let (capacity, used) = [(0, 0), (2, 1), (2, 2), (4, 3)][case.word(0) as usize];
+        let base = block(e, 0x10, &[0x0a0a_0001, 0x0a0a_0002, 0x0a0a_0003, 0]);
+        let set = block(e, 0xc, &[base, capacity, used]);
+        let element = [0x0a0a_0001, 0x0a0a_0003, 0x0b0b_0b0b][case.word(1) as usize];
+        let local = block(e, 4, &[element]);
+        vec![set, local]
+    })
+    .run()
+    .assert_same();
 }

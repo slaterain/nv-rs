@@ -5416,7 +5416,24 @@ fn solver_rounding_setup(e: &mut Engine, c: &Case) -> Vec<u32> {
         words(
             e,
             row,
-            &[15, ONE, 0, ONE, 0, 0, 0, tau, two, two | SIGN, 0, tau, ONE, 0, 0, 0],
+            &[
+                15,
+                ONE,
+                0,
+                ONE,
+                0,
+                0,
+                0,
+                tau,
+                two,
+                two | SIGN,
+                0,
+                tau,
+                ONE,
+                0,
+                0,
+                0,
+            ],
         );
     }
     vec![info, schema, elements, accumulators]

@@ -84,7 +84,11 @@ fn update_target(
     if !gave {
         return false;
     }
-    if typed_call!(FAMILY, 0x0049_42c0, transform::translate_valid(e, transform)) {
+    if typed_call!(
+        FAMILY,
+        0x0049_42c0,
+        transform::translate_valid(e, transform)
+    ) {
         let translate = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, transform));
         typed_call!(
             FAMILY,
@@ -283,6 +287,10 @@ pub fn to_rotation(e: &mut Engine, this: Ptr, matrix: Ptr) {
         [add(xz, wy), sub(yz, wx), one_minus(xx, yy)],
     ];
     for (column, [c0, c1, c2]) in (0u32..).zip(columns) {
-        typed_call!(FAMILY, 0x004b_4660, bone::set_column(e, matrix, column, c0, c1, c2));
+        typed_call!(
+            FAMILY,
+            0x004b_4660,
+            bone::set_column(e, matrix, column, c0, c1, c2)
+        );
     }
 }

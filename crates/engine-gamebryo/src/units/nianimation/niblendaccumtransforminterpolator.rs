@@ -784,7 +784,8 @@ pub fn ni_blend_accum_transform_interpolator_update(
     let time_bits = x87_quiet_bits(time.to_bits());
     let count = byte(e, this, INTERP_COUNT);
     let answer = if count == 1 {
-        e.call(0x00a3_97b0, &args![this, time_bits, object, out]).bool()
+        e.call(0x00a3_97b0, &args![this, time_bits, object, out])
+            .bool()
     } else if count > 0 {
         e.call(BASE_COMPUTE_NORMALIZED_WEIGHTS, &args![this]);
         let mut index = 0u8;
@@ -807,7 +808,8 @@ pub fn ni_blend_accum_transform_interpolator_update(
             index = index.wrapping_add(1);
         }
         // By address: kNVSE replaces the blend (`overridable.tsv`).
-        e.call(0x00a3_9960, &args![this, time_bits, object, out]).bool()
+        e.call(0x00a3_9960, &args![this, time_bits, object, out])
+            .bool()
     } else {
         false
     };

@@ -3739,7 +3739,9 @@ pub fn animation_init_group_speed(e: &mut Engine, this: Ptr<Animation>, group: P
                     e.call(0x0049_4260, &args![finish]);
                     e.vcall(interpolator, 0x8c, &args![begin, 0u32, start]);
                     e.vcall(interpolator, 0x8c, &args![end, 0u32, finish]);
-                    if e.call(0x0049_42c0, &args![start]).bool() && e.call(0x0049_42c0, &args![finish]).bool() {
+                    if e.call(0x0049_42c0, &args![start]).bool()
+                        && e.call(0x0049_42c0, &args![finish]).bool()
+                    {
                         let start_translate =
                             typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, start));
                         let finish_translate =

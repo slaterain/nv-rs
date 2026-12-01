@@ -3707,11 +3707,8 @@ pub fn ni_controller_sequence_update(
                 let shifted = x87_add(t, x87_m32(e.mem.u32(base + 0x48)));
                 let shifted_time = f32::from_bits(x87_store32(shifted));
                 let frame = f32::from_bits(x87_store32(
-                    e.call(
-                        0x00a3_2010,
-                        &args![partner, this, shifted_time.to_bits()],
-                    )
-                    .f64(),
+                    e.call(0x00a3_2010, &args![partner, this, shifted_time.to_bits()])
+                        .f64(),
                 ));
                 let frequency = x87_m32(e.mem.u32(partner.addr() + 0x28));
                 let value_bits = x87_store32(x87_div(x87_load32(frame.to_bits()), frequency));
