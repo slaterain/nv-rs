@@ -3027,9 +3027,10 @@ const PW_OTHER: &[u32] = &[
 /// integer or the universal object (I), a count 0 to 3 (C), a state 0 to 10 (S), any word (W), the
 /// universal object (P), it or 0 (N), a float (F, in `ST0` and as the word), its first or second
 /// word (T, O: a maths function's `this` or its out point), the word the case put at an address
-/// (At: [`activation_world`]'s state, control and class).
+/// (At: [`activation_world`]'s state, control and class), 1 (One).
 #[derive(Clone, Copy)]
 enum K {
+    One,
     Z,
     B,
     R,
@@ -3097,6 +3098,7 @@ fn pw_answer(e: &mut Engine, a: &[u32], tag: u32, k: K) -> Ret {
     let float = PW_FLOATS[(r >> 8) as usize % PW_FLOATS.len()];
     let eax = match k {
         K::Z => 0,
+        K::One => 1,
         K::B => r & 1,
         K::R => u32::from(r & 7 == 0),
         K::I => PW_INTS[r as usize % PW_INTS.len()],
@@ -3488,6 +3490,8 @@ const PW_SEEDS: &[u32] = &[
     1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26,
     27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50,
     51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64,
+    // The first seeds that reach the controlled player's end and the crouch's sound.
+    129, 512,
 ];
 
 /// The frame deltas of the update's Diff and its reach test: a frame, a negative step, none.
@@ -3789,6 +3793,14 @@ fn game_update_auto_aim_candidates() {
         .assert_same();
 }
 
+/// The aim cases the player's update runs over.
+const AIM_UPDATE_CASES: &[u32] = &[
+    aim_case(0, 0, 0),
+    aim_case(2, 0, 0),
+    aim_case(0, 1, 0),
+    aim_case(9, 4, 0),
+];
+
 /// The player's update over some aim worlds (its auto aim at the end).
 #[test]
 fn game_update_player_update_aims() {
@@ -3796,12 +3808,7 @@ fn game_update_player_update_aims() {
         .players()
         .inputs(&[
             Input::Of(AIM_SEEDS),
-            Input::Of(&[
-                aim_case(0, 0, 0),
-                aim_case(2, 0, 0),
-                aim_case(0, 1, 0),
-                aim_case(9, 4, 0),
-            ]),
+            Input::Of(AIM_UPDATE_CASES),
         ])
         .setup(|e, case| {
             let p = aim_world(e, case.word(0), case.word(1));
@@ -4084,16 +4091,35 @@ fn pressed_seam(e: &mut Engine, a: &[u32], k: u32) -> Option<u32> {
 }
 
 /// The pressed world: [`activation_world`] for `seed`, not under control and let through, with a
-/// reference under the crosshair (`00703350`) whose activate entry points list something
-/// (`005e58f0`), and the aim (6), attack (7), jump (0xc), wait (0xf), V.A.T.S. (0x10) and ammo
+/// reference under the crosshair (`00703350`) whose activate entry points list something in half
+/// the worlds (`005e58f0`), a gamepad in the odd ones, and the aim (6), attack (7), jump (0xc), wait (0xf), V.A.T.S. (0x10) and ammo
 /// swap (0x12) controls bound to keys 0x20 to 0x25, each down or not, and pressed or held, by the
 /// seed. `ext` turns the extenders on as [`PW_EXTENDERS`] says. Answers the player.
 fn pressed_world(e: &mut Engine, seed: u32, ext: u32) -> u32 {
     let p = activation_world(e, seed, 0, 0);
     let (jip, answer, users, alt, left, right) = PW_EXTENDERS[ext as usize];
-    pw_standins!(e, 0x0070_3350 P);
+    // Not busy (slots 0x230, 0x4bc, the word +0x108), not grabbing (+0x63c); nothing in the second
+    // activation's way (`00568680`, the reference's slot 0x224, the distance tests `00885520`, a
+    // weapon out: slot 0x4c8), and its entry points' path with the seam (`007aa720`); the run bit
+    // not refused (slot 0x358, `008bbc10`).
+    pw_slots!(e, 0x230 Z, 0x4bc Z, 0x224 Z, 0x4c8 Z, 0x358 Z);
+    pw_standins!(
+        e, 0x0070_3350 P, 0x0056_8680 Z, 0x0088_5520 Z, 0x008b_bc10 Z, 0x007a_a720 One,
+    );
+    e.mem.set_u32(p + 0x108, 0);
+    e.mem.set_u32(p + 0x63c, 0);
+    // The attack hold not done yet; always run, the run control (9) up, light enough to run.
+    e.mem.set_u8(0x011e_0bc1, 0);
+    e.mem.set_u8(p + 0x651, 1);
+    e.mem.set_f32(p + 0x640, 0.0);
+    // A gamepad (the platform swap on) in half the worlds, for the sticks' dead zones.
+    let pad = (seed & 1) as u8;
+    e.mem.set_u8(0x011f_35c8, pad);
+    e.mem.set_u8(0x011d_8a84, pad);
+    e.mem.set_u8(0x011d_8c4c + 4, 0);
     e.register(0x005e_58f0, |e, a| {
-        if a[0] == 0x1b {
+        // Something listed in half the worlds (the other half takes the seam's path).
+        if a[0] == 0x1b && e.mem.u32(PW_SEED) & 2 != 0 {
             e.mem.set_u32(a[3], UNI);
         }
         pw_answer(e, a, 0x005e_58f0, K::Z)
@@ -4109,6 +4135,10 @@ fn pressed_world(e: &mut Engine, seed: u32, ext: u32) -> u32 {
         e.mem
             .set_u8(c + 0x19f8 + key, if r & 4 != 0 { 0x80 } else { 0 });
     }
+    e.mem.set_u8(c + 0x1b94 + 9, 0x26);
+    e.mem.set_u8(c + 0x1b94 + 0x1c + 9, 0xff);
+    e.mem.set_u8(c + 0x18f8 + 0x26, 0);
+    e.mem.set_u8(c + 0x19f8 + 0x26, 0);
     if jip {
         e.set_jip_patches(engine_core::extend::jip_patches::INSTALLED);
     }
