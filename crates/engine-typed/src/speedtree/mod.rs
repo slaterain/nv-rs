@@ -4,13 +4,25 @@
 //! **Threads.** A tree's geometry is computed when its model is made (`CSpeedTreeRT::Compute`,
 //! `00b044a0`, from `BSTreeModel::InitFromBase`, `0066ac40`), and that runs from the loaders'
 //! queued tree model (`QueuedTreeModel::Run`, `0043da00`, on the task threads) and from the tree
-//! form's own load (`0050f810`, on main): [`Threads::Both`]. **Floats.** The float maths is native
-//! at the running thread's precision (`crate::native::Real`): plain `f32` on main (24 bits), `f64`
-//! locals rounded at each float store on the other threads (53 bits). A float the exe copies
-//! through the x87 (`FLD`, `FSTP`) is quieted as the x87 quiets it.
+//! form's own load (`0050f810`, on main): [`Threads::Both`]. **Floats.** Each x87 step is computed
+//! at the running thread's precision, 24 bits on main and 53 bits on the others, and stored as a
+//! float where the exe stores one: through engine-core's x87 helpers (`x87_add`, `x87_mul`, ...,
+//! which also keep the x87's choice of NaN and its double operands exact) or
+//! `crate::native::Real`. A float the exe copies through the x87 (`FLD`, `FSTP`) is quieted as the
+//! x87 quiets it.
+//!
+//! - [`branch`]: the Xbox PDB unit `SpeedTree/branch`, the branch builder (`CIdvBranch::Compute` and what it
+//!   calls: the vertices, rings, normals, flares, buds and leaves), the `CVec3` and `CRotTransform`
+//!   maths and the unit's `std::vector` code.
+//! - [`indexedgeometry`]: the Xbox PDB unit `SpeedTree/indexedgeometry`, the geometry the branches fill: its
+//!   detail levels and strips, the per-vertex arrays and the wind effect.
 
+use engine_core::ptr::Ptr;
 use engine_core::typed::{Family, FamilyId, Threads};
-use engine_core::AbiFn;
+use engine_core::{entry, AbiFn};
+
+pub mod branch;
+pub mod indexedgeometry;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(50);
@@ -29,5 +41,73 @@ pub static SPEEDTREE: Family = Family {
 /// The family's functions, by exe address.
 #[rustfmt::skip]
 fn funcs() -> Vec<(u32, AbiFn)> {
-    vec![]
+    vec![
+        // the Xbox PDB unit `SpeedTree/branch`: CVec3 and CRotTransform maths.
+        entry!(0x00b1_2720, branch::angle_between(Ptr, Ptr) -> f32),
+        entry!(0x00b1_2790, branch::normalize(Ptr)),
+        entry!(0x00b1_2810, branch::cross(Ptr, Ptr, Ptr) -> Ptr),
+        entry!(0x00b1_2890, branch::vector_times_matrix(Ptr, Ptr, Ptr) -> Ptr),
+        entry!(0x00b1_2940, branch::matrix_product(Ptr, Ptr, Ptr) -> Ptr),
+        entry!(0x00b1_2af0, branch::identity(Ptr) -> Ptr),
+        entry!(0x00b1_2b50, branch::matrix_times_vector(Ptr, Ptr, Ptr) -> Ptr),
+        entry!(0x00b1_2c00, branch::rotate_yz(Ptr, f32, f32)),
+        entry!(0x00b1_2d50, branch::rotate_axis(Ptr, f32, f32, f32, f32)),
+        entry!(0x00b1_2ec0, branch::rotate_axis_from_identity(Ptr, f32, f32, f32, f32)),
+        entry!(0x00b1_3000, branch::interpolate(Ptr, Ptr, Ptr, f32) -> Ptr),
+        entry!(0x00b1_3040, branch::difference_of(Ptr, Ptr, Ptr) -> Ptr),
+        entry!(0x00b1_34d0, branch::rotate_y(Ptr, f32)),
+        entry!(0x00b1_4230, branch::fast_length(Ptr) -> f32),
+        // CIdvBranch.
+        entry!(0x00b1_0dc0, branch::construct(Ptr, Ptr) -> Ptr),
+        entry!(0x00b1_0e90, branch::destruct(Ptr)),
+        entry!(0x00b1_1050, branch::compute(Ptr, i32, f32, i32, Ptr, f32, f32, Ptr, Ptr, Ptr, Ptr, f32, i32, f32)),
+        entry!(0x00b1_30a0, branch::vertex_construct(Ptr) -> Ptr),
+        entry!(0x00b1_3100, branch::compute_bud(Ptr, Ptr, f32, u32, Ptr, f32, Ptr, Ptr, Ptr, f32, i32)),
+        entry!(0x00b1_35a0, branch::build_strips(Ptr, u16, Ptr)),
+        entry!(0x00b1_3820, branch::collect_branches(Ptr, Ptr)),
+        entry!(0x00b1_3970, branch::parse_branch_parameter(Ptr) -> Ptr),
+        entry!(0x00b1_3a40, branch::build_blossom_vectors(Ptr)),
+        entry!(0x00b1_3b50, branch::is_blossom(Ptr, Ptr, f32) -> bool),
+        entry!(0x00b1_3c10, branch::make_leaf(Ptr, Ptr, f32, Ptr, Ptr, Ptr, f32, i32, Ptr)),
+        entry!(0x00b1_4280, branch::leaf_is_clear(Ptr, Ptr, u32, Ptr) -> bool),
+        entry!(0x00b1_4450, branch::emit_ring(Ptr, Ptr, f32, f32, i32, Ptr, Ptr, f32, u32, f32, i32)),
+        entry!(0x00b1_4980, branch::flare_influence(Ptr, f32, f32) -> f32),
+        entry!(0x00b1_4ae0, branch::wind_at_marker(Ptr, i32, f32, f32) -> f32),
+        entry!(0x00b1_4b10, branch::wind_blend(Ptr, f32, f32) -> f32),
+        entry!(0x00b1_4b40, branch::compute_volume(Ptr)),
+        entry!(0x00b1_4be0, branch::fill_branch(Ptr, Ptr, f32)),
+        entry!(0x00b1_4ca0, branch::build_flares(Ptr, Ptr)),
+        entry!(0x00b1_4e90, branch::random_between(f32, f32) -> f32),
+        entry!(0x00b1_4ed0, branch::emit_normals(Ptr, Ptr, u16)),
+        entry!(0x00b1_5110, branch::blended_percent(Ptr) -> f32),
+        // The std::vector code of the branch unit.
+        entry!(0x00b1_38c0, branch::whole_int_range(Ptr) -> u32),
+        entry!(0x00b1_5170, branch::byte_vector_at(Ptr, u32) -> u32),
+        entry!(0x00b1_51a0, branch::destroy_vector(Ptr)),
+        entry!(0x00b1_5210, branch::destroy_flare_vector(Ptr)),
+        entry!(0x00b1_5280, branch::push_flare(Ptr, Ptr)),
+        entry!(0x00b1_5390, branch::push_int(Ptr, Ptr)),
+        entry!(0x00b1_54d0, branch::insert_flare(Ptr, Ptr, u32, u32, Ptr) -> Ptr),
+        entry!(0x00b1_5600, branch::clear_flares(Ptr)),
+        entry!(0x00b1_6950, branch::int_range(u32, u32, u32, u32, u8) -> u32),
+        entry!(0x00b3_2350, branch::clear_ints(Ptr)),
+        // the Xbox PDB unit `SpeedTree/indexedgeometry`.
+        entry!(0x00b2_fb30, indexedgeometry::set_num_lod_levels(Ptr, u16)),
+        entry!(0x00b2_fc50, indexedgeometry::transform_coords(Ptr, Ptr)),
+        entry!(0x00b2_fdc0, indexedgeometry::add_strip(Ptr, u16, u32, u16)),
+        entry!(0x00b3_0020, indexedgeometry::add_color(Ptr, Ptr)),
+        entry!(0x00b3_0060, indexedgeometry::pack_color(Ptr, Ptr) -> u32),
+        entry!(0x00b3_00c0, indexedgeometry::add_position(Ptr, Ptr)),
+        entry!(0x00b3_0190, indexedgeometry::add_normal(Ptr, Ptr)),
+        entry!(0x00b3_01f0, indexedgeometry::add_tex_coords(Ptr, Ptr, i16)),
+        entry!(0x00b3_04f0, indexedgeometry::add_tex_coord1(Ptr, Ptr)),
+        entry!(0x00b3_0560, indexedgeometry::add_wind(Ptr, f32, u8)),
+        entry!(0x00b3_05f0, indexedgeometry::add_tangent(Ptr, Ptr)),
+        entry!(0x00b3_0660, indexedgeometry::add_binormal(Ptr, Ptr)),
+        entry!(0x00b3_06d0, indexedgeometry::reset_strip_counter(Ptr, u16)),
+        entry!(0x00b3_0730, indexedgeometry::first_strip(Ptr, u16) -> Ptr),
+        entry!(0x00b3_0800, indexedgeometry::compute_wind_effect(Ptr, u16) -> bool),
+        entry!(0x00b3_1020, indexedgeometry::original_coords(Ptr, u32) -> Ptr),
+        entry!(0x00b3_2210, indexedgeometry::push_color(Ptr, Ptr)),
+    ]
 }
