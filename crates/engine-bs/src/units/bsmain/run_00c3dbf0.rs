@@ -13,8 +13,6 @@ const MODE: u32 = 0x68;
 const AFTER_TASK: u32 = 0x70;
 const BEFORE_RUN: u32 = 0x74;
 const TASK_KEY: u32 = 0x10;
-/// The IO manager's count of tasks in flight (`00c3dfa0` waits while the finished ones are fewer).
-const IN_FLIGHT: u32 = 0x18;
 /// The mode with its own budget.
 const MODE_SIX: u32 = 6;
 
@@ -157,15 +155,16 @@ pub static PLAY_BUDGET_MS: std::sync::atomic::AtomicU32 = std::sync::atomic::Ato
 /// [`fn_00c3dbf0`] with [`PLAY_BUDGET_MS`] as the budget in play (mode 6): the setting's word holds
 /// that value for the length of the call and gets its own value back after it, so the setting
 /// reads as before everywhere else. Any other mode (the game's waits for loads and the loading
-/// screens use the other budget), a call while one runs and a budget of 0 are the translation; so
-/// is a frame with nothing in flight (`+0x18` is 0: the loaders idle), which gets the game's own
-/// budget back so that whatever the smaller budget left clears.
+/// screens use the other budget), a call while one runs and a budget of 0 are the translation.
+/// In play the smaller budget holds whatever the IO manager's count (`+0x18`) says: the
+/// references' finishes (`QueuedReference`, queued by `IOManager::AddPostProcessTask` `0043d690`
+/// into the queue at `+0x64` only) never enter that count, so it reads 0 exactly while the
+/// backlog after a cell border waits here; that backlog clears over the next frames instead.
 pub fn fn_00c3dbf0_play_budget(e: &mut Engine, this: Ptr) -> bool {
     let budget = PLAY_BUDGET_MS.load(std::sync::atomic::Ordering::Relaxed);
     if budget == 0
         || e.mem.u8(RUNNING) != 0
         || e.mem.u32(this.addr().wrapping_add(MODE)) != MODE_SIX
-        || e.mem.u32(this.addr().wrapping_add(IN_FLIGHT)) == 0
     {
         return fn_00c3dbf0(e, this);
     }
@@ -326,8 +325,13 @@ mod tests {
         assert!(log.borrow().is_empty());
     }
 
+    /// The IO manager's count of the tasks in its map (`+0x18`), which the references' finishes
+    /// (queued by `AddPostProcessTask`, `0043d690`, into `+0x64` only) never enter.
+    const IN_FLIGHT: u32 = 0x18;
+
     /// The play budget: in mode 6 the call runs with the row's budget and the setting keeps its own
-    /// value; in any other mode, or with no row budget, the game's own.
+    /// value, whatever the IO manager's count says; in any other mode, or with no row budget, the
+    /// game's own.
     #[test]
     fn the_play_budget_replaces_the_setting_in_play_only() {
         use std::sync::atomic::Ordering::Relaxed;
@@ -339,11 +343,16 @@ mod tests {
         fn_00c3dbf0_play_budget(&mut e, Ptr::new(this));
         assert_eq!(calls(&log, FLOAT_TO_INT64), [vec![2]]);
         assert_eq!(e.mem.u32(BUDGET_SIX), 10, "the setting keeps its value");
-        // Nothing in flight (the loaders idle): the setting's 10, so a backlog clears.
-        let (mut e, log, this, _) = runner(3, 1);
+        // The count at 0 with finishes queued (the backlog after a cell border): still the row's 2
+        // ticks, so with 2 ticks a task the third waits for the next frame (the setting's 20 would
+        // run all three).
+        let (mut e, log, this, tasks) = runner(3, 2);
         e.mem.set_u32(this + MODE, 6);
         fn_00c3dbf0_play_budget(&mut e, Ptr::new(this));
-        assert_eq!(calls(&log, FLOAT_TO_INT64), [vec![20]]);
+        assert_eq!(calls(&log, FLOAT_TO_INT64), [vec![2]]);
+        assert_eq!(calls(&log, RUN), [vec![tasks[0]], vec![tasks[1]]]);
+        assert_eq!(calls(&log, TASK_RELEASE), [vec![tasks[1]]]);
+        assert_eq!(e.mem.u32(BUDGET_SIX), 10, "the setting keeps its value");
         // Mode 0 (a wait for loads): the other budget, 20 * 2.0.
         let (mut e, log, this, _) = runner(3, 1);
         fn_00c3dbf0_play_budget(&mut e, Ptr::new(this));
