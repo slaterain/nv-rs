@@ -125,6 +125,16 @@ fn logged<const TAG: u32>(e: &mut Engine, a: &[u32]) -> Ret {
     ret(e.mem.u32(LOG + 0x3c00 + 4 * (TAG & 0xff)))
 }
 
+/// [`logged`] that first logs the frame's pass it runs in (port-added, PR 3.2: the margins'
+/// scissor, its end and the side bars' clears are passes of the frame's own calls,
+/// `engine_core::native_draw::pass_now`; 1 + its number, 0 for none), so a side that runs one
+/// outside its pass differs.
+fn pass_logged<const TAG: u32>(e: &mut Engine, a: &[u32]) -> Ret {
+    let pass = engine_core::native_draw::pass_now().map_or(0, |p| p.index() as u32 + 1);
+    log(e, TAG | 0x2_0000, pass);
+    logged::<TAG>(e, a)
+}
+
 fn set_logged(e: &mut Engine, tag: u32, value: u32) {
     e.mem.set_u32(LOG + 0x3c00 + 4 * (tag & 0xff), value);
 }
@@ -339,7 +349,7 @@ fn stand_ins(e: &mut Engine) {
         (0x0070_5910, logged::<0x44>),
         (0x0055_85e0, logged::<0x45>),
         (0x0070_6e70, logged::<0x46>),
-        (0x00b4_f540, logged::<0x47>),
+        (0x00b4_f540, pass_logged::<0x47>),
         (0x004e_bbc0, logged::<0x49>),
         (0x00b8_b390, logged::<0x4a>),
         (0x005b_9b00, logged::<0x4c>),
@@ -352,8 +362,8 @@ fn stand_ins(e: &mut Engine) {
         (0x0045_3470, logged::<0x55>),
         (0x005b_ac20, logged::<0x56>),
         (0x0070_5a00, logged::<0x57>),
-        (0x00b5_40d0, logged::<0x5a>),
-        (0x0071_48c0, logged::<0x5b>),
+        (0x00b5_40d0, pass_logged::<0x5a>),
+        (0x0071_48c0, pass_logged::<0x5b>),
         (0x0087_6850, logged::<0x5c>),
     ] {
         e.register(addr, f);

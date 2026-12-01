@@ -345,6 +345,10 @@ fn letterbox_viewport(e: &mut Engine, viewport: u32) {
 /// sizes) inside a scene unless the settings' slot +0x30 says not to,
 /// presents unless the state is 2, restores the full viewport the same way,
 /// and answers whether frames remain or `keep_going` is set.
+///
+/// Port-added: the frame's clear, viewport, scene and draw (not the present) are one native
+/// section of a movie's frame when the run asks for them (`NV_NATIVE_DRAW`;
+/// `engine_core::native_draw::pass`).
 pub fn movie_update(e: &mut Engine, this: Ptr, go_on: u8, keep_going: u8, no_viewport: u8) -> bool {
     let at = this.addr();
     let settings = e.mem.u32(MOVIE_SETTINGS);
@@ -373,6 +377,38 @@ pub fn movie_update(e: &mut Engine, this: Ptr, go_on: u8, keep_going: u8, no_vie
             return true;
         }
     }
+    engine_core::native_draw::pass(e, engine_core::native_draw::Pass::Movie, |e| {
+        movie_frame_in(e, at, no_viewport)
+    });
+    if e.mem.u32(at + 0x20) != 2 {
+        let device = e.mem.u32(at + 4);
+        e.vcall(device, PRESENT, &args![0u32, 0u32, 0u32, 0u32]);
+    }
+    if no_viewport == 0 && e.mem.u8(LETTERBOX) != 0 {
+        let renderer = e.mem.u32(RENDERER);
+        let description = e.vcall(renderer, 0xd4, &[]).u32();
+        let width = e.mem.u32(description + 8);
+        let renderer = e.mem.u32(RENDERER);
+        let description = e.vcall(renderer, 0xd4, &[]).u32();
+        let height = e.mem.u32(description + 0xc);
+        e.with_stack(0x18, |e, viewport| {
+            let viewport = viewport.addr();
+            for (offset, word) in [0, 0, width, height, 0.0f32.to_bits(), 1.0f32.to_bits()]
+                .into_iter()
+                .enumerate()
+            {
+                e.mem.set_u32(viewport + 4 * offset as u32, word);
+            }
+            let device = e.mem.u32(at + 4);
+            e.vcall(device, SET_VIEWPORT, &args![viewport]);
+        });
+    }
+    let bink = e.mem.u32(at);
+    e.mem.u32(at + 0xc) < e.mem.u32(bink + 8) || keep_going != 0
+}
+
+/// [`movie_update`]'s frame: the clear, the letterbox viewport, the scene and the frame's draw.
+fn movie_frame_in(e: &mut Engine, at: u32, no_viewport: u8) {
     let device = e.mem.u32(at + 4);
     e.vcall(
         device,
@@ -408,31 +444,6 @@ pub fn movie_update(e: &mut Engine, this: Ptr, go_on: u8, keep_going: u8, no_vie
         let device = e.mem.u32(at + 4);
         e.vcall(device, END_SCENE, &[]);
     }
-    if e.mem.u32(at + 0x20) != 2 {
-        let device = e.mem.u32(at + 4);
-        e.vcall(device, PRESENT, &args![0u32, 0u32, 0u32, 0u32]);
-    }
-    if no_viewport == 0 && e.mem.u8(LETTERBOX) != 0 {
-        let renderer = e.mem.u32(RENDERER);
-        let description = e.vcall(renderer, 0xd4, &[]).u32();
-        let width = e.mem.u32(description + 8);
-        let renderer = e.mem.u32(RENDERER);
-        let description = e.vcall(renderer, 0xd4, &[]).u32();
-        let height = e.mem.u32(description + 0xc);
-        e.with_stack(0x18, |e, viewport| {
-            let viewport = viewport.addr();
-            for (offset, word) in [0, 0, width, height, 0.0f32.to_bits(), 1.0f32.to_bits()]
-                .into_iter()
-                .enumerate()
-            {
-                e.mem.set_u32(viewport + 4 * offset as u32, word);
-            }
-            let device = e.mem.u32(at + 4);
-            e.vcall(device, SET_VIEWPORT, &args![viewport]);
-        });
-    }
-    let bink = e.mem.u32(at);
-    e.mem.u32(at + 0xc) < e.mem.u32(bink + 8) || keep_going != 0
 }
 
 // Translation incomplete: 00ec15e0 - the FS:[0] exception frame (unwinding the name map when the clean-up throws) is not translated
@@ -1570,6 +1581,50 @@ mod tests {
         assert!(e.call(0x00ec_1060, &args![movie, 1u32, 1u32, 1u32]).bool());
         // The settings refuse: false straight away.
         assert!(!e.call(0x00ec_1060, &args![movie, 0u32, 1u32, 1u32]).bool());
+    }
+
+    /// Port-added (PR 3.2): the frame's clear, letterbox viewport, scene and draw run as a movie
+    /// frame's pass (`engine_core::native_draw::pass`, a native section with `NV_NATIVE_DRAW`); the
+    /// present and the full viewport put back after it run outside any pass.
+    #[test]
+    fn update_draws_the_frame_as_a_movie_frames_pass_and_presents_outside_it() {
+        use engine_core::native_draw::{pass_now, Pass};
+        let (mut e, movie, _) = movie_engine(2);
+        // Each call adds the pass it runs in (1 + its number, 0 for none) to the log, in order.
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let callees = [
+            (0x0020_0000 + CLEAR, "clear"),
+            (0x0020_0000 + SET_VIEWPORT, "viewport"),
+            (0x0020_0000 + BEGIN_SCENE, "begin"),
+            (DRAW_SETUP, "draw"),
+            (0x0020_0000 + END_SCENE, "end"),
+            (0x0020_0000 + PRESENT, "present"),
+        ];
+        for (addr, name) in callees {
+            let seen = seen.clone();
+            e.register_double(addr, move |_, _| {
+                let pass = pass_now().map_or(0, |p| p.index() + 1);
+                seen.borrow_mut().push((name, pass));
+                Ret::default()
+            });
+        }
+        assert!(e.call(0x00ec_1060, &args![movie, 1u32, 0u32, 0u32]).bool());
+        let frame = Pass::Movie.index() + 1;
+        let seen = seen.borrow();
+        assert_eq!(
+            *seen,
+            [
+                ("clear", frame),
+                ("viewport", frame),
+                ("begin", frame),
+                ("draw", frame),
+                ("end", frame),
+                ("present", 0),
+                ("viewport", 0)
+            ],
+            "the frame's draw: its set-up (`00ec0460`) and tiles"
+        );
+        assert_eq!(pass_now(), None);
     }
 
     #[test]

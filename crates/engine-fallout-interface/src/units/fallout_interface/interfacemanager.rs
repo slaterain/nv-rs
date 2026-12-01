@@ -6147,7 +6147,20 @@ fn reset_render_pass(e: &mut Engine) {
 /// was active, resets the device ([`reset_render_pass`]). Finally it
 /// releases the worker object's semaphore ([`fn_00714900`]). `_unused_1`
 /// and `_unused_2` are the two words the callers push.
+///
+/// Port-added: the whole draw (the viewport, the menu strips' clears, the menus' scenes, the
+/// device's reset) is one native section of the interface when the run asks for them
+/// (`NV_NATIVE_DRAW`; `engine_core::native_draw::pass`): the HUD and the tile menus in a frame
+/// (`Interface::Click` `007028b0` from the main loop), the loading screen's (`ShowChanges`, and the
+/// loading menu's thread `0078d490` while main loads) and the start menu's.
 pub fn fn_00713fb0(e: &mut Engine, this: Ptr<InterfaceManager>, _unused_1: u32, _unused_2: u32) {
+    engine_core::native_draw::pass(e, engine_core::native_draw::Pass::Interface, |e| {
+        render_menus_in(e, this)
+    });
+}
+
+/// [`fn_00713fb0`]'s draw.
+fn render_menus_in(e: &mut Engine, this: Ptr<InterfaceManager>) {
     let renderer = e.call(RENDERER_GET, &args![]).u32();
     let mut pass_active = false;
     if e.call(RENDER_PASS_ACTIVE, &args![]).bool() {
@@ -12330,6 +12343,51 @@ mod tests {
         assert_eq!(calls(&e, RENDER_PASS_RESET).len(), 1);
         assert_eq!(calls(&e, RENDER_STATE_00714C40), vec![vec![0]]);
         assert_eq!(calls(&e, RENDER_STATE_004ECED0), vec![vec![0]]);
+    }
+
+    /// Port-added (PR 3.2): the whole render runs as the interface's pass
+    /// (`engine_core::native_draw::pass`, a native section with `NV_NATIVE_DRAW`): the pass's
+    /// mode with its clear, the strips' clears, the menus' accumulation and the device's reset;
+    /// the pass ends with the call.
+    #[test]
+    fn the_whole_render_runs_as_the_interface_pass() {
+        use engine_core::native_draw::{pass_now, Pass};
+        let (mut e, m, _, _) = render_world();
+        returns(&mut e, RENDER_CLEAR_ENABLED, 1);
+        returns(&mut e, OBJECT_IS_KIND, 1);
+        let rect_cell = e.mem.alloc(0x10);
+        returns(&mut e, RECT_CONSTRUCT, rect_cell);
+        // Each callee adds the pass it runs in (1 + its number, 0 for none) to its own word.
+        let seen = e.mem.alloc(0x10);
+        let callees = [
+            RENDER_PASS_SET_MODE,
+            OBJECT_IS_KIND,
+            CULLING_PUSH,
+            RENDER_PASS_RESET,
+        ];
+        for (k, addr) in callees.into_iter().enumerate() {
+            let answer = u32::from(addr == OBJECT_IS_KIND);
+            e.register_double(addr, move |e, _| {
+                let pass = pass_now().map_or(0, |p| p.index() as u32 + 1);
+                let at = seen + 4 * k as u32;
+                let sum = e.mem.u32(at) + pass;
+                e.mem.set_u32(at, sum);
+                Ret {
+                    eax: answer,
+                    ..Ret::default()
+                }
+            });
+        }
+        assert_eq!(pass_now(), None);
+        fn_00713fb0(&mut e, m, 0, 0);
+        let interface = Pass::Interface.index() as u32 + 1;
+        let words: Vec<u32> = (0..4).map(|k| e.mem.u32(seen + 4 * k)).collect();
+        assert_eq!(
+            words,
+            [interface, 2 * interface, interface, interface],
+            "the mode, the two strips, the menus, the reset"
+        );
+        assert_eq!(pass_now(), None, "the pass ended with the call");
     }
 
     #[test]

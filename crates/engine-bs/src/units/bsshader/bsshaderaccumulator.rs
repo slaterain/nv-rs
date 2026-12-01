@@ -1617,6 +1617,11 @@ pub fn bs_shader_accumulator_render_alpha_geometry(
 // Translated from 00b65550 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Unnamed in the engine map (thiscall, `RET 0xC`: three words, the third
 /// never read): `00b64a00(first, second)`.
+///
+/// Port-added (PR 3.2): its one caller is the frame's water pass (`00875e40`, after the first
+/// person: the water surfaces drawn from the accumulator's water group), so the draw is one native
+/// section of the water when the run asks for them (`NV_NATIVE_DRAW`;
+/// `engine_core::native_draw::pass`).
 pub fn fn_00b65550(
     e: &mut Engine,
     this: Ptr<BSShaderAccumulator>,
@@ -1624,7 +1629,9 @@ pub fn fn_00b65550(
     second: u32,
     _unused_2: u32,
 ) {
-    fn_00b64a00(e, this, first, second);
+    engine_core::native_draw::pass(e, engine_core::native_draw::Pass::Water, |e| {
+        fn_00b64a00(e, this, first, second);
+    });
 }
 
 // Translated from 00b65570 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -4011,6 +4018,53 @@ mod b061_tests {
         e.call_log = Some(vec![]);
         e.call(0x00b6_5550, &[base, camera, 0, 0xdead]);
         assert_eq!(calls_to(&e, 0x0069_018c).len(), 1);
+    }
+
+    /// Port-added (PR 3.2): the wrapper `00b65550` (the frame's water pass's draw, `00875e40`) runs
+    /// the white-background pass as the water's pass (`engine_core::native_draw::pass`, a native
+    /// section with `NV_NATIVE_DRAW`): its target, its clears and its scene; the pass ends with the
+    /// call. `00b64a00` called on its own is no pass.
+    #[test]
+    fn the_water_pass_wrapper_draws_as_the_waters_pass() {
+        use engine_core::native_draw::{pass_now, Pass};
+        let (mut e, this) = engine(1);
+        let base = this.addr();
+        let holder = e.mem.u32(RENDER_HOLDER);
+        e.mem.set_u32(holder + 0x200, 1);
+        e.mem.set_u8(holder + 0x208, 1);
+        e.register(CURRENT_RENDERED_TEXTURE, |_, _| 0x7200u32.into_ret());
+        e.register(RENDER_TARGET_OF, |_, a| (a[0] + 1).into_ret());
+        // Each callee logs the pass it runs in.
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        for addr in [SET_RENDER_TARGET, RENDERER_CLEAR, 0x0069_018c] {
+            let seen = seen.clone();
+            e.register_double(addr, move |_, _| {
+                seen.borrow_mut().push((addr, pass_now()));
+                Ret::default()
+            });
+        }
+        let camera = e.mem.alloc(0x110);
+        assert_eq!(pass_now(), None);
+        e.call(0x00b6_5550, &[base, camera, 0, 0xdead]);
+        let taken = std::mem::take(&mut *seen.borrow_mut());
+        for addr in [SET_RENDER_TARGET, RENDERER_CLEAR, 0x0069_018c] {
+            assert!(
+                taken.iter().any(|(a, _)| *a == addr),
+                "{addr:#x}: {taken:x?}"
+            );
+        }
+        assert!(
+            taken.iter().all(|(_, pass)| *pass == Some(Pass::Water)),
+            "the target, the clears, the scene's set-up: {taken:x?}"
+        );
+        assert_eq!(pass_now(), None, "the pass ended with the call");
+        e.call(0x00b6_4a00, &[base, camera, 0]);
+        let taken = std::mem::take(&mut *seen.borrow_mut());
+        assert!(!taken.is_empty());
+        assert!(
+            taken.iter().all(|(_, pass)| pass.is_none()),
+            "no pass on its own: {taken:x?}"
+        );
     }
 
     #[test]

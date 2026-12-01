@@ -616,15 +616,19 @@ pub fn fn_00870bd0(e: &mut Engine, this: Ptr, target: u32, skip_world: u8) {
         let inner_width = (width as f64 * factor as f64) as f32;
         let margin = (width as f64 - inner_width as f64) as f32;
         if margins_enabled {
-            e.call(
-                0x00b4_f540,
-                &args![
-                    truncate_low_dword(inner_width),
-                    0u32,
-                    truncate_low_dword(margin),
-                    height
-                ],
-            );
+            // Port-added: the margins' scissor is a native section of the frame's own calls
+            // (`NV_NATIVE_DRAW`; `engine_core::native_draw::pass`).
+            engine_core::native_draw::pass(e, engine_core::native_draw::Pass::Frame, |e| {
+                e.call(
+                    0x00b4_f540,
+                    &args![
+                        truncate_low_dword(inner_width),
+                        0u32,
+                        truncate_low_dword(margin),
+                        height
+                    ],
+                )
+            });
         }
     }
 
@@ -727,31 +731,11 @@ pub fn fn_00870bd0(e: &mut Engine, this: Ptr, target: u32, skip_world: u8) {
 
     let margins_time = (margins_wanted != 0).then(|| stage_time::scope(Column::Margins));
     if margins_wanted != 0 {
-        if margins_enabled {
-            e.call(0x00b5_40d0, &args![]);
-        }
-        if e.call(0x004d_e080, &args![]).bool() {
-            let renderer_object = e.call(GET_GLOBAL_011F4748, &args![]).u32();
-            e.vcall(renderer_object, 0xac, &args![0x011a_9bd0u32]);
-            e.with_stack(0x10, |e, color| {
-                let at = color.addr();
-                color_ctor(e, at, 0.0, 0.0, 0.0, 0.0);
-                e.mem.set_f32(at, 0.0);
-                let second: f32 = e.global(0x0102_6994);
-                e.mem.set_f32(at + 4, second);
-                e.mem.set_f32(at + 8, 1.0);
-                e.mem.set_f32(at + 12, 0.0);
-                let renderer_object = e.call(GET_GLOBAL_011F4748, &args![]).u32();
-                e.call(0x0071_48c0, &args![renderer_object, at, 1u32]);
-                let first: f32 = e.global(0x0103_40a4);
-                e.mem.set_f32(at, first);
-                e.mem.set_f32(at + 4, 1.0);
-                e.mem.set_f32(at + 8, 1.0);
-                e.mem.set_f32(at + 12, 0.0);
-                let renderer_object = e.call(GET_GLOBAL_011F4748, &args![]).u32();
-                e.call(0x0071_48c0, &args![renderer_object, at, 1u32]);
-            });
-        }
+        // Port-added: the scissor's end and the side bars' clears are a native section of the
+        // frame's own calls (`NV_NATIVE_DRAW`; `engine_core::native_draw::pass`).
+        engine_core::native_draw::pass(e, engine_core::native_draw::Pass::Frame, |e| {
+            margins_end(e, margins_enabled)
+        });
     }
     drop(margins_time);
     timed(Column::WindDown, || {
@@ -760,6 +744,36 @@ pub fn fn_00870bd0(e: &mut Engine, this: Ptr, target: u32, skip_world: u8) {
             &args![this, frame, global_91ac, renderer, accumulator],
         )
     });
+}
+
+/// The end of [`fn_00870bd0`]'s screen margins: the scissor's end (`00b540d0`) when they were set,
+/// and the side bars' two clears when `004de080` says so.
+fn margins_end(e: &mut Engine, margins_enabled: bool) {
+    if margins_enabled {
+        e.call(0x00b5_40d0, &args![]);
+    }
+    if e.call(0x004d_e080, &args![]).bool() {
+        let renderer_object = e.call(GET_GLOBAL_011F4748, &args![]).u32();
+        e.vcall(renderer_object, 0xac, &args![0x011a_9bd0u32]);
+        e.with_stack(0x10, |e, color| {
+            let at = color.addr();
+            color_ctor(e, at, 0.0, 0.0, 0.0, 0.0);
+            e.mem.set_f32(at, 0.0);
+            let second: f32 = e.global(0x0102_6994);
+            e.mem.set_f32(at + 4, second);
+            e.mem.set_f32(at + 8, 1.0);
+            e.mem.set_f32(at + 12, 0.0);
+            let renderer_object = e.call(GET_GLOBAL_011F4748, &args![]).u32();
+            e.call(0x0071_48c0, &args![renderer_object, at, 1u32]);
+            let first: f32 = e.global(0x0103_40a4);
+            e.mem.set_f32(at, first);
+            e.mem.set_f32(at + 4, 1.0);
+            e.mem.set_f32(at + 8, 1.0);
+            e.mem.set_f32(at + 12, 0.0);
+            let renderer_object = e.call(GET_GLOBAL_011F4748, &args![]).u32();
+            e.call(0x0071_48c0, &args![renderer_object, at, 1u32]);
+        });
+    }
 }
 
 /// The block of `00870bd0` that projects the position of the reference in
@@ -5983,6 +5997,60 @@ mod tests {
         let (_, log) = r.run(0x00870bd0, &args![this, 0u32, 0u32]);
         assert_eq!(calls_to(&log, 0x00b4_f540), vec![vec![500, 0, 500, 500]]);
         assert_eq!(calls_to(&log, 0x00b5_40d0).len(), 1);
+    }
+
+    /// Port-added (PR 3.2): the margins' scissor (`00b4f540`) and its end (`00b540d0`), and with the
+    /// Eyefinity test the side bars' clears (`007148c0`), each run as a pass of the frame's own
+    /// calls (`engine_core::native_draw::pass`, a native section with `NV_NATIVE_DRAW`); the world
+    /// pass between them is no such pass.
+    #[test]
+    fn plain_world_frame_margins_run_as_passes_of_the_frames_own_calls() {
+        use engine_core::native_draw::{pass_now, Pass};
+        let seen = Rc::new(RefCell::new(Vec::new()));
+        let watch = |r: &mut Rig, seen: &Rc<RefCell<Vec<(u32, Option<Pass>)>>>| {
+            for addr in [0x00b4_f540u32, 0x0087_3200, 0x00b5_40d0, 0x0071_48c0] {
+                let seen = seen.clone();
+                r.e.register_double(addr, move |_, _| {
+                    seen.borrow_mut().push((addr, pass_now()));
+                    Ret::default()
+                });
+            }
+        };
+        let frame = Some(Pass::Frame);
+        // The scissor and its end.
+        let (mut r, this, _) = frame_rig(0);
+        r.set(0x0070_9cb0, &[1]);
+        r.set(0x004d_ee10, &[1000]);
+        r.set(0x004d_ee70, &[500]);
+        watch(&mut r, &seen);
+        assert_eq!(pass_now(), None);
+        r.run(0x00870bd0, &args![this, 0u32, 0u32]);
+        assert_eq!(
+            *seen.borrow(),
+            vec![
+                (0x00b4_f540, frame),
+                (0x0087_3200, None),
+                (0x00b5_40d0, frame)
+            ]
+        );
+        // The side bars' two clears (Eyefinity: no scissor).
+        seen.borrow_mut().clear();
+        let (mut r, this, _) = frame_rig(0);
+        r.set(0x0070_9cb0, &[1]);
+        r.set(0x004d_e080, &[1]);
+        let renderer = r.object_with_slots(&[(0xac, 0)]);
+        r.set(GET_GLOBAL_011F4748, &[renderer]);
+        watch(&mut r, &seen);
+        r.run(0x00870bd0, &args![this, 0u32, 0u32]);
+        assert_eq!(
+            *seen.borrow(),
+            vec![
+                (0x0087_3200, None),
+                (0x0071_48c0, frame),
+                (0x0071_48c0, frame)
+            ]
+        );
+        assert_eq!(pass_now(), None, "the passes ended");
     }
 
     #[test]
