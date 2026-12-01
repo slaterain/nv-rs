@@ -67,8 +67,6 @@ const VIRTUAL_NODES_RESIZE: u32 = 0x006c_efa0;
 const VIRTUAL_NODES_ADD_SLOT: u32 = 0x006c_ef10;
 const VIRTUAL_NODES_AT: u32 = 0x006e_8f40;
 const PLACEMENT_NEW: u32 = 0x006e_6da0;
-const VIRTUAL_NODE_CONSTRUCT: u32 = 0x006f_4d00;
-const BUILDER_FIND_RANGE: u32 = 0x006c_9fc0;
 const NODE_LOCATION: u32 = 0x0071_7e50;
 const LOCATION_CONSTRUCT: u32 = 0x006d_d0d0;
 const VIRTUAL_NODE_SET_LOCATION: u32 = 0x006f_5060;
@@ -296,7 +294,7 @@ pub fn add_virtual_node(e: &mut Engine, this: Ptr<PathingSolution>, location: Pt
     if node != 0 {
         typed_call!(
             FAMILY,
-            VIRTUAL_NODE_CONSTRUCT,
+            0x006f_4d00,
             location::virtual_node_from_location(e, Ptr::new(node), location.cast())
         );
     }
@@ -321,7 +319,7 @@ pub fn update_from_node(e: &mut Engine, this: Ptr<PathBuilder>, index: u32, poin
         e.mem.set_u32(last, u32::MAX);
         let found = typed_call!(
             FAMILY,
-            BUILDER_FIND_RANGE,
+            0x006c_9fc0,
             builder_run::find_virtual_node_run(e, this.cast(), index as i32, first, last)
         );
         let solution = e.get(this, PathBuilder::solution);
@@ -443,7 +441,7 @@ pub fn reset_nodes(e: &mut Engine, this: Ptr<PathBuilder>, index: u32) -> i32 {
         e.mem.set_u32(last, u32::MAX);
         if !typed_call!(
             FAMILY,
-            BUILDER_FIND_RANGE,
+            0x006c_9fc0,
             builder_run::find_virtual_node_run(e, this.cast(), index as i32, first, last)
         ) {
             return 0;

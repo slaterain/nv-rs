@@ -17,8 +17,6 @@ const DTOR_BODY: u32 = 0x0069_bda0;
 const ALLOCATE: u32 = 0x0040_1000;
 /// `MemoryManager`'s deallocation (`00401030`, cdecl, the block).
 const DEALLOCATE: u32 = 0x0040_1030;
-/// `00401460` (cdecl: destination, source, byte count): copies bytes out of the record.
-const COPY_BYTES: u32 = 0x0040_1460;
 /// `00401680`: the file's byte at +0x299, read while loading.
 const FILE_FLAG: u32 = 0x0040_1680;
 /// `00401080` (cdecl, the address of a word and a byte): the word fix-up, run on each word read
@@ -35,8 +33,6 @@ const EXTRA_SIZE: u32 = 0x0069_c460;
 const SAVE_FLAG: u32 = 0x0040_1500;
 /// `0069c4c0` (`thiscall`, `RET 4`: data): writes the object at `+0x58` into the record.
 const EXTRA_SAVE: u32 = 0x0069_c4c0;
-/// `00690860` (`thiscall` on an element, `RET 4`: the local): fills the local from the element.
-const ELEMENT_FILL: u32 = 0x0069_0860;
 
 /// Copies `size` bytes from `data` to `this + offset`, then, when the file's byte is set, runs
 /// the word fix-up on each of `words` offsets.
@@ -49,7 +45,11 @@ fn read_field(
     file: Ptr,
     words: &[u32],
 ) {
-    e.call(COPY_BYTES, &args![this.addr() + offset, data, size]);
+    typed_call!(
+        crate::crt::FAMILY,
+        0x0040_1460,
+        crate::crt::mem::memcpy_wrapper(e, Ptr::new(this.addr() + offset), Ptr::new(data), size)
+    );
     if e.call(FILE_FLAG, &args![file]).u8() != 0 {
         for word in words {
             e.call(FIX_UP, &args![this.addr() + word, 0u32]);
@@ -175,7 +175,11 @@ pub fn save_fixed_part(e: &mut Engine, this: Ptr, data: u32) {
         let value = e.mem.u32(base + 8);
         e.mem.set_u32(word, value);
         fix_up_if_set(e, word);
-        e.call(COPY_BYTES, &args![data, word, 4u32]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x0040_1460,
+            crate::crt::mem::memcpy_wrapper(e, Ptr::new(data), Ptr::new(word), 4u32)
+        );
         data = data.wrapping_add(4);
 
         if e.mem.u32(base + 0x54) != 0 {
@@ -190,7 +194,11 @@ pub fn save_fixed_part(e: &mut Engine, this: Ptr, data: u32) {
         let value = e.mem.u32(base);
         e.mem.set_u32(word, value);
         fix_up_if_set(e, word);
-        e.call(COPY_BYTES, &args![data, word, 4u32]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x0040_1460,
+            crate::crt::mem::memcpy_wrapper(e, Ptr::new(data), Ptr::new(word), 4u32)
+        );
         data = data.wrapping_add(4);
 
         let object = e.mem.u32(base + 0x1c);
@@ -199,13 +207,21 @@ pub fn save_fixed_part(e: &mut Engine, this: Ptr, data: u32) {
         let value = e.mem.u32(base + 4);
         e.mem.set_u32(word, value);
         fix_up_if_set(e, word);
-        e.call(COPY_BYTES, &args![data, word, 4u32]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x0040_1460,
+            crate::crt::mem::memcpy_wrapper(e, Ptr::new(data), Ptr::new(word), 4u32)
+        );
         data = data.wrapping_add(4);
 
         let value = e.mem.u32(base + 0xc);
         e.mem.set_u32(word, value);
         fix_up_if_set(e, word);
-        e.call(COPY_BYTES, &args![data, word, 4u32]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x0040_1460,
+            crate::crt::mem::memcpy_wrapper(e, Ptr::new(data), Ptr::new(word), 4u32)
+        );
         data = data.wrapping_add(4);
 
         for i in 0..3 {
@@ -217,7 +233,11 @@ pub fn save_fixed_part(e: &mut Engine, this: Ptr, data: u32) {
                 e.call(FIX_UP, &args![point + 4 * i, 0u32]);
             }
         }
-        e.call(COPY_BYTES, &args![data, point, 0xcu32]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x0040_1460,
+            crate::crt::mem::memcpy_wrapper(e, Ptr::new(data), Ptr::new(point), 0xcu32)
+        );
         data = data.wrapping_add(0xc);
 
         if e.mem.u32(base + 0x58) != 0 {
@@ -230,7 +250,11 @@ pub fn save_fixed_part(e: &mut Engine, this: Ptr, data: u32) {
         let value = x87_quiet_bits(e.mem.u32(base + 0x20));
         e.mem.set_u32(last, value);
         fix_up_if_set(e, last);
-        e.call(COPY_BYTES, &args![data, last, 4u32]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x0040_1460,
+            crate::crt::mem::memcpy_wrapper(e, Ptr::new(data), Ptr::new(last), 4u32)
+        );
     });
 }
 
@@ -288,7 +312,7 @@ pub fn save_connections(e: &mut Engine, this: Ptr, out: u32) {
                 );
                 if typed_call!(
                     FAMILY,
-                    ELEMENT_FILL,
+                    0x0069_0860,
                     navmesh_records::info_get_mesh(e, Ptr::new(element), Ptr::new(local))
                 ) {
                     let object = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, local));

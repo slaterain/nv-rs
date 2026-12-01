@@ -30,10 +30,6 @@ const QUARTER: u32 = 0x0102_90b0;
 /// `00406cc0` and `004e4430` (`cdecl`, one float, `ST0`): rounding down and up.
 const ROUND_DOWN: u32 = 0x0040_6cc0;
 const ROUND_UP: u32 = 0x004e_4430;
-/// The POV search's member array constructors: `BSSimpleArray<PathSmootherPOV*,1024>` (the
-/// POV array), `<PathSmootherPOVNode,1024>`, `<PathSmootherPOVLink,1024>` and
-/// `<PathSmootherPOVSearch::PathEdgeVert,1024>`.
-const POV_ARRAY_NEW: u32 = 0x006b_3570;
 const POV_NODE_ARRAY_NEW: u32 = 0x006b_35c0;
 const POV_LINK_ARRAY_NEW: u32 = 0x006b_3610;
 const EDGE_VERT_ARRAY_NEW: u32 = 0x006b_36e0;
@@ -54,7 +50,19 @@ fn scrap_array_construct(
     heap: u32,
 ) -> Ptr {
     let base = this.addr();
-    e.call(base_construct, &args![base]);
+    if base_construct == NODE_ARRAY_BASE {
+        typed_call!(
+            FAMILY,
+            0x006a_bf60,
+            search::search_node_array_new(e, this.cast())
+        );
+    } else {
+        typed_call!(
+            FAMILY,
+            0x006a_bf90,
+            search::search_link_array_new(e, this.cast())
+        );
+    }
     e.mem.set_u32(base, vtable);
     let heap = if heap != 0 {
         heap
@@ -194,7 +202,7 @@ pub fn pov_search_new(e: &mut Engine, this: Ptr) -> Ptr {
     for offset in [0x2084u32, 0x2094, 0x20a4, 0x20b4] {
         typed_call!(
             FAMILY,
-            POV_ARRAY_NEW,
+            0x006b_3570,
             smoother_pov::pov_array_ctor(e, Ptr::new(base + offset))
         );
     }

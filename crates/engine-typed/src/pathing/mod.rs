@@ -23,6 +23,12 @@
 //! compares the value as a double, as `FCOM m64` does. Floats the exe only moves through the x87
 //! stack are copied plain (a signalling NaN is not quieted on the way: the game can't see it).
 //! Integers and logic are exact.
+//!
+//! Two units are the exception to "without the x87 helpers": [`slpoint`] and [`navsearch`]'s
+//! quantizer keep the exe's long x87 chains with comparisons at unstored precision (a `FCOM`
+//! between two stack words the native code cannot reproduce as `f32`/`f64` steps), so they model
+//! each step with the [`engine_core::x87`] helpers, which answer both control words as the exe
+//! does; their module docs say so.
 
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn, Engine};

@@ -35,7 +35,6 @@ const SIZED_DELETE: u32 = 0x00aa_1460;
 const OPERATOR_DELETE: u32 = 0x0040_1030;
 /// The setters `CopyTo` calls, unnamed in the engine map.
 const SET_ATTACKER_RADIUS: u32 = 0x0050_7610;
-const SET_ATTACKER_SNEAK_HEIGHT: u32 = 0x006e_4320;
 const SET_ATTACKER_HEALTH: u32 = 0x0050_76c0;
 const SET_COVER_LOCATION: u32 = 0x006d_30b0;
 const SET_FINISHED: u32 = 0x0061_3fb0;
@@ -231,7 +230,7 @@ pub fn covered_move_copy_to(
     let sneak_height = x87_quiet_bits(e.mem.u32(t + 0xbc));
     typed_call!(
         FAMILY,
-        SET_ATTACKER_SNEAK_HEIGHT,
+        0x006e_4320,
         cover_request::set_max_cover_distance(e, dest.cast(), f32::from_bits(sneak_height))
     );
     let health = x87_quiet_bits(e.mem.u32(t + 0xc0));

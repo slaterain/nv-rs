@@ -15,15 +15,10 @@ const DTOR_BODY: u32 = 0x006d_3b20;
 /// `00aa1460` (cdecl, two words): frees the 0xbc-byte object.
 const FREE: u32 = 0x00aa_1460;
 /// `006e3f30` / `006e3fb0`: the `PathingRequestClosePoint` constructor and copy constructor.
-const BASE_CTOR: u32 = 0x006e_3f30;
-const BASE_COPY_CTOR: u32 = 0x006e_3fb0;
 /// `006e2750`: `PathingRequest::CopyTo` (Xbox PDB).
 const REQUEST_COPY_TO: u32 = 0x006e_2750;
 /// `004036b0`: the other request's word at +0xB8.
 const GET_TARGET: u32 = 0x0040_36b0;
-/// `006e5f00` / `006e5f50`: the distances' SaveGame / LoadGame (engine map).
-const DISTANCES_SAVE: u32 = 0x006e_5f00;
-const DISTANCES_LOAD: u32 = 0x006e_5f50;
 /// `00865df0` / `00864e0`: `SaveFormID_ov2` / `LoadFormID_ov2` (engine map).
 const SAVE_FORM: u32 = 0x0086_5df0;
 const LOAD_FORM_ID: u32 = 0x0086_48e0;
@@ -52,7 +47,11 @@ pub fn new(
     e: &mut Engine,
     this: Ptr<PathingRequestSafeStraightLine>,
 ) -> Ptr<PathingRequestSafeStraightLine> {
-    typed_call!(FAMILY, BASE_CTOR, requests::close_point_new(e, this.cast()));
+    typed_call!(
+        FAMILY,
+        0x006e3f30,
+        requests::close_point_new(e, this.cast())
+    );
     e.mem.set_u32(this.addr(), VTABLE);
     e.set(this, PathingRequestSafeStraightLine::pTarget, 0);
     this
@@ -68,7 +67,7 @@ pub fn copy_new(
 ) -> Ptr<PathingRequestSafeStraightLine> {
     typed_call!(
         FAMILY,
-        BASE_COPY_CTOR,
+        0x006e_3fb0,
         requests::close_point_copy_new(e, this.cast(), other.cast())
     );
     e.mem.set_u32(this.addr(), VTABLE);
@@ -101,7 +100,7 @@ pub fn set_target(e: &mut Engine, this: Ptr<PathingRequestSafeStraightLine>, _un
 pub fn save_game(e: &mut Engine, this: Ptr<PathingRequestSafeStraightLine>, buffer: u32) {
     typed_call!(
         FAMILY,
-        DISTANCES_SAVE,
+        0x006e_5f00,
         requests::opt_save(e, this.cast(), buffer)
     );
     let target = e.get(this, PathingRequestSafeStraightLine::pTarget);
@@ -115,7 +114,7 @@ pub fn save_game(e: &mut Engine, this: Ptr<PathingRequestSafeStraightLine>, buff
 pub fn load_game(e: &mut Engine, this: Ptr<PathingRequestSafeStraightLine>, buffer: u32) {
     typed_call!(
         FAMILY,
-        DISTANCES_LOAD,
+        0x006e_5f50,
         requests::opt_load(e, this.cast(), buffer)
     );
     e.call(LOAD_FORM_ID, &args![buffer, this.addr() + 0xb8]);

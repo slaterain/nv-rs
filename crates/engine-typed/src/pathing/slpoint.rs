@@ -33,11 +33,8 @@ const SEARCH_DTOR: u32 = 0x006a_6b00;
 const SEARCH_RUN: u32 = 0x006a_6b70;
 /// `006abde0`, `006abc50`: the link and node scrap arrays' destructor bodies.
 const LINK_SCRAP_DTOR: u32 = 0x006a_bde0;
-const NODE_SCRAP_DTOR: u32 = 0x006a_bc50;
 /// `009b0bd0`, `006d2c40`, `006d2c20`: three floats of the request (ST0).
 const REQUEST_BASE: u32 = 0x009b_0bd0;
-const REQUEST_OUTER: u32 = 0x006d_2c40;
-const REQUEST_INNER: u32 = 0x006d_2c20;
 /// `004578c0` (`RET 4`): subtracts a 3D vector from `this`.
 const POINT3_SUBTRACT: u32 = 0x0045_78c0;
 /// `0053d1a0`: `NiPoint3::UnitCross` (`RET 8`: out, other).
@@ -118,7 +115,7 @@ fn take_request(e: &mut Engine, this: u32, request: u32) {
     e.mem.set_u32(this + BASE_DISTANCE, x87_store32(base_range));
     let outer = f64::from(typed_call!(
         FAMILY,
-        REQUEST_OUTER,
+        0x006d_2c40,
         pathfind_accessors::max_distance(e, Ptr::new(request))
     ));
     let base_range = e.call(REQUEST_BASE, &args![request]).f64();
@@ -126,7 +123,7 @@ fn take_request(e: &mut Engine, this: u32, request: u32) {
         .set_u32(this + FAR_DISTANCE, x87_store32(x87_add(base_range, outer)));
     let inner = f64::from(typed_call!(
         FAMILY,
-        REQUEST_INNER,
+        0x006d_2c20,
         pathfind_accessors::min_distance(e, Ptr::new(request))
     ));
     let base_range = e.call(REQUEST_BASE, &args![request]).f64();
@@ -209,7 +206,7 @@ pub fn sl_point_run(e: &mut Engine, this: Ptr, request: u32, first: u32, second:
         e.call(LINK_SCRAP_DTOR, &args![links]);
         typed_call!(
             FAMILY,
-            NODE_SCRAP_DTOR,
+            0x006a_bc50,
             max_cost::scrap_array_dtor(e, Ptr::new(nodes))
         );
         found != 0

@@ -16,8 +16,6 @@ use engine_core::{args, typed_call, Engine};
 
 /// `006e6da0` (`cdecl`: size, place): placement `new`, answers the place.
 const PLACEMENT_NEW: u32 = 0x006e_6da0;
-/// `memmove` (`00ec7230`, cdecl: destination, source, size).
-const MEMMOVE: u32 = 0x00ec_7230;
 /// `00438b90` (`ECX` = array): a byte; nonzero makes room.
 const IS_FULL: u32 = 0x0043_8b90;
 /// `009a3910` (`ECX` = array): the capacity to grow to.
@@ -26,8 +24,6 @@ const GROWN_CAPACITY: u32 = 0x009a_3910;
 const GROW_5EFA80: u32 = 0x005e_fa80;
 /// `00633c90` (`thiscall`): the member constructor of `006c8b30`.
 const MEMBER_CTOR: u32 = 0x0063_3c90;
-/// `006c8d00` (`thiscall`; element, flags): the 0x10-byte element's destructor body.
-const ELEMENT_DESTRUCT_6C8D00: u32 = 0x006c_8d00;
 /// `0069b940` (`thiscall`, `RET 8`): the empty initialisation of `006d0420`.
 const ARRAY_B_INIT: u32 = 0x0069_b940;
 /// `operator delete` (`00401030`, cdecl).
@@ -51,13 +47,15 @@ fn move_elements(e: &mut Engine, destination: u32, source: u32, count: u32, stri
         let mut index = 0u32;
         while index < count {
             let offset = index.wrapping_mul(stride);
-            e.call(
-                MEMMOVE,
-                &args![
+            typed_call!(
+                crate::crt::FAMILY,
+                0x00ec_7230,
+                crate::crt::mem::memmove(
+                    e,
                     destination.wrapping_add(offset),
                     source.wrapping_add(offset),
                     stride
-                ],
+                )
             );
             index += 1;
         }
@@ -65,13 +63,15 @@ fn move_elements(e: &mut Engine, destination: u32, source: u32, count: u32, stri
         let mut index = count.wrapping_sub(1) as i32;
         while index >= 0 {
             let offset = (index as u32).wrapping_mul(stride);
-            e.call(
-                MEMMOVE,
-                &args![
+            typed_call!(
+                crate::crt::FAMILY,
+                0x00ec_7230,
+                crate::crt::mem::memmove(
+                    e,
                     destination.wrapping_add(offset),
                     source.wrapping_add(offset),
                     stride
-                ],
+                )
             );
             index = index.wrapping_sub(1);
         }
@@ -112,7 +112,7 @@ pub fn destruct_8b90(e: &mut Engine, _this: Ptr, elements: u32, count: u32) {
         let slot = index.wrapping_shl(4).wrapping_add(elements);
         typed_call!(
             FAMILY,
-            ELEMENT_DESTRUCT_6C8D00,
+            0x006c_8d00,
             pathbuilder::builder_delete(e, Ptr::new(slot), 0u32)
         );
     }
@@ -837,8 +837,6 @@ const CROSSED_TRIANGLE_ARRAY_VTABLE: u32 = 0x0106_cc8c;
 const WIDE_ELEMENT_CTOR: u32 = 0x006d_4550;
 /// `00761540` (`thiscall`): reserves one more slot of the array and returns its index.
 const ADD_SLOT: u32 = 0x0076_1540;
-/// `00726bf0` (`thiscall(array, address, count)`): the 4-byte element initialization loop.
-const WORD_ELEMENTS_INIT: u32 = 0x0072_6bf0;
 /// `006d32c0` (`thiscall`): the destructor `006dc4d0` runs.
 const ELEMENT_DTOR_6D32C0: u32 = 0x006d_32c0;
 
@@ -928,7 +926,11 @@ pub fn push_float(e: &mut Engine, this: Ptr<SimpleArray>, value: Ptr) -> u32 {
     let index = e.call(ADD_SLOT, &args![this]).u32();
     let buffer = e.get(this, SimpleArray::data);
     let slot = buffer.wrapping_add(index.wrapping_mul(4));
-    e.call(WORD_ELEMENTS_INIT, &args![this, slot, 1u32]);
+    typed_call!(
+        crate::interface::FAMILY,
+        0x0072_6bf0,
+        crate::interface::small_units::fn_00726bf0(e, this.cast(), slot, 1u32)
+    );
     let buffer = e.get(this, SimpleArray::data);
     let bits = x87_quiet_bits(e.mem.u32(value.addr()));
     e.mem

@@ -36,7 +36,7 @@ pub fn activation_listener_forwarder(e: &mut Engine, this: Ptr) {
 }
 
 // Typed from 006c00d0
-/// The scalar deleting destructor (plain `RET`): the forwarder `006c0170`, then the object
+/// The scalar deleting destructor (`thiscall`, `RET 4`): the forwarder `006c0170`, then the object
 /// freed (`00401030`) when bit 0 of `flags` is set; answers `this`.
 pub fn deleting_destructor_00d0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     typed_call!(FAMILY, 0x006c_0170, activation_listener_forwarder(e, this));

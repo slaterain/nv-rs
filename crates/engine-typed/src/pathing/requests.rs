@@ -15,11 +15,9 @@ use engine_core::{args, typed_call, Engine};
 /// Callees of the unnamed object of `run_006e2210`.
 const MEMBER_DESTRUCT: u32 = 0x004f_f7e0;
 const SAVE_BYTES: u32 = 0x0086_5e50;
-const SAVE_FORM_ID: u32 = 0x0086_5df0;
 const REFR_ACTIVATE: u32 = 0x0057_3170;
 const LOAD_BYTES: u32 = 0x0086_4980;
 const LOAD_FORM_ID: u32 = 0x0086_48a0;
-const LOOKUP_FORM: u32 = 0x0048_39c0;
 const RT_DYNAMIC_CAST: u32 = 0x00ec_43fb;
 /// The RTTI type descriptors of `TESForm` (`01183028`) and `TESObjectREFR` (`011841cc`).
 const TES_FORM_TYPE: u32 = 0x0118_3028;
@@ -106,7 +104,11 @@ pub fn save_2350(e: &mut Engine, this: Ptr, buffer: u32) {
     e.call(SAVE_BYTES, &args![buffer, base, 4u32, 0u32]);
     e.call(SAVE_BYTES, &args![buffer, base + 0x2c, 0xcu32, 0u32]);
     let reference = e.mem.u32(base + 0x38);
-    e.call(SAVE_FORM_ID, &args![buffer, reference, 0u32]);
+    typed_call!(
+        crate::save::FAMILY,
+        0x0086_5df0,
+        crate::save::refs::save_form_id(e, Ptr::new(buffer), Ptr::new(reference), 0u32)
+    );
     e.vcall(base + 4, 0, &args![buffer]);
 }
 
@@ -136,7 +138,11 @@ pub fn load_23b0(e: &mut Engine, this: Ptr, buffer: u32) {
     e.call(LOAD_BYTES, &args![buffer, base, 4u32]);
     e.call(LOAD_BYTES, &args![buffer, base + 0x2c, 0xcu32]);
     let id = e.call(LOAD_FORM_ID, &args![buffer]).u32();
-    let form = e.call(LOOKUP_FORM, &args![id]).u32();
+    let form = typed_call!(
+        crate::forms::FAMILY,
+        0x0048_39c0,
+        crate::forms::tesform::form_by_id(e, id)
+    );
     let reference = e
         .call(
             RT_DYNAMIC_CAST,
@@ -182,8 +188,8 @@ pub fn close_point_delete(
 
 // Typed from 006e3fb0
 /// `PathingRequestClosePoint`'s copy constructor: the `PathingRequest` copy constructor on
-/// `other`, the vtable, then the two distances from `other` through their getters
-/// (`thiscall(this, other) -> this`).
+/// `other`, the vtable, then the two distances from `other` through their getters (quieted, as
+/// the exe moves them through the x87 stack) (`thiscall(this, other) -> this`).
 pub fn close_point_copy_new(
     e: &mut Engine,
     this: Ptr<PathingRequestClosePoint>,
@@ -193,16 +199,24 @@ pub fn close_point_copy_new(
     e.mem.set_u32(this.addr(), CLOSE_POINT_VTABLE);
     let minimum = typed_call!(
         FAMILY,
-        GET_MIN_DISTANCE,
+        0x006d_2c20,
         pathfind_accessors::min_distance(e, other.cast())
     );
-    e.set(this, PathingRequestClosePoint::fMinDistance, minimum);
+    e.set(
+        this,
+        PathingRequestClosePoint::fMinDistance,
+        f32::from_bits(x87_quiet_bits(minimum.to_bits())),
+    );
     let maximum = typed_call!(
         FAMILY,
-        GET_MAX_DISTANCE,
+        0x006d_2c40,
         pathfind_accessors::max_distance(e, other.cast())
     );
-    e.set(this, PathingRequestClosePoint::fMaxDistance, maximum);
+    e.set(
+        this,
+        PathingRequestClosePoint::fMaxDistance,
+        f32::from_bits(x87_quiet_bits(maximum.to_bits())),
+    );
     this
 }
 
@@ -273,7 +287,7 @@ pub fn flee_copy_new(
     e.mem.set_u32(this.addr(), FLEE_VTABLE);
     let distance = f64::from(typed_call!(
         FAMILY,
-        GET_MIN_DISTANCE,
+        0x006d_2c20,
         pathfind_accessors::min_distance(e, other.cast())
     ));
     e.mem.set_u32(this.addr() + 0xb0, x87_store32(distance));
@@ -313,8 +327,6 @@ const OPTIMAL_LOCATION_VTABLE: u32 = 0x0106_d3b8;
 /// (`+0xD8`).
 const THREAT_LOCATION: u32 = 0xb0;
 const HIDE_DISTANCE: u32 = 0xd8;
-/// `006d2c00` (`thiscall`): sets bit 1 (`2`) of a location's `uiFlags` (+0x26).
-const LOCATION_SET_FLAG: u32 = 0x006d_2c00;
 /// `00984230` (`thiscall`): the other request's threat location (`this + 0xB0`); `00885bd0`: its
 /// hide distance (+0xD8) in ST0.
 const GET_THREAT_LOCATION: u32 = 0x0098_4230;
@@ -326,7 +338,6 @@ const REQUEST_DESTRUCT_HIDE: u32 = 0x006e_2620;
 /// The getters and setters of the optimal-location request's four distances.
 const GET_B8: u32 = 0x0048_ee50;
 const GET_BC: u32 = 0x0099_e040;
-const SET_BC: u32 = 0x006e_4320;
 
 // Typed from 006e55a0
 /// `PathingRequestHide`'s scalar deleting destructor: the destructor body `006e55e0`, then the
@@ -358,7 +369,7 @@ pub fn hide_new(e: &mut Engine, this: Ptr<PathingRequestHide>) -> Ptr<PathingReq
     e.mem.set_u32(base + HIDE_DISTANCE, distance);
     typed_call!(
         FAMILY,
-        LOCATION_SET_FLAG,
+        0x006d_2c00,
         pathfind_accessors::location_set_flag_2(e, Ptr::new(base + 0x34))
     );
     this
@@ -405,7 +416,7 @@ pub fn hide_copy_new(
         .set_u32(this.addr() + HIDE_DISTANCE, x87_store32(distance));
     typed_call!(
         FAMILY,
-        LOCATION_SET_FLAG,
+        0x006d_2c00,
         pathfind_accessors::location_set_flag_2(e, Ptr::new(this.addr() + 0x34))
     );
     this
@@ -517,7 +528,21 @@ pub fn opt_copy_new(
         (0xb8, GET_B8),
         (0xbc, GET_BC),
     ] {
-        let value = e.call(getter, &args![other]).f64();
+        let value = if getter == GET_MIN_DISTANCE {
+            f64::from(typed_call!(
+                FAMILY,
+                0x006d_2c20,
+                pathfind_accessors::min_distance(e, other)
+            ))
+        } else if getter == GET_MAX_DISTANCE {
+            f64::from(typed_call!(
+                FAMILY,
+                0x006d_2c40,
+                pathfind_accessors::max_distance(e, other)
+            ))
+        } else {
+            e.call(getter, &args![other]).f64()
+        };
         e.mem.set_u32(base + offset, x87_store32(value));
     }
     this
@@ -543,7 +568,7 @@ pub fn opt_copy_to(e: &mut Engine, this: Ptr<PathingRequestOptimalLocation>, oth
     let value = x87_quiet_bits(e.mem.u32(base + 0xbc));
     typed_call!(
         FAMILY,
-        SET_BC,
+        0x006e_4320,
         cover_request::set_max_cover_distance(e, other.cast(), f32::from_bits(value))
     );
 }

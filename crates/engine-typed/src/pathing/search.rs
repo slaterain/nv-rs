@@ -84,22 +84,17 @@ const SCRAP_ALIGNMENT: u32 = 0x010a_2720;
 
 /// Callees.
 const SCRAP_ALLOCATE: u32 = 0x00aa_54a0;
-const NODE_DATA: u32 = 0x0041_3f40;
 const REQUEST_RADIUS: u32 = 0x009b_0bd0;
 const LIST_ELEMENT: u32 = 0x005e_eda0;
 const IS_FULL: u32 = 0x0043_8b90;
 const GROWN_SIZE: u32 = 0x009a_3910;
 const MOVE_INDICES: u32 = 0x005e_f6a0;
 const MOVE_SLOTS: u32 = 0x006f_9eb0;
-const CONSTRUCT_VERTICES: u32 = 0x0072_6bf0;
 const CONSTRUCT_INDICES: u32 = 0x005e_f650;
-const COPY_BLOCK: u32 = 0x0042_f5d0;
 const ALLOCATE: u32 = 0x0040_1000;
 const FREE: u32 = 0x0040_1030;
 /// The triangle array's destructor body (`0069cd40`).
 const TRIANGLE_ARRAY_DESTRUCT: u32 = 0x0069_cd40;
-/// The pathing-location array's destructor body (`006abfc0`).
-const LOCATION_ARRAY_DESTRUCT: u32 = 0x006a_bfc0;
 /// `BSTaskletData`'s vtable (`0106c814`) and `BSWin32TaskletData`'s (`0106c800`).
 const TASKLET_DATA_VTABLE: u32 = 0x0106_c814;
 const WIN32_TASKLET_DATA_VTABLE: u32 = 0x0106_c800;
@@ -110,13 +105,6 @@ const THREAD_DATA: u32 = 0x00c8_5750;
 const HEAP_ALLOCATE: u32 = 0x005e_0ad0;
 /// A cache object's vtable (`0106d4bc`) and its base constructor (`004968b0`).
 const CACHE_VTABLE: u32 = 0x0106_d4bc;
-const CACHE_BASE_CTOR: u32 = 0x0049_68b0;
-/// `memmove` (`00ec7230`).
-const MEMMOVE: u32 = 0x00ec_7230;
-/// The member constructor run on `this + 8` by `006a68d0` (`0045cec0`).
-const MEMBER_8_CTOR: u32 = 0x0045_cec0;
-/// `00414430`, constructing four floats at a fresh element.
-const FOUR_FLOATS_CTOR: u32 = 0x0041_4430;
 /// The next capacity (`009a3910`) and the resize (`009f6540`) of `006f31f0`'s push.
 const NEXT_CAPACITY: u32 = 0x009a_3910;
 const RESIZE: u32 = 0x009f_6540;
@@ -125,18 +113,12 @@ const ELEMENT_28_DESTRUCT: u32 = 0x004f_f7e0;
 /// `NavMeshSearchSLPoint`'s vtable (`0106b96c`) and its base constructor (`006a6a40`); the location
 /// member's constructor (`006dcbb0`) is `location::new`.
 const SL_POINT_SEARCH_VTABLE: u32 = 0x0106_b96c;
-const SEARCH_BASE_CTOR: u32 = 0x006a_6a40;
 /// The pathing LOS map's vtable (`0106cf5c`), its ref-object base (`004968b0`), map constructor
 /// (`006e2080`) and array constructor (`0042f800`).
 const LOS_MAP_VTABLE: u32 = 0x0106_cf5c;
-const REF_OBJECT_CTOR: u32 = 0x0049_68b0;
-const MAP_CTOR: u32 = 0x006e_2080;
-const ARRAY_CTOR: u32 = 0x0042_f800;
-const ARRAY_CLEAR: u32 = 0x0084_54f0;
 const EDGE_ARRAY_INIT: u32 = 0x0069_ba70;
 const PLACEMENT_NEW: u32 = 0x006e_6da0;
 const SMOOTHER_EDGE_NEW: u32 = 0x006a_eb70;
-const MEMSET: u32 = 0x0040_3d30;
 const OPEN_LIST_NEW: u32 = 0x006a_8380;
 /// The hash table clean-up (`00438af0`) and the block release (`00aa10f0`).
 const TABLE_CLEAN_UP: u32 = 0x0043_8af0;
@@ -308,7 +290,11 @@ pub fn is_goal(e: &mut Engine, this: Ptr<AStarSearch>, node: Ptr) -> bool {
                 let node_center = locals.cast::<NiPoint3>();
                 let goal_center = locals.byte_add(0xc).cast::<NiPoint3>();
                 let difference = locals.byte_add(0x18).cast::<NiPoint3>();
-                let data = e.call(NODE_DATA, &args![node]).u32();
+                let data = typed_call!(
+                    crate::extra_data::FAMILY,
+                    0x0041_3f40,
+                    crate::extra_data::records::plane_center(e, node.addr())
+                );
                 let c1 = typed_call!(
                     FAMILY,
                     0x006a_6eb0,
@@ -340,12 +326,20 @@ pub fn is_goal(e: &mut Engine, this: Ptr<AStarSearch>, node: Ptr) -> bool {
             }
         }
     }
-    let data = Ptr::<SearchLocation>::new(e.call(NODE_DATA, &args![node]).u32());
+    let data = Ptr::<SearchLocation>::new(typed_call!(
+        crate::extra_data::FAMILY,
+        0x0041_3f40,
+        crate::extra_data::records::plane_center(e, node.addr())
+    ));
     if e.get(data, SearchLocation::mesh) != e.get(this.at(AStarSearch::goal), SearchLocation::mesh)
     {
         return false;
     }
-    let data = Ptr::<SearchLocation>::new(e.call(NODE_DATA, &args![node]).u32());
+    let data = Ptr::<SearchLocation>::new(typed_call!(
+        crate::extra_data::FAMILY,
+        0x0041_3f40,
+        crate::extra_data::records::plane_center(e, node.addr())
+    ));
     e.get(data, SearchLocation::triangle)
         == e.get(this.at(AStarSearch::goal), SearchLocation::triangle)
 }
@@ -459,7 +453,11 @@ pub(crate) fn init_array(
 /// elements made by `00726bf0`.
 pub fn init_vertices(e: &mut Engine, this: Ptr<SimpleArray>, capacity: u32, size: u32) {
     init_array(e, this, capacity, size, |e, data, size| {
-        e.call(CONSTRUCT_VERTICES, &args![this, data, size]);
+        typed_call!(
+            crate::interface::FAMILY,
+            0x0072_6bf0,
+            crate::interface::small_units::fn_00726bf0(e, this.cast(), data, size)
+        );
     });
 }
 
@@ -536,7 +534,11 @@ pub fn push_index(e: &mut Engine, this: Ptr<SimpleArray>, value: Ptr) -> u32 {
 // Typed from 006918a0
 /// Copies `count` 16-bit values out of a block (`thiscall(array, block, count)`, `0042f5d0`).
 pub fn copy_indices(e: &mut Engine, _this: Ptr<SimpleArray>, block: u32, count: u32) -> u32 {
-    e.call(COPY_BLOCK, &args![block, count << 1]).u32()
+    typed_call!(
+        crate::extra_data::FAMILY,
+        0x0042_f5d0,
+        crate::extra_data::arrays::reallocate(e, block, count << 1)
+    )
 }
 
 // Typed from 00691870
@@ -649,8 +651,11 @@ pub fn reallocate_entries_12(
     block: u32,
     count: u32,
 ) -> u32 {
-    e.call(COPY_BLOCK, &args![block, count.wrapping_mul(12)])
-        .u32()
+    typed_call!(
+        crate::extra_data::FAMILY,
+        0x0042_f5d0,
+        crate::extra_data::arrays::reallocate(e, block, count.wrapping_mul(12))
+    )
 }
 
 // Typed from 006917d0
@@ -666,7 +671,11 @@ pub fn index_array_new(e: &mut Engine, this: Ptr<SimpleArray>) -> Ptr<SimpleArra
 /// Its destructor (`thiscall(array)`): the vtable, then `008454f0` frees the elements.
 pub fn index_array_drop(e: &mut Engine, this: Ptr<SimpleArray>) {
     e.set(this, SimpleArray::vtable, INDEX_ARRAY_VTABLE);
-    e.call(ARRAY_CLEAR, &args![this, 1u32]);
+    typed_call!(
+        dispatch::FAMILY,
+        0x0084_54f0,
+        dispatch::refs::array_clear(e, this.cast(), 1u8)
+    );
 }
 
 // Typed from 0069b2c0
@@ -681,7 +690,11 @@ pub fn edge_array_new(e: &mut Engine, this: Ptr<SimpleArray>) -> Ptr<SimpleArray
 /// Its destructor (`thiscall(array)`).
 pub fn edge_array_drop(e: &mut Engine, this: Ptr<SimpleArray>) {
     e.set(this, SimpleArray::vtable, EDGE_ARRAY_VTABLE);
-    e.call(ARRAY_CLEAR, &args![this, 1u32]);
+    typed_call!(
+        dispatch::FAMILY,
+        0x0084_54f0,
+        dispatch::refs::array_clear(e, this.cast(), 1u8)
+    );
 }
 
 // Typed from 006c7530
@@ -803,7 +816,11 @@ pub fn construct_current_nodes(e: &mut Engine, _array: Ptr, elements: u32, count
 /// The node slots' constructor (`thiscall(slots)`): the count zero, the slots cleared (`memset`).
 pub fn slots_new(e: &mut Engine, this: Ptr) -> Ptr {
     e.set(this.cast::<NodeSlots>(), NodeSlots::count, 0);
-    e.call(MEMSET, &args![this, 0u32, 0x1fdcu32]);
+    typed_call!(
+        crate::crt::FAMILY,
+        0x0040_3d30,
+        crate::crt::mem::memset_wrapper(e, this, 0, 0x1fdcu32)
+    );
     this
 }
 
@@ -812,7 +829,11 @@ pub fn slots_new(e: &mut Engine, this: Ptr) -> Ptr {
 pub fn queue_new(e: &mut Engine, this: Ptr<AStarQueue>) -> Ptr<AStarQueue> {
     let best = float_global(e, MINUS_ONE);
     e.set(this, AStarQueue::best, best);
-    e.call(MEMSET, &args![this.byte_add(4), 0u32, 0x50u32]);
+    typed_call!(
+        crate::crt::FAMILY,
+        0x0040_3d30,
+        crate::crt::mem::memset_wrapper(e, this.byte_add(4), 0, 0x50u32)
+    );
     this
 }
 
@@ -990,7 +1011,7 @@ pub fn bounds_triangle_array_delete(e: &mut Engine, this: Ptr, flags: u32) -> Pt
 pub fn location_array_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     typed_call!(
         FAMILY,
-        LOCATION_ARRAY_DESTRUCT,
+        0x006a_bfc0,
         self::location_array_drop(e, this.cast())
     );
     if flags & 1 != 0 {
@@ -1041,7 +1062,11 @@ pub fn thread_heap_alloc(e: &mut Engine, size: u32, extra: u32) -> u32 {
 /// in that order, and the byte at +0x40 cleared.
 pub fn cache_new(e: &mut Engine, this: Ptr) -> Ptr {
     let base = this.addr();
-    e.call(CACHE_BASE_CTOR, &args![this]);
+    typed_call!(
+        dispatch::FAMILY,
+        0x0049_68b0,
+        dispatch::refs::ref_object_new(e, this.cast())
+    );
     e.mem.set_u32(base, CACHE_VTABLE);
     e.call(0x006e_9050, &args![base + 8]);
     e.call(0x006e_9230, &args![base + 0x20]);
@@ -1059,7 +1084,11 @@ pub fn fwd_68d0(e: &mut Engine, this: Ptr) {
 // Typed from 006a68d0
 /// Runs `0045cec0` on the member at `this + 8` (`thiscall`, plain `RET`).
 pub fn member_8_ctor(e: &mut Engine, this: Ptr) {
-    e.call(MEMBER_8_CTOR, &args![this.addr().wrapping_add(8)]);
+    typed_call!(
+        dispatch::FAMILY,
+        0x0045_cec0,
+        dispatch::refs::release_held(e, Ptr::new(this.addr().wrapping_add(8)))
+    );
 }
 
 // Typed from 006a68f0
@@ -1074,9 +1103,10 @@ pub fn construct_zeroed_fours(e: &mut Engine, _unused: Ptr, storage: u32, count:
             )
             .u32();
         if memory != 0 {
-            e.call(
-                FOUR_FLOATS_CTOR,
-                &args![memory, 0.0f32, 0.0f32, 0.0f32, 0.0f32],
+            typed_call!(
+                crate::extra_data::FAMILY,
+                0x0041_4430,
+                crate::extra_data::records::color_new(e, memory, 0.0, 0.0, 0.0, 0.0)
             );
         }
     }
@@ -1131,14 +1161,22 @@ pub fn los_map_new(
     radius: f32,
 ) -> Ptr {
     let base = this.addr();
-    e.call(REF_OBJECT_CTOR, &args![this]);
+    typed_call!(
+        dispatch::FAMILY,
+        0x0049_68b0,
+        dispatch::refs::ref_object_new(e, this.cast())
+    );
     e.mem.set_u32(base, LOS_MAP_VTABLE);
     typed_call!(
         FAMILY,
-        MAP_CTOR,
+        0x006e_2080,
         los_map::construct(e, Ptr::new(base + 8), 0x25)
     );
-    e.call(ARRAY_CTOR, &args![base + 0x1c]);
+    typed_call!(
+        crate::extra_data::FAMILY,
+        0x0042_f800,
+        crate::extra_data::arrays::navmesh_array_new(e, base + 0x1c)
+    );
     e.mem.set_u32(base + 0x3c, center_x);
     e.mem.set_u32(base + 0x40, center_y);
     e.mem.set_u32(base + 0x44, center_z);
@@ -1177,26 +1215,30 @@ pub fn move_elements_24(e: &mut Engine, _unused: Ptr, destination: u32, source: 
     if destination < source {
         for index in 0..count {
             let offset = index.wrapping_mul(0x24);
-            e.call(
-                MEMMOVE,
-                &args![
+            typed_call!(
+                crate::crt::FAMILY,
+                0x00ec_7230,
+                crate::crt::mem::memmove(
+                    e,
                     destination.wrapping_add(offset),
                     source.wrapping_add(offset),
                     0x24,
-                ],
+                )
             );
         }
     } else if source < destination {
         let mut index = count.wrapping_sub(1) as i32;
         while index >= 0 {
             let offset = (index as u32).wrapping_mul(0x24);
-            e.call(
-                MEMMOVE,
-                &args![
+            typed_call!(
+                crate::crt::FAMILY,
+                0x00ec_7230,
+                crate::crt::mem::memmove(
+                    e,
                     destination.wrapping_add(offset),
                     source.wrapping_add(offset),
                     0x24,
-                ],
+                )
             );
             index -= 1;
         }
@@ -1384,11 +1426,7 @@ pub fn array_clear_sized(e: &mut Engine, this: Ptr<SimpleArray>, free_buffer: u8
 /// (`006a6a40`), vtable `0106b96c`, the location at +0x20a4 (`006dcbb0`), and the words at +0x20cc,
 /// +0x20d8 and +0x20e4 constructed (`006815c0`).
 pub fn sl_point_search_new(e: &mut Engine, this: Ptr) -> Ptr {
-    typed_call!(
-        FAMILY,
-        SEARCH_BASE_CTOR,
-        self::nav_search_new(e, this.cast())
-    );
+    typed_call!(FAMILY, 0x006a_6a40, self::nav_search_new(e, this.cast()));
     e.mem.set_u32(this.addr(), SL_POINT_SEARCH_VTABLE);
     typed_call!(
         FAMILY,

@@ -6,8 +6,6 @@ use engine_core::{args, typed_call, Engine};
 
 use super::{activation_listener, FAMILY};
 
-/// Callees and data.
-const ACTIVATION_LISTENER_BASE_CTOR: u32 = 0x006c_0100;
 const ENTITY_LISTENER_BASE_CTOR: u32 = 0x0061_f580;
 const ENTITY_LISTENER_BASE_DTOR: u32 = 0x0055_4650;
 const OPERATOR_DELETE: u32 = 0x0040_1030;
@@ -20,7 +18,7 @@ const REMOVAL_LISTENER_VTABLE: u32 = 0x0106_c3d4;
 pub fn deactivation_listener_new(e: &mut Engine, this: Ptr) -> Ptr {
     typed_call!(
         FAMILY,
-        ACTIVATION_LISTENER_BASE_CTOR,
+        0x006c_0100,
         activation_listener::activation_listener_new(e, this)
     );
     e.mem.set_u32(this.addr(), DEACTIVATION_LISTENER_VTABLE);

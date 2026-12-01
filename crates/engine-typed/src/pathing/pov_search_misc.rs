@@ -10,7 +10,6 @@ use engine_core::{args, typed_call, Engine};
 const ARRAY_INDEX: u32 = 0x006a_1920;
 const ARRAY_AT: u32 = 0x006e_8f80;
 const PLACEMENT_NEW: u32 = 0x006e_6da0;
-const NODE_CTOR: u32 = 0x006e_2280;
 
 // Typed from 0069f920
 /// Appends a 0x3C-byte node to the array at `this + 0x20`: reserves an index (`006a1920`), takes
@@ -24,7 +23,7 @@ pub fn append_node(e: &mut Engine, this: Ptr, first: u32, second: u32) -> u32 {
     if node != 0 {
         typed_call!(
             FAMILY,
-            NODE_CTOR,
+            0x006e_2280,
             requests::construct_2280(e, Ptr::new(node), first, Ptr::new(second))
         );
     }

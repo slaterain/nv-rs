@@ -15,17 +15,15 @@ use engine_core::{args, typed_call, Engine};
 /// `BSSimpleArray<TeleportLink,1024>` one (`0106d988`).
 const SPACES_VTABLE: u32 = 0x0106_d974;
 const DOORS_VTABLE: u32 = 0x0106_d988;
-/// `006dbcf0` (`thiscall(array, buffer, count)`, `RET 8`): constructs `count` `TeleportLink`s.
-const DOORS_CONSTRUCT_ELEMENTS: u32 = 0x006d_bcf0;
 /// `operator new` (`00401000`, cdecl `(size)`) and `operator delete` (`00401030`).
 const OPERATOR_NEW: u32 = 0x0040_1000;
 const OPERATOR_DELETE: u32 = 0x0040_1030;
-/// `0069cfe0` (thiscall `(target, source)`, `RET 4`).
-const DOOR_ARRAY_SET_SIZE: u32 = 0x0069_cfe0;
+/// `0069cfe0` (thiscall `(source, dest)`, `RET 4`): the folded `CopyTo` body (Xbox PDB name
+/// `BSSimpleArray<CombatSearchDoor,1024>::SetSize`) — copies `source`'s elements into `dest`.
+const DOORS_COPY_TO: u32 = 0x0069_cfe0;
 /// `0076b610` (`thiscall`): whether the array is empty; `00558dd0`, `006a1420` and `006cedb0`
 /// (`thiscall`): the address of an element, of the first and of the last.
 const IS_EMPTY: u32 = 0x0076_b610;
-const FIRST_ELEMENT: u32 = 0x006a_1420;
 const LAST_ELEMENT: u32 = 0x006c_edb0;
 /// The door reference's virtual slot +0x1F4: its position.
 const REFERENCE_POSITION_SLOT: u32 = 0x1f4;
@@ -120,7 +118,7 @@ pub fn teleport_path_compute_length(e: &mut Engine, this: Ptr<TeleportPath>) -> 
         let mut total = 0.0f32;
         let first = typed_call!(
             FAMILY,
-            FIRST_ELEMENT,
+            0x006a_1420,
             pov_search::first_triangle(e, Ptr::new(doors))
         );
         let door = e.mem.u32(first);
@@ -240,7 +238,7 @@ pub fn doors_init(e: &mut Engine, this: Ptr<SimpleArray>, capacity: u32, count: 
         let buffer = e.get(this, SimpleArray::data);
         typed_call!(
             FAMILY,
-            DOORS_CONSTRUCT_ELEMENTS,
+            0x006d_bcf0,
             search::construct_16s(e, this.cast(), buffer, count)
         );
         e.set(this, SimpleArray::size, count);
@@ -252,5 +250,5 @@ pub fn doors_init(e: &mut Engine, this: Ptr<SimpleArray>, capacity: u32, count: 
 /// (shared by identical-code folding) is `0069cfe0(target, this + 0xB4)` (`thiscall(this,
 /// target)`).
 pub fn copy_to_9d9ee0(e: &mut Engine, this: Ptr, target: Ptr) {
-    e.call(DOOR_ARRAY_SET_SIZE, &args![target, this.addr() + 0xb4]);
+    e.call(DOORS_COPY_TO, &args![target, this.addr() + 0xb4]);
 }
