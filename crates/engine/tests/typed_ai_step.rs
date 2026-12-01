@@ -422,7 +422,8 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
     e.mem.set_u32(loaded + 0x14, r.pick(&[node, node, 0]));
     e.mem
         .set_u32(actor + 0x68, r.pick(&[process, process, process, 0]));
-    e.mem.set_u32(actor + 0xa4, e.mem.u32(owner));
+    let value = e.mem.u32(owner);
+    e.mem.set_u32(actor + 0xa4, value);
     e.mem.set_u32(actor + 0xc, r.next());
     e.mem.set_u8(actor + 0x104, r.pick(&[0, 1]) as u8);
     e.mem.set_u32(actor + 0x110, r.pick(&[0xff, 0xff, 3]));
@@ -434,7 +435,8 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
     answer(e, owner, 8, r.pick(&[0, 1, 0xffff_ffff]));
     answer(e, mover, 0x20, r.pick(&[0, 0x3f, 0x400, 0x2a03]));
     e.mem.set_u32(base + 0xc, r.pick(&[7, 0x2a]));
-    e.mem.set_u32(base + 0x110, e.mem.alloc(0x10));
+    let value = e.mem.alloc(0x10);
+    e.mem.set_u32(base + 0x110, value);
     e.mem.set_u32(base + 0x6c, r.pick(&[0, 1]));
     e.mem.set_u32(cell + 0x24, r.pick(&[0, 1]));
     // The 3D.
@@ -465,26 +467,26 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
         process + 0x18c,
         r.pick(&[0, 1, 2, 4, 8, 0x10, 0x1f, 0xd]) as u8,
     );
-    e.mem
-        .set_u32(process + 0x1c0, r.pick(&[0, e.mem.alloc(0x40)]));
+    let value = r.pick(&[0, e.mem.alloc(0x40)]);
+    e.mem.set_u32(process + 0x1c0, value);
     e.mem
         .set_u32(process + 0x1d4, r.pick(&[0, 0x3f00_0000, 0x7fc0_0000]));
-    e.mem
-        .set_u32(process + 0x220, r.pick(&[0, e.mem.alloc(0x10)]));
+    let value = r.pick(&[0, e.mem.alloc(0x10)]);
+    e.mem.set_u32(process + 0x220, value);
     e.mem.set_u8(process + 0x128, r.pick(&[0, 1]) as u8);
     e.mem.set_u8(process + 0x12a, r.pick(&[0, 1]) as u8);
     e.mem.set_u8(process + 0x2f4, r.pick(&[0, 1]) as u8);
     e.mem.set_u32(process + 0x3c4, r.pick(&FLOATS));
     e.mem.set_u32(process + 0x3c8, r.pick(&FLOATS));
-    e.mem
-        .set_u32(process + 0x3dc, r.pick(&[0, e.mem.alloc(0x20)]));
+    let value = r.pick(&[0, e.mem.alloc(0x20)]);
+    e.mem.set_u32(process + 0x3dc, value);
     e.mem
         .set_u32(process + 0x3e8, r.pick(&[0, 1, 2, 3, 4, 5, 6, 7, 8]));
     e.mem.set_u32(process + 0x3ec, r.pick(&FLOATS));
-    e.mem
-        .set_u32(process + 0x3f0, r.pick(&[0, e.mem.alloc(0x10)]));
-    e.mem
-        .set_u32(process + 0x3f4, r.pick(&[0, e.mem.alloc(0x10)]));
+    let value = r.pick(&[0, e.mem.alloc(0x10)]);
+    e.mem.set_u32(process + 0x3f0, value);
+    let value = r.pick(&[0, e.mem.alloc(0x10)]);
+    e.mem.set_u32(process + 0x3f4, value);
     let mut pending = 0;
     for bit in PENDING {
         if r.next() & 1 != 0 {
@@ -509,13 +511,16 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
     answer(e, process, 0x4d0, r.pick(&[0, 0xc8, 0xc9]));
     answer(e, process, 0x2b0, r.pick(&[0, 1]));
     answer(e, process, 0x2b8, r.pick(&[0, 1]));
-    answer(e, process, 0x718, r.pick(&[0, e.mem.alloc(0x10)]));
+    let value = r.pick(&[0, e.mem.alloc(0x10)]);
+    answer(e, process, 0x718, value);
     answer(e, process, 0x724, r.pick(&[0, held]));
-    answer(e, process, 0x728, r.pick(&[0, e.mem.alloc(0x10)]));
+    let value = r.pick(&[0, e.mem.alloc(0x10)]);
+    answer(e, process, 0x728, value);
     answer(e, process, 0x454, r.pick(&[0, 1]));
     answer(e, process, 0x404, r.pick(&[0, 1]));
     answer(e, process, 0x27c, r.pick(&[0, base]));
-    answer(e, process, 0x1b8, r.pick(&[0, e.mem.alloc(0x40)]));
+    let value = r.pick(&[0, e.mem.alloc(0x40)]);
+    answer(e, process, 0x1b8, value);
     e.mem.set_u8(base + 0x20, r.pick(&[8, 0x10, 3]) as u8);
     // The actor's slots' stand-in answers.
     let animation = e.mem.alloc(0x40);
@@ -542,7 +547,8 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
         0x01, 0x10, 0x11, 0x12, 0x13, 0x15, 0x17, 0x1a, 0x1b, 0x21, 0x30, 0x31, 0x35, 0x36, 0x3d,
         0x60, 0x63, 0x64, 0x76,
     ] {
-        set_answer(e, tag, r.pick(&[0, 1, 2, 0xff, e.mem.alloc(0x10)]));
+        let value = r.pick(&[0, 1, 2, 0xff, e.mem.alloc(0x10)]);
+        set_answer(e, tag, value);
     }
     for tag in [
         0x04, 0x0b, 0x1f, 0x3f, 0x40, 0x43, 0x44, 0x61, 0x62, 0x66, 0x7a, 0x92,
@@ -552,7 +558,8 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
     set_answer(e, 0x08, r.pick(&[animation, 0]));
     set_answer(e, 0x0a, r.pick(&[0, 1, 2]));
     set_answer(e, 0x0c, r.pick(&[0, 3, 6]));
-    set_answer(e, 0x0d, r.pick(&[0, e.mem.alloc(0x10)]));
+    let value = r.pick(&[0, e.mem.alloc(0x10)]);
+    set_answer(e, 0x0d, value);
     set_answer(e, 0x0e, r.pick(&[0, 3, 6]));
     set_answer(e, 0x33, base);
     let scene = e.mem.alloc(0x40);
@@ -567,7 +574,8 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
     let holder = e.mem.alloc(8);
     e.mem.set_u32(holder, r.next());
     set_answer(e, 0x54, r.pick(&[0, holder]));
-    set_answer(e, 0x56, r.pick(&[0, e.mem.alloc(0x20)]));
+    let value = r.pick(&[0, e.mem.alloc(0x20)]);
+    set_answer(e, 0x56, value);
     set_answer(e, 0x57, r.pick(&FLOATS));
     let point = e.mem.alloc(0x10);
     for i in 0..3 {
@@ -582,7 +590,8 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
     set_answer(e, LIGHT_COUNT, r.pick(&[1, 2, 3]));
     set_answer(e, 0x74, r.pick(&FLOATS));
     set_answer(e, 0x78, r.pick(&FLOATS));
-    set_answer(e, 0x79, r.pick(&[parent, 0, e.mem.alloc(0x10)]));
+    let value = r.pick(&[parent, 0, e.mem.alloc(0x10)]);
+    set_answer(e, 0x79, value);
     set_answer(e, 0x7f, r.pick(&[node, 0]));
     set_answer(e, 0x82, r.pick(&[node, 0]));
     set_answer(e, 0x83, r.pick(&[node, 0]));
@@ -598,7 +607,8 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
         .set_u32(FADE_PLAYER + 4, r.pick(&[0x3f80_0000, 0x4000_0000]));
     e.mem.set_u32(FADE_ACTOR + 4, r.pick(&[0x3f00_0000, 0]));
     e.mem.set_u8(RELOAD_GUARD, r.pick(&[0, 1]) as u8);
-    e.mem.set_u32(SINGLETON, e.mem.alloc(0x10));
+    let value = e.mem.alloc(0x10);
+    e.mem.set_u32(SINGLETON, value);
     e.mem.set_u32(EXPLOSION_TIME, r.pick(&FLOATS));
     e.mem.set_u8(WARNING_ONCE, r.pick(&[0, 1]) as u8);
     e.mem.set_u32(ENABLE_RESET, 0x3e80_0000);
@@ -620,8 +630,10 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
     // The muzzle flash and the process lists' list of two.
     let flash = e.mem.alloc(0x20);
     e.mem.set_u32(flash + 0xc, r.pick(&[node, node, node, 0]));
-    e.mem.set_u32(flash + 0x10, r.pick(&[0, e.mem.alloc(0x10)]));
-    e.mem.set_u32(flash + 0x14, e.mem.alloc(0x10));
+    let value = r.pick(&[0, e.mem.alloc(0x10)]);
+    e.mem.set_u32(flash + 0x10, value);
+    let value = e.mem.alloc(0x10);
+    e.mem.set_u32(flash + 0x14, value);
     e.mem.set_u32(flash + 0x18, r.pick(&[0, weapon]));
     e.mem.set_u32(flash + 0x1c, actor);
     e.mem.set_u8(flash, r.pick(&[0, 1]) as u8);
