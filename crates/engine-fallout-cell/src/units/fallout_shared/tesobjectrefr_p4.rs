@@ -3039,7 +3039,7 @@ pub fn tes_object_refr_activate(
         if me != player(e)
             && !(e.hook_users(engine_core::extend::Hook::DoActivate) != 0
                 && e.site(0x0057_3512, &[me]).is_some())
-            && !fn_00572d30(e, this, 1)
+            && !e.call(0x0057_2d30, &args![this, 1u32]).bool()
         {
             fn_00572d50(e, this, 2);
             fn_00572e10(e, this, activator);

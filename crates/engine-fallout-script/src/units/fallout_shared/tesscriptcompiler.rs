@@ -9,6 +9,9 @@ use crate::prelude::*;
 const CONSOLE_COMMANDS: u32 = 0x0118_e8e0;
 /// The script command table: definitions for opcodes 0x1000 to 0x127f.
 const SCRIPT_COMMANDS: u32 = 0x0119_0910;
+/// `ScriptCompiler::GetFunctionDef` (`005b1120`) as the compiler calls it (PC `005b0d3b`,
+/// `005b16d3`): by address, the game update family types it.
+const GET_FUNCTION_DEF: u32 = 0x005b_1120;
 
 // Translated from 005b1120 (PC disassembly, FalloutNV.exe 1.4.0.525)
 /// `ScriptCompiler::GetFunctionDef` (Xbox PDB), `cdecl`: the address of the
@@ -1483,7 +1486,7 @@ pub fn script_compiler_replace_variables_and_functions(
                     let opcode = e.mem.u16(word + 0x208);
                     put_u16(e, out, &mut count, opcode);
                     let opcode = e.mem.i32(word + 0x208);
-                    let definition = script_compiler_get_function_def(e, opcode).addr();
+                    let definition = e.call(GET_FUNCTION_DEF, &args![opcode as u32]).u32();
                     if definition == 0 {
                         script_compiler_script_error(e, data, TEXT_UNDEFINED_FUNCTION, &[word]);
                         return 0;
@@ -2077,7 +2080,7 @@ pub fn script_compiler_compile_line(
             0x9 | 0xc | 0xd | 0xe => {}
             _ => {
                 let opcode = word_at(e, line, 0x410);
-                let definition = script_compiler_get_function_def(e, opcode as i32).addr();
+                let definition = e.call(GET_FUNCTION_DEF, &args![opcode]).u32();
                 if definition == 0 {
                     script_compiler_script_error(e, data, TEXT_UNKNOWN_FUNCTION_CODE, &[opcode]);
                     return fail(e);

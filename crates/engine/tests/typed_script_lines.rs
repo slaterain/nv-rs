@@ -16,6 +16,7 @@ use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
 use engine_core::typed::leaf;
 use engine_typed::crt;
+use engine_typed::game_update;
 use engine_typed::script_lines::{self, runner};
 use engine_typed::scripts;
 
@@ -414,6 +415,8 @@ impl Common for Diff {
             .family(&crt::CRT)
             .family(&leaf::LEAVES)
             .allow_nan_payloads()
+            // The command record lookup is the game update family's (typed_game_update.rs).
+            .goes_by_address(&[0x005b_1120])
     }
 }
 
@@ -507,6 +510,78 @@ fn script_lines_evaluate_line() {
             7,
             case.word(1),
             case.word(2),
+        ]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The block records' handlers answered in place (`script_blocks::block_test`): `Begin` lines of
+/// block types 0 to 3 whose records hold the exe's handlers (`GameMode` `005c42a0`, `MenuMode`
+/// `005c4240` or JIP LN's routine in its word, `OnActivate` `005ca3f0`, `OnAdd` `005ca200`), with
+/// the game update family named: its run calls the typed handlers direct, the translation's run
+/// calls through the record's word. The extenders' seams on or off, with or without a reference,
+/// the parser's answer either way.
+#[test]
+fn script_lines_evaluate_line_block_handlers() {
+    Diff::new(entry!(
+        0x005e_1550,
+        runner::run_line(Ptr<_>, Ptr<_>, i32, Ptr<_>, Ptr<_>, u32, Ptr<_>, u32, bool, bool) -> bool
+    ))
+    .common()
+    .family(&game_update::GAME_UPDATE)
+    // The action flags (the extra data family's) and the menu mode test (the interface family's).
+    .goes_by_address(&[0x0041_b3a0, 0x0041_b470, 0x0070_2360])
+    // Read in place by the typed handlers: a form's type, a reference's extra list, the byte
+    // `GameMode` tests.
+    .ignore_calls(&[0x0040_1170, 0x005d_43c0, 0x005c_42d0])
+    .inputs(&[
+        Input::Of(&[0, 1, 2, 3]),
+        Input::Flag,
+        Input::Flag,
+        Input::Flag,
+        Input::Flag,
+    ])
+    .setup(|e, case| {
+        world(e);
+        extenders(e, case.word(3) != 0);
+        let menu_mode = if case.word(1) != 0 {
+            BLOCK_HANDLER
+        } else {
+            0x005c_4240
+        };
+        for (kind, handler) in [0x005c_42a0, menu_mode, 0x005c_a3f0, 0x005c_a200]
+            .into_iter()
+            .enumerate()
+        {
+            e.mem.set_u32(BLOCK_TYPES + kind as u32 * 0x28 + 8, handler);
+        }
+        // The parser (by address: `overridable.tsv`) answers the case's flag and leaves 0; the
+        // action flags and the menu mode test answer from the same flag.
+        e.mem.set_u32(ANSWER_BLOCK, case.word(4));
+        e.register(0x005a_ccb0, |e, a| {
+            e.mem.set_u32(SEEN + 0x10, a[0] ^ a[2].rotate_left(3));
+            e.mem.set_u32(a[7], 0);
+            ret(e.mem.u32(ANSWER_BLOCK))
+        });
+        e.register(0x0041_b3a0, |e, a| {
+            e.mem.set_u32(SEEN + 0x14, a[0] ^ a[1]);
+            ret(e.mem.u32(ANSWER_BLOCK))
+        });
+        e.register(0x0041_b470, |e, a| {
+            e.mem.set_u32(SEEN + 0x18, a[0] ^ a[1].rotate_left(5));
+            ret(0)
+        });
+        e.register(0x0070_2360, |e, _| ret(e.mem.u32(ANSWER_BLOCK)));
+        let kind = case.word(0) as u8;
+        let code = [0u8, 0, 0, 0, kind, 0, 4, 0, 0, 0];
+        let w = script_world(e, &code, false);
+        let reference = if case.word(2) != 0 { form(e, 0x3b) } else { 0 };
+        let length = e.mem.alloc(4);
+        e.mem.set_u32(length, 6);
+        let skip = e.mem.alloc(4);
+        vec![
+            w.runner, w.script, 0x10, reference, length, 4, skip, 7, 0, 0,
         ]
     })
     .run()

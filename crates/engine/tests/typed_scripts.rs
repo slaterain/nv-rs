@@ -433,6 +433,8 @@ impl Common for Diff {
             .family(&crt::CRT)
             .family(&leaf::LEAVES)
             .allow_nan_payloads()
+            // The command record lookup is the game update family's (typed_game_update.rs).
+            .goes_by_address(&[0x005b_1120])
     }
 }
 
@@ -1076,6 +1078,7 @@ fn scripts_read_operand() {
     .family(&scripts::SCRIPTS)
     .family(&crt::CRT)
     .family(&leaf::LEAVES)
+    .goes_by_address(&[0x005b_1120])
     .inputs(&[
         Input::Of(operands),
         Input::Flag,

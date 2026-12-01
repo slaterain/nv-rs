@@ -797,7 +797,8 @@ pub fn fn_005a8ef0(e: &mut Engine, this: Ptr<ScriptLocals>, form: u32, mask: u32
         .call(0x005a_90b0, &args![this, form, 0u32])
         .ptr::<ActionObject>();
     if action.is_null() {
-        fn_005a8d20(e, this, form);
+        // By address (PC 005a8f17): the game update family types it.
+        e.call(0x005a_8d20, &args![this, form]);
         return false;
     }
     e.get(action, ActionObject::iFlags) & mask != 0
@@ -1373,7 +1374,8 @@ pub fn script_locals_save_game(e: &mut Engine, this: Ptr<ScriptLocals>, buffer: 
             let effect_data = e.get(this, ScriptLocals::m_pScriptEffectData).addr();
             e.call(BUFFER_SAVE_BYTES, &args![buffer, effect_data, 8u32, 0u32]);
         }
-        let any_form_flag = fn_005a8ef0(e, this, 0, 0x1000);
+        // By address (PC 005a9ef3): the game update family types it.
+        let any_form_flag = e.call(0x005a_8ef0, &args![this, 0u32, 0x1000u32]).bool();
         e.mem.set_u8(flag, any_form_flag as u8);
         e.call(BUFFER_SAVE_BYTES, &args![buffer, flag, 1u32, 0u32]);
     });
