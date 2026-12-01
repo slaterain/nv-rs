@@ -539,9 +539,9 @@ fn normalized<R: Real>(e: &Engine, this: u32, time: f32) -> u32 {
 }
 
 /// An interpolator's transform `Update` (slot +0x8c, `(time, target, &transform)`): the compact
-/// B-spline and the path interpolators' directly when the slot holds one, any other through the
-/// vtable (the transform and blend interpolators' are kNVSE's, `overridable.tsv`, so they stay
-/// virtual).
+/// B-spline, the path and the accumulation blend interpolators' directly when the slot holds one,
+/// any other through the vtable (the transform and blend interpolators' are kNVSE's,
+/// `overridable.tsv`, so they stay virtual).
 pub(crate) fn transform_slot(
     e: &mut Engine,
     interpolator: u32,
@@ -562,6 +562,12 @@ pub(crate) fn transform_slot(
             FAMILY,
             0x00a3_f120,
             super::path::update(e, this, f32::from_bits(time), target, out)
+        )
+    } else if slot == 0x00a3_a580 {
+        typed_call!(
+            FAMILY,
+            0x00a3_a580,
+            super::accum::update(e, this, f32::from_bits(time), Ptr::new(target), out)
         )
     } else {
         e.vcall(

@@ -1,7 +1,7 @@
 //! The bip node's controller walk and a multi-target transform controller's bone updates, with the
 //! small tests and setters they make on the controller, the transform and the bone.
 
-use super::FAMILY;
+use super::{bone, transform, FAMILY};
 use crate::{dispatch, pathing};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
@@ -28,20 +28,9 @@ const INTERPOLATORS: u32 = 0x34;
 const INTERPOLATOR_SIZE: u32 = 0x30;
 const TARGETS: u32 = 0x38;
 const TARGET_COUNT: u32 = 0x3c;
-/// The transform's constructor (`00494260`), its translation's test (`004942c0`) and the rotation
-/// and scale getters (`0048d150`, `00495460` in ST0); the bone's translation and scale setters
-/// (`00440460`, `00440490`).
-const TRANSFORM_CONSTRUCTOR: u32 = 0x0049_4260;
-const TRANSLATE_VALID: u32 = 0x0049_42c0;
-const ROTATE_OF: u32 = 0x0048_d150;
-const SCALE_OF: u32 = 0x0049_5460;
-const SET_TRANSLATE: u32 = 0x0044_0460;
-const SET_SCALE: u32 = 0x0044_0490;
 /// `FLT_MAX` (`01023900`, a float) and `2.0` (`01011590`, a double).
 const LARGEST: u32 = 0x0102_3900;
 const TWO: u32 = 0x0101_1590;
-/// A matrix column set from three floats (`004b4660`, `thiscall(matrix, column, x, y, z)`).
-const MATRIX_SET_COLUMN: u32 = 0x004b_4660;
 
 // Typed from 004f0040
 /// `BSBipNode::UpdateAllButBip` (`thiscall(node, time)`): for each of the node's controllers (the
@@ -95,12 +84,20 @@ fn update_target(
     if !gave {
         return false;
     }
-    if e.call(TRANSLATE_VALID, &args![transform]).bool() {
+    if typed_call!(
+        FAMILY,
+        0x0049_42c0,
+        transform::translate_valid(e, transform)
+    ) {
         let translate = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, transform));
-        e.call(SET_TRANSLATE, &args![target, translate]);
+        typed_call!(
+            FAMILY,
+            0x0044_0460,
+            bone::set_translate(e, Ptr::new(target), Ptr::new(translate))
+        );
     }
     if typed_call!(FAMILY, 0x004f_02e0, rotation_valid(e, transform)) {
-        let rotate = e.call(ROTATE_OF, &args![transform]).ptr();
+        let rotate = typed_call!(FAMILY, 0x0048_d150, transform::rotate_of(e, transform));
         typed_call!(
             FAMILY,
             0x004f_0160,
@@ -108,8 +105,12 @@ fn update_target(
         );
     }
     if typed_call!(FAMILY, 0x004f_0320, scale_valid(e, transform)) {
-        let scale = e.call(SCALE_OF, &args![transform]).f64();
-        e.call(SET_SCALE, &args![target, to_float(scale).to_bits()]);
+        let scale = typed_call!(FAMILY, 0x0049_5460, transform::scale_of(e, transform));
+        typed_call!(
+            FAMILY,
+            0x0044_0490,
+            bone::set_scale(e, Ptr::new(target), scale)
+        );
     }
     true
 }
@@ -128,7 +129,7 @@ pub fn update_all_but_target(e: &mut Engine, this: Ptr, time: f32, inverse: u8) 
     }
     let time_bits = time.to_bits();
     e.with_stack(0x20, |e, transform| {
-        e.call(TRANSFORM_CONSTRUCTOR, &args![transform]);
+        typed_call!(FAMILY, 0x0049_4260, transform::construct(e, transform));
         let last = i32::from(e.mem.u16(this.addr().wrapping_add(TARGET_COUNT))) - 1;
         let target_at = |e: &Engine, i: i32| {
             let targets = e.mem.u32(this.addr().wrapping_add(TARGETS));
@@ -286,9 +287,10 @@ pub fn to_rotation(e: &mut Engine, this: Ptr, matrix: Ptr) {
         [add(xz, wy), sub(yz, wx), one_minus(xx, yy)],
     ];
     for (column, [c0, c1, c2]) in (0u32..).zip(columns) {
-        e.call(
-            MATRIX_SET_COLUMN,
-            &args![matrix, column, c0.to_bits(), c1.to_bits(), c2.to_bits()],
+        typed_call!(
+            FAMILY,
+            0x004b_4660,
+            bone::set_column(e, matrix, column, c0, c1, c2)
         );
     }
 }

@@ -236,6 +236,9 @@ impl Common for Diff {
             .family(&animation::ANIMATION)
             .family(&scene::SCENE)
             .family(&engine_typed::multibound::MULTIBOUND)
+            // The flag object's test (the extra data family's, a stand-in here) and the update data's
+            // constructor (the game update family's), which the queued update calls directly.
+            .goes_by_address(&[0x0042_ce10, 0x0043_d410])
     }
 
     /// `ConsolidateSimIslands` (`0062c430`, the collision family's): typed (its gathering and the

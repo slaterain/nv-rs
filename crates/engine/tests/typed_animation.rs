@@ -67,9 +67,15 @@ const PLAIN: [u32; 5] = [
 /// stand-in on both sides) and `NiQuaternion::operator-`, which the blend does in place.
 const SQRT: u32 = 0x00ec_6040;
 const QUATERNION_NEGATE: u32 = 0x00a6_dbd0;
+/// The C runtime's `fabs` (`00408860`), which the scale setter reaches: `00408840`'s translation calls
+/// it as a function, the pathing family's by address.
+const FABS: u32 = 0x0040_8860;
 
-/// The answer a test sets: the translation's test.
-const TAG_TRANSLATE_VALID: u32 = 0x01;
+// Whether the transforms the stand-in interpolators give have their translation set (a test may
+// unset it: `-FLT_MAX` in its `x`). Every set-up starts it set ([`stand_ins`]).
+thread_local! {
+    static TRANSLATE_SET: Cell<bool> = const { Cell::new(true) };
+}
 
 fn ret(eax: u32) -> Ret {
     Ret {
@@ -252,37 +258,25 @@ fn stand_ins(e: &mut Engine) {
         words(e, a[0], &a[1..4]);
         ret(a[0])
     });
-    // The transform's constructor: a marker in its eight words.
-    e.register(0x0049_4260, |e, a| {
-        log(e, 0x4260, a[0]);
-        for k in 0..8 {
-            e.mem.set_u32(a[0] + 4 * k, 0x1111_1111 * (k + 1));
-        }
-        ret(a[0])
+    // The transform's constructor, its translation's test and its rotation and scale getters, the
+    // bone's translation and scale setters and the matrix's column set are the family's own and run
+    // for real on both sides; the constant the translation's test reads (`FLT_MAX`, `0101d890`).
+    e.map(0x0101_d000, 0x1000);
+    e.mem.set_u32(0x0101_d890, 0x7f7f_ffff);
+    TRANSLATE_SET.with(|t| t.set(true));
+    // The C runtime's NaN and exception paths of `fabs` (`_handle_qnan1`, `_except1`), which the
+    // bone's scale setter reaches on a NaN or an infinity: they set `errno` through the thread's
+    // data, which no Diff engine has. Each puts back the saved control word (its last word) and
+    // answers its value, as they do.
+    e.register(0x00ed_5837, |e, a| {
+        log(e, 0x5837, a[0]);
+        leaf::ctrlfp(e, a[3], 0xffff);
+        ret_f(f64::from_bits(u64::from(a[1]) | u64::from(a[2]) << 32))
     });
-    // The translation's test answers what the test set; the rotation getter answers the rotation
-    // (+0xc), the scale getter the scale (+0x1c) in ST0.
-    e.register(0x0049_42c0, logged::<TAG_TRANSLATE_VALID>);
-    e.register(0x0048_d150, |e, a| {
-        log(e, 0xd150, a[0]);
-        ret(a[0] + 0xc)
-    });
-    e.register(0x0049_5460, |e, a| {
-        log(e, 0x5460, a[0]);
-        ret_f(f64::from(f32::from_bits(e.mem.u32(a[0] + 0x1c))))
-    });
-    // The bone's translation and scale setters.
-    e.register(0x0044_0460, logged::<0x02>);
-    e.register(0x0044_0490, logged::<0x03>);
-    // A matrix column (`thiscall(matrix, column, x, y, z)`), rows of three floats.
-    e.register(0x004b_4660, |e, a| {
-        log(e, 0x4660, a[1]);
-        if a[1] < 3 {
-            for k in 0..3u32 {
-                e.mem.set_u32(a[0] + 0xc * k + 4 * a[1], a[2 + k as usize]);
-            }
-        }
-        ret(0)
+    e.register(0x00ed_588c, |e, a| {
+        log(e, 0x588c, a[1]);
+        leaf::ctrlfp(e, a[6], 0xffff);
+        ret_f(f64::from_bits(u64::from(a[4]) | u64::from(a[5]) << 32))
     });
     // The square root (its double argument in two words, the result in ST0), by address on both
     // sides ([`Common::common`]).
@@ -302,7 +296,12 @@ fn stand_ins(e: &mut Engine) {
 /// rotation's test reads) and the scale (`f + 1`).
 fn transform_words(case: &Case, f: usize) -> [u32; 8] {
     let b = |i| bits(case, f + i);
-    [b(5), ONE, TWO, b(2), b(0), b(3), b(4), b(1)]
+    let x = if TRANSLATE_SET.with(Cell::get) {
+        b(5)
+    } else {
+        LOWEST
+    };
+    [x, ONE, TWO, b(2), b(0), b(3), b(4), b(1)]
 }
 
 /// The case's transform floats: the rotation's x and the scale from the operand classes (the invalid
@@ -438,6 +437,7 @@ impl Common for Diff {
             .family(&pathing::PATHING)
             .family(&leaf::LEAVES)
             .translation_calls_plainly(&plain)
+            .translation_calls_plainly(&[FABS])
             .goes_by_address(&[SQRT])
             .ignore_calls(&[QUATERNION_NEGATE])
             .allow_nan_payloads()
@@ -472,7 +472,7 @@ fn animation_update_all_but_bip() {
             .max_cases(256)
             .setup(|e, case| {
                 stand_ins(e);
-                set_logged_answer(e, TAG_TRANSLATE_VALID, 1);
+                TRANSLATE_SET.with(|t| t.set(true));
                 let node = block(e, 0x40, &[0; 16]);
                 let mut next = 0;
                 for (n, class) in CHAINS[case.word(0) as usize].iter().enumerate().rev() {
@@ -520,7 +520,7 @@ fn animation_update_all_but_target() {
         .max_cases(512)
         .setup(|e, case| {
             stand_ins(e);
-            set_logged_answer(e, TAG_TRANSLATE_VALID, case.word(5));
+            TRANSLATE_SET.with(|t| t.set(case.word(5) != 0));
             let w = [case.word(0), case.word(1), case.word(3), case.word(4)];
             let c = controller(e, case, w, 7);
             vec![c, bits(case, 6), case.word(2)]
@@ -1409,9 +1409,9 @@ fn animation_normalize() {
 /// `_CIfmod` (the C runtime family's, its own tests): a stand-in on both sides, `fmod` of the two
 /// doubles in ST0.
 const FMOD: u32 = 0x00ec_913a;
-/// `NiControllerSequence::Update` (kNVSE's): a stand-in that logs its words and makes the sequence
-/// inactive when the sequence's word at +0x48 says so.
-const SEQUENCE_UPDATE: u32 = 0x00a3_4ba0;
+/// A sequence's `Deactivate` (slot +0x8c, the manager test's sequences): a stand-in that logs its
+/// words and makes the sequence inactive.
+const DEACTIVATE: u32 = 0x00ff_2400;
 /// The physics blend controller's gains for a time (a stand-in on both sides) and the class the cast
 /// looks for.
 const GAINS_AT: u32 = 0x00c9_a8c0;
@@ -1461,12 +1461,11 @@ fn controller_world(e: &mut Engine) {
         let double = |i: usize| f64::from_bits(u64::from(a[i]) | (u64::from(a[i + 1]) << 32));
         ret_f(double(0) % double(2))
     });
-    e.register(SEQUENCE_UPDATE, |e, a| {
-        log(e, 0x4ba0, a[0]);
-        log(e, 0x1_4ba0, a[1]);
-        log(e, 0x2_4ba0, a[2]);
-        let state = e.mem.u32(a[0] + 0x48);
-        e.mem.set_u32(a[0] + 0x44, state);
+    e.register(DEACTIVATE, |e, a| {
+        log(e, 0x8c8c, a[0]);
+        log(e, 0x1_8c8c, a[1]);
+        log(e, 0x2_8c8c, a[2]);
+        e.mem.set_u32(a[0] + 0x44, 0);
         ret(0)
     });
     e.register(GAINS_AT, |e, a| {
@@ -1728,6 +1727,21 @@ fn animation_multi_target_update() {
     });
 }
 
+/// A controller sequence for the manager's update (0x80 bytes, its own vtable, `Deactivate` the stand-in
+/// [`DEACTIVATE`]): easing out (state 3) from 0 to `end` (below the time: it goes inactive), its
+/// offset 0, its destination frame and last time unset, no partner, items or notes, its weight and
+/// frequency 1 and its key range 0 .. 1 (looped).
+fn manager_sequence(e: &mut Engine, end: u32) -> u32 {
+    let s = object(e, 0x80, 0, &[]);
+    let vt = e.mem.u32(s);
+    e.mem.set_u32(vt + 0x8c, DEACTIVATE);
+    words(e, s + 4, &[0; 0x1f]);
+    words(e, s + 0x1c, &[ONE]);
+    words(e, s + 0x28, &[ONE, 0, ONE, LOWEST]);
+    words(e, s + 0x44, &[3, 0, 0, end, LOWEST]);
+    s
+}
+
 #[test]
 fn animation_manager_update() {
     // The flags; the active sequences' count; which go inactive (bit i: sequence i); the time.
@@ -1750,10 +1764,12 @@ fn animation_manager_update() {
             e.mem.set_u32(m + 8, case.word(0));
             let base = e.mem.alloc(0x10);
             for i in 0..4u32 {
-                let s = block(e, 0x50, &[0x2222_2222; 20]);
-                e.mem.set_u32(s + 0x44, 2);
-                let state = u32::from(case.word(2) >> i & 1 == 0);
-                e.mem.set_u32(s + 0x48, state);
+                let end = if case.word(2) >> i & 1 != 0 {
+                    0xff7f_fffe
+                } else {
+                    0x7f7f_fffe
+                };
+                let s = manager_sequence(e, end);
                 e.mem.set_u32(base + 4 * i, s);
             }
             words(e, m + 0x44, &[base, 4, case.word(1)]);

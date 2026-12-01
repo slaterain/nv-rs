@@ -1172,19 +1172,19 @@ impl<'a> SolverMachine<'a> {
     /// `CALL 00d893a0` (`hkSolver_solveStiffSpringChain`).
     fn call_stiff_spring_chain(&mut self) {
         let [a, b, c, d, f] = self.chain_arguments();
-        hk_solver_solve_stiff_spring_chain(self.e, a, b, c, d, f);
+        self.e.call(0x00d8_93a0, &args![a, b, c, d, f]);
     }
 
     /// `CALL 00d89690` (`hkSolver_solveBallAndSocketChain`).
     fn call_ball_and_socket_chain(&mut self) {
         let [a, b, c, d, f] = self.chain_arguments();
-        hk_solver_solve_ball_and_socket_chain(self.e, a, b, c, d, f);
+        self.e.call(0x00d8_9690, &args![a, b, c, d, f]);
     }
 
     /// `CALL 00d8a3a0` (`hkSolver_solvePoweredChain`).
     fn call_powered_chain(&mut self) {
         let [a, b, c, d, f] = self.chain_arguments();
-        hk_solver_solve_powered_chain(self.e, a, b, c, d, f);
+        self.e.call(0x00d8_a3a0, &args![a, b, c, d, f]);
     }
 }
 

@@ -1,35 +1,29 @@
 //! An actor's postponed scene graph update: `Animation::UpdateQueuedScenegraph` (`00493930`), which
 //! the bone pass after the frame is shown (`0096c970`) runs for every high-process actor, and
 //! `Animation::UpdateSceneGraphNoController` (`00493bd0`), which the AI threads call while they
-//! animate (and which postpones the update while main draws). The animation root's downward pass is
-//! the scene family's, called directly; the controllers' detach and restore stay by address.
+//! animate (and which postpones the update while main draws); with the animation's flag setters and
+//! `NiPointer`'s constructor from a pointer. The animation root's downward pass is the scene
+//! family's, and the setting, the flag object's test, the update data's constructor, the
+//! controllers' set and the pointer's release are the other families' (all called directly).
 
-use crate::{dispatch, scene};
+use super::FAMILY;
+use crate::{dispatch, extra_data, game_update, multibound, scene};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
-use engine_core::{args, typed_call, Engine};
+use engine_core::{typed_call, Engine};
 
 /// `Animation`'s fields: the flag byte (+0), the animation root (`NiPointer`, +0x8), the
 /// accumulation root (+0xc), the time (+0xd0).
 const ANIM_ROOT: u32 = 0x08;
 const ACCUM_ROOT: u32 = 0x0c;
 const TIME: u32 = 0xd0;
-/// The flag set (`00493880(this, value, mask)`) and the pending bit (2).
-const FLAG_SET: u32 = 0x0049_3880;
-const FLAG_PENDING: u32 = 2;
-/// The integer setting's value address (`0043d4d0`) of the limit (`011c3ea4`, the thread count), the
-/// global byte that forces the update (`011e07a8`), the flag object (`011ddf38`) and its test
-/// (`0042ce10`).
-const SETTING_VALUE_ADDRESS: u32 = 0x0043_d4d0;
+/// The pending bit of the flag byte (the scene graph update is postponed).
+const FLAG_PENDING: u8 = 2;
+/// The integer setting (`011c3ea4`, the limit: the thread count), the global byte that forces the
+/// update (`011e07a8`) and the flag object (`011ddf38`).
 const SETTING_SCENE_GRAPH_LIMIT: u32 = 0x011c_3ea4;
 const SCENE_GRAPH_ALWAYS_UPDATE: u32 = 0x011e_07a8;
 const FLAG_OBJECT_GLOBAL: u32 = 0x011d_df38;
-const FLAG_OBJECT_CHECK: u32 = 0x0042_ce10;
-/// The update data's constructor (`0043d410`, `thiscall(data, time, 1, 0)`), the controllers' set
-/// (`00a5c000`), `NiPointer`'s init from a pointer (`00633c90`) and release (`0045cec0`).
-const UPDATE_DATA_CONSTRUCT: u32 = 0x0043_d410;
-const NI_POINTER_INIT: u32 = 0x0063_3c90;
-const NI_POINTER_RELEASE: u32 = 0x0045_cec0;
 
 fn pointer_get(e: &mut Engine, slot: u32) -> u32 {
     typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, slot))
@@ -44,21 +38,74 @@ fn controllers(e: &mut Engine, object: u32) -> u32 {
     .addr()
 }
 
+/// `NiObjectNET::SetControllers` (`00a5c000`, the scene family's) of `object`, a typed call.
+fn set_controllers(e: &mut Engine, object: u32, controllers: u32) {
+    typed_call!(
+        scene::FAMILY,
+        0x00a5_c000,
+        scene::node::set_controllers(e, Ptr::new(object), controllers)
+    );
+}
+
+fn release(e: &mut Engine, pointer: Ptr) {
+    typed_call!(
+        dispatch::FAMILY,
+        0x0045_cec0,
+        dispatch::refs::release_held(e, pointer)
+    );
+}
+
 /// Whether the pending bit is set (`00493970`: `00493990` with 2).
 fn pending(e: &Engine, this: u32) -> bool {
-    e.mem.u8(this) & 2 != 0
+    e.mem.u8(this) & FLAG_PENDING != 0
+}
+
+// Typed from 00493880
+/// The animation's flag byte (`thiscall(flags, set, mask)`, no name in the engine map; the bytes of
+/// two words): the bits of `mask` set when `set` is not 0, else cleared.
+pub fn flag_set(e: &mut Engine, this: Ptr, set: u8, mask: u8) {
+    let flags = e.mem.u8(this.addr());
+    let flags = if set != 0 {
+        flags | mask
+    } else {
+        flags & !mask
+    };
+    e.mem.set_u8(this.addr(), flags);
+}
+
+// Typed from 004939b0
+/// The pending bit set (`value` not 0) or cleared (`thiscall(animation, value)`, no name in the
+/// engine map): [`flag_set`] with the mask 2.
+pub fn pending_set(e: &mut Engine, this: Ptr, value: u8) {
+    typed_call!(FAMILY, 0x0049_3880, flag_set(e, this, value, FLAG_PENDING));
+}
+
+// Typed from 00633c90
+/// `NiPointer`'s constructor from a pointer (`thiscall(slot, object)`): the object stored in the
+/// slot, and a reference added to it when it is not null (`0040f6e0`). Returns the slot.
+pub fn pointer_init(e: &mut Engine, this: Ptr, object: Ptr) -> Ptr {
+    e.mem.set_u32(this.addr(), object.addr());
+    if !object.is_null() {
+        typed_call!(
+            dispatch::FAMILY,
+            0x0040_f6e0,
+            dispatch::refs::add_reference(e, object.cast())
+        );
+    }
+    this
 }
 
 // Typed from 00493930
 /// `Animation::UpdateQueuedScenegraph` (`thiscall(animation)`): with the pending bit set, the scene
-/// graph update ([`update_scene_graph_no_controller`]) and the bit cleared; whether it ran.
+/// graph update ([`update_scene_graph_no_controller`]) and the bit cleared ([`pending_set`]);
+/// whether it ran.
 pub fn update_queued_scenegraph(e: &mut Engine, this: Ptr) -> bool {
     if !pending(e, this.addr()) {
         return false;
     }
     // A plain call, as the exe's (the translation's) is.
     update_scene_graph_no_controller(e, this);
-    e.call(FLAG_SET, &args![this, 0u32, FLAG_PENDING]);
+    typed_call!(FAMILY, 0x0049_39b0, pending_set(e, this, 0));
     true
 }
 
@@ -76,35 +123,53 @@ pub fn update_scene_graph_no_controller(e: &mut Engine, this: Ptr) {
     if e.mem.u32(a + ACCUM_ROOT) == 0 {
         return;
     }
-    let limit_address = e
-        .call(SETTING_VALUE_ADDRESS, &args![SETTING_SCENE_GRAPH_LIMIT])
-        .u32();
+    let limit_address = typed_call!(
+        multibound::FAMILY,
+        0x0043_d4d0,
+        multibound::getters::setting_value(e, Ptr::new(SETTING_SCENE_GRAPH_LIMIT))
+    );
     let limit = e.mem.u32(limit_address) as i32;
     let forced = e.mem.u8(SCENE_GRAPH_ALWAYS_UPDATE) as i8;
     let flag_object = e.mem.u32(FLAG_OBJECT_GLOBAL);
     if limit > 1
         && forced == 0
         && !pending(e, a)
-        && !e.call(FLAG_OBJECT_CHECK, &args![flag_object]).bool()
+        && !typed_call!(
+            extra_data::FAMILY,
+            0x0042_ce10,
+            extra_data::classes::flag_2_of_244(e, flag_object)
+        )
     {
-        e.call(FLAG_SET, &args![this, 1u32, FLAG_PENDING]);
+        typed_call!(FAMILY, 0x0049_39b0, pending_set(e, this, 1));
         return;
     }
     let time = e.mem.f32(a + TIME);
     e.with_stack(12, |e, data| {
-        e.call(UPDATE_DATA_CONSTRUCT, &args![data, time, 1u32, 0u32]);
+        typed_call!(
+            game_update::FAMILY,
+            0x0043_d410,
+            game_update::frame::update_data_new(e, data.addr(), time, 1, 0)
+        );
         let root = pointer_get(e, a + ANIM_ROOT);
         let root_controllers = controllers(e, root);
         e.with_stack(4, |e, saved_root| {
-            e.call(NI_POINTER_INIT, &args![saved_root, root_controllers]);
+            typed_call!(
+                FAMILY,
+                0x0063_3c90,
+                pointer_init(e, saved_root, Ptr::new(root_controllers))
+            );
             let accum_root = e.mem.u32(a + ACCUM_ROOT);
             let accum_controllers = controllers(e, accum_root);
             e.with_stack(4, |e, saved_accum| {
-                e.call(NI_POINTER_INIT, &args![saved_accum, accum_controllers]);
+                typed_call!(
+                    FAMILY,
+                    0x0063_3c90,
+                    pointer_init(e, saved_accum, Ptr::new(accum_controllers))
+                );
                 let root = pointer_get(e, a + ANIM_ROOT);
-                set_controllers(e, root, 0u32);
+                set_controllers(e, root, 0);
                 let accum_root = e.mem.u32(a + ACCUM_ROOT);
-                set_controllers(e, accum_root, 0u32);
+                set_controllers(e, accum_root, 0);
                 let root = pointer_get(e, a + ANIM_ROOT);
                 // The root's `UpdateDownwardPass` (+0xa4): the scene family's dispatch, directly.
                 scene::walk::downward(e, root, data.addr(), 0);
@@ -114,18 +179,9 @@ pub fn update_scene_graph_no_controller(e: &mut Engine, this: Ptr) {
                 let controllers = pointer_get(e, saved_accum.addr());
                 let accum_root = e.mem.u32(a + ACCUM_ROOT);
                 set_controllers(e, accum_root, controllers);
-                e.call(NI_POINTER_RELEASE, &args![saved_accum]);
+                release(e, saved_accum);
             });
-            e.call(NI_POINTER_RELEASE, &args![saved_root]);
+            release(e, saved_root);
         });
     });
-}
-
-/// `NiObjectNET::SetControllers` (`00a5c000`, the scene family's) of `object`, a typed call.
-fn set_controllers(e: &mut Engine, object: u32, controllers: u32) {
-    typed_call!(
-        scene::FAMILY,
-        0x00a5_c000,
-        scene::node::set_controllers(e, Ptr::new(object), controllers)
-    );
 }

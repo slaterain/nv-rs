@@ -3706,12 +3706,10 @@ pub fn ni_controller_sequence_update(
                 let partner = e.get(this, NiControllerSequence::m_pkPartnerSequence);
                 let shifted = x87_add(t, x87_m32(e.mem.u32(base + 0x48)));
                 let shifted_time = f32::from_bits(x87_store32(shifted));
-                let frame = ni_controller_sequence_find_corresponding_morph_frame(
-                    e,
-                    Ptr::new(partner.addr()),
-                    this,
-                    shifted_time,
-                );
+                let frame = f32::from_bits(x87_store32(
+                    e.call(0x00a3_2010, &args![partner, this, shifted_time.to_bits()])
+                        .f64(),
+                ));
                 let frequency = x87_m32(e.mem.u32(partner.addr() + 0x28));
                 let value_bits = x87_store32(x87_div(x87_load32(frame.to_bits()), frequency));
                 second_ratio = value_bits;
@@ -3755,12 +3753,8 @@ pub fn ni_controller_sequence_update(
             let partner_base = partner.addr();
             let behind = x87_add(x87_load32(e.mem.u32(partner_base + 0x48)), t);
             if load_float(e, partner_base + 0x34) != behind {
-                ni_controller_sequence_update(
-                    e,
-                    Ptr::new(partner_base),
-                    f32::from_bits(x87_store32(t)),
-                    0,
-                );
+                // By address: kNVSE replaces `Update` (`overridable.tsv`).
+                e.call(0x00a3_4ba0, &args![partner_base, x87_store32(t), 0u32]);
             }
             let t = x87_load32(time_bits);
             let partner_base = e
@@ -3768,12 +3762,13 @@ pub fn ni_controller_sequence_update(
                 .addr();
             let shifted = x87_add(t, x87_m32(e.mem.u32(partner_base + 0x48)));
             let shifted_time = f32::from_bits(x87_store32(shifted));
-            let frame = ni_controller_sequence_find_corresponding_morph_frame(
-                e,
-                this,
-                Ptr::new(partner_base),
-                shifted_time,
-            );
+            let frame = f32::from_bits(x87_store32(
+                e.call(
+                    0x00a3_2010,
+                    &args![this, partner_base, shifted_time.to_bits()],
+                )
+                .f64(),
+            ));
             x87_div(x87_load32(frame.to_bits()), x87_m32(e.mem.u32(base + 0x28)))
         }
     };
@@ -3906,7 +3901,7 @@ fn add_to_active_set(e: &mut Engine, this: Ptr<NiControllerSequence>) {
     let owner = e.get(this, NiControllerSequence::m_pkOwner).addr();
     e.with_stack(4, |e, local| {
         e.mem.set_u32(local.addr(), this.addr());
-        ni_t_primitive_set_add_unique(e, Ptr::new(owner + 0x44), local);
+        e.call(0x00e7_ec00, &args![owner + 0x44, local]);
     });
 }
 

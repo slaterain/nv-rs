@@ -6473,6 +6473,8 @@ fn no_family_past_its_gate_holds_an_overridable_address() {
         ("animation", 0x00a3_7260),
         ("animation", 0x00a3_fdb0),
         ("animation", 0x00a4_1110),
+        ("animation", 0x00a3_4ba0),
+        ("animation", 0x00a3_9960),
         ("scripts", 0x0059_3870),
         ("scripts", 0x005a_c1e0),
         ("scripts", 0x005a_c7a0),

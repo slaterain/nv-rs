@@ -442,3 +442,23 @@ pub(crate) fn update_known(e: &mut Engine, controller: u32, update: u32, data: u
     }
     true
 }
+
+// Typed from 00495d00
+/// The controller manager's sequence count (`thiscall(manager)`, no name in the engine map): the
+/// size of its sequence array (`+0x34`, `NiTArray::GetSize`).
+pub fn sequence_count(e: &mut Engine, this: Ptr) -> u32 {
+    u32::from(typed_call!(
+        crate::dispatch::FAMILY,
+        0x0065_8930,
+        crate::dispatch::scene::array_size(e, this.byte_add(0x34))
+    ))
+}
+
+/// `NiTransformController::ms_RTTI` (`011f36ec`).
+const TRANSFORM_CONTROLLER_RTTI: u32 = 0x011f_36ec;
+
+// Typed from 00a36580
+/// `NiTransformController::GetRTTI`: the class's `NiRTTI` record.
+pub fn transform_controller_rtti(_e: &mut Engine) -> Ptr {
+    Ptr::new(TRANSFORM_CONTROLLER_RTTI)
+}

@@ -175,5 +175,8 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00a2_9b10, rot_keys::euler(f32, Ptr, u32, Ptr)),
         entry!(0x00a2_7d60, pos_keys::bezier_slope(f32, Ptr, u32, Ptr)),
         entry!(0x00a2_7e40, pos_keys::bezier_curvature(f32, Ptr, u32, Ptr)),
+        entry!(0x00a6_dc00, quaternion::unit_inverse(Ptr<NiQuaternion>, Ptr<NiQuaternion>) -> Ptr<NiQuaternion>),
+        entry!(0x00a2_bcf0, quaternion::product(Ptr<NiQuaternion>, Ptr<NiQuaternion>, Ptr<NiQuaternion>) -> Ptr<NiQuaternion>),
+        entry!(0x00a3_9120, quaternion::scaled(Ptr<NiQuaternion>, Ptr<NiQuaternion>, f32) -> Ptr<NiQuaternion>),
     ]
 }
