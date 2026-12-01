@@ -523,6 +523,8 @@ fn scene_families(d: Diff, function: u32) -> Diff {
         .translation_calls_plainly(&callees)
         // The draw family's `D3DXMatrixInverse` thunk, which the 4x4 inverse calls.
         .goes_by_address(&[0x00ee_6dda])
+        // The animation family's absolute value (`00408820`), which the 3x3 inverse calls.
+        .goes_by_address(&[0x0040_8820])
         .max_calls(MAX_CALLS)
         .float_sweep(FLOAT_SWEEP)
 }

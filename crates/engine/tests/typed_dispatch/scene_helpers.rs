@@ -142,6 +142,7 @@ fn maths_inverse_into() {
         maths::inverse_into(Ptr<_>, Ptr<_>) -> bool
     ))
     .helpers()
+    .family(&engine_typed::animation::ANIMATION)
     .inputs(&MATRIX_INPUTS)
     .setup(matrix_words)
     .run()
@@ -157,6 +158,7 @@ fn maths_inverse() {
         maths::inverse(Ptr<_>, Ptr<_>) -> Ptr<_>
     ))
     .helpers()
+    .family(&engine_typed::animation::ANIMATION)
     .ignore_calls(&[0x004b_4660, 0x0068_15c0])
     .inputs(&MATRIX_INPUTS)
     .setup(matrix_words)

@@ -16,6 +16,7 @@
 //! them).
 
 use super::FAMILY;
+use crate::animation::{self, bone};
 use crate::pathing::{self, point};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
@@ -23,14 +24,11 @@ use engine_core::x87::{
     x87_add, x87_div, x87_dot3_store32, x87_load32, x87_m32, x87_mul, x87_mul_store32,
     x87_quiet_bits, x87_store32, x87_sub,
 };
-use engine_core::{args, typed_call, Engine};
+use engine_core::{typed_call, Engine};
 
 /// The determinant at or below which `Inverse_ov2` calls a matrix singular (the double 1e-6 at
 /// `01017cf8`).
 const SINGULAR_DETERMINANT: u32 = 0x0101_7cf8;
-/// A float's absolute value (`00408820`, `cdecl(value)`, `ST0`): through `00408840` to the C runtime's
-/// `fabs`.
-const FLOAT_ABSOLUTE_VALUE: u32 = 0x0040_8820;
 
 /// `Inverse_ov2`'s adjugate, entry by entry in the exe's order: `out[k] = this[a] this[b] - this[c]
 /// this[d]` for `[a, b, c, d]`.
@@ -55,11 +53,11 @@ fn word(e: &Engine, base: u32, i: u32) -> u32 {
 /// `NiMatrix3::Inverse_ov2` (Xbox PDB; `thiscall(this, out)`, `RET 4`): the adjugate of `this` into
 /// `out` (each entry `FLD`, `FMUL`, `FLD`, `FMUL`, `FSUBP`, `FSTP dword`, reading `this` afresh, so
 /// an `out` that is `this` sees the entries already written), the determinant (`this`'s first row
-/// times `out`'s first column, stored as a float). When its absolute value (`00408820`, by
-/// address: it ends in the C runtime's `fabs`, which saves and restores the control word and sets
-/// `errno` for a NaN or an infinity) is at most 1e-6 the answer is false with the adjugate left in `out`; otherwise `out`
-/// is scaled by the reciprocal (`FLD1; FDIVRP`, stored as a float), entry by entry, and the answer is
-/// true. An unordered determinant scales too (`FCOMP; TEST AH, 0x41; JP`).
+/// times `out`'s first column, stored as a float). When its absolute value (`00408820`, the animation
+/// family's: it ends in the C runtime's `fabs`, which saves and restores the control word and sets
+/// `errno` for a NaN or an infinity) is at most 1e-6 the answer is false with the adjugate left in
+/// `out`; otherwise `out` is scaled by the reciprocal (`FLD1; FDIVRP`, stored as a float), entry by
+/// entry, and the answer is true. An unordered determinant scales too (`FCOMP; TEST AH, 0x41; JP`).
 pub fn inverse_into(e: &mut Engine, this: Ptr, out: Ptr) -> bool {
     let (m, o) = (this.addr(), out.addr());
     for (k, [a, b, c, d]) in (0u32..).zip(ADJUGATE) {
@@ -71,9 +69,11 @@ pub fn inverse_into(e: &mut Engine, this: Ptr, out: Ptr) -> bool {
     let row = [word(e, m, 0), word(e, m, 1), word(e, m, 2)];
     let column = [word(e, o, 0), word(e, o, 3), word(e, o, 6)];
     let determinant = x87_dot3_store32(row, column);
-    let magnitude = e
-        .call(FLOAT_ABSOLUTE_VALUE, &args![f32::from_bits(determinant)])
-        .f64();
+    let magnitude = f64::from(typed_call!(
+        animation::FAMILY,
+        0x0040_8820,
+        bone::abs_of(e, f32::from_bits(determinant))
+    ));
     let limit = f64::from_bits(e.mem.u64(SINGULAR_DETERMINANT));
     if magnitude <= limit {
         return false;
