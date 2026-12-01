@@ -740,11 +740,12 @@ fn actor_state(e: &mut Engine, actor: u32) -> u32 {
 
 /// The hour as an integer (`_ftol2`, the C runtime family's).
 fn hour_as_integer(e: &mut Engine, hour: u32) -> u32 {
-    typed_call!(
+    let whole = typed_call!(
         crt::FAMILY,
         0x00ec_62c0,
         crt::math::ftol2_sse(e, x87_load32(hour))
-    ) as u32
+    );
+    crt::low_word(whole)
 }
 
 // Typed from 008da670
@@ -894,7 +895,8 @@ pub fn restore_fatigue(e: &mut Engine, this: Ptr, amount: f32) {
     // `TEST AH, 5`, `JP`: a fatigue below 0; then `TEST AH, 1`, `JNZ`: one still below 0 after the
     // step (or a NaN) ends it.
     let after = x87_load32(after);
-    if !(x87_load32(fatigue) < zero) || after < zero || after.is_nan() {
+    let below = x87_load32(fatigue) < zero;
+    if !below || after < zero || after.is_nan() {
         return;
     }
     let owner = actor.wrapping_add(VALUE_OWNER);

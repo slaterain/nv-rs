@@ -313,7 +313,6 @@ const IDLE_ANIM_GROUP_SECTION: u32 = 0x005f_f160;
 const PLAY_IDLE_SECTION: u32 = 0x0049_7f20;
 const IDLE_POINTER_CONSTRUCTOR: u32 = 0x0063_3c90;
 const ANIM_IDLE_LOADED: u32 = 0x0049_6cd0;
-const ACTOR_CURRENT_WEAPON: u32 = 0x008a_1710;
 const CURRENT_WEAPON_ANIM_TYPE: u32 = 0x0051_f610;
 const SET_HAVOK_WEAPON: u32 = 0x008a_5eb0;
 const EXPEL_SHELL_CASING: u32 = 0x0052_4db0;
@@ -503,8 +502,16 @@ pub fn pending_actions(e: &mut Engine, this: Ptr) {
         let group = anim_group(e, actor, [0, entry, unarmed, animation]);
         play_group(e, animation, group, u32::MAX, u32::MAX);
     }
-    if flags & 0x100 != 0 && e.call(ACTOR_CURRENT_WEAPON, &args![actor]).u32() != 0 {
-        let weapon = e.call(ACTOR_CURRENT_WEAPON, &args![actor]).u32();
+    if flags & 0x100 != 0 && typed_call!(
+            FAMILY,
+            0x008a_1710,
+            super::actor_update::current_weapon(e, Ptr::new(actor))
+        ) != 0 {
+        let weapon = typed_call!(
+            FAMILY,
+            0x008a_1710,
+            super::actor_update::current_weapon(e, Ptr::new(actor))
+        );
         let kind = e.call(CURRENT_WEAPON_ANIM_TYPE, &args![weapon]).u32();
         let process = process_of(e, actor);
         let entry = weapon_entry(e, process);
@@ -1147,7 +1154,6 @@ const POINTER_LOCAL: u32 = 0x0063_3c90;
 const FIRST_LIGHT: u32 = 0x00b7_0490;
 const NEXT_LIGHT: u32 = 0x00e9_3000;
 const EXTRA_LIGHT_DATA: u32 = 0x0057_25f0;
-const PLAYER_ANIMATION_B: u32 = 0x0095_0bb0;
 const SCENE_NODE_OF: u32 = 0x009b_0900;
 const NODE_PAIR: u32 = 0x004e_6540;
 const PAIR_POINT: u32 = 0x0063_77e0;
@@ -1265,7 +1271,11 @@ fn light_sum(e: &mut Engine, process: u32, actor: u32, extra: bool) -> f32 {
         }
         let player = e.mem.u32(PLAYER);
         if light == 0 && actor == player {
-            e.call(PLAYER_ANIMATION_B, &args![player, 1u32]);
+            typed_call!(
+                FAMILY,
+                0x0095_0bb0,
+                super::actor_update::player_3d(e, Ptr::new(player), 1)
+            );
             let property = e.mem.u32(process.wrapping_add(0x220));
             light = e.call(FIRST_LIGHT, &args![property, state]).u32();
         }
@@ -1631,11 +1641,8 @@ pub fn flash_update(e: &mut Engine, this: Ptr, elapsed: f32, reference: Ptr) {
 /// a weapon's fire node (`00525700`) and the warning once off the main thread (`005b5e40`, the text
 /// `01090010`, the flag `011a59bc`).
 const PLAYER_FIRST_PERSON: u32 = 0x0052_4d10;
-const PLAYER_NODE: u32 = 0x0095_0bb0;
 const ANIMATION_TIME: u32 = 0x0045_3700;
 const CELL_NODE: u32 = 0x0054_97a0;
-const OFF_MAIN_THREAD: u32 = 0x008c_7aa0;
-const TASK_QUEUE: u32 = 0x0045_37b0;
 const QUEUE_ATTACH: u32 = 0x0087_ac00;
 const SET_FADE_ALPHA: u32 = 0x00b6_bb30;
 const SET_SCALE: u32 = 0x0044_0490;
@@ -1724,7 +1731,11 @@ fn position_in_frame(
         let parent = if e.call(PLAYER_FIRST_PERSON, &args![player]).bool() {
             actor_frame::reference_3d(e, player)
         } else {
-            e.call(PLAYER_NODE, &args![player, 1u32]).u32()
+            typed_call!(
+                FAMILY,
+                0x0095_0bb0,
+                super::actor_update::player_3d(e, Ptr::new(player), 1)
+            )
         };
         transform_new(e, inverse);
         if parent != 0 {
@@ -1798,8 +1809,8 @@ fn position_in_frame(
         let node = flash_node(e, flash);
         if parent != parent_of(e, node) {
             let node = flash_node(e, flash);
-            if e.call(OFF_MAIN_THREAD, &[]).bool() {
-                let queue = e.call(TASK_QUEUE, &[]).u32();
+            if typed_call!(FAMILY, 0x008c_7aa0, super::actor_update::thread_is_special(e)) {
+                let queue = typed_call!(FAMILY, 0x0045_37b0, super::actor_update::current_object(e));
                 e.call(QUEUE_ATTACH, &args![queue, node, parent, 1u32, 0u32]);
             } else {
                 e.vcall(parent, 0xdc, &args![node, 1u32]);
@@ -1821,7 +1832,7 @@ fn position_in_frame(
     if !player_update {
         return;
     }
-    if e.call(OFF_MAIN_THREAD, &[]).bool() {
+    if typed_call!(FAMILY, 0x008c_7aa0, super::actor_update::thread_is_special(e)) {
         if e.mem.u8(WARNING_ONCE) != 0 {
             e.call(PRINT_WARNING, &args![WARNING_TEXT]);
             e.mem.set_u8(WARNING_ONCE, 0);
@@ -1954,7 +1965,11 @@ pub fn actor_fire_node(e: &mut Engine, this: Ptr) -> u32 {
     if scene == 0 {
         return 0;
     }
-    let weapon = e.call(ACTOR_CURRENT_WEAPON, &args![actor]).u32();
+    let weapon = typed_call!(
+            FAMILY,
+            0x008a_1710,
+            super::actor_update::current_weapon(e, Ptr::new(actor))
+        );
     let node = if weapon != 0 {
         e.call(WEAPON_FIRE_NODE, &args![weapon, scene]).u32()
     } else {

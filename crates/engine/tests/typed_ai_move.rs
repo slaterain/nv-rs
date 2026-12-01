@@ -215,6 +215,7 @@ fn stand_ins(e: &mut Engine) {
         0x011a_9000,
         0x011a_c000,
         0x011b_0000,
+        0x011c_3000,
         0x011c_5000,
         0x011c_6000,
         0x011c_f000,
@@ -408,8 +409,11 @@ fn stand_ins(e: &mut Engine) {
         e.mem.set_f32(a[0], v.max(low).min(high));
         ret(0)
     });
-    e.register(0x008c_7aa0, logged::<0x70>);
-    e.register(0x0045_37b0, logged::<0x71>);
+    // The thread test's (`008c7aa0`, typed): the queue's test, the thread and the procedure index
+    // (the gate's value is its translation's, the word at `011c3ea8`).
+    e.register(0x0087_a730, logged::<0x70>);
+    e.register(0x0040_fc90, logged::<0x71>);
+    e.register(0x0044_edb0, logged::<0x80>);
     e.register(0x0087_ab50, logged::<0x72>);
     e.register(0x00c6_c3d0, logged::<0x73>);
     e.register(0x00c8_21b0, logged::<0x74>);
@@ -803,6 +807,13 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
     // The controller's step (slot 0xc8, `00c70b60`) flips its flag 0x800 for a quarter of the seeds (from
     // the seed): the second test of the flag (`00930069`) reads it after the step.
     set_answer(e, STEP_FLIP, if seed % 4 == 1 { 0x800 } else { 0 });
+    // The thread test (`008c7aa0`, typed): the gate's value (`011c3ea8`) above 1 for two thirds of the
+    // seeds, with the enabled flag set, takes its tests (the stages, all 0, answer yes); the queue's
+    // object (`011df1a8`) for the sync.
+    e.mem.set_u32(0x011c_3ea8, if seed % 3 != 0 { 2 } else { 0 });
+    e.mem.set_u8(0x011d_fa19, 1);
+    let queue = e.mem.alloc(0x10);
+    e.mem.set_u32(0x011d_f1a8, queue);
     World {
         actor,
         controller,
@@ -874,6 +885,9 @@ const IN_PLACE: &[u32] = &[
 
 /// The other families' typed callees, by address in these tests.
 const BY_ADDRESS: &[u32] = &[
+    0x0043_d4d0,
+    0x0040_fc90,
+    0x0044_edb0,
     0x004b_4500,
     0x0063_c8a0,
     0x0043_9ef0,

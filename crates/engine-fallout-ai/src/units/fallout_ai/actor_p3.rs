@@ -325,11 +325,11 @@ pub fn actor_pay_gold_to_actor(e: &mut Engine, this: Ptr<Actor>, arg_1: u32, arg
 }
 
 // Translated from 00893500 (decompiled, FalloutNV.exe 1.4.0.525)
-/// `Actor::GetFatigue` (Xbox PDB): the current value (`float`, in ST0) of
-/// actor value `0x16` from the actor-value owner at `this + 0xa4`
-/// (virtual slot `0x0c`).
-pub fn actor_get_fatigue(e: &mut Engine, this: Ptr<Actor>) -> f32 {
-    e.vcall(this.addr() + 0xa4, 0x0c, &args![0x16u32]).f32()
+/// `Actor::GetFatigue` (Xbox PDB): the current value of actor value `0x16`
+/// from the actor-value owner at `this + 0xa4` (virtual slot `0x0c`), its
+/// `ST0` passed on as it comes (the exe stores nothing).
+pub fn actor_get_fatigue(e: &mut Engine, this: Ptr<Actor>) -> f64 {
+    e.vcall(this.addr() + 0xa4, 0x0c, &args![0x16u32]).f64()
 }
 
 /// `current / base` of an actor value of the owner at `this + 0xa4`
@@ -14459,7 +14459,7 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         ),
         entry!(0x00893190, actor_should_talk_to(Ptr<Actor>, Ptr) -> bool),
         entry!(0x00893340, actor_init_package_locations(Ptr<Actor>, u8)),
-        entry!(0x00893500, actor_get_fatigue(Ptr<Actor>) -> f32),
+        entry!(0x00893500, actor_get_fatigue(Ptr<Actor>) -> f64),
         entry!(0x00893530, actor_get_fatigue_percentage(Ptr<Actor>) -> f32),
         entry!(0x00893590, actor_get_health_percentage(Ptr<Actor>) -> f32),
         entry!(0x008935f0, actor_queue_attack(Ptr<Actor>, u32) -> bool),
@@ -14965,6 +14965,21 @@ mod tests {
         // A base of 0 gives 1.0.
         vtable_at(&mut e, owner, &[(0x00, ret(0)), (0x0c, float_ret(25.0))]);
         assert_eq!(actor_get_fatigue_percentage(&mut e, actor), 1.0);
+    }
+
+    /// `Actor::GetFatigue` passes the slot's `ST0` on as it comes (00893500 stores nothing): a value
+    /// no float holds stays whole.
+    #[test]
+    fn fatigue_passes_the_slot_st0_through() {
+        let mut e = engine();
+        let actor = actor_with(&mut e, &[], None);
+        let owner = actor.addr() + 0xa4;
+        let st0 = Ret {
+            st0: 0.1,
+            ..Ret::default()
+        };
+        vtable_at(&mut e, owner, &[(0x0c, st0)]);
+        assert_eq!(e.call(0x0089_3500, &args![actor]).f64(), 0.1);
     }
 
     const BASE_FORM: u32 = 0x0000_b000;

@@ -413,11 +413,9 @@ pub fn high_process_remove_detection_actor(e: &mut Engine, this: Ptr, actor: u32
             node = e.mem.u32(this.addr() + WHO_DETECTS_ME_LIST);
         }
     }
-    while node != 0 {
+    // The node's item is asked twice a step (`006815c0`): the test, then the read.
+    while node != 0 && list_item(e, node) != 0 {
         let state = list_item(e, node);
-        if state == 0 {
-            break;
-        }
         if e.mem.u32(state) == actor {
             if previous != 0 {
                 e.with_stack(4, |e, slot| {
@@ -8730,6 +8728,23 @@ mod tests {
         // Both lists (which = 3): the entry in the second list goes too.
         e.call(0x008f_66e0, &args![this, 0xd1u32, 3i32]);
         assert_eq!(list_items(&e, second), vec![b]);
+    }
+
+    /// The exe asks a node's item (`006815c0`) twice a step: the loop's test, then the read
+    /// (008f6766 and 008f6777), and once more for the next node at the step's end (008f67e0).
+    #[test]
+    fn test_high_process_remove_detection_actor_asks_each_item_twice() {
+        let mut e = Engine::new();
+        list_doubles(&mut e);
+        let this = e.mem.alloc(0x500);
+        let a = detection_state_for(&mut e, 0xd2, 0);
+        let b = detection_state_for(&mut e, 0xd3, 0);
+        let first = make_list(&mut e, &[a, b]);
+        e.mem.set_u32(this + 0x25c, first);
+        e.call_log = Some(vec![]);
+        e.call(0x008f_66e0, &args![this, 0xd1u32, 0i32]);
+        assert_eq!(list_items(&e, first), vec![a, b]);
+        assert_eq!(calls_to(&e, 0x0068_15c0).len(), 5);
     }
 
     #[test]

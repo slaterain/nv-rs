@@ -168,7 +168,6 @@ const SLOT_5F8: u32 = 0x5f8;
 const SLOT_5FC: u32 = 0x5fc;
 /// The magic pass's `Actor::UpdateMagic` (`008c3c40`); the temporary change list's leader
 /// (`00881650`), `Actor::AddFollower` (`008bc790`) and the process's package (+0x27c) and +0xc8.
-const UPDATE_MAGIC: u32 = 0x008c_3c40;
 const LEADER: u32 = 0x0088_1650;
 const ADD_FOLLOWER: u32 = 0x008b_c790;
 const SLOT_PACKAGE: u32 = 0x27c;
@@ -964,7 +963,11 @@ pub fn update_magic(e: &mut Engine, this: Ptr) {
     while index < level_end(e, this, 0) {
         let actor = object_at(e, this, index);
         if actor != 0 && is_actor(e, actor) {
-            e.call(UPDATE_MAGIC, &args![actor, 0u32, 0u32]);
+            typed_call!(
+                FAMILY,
+                0x008c_3c40,
+                super::actor_update::update_magic(e, Ptr::new(actor), false, false)
+            );
         }
         index = index.wrapping_add(1);
     }

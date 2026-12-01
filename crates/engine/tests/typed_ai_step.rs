@@ -190,6 +190,7 @@ fn stand_ins(e: &mut Engine) {
         0x011c_d000,
         0x011c_e000,
         0x011d_e000,
+        0x011d_f000,
         0x011f_2000,
         0x011f_6000,
     ] {
@@ -240,7 +241,6 @@ fn stand_ins(e: &mut Engine) {
         (0x005f_f160, logged::<0x17>),
         (0x0049_7f20, logged::<0x18>),
         (0x0049_6cd0, logged::<0x19>),
-        (0x008a_1710, logged::<0x1a>),
         (0x0051_f610, logged::<0x1b>),
         (0x008a_5eb0, logged::<0x1c>),
         (0x0052_4db0, logged::<0x1d>),
@@ -280,7 +280,6 @@ fn stand_ins(e: &mut Engine) {
         // The notice's, the detection event's and the light value's.
         (0x0040_1030, logged::<0x51>),
         (0x0057_25f0, logged::<0x54>),
-        (0x0095_0bb0, logged::<0x55>),
         (0x009b_0900, logged::<0x56>),
         (0x004e_6540, logged::<0x58>),
         (0x006377e0, logged::<0x59>),
@@ -302,8 +301,12 @@ fn stand_ins(e: &mut Engine) {
         (0x008d_9f70, logged::<0x75>),
         (0x0052_4d10, logged::<0x77>),
         (0x0054_97a0, logged::<0x79>),
-        (0x008c_7aa0, logged::<0x7a>),
-        (0x0045_37b0, logged::<0x7b>),
+        // The thread test's (`008c7aa0`, typed): the queue's test, the gate, the thread and the
+        // procedure index.
+        (0x0087_a730, logged::<0x7a>),
+        (0x0043_d4d0, logged::<0x7b>),
+        (0x0040_fc90, logged::<0x84>),
+        (0x0044_edb0, logged::<0x85>),
         (0x0087_ac00, logged::<0x7c>),
         (0x00b6_bb30, logged::<0x7d>),
         (0x0044_0490, logged::<0x7e>),
@@ -439,7 +442,7 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
     let player = if seed % 5 == 0 {
         actor
     } else {
-        object(e, 0x200)
+        object(e, 0x700)
     };
     e.mem.set_u32(PLAYER, player);
     // The actor.
@@ -758,6 +761,16 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
             }
         }
     }
+    // The thread test (`008c7aa0`, typed): the gate's value word (`0043d4d0`'s answer) above 1 for
+    // two thirds of the seeds and those of the warning, with the enabled flag set, takes its tests
+    // (the stages, all 0, answer yes); the queue's object (`011df1a8`) for the attach.
+    let gate = e.mem.alloc(4);
+    let on = seed % 20 == 0 || seed % 3 != 0;
+    e.mem.set_u32(gate, if on { 2 } else { 0 });
+    set_answer(e, 0x7b, gate);
+    e.mem.set_u8(0x011d_fa19, 1);
+    let queue = e.mem.alloc(0x10);
+    e.mem.set_u32(0x011d_f1a8, queue);
     World {
         actor,
         process,
@@ -828,6 +841,9 @@ const IN_PLACE: &[u32] = &[
 
 /// The other families' typed callees, by address in these tests (stand-ins or their translations).
 const BY_ADDRESS: &[u32] = &[
+    0x0043_d4d0,
+    0x0040_fc90,
+    0x0044_edb0,
     0x0043_fcd0,
     0x008a_e4c0,
     0x0088_44f0,
