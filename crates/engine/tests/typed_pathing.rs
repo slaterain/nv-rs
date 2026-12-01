@@ -18886,6 +18886,7 @@ fn circle_test() {
 /// The cross-family `typed_call!` addresses the batch's functions reach: they go by address in
 /// these tests (their direct branches run in their own families' tests).
 const BATCH24B_BY_ADDRESS: &[u32] = &[
+    0x0040_3d30, // memset wrapper (crate::crt), reached via typed_call! from pathing members
     0x0040_1970,
     0x0040_f6e0,
     0x0041_69a0,
