@@ -414,6 +414,8 @@ impl Common for Diff {
             .family(&crt::CRT)
             .family(&leaf::LEAVES)
             .allow_nan_payloads()
+            // The command record lookup is the game update family's (typed_game_update.rs).
+            .goes_by_address(&[0x005b_1120])
     }
 }
 
@@ -507,6 +509,72 @@ fn script_lines_evaluate_line() {
             7,
             case.word(1),
             case.word(2),
+        ]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The block records' handlers answered in place (`script_blocks::block_test`): `Begin` lines of
+/// block types 0 to 3 whose records hold the exe's handlers (`GameMode` `005c42a0`, `MenuMode`
+/// `005c4240` or JIP LN's routine in its word, `OnActivate` `005ca3f0`, `OnAdd` `005ca200`): the
+/// typed runner reaches the handler the record names, as the translation does, and JIP's word by
+/// its address. The handlers go by address here (this file's world stands in for `00450ff0`, a
+/// game update member, so that family is not named); typed_game_update.rs compares their
+/// bodies. The extenders' seams on or off, with or without a reference, the action flags' and
+/// the menu mode test's answers either way.
+#[test]
+fn script_lines_evaluate_line_block_handlers() {
+    Diff::new(entry!(
+        0x005e_1550,
+        runner::run_line(Ptr<_>, Ptr<_>, i32, Ptr<_>, Ptr<_>, u32, Ptr<_>, u32, bool, bool) -> bool
+    ))
+    .common()
+    // The block handlers (the game update family's).
+    .goes_by_address(&[0x005c_42a0, 0x005c_4240, 0x005c_a3f0, 0x005c_a200])
+    .inputs(&[
+        Input::Of(&[0, 1, 2, 3]),
+        Input::Flag,
+        Input::Flag,
+        Input::Flag,
+        Input::Flag,
+    ])
+    .setup(|e, case| {
+        world(e);
+        extenders(e, case.word(3) != 0);
+        let menu_mode = if case.word(1) != 0 {
+            BLOCK_HANDLER
+        } else {
+            0x005c_4240
+        };
+        for (kind, handler) in [0x005c_42a0, menu_mode, 0x005c_a3f0, 0x005c_a200]
+            .into_iter()
+            .enumerate()
+        {
+            e.mem.set_u32(BLOCK_TYPES + kind as u32 * 0x28 + 8, handler);
+        }
+        // The parser is the family's own (`script_lines`, by address from the handlers): with no
+        // parameter list or the world's, it reads a count of 0 and answers true. The action flags
+        // and the menu mode test answer the case's flag.
+        e.mem.set_u32(ANSWER_BLOCK, case.word(4));
+        e.register(0x0041_b3a0, |e, a| {
+            e.mem.set_u32(SEEN + 0x14, a[0] ^ a[1]);
+            ret(e.mem.u32(ANSWER_BLOCK))
+        });
+        e.register(0x0041_b470, |e, a| {
+            e.mem.set_u32(SEEN + 0x18, a[0] ^ a[1].rotate_left(5));
+            ret(0)
+        });
+        e.register(0x0070_2360, |e, _| ret(e.mem.u32(ANSWER_BLOCK)));
+        let kind = case.word(0) as u8;
+        let code = [0u8, 0, 0, 0, kind, 0, 4, 0, 0, 0];
+        let w = script_world(e, &code, false);
+        let reference = if case.word(2) != 0 { form(e, 0x3b) } else { 0 };
+        let length = e.mem.alloc(4);
+        e.mem.set_u32(length, 6);
+        let skip = e.mem.alloc(4);
+        vec![
+            w.runner, w.script, 0x10, reference, length, 4, skip, 7, 0, 0,
         ]
     })
     .run()

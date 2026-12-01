@@ -17,7 +17,8 @@ use engine_core::extend::controls_alt;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
 use engine_typed::game_update::{
-    self, aim, cells, controls, frame, image_space, player, player_steps, readers, scripts,
+    self, aim, cells, controls, frame, image_space, player, player_steps, readers, script_blocks,
+    scripts,
 };
 
 /// Knobs and the stand-ins' hashes.
@@ -1228,11 +1229,11 @@ fn game_update_quadrant_marking() {
 #[test]
 fn game_update_registrations() {
     let funcs = (game_update::GAME_UPDATE.funcs)();
-    assert_eq!(funcs.len(), 154);
+    assert_eq!(funcs.len(), 195);
     let mut addrs: Vec<u32> = funcs.iter().map(|(a, _)| *a).collect();
     addrs.sort_unstable();
     addrs.dedup();
-    assert_eq!(addrs.len(), 154);
+    assert_eq!(addrs.len(), 195);
     // The script pass (`00455490`) is in `overridable.tsv` (a script or frame function may replace
     // it): every caller goes by address and no family registers it.
     assert!(!addrs.contains(&0x0045_5490));
@@ -4671,6 +4672,8 @@ fn game_update_direct_bodies_are_not_wrapped() {
         STEP_OTHER,
         PW_IN_PLACE,
         PW_OTHER,
+        SB_IN_PLACE,
+        SB_OTHER,
         &[0x007f_df30, 0x0093_e860, 0x0043_fcd0][..],
     ] {
         direct.extend_from_slice(list);
@@ -5473,4 +5476,955 @@ fn game_update_steps_reach_their_arms() {
         "rows reached in no seed (third person's end, border hit, picked kept then removed, \
          dropped kept then removed, 00575b70, NaN distance): {rows:?}"
     );
+}
+
+// ---- The scripts' block tests (script_blocks.rs).
+
+/// The block tests' world (see [`sb_world`]): the hash and the stand-ins' marks, slot 0x168's and
+/// `operator new`'s counts, the knobs, the result's `double`, the command words passed through,
+/// the reference (its vtable, its action flags as the extra data stand-ins keep them), the event
+/// list (its action list, its effect block), the action `005a90b0` finds, a plain form, a list
+/// form with its nodes and entries (their vtable), the running script, slot 0x168's pointers and
+/// `operator new`'s blocks.
+const SB: u32 = 0x0304_0000;
+const SB_HASH: u32 = SB;
+const SB_SEEN: u32 = SB + 4;
+const SB_COUNT: u32 = SB + 8;
+const SB_ALLOCS: u32 = SB + 0xc;
+const SB_KNOBS: u32 = SB + 0x10;
+const SB_RESULT: u32 = SB + 0x20;
+const SB_WORDS: u32 = SB + 0x40;
+const SB_REF: u32 = SB + 0x100;
+const SB_FLAGS: u32 = SB + 0x1f0;
+const SB_REF_VT: u32 = SB + 0x200;
+const SB_EVENTS: u32 = SB + 0x300;
+const SB_ACTIONS: u32 = SB + 0x320;
+const SB_EFFECT: u32 = SB + 0x340;
+const SB_ACTION: u32 = SB + 0x380;
+const SB_FORM: u32 = SB + 0x3c0;
+const SB_LIST_FORM: u32 = SB + 0x400;
+const SB_NODES: u32 = SB + 0x480;
+const SB_ITEMS: u32 = SB + 0x500;
+const SB_ITEM_VT: u32 = SB + 0x600;
+const SB_SCRIPT: u32 = SB + 0x700;
+const SB_PTRS: u32 = SB + 0x780;
+const SB_HEAP: u32 = SB + 0x800;
+/// The vtable slots' stand-ins.
+const SB_FN: u32 = 0x00ff_a000;
+/// An extender's block routine in the extenders' code range, where JIP LN's `MenuMode` routine
+/// sits (`jip::overrides` writes it into the `MenuMode` record): not one of the exe's handlers.
+const SB_ROUTINE: u32 = engine_core::extend::ROUTINE_BASE + 0x1100;
+/// The exe's block table (`g_eventBlockCommandInfos`, `0118e2f0`): the handler word (+0x18) of
+/// each of its 38 records, read from the exe. Types 13 and 14 have none; 28 and 29
+/// (`OnActorEquip`, `OnActorUnequip`) share 4's and 5's. 34 handlers in all.
+const SB_TABLE: [u32; 38] = [
+    0x005c_42a0,
+    0x005c_4240,
+    0x005c_a3f0,
+    0x005c_a200,
+    0x005c_a2d0,
+    0x005c_a330,
+    0x005c_a390,
+    0x005c_a950,
+    0x005c_a670,
+    0x005c_a6e0,
+    0x005c_a800,
+    0x005c_a8d0,
+    0x005c_a930,
+    0,
+    0,
+    0x005c_a9b0,
+    0x005c_aa20,
+    0x005c_42e0,
+    0x005c_4320,
+    0x005c_4360,
+    0x005c_aa90,
+    0x005c_ab00,
+    0x005c_ab60,
+    0x005c_a260,
+    0x005c_abd0,
+    0x005c_a860,
+    0x005c_ac40,
+    0x005c_acb0,
+    0x005c_a2d0,
+    0x005c_a330,
+    0x005c_ab30,
+    0x005c_a540,
+    0x005c_a570,
+    0x005c_a5a0,
+    0x005c_a5d0,
+    0x005c_a600,
+    0x005c_a510,
+    0x005c_a470,
+];
+/// The bytes the block tests read: `GameMode`'s (`005c42d0`) and the menu mode's "top menu only".
+const SB_GAME_MODE_OFF: u32 = 0x011d_ea2d;
+const SB_TOP_ONLY: u32 = 0x011c_ab24;
+
+/// The one-instruction readers the typed block tests do in place.
+const SB_IN_PLACE: &[u32] = &[
+    0x005d_43c0,
+    0x0040_1170,
+    0x005c_42d0,
+    0x005c_a4f0,
+    0x0055_9450,
+    0x0068_15c0,
+    0x0072_6070,
+    0x0082_56d0,
+    0x0050_0940,
+];
+
+/// The other families' functions the block tests reach (the event list's walk, the action flags,
+/// the menu mode tests): by address here, standing in.
+const SB_OTHER: &[u32] = &[
+    0x005a_90b0,
+    0x0041_b3a0,
+    0x0041_b470,
+    0x0070_2360,
+    0x0070_2450,
+    0x0070_2680,
+];
+
+/// The block tests' seeds: 68 worlds, each knob a bit field of `mix(seed)` (see [`sb_world`]):
+/// 1 to 64, and four picked for `OnHitWith`'s walk over a list form (REVIEW-1320 L1): 102 and 248
+/// (two entries that both ask for form 0 with no action for it yet: the first adds one, the
+/// second finds it; 27 does too), 265 and 421 (the second entry's action matches).
+const SB_SEEDS: &[u32] = &[
+    1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26,
+    27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50,
+    51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 102, 248, 265, 421,
+];
+
+/// The marks the stand-ins leave in [`SB_SEEN`] (the reach test reads them).
+const SEEN_PARSE: u32 = 1;
+const SEEN_FIND: u32 = 1 << 1;
+const SEEN_NEW: u32 = 1 << 2;
+const SEEN_LIST_MADE: u32 = 1 << 3;
+const SEEN_ADD_HEAD: u32 = 1 << 4;
+const SEEN_HAS_ACTION: u32 = 1 << 5;
+const SEEN_CLEAR: u32 = 1 << 6;
+const SEEN_OPEN_STATE: u32 = 1 << 7;
+const SEEN_ADD_CHANGE: u32 = 1 << 8;
+const SEEN_REMOVE_CHANGE: u32 = 1 << 9;
+const SEEN_IN_MENU: u32 = 1 << 10;
+const SEEN_TOP: u32 = 1 << 11;
+const SEEN_VISIBLE: u32 = 1 << 12;
+const SEEN_TRACE: u32 = 1 << 13;
+const SEEN_SLOT_168: u32 = 1 << 14;
+const SEEN_SLOT_168_THIRD: u32 = 1 << 15;
+const SEEN_ENTRY: u32 = 1 << 16;
+const SEEN_SCOPE: u32 = 1 << 17;
+const SEEN_SECOND_ENTRY: u32 = 1 << 18;
+/// The list's add linked a node after a taken head; the event list's walk found an action this
+/// run added (one in `operator new`'s blocks).
+const SEEN_ADD_LINKED: u32 = 1 << 19;
+const SEEN_FOUND_ADDED: u32 = 1 << 20;
+/// The extender's block routine ran (the runner's test; not a reach mark).
+const SEEN_ROUTINE: u32 = 1 << 21;
+
+/// Leaves a stand-in's mark in [`SB_SEEN`].
+fn sb_mark(e: &mut Engine, seen: u32) {
+    let marks = e.mem.u32(SB_SEEN) | seen;
+    e.mem.set_u32(SB_SEEN, marks);
+}
+
+/// Folds a stand-in's words into [`SB_HASH`] and leaves its mark.
+fn sb_fold(e: &mut Engine, tag: u32, seen: u32, words: &[u32]) {
+    fold(e, SB_HASH, tag, words);
+    sb_mark(e, seen);
+}
+
+/// The knob `bits` wide at bit `at` of the case's knob word.
+fn sb_knob(e: &Engine, at: u32, bits: u32) -> u32 {
+    (e.mem.u32(SB_KNOBS) >> at) & ((1 << bits) - 1)
+}
+
+/// The block tests' world for `seed`, and the eight command words: the parameter list, the
+/// script's data, the reference, its container, the running script, the event list, the result
+/// and the data's offset (the four the handlers only hand on are words in [`SB_WORDS`]). The
+/// knobs, bit fields of `r = mix(seed)`: whether the parser answers true (bits 0-1, three in
+/// four) and what it leaves in the local (bits 2-3: 0, the plain form, the list form, nothing
+/// written); no reference (bits 4-5 zero, unless `with_reference`), no event list (bits 6-7
+/// zero), actions in the action list for the plain form, form 0 and the list form (bit 8, their
+/// flags all of `q`), the action list made already (bit 9; the stand-ins of its walk and its add
+/// at the head do what the exe's bodies do, so an action added is found on the next ask),
+/// `operator new` answering 0 for the action list (bit 10), an effect block (bit 11) and its two
+/// bytes (12, 13), no script (bits 14-15 zero) and its byte +0x29 (16), slot 0x168's three
+/// answers (bits 17-22, two each: none, a pointer to 0, a pointer to a word, another pointer to
+/// 0), the menu mode
+/// tests' answers (23 in menu mode, 24 top, 25 visible), the bytes "top menu only" (26) and
+/// `GameMode`'s (27), the trace byte (bits 28-29 both set), the original open state (30). From
+/// `q = mix(r)`: the actions' flags (all of `q`) and the reference's action flags (bits 0-3);
+/// from `q2`: the list form's entries (`q2 % 5`), their slot 0xe4's answers, the result's
+/// `double` before (2.0, a signalling NaN, -0.0 or 1.0) and an action in the action list for the
+/// list form's second entry (bit 12, its flags `q` turned left by 16).
+fn sb_world(e: &mut Engine, seed: u32, with_reference: bool) -> Vec<u32> {
+    e.map(SB, 0x1000);
+    e.map(0x011c_a000, 0x1000);
+    e.map(0x011d_e000, 0x1000);
+    let r = mix(seed);
+    let q = mix(r);
+    let q2 = mix(q ^ 0x5bd1_e995);
+    e.mem.set_u32(SB_KNOBS, r);
+    let reference = if (r >> 4) & 3 == 0 && !with_reference {
+        0
+    } else {
+        SB_REF
+    };
+    let event_list = if (r >> 6) & 3 == 0 { 0 } else { SB_EVENTS };
+    let script = if (r >> 14) & 3 == 0 { 0 } else { SB_SCRIPT };
+    // The reference and its slots.
+    e.mem.set_u32(SB_REF, SB_REF_VT);
+    e.mem.set_u32(SB_FLAGS, q & 0xf);
+    for slot in [0x48u32, 0x4c, 0x168] {
+        e.mem.set_u32(SB_REF_VT + slot, SB_FN + slot);
+    }
+    e.register(SB_FN + 0x48, |e, a| {
+        sb_fold(e, 0x48, SEEN_ADD_CHANGE, &[a[0], a[1]]);
+        ret(0)
+    });
+    e.register(SB_FN + 0x4c, |e, a| {
+        sb_fold(e, 0x4c, SEEN_REMOVE_CHANGE, &[a[0], a[1]]);
+        ret(0)
+    });
+    e.mem.set_u32(SB_PTRS + 4, SB_PTRS);
+    e.register(SB_FN + 0x168, |e, a| {
+        let k = e.mem.u32(SB_COUNT);
+        e.mem.set_u32(SB_COUNT, k + 1);
+        let seen = if k == 2 {
+            SEEN_SLOT_168_THIRD
+        } else {
+            SEEN_SLOT_168
+        };
+        sb_fold(e, 0x168, seen, &[a[0], k]);
+        // Only the first call answers none: the exe reads through the later answers unchecked.
+        ret(match sb_knob(e, 17 + 2 * (k % 3), 2) {
+            0 if k == 0 => 0,
+            1 => SB_PTRS,
+            2 => SB_PTRS + 4,
+            _ => SB_PTRS + 8,
+        })
+    });
+    // The event list: its action list word and its effect block. The actions (a form and its
+    // flags): for the plain form, form 0, the list form and the list form's second entry. The
+    // action list, a simple list (item, next) whose head is the list itself, holds those the
+    // knobs choose, in that order.
+    let actions = if (r >> 9) & 1 != 0 { SB_ACTIONS } else { 0 };
+    e.mem.set_u32(SB_EVENTS + 8, actions);
+    if (r >> 11) & 1 != 0 {
+        e.mem.set_u32(SB_EVENTS + 0x10, SB_EFFECT);
+    }
+    e.mem.set_u8(SB_EFFECT, ((r >> 12) & 1) as u8);
+    e.mem.set_u8(SB_EFFECT + 1, ((r >> 13) & 1) as u8);
+    let mut held = Vec::new();
+    for (i, (form, flags)) in [
+        (SB_FORM, q),
+        (0, q),
+        (SB_LIST_FORM, q),
+        (SB_ITEMS + 0x10, q.rotate_left(16)),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let action = SB_ACTION + 8 * i as u32;
+        e.mem.set_u32(action, form);
+        e.mem.set_u32(action + 4, flags);
+        let chosen = if i < 3 {
+            (r >> 8) & 1 != 0
+        } else {
+            (q2 >> 12) & 1 != 0
+        };
+        if chosen {
+            held.push(action);
+        }
+    }
+    if actions != 0 {
+        for (i, &action) in held.iter().enumerate() {
+            let node = SB_ACTIONS + 8 * i as u32;
+            let next = if i + 1 < held.len() { node + 8 } else { 0 };
+            e.mem.set_u32(node, action);
+            e.mem.set_u32(node + 4, next);
+        }
+    }
+    // The forms: a plain one and a list of `q2 % 5` entries, each answering slot 0xe4 with its
+    // byte +8.
+    e.mem.set_u8(SB_FORM + 4, 0x2a);
+    e.mem.set_u8(SB_LIST_FORM + 4, 0x55);
+    let count = q2 % 5;
+    let mut node = SB_LIST_FORM + 0x18;
+    for i in 0..count {
+        let item = SB_ITEMS + 0x10 * i;
+        e.mem.set_u32(item, SB_ITEM_VT);
+        e.mem.set_u8(item + 8, ((q2 >> (3 + i)) & 1) as u8);
+        let next = if i + 1 < count { SB_NODES + 8 * i } else { 0 };
+        e.mem.set_u32(node, item);
+        e.mem.set_u32(node + 4, next);
+        node = next;
+    }
+    e.mem.set_u32(SB_ITEM_VT + 0xe4, SB_FN + 0xe4);
+    e.register(SB_FN + 0xe4, |e, a| {
+        let seen = if a[0] == SB_ITEMS {
+            SEEN_ENTRY
+        } else {
+            SEEN_SECOND_ENTRY
+        };
+        sb_fold(e, 0xe4, seen, &[a[0]]);
+        ret(u32::from(e.mem.u8(a[0] + 8)))
+    });
+    e.mem.set_u8(SB_SCRIPT + 0x29, ((r >> 16) & 1) as u8);
+    e.mem.set_u8(SB_TOP_ONLY, ((r >> 26) & 1) as u8);
+    e.mem.set_u8(SB_GAME_MODE_OFF, ((r >> 27) & 1) as u8);
+    let tls = e.tls();
+    e.mem.set_u8(tls + 0x268, u8::from((r >> 28) & 3 == 3));
+    let before: u64 = match (q2 >> 8) & 3 {
+        0 => 0x4000_0000_0000_0000,
+        1 => 0x7ff4_0000_0000_0001,
+        2 => 0x8000_0000_0000_0000,
+        _ => 0x3ff0_0000_0000_0000,
+    };
+    e.mem.set_u32(SB_RESULT, before as u32);
+    e.mem.set_u32(SB_RESULT + 4, (before >> 32) as u32);
+    // `Script::ParseParameters`: the parser's answer, the argument left in the local (the eighth
+    // word, a stack address: not folded).
+    e.register(0x005a_ccb0, |e, a| {
+        sb_fold(e, 0xccb0, SEEN_PARSE, &a[..7]);
+        let value = match sb_knob(e, 2, 2) {
+            0 => Some(0),
+            1 => Some(SB_FORM),
+            2 => Some(SB_LIST_FORM),
+            _ => None,
+        };
+        if let Some(value) = value {
+            e.mem.set_u32(a[7], value);
+        }
+        ret(u32::from(sb_knob(e, 0, 2) != 0))
+    });
+    // The event list's walk (the scripts family's, `005a90b0`), as its body walks: the action list
+    // (+8) node by node to the first with no item, the first action whose form (its first word)
+    // is the form asked; none found, with the create flag the last action with no form, else
+    // none. An action this run added (in `operator new`'s blocks) leaves its own mark.
+    e.register(0x005a_90b0, |e, a| {
+        sb_fold(e, 0x90b0, SEEN_FIND, &a[..3]);
+        let mut node = e.mem.u32(a[0] + 8);
+        let (mut found, mut empty) = (0, 0);
+        for _ in 0..64 {
+            if node == 0 {
+                break;
+            }
+            let item = e.mem.u32(node);
+            if item == 0 {
+                break;
+            }
+            let form = e.mem.u32(item);
+            if form == a[1] {
+                found = item;
+                break;
+            }
+            if form == 0 {
+                empty = item;
+            }
+            node = e.mem.u32(node + 4);
+        }
+        if found == 0 && a[2] & 0xff != 0 {
+            found = empty;
+        }
+        if (SB_HEAP..SB + 0x1000).contains(&found) {
+            sb_mark(e, SEEN_FOUND_ADDED);
+        }
+        ret(found)
+    });
+    // What the event list's new entry asks: the scope guard (its own address is a local: not
+    // folded), `operator new` (0 for the action list when the knob says so; the exe tests that
+    // one only), the list's constructor and its add at the head (the entry through a local).
+    e.register(0x0040_4eb0, |e, a| {
+        sb_fold(e, 0x4eb0, SEEN_SCOPE, &a[1..5]);
+        ret(a[0])
+    });
+    e.register(0x0040_4ee0, |e, _| {
+        sb_fold(e, 0x4ee0, SEEN_SCOPE, &[]);
+        ret(0)
+    });
+    e.register(0x0040_1000, |e, a| {
+        let n = e.mem.u32(SB_ALLOCS);
+        e.mem.set_u32(SB_ALLOCS, n + 1);
+        sb_fold(e, 0x1000, SEEN_NEW, &[a[0], n]);
+        ret(
+            if n == 0 && sb_knob(e, 10, 1) != 0 && e.mem.u32(SB_EVENTS + 8) == 0 {
+                0
+            } else {
+                SB_HEAP + 0x10 * n
+            },
+        )
+    });
+    e.register(0x0096_a2d0, |e, a| {
+        sb_fold(e, 0xa2d0, SEEN_LIST_MADE, &[a[0]]);
+        e.mem.set_u32(a[0], 0);
+        e.mem.set_u32(a[0] + 4, 0);
+        ret(a[0])
+    });
+    // The add at the head (`005ae3d0`, the list in ECX), as its body adds: a null entry adds
+    // nothing; an empty head takes the entry; else a new node (`operator new` of 8 bytes, then
+    // `00470440`: the head's item, next 0) takes the head's item and next, the head's next is the
+    // node and the head takes the entry. A list `operator new` could not make (0) is not read:
+    // the exe would fault there.
+    e.register(0x005a_e3d0, |e, a| {
+        let (list, entry) = (a[0], e.mem.u32(a[1]));
+        sb_fold(e, 0xe3d0, SEEN_ADD_HEAD, &[list, entry]);
+        if entry == 0 || list == 0 {
+            return ret(0);
+        }
+        let head = e.mem.u32(list);
+        if head == 0 {
+            e.mem.set_u32(list, entry);
+            return ret(0);
+        }
+        sb_mark(e, SEEN_ADD_LINKED);
+        let node = e.call(0x0040_1000, &[8]).u32();
+        let next = e.mem.u32(list + 4);
+        e.mem.set_u32(node, head);
+        e.mem.set_u32(node + 4, next);
+        e.mem.set_u32(list + 4, node);
+        e.mem.set_u32(list, entry);
+        ret(0)
+    });
+    // The action flags (the extra data family's), kept in one word, and the original open state.
+    e.register(0x0041_b3a0, |e, a| {
+        sb_fold(e, 0xb3a0, SEEN_HAS_ACTION, &a[..2]);
+        ret(u32::from(e.mem.u32(SB_FLAGS) & a[1] != 0))
+    });
+    e.register(0x0041_b470, |e, a| {
+        sb_fold(e, 0xb470, SEEN_CLEAR, &a[..2]);
+        let flags = e.mem.u32(SB_FLAGS) & !a[1];
+        e.mem.set_u32(SB_FLAGS, flags);
+        ret(0)
+    });
+    e.register(0x0056_1d90, |e, a| {
+        sb_fold(e, 0x1d90, SEEN_OPEN_STATE, &[a[0]]);
+        ret(sb_knob(e, 30, 1))
+    });
+    // The menu mode tests (the interface family's) and the console.
+    e.register(0x0070_2360, |e, _| {
+        sb_fold(e, 0x2360, SEEN_IN_MENU, &[]);
+        ret(sb_knob(e, 23, 1))
+    });
+    e.register(0x0070_2450, |e, a| {
+        sb_fold(e, 0x2450, SEEN_TOP, &[a[0]]);
+        ret(sb_knob(e, 24, 1))
+    });
+    e.register(0x0070_2680, |e, a| {
+        sb_fold(e, 0x2680, SEEN_VISIBLE, &a[..2]);
+        ret(sb_knob(e, 25, 1))
+    });
+    e.register(0x0070_3c00, |e, a| {
+        sb_fold(e, 0x3c00, SEEN_TRACE, &a[..4]);
+        ret(0)
+    });
+    // The extender's block routine: its eight words folded, the result the "in menu mode" knob,
+    // the parser's answer.
+    e.register(SB_ROUTINE, |e, a| {
+        sb_fold(e, 0x1100, SEEN_ROUTINE, &a[..8]);
+        e.mem.set_f64(a[6], f64::from(sb_knob(e, 23, 1)));
+        ret(u32::from(sb_knob(e, 0, 2) != 0))
+    });
+    vec![
+        SB_WORDS,
+        SB_WORDS + 4,
+        reference,
+        SB_WORDS + 8,
+        script,
+        event_list,
+        SB_RESULT,
+        SB_WORDS + 0xc,
+    ]
+}
+
+trait BlockPass {
+    fn blocks(self) -> Diff;
+}
+
+impl BlockPass for Diff {
+    fn blocks(self) -> Diff {
+        self.family(&game_update::GAME_UPDATE)
+            .goes_by_address(SB_OTHER)
+            .ignore_calls(SB_IN_PLACE)
+    }
+}
+
+/// A block type's handler over the seeds, with or without a reference.
+fn any_reference(diff: Diff) -> Diff {
+    diff.blocks()
+        .inputs(&[Input::Of(SB_SEEDS)])
+        .setup(|e, case| sb_world(e, case.word(0), false))
+}
+
+/// A block type's handler over the seeds, always with a reference (`OnNPCActivate` reads its
+/// vtable without a null test, as the exe does).
+fn with_reference(diff: Diff) -> Diff {
+    diff.blocks()
+        .inputs(&[Input::Of(SB_SEEDS)])
+        .setup(|e, case| sb_world(e, case.word(0), true))
+}
+
+#[test]
+fn game_update_script_block_tests() {
+    Diff::new(entry!(0x005c_42a0, script_blocks::game_mode(script_blocks::Command) -> bool))
+        .pass(any_reference)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x005c_4240, script_blocks::menu_mode(script_blocks::Command) -> bool))
+        .pass(any_reference)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x005c_a3f0, script_blocks::on_activate(script_blocks::Command) -> bool))
+        .pass(any_reference)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x005c_a200, script_blocks::on_add(script_blocks::Command) -> bool))
+        .pass(any_reference)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x005c_a2d0, script_blocks::on_equip(script_blocks::Command) -> bool))
+        .pass(any_reference)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x005c_a330, script_blocks::on_unequip(script_blocks::Command) -> bool))
+        .pass(any_reference)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x005c_a390, script_blocks::on_drop(script_blocks::Command) -> bool))
+        .pass(any_reference)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x005c_a950, script_blocks::say_to_done(script_blocks::Command) -> bool))
+        .pass(any_reference)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x005c_a670, script_blocks::on_hit(script_blocks::Command) -> bool))
+        .pass(any_reference)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x005c_a6e0, script_blocks::on_hit_with(script_blocks::Command) -> bool))
+        .pass(any_reference)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x005c_a800, script_blocks::on_death(script_blocks::Command) -> bool))
+        .pass(any_reference)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x005c_a8d0, script_blocks::on_murder(script_blocks::Command) -> bool))
+        .pass(any_reference)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x005c_a930, script_blocks::on_combat_end(script_blocks::Command) -> bool))
+        .pass(any_reference)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x005c_a9b0, script_blocks::on_package_start(script_blocks::Command) -> bool))
+        .pass(any_reference)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x005c_aa20, script_blocks::on_package_done(script_blocks::Command) -> bool))
+        .pass(any_reference)
+        .run()
+        .assert_same();
+    Diff::new(
+        entry!(0x005c_42e0, script_blocks::script_effect_start(script_blocks::Command) -> bool),
+    )
+    .pass(any_reference)
+    .run()
+    .assert_same();
+    Diff::new(
+        entry!(0x005c_4320, script_blocks::script_effect_finish(script_blocks::Command) -> bool),
+    )
+    .pass(any_reference)
+    .run()
+    .assert_same();
+    Diff::new(
+        entry!(0x005c_4360, script_blocks::script_effect_update(script_blocks::Command) -> bool),
+    )
+    .pass(any_reference)
+    .run()
+    .assert_same();
+    Diff::new(
+        entry!(0x005c_aa90, script_blocks::on_package_change(script_blocks::Command) -> bool),
+    )
+    .pass(any_reference)
+    .run()
+    .assert_same();
+    Diff::new(entry!(0x005c_ab00, script_blocks::on_load(script_blocks::Command) -> bool))
+        .pass(any_reference)
+        .run()
+        .assert_same();
+    Diff::new(
+        entry!(0x005c_ab60, script_blocks::on_magic_effect_hit(script_blocks::Command) -> bool),
+    )
+    .pass(any_reference)
+    .run()
+    .assert_same();
+    Diff::new(entry!(0x005c_a260, script_blocks::on_sell(script_blocks::Command) -> bool))
+        .pass(any_reference)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x005c_abd0, script_blocks::on_trigger(script_blocks::Command) -> bool))
+        .pass(any_reference)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x005c_a860, script_blocks::on_start_combat(script_blocks::Command) -> bool))
+        .pass(any_reference)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x005c_ac40, script_blocks::on_trigger_enter(script_blocks::Command) -> bool))
+        .pass(any_reference)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x005c_acb0, script_blocks::on_trigger_leave(script_blocks::Command) -> bool))
+        .pass(any_reference)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x005c_ab30, script_blocks::on_reset(script_blocks::Command) -> bool))
+        .pass(any_reference)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x005c_a540, script_blocks::on_open(script_blocks::Command) -> bool))
+        .pass(any_reference)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x005c_a570, script_blocks::on_close(script_blocks::Command) -> bool))
+        .pass(any_reference)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x005c_a5a0, script_blocks::on_grab(script_blocks::Command) -> bool))
+        .pass(any_reference)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x005c_a5d0, script_blocks::on_release(script_blocks::Command) -> bool))
+        .pass(any_reference)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x005c_a510, script_blocks::on_fire(script_blocks::Command) -> bool))
+        .pass(any_reference)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x005c_a470, script_blocks::on_npc_activate(script_blocks::Command) -> bool))
+        .pass(with_reference)
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x005c_a600,
+        script_blocks::on_destruction_stage_change(script_blocks::Command) -> bool
+    ))
+    .pass(any_reference)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn game_update_script_block_bodies() {
+    // The event flags' body: masks of each kind of handler, the event none or a form.
+    Diff::new(entry!(
+        0x005c_a1c0,
+        script_blocks::event_flag(u32, u32, u32, u32, u32)
+    ))
+    .blocks()
+    .inputs(&[
+        Input::Of(SB_SEEDS),
+        Input::Of(&[0x1, 0x100, 0x4000, 0x8000_0000]),
+        Input::Of(&[0, SB_FORM]),
+    ])
+    .setup(|e, case| {
+        let w = sb_world(e, case.word(0), false);
+        vec![case.word(1), w[2], case.word(2), w[5], SB_RESULT]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x005a_8ef0,
+        script_blocks::has_event(u32, u32, u32) -> bool
+    ))
+    .blocks()
+    .inputs(&[
+        Input::Of(SB_SEEDS),
+        Input::Of(&[0, SB_FORM]),
+        Input::Of(&[0, 0x1000, 0x8000_0001, 0xffff_ffff]),
+    ])
+    .setup(|e, case| {
+        sb_world(e, case.word(0), false);
+        vec![SB_EVENTS, case.word(1), case.word(2)]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0057_2d30,
+        script_blocks::has_action(u32, u32) -> bool
+    ))
+    .blocks()
+    .inputs(&[Input::Of(SB_SEEDS), Input::Of(&[1, 2, 4, 8, 0])])
+    .setup(|e, case| {
+        sb_world(e, case.word(0), true);
+        vec![SB_REF, case.word(1)]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(0x0057_2db0, script_blocks::clear_action(u32, u32)))
+        .blocks()
+        .inputs(&[Input::Of(SB_SEEDS), Input::Of(&[1, 2, 4, 8, 0xc])])
+        .setup(|e, case| {
+            sb_world(e, case.word(0), true);
+            vec![SB_REF, case.word(1)]
+        })
+        .run()
+        .assert_same();
+    // The menu mode's condition: menu id 0 (in menu mode), a menu, the trace byte on or off.
+    Diff::new(entry!(
+        0x0059_c380,
+        script_blocks::menu_mode_condition(u32, u32, u32, u32) -> bool
+    ))
+    .blocks()
+    .inputs(&[
+        Input::Of(SB_SEEDS),
+        Input::Of(&[0, 1, 0x3ea, 0xffff_ffff]),
+        Input::Of(&[0, SB_REF]),
+    ])
+    .setup(|e, case| {
+        sb_world(e, case.word(0), false);
+        vec![case.word(2), case.word(1), 7, SB_RESULT]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The event list's new entry: its list made or there, `operator new` answering 0 for the list,
+/// the entry found or added at the head.
+#[test]
+fn game_update_script_block_add_event() {
+    Diff::new(entry!(0x005a_8d20, script_blocks::add_event(u32, u32)))
+        .blocks()
+        .inputs(&[Input::Of(SB_SEEDS), Input::Of(&[0, SB_FORM])])
+        .setup(|e, case| {
+            sb_world(e, case.word(0), false);
+            vec![SB_EVENTS, case.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+/// The command record lookup over each range's edges, with the exe's script table and with a
+/// table an extender moved and made longer (xNVSE's).
+#[test]
+fn game_update_function_definition() {
+    Diff::new(entry!(
+        0x005b_1120,
+        script_blocks::function_definition(i32) -> u32
+    ))
+    .blocks()
+    .inputs(&[
+        Input::Of(&[
+            0,
+            0xff,
+            0x100,
+            0x150,
+            0x1cc,
+            0x1cd,
+            0xfff,
+            0x1000,
+            0x1159,
+            0x127f,
+            0x1280,
+            0x1281,
+            0x23ff,
+            0x2400,
+            0x8000_0000,
+            0xffff_ffff,
+        ]),
+        Input::Flag,
+    ])
+    .setup(|e, case| {
+        if case.word(1) != 0 {
+            e.set_script_tables(engine_core::extend::ScriptTables {
+                start: 0x0400_0000,
+                end: 0x0400_0000 + 0x1400 * 0x28,
+                max_opcode: 0x2400,
+            });
+        }
+        vec![case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// What a block type's handler did in one world: its answer, the result's `double` bits after,
+/// the stand-ins' marks and their hash.
+type BlockOutcome = (bool, u64, u32, u32);
+
+/// [`BlockOutcome`] of a run that answered `answer`.
+fn sb_outcome(e: &Engine, answer: bool) -> BlockOutcome {
+    let result = u64::from(e.mem.u32(SB_RESULT)) | u64::from(e.mem.u32(SB_RESULT + 4)) << 32;
+    (answer, result, e.mem.u32(SB_SEEN), e.mem.u32(SB_HASH))
+}
+
+/// The translation's run of a block type's handler in the world of `seed`: an engine with only
+/// the translations, the handler called by address (as the runner's translation calls the
+/// record's word). The engine comes back for a comparison of its memory.
+fn block_run(handler: u32, seed: u32) -> (Engine, BlockOutcome) {
+    let mut e = Engine::new_untyped_for_test();
+    let words = sb_world(&mut e, seed, handler == 0x005c_a470);
+    let answer = e.call(handler, &words).bool();
+    let outcome = sb_outcome(&e, answer);
+    (e, outcome)
+}
+
+/// [`block_run`]'s outcome.
+fn block_outcome(handler: u32, seed: u32) -> BlockOutcome {
+    block_run(handler, seed).1
+}
+
+/// REVIEW-1320 M1: the runner's in-place answer of the block record's word
+/// (`script_blocks::block_test`, on by default) with only the game update family on. For each of
+/// the 34 handlers of the exe's block table and an extender's routine (JIP LN's `MenuMode`
+/// routine's place), over the seeds: the handler's answer, the result's `double`, the stand-ins'
+/// marks and hash and the memory after are the translation's, which calls the word by address.
+/// Each table word's typed body runs as a direct call (the family is direct at its address); the
+/// routine goes by its address (its own mark).
+#[test]
+fn game_update_block_test_answers_the_table_in_place() {
+    let mut words: Vec<u32> = Vec::new();
+    for word in SB_TABLE {
+        if word != 0 && !words.contains(&word) {
+            words.push(word);
+        }
+    }
+    assert_eq!(words.len(), 34, "the exe's table holds 34 handlers");
+    words.push(SB_ROUTINE);
+    let mut differ = Vec::new();
+    let mut runs = 0;
+    for &word in &words {
+        for &seed in SB_SEEDS {
+            let (translated, expected) = block_run(word, seed);
+            let mut e = Engine::new_untyped_for_test();
+            e.typed_apply_for_test(&[&game_update::GAME_UPDATE], "");
+            let w = sb_world(&mut e, seed, word == 0x005c_a470);
+            if word != SB_ROUTINE {
+                assert!(
+                    e.typed_direct(game_update::FAMILY, word),
+                    "{word:08x}: the family is not direct there, so its body would go by address"
+                );
+            }
+            let command = script_blocks::Command {
+                params: w[0],
+                data: w[1],
+                this_obj: w[2],
+                container: w[3],
+                script: w[4],
+                event_list: w[5],
+                result: w[6],
+                offset: w[7],
+            };
+            let answer = script_blocks::block_test(&mut e, word, command);
+            let outcome = sb_outcome(&e, answer);
+            if word == SB_ROUTINE {
+                assert!(
+                    outcome.2 & SEEN_ROUTINE != 0,
+                    "seed {seed}: the extender's routine was not called by its address"
+                );
+            }
+            let memory =
+                engine_core::typed::diff::memory_differences_beside_stack(&e, &translated, 4);
+            if outcome != expected || !memory.is_empty() {
+                differ.push((word, seed, outcome, expected, memory));
+            }
+            runs += 1;
+        }
+    }
+    assert!(
+        differ.is_empty(),
+        "{} of {runs} runs differ from the translation's (word, seed, typed (answer, result, marks, \
+         hash), translation, memory addresses that differ): {:08x?}",
+        differ.len(),
+        &differ[..differ.len().min(6)]
+    );
+}
+
+/// The block tests' worlds reach every arm: each handler answers 1.0 in some world and 0.0 in
+/// another, each that parses fails in one (the result as it was), and over all the handlers every
+/// stand-in is reached (a new event entry with its list made, the open state's both changes, the
+/// menu tests and the trace, slot 0x168's third call, a list form's second entry, a new node
+/// linked after a taken head, an action added and then found on the next ask). `OnHitWith`
+/// matches on a list form's later entry in some world.
+#[test]
+fn game_update_script_block_tests_reach_their_arms() {
+    const PARSING: &[u32] = &[
+        0x005c_4240,
+        0x005c_a3f0,
+        0x005c_a200,
+        0x005c_a2d0,
+        0x005c_a330,
+        0x005c_a390,
+        0x005c_a670,
+        0x005c_a6e0,
+        0x005c_a800,
+        0x005c_a8d0,
+        0x005c_a9b0,
+        0x005c_aa20,
+        0x005c_aa90,
+        0x005c_ab60,
+        0x005c_a260,
+        0x005c_abd0,
+        0x005c_a860,
+        0x005c_ac40,
+        0x005c_acb0,
+        0x005c_a600,
+    ];
+    const OTHERS: &[u32] = &[
+        0x005c_42a0,
+        0x005c_a950,
+        0x005c_a930,
+        0x005c_42e0,
+        0x005c_4320,
+        0x005c_4360,
+        0x005c_ab00,
+        0x005c_ab30,
+        0x005c_a540,
+        0x005c_a570,
+        0x005c_a5a0,
+        0x005c_a5d0,
+        0x005c_a510,
+        0x005c_a470,
+    ];
+    let mut seen = 0;
+    let mut later_match = false;
+    let mut misses = Vec::new();
+    for &handler in PARSING.iter().chain(OTHERS) {
+        let outcomes: Vec<BlockOutcome> = SB_SEEDS
+            .iter()
+            .map(|&seed| block_outcome(handler, seed))
+            .collect();
+        seen |= outcomes.iter().fold(0, |m, o| m | o.2);
+        // `OnHitWith`: a list form whose second or a later entry matches (the walk asked a
+        // later entry, so the first did not match, and the result is 1.0).
+        if handler == 0x005c_a6e0 {
+            later_match = outcomes
+                .iter()
+                .any(|o| o.0 && o.1 == 0x3ff0_0000_0000_0000 && o.2 & SEEN_SECOND_ENTRY != 0);
+        }
+        let one = outcomes.iter().any(|o| o.0 && o.1 == 0x3ff0_0000_0000_0000);
+        let zero = outcomes.iter().any(|o| o.0 && o.1 == 0);
+        let failed = outcomes.iter().any(|o| !o.0);
+        if !one || !zero || (PARSING.contains(&handler) != failed) {
+            misses.push((handler, one, zero, failed));
+        }
+    }
+    // Clearing action 4 (the open state's change) is `clear_action`'s own arm.
+    for seed in SB_SEEDS {
+        let mut e = Engine::new_untyped_for_test();
+        sb_world(&mut e, *seed, true);
+        e.call(0x0057_2db0, &[SB_REF, 4]);
+        seen |= e.mem.u32(SB_SEEN);
+    }
+    assert!(misses.is_empty(), "handlers missing an arm: {misses:08x?}");
+    assert!(
+        later_match,
+        "no list form matched on a later entry in OnHitWith"
+    );
+    let all = (SEEN_FOUND_ADDED << 1) - 1;
+    assert_eq!(seen, all, "stand-ins never reached: {:#x}", all & !seen);
 }

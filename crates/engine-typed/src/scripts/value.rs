@@ -4,7 +4,7 @@
 //! block, as the exe does.
 
 use super::FAMILY;
-use crate::crt;
+use crate::{crt, game_update};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
@@ -35,7 +35,6 @@ const EXTRA_LIST_REFERENCE_POINTER: u32 = 0x0041_c8d0;
 const INVENTORY_ITEM_OF: u32 = 0x0057_6260;
 const ITEM_SCRIPT_LOCALS: u32 = 0x004b_dea0;
 const RELEASE_ITEM: u32 = 0x0044_59e0;
-const GET_FUNCTION_DEFINITION: u32 = 0x005b_1120;
 /// `Script::ParseParameters`, by address: a built-in extender wraps it (ADR-0016).
 const PARSE_PARAMETERS: u32 = 0x005a_ccb0;
 /// The script log, the "variable not found" format, `"UNKNOWN"` and the line being run.
@@ -327,7 +326,11 @@ pub fn read_operand(
         let function_id = i32::from(take_i16(e, code, offset)) as u32;
         let at = e.mem.u32(offset);
         e.mem.set_u32(offset, at.wrapping_add(2));
-        let definition = e.call(GET_FUNCTION_DEFINITION, &args![function_id]).u32();
+        let definition = typed_call!(
+            game_update::FAMILY,
+            0x005b_1120,
+            game_update::script_blocks::function_definition(e, function_id as i32)
+        );
         if definition == 0 {
             return false;
         }
