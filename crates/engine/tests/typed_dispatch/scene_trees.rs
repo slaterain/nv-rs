@@ -1,0 +1,1092 @@
+//! Batch 9 of the scene lane: the SpeedTree trees' per-frame update (`engine_typed::scene::trees`:
+//! the tree node's passes, its falling leaves' timer, the tree model's level of detail, the node's
+//! visibility setters and part getters, the tree manager's switches, the cull flag), SpeedTree's
+//! level of detail and geometry record (`engine_typed::scene::speedtree`) and the tree node's
+//! `OnVisible` (`engine_typed::culling::visible`), each against its translation.
+//!
+//! One world ([`tree_world`]): the dispatch file's stand-ins, the pages of the tree manager, the
+//! trees setting, the update camera, the falling leaves' timer, SpeedTree's camera position and the
+//! constants the translations read; standing in: the tree manager's construction, the profiling
+//! scope, `SetError`, the leaf geometry (`00b0ad00`, which fills the record from the case's
+//! [`RECORDS`]) and the leaf angle table (`00b08af0`), and the tree node's slots where a case wants a
+//! stand-in instead of the class's own body. Everything else runs: translated on one side, typed on
+//! the other.
+
+use super::*;
+use engine_typed::culling::visible;
+use engine_typed::scene::{speedtree, trees};
+
+/// The plan the stand-ins read, written by the setups: the manager's bytes when the stand-in makes
+/// it (+0x18 to +0x1b), the node a part slot answers, the node a level slot answers, the record the
+/// leaf geometry fills (a row of [`RECORDS`]), the angle count and table the angle stand-in gives.
+const PLAN: u32 = LOG + 0x3e00;
+const PLAN_MANAGER_BYTES: u32 = PLAN;
+const PLAN_PART: u32 = PLAN + 4;
+const PLAN_LEVEL: u32 = PLAN + 8;
+const PLAN_RECORD: u32 = PLAN + 0xc;
+const PLAN_ANGLE_COUNT: u32 = PLAN + 0x10;
+const PLAN_ANGLES: u32 = PLAN + 0x14;
+/// The tree node's slot stand-ins: a part getter (+0x104..+0x10c), a level getter (+0x110, +0x114),
+/// a setter (any word list; answers 1) and the model getter (+0x100; answers the word at +0xe4 xor 0).
+const PART_FN: u32 = 0x00ff_4c00;
+const LEVEL_FN: u32 = 0x00ff_4c10;
+const SETTER_FN: u32 = 0x00ff_4c20;
+const MODEL_FN: u32 = 0x00ff_4c30;
+/// The globals the trees read: the manager (`011d5c48`), the update camera (`011d5c44`), the trees
+/// setting (`011d5ce8`, its byte at +4), the timer's counter, slot count and interval settings, and
+/// SpeedTree's camera position (`011f8e9c`).
+const MANAGER: u32 = 0x011d_5c48;
+const UPDATE_CAMERA: u32 = 0x011d_5c44;
+const TREES_SETTING: u32 = 0x011d_5cec;
+const TIMER_COUNTER: u32 = 0x011d_5e3c;
+const TIMER_SLOTS: u32 = 0x011d_5e48;
+const TIMER_INTERVAL: u32 = 0x011d_5e68;
+const CAMERA_POSITION: u32 = 0x011f_8e9c;
+/// The C runtime's SSE2 flag `_ftol2` reads (`01270a6c`).
+const SSE2: u32 = 0x0127_0a6c;
+
+/// The leaf geometry's records, by row: the billboard shown (byte) and its alpha, the branch alpha,
+/// the first leaf entry (shown, alpha, level) and the second. The alphas reach the chop's edges: a
+/// fraction, -1, a NaN, past a byte, past an `i32`.
+const RECORDS: &[[u32; 9]] = &[
+    [1, 0x4300_b333, 0x4280_0000, 1, 0x4180_0000, 1, 1, 0x437f_e666, 0],
+    [0, 0, MINUS_ONE, 0, 0, 0, 1, 0x7fc0_0000, 1],
+    [1, 0x7fc0_0000, 0x4396_0000, 1, MINUS_ONE, 0, 0, 0, 0],
+    [1, 0x5000_0000, HALF, 1, 0x4396_0000, 2, 1, 0xcf00_0001, 2],
+    [0, ONE, ONE, 0, ONE, 0, 0, ONE, 0],
+];
+/// Where each record field goes, as (offset, is a byte).
+const RECORD_FIELDS: [(u32, bool); 9] = [
+    (0xf0, true),
+    (0xfc, false),
+    (0x38, false),
+    (0x78, true),
+    (0x7c, false),
+    (0x80, false),
+    (0xb4, true),
+    (0xb8, false),
+    (0xbc, false),
+];
+
+/// A stand-in that logs its words under `TAG` and answers 1.
+fn logged_one<const TAG: u32>(e: &mut Engine, a: &[u32]) -> Ret {
+    for w in a {
+        log(e, TAG, *w);
+    }
+    ret(1)
+}
+
+/// A part slot: logs `this`, answers the plan's part node.
+fn part_slot(e: &mut Engine, a: &[u32]) -> Ret {
+    log(e, 0x0104, a[0]);
+    ret(e.mem.u32(PLAN_PART))
+}
+
+/// A level slot: logs `this` and the level word, answers the plan's level node below level 2.
+fn level_slot(e: &mut Engine, a: &[u32]) -> Ret {
+    log(e, 0x0110, a[0]);
+    log(e, 0x8110, a[1]);
+    ret(if a[1] < 2 { e.mem.u32(PLAN_LEVEL) } else { 0 })
+}
+
+/// The model slot: logs `this`, answers its word at +0xe4.
+fn model_slot(e: &mut Engine, a: &[u32]) -> Ret {
+    log(e, 0x0100, a[0]);
+    ret(e.mem.u32(a[0] + 0xe4))
+}
+
+/// The tree manager's construction (`00664870`): a manager with the plan's bytes at +0x18.
+fn make_manager(e: &mut Engine, a: &[u32]) -> Ret {
+    log(e, 0x4870, a[0]);
+    let m = e.mem.alloc(0x20);
+    e.mem.set_u32(m + 0x18, e.mem.u32(PLAN_MANAGER_BYTES));
+    e.mem.set_u32(MANAGER, m);
+    ret(0)
+}
+
+/// The profiling scope's enter and leave: the words after the scope logged.
+fn scope(e: &mut Engine, a: &[u32]) -> Ret {
+    log(e, 0x4eb0, a.len() as u32);
+    for w in &a[1..] {
+        log(e, 0x4eb1, *w);
+    }
+    ret(a[0])
+}
+
+/// The leaf geometry (`00b0ad00`): logs the tree and the level, fills the record (its stack address,
+/// not logged) from the plan's row.
+fn leaf_geometry(e: &mut Engine, a: &[u32]) -> Ret {
+    log(e, 0xad00, a[0]);
+    log(e, 0xad02, a[2]);
+    let row = RECORDS[e.mem.u32(PLAN_RECORD) as usize % RECORDS.len()];
+    for ((offset, byte), value) in RECORD_FIELDS.into_iter().zip(row) {
+        if byte {
+            e.mem.set_u8(a[1] + offset, value as u8);
+        } else {
+            e.mem.set_u32(a[1] + offset, value);
+        }
+    }
+    ret(0)
+}
+
+/// The leaf angle table (`00b08af0`): logs the tree, writes the plan's count, answers its table.
+fn leaf_angles(e: &mut Engine, a: &[u32]) -> Ret {
+    log(e, 0x8af0, a[0]);
+    let count = e.mem.u32(PLAN_ANGLE_COUNT);
+    e.mem.set_u32(a[1], count);
+    ret(e.mem.u32(PLAN_ANGLES))
+}
+
+/// The world of these tests.
+fn tree_world(e: &mut Engine) {
+    pass_stand_ins(e);
+    for page in [
+        0x011d_5000,
+        0x011f_8000,
+        0x0101_2000,
+        0x0101_a000,
+        0x0127_0000,
+    ] {
+        e.map(page, 0x1000);
+    }
+    e.mem.set_u64(0x0101_2070, 1.0f64.to_bits());
+    e.mem.set_u32(0x0101_2054, MINUS_ONE);
+    e.mem.set_u64(0x0101_a6b0, (-1.0f64).to_bits());
+    e.mem.set_u32(SSE2, 1);
+    e.mem.set_u8(TREES_SETTING, 1);
+    words(e, CAMERA_POSITION, &[ONE, TWO, HALF]);
+    e.register(0x0066_4870, make_manager);
+    e.register(0x0040_4eb0, scope);
+    e.register(0x0040_4ee0, scope);
+    e.register(0x00b0_9270, logged_one::<0x9270>);
+    e.register(0x00b0_ad00, leaf_geometry);
+    e.register(0x00b0_8af0, leaf_angles);
+    e.register(PART_FN, part_slot);
+    e.register(LEVEL_FN, level_slot);
+    e.register(SETTER_FN, logged_one::<0x0128>);
+    e.register(MODEL_FN, model_slot);
+}
+
+/// The tree manager with `bytes` at +0x18 (trees on, leaves visible, -, level forced), or none (the
+/// stand-in then makes one with them).
+fn manager(e: &mut Engine, made: bool, bytes: u32) {
+    e.mem.set_u32(PLAN_MANAGER_BYTES, bytes);
+    if made {
+        let m = e.mem.alloc(0x20);
+        e.mem.set_u32(m + 0x18, bytes);
+        e.mem.set_u32(MANAGER, m);
+    }
+}
+
+/// A scene object (0xc4 bytes) with flags, a world bound of radius `radius`, its world translation
+/// and a property list holding a property (kind 0 from the logging vtable) unless `bare`.
+fn part(e: &mut Engine, flags: u32, bare: bool) -> u32 {
+    let o = object(e, 0xc4);
+    e.mem.set_u32(o + 0x30, flags);
+    let bound = block(e, 0x10, &[ONE, TWO, HALF, TWO]);
+    e.mem.set_u32(o + 0x20, bound);
+    if !bare {
+        let property = object(e, 0x20);
+        e.mem.set_u8(property + 0x1a, 0x55);
+        let node = block(e, 0xc, &[0, 0, property]);
+        e.mem.set_u32(o + 0x24, node);
+    }
+    o
+}
+
+/// A tree engine: its position, level, far and near, branch and leaf level counts.
+fn tree_engine(e: &mut Engine, far: u32, near: u32, branches: u32, leaves: u32) -> u32 {
+    let t = e.mem.alloc(0xdc);
+    words(e, t + 4, &[TWO, ONE, MINUS_ONE]);
+    e.mem.set_u32(t + 0x14, HALF);
+    e.mem.set_u32(t + 0x40, far);
+    e.mem.set_u32(t + 0x44, near);
+    e.mem.set_u32(t + 0x78, branches | 0xabcd_0000);
+    e.mem.set_u32(t + 0xd8, leaves | 0x1234_0000);
+    t
+}
+
+/// A `CSpeedTreeRT` over `engine`: instance data (position, level, the parent `parent`) or none.
+fn speed_tree(e: &mut Engine, engine: u32, instance: bool, parent: u32, lod: u32) -> u32 {
+    let tree = e.mem.alloc(0x38);
+    e.mem.set_u32(tree, engine);
+    if instance {
+        let data = block(e, 0x14, &[parent, HALF, TWO, ONE, lod]);
+        e.mem.set_u32(tree + 0x34, data);
+    }
+    tree
+}
+
+/// A tree model over `tree` (or none): its leaf shader data with an angle table (or none).
+fn tree_model(e: &mut Engine, tree: u32, leaf_data: bool) -> u32 {
+    let m = e.mem.alloc(0x24);
+    e.mem.set_u32(m + 0xc, tree);
+    if leaf_data {
+        let table = e.mem.alloc(0x300);
+        for i in 0..0xc0 {
+            e.mem.set_u32(table + 4 * i, 0x4400_0000 + i);
+        }
+        let data = block(e, 0xc, &[0, 0, table]);
+        e.mem.set_u32(m + 0x20, data);
+    }
+    m
+}
+
+/// A tree node (0xf8 bytes, the logging vtable with `slots` of its own): flags, a world bound of
+/// radius `radius`, its world translation, three part children, the model, the branch and leaf level
+/// arrays (`levels` entries, the second null, or no array), the billboard, the timer.
+fn tree_node(e: &mut Engine, model: u32, levels: u32, timer: u32, radius: u32) -> u32 {
+    let n = object(e, 0xf8);
+    e.mem.set_u32(n + 0x30, 0x10);
+    let bound = block(e, 0x10, &[ONE, TWO, HALF, radius]);
+    e.mem.set_u32(n + 0x20, bound);
+    words(e, n + 0x8c, &[0x4120_0000, 0xc0a0_0000, 0x3e80_0000]);
+    let children = [part(e, 0, false), part(e, 1, false), part(e, 0x11, true)];
+    let base = block(e, 0xc, &children);
+    let vt = vtable(e);
+    e.mem.set_u32(n + 0x9c, vt);
+    e.mem.set_u32(n + 0xa0, base);
+    e.mem.set_u16(n + 0xa4, 3);
+    e.mem.set_u16(n + 0xa6, 3);
+    e.mem.set_u32(n + 0xe4, model);
+    for array in [0xe8, 0xec] {
+        if levels != 0 {
+            let a = e.mem.alloc(4 * levels);
+            for i in 0..levels {
+                let node = if i == 1 { 0 } else { part(e, i, i == 2) };
+                e.mem.set_u32(a + 4 * i, node);
+            }
+            e.mem.set_u32(n + array, a);
+        }
+    }
+    let billboard = part(e, 0x10, false);
+    e.mem.set_u32(n + 0xf0, billboard);
+    e.mem.set_u32(n + 0xf4, timer);
+    n
+}
+
+/// The tree node's own slots (`own`) or the stand-ins.
+fn tree_slots(e: &mut Engine, n: u32, own: bool) {
+    let table: [(u32, u32, u32); 13] = [
+        (0x100, 0x008d_83e0, MODEL_FN),
+        (0x104, 0x0066_b5c0, PART_FN),
+        (0x108, 0x0066_b5e0, PART_FN),
+        (0x10c, 0x0066_b600, PART_FN),
+        (0x110, 0x0066_b7d0, LEVEL_FN),
+        (0x114, 0x0066_b840, LEVEL_FN),
+        (0x128, 0x0066_bc40, SETTER_FN),
+        (0x12c, 0x0066_bc90, SETTER_FN),
+        (0x130, 0x0066_bce0, SETTER_FN),
+        (0x134, 0x0066_bd30, SETTER_FN),
+        (0x138, 0x0066_bdb0, SETTER_FN),
+        (0x13c, 0x0066_be30, SETTER_FN),
+        (0x144, SETTER_FN, SETTER_FN),
+    ];
+    for (slot, body, stand_in) in table {
+        set_slot(e, n, slot, if own { body } else { stand_in });
+    }
+}
+
+/// The calls the typed code makes in place that its translation makes: the pointer and point
+/// leaves (`00559450`, `006815c0`), the world translation (`0045bb80`), the node's model getter
+/// (`008d83e0`), an alpha property's byte (`0094db80`), the settings' readers (`00408d60`,
+/// `00403e20`, `0043d4d0`), the update camera (`00552380`) and an instance's tree (`00b051e0`, in
+/// the model's update).
+const IN_PLACE: &[u32] = &[
+    0x0055_9450,
+    0x0068_15c0,
+    0x0045_bb80,
+    0x008d_83e0,
+    0x0094_db80,
+    0x0040_8d60,
+    0x0040_3e20,
+    0x0043_d4d0,
+    0x0055_2380,
+];
+
+/// The comparison every test here adds: the scene, culling, dispatch and leaf families
+/// ([`Common::common`]), the cell family's property getter and the C runtime (the chop and the
+/// copies), the in-place calls.
+fn trees_common(d: Diff, function: u32) -> Diff {
+    d.common(function)
+        .family(&engine_typed::cell_refs::CELL_REFS)
+        .family(&engine_typed::crt::CRT)
+        .ignore_calls(IN_PLACE)
+}
+
+// ---- The cull flag and the manager ----
+
+#[test]
+fn trees_set_flag() {
+    Diff::new(entry!(0x0043_b370, trees::set_flag(Ptr<_>, u8, u32)))
+        .common(0x0043_b370)
+        .inputs(&[
+            Input::Of(&[1, 0, 0x80]),
+            Input::Of(&[1, 0x80, 0x8000_0001]),
+            Input::Of(&[0, 0x81, 0xffff_ffff]),
+        ])
+        .setup(|e, case| {
+            tree_world(e);
+            let o = part(e, case.word(2), true);
+            vec![o, case.word(0), case.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn trees_set_app_culled() {
+    Diff::new(entry!(0x0045_0f90, trees::set_app_culled(Ptr<_>, u8)))
+        .common(0x0045_0f90)
+        .inputs(&[Input::Of(&[1, 0, 0x100]), Input::Of(&[0, 1, 0x3])])
+        .setup(|e, case| {
+            tree_world(e);
+            let o = part(e, case.word(1), true);
+            vec![o, case.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn trees_manager() {
+    // Made or not; asked to make it or not.
+    Diff::new(entry!(0x0066_4840, trees::tree_manager(u8) -> Ptr<_>))
+        .common(0x0066_4840)
+        .inputs(&[Input::Flag, Input::Of(&[1, 0, 0x100])])
+        .setup(|e, case| {
+            tree_world(e);
+            manager(e, case.word(0) != 0, 0x0101_0101);
+            vec![case.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+/// The manager's byte rows: trees on and leaves visible and the level forced in every mix.
+const MANAGER_BYTES: &[u32] = &[0x0101_0101, 0, 0x0100_0001, 0x0001_0100, 0x8000_8001, 0x0000_0100];
+
+#[test]
+fn trees_switches() {
+    // The setting's byte; the manager made or not, and its bytes.
+    let switches: [(u32, AbiFn); 4] = [
+        entry!(0x0051_d740, trees::trees_setting() -> u8),
+        entry!(0x0054_ee20, trees::trees_on() -> u8),
+        entry!(0x005b_9790, trees::leaves_visible() -> bool),
+        entry!(0x0066_9fb0, trees::lod_forced() -> u8),
+    ];
+    for f in switches {
+        Diff::new(f)
+            .common(f.0)
+            .ignore_calls(IN_PLACE)
+            .inputs(&[Input::Of(&[1, 0, 0x80]), Input::Flag, Input::Of(MANAGER_BYTES)])
+            .setup(|e, case| {
+                tree_world(e);
+                e.mem.set_u8(TREES_SETTING, case.word(0) as u8);
+                manager(e, case.word(1) != 0, case.word(2));
+                vec![]
+            })
+            .run()
+            .assert_same();
+    }
+}
+
+// ---- The tree node's getters and setters ----
+
+#[test]
+fn trees_model_levels() {
+    // The model's SpeedTree or none; the counts' words (their low halves).
+    let counts: [(u32, AbiFn); 2] = [
+        entry!(0x0066_9990, trees::model_branch_levels(Ptr<_>) -> u16),
+        entry!(0x0066_99d0, trees::model_leaf_levels(Ptr<_>) -> u16),
+    ];
+    for f in counts {
+        Diff::new(f)
+            .common(f.0)
+            .inputs(&[Input::Flag, Input::Of(&[3, 0, 0xffff])])
+            .setup(|e, case| {
+                tree_world(e);
+                let engine = tree_engine(e, TWO, ONE, case.word(1), case.word(1) ^ 1);
+                let tree = if case.word(0) != 0 {
+                    speed_tree(e, engine, false, 0, HALF)
+                } else {
+                    0
+                };
+                vec![tree_model(e, tree, false)]
+            })
+            .run()
+            .assert_same();
+    }
+}
+
+#[test]
+fn trees_part_nodes() {
+    let getters: [(u32, AbiFn); 3] = [
+        entry!(0x0066_b5c0, trees::branch_node(Ptr<_>) -> u32),
+        entry!(0x0066_b5e0, trees::leaf_node(Ptr<_>) -> u32),
+        entry!(0x0066_b600, trees::billboard_node(Ptr<_>) -> u32),
+    ];
+    for f in getters {
+        Diff::new(f)
+            .common(f.0)
+            .ignore_calls(IN_PLACE)
+            .inputs(&[Input::Flag])
+            .setup(|e, case| {
+                tree_world(e);
+                let n = tree_node(e, 0, 0, 0, TWO);
+                if case.word(0) == 0 {
+                    // A null child at every index.
+                    let base = e.mem.u32(n + 0xa0);
+                    words(e, base, &[0, 0, 0]);
+                }
+                vec![n]
+            })
+            .run()
+            .assert_same();
+    }
+}
+
+#[test]
+fn trees_level_nodes() {
+    // A model or none; the arrays or none; the level against the model's count (3), its high bit.
+    let getters: [(u32, AbiFn); 2] = [
+        entry!(0x0066_b7d0, trees::branch_level(Ptr<_>, u16) -> u32),
+        entry!(0x0066_b840, trees::leaf_level(Ptr<_>, u16) -> u32),
+    ];
+    for f in getters {
+        Diff::new(f)
+            .common(f.0)
+            .ignore_calls(IN_PLACE)
+            .inputs(&[
+                Input::Of(&[2, 0, 1]),
+                Input::Flag,
+                Input::Of(&[0, 1, 2, 3, 0x8000, 0x1_0000]),
+            ])
+            .setup(|e, case| {
+                tree_world(e);
+                let model = match case.word(0) {
+                    0 => 0,
+                    1 => tree_model(e, 0, false),
+                    _ => {
+                        let engine = tree_engine(e, TWO, ONE, 3, 3);
+                        let tree = speed_tree(e, engine, false, 0, HALF);
+                        tree_model(e, tree, false)
+                    }
+                };
+                let levels = if case.word(1) != 0 { 4 } else { 0 };
+                vec![tree_node(e, model, levels, 0, TWO), case.word(2)]
+            })
+            .run()
+            .assert_same();
+    }
+}
+
+#[test]
+fn trees_visibility_for() {
+    // The node's own getters or the stand-in; a part node or none; visible or not (a high byte).
+    let setters: [(u32, AbiFn); 3] = [
+        entry!(0x0066_bc40, trees::set_visibility_for_branches(Ptr<_>, u8) -> bool),
+        entry!(0x0066_bc90, trees::set_visibility_for_leaves(Ptr<_>, u8) -> bool),
+        entry!(0x0066_bce0, trees::set_visibility_for_billboards(Ptr<_>, u8) -> bool),
+    ];
+    for f in setters {
+        Diff::new(f)
+            .common(f.0)
+            .ignore_calls(IN_PLACE)
+            .inputs(&[Input::Flag, Input::Flag, Input::Of(&[1, 0, 0x100])])
+            .setup(|e, case| {
+                tree_world(e);
+                let n = tree_node(e, 0, 0, 0, TWO);
+                tree_slots(e, n, case.word(0) != 0);
+                let stand_in = if case.word(1) != 0 { part(e, 4, true) } else { 0 };
+                e.mem.set_u32(PLAN_PART, stand_in);
+                if case.word(1) == 0 {
+                    let base = e.mem.u32(n + 0xa0);
+                    words(e, base, &[0, 0, 0]);
+                }
+                vec![n, case.word(2)]
+            })
+            .run()
+            .assert_same();
+    }
+}
+
+#[test]
+fn trees_visibility_on_levels() {
+    // The node's own level getters (with a model of 3 levels) or the stand-in; the level; hidden
+    // (0xff), shown with an alpha, the alpha in a word's high bits; the level node without a property.
+    let setters: [(u32, AbiFn); 2] = [
+        entry!(0x0066_bd30, trees::set_visibility_on_branch(Ptr<_>, u16, u8) -> bool),
+        entry!(0x0066_bdb0, trees::set_visibility_on_leaf(Ptr<_>, u16, u8) -> bool),
+    ];
+    for f in setters {
+        trees_common(Diff::new(f), f.0)
+            .inputs(&[
+                Input::Flag,
+                Input::Of(&[0, 1, 2, 3, 0x1_0000]),
+                Input::Of(&[0x7f, 0xff, 0, 0x1ff]),
+                Input::Flag,
+            ])
+            .setup(|e, case| {
+                tree_world(e);
+                let engine = tree_engine(e, TWO, ONE, 3, 3);
+                let tree = speed_tree(e, engine, false, 0, HALF);
+                let model = tree_model(e, tree, false);
+                let n = tree_node(e, model, 4, 0, TWO);
+                tree_slots(e, n, case.word(0) != 0);
+                let stand_in = part(e, 6, case.word(3) == 0);
+                e.mem.set_u32(PLAN_LEVEL, stand_in);
+                vec![n, case.word(1), case.word(2)]
+            })
+            .run()
+            .assert_same();
+    }
+}
+
+#[test]
+fn trees_visibility_on_billboard() {
+    // A billboard or none, with or without a property; hidden, shown with an alpha.
+    trees_common(
+        Diff::new(entry!(
+            0x0066_be30,
+            trees::set_visibility_on_billboard(Ptr<_>, u8) -> bool
+        )),
+        0x0066_be30,
+    )
+    .inputs(&[Input::Of(&[1, 0, 2]), Input::Of(&[0x40, 0xff, 0x1ff])])
+    .setup(|e, case| {
+        tree_world(e);
+        let n = tree_node(e, 0, 0, 0, TWO);
+        let billboard = match case.word(0) {
+            0 => 0,
+            1 => part(e, 0x10, false),
+            _ => part(e, 0x10, true),
+        };
+        e.mem.set_u32(n + 0xf0, billboard);
+        vec![n, case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- The falling leaves' timer ----
+
+#[test]
+fn trees_timer() {
+    // The time (zero, a NaN, any float); the timer unset, below or above the time, a NaN; the
+    // interval (any float); the slots (one, three, a negative count); the counter.
+    trees_common(
+        Diff::new(entry!(0x0066_ca50, trees::timer_fires(Ptr<_>, f32) -> bool)),
+        0x0066_ca50,
+    )
+    .inputs(&[
+        Input::F32Swept(TWO),
+        Input::Of(&[0, ONE, 0x4040_0000, 0x7fc0_0000, 0x8000_0000]),
+        Input::F32Swept(HALF),
+        Input::Of(&[3, 1, 0xffff_fffe]),
+        Input::Of(&[0, 2, 0xff]),
+    ])
+    .max_cases(256)
+    .setup(|e, case| {
+        tree_world(e);
+        e.mem.set_u32(TIMER_INTERVAL, bits(case, 2));
+        e.mem.set_u32(TIMER_SLOTS, case.word(3));
+        e.mem.set_u8(TIMER_COUNTER, case.word(4) as u8);
+        let n = tree_node(e, 0, 0, case.word(1), TWO);
+        vec![n, bits(case, 0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn trees_timer_reach() {
+    // Each of the timer's ways out, every input class of the time: zero (+0 and -0), unset, below,
+    // above or level with the timer, NaNs on either side.
+    trees_common(
+        Diff::new(entry!(0x0066_ca50, trees::timer_fires(Ptr<_>, f32) -> bool)),
+        0x0066_ca50,
+    )
+    .inputs(&[
+        Input::F32,
+        Input::Of(&[0, ONE, 0x4040_0000, 0x7f80_0001, 0xff80_0000]),
+    ])
+    .setup(|e, case| {
+        tree_world(e);
+        e.mem.set_u32(TIMER_INTERVAL, 0x3fc0_0000);
+        e.mem.set_u32(TIMER_SLOTS, 3);
+        e.mem.set_u8(TIMER_COUNTER, 2);
+        let n = tree_node(e, 0, 0, case.word(1), TWO);
+        vec![n, bits(case, 0)]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- The tree node's passes and OnVisible ----
+
+#[test]
+fn trees_update_passes() {
+    // Trees on or off; the time (positive, zero, negative, a NaN, a signalling NaN); the frustum
+    // test's camera none, the bound inside or outside; the update data's flags.
+    let passes: [(u32, AbiFn); 2] = [
+        entry!(0x0066_c070, trees::update_selected(Ptr<_>, Ptr<_>, u32)),
+        entry!(0x0066_bf80, trees::update_downward(Ptr<_>, Ptr<_>, u32)),
+    ];
+    for f in passes {
+        trees_common(Diff::new(f), f.0)
+            .translation_calls_plainly(&[0x004b_5ff0, 0x004b_6100, 0x004f_0000])
+            .inputs(&[
+                Input::Of(&[0x0101_0101, 0]),
+                Input::Of(&[ONE, 0, MINUS_ONE, 0x7fc0_0000, 0x7f80_0001]),
+                Input::Of(&[1, 0, 2]),
+                Input::Of(&[0, 0x101]),
+            ])
+            .setup(|e, case| {
+                tree_world(e);
+                manager(e, true, case.word(0));
+                let camera = match case.word(2) {
+                    0 => 0,
+                    1 => block(e, 8, &[0, 0xc2c8_0000]),
+                    _ => block(e, 8, &[0, 0x42c8_0000]),
+                };
+                e.mem.set_u32(UPDATE_CAMERA, camera);
+                let n = tree_node(e, 0, 0, 0, TWO);
+                tree_slots(e, n, false);
+                // No children walked: the children array holds none.
+                e.mem.set_u16(n + 0xa6, 0);
+                vec![n, block(e, 8, &[case.word(1), case.word(3)]), 3]
+            })
+            .run()
+            .assert_same();
+    }
+}
+
+#[test]
+fn trees_on_visible() {
+    // Trees on or off; the node's bound radius zero (nothing walked) or not, with its three part
+    // children culled by the process (the logging slots).
+    trees_common(
+        Diff::new(entry!(
+            0x0066_bf50,
+            visible::tree_on_visible(Ptr<_>, Ptr<_>)
+        )),
+        0x0066_bf50,
+    )
+    .inputs(&[Input::Of(&[0x0101_0101, 0]), Input::Of(&[TWO, 0])])
+    .setup(|e, case| {
+        tree_world(e);
+        manager(e, true, case.word(0));
+        let n = tree_node(e, 0, 0, 0, case.word(1));
+        let process = object(e, 0x90);
+        vec![n, process]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- The tree model's update ----
+
+/// The model's update world, from the case's words: the gate (0 everything there, 1 no node, 2 the
+/// model slot answering none, 3 no SpeedTree, 4 trees off), the manager's bytes, the record row,
+/// the branch and leaf counts, the leaf data and instance (0 neither, 1 data and an instance with a
+/// parent, 2 data and an instance without one, 3 data and no instance), the node's own slots or the
+/// stand-ins, the angle count; the engine's near distance (swept).
+fn model_update_world(e: &mut Engine, case: &Case) -> Vec<u32> {
+    tree_world(e);
+    let gate = case.word(0);
+    let bytes = if gate == 4 { 0 } else { case.word(1) };
+    manager(e, true, bytes);
+    e.mem.set_u32(PLAN_RECORD, case.word(2));
+    let counts = case.word(3);
+    let (branches, leaves) = (counts & 0xf, counts >> 4);
+    let engine = tree_engine(e, 0x4120_0000, bits(case, 7), branches, leaves);
+    let variant = case.word(4);
+    let parent = if variant == 1 {
+        speed_tree(e, engine, false, 0, HALF)
+    } else {
+        0
+    };
+    let tree = speed_tree(e, engine, variant == 1 || variant == 2, parent, HALF);
+    let tree = if gate == 3 { 0 } else { tree };
+    let model = tree_model(e, tree, variant != 0);
+    let n = tree_node(e, model, 3, 0, TWO);
+    tree_slots(e, n, case.word(5) != 0);
+    if gate == 2 {
+        set_slot(e, n, 0x100, MODEL_FN);
+        e.mem.set_u32(n + 0xe4, 0);
+    }
+    e.mem.set_u32(PLAN_PART, part(e, 2, false));
+    e.mem.set_u32(PLAN_LEVEL, part(e, 3, false));
+    e.mem.set_u32(PLAN_ANGLE_COUNT, case.word(6));
+    let angles = e.mem.alloc(0x400);
+    for i in 0..0x100 {
+        e.mem.set_u32(angles + 4 * i, 0x3c00_0000 + i);
+    }
+    e.mem.set_u32(PLAN_ANGLES, angles);
+    let node = if gate == 1 { 0 } else { n };
+    vec![model, node]
+}
+
+#[test]
+fn trees_model_update() {
+    trees_common(
+        Diff::new(entry!(0x0066_9a10, trees::model_update(Ptr<_>, Ptr<_>))),
+        0x0066_9a10,
+    )
+    .inputs(&[
+        Input::Of(&[0, 1, 2, 3, 4]),
+        Input::Of(&[0x0001_0101, 0x0101_0101, 0x0000_0101, 0x8000_0001]),
+        Input::Of(&[0, 1, 2, 3, 4]),
+        Input::Of(&[0x22, 0x00, 0x31, 0x13, 0x8000]),
+        Input::Of(&[1, 0, 2, 3]),
+        Input::Flag,
+        Input::Of(&[5, 0, 0xc0, 0x1_0000]),
+        Input::F32Swept(TWO),
+    ])
+    .max_cases(320)
+    .setup(model_update_world)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn trees_model_update_levels() {
+    // The level from the distance: the near distance any float (a NaN, the far one, past it), so
+    // the level is above 1, below 0, between, a NaN or an infinity; the node's own slots.
+    trees_common(
+        Diff::new(entry!(0x0066_9a10, trees::model_update(Ptr<_>, Ptr<_>))),
+        0x0066_9a10,
+    )
+    .inputs(&[
+        Input::Of(&[0]),
+        Input::Of(&[0x0001_0101]),
+        Input::Of(&[0, 3]),
+        Input::Of(&[0x22]),
+        Input::Of(&[2]),
+        Input::Of(&[1]),
+        Input::Of(&[5]),
+        Input::F32,
+    ])
+    .setup(model_update_world)
+    .run()
+    .assert_same();
+}
+
+// ---- SpeedTree ----
+
+#[test]
+fn speedtree_set_position() {
+    trees_common(
+        Diff::new(entry!(
+            0x00b0_65e0,
+            speedtree::set_position(Ptr<_>, f32, f32, f32)
+        )),
+        0x00b0_65e0,
+    )
+    .inputs(&[
+        Input::Flag,
+        Input::F32,
+        Input::F32Swept(HALF),
+        Input::Of(&[0x7f80_0001]),
+    ])
+    .setup(|e, case| {
+        tree_world(e);
+        let engine = tree_engine(e, TWO, ONE, 1, 1);
+        let tree = speed_tree(e, engine, case.word(0) != 0, 0, HALF);
+        vec![tree, bits(case, 1), bits(case, 2), case.word(3)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtree_set_lod_level() {
+    // Instance data or not; the level every float class (inside 0..1, its ends, outside, NaNs).
+    trees_common(
+        Diff::new(entry!(0x00b0_8480, speedtree::set_lod_level(Ptr<_>, f32))),
+        0x00b0_8480,
+    )
+    .inputs(&[Input::Flag, Input::F32])
+    .setup(|e, case| {
+        tree_world(e);
+        let engine = tree_engine(e, TWO, ONE, 1, 1);
+        let tree = speed_tree(e, engine, case.word(0) != 0, 0, HALF);
+        vec![tree, bits(case, 1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtree_get_lod_level() {
+    // Instance data or not; the level kept (a signalling NaN comes back quiet).
+    trees_common(
+        Diff::new(entry!(0x00b0_8440, speedtree::get_lod_level(Ptr<_>) -> f32)),
+        0x00b0_8440,
+    )
+    .inputs(&[Input::Flag, Input::Of(&[HALF, 0x7f80_0001, 0xff80_0123])])
+    .setup(|e, case| {
+        tree_world(e);
+        let engine = tree_engine(e, TWO, ONE, 1, 1);
+        e.mem.set_u32(engine + 0x14, case.word(1) ^ 0x0040_0000);
+        let tree = speed_tree(e, engine, case.word(0) != 0, 0, case.word(1));
+        vec![tree]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtree_compute_lod_level() {
+    // Instance data or not; the engine's level a signalling NaN (kept and put back quiet); the near
+    // distance (swept: the level computed past either end).
+    trees_common(
+        Diff::new(entry!(0x00b0_8200, speedtree::compute_lod_level(Ptr<_>))),
+        0x00b0_8200,
+    )
+    .inputs(&[
+        Input::Flag,
+        Input::Of(&[HALF, 0x7f80_0001]),
+        Input::F32Swept(ONE),
+    ])
+    .setup(|e, case| {
+        tree_world(e);
+        let engine = tree_engine(e, 0x4120_0000, bits(case, 2), 1, 1);
+        e.mem.set_u32(engine + 0x14, case.word(1));
+        let tree = speed_tree(e, engine, case.word(0) != 0, 0, ONE);
+        vec![tree]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtree_compute_lod() {
+    // The camera and the engine's position (any floats: the distance's sum a NaN, an infinity, a
+    // denormal), the far and near distances (equal: a zero quotient's denominator).
+    trees_common(
+        Diff::new(entry!(0x00b2_bd40, speedtree::compute_lod(Ptr<_>) -> f32)),
+        0x00b2_bd40,
+    )
+    .inputs(&[
+        Input::F32,
+        Input::F32Swept(ONE),
+        Input::F32Swept(0x4120_0000),
+        Input::F32Swept(TWO),
+    ])
+    .setup(|e, case| {
+        tree_world(e);
+        let engine = tree_engine(e, bits(case, 2), bits(case, 3), 1, 1);
+        words(e, engine + 4, &[bits(case, 0), bits(case, 1), MINUS_ONE]);
+        vec![engine]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtree_distance() {
+    // Any floats on both sides of each axis.
+    trees_common(
+        Diff::new(entry!(0x00b0_4d40, speedtree::distance(Ptr<_>, Ptr<_>) -> f32)),
+        0x00b0_4d40,
+    )
+    .inputs(&[
+        Input::F32,
+        Input::F32Swept(ONE),
+        Input::F32Swept(TWO),
+        Input::F32Swept(HALF),
+        Input::F32Swept(MINUS_ONE),
+        Input::F32Swept(THIRD),
+    ])
+    .setup(|e, case| {
+        tree_world(e);
+        let a = point(e, case, 0);
+        let b = point(e, case, 3);
+        vec![a, b]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtree_discrete_branch_lod_level() {
+    // The level any float or exactly -1 (the tree's own, here instance data's); the branch count
+    // (0, 1, 3, a large one); `_ftol2`'s answer equal to the count (level 0).
+    trees_common(
+        Diff::new(entry!(
+            0x00b0_8530,
+            speedtree::discrete_branch_lod_level(Ptr<_>, f32) -> u16
+        )),
+        0x00b0_8530,
+    )
+    .inputs(&[
+        Input::F32,
+        Input::Of(&[3, 0, 1, 0x7fff, 0xffff]),
+        Input::Of(&[THIRD, MINUS_ONE, 0x7f80_0001]),
+    ])
+    .setup(|e, case| {
+        tree_world(e);
+        let engine = tree_engine(e, TWO, ONE, case.word(1), 1);
+        let tree = speed_tree(e, engine, true, 0, case.word(2));
+        vec![tree, bits(case, 0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtree_discrete_branch_lod_level_sentinel() {
+    // Exactly -1 (and its neighbours): the tree's own level, from instance data or the engine.
+    trees_common(
+        Diff::new(entry!(
+            0x00b0_8530,
+            speedtree::discrete_branch_lod_level(Ptr<_>, f32) -> u16
+        )),
+        0x00b0_8530,
+    )
+    .inputs(&[
+        Input::Of(&[MINUS_ONE, 0xbf80_0001, 0, ONE]),
+        Input::Flag,
+        Input::Of(&[THIRD, 0, ONE, 0x7f80_0001]),
+    ])
+    .setup(|e, case| {
+        tree_world(e);
+        let engine = tree_engine(e, TWO, ONE, 3, 1);
+        e.mem.set_u32(engine + 0x14, case.word(2));
+        let tree = speed_tree(e, engine, case.word(1) != 0, 0, case.word(2));
+        vec![tree, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtree_counts_and_parent() {
+    let getters: [(u32, AbiFn); 3] = [
+        entry!(0x00b0_86f0, speedtree::branch_lod_levels(Ptr<_>) -> u16),
+        entry!(0x00b0_8710, speedtree::leaf_lod_levels(Ptr<_>) -> u16),
+        entry!(0x00b0_51e0, speedtree::instance_parent(Ptr<_>) -> Ptr<_>),
+    ];
+    for f in getters {
+        trees_common(Diff::new(f), f.0)
+            .inputs(&[Input::Flag, Input::Of(&[0x1234, 0])])
+            .setup(|e, case| {
+                tree_world(e);
+                let engine = tree_engine(e, TWO, ONE, 5, 7);
+                let tree = speed_tree(e, engine, case.word(0) != 0, case.word(1), HALF);
+                vec![tree]
+            })
+            .run()
+            .assert_same();
+    }
+}
+
+#[test]
+fn speedtree_geometry_record() {
+    // Each constructor and destructor on a block of marked words (every word it leaves shows).
+    let parts: [(u32, AbiFn); 8] = [
+        entry!(0x00b0_29f0, speedtree::geometry_new(Ptr<_>) -> Ptr<_>),
+        entry!(0x00b0_2ac0, speedtree::geometry_drop(Ptr<_>)),
+        entry!(0x00b0_2b70, speedtree::indexed_new(Ptr<_>) -> Ptr<_>),
+        entry!(0x00b0_2c90, speedtree::leaf_new(Ptr<_>) -> Ptr<_>),
+        entry!(0x00b0_2dc0, speedtree::billboard_new(Ptr<_>) -> Ptr<_>),
+        entry!(0x00b0_2e00, speedtree::billboard_drop(Ptr<_>)),
+        entry!(0x00b0_2d40, speedtree::leaf_drop(Ptr<_>)),
+        entry!(0x00b0_2c10, speedtree::indexed_drop(Ptr<_>)),
+    ];
+    for f in parts {
+        trees_common(Diff::new(f), f.0)
+            .setup(|e, _| {
+                tree_world(e);
+                let record = e.mem.alloc(0x140);
+                for i in 0..0x50 {
+                    e.mem.set_u32(record + 4 * i, 0xa5a5_0000 + i);
+                }
+                vec![record]
+            })
+            .run()
+            .assert_same();
+    }
+}
+
+#[test]
+fn speedtree_leaf_angles() {
+    // The angles or none; the data's table or none; the count (0, a few, the table's length, past it).
+    trees_common(
+        Diff::new(entry!(
+            0x00bb_39e0,
+            speedtree::set_leaf_angles(Ptr<_>, u32, u32)
+        )),
+        0x00bb_39e0,
+    )
+    .inputs(&[
+        Input::Flag,
+        Input::Flag,
+        Input::Of(&[5, 0, 0xbf, 0xc0, 0xc1, 0xffff_ffff]),
+    ])
+    .setup(|e, case| {
+        tree_world(e);
+        let model = tree_model(e, 0, true);
+        let data = e.mem.u32(model + 0x20);
+        if case.word(1) == 0 {
+            e.mem.set_u32(data + 8, 0);
+        }
+        let angles = if case.word(0) != 0 {
+            let a = e.mem.alloc(0x400);
+            for i in 0..0x100 {
+                e.mem.set_u32(a + 4 * i, 0x3d00_0000 + i);
+            }
+            a
+        } else {
+            0
+        };
+        vec![data, angles, case.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// No tree body this file answers in place is an address an extender wraps or patches (it would
+/// run the wrap by address instead): the slots the update and the culling answer in place.
+#[test]
+fn trees_direct_bodies_are_not_wrapped() {
+    let bodies = [
+        0x0066_c070,
+        0x0066_bf80,
+        0x0066_bf50,
+        0x0066_9a10,
+        0x008d_83e0,
+        0x0066_b5c0,
+        0x0066_b5e0,
+        0x0066_b600,
+        0x0066_b7d0,
+        0x0066_b840,
+        0x0066_bc40,
+        0x0066_bc90,
+        0x0066_bce0,
+        0x0066_bd30,
+        0x0066_bdb0,
+        0x0066_be30,
+        0x0045_bb80,
+        0x0094_db80,
+        0x0055_2380,
+        0x0040_8d60,
+        0x0040_3e20,
+        0x0043_d4d0,
+        0x00b0_51e0,
+    ];
+    let wraps = engine_core::extend::all_wraps();
+    let sites = engine_core::extend::all_sites();
+    for body in bodies {
+        assert!(
+            !wraps.iter().any(|w| *w == body),
+            "{body:08x} is wrapped by an extender"
+        );
+        assert!(
+            !sites.iter().any(|s| (body..body + 0x10).contains(s)),
+            "{body:08x} has an extender's site"
+        );
+    }
+}
