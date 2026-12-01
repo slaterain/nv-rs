@@ -77,9 +77,11 @@ pub fn obb_query_aabb(e: &mut Engine, this: Ptr, code: Ptr, bounds: Ptr, output:
     for k in (0..12).step_by(4) {
         let origin = x87_quiet_bits(e.mem.u32(m.wrapping_add(0x10 + k)));
         let low = integer(e, b.wrapping_add(k), origin);
-        e.mem.set_u32(t.wrapping_add(0x20 + k), low.wrapping_sub(1) as u32);
+        e.mem
+            .set_u32(t.wrapping_add(0x20 + k), low.wrapping_sub(1) as u32);
         let high = integer(e, b.wrapping_add(0x10 + k), origin);
-        e.mem.set_u32(t.wrapping_add(0x10 + k), high.wrapping_add(1) as u32);
+        e.mem
+            .set_u32(t.wrapping_add(0x10 + k), high.wrapping_add(1) as u32);
     }
     e.with_stack(0x40, |e, record| {
         let r = record.addr();
@@ -116,8 +118,17 @@ pub fn shape_query_aabb(e: &mut Engine, this: Ptr, aabb: Ptr, buffer: u32, capac
     let at = this.addr();
     let offset = load(e, at.wrapping_add(0x20));
     let step = (QUERY_RANGE / f64::from(e.mem.f32(at.wrapping_add(0x2c)))) as f32;
-    let (min, max) = (load(e, aabb.addr()), load(e, aabb.addr().wrapping_add(0x10)));
-    let lo: Vec4 = std::array::from_fn(|l| if offset[l] > min[l] { offset[l] } else { min[l] });
+    let (min, max) = (
+        load(e, aabb.addr()),
+        load(e, aabb.addr().wrapping_add(0x10)),
+    );
+    let lo: Vec4 = std::array::from_fn(|l| {
+        if offset[l] > min[l] {
+            offset[l]
+        } else {
+            min[l]
+        }
+    });
     let hi: Vec4 = std::array::from_fn(|l| {
         let high = step + offset[l];
         if high < max[l] {
@@ -228,7 +239,11 @@ pub fn shape_cast_ray(e: &mut Engine, this: Ptr, input: u32, body: Ptr, collecto
         let machine = frame.wrapping_add(0x60);
         e.mem.set_u32(frame.wrapping_add(0xa0), 0);
         e.mem.set_u32(frame.wrapping_add(0xa4), 0);
-        let container = if child == 0 { 0 } else { child.wrapping_add(0x10) };
+        let container = if child == 0 {
+            0
+        } else {
+            child.wrapping_add(0x10)
+        };
         let [m, c, i, hits] = [machine, blob, input, collector].map(Ptr::new);
         typed_call!(
             FAMILY,

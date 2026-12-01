@@ -3445,7 +3445,11 @@ fn batch_world(e: &mut Engine) {
     words(e, 0x0126_84b0, &[!0, !0, !0, 0]);
     words(e, 0x011b_3ce0, &[0x4780_0000; 4]);
     words(e, 0x010c_72bc, &[0x3e4c_cccd]);
-    words(e, 0x011f_4288, &[0x3f00_0000, 0xbf00_0000, ONE, 0x3e80_0000]);
+    words(
+        e,
+        0x011f_4288,
+        &[0x3f00_0000, 0xbf00_0000, ONE, 0x3e80_0000],
+    );
     // The router's allocator (the router's block +0x10).
     let allocator = allocator(e);
     e.mem.set_u32(LOG + 0x3f10, allocator);
@@ -3520,24 +3524,21 @@ fn havok_calc_aabb() {
 #[test]
 fn havok_convex_aabb() {
     // The floats: the radius, the box, the transform and the tolerance.
-    Diff::new(entry!(
-        0x00d5_91d0,
-        bounds::convex_aabb(Ptr, Ptr, f32, Ptr)
-    ))
-    .hk()
-    .inputs(&SWEPT8)
-    .max_cases(40)
-    .setup(|e, c| {
-        motion_world(e);
-        let shape = block(e, 0x40, &[0x5555_5555; 16]);
-        e.mem.set_u32(shape + 0x10, played(c, 0, 2));
-        words(e, shape + 0x20, &played_n(c, 0, 4, 8));
-        let transform = block(e, 0x40, &played_n(c, 0, 1, 16));
-        let out = block(e, 0x20, &[0x5555_5555; 8]);
-        vec![shape, transform, played(c, 0, 6), out]
-    })
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x00d5_91d0, bounds::convex_aabb(Ptr, Ptr, f32, Ptr)))
+        .hk()
+        .inputs(&SWEPT8)
+        .max_cases(40)
+        .setup(|e, c| {
+            motion_world(e);
+            let shape = block(e, 0x40, &[0x5555_5555; 16]);
+            e.mem.set_u32(shape + 0x10, played(c, 0, 2));
+            words(e, shape + 0x20, &played_n(c, 0, 4, 8));
+            let transform = block(e, 0x40, &played_n(c, 0, 1, 16));
+            let out = block(e, 0x20, &[0x5555_5555; 8]);
+            vec![shape, transform, played(c, 0, 6), out]
+        })
+        .run()
+        .assert_same();
 }
 
 /// A height field for the boxes and the tree: the height slot real (`00cafec0`, its samples from
@@ -3567,18 +3568,24 @@ fn height_field_object(
     e.mem.set_u32(o + 0x10, columns);
     e.mem.set_u32(o + 0x14, rows);
     e.mem.set_u32(o + 0x18, played(c, f, 1));
-    e.mem.set_u32(o + 0x24, (played(c, f, 2) & 0x807f_ffff) | 0x3f80_0000);
+    e.mem
+        .set_u32(o + 0x24, (played(c, f, 2) & 0x807f_ffff) | 0x3f80_0000);
     words(e, o + 0x30, &[0x4000_0000, ONE, 0x4000_0000, ONE]);
     words(e, o + 0x40, &played_n(c, f, 3, 4));
     words(e, o + 0x50, &played_n(c, f, 4, 4));
-    let range = if computed { played(c, f, 5) & !SIGN } else { MINUS_ONE };
+    let range = if computed {
+        played(c, f, 5) & !SIGN
+    } else {
+        MINUS_ONE
+    };
     e.mem.set_u32(o + 0x54, range);
     // The real height's samples (12 bytes, the height +8), rows + 2 by columns + 1, and its rows and
     // bias.
     let count = (rows + 2) * (columns + 1);
     let samples = e.mem.alloc(12 * count + 12);
     for k in 0..count {
-        e.mem.set_u32(samples + 12 * k + 8, played(c, f, k as usize % 7));
+        e.mem
+            .set_u32(samples + 12 * k + 8, played(c, f, k as usize % 7));
     }
     e.mem.set_u32(o + 0x60, samples);
     e.mem.set_u32(o + 0x64, rows);
@@ -3602,39 +3609,36 @@ fn field_box_slot(e: &mut Engine, a: &[u32]) -> Ret {
 #[test]
 fn havok_field_aabb() {
     // The height real or a stand-in; the columns and rows; the range computed or not; the floats.
-    Diff::new(entry!(
-        0x00d2_49f0,
-        bounds::field_aabb(Ptr, Ptr, f32, Ptr)
-    ))
-    .hk()
-    .inputs(&inputs(&[
-        &[
-            Input::Of(&[1, 0]),
-            Input::Of(&[3, 0, 1]),
-            Input::Of(&[2, 0, 4]),
-            Input::Of(&[0, 1]),
-        ],
-        &SWEPT8,
-    ]))
-    .max_cases(150)
-    .setup(|e, c| {
-        batch_world(e);
-        let field = height_field_object(
-            e,
-            c,
-            4,
-            c.word(0) == 1,
-            false,
-            c.word(1),
-            c.word(2),
-            c.word(3) == 1,
-        );
-        let transform = block(e, 0x40, &played_n(c, 4, 2, 16));
-        let out = block(e, 0x20, &[0x5555_5555; 8]);
-        vec![field, transform, played(c, 4, 7), out]
-    })
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x00d2_49f0, bounds::field_aabb(Ptr, Ptr, f32, Ptr)))
+        .hk()
+        .inputs(&inputs(&[
+            &[
+                Input::Of(&[1, 0]),
+                Input::Of(&[3, 0, 1]),
+                Input::Of(&[2, 0, 4]),
+                Input::Of(&[0, 1]),
+            ],
+            &SWEPT8,
+        ]))
+        .max_cases(150)
+        .setup(|e, c| {
+            batch_world(e);
+            let field = height_field_object(
+                e,
+                c,
+                4,
+                c.word(0) == 1,
+                false,
+                c.word(1),
+                c.word(2),
+                c.word(3) == 1,
+            );
+            let transform = block(e, 0x40, &played_n(c, 4, 2, 16));
+            let out = block(e, 0x20, &[0x5555_5555; 8]);
+            vec![field, transform, played(c, 4, 7), out]
+        })
+        .run()
+        .assert_same();
 }
 
 /// Box corners for the terrain's query: below the grid, inside it, past it, a NaN.
@@ -3656,11 +3660,7 @@ fn terrain(e: &mut Engine, c: &Case, f: usize, real_height: bool, boxes: u32) ->
     e.mem.set_u32(collection + 0x20, played(c, f, 6) & !SIGN);
     let low = c.word(0);
     let high = c.word(1);
-    let aabb = block(
-        e,
-        0x20,
-        &[low, MINUS_ONE, low, 0, high, ONE, high, 0],
-    );
+    let aabb = block(e, 0x20, &[low, MINUS_ONE, low, 0, high, ONE, high, 0]);
     (collection, aabb)
 }
 
@@ -3778,7 +3778,8 @@ fn mopp_code(e: &mut Engine, c: &Case, f: usize, marker: bool) -> u32 {
     let bytes = block(e, 0x10, &[if marker { 0x0d } else { 0x0201 }]);
     let code = block(e, 0x30, &[0; 12]);
     words(e, code + 0x10, &played_n(c, f, 0, 3));
-    e.mem.set_u32(code + 0x1c, (played(c, f, 3) & 0x007f_ffff) | 0x4100_0000);
+    e.mem
+        .set_u32(code + 0x1c, (played(c, f, 3) & 0x007f_ffff) | 0x4100_0000);
     e.mem.set_u32(code + 0x20, bytes);
     e.mem.set_u32(code + 0x24, 0x40);
     code
@@ -3848,7 +3849,8 @@ fn havok_shape_query_aabb() {
             e.mem.set_u32(shape + 0x18, bytes);
             e.mem.set_u32(shape + 0x1c, 0x40);
             words(e, shape + 0x20, &played_n(c, 2, 0, 3));
-            e.mem.set_u32(shape + 0x2c, (played(c, 2, 3) & 0x007f_ffff) | 0x4100_0000);
+            e.mem
+                .set_u32(shape + 0x2c, (played(c, 2, 3) & 0x007f_ffff) | 0x4100_0000);
             let aabb = block(e, 0x20, &played_n(c, 2, 4, 8));
             let buffer = block(e, 0x40, &[0; 16]);
             vec![shape, aabb, buffer, 0x10]
@@ -3918,7 +3920,8 @@ fn havok_shape_cast_ray() {
         e.mem.set_u32(shape + 0x18, bytes);
         e.mem.set_u32(shape + 0x1c, 0x40);
         words(e, shape + 0x20, &played_n(c, 1, 0, 3));
-        e.mem.set_u32(shape + 0x2c, (played(c, 1, 3) & 0x007f_ffff) | 0x4100_0000);
+        e.mem
+            .set_u32(shape + 0x2c, (played(c, 1, 3) & 0x007f_ffff) | 0x4100_0000);
         e.mem.set_u32(shape + 0x34, child);
         let input = block(e, 0x28, &played_n(c, 1, 2, 8));
         let body = block(e, 0x10, &[0x5555_5555, 0, 0x0bad_0004, 0]);
@@ -4060,48 +4063,49 @@ fn havok_closest_point() {
 fn havok_init_triangle() {
     // The triangle as a general shape or not; shape A a real triangle (its vertices and supporting
     // vertex) or stand-ins; A's dimension count; the floats.
-    Diff::new(entry!(
-        0x00da_fe70,
-        gsk::init_triangle(Ptr, Ptr, Ptr, Ptr)
-    ))
-    .hk()
-    .inputs(&inputs(&[
-        &[
-            Input::Of(&[0, 1]),
-            Input::Of(&[1, 0]),
-            Input::Of(&[2, 3, 4, 9]),
-        ],
-        &SWEPT8,
-    ]))
-    .max_cases(120)
-    .setup(|e, c| {
-        batch_world(e);
-        e.register(0x00da_fcd0, words_slot);
-        let triangle = block(e, 0x50, &[0x5555_5555; 20]);
-        e.mem.set_u8(triangle + 0x17, c.word(0) as u8);
-        for k in 0..3u32 {
-            words(e, triangle + 0x20 + 0x10 * k, &played_n(c, 3, k as usize, 4));
-        }
-        let slots: &[(u32, u32)] = if c.word(1) == 1 {
-            &[(0x3c, 0x00d2_0370), (0x38, 0x00d2_0270)]
-        } else {
-            &[]
-        };
-        // Shape A: a triangle (its corners from the floats, no extrusion) answering its dimension
-        // count from +4.
-        let a = object(e, 0x70, slots, &[c.word(2)]);
-        e.mem.set_u32(a + 0x10, played(c, 3, 5) & !SIGN);
-        e.mem.set_u32(a + 0x14, 0);
-        for k in 0..3u32 {
-            words(e, a + 0x20 + 0x10 * k, &played_n(c, 3, k as usize + 3, 4));
-        }
-        words(e, a + 0x50, &[0, 0, 0, 0]);
-        let transform = block(e, 0x40, &played_n(c, 3, 2, 16));
-        let cache = block(e, 0x10, &[0x7777_7777; 4]);
-        vec![cache, a, triangle, transform]
-    })
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x00da_fe70, gsk::init_triangle(Ptr, Ptr, Ptr, Ptr)))
+        .hk()
+        .inputs(&inputs(&[
+            &[
+                Input::Of(&[0, 1]),
+                Input::Of(&[1, 0]),
+                Input::Of(&[2, 3, 4, 9]),
+            ],
+            &SWEPT8,
+        ]))
+        .max_cases(120)
+        .setup(|e, c| {
+            batch_world(e);
+            e.register(0x00da_fcd0, words_slot);
+            let triangle = block(e, 0x50, &[0x5555_5555; 20]);
+            e.mem.set_u8(triangle + 0x17, c.word(0) as u8);
+            for k in 0..3u32 {
+                words(
+                    e,
+                    triangle + 0x20 + 0x10 * k,
+                    &played_n(c, 3, k as usize, 4),
+                );
+            }
+            let slots: &[(u32, u32)] = if c.word(1) == 1 {
+                &[(0x3c, 0x00d2_0370), (0x38, 0x00d2_0270)]
+            } else {
+                &[]
+            };
+            // Shape A: a triangle (its corners from the floats, no extrusion) answering its dimension
+            // count from +4.
+            let a = object(e, 0x70, slots, &[c.word(2)]);
+            e.mem.set_u32(a + 0x10, played(c, 3, 5) & !SIGN);
+            e.mem.set_u32(a + 0x14, 0);
+            for k in 0..3u32 {
+                words(e, a + 0x20 + 0x10 * k, &played_n(c, 3, k as usize + 3, 4));
+            }
+            words(e, a + 0x50, &[0, 0, 0, 0]);
+            let transform = block(e, 0x40, &played_n(c, 3, 2, 16));
+            let cache = block(e, 0x10, &[0x7777_7777; 4]);
+            vec![cache, a, triangle, transform]
+        })
+        .run()
+        .assert_same();
 }
 
 #[test]
@@ -4223,7 +4227,11 @@ fn havok_scene_object_of() {
 /// An `hkArray` (data, size, capacity and flags) with `capacity` words owned or not.
 fn array(e: &mut Engine, size: u32, capacity: u32, owned: bool) -> u32 {
     let data = block(e, 0x40, &[0x6666_6666; 16]);
-    let flags = if owned { capacity } else { capacity | 0x8000_0000 };
+    let flags = if owned {
+        capacity
+    } else {
+        capacity | 0x8000_0000
+    };
     block(e, 0x10, &[data, size, flags])
 }
 
@@ -4526,7 +4534,11 @@ fn havok_bone_bodies() {
         .setup(|e, c| {
             batch_world(e);
             e.register(0x00ec_44d0, words_slot);
-            let bones = block(e, 0x40, &(0..16).map(|k| 0x0b0d_0000 + k).collect::<Vec<_>>());
+            let bones = block(
+                e,
+                0x40,
+                &(0..16).map(|k| 0x0b0d_0000 + k).collect::<Vec<_>>(),
+            );
             let list = block(e, 0x10, &[0x5555_5555, 0, bones, c.word(1)]);
             let controller = block(e, 0x50, &[0x5555_5555; 20]);
             e.mem
@@ -4658,7 +4670,10 @@ fn havok_caster_cast_ray() {
         casts::caster_cast_ray(Ptr, Ptr, Ptr, Ptr, u32, u32)
     ))
     .hk()
-    .inputs(&inputs(&[&[Input::Of(&[1, 0]), Input::Of(&[1, 0])], &SWEPT8]))
+    .inputs(&inputs(&[
+        &[Input::Of(&[1, 0]), Input::Of(&[1, 0])],
+        &SWEPT8,
+    ]))
     .max_cases(40)
     .setup(|e, c| {
         batch_world(e);
@@ -4754,12 +4769,17 @@ fn havok_ragdoll_cast_ray() {
             e.mem.set_u8(collidable + 0x10, 0xc0);
             let entry = KNOBS + 0x400 + 0x60 * k;
             words(e, entry, &played_n(c, 3, k as usize, 4));
-            e.mem.set_u32(entry + 0x10, played(c, 3, 4 + k as usize) & !SIGN);
+            e.mem
+                .set_u32(entry + 0x10, played(c, 3, 4 + k as usize) & !SIGN);
             e.mem.set_u32(entry + 0x50, collidable);
         }
         // The phantom: one overlapping collidable whose shape answers the hits.
         let shape = object(e, 0x20, &[], &[]);
-        let transform = block(e, 0x40, &[ONE, 0, 0, 0, 0, ONE, 0, 0, 0, 0, ONE, 0, 0, 0, 0, ONE]);
+        let transform = block(
+            e,
+            0x40,
+            &[ONE, 0, 0, 0, 0, ONE, 0, 0, 0, 0, ONE, 0, 0, 0, 0, ONE],
+        );
         let collidable = block(e, 0x20, &[shape, 0, transform, 0]);
         let list = block(e, 4, &[collidable]);
         let world = block(e, 0x80, &[0; 32]);
@@ -4890,7 +4910,10 @@ fn havok_apply_hard_keyframe_edges() {
         .control_words(&[word])
         .goes_by_address(&KEYFRAME_FOREIGN)
         .ignore_calls(&KEYFRAME_IN_PLACE)
-        .inputs(&inputs(&[&[Input::Of(&[4, 5]), Input::Of(&[0, 1])], &SWEPT8]))
+        .inputs(&inputs(&[
+            &[Input::Of(&[4, 5]), Input::Of(&[0, 1])],
+            &SWEPT8,
+        ]))
         .max_cases(60)
         .setup(|e, c| {
             body_world(e);

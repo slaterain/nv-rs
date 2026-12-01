@@ -77,7 +77,10 @@ pub fn calc_aabb(e: &mut Engine, transform: Ptr, half: Ptr, centre: Ptr, toleran
 pub fn convex_aabb(e: &mut Engine, this: Ptr, transform: Ptr, tolerance: f32, out: Ptr) {
     let at = this.addr();
     let margin = (f64::from(e.mem.f32(at.wrapping_add(0x10))) + f64::from(tolerance)) as f32;
-    let (half, centre) = (Ptr::new(at.wrapping_add(0x20)), Ptr::new(at.wrapping_add(0x30)));
+    let (half, centre) = (
+        Ptr::new(at.wrapping_add(0x20)),
+        Ptr::new(at.wrapping_add(0x30)),
+    );
     typed_call!(
         FAMILY,
         0x00d2_6230,
@@ -186,7 +189,10 @@ pub fn query_extents(
     store(e, at, min);
     let (box_min, box_max) = e.with_stack(0x20, |e, local| {
         field_box(e, field, QUERY_TRANSFORM, 0.0, local.addr());
-        (load(e, local.addr()), load(e, local.addr().wrapping_add(0x10)))
+        (
+            load(e, local.addr()),
+            load(e, local.addr().wrapping_add(0x10)),
+        )
     });
     let mask = [0u32, 4, 8, 12].map(|k| e.mem.u32(LANE_MASK.wrapping_add(k)));
     let pick = |take: bool, mask: u32, chosen: f32, other: f32| -> f32 {
@@ -292,7 +298,16 @@ pub fn tree_query_aabb(e: &mut Engine, this: Ptr, aabb: Ptr, keys: Ptr, most: i3
         typed_call!(
             FAMILY,
             0x00d2_6940,
-            query_extents(e, Ptr::new(found), box_at, Ptr::new(collection), xs, xe, zs, ze)
+            query_extents(
+                e,
+                Ptr::new(found),
+                box_at,
+                Ptr::new(collection),
+                xs,
+                xe,
+                zs,
+                ze
+            )
         );
         if e.mem.u8(found) == 0 {
             return None;

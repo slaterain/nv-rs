@@ -53,7 +53,9 @@ fn rotated(v: Vec4, rows: &[Vec4]) -> Vec4 {
 
 /// `(y r1 + x r0) + (z r2 + t)` lane by lane: a point under a transform.
 fn placed(v: Vec4, rows: &[Vec4]) -> Vec4 {
-    std::array::from_fn(|l| (v[1] * rows[1][l] + v[0] * rows[0][l]) + (v[2] * rows[2][l] + rows[3][l]))
+    std::array::from_fn(|l| {
+        (v[1] * rows[1][l] + v[0] * rows[0][l]) + (v[2] * rows[2][l] + rows[3][l])
+    })
 }
 
 fn rows(e: &Engine, at: u32, n: u32) -> Vec<Vec4> {
@@ -182,9 +184,10 @@ pub fn closest_point(e: &mut Engine, record: Ptr, cache: Ptr, normal: Ptr, point
         let turn = rows(e, motion, 3);
         let radius_a = e.mem.u32(shape_a.wrapping_add(0x10));
         let radius_b = e.mem.u32(shape_b.wrapping_add(0x10));
-        let gap = f32::from_bits(at_precision!(
-            (R::load(distance) - R::load(radius_a) - R::load(radius_b)).store()
-        ));
+        let gap = f32::from_bits(at_precision!((R::load(distance)
+            - R::load(radius_a)
+            - R::load(radius_b))
+        .store()));
         store(e, normal.addr(), rotated(vector, &turn));
         e.mem.set_f32(normal.addr().wrapping_add(0xc), gap);
         let limit = e.mem.f32(r.wrapping_add(0x10));
@@ -273,7 +276,11 @@ pub fn init_triangle(e: &mut Engine, this: Ptr, shape_a: Ptr, triangle: Ptr, tra
         let products = zip(offset, normal, |x, y| x * y);
         let dot = products[2] + (products[1] + products[0]);
         let sign = dot.to_bits() & 0x8000_0000;
-        store(e, direction, normal.map(|l| f32::from_bits(l.to_bits() ^ sign)));
+        store(
+            e,
+            direction,
+            normal.map(|l| f32::from_bits(l.to_bits() ^ sign)),
+        );
         supporting_vertex(e, a, direction, support);
         let id = e.mem.u16(support + 0xc);
         e.mem.set_u16(t, id);
@@ -312,7 +319,8 @@ pub fn closest_segments(e: &mut Engine, a: Ptr, u: Ptr, c: Ptr, v: Ptr, out: Ptr
     store(e, out.addr(), on_a);
     store(e, out.addr().wrapping_add(0x10), difference);
     let squared = dot3(difference, difference);
-    e.mem.set_f32(out.addr().wrapping_add(0x20), x87_quiet(squared));
+    e.mem
+        .set_f32(out.addr().wrapping_add(0x20), x87_quiet(squared));
     status
 }
 

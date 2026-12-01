@@ -84,7 +84,11 @@ pub fn rigid_t_centre_in_world(e: &mut Engine, this: Ptr, out: Ptr) -> Ptr {
     e.with_stack(0x10, |e, moved| {
         let rotation = Ptr::new(body.wrapping_add(0xf0));
         let offset = Ptr::new(this.addr().wrapping_add(0x30));
-        typed_call!(FAMILY, 0x00c7_f750, maths::set_mul3(e, moved, rotation, offset));
+        typed_call!(
+            FAMILY,
+            0x00c7_f750,
+            maths::set_mul3(e, moved, rotation, offset)
+        );
         let centre = maths::load(e, out.addr());
         let turned = maths::load(e, moved.addr());
         let less: Vec4 = std::array::from_fn(|l| centre[l] - turned[l]);

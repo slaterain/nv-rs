@@ -445,11 +445,7 @@ pub fn ragdoll_cast_ray(
                 e.mem.set_u8(r.wrapping_add(0x20), pass);
                 e.mem.set_u32(hits.wrapping_add(0x14), 0);
                 let target = Ptr::new(phantom);
-                typed_call!(
-                    FAMILY,
-                    0x00cf_2510,
-                    phantom_cast_ray(e, target, ray, hits)
-                );
+                typed_call!(FAMILY, 0x00cf_2510, phantom_cast_ray(e, target, ray, hits));
                 let count = e.mem.i32(hits.wrapping_add(0x14));
                 let mut k = 0i32;
                 while k < count && !found {
@@ -466,8 +462,7 @@ pub fn ragdoll_cast_ray(
                         if owner != 0 {
                             let layer = e.mem.u32(owner.wrapping_add(0x2c)) & 0x7f;
                             if layer != 8 && layer != 0x1d {
-                                let at: Vec4 =
-                                    std::array::from_fn(|l| (1.0 - t) * a[l] + t * b[l]);
+                                let at: Vec4 = std::array::from_fn(|l| (1.0 - t) * a[l] + t * b[l]);
                                 maths::store(e, point.addr(), at);
                                 maths::store(e, normal.addr(), n);
                                 found = true;

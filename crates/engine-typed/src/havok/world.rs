@@ -132,7 +132,8 @@ fn regrow(e: &mut Engine, allocator: u32, array: u32, bytes: i32, element: i32) 
         };
         e.mem.set_u32(array, block);
         let granted = e.mem.u32(request) as i32;
-        e.mem.set_u32(array.wrapping_add(8), (granted / element) as u32);
+        e.mem
+            .set_u32(array.wrapping_add(8), (granted / element) as u32);
     });
 }
 
@@ -154,7 +155,11 @@ pub fn reserve(e: &mut Engine, allocator: Ptr, array: Ptr, count: i32, element: 
 /// its size (one element when empty).
 pub fn reserve_more(e: &mut Engine, allocator: Ptr, array: Ptr, element: i32) {
     let size = e.mem.u32(array.addr().wrapping_add(4)) as i32;
-    let count = if size == 0 { 1 } else { size.wrapping_add(size) };
+    let count = if size == 0 {
+        1
+    } else {
+        size.wrapping_add(size)
+    };
     regrow(
         e,
         allocator.addr(),
@@ -178,7 +183,8 @@ pub fn set_axis_angle(e: &mut Engine, this: Ptr, axis: Ptr, angle: f32) {
         e.mem.set_f32(this.addr().wrapping_add(k), sine * lane);
     }
     let cosine = x87_store32(e.call(COSINE, &args![x87_load32(half.to_bits())]).f64());
-    e.mem.set_u32(this.addr().wrapping_add(0xc), x87_quiet_bits(cosine));
+    e.mem
+        .set_u32(this.addr().wrapping_add(0xc), x87_quiet_bits(cosine));
 }
 
 // Typed from 00ce5070
@@ -219,7 +225,8 @@ pub fn listener_body(e: &mut Engine, this: Ptr, entity: u32) -> u32 {
         return 0;
     }
     let body = e.call(IS_KIND_OF, &args![owner, RIGID_BODY_TYPE]).u32();
-    if body != 0 && e.mem.u32(this.addr().wrapping_add(4)) & e.mem.u32(body.wrapping_add(0x10)) != 0 {
+    if body != 0 && e.mem.u32(this.addr().wrapping_add(4)) & e.mem.u32(body.wrapping_add(0x10)) != 0
+    {
         body
     } else {
         0
@@ -384,7 +391,9 @@ pub fn controller_distance(e: &mut Engine, this: Ptr, point: Ptr, reference: u32
         let [x, y, z] = d.map(R::load);
         (z * z + (x * x + y * y)).store()
     });
-    let root = e.call(SQUARE_ROOT, &args![f64::from(f32::from_bits(sum))]).f32();
+    let root = e
+        .call(SQUARE_ROOT, &args![f64::from(f32::from_bits(sum))])
+        .f32();
     let rest = root - e.mem.f32(base.wrapping_add(0xc));
     let distance = if rest > 0.0 { rest } else { 0.0 };
     e.mem.set_f32(this.addr().wrapping_add(0x5fc), distance);
