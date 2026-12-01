@@ -3750,6 +3750,39 @@ mod tests {
             .bool()
     }
 
+    /// The "cell borders in steps" row: the cells a grid shift left pending come up before the save
+    /// does anything of its own. The pending place here is in another world space than the TES's (0),
+    /// so the finish looks at the TES (`005f36f0` the interior, `004fd3e0` the world space; both as
+    /// the exe's, the words at +0x34 and +0x88) and passes it over.
+    #[test]
+    fn a_save_finishes_the_cells_a_border_left_pending_first() {
+        use engine_fallout_cell::units::fallout_shared::tes;
+        let mut e = engine();
+        let rig = rig(&mut e);
+        let at = e.mem.alloc(0x100);
+        e.register(0x005f_36f0, |e, a| e.mem.u32(a[0] + 0x34).into_ret());
+        e.register(0x004f_d3e0, |e, a| e.mem.u32(a[0] + 0x88).into_ret());
+        tes::grid_steps_turn_on(&e);
+        tes::grid_steps_leave_pending(&e, at, 0x6000, 1, 2);
+        assert_eq!(tes::grid_steps_pending(&e), 1);
+        start_log(&mut e);
+        save(&mut e, &rig, "Mojave 1", 3, false);
+        let log = take_log(&mut e);
+        assert_eq!(tes::grid_steps_pending(&e), 0);
+        tes::grid_steps_turn_off(&e);
+        let looked = log
+            .iter()
+            .position(|c| *c == (0x004f_d3e0, vec![at]))
+            .expect("the pending place looked at");
+        assert!(
+            log[..looked]
+                .iter()
+                .all(|c| [0x0085_03b0, 0x005f_36f0, 0x0055_9450].contains(&c.0)),
+            "nothing of the save's own before: {:x?}",
+            &log[..looked]
+        );
+    }
+
     #[test]
     fn a_named_save_writes_the_file_and_counts_it() {
         let mut e = engine();

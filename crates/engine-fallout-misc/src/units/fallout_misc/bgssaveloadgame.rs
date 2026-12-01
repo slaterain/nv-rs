@@ -5026,6 +5026,38 @@ mod tests {
         }
     }
 
+    /// The "cell borders in steps" row: the cells a grid shift left pending come up before the load
+    /// does anything of its own. The pending place here is in another world space than the TES's (0),
+    /// so the finish looks at the TES (`005f36f0` the interior, `004fd3e0` the world space; both as
+    /// the exe's, the words at +0x34 and +0x88) and passes it over.
+    #[test]
+    fn load_game_finishes_the_cells_a_border_left_pending_first() {
+        use engine_fallout_cell::units::fallout_shared::tes;
+        let mut s = load_setup();
+        let at = s.e.mem.alloc(0x100);
+        s.e.register(0x005f_36f0, |e, a| e.mem.u32(a[0] + 0x34).into_ret());
+        s.e.register(0x004f_d3e0, |e, a| e.mem.u32(a[0] + 0x88).into_ret());
+        tes::grid_steps_turn_on(&s.e);
+        tes::grid_steps_leave_pending(&s.e, at, 0x6000, 1, 2);
+        assert_eq!(tes::grid_steps_pending(&s.e), 1);
+        s.e.call_log = Some(vec![]);
+        assert!(bgssaveloadgame_load_game(&mut s.e, s.this, s.file, false));
+        let log = s.e.call_log.take().unwrap();
+        assert_eq!(tes::grid_steps_pending(&s.e), 0);
+        tes::grid_steps_turn_off(&s.e);
+        let looked = log
+            .iter()
+            .position(|c| *c == (0x004f_d3e0, vec![at]))
+            .expect("the pending place looked at");
+        assert!(
+            log[..looked]
+                .iter()
+                .all(|c| [0x005f_36f0, 0x0055_9450].contains(&c.0)),
+            "nothing of the load's own before: {:x?}",
+            &log[..looked]
+        );
+    }
+
     #[test]
     fn load_game_loads_one_form_from_start_to_end() {
         let mut s = load_setup();
