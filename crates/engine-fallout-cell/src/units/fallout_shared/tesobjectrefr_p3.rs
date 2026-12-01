@@ -862,7 +862,7 @@ pub fn tes_object_refr_load_3d(e: &mut Engine, this: Ptr<TESObjectREFR>, flag: u
         let primitive = e.call(0x0041_fbe0, &args![list]).u32();
         if primitive != 0 {
             e.vcall(primitive, 4, &args![]);
-            let held = fn_0056c7f0(e, Ptr::new(primitive));
+            let held = e.call(0x0056_c7f0, &args![primitive]).u32();
             e.call(NI_POINTER_ASSIGN, &args![slot, held]);
             if e.call(0x004b_9930, &args![0x011c_a2dcu32]).bool() {
                 // the primitive's class ID (`00413f90` copies 16 bytes), whose

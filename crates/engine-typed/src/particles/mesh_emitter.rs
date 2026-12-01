@@ -18,7 +18,7 @@ use super::emitters::{rand, random_unit};
 use super::main24::Main24;
 use super::FAMILY;
 use crate::native::{float_precision, Real};
-use crate::{dispatch, draw, slot_target};
+use crate::{dispatch, draw, scene, slot_target};
 use engine_core::ptr::Ptr;
 use engine_core::x87::fistp_chop64;
 use engine_core::{args, typed_call, Engine};
@@ -80,7 +80,6 @@ const SKIN_BONES: u32 = 0x44;
 const NI_ALLOCATE: u32 = 0x00aa_13e0;
 const PARTITION_CONSTRUCT: u32 = 0x00a8_1f90;
 const PARTITION_MAKE: u32 = 0x00a8_4980;
-const POINTER_ASSIGN: u32 = 0x0066_b0d0;
 
 /// The word at `at`.
 #[inline(always)]
@@ -875,6 +874,10 @@ pub fn skinned_refresh(e: &mut Engine, this: Ptr, geometry: Ptr) -> bool {
             return false;
         }
     }
-    e.call(POINTER_ASSIGN, &args![this.addr() + PARTITION, partition]);
+    typed_call!(
+        scene::FAMILY,
+        0x0066_b0d0,
+        scene::helpers::pointer_assign(e, Ptr::new(this.addr() + PARTITION), Ptr::new(partition))
+    );
     true
 }

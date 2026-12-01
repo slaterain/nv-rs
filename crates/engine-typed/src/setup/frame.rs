@@ -10,6 +10,7 @@
 //! ratio is a screen-size scale stored as a float, and the difference is at most a float step, which
 //! no picture shows.) The world frame's margin factor (`world`) is kept the same way.
 
+use super::pass;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
@@ -39,9 +40,7 @@ const TARGET_GROUP: u32 = 0x00b6_b260;
 const SET_GROUP: u32 = 0x00b6_b8d0;
 const SET_DEFAULT_GROUP: u32 = 0x00b6_b890;
 const SLOT_RENDERER_GROUP: u32 = 0xc8;
-/// The profiler scope's constructor and destructor and the source file's name.
-const PROFILE_SCOPE_CTOR: u32 = 0x0040_4eb0;
-const PROFILE_SCOPE_DTOR: u32 = 0x0040_4ee0;
+/// The source file's name the heap context scope gets ([`pass::scope_open`]).
 const SOURCE_FILE_NAME: u32 = 0x0108_29c4;
 
 /// `body` between a profiler scope guard's constructor and destructor.
@@ -52,12 +51,9 @@ fn with_profile_scope<R>(
     body: impl FnOnce(&mut Engine) -> R,
 ) -> R {
     e.with_stack(0x10, |e, guard| {
-        e.call(
-            PROFILE_SCOPE_CTOR,
-            &args![guard, kind, 1u32, SOURCE_FILE_NAME, line],
-        );
+        pass::scope_open(e, guard.addr(), kind, SOURCE_FILE_NAME, line);
         let result = body(e);
-        e.call(PROFILE_SCOPE_DTOR, &args![guard]);
+        pass::scope_close(e, guard.addr());
         result
     })
 }

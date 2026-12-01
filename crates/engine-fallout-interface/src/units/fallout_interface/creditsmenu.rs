@@ -1484,7 +1484,7 @@ pub fn fn_00761470(e: &mut Engine, this: Ptr<BSSimpleArray>) -> Ptr<BSSimpleArra
 /// `thiscall`, `RET 4`: the string to copy): reserves a slot (`00761540`), constructs it
 /// (`00761630(slot, 1)`) and assigns the string (`0043ba10`). Returns the slot's index.
 pub fn fn_007614c0(e: &mut Engine, this: Ptr<BSSimpleArray>, value: u32) -> u32 {
-    let index = fn_00761540(e, this);
+    let index = e.call(0x0076_1540, &args![this]).u32();
     let buffer = e.get(this, BSSimpleArray::pBuffer);
     e.call(
         ARRAY_CONSTRUCT_ELEMENTS,

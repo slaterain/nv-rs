@@ -1,12 +1,12 @@
 //! A skinned geometry's bound (`NiGeometry::UpdateWorldBound` hands it to the skin instance) and the
 //! transform inverse it needs.
 
-use super::FAMILY;
+use super::{maths, FAMILY};
 use crate::culling::layout::{NiBound, NiMatrix3, NiPoint3, NiTransform};
 use crate::{culling, dispatch, pathing};
 use engine_core::ptr::Ptr;
 use engine_core::x87::x87_quiet_bits;
-use engine_core::{args, typed_call, Engine};
+use engine_core::{typed_call, Engine};
 
 /// `NiSkinInstance`: the skin data (+8), the root parent (+0x10), the bones (+0x14).
 const SKIN_DATA: u32 = 0x08;
@@ -23,8 +23,6 @@ const BONE_BOUND: u32 = 0x34;
 const WORLD_TRANSFORM: u32 = 0x68;
 const WORLD_TRANSLATE: u32 = 0x8c;
 const WORLD_SCALE: u32 = 0x98;
-/// `NiMatrix3::Inverse` into another matrix (`004b46a0`, `thiscall(this, out)`).
-const MATRIX_INVERSE: u32 = 0x004b_46a0;
 
 // Typed from 00a86530
 /// The skinned bound (`thiscall(this, bound)`): the first bone's model bound placed by its world
@@ -142,7 +140,7 @@ fn reciprocal(scale: f32) -> f32 {
 /// reciprocal, and the translation `reciprocal * (out.rotation * -translation)` (`004a0bd0`,
 /// `004b4500`, `004a3760`) through a 0x30-byte local.
 pub fn transform_inverse(e: &mut Engine, this: Ptr, out: Ptr) {
-    e.call(MATRIX_INVERSE, &args![this, out]);
+    typed_call!(FAMILY, 0x004b_46a0, maths::inverse_into(e, this, out));
     let scale = e.mem.f32(this.addr() + 0x30);
     let inverse_scale = reciprocal(scale);
     e.mem.set_f32(out.addr() + 0x30, inverse_scale);

@@ -12,6 +12,30 @@ use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
 use engine_typed::lights::{self, walk};
 
+/// The scene family's maths and shared helpers this file's code calls typed (scene lane batch 10): by
+/// address to their translations here (`typed_dispatch`'s `scene_helpers` Diffs run them).
+const SCENE_HELPERS: &[u32] = &[
+    0x004b_46a0,
+    0x004b_3ae0,
+    0x004b_3ab0,
+    0x0076_b610,
+    0x004f_9bf0,
+    0x0056_c7f0,
+    0x0055_9a40,
+    0x0066_b0d0,
+    0x00a7_b850,
+    0x0049_5d50,
+    0x00a8_9af0,
+    0x0076_1540,
+    0x0040_4eb0,
+    0x0040_4ee0,
+    0x0040_4f70,
+    0x004b_c320,
+    0x0056_f930,
+    0x00a5_bdd0,
+    0x00b0_8af0,
+];
+
 #[path = "typed_lights/scene_node.rs"]
 mod scene_node;
 #[path = "typed_lights/update.rs"]
@@ -175,6 +199,7 @@ trait Common {
 impl Common for Diff {
     fn common(self) -> Diff {
         self.family(&lights::LIGHTS)
+            .goes_by_address(crate::SCENE_HELPERS)
             .goes_by_address(&crate::LIGHTS_CROSS)
             .family(&leaf::LEAVES)
             // The typed radius test takes its square root natively, not through the CRT's `_CIsqrt`.
@@ -931,6 +956,7 @@ mod lists {
         // for the bound's centre and the lighting offset.
         Diff::new(entry!(0x00b7_0390, resort::resort_lights(Ptr<_>, u32)))
             .family(&lights::LIGHTS)
+            .goes_by_address(crate::SCENE_HELPERS)
             .goes_by_address(&crate::LIGHTS_CROSS)
             .family(&leaf::LEAVES)
             .ignore_calls(&[0x00b9_dbe0, 0x00ec_6040])
@@ -1009,6 +1035,7 @@ mod lists {
             weighted::compute_weighted(Ptr<_>, u32, u32, u32, u32)
         ))
         .family(&lights::LIGHTS)
+        .goes_by_address(crate::SCENE_HELPERS)
         .goes_by_address(&crate::LIGHTS_CROSS)
         .family(&leaf::LEAVES)
         .ignore_calls(&[0x00b5_ac20, 0x00ec_6040])
@@ -1078,6 +1105,7 @@ mod lists {
             dominant::dominant_light_direction(Ptr<_>, Ptr<_>, Ptr<_>, Ptr<_>) -> u32
         ))
         .family(&lights::LIGHTS)
+        .goes_by_address(crate::SCENE_HELPERS)
         .goes_by_address(&crate::LIGHTS_CROSS)
         .family(&leaf::LEAVES)
         .ignore_calls(&[0x00b5_ac20, 0x00ec_6040])
@@ -1300,6 +1328,7 @@ mod queue {
     impl QueueCommon for Diff {
         fn queue_common(self) -> Diff {
             self.family(&lights::LIGHTS)
+                .goes_by_address(crate::SCENE_HELPERS)
                 .goes_by_address(&crate::LIGHTS_CROSS)
                 .family(&leaf::LEAVES)
                 .ignore_calls(&[0x00ec_6040])
@@ -2132,6 +2161,7 @@ mod scene_light {
     impl Own for Diff {
         fn own(self) -> Diff {
             self.family(&lights::LIGHTS)
+                .goes_by_address(crate::SCENE_HELPERS)
                 .goes_by_address(&crate::LIGHTS_CROSS)
                 .family(&leaf::LEAVES)
                 .ignore_calls(&EXE_BODIES)

@@ -10,7 +10,7 @@
 //! out as the exe's).
 
 use super::FAMILY;
-use crate::dispatch;
+use crate::{dispatch, scene};
 use engine_core::ptr::Ptr;
 use engine_core::x87::{
     x87_add, x87_div, x87_load32, x87_m32, x87_mul, x87_quiet_bits, x87_store32, x87_sub,
@@ -41,11 +41,11 @@ const LOCK_VERTICES: u32 = 0x00a6_7410;
 const LOCK_TEXTURES: u32 = 0x00a6_7720;
 const LOCK_NORMALS: u32 = 0x00a6_75b0;
 const LOCK_COLOURS: u32 = 0x00a6_7660;
-/// `NiTriStripsData::GetStripLists` (`00a75f10`) and `NiTriShapeData::GetTriList` (`00a7b850`).
+/// `NiTriStripsData::GetStripLists` (`00a75f10`; `NiTriShapeData::GetTriList`, `00a7b850`, is the
+/// scene family's [`scene::helpers::tri_list`]).
 const GET_STRIP_LISTS: u32 = 0x00a7_5f10;
-const GET_TRI_LIST: u32 = 0x00a7_b850;
 /// The point helpers: the matrix times a point (`004b4500`, `thiscall` on the matrix: the out, the
-/// point), a point times a matrix (`004b3ae0`, `cdecl`: the out, the point, the matrix), the
+/// point), a point times a matrix (`004b3ae0`, the scene family's [`scene::maths::row_times`]), the
 /// difference and sum of points (`00439ef0`, `00439e90`, `thiscall`: the out, the other), a point's
 /// length (`00457990`, in ST0), the scaled two-float point (`00532fd0`, `cdecl`: the out, the
 /// float, the point) and the sum of two (`004dfe30`, `thiscall`), the scaled point (`004a3760`,
@@ -53,7 +53,6 @@ const GET_TRI_LIST: u32 = 0x00a7_b850;
 /// locked colour block's colour (`00534780`, `thiscall`: the vertex, the out), the cross product
 /// (`004b3800`, `thiscall`: the out, the other) and the normalize (`004a0c10`, `thiscall`).
 const MATRIX_TIMES_POINT: u32 = 0x004b_4500;
-const POINT_TIMES_MATRIX: u32 = 0x004b_3ae0;
 const POINT_MINUS_POINT: u32 = 0x0043_9ef0;
 const POINT_PLUS_POINT: u32 = 0x0043_9e90;
 const POINT_LENGTH: u32 = 0x0045_7990;
@@ -794,7 +793,11 @@ pub fn pick_shape(e: &mut Engine, origin: Ptr, direction: Ptr, pick: Ptr, object
         clear_lock_block(e, vertex_lock);
         let vertices = e.mem.u32(data.wrapping_add(0x20));
         let locked = lock_vertices(e, data, vertices, vertex_lock);
-        let list = e.call(GET_TRI_LIST, &args![data]).u32();
+        let list = typed_call!(
+            scene::FAMILY,
+            0x00a7_b850,
+            scene::helpers::tri_list(e, Ptr::new(data))
+        );
         if list == 0 || (vertices == 0 && e.mem.u32(vertex_lock) == 0) {
             return record_distance_to_translation(e, o, p, obj, f + 0x9c, f + 0x2c, Rows::Shape);
         }
@@ -1141,9 +1144,12 @@ fn pick_triangles(e: &mut Engine, f: u32, o: u32, dir: u32, p: u32, obj: u32) ->
         (dir, model_direction, f + 0x28),
     ] {
         let inverse = ld(e, f + 0x28);
-        let r = e
-            .call(POINT_TIMES_MATRIX, &args![f + 0xc4, vector, rotate])
-            .u32();
+        let r = typed_call!(
+            scene::FAMILY,
+            0x004b_3ae0,
+            scene::maths::row_times(e, Ptr::new(f + 0xc4), Ptr::new(vector), Ptr::new(rotate))
+        )
+        .addr();
         st(e, f + 0x44, x87_mul(ld(e, r.wrapping_add(4)), inverse));
         st(e, temporary, x87_mul(ld(e, r.wrapping_add(8)), inverse));
         st(e, out, x87_mul(inverse, op(e, r)));

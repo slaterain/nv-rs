@@ -10,7 +10,7 @@ use super::getters;
 use super::occlusion;
 use super::FAMILY;
 use super::{GridCellArray, TES};
-use crate::{culling, dispatch, draw, pathing};
+use crate::{culling, dispatch, draw, pathing, scene};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::x87_quiet_bits;
@@ -53,15 +53,11 @@ const SLOT_ACCEPTS_POINT: u32 = 0x108;
 /// &position)`, the address of the item it passed).
 const GRAPH_CLEAR_LIST: u32 = 0x0045_bc60;
 const GRAPH_SET_HELD: u32 = 0x0045_bc40;
-const GRAPH_HELD: u32 = 0x0056_c7f0;
 const GRAPH_TRACKED: u32 = 0x0041_3f40;
 const GRAPH_QUEUE: u32 = 0x0089_1170;
-const QUEUE_IS_EMPTY: u32 = 0x0076_b610;
 const LIST_ITERATE: u32 = 0x0057_cbe0;
 /// `NiPointer` constructor (`00633c90`), assignment (`0066b0d0`) and copy constructor (`00559a40`).
 const NI_POINTER_CONSTRUCT: u32 = 0x0063_3c90;
-const NI_POINTER_ASSIGN: u32 = 0x0066_b0d0;
-const NI_POINTER_COPY: u32 = 0x0055_9a40;
 /// The shadow scene node's candidate (`00b5f170`, `thiscall(scene, object, word, planes, flag)`).
 const ADD_CANDIDATE: u32 = 0x00b5_f170;
 /// A tracked item's word +0x40 cleared (`0045c4a0`), its target's cell (`0045c4c0`); a queued object's
@@ -73,7 +69,49 @@ const ITEM_TARGET_CELL: u32 = 0x0045_c4c0;
 const OBJECT_SET_STATE: u32 = 0x0045_c570;
 const OBJECT_SET_CC: u32 = 0x0045_c4e0;
 const OBJECT_ITEMS_B: u32 = 0x0051_4f30;
-const CELL_OBJECT: u32 = 0x004f_9bf0;
+
+/// The portal graph's held object (`0056c7f0`), the queue's emptiness (`0076b610`), `NiPointer`'s
+/// assignment and copy (`0066b0d0`, `00559a40`) and the object behind
+/// a cell (`004f9bf0`): the scene family's [`scene::helpers`].
+fn graph_held(e: &mut Engine, graph: u32) -> u32 {
+    typed_call!(
+        scene::FAMILY,
+        0x0056_c7f0,
+        scene::helpers::held_at_2c(e, Ptr::new(graph))
+    )
+}
+
+fn queue_is_empty(e: &mut Engine, queue: u32) -> bool {
+    typed_call!(
+        scene::FAMILY,
+        0x0076_b610,
+        scene::helpers::word_8_is_zero(e, Ptr::new(queue))
+    )
+}
+
+fn pointer_assign(e: &mut Engine, holder: u32, object: u32) {
+    typed_call!(
+        scene::FAMILY,
+        0x0066_b0d0,
+        scene::helpers::pointer_assign(e, Ptr::new(holder), Ptr::new(object))
+    );
+}
+
+fn pointer_copy(e: &mut Engine, holder: u32, from: u32) {
+    typed_call!(
+        scene::FAMILY,
+        0x0055_9a40,
+        scene::helpers::pointer_copy(e, Ptr::new(holder), Ptr::new(from))
+    );
+}
+
+fn cell_object(e: &mut Engine, cell: u32) -> u32 {
+    typed_call!(
+        scene::FAMILY,
+        0x004f_9bf0,
+        scene::helpers::word_at_ac(e, Ptr::new(cell))
+    )
+}
 
 /// The stored pointer of the `NiPointer` cell at `cell` (`00559450`).
 fn pointer_at(e: &mut Engine, cell: u32) -> u32 {
@@ -381,7 +419,7 @@ fn offer_held_object(e: &mut Engine, camera: u32, scene: u32, process: Ptr) {
     e.call(GRAPH_CLEAR_LIST, &args![graph]);
     let first = first_scene(e);
     let graph = graph_of(e, first);
-    let held_object = e.call(GRAPH_HELD, &args![graph]).u32();
+    let held_object = graph_held(e, graph);
     // The held cell (4 bytes), then three points of 12 bytes: the column, the scaled column, the point.
     e.with_stack(4 + 36, |e, cell| {
         e.call(NI_POINTER_CONSTRUCT, &args![cell, held_object]);
@@ -425,7 +463,7 @@ fn offer_held_object(e: &mut Engine, camera: u32, scene: u32, process: Ptr) {
         if pointer_at(e, held) != 0 {
             let object = pointer_at(e, held);
             if e.vcall(object, SLOT_ACCEPTS_POINT, &args![point]).u8() == 0 {
-                e.call(NI_POINTER_ASSIGN, &args![held, 0u32]);
+                pointer_assign(e, held, 0);
             } else {
                 let object = pointer_at(e, held);
                 offer(e, scene, process, object, 1);
@@ -434,7 +472,7 @@ fn offer_held_object(e: &mut Engine, camera: u32, scene: u32, process: Ptr) {
         if pointer_at(e, held) == 0 {
             let graph = graph_of(e, scene);
             let queue = e.call(GRAPH_QUEUE, &args![graph]).u32();
-            if e.call(QUEUE_IS_EMPTY, &args![queue]).u8() == 0 {
+            if !queue_is_empty(e, queue) {
                 e.with_stack(4, |e, position| {
                     let start = pointer_at(e, queue);
                     e.mem.set_u32(position.addr(), start);
@@ -444,7 +482,7 @@ fn offer_held_object(e: &mut Engine, camera: u32, scene: u32, process: Ptr) {
                         if item != 0 && e.vcall(item, SLOT_ACCEPTS_POINT, &args![point]).u8() != 0 {
                             offer(e, scene, process, item, flag);
                             if pointer_at(e, held) == 0 {
-                                e.call(NI_POINTER_ASSIGN, &args![held, item]);
+                                pointer_assign(e, held, item);
                                 flag = 0;
                             }
                         }
@@ -566,7 +604,7 @@ fn release_tracked(e: &mut Engine, with_queue: bool) {
     let first = first_scene(e);
     let graph = graph_of(e, first);
     let queue = e.call(GRAPH_QUEUE, &args![graph]).u32();
-    if e.call(QUEUE_IS_EMPTY, &args![queue]).u8() != 0 || !with_queue {
+    if queue_is_empty(e, queue) || !with_queue {
         return;
     }
     e.with_stack(4, |e, position| {
@@ -575,7 +613,7 @@ fn release_tracked(e: &mut Engine, with_queue: bool) {
         while e.mem.u32(position.addr()) != 0 {
             let address = e.call(LIST_ITERATE, &args![queue, position]).u32();
             e.with_stack(4, |e, held| {
-                e.call(NI_POINTER_COPY, &args![held, address]);
+                pointer_copy(e, held.addr(), address);
                 if pointer_at(e, held.addr()) != 0 {
                     release_queued(e, held.addr());
                 }
@@ -623,9 +661,9 @@ fn release_queued(e: &mut Engine, held: u32) {
             if item != 0 {
                 e.call(ITEM_CLEAR, &args![item]);
                 let cell = e.call(ITEM_TARGET_CELL, &args![item]).u32();
-                if e.call(CELL_OBJECT, &args![cell]).u32() != 0 {
+                if cell_object(e, cell) != 0 {
                     let cell = e.call(ITEM_TARGET_CELL, &args![item]).u32();
-                    let target = e.call(CELL_OBJECT, &args![cell]).u32();
+                    let target = cell_object(e, cell);
                     typed_call!(
                         culling::FAMILY,
                         0x00c4_7980,

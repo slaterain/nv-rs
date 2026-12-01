@@ -14,8 +14,9 @@
 //!
 //! The SpeedTree side is [`super::speedtree`]. A node's virtual slots are answered in place when
 //! they hold `BSTreeNode`'s own bodies; any other goes through the vtable. `UpdateBSTreeNode` (slot
-//! +0x144, the falling leaves) and the leaf geometry (`00b0ad00`), the leaf angle table (`00b08af0`)
-//! and the profiling scope stay calls by address.
+//! +0x144, the falling leaves) and the leaf geometry (`00b0ad00`) stay calls by address; the leaf
+//! angle table (`00b08af0`) and the heap context scope the passes open (`00404eb0`, `00404ee0`) are
+//! this family's, called directly.
 //!
 //! **Floats.** The timer is x87 arithmetic between stores, done through engine-core's x87 steps (each
 //! rounded to the running control word's precision); the alphas are chopped from the record's floats
@@ -25,8 +26,8 @@
 // NaN-aware as the exe: a negated comparison takes its branch when the operands are unordered too.
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
 
-use super::speedtree;
 use super::FAMILY;
+use super::{helpers, speedtree};
 use crate::culling::layout::{NiAVObject, NiNode};
 use crate::{cell_refs, dispatch, slot_target};
 use engine_core::ptr::Ptr;
@@ -90,17 +91,14 @@ const UPDATE_CAMERA: u32 = 0x011d_5c44;
 const TIMER_INTERVAL_VALUE: u32 = 0x011d_5e68;
 const TIMER_SLOTS_VALUE: u32 = 0x011d_5e48;
 const TIMER_COUNTER: u32 = 0x011d_5e3c;
-/// The profiling scope's enter (`00404eb0`: scope, 0x1e, 1, file, line) and leave (`00404ee0`),
-/// the source file's name (`01066a30`) and the two passes' lines.
-const SCOPE_ENTER: u32 = 0x0040_4eb0;
-const SCOPE_LEAVE: u32 = 0x0040_4ee0;
+/// The heap context scope the passes open (`00404eb0`: scope, 0x1e, 1, file, line; closed by
+/// `00404ee0`, both [`helpers`]), the source file's name (`01066a30`) and the two passes' lines.
 const SOURCE_FILE: u32 = 0x0106_6a30;
 const LINE_DOWNWARD: u32 = 0x20d;
 const LINE_SELECTED: u32 = 0x223;
-/// The leaf geometry for a level (`00b0ad00`: `thiscall(tree, record, lod)`) and the leaf angle
-/// table (`00b08af0`: `thiscall(tree, &count)`, answers the angles).
+/// The leaf geometry for a level (`00b0ad00`: `thiscall(tree, record, lod)`; the leaf angle table
+/// `00b08af0` is [`speedtree::leaf_billboard_table`]).
 const LEAF_GEOMETRY: u32 = 0x00b0_ad00;
-const LEAF_ANGLES: u32 = 0x00b0_8af0;
 /// The geometry record's bytes the update reads: the billboard shown (+0xf0) with its alpha (+0xfc),
 /// the branch alpha (+0x38), the two leaf levels (shown +0x78 / +0xb4, alpha +0x7c / +0xb8, level
 /// +0x80 / +0xbc).
@@ -628,7 +626,11 @@ fn update_parts(e: &mut Engine, t: u32, n: u32, record: u32, count_at: u32) {
                 0
             };
             let source = if parent != 0 { parent } else { tree.addr() };
-            let angles = e.call(LEAF_ANGLES, &args![source, count_at]).u32();
+            let angles = typed_call!(
+                FAMILY,
+                0x00b0_8af0,
+                speedtree::leaf_billboard_table(e, Ptr::new(source), Ptr::new(count_at))
+            );
             let count = e.mem.u32(count_at);
             let data = pointer(e, t.wrapping_add(MODEL_LEAF_DATA));
             typed_call!(
@@ -692,7 +694,11 @@ fn update_pass(e: &mut Engine, this: Ptr<NiNode>, data: Ptr, flags: u32, selecte
     };
     e.with_stack(4, |e, scope| {
         let scope = scope.addr();
-        e.call(SCOPE_ENTER, &args![scope, 0x1eu32, 1u32, SOURCE_FILE, line]);
+        typed_call!(
+            FAMILY,
+            0x0040_4eb0,
+            helpers::scope_enter(e, Ptr::new(scope), 0x1e, 1, SOURCE_FILE, line)
+        );
         if typed_call!(FAMILY, 0x0054_ee20, trees_on(e)) != 0 {
             let time = e.mem.u32(data.addr());
             // `FCOMP 0.0; TEST AH, 0x41; JNZ`: only above zero asks the frustum.
@@ -721,7 +727,11 @@ fn update_pass(e: &mut Engine, this: Ptr<NiNode>, data: Ptr, flags: u32, selecte
                 }
             }
         }
-        e.call(SCOPE_LEAVE, &args![scope]);
+        typed_call!(
+            FAMILY,
+            0x0040_4ee0,
+            helpers::scope_leave(e, Ptr::new(scope))
+        );
     });
 }
 

@@ -17,7 +17,7 @@ use super::data::{low16, quiet};
 use super::main24::Main24;
 use super::{NiTimeController, FAMILY};
 use crate::native::{float_precision, Real};
-use crate::{anim_keys, animation, draw_f, slot_target};
+use crate::{anim_keys, animation, draw_f, scene, slot_target};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::fistp_chop;
@@ -345,12 +345,13 @@ pub fn birth_rate_interpolator(e: &mut Engine, this: Ptr) -> u32 {
     if index == e.global::<u8>(INVALID_BLEND_INDEX) {
         return 0;
     }
-    e.call(BLEND_GET_INTERPOLATOR, &args![blend, u32::from(index)])
-        .u32()
+    typed_call!(
+        scene::FAMILY,
+        0x0049_5d50,
+        scene::helpers::blend_interpolator_at(e, Ptr::new(blend), index)
+    )
+    .addr()
 }
-
-/// `NiBlendInterpolator::GetInterpolator` (`00495d50`, `thiscall`, the index word).
-const BLEND_GET_INTERPOLATOR: u32 = 0x0049_5d50;
 
 // Typed from 00c1c2f0
 /// `NiPSysEmitterCtlr::GetRTTI`: the class's `NiRTTI` record.

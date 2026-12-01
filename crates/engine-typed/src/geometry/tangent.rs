@@ -5,14 +5,15 @@
 
 use super::data;
 use super::FAMILY;
+use crate::scene;
 use engine_core::ptr::Ptr;
 use engine_core::x87::{x87_add, x87_div, x87_load32, x87_m32, x87_mul, x87_store32, x87_sub};
 use engine_core::{args, typed_call, Engine};
 
 /// What the tangent space calls: `_strnicmp` (`00ec7ec0`, its answer unused) with "STBB"
 /// (`0102bf34`), the new object (`00aa13e0`, the size) and its constructor (`00b66810`, `thiscall`,
-/// a word), the fixed string's make (`00a5b690`) and the extra data's lookup and removal
-/// (`00a5bdd0`, `00a5be90`, `thiscall`, the address of the name) with the name
+/// a word), the fixed string's make (`00a5b690`) and the extra data's lookup (`00a5bdd0`, the
+/// scene family's) and removal (`00a5be90`, `thiscall`, the address of the name) with the name
 /// "Tangent space (binormal & tangent vectors)" (`010ad7a8`), `InterlockedDecrement` (import slot
 /// `00fdf1c4`) on a fixed string's count unless it is the empty one (`0109b220`), the memory
 /// manager (`011f6238`) and its allocate and free (`00aa3e40`, `00aa4060`), `memcpy` and `memset`,
@@ -23,7 +24,6 @@ const STBB: u32 = 0x0102_bf34;
 const NEW_OBJECT: u32 = 0x00aa_13e0;
 const TANGENT_DATA_CONSTRUCT: u32 = 0x00b6_6810;
 const FIXED_STRING_MAKE: u32 = 0x00a5_b690;
-const GET_EXTRA_DATA: u32 = 0x00a5_bdd0;
 const REMOVE_EXTRA_DATA: u32 = 0x00a5_be90;
 const TANGENT_SPACE_NAME: u32 = 0x010a_d7a8;
 const EMPTY_FIXED_STRING: u32 = 0x0109_b220;
@@ -107,7 +107,12 @@ pub fn create_tangent_space(e: &mut Engine, geometry: u32) -> u32 {
         0
     };
     let existing = with_tangent_space_name(e, |e, slot| {
-        e.call(GET_EXTRA_DATA, &args![geometry, slot]).u32()
+        typed_call!(
+            scene::FAMILY,
+            0x00a5_bdd0,
+            scene::extra::get_extra_data(e, Ptr::new(geometry), Ptr::new(slot))
+        )
+        .addr()
     });
     if existing != 0 {
         let data = e.mem.u32(geometry + MODEL_DATA);

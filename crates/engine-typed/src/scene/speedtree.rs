@@ -26,7 +26,8 @@ use super::FAMILY;
 use crate::crt;
 use engine_core::ptr::Ptr;
 use engine_core::x87::{
-    x87_add, x87_div, x87_load32, x87_m32, x87_mul, x87_quiet_bits, x87_store32, x87_sub,
+    fistp_chop, x87_add, x87_div, x87_load32, x87_m32, x87_mul, x87_quiet_bits, x87_store32,
+    x87_sub,
 };
 use engine_core::{args, typed_call, Engine};
 
@@ -417,4 +418,131 @@ pub fn set_leaf_angles(e: &mut Engine, this: Ptr, angles: u32, count: u32) {
             crt::mem::memset(e, table.wrapping_add(bytes), 0, rest)
         );
     }
+}
+
+// Typed from 00b08610
+/// The discrete leaf level of a level of detail (unnamed in the engine map; `thiscall(this, lod)`,
+/// `RET 4`): a level of exactly -1 means the tree's own ([`get_lod_level`], stored back as a float);
+/// `(1 - lod) * n` (`FLD1; FSUBRP; FIMUL`) truncated by an inline `FISTP` under the chopping control
+/// word, where `n` is the leaf level count ([`leaf_lod_levels`]) plus one while the discrete leaf flag
+/// (`011f8b78`) is set; a level equal to `n` is pulled back by one.
+pub fn discrete_leaf_lod_level(e: &mut Engine, this: Ptr, lod: f32) -> u16 {
+    let mut lod = lod.to_bits();
+    // `FCOMP qword -1.0; TEST AH, 0x44; JP`: only an ordered equality asks for the tree's own.
+    if x87_load32(lod) == NO_LEVEL {
+        let own = typed_call!(FAMILY, 0x00b0_8440, get_lod_level(e, this));
+        lod = x87_store32(f64::from(own));
+    }
+    let levels = u32::from(typed_call!(FAMILY, 0x00b0_8710, leaf_lod_levels(e, this)));
+    let count = if e.mem.u8(DISCRETE_LEAF_FLAG) != 0 {
+        levels + 1
+    } else {
+        levels
+    };
+    let value = x87_mul(x87_sub(ONE, x87_load32(lod)), f64::from(count));
+    let level = fistp_chop(value).to_le_bytes();
+    let level = u16::from_le_bytes([level[0], level[1]]);
+    if u32::from(level) == count {
+        level.wrapping_sub(1)
+    } else {
+        level
+    }
+}
+
+/// A `CLeafGeometry`'s fields: the wind engine (+4), the leaf vertex pointers (+0x10, their first
+/// entry the vertex table), the word at +0xc, the texture and rocking group counts (+8, +0x1c, 16-bit
+/// words), the vertex program table (+0x18), the origins (+0x20), the dimensions (+0x24), the level
+/// count (+0x28, a 16-bit word) and the levels (+0x2c, 0x44 bytes each).
+const LEAF_WIND: u32 = 4;
+const LEAF_TEXTURES: u32 = 8;
+const LEAF_WORD_C: u32 = 0xc;
+const LEAF_VERTEXES: u32 = 0x10;
+const LEAF_PROGRAM_TABLE: u32 = 0x18;
+const LEAF_ROCKING_GROUPS: u32 = 0x1c;
+const LEAF_ORIGINS: u32 = 0x20;
+const LEAF_DIMENSIONS: u32 = 0x24;
+const LEAF_LEVEL_COUNT: u32 = 0x28;
+const LEAF_LEVELS: u32 = 0x2c;
+/// The discrete leaf level flag byte (`011f8b78`).
+const DISCRETE_LEAF_FLAG: u32 = 0x011f_8b78;
+
+/// The `CSpeedTreeRT`'s leaf geometry (+8).
+const LEAF_GEOMETRY: u32 = 8;
+
+// Typed from 00b28e40
+/// A leaf level's record (unnamed in the engine map; `thiscall(this, out, level, a, b, c)`, `RET
+/// 0x14`; the last three not read): with the levels, the level below their count, the vertex
+/// pointers, the dimensions, the origins, the wind engine and the word at +0xc all there, the
+/// level's 15 words copied into `out` (`REP MOVSD`, forwards), its first byte set to 1 and its third
+/// word to the level.
+pub fn leaf_lod_record(e: &mut Engine, this: Ptr, out: Ptr, level: u16, _a: u32, _b: u32, _c: u32) {
+    let t = this.addr();
+    let levels = e.mem.u32(t.wrapping_add(LEAF_LEVELS));
+    if levels == 0
+        || i32::from(level) >= i32::from(e.mem.u16(t.wrapping_add(LEAF_LEVEL_COUNT)))
+        || e.mem.u32(t.wrapping_add(LEAF_VERTEXES)) == 0
+        || e.mem.u32(t.wrapping_add(LEAF_DIMENSIONS)) == 0
+        || e.mem.u32(t.wrapping_add(LEAF_ORIGINS)) == 0
+        || e.mem.u32(t.wrapping_add(LEAF_WIND)) == 0
+        || e.mem.u32(t.wrapping_add(LEAF_WORD_C)) == 0
+    {
+        return;
+    }
+    let record = (u32::from(level) * 0x44).wrapping_add(e.mem.u32(t.wrapping_add(LEAF_LEVELS)));
+    let o = out.addr();
+    for i in 0..15u32 {
+        let word = e.mem.u32(record.wrapping_add(4 * i));
+        e.mem.set_u32(o.wrapping_add(4 * i), word);
+    }
+    e.mem.set_u8(o, 1);
+    e.mem.set_u32(o.wrapping_add(8), u32::from(level));
+}
+
+/// `SUB; SAR 2`: the signed distance from `from` to `to` in words, as the word the exe stores.
+fn words_between(to: u32, from: u32) -> u32 {
+    let bytes = i32::from_ne_bytes(to.wrapping_sub(from).to_ne_bytes());
+    u32::from_ne_bytes((bytes >> 2).to_ne_bytes())
+}
+
+// Typed from 00b27870
+/// The leaf geometry's vertex program table filled (unnamed in the engine map; `thiscall(this, out)`,
+/// `RET 4`): with a table (+0x18), vertex pointers (+0x10) whose first is not null, `textures *
+/// rocking groups` blocks of 0x80 bytes copied (`memcpy`) from that first entry into the table and
+/// the words from the table to the copy's end stored to `*out` (`SAR 2` of the byte distance, the
+/// table read afresh). Answers the table (read afresh).
+pub fn vertex_program_table(e: &mut Engine, this: Ptr, out: Ptr) -> u32 {
+    let t = this.addr();
+    let table = e.mem.u32(t.wrapping_add(LEAF_PROGRAM_TABLE));
+    let blocks = u32::from(e.mem.u16(t.wrapping_add(LEAF_ROCKING_GROUPS)))
+        .wrapping_mul(u32::from(e.mem.u16(t.wrapping_add(LEAF_TEXTURES))));
+    let words = blocks << 5;
+    let vertexes = e.mem.u32(t.wrapping_add(LEAF_VERTEXES));
+    if table != 0
+        && vertexes != 0
+        && e.mem.u32(vertexes) != 0
+        && e.mem.u32(t.wrapping_add(LEAF_PROGRAM_TABLE)) != 0
+    {
+        let source = e.mem.u32(e.mem.u32(t.wrapping_add(LEAF_VERTEXES)));
+        typed_call!(
+            crt::FAMILY,
+            0x00ec_44d0,
+            crt::mem::memcpy(e, table, source, words << 2)
+        );
+        let end = table.wrapping_add(words.wrapping_mul(4));
+        let now = e.mem.u32(t.wrapping_add(LEAF_PROGRAM_TABLE));
+        e.mem.set_u32(out.addr(), words_between(end, now));
+    }
+    e.mem.u32(t.wrapping_add(LEAF_PROGRAM_TABLE))
+}
+
+// Typed from 00b08af0
+/// The leaf billboard table (unnamed in the engine map; `thiscall(this, out)`, `RET 4`): the leaf
+/// geometry's [`vertex_program_table`]. The exe's C++ `try` around it has nothing under it that throws.
+pub fn leaf_billboard_table(e: &mut Engine, this: Ptr, out: Ptr) -> u32 {
+    let geometry = e.mem.u32(this.addr().wrapping_add(LEAF_GEOMETRY));
+    typed_call!(
+        FAMILY,
+        0x00b2_7870,
+        vertex_program_table(e, Ptr::new(geometry), out)
+    )
 }

@@ -19,6 +19,9 @@ use engine_typed::dispatch::{self, math, refs, scene};
 use engine_typed::particles;
 use engine_typed::scene::passes;
 
+// Batch 10 of the scene lane: the maths, the shared helpers, `GetExtraData` and SpeedTree's leaves.
+#[path = "typed_dispatch/scene_helpers.rs"]
+mod scene_helpers;
 // Batch 9 of the scene lane: the SpeedTree trees' per-frame update and their culling.
 #[path = "typed_dispatch/scene_trees.rs"]
 mod scene_trees;
@@ -286,10 +289,10 @@ fn list(e: &mut Engine, items: &[u32]) -> u32 {
     next
 }
 
-/// A node (0xc4 bytes, room for the billboard and fade nodes' fields) with flags, `children` children (one of them null) with bounds whose radius
+/// A node (0xd0 bytes, room for the billboard and fade nodes' fields and a reference at +0xcc) with flags, `children` children (one of them null) with bounds whose radius
 /// comes from `radius`, two controllers and a property list with one property with controllers.
 fn node(e: &mut Engine, flags: u32, children: u32, radius: u32) -> u32 {
-    let n = object(e, 0xc4);
+    let n = object(e, 0xd0);
     e.mem.set_u32(n + 0x30, flags);
     let bound = block(e, 0x10, &[ONE, TWO, HALF, THIRD]);
     e.mem.set_u32(n + 0x20, bound);
@@ -520,6 +523,8 @@ fn scene_families(d: Diff, function: u32) -> Diff {
         .translation_calls_plainly(&callees)
         // The draw family's `D3DXMatrixInverse` thunk, which the 4x4 inverse calls.
         .goes_by_address(&[0x00ee_6dda])
+        // The animation family's absolute value (`00408820`), which the 3x3 inverse calls.
+        .goes_by_address(&[0x0040_8820])
         .max_calls(MAX_CALLS)
         .float_sweep(FLOAT_SWEEP)
 }
@@ -3101,16 +3106,6 @@ fn queue_world(e: &mut Engine) {
         }
         ret(0)
     });
-    e.register(0x0055_9a40, |e, a| {
-        let held = e.mem.u32(a[1]);
-        e.mem.set_u32(a[0], held);
-        log(e, 0x9a40, held);
-        ret(a[0])
-    });
-    e.register(0x0056_f930, |e, a| {
-        log(e, 0xf930, a[0]);
-        ret(e.mem.u32(a[0] + 0x40))
-    });
     e.register(0x0054_a070, |e, a| {
         log(e, 0xa070, a[1]);
         ret(0)
@@ -3130,7 +3125,7 @@ fn queued(e: &mut Engine, kind: u32, parent: bool, flags: u32, reference: bool, 
         set_slot(e, n, 0x0c, AS_SELF);
         n
     } else {
-        let o = object(e, 0xb0);
+        let o = object(e, 0xd0);
         e.mem.set_u32(o + 0x30, flags);
         if kind == 1 {
             set_slot(e, o, 0x30, AS_SELF);
@@ -3145,7 +3140,9 @@ fn queued(e: &mut Engine, kind: u32, parent: bool, flags: u32, reference: bool, 
         let r = object(e, 0x80);
         let c = if cell { object(e, 0x40) } else { 0 };
         e.mem.set_u32(r + 0x40, c);
-        e.mem.set_u32(o + 0x40, r);
+        // `FindReferenceFor3D` (the scene family's): the node's +0x10 slot answers its owner, the node
+        // itself with `parent`, whose reference is its +0xcc.
+        e.mem.set_u32(o + 0xcc, r);
     }
     o
 }
@@ -3158,6 +3155,8 @@ fn scene_run_queued() {
         engine_typed::scene::queue::run_queued()
     ))
     .common(0x0055_2570)
+    // `FindReferenceFor3D`'s step to a node's parent: the AI family's getter, by address.
+    .goes_by_address(&[0x0096_11e0])
     .inputs(&[
         Input::Of(&[0, 1, 2]),
         Input::Of(&[0, 1, 2]),

@@ -649,7 +649,7 @@ pub fn tes_object_refr_find_reference_for_3d(e: &mut Engine, node: u32) -> u32 {
                     let base = base_form(e, found);
                     if form_type(e, base) == 0x29 {
                         let parent = e.call(NODE_PARENT, &args![current]).u32();
-                        let deeper = tes_object_refr_find_reference_for_3d(e, parent);
+                        let deeper = e.call(0x0056_f930, &args![parent]).u32();
                         if deeper != 0 {
                             found = deeper;
                         }
