@@ -325,11 +325,11 @@ pub fn actor_pay_gold_to_actor(e: &mut Engine, this: Ptr<Actor>, arg_1: u32, arg
 }
 
 // Translated from 00893500 (decompiled, FalloutNV.exe 1.4.0.525)
-/// `Actor::GetFatigue` (Xbox PDB): the current value (`float`, in ST0) of
-/// actor value `0x16` from the actor-value owner at `this + 0xa4`
-/// (virtual slot `0x0c`).
-pub fn actor_get_fatigue(e: &mut Engine, this: Ptr<Actor>) -> f32 {
-    e.vcall(this.addr() + 0xa4, 0x0c, &args![0x16u32]).f32()
+/// `Actor::GetFatigue` (Xbox PDB): the current value of actor value `0x16`
+/// from the actor-value owner at `this + 0xa4` (virtual slot `0x0c`), its
+/// `ST0` passed on as it comes (the exe stores nothing).
+pub fn actor_get_fatigue(e: &mut Engine, this: Ptr<Actor>) -> f64 {
+    e.vcall(this.addr() + 0xa4, 0x0c, &args![0x16u32]).f64()
 }
 
 /// `current / base` of an actor value of the owner at `this + 0xa4`
@@ -5329,7 +5329,7 @@ pub fn fn_0089d6f0(
         e.call(REFR_FLOAT_SETTER_579220, &args![this, health_loss, 0u32]);
     }
     if fatigue_loss as f64 > double_constant(e, ZERO_DOUBLE) {
-        let fatigue = actor_get_fatigue(e, this) as f64;
+        let fatigue = e.call(0x0089_3500, &args![this]).f64();
         let setting = e
             .call(SETTING_GET_VALUE_POINTER, &args![FATIGUE_SETTING])
             .u32();
@@ -9912,7 +9912,7 @@ pub fn fn_008a1760(e: &mut Engine, this: Ptr<Actor>) -> u32 {
             .into_ret()
             .i32();
         if (0..=1).contains(&level) {
-            let weapon = actor_get_current_weapon(e, this);
+            let weapon = e.call(0x008a_1710, &args![this]).u32();
             if weapon != 0 {
                 let weapon_type = e.call(WEAPON_TYPE, &args![weapon]).u32();
                 return e
@@ -14459,7 +14459,7 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         ),
         entry!(0x00893190, actor_should_talk_to(Ptr<Actor>, Ptr) -> bool),
         entry!(0x00893340, actor_init_package_locations(Ptr<Actor>, u8)),
-        entry!(0x00893500, actor_get_fatigue(Ptr<Actor>) -> f32),
+        entry!(0x00893500, actor_get_fatigue(Ptr<Actor>) -> f64),
         entry!(0x00893530, actor_get_fatigue_percentage(Ptr<Actor>) -> f32),
         entry!(0x00893590, actor_get_health_percentage(Ptr<Actor>) -> f32),
         entry!(0x008935f0, actor_queue_attack(Ptr<Actor>, u32) -> bool),
@@ -14965,6 +14965,21 @@ mod tests {
         // A base of 0 gives 1.0.
         vtable_at(&mut e, owner, &[(0x00, ret(0)), (0x0c, float_ret(25.0))]);
         assert_eq!(actor_get_fatigue_percentage(&mut e, actor), 1.0);
+    }
+
+    /// `Actor::GetFatigue` passes the slot's `ST0` on as it comes (00893500 stores nothing): a value
+    /// no float holds stays whole.
+    #[test]
+    fn fatigue_passes_the_slot_st0_through() {
+        let mut e = engine();
+        let actor = actor_with(&mut e, &[], None);
+        let owner = actor.addr() + 0xa4;
+        let st0 = Ret {
+            st0: 0.1,
+            ..Ret::default()
+        };
+        vtable_at(&mut e, owner, &[(0x0c, st0)]);
+        assert_eq!(e.call(0x0089_3500, &args![actor]).f64(), 0.1);
     }
 
     const BASE_FORM: u32 = 0x0000_b000;
@@ -21113,12 +21128,15 @@ mod tests {
         stub(&mut e, ACQUIRE_OBJECT_FIELD_28, 1);
         // Level 1 without a weapon: 1.
         assert_eq!(fn_008a1760(&mut e, actor), 1);
-        // With a weapon of type 3 the table entry.
-        let weapon_slot = slot_target(&e, process, PROCESS_SLOT_CURRENT_WEAPON);
-        e.register_double(weapon_slot, |_, _| ret(0x6000));
-        stub(&mut e, ENTRY_FORM, 0x7000);
+        // With a weapon (`GetCurrentWeapon`, by address: 008a17c9) of type 3 the table entry.
+        stub(&mut e, ACTOR_GET_CURRENT_WEAPON, 0x7000);
         stub(&mut e, WEAPON_TYPE, 3);
         assert_eq!(fn_008a1760(&mut e, actor), 77);
+        assert_eq!(
+            calls_to(&e, ACTOR_GET_CURRENT_WEAPON).last(),
+            Some(&vec![actor.addr()])
+        );
+        assert_eq!(calls_to(&e, WEAPON_TYPE).last(), Some(&vec![0x7000]));
         // A higher level gives 0.
         stub(&mut e, ACQUIRE_OBJECT_FIELD_28, 2);
         assert_eq!(fn_008a1760(&mut e, actor), 0);

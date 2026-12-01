@@ -3058,7 +3058,7 @@ pub fn fn_00453550(e: &mut Engine, this: Ptr<TES>, delta: f32) {
     }
     e.call(0x0045_3860, &args![this, 0u32]);
     if setting_uint(e, SETTING_NUM_HW_THREADS) as i32 > 1 {
-        let object = fn_004537b0(e);
+        let object = e.call(0x0045_37b0, &[]).u32();
         e.call(0x0087_aa90, &args![object]);
     }
     let listener = fn_00453720(e);

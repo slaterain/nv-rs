@@ -247,7 +247,10 @@ pub fn muzzle_flash_update(e: &mut Engine, this: Ptr<MuzzleFlash>, elapsed: f32,
         e.call(0x009b_b8a0, &args![this]);
     }
 
-    let mut elapsed = elapsed;
+    // The elapsed time stays the stored float argument (`[EBP+8]`), which the x87 takes as a memory
+    // operand (`FDIVR`/`FSUB float`): of a NaN pair a quiet one wins over a signalling one, else
+    // the larger significand.
+    let mut elapsed = elapsed.to_bits();
     let scaled_by_mode =
         typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, MODE_OBJECT)) == 4 && {
             let divisor = e.call(TIME_DIVISOR, &args![]).f64();
@@ -256,7 +259,7 @@ pub fn muzzle_flash_update(e: &mut Engine, this: Ptr<MuzzleFlash>, elapsed: f32,
         };
     if scaled_by_mode {
         let divisor = e.call(TIME_DIVISOR, &args![]).f64();
-        elapsed = (elapsed as f64 / divisor) as f32;
+        elapsed = x87_store32(x87_div(x87_m32(elapsed), divisor));
     } else if e.vcall(reference.addr(), 0x100, &args![]).bool() {
         // `ECX = reference + 0xA4`, its own vtable's slot 8.
         let count = e
@@ -264,22 +267,23 @@ pub fn muzzle_flash_update(e: &mut Engine, this: Ptr<MuzzleFlash>, elapsed: f32,
             .i32();
         if count > 0 {
             let divisor = e.call(TIME_DIVISOR, &args![]).f64();
-            elapsed = (elapsed as f64 / divisor) as f32;
+            elapsed = x87_store32(x87_div(x87_m32(elapsed), divisor));
         }
     }
 
-    let enable_timer = e.get(this, MuzzleFlash::fEnableTimer);
+    let enable_timer = e.get(this, MuzzleFlash::fEnableTimer).to_bits();
+    let enable_timer = x87_store32(x87_sub(x87_load32(enable_timer), x87_m32(elapsed)));
     e.set(
         this,
         MuzzleFlash::fEnableTimer,
-        (enable_timer as f64 - elapsed as f64) as f32,
+        f32::from_bits(enable_timer),
     );
     if !e.get(this, MuzzleFlash::bEnabled) {
         return;
     }
-    let duration = e.get(this, MuzzleFlash::fDurationTimer);
-    let duration = (duration as f64 - elapsed as f64) as f32;
-    e.set(this, MuzzleFlash::fDurationTimer, duration);
+    let duration = e.get(this, MuzzleFlash::fDurationTimer).to_bits();
+    let duration = x87_store32(x87_sub(x87_load32(duration), x87_m32(elapsed)));
+    e.set(this, MuzzleFlash::fDurationTimer, f32::from_bits(duration));
     let duration = e.get(this, MuzzleFlash::fDurationTimer) as f64;
     if at_most_zero(e, duration) {
         let projectile = e.get(this, MuzzleFlash::pProjectile);
@@ -869,6 +873,38 @@ mod tests {
             (0.1f32 as f64 - 0.25) as f32
         );
         assert_eq!(e.get(this, MuzzleFlash::fDurationTimer), 0.25);
+    }
+
+    /// The enable timer less the elapsed time (the stored argument, a memory operand of
+    /// `FSUB float`, 009bb1d6) is the x87's NaN choice (Intel SDM table 4-7): a quiet NaN wins
+    /// over a signalling one, and of two quiet ones the larger significand wins. In mode 4 the
+    /// division (`FDIVR float`, then `FSTP` to the argument) quiets a signalling elapsed time
+    /// first. SSE would keep the timer's NaN in the last two cases.
+    #[test]
+    fn update_takes_a_nan_pair_as_the_x87() {
+        // (mode, elapsed, the enable timer after)
+        for (mode, elapsed, after) in [
+            (0, 0x7f80_0001u32, 0x7fc0_0000u32),
+            (4, 0x7f80_0001, 0x7fc0_0001),
+            (0, 0x7fc0_0001, 0x7fc0_0001),
+        ] {
+            let mut e = engine();
+            let node = object(&mut e, 0x0200_a000, &[(0x0c, 0)]);
+            let reference = object(&mut e, 0x0200_b000, &[(0x100, 0), (0x1d0, 0)]);
+            let this = flash(&mut e, node, 0);
+            stub(&mut e, MODE_GET, mode);
+            stub_float(&mut e, TIME_DIVISOR, 1.0);
+            e.set(this, MuzzleFlash::fEnableTimer, f32::from_bits(0x7fc0_0000));
+            e.call(
+                0x009b_b080,
+                &args![this, elapsed, Ptr::<()>::new(reference)],
+            );
+            assert_eq!(
+                e.get(this, MuzzleFlash::fEnableTimer).to_bits(),
+                after,
+                "mode {mode} elapsed {elapsed:#x}"
+            );
+        }
     }
 
     #[test]

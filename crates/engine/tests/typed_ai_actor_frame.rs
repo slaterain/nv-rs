@@ -86,6 +86,12 @@ fn logged_float<const TAG: u32>(e: &mut Engine, a: &[u32]) -> Ret {
     }
 }
 
+/// A callee of the timed update or the magic update: logs its words under `TAG`, answers 0.
+fn generic<const TAG: u32>(e: &mut Engine, a: &[u32]) -> Ret {
+    log_words(e, TAG, a);
+    Ret::default()
+}
+
 /// The stand-in for a slot: logs the slot and its words, answers the object's word for it.
 fn slot<const SLOT: u32>(e: &mut Engine, a: &[u32]) -> Ret {
     log_words(e, 0x8000 | SLOT, a);
@@ -147,10 +153,12 @@ fn stand_ins(e: &mut Engine) {
         0x0101_2000,
         0x0101_7000,
         0x0101_8000,
+        0x0102_9000,
         0x0108_4000,
         0x011c_3000,
         0x011c_6000,
         0x011c_a000,
+        0x011c_d000,
         0x011d_0000,
         0x011d_e000,
         0x011d_f000,
@@ -169,7 +177,8 @@ fn stand_ins(e: &mut Engine) {
     macro_rules! slots {
         ($($s:literal)*) => { $( e.register(VT_FN + $s, slot::<$s>); )* };
     }
-    slots!(0x0 0x8 0xc 0x10 0x20 0x28 0x30 0xd8 0xf8 0xfc 0x100 0x140 0x1b8 0x1d0 0x1e4 0x1f4 0x208 0x20c 0x21c 0x22c 0x230 0x26c 0x28c 0x2a0 0x324 0x35c 0x360 0x38c 0x398 0x3e4 0x40c 0x41c 0x454 0x464 0x4b4 0x6b8 0x740 0x744 0x748 0x74c 0x750);
+    slots!(0x0 0x8 0xc 0x10 0x20 0x28 0x30 0xd8 0xf8 0xfc 0x100 0x140 0x1b8 0x1d0 0x1e4 0x1f4 0x208 0x20c 0x21c 0x22c 0x230 0x26c 0x28c 0x2a0 0x324 0x35c 0x360 0x38c 0x398 0x3e4 0x40c 0x41c 0x454 0x464 0x4b4 0x6b8 0x740 0x744 0x748 0x74c 0x750
+        0x4 0x14 0x34 0x40 0x148 0x3d8 0x3dc 0x3e8 0x470 0x478 0x700);
     e.register(VT_FN + 0x39c, slot_float::<0x39c>);
     // Slot 0x48c also sets the flag its second word points at (tag 0x3e's answer, a byte).
     e.register(VT_FN + 0x48c, |e, a| {
@@ -222,8 +231,33 @@ fn stand_ins(e: &mut Engine) {
     });
     e.register(0x0054_ddd0, logged::<0x1c>);
     e.register(0x0057_3800, logged::<0x1d>);
-    e.register(0x008b_3230, logged::<0x1e>);
-    e.register(0x008c_3c40, logged::<0x1f>);
+    // The timed update and the magic update (`008b3230`, `008c3c40`, this family's) run on both
+    // sides: their callees by address, and the other families' they call (by address here), log their
+    // words and answer 0; the profiling scope's enter logs under its scope id (0x300 | id: 0x32d the
+    // timed update's, 0x332 the magic's); the sound data (`004e75d0`) is the block it is given.
+    e.register(0x0040_4eb0, |e, a| {
+        log_words(e, 0x300 | (a[1] & 0xff), a);
+        ret(0)
+    });
+    e.register(0x004e_75d0, |e, a| {
+        log_words(e, 0x3ff, a);
+        e.mem.set_u32(a[1] + 4, 0);
+        ret(a[1])
+    });
+    macro_rules! generic_at {
+        ($($i:literal => $a:literal),* $(,)?) => { $( e.register($a, generic::<$i>); )* };
+    }
+    generic_at!(
+        0x400 => 0x0040_4ee0, 0x401 => 0x0086_7950, 0x402 => 0x0048_f7f0, 0x403 => 0x005f_2420,
+        0x404 => 0x008c_3790, 0x405 => 0x0081_8b10, 0x406 => 0x0082_3c40, 0x407 => 0x0088_b740,
+        0x408 => 0x0057_9670, 0x409 => 0x008b_e6d0, 0x40a => 0x0064_8b00, 0x40b => 0x008b_e7a0,
+        0x40c => 0x0064_8050, 0x40d => 0x0066_dda0, 0x40e => 0x005e_58f0, 0x40f => 0x004e_3d00,
+        0x410 => 0x0059_f3a0, 0x411 => 0x005f_92d0, 0x412 => 0x0049_38e0, 0x413 => 0x008a_3b30,
+        0x414 => 0x0041_a250, 0x415 => 0x0041_8980, 0x416 => 0x00ad_8930, 0x417 => 0x00ad_8ce0,
+        0x418 => 0x005e_39b0, 0x419 => 0x0051_1840, 0x41a => 0x0045_3a70, 0x41b => 0x00ad_7480,
+        0x41c => 0x0041_8900, 0x41d => 0x004f_15a0, 0x41e => 0x0041_a280, 0x41f => 0x00ad_8f20,
+        0x420 => 0x0068_a7d0, 0x421 => 0x00ad_8830, 0x422 => 0x00ad_88f0, 0x423 => 0x00ad_8d10,
+    );
     e.register(0x0087_f3d0, logged::<0x20>);
     e.register(0x0087_f4a0, logged::<0x21>);
     e.register(0x0086_7e30, logged::<0x22>);
@@ -254,6 +288,8 @@ fn stand_ins(e: &mut Engine) {
     e.register(0x005f_65d0, logged::<0x39>);
     e.register(0x005a_e3d0, logged::<0x3a>);
     e.register(0x0093_34b0, logged::<0x3b>);
+    // The target notice's distance (`00572380`, `HighProcess::Update3dModel`'s last step).
+    e.register(0x0057_2380, logged_float::<0x3c>);
     // `PlayerCharacter::IsSleepingorResting`.
 }
 
@@ -318,6 +354,9 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
     let owner = object(e, 4);
     let owner_vt = e.mem.u32(owner);
     e.mem.set_u32(actor + 0xa4, owner_vt);
+    // The magic caster (+0x88) and target (+0x94), embedded objects: the owner's vtable will do.
+    e.mem.set_u32(actor + 0x88, owner_vt);
+    e.mem.set_u32(actor + 0x94, owner_vt);
     answer(e, actor + 0xa4, 0, r.pick(&[0, 7, 0xffff_fff9]));
     let mover = match r.pick(&[0, 1, 1]) {
         0 => 0,
@@ -531,7 +570,25 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
                 real(e, process, s, target);
             }
         }
+        // Slot 0x464: `HighProcess::Update3dModel` (its flags, slot 0x478, are the stand-in's 0: the
+        // flags cleared and the target notice) or the other classes' `004534f0`, picked last.
+        let update = r.pick(&[0, 0x008f_69e0, 0x0045_34f0]);
+        if update != 0 {
+            real(e, process, 0x464, update);
+        }
     }
+    // Picked from the seed, so the picks above keep their streams: an actor always has a mover (the
+    // timed update asks its slot 0x14 whenever there is a process; [`no_process_now_and_then`] takes
+    // both away for some seeds), the magic's last clock (+0x114), the caster's word +0x8c and its
+    // slot 0x34.
+    if mover == 0 {
+        let m = object(e, 0x80);
+        e.mem.set_u32(actor + 0x190, m);
+    }
+    let clock = [0, 0x3f80_0000, 0xbf80_0000, 0x7fc0_0000][(seed % 4) as usize];
+    e.mem.set_u32(actor + 0x114, clock);
+    e.mem.set_u32(actor + 0x8c, seed % 2);
+    answer(e, actor + 0x88, 0x34, seed % 3);
     World {
         actor,
         process,
@@ -546,6 +603,8 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
 /// base form, the extra data list, the parent cell, the package's procedure, the animation's time,
 /// the floor and `_ftol2`, and the slots' known bodies done in place.
 const IN_PLACE: &[u32] = &[
+    0x0045_34f0,
+    0x0045_6630,
     0x008d_8520,
     0x0045_cd60,
     0x0043_d4d0,
@@ -586,6 +645,13 @@ const IN_PLACE: &[u32] = &[
 
 /// The other families' typed callees, by address in these tests.
 const BY_ADDRESS: &[u32] = &[
+    0x0041_a250,
+    0x0041_8980,
+    0x0041_8900,
+    0x0041_a280,
+    0x0096_d490,
+    0x0049_38e0,
+    0x0045_3a70,
     0x0088_44f0,
     0x0043_fcd0,
     0x008a_e4c0,
@@ -787,6 +853,9 @@ const ACTOR_VALUES: [u32; 10] = [
 fn no_process_now_and_then(e: &mut Engine, w: &World, seed: u32) {
     if seed % 3 == 0 {
         e.mem.set_u32(w.actor + 0x68, 0);
+        if seed % 2 == 0 {
+            e.mem.set_u32(w.actor + 0x190, 0);
+        }
     }
 }
 
@@ -995,7 +1064,7 @@ fn count(e: &Engine, tag: u32) -> u32 {
 #[test]
 fn actor_frame_bodies_reach_their_branches() {
     // (row, function, its words after `this`, the tag that shows the branch)
-    let rows: [(&str, u32, &[u32], u32); 21] = [
+    let rows: [(&str, u32, &[u32], u32); 22] = [
         (
             "00886360: the merchant's container reset",
             0x0088_6360,
@@ -1006,7 +1075,13 @@ fn actor_frame_bodies_reach_their_branches() {
             "00886360: the timed update",
             0x0088_6360,
             &[0x3c88_8889],
-            0x1e,
+            0x32d,
+        ),
+        (
+            "00886360: the magic update",
+            0x0088_6360,
+            &[0x3c88_8889],
+            0x332,
         ),
         (
             "00886360: the dead body tells the player",
@@ -1178,6 +1253,7 @@ fn actor_frame_bodies_reach_their_branches() {
 fn actor_frame_real_slots_are_reached() {
     let mut animation = 0;
     let mut knock = 0;
+    let (mut update_3d, mut nothing) = (0, 0);
     for &seed in &SEEDS {
         let mut e = Engine::new_untyped_for_test();
         let w = world(&mut e, seed, true);
@@ -1189,8 +1265,21 @@ fn actor_frame_real_slots_are_reached() {
         if e.mem.u32(vt + 0x230) == 0x0088_4560 && e.mem.u32(pvt + 0x40c) == 0x008d_8540 {
             knock += 1;
         }
+        // Slot 0x464 (`00887b90`'s): `HighProcess::Update3dModel` runs (it clears the flags, slot
+        // 0x470), or the other classes' `004534f0` does nothing.
+        match e.mem.u32(pvt + 0x464) {
+            0x008f_69e0 => {
+                e.call(0x0088_7b90, &[w.actor, 0x3c88_8889, 0]);
+                update_3d += u32::from(count(&e, 0x8000 | 0x470) > 0);
+            }
+            0x0045_34f0 => nothing += 1,
+            _ => {}
+        }
     }
-    assert!(animation > 0 && knock > 0, "{animation} {knock}");
+    assert!(
+        animation > 0 && knock > 0 && update_3d > 0 && nothing > 0,
+        "{animation} {knock} {update_3d} {nothing}"
+    );
 }
 
 /// Puts the actor on `00886360`'s dead path up to the due hour's compare (no form flag 0x800, to be

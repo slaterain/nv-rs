@@ -784,8 +784,16 @@ pub fn update(e: &mut Engine, this: Ptr, time: f32) {
         } else if in_combat(e, actor) {
             timed = 0.0;
         }
-        e.call(0x008b_3230, &args![actor, timed]);
-        e.call(0x008c_3c40, &args![actor, 0u32, 0u32]);
+        typed_call!(
+            FAMILY,
+            0x008b_3230,
+            super::actor_update::timed_update(e, Ptr::new(actor), timed)
+        );
+        typed_call!(
+            FAMILY,
+            0x008c_3c40,
+            super::actor_update::update_magic(e, Ptr::new(actor), false, false)
+        );
     }
     let unprocessed = in_state(e, actor, false)
         || e.mem.u8(actor.wrapping_add(DEAD_FLAG)) != 0
@@ -803,7 +811,11 @@ pub fn update(e: &mut Engine, this: Ptr, time: f32) {
     if e.mem.u32(setting(0x011c_3ea4)) == 1 {
         let process = process_of(e, actor);
         if level_of(e, process) == 0 {
-            e.call(0x008c_3c40, &args![actor, 0u32, 0u32]);
+            typed_call!(
+                FAMILY,
+                0x008c_3c40,
+                super::actor_update::update_magic(e, Ptr::new(actor), false, false)
+            );
         }
     }
     if actor != player && e.mem.u32(actor.wrapping_add(0x20)) != 0 {

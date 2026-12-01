@@ -88,6 +88,12 @@ fn logged<const TAG: u32>(e: &mut Engine, a: &[u32]) -> Ret {
     ret(e.mem.u32(ANSWERS + 4 * (TAG & 0x3f)))
 }
 
+/// A callee of the magic update or the regeneration: logs its words under `TAG`, answers 0.
+fn generic<const TAG: u32>(e: &mut Engine, a: &[u32]) -> Ret {
+    log_words(e, TAG, a);
+    Ret::default()
+}
+
 /// The stand-in for a slot: logs the slot and its words, answers the object's answer for it (the
 /// word at its vtable + `VT_SLOTS` + the slot).
 fn slot<const SLOT: u32>(e: &mut Engine, a: &[u32]) -> Ret {
@@ -179,8 +185,10 @@ fn stand_ins(e: &mut Engine) {
         0x011d_e000,
         0x011e_0000,
         0x011f_1000,
+        0x011f_2000,
         0x011f_6000,
         0x0120_2000,
+        0x0102_9000,
     ] {
         e.map(page, 0x1000);
     }
@@ -193,7 +201,8 @@ fn stand_ins(e: &mut Engine) {
     macro_rules! slots {
         ($($s:literal)*) => { $( e.register(VT_FN + $s, slot::<$s>); )* };
     }
-    slots!(0x0 0x10 0x20 0x24 0x70 0xc8 0xd8 0x100 0x160 0x1d0 0x220 0x224 0x22c 0x25c 0x268 0x27c 0x280 0x28c 0x2b0 0x2b8 0x2d8 0x2f8 0x348 0x350 0x360 0x434 0x5f8 0x5fc);
+    slots!(0x0 0x10 0x20 0x24 0x70 0xc8 0xd8 0x100 0x160 0x1d0 0x220 0x224 0x22c 0x25c 0x268 0x27c 0x280 0x28c 0x2b0 0x2b8 0x2d8 0x2f8 0x348 0x350 0x360 0x434 0x5f8 0x5fc
+        0x4 0xc 0x14 0x34 0x40 0x148 0x3d8 0x3dc 0x3e8 0x700);
     e.register(VT_FN + 0x2b4, slot_float::<0x2b4>);
     e.register(VT_FN + 0x4b0, slot_float::<0x4b0>);
     e.register(VT_FN + 0x610, slot::<0x610>);
@@ -291,8 +300,6 @@ fn stand_ins(e: &mut Engine) {
     e.register(0x0042_2720, logged::<0x02>);
     e.register(0x0040_4eb0, logged::<0x03>);
     e.register(0x0040_4ee0, logged::<0x04>);
-    e.register(0x0088_b510, logged::<0x0b>);
-    e.register(0x0088_b5a0, logged::<0x0c>);
     // The passes AI threads 1 and 2 add: the tasklet switch's value, the scrap array (made with
     // an element block, pushed onto, destroyed), the task's build and run.
     e.register(0x0040_8d60, |e, a| {
@@ -401,7 +408,17 @@ fn stand_ins(e: &mut Engine) {
     e.register(0x0052_4c90, logged::<0x37>);
     e.register(0x00b4_e030, logged::<0x38>);
     // The magic update; the leader (the actor's word +0xf8) and the follower added.
-    e.register(0x008c_3c40, logged::<0x3a>);
+    // `Actor::UpdateMagic` and the rest's regeneration (`008c3c40`, `0088b510`, `0088b5a0`, this
+    // family's) run on both sides: their callees by address log their words (0x400 on) and answer 0.
+    macro_rules! generic_at {
+        ($($i:literal => $a:literal),* $(,)?) => { $( e.register($a, generic::<$i>); )* };
+    }
+    generic_at!(
+        0x401 => 0x0086_7950, 0x402 => 0x0048_f7f0, 0x403 => 0x005f_2420, 0x404 => 0x008c_3790,
+        0x405 => 0x0081_8b10, 0x406 => 0x0082_3c40, 0x407 => 0x0088_b740, 0x408 => 0x0057_9670,
+        0x409 => 0x008b_e6d0, 0x40a => 0x0064_8b00, 0x40b => 0x008b_e7a0, 0x40c => 0x0064_8050,
+        0x40d => 0x0066_dda0, 0x40e => 0x005e_58f0,
+    );
     e.register(0x0088_1650, |e, a| {
         log_words(e, 0x6a, a);
         ret(e.mem.u32(a[0] + 0xf8))
@@ -449,6 +466,12 @@ fn package(e: &mut Engine, procedure: u32) -> u32 {
 /// a level (or none); with `followers`, a followers extra whose list holds them.
 fn actor(e: &mut Engine, r: &mut Rng, followers: &[u32]) -> u32 {
     let a = object(e, 0x120);
+    // The magic caster (+0x88), target (+0x94) and actor value owner (+0xa4), embedded objects: the
+    // actor's own vtable will do.
+    let vt = e.mem.u32(a);
+    for at in [0x88, 0x94, 0xa4] {
+        e.mem.set_u32(a + at, vt);
+    }
     let flags = r.pick(&[0, 0, 0, 0x20, 0x800, 0x0020_0000]);
     e.mem.set_u32(a + 8, flags);
     let character = r.pick(&[1, 1, 1, 0]);
@@ -487,6 +510,10 @@ fn actor(e: &mut Engine, r: &mut Rng, followers: &[u32]) -> u32 {
 /// (procedure 1, 7 or another, or none).
 fn follower(e: &mut Engine, r: &mut Rng) -> u32 {
     let f = object(e, 0x100);
+    let vt = e.mem.u32(f);
+    for at in [0x88, 0x94, 0xa4] {
+        e.mem.set_u32(f + at, vt);
+    }
     let level = r.pick(&[0, 1, 2, 0xffff_ffff]);
     if level != 0xffff_ffff {
         let process = object(e, 0x400);
@@ -732,6 +759,7 @@ impl Common for Diff {
             .family(&leaf::LEAVES)
             .goes_by_address(&[
                 0x0070_50d0,
+                0x0096_d490,
                 0x005d_e0f0,
                 0x005b_e5c0,
                 0x0096_8670,
@@ -871,7 +899,7 @@ fn process_lists_update_high_reaches_every_branch() {
         let hits = [
             count(&e, 0x8000 | 0x25c),
             count(&e, 0x8000 | 0x24),
-            count(&e, 0x0b),
+            count(&e, 0x409),
             count(&e, 0x35),
             count(&e, 0x5b),
             count(&e, 0x56),
@@ -1165,7 +1193,7 @@ fn process_lists_temp_list_reaches_its_calls() {
         let mut e = Engine::new_untyped_for_test();
         let lists = world(&mut e, seed);
         e.call(0x0097_84c0, &[lists]);
-        magic += u32::from(count(&e, 0x3a) > 0);
+        magic += u32::from(count(&e, 0x8000 | 0x34) > 0);
         let mut e = Engine::new_untyped_for_test();
         let lists = world(&mut e, seed);
         temp_list(&mut e, lists);

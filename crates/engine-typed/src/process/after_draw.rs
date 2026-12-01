@@ -7,12 +7,14 @@
 //! the heavy callees (the ragdoll's update, the process slots) stay by address.
 //!
 //! Stage 1: the objects stay in guest memory; each function stays registered at its exe address.
-//! No float maths but moves (`009781d0`'s frame time is passed on as the caller gave it).
+//! No float maths but moves: `009781d0` passes its frame time on through `FLD`/`FSTP` (a signalling
+//! NaN quieted) to the explosions' step, the actors' slot +0x34c and the muzzle flashes.
 
 use super::{array, FAMILY};
 use crate::{ai, collision, dispatch, slot_target};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
+use engine_core::x87::x87_quiet_bits;
 use engine_core::{args, typed_call, Engine};
 
 /// The player (`011dea3c`).
@@ -225,7 +227,8 @@ pub fn merge_detection_lists(e: &mut Engine, this: Ptr, owner: Ptr) {
 /// (`008ba600`), its process's slot +0x104, the ragdoll update of its object at +0xb0 (when its flag
 /// `00978400` holds: `00ca2ad0` with the actor's 3D node and a value from `00931ed0` and `004a3a20`;
 /// then `00ca1410`), `ConsolidateSimIslands` (`0062c430`, the collision family's) unless its slot
-/// +0x22c(0) is true, its slot +0x34c(delta, the player resting) and its process's slots
+/// +0x22c(0) is true, its slot +0x34c(delta, the player resting; `00887b90` as a typed call when it
+/// holds it) and its process's slots
 /// +0x500(actor, 0), +0x170(actor) and +0x1d8(actor); another object with slot +0x220 gets
 /// `009b17a0(delta)`. Then the muzzle flashes (`00978890(delta)`), and the player's process slot
 /// +0x170. The AI family's functions are typed calls, and the process's slots too when they hold
@@ -244,7 +247,11 @@ pub fn ragdoll_step(e: &mut Engine, this: Ptr, delta: f32) {
             typed_call!(
                 ai::FAMILY,
                 0x009b_17a0,
-                ai::actor_step::explosion_step(e, Ptr::new(object), delta.to_bits())
+                ai::actor_step::explosion_step(
+                    e,
+                    Ptr::new(object),
+                    x87_quiet_bits(delta.to_bits())
+                )
             );
         }
         index = index.wrapping_add(1);
@@ -252,7 +259,7 @@ pub fn ragdoll_step(e: &mut Engine, this: Ptr, delta: f32) {
     typed_call!(
         ai::FAMILY,
         0x0097_8890,
-        ai::actor_step::update_flashes(e, this, delta)
+        ai::actor_step::update_flashes(e, this, f32::from_bits(x87_quiet_bits(delta.to_bits())))
     );
     let player = e.mem.u32(PLAYER);
     if process_of(e, player) != 0 {
@@ -268,6 +275,9 @@ const LIGHT_VALUE: u32 = 0x0092_2b80;
 const REPARENT_WEAPON: u32 = 0x0092_3020;
 const NOTHING: u32 = 0x0048_3710;
 const NOTHING_ONE_WORD: u32 = 0x0045_34f0;
+/// The actors' slot +0x34c body `Character`, `Creature` and `PlayerCharacter` hold: the AI family's step
+/// of an actor that is not the player (`00887b90`).
+const NON_PLAYER_STEP: u32 = 0x0088_7b90;
 
 /// One actor of [`ragdoll_step`].
 fn actor_step(e: &mut Engine, actor: u32, delta: f32) {
@@ -315,7 +325,17 @@ fn actor_step(e: &mut Engine, actor: u32, delta: f32) {
     }
     let player = e.mem.u32(PLAYER);
     let resting = e.call(0x0094_df60, &args![player]).u8();
-    e.vcall(actor, SLOT_0X34C, &args![delta, u32::from(resting)]);
+    // `FLD`/`FSTP` of the frame time (00978314): a signalling NaN goes quieted.
+    let quiet = f32::from_bits(x87_quiet_bits(delta.to_bits()));
+    if slot_target(e, actor, SLOT_0X34C) == NON_PLAYER_STEP {
+        typed_call!(
+            ai::FAMILY,
+            0x0088_7b90,
+            ai::actor_frame::non_player_step(e, Ptr::new(actor), quiet, u32::from(resting))
+        );
+    } else {
+        e.vcall(actor, SLOT_0X34C, &args![quiet, u32::from(resting)]);
+    }
     let process = process_of(e, actor);
     if process != 0 {
         if slot_target(e, process, 0x500) == LIGHT_VALUE {

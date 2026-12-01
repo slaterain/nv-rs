@@ -10319,8 +10319,9 @@ pub fn middle_high_process_calculate_light_value(
     if !(flag <= e.global::<f64>(ZERO_DOUBLE)) {
         let again = e.vcall(p, 0x50c, &[]).f64();
         let time = e.call(FLOAT_C, &args![GLOBAL_TIME_DATA]).f64();
-        let difference = (again - time) as f32;
-        e.vcall(p, 0x510, &args![x87_quiet(difference).to_bits()]);
+        // `FSUBR double` (00922fc0): the x87's difference (a NaN pair: the larger significand).
+        let difference = x87_store32(x87_sub(again, time));
+        e.vcall(p, 0x510, &args![x87_quiet_bits(difference)]);
         return;
     }
     if typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, p + 0x220)) != 0 {
@@ -15306,6 +15307,26 @@ mod tests {
             vec![vec![p.addr(), 3.0f32.to_bits()]]
         );
         assert_eq!(count(&e, PROCESS_SLOTS + 0x738), 0);
+    }
+
+    /// The timer less the frame time is the x87's difference (00922fc0, `FSUBR double`): of a NaN
+    /// pair the larger significand wins.
+    #[test]
+    fn calculate_light_value_runs_the_timer_down_as_the_x87() {
+        let mut e = engine();
+        let p = process(&mut e);
+        let a = actor(&mut e);
+        e.register(PROCESS_SLOTS + 0x50c, |_, _| {
+            ret_f(f64::from(f32::from_bits(0x7fc0_0000)))
+        });
+        e.register(FLOAT_C, |_, _| {
+            ret_f(f64::from(f32::from_bits(0x7fc0_0001)))
+        });
+        middle_high_process_calculate_light_value(&mut e, p, a, 0);
+        assert_eq!(
+            calls(&e, PROCESS_SLOTS + 0x510),
+            vec![vec![p.addr(), 0x7fc0_0001]]
+        );
     }
 
     #[test]

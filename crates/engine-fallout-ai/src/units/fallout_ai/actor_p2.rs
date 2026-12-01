@@ -1235,11 +1235,11 @@ pub fn actor_get_height(e: &mut Engine, this: Ptr<Actor>) -> f32 {
     if !process.is_null()
         && typed_call!(leaf::FAMILY, 0x0045_cd60, leaf::word_at_28(e, process)) == 0
     {
-        let cached = fn_00885490(e, process.cast());
+        let cached = e.call(0x0088_5490, &args![process]).f32();
         let unset: f64 = e.global(DOUBLE_ZERO);
         if cached as f64 == unset {
             let height = scaled_bounds_height(e, this);
-            fn_008854b0(e, process.cast(), height);
+            e.call(0x0088_54b0, &args![process, height]);
             return height;
         }
         return cached;
@@ -1267,7 +1267,7 @@ pub fn actor_get_sneak_height(e: &mut Engine, this: Ptr<Actor>, use_eye_level: b
     let base = if use_eye_level {
         e.call(GET_EYE_LEVEL, &args![this]).f32()
     } else {
-        actor_get_height(e, this)
+        e.call(0x0088_53a0, &args![this]).f32()
     };
     let factor: f64 = e.global(SNEAK_HEIGHT_FACTOR);
     (base as f64 * factor) as f32
@@ -1303,7 +1303,7 @@ pub fn fn_00885560(e: &mut Engine, this: Ptr<Actor>, z: f32, cell: Ptr) -> f32 {
         e.call(GET_RELEVANT_WATER_HEIGHT, &args![this]).f32()
     };
     if (z as f64) < water as f64 {
-        let height = actor_get_height(e, this);
+        let height = e.call(0x0088_53a0, &args![this]).f32();
         result = ((water as f64 - z as f64) / height as f64) as f32;
         let one: f64 = e.global(DOUBLE_ONE);
         if result as f64 > one {
@@ -4726,12 +4726,8 @@ pub fn actor_restore_health(e: &mut Engine, this: Ptr<Actor>, amount: f32) {
         });
         bonus = (bonus as f64 * amount as f64) as f32;
     }
-    actor_restore_actor_value(
-        e,
-        this,
-        RESTORED_VALUE_HEALTH,
-        (restored as f64 + bonus as f64) as f32,
-    );
+    let total = (restored as f64 + bonus as f64) as f32;
+    e.call(0x0088_b740, &args![this, RESTORED_VALUE_HEALTH, total]);
 }
 
 // Translated from 0088b5a0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -4746,7 +4742,7 @@ pub fn actor_restore_fatigue(e: &mut Engine, this: Ptr<Actor>, amount: f32) {
         .f32();
     let restored = (rate as f64 * amount as f64) as f32;
     let fatigue = e.call(GET_FATIGUE, &args![this]).f32();
-    actor_restore_actor_value(e, this, RESTORED_VALUE_FATIGUE, restored);
+    e.call(0x0088_b740, &args![this, RESTORED_VALUE_FATIGUE, restored]);
     let after = (fatigue as f64 + restored as f64) as f32;
     let zero: f64 = e.global(DOUBLE_ZERO);
     if (fatigue as f64) < zero && (after as f64) >= zero {
@@ -4761,7 +4757,7 @@ pub fn actor_restore_fatigue(e: &mut Engine, this: Ptr<Actor>, amount: f32) {
         if (current as f64) < zero {
             let one: f64 = e.global(DOUBLE_ONE);
             let missing = (-(current as f64) + one) as f32;
-            actor_restore_actor_value(e, this, RESTORED_VALUE_FATIGUE, missing);
+            e.call(0x0088_b740, &args![this, RESTORED_VALUE_FATIGUE, missing]);
         }
     }
 }
@@ -4787,8 +4783,9 @@ pub fn actor_restore_action_points(e: &mut Engine, this: Ptr<Actor>, amount: f32
     {
         return;
     }
-    let rate = e.call(ACTION_POINT_REGENERATION_FORMULA, &args![]).f32();
-    let scaled = (rate as f64 * amount as f64) as f32;
+    // `FMUL float`, `FSTP`: the x87's product (a NaN pair chooses as the x87 does).
+    let rate = e.call(ACTION_POINT_REGENERATION_FORMULA, &args![]).f64();
+    let scaled = x87_store32(x87_mul(rate, x87_m32(amount.to_bits())));
     let mut item = 0u32;
     let process = e.get(this, Actor::pCurrentProcess);
     if !process.is_null() && e.vcall(process.addr(), PROCESS_VSLOT_ITEM, &args![]).u32() != 0 {
@@ -4796,12 +4793,12 @@ pub fn actor_restore_action_points(e: &mut Engine, this: Ptr<Actor>, amount: f32
         item = typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, held));
     }
     let adjusted = e.with_stack(4, |e, local| {
-        e.mem.set_f32(local.addr(), scaled);
+        e.mem.set_u32(local.addr(), scaled);
         e.call(
             HANDLE_ENTRY_POINT,
             &args![ENTRY_POINT_ACTION_POINT_REGENERATION, this, item, local],
         );
-        e.mem.f32(local.addr())
+        e.mem.u32(local.addr())
     });
     let owner = this.addr() + ACTOR_VALUE_OWNER_OFFSET;
     let multiplier = e
@@ -4810,9 +4807,14 @@ pub fn actor_restore_action_points(e: &mut Engine, this: Ptr<Actor>, amount: f32
             OWNER_VSLOT_VALUE,
             &args![RESTORED_VALUE_ACTION_POINTS],
         )
-        .f32();
-    let result = (adjusted as f64 * multiplier as f64) as f32;
-    actor_restore_actor_value(e, this, RESTORED_VALUE_ACTION_POINTS, result);
+        .f64();
+    // Stored as a float, then `FLD`, `FMUL float`, `FSTP` and pushed through `FLD`/`FSTP`.
+    let multiplier = x87_store32(multiplier);
+    let result = x87_store32(x87_mul(x87_load32(adjusted), x87_m32(multiplier)));
+    e.call(
+        0x0088_b740,
+        &args![this, RESTORED_VALUE_ACTION_POINTS, x87_quiet_bits(result)],
+    );
 }
 
 // Translated from 0088b740 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -5056,7 +5058,7 @@ fn sight_origin(e: &mut Engine, this: Ptr<Actor>, eye_level: bool, origin: u32) 
         e.call(GET_EYE_LEVEL, &args![this]).f32()
     } else {
         let factor: f64 = e.global(SIGHT_HEIGHT_FACTOR);
-        (actor_get_height(e, this) as f64 * factor) as f32
+        (e.call(0x0088_53a0, &args![this]).f32() as f64 * factor) as f32
     };
     if object == 0 {
         let z = e.mem.f32(origin + 8);
@@ -9247,7 +9249,7 @@ fn do_trap(e: &mut Engine, frame_pointer: u32, this: Ptr<Actor>, trap: u32, trap
         let component = e
             .call(VECTOR_COMPONENT_ADDRESS, &args![velocity, 2u32])
             .u32();
-        let height = actor_get_height(e, this);
+        let height = e.call(0x0088_53a0, &args![this]).f32();
         let half_height = (height as f64 / e.global::<f64>(TRAP_HALF_HEIGHT_DIVISOR)) as f32;
         let scaled = e.call(SCALE_BY_GLOBAL_FACTOR, &args![half_height]).f32();
         let z = e.mem.f32(component);
@@ -9291,7 +9293,7 @@ fn do_trap(e: &mut Engine, frame_pointer: u32, this: Ptr<Actor>, trap: u32, trap
         VSLOT_APPLY_DAMAGE,
         &args![damage, 0.0f32, 0u32],
     );
-    let height = actor_get_height(e, this);
+    let height = e.call(0x0088_53a0, &args![this]).f32();
     let half_height = (height as f64 * e.global::<f64>(DOUBLE_HALF)) as f32;
     let eye = e
         .call(
@@ -10181,11 +10183,15 @@ mod tests {
         assert_eq!(actor_get_height(&mut e, actor), 10.0);
         assert_eq!(e.mem.f32(process.addr() + 0x42c), 10.0);
 
-        // Set: returned as stored, bounds not asked.
+        // Set: returned as stored (read by `00885490`, called by address: 008853d2), bounds not
+        // asked.
         e.mem.set_f32(process.addr() + 0x42c, 7.0);
         e.call_log = Some(vec![]);
         assert_eq!(actor_get_height(&mut e, actor), 7.0);
-        assert_eq!(logged_addresses(&e), vec![CACHED_HEIGHT_BYPASS]);
+        assert_eq!(
+            logged_addresses(&e),
+            vec![CACHED_HEIGHT_BYPASS, 0x0088_5490]
+        );
     }
 
     #[test]
@@ -12172,6 +12178,22 @@ mod tests {
         let (actor, applied) = action_point_setup(&mut e, true, 1);
         actor_restore_action_points(&mut e, actor, 0.5);
         assert!(applied.borrow().is_empty());
+    }
+
+    /// The rate times the amount is the x87's product (0088b69b, `FMUL float`): of two NaNs the one
+    /// with the larger significand wins, here the amount's.
+    #[test]
+    fn restore_action_points_multiplies_as_the_x87() {
+        let mut e = engine3();
+        let (actor, _) = action_point_setup(&mut e, true, 0);
+        double(
+            &mut e,
+            ACTION_POINT_REGENERATION_FORMULA,
+            st0(f32::from_bits(0x7fc0_0000)),
+        );
+        let restored = record(&mut e, 0x0088_b740, Ret::default());
+        actor_restore_action_points(&mut e, actor, f32::from_bits(0x7fc0_0001));
+        assert_eq!(restored.borrow()[0][2], 0x7fc0_0001);
     }
 
     #[test]
