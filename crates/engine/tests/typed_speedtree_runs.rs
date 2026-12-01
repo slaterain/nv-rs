@@ -56,6 +56,9 @@ const WIND_TIME: u32 = 0x011f_8d80;
 
 const STRUCT_SIZE: u32 = 0x1c;
 const VECTOR_SIZE: u32 = 0x18;
+/// Forms natives called through `typed_call!` from `00b0fb80`; left by address in tests that
+/// enable only the `speedtree` family.
+const FORMS_BY_ADDRESS: &[u32] = &[STRING_FROM_C_STRING, RUNTIME_ERROR_FROM_STRING];
 
 const ROUNDING_BY_THREAD: [fn(Diff) -> Diff; 2] = [other_threads_exact, main_thread_exact];
 
@@ -457,7 +460,8 @@ fn byte_vector_insert_n_matches() {
         run_00b0eca0::byte_vector_insert_n(Ptr<StlVector>, u32, u32, u32, Ptr)
     ))
     .family(&speedtree::SPEEDTREE)
-    .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6])])
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7])])
+    .expect_stops(|case| case.word(0) == 7)
     .setup(|e, case| {
         init_world(e);
         let val = e.mem.alloc(4);
@@ -497,10 +501,18 @@ fn byte_vector_insert_n_matches() {
                 vec![v, p, data + 2, 3, data + 1]
             }
             // in-place longer tail (tail=3 >= count=2)
-            _ => {
+            6 => {
                 let (v, data, p) = make_vector(e, 1, 4, 8);
                 e.mem.write(data, b"WXYZ");
                 vec![v, p, data + 1, 2, val]
+            }
+            // capacity-growth overflow arm at 00b0ee06: size=1, cap=0xb000_0000, count=0xb000_0000
+            // overflows 1.5x to 0, then clamps to needed=0xb000_0001 and stops at CHAR_ALLOCATE.
+            _ => {
+                let (v, data, p) = make_vector(e, 1, 1, 4);
+                e.mem.set_u32(v + 0x14, data.wrapping_add(0xb000_0000));
+                e.register(CHAR_ALLOCATE, |_, _| panic!("stop at char allocate"));
+                vec![v, p, data, 0xb000_0000, val]
             }
         }
     })
@@ -534,6 +546,7 @@ fn int_vector_insert_n_matches() {
         run_00b0eca0::int_vector_insert_n(Ptr<StlVector>, u32, u32, u32, Ptr)
     ))
     .family(&speedtree::SPEEDTREE)
+    .goes_by_address(FORMS_BY_ADDRESS)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6])])
     .expect_stops(|case| case.word(0) == 1)
     .setup(|e, case| {
@@ -585,6 +598,7 @@ fn int_vector_insert_n_matches() {
 fn throw_vector_too_long_matches() {
     Diff::new(entry!(0x00b0_fb80, run_00b0eca0::throw_vector_too_long()))
         .family(&speedtree::SPEEDTREE)
+        .goes_by_address(FORMS_BY_ADDRESS)
         .expect_stops(|_| true)
         .setup(|e, _| {
             init_world(e);
@@ -601,6 +615,7 @@ fn struct_vector_insert_n_matches() {
         run_00b0eca0::struct_vector_insert_n(Ptr<StlVector>, u32, u32, u32, Ptr)
     ))
     .family(&speedtree::SPEEDTREE)
+    .goes_by_address(FORMS_BY_ADDRESS)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6])])
     .expect_stops(|case| case.word(0) == 1)
     .setup(|e, case| {
@@ -673,7 +688,7 @@ fn checked_iterator_construct_matches() {
         ) -> Ptr<CheckedIterator>
     ))
     .family(&speedtree::SPEEDTREE)
-    .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5])])
     .setup(|e, case| {
         init_world(e);
         let it = e.mem.alloc(8);
@@ -684,7 +699,12 @@ fn checked_iterator_construct_matches() {
             1 => vec![it, data + 8, v],
             2 => vec![it, data + 12, v],
             3 => vec![it, data - 4, v],
-            _ => vec![it, data + 16, v],
+            4 => vec![it, data + 16, v],
+            // null vector -> invalid-parameter path at 00b1045c
+            _ => {
+                e.map(0x0000_0000, 0x1000);
+                vec![it, 0, 0]
+            }
         }
     })
     .run()
@@ -1665,6 +1685,7 @@ fn short_vectors_insert_n_matches() {
         run_00b32410::short_vectors_insert_n(Ptr<StlVector>, u32, u32, u32, u32)
     ))
     .family(&speedtree::SPEEDTREE)
+    .goes_by_address(FORMS_BY_ADDRESS)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6])])
     .expect_stops(|case| case.word(0) == 1)
     .setup(|e, case| {
@@ -1728,6 +1749,7 @@ fn word_vectors_insert_n_matches() {
         run_00b32410::word_vectors_insert_n(Ptr<StlVector>, u32, u32, u32, u32)
     ))
     .family(&speedtree::SPEEDTREE)
+    .goes_by_address(FORMS_BY_ADDRESS)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6])])
     .expect_stops(|case| case.word(0) == 1)
     .setup(|e, case| {
@@ -1789,6 +1811,7 @@ fn short_vector_buy_matches() {
         run_00b32410::short_vector_buy(Ptr<StlVector>, u32) -> bool
     ))
     .family(&speedtree::SPEEDTREE)
+    .goes_by_address(FORMS_BY_ADDRESS)
     .inputs(&[Input::Of(&[0, 5, 0x8000_0000])])
     .expect_stops(|case| case.word(0) == 0x8000_0000)
     .setup(|e, case| {
@@ -1828,6 +1851,7 @@ fn short_vector_insert_n_matches() {
         run_00b32410::short_vector_insert_n(Ptr<StlVector>, u32, u32, u32, u32)
     ))
     .family(&speedtree::SPEEDTREE)
+    .goes_by_address(FORMS_BY_ADDRESS)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6])])
     .expect_stops(|case| case.word(0) == 1)
     .setup(|e, case| {

@@ -7,7 +7,7 @@
 
 use super::run_00b32410::word_fill_n;
 use super::FAMILY;
-use crate::image;
+use crate::{forms, image};
 use engine_core::ptr::Ptr;
 use engine_core::{args, typed_call, Engine};
 
@@ -26,9 +26,8 @@ const CXX_THROW_EXCEPTION: u32 = 0x00ec_7894;
 const EXCEPTION_FROM_MESSAGE: u32 = 0x00ec_78f1;
 const BAD_ALLOC_VTABLE: u32 = 0x0101_76f8;
 const BAD_ALLOC_THROW_INFO: u32 = 0x0114_0ef8;
-/// `std::string` and `std::runtime_error` constructors and the `length_error` throw constants.
-const STRING_FROM_C_STRING: u32 = 0x0044_a4c0;
-const RUNTIME_ERROR_FROM_STRING: u32 = 0x0044_a310;
+/// `length_error` message and throw constants (`0044a4c0` and `0044a310` are called via Forms'
+/// `typed_call!`).
 const VECTOR_TOO_LONG_TEXT: u32 = 0x0101_73c4;
 const LENGTH_ERROR_VTABLE: u32 = 0x0101_73dc;
 const VECTOR_TOO_LONG_THROW_INFO: u32 = 0x0114_0cb0;
@@ -415,9 +414,17 @@ pub fn int_vector_insert_n(
 // Typed from 00b0fb80
 pub fn throw_vector_too_long(e: &mut Engine) {
     e.with_stack(0x1c, |e, text| {
-        e.call(STRING_FROM_C_STRING, &args![text, VECTOR_TOO_LONG_TEXT]);
+        typed_call!(
+            forms::FAMILY,
+            0x0044_a4c0,
+            forms::debug_string::construct_from_text(e, text.addr(), VECTOR_TOO_LONG_TEXT)
+        );
         e.with_stack(0x28, |e, error| {
-            e.call(RUNTIME_ERROR_FROM_STRING, &args![error, text]);
+            typed_call!(
+                forms::FAMILY,
+                0x0044_a310,
+                forms::std_exceptions::logic_error_construct(e, error.addr(), text.addr())
+            );
             e.mem.set_u32(error.addr(), LENGTH_ERROR_VTABLE);
             e.call(
                 CXX_THROW_EXCEPTION,
