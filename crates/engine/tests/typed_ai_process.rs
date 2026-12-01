@@ -1224,6 +1224,8 @@ fn save_and_load() {
         base_process::finish_init_load_game(Ptr, u32, u32, u32)
     ))
     .in_world(&MOST, |w| w.process_and(3))
+    // `0091ec20` (slot 0x280 of odd seeds) answers slot 0x23c in place when it holds `008d03e0`.
+    .ignore_calls(&[0x008d_03e0])
     .run()
     .assert_same();
     Diff::new(entry!(0x008d_0f10, base_process::revert(Ptr, u32, u32)))
