@@ -107,12 +107,15 @@ pub fn fn_00b3dbd0(
         }
         let buffer = e.call(ALLOCATE_ELEMENTS, &args![capacity, 0u32]).u32();
         let first = e.mem.u32(vector + 0x0C);
-        let mut end = fn_00b3e450(e, first, position, buffer, vector + 8);
+        let mut end = e
+            .call(0x00b3_e450, &args![first, position, buffer, vector + 8])
+            .u32();
         // The byte after the allocator is an uninitialised stack byte in the exe; zero here.
-        fn_00b3e5b0(e, end, count, value, vector + 8, 0, 0);
+        e.call(0x00b3_e5b0, &args![end, count, value, vector + 8, 0, 0]);
         end = count.wrapping_mul(0x54).wrapping_add(end);
         let last = e.mem.u32(vector + 0x10);
-        fn_00b3e4a0(e, position, last, end, vector + 8);
+        e.call(0x00b3_e4a0, &args![position, last, end, vector + 8])
+            .u32();
         let new_size = elements_between(e.mem.u32(vector + 0x0C), e.mem.u32(vector + 0x10))
             .wrapping_add(count);
         if e.mem.u32(vector + 0x0C) != 0 {
@@ -137,10 +140,17 @@ pub fn fn_00b3dbd0(
     e.with_stack(0x54, |e, local| {
         e.call(ELEMENT_COPY_CONSTRUCT, &args![local, value]);
         if tail < count {
-            fn_00b3e450(e, position, last, position.wrapping_add(span), vector + 8);
+            e.call(
+                0x00b3_e450,
+                &args![position, last, position.wrapping_add(span), vector + 8],
+            )
+            .u32();
             let last = e.mem.u32(vector + 0x10);
             let tail = elements_between(position, last);
-            fn_00b3e5b0(e, last, count.wrapping_sub(tail), local, vector + 8, 0, 0);
+            e.call(
+                0x00b3_e5b0,
+                &args![last, count.wrapping_sub(tail), local, vector + 8, 0, 0],
+            );
             let grown = e.mem.u32(vector + 0x10).wrapping_add(span);
             e.mem.set_u32(vector + 0x10, grown);
             let end = e.mem.u32(vector + 0x10).wrapping_sub(span);
@@ -152,9 +162,15 @@ pub fn fn_00b3dbd0(
         } else {
             let moved_from = last.wrapping_sub(span);
             // The two tag bytes after the allocator: an uninitialised stack byte and a zero.
-            let moved = fn_00b3e4a0(e, moved_from, last, e.mem.u32(vector + 0x10), vector + 8);
+            let moved = e
+                .call(
+                    0x00b3_e4a0,
+                    &args![moved_from, last, e.mem.u32(vector + 0x10), vector + 8],
+                )
+                .u32();
             e.mem.set_u32(vector + 0x10, moved);
-            fn_00b3e520(e, position, moved_from, last, 0, 0, 0);
+            e.call(0x00b3_e520, &args![position, moved_from, last, 0, 0, 0])
+                .u32();
             let end = position.wrapping_add(span);
             let mut at = position;
             while at != end {

@@ -39,9 +39,19 @@ use engine_core::{entry, AbiFn};
 use run_00b0eca0::{CheckedIterator, StlVector};
 use run_00b32410::{WindEngine, WindInfo};
 
+pub mod billboardleaf;
 pub mod branch;
+pub mod branchinfo;
+pub mod checked_vectors;
+pub mod extents;
+pub mod flare_vectors;
 pub mod geometry;
+pub mod geometry_storage;
 pub mod idv_random;
+pub mod parts_layout;
+pub mod strip_vectors;
+pub mod texture_vectors;
+
 pub mod indexedgeometry;
 pub mod random;
 pub mod run_00b0eca0;
@@ -416,5 +426,84 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00b0_eb30, tree_file::advance_shape_iterator(Ptr) -> Ptr),
         entry!(0x00b0_ebb0, tree_file::dereference_iterator(Ptr) -> u32),
         entry!(0x00b0_ec20, tree_file::advance_word_iterator(Ptr) -> Ptr),
+        entry!(0x00b3_1070, strip_vectors::remap_texture_coords(Ptr<parts_layout::CIndexedGeometry>, u8, Ptr)),
+        entry!(0x00b3_11b0, strip_vectors::construct_counts(Ptr, u32) -> Ptr),
+        entry!(0x00b3_1230, strip_vectors::word_element_at(Ptr<parts_layout::StlVector>, u32) -> u32),
+        entry!(0x00b3_1270, strip_vectors::construct_rows(Ptr<parts_layout::StlVector>) -> Ptr<parts_layout::StlVector>),
+        entry!(0x00b3_1350, strip_vectors::construct_lengths(Ptr, u32) -> Ptr),
+        entry!(0x00b3_1480, strip_vectors::destroy_lengths(Ptr<parts_layout::StlVector>)),
+        entry!(0x00b3_14f0, strip_vectors::assign_lengths(Ptr<parts_layout::StlVector>, Ptr<parts_layout::StlVector>) -> Ptr<parts_layout::StlVector>),
+        entry!(0x00b3_19a0, strip_vectors::row_at(Ptr<parts_layout::StlVector>, u32) -> u32),
+        entry!(0x00b3_19e0, strip_vectors::clear_lengths(Ptr<parts_layout::StlVector>)),
+        entry!(0x00b3_1ad0, strip_vectors::construct_strips(Ptr, u32) -> Ptr),
+        entry!(0x00b3_1c00, strip_vectors::destroy_strips(Ptr<parts_layout::StlVector>)),
+        entry!(0x00b3_1c70, strip_vectors::assign_strips(Ptr<parts_layout::StlVector>, Ptr<parts_layout::StlVector>) -> Ptr<parts_layout::StlVector>),
+        entry!(0x00b3_2120, strip_vectors::clear_strips(Ptr<parts_layout::StlVector>)),
+        entry!(0x00b2_e250, geometry_storage::erase_elements(Ptr<parts_layout::StlVector>, Ptr, u32, u32, u32, u32) -> Ptr),
+        entry!(0x00b2_e330, geometry_storage::advance_words(Ptr, u32) -> Ptr),
+        entry!(0x00b2_e3f0, geometry_storage::assign_range(u32, u32, u32) -> u32),
+        entry!(0x00b2_e4a0, geometry_storage::allocate_elements(u32, u32) -> u32),
+        entry!(0x00b2_e500, geometry_storage::copy_elements(u32, u32, u32) -> u32),
+        entry!(0x00b2_e570, geometry_storage::construct_range(u32, u32, u32, u32, u32, u32) -> u32),
+        entry!(0x00b2_e680, geometry_storage::assign_element(Ptr, Ptr) -> Ptr),
+        entry!(0x00b2_e740, geometry_storage::copy_element(Ptr, Ptr) -> Ptr),
+        entry!(0x00b2_e810, geometry_storage::construct(Ptr<parts_layout::CIndexedGeometry>, Ptr<parts_layout::CWindEngine>, u8) -> Ptr<parts_layout::CIndexedGeometry>),
+        entry!(0x00b2_e9c0, geometry_storage::destruct(Ptr<parts_layout::CIndexedGeometry>)),
+        entry!(0x00b2_ed70, geometry_storage::join_strips(Ptr<parts_layout::CIndexedGeometry>, u8)),
+        entry!(0x00b2_fa30, geometry_storage::compute_extents(Ptr<parts_layout::CIndexedGeometry>, Ptr)),
+        entry!(0x00b3_f310, branchinfo::construct(Ptr<branchinfo::SIdvBranchInfo>) -> Ptr<branchinfo::SIdvBranchInfo>),
+        entry!(0x00b3_f620, branchinfo::destructor(Ptr<branchinfo::SIdvBranchInfo>)),
+        entry!(0x00b3_fc80, branchinfo::set_disturbance(Ptr<branchinfo::SIdvBranchInfo>, Ptr)),
+        entry!(0x00b3_fcf0, branchinfo::set_gravity(Ptr<branchinfo::SIdvBranchInfo>, Ptr)),
+        entry!(0x00b3_fd60, branchinfo::set_flexibility(Ptr<branchinfo::SIdvBranchInfo>, Ptr)),
+        entry!(0x00b3_fdd0, branchinfo::set_flexibility_scale(Ptr<branchinfo::SIdvBranchInfo>, Ptr)),
+        entry!(0x00b3_fe40, branchinfo::set_length(Ptr<branchinfo::SIdvBranchInfo>, Ptr)),
+        entry!(0x00b3_feb0, branchinfo::set_radius(Ptr<branchinfo::SIdvBranchInfo>, Ptr)),
+        entry!(0x00b3_ff20, branchinfo::set_radius_scale(Ptr<branchinfo::SIdvBranchInfo>, Ptr)),
+        entry!(0x00b3_ff90, branchinfo::set_start_angle(Ptr<branchinfo::SIdvBranchInfo>, Ptr)),
+        entry!(0x00b4_0000, branchinfo::set_angle_profile(Ptr<branchinfo::SIdvBranchInfo>, Ptr)),
+        entry!(0x00b3_f8e0, branchinfo::parse(Ptr) -> Ptr<branchinfo::SIdvBranchInfo>),
+        entry!(0x00b0_e1a0, checked_vectors::free_proxy(Ptr)),
+        entry!(0x00b0_e200, checked_vectors::resize_bytes(Ptr<parts_layout::StlVector>, u32, u8)),
+        entry!(0x00b0_e3e0, checked_vectors::insert_byte(Ptr<parts_layout::StlVector>, Ptr, u32, u32, Ptr) -> Ptr),
+        entry!(0x00b0_e510, checked_vectors::erase_bytes(Ptr<parts_layout::StlVector>, Ptr, u32, u32, u32, u32) -> Ptr),
+        entry!(0x00b0_e600, checked_vectors::insert_int(Ptr<parts_layout::StlVector>, Ptr, u32, u32, Ptr) -> Ptr),
+        entry!(0x00b0_e730, checked_vectors::buy_ints(Ptr<parts_layout::StlVector>, u32) -> bool),
+        entry!(0x00b0_e7f0, checked_vectors::tidy_ints(Ptr<parts_layout::StlVector>)),
+        entry!(0x00b0_e880, checked_vectors::insert_struct(Ptr<parts_layout::StlVector>, Ptr, u32, u32, Ptr) -> Ptr),
+        entry!(0x00b0_e9c0, checked_vectors::buy_structs(Ptr<parts_layout::StlVector>, u32) -> bool),
+        entry!(0x00b0_ea80, checked_vectors::tidy_structs(Ptr<parts_layout::StlVector>)),
+        entry!(0x00b3_c910, extents::construct_vtable(Ptr)),
+        entry!(0x00b3_c930, extents::construct_box(Ptr) -> Ptr),
+        entry!(0x00b3_c9a0, extents::union_boxes(Ptr, Ptr, Ptr) -> Ptr),
+        entry!(0x00b3_caa0, extents::include_point(Ptr, Ptr, Ptr) -> Ptr),
+        entry!(0x00b3_cc30, extents::reset_box(Ptr)),
+        entry!(0x00b3_ccb0, extents::construct_matrix(Ptr) -> Ptr),
+        entry!(0x00b3_ccd0, extents::identity(Ptr)),
+        entry!(0x00b3_cd60, extents::construct_owner(Ptr) -> Ptr),
+        entry!(0x00b3_ce30, extents::destroy_owner(Ptr)),
+        entry!(0x00b3_f070, billboardleaf::scalar_deleting_destructor(Ptr<billboardleaf::CBillboardLeaf>, u32) -> Ptr<billboardleaf::CBillboardLeaf>),
+        entry!(0x00b4_0150, billboardleaf::construct(Ptr<billboardleaf::CBillboardLeaf>) -> Ptr<billboardleaf::CBillboardLeaf>),
+        entry!(0x00b4_0210, billboardleaf::adjust_static_lighting(Ptr<billboardleaf::CBillboardLeaf>, Ptr, Ptr, f32)),
+        entry!(0x00b4_02d0, billboardleaf::assign(Ptr<billboardleaf::CBillboardLeaf>, Ptr<billboardleaf::CBillboardLeaf>) -> Ptr<billboardleaf::CBillboardLeaf>),
+        entry!(0x00b4_03a0, billboardleaf::clone_leaf(Ptr<billboardleaf::CBillboardLeaf>) -> Ptr<billboardleaf::CBillboardLeaf>),
+        entry!(0x00b4_0430, billboardleaf::get_color(Ptr<billboardleaf::CBillboardLeaf>, Ptr) -> Ptr),
+        entry!(0x00b4_04c0, billboardleaf::set_color(Ptr<billboardleaf::CBillboardLeaf>, Ptr, u8)),
+        entry!(0x00b4_05c0, billboardleaf::parse(Ptr<billboardleaf::CTreeFileAccess>) -> Ptr<billboardleaf::CBillboardLeaf>),
+        entry!(0x00b4_0800, billboardleaf::read_byte(Ptr<billboardleaf::CTreeFileAccess>) -> u8),
+        entry!(0x00b3_db50, texture_vectors::tidy(Ptr<parts_layout::StlVector>)),
+        entry!(0x00b3_dbd0, texture_vectors::insert(Ptr<parts_layout::StlVector>, u32, u32, u32, Ptr)),
+        entry!(0x00b3_e390, texture_vectors::advance(Ptr, u32) -> Ptr),
+        entry!(0x00b3_e450, texture_vectors::copy_head(u32, u32, u32, u32) -> u32),
+        entry!(0x00b3_e4a0, texture_vectors::copy_tail(u32, u32, u32, u32) -> u32),
+        entry!(0x00b3_e520, texture_vectors::copy_backward(u32, u32, u32, u32, u32, u32) -> u32),
+        entry!(0x00b3_e5b0, texture_vectors::fill_texture_elements(u32, u32, Ptr, u32, u32, u32)),
+        entry!(0x00b3_e6c0, texture_vectors::construct_frame(Ptr) -> Ptr),
+        entry!(0x00b1_56b0, flare_vectors::insert_word(Ptr<parts_layout::StlVector>, Ptr, u32, u32, Ptr) -> Ptr),
+        entry!(0x00b1_57e0, flare_vectors::insert_flares(Ptr<parts_layout::StlVector>, u32, u32, u32, Ptr)),
+        entry!(0x00b1_6070, flare_vectors::insert_words(Ptr<parts_layout::StlVector>, u32, u32, u32, Ptr)),
+        entry!(0x00b1_67e0, flare_vectors::fill_words(Ptr, u32, u32, Ptr) -> u32),
+        entry!(0x00b1_6830, flare_vectors::iterators_differ(Ptr, Ptr) -> bool),
+        entry!(0x00b1_6890, flare_vectors::advance_flares(Ptr, u32) -> Ptr),
     ]
 }

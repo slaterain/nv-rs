@@ -224,7 +224,9 @@ pub fn fn_00b2e250(
     });
     if moved {
         let last = e.mem.u32(vector + 0x10);
-        let new_last = fn_00b2e3f0(e, last_position, last, first_position);
+        let new_last = e
+            .call(0x00b2_e3f0, &args![last_position, last, first_position])
+            .u32();
         let last = e.mem.u32(vector + 0x10);
         e.call(DESTROY_ELEMENTS, &args![this, new_last, last]);
         e.mem.set_u32(vector + 0x10, new_last);
@@ -255,7 +257,11 @@ pub fn fn_00b2e3f0(e: &mut Engine, first: u32, last: u32, dest: u32) -> u32 {
     let mut destination = dest;
     let mut source = first;
     while source != last {
-        fn_00b2e680(e, Ptr::new(destination), Ptr::new(source));
+        e.call(
+            0x00b2_e680,
+            &args![Ptr::<()>::new(destination), Ptr::<()>::new(source)],
+        )
+        .ptr::<()>();
         destination = destination.wrapping_add(0x54);
         source = source.wrapping_add(0x54);
     }
@@ -293,7 +299,11 @@ pub fn fn_00b2e500(e: &mut Engine, first: u32, last: u32, dest: u32) -> u32 {
     let mut destination = dest;
     let mut source = first;
     while source != last {
-        fn_00b2e680(e, Ptr::new(destination), Ptr::new(source));
+        e.call(
+            0x00b2_e680,
+            &args![Ptr::<()>::new(destination), Ptr::<()>::new(source)],
+        )
+        .ptr::<()>();
         destination = destination.wrapping_add(0x54);
         source = source.wrapping_add(0x54);
     }
@@ -319,7 +329,11 @@ pub fn fn_00b2e570(
     let mut destination = dest;
     while source != last {
         if destination != 0 {
-            fn_00b2e740(e, Ptr::new(destination), Ptr::new(source));
+            e.call(
+                0x00b2_e740,
+                &args![Ptr::<()>::new(destination), Ptr::<()>::new(source)],
+            )
+            .ptr::<()>();
         }
         destination = destination.wrapping_add(0x54);
         source = source.wrapping_add(0x54);
