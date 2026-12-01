@@ -108,8 +108,9 @@ const RECORD_BILLBOARD: u32 = 0xf0;
 const RECORD_BILLBOARD_ALPHA: u32 = 0xfc;
 const RECORD_BRANCH_ALPHA: u32 = 0x38;
 const RECORD_LEAVES: [(u32, u32, u32); 2] = [(0x78, 0x7c, 0x80), (0xb4, 0xb8, 0xbc)];
-/// The update's frame: the record (0x134 bytes) at +0, the position at +0x134, the angle count at
-/// +0x140.
+/// The update's frame as the translation lays it out: the record (0x134 bytes) at +0, the position
+/// at +0x134, the angle count at +0x140 (the exe's frame has the point 0xc and the count 0x10 below
+/// the record; no callee reads past the record, and no Diff compares stack addresses).
 const FRAME: u32 = 0x144;
 const FRAME_POINT: u32 = 0x134;
 const FRAME_ANGLE_COUNT: u32 = 0x140;
@@ -531,8 +532,8 @@ pub fn model_update(e: &mut Engine, this: Ptr, node: Ptr) {
 
 /// [`model_update`] past its checks, the record constructed.
 fn update_parts(e: &mut Engine, t: u32, n: u32, record: u32, count_at: u32) {
-    // `0045bb80`: the node's world translation (+0x8c), copied into the frame's point (+0x134) as the
-    // exe does, each float then passed through the x87.
+    // `0045bb80`: the node's world translation (+0x8c), copied into the frame's point (+0x134, as the
+    // translation lays the frame out), each float then passed through the x87 as the exe does.
     let translate = n.wrapping_add(0x8c);
     let point = record.wrapping_add(FRAME_POINT);
     let words = [0u32, 4, 8].map(|i| e.mem.u32(translate.wrapping_add(i)));

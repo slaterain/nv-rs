@@ -422,22 +422,22 @@ fn trees_switches() {
     };
     Diff::new(entry!(0x0051_d740, trees::trees_setting() -> u8))
         .trees(0x0051_d740)
-        .then(&check)
+        .then(check)
         .run()
         .assert_same();
     Diff::new(entry!(0x0054_ee20, trees::trees_on() -> u8))
         .trees(0x0054_ee20)
-        .then(&check)
+        .then(check)
         .run()
         .assert_same();
     Diff::new(entry!(0x005b_9790, trees::leaves_visible() -> bool))
         .trees(0x005b_9790)
-        .then(&check)
+        .then(check)
         .run()
         .assert_same();
     Diff::new(entry!(0x0066_9fb0, trees::lod_forced() -> u8))
         .trees(0x0066_9fb0)
-        .then(&check)
+        .then(check)
         .run()
         .assert_same();
 }
@@ -465,12 +465,12 @@ fn trees_model_levels() {
         trees::model_branch_levels(Ptr<_>) -> u16
     ))
     .trees(0x0066_9990)
-    .then(&check)
+    .then(check)
     .run()
     .assert_same();
     Diff::new(entry!(0x0066_99d0, trees::model_leaf_levels(Ptr<_>) -> u16))
         .trees(0x0066_99d0)
-        .then(&check)
+        .then(check)
         .run()
         .assert_same();
 }
@@ -491,17 +491,17 @@ fn trees_part_nodes() {
     };
     Diff::new(entry!(0x0066_b5c0, trees::branch_node(Ptr<_>) -> u32))
         .trees(0x0066_b5c0)
-        .then(&check)
+        .then(check)
         .run()
         .assert_same();
     Diff::new(entry!(0x0066_b5e0, trees::leaf_node(Ptr<_>) -> u32))
         .trees(0x0066_b5e0)
-        .then(&check)
+        .then(check)
         .run()
         .assert_same();
     Diff::new(entry!(0x0066_b600, trees::billboard_node(Ptr<_>) -> u32))
         .trees(0x0066_b600)
-        .then(&check)
+        .then(check)
         .run()
         .assert_same();
 }
@@ -532,12 +532,12 @@ fn trees_level_nodes() {
     };
     Diff::new(entry!(0x0066_b7d0, trees::branch_level(Ptr<_>, u16) -> u32))
         .trees(0x0066_b7d0)
-        .then(&check)
+        .then(check)
         .run()
         .assert_same();
     Diff::new(entry!(0x0066_b840, trees::leaf_level(Ptr<_>, u16) -> u32))
         .trees(0x0066_b840)
-        .then(&check)
+        .then(check)
         .run()
         .assert_same();
 }
@@ -569,7 +569,7 @@ fn trees_visibility_for() {
         trees::set_visibility_for_branches(Ptr<_>, u8) -> bool
     ))
     .trees(0x0066_bc40)
-    .then(&check)
+    .then(check)
     .run()
     .assert_same();
     Diff::new(entry!(
@@ -577,7 +577,7 @@ fn trees_visibility_for() {
         trees::set_visibility_for_leaves(Ptr<_>, u8) -> bool
     ))
     .trees(0x0066_bc90)
-    .then(&check)
+    .then(check)
     .run()
     .assert_same();
     Diff::new(entry!(
@@ -585,7 +585,7 @@ fn trees_visibility_for() {
         trees::set_visibility_for_billboards(Ptr<_>, u8) -> bool
     ))
     .trees(0x0066_bce0)
-    .then(&check)
+    .then(check)
     .run()
     .assert_same();
 }
@@ -618,7 +618,7 @@ fn trees_visibility_on_levels() {
         trees::set_visibility_on_branch(Ptr<_>, u16, u8) -> bool
     ))
     .trees(0x0066_bd30)
-    .then(&check)
+    .then(check)
     .run()
     .assert_same();
     Diff::new(entry!(
@@ -626,7 +626,7 @@ fn trees_visibility_on_levels() {
         trees::set_visibility_on_leaf(Ptr<_>, u16, u8) -> bool
     ))
     .trees(0x0066_bdb0)
-    .then(&check)
+    .then(check)
     .run()
     .assert_same();
 }
@@ -710,7 +710,9 @@ fn trees_timer_reach() {
 #[test]
 fn trees_update_passes() {
     // Trees on or off; the time (positive, zero, negative, a NaN, a signalling NaN); the frustum
-    // test's camera none, the bound inside or outside; the update data's flags.
+    // test's camera none, the bound inside or outside; the update data's flags; no children, or one
+    // child that is a tree node with the tree's own passes in its slots (+0xa4, +0xa8), so the NiNode
+    // pass reaches the scene walk's tree arms for it (its +0x144 the logging stand-in).
     let check = |d: Diff| {
         d.translation_calls_plainly(&[0x004b_5ff0, 0x004b_6100, 0x004f_0000])
             .inputs(&[
@@ -718,6 +720,7 @@ fn trees_update_passes() {
                 Input::Of(&[ONE, 0, MINUS_ONE, 0x7fc0_0000, 0x7f80_0001]),
                 Input::Of(&[1, 0, 2]),
                 Input::Of(&[0, 0x101]),
+                Input::Of(&[0, 1]),
             ])
             .setup(|e, case| {
                 tree_world(e);
@@ -730,8 +733,20 @@ fn trees_update_passes() {
                 e.mem.set_u32(UPDATE_CAMERA, camera);
                 let n = tree_node(e, 0, 0, 0, TWO);
                 tree_slots(e, n, false);
-                // No children walked: the children array holds none.
-                e.mem.set_u16(n + 0xa6, 0);
+                if case.word(4) == 1 {
+                    let child = tree_node(e, 0, 0, 0, TWO);
+                    tree_slots(e, child, false);
+                    set_slot(e, child, 0xa4, 0x0066_bf80);
+                    set_slot(e, child, 0xa8, 0x0066_c070);
+                    e.mem.set_u16(child + 0xa6, 0);
+                    let children = block(e, 4, &[child]);
+                    e.mem.set_u32(n + 0xa0, children);
+                    e.mem.set_u16(n + 0xa4, 1);
+                    e.mem.set_u16(n + 0xa6, 1);
+                } else {
+                    // No children walked: the children array holds none.
+                    e.mem.set_u16(n + 0xa6, 0);
+                }
                 vec![n, block(e, 8, &[case.word(1), case.word(3)]), 3]
             })
     };
@@ -740,7 +755,7 @@ fn trees_update_passes() {
         trees::update_selected(Ptr<_>, Ptr<_>, u32)
     ))
     .trees(0x0066_c070)
-    .then(&check)
+    .then(check)
     .run()
     .assert_same();
     Diff::new(entry!(
@@ -748,7 +763,7 @@ fn trees_update_passes() {
         trees::update_downward(Ptr<_>, Ptr<_>, u32)
     ))
     .trees(0x0066_bf80)
-    .then(&check)
+    .then(check)
     .run()
     .assert_same();
 }
@@ -943,20 +958,28 @@ fn speedtree_compute_lod_level() {
 
 #[test]
 fn speedtree_compute_lod() {
-    // The camera and the engine's position (any floats: the distance's sum a NaN, an infinity, a
-    // denormal), the far and near distances (equal: a zero quotient's denominator).
+    // The engine's position against the camera at (1, 2, 0.5): any floats in x and y (the distance's
+    // sum a NaN or an infinity), or the camera's own position (a sum of 0, the root's bias alone);
+    // the far and near distances, near 2 or equal to far's 10 (a zero denominator, an infinite
+    // quotient).
     Diff::new(entry!(0x00b2_bd40, speedtree::compute_lod(Ptr<_>) -> f32))
         .trees(0x00b2_bd40)
         .inputs(&[
             Input::F32,
             Input::F32Swept(ONE),
             Input::F32Swept(0x4120_0000),
-            Input::F32Swept(TWO),
+            Input::Of(&[TWO, 0x4120_0000]),
+            Input::Of(&[0, 1]),
         ])
         .setup(|e, case| {
             tree_world(e);
-            let engine = tree_engine(e, bits(case, 2), bits(case, 3), 1, 1);
-            words(e, engine + 4, &[bits(case, 0), bits(case, 1), MINUS_ONE]);
+            let engine = tree_engine(e, bits(case, 2), case.word(3), 1, 1);
+            let position = if case.word(4) == 1 {
+                [ONE, TWO, HALF]
+            } else {
+                [bits(case, 0), bits(case, 1), MINUS_ONE]
+            };
+            words(e, engine + 4, &position);
             vec![engine]
         })
         .run()
@@ -1053,7 +1076,7 @@ fn speedtree_counts_and_parent() {
         speedtree::branch_lod_levels(Ptr<_>) -> u16
     ))
     .trees(0x00b0_86f0)
-    .then(&check)
+    .then(check)
     .run()
     .assert_same();
     Diff::new(entry!(
@@ -1061,7 +1084,7 @@ fn speedtree_counts_and_parent() {
         speedtree::leaf_lod_levels(Ptr<_>) -> u16
     ))
     .trees(0x00b0_8710)
-    .then(&check)
+    .then(check)
     .run()
     .assert_same();
     Diff::new(entry!(
@@ -1069,7 +1092,7 @@ fn speedtree_counts_and_parent() {
         speedtree::instance_parent(Ptr<_>) -> Ptr<_>
     ))
     .trees(0x00b0_51e0)
-    .then(&check)
+    .then(check)
     .run()
     .assert_same();
 }
@@ -1092,12 +1115,12 @@ fn speedtree_geometry_record() {
         speedtree::geometry_new(Ptr<_>) -> Ptr<_>
     ))
     .trees(0x00b0_29f0)
-    .then(&check)
+    .then(check)
     .run()
     .assert_same();
     Diff::new(entry!(0x00b0_2ac0, speedtree::geometry_drop(Ptr<_>)))
         .trees(0x00b0_2ac0)
-        .then(&check)
+        .then(check)
         .run()
         .assert_same();
     Diff::new(entry!(
@@ -1105,12 +1128,12 @@ fn speedtree_geometry_record() {
         speedtree::indexed_new(Ptr<_>) -> Ptr<_>
     ))
     .trees(0x00b0_2b70)
-    .then(&check)
+    .then(check)
     .run()
     .assert_same();
     Diff::new(entry!(0x00b0_2c90, speedtree::leaf_new(Ptr<_>) -> Ptr<_>))
         .trees(0x00b0_2c90)
-        .then(&check)
+        .then(check)
         .run()
         .assert_same();
     Diff::new(entry!(
@@ -1118,22 +1141,22 @@ fn speedtree_geometry_record() {
         speedtree::billboard_new(Ptr<_>) -> Ptr<_>
     ))
     .trees(0x00b0_2dc0)
-    .then(&check)
+    .then(check)
     .run()
     .assert_same();
     Diff::new(entry!(0x00b0_2e00, speedtree::billboard_drop(Ptr<_>)))
         .trees(0x00b0_2e00)
-        .then(&check)
+        .then(check)
         .run()
         .assert_same();
     Diff::new(entry!(0x00b0_2d40, speedtree::leaf_drop(Ptr<_>)))
         .trees(0x00b0_2d40)
-        .then(&check)
+        .then(check)
         .run()
         .assert_same();
     Diff::new(entry!(0x00b0_2c10, speedtree::indexed_drop(Ptr<_>)))
         .trees(0x00b0_2c10)
-        .then(&check)
+        .then(check)
         .run()
         .assert_same();
 }
