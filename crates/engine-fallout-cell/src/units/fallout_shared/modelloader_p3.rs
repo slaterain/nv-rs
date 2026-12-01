@@ -2344,9 +2344,9 @@ pub static LOADER_WALK_MS: std::sync::atomic::AtomicU32 = std::sync::atomic::Ato
 /// [`fn_00448cc0`] with another time limit in play, a port-side switch (`NV_LOADER_WALK_MS`, off by
 /// default): the walk over the queued references gives up after [`LOADER_WALK_MS`] instead of the
 /// exe's 5.0 (`0101712c`, on the same timer scale as the IO manager's millisecond budget) when the IO
-/// manager is in mode 6 (play). While nothing is in flight
-/// (the IO manager's `+0x18` is 0: the loaders idle) the exe's limit
-/// comes back, so whatever the smaller limit left gets checked.
+/// manager is in mode 6 (play), whatever the IO manager's count (`+0x18`) says: right after a cell
+/// border the new cells' references wait in this map with none of their loads started (this walk
+/// starts them), so the count reads 0 exactly then.
 /// Outside play (the exe's 100000.0) and with 0 it is the translation.
 /// The walk itself is unchanged: from the start of the map each call, each yielded reference's
 /// `QueuedReference::QueueMe` (slot `0x20`, `0043fed0`: starts its loads; the step `0044b8d0`
@@ -2355,12 +2355,7 @@ pub static LOADER_WALK_MS: std::sync::atomic::AtomicU32 = std::sync::atomic::Ato
 pub fn fn_00448cc0_limited(e: &mut Engine, this: Ptr) -> bool {
     let limit_ms = LOADER_WALK_MS.load(std::sync::atomic::Ordering::Relaxed);
     let manager = e.global::<u32>(TASK_MANAGER);
-    // Loaders idle (nothing in flight, the IO manager's +0x18): the exe's limit, so what is left clears.
-    if limit_ms == 0
-        || manager == 0
-        || fn_00448de0(e, Ptr::new(manager))
-        || e.mem.u32(manager + 0x18) == 0
-    {
+    if limit_ms == 0 || manager == 0 || fn_00448de0(e, Ptr::new(manager)) {
         return fn_00448cc0(e, this);
     }
     let _timed = engine_core::hitch::Timed::main(engine_core::hitch::Count::LoaderWalkNs);
@@ -5861,6 +5856,45 @@ mod tests {
         assert!(e.call(0x0044_8cc0, &args![this]).bool());
         assert_eq!(*seen.borrow(), vec!["task 1", "task 2", "task 3"]);
         assert_eq!(converted_ticks(&e), 1_000_000.0);
+    }
+
+    /// The row's walk ([`fn_00448cc0_limited`]) keeps its limit in play whatever the IO manager's
+    /// count (`+0x18`) says: at 0 (right after a cell border the new cells' references wait here
+    /// with none of their loads started) it still gives up after 1 ms where the exe's walk takes
+    /// 5.0; outside play, or with no limit, it is the exe's walk.
+    #[test]
+    fn the_limited_walk_keeps_its_limit_in_play_with_the_count_at_zero() {
+        use std::sync::atomic::Ordering::Relaxed;
+        // Scale 50: the row's 1 ms is 50 ticks (the look at 40 passes, 80 does not), the exe's
+        // 5.0 is 250 (all three).
+        let walk = |state: u32, limited: bool| {
+            let mut e = engine();
+            let (this, seen) = timed_walk(&mut e, state);
+            e.mem.set_u32(TIMER_SCALE, 50.0f32.to_bits());
+            log(&mut e);
+            let manager = e.mem.u32(TASK_MANAGER);
+            assert_eq!(
+                e.mem.u32(manager + 0x18),
+                0,
+                "the IO manager's count reads 0"
+            );
+            let done = if limited {
+                fn_00448cc0_limited(&mut e, Ptr::new(this))
+            } else {
+                e.call(0x0044_8cc0, &args![this]).bool()
+            };
+            let seen = seen.borrow().clone();
+            (done, seen, converted_ticks(&e))
+        };
+        let all: Vec<String> = ["task 1", "task 2", "task 3"].map(String::from).to_vec();
+        LOADER_WALK_MS.store(1, Relaxed);
+        assert_eq!(walk(6, true), (false, all[..1].to_vec(), 50.0));
+        assert_eq!(walk(6, false), (true, all.clone(), 250.0));
+        // Outside play: the exe's long timeout (100000.0 x 50).
+        assert_eq!(walk(3, true), (true, all.clone(), 5_000_000.0));
+        // No limit set: the exe's walk in play.
+        LOADER_WALK_MS.store(0, Relaxed);
+        assert_eq!(walk(6, true), (true, all, 250.0));
     }
 
     #[test]
