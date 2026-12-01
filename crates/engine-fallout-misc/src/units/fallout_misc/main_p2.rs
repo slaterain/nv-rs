@@ -6062,35 +6062,35 @@ mod tests {
         assert_eq!(pass_now(), None, "the passes ended");
     }
 
-    /// Port-added (REVIEW-1297 nit 5): without the margins and without the Eyefinity test's side
-    /// bars the margins' end enters no pass (with `NV_NATIVE_DRAW` no empty section), the Eyefinity
-    /// test asked outside one; with the margins it is asked inside the scissor end's pass (the exe
-    /// asks it once, after the end).
+    /// Port-added (REVIEW-1297 nit 5): the margins' end enters its pass only when the scissor's end
+    /// or the side bars run. The Eyefinity test (`004de080`) answering yes first (no scissor) and no
+    /// at the end: no pass at all, its second answer asked outside one; answering no both times: the
+    /// scissor's pass and its end's, the second answer asked inside the end's (the exe asks it once
+    /// there, after `00b540d0`).
     #[test]
     fn plain_world_frame_margins_end_enters_no_pass_for_nothing() {
         use engine_core::native_draw::{pass_now, testing::passes_entered, Pass};
         let seen = Rc::new(RefCell::new(Vec::new()));
-        for margins in [false, true] {
+        for (answers, passes) in [([1u32, 0], 0), ([0, 0], 2)] {
             let (mut r, this, _) = frame_rig(0);
             r.set(0x0070_9cb0, &[1]);
-            if margins {
-                r.set(0x004d_ee10, &[1000]);
-                r.set(0x004d_ee70, &[500]);
-            }
             let watched = seen.clone();
+            let left = Rc::new(RefCell::new(answers.to_vec()));
             r.e.register_double(0x004d_e080, move |_, _| {
                 watched.borrow_mut().push(pass_now());
-                Ret::default()
+                let mut left = left.borrow_mut();
+                let answer = if left.is_empty() { 0 } else { left.remove(0) };
+                answer.into_ret()
             });
             let before = passes_entered();
             r.run(0x00870bd0, &args![this, 0u32, 0u32]);
             assert_eq!(
                 passes_entered() - before,
-                if margins { 2 } else { 0 },
-                "the scissor's pass and its end's, or none (margins {margins})"
+                passes,
+                "the Eyefinity test answering {answers:?}"
             );
         }
-        assert_eq!(*seen.borrow(), vec![None, Some(Pass::Frame)]);
+        assert_eq!(*seen.borrow(), vec![None, None, None, Some(Pass::Frame)]);
     }
 
     #[test]
