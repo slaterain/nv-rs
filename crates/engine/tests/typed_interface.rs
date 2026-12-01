@@ -6398,6 +6398,12 @@ fn no_slot_answer_or_in_place_callee_is_wrapped_or_patched() {
             "a collision member compared in `process/bones.rs`; its typed body keeps `e.site` at its \
              seam",
         ),
+        (
+            0x0093_e860,
+            "`PlayerCharacter::Update`, a game update member answered in `game_update/frame.rs`; its \
+             typed body keeps `e.site` at JIP LN's three sites in it (00940998, 00943279, 009438f6), \
+             the only extender sites in 0093e860..0094421d",
+        ),
     ];
     // Compared, not answered: `process/bones.rs` sorts the interpolators by it for the off-by-default
     // `NV_PAR_BONES` and still calls it through the slot; kNVSE, which overrides it, is not built in.
