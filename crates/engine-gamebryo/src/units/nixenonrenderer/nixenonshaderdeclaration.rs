@@ -110,12 +110,15 @@ fn clear_entry(e: &mut Engine, at: u32) {
 }
 
 /// After an entry change: `m_bModified` (+0x28) set and the Direct3D declaration
-/// (`m_hVertexDecl`, +0x30) released (its slot +8) and cleared when there is one.
+/// (`m_hVertexDecl`, +0x30) released (its slot +8) and cleared when there is one. A declaration made
+/// natively (`NV_NATIVE_DRAW`, DESIGN F stage 4, PR 4.1) is given back through the renderer's
+/// resources (`engine_core::native_draw::release`), any other through its own `Release`; so in this
+/// file's other releases of +0x30.
 fn declaration_modified(e: &mut Engine, base: u32) {
     let declaration = e.mem.u32(base.wrapping_add(0x30));
     e.mem.set_u8(base.wrapping_add(0x28), 1);
     if declaration != 0 {
-        e.vcall(declaration, 8, &args![]);
+        engine_core::native_draw::release(e, declaration);
         e.mem.set_u32(base.wrapping_add(0x30), 0);
     }
 }
@@ -272,7 +275,7 @@ pub fn fn_00e76450(
     let built = e.mem.u32(base.wrapping_add(0x30));
     e.mem.set_u8(base.wrapping_add(0x28), 1);
     if built != 0 {
-        e.vcall(built, 8, &args![]);
+        engine_core::native_draw::release(e, built);
         e.mem.set_u32(base.wrapping_add(0x30), 0);
     }
     true
@@ -589,7 +592,7 @@ pub fn fn_00e76a80(e: &mut Engine, this: Ptr) -> u32 {
         return built;
     }
     if built != 0 {
-        e.vcall(built, 8, &args![]);
+        engine_core::native_draw::release(e, built);
         e.mem.set_u32(base.wrapping_add(0x30), 0);
     }
     let mut used = 0u32;
@@ -687,9 +690,13 @@ pub fn fn_00e76a80(e: &mut Engine, this: Ptr) -> u32 {
     }
     let device = e.mem.u32(base.wrapping_add(0x10));
     let elements = e.mem.u32(base.wrapping_add(0x2c));
-    let result = e
-        .vcall(device, 0x158, &args![elements, base.wrapping_add(0x30)])
-        .u32();
+    // With the native resources on (`NV_NATIVE_DRAW`, DESIGN F stage 4, PR 4.1): made for the
+    // renderer directly, the same answer.
+    let out = base.wrapping_add(0x30);
+    let result = match engine_core::native_draw::create_declaration(e, device, elements, out) {
+        Some(result) => result,
+        None => e.vcall(device, 0x158, &args![elements, out]).u32(),
+    };
     if (result as i32) < 0 {
         return 0;
     }
@@ -715,7 +722,7 @@ pub fn fn_00e78510(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     e.call(MEMORY_MANAGER_FREE, &args![MEMORY_MANAGER_OBJECT, elements]);
     let built = e.mem.u32(base.wrapping_add(0x30));
     if built != 0 {
-        e.vcall(built, 8, &args![]);
+        engine_core::native_draw::release(e, built);
         e.mem.set_u32(base.wrapping_add(0x30), 0);
     }
     e.call(BASE_DESTRUCT_00E78BE0, &args![base]);
@@ -1036,6 +1043,52 @@ mod b052_tests {
         e.mem.set_u8(this + 0x28, 1);
         assert_eq!(e.call(0x00e7_6a80, &args![this]).u32(), 0);
         assert_eq!(e.mem.u8(this + 0x28), 1);
+    }
+
+    /// Stage 4, PR 4.1: with the native resources on, the build gives the old native declaration
+    /// back through the layer and makes the new one for the renderer directly (not through the
+    /// device's slot); an entry's change then gives that one back through the layer too.
+    #[test]
+    fn fn_00e76a80_makes_and_gives_back_native_declarations() {
+        use engine_core::native_draw::testing;
+        let mut e = engine();
+        e.register(MEMORY_MANAGER_ALLOCATE, |e, a| e.mem.alloc(a[1]).into_ret());
+        e.register(ADD_ELEMENT_00E76660, |e, a| {
+            let count = e.mem.u32(a[0] + 0x18);
+            e.mem.set_u32(a[0] + 0x18, count + 1);
+            0xcu32.into_ret()
+        });
+        e.register(CREATE_DECLARATION, |_, _| 0x8000_0000u32.into_ret());
+        let this = declaration(&mut e, 2, 2);
+        let device = object(&mut e, 4);
+        e.mem.set_u32(this + 0x10, device);
+        for entry in 0..2 {
+            let at = entry_at(&e, this, 1, entry);
+            e.mem.set_u32(at + 8, 0);
+            e.mem.set_u32(at + 0xc, 2);
+        }
+        testing::native_on();
+        let old = testing::native_object(&mut e);
+        e.mem.set_u32(this + 0x30, old);
+        e.mem.set_u8(this + 0x28, 1);
+        e.call_log = Some(vec![]);
+        let made = e.call(0x00e7_6a80, &args![this]).u32();
+        assert_ne!(made, 0);
+        assert_eq!(e.mem.u32(this + 0x30), made);
+        assert_eq!(e.mem.u8(this + 0x28), 0, "built");
+        assert!(calls(&e, CREATE_DECLARATION).is_empty(), "no device slot");
+        let elements = e.mem.u32(this + 0x2c);
+        assert!(e.call(0x00e7_6500, &args![this, 0u32, 1u32]).bool());
+        engine_core::native_draw::resources_for_tests(None);
+        assert_eq!(
+            testing::taken(),
+            [
+                format!("release {old:#x} -> 0"),
+                format!("declaration {made:#x} of {device:#x} from {elements:#x}"),
+                format!("release {made:#x} -> 0"),
+            ]
+        );
+        assert_eq!(e.mem.u32(this + 0x30), 0);
     }
 
     #[test]

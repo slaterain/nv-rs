@@ -79,6 +79,7 @@ pub(super) static HOOKS: engine_core::native_draw::Hooks = engine_core::native_d
         draw_indexed: check_draw_indexed,
         transform: check_transform,
     },
+    resources: res::NATIVE_RESOURCES,
 };
 
 /// Sections (of any kind) between two lines of the log.
@@ -108,6 +109,12 @@ const NAMED_OUTSIDE: usize = 48;
 /// renderer's funnels (the clear's `00e6f310` < `00e6eea0` < `00b6b2a0` < `00b6b890`) to the pass
 /// that asked.
 const OUTSIDE_FRAMES: usize = 8;
+
+thread_local! {
+    /// This thread's count of calls taken at the device entry at its last report (REVIEW-1297 nit 4:
+    /// per thread, as the count is, so a report on main after one on the loading thread is right).
+    static ENTRY_SEEN: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
 
 thread_local! {
     /// Draws made on this thread outside any section since the last report, once a section has
@@ -163,8 +170,8 @@ fn outside(e: &Engine, kind: u8) {
 }
 
 /// The log's line naming the caller of a draw or clear outside any section the first time it makes
-/// one: the guest functions called by address on this thread, innermost first (functions the typed
-/// code calls directly are not on that stack).
+/// one: the guest functions called by address on this thread, innermost first (functions called
+/// directly in Rust, typed or translated, are not on that stack: REVIEW-1297 nit 3).
 #[cold]
 #[inline(never)]
 fn name_outside(e: &Engine, kind: u8) {
@@ -222,6 +229,9 @@ pub(crate) struct Section {
     /// another thread's calls are its boundaries and another thread opens none (PR 3.2: the
     /// loading screen's thread draws the interface while main loads).
     owner: usize,
+    /// The owner's own thread (its id), as the core records a section an unwind left open
+    /// (`engine_core::native_draw::take_abandoned`, REVIEW-1297 low 1).
+    owner_os: std::thread::ThreadId,
     /// For the log: sections opened (its cadence), and of each kind since the last report (world-draw
     /// halves, shadow-map passes, water passes, first-person passes, extra scenes, image space, 3D
     /// menus, the interface, movie frames, the frame's own calls); boundaries that
@@ -255,9 +265,6 @@ pub(crate) struct Section {
     /// callers), at most [`NAMED_PASSES`] for the run (REVIEW-1286 low 1: which
     /// scenes, effects and menus drew in a run).
     named_passes: Vec<(Pass, [u32; NAMED_FRAMES])>,
-    /// This thread's count of calls made through the layer's functions at the device entry at the
-    /// last report (the log).
-    entry_seen: u64,
     /// Calls written straight in from the device entry since the last report ([`direct_render_state`]
     /// and its kin; the log).
     direct: u64,
@@ -287,7 +294,6 @@ struct Fields {
     chunks: u64,
     clears: [u64; 2],
     entries: [[u64; ENTRY_KINDS]; Pass::KINDS],
-    entry_seen: u64,
     direct: u64,
 }
 
@@ -322,6 +328,7 @@ impl Section {
             in_scene: false,
             pass: Pass::Half,
             owner: 0,
+            owner_os: std::thread::current().id(),
             sections: 0,
             passes: [0; Pass::KINDS],
             boundaries: [0; 2],
@@ -334,7 +341,6 @@ impl Section {
             at_open: [0; 2],
             named: [0; 2],
             named_passes: Vec::new(),
-            entry_seen: 0,
             direct: 0,
             check: None,
             checked: 0,
@@ -359,10 +365,10 @@ impl Section {
             chunks,
             clears,
             entries,
-            entry_seen,
             direct,
             // Set at a section's open: no call changes it.
             owner: _,
+            owner_os: _,
             // Counted at a section's open and close, and at calls no direct write takes (targets,
             // copies): no checked call changes them.
             draws: _,
@@ -388,7 +394,6 @@ impl Section {
             chunks,
             clears,
             entries,
-            entry_seen,
             direct,
         }
     }
@@ -407,13 +412,12 @@ impl Section {
             chunks,
             clears,
             entries,
-            entry_seen,
             direct,
         } = f;
         (self.device, self.reload, self.in_scene) = (device, reload, in_scene);
         (self.pass, self.sections, self.passes) = (pass, sections, passes);
         (self.boundaries, self.fallbacks, self.chunks) = (boundaries, fallbacks, chunks);
-        (self.entry_seen, self.direct, self.clears) = (entry_seen, direct, clears);
+        (self.direct, self.clears) = (direct, clears);
         self.entries = entries;
     }
 
@@ -470,13 +474,12 @@ fn open(e: &mut Engine, pass: Pass) -> bool {
     }
     if state.device_objects.native_open {
         // Another thread's section (the loading screen's thread draws the interface while main
-        // loads): none here; this thread's calls are boundaries of that one.
-        if state
-            .device_objects
-            .native
-            .as_deref()
-            .is_some_and(|n| n.owner != thread)
-        {
+        // loads): none here; this thread's calls are boundaries of that one. Unless that thread
+        // unwound out of it (REVIEW-1297 low 1): then it is ended here, as a section this thread
+        // left open is.
+        if state.device_objects.native.as_deref().is_some_and(|n| {
+            n.owner != thread && !engine_core::native_draw::take_abandoned(n.owner_os)
+        }) {
             return false;
         }
         // A section a panic left open on this thread: ended first.
@@ -497,6 +500,7 @@ fn open(e: &mut Engine, pass: Pass) -> bool {
     n.reload = 2;
     n.pass = pass;
     n.owner = thread;
+    n.owner_os = std::thread::current().id();
     n.passes[pass.index()] += 1;
     if let Some(key) = caller {
         if n.named_passes.len() < NAMED_PASSES && !n.named_passes.contains(&(pass, key)) {
@@ -505,7 +509,8 @@ fn open(e: &mut Engine, pass: Pass) -> bool {
         }
     }
     n.sections += 1;
-    if n.sections % REPORT_EVERY == 0 {
+    let reported = n.sections % REPORT_EVERY == 0;
+    if reported {
         report(n);
     }
     n.at_open = [n.rec.draws, n.rec.words];
@@ -516,6 +521,9 @@ fn open(e: &mut Engine, pass: Pass) -> bool {
         );
     }
     state.device_objects.native_open = true;
+    if reported {
+        res::native_report(&state.device_objects.resources);
+    }
     if name {
         name_pass(e, pass);
     }
@@ -541,7 +549,7 @@ fn name_pass(e: &Engine, pass: Pass) {
         .map(|a| format!("{a:08x}"))
         .collect();
     eprintln!(
-        "NV_NATIVE_DRAW: a section of {} opened, called from {}",
+        "NV_NATIVE_DRAW: a section of {} opened on thread {}, called from {}",
         match pass {
             Pass::Scene => "an extra scene",
             Pass::ImageSpace => "the image space",
@@ -551,6 +559,7 @@ fn name_pass(e: &Engine, pass: Pass) {
             Pass::Frame => "the frame's own calls",
             _ => "another pass",
         },
+        e.thread_index(),
         chain.join(" < ")
     );
 }
@@ -560,6 +569,13 @@ fn name_pass(e: &Engine, pass: Pass) {
 fn recording() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("NV_D3D9_RECORD").is_some())
+}
+
+/// Whether the layer makes the game's shaders and declarations natively (stage 4, PR 4.1,
+/// `crate::d3d9resource`'s `NATIVE_RESOURCES`): under a section's own conditions, wgpu alone drawing and the
+/// stream not recorded.
+pub(crate) fn resources_allowed() -> bool {
+    !recording() && crate::d3d9real::wgpu_draws()
 }
 
 /// The section ends: the model takes its state and the packets go into the stream.
@@ -573,6 +589,10 @@ fn close(e: &mut Engine) {
 fn close_in(state: &mut DeviceState) {
     hand_over(state, false);
     state.device_objects.native_open = false;
+    // No section open now: a record of its owner's unwinding out of an earlier one is stale.
+    if let Some(n) = state.device_objects.native.as_deref() {
+        engine_core::native_draw::take_abandoned(n.owner_os);
+    }
     // The section's draws and packet words (the hand-over sent its last), counted for its kind.
     if let Some(n) = state.device_objects.native.as_deref_mut() {
         let k = n.pass.index();
@@ -616,7 +636,7 @@ fn report(n: &mut Section) {
         n.rec.repeats as f64 / sections,
         // Saturating: the report runs on the thread that opens the section it falls on (the loading
         // screen's thread can be that one), each thread with its own count.
-        (entry.saturating_sub(n.entry_seen) + n.direct) as f64 / sections,
+        (entry.saturating_sub(ENTRY_SEEN.with(|s| s.replace(entry))) + n.direct) as f64 / sections,
         n.direct as f64 / sections,
         n.clears[0],
         n.clears[1],
@@ -631,7 +651,6 @@ fn report(n: &mut Section) {
     n.rec.repeats = 0;
     n.rec.words = 0;
     n.chunks = 0;
-    n.entry_seen = entry;
     n.boundaries = [0; 2];
     n.fallbacks = 0;
 }

@@ -13035,6 +13035,54 @@ pub(crate) mod tests {
         );
     }
 
+    /// REVIEW-1297 low 1: a section another thread left open by unwinding out of it (the guard's drop
+    /// without its end: a panic, a C++ throw, the thread's exit) is ended by this thread's next open,
+    /// which then opens: its packets handed over (the model as without sections), not every later
+    /// section refused.
+    #[test]
+    fn a_section_another_thread_unwound_out_of_is_ended_by_the_next_open() {
+        use engine_core::native_draw::Pass;
+        let mut old = native_world_with_targets();
+        let mut nat = native_world_with_targets();
+        let open = |w: &BulkWorld| device_ref!(w.e).device_objects.native_open;
+        let passes = |w: &BulkWorld| {
+            super::native::passes_for_tests(device_ref!(w.e)).map_or([0; Pass::KINDS], |p| p.0)
+        };
+        // TEST DATA, not a capture: a draw in each section.
+        let draw = NativeOp::Call(81, vec![4, 0, 1], vec![]);
+        nat.e.kernel.threads.current = 3;
+        let loading = Section::open_as(&mut nat.e, Pass::Interface);
+        assert!(open(&nat));
+        assert_eq!(native_both(&mut old, &mut nat, &draw, "loading"), D3D_OK);
+        // The loading thread unwinds out of its section: the guard's drop, no end.
+        drop(loading);
+        assert!(open(&nat), "still open: only the platform ends it");
+        nat.e.kernel.threads.current = 0;
+        let half = Section::open_as(&mut nat.e, Pass::Half);
+        assert_eq!(passes(&nat)[Pass::Half.index()], 1, "main's opens");
+        assert_eq!(native_both(&mut old, &mut nat, &draw, "main"), D3D_OK);
+        half.end(&mut nat.e);
+        assert!(!open(&nat));
+        assert!(
+            native_model(&mut old.e, old.dev) == native_model(&mut nat.e, nat.dev),
+            "the models differ"
+        );
+        // The record is gone with the section: a live section of the loading thread refuses again.
+        nat.e.kernel.threads.current = 3;
+        let loading = Section::open_as(&mut nat.e, Pass::Interface);
+        nat.e.kernel.threads.current = 0;
+        let s = Section::open_as(&mut nat.e, Pass::Half);
+        assert_eq!(
+            passes(&nat)[Pass::Half.index()],
+            1,
+            "refused while it lives: no second half"
+        );
+        s.end(&mut nat.e);
+        nat.e.kernel.threads.current = 3;
+        loading.end(&mut nat.e);
+        nat.e.kernel.threads.current = 0;
+    }
+
     /// PR 3.2: one section a device at a time. A section of the interface opened by another thread
     /// (the loading screen's draws while main loads) refuses this thread's (no section opens, the
     /// counts unchanged, the other's still open); after it ends, this thread's opens. A section a
@@ -13138,6 +13186,206 @@ pub(crate) mod tests {
         assert_eq!(
             named,
             [(Pass::Scene, [0x00b6_c0d0, 0x004a_04c0, 0x004a_0030, 0])]
+        );
+    }
+
+    /// The tokens of a shader function (`version`, one word, the end token) at `at`, and a
+    /// declaration of a position element and the end at `at + 0x40` (TEST DATA, not a capture).
+    fn native_resource_data(e: &mut Engine, at: u32, version: u32) {
+        for (i, token) in [version, 0x4321, 0x0000_ffff].into_iter().enumerate() {
+            e.mem.set_u32(at + 4 * i as u32, token);
+        }
+        for (i, byte) in [0u8, 0, 0, 0, 2, 0, 0, 0, 0xff, 0, 0, 0, 17, 0, 0, 0]
+            .into_iter()
+            .enumerate()
+        {
+            e.mem.set_u8(at + 0x40 + i as u32, byte);
+        }
+    }
+
+    /// Stage 4, PR 4.1: with the native resources on, a vertex shader, a pixel shader and a
+    /// declaration made through `engine_core::native_draw` (no device slot) are the model's objects
+    /// with the trapping table: the same handles and the same commands to the stream, byte for
+    /// byte, as the device's slots make; bound and drawn in a section as before (the same packets
+    /// and model); counted and given back through the layer to the same answers and the same end
+    /// (a release while bound keeps the object until the device lets go). A null function or out
+    /// answers as the device's slot does. Off, nothing is made through the layer.
+    #[test]
+    fn shaders_and_declarations_made_natively_are_the_device_s_own() {
+        use engine_core::native_draw as nd;
+        let mut old = native_world();
+        let mut nat = native_world();
+        native_drain(&old.log);
+        native_drain(&nat.log);
+        let mut made = [[0u32; 3]; 2];
+        for (side, w) in [&mut old, &mut nat].into_iter().enumerate() {
+            let native = side == 1;
+            nd::resources_for_tests(Some(native));
+            let (at, out) = (w.scratch, w.scratch + 0x80);
+            for (i, (pixel, version, slot)) in
+                [(false, 0xfffe_0300u32, 91u32), (true, 0xffff_0300, 106)]
+                    .into_iter()
+                    .enumerate()
+            {
+                native_resource_data(&mut w.e, at, version);
+                let hr = match nd::create_shader(&mut w.e, w.dev, pixel, at, out) {
+                    Some(hr) => hr,
+                    None => {
+                        assert!(!native, "made natively when on");
+                        w.e.vcall(w.dev, 4 * slot, &[at, out]).u32()
+                    }
+                };
+                assert_eq!(hr, D3D_OK);
+                made[side][i] = w.e.mem.u32(out);
+            }
+            let hr = match nd::create_declaration(&mut w.e, w.dev, at + 0x40, out) {
+                Some(hr) => hr,
+                None => w.e.vcall(w.dev, 4 * 86, &[at + 0x40, out]).u32(),
+            };
+            assert_eq!(hr, D3D_OK);
+            made[side][2] = w.e.mem.u32(out);
+            if native {
+                for f in [0, at] {
+                    let refused =
+                        nd::create_shader(&mut w.e, w.dev, false, f, out * u32::from(f == 0));
+                    assert_eq!(refused, Some(D3DERR_INVALIDCALL), "as the device's slot");
+                }
+                assert_eq!(
+                    nd::create_declaration(&mut w.e, w.dev, 0, out),
+                    Some(D3DERR_INVALIDCALL)
+                );
+            }
+            nd::resources_for_tests(None);
+        }
+        assert_eq!(made[0], made[1], "the same handles");
+        for object in made[1] {
+            assert!(nd::is_native(&nat.e, object), "{object:#x}");
+            assert!(
+                !nd::is_native(&old.e, object),
+                "{object:#x}: the old world's"
+            );
+            assert_eq!(
+                nat.e.mem.u32(nat.e.mem.u32(object)),
+                super::super::d3d9resource::NATIVE_CODE,
+                "the trapping table"
+            );
+        }
+        let (old_cmds, nat_cmds) = (native_drain(&old.log), native_drain(&nat.log));
+        assert_eq!(
+            native_seen_in(&nat_cmds),
+            ["CreateShader", "CreateShader", "CreateDeclaration"]
+        );
+        assert_eq!(old_cmds, nat_cmds, "the same commands, byte for byte");
+        assert_eq!(
+            super::super::d3d9resource::native_counts_for_tests(&mut nat.e),
+            ([1, 1, 1], 0, 0, 0, [0; 3])
+        );
+        // Bound and drawn in a world-draw half: the same packets and the same model.
+        let [vs, ps, decl] = made[1];
+        for w in [&mut old, &mut nat] {
+            let s = Section::open_as(&mut w.e, engine_core::native_draw::Pass::Half);
+            for (slot, args) in [
+                (92, vec![vs]),
+                (107, vec![ps]),
+                (87, vec![decl]),
+                (81, vec![4, 0, 1]),
+            ] {
+                assert_eq!(
+                    w.e.vcall(w.dev, 4 * slot, &args).u32(),
+                    D3D_OK,
+                    "slot {slot}"
+                );
+            }
+            // Another kind refused, as by the model.
+            assert_eq!(w.e.vcall(w.dev, 4 * 107, &[vs]).u32(), D3DERR_INVALIDCALL);
+            s.end(&mut w.e);
+        }
+        let (old_cmds, nat_cmds) = (native_drain(&old.log), native_drain(&nat.log));
+        assert!(
+            native_seen_in(&nat_cmds)
+                .iter()
+                .any(|c| c.contains(&format!("shader 0={vs:#x}")) && c.contains("draw")),
+            "{:?}",
+            native_seen_in(&nat_cmds)
+        );
+        assert_eq!(old_cmds, nat_cmds, "the same packets");
+        assert!(native_model(&mut old.e, old.dev) == native_model(&mut nat.e, nat.dev));
+        // Counted and given back: the program's count, a release while bound (the object lives on
+        // until the device lets go), then the device's.
+        for w in [&mut old, &mut nat] {
+            assert_eq!(nd::add_ref(&mut w.e, vs).u32(), 2);
+            assert_eq!(nd::release(&mut w.e, vs).u32(), 1);
+            assert_eq!(nd::release(&mut w.e, vs).u32(), 0, "none: still bound");
+            assert!(super::super::d3d9resource::alive(&mut w.e, vs));
+            assert_eq!(w.e.vcall(w.dev, 4 * 92, &[0]).u32(), D3D_OK);
+            assert!(
+                !super::super::d3d9resource::alive(&mut w.e, vs),
+                "gone at the unbinding"
+            );
+            assert_eq!(nd::release(&mut w.e, decl).u32(), 0, "bound: lives on");
+        }
+        let (old_cmds, nat_cmds) = (native_drain(&old.log), native_drain(&nat.log));
+        assert!(native_seen_in(&nat_cmds).contains(&format!("Destroy {vs:#x}")));
+        assert_eq!(old_cmds, nat_cmds, "the same end");
+        assert_eq!(
+            super::super::d3d9resource::native_counts_for_tests(&mut nat.e),
+            ([1, 1, 1], 1, 3, 1, [0; 3])
+        );
+    }
+
+    /// Stage 4, PR 4.1: a native shader's or declaration's old Direct3D 9 interface traps: any of
+    /// its slots called through its table stops the run, naming the object, the slot and the guest
+    /// callers; a creation through the device's slot while the run makes them natively is counted
+    /// for the log (what still makes them the old way).
+    #[test]
+    fn a_native_object_s_old_interface_traps_and_the_old_way_is_counted() {
+        use engine_core::native_draw as nd;
+        let mut w = native_world();
+        let (at, out) = (w.scratch, w.scratch + 0x80);
+        native_resource_data(&mut w.e, at, 0xffff_0300);
+        nd::resources_for_tests(Some(true));
+        assert_eq!(
+            nd::create_shader(&mut w.e, w.dev, true, at, out),
+            Some(D3D_OK)
+        );
+        let ps = w.e.mem.u32(out);
+        for (slot, name) in [
+            (0, "QueryInterface"),
+            (4, "AddRef"),
+            (8, "Release"),
+            (0xc, "GetDevice"),
+            (0x10, "GetFunction"),
+        ] {
+            w.e.call_stack.extend([0x00e6_99c0, 0x00e8_98c0]);
+            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                w.e.vcall(ps, slot, &[0, 0])
+            }));
+            w.e.call_stack.clear();
+            let message = r.expect_err("the trap stops the run");
+            let text = message
+                .downcast_ref::<String>()
+                .cloned()
+                .unwrap_or_default();
+            assert!(text.contains("TRAP: a native pixel shader"), "{text}");
+            assert!(
+                text.contains(&format!("({name}, slot {slot:#x})")),
+                "{text}"
+            );
+            assert!(text.contains("00e898c0 < 00e699c0"), "{text}");
+        }
+        // The device's slot while on: made the old way, counted.
+        assert_eq!(w.e.vcall(w.dev, 4 * 91, &[at, out]).u32(), D3D_OK);
+        assert!(!nd::is_native(&w.e, w.e.mem.u32(out)));
+        nd::resources_for_tests(None);
+        assert_eq!(
+            super::super::d3d9resource::native_counts_for_tests(&mut w.e),
+            ([0, 1, 0], 0, 0, 0, [1, 0, 0])
+        );
+        // Off: the device's slot is not counted.
+        assert_eq!(w.e.vcall(w.dev, 4 * 106, &[at, out]).u32(), D3D_OK);
+        assert_eq!(
+            super::super::d3d9resource::native_counts_for_tests(&mut w.e).4,
+            [1, 0, 0]
         );
     }
 

@@ -16,13 +16,19 @@ const PIXEL_FAILED_010F169C: u32 = 0x010f_169c;
 /// shader is written to). The code passes the address of its own first argument word, which
 /// holds the code until the device overwrites it; the word is answered when the call answers a
 /// non-negative result. A negative result is reported (`00aa0020` with 1, 0, the format and the
-/// result) and 0 answered.
+/// result) and 0 answered. With the native resources on (`NV_NATIVE_DRAW`, `measure\dx9-removal`
+/// DESIGN F stage 4, PR 4.1) the shader is made for the renderer directly
+/// (`engine_core::native_draw::create_shader`, no device slot), with the same answer.
 fn create_shader(e: &mut Engine, slot: u32, code: u32, failed: u32) -> u32 {
     let device = e.mem.u32(DEVICE_0126FA28);
     e.with_stack(4, |e, word| {
         let word = word.addr();
         e.mem.set_u32(word, code);
-        let result = e.vcall(device, slot, &args![code, word]).i32();
+        let pixel = slot == 0x1a8;
+        let result = match engine_core::native_draw::create_shader(e, device, pixel, code, word) {
+            Some(result) => result as i32,
+            None => e.vcall(device, slot, &args![code, word]).i32(),
+        };
         if result < 0 {
             e.call(
                 REPORT_ERROR_00AA0020,
@@ -149,5 +155,33 @@ mod n008_tests {
             calls(&e, REPORT_ERROR_00AA0020),
             vec![vec![1, 0, PIXEL_FAILED_010F169C, 0x8876_086c]]
         );
+    }
+
+    /// Stage 4, PR 4.1: with the native resources on, both creations are made for the renderer
+    /// directly (the device's, the code), not through the device's slots, and answer the object.
+    #[test]
+    fn with_the_native_resources_the_shaders_are_made_without_the_device_slot() {
+        use engine_core::native_draw::testing;
+        let (mut e, device) = rig(0x0e50_0000, 0);
+        testing::native_on();
+        let vertex = e.call(
+            0x00e9_8890,
+            &args![0u32, 0x1000u32, 1u32, 2u32, 3u32, 4u32, 5u32],
+        );
+        let pixel = e.call(0x00e9_88d0, &args![0u32, 0x2000u32]);
+        engine_core::native_draw::resources_for_tests(None);
+        let taken = testing::taken();
+        assert_eq!(
+            taken,
+            [
+                format!(
+                    "vertex shader {:#x} of {device:#x} from 0x1000",
+                    vertex.u32()
+                ),
+                format!("pixel shader {:#x} of {device:#x} from 0x2000", pixel.u32()),
+            ]
+        );
+        assert!(calls(&e, CREATE_VERTEX).is_empty() && calls(&e, CREATE_PIXEL).is_empty());
+        assert!(calls(&e, REPORT_ERROR_00AA0020).is_empty());
     }
 }

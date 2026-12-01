@@ -634,7 +634,9 @@ pub const SITES: &[Entry] = &[
         owners: JIP,
         step: "3.5a",
     },
-    // The loading screen's present in 00713fb0: the present notification.
+    // The loading screen's present in 00713fb0: the present notification. Not wired yet; when it is,
+    // the seam runs inside the interface's native section (`native_draw::Pass::Interface`, on main and
+    // on the loading thread) when NV_NATIVE_DRAW is on (REVIEW-1297 nit 2).
     Entry {
         addr: 0x0071_47c4,
         owners: NVSE,

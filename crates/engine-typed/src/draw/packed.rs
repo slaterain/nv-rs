@@ -552,14 +552,20 @@ fn made_declaration(e: &mut Engine, this: Ptr, slot: u32, elements: &[VertexElem
             e.mem.set_u8(at + 7, *index);
             at += 8;
         }
-        (engine_core::real_threads::device_vcall(
-            e,
-            device,
-            DEVICE_CREATE_VERTEX_DECLARATION,
-            &args![array, slot],
-        )
-        .u32() as i32)
-            < 0
+        // With the native resources on (`NV_NATIVE_DRAW`, DESIGN F stage 4, PR 4.1): made for the
+        // renderer directly, the same answer.
+        let result =
+            match engine_core::native_draw::create_declaration(e, device, array.addr(), slot) {
+                Some(result) => result,
+                None => engine_core::real_threads::device_vcall(
+                    e,
+                    device,
+                    DEVICE_CREATE_VERTEX_DECLARATION,
+                    &args![array, slot],
+                )
+                .u32(),
+            };
+        (result as i32) < 0
     });
     if failed {
         e.mem.set_u32(slot, 0);

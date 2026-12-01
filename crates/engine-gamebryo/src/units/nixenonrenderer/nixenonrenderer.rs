@@ -3023,13 +3023,20 @@ fn create_declaration(
             e.mem.set_u8(at + 6, *usage);
             e.mem.set_u8(at + 7, *index);
         }
-        (e.vcall(
-            device,
-            DEVICE_CREATE_VERTEX_DECLARATION,
-            &args![array, slot],
-        )
-        .u32() as i32)
-            < 0
+        // With the native resources on (`NV_NATIVE_DRAW`, DESIGN F stage 4, PR 4.1): made for the
+        // renderer directly, the same answer.
+        let result =
+            match engine_core::native_draw::create_declaration(e, device, array.addr(), slot) {
+                Some(result) => result,
+                None => e
+                    .vcall(
+                        device,
+                        DEVICE_CREATE_VERTEX_DECLARATION,
+                        &args![array, slot],
+                    )
+                    .u32(),
+            };
+        (result as i32) < 0
     });
     if failed {
         e.mem.set_u32(slot, 0);
@@ -3100,7 +3107,9 @@ fn purge_shader(
     e.vcall(object, own, &args![0u32, 0u32]);
     let d3d = e.vcall(shader, get, &args![]).u32();
     if d3d != 0 {
-        e.vcall(d3d, RELEASE, &args![]);
+        // A shader made natively (`NV_NATIVE_DRAW`, DESIGN F stage 4, PR 4.1) is given back through
+        // the renderer's resources; any other through its own `Release`.
+        engine_core::native_draw::release(e, d3d);
     }
     e.vcall(shader, clear, &args![0u32]).u32()
 }
@@ -5097,6 +5106,42 @@ mod b048_tests {
         assert_eq!(calls(&e, 0x6100_007c), vec![vec![cache, 0, 0]]);
         assert_eq!(calls(&e, 0x6180_0008).len(), 1);
         assert_eq!(calls(&e, 0x6140_0080), vec![vec![shader, 0]]);
+    }
+
+    /// Stage 4, PR 4.1: with the native resources on, the renderer's two declarations are made for
+    /// the renderer directly (from the same stack elements, not through the device's slot), and a
+    /// purge gives a native shader back through the layer.
+    #[test]
+    fn with_the_native_resources_declarations_and_purges_go_through_the_layer() {
+        use engine_core::native_draw::testing;
+        let mut e = Engine::new();
+        let r = renderer(&mut e);
+        let device = object(&mut e, 0x6000, 0x6100_0000);
+        e.set(r, NiDX9Renderer::device, device);
+        e.set(r, NiDX9Renderer::object_8b8, device);
+        let shader = object(&mut e, 0x6400, 0x6140_0000);
+        for a in [0x6100_008c, 0x6140_0088] {
+            e.register(a, |_, _| 0x33u32.into_ret());
+        }
+        testing::native_on();
+        let native = testing::native_object(&mut e);
+        e.register_double(0x6140_0084, move |_, _| native.into_ret());
+        e.call_log = Some(vec![]);
+        let first = e.call(0x00e6_96a0, &args![r]).u32();
+        let second = e.call(0x00e6_9790, &args![r]).u32();
+        assert_eq!(e.call(0x00e6_96a0, &args![r]).u32(), first, "made once");
+        assert_eq!(e.call(0x00e6_9970, &args![r, shader]).u32(), 0x33);
+        engine_core::native_draw::resources_for_tests(None);
+        let taken = testing::taken();
+        assert_eq!(taken.len(), 3, "{taken:?}");
+        assert!(taken[0].starts_with(&format!("declaration {first:#x} of {device:#x} from ")));
+        assert!(taken[1].starts_with(&format!("declaration {second:#x} of {device:#x} from ")));
+        assert_eq!(taken[2], format!("release {native:#x} -> 0"));
+        assert_eq!(
+            [e.mem.u32(r.addr() + 0x280), e.mem.u32(r.addr() + 0x284)],
+            [first, second]
+        );
+        assert!(calls(&e, 0x6100_0000 + DEVICE_CREATE_VERTEX_DECLARATION).is_empty());
     }
 
     #[test]

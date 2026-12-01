@@ -29,6 +29,10 @@ pub const INDEX_BUFFER_CODE: u32 = CODE_BASE + 0x0680;
 pub const VERTEX_SHADER_CODE: u32 = CODE_BASE + 0x0700;
 pub const PIXEL_SHADER_CODE: u32 = CODE_BASE + 0x0740;
 pub const DECLARATION_CODE: u32 = CODE_BASE + 0x0780;
+/// The table of the shaders and declarations made natively (stage 4, PR 4.1, [`native_create_shader`]):
+/// every slot traps ([`trap`]), so code that still calls one through its Direct3D 9 interface stops the
+/// run, named.
+pub const NATIVE_CODE: u32 = CODE_BASE + 0x07c0;
 
 /// `IDirect3DVertexBuffer9`'s and `IDirect3DIndexBuffer9`'s slots (d3d9.h order).
 pub const BUFFER_SLOTS: [&str; 14] = [
@@ -171,6 +175,9 @@ pub(super) struct Object {
     device: u32,
     pub(super) code: u32,
     kind: Kind,
+    /// Made natively (stage 4, PR 4.1): its table is the trapping one ([`NATIVE_CODE`]), the game counts it
+    /// through the layer ([`native_add_ref`], [`native_release`]).
+    pub(super) native: bool,
 }
 
 /// The state a device binds (per device).
@@ -223,7 +230,29 @@ pub struct Resources {
     /// ([`one_pass_in`]): on unless `NV_D3D9_ONE_PASS=0`, read at the first set; tests set it
     /// ([`one_pass_for_tests`]).
     one_pass: Option<bool>,
+    /// The shaders and declarations made natively, for the log ([`native_report`]).
+    native: NativeCounts,
 }
+
+/// What the native resources did since the run began (stage 4, PR 4.1), for the log.
+#[derive(Debug, Default)]
+pub(super) struct NativeCounts {
+    /// Made natively: vertex shaders, pixel shaders, declarations.
+    made: [u64; 3],
+    /// Counts raised and given back through the layer, and the native objects gone.
+    add_refs: u64,
+    releases: u64,
+    gone: u64,
+    /// Made the old way (through the device's slot) while the run makes them natively: vertex
+    /// shaders, pixel shaders, declarations; and the callers named ([`old_way`]).
+    old_way: [u64; 3],
+    named: Vec<[u32; OLD_WAY_FRAMES]>,
+}
+
+/// The guest frames that tell two callers of a creation the old way apart ([`old_way`]).
+const OLD_WAY_FRAMES: usize = 6;
+/// Distinct callers of creations the old way the log names for the run.
+const OLD_WAY_NAMED: usize = 32;
 
 /// `NV_D3D9_ONE_PASS`: on unless `0`.
 fn one_pass_wanted() -> bool {
@@ -389,6 +418,16 @@ pub(super) fn register_code(e: &mut Engine) {
             e.register(base + 4 * slot, f);
         }
     }
+    let traps: [crate::AbiFn; 5] = [
+        crate::entry!(0, trap_query_interface(Ptr, u32, u32) -> u32).1,
+        crate::entry!(0, trap_add_ref(Ptr) -> u32).1,
+        crate::entry!(0, trap_release(Ptr) -> u32).1,
+        crate::entry!(0, trap_get_device(Ptr, u32) -> u32).1,
+        crate::entry!(0, trap_get_bytes(Ptr, u32, u32) -> u32).1,
+    ];
+    for (slot, f) in traps.into_iter().enumerate() {
+        e.register(NATIVE_CODE + 4 * slot as u32, f);
+    }
     if resources(e).vtables.is_empty() {
         for (base, slots) in [
             (VERTEX_BUFFER_CODE, BUFFER_SLOTS.len()),
@@ -396,6 +435,7 @@ pub(super) fn register_code(e: &mut Engine) {
             (VERTEX_SHADER_CODE, SHADER_SLOTS.len()),
             (PIXEL_SHADER_CODE, SHADER_SLOTS.len()),
             (DECLARATION_CODE, SHADER_SLOTS.len()),
+            (NATIVE_CODE, SHADER_SLOTS.len()),
         ] {
             let table = e.mem.alloc(4 * slots as u32);
             for i in 0..slots as u32 {
@@ -408,6 +448,12 @@ pub(super) fn register_code(e: &mut Engine) {
 
 /// Makes an object of `code`'s kind for `device` (counted once; the device counted too).
 fn make(e: &mut Engine, device: Ptr, code: u32, kind: Kind) -> u32 {
+    make_as(e, device, code, kind, false)
+}
+
+/// [`make`]; `native`: a shader or declaration made natively, whose table is the trapping one
+/// ([`NATIVE_CODE`]).
+fn make_as(e: &mut Engine, device: Ptr, code: u32, kind: Kind, native: bool) -> u32 {
     register_code(e);
     if super::d3d9draw::drawing_side(&device!(e).device_objects.draw) {
         let what = match code {
@@ -419,7 +465,7 @@ fn make(e: &mut Engine, device: Ptr, code: u32, kind: Kind) -> u32 {
         super::d3d9draw::created_on_drawing_side(e, what);
     }
     let object = e.mem.alloc(8);
-    let table = resources(e).vtables[&code];
+    let table = resources(e).vtables[&if native { NATIVE_CODE } else { code }];
     e.mem.set_u32(object, table);
     resources(e).objects.insert(
         object,
@@ -429,6 +475,7 @@ fn make(e: &mut Engine, device: Ptr, code: u32, kind: Kind) -> u32 {
             device: device.addr(),
             code,
             kind,
+            native,
         },
     );
     device_add_ref(e, device);
@@ -556,6 +603,7 @@ fn shader_tokens(e: &Engine, function: u32) -> Vec<u8> {
 /// token). A null function or out answers `D3DERR_INVALIDCALL`. The runtime's validation of
 /// the tokens is not reproduced: the game's shaders are the ones its own packages hold.
 pub(super) fn create_vertex_shader(e: &mut Engine, this: Ptr, function: Ptr, out: Ptr) -> u32 {
+    old_way(e, 0);
     if function.is_null() || out.is_null() {
         return D3DERR_INVALIDCALL;
     }
@@ -571,6 +619,7 @@ pub(super) fn create_vertex_shader(e: &mut Engine, this: Ptr, function: Ptr, out
 // Platform: replaces D3D9.DLL IDirect3DDevice9::CreatePixelShader (vtable +0x1A8)
 /// `CreatePixelShader(function, out)`: as [`create_vertex_shader`].
 pub(super) fn create_pixel_shader(e: &mut Engine, this: Ptr, function: Ptr, out: Ptr) -> u32 {
+    old_way(e, 1);
     if function.is_null() || out.is_null() {
         return D3DERR_INVALIDCALL;
     }
@@ -588,18 +637,11 @@ pub(super) fn create_pixel_shader(e: &mut Engine, this: Ptr, function: Ptr, out:
 /// `D3DVERTEXELEMENT9`s up to and including `D3DDECL_END` (stream 0xFF). A null pointer
 /// answers `D3DERR_INVALIDCALL`.
 pub(super) fn create_vertex_declaration(e: &mut Engine, this: Ptr, elements: Ptr, out: Ptr) -> u32 {
+    old_way(e, 2);
     if elements.is_null() || out.is_null() {
         return D3DERR_INVALIDCALL;
     }
-    let mut at = elements.addr();
-    loop {
-        let stream = e.mem.u16(at);
-        at += 8;
-        if stream == DECL_END_STREAM {
-            break;
-        }
-    }
-    let bytes = e.mem.bytes(elements.addr(), at - elements.addr());
+    let bytes = declaration_elements(e, elements.addr());
     let declaration = make(
         e,
         this,
@@ -611,6 +653,236 @@ pub(super) fn create_vertex_declaration(e: &mut Engine, this: Ptr, elements: Ptr
         super::d3d9real::declaration_created(e, this.addr(), declaration, elements);
     }
     D3D_OK
+}
+
+/// A declaration's 8-byte `D3DVERTEXELEMENT9`s at `elements` up to and including `D3DDECL_END`
+/// (stream 0xFF).
+fn declaration_elements(e: &Engine, elements: u32) -> Vec<u8> {
+    let mut at = elements;
+    loop {
+        let stream = e.mem.u16(at);
+        at += 8;
+        if stream == DECL_END_STREAM {
+            break;
+        }
+    }
+    e.mem.bytes(elements, at - elements)
+}
+
+// ---- Stage 4, PR 4.1 (`measure\dx9-removal` DESIGN.md B.2, B.7): shaders and declarations made
+// natively (`engine_core::native_draw::Resources`). The game's code that made them through the
+// device's slots and counted them through their own interface calls these (no device vtable, no
+// device entry); the object stays the model's (its address is the handle the game keeps, the
+// bindings and the sections take it as before), its table traps, and its creation reaches the
+// renderer's converter in the stream's order (the same command the device's slot sends).
+
+/// The layer's side of `engine_core::native_draw::Resources` (`super::d3d9device`'s hooks).
+pub(super) const NATIVE_RESOURCES: engine_core::native_draw::Resources =
+    engine_core::native_draw::Resources {
+        on: native_on,
+        create_shader: native_create_shader,
+        create_declaration: native_create_declaration,
+        add_ref: native_add_ref,
+        release: native_release,
+        trap_code: NATIVE_CODE,
+    };
+
+/// Whether the run's shaders and declarations are made natively: as a section opens, only when
+/// wgpu alone draws (the real Direct3D 9 backend and the tee make their own from the commands, which
+/// stay the same, but a fallback keeps every path as it was) and the stream is not recorded.
+fn native_on(_e: &Engine) -> bool {
+    super::d3d9device::native::resources_allowed()
+}
+
+/// The device's `CreateVertexShader` (`pixel` false) or `CreatePixelShader`, made natively: as
+/// [`create_vertex_shader`] (a null function or out answers `D3DERR_INVALIDCALL`), the object's
+/// table the trapping one. The device lock is taken here (no device entry takes it).
+fn native_create_shader(e: &mut Engine, device: u32, pixel: bool, function: u32, out: u32) -> u32 {
+    let _device = engine_core::real_threads::device_guard(e);
+    if function == 0 || out == 0 {
+        return D3DERR_INVALIDCALL;
+    }
+    let tokens = shader_tokens(e, function);
+    let code = if pixel {
+        PIXEL_SHADER_CODE
+    } else {
+        VERTEX_SHADER_CODE
+    };
+    let shader = make_as(
+        e,
+        Ptr::new(device),
+        code,
+        Kind::Shader { tokens: Vec::new() },
+        true,
+    );
+    e.mem.set_u32(out, shader);
+    super::d3d9real::shader_created(e, device, shader, pixel, &tokens);
+    let r = resources(e);
+    if let Some(o) = r.objects.get_mut(&shader) {
+        o.kind = Kind::Shader { tokens };
+    }
+    first_native(r);
+    r.native.made[usize::from(pixel)] += 1;
+    D3D_OK
+}
+
+/// The device's `CreateVertexDeclaration`, made natively: as [`create_vertex_declaration`].
+fn native_create_declaration(e: &mut Engine, device: u32, elements: u32, out: u32) -> u32 {
+    let _device = engine_core::real_threads::device_guard(e);
+    if elements == 0 || out == 0 {
+        return D3DERR_INVALIDCALL;
+    }
+    let bytes = declaration_elements(e, elements);
+    let declaration = make_as(
+        e,
+        Ptr::new(device),
+        DECLARATION_CODE,
+        Kind::Declaration {
+            elements: Vec::new(),
+        },
+        true,
+    );
+    e.mem.set_u32(out, declaration);
+    super::d3d9real::declaration_created(e, device, declaration, &bytes);
+    let r = resources(e);
+    if let Some(o) = r.objects.get_mut(&declaration) {
+        o.kind = Kind::Declaration { elements: bytes };
+    }
+    first_native(r);
+    r.native.made[2] += 1;
+    D3D_OK
+}
+
+/// The log's line at the run's first native resource.
+fn first_native(r: &Resources) {
+    if r.native.made == [0; 3] {
+        eprintln!(
+            "NV_NATIVE_DRAW=1: the game's shaders and vertex declarations are made for the renderer directly (no Direct3D 9 device call; their old interface traps)"
+        );
+    }
+}
+
+/// A native shader's or declaration's count raised (its `AddRef`): the count after.
+fn native_add_ref(e: &mut Engine, object: u32) -> u32 {
+    let _device = engine_core::real_threads::device_guard(e);
+    resources(e).native.add_refs += 1;
+    add_ref(e, Ptr::new(object))
+}
+
+/// A native shader's or declaration's count given back (its `Release`): as [`release`].
+fn native_release(e: &mut Engine, object: u32) -> u32 {
+    let _device = engine_core::real_threads::device_guard(e);
+    resources(e).native.releases += 1;
+    release(e, Ptr::new(object))
+}
+
+/// A creation of kind `kind` (0 a vertex shader, 1 a pixel shader, 2 a declaration) through the
+/// device's slot: while the run makes them natively, counted for the log and its caller named the
+/// first time (what still makes them the old way).
+#[inline]
+fn old_way(e: &mut Engine, kind: usize) {
+    if engine_core::native_draw::resources_on(e) {
+        old_way_named(e, kind);
+    }
+}
+
+#[cold]
+#[inline(never)]
+fn old_way_named(e: &mut Engine, kind: usize) {
+    let mut top = e.call_stack.iter().rev().copied();
+    let key = [0; OLD_WAY_FRAMES].map(|_| top.next().unwrap_or(0));
+    let chain: Vec<String> = e
+        .call_stack
+        .iter()
+        .rev()
+        .take(12)
+        .map(|a| format!("{a:08x}"))
+        .collect();
+    let n = &mut resources(e).native;
+    n.old_way[kind] += 1;
+    if n.named.len() < OLD_WAY_NAMED && !n.named.contains(&key) {
+        n.named.push(key);
+        eprintln!(
+            "NV_NATIVE_DRAW: a {} made the old way (the device's slot), called from {}",
+            ["vertex shader", "pixel shader", "vertex declaration"][kind],
+            chain.join(" < ")
+        );
+    }
+}
+
+/// Tests: what the native resources did: made [vertex, pixel, declarations], counts raised, given
+/// back, objects gone, made the old way.
+#[cfg(test)]
+pub(super) fn native_counts_for_tests(e: &mut Engine) -> ([u64; 3], u64, u64, u64, [u64; 3]) {
+    let n = &resources(e).native;
+    (n.made, n.add_refs, n.releases, n.gone, n.old_way)
+}
+
+/// The log's line of the native resources (with each report of the sections).
+pub(super) fn native_report(r: &Resources) {
+    let n = &r.native;
+    if n.made == [0; 3] && n.old_way == [0; 3] {
+        return;
+    }
+    eprintln!(
+        "NV_NATIVE_DRAW: resources made natively since the start [vertex shaders, pixel shaders, declarations] {:?}; {} counts raised and {} given back through the layer, {} native objects gone, {} alive; made the old way {:?}",
+        n.made,
+        n.add_refs,
+        n.releases,
+        n.gone,
+        r.objects.values().filter(|o| o.native).count(),
+        n.old_way,
+    );
+}
+
+/// A native object's trapping table's slot `slot` was called: code that still treats it as a
+/// Direct3D 9 object (stage 4's proof: the run stops, the caller named).
+#[cold]
+#[inline(never)]
+fn trap(e: &mut Engine, this: Ptr, slot: usize) -> u32 {
+    let kind = match resources(e).objects.get(&this.addr()).map(|o| o.code) {
+        Some(VERTEX_SHADER_CODE) => "vertex shader",
+        Some(PIXEL_SHADER_CODE) => "pixel shader",
+        Some(DECLARATION_CODE) => "vertex declaration",
+        _ => "object (gone)",
+    };
+    let chain: Vec<String> = e
+        .call_stack
+        .iter()
+        .rev()
+        .take(14)
+        .map(|a| format!("{a:08x}"))
+        .collect();
+    let line = format!(
+        "NV_NATIVE_DRAW: TRAP: a native {kind} ({:08x}) reached through its old Direct3D 9 interface ({}, slot {:#x}) on thread {}, called from {}",
+        this.addr(),
+        SHADER_SLOTS[slot],
+        4 * slot,
+        e.thread_index(),
+        chain.join(" < ")
+    );
+    eprintln!("{line}");
+    panic!("{line}");
+}
+
+fn trap_query_interface(e: &mut Engine, this: Ptr, _iid: u32, _out: u32) -> u32 {
+    trap(e, this, 0)
+}
+
+fn trap_add_ref(e: &mut Engine, this: Ptr) -> u32 {
+    trap(e, this, 1)
+}
+
+fn trap_release(e: &mut Engine, this: Ptr) -> u32 {
+    trap(e, this, 2)
+}
+
+fn trap_get_device(e: &mut Engine, this: Ptr, _out: u32) -> u32 {
+    trap(e, this, 3)
+}
+
+fn trap_get_bytes(e: &mut Engine, this: Ptr, _data: u32, _size: u32) -> u32 {
+    trap(e, this, 4)
 }
 
 /// `QueryInterface(iid, out)`: `IUnknown`, and for buffers `IDirect3DResource9` and their own
@@ -682,6 +954,9 @@ pub(super) fn destroy(e: &mut Engine, this: Ptr) {
             .objects
             .remove(&this.addr())
             .expect("the object");
+        if o.native {
+            resources(e).native.gone += 1;
+        }
         if let Kind::Buffer { bits, staging, .. } = o.kind {
             e.mem.free(bits);
             // A buffer destroyed while locked: its staging block goes with it.

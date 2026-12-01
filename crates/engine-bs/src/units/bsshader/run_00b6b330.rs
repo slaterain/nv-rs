@@ -305,16 +305,17 @@ const HELD_GROUP_00B6B100: u32 = 0x00b6_b100;
 /// `00b6b100` answers (the renderer's slot +0xc8 when null) with flags 0
 /// (`BeginUsingRenderTargetGroup`).
 ///
-/// Port-added (PR 3.2): as [`fn_00b6b7d0`], one native section of the frame's own calls.
+/// Port-added (PR 3.2): as [`fn_00b6b7d0`], one native section of the frame's own calls, opened
+/// after the early return (REVIEW-1297 nit 5: no empty section without targets).
 pub fn fn_00b6b840(e: &mut Engine) {
-    engine_core::native_draw::pass(e, engine_core::native_draw::Pass::Frame, begin_held_in);
-}
-
-/// [`fn_00b6b840`]'s begin.
-fn begin_held_in(e: &mut Engine) {
     if e.global::<u32>(TARGET_COUNT_011FA020) == 0 {
         return;
     }
+    engine_core::native_draw::pass(e, engine_core::native_draw::Pass::Frame, begin_held_in);
+}
+
+/// [`fn_00b6b840`]'s begin, with targets held.
+fn begin_held_in(e: &mut Engine) {
     let renderer = e.global::<u32>(GLOBAL_011F4748);
     fn_00b6b330(e, Ptr::new(renderer));
     e.call(FN_00B6B0B0, &args![]);
