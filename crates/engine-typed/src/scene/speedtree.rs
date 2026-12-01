@@ -210,7 +210,8 @@ pub fn distance(e: &mut Engine, this: Ptr, other: Ptr) -> f32 {
     };
     let (z, y, x) = (square(e, 8), square(e, 4), square(e, 0));
     let sum = x87_store32(x87_add(z, x87_add(y, x)));
-    let root = ((sum as i32) >> 1) as u32;
+    // `SAR` by one: the sign bit kept.
+    let root = (sum >> 1) | (sum & 0x8000_0000);
     f32::from_bits(x87_quiet_bits(root.wrapping_add(SQRT_BIAS)))
 }
 
@@ -228,7 +229,7 @@ pub fn discrete_branch_lod_level(e: &mut Engine, this: Ptr, lod: f32) -> u16 {
     let value = x87_mul(x87_sub(ONE, x87_load32(lod)), f64::from(levels));
     let whole = typed_call!(crt::FAMILY, 0x00ec_62c0, crt::math::ftol2_sse(e, value));
     let level = crt::low_half(crt::low_word(whole));
-    if i32::from(level as i16) == levels {
+    if i32::from(i16::from_ne_bytes(level.to_ne_bytes())) == levels {
         level.wrapping_sub(1)
     } else {
         level
