@@ -591,6 +591,8 @@ struct Now(Option<Pass>);
 impl Now {
     #[inline]
     fn enter(pass: Pass) -> Now {
+        #[cfg(any(test, feature = "test-support"))]
+        testing::ENTERED.with(|n| n.set(n.get() + 1));
         Now(PASS_NOW.with(|p| p.replace(Some(pass))))
     }
 }
@@ -752,6 +754,17 @@ pub mod testing {
     /// What the stand-in took on this thread since [`native_on`], emptied.
     pub fn taken() -> Vec<String> {
         TAKEN.with(|t| std::mem::take(&mut *t.borrow_mut()))
+    }
+
+    thread_local! {
+        /// The frame's passes this thread entered ([`pass`]).
+        pub(super) static ENTERED: Cell<u64> = const { Cell::new(0) };
+    }
+
+    /// How many of the frame's passes ([`pass`], [`pass_for_tests`]) this thread has entered, with
+    /// or without a section: a test sees a pass that was entered for nothing.
+    pub fn passes_entered() -> u64 {
+        ENTERED.with(Cell::get)
     }
 
     /// A native object of the stand-in for a test to give the game's code (its count 1).

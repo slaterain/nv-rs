@@ -739,6 +739,20 @@ mod n070_tests {
         assert_eq!(e.call_log.take().unwrap().len(), 1);
     }
 
+    /// Port-added (REVIEW-1297 nit 5): without targets no pass is entered (with `NV_NATIVE_DRAW`
+    /// no empty section of the frame's own calls); with them, one.
+    #[test]
+    fn fn_00b6b840_enters_no_pass_without_targets() {
+        use engine_core::native_draw::testing::passes_entered;
+        let (mut e, _) = rig(0, 0x5555);
+        let before = passes_entered();
+        e.call(0x00b6_b840, &args![]);
+        assert_eq!(passes_entered(), before, "none without targets");
+        let (mut e, _) = rig(1, 0x5555);
+        e.call(0x00b6_b840, &args![]);
+        assert_eq!(passes_entered(), before + 1);
+    }
+
     /// Port-added (PR 3.2): the held group's begin runs as a pass of the frame's own calls
     /// (`engine_core::native_draw::pass`, a native section with `NV_NATIVE_DRAW`).
     #[test]

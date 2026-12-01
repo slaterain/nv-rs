@@ -6062,6 +6062,37 @@ mod tests {
         assert_eq!(pass_now(), None, "the passes ended");
     }
 
+    /// Port-added (REVIEW-1297 nit 5): without the margins and without the Eyefinity test's side
+    /// bars the margins' end enters no pass (with `NV_NATIVE_DRAW` no empty section), the Eyefinity
+    /// test asked outside one; with the margins it is asked inside the scissor end's pass (the exe
+    /// asks it once, after the end).
+    #[test]
+    fn plain_world_frame_margins_end_enters_no_pass_for_nothing() {
+        use engine_core::native_draw::{pass_now, testing::passes_entered, Pass};
+        let seen = Rc::new(RefCell::new(Vec::new()));
+        for margins in [false, true] {
+            let (mut r, this, _) = frame_rig(0);
+            r.set(0x0070_9cb0, &[1]);
+            if margins {
+                r.set(0x004d_ee10, &[1000]);
+                r.set(0x004d_ee70, &[500]);
+            }
+            let watched = seen.clone();
+            r.e.register_double(0x004d_e080, move |_, _| {
+                watched.borrow_mut().push(pass_now());
+                Ret::default()
+            });
+            let before = passes_entered();
+            r.run(0x00870bd0, &args![this, 0u32, 0u32]);
+            assert_eq!(
+                passes_entered() - before,
+                if margins { 2 } else { 0 },
+                "the scissor's pass and its end's, or none (margins {margins})"
+            );
+        }
+        assert_eq!(*seen.borrow(), vec![None, Some(Pass::Frame)]);
+    }
+
     #[test]
     fn plain_world_frame_letterbox_is_skipped_when_disabled() {
         let (mut r, this, _) = frame_rig(0);
