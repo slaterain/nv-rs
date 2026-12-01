@@ -51,6 +51,7 @@ pub mod script_lines;
 pub mod scripts;
 pub mod setup;
 pub mod shader;
+pub mod speedtree;
 
 /// The function a virtual call on `this` through vtable `slot` reaches: the word in that slot of
 /// `this`'s vtable, read as `Engine::vcall` reads both words (an unmapped object or vtable stops here
@@ -111,7 +112,7 @@ macro_rules! image {
 /// its tests read (a family left out here is never registered; the repository hygiene test
 /// `every_declared_family_is_provided` finds a `pub static .. : Family` of any crate that no list
 /// or `provide` call names).
-pub static FAMILIES: [&engine_core::typed::Family; 35] = [
+pub static FAMILIES: [&engine_core::typed::Family; 36] = [
     &crate::lockfree::LOCKFREE,
     &crate::culling::CULLING,
     &crate::pathing::PATHING,
@@ -147,6 +148,7 @@ pub static FAMILIES: [&engine_core::typed::Family; 35] = [
     &crate::scene_node::SCENE_NODE,
     &crate::game_update::GAME_UPDATE,
     &crate::havok::HAVOK,
+    &crate::speedtree::SPEEDTREE,
 ];
 
 /// This crate's part in `Engine::new`, as the `engine` facade takes each engine crate's: it
@@ -170,7 +172,7 @@ mod tests {
     use engine_core::typed::{parse_switch, Family, Mode};
 
     /// This crate's families, in the order `units::funcs` provides them.
-    fn families() -> [&'static Family; 35] {
+    fn families() -> [&'static Family; 36] {
         crate::FAMILIES
     }
 
@@ -182,7 +184,7 @@ mod tests {
     /// hud on their tests and reviews (2026-11-21), setup on its tests (2026-11-21), archives on its tests
     /// (2026-11-23), ai_queries, cell_refs and navmesh_edges on their tests (2026-11-25), interface, ai,
     /// forms, extra_data and scene_node on their tests (2026-11-25), game_update on its tests
-    /// (2026-11-28), havok on its tests (2026-11-30);
+    /// (2026-11-28), havok on its tests (2026-11-30), speedtree on its tests (2026-12-01);
     /// `NV_TYPED=off` or `<family>:off` turns one off.
     #[test]
     fn families_past_their_gate_are_on_by_default() {
@@ -229,7 +231,8 @@ mod tests {
                 "extra_data",
                 "scene_node",
                 "game_update",
-                "havok"
+                "havok",
+                "speedtree"
             ]
         );
         let defaults = parse_switch(None, &families).unwrap();
@@ -240,11 +243,11 @@ mod tests {
         assert!(off.iter().all(|m| *m == Mode::Off));
         let one_off = parse_switch(Some("shader:off"), &families).unwrap();
         assert_eq!(one_off[3], Mode::Off);
-        assert!(one_off.iter().filter(|m| **m == Mode::On).count() == 34);
+        assert!(one_off.iter().filter(|m| **m == Mode::On).count() == 35);
         // `NV_TYPED=geometry:off` still turns the geometry family (index 12) off, and only it.
         let geometry_off = parse_switch(Some("geometry:off"), &families).unwrap();
         assert_eq!(geometry_off[12], Mode::Off);
-        assert!(geometry_off.iter().filter(|m| **m == Mode::On).count() == 34);
+        assert!(geometry_off.iter().filter(|m| **m == Mode::On).count() == 35);
     }
 
     /// No two of this crate's families (with the core's) hold the same address, past their gate or not:
