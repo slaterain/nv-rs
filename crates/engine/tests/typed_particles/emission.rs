@@ -764,6 +764,9 @@ fn emitter_controller(
     e.mem.set_u32(c + 0x34, birth);
     // The emitter-active one: posed (kind bit 1, on at time 0 by the case) or keyed by `keys`.
     let active = interpolator(e, 0);
+    // Its slot +0xd8 (the stand-in) answers the interpolator itself, so the update gets past
+    // `GetEmitterActiveInterpolator` (a null answer ends it before the walk).
+    e.mem.set_u32(active + 0x58, active);
     e.mem.set_u8(active + 0x54, ((kind >> 1) & 1) as u8);
     e.mem.set_u8(active + 0x50, (keys & 1) as u8);
     let patterns: [&[(u32, u8)]; 4] = [
@@ -785,21 +788,22 @@ fn emitter_controller(
 
 #[test]
 fn particles_emitter_update() {
-    // The flags (inactive, active, active with 0x20, with the cycle bits); the last time ("no time",
-    // one, above the time); the interpolators' kind (bit 0 the birth rate posed, bit 1 the active one
+    // The flags (active, inactive, active with 0x20, with the cycle bits); the last time ("no time",
+    // one, above the time: both of those reset the last scaled time); the interpolators' kind (bit 0 the birth rate posed, bit 1 the active one
     // posed, bit 2 the birth rate a blend, bit 3 the last birth rate the same); the keys (bit 0 the
-    // posed value, the rest the pattern); the last scaled time ("no time", 0.1, 0.9: wrapped past
-    // the time); the last active state; the time and the target's time.
+    // posed value, the rest the pattern); the last scaled time (0.9: wrapped past the time, "no time",
+    // 0.1); the last active state; the time and the target's time. The plain case is a keyed walk that
+    // wrapped, so each input varies from there.
     for base in BY_THREAD_DISPATCH_TRANSLATED {
         Diff::new(entry!(0x00c1_c630, emitter_ctlr::update(Ptr<_>, Ptr<_>)))
             .emission(base)
             .inputs(&inputs(&[
                 &[
-                    Input::Of(&[0, 0x08, 0x28, 0x0e]),
+                    Input::Of(&[0x08, 0, 0x28, 0x0e]),
                     Input::Of(&[NO_TIME, ONE, TEN]),
                     Input::Of(&[0, 1, 2, 3, 4, 6, 8, 10]),
                     Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7]),
-                    Input::Of(&[NO_TIME, 0x3dcc_cccd, 0x3f66_6666]),
+                    Input::Of(&[0x3f66_6666, NO_TIME, 0x3dcc_cccd]),
                     Input::Flag,
                 ],
                 &[Input::F32Swept(0x3f00_0000), Input::F32Swept(TWO)],
@@ -842,6 +846,47 @@ fn particles_emitter_update() {
                 let emitter = e.mem.u32(c + 0x3c);
                 e.mem.set_u32(emitter + 0x48, ONE);
                 let time = block(e, 0xc, &[0x3fc0_0000, 1, 0]);
+                vec![c, time]
+            })
+            .run()
+            .assert_same();
+    }
+}
+
+/// The keyed walk over the emitter-active keys, every pattern from a last scaled time before the time
+/// (0.1) and after it (0.9: wrapped, the key range added to the emit time), the last state on or
+/// off, the birth rate keyed, posed or a blend: each active stretch emitted.
+#[test]
+fn particles_emitter_update_keyed_walk() {
+    for base in BY_THREAD_DISPATCH_TRANSLATED {
+        Diff::new(entry!(0x00c1_c630, emitter_ctlr::update(Ptr<_>, Ptr<_>)))
+            .emission(base)
+            .inputs(&inputs(&[
+                &[
+                    Input::Of(&[0, 2, 4, 6]),
+                    Input::Of(&[0x3dcc_cccd, 0x3f66_6666]),
+                    Input::Flag,
+                    Input::Of(&[0, 1, 4]),
+                ],
+                // Two floats the world does not read (the controller's times are at 6 and 7).
+                &[Input::F32Swept(ONE), Input::F32Swept(ONE)],
+                &[Input::F32Swept(0x3f00_0000), Input::F32Swept(TWO)],
+                &P3,
+            ]))
+            .max_cases(96)
+            .setup(|e, case| {
+                emission_stand_ins(e, &[3]);
+                let c = emitter_controller(
+                    e,
+                    case,
+                    0x08,
+                    NO_TIME,
+                    case.word(3),
+                    case.word(0),
+                    case.word(1),
+                    case.word(2),
+                );
+                let time = block(e, 0xc, &[bits(case, 6), 1, 0]);
                 vec![c, time]
             })
             .run()
