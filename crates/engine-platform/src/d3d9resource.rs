@@ -32,8 +32,10 @@ pub const PIXEL_SHADER_CODE: u32 = CODE_BASE + 0x0740;
 pub const DECLARATION_CODE: u32 = CODE_BASE + 0x0780;
 /// The code of the table of the shaders, declarations (stage 4, PR 4.1, [`native_create_shader`])
 /// and vertex and index buffers (PR 4.2, [`native_create_buffer`]) made natively: every slot traps
-/// ([`trap`]), so code that still calls one through its Direct3D 9 interface stops the run, named.
-/// Its 14 slots are a buffer's (a shader's or a declaration's five are the first five).
+/// ([`trap`]), so code that still calls one through its Direct3D 9 interface is named: the run
+/// stops with `NV_NATIVE_DRAW_CHECK` (and in this crate's tests); otherwise each caller is named
+/// once and the call goes on as the old slot's. Its 14 slots are a buffer's (a shader's or a
+/// declaration's five are the first five; past them it stops).
 pub const NATIVE_CODE: u32 = CODE_BASE + 0x07c0;
 /// Where that table is: a page of the layer's own outside the game's heap (`engine_core::mem`'s
 /// `PLATFORM_AREA`, beside Bink's state page), mapped and filled with the first resource object, so
@@ -762,19 +764,21 @@ pub(super) const NATIVE_RESOURCES: engine_core::native_draw::Resources =
         trap_code: NATIVE_CODE,
     };
 
-/// Whether the run's shaders and declarations are made natively: as a section opens, only when
-/// wgpu alone draws (the real Direct3D 9 backend and the tee make their own from the commands, which
-/// stay the same, but a fallback keeps every path as it was) and the stream is not recorded.
+/// Whether the run's shaders, declarations and vertex and index buffers are made natively: as a
+/// section opens, only when wgpu alone draws (the real Direct3D 9 backend and the tee make their own
+/// from the commands, which stay the same, but a fallback keeps every path as it was) and the
+/// stream is not recorded.
 fn native_on(_e: &Engine) -> bool {
     super::d3d9device::native::resources_allowed()
 }
 
 /// The device's `CreateVertexShader` (`pixel` false) or `CreatePixelShader`, made natively: as
 /// [`create_vertex_shader`] (a null function or out answers `D3DERR_INVALIDCALL`), the object's
-/// table the trapping one. The device lock is taken here (no device entry takes it).
+/// table the trapping one. The device lock is taken here (no device entry takes it), as the device
+/// entry takes it for the slot this stands in for (`device_call_guard`, REVIEW-1319 low 3).
 fn native_create_shader(e: &mut Engine, device: u32, pixel: bool, function: u32, out: u32) -> u32 {
     old_call_step(e, device, if pixel { 4 * 106 } else { 4 * 91 });
-    let _device = engine_core::real_threads::device_guard(e);
+    let _device = engine_core::real_threads::device_call_guard(e);
     if function == 0 || out == 0 {
         return D3DERR_INVALIDCALL;
     }
@@ -805,7 +809,7 @@ fn native_create_shader(e: &mut Engine, device: u32, pixel: bool, function: u32,
 /// The device's `CreateVertexDeclaration`, made natively: as [`create_vertex_declaration`].
 fn native_create_declaration(e: &mut Engine, device: u32, elements: u32, out: u32) -> u32 {
     old_call_step(e, device, 4 * 86);
-    let _device = engine_core::real_threads::device_guard(e);
+    let _device = engine_core::real_threads::device_call_guard(e);
     if elements == 0 || out == 0 {
         return D3DERR_INVALIDCALL;
     }
@@ -851,10 +855,10 @@ fn native_slot_own(e: &Engine, device: u32, slot: u32) -> bool {
 /// The device's `CreateVertexBuffer` or `CreateIndexBuffer` (stage 4, PR 4.2), made natively: as
 /// [`create_vertex_buffer`] and [`create_index_buffer`] ([`make_buffer`]: the same checks and
 /// answers, the same memory and command), the object's table the trapping one. The device lock is
-/// taken here.
+/// taken here, as the device entry takes it (REVIEW-1319 low 3).
 fn native_create_buffer(e: &mut Engine, device: u32, b: NewBuffer, out: u32) -> u32 {
     old_call_step(e, device, if b.index { 4 * 27 } else { 4 * 26 });
-    let _device = engine_core::real_threads::device_guard(e);
+    let _device = engine_core::real_threads::device_call_guard(e);
     let hr = make_buffer(e, Ptr::new(device), b, Ptr::new(out), true);
     if hr == D3D_OK {
         let r = resources(e);
@@ -866,11 +870,18 @@ fn native_create_buffer(e: &mut Engine, device: u32, b: NewBuffer, out: u32) -> 
 
 /// A native buffer's `Lock` (stage 4, PR 4.2): the layer's lock of the buffer ([`lock`]: the same
 /// model, the same range kept for the unlock's upload) with no vtable read and no call by address,
-/// the device lock taken here. Dynamic geometry locks many times a frame: this adds nothing to the
-/// old call but the layer's count.
+/// the device lock taken here as the device entry takes it for the old slot (`device_call_guard`:
+/// a world-draw half's hold given up to a waiting thread, REVIEW-1319 low 3). Dynamic geometry locks
+/// many times a frame: this adds nothing to the old call but the layer's count.
 fn native_lock(e: &mut Engine, buffer: u32, offset: u32, size: u32, out: u32, flags: u32) -> u32 {
-    let _device = engine_core::real_threads::device_guard(e);
+    let _device = engine_core::real_threads::device_call_guard(e);
     own_slot_step(e, buffer, 11);
+    lock_counted(e, buffer, offset, size, out, flags)
+}
+
+/// [`native_lock`]'s work under the device lock, the time slice counted by the caller (a trap's
+/// forward: its vtable call counted it, REVIEW-1319 low 2).
+fn lock_counted(e: &mut Engine, buffer: u32, offset: u32, size: u32, out: u32, flags: u32) -> u32 {
     let hr = lock(e, Ptr::new(buffer), offset, size, Ptr::new(out), flags);
     native_counts(e).locks += 1;
     hr
@@ -878,8 +889,13 @@ fn native_lock(e: &mut Engine, buffer: u32, offset: u32, size: u32, out: u32, fl
 
 /// A native buffer's `Unlock`, as [`native_lock`] ([`unlock`]: the locked range goes to the renderer).
 fn native_unlock(e: &mut Engine, buffer: u32) -> u32 {
-    let _device = engine_core::real_threads::device_guard(e);
+    let _device = engine_core::real_threads::device_call_guard(e);
     own_slot_step(e, buffer, 12);
+    unlock_counted(e, buffer)
+}
+
+/// [`native_unlock`]'s work, as [`lock_counted`].
+fn unlock_counted(e: &mut Engine, buffer: u32) -> u32 {
     let hr = unlock(e, Ptr::new(buffer));
     native_counts(e).unlocks += 1;
     hr
@@ -887,8 +903,13 @@ fn native_unlock(e: &mut Engine, buffer: u32) -> u32 {
 
 /// A native buffer's `GetDesc`, as [`native_lock`] ([`buffer_get_desc`]).
 fn native_buffer_desc(e: &mut Engine, buffer: u32, out: u32) -> u32 {
-    let _device = engine_core::real_threads::device_guard(e);
+    let _device = engine_core::real_threads::device_call_guard(e);
     own_slot_step(e, buffer, 13);
+    desc_counted(e, buffer, out)
+}
+
+/// [`native_buffer_desc`]'s work, as [`lock_counted`].
+fn desc_counted(e: &mut Engine, buffer: u32, out: u32) -> u32 {
     let hr = buffer_get_desc(e, Ptr::new(buffer), Ptr::new(out));
     native_counts(e).descs += 1;
     hr
@@ -908,7 +929,7 @@ fn native_counts(e: &mut Engine) -> &mut NativeCounts {
 fn first_native(r: &Resources) {
     if r.native.made == [0; NATIVE_KINDS] {
         eprintln!(
-            "NV_NATIVE_DRAW=1: the game's shaders, vertex declarations and vertex and index buffers are made for the renderer directly (no Direct3D 9 device call; their old interface traps)"
+            "NV_NATIVE_DRAW (on unless 0): the game's shaders, vertex declarations and vertex and index buffers are made for the renderer directly (no Direct3D 9 device call; their old interface traps)"
         );
     }
 }
@@ -938,17 +959,28 @@ fn own_slot_step(e: &mut Engine, object: u32, slot: u32) {
 
 /// A native object's count raised (its `AddRef`): the count after.
 fn native_add_ref(e: &mut Engine, object: u32) -> u32 {
-    // The device lock first: the step looks the object up in the layer's state (REVIEW-1303 medium 1).
-    let _device = engine_core::real_threads::device_guard(e);
+    // The device lock first: the step looks the object up in the layer's state (REVIEW-1303 medium
+    // 1), taken as the device entry takes it (REVIEW-1319 low 3).
+    let _device = engine_core::real_threads::device_call_guard(e);
     own_slot_step(e, object, 1);
+    add_ref_counted(e, object)
+}
+
+/// [`native_add_ref`]'s work, as [`lock_counted`].
+fn add_ref_counted(e: &mut Engine, object: u32) -> u32 {
     resources(e).native.add_refs += 1;
     add_ref(e, Ptr::new(object))
 }
 
 /// A native object's count given back (its `Release`): as [`release`].
 fn native_release(e: &mut Engine, object: u32) -> u32 {
-    let _device = engine_core::real_threads::device_guard(e);
+    let _device = engine_core::real_threads::device_call_guard(e);
     own_slot_step(e, object, 2);
+    release_counted(e, object)
+}
+
+/// [`native_release`]'s work, as [`lock_counted`].
+fn release_counted(e: &mut Engine, object: u32) -> u32 {
     resources(e).native.releases += 1;
     release(e, Ptr::new(object))
 }
@@ -1025,13 +1057,37 @@ pub(super) fn native_report(r: &Resources) {
     );
 }
 
+thread_local! {
+    /// Whether a [`trap`] stops the run on this thread whatever `NV_NATIVE_DRAW_CHECK` says:
+    /// `Some(true)` in this crate's tests (their default), `Some(false)` where a test checks the
+    /// forwards a player's run takes (REVIEW-1319 low 2), `None` the run's own answer.
+    static TRAP_STOPS: std::cell::Cell<Option<bool>> =
+        const { std::cell::Cell::new(if cfg!(test) { Some(true) } else { None }) };
+}
+
+/// Tests: whether a trap stops the run on this thread ([`TRAP_STOPS`]).
+#[cfg(test)]
+pub(super) fn trap_stops_for_tests(stops: Option<bool>) {
+    TRAP_STOPS.with(|t| t.set(stops));
+}
+
+/// Tests: the callers [`trap`] named in the log so far (slot and four guest frames).
+#[cfg(test)]
+pub(super) fn traps_named_for_tests() -> Vec<(usize, [u32; 4])> {
+    TRAPS_NAMED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
+}
+
 /// A native object's trapping table's slot `slot` was called: code that still treats it as a
 /// Direct3D 9 object. Stage 4's proof: with `NV_NATIVE_DRAW_CHECK` (the game check runs) and in this
 /// crate's tests the run stops, the caller named. Otherwise (REVIEW-1303 nit 3: a path a census
 /// missed must not crash a player's game) each caller is named once in the log and the call goes
 /// on to what the object's old slot did ([`trap_forward`]): `Some(answer)`; `None` for a slot the
-/// old object does not provide either (a buffer's private data and priority), which stops the run
-/// as the old object's open slot did.
+/// old object does not provide either, which stops the run as the old object's open slot did: a
+/// buffer's private data and priority (4 to 8), and every slot past a shader's or a declaration's
+/// five (REVIEW-1319 low 2: the table has a buffer's 14, and the old shader table nothing there).
 #[cold]
 #[inline(never)]
 fn trap(e: &mut Engine, this: Ptr, slot: usize) -> Option<()> {
@@ -1061,8 +1117,12 @@ fn trap(e: &mut Engine, this: Ptr, slot: usize) -> Option<()> {
         chain.join(" < ")
     );
     let gone = kind == "object (gone)";
-    let provided = !(slots.len() == BUFFER_SLOTS.len() && (4..=8).contains(&slot));
-    if cfg!(test) || engine_core::native_draw::check_on() || gone || !provided {
+    let buffer = slots.len() == BUFFER_SLOTS.len();
+    let provided = slot < slots.len() && !(buffer && (4..=8).contains(&slot));
+    let stops = TRAP_STOPS
+        .with(std::cell::Cell::get)
+        .unwrap_or_else(engine_core::native_draw::check_on);
+    if stops || gone || !provided {
         eprintln!("{line}");
         panic!("{line}");
     }
@@ -1092,7 +1152,9 @@ const DECLARATION_SLOTS: [&str; 5] = [
 
 /// What the old slot did, after a [`trap`] that let the call go on. The device lock first: the
 /// trap looks the object up in the layer's state, and the slot's work reaches it (as REVIEW-1303
-/// medium 1's `AddRef` and `Release`; the lock is taken again inside, which it allows).
+/// medium 1's `AddRef` and `Release`), held through the forward. The time slice is not counted
+/// again (REVIEW-1319 low 2): the vtable call that reached the trap counted it once, as the vtable
+/// call of the old slot did, so a forward takes the layer's work without its own step.
 fn trap_forward(
     e: &mut Engine,
     this: Ptr,
@@ -1108,37 +1170,33 @@ fn trap_forward(
 
 fn trap_query_interface(e: &mut Engine, this: Ptr, iid: u32, out: u32) -> u32 {
     trap_forward(e, this, 0, |e| {
-        let _device = engine_core::real_threads::device_guard(e);
         query_interface(e, this, Ptr::new(iid), Ptr::new(out))
     })
 }
 
 fn trap_add_ref(e: &mut Engine, this: Ptr) -> u32 {
-    trap_forward(e, this, 1, |e| native_add_ref(e, this.addr()))
+    trap_forward(e, this, 1, |e| add_ref_counted(e, this.addr()))
 }
 
 fn trap_release(e: &mut Engine, this: Ptr) -> u32 {
-    trap_forward(e, this, 2, |e| native_release(e, this.addr()))
+    trap_forward(e, this, 2, |e| release_counted(e, this.addr()))
 }
 
 fn trap_get_device(e: &mut Engine, this: Ptr, out: u32) -> u32 {
-    trap_forward(e, this, 3, |e| {
-        let _device = engine_core::real_threads::device_guard(e);
-        get_device(e, this, Ptr::new(out))
-    })
+    trap_forward(e, this, 3, |e| get_device(e, this, Ptr::new(out)))
 }
 
 /// Slot 4: a shader's `GetFunction`, a declaration's `GetDeclaration`; a buffer's
 /// `SetPrivateData` (not provided: the trap stops the run).
 fn trap_get_bytes(e: &mut Engine, this: Ptr, data: u32, size: u32) -> u32 {
     trap_forward(e, this, 4, |e| {
-        let _device = engine_core::real_threads::device_guard(e);
         get_bytes(e, this, Ptr::new(data), Ptr::new(size))
     })
 }
 
 // A buffer's slots 5 to 13 (PR 4.2): `GetPrivateData` to `GetPriority` (not provided by the old
-// buffer either: the trap stops the run), `PreLoad`, `GetType`, `Lock`, `Unlock`, `GetDesc`.
+// buffer either: the trap stops the run), `PreLoad`, `GetType`, `Lock`, `Unlock`, `GetDesc`. A
+// shader's or a declaration's slots end at 4: the trap stops the run at any of these.
 
 fn trap_5(e: &mut Engine, this: Ptr) -> u32 {
     trap_forward(e, this, 5, |_| unreachable!("not provided"))
@@ -1164,24 +1222,21 @@ fn trap_9(e: &mut Engine, this: Ptr) -> u32 {
 }
 
 fn trap_10(e: &mut Engine, this: Ptr) -> u32 {
-    trap_forward(e, this, 10, |e| {
-        let _device = engine_core::real_threads::device_guard(e);
-        get_type(e, this)
-    })
+    trap_forward(e, this, 10, |e| get_type(e, this))
 }
 
 fn trap_lock(e: &mut Engine, this: Ptr, offset: u32, size: u32, out: u32, flags: u32) -> u32 {
     trap_forward(e, this, 11, |e| {
-        native_lock(e, this.addr(), offset, size, out, flags)
+        lock_counted(e, this.addr(), offset, size, out, flags)
     })
 }
 
 fn trap_unlock(e: &mut Engine, this: Ptr) -> u32 {
-    trap_forward(e, this, 12, |e| native_unlock(e, this.addr()))
+    trap_forward(e, this, 12, |e| unlock_counted(e, this.addr()))
 }
 
 fn trap_get_desc(e: &mut Engine, this: Ptr, out: u32) -> u32 {
-    trap_forward(e, this, 13, |e| native_buffer_desc(e, this.addr(), out))
+    trap_forward(e, this, 13, |e| desc_counted(e, this.addr(), out))
 }
 
 /// `QueryInterface(iid, out)`: `IUnknown`, and for buffers `IDirect3DResource9` and their own

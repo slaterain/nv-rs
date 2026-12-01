@@ -493,7 +493,7 @@ fn open(e: &mut Engine, pass: Pass, serial: u64) -> bool {
     let skip_repeats = super::skip_repeats_in(&mut state.device_objects);
     let n = state.device_objects.native.get_or_insert_with(|| {
         eprintln!(
-            "NV_NATIVE_DRAW=1: the world draw's, the shadow maps', the water's, the first person's, the extra scenes', the image space's, the 3D menus', the interface's, the movies' and the frame's own sets and draws go to the renderer as native packets (no Direct3D 9 model or commands for them)"
+            "NV_NATIVE_DRAW (on unless 0): the world draw's, the shadow maps', the water's, the first person's, the extra scenes', the image space's, the 3D menus', the interface's, the movies' and the frame's own sets and draws go to the renderer as native packets (no Direct3D 9 model or commands for them)"
         );
         Box::new(Section::new(device))
     });

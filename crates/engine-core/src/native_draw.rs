@@ -1,8 +1,13 @@
 //! The world draw recorded natively (`measure\dx9-removal` DESIGN.md B.1-B.6 and B.10, stage 1, PR
 //! 1.1): the switch and the sections.
 //!
-//! `NV_NATIVE_DRAW=1` (read once; off by default): each of the world draw's two halves
-//! (`draw_thread`'s `call_first` and `call_second`) is a native section. Inside one, the game's state
+//! `NV_NATIVE_DRAW` (read once, [`wanted`]): on unless `0` or `off` (on by default since
+//! 2026-12-01, DESIGN F PR 1.3: the game draws without Direct3D 9 wherever wgpu alone draws;
+//! `NV_NATIVE_DRAW=0` keeps the old way). Not part of any preset: the vanilla preset and the
+//! scripted, recorded and measured runs keep it, as they keep the renderer they name (only wgpu
+//! drawing alone takes it, so a run without `NV_D3D9=wgpu` is unchanged). With it each of the world
+//! draw's two halves (`draw_thread`'s `call_first` and `call_second`) is a native section. Inside
+//! one, the game's state
 //! sets and draws on that thread do not reach the Direct3D 9 device model or the command stream: the
 //! platform layer's device functions write them into a recording context (`d3d9_stream::native`),
 //! and its packets reach the renderer as one command whenever anything else would enter the stream.
@@ -343,10 +348,12 @@ pub fn resources_for_tests(on: Option<bool>) {
     RESOURCES_FOR_TESTS.with(|r| r.set(on.map_or(0, |on| 1 + u8::from(on))));
 }
 
-/// Whether this run makes the game's shaders and vertex declarations natively ([`Resources`]):
-/// `NV_NATIVE_DRAW` asked for it, the kept draw records are off and the platform layer agrees
-/// ([`Resources::on`]). Asked at each creation, which is rare (the game's shader package at start,
-/// a declaration when a geometry's layout changes).
+/// Whether this run makes the game's shaders, vertex declarations and vertex and index buffers
+/// natively ([`Resources`]): `NV_NATIVE_DRAW` wants it ([`wanted`], on unless `0`), the kept draw
+/// records are off, the drawing thread is off and the platform layer agrees ([`Resources::on`]:
+/// wgpu alone draws). Asked at each creation: the game's shader package at start, a declaration
+/// when a geometry's layout changes, and the geometry manager's buffers (about 11,000 on the whole
+/// mods route).
 pub fn resources_on(e: &Engine) -> bool {
     let wanted = match RESOURCES_FOR_TESTS.with(Cell::get) {
         0 => wanted(),
@@ -567,15 +574,42 @@ pub fn check_on() -> bool {
         || *ON.get_or_init(|| parse(std::env::var("NV_NATIVE_DRAW_CHECK").ok().as_deref()))
 }
 
-/// `NV_NATIVE_DRAW`: `1` or `on` turns the sections on.
+/// `NV_NATIVE_DRAW_CHECK`: `1` or `on` turns the check on.
 pub fn parse(word: Option<&str>) -> bool {
     matches!(word.map(str::trim), Some("1" | "on"))
 }
 
-/// Whether the run asked for native sections (`NV_NATIVE_DRAW`, read once).
+/// `NV_NATIVE_DRAW`: on unless `0` or `off` (unset: on, DESIGN F PR 1.3; as `NV_DRAW_DIRECT`).
+pub fn parse_wanted(word: Option<&str>) -> bool {
+    !matches!(word.map(str::trim), Some("0" | "off"))
+}
+
+#[cfg(any(test, feature = "test-support"))]
+thread_local! {
+    /// Tests: [`wanted`]'s answer on this thread whatever `NV_NATIVE_DRAW` says (`None`: the run's
+    /// own).
+    static WANTED_FOR_TESTS: Cell<Option<bool>> = const { Cell::new(None) };
+}
+
+/// Tests: the sections and the native resources wanted or not on this thread from now on (`None`:
+/// the run's own answer, [`wanted`]), so a test of the old way keeps it whatever the default is.
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+pub fn wanted_for_tests(on: Option<bool>) {
+    WANTED_FOR_TESTS.with(|w| w.set(on));
+}
+
+/// Whether the run wants native sections and resources (`NV_NATIVE_DRAW`, read once): on unless
+/// `NV_NATIVE_DRAW` is `0` or `off`. Where they are taken is the platform layer's to say (wgpu
+/// alone drawing, the stream not recorded) and the drawing thread's and the kept draw records'
+/// (never with either).
 pub fn wanted() -> bool {
+    #[cfg(any(test, feature = "test-support"))]
+    if let Some(on) = WANTED_FOR_TESTS.with(Cell::get) {
+        return on;
+    }
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| parse(std::env::var("NV_NATIVE_DRAW").ok().as_deref()))
+    *ON.get_or_init(|| parse_wanted(std::env::var("NV_NATIVE_DRAW").ok().as_deref()))
 }
 
 /// Whether a section has ever opened in this process: the device functions' first test, a plain
@@ -838,7 +872,9 @@ pub mod testing {
         direct: NONE,
         check: NONE,
         resources: Resources {
-            on: |_| true,
+            // Only on a thread that turned it on ([`native_on`]): with `NV_NATIVE_DRAW` on by
+            // default, another test of the same process (the first install wins) keeps the old way.
+            on: |_| RESOURCES_FOR_TESTS.with(Cell::get) == 2,
             create_shader: |e, device, pixel, function, out| {
                 let o = object(e, out);
                 let kind = if pixel { "pixel" } else { "vertex" };
@@ -981,19 +1017,30 @@ mod tests {
 
     #[test]
     fn parse_words() {
+        // NV_NATIVE_DRAW_CHECK: off unless asked for.
         assert!(parse(Some("1")));
         assert!(parse(Some(" on ")));
         assert!(!parse(Some("0")));
         assert!(!parse(Some("off")));
         assert!(!parse(None));
+        // NV_NATIVE_DRAW: on unless turned off (DESIGN F PR 1.3).
+        assert!(parse_wanted(None));
+        assert!(parse_wanted(Some("1")));
+        assert!(parse_wanted(Some(" on ")));
+        assert!(parse_wanted(Some("")));
+        assert!(!parse_wanted(Some("0")));
+        assert!(!parse_wanted(Some(" off ")));
     }
 
     thread_local! {
         /// This thread's sections opened (their kinds) and ended, by the stand-in hooks below.
         static OPENED: RefCell<Vec<Pass>> = const { RefCell::new(Vec::new()) };
         static CLOSED: Cell<u32> = const { Cell::new(0) };
-        /// The stand-in layer refuses every section on this thread.
-        static REFUSE: Cell<bool> = const { Cell::new(false) };
+        /// The stand-in layer refuses every section on this thread: on every thread but one whose
+        /// test made its engine with [`engine`], so another module's test whose halves or passes reach
+        /// these hooks (the process's first install wins) opens none with `NV_NATIVE_DRAW` on by
+        /// default.
+        static REFUSE: Cell<bool> = const { Cell::new(true) };
     }
 
     /// A direct write that never takes a call.
@@ -1159,10 +1206,8 @@ mod tests {
 
     #[test]
     fn a_pass_without_native_draw_is_its_body_alone() {
-        if wanted() {
-            // `NV_NATIVE_DRAW` set for this test run: nothing to see here.
-            return;
-        }
+        // `NV_NATIVE_DRAW=0`.
+        wanted_for_tests(Some(false));
         let mut e = engine();
         pass(&mut e, Pass::Water, |_| {
             assert!(!in_section());
@@ -1170,6 +1215,7 @@ mod tests {
         });
         assert!(opened().is_empty());
         assert_eq!(pass_now(), None);
+        wanted_for_tests(None);
     }
 
     /// The first person and the extra scenes (PR 2.2): each a section of its own kind; the scenes

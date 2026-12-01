@@ -1722,6 +1722,18 @@ pub fn device_guard(e: &Engine) -> Option<DeviceGuard> {
     Some(DeviceGuard(world, std::marker::PhantomData))
 }
 
+/// The device lock for a call that stands in for one of the device's own functions (the native
+/// resources' creations, counts, locks, unlocks and descriptions, `native_draw`'s `Resources`),
+/// held until the guard drops, taken as [`device_call`] takes it for the function it replaces
+/// (REVIEW-1319 low 3): inside a world-draw half the half's hold is taken, or given up when another
+/// thread waits for the lock ([`direct_hold`]), and a suspended thread parks before it takes the
+/// lock (not while it holds it). So a waiting thread (an IO or loading thread's device call) gets
+/// the lock between main's calls as it did at the old slots. `None` without real threads.
+pub fn device_call_guard(e: &Engine) -> Option<DeviceGuard> {
+    let world = e.real.as_ref()?.world;
+    Some(device_call_lock(e, world))
+}
+
 /// Runs `f`, pure work inside a kernel-locked platform function that reaches no platform state
 /// and no game memory (D3DX's texture translation, on its own copy of the file), with the kernel
 /// lock given back meanwhile, so other threads' platform calls go on; then takes it again with
