@@ -1608,7 +1608,8 @@ pub fn flash_update(e: &mut Engine, this: Ptr, elapsed: f32, reference: Ptr) {
         e.call(UPDATE_LIGHT, &args![flash]);
     }
     // The elapsed time stays the stored float argument (`[EBP+8]`), which the x87 takes as a memory
-    // operand (`FDIVR`/`FSUB float`): of a NaN pair the larger significand wins.
+    // operand (`FDIVR`/`FSUB float`): of a NaN pair a quiet one wins over a signalling one, else
+    // the larger significand.
     let mut elapsed = elapsed.to_bits();
     // `0044ddc0`: the VATS state's mode at +8. `FCOMP` with 0.0: only a positive rate (not a NaN).
     let scaled = (e.mem.u32(VATS_STATE + 8) == 4 && f64::from(timer_rate(e)) > double_at(e, ZERO))

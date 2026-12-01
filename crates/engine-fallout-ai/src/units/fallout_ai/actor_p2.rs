@@ -10175,11 +10175,15 @@ mod tests {
         assert_eq!(actor_get_height(&mut e, actor), 10.0);
         assert_eq!(e.mem.f32(process.addr() + 0x42c), 10.0);
 
-        // Set: returned as stored, bounds not asked.
+        // Set: returned as stored (read by `00885490`, called by address: 008853d2), bounds not
+        // asked.
         e.mem.set_f32(process.addr() + 0x42c, 7.0);
         e.call_log = Some(vec![]);
         assert_eq!(actor_get_height(&mut e, actor), 7.0);
-        assert_eq!(logged_addresses(&e), vec![CACHED_HEIGHT_BYPASS]);
+        assert_eq!(
+            logged_addresses(&e),
+            vec![CACHED_HEIGHT_BYPASS, 0x0088_5490]
+        );
     }
 
     #[test]

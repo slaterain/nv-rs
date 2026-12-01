@@ -248,7 +248,8 @@ pub fn muzzle_flash_update(e: &mut Engine, this: Ptr<MuzzleFlash>, elapsed: f32,
     }
 
     // The elapsed time stays the stored float argument (`[EBP+8]`), which the x87 takes as a memory
-    // operand (`FDIVR`/`FSUB float`): of a NaN pair the larger significand wins.
+    // operand (`FDIVR`/`FSUB float`): of a NaN pair a quiet one wins over a signalling one, else
+    // the larger significand.
     let mut elapsed = elapsed.to_bits();
     let scaled_by_mode =
         typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, MODE_OBJECT)) == 4 && {
@@ -874,23 +875,36 @@ mod tests {
         assert_eq!(e.get(this, MuzzleFlash::fDurationTimer), 0.25);
     }
 
-    /// The enable timer less a signalling NaN elapsed time (the stored argument, a memory operand of
-    /// `FSUB float`, 009bb1d6) is the x87's: of a NaN pair the larger significand wins.
+    /// The enable timer less the elapsed time (the stored argument, a memory operand of
+    /// `FSUB float`, 009bb1d6) is the x87's NaN choice (Intel SDM table 4-7): a quiet NaN wins
+    /// over a signalling one, and of two quiet ones the larger significand wins. In mode 4 the
+    /// division (`FDIVR float`, then `FSTP` to the argument) quiets a signalling elapsed time
+    /// first. SSE would keep the timer's NaN in the last two cases.
     #[test]
     fn update_takes_a_nan_pair_as_the_x87() {
-        let mut e = engine();
-        let node = object(&mut e, 0x0200_a000, &[(0x0c, 0)]);
-        let reference = object(&mut e, 0x0200_b000, &[(0x100, 0), (0x1d0, 0)]);
-        let this = flash(&mut e, node, 0);
-        e.set(this, MuzzleFlash::fEnableTimer, f32::from_bits(0x7fc0_0000));
-        e.call(
-            0x009b_b080,
-            &args![this, 0x7f80_0001u32, Ptr::<()>::new(reference)],
-        );
-        assert_eq!(
-            e.get(this, MuzzleFlash::fEnableTimer).to_bits(),
-            0x7fc0_0001
-        );
+        // (mode, elapsed, the enable timer after)
+        for (mode, elapsed, after) in [
+            (0, 0x7f80_0001u32, 0x7fc0_0000u32),
+            (4, 0x7f80_0001, 0x7fc0_0001),
+            (0, 0x7fc0_0001, 0x7fc0_0001),
+        ] {
+            let mut e = engine();
+            let node = object(&mut e, 0x0200_a000, &[(0x0c, 0)]);
+            let reference = object(&mut e, 0x0200_b000, &[(0x100, 0), (0x1d0, 0)]);
+            let this = flash(&mut e, node, 0);
+            stub(&mut e, MODE_GET, mode);
+            stub_float(&mut e, TIME_DIVISOR, 1.0);
+            e.set(this, MuzzleFlash::fEnableTimer, f32::from_bits(0x7fc0_0000));
+            e.call(
+                0x009b_b080,
+                &args![this, elapsed, Ptr::<()>::new(reference)],
+            );
+            assert_eq!(
+                e.get(this, MuzzleFlash::fEnableTimer).to_bits(),
+                after,
+                "mode {mode} elapsed {elapsed:#x}"
+            );
+        }
     }
 
     #[test]

@@ -21128,12 +21128,15 @@ mod tests {
         stub(&mut e, ACQUIRE_OBJECT_FIELD_28, 1);
         // Level 1 without a weapon: 1.
         assert_eq!(fn_008a1760(&mut e, actor), 1);
-        // With a weapon of type 3 the table entry.
-        let weapon_slot = slot_target(&e, process, PROCESS_SLOT_CURRENT_WEAPON);
-        e.register_double(weapon_slot, |_, _| ret(0x6000));
-        stub(&mut e, ENTRY_FORM, 0x7000);
+        // With a weapon (`GetCurrentWeapon`, by address: 008a17c9) of type 3 the table entry.
+        stub(&mut e, ACTOR_GET_CURRENT_WEAPON, 0x7000);
         stub(&mut e, WEAPON_TYPE, 3);
         assert_eq!(fn_008a1760(&mut e, actor), 77);
+        assert_eq!(
+            calls_to(&e, ACTOR_GET_CURRENT_WEAPON).last(),
+            Some(&vec![actor.addr()])
+        );
+        assert_eq!(calls_to(&e, WEAPON_TYPE).last(), Some(&vec![0x7000]));
         // A higher level gives 0.
         stub(&mut e, ACQUIRE_OBJECT_FIELD_28, 2);
         assert_eq!(fn_008a1760(&mut e, actor), 0);
