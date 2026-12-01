@@ -9013,7 +9013,9 @@ const ROTATE_POINT_004B3AE0: u32 = 0x004b_3ae0;
 /// `"NiDX9IndexBufferManager::PackBuffer> Failed to lock index buffer\n"` (`010eddd0`).
 const LOCK_FAILED_MESSAGE_010EDDD0: u32 = 0x010e_ddd0;
 /// `IDirect3DIndexBuffer9::Lock` (slot 11) and `Unlock` (slot 12).
+#[cfg(test)]
 const INDEX_BUFFER_LOCK: u32 = 0x2c;
+#[cfg(test)]
 const INDEX_BUFFER_UNLOCK: u32 = 0x30;
 /// `IDirect3DDevice9::SetStreamSource` (slot 100) and `SetIndices` (slot 104).
 const DEVICE_SET_STREAM_SOURCE: u32 = 0x190;
@@ -9127,17 +9129,13 @@ pub fn fn_00e70140(e: &mut Engine, this: Ptr<NiDX9Renderer>, geometry: Ptr) {
                 }
             }
             e.mem.set_u32(f + 0x1c, 0);
-            let locked = e
-                .vcall(
-                    index_buffer,
-                    INDEX_BUFFER_LOCK,
-                    &args![0u32, count * 12, f + 0x1c, 0u32],
-                )
-                .u32() as i32;
+            let locked =
+                engine_core::native_draw::lock(e, index_buffer, 0u32, count * 12, f + 0x1c, 0u32)
+                    .u32() as i32;
             if locked < 0 {
                 e.call(REPORT_00A29680, &args![LOCK_FAILED_MESSAGE_010EDDD0]);
-                e.vcall(index_buffer, INDEX_BUFFER_UNLOCK, &args![]);
-                e.vcall(index_buffer, RELEASE, &args![]);
+                engine_core::native_draw::unlock(e, index_buffer);
+                engine_core::native_draw::release(e, index_buffer);
                 return;
             }
             let array = e.mem.u32(data.wrapping_add(0x44));
@@ -9151,7 +9149,7 @@ pub fn fn_00e70140(e: &mut Engine, this: Ptr<NiDX9Renderer>, geometry: Ptr) {
                 }
                 point += 1;
             }
-            e.vcall(index_buffer, INDEX_BUFFER_UNLOCK, &args![]);
+            engine_core::native_draw::unlock(e, index_buffer);
             index_buffer
         };
         if index_buffer == 0 {
@@ -11813,13 +11811,13 @@ pub fn fn_00e70720(e: &mut Engine, this: Ptr<NiDX9Renderer>, geometry: Ptr) {
                 e.call(BUFFERS_UNLOCK_00E8C0D0, &args![buffers, buffer]);
                 return;
             }
-            let result = e
-                .vcall(index_buffer, 0x2c, &args![0u32, index_bytes, locked, 0u32])
-                .i32();
+            let result =
+                engine_core::native_draw::lock(e, index_buffer, 0u32, index_bytes, locked, 0u32)
+                    .i32();
             if result < 0 {
                 e.call(REPORT_00A29680, &args![INDEX_LOCK_FAILED_010EDDD0]);
-                e.vcall(index_buffer, 0x30, &args![]);
-                e.vcall(index_buffer, 8, &args![]);
+                engine_core::native_draw::unlock(e, index_buffer);
+                engine_core::native_draw::release(e, index_buffer);
                 return;
             }
             let indices_at = e.mem.u32(locked);
@@ -11830,7 +11828,7 @@ pub fn fn_00e70720(e: &mut Engine, this: Ptr<NiDX9Renderer>, geometry: Ptr) {
             let buffers = e.mem.u32(t.wrapping_add(0x8bc));
             let buffer = e.mem.u32(list.wrapping_add(8));
             e.call(BUFFERS_UNLOCK_00E8C0D0, &args![buffers, buffer]);
-            e.vcall(index_buffer, 0x30, &args![]);
+            engine_core::native_draw::unlock(e, index_buffer);
             let drawn = e.mem.u32(written);
             if drawn < 1 {
                 return;

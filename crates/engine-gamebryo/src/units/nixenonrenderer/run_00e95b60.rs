@@ -25,7 +25,7 @@ pub fn fn_00e95b80(e: &mut Engine, this: Ptr) {
     let base = this.addr();
     let held = e.mem.u32(base + 0x10);
     if held != 0 {
-        e.vcall(held, 8, &args![]);
+        engine_core::native_draw::release(e, held);
         e.mem.set_u32(base + 0x10, 0);
     }
 }

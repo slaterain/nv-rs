@@ -56,9 +56,6 @@ const NEW_OBJECT: u32 = 0x00aa_13e0;
 /// The byte `CreateChip` reads to choose the pool: when it is 0 the buffer goes in pool 1
 /// (`D3DPOOL_MANAGED`), otherwise pool 0 (`D3DPOOL_DEFAULT`).
 const POOL_FLAG_0126F0D0: u32 = 0x0126_f0d0;
-/// `IDirect3DDevice9::CreateVertexBuffer` (slot 26) and `IUnknown::Release` (slot 2).
-const DEVICE_CREATE_VERTEX_BUFFER: u32 = 0x68;
-const RELEASE: u32 = 0x8;
 
 // Translated from 00e94d30 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `NiUnsharedGeometryGroup::` scalar deleting destructor (Xbox PDB): sets the class's
@@ -117,10 +114,18 @@ pub fn ni_unshared_geometry_group_create_chip(
     let buffer = e.with_stack(4, |e, slot| {
         let vtable = e.mem.u32(device);
         e.mem.set_u32(slot.addr(), vtable);
-        e.vcall(
+        engine_core::native_draw::make_buffer(
+            e,
             device,
-            DEVICE_CREATE_VERTEX_BUFFER,
-            &args![length, usage, fvf, pool, slot, 0u32],
+            engine_core::native_draw::NewBuffer {
+                index: false,
+                length,
+                usage,
+                format: fvf,
+                pool,
+                shared: 0,
+            },
+            slot.addr(),
         );
         e.mem.u32(slot.addr())
     });
@@ -161,7 +166,7 @@ pub fn ni_unshared_geometry_group_release_chip(
     }
     let buffer = e.get(chip, NiVBChip::m_pkVB);
     if buffer != 0 {
-        e.vcall(buffer, RELEASE, &[]);
+        engine_core::native_draw::release(e, buffer);
     }
     if stream < e.get(data, NiGeometryBufferData::m_uiStreamCount) {
         let chips = e.get(data, NiGeometryBufferData::m_ppkVBChip);

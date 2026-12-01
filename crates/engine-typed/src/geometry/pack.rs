@@ -784,7 +784,7 @@ pub fn pack_untransformed(
             if chip != 0 {
                 let buffer = e.get(Ptr::<VBChip>::new(chip), VBChip::pVB);
                 if buffer != 0 {
-                    e.vcall(buffer, 0x34, &args![description]);
+                    engine_core::native_draw::buffer_desc(e, buffer, description);
                     reuse = e.mem.u32(description) == VERTEX_DATA_FORMAT
                         && e.mem.u32(description + 0x14) == e.mem.u32(format_at)
                         && e.mem.u32(description + 0x10)
@@ -894,7 +894,7 @@ pub fn pack_untransformed(
             e.set(manager, VertexBufferManager::pLocked, 0);
             e.set(manager, VertexBufferManager::uiLockedSize, 0);
             engine_core::sync_direct::leave_critical_section(e, this.addr().wrapping_add(0x80));
-            if e.vcall(buffer, 0x30, &args![]).i32() < 0 {
+            if engine_core::native_draw::unlock(e, buffer).i32() < 0 {
                 return 0;
             }
         }

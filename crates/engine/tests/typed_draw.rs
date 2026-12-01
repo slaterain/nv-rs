@@ -2772,3 +2772,95 @@ fn property_fade_of_the_slot() {
     }
     assert_eq!(compared, 4 * 3 * 1000);
 }
+
+/// REVIEW-1303 low 4, PR 4.2: with the native resources on (`native_draw::testing`'s stand-in layer),
+/// the typed vertex manager's lock and unlock (`lock_vertices`, `unlock_vertices`, what runs in play)
+/// lock, unlock and count a native buffer through the layer: nothing reaches a buffer's own slots
+/// (`LOCK_FN`, the stand-in's `Unlock`), and the bytes the layer's lock handed out are the ones staged.
+#[test]
+fn the_typed_vertex_lock_goes_through_the_layer_for_a_native_buffer() {
+    use engine_core::native_draw::{testing, NewBuffer};
+    let mut e = Engine::new_untyped_for_test();
+    let (manager, _old) = staging_world(&mut e, 0x80, 0);
+    testing::native_on();
+    let vb = NewBuffer {
+        index: false,
+        length: 0x100,
+        usage: 0x208,
+        format: 0x142,
+        pool: 0,
+        shared: 0,
+    };
+    let native = testing::native_buffer(&mut e, vb);
+    let bits = e.mem.u32(native + 8);
+    for i in 0..0x40u32 {
+        set(&mut e, bits + 4 * i, 0x3000_0000 + i);
+    }
+    e.call_log = Some(vec![]);
+    let staged = packing::lock_vertices(&mut e, Ptr::new(manager), native, 0x20, 0x40, 0);
+    assert_ne!(staged, 0, "locked");
+    assert_eq!(e.mem.u32(staged), 0x3000_0008, "the locked bytes staged");
+    assert!(packing::unlock_vertices(&mut e, Ptr::new(manager), native));
+    let log = e.call_log.take().unwrap();
+    engine_core::native_draw::resources_for_tests(None);
+    assert!(
+        !log.iter().any(|c| c.0 == LOCK_FN),
+        "no buffer slot called: {log:x?}"
+    );
+    assert_eq!(
+        testing::taken(),
+        [
+            format!("lock {native:#x} at 0x20, 0x40 bytes, flags 0x0"),
+            format!("unlock {native:#x}"),
+        ]
+    );
+}
+
+/// REVIEW-1303 low 4, PR 4.1's typed sites: with the native resources on (`native_draw::testing`'s
+/// stand-in layer), the renderer's two declarations (`declaration`, `declaration_with_byte`: `00e696a0`,
+/// `00e69790`) and a shader declaration's build (`build_declaration`, `00e76a80`) are made through the
+/// layer, and the build gives its old built one back through the layer (`own::release`): nothing
+/// reaches the device's `CreateVertexDeclaration` (+0x158) or a native object's own table.
+#[test]
+fn the_typed_declarations_are_made_and_given_back_through_the_layer() {
+    use engine_core::native_draw::testing;
+    let mut e = Engine::new_untyped_for_test();
+    // A shader declaration to rebuild (modified, two streams of five entries), its built one native;
+    // its renderer's two declarations not made yet.
+    let declaration = declaration_world(&mut e, 2, 5, &[0, 0xffff_ffff, 3, 0x11, 5], 1, 0, 0);
+    let shader_device = e.mem.u32(declaration + 0x10);
+    let renderer = e.mem.u32(declaration + 8);
+    let device_vt = vtable(&mut e, &[(0x158, CREATE_FN)]);
+    let device = obj(&mut e, 0x10, device_vt);
+    set(&mut e, renderer + 0x288, device);
+    testing::native_on();
+    let built = testing::native_object(&mut e);
+    set(&mut e, declaration + 0x30, built);
+    e.call_log = Some(vec![]);
+    let plain = packed::declaration(&mut e, Ptr::new(renderer));
+    let with_byte = packed::declaration_with_byte(&mut e, Ptr::new(renderer));
+    let rebuilt = packing::build_declaration(&mut e, Ptr::new(declaration));
+    let log = e.call_log.take().unwrap();
+    engine_core::native_draw::resources_for_tests(None);
+    assert!(
+        !log.iter().any(|c| c.0 == CREATE_FN || c.0 == VT_FN + 0x158),
+        "no device creation slot called: {log:x?}"
+    );
+    assert_eq!(e.mem.u32(renderer + 0x280), plain);
+    assert_eq!(e.mem.u32(renderer + 0x284), with_byte);
+    assert_eq!(e.mem.u32(declaration + 0x30), rebuilt);
+    assert_eq!(e.mem.u8(declaration + 0x28), 0, "the modified byte cleared");
+    let taken = testing::taken();
+    let made = |object: u32, of: u32| format!("declaration {object:#x} of {of:#x} from ");
+    assert_eq!(taken.len(), 4, "{taken:?}");
+    assert!(taken[0].starts_with(&made(plain, device)), "{taken:?}");
+    assert!(taken[1].starts_with(&made(with_byte, device)), "{taken:?}");
+    assert_eq!(taken[2], format!("release {built:#x} -> 0"));
+    assert_eq!(
+        taken[3],
+        format!(
+            "declaration {rebuilt:#x} of {shader_device:#x} from {:#x}",
+            e.mem.u32(declaration + 0x2c)
+        )
+    );
+}

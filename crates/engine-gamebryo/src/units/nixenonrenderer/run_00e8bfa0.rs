@@ -19,8 +19,6 @@ const DATA_CHIPS: u32 = 0x28;
 const GROUP_CREATE_CHIP: u32 = 0x18;
 const GROUP_RELEASE_CHIP: u32 = 0x1c;
 
-/// `IDirect3DVertexBuffer9::Lock` (slot 11: offset, size, out pointer, flags).
-const VERTEX_BUFFER_LOCK: u32 = 0x2c;
 /// `EnterCriticalSection` (KERNEL32 import slot).
 const ENTER_CRITICAL_SECTION: u32 = 0x00fd_f05c;
 /// `00aa1070` (`cdecl`, the size) allocates a block, `00aa10f0` (`cdecl`, the block) frees it.
@@ -80,9 +78,8 @@ pub fn fn_00e8bff0(
     let base = this.addr();
     let (result, locked) = e.with_stack(4, |e, out| {
         e.mem.set_u32(out.addr(), 0);
-        let result = e
-            .vcall(buffer, VERTEX_BUFFER_LOCK, &args![offset, size, out, flags])
-            .i32();
+        let result =
+            engine_core::native_draw::lock(e, buffer, offset, size, out.addr(), flags).i32();
         (result, e.mem.u32(out.addr()))
     });
     if result < 0 {

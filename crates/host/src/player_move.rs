@@ -452,6 +452,64 @@ impl std::fmt::Debug for Guard {
     }
 }
 
+/// `NV_MOVE_WATCH=addr,addr..` (read once): the exe words the watch lines show (`A>O>O..`: the word
+/// at A, then the word at that plus O, and on), and `@N` among the items: a line of them every N
+/// main frames too, stamped with the frame (the 5-s status line's comes at wall-clock frames).
+#[derive(Debug, PartialEq)]
+struct MoveWatch {
+    items: Vec<String>,
+    every: u64,
+}
+
+fn move_watch() -> Option<&'static MoveWatch> {
+    static WATCH: std::sync::OnceLock<Option<MoveWatch>> = std::sync::OnceLock::new();
+    WATCH
+        .get_or_init(|| {
+            std::env::var("NV_MOVE_WATCH")
+                .ok()
+                .map(|list| parse_watch(&list))
+        })
+        .as_ref()
+}
+
+/// [`MoveWatch`] from `NV_MOVE_WATCH`'s text.
+fn parse_watch(list: &str) -> MoveWatch {
+    let mut every = 0;
+    let items = list
+        .split(',')
+        .map(str::trim)
+        .filter(|item| match item.strip_prefix('@') {
+            Some(n) => {
+                every = n.parse().unwrap_or(0);
+                false
+            }
+            None => true,
+        })
+        .map(String::from)
+        .collect();
+    MoveWatch { items, every }
+}
+
+/// The watch's words now: `item=word` each, an item that does not parse left out.
+fn watch_words(e: &Engine, items: &[String]) -> String {
+    let words: Vec<String> = items
+        .iter()
+        .filter_map(|item| {
+            let mut parts = item.split('>');
+            let mut word = e.mem.u32(u32::from_str_radix(parts.next()?, 16).ok()?);
+            for offset in parts {
+                let offset = u32::from_str_radix(offset, 16).ok()?;
+                if word == 0 {
+                    break;
+                }
+                word = e.mem.u32(word.wrapping_add(offset));
+            }
+            Some(format!("{item}={word:08x}"))
+        })
+        .collect();
+    words.join(" ")
+}
+
 /// Whether a panic on a game thread's OS thread (`game main thread`, `game thread N`) goes
 /// unprinted: while a frame of main's runs beside the host ([`PlayerMovement::begin_main_frame`]),
 /// as a guarded run on the host keeps every panic quiet (its stop is reported instead).
@@ -1276,6 +1334,17 @@ impl PlayerMovement {
                 engine::thread_host::note_frame(e);
                 // `NV_CENSUS` (a diagnostic): the census files at the frames it lists.
                 engine::census::at_frame(e, self.main_frames);
+                // `NV_MOVE_WATCH` with `@N` among its items: its words every N main frames,
+                // stamped with the frame, so two stepped runs compare frame by frame.
+                if let Some(watch) =
+                    move_watch().filter(|w| w.every != 0 && self.main_frames % w.every == 0)
+                {
+                    crate::hitch_log::print_line(format!(
+                        "frame {} watch: {}",
+                        self.main_frames,
+                        watch_words(e, &watch.items)
+                    ));
+                }
                 self.main_stage = Stage::Done(());
                 // The status line every 5 s of the run while main's frames go on (the viewer's own
                 // print stops when its walking stops).
@@ -1300,25 +1369,11 @@ impl PlayerMovement {
                     }
                     // `NV_MOVE_WATCH=addr,addr..`: the words at those exe addresses with it (a
                     // diagnostic of the game's state: which menus exist, flags).
-                    if let Ok(list) = std::env::var("NV_MOVE_WATCH") {
-                        let words: Vec<String> = list
-                            .split(',')
-                            // `A>O>O..`: the word at A, then the word at that plus O, and on.
-                            .filter_map(|item| {
-                                let mut parts = item.trim().split('>');
-                                let mut word =
-                                    e.mem.u32(u32::from_str_radix(parts.next()?, 16).ok()?);
-                                for offset in parts {
-                                    let offset = u32::from_str_radix(offset, 16).ok()?;
-                                    if word == 0 {
-                                        break;
-                                    }
-                                    word = e.mem.u32(word.wrapping_add(offset));
-                                }
-                                Some(format!("{}={word:08x}", item.trim()))
-                            })
-                            .collect();
-                        crate::hitch_log::print_line(format!("watch: {}", words.join(" ")));
+                    if let Some(watch) = move_watch() {
+                        crate::hitch_log::print_line(format!(
+                            "watch: {}",
+                            watch_words(e, &watch.items)
+                        ));
                     }
                     // `NV_MOVE_THREADS`: the game threads' states with it (a diagnostic: which
                     // thread sleeps, waits or has turns, `thread_host::describe`).
@@ -1882,6 +1937,36 @@ fn set_heading(e: &mut Engine, reference: u32, heading: f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `NV_MOVE_WATCH`: `@N` sets the frame-stamped line's cadence and is no word to show; the
+    /// words are read at the addresses, through `>` offsets, a null stopping the walk.
+    #[test]
+    fn the_move_watch_takes_its_cadence_and_reads_its_words() {
+        let w = parse_watch(" 011daac0, @100 ,011dea3c>30");
+        assert_eq!(
+            w,
+            MoveWatch {
+                items: vec!["011daac0".into(), "011dea3c>30".into()],
+                every: 100,
+            }
+        );
+        assert_eq!(
+            parse_watch("011daac0").every,
+            0,
+            "no @N: the status line only"
+        );
+        let mut e = Engine::new();
+        let block = e.mem.alloc(0x40);
+        e.mem.set_u32(block, 0x1234_5678);
+        e.mem.set_u32(block + 0x30, 0x4500_0000);
+        let at = e.mem.alloc(4);
+        e.mem.set_u32(at, block);
+        let items = [format!("{block:08x}"), format!("{at:08x}>30"), "zz".into()];
+        assert_eq!(
+            watch_words(&e, &items),
+            format!("{block:08x}=12345678 {at:08x}>30=45000000")
+        );
+    }
 
     /// A guarded run records each untranslated address with its nearest
     /// caller and the stage, stops at the first, and comes back as `Err`;

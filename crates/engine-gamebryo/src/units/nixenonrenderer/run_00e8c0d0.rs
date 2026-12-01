@@ -19,8 +19,6 @@ const LOCK_SECTION: u32 = 0x80;
 const MEMCPY: u32 = 0x00ec_44d0;
 /// `LeaveCriticalSection` (KERNEL32 import slot).
 const LEAVE_CRITICAL_SECTION: u32 = 0x00fd_f100;
-/// `IDirect3DVertexBuffer9::Unlock` (slot 12).
-const VERTEX_BUFFER_UNLOCK: u32 = 0x30;
 
 // Translated from 00e8c0d0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Unnamed in the engine map: copies the staging block (+0x40) back to the locked address
@@ -36,7 +34,7 @@ pub fn fn_00e8c0d0(e: &mut Engine, this: Ptr, buffer: u32) -> bool {
     e.mem.set_u32(base + LOCKED_ADDRESS, 0);
     e.mem.set_u32(base + LOCKED_SIZE, 0);
     e.call(LEAVE_CRITICAL_SECTION, &args![base + LOCK_SECTION]);
-    e.vcall(buffer, VERTEX_BUFFER_UNLOCK, &[]).i32() >= 0
+    engine_core::native_draw::unlock(e, buffer).i32() >= 0
 }
 
 /// The cap on the texture-set count (`011bf558`).

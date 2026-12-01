@@ -291,10 +291,14 @@ const REPORT_00A29680: u32 = 0x00a2_9680;
 const CREATE_INDEX_BUFFER_FAILED_010F0184: u32 = 0x010f_0184;
 const PACK_CREATE_FAILED_010F01B8: u32 = 0x010f_01b8;
 const PACK_LOCK_FAILED_010EDDD0: u32 = 0x010e_ddd0;
+#[cfg(test)]
 const CREATE_INDEX_BUFFER: u32 = 0x6c;
 const SET_INDICES: u32 = 0x1a0;
+#[cfg(test)]
 const INDEX_BUFFER_LOCK: u32 = 0x2c;
+#[cfg(test)]
 const INDEX_BUFFER_UNLOCK: u32 = 0x30;
+#[cfg(test)]
 const INDEX_BUFFER_GET_DESC: u32 = 0x34;
 /// `D3DFMT_INDEX16` (0x65) and `D3DRTYPE_INDEXBUFFER` (7), the values the code compares.
 const FORMAT_INDEX16: u32 = 0x65;
@@ -319,20 +323,27 @@ pub fn fn_00e8f190(
     let device = e.mem.u32(this.addr().wrapping_add(8));
     e.with_stack(4, |e, slot| {
         e.mem.set_u32(slot.addr(), 0);
-        let result = e
-            .vcall(
-                device,
-                CREATE_INDEX_BUFFER,
-                &args![length, usage, format, pool, slot, 0u32],
-            )
-            .i32();
+        let result = engine_core::native_draw::make_buffer(
+            e,
+            device,
+            engine_core::native_draw::NewBuffer {
+                index: true,
+                length,
+                usage,
+                format,
+                pool,
+                shared: 0,
+            },
+            slot.addr(),
+        )
+        .i32();
         if result < 0 {
             e.call(REPORT_00A29680, &args![CREATE_INDEX_BUFFER_FAILED_010F0184]);
             return 0;
         }
         let buffer = e.mem.u32(slot.addr());
         if desc != 0 {
-            e.vcall(buffer, INDEX_BUFFER_GET_DESC, &args![desc]);
+            engine_core::native_draw::buffer_desc(e, buffer, desc);
         }
         e.mem.u32(slot.addr())
     })
@@ -372,7 +383,7 @@ pub fn fn_00e8f200(
     let reused = reuse != 0
         && e.with_stack(0x14, |e, desc| {
             let desc = desc.addr();
-            if e.vcall(reuse, INDEX_BUFFER_GET_DESC, &args![desc]).i32() < 0 {
+            if engine_core::native_draw::buffer_desc(e, reuse, desc).i32() < 0 {
                 return false;
             }
             e.mem.u32(desc) == FORMAT_INDEX16
@@ -387,13 +398,20 @@ pub fn fn_00e8f200(
         let made = e.with_stack(4, |e, slot| {
             e.mem.set_u32(slot.addr(), 0);
             let device = e.mem.u32(this.addr().wrapping_add(8));
-            let result = e
-                .vcall(
-                    device,
-                    CREATE_INDEX_BUFFER,
-                    &args![length, usage, FORMAT_INDEX16, pool, slot, 0u32],
-                )
-                .i32();
+            let result = engine_core::native_draw::make_buffer(
+                e,
+                device,
+                engine_core::native_draw::NewBuffer {
+                    index: true,
+                    length,
+                    usage,
+                    format: FORMAT_INDEX16,
+                    pool,
+                    shared: 0,
+                },
+                slot.addr(),
+            )
+            .i32();
             if result < 0 {
                 e.call(REPORT_00A29680, &args![CREATE_INDEX_BUFFER_FAILED_010F0184]);
                 return 0;
@@ -410,9 +428,8 @@ pub fn fn_00e8f200(
     if bytes != 0 {
         let locked = e.with_stack(4, |e, slot| {
             e.mem.set_u32(slot.addr(), 0);
-            let result = e
-                .vcall(buffer, INDEX_BUFFER_LOCK, &args![0u32, bytes, slot, 0u32])
-                .i32();
+            let result =
+                engine_core::native_draw::lock(e, buffer, 0u32, bytes, slot.addr(), 0u32).i32();
             if result < 0 {
                 return false;
             }
@@ -421,12 +438,12 @@ pub fn fn_00e8f200(
             true
         });
         if locked {
-            e.vcall(buffer, INDEX_BUFFER_UNLOCK, &args![]);
+            engine_core::native_draw::unlock(e, buffer);
             return buffer;
         }
         e.call(REPORT_00A29680, &args![PACK_LOCK_FAILED_010EDDD0]);
-        e.vcall(buffer, INDEX_BUFFER_UNLOCK, &args![]);
-        e.vcall(buffer, 8, &args![]);
+        engine_core::native_draw::unlock(e, buffer);
+        engine_core::native_draw::release(e, buffer);
     }
     buffer
 }
@@ -490,7 +507,7 @@ pub fn fn_00e8f840(e: &mut Engine, this: Ptr) {
                     if entry != 0 {
                         let held = e.mem.u32(entry.wrapping_add(0x20));
                         if held != 0 {
-                            e.vcall(held, 8, &args![]);
+                            engine_core::native_draw::release(e, held);
                         }
                         e.call(ENTRY_CLEAN_UP_00E95B80, &args![entry]);
                         e.call(FREE_00AA1460, &args![entry, 0x38u32]);
@@ -509,7 +526,7 @@ pub fn fn_00e8f840(e: &mut Engine, this: Ptr) {
     for offset in [0xcu32, 0x14] {
         let held = e.mem.u32(base.wrapping_add(offset));
         if held != 0 {
-            e.vcall(held, 8, &args![]);
+            engine_core::native_draw::release(e, held);
         }
     }
     let device = e.mem.u32(base.wrapping_add(8));
@@ -622,7 +639,7 @@ pub fn fn_00e8fc50(
     if entry != 0 {
         if e.mem.u32(entry.wrapping_add(0x14)) > length {
             let held = e.mem.u32(entry.wrapping_add(0x20));
-            e.vcall(held, 8, &args![]);
+            engine_core::native_draw::release(e, held);
             e.mem.set_u32(entry.wrapping_add(0x20), 0);
         } else {
             answer = e.mem.u32(entry.wrapping_add(0x20));
@@ -1474,7 +1491,7 @@ fn index_buffer_fits(e: &mut Engine, buffer: u32, usage: u32, pool: u32, size: u
         for word in 0..5u32 {
             e.mem.set_u32(desc + 4 * word, 0);
         }
-        if e.vcall(buffer, INDEX_BUFFER_GET_DESC, &args![desc]).i32() < 0 {
+        if engine_core::native_draw::buffer_desc(e, buffer, desc).i32() < 0 {
             return false;
         }
         let fits = e.mem.u32(desc) == FORMAT_INDEX16
@@ -1483,7 +1500,7 @@ fn index_buffer_fits(e: &mut Engine, buffer: u32, usage: u32, pool: u32, size: u
             && e.mem.u32(desc + 0xc) == pool
             && e.mem.u32(desc + 0x10) >= size;
         if !fits {
-            e.vcall(buffer, 8, &args![]);
+            engine_core::native_draw::release(e, buffer);
         }
         fits
     })
@@ -1535,13 +1552,20 @@ pub fn fn_00e8f360(
         if buffer == 0 {
             let device = e.mem.u32(base.wrapping_add(8));
             e.mem.set_u32(out, 0);
-            let result = e
-                .vcall(
-                    device,
-                    CREATE_INDEX_BUFFER,
-                    &args![size, usage, FORMAT_INDEX16, pool, out, 0u32],
-                )
-                .i32();
+            let result = engine_core::native_draw::make_buffer(
+                e,
+                device,
+                engine_core::native_draw::NewBuffer {
+                    index: true,
+                    length: size,
+                    usage,
+                    format: FORMAT_INDEX16,
+                    pool,
+                    shared: 0,
+                },
+                out,
+            )
+            .i32();
             if result < 0 {
                 e.call(REPORT_00A29680, &args![CREATE_INDEX_BUFFER_FAILED_010F0184]);
                 e.mem.set_u32(out, 0);
@@ -1555,13 +1579,11 @@ pub fn fn_00e8f360(
             }
         }
         e.mem.set_u32(out, 0);
-        let result = e
-            .vcall(buffer, INDEX_BUFFER_LOCK, &args![0u32, size, out, 0u32])
-            .i32();
+        let result = engine_core::native_draw::lock(e, buffer, 0u32, size, out, 0u32).i32();
         if result < 0 {
             e.call(REPORT_00A29680, &args![PACK_LOCK_FAILED_010EDDD0]);
-            e.vcall(buffer, INDEX_BUFFER_UNLOCK, &args![]);
-            e.vcall(buffer, 8, &args![]);
+            engine_core::native_draw::unlock(e, buffer);
+            engine_core::native_draw::release(e, buffer);
             e.mem.set_u32(base.wrapping_add(0xc), 0);
             e.mem.set_u32(base.wrapping_add(0x10), size);
             return 0;
@@ -1576,7 +1598,7 @@ pub fn fn_00e8f360(
             }
             first = first.wrapping_add(4);
         }
-        e.vcall(buffer, INDEX_BUFFER_UNLOCK, &args![]);
+        engine_core::native_draw::unlock(e, buffer);
         e.mem.set_u32(base.wrapping_add(0xc), buffer);
         e.mem.set_u32(base.wrapping_add(0x10), size);
         buffer
@@ -1628,13 +1650,11 @@ pub fn fn_00e8f520(
         let out = out.addr();
         e.mem.set_u32(indices.addr(), 0);
         e.mem.set_u32(out, 0);
-        let locked = e
-            .vcall(buffer, INDEX_BUFFER_LOCK, &args![0u32, size, out, 0u32])
-            .i32();
+        let locked = engine_core::native_draw::lock(e, buffer, 0u32, size, out, 0u32).i32();
         if locked < 0 {
             e.call(REPORT_00A29680, &args![PACK_LOCK_FAILED_010EDDD0]);
-            e.vcall(buffer, INDEX_BUFFER_UNLOCK, &args![]);
-            e.vcall(buffer, 8, &args![]);
+            engine_core::native_draw::unlock(e, buffer);
+            engine_core::native_draw::release(e, buffer);
             return 0;
         }
         let mut at = e.mem.u32(out);
@@ -1661,7 +1681,7 @@ pub fn fn_00e8f520(
             e.mem.set_u16(at.wrapping_add(2), 0);
             raise(e);
         }
-        e.vcall(buffer, INDEX_BUFFER_UNLOCK, &args![]);
+        engine_core::native_draw::unlock(e, buffer);
         buffer
     });
     e.mem.set_u32(base.wrapping_add(0x14), result);
@@ -1702,7 +1722,7 @@ pub fn fn_00e8f6d0(e: &mut Engine, this: Ptr) {
                 }
                 let held = e.mem.u32(entry.wrapping_add(0x20));
                 if held != 0 {
-                    e.vcall(held, 8, &args![]);
+                    engine_core::native_draw::release(e, held);
                 }
                 e.call(ENTRY_CLEAN_UP_00E95B80, &args![entry]);
                 e.call(FREE_00AA1460, &args![entry, 0x38u32]);
@@ -1714,7 +1734,7 @@ pub fn fn_00e8f6d0(e: &mut Engine, this: Ptr) {
     for offset in [0xcu32, 0x14] {
         let buffer = e.mem.u32(base.wrapping_add(offset));
         if buffer != 0 {
-            e.vcall(buffer, 8, &args![]);
+            engine_core::native_draw::release(e, buffer);
             e.mem.set_u32(base.wrapping_add(offset), 0);
         }
     }
