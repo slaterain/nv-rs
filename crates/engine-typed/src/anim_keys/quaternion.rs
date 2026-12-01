@@ -7,11 +7,11 @@
 //! is the exe's on both. `Slerp` does the correction and the normalisation in place, with no call.
 
 use super::search::round;
-use super::NiQuaternion;
+use super::{NiQuaternion, FAMILY};
 use crate::native::{float_precision, Real};
 use engine_core::ptr::{Field, Ptr};
 use engine_core::x87::{x87_load32, x87_quiet_bits, x87_store32};
-use engine_core::Engine;
+use engine_core::{typed_call, Engine};
 
 /// `float` 0.5 (`01016248`): at or below it `Slerp` corrects its parameter, above it the mirrored
 /// one.
@@ -246,4 +246,98 @@ pub fn slerp(
     q: Ptr<NiQuaternion>,
 ) {
     slerp_at(e, this.addr(), t, p.addr(), q.addr());
+}
+
+// Typed from 00a6dc00
+/// `NiQuaternion::UnitInverse` (Xbox PDB), returned by value (`cdecl(result, quaternion)`): `W`
+/// through `FLD`/`FSTP`, `X`, `Y`, `Z` through `FLD`/`FCHS`/`FSTP` into `result`, one after the
+/// other. Returns `result`.
+pub fn unit_inverse(
+    e: &mut Engine,
+    result: Ptr<NiQuaternion>,
+    q: Ptr<NiQuaternion>,
+) -> Ptr<NiQuaternion> {
+    let w = x87_quiet_bits(e.get(q, NiQuaternion::m_fW));
+    e.set(result, NiQuaternion::m_fW, w);
+    for field in [NiQuaternion::m_fX, NiQuaternion::m_fY, NiQuaternion::m_fZ] {
+        let v = x87_load32(e.get(q, field));
+        e.set(result, field, x87_store32(-v));
+    }
+    result
+}
+
+/// [`product`]'s four components at precision `R`, as the floats the exe stores (`W`, `X`, `Y`,
+/// `Z`), each summed in the exe's order.
+fn product_words<R: Real>(e: &Engine, a: u32, b: u32) -> [u32; 4] {
+    let ld = |at: u32| R::load(e.mem.u32(at));
+    let z = ((ld(b) * ld(a + 0xc) + ld(a) * ld(b + 0xc)) + ld(b + 8) * ld(a + 4))
+        - ld(b + 4) * ld(a + 8);
+    let y = ((ld(b + 8) * ld(a) + ld(a + 8) * ld(b)) + ld(b + 4) * ld(a + 0xc))
+        - ld(a + 4) * ld(b + 0xc);
+    let x = ((ld(a + 4) * ld(b) + ld(b + 4) * ld(a)) + ld(a + 8) * ld(b + 0xc))
+        - ld(b + 8) * ld(a + 0xc);
+    let w = ((ld(b) * ld(a) - ld(b + 4) * ld(a + 4)) - ld(a + 8) * ld(b + 8))
+        - ld(b + 0xc) * ld(a + 0xc);
+    [w.store(), x.store(), y.store(), z.store()]
+}
+
+// Typed from 00a2bcf0
+/// `NiQuaternion::operator*` (Xbox PDB; the copy in the TCB rotation keys' unit), returned by
+/// value (`thiscall(this, result, other)`): the Hamilton product `this * other`, each component
+/// summed in the exe's order at the running thread's precision and rounded to a float (`Z`, `Y`,
+/// `X`, then `W`), handed to the constructor ([`from_floats`]). Returns `result`.
+pub fn product(
+    e: &mut Engine,
+    this: Ptr<NiQuaternion>,
+    result: Ptr<NiQuaternion>,
+    other: Ptr<NiQuaternion>,
+) -> Ptr<NiQuaternion> {
+    let (a, b) = (this.addr(), other.addr());
+    let [w, x, y, z] = if float_precision() {
+        product_words::<f32>(e, a, b)
+    } else {
+        product_words::<f64>(e, a, b)
+    };
+    let f = f32::from_bits;
+    typed_call!(
+        FAMILY,
+        0x00a6_db50,
+        from_floats(e, result, f(w), f(x), f(y), f(z))
+    )
+}
+
+/// [`scaled`]'s four components at precision `R`, as the floats the exe stores.
+fn scaled_words<R: Real>(e: &Engine, q: u32, scale: u32) -> [u32; 4] {
+    let s = R::load(scale);
+    let ld = |i: u32| R::load(e.mem.u32(q + 4 * i));
+    let last = round(ld(3) * s);
+    let third = round(ld(2) * s);
+    let second = round(ld(1) * s);
+    let first = round(s * ld(0));
+    [first.store(), second.store(), third.store(), last.store()]
+}
+
+// Typed from 00a39120
+/// The quaternion times a float, returned by value (`thiscall(this, result, scale)`, no name in
+/// the engine map): each component times `scale` at the running thread's precision, rounded to a
+/// float (the last first), handed to the constructor ([`from_floats`]) in component order. Returns
+/// `result`.
+pub fn scaled(
+    e: &mut Engine,
+    this: Ptr<NiQuaternion>,
+    result: Ptr<NiQuaternion>,
+    scale: f32,
+) -> Ptr<NiQuaternion> {
+    let q = this.addr();
+    let [first, second, third, last] = if float_precision() {
+        scaled_words::<f32>(e, q, scale.to_bits())
+    } else {
+        scaled_words::<f64>(e, q, scale.to_bits())
+    };
+    let f = f32::from_bits;
+    typed_call!(
+        FAMILY,
+        0x00a6_db50,
+        from_floats(e, result, f(first), f(second), f(third), f(last))
+    )
 }

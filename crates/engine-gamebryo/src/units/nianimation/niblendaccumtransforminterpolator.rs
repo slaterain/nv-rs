@@ -420,7 +420,7 @@ pub fn ni_blend_accum_transform_interpolator_store_single_value(
     if x87_load32(e.mem.u32(INVALID_FLOAT)) == time_value {
         return false;
     }
-    fn_00a39530(e, this, f32::from_bits(x87_store32(time_value)), object);
+    e.call(0x00a3_9530, &args![this, x87_store32(time_value), object]);
     let accumulated = this.addr() + ACCUMULATED;
     if byte(e, this, RESET) != 0 || all_invalid(e, accumulated) {
         e.with_stack(0x40, |e, frame| {
@@ -527,7 +527,7 @@ pub fn fn_00a39f60(e: &mut Engine, this: Ptr, index: u32, time: f32, object: Ptr
                 copy_words(e, answer, at, 3);
             }
         };
-        if byte(e, this, RESET) != 0 || all_invalid(e, last) {
+        if byte(e, this, RESET) != 0 || e.call(0x00a3_9180, &args![last]).bool() {
             e.vcall(
                 child,
                 UPDATE_TRANSFORM_SLOT,
@@ -784,13 +784,7 @@ pub fn ni_blend_accum_transform_interpolator_update(
     let time_bits = x87_quiet_bits(time.to_bits());
     let count = byte(e, this, INTERP_COUNT);
     let answer = if count == 1 {
-        ni_blend_accum_transform_interpolator_store_single_value(
-            e,
-            this,
-            f32::from_bits(time_bits),
-            object,
-            out,
-        )
+        e.call(0x00a3_97b0, &args![this, time_bits, object, out]).bool()
     } else if count > 0 {
         e.call(BASE_COMPUTE_NORMALIZED_WEIGHTS, &args![this]);
         let mut index = 0u8;
@@ -807,12 +801,13 @@ pub fn ni_blend_accum_transform_interpolator_update(
                 }
                 if x87_load32(e.mem.u32(INVALID_FLOAT)) != x87_load32(item_time) {
                     let word = (this.addr() & 0xffff_ff00) | u32::from(index);
-                    fn_00a39f60(e, this, word, f32::from_bits(item_time), object);
+                    e.call(0x00a3_9f60, &args![this, word, item_time, object]);
                 }
             }
             index = index.wrapping_add(1);
         }
-        fn_00a39960(e, this, time_bits, object.addr(), out)
+        // By address: kNVSE replaces the blend (`overridable.tsv`).
+        e.call(0x00a3_9960, &args![this, time_bits, object, out]).bool()
     } else {
         false
     };
