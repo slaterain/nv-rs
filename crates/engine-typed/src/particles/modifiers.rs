@@ -16,12 +16,10 @@ use engine_core::{args, typed_call, Engine};
 
 /// A modifier's `Update` (vtable +0x8c).
 const SLOT_UPDATE: u32 = 0x8c;
-/// The particle data's slots: `RemoveParticle` (+0xa4) and `ResolveAddedParticles` (+0xac); a
-/// spawn modifier's `SpawnParticles` (+0xa4); an object's `GetRTTI` (+0x08).
+/// The particle data's `RemoveParticle` (+0xa4) and a spawn modifier's `SpawnParticles` (+0xa4); the
+/// data's `ResolveAddedParticles` and `GetRTTI` are the data module's.
 const SLOT_REMOVE_PARTICLE: u32 = 0xa4;
-const SLOT_RESOLVE_ADDED: u32 = 0xac;
 const SLOT_SPAWN_PARTICLES: u32 = 0xa4;
-const SLOT_GET_RTTI: u32 = 0x08;
 /// A particle's info: 0x1c bytes, the velocity at +0, the age +0x0c, the life span +0x10, the last
 /// update +0x14, the generation +0x18 (a word).
 const INFO_SIZE: u32 = 0x1c;
@@ -36,8 +34,6 @@ const OBJECT_TRANSFORM: u32 = 0x68;
 const TRANSFORM_SIZE: u32 = 0x34;
 /// `exp` (`00ecae6c`, the double on the stack, `ST0` out).
 const EXP: u32 = 0x00ec_ae6c;
-/// `NiParticlesData::RemoveParticle` (`00a964c0`, `thiscall`, one word).
-const PARTICLES_DATA_REMOVE_PARTICLE: u32 = 0x00a9_64c0;
 /// The rotation modifier's 2π (`011aea98`) and its function-local static limit (`01202520`, guard
 /// word `01202524`, set from the float at `010bdb90` the first time).
 const TWO_PI: u32 = 0x011a_ea98;
@@ -338,7 +334,7 @@ fn native_length<R: Real>(x: u32, y: u32, z: u32) -> u32 {
 /// stored as a float, which rounds to the same float at either precision (ADR-0014); the time is
 /// copied plain.
 pub fn position(e: &mut Engine, _this: Ptr, time: f32, data: Ptr<NiPSysData>) {
-    e.vcall(data.addr(), SLOT_RESOLVE_ADDED, &[]);
+    super::data::resolve_added_slot(e, data.addr());
     let infos = e.get(data, NiPSysData::m_pkParticleInfo);
     let mut i: u16 = 0;
     if i >= e.get(data, NiPSysData::m_usActive) {
@@ -446,7 +442,11 @@ fn age_death_in<R: Real>(
 /// speed (when there are rotation speeds) move into it.
 pub fn remove_particle(e: &mut Engine, this: Ptr<NiPSysData>, index: u32) {
     let last = e.get(this, NiPSysData::m_usActive).wrapping_sub(1);
-    e.call(PARTICLES_DATA_REMOVE_PARTICLE, &args![this, index]);
+    typed_call!(
+        FAMILY,
+        0x00a9_64c0,
+        super::data::particles_remove_particle(e, this, index)
+    );
     let index = low_half(index);
     if index == last {
         return;
@@ -691,7 +691,7 @@ fn bound_update_in<R: Real>(
         (MESH_PSYS_DATA_RTTI, MESH_BOUND_UPDATE),
         (STRIP_PSYS_DATA_RTTI, STRIP_BOUND_UPDATE),
     ] {
-        let mut class = e.vcall(data.addr(), SLOT_GET_RTTI, &args![]).u32();
+        let mut class = super::data::data_rtti_slot(e, data.addr());
         while class != 0 {
             if class == rtti {
                 e.call(special, &args![this, time.to_bits(), data]);

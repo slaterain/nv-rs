@@ -199,9 +199,10 @@ pub fn selected(e: &mut Engine, object: u32, data: u32, flags: u32) {
 }
 
 /// `UpdateRigidDownwardPass` (vtable +0xac) of `object` with the update data and the flags:
-/// `NiNode`'s (00a5e1f0), a plain object's (00a59fd0), the billboard node's (00a7dab0) or the
-/// master particle system's (00c5e450) or the temporary node manager's (00c44ea0) as a Rust
-/// call, any other through the vtable.
+/// `NiNode`'s (00a5e1f0), a plain object's (00a59fd0), the billboard node's (00a7dab0), the
+/// master particle system's (00c5e450), the temporary node manager's (00c44ea0) or the particle
+/// system's (its selected pass 00c1af20, which both its vtables hold here too) as a Rust call, any
+/// other through the vtable.
 pub fn rigid(e: &mut Engine, object: u32, data: u32, flags: u32) {
     match slot_target(e, object, SLOT_UPDATE_RIGID) {
         0x00a5_e1f0 => typed_call!(
@@ -228,6 +229,11 @@ pub fn rigid(e: &mut Engine, object: u32, data: u32, flags: u32) {
             FAMILY,
             0x00c4_4ea0,
             classes::temp_update_rigid(e, Ptr::new(object), data, flags)
+        ),
+        0x00c1_af20 => typed_call!(
+            FAMILY,
+            0x00c1_af20,
+            classes::particles_update_selected(e, Ptr::new(object), Ptr::new(data), flags)
         ),
         _ => {
             e.vcall(object, SLOT_UPDATE_RIGID, &args![data, flags]);

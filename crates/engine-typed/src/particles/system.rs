@@ -12,10 +12,9 @@ use engine_core::{args, typed_call, Engine};
 const LO_KEY_TIME_START: u32 = 0x0101_5f5c;
 const HI_KEY_TIME_START: u32 = 0x010b_e6a8;
 const NO_TIME_DOUBLE: u32 = 0x0102_41b0;
-/// `NiPSysEmitterCtlr`'s `NiRTTI` record, an object's `GetRTTI` slot (+0x08) and a record's base
-/// (+4).
+/// `NiPSysEmitterCtlr`'s `NiRTTI` record and a record's base (+4); a controller's `GetRTTI` (slot
+/// +0x08) is `emitter_ctlr::controller_rtti`.
 const EMITTER_CTLR_RTTI: u32 = 0x0120_24e8;
-const SLOT_GET_RTTI: u32 = 0x08;
 const RTTI_BASE: u32 = 0x04;
 /// The target's controllers (`NiObjectNET::m_spControllers`, +0x0c), an emitter controller's flags
 /// byte (+0x08) and emitter (`NiPSysModifierCtlr::m_pkModifier`, +0x3c), an emitter's life span
@@ -41,15 +40,12 @@ const HANDOFF_WORD: u32 = 0x011a_e6e0;
 const HANDOFF_OBJECT: u32 = 0x00c2_5c40;
 const HANDOFF_WITH: u32 = 0x00c2_58e0;
 
-/// `Do_UpdateSystem`'s callees: `PerformSystemReset` (`00c1b120`) and
-/// `NiGeometryData::MarkAsChanged` (`00a67090`, with 7); the data's slot +0xac
-/// (`ResolveAddedParticles`), a modifier's slot +0xa0 (true for the one kept for last) and its byte
+/// `Do_UpdateSystem`'s callees: `PerformSystemReset` (`00c1b120`), `NiGeometryData::MarkAsChanged`
+/// (`00a67090`, with 7), the data's slot +0xac (`ResolveAddedParticles`) and a modifier's slot +0xa0
+/// (true for the one kept for last) in the data module; a modifier's byte
 /// +0x14 (`m_bActive`), and an object's slot +0x10 (true for one that takes the new-particles flag
 /// `0x400000` at +0x30).
 const PERFORM_SYSTEM_RESET: u32 = 0x00c1_b120;
-const MARK_AS_CHANGED: u32 = 0x00a6_7090;
-const SLOT_RESOLVE_ADDED: u32 = 0xac;
-const SLOT_KEEP_FOR_LAST: u32 = 0xa0;
 const MODIFIER_ACTIVE: u32 = 0x14;
 const SLOT_TAKES_FLAG: u32 = 0x10;
 const NEW_PARTICLES_FLAG: u32 = 0x0040_0000;
@@ -77,7 +73,7 @@ pub fn update_ctlr(e: &mut Engine, this: Ptr<NiTimeController>, time: Ptr) {
     let mut emitter_ctlr = 0u32;
     let mut emitter = 0u32;
     'search: while controller != 0 {
-        let mut rtti = e.vcall(controller, SLOT_GET_RTTI, &[]).u32();
+        let mut rtti = super::emitter_ctlr::controller_rtti(e, controller);
         while rtti != 0 {
             if rtti == EMITTER_CTLR_RTTI {
                 emitter = e.mem.u32(controller.wrapping_add(CONTROLLER_MODIFIER));
@@ -193,7 +189,7 @@ pub fn do_update_system(e: &mut Engine, this: Ptr<NiParticleSystem>, time: f32) 
     let time_bits = time.to_bits();
     let data = e.mem.u32(this.addr().wrapping_add(MODEL_DATA));
     let was_empty = e.mem.u32(data.wrapping_add(0x1c)) == 0;
-    e.vcall(data, SLOT_RESOLVE_ADDED, &args![]);
+    super::data::resolve_added_slot(e, data);
     // FLD m_fLastTime; FLD time; FCOMPP; TEST AH,5; JP: reset when time < last (ordered).
     if e.get(this, NiParticleSystem::m_bResetSystem) != 0
         || time < f32::from_bits(e.get(this, NiParticleSystem::m_fLastTime))
@@ -215,7 +211,7 @@ pub fn do_update_system(e: &mut Engine, this: Ptr<NiParticleSystem>, time: f32) 
         while item != 0 {
             let modifier = e.mem.u32(item.wrapping_add(8));
             item = e.mem.u32(item);
-            if e.vcall(modifier, SLOT_KEEP_FOR_LAST, &args![]).bool() {
+            if super::data::keep_for_last(e, modifier) {
                 last = modifier;
             } else if e.mem.u8(modifier.wrapping_add(MODIFIER_ACTIVE)) != 0 {
                 modifiers::update(e, modifier, time_bits, data);
@@ -225,7 +221,7 @@ pub fn do_update_system(e: &mut Engine, this: Ptr<NiParticleSystem>, time: f32) 
             modifiers::update(e, last, time_bits, data);
         }
     }
-    e.call(MARK_AS_CHANGED, &args![data, 7u32]);
+    super::data::mark_changed(e, data, 7);
     e.set(this, NiParticleSystem::m_fLastTime, time_bits);
     if was_empty && e.mem.u32(data.wrapping_add(0x1c)) != 0 {
         let mut object = e.mem.u32(this.addr().wrapping_add(0x18));

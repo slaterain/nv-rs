@@ -10,6 +10,18 @@
 //! - [`modifiers`]: the modifiers' `Update`s typed here (bomb, position, age and death with the data's
 //!   particle removal, rotation, grow and fade, bound update, Bethesda's simple colour). Another
 //!   modifier (gravity, a mesh or strip one, a mod's) goes through its vtable as before.
+//! - [`emitter_ctlr`]: the emission's controllers: `NiPSysEmitterCtlr::Update` (how many particles were
+//!   born since the last update, from the birth-rate and emitter-active interpolators) and
+//!   `EmitParticles` with its interpolator getters, and the modifier on/off controller;
+//! - [`emitters`]: `NiPSysEmitter::EmitParticles` (each new particle set up), the volume emitters' box,
+//!   sphere and cylinder placement, `InitializeNewParticle` and the rotation modifier's `Initialize`;
+//! - [`mesh_emitter`]: the mesh emitter's placement on a random face, edge or vertex of its geometries
+//!   and the step into the system's space (the skinned emissions stay translated);
+//! - [`data`]: the particle data's slots (`AddParticle`, `ResolveAddedParticles`, the particle removal,
+//!   the change mark, a strip triangle's corners) and the getters the walks answer directly.
+//!
+//! The controller walks of the scene family's passes call this family's controllers directly
+//! (`emitter_ctlr::update_known`).
 //!
 //! Stage 1: the objects stay in guest memory where the game made them. Each function stays registered
 //! at its exe address; a call the exe makes through a vtable slot is a `typed_call!` when the slot holds
@@ -36,6 +48,11 @@ use engine_core::ptr::{Inline, Ptr};
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn};
 
+pub mod data;
+pub mod emitter_ctlr;
+pub mod emitters;
+mod main24;
+pub mod mesh_emitter;
 pub mod modifiers;
 pub mod system;
 
@@ -271,5 +288,35 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00c2_df20, modifiers::bound_update(Ptr<NiPSysBoundUpdateModifier>, f32, Ptr<NiPSysData>)),
         entry!(0x00c2_d720, modifiers::set_update_skip(Ptr<NiPSysBoundUpdateModifier>, u32)),
         entry!(0x00c6_02e0, modifiers::simple_color(Ptr<BSPSysSimpleColorModifier>, u32, Ptr<NiPSysData>)),
+        entry!(0x00c1_c630, emitter_ctlr::update(Ptr<NiTimeController>, Ptr)),
+        entry!(0x00c1_c3c0, emitter_ctlr::emit(Ptr, f32, f32, f32, f32, f32, f32)),
+        entry!(0x00c1_bf90, emitter_ctlr::emitter_active_interpolator(Ptr) -> Ptr),
+        entry!(0x00c1_bb90, emitter_ctlr::blend_item_time(Ptr, u8) -> f32),
+        entry!(0x0063_9b60, emitter_ctlr::birth_rate_interpolator(Ptr) -> u32),
+        entry!(0x00c1_c2f0, emitter_ctlr::emitter_ctlr_rtti(Ptr) -> Ptr),
+        entry!(0x00c2_9d40, emitter_ctlr::active_ctlr_rtti(Ptr) -> u32),
+        entry!(0x00c3_2cb0, emitter_ctlr::bool_ctlr_update(Ptr<NiTimeController>, Ptr)),
+        entry!(0x00c2_9d60, emitter_ctlr::set_target_bool(Ptr, u32)),
+        entry!(0x00c2_20c0, emitters::emit_particles(Ptr, f32, u32, Ptr)),
+        entry!(0x00c1_aee0, emitters::initialize_new_particle(Ptr, u32)),
+        entry!(0x00c2_07a0, emitters::rotation_initialize(Ptr, Ptr<NiPSysData>, u32)),
+        entry!(0x00c3_1cf0, emitters::volume_position_velocity(Ptr, Ptr, Ptr)),
+        entry!(0x00c2_01d0, emitters::box_position_velocity(Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00c1_fe20, emitters::sphere_position_velocity(Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00c1_fa50, emitters::cylinder_position_velocity(Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00c1_f5f0, mesh_emitter::position_velocity(Ptr, Ptr, Ptr)),
+        entry!(0x00c1_eb20, mesh_emitter::face_emit(Ptr, Ptr, Ptr, Ptr) -> bool),
+        entry!(0x00c1_d9e0, mesh_emitter::vertex_emit(Ptr, Ptr, Ptr, Ptr) -> bool),
+        entry!(0x00c1_dae0, mesh_emitter::edge_emit(Ptr, Ptr, Ptr, Ptr) -> bool),
+        entry!(0x00c1_cf50, mesh_emitter::into_system(Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00c1_ced0, mesh_emitter::fast_sqrt(f32) -> f32),
+        entry!(0x00c1_d170, mesh_emitter::skinned_refresh(Ptr, Ptr) -> bool),
+        entry!(0x00c2_4ea0, data::add_particle(Ptr<NiPSysData>) -> u16),
+        entry!(0x00c2_4d20, data::resolve_added(Ptr<NiPSysData>)),
+        entry!(0x00c2_4e90, data::data_rtti(Ptr) -> Ptr),
+        entry!(0x00a9_64c0, data::particles_remove_particle(Ptr<NiPSysData>, u32)),
+        entry!(0x00a6_7090, data::mark_as_changed(Ptr, u32)),
+        entry!(0x00a7_5e40, data::strips_triangle_indices(Ptr, u32, Ptr, Ptr, Ptr)),
+        entry!(0x00ee_8990, data::answer_false(Ptr) -> bool),
     ]
 }

@@ -284,8 +284,9 @@ fn opens_group(code: i32) -> bool {
 
 // Typed from 00c49700
 /// `BSCompoundFrustum::RemoveEmptyGroups` (`thiscall(this)`): the list compacted, each group opened
-/// and closed at once dropped (again and again, so nested empty groups go too); a kept test takes
-/// its plane set entry along. `iFreeOp` and the codes are read again at each step, as the exe does.
+/// and closed at once dropped (one pass: a group left empty by that stays, so `[5, 4, 6, 6, 8, 0]`
+/// becomes `[5, 6, 8, 0]`, the outer union kept and the test moved out of it); a kept test takes its
+/// plane set entry along. `iFreeOp` and the codes are read again at each step, as the exe does.
 pub fn remove_empty_groups(e: &mut Engine, this: Frustum) {
     let t = this.addr();
     let original = free_op(e, t);

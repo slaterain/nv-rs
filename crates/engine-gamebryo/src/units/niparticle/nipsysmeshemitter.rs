@@ -140,6 +140,11 @@ const SKINNED_DATA_UPDATE: u32 = 0x00c1_d170;
 /// The emission functions `00c1f5f0` picks (all in this unit's source, not
 /// yet translated): skinned ones take `(data, geometry, position, velocity)`,
 /// the others `(geometry, position, velocity)`.
+/// The particle into the system's space (`00c1cf50`), the face emission (`00c1eb20`) and the fast
+/// square root (`00c1ced0`): by address, where the particles family's typed versions are registered.
+const INTO_SYSTEM: u32 = 0x00c1_cf50;
+const EMIT_FACE: u32 = 0x00c1_eb20;
+const FAST_SQRT: u32 = 0x00c1_ced0;
 const EMIT_SKINNED_FACE: u32 = 0x00c1_e080;
 const EMIT_SKINNED_EDGE: u32 = 0x00c1_e4e0;
 const EMIT_SKINNED_VERTEX: u32 = 0x00c1_dec0;
@@ -695,7 +700,7 @@ pub fn fn_00c1eb20(
         e.mem.set_u32(v + 8, x87_store32(x87_mul(length, op(n_z))));
     }
     if e.get(this, NiPSysMeshEmitter::m_eEmissionType) != 3 {
-        fn_00c1cf50(e, this, geometry, position, velocity);
+        e.call(INTO_SYSTEM, &args![this, geometry, position, velocity]);
         return true;
     }
     let edge1_x = x87_store32(x87_sub(ld(bx), st_ax));
@@ -706,7 +711,7 @@ pub fn fn_00c1eb20(
     let edge2_z = x87_store32(x87_sub(op(cz), st_az));
     let first = random_fraction(e);
     let argument = f32::from_bits(x87_store32(ld(first)));
-    let scale = x87_store32(f64::from(fn_00c1ced0(e, argument)));
+    let scale = x87_store32(e.call(FAST_SQRT, &args![argument]).f64());
     let along = ld(random_fraction(e));
     let q_x = x87_store32(x87_mul(ld(edge2_x), along));
     let q_y = x87_store32(x87_mul(ld(edge2_y), along));
@@ -726,7 +731,7 @@ pub fn fn_00c1eb20(
         .set_u32(p + 4, x87_store32(x87_add(ld(edge1_y), op(o_y))));
     e.mem
         .set_u32(p + 8, x87_store32(x87_add(ld(edge1_z), op(o_z))));
-    fn_00c1cf50(e, this, geometry, position, velocity);
+    e.call(INTO_SYSTEM, &args![this, geometry, position, velocity]);
     true
 }
 
@@ -904,7 +909,7 @@ pub fn ni_p_sys_mesh_emitter_compute_initial_position_and_velocity(
     if skin != 0 && skinned != 0 && e.mem.u32(skinned + 8) == 0 {
         e.call(SKINNED_DATA_UPDATE, &args![skinned, geometry]);
     }
-    let geometry = Ptr::new(geometry);
+    let geometry: Ptr = Ptr::new(geometry);
     let (with_skin, without) = match e.get(this, NiPSysMeshEmitter::m_eEmissionType) {
         1 | 3 => (EMIT_SKINNED_FACE, None),
         2 | 4 => (EMIT_SKINNED_EDGE, Some(EMIT_EDGE)),
@@ -921,7 +926,7 @@ pub fn ni_p_sys_mesh_emitter_compute_initial_position_and_velocity(
                 e.call(target, &args![this, geometry, position, velocity]);
             }
             None => {
-                fn_00c1eb20(e, this, geometry, position, velocity);
+                e.call(EMIT_FACE, &args![this, geometry, position, velocity]);
             }
         }
     }
@@ -1312,7 +1317,7 @@ pub fn fn_00c1d9e0(
         e.mem
             .set_u32(v + 8, x87_store32(x87_mul(length, op(normal[2]))));
     }
-    fn_00c1cf50(e, this, geometry, position, velocity);
+    e.call(INTO_SYSTEM, &args![this, geometry, position, velocity]);
     true
 }
 
@@ -1735,7 +1740,7 @@ pub fn fn_00c1dec0(
                 .u32();
             copy_words(e, scaled, velocity.addr(), 3);
         }
-        fn_00c1cf50(e, this, geometry, position, velocity);
+        e.call(INTO_SYSTEM, &args![this, geometry, position, velocity]);
         true
     })
 }
@@ -1943,7 +1948,7 @@ pub fn fn_00c1dae0(
             e.mem.set_u32(at(0x54), z);
             e.mem.set_u32(p + 8, z);
         }
-        fn_00c1cf50(e, this, geometry, position, velocity);
+        e.call(INTO_SYSTEM, &args![this, geometry, position, velocity]);
         true
     })
 }
@@ -2143,7 +2148,9 @@ pub fn fn_00c1e080(
             e.mem
                 .set_u32(at(0x6c), x87_store32(x87_sub(mf(e, 0x3c), p0z)));
             let first = e.call(RANDOM_UNIT, &[]).f64();
-            let root = fn_00c1ced0(e, f32::from_bits(x87_store32(first)));
+            let root = e
+                .call(FAST_SQRT, &args![f32::from_bits(x87_store32(first))])
+                .f32();
             e.mem.set_u32(at(0x74), x87_store32(f64::from(root)));
             let second = e.call(RANDOM_UNIT, &[]).f64();
             let q = e
@@ -2171,7 +2178,7 @@ pub fn fn_00c1e080(
                 e.mem.set_u32(p + 4 * k, value);
             }
         }
-        fn_00c1cf50(e, this, geometry, position, velocity);
+        e.call(INTO_SYSTEM, &args![this, geometry, position, velocity]);
         true
     })
 }
@@ -2298,7 +2305,7 @@ pub fn fn_00c1e4e0(
                 e.mem.set_u32(p + 4 * k, value);
             }
         }
-        fn_00c1cf50(e, this, geometry, position, velocity);
+        e.call(INTO_SYSTEM, &args![this, geometry, position, velocity]);
         true
     })
 }

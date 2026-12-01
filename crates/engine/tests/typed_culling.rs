@@ -2057,14 +2057,13 @@ fn walk_of_the_scene() {
     .run()
     .assert_same();
     // Under the main thread's, the floats in 2^-4 to 4 ([`unit`]): the planes as in
-    // `frustum_planes_set`; the walk's verdicts read them. Within 4 ulps, or 2^-12 in value.
+    // `frustum_planes_set`; the walk's verdicts read them. Bit for bit (0 ulps): the planes are exact on main.
     let report = Diff::new(entry!(
         0x00c4_f070,
         process::bs_process_scene(Ptr<_>, u32, Ptr<_>, u32)
     ))
     .common()
-    .main_thread(4)
-    .float_abs(2f32.powi(-12))
+    .main_thread(0)
     .ignore_calls(&[PLANE_THROUGH])
     .inputs(&[Input::F32, Input::Of(FEW_FLOATS)])
     .max_cases(64)
@@ -2133,17 +2132,16 @@ fn frustum_planes_set() {
     })
     .run()
     .assert_same();
-    // Under the main thread's, the floats in 2^-4 to 4 ([`unit`]): each plane's constant is a sum of
-    // three products the exe rounds at each step (the products below 160 with the normals and points
-    // these floats make), and an edge's length a `double` step rounded twice natively. Within 4 ulps,
-    // or 2^-12 in value.
+    // Under the main thread's, the floats in 2^-4 to 4 ([`unit`]), which keep every step normal: each
+    // plane's constant (a sum of three products) and each edge's length (a `double` step) round at each
+    // step as the exe's 24-bit code does (`planes::step`), so bit for bit (`sums_in_the_exe_order` pins
+    // a case where rounding once differs).
     let report = Diff::new(entry!(
         0x00a7_4e10,
         planes::frustum_planes_set(Ptr<_>, Ptr<_>, Ptr<_>)
     ))
     .common()
-    .main_thread(4)
-    .float_abs(2f32.powi(-12))
+    .main_thread(0)
     .ignore_calls(&[PLANE_THROUGH])
     .inputs(
         &[Input::Flag, Input::F32, Input::F32, Input::F32]
@@ -2366,6 +2364,70 @@ fn sums_in_the_exe_order() {
             assert_eq!(
                 constant, one_up,
                 "frustum_planes_set, typed {typed}, control word {word:04x}"
+            );
+        }
+    }
+    // The near plane (near 0) of the first column (1 + 2^-23, 0, -1) through the translation
+    // (1 + 2^-22, 0, 1), and the same plane from its constructor: the product 1 + 2^-22 + 2^-23 + 2^-45
+    // rounds to 24 bits before the -1 under the main thread's word (0x34c00000), and only the sum
+    // rounds under the other threads' (0x34c00001). Rounding once natively gives the second on both.
+    let near_frustum = e.mem.alloc(0x1c);
+    for (i, w) in [ONE, ONE, ONE, ONE, 0, ONE].iter().enumerate() {
+        e.mem.set_u32(near_frustum + 4 * i as u32, *w);
+    }
+    let near_t = e.mem.alloc(0x34);
+    transform_at(
+        &mut e,
+        near_t,
+        [0x3f80_0001, 0, 0, 0, ONE, 0, 0xbf80_0000, 0, ONE],
+        [0x3f80_0002, 0, ONE],
+        ONE,
+    );
+    let near_normal = bound_of(&mut e, 0x3f80_0001, 0, 0xbf80_0000, 0);
+    let near_point = bound_of(&mut e, 0x3f80_0002, 0, ONE, 0);
+    for (word, want) in [(0x007f, 0x34c0_0000), (0x027f, 0x34c0_0001)] {
+        for typed in [false, true] {
+            let planes = e.mem.alloc(0x64);
+            let constant = under(&mut e, word, |e| {
+                if typed {
+                    planes::frustum_planes_set(
+                        e,
+                        Ptr::new(planes),
+                        Ptr::new(near_frustum),
+                        Ptr::new(near_t),
+                    );
+                } else {
+                    e.call(
+                        0x00a7_4e10,
+                        &engine_core::args![planes, near_frustum, near_t],
+                    );
+                }
+                e.mem.u32(planes + 0xc)
+            });
+            assert_eq!(
+                constant, want,
+                "frustum_planes_set's near plane, typed {typed}, control word {word:04x}"
+            );
+            let plane = bound_of(&mut e, 0, 0, 0, 0);
+            let constant = under(&mut e, word, |e| {
+                if typed {
+                    update::plane_through(
+                        e,
+                        Ptr::new(plane),
+                        Ptr::new(near_normal),
+                        Ptr::new(near_point),
+                    );
+                } else {
+                    e.call(
+                        PLANE_THROUGH,
+                        &engine_core::args![plane, near_normal, near_point],
+                    );
+                }
+                e.mem.u32(plane + 0xc)
+            });
+            assert_eq!(
+                constant, want,
+                "plane_through's near plane, typed {typed}, control word {word:04x}"
             );
         }
     }

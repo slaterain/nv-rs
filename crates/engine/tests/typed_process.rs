@@ -1220,6 +1220,9 @@ fn process_parallel_update_animation_scenegraph() {
         process::bones::parallel_update_animation_scenegraph(Ptr<_>)
     ))
     .common()
+    // The controllers' set (`00a5c000`, the scene family's, a typed call from the pass's set-up and end):
+    // by address to it on both sides here (typed_dispatch's scene_set_controllers compares it).
+    .goes_by_address(&[0x00a5_c000])
     .inputs(&[Input::Of(&[0, 3, 5]), Input::Flag, Input::Of(&[0, 1, 13])])
     .setup(|e, case| {
         stand_ins(e);

@@ -758,12 +758,19 @@ fn blend_time(e: &mut Engine, rtti: u32, interpolator: u32) -> u32 {
             .call(GET_HIGHEST_WEIGHTED_INDEX, &args![interpolator])
             .u8();
         if index != e.global::<u8>(INVALID_BLEND_INDEX) {
-            let value = fn_00c1bb90(e, Ptr::new(interpolator), index);
-            time = x87_store32(f64::from(value));
+            let value = e.call(BLEND_ITEM_TIME, &args![interpolator, index]).f64();
+            time = x87_store32(value);
         }
     }
     time
 }
+
+/// `00c1bb90` (a blend's item update time), `NiPSysEmitterCtlr::EmitParticles` (`00c1c3c0`) and
+/// `GetEmitterActiveInterpolator` (`00c1bf90`): by address, where the particles family's typed
+/// versions are registered.
+const BLEND_ITEM_TIME: u32 = 0x00c1_bb90;
+const EMIT_PARTICLES: u32 = 0x00c1_c3c0;
+const GET_EMITTER_ACTIVE_INTERPOLATOR: u32 = 0x00c1_bf90;
 
 /// The middle of `start .. end` (bits) as the code computes it:
 /// `half * (end - start) + start`, stored as a `float`.
@@ -777,7 +784,10 @@ fn middle(start: u32, end: u32, half: f64) -> u32 {
 fn emit(e: &mut Engine, this: Ptr<NiPSysEmitterCtlr>, words: [u32; 6]) {
     let [time, current, last, start, stop, rate] =
         words.map(|word| f32::from_bits(x87_quiet_bits(word)));
-    ni_p_sys_emitter_ctlr_emit_particles(e, this, time, current, last, start, stop, rate);
+    e.call(
+        EMIT_PARTICLES,
+        &args![this, time, current, last, start, stop, rate],
+    );
 }
 
 // Translated from 00c1c630 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -841,7 +851,7 @@ pub fn ni_p_sys_emitter_ctlr_update(e: &mut Engine, this: Ptr<NiPSysEmitterCtlr>
         return;
     }
     let active_time = blend_time(e, BLEND_BOOL_INTERPOLATOR_RTTI, active_slot);
-    let active = ni_p_sys_emitter_ctlr_get_emitter_active_interpolator(e, this).addr();
+    let active = e.call(GET_EMITTER_ACTIVE_INTERPOLATOR, &args![this]).u32();
     let active_known = !(x87_load32(active_time) == no_time_double);
     let birth_slot = e.get(this, NiPSysEmitterCtlr::m_spInterpolator);
     let birth_time = blend_time(e, BIRTH_RATE_BLEND_RTTI, birth_slot);

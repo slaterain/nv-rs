@@ -356,8 +356,9 @@ pub fn node_update_world_bound(e: &mut Engine, this: Ptr<NiNode>) {
 
 // Typed from 00a69990
 /// `NiPlane::NiPlane` (Xbox PDB, `thiscall(plane, normal, point)`): the normal's words copied, the
-/// constant `(ny*py + nx*px) + nz*pz` from the normal given (not the copy), in `f64` and stored.
-/// Returns the plane, as a constructor does.
+/// constant `(ny*py + nx*px) + nz*pz` from the normal given (not the copy), each of its five x87 steps
+/// rounded as the running thread rounds it (`planes::step`, the same as the frustum planes' copy of
+/// this constructor), and stored. Returns the plane, as a constructor does.
 pub fn plane_through(
     e: &mut Engine,
     this: Ptr<NiPlane>,
@@ -369,13 +370,14 @@ pub fn plane_through(
     copy_float(e, normal, NiPoint3::y, to, NiPoint3::y);
     copy_float(e, normal, NiPoint3::z, to, NiPoint3::z);
     let product = |e: &Engine, f: Field<NiPoint3, f32>| {
-        f64::from(e.get(normal, f)) * f64::from(e.get(point, f))
+        super::planes::step(f64::from(e.get(normal, f)) * f64::from(e.get(point, f)))
     };
     let (y, x, z) = (
         product(e, NiPoint3::y),
         product(e, NiPoint3::x),
         product(e, NiPoint3::z),
     );
-    e.set(this, NiPlane::m_fConstant, narrow((y + x) + z));
+    let step = super::planes::step;
+    e.set(this, NiPlane::m_fConstant, narrow(step(step(y + x) + z)));
     this
 }

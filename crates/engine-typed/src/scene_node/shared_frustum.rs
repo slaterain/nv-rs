@@ -19,7 +19,8 @@ const PORTAL_SECOND_ROOM: u32 = 0x100;
 const PORTAL_TARGET: u32 = 0x104;
 const ROOM_OBJECT: u32 = 0xac;
 const ROOM_FRUSTUM: u32 = 0xcc;
-/// The scene node's own frustum (+0x138), the word that turns the unbound space's off (+0x160) and
+/// The scene node's own compound frustum (+0x138), that frustum's `iFreeOp` (+0x160, its +0x28: the
+/// same word the early return reads, no operations meaning it culls nothing) and
 /// `bVisibleUnboundSpace` (+0x1dc).
 const NODE_FRUSTUM: u32 = 0x138;
 const NODE_NO_UNBOUND: u32 = 0x160;

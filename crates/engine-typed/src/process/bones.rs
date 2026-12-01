@@ -114,7 +114,6 @@ const UPDATE_DATA_SIZE: u32 = 12;
 /// `NiObjectNET`'s controllers (`0043b230`) and their set (`00a5c000`), `NiPointer`'s init from a
 /// pointer (`00633c90`) and release (`0045cec0`).
 const OBJECT_CONTROLLERS: u32 = 0x0043_b230;
-const OBJECT_SET_CONTROLLERS: u32 = 0x00a5_c000;
 const NI_POINTER_INIT: u32 = 0x0063_3c90;
 const NI_POINTER_RELEASE: u32 = 0x0045_cec0;
 /// The lighting: the shadow scene node (`00450b80(0)`), its `UpdateObjectLighting` (`00b5d9f0`) and
@@ -1386,16 +1385,16 @@ fn detach(e: &mut Engine, item: &Item, saved: u32) {
     e.call(NI_POINTER_INIT, &args![saved, root_controllers]);
     let accum_controllers = e.call(OBJECT_CONTROLLERS, &args![item.accum]).u32();
     e.call(NI_POINTER_INIT, &args![saved + 4, accum_controllers]);
-    e.call(OBJECT_SET_CONTROLLERS, &args![item.root, 0u32]);
-    e.call(OBJECT_SET_CONTROLLERS, &args![item.accum, 0u32]);
+    set_controllers(e, item.root, 0u32);
+    set_controllers(e, item.accum, 0u32);
 }
 
 /// Its end: the controllers put back and the held pointers released.
 fn reattach(e: &mut Engine, item: &Item, saved: u32) {
     let controllers = e.mem.u32(saved);
-    e.call(OBJECT_SET_CONTROLLERS, &args![item.root, controllers]);
+    set_controllers(e, item.root, controllers);
     let controllers = e.mem.u32(saved + 4);
-    e.call(OBJECT_SET_CONTROLLERS, &args![item.accum, controllers]);
+    set_controllers(e, item.accum, controllers);
     e.call(NI_POINTER_RELEASE, &args![saved + 4]);
     e.call(NI_POINTER_RELEASE, &args![saved]);
 }
@@ -1877,5 +1876,14 @@ fn detail(
         before.collision,
         helper.collision,
         serial.collision,
+    );
+}
+
+/// `NiObjectNET::SetControllers` (`00a5c000`, the scene family's) of `object`, a typed call.
+fn set_controllers(e: &mut Engine, object: u32, controllers: u32) {
+    typed_call!(
+        scene::FAMILY,
+        0x00a5_c000,
+        scene::node::set_controllers(e, Ptr::new(object), controllers)
     );
 }
