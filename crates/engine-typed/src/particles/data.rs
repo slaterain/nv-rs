@@ -267,12 +267,16 @@ pub fn strips_triangle_indices(
         triangles = length.wrapping_sub(2) & 0xffff;
     }
     let at = list.wrapping_add((index & 0xffff) * 2);
-    let (a, b) = if index & 1 != 0 {
-        (e.mem.u16(at.wrapping_add(2)), e.mem.u16(at))
+    // Read, store, read, store, in the exe's order (`00a75e87`..`00a75ea5`): an odd triangle takes its
+    // first two corners the other way round. A `first` inside the strip list shows the order.
+    let (to_first, to_second) = if index & 1 != 0 {
+        (at.wrapping_add(2), at)
     } else {
-        (e.mem.u16(at), e.mem.u16(at.wrapping_add(2)))
+        (at, at.wrapping_add(2))
     };
+    let a = e.mem.u16(to_first);
     e.mem.set_u16(first.addr(), a);
+    let b = e.mem.u16(to_second);
     e.mem.set_u16(second.addr(), b);
     let c = e.mem.u16(at.wrapping_add(4));
     e.mem.set_u16(third.addr(), c);

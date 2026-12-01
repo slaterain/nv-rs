@@ -5,8 +5,8 @@
 //! (`NiPSysModifierBoolCtlr::Update` with `NiPSysModifierActiveCtlr::SetTargetBoolValue`).
 //!
 //! **Floats.** The update keeps differences and sums in x87 registers between float stores, so each
-//! function is written once over [`Real`] and run at the thread's precision (`f32` on main, `f64` on
-//! the AI threads), the stores rounding to a float; the counts are chopped from the register value as
+//! function is written once over [`Real`] and run at the thread's precision (`Main24`, engine-core's x87 steps, on
+//! main; `f64` on the AI threads), the stores rounding to a float; the counts are chopped from the register value as
 //! the exe's `FISTP` under a truncating control word does. Floats the exe only moves through the x87
 //! are copied with a signalling NaN quieted ([`quiet`]).
 

@@ -791,7 +791,9 @@ fn particles_grow_fade() {
 #[test]
 fn particles_bound_update() {
     // The count (60 makes the step's limit 2); the skip (-1 sets it from the capacity); the update
-    // count; plain, mesh or strip data; the particles' floats.
+    // count; plain, mesh or strip data; the particles' floats. The data's `GetRTTI` a stand-in
+    // answering the chain, or its own body (00c24e90, answered in place) whose record's base is the
+    // asked one.
     for base in BY_THREAD {
         Diff::new(entry!(
             0x00c2_df20,
@@ -806,6 +808,7 @@ fn particles_bound_update() {
                 Input::Of(&[0, MESH_PSYS_DATA_RTTI, STRIP_PSYS_DATA_RTTI]),
             ],
             &P3,
+            &[Input::Flag],
         ]))
         .max_cases(256)
         .setup(|e, case| {
@@ -815,6 +818,10 @@ fn particles_bound_update() {
             // The data's RTTI chain: its own record, whose base is the asked one (none for plain data).
             let chain = block(e, 8, &[0x0120_2558, case.word(3)]);
             set_answer(e, d, chain);
+            if case.word(7) != 0 {
+                set_slot(e, d, 8, 0x00c2_4e90);
+                words(e, 0x0120_2558, &[0x0120_2600, case.word(3)]);
+            }
             let s = particle_system(e, case, d, &[], 4);
             let m = modifier(e, 0x20, s);
             let skip = case.word(1) as u16;

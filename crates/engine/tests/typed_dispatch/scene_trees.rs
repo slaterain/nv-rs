@@ -761,8 +761,9 @@ fn model_update_world(e: &mut Engine, case: &Case) -> Vec<u32> {
         set_slot(e, n, 0x100, MODEL_FN);
         e.mem.set_u32(n + 0xe4, 0);
     }
-    e.mem.set_u32(PLAN_PART, part(e, 2, false));
-    e.mem.set_u32(PLAN_LEVEL, part(e, 3, false));
+    let (part_node, level_node) = (part(e, 2, false), part(e, 3, false));
+    e.mem.set_u32(PLAN_PART, part_node);
+    e.mem.set_u32(PLAN_LEVEL, level_node);
     e.mem.set_u32(PLAN_ANGLE_COUNT, case.word(6));
     let angles = e.mem.alloc(0x400);
     for i in 0..0x100 {
