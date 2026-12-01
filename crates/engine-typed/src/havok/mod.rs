@@ -23,6 +23,14 @@
 //! - [`bodies`]: `bhkRigidBody`'s position, rotation and centre of mass getters, the motions'
 //!   velocity setters, `hkpEntity::activate` and the other accessors read for every moving body.
 //! - [`objects`]: `bhkCollisionObject::UpdateWorldData` and the base update it continues in.
+//! - [`bounds`]: `hkAabbUtil::calcAabb`, the convex vertices shape's and the sampled height
+//!   field's boxes, and the terrain tree's box query (its cells, keys and next key).
+//! - [`mopp`]: the MOPP trees' box query and ray cast and their virtual machines' entries.
+//! - [`gsk`]: the convex pairs' closest point, feature distance and cache export, the triangle
+//!   cache and the closest points of two segments.
+//! - [`world`]: the force controllers, the bodies' position setters, the entity listener, the
+//!   character controller's radius and distance, the ragdoll's bone bodies, `hkArray` growth.
+//! - [`casts`] also: the world's ray cast and ray caster and the ragdoll's penetration cast.
 //!
 //! Callers in this family call each other directly (`typed_call!`), and a shape's or a collision
 //! object's slot is answered directly when it holds the known body; everything else stays by
@@ -60,14 +68,18 @@ macro_rules! at_precision {
 
 pub mod agents;
 pub mod bodies;
+pub mod bounds;
 pub mod casts;
 pub mod filter;
+pub mod gsk;
 pub mod height_field;
 pub mod keyframe;
 pub mod maths;
+pub mod mopp;
 pub mod motion;
 pub mod objects;
 pub mod shapes;
+pub mod world;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(49);
@@ -177,5 +189,43 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00cf_0860, casts::shape_keys(Ptr, i32, Ptr) -> i32),
         entry!(0x0043_b4d0, filter::layer_of(Ptr) -> u32),
         entry!(0x0062_4070, filter::biped_layer(Ptr) -> bool),
+        entry!(0x00d2_6230, bounds::calc_aabb(Ptr, Ptr, Ptr, f32, Ptr)),
+        entry!(0x00d5_91d0, bounds::convex_aabb(Ptr, Ptr, f32, Ptr)),
+        entry!(0x00d2_49f0, bounds::field_aabb(Ptr, Ptr, f32, Ptr)),
+        entry!(0x00d2_6940, bounds::query_extents(Ptr, Ptr, Ptr, Ptr, Ptr, Ptr, Ptr) -> Ptr),
+        entry!(0x00d2_6ba0, bounds::tree_query_aabb(Ptr, Ptr, Ptr, i32) -> i32),
+        entry!(0x00d2_63a0, bounds::next_key(Ptr, u32) -> u32),
+        entry!(0x00dd_1da0, mopp::obb_query_aabb(Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00d5_4810, mopp::shape_query_aabb(Ptr, Ptr, u32, u32) -> u32),
+        entry!(0x00dd_2ed0, mopp::long_ray(Ptr, u32, Ptr, Ptr, u32, Ptr)),
+        entry!(0x00d5_4720, mopp::shape_cast_ray(Ptr, u32, Ptr, u32)),
+        entry!(0x00da_9880, gsk::convert_feature(Ptr, Ptr, Ptr)),
+        entry!(0x00da_9790, gsk::export_cache(Ptr, Ptr)),
+        entry!(0x00da_bca0, gsk::closest_point(Ptr, Ptr, Ptr, Ptr) -> u32),
+        entry!(0x00da_fe70, gsk::init_triangle(Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00d2_2e40, gsk::closest_segments(Ptr, Ptr, Ptr, Ptr, Ptr) -> u32),
+        entry!(0x00cb_9770, world::force_update(Ptr, u32)),
+        entry!(0x00c7_fa90, world::scene_object_of(Ptr) -> u32),
+        entry!(0x00c9_08c0, world::reserve(Ptr, Ptr, i32, i32)),
+        entry!(0x00c9_0940, world::reserve_more(Ptr, Ptr, i32)),
+        entry!(0x00cb_2450, world::set_axis_angle(Ptr, Ptr, f32)),
+        entry!(0x00ce_5070, world::qs_from_transform(Ptr, Ptr)),
+        entry!(0x00cb_0f30, world::to_lower(u32) -> u8),
+        entry!(0x00c9_a430, world::listener_body(Ptr, u32) -> u32),
+        entry!(0x00c9_a600, world::entity_added(Ptr, u32)),
+        entry!(0x00c8_7a50, world::world_rw(Ptr) -> u32),
+        entry!(0x00c8_63e0, world::motion_set_position_and_rotation(Ptr, u32, u32)),
+        entry!(0x00ca_8860, world::body_set_position_and_rotation(Ptr, Ptr, Ptr)),
+        entry!(0x00c8_d1d0, world::set_pos_rot(Ptr, Ptr, Ptr)),
+        entry!(0x00ca_c960, world::proxy_set_velocity(Ptr, Ptr)),
+        entry!(0x00c7_be20, world::bone_bodies(Ptr, Ptr)),
+        entry!(0x00c6_e280, world::controller_radius(Ptr) -> f32),
+        entry!(0x00c6_d6b0, world::controller_distance(Ptr, Ptr, u32)),
+        entry!(0x00d2_6310, casts::rotate_normal_add_hit(Ptr, Ptr, Ptr)),
+        entry!(0x00cb_f860, casts::caster_cast_ray(Ptr, Ptr, Ptr, Ptr, u32, u32)),
+        entry!(0x00c9_1f70, casts::world_cast_ray(Ptr, u32, u32)),
+        entry!(0x00ca_1c50, casts::ragdoll_cast_ray(Ptr, Ptr, u32, Ptr, Ptr, Ptr, Ptr) -> Ptr),
+        entry!(0x00c7_f750, maths::set_mul3(Ptr, Ptr, Ptr)),
+        entry!(0x00cb_32a0, bodies::rigid_t_centre_in_world(Ptr, Ptr) -> Ptr),
     ]
 }

@@ -31,6 +31,9 @@ const TIE_FACTOR: u32 = 0x0102_90f8;
 /// `hkLineSegmentUtil::closestLineSegLineSeg` (Xbox PDB, `00d22e40`, cdecl `(pointA, dirA,
 /// pointB, dirB, out)`, returns a bit mask).
 const CLOSEST_LINE_SEG_LINE_SEG: u32 = 0x00d2_2e40;
+/// `hkpGsk::getClosestFeature` and `exitAndExportCacheImpl` (Xbox PDB, this unit).
+const GET_CLOSEST_FEATURE: u32 = 0x00da_ad40;
+const EXIT_AND_EXPORT_CACHE: u32 = 0x00da_9790;
 /// `hkCalculatePenetrationDepth` (Xbox PDB, `00dfaac0`, cdecl, nine words).
 const CALCULATE_PENETRATION_DEPTH: u32 = 0x00df_aac0;
 
@@ -1883,16 +1886,13 @@ pub fn hkp_gsk_get_closest_point(
             &args![c + first_count * 2, second_count, x + 0x100],
         );
         let transform = e.mem.u32(r);
-        hkp_gsk_get_closest_feature(
-            e,
-            Ptr::new(object),
-            Ptr::new(shape_a),
-            Ptr::new(shape_b),
-            Ptr::new(transform),
-            Ptr::new(result),
+        // By address, as the typed `getClosestPoint` (havok family) calls them.
+        e.call(
+            GET_CLOSEST_FEATURE,
+            &args![object, shape_a, shape_b, transform, result],
         );
         if e.mem.u32(object + 0x14) != 0 {
-            hkp_gsk_exit_and_export_cache_impl(e, Ptr::new(object), cache);
+            e.call(EXIT_AND_EXPORT_CACHE, &args![object, cache]);
         }
         let motion = e.mem.u32(r + 4);
         let distance = load_float(e, result + 0xc);
@@ -1900,7 +1900,10 @@ pub fn hkp_gsk_get_closest_point(
         let rows = [ld(e, motion), ld(e, motion + 0x10), ld(e, motion + 0x20)];
         let radius_a = e.mem.f32(shape_a + 0x10);
         let radius_b = e.mem.f32(shape_b + 0x10);
-        let gap = ((f64::from(distance) - f64::from(radius_a)) - f64::from(radius_b)) as f32;
+        let gap = x87_sub(
+            x87_sub(f64::from(distance), f64::from(radius_a)),
+            f64::from(radius_b),
+        ) as f32;
         st(e, normal_out.addr(), rotate_by_rows(vector, rows));
         e.mem.set_f32(normal_out.addr() + 0xc, gap);
         // `FCOMPP` of the limit against the gap, then a mask test: only "limit above gap" goes on.

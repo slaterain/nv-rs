@@ -106,7 +106,8 @@ pub fn hkp_rigid_body_set_position_and_rotation(
     rotation: Ptr,
 ) {
     e.vcall(this.addr() + 0xe0, 0x38, &args![position, rotation]);
-    fn_00ca8700(e, this);
+    // By address, as the typed `setPositionAndRotation` (havok family) calls it.
+    e.call(0x00ca_8700, &args![this]);
 }
 
 // Translated from 00ca8420 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -641,7 +642,7 @@ pub fn fn_00ca8960(e: &mut Engine, this: Ptr, position: Ptr, rotation: Ptr) {
             e.call(WORLD_QUEUE_OPERATION, &args![world, record]);
         });
     } else {
-        hkp_rigid_body_set_position_and_rotation(e, this, position, rotation);
+        e.call(0x00ca_8860, &args![this, position, rotation]);
     }
 }
 

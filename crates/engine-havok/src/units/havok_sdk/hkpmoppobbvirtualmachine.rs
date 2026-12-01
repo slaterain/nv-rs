@@ -27,6 +27,8 @@ const ERROR_REPORTER: u32 = 0x0126_8360;
 const CORRUPTED_TEXT: u32 = 0x010d_5100;
 const ERROR_FILE: u32 = 0x010d_7af8;
 /// A vector of four absolute-value masks (`01017d10`) and one of four sign bits (`010c44d0`).
+/// `hkpMoppObbVirtualMachine::queryAabbOnTree` (Xbox PDB, this unit).
+const QUERY_AABB_ON_TREE: u32 = 0x00dd_1400;
 const ABS_MASK: u32 = 0x0101_7d10;
 const SIGN_MASK: u32 = 0x010c_44d0;
 
@@ -62,10 +64,11 @@ fn big_endian(e: &Engine, at: u32, count: u32) -> i32 {
     (0..count).fold(0i32, |acc, i| (acc << 8).wrapping_add(byte(e, at + i)))
 }
 
-/// `(value - origin) * scale` in x87 arithmetic with the product stored as a float.
+/// `(value - origin) * scale` in x87 arithmetic at the running thread's precision, with the product
+/// stored as a float.
 fn scaled(e: &Engine, at: u32, origin: f32, scale: f32) -> f32 {
     let value = f64::from(x87_quiet(e.mem.f32(at)));
-    ((value - f64::from(origin)) * f64::from(scale)) as f32
+    x87_mul(x87_sub(value, f64::from(origin)), f64::from(scale)) as f32
 }
 
 fn lanes(e: &Engine, at: u32) -> [f32; 4] {
@@ -483,13 +486,8 @@ fn run_tree_query(e: &mut Engine, this: u32, mopp: u32) {
         let code = e.mem.u32(mopp + 0x20);
         let not_marker = u32::from(e.mem.u8(code) != 0x0d);
         e.mem.set_u32(this + 0x34, not_marker.wrapping_sub(1));
-        hkp_mopp_obb_virtual_machine_query_aabb_on_tree(
-            e,
-            Ptr::new(this),
-            Ptr::new(r),
-            Ptr::new(code),
-            0,
-        );
+        // By address: the typed `queryAabb` (havok family) calls it so, and the two compare alike.
+        e.call(QUERY_AABB_ON_TREE, &args![this, r, code, 0u32]);
     });
 }
 

@@ -218,6 +218,15 @@ pub fn set_rotated_dir(e: &mut Engine, this: Ptr, rotation: Ptr, vector: Ptr) {
     store(e, this.addr(), rotated);
 }
 
+// Typed from 00c7f750
+/// `hkVector4::setMul3` (Xbox PDB; `thiscall(this, &matrix, &vector)`): the same instructions as
+/// [`set_rotated_dir`], the vector times the matrix's three columns.
+pub fn set_mul3(e: &mut Engine, this: Ptr, matrix: Ptr, vector: Ptr) {
+    let v = load(e, vector.addr());
+    let product = rotate(v, &columns(e, matrix.addr()));
+    store(e, this.addr(), product);
+}
+
 // Typed from 004b4ab0
 /// The rows times a vector (no map name; `thiscall(this, &rows, &vector)`, the wrapper of
 /// `004b4ad0`, whose body it does in place): see [`rows_times_vector_body`].

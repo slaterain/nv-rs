@@ -132,18 +132,24 @@ fn centre_local(e: &mut Engine, this: u32, out: u32) -> u32 {
     e.vcall(this, SLOT_CENTRE_LOCAL, &args![out]).u32()
 }
 
-/// The world centre of mass (slot 0xF0), answered where it went.
+/// The world centre of mass (slot 0xF0): `bhkRigidBody`'s and `bhkRigidBodyT`'s directly.
 fn centre_world(e: &mut Engine, this: u32, out: u32) -> u32 {
-    if crate::slot_target(e, this, SLOT_CENTRE_WORLD) == 0x00c8_d240 {
-        let (me, to) = (Ptr::new(this), Ptr::new(out));
-        return typed_call!(
+    let (me, to) = (Ptr::new(this), Ptr::new(out));
+    match crate::slot_target(e, this, SLOT_CENTRE_WORLD) {
+        0x00c8_d240 => typed_call!(
             FAMILY,
             0x00c8_d240,
             bodies::centre_of_mass_in_world(e, me, to)
         )
-        .addr();
+        .addr(),
+        0x00cb_32a0 => typed_call!(
+            FAMILY,
+            0x00cb_32a0,
+            bodies::rigid_t_centre_in_world(e, me, to)
+        )
+        .addr(),
+        _ => e.vcall(this, SLOT_CENTRE_WORLD, &args![out]).u32(),
     }
-    e.vcall(this, SLOT_CENTRE_WORLD, &args![out]).u32()
 }
 
 /// Whether every lane of `velocity` (the zero vector's lanes taken off) is within `tolerance` once

@@ -11,6 +11,8 @@ use crate::prelude::*;
 /// shape's vertices span (no arguments), `+0x38` the supporting vertex in a direction
 /// (`(&direction, &vertexOut)`) and `+0x3c` the conversion of vertex ids into vertices
 /// (`(&ids, count, &verticesOut)`).
+/// `hkpGskCache::init` (Xbox PDB, this unit).
+const CACHE_INIT: u32 = 0x00da_fcd0;
 const SLOT_DIMENSIONS: u32 = 0x2c;
 const SLOT_SUPPORTING_VERTEX: u32 = 0x38;
 const SLOT_CONVERT_VERTEX_IDS: u32 = 0x3c;
@@ -188,7 +190,8 @@ pub fn hkp_gsk_cache_init_triangle(
     transform: Ptr,
 ) {
     if e.mem.u8(triangle.addr() + 0x17) != 0 {
-        hkp_gsk_cache_init(e, this, shape_a, triangle, transform);
+        // By address, as the typed `initTriangle` (havok family) calls it.
+        e.call(CACHE_INIT, &args![this, shape_a, triangle, transform]);
         return;
     }
     e.set(this, HkpGskCache::m_vertices_1, 0);

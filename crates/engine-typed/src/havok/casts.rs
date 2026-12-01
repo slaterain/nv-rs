@@ -2,7 +2,9 @@
 //! the projectiles, the ragdolls' penetration checks): the world ray caster's broad-phase callback
 //! for each object the ray's box meets, the phantom's ray against its overlapping objects, the
 //! shapes' ray casts with a collector (a convex shape, the terrain's height field tree and its
-//! height field), the closest-hit collector and the shape keys of a hit's body chain.
+//! height field, a MOPP tree), the closest-hit collector and the shape keys of a hit's body chain;
+//! the world's ray cast and its ray caster, the rotated-normal collector and the ragdoll's
+//! penetration cast.
 //!
 //! A ray input (`hkpShapeRayCastInput`) is the start (+0), the end (+0x10), the filter info (+0x20)
 //! and the filter pointer (+0x24); an output holds the normal (+0), the fraction (+0x10) and the
@@ -10,9 +12,9 @@
 //! (slot 0) are answered directly when they hold this family's bodies.
 
 use super::maths::{self, Vec4};
-use super::{agents, height_field, FAMILY};
+use super::{agents, height_field, mopp, FAMILY};
 use engine_core::ptr::Ptr;
-use engine_core::x87::x87_quiet_bits;
+use engine_core::x87::{x87_quiet, x87_quiet_bits};
 use engine_core::{args, typed_call, Engine};
 
 /// The shapes' ray cast with a collector (slot 0x24, `(input, body, collector)`) and their own ray
@@ -57,6 +59,14 @@ fn cast_with_collector(e: &mut Engine, shape: u32, input: u32, body: u32, collec
         0x00c9_e2a0 => {
             let (this, body, hits) = (Ptr::new(shape), Ptr::new(body), Ptr::new(collector));
             typed_call!(FAMILY, 0x00c9_e2a0, convex_cast(e, this, input, body, hits));
+        }
+        0x00d5_4720 => {
+            let (this, body) = (Ptr::new(shape), Ptr::new(body));
+            typed_call!(
+                FAMILY,
+                0x00d5_4720,
+                mopp::shape_cast_ray(e, this, input, body, collector)
+            );
         }
         _ => {
             e.vcall(shape, SLOT_CAST_COLLECTOR, &args![input, body, collector]);
@@ -289,4 +299,188 @@ pub fn shape_keys(e: &mut Engine, keys: Ptr, max_keys: i32, body: Ptr) -> i32 {
     e.mem
         .set_u32(keys.addr().wrapping_add((index as u32) << 2), u32::MAX);
     index + 1
+}
+
+// Typed from 00d26310
+/// `RotateNormalHitCollector::addRayHit` (Xbox PDB, anonymous namespace; `thiscall(this, &body,
+/// &hit)`): the hit (eight words) copied into a 32-byte local with its normal rotated by the body's
+/// transform (`[body + 8]`, three columns: `(y c1 + x c0) + z c2`), handed to the inner collector
+/// (+8, slot 0).
+pub fn rotate_normal_add_hit(e: &mut Engine, this: Ptr, body: Ptr, hit: Ptr) {
+    let normal = maths::load(e, hit.addr());
+    let transform = e.mem.u32(body.addr().wrapping_add(8));
+    let c = [0u32, 0x10, 0x20].map(|k| maths::load(e, transform.wrapping_add(k)));
+    let inner = e.mem.u32(this.addr().wrapping_add(8));
+    e.with_stack(0x20, |e, record| {
+        let at = record.addr();
+        for k in (0..0x20).step_by(4) {
+            let w = e.mem.u32(hit.addr().wrapping_add(k));
+            e.mem.set_u32(at.wrapping_add(k), w);
+        }
+        let turned: Vec4 = std::array::from_fn(|l| {
+            (normal[1] * c[1][l] + normal[0] * c[0][l]) + normal[2] * c[2][l]
+        });
+        maths::store(e, at, turned);
+        e.vcall(inner, SLOT_ADD_HIT, &args![body, at]);
+    });
+}
+
+/// The world ray caster's profiling label (`TtRayCstCached`) and the world cast's
+/// (`TtworldCastRayCollector`); the ray caster object's vtable (`010c3bd4`).
+const LABEL_CASTER: u32 = 0x010c_9268;
+const LABEL_WORLD: u32 = 0x010c_6490;
+const RAY_CASTER_VTABLE: u32 = 0x010c_3bd4;
+
+// Typed from 00cbf860
+/// `hkpWorldRayCaster::castRay` (Xbox PDB; `thiscall(this, broad phase, &input, filter, buffer,
+/// results)`): between its profiling records, the input (+4), the filter's ray interface (+8, the
+/// filter + 0x14), the results (+0xc) with no stride (+0x10) and the shape filter (+0x44, the
+/// filter + 0x10 when the input's flag +0x20 is set) noted; the broad phase's ray cast (slot 0x5c)
+/// with a 32-byte local `(start, 1 ray, &end, 0x10, buffer)` and this caster.
+pub fn caster_cast_ray(
+    e: &mut Engine,
+    this: Ptr,
+    broad_phase: Ptr,
+    input: Ptr,
+    filter: Ptr,
+    buffer: u32,
+    results: u32,
+) {
+    agents::profile_record(e, LABEL_CASTER);
+    let (me, ray, f) = (this.addr(), input.addr(), filter.addr());
+    e.mem.set_u32(me.wrapping_add(4), ray);
+    let interface = if f != 0 { f.wrapping_add(0x14) } else { 0 };
+    e.mem.set_u32(me.wrapping_add(8), interface);
+    e.mem.set_u32(me.wrapping_add(0xc), results);
+    e.mem.set_u32(me.wrapping_add(0x10), 0);
+    let shapes = if e.mem.u8(ray.wrapping_add(0x20)) != 0 && f != 0 {
+        f.wrapping_add(0x10)
+    } else {
+        0
+    };
+    e.mem.set_u32(me.wrapping_add(0x44), shapes);
+    e.with_stack(0x20, |e, cast| {
+        let at = cast.addr();
+        let start = maths::load(e, ray);
+        maths::store(e, at, start);
+        for (k, w) in (4u32..).zip([1, ray.wrapping_add(0x10), 0x10, buffer]) {
+            e.mem.set_u32(at.wrapping_add(4 * k), w);
+        }
+        e.vcall(broad_phase.addr(), 0x5c, &args![at, me, 0u32]);
+    });
+    agents::profile_record(e, LABEL_END);
+}
+
+// Typed from 00c91f70
+/// `hkpWorld::castRay` with a collector (Xbox PDB; `thiscall(this, &input, collector)`): between its
+/// profiling records, the kd-tree manager's cast (+0x5c, slot 0x18 with the collision filter +0x7c)
+/// when it is in use (slot 0x10), else a ray caster object in an 84-byte local ([`caster_cast_ray`]
+/// on the broad phase, +0x58).
+pub fn world_cast_ray(e: &mut Engine, this: Ptr, input: u32, collector: u32) {
+    agents::profile_record(e, LABEL_WORLD);
+    let me = this.addr();
+    let filter = e.mem.u32(me.wrapping_add(0x7c));
+    let tree = e.mem.u32(me.wrapping_add(0x5c));
+    if tree != 0 && e.vcall(tree, 0x10, &args![]).bool() {
+        let tree = e.mem.u32(me.wrapping_add(0x5c));
+        e.vcall(tree, 0x18, &args![input, filter, collector]);
+    } else {
+        let broad_phase = Ptr::new(e.mem.u32(me.wrapping_add(0x58)));
+        e.with_stack(0x54, |e, caster| {
+            let at = caster.addr();
+            e.mem.set_u32(at, RAY_CASTER_VTABLE);
+            e.mem.set_u32(at.wrapping_add(0x40), 0);
+            e.mem.set_u32(at.wrapping_add(0x44), 0);
+            let (input, filter) = (Ptr::new(input), Ptr::new(filter));
+            typed_call!(
+                FAMILY,
+                0x00cb_f860,
+                caster_cast_ray(e, caster, broad_phase, input, filter, 0, collector)
+            );
+        });
+    }
+    agents::profile_record(e, LABEL_END);
+}
+
+/// The all-hits collector's constructor and destructor (`004a3a70`, `004a3bc0`).
+const ALL_HITS_CONSTRUCT: u32 = 0x004a_3a70;
+const ALL_HITS_DESTRUCT: u32 = 0x004a_3bc0;
+
+// Typed from 00ca1c50
+/// `bhkRagdollPenetrationUtil::castRay` (`thiscall(this, &result, phantom, &from, &to, &point,
+/// &normal)`): an all-hits collector (a 0x31c-byte local) and a ray (a 48-byte local, filter info
+/// `(group (+0x14) << 16) | 0x1d`): the phantom's cast from `from` to `to` (the shapes' filter off),
+/// then back (on), stopping at the first hit whose collidable is an entity's (type 1 at +0x18, an
+/// owner at the signed offset +0x10) on a layer other than 8 and 0x1d: its point `(1 - t) start + t
+/// end` and normal. The result byte says whether there was one; answers `result`. (The exe's
+/// exception frame and stack cookie only guard the collector's destructor.)
+#[allow(clippy::too_many_arguments)]
+pub fn ragdoll_cast_ray(
+    e: &mut Engine,
+    this: Ptr,
+    result: Ptr,
+    phantom: u32,
+    from: Ptr,
+    to: Ptr,
+    point: Ptr,
+    normal: Ptr,
+) -> Ptr {
+    e.with_stack(0x31c, |e, collector| {
+        let hits = collector.addr();
+        e.with_stack(0x30, |e, ray| {
+            let r = ray.addr();
+            e.mem.set_u8(r.wrapping_add(0x20), 0);
+            e.mem.set_u32(r.wrapping_add(0x24), 0);
+            e.call(ALL_HITS_CONSTRUCT, &args![hits]);
+            e.mem.set_f32(hits.wrapping_add(4), 1.0);
+            let group = e.mem.u32(this.addr().wrapping_add(0x14));
+            let filter = (group << 16) | 0x1d;
+            let mut found = false;
+            for pass in 0..2u8 {
+                let (start, end) = if pass == 0 { (from, to) } else { (to, from) };
+                let (a, b) = (maths::load(e, start.addr()), maths::load(e, end.addr()));
+                maths::store(e, r, a);
+                maths::store(e, r.wrapping_add(0x10), b);
+                e.mem.set_u32(r.wrapping_add(0x24), filter);
+                e.mem.set_u8(r.wrapping_add(0x20), pass);
+                e.mem.set_u32(hits.wrapping_add(0x14), 0);
+                let target = Ptr::new(phantom);
+                typed_call!(FAMILY, 0x00cf_2510, phantom_cast_ray(e, target, ray, hits));
+                let count = e.mem.i32(hits.wrapping_add(0x14));
+                let mut k = 0i32;
+                while k < count && !found {
+                    let entry = e
+                        .mem
+                        .u32(hits.wrapping_add(0x10))
+                        .wrapping_add(0x60u32.wrapping_mul(k as u32));
+                    let t = x87_quiet(e.mem.f32(entry.wrapping_add(0x10)));
+                    let n = maths::load(e, entry);
+                    let collidable = e.mem.u32(entry.wrapping_add(0x50));
+                    if e.mem.u8(collidable.wrapping_add(0x18)) == 1 {
+                        let offset = e.mem.i8(collidable.wrapping_add(0x10)) as u32;
+                        let owner = collidable.wrapping_add(offset);
+                        if owner != 0 {
+                            let layer = e.mem.u32(owner.wrapping_add(0x2c)) & 0x7f;
+                            if layer != 8 && layer != 0x1d {
+                                let at: Vec4 = std::array::from_fn(|l| (1.0 - t) * a[l] + t * b[l]);
+                                maths::store(e, point.addr(), at);
+                                maths::store(e, normal.addr(), n);
+                                found = true;
+                            }
+                        }
+                    }
+                    k += 1;
+                }
+                if found {
+                    break;
+                }
+                if pass == 0 {
+                    e.mem.set_f32(hits.wrapping_add(4), 1.0);
+                }
+            }
+            e.mem.set_u8(result.addr(), u8::from(found));
+            e.call(ALL_HITS_DESTRUCT, &args![hits]);
+            result
+        })
+    })
 }
