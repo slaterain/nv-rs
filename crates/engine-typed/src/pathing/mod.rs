@@ -45,6 +45,7 @@ use layout::{
     TeleportPath,
 };
 use raycast::{PathingSearchRayCast, RayCastPath, RayCastPathRequest};
+use smoother_pov::{walk_arc_entry, walk_arc_fits_entry};
 
 pub mod activation_listener;
 pub mod arrays;
@@ -886,6 +887,54 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006b_3780, smoother_pov::edge_vert_buffer_allocate(Ptr, u32) -> u32),
         entry!(0x006b_37b0, smoother_pov::holder_new(Ptr, u32) -> Ptr),
         entry!(0x006b_37e0, smoother_pov::holder_drop(Ptr)),
+        // The PathSmootherPOVSearch and PathSmootherPOV members (batch 29a): the search's
+        // destructor body and scalar deleting destructor, the POV constructor, the start and
+        // goal POVs, the side vertex adders, the PathEdgeVert constructor, the node point
+        // setter, the last-node getter, the link constructor, IsGoalNode and the side
+        // direction of an angle.
+        entry!(0x006a_d660, smoother_pov::search_scalar_deleting_dtor(Ptr, u32) -> Ptr),
+        entry!(0x006a_d690, smoother_pov::search_dtor_body(Ptr)),
+        entry!(0x006a_e120, smoother_pov::pov_ctor(Ptr) -> Ptr),
+        entry!(0x006a_e190, smoother_pov::start_pov(Ptr)),
+        entry!(0x006a_e280, smoother_pov::goal_pov(Ptr)),
+        entry!(0x006a_ea90, smoother_pov::add_left_vert(Ptr, Ptr, Ptr)),
+        entry!(0x006a_eb00, smoother_pov::add_right_vert(Ptr, Ptr, Ptr)),
+        entry!(0x006a_eb70, smoother_pov::edge_vert_ctor(Ptr) -> Ptr),
+        entry!(0x006b_0570, smoother_pov::set_node_point(Ptr, Ptr)),
+        entry!(0x006b_05a0, smoother_pov::last_node(Ptr) -> Ptr),
+        entry!(0x006b_1d80, smoother_pov::link_ctor(Ptr) -> Ptr),
+        entry!(0x006b_1dc0, smoother_pov::is_goal_node(Ptr, Ptr) -> bool),
+        entry!(0x006b_0a60, smoother_pov::side_direction(Ptr, Ptr, Ptr, u32) -> Ptr),
+        // The search's entry and the POV builders (batch 29a): `006ad770` stores the corridor
+        // and runs the search; `006adcb0` builds the POVs through `006ae190`/`006ae280`,
+        // `006ae370` (the side vertices and corner POVs of `006aeba0`), `006aefc0`,
+        // `006af2b0` and `006af500`.
+        entry!(0x006a_d770, smoother_pov::run(Ptr, Ptr, Ptr, Ptr, Ptr, Ptr, Ptr, Ptr, Ptr) -> bool),
+        entry!(0x006a_dcb0, smoother_pov::build_povs(Ptr)),
+        entry!(0x006a_e370, smoother_pov::edge_verts(Ptr)),
+        entry!(0x006a_eba0, smoother_pov::corner_pov(Ptr, Ptr, u32, u8)),
+        entry!(0x006a_efc0, smoother_pov::obstacle_povs(Ptr)),
+        entry!(0x006a_f2b0, smoother_pov::avoid_node_povs(Ptr)),
+        entry!(0x006a_f500, smoother_pov::side_povs(Ptr)),
+        // The solution writer and the segment walkers (batch 29a): `006afcc0` writes the
+        // smoothed path, `006b05f0` walks a segment across navmesh boundaries,
+        // `006b2060`/`006b25f0` check a segment against the navmesh, `006b1e50`/`006b23d0`
+        // walk an arc (the arc arrives by value, as the `*_entry` forms), `006b0f40` tries a
+        // connection, `006b0ad0` collects a node's connections, `006b1970` links the last
+        // node to the goal, `006b1df0` sets a new node's data, `006b2c00` costs a segment
+        // against the avoid nodes and `006b2fc0` collects the corridor's narrow edges.
+        entry!(0x006a_fcc0, smoother_pov::write_solution(Ptr, u8)),
+        entry!(0x006b_05f0, smoother_pov::walk_segment(Ptr, u32, u16, Ptr, Ptr)),
+        entry!(0x006b_0ad0, smoother_pov::get_node_connections(Ptr, Ptr, Ptr) -> bool),
+        entry!(0x006b_0f40, smoother_pov::try_connection(Ptr, Ptr, Ptr, Ptr) -> bool),
+        entry!(0x006b_1970, smoother_pov::link_to_goal(Ptr) -> bool),
+        entry!(0x006b_1df0, smoother_pov::set_node_data(Ptr, Ptr, Ptr, u32)),
+        (0x006b_1e50, walk_arc_entry as AbiFn),
+        entry!(0x006b_2060, smoother_pov::check_segment(Ptr, Ptr, Ptr, Ptr, Ptr) -> bool),
+        (0x006b_23d0, walk_arc_fits_entry as AbiFn),
+        entry!(0x006b_25f0, smoother_pov::triple_check_segment(Ptr, Ptr, Ptr, Ptr, u8, u8, Ptr) -> bool),
+        entry!(0x006b_2c00, smoother_pov::avoid_cost(Ptr, Ptr, Ptr, Ptr, Ptr, Ptr) -> bool),
+        entry!(0x006b_2fc0, smoother_pov::narrow_edges(Ptr, Ptr) -> bool),
         // The hide, LOS and flee searches' small members.
         entry!(0x006a_9d60, search_variants::hide_ctor_body(Ptr)),
         entry!(0x006a_9d30, search_variants::hide_scalar_deleting_dtor(Ptr, u32) -> Ptr),

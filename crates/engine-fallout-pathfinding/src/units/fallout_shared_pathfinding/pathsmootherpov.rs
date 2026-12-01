@@ -459,7 +459,7 @@ fn pushed_float(e: &Engine, addr: u32) -> u32 {
 fn new_pov(e: &mut Engine) -> u32 {
     let block = e.call(ALLOCATE, &args![0x4cu32]).u32();
     if block != 0 {
-        fn_006ae120(e, Ptr::new(block)).addr()
+        e.call(0x006ae120, &args![block]).u32()
     } else {
         0
     }
@@ -536,7 +536,7 @@ pub fn path_smoother_pov_search_scalar_deleting_destructor(
     this: Ptr<PathSmootherPOVSearch>,
     flags: u32,
 ) -> Ptr<PathSmootherPOVSearch> {
-    fn_006ad690(e, this);
+    e.call(0x006ad690, &args![this]);
     if flags & 1 != 0 {
         e.call(DEALLOCATE, &args![this]);
     }
@@ -705,7 +705,7 @@ pub fn fn_006ad770(
             .wrapping_add(2);
         e.call(ARRAY_SET_RESERVED, &args![s + ALL_POVS, all]);
 
-        fn_006adcb0(e, this);
+        e.call(0x006adcb0, &args![this]);
 
         // The start node's data: the start POV, direction 0 (the third word
         // is left as the stack had it).
@@ -717,14 +717,16 @@ pub fn fn_006ad770(
         let estimate = (length * f64_at(e, D_0_75)) as f32;
         let start_pov = e.mem.u32(s + 0x20c4);
         let key = e.call(SUM_OF_TWO, &args![s, start_pov, 0u32]).u32();
-        fn_006b32f0(e, this.cast(), key, Ptr::new(l.at(0xc)), estimate);
+        e.call(0x006b_32f0, &args![this, key, l.at(0xc), estimate]);
         e.call(ARRAY_CLEAR, &args![s + NODES, 0u32]);
         e.call(ARRAY_CLEAR, &args![s + LINKS, 0u32]);
-        let found = fn_006b3380(e, this.cast(), Ptr::new(s + NODES), Ptr::new(s + LINKS), 1);
+        let found = e
+            .call(0x006b_3380, &args![this, s + NODES, s + LINKS, 1u32])
+            .bool();
         if !found {
-            fn_006b1970(e, this);
+            e.call(0x006b1970, &args![this]);
             if !retry_target.is_null() {
-                fn_006b2fc0(e, this, retry_target);
+                e.call(0x006b2fc0, &args![this, retry_target]);
                 let last = e.call(NODE_ARRAY_LAST, &args![s + NODES]).u32();
                 let pov = e.mem.u32(last);
                 let mut matches = e.mem.u32(pov) == 0;
@@ -750,7 +752,7 @@ pub fn fn_006ad770(
                 }
             }
         }
-        fn_006afcc0(e, this, u8::from(!found));
+        e.call(0x006afcc0, &args![this, u8::from(!found)]);
 
         let mut i = 0u32;
         while i < size(e, triangles.addr()) {
@@ -823,12 +825,12 @@ fn finish_goal_pov(e: &mut Engine, s: u32, slot: u32, distance_slot: u32, factor
 // Translation incomplete: 006adcb0 - C++ exception unwinding (FS:[0] frame) is not translated.
 pub fn fn_006adcb0(e: &mut Engine, this: Ptr<PathSmootherPOVSearch>) {
     let s = this.addr();
-    fn_006ae190(e, this);
-    fn_006ae370(e, this);
-    fn_006ae280(e, this);
-    fn_006aefc0(e, this);
-    fn_006af2b0(e, this);
-    fn_006af500(e, this);
+    e.call(0x006ae190, &args![this]);
+    e.call(0x006ae370, &args![this]);
+    e.call(0x006ae280, &args![this]);
+    e.call(0x006aefc0, &args![this]);
+    e.call(0x006af2b0, &args![this]);
+    e.call(0x006af500, &args![this]);
     let request = e.mem.u32(s + 0x2058);
     if !e.call(REQUEST_BYTE_A2, &args![request]).bool() {
         return;
@@ -950,7 +952,7 @@ fn handles_equal(e: &mut Engine, a: u32, b: u32) -> bool {
 /// Whether `vert` names the last vertex of the side array at `s + side`
 /// (`006b3140`, then `006d4ca0`).
 fn equals_last(e: &mut Engine, s: u32, vert: u32, side: u32) -> bool {
-    let last = fn_006b3140(e, Ptr::new(s + side)).addr();
+    let last = e.call(0x006b_3140, &args![s + side]).u32();
     handles_equal(e, vert, last)
 }
 
@@ -1007,21 +1009,21 @@ pub fn fn_006ae370(e: &mut Engine, this: Ptr<PathSmootherPOVSearch>) {
                 e.call(POINT_CROSS, &args![l.at(0x30), l.at(0x3c), l.at(0x8c)]);
                 let z = f64::from(e.mem.f32(l.at(0x34)));
                 if z > f64_at(e, D_ZERO) {
-                    fn_006aea90(e, this, Ptr::new(v1), Ptr::new(edge_handle));
-                    fn_006aeb00(e, this, Ptr::new(v0), Ptr::new(edge_handle));
+                    e.call(0x006aea90, &args![this, v1, edge_handle]);
+                    e.call(0x006aeb00, &args![this, v0, edge_handle]);
                 } else {
-                    fn_006aea90(e, this, Ptr::new(v0), Ptr::new(edge_handle));
-                    fn_006aeb00(e, this, Ptr::new(v1), Ptr::new(edge_handle));
+                    e.call(0x006aea90, &args![this, v0, edge_handle]);
+                    e.call(0x006aeb00, &args![this, v1, edge_handle]);
                 }
             } else {
                 if equals_last(e, s, v0, LEFT_VERTS) {
-                    fn_006aeb00(e, this, Ptr::new(v1), Ptr::new(edge_handle));
+                    e.call(0x006aeb00, &args![this, v1, edge_handle]);
                 } else if equals_last(e, s, v0, RIGHT_VERTS) {
-                    fn_006aea90(e, this, Ptr::new(v1), Ptr::new(edge_handle));
+                    e.call(0x006aea90, &args![this, v1, edge_handle]);
                 } else if equals_last(e, s, v1, LEFT_VERTS) {
-                    fn_006aeb00(e, this, Ptr::new(v0), Ptr::new(edge_handle));
+                    e.call(0x006aeb00, &args![this, v0, edge_handle]);
                 } else if equals_last(e, s, v1, RIGHT_VERTS) {
-                    fn_006aea90(e, this, Ptr::new(v0), Ptr::new(edge_handle));
+                    e.call(0x006aea90, &args![this, v0, edge_handle]);
                 } else {
                     // The edge shared with the previous triangle.
                     e.mem.set_u32(l.at(0x68), 0);
@@ -1051,15 +1053,15 @@ pub fn fn_006ae370(e: &mut Engine, this: Ptr<PathSmootherPOVSearch>) {
                     let second = u32::from(e.mem.u16(l.at(0x3e)));
                     let navmesh = edge_navmesh(e, edges, i);
                     e.call(VERT_HANDLE_SET, &args![l.at(0x5c), navmesh, second]);
-                    let shared = Ptr::new(l.at(0x50));
+                    let shared = l.at(0x50);
                     if handles_equal(e, v0, l.at(0x64)) {
-                        fn_006aeb00(e, this, Ptr::new(v1), shared);
+                        e.call(0x006aeb00, &args![this, v1, shared]);
                     } else if handles_equal(e, v0, l.at(0x5c)) {
-                        fn_006aea90(e, this, Ptr::new(v1), shared);
+                        e.call(0x006aea90, &args![this, v1, shared]);
                     } else if handles_equal(e, v1, l.at(0x64)) {
-                        fn_006aeb00(e, this, Ptr::new(v0), shared);
+                        e.call(0x006aeb00, &args![this, v0, shared]);
                     } else if handles_equal(e, v1, l.at(0x5c)) {
-                        fn_006aea90(e, this, Ptr::new(v0), shared);
+                        e.call(0x006aea90, &args![this, v0, shared]);
                     }
                 }
             }
@@ -1068,12 +1070,12 @@ pub fn fn_006ae370(e: &mut Engine, this: Ptr<PathSmootherPOVSearch>) {
 
         let mut i = 0u32;
         while i < size(e, s + LEFT_VERTS) {
-            fn_006aeba0(e, this, Ptr::new(s + LEFT_VERTS), i, 1);
+            e.call(0x006aeba0, &args![this, s + LEFT_VERTS, i, 1u32]);
             i += 1;
         }
         let mut i = 0u32;
         while i < size(e, s + RIGHT_VERTS) {
-            fn_006aeba0(e, this, Ptr::new(s + RIGHT_VERTS), i, 0);
+            e.call(0x006aeba0, &args![this, s + RIGHT_VERTS, i, 0u32]);
             i += 1;
         }
         link_other_side(e, s, LEFT_VERTS, RIGHT_VERTS, LEFT_POVS);
@@ -1120,7 +1122,7 @@ fn link_other_side(e: &mut Engine, s: u32, side: u32, other: u32, povs: u32) {
 /// array's size and `iPOVIndex` -1, added to `s + side` (`006b3730`).
 fn add_edge_vert(e: &mut Engine, s: u32, side: u32, other: u32, vert: Ptr, edge: Ptr) {
     with_frame(e, 0x24, |e, l| {
-        fn_006aeb70(e, Ptr::new(l.at(0x20)));
+        e.call(0x006aeb70, &args![l.at(0x20)]);
         e.call(VERT_HANDLE_COPY, &args![l.at(0x20), vert]);
         e.call(EDGE_HANDLE_COPY, &args![l.at(0x18), edge]);
         let other_size = size(e, s + other);
@@ -1658,7 +1660,7 @@ pub fn fn_006afcc0(e: &mut Engine, this: Ptr<PathSmootherPOVSearch>, retry_faile
                 let node = e.call(0x006a_1440, &args![s + NODES, i]).u32();
                 let direction = e.mem.u32(node + 4);
                 let link = fn_006b30e0(e, links, i);
-                fn_006b0a60(e, this, Ptr::new(l.at(0x84)), link, direction);
+                e.call(0x006b_0a60, &args![this, l.at(0x84), link, direction]);
                 if i > 0 {
                     let previous = fn_006b30e0(e, links, i - 1).addr() + 8;
                     let link = fn_006b30e0(e, links, i).addr();
@@ -1691,14 +1693,14 @@ pub fn fn_006afcc0(e: &mut Engine, this: Ptr<PathSmootherPOVSearch>, retry_faile
             let node = e.call(0x006a_1440, &args![s + NODES, i + 1]).u32();
             let direction = e.mem.u32(node + 4);
             let link = fn_006b30e0(e, links, i).addr();
-            fn_006b0a60(e, this, Ptr::new(l.at(0x1c)), Ptr::new(link + 8), direction);
+            e.call(0x006b_0a60, &args![this, l.at(0x1c), link + 8, direction]);
             let to = fn_006b30e0(e, links, i).addr() + 0x34;
             let from = fn_006b30e0(e, links, i).addr() + 0x1c;
             let link = fn_006b30e0(e, links, i).addr();
             let triangle = e.mem.u16(link + 0x14);
             let link = fn_006b30e0(e, links, i).addr();
             let navmesh = e.mem.u32(link + 0x10);
-            fn_006b05f0(e, this, navmesh, triangle, Ptr::new(from), Ptr::new(to));
+            e.call(0x006b05f0, &args![this, navmesh, triangle, from, to]);
             if i < size(e, s + LINKS).wrapping_sub(1) {
                 let this_entry = fn_006b30e0(e, links, i).addr() + 8;
                 let next = fn_006b30e0(e, links, i + 1).addr();
@@ -1723,7 +1725,7 @@ pub fn fn_006afcc0(e: &mut Engine, this: Ptr<PathSmootherPOVSearch>, retry_faile
             return;
         }
         let solution = e.mem.u32(s + 0x205c);
-        let node = fn_006b05a0(e, Ptr::new(solution));
+        let node = e.call(0x006b05a0, &args![solution]).u32();
         let point = e.call(0x005d_8a70, &args![node]).u32();
         copy3(e, l.at(0xd8), point);
         let heading_to = e.call(0x004b_13c0, &args![l.at(0xd8)]).f64() as f32;
@@ -1747,8 +1749,8 @@ pub fn fn_006afcc0(e: &mut Engine, this: Ptr<PathSmootherPOVSearch>, retry_faile
         e.mem.set_f32(l.at(0xe8), (sin * f64::from(reach)) as f32);
         e.mem.set_f32(l.at(0xe4), 0.0);
         let solution = e.mem.u32(s + 0x205c);
-        let node = fn_006b05a0(e, Ptr::new(solution));
-        fn_006b0570(e, node, Ptr::new(l.at(0xec)));
+        let node = e.call(0x006b05a0, &args![solution]).u32();
+        e.call(0x006b0570, &args![node, l.at(0xec)]);
     });
 }
 
@@ -1927,11 +1929,11 @@ fn add_crossing(e: &mut Engine, s: u32, l: Frame) {
     if !less(limit, e.call(POINT_LENGTH_SQUARED, &args![d]).f64()) {
         return;
     }
-    let solution = Ptr::new(e.mem.u32(s + 0x205c));
-    if fn_006b05a0(e, solution).is_null() {
+    let solution = e.mem.u32(s + 0x205c);
+    if e.call(0x006b05a0, &args![solution]).u32() == 0 {
         return;
     }
-    let node = fn_006b05a0(e, solution);
+    let node = e.call(0x006b05a0, &args![solution]).u32();
     let field = e.call(LAST_NODE_FIELD, &args![node]).u32();
     let point = e.call(NODE_POINT, &args![field, l.at(0x148)]).u32();
     let d = e
@@ -1941,7 +1943,7 @@ fn add_crossing(e: &mut Engine, s: u32, l: Frame) {
         return;
     }
     if e.mem.u8(s + 0x2078) != 0 {
-        let node = fn_006b05a0(e, solution);
+        let node = e.call(0x006b05a0, &args![solution]).u32();
         let field = e.call(LAST_NODE_FIELD, &args![node]).u32();
         let cell = e.call(PATHING_LOCATION_GET_CELL, &args![field]).u32();
         let tes = e.mem.u32(TES_SINGLETON);
@@ -2014,8 +2016,10 @@ fn connect_range(
             0x0087_7a30,
             leaf::array_element(e, s + array, i)
         );
-        let pov = Ptr::new(e.mem.u32(slot));
-        let ok = fn_006b0f40(e, this, node, pov, connections);
+        let pov = e.mem.u32(slot);
+        let ok = e
+            .call(0x006b0f40, &args![this, node, pov, connections])
+            .bool();
         if limit && !ok {
             failures += 1;
             if failures == 4 {
@@ -2044,8 +2048,8 @@ pub fn path_smoother_pov_search_get_node_connections(
 ) -> bool {
     let s = this.addr();
     let data = e.call(NODE_DATA, &args![node]).u32();
-    let goal = Ptr::new(e.mem.u32(s + 0x20c8));
-    fn_006b0f40(e, this, node, goal, connections);
+    let goal = e.mem.u32(s + 0x20c8);
+    e.call(0x006b0f40, &args![this, node, goal, connections]);
     let pov = e.mem.u32(data);
     match e.mem.u32(pov) {
         0 => {
@@ -2083,6 +2087,17 @@ fn with_arc_copy<R>(e: &mut Engine, arc: u32, f: impl FnOnce(&mut Engine, Ptr) -
         e.call(0x006a_0620, &args![copy, arc]);
         f(e, copy)
     })
+}
+
+/// `e.call` of a function that takes the arc at `arc` by value: its five words go in the
+/// argument area, as the exe pushes them.
+fn call_arc(e: &mut Engine, addr: u32, head: &[u32], arc: Ptr, tail: &[u32]) -> Ret {
+    let mut a = Vec::from(head);
+    for k in 0..5u32 {
+        a.push(e.mem.u32(arc.addr() + 4 * k));
+    }
+    a.extend_from_slice(tail);
+    e.call(addr, &a)
 }
 
 /// The tangent table entry `k` of `006b0f40`'s frame: its direction word
@@ -2363,14 +2378,14 @@ fn try_way(
     } else {
         e.mem.set_u32(l.at(0x118), 0xffff_ffff);
         let ok = with_arc_copy(e, l.at(0x138), |e, arc| {
-            fn_006b1e50(
+            call_arc(
                 e,
-                this,
-                Ptr::new(l.at(0x120)),
-                Ptr::new(l.at(0x24)),
+                0x006b_1e50,
+                &[this.addr(), l.at(0x120), l.at(0x24)],
                 arc,
-                Ptr::new(l.at(0xfc)),
+                &[l.at(0xfc)],
             )
+            .bool()
         });
         if !ok {
             return Way::Failed;
@@ -2395,23 +2410,35 @@ fn try_way(
     let to_goal = u8::from(e.mem.u32(target) == 3);
     let pov = e.mem.u32(data);
     let from_start = u8::from(e.mem.u32(pov) == 2);
-    if !path_smoother_pov_search_triple_check_segment_against_nav_mesh(
-        e,
-        this,
-        Ptr::new(l.at(0xfc)),
-        Ptr::new(l.at(0x108)),
-        Ptr::new(l.at(0xd8)),
-        from_start,
-        to_goal,
-        Ptr::new(l.at(0xb8)),
-    ) {
+    if !e
+        .call(
+            0x006b_25f0,
+            &args![
+                this,
+                l.at(0xfc),
+                l.at(0x108),
+                l.at(0xd8),
+                from_start,
+                to_goal,
+                l.at(0xb8)
+            ],
+        )
+        .bool()
+    {
         return Way::Failed;
     }
     if e.call(0x006a_1b60, &args![node]).u32() != 0 {
         e.mem.set_u32(l.at(0x118), 0xffff_ffff);
         if e.mem.u8(s + 0x2078) == 0 {
             let ok = with_arc_copy(e, l.at(0x138), |e, arc| {
-                fn_006b23d0(e, this, Ptr::new(l.at(0x120)), Ptr::new(l.at(0x24)), arc)
+                call_arc(
+                    e,
+                    0x006b_23d0,
+                    &[this.addr(), l.at(0x120), l.at(0x24)],
+                    arc,
+                    &[],
+                )
+                .bool()
             });
             if !ok {
                 return Way::Failed;
@@ -2442,16 +2469,14 @@ fn try_way(
     }
     e.mem.set_f32(l.at(0xb4), 0.0);
     if e.mem.u8(s + 0x2078) == 0 {
-        let pov = Ptr::new(e.mem.u32(data));
-        if !fn_006b2c00(
-            e,
-            this,
-            pov,
-            Ptr::new(target),
-            Ptr::new(l.at(0xf0)),
-            Ptr::new(l.at(0xcc)),
-            Ptr::new(l.at(0xb4)),
-        ) {
+        let pov = e.mem.u32(data);
+        if !e
+            .call(
+                0x006b_2c00,
+                &args![this, pov, target, l.at(0xf0), l.at(0xcc), l.at(0xb4)],
+            )
+            .bool()
+        {
             return Way::Skipped;
         }
     }
@@ -2474,9 +2499,9 @@ fn try_way(
     let opened = fn_006b3420(e, this.cast(), key, cost, Ptr::new(l.at(0xbc)));
     match opened {
         0 => {
-            let reached = Ptr::new(e.mem.u32(l.at(0xbc)));
+            let reached = e.mem.u32(l.at(0xbc));
             let way = e.mem.u32(dir_slot);
-            fn_006b1df0(e, this, reached, Ptr::new(target), way);
+            e.call(0x006b1df0, &args![this, reached, target, way]);
         }
         1 => {}
         _ => return Way::Skipped,
@@ -2552,15 +2577,22 @@ pub fn fn_006b1970(e: &mut Engine, this: Ptr<PathSmootherPOVSearch>) -> bool {
             &args![l.at(0x104), last_link + 8, l.at(0xc0), direction],
         );
         e.call(LOCATION_RECORD_CONSTRUCT, &args![l.at(0x98)]);
-        let entry = Ptr::new(last_link + 0x28);
-        let circle = Ptr::new(l.at(0x7c));
+        let entry = last_link + 0x28;
+        let circle = l.at(0x7c);
         if !with_arc_copy(e, l.at(0x104), |e, arc| {
-            fn_006b1e50(e, this, entry, circle, arc, Ptr::new(l.at(0x98)))
+            call_arc(
+                e,
+                0x006b_1e50,
+                &[this.addr(), entry, circle],
+                arc,
+                &[l.at(0x98)],
+            )
+            .bool()
         }) {
             return false;
         }
         if !with_arc_copy(e, l.at(0x104), |e, arc| {
-            fn_006b23d0(e, this, entry, circle, arc)
+            call_arc(e, 0x006b_23d0, &[this.addr(), entry, circle], arc, &[]).bool()
         }) {
             return false;
         }
@@ -2574,51 +2606,50 @@ pub fn fn_006b1970(e: &mut Engine, this: Ptr<PathSmootherPOVSearch>) -> bool {
         e.mem.set_f32(l.at(0x4), 0.0);
         let walker = request_radius(e, s);
         if walker < e.mem.f64(0x0101_7a40) || walker.is_nan() {
-            if path_smoother_pov_search_check_segment_against_nav_mesh(
-                e,
-                this,
-                Ptr::new(l.at(0x98)),
-                Ptr::new(l.at(0xd4)),
-                Ptr::new(l.at(0x6c)),
-                Ptr::new(l.at(0x4)),
-            ) {
+            if e.call(
+                0x006b_2060,
+                &args![this, l.at(0x98), l.at(0xd4), l.at(0x6c), l.at(0x4)],
+            )
+            .bool()
+            {
                 e.mem.set_f32(l.at(0x10c), 0.0);
-                let pov = Ptr::new(e.mem.u32(last_node));
-                let goal = Ptr::new(e.mem.u32(s + 0x20c8));
-                if !fn_006b2c00(
-                    e,
-                    this,
-                    pov,
-                    goal,
-                    Ptr::new(l.at(0x8c)),
-                    Ptr::new(l.at(0xd4)),
-                    Ptr::new(l.at(0x10c)),
-                ) {
+                let pov = e.mem.u32(last_node);
+                let goal = e.mem.u32(s + 0x20c8);
+                if !e
+                    .call(
+                        0x006b_2c00,
+                        &args![this, pov, goal, l.at(0x8c), l.at(0xd4), l.at(0x10c)],
+                    )
+                    .bool()
+                {
                     return false;
                 }
             }
-        } else if path_smoother_pov_search_triple_check_segment_against_nav_mesh(
-            e,
-            this,
-            Ptr::new(l.at(0x98)),
-            Ptr::new(l.at(0xd4)),
-            Ptr::new(l.at(0x6c)),
-            0,
-            1,
-            Ptr::new(l.at(0x4)),
-        ) {
+        } else if e
+            .call(
+                0x006b_25f0,
+                &args![
+                    this,
+                    l.at(0x98),
+                    l.at(0xd4),
+                    l.at(0x6c),
+                    0u32,
+                    1u32,
+                    l.at(0x4)
+                ],
+            )
+            .bool()
+        {
             e.mem.set_f32(l.at(0x108), 0.0);
-            let pov = Ptr::new(e.mem.u32(last_node));
+            let pov = e.mem.u32(last_node);
             let goal = e.mem.u32(s + 0x20c8);
-            if !fn_006b2c00(
-                e,
-                this,
-                pov,
-                Ptr::new(goal),
-                Ptr::new(l.at(0x8c)),
-                Ptr::new(l.at(0xd4)),
-                Ptr::new(l.at(0x108)),
-            ) {
+            if !e
+                .call(
+                    0x006b_2c00,
+                    &args![this, pov, goal, l.at(0x8c), l.at(0xd4), l.at(0x108)],
+                )
+                .bool()
+            {
                 return false;
             }
         }
@@ -2631,7 +2662,7 @@ pub fn fn_006b1970(e: &mut Engine, this: Ptr<PathSmootherPOVSearch>) -> bool {
         let twice = (walker + walker) as f32;
         scale_assign(e, l.at(0xf0), twice);
         e.call(0x0045_78c0, &args![l.at(0x60), l.at(0xf0)]);
-        fn_006b1d80(e, Ptr::new(l.at(0x48)));
+        e.call(0x006b1d80, &args![l.at(0x48)]);
         e.call(0x006c_f900, &args![l.at(0x38), l.at(0x98)]);
         e.call(0x006c_f900, &args![l.at(0x20), l.at(0x6c)]);
         e.call(0x0069_85f0, &args![l.at(0x48), l.at(0xc0)]);
@@ -2738,14 +2769,13 @@ pub fn fn_006b1e50(
         e.mem.set_f32(l.at(0x28), 0.0);
         while e.call(0x006a_0660, &args![arc, l.at(0x60)]).bool() && steps < 0x18 {
             e.mem.set_u32(l.at(0x50), 0xffff_ffff);
-            if !path_smoother_pov_search_check_segment_against_nav_mesh(
-                e,
-                this,
-                Ptr::new(l.at(0x58)),
-                Ptr::new(l.at(0x24)),
-                Ptr::new(l.at(0x18)),
-                Ptr::new(l.at(0x28)),
-            ) {
+            if !e
+                .call(
+                    0x006b_2060,
+                    &args![this, l.at(0x58), l.at(0x24), l.at(0x18), l.at(0x28)],
+                )
+                .bool()
+            {
                 e.call(0x006c_f900, &args![out, l.at(0x18)]);
                 return false;
             }
@@ -2771,14 +2801,12 @@ pub fn fn_006b1e50(
         let offset = e.call(0x0069_e0c0, &args![arc + 8, l.at(0xa4), r]).u32();
         e.call(POINT_ADD, &args![circle, l.at(0x34), offset]);
         e.mem.set_u32(l.at(0x50), 0xffff_ffff);
-        let ok = path_smoother_pov_search_check_segment_against_nav_mesh(
-            e,
-            this,
-            Ptr::new(l.at(0x58)),
-            Ptr::new(l.at(0x34)),
-            Ptr::new(l.at(0x18)),
-            Ptr::new(l.at(0x28)),
-        );
+        let ok = e
+            .call(
+                0x006b_2060,
+                &args![this, l.at(0x58), l.at(0x34), l.at(0x18), l.at(0x28)],
+            )
+            .bool();
         e.call(0x006c_f900, &args![out, l.at(0x18)]);
         ok
     })
@@ -2987,26 +3015,25 @@ fn offset_arc_passes(
     e.call(LOCATION_RECORD_CONSTRUCT, &args![l.at(reached)]);
     e.call(0x006a_04b0, &args![l.at(ring), circle, x87_quiet(radius)]);
     let p = e.call(POINT_ADD, &args![circle, l.at(sum), offset]).u32();
-    if !path_smoother_pov_search_check_segment_against_nav_mesh(
-        e,
-        this,
-        location,
-        Ptr::new(p),
-        Ptr::new(l.at(reached)),
-        Ptr::new(l.at(0x2c)),
-    ) {
+    if !e
+        .call(
+            0x006b_2060,
+            &args![this, location, p, l.at(reached), l.at(0x2c)],
+        )
+        .bool()
+    {
         return false;
     }
     e.call(LOCATION_RECORD_CONSTRUCT, &args![l.at(end)]);
     with_arc_copy(e, arc, |e, copy| {
-        fn_006b1e50(
+        call_arc(
             e,
-            this,
-            Ptr::new(l.at(reached)),
-            Ptr::new(l.at(ring)),
+            0x006b_1e50,
+            &[this.addr(), l.at(reached), l.at(ring)],
             copy,
-            Ptr::new(l.at(end)),
+            &[l.at(end)],
         )
+        .bool()
     })
 }
 
@@ -3168,7 +3195,10 @@ pub fn path_smoother_pov_search_triple_check_segment_against_nav_mesh(
     share: Ptr,
 ) -> bool {
     let s = this.addr();
-    if !path_smoother_pov_search_check_segment_against_nav_mesh(e, this, location, to, out, share) {
+    if !e
+        .call(0x006b_2060, &args![this, location, to, out, share])
+        .bool()
+    {
         return false;
     }
     if e.mem.u8(s + 0x2078) != 0 {
@@ -3247,14 +3277,13 @@ pub fn path_smoother_pov_search_triple_check_segment_against_nav_mesh(
             let p = e
                 .call(POINT_ADD, &args![base, l.at(sum), l.at(offset)])
                 .u32();
-            if !path_smoother_pov_search_check_segment_against_nav_mesh(
-                e,
-                this,
-                Ptr::new(start),
-                Ptr::new(p),
-                Ptr::new(l.at(reached)),
-                Ptr::new(l.at(0x38)),
-            ) {
+            if !e
+                .call(
+                    0x006b_2060,
+                    &args![this, start, p, l.at(reached), l.at(0x38)],
+                )
+                .bool()
+            {
                 return false;
             }
         }
@@ -4149,7 +4178,7 @@ pub fn fn_006b40f0(e: &mut Engine, _this: Ptr, buffer: u32, count: u32) {
         let slot = (index << 5).wrapping_add(buffer);
         let placed = e.call(0x006e_6da0, &args![0x20u32, slot]).u32();
         if placed != 0 {
-            fn_006aeb70(e, Ptr::new(placed));
+            e.call(0x006a_eb70, &args![placed]);
         }
         index += 1;
     }
@@ -4251,7 +4280,7 @@ pub fn fn_006b4350(e: &mut Engine, this: Ptr) -> u32 {
 pub fn fn_006b43f0(e: &mut Engine, this: Ptr<PovAStarNode>) -> Ptr<PovAStarNode> {
     e.set(this, PovAStarNode::fCost, 0.0);
     e.set(this, PovAStarNode::fHeuristic, 0.0);
-    fn_006b1d80(e, Ptr::new(this.addr() + 0x14));
+    e.call(0x006b_1d80, &args![this.addr() + 0x14]);
     e.set(this, PovAStarNode::pParentAStarNode, 0);
     e.set(this, PovAStarNode::ppPrevNode, 0);
     e.set(this, PovAStarNode::pNextNode, 0);
