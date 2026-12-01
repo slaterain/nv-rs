@@ -49,7 +49,17 @@ const SSE2: u32 = 0x0127_0a6c;
 /// the first leaf entry (shown, alpha, level) and the second. The alphas reach the chop's edges: a
 /// fraction, -1, a NaN, past a byte, past an `i32`.
 const RECORDS: &[[u32; 9]] = &[
-    [1, 0x4300_b333, 0x4280_0000, 1, 0x4180_0000, 1, 1, 0x437f_e666, 0],
+    [
+        1,
+        0x4300_b333,
+        0x4280_0000,
+        1,
+        0x4180_0000,
+        1,
+        1,
+        0x437f_e666,
+        0,
+    ],
     [0, 0, MINUS_ONE, 0, 0, 0, 1, 0x7fc0_0000, 1],
     [1, 0x7fc0_0000, 0x4396_0000, 1, MINUS_ONE, 0, 0, 0, 0],
     [1, 0x5000_0000, HALF, 1, 0x4396_0000, 2, 1, 0xcf00_0001, 2],
@@ -287,11 +297,11 @@ fn tree_slots(e: &mut Engine, n: u32, own: bool) {
     }
 }
 
-/// The calls the typed code makes in place that its translation makes: the pointer and point
-/// leaves (`00559450`, `006815c0`), the world translation (`0045bb80`), the node's model getter
-/// (`008d83e0`), an alpha property's byte (`0094db80`), the settings' readers (`00408d60`,
-/// `00403e20`, `0043d4d0`), the update camera (`00552380`) and an instance's tree (`00b051e0`, in
-/// the model's update).
+/// The calls the typed code makes in place, or fewer times, that its translation makes: the pointer
+/// getter (`00559450`, asked once where the exe asks again), the point leaf (`006815c0`), the world
+/// translation (`0045bb80`), the node's model getter (`008d83e0`), an alpha property's byte
+/// (`0094db80`), the settings' readers (`00408d60`, `00403e20`, `0043d4d0`), the update camera
+/// (`00552380`) and an instance's tree (`00b051e0`, in the model's update).
 const IN_PLACE: &[u32] = &[
     0x0055_9450,
     0x0068_15c0,
@@ -304,13 +314,18 @@ const IN_PLACE: &[u32] = &[
     0x0055_2380,
 ];
 
+/// The C runtime's functions the trees call (`_ftol2`, `memcpy`, `memset`): by address to their
+/// translations on both sides (the dispatch file's stand-ins replace the runtime's square root, a
+/// member of its family, so the family is not named here; its own tests compare these).
+const CRT_CALLED: &[u32] = &[0x00ec_62c0, 0x00ec_44d0, 0x00ec_61c0];
+
 /// The comparison every test here adds: the scene, culling, dispatch and leaf families
-/// ([`Common::common`]), the cell family's property getter and the C runtime (the chop and the
-/// copies), the in-place calls.
+/// ([`Common::common`]), the cell family's property getter, the C runtime by address, the in-place
+/// calls.
 fn trees_common(d: Diff, function: u32) -> Diff {
     d.common(function)
         .family(&engine_typed::cell_refs::CELL_REFS)
-        .family(&engine_typed::crt::CRT)
+        .goes_by_address(CRT_CALLED)
         .ignore_calls(IN_PLACE)
 }
 
@@ -364,7 +379,14 @@ fn trees_manager() {
 }
 
 /// The manager's byte rows: trees on and leaves visible and the level forced in every mix.
-const MANAGER_BYTES: &[u32] = &[0x0101_0101, 0, 0x0100_0001, 0x0001_0100, 0x8000_8001, 0x0000_0100];
+const MANAGER_BYTES: &[u32] = &[
+    0x0101_0101,
+    0,
+    0x0100_0001,
+    0x0001_0100,
+    0x8000_8001,
+    0x0000_0100,
+];
 
 #[test]
 fn trees_switches() {
@@ -379,7 +401,11 @@ fn trees_switches() {
         Diff::new(f)
             .common(f.0)
             .ignore_calls(IN_PLACE)
-            .inputs(&[Input::Of(&[1, 0, 0x80]), Input::Flag, Input::Of(MANAGER_BYTES)])
+            .inputs(&[
+                Input::Of(&[1, 0, 0x80]),
+                Input::Flag,
+                Input::Of(MANAGER_BYTES),
+            ])
             .setup(|e, case| {
                 tree_world(e);
                 e.mem.set_u8(TREES_SETTING, case.word(0) as u8);
@@ -485,9 +511,18 @@ fn trees_level_nodes() {
 fn trees_visibility_for() {
     // The node's own getters or the stand-in; a part node or none; visible or not (a high byte).
     let setters: [(u32, AbiFn); 3] = [
-        entry!(0x0066_bc40, trees::set_visibility_for_branches(Ptr<_>, u8) -> bool),
-        entry!(0x0066_bc90, trees::set_visibility_for_leaves(Ptr<_>, u8) -> bool),
-        entry!(0x0066_bce0, trees::set_visibility_for_billboards(Ptr<_>, u8) -> bool),
+        entry!(
+            0x0066_bc40,
+            trees::set_visibility_for_branches(Ptr<_>, u8) -> bool
+        ),
+        entry!(
+            0x0066_bc90,
+            trees::set_visibility_for_leaves(Ptr<_>, u8) -> bool
+        ),
+        entry!(
+            0x0066_bce0,
+            trees::set_visibility_for_billboards(Ptr<_>, u8) -> bool
+        ),
     ];
     for f in setters {
         Diff::new(f)
@@ -498,7 +533,11 @@ fn trees_visibility_for() {
                 tree_world(e);
                 let n = tree_node(e, 0, 0, 0, TWO);
                 tree_slots(e, n, case.word(0) != 0);
-                let stand_in = if case.word(1) != 0 { part(e, 4, true) } else { 0 };
+                let stand_in = if case.word(1) != 0 {
+                    part(e, 4, true)
+                } else {
+                    0
+                };
                 e.mem.set_u32(PLAN_PART, stand_in);
                 if case.word(1) == 0 {
                     let base = e.mem.u32(n + 0xa0);
@@ -516,8 +555,14 @@ fn trees_visibility_on_levels() {
     // The node's own level getters (with a model of 3 levels) or the stand-in; the level; hidden
     // (0xff), shown with an alpha, the alpha in a word's high bits; the level node without a property.
     let setters: [(u32, AbiFn); 2] = [
-        entry!(0x0066_bd30, trees::set_visibility_on_branch(Ptr<_>, u16, u8) -> bool),
-        entry!(0x0066_bdb0, trees::set_visibility_on_leaf(Ptr<_>, u16, u8) -> bool),
+        entry!(
+            0x0066_bd30,
+            trees::set_visibility_on_branch(Ptr<_>, u16, u8) -> bool
+        ),
+        entry!(
+            0x0066_bdb0,
+            trees::set_visibility_on_leaf(Ptr<_>, u16, u8) -> bool
+        ),
     ];
     for f in setters {
         trees_common(Diff::new(f), f.0)
@@ -889,7 +934,10 @@ fn speedtree_compute_lod() {
 fn speedtree_distance() {
     // Any floats on both sides of each axis.
     trees_common(
-        Diff::new(entry!(0x00b0_4d40, speedtree::distance(Ptr<_>, Ptr<_>) -> f32)),
+        Diff::new(entry!(
+            0x00b0_4d40,
+            speedtree::distance(Ptr<_>, Ptr<_>) -> f32
+        )),
         0x00b0_4d40,
     )
     .inputs(&[
@@ -1048,45 +1096,90 @@ fn speedtree_leaf_angles() {
     .assert_same();
 }
 
-/// No tree body this file answers in place is an address an extender wraps or patches (it would
-/// run the wrap by address instead): the slots the update and the culling answer in place.
+/// The bodies this batch runs or answers in place, with their sizes in bytes (Ghidra): the scene
+/// family's tree and SpeedTree members, the culling family's `BSTreeNode::OnVisible`, and the other
+/// families' or translated bodies the trees answer in place (the model getter, the world
+/// translation, the alpha byte, the update camera, the settings' readers, the point leaf, an
+/// instance's tree).
+const TREE_BODIES: [(u32, u32); 52] = [
+    (0x0066_c070, 0xe7),
+    (0x0066_bf80, 0xe7),
+    (0x0066_bf50, 0x25),
+    (0x0066_9a10, 0x599),
+    (0x008d_83e0, 0x19),
+    (0x0066_b5c0, 0x15),
+    (0x0066_b5e0, 0x15),
+    (0x0066_b600, 0x15),
+    (0x0066_b7d0, 0x66),
+    (0x0066_b840, 0x66),
+    (0x0066_bc40, 0x43),
+    (0x0066_bc90, 0x43),
+    (0x0066_bce0, 0x43),
+    (0x0066_bd30, 0x75),
+    (0x0066_bdb0, 0x75),
+    (0x0066_be30, 0x8f),
+    (0x0045_bb80, 0x13),
+    (0x0094_db80, 0x16),
+    (0x0055_2380, 0xa),
+    (0x0040_8d60, 0x35),
+    (0x0040_3e20, 0x36),
+    (0x0043_d4d0, 0x38),
+    (0x00b0_51e0, 0x2b),
+    (0x0066_ca50, 0xee),
+    (0x0066_9990, 0x34),
+    (0x0066_99d0, 0x34),
+    (0x0066_9fb0, 0x12),
+    (0x0054_ee20, 0x39),
+    (0x0051_d740, 0x11),
+    (0x0066_4840, 0x25),
+    (0x005b_9790, 0x39),
+    (0x0045_0f90, 0x1c),
+    (0x0043_b370, 0x37),
+    (0x00b0_65e0, 0x71),
+    (0x00b0_8480, 0x66),
+    (0x00b0_8440, 0x3b),
+    (0x00b0_8200, 0x23d),
+    (0x00b2_bd40, 0x80),
+    (0x00b0_4d40, 0x70),
+    (0x00b0_8530, 0x6a),
+    (0x00b0_86f0, 0x1c),
+    (0x00b0_8710, 0x1f),
+    (0x00b0_29f0, 0xc8),
+    (0x00b0_2ac0, 0xad),
+    (0x00b0_2b70, 0x97),
+    (0x00b0_2c90, 0xa1),
+    (0x00b0_2dc0, 0x3d),
+    (0x00b0_2e00, 0x1f),
+    (0x00b0_2d40, 0x79),
+    (0x00b0_2c10, 0x79),
+    (0x00bb_39e0, 0x65),
+    (0x0068_15c0, 0xe),
+];
+
+/// None of those bodies, nor any member of the scene family, is one an extender wraps or patches
+/// (`all_wraps`, `all_sites`) or one a fix or plugin registers over (`overridable.tsv`): a direct
+/// call or an answer in place would skip what the game expects to run.
 #[test]
 fn trees_direct_bodies_are_not_wrapped() {
-    let bodies = [
-        0x0066_c070,
-        0x0066_bf80,
-        0x0066_bf50,
-        0x0066_9a10,
-        0x008d_83e0,
-        0x0066_b5c0,
-        0x0066_b5e0,
-        0x0066_b600,
-        0x0066_b7d0,
-        0x0066_b840,
-        0x0066_bc40,
-        0x0066_bc90,
-        0x0066_bce0,
-        0x0066_bd30,
-        0x0066_bdb0,
-        0x0066_be30,
-        0x0045_bb80,
-        0x0094_db80,
-        0x0055_2380,
-        0x0040_8d60,
-        0x0040_3e20,
-        0x0043_d4d0,
-        0x00b0_51e0,
-    ];
-    let wraps = engine_core::extend::all_wraps();
-    let sites = engine_core::extend::all_sites();
-    for body in bodies {
+    use engine_core::extend::{all_sites, all_wraps};
+    let wrapped: Vec<u32> = all_wraps().map(|w| w.addr).collect();
+    let sites: Vec<u32> = all_sites().map(|s| s.addr).collect();
+    let overridable: Vec<u32> = include_str!("../../../engine-core/data/overridable.tsv")
+        .lines()
+        .filter(|l| !l.starts_with('#') && !l.is_empty())
+        .filter_map(|l| u32::from_str_radix(l.split('\t').next().unwrap_or_default(), 16).ok())
+        .collect();
+    for (a, _) in (engine_typed::scene::SCENE.funcs)() {
+        assert!(!wrapped.contains(&a), "{a:08x} is wrapped");
+        assert!(!overridable.contains(&a), "{a:08x} is overridable");
+    }
+    for (body, size) in TREE_BODIES {
+        let inside = |x: u32| (body..body + size).contains(&x);
+        assert!(!wrapped.iter().any(|&w| inside(w)), "{body:08x} is wrapped");
+        assert!(!sites.iter().any(|&s| inside(s)), "{body:08x} holds a site");
         assert!(
-            !wraps.iter().any(|w| *w == body),
-            "{body:08x} is wrapped by an extender"
-        );
-        assert!(
-            !sites.iter().any(|s| (body..body + 0x10).contains(s)),
-            "{body:08x} has an extender's site"
+            !overridable.iter().any(|&o| inside(o)),
+            "{body:08x} is overridable"
         );
     }
 }

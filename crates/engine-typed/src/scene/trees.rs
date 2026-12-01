@@ -30,6 +30,7 @@ use super::FAMILY;
 use crate::culling::layout::{NiAVObject, NiNode};
 use crate::{cell_refs, dispatch, slot_target};
 use engine_core::ptr::Ptr;
+use engine_core::typed::leaf;
 use engine_core::x87::{
     fistp_chop, x87_add, x87_div, x87_load32, x87_m32, x87_mul, x87_quiet_bits, x87_store32,
 };
@@ -210,6 +211,12 @@ pub fn model_leaf_levels(e: &mut Engine, this: Ptr) -> u16 {
     )
 }
 
+/// What a counted pointer at `at` holds (`NiPointer`'s getter `00559450`, the leaf that models JIP
+/// LN's null check there): called where the exe reads one, at most once per read the exe makes.
+fn pointer(e: &mut Engine, at: u32) -> u32 {
+    typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, at))
+}
+
 /// The child at `index` of a tree node's children (`NiNode::GetAt`, `0043b4a0`).
 fn child(e: &mut Engine, this: Ptr, index: u32) -> u32 {
     typed_call!(
@@ -242,10 +249,11 @@ pub fn billboard_node(e: &mut Engine, this: Ptr) -> u32 {
 /// array's node at `level` when it is below the model's count (`levels`), else 0.
 fn level_node(e: &mut Engine, this: Ptr, level: u16, array: u32, leaves: bool) -> u32 {
     let t = this.addr();
-    if e.mem.u32(t.wrapping_add(NODE_MODEL)) == 0 || e.mem.u32(t.wrapping_add(array)) == 0 {
+    let model = pointer(e, t.wrapping_add(NODE_MODEL));
+    if model == 0 || e.mem.u32(t.wrapping_add(array)) == 0 {
         return 0;
     }
-    let model = Ptr::new(e.mem.u32(t.wrapping_add(NODE_MODEL)));
+    let model = Ptr::new(model);
     let count = if leaves {
         typed_call!(FAMILY, 0x0066_99d0, model_leaf_levels(e, model))
     } else {
@@ -255,7 +263,7 @@ fn level_node(e: &mut Engine, this: Ptr, level: u16, array: u32, leaves: bool) -
         return 0;
     }
     let base = e.mem.u32(t.wrapping_add(array));
-    e.mem.u32(base.wrapping_add(4 * u32::from(level)))
+    pointer(e, base.wrapping_add(4 * u32::from(level)))
 }
 
 // Typed from 0066b7d0
@@ -377,7 +385,7 @@ pub fn set_visibility_on_leaf(e: &mut Engine, this: Ptr, level: u16, value: u8) 
 /// `BSTreeNode::SetVisibilityOnBillboard` (`thiscall(this, value)`, `RET 4`): the billboard (+0xf0);
 /// none answers false; else the value goes to it ([`set_alpha`]), true.
 pub fn set_visibility_on_billboard(e: &mut Engine, this: Ptr, value: u8) -> bool {
-    let billboard = e.mem.u32(this.addr().wrapping_add(NODE_BILLBOARD));
+    let billboard = pointer(e, this.addr().wrapping_add(NODE_BILLBOARD));
     if billboard == 0 {
         return false;
     }
@@ -460,7 +468,7 @@ fn alpha(e: &Engine, at: u32) -> u32 {
 /// The node's model (slot +0x100): the word at +0xe4 when the slot holds `008d83e0`.
 fn node_model(e: &mut Engine, node: u32) -> u32 {
     if slot_target(e, node, SLOT_MODEL) == MODEL_BODY {
-        e.mem.u32(node.wrapping_add(NODE_MODEL))
+        pointer(e, node.wrapping_add(NODE_MODEL))
     } else {
         e.vcall(node, SLOT_MODEL, &args![]).u32()
     }
@@ -584,7 +592,7 @@ fn update_parts(e: &mut Engine, t: u32, n: u32, record: u32, count_at: u32) {
                 }
             }
         }
-        let data = e.mem.u32(t.wrapping_add(MODEL_LEAF_DATA));
+        let data = pointer(e, t.wrapping_add(MODEL_LEAF_DATA));
         if data != 0 {
             // `00b051e0` (the tree an instance was made from), asked twice by the exe: the word at
             // +0 of the instance data, null without instance data.
@@ -597,7 +605,7 @@ fn update_parts(e: &mut Engine, t: u32, n: u32, record: u32, count_at: u32) {
             let source = if parent != 0 { parent } else { tree.addr() };
             let angles = e.call(LEAF_ANGLES, &args![source, count_at]).u32();
             let count = e.mem.u32(count_at);
-            let data = e.mem.u32(t.wrapping_add(MODEL_LEAF_DATA));
+            let data = pointer(e, t.wrapping_add(MODEL_LEAF_DATA));
             typed_call!(
                 FAMILY,
                 0x00bb_39e0,
