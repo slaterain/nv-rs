@@ -1,8 +1,9 @@
 //! The world draw recorded natively (`measure\dx9-removal` DESIGN.md B.1-B.6 and B.10, stage 1, PR
 //! 1.1): the switch and the sections.
 //!
-//! `NV_NATIVE_DRAW` (read once, [`wanted`]): on unless `0` or `off` (on by default since
-//! 2026-12-01, DESIGN F PR 1.3: the game draws without Direct3D 9 wherever wgpu alone draws;
+//! `NV_NATIVE_DRAW` (read once, [`wanted`]): on unless `0`, `off`, `false` or `no` in any case
+//! ([`OFF_WORDS`]; on by default since 2026-12-01, DESIGN F PR 1.3: the game draws without
+//! Direct3D 9 wherever wgpu alone draws;
 //! `NV_NATIVE_DRAW=0` keeps the old way). Not part of any preset: the vanilla preset and the
 //! scripted, recorded and measured runs keep it, as they keep the renderer they name (only wgpu
 //! drawing alone takes it, so a run without `NV_D3D9=wgpu` is unchanged). With it each of the world
@@ -349,11 +350,11 @@ pub fn resources_for_tests(on: Option<bool>) {
 }
 
 /// Whether this run makes the game's shaders, vertex declarations and vertex and index buffers
-/// natively ([`Resources`]): `NV_NATIVE_DRAW` wants it ([`wanted`], on unless `0`), the kept draw
-/// records are off, the drawing thread is off and the platform layer agrees ([`Resources::on`]:
-/// wgpu alone draws). Asked at each creation: the game's shader package at start, a declaration
-/// when a geometry's layout changes, and the geometry manager's buffers (about 11,000 on the whole
-/// mods route).
+/// natively ([`Resources`]): `NV_NATIVE_DRAW` wants it ([`wanted`], on unless turned off), the
+/// kept draw records are off, the drawing thread is off and the platform layer agrees
+/// ([`Resources::on`]: wgpu alone draws). Asked at each creation: the game's shader package at
+/// start, a declaration when a geometry's layout changes, and the geometry manager's buffers
+/// (about 11,000 on the whole mods route).
 pub fn resources_on(e: &Engine) -> bool {
     let wanted = match RESOURCES_FOR_TESTS.with(Cell::get) {
         0 => wanted(),
@@ -579,9 +580,17 @@ pub fn parse(word: Option<&str>) -> bool {
     matches!(word.map(str::trim), Some("1" | "on"))
 }
 
-/// `NV_NATIVE_DRAW`: on unless `0` or `off` (unset: on, DESIGN F PR 1.3; as `NV_DRAW_DIRECT`).
+/// The words that turn `NV_NATIVE_DRAW` off, in any case (REVIEW-1336 nit 2: `OFF`, `False` or `no`
+/// left it on before).
+pub const OFF_WORDS: [&str; 4] = ["0", "off", "false", "no"];
+
+/// `NV_NATIVE_DRAW`: on unless one of [`OFF_WORDS`] in any case, spaces around it trimmed (unset: on,
+/// DESIGN F PR 1.3).
 pub fn parse_wanted(word: Option<&str>) -> bool {
-    !matches!(word.map(str::trim), Some("0" | "off"))
+    let Some(word) = word.map(str::trim) else {
+        return true;
+    };
+    !OFF_WORDS.iter().any(|off| word.eq_ignore_ascii_case(off))
 }
 
 #[cfg(any(test, feature = "test-support"))]
@@ -600,9 +609,9 @@ pub fn wanted_for_tests(on: Option<bool>) {
 }
 
 /// Whether the run wants native sections and resources (`NV_NATIVE_DRAW`, read once): on unless
-/// `NV_NATIVE_DRAW` is `0` or `off`. Where they are taken is the platform layer's to say (wgpu
-/// alone drawing, the stream not recorded) and the drawing thread's and the kept draw records'
-/// (never with either).
+/// `NV_NATIVE_DRAW` is one of [`OFF_WORDS`] ([`parse_wanted`]). Where they are taken is the platform
+/// layer's to say (wgpu alone drawing, the stream not recorded) and the drawing thread's and the kept
+/// draw records' (never with either).
 pub fn wanted() -> bool {
     #[cfg(any(test, feature = "test-support"))]
     if let Some(on) = WANTED_FOR_TESTS.with(Cell::get) {
@@ -1030,6 +1039,13 @@ mod tests {
         assert!(parse_wanted(Some("")));
         assert!(!parse_wanted(Some("0")));
         assert!(!parse_wanted(Some(" off ")));
+        // Any case, and false or no (REVIEW-1336 nit 2).
+        for off in ["OFF", "Off", "false", "FALSE", " False ", "no", "NO", "No"] {
+            assert!(!parse_wanted(Some(off)), "{off}");
+        }
+        for on in ["yes", "true", "ON", "2", "offish", "nope"] {
+            assert!(parse_wanted(Some(on)), "{on}");
+        }
     }
 
     thread_local! {

@@ -82,8 +82,22 @@ pub(super) static HOOKS: engine_core::native_draw::Hooks = engine_core::native_d
     resources: res::NATIVE_RESOURCES,
 };
 
-/// Sections (of any kind) between two lines of the log.
+/// Sections (of any kind) between two report lines of the log ([`reports_on`]).
 const REPORT_EVERY: u64 = 4096;
+
+/// Whether the log gets the sections' and the native resources' report lines every
+/// [`REPORT_EVERY`] sections: measurement lines (about 1.5 KB each, two every few seconds of play),
+/// so only with `NV_NATIVE_DRAW_CHECK` or `NV_NATIVE_DRAW_STATS` `1` or `on` (read once), not in a
+/// player's log (REVIEW-1336 low 3). The first-use notices and the named callers stay. Printed
+/// piece by piece under the device lock as before, the pair took about 0.75 ms of main's frame
+/// (the mods route, 2026-12-01); now each is made into one string and written after the lock.
+fn reports_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    engine_core::native_draw::check_on()
+        || *ON.get_or_init(|| {
+            engine_core::native_draw::parse(std::env::var("NV_NATIVE_DRAW_STATS").ok().as_deref())
+        })
+}
 
 /// Targets set and copies made inside world-draw halves whose callers the log names, each kind for
 /// the run (REVIEW-1282 low 1: what game code sets targets and copies inside the world draw).
@@ -464,7 +478,7 @@ fn open(e: &mut Engine, pass: Pass, serial: u64) -> bool {
     });
     let mut name = false;
     let thread = e.thread_index();
-    let _device = engine_core::real_threads::device_guard(e);
+    let device_lock = engine_core::real_threads::device_guard(e);
     let held = crate::device_held(e);
     let state = crate::device_raw(&mut e.device, held);
     if crate::d3d9draw::cut_open_in(&state.device_objects.draw) {
@@ -493,7 +507,7 @@ fn open(e: &mut Engine, pass: Pass, serial: u64) -> bool {
     let skip_repeats = super::skip_repeats_in(&mut state.device_objects);
     let n = state.device_objects.native.get_or_insert_with(|| {
         eprintln!(
-            "NV_NATIVE_DRAW (on unless 0): the world draw's, the shadow maps', the water's, the first person's, the extra scenes', the image space's, the 3D menus', the interface's, the movies' and the frame's own sets and draws go to the renderer as native packets (no Direct3D 9 model or commands for them)"
+            "NV_NATIVE_DRAW (on unless 0, off, false or no): the world draw's, the shadow maps', the water's, the first person's, the extra scenes', the image space's, the 3D menus', the interface's, the movies' and the frame's own sets and draws go to the renderer as native packets (no Direct3D 9 model or commands for them)"
         );
         Box::new(Section::new(device))
     });
@@ -515,20 +529,27 @@ fn open(e: &mut Engine, pass: Pass, serial: u64) -> bool {
         }
     }
     n.sections += 1;
+    // The log's lines are made here and written after the device lock is given back (REVIEW-1336
+    // low 3: nothing printed while the other game threads may wait for the lock).
+    let mut lines: [Option<String>; 3] = [None, None, None];
     let reported = n.sections % REPORT_EVERY == 0;
     if reported {
-        report(n);
+        lines[0] = report(n, reports_on());
     }
     n.at_open = [n.rec.draws, n.rec.words];
     if n.checked + n.declined > 0 && n.sections % CHECK_REPORT_EVERY == 0 {
-        eprintln!(
+        lines[1] = Some(format!(
             "NV_NATIVE_DRAW_CHECK: {} sections: {} calls written straight in checked against the taking functions, {} declines checked, {} differed",
             n.sections, n.checked, n.declined, n.differed
-        );
+        ));
     }
     state.device_objects.native_open = true;
-    if reported {
-        res::native_report(&state.device_objects.resources);
+    if reported && reports_on() {
+        lines[2] = res::native_report(&state.device_objects.resources);
+    }
+    drop(device_lock);
+    for line in lines.into_iter().flatten() {
+        eprintln!("{line}");
     }
     if name {
         name_pass(e, pass);
@@ -617,7 +638,9 @@ pub(super) fn reset(e: &mut Engine) {
     }
 }
 
-fn report(n: &mut Section) {
+/// The sections' report line ([`REPORT_EVERY`]) when `print` ([`reports_on`]), and the counts it
+/// covers begun again either way.
+fn report(n: &mut Section, print: bool) -> Option<String> {
     let sections = REPORT_EVERY as f64;
     // The sections run on the thread that reports (main: the drawing thread is off with sections).
     let entry = engine_core::real_threads::native_entry_calls();
@@ -630,7 +653,10 @@ fn report(n: &mut Section) {
     // A world-draw half's averages (the earlier runs' "a half"); every other average below is over
     // all the sections of any kind (REVIEW-1282 nit 3).
     let half = halves.max(1) as f64;
-    eprintln!(
+    // Saturating: the report runs on the thread that opens the section it falls on (the loading
+    // screen's thread can be that one), each thread with its own count.
+    let taken = entry.saturating_sub(ENTRY_SEEN.with(|s| s.replace(entry))) + n.direct;
+    let line = print.then(|| format!(
         "NV_NATIVE_DRAW: {} sections (of the last {REPORT_EVERY}: {halves} world-draw halves, {shadows} shadow-map passes, {water} water passes, {first} first-person passes, {scenes} extra scenes, {image} image space, {menus} 3D menus, {interface} interface, {movies} movie frames, {frame} the frame's own calls): draws by kind of section [halves, shadow maps, water, first person, extra scenes, image space, 3D menus, interface, movie frames, the frame's own] {draws:?}, {:.0} a world-draw half; draws outside any section (the old way, this thread) [indexed and plain, from memory] {outside:?}, clears {outside_clears}; KB of packets by kind {kb:?}, {:.1} a world-draw half; over all {REPORT_EVERY} sections of any kind, not a half's: {:.1} chunks a section, boundaries {:.2} a section on this thread and {:.2} from others, {} calls the old way, {:.0} register sets a section left out as repeats, {:.0} calls a section taken at the device entry (real threads; this thread), {:.0} of them written straight in; clears inside the sections: {} of the depth without colour and {} of colour and depth; packet entries [targets, depth surfaces, clears, copies, query issues, the new lighting's words] in the halves {in_halves:?}, the shadow maps {in_shadows:?}, the water {in_water:?}, the first person {in_first:?}, the extra scenes {in_scenes:?}, the image space {in_image:?}, the 3D menus {in_menus:?}, the interface {in_interface:?}, the movie frames {in_movies:?}, the frame's own {in_frame:?}",
         n.sections,
         draws[Pass::Half.index()] as f64 / half,
@@ -640,13 +666,11 @@ fn report(n: &mut Section) {
         n.boundaries[1] as f64 / sections,
         n.fallbacks,
         n.rec.repeats as f64 / sections,
-        // Saturating: the report runs on the thread that opens the section it falls on (the loading
-        // screen's thread can be that one), each thread with its own count.
-        (entry.saturating_sub(ENTRY_SEEN.with(|s| s.replace(entry))) + n.direct) as f64 / sections,
+        taken as f64 / sections,
         n.direct as f64 / sections,
         n.clears[0],
         n.clears[1],
-    );
+    ));
     n.direct = 0;
     n.clears = [0; 2];
     n.passes = [0; Pass::KINDS];
@@ -659,6 +683,7 @@ fn report(n: &mut Section) {
     n.chunks = 0;
     n.boundaries = [0; 2];
     n.fallbacks = 0;
+    line
 }
 
 /// A clear (`flags`: `D3DCLEAR_*`) on this thread inside a section that went the old way: counted for
@@ -729,6 +754,13 @@ pub(super) fn clears_for_tests(state: &DeviceState) -> Option<[u64; 2]> {
 pub(super) fn counts_for_tests(state: &DeviceState) -> Option<(u8, [u64; 2], u64, u64, u64)> {
     let n = state.device_objects.native.as_deref()?;
     Some((n.reload, n.boundaries, n.fallbacks, n.chunks, n.rec.draws))
+}
+
+/// Tests: the device's section's report ([`report`], `print` for [`reports_on`]), if one was made.
+#[cfg(test)]
+pub(super) fn report_for_tests(state: &mut DeviceState, print: bool) -> Option<Option<String>> {
+    let n = state.device_objects.native.as_deref_mut()?;
+    Some(report(n, print))
 }
 
 /// Tests: the device's section's sections of each kind since its last report (world-draw halves,

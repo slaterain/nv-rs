@@ -15766,18 +15766,22 @@ fn acceptance_frame(name: &str, setups: &'static [AcceptanceSetup]) -> FrameResu
         (off, on)
     })
     .join();
-    // The POISON run until it has run with both scribbles (they take turns cut by cut, process-wide, so a test
-    // running beside this one can take a turn): at most four runs; a stop ends them.
+    // The POISON run once with each scribble, each set on the run's own thread (the process's turns are one count
+    // that the tests beside this one take too: REVIEW-1336 nit 1); a stop ends them.
     let mut poisons = Vec::new();
     let mut scribbles = std::collections::BTreeSet::new();
-    for _ in 0..4 {
-        let p = std::thread::spawn(move || acceptance_poison(setups)).join();
+    for scribble in [capture::SCRIBBLE, capture::SCRIBBLE_OTHER] {
+        let p = std::thread::spawn(move || {
+            cut::set_thread_scribble(Some(scribble));
+            acceptance_poison(setups)
+        })
+        .join();
         if let Ok(Some(s)) = p.as_ref().map(|run| run.scribble) {
             scribbles.insert(s);
         }
         let stopped = !matches!(&p, Ok(run) if run.stop.is_none());
         poisons.push(p);
-        if scribbles.len() == 2 || stopped {
+        if stopped {
             break;
         }
     }

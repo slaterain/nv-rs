@@ -929,7 +929,7 @@ fn native_counts(e: &mut Engine) -> &mut NativeCounts {
 fn first_native(r: &Resources) {
     if r.native.made == [0; NATIVE_KINDS] {
         eprintln!(
-            "NV_NATIVE_DRAW (on unless 0): the game's shaders, vertex declarations and vertex and index buffers are made for the renderer directly (no Direct3D 9 device call; their old interface traps)"
+            "NV_NATIVE_DRAW (on unless 0, off, false or no): the game's shaders, vertex declarations and vertex and index buffers are made for the renderer directly (no Direct3D 9 device call; their old interface traps)"
         );
     }
 }
@@ -1037,13 +1037,14 @@ pub(super) fn native_buffer_calls_for_tests(e: &mut Engine) -> [u64; 3] {
     [n.locks, n.unlocks, n.descs]
 }
 
-/// The log's line of the native resources (with each report of the sections).
-pub(super) fn native_report(r: &Resources) {
+/// The log's line of the native resources (with each report of the sections, which writes it):
+/// `None` before the first made either way.
+pub(super) fn native_report(r: &Resources) -> Option<String> {
     let n = &r.native;
     if n.made == [0; NATIVE_KINDS] && n.old_way == [0; NATIVE_KINDS] {
-        return;
+        return None;
     }
-    eprintln!(
+    Some(format!(
         "NV_NATIVE_DRAW: resources made natively since the start [vertex shaders, pixel shaders, declarations, vertex buffers, index buffers] {:?}; {} counts raised and {} given back through the layer, {} native objects gone, {} alive; buffers' locks, unlocks and descriptions through the layer [{}, {}, {}]; made the old way {:?}",
         n.made,
         n.add_refs,
@@ -1054,7 +1055,7 @@ pub(super) fn native_report(r: &Resources) {
         n.unlocks,
         n.descs,
         n.old_way,
-    );
+    ))
 }
 
 thread_local! {
