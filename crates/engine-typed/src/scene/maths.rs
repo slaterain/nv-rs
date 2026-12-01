@@ -1,5 +1,5 @@
 //! The matrix and vector maths the scene graph's update and culling call each frame (the exe's
-//! `globalfunc.cpp` unit): `NiMatrix3::Inverse_ov2` (`004b46a0`, the skinned geometry's bound
+//! global functions' unit): `NiMatrix3::Inverse_ov2` (`004b46a0`, the skinned geometry's bound
 //! inverts each bone's rotation through [`super::skin`]) with `NiMatrix3::Inverse` (`004b45b0`) and
 //! its zero matrix (`004b4600`), the row vector times a matrix (`004b3ae0`, the billboard's
 //! `OnVisible` and the drawn rotation), the linear interpolation (`004b3ab0`), the distance against
