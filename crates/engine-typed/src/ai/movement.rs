@@ -26,7 +26,7 @@
 use super::{actor_frame, mobile_object, FAMILY};
 use crate::{dispatch, extra_data, forms, slot_target};
 use engine_core::ptr::Ptr;
-use engine_core::x87::x87_quiet_bits;
+use engine_core::x87::{x87_add, x87_m32, x87_quiet_bits, x87_store32};
 use engine_core::{args, typed_call, Engine};
 
 /// The actor's (`MobileObject`'s) process (+0x68) and loaded data (+0x64).
@@ -607,19 +607,24 @@ pub fn is_pathing(e: &mut Engine, this: Ptr) -> bool {
 /// `Actor`'s slot 0x100 (`IsActor`): in place when it holds `008d0360` (`MOV AL, 1`), through the
 /// slot otherwise.
 fn is_actor(e: &mut Engine, actor: u32) -> bool {
-    slot_target(e, actor, 0x100) == 0x008d_0360 || e.vcall(actor, 0x100, &[]).bool()
+    match slot_target(e, actor, 0x100) {
+        0x008d_0360 => true,
+        0x0047_c850 => false,
+        _ => e.vcall(actor, 0x100, &[]).bool(),
+    }
 }
 
-/// The actor's slot 0x230 (knocked): [`actor_frame::knocked`] as a typed call when it holds it.
+/// The actor's slot 0x230 (knocked): [`actor_frame::knocked`] as a typed call when it holds it,
+/// false in place for `0047c850` (a reference that is not an actor).
 fn knocked(e: &mut Engine, actor: u32) -> bool {
-    if slot_target(e, actor, 0x230) == 0x0088_4560 {
-        typed_call!(
+    match slot_target(e, actor, 0x230) {
+        0x0088_4560 => typed_call!(
             FAMILY,
             0x0088_4560,
             actor_frame::knocked(e, Ptr::new(actor))
-        )
-    } else {
-        e.vcall(actor, 0x230, &[]).bool()
+        ),
+        0x0047_c850 => false,
+        _ => e.vcall(actor, 0x230, &[]).bool(),
     }
 }
 
@@ -657,10 +662,11 @@ fn vector_object(e: &mut Engine, process: u32) -> u32 {
 /// that plus the second angle, normalized (`004b1480`).
 pub fn heading(e: &mut Engine, this: Ptr, skip_adjust: u8) -> f32 {
     let actor = this.addr();
-    let heading = e.mem.f32(actor.wrapping_add(0x2c));
+    // `FLD`/`FSTP dword` of the third angle into the local every path returns (008bd7c1): a
+    // signalling NaN quieted.
+    let heading = f32::from_bits(x87_quiet_bits(e.mem.u32(actor.wrapping_add(0x2c))));
     if skip_adjust != 0 || !is_actor(e, actor) {
-        // `FLD` (the exe returns it in `ST0`): a signalling NaN quieted.
-        return f32::from_bits(x87_quiet_bits(heading.to_bits()));
+        return heading;
     }
     let base = e.mem.u32(actor.wrapping_add(0x20));
     if !typed_call!(
@@ -670,9 +676,10 @@ pub fn heading(e: &mut Engine, this: Ptr, skip_adjust: u8) -> f32 {
     ) {
         return heading;
     }
-    // `FADD dword` stored as a float: one float operation, the exe's result at either precision.
-    #[allow(clippy::cast_possible_truncation)]
-    let sum = (f64::from(heading) + f64::from(e.mem.f32(actor.wrapping_add(0x28)))) as f32;
+    // `FADD dword` of the second angle, stored as a float: the exe's result at either precision,
+    // and the x87's choice of a NaN (a signalling NaN in memory loses to the quiet heading).
+    let second = x87_m32(e.mem.u32(actor.wrapping_add(0x28)));
+    let sum = f32::from_bits(x87_store32(x87_add(f64::from(heading), second)));
     e.call(0x004b_1480, &args![sum]).f32()
 }
 

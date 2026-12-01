@@ -650,6 +650,13 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
     e.mem
         .set_u32(FADE_PLAYER + 4, r.pick(&[0x3f80_0000, 0x4000_0000]));
     e.mem.set_u32(FADE_ACTOR + 4, r.pick(&[0x3f00_0000, 0]));
+    // A fade out of another actor to the threshold (state 4, even seeds; no seed's picks reach it):
+    // an alpha that the frame's step takes to exactly 0.0, which the fade's `< 0.0` keeps.
+    if e.mem.u32(process + 0x3e8) == 4 && seed % 2 == 0 {
+        let time = f32::from_bits(e.mem.u32(FRAME_TIMER + 0xc));
+        let setting = f32::from_bits(e.mem.u32(FADE_ACTOR + 4));
+        e.mem.set_u32(process + 0x3ec, (time / setting).to_bits());
+    }
     e.mem.set_u8(RELOAD_GUARD, r.pick(&[0, 1]) as u8);
     let value = e.mem.alloc(0x10);
     e.mem.set_u32(SINGLETON, value);

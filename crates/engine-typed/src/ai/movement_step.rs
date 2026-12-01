@@ -73,6 +73,8 @@ const KNOCK_STATE: u32 = 0x008d_8540;
 const KNOCKED: u32 = 0x0088_4560;
 const BASE_IMMOBILE: u32 = 0x0087_d750;
 const HEADING: u32 = 0x008b_d7b0;
+/// The stub the slots of a reference that is not an actor hold: false (`0047c850`), in place.
+const ANSWERS_FALSE: u32 = 0x0047_c850;
 
 fn quiet(value: f32) -> f32 {
     f32::from_bits(x87_quiet_bits(value.to_bits()))
@@ -93,29 +95,29 @@ fn set_controller_flags(e: &mut Engine, controller: u32, mask: u32, set: bool) {
         .set_u32(at, if set { flags | mask } else { flags & !mask });
 }
 
-/// The actor's slot 0x4b4 (an immobile base form).
+/// The actor's slot 0x4b4 (an immobile base form; false in place for `0047c850`).
 fn base_immobile(e: &mut Engine, actor: u32) -> bool {
-    if slot_target(e, actor, 0x4b4) == BASE_IMMOBILE {
-        typed_call!(
+    match slot_target(e, actor, 0x4b4) {
+        BASE_IMMOBILE => typed_call!(
             FAMILY,
             0x0087_d750,
             actor_frame::base_is_immobile(e, Ptr::new(actor))
-        )
-    } else {
-        e.vcall(actor, 0x4b4, &[]).bool()
+        ),
+        ANSWERS_FALSE => false,
+        _ => e.vcall(actor, 0x4b4, &[]).bool(),
     }
 }
 
-/// The actor's slot 0x230 (knocked).
+/// The actor's slot 0x230 (knocked; false in place for `0047c850`).
 fn knocked(e: &mut Engine, actor: u32) -> bool {
-    if slot_target(e, actor, 0x230) == KNOCKED {
-        typed_call!(
+    match slot_target(e, actor, 0x230) {
+        KNOCKED => typed_call!(
             FAMILY,
             0x0088_4560,
             actor_frame::knocked(e, Ptr::new(actor))
-        )
-    } else {
-        e.vcall(actor, 0x230, &[]).bool()
+        ),
+        ANSWERS_FALSE => false,
+        _ => e.vcall(actor, 0x230, &[]).bool(),
     }
 }
 
