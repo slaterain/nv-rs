@@ -239,19 +239,15 @@ pub fn get_controller(e: &mut Engine, this: Ptr, rtti: Ptr) -> Ptr {
 
 // Typed from 00a5d7c0
 /// `NiProperty::Update` (`thiscall(this, data)`): each controller's `Update` (+0x94) with the
-/// word, the particle system's update controller (`00c271c0`) and the animation family's controllers
-/// directly when the slot holds them.
+/// word, the particles family's controllers (a system's update controller, an emitter controller, a
+/// modifier on/off controller) and the animation family's directly when the slot holds them.
 pub fn property_update(e: &mut Engine, this: Ptr, data: u32) {
     let mut controller = e.mem.u32(this.addr().wrapping_add(CONTROLLERS));
     while controller != 0 {
         let update = slot_target(e, controller, SLOT_CONTROLLER_UPDATE);
-        if update == 0x00c2_71c0 {
-            typed_call!(
-                crate::particles::FAMILY,
-                0x00c2_71c0,
-                crate::particles::system::update_ctlr(e, Ptr::new(controller), Ptr::new(data))
-            );
-        } else if !crate::animation::controllers::update_known(e, controller, update, data) {
+        if !crate::particles::emitter_ctlr::update_known(e, controller, update, data)
+            && !crate::animation::controllers::update_known(e, controller, update, data)
+        {
             e.vcall(controller, SLOT_CONTROLLER_UPDATE, &args![data]);
         }
         controller = e.mem.u32(controller.wrapping_add(CONTROLLER_NEXT));
