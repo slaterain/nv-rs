@@ -3591,15 +3591,17 @@ pub fn fn_00558200(e: &mut Engine, this: Ptr) -> u32 {
 /// from a copy of the first, and the sum is scaled by the `float` at
 /// `0102f200` with `00439180`.
 pub fn nav_mesh_get_center(e: &mut Engine, this: Ptr, out: Ptr, triangle: u16) -> Ptr {
-    let record = fn_005582f0(e, this, triangle);
+    // The triangle and vertex lookups go by address, as the other translations that reach
+    // them (navmesh_util) do, so the typed versions' `typed_call!`s log identically.
+    let record = e.call(0x0055_82f0, &args![this, triangle]).ptr::<()>();
     e.with_stack(12, |e, sum| {
-        let vertex = fn_005582d0(e, record, 0);
+        let vertex = e.call(0x0055_82d0, &args![record, 0u32]).u16();
         let position = e
             .call(NAV_MESH_VERTEX, &args![this, u32::from(vertex)])
             .u32();
         copy_words(e, sum.addr(), position, 3);
         for index in 1..3u32 {
-            let vertex = fn_005582d0(e, record, index);
+            let vertex = e.call(0x0055_82d0, &args![record, index]).u16();
             let position = e
                 .call(NAV_MESH_VERTEX, &args![this, u32::from(vertex)])
                 .u32();

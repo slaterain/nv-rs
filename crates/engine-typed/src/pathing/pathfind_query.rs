@@ -496,27 +496,33 @@ pub fn pathing_check_line_of_sight(
             location::mesh_and_triangle(e, to.cast(), Ptr::new(holder), Ptr::new(triangle))
         ) {
             let position = e.call(LOCATION_COPY_POSITION, &args![to, at(-0x24)]).u32();
-            typed_call!(
-                FAMILY,
+            e.call(
                 0x006d_74c0,
-                fn_006d74c0(e, from, Ptr::new(position), 0, 0xffff, result, filter)
+                &args![
+                    from,
+                    Ptr::<()>::new(position),
+                    0u32,
+                    0xffffu32,
+                    result,
+                    filter
+                ],
             )
+            .bool()
         } else {
             let navmesh = holder_mesh(e, holder);
             let position = e.call(LOCATION_COPY_POSITION, &args![to, at(-0x34)]).u32();
-            typed_call!(
-                FAMILY,
+            e.call(
                 0x006d_74c0,
-                fn_006d74c0(
-                    e,
+                &args![
                     from,
-                    Ptr::new(position),
+                    Ptr::<()>::new(position),
                     navmesh,
                     e.mem.u16(triangle) as u32,
                     result,
                     filter
-                )
+                ],
             )
+            .bool()
         };
         typed_call!(
             extra_data::FAMILY,
@@ -537,11 +543,11 @@ pub fn pathing_check_line_of_sight_ov2(
     result: Ptr,
     filter: Ptr,
 ) -> bool {
-    typed_call!(
-        FAMILY,
+    e.call(
         0x006d_74c0,
-        fn_006d74c0(e, from, to, 0, 0xffff, result, filter)
+        &args![from, to, 0u32, 0xffffu32, result, filter],
     )
+    .bool()
 }
 
 // Typed from 006d74c0

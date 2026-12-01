@@ -1080,7 +1080,8 @@ pub fn resolve(e: &mut Engine, this: Ptr<NavMeshInfo>, holder: Ptr) -> bool {
 /// A navmesh into a counted holder (`cdecl(holder, mesh)`): a temporary holder of it (`00464ff0`),
 /// assigned (`0042f4c0`) and released (`0042fa40`).
 pub fn hold(e: &mut Engine, holder: Ptr, mesh: u32) {
-    e.with_stack(4, |e, temporary| {
+    // The exe's frame for the temporary is 8 bytes, as the translation allocates.
+    e.with_stack(8, |e, temporary| {
         e.call(HOLDER_NEW, &args![temporary, mesh]);
         e.call(HOLDER_ASSIGN, &args![holder, temporary]);
         e.call(HOLDER_RELEASE, &args![temporary]);

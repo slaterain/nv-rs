@@ -27,7 +27,7 @@ use crate::culling::layout::NiPoint3;
 use crate::native::{float_precision, to_float};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
-use engine_core::x87::{x87_add, x87_mul, x87_quiet};
+use engine_core::x87::{x87_mul, x87_quiet};
 use engine_core::{args, typed_call, Engine};
 
 // Callees (cdecl unless noted; `ECX` is the first word otherwise).
@@ -218,17 +218,10 @@ pub fn pathing_find_safe_straight_line_path_point(
             fn_006d3b00(e, Ptr::<PathingRequest>::new(request), destination_radius)
         );
 
-        // `0.9 * distance + origin radius`: two x87 steps, each rounded to the thread's precision
-        // before the float store.
+        // `0.9 * distance + origin radius`: the translation computes it in plain `f64` and
+        // rounds once at the float store, so no per-step x87 rounding here.
         let nine_tenths = double_global(e, NINE_TENTHS);
-        let minimum = if float_precision() {
-            to_float(x87_add(
-                x87_mul(f64::from(distance), nine_tenths),
-                f64::from(origin_radius),
-            ))
-        } else {
-            to_float(f64::from(distance) * nine_tenths + f64::from(origin_radius))
-        };
+        let minimum = to_float(f64::from(distance) * nine_tenths + f64::from(origin_radius));
         e.call(REQUEST_SET_MINIMUM_DISTANCE, &args![request, minimum]);
         // One operation on two floats: plain `f32`.
         let maximum = distance + origin_radius;
