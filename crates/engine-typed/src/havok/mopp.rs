@@ -10,7 +10,7 @@
 //! its size twice (+0x24, +0x28) and the build type 2 (+0x2c).
 
 use super::{agents, FAMILY};
-use crate::native::Real;
+use crate::native::{to_float, Real};
 use engine_core::ptr::Ptr;
 use engine_core::x87::{fistp, x87_quiet_bits};
 use engine_core::{args, typed_call, Engine};
@@ -117,7 +117,7 @@ pub fn obb_query_aabb(e: &mut Engine, this: Ptr, code: Ptr, bounds: Ptr, output:
 pub fn shape_query_aabb(e: &mut Engine, this: Ptr, aabb: Ptr, buffer: u32, capacity: u32) -> u32 {
     let at = this.addr();
     let offset = load(e, at.wrapping_add(0x20));
-    let step = (QUERY_RANGE / f64::from(e.mem.f32(at.wrapping_add(0x2c)))) as f32;
+    let step = to_float(QUERY_RANGE / f64::from(e.mem.f32(at.wrapping_add(0x2c))));
     let (min, max) = (
         load(e, aabb.addr()),
         load(e, aabb.addr().wrapping_add(0x10)),
@@ -189,7 +189,7 @@ pub fn long_ray(
     e.mem.set_u32(t.wrapping_add(0x54), fraction);
     let extent = e.mem.f32(tree.wrapping_add(0x1c));
     e.mem.set_u32(t.wrapping_add(0x10), tree);
-    let inverse = (1.0f64 / f64::from(extent)) as f32;
+    let inverse = to_float(1.0f64 / f64::from(extent));
     e.mem.set_f32(t.wrapping_add(0x14), inverse);
     let bytes = e.mem.u32(tree.wrapping_add(0x20));
     let scale = extent * RAY_SCALE;

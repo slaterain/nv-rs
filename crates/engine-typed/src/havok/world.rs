@@ -205,7 +205,7 @@ pub fn qs_from_transform(e: &mut Engine, this: Ptr, transform: Ptr) {
 // Typed from 00cb0f30
 /// The string compares' lower-casing of a character (`cdecl(c)`): `A` to `Z` to `a` to `z`.
 pub fn to_lower(_e: &mut Engine, character: u32) -> u8 {
-    let byte = character as u8;
+    let byte = character.to_le_bytes()[0];
     if byte.wrapping_sub(0x41) <= 0x19 {
         byte.wrapping_add(0x20)
     } else {
@@ -384,7 +384,7 @@ pub fn controller_distance(e: &mut Engine, this: Ptr, point: Ptr, reference: u32
     let base = if vector != 0 { vector } else { NO_POINT };
     let p = point.addr();
     let d: [u32; 3] = std::array::from_fn(|k| {
-        let k = 4 * k as u32;
+        let k = [0u32, 4, 8][k];
         (e.mem.f32(p.wrapping_add(k)) - e.mem.f32(base.wrapping_add(k))).to_bits()
     });
     let sum = at_precision!({

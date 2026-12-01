@@ -118,8 +118,8 @@ pub fn export_cache(e: &mut Engine, this: Ptr, cache: Ptr) {
     let (t, out) = (this.addr(), cache.addr());
     let first = e.mem.u32(t) as i32;
     let second = e.mem.u32(t.wrapping_add(4)) as i32;
-    e.mem.set_u8(out.wrapping_add(8), first as u8);
-    e.mem.set_u8(out.wrapping_add(9), second as u8);
+    e.mem.set_u8(out.wrapping_add(8), first.to_le_bytes()[0]);
+    e.mem.set_u8(out.wrapping_add(9), second.to_le_bytes()[0]);
     for (ids, count, base) in [
         (t.wrapping_add(0x2c), first, out),
         (
@@ -255,7 +255,7 @@ pub fn init_triangle(e: &mut Engine, this: Ptr, shape_a: Ptr, triangle: Ptr, tra
     let place = rows(e, transform.addr(), 4);
     let mut points = [[0.0f32; 4]; 3];
     for k in (0..3).rev() {
-        let corner = load(e, tri.wrapping_add(0x20 + 0x10 * k as u32));
+        let corner = load(e, tri.wrapping_add([0x20u32, 0x30, 0x40][k]));
         points[k] = placed(corner, &place);
     }
     let [p0, p1, p2] = points;
@@ -289,7 +289,8 @@ pub fn init_triangle(e: &mut Engine, this: Ptr, shape_a: Ptr, triangle: Ptr, tra
     e.mem.set_u8(t.wrapping_add(9), 3);
     let dims = e.vcall(a, SLOT_DIMENSIONS, &args![]).u32() as i32;
     let dims = if dims > 3 { 0xf } else { dims };
-    e.mem.set_u8(t.wrapping_add(0xa), (dims as u8 & 0xf) | 0x30);
+    e.mem
+        .set_u8(t.wrapping_add(0xa), (dims.to_le_bytes()[0] & 0xf) | 0x30);
     e.mem.set_u8(t.wrapping_add(0xb), 0);
 }
 

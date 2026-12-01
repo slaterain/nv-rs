@@ -10,6 +10,7 @@
 //! 2`, plus 1 for the second triangle of the cell.
 
 use super::{height_field, FAMILY};
+use crate::native::to_float;
 use crate::slot_target;
 use engine_core::ptr::Ptr;
 use engine_core::x87::{x87_quiet, x87_quiet_bits};
@@ -76,7 +77,7 @@ pub fn calc_aabb(e: &mut Engine, transform: Ptr, half: Ptr, centre: Ptr, toleran
 /// radius (+0x10) plus `tolerance` (an x87 sum stored as a float).
 pub fn convex_aabb(e: &mut Engine, this: Ptr, transform: Ptr, tolerance: f32, out: Ptr) {
     let at = this.addr();
-    let margin = (f64::from(e.mem.f32(at.wrapping_add(0x10))) + f64::from(tolerance)) as f32;
+    let margin = to_float(f64::from(e.mem.f32(at.wrapping_add(0x10))) + f64::from(tolerance));
     let (half, centre) = (
         Ptr::new(at.wrapping_add(0x20)),
         Ptr::new(at.wrapping_add(0x30)),
@@ -116,8 +117,8 @@ pub fn field_aabb(e: &mut Engine, this: Ptr, transform: Ptr, tolerance: f32, out
             x += 1;
         }
         let scale = f64::from(e.mem.f32(at.wrapping_add(0x24)));
-        let lowest = (scale * f64::from(lowest)) as f32;
-        let highest = (scale * f64::from(highest)) as f32;
+        let lowest = to_float(scale * f64::from(lowest));
+        let highest = to_float(scale * f64::from(highest));
         let (low, high) = if highest > lowest {
             (lowest, highest)
         } else if lowest > highest {
@@ -125,9 +126,9 @@ pub fn field_aabb(e: &mut Engine, this: Ptr, transform: Ptr, tolerance: f32, out
         } else {
             (highest, highest)
         };
-        let middle = ((f64::from(high) + f64::from(low)) * 0.5) as f32;
+        let middle = to_float((f64::from(high) + f64::from(low)) * 0.5);
         e.mem.set_f32(at.wrapping_add(0x18), middle);
-        let range = (f64::from(high) - f64::from(low)) as f32;
+        let range = to_float(f64::from(high) - f64::from(low));
         e.mem.set_f32(at.wrapping_add(0x54), range);
     }
     let half = load(e, at.wrapping_add(0x50)).map(|lane| lane * 0.5);
@@ -170,6 +171,7 @@ pub(super) fn field_box(e: &mut Engine, field: u32, transform: u32, tolerance: f
 /// one of lanes 0 to 2. Else each corner's cell: `(corner + offset(+0x40)) * scale(+0x30)` clamped
 /// to `(columns - 2, 0, rows - 2, 0)` and to 0, plus 65536.0, its mantissa bits from bit 7 (16
 /// bits); lane 0 the x, lane 2 the z.
+#[allow(clippy::too_many_arguments)]
 pub fn query_extents(
     e: &mut Engine,
     found: Ptr,
