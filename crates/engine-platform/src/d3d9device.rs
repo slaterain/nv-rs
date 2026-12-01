@@ -13258,6 +13258,10 @@ pub(crate) mod tests {
         use engine_core::native_draw as nd;
         let mut old = native_world();
         let mut nat = native_world();
+        // The trapping table is made at the first native object: made now in both, the same layout.
+        for w in [&mut old, &mut nat] {
+            super::super::d3d9resource::native_table_for_tests(&mut w.e);
+        }
         native_drain(&old.log);
         native_drain(&nat.log);
         let mut made = [[0u32; 3]; 2];

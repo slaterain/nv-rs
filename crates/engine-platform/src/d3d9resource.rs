@@ -435,7 +435,6 @@ pub(super) fn register_code(e: &mut Engine) {
             (VERTEX_SHADER_CODE, SHADER_SLOTS.len()),
             (PIXEL_SHADER_CODE, SHADER_SLOTS.len()),
             (DECLARATION_CODE, SHADER_SLOTS.len()),
-            (NATIVE_CODE, SHADER_SLOTS.len()),
         ] {
             let table = e.mem.alloc(4 * slots as u32);
             for i in 0..slots as u32 {
@@ -444,6 +443,28 @@ pub(super) fn register_code(e: &mut Engine) {
             resources(e).vtables.insert(base, table);
         }
     }
+}
+
+/// The native objects' trapping table ([`NATIVE_CODE`]), made at the first one: a run that makes none
+/// allocates nothing more in the game's memory (the layer's other objects keep their addresses).
+fn native_table(e: &mut Engine) -> u32 {
+    if let Some(&table) = resources(e).vtables.get(&NATIVE_CODE) {
+        return table;
+    }
+    let slots = SHADER_SLOTS.len() as u32;
+    let table = e.mem.alloc(4 * slots);
+    for i in 0..slots {
+        e.mem.set_u32(table + 4 * i, NATIVE_CODE + 4 * i);
+    }
+    resources(e).vtables.insert(NATIVE_CODE, table);
+    table
+}
+
+/// Tests: the trapping table made now ([`native_table`]), so a world without native objects has the
+/// same layout as one with them.
+#[cfg(test)]
+pub(super) fn native_table_for_tests(e: &mut Engine) {
+    native_table(e);
 }
 
 /// Makes an object of `code`'s kind for `device` (counted once; the device counted too).
@@ -465,7 +486,11 @@ fn make_as(e: &mut Engine, device: Ptr, code: u32, kind: Kind, native: bool) -> 
         super::d3d9draw::created_on_drawing_side(e, what);
     }
     let object = e.mem.alloc(8);
-    let table = resources(e).vtables[&if native { NATIVE_CODE } else { code }];
+    let table = if native {
+        native_table(e)
+    } else {
+        resources(e).vtables[&code]
+    };
     e.mem.set_u32(object, table);
     resources(e).objects.insert(
         object,
