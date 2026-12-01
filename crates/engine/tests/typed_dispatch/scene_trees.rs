@@ -711,8 +711,9 @@ fn trees_timer_reach() {
 fn trees_update_passes() {
     // Trees on or off; the time (positive, zero, negative, a NaN, a signalling NaN); the frustum
     // test's camera none, the bound inside or outside; the update data's flags; no children, or one
-    // child that is a tree node with the tree's own passes in its slots (+0xa4, +0xa8), so the NiNode
-    // pass reaches the scene walk's tree arms for it (its +0x144 the logging stand-in).
+    // child that is a tree node with the tree's own passes in its slots (+0xa4, +0xa8) and the selected
+    // bit, so the NiNode passes reach the scene walk's tree arms for it (its +0x144 the logging
+    // stand-in).
     let check = |d: Diff| {
         d.translation_calls_plainly(&[0x004b_5ff0, 0x004b_6100, 0x004f_0000])
             .inputs(&[
@@ -735,6 +736,8 @@ fn trees_update_passes() {
                 tree_slots(e, n, false);
                 if case.word(4) == 1 {
                     let child = tree_node(e, 0, 0, 0, TWO);
+                    // Selected (bit 1) and not rigid (bit 4): the selected pass takes its +0xa8.
+                    e.mem.set_u32(child + 0x30, 2);
                     tree_slots(e, child, false);
                     set_slot(e, child, 0xa4, 0x0066_bf80);
                     set_slot(e, child, 0xa8, 0x0066_c070);
