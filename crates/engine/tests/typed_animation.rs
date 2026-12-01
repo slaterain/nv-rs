@@ -71,8 +71,8 @@ const QUATERNION_NEGATE: u32 = 0x00a6_dbd0;
 /// it as a function, the pathing family's by address.
 const FABS: u32 = 0x0040_8860;
 
-/// Whether the transforms the stand-in interpolators give have their translation set (a test may
-/// unset it: `-FLT_MAX` in its `x`). Every set-up starts it set ([`stand_ins`]).
+// Whether the transforms the stand-in interpolators give have their translation set (a test may
+// unset it: `-FLT_MAX` in its `x`). Every set-up starts it set ([`stand_ins`]).
 thread_local! {
     static TRANSLATE_SET: Cell<bool> = const { Cell::new(true) };
 }
