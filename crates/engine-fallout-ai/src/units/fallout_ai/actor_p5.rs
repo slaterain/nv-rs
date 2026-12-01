@@ -1866,7 +1866,9 @@ fn actor_frame_update(e: &mut Engine, frame: u32, this: Ptr<Actor>, delta: f32) 
     }
     if process_of(e, this.addr()) != 0 {
         let zero: f64 = e.global(ZERO_DOUBLE);
-        let mut elapsed = delta;
+        // `FLD`/`FSTP` into the local (008b3294): a signalling NaN goes quieted. The products
+        // below are the x87's (`FMUL double`, `FMUL float`), stored as floats.
+        let mut elapsed = x87_quiet(delta);
         if elapsed as f64 == zero && e.call(0x0093_1850, &args![this]).u32() == 0 {
             let mode = typed_call!(
                 leaf::FAMILY,
@@ -1879,7 +1881,7 @@ fn actor_frame_update(e: &mut Engine, frame: u32, this: Ptr<Actor>, delta: f32) 
             if mode == 4 && this.addr() == vats_target {
                 let setting = e.call(0x0084_d030, &args![0x011f_6394u32]).f64();
                 let multiplier = e.call(0x009c_8d60, &args![0x011f_2250u32]).f64();
-                elapsed = (multiplier * setting) as f32;
+                elapsed = f32::from_bits(x87_store32(x87_mul(multiplier, setting)));
             } else {
                 elapsed = e.call(0x0084_d030, &args![0x011f_6394u32]).f32();
             }
@@ -1889,7 +1891,7 @@ fn actor_frame_update(e: &mut Engine, frame: u32, this: Ptr<Actor>, delta: f32) 
         {
             let animation = e.vcall(this.addr(), 0x1e4, &args![]).u32();
             let factor = e.call(0x004e_3d00, &args![animation]).f64();
-            elapsed = (factor * elapsed as f64) as f32;
+            elapsed = f32::from_bits(x87_store32(x87_mul(factor, x87_m32(elapsed.to_bits()))));
         }
         let mover = e.get(this, Actor::pActorMover);
         e.vcall(mover.addr(), 0x14, &args![elapsed]);
@@ -7795,6 +7797,16 @@ mod tests {
         w.answer(this.addr(), 0x1e4, 0xa11);
         w.e.call(0x008b_3230, &args![this, 0.5f32]);
         assert_eq!(mover_calls(&w, mover), vec![(0x14, vec![1.5f32.to_bits()])]);
+    }
+
+    /// The time goes through `FLD`/`FSTP` into the local (008b3294) and again onto the stack
+    /// (008b334b): a signalling NaN reaches the mover quieted.
+    #[test]
+    fn the_elapsed_time_is_pushed_quieted() {
+        let (mut w, this, mover, _) = frame_world();
+        w.answer(this.addr(), 0x21c, 0);
+        w.e.call(0x008b_3230, &args![this, 0x7f80_0001u32]);
+        assert_eq!(mover_calls(&w, mover), vec![(0x14, vec![0x7fc0_0001])]);
     }
 
     #[test]

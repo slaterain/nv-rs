@@ -569,8 +569,8 @@ fn world(e: &mut Engine, seed: u32) -> World {
 }
 
 /// The callees the typed code does in place (the frame time, a setting's value, the empty
-/// destructor): left out of the translations' calls.
-const IN_PLACE: &[u32] = &[0x0084_d030, 0x0040_3e20, 0x0048_3710];
+/// destructor, the process's level in `00931850`): left out of the translations' calls.
+const IN_PLACE: &[u32] = &[0x0084_d030, 0x0040_3e20, 0x0048_3710, 0x0045_cd60];
 
 /// The other families' typed callees, by address in these tests (stand-ins or their translations).
 const BY_ADDRESS: &[u32] = &[
