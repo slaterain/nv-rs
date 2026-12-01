@@ -3371,7 +3371,7 @@ const ANSWERED_IN_PLACE: [(u32, u32); 28] = [
 /// layer read `0043b4d0`; the normalisation's `005611e0` and what it calls (`005612a0`, the dot
 /// product `00561440`, the splat `00561240`, `006815c0` and the 16-byte copy `004a3c90`); the rows
 /// times a vector `004b4ad0` with its row getter `004b4cf0`; the tree agent's jump `00d2d4b0`.
-const DONE_IN_PLACE: [(u32, u32); 21] = [
+const DONE_IN_PLACE: [(u32, u32); 28] = [
     (0x00ec_7810, 0x00ec_782e),
     (0x0062_4070, 0x0062_40a6),
     (0x0043_b4d0, 0x0043_b4e2),
@@ -3395,6 +3395,15 @@ const DONE_IN_PLACE: [(u32, u32); 21] = [
     (0x00cd_4e00, 0x00cd_4e86),
     (0x0062_6790, 0x0062_67b3),
     (0x00c7_f640, 0x00c7_f68d),
+    // Batch 7: the solver's vector callees (`00c6ccc0`, `00c6cce0`, `00891060`, `005dbf20`,
+    // `hkVector4::setMul3`) and its byte copy and table byte (`00d921c0`, `00d921d0`).
+    (0x00c6_ccc0, 0x00c6_ccdf),
+    (0x00c6_cce0, 0x00c6_ccff),
+    (0x0089_1060, 0x0089_10bf),
+    (0x005d_bf20, 0x005d_bf65),
+    (0x00c7_f750, 0x00c7_f796),
+    (0x00d9_21c0, 0x00d9_21cc),
+    (0x00d9_21d0, 0x00d9_21de),
 ];
 
 /// None of those bodies is one an extender wraps (`all_wraps`: extend.rs's and the game patches'
@@ -4974,6 +4983,9 @@ const SOLVER_IN_PLACE: [u32; 7] = [
     0x005d_bf20,
     0x00c7_f750,
 ];
+/// The C runtime's root and the typed calls it makes on the way (the exponent test, the
+/// special values' paths).
+const SOLVER_ROOT: [u32; 5] = [SQRT, 0x00ed_2808, 0x00ed_2795, 0x00ed_5ae4, 0x00ed_5abb];
 /// The license check's answer the stand-in sets the flag to.
 const LICENSE_ANSWER: u32 = LOG + 0x3ffc;
 /// Where the solver test's floats start among its inputs.
@@ -4989,11 +5001,11 @@ const SOLVER_PATTERNS: [&[u8]; 9] = [
     &[5, 6, 16, 18, 12],
     &[7, 8, 9, 10],
     &[11, 13, 14, 15, 17, 19],
-    &[20, 21, 22],
-    &[23, 24, 20],
+    &[20, 20, 21, 20, 22],
+    &[23, 24, 23, 24, 22, 20],
     &[25, 26, 27, 2, 3, 1, 5, 26],
     &[29, 30, 31, 6],
-    &[22, 20, 23, 6, 9, 14, 21, 8, 13],
+    &[22, 1, 20, 23, 1, 6, 9, 14, 21, 8, 13],
     &[0],
 ];
 /// The element types of the four elements (a type 3 ends them).
@@ -5061,7 +5073,7 @@ fn row_size(kind: u8) -> u32 {
 
 /// The solver's inputs: the parameter block, the schema of the case's pattern, four elements of
 /// the case's types and the accumulators, filled with the case's floats; ties zero the
-/// velocities, the accumulators and the rows' right-hand sides; a NaN goes to a velocity, a
+/// velocities and the rows' right-hand sides and make the accumulators -0; a NaN goes to a velocity, a
 /// right-hand side, an accumulator or the pseudo velocities' rate.
 fn solver_setup(e: &mut Engine, c: &Case) -> Vec<u32> {
     solver_world(e);
@@ -5100,7 +5112,7 @@ fn solver_setup(e: &mut Engine, c: &Case) -> Vec<u32> {
     e.mem.set_u32(elements + 0x200, 3);
     let accumulators = e.mem.alloc(0x100);
     for w in 0..0x40 {
-        let value = if ties { 0 } else { next() };
+        let value = if ties { SIGN } else { next() };
         e.mem.set_u32(accumulators + 4 * w, value);
     }
     let schema = e.mem.alloc(0x800);
@@ -5194,7 +5206,7 @@ fn solver_inputs(patterns: &'static [u32]) -> Vec<Input> {
 /// callees done in place, the chain solvers the translation calls as functions, the set-up.
 fn solver_steps(d: Diff) -> Diff {
     d.hk()
-        .goes_by_address(&[SQRT])
+        .goes_by_address(&SOLVER_ROOT)
         .ignore_calls(&SOLVER_IN_PLACE)
         .translation_calls_plainly(&SOLVER_CHAINS)
         .max_cases(300)
