@@ -6450,7 +6450,7 @@ pub(crate) mod tests {
         // depend on what the layer allocates in the game's memory; the heap holds each block at its
         // exe pool's size (`engine_core::mem::block_bytes`), so a change there re-pins the digest.
         assert_eq!(
-            digest, 6_478_585_233_084_394_086,
+            digest, 10_051_973_335_679_878_958,
             "the model's answers' digest"
         );
     }
@@ -13258,10 +13258,6 @@ pub(crate) mod tests {
         use engine_core::native_draw as nd;
         let mut old = native_world();
         let mut nat = native_world();
-        // The trapping table is made at the first native object: made now in both, the same layout.
-        for w in [&mut old, &mut nat] {
-            super::super::d3d9resource::native_table_for_tests(&mut w.e);
-        }
         native_drain(&old.log);
         native_drain(&nat.log);
         let mut made = [[0u32; 3]; 2];
@@ -13378,6 +13374,51 @@ pub(crate) mod tests {
             super::super::d3d9resource::native_counts_for_tests(&mut nat.e),
             ([1, 1, 1], 1, 3, 1, [0; 3])
         );
+    }
+
+    /// Stage 4, PR 4.1: a native creation, `AddRef` and `Release` count the stepped threads' time
+    /// slice as the device's slot and the object's own slots did, so a stepped run hands over
+    /// between threads where it does without the native resources (the picture proofs repeat).
+    #[test]
+    fn native_resources_count_the_time_slice_as_the_old_calls() {
+        use engine_core::native_draw as nd;
+        fn hook(_: &mut Engine, _: u32) {}
+        let mut spent = [[0u64; 6]; 2];
+        for (side, native) in [false, true].into_iter().enumerate() {
+            let mut w = native_world();
+            let (at, out) = (w.scratch, w.scratch + 0x80);
+            nd::resources_for_tests(Some(native));
+            w.e.slice_hook = Some(hook);
+            w.e.slice_left = 1000;
+            let mut made = Vec::new();
+            for (k, (slot, version)) in [(91u32, 0xfffe_0300u32), (106, 0xffff_0300), (86, 0)]
+                .into_iter()
+                .enumerate()
+            {
+                native_resource_data(&mut w.e, at, version);
+                let made_here = match k {
+                    0 | 1 => nd::create_shader(&mut w.e, w.dev, k == 1, at, out),
+                    _ => nd::create_declaration(&mut w.e, w.dev, at + 0x40, out),
+                };
+                if made_here.is_none() {
+                    let args = if k == 2 { [at + 0x40, out] } else { [at, out] };
+                    w.e.vcall(w.dev, 4 * slot, &args);
+                }
+                made.push(w.e.mem.u32(out));
+                spent[side][k] = 1000 - w.e.slice_left;
+            }
+            nd::add_ref(&mut w.e, made[0]);
+            spent[side][3] = 1000 - w.e.slice_left;
+            nd::release(&mut w.e, made[1]);
+            spent[side][4] = 1000 - w.e.slice_left;
+            nd::release(&mut w.e, made[2]);
+            spent[side][5] = 1000 - w.e.slice_left;
+            assert_eq!(made.iter().all(|o| nd::is_native(&w.e, *o)), native);
+            w.e.slice_hook = None;
+            nd::resources_for_tests(None);
+        }
+        assert!(spent[0][0] > 0, "{spent:?}");
+        assert_eq!(spent[0], spent[1], "the slice spent after each step");
     }
 
     /// Stage 4, PR 4.1: a native shader's or declaration's old Direct3D 9 interface traps: any of

@@ -435,6 +435,7 @@ pub(super) fn register_code(e: &mut Engine) {
             (VERTEX_SHADER_CODE, SHADER_SLOTS.len()),
             (PIXEL_SHADER_CODE, SHADER_SLOTS.len()),
             (DECLARATION_CODE, SHADER_SLOTS.len()),
+            (NATIVE_CODE, SHADER_SLOTS.len()),
         ] {
             let table = e.mem.alloc(4 * slots as u32);
             for i in 0..slots as u32 {
@@ -443,28 +444,6 @@ pub(super) fn register_code(e: &mut Engine) {
             resources(e).vtables.insert(base, table);
         }
     }
-}
-
-/// The native objects' trapping table ([`NATIVE_CODE`]), made at the first one: a run that makes none
-/// allocates nothing more in the game's memory (the layer's other objects keep their addresses).
-fn native_table(e: &mut Engine) -> u32 {
-    if let Some(&table) = resources(e).vtables.get(&NATIVE_CODE) {
-        return table;
-    }
-    let slots = SHADER_SLOTS.len() as u32;
-    let table = e.mem.alloc(4 * slots);
-    for i in 0..slots {
-        e.mem.set_u32(table + 4 * i, NATIVE_CODE + 4 * i);
-    }
-    resources(e).vtables.insert(NATIVE_CODE, table);
-    table
-}
-
-/// Tests: the trapping table made now ([`native_table`]), so a world without native objects has the
-/// same layout as one with them.
-#[cfg(test)]
-pub(super) fn native_table_for_tests(e: &mut Engine) {
-    native_table(e);
 }
 
 /// Makes an object of `code`'s kind for `device` (counted once; the device counted too).
@@ -486,11 +465,7 @@ fn make_as(e: &mut Engine, device: Ptr, code: u32, kind: Kind, native: bool) -> 
         super::d3d9draw::created_on_drawing_side(e, what);
     }
     let object = e.mem.alloc(8);
-    let table = if native {
-        native_table(e)
-    } else {
-        resources(e).vtables[&code]
-    };
+    let table = resources(e).vtables[&if native { NATIVE_CODE } else { code }];
     e.mem.set_u32(object, table);
     resources(e).objects.insert(
         object,
@@ -723,6 +698,7 @@ fn native_on(_e: &Engine) -> bool {
 /// [`create_vertex_shader`] (a null function or out answers `D3DERR_INVALIDCALL`), the object's
 /// table the trapping one. The device lock is taken here (no device entry takes it).
 fn native_create_shader(e: &mut Engine, device: u32, pixel: bool, function: u32, out: u32) -> u32 {
+    old_call_step(e, device, if pixel { 4 * 106 } else { 4 * 91 });
     let _device = engine_core::real_threads::device_guard(e);
     if function == 0 || out == 0 {
         return D3DERR_INVALIDCALL;
@@ -753,6 +729,7 @@ fn native_create_shader(e: &mut Engine, device: u32, pixel: bool, function: u32,
 
 /// The device's `CreateVertexDeclaration`, made natively: as [`create_vertex_declaration`].
 fn native_create_declaration(e: &mut Engine, device: u32, elements: u32, out: u32) -> u32 {
+    old_call_step(e, device, 4 * 86);
     let _device = engine_core::real_threads::device_guard(e);
     if elements == 0 || out == 0 {
         return D3DERR_INVALIDCALL;
@@ -788,7 +765,25 @@ fn first_native(r: &Resources) {
 }
 
 /// A native shader's or declaration's count raised (its `AddRef`): the count after.
+/// The stepped threads' time slice counted for the device call a native creation stands in for (the
+/// function at `device`'s vtable `slot`), as `Engine::call` counts a call by address: so a stepped
+/// run hands over between threads where it does without the native resources (and a run with
+/// them repeats the run without; nothing with real threads).
+fn old_call_step(e: &mut Engine, device: u32, slot: u32) {
+    let at = e.mem.u32(e.mem.u32(device).wrapping_add(slot));
+    e.typed_slice_step(at);
+}
+
+/// [`old_call_step`] for a native object's `AddRef` (slot 1) or `Release` (2): the function its own
+/// kind's table holds there (what the call reached before).
+fn own_slot_step(e: &mut Engine, object: u32, slot: u32) {
+    if let Some(code) = resources(e).objects.get(&object).map(|o| o.code) {
+        e.typed_slice_step(code + 4 * slot);
+    }
+}
+
 fn native_add_ref(e: &mut Engine, object: u32) -> u32 {
+    own_slot_step(e, object, 1);
     let _device = engine_core::real_threads::device_guard(e);
     resources(e).native.add_refs += 1;
     add_ref(e, Ptr::new(object))
@@ -796,6 +791,7 @@ fn native_add_ref(e: &mut Engine, object: u32) -> u32 {
 
 /// A native shader's or declaration's count given back (its `Release`): as [`release`].
 fn native_release(e: &mut Engine, object: u32) -> u32 {
+    own_slot_step(e, object, 2);
     let _device = engine_core::real_threads::device_guard(e);
     resources(e).native.releases += 1;
     release(e, Ptr::new(object))
