@@ -3519,7 +3519,9 @@ pub fn fn_00951940(e: &mut Engine, _this: Ptr, node: u32) {
 pub fn fn_00951a10(e: &mut Engine, this: Ptr<PlayerCharacter>, hide_first_person: u8) {
     let player = this.addr();
     let flag = hide_first_person;
-    if e.call(0x0095_0bb0, &args![this, 1u32]).u32() == 0 || e.call(0x0095_0bb0, &args![this, 0u32]).u32() == 0 {
+    if e.call(0x0095_0bb0, &args![this, 1u32]).u32() == 0
+        || e.call(0x0095_0bb0, &args![this, 0u32]).u32() == 0
+    {
         return;
     }
     if flag != 0

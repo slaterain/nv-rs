@@ -552,7 +552,12 @@ fn world(e: &mut Engine, seed: u32) -> World {
     // from the seed so the picks above keep their streams: its flag word +0x414 (`008a5170` on its
     // +0x410) is the havok mask's stand-in's to answer.
     let controller = e.mem.alloc(0x420);
-    answer(e, process, 0x28c, if seed % 2 == 0 { controller } else { 0 });
+    answer(
+        e,
+        process,
+        0x28c,
+        if seed % 2 == 0 { controller } else { 0 },
+    );
     World {
         actor,
         process,

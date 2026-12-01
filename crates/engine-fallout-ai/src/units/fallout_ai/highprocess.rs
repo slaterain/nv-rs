@@ -1148,7 +1148,10 @@ pub fn fn_008d7e60(e: &mut Engine, this: Ptr<LowProcess>, mask: u8) -> bool {
 /// `LowProcess::SetCurrentActionComplete` (Xbox PDB) sets or clears flag bit
 /// 0x02.
 pub fn low_process_set_current_action_complete(e: &mut Engine, this: Ptr<LowProcess>, on: u8) {
-    e.call(0x008d_7e00, &args![this, u32::from(on), u32::from(FLAG_ACTION_COMPLETE)]);
+    e.call(
+        0x008d_7e00,
+        &args![this, u32::from(on), u32::from(FLAG_ACTION_COMPLETE)],
+    );
 }
 
 // Translated from 008d7e40 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1166,7 +1169,10 @@ pub fn low_process_is_a_follower(e: &mut Engine, this: Ptr<LowProcess>) -> bool 
 // Translated from 008d7ea0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `LowProcess::SetFollower` (Xbox PDB) sets or clears flag bit 0x10.
 pub fn low_process_set_follower(e: &mut Engine, this: Ptr<LowProcess>, on: u8) {
-    e.call(0x008d_7e00, &args![this, u32::from(on), u32::from(FLAG_FOLLOWER)]);
+    e.call(
+        0x008d_7e00,
+        &args![this, u32::from(on), u32::from(FLAG_FOLLOWER)],
+    );
 }
 
 // Translated from 008d7ec0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1178,7 +1184,10 @@ pub fn low_process_get_is_aggressor(e: &mut Engine, this: Ptr<LowProcess>) -> bo
 // Translated from 008d7ee0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `LowProcess::SetIsAggressor` (Xbox PDB) sets or clears flag bit 0x04.
 pub fn low_process_set_is_aggressor(e: &mut Engine, this: Ptr<LowProcess>, on: u8) {
-    e.call(0x008d_7e00, &args![this, u32::from(on), u32::from(FLAG_AGGRESSOR)]);
+    e.call(
+        0x008d_7e00,
+        &args![this, u32::from(on), u32::from(FLAG_AGGRESSOR)],
+    );
 }
 
 // Translated from 008d7f00 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1232,7 +1241,10 @@ pub fn low_process_is_target_activated(e: &mut Engine, this: Ptr<LowProcess>) ->
 // Translated from 008d7fe0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `LowProcess::SetTargetActivated` (Xbox PDB) sets or clears flag bit 0x01.
 pub fn low_process_set_target_activated(e: &mut Engine, this: Ptr<LowProcess>, on: u8) {
-    e.call(0x008d_7e00, &args![this, u32::from(on), u32::from(FLAG_TARGET_ACTIVATED)]);
+    e.call(
+        0x008d_7e00,
+        &args![this, u32::from(on), u32::from(FLAG_TARGET_ACTIVATED)],
+    );
 }
 
 // Translated from 008d8000 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1244,7 +1256,10 @@ pub fn low_process_is_package_done_once(e: &mut Engine, this: Ptr<LowProcess>) -
 // Translated from 008d8020 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `LowProcess::SetPackageDoneOnce` (Xbox PDB) sets or clears flag bit 0x20.
 pub fn low_process_set_package_done_once(e: &mut Engine, this: Ptr<LowProcess>, on: u8) {
-    e.call(0x008d_7e00, &args![this, u32::from(on), u32::from(FLAG_PACKAGE_DONE_ONCE)]);
+    e.call(
+        0x008d_7e00,
+        &args![this, u32::from(on), u32::from(FLAG_PACKAGE_DONE_ONCE)],
+    );
 }
 
 // Translated from 008d8040 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1263,7 +1278,10 @@ pub fn low_process_get_locked_location(e: &mut Engine, this: Ptr<LowProcess>) ->
 // Translated from 008d8080 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `LowProcess::SetLockedLocation` (Xbox PDB) sets or clears flag bit 0x80.
 pub fn low_process_set_locked_location(e: &mut Engine, this: Ptr<LowProcess>, on: u8) {
-    e.call(0x008d_7e00, &args![this, u32::from(on), u32::from(FLAG_LOCKED_LOCATION)]);
+    e.call(
+        0x008d_7e00,
+        &args![this, u32::from(on), u32::from(FLAG_LOCKED_LOCATION)],
+    );
 }
 
 // Translated from 008d80a0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1275,7 +1293,10 @@ pub fn low_process_get_alert(e: &mut Engine, this: Ptr<LowProcess>) -> bool {
 // Translated from 008d80c0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `LowProcess::SetAlert` (Xbox PDB) sets or clears flag bit 0x08.
 pub fn low_process_set_alert(e: &mut Engine, this: Ptr<LowProcess>, on: u8) {
-    e.call(0x008d_7e00, &args![this, u32::from(on), u32::from(FLAG_ALERT)]);
+    e.call(
+        0x008d_7e00,
+        &args![this, u32::from(on), u32::from(FLAG_ALERT)],
+    );
 }
 
 // Translated from 008d8100 (decompiled, FalloutNV.exe 1.4.0.525)

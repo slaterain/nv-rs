@@ -603,7 +603,11 @@ fn resync_collision(e: &mut Engine, actor: u32, skeleton: u32, key: u32, second:
         }
         list = e.mem.u32(list.wrapping_add(4));
     }
-    if typed_call!(FAMILY, 0x008c_7aa0, super::actor_update::thread_is_special(e)) {
+    if typed_call!(
+        FAMILY,
+        0x008c_7aa0,
+        super::actor_update::thread_is_special(e)
+    ) {
         let queue = typed_call!(FAMILY, 0x0045_37b0, super::actor_update::current_object(e));
         e.call(0x0087_ab50, &args![queue, actor, collision]);
     } else {

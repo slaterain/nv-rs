@@ -810,7 +810,8 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
     // The thread test (`008c7aa0`, typed): the gate's value (`011c3ea8`) above 1 for two thirds of the
     // seeds, with the enabled flag set, takes its tests (the stages, all 0, answer yes); the queue's
     // object (`011df1a8`) for the sync.
-    e.mem.set_u32(0x011c_3ea8, if seed % 3 != 0 { 2 } else { 0 });
+    e.mem
+        .set_u32(0x011c_3ea8, if seed % 3 != 0 { 2 } else { 0 });
     e.mem.set_u8(0x011d_fa19, 1);
     let queue = e.mem.alloc(0x10);
     e.mem.set_u32(0x011d_f1a8, queue);
