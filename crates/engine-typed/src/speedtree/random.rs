@@ -6,20 +6,12 @@ use engine_core::typed_call;
 
 use super::FAMILY;
 use crate::native::to_float;
+use crate::{crt, forms};
 
-/// `_ftol2_sse` (`00ec62c0`): truncates the float in ST0 to an integer in
-/// EAX. The uniform form takes the value as an `f64` argument.
-const FTOL: u32 = 0x00ec_62c0;
 /// `operator new(size)` (`cdecl`).
 const OPERATOR_NEW: u32 = 0x0040_1000;
 /// `operator delete(pointer)` (`cdecl`).
 const OPERATOR_DELETE: u32 = 0x0040_1030;
-/// `std::basic_string<char>::basic_string(const char*)` (`thiscall`).
-const STRING_FROM_C_STRING: u32 = 0x0044_a4c0;
-/// `std::runtime_error::runtime_error(const std::string&)` (`thiscall`; the
-/// engine map has no name for the body, the call is read from the throw
-/// sites).
-const RUNTIME_ERROR_FROM_STRING: u32 = 0x0044_a310;
 /// The exception constructor `PosGen::Build` uses (`thiscall`, one string
 /// argument).
 const BUILD_ERROR_FROM_STRING: u32 = 0x00b0_96a0;
@@ -50,7 +42,7 @@ const HALF: u32 = 0x0101_1588;
 const TWO: u32 = 0x0101_1590;
 /// `8.0` (`double`): the cut-off of `Normal::Density`.
 const DENSITY_CUTOFF: u32 = 0x0102_40b0;
-/// `1/sqrt(2 pi)` (`double`).
+/// The stored approximation of `1/sqrt(2 pi)` (`double`, `3fd9884540000000`).
 const NORMAL_FACTOR: u32 = 0x010a_5a78;
 /// `-1.0` (`float`): `SymGen::Next`'s sign for the upper half.
 const MINUS_ONE: u32 = 0x0101_2054;
@@ -114,19 +106,45 @@ image! {
     }
 }
 
-/// `_ftol2_sse` on a value held in ST0.
-fn truncate(e: &mut Engine, value: f64) -> Ret {
-    e.call(FTOL, &args![value])
+/// The low word returned by `_ftol2_sse` for the value held in ST0.
+pub(super) fn truncate(e: &mut Engine, value: f64) -> u32 {
+    let value = typed_call!(crt::FAMILY, 0x00ec_62c0, crt::math::ftol2_sse(e, value));
+    crt::low_word(value)
 }
 
-/// Builds and throws a C++ exception: a `std::string` from `message`, the
-/// exception object from it (`make_exception`), then `_CxxThrowException`.
-/// The compiler knows the throw does not return; neither does this.
-fn throw_with_message(e: &mut Engine, message: u32, make_exception: u32, throw_info: u32) -> ! {
+#[derive(Clone, Copy)]
+enum RandomError {
+    Runtime,
+    Build,
+}
+
+/// Builds the message string and exception object, then throws it.
+fn throw_with_message(e: &mut Engine, message: u32, kind: RandomError) -> ! {
     e.with_stack(0x1c, |e, text| {
-        e.call(STRING_FROM_C_STRING, &args![text, message]);
+        typed_call!(
+            forms::FAMILY,
+            0x0044_a4c0,
+            forms::debug_string::construct_from_text(e, text.addr(), message)
+        );
         e.with_stack(0x28, |e, exception| {
-            e.call(make_exception, &args![exception, text]);
+            let throw_info = match kind {
+                RandomError::Runtime => {
+                    typed_call!(
+                        forms::FAMILY,
+                        0x0044_a310,
+                        forms::std_exceptions::logic_error_construct(
+                            e,
+                            exception.addr(),
+                            text.addr()
+                        )
+                    );
+                    RUNTIME_ERROR_THROW_INFO
+                }
+                RandomError::Build => {
+                    e.call(BUILD_ERROR_FROM_STRING, &args![exception, text]);
+                    BUILD_ERROR_THROW_INFO
+                }
+            };
             e.call(CXX_THROW_EXCEPTION, &args![exception, throw_info]);
         });
     });
@@ -140,7 +158,7 @@ fn throw_with_message(e: &mut Engine, message: u32, make_exception: u32, throw_i
 // Typed from 00b43310
 pub fn random_raw(e: &mut Engine) -> f32 {
     let state: f64 = e.global(RANDOM_STATE);
-    let value = truncate(e, state).i32();
+    let value = i32::from_ne_bytes(truncate(e, state).to_ne_bytes());
     let quotient = value / 0x1f31d;
     let remainder = value % 0x1f31d;
     let mut next = remainder
@@ -171,16 +189,11 @@ pub fn random_density(_e: &mut Engine, _this: Ptr, _unused_1: u32) -> f32 {
 pub fn random_next(e: &mut Engine, _this: Ptr) -> f32 {
     let state: f64 = e.global(RANDOM_STATE);
     if 0.0 == state {
-        throw_with_message(
-            e,
-            MESSAGE_NOT_INITIALISED,
-            RUNTIME_ERROR_FROM_STRING,
-            RUNTIME_ERROR_THROW_INFO,
-        );
+        throw_with_message(e, MESSAGE_NOT_INITIALISED, RandomError::Runtime);
     }
     let raw = typed_call!(FAMILY, 0x00b4_3310, random_raw(e));
     let table_size: f64 = e.global(TABLE_SIZE);
-    let index = truncate(e, f64::from(raw) * table_size).u32();
+    let index = truncate(e, f64::from(raw) * table_size);
     // Two calls of the empty index check, as the exe makes them.
     typed_call!(FAMILY, 0x00b4_3480, fn_00b43480(e, index));
     typed_call!(FAMILY, 0x00b4_3480, fn_00b43480(e, index));
@@ -200,13 +213,8 @@ pub fn fn_00b43480(_e: &mut Engine, _unused_0: u32) {}
 /// `Random::load` (Xbox PDB): always throws `"Newran: illegal combination"`
 /// (the base class cannot be loaded).
 // Typed from 00b43490
-pub fn random_load(e: &mut Engine, _this: Ptr) {
-    throw_with_message(
-        e,
-        MESSAGE_ILLEGAL_COMBINATION,
-        RUNTIME_ERROR_FROM_STRING,
-        RUNTIME_ERROR_THROW_INFO,
-    )
+pub fn random_load(e: &mut Engine, _this: Ptr, _unused_0: u32, _unused_1: u32, _unused_2: u32) {
+    throw_with_message(e, MESSAGE_ILLEGAL_COMBINATION, RandomError::Runtime)
 }
 
 /// `Random::Set` (Xbox PDB, `cdecl`): seeds the generator from a number in
@@ -219,7 +227,7 @@ pub fn random_set(e: &mut Engine, seed: f64) {
     // `FLDZ; FCOMP seed; TEST AH,1; JNZ` continues when 0.0 < seed or unordered (00b4354e).
     if seed.is_nan() || (seed > 0.0 && seed < 1.0) {
         let scale: f64 = e.global(SEED_SCALE);
-        let state = truncate(e, x87_mul(seed, scale)).i32();
+        let state = i32::from_ne_bytes(truncate(e, x87_mul(seed, scale)).to_ne_bytes());
         e.set_global(RANDOM_STATE, state as f64);
         for i in 0..0x80u32 {
             let sample = typed_call!(FAMILY, 0x00b4_3310, random_raw(e));
@@ -227,12 +235,7 @@ pub fn random_set(e: &mut Engine, seed: f64) {
         }
         return;
     }
-    throw_with_message(
-        e,
-        MESSAGE_SEED_OUT_OF_RANGE,
-        RUNTIME_ERROR_FROM_STRING,
-        RUNTIME_ERROR_THROW_INFO,
-    )
+    throw_with_message(e, MESSAGE_SEED_OUT_OF_RANGE, RandomError::Runtime)
 }
 
 /// `Random::SetLong` (Xbox PDB, `cdecl`): seeds the generator with an
@@ -308,12 +311,7 @@ pub fn pos_gen_build(e: &mut Engine, this: Ptr<PosGen>, symmetric: u8) {
     let mut count = 0i32;
     loop {
         if count >= 0x3c {
-            throw_with_message(
-                e,
-                MESSAGE_AREA_TOO_LARGE,
-                BUILD_ERROR_FROM_STRING,
-                BUILD_ERROR_THROW_INFO,
-            );
+            throw_with_message(e, MESSAGE_AREA_TOO_LARGE, RandomError::Build);
         }
         let sx = e.get(this, PosGen::sx);
         e.mem.set_f32(
@@ -335,12 +333,7 @@ pub fn pos_gen_build(e: &mut Engine, this: Ptr<PosGen>, symmetric: u8) {
         count += 1;
     }
     if count < 0x32 {
-        throw_with_message(
-            e,
-            MESSAGE_AREA_TOO_SMALL,
-            BUILD_ERROR_FROM_STRING,
-            BUILD_ERROR_THROW_INFO,
-        );
+        throw_with_message(e, MESSAGE_AREA_TOO_SMALL, RandomError::Build);
     }
     let entries = if symmetric != 0 {
         let two: f64 = e.global(TWO);
@@ -365,7 +358,7 @@ pub fn pos_gen_next(e: &mut Engine, this: Ptr<PosGen>) -> f32 {
     loop {
         let selector = typed_call!(FAMILY, 0x00b4_33a0, random_next(e, this.cast()));
         let xi = e.get(this, PosGen::xi);
-        let index = truncate(e, x87_mul(f64::from(selector), f64::from(xi))).u32();
+        let index = truncate(e, x87_mul(f64::from(selector), f64::from(xi)));
         let offset = index.wrapping_mul(4);
         let sx = e.get(this, PosGen::sx).addr();
         let left = x87_quiet(e.mem.f32(sx.wrapping_add(offset)));
@@ -426,7 +419,7 @@ pub fn sym_gen_next(e: &mut Engine, this: Ptr<PosGen>) -> f32 {
             selector = f32::from_bits(x87_store32(x87_sub(1.0, selector as f64)));
         }
         let xi = e.get(this, PosGen::xi);
-        let index = truncate(e, x87_mul(f64::from(selector), f64::from(xi))).u32();
+        let index = truncate(e, x87_mul(f64::from(selector), f64::from(xi)));
         let offset = index.wrapping_mul(4);
         let sx = e.get(this, PosGen::sx).addr();
         let left = x87_quiet(e.mem.f32(sx.wrapping_add(offset)));
@@ -484,21 +477,7 @@ pub fn fn_00b43ae0(e: &mut Engine, this: Ptr<PosGen>) -> Ptr<PosGen> {
         let sfx: u32 = e.global(NORMAL_SFX);
         e.set(this, PosGen::sfx, Ptr::new(sfx));
     } else {
-        let call_depth = e.call_stack.len();
-        let frame_depth = e.stack_frames.len();
-        let build = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            typed_call!(FAMILY, 0x00b4_3710, pos_gen_build(e, this, 1));
-        }));
-        if let Err(payload) = build {
-            if payload.is::<engine_core::cxx_exception::Thrown>() {
-                // The constructor's unwind action at 00f26c80 destroys the PosGen base.
-                // Keep the stack top below the live exception object while running it.
-                e.call_stack.truncate(call_depth);
-                e.stack_frames.truncate(frame_depth);
-                typed_call!(FAMILY, 0x00b4_3c50, fn_00b43c50(e, this));
-            }
-            std::panic::resume_unwind(payload);
-        }
+        typed_call!(FAMILY, 0x00b4_3710, pos_gen_build(e, this, 1));
         let xi = x87_quiet(e.get(this, PosGen::xi));
         e.set_global(NORMAL_XI, xi);
         let sx = e.get(this, PosGen::sx).addr();

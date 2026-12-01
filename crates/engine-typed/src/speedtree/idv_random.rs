@@ -5,9 +5,6 @@ use engine_core::typed_call;
 
 use super::{random, FAMILY};
 
-/// `_ftol2_sse` (`00ec62c0`): the float in ST0 truncated to an integer. The
-/// uniform form takes it as an `f64` argument.
-const FTOL: u32 = 0x00ec_62c0;
 /// `__time64(0)` (LIBCMT, `cdecl`; the code keeps the low word of the
 /// 64-bit result).
 const TIME64: u32 = 0x00ec_adda;
@@ -75,7 +72,7 @@ pub fn cidv_random_reseed(e: &mut Engine, this: Ptr, seed: i32) {
                 0x00b3_f130,
                 cidv_random_get_uniform(e, this, 0.0, end)
             );
-            previous = e.call(FTOL, &args![draw as f64]).i32();
+            previous = i32::from_ne_bytes(random::truncate(e, f64::from(draw)).to_ne_bytes());
         }
         let now = e.call(TIME64, &args![0u32]).i32();
         let numerator = f64::from(now.min(previous));

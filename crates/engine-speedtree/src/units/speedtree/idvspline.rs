@@ -677,10 +677,9 @@ pub fn cidv_bezier_spline_scaled_variance(
         let point = cvec_element(e, samples, index);
         value = x87_quiet(f32::from_bits(e.mem.u32(point + 4)));
         init_static_random(e, VARIANCE_RANDOM);
-        let variance = e.get(this, CIdvBezierSpline::m_fVariance) as f64;
-        let high = (variance * value as f64) as f32;
-        let low =
-            ((-x87_quiet(e.get(this, CIdvBezierSpline::m_fVariance))) as f64 * value as f64) as f32;
+        let variance = e.get(this, CIdvBezierSpline::m_fVariance).to_bits();
+        let high = f32::from_bits(x87_mul_store32(variance, value.to_bits()));
+        let low = f32::from_bits(x87_mul_store32(variance ^ 0x8000_0000, value.to_bits()));
         value = e
             .call(RANDOM_GET_UNIFORM, &args![VARIANCE_RANDOM.0, low, high])
             .f32();
@@ -1114,20 +1113,20 @@ pub fn cvec_normalize(e: &mut Engine, this: Ptr<CVec>) {
         let mut i = 0i32;
         while i < e.get(this, CVec::m_nSize) {
             let address = this.addr().wrapping_add((i as u32).wrapping_mul(4));
-            let divided = e.mem.f32(address) as f64 / length as f64;
-            e.mem.set_f32(address, divided as f32);
+            let divided = x87_div(x87_load32(e.mem.u32(address)), x87_m32(length.to_bits()));
+            e.mem.set_u32(address, x87_store32(divided));
             i = i.wrapping_add(1);
         }
     }
 }
 
-/// The component-wise `CVec` operators: a local `CVec` of the smaller size
-/// (the smaller of the two sizes for `+` and `-`), `op` applied to the
-/// components `0..this.size` and the six words copied to `out`. A size above
-/// 6 would write past the local into the caller's frame; every `CVec`
-/// constructor limits the size to 5, so that case is unreachable.
-/// The local sits at `local_offset` of the operator's `frame_size`-byte frame (the exception
-/// record, `SUB ESP` and the cookie under `EBP`).
+/// The component-wise `CVec` operators apply the operation to `0..this.size`
+/// and copy the local's six words to `out`. For addition and subtraction the
+/// local starts with the smaller size. A malformed size above six can reach
+/// the loop. Skip writes beyond the local that would overwrite the exe's
+/// exception record or saved frame and return address. Constructors cap the
+/// size at five.
+/// The local sits at `local_offset` of the operator's `frame_size`-byte frame.
 fn cvec_combine(
     e: &mut Engine,
     this: Ptr<CVec>,
@@ -1222,8 +1221,8 @@ pub fn cvec_scale(e: &mut Engine, this: Ptr<CVec>, out: Ptr<CVec>, factor: f32) 
     // The frame: 0x34 bytes, the local at +0x10 (`EBP-0x24`).
     cvec_combine(e, this, out, size, (0x34, 0x10), |e, i| {
         let offset = (i as u32).wrapping_mul(4);
-        let a = e.mem.f32(this.addr().wrapping_add(offset));
-        (a as f64 * factor as f64) as f32
+        let a = e.mem.u32(this.addr().wrapping_add(offset));
+        f32::from_bits(x87_mul_store32(a, factor.to_bits()))
     })
 }
 
@@ -1938,31 +1937,19 @@ pub fn fn_00b3b330(
     color: u32,
 ) -> u32 {
     let node = e.call(TREE_ALLOCATE_NODE, &args![1u32, 0u32]).u32();
-    if node == 0 {
-        return 0;
+    if node != 0 {
+        e.mem.set_u32(node, left);
+        e.mem.set_u32(node.wrapping_add(4), parent);
+        e.mem.set_u32(node.wrapping_add(8), right);
+        let key = node.wrapping_add(0xc);
+        e.call(STRING_TIDY, &args![key, 0u32, 0u32]);
+        let npos = e.global::<u32>(STRING_NPOS);
+        e.call(STRING_ASSIGN, &args![key, pair, 0u32, npos]);
+        let mapped = e.mem.u32(pair.addr().wrapping_add(0x1c));
+        e.mem.set_u32(key.wrapping_add(0x1c), mapped);
+        e.mem.set_u8(node.wrapping_add(0x2c), color as u8);
+        e.mem.set_u8(node.wrapping_add(0x2d), 0);
     }
-    engine_core::cxx_exception::try_catch(
-        e,
-        |e| {
-            e.mem.set_u32(node, left);
-            e.mem.set_u32(node.wrapping_add(4), parent);
-            e.mem.set_u32(node.wrapping_add(8), right);
-            let key = node.wrapping_add(0xc);
-            e.call(STRING_TIDY, &args![key, 0u32, 0u32]);
-            let npos = e.global::<u32>(STRING_NPOS);
-            e.call(STRING_ASSIGN, &args![key, pair, 0u32, npos]);
-            let mapped = e.mem.u32(pair.addr().wrapping_add(0x1c));
-            e.mem.set_u32(key.wrapping_add(0x1c), mapped);
-            e.mem.set_u8(node.wrapping_add(0x2c), color as u8);
-            e.mem.set_u8(node.wrapping_add(0x2d), 0);
-        },
-        |e, _| {
-            // The initializer's catch at 00b3b400 frees the allocation, then rethrows.
-            e.call(OPERATOR_DELETE, &args![node]);
-            e.call(CXX_THROW_EXCEPTION, &args![0u32, 0u32]);
-            unreachable!("__CxxThrowException does not return (00ec7894)")
-        },
-    );
     node
 }
 

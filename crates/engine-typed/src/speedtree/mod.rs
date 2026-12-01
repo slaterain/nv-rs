@@ -168,7 +168,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00b43390, random::random_density(Ptr, u32) -> f32),
         entry!(0x00b433a0, random::random_next(Ptr) -> f32),
         entry!(0x00b43480, random::fn_00b43480(u32)),
-        entry!(0x00b43490, random::random_load(Ptr)),
+        entry!(0x00b43490, random::random_load(Ptr, u32, u32, u32)),
         entry!(0x00b43510, random::random_set(f64)),
         entry!(0x00b435f0, random::random_set_long(i32)),
         entry!(0x00b43630, random::fn_00b43630(Ptr<random::PosGen>) -> Ptr<random::PosGen>),

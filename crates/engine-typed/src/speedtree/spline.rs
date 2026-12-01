@@ -4,8 +4,9 @@ use crate::image;
 use engine_core::prelude::*;
 use engine_core::typed_call;
 
-use super::FAMILY;
+use super::{random::truncate, FAMILY};
 use crate::native::to_float;
+use crate::{crt, forms};
 
 /// `operator new(size)` (`cdecl`).
 const OPERATOR_NEW: u32 = 0x0040_1000;
@@ -13,33 +14,18 @@ const OPERATOR_NEW: u32 = 0x0040_1000;
 const OPERATOR_DELETE: u32 = 0x0040_1030;
 /// The CRT's invalid-parameter handler (`cdecl`, no arguments).
 const INVALID_PARAMETER: u32 = 0x00ec_7c56;
-/// `_ftol2_sse` (`00ec62c0`): truncates the float in ST0 to an integer in
-/// EAX. The uniform form takes it as an `f64` argument.
-const FTOL: u32 = 0x00ec_62c0;
 /// `_atexit(function)` (`cdecl`).
 const ATEXIT: u32 = 0x00ec_658f;
 /// `isspace(int)` (`cdecl`).
 const ISSPACE: u32 = 0x00ec_8965;
 /// `sscanf(buffer, format, ...)` (`cdecl`).
 const SSCANF: u32 = 0x00ec_a4a6;
-/// `strlen(string)` (`cdecl`).
-const STRLEN: u32 = 0x00ec_6130;
-/// `strcmp(a, b)` (`cdecl`).
-const STRCMP: u32 = 0x00ec_6da0;
 /// `atof(string)` (`cdecl`; `double` in ST0).
 const ATOF: u32 = 0x00ec_a573;
 /// `atol(string)` (`cdecl`).
 const ATOL: u32 = 0x00ec_a6d3;
-/// `std::basic_string::assign(const string&, pos, count)` (`thiscall`).
-const STRING_ASSIGN: u32 = 0x0044_a580;
-/// `std::basic_string::_Tidy(built, new_size)` (`thiscall`).
-const STRING_TIDY: u32 = 0x0044_a730;
-/// `std::basic_string<char>::basic_string(const char*)` (`thiscall`).
-const STRING_FROM_C_STRING: u32 = 0x0044_a4c0;
 /// `std::basic_string::compare(const string&)` (`thiscall`, `int` result).
 const STRING_COMPARE: u32 = 0x00ac_9da0;
-/// `std::runtime_error::runtime_error(const string&)` (`thiscall`).
-const RUNTIME_ERROR_FROM_STRING: u32 = 0x0044_a310;
 /// `_CxxThrowException(object, throw_info)`.
 const CXX_THROW_EXCEPTION: u32 = 0x00ec_7894;
 /// `std::exception::exception(const char* const&)` (`thiscall`), the base
@@ -72,8 +58,6 @@ const ITERATOR_NOT_EQUAL: u32 = 0x00b1_6830;
 const ITERATOR_ADVANCE: u32 = 0x00b1_6890;
 /// `std::vector<CVec>::vector()` (`thiscall`, `00b31270`).
 const VECTOR_CVEC_CONSTRUCT: u32 = 0x00b3_1270;
-/// `std::vector<float>::vector()` (`thiscall`, `00449fd0`).
-const VECTOR_FLOAT_CONSTRUCT: u32 = 0x0044_9fd0;
 /// `std::vector<float>::_Tidy()` (`thiscall`, `0065f240`).
 const VECTOR_FLOAT_TIDY: u32 = 0x0065_f240;
 /// `std::vector<float>::push_back(const float&)` (`thiscall`, `006578e0`).
@@ -291,9 +275,14 @@ pub fn cidv_bezier_spline_constructor(
         VECTOR_CVEC_CONSTRUCT,
         &args![this.at(CIdvBezierSpline::m_vControlPointTangents)],
     );
-    e.call(
-        VECTOR_FLOAT_CONSTRUCT,
-        &args![this.at(CIdvBezierSpline::m_vControlPointTangentLengths)],
+    typed_call!(
+        forms::FAMILY,
+        0x0044_9fd0,
+        forms::word_vector::word_vector_construct(
+            e,
+            this.at(CIdvBezierSpline::m_vControlPointTangentLengths)
+                .addr()
+        )
     );
     e.call(
         VECTOR_CVEC_CONSTRUCT,
@@ -347,9 +336,14 @@ pub fn fn_00b377c0(
         VECTOR_CVEC_CONSTRUCT,
         &args![this.at(CIdvBezierSpline::m_vControlPointTangents)],
     );
-    e.call(
-        VECTOR_FLOAT_CONSTRUCT,
-        &args![this.at(CIdvBezierSpline::m_vControlPointTangentLengths)],
+    typed_call!(
+        forms::FAMILY,
+        0x0044_9fd0,
+        forms::word_vector::word_vector_construct(
+            e,
+            this.at(CIdvBezierSpline::m_vControlPointTangentLengths)
+                .addr()
+        )
     );
     e.call(
         VECTOR_CVEC_CONSTRUCT,
@@ -452,7 +446,7 @@ pub fn cidv_bezier_spline_evaluate(e: &mut Engine, this: Ptr<CIdvBezierSpline>, 
     let samples = this.addr() + 0x54;
     if element_count(e, samples, 0x18) == 500 {
         let scale = e.global::<f64>(SAMPLE_SCALE);
-        let index = e.call(FTOL, &args![x87_mul(f64::from(t), scale)]).u32();
+        let index = truncate(e, x87_mul(f64::from(t), scale));
         if index == 499 {
             check_index(e, index, element_count(e, samples, 0x18));
             let point = cvec_element(e, samples, index);
@@ -508,7 +502,12 @@ pub fn cidv_bezier_spline_parse(e: &mut Engine, this: Ptr<CIdvBezierSpline>, tex
         let numbers = frame + 8;
         let mut position = string_data(e, text.addr());
         position = typed_call!(FAMILY, 0x00b3_7f50, next_token(e, position, token));
-        if e.call(STRCMP, &args![token, BEZIER_SPLINE_TAG]).i32() == 0 {
+        if typed_call!(
+            crt::FAMILY,
+            0x00ec_6da0,
+            crt::string::strcmp(e, token, BEZIER_SPLINE_TAG)
+        ) == 0
+        {
             for field in [
                 CIdvBezierSpline::m_fMin,
                 CIdvBezierSpline::m_fMax,
@@ -561,7 +560,7 @@ pub fn next_token(e: &mut Engine, text: u32, token: u32) -> u32 {
         text = text.wrapping_add(1);
     }
     e.call(SSCANF, &args![text, FORMAT_STRING, token]);
-    let length = e.call(STRLEN, &args![token]).u32();
+    let length = typed_call!(crt::FAMILY, 0x00ec_6130, crt::string::strlen(e, token));
     length.wrapping_add(text)
 }
 
@@ -580,18 +579,14 @@ pub fn cidv_bezier_spline_scaled_variance(
     if element_count(e, samples, 0x18) == 500 {
         let scale = e.global::<f64>(SAMPLE_SCALE);
         let half = e.global::<f64>(HALF);
-        let index = e
-            .call(FTOL, &args![x87_add(x87_mul(f64::from(t), scale), half)])
-            .u32();
+        let index = truncate(e, x87_add(x87_mul(f64::from(t), scale), half));
         check_index(e, index, element_count(e, samples, 0x18));
         let point = cvec_element(e, samples, index);
         value = x87_quiet(f32::from_bits(e.mem.u32(point + 4)));
         init_static_random(e, VARIANCE_RANDOM);
-        let variance = e.get(this, CIdvBezierSpline::m_fVariance) as f64;
-        let high = to_float(variance * f64::from(value));
-        let low = to_float(
-            f64::from(-x87_quiet(e.get(this, CIdvBezierSpline::m_fVariance))) * f64::from(value),
-        );
+        let variance = e.get(this, CIdvBezierSpline::m_fVariance).to_bits();
+        let high = f32::from_bits(x87_mul_store32(variance, value.to_bits()));
+        let low = f32::from_bits(x87_mul_store32(variance ^ 0x8000_0000, value.to_bits()));
         value = typed_call!(
             FAMILY,
             0x00b3_f130,
@@ -967,7 +962,7 @@ fn point_at_in_frame(
         t = if 1.0 > t { t } else { 1.0 };
         t = x87_quiet(t);
         t = to_float(x87_mul(f64::from(count - 1), f64::from(t)));
-        let index = e.call(FTOL, &args![t as f64]).i32();
+        let index = i32::from_ne_bytes(truncate(e, f64::from(t)).to_ne_bytes());
         let fraction = to_float(x87_sub(f64::from(t), f64::from(index)));
         let mut found = false;
         let mut i = 0i32;
@@ -1105,20 +1100,20 @@ pub fn cvec_normalize(e: &mut Engine, this: Ptr<CVec>) {
         let mut i = 0i32;
         while i < e.get(this, CVec::m_nSize) {
             let address = this.addr().wrapping_add((i as u32).wrapping_mul(4));
-            let divided = e.mem.f32(address) as f64 / length as f64;
-            e.mem.set_f32(address, to_float(divided));
+            let divided = x87_div(x87_load32(e.mem.u32(address)), x87_m32(length.to_bits()));
+            e.mem.set_u32(address, x87_store32(divided));
             i = i.wrapping_add(1);
         }
     }
 }
 
-/// The component-wise `CVec` operators: a local `CVec` of the smaller size
-/// (the smaller of the two sizes for `+` and `-`), `op` applied to the
-/// components `0..this.size` and the six words copied to `out`. A size above
-/// 6 would write past the local into the caller's frame; every `CVec`
-/// constructor limits the size to 5, so that case is unreachable.
-/// The local sits at `local_offset` of the operator's `frame_size`-byte frame (the exception
-/// record, `SUB ESP` and the cookie under `EBP`).
+/// The component-wise `CVec` operators apply the operation to `0..this.size`
+/// and copy the local's six words to `out`. For addition and subtraction the
+/// local starts with the smaller size. A malformed size above six can reach
+/// the loop. Skip writes beyond the local that would overwrite the exe's
+/// exception record or saved frame and return address. Constructors cap the
+/// size at five.
+/// The local sits at `local_offset` of the operator's `frame_size`-byte frame.
 fn cvec_combine(
     e: &mut Engine,
     this: Ptr<CVec>,
@@ -1210,8 +1205,8 @@ pub fn cvec_scale(e: &mut Engine, this: Ptr<CVec>, out: Ptr<CVec>, factor: f32) 
     // The frame: 0x34 bytes, the local at +0x10 (`EBP-0x24`).
     cvec_combine(e, this, out, size, (0x34, 0x10), |e, i| {
         let offset = (i as u32).wrapping_mul(4);
-        let a = e.mem.f32(this.addr().wrapping_add(offset));
-        to_float(f64::from(a) * f64::from(factor))
+        let a = e.mem.u32(this.addr().wrapping_add(offset));
+        f32::from_bits(x87_mul_store32(a, factor.to_bits()))
     })
 }
 
@@ -1689,11 +1684,19 @@ fn key_less(e: &mut Engine, a: u32, b: u32) -> bool {
 /// `_CxxThrowException`.
 fn throw_with_text(e: &mut Engine, text: u32, vtable: u32, throw_info: u32) -> ! {
     e.with_stack(0x1c, |e, string| {
-        e.call(STRING_FROM_C_STRING, &args![string, text]);
+        typed_call!(
+            forms::FAMILY,
+            0x0044_a4c0,
+            forms::debug_string::construct_from_text(e, string.addr(), text)
+        );
         // A std::runtime_error is 0x28 bytes: the 0xc-byte std::exception (00ec78e0) and the
         // 0x1c-byte message string 0044a310 builds at +0xc.
         e.with_stack(0x28, |e, exception| {
-            e.call(RUNTIME_ERROR_FROM_STRING, &args![exception, string]);
+            typed_call!(
+                forms::FAMILY,
+                0x0044_a310,
+                forms::std_exceptions::logic_error_construct(e, exception.addr(), string.addr())
+            );
             e.mem.set_u32(exception.addr(), vtable);
             e.call(CXX_THROW_EXCEPTION, &args![exception, throw_info]);
         });
@@ -1931,32 +1934,28 @@ pub fn fn_00b3b330(
     color: u32,
 ) -> u32 {
     let node = typed_call!(FAMILY, 0x00b3_b540, fn_00b3b540(e, 1u32, 0u32));
-    if node == 0 {
-        return 0;
+    if node != 0 {
+        e.mem.set_u32(node, left);
+        e.mem.set_u32(node.wrapping_add(4), parent);
+        e.mem.set_u32(node.wrapping_add(8), right);
+        let key = node.wrapping_add(0xc);
+        typed_call!(
+            forms::FAMILY,
+            0x0044_a730,
+            forms::debug_string::tidy(e, key, false, 0)
+        );
+        let npos = e.global::<u32>(STRING_NPOS);
+        typed_call!(
+            forms::FAMILY,
+            0x0044_a580,
+            forms::debug_string::assign_range(e, key, pair.addr(), 0, npos)
+        );
+        let mapped = e.mem.u32(pair.addr().wrapping_add(0x1c));
+        e.mem.set_u32(key.wrapping_add(0x1c), mapped);
+        e.mem
+            .set_u8(node.wrapping_add(0x2c), color.to_le_bytes()[0]);
+        e.mem.set_u8(node.wrapping_add(0x2d), 0);
     }
-    engine_core::cxx_exception::try_catch(
-        e,
-        |e| {
-            e.mem.set_u32(node, left);
-            e.mem.set_u32(node.wrapping_add(4), parent);
-            e.mem.set_u32(node.wrapping_add(8), right);
-            let key = node.wrapping_add(0xc);
-            e.call(STRING_TIDY, &args![key, 0u32, 0u32]);
-            let npos = e.global::<u32>(STRING_NPOS);
-            e.call(STRING_ASSIGN, &args![key, pair, 0u32, npos]);
-            let mapped = e.mem.u32(pair.addr().wrapping_add(0x1c));
-            e.mem.set_u32(key.wrapping_add(0x1c), mapped);
-            e.mem
-                .set_u8(node.wrapping_add(0x2c), color.to_le_bytes()[0]);
-            e.mem.set_u8(node.wrapping_add(0x2d), 0);
-        },
-        |e, _| {
-            // The initializer's catch at 00b3b400 frees the allocation, then rethrows.
-            e.call(OPERATOR_DELETE, &args![node]);
-            e.call(CXX_THROW_EXCEPTION, &args![0u32, 0u32]);
-            unreachable!("__CxxThrowException does not return (00ec7894)")
-        },
-    );
     node
 }
 
@@ -1971,7 +1970,11 @@ pub fn fn_00b3a050(e: &mut Engine, this: Ptr, node: u32) {
         let right = node_right(e, next);
         typed_call!(FAMILY, 0x00b3_a050, fn_00b3a050(e, this, right));
         next = node_left(e, next);
-        e.call(STRING_TIDY, &args![current.wrapping_add(0xc), 1u32, 0u32]);
+        typed_call!(
+            forms::FAMILY,
+            0x0044_a730,
+            forms::debug_string::tidy(e, current.wrapping_add(0xc), true, 0)
+        );
         e.call(OPERATOR_DELETE, &args![current]);
         current = next;
     }
@@ -2746,7 +2749,11 @@ pub fn fn_00b3bd80(e: &mut Engine, this: Ptr, out: Ptr, iterator_proxy: u32, nod
         }
         set_node_color(e, x, NODE_BLACK);
     }
-    e.call(STRING_TIDY, &args![erased.wrapping_add(0xc), 1u32, 0u32]);
+    typed_call!(
+        forms::FAMILY,
+        0x0044_a730,
+        forms::debug_string::tidy(e, erased.wrapping_add(0xc), true, 0)
+    );
     e.call(OPERATOR_DELETE, &args![erased]);
     if e.mem.u32(map + 0x1c) > 0 {
         let size = e.mem.u32(map + 0x1c).wrapping_sub(1);
@@ -2793,9 +2800,17 @@ pub fn fn_00b39210(e: &mut Engine, this: Ptr, key: Ptr) -> u32 {
         if node == head || key_less(e, key.addr(), node.wrapping_add(0xc)) {
             let pair = frame + 0x50;
             e.mem.set_u32(pair + 0x1c, 0);
-            e.call(STRING_TIDY, &args![pair, 0u32, 0u32]);
+            typed_call!(
+                forms::FAMILY,
+                0x0044_a730,
+                forms::debug_string::tidy(e, pair, false, 0)
+            );
             let npos = e.global::<u32>(STRING_NPOS);
-            e.call(STRING_ASSIGN, &args![pair, key, 0u32, npos]);
+            typed_call!(
+                forms::FAMILY,
+                0x0044_a580,
+                forms::debug_string::assign_range(e, pair, key.addr(), 0, npos)
+            );
             e.mem.set_u32(pair + 0x1c, 0);
             let hint_proxy = e.mem.u32(iterator);
             let hint_node = e.mem.u32(iterator + 4);
@@ -2817,7 +2832,11 @@ pub fn fn_00b39210(e: &mut Engine, this: Ptr, key: Ptr) -> u32 {
             let new_node = e.mem.u32(result + 4);
             e.mem.set_u32(iterator, new_proxy);
             e.mem.set_u32(iterator + 4, new_node);
-            e.call(STRING_TIDY, &args![pair, 1u32, 0u32]);
+            typed_call!(
+                forms::FAMILY,
+                0x0044_a730,
+                forms::debug_string::tidy(e, pair, true, 0)
+            );
         }
         let value = typed_call!(FAMILY, 0x00b3_b090, fn_00b3b090(e, Ptr::new(iterator)));
         value.wrapping_add(0x1c)

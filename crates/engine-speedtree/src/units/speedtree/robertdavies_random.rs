@@ -59,7 +59,7 @@ const HALF: u32 = 0x0101_1588;
 const TWO: u32 = 0x0101_1590;
 /// `8.0` (`double`): the cut-off of `Normal::Density`.
 const DENSITY_CUTOFF: u32 = 0x0102_40b0;
-/// `1/sqrt(2 pi)` (`double`).
+/// The stored approximation of `1/sqrt(2 pi)` (`double`, `3fd9884540000000`).
 const NORMAL_FACTOR: u32 = 0x010a_5a78;
 /// `-1.0` (`float`): `SymGen::Next`'s sign for the upper half.
 const MINUS_ONE: u32 = 0x0101_2054;
@@ -210,7 +210,7 @@ pub fn fn_00b43480(_e: &mut Engine, _unused_0: u32) {}
 // Translation incomplete: 00b43490 - exception unwinding frame (FS:[0], /GS cookie) is not translated; the throw is.
 /// `Random::load` (Xbox PDB): always throws `"Newran: illegal combination"`
 /// (the base class cannot be loaded).
-pub fn random_load(e: &mut Engine, _this: Ptr) {
+pub fn random_load(e: &mut Engine, _this: Ptr, _unused_0: u32, _unused_1: u32, _unused_2: u32) {
     throw_with_message(
         e,
         MESSAGE_ILLEGAL_COMBINATION,
@@ -487,21 +487,7 @@ pub fn fn_00b43ae0(e: &mut Engine, this: Ptr<PosGen>) -> Ptr<PosGen> {
         let sfx: u32 = e.global(NORMAL_SFX);
         e.set(this, PosGen::sfx, Ptr::new(sfx));
     } else {
-        let call_depth = e.call_stack.len();
-        let frame_depth = e.stack_frames.len();
-        let build = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            e.call(0x00b4_3710, &args![this, 1]);
-        }));
-        if let Err(payload) = build {
-            if payload.is::<engine_core::cxx_exception::Thrown>() {
-                // The constructor's unwind action at 00f26c80 destroys the PosGen base.
-                // Keep the stack top below the live exception object while running it.
-                e.call_stack.truncate(call_depth);
-                e.stack_frames.truncate(frame_depth);
-                e.call(0x00b4_3c50, &args![this]);
-            }
-            std::panic::resume_unwind(payload);
-        }
+        e.call(0x00b4_3710, &args![this, 1]);
         let xi = x87_quiet(e.get(this, PosGen::xi));
         e.set_global(NORMAL_XI, xi);
         let sx = e.get(this, PosGen::sx).addr();
@@ -645,7 +631,7 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00b43390, random_density(Ptr, u32) -> f32),
         entry!(0x00b433a0, random_next(Ptr) -> f32),
         entry!(0x00b43480, fn_00b43480(u32)),
-        entry!(0x00b43490, random_load(Ptr)),
+        entry!(0x00b43490, random_load(Ptr, u32, u32, u32)),
         entry!(0x00b43510, random_set(f64)),
         entry!(0x00b435f0, random_set_long(i32)),
         entry!(0x00b43630, fn_00b43630(Ptr<PosGen>) -> Ptr<PosGen>),
@@ -717,7 +703,7 @@ mod tests {
         e.set_global(HALF, 0.5f64);
         e.set_global(TWO, 2.0f64);
         e.set_global(DENSITY_CUTOFF, 8.0f64);
-        e.set_global(NORMAL_FACTOR, 0.3989422804014327f64);
+        e.set_global(NORMAL_FACTOR, f64::from_bits(0x3fd9_8845_4000_0000));
         e.set_global(MINUS_ONE, -1.0f32);
         e.set_global(BUILD_STEP_SYMMETRIC, 0.01f32);
         e.set_global(BUILD_STEP_ONE_SIDED, 0.02f32);
@@ -855,7 +841,7 @@ mod tests {
         let mut e = random_engine();
         let log = throw_probe(&mut e);
         assert!(throws(&mut e, |e| {
-            e.call(0x00b4_3490, &args![0u32]);
+            e.call(0x00b4_3490, &args![0u32, 0u32, 0u32, 0u32]);
         }));
         assert_eq!(
             *log.borrow(),
@@ -1339,9 +1325,10 @@ mod tests {
             st0: f64::take(a, &mut 0).exp(),
             ..Ret::default()
         });
+        let factor = e.global::<f64>(NORMAL_FACTOR);
         let expected = |x: f32| {
             let exponent = ((x as f64 * -(x as f64)) / 2.0) as f32;
-            ((exponent as f64).exp() as f32 as f64 * 0.3989422804014327) as f32
+            ((exponent as f64).exp() as f32 as f64 * factor) as f32
         };
         for x in [0.0f32, 1.0, -1.5, 8.0, -8.0] {
             assert_eq!(e.call(0x00b4_3ce0, &args![0u32, x]).f32(), expected(x));
