@@ -10819,6 +10819,11 @@ pub(crate) mod tests {
     /// declaration and the indices bound.
     fn native_world() -> BulkWorld {
         super::super::d3d9real::TEST_WGPU_DRAWS.with(|t| t.set(Some(true)));
+        // `NV_NATIVE_DRAW=0` on this thread: the tests turn the sections (`Section::open`,
+        // `pass_for_tests`) and the resources (`resources_for_tests`) on where they test them, so
+        // the default (on since PR 1.3, `the_default_draws_natively_where_wgpu_alone_draws`) changes
+        // none of them.
+        engine_core::native_draw::wanted_for_tests(Some(false));
         let mut w = bulk_world(true);
         let (dev, vb, decl, ib) = (w.dev, w.vertex[0], w.declarations[0], w.index[0]);
         for (slot, args) in [
@@ -13943,6 +13948,255 @@ pub(crate) mod tests {
         );
     }
 
+    /// REVIEW-1319 low 2: without the check (a player's run on a path the census missed), a native
+    /// vertex buffer's, index buffer's and declaration's old interface goes on as the old object's
+    /// slots did: slots 0-3 and 9-13 of a buffer and 0-4 of a declaration, called through their
+    /// tables, give the old objects' answers and out words, the same commands and the same model,
+    /// counted by the layer; each caller named once. A buffer's slots 4-8 and a declaration's 5-13
+    /// (which the old objects did not provide) still stop the run. A forwarded `Lock` counts the
+    /// stepped threads' time slice once, as the old buffer's vtable `Lock` does (neither address a
+    /// platform import, the one thing a stepped switch reads from it).
+    #[test]
+    fn without_the_check_a_native_object_s_old_interface_goes_on_as_the_old_slots() {
+        use super::super::d3d9resource as res;
+        use engine_core::native_draw::{self as nd, NewBuffer};
+        let vertex = NewBuffer {
+            index: false,
+            length: 0x40,
+            usage: 0x208,
+            format: 0x142,
+            pool: 0,
+            shared: 0,
+        };
+        let index = NewBuffer {
+            index: true,
+            length: 0x10,
+            usage: 8,
+            format: 101,
+            pool: 1,
+            shared: 0,
+        };
+        let mut old = native_world();
+        let mut nat = native_world();
+        // [vertex buffer, index buffer, declaration] of each world.
+        let mut made = [[0u32; 3]; 2];
+        for (side, w) in [&mut old, &mut nat].into_iter().enumerate() {
+            nd::resources_for_tests(Some(side == 1));
+            let out = w.scratch + 0x80;
+            for (i, b) in [vertex, index].into_iter().enumerate() {
+                let hr = nd::create_buffer(&mut w.e, w.dev, b, out).unwrap_or_else(|| {
+                    let args = [b.length, b.usage, b.format, b.pool, out, b.shared];
+                    let slot = 26 + u32::from(b.index);
+                    w.e.vcall(w.dev, 4 * slot, &args).u32()
+                });
+                assert_eq!(hr, D3D_OK);
+                made[side][i] = w.e.mem.u32(out);
+            }
+            native_resource_data(&mut w.e, w.scratch, 0);
+            let at = w.scratch + 0x40;
+            let hr = nd::create_declaration(&mut w.e, w.dev, at, out)
+                .unwrap_or_else(|| w.e.vcall(w.dev, 4 * 86, &[at, out]).u32());
+            assert_eq!(hr, D3D_OK);
+            made[side][2] = w.e.mem.u32(out);
+            nd::resources_for_tests(None);
+            assert!(made[side]
+                .iter()
+                .all(|o| nd::is_native(&w.e, *o) == (side == 1)));
+        }
+        assert_eq!(made[0], made[1], "the same handles");
+        native_drain(&old.log);
+        native_drain(&nat.log);
+        // TEST DATA, not a capture: a guest caller of the old interface.
+        let caller = [0x0012_3450, 0x0012_3460];
+        res::trap_stops_for_tests(Some(false));
+        let mut seen = [Vec::new(), Vec::new()];
+        for (side, w) in [&mut old, &mut nat].into_iter().enumerate() {
+            let (iid, out) = (w.scratch + 0xc0, w.scratch + 0xd0);
+            w.e.mem.write(iid, &super::IID_IUNKNOWN);
+            let [vb, ib, decl] = made[side];
+            let buffer_calls = |out: u32| -> [(u32, Vec<u32>); 9] {
+                [
+                    (0, vec![iid, out]),
+                    (1, vec![]),
+                    (2, vec![]),
+                    (3, vec![out]),
+                    (9, vec![]),
+                    (10, vec![]),
+                    (11, vec![0, 0x10, out, 0]),
+                    (12, vec![]),
+                    (13, vec![out]),
+                ]
+            };
+            let mut calls: Vec<(u32, u32, Vec<u32>)> = Vec::new();
+            for buffer in [vb, ib] {
+                calls.extend(buffer_calls(out).into_iter().map(|(s, a)| (buffer, s, a)));
+            }
+            for (slot, args) in [
+                (0, vec![iid, out]),
+                (1, vec![]),
+                (2, vec![]),
+                (3, vec![out]),
+                (4, vec![0, out]),
+            ] {
+                calls.push((decl, slot, args));
+            }
+            for (object, slot, args) in calls {
+                w.e.mem.write(out, &[0; 0x18]);
+                w.e.call_stack.extend(caller);
+                let answer = w.e.vcall(object, 4 * slot, &args).u32();
+                w.e.call_stack.clear();
+                let words: Vec<u32> = (0..6).map(|i| w.e.mem.u32(out + 4 * i)).collect();
+                if slot == 11 && answer == D3D_OK {
+                    // The locked bytes written, for the unlock's upload.
+                    let bits = w.e.mem.u32(out);
+                    for i in 0..4 {
+                        w.e.mem.set_u32(bits + 4 * i, 0x7171 * (i + 1));
+                    }
+                }
+                seen[side].push((object, slot, answer, words));
+            }
+        }
+        assert_eq!(seen[0], seen[1], "the old objects' answers and out words");
+        assert!(
+            seen[1]
+                .iter()
+                .filter(|s| [0, 3, 4, 11, 12, 13].contains(&s.1))
+                .all(|s| s.2 == D3D_OK),
+            "{:x?}",
+            seen[1]
+        );
+        let (old_cmds, nat_cmds) = (native_drain(&old.log), native_drain(&nat.log));
+        assert!(
+            native_seen_in(&nat_cmds).contains(&"UploadBuffer".to_string()),
+            "{:?}",
+            native_seen_in(&nat_cmds)
+        );
+        assert_eq!(old_cmds, nat_cmds, "the same commands, byte for byte");
+        assert!(native_model(&mut old.e, old.dev) == native_model(&mut nat.e, nat.dev));
+        // Counted through the layer: two buffers' lock, unlock and description; each object's count
+        // raised and given back once.
+        assert_eq!(res::native_buffer_calls_for_tests(&mut nat.e), [2, 2, 2]);
+        let counts = res::native_counts_for_tests(&mut nat.e);
+        assert_eq!((counts.1, counts.2), (3, 3), "{counts:?}");
+        // Each caller named once: the same caller again adds nothing, another is named.
+        let named = |frame: u32| {
+            res::traps_named_for_tests()
+                .iter()
+                .filter(|(_, frames)| frames.contains(&frame))
+                .count()
+        };
+        assert_eq!(named(caller[1]), 10, "nine buffer slots and GetDeclaration");
+        let bits = nat.scratch + 0xd0;
+        nat.e.call_stack.extend(caller);
+        assert_eq!(
+            nat.e.vcall(made[1][0], 0x2c, &[0, 0x10, bits, 0]).u32(),
+            D3D_OK
+        );
+        nat.e.call_stack.clear();
+        nat.e.call_stack.extend([0x0012_3450, 0x0012_3470]);
+        assert_eq!(nat.e.vcall(made[1][0], 0x30, &[]).u32(), D3D_OK);
+        nat.e.call_stack.clear();
+        assert_eq!(named(caller[1]), 10, "the same caller again");
+        assert_eq!(named(0x0012_3470), 1, "another caller");
+        // What the old objects did not provide still stops the run.
+        let [vb, ib, decl] = made[1];
+        let stops = |w: &mut BulkWorld, object: u32, slot: u32| {
+            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                w.e.vcall(object, 4 * slot, &[0, 0, 0, 0])
+            }));
+            w.e.call_stack.clear();
+            let text = r
+                .err()
+                .and_then(|m| m.downcast_ref::<String>().cloned())
+                .unwrap_or_default();
+            text.contains("TRAP: a native")
+        };
+        for slot in 4..=8 {
+            assert!(stops(&mut nat, vb, slot), "vertex buffer slot {slot}");
+            assert!(stops(&mut nat, ib, slot), "index buffer slot {slot}");
+        }
+        for slot in 5..=13 {
+            assert!(stops(&mut nat, decl, slot), "declaration slot {slot}");
+        }
+        // The time slice: one step for a forwarded `Lock`, as for the old buffer's.
+        let mut noted = Vec::new();
+        for (side, w) in [&mut old, &mut nat].into_iter().enumerate() {
+            let bits = w.scratch + 0xd0;
+            SLICED.with(|s| s.borrow_mut().clear());
+            w.e.slice_hook = Some(slice_noted);
+            w.e.slice_left = 0;
+            let answer = w.e.vcall(made[side][0], 0x2c, &[0, 0x10, bits, 0]).u32();
+            w.e.slice_hook = None;
+            assert_eq!(answer, D3D_OK);
+            assert_eq!(w.e.vcall(made[side][0], 0x30, &[]).u32(), D3D_OK);
+            noted.push(SLICED.with(|s| std::mem::take(&mut *s.borrow_mut())));
+        }
+        assert_eq!(
+            noted,
+            [
+                vec![res::VERTEX_BUFFER_CODE + 0x2c],
+                vec![res::NATIVE_CODE + 0x2c]
+            ],
+            "one step each"
+        );
+        for at in [res::VERTEX_BUFFER_CODE + 0x2c, res::NATIVE_CODE + 0x2c] {
+            assert!(!old.e.platform_calls.contains(&at), "{at:08x}");
+        }
+        res::trap_stops_for_tests(Some(true));
+    }
+
+    /// DESIGN F PR 1.3: `NV_NATIVE_DRAW` unset is on. Where wgpu alone draws, a world-draw half's
+    /// section and a pass's open and the resources are made natively; `NV_NATIVE_DRAW=0` keeps the
+    /// old way, and so does the real Direct3D 9 drawing (`NV_D3D9=real`, the tee, Windows'
+    /// fallback) whatever the switch says.
+    #[test]
+    fn the_default_draws_natively_where_wgpu_alone_draws() {
+        use engine_core::native_draw::{self as nd, NewBuffer, Pass};
+        let mut w = native_world();
+        let default = nd::parse_wanted(std::env::var("NV_NATIVE_DRAW").ok().as_deref());
+        let b = NewBuffer {
+            index: false,
+            length: 0x40,
+            usage: 0x208,
+            format: 0x142,
+            pool: 0,
+            shared: 0,
+        };
+        let out = w.scratch + 0x80;
+        // (NV_NATIVE_DRAW pinned, wgpu alone draws, native)
+        for (pin, wgpu, on) in [
+            (None, true, default),
+            (Some(false), true, false),
+            (None, false, false),
+            (Some(true), true, true),
+            (Some(true), false, false),
+        ] {
+            nd::wanted_for_tests(pin);
+            super::super::d3d9real::TEST_WGPU_DRAWS.with(|t| t.set(Some(wgpu)));
+            let case = format!("{pin:?}, wgpu {wgpu}");
+            assert_eq!(nd::wanted(), pin.unwrap_or(default), "{case}");
+            let s = Section::begin(&mut w.e, false);
+            assert_eq!(nd::in_section(), on, "a half's section, {case}");
+            s.end(&mut w.e);
+            let opened = nd::pass(&mut w.e, Pass::Water, |_| nd::in_section());
+            assert_eq!(opened, on, "a pass's section, {case}");
+            assert_eq!(nd::resources_on(&w.e), on, "{case}");
+            match nd::create_buffer(&mut w.e, w.dev, b, out) {
+                Some(hr) => {
+                    assert!(on, "{case}");
+                    assert_eq!(hr, D3D_OK);
+                    assert!(nd::is_native(&w.e, w.e.mem.u32(out)), "{case}");
+                }
+                None => assert!(!on, "{case}"),
+            }
+        }
+        nd::wanted_for_tests(Some(false));
+        assert!(
+            default || std::env::var_os("NV_NATIVE_DRAW").is_some(),
+            "unset is on"
+        );
+    }
+
     /// REVIEW-1286 low 1: the log names each caller of an extra scene's, the image space's or a 3D
     /// menu's section once (the pass's function and its caller, from the guest call stack), not
     /// the halves' or the other passes' sections, and not the same caller twice.
@@ -15402,19 +15656,20 @@ pub(crate) mod tests {
         w
     }
 
-    /// REVIEW-1303 medium 1: with real threads, a native object's `AddRef` and `Release` take the
-    /// device lock before they reach the layer's state (the time slice's look-up of the object
+    /// REVIEW-1303 medium 1 and REVIEW-1319 low 1: with real threads, every native entry takes the
+    /// device lock before it reaches the layer's state (the time slice's look-up of the object
     /// included), as the old path's device entry does. Main, outside any section and without the
-    /// lock, counts a native declaration; then, while another game thread holds its interface
-    /// section, main's count waits for the lock and is one boundary from another thread of that
-    /// section. The trap of its old interface takes the lock first too. First the device's
-    /// create slots are registered again after the start (as the game's are): still the layer's own,
-    /// a declaration and a vertex buffer made natively. `w` is the world that forked before (one pool
-    /// a process).
+    /// lock, counts a native declaration, and makes a native vertex buffer, locks, writes, unlocks and
+    /// describes it; then, while another game thread holds its interface section, main's count and
+    /// main's lock each wait for the lock and are one boundary from another thread of that section.
+    /// The trap of its old interface takes the lock first too. First the device's create slots are
+    /// registered again after the start (as the game's are): still the layer's own, a declaration and
+    /// a vertex buffer made natively. Last (REVIEW-1319 low 3), inside a world-draw half whose calls
+    /// hold the device lock, a thread waiting for it gets it at main's next native lock, as at an old
+    /// buffer's `Lock` through its table. `w` is the world that forked before (one pool a process).
     fn a_native_count_takes_the_device_lock(mut w: BulkWorld) -> BulkWorld {
-        use engine_core::native_draw::{self as nd, Pass};
+        use engine_core::native_draw as nd;
         use engine_core::real_threads as rt;
-        use std::sync::atomic::{AtomicU8, Ordering::SeqCst};
         let (dev, scratch) = (w.dev, w.scratch);
         nd::resources_for_tests(Some(true));
         native_resource_data(&mut w.e, scratch, 0);
@@ -15437,28 +15692,51 @@ pub(crate) mod tests {
             assert_eq!(made, Some(D3D_OK));
             w.e.mem.u32(scratch + 0x80)
         };
+        let b = nd::NewBuffer {
+            index: false,
+            length: 0x40,
+            usage: 0x208,
+            format: 0x142,
+            pool: 0,
+            shared: 0,
+        };
         let vb = {
             let _device = rt::device_guard(&w.e);
-            let b = nd::NewBuffer {
-                index: false,
-                length: 0x40,
-                usage: 0x208,
-                format: 0x142,
-                pool: 0,
-                shared: 0,
-            };
             assert_eq!(
                 nd::create_buffer(&mut w.e, dev, b, scratch + 0x90),
                 Some(D3D_OK)
             );
             w.e.mem.u32(scratch + 0x90)
         };
+        // REVIEW-1319 low 1: one made without the test's hold of the device lock: the creation takes
+        // it (the debug build stops a reach of the layer's state without it).
+        assert!(!rt::device_lock_held(&w.e), "main holds no device lock");
+        assert_eq!(
+            nd::create_buffer(&mut w.e, dev, b, scratch + 0x94),
+            Some(D3D_OK)
+        );
+        let vb2 = w.e.mem.u32(scratch + 0x94);
         nd::resources_for_tests(None);
         assert!(nd::is_native(&w.e, decl));
         assert!(nd::is_native(&w.e, vb));
+        assert!(nd::is_native(&w.e, vb2));
         assert!(!rt::device_lock_held(&w.e), "main holds no device lock");
         assert_eq!(nd::add_ref(&mut w.e, decl).u32(), 2);
         assert_eq!(nd::release(&mut w.e, decl).u32(), 1);
+        // Locked, written, unlocked and described the same way: each takes the lock and gives it back.
+        let (bits, desc) = (scratch + 0x98, scratch + 0xa0);
+        assert_eq!(nd::lock(&mut w.e, vb2, 0, 0x10, bits, 0x2000).u32(), D3D_OK);
+        let at = w.e.mem.u32(bits);
+        for i in 0..4 {
+            w.e.mem.set_u32(at + 4 * i, 0x5151 * (i + 1));
+        }
+        assert_eq!(nd::unlock(&mut w.e, vb2).u32(), D3D_OK);
+        assert_eq!(nd::buffer_desc(&mut w.e, vb2, desc).u32(), D3D_OK);
+        assert_eq!(
+            (w.e.mem.u32(desc + 4), w.e.mem.u32(desc + 0x10)),
+            (6, 0x40),
+            "a vertex buffer of 0x40 bytes"
+        );
         assert!(!rt::device_lock_held(&w.e), "given back");
         // Its old interface reached without the lock (a path a census missed): the trap looks the
         // object up under the device lock too (in tests it then stops the run, naming the object).
@@ -15481,6 +15759,80 @@ pub(crate) mod tests {
             !rt::device_lock_held(&w.e),
             "given back as the trap unwound"
         );
+        // Beside another thread's section: main's count, then main's lock, each its one reach there.
+        let (n, before, during) =
+            beside_another_threads_section(&mut w, &|h: &mut Engine| nd::add_ref(h, decl).u32());
+        assert_eq!(n, 2, "counted by the layer");
+        assert_eq!(
+            during[1],
+            before[1] + 1,
+            "the count: one boundary from another thread: {before:?} -> {during:?}"
+        );
+        assert_eq!(nd::release(&mut w.e, decl).u32(), 1);
+        let (hr, before, during) = beside_another_threads_section(&mut w, &|h: &mut Engine| {
+            nd::lock(h, vb2, 0, 0x10, bits, 0).u32()
+        });
+        assert_eq!(hr, D3D_OK);
+        assert_eq!(
+            during[1],
+            before[1] + 1,
+            "the lock: one boundary from another thread: {before:?} -> {during:?}"
+        );
+        assert_eq!(nd::unlock(&mut w.e, vb2).u32(), D3D_OK);
+        // REVIEW-1319 low 3: in a world-draw half whose first call took the device lock and keeps
+        // it, another thread begins to wait for it; main's next device function gives the hold up,
+        // so the waiting thread gets the lock then: an old buffer's `Lock` through its table (the
+        // device lock's wrapper, `device_call`) and a native buffer's lock through the layer alike.
+        let old = w.vertex[0];
+        assert!(!nd::is_native(&w.e, old), "made the old way");
+        for native in [false, true] {
+            assert!(rt::direct_begin(&w.e));
+            assert_eq!(
+                rt::device_vcall(&mut w.e, dev, 4 * 57, &[7, 6]).u32(),
+                D3D_OK
+            );
+            assert!(rt::direct_holds(), "the half holds the device lock");
+            let (got, taker) = rt::device_taker_for_tests(&w.e).expect("real threads");
+            let waited = rt::device_waited_for_tests(&w.e);
+            let locked = if native {
+                nd::lock(&mut w.e, vb2, 0, 0x10, bits, 0).u32()
+            } else {
+                w.e.vcall(old, 0x2c, &[0, 0x10, bits, 0]).u32()
+            };
+            let in_time = got.recv_timeout(std::time::Duration::from_secs(5)).is_ok();
+            let held = rt::direct_holds();
+            rt::direct_end();
+            taker.join().expect("the waiting thread");
+            let unlocked = if native {
+                nd::unlock(&mut w.e, vb2).u32()
+            } else {
+                w.e.vcall(old, 0x30, &[]).u32()
+            };
+            assert!(waited, "the other thread waits (native {native})");
+            assert_eq!((locked, unlocked), (D3D_OK, D3D_OK), "native {native}");
+            assert!(
+                in_time,
+                "the waiting thread got the device lock at main's lock (native {native})"
+            );
+            assert!(!held, "the half's hold given up (native {native})");
+            assert!(!rt::device_lock_held(&w.e));
+        }
+        w
+    }
+
+    /// `main`, one reach of the device's state on main, while another game thread holds its interface
+    /// section (the loading screen's): main waits for the device lock until that thread's next call
+    /// gives its hold up, and its reach is a boundary from another thread of that section. Main's
+    /// answer, and the section's boundaries [this thread's, others'] before and when main's reach is
+    /// done. `w` is the world that forked before (one pool a process).
+    fn beside_another_threads_section(
+        w: &mut BulkWorld,
+        main: &(dyn Fn(&mut Engine) -> u32 + Sync),
+    ) -> (u32, [u64; 2], [u64; 2]) {
+        use engine_core::native_draw::{self as nd, Pass};
+        use engine_core::real_threads as rt;
+        use std::sync::atomic::{AtomicU8, Ordering::SeqCst};
+        let (dev, scratch) = (w.dev, w.scratch);
         let game: fn(&mut Engine, u32, u32, &[u32]) -> u32 =
             |e, dev, slot, args| rt::device_vcall(e, dev, slot, args).u32();
         let boundaries = |e: &Engine| {
@@ -15508,29 +15860,22 @@ pub(crate) mod tests {
                     step.store(1, SeqCst);
                     assert!(
                         rt::device_waited_for_tests(h),
-                        "main's count waits for the device lock"
+                        "main waits for the device lock"
                     );
                     assert_eq!(game(h, dev, 4 * 57, &[14, 1]), D3D_OK);
-                    until(2, "main's count");
+                    until(2, "main's reach");
                 });
                 super::super::d3d9real::TEST_WGPU_DRAWS.with(|t| t.set(None));
             } else {
                 until(1, "the other thread's section");
-                let n = nd::add_ref(h, decl).u32();
-                *main_s.lock().unwrap() = Some((n, boundaries(h)));
+                let answer = main(h);
+                *main_s.lock().unwrap() = Some((answer, boundaries(h)));
                 step.store(2, SeqCst);
             }
         };
         assert!(rt::fork_join(&mut w.e, 1, job), "the helper ran");
-        let (n, during) = main_s.lock().unwrap().take().expect("main's part ran");
-        assert_eq!(n, 2, "counted by the layer");
-        assert_eq!(
-            during[1],
-            before[1] + 1,
-            "one boundary from another thread: {before:?} -> {during:?}"
-        );
-        assert_eq!(nd::release(&mut w.e, decl).u32(), 1);
-        w
+        let (answer, during) = main_s.lock().unwrap().take().expect("main's part ran");
+        (answer, before, during)
     }
 
     /// REVIEW-1297 low 1 on two OS threads (REVIEW-1303 nit 1): another game thread unwinds out of
