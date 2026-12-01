@@ -3279,7 +3279,7 @@ pub fn fn_00962d00(e: &mut Engine, this: Ptr<PlayerCharacter>) {
         let root = e.vcall(entry, 0x1d0, &args![]).u32();
         if root == 0 {
             remove = true;
-        } else if !fn_00962950(e, this, root) {
+        } else if !e.call(0x0096_2950, &args![this, root]).bool() {
             remove = true;
             e.call(FUNCTION_00450F90, &args![root, 0u32]);
             e.call(FUNCTION_00C6A0B0, &args![root, 1u32, 1u32, 0u32]);

@@ -38,6 +38,16 @@
 //! - [`controls`]: the controls' state the update asks for every key (`00a24660` and the device
 //!   queries `00a24560`, `00a24180`, `00a23a50`, `00a23e10`, `00a24080`), the presses
 //!   (`00a24280`, `00a23d40`) and the gamepad's axes (`00a23390`).
+//! - [`player_steps`]: the player's per-frame steps the update asks every frame: its animations
+//!   (`00950a60`, `00950930`) and their movement (`Actor::UpdateAnimationMovement`, `008885e0`),
+//!   its 3D (`00950b60`), the temporary views and the view switch (`00950530`, `009503d0`,
+//!   `00950110`), the action list (`00963e00`, `00963bf0`), the picked and dropped references
+//!   (`00962d00`, `00962350`, `00954910`), the character controller's bodies (`00967950`,
+//!   `00967a00`, `009678a0`), the border region (`00947b10`, `00947c90`), the combat state
+//!   (`009444d0`), the greeting timer (`00953ce0`, `00953d00`, `00953d40`), the actor value sum
+//!   (`0093ac20`), a health test (`00954cc0`), the player mover's side vector, turn timer and move
+//!   mode (`009ea570`, `009ea2f0`, `009ea3e0`) and the player's small readers (`009442a0`,
+//!   `00944320`, `009443a0`, `00944430`).
 //! - [`readers`]: the small readers and setters the update asks every frame (settings' values,
 //!   singletons, the player's view and control bytes, the moving tests, an animation's speed, the
 //!   platform swap, a weapon's and a form's flags).
@@ -105,6 +115,7 @@ pub mod controls;
 pub mod frame;
 pub mod image_space;
 pub mod player;
+pub mod player_steps;
 pub mod readers;
 pub mod scripts;
 
@@ -257,6 +268,36 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0064_50c0, readers::is_melee(u32) -> bool),
         entry!(0x0050_d4a0, readers::flag_10(u32) -> bool),
         entry!(0x004a_d030, readers::biped_flag_2000(u32) -> bool),
+        entry!(0x0095_0a60, player_steps::animation(u32, u8) -> u32),
+        entry!(0x0095_0b60, player_steps::player_3d(u32) -> u32),
+        entry!(0x0094_42a0, player_steps::float_10c(u32) -> f32),
+        entry!(0x0094_4320, player_steps::word_688(u32) -> u32),
+        entry!(0x0094_43a0, player_steps::counter_attack_timer(u32) -> f32),
+        entry!(0x0094_4430, player_steps::flag_20000(u32) -> bool),
+        entry!(0x0096_3e00, player_steps::remove_player_action(u32, u32, u32)),
+        entry!(0x0096_3bf0, player_steps::age_actions(u32)),
+        entry!(0x0096_7950, player_steps::standing_reference(u32) -> u32),
+        entry!(0x0096_7a00, player_steps::bumped_reference(u32) -> u32),
+        entry!(0x0096_78a0, player_steps::standing_on_furniture(u32) -> bool),
+        entry!(0x0096_2d00, player_steps::update_picked(u32)),
+        entry!(0x0096_2350, player_steps::activate_dropped(u32)),
+        entry!(0x0095_4910, player_steps::set_flag_400000(u32, u8)),
+        entry!(0x0094_7b10, player_steps::check_border_region(u32)),
+        entry!(0x0094_7c90, player_steps::set_last_good_position(u32)),
+        entry!(0x0094_44d0, player_steps::update_player_combat(u32, f32)),
+        entry!(0x0095_3ce0, player_steps::reset_greet(u32)),
+        entry!(0x0095_3d00, player_steps::greet_timeout(u32)),
+        entry!(0x0095_3d40, player_steps::greet_timer(u32)),
+        entry!(0x0095_0530, player_steps::update_temp_first_person(u32)),
+        entry!(0x0095_03d0, player_steps::update_temp_third_person(u32)),
+        entry!(0x0095_0110, player_steps::set_first_person(u32, u8) -> bool),
+        entry!(0x0095_4cc0, player_steps::below_value_2e(u32) -> bool),
+        entry!(0x0093_ac20, player_steps::actor_value_sum(u32, u32) -> i32),
+        entry!(0x0095_0930, player_steps::update_animations(u32)),
+        entry!(0x009e_a570, player_steps::set_side(u32, u32)),
+        entry!(0x009e_a2f0, player_steps::update_turn_timer(u32, f32)),
+        entry!(0x009e_a3e0, player_steps::force_move_mode(u32, u32)),
+        entry!(0x0088_85e0, player_steps::update_animation_movement(u32, u32, f32)),
     ]
 }
 

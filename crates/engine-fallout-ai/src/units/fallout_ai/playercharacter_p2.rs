@@ -2689,7 +2689,8 @@ pub fn player_character_set_first_person(
                 &args![RESTORED_VALUE_SETTING_011CD614],
             )
             .u32();
-        let value = e.mem.f32(at);
+        // `FLD` / `FSTP`: a signalling NaN arrives quiet.
+        let value = engine_core::x87::x87_quiet(e.mem.f32(at));
         e.set_global(VANITY_RESTORED_VALUE, value);
     }
     let mut applied = false;
@@ -2705,7 +2706,7 @@ pub fn player_character_set_first_person(
             e.mem.set_u32(CAMERA_POSITION_COPY + 4 * word, value);
         }
         let hide = u8::from(e.get(this, PlayerCharacter::bWant3rdPerson) == 0);
-        fn_00951a10(e, this, hide);
+        e.call(0x0095_1a10, &args![this, u32::from(hide)]);
         applied = true;
     }
     if !applied && e.global::<u8>(VANITY_ACTIVE) == 0 && pointer_target(e, player + 0x694) != 0 {
@@ -2723,7 +2724,7 @@ pub fn player_character_set_first_person(
         // Copy of the byte at +0x64c to the byte at +0x64a (b3rdPerson).
         let wanted = e.mem.u8(player + 0x64c);
         e.mem.set_u8(player + 0x64a, wanted);
-        fn_00951a10(e, this, 1);
+        e.call(0x0095_1a10, &args![this, 1u32]);
     }
     changed
 }
@@ -2795,7 +2796,7 @@ pub fn player_character_force_temp_3rd_person(
         return false;
     }
     e.set(this, PlayerCharacter::bTemp3rdPersonSwitchBack, 1);
-    player_character_set_first_person(e, this, 0)
+    e.call(0x0095_0110, &args![this, 0u32]).bool()
 }
 
 // Translated from 009503d0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2818,7 +2819,7 @@ pub fn player_character_update_temp_3rd_person(e: &mut Engine, this: Ptr<PlayerC
     {
         e.set(this, PlayerCharacter::bTemp3rdPerson, 0);
         if e.get(this, PlayerCharacter::bTemp3rdPersonSwitchBack) != 0 {
-            player_character_set_first_person(e, this, 1);
+            e.call(0x0095_0110, &args![this, 1u32]);
         }
         e.set(this, PlayerCharacter::bTemp3rdPersonSwitchBack, 0);
     }
@@ -2856,7 +2857,7 @@ pub fn player_character_force_temp_1st_person(
         return false;
     }
     e.set(this, PlayerCharacter::bTemp1stPersonSwitchBack, 1);
-    player_character_set_first_person(e, this, 1)
+    e.call(0x0095_0110, &args![this, 1u32]).bool()
 }
 
 // Translated from 00950530 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2896,7 +2897,7 @@ pub fn player_character_update_temp_1st_person(e: &mut Engine, this: Ptr<PlayerC
     e.set(this, PlayerCharacter::bTemp1stPerson, 0);
     e.set_global(TEMP_FIRST_PERSON_ENDED, 1u8);
     if e.get(this, PlayerCharacter::bTemp1stPersonSwitchBack) != 0 {
-        player_character_set_first_person(e, this, 0);
+        e.call(0x0095_0110, &args![this, 0u32]);
     }
     e.set(this, PlayerCharacter::bTemp1stPersonSwitchBack, 0);
 }
@@ -3030,9 +3031,10 @@ pub fn fn_00950930(e: &mut Engine, this: Ptr<PlayerCharacter>) {
     e.set_global(ANIMATION_UPDATE_DEPTH, depth.wrapping_add(1));
     let frame = e.call(0x0084_d030, &args![TIMER_SOURCE_011F6394]).f64();
     let multiplier = e.call(0x009c_8cc0, &args![OBJECT_011F2250]).f64();
-    let delta = (multiplier * frame) as f32;
+    // `FMUL` the seconds (a double) at the thread's precision, then `FSTP`.
+    let delta = f32::from_bits(x87_store32(x87_mul(multiplier, frame)));
     let minus_one = e.global::<f32>(MINUS_ONE_FLOAT);
-    let animation = player_character_get_animation(e, this, 0);
+    let animation = e.call(0x0095_0a60, &args![this, 0u32]).u32();
     if animation != 0 {
         e.call(0x0049_1180, &args![animation, player, delta, minus_one]);
     }
@@ -3607,7 +3609,7 @@ pub fn fn_00951a10(e: &mut Engine, this: Ptr<PlayerCharacter>, hide_first_person
             e.call(0x0043_fa80, &args![own, rotated]);
             e.set_global(INVENTORY_ALPHA, 1.0f32);
             e.call(0x008c_4640, &args![player]);
-            let animation = player_character_get_animation(e, this, 0);
+            let animation = e.call(0x0095_0a60, &args![this, 0u32]).u32();
             if animation != 0 {
                 e.call(0x0049_3900, &args![animation, player]);
             } else {
@@ -3629,8 +3631,10 @@ pub fn fn_00951a10(e: &mut Engine, this: Ptr<PlayerCharacter>, hide_first_person
         e.call(0x0048_3710, &args![handle]);
         e.vcall(player, 0x210, &args![0u32]);
         if e.call(0x008c_4560, &args![player]).bool() {
-            let own_animation = player_character_get_animation(e, this, u8::from(flag == 0));
-            let other_animation = player_character_get_animation(e, this, flag);
+            let own_animation = e
+                .call(0x0095_0a60, &args![this, u32::from(flag == 0)])
+                .u32();
+            let other_animation = e.call(0x0095_0a60, &args![this, u32::from(flag)]).u32();
             let mut sequences = [0u32; 2];
             for (index, animation) in [own_animation, other_animation].into_iter().enumerate() {
                 let manager = e.call(0x0049_6940, &args![animation]).u32();
@@ -3690,11 +3694,11 @@ pub fn fn_009520f0(e: &mut Engine, this: Ptr<PlayerCharacter>, group: u16, argum
     if group_type == 0xff {
         return;
     }
-    let animation = player_character_get_animation(e, this, 1);
+    let animation = e.call(0x0095_0a60, &args![this, 1u32]).u32();
     let entry = group_type.wrapping_mul(0x24);
     let mut synchronised = false;
     if e.mem.u8(GROUP_TYPE_TABLE_FLAG.wrapping_add(entry)) != 0 {
-        let own = player_character_get_animation(e, this, 0);
+        let own = e.call(0x0095_0a60, &args![this, 0u32]).u32();
         let word = e.mem.u32(GROUP_TYPE_TABLE_WORD.wrapping_add(entry));
         let sequence = e.call(0x0049_1040, &args![own, word]).u32();
         synchronised = e
@@ -3774,7 +3778,7 @@ pub fn fn_00952290(e: &mut Engine, this: Ptr<PlayerCharacter>) {
         .call(SETTING_FLOAT_POINTER, &args![ZOOM_TARGET_SETTING])
         .u32();
     let mut target = e.mem.f32(at);
-    let animation = player_character_get_animation(e, this, 0);
+    let animation = e.call(0x0095_0a60, &args![this, 0u32]).u32();
     if animation == 0 {
         return;
     }
@@ -4709,23 +4713,25 @@ fn focus_turn(
     e.set_global(FOCUS_SAVED_HEADING, heading as f32);
     let looking = e.call(0x0093_1d70, &args![player]).f64();
     e.set_global(FOCUS_SAVED_LOOKING, looking as f32);
-    player_character_set_first_person(e, this, 1);
+    e.call(0x0095_0110, &args![this, 1u32]);
     player_character_update_first_person_zoom(e, this);
-    player_character_update_temp_3rd_person(e, this);
+    e.call(0x0095_03d0, &args![this]);
     let camera = e.mem.u32(player + 0x190);
     e.call(0x009e_a3b0, &args![camera, 0x3fu32]);
     e.call(0x00c6_6210, &args![]);
     e.mem.set_u8(player + 0x64a, 1);
     e.vcall(player, 0x1e0, &args![]);
     e.call(0x0089_5110, &args![player, 1.0f32, 1.0f32]);
-    let animation = player_character_get_animation(e, this, 0);
+    let animation = e.call(0x0095_0a60, &args![this, 0u32]).u32();
     e.call(0x0088_85e0, &args![player, animation, 0.0f32]);
     e.mem.set_u8(player + 0x64a, 0);
     let frame_time = focus_frame_time(e) as f32;
     e.call(0x008d_3550, &args![player, frame_time]);
     let frame_time = focus_frame_time(e) as f32;
     let first_person = u8::from(e.mem.u8(player + 0x64a) == 0);
-    let animation = player_character_get_animation(e, this, first_person);
+    let animation = e
+        .call(0x0095_0a60, &args![this, u32::from(first_person)])
+        .u32();
     e.call(0x0088_85e0, &args![player, animation, frame_time]);
 }
 
@@ -4790,7 +4796,7 @@ pub fn fn_00953d00(e: &mut Engine, this: Ptr<PlayerCharacter>) {
     if e.mem.u8(player + 0x6cc) != 0
         && f64::from(e.mem.f32(player + 0x6d0)) > e.global::<f64>(GREET_TIMEOUT)
     {
-        player_character_reset_player_greet_flag(e, this);
+        e.call(0x0095_3ce0, &args![this]);
     }
 }
 
@@ -5210,7 +5216,7 @@ pub fn fn_00954610(
                 e.mem.set_u32(word, reference);
                 e.call(0x005a_e3d0, &args![player + 0x84c, word]);
             });
-            fn_00954910(e, Ptr::new(reference), 1);
+            e.call(0x0095_4910, &args![reference, 1u32]);
             e.call(0x0056_4d20, &args![reference, 1u32]);
         }
         e.call(0x008a_ded0, &args![this, selected, 0u32, 0u32]);
@@ -6773,7 +6779,7 @@ pub fn fn_00958ec0(e: &mut Engine, this: Ptr<PlayerCharacter>, first: u32, secon
     e.call(0x008a_a9a0, &args![this, first, second]);
     if e.call(0x0095_0bb0, &args![this, 1u32]).u32() != 0 {
         let third_person = e.get(this, PlayerCharacter::b3rdPerson);
-        player_character_set_first_person(e, this, u8::from(!third_person));
+        e.call(0x0095_0110, &args![this, u32::from(!third_person)]);
         if e.mem.u8(player + 0x64d) != 0 {
             player_character_force_temp_3rd_person(e, this, 1);
         }
@@ -7905,7 +7911,7 @@ pub fn fn_0095c730(e: &mut Engine, this: Ptr<PlayerCharacter>, buffer: u32) {
     }
     // 0095c7ee: the first-person zoom factor and model orientation (00952290).
     e.call(0x0095_2290, &args![this]);
-    let animation = player_character_get_animation(e, this, 1);
+    let animation = e.call(0x0095_0a60, &args![this, 1u32]).u32();
     e.call(0x0049_3bd0, &args![animation]);
     e.call(0x0094_ae40, &args![this, 1u32, 0u32]);
     let game_state = e.global::<u32>(GAME_STATE_POINTER);

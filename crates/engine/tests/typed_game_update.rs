@@ -17,7 +17,7 @@ use engine_core::extend::controls_alt;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
 use engine_typed::game_update::{
-    self, aim, cells, controls, frame, image_space, player, readers, scripts,
+    self, aim, cells, controls, frame, image_space, player, player_steps, readers, scripts,
 };
 
 /// Knobs and the stand-ins' hashes.
@@ -1228,11 +1228,11 @@ fn game_update_quadrant_marking() {
 #[test]
 fn game_update_registrations() {
     let funcs = (game_update::GAME_UPDATE.funcs)();
-    assert_eq!(funcs.len(), 124);
+    assert_eq!(funcs.len(), 154);
     let mut addrs: Vec<u32> = funcs.iter().map(|(a, _)| *a).collect();
     addrs.sort_unstable();
     addrs.dedup();
-    assert_eq!(addrs.len(), 124);
+    assert_eq!(addrs.len(), 154);
     // The script pass (`00455490`) is in `overridable.tsv` (a script or frame function may replace
     // it): every caller goes by address and no family registers it.
     assert!(!addrs.contains(&0x0045_5490));
@@ -2913,6 +2913,10 @@ const PW_PAGES: &[u32] = &[
 /// The one-instruction readers the batch's typed code does in place (and the batch 2 steps', for
 /// the image-space update the player's update can reach).
 const PW_IN_PLACE: &[u32] = &[
+    0x00c6_fd20,
+    0x00c6_fd40,
+    0x00c6_fd60,
+    0x0062_1270,
     0x007f_df30,
     0x0084_e3a0,
     0x007a_f430,
@@ -2965,6 +2969,21 @@ const PW_IN_PLACE: &[u32] = &[
 /// The other families' functions the batch's typed calls reach: by address here, standing in (the
 /// leaf family's point and bound and the C runtime's `_ftol2_sse` run their translations).
 const PW_OTHER: &[u32] = &[
+    // The player's steps' (batch 4).
+    0x0093_06d0,
+    0x008b_70d0,
+    0x0043_fcd0,
+    0x004a_e750,
+    0x0065_8930,
+    0x0087_7a30,
+    0x0044_0d80,
+    0x0044_1110,
+    0x0041_81e0,
+    0x0047_d3b0,
+    0x0048_3710,
+    0x0062_c430,
+    0x0049_3bd0,
+    0x0043_6aa0,
     0x0040_8840,
     0x0043_9180,
     0x0043_9ef0,
@@ -3205,32 +3224,72 @@ fn player_world(e: &mut Engine, seed: u32) -> u32 {
         0x007a_a720 B, 0x007b_8f10 I, 0x007d_0a70 Z, 0x007f_3b40 Z, 0x007f_52c0 B, 0x0080_fb00 Z,
         0x0082_2e00 B, 0x0082_ec10 I, 0x0085_09a0 Z, 0x0085_09f0 B, 0x0085_1230 B, 0x0085_12f0 B,
         0x0087_ce50 F, 0x0088_43a0 B, 0x0088_46e0 W, 0x0088_49c0 B, 0x0088_4f80 Z, 0x0088_5520 B,
-        0x0088_6360 Z, 0x0088_85e0 Z, 0x0088_8960 B, 0x0088_b880 B, 0x0088_c830 Z, 0x0088_d640 Z,
+        0x0088_6360 Z, 0x0088_8960 B, 0x0088_b880 B, 0x0088_c830 Z, 0x0088_d640 Z,
         0x0089_4900 B, 0x0089_4cc0 Z, 0x0089_4d60 B, 0x0089_4f90 Z, 0x0089_50f0 Z, 0x0089_5110 Z,
         0x0089_f4e0 I, 0x008a_0b10 F, 0x008a_16d0 B, 0x008a_1710 N, 0x008a_6840 Z, 0x008a_6970 B,
         0x008a_73e0 Z, 0x008a_7570 I, 0x008a_dcb0 N, 0x008b_3ef0 I, 0x008b_a600 Z, 0x008b_b650 Z,
         0x008b_bc10 B, 0x008b_bdb0 Z, 0x008b_c240 Z, 0x008c_3c40 Z, 0x008c_71b0 T, 0x008c_e390 I,
         0x008c_fbc0 N, 0x008d_3550 Z, 0x008d_51f0 B, 0x008d_5210 Z, 0x008f_ec10 R, 0x0092_2650 Z,
-        0x0093_06d0 I, 0x0093_1850 I, 0x0093_1d70 F, 0x0093_1ed0 Z, 0x0093_a5d0 B, 0x0093_a5f0 Z,
+        0x0093_06d0 N, 0x0093_1850 I, 0x0093_1d70 F, 0x0093_1ed0 Z, 0x0093_a5d0 B, 0x0093_a5f0 Z,
         0x0093_a640 B, 0x0093_a6f0 Z, 0x0093_a740 R, 0x0093_dd80 Z, 0x0093_df50 Z, 0x0093_e750 Z,
-        0x0093_e770 Z, 0x0093_e840 Z, 0x0094_4270 B, 0x0094_42a0 F, 0x0094_42c0 B, 0x0094_42e0 Z,
-        0x0094_4300 F, 0x0094_4320 R, 0x0094_4340 B, 0x0094_4360 B, 0x0094_4380 Z, 0x0094_43a0 F,
-        0x0094_43c0 B, 0x0094_43f0 F, 0x0094_4400 B, 0x0094_4430 B, 0x0094_4460 I, 0x0094_44a0 B,
-        0x0094_44d0 Z, 0x0094_45b0 B, 0x0094_62c0 Z, 0x0094_7b10 Z, 0x0094_81d0 Z, 0x0094_8310 B,
-        0x0094_ae40 Z, 0x0094_dbe0 Z, 0x0094_df80 Z, 0x0095_0090 B, 0x0095_00a0 Z, 0x0095_0110 Z,
-        0x0095_0340 Z, 0x0095_03d0 Z, 0x0095_0530 Z, 0x0095_0a60 P, 0x0095_1a10 Z, 0x0095_3c50 B,
-        0x0095_3c80 B, 0x0095_3d00 Z, 0x0095_3d40 Z, 0x0095_de30 Z, 0x0095_f6a0 Z, 0x0095_f6c0 Z,
-        0x0096_13c0 B, 0x0096_2190 Z, 0x0096_2350 Z, 0x0096_2d00 Z, 0x0096_3bf0 Z, 0x0096_3e00 Z,
+        0x0093_e770 Z, 0x0093_e840 Z, 0x0094_4270 B, 0x0094_42c0 B, 0x0094_42e0 Z,
+        0x0094_4300 F, 0x0094_4340 B, 0x0094_4360 B, 0x0094_4380 Z,
+        0x0094_43c0 B, 0x0094_43f0 F, 0x0094_4400 B, 0x0094_4460 I, 0x0094_44a0 B,
+        0x0094_45b0 B, 0x0094_62c0 Z, 0x0094_81d0 Z, 0x0094_8310 B,
+        0x0094_ae40 Z, 0x0094_dbe0 Z, 0x0094_df80 Z, 0x0095_0090 B, 0x0095_00a0 Z,
+        0x0095_0340 Z, 0x0095_1a10 Z, 0x0095_3c50 B,
+        0x0095_3c80 B, 0x0095_de30 Z, 0x0095_f6a0 Z, 0x0095_f6c0 Z,
+        0x0096_13c0 B, 0x0096_2190 Z,
         0x0096_3eb0 Z, 0x0096_4100 I, 0x0096_50a0 Z, 0x0096_5270 Z, 0x0096_6a20 F,
-        0x0096_7090 N, 0x0096_73d0 Z, 0x0096_78a0 B, 0x0096_7950 I, 0x0096_7a00 I, 0x0096_7ae0 B,
+        0x0096_7090 N, 0x0096_73d0 Z, 0x0096_7ae0 B,
         0x0096_7da0 I, 0x0096_8670 N, 0x0096_9c30 Z, 0x0096_a2d0 Z, 0x0096_e570 Z, 0x0097_3de0 Z,
         0x0097_4af0 Z, 0x0097_64a0 B, 0x009a_9350 F, 0x009a_b9a0 Z, 0x009b_b080 Z, 0x009c_71c0 N,
-        0x009c_8950 Z, 0x009c_a1f0 Z, 0x009e_a360 Z, 0x009e_a570 Z, 0x00a2_34c0 B, 0x00a2_35f0 I,
+        0x009c_8950 Z, 0x009c_a1f0 Z, 0x009e_a360 Z, 0x00a2_34c0 B, 0x00a2_35f0 I,
         0x00a7_05f0 Z, 0x00a7_1080 Z, 0x00aa_4db0 Z, 0x00ad_73b0 I, 0x00ad_7480 I, 0x00ad_7550 I,
         0x00ad_7c80 F, 0x00ad_7da0 Z, 0x00ad_7ec0 Z, 0x00ad_8830 Z, 0x00ad_88f0 Z, 0x00ad_8930 B,
         0x00ad_8ce0 B, 0x00ad_8da0 Z, 0x00b5_d9f0 Z, 0x00c3_dfa0 Z, 0x00c6_6230 Z, 0x00ca_1410 Z,
         0x00ec_43fb N, 0x00ec_7d40 I, 0x00fd_f060 I,
     );
+    // Batch 4: what the player's steps reach by address, and the slots they ask.
+    pw_standins!(
+        e,
+        0x0040_1030 Z, 0x0090_5330 Z, 0x004b_5a20 N, 0x0081_0660 N, 0x0096_2950 B, 0x0045_0f90 Z,
+        0x00c6_a0b0 Z, 0x00c6_a350 Z, 0x00c6_a270 Z, 0x004f_7030 Z, 0x004f_8360 R, 0x0057_5d70 N,
+        0x0058_6260 B, 0x0054_ddd0 N, 0x005a_4320 B, 0x0098_69a0 Z, 0x0099_31c0 C, 0x0050_4e60 I,
+        0x0048_cee0 B, 0x0045_6610 B, 0x0095_26b0 R, 0x008a_0c20 F, 0x0094_c3d0 F, 0x009c_8cc0 F,
+        0x009c_8d60 F, 0x0049_1180 Z, 0x005f_2630 B, 0x0089_7910 C, 0x0049_39d0 Z, 0x0057_9670 R,
+        0x008b_cdf0 B, 0x0088_8970 Z, 0x0056_7400 F, 0x0049_4390 Z, 0x0057_5b70 Z, 0x0062_c430 Z,
+        0x0049_3bd0 Z, 0x0047_d3b0 C,
+    );
+    // The process's animation (slot 0x1b8, behind the actor's `008b70d0`).
+    pw_slots!(e, 0 I, 0x178 Z, 0x494 Z, 0x4cc Z, 0x740 Z, 0x1b8 P);
+    // The list's remove (`00905330`): the node holding the item drops out (the head takes its
+    // successor's words, or empties), so the action list's walks end as the exe's do.
+    e.register(0x0090_5330, |e, a| {
+        let item = e.mem.u32(a[1]);
+        let (mut previous, mut node) = (0u32, a[0]);
+        for _ in 0..64 {
+            if node == 0 {
+                break;
+            }
+            let next = e.mem.u32(node + 4);
+            if e.mem.u32(node) == item {
+                if previous != 0 {
+                    e.mem.set_u32(previous + 4, next);
+                } else if next != 0 {
+                    let (moved, after) = (e.mem.u32(next), e.mem.u32(next + 4));
+                    e.mem.set_u32(node, moved);
+                    e.mem.set_u32(node + 4, after);
+                } else {
+                    e.mem.set_u32(node, 0);
+                }
+                break;
+            }
+            previous = node;
+            node = next;
+        }
+        pw_answer(e, a, 0x0090_5330, K::Z)
+    });
     // The player: every word the universal object, then its fields from the seed.
     let p = PW_PLAYER;
     for k in 0..0x400u32 {
@@ -3265,6 +3324,14 @@ fn player_world(e: &mut Engine, seed: u32) -> u32 {
         let v = if r(0x310 + n as u32) & 1 != 0 { UNI } else { 0 };
         e.mem.set_u32(p + field, v);
     }
+    // No action list (+0x60c, `00963bf0`) and no dropped references (the list at +0x84c,
+    // `00962350`): the steps' world gives them.
+    e.mem.set_u32(p + 0x60c, 0);
+    e.mem.set_u32(p + 0x84c, 0);
+    e.mem.set_u32(p + 0x850, 0);
+    // A forced activation (the word +0x688 `00944320` reads) in one world in eight.
+    let forced = if r(0x330) & 7 == 0 { UNI } else { 0 };
+    e.mem.set_u32(p + 0x688, forced);
     // A beam only with a weapon (slot 0x148 answers one): the exe reads the weapon's ammunition
     // per shot for it.
     if mix(seed ^ 0x5000_0148) & 1 == 0 {
@@ -3866,9 +3933,14 @@ fn game_update_auto_aim_chooses_a_best_actor() {
     );
 }
 
-/// Which of `rows` (a stand-in's tag each; `0x0045_7fe0 ^ 0x00fd_f060` stands for `00fdf060`)
+/// Which of `rows` (a stand-in's tag each; `0x0045_7fe0 ^ 0x00fd_f060` stands for `00fdf060`,
+/// [`REACH_VATS_ENDED`] for the V.A.T.S. ending's flag cleared)
 /// the translation of the player's update reaches in the world `world` makes for each seed and
 /// delta: how many runs reach each.
+/// The reach row of the V.A.T.S. ending (its view set by the typed `00950110`): the ended flag
+/// (`011f21d0`) set before the update and clear after.
+const REACH_VATS_ENDED: u32 = 0xffff_0001;
+
 fn update_reaches(
     rows: &[(&str, u32)],
     seeds: &[u32],
@@ -3880,8 +3952,13 @@ fn update_reaches(
         for &delta in deltas {
             let mut e = Engine::new_untyped_for_test();
             let p = world(&mut e, seed);
+            let ended = e.mem.u8(0x011f_21d0) != 0;
             e.call(0x0093_e860, &[p, delta]);
             for (row, t) in rows.iter().zip(taken.iter_mut()) {
+                if row.1 == REACH_VATS_ENDED {
+                    *t += u32::from(ended && e.mem.u8(0x011f_21d0) == 0);
+                    continue;
+                }
                 let tag = if row.1 == 0x0045_7fe0 ^ 0x00fd_f060 {
                     0x00fd_f060
                 } else {
@@ -3901,7 +3978,7 @@ fn update_reaches(
 fn game_update_player_update_reaches_its_parts() {
     let rows: [(&str, u32); 15] = [
         ("the attack control's test", 0x0088_43a0),
-        ("the V.A.T.S. ending's view", 0x0095_0110),
+        ("the V.A.T.S. ending's view", REACH_VATS_ENDED),
         ("the forced activation", 0x0051_9020),
         ("the view switch", 0x0094_81d0),
         ("the controlled player's end", 0x0088_d640),
@@ -3954,9 +4031,10 @@ fn activation_world(e: &mut Engine, seed: u32, state: u32, controlled: u32) -> u
     e.mem.set_u32(PW_CLASS, u32::MAX);
     e.mem.set_u32(PW_INFO_CALLS, 0);
     pw_standins!(
-        e, 0x0094_4320 Z, 0x008f_ec10 Z, 0x0096_7ae0 Z, 0x0070_2360 Z, 0x0070_3350 Z,
-        0x0094_4340 Z,
+        e, 0x008f_ec10 Z, 0x0096_7ae0 Z, 0x0070_2360 Z, 0x0070_3350 Z, 0x0094_4340 Z,
     );
+    // No forced activation: the player's word +0x688 (`00944320`, this family's typed reader).
+    e.mem.set_u32(p + 0x688, 0);
     pw_slots!(e, 0x22c Z, 0x234 Z, 0x2e8 Z);
     e.register(0x0093_a740, |e, a| {
         pw_answer(e, a, 0x0093_a740, K::At(PW_CONTROLLED))
@@ -4090,7 +4168,7 @@ fn pressed_seam(e: &mut Engine, a: &[u32], k: u32) -> Option<u32> {
 
 /// The pressed world: [`activation_world`] for `seed`, not under control and let through, with a
 /// reference under the crosshair (`00703350`) whose activate entry points list something in half
-/// the worlds (`005e58f0`), a gamepad in the odd ones, and the aim (6), attack (7), jump (0xc), wait (0xf), V.A.T.S. (0x10) and ammo
+/// the worlds (`005e58f0`), a gamepad in another quarter, and the aim (6), attack (7), jump (0xc), wait (0xf), V.A.T.S. (0x10) and ammo
 /// swap (0x12) controls bound to keys 0x20 to 0x25, each down or not, and pressed or held, by the
 /// seed. `ext` turns the extenders on as [`PW_EXTENDERS`] says. Answers the player.
 fn pressed_world(e: &mut Engine, seed: u32, ext: u32) -> u32 {
@@ -4098,26 +4176,30 @@ fn pressed_world(e: &mut Engine, seed: u32, ext: u32) -> u32 {
     let (jip, answer, users, alt, left, right) = PW_EXTENDERS[ext as usize];
     // Not busy (slots 0x230, 0x4bc, the word +0x108), not grabbing (+0x63c); nothing in the second
     // activation's way (`00568680`, the reference's slot 0x224, the distance tests `00885520`, a
-    // weapon out: slot 0x4c8), and its entry points' path with the seam (`007aa720`); the run bit
-    // not refused (slot 0x358, `008bbc10`).
-    pw_slots!(e, 0x230 Z, 0x4bc Z, 0x224 Z, 0x4c8 Z, 0x358 Z);
+    // weapon out: slot 0x4c8, the reference's process's state: slot 0x610), and its entry points'
+    // path with the seam (`007aa720`); the run bit not refused (slot 0x358, `008bbc10`).
+    pw_slots!(e, 0x230 Z, 0x4bc Z, 0x224 Z, 0x4c8 Z, 0x358 Z, 0x610 Z);
     pw_standins!(
         e, 0x0070_3350 P, 0x0056_8680 Z, 0x0088_5520 Z, 0x008b_bc10 Z, 0x007a_a720 One,
     );
     e.mem.set_u32(p + 0x108, 0);
     e.mem.set_u32(p + 0x63c, 0);
+    // No V.A.T.S. ending this frame: its view switch (`00950110`) would leave the wanted view
+    // apart from the view and block the activation.
+    e.mem.set_u8(0x011f_21d0, 0);
     // The attack hold not done yet; always run, the run control (9) up, light enough to run.
     e.mem.set_u8(0x011e_0bc1, 0);
     e.mem.set_u8(p + 0x651, 1);
     e.mem.set_f32(p + 0x640, 0.0);
-    // A gamepad (the platform swap on) in half the worlds, for the sticks' dead zones.
-    let pad = (seed & 1) as u8;
+    // A gamepad (the platform swap on) in a quarter of the worlds, for the sticks' dead zones
+    // (the others press activate on the keyboard).
+    let pad = u8::from(seed % 4 == 1);
     e.mem.set_u8(0x011f_35c8, pad);
     e.mem.set_u8(0x011d_8a84, pad);
     e.mem.set_u8(0x011d_8c4c + 4, 0);
     e.register(0x005e_58f0, |e, a| {
-        // Something listed in half the worlds (the other half takes the seam's path).
-        if a[0] == 0x1b && e.mem.u32(PW_SEED) & 2 != 0 {
+        // Something listed in a quarter of the worlds (the others take the seam's path).
+        if a[0] == 0x1b && e.mem.u32(PW_SEED) % 4 == 2 {
             e.mem.set_u32(a[3], UNI);
         }
         pw_answer(e, a, 0x005e_58f0, K::Z)
@@ -4694,4 +4776,701 @@ fn game_update_controls_quick_key_toggle() {
         })
         .run()
         .assert_same();
+}
+
+// ---------------------------------------------------------------------------------------------
+// Batch 4: the player's per-frame steps (`player_steps`), in the player's world with their own
+// objects in its free words (+0x1200 on): a character controller and its bodies' holders, the
+// action list, the picked and dropped references, the border regions and the player mover.
+
+const ST_CONTROLLER_WORD: u32 = PW + 0x1200;
+const ST_CONTROLLER: u32 = PW + 0x1210;
+const ST_SUPPORT: u32 = PW + 0x1880;
+const ST_STANDING: u32 = PW + 0x18c0;
+const ST_BUMPED: u32 = PW + 0x1900;
+const ST_NODES: u32 = PW + 0x1a00;
+const ST_ACTIONS: u32 = PW + 0x1a80;
+const ST_DROPPED: u32 = PW + 0x1b00;
+const ST_PICKED: u32 = PW + 0x1b40;
+const ST_REGIONS: u32 = PW + 0x1c00;
+const ST_REGION_ITEMS: u32 = PW + 0x1c40;
+const ST_REGION: u32 = PW + 0x1c80;
+const ST_BORDERS: u32 = PW + 0x1d00;
+const ST_MOVER: u32 = PW + 0x1e00;
+const ST_SIDE: u32 = PW + 0x1f00;
+/// The picked references' list (`011e0ae8`).
+const ST_PICKER_LIST: u32 = 0x011e_0ae8;
+/// The timers' floats: the turns and the action ages reach each side of 0, NaN and -0.
+const ST_FLOATS: &[u32] = &[
+    0x0000_0000,
+    0x8000_0000,
+    0x3f00_0000,
+    0xbf80_0000,
+    0x4000_0000,
+    0x7fc0_0000,
+    0x40c0_0000,
+    0x4080_0000,
+    0x7f80_0001,
+];
+
+/// The knobs of #1305's review (REVIEW-1305): the vector's z `00494390` writes and the scale
+/// `00567400` answers (the height correction; the products the 24-bit and 53-bit roundings tell
+/// apart), the slots 0x3e4 and 0x40c's answers (the temporary third person's end), the call at which
+/// `004f8360` answers true (the border hit) and whether it did, slot 0x22c's answer (the restored
+/// distance's copy), `009931c0`'s searching count, and the second picked and dropped reference's
+/// vtable (slot 0x1d0 the opposite of the first's, so kept and removed references mix in one walk).
+const ST_KNOB_Z: u32 = PW + 0x1f40;
+const ST_KNOB_SCALE: u32 = PW + 0x1f44;
+const ST_KNOB_3E4: u32 = PW + 0x1f48;
+const ST_KNOB_40C: u32 = PW + 0x1f4c;
+const ST_KNOB_BORDER: u32 = PW + 0x1f50;
+const ST_BORDER_CALLS: u32 = PW + 0x1f54;
+const ST_BORDER_HIT: u32 = PW + 0x1f58;
+const ST_KNOB_22C: u32 = PW + 0x1f5c;
+const ST_KNOB_SEARCH: u32 = PW + 0x1f60;
+const ST_REF_VT: u32 = PW + 0xa000;
+/// The z values: products the 24-bit and 53-bit roundings tell apart (1 + 2^-23 against a scale of
+/// 1 - 2^-24 under 007f: the exe's offset 2^-23, the old f64 step 2^-24 + 2^-47), a negative one, a
+/// denormal, a signalling NaN, and 0 (the gate's exit).
+const ST_Z: &[u32] = &[
+    0x3f80_0001,
+    0x3fff_ffff,
+    0xbf80_0003,
+    0x0000_0003,
+    0x7f80_0001,
+    0,
+];
+/// The reference's scale (`00567400`): just below and above 1.0, 1.0 (the exit), a NaN.
+const ST_SCALES: &[u32] = &[0x3f7f_ffff, 0x3f80_0001, 0x3f80_0000, 0x7fc0_0000];
+/// The frame's seconds: 1/30, 1/60 and a denormal (a product with them is not exact).
+const ST_SECONDS: &[u32] = &[0x3d08_8889, 0x3c88_8889, 0x0000_0005];
+
+/// The opposite of the first reference's slot 0x1d0 (an `N` stand-in: the object or 0).
+fn st_other_root(e: &mut Engine, a: &[u32]) -> Ret {
+    fold(e, HASH, 0x5000_0f00, &[a[0]]);
+    let r = mix(e.mem.u32(PW_SEED) ^ (0x5000_0000 | 0x1d0));
+    ret(if r & 1 != 0 { 0 } else { UNI })
+}
+
+/// The player's world for `seed` with batch 4's objects; answers the player.
+fn steps_world(e: &mut Engine, seed: u32) -> u32 {
+    let p = player_world(e, seed);
+    let r = |n: u32| mix(seed.wrapping_mul(0x0100_0193) ^ (0x0007_0000 + n));
+    let float = |n: u32| ST_FLOATS[r(n) as usize % ST_FLOATS.len()];
+    // The character controller (`009306d0` answers the word at ST_CONTROLLER_WORD) and its bodies:
+    // the support (+0x60c), the standing (+0x630, sometimes the support's) and the bumped (+0x638).
+    e.register(0x0093_06d0, |e, a| {
+        pw_answer(e, a, 0x0093_06d0, K::At(ST_CONTROLLER_WORD))
+    });
+    let controller = if r(1) % 4 == 0 { 0 } else { ST_CONTROLLER };
+    e.mem.set_u32(ST_CONTROLLER_WORD, controller);
+    let body = |n: u32| if r(n) % 3 == 0 { 0 } else { UNI };
+    e.mem.set_u32(ST_SUPPORT + 0xc, body(2));
+    e.mem.set_u32(
+        ST_STANDING + 0xc,
+        if r(3) & 1 != 0 { body(2) } else { UNI2 },
+    );
+    e.mem.set_u32(ST_BUMPED + 0xc0, body(4));
+    for (slot, holder, n) in [
+        (0x60cu32, ST_SUPPORT, 5u32),
+        (0x630, ST_STANDING, 6),
+        (0x638, ST_BUMPED, 7),
+    ] {
+        let value = if r(n) % 5 == 0 { 0 } else { holder };
+        e.mem.set_u32(ST_CONTROLLER + slot, value);
+    }
+    // The action list (+0x60c): up to four nodes, an empty item sometimes last, kinds 5, 8, 9 and
+    // 3, timers on each side of 0, objects or none.
+    let count = r(8) % 5;
+    e.mem
+        .set_u32(p + 0x60c, if count == 0 { 0 } else { ST_NODES });
+    for i in 0..count {
+        let node = ST_NODES + 8 * i;
+        let action = ST_ACTIONS + 0x10 * i;
+        let item = if i + 1 == count && r(9) % 4 == 0 {
+            0
+        } else {
+            action
+        };
+        e.mem.set_u32(node, item);
+        e.mem
+            .set_u32(node + 4, if i + 1 < count { node + 8 } else { 0 });
+        e.mem
+            .set_u32(action, [5u32, 8, 9, 3][(r(10 + i) % 4) as usize]);
+        e.mem.set_u32(action + 4, float(20 + i));
+        e.mem
+            .set_u32(action + 8, if r(30 + i) & 1 != 0 { UNI } else { 0 });
+    }
+    // The picked references (`011e0ae8`, its first node in place) and the dropped ones (+0x84c).
+    for (head, more, n) in [
+        (ST_PICKER_LIST, ST_PICKED, 40u32),
+        (p + 0x84c, ST_DROPPED, 50),
+    ] {
+        let count = r(n) % 4;
+        e.mem.set_u32(head, 0);
+        e.mem.set_u32(head + 4, 0);
+        for i in 0..count {
+            let node = if i == 0 { head } else { more + 8 * (i - 1) };
+            // An empty item only on the dropped list (its walk tests it; the picked walk does not).
+            let item = if n == 50 && r(n + 1 + i) % 5 == 0 {
+                0
+            } else {
+                PW_REFS + 0x100 * (i % 2)
+            };
+            e.mem.set_u32(node, item);
+            e.mem
+                .set_u32(node + 4, if i + 1 < count { more + 8 * i } else { 0 });
+        }
+    }
+    // The border regions (+0x7b0): an array (`00658930` +0xa count, `00877a30` +4 items) of
+    // regions (+8 flags for `00440d80`) with their border lists (`00441110`).
+    e.mem.set_u8(p + 0x79c, u8::from(r(60) % 4 == 0));
+    let regions = if r(61) % 3 == 0 { 0 } else { ST_REGIONS };
+    e.mem.set_u32(p + 0x7b0, regions);
+    let region_count = r(62) % 3;
+    e.mem.set_u32(ST_REGIONS + 4, ST_REGION_ITEMS);
+    e.mem.set_u16(ST_REGIONS + 0xa, region_count as u16);
+    for i in 0..region_count {
+        let region = ST_REGION + 0x20 * i;
+        e.mem.set_u32(ST_REGION_ITEMS + 4 * i, region);
+        e.mem
+            .set_u32(region + 8, if r(63 + i) & 1 != 0 { 0x20 } else { 0 });
+        let borders = ST_BORDERS + 0x20 * i;
+        for at in [0x10u32, 0x14, 0x18, 0x1c] {
+            e.mem
+                .set_u32(region + at, if r(66 + i) % 3 == 0 { 0 } else { borders });
+        }
+        e.mem.set_u32(borders, UNI);
+        e.mem.set_u32(
+            borders + 4,
+            if r(69 + i) & 1 != 0 { borders + 8 } else { 0 },
+        );
+        e.mem.set_u32(borders + 8, UNI2);
+        e.mem.set_u32(borders + 12, 0);
+    }
+    // The combat group and timer, the greeting and its timer, the counter-attack timer.
+    e.mem
+        .set_u32(p + 0xd64, if r(70) & 1 != 0 { UNI } else { 0 });
+    e.mem.set_u32(p + 0xd6c, float(71));
+    e.mem.set_u8(p + 0x6cc, (r(72) & 1) as u8);
+    e.mem.set_u32(p + 0x6d0, float(73));
+    e.mem.set_u32(p + 0xe28, float(74));
+    e.mem.set_u32(p + 0x10c, float(75));
+    e.mem.set_f64(0x0102_0998, 5.0);
+    // The views: the temporary ones and their switch-backs, the first-person model and animation,
+    // the vanity and camera-switch flags, the restored distance (sometimes a signalling NaN).
+    for (n, field) in [0x64au32, 0x64c, 0x64d, 0x64e, 0x64f, 0x650]
+        .into_iter()
+        .enumerate()
+    {
+        e.mem.set_u8(p + field, (r(80 + n as u32) & 1) as u8);
+    }
+    e.mem
+        .set_u32(p + 0x694, if r(90) & 1 != 0 { UNI } else { 0 });
+    e.mem
+        .set_u32(p + 0x690, if r(91) & 1 != 0 { UNI2 } else { 0 });
+    for (n, flag) in [
+        0x011e_07b8u32,
+        0x011e_07b9,
+        0x011f_21d0,
+        0x011f_21d1,
+        0x011e_0780,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        e.mem.set_u8(flag, u8::from(r(92 + n as u32) % 3 == 0));
+    }
+    e.mem.set_u32(0x011c_d618, float(97));
+    e.mem.set_u32(0x011c_df2c, float(98));
+    e.mem.set_u8(0x011e_08e4, u8::from(r(99) % 4 != 0));
+    e.mem.set_u32(0x011c_3ea8, r(100) % 3);
+    e.mem
+        .set_u32(0x011f_2250 + 8, [4u32, 0, 1][(r(101) % 3) as usize]);
+    e.mem
+        .set_u32(0x011f_21cc, if r(102) & 1 != 0 { p } else { 0 });
+    e.mem.set_u32(p + 0x414, r(103));
+    e.mem.set_u32(p + 0x688, r(104));
+    // The player mover: its actor (the player), side vector, move mode, last turn, turn time.
+    e.mem.set_u32(ST_MOVER + 0x28, p);
+    e.mem.set_u32(ST_MOVER + 0x94, r(110) & 0x7ff);
+    e.mem.set_u32(ST_MOVER + 0x98, r(111) & 0x30);
+    e.mem.set_u32(ST_MOVER + 0x9c, float(112));
+    for k in 0..3u32 {
+        e.mem.set_u32(ST_SIDE + 4 * k, float(113 + k));
+    }
+    // REVIEW-1305 M1: the height correction of `008885e0` reached. `00494390` writes the vector's z
+    // (the knob), `00567400` answers the scale (the knob: z by the seed modulo 6, the scale by the
+    // seed over 6, so seeds 1 to 24 hold every pair), the copied vector `011f426c` is not zero, and
+    // the frame's seconds vary.
+    e.mem.set_u32(ST_KNOB_Z, ST_Z[(seed % 6) as usize]);
+    e.mem
+        .set_u32(ST_KNOB_SCALE, ST_SCALES[((seed / 6) % 4) as usize]);
+    e.register(0x0049_4390, |e, a| {
+        let answer = pw_answer(e, a, 0x0049_4390, K::Z);
+        let z = e.mem.u32(ST_KNOB_Z);
+        e.mem.set_u32(a[1].wrapping_add(8), z);
+        answer
+    });
+    e.register(0x0056_7400, |e, a| {
+        let answer = pw_answer(e, a, 0x0056_7400, K::Z);
+        let scale = e.mem.u32(ST_KNOB_SCALE);
+        Ret {
+            eax: scale,
+            st0: f64::from(f32::from_bits(scale)),
+            ..answer
+        }
+    });
+    for k in 0..3u32 {
+        e.mem.set_u32(0x011f_426c + 4 * k, float(120 + k));
+    }
+    e.mem
+        .set_u32(0x011f_6394 + 0xc, ST_SECONDS[(r(123) % 3) as usize]);
+    // M2: the temporary third person's end (slot 0x3e4 -1 and slot 0x40c 0 with +0x64d set and both
+    // vanity bytes clear) in a third of the seeds, each slot's answer on its own in the others; the
+    // border region's hit at the first or the second test, or none.
+    let third_end = r(130) % 3 == 0;
+    e.mem.set_u32(
+        ST_KNOB_3E4,
+        if third_end || r(131) & 1 != 0 {
+            0xffff_ffff
+        } else {
+            7
+        },
+    );
+    e.mem.set_u32(
+        ST_KNOB_40C,
+        if third_end || r(132) & 1 != 0 { 0 } else { UNI },
+    );
+    if third_end {
+        e.mem.set_u8(p + 0x64d, 1);
+        e.mem.set_u8(0x011e_07b8, 0);
+        e.mem.set_u8(0x011e_07b9, 0);
+    }
+    e.register(PW_SLOT_FN + 0x3e4, |e, a| {
+        pw_answer(e, a, 0x5000_0000 | 0x3e4, K::At(ST_KNOB_3E4))
+    });
+    e.register(PW_SLOT_FN + 0x40c, |e, a| {
+        pw_answer(e, a, 0x5000_0000 | 0x40c, K::At(ST_KNOB_40C))
+    });
+    e.mem.set_u32(ST_KNOB_BORDER, r(133) % 3);
+    e.register(0x004f_8360, |e, a| {
+        let calls = e.mem.u32(ST_BORDER_CALLS);
+        e.mem.set_u32(ST_BORDER_CALLS, calls + 1);
+        let hit = calls == e.mem.u32(ST_KNOB_BORDER);
+        if hit {
+            e.mem.set_u32(ST_BORDER_HIT, 1);
+        }
+        let answer = pw_answer(e, a, 0x004f_8360, K::Z);
+        Ret {
+            eax: u32::from(hit),
+            ..answer
+        }
+    });
+    // M3: the second picked and dropped reference answers slot 0x1d0 the other way, so one walk
+    // keeps one and removes the other; the picked list's keep test (`00962950`) answers as before.
+    for slot in (0..0x800u32).step_by(4) {
+        let word = e.mem.u32(PW_VT + slot);
+        e.mem.set_u32(ST_REF_VT + slot, word);
+    }
+    e.register(PW_SLOT_FN + 0xf00, st_other_root);
+    e.mem.set_u32(ST_REF_VT + 0x1d0, PW_SLOT_FN + 0xf00);
+    e.mem.set_u32(PW_REFS + 0x100, ST_REF_VT);
+    // L3: slot 0x22c answers true (the camera's distance restored) in a quarter of the seeds, and
+    // then the distance is a signalling NaN.
+    let restore_nan = r(134) % 4 == 0;
+    e.mem
+        .set_u32(ST_KNOB_22C, u32::from(restore_nan || r(135) % 8 == 0));
+    if restore_nan {
+        e.mem.set_u32(0x011c_d618, 0x7f80_0001);
+    }
+    e.register(PW_SLOT_FN + 0x22c, |e, a| {
+        pw_answer(e, a, 0x5000_0000 | 0x22c, K::At(ST_KNOB_22C))
+    });
+    // N4: the weapon data getter answers an object or 0, the controller's reference reader 0
+    // sometimes, and the searching count `009931c0` writes is the count it answers in half the
+    // seeds (+0xdf1 set) and one more in the others.
+    pw_standins!(e, 0x0050_4e60 N, 0x0056_f930 N);
+    e.mem.set_u32(ST_KNOB_SEARCH, r(136) & 1);
+    e.register(0x0099_31c0, |e, a| {
+        let answer = pw_answer(e, a, 0x0099_31c0, K::C);
+        let count = answer.eax.wrapping_add(e.mem.u32(ST_KNOB_SEARCH));
+        e.mem.set_u32(a[2], count);
+        answer
+    });
+    p
+}
+
+/// The steps' Diffs: [`PlayerPass::players`] with the readers they call at their own level by
+/// typed call (the reference's position, the family's readers) compared, and the controller's
+/// bodies' readers done in place.
+trait StepsPass {
+    fn player_steps(self) -> Diff;
+}
+
+impl StepsPass for Diff {
+    fn player_steps(self) -> Diff {
+        let in_place: Vec<u32> = PW_IN_PLACE
+            .iter()
+            .copied()
+            .filter(|a| ![0x0043_6aa0, 0x004e_af60, 0x0050_d4a0].contains(a))
+            .collect();
+        // The leaf word reader (`0044ddc0`) the other families' typed code reaches: the leaf
+        // family's own tests run it.
+        self.family(&game_update::GAME_UPDATE)
+            .goes_by_address(PW_OTHER)
+            .goes_by_address(&[0x0044_ddc0])
+            .ignore_calls(&in_place)
+    }
+}
+
+#[test]
+fn game_update_steps_readers() {
+    Diff::new(entry!(0x0095_0a60, player_steps::animation(u32, u8) -> u32))
+        .player_steps()
+        .inputs(&[Input::Of(PW_SEEDS), Input::Of(&[0, 1])])
+        .setup(|e, case| vec![steps_world(e, case.word(0)), case.word(1)])
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0095_0b60, player_steps::player_3d(u32) -> u32))
+        .player_steps()
+        .inputs(&[Input::Of(PW_SEEDS)])
+        .setup(|e, case| vec![steps_world(e, case.word(0))])
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0094_42a0, player_steps::float_10c(u32) -> f32))
+        .player_steps()
+        .inputs(&[Input::Of(PW_SEEDS)])
+        .setup(|e, case| vec![steps_world(e, case.word(0))])
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0094_4320, player_steps::word_688(u32) -> u32))
+        .player_steps()
+        .inputs(&[Input::Of(PW_SEEDS)])
+        .setup(|e, case| vec![steps_world(e, case.word(0))])
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0094_43a0, player_steps::counter_attack_timer(u32) -> f32))
+        .player_steps()
+        .inputs(&[Input::Of(PW_SEEDS)])
+        .setup(|e, case| vec![steps_world(e, case.word(0))])
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0094_4430, player_steps::flag_20000(u32) -> bool))
+        .player_steps()
+        .inputs(&[Input::Of(PW_SEEDS)])
+        .setup(|e, case| vec![steps_world(e, case.word(0))])
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0095_4910, player_steps::set_flag_400000(u32, u8)))
+        .player_steps()
+        .inputs(&[Input::Of(PW_SEEDS), Input::Of(&[0, 1])])
+        .setup(|e, case| {
+            let p = steps_world(e, case.word(0));
+            e.mem.set_u32(p + 8, mix(case.word(0)));
+            vec![p, case.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn game_update_steps_actions() {
+    Diff::new(entry!(
+        0x0096_3e00,
+        player_steps::remove_player_action(u32, u32, u32)
+    ))
+    .player_steps()
+    .inputs(&[
+        Input::Of(PW_SEEDS),
+        Input::Of(&[5, 8, 9, 3]),
+        Input::Of(&[0, UNI]),
+    ])
+    .setup(|e, case| vec![steps_world(e, case.word(0)), case.word(1), case.word(2)])
+    .run()
+    .assert_same();
+    Diff::new(entry!(0x0096_3bf0, player_steps::age_actions(u32)))
+        .player_steps()
+        .inputs(&[Input::Of(PW_SEEDS)])
+        .setup(|e, case| vec![steps_world(e, case.word(0))])
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0096_2d00, player_steps::update_picked(u32)))
+        .player_steps()
+        .inputs(&[Input::Of(PW_SEEDS)])
+        .setup(|e, case| vec![steps_world(e, case.word(0))])
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0096_2350, player_steps::activate_dropped(u32)))
+        .player_steps()
+        .inputs(&[Input::Of(PW_SEEDS)])
+        .setup(|e, case| vec![steps_world(e, case.word(0))])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn game_update_steps_controller_bodies() {
+    Diff::new(entry!(0x0096_7950, player_steps::standing_reference(u32) -> u32))
+        .player_steps()
+        .inputs(&[Input::Of(PW_SEEDS)])
+        .setup(|e, case| vec![steps_world(e, case.word(0))])
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0096_7a00, player_steps::bumped_reference(u32) -> u32))
+        .player_steps()
+        .inputs(&[Input::Of(PW_SEEDS)])
+        .setup(|e, case| vec![steps_world(e, case.word(0))])
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0096_78a0, player_steps::standing_on_furniture(u32) -> bool))
+        .player_steps()
+        .inputs(&[Input::Of(PW_SEEDS)])
+        .setup(|e, case| vec![steps_world(e, case.word(0))])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn game_update_steps_border_and_combat() {
+    Diff::new(entry!(0x0094_7b10, player_steps::check_border_region(u32)))
+        .player_steps()
+        .inputs(&[Input::Of(PW_SEEDS)])
+        .setup(|e, case| vec![steps_world(e, case.word(0))])
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x0094_7c90,
+        player_steps::set_last_good_position(u32)
+    ))
+    .player_steps()
+    .inputs(&[Input::Of(PW_SEEDS)])
+    .setup(|e, case| vec![steps_world(e, case.word(0))])
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0094_44d0,
+        player_steps::update_player_combat(u32, f32)
+    ))
+    .player_steps()
+    .inputs(&[
+        Input::Of(PW_SEEDS),
+        Input::Of(&[0x3d88_8889, 0xbf80_0000, 0x7fc0_0000]),
+    ])
+    .setup(|e, case| vec![steps_world(e, case.word(0)), case.word(1)])
+    .run()
+    .assert_same();
+    Diff::new(entry!(0x0095_3ce0, player_steps::reset_greet(u32)))
+        .player_steps()
+        .inputs(&[Input::Of(PW_SEEDS)])
+        .setup(|e, case| vec![steps_world(e, case.word(0))])
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0095_3d00, player_steps::greet_timeout(u32)))
+        .player_steps()
+        .inputs(&[Input::Of(PW_SEEDS)])
+        .setup(|e, case| vec![steps_world(e, case.word(0))])
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0095_3d40, player_steps::greet_timer(u32)))
+        .player_steps()
+        .inputs(&[Input::Of(PW_SEEDS)])
+        .setup(|e, case| vec![steps_world(e, case.word(0))])
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0095_4cc0, player_steps::below_value_2e(u32) -> bool))
+        .player_steps()
+        .inputs(&[Input::Of(PW_SEEDS)])
+        .setup(|e, case| vec![steps_world(e, case.word(0))])
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0093_ac20, player_steps::actor_value_sum(u32, u32) -> i32))
+        .player_steps()
+        .inputs(&[Input::Of(PW_SEEDS), Input::Of(&[0x2e, 0x10])])
+        .setup(|e, case| vec![steps_world(e, case.word(0)) + 0xa4, case.word(1)])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn game_update_steps_views() {
+    Diff::new(entry!(
+        0x0095_0530,
+        player_steps::update_temp_first_person(u32)
+    ))
+    .player_steps()
+    .inputs(&[Input::Of(PW_SEEDS)])
+    .setup(|e, case| vec![steps_world(e, case.word(0))])
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0095_03d0,
+        player_steps::update_temp_third_person(u32)
+    ))
+    .player_steps()
+    .inputs(&[Input::Of(PW_SEEDS)])
+    .setup(|e, case| vec![steps_world(e, case.word(0))])
+    .run()
+    .assert_same();
+    Diff::new(entry!(0x0095_0110, player_steps::set_first_person(u32, u8) -> bool))
+        .player_steps()
+        .inputs(&[Input::Of(PW_SEEDS), Input::Of(&[0, 1])])
+        .setup(|e, case| vec![steps_world(e, case.word(0)), case.word(1)])
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0095_0930, player_steps::update_animations(u32)))
+        .player_steps()
+        .inputs(&[Input::Of(PW_SEEDS)])
+        .setup(|e, case| vec![steps_world(e, case.word(0))])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn game_update_steps_mover_and_movement() {
+    Diff::new(entry!(0x009e_a570, player_steps::set_side(u32, u32)))
+        .player_steps()
+        .inputs(&[Input::Of(PW_SEEDS)])
+        .setup(|e, case| {
+            steps_world(e, case.word(0));
+            vec![ST_MOVER, ST_SIDE]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x009e_a2f0,
+        player_steps::update_turn_timer(u32, f32)
+    ))
+    .player_steps()
+    .inputs(&[
+        Input::Of(PW_SEEDS),
+        Input::Of(&[0x3d88_8889, 0x4000_0000, 0x7f80_0001]),
+    ])
+    .setup(|e, case| {
+        steps_world(e, case.word(0));
+        vec![ST_MOVER, case.word(1)]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(0x009e_a3e0, player_steps::force_move_mode(u32, u32)))
+        .player_steps()
+        .inputs(&[
+            Input::Of(PW_SEEDS),
+            Input::Of(&[0, 0x10, 0x400, 0x430, 0x21]),
+        ])
+        .setup(|e, case| {
+            steps_world(e, case.word(0));
+            vec![ST_MOVER, case.word(1)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x0088_85e0,
+        player_steps::update_animation_movement(u32, u32, f32)
+    ))
+    .player_steps()
+    .inputs(&[
+        Input::Of(PW_SEEDS),
+        Input::Of(&[0, UNI, UNI2]),
+        Input::Of(&[0, 1]),
+    ])
+    .setup(|e, case| {
+        let p = steps_world(e, case.word(0));
+        // The player, or another actor (the universal object).
+        let this = if case.word(2) == 0 { p } else { UNI };
+        vec![this, case.word(1), 0x3d88_8889]
+    })
+    .run()
+    .assert_same();
+}
+
+/// REVIEW-1305 M1: `008885e0`'s height correction over every z and scale pair and the three frame
+/// seconds, the rescale gate open (slot 0x214 answers kind 3, the animation not the first-person
+/// one): the product rounded to 24 bits first, the difference, the height and `00575b70`'s float.
+#[test]
+fn game_update_steps_movement_offset() {
+    Diff::new(entry!(
+        0x0088_85e0,
+        player_steps::update_animation_movement(u32, u32, f32)
+    ))
+    .player_steps()
+    .inputs(&[
+        Input::Of(&[1, 2]),
+        Input::Of(ST_Z),
+        Input::Of(ST_SCALES),
+        Input::Of(ST_SECONDS),
+    ])
+    .setup(|e, case| {
+        let p = steps_world(e, case.word(0));
+        e.mem.set_u32(ST_KNOB_Z, case.word(1));
+        e.mem.set_u32(ST_KNOB_SCALE, case.word(2));
+        e.mem.set_u32(0x011f_6394 + 0xc, case.word(3));
+        e.mem.set_u32(p + 0x690, UNI2);
+        e.register(PW_SLOT_FN + 0x214, |e, a| {
+            fold(e, HASH, 0x5000_0214, &[a[0]]);
+            ret(3)
+        });
+        vec![p, UNI, 0x3d88_8889]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The steps' worlds reach the arms REVIEW-1305 found unreached, each in some seed: the temporary
+/// third person's end, the border region's hit, a picked walk that keeps a reference before one it
+/// removes (the restart re-tests it) and a dropped walk that keeps a reference before one it
+/// removes, `00575b70` in the animation movement, and the restored camera distance copied from a
+/// signalling NaN (quieted).
+#[test]
+fn game_update_steps_reach_their_arms() {
+    let mut rows = [0u32; 6];
+    for &seed in PW_SEEDS {
+        let world = |e: &mut Engine| steps_world(e, seed);
+        let mut e = Engine::new_untyped_for_test();
+        let p = world(&mut e);
+        let before = e.mem.u8(p + 0x64d);
+        e.call(0x0095_03d0, &[p]);
+        rows[0] += u32::from(before != 0 && e.mem.u8(p + 0x64d) == 0);
+        let mut e = Engine::new_untyped_for_test();
+        let p = world(&mut e);
+        e.call(0x0094_7b10, &[p]);
+        rows[1] += e.mem.u32(ST_BORDER_HIT);
+        // The walks' lists as built: which entries a walk keeps and which it removes.
+        let mut e = Engine::new_untyped_for_test();
+        let p = world(&mut e);
+        let first_root = mix(seed ^ (0x5000_0000 | 0x1d0)) & 1 != 0;
+        let keeps = mix(seed ^ 0x0096_2950) & 1 != 0;
+        let entries = |e: &Engine, head: u32| {
+            let mut out = Vec::new();
+            let mut node = head;
+            while node != 0 && (e.mem.u32(node) != 0 || e.mem.u32(node + 4) != 0) {
+                out.push(e.mem.u32(node));
+                node = e.mem.u32(node + 4);
+            }
+            out
+        };
+        let rooted = |item: u32| item != 0 && ((item == PW_REFS) == first_root);
+        let kept_then_removed = |kept: &dyn Fn(u32) -> bool, list: &[u32]| {
+            list.iter()
+                .enumerate()
+                .any(|(i, a)| kept(*a) && list[i + 1..].iter().any(|b| *b != 0 && !kept(*b)))
+        };
+        let picked = entries(&e, ST_PICKER_LIST);
+        rows[2] += u32::from(kept_then_removed(&|a| rooted(a) && keeps, &picked));
+        let dropped = entries(&e, p + 0x84c);
+        rows[3] += u32::from(kept_then_removed(&|a| a != 0 && !rooted(a), &dropped));
+        let mut e = Engine::new_untyped_for_test();
+        let p = world(&mut e);
+        e.call(0x0088_85e0, &[p, UNI, 0x3d88_8889]);
+        rows[4] += u32::from(pw_seen(&e, 0x0057_5b70));
+        let mut e = Engine::new_untyped_for_test();
+        let p = world(&mut e);
+        e.call(0x0095_0110, &[p, 0]);
+        rows[5] += u32::from(e.mem.u32(0x011e_0b5c) == 0x7fc0_0001);
+    }
+    assert!(
+        rows.iter().all(|n| *n > 0),
+        "rows reached in no seed (third person's end, border hit, picked kept then removed, \
+         dropped kept then removed, 00575b70, NaN distance): {rows:?}"
+    );
 }

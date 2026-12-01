@@ -24,10 +24,16 @@
 //! flags (`0050d4a0`, `004ad030`, `004b9930`), a matrix's address (`006a9540`), a reference's words
 //! (`004f8960`, `005a2030`) and an animation's speed (`0088b030`, stored as the x87 does).
 //!
+//! The player's per-frame steps of [`player_steps`] (its animations and their movement, the
+//! temporary views and the view switch, the action list, the picked and dropped references, the
+//! controller's bodies, the border region, the combat state, the greeting timer, its small readers
+//! and the mover's side vector) are this family's typed calls; a reader's float the exe loads
+//! through the x87 is quieted as it was by address.
+//!
 //! What stays by address: the AI family's area (the player's, the actors' and the processes'
-//! functions of `engine-fallout-ai`, the AI lane's: `0093a5d0`, `0093a5f0`, `0093a640`,
+//! functions of `engine-fallout-ai` not typed, the AI lane's: `0093a5d0`, `0093a5f0`, `0093a640`,
 //! `0093a6f0`, `0093a740`, `0093dd80`, `0093df50`, `0093e750`, `0093e770`, `0093e840`, the player's
-//! update steps from `00943xxx` to `00967xxx`, the actor's from `0088xxxx` to `008dxxxx`), the
+//! other update steps from `00943xxx` to `00967xxx`, the actor's from `0088xxxx` to `008dxxxx`), the
 //! sounds, V.A.T.S., the menus not yet typed, the activation (`00573170`), the weapon's current
 //! ammunition (`00525980`) and the item's mod effect (`004bda70`) (both in `overridable.tsv`), the
 //! entry points (`005e58f0`), every virtual call (the slots of the player and its process are the
@@ -54,13 +60,13 @@
 //! are copied as they are, as the translation does: a signalling NaN in one is not quieted (the
 //! game's settings parser and timers never make one).
 
-use super::{aim, controls, frame, image_space, readers, FAMILY};
+use super::{aim, controls, frame, image_space, player_steps, readers, FAMILY};
 use crate::{ai, cell_refs, dispatch, draw_f, extra_data, forms, interface, multibound, pathing};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::{
-    x87_add, x87_div, x87_load32, x87_m32, x87_mul, x87_mul_store32, x87_quiet_bits, x87_store32,
-    x87_sub,
+    x87_add, x87_div, x87_load32, x87_m32, x87_mul, x87_mul_store32, x87_quiet, x87_quiet_bits,
+    x87_store32, x87_sub,
 };
 use engine_core::{args, typed_call, Engine};
 
@@ -386,7 +392,11 @@ fn refresh_animation_speed(e: &mut Engine, this: u32, strength: f32, opposite: b
     } else {
         third_person
     };
-    let animation = e.call(0x0095_0a60, &args![this, first_person]).u32();
+    let animation = typed_call!(
+        FAMILY,
+        0x0095_0a60,
+        player_steps::animation(e, this, u8::from(first_person))
+    );
     e.mem.set_u32(
         animation.wrapping_add(0x114),
         x87_quiet_bits(strength.to_bits()),
@@ -546,7 +556,11 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
         if e.mem.u8(VATS_ENDED_FLAG) != 0 {
             let player = e.mem.u32(PLAYER_SINGLETON);
             let flag = e.mem.u8(VATS_ENDED_THIRD_PERSON) != 0;
-            e.call(0x0095_0110, &args![player, flag as u32]);
+            typed_call!(
+                FAMILY,
+                0x0095_0110,
+                player_steps::set_first_person(e, player, u8::from(flag))
+            );
             e.mem.set_u8(VATS_ENDED_FLAG, 0);
         }
         let in_vats = e.mem.u32(VATS_OBJECT.wrapping_add(0x8)) != 0; // -0x20
@@ -632,9 +646,23 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
             refresh_animation_speed(e, this, 1.0, true);
             refresh_animation_speed(e, this, 1.0, false);
         }
-        let counter_timer = e.call(0x0094_43a0, &args![this]).f64();
+        let counter_timer = x87_load32(
+            typed_call!(
+                FAMILY,
+                0x0094_43a0,
+                player_steps::counter_attack_timer(e, this)
+            )
+            .to_bits(),
+        );
         if counter_timer > zero {
-            let counter_timer = e.call(0x0094_43a0, &args![this]).f64();
+            let counter_timer = x87_load32(
+                typed_call!(
+                    FAMILY,
+                    0x0094_43a0,
+                    player_steps::counter_attack_timer(e, this)
+                )
+                .to_bits(),
+            );
             e.call(
                 0x0094_4380,
                 &args![this, narrow(counter_timer - delta as f64)],
@@ -712,8 +740,10 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
         } else {
             0
         }; // -0x5c
-        let animation_third_person = e.call(0x0095_0a60, &args![this, 0u32]).u32(); // -0x60
-        let animation_first_person = e.call(0x0095_0a60, &args![this, 1u32]).u32(); // -0x64
+        let animation_third_person =
+            typed_call!(FAMILY, 0x0095_0a60, player_steps::animation(e, this, 0)); // -0x60
+        let animation_first_person =
+            typed_call!(FAMILY, 0x0095_0a60, player_steps::animation(e, this, 1)); // -0x64
         let mut moved_flag = false; // -0x65
         e.mem.set_u16(local(frame, -0x6c), 0);
         e.call(SOUND_HANDLE_CONSTRUCT, &args![handle]);
@@ -730,15 +760,24 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
         } else {
             e.mem.set_u32(this.wrapping_add(F_ACTION_VALUE), 0);
         }
-        e.call(0x0096_2d00, &args![this]);
+        typed_call!(FAMILY, 0x0096_2d00, player_steps::update_picked(e, this));
         let process = e.mem.u32(this.wrapping_add(F_PROCESS));
         e.vcall(process, 0x464, &args![this]);
-        if e.call(0x0096_7950, &args![this]).u32() != 0 {
-            let item = e.call(0x0096_7950, &args![this]).u32();
+        if typed_call!(
+            FAMILY,
+            0x0096_7950,
+            player_steps::standing_reference(e, this)
+        ) != 0
+        {
+            let item = typed_call!(
+                FAMILY,
+                0x0096_7950,
+                player_steps::standing_reference(e, this)
+            );
             let duration: f32 = e.mem.f32(TWO_FLOAT);
             e.call(0x0096_3eb0, &args![this, 7u32, duration, item]);
         }
-        if e.call(0x0096_7a00, &args![this]).u32() != 0 {
+        if typed_call!(FAMILY, 0x0096_7a00, player_steps::bumped_reference(e, this)) != 0 {
             let actor_timer = e.mem.f32(this.wrapping_add(F_ACTION_TIMER));
             if actor_timer as f64 <= zero {
                 let setting = BUMP_ACTION_VALUE.wrapping_add(4);
@@ -806,7 +845,11 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                     forms::tesform::form_by_id(e, FORM_ID_8CD8C)
                 );
                 e.call(0x0052_9c90, &args![modifier]);
-                e.call(0x0096_3e00, &args![this, 9u32, 0u32]);
+                typed_call!(
+                    FAMILY,
+                    0x0096_3e00,
+                    player_steps::remove_player_action(e, this, 9, 0)
+                );
                 e.mem.set_u8(this.wrapping_add(F_NIGHT_VISION), 0);
             }
             if e.call(0x0096_4100, &args![this, 9u32]).u32() == 0 {
@@ -823,7 +866,11 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                 e.call(0x0052_9c90, &args![modifier]);
                 e.mem.set_u8(this.wrapping_add(F_NIGHT_VISION), 0);
             }
-            e.call(0x0096_3e00, &args![this, 9u32, 0u32]);
+            typed_call!(
+                FAMILY,
+                0x0096_3e00,
+                player_steps::remove_player_action(e, this, 9, 0)
+            );
         }
         if cached
             && !byte(e, this.wrapping_add(F_SPOTTER))
@@ -871,22 +918,33 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                 .set_f32(this.wrapping_add(F_CHECK_FOR_ITEMS), interval);
             e.call(0x0093_df50, &args![this]);
         }
-        e.call(0x0096_3bf0, &args![this]);
+        typed_call!(FAMILY, 0x0096_3bf0, player_steps::age_actions(e, this));
         if e.mem.u32(this.wrapping_add(0x7bc)) == 1 {
             e.call(0x0096_9c30, &args![this]);
         }
         let sky_process = e.mem.u32(this.wrapping_add(F_PROCESS));
         e.vcall(sky_process, 0x500, &args![this, 0u32]);
-        if e.call(0x0096_78a0, &args![this]).bool() && e.vcall(this, 0x214, &args![]).u32() == 0 {
+        if typed_call!(
+            FAMILY,
+            0x0096_78a0,
+            player_steps::standing_on_furniture(e, this)
+        ) && e.vcall(this, 0x214, &args![]).u32() == 0
+        {
             if e.call(0x0096_4100, &args![this, 8u32]).u32() == 0 {
                 let strength: f32 = e.mem.f32(EFFECT_PARAMETER);
                 e.call(0x0096_3eb0, &args![this, 8u32, strength, 0u32]);
             }
         } else {
-            e.call(0x0096_3e00, &args![this, 8u32, 0u32]);
+            typed_call!(
+                FAMILY,
+                0x0096_3e00,
+                player_steps::remove_player_action(e, this, 8, 0)
+            );
         }
         let controller = e.call(0x0093_06d0, &args![this]).u32();
-        if controller != 0 && e.call(0x0094_4430, &args![controller]).bool() {
+        if controller != 0
+            && typed_call!(FAMILY, 0x0094_4430, player_steps::flag_20000(e, controller))
+        {
             if !byte(e, this.wrapping_add(F_ON_ELEVATOR)) {
                 e.call(0x0097_3de0, &args![PROCESS_LISTS]);
                 e.mem.set_u8(this.wrapping_add(F_ON_ELEVATOR), 1);
@@ -948,9 +1006,9 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                 .set_u8(this.wrapping_add(F_RETURN_TO_GOOD_POSITION), 0);
             e.call(0x0094_dbe0, &args![this, 1u32]);
         }
-        let force_activate = e.call(0x0094_4320, &args![this]).u32();
+        let force_activate = typed_call!(FAMILY, 0x0094_4320, player_steps::word_688(e, this));
         if force_activate != 0 {
-            let force_activate = e.call(0x0094_4320, &args![this]).u32();
+            let force_activate = typed_call!(FAMILY, 0x0094_4320, player_steps::word_688(e, this));
             e.call(0x0057_3170, &args![force_activate, this, 0u32, 0u32, 1u32]);
             e.call(0x0051_9020, &args![this, 0u32]);
             break 'update;
@@ -1055,8 +1113,16 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                     .set_u8(this.wrapping_add(F_THIRD_PERSON), u8::from(toggled));
                 e.call(0x008d_3550, &args![this, delta]);
                 let first_person = !byte(e, this.wrapping_add(F_THIRD_PERSON));
-                let animation = e.call(0x0095_0a60, &args![this, first_person]).u32();
-                e.call(0x0088_85e0, &args![this, animation, delta]);
+                let animation = typed_call!(
+                    FAMILY,
+                    0x0095_0a60,
+                    player_steps::animation(e, this, u8::from(first_person))
+                );
+                typed_call!(
+                    FAMILY,
+                    0x0088_85e0,
+                    player_steps::update_animation_movement(e, this, animation, delta)
+                );
             }
             e.call(0x0094_ae40, &args![this, 0u32, 0u32]);
             break 'update;
@@ -1175,7 +1241,11 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                 );
             }
             let mover = e.mem.u32(this.wrapping_add(F_MOVER));
-            e.call(0x009e_a570, &args![mover, ZERO_VECTOR]);
+            typed_call!(
+                FAMILY,
+                0x009e_a570,
+                player_steps::set_side(e, mover, ZERO_VECTOR)
+            );
             let mover = e.mem.u32(this.wrapping_add(F_MOVER));
             e.vcall(mover, 0x14, &args![delta]);
             let chase_scale = setting(e, FAST_TRAVEL_PROMPT_DELAY);
@@ -1256,15 +1326,31 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
             }
             e.call(0x008d_3550, &args![this, delta]);
             let first_person = !byte(e, this.wrapping_add(F_THIRD_PERSON));
-            let animation = e.call(0x0095_0a60, &args![this, first_person]).u32();
-            e.call(0x0088_85e0, &args![this, animation, delta]);
+            let animation = typed_call!(
+                FAMILY,
+                0x0095_0a60,
+                player_steps::animation(e, this, u8::from(first_person))
+            );
+            typed_call!(
+                FAMILY,
+                0x0088_85e0,
+                player_steps::update_animation_movement(e, this, animation, delta)
+            );
             let toggled = !byte(e, this.wrapping_add(F_THIRD_PERSON));
             e.mem
                 .set_u8(this.wrapping_add(F_THIRD_PERSON), u8::from(toggled));
             e.call(0x008d_3550, &args![this, delta]);
             let first_person = !byte(e, this.wrapping_add(F_THIRD_PERSON));
-            let animation = e.call(0x0095_0a60, &args![this, first_person]).u32();
-            e.call(0x0088_85e0, &args![this, animation, delta]);
+            let animation = typed_call!(
+                FAMILY,
+                0x0095_0a60,
+                player_steps::animation(e, this, u8::from(first_person))
+            );
+            typed_call!(
+                FAMILY,
+                0x0088_85e0,
+                player_steps::update_animation_movement(e, this, animation, delta)
+            );
             e.call(0x0094_ae40, &args![this, 0u32, 0u32]);
             let parent = e.mem.u32(this.wrapping_add(0x40));
             e.call(0x0054_a070, &args![parent, this, 1u32, 0u32]);
@@ -1536,8 +1622,8 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
             let player_process = singleton_process(e);
             e.vcall(player_process, 0x214, &args![]);
         }
-        e.call(0x0095_3d40, &args![this]);
-        e.call(0x0095_3d00, &args![this]);
+        typed_call!(FAMILY, 0x0095_3d40, player_steps::greet_timer(e, this));
+        typed_call!(FAMILY, 0x0095_3d00, player_steps::greet_timeout(e, this));
         let mut looked_flag = false; // -0x139
         let ammo_timer = e.mem.f32(this.wrapping_add(F_AMMO_SWAP_TIMER));
         e.mem
@@ -1809,7 +1895,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
         if e.mem.u32(this.wrapping_add(F_GRAB_TYPE)) == 2 {
             grab_flag = e.call(0x0096_13c0, &args![this, delta]).bool();
         }
-        e.call(0x0096_2350, &args![this]);
+        typed_call!(FAMILY, 0x0096_2350, player_steps::activate_dropped(e, this));
         let mut axis_a = 0i32; // -0x1f4
         let mut axis_b = 0i32; // -0x1f8
         let mut axis_c = 0i32; // -0x1fc
@@ -2215,8 +2301,16 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
         }
         let mover = e.mem.u32(this.wrapping_add(F_MOVER));
         e.vcall(mover, 0x18, &args![delta]);
-        e.call(0x0095_03d0, &args![this]);
-        e.call(0x0095_0530, &args![this]);
+        typed_call!(
+            FAMILY,
+            0x0095_03d0,
+            player_steps::update_temp_third_person(e, this)
+        );
+        typed_call!(
+            FAMILY,
+            0x0095_0530,
+            player_steps::update_temp_first_person(e, this)
+        );
         let third_person = e.mem.u8(this.wrapping_add(F_THIRD_PERSON));
         e.mem.set_u8(this.wrapping_add(0x648), third_person);
         e.mem.set_u8(this.wrapping_add(F_THIRD_PERSON_SAVED), 1);
@@ -2545,10 +2639,18 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
             e.call(0x0069_3ef0, &args![this, 0u32]);
         }
         let mover = e.mem.u32(this.wrapping_add(F_MOVER));
-        e.call(0x009e_a570, &args![mover, forward]);
+        typed_call!(
+            FAMILY,
+            0x009e_a570,
+            player_steps::set_side(e, mover, forward)
+        );
         let mover = e.mem.u32(this.wrapping_add(F_MOVER));
         e.vcall(mover, 0x14, &args![delta]);
-        e.call(0x0094_7b10, &args![this]);
+        typed_call!(
+            FAMILY,
+            0x0094_7b10,
+            player_steps::check_border_region(e, this)
+        );
         if e.mem.u16(word_slot) & 0xf != 0 {
             moved_flag = true;
         }
@@ -2725,7 +2827,11 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                         if e.mem.u8(VANITY_ON) == 0 {
                             let actually = e.mem.u8(this.wrapping_add(F_ACTUALLY_THIRD_PERSON));
                             e.mem.set_u8(SAVED_THIRD_PERSON, actually);
-                            e.call(0x0095_0110, &args![this, 0u32]);
+                            typed_call!(
+                                FAMILY,
+                                0x0095_0110,
+                                player_steps::set_first_person(e, this, 0)
+                            );
                             e.mem.set_f32(IDLE_TIME, 0.0f32);
                             e.mem.set_u8(VANITY_ORBITING, 0);
                             e.mem.set_u8(VANITY_ON, 1);
@@ -2768,7 +2874,11 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                     {
                         if e.mem.u8(SAVED_THIRD_PERSON) != 0 {
                             let flag = e.mem.u8(this.wrapping_add(F_TEMP_SWITCH_BACK)) == 0;
-                            e.call(0x0095_0110, &args![this, flag as u32]);
+                            typed_call!(
+                                FAMILY,
+                                0x0095_0110,
+                                player_steps::set_first_person(e, this, u8::from(flag))
+                            );
                         }
                         e.mem.set_u8(this.wrapping_add(F_TEMP_THIRD_PERSON), 0);
                         e.mem.set_u8(this.wrapping_add(F_TEMP_SWITCH_BACK), 0);
@@ -3097,7 +3207,11 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
         if !e.vcall(this, 0x22c, &args![0u32]).bool() && !e.vcall(this, 0x2e8, &args![]).bool() {
             e.call(0x008c_3c40, &args![this, 0u32, 0u32]);
         }
-        let value = e.call(0x0094_42a0, &args![animation_third_person]).f32();
+        let value = x87_quiet(typed_call!(
+            FAMILY,
+            0x0094_42a0,
+            player_steps::float_10c(e, animation_third_person)
+        ));
         e.call(0x0089_50f0, &args![animation_first_person, value]);
         let value = e.call(0x0050_8070, &args![animation_third_person]).f32();
         e.call(0x004c_0c90, &args![animation_first_person, value]);
@@ -3115,8 +3229,16 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                 .set_u8(this.wrapping_add(F_THIRD_PERSON), u8::from(toggled));
             e.call(0x008d_3550, &args![this, delta]);
             let first_person = !byte(e, this.wrapping_add(F_THIRD_PERSON));
-            let animation = e.call(0x0095_0a60, &args![this, first_person]).u32();
-            e.call(0x0088_85e0, &args![this, animation, delta]);
+            let animation = typed_call!(
+                FAMILY,
+                0x0095_0a60,
+                player_steps::animation(e, this, u8::from(first_person))
+            );
+            typed_call!(
+                FAMILY,
+                0x0088_85e0,
+                player_steps::update_animation_movement(e, this, animation, delta)
+            );
         }
         e.call(0x008b_a600, &args![this]);
         if e.mem.u8(VATS_ENDED_FLAG) == 0 {
@@ -3200,7 +3322,11 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
             let process = process_of(e, this);
             e.vcall(process, 0x104, &args![]);
         }
-        e.call(0x0094_44d0, &args![this, delta]);
+        typed_call!(
+            FAMILY,
+            0x0094_44d0,
+            player_steps::update_player_combat(e, this, delta)
+        );
         let player = e.mem.u32(PLAYER_SINGLETON);
         if e.call(0x0089_4900, &args![player]).bool() {
             let factor: f32 = e.mem.f32(FACE_EXPRESSION);

@@ -7524,7 +7524,7 @@ pub fn player_character_check_border_region(e: &mut Engine, this: Ptr<PlayerChar
         }
     }
     if inside {
-        player_character_set_last_known_good_position(e, this);
+        e.call(0x0094_7c90, &args![this]);
     } else {
         e.call(0x0094_dbe0, &args![this, 0u32]);
     }
@@ -9261,7 +9261,7 @@ fn input_in_frame(
         }
         let third_person = e.call(0x0095_0a60, &args![this, 0u32]).u32();
         let first_person = e.call(0x0095_0a60, &args![this, 1u32]).u32();
-        let regen = fn_009442a0(e, Ptr::new(third_person));
+        let regen = e.call(0x0094_42a0, &args![third_person]).f32();
         e.call(0x0089_50f0, &args![first_person, regen]);
         let weight = e.call(0x0050_8070, &args![third_person]).f32();
         e.call(0x004c_0c90, &args![first_person, weight]);
@@ -10604,7 +10604,7 @@ pub fn fn_00948310(e: &mut Engine, this: Ptr<PlayerCharacter>) -> bool {
         let mut dialogue = false;
         let bound = weapon == 0 || e.call(0x008d_85e0, &args![weapon]).u32() == 0x2d;
         if bound {
-            let timer = fn_009443a0(e, this);
+            let timer = e.call(0x0094_43a0, &args![this]).f32();
             if timer as f64 > 0.0 && entry_point_value(e, 0x40) > 0.0 {
                 group = 0xa8;
             }
