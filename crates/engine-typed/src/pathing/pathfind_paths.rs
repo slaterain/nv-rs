@@ -1,4 +1,4 @@
-//! The path-building half of `pathfind.cpp` (the batch-24 slice of
+//! The path-building half of `Pathfind` (the batch-24 slice of
 //! `fallout shared/pathfinding`): `Pathing::BuildTeleportDoorPath` and
 //! `ComputeTeleportDoorPathLength`, `Pathing::BuildLowPath` and
 //! `ComputeLowPathDistance`, the navmesh path with its straightening (`fn_006d5490` and its
@@ -31,7 +31,7 @@ use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
 
 // ---------------------------------------------------------------------------
-// Callees and data (the unit-local constants of `pathfind.cpp`)
+// Callees and data (the unit-local constants of `Pathfind`)
 // ---------------------------------------------------------------------------
 
 /// Opens the scope timer (`ECX` = the timer, stack: kind, 1, source file name, line).
@@ -40,17 +40,10 @@ const TIMER_SCOPE_CONSTRUCT: u32 = 0x0040_4eb0;
 const TIMER_SCOPE_DESTROY: u32 = 0x0040_4ee0;
 /// The timer kind every solver passes.
 const TIMER_SCOPE_KIND: u32 = 0x2d;
-/// `D:\_Fallout3\Platforms\Common\Code\Fallout Shared\Pathfinding\Pathfind.cpp`.
 const PATHFIND_SOURCE_FILE_NAME: u32 = 0x0106_cb70;
 
-/// `ECX` = reference, stack (other): copies the navmesh and triangle (`0069a690`).
-const TRIANGLE_REFERENCE_ASSIGN: u32 = 0x0069_a690;
 /// `ECX` = teleport path: `TeleportPath::TeleportPath` (Xbox PDB).
 const TELEPORT_PATH_CONSTRUCT: u32 = 0x006f_48b0;
-/// `ECX` = teleport path: `TeleportPath::~TeleportPath` (Xbox PDB, `006f4930`).
-const TELEPORT_PATH_DESTRUCT: u32 = 0x006f_4930;
-/// `ECX` = teleport path: `TeleportPath::Clear` (Xbox PDB, `006f4990`).
-const TELEPORT_PATH_CLEAR: u32 = 0x006f_4990;
 /// `ECX` = teleport path: `TeleportPath::ComputeLength` (Xbox PDB), in `ST0`.
 const TELEPORT_PATH_COMPUTE_LENGTH: u32 = 0x006f_49c0;
 /// `ECX` = teleport path, stack (count): reserves room for the path's first array.
@@ -69,8 +62,6 @@ const LOCATION_COPY_POSITION: u32 = 0x005c_3420;
 /// `ECX` = location, stack (flag): `PathingLocation::ResolveNavMeshInfo` (Xbox PDB), returns
 /// whether the location has navmesh info.
 const LOCATION_RESOLVE_NAVMESH_INFO: u32 = 0x006d_d6f0;
-/// `ECX` = low-path search (`navmeshinfosearch.cpp`): constructor (`006b8340`).
-const LOW_PATH_SEARCH_CONSTRUCT: u32 = 0x006b_8340;
 /// `ECX` = low-path search, stack (argument 4, from position, from info, to position, to info,
 /// info array, reference array, argument 5): runs it, returns whether it found a path.
 const LOW_PATH_SEARCH_RUN: u32 = 0x006b_8c50;
@@ -88,11 +79,9 @@ const REFERENCE_ARRAY_CONSTRUCT: u32 = 0x005e_04c0;
 const REFERENCE_ARRAY_DESTRUCT: u32 = 0x005e_04f0;
 /// `ECX` = location: the word at +0x10 (its navmesh info, `0044edb0`).
 const LOCATION_NAVMESH_INFO_FIELD: u32 = 0x0044_edb0;
-/// `ECX` = navmesh info: a value the low path records for each step (`00690800`).
-const INFO_VALUE_A: u32 = 0x0069_0800;
 /// `ECX` = navmesh info: the second value the low path records.
 const INFO_VALUE_B: u32 = 0x006b_77b0;
-/// `ECX` = reference: the object whose position `0071_7e50` returns (`tesobjectrefr.cpp`).
+/// `ECX` = reference: the object whose position `0071_7e50` returns.
 const REFERENCE_GET_POSITION_OWNER: u32 = 0x0056_8e50;
 /// `ECX` = pathing node: the address of its location (+4).
 const NODE_LOCATION: u32 = 0x0071_7e50;
@@ -100,22 +89,6 @@ const NODE_LOCATION: u32 = 0x0071_7e50;
 const PATH_STEP_ADD: u32 = 0x006c_f4c0;
 /// `ECX` = path + 0x10, stack (door entry): appends a 0x10-byte entry.
 const PATH_DOOR_ADD: u32 = 0x006d_ae00;
-/// `ECX` = solver, stack (request, solution): constructs the base solver (`006c8d30`).
-const BASE_SOLVER_CONSTRUCT: u32 = 0x006c_8d30;
-/// `ECX` = base solver, stack (two words): a method of the base solver (`006c9170`).
-const BASE_SOLVER_METHOD_006C9170: u32 = 0x006c_9170;
-/// `ECX` = base solver: the method `fn_006d53b0` wraps (`006c93d0`).
-const BASE_SOLVER_METHOD_006C93D0: u32 = 0x006c_93d0;
-/// `ECX` = base solver, stack (one word): the method `fn_006d5420` wraps (`006c93f0`).
-const BASE_SOLVER_METHOD_006C93F0: u32 = 0x006c_93f0;
-/// `ECX` = point, stack (result, other): `*result = this - other` (`00439ef0`).
-const POINT3_SUBTRACT: u32 = 0x0043_9ef0;
-/// `ECX` = point: its length, in `ST0` (`00457990`).
-const POINT3_LENGTH: u32 = 0x0045_7990;
-/// `ECX` = point: the squared length, in `ST0` (`004a7290`).
-const POINT3_LENGTH_SQUARED: u32 = 0x004a_7290;
-/// `ECX` = point, stack (result, other): `*result = this + other` (`00439e90`).
-const POINT3_ADD: u32 = 0x0043_9e90;
 /// `ECX` = point, stack (result, scalar): `*result = this * scalar` (`0045bb20`).
 const POINT3_TIMES_SCALAR: u32 = 0x0045_bb20;
 /// `ECX` = point, stack (result, other): the cross product (`004b3800`).
@@ -126,33 +99,14 @@ const POINT3_NORMALIZE: u32 = 0x004a_0c10;
 const POINT3_EQUALS: u32 = 0x0043_90c0;
 /// `ECX` = point, stack (other): `NiPoint3::operator!=` (`00439090`).
 const POINT3_NOT_EQUALS: u32 = 0x0043_9090;
-/// `cdecl (value)`, `float` in `ST0`: the absolute value (`00408840`).
-const FLOAT_ABSOLUTE_VALUE: u32 = 0x0040_8840;
-/// `ECX` = request: the `float` at +0x68 (`fActorRadius`), in `ST0` (`0069ef80`).
-const REQUEST_ACTOR_RADIUS: u32 = 0x0069_ef80;
 /// `ECX` = request: the address of its `Origin` location (+0x0C).
 const REQUEST_ORIGIN: u32 = 0x0048_d150;
-/// `ECX` = navmesh list: constructor (`0042f800`).
-const NAVMESH_LIST_CONSTRUCT: u32 = 0x0042_f800;
 /// `cdecl (navmesh list)`: fills the list.
 const NAVMESH_LIST_FILL: u32 = 0x006d_91d0;
-/// `ECX` = navmesh list: destructor (`0042f830`).
-const NAVMESH_LIST_DESTRUCT: u32 = 0x0042_f830;
-/// `ECX` = navmesh: its `NavMeshInfo` (the word at +0x104, `0068efb0`).
-const NAVMESH_GET_INFO: u32 = 0x0068_efb0;
 /// `ECX` = location: `PathingLocation::ResolveToClosestNavmeshAndTriangle` (Xbox PDB).
 const LOCATION_RESOLVE_CLOSEST: u32 = 0x006d_dc00;
-/// `ECX` = location, stack (holder, triangle `u16`): `PathingLocation::GetNavMeshAndTriangle`
-/// (Xbox PDB, `006dd640`).
-const LOCATION_GET_NAVMESH_AND_TRIANGLE: u32 = 0x006d_d640;
-/// `ECX` = the holder (a `NiPointer` to a navmesh): constructs it empty (`0042fb00`).
-const NAV_HOLDER_CONSTRUCT: u32 = 0x0042_fb00;
-/// `ECX` = the holder: releases the navmesh it holds (`0042fa40`).
-const NAV_HOLDER_RELEASE: u32 = 0x0042_fa40;
 /// `ECX` = the holder: the navmesh pointer it holds.
 const NAV_HOLDER_GET: u32 = 0x0045_8b50;
-/// `ECX` = the search `fn_006d5490` runs: constructor (`006a6a40`).
-const NAVMESH_SEARCH_CONSTRUCT: u32 = 0x006a_6a40;
 /// `ECX` = that search, stack (request copy, start node, goal node, path array, node array,
 /// info array): runs it, returns whether it found a path.
 const NAVMESH_SEARCH_RUN: u32 = 0x006a_6b70;
@@ -160,42 +114,24 @@ const NAVMESH_SEARCH_RUN: u32 = 0x006a_6b70;
 const NAVMESH_SEARCH_DESTRUCT: u32 = 0x006a_6b00;
 /// `ECX` = array: default constructor of the first kind of node array.
 const NODE_ARRAY_A_DEFAULT_CONSTRUCT: u32 = 0x006a_bbb0;
-/// `ECX` = array: destructor of the first kind (`006abc50`).
-const NODE_ARRAY_A_DESTRUCT: u32 = 0x006a_bc50;
 /// `ECX` = array, stack (0x20, 0, 0): constructs the second kind.
 const NODE_ARRAY_B_CONSTRUCT: u32 = 0x006a_d250;
 /// `ECX` = array: destructor of the second kind.
 const NODE_ARRAY_B_DESTRUCT: u32 = 0x006a_bde0;
-/// `ECX` = node array, stack (index): the address of the entry (navmesh, triangle `u16` at
-/// +4, edge at +8) (`006a7af0`).
-const NODE_ARRAY_B_ELEMENT: u32 = 0x006a_7af0;
 /// `ECX` = node array, stack (first, count, 0): removes entries.
 const NODE_ARRAY_REMOVE: u32 = 0x0049_f3c0;
 /// `ECX` = path array, stack (0): called before the capacity check (`0084_54f0`).
 const PATH_ARRAY_PREPARE: u32 = 0x0084_54f0;
-/// `ECX` = path array: its capacity (`0084e3a0`).
-const PATH_ARRAY_CAPACITY: u32 = 0x0084_e3a0;
 /// `ECX` = path array, stack (capacity): reserves room.
 const PATH_ARRAY_RESERVE: u32 = 0x006d_b0d0;
-/// `ECX` = path array, stack (index): the address of the path node (`006dad90`).
-const PATH_ARRAY_ELEMENT: u32 = 0x006d_ad90;
 /// `ECX` = path array, stack (first, count, 0): removes entries.
 const PATH_ARRAY_REMOVE: u32 = 0x006d_b140;
 /// `ECX` = request (to construct): `PathingRequest::PathingRequest` (Xbox PDB).
 const REQUEST_CONSTRUCT: u32 = 0x006e_2420;
 /// `ECX` = request copy: its destructor.
 const REQUEST_COPY_DESTRUCT: u32 = 0x006e_2620;
-/// `ECX` = search node (copied onto the stack), stack (out): constructs the point (words 2 to
-/// 4 of the node) in `out` (`006a6eb0`).
-const NODE_TO_POSITION: u32 = 0x006a_6eb0;
-/// `cdecl (portal end a, portal end b, from, current, out)`: narrows a portal point; returns
-/// whether it wrote one to `out` (`006ba7e0`).
-const PORTAL_CLIP: u32 = 0x006b_a7e0;
 /// `cdecl (from, to, left, right)`: whether the line still passes the portal.
 const LINE_REACHES: u32 = 0x0069_6540;
-/// `ECX` = navmesh, stack (triangle `u16`, edge, out a, out b): the two end points of the
-/// triangle's edge (`0068f0c0`).
-const NAVMESH_EDGE_POINTS: u32 = 0x0068_f0c0;
 /// Byte: the debug flag `fn_006d5490` tests and clears.
 const PATH_DEBUG_FLAG: u32 = 0x011d_74ec;
 /// `float` 20.0 and 40.0: values `fn_006d5490` passes the debug hook.
@@ -229,37 +165,17 @@ const COVER_PROJECTION_VECTOR: u32 = 0x0092_3000;
 const COVER_SORT_FROM_TARGET: u32 = 0x0055_7d30;
 /// `ECX` = `NiPoint2`, stack (x, y): constructor (`00452dc0`).
 const POINT2_CONSTRUCT: u32 = 0x0045_2dc0;
-/// `cdecl (height, 0, 1)`, returns a `u16`: the class of a height (`006ad3b0`).
-const HEIGHT_CLASS: u32 = 0x006a_d3b0;
 /// `ECX` = array of navmesh pointers, stack (8, 0, 0): constructor.
 const NAVMESH_LIST_B_CONSTRUCT: u32 = 0x006d_b7a0;
 /// `ECX` = that array: destructor.
 const NAVMESH_LIST_B_DESTRUCT: u32 = 0x006c_6ce0;
 /// `cdecl (location, radius, navmesh list)`: fills the list.
 const NEARBY_NAVMESHES_FILL_B: u32 = 0x006d_8a20;
-/// `ECX` = holder, stack (other holder): assigns the `NiPointer` (`0042f4c0`).
-const NAV_HOLDER_ASSIGN: u32 = 0x0042_f4c0;
 /// `ECX` = navmesh: the address of its cover triangle array (+0x78).
 const NAVMESH_COVER_ARRAY: u32 = 0x0046_1110;
-/// `ECX` = cover triangle array, stack (index): the address of the `u16` triangle (`0069dec0`).
-const COVER_ARRAY_ELEMENT: u32 = 0x0069_dec0;
-/// `ECX` = navmesh, stack (triangle index): the address of the triangle record (`0055_82f0`).
-const NAVMESH_GET_TRIANGLE: u32 = 0x0055_82f0;
-/// `ECX` = triangle record: whether it carries cover edge flags (`00690770`).
-const TRIANGLE_IS_COVER: u32 = 0x0069_0770;
-/// `ECX` = navmesh, stack (out, triangle): the triangle's normal (`0069_71e0`).
-const TRIANGLE_NORMAL: u32 = 0x0069_71e0;
-/// `ECX` = navmesh, stack (out, triangle): `NavMesh::GetCenter` (`0055_8220`).
-const NAVMESH_GET_CENTER: u32 = 0x0055_8220;
 /// `ECX` = triangle record, stack (edge, out class `u16`, out flag byte, out flag byte): the
 /// cover information of an edge.
 const TRIANGLE_EDGE_INFO: u32 = 0x0069_1040;
-/// `ECX` = navmesh, stack (out two vertex pointers, triangle, edge): `NavMesh::GetEdgeVertices`
-/// (Xbox PDB, `0068f040`).
-const NAVMESH_EDGE_VERTICES: u32 = 0x0068_f040;
-/// `cdecl (cover position, threat, edge end a, edge end b)`, all planar points: whether the
-/// cover position works against the threat (`006ba010`).
-const COVER_EDGE_TEST: u32 = 0x006b_a010;
 /// `ECX` = `PathingCoverLocation`, stack (class, standing class, crouching class, flag, flag,
 /// edge): sets its cover data.
 const COVER_LOCATION_SET_COVER: u32 = 0x006e_4500;
@@ -313,7 +229,7 @@ fn path_size(e: &mut Engine, array: u32) -> u32 {
 pub fn fn_006d4ce0(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
     typed_call!(
         FAMILY,
-        TRIANGLE_REFERENCE_ASSIGN,
+        0x0069_a690,
         pov::triangle_ref_copy(e, this.cast(), other.cast())
     );
     let marks = e.mem.u16(other.addr() + 8);
@@ -349,7 +265,7 @@ pub fn pathing_build_teleport_door_path(
         e.call(TELEPORT_SEARCH_CONSTRUCT, &args![search]);
         typed_call!(
             FAMILY,
-            TELEPORT_PATH_CLEAR,
+            0x006f_4990,
             teleport::teleport_path_clear(e, path.cast())
         );
         e.call(TELEPORT_PATH_RESERVE_STEPS, &args![path, 10u32]);
@@ -416,7 +332,7 @@ pub fn pathing_compute_teleport_door_path_length(
         };
         typed_call!(
             FAMILY,
-            TELEPORT_PATH_DESTRUCT,
+            0x006f_4930,
             teleport::teleport_path_dtor(e, Ptr::<TeleportPath>::new(path))
         );
         result
@@ -451,7 +367,7 @@ pub fn pathing_build_low_path(
             let search = at(-0x4164);
             typed_call!(
                 FAMILY,
-                LOW_PATH_SEARCH_CONSTRUCT,
+                0x006b_8340,
                 search::info_search_new(e, Ptr::<AStarSearch>::new(search))
             );
             let infos = at(-0x4184);
@@ -569,7 +485,7 @@ fn low_path_step(e: &mut Engine, path: Ptr, infos: u32, index: u32, step: u32) {
     let info = e.mem.u32(slot);
     let first = typed_call!(
         FAMILY,
-        INFO_VALUE_A,
+        0x0069_0800,
         navmesh::parent_world_space(e, Ptr::<NavMeshInfo>::new(info))
     );
     e.mem.set_u32(step + 4, first);
@@ -589,7 +505,7 @@ fn low_path_step(e: &mut Engine, path: Ptr, infos: u32, index: u32, step: u32) {
     let info = e.mem.u32(slot);
     let flag = typed_call!(
         FAMILY,
-        INFO_VALUE_A,
+        0x0069_0800,
         navmesh::parent_world_space(e, Ptr::<NavMeshInfo>::new(info))
     );
     e.mem.set_u8(step, (flag != 0) as u8);
@@ -612,7 +528,7 @@ pub fn fn_006d5340(
         let solver = ebp.wrapping_add((-0x40i32) as u32);
         typed_call!(
             FAMILY,
-            BASE_SOLVER_CONSTRUCT,
+            0x006c_8d30,
             pathbuilder::builder_new(
                 e,
                 Ptr::<pathbuilder::PathBuilder>::new(solver),
@@ -622,7 +538,7 @@ pub fn fn_006d5340(
         );
         let result = typed_call!(
             FAMILY,
-            BASE_SOLVER_METHOD_006C9170,
+            0x006c_9170,
             pathbuilder::update_from_node(
                 e,
                 Ptr::<pathbuilder::PathBuilder>::new(solver),
@@ -652,7 +568,7 @@ pub fn fn_006d53b0(
         let solver = ebp.wrapping_add((-0x40i32) as u32);
         typed_call!(
             FAMILY,
-            BASE_SOLVER_CONSTRUCT,
+            0x006c_8d30,
             pathbuilder::builder_new(
                 e,
                 Ptr::<pathbuilder::PathBuilder>::new(solver),
@@ -662,7 +578,7 @@ pub fn fn_006d53b0(
         );
         let result = typed_call!(
             FAMILY,
-            BASE_SOLVER_METHOD_006C93D0,
+            0x006c_93d0,
             pathbuilder::reset_loaded_range(e, Ptr::<pathbuilder::PathBuilder>::new(solver))
         );
         typed_call!(
@@ -688,7 +604,7 @@ pub fn fn_006d5420(
         let solver = ebp.wrapping_add((-0x40i32) as u32);
         typed_call!(
             FAMILY,
-            BASE_SOLVER_CONSTRUCT,
+            0x006c_8d30,
             pathbuilder::builder_new(
                 e,
                 Ptr::<pathbuilder::PathBuilder>::new(solver),
@@ -698,7 +614,7 @@ pub fn fn_006d5420(
         );
         let result = typed_call!(
             FAMILY,
-            BASE_SOLVER_METHOD_006C93F0,
+            0x006c_93f0,
             pathbuilder::reset_nodes(e, Ptr::<pathbuilder::PathBuilder>::new(solver), argument_3)
         ) as u32;
         typed_call!(
@@ -730,7 +646,7 @@ fn store_straight_distance(
         .u32();
     let difference = typed_call!(
         FAMILY,
-        POINT3_SUBTRACT,
+        0x0043_9ef0,
         point::subtract(
             e,
             Ptr::<NiPoint3>::new(to_position),
@@ -741,7 +657,7 @@ fn store_straight_distance(
     .addr();
     let length = typed_call!(
         FAMILY,
-        POINT3_LENGTH,
+        0x0045_7990,
         point::length(e, Ptr::<NiPoint3>::new(difference))
     );
     e.mem.set_f32(out_length.addr(), length);
@@ -775,7 +691,7 @@ pub fn fn_006d5490(
         let list = at(-0x21f0);
         typed_call!(
             extra_data::FAMILY,
-            NAVMESH_LIST_CONSTRUCT,
+            0x0042_f800,
             extra_data::arrays::navmesh_array_new(e, list)
         );
         e.call(NAVMESH_LIST_FILL, &args![list]);
@@ -795,7 +711,7 @@ pub fn fn_006d5490(
             let navmesh = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, entry));
             let info = typed_call!(
                 FAMILY,
-                NAVMESH_GET_INFO,
+                0x0068_efb0,
                 navmesh::info(e, Ptr::<NavMesh>::new(navmesh))
             );
             e.mem.set_u32(at(-0x22f0), info);
@@ -807,7 +723,7 @@ pub fn fn_006d5490(
             e.call(INFO_ARRAY_DESTRUCT, &args![infos]);
             typed_call!(
                 extra_data::FAMILY,
-                NAVMESH_LIST_DESTRUCT,
+                0x0042_f830,
                 extra_data::arrays::navmesh_array_drop(e, list)
             );
         };
@@ -831,14 +747,14 @@ pub fn fn_006d5490(
         let from_holder = at(-0xd8);
         typed_call!(
             extra_data::FAMILY,
-            NAV_HOLDER_CONSTRUCT,
+            0x0042_fb00,
             extra_data::arrays::navmesh_ptr_null(e, from_holder)
         );
         let from_triangle = at(-0x2208);
         e.mem.set_u16(from_triangle, 0xffff);
         if !typed_call!(
             FAMILY,
-            LOCATION_GET_NAVMESH_AND_TRIANGLE,
+            0x006d_d640,
             location::mesh_and_triangle(
                 e,
                 from.cast(),
@@ -851,7 +767,7 @@ pub fn fn_006d5490(
             }
             typed_call!(
                 extra_data::FAMILY,
-                NAV_HOLDER_RELEASE,
+                0x0042_fa40,
                 extra_data::arrays::navmesh_ptr_drop(e, from_holder)
             );
             release_lists(e);
@@ -867,14 +783,14 @@ pub fn fn_006d5490(
         let to_holder = at(-0x21e0);
         typed_call!(
             extra_data::FAMILY,
-            NAV_HOLDER_CONSTRUCT,
+            0x0042_fb00,
             extra_data::arrays::navmesh_ptr_null(e, to_holder)
         );
         let to_triangle = at(-0xdc);
         e.mem.set_u16(to_triangle, 0xffff);
         if !typed_call!(
             FAMILY,
-            LOCATION_GET_NAVMESH_AND_TRIANGLE,
+            0x006d_d640,
             location::mesh_and_triangle(e, to.cast(), Ptr::new(to_holder), Ptr::new(to_triangle))
         ) {
             if wants_length {
@@ -882,12 +798,12 @@ pub fn fn_006d5490(
             }
             typed_call!(
                 extra_data::FAMILY,
-                NAV_HOLDER_RELEASE,
+                0x0042_fa40,
                 extra_data::arrays::navmesh_ptr_drop(e, to_holder)
             );
             typed_call!(
                 extra_data::FAMILY,
-                NAV_HOLDER_RELEASE,
+                0x0042_fa40,
                 extra_data::arrays::navmesh_ptr_drop(e, from_holder)
             );
             release_lists(e);
@@ -903,7 +819,7 @@ pub fn fn_006d5490(
         let search = at(-0x219c);
         typed_call!(
             FAMILY,
-            NAVMESH_SEARCH_CONSTRUCT,
+            0x006a_6a40,
             search::nav_search_new(e, Ptr::<AStarSearch>::new(search))
         );
         let local_path = at(-0x21dc);
@@ -915,7 +831,7 @@ pub fn fn_006d5490(
         };
         e.mem.set_u32(at(-0x21b8), path);
         e.call(PATH_ARRAY_PREPARE, &args![path, 0u32]);
-        if typed_call!(leaf::FAMILY, PATH_ARRAY_CAPACITY, leaf::word_at_c(e, path)) < 0x20 {
+        if typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, path)) < 0x20 {
             e.call(PATH_ARRAY_RESERVE, &args![path, 0x20u32]);
         }
         let nodes = at(-0xf0);
@@ -932,24 +848,24 @@ pub fn fn_006d5490(
             e.call(NODE_ARRAY_B_DESTRUCT, &args![nodes]);
             typed_call!(
                 FAMILY,
-                NODE_ARRAY_A_DESTRUCT,
+                0x006a_bc50,
                 max_cost::scrap_array_dtor(e, Ptr::new(local_path))
             );
             e.call(NAVMESH_SEARCH_DESTRUCT, &args![search]);
             typed_call!(
                 extra_data::FAMILY,
-                NAV_HOLDER_RELEASE,
+                0x0042_fa40,
                 extra_data::arrays::navmesh_ptr_drop(e, to_holder)
             );
             typed_call!(
                 extra_data::FAMILY,
-                NAV_HOLDER_RELEASE,
+                0x0042_fa40,
                 extra_data::arrays::navmesh_ptr_drop(e, from_holder)
             );
             e.call(INFO_ARRAY_DESTRUCT, &args![infos]);
             typed_call!(
                 extra_data::FAMILY,
-                NAVMESH_LIST_DESTRUCT,
+                0x0042_f830,
                 extra_data::arrays::navmesh_array_drop(e, list)
             );
         };
@@ -971,7 +887,7 @@ pub fn fn_006d5490(
         let path_count = |e: &mut Engine| path_size(e, path);
         let first = typed_call!(
             FAMILY,
-            PATH_ARRAY_ELEMENT,
+            0x006d_ad90,
             search::entry_14_of(e, Ptr::<SimpleArray>::new(path), 0u32)
         );
         e.mem.set_u32(at(-0x21a0), first);
@@ -986,7 +902,7 @@ pub fn fn_006d5490(
         if path_count(e) > 1 {
             let last = typed_call!(
                 FAMILY,
-                PATH_ARRAY_ELEMENT,
+                0x006d_ad90,
                 search::entry_14_of(
                     e,
                     Ptr::<SimpleArray>::new(path),
@@ -1018,12 +934,12 @@ pub fn fn_006d5490(
                 let previous = at(-0x22dc);
                 let first = typed_call!(
                     FAMILY,
-                    PATH_ARRAY_ELEMENT,
+                    0x006d_ad90,
                     search::entry_14_of(e, Ptr::<SimpleArray>::new(path), 0u32)
                 );
                 typed_call!(
                     FAMILY,
-                    NODE_TO_POSITION,
+                    0x006a_6eb0,
                     search::location_center(
                         e,
                         Ptr::<SearchLocation>::new(first),
@@ -1039,12 +955,12 @@ pub fn fn_006d5490(
                     let current = at(-0x22ec);
                     let node = typed_call!(
                         FAMILY,
-                        PATH_ARRAY_ELEMENT,
+                        0x006d_ad90,
                         search::entry_14_of(e, Ptr::<SimpleArray>::new(path), index)
                     );
                     typed_call!(
                         FAMILY,
-                        NODE_TO_POSITION,
+                        0x006a_6eb0,
                         search::location_center(
                             e,
                             Ptr::<SearchLocation>::new(node),
@@ -1053,7 +969,7 @@ pub fn fn_006d5490(
                     );
                     let step = typed_call!(
                         FAMILY,
-                        POINT3_SUBTRACT,
+                        0x0043_9ef0,
                         point::subtract(
                             e,
                             Ptr::<NiPoint3>::new(current),
@@ -1064,7 +980,7 @@ pub fn fn_006d5490(
                     .addr();
                     let length = typed_call!(
                         FAMILY,
-                        POINT3_LENGTH,
+                        0x0045_7990,
                         point::length(e, Ptr::<NiPoint3>::new(step))
                     );
                     // `ST0 + out_length`, stored to a `float`: one add at the thread's precision.
@@ -1108,14 +1024,14 @@ fn smooth_path(e: &mut Engine, ebp: u32, path: u32, nodes: u32) {
         }
         let node = typed_call!(
             FAMILY,
-            PATH_ARRAY_ELEMENT,
+            0x006d_ad90,
             search::entry_14_of(e, Ptr::<SimpleArray>::new(path), i)
         );
         e.mem.set_u32(at(-0x2230), node);
         let node_position = at(-0x222c);
         typed_call!(
             FAMILY,
-            NODE_TO_POSITION,
+            0x006a_6eb0,
             search::location_center(
                 e,
                 Ptr::<SearchLocation>::new(node),
@@ -1124,7 +1040,7 @@ fn smooth_path(e: &mut Engine, ebp: u32, path: u32, nodes: u32) {
         );
         let portal = typed_call!(
             FAMILY,
-            NODE_ARRAY_B_ELEMENT,
+            0x006a_7af0,
             navmesh::entry_12_of(e, Ptr::<SimpleArray>::new(nodes), i)
         );
         e.mem.set_u32(at(-0x2234), portal);
@@ -1140,14 +1056,14 @@ fn smooth_path(e: &mut Engine, ebp: u32, path: u32, nodes: u32) {
             }
             let next = typed_call!(
                 FAMILY,
-                PATH_ARRAY_ELEMENT,
+                0x006d_ad90,
                 search::entry_14_of(e, Ptr::<SimpleArray>::new(path), j)
             );
             e.mem.set_u32(at(-0x2278), next);
             let next_position = at(-0x2274);
             typed_call!(
                 FAMILY,
-                NODE_TO_POSITION,
+                0x006a_6eb0,
                 search::location_center(
                     e,
                     Ptr::<SearchLocation>::new(next),
@@ -1156,7 +1072,7 @@ fn smooth_path(e: &mut Engine, ebp: u32, path: u32, nodes: u32) {
             );
             let portal = typed_call!(
                 FAMILY,
-                NODE_ARRAY_B_ELEMENT,
+                0x006a_7af0,
                 navmesh::entry_12_of(e, Ptr::<SimpleArray>::new(nodes), j - 1)
             );
             e.mem.set_u32(at(-0x227c), portal);
@@ -1169,7 +1085,7 @@ fn smooth_path(e: &mut Engine, ebp: u32, path: u32, nodes: u32) {
             typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, clipped));
             let narrowed = typed_call!(
                 FAMILY,
-                PORTAL_CLIP,
+                0x006b_a7e0,
                 navmeshmath::segment_hit_by_line(
                     e,
                     Ptr::<NiPoint3>::new(end_a),
@@ -1186,7 +1102,7 @@ fn smooth_path(e: &mut Engine, ebp: u32, path: u32, nodes: u32) {
             }
             let narrowed = typed_call!(
                 FAMILY,
-                PORTAL_CLIP,
+                0x006b_a7e0,
                 navmeshmath::segment_hit_by_line(
                     e,
                     Ptr::<NiPoint3>::new(end_a),
@@ -1238,26 +1154,26 @@ fn smooth_path(e: &mut Engine, ebp: u32, path: u32, nodes: u32) {
         }
         let node = typed_call!(
             FAMILY,
-            PATH_ARRAY_ELEMENT,
+            0x006d_ad90,
             search::entry_14_of(e, Ptr::<SimpleArray>::new(path), i)
         );
         e.mem.set_u32(at(-0x22d0), node);
         let previous = typed_call!(
             FAMILY,
-            PATH_ARRAY_ELEMENT,
+            0x006d_ad90,
             search::entry_14_of(e, Ptr::<SimpleArray>::new(path), i - 1)
         );
         e.mem.set_u32(at(-0x229c), previous);
         let portal = typed_call!(
             FAMILY,
-            NODE_ARRAY_B_ELEMENT,
+            0x006a_7af0,
             navmesh::entry_12_of(e, Ptr::<SimpleArray>::new(nodes), i - 1)
         );
         e.mem.set_u32(at(-0x228c), portal);
         let previous_position = at(-0x22c0);
         typed_call!(
             FAMILY,
-            NODE_TO_POSITION,
+            0x006a_6eb0,
             search::location_center(
                 e,
                 Ptr::<SearchLocation>::new(previous),
@@ -1272,7 +1188,7 @@ fn smooth_path(e: &mut Engine, ebp: u32, path: u32, nodes: u32) {
         let to_left = at(-0x22a8);
         typed_call!(
             FAMILY,
-            POINT3_SUBTRACT,
+            0x0043_9ef0,
             point::subtract(
                 e,
                 Ptr::<NiPoint3>::new(previous_position),
@@ -1283,7 +1199,7 @@ fn smooth_path(e: &mut Engine, ebp: u32, path: u32, nodes: u32) {
         let to_right = at(-0x2298);
         typed_call!(
             FAMILY,
-            POINT3_SUBTRACT,
+            0x0043_9ef0,
             point::subtract(
                 e,
                 Ptr::<NiPoint3>::new(previous_position),
@@ -1293,12 +1209,12 @@ fn smooth_path(e: &mut Engine, ebp: u32, path: u32, nodes: u32) {
         );
         let left_distance = f64::from(typed_call!(
             FAMILY,
-            POINT3_LENGTH_SQUARED,
+            0x004a_7290,
             point::length_squared(e, Ptr::<NiPoint3>::new(to_left))
         ));
         let right_distance = f64::from(typed_call!(
             FAMILY,
-            POINT3_LENGTH_SQUARED,
+            0x004a_7290,
             point::length_squared(e, Ptr::<NiPoint3>::new(to_right))
         ));
         if right_distance > left_distance {
@@ -1326,7 +1242,7 @@ fn portal_points(e: &mut Engine, entry: u32, first: u32, second: u32) {
     let navmesh = e.mem.u32(entry);
     typed_call!(
         FAMILY,
-        NAVMESH_EDGE_POINTS,
+        0x0068_f0c0,
         navmesh::edge_points(
             e,
             Ptr::<NavMesh>::new(navmesh),
@@ -1379,7 +1295,7 @@ pub fn pathing_compute_low_path_distance(e: &mut Engine, from: Ptr, to: Ptr, out
         e.mem.set_f32(out.addr(), length);
         typed_call!(
             FAMILY,
-            TELEPORT_PATH_DESTRUCT,
+            0x006f_4930,
             teleport::teleport_path_dtor(e, Ptr::<TeleportPath>::new(path))
         );
         found
@@ -1470,7 +1386,7 @@ pub fn fn_006d62e0(e: &mut Engine, request: Ptr, results: Ptr) -> u32 {
         #[allow(clippy::cast_possible_truncation)]
         let crouch_class = typed_call!(
             FAMILY,
-            HEIGHT_CLASS,
+            0x006a_d3b0,
             navsearch::quantize_scaled(e, crouch_height, false, true)
         ) as u16;
         e.mem.set_u16(at(-0x94), crouch_class);
@@ -1478,7 +1394,7 @@ pub fn fn_006d62e0(e: &mut Engine, request: Ptr, results: Ptr) -> u32 {
         #[allow(clippy::cast_possible_truncation)]
         let stand_class = typed_call!(
             FAMILY,
-            HEIGHT_CLASS,
+            0x006a_d3b0,
             navsearch::quantize_scaled(e, actor_height, false, true)
         ) as u16;
         e.mem.set_u16(at(-0xe8), stand_class);
@@ -1504,7 +1420,7 @@ pub fn fn_006d62e0(e: &mut Engine, request: Ptr, results: Ptr) -> u32 {
         let holder = at(-0x68);
         typed_call!(
             extra_data::FAMILY,
-            NAV_HOLDER_CONSTRUCT,
+            0x0042_fb00,
             extra_data::arrays::navmesh_ptr_null(e, holder)
         );
         let crouch_flag = typed_call!(
@@ -1523,7 +1439,7 @@ pub fn fn_006d62e0(e: &mut Engine, request: Ptr, results: Ptr) -> u32 {
         let finish = |e: &mut Engine, count: u32| {
             typed_call!(
                 extra_data::FAMILY,
-                NAV_HOLDER_RELEASE,
+                0x0042_fa40,
                 extra_data::arrays::navmesh_ptr_drop(e, holder)
             );
             e.call(NAVMESH_LIST_B_DESTRUCT, &args![navmeshes]);
@@ -1544,7 +1460,7 @@ pub fn fn_006d62e0(e: &mut Engine, request: Ptr, results: Ptr) -> u32 {
             );
             typed_call!(
                 extra_data::FAMILY,
-                NAV_HOLDER_ASSIGN,
+                0x0042_f4c0,
                 extra_data::arrays::element_assign(e, holder, entry)
             );
             let navmesh = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, holder));
@@ -1559,7 +1475,7 @@ pub fn fn_006d62e0(e: &mut Engine, request: Ptr, results: Ptr) -> u32 {
                 let covers = e.call(NAVMESH_COVER_ARRAY, &args![navmesh]).u32();
                 let item = typed_call!(
                     FAMILY,
-                    COVER_ARRAY_ELEMENT,
+                    0x0069_dec0,
                     search::list_element(e, Ptr::new(covers), u32::from(cover_index))
                 );
                 let triangle = e.mem.u16(item);
@@ -1567,7 +1483,7 @@ pub fn fn_006d62e0(e: &mut Engine, request: Ptr, results: Ptr) -> u32 {
                 let navmesh = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, holder));
                 let record = typed_call!(
                     FAMILY,
-                    NAVMESH_GET_TRIANGLE,
+                    0x0055_82f0,
                     navmesh::triangle(e, Ptr::<NavMesh>::new(navmesh), triangle)
                 )
                 .addr();
@@ -1575,7 +1491,7 @@ pub fn fn_006d62e0(e: &mut Engine, request: Ptr, results: Ptr) -> u32 {
                 cover_index += 1;
                 if !typed_call!(
                     FAMILY,
-                    TRIANGLE_IS_COVER,
+                    0x0069_0770,
                     triangle::has_cover_flags(e, Ptr::<NavMeshTriangle>::new(record))
                 ) {
                     continue;
@@ -1583,7 +1499,7 @@ pub fn fn_006d62e0(e: &mut Engine, request: Ptr, results: Ptr) -> u32 {
                 let navmesh = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, holder));
                 let center = typed_call!(
                     FAMILY,
-                    NAVMESH_GET_CENTER,
+                    0x0055_8220,
                     navmesh::center(
                         e,
                         Ptr::<NavMesh>::new(navmesh),
@@ -1595,7 +1511,7 @@ pub fn fn_006d62e0(e: &mut Engine, request: Ptr, results: Ptr) -> u32 {
                 copy_words(e, at(-0xf4), center, 3);
                 let to_actor = typed_call!(
                     FAMILY,
-                    POINT3_SUBTRACT,
+                    0x0043_9ef0,
                     point::subtract(
                         e,
                         Ptr::<NiPoint3>::new(at(-0x2c)),
@@ -1607,14 +1523,14 @@ pub fn fn_006d62e0(e: &mut Engine, request: Ptr, results: Ptr) -> u32 {
                 copy_words(e, at(-0x48), to_actor, 3);
                 let key = typed_call!(
                     FAMILY,
-                    POINT3_LENGTH_SQUARED,
+                    0x004a_7290,
                     point::length_squared(e, Ptr::<NiPoint3>::new(at(-0x48)))
                 );
                 e.mem.set_f32(at(-0xb8), key);
                 if has_actor_location {
                     typed_call!(
                         FAMILY,
-                        POINT3_SUBTRACT,
+                        0x0043_9ef0,
                         point::subtract(
                             e,
                             Ptr::<NiPoint3>::new(at(-0x20)),
@@ -1624,7 +1540,7 @@ pub fn fn_006d62e0(e: &mut Engine, request: Ptr, results: Ptr) -> u32 {
                     );
                     let from_origin = f64::from(typed_call!(
                         FAMILY,
-                        POINT3_LENGTH_SQUARED,
+                        0x004a_7290,
                         point::length_squared(e, Ptr::<NiPoint3>::new(at(-0x134)))
                     ));
                     if f64::from(maximum_squared) < from_origin {
@@ -1640,7 +1556,7 @@ pub fn fn_006d62e0(e: &mut Engine, request: Ptr, results: Ptr) -> u32 {
                 if e.call(COVER_SORT_FROM_TARGET, &args![request]).bool() {
                     typed_call!(
                         FAMILY,
-                        POINT3_SUBTRACT,
+                        0x0043_9ef0,
                         point::subtract(
                             e,
                             Ptr::<NiPoint3>::new(at(-0x84)),
@@ -1650,7 +1566,7 @@ pub fn fn_006d62e0(e: &mut Engine, request: Ptr, results: Ptr) -> u32 {
                     );
                     let key = typed_call!(
                         FAMILY,
-                        POINT3_LENGTH_SQUARED,
+                        0x004a_7290,
                         point::length_squared(e, Ptr::<NiPoint3>::new(at(-0x140)))
                     );
                     e.mem.set_f32(at(-0xb8), key);
@@ -1688,11 +1604,7 @@ pub fn fn_006d62e0(e: &mut Engine, request: Ptr, results: Ptr) -> u32 {
 
                 // Height and side.
                 let height = e.mem.f32(at(-0x40));
-                let height = f64::from(typed_call!(
-                    FAMILY,
-                    FLOAT_ABSOLUTE_VALUE,
-                    point::abs(e, height)
-                ));
+                let height = f64::from(typed_call!(FAMILY, 0x0040_8840, point::abs(e, height)));
                 let allowed = e.call(COVER_MAX_HEIGHT_CHANGE, &args![request]).f64();
                 if allowed < height {
                     continue;
@@ -1724,7 +1636,7 @@ pub fn fn_006d62e0(e: &mut Engine, request: Ptr, results: Ptr) -> u32 {
                 let navmesh = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, holder));
                 let normal = typed_call!(
                     FAMILY,
-                    TRIANGLE_NORMAL,
+                    0x0069_71e0,
                     navmesh::plane_normal(
                         e,
                         Ptr::<NavMesh>::new(navmesh),
@@ -1768,7 +1680,7 @@ pub fn fn_006d62e0(e: &mut Engine, request: Ptr, results: Ptr) -> u32 {
                         typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, holder));
                     typed_call!(
                         FAMILY,
-                        NAVMESH_EDGE_VERTICES,
+                        0x0068_f040,
                         navmesh::edge_vertices(
                             e,
                             Ptr::<NavMesh>::new(navmesh),
@@ -1781,7 +1693,7 @@ pub fn fn_006d62e0(e: &mut Engine, request: Ptr, results: Ptr) -> u32 {
                     let second_vertex = e.mem.u32(at(-0x150));
                     let along = typed_call!(
                         FAMILY,
-                        POINT3_SUBTRACT,
+                        0x0043_9ef0,
                         point::subtract(
                             e,
                             Ptr::<NiPoint3>::new(second_vertex),
@@ -1797,7 +1709,7 @@ pub fn fn_006d62e0(e: &mut Engine, request: Ptr, results: Ptr) -> u32 {
                         .u32();
                     let midpoint = typed_call!(
                         FAMILY,
-                        POINT3_ADD,
+                        0x0043_9e90,
                         point::add(
                             e,
                             Ptr::<NiPoint3>::new(first_vertex),
@@ -1815,7 +1727,7 @@ pub fn fn_006d62e0(e: &mut Engine, request: Ptr, results: Ptr) -> u32 {
                     e.call(POINT3_NORMALIZE, &args![at(-0x64)]);
                     let radius = to_float(typed_call!(
                         FAMILY,
-                        REQUEST_ACTOR_RADIUS,
+                        0x0069_ef80,
                         search::request_radius(e, request)
                     ));
                     let off_edge = e
@@ -1823,7 +1735,7 @@ pub fn fn_006d62e0(e: &mut Engine, request: Ptr, results: Ptr) -> u32 {
                         .u32();
                     let position = typed_call!(
                         FAMILY,
-                        POINT3_SUBTRACT,
+                        0x0043_9ef0,
                         point::subtract(
                             e,
                             Ptr::<NiPoint3>::new(at(-0xe4)),
@@ -1848,7 +1760,7 @@ pub fn fn_006d62e0(e: &mut Engine, request: Ptr, results: Ptr) -> u32 {
                     }
                     if !typed_call!(
                         FAMILY,
-                        COVER_EDGE_TEST,
+                        0x006b_a010,
                         geometry::segments_cross(
                             e,
                             Ptr::<NiPoint3>::new(at(-0x70)),
@@ -1865,7 +1777,7 @@ pub fn fn_006d62e0(e: &mut Engine, request: Ptr, results: Ptr) -> u32 {
                         typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, holder));
                     let info = typed_call!(
                         FAMILY,
-                        NAVMESH_GET_INFO,
+                        0x0068_efb0,
                         navmesh::info(e, Ptr::<NavMesh>::new(navmesh))
                     );
                     typed_call!(

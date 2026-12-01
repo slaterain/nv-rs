@@ -1,4 +1,4 @@
-//! The request solvers of `pathfind.cpp` (the `fallout shared/pathfinding` unit of
+//! The request solvers of `Pathfind` (the `fallout shared/pathfinding` unit of
 //! `engine-fallout-pathfinding`): `fn_006d0be0` (flee, type 3), `fn_006d12a0` (flee without a
 //! search), `fn_006d1520` (a solution's virtual-node append), `fn_006d1660` (line of sight,
 //! type 5), `fn_006d1c60` (close point, type 4), `fn_006d1f80` (hide, type 6), `fn_006d23d0`
@@ -40,7 +40,6 @@ const TIMER_SCOPE_CONSTRUCT: u32 = 0x0040_4eb0;
 const TIMER_SCOPE_DESTROY: u32 = 0x0040_4ee0;
 /// The timer kind every solver passes.
 const TIMER_SCOPE_KIND: u32 = 0x2d;
-/// `D:\_Fallout3\Platforms\Common\Code\Fallout Shared\Pathfinding\Pathfind.cpp`.
 const PATHFIND_SOURCE_FILE_NAME: u32 = 0x0106_cb70;
 
 /// `cdecl (size)`: the allocator, returns the block.
@@ -158,9 +157,9 @@ const COVERED_MOVE_COVER_POINT: u32 = 0x0063_77e0;
 const COVERED_MOVE_CHECK: u32 = 0x0099_d480;
 /// `cdecl (angle)`, `float` in `ST0`: one of the two trigonometric functions of an angle in
 /// radians; `004e44d0` applies the same one.
-const ANGLE_FUNCTION_004E44B0: u32 = 0x004e_44b0;
+const ANGLE_SINF: u32 = 0x004e_44b0;
 /// `cdecl (angle)`, `float` in `ST0`: the other one; `004e4490` applies it.
-const ANGLE_FUNCTION_004E4470: u32 = 0x004e_4470;
+const ANGLE_COSF: u32 = 0x004e_4470;
 /// `ECX` = point: `NiPoint3::UnitizeGetLength` (Xbox PDB), the length in `ST0`.
 const POINT3_UNITIZE_GET_LENGTH: u32 = 0x0045_7910;
 
@@ -771,7 +770,7 @@ pub fn fn_006d12a0(
         } else {
             copy_words(e, push, position, 3);
             let angle = typed_call!(FAMILY, 0x006d_1600, pathfind::random_angle(e));
-            let first_scale = e.call(ANGLE_FUNCTION_004E44B0, &args![angle]).f64();
+            let first_scale = e.call(ANGLE_SINF, &args![angle]).f64();
             let distance = f64::from(typed_call!(
                 FAMILY,
                 0x006d_2c20,
@@ -790,7 +789,7 @@ pub fn fn_006d12a0(
                 )
             )
             .addr();
-            let second_scale = e.call(ANGLE_FUNCTION_004E4470, &args![angle]).f64();
+            let second_scale = e.call(ANGLE_COSF, &args![angle]).f64();
             let distance = f64::from(typed_call!(
                 FAMILY,
                 0x006d_2c20,

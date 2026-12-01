@@ -1,4 +1,4 @@
-//! The dispatch end of `pathfind.cpp` (the `fallout shared/pathfinding` unit of
+//! The dispatch end of `Pathfind` (the `fallout shared/pathfinding` unit of
 //! `engine-fallout-pathfinding`): `BSSimpleArray<ParentSpaceNode,1024>::Add`, `Pathing::Init`,
 //! and the request solver `fn_006d0900` with its type-0 solver `fn_006d0b10` and the base
 //! solver's destructor `fn_006d0b80`. The solvers the dispatch hands the other request types to
@@ -25,7 +25,7 @@ const ARRAY_CONSTRUCT_ELEMENTS: u32 = 0x0049_f8f0;
 const SETTING_FLOAT_ADDRESS: u32 = 0x0040_3e20;
 /// `cdecl (angle)`, `float` in `ST0`: one of the two trigonometric functions of an angle in
 /// radians; `005b9e80` applies it.
-const ANGLE_FUNCTION_005B9E80: u32 = 0x005b_9e80;
+const ANGLE_COSF: u32 = 0x005b_9e80;
 /// `double` `pi / 180`.
 const DEGREES_TO_RADIANS: u32 = 0x0102_3128;
 /// The three angle settings `Pathing::Init` converts (setting objects).
@@ -42,7 +42,6 @@ const TIMER_SCOPE_CONSTRUCT: u32 = 0x0040_4eb0;
 const TIMER_SCOPE_DESTROY: u32 = 0x0040_4ee0;
 /// The timer kind the solver passes.
 const TIMER_SCOPE_KIND: u32 = 0x2d;
-/// `D:\_Fallout3\Platforms\Common\Code\Fallout Shared\Pathfinding\Pathfind.cpp`.
 const PATHFIND_SOURCE_FILE_NAME: u32 = 0x0106_cb70;
 /// `ECX` = the base solver's member at +0x14: destructor.
 const BASE_SOLVER_MEMBER_DESTRUCT: u32 = 0x005e_0540;
@@ -116,7 +115,7 @@ pub fn pathing_init(e: &mut Engine) -> bool {
         } else {
             to_float(f64::from(degrees) * degrees_to_radians)
         };
-        let result = e.call(ANGLE_FUNCTION_005B9E80, &args![radians]).f32();
+        let result = e.call(ANGLE_COSF, &args![radians]).f32();
         e.set_global(destination, result);
     }
     true

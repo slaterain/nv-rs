@@ -1,4 +1,4 @@
-//! The point side of `pathfind.cpp` (the `fallout shared/pathfinding` unit of
+//! The point side of `Pathfind` (the `fallout shared/pathfinding` unit of
 //! `engine-fallout-pathfinding`): `Pathing::FindSafeStraightLinePathPoint` (`006d3780`) with the
 //! safe-straight-line request's origin, radii and target-radius setters and destructor
 //! (`006d3ac0`, `006d3ae0`, `006d3b00`, `006d3b20`), its solver `fn_006d3b40` and the search point it
@@ -69,7 +69,7 @@ const SOLUTION_NODE_COUNT: u32 = 0x008b_6800;
 /// `ECX` = solution, stack (last node index as `float`, minimum distance, 0, address of a
 /// scratch word, out): looks a point up along the solution's path and stores it in `out`; returns
 /// whether it found one.
-const SOLUTION_QUERY_006E7E70: u32 = 0x006e_7e70;
+const WALK_ALONG_PATH: u32 = 0x006e_7e70;
 /// `ECX` = solution: its destructor.
 const SOLUTION_DESTRUCT: u32 = 0x006e_7720;
 /// `ECX` = setting object: the address of its `float` value.
@@ -94,7 +94,7 @@ const QSORT: u32 = 0x00ec_6f20;
 const CANDIDATE_TO_PATH_POINT: u32 = 0x0069_df60;
 /// `ECX` = path point array, stack (path point): appends a copy.
 const PATH_POINT_ARRAY_ADD: u32 = 0x006d_b450;
-/// `ECX` = path point array (`pathbuilder.cpp`): constructor.
+/// `ECX` = path point array (`PathBuilder`): constructor.
 const PATH_POINT_ARRAY_CONSTRUCT: u32 = 0x006c_f200;
 /// `ECX` = path point array, stack (index): the address of the element.
 const PATH_POINT_ARRAY_ELEMENT: u32 = 0x006c_ee10;
@@ -452,7 +452,7 @@ pub fn fn_006d3b40(e: &mut Engine, request: Ptr<PathingRequest>, out: Ptr, _unus
             let last_index = node_count.wrapping_sub(1) as f32;
             let scratch = at(-0x2260);
             if e.call(
-                SOLUTION_QUERY_006E7E70,
+                WALK_ALONG_PATH,
                 &args![solution, last_index, minimum, 0u32, scratch, out],
             )
             .bool()

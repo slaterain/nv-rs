@@ -1,4 +1,4 @@
-//! The pathfind unit's query functions (`pathfind.cpp`): the cover request's accessors (`Threat`,
+//! The pathfind unit's query functions (`Pathfind`): the cover request's accessors (`Threat`,
 //! `fActorCrouchHeight` and the five flag bytes), the `PathingCoverLocation` constructor at a navmesh
 //! point and its three-point setter, and the navmesh queries: `Pathing::FindClosestPointOnNavmesh`,
 //! `Pathing::FindPointOnNavMesh`, `Pathing::CheckLineOfSight` (both forms) and the triangle walk
@@ -28,7 +28,6 @@ const TIMER_SCOPE_CONSTRUCT: u32 = 0x0040_4eb0;
 const TIMER_SCOPE_DESTROY: u32 = 0x0040_4ee0;
 /// The timer kind the solver passes.
 const TIMER_SCOPE_KIND: u32 = 0x2d;
-/// `D:\_Fallout3\Platforms\Common\Code\Fallout Shared\Pathfinding\Pathfind.cpp`.
 const PATHFIND_SOURCE_FILE_NAME: u32 = 0x0106_cb70;
 
 /// `ECX` = location, stack (position, navmesh info, triangle `u16`): constructs a location on a
@@ -59,7 +58,7 @@ const NAVMESH_PROBE_A: u32 = 0x0069_7c10;
 const NAVMESH_PROBE_B: u32 = 0x0069_7670;
 /// `cdecl (this, other)`: `fn_006d7a20` of the translated unit — whether the first words of two
 /// `NiPointer` holders differ (`00631820`).
-const FN_006D7A20: u32 = 0x006d_7a20;
+const HOLDERS_DIFFER: u32 = 0x006d_7a20;
 
 /// The vtable `fn_006d6e50` stores in a `PathingCoverLocation`.
 const PATHING_COVER_LOCATION_VTABLE: u32 = 0x0106_cbc0;
@@ -801,7 +800,7 @@ pub fn fn_006d74c0(
                 );
                 return false;
             }
-            if e.call(FN_006D7A20, &args![next_holder, holder]).bool() {
+            if e.call(HOLDERS_DIFFER, &args![next_holder, holder]).bool() {
                 let triangle = e.mem.u16(next_triangle);
                 let edge_value = e.mem.u32(next_edge);
                 let navmesh = holder_mesh(e, next_holder);
