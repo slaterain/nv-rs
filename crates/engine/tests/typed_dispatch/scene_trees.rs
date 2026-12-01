@@ -824,10 +824,12 @@ fn angle_geometry(e: &mut Engine, textures: u32) -> u32 {
         e.mem.set_u32(first + 4 * i, 0x3c00_0000 + i);
     }
     let g = e.mem.alloc(0x30);
-    e.mem.set_u32(g + 0x10, block(e, 4, &[first]));
+    let vertexes = block(e, 4, &[first]);
+    e.mem.set_u32(g + 0x10, vertexes);
     e.mem.set_u16(g + 8, textures as u16);
     e.mem.set_u16(g + 0x1c, 1);
-    e.mem.set_u32(g + 0x18, e.mem.alloc(bytes));
+    let table = e.mem.alloc(bytes);
+    e.mem.set_u32(g + 0x18, table);
     g
 }
 
