@@ -1483,7 +1483,7 @@ pub fn bhk_rigid_body_apply_hard_keyframe(
             let swapped = [product[2], product[3], product[0], product[1]];
             let pairs = add_vectors(swapped, product);
             let dot = pairs[1] + pairs[0];
-            let from_one = (dot as f64 - 1.0) as f32;
+            let from_one = f32::from_bits(x87_store32(x87_sub(f64::from(dot), 1.0)));
             moving = from_one.abs() as f64 > x87_quiet(e.global::<f32>(ROTATION_TOLERANCE)) as f64;
         }
         if !moving {
@@ -1525,7 +1525,7 @@ pub fn bhk_rigid_body_apply_hard_keyframe(
         if step == 0.0 {
             return;
         }
-        let inverse_step = (1.0f64 / step as f64) as f32;
+        let inverse_step = f32::from_bits(x87_store32(x87_div(1.0, f64::from(step))));
         let centre = e
             .vcall(this.addr(), VSLOT_GET_CENTER_OF_MASS_LOCAL, &args![local])
             .u32();
@@ -1549,7 +1549,7 @@ pub fn bhk_rigid_body_apply_hard_keyframe(
         store_vector(e, velocity_at, velocity);
         let squared = squared_length(velocity);
         let limit = e.call(GET_MAX_LINEAR_VELOCITY, &args![this]).f32();
-        if squared as f64 > limit as f64 * limit as f64 {
+        if f64::from(squared) > x87_mul(f64::from(limit), f64::from(limit)) {
             e.call(KEYFRAME_POSITION_CONVERT, &args![converted, position]);
             for (lane, bits) in keyframe_rotation_bits.into_iter().enumerate() {
                 e.mem.set_u32(converted_rotation + 4 * lane as u32, bits);

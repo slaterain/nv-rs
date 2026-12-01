@@ -1425,7 +1425,7 @@ pub fn fn_00c6d900(e: &mut Engine, object: u32) -> u32 {
         return 0;
     }
     e.with_stack(8, |e, out| {
-        hkp_world_object_get_property(e, Ptr::new(object), out, PROPERTY_KEY, 0);
+        e.call(0x00c6_d840, &args![object, out, PROPERTY_KEY, 0u32]);
         let target = e.mem.u32(out.addr());
         e.mem.u32(target.wrapping_add(0xc0))
     })
@@ -1610,7 +1610,7 @@ pub fn bhk_character_controller_find_bs_reference(e: &mut Engine, key: u32, obje
         return 0;
     }
     e.with_stack(8, |e, out| {
-        hkp_world_object_get_property(e, Ptr::new(object), out, key, 0);
+        e.call(0x00c6_d840, &args![object, out, key, 0u32]);
         e.mem.u32(out.addr())
     })
 }

@@ -6,7 +6,7 @@
 
 use super::{body, FAMILY};
 use crate::process::bones;
-use crate::{culling, dispatch, slot_target};
+use crate::{culling, dispatch, havok, slot_target};
 use engine_core::ptr::Ptr;
 use engine_core::sse::{addps, mulps, subps};
 use engine_core::{args, typed_call, Engine};
@@ -18,10 +18,8 @@ const TLS_UPDATE_STATE: u32 = 0x2c0;
 const SLOT_HK_TO_NI: u32 = 0xa4;
 const SLOT_MOTION: u32 = 0xa8;
 const SLOT_NODE_TRANSFORM: u32 = 0xb8;
-/// The body's velocities set (`00561690`, `005617c0`, `thiscall(body, vector)`) from the shared
+/// The body's velocities set (`00561690`, `005617c0`, the Havok family's, directly) from the shared
 /// vector at `01267e30`.
-const SET_LINEAR_VELOCITY: u32 = 0x0056_1690;
-const SET_ANGULAR_VELOCITY: u32 = 0x0056_17c0;
 const SHARED_VECTOR: u32 = 0x0126_7e30;
 /// The Havok lock (`01267b80`: owner, count) and `bhkCollisionObject::SetMotionType` (`00c65f40`,
 /// `thiscall(this, type, object, 0)`).
@@ -188,8 +186,17 @@ pub fn hk_to_ni(e: &mut Engine, this: Ptr) {
         if current == 4 {
             e.vcall(me, SLOT_MOTION, &args![]);
         } else if hk != 0 {
-            e.call(SET_LINEAR_VELOCITY, &args![hk, SHARED_VECTOR]);
-            e.call(SET_ANGULAR_VELOCITY, &args![hk, SHARED_VECTOR]);
+            let (body, zero) = (Ptr::new(hk), Ptr::new(SHARED_VECTOR));
+            typed_call!(
+                havok::FAMILY,
+                0x0056_1690,
+                havok::keyframe::object_set_linear_velocity(e, body, zero)
+            );
+            typed_call!(
+                havok::FAMILY,
+                0x0056_17c0,
+                havok::keyframe::object_set_angular_velocity(e, body, zero)
+            );
         }
         typed_call!(
             dispatch::FAMILY,

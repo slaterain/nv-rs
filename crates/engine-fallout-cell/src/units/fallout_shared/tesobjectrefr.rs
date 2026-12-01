@@ -5020,7 +5020,7 @@ pub fn fn_005615d0(e: &mut Engine, this: Ptr, vector: Ptr) {
     e.with_stack(0x10, |e, converted| {
         e.call(VECTOR_CONSTRUCT, &args![converted]);
         let result = e.call(NI_TO_VECTOR, &args![converted, vector]).u32();
-        fn_00561690(e, this, Ptr::new(result));
+        e.call(0x0056_1690, &args![this, result]);
     });
 }
 
@@ -5036,7 +5036,7 @@ pub fn fn_00561630(e: &mut Engine, this: Ptr, vector: Ptr) {
         let result = e
             .call(NI_POINT_TO_VECTOR_ZERO_W, &args![converted, vector])
             .u32();
-        fn_005617c0(e, this, Ptr::new(result));
+        e.call(0x0056_17c0, &args![this, result]);
     });
 }
 
@@ -5047,7 +5047,7 @@ pub fn fn_00561690(e: &mut Engine, this: Ptr, velocity: Ptr) {
     let entity = e.call(BODY_ENTITY, &args![this]).u32();
     if entity != 0 {
         e.call(BODY_LOCK_MARKER, &args![this]);
-        hkp_rigid_body_set_linear_velocity(e, Ptr::new(entity), velocity);
+        e.call(0x0056_16d0, &args![entity, velocity]);
         e.call(BODY_LOCK_MARKER, &args![this]);
     }
 }
@@ -5059,8 +5059,11 @@ pub fn fn_00561690(e: &mut Engine, this: Ptr, velocity: Ptr) {
 /// and sets the velocity through the motion's virtual at +0x40.
 pub fn hkp_rigid_body_set_linear_velocity(e: &mut Engine, this: Ptr, velocity: Ptr) {
     let epsilon: f32 = e.global(VELOCITY_EPSILON);
-    let current = fn_00560dc0(e, this);
-    if fn_00561730(e, velocity, current, epsilon) == 0 {
+    let current: Ptr = e.call(0x0056_0dc0, &args![this]).ptr();
+    if e.call(0x0056_1730, &args![velocity, current, epsilon])
+        .u32()
+        == 0
+    {
         e.call(ENTITY_ACTIVATE, &args![this]);
         let motion = e.call(BODY_VECTOR_PART, &args![this]).u32();
         e.vcall(motion, 0x40, &args![velocity]);
@@ -5099,7 +5102,7 @@ pub fn fn_005617c0(e: &mut Engine, this: Ptr, velocity: Ptr) {
     let entity = e.call(BODY_ENTITY, &args![this]).u32();
     if entity != 0 {
         e.call(BODY_LOCK_MARKER, &args![this]);
-        hkp_rigid_body_set_angular_velocity(e, Ptr::new(entity), velocity);
+        e.call(0x0056_1800, &args![entity, velocity]);
         e.call(BODY_LOCK_MARKER, &args![this]);
     }
 }
@@ -5111,8 +5114,11 @@ pub fn fn_005617c0(e: &mut Engine, this: Ptr, velocity: Ptr) {
 /// +0x44.
 pub fn hkp_rigid_body_set_angular_velocity(e: &mut Engine, this: Ptr, velocity: Ptr) {
     let epsilon: f32 = e.global(VELOCITY_EPSILON);
-    let current = fn_00560e50(e, this);
-    if fn_00561730(e, velocity, current, epsilon) == 0 {
+    let current: Ptr = e.call(0x0056_0e50, &args![this]).ptr();
+    if e.call(0x0056_1730, &args![velocity, current, epsilon])
+        .u32()
+        == 0
+    {
         e.call(ENTITY_ACTIVATE, &args![this]);
         let motion = e.call(BODY_VECTOR_PART, &args![this]).u32();
         e.vcall(motion, 0x44, &args![velocity]);

@@ -140,7 +140,8 @@ pub fn hkp_pred_gsk_agent3_sep_normal(
         store_vec(e, out, turned);
         let radius_b = x87_quiet(e.mem.f32(shape_b + 0x10));
         let radius_a = x87_quiet(e.mem.f32(shape_a + 0x10));
-        let gap = (f64::from(fourth) - (f64::from(radius_b) + f64::from(radius_a))) as f32;
+        let radii = x87_add(f64::from(radius_b), f64::from(radius_a));
+        let gap = f32::from_bits(x87_store32(x87_sub(f64::from(fourth), radii)));
         e.mem.set_u32(out + 0xc, gap.to_bits());
     });
 }
@@ -228,15 +229,22 @@ pub fn hkp_pred_gsk_agent3_process(
         let second = x87_quiet(e.mem.f32(body_b + 0x4c));
         let scale = if second > first { first } else { second };
         let weight = x87_quiet(e.mem.f32(input + 0xc));
-        let scaled = |factor: f32| f64::from(factor) * f64::from(scale);
-        let upper = scaled(x87_quiet(e.mem.f32(settings + 0x18))) as f32;
-        let lower = (scaled(x87_quiet(e.mem.f32(settings + 0x1c))) + f64::from(weight)) as f32;
+        let scaled = |factor: f32| x87_mul(f64::from(factor), f64::from(scale));
+        let stored = |value: f64| f32::from_bits(x87_store32(value));
+        let upper = stored(scaled(x87_quiet(e.mem.f32(settings + 0x18))));
+        let lower = stored(x87_add(
+            scaled(x87_quiet(e.mem.f32(settings + 0x1c))),
+            f64::from(weight),
+        ));
         let bound = if lower > upper { upper } else { lower };
         if bound <= toi {
             true
         } else {
-            let upper = scaled(x87_quiet(e.mem.f32(settings + 0x28))) as f32;
-            let lower = (scaled(x87_quiet(e.mem.f32(settings + 0x2c))) + f64::from(weight)) as f32;
+            let upper = stored(scaled(x87_quiet(e.mem.f32(settings + 0x28))));
+            let lower = stored(x87_add(
+                scaled(x87_quiet(e.mem.f32(settings + 0x2c))),
+                f64::from(weight),
+            ));
             let limit = if lower > upper { upper } else { lower };
             e.call(
                 COLLIDE_CALC_TOI,
@@ -309,9 +317,10 @@ fn collide_vertices(
         e.mem.set_f32(f + 0x184, radius_b);
         let copy = load_bits(e, input);
         store_bits(e, f + 0x170, copy);
-        let sum = ((f64::from(radius_a) + f64::from(tolerance)) + f64::from(radius_b)) as f32;
-        e.mem
-            .set_f32(f + 0x18c, (f64::from(sum) * f64::from(sum)) as f32);
+        let near = x87_add(f64::from(radius_a), f64::from(tolerance));
+        let sum = f32::from_bits(x87_store32(x87_add(near, f64::from(radius_b))));
+        let square = x87_store32(x87_mul(f64::from(sum), f64::from(sum)));
+        e.mem.set_u32(f + 0x18c, square);
         let count_a = u32::from(e.mem.u8(data + CACHE));
         let count_b = u32::from(e.mem.u8(data + CACHE + 1));
         let source = data + 0x10 + entries * 8;

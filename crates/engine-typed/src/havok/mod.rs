@@ -31,21 +31,39 @@
 //! **Threads.** The original runs the step on an AI thread and the scene's world-data update and
 //! the ray casts on the main thread too: [`Threads::Both`]. **Floats.** The SSE parts compute in
 //! `f32` lane by lane in the exe's operand order (`MINPS`/`MAXPS` keep the exe's operand choice). The
-//! integrator's x87 steps run at the thread's precision (`crate::native::Real`); a few x87 steps of
-//! the solver set-up and the predictive agent are in `f64`, as their translations (the Havok
-//! threads' 53 bits); the rest are single operations on two floats (a radius plus a tolerance, a
-//! height plus the bias): one `f32` operation, which is the exe's result at 53 bits and at 24 bits
-//! alike (ADR-0014 leaves results outside float range and NaN payloads aside). Floats the exe only
-//! moves through the x87 are quieted as `FLD`/`FSTP` quiets them.
+//! x87 steps run at the running thread's precision (`crate::native::Real`, `at_precision`): the
+//! step runs on main and on the Havok threads, and `solve` runs the solver set-up beside the
+//! integrator on one thread, so every part of it rounds alike; the rest are single operations on
+//! two floats (a radius plus a tolerance, a height plus the bias): one `f32` operation, which is the
+//! exe's result at 53 bits and at 24 bits alike (ADR-0014 leaves results outside float range and
+//! NaN payloads aside). Floats the exe only moves through the x87 are quieted as `FLD`/`FSTP`
+//! quiets them.
 
 use engine_core::ptr::Ptr;
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn};
 
+/// `$e` computed with `R` the running thread's x87 precision ([`crate::native::Real`]): `f32` on main
+/// (24 bits), `f64` on the Havok threads (53 bits): the x87 steps between two float stores, each
+/// rounded as the exe rounds it on that thread.
+macro_rules! at_precision {
+    ($e:expr) => {
+        if crate::native::float_precision() {
+            type R = f32;
+            $e
+        } else {
+            type R = f64;
+            $e
+        }
+    };
+}
+
 pub mod agents;
 pub mod bodies;
+pub mod casts;
 pub mod filter;
 pub mod height_field;
+pub mod keyframe;
 pub mod maths;
 pub mod motion;
 pub mod objects;
@@ -124,5 +142,40 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00c8_5750, agents::memory_router() -> u32),
         entry!(0x00d2_d890, agents::bv_tree_process(Ptr, u32, u32, u32, u32) -> u32),
         entry!(0x00d4_1a30, agents::pred_gsk_process(Ptr, Ptr, Ptr, Ptr, Ptr) -> u32),
+        entry!(0x00c8_e160, keyframe::apply_hard_keyframe(Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00c7_4c90, keyframe::quaternion_axis(Ptr, Ptr)),
+        entry!(0x0056_1690, keyframe::object_set_linear_velocity(Ptr, Ptr)),
+        entry!(0x0056_17c0, keyframe::object_set_angular_velocity(Ptr, Ptr)),
+        entry!(0x0056_16d0, keyframe::rigid_set_linear_velocity(Ptr, Ptr)),
+        entry!(0x0056_1800, keyframe::rigid_set_angular_velocity(Ptr, Ptr)),
+        entry!(0x0056_1730, keyframe::within(Ptr, Ptr, f32) -> u32),
+        entry!(0x00c6_bbb0, objects::set_transform(Ptr, Ptr)),
+        entry!(0x00c6_b5f0, objects::rotations_match(Ptr, Ptr, f32) -> bool),
+        entry!(0x00cb_3200, bodies::rigid_t_rotation(Ptr, Ptr) -> Ptr),
+        entry!(0x00cb_3370, bodies::rigid_t_position(Ptr, Ptr) -> Ptr),
+        entry!(0x00c6_d840, bodies::get_property(Ptr, Ptr, u32, u32) -> Ptr),
+        entry!(0x00c8_5ef0, bodies::world_object_property(Ptr, u32, u32) -> Ptr),
+        entry!(0x00ca_c0f0, bodies::proxy_world(Ptr) -> u32),
+        entry!(0x00ca_c110, bodies::un_mark_write(Ptr) -> u32),
+        entry!(0x00cf_cc20, bodies::release(Ptr)),
+        entry!(0x0062_1270, bodies::flags_masked(u32, u32) -> u32),
+        entry!(0x0062_6870, bodies::clear_count(Ptr)),
+        entry!(0x0062_6790, bodies::empty_loop(u32, i32)),
+        entry!(0x00c7_f640, maths::set_transformed_pos(Ptr, Ptr, Ptr)),
+        entry!(0x00cd_4e00, maths::matrix_approximately_equal(Ptr, Ptr, Ptr, f32) -> Ptr),
+        entry!(0x00cb_2160, maths::transform_approximately_equal(Ptr, Ptr, Ptr, f32) -> Ptr),
+        entry!(0x00ca_37e0, shapes::strips_aabb(Ptr, Ptr, f32, Ptr)),
+        entry!(0x00d5_8ee0, shapes::convex_supporting_vertex(Ptr, Ptr, Ptr)),
+        entry!(0x00d5_8d10, shapes::convex_sphere_count(Ptr) -> u32),
+        entry!(0x00cf_edd0, agents::process_agent(Ptr, Ptr, Ptr)),
+        entry!(0x00cb_f710, casts::add_broad_phase_handle(Ptr, Ptr, u32) -> f32),
+        entry!(0x00cf_2510, casts::phantom_cast_ray(Ptr, Ptr, u32)),
+        entry!(0x00d2_6b30, casts::tree_cast(Ptr, u32, u32, u32)),
+        entry!(0x00d2_60d0, casts::field_cast(Ptr, Ptr, u32, Ptr)),
+        entry!(0x00c9_e2a0, casts::convex_cast(Ptr, u32, Ptr, Ptr)),
+        entry!(0x00ca_9440, casts::closest_add_hit(Ptr, Ptr, Ptr)),
+        entry!(0x00cf_0860, casts::shape_keys(Ptr, i32, Ptr) -> i32),
+        entry!(0x0043_b4d0, filter::layer_of(Ptr) -> u32),
+        entry!(0x0062_4070, filter::biped_layer(Ptr) -> bool),
     ]
 }

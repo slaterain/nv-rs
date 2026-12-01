@@ -10,17 +10,11 @@ use crate::{culling, dispatch, havok, slot_target};
 use engine_core::ptr::Ptr;
 use engine_core::{args, typed_call, Engine};
 
-/// The Havok world of a body (`00c87a40`), the object test (`0047b470`) and the motion type test
-/// (`00c8cce0`), the hard keyframe (`00c8e160`, `(body, translation, quaternion, lock)`), the
-/// quaternion's normalisation (`005611c0`), all by address.
-const GET_HK_WORLD: u32 = 0x00c8_7a40;
+/// The object test (`0047b470`) and the motion type test (`00c8cce0`), by address. The hard
+/// keyframe (`00c8e160`), the quaternion's normalisation (`005611c0`), the body's velocities set
+/// (`00561690`, `005617c0`) and its world (`00c87a40`): the Havok family's, directly.
 const OBJECT_TEST: u32 = 0x0047_b470;
 const MOTION_TYPE_TEST: u32 = 0x00c8_cce0;
-const APPLY_HARD_KEYFRAME: u32 = 0x00c8_e160;
-const NORMALIZE_QUATERNION: u32 = 0x0056_11c0;
-/// The body's velocities set (`00561690`, `005617c0`, `thiscall(body, vector)`), by address.
-const SET_LINEAR_VELOCITY: u32 = 0x0056_1690;
-const SET_ANGULAR_VELOCITY: u32 = 0x0056_17c0;
 /// The Havok lock (`01267b80`: owner, count), the zero vector (`01267e30`), the velocity epsilon
 /// (`01017d00`) and the absolute-value mask (`01017d10`).
 const LOCK: u32 = 0x0126_7b80;
@@ -74,7 +68,11 @@ fn move_body(e: &mut Engine, body: u32, translation: u32, quaternion: u32) {
             let bits = e.mem.u32(quaternion + source);
             e.mem.set_u32(rotation + target, bits);
         }
-        e.call(NORMALIZE_QUATERNION, &args![rotation]);
+        typed_call!(
+            havok::FAMILY,
+            0x0056_11c0,
+            havok::maths::normalize(e, Ptr::new(rotation))
+        );
         typed_call!(
             dispatch::FAMILY,
             0x0040_fbf0,
@@ -98,7 +96,11 @@ fn fixed_body_stops(e: &mut Engine, this: u32, body: u32, object: u32) -> bool {
             return answer & 0xff != 0;
         }
     }
-    e.call(GET_HK_WORLD, &args![body]).u32() != 0
+    typed_call!(
+        havok::FAMILY,
+        0x00c8_7a40,
+        havok::bodies::world_of(e, Ptr::new(body))
+    ) != 0
 }
 
 // Typed from 00c65b00
@@ -189,7 +191,12 @@ pub fn ni_to_hk(e: &mut Engine, this: Ptr) {
                 // Near: zero the velocities that are not already (nearly) zero.
                 let linear = typed_call!(FAMILY, 0x0056_0d80, linear_velocity(e, Ptr::new(body)));
                 if !velocity_within_epsilon(e, linear.addr(), 4) {
-                    e.call(SET_LINEAR_VELOCITY, &args![body, ZERO_VECTOR]);
+                    let (body, zero) = (Ptr::new(body), Ptr::new(ZERO_VECTOR));
+                    typed_call!(
+                        havok::FAMILY,
+                        0x0056_1690,
+                        havok::keyframe::object_set_linear_velocity(e, body, zero)
+                    );
                 }
                 let angular = typed_call!(
                     dispatch::FAMILY,
@@ -197,7 +204,12 @@ pub fn ni_to_hk(e: &mut Engine, this: Ptr) {
                     dispatch::scene::body_vector(e, Ptr::new(body))
                 );
                 if !velocity_within_epsilon(e, angular.addr(), 4) {
-                    e.call(SET_ANGULAR_VELOCITY, &args![body, ZERO_VECTOR]);
+                    let (body, zero) = (Ptr::new(body), Ptr::new(ZERO_VECTOR));
+                    typed_call!(
+                        havok::FAMILY,
+                        0x0056_17c0,
+                        havok::keyframe::object_set_angular_velocity(e, body, zero)
+                    );
                 }
                 return;
             }
@@ -205,9 +217,12 @@ pub fn ni_to_hk(e: &mut Engine, this: Ptr) {
         if e.call(OBJECT_TEST, &args![this]).bool()
             || e.call(MOTION_TYPE_TEST, &args![type_word]).bool()
         {
-            e.call(
-                APPLY_HARD_KEYFRAME,
-                &args![body, translation, quaternion, LOCK],
+            let (body, at, rotation) =
+                (Ptr::new(body), Ptr::new(translation), Ptr::new(quaternion));
+            typed_call!(
+                havok::FAMILY,
+                0x00c8_e160,
+                havok::keyframe::apply_hard_keyframe(e, body, at, rotation, Ptr::new(LOCK))
             );
             return;
         }

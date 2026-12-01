@@ -263,7 +263,8 @@ pub fn hk_rigid_motion_util_step(e: &mut Engine, info: Ptr, motions: Ptr, count:
 /// The damping factor `1 - damping * step` (rounded to a float), zero when it is below zero
 /// (a NaN stays).
 fn damping_factor(damping: f32, step: f32) -> f32 {
-    let factor = (1.0 - f64::from(damping) * f64::from(step)) as f32;
+    let product = x87_mul(x87_m32(damping.to_bits()), x87_m32(step.to_bits()));
+    let factor = f32::from_bits(x87_store32(x87_sub(1.0, product)));
     if factor < 0.0 {
         0.0
     } else {
@@ -287,8 +288,11 @@ fn damp_velocities(e: &mut Engine, info: u32, state: u32) {
 /// The position blended between the previous (`+0x50`) and the new one (`+0x60`) by
 /// `(info float 0 - previous w) * new w`, written to `target`.
 fn blend_position(e: &mut Engine, info: u32, state: u32, target: u32) {
-    let blend = ((f64::from(e.mem.f32(info)) - f64::from(e.mem.f32(state + 0x5c)))
-        * f64::from(e.mem.f32(state + 0x6c))) as f32;
+    let since = x87_sub(x87_m32(e.mem.u32(info)), x87_m32(e.mem.u32(state + 0x5c)));
+    let blend = f32::from_bits(x87_store32(x87_mul(
+        since,
+        x87_m32(e.mem.u32(state + 0x6c)),
+    )));
     let ones = load_vec(e, ONES);
     let previous = load_vec(e, state + 0x50);
     let current = load_vec(e, state + 0x60);

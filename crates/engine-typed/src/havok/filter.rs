@@ -153,3 +153,16 @@ pub fn world_ray(e: &mut Engine, _this: Ptr, out: Ptr, input: Ptr, collidable: P
     let info = e.mem.u32(collidable.addr().wrapping_add(FILTER_INFO));
     answer(e, out, ray_info, info)
 }
+
+// Typed from 0043b4d0
+/// A filter info's layer (no map name; `thiscall` on the info's address): its low seven bits.
+pub fn layer_of(e: &mut Engine, this: Ptr) -> u32 {
+    e.mem.u32(this.addr()) & 0x7f
+}
+
+// Typed from 00624070
+/// Whether a filter info's layer is a biped's (no map name; `fastcall` on the info's address):
+/// layer 8 or 0x1d.
+pub fn biped_layer(e: &mut Engine, this: Ptr) -> bool {
+    has_biped_parts(e.mem.u32(this.addr()))
+}

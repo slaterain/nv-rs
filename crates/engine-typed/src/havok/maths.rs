@@ -227,8 +227,9 @@ pub fn rows_times_vector(e: &mut Engine, this: Ptr, rows: Ptr, vector: Ptr) {
 
 // Typed from 004b4ad0
 /// The rows times a vector (no map name; `thiscall(this, &rows, &vector)`): the three 16-byte rows
-/// transposed the way [`rows`] leaves them, then `(x * c0 + y * c1) + z * c2`; lanes 0 to 2 are the
-/// rows' dot products with the vector, lane 3 what the shuffles leave.
+/// transposed the way [`rows`] leaves them, then the sum in [`rotate`]'s order, `(y * c1 + x * c0) +
+/// z * c2` (the exe adds `(x * c0 + y * c1) + z * c2`: equal but for which NaN payload survives);
+/// lanes 0 to 2 are the rows' dot products with the vector, lane 3 what the shuffles leave.
 pub fn rows_times_vector_body(e: &mut Engine, this: Ptr, rows_at: Ptr, vector: Ptr) {
     rows_times(e, this.addr(), rows_at.addr(), vector.addr());
 }
@@ -321,4 +322,83 @@ pub fn quaternion_angle(e: &mut Engine, this: Ptr) -> f32 {
     let w = x87_quiet_bits(e.mem.u32(this.addr().wrapping_add(0xc)));
     let arc = arc_cosine(e, w & 0x7fff_ffff);
     arc + arc
+}
+
+// Typed from 00c7f640
+/// `hkVector4::setTransformedPos` (Xbox PDB; `thiscall(this, &transform, &vector)`): the transform's
+/// rotation columns weighted by the vector's x, y and z plus its translation: `(y * c1 + x * c0) +
+/// (z * c2 + t)`, lane by lane.
+pub fn set_transformed_pos(e: &mut Engine, this: Ptr, transform: Ptr, vector: Ptr) {
+    let v = load(e, vector.addr());
+    let moved = transformed_pos(&columns4(e, transform.addr()), v);
+    store(e, this.addr(), moved);
+}
+
+/// A transform's three rotation columns and its translation (+0x30).
+pub(super) fn columns4(e: &Engine, at: u32) -> [Vec4; 4] {
+    [0u32, 1, 2, 3].map(|c| load(e, at.wrapping_add(0x10 * c)))
+}
+
+/// `setTransformedPos`'s sums: `(y * c1 + x * c0) + (z * c2 + t)` lane by lane.
+pub(super) fn transformed_pos(t: &[Vec4; 4], v: Vec4) -> Vec4 {
+    std::array::from_fn(|l| (v[1] * t[1][l] + v[0] * t[0][l]) + (v[2] * t[2][l] + t[3][l]))
+}
+
+/// The sign-clearing mask (`01017d10`) the approximate comparisons use.
+const ABS_MASK: u32 = 0x0101_7d10;
+
+/// Whether lanes 0 to 2 of the vectors at `a` and `b` are within `epsilon` (`SUBPS`, `ANDPS` with
+/// the mask, `CMPLEPS`: a NaN is not).
+fn lanes_within(e: &Engine, a: u32, b: u32, epsilon: f32) -> bool {
+    let (x, y) = (load(e, a), load(e, b));
+    (0..3u32).zip(x.iter().zip(y)).all(|(lane, (x, y))| {
+        let mask = e.mem.u32(ABS_MASK + 4 * lane);
+        f32::from_bits((x - y).to_bits() & mask) <= epsilon
+    })
+}
+
+/// Whether the three columns of two matrices are within `epsilon`, stopping at the first that is
+/// not.
+fn columns_within(e: &Engine, a: u32, b: u32, epsilon: f32) -> bool {
+    (0..3u32).all(|c| {
+        lanes_within(
+            e,
+            a.wrapping_add(0x10 * c),
+            b.wrapping_add(0x10 * c),
+            epsilon,
+        )
+    })
+}
+
+// Typed from 00cd4e00
+/// `hkMatrix3::isApproximatelyEqual` (Xbox PDB; `thiscall(this, &out, &other, epsilon)`): 1 at the
+/// byte `out` when every column is within `epsilon` in lanes 0 to 2, else 0; answers `out`.
+pub fn matrix_approximately_equal(
+    e: &mut Engine,
+    this: Ptr,
+    out: Ptr,
+    other: Ptr,
+    epsilon: f32,
+) -> Ptr {
+    let equal = columns_within(e, this.addr(), other.addr(), epsilon);
+    e.mem.set_u8(out.addr(), u8::from(equal));
+    out
+}
+
+// Typed from 00cb2160
+/// `hkTransform::isApproximatelyEqual` (Xbox PDB; `thiscall(this, &out, &other, epsilon)`): 1 at
+/// the byte `out` when the rotations are (`hkMatrix3::isApproximatelyEqual`, in place) and the
+/// translations (+0x30) are within `epsilon` in lanes 0 to 2, else 0; answers `out`.
+pub fn transform_approximately_equal(
+    e: &mut Engine,
+    this: Ptr,
+    out: Ptr,
+    other: Ptr,
+    epsilon: f32,
+) -> Ptr {
+    let (a, b) = (this.addr(), other.addr());
+    let equal = columns_within(e, a, b, epsilon)
+        && lanes_within(e, a.wrapping_add(0x30), b.wrapping_add(0x30), epsilon);
+    e.mem.set_u8(out.addr(), u8::from(equal));
+    out
 }
