@@ -73,6 +73,9 @@ fn logged<const TAG: u32>(e: &mut Engine, a: &[u32]) -> Ret {
 /// and the stand-ins above.
 fn world(e: &mut Engine) {
     pass_stand_ins(e);
+    // The `double` constants 0.0 (`01012060`) and 1.0 (`01012070`) the translations read.
+    e.map(0x0101_2000, 0x1000);
+    e.mem.set_u64(0x0101_2070, 1.0f64.to_bits());
     e.map(0x0120_2000, 0x1000);
     words(e, 0x011f_426c, &[0x1111_0001, 0x1111_0002, 0x1111_0003]);
     let rotation: Vec<u32> = (0..9).map(|i| 0x2222_0000 + i).collect();
@@ -609,13 +612,13 @@ fn scene_temp_update_rigid() {
 
 #[test]
 fn scene_class_slots_in_walks() {
-    // A node's downward, selected and rigid passes reach the classes' passes through the slots: child
-    // 0 a multi-bound node or a temporary node manager, child 2 a particle system.
-    for (function, slot, class) in [
-        (0x00a5_dd70u32, 0xa4u32, 0x00c3_a5b0u32),
-        (0x00a5_dd70, 0xa4, 0x00c4_4e40),
-        (0x00a5_ded0, 0xa8, 0x00c4_4e70),
-        (0x00a5_ded0, 0xa8, 0x00c1_af20),
+    // A node's downward and selected passes reach the classes' passes through the slots: child 0 a
+    // multi-bound node (its bound slot the native one) or a temporary node manager, child 2 a particle
+    // system (its world data and bound slots the native ones).
+    for (function, slot, first_class, third_class) in [
+        (0x00a5_dd70u32, 0xa4u32, 0x00c3_a5b0u32, 0x00c1_ad90u32),
+        (0x00a5_dd70, 0xa4, 0x00c4_4e40, 0x00c1_ad90),
+        (0x00a5_ded0, 0xa8, 0x00c4_4e70, 0x00c1_af20),
     ] {
         let d = if function == 0x00a5_dd70 {
             Diff::new(entry!(
@@ -635,13 +638,20 @@ fn scene_class_slots_in_walks() {
                 world(e);
                 let n = node(e, 0x8_0016, 3, ONE);
                 let base = e.mem.u32(n + 0xa0);
-                let first = temp_manager(e, HALF, [ONE, TWO, HALF], true);
-                e.mem.set_u32(first + 0x30, 0x2);
-                set_slot(e, first, slot, class);
-                set_slot(e, first, 0xbc, 0x00c4_7250);
+                let first = if first_class == 0x00c3_a5b0 {
+                    let m = multi_bound_node(e, 0x8_0000, 3, ONE, 0);
+                    set_slot(e, m, 0xbc, 0x00c4_7250);
+                    m
+                } else {
+                    temp_manager(e, HALF, [ONE, TWO, HALF], true)
+                };
+                e.mem.set_u32(first + 0x30, e.mem.u32(first + 0x30) | 0x2);
+                set_slot(e, first, slot, first_class);
                 e.mem.set_u32(base, first);
                 let third = particle_system(e, 0x6, true, true, [ONE, TWO, HALF, ONE, TWO]);
-                set_slot(e, third, slot, class);
+                set_slot(e, third, slot, third_class);
+                set_slot(e, third, 0xb8, 0x00c1_add0);
+                set_slot(e, third, 0xbc, 0x00c1_af60);
                 e.mem.set_u32(base + 8, third);
                 vec![n, block(e, 8, &[ONE, case.word(0)]), 0]
             })
@@ -729,9 +739,10 @@ fn frustum(e: &mut Engine, program: u32, planes: u32, tight: bool) -> u32 {
     let f = e.mem.alloc(0xa4);
     let codes = PROGRAMS[program as usize];
     let ops = codes.len() as u32;
-    let op_room = if tight { ops } else { ops + 24 };
+    // Tight: no room beyond what is in use (one at least: an empty list still has its buffer).
+    let op_room = if tight { ops.max(1) } else { ops + 24 };
     array(e, f + 0x14, 0xc, ops, op_room);
-    let plane_room = if tight { planes } else { planes + 6 };
+    let plane_room = if tight { planes.max(1) } else { planes + 6 };
     array(e, f + 4, 0x64, planes, plane_room);
     let buffer = e.mem.u32(f + 0x18);
     for (i, &code) in (0u32..).zip(codes) {

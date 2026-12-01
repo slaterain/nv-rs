@@ -428,7 +428,10 @@ fn scene_push_local_properties() {
             // The parent already holds the kind-0 property.
             e.mem.set_u32(parent, items[0]);
         }
-        e.mem.set_u32(NO_MEMORY, case.word(2));
+        // The kind bodies answer their kinds whatever the memory manager does, so set 5 keeps its
+        // block (out of blocks, the exe would write through a null state).
+        let no_memory = if case.word(0) == 5 { 0 } else { case.word(2) };
+        e.mem.set_u32(NO_MEMORY, no_memory);
         let out = block(e, 4, &[0x0bad_0000]);
         vec![n, parent, case.word(1), out]
     })
@@ -1288,6 +1291,8 @@ fn culling_process_scene() {
         culling::process::process_scene(Ptr<_>, Ptr<_>, Ptr<_>, u32)
     ))
     .nodes(0x00a6_9570)
+    // `NiPlane::NiPlane(normal, point)`, which the native planes do in place.
+    .ignore_calls(&[0x00a6_9990])
     .other_threads()
     .inputs(&PROCESS_SCENE_INPUTS)
     .setup(process_scene_words)
