@@ -13999,7 +13999,9 @@ pub(crate) mod tests {
             assert_eq!(hr, D3D_OK);
             made[side][2] = w.e.mem.u32(out);
             nd::resources_for_tests(None);
-            assert!(made[side].iter().all(|o| nd::is_native(&w.e, *o) == (side == 1)));
+            assert!(made[side]
+                .iter()
+                .all(|o| nd::is_native(&w.e, *o) == (side == 1)));
         }
         assert_eq!(made[0], made[1], "the same handles");
         native_drain(&old.log);
@@ -14086,7 +14088,10 @@ pub(crate) mod tests {
         assert_eq!(named(caller[1]), 10, "nine buffer slots and GetDeclaration");
         let bits = nat.scratch + 0xd0;
         nat.e.call_stack.extend(caller);
-        assert_eq!(nat.e.vcall(made[1][0], 0x2c, &[0, 0x10, bits, 0]).u32(), D3D_OK);
+        assert_eq!(
+            nat.e.vcall(made[1][0], 0x2c, &[0, 0x10, bits, 0]).u32(),
+            D3D_OK
+        );
         nat.e.call_stack.clear();
         nat.e.call_stack.extend([0x0012_3450, 0x0012_3470]);
         assert_eq!(nat.e.vcall(made[1][0], 0x30, &[]).u32(), D3D_OK);
@@ -15720,10 +15725,7 @@ pub(crate) mod tests {
         assert_eq!(nd::release(&mut w.e, decl).u32(), 1);
         // Locked, written, unlocked and described the same way: each takes the lock and gives it back.
         let (bits, desc) = (scratch + 0x98, scratch + 0xa0);
-        assert_eq!(
-            nd::lock(&mut w.e, vb2, 0, 0x10, bits, 0x2000).u32(),
-            D3D_OK
-        );
+        assert_eq!(nd::lock(&mut w.e, vb2, 0, 0x10, bits, 0x2000).u32(), D3D_OK);
         let at = w.e.mem.u32(bits);
         for i in 0..4 {
             w.e.mem.set_u32(at + 4 * i, 0x5151 * (i + 1));
@@ -15797,9 +15799,7 @@ pub(crate) mod tests {
             } else {
                 w.e.vcall(old, 0x2c, &[0, 0x10, bits, 0]).u32()
             };
-            let in_time = got
-                .recv_timeout(std::time::Duration::from_secs(5))
-                .is_ok();
+            let in_time = got.recv_timeout(std::time::Duration::from_secs(5)).is_ok();
             let held = rt::direct_holds();
             rt::direct_end();
             taker.join().expect("the waiting thread");
