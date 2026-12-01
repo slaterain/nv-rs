@@ -3016,7 +3016,7 @@ const PW_OTHER: &[u32] = &[
 ];
 
 /// What a stand-in answers: nothing (Z), a flag (B), a rare flag (R, one case in eight), a small
-/// integer or the universal object (I), a count 0 to 3 (C), a state 0 to 5 (S), any word (W), the
+/// integer or the universal object (I), a count 0 to 3 (C), a state 0 to 10 (S), any word (W), the
 /// universal object (P), it or 0 (N), a float (F, in `ST0` and as the word), its first or second
 /// word (T, O: a maths function's `this` or its out point).
 #[derive(Clone, Copy)]
@@ -3076,7 +3076,7 @@ fn pw_answer(e: &mut Engine, a: &[u32], tag: u32, k: K) -> Ret {
         K::R => u32::from(r & 7 == 0),
         K::I => PW_INTS[r as usize % PW_INTS.len()],
         K::C => r % 4,
-        K::S => r % 6,
+        K::S => r % 11,
         K::W => r,
         K::P => UNI,
         K::N => {
@@ -3847,7 +3847,6 @@ fn game_update_readers() {
             player_world(e, 1);
             vec![UNI, case.f32(0).to_bits()]
         })
-        .allow_nan_payloads()
         .run()
         .assert_same();
 }
@@ -3899,4 +3898,33 @@ fn game_update_direct_bodies_are_not_wrapped() {
         "bodies answered in place or called directly that a fix or plugin may replace: \
          {replaced:08x?}"
     );
+}
+
+/// The quick keys' toggle (control 0xe) with a state and the flags' bit 3 set: the bit cleared and
+/// the answer 0, then set again for modes 0 and 1 (held, went down), not for 2 and 3.
+#[test]
+fn game_update_controls_quick_key_toggle() {
+    Diff::new(entry!(0x00a2_4660, controls::control_state(u32, i32, u32) -> i32))
+        .players()
+        .inputs(&[Input::Of(&[0, 1, 2, 3, 4]), Input::Flag, Input::Flag])
+        .setup(|e, case| {
+            let c = controls_world(e, 1);
+            // The keyboard binding of control 0xe: key 0x10, down now and up before (or the
+            // reverse), the mouse's unbound; no gamepad.
+            e.mem.set_u8(0x011f_35c8, 0);
+            e.mem.set_u8(c + 0x1b94 + 0xe, 0x10);
+            e.mem.set_u8(c + 0x1b94 + 0x1c + 0xe, 0xff);
+            let (now, before) = if case.word(1) != 0 {
+                (0x80, 0)
+            } else {
+                (0, 0x80)
+            };
+            e.mem.set_u8(c + 0x18f8 + 0x10, now);
+            e.mem.set_u8(c + 0x19f8 + 0x10, before);
+            e.mem
+                .set_u16(c + 0x1b92, if case.word(2) != 0 { 0x0f } else { 0x07 });
+            vec![c, 0xe, case.word(0)]
+        })
+        .run()
+        .assert_same();
 }
