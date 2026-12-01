@@ -50,9 +50,12 @@ const MAX_THREADS: u32 = 8;
 ///   0x94, from `009746c0`; `bTaskletTempEffectsUpdate` `011f127c`, off in the game's defaults). The settings' names
 ///   and defaults are the exe's static setting constructors' (`00fa9800`, `00fa9830`, `00fa9860`).
 /// A node two items update at once (a parent of more than ten children expanded while one of them is listed too, a
-/// listed node inside a listed subtree) can end with its bound a few last bits off, as the interleaving falls: each
-/// item resets the bound and merges the children's into it in place. The exe's two runners race the same way; more
-/// runners make it likelier. Its transform is exact, and its bound stays the merge of the same children's.
+/// listed node inside a listed subtree) can end with any bound the interleaving makes: each item resets the bound
+/// (radius 0), copies its first child's into it and merges the rest in place, and a merge reads the words it changes
+/// again later, so one item's reset or copy inside the other's merge leaves a mix (`tests/par_manager.rs` saw one 41%
+/// off with eight runners); a listed node that merges such a node's bound takes whatever that one held at the moment.
+/// The exe's two runners race the same way; more runners make it likelier. The transforms are exact (both items
+/// write the same words).
 /// Read once; unset, 1 or anything else: the exe's one thread.
 fn requested_threads() -> u32 {
     #[cfg(test)]

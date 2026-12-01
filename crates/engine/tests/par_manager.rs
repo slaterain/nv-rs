@@ -11,10 +11,12 @@
 //! - the actors' Havok sync (`0087cfb0`: its gates the game's, the sync itself, `bhkNiCollisionObject::Synchronize`
 //!   `00c6c3d0`, a recording stand-in: the Havok side is not the subject here).
 //!
-//! With four and with eight threads every node's world transform, every bound but those of the nodes two items update
-//! at once (there within the last bits: each item resets the bound and merges into it in place, and the exe's two
-//! runners race the same way), and the actors synchronized (each once, with 2), are those of the exe's one thread;
-//! more than two runners took items. No game files.
+//! With four and with eight threads every node's world transform, every bound but those the race decides, and the
+//! actors synchronized (each once, with 2), are those of the exe's one thread; more than two runners took items. The
+//! race: two items that update a node at once each reset its bound and merge into it in place, and a merge reads the
+//! words it changes again later, so the bound can end as any mix the interleaving makes (seen 41% off), and a listed
+//! node that merges such a node's bound takes whatever that one held at the moment. The exe's two runners race the same
+//! way (`bsparalleltaskmanager.rs`). Those bounds are checked for what holds whatever the interleaving. No game files.
 use engine as _;
 use engine_bs::units::bsmain::bsparalleltaskmanager::set_threads_for_tests;
 use engine_core::{args, exe::Import, real_threads, Engine, Ret};
@@ -367,9 +369,12 @@ fn engine() -> Engine {
 struct Outcome {
     nodes: Vec<Vec<u8>>,
     syncs: Vec<(u32, u32)>,
-    /// The nodes two items update at once (the child listed twice, the listed node inside a listed subtree) and the
-    /// listed node whose bound merges one of them: their indices in `nodes`.
+    /// The nodes whose bound the race decides (module documentation): the two that two items update at once (the child
+    /// listed twice, the listed node inside a listed subtree) and the listed node whose bound merges one of them: their
+    /// indices in `nodes`.
     raced: Vec<usize>,
+    /// For each of those, the nodes of its subtree outside the race (their bounds compared exactly): their indices.
+    below: Vec<Vec<usize>>,
 }
 
 /// The scene built, the manager made with `threads` threads, both item sets run through it `rounds` times, the
@@ -460,23 +465,41 @@ fn run(threads: u32, rounds: u32) -> (Outcome, usize) {
         })
         .collect();
     let runners = RUNNERS.lock().unwrap().len();
-    let raced = [big_children[3], inner, outer]
+    let index = |n: u32| s.nodes.iter().position(|&m| m == n).unwrap();
+    let raced_nodes = [big_children[3], inner, outer];
+    let raced: Vec<usize> = raced_nodes.iter().map(|&n| index(n)).collect();
+    let below = raced_nodes
         .iter()
-        .map(|n| s.nodes.iter().position(|m| m == n).unwrap())
+        .map(|&top| {
+            let mut found = Vec::new();
+            let mut stack = vec![top];
+            while let Some(n) = stack.pop() {
+                for k in 0..u32::from(e.mem.u16(n + 0xa6)) {
+                    let child = e.mem.u32(e.mem.u32(n + 0xa0) + 4 * k);
+                    stack.push(child);
+                    if !raced_nodes.contains(&child) {
+                        found.push(index(child));
+                    }
+                }
+            }
+            found
+        })
         .collect();
     (
         Outcome {
             nodes,
             syncs,
             raced,
+            below,
         },
         runners,
     )
 }
 
-/// Four and eight threads leave every node's world transform, every bound (but for the nodes two items update at once:
-/// there within the last bits, as with the exe's two runners) and the actors synchronized as the exe's one thread
-/// does; each actor that passes the gates is synchronized once a round, with 2; more runners took items.
+/// Four and eight threads leave every node's world transform, every bound but those the race decides (module
+/// documentation: there one the bounds below them can make, whatever the interleaving) and the actors synchronized
+/// as the exe's one thread does; each actor that passes the gates is synchronized once a round, with 2; more runners
+/// took items.
 #[test]
 fn more_threads_leave_the_scene_as_the_exe_s_one() {
     let rounds = 3;
@@ -518,23 +541,34 @@ fn more_threads_leave_the_scene_as_the_exe_s_one() {
                 "{threads} threads: node {i}'s world transform"
             );
             if one.raced.contains(&i) {
-                // Two items update this node at once (or its bound merges such a node's): each resets its bound and
-                // merges its children's into it in place, so the interleaving can move the last bits (the exe's two
-                // runners race the same way). The bound is still the merge of the same children's.
-                let floats = |v: &[u8]| -> Vec<f32> {
-                    v[0x34..0x44]
-                        .chunks(4)
-                        .map(|c| f32::from_le_bytes(c.try_into().unwrap()))
-                        .collect()
-                };
-                for (x, y) in floats(a).iter().zip(floats(b)) {
-                    assert!(
-                        (x - y).abs() <= 1e-5 * y.abs().max(1.0),
-                        "{threads} threads: node {i}'s bound {:?} against {:?}",
-                        floats(a),
-                        floats(b)
-                    );
+                // The race decides this bound (module documentation): the exe's two runners leave any mix the
+                // interleaving makes too. Whatever it is, each of its words comes from a copy or a merge of the
+                // bounds below it, which the race leaves exact: a radius above 0 (an item's reset is always followed
+                // by its own copy), the centre inside the box those bounds span (a merge's centre lies between its
+                // two), and a radius no larger than that box's diagonal and the largest of them (each merge's is
+                // half their distance and both radii). A bound zeroed, left stale or taken from another node fails.
+                let bound = bound_of(a);
+                let below = &one.below[one.raced.iter().position(|&r| r == i).unwrap()];
+                let (mut lo, mut hi, mut largest) = ([f32::MAX; 3], [f32::MIN; 3], 0f32);
+                for &k in below {
+                    let [x, y, z, r] = bound_of(&one.nodes[k]);
+                    for (axis, c) in [x, y, z].into_iter().enumerate() {
+                        lo[axis] = lo[axis].min(c - r);
+                        hi[axis] = hi[axis].max(c + r);
+                    }
+                    largest = largest.max(r);
                 }
+                let diagonal = (0..3).map(|k| (hi[k] - lo[k]).powi(2)).sum::<f32>().sqrt();
+                let inside =
+                    (0..3).all(|k| bound[k] >= lo[k] - largest && bound[k] <= hi[k] + largest);
+                assert!(
+                    !below.is_empty()
+                        && bound.iter().all(|x| x.is_finite())
+                        && bound[3] > 0.0
+                        && inside
+                        && bound[3] <= diagonal + largest,
+                    "{threads} threads: node {i}'s bound {bound:?}, the bounds below it spanning {lo:?} to {hi:?}"
+                );
             } else {
                 assert_eq!(a, b, "{threads} threads: node {i}'s bound");
             }
@@ -542,4 +576,11 @@ fn more_threads_leave_the_scene_as_the_exe_s_one() {
         most = most.max(runners);
     }
     assert!(most > 2, "at most {most} runners took items");
+}
+
+/// A node's world bound (centre and radius) from its bytes in [`Outcome::nodes`].
+fn bound_of(node: &[u8]) -> [f32; 4] {
+    std::array::from_fn(|k| {
+        f32::from_le_bytes(node[0x34 + 4 * k..0x38 + 4 * k].try_into().unwrap())
+    })
 }

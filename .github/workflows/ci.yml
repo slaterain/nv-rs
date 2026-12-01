@@ -12,10 +12,60 @@ concurrency:
   # failing test went unseen (2026-11-09).
   group: ci-${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
   cancel-in-progress: true
+# The Windows checks run as parallel jobs: the formatting, every crate's tests but the engine's
+# integration suites, and the lints in one ("workspace"); the engine's integration suites
+# (crates/engine/tests: the typed families' Diff tests and the others) split over the "engine
+# tests" jobs and the end of the workspace job; the plan job works that split out once
+# (scripts/ci-engine-tests.ps1) and hands each job its suites. One job ran everything until
+# 2026-11-30, when the suites had grown past the 6 hours GitHub gives a job and main's runs were
+# cancelled before they ended. Every job builds with the same `test` profile as before (debug
+# assertions and overflow checks on), and every test that ran before runs in exactly one of them.
+# "check", the status the main branch's rules require, passes only when all of them passed.
 jobs:
+  # The split of the engine's integration suites, worked out once for every job: the number of
+  # engine tests jobs is written here and nowhere else (the matrix and the job names below come
+  # from this job's outputs), and the script stops unless every suite is in exactly one shard.
+  plan:
+    name: plan the engine tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      count: ${{ steps.plan.outputs.count }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+      split: ${{ steps.plan.outputs.split }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Install the pinned Rust tools (rust-toolchain.toml)
+        run: rustup toolchain install
+      - name: Split the suites
+        id: plan
+        shell: pwsh
+        run: ./scripts/ci-engine-tests.ps1 -Plan -Shards 4
   check:
     name: check
+    needs: [plan, workspace, engine-tests]
+    # Also when a job failed or was cancelled, so the required status says so (a check skipped
+    # because a job it needs failed would count as passed).
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed
+        env:
+          PLAN: ${{ needs.plan.result }}
+          WORKSPACE: ${{ needs.workspace.result }}
+          ENGINE_TESTS: ${{ needs.engine-tests.result }}
+        run: |
+          echo "plan: $PLAN; workspace: $WORKSPACE; engine tests: $ENGINE_TESTS"
+          test "$PLAN" = success && test "$WORKSPACE" = success && test "$ENGINE_TESTS" = success
+  workspace:
+    name: workspace (formatting, tests, lints)
+    # Its own steps run even when the plan failed; its share of the suites (the last step) needs it.
+    needs: plan
+    if: ${{ !cancelled() }}
     runs-on: windows-latest
+    # As the engine tests jobs (below).
+    timeout-minutes: 300
     env:
       # CI builds once from a cache; incremental state and debug info only cost time.
       CARGO_INCREMENTAL: 0
@@ -38,17 +88,34 @@ jobs:
           workspaces: '. -> target'
           shared-key: core
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Check formatting, tests and lints
+      - name: Check formatting
         run: |
           cargo fmt --all -- --check
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cargo test --locked --workspace
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cargo clippy --locked --workspace --all-targets -- -D warnings
+      # Every crate's tests, and the engine's own library and documentation tests; the engine's
+      # integration suites run in the "engine tests" jobs and this job's last step. Leaving the engine
+      # out changes no dependency's features (it turns none on that another crate doesn't: `cargo
+      # tree`); the engine's own run turns on xNVSE's `test-support` itself (crates/engine/Cargo.toml),
+      # as the workspace does.
+      - name: Test every crate but the engine's integration suites
+        if: ${{ !cancelled() }}
+        run: |
+          cargo test --locked --no-fail-fast --workspace --exclude engine
+          $failed = $LASTEXITCODE
+          cargo test --locked --no-fail-fast -p engine --lib --bins --examples
+          if ($LASTEXITCODE) { $failed = $LASTEXITCODE }
+          cargo test --locked -p engine --doc
+          if ($LASTEXITCODE) { $failed = $LASTEXITCODE }
+          exit $failed
+      - name: Lints
+        if: ${{ !cancelled() }}
+        run: |
+          cargo clippy --locked --keep-going --workspace --all-targets -- -D warnings
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       # The texture crate's other arithmetic path: truncation done in software rather than by
       # the processor's rounding mode (the path for processors without one); same bytes.
       - name: Test d3dx-tex with software truncation
+        if: ${{ !cancelled() }}
         run: |
           cargo test --locked -p d3dx-tex --features software-truncation
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -64,3 +131,43 @@ jobs:
         run: |
           cargo test --locked -p nv-launcher
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      # Its share of the engine's integration suites (shard 0: the plan gives it less, as it starts
+      # after the steps above), last so the lints and the other crates report first.
+      - name: The workspace job's share of the engine's integration suites
+        if: ${{ !cancelled() }}
+        run: ./scripts/ci-engine-tests.ps1 -Suites '${{ fromJSON(needs.plan.outputs.split)['0'] }}'
+  engine-tests:
+    name: engine tests (${{ matrix.shard }} of ${{ needs.plan.outputs.count }})
+    needs: plan
+    strategy:
+      # A failing shard leaves the others running: every suite's result is seen.
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: windows-latest
+    # Each job is meant to end inside 2.5 hours (scripts/ci-engine-tests.ps1 balances them on measured
+    # times; about 2 on 2026-11-30); a slow runner has taken 1.8 times as long. Past 5 hours it is a hang,
+    # or the suites have grown and need faster tests or another shard.
+    timeout-minutes: 300
+    env:
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: 0
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Install the pinned Rust tools (rust-toolchain.toml)
+        run: |
+          rustup toolchain install
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      # The workspace job's cache: the shards build with `--workspace` (the dependencies' features
+      # are the whole workspace's, as there), so its compiled dependencies are theirs too. Only
+      # that job saves it.
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: '. -> target'
+          shared-key: core
+          save-if: false
+      - name: The shard's engine integration suites
+        run: ./scripts/ci-engine-tests.ps1 -Suites '${{ fromJSON(needs.plan.outputs.split)[format('{0}', matrix.shard)] }}'

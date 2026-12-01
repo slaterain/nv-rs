@@ -7,17 +7,17 @@ name: Other systems
 # EVERY pull request, so a change that does not build or pass its tests on Linux is seen before it
 # merges.
 #
-# Its own workflow, so CI's Windows job (ci.yml, "check") is untouched. These jobs take runners
-# from the account's shared limit (20 jobs at a time, 5 of them macOS), and the Windows job's runs
-# are long. Linux on every pull request is taken on purpose (one slot for about 20 minutes a push:
-# a large burst of pull requests can delay Windows checks, never cancel them); macOS stays on the
-# label and nightly to keep its 5 slots free:
+# Its own workflow, so CI's Windows jobs (ci.yml; "check" is their summary) are untouched. These
+# jobs take runners from the account's shared limit (20 jobs at a time, 5 of them macOS), and CI
+# holds five Windows runners for about two hours a push. Linux on every pull request is taken on
+# purpose (one slot for about 20 minutes a push: a large burst of pull requests can delay Windows
+# checks, never cancel them); macOS stays on the label and nightly to keep its 5 slots free:
 # - Linux: on pushes to main, on every pull request, and by hand.
 # - macOS: on pull requests labelled "other-systems", by hand, and once a night (not on every push
 #   to main: it takes about half an hour with two compilers).
-# A pull request without the label runs the Linux job only; the Windows job runs as before on every
-# one. A pull request that touches what differs by system (files, windows, input, sound, drawing,
-# the launcher, packaging) carries the label, so the macOS job runs too.
+# A pull request without the label runs the Linux job only; the Windows jobs run on every one. A
+# pull request that touches what differs by system (files, windows, input, sound, drawing, the
+# launcher, packaging) carries the label, so the macOS job runs too.
 # Adding another label to a labelled pull request starts nothing and cancels nothing: the run it
 # creates has both jobs skipped, and the concurrency groups are the jobs' own (below), which a job
 # joins when it is queued (GitHub's documentation: a job "is queued" into its group); a skipped job
@@ -72,12 +72,21 @@ jobs:
       - name: Build the play build
         run: cargo build --locked --profile play -p nv-viewer
       # Every workspace crate's tests: none of them is Windows-only (tests that are carry
-      # cfg(windows) or an ignore with its reason). Left out: the `engine` crate's 21 integration
-      # suites (tests/typed_*.rs and the others: the typed families' Diff tests against the
-      # translation, about 6,500 s of the 7,900 s the whole workspace took on this runner,
-      # typed_shader alone 2,450 s); its library tests run.
+      # cfg(windows) or an ignore with its reason). Left out: the `engine` crate's integration suites
+      # (tests/typed_*.rs and the others, 66 on 2026-11-30: the typed families' Diff tests against
+      # the translation, most of the time the whole workspace took on this runner, typed_shader
+      # alone 2,450 s when there were 21); its library tests run.
+      # Two compilers here, not the job's four: the engine crates' test builds (each crate with its
+      # thousands of tests) take up to 7.5 GB a compiler, and four at once took this runner to 15.5
+      # of its 16 GB with its 3 GB of swap full (sampled 2026-11-30, run 46452194230); a little more
+      # and the runner was starved and lost (runs 46422947756, 46440748483) or the build was killed
+      # (exit 143, run 46315692899). With two the peak was 11.8 GB, no swap, and the build took no
+      # longer (7 min 23 s against 7 min 44 s, run 46457089181). The play build above peaks at 6.8 GB
+      # with four.
       - name: Test the workspace
         if: ${{ !cancelled() }}
+        env:
+          CARGO_BUILD_JOBS: 2
         run: |
           failed=0
           cargo test --locked --no-fail-fast --workspace --exclude engine || failed=1

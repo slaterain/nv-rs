@@ -407,6 +407,34 @@ impl Engine {
     /// [`Engine::new`] with only the translations: the differential test's two engines
     /// ([`crate::typed`]), whatever the switch says.
     pub(crate) fn new_untyped() -> Self {
+        Self::untyped_with(Self::translations())
+    }
+
+    /// [`Engine::new_untyped`] for the differential test ([`crate::typed::diff`]), which makes three
+    /// engines a case and thousands a test: the same engine, with a clone of the function table this
+    /// host thread built for its first one in place of a table built again. Building it (a hash
+    /// insert for each of the about 48,000 functions) was most of making an engine in the test build:
+    /// 6.7 ms on CI's Windows runner, 2.0 ms with the clone (2026-11-30; `typed_crt`'s suite 285 s,
+    /// then 114 s). The table is the same each time: every crate's `units::funcs` lists the functions
+    /// its code names, and what it does besides (a typed family provided, the platform layer
+    /// installed) holds for the whole process once done. The check for an address registered twice
+    /// runs when the table is built.
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn new_untyped_from_kept_table() -> Self {
+        thread_local! {
+            static TABLE: RefCell<Option<AddrMap<u32, Callable>>> = const { RefCell::new(None) };
+        }
+        let funcs = TABLE.with(|t| {
+            t.borrow_mut()
+                .get_or_insert_with(Self::translations)
+                .clone()
+        });
+        Self::untyped_with(funcs)
+    }
+
+    /// The function table of every translation: this crate's units' and those of the engine crates
+    /// the program assembles ([`crate::assemble!`]).
+    fn translations() -> AddrMap<u32, Callable> {
         let mut list = Vec::new();
         crate::units::funcs(&mut list);
         // SAFETY: `nv_engine_assembled_funcs` is the plain Rust function that
@@ -419,6 +447,11 @@ impl Engine {
                 panic!("{addr:08x} is registered twice");
             }
         }
+        funcs
+    }
+
+    /// [`Engine::new_untyped`] with `funcs` as its function table ([`Engine::translations`]).
+    fn untyped_with(funcs: AddrMap<u32, Callable>) -> Self {
         // A new main thread: its block's control word reads as the default
         // until set, and the FPU register the x87 helpers read starts there
         // too (a test that ran earlier on this host thread may have left

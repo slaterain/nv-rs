@@ -10720,13 +10720,6 @@ fn manager_events_stubs(e: &mut Engine) {
     });
 }
 
-/// A manager impl block of `0xc40` bytes with the case's cancel flag.
-fn events_manager(e: &mut Engine, cancel: u8) -> u32 {
-    let m = e.mem.alloc(0xc40);
-    e.mem.set_u8(m + 0x0c34, cancel);
-    m
-}
-
 #[test]
 fn task_data_scalar_delete() {
     Diff::new(entry!(

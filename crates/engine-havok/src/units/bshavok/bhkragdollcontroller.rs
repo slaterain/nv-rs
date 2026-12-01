@@ -7368,6 +7368,8 @@ mod tests {
     /// every product and sum is a float's (as `f32` arithmetic gives it), under the other threads'
     /// (53 bits) only the three stores round. The quaternions are ones whose sums carry low bits.
     #[test]
+    // The last quaternion's words are digits picked for their low bits, not the constants they look like.
+    #[allow(clippy::approx_constant)]
     fn ni_quaternion_normalize_rounds_each_step_to_the_threads_precision() {
         let quaternions: [[f32; 4]; 4] = [
             [0.3, 0.7, 0.1, 0.9],
