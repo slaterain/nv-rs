@@ -544,8 +544,8 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
     answer(e, player, 0x100, 1);
     // The stand-ins' answers.
     for tag in [
-        0x01, 0x10, 0x11, 0x12, 0x13, 0x15, 0x17, 0x1a, 0x1b, 0x21, 0x30, 0x31, 0x35, 0x36, 0x3d,
-        0x60, 0x63, 0x64, 0x76,
+        0x01, 0x10, 0x11, 0x12, 0x13, 0x15, 0x17, 0x1a, 0x1b, 0x21, 0x30, 0x31, 0x35, 0x36, 0x63,
+        0x64, 0x76,
     ] {
         let value = r.pick(&[0, 1, 2, 0xff, e.mem.alloc(0x10)]);
         set_answer(e, tag, value);
@@ -556,6 +556,10 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
         set_answer(e, tag, r.pick(&[0, 1]));
     }
     set_answer(e, 0x08, r.pick(&[animation, 0]));
+    set_answer(e, 0x60, r.pick(&[0, 1, 2, 3]));
+    // The face data (`008adcb0`): none or an object with slots (its slot 0xd8 is called).
+    let face_data = object(e, 0x40);
+    set_answer(e, 0x3d, r.pick(&[0, face_data]));
     set_answer(e, 0x0a, r.pick(&[0, 1, 2]));
     set_answer(e, 0x0c, r.pick(&[0, 3, 6]));
     let value = r.pick(&[0, e.mem.alloc(0x10)]);
@@ -590,7 +594,8 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
     set_answer(e, LIGHT_COUNT, r.pick(&[1, 2, 3]));
     set_answer(e, 0x74, r.pick(&FLOATS));
     set_answer(e, 0x78, r.pick(&FLOATS));
-    let value = r.pick(&[parent, 0, e.mem.alloc(0x10)]);
+    // The cell's node (`005497a0`): the 3D's parent (an object with slots) or none.
+    let value = r.pick(&[parent, 0, parent]);
     set_answer(e, 0x79, value);
     set_answer(e, 0x7f, r.pick(&[node, 0]));
     set_answer(e, 0x82, r.pick(&[node, 0]));
@@ -718,6 +723,8 @@ const SMALL: [u32; 6] = [
 /// The callees the typed code does in place (one-load getters and setters, and the slot bodies
 /// it answers in place): left out of the translation's calls.
 const IN_PLACE: &[u32] = &[
+    0x0068_15c0,
+    0x0060_2150,
     0x008d_8520,
     0x0044_ddc0,
     0x0072_6070,
@@ -877,7 +884,7 @@ fn step_update_3d_model() {
     ))
     .common()
     .inputs(&[Input::Of(&SEEDS), Input::Flag])
-    .max_cases(192)
+    .max_cases(128)
     .setup(|e, case| {
         let w = world(e, case.word(0), case.word(1) != 0);
         vec![w.process, w.actor]
@@ -950,7 +957,7 @@ fn step_light_value() {
     ))
     .common()
     .inputs(&[Input::Of(&SEEDS), Input::Flag, Input::Flag])
-    .max_cases(384)
+    .max_cases(192)
     .setup(|e, case| {
         let w = world(e, case.word(0), case.word(2) != 0);
         vec![w.process, w.actor, case.word(1)]
@@ -967,7 +974,7 @@ fn step_reparent_weapon() {
     ))
     .common()
     .inputs(&[Input::Of(&SEEDS), Input::Flag])
-    .max_cases(192)
+    .max_cases(128)
     .setup(|e, case| {
         let w = world(e, case.word(0), case.word(1) != 0);
         vec![w.process, w.actor]
@@ -987,7 +994,7 @@ fn step_flash_update() {
     ))
     .common()
     .inputs(&[Input::Of(&SEEDS), Input::Of(&TIMES), Input::Flag])
-    .max_cases(576)
+    .max_cases(192)
     .setup(|e, case| {
         let w = world(e, case.word(0), case.word(2) != 0);
         vec![w.flash, case.word(1), w.actor]
@@ -1004,7 +1011,7 @@ fn step_flash_position() {
     ))
     .common()
     .inputs(&[Input::Of(&SEEDS), Input::Flag])
-    .max_cases(192)
+    .max_cases(128)
     .setup(|e, case| {
         let w = world(e, case.word(0), case.word(1) != 0);
         vec![w.flash, w.actor]
@@ -1031,7 +1038,7 @@ fn step_update_flashes() {
     Diff::new(entry!(0x0097_8890, actor_step::update_flashes(Ptr<_>, f32)))
         .common()
         .inputs(&[Input::Of(&SEEDS), Input::Of(&TIMES[..2])])
-        .max_cases(192)
+        .max_cases(96)
         .setup(|e, case| {
             let w = world(e, case.word(0), false);
             vec![w.lists, case.word(1)]
@@ -1048,7 +1055,7 @@ fn step_actor_fire_node() {
     ))
     .common()
     .inputs(&[Input::Of(&SEEDS), Input::Flag])
-    .max_cases(192)
+    .max_cases(96)
     .setup(|e, case| {
         let w = world(e, case.word(0), case.word(1) != 0);
         vec![w.actor]

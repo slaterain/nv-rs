@@ -917,12 +917,9 @@ pub fn update_3d_model(e: &mut Engine, this: Ptr, actor: Ptr) {
 /// (its word +0xc) kills its race's EGT data.
 fn rebuild_head(e: &mut Engine, process: u32, actor: u32, flags: u8, node: u32) {
     if e.vcall(node, 0x0c, &[]).u32() != 0 {
+        // `00602150`: the process's animation at +0x1c0, in place.
         let animation = if slot_target(e, process, 0x1b8) == PROCESS_ANIMATION {
-            typed_call!(
-                FAMILY,
-                0x0060_2150,
-                actor_frame::process_animation(e, Ptr::new(process))
-            )
+            e.mem.u32(process.wrapping_add(0x1c0))
         } else {
             e.vcall(process, 0x1b8, &[]).u32()
         };

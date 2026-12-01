@@ -10287,7 +10287,7 @@ pub fn middle_high_process_set_been_attacked(
 // Translated from 00923000 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Unnamed in the map: the address of the member at +0xD4 of `this`.
 pub fn fn_00923000(_e: &mut Engine, this: u32) -> u32 {
-    this + 0xd4
+    this.wrapping_add(0xd4)
 }
 
 // Translated from 00922b80 (decompiled, FalloutNV.exe 1.4.0.525)
