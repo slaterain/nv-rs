@@ -13141,6 +13141,55 @@ pub(crate) mod tests {
         nat.e.kernel.threads.current = 0;
     }
 
+    /// REVIEW-1303 nit 1: a record of an unwind names the section it left, not only its thread. The
+    /// loading thread's outer guard opens a section, a nested one on the same thread ends it and
+    /// opens its own, which ends normally; then the outer guard unwinds (its record names a section
+    /// already ended). That thread's next section lives: main's open is refused while it does (a
+    /// record by thread alone would hand it over), and opens once it has ended.
+    #[test]
+    fn an_unwind_s_record_hands_over_only_the_section_it_left() {
+        use engine_core::native_draw::Pass;
+        let mut w = native_world_with_targets();
+        let open = |w: &BulkWorld| device_ref!(w.e).device_objects.native_open;
+        let passes = |w: &BulkWorld| {
+            super::native::passes_for_tests(device_ref!(w.e)).map_or([0; Pass::KINDS], |p| p.0)
+        };
+        w.e.kernel.threads.current = 3;
+        let outer = Section::open_as(&mut w.e, Pass::Interface);
+        let nested = Section::open_as(&mut w.e, Pass::Interface);
+        assert_eq!(
+            passes(&w)[Pass::Interface.index()],
+            2,
+            "the nested one opens"
+        );
+        nested.end(&mut w.e);
+        assert!(
+            !open(&w),
+            "the nested one's end ends the platform's section"
+        );
+        // The outer guard unwinds: its record names the section the nested open ended.
+        drop(outer);
+        let live = Section::open_as(&mut w.e, Pass::Interface);
+        assert!(open(&w));
+        w.e.kernel.threads.current = 0;
+        let half = Section::open_as(&mut w.e, Pass::Half);
+        assert!(open(&w), "the loading thread's live section still open");
+        assert_eq!(
+            passes(&w)[Pass::Half.index()],
+            0,
+            "a record of an earlier section hands over no live one"
+        );
+        half.end(&mut w.e);
+        w.e.kernel.threads.current = 3;
+        live.end(&mut w.e);
+        assert!(!open(&w));
+        w.e.kernel.threads.current = 0;
+        let half = Section::open_as(&mut w.e, Pass::Half);
+        assert_eq!(passes(&w)[Pass::Half.index()], 1, "main's opens after");
+        half.end(&mut w.e);
+        assert!(!open(&w));
+    }
+
     /// PR 3.2: one section a device at a time. A section of the interface opened by another thread
     /// (the loading screen's draws while main loads) refuses this thread's (no section opens, the
     /// counts unchanged, the other's still open); after it ends, this thread's opens. A section a
@@ -14605,7 +14654,9 @@ pub(crate) mod tests {
         entry_step("another thread's section and main's half");
         let w = another_threads_section_and_main_s_half(w, setup);
         entry_step("a native object counted without the device lock held");
-        a_native_count_takes_the_device_lock(w);
+        let w = a_native_count_takes_the_device_lock(w);
+        entry_step("another thread unwound out of its section");
+        another_thread_unwound_out_of_its_section(w);
     }
 
     /// A slot that a mod's function is registered over, or whose vtable word a mod replaced, goes
@@ -15357,7 +15408,7 @@ pub(crate) mod tests {
     /// lock, counts a native declaration; then, while another game thread holds its interface
     /// section, main's count waits for the lock and is one boundary from another thread of that
     /// section. `w` is the world that forked before (one pool a process).
-    fn a_native_count_takes_the_device_lock(mut w: BulkWorld) {
+    fn a_native_count_takes_the_device_lock(mut w: BulkWorld) -> BulkWorld {
         use engine_core::native_draw::{self as nd, Pass};
         use engine_core::real_threads as rt;
         use std::sync::atomic::{AtomicU8, Ordering::SeqCst};
@@ -15425,6 +15476,66 @@ pub(crate) mod tests {
             "one boundary from another thread: {before:?} -> {during:?}"
         );
         assert_eq!(nd::release(&mut w.e, decl).u32(), 1);
+        w
+    }
+
+    /// REVIEW-1297 low 1 on two OS threads (REVIEW-1303 nit 1): another game thread unwinds out of
+    /// its interface section (a panic inside its pass, caught by its job), so the section stays
+    /// open with that thread's record; main's next half, on its own OS thread, ends it in its place
+    /// and opens, and its call goes into main's section. `w` is the world that forked before (one
+    /// pool a process).
+    fn another_thread_unwound_out_of_its_section(mut w: BulkWorld) {
+        use engine_core::native_draw::{self as nd, Pass};
+        use engine_core::real_threads as rt;
+        let (dev, scratch) = (w.dev, w.scratch);
+        let game: fn(&mut Engine, u32, u32, &[u32]) -> u32 =
+            |e, dev, slot, args| rt::device_vcall(e, dev, slot, args).u32();
+        // [open, halves, interface sections].
+        let state = |e: &Engine| {
+            let _device = rt::device_guard(e);
+            let s = device_ref!(e);
+            let (passes, _) = super::native::passes_for_tests(s).expect("a section");
+            [
+                s.device_objects.native_open as u64,
+                passes[Pass::Half.index()],
+                passes[Pass::Interface.index()],
+            ]
+        };
+        let before = state(&w.e);
+        assert_eq!(before[0], 0, "none open before");
+        let job: &(dyn Fn(&mut Engine, usize) + Sync) = &|h: &mut Engine, i: usize| {
+            if i == 1 {
+                super::super::d3d9real::TEST_WGPU_DRAWS.with(|t| t.set(Some(true)));
+                let unwound = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    nd::pass_for_tests(h, Pass::Interface, |h| {
+                        assert!(nd::in_section(), "the other thread's section opens");
+                        interface_calls(h, dev, scratch, game);
+                        panic!("TEST DATA: the other thread unwinds out of its section");
+                    })
+                }));
+                assert!(unwound.is_err(), "it unwound");
+                assert!(!nd::in_section(), "the guard's drop clears its flag");
+                assert!(!rt::direct_holds(), "and gives the device lock up");
+                super::super::d3d9real::TEST_WGPU_DRAWS.with(|t| t.set(None));
+            }
+        };
+        assert!(rt::fork_join(&mut w.e, 1, job), "the helper ran");
+        let left = state(&w.e);
+        assert_eq!(left[0], 1, "left open: only the platform ends it");
+        assert_eq!(left[2], before[2] + 1, "the other thread's section");
+        let s = Section::open_as(&mut w.e, Pass::Half);
+        assert!(nd::in_section(), "main's half opens in its place");
+        {
+            let _device = rt::device_guard(&w.e);
+            assert_eq!(
+                rt::device_vcall(&mut w.e, dev, 4 * 81, &[4, 0, 1]).u32(),
+                D3D_OK
+            );
+        }
+        let during = state(&w.e);
+        assert_eq!(during[1], before[1] + 1, "one half");
+        s.end(&mut w.e);
+        assert_eq!(state(&w.e)[0], 0, "main's half ended it");
     }
 
     /// The check of the direct writes (`NV_NATIVE_DRAW_CHECK`) finds a direct write that stores

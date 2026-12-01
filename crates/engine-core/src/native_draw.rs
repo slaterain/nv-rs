@@ -52,7 +52,7 @@
 use crate::abi::AbiFn;
 use crate::Engine;
 use std::cell::Cell;
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::OnceLock;
 
 /// What a section records: a world-draw half, or one of the frame's other passes ([`pass`]).
@@ -115,8 +115,9 @@ const _: () = assert!(Pass::Frame as usize + 1 == Pass::KINDS);
 /// The platform layer's side ([`install`]).
 pub struct Hooks {
     /// A section of `pass` opens on this thread (the model's state taken as the section's); false:
-    /// refused.
-    pub open: fn(&mut Engine, pass: Pass) -> bool,
+    /// refused. `serial` is the section's number ([`Section::open_as`]): a record of its thread
+    /// unwinding out of it names it ([`take_abandoned`]).
+    pub open: fn(&mut Engine, pass: Pass, serial: u64) -> bool,
     /// The section ends: the model takes the section's state, the packets go into the stream.
     pub close: fn(&mut Engine),
     /// The layer's own function for a call of the device's vtable slot `slot` (its byte offset)
@@ -600,22 +601,32 @@ pub fn ever() -> bool {
 
 /// One world-draw half as a native section ([`Section::begin`], [`Section::end`]). A half that
 /// panics leaves through the guard's drop, which only clears this thread's flag (no engine there);
-/// the platform layer's next `open` closes the section left open first.
-pub struct Section(bool);
+/// the platform layer's next `open` closes the section left open first. The section's number
+/// ([`SERIAL`]); 0 when none opened.
+pub struct Section(u64);
 
-/// The threads (by their own id) whose section a drop left without its end: the thread unwound out of
-/// it (a panic, a C++ throw, the thread's exit). The platform layer's next open on another thread
-/// may then end that section in its place (REVIEW-1297 low 1: the loading thread's interface section
-/// left open refused every later section on main). A thread's id is never used again in a process.
-static ABANDONED: std::sync::Mutex<Vec<std::thread::ThreadId>> = std::sync::Mutex::new(Vec::new());
+/// The sections' numbers: each [`Section::open_as`] takes the next one (the first is 1), so a
+/// number names one section of the process for good.
+static SERIAL: AtomicU64 = AtomicU64::new(0);
 
-/// Whether the thread `id` left its section open by unwinding out of it ([`ABANDONED`]); the record
-/// taken (the caller ends that section).
-pub fn take_abandoned(id: std::thread::ThreadId) -> bool {
+/// The sections a drop left without their end: the thread unwound out of it (a panic, a C++ throw,
+/// the thread's exit). The platform layer's next open on another thread may then end that section in
+/// its place (REVIEW-1297 low 1: the loading thread's interface section left open refused every
+/// later section on main). Each record is the thread's id and the section's number (REVIEW-1303
+/// nit 1): it names that one section, so a record left by a section that was then ended some other
+/// way (a nested guard's, whose section the same thread's next open ended) never hands over a
+/// section that thread opened since.
+static ABANDONED: std::sync::Mutex<Vec<(std::thread::ThreadId, u64)>> =
+    std::sync::Mutex::new(Vec::new());
+
+/// Whether the thread `id` left its section number `serial` open by unwinding out of it
+/// ([`ABANDONED`]); the record taken (the caller ends that section). A record of another of that
+/// thread's sections is no answer here.
+pub fn take_abandoned(id: std::thread::ThreadId, serial: u64) -> bool {
     let mut a = ABANDONED
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let found = a.iter().position(|t| *t == id);
+    let found = a.iter().position(|r| *r == (id, serial));
     if let Some(at) = found {
         a.swap_remove(at);
     }
@@ -629,7 +640,7 @@ impl Section {
     #[inline]
     pub fn begin(e: &mut Engine, others: bool) -> Section {
         if !wanted() || others {
-            return Section(false);
+            return Section(0);
         }
         Section::open(e)
     }
@@ -647,25 +658,26 @@ impl Section {
     #[inline(never)]
     pub fn open_as(e: &mut Engine, pass: Pass) -> Section {
         if crate::draw_items::mode() != crate::draw_items::Mode::Off {
-            return Section(false);
+            return Section(0);
         }
         let Some(h) = HOOKS.get() else {
-            return Section(false);
+            return Section(0);
         };
-        if !(h.open)(e, pass) {
-            return Section(false);
+        let serial = SERIAL.fetch_add(1, Relaxed) + 1;
+        if !(h.open)(e, pass, serial) {
+            return Section(0);
         }
         EVER.store(true, Relaxed);
         IN_SECTION.with(|s| s.set(true));
         // The device entry looks at its conditions again in each section.
         crate::real_threads::native_look_again();
-        Section(true)
+        Section(serial)
     }
 
     /// The section ends (nothing when none opened).
     #[inline]
     pub fn end(mut self, e: &mut Engine) {
-        if std::mem::take(&mut self.0) {
+        if std::mem::take(&mut self.0) != 0 {
             IN_SECTION.with(|s| s.set(false));
             crate::real_threads::native_look_again();
             if let Some(h) = HOOKS.get() {
@@ -677,13 +689,13 @@ impl Section {
 
 impl Drop for Section {
     fn drop(&mut self) {
-        if self.0 {
+        if self.0 != 0 {
             IN_SECTION.with(|s| s.set(false));
             // Left without its end: the platform layer may end it from another thread.
             ABANDONED
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .push(std::thread::current().id());
+                .push((std::thread::current().id(), self.0));
             crate::real_threads::native_look_again();
         }
     }
@@ -766,7 +778,7 @@ fn section_pass<R>(e: &mut Engine, pass: Pass, f: impl FnOnce(&mut Engine) -> R)
         return f(e);
     }
     let section = Section::open_as(e, pass);
-    let direct = section.0.then(|| crate::real_threads::DirectHalf::begin(e));
+    let direct = (section.0 != 0).then(|| crate::real_threads::DirectHalf::begin(e));
     let r = f(e);
     // The section ends with the device lock still held, as a half's does.
     section.end(e);
@@ -819,7 +831,7 @@ pub mod testing {
     };
 
     static STAND_IN: Hooks = Hooks {
-        open: |_, _| false,
+        open: |_, _, _| false,
         close: |_| {},
         own: |_| None,
         entry: |_, _, _, _| 0,
@@ -1001,7 +1013,7 @@ mod tests {
     /// A platform layer that counts this thread's sections (nothing in this crate's tests installs
     /// the real one, and nothing else here opens a section).
     static STAND_IN: Hooks = Hooks {
-        open: |_, pass| {
+        open: |_, pass, _| {
             if REFUSE.with(Cell::get) {
                 return false;
             }

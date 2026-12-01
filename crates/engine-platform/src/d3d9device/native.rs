@@ -229,9 +229,11 @@ pub(crate) struct Section {
     /// another thread's calls are its boundaries and another thread opens none (PR 3.2: the
     /// loading screen's thread draws the interface while main loads).
     owner: usize,
-    /// The owner's own thread (its id), as the core records a section an unwind left open
-    /// (`engine_core::native_draw::take_abandoned`, REVIEW-1297 low 1).
+    /// The owner's own thread (its id) and the section's number, as the core records a section an
+    /// unwind left open (`engine_core::native_draw::take_abandoned`, REVIEW-1297 low 1, REVIEW-1303
+    /// nit 1).
     owner_os: std::thread::ThreadId,
+    owner_serial: u64,
     /// For the log: sections opened (its cadence), and of each kind since the last report (world-draw
     /// halves, shadow-map passes, water passes, first-person passes, extra scenes, image space, 3D
     /// menus, the interface, movie frames, the frame's own calls); boundaries that
@@ -329,6 +331,7 @@ impl Section {
             pass: Pass::Half,
             owner: 0,
             owner_os: std::thread::current().id(),
+            owner_serial: 0,
             sections: 0,
             passes: [0; Pass::KINDS],
             boundaries: [0; 2],
@@ -369,6 +372,7 @@ impl Section {
             // Set at a section's open: no call changes it.
             owner: _,
             owner_os: _,
+            owner_serial: _,
             // Counted at a section's open and close, and at calls no direct write takes (targets,
             // copies): no checked call changes them.
             draws: _,
@@ -443,7 +447,7 @@ pub(crate) enum Bound {
 /// A world-draw half or another pass of the frame (`pass`) begins: a section opens on the backend's
 /// device when wgpu alone draws and no drawing cut is open. The section's state is the model's
 /// (loaded at its first taken call).
-fn open(e: &mut Engine, pass: Pass) -> bool {
+fn open(e: &mut Engine, pass: Pass, serial: u64) -> bool {
     if recording() || !crate::d3d9real::wgpu_draws() {
         return false;
     }
@@ -478,7 +482,8 @@ fn open(e: &mut Engine, pass: Pass) -> bool {
         // unwound out of it (REVIEW-1297 low 1): then it is ended here, as a section this thread
         // left open is.
         if state.device_objects.native.as_deref().is_some_and(|n| {
-            n.owner != thread && !engine_core::native_draw::take_abandoned(n.owner_os)
+            n.owner != thread
+                && !engine_core::native_draw::take_abandoned(n.owner_os, n.owner_serial)
         }) {
             return false;
         }
@@ -501,6 +506,7 @@ fn open(e: &mut Engine, pass: Pass) -> bool {
     n.pass = pass;
     n.owner = thread;
     n.owner_os = std::thread::current().id();
+    n.owner_serial = serial;
     n.passes[pass.index()] += 1;
     if let Some(key) = caller {
         if n.named_passes.len() < NAMED_PASSES && !n.named_passes.contains(&(pass, key)) {
@@ -591,7 +597,7 @@ fn close_in(state: &mut DeviceState) {
     state.device_objects.native_open = false;
     // No section open now: a record of its owner's unwinding out of an earlier one is stale.
     if let Some(n) = state.device_objects.native.as_deref() {
-        engine_core::native_draw::take_abandoned(n.owner_os);
+        engine_core::native_draw::take_abandoned(n.owner_os, n.owner_serial);
     }
     // The section's draws and packet words (the hand-over sent its last), counted for its kind.
     if let Some(n) = state.device_objects.native.as_deref_mut() {

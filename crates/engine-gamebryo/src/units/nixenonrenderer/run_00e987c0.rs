@@ -6,8 +6,10 @@ use crate::prelude::*;
 
 /// The device's vtable slot that creates a vertex buffer (+0x68), COM
 /// `stdcall (device, length, usage, format, pool, &buffer, handle)`.
+#[cfg(test)]
 const DEVICE_SLOT_CREATE_VERTEX_BUFFER: u32 = 0x68;
 /// The buffer's vtable slot that releases it (+8, COM `Release`).
+#[cfg(test)]
 const BUFFER_SLOT_RELEASE: u32 = 0x8;
 /// The lock flags written to the out word: append (`0x1000`) and discard (`0x2000`).
 const LOCK_APPEND: u32 = 0x1000;

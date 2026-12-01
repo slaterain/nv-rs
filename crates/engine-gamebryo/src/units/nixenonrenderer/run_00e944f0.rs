@@ -61,6 +61,7 @@ pub fn fn_00e944f0(e: &mut Engine) {
 /// The device's `CreateVertexBuffer` (slot 0x68, by the interface's order) and the array add
 /// `00a64330` (`thiscall` on the block's chip array at +0x1c, the address of the chip word;
 /// answers its index; the engine map's `NiUnionBV::AddBoundingVolume` is a folded body).
+#[cfg(test)]
 const CREATE_VERTEX_BUFFER: u32 = 0x68;
 const ARRAY_ADD_00A64330: u32 = 0x00a6_4330;
 

@@ -9013,7 +9013,9 @@ const ROTATE_POINT_004B3AE0: u32 = 0x004b_3ae0;
 /// `"NiDX9IndexBufferManager::PackBuffer> Failed to lock index buffer\n"` (`010eddd0`).
 const LOCK_FAILED_MESSAGE_010EDDD0: u32 = 0x010e_ddd0;
 /// `IDirect3DIndexBuffer9::Lock` (slot 11) and `Unlock` (slot 12).
+#[cfg(test)]
 const INDEX_BUFFER_LOCK: u32 = 0x2c;
+#[cfg(test)]
 const INDEX_BUFFER_UNLOCK: u32 = 0x30;
 /// `IDirect3DDevice9::SetStreamSource` (slot 100) and `SetIndices` (slot 104).
 const DEVICE_SET_STREAM_SOURCE: u32 = 0x190;

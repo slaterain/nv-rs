@@ -291,10 +291,14 @@ const REPORT_00A29680: u32 = 0x00a2_9680;
 const CREATE_INDEX_BUFFER_FAILED_010F0184: u32 = 0x010f_0184;
 const PACK_CREATE_FAILED_010F01B8: u32 = 0x010f_01b8;
 const PACK_LOCK_FAILED_010EDDD0: u32 = 0x010e_ddd0;
+#[cfg(test)]
 const CREATE_INDEX_BUFFER: u32 = 0x6c;
 const SET_INDICES: u32 = 0x1a0;
+#[cfg(test)]
 const INDEX_BUFFER_LOCK: u32 = 0x2c;
+#[cfg(test)]
 const INDEX_BUFFER_UNLOCK: u32 = 0x30;
+#[cfg(test)]
 const INDEX_BUFFER_GET_DESC: u32 = 0x34;
 /// `D3DFMT_INDEX16` (0x65) and `D3DRTYPE_INDEXBUFFER` (7), the values the code compares.
 const FORMAT_INDEX16: u32 = 0x65;

@@ -53,7 +53,9 @@ const PACK_POSITIONS_00687D40: u32 = 0x0068_7d40;
 const GET_TEXTURE_SET: u32 = 0x00a6_6960;
 const IMPORT_LEAVE_CRITICAL_SECTION: u32 = 0x00fd_f100;
 const COLOR_SCALE: u32 = 0x0101_e568;
+#[cfg(test)]
 const VERTEX_BUFFER_GET_DESC: u32 = 0x34;
+#[cfg(test)]
 const VERTEX_BUFFER_UNLOCK: u32 = 0x30;
 /// The highest texture set count (`011bf558`).
 const TEXTURE_SET_LIMIT_011BF558: u32 = 0x011b_f558;
