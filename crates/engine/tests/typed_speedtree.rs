@@ -315,8 +315,11 @@ fn parse_string(e: &mut Engine, a: &[u32]) -> Ret {
     let text = a[1];
     if e.mem.u32(HEAP_STRING) != 0 {
         let chars = e.call(OPERATOR_NEW, &args![0x20u32]).u32();
-        for i in 0..0x20 {
-            e.mem.set_u8(chars + i, b'a' + (i % 26) as u8);
+        for i in 0..20 {
+            e.mem.set_u8(chars + i, b'a' + i as u8);
+        }
+        for i in 20..0x20 {
+            e.mem.set_u8(chars + i, 0);
         }
         words(e, text + 4, &[chars]);
         words(e, text + 0x14, &[20, 0x1f]);
@@ -2305,7 +2308,12 @@ struct Grow {
 }
 
 fn grow_world(e: &mut Engine, g: &Grow) -> Vec<u32> {
-    world(e);
+    grow_world_with(e, g, false)
+}
+
+/// [`grow_world`] on [`world_crt`] when `crt_direct`.
+fn grow_world_with(e: &mut Engine, g: &Grow, crt_direct: bool) -> Vec<u32> {
+    world_with(e, crt_direct);
     leaf_world(e, 4, 2, 1);
     frond_engine(e, g.frond, 1);
     e.mem.set_u8(WIND_BLEND_FLAG, u8::from(g.blend));
@@ -2831,10 +2839,32 @@ fn speedtree_levels_and_strips() {
 
 /// A geometry for the wind effect: `vertices` coordinates and originals, their weights and matrix
 /// indices, a level of two strips over them (one repeating a vertex), and the wind matrices.
-fn wind_geometry(e: &mut Engine, vertices: u32, valid: bool, flags: bool, originals: bool) -> u32 {
+/// The fixture's shape: already valid; the computed bytes there (zeroed) or to allocate; the
+/// original coordinates there or an empty vector over their storage; the coordinates the same.
+struct Wind {
+    valid: bool,
+    flags: bool,
+    originals: bool,
+    coords: bool,
+}
+
+fn wind_geometry(e: &mut Engine, vertices: u32, w: Wind) -> u32 {
+    let Wind {
+        valid,
+        flags,
+        originals,
+        coords,
+    } = w;
     let g = geometry(e, 0, 1, 1, 1);
     e.mem.set_u8(g + 0x12, u8::from(valid));
     fill_vector(e, g + 0x88, 12, vertices, 0, float_word);
+    if !coords {
+        // An empty vector over storage that holds the triples: the vertex count is then zero (no
+        // bytes cleared), and the checked destination (00b30c1e) calls the invalid-parameter path
+        // and writes the storage all the same.
+        let first = e.mem.u32(g + 0x88 + 0x0c);
+        e.mem.set_u32(g + 0x88 + 0x10, first);
+    }
     fill_vector(e, g + 0xa0, 12, vertices, 0, |i| float_word(i + 30));
     if !originals {
         // An empty vector over storage that still holds the triples: the checked `[vertex]`
@@ -2867,17 +2897,24 @@ fn wind_geometry(e: &mut Engine, vertices: u32, valid: bool, flags: bool, origin
 #[test]
 fn speedtree_compute_wind_effect() {
     // Already valid; the computed bytes to allocate or there; four vertices; the original
-    // coordinates there or an empty vector.
+    // coordinates there or an empty vector; the coordinates there or (with the bytes there) an
+    // empty vector.
     Diff::new(entry!(
         0x00b3_0800,
         indexedgeometry::compute_wind_effect(Ptr, u16) -> bool
     ))
     .tree()
-    .inputs(&[Input::Flag, Input::Flag, Input::Flag])
+    .inputs(&[Input::Flag, Input::Flag, Input::Flag, Input::Flag])
     .max_calls(100_000)
     .setup(|e, c| {
         world(e);
-        let g = wind_geometry(e, 4, c.word(0) == 1, c.word(1) == 1, c.word(2) == 0);
+        let w = Wind {
+            valid: c.word(0) == 1,
+            flags: c.word(1) == 1 || c.word(3) == 1,
+            originals: c.word(2) == 0,
+            coords: c.word(3) == 0,
+        };
+        let g = wind_geometry(e, 4, w);
         vec![g, 0]
     })
     .run()
@@ -2899,7 +2936,16 @@ fn rounding_compute_wind_effect() {
         .max_calls(100_000)
         .setup(|e, _| {
             world(e);
-            let g = wind_geometry(e, 4, false, false, true);
+            let g = wind_geometry(
+                e,
+                4,
+                Wind {
+                    valid: false,
+                    flags: false,
+                    originals: true,
+                    coords: true,
+                },
+            );
             e.register(0x00b0_5000, |e, a| {
                 words(e, a[1], &[WIND_MOVED, WIND_MOVED, WIND_MOVED]);
                 ret(a[1])
@@ -2971,8 +3017,10 @@ fn rounding_cross() {
 //
 // The game calls the crt family's `sqrt`, `_ftol2`, `rand` and `memcpy` directly from these
 // functions; the comparisons above call them by address. These name the crt family, so the typed
-// runs take the direct route: each function whose result depends on one of them, on ordinary
-// inputs (a NaN reaching `sqrt`'s translation stops at an import).
+// runs take the direct route: every function of the family that calls one of them directly
+// (normalize, pack_color, random_between, build_strips, emit_ring, transform_coords,
+// compute_wind_effect, make_leaf, compute), on ordinary inputs (a NaN reaching `sqrt`'s translation
+// stops at an import).
 
 #[test]
 fn crt_direct_normalize() {
@@ -3095,6 +3143,57 @@ fn crt_direct_emit_ring() {
 }
 
 #[test]
+fn crt_direct_transform_coords() {
+    // `memcpy` of each transformed triple: one triple, with weighting and the original triple.
+    Diff::new(entry!(
+        0x00b2_fc50,
+        indexedgeometry::transform_coords(Ptr, Ptr)
+    ))
+    .tree_crt()
+    .inputs(&[Input::Flag])
+    .max_calls(100_000)
+    .setup(|e, c| {
+        world_crt(e);
+        let g = geometry(e, 0, c.word(0), 1, 0);
+        fill_vector(e, g + 0x88, 12, 1, 0, float_word);
+        fill_vector(e, g + 0xa0, 12, 1, 0, |i| float_word(i + 40));
+        let matrix = block(
+            e,
+            0x40,
+            &(0..16).map(|i| float_word(i + 7)).collect::<Vec<_>>(),
+        );
+        vec![g, matrix]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn crt_direct_compute_wind_effect() {
+    // `memcpy` of each blended triple: a geometry not yet valid with its strips, the bytes to
+    // allocate or there.
+    Diff::new(entry!(
+        0x00b3_0800,
+        indexedgeometry::compute_wind_effect(Ptr, u16) -> bool
+    ))
+    .tree_crt()
+    .inputs(&[Input::Flag])
+    .max_calls(100_000)
+    .setup(|e, c| {
+        world_crt(e);
+        let w = Wind {
+            valid: false,
+            flags: c.word(0) == 1,
+            originals: true,
+            coords: true,
+        };
+        vec![wind_geometry(e, 4, w), 0]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
 fn crt_direct_make_leaf() {
     // `_ftol2` of the random texture draw and of the colour scale, dimmed and not.
     Diff::new(entry!(
@@ -3126,6 +3225,21 @@ fn crt_direct_make_leaf() {
             leaves,
         ]
     })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn crt_direct_compute() {
+    // `_ftol2` of the child count, and every crt call of the tree below it.
+    Diff::new(entry!(
+        0x00b1_1050,
+        branch::compute(Ptr, i32, f32, i32, Ptr, f32, f32, Ptr, Ptr, Ptr, Ptr, f32, i32, f32)
+    ))
+    .tree_crt()
+    .inputs(&[Input::Of(&GROWS[..1])])
+    .max_calls(1_000_000)
+    .setup(|e, c| grow_world_with(e, &grow_case(c.word(0)), true))
     .run()
     .assert_same();
 }
