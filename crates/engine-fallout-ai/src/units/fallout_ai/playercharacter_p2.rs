@@ -2843,14 +2843,14 @@ pub fn player_character_force_temp_1st_person(
     }
     e.call(0x0089_4cc0, &args![player, 0u32]);
     if keep_sights != 0 {
-        let model = fn_00950bb0(e, this, 0);
+        let model = e.call(0x0095_0bb0, &args![this, 0u32]).u32();
         if e.call(0x0045_6610, &args![model]).bool() {
             return false;
         }
     } else if e.mem.u8(player + 0x64a) == 0 {
-        let model = fn_00950bb0(e, this, 0);
+        let model = e.call(0x0095_0bb0, &args![this, 0u32]).u32();
         if !e.call(0x0045_6610, &args![model]).bool() {
-            let model = fn_00950bb0(e, this, 0);
+            let model = e.call(0x0095_0bb0, &args![this, 0u32]).u32();
             e.call(0x0045_0f90, &args![model, 1u32]);
         }
         return false;
@@ -3207,9 +3207,9 @@ fn clone_inventory_3d_create(e: &mut Engine, this: Ptr<PlayerCharacter>) -> bool
     e.call(0x0097_4420, &args![PROCESS_LISTS, 0.0f32]);
     let controller = e.vcall(player, 0x1d0, &args![]).u32();
     e.call(0x00cb_9650, &args![controller]);
-    let own = fn_00950bb0(e, this, 0);
+    let own = e.call(0x0095_0bb0, &args![this, 0u32]).u32();
     e.call(0x00cb_9650, &args![own]);
-    let own = fn_00950bb0(e, this, 0);
+    let own = e.call(0x0095_0bb0, &args![this, 0u32]).u32();
     let controllers = e.call(0x0043_b230, &args![own]).u32();
     // The exe's frame (`SUB ESP,0x354` under the exception record, then `ESI`, `EDI` and the
     // record link): the kept controllers at `EBP-0x24` (+0x348), the cloning process at
@@ -3519,7 +3519,7 @@ pub fn fn_00951940(e: &mut Engine, _this: Ptr, node: u32) {
 pub fn fn_00951a10(e: &mut Engine, this: Ptr<PlayerCharacter>, hide_first_person: u8) {
     let player = this.addr();
     let flag = hide_first_person;
-    if fn_00950bb0(e, this, 1) == 0 || fn_00950bb0(e, this, 0) == 0 {
+    if e.call(0x0095_0bb0, &args![this, 1u32]).u32() == 0 || e.call(0x0095_0bb0, &args![this, 0u32]).u32() == 0 {
         return;
     }
     if flag != 0
@@ -3528,19 +3528,19 @@ pub fn fn_00951a10(e: &mut Engine, this: Ptr<PlayerCharacter>, hide_first_person
     {
         return;
     }
-    let own = fn_00950bb0(e, this, 0);
+    let own = e.call(0x0095_0bb0, &args![this, 0u32]).u32();
     let own_flag = e.call(0x0045_6610, &args![own]).u8();
-    let first = fn_00950bb0(e, this, 1);
+    let first = e.call(0x0095_0bb0, &args![this, 1u32]).u32();
     let first_flag = e.call(0x0045_6610, &args![first]).u8();
     if own_flag != first_flag {
         if flag == 0 {
-            let own = fn_00950bb0(e, this, 0);
+            let own = e.call(0x0095_0bb0, &args![this, 0u32]).u32();
             if e.call(0x0045_6610, &args![own]).u8() == 0 {
                 return;
             }
         }
         if flag != 0 {
-            let first = fn_00950bb0(e, this, 1);
+            let first = e.call(0x0095_0bb0, &args![this, 1u32]).u32();
             if e.call(0x0045_6610, &args![first]).u8() == 0 {
                 e.mem.set_u8(player + 0x64b, 0);
                 return;
@@ -3553,7 +3553,7 @@ pub fn fn_00951a10(e: &mut Engine, this: Ptr<PlayerCharacter>, hide_first_person
     // handle at `EBP-0x54` (+0x78) when hiding and at `EBP-0x6c` (+0x60) otherwise, and the
     // controller pointer at `EBP-0x88` (+0x44).
     e.with_stack(0xcc, |e, frame| {
-        let own = fn_00950bb0(e, this, 0);
+        let own = e.call(0x0095_0bb0, &args![this, 0u32]).u32();
         e.call(0x0045_0f90, &args![own, u32::from(flag)]);
         let mut show_scope = false;
         let mut handled = false;
@@ -3588,12 +3588,12 @@ pub fn fn_00951a10(e: &mut Engine, this: Ptr<PlayerCharacter>, hide_first_person
             e.call(0x0070_9c40, &args![1u32]);
         }
         if !handled {
-            let first = fn_00950bb0(e, this, 1);
+            let first = e.call(0x0095_0bb0, &args![this, 1u32]).u32();
             e.call(0x0045_0f90, &args![first, u32::from(flag == 0)]);
         }
         e.mem.set_u8(player + 0x64b, u8::from(flag == 0));
         if flag != 0 {
-            let own = fn_00950bb0(e, this, 0);
+            let own = e.call(0x0095_0bb0, &args![this, 0u32]).u32();
             let argument = e.vcall(player, 0x1f4, &args![]).u32();
             e.call(0x0044_0460, &args![own, argument]);
             let rotation = frame.addr() + 0x84;

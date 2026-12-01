@@ -1468,8 +1468,8 @@ pub fn actor_update_magic(e: &mut Engine, this: Ptr, use_game_time: bool, use_fi
                 caster_vcall(e, actor, CASTER_SLOT_0X40, &args![0u32]);
             }
         }
-        if fn_008c4560(e, this) != 0 {
-            fn_008c3790(e, this);
+        if e.call(0x008c_4560, &args![this]).u8() != 0 {
+            e.call(0x008c_3790, &args![this]);
         }
         if e.mem.u32(actor + 0x8c) != 0 {
             e.call(FN_00818B10, &args![actor + MAGIC_CASTER, quiet(delta)]);

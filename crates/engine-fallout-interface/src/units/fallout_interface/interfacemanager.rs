@@ -5809,9 +5809,9 @@ pub fn fn_00713c70(e: &mut Engine, this: Ptr<InterfaceManager>) {
         .call(GET_SETTING_VALUE, &args![SETTING_HOLDER_011C3EA4])
         .u32();
     if e.mem.i32(setting) > 1 {
-        fn_00713d80(e);
-        if fn_00713d90(e) != 0 {
-            let pool = fn_00713d80(e);
+        e.call(0x0071_3d80, &[]);
+        if e.call(0x0071_3d90, &[]).u8() != 0 {
+            let pool = e.call(0x0071_3d80, &[]).u32();
             e.call(SEMAPHORE_POOL_WAIT, &args![pool, 0u32, 1u32]);
         }
     }

@@ -15,6 +15,12 @@
 //!   one-load getters and setters they ask, the target notice after a 3D update, the muzzle
 //!   flashes (each flash's update, position and firing, the process lists' own),
 //!   `Actor::GetFireNode`, the ragdoll controller's flag and an explosion's 3D step.
+//! - [`actor_update`]: the high-process actors' per-frame update's callees (the P1 stage): the AI task
+//!   manager's test of the running thread, `Actor::UpdateMagic`, the timed update of an actor that
+//!   is not the player (the mover's elapsed time and the creature's movement sound),
+//!   `HighProcess::RandomlyPlaySpecialIdles` and `CheckforNewPackage`, `Actor::CanUseIdle`,
+//!   `IsAtPoint`, `GetHeight` and `IsEating`, `HighProcess::RemoveDetectionActor` with the list's
+//!   removal, and the one-load getters and setters those and `HighProcess::Update` ask.
 //! - [`actor_package`]: `ActorPackage` (its Xbox PDB source unit): the package record a process
 //!   holds (the current one is embedded in every process): its clear, its start from a package,
 //!   its move, its reference count, its save and load (the save/load game's and a buffer's) and
@@ -84,6 +90,7 @@ use engine_core::{entry, AbiFn};
 pub mod actor_frame;
 pub mod actor_package;
 pub mod actor_step;
+pub mod actor_update;
 pub mod base_process;
 pub mod low_process;
 pub mod middle_low_process;
@@ -496,5 +503,37 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x008f_ec10, actor_step::fade_update(Ptr, u32) -> bool),
         entry!(0x009a_d5f0, actor_step::without_cell(Ptr) -> bool),
         entry!(0x009b_17a0, actor_step::explosion_step(Ptr, u32)),
+        entry!(0x008c_7bc0, actor_update::second_flag() -> u8),
+        entry!(0x0071_3d90, actor_update::enabled_flag() -> u8),
+        entry!(0x0045_37b0, actor_update::current_object() -> u32),
+        entry!(0x0071_3d80, actor_update::thread_table() -> u32),
+        entry!(0x008c_7a30, actor_update::thread_stage(Ptr, i32) -> u32),
+        entry!(0x008c_7aa0, actor_update::thread_is_special() -> bool),
+        entry!(0x008a_ced0, actor_update::process_flag(Ptr, u32) -> bool),
+        entry!(0x0089_3500, actor_update::fatigue(Ptr) -> f64),
+        entry!(0x008a_5170, actor_update::flag_bit_0(Ptr) -> bool),
+        entry!(0x008b_3bd0, actor_update::is_pathing(Ptr) -> bool),
+        entry!(0x008a_1710, actor_update::current_weapon(Ptr) -> u32),
+        entry!(0x008d_9610, actor_update::fade_state(Ptr) -> u32),
+        entry!(0x008d_7e00, actor_update::set_process_flag(Ptr, u8, u8)),
+        entry!(0x008d_7ee0, actor_update::set_is_aggressor(Ptr, u8)),
+        entry!(0x0095_0bb0, actor_update::player_3d(Ptr, u8) -> u32),
+        entry!(0x008c_4560, actor_update::process_byte_3d8(Ptr) -> u8),
+        entry!(0x0092_bf20, actor_update::clear_shooting_action(Ptr, u32)),
+        entry!(0x0088_5490, actor_update::cached_height(Ptr) -> f32),
+        entry!(0x0088_54b0, actor_update::set_cached_height(Ptr, f32)),
+        entry!(0x004d_6170, actor_update::form_array_at(Ptr, u32) -> u32),
+        entry!(0x008f_66e0, actor_update::remove_detection_actor(Ptr, u32, i32)),
+        entry!(0x0088_53a0, actor_update::height(Ptr) -> f32),
+        entry!(0x008b_2f90, actor_update::is_at_point(Ptr, Ptr, f32, bool, bool) -> bool),
+        entry!(0x008b_2010, actor_update::can_use_idle(Ptr, u32) -> bool),
+        entry!(0x008a_7870, actor_update::is_eating(Ptr) -> bool),
+        entry!(0x008d_afd0, actor_update::randomly_play_special_idles(Ptr, Ptr)),
+        entry!(0x008d_a670, actor_update::check_for_new_package(Ptr, Ptr, u8) -> bool),
+        entry!(0x0088_b510, actor_update::restore_health(Ptr, f32)),
+        entry!(0x0088_b5a0, actor_update::restore_fatigue(Ptr, f32)),
+        entry!(0x0088_b660, actor_update::restore_action_points(Ptr, f32)),
+        entry!(0x008c_3c40, actor_update::update_magic(Ptr, bool, bool)),
+        entry!(0x008b_3230, actor_update::timed_update(Ptr, f32)),
     ]
 }

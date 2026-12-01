@@ -5329,7 +5329,7 @@ pub fn fn_0089d6f0(
         e.call(REFR_FLOAT_SETTER_579220, &args![this, health_loss, 0u32]);
     }
     if fatigue_loss as f64 > double_constant(e, ZERO_DOUBLE) {
-        let fatigue = actor_get_fatigue(e, this) as f64;
+        let fatigue = e.call(0x0089_3500, &args![this]).f64();
         let setting = e
             .call(SETTING_GET_VALUE_POINTER, &args![FATIGUE_SETTING])
             .u32();
@@ -9912,7 +9912,7 @@ pub fn fn_008a1760(e: &mut Engine, this: Ptr<Actor>) -> u32 {
             .into_ret()
             .i32();
         if (0..=1).contains(&level) {
-            let weapon = actor_get_current_weapon(e, this);
+            let weapon = e.call(0x008a_1710, &args![this]).u32();
             if weapon != 0 {
                 let weapon_type = e.call(WEAPON_TYPE, &args![weapon]).u32();
                 return e

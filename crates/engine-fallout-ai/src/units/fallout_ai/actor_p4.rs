@@ -4299,7 +4299,7 @@ pub fn fn_008ace50(e: &mut Engine, this: Ptr<Actor>, set: bool) {
 pub fn fn_008ace90(e: &mut Engine, this: Ptr<Actor>) -> u8 {
     let process = process(e, this);
     if process.addr() != 0 {
-        u8::from(fn_008aced0(e, process, 0x1000_0000))
+        e.call(0x008a_ced0, &args![process, 0x1000_0000u32]).u8()
     } else {
         let list = e.call(GET_EXTRA_LIST, &args![this]).u32();
         e.call(0x0041_8a80, &args![list]).u8()
