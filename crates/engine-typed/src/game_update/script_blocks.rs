@@ -29,13 +29,14 @@
 //! NVSE's `MenuMode` routine, its type 0xE routine) is called through its address. Each handler
 //! parses its argument into a local on the stack, as the exe does; `Script::ParseParameters`
 //! (`005accb0`, `overridable.tsv`) is always called by address. The event flags' body and the
-//! event list's test are this family's typed calls; the event list's walk (`005a90b0`) and the
-//! script's header (`00500940`, read in place: `+0x18`) are the scripts family's, the menu mode
-//! tests (`00702360`, `00702450`, `00702680`) the interface family's, the action flags'
-//! (`0041b3a0`, `0041b470`) the extra data family's. The one-instruction readers are read in
-//! place: a reference's extra data list (`005d43c0`, `+0x44`), a form's type (`00401170`, the byte
-//! at +4), the byte `011dea2d` (`005c42d0`), a pointer's word test (`005ca4f0`), a word at +0
-//! (`00559450`) and a simple list's item, next and end test (`006815c0`, `00726070`, `008256d0`).
+//! event list's test are this family's typed calls; the event list's walk (`005a90b0`) is the
+//! scripts family's, the menu mode tests (`00702360`, `00702450`, `00702680`) the interface
+//! family's, the action flags' (`0041b3a0`, `0041b470`) the extra data family's. The
+//! one-instruction readers are read in place: a reference's extra data list (`005d43c0`, `+0x44`),
+//! a form's type (`00401170`, the byte at +4), the object's address +0x18 (`00500940`: the
+//! script's header, a list form's list), the byte `011dea2d` (`005c42d0`), a pointer's word test
+//! (`005ca4f0`), a word at +0 (`00559450`) and a simple list's item, next and end test
+//! (`006815c0`, `00726070`, `008256d0`).
 //! A word the exe reads twice with nothing written between is read once; the slot 0x168 of
 //! `005ca470` is asked each time the exe asks it (a virtual call may answer otherwise).
 //!
