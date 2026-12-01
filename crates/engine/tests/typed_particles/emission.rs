@@ -82,6 +82,28 @@ impl Emission for Diff {
     }
 }
 
+/// [`other_threads`] with the dispatch family's functions by address to their translations on
+/// both sides, as [`main_thread`] has them: the birth-rate getter's casts (`00653270`) run there, and
+/// the typed cast calls the typed `cast` (`00653290`) where the translation calls the type test
+/// (`006532c0`): the dispatch family's own Diffs compare that.
+fn other_threads_dispatch_translated(d: Diff) -> Diff {
+    d.callees_translated()
+        .control_words(&[OTHER_THREADS])
+        .allow_nan_payloads()
+}
+
+/// [`BY_THREAD`] with [`other_threads_dispatch_translated`].
+const BY_THREAD_DISPATCH_TRANSLATED: [fn(Diff) -> Diff; 2] =
+    [other_threads_dispatch_translated, main_thread];
+
+/// [`ROUNDING_BY_THREAD`] with [`other_threads_dispatch_translated`], no float sweep.
+const ROUNDING_DISPATCH_TRANSLATED: [fn(Diff) -> Diff; 2] =
+    [other_threads_dispatch_translated_fixed, main_thread_exact];
+
+fn other_threads_dispatch_translated_fixed(d: Diff) -> Diff {
+    other_threads_dispatch_translated(d).float_sweep(0)
+}
+
 /// The parent's stand-ins and this module's: the constants, the tables, `rand`, `_ftol2`, the
 /// interpolators' slots, the getters and the skinned emissions.
 fn emission_stand_ins(e: &mut Engine, rands: &[u32]) {
@@ -593,7 +615,7 @@ fn particles_birth_rate_interpolator() {
         0x0063_9b60,
         emitter_ctlr::birth_rate_interpolator(Ptr<_>) -> u32
     ))
-    .emission(other_threads)
+    .emission(other_threads_dispatch_translated)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4]), Input::Of(&[0, 1, 0xff])])
     .setup(|e, case| {
         emission_stand_ins(e, &[]);
@@ -768,7 +790,7 @@ fn particles_emitter_update() {
     // posed, bit 2 the birth rate a blend, bit 3 the last birth rate the same); the keys (bit 0 the
     // posed value, the rest the pattern); the last scaled time ("no time", 0.1, 0.9: wrapped past
     // the time); the last active state; the time and the target's time.
-    for base in BY_THREAD {
+    for base in BY_THREAD_DISPATCH_TRANSLATED {
         Diff::new(entry!(0x00c1_c630, emitter_ctlr::update(Ptr<_>, Ptr<_>)))
             .emission(base)
             .inputs(&inputs(&[
@@ -805,7 +827,7 @@ fn particles_emitter_update() {
     // Rounding: the emitter's life span 1 against the time 1.5 less a last time just below 0.5 (the
     // difference rounded to a float is 1, at 53 bits just above): only on the other threads' word does
     // the last time jump to the time.
-    for base in ROUNDING_BY_THREAD {
+    for base in ROUNDING_DISPATCH_TRANSLATED {
         Diff::new(entry!(0x00c1_c630, emitter_ctlr::update(Ptr<_>, Ptr<_>)))
             .emission(base)
             .inputs(&inputs(&[
