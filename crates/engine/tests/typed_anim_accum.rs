@@ -383,21 +383,34 @@ fn result_at(e: &mut Engine) -> u32 {
 /// budget, the float sweep.
 trait Common {
     fn common(self) -> Diff;
+    /// [`Common::common`] without the dispatch family, for what turns a point by a rotation's
+    /// matrix: `NiMatrix3` times a point (`004b4500`, the dispatch family's) is native in `f64` on
+    /// every thread, a few ulps from the exe's on main (its own test allows them), so here its
+    /// translation runs on both sides and these comparisons stay bit for bit.
+    fn turning(self) -> Diff;
 }
 
 impl Common for Diff {
     fn common(self) -> Diff {
-        self.family(&animation::ANIMATION)
-            .family(&anim_keys::ANIM_KEYS)
-            .family(&dispatch::DISPATCH)
-            .family(&pathing::PATHING)
-            .family(&leaf::LEAVES)
-            .goes_by_address(&[SQRT, FMOD])
-            .translation_calls_plainly(&[FABS])
-            .allow_nan_payloads()
-            .max_calls(MAX_CALLS)
-            .float_sweep(FLOAT_SWEEP)
+        shared(self).family(&dispatch::DISPATCH)
     }
+
+    fn turning(self) -> Diff {
+        shared(self).goes_by_address(&[0x004b_4500])
+    }
+}
+
+/// What [`Common::common`] and [`Common::turning`] share.
+fn shared(d: Diff) -> Diff {
+    d.family(&animation::ANIMATION)
+        .family(&anim_keys::ANIM_KEYS)
+        .family(&pathing::PATHING)
+        .family(&leaf::LEAVES)
+        .goes_by_address(&[SQRT, FMOD])
+        .translation_calls_plainly(&[FABS])
+        .allow_nan_payloads()
+        .max_calls(MAX_CALLS)
+        .float_sweep(FLOAT_SWEEP)
 }
 
 // ---- The bone's setters and the matrix's column ----
@@ -637,7 +650,7 @@ fn anim8_transform_hier_apply() {
             0x00a3_8830,
             transform::hier_apply(Ptr<_>, Ptr<_>, Ptr<_>) -> Ptr<_>
         ))
-        .common()
+        .turning()
         .inputs(&inputs(&[UNSET, UNSET]))
         .setup(two_transforms)
         .control_words(&[word])
@@ -868,26 +881,15 @@ fn accum_case(e: &mut Engine, case: &Case) -> Vec<u32> {
     vec![a, time, 0x0abc_0de0, result_at(e)]
 }
 
-/// What the accumulation tests use: the families but the dispatch family, the blend's in-place
-/// quaternion steps, many cases. `NiMatrix3` times a point (`004b4500`, the dispatch family's, which
-/// turns the items' translations) is native in `f64` on every thread, a few ulps from the exe's on
-/// main (its own test allows them): here its translation runs on both sides, so these comparisons
-/// stay bit for bit; the transform tests reach it directly.
+/// What the accumulation tests use: [`Common::turning`] (the items' translations are turned by
+/// `NiMatrix3` times a point), the blend's in-place quaternion steps, many cases.
 trait Accum {
     fn accum(self) -> Diff;
 }
 
 impl Accum for Diff {
     fn accum(self) -> Diff {
-        self.family(&animation::ANIMATION)
-            .family(&anim_keys::ANIM_KEYS)
-            .family(&pathing::PATHING)
-            .family(&leaf::LEAVES)
-            .goes_by_address(&[SQRT, FMOD, 0x004b_4500])
-            .translation_calls_plainly(&[FABS])
-            .allow_nan_payloads()
-            .max_calls(MAX_CALLS)
-            .float_sweep(FLOAT_SWEEP)
+        self.turning()
             .ignore_calls(&[QUATERNION_SET, QUATERNION_NEGATE, QUATERNION_SCALE])
             .inputs(&inputs(&ACCUM_WORDS))
             .max_cases(768)
