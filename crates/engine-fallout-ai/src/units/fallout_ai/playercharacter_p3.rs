@@ -6764,10 +6764,13 @@ fn update_auto_aim_actor_in_frame(e: &mut Engine, f: Frame, this: Ptr<PlayerChar
     let mut range = setting_float(e, SETTING_011CED64);
     let holder = e.call(GET_CAMERA_HOLDER, &args![]).u32();
     let camera = e.call(READ_DWORD_AT_AC, &args![holder]).u32();
+    // `FLD` the setting (`FCHS` for the low corner), `FMUL` the double: at the thread's precision.
     let scale: f64 = e.global(AIM_BOX_SCALE_01023B88);
-    let half = (f64::from(setting_float(e, SETTING_011CEFA4)) * scale) as f32;
+    let setting = setting_float(e, SETTING_011CEFA4).to_bits();
+    let half = f32::from_bits(x87_store32(x87_mul(x87_load32(setting), scale)));
     let scale: f64 = e.global(AIM_BOX_SCALE_01023B88);
-    let negative_half = (-f64::from(setting_float(e, SETTING_011CEFA4)) * scale) as f32;
+    let setting = setting_float(e, SETTING_011CEFA4).to_bits();
+    let negative_half = f32::from_bits(x87_store32(x87_mul(-x87_load32(setting), scale)));
     e.call(
         NI_POINT2_NEW,
         &args![f.at(0xffff_ffcc), negative_half, half],

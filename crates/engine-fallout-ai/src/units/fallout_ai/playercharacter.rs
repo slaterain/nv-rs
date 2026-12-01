@@ -3625,7 +3625,8 @@ fn update_in_frame(e: &mut Engine, this: Ptr<PlayerCharacter>, delta: f32, frame
             let scale = setting_float(e, TURBO_TIME_SCALE_SETTING);
             e.call(0x00aa_4db0, &args![GAME_TIMER, scale, 0u32]);
             let ratio = e.call(0x0071_6440, &args![]).f64();
-            let speed = (1.0 / ratio) as f32;
+            // `FLD1; FDIVRP` at the thread's precision, then `FSTP` (twice rounded below the float's range).
+            let speed = f32::from_bits(x87_store32(x87_div(1.0, ratio)));
             refresh_animation_speed(e, this, speed, true);
             refresh_animation_speed(e, this, speed, false);
         } else if !slow_mo_running {
@@ -4714,7 +4715,8 @@ fn update_in_frame(e: &mut Engine, this: Ptr<PlayerCharacter>, delta: f32, frame
             typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, stick));
             let abs_x = e.call(0x0040_8840, &args![stick_x]).f64();
             let scale = setting_float(e, STICK_SCALE_SETTING);
-            let weighted = (scale as f64 * stick_y as f64) as f32;
+            // `FLD` the setting, `FMUL` the float, `FSTP`.
+            let weighted = f32::from_bits(x87_mul_store32(scale.to_bits(), stick_y.to_bits()));
             let abs_weighted = e.call(0x0040_8840, &args![weighted]).f64();
             let y_dominant = abs_weighted > abs_x;
             if !y_dominant {
@@ -5614,26 +5616,40 @@ fn update_in_frame(e: &mut Engine, this: Ptr<PlayerCharacter>, delta: f32, frame
             if moved_flag || e.call(0x005a_03f0, &args![this, 0x10u32]).bool() {
                 e.call(0x0095_00a0, &args![this]);
             } else {
+                // Each step on the x87 stack at the thread's precision (009434c6..): setting x
+                // scale x delta, then the zoom minus it (`FSUBR`) or the angle plus it (`FADD`).
                 let orbit_scale: f64 = e.global(ORBIT_SCALE);
+                let delta_operand = x87_m32(delta.to_bits());
                 let speed_a = setting_float(e, ORBIT_SETTING_011CD4CC);
                 let value: f32 = e.global(ORBIT_VALUE_011E08FC);
-                let step = speed_a as f64 * orbit_scale * delta as f64;
-                e.set_global(ORBIT_VALUE_011E08FC, (value as f64 - step) as f32);
+                let step = x87_mul(
+                    x87_mul(x87_load32(speed_a.to_bits()), orbit_scale),
+                    delta_operand,
+                );
+                let zoom = f32::from_bits(x87_store32(x87_sub(x87_m32(value.to_bits()), step)));
+                e.set_global(ORBIT_VALUE_011E08FC, zoom);
                 let speed_b = setting_float(e, ORBIT_SETTING_011CD198);
                 let angle: f32 = e.global(ORBIT_ANGLE_011E0BB8);
-                let step = speed_b as f64 * orbit_scale * delta as f64;
-                let angle = (angle as f64 + step) as f32;
+                let step = x87_mul(
+                    x87_mul(x87_load32(speed_b.to_bits()), orbit_scale),
+                    delta_operand,
+                );
+                let angle = f32::from_bits(x87_store32(x87_add(step, x87_m32(angle.to_bits()))));
                 e.set_global(ORBIT_ANGLE_011E0BB8, angle);
                 let wave = e.call(0x004e_44b0, &args![angle]).f64();
                 let amplitude = setting_float(e, ORBIT_SETTING_011CD984);
                 e.set_global(
                     ORBIT_VALUE_011E08F4,
-                    ((amplitude as f64 * wave) * orbit_scale) as f32,
+                    f32::from_bits(x87_store32(x87_mul(
+                        x87_mul(x87_load32(amplitude.to_bits()), wave),
+                        orbit_scale,
+                    ))),
                 );
                 let angle: f32 = e.global(ORBIT_ANGLE_011E0BB8);
                 let two_pi: f64 = e.global(TWO_PI_DOUBLE);
                 if angle as f64 > two_pi {
-                    e.set_global(ORBIT_ANGLE_011E0BB8, (angle as f64 - two_pi) as f32);
+                    let wrapped = x87_sub(x87_load32(angle.to_bits()), two_pi);
+                    e.set_global(ORBIT_ANGLE_011E0BB8, f32::from_bits(x87_store32(wrapped)));
                 }
             }
         } else if e.global::<u8>(STATE_FLAG_011E07B8) == 0 {
@@ -5946,10 +5962,12 @@ fn update_in_frame(e: &mut Engine, this: Ptr<PlayerCharacter>, delta: f32, frame
         let last_hello = e.get(this, PlayerCharacter::fLastHelloTime);
         if last_hello as f64 > zero {
             let now = e.call(0x0045_7fe0, &args![]).u32();
-            let elapsed = now as f64 - last_hello as f64;
+            // `FILD` the ticks, `FSUB` the float (kept as a double); `FLD` the setting, `FMUL` the
+            // double: each rounded at the thread's precision before the compare.
+            let elapsed = x87_sub(f64::from(now), x87_m32(last_hello.to_bits()));
             let limit = setting_float(e, HELLO_SETTING_011D03A0);
             let scale: f64 = e.global(HELLO_SCALE);
-            if (limit as f64 * scale) < elapsed {
+            if x87_mul(x87_load32(limit.to_bits()), scale) < elapsed {
                 let reset: f32 = e.global(TIMER_RESET);
                 e.set(this, PlayerCharacter::fLastHelloTime, reset);
             }

@@ -13,6 +13,7 @@
 //! translations' calls (`ignore_calls`).
 
 use engine as _;
+use engine_core::extend::controls_alt;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
 use engine_typed::game_update::{
@@ -3062,7 +3063,22 @@ const PW_INTS: &[u32] = &[
     0xffff_ffff,
     UNI,
 ];
-const PW_FLOATS: &[f32] = &[0.0, 0.5, -1.0, 2.0, 100.0, -0.25, 1.0];
+/// The floats the stand-ins answer and the player's fields and globals hold: ordinary values, and a
+/// quiet NaN, a signalling NaN, both infinities and a denormal, so the float compares meet them.
+const PW_FLOATS: &[f32] = &[
+    0.0,
+    0.5,
+    -1.0,
+    2.0,
+    100.0,
+    -0.25,
+    1.0,
+    f32::NAN,
+    f32::from_bits(0x7f80_0001),
+    f32::INFINITY,
+    f32::NEG_INFINITY,
+    f32::from_bits(1),
+];
 
 fn mix(x: u32) -> u32 {
     let mut h = x.wrapping_mul(0x9e37_79b9);
@@ -3437,6 +3453,11 @@ fn player_world(e: &mut Engine, seed: u32) -> u32 {
     ] {
         e.mem.set_f32(at, value);
     }
+    // The animation speed's constant a signalling NaN in some worlds: the update copies it
+    // through the x87 (`0088b030`), which quiets it.
+    if r(0x800) % 4 == 0 {
+        e.mem.set_u32(0x0108_b084, 0x7f80_0001);
+    }
     p
 }
 
@@ -3469,13 +3490,16 @@ const PW_SEEDS: &[u32] = &[
     51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64,
 ];
 
+/// The frame deltas of the update's Diff and its reach test: a frame, a negative step, none.
+const PW_DELTAS: &[u32] = &[0x3d88_8889, 0xbf80_0000, 0];
+
 #[test]
 fn game_update_player_update() {
     Diff::new(entry!(0x0093_e860, player::update(u32, f32)))
         .players()
         .inputs(&[
             Input::Of(PW_SEEDS),
-            Input::Of(&[0x3d88_8889, 0xbf80_0000, 0]),
+            Input::Of(PW_DELTAS),
         ])
         .setup(|e, case| {
             let p = player_world(e, case.word(0));
@@ -3498,10 +3522,388 @@ fn game_update_auto_aim() {
         .assert_same();
 }
 
-/// The player's update reaches its parts, on the translation: some seed reaches each.
+// ---- The auto aim's candidates: actors that pass its filters.
+
+/// The aim world's page: the case's knobs, the candidates' vtable, three candidates, their entries
+/// in the player's perceived list (the hostile byte +4) and the current weapon.
+const AIM: u32 = 0x0303_0000;
+/// The distances `00457990` answers in turn (three floats, the last repeated) and its calls.
+const AIM_DISTANCES: u32 = AIM;
+const AIM_DISTANCE_CALLS: u32 = AIM + 0xc;
+const AIM_BOX: u32 = AIM + 0x10;
+const AIM_SIGHT: u32 = AIM + 0x14;
+const AIM_PICK: u32 = AIM + 0x18;
+const AIM_COUNT: u32 = AIM + 0x1c;
+/// The word JIP's SetPCTarget seam (`0x964675`) got.
+const AIM_SEAM_WORD: u32 = AIM + 0x20;
+const AIM_VT: u32 = AIM + 0x1000;
+const AIM_SLOT_FN: u32 = 0x00ff_9000;
+const AIM_ACTORS: u32 = AIM + 0x2000;
+const AIM_ACTOR_SIZE: u32 = 0x400;
+const AIM_ENTRIES: u32 = AIM + 0x3000;
+const AIM_WEAPON: u32 = AIM + 0x3800;
+const AIM_SIZE: u32 = 0x4000;
+
+const F_HALF: u32 = 0x3f00_0000;
+const F_ONE: u32 = 0x3f80_0000;
+const F_ONE_AND_HALF: u32 = 0x3fc0_0000;
+const F_TWO: u32 = 0x4000_0000;
+const F_MINUS_ONE: u32 = 0xbf80_0000;
+const F_NAN: u32 = 0x7fc0_0000;
+
+/// The aim world's candidate sets: how many, which are hostile (bit k: candidate k), the distances
+/// `00457990` answers in turn (the last repeated) and the range setting.
+const AIM_SETS: &[(u32, u32, [u32; 3], u32)] = &[
+    // A hostile candidate in range: the best.
+    (1, 0b1, [F_ONE; 3], F_TWO),
+    // Not hostile: the target, no best.
+    (1, 0b0, [F_ONE; 3], F_TWO),
+    // The range follows the best: the second, farther, is not taken.
+    (2, 0b11, [F_ONE, F_ONE_AND_HALF, F_ONE_AND_HALF], F_TWO),
+    // A closer second replaces it.
+    (2, 0b11, [F_ONE, F_HALF, F_HALF], F_TWO),
+    // At the range exactly, a NaN, past it: none.
+    (1, 0b1, [F_TWO; 3], F_TWO),
+    (1, 0b1, [F_NAN; 3], F_TWO),
+    (1, 0b1, [0x7f80_0000; 3], F_TWO),
+    // A friendly first leaves the range: the second, farther, is the best.
+    (2, 0b10, [F_ONE, F_ONE_AND_HALF, F_ONE_AND_HALF], F_TWO),
+    // A NaN range: none.
+    (1, 0b1, [F_ONE; 3], F_NAN),
+    // Three: the best, a closer friend (the target), a closer hostile (the best again).
+    (3, 0b101, [F_ONE_AND_HALF, F_ONE, 0x3f99_999a], F_TWO),
+    // Minus infinity and a denormal: in range.
+    (1, 0b1, [0xff80_0000; 3], F_TWO),
+    (2, 0b11, [1, F_HALF, F_HALF], F_TWO),
+    // None at all.
+    (0, 0, [F_ONE; 3], F_TWO),
+];
+
+/// The aim world's tails: the line of sight, the candidate the crosshair picks (3: none of them),
+/// the current weapon's type (0: no weapon; 1 melee, 5 a gun), V.A.T.S.'s mode, and the users of
+/// JIP's SetPCTarget hook.
+const AIM_TAILS: &[(u32, u32, u32, u32, u32)] = &[
+    (1, 0, 0, 0, 0),
+    (1, 0, 5, 0, 0),
+    (1, 0, 1, 4, 0),
+    (0, 0, 0, 0, 0),
+    (1, 1, 5, 2, 1),
+    (1, 3, 5, 0, 1),
+    (1, 1, 1, 0, 0),
+];
+
+/// The screen boxes `00a705f0` writes (both corners' x, then their y): inside, the exe's exact
+/// (-1, 1) in x and in y, both below the aim box or above it in x and in y, across it, NaNs, and
+/// a near miss of the exact test.
+const AIM_BOXES: &[[u32; 4]] = &[
+    [0, 0, 0, 0],
+    [F_MINUS_ONE, F_ONE, 0, 0],
+    [0, 0, F_MINUS_ONE, F_ONE],
+    [0xc0a0_0000, 0xc0c0_0000, 0, 0],
+    [0x40a0_0000, 0x40c0_0000, 0, 0],
+    [0, 0, 0xc0a0_0000, 0xc0c0_0000],
+    [0, 0, 0x40a0_0000, 0x40c0_0000],
+    [0xc0a0_0000, 0x40a0_0000, 0xc0a0_0000, 0x40a0_0000],
+    [F_NAN; 4],
+    [F_MINUS_ONE, F_HALF, F_ONE, F_MINUS_ONE],
+];
+
+/// An aim case: `set << 8 | tail << 4 | box`.
+const fn aim_case(set: u32, tail: u32, boxed: u32) -> u32 {
+    set << 8 | tail << 4 | boxed
+}
+
+/// The aim world's cases: every candidate set with every tail (the boxes inside), then every box
+/// with the first set and tail.
+const AIM_CASE_COUNT: usize = 13 * 7 + 9;
+static AIM_CASES: [u32; AIM_CASE_COUNT] = {
+    let mut out = [0u32; AIM_CASE_COUNT];
+    let mut n = 0;
+    let mut set = 0;
+    while set < 13 {
+        let mut tail = 0;
+        while tail < 7 {
+            out[n] = aim_case(set, tail, 0);
+            n += 1;
+            tail += 1;
+        }
+        set += 1;
+    }
+    let mut boxed = 1;
+    while boxed < 10 {
+        out[n] = aim_case(0, 0, boxed);
+        n += 1;
+        boxed += 1;
+    }
+    out
+};
+
+/// A stand-in of the aim world: its words folded and its tag marked seen, as [`pw_answer`] does.
+fn aim_answer(e: &mut Engine, a: &[u32], tag: u32, eax: u32) -> Ret {
+    let words: Vec<u32> = a.iter().take(6).copied().collect();
+    fold(e, HASH, tag, &words);
+    e.mem.set_u8(PW_SEEN + (mix(tag) & 0xfff), 1);
+    ret(eax)
+}
+
+/// Candidate `k`.
+fn aim_actor(k: u32) -> u32 {
+    AIM_ACTORS + AIM_ACTOR_SIZE * k
+}
+
+/// The aim world: [`player_world`] for `seed` with candidates that pass the auto aim's filters
+/// (alive, not sneaking, a high process, a 3D, perceived), a player with a 3D, and the case's
+/// candidate set, tail and screen box ([`AIM_SETS`], [`AIM_TAILS`], [`AIM_BOXES`]). The pick and
+/// the ray cast hit something. Answers the player.
+fn aim_world(e: &mut Engine, seed: u32, case: u32) -> u32 {
+    let p = player_world(e, seed);
+    e.map(AIM, AIM_SIZE);
+    let (count, hostile, distances, range) = AIM_SETS[(case >> 8) as usize];
+    let (sight, pick, weapon, mode, users) = AIM_TAILS[(case >> 4 & 0xf) as usize];
+    pw_slots!(e, 0x1d0 P);
+    pw_standins!(e, 0x0093_1850 Z, 0x0045_8420 P, 0x008c_fbc0 P);
+    // The candidates' vtable: the player's, alive (0x100), not sneaking (0x22c), with a 3D (0x1d0).
+    for s in (0..0x800u32).step_by(4) {
+        let slot = e.mem.u32(PW_VT + s);
+        e.mem.set_u32(AIM_VT + s, slot);
+    }
+    e.register(AIM_SLOT_FN + 0x100, |e, a| {
+        aim_answer(e, a, 0x5100_0100, 1)
+    });
+    e.register(AIM_SLOT_FN + 0x22c, |e, a| {
+        aim_answer(e, a, 0x5100_022c, 0)
+    });
+    e.register(AIM_SLOT_FN + 0x1d0, |e, a| {
+        aim_answer(e, a, 0x5100_01d0, UNI)
+    });
+    for s in [0x100u32, 0x22c, 0x1d0] {
+        e.mem.set_u32(AIM_VT + s, AIM_SLOT_FN + s);
+    }
+    for k in 0..3u32 {
+        let actor = aim_actor(k);
+        for w in 1..AIM_ACTOR_SIZE / 4 {
+            e.mem.set_u32(actor + 4 * w, UNI2);
+        }
+        e.mem.set_u32(actor, AIM_VT);
+        e.mem
+            .set_u8(AIM_ENTRIES + 0x10 * k + 4, (hostile >> k & 1) as u8);
+    }
+    e.mem.set_u32(AIM_COUNT, count);
+    for (k, d) in distances.iter().enumerate() {
+        e.mem.set_u32(AIM_DISTANCES + 4 * k as u32, *d);
+    }
+    e.mem.set_u32(AIM_BOX, case & 0xf);
+    e.mem.set_u32(AIM_SIGHT, sight);
+    e.mem
+        .set_u32(AIM_PICK, if pick < 3 { aim_actor(pick) } else { UNI });
+    e.mem.set_u32(0x011c_ed64 + 4, range);
+    e.mem.set_u32(0x011f_2250 + 8, mode);
+    if weapon != 0 {
+        e.mem.set_u8(AIM_WEAPON + 0xf4, weapon as u8);
+    }
+    e.mem.set_u32(AIM_WEAPON + 0x100, weapon);
+    // The process lists' count and items: the candidates.
+    e.register(0x005b_e5c0, |e, a| {
+        let count = e.mem.u32(AIM_COUNT);
+        aim_answer(e, a, 0x005b_e5c0, count)
+    });
+    e.register(0x0096_8670, |e, a| {
+        let actor = if a[1] < e.mem.u32(AIM_COUNT) {
+            aim_actor(a[1])
+        } else {
+            0
+        };
+        aim_answer(e, a, 0x0096_8670, actor)
+    });
+    // The player's perceived list: a candidate's entry.
+    e.register(0x0096_7090, |e, a| {
+        let k = a[1].wrapping_sub(AIM_ACTORS) / AIM_ACTOR_SIZE;
+        let entry = if a[1] >= AIM_ACTORS && k < 3 {
+            AIM_ENTRIES + 0x10 * k
+        } else {
+            0
+        };
+        aim_answer(e, a, 0x0096_7090, entry)
+    });
+    // The lengths: the case's distances in turn.
+    e.register(0x0045_7990, |e, a| {
+        let n = e.mem.u32(AIM_DISTANCE_CALLS);
+        e.mem.set_u32(AIM_DISTANCE_CALLS, n + 1);
+        let bits = e.mem.u32(AIM_DISTANCES + 4 * n.min(2));
+        let r = aim_answer(e, a, 0x0045_7990, bits);
+        Ret {
+            st0: f64::from(f32::from_bits(bits)),
+            ..r
+        }
+    });
+    // The screen box: both corners' x and y.
+    e.register(0x00a7_05f0, |e, a| {
+        let [x1, x2, y1, y2] = AIM_BOXES[e.mem.u32(AIM_BOX) as usize];
+        e.mem.set_u32(a[2], x1);
+        e.mem.set_u32(a[2] + 4, y1);
+        e.mem.set_u32(a[3], x2);
+        e.mem.set_u32(a[3] + 4, y2);
+        aim_answer(e, a, 0x00a7_05f0, 0)
+    });
+    e.register(0x0088_b880, |e, a| {
+        let sight = e.mem.u32(AIM_SIGHT);
+        aim_answer(e, a, 0x0088_b880, sight)
+    });
+    e.register(0x0056_f930, |e, a| {
+        let pick = e.mem.u32(AIM_PICK);
+        aim_answer(e, a, 0x0056_f930, pick)
+    });
+    e.register(0x008a_1710, |e, a| {
+        let weapon = if e.mem.u32(AIM_WEAPON + 0x100) != 0 {
+            AIM_WEAPON
+        } else {
+            0
+        };
+        aim_answer(e, a, 0x008a_1710, weapon)
+    });
+    if users != 0 {
+        e.set_hook_users(engine_core::extend::Hook::SetPCTarget, users);
+        e.on_site_for_test(0x0096_4675, |e, a| {
+            e.mem.set_u32(AIM_SEAM_WORD, a[0]);
+            None
+        });
+    }
+    p
+}
+
+/// The aim world's seeds.
+const AIM_SEEDS: &[u32] = &[1, 2];
+
+/// The auto aim over the aim world: the best actor chosen, the range it leaves, the box clauses,
+/// the cast at the best, the best dropped for a gun, SetPCTarget's seam.
+#[test]
+fn game_update_auto_aim_candidates() {
+    Diff::new(entry!(0x0096_4260, aim::update_auto_aim_actor(u32)))
+        .players()
+        .inputs(&[Input::Of(AIM_SEEDS), Input::Of(&AIM_CASES)])
+        .setup(|e, case| {
+            let p = aim_world(e, case.word(0), case.word(1));
+            vec![p]
+        })
+        .run()
+        .assert_same();
+}
+
+/// The player's update over some aim worlds (its auto aim at the end).
+#[test]
+fn game_update_player_update_aims() {
+    Diff::new(entry!(0x0093_e860, player::update(u32, f32)))
+        .players()
+        .inputs(&[
+            Input::Of(AIM_SEEDS),
+            Input::Of(&[
+                aim_case(0, 0, 0),
+                aim_case(2, 0, 0),
+                aim_case(0, 1, 0),
+                aim_case(9, 4, 0),
+            ]),
+        ])
+        .setup(|e, case| {
+            let p = aim_world(e, case.word(0), case.word(1));
+            vec![p, 0x3d88_8889]
+        })
+        .run()
+        .assert_same();
+}
+
+/// The aim world chooses a best actor, on the translation: the auto aim actor (+0xd2c), the
+/// target actor (+0xd44) and whether the ray was cast at the best (`008cfbc0`, V.A.T.S.'s mode 0)
+/// are the ones each case should give.
+#[test]
+fn game_update_auto_aim_chooses_a_best_actor() {
+    let run = |set: u32, tail: u32, boxed: u32| -> (u32, u32, bool) {
+        let mut e = Engine::new_untyped_for_test();
+        let p = aim_world(&mut e, 1, aim_case(set, tail, boxed));
+        e.call(0x0096_4260, &[p]);
+        (
+            e.mem.u32(p + 0xd2c),
+            e.mem.u32(p + 0xd44),
+            pw_seen(&e, 0x008c_fbc0),
+        )
+    };
+    let (a0, a1, a2) = (aim_actor(0), aim_actor(1), aim_actor(2));
+    let none = (0, 0, false);
+    let expected: &[((u32, u32, u32), (u32, u32, bool))] = &[
+        ((0, 0, 0), (a0, a0, true)),
+        ((1, 0, 0), (0, a0, false)),
+        ((2, 0, 0), (a0, a0, true)),
+        ((3, 0, 0), (a1, a1, false)),
+        ((4, 0, 0), none),
+        ((5, 0, 0), none),
+        ((6, 0, 0), none),
+        ((7, 0, 0), (a1, a1, false)),
+        ((8, 0, 0), none),
+        ((9, 0, 0), (a2, a2, false)),
+        ((10, 0, 0), (a0, a0, true)),
+        ((11, 0, 0), (a0, a0, true)),
+        ((12, 0, 0), none),
+        // A gun drops the best the crosshair picked; melee keeps it; no line of sight: none.
+        ((0, 1, 0), (0, a0, true)),
+        ((0, 2, 0), (a0, a0, true)),
+        ((0, 3, 0), none),
+        ((0, 6, 0), (a0, a0, false)),
+        // The boxes: hidden by each clause, or not.
+        ((0, 0, 1), none),
+        ((0, 0, 2), none),
+        ((0, 0, 3), none),
+        ((0, 0, 4), none),
+        ((0, 0, 5), none),
+        ((0, 0, 6), none),
+        ((0, 0, 7), (a0, a0, true)),
+        ((0, 0, 8), (a0, a0, true)),
+        ((0, 0, 9), (a0, a0, true)),
+    ];
+    let wrong: Vec<_> = expected
+        .iter()
+        .map(|&((set, tail, boxed), want)| ((set, tail, boxed), want, run(set, tail, boxed)))
+        .filter(|(_, want, got)| want != got)
+        .collect();
+    assert!(
+        wrong.is_empty(),
+        "(case, expected, got) of (auto aim actor, target actor, cast): {wrong:x?}"
+    );
+}
+
+/// Which of `rows` (a stand-in's tag each; `0x0045_7fe0 ^ 0x00fd_f060` stands for `00fdf060`)
+/// the translation of the player's update reaches in the world `world` makes for each seed and
+/// delta: how many runs reach each.
+fn update_reaches(
+    rows: &[(&str, u32)],
+    seeds: &[u32],
+    deltas: &[u32],
+    world: fn(&mut Engine, u32) -> u32,
+) -> Vec<u32> {
+    let mut taken = vec![0u32; rows.len()];
+    for &seed in seeds {
+        for &delta in deltas {
+            let mut e = Engine::new_untyped_for_test();
+            let p = world(&mut e, seed);
+            e.call(0x0093_e860, &[p, delta]);
+            for (row, t) in rows.iter().zip(taken.iter_mut()) {
+                let tag = if row.1 == 0x0045_7fe0 ^ 0x00fd_f060 {
+                    0x00fd_f060
+                } else {
+                    row.1
+                };
+                *t += u32::from(pw_seen(&e, tag));
+            }
+        }
+    }
+    taken
+}
+
+/// The player's update reaches its parts on the Diff's own seeds and deltas, on the translation:
+/// some case of [`game_update_player_update`] reaches each. Every miss is collected (with a seed
+/// past the Diff's that would reach it) before the test fails.
 #[test]
 fn game_update_player_update_reaches_its_parts() {
-    let rows: [(&str, u32); 14] = [
+    let rows: [(&str, u32); 15] = [
+        ("the attack control's test", 0x0088_43a0),
         ("the V.A.T.S. ending's view", 0x0095_0110),
         ("the forced activation", 0x0051_9020),
         ("the view switch", 0x0094_81d0),
@@ -3517,24 +3919,25 @@ fn game_update_player_update_reaches_its_parts() {
         ("the alert sound", 0x005e_2a70),
         ("the hello timer's end", 0x0045_7fe0 ^ 0x00fd_f060),
     ];
-    let mut taken = [0u32; 14];
-    for seed in 1..=512u32 {
-        for delta in [0x3d88_8889u32, 0xbf80_0000] {
-            let mut e = Engine::new_untyped_for_test();
-            let p = player_world(&mut e, seed);
-            e.call(0x0093_e860, &[p, delta]);
-            for (row, t) in rows.iter().zip(taken.iter_mut()) {
-                let tag = if row.1 == 0x0045_7fe0 ^ 0x00fd_f060 {
-                    0x00fd_f060
-                } else {
-                    row.1
-                };
-                *t += u32::from(pw_seen(&e, tag));
-            }
-        }
-    }
-    for (row, n) in rows.iter().zip(taken) {
-        assert!(n > 0, "{}: no seed reaches it", row.0);
+    let taken = update_reaches(&rows, PW_SEEDS, PW_DELTAS, player_world);
+    let missed: Vec<(&str, u32)> = rows
+        .iter()
+        .zip(&taken)
+        .filter(|(_, n)| **n == 0)
+        .map(|(row, _)| *row)
+        .collect();
+    if !missed.is_empty() {
+        let more: Vec<u32> = (65..=1024).collect();
+        let hints: Vec<(&str, Option<u32>)> = missed
+            .iter()
+            .map(|row| {
+                let seed = more.iter().copied().find(|&s| {
+                    update_reaches(&[*row], &[s], PW_DELTAS, player_world)[0] > 0
+                });
+                (row.0, seed)
+            })
+            .collect();
+        panic!("no case of the Diff reaches these (a seed that would): {hints:?}");
     }
 }
 
@@ -3642,6 +4045,175 @@ fn game_update_player_update_activation_reaches_its_state_test() {
     }
 }
 
+// ---- The extenders in the player's update, and the controls it tests.
+
+/// The pressed world's words: what the update's three JIP seams answer (2: no answer), and how
+/// often each was asked (`0x940998`, `0x943279`, `0x9438f6`).
+const PW_SEAM_ANSWER: u32 = PW + 0x14;
+const PW_SEAM_CALLS: u32 = PW + 0x18;
+
+/// The extender cases of [`pressed_world`]: JIP installed, what its seams answer (2: no answer),
+/// the users of JIP's InteractionDisabled hook, xNVSE's disabled controls, JIP's dead zones (left,
+/// right).
+const PW_EXTENDERS: &[(bool, u32, u32, u32, i32, i32)] = &[
+    (false, 2, 0, 0, 0x1ea9, 0x21f1),
+    (true, 0, 1, 0, 0x1ea9, 0x21f1),
+    (true, 1, 1, 0, 0x1ea9, 0x21f1),
+    (true, 2, 1, 0, 0x1ea9, 0x21f1),
+    (false, 2, 0, controls_alt::RUNNING, 0x1ea9, 0x21f1),
+    (false, 2, 0, controls_alt::AIMING_OR_BLOCKING, 0x1ea9, 0x21f1),
+    (false, 2, 0, controls_alt::JUMPING, 0x1ea9, 0x21f1),
+    (false, 2, 0, controls_alt::WAIT, 0x1ea9, 0x21f1),
+    (false, 2, 0, controls_alt::ENTER_VATS, 0x1ea9, 0x21f1),
+    (false, 2, 0, controls_alt::VANILLA, 0x1ea9, 0x21f1),
+    (false, 2, 0, 0, 3, 3),
+];
+static PW_EXTENDER_CASES: [u32; 11] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+const PW_PRESSED_SEEDS: &[u32] = &[1, 2, 3, 4, 5, 6, 7, 8];
+
+/// One of the update's JIP seams (`k`): counted, its words folded, answered as the case says.
+fn pressed_seam(e: &mut Engine, a: &[u32], k: u32) -> Option<u32> {
+    let calls = PW_SEAM_CALLS + 4 * k;
+    let n = e.mem.u32(calls);
+    e.mem.set_u32(calls, n + 1);
+    fold(e, HASH, 0x5ea0_0000 | k, a);
+    match e.mem.u32(PW_SEAM_ANSWER) {
+        2 => None,
+        answer => Some(answer),
+    }
+}
+
+/// The pressed world: [`activation_world`] for `seed`, not under control and let through, with a
+/// reference under the crosshair (`00703350`) whose activate entry points list something
+/// (`005e58f0`), and the aim (6), attack (7), jump (0xc), wait (0xf), V.A.T.S. (0x10) and ammo
+/// swap (0x12) controls bound to keys 0x20 to 0x25, each down or not, and pressed or held, by the
+/// seed. `ext` turns the extenders on as [`PW_EXTENDERS`] says. Answers the player.
+fn pressed_world(e: &mut Engine, seed: u32, ext: u32) -> u32 {
+    let p = activation_world(e, seed, 0, 0);
+    let (jip, answer, users, alt, left, right) = PW_EXTENDERS[ext as usize];
+    pw_standins!(e, 0x0070_3350 P);
+    e.register(0x005e_58f0, |e, a| {
+        if a[0] == 0x1b {
+            e.mem.set_u32(a[3], UNI);
+        }
+        pw_answer(e, a, 0x005e_58f0, K::Z)
+    });
+    let c = PW_CONTROLS;
+    for (n, control) in [6u32, 7, 0xc, 0xf, 0x10, 0x12].into_iter().enumerate() {
+        let key = 0x20 + n as u32;
+        let r = mix(seed ^ 0x7000 ^ control);
+        e.mem.set_u8(c + 0x1b94 + control, key as u8);
+        e.mem.set_u8(c + 0x1b94 + 0x1c + control, 0xff);
+        e.mem
+            .set_u8(c + 0x18f8 + key, if r & 3 != 0 { 0x80 } else { 0 });
+        e.mem
+            .set_u8(c + 0x19f8 + key, if r & 4 != 0 { 0x80 } else { 0 });
+    }
+    if jip {
+        e.set_jip_patches(engine_core::extend::jip_patches::INSTALLED);
+    }
+    e.mem.set_u32(PW_SEAM_ANSWER, answer);
+    e.set_hook_users(engine_core::extend::Hook::InteractionDisabled, users);
+    e.on_site_for_test(0x0094_0998, |e, a| pressed_seam(e, a, 0));
+    e.on_site_for_test(0x0094_3279, |e, a| pressed_seam(e, a, 1));
+    e.on_site_for_test(0x0094_38f6, |e, a| pressed_seam(e, a, 2));
+    e.set_controls_alt(alt);
+    e.set_pad_dead_zone_left(left);
+    e.set_pad_dead_zone_right(right);
+    p
+}
+
+/// The player's update with the extenders on: JIP's three seams answering 0, 1 or nothing, xNVSE's
+/// disabled controls one by one (running, aiming, jumping, waiting, V.A.T.S., the vanilla bits),
+/// JIP's changed dead zones; the attack hold.
+#[test]
+fn game_update_player_update_extenders() {
+    Diff::new(entry!(0x0093_e860, player::update(u32, f32)))
+        .players()
+        .inputs(&[
+            Input::Of(PW_PRESSED_SEEDS),
+            Input::Of(&PW_EXTENDER_CASES),
+        ])
+        .setup(|e, case| {
+            let p = pressed_world(e, case.word(0), case.word(1));
+            vec![p, 0x3d88_8889]
+        })
+        .run()
+        .assert_same();
+}
+
+/// The pressed world reaches the extenders' arms, on the translation: each JIP seam is asked, each
+/// extender case changes what some seed's update calls (so its arm is reached and read), and the
+/// attack hold (`008a6840` or `00474a80`) is reached.
+#[test]
+fn game_update_player_update_extenders_reach_their_arms() {
+    let run = |seed: u32, ext: u32| -> (u32, [u32; 3], bool) {
+        let mut e = Engine::new_untyped_for_test();
+        let p = pressed_world(&mut e, seed, ext);
+        e.call(0x0093_e860, &[p, 0x3d88_8889]);
+        (
+            e.mem.u32(HASH),
+            [0u32, 1, 2].map(|k| e.mem.u32(PW_SEAM_CALLS + 4 * k)),
+            pw_seen(&e, 0x008a_6840) || pw_seen(&e, 0x0047_4a80),
+        )
+    };
+    let runs: Vec<Vec<(u32, [u32; 3], bool)>> = (0..PW_EXTENDERS.len() as u32)
+        .map(|ext| PW_PRESSED_SEEDS.iter().map(|&s| run(s, ext)).collect())
+        .collect();
+    let mut missed = vec![];
+    if !runs[0].iter().any(|r| r.2) {
+        missed.push("the attack hold".to_string());
+    }
+    for (ext, cases) in runs.iter().enumerate().skip(1) {
+        if !cases.iter().zip(&runs[0]).any(|(r, off)| r.0 != off.0) {
+            missed.push(format!("extender case {ext} changes nothing"));
+        }
+    }
+    for k in 0..3 {
+        if !runs[3].iter().any(|r| r.1[k] > 0) {
+            missed.push(format!("JIP's seam {k} is never asked"));
+        }
+    }
+    for answered in [1, 2] {
+        if !runs[answered]
+            .iter()
+            .zip(&runs[3])
+            .any(|(r, none)| r.0 != none.0)
+        {
+            missed.push(format!("the seams' answer of case {answered} changes nothing"));
+        }
+    }
+    assert!(missed.is_empty(), "{missed:?}");
+}
+
+/// The player's step answered in place: with the player's slot 0x2f8 holding
+/// `PlayerCharacter::Update` itself, `0086f940` calls the typed update directly with the seconds
+/// times V.A.T.S.'s multiplier (the translation through the slot).
+#[test]
+fn game_update_player_update_through_its_slot() {
+    Diff::new(entry!(0x0086_f940, frame::update_player(u32)))
+        .players()
+        .goes_by_address(STEP_OTHER)
+        .ignore_calls(STEP_IN_PLACE)
+        .ignore_calls(&[0x0055_0200])
+        .inputs(&[
+            Input::Of(&[1, 2, 3, 4]),
+            Input::Of(&[0x3f80_0000, 0x3eaa_aaab]),
+        ])
+        .setup(|e, case| {
+            player_world(e, case.word(0));
+            pw_slots!(e, 0x1d0 P);
+            e.mem.set_u32(PW_VT + 0x2f8, 0x0093_e860);
+            e.mem.set_u32(KNOB_VATS, case.word(1));
+            e.mem.set_u32(0x011f_6394 + 0xc, 0x3d08_8889);
+            // An interior: the cell test ends the step after the update.
+            e.mem.set_u8(PW_CELL + 0x24, 1);
+            vec![e.mem.alloc(0x40)]
+        })
+        .run()
+        .assert_same();
+}
+
 // ---- The controls.
 
 /// The controls' world: [`player_world`]'s controls block, a gamepad active or not, the joysticks'
@@ -3715,10 +4287,13 @@ fn game_update_controls() {
             Input::Of(&[1, 4, 6, 0xe, 0x10, 0x11, 0x13, 0x14, 0x16, 0x17, 0x1c]),
             Input::Of(&[0, 1, 2, 3, 4]),
             Input::Of(&[1, 2, 3, 4, 5, 6]),
+            // JIP's left dead zone: the exe's, or changed by `SetDeadZoneLS`.
+            Input::Of(&[0x1ea9, 0x40]),
         ])
         .setup(|e, case| {
             let c = controls_world(e, case.word(2));
             e.mem.set_u8(0x011f_35c8, u8::from(case.word(2) != 1));
+            e.set_pad_dead_zone_left(case.word(3) as i32);
             vec![c, case.word(0), case.word(1)]
         })
         .run()
@@ -3947,9 +4522,13 @@ fn game_update_readers() {
         .inputs(&[
             Input::Of(&[0, 1, 0x10, 0x40, 0x7f, 0x80]),
             Input::Of(&[1, 2, 3, 4]),
+            // xNVSE's disabled controls: none, running only (not a vanilla bit), the vanilla bits,
+            // one of them, the others.
+            Input::Of(&[0, 0x800, 0x7f, 0x10, 0x2700]),
         ])
         .setup(|e, case| {
             let p = player_world(e, case.word(1));
+            e.set_controls_alt(case.word(2));
             vec![p, case.word(0)]
         })
         .run()
@@ -4012,6 +4591,51 @@ fn game_update_direct_bodies_are_not_wrapped() {
         "bodies answered in place or called directly that a fix or plugin may replace: \
          {replaced:08x?}"
     );
+    // No seam (`extend.rs`'s SITES and the game patches' rows) inside any of these bodies, except
+    // the family's kept ones, whose typed code calls `e.site` at the same point (typed_interface's
+    // KEPT list). The body holding a seam is the translated function that starts nearest below it.
+    const KEPT: &[u32] = &[
+        0x0086_fe75,
+        0x0094_0998,
+        0x0094_3279,
+        0x0094_38f6,
+        0x0096_4675,
+    ];
+    let e = Engine::new_untyped_for_test();
+    let inside: Vec<(u32, u32)> = engine_core::extend::all_sites()
+        .filter_map(|site| {
+            let holder = (0..0x8000u32)
+                .map(|back| site.addr.wrapping_sub(back))
+                .find(|&start| e.is_translated(start))?;
+            direct.contains(&holder).then_some((site.addr, holder))
+        })
+        .filter(|(seam, _)| !KEPT.contains(seam))
+        .collect();
+    assert!(
+        inside.is_empty(),
+        "seams inside bodies answered in place or called directly (seam, body): {inside:08x?}"
+    );
+    // The extenders' patches no table holds, inside a body of this family, and the typed body's
+    // stand-in for each: xNVSE's `ModifyPlayerControlFlags` (a jump at `005a03f7`, in the
+    // control flags' test `005a03f0`) is modelled by the mods' disabled controls
+    // (`Engine::controls_alt`), which the typed body reads.
+    const UNLISTED_PATCHES: &[(u32, u32, &str)] = &[(0x005a_03f7, 0x005a_03f0, "controls_alt()")];
+    let readers = include_str!("../../engine-typed/src/game_update/readers.rs");
+    for &(patch, body, model) in UNLISTED_PATCHES {
+        assert!(
+            direct.contains(&body),
+            "{body:08x} (xNVSE's patch {patch:08x}) is no longer this family's body: drop the row"
+        );
+        let start = readers
+            .find(&format!("// Typed from {body:08x}"))
+            .unwrap_or_else(|| panic!("{body:08x}'s typed body is not in readers.rs"));
+        let rest = &readers[start..];
+        let end = rest[1..].find("// Typed from ").map_or(rest.len(), |n| n + 1);
+        assert!(
+            rest[..end].contains(model),
+            "{body:08x}'s typed body no longer reads {model}, the stand-in for {patch:08x}"
+        );
+    }
 }
 
 /// The quick keys' toggle (control 0xe) with a state and the flags' bit 3 set: the bit cleared and

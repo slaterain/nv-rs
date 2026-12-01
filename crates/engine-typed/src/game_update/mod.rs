@@ -92,7 +92,8 @@
 //! state and the image-space update run on main. The floats (the activate children's timer, the sound chance) are `f64` rounded to `f32`
 //! where the exe stores one, as the translations do, and a float the exe hands on through the x87
 //! (the managed nodes' time, a sound's position) is quieted as the x87 does; logic and integers are
-//! exact. The image-space floats: see [`image_space`].
+//! exact. The image-space floats: see [`image_space`]; the player's update's and the auto aim's
+//! (which copies are quieted, which steps go through the x87 helpers): see [`player`] and [`aim`].
 
 use engine_core::ptr::Ptr;
 use engine_core::typed::{Family, FamilyId, Threads};

@@ -17,12 +17,17 @@
 //! **JIP LN NVSE.** Its `SetPCTarget` seam after the candidates' loop (`0x964675`) is asked at the
 //! same point, while the hook has users, as the translation does.
 //!
-//! **Floats.** Main only: a product or sum the exe stores as a float is rounded once from `f64`.
+//! **Floats.** Main only. The aim box's half size (a setting times the double 0.005, the low corner
+//! negated first) goes through the x87 helpers at the running thread's precision, as it can fall
+//! below the float's normal range; the gap plus the double 128 is a sum of two floats rounded once
+//! from `f64` (the x87's result). The floats the exe only copies (the epsilon handed to the screen
+//! bounds, the radius, the range into a local) are copied as they are, as the translation does.
 
 use super::{readers, FAMILY};
 use crate::{dispatch, draw, pathing};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
+use engine_core::x87::{x87_load32, x87_mul, x87_store32};
 use engine_core::{args, typed_call, Engine};
 
 /// The platform swap's word (`004b7210`) and the world root (`0045c670`).
@@ -127,8 +132,8 @@ fn setting(e: &Engine, at: u32) -> f32 {
 
 fn copy_words(e: &mut Engine, from: u32, to: u32, words: u32) {
     for k in 0..words {
-        let w = e.mem.u32(from + 4 * k);
-        e.mem.set_u32(to + 4 * k, w);
+        let w = e.mem.u32(from.wrapping_add(4 * k));
+        e.mem.set_u32(to.wrapping_add(4 * k), w);
     }
 }
 
@@ -214,7 +219,7 @@ fn candidate(
     subtract(e, at, f.at(0xffff_ffb4), own);
     let distance = length(e, f.at(0xffff_ffb4));
     let entry = perceived(e, player, actor);
-    let hostile = e.mem.u8(entry + 4);
+    let hostile = e.mem.u8(entry.wrapping_add(4));
     if (*range).partial_cmp(&distance) != Some(std::cmp::Ordering::Greater) {
         return;
     }
@@ -269,7 +274,7 @@ fn candidate(
     {
         return;
     }
-    e.mem.set_u32(this + TARGET_ACTOR, actor);
+    e.mem.set_u32(this.wrapping_add(TARGET_ACTOR), actor);
     if hostile != 0 {
         *best = actor;
         *range = distance;
@@ -302,10 +307,10 @@ fn window_ray(e: &mut Engine, origin: u32, direction: u32) {
 fn cast(e: &mut Engine, at: u32, origin: u32, end: u32, distance: u32) -> u32 {
     let o = [
         e.mem.u32(origin),
-        e.mem.u32(origin + 4),
-        e.mem.u32(origin + 8),
+        e.mem.u32(origin.wrapping_add(4)),
+        e.mem.u32(origin.wrapping_add(8)),
     ];
-    let d = [e.mem.u32(end), e.mem.u32(end + 4), e.mem.u32(end + 8)];
+    let d = [e.mem.u32(end), e.mem.u32(end.wrapping_add(4)), e.mem.u32(end.wrapping_add(8))];
     e.call(
         CAST_RAY,
         &args![at, o[0], o[1], o[2], d[0], d[1], d[2], distance, 0u32],
@@ -338,14 +343,20 @@ fn in_frame(e: &mut Engine, f: Frame, this: u32) {
     let mut range = setting(e, RANGE);
     let holder = e.mem.u32(WORLD_ROOT);
     let camera = e.mem.u32(holder.wrapping_add(0xac));
-    let half = narrow(f64::from(setting(e, BOX_HALF)) * e.mem.f64(BOX_SCALE));
-    let negative = narrow(-f64::from(setting(e, BOX_HALF)) * e.mem.f64(BOX_SCALE));
+    // `FLD` the setting (`FCHS` for the low corner), `FMUL` the double: at the thread's precision.
+    let half_bits = setting(e, BOX_HALF).to_bits();
+    let half = f32::from_bits(x87_store32(x87_mul(x87_load32(half_bits), e.mem.f64(BOX_SCALE))));
+    let half_bits = setting(e, BOX_HALF).to_bits();
+    let negative = f32::from_bits(x87_store32(x87_mul(
+        -x87_load32(half_bits),
+        e.mem.f64(BOX_SCALE),
+    )));
     typed_call!(
         dispatch::FAMILY,
         0x0045_2dc0,
         dispatch::math::point2_new(e, Ptr::new(f.at(0xffff_ffcc)), negative, half)
     );
-    e.mem.set_u32(this + TARGET_ACTOR, 0);
+    e.mem.set_u32(this.wrapping_add(TARGET_ACTOR), 0);
     let mut index = 0u32;
     loop {
         let lists = e.call(LISTS, &args![PROCESS_LISTS]).u32();
@@ -382,8 +393,8 @@ fn in_frame(e: &mut Engine, f: Frame, this: u32) {
     let direction = f.at(0xffff_fe08);
     if interface_mode(e) == 4 || e.mem.u8(VIEW_RAY_FLAG) != 0 {
         let lift = e.call(LIFT, &args![this]).f32();
-        let z = e.mem.f32(origin + 8);
-        e.mem.set_f32(origin + 8, lift + z);
+        let z = e.mem.f32(origin.wrapping_add(8));
+        e.mem.set_f32(origin.wrapping_add(8), lift + z);
         let heading = e.vcall(this, 0x2bc, &args![0u32]).f32();
         e.call(Z_ROTATION, &args![f.at(0xffff_fde4), heading]);
         let looking = e.call(LOOKING, &args![this]).f32();
@@ -451,7 +462,7 @@ fn in_frame(e: &mut Engine, f: Frame, this: u32) {
     } else {
         0
     };
-    e.call(ASSIGN, &args![this + TARGET_3D, picked]);
+    e.call(ASSIGN, &args![this.wrapping_add(TARGET_3D), picked]);
     let ray_length = e.mem.f32(f.at(0xffff_fee0));
     let difference = subtract(e, direction, f.at(0xffff_fce8), origin);
     let scaled = typed_call!(
@@ -466,7 +477,7 @@ fn in_frame(e: &mut Engine, f: Frame, this: u32) {
     )
     .addr();
     let aim = add(e, origin, f.at(0xffff_fcdc), scaled);
-    copy_words(e, aim, this + AIM_POINT, 3);
+    copy_words(e, aim, this.wrapping_add(AIM_POINT), 3);
     let process = e.mem.u32(this.wrapping_add(0x68));
     let weapon = e.vcall(process, 0x148, &args![]).u32();
     let weapon_form = if weapon != 0 {
@@ -489,7 +500,7 @@ fn in_frame(e: &mut Engine, f: Frame, this: u32) {
         if hit != 0 {
             let reference = e.call(REFERENCE_FOR_3D, &args![hit]).u32();
             if reference != 0 && e.vcall(reference, 0x100, &args![]).u8() != 0 {
-                e.mem.set_u32(this + TARGET_ACTOR, reference);
+                e.mem.set_u32(this.wrapping_add(TARGET_ACTOR), reference);
             }
         }
     } else if interface_mode(e) == 2
@@ -526,7 +537,7 @@ fn in_frame(e: &mut Engine, f: Frame, this: u32) {
                 let part = if e.vcall(hit, 0xc, &args![]).u32() != 0 {
                     e.vcall(hit, 0xc, &args![]).u32()
                 } else {
-                    e.mem.u32(hit + 0x18)
+                    e.mem.u32(hit.wrapping_add(0x18))
                 };
                 let piece = e.call(BODY_PART_INDEX, &args![reference, part]).u32();
                 e.call(SET_AIMED_PART, &args![piece]);
@@ -551,7 +562,7 @@ fn in_frame(e: &mut Engine, f: Frame, this: u32) {
             best = 0;
         }
     }
-    e.mem.set_u32(this + AUTO_AIM_ACTOR, best);
+    e.mem.set_u32(this.wrapping_add(AUTO_AIM_ACTOR), best);
     let aimed = f.at(0xffff_fc50);
     if picked_reference != 0 {
         let at = e.vcall(picked_reference, 0x1f4, &args![]).u32();
@@ -561,12 +572,12 @@ fn in_frame(e: &mut Engine, f: Frame, this: u32) {
     let distance = length(e, aimed);
     let distant = if picked_reference != 0 {
         let screen = e.mem.u32(PLATFORM_SWAP_WORD);
-        let limit = e.mem.i32(screen + 0x18);
+        let limit = e.mem.i32(screen.wrapping_add(0x18));
         f64::from(distance) > f64::from(limit)
     } else {
         false
     };
-    e.mem.set_u8(this + TARGET_DISTANT, u8::from(distant));
+    e.mem.set_u8(this.wrapping_add(TARGET_DISTANT), u8::from(distant));
     e.call(IRONSIGHTS, &args![this]);
     e.call(VATS_IMAGE_SPACE, &args![this]);
     e.call(FILTER_FREE, &args![f.at(0xffff_fe20)]);
