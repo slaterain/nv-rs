@@ -142,7 +142,6 @@ fn maths_inverse_into() {
         maths::inverse_into(Ptr<_>, Ptr<_>) -> bool
     ))
     .helpers()
-    .ignore_calls(&[0x0040_8820])
     .inputs(&MATRIX_INPUTS)
     .setup(matrix_words)
     .run()
@@ -151,14 +150,14 @@ fn maths_inverse_into() {
 
 #[test]
 fn maths_inverse() {
-    // Done in place: the zeroing's column setter (004b4660), the inverse's FABS (00408820) and the
-    // local's empty constructor (006815c0).
+    // Done in place: the zeroing's column setter (004b4660) and the local's empty
+    // constructor (006815c0).
     Diff::new(entry!(
         0x004b_45b0,
         maths::inverse(Ptr<_>, Ptr<_>) -> Ptr<_>
     ))
     .helpers()
-    .ignore_calls(&[0x004b_4660, 0x0040_8820, 0x0068_15c0])
+    .ignore_calls(&[0x004b_4660, 0x0068_15c0])
     .inputs(&MATRIX_INPUTS)
     .setup(matrix_words)
     .run()
@@ -833,10 +832,9 @@ fn speedtree_discrete_leaf_lod_level() {
 }
 
 /// The bodies batch 10 answers in place or calls directly beyond the family's members, with their
-/// sizes (Ghidra): `00408820` (`FABS`, in the inverse), `004b4660` (the column setter, in the zeroing),
+/// sizes (Ghidra): `004b4660` (the column setter, in the zeroing),
 /// `006815c0` (the empty point constructor, in `NiMatrix3::Inverse`), and the members' own.
 const BATCH10_BODIES: &[(u32, u32)] = &[
-    (0x0040_8820, 0x14),
     (0x004b_4660, 0x31),
     (0x0068_15c0, 0xe),
     (0x004b_46a0, 0x1d4),
