@@ -532,8 +532,8 @@ mod tests {
     }
 
     /// Queues `tasks` again (the runner's queue hands each out once).
-    fn refill(e: &mut Engine, log: &Log, tasks: &[u32]) {
-        let mut next = tasks.to_vec().into_iter();
+    fn refill(e: &mut Engine, log: &Log, tasks: Vec<u32>) {
+        let mut next = tasks.into_iter();
         let l = log.clone();
         e.register_double(QUEUE_NEXT, move |e, a| {
             l.borrow_mut().push((QUEUE_NEXT, vec![a[0]]));
@@ -556,7 +556,7 @@ mod tests {
         let (mut e, log, this, tasks) = runner_with_walk(3, 1, 100);
         e.mem.set_u32(this + MODE, 6);
         lasting(&mut e, this, 32, PLAY_CATCH_UP_AFTER);
-        refill(&mut e, &log, &tasks);
+        refill(&mut e, &log, tasks.clone());
         log.borrow_mut().clear();
         assert!(fn_00c3dbf0_play_budget(&mut e, Ptr::new(this)));
         assert_eq!(calls(&log, FLOAT_TO_INT64), [vec![4]]);
