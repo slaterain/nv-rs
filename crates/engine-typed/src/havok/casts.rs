@@ -379,13 +379,15 @@ pub fn caster_cast_ray(
 pub fn world_cast_ray(e: &mut Engine, this: Ptr, input: u32, collector: u32) {
     agents::profile_record(e, LABEL_WORLD);
     let me = this.addr();
-    let filter = e.mem.u32(me.wrapping_add(0x7c));
     let tree = e.mem.u32(me.wrapping_add(0x5c));
+    // The filter is read in each arm, after the manager's slot 0x10 (00c91fd0, 00c91fdf).
     if tree != 0 && e.vcall(tree, 0x10, &args![]).bool() {
         let tree = e.mem.u32(me.wrapping_add(0x5c));
+        let filter = e.mem.u32(me.wrapping_add(0x7c));
         e.vcall(tree, 0x18, &args![input, filter, collector]);
     } else {
         let broad_phase = Ptr::new(e.mem.u32(me.wrapping_add(0x58)));
+        let filter = e.mem.u32(me.wrapping_add(0x7c));
         e.with_stack(0x54, |e, caster| {
             let at = caster.addr();
             e.mem.set_u32(at, RAY_CASTER_VTABLE);

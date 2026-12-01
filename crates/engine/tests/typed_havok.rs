@@ -3796,7 +3796,9 @@ fn mopp_code(e: &mut Engine, c: &Case, f: usize, marker: bool) -> u32 {
 
 #[test]
 fn havok_obb_query_aabb() {
-    // The marker; the floats (the corners' integers at the thread's precision).
+    // The marker; REVIEW-1299 L1's fixed case (origin 0x33000001, scale 11.5, corner
+    // 1.0: the low bound 10 at 24 bits, 11 at 53) or not; the floats (the corners' integers at the
+    // thread's precision).
     on_both(|word| {
         Diff::new(entry!(
             0x00dd_1da0,
@@ -3804,13 +3806,21 @@ fn havok_obb_query_aabb() {
         ))
         .hk()
         .control_words(&[word])
-        .inputs(&inputs(&[&[Input::Of(&[1, 0])], &SWEPT8]))
+        .inputs(&inputs(&[
+            &[Input::Of(&[1, 0]), Input::Of(&[0, 1])],
+            &SWEPT8,
+        ]))
         .max_cases(80)
         .setup(|e, c| {
             world(e);
             e.register(0x00dd_1400, record_slot);
-            let code = mopp_code(e, c, 1, c.word(0) == 1);
-            let bounds = block(e, 0x20, &played_n(c, 1, 2, 8));
+            let code = mopp_code(e, c, 2, c.word(0) == 1);
+            let bounds = block(e, 0x20, &played_n(c, 2, 2, 8));
+            if c.word(1) == 1 {
+                e.mem.set_u32(code + 0x10, 0x3300_0001);
+                e.mem.set_u32(code + 0x1c, 0x4138_0000);
+                e.mem.set_u32(bounds, ONE);
+            }
             let machine = block(e, 0x40, &[0x5555_5555; 16]);
             vec![machine, code, bounds, 0x0bad_0001]
         })
@@ -4017,6 +4027,24 @@ fn feature_slot(e: &mut Engine, a: &[u32]) -> Ret {
     ret(0)
 }
 
+/// A shape's vertices stand-in (slot 0x3c, `(this, ids, count, out)`): logs its words and writes, for
+/// each id, the four words at `KNOBS + 0x80` plus 0x10 times the id's low three bits (REVIEW-1299 N3:
+/// the first arm's vertex is not zero, so an offset moved onto another zero area shows).
+fn vertices_slot(e: &mut Engine, a: &[u32]) -> Ret {
+    for w in a {
+        log(e, 0x3c3c, *w);
+    }
+    let count = a[2].min(8);
+    for i in 0..count {
+        let id = u32::from(e.mem.u16(a[1] + 2 * i)) & 7;
+        for k in 0..4 {
+            let w = e.mem.u32(KNOBS + 0x80 + 0x10 * id + 4 * k);
+            e.mem.set_u32(a[3] + 0x10 * i + 4 * k, w);
+        }
+    }
+    ret(0)
+}
+
 /// A convex shape for the GSK pieces: the sphere's vertices (`00cd8080`) or a stand-in in slot 0x3c;
 /// the radius (+0x10) from `radius`.
 fn closest_shape(e: &mut Engine, real: bool, radius: u32) -> u32 {
@@ -4029,7 +4057,8 @@ fn closest_shape(e: &mut Engine, real: bool, radius: u32) -> u32 {
 #[test]
 fn havok_closest_point() {
     // The cache's sizes; the solved sizes; the cache changed or not; the shapes' vertices real or
-    // stand-ins; the limit above the gap or not; the floats (the gap at the thread's precision).
+    // stand-ins; the limit above the gap or not; REVIEW-1299 L1's fixed gap or not; the floats
+    // (the gap at the thread's precision; the stand-ins' vertices, N3).
     on_both(|word| {
         Diff::new(entry!(
             0x00da_bca0,
@@ -4045,6 +4074,7 @@ fn havok_closest_point() {
                 Input::Of(&[1, 0]),
                 Input::Of(&[1, 0]),
                 Input::Of(&[0x4120_0000, 0xc120_0000, NAN]),
+                Input::Of(&[0, 1]),
             ],
             &SWEPT8,
         ]))
@@ -4052,15 +4082,27 @@ fn havok_closest_point() {
         .setup(|e, c| {
             batch_world(e);
             e.register(0x00da_ad40, feature_slot);
+            e.register(VT_FN + 0x3c, vertices_slot);
+            for k in 0..8u32 {
+                words(e, KNOBS + 0x80 + 0x10 * k, &played_n(c, 7, k as usize, 4));
+            }
             words(e, KNOBS, &[c.word(1), c.word(2), c.word(3)]);
-            words(e, KNOBS + 0x10, &played_n(c, 6, 0, 4));
-            words(e, KNOBS + 0x20, &played_n(c, 6, 3, 8));
+            words(e, KNOBS + 0x10, &played_n(c, 7, 0, 4));
+            words(e, KNOBS + 0x20, &played_n(c, 7, 3, 8));
             let real = c.word(4) == 1;
-            let a = closest_shape(e, real, played(c, 6, 4) & !SIGN);
-            let b = closest_shape(e, real, played(c, 6, 5) & !SIGN);
-            let transform = block(e, 0x40, &played_n(c, 6, 1, 16));
-            let motion = block(e, 0x40, &played_n(c, 6, 2, 16));
+            let a = closest_shape(e, real, played(c, 7, 4) & !SIGN);
+            let b = closest_shape(e, real, played(c, 7, 5) & !SIGN);
+            let transform = block(e, 0x40, &played_n(c, 7, 1, 16));
+            let motion = block(e, 0x40, &played_n(c, 7, 2, 16));
             let record = block(e, 0x14, &[transform, motion, a, b, c.word(5)]);
+            if c.word(6) == 1 {
+                // REVIEW-1299 L1: the gap ((1.0 - 0x33000001) - 0x33000000) is 0x3f7ffffe at 24
+                // bits, 0x3f7fffff at 53; the limit 10.0 above it.
+                e.mem.set_u32(KNOBS + 0x1c, ONE);
+                e.mem.set_u32(a + 0x10, 0x3300_0001);
+                e.mem.set_u32(b + 0x10, 0x3300_0000);
+                e.mem.set_u32(record + 0x10, 0x4120_0000);
+            }
             let cache = block(e, 0x10, &[0x0002_0001, 0x0004_0003, 0, 0]);
             let sizes = c.word(0);
             e.mem.set_u8(cache + 8, sizes as u8);
@@ -4602,8 +4644,8 @@ fn havok_controller_radius() {
 
 #[test]
 fn havok_controller_distance() {
-    // A reference or none; its point or none; the floats (the squares' sum at the thread's
-    // precision).
+    // A reference or none; its point or none; REVIEW-1299 L1's fixed point or not; the floats
+    // (the squares' sum at the thread's precision).
     on_both(|word| {
         Diff::new(entry!(
             0x00c6_d6b0,
@@ -4612,14 +4654,20 @@ fn havok_controller_distance() {
         .hk()
         .control_words(&[word])
         .inputs(&inputs(&[
-            &[Input::Of(&[1, 0]), Input::Of(&[1, 0])],
+            &[Input::Of(&[1, 0]), Input::Of(&[1, 0]), Input::Of(&[0, 1])],
             &SWEPT8,
         ]))
         .max_cases(80)
         .setup(|e, c| {
             batch_world(e);
-            let point = block(e, 0x10, &played_n(c, 2, 0, 4));
-            let vector = block(e, 0x10, &played_n(c, 2, 3, 4));
+            let point = block(e, 0x10, &played_n(c, 3, 0, 4));
+            let vector = block(e, 0x10, &played_n(c, 3, 3, 4));
+            if c.word(2) == 1 {
+                // (1 + 2^-23, 2^-12, 0) from the origin: the squares' sum is 0x3f800002 at 24 bits,
+                // 0x3f800003 at 53.
+                words(e, point, &[0x3f80_0001, 0x3980_0000, 0, 0]);
+                words(e, vector, &[0; 4]);
+            }
             let reference = block(e, 0x30, &[0x5555_5555; 12]);
             e.mem
                 .set_u32(reference + 0x20, if c.word(1) == 1 { vector } else { 0 });
@@ -4737,14 +4785,17 @@ fn havok_world_cast_ray() {
 }
 
 /// A shape's cast with a collector stand-in for the ragdoll's cast: hands the collector (`a[3]`)
-/// the hits table at `KNOBS + 0x400` with the count at `KNOBS + 8`.
+/// the hits table at `KNOBS + 0x400` with the count at `KNOBS + 8` on the forward pass and at `KNOBS +
+/// 0xc` on the reverse one (REVIEW-1299 L2): the phantom hands the shape its filter (+0x24, the world's
+/// filter + 0x10) on the reverse pass only.
 fn hits_slot(e: &mut Engine, a: &[u32]) -> Ret {
     log(e, 0x2424, a[2]);
     for k in 0..10 {
         let w = e.mem.u32(a[1] + 4 * k);
         log(e, 0x2425, w);
     }
-    let count = e.mem.u32(KNOBS + 8);
+    let reverse = e.mem.u32(a[1] + 0x24) != 0;
+    let count = e.mem.u32(KNOBS + if reverse { 0xc } else { 8 });
     e.mem.set_u32(a[3] + 0x10, KNOBS + 0x400);
     e.mem.set_u32(a[3] + 0x14, count);
     ret(0)
@@ -4752,7 +4803,8 @@ fn hits_slot(e: &mut Engine, a: &[u32]) -> Ret {
 
 #[test]
 fn havok_ragdoll_cast_ray() {
-    // The hits' count; the first hit's collidable kind and layer; the floats.
+    // The forward pass's hits count; the first hit's collidable kind and layer; the reverse pass's
+    // count (REVIEW-1299 L2: with none on the forward pass, the reverse one finds its hit); the floats.
     Diff::new(entry!(
         0x00ca_1c50,
         casts::ragdoll_cast_ray(Ptr, Ptr, u32, Ptr, Ptr, Ptr, Ptr) -> Ptr
@@ -4763,6 +4815,7 @@ fn havok_ragdoll_cast_ray() {
             Input::Of(&[2, 0, 1]),
             Input::Of(&[1, 0]),
             Input::Of(&[0x05, 0x08, 0x1d, 0x9d]),
+            Input::Of(&[2, 0, 1]),
         ],
         &SWEPT8,
     ]))
@@ -4773,6 +4826,7 @@ fn havok_ragdoll_cast_ray() {
         e.register(0x004a_3bc0, words_slot);
         e.register(VT_FN + 0x24, hits_slot);
         e.mem.set_u32(KNOBS + 8, c.word(0));
+        e.mem.set_u32(KNOBS + 0xc, c.word(3));
         // Two hits: the first's collidable of the case's kind and layer, the second's a plain entity.
         for k in 0..2u32 {
             // The owner 0x40 before its collidable (the signed offset 0xc0).
@@ -4784,9 +4838,9 @@ fn havok_ragdoll_cast_ray() {
             e.mem.set_u8(collidable + 0x18, kind);
             e.mem.set_u8(collidable + 0x10, 0xc0);
             let entry = KNOBS + 0x400 + 0x60 * k;
-            words(e, entry, &played_n(c, 3, k as usize, 4));
+            words(e, entry, &played_n(c, 4, k as usize, 4));
             e.mem
-                .set_u32(entry + 0x10, played(c, 3, 4 + k as usize) & !SIGN);
+                .set_u32(entry + 0x10, played(c, 4, 4 + k as usize) & !SIGN);
             e.mem.set_u32(entry + 0x50, collidable);
         }
         // The phantom: one overlapping collidable whose shape answers the hits.
@@ -4799,14 +4853,17 @@ fn havok_ragdoll_cast_ray() {
         let collidable = block(e, 0x20, &[shape, 0, transform, 0]);
         let list = block(e, 4, &[collidable]);
         let world = block(e, 0x80, &[0; 32]);
+        // The world's collision filter, which the reverse pass hands the shape.
+        let filter = block(e, 0x20, &[0x5555_5555; 8]);
+        e.mem.set_u32(world + 0x7c, filter);
         let phantom = block(e, 0x100, &[0x5555_5555; 64]);
         e.mem.set_u32(phantom + 8, world);
         e.mem.set_u32(phantom + 0xd0, list);
         e.mem.set_u32(phantom + 0xd4, 1);
         let util = block(e, 0x20, &[0x5555_5555, 0, 0, 0, 0, 0x0007]);
         let result = block(e, 4, &[0x7777_7777]);
-        let from = block(e, 0x10, &played_n(c, 3, 1, 4));
-        let to = block(e, 0x10, &played_n(c, 3, 5, 4));
+        let from = block(e, 0x10, &played_n(c, 4, 1, 4));
+        let to = block(e, 0x10, &played_n(c, 4, 5, 4));
         let point = block(e, 0x10, &[0x7777_7777; 4]);
         let normal = block(e, 0x10, &[0x7777_7777; 4]);
         vec![util, result, phantom, from, to, point, normal]
