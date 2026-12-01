@@ -125,7 +125,7 @@ pub fn export_cache(e: &mut Engine, this: Ptr, cache: Ptr) {
         (
             t.wrapping_add(0xec),
             second,
-            out.wrapping_add(2 * first as u32),
+            out.wrapping_add((first as u32).wrapping_mul(2)),
         ),
     ] {
         let (a, b, c) = sorted(e, ids, count);
