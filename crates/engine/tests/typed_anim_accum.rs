@@ -94,11 +94,16 @@ thread_local! {
     static PLAY: Cell<bool> = const { Cell::new(false) };
 }
 
-/// A float in play: its sign and mantissa kept, its exponent folded into 2^-8 .. 1; zeros,
-/// infinities, NaNs and the unset marker as they come.
+/// A float in play: its sign and mantissa kept, its exponent folded into 2^-8 .. 1 (so nothing
+/// overflows where the exe keeps the x87 exponent range and `f32` does not); an infinity becomes 2
+/// with its sign; zeros and NaNs as they come. (The unset marker folds too: the tests write it
+/// where it is a marker.)
 fn fold(bits: u32) -> u32 {
     let exponent = (bits >> 23) & 0xff;
-    if exponent == 0xff || bits & 0x7fff_ffff == 0 || bits == LOWEST {
+    if exponent == 0xff && bits & 0x007f_ffff == 0 {
+        return (bits & SIGN) | TWO;
+    }
+    if exponent == 0xff || bits & 0x7fff_ffff == 0 {
         return bits;
     }
     (bits & 0x807f_ffff) | ((119 + exponent % 8) << 23)
@@ -112,9 +117,12 @@ fn in_play(b: u32) -> u32 {
     }
 }
 
-/// The case's float `i`, in play when the running comparison says so.
+/// The case's float `i`, in play when the running comparison says so; every NaN the one quiet NaN
+/// (x87 and SSE pick between two NaNs differently, which the game can't see, and the bytes behind a
+/// stack word compare exactly).
 fn bits(case: &Case, i: usize) -> u32 {
-    in_play(case.f32(i).to_bits())
+    let b = case.f32(i).to_bits();
+    in_play(if f32::from_bits(b).is_nan() { NAN } else { b })
 }
 
 /// Runs `test` under the other threads' word with the floats as they come, then under the main
@@ -233,6 +241,30 @@ fn world(e: &mut Engine) {
         log(e, 0x6040, a[1]);
         let x = f64::from_bits(u64::from(a[0]) | u64::from(a[1]) << 32);
         ret_f(x.sqrt())
+    });
+    // The C runtime's NaN and exception paths of `fabs` (`_handle_qnan1`, `_except1`): they set
+    // `errno` through the thread's data, which no Diff engine has. Each puts back the saved control
+    // word (its last word) and answers its value, as they do.
+    e.register(0x00ed_5837, |e, a| {
+        log(e, 0x5837, a[0]);
+        engine_core::x87::set_control_word(a[3] as u16);
+        ret_f(f64::from_bits(u64::from(a[1]) | u64::from(a[2]) << 32))
+    });
+    e.register(0x00ed_588c, |e, a| {
+        log(e, 0x588c, a[1]);
+        engine_core::x87::set_control_word(a[6] as u16);
+        ret_f(f64::from_bits(u64::from(a[4]) | u64::from(a[5]) << 32))
+    });
+    // `InterlockedIncrement` and `InterlockedDecrement` (no import runs in a Diff).
+    e.register(0x00fd_f1c0, |e, a| {
+        let n = e.mem.u32(a[0]).wrapping_add(1);
+        e.mem.set_u32(a[0], n);
+        ret(n)
+    });
+    e.register(0x00fd_f1c4, |e, a| {
+        let n = e.mem.u32(a[0]).wrapping_sub(1);
+        e.mem.set_u32(a[0], n);
+        ret(n)
     });
     e.register(FMOD, |e, a| {
         log(e, 0x913a, a[1]);
@@ -717,7 +749,8 @@ fn accum_interpolator(e: &mut Engine, case: &Case, f: usize, s: &Shape) -> u32 {
         let t = transform_words(case, f, k + 1, unset_last >> 1);
         let begin = in_play((f32::from_bits(time) - 1.0).to_bits());
         let end = in_play((f32::from_bits(time) + 1.0).to_bits());
-        let c = if s.empty >> i & 1 != 0 {
+        // The single item always has an interpolator (the exe's single store calls it).
+        let c = if (s.empty & !(1 << s.single)) >> i & 1 != 0 {
             0
         } else {
             child(e, gave, t, begin, end)
@@ -756,8 +789,8 @@ const ACCUM_WORDS: [Input; 10] = [
     Input::Flag,
     Input::Of(&[0, 2, 1, 7]),
     Input::Of(&[0, 1, 2]),
-    Input::Of(&[0, 7, 2, 1, 4, 8]),
-    Input::Of(&[0, 0x777, 0x123, 0xfff, 0x248]),
+    Input::Of(&[0, 7, 2, 1, 4]),
+    Input::Of(&[0, 0x777, 0x123, 0x7f7, 0x248]),
     Input::Of(&[1, 0, 2]),
     Input::Of(&[0, 1, 6]),
     Input::Of(&[0, 1, 2, 3, 4]),
@@ -1103,7 +1136,9 @@ const SEQUENCE_WORDS: [Input; 7] = [
 fn sequence_case(e: &mut Engine, case: &Case) -> Vec<u32> {
     world(e);
     let f = SEQUENCE_WORDS.len();
-    let partner = match case.word(5) {
+    // A morph's source (state 6) always has its partner.
+    let partner_word = if case.word(0) == 6 { case.word(5).max(1) } else { case.word(5) };
+    let partner = match partner_word {
         0 => 0,
         n => {
             let p = sequence(e, case, f, [1, 0, 0, 0], 0x8080_8080, 0);

@@ -5100,6 +5100,14 @@ fn solver_world(e: &mut Engine) {
         e.mem.set_u8(0x011b_9434 + i, b);
     }
     words(e, 0x0126_7e30, &[HALF, MINUS_ONE, 0x3e80_0000, 0]);
+    // What the powered chain's routines read: the smallest block entry (`0104da4c`), the output's bias
+    // (`010c9300`, a double) and the limits' scale (`010d5288`, a double), as the exe holds them.
+    for page in [0x0104_d000, 0x010c_9000, 0x010d_5000] {
+        e.map(page, 0x1000);
+    }
+    e.mem.set_u32(0x0104_da4c, 0x3400_0000);
+    e.mem.set_u64(0x010c_9300, 0x3e80_0000_0000_0000);
+    e.mem.set_u64(0x010d_5288, 0x3ff0_cccc_c000_0000);
     words(e, 0x0126_8370, &[0x3dcc_cccd, 0, 0xbdcc_cccd, ONE]);
     e.register(0x00df_22f0, license_check);
 }

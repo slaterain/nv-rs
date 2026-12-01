@@ -264,6 +264,20 @@ fn stand_ins(e: &mut Engine) {
     e.map(0x0101_d000, 0x1000);
     e.mem.set_u32(0x0101_d890, 0x7f7f_ffff);
     TRANSLATE_SET.with(|t| t.set(true));
+    // The C runtime's NaN and exception paths of `fabs` (`_handle_qnan1`, `_except1`), which the
+    // bone's scale setter reaches on a NaN or an infinity: they set `errno` through the thread's
+    // data, which no Diff engine has. Each puts back the saved control word (its last word) and
+    // answers its value, as they do.
+    e.register(0x00ed_5837, |e, a| {
+        log(e, 0x5837, a[0]);
+        engine_core::x87::set_control_word(a[3] as u16);
+        ret_f(f64::from_bits(u64::from(a[1]) | u64::from(a[2]) << 32))
+    });
+    e.register(0x00ed_588c, |e, a| {
+        log(e, 0x588c, a[1]);
+        engine_core::x87::set_control_word(a[6] as u16);
+        ret_f(f64::from_bits(u64::from(a[4]) | u64::from(a[5]) << 32))
+    });
     // The square root (its double argument in two words, the result in ST0), by address on both
     // sides ([`Common::common`]).
     e.register(SQRT, |e, a| {
