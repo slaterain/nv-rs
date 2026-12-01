@@ -1718,7 +1718,7 @@ pub fn short_copy_backward(e: &mut Engine, first: u32, last: u32, destination_en
 }
 
 // Typed from 00b35f00
-/// Buys storage for 16-bit geometry values through operator new, throwing if the byte size
+/// Allocates storage for 16-bit geometry values through operator new, throwing if the byte size
 /// overflows.
 pub fn short_allocate(e: &mut Engine, count: u32, _hint: u32) -> u32 {
     allocate_elements(e, count, 2)
@@ -1873,7 +1873,8 @@ pub fn short_fill_n(e: &mut Engine, mut dest: u32, mut count: u32, value: u32) {
 }
 
 // Typed from 00b36bf0
-/// Moves 16-bit geometry rows to new storage by swapping each with a newly constructed empty row.
+/// Moves 16-bit geometry rows to new storage: copy-constructs each target from one empty row, then
+/// swaps it with its source.
 pub fn short_vectors_uninit_move(
     e: &mut Engine,
     first: u32,
@@ -1887,7 +1888,8 @@ pub fn short_vectors_uninit_move(
 }
 
 // Typed from 00b36d70
-/// Moves 32-bit geometry rows to new storage by swapping each with a newly constructed empty row.
+/// Moves 32-bit geometry rows to new storage: copy-constructs each target from one empty row, then
+/// swaps it with its source.
 pub fn word_vectors_uninit_move(
     e: &mut Engine,
     first: u32,

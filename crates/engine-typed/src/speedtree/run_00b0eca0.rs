@@ -678,7 +678,7 @@ pub fn byte_copy_backward(e: &mut Engine, first: u32, last: u32, dest_end: u32) 
 }
 
 // Typed from 00b10830
-/// Buys SpeedTree integer-vector storage from the game heap, throwing if the byte size overflows.
+/// Allocates SpeedTree integer-vector storage from the game heap, throwing if the byte size overflows.
 pub fn int_allocate(e: &mut Engine, count: u32, _hint: u32) -> u32 {
     allocate_elements(e, count, 4)
 }
@@ -694,7 +694,7 @@ pub fn struct_copy_backward_forwarder(e: &mut Engine, first: u32, last: u32, des
 }
 
 // Typed from 00b108e0
-/// Buys storage for 28-byte records from the game heap, throwing if the byte size overflows.
+/// Allocates storage for 28-byte records from the game heap, throwing if the byte size overflows.
 pub fn struct_allocate(e: &mut Engine, count: u32, _hint: u32) -> u32 {
     allocate_elements(e, count, STRUCT_SIZE)
 }
