@@ -510,6 +510,18 @@ const MAIN_WORD_DIFFERS: &[u32] = &[
     0x006a_0660,
     0x006a_79c0,
     0x0069_8320,
+    // `segment_angle` meets denormal and inf inputs, where the main thread's 24-bit x87 keeps a
+    // denormal's sign that the typed side's float ops flush (atan2 then parts by pi), and
+    // inf-inf, where the x87's indefinite NaN differs from a native op's.
+    0x006a_07a0,
+    // `check_arc_against_navmesh2` sweeps the arc's step angle into `atan2` (`006985f0`) with
+    // FLT_MAX, inf, NaN and denormal operands: under the main thread's 24-bit word the x87 and
+    // the typed side's floats part there (754 values within 1 ulp, 21 beyond it).
+    0x006a_0c50,
+    // `draw_arc` rotates the arc's points with the same step angle; with FLT_MAX/inf/denormal
+    // operands the main thread's 24-bit x87 parts from the typed side's floats, flipping the
+    // arc-contains test and with it the chord count (the 027f runs are bit for bit alike).
+    0x006a_1180,
 ];
 
 /// Functions whose translations pick another NaN than the exe's x87 (a signalling one passed on
@@ -984,6 +996,12 @@ const PLAIN: &[(u32, &[u32])] = &[
         0x006a_1180,
         &[0x006a_05e0, 0x006a_04e0, 0x006a_0e90, 0x006a_0660],
     ),
+    // `build_pov_list`'s translation reaches the request radius `0069ef80` plainly (its
+    // `request_radius` helper calls `fn_0069ef80`) and, in its `mark_duplicate`, the find/append
+    // `006a1aa0`/`006a1a50` plainly; the typed side calls all three by address.
+    (0x0069_e3b0, &[0x0069_ef80, 0x006a_1aa0, 0x006a_1a50]),
+    // Same, inside `run_pov_search`'s callee `0069e3b0`.
+    (0x0069_f010, &[0x0069_ef80, 0x006a_1aa0, 0x006a_1a50]),
 ];
 
 trait Common {
@@ -19259,6 +19277,13 @@ fn b28_build_pov_list() {
     ))
     .common()
     .plain(0x0069_e3b0)
+    // The translation's `contains_key` (`fn_006a1460`) reaches the find `006a1aa0` by address,
+    // which the PLAIN entry above takes out of the typed side's log only: ignore it on both sides,
+    // or the logs part where `collect_vertices` calls `0069e3b0`'s `contains_key`.
+    .ignore_calls(&[0x006a_1aa0, 0x006a_1a50])
+    // The array releases the dtors run (`008454f0`, the dispatch family's) go by address, as the
+    // translations call them.
+    .goes_by_address(&[0x0084_54f0])
     .inputs(&[Input::Flag, Input::F32])
     .setup(|e, case| {
         stand_ins(e);
@@ -19277,8 +19302,10 @@ fn b28_build_pov_list() {
         let request = e.mem.alloc(0x80);
         e.mem.set_u32(request + 0x68, bits(case, 1));
         e.mem.set_u32(this + 0x2080, request);
-        let vt = vtable(e);
-        e.mem.set_u32(this + 0x2068, vt);
+        // The `POVs` array of arrays: its exe vtable `0106b3d4`, so the native `006a1720` sizes
+        // it through the slot `b28_vtables` wires for 0x10-byte elements and `006a2000`
+        // constructs each inner list with the POV vtable `0106b3b0`.
+        e.mem.set_u32(this + 0x2068, 0x0106_b3d4);
         let tbuf = e.mem.alloc(0x10);
         e.mem.set_u32(tbuf, w.mesh);
         e.mem.set_u16(tbuf + 4, 0);
@@ -19999,6 +20026,10 @@ fn b28_run_pov_search() {
         .common()
         .by(base)
         .plain(0x0069_f010)
+        // As in `b28_build_pov_list`: the callee `0069e3b0`'s `contains_key` reaches `006a1aa0`
+        // by address on the translation side only there.
+        .ignore_calls(&[0x006a_1aa0, 0x006a_1a50])
+        .goes_by_address(&[0x0084_54f0])
         .inputs(&[Input::Flag, Input::F32, Input::Word])
         .float_sweep(FLOAT_SWEEP)
         .setup(|e, case| {
@@ -20048,8 +20079,10 @@ fn b28_run_pov_search() {
             let request = e.mem.alloc(0x80);
             e.mem.set_u32(request + 0x68, bits(case, 1));
             e.mem.set_u32(this + 0x2080, request);
-            let vt = vtable(e);
-            e.mem.set_u32(this + 0x2068, vt);
+            // The `POVs` array of arrays: its exe vtable `0106b3d4`, so the native `006a1720`
+            // inside `0069e3b0` sizes it through the 0x10-per-element slot and constructs each
+            // inner list.
+            e.mem.set_u32(this + 0x2068, 0x0106_b3d4);
             // The search run's stand-ins: the loop's result and the tasklet.
             e.register(VT_FN + 0x100, |e, _| ret(e.mem.u32(B28_MODE)));
             let vt2 = vtable(e);
@@ -20342,6 +20375,9 @@ fn b28_vtables(e: &mut Engine) {
         ret(e.mem.alloc(a[1].max(1) * 0x10))
     });
     e.mem.set_u32(0x0106_b410 + 4, VT_FN + 0x40);
+    // The POV-list array's vtable (`0106b3d4`): its elements are the same 0x10-byte embedded
+    // array headers, so its allocate slot reserves 0x10 per element too.
+    e.mem.set_u32(0x0106_b3d4 + 4, VT_FN + 0x40);
 }
 
 /// The crossing mode word the `00698160` stand-in reads (in the log page).
