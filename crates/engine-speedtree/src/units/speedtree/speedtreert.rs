@@ -8656,6 +8656,46 @@ mod tests {
     }
 
     #[test]
+    fn rt2_translation_textures_reload_the_frond_engine_after_allocation() {
+        let mut e = Engine::new();
+        let tree = linked_tree(&mut e);
+        let engine = part(&e, tree, CSpeedTreeRT::m_pEngine);
+        make_vector(&mut e, engine + 0xA4, 0);
+        let original_engine = part(&e, tree, CSpeedTreeRT::m_pFrondEngine);
+        let original_fronds = make_vector(&mut e, original_engine + 0x50, 2 * 0x2C);
+        small_string(&mut e, original_fronds, "old-a.dds");
+        small_string(&mut e, original_fronds + 0x2C, "old-b.dds");
+        let replacement_engine = e.mem.alloc(0x80);
+        let replacement_fronds = make_vector(&mut e, replacement_engine + 0x50, 2 * 0x2C);
+        small_string(&mut e, replacement_fronds, "new-a.dds");
+        small_string(&mut e, replacement_fronds + 0x2C, "new-b.dds");
+        e.register_double(ALLOCATE, move |e, a| {
+            assert_eq!(a, &[MEMORY_MANAGER, 8]);
+            e.set(
+                tree,
+                CSpeedTreeRT::m_pFrondEngine,
+                Ptr::new(replacement_engine),
+            );
+            Ret {
+                eax: e.mem.alloc(a[1]),
+                ..Ret::default()
+            }
+        });
+
+        let out = e.mem.alloc(0x20);
+        e.call(0x00b0_d040, &args![tree, out]);
+        assert_eq!(e.mem.u32(out + 0xC), 2);
+        let names = e.mem.u32(out + 0x10);
+        assert_eq!(
+            [
+                e.mem.cstr(e.mem.u32(names)),
+                e.mem.cstr(e.mem.u32(names + 4))
+            ],
+            [b"new-a.dds".to_vec(), b"new-b.dds".to_vec()]
+        );
+    }
+
+    #[test]
     fn rt2_translation_shadow_reloads_the_embedded_coordinates_for_fronds() {
         let mut e = Engine::new();
         e.register_double(0x00b0_4d40, |_, _| Ret {
