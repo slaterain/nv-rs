@@ -11272,7 +11272,7 @@ mod tests {
     fn target_radius_setter_stores_the_float() {
         let mut e = engine();
         let (request, _) = objects(&mut e);
-        e.call(0x006d_3b00, &args![request, 6.5f32]);
+        fn_006d3b00(&mut e, request, 6.5);
         assert_eq!(e.get(request, PathingRequest::fTargetRadius), 6.5);
         assert_eq!(e.mem.f32(request.addr() + 0x74), 6.5);
     }
