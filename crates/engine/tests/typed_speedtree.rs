@@ -7,7 +7,7 @@
 //! other index vectors, the branch info list, the local leaves, the bud axis, the up vector, the
 //! period and the ring offset, the marker level and the flags), and stand-ins for what lies outside
 //! the family: the C runtime's `cos`, `sin`, `acos`, `pow` and `fabs` (plain `f64` maths),
-//! the frond engine's guide (logging), `atexit` and `_invalid_parameter_noinfo` (a counter).
+//! `atexit` and `_invalid_parameter_noinfo` (a counter).
 //! The splines have 500 samples and share a seeded generator with the branch builder. The
 //! vectors' proxies, storage and inserts, the billboard leaves and the geometry's constructor
 //! use the game's translation.
@@ -59,9 +59,6 @@ const SSE2_PAGE: u32 = 0x0127_0000;
 const POW: u32 = 0x00ec_9ac0;
 const ABSOLUTE_VALUE: u32 = 0x00ec_6cde;
 const PARSE_STRING: u32 = 0x00b3_ee40;
-const FROND_BEGIN_GUIDE: u32 = 0x00b1_88d0;
-const FROND_ADD_POINT: u32 = 0x00b1_8a60;
-const FROND_END_GUIDE: u32 = 0x00b1_8b70;
 /// The container proxy allocation (`cdecl`: a count, a hint), the children vector's constructor
 /// and the 0x18-byte element vector's constructor (the flare vector's), the geometry's constructor
 /// (`this`, the wind engine, the retain flag) and the levels setter.
@@ -262,18 +259,6 @@ fn logged(e: &mut Engine, a: &[u32], tag: u32) -> Ret {
     ret(0)
 }
 
-fn frond_begin(e: &mut Engine, a: &[u32]) -> Ret {
-    logged(e, a, 0x88d0)
-}
-
-fn frond_add(e: &mut Engine, a: &[u32]) -> Ret {
-    logged(e, a, 0x8a60)
-}
-
-fn frond_end(e: &mut Engine, a: &[u32]) -> Ret {
-    logged(e, a, 0x8b70)
-}
-
 /// The branch file's spline key, inline or on the heap.
 fn spline_key(e: &mut Engine, text: u32, on_heap: bool) {
     if on_heap {
@@ -358,9 +343,6 @@ fn world_with(e: &mut Engine, crt_direct: bool) {
         (ACOS, acos_double),
         (POW, pow_double),
         (INVALID_PARAMETER, invalid_parameter),
-        (FROND_BEGIN_GUIDE, frond_begin),
-        (FROND_ADD_POINT, frond_add),
-        (FROND_END_GUIDE, frond_end),
         (PARSE_STRING, parse_string),
     ] {
         e.register(addr, double);
@@ -2277,7 +2259,13 @@ fn speedtree_compute_bud() {
 
 /// The frond engine at `[011f8c00]` (its flag at `+0x4c`, its level at `+0x48`).
 fn frond_engine(e: &mut Engine, on: bool, level: u32) {
-    let at = block(e, 0x50, &[]);
+    let at = block(e, 0x84, &[]);
+    if on {
+        e.call(0x00b1_d8a0, &args![at + 8]);
+        let texture = [0, 0, 0, 0, 0, 0, 0xf, ONE, ONE, 0, 0];
+        vector(e, at + 0x50, 0x2c, &[&texture], 1);
+        e.mem.set_u8(0x011f_8eb8, 1);
+    }
     e.mem.set_u32(at + 0x48, level);
     e.mem.set_u8(at + 0x4c, u8::from(on));
     e.mem.set_u32(FROND_ENGINE, at);
