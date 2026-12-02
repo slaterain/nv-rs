@@ -282,8 +282,7 @@ fn compute_world(e: &mut Engine, extents: [u32; 6]) {
             0x00b3_c930,
             0x00b2_7910,
             0x00b2_a210,
-            0x00b0_cdd0,
-            0x00b0_d5f0,
+            0x00b3_ea10,
         ],
     );
     e.register_double(0x00b2_fa30, move |e, a| {
@@ -354,14 +353,13 @@ fn compute() {
             }
             if mode >= 5 {
                 throw_world(e, c.word(1) != 0);
-                throwing(e, if mode == 5 { 0x00b2_c0c0 } else { 0x00b0_d5f0 });
+                throwing(e, if mode == 5 { 0x00b2_c0c0 } else { 0x00aa_7830 });
             }
             vec![matrix, 0x731a, c.word(1)]
         },
     )
     .stack_bytes(0x40)
     .family(&scene::SCENE)
-    .translation_calls_plainly(&[0x00b0_ebb0, 0x00b0_eb30])
     .run()
     .assert_same();
 }
@@ -394,7 +392,6 @@ fn transform_collision_shapes() {
         vec![shape, matrix]
     })
     .stack_bytes(0x28)
-    .translation_calls_plainly(&[0x00b0_ebb0, 0x00b0_eb30])
     .run()
     .assert_same();
 }
@@ -627,39 +624,70 @@ fn load_tree_from_memory() {
                 e,
                 &[
                     0x00b2_a940,
-                    0x00b0_92a0,
-                    0x00b0_97e0,
-                    0x00b0_9960,
-                    0x00b0_a490,
                     0x00b1_8340,
                     0x00b2_d090,
                     0x00b2_d2e0,
                     0x00b2_daf0,
-                    0x00b0_cd40,
-                    0x00b0_d500,
-                    0x00b0_d810,
                     0x00b1_8300,
                     0x00b3_7570,
+                    0x00b0_e880,
+                    0x00b3_e750,
                 ],
             );
+            e.register_double(0x0044_d670, |e, _| ret(e.mem.alloc(8)));
+            e.register_double(0x00b3_e6c0, |_, a| ret(a[0]));
             let mut tags = [
-                8000, 9000, 10000, 11000, 12000, 13000, 15000, 16000, 16013, 16014, 18000, 19000,
-                20000, 21000, 21001, 22000, 0, 8000,
+                8000,
+                9000,
+                9002,
+                if c.word(1) == 1 { 2 } else { 1 },
+                9001,
+                10000,
+                10002,
+                0,
+                10001,
+                11000,
+                11002,
+                2,
+                11001,
+                12000,
+                12002,
+                12001,
+                13000,
+                15000,
+                16000,
+                16013,
+                16014,
+                18000,
+                19000,
+                19099,
+                19001,
+                20000,
+                20005,
+                20001,
+                21000,
+                21001,
+                22000,
+                0,
+                8000,
             ]
             .into_iter();
-            let mut floats = [0.125, 1.75, f64::from_bits(0x7ff8_2000_0000_0000)].into_iter();
+            let mut floats =
+                [0.125; 12]
+                    .into_iter()
+                    .chain([1.75, f64::from_bits(0x7ff8_2000_0000_0000), 0.125]);
             e.register_double(PARSE_INT, move |e, a| {
                 let index = e.mem.u32(a[0]);
                 e.mem.set_u32(a[0], index + 1);
-                ret(tags.next().unwrap_or_default())
+                ret(tags.next().expect("tree fixture exhausted its tags"))
             });
             e.register_double(PARSE_FLOAT, move |e, a| {
                 let index = e.mem.u32(a[0]);
                 e.mem.set_u32(a[0], index + 1);
                 float_ret(floats.next().unwrap())
             });
-            let data = e.mem.alloc(32);
-            e.mem.set_u8(data + 19, 1);
+            let data = e.mem.alloc(64);
+            e.mem.set_u8(data + 45, 1);
             e.set(
                 tree,
                 Tree::m_eLeafLodMethod,
@@ -668,7 +696,7 @@ fn load_tree_from_memory() {
             let size = match mode {
                 1 => 0,
                 2 => 20,
-                _ => 32,
+                _ => 64,
             };
             vec![data, size]
         },
@@ -1079,8 +1107,9 @@ fn geometry_wind_fixture(e: &mut Engine, t: Ptr<Tree>, c: &Case) -> Vec<u32> {
         let geom = e.get(t, field).addr();
         e.mem.set_u32(geom + 0x0c, flag_bytes);
         e.mem.set_u8(geom + 0x12, 1);
+        let empty_row = e.mem.alloc(0x18);
+        vector(e, geom + 0x58, empty_row, 0x18);
     }
-    stub(e, 0x00b0_a9a0, 0);
     vec![c.word(1)]
 }
 
@@ -1389,7 +1418,6 @@ fn clear_branch_wind() {
     .local_at(0x0065_ded0, 1, 8)
     .local_at(0x0065_dfd0, 0, 8)
     .local_at(0x0065_dfd0, 1, 8)
-    .translation_calls_plainly(&[0x00b0_dc10])
     .run()
     .assert_same();
 }
@@ -1566,7 +1594,6 @@ fn notify_trees() {
             vec![c.word(0)]
         })
         .stack_bytes(0x18)
-        .translation_calls_plainly(&[0x00b0_ebb0, 0x00b0_ec20])
         .local_at(FORMAT, 0, 0x1c)
         .run()
         .assert_same();
