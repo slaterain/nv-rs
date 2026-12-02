@@ -7,8 +7,12 @@
 //!   number of monitors); `GetAdapterDisplayMode` (the primary monitor's real pixels and refresh
 //!   rate, as Direct3D 9 answers whatever the program's DPI awareness); the modes of
 //!   `D3DFMT_X8R8G8B8` ([`modes`]); `EnumDisplayDevicesA` (one device per monitor, the primary
-//!   one flagged). Where winit names no primary monitor (Wayland) the first one is taken, and the
-//!   game's borderless window is put on that same monitor ([`described`]). Not known here: a
+//!   one flagged). Where winit names no primary monitor (Wayland) the first one is taken for the
+//!   table ([`described`]); the game's borderless window is then left for the compositor to place
+//!   (`d3d9real::winit_window`'s `Fullscreen::Borderless(None)`), which opens it on the monitor
+//!   the compositor chooses (usually the desktop's main one). So on Wayland the mode the game is
+//!   told about (the first monitor's) can belong to another monitor than the one the window lands
+//!   on. Not known here: a
 //!   rotated output on Wayland reads unrotated (winit 0.30 reports the mode before the output's
 //!   transform and gives no transform), so a portrait monitor there reads as landscape.
 //! - **The card** (wgpu's adapter, `d3d9_wgpu::device::card_facts`): `GetAdapterIdentifier`'s
@@ -214,8 +218,10 @@ fn primary(monitors: &[Monitor]) -> Option<&Monitor> {
     described(monitors.iter().map(|m| m.primary)).map(|i| &monitors[i])
 }
 
-/// Which of the monitors (given by whether each is the system's primary one) the table describes
-/// and the borderless window is shown on: the primary one, else the first.
+/// Which of the monitors (given by whether each is the system's primary one) the table describes:
+/// the primary one, else the first (Wayland names none). The borderless window is put on it where
+/// a primary was named; where none was, the compositor places the window itself
+/// (`d3d9real::winit_window`'s `borderless_target`).
 pub fn described(primary: impl IntoIterator<Item = bool>) -> Option<usize> {
     let mut first = None;
     for (i, p) in primary.into_iter().enumerate() {
@@ -629,10 +635,11 @@ mod tests {
         )));
     }
 
-    /// Two monitors of different shape and no primary (Wayland): the first is described, and it is
-    /// the one the window layer is told to put the window on (`described`); with a primary, it.
+    /// Two monitors of different shape and no primary (Wayland): the first is described by the
+    /// table (`described`; the borderless window itself is then left to the compositor); with a
+    /// primary, the primary one is.
     #[test]
-    fn with_no_primary_the_first_monitor_is_described_and_shown_on() {
+    fn with_no_primary_the_first_monitor_is_described() {
         assert_eq!(described([false, false]), Some(0));
         assert_eq!(described([false, true]), Some(1));
         assert_eq!(described([]), None);

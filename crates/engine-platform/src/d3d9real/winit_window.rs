@@ -11,7 +11,11 @@
 //!   client area takes the child's size (unless borderless), and the device draws in the parent.
 //! - Borderless is winit's borderless full screen on the monitor the machine table describes (the
 //!   primary one, else the first: `crate::machine_table::display::described`), in its real
-//!   pixels (Windows: a popup window over the primary monitor). A framed window is sized and placed
+//!   pixels (Windows: a popup window over the primary monitor). Where the window system names no
+//!   primary monitor (Wayland does not), the borderless window is left for the compositor to
+//!   place (`Fullscreen::Borderless(None)`): the compositor's choice of output, usually the
+//!   focused one or the desktop's main monitor, not on the first one winit listed (#1222). A
+//!   framed window is sized and placed
 //!   in the system's scaled pixels, as the Win32 window thread, which is not DPI aware then, is; its
 //!   client area is the rectangle the game asks for less the frame the game added for it
 //!   (`input::inner_for_game_rect`). Of what the game's style gives its frame on Windows
@@ -458,6 +462,24 @@ fn described_monitor() -> Option<winit::monitor::MonitorHandle> {
         .clone()
 }
 
+/// Whether the window system named a primary monitor when the monitors were read (X11 and macOS
+/// do; Wayland does not). Where it did not, a borderless window is not forced onto the first
+/// monitor winit listed but left for the compositor to place ([`borderless_target`]): with
+/// `Fullscreen::Borderless(None)` the output is the compositor's choice (usually the focused
+/// one), which on a desktop is the monitor it treats as the main one (#1222).
+static PRIMARY_NAMED: AtomicBool = AtomicBool::new(false);
+
+/// The monitor a borderless window is put on: the described one where the window system named a
+/// primary monitor (so the game's screen and its window agree), else `None`, for the compositor
+/// to choose (Wayland, which names no primary monitor).
+fn borderless_target<T>(primary_named: bool, described: Option<T>) -> Option<T> {
+    if primary_named {
+        described
+    } else {
+        None
+    }
+}
+
 /// Where the game's place `(x, y)` (its scaled pixels; the game's 0, 0 is the top left of the
 /// screen it was told about) is on the desktop, for a window at `scale`: the described monitor's
 /// corner plus the place. X11 puts a primary monitor where the desktop's layout has it, not
@@ -483,8 +505,11 @@ fn read_monitors(event_loop: &ActiveEventLoop) {
     }
     let primary = event_loop.primary_monitor();
     let handles: Vec<_> = event_loop.available_monitors().collect();
-    // The monitor the table describes (the primary one, else the first) is the one the borderless
-    // window is put on ([`described_monitor`]), so the game's screen and its window agree.
+    PRIMARY_NAMED.store(primary.is_some(), Ordering::Relaxed);
+    // The monitor the table describes (the primary one, else the first) is the one a borderless
+    // window is put on when the system named a primary ([`described_monitor`]), so the game's
+    // screen and its window agree; where it named none (Wayland), the compositor places the
+    // window itself ([`borderless_target`]).
     let described = crate::machine_table::display::described(
         handles.iter().map(|m| primary.as_ref() == Some(m)),
     );
@@ -658,9 +683,10 @@ impl Layer {
             .with_position(on_described(left, top, scale))
             .with_active(request.show != Showing::Background);
         if borderless {
+            let on = borderless_target(PRIMARY_NAMED.load(Ordering::Relaxed), described_monitor());
             attributes = attributes
                 .with_decorations(false)
-                .with_fullscreen(Some(Fullscreen::Borderless(described_monitor())));
+                .with_fullscreen(Some(Fullscreen::Borderless(on)));
         } else {
             let mut buttons = WindowButtons::empty();
             buttons.set(WindowButtons::CLOSE, frame.close);
@@ -1002,15 +1028,21 @@ pub fn window_moved(e: &mut Engine, handle: u32, rect: [i32; 4], flags: u32) {
     }
 }
 
-/// The game's framed window made the borderless one over `monitor` (the described one), as a
-/// borderless start makes it (`Layer::make`): no frame, winit's borderless full screen on that
-/// monitor, no size held (the compositor gives the monitor's).
+/// The game's framed window made the borderless one, as a borderless start makes it
+/// (`Layer::make`): no frame, winit's borderless full screen, no size held (the compositor gives
+/// the monitor's). The target is `borderless_target` like in `Layer::make`: the described
+/// `monitor` where the window system named a primary one, else `None` for the compositor to place
+/// the window on the desktop's main monitor (#1222) — on Wayland this second path into borderless
+/// must not force the first monitor winit listed either.
 fn fill_screen(w: &Window, monitor: winit::monitor::MonitorHandle) {
     w.set_resizable(true);
     w.set_min_inner_size(None::<LogicalSize<u32>>);
     w.set_max_inner_size(None::<LogicalSize<u32>>);
     w.set_decorations(false);
-    w.set_fullscreen(Some(Fullscreen::Borderless(Some(monitor))));
+    w.set_fullscreen(Some(Fullscreen::Borderless(borderless_target(
+        PRIMARY_NAMED.load(Ordering::Relaxed),
+        Some(monitor),
+    ))));
 }
 
 #[cfg(test)]
@@ -1103,6 +1135,17 @@ mod tests {
         assert_eq!(kept.get(), (336, 279));
         kept.resized(PhysicalSize::new(1280, 720));
         assert_eq!(kept.get(), (1280, 720));
+    }
+
+    /// #1222: a borderless window is put on the described monitor only where the window system
+    /// named a primary one; where it named none (Wayland), it is left to the compositor
+    /// (`None`), which opens it on the desktop's main monitor rather than the first listed.
+    #[test]
+    fn a_borderless_window_follows_the_primary_only_where_one_is_named() {
+        assert_eq!(borderless_target(true, Some(7)), Some(7));
+        assert_eq!(borderless_target(true, None::<u8>), None);
+        assert_eq!(borderless_target(false, Some(7)), None);
+        assert_eq!(borderless_target(false, None::<u8>), None);
     }
 
     /// winit's buttons in DirectInput's order (Back is X1, Forward X2) and its wheel motion.
