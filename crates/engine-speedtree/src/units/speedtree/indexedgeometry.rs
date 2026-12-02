@@ -5,8 +5,8 @@
 use crate::prelude::*;
 
 use super::branch::{
-    checked_iterator, copy_float, copy_words, ftol, ld, std_vector_int_clear, vector_at,
-    vector_len, CVec3, StlVector, INVALID_PARAMETER, MEMCPY, OPERATOR_NEW,
+    checked_iterator, copy_float, copy_words, ftol, ld, vector_at, vector_len, CVec3, StlVector,
+    INVALID_PARAMETER, MEMCPY, OPERATOR_NEW,
 };
 use super::run_00b32410::{fn_00b32880, fn_00b32de0};
 
@@ -154,7 +154,7 @@ pub fn c_indexed_geometry_set_num_lod_levels(
     let base = this.addr();
     e.call(CLEAR_STRIP_LENGTHS, &args![base + 0x40]);
     e.call(CLEAR_STRIPS, &args![base + 0x58]);
-    std_vector_int_clear(e, Ptr::new(base + 0x28));
+    e.call(0x00b3_2350, &args![base + 0x28]);
     e.set(this, CIndexedGeometry::m_nNumLodLevels, count);
     // 00b2fb77: `SUB ESP,0x18; MOV ECX,ESP`: the row vector is built in the outgoing argument
     // area, which stays in place as `00b32880`'s own `[EBP+0xC]` (its proxy names that area;
@@ -196,7 +196,7 @@ pub fn fn_00b2fc50(e: &mut Engine, this: Ptr<CIndexedGeometry>, transform: Ptr) 
         if e.get(this, CIndexedGeometry::m_bVertexWeighting) != 0
             && vector_len(e, base + 0xA0, 4) != 0
         {
-            let original = fn_00b31020(e, this, vertex as u32).addr();
+            let original = e.call(0x00b3_1020, &args![this, vertex]).u32();
             transform_triple(e, original, transform);
         }
         vertex += 1;
@@ -260,10 +260,10 @@ pub fn fn_00b2fdc0(
 /// Packs the colour at `color` (`00b30060`) and appends the result to the colour vector
 /// (`+0x70`, `00b32210`). The engine map gives it no name.
 pub fn fn_00b30020(e: &mut Engine, this: Ptr<CIndexedGeometry>, color: Ptr<CVec3>) {
-    let packed = fn_00b30060(e, this, color);
+    let packed = e.call(0x00b3_0060, &args![this, color]).u32();
     e.with_stack(4, |e, slot| {
         e.mem.set_u32(slot.addr(), packed);
-        fn_00b32210(e, Ptr::new(this.addr() + 0x70), slot);
+        e.call(0x00b3_2210, &args![this.addr() + 0x70, slot]);
     });
 }
 
@@ -273,12 +273,13 @@ pub fn fn_00b30020(e: &mut Engine, this: Ptr<CIndexedGeometry>, color: Ptr<CVec3
 /// and blue by 16, and the alpha byte is added as `0xFF000000`. `this` is not read. The engine
 /// map gives it no name.
 pub fn fn_00b30060(e: &mut Engine, _this: Ptr<CIndexedGeometry>, color: Ptr<CVec3>) -> u32 {
+    // Each channel `FLD c; FMUL qword scale`, then `_ftol2` of the product.
     let scale: f64 = e.global(COLOR_SCALE);
-    let red = ld(e, color.addr()) * scale;
+    let red = x87_mul(ld(e, color.addr()), scale);
     let red = ftol(e, red);
-    let green = ld(e, color.addr() + 4) * scale;
+    let green = x87_mul(ld(e, color.addr() + 4), scale);
     let green = ftol(e, green);
-    let blue = ld(e, color.addr() + 8) * scale;
+    let blue = x87_mul(ld(e, color.addr() + 8), scale);
     let blue = ftol(e, blue);
     (red as u32)
         .wrapping_add((green as u32) << 8)
@@ -390,7 +391,8 @@ pub fn c_indexed_geometry_add_vertex_tex_coord1(
 /// no name.
 pub fn fn_00b30560(e: &mut Engine, this: Ptr<CIndexedGeometry>, weight: f32, group: u8) {
     let base = this.addr();
-    let weight = (1.0 - f64::from(weight)) as f32;
+    // `FLD weight; FLD1; FSUBRP`.
+    let weight = f32::from_bits(x87_store32(x87_sub(1.0, f64::from(weight))));
     let wind = e.get(this, CIndexedGeometry::m_pWindEngine);
     let start = e.get(wind, CWindEngine::m_nStartingMatrix);
     let span = e.get(wind, CWindEngine::m_nMatrixSpan);
@@ -522,9 +524,10 @@ pub fn c_indexed_geometry_compute_wind_effect(
                     for axis in [8u32, 4, 0] {
                         let from =
                             f64::from(f32::from_bits(x87_quiet_bits(e.mem.u32(original + axis))));
+                        // `(moved - from) * weight + from` at the running precision.
                         let moved = ld(e, point + axis);
-                        e.mem
-                            .set_f32(blended + axis, ((moved - from) * weight + from) as f32);
+                        let value = x87_add(x87_mul(x87_sub(moved, from), weight), from);
+                        e.mem.set_u32(blended + axis, x87_store32(value));
                     }
                     if vector_len(e, base + 0x88, 4) == 0 {
                         e.call(INVALID_PARAMETER, &args![]);
@@ -1231,5 +1234,94 @@ mod tests {
         let g = geometry(&mut e);
         let originals = fill(&mut e, g.addr() + 0xA0, 4, 6);
         assert_eq!(e.call(0x00b3_1020, &args![g, 1u32]).u32(), originals + 12);
+    }
+
+    // ---- The x87 steps at the main thread's precision (see branch.rs's tests) ----
+
+    struct MainThread;
+
+    impl Drop for MainThread {
+        fn drop(&mut self) {
+            crate::x87::set_control_word(crate::x87::DEFAULT_CONTROL_WORD);
+        }
+    }
+
+    fn main_thread() -> MainThread {
+        crate::x87::set_control_word(0x007f);
+        MainThread
+    }
+
+    #[test]
+    fn the_colour_channels_are_scaled_at_the_main_threads_precision() {
+        // 0x3f810101 * 255 is 257 - 2^-23: `_ftol2` truncates it to 256 at 53 bits, and to 257
+        // once the product is rounded to 24 bits.
+        let mut e = Engine::new();
+        e.map(0x0101_e000, 0x1000);
+        e.mem.set_u64(COLOR_SCALE, 255.0f64.to_bits());
+        let color = triple(&mut e, [f32::from_bits(0x3f81_0101); 3]);
+        let g = geometry(&mut e);
+        let other = fn_00b30060(&mut e, g, Ptr::new(color));
+        let main = main_thread();
+        let on_main = fn_00b30060(&mut e, g, Ptr::new(color));
+        drop(main);
+        let pack = |c: u32| {
+            c.wrapping_add(c << 8)
+                .wrapping_add(c << 16)
+                .wrapping_add(0xff00_0000)
+        };
+        assert_eq!(other, pack(256));
+        assert_eq!(on_main, pack(257));
+    }
+
+    #[test]
+    fn the_wind_blend_rounds_each_step_on_the_main_thread() {
+        let mut e = Engine::new();
+        let g = geometry(&mut e);
+        let base = g.addr();
+        let (moved, from, weight) = (
+            f32::from_bits(0x3f4b_f626),
+            f32::from_bits(0x406b_ca43),
+            f32::from_bits(0xc048_080e),
+        );
+        fill(&mut e, base + 0x88, 12, 1);
+        let originals = fill(&mut e, base + 0xa0, 12, 1);
+        for axis in 0..3 {
+            e.mem.set_f32(originals + 4 * axis, from);
+        }
+        let weights = fill(&mut e, base + 0x160, 4, 1);
+        e.mem.set_f32(weights, weight);
+        fill(&mut e, base + 0x178, 1, 4);
+        let lengths = fill(&mut e, base + 0x40, 0x18, 1);
+        let row = fill(&mut e, lengths, 2, 1);
+        e.mem.set_u16(row, 1);
+        let strips = fill(&mut e, base + 0x58, 0x18, 1);
+        let indices = fill(&mut e, strips, 4, 1);
+        let strip = e.mem.alloc(2);
+        e.mem.set_u32(indices, strip);
+        e.map(0x011f_8000, 0x1000);
+        let matrices = e.mem.alloc(0x40);
+        e.mem.set_u32(WIND_MATRICES, matrices);
+        e.register_double(STRIP_COUNT, |_, _| Ret {
+            eax: 1,
+            ..Ret::default()
+        });
+        e.register_double(VEC3_TIMES_MATRIX, move |e, a| {
+            for axis in 0..3 {
+                e.mem.set_f32(a[1] + 4 * axis, moved);
+            }
+            Ret {
+                eax: a[1],
+                ..Ret::default()
+            }
+        });
+        let main = main_thread();
+        c_indexed_geometry_compute_wind_effect(&mut e, g, 0);
+        drop(main);
+        let coords = e.mem.u32(base + 0x88 + 0x0c);
+        let expected = (moved - from) * weight + from;
+        let at53 =
+            ((f64::from(moved) - f64::from(from)) * f64::from(weight) + f64::from(from)) as f32;
+        assert_eq!(e.mem.f32(coords).to_bits(), expected.to_bits());
+        assert_ne!(expected.to_bits(), at53.to_bits());
     }
 }
