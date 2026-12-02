@@ -38,21 +38,16 @@ const RANDOM_GENERATOR: Ptr = Ptr::new(0x011f_8c05);
 const PARSE_STRING: u32 = 0x00b3_ee40;
 /// The dot product, a `CVec3` helper of another unit.
 const VEC3_DOT: u32 = 0x00b2_a180;
-/// `CBillboardLeaf`'s constructor and `SetColor`.
+/// `CBillboardLeaf`'s constructor.
 const BILLBOARD_LEAF_CONSTRUCT: u32 = 0x00b4_0070;
-const BILLBOARD_LEAF_SET_COLOR: u32 = 0x00b4_04c0;
-/// The children vector's construction, element teardown and `push_back`, the flare vector's
-/// construction, the element construction of the int and flare vectors, their checked inserts,
-/// the iterator advance and the int range operation.
+/// The children vector's construction, element teardown and `push_back`, the int and flare
+/// element construction, the checked int insert and the int range operation.
 const CHILDREN_CONSTRUCT: u32 = 0x00b1_e3e0;
 const CHILDREN_TEARDOWN: u32 = 0x00b1_fca0;
 const CHILDREN_PUSH_BACK: u32 = 0x00b1_e4c0;
-const FLARES_CONSTRUCT: u32 = 0x00b3_1270;
 const CONSTRUCT_INT: u32 = 0x00b3_6b10;
 const CONSTRUCT_FLARE: u32 = 0x00b1_6cd0;
 const INSERT_INT: u32 = 0x00b1_56b0;
-const INSERT_FLARES: u32 = 0x00b1_57e0;
-const ADVANCE_ITERATOR: u32 = 0x00b1_6890;
 const INT_RANGE: u32 = 0x00b1_6b60;
 const ERASE_INTS: u32 = 0x00b3_35c0;
 /// The frond engine (`011f8c00`) and what the branch asks it: whether it builds a frond guide and
@@ -347,7 +342,11 @@ pub fn construct(e: &mut Engine, this: Ptr, parent: Ptr) -> Ptr {
     e.mem.set_u32(base.wrapping_add(STARTING_OFFSET), u32::MAX);
     e.mem.set_u32(base.wrapping_add(VOLUME), 0);
     e.mem.set_u32(base.wrapping_add(FUZZY_VOLUME), 0);
-    e.call(FLARES_CONSTRUCT, &args![base.wrapping_add(FLARES)]);
+    typed_call!(
+        FAMILY,
+        0x00b3_1270,
+        super::strip_vectors::construct_rows(e, Ptr::new(base.wrapping_add(FLARES)))
+    );
     this
 }
 
@@ -1265,7 +1264,11 @@ pub fn make_leaf(
             let channel = x87_add(wide(jitter), m32(e, texture.wrapping_add(4 + 4 * k)));
             st(e, colour + 4 * k, channel);
         }
-        e.call(BILLBOARD_LEAF_SET_COLOR, &args![leaf, colour, 1u32]);
+        typed_call!(
+            FAMILY,
+            0x00b4_04c0,
+            super::billboardleaf::set_color(e, Ptr::new(leaf), Ptr::new(colour), 1)
+        );
     });
 }
 
@@ -1939,13 +1942,21 @@ pub fn insert_flare(
         }
         (position.wrapping_sub(first) as i32) / 0x18
     };
-    e.call(INSERT_FLARES, &args![this, proxy, position, 1u32, value]);
+    typed_call!(
+        FAMILY,
+        0x00b1_57e0,
+        super::flare_vectors::insert_flares(e, this.cast(), proxy, position, 1, value)
+    );
     let first = e.mem.u32(base.wrapping_add(FIRST));
     let first_proxy = checked_iterator(e, base, first);
     e.with_stack(8, |e, iterator| {
         e.mem.set_u32(iterator.addr(), first_proxy);
         e.mem.set_u32(iterator.addr() + 4, first);
-        e.call(ADVANCE_ITERATOR, &args![iterator, offset]);
+        typed_call!(
+            FAMILY,
+            0x00b1_6890,
+            super::flare_vectors::advance_flares(e, iterator, unsigned(offset))
+        );
         let proxy_out = e.mem.u32(iterator.addr());
         let address_out = e.mem.u32(iterator.addr() + 4);
         e.mem.set_u32(out.addr(), proxy_out);

@@ -54,8 +54,6 @@ const MATRIX_SPAN: u32 = 0x2c;
 /// words after the count), the constructions of the row vectors, the growths of the int, short,
 /// float and byte vectors, the pushes of a float and a byte, the colour push's slow path and the
 /// word fill.
-const CLEAR_STRIP_LENGTHS: u32 = 0x00b3_19e0;
-const CLEAR_STRIPS: u32 = 0x00b3_2120;
 const RESIZE_STRIP_LENGTHS: u32 = 0x00b3_2880;
 const RESIZE_STRIPS: u32 = 0x00b3_2de0;
 const CONSTRUCT_SHORT_VECTOR: u32 = 0x00b3_36a0;
@@ -63,7 +61,6 @@ const CONSTRUCT_POINTER_VECTOR: u32 = 0x00b1_7db0;
 const GROW_INT_VECTOR: u32 = 0x00b3_33e0;
 const GROW_SHORT_VECTOR: u32 = 0x00b3_37f0;
 const GROW_FLOAT_VECTOR: u32 = 0x0060_b410;
-const GROW_BYTE_VECTOR: u32 = 0x00b0_e200;
 const PUSH_FLOAT: u32 = 0x0065_78e0;
 const PUSH_BYTE: u32 = 0x00b0_dae0;
 const PUSH_COLOR_SLOW: u32 = 0x00b3_3240;
@@ -150,11 +147,16 @@ fn resize_rows(e: &mut Engine, rows: u32, count: u16, construct: u32, resize: u3
 /// counts grown to `count` zeros, and each triangle count zeroed.
 pub fn set_num_lod_levels(e: &mut Engine, this: Ptr, count: u16) {
     let base = this.addr();
-    e.call(
-        CLEAR_STRIP_LENGTHS,
-        &args![base.wrapping_add(STRIP_LENGTHS)],
+    typed_call!(
+        FAMILY,
+        0x00b3_19e0,
+        super::strip_vectors::clear_lengths(e, Ptr::new(base.wrapping_add(STRIP_LENGTHS)))
     );
-    e.call(CLEAR_STRIPS, &args![base.wrapping_add(STRIPS)]);
+    typed_call!(
+        FAMILY,
+        0x00b3_2120,
+        super::strip_vectors::clear_strips(e, Ptr::new(base.wrapping_add(STRIPS)))
+    );
     typed_call!(
         FAMILY,
         0x00b3_2350,
@@ -351,7 +353,11 @@ pub fn add_tex_coords(e: &mut Engine, this: Ptr, coords: Ptr, texture_index: i16
         e.call(GROW_FLOAT_VECTOR, &args![tex_coords, size, 0.0f32]);
         if retained(e) {
             let size = vector_len(e, indices, 1).wrapping_add(1);
-            e.call(GROW_BYTE_VECTOR, &args![indices, size, 0u32]);
+            typed_call!(
+                FAMILY,
+                0x00b0_e200,
+                super::basic_vectors::resize_bytes(e, Ptr::new(indices), size, 0)
+            );
             let size = vector_len(e, originals, 4).wrapping_add(2);
             e.call(GROW_FLOAT_VECTOR, &args![originals, size, 0.0f32]);
         }
