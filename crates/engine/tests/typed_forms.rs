@@ -6565,7 +6565,7 @@ fn ob_string_erase() {
 
 #[test]
 fn ob_string_tidy() {
-    Diff::new(entry!(0x0044_a730, debug_string::tidy(u32, bool, u32)))
+    Diff::new(entry!(0x0044_a730, debug_string::tidy(u32, bool, u32) -> u32))
         .ob()
         .inputs(&[
             Input::Of(OB_PICK),
@@ -9057,7 +9057,7 @@ fn pk_conditions_swap_function_data() {
 
 #[test]
 fn ob_string_end_string_at() {
-    Diff::new(entry!(0x0044_a880, debug_string::end_string_at(u32, u32)))
+    Diff::new(entry!(0x0044_a880, debug_string::end_string_at(u32, u32) -> u32))
         .ob_own(0x0044_a880)
         .inputs(&[Input::Of(OB_PICK), Input::Of(&[0, 1, 3, 15])])
         .setup(|e, case| {
@@ -9070,7 +9070,7 @@ fn ob_string_end_string_at() {
 
 #[test]
 fn ob_string_assign_char() {
-    Diff::new(entry!(0x0044_a8c0, debug_string::assign_char(u32, u32)))
+    Diff::new(entry!(0x0044_a8c0, debug_string::assign_char(u32, u32) -> u32))
         .ob_own(0x0044_a8c0)
         .inputs(&[Input::Of(&[0, 0x41, 0xff]), Input::Of(&[0, 0x7a, 0x80])])
         .setup(|e, case| {

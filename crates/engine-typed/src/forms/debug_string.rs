@@ -73,10 +73,11 @@ fn characters(e: &Engine, this: u32) -> u32 {
 }
 
 /// `_Eos(newsize)` (`0044a880`): the length stored, then `'\0'` at the characters plus it.
-fn set_length(e: &mut Engine, this: u32, new_length: u32) {
+fn set_length(e: &mut Engine, this: u32, new_length: u32) -> u32 {
     e.mem.set_u32(this.wrapping_add(SIZE), new_length);
     let end = characters(e, this).wrapping_add(new_length);
     e.mem.set_u8(end, 0);
+    end
 }
 
 /// `_Inside(text)` (`0044ab90`): whether `text` points into the characters; false for null.
@@ -193,8 +194,8 @@ pub fn erase(e: &mut Engine, this: u32, position: u32, count: u32) -> u32 {
 // Typed from 0044a730
 /// `_Tidy(built, new_length)`: when `built` and the characters are on the heap, the first
 /// `new_length` copied back into the buffer and the heap block freed; then the reserve 0xf and the
-/// length `new_length`.
-pub fn tidy(e: &mut Engine, this: u32, built: bool, new_length: u32) {
+/// length `new_length`. Leaves the terminator address in EAX.
+pub fn tidy(e: &mut Engine, this: u32, built: bool, new_length: u32) -> u32 {
     if built && reserve(e, this) >= HEAP_RESERVE {
         let heap = e.mem.u32(this.wrapping_add(BUFFER));
         if new_length > 0 {
@@ -207,7 +208,7 @@ pub fn tidy(e: &mut Engine, this: u32, built: bool, new_length: u32) {
         e.call(FREE, &args![this, heap, block]);
     }
     e.mem.set_u32(this.wrapping_add(RESERVE), INLINE_RESERVE);
-    set_length(e, this, new_length);
+    set_length(e, this, new_length)
 }
 
 // Typed from 0044a7b0
@@ -246,16 +247,17 @@ pub fn assign_chars(e: &mut Engine, this: u32, text: u32, count: u32) -> u32 {
 }
 
 // Typed from 0044a880
-/// `_Eos(new_length)`: the length stored, then `'\0'` written at the characters plus it.
-pub fn end_string_at(e: &mut Engine, this: u32, new_length: u32) {
-    set_length(e, this, new_length);
+/// `_Eos(new_length)`: stores the length, writes the terminator and leaves its address in EAX.
+pub fn end_string_at(e: &mut Engine, this: u32, new_length: u32) -> u32 {
+    set_length(e, this, new_length)
 }
 
 // Typed from 0044a8c0
-/// `char_traits<char>::assign(left, right)` (cdecl): the byte at `right` stored at `left`.
-pub fn assign_char(e: &mut Engine, left: u32, right: u32) {
+/// `char_traits<char>::assign(left, right)` (cdecl): copies the byte and leaves `left` in EAX.
+pub fn assign_char(e: &mut Engine, left: u32, right: u32) -> u32 {
     let value = e.mem.u8(right);
     e.mem.set_u8(left, value);
+    left
 }
 
 // Typed from 0044a8d0
