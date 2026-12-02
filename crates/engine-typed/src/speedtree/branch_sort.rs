@@ -2,7 +2,7 @@
 //! the float key at +0x34. NaNs compare unordered as the executable's FCOMPP status test does.
 //! Also the three/six-word range operations and the word vector's allocation and lifetime.
 //! Float comparisons are exact under either thread's control word; no arithmetic is performed.
-//! Destructor-only exception frames are omitted under ADR-0013.
+//! Destructor-only and catch-and-rethrow frames are not translated (ADR-0013).
 
 use super::branch::OPERATOR_DELETE;
 use super::frond_vectors::allocate_elements;
@@ -121,7 +121,7 @@ pub fn sort_branches(e: &mut Engine, first: u32, last: u32, ideal: i32, pred: u8
     let mut ideal = ideal;
     let mut count = last.wrapping_sub(first) as i32 >> 2;
     while count > 0x20 && ideal > 0 {
-        let (middle_last, middle_first) = e.with_stack(8, |e, pair| {
+        let (middle_first, middle_last) = e.with_stack(8, |e, pair| {
             typed_call!(
                 FAMILY,
                 0x00b1_6f70,
@@ -131,22 +131,22 @@ pub fn sort_branches(e: &mut Engine, first: u32, last: u32, ideal: i32, pred: u8
         });
         let half = ideal / 2;
         ideal = half / 2 + half;
-        if (middle_last.wrapping_sub(first) as i32 >> 2)
-            < (last.wrapping_sub(middle_first) as i32 >> 2)
+        if (middle_first.wrapping_sub(first) as i32 >> 2)
+            < (last.wrapping_sub(middle_last) as i32 >> 2)
         {
             typed_call!(
                 FAMILY,
                 0x00b1_6b60,
-                sort_branches(e, first, middle_last, ideal, pred)
+                sort_branches(e, first, middle_first, ideal, pred)
             );
-            first = middle_first;
+            first = middle_last;
         } else {
             typed_call!(
                 FAMILY,
                 0x00b1_6b60,
-                sort_branches(e, middle_first, last, ideal, pred)
+                sort_branches(e, middle_last, last, ideal, pred)
             );
-            last = middle_last;
+            last = middle_first;
         }
         count = last.wrapping_sub(first) as i32 >> 2;
     }
@@ -345,16 +345,16 @@ pub fn choose_pivot(e: &mut Engine, first: u32, middle: u32, last: u32, pred: u8
     if count > 0x28 {
         let next = count.wrapping_add(1);
         let step = (next.wrapping_add((next >> 31) & 7) >> 3) as u32;
-        let quarter = step.wrapping_mul(4);
-        let eighth = step.wrapping_mul(8);
+        let step_bytes = step.wrapping_mul(4);
+        let two_steps_bytes = step.wrapping_mul(8);
         typed_call!(
             FAMILY,
             0x00b1_7850,
             median_three(
                 e,
                 first,
-                first.wrapping_add(quarter),
-                first.wrapping_add(eighth),
+                first.wrapping_add(step_bytes),
+                first.wrapping_add(two_steps_bytes),
                 u32::from(pred),
             )
         );
@@ -363,9 +363,9 @@ pub fn choose_pivot(e: &mut Engine, first: u32, middle: u32, last: u32, pred: u8
             0x00b1_7850,
             median_three(
                 e,
-                middle.wrapping_sub(quarter),
+                middle.wrapping_sub(step_bytes),
                 middle,
-                middle.wrapping_add(quarter),
+                middle.wrapping_add(step_bytes),
                 u32::from(pred),
             )
         );
@@ -374,8 +374,8 @@ pub fn choose_pivot(e: &mut Engine, first: u32, middle: u32, last: u32, pred: u8
             0x00b1_7850,
             median_three(
                 e,
-                last.wrapping_sub(eighth),
-                last.wrapping_sub(quarter),
+                last.wrapping_sub(two_steps_bytes),
+                last.wrapping_sub(step_bytes),
                 last,
                 u32::from(pred),
             )
@@ -385,9 +385,9 @@ pub fn choose_pivot(e: &mut Engine, first: u32, middle: u32, last: u32, pred: u8
             0x00b1_7850,
             median_three(
                 e,
-                first.wrapping_add(quarter),
+                first.wrapping_add(step_bytes),
                 middle,
-                last.wrapping_sub(quarter),
+                last.wrapping_sub(step_bytes),
                 u32::from(pred),
             )
         );

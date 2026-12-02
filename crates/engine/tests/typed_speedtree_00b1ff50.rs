@@ -1,6 +1,6 @@
 //! Differential coverage for the frond vector operations and the branch-pointer sort.
-//! Every fixture owns real checked-iterator proxies and heap storage; callees outside the
-//! batch run their translations, including string ownership and guide/vertex copies.
+//! Fixtures own real checked-iterator proxies and heap storage, with string ownership and
+//! guide/vertex copies exercised through their implementations.
 //! Stand-ins cover invalid-parameter reporting, nonreturning errors and allocation-limit probes.
 //! No converted address is stood in. Both thread control words compare payloads bit for bit.
 
@@ -336,7 +336,6 @@ fn copy_guide_vector() {
 fn copy_guide_rounding_by_thread() {
     for word in ROUNDING_BY_THREAD {
         Diff::new(entry!(0x00b1_ff50, frond_vectors::copy_guide(Ptr, Ptr) -> Ptr))
-            .control_words(&ROUNDING_BY_THREAD)
             .family(&speedtree::SPEEDTREE)
             .family(&forms::FORMS)
             .family(&crt::CRT)
@@ -365,7 +364,6 @@ fn copy_guide_rounding_by_thread() {
 fn copy_texture_rounding_by_thread() {
     for word in ROUNDING_BY_THREAD {
         Diff::new(entry!(0x00b2_2f80, frond_vectors::copy_texture(Ptr, Ptr) -> Ptr))
-            .control_words(&ROUNDING_BY_THREAD)
             .family(&speedtree::SPEEDTREE)
             .family(&forms::FORMS)
             .family(&crt::CRT)
@@ -1978,7 +1976,6 @@ fn branch_comparisons_rounding_by_thread() {
             0x00b1_7850,
             branch_sort::median_three(u32, u32, u32, u32)
         ))
-        .control_words(&ROUNDING_BY_THREAD)
         .family(&speedtree::SPEEDTREE)
         .family(&forms::FORMS)
         .family(&crt::CRT)

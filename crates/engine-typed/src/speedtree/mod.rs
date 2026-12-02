@@ -33,6 +33,9 @@
 //!   projected-shadow coordinates.
 //! - [`tree_file`]: tree-file chunks, texture names, collision shapes and checked iterators.
 
+//! - [`branch_sort`]: branch-pointer sorting and word/vector range operations.
+//! - [`frond_vectors`]: frond guide, vertex and texture vector operations.
+
 use engine_core::ptr::Ptr;
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn};
