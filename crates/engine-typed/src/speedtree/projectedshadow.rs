@@ -6,6 +6,7 @@ use super::{
     geometry_access, indexedgeometry, FAMILY,
 };
 use crate::forms::{self, debug_string};
+use crate::scene;
 use engine_core::ptr::Ptr;
 use engine_core::x87::{
     x87_add, x87_div, x87_load32, x87_m32, x87_mul, x87_quiet_bits, x87_store32, x87_sub,
@@ -15,18 +16,13 @@ use engine_core::{args, typed_call, Engine};
 /// The offset of `m_strSelfShadowMap` (Xbox PDB), the shadow map's name.
 const SELF_SHADOW_MAP: u32 = 0x24;
 
-/// `CTreeFileAccess::ParseInt` (`00b3ed80`, `fastcall`), `ParseVector3` (`00b3ef80`, `thiscall`:
-/// the vector to fill; returns it) and `ParseString` (`00b3ee40`, `thiscall`: the string to
-/// fill).
-/// The `CIdvFilename` constructor from a `std::string` passed by value (`00b09ef0`, `thiscall`;
-/// the 0x1C bytes of the string follow the object) and its `NoPath` (`00b09f90`, `thiscall`: the
-/// string to fill; returns it).
+/// Constructs a `CIdvFilename` from the 0x1C bytes of a string passed by value.
 const FILENAME_CONSTRUCT: u32 = 0x00b0_9ef0;
+/// `CIdvFilename::NoPath` writes the basename into its result string and returns it.
 const FILENAME_NO_PATH: u32 = 0x00b0_9f90;
-/// The string's `assign(string, pos, count)` (`0044a580`), its `_Tidy(built, new_size)`
-/// (`0044a730`), `std::string::npos` (`010173f0`, read from memory) and `IdvFormatString`
-/// (`00b18860`, `cdecl`, variadic: the string to fill, the format, the arguments).
+/// `std::string::npos`, loaded when assigning the basename.
 const STRING_NPOS: u32 = 0x0101_73f0;
+/// `IdvFormatString` takes the result string, format and variadic arguments.
 const FORMAT_STRING: u32 = 0x00b1_8860;
 /// The format of the unknown-chunk error (`010a558c`), the parse-error exception constructor
 /// (`00b09480`: the message string and the errno flag), `_CxxThrowException` and the parse
@@ -43,7 +39,6 @@ const PARSE_THROW_INFO: u32 = 0x0117_0384;
 const VEC3_ADD: u32 = 0x00b0_cf90;
 const VEC3_SCALE: u32 = 0x00b0_cff0;
 const VEC3_DOT: u32 = 0x00b2_a180;
-const VEC3_DISTANCE: u32 = 0x00b0_4d40;
 
 /// The chunk ids of the projected shadow's tree-file section: the end marker, the three axes and
 /// the shadow map name.
@@ -96,6 +91,8 @@ fn throw_unknown_chunk(e: &mut Engine, chunk: i32) -> ! {
 /// (the first id is not checked against the end marker: it is read before the loop's test, so
 /// an end marker first is an unknown chunk too) throws a parse error built from the formatted
 /// message.
+///
+/// The exception frame is not translated.
 pub fn parse(e: &mut Engine, this: Ptr, file: Ptr<FileAccess>) {
     let base = this.addr();
     let mut chunk = typed_call!(FAMILY, 0x00b3_ed80, file_access::parse_int(e, file));
@@ -313,9 +310,13 @@ pub fn compute_tex_coords(
                             Ptr::new(point),
                         )
                     );
-                    let distance = e.call(VEC3_DISTANCE, &args![right_minus, closest_u]).f64();
+                    let distance = typed_call!(
+                        scene::FAMILY,
+                        0x00b0_4d40,
+                        scene::speedtree::distance(e, Ptr::new(right_minus), Ptr::new(closest_u))
+                    );
                     let twice = x87_add(x87_load32(radius_bits), x87_load32(radius_bits));
-                    let mut u_bits = x87_store32(x87_div(distance, twice));
+                    let mut u_bits = x87_store32(x87_div(x87_load32(distance.to_bits()), twice));
                     e.mem.set_u32(pair, u_bits);
                     if !rectangle.is_null() {
                         u_bits = blend(e, pair, rectangle.addr(), rectangle.addr() + 8);
@@ -333,9 +334,13 @@ pub fn compute_tex_coords(
                             Ptr::new(point),
                         )
                     );
-                    let distance = e.call(VEC3_DISTANCE, &args![up_minus, closest_v]).f64();
+                    let distance = typed_call!(
+                        scene::FAMILY,
+                        0x00b0_4d40,
+                        scene::speedtree::distance(e, Ptr::new(up_minus), Ptr::new(closest_v))
+                    );
                     let twice = x87_add(x87_load32(radius_bits), x87_load32(radius_bits));
-                    let mut v_bits = x87_store32(x87_div(distance, twice));
+                    let mut v_bits = x87_store32(x87_div(x87_load32(distance.to_bits()), twice));
                     e.mem.set_u32(pair + 4, v_bits);
                     if !rectangle.is_null() {
                         v_bits = blend(e, pair + 4, rectangle.addr() + 4, rectangle.addr() + 0x14);

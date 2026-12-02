@@ -8,7 +8,7 @@ use engine_typed::speedtree::{
     self, bezier_defaults, camera, cvec, file_access, file_error, geometry_access, leafinfo,
     lightingengine, projectedshadow, tree_setup, vector_storage, wind,
 };
-use engine_typed::{crt, forms};
+use engine_typed::{crt, forms, scene};
 
 const INVALID: u32 = 0x00ec_7c56;
 const LOG: u32 = 0x0301_0000;
@@ -974,12 +974,20 @@ fn closest_point_on_shadow_axis() {
     Diff::new(entry!(0x00b3_ec40, projectedshadow::closest_point(Ptr, Ptr, Ptr, Ptr, Ptr) -> Ptr))
         .speedtree()
         .goes_by_address(&[SQRT])
-        .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::F32])
+        .control_words(&ROUNDING_BY_THREAD)
+        .inputs(&[Input::Of(&[0, 1, 2, 3, 4]), Input::F32])
         .setup(|e, c| {
             world(e);
             let a = [0x8000_0000, 0x3f80_0000, 0];
             let mut b = [0, a[1], a[2]];
-            if c.word(0) != 0 {
+            if c.word(0) == 4 {
+                b[0] = 1.0f32.to_bits();
+                e.register_double(0x00b2_a180, |_, _| {
+                    // The 24-bit dot product ties at the subnormal store midpoint.
+                    use engine_core::x87::{x87_load32, x87_mul};
+                    x87_mul(x87_load32(0x0082_9584), x87_load32(0x3f67_a661)).into_ret()
+                });
+            } else if c.word(0) != 0 {
                 b[usize::try_from(c.word(0) - 1).unwrap()] = c.f32(1).to_bits();
             }
             vec![
@@ -1001,6 +1009,7 @@ fn shadow_texture_projection() {
         projectedshadow::compute_tex_coords(Ptr, Ptr, u32, u32, u32, f32, Ptr)
     ))
     .speedtree()
+    .family(&scene::SCENE)
     .goes_by_address(&[SQRT])
     .control_words(&ROUNDING_BY_THREAD)
     .inputs(&[
@@ -1068,6 +1077,7 @@ fn static_leaf_lighting() {
         lightingengine::compute_leaf_lighting(Ptr<lightingengine::CLightingEngine>, u32, u32, i32)
     ))
     .speedtree()
+    .family(&scene::SCENE)
     .goes_by_address(&[SQRT])
     .control_words(&ROUNDING_BY_THREAD)
     .inputs(&[

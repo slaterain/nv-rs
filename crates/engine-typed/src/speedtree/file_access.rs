@@ -67,6 +67,8 @@ pub fn parse_int_and_skip(e: &mut Engine, file: Ptr<FileAccess>) -> i32 {
 // Typed from 00b3ee40
 /// `CTreeFileAccess::ParseString` (Xbox PDB): reads a signed byte count and constructs the output
 /// string from that many bytes, checking the cursor on every byte.
+///
+/// The exception frame is not translated.
 pub fn parse_string(e: &mut Engine, file: Ptr<FileAccess>, out: Ptr) -> Ptr {
     e.with_stack(0x1c, |e, local| {
         let local = local.addr();

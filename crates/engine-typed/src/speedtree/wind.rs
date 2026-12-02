@@ -41,6 +41,8 @@ pub fn construct_info(e: &mut Engine, this: Ptr) -> Ptr {
 // Typed from 00b408b0
 /// `SIdvWindInfo::Parse`: processes the first token, then reads tokens up to the end of the wind
 /// section. Three of the five vector tokens are read and discarded.
+///
+/// The exception frame is not translated.
 pub fn parse_info(e: &mut Engine, this: Ptr, file: Ptr<FileAccess>) {
     e.with_stack(5 * 12 + 0x1c + 0x28, |e, frame| {
         let mut token = typed_call!(FAMILY, 0x00b3_ed80, file_access::parse_int(e, file));

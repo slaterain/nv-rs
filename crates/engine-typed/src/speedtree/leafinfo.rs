@@ -7,7 +7,7 @@ use crate::forms::{self, debug_string};
 use crate::image;
 use engine_core::abi::Arg;
 use engine_core::ptr::{Inline, Ptr};
-use engine_core::x87::{x87_quiet, x87_quiet_bits};
+use engine_core::x87::{x87_quiet, x87_quiet_bits, x87_store32};
 use engine_core::{args, typed_call, Engine};
 
 image! {
@@ -18,38 +18,23 @@ image! {
     }
 }
 
-/// `operator new(size)` (`cdecl`).
-/// `std::basic_string<char>::basic_string(const char*)` (`thiscall`).
-/// `std::basic_string` copy constructor (`thiscall`: `this`, the source).
-/// `std::basic_string::assign(const string&, pos, count)` (`thiscall`).
-/// `std::basic_string::_Tidy(built, new_size)` (`thiscall`).
 /// The exception constructor `Parse` throws with (`thiscall`: the string
 /// and a `bool`; unnamed in the SpeedTree runtime).
 const PARSE_ERROR_FROM_STRING: u32 = 0x00b0_9480;
 /// `_CxxThrowException(object, throw_info)`.
 const CXX_THROW_EXCEPTION: u32 = 0x00ec_7894;
-/// The CRT's invalid-parameter handler (`cdecl`, no arguments) that the
-/// vector's iterator checks call.
 /// `CIdvRandom::CIdvRandom` (`thiscall`, `00b3f100`).
 const RANDOM_CONSTRUCTOR: u32 = 0x00b3_f100;
 /// `CIdvRandom::GetUniform` (`thiscall`: `this`, from, to; `float` in ST0).
 const RANDOM_GET_UNIFORM: u32 = 0x00b3_f130;
 /// The `CIdvRandom` destructor (`thiscall`, unnamed in the engine map).
 const RANDOM_DESTRUCTOR: u32 = 0x00aa_7830;
-/// `CTreeFileAccess::ParseInt` (Xbox PDB, `thiscall`).
-/// `CTreeFileAccess::ParseFloat` (Xbox PDB, `thiscall`; `float` in ST0).
 /// `CTreeFileAccess::ParseBool` (`thiscall`; the byte in `AL`, 0 or 1;
 /// unnamed in the engine map).
 const PARSE_BOOL: u32 = 0x00b0_6180;
-/// `CTreeFileAccess::ParseVector3` (Xbox PDB, `thiscall`: `this`, the
-/// result buffer; returns it).
-/// `CTreeFileAccess::ParseString` (Xbox PDB, `thiscall`: `this`, the result
-/// string; returns it).
 /// `CIdvFilename::NoPath` (Xbox PDB, `thiscall`: the filename, the result
 /// string; returns it).
 const FILENAME_NO_PATH: u32 = 0x00b0_9f90;
-/// `std::vector<SIdvLeafTexture>::clear()` (`thiscall`; an erase of the
-/// whole range, unnamed in the engine map).
 /// `SIdvLeafTexture` copy construction into raw memory (`thiscall`: the
 /// destination; the source; unnamed in the engine map).
 const TEXTURE_COPY: u32 = 0x00b2_e680;
@@ -182,6 +167,8 @@ fn store_global_float(e: &mut Engine, global: u32, to: u32) {
 /// Every allocation size is the element count times 4, or all ones when
 /// that overflows. A local `CIdvRandom` is made for the draws and destroyed
 /// at the end.
+///
+/// The exception frame is not translated.
 pub fn init_tables(e: &mut Engine, this: Ptr<SIdvLeafInfo>, count: i32) {
     e.set(this, SIdvLeafInfo::m_nNumTextures, count);
     let rocking_groups = e.get(this, SIdvLeafInfo::m_nNumRockingGroups);
@@ -199,10 +186,12 @@ pub fn init_tables(e: &mut Engine, this: Ptr<SIdvLeafInfo>, count: i32) {
             let end = x87_quiet(e.global::<f32>(TIME_OFFSET_RANGE));
             let drawn = e
                 .call(RANDOM_GET_UNIFORM, &args![random, 0.0f32, end])
-                .f32();
+                .f64();
             let table = e.get(this, SIdvLeafInfo::m_pTimeOffsets).addr();
-            e.mem
-                .set_f32(table.wrapping_add((i as u32).wrapping_mul(4)), drawn);
+            e.mem.set_u32(
+                table.wrapping_add((i as u32).wrapping_mul(4)),
+                x87_store32(drawn),
+            );
             i = i.wrapping_add(1);
         }
 
@@ -288,6 +277,8 @@ pub fn construct_texture(e: &mut Engine, this: Ptr<SIdvLeafTexture>) -> Ptr<SIdv
 /// `value` (the insert at the end) or erases the elements from `new_size`
 /// on. The sizes are compared as unsigned numbers, so a vector whose last
 /// pointer is before its first one takes the erase path.
+///
+/// The exception frame is not translated.
 pub fn resize_textures(e: &mut Engine, this: Ptr, new_size: u32, value: LeafTextureArg) {
     // The exe's frame (`EBP` frame, exception record, `SUB ESP,0xc8`, the cookie): 0xd8 bytes
     // below `EBP`, then the saved `EBP`, the return address, `new_size` (+0xe0) and the texture
@@ -538,6 +529,8 @@ fn parse_textures(e: &mut Engine, this: Ptr<SIdvLeafInfo>, file: Ptr<FileAccess>
 /// * 0xbbb and 0xbbe read a byte, 0xbbc and 0xbbd a float, and drop them;
 /// * 0x3f1 is the texture block ([`parse_textures`]);
 /// * any other tag throws `"malformed general leaf information"`.
+///
+/// The exception frame is not translated.
 pub fn parse(e: &mut Engine, this: Ptr<SIdvLeafInfo>, file: Ptr<FileAccess>) {
     // The exe's frame (`EBP` frame, exception record, `SUB ESP,0x374`, the cookie): 0x384 bytes,
     // with 0x58 bytes of outgoing arguments below it for the texture resize.

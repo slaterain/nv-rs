@@ -7,6 +7,7 @@ use super::{
 };
 use crate::forms::{self, debug_string};
 use crate::image;
+use crate::scene;
 use engine_core::ptr::Ptr;
 use engine_core::x87::{
     x87_add, x87_div, x87_load32, x87_m32, x87_mul, x87_mul_store32, x87_quiet_bits, x87_store32,
@@ -84,7 +85,6 @@ const LIGHT_TABLE: u32 = 0x011a_d168;
 const DOT_PRODUCT: u32 = 0x00b2_a180;
 const VEC3_SUM: u32 = 0x00b0_cf90;
 const VEC3_SCALED: u32 = 0x00b0_cff0;
-const VEC3_DISTANCE: u32 = 0x00b0_4d40;
 const ITERATOR_CONSTRUCT: u32 = 0x00b4_2980;
 const LEAF_GET_COLOR: u32 = 0x00b4_0430;
 const LEAF_SET_COLOR: u32 = 0x00b4_04c0;
@@ -261,8 +261,12 @@ pub fn compute_leaf_lighting(
                     }
                     let mut attenuation = 1.0f32.to_bits();
                     if fld(e, entry + 0x30) != zero {
-                        let distance = e.call(VEC3_DISTANCE, &args![position, light]).f64();
-                        let distance = x87_store32(distance);
+                        let distance = typed_call!(
+                            scene::FAMILY,
+                            0x00b0_4d40,
+                            scene::speedtree::distance(e, Ptr::new(position), Ptr::new(light))
+                        );
+                        let distance = distance.to_bits();
                         let linear = x87_add(
                             x87_mul(fld(e, entry + 0x38), x87_m32(distance)),
                             operand(e, entry + 0x34),
@@ -332,6 +336,8 @@ pub fn compute_leaf_lighting(
 /// leaf method (`+0x38`), 8005 its materials (`+0x3C`), 8006 the leaf adjustment scalar
 /// (`+0x70`, a float), 8007 the static lighting style (`+0x74`), 8008 the frond method (`+0x78`)
 /// and 8009 its materials (`+0x7C`); any other tag throws "malformed lighting information".
+///
+/// The exception frame is not translated.
 pub fn parse(e: &mut Engine, this: Ptr<CLightingEngine>, access: Ptr<FileAccess>) {
     let base = this.addr();
     let materials = |e: &mut Engine, offset: u32| {

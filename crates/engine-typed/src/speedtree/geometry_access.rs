@@ -22,7 +22,9 @@ fn release_strip(e: &mut Engine, strips: u32, level: u32, index: u32) {
 }
 
 // Typed from 00b30c80
-/// Releases each strip array of one level, checking the level's strip count on every iteration.
+/// Frees the strip arrays of one `CIndexedGeometry` detail level and zeros their slots.
+/// Asks for the unsigned strip count on every iteration and checks both the level and strip
+/// indexes before reading or clearing the pointer.
 pub fn release_lod_strips(e: &mut Engine, this: Ptr, level: u16) {
     let strips = this.addr().wrapping_add(STRIPS);
     let level = u32::from(level);
@@ -34,7 +36,8 @@ pub fn release_lod_strips(e: &mut Engine, this: Ptr, level: u16) {
 }
 
 // Typed from 00b30da0
-/// Releases strip arrays at every detail level and clears the inner and outer strip vectors.
+/// Frees every strip array of `CIndexedGeometry` and zeros its slot. Checks the level and strip
+/// indexes, then clears each level's pointer vector before clearing the outer strip vector.
 pub fn release_all_strips(e: &mut Engine, this: Ptr) {
     let strips = this.addr().wrapping_add(STRIPS);
     let mut level = 0;
@@ -60,25 +63,27 @@ pub fn release_all_strips(e: &mut Engine, this: Ptr) {
 }
 
 // Typed from 00b30f80
-/// Returns the address of a vertex's three coordinates, checking that the coordinate vector is nonempty.
+/// Returns the base of `m_vCoords` plus 12 bytes per vertex. The vector access checks that it
+/// holds at least one float and routes an empty vector through the invalid-parameter handler.
 pub fn coordinates(e: &mut Engine, this: Ptr, index: u32) -> u32 {
     vector_at(e, this.addr().wrapping_add(COORDS), 0, 4).wrapping_add(index.wrapping_mul(12))
 }
 
 // Typed from 00b30fd0
-/// Returns the address of a vertex's first texture-coordinate pair.
+/// Returns the address of the first float in a vertex's `m_vTexCoords0` pair. Checks that twice
+/// the vertex index is below the vector's float count before forming the address.
 pub fn texture_coordinates(e: &mut Engine, this: Ptr, index: u32) -> u32 {
     vector_at(e, this.addr().wrapping_add(TEX_COORDS), index << 1, 4)
 }
 
 // Typed from 00b0d7a0
-/// Reads the byte that tells the geometry whether to negate its second texture coordinate.
+/// Returns the byte at `011f8b79` that selects whether to negate the second texture coordinate.
 pub fn texture_flip(e: &mut Engine) -> u8 {
     e.global(TEXTURE_FLAG)
 }
 
 // Typed from 00b0d7b0
-/// Stores the texture-coordinate flip byte.
+/// Sets the texture-coordinate flip byte at `011f8b79` from the low byte of the argument.
 pub fn set_texture_flip(e: &mut Engine, value: u8) {
     e.set_global(TEXTURE_FLAG, value);
 }

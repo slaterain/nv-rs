@@ -79,7 +79,9 @@ fn insert_one(
 }
 
 // Typed from 00b1fab0
-/// Inserts a 12-byte element and returns the iterator at its offset after allocation.
+/// Inserts one 12-byte element. In a nonempty vector, checks that the insertion iterator has
+/// the vector's proxy and saves the element offset. Returns an iterator at that offset from
+/// the start pointer reloaded after insertion.
 pub fn insert_triple(e: &mut Engine, this: Ptr, out: Ptr, proxy: u32, at: u32, value: Ptr) -> Ptr {
     insert_one(
         e,
@@ -91,13 +93,16 @@ pub fn insert_triple(e: &mut Engine, this: Ptr, out: Ptr, proxy: u32, at: u32, v
 }
 
 // Typed from 00b1fbe0
-/// Sets up storage for the vector of 12-byte elements.
+/// Clears the storage pointers for the vector of 12-byte elements. Returns false for zero
+/// count, invokes the length-error path if the size would overflow, and otherwise sets up
+/// empty storage with room for `count` elements.
 pub fn buy_triples(e: &mut Engine, this: Ptr, count: u32) -> bool {
     buy_storage(e, this, count, 12, 0x00b2_3bb0)
 }
 
 // Typed from 00b1fca0
-/// Releases the vector of 12-byte elements, whose elements have trivial destructors.
+/// Frees the backing storage of the vector of 12-byte elements when allocated and zeros its
+/// first, last and capacity pointers. The elements have trivial destructors.
 pub fn tidy_triples(e: &mut Engine, this: Ptr) {
     let vector = this.addr();
     let first = e.mem.u32(vector.wrapping_add(FIRST));
@@ -108,7 +113,9 @@ pub fn tidy_triples(e: &mut Engine, this: Ptr) {
 }
 
 // Typed from 00b1fd50
-/// Inserts a 24-byte element and returns the iterator at its offset after allocation.
+/// Inserts one 24-byte element. In a nonempty vector, validates the insertion proxy and saves
+/// the element offset before insertion. Reloads the start pointer and returns a checked
+/// iterator at that offset.
 pub fn insert_record(e: &mut Engine, this: Ptr, out: Ptr, proxy: u32, at: u32, value: Ptr) -> Ptr {
     insert_one(
         e,
@@ -120,7 +127,8 @@ pub fn insert_record(e: &mut Engine, this: Ptr, out: Ptr, proxy: u32, at: u32, v
 }
 
 // Typed from 00b1fe80
-/// Destroys the elements and releases the storage of the vector of 24-byte elements.
+/// When backing storage exists, destroys the live range of 24-byte elements and reloads the
+/// first pointer before freeing the storage. Zeros the three storage pointers.
 pub fn tidy_records(e: &mut Engine, this: Ptr) {
     let vector = this.addr();
     let first = e.mem.u32(vector.wrapping_add(FIRST));
@@ -134,13 +142,18 @@ pub fn tidy_records(e: &mut Engine, this: Ptr) {
 }
 
 // Typed from 00b1f590
-/// Sets up storage for the vector of 24-byte elements.
+/// Clears the storage pointers for the vector of 24-byte elements. Returns false for zero
+/// count, invokes the length-error path if the size would overflow, and otherwise allocates
+/// capacity for `count` elements.
 pub fn buy_records(e: &mut Engine, this: Ptr, count: u32) -> bool {
     buy_storage(e, this, count, 24, 0x00b2_3aa0)
 }
 
 // Typed from 00b1e3e0
-/// Constructs the checked vector of 12-byte elements with empty storage.
+/// Constructs a checked vector of 12-byte elements with empty storage. Allocates the iterator
+/// proxy, sets its owner when available, and returns the vector.
+///
+/// The exception frame is not translated.
 pub fn construct_triples(e: &mut Engine, this: Ptr) -> Ptr {
     construct_proxy(e, this.addr());
     typed_call!(FAMILY, 0x00b1_fbe0, buy_triples(e, this, 0));
@@ -148,7 +161,8 @@ pub fn construct_triples(e: &mut Engine, this: Ptr) -> Ptr {
 }
 
 // Typed from 00b1e4c0
-/// Appends a 12-byte element in spare storage or inserts it at the end.
+/// Appends a copy of a 12-byte element. With spare capacity it constructs the copy at the live
+/// end and advances that pointer. When full it inserts at the checked end iterator.
 pub fn push_triple(e: &mut Engine, this: Ptr, value: Ptr) {
     let vector = this.addr();
     let first = e.mem.u32(vector.wrapping_add(FIRST));
@@ -180,20 +194,28 @@ pub fn push_triple(e: &mut Engine, this: Ptr, value: Ptr) {
 }
 
 // Typed from 00b1e5d0
-/// Destroys the 24-byte element vector and frees its iterator proxy.
+/// Tidies the live elements and storage of a vector of 24-byte elements, then frees its
+/// iterator proxy.
+///
+/// The exception frame is not translated.
 pub fn destroy_records(e: &mut Engine, this: Ptr) {
     typed_call!(FAMILY, 0x00b1_fe80, tidy_records(e, this));
     e.call(OPERATOR_DELETE, &args![e.mem.u32(this.addr())]);
 }
 
 // Typed from 00b1eb00
-/// Sets up storage for the vector of 56-byte elements.
+/// Clears the storage pointers for the vector of 56-byte elements. Returns false for zero
+/// count, invokes the length-error path if the size would overflow, and otherwise allocates
+/// empty storage.
 pub fn buy_nested_records(e: &mut Engine, this: Ptr, count: u32) -> bool {
     buy_storage(e, this, count, 56, 0x00b2_3980)
 }
 
 // Typed from 00b1ebc0
-/// Destroys the 56-byte elements in a range and frees the proxy of each nested vector.
+/// Walks a half-open range in 56-byte strides. Destroys the nested vector in each element
+/// and frees its iterator proxy.
+///
+/// The exception frame is not translated.
 pub fn destroy_nested_range(e: &mut Engine, _this: Ptr, mut first: u32, last: u32) {
     while first != last {
         e.call(0x00b1_e970, &args![first]);
@@ -203,7 +225,8 @@ pub fn destroy_nested_range(e: &mut Engine, _this: Ptr, mut first: u32, last: u3
 }
 
 // Typed from 00b1ec70
-/// Destroys the 56-byte element vector's elements and releases its storage.
+/// When backed by storage, destroys the live range of 56-byte elements, then frees the
+/// reloaded first pointer. Zeros the three storage pointers.
 pub fn tidy_nested_records(e: &mut Engine, this: Ptr) {
     let vector = this.addr();
     let first = e.mem.u32(vector.wrapping_add(FIRST));
@@ -221,7 +244,8 @@ pub fn tidy_nested_records(e: &mut Engine, this: Ptr) {
 }
 
 // Typed from 00b2df90
-/// Clears the vector of 84-byte elements by erasing its checked range.
+/// Clears the vector of 84-byte elements by passing its checked begin and end iterators
+/// to the range erase. The scratch result iterator is discarded.
 pub fn clear_string_records(e: &mut Engine, this: Ptr) {
     let vector = this.addr();
     let last = e.mem.u32(vector.wrapping_add(LAST));
@@ -237,13 +261,16 @@ pub fn clear_string_records(e: &mut Engine, this: Ptr) {
 }
 
 // Typed from 00b2e080
-/// Sets up storage for the vector of 84-byte elements.
+/// Clears the storage pointers for the vector of 84-byte elements. Returns false for zero
+/// count, invokes the length-error path if the size would overflow, and otherwise allocates
+/// capacity for `count` elements.
 pub fn buy_string_records(e: &mut Engine, this: Ptr, count: u32) -> bool {
     buy_storage(e, this, count, 84, 0x00b2_e4a0)
 }
 
 // Typed from 00b2e140
-/// Destroys the string in each 84-byte element in the range.
+/// Walks a half-open range in 84-byte strides and tidies the string at `+0x14` of each
+/// element, freeing any heap buffer.
 pub fn destroy_string_range(e: &mut Engine, _this: Ptr, mut first: u32, last: u32) {
     while first != last {
         typed_call!(
@@ -256,18 +283,20 @@ pub fn destroy_string_range(e: &mut Engine, _this: Ptr, mut first: u32, last: u3
 }
 
 // Typed from 00b3d800
-/// Destroys the string at +0x14 of a single 84-byte element. The uniform ABI records zero in EAX.
+/// Destroys the string at +0x14 of one 84-byte element and forwards the EAX left by `_Tidy`.
 pub fn destroy_string_record(e: &mut Engine, this: Ptr) -> u32 {
     typed_call!(
         forms::FAMILY,
         0x0044_a730,
         debug_string::tidy(e, this.addr().wrapping_add(0x14), true, 0)
-    );
-    0
+    )
 }
 
 // Typed from 00b3d830
-/// Constructs the checked vector of 84-byte elements with empty storage.
+/// Constructs a checked vector of 84-byte elements. Allocates the proxy, records its owner
+/// when available, and initializes empty storage. Returns the vector.
+///
+/// The exception frame is not translated.
 pub fn construct_string_records(e: &mut Engine, this: Ptr) -> Ptr {
     construct_proxy(e, this.addr());
     typed_call!(FAMILY, 0x00b2_e080, buy_string_records(e, this, 0));
@@ -275,7 +304,10 @@ pub fn construct_string_records(e: &mut Engine, this: Ptr) -> Ptr {
 }
 
 // Typed from 00b0dce0
-/// Constructs the checked vector of 4-byte elements with empty storage.
+/// Constructs a checked vector of 4-byte elements. Allocates the proxy, records its owner
+/// when available, and calls the storage initializer with zero capacity. Returns the vector.
+///
+/// The exception frame is not translated.
 pub fn construct_words(e: &mut Engine, this: Ptr) -> Ptr {
     construct_proxy(e, this.addr());
     e.call(0x00b0_e730, &args![this, 0u32]);
@@ -283,7 +315,8 @@ pub fn construct_words(e: &mut Engine, this: Ptr) -> Ptr {
 }
 
 // Typed from 00b0ddc0
-/// Appends a word in spare storage or inserts it at the end.
+/// Appends a word. If the vector has spare capacity, copies the word to its end and advances
+/// the end pointer by four bytes. Otherwise inserts at the checked end iterator.
 pub fn push_word(e: &mut Engine, this: Ptr, value: Ptr) {
     let vector = this.addr();
     let first = e.mem.u32(vector.wrapping_add(FIRST));
@@ -308,7 +341,8 @@ pub fn push_word(e: &mut Engine, this: Ptr, value: Ptr) {
 }
 
 // Typed from 00b0df00
-/// Erases a word, moves the tail down, and returns a checked iterator at the erased position.
+/// Erases a word by moving the tail down one slot and decrementing the end pointer. Rebuilds
+/// a checked iterator at the erased position, which may now be the end.
 pub fn erase_word(e: &mut Engine, this: Ptr, out: Ptr, _proxy: u32, at: u32) -> Ptr {
     let vector = this.addr();
     let last = e.mem.u32(vector.wrapping_add(LAST));

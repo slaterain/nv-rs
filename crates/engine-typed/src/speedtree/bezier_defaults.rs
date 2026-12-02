@@ -8,6 +8,8 @@ const CONSTRUCT_SPLINE_VECTOR: u32 = 0x00b3_1270;
 
 // Typed from 00b37590
 /// Constructs a spline with its default 0, 1, 0 values and five empty member vectors.
+///
+/// The exception frame is not translated.
 pub fn construct_spline(e: &mut Engine, this: Ptr) -> Ptr {
     let base = this.addr();
     e.mem.set_u32(base, 0);

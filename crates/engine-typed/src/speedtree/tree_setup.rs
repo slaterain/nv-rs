@@ -34,14 +34,16 @@ fn check_position(e: &mut Engine, iterator: u32) {
 }
 
 // Typed from 00b2ab50
-/// Dereferences a checked iterator and returns the address of the word it points to.
+/// Dereferences a checked word iterator. A null proxy or a position at or past the vector end
+/// invokes the CRT invalid-parameter handler before reading the current position.
 pub fn iterator_deref(e: &mut Engine, this: Ptr) -> u32 {
     check_position(e, this.addr());
     e.mem.u32(this.addr().wrapping_add(4))
 }
 
 // Typed from 00b2abc0
-/// Increments a checked iterator by one word.
+/// Advances a checked word iterator by four bytes and returns it. Checks for a null proxy or a
+/// position at or past the vector end before advancing.
 pub fn iterator_next(e: &mut Engine, this: Ptr) -> Ptr {
     check_position(e, this.addr());
     let field = this.addr().wrapping_add(4);
@@ -50,7 +52,8 @@ pub fn iterator_next(e: &mut Engine, this: Ptr) -> Ptr {
 }
 
 // Typed from 00b2ac30
-/// Compares two iterator positions after checking that they share a non-null proxy.
+/// Compares the positions of two checked word iterators. A null or mismatched proxy invokes
+/// the CRT invalid-parameter handler before the position comparison.
 pub fn iterators_equal(e: &mut Engine, this: Ptr, other: Ptr) -> bool {
     let proxy = e.mem.u32(this.addr());
     if proxy == 0 || proxy != e.mem.u32(other.addr()) {
@@ -60,7 +63,11 @@ pub fn iterators_equal(e: &mut Engine, this: Ptr, other: Ptr) -> bool {
 }
 
 // Typed from 00b2ac80
-/// Constructs the tree engine's camera base and members, then attaches its geometry and sets its wind strength.
+/// `CTreeEngine::CTreeEngine` constructs the camera base, random generator, tree and leaf info,
+/// checked vectors and wind info. Sets six branch LOD levels, attaches the supplied geometry and
+/// initializes the wind strength to 0.25. Returns the tree engine.
+///
+/// The exception frame is not translated.
 pub fn construct(e: &mut Engine, this: Ptr, geometry: u32) -> Ptr {
     let at = |offset| this.addr().wrapping_add(offset);
     typed_call!(FAMILY, 0x00b3_f030, camera::construct_camera(e, this));
@@ -103,7 +110,8 @@ pub fn construct(e: &mut Engine, this: Ptr, geometry: u32) -> Ptr {
 }
 
 // Typed from 00b2daf0
-/// Reads a tree file integer into the tree engine's field at +0x54.
+/// Uses `CTreeFileAccess::ParseInt` (Xbox PDB) to read one tree file word and stores it in
+/// `CTreeEngine` at `+0x54`.
 pub fn parse_tree_word(e: &mut Engine, this: Ptr, file: Ptr<FileAccess>) {
     let value = typed_call!(FAMILY, 0x00b3_ed80, file_access::parse_int(e, file));
     e.mem.set_i32(this.addr().wrapping_add(0x54), value);

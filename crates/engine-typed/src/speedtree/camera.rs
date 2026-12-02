@@ -9,7 +9,8 @@ const CAMERA_VTABLE: u32 = 0x010a_5890;
 const BILLBOARD_LEAF_VTABLE: u32 = 0x010a_58fc;
 
 // Typed from 00b3f030
-/// Constructs the `CIdvCamera` base with a zero position.
+/// `CIdvCamera::CIdvCamera` (Xbox PDB) sets the base vtable and zeros all three position
+/// components. Returns the camera.
 pub fn construct_camera(e: &mut Engine, this: Ptr) -> Ptr {
     let base = this.addr();
     e.mem.set_u32(base, CAMERA_VTABLE);
@@ -20,13 +21,16 @@ pub fn construct_camera(e: &mut Engine, this: Ptr) -> Ptr {
 }
 
 // Typed from 00b3f0a0
-/// Restores the `CIdvCamera` vtable during base destruction.
+/// `CIdvCamera` base destructor restores the camera vtable.
 pub fn destroy_camera(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(this.addr(), CAMERA_VTABLE);
 }
 
 // Typed from 00b40070
-/// Constructs a `CBillboardLeaf` with its position, texture and wind data and zero basis vectors.
+/// `CBillboardLeaf` constructor identified by its vtable. Constructs the camera base, sets the
+/// leaf vtable and both input bytes, and initializes the index to -1. Zeros the three basis
+/// vectors and the byte at `+0x40`, loads and stores the wind weight through x87, then copies the
+/// wind group and the three position words. Returns the leaf.
 pub fn construct_billboard_leaf(
     e: &mut Engine,
     this: Ptr,
