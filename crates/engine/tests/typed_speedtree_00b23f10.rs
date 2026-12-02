@@ -10,7 +10,7 @@ use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_core::typed::leaf;
 use engine_typed::speedtree::{self, frond_leaf_geometry as native};
-use engine_typed::{crt, forms};
+use engine_typed::{crt, forms, scene};
 
 const ONE: u32 = 0x3f80_0000;
 const HALF: u32 = 0x3f00_0000;
@@ -141,16 +141,7 @@ fn world(e: &mut Engine) {
         }
         ret(a[1])
     });
-    e.register(0x00b0_4d40, |e, a| {
-        let mut sum = 0.0;
-        for i in 0..3 {
-            let d = f64::from(e.mem.f32(a[0] + 4 * i)) - f64::from(e.mem.f32(a[1] + 4 * i));
-            sum += d * d;
-        }
-        real(engine_core::x87::x87_load32(engine_core::x87::x87_store32(
-            sum.sqrt(),
-        )))
-    });
+
     // Extents are represented here as twelve words: point expansion appends a copy of the
     // supplied point to each of four triples; merge copies the expanded object to its slot.
     e.register(0x00b3_c930, |e, a| {
@@ -180,6 +171,7 @@ impl FrondDiff for Diff {
     fn frond(self) -> Diff {
         self.family(&speedtree::SPEEDTREE)
             .family(&forms::FORMS)
+            .family(&scene::SCENE)
             .family(&crt::CRT)
             .family(&leaf::LEAVES)
             // The Forms string/vector implementations fold these empty constructors and accessors;
@@ -1449,7 +1441,7 @@ fn speedtree_invalidate() {
 fn speedtree_vertex_program_table() {
     Diff::new(entry!(
         0x00b2_7870,
-        native::vertex_program_table(Ptr<native::CLeafGeometry>, Ptr) -> u32
+        scene::speedtree::vertex_program_table(Ptr, Ptr) -> u32
     ))
     .frond()
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
@@ -1604,7 +1596,7 @@ fn speedtree_build_corners() {
 fn speedtree_lod_data() {
     Diff::new(entry!(
         0x00b2_8e40,
-        native::lod_data(Ptr<native::CLeafGeometry>, Ptr, u16, u32, u32, u32)
+        scene::speedtree::leaf_lod_record(Ptr, Ptr, u16, u32, u32, u32)
     ))
     .frond()
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9])])

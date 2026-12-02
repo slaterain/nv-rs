@@ -8,7 +8,7 @@
 //! follow ADR-0013 and are not modelled.
 
 use super::{branch, FAMILY};
-use crate::{crt, forms, image};
+use crate::{crt, forms, image, scene};
 use engine_core::ptr::Ptr;
 use engine_core::x87::{
     x87_add, x87_div, x87_load32, x87_m32, x87_mul, x87_mul_store32, x87_quiet, x87_quiet_bits,
@@ -110,10 +110,9 @@ const TRIVIAL_DESTRUCTOR: u32 = 0x00aa_7830;
 /// `this * other` (`00b12940`: this, a result slot, the other matrix) and the product of a
 /// vector with a rotation (`00b12890`: this, a result slot, the matrix; the slot comes back).
 /// The product of a vector with a wind matrix (`00b05000`: this, a result slot, the matrix; the
-/// slot comes back), the distance of two vectors (`00b04d40`, in `ST0`), and a byte flag that
+/// slot comes back), and a byte flag that
 /// decides whether the second texture coordinate is negated (`00b0d7a0`).
 const VEC3_TIMES_MATRIX: u32 = 0x00b0_5000;
-const VEC3_DISTANCE: u32 = 0x00b0_4d40;
 const FLIP_TEXTURE_V: u32 = 0x00b0_d7a0;
 /// `[01012054]`: the float the texture coordinate is multiplied by when flipped; `[01016248]`
 /// (0.5) and `[0102295c]` (a float read like it) the exe loads when it builds the billboard
@@ -135,10 +134,6 @@ const BILLBOARD_VECTOR_C: u32 = 0x011f_8ce0;
 const BILLBOARD_VECTOR_D: u32 = 0x011f_8cd4;
 const BILLBOARD_TABLE: u32 = 0x011f_8ca4;
 const BILLBOARD_RESULTS: u32 = 0x011f_8d08;
-/// The `SLeaf` base of `SLodGeometry`: its constructor (`00b02c90`) and destructor
-/// (`00b02d40`), both `thiscall` with `this` only.
-const LEAF_BASE_CONSTRUCT: u32 = 0x00b0_2c90;
-const LEAF_BASE_DESTRUCT: u32 = 0x00b0_2d40;
 /// The `SLodGeometry` constructor (`00b274a0`), destructor (`00b274d0`) and vector deleting
 /// destructor (`00b277b0`), this file's, and the CRT's `eh vector constructor iterator`
 /// (`00ec782f`: array, size, count, constructor, destructor) and `eh vector destructor
@@ -1921,7 +1916,11 @@ pub fn rotate_z(e: &mut Engine, this: Ptr, angle: f32) {
 /// constructs the `SLeaf` base (`00b02c90`), then clears `m_bValid` (`+0x3C`) and
 /// `m_pOrigCenterCoords` (`+0x40`). Returns `this`.
 pub fn construct_lod(e: &mut Engine, this: Ptr<SLodGeometry>) -> Ptr<SLodGeometry> {
-    e.call(LEAF_BASE_CONSTRUCT, &args![this]);
+    typed_call!(
+        scene::FAMILY,
+        0x00b0_2c90,
+        scene::speedtree::leaf_new(e, this.cast())
+    );
     e.set(this, SLodGeometry::m_bValid, 0);
     e.set(this, SLodGeometry::m_pOrigCenterCoords, Ptr::NULL);
     this
@@ -1945,7 +1944,11 @@ pub fn destroy_lod(e: &mut Engine, this: Ptr<SLodGeometry>) {
     let original = e.mem.u32(t + 0x40);
     e.call(OPERATOR_DELETE, &args![original]);
     e.mem.set_u32(t + 0x40, 0);
-    e.call(LEAF_BASE_DESTRUCT, &args![this]);
+    typed_call!(
+        scene::FAMILY,
+        0x00b0_2d40,
+        scene::speedtree::leaf_drop(e, this.cast())
+    );
 }
 
 /// The array pointers of an `SLodGeometry` that `00b274d0` and `00b28ed0` release, in the
@@ -2045,38 +2048,6 @@ pub fn invalidate(e: &mut Engine, this: Ptr<CLeafGeometry>) {
         e.mem.set_u8(lod + 0x3C, 0);
         index = index.wrapping_add(1);
     }
-}
-
-// Typed from 00b27870
-/// Copies the leaf vertex table into the vertex program table (the engine map gives it no name;
-/// `thiscall`, one argument, `RET 4`): with a vertex program table (`+0x18`), a leaf vertex
-/// pointer table (`+0x10`) whose first entry is not null, the table is filled with
-/// `m_usNumTextures * m_usNumRockingGroups` blocks of 128 bytes copied (`00ec44d0`) from that
-/// first entry, and the word count to the end of the copy (`(end - table) >> 2`) is stored
-/// to `*out`. Returns the table (`+0x18`).
-pub fn vertex_program_table(e: &mut Engine, this: Ptr<CLeafGeometry>, out: Ptr) -> u32 {
-    let table = e.get(this, CLeafGeometry::m_pVertexProgramTable).addr();
-    let blocks = u32::from(e.get(this, CLeafGeometry::m_usNumTextures))
-        .wrapping_mul(u32::from(e.get(this, CLeafGeometry::m_usNumRockingGroups)));
-    let words = blocks << 1 << 2 << 2;
-    let vertexes = e.get(this, CLeafGeometry::m_pLeafVertexes).addr();
-    if table != 0
-        && vertexes != 0
-        && e.mem.u32(vertexes) != 0
-        && e.get(this, CLeafGeometry::m_pVertexProgramTable).addr() != 0
-    {
-        let source = e.mem.u32(vertexes);
-        typed_call!(
-            crt::FAMILY,
-            0x00ec_44d0,
-            crt::mem::memcpy(e, table, source, words << 2)
-        );
-        let end = table.wrapping_add(words.wrapping_mul(4));
-        let table_now = e.get(this, CLeafGeometry::m_pVertexProgramTable).addr();
-        e.mem
-            .set_u32(out.addr(), (end.wrapping_sub(table_now) as i32 >> 2) as u32);
-    }
-    e.get(this, CLeafGeometry::m_pVertexProgramTable).addr()
 }
 
 // Typed from 00b28280
@@ -2462,42 +2433,6 @@ pub fn build_corners(
     e.mem.set_u32(out.addr() + 8, lod_index);
 }
 
-// Typed from 00b28e40
-/// Hands out the data of one LOD (the engine map gives it no name; `thiscall`, five arguments,
-/// `RET 0x14`: the output structure, the LOD index and three words that are not read): with the
-/// same preconditions as `00b288f0` (the LOD array, the index below the LOD count, the leaf
-/// vertex table, the origins and dimensions, the wind engine and the word at `+0xC`), the LOD's
-/// 15 words are copied to the output structure, whose first byte is set to 1 and its third word
-/// to the LOD index.
-pub fn lod_data(
-    e: &mut Engine,
-    this: Ptr<CLeafGeometry>,
-    out: Ptr,
-    lod: u16,
-    _unused_3: u32,
-    _unused_4: u32,
-    _unused_5: u32,
-) {
-    let t = this.addr();
-    let lod_index = u32::from(lod);
-    if e.get(this, CLeafGeometry::m_pLods).is_null()
-        || lod_index as i32 >= i32::from(e.get(this, CLeafGeometry::m_usNumLods))
-        || e.get(this, CLeafGeometry::m_pLeafVertexes).is_null()
-        || e.get(this, CLeafGeometry::m_pLeafOrigins).is_null()
-        || e.get(this, CLeafGeometry::m_pLeafDimensions).is_null()
-        || e.get(this, CLeafGeometry::m_pWindEngine).is_null()
-        || e.mem.u32(t + 0x0C) == 0
-    {
-        return;
-    }
-    let lod_struct = lod_index
-        .wrapping_mul(0x44)
-        .wrapping_add(e.get(this, CLeafGeometry::m_pLods).addr());
-    copy_range_words(e, out.addr(), lod_struct, 15);
-    e.mem.set_u8(out.addr(), 1);
-    e.mem.set_u32(out.addr() + 8, lod_index);
-}
-
 // Typed from 00b28ed0
 /// Frees the arrays of every LOD of a `CLeafGeometry` (the engine map gives it no name;
 /// `fastcall`, `this` only): with a LOD array (`+0x2C`) and a nonzero LOD count (`+0x28`), for
@@ -2701,7 +2636,14 @@ fn distance_to(e: &mut Engine, vector: u32, scratch: u32, point: [u32; 3]) -> f6
     for (axis, word) in point.iter().enumerate() {
         e.mem.set_u32(scratch + 4 * small(axis), *word);
     }
-    e.call(VEC3_DISTANCE, &args![vector, scratch]).f64()
+    x87_load32(
+        typed_call!(
+            scene::FAMILY,
+            0x00b0_4d40,
+            scene::speedtree::distance(e, Ptr::new(vector), Ptr::new(scratch))
+        )
+        .to_bits(),
+    )
 }
 
 // Typed from 00b27910
