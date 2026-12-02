@@ -75,6 +75,25 @@ fn ret(eax: u32) -> Ret {
     }
 }
 
+/// The memory-context scope's object (4 bytes: the context it keeps) compared as a local: a typed
+/// version keeps it alone in its frame, some translations beside other locals. The constructor
+/// (`00404eb0`) hands it on as `this` to `00404f00` and the destructor (`00404ee0`) to `00404f70`,
+/// their CALLs in the exe. The scene family types all four, so the constructor and destructor reach
+/// them by address on both sides (translation and typed), and those calls' first words name the
+/// same local.
+trait ScopeLocal {
+    fn scope_local(self) -> Diff;
+}
+
+impl ScopeLocal for Diff {
+    fn scope_local(self) -> Diff {
+        self.local_at(0x0040_4eb0, 0, 4)
+            .local_at(0x0040_4f00, 0, 4)
+            .local_at(0x0040_4ee0, 0, 4)
+            .local_at(0x0040_4f70, 0, 4)
+    }
+}
+
 /// A map in guest memory, as the game builds one.
 #[allow(dead_code)]
 #[derive(Clone, Copy)]
@@ -815,8 +834,7 @@ fn insert() {
     .family(&leaf::LEAVES)
     .ignore_calls(INLINED)
     .max_calls(MAX_CALLS)
-    .local_at(0x0040_4eb0, 0, 4)
-    .local_at(0x0040_4ee0, 0, 4)
+    .scope_local()
     .inputs(&[Input::Of(KEYS), Input::Flag, Input::Flag])
     .setup(|e, case| {
         let w = world(e, true);
@@ -858,8 +876,7 @@ fn map_add() {
         .family(&leaf::LEAVES)
         .ignore_calls(INLINED)
         .max_calls(MAX_CALLS)
-        .local_at(0x0040_4eb0, 0, 4)
-        .local_at(0x0040_4ee0, 0, 4)
+        .scope_local()
         .inputs(&[Input::Of(KEYS), Input::Flag, Input::Flag, Input::Flag])
         .setup(|e, case| {
             let w = world(e, case.word(3) != 0);
@@ -879,8 +896,7 @@ fn map_remove() {
         .family(&leaf::LEAVES)
         .ignore_calls(INLINED)
         .max_calls(MAX_CALLS)
-        .local_at(0x0040_4eb0, 0, 4)
-        .local_at(0x0040_4ee0, 0, 4)
+        .scope_local()
         .inputs(&[Input::Of(KEYS), Input::Flag])
         .setup(|e, case| {
             let w = world(e, case.word(1) != 0);
@@ -902,8 +918,7 @@ fn insert_in_bucket() {
     .family(&leaf::LEAVES)
     .ignore_calls(INLINED)
     .max_calls(MAX_CALLS)
-    .local_at(0x0040_4eb0, 0, 4)
-    .local_at(0x0040_4ee0, 0, 4)
+    .scope_local()
     .inputs(&[Input::Of(KEYS), Input::Flag, Input::Flag])
     .setup(|e, case| {
         let w = world(e, true);
@@ -931,8 +946,7 @@ fn insert_word_in_bucket() {
     .family(&leaf::LEAVES)
     .ignore_calls(INLINED)
     .max_calls(MAX_CALLS)
-    .local_at(0x0040_4eb0, 0, 4)
-    .local_at(0x0040_4ee0, 0, 4)
+    .scope_local()
     .inputs(&[Input::Of(KEYS), Input::Flag])
     .setup(|e, case| {
         let w = world(e, true);
@@ -1026,8 +1040,7 @@ impl ConstructorCase for Diff {
             .family(&leaf::LEAVES)
             .ignore_calls(INLINED)
             // The scope object: one translation keeps it in a bigger frame.
-            .local_at(0x0040_4eb0, 0, 4)
-            .local_at(0x0040_4ee0, 0, 4)
+            .scope_local()
             .max_calls(MAX_CALLS)
             .inputs(&[
                 Input::Of(&[0, 1, 2]),
@@ -1422,8 +1435,7 @@ fn insert_word() {
     .family(&leaf::LEAVES)
     .ignore_calls(INLINED)
     .max_calls(MAX_CALLS)
-    .local_at(0x0040_4eb0, 0, 4)
-    .local_at(0x0040_4ee0, 0, 4)
+    .scope_local()
     .inputs(&[Input::Of(KEYS), Input::Flag])
     .setup(|e, case| {
         let w = world(e, true);
@@ -1602,9 +1614,7 @@ impl Kinds for Diff {
     }
 
     fn manager_case(self) -> Diff {
-        self.node_case()
-            .local_at(0x0040_4eb0, 0, 4)
-            .local_at(0x0040_4ee0, 0, 4)
+        self.node_case().scope_local()
     }
 
     fn counted_local(self) -> Diff {
@@ -1703,8 +1713,7 @@ fn allocate_interface() {
     // Thread 0 or 1's slots.
     Diff::new(entry!(0x0090_6400, iface::allocate(Ptr<_>, u32) -> Ptr))
         .node_case()
-        .local_at(0x0040_4eb0, 0, 4)
-        .local_at(0x0040_4ee0, 0, 4)
+        .scope_local()
         .inputs(&[Input::Of(&[0, 1]), Input::Flag])
         .setup(|e, case| {
             let w = world(e, true);
@@ -1725,8 +1734,7 @@ fn allocate_interface_tree() {
         iface::allocate_tree(Ptr<_>, u32) -> Ptr
     ))
     .node_case()
-    .local_at(0x0040_4eb0, 0, 4)
-    .local_at(0x0040_4ee0, 0, 4)
+    .scope_local()
     .inputs(&[Input::Of(&[0, 1]), Input::Flag])
     .setup(|e, case| {
         let w = world(e, true);
@@ -1760,8 +1768,7 @@ fn interface_flush() {
         .node_case()
         // Its translation calls the scan as a plain Rust call.
         .translation_calls_plainly(&[0x0044_f220])
-        .local_at(0x0040_4eb0, 0, 4)
-        .local_at(0x0040_4ee0, 0, 4)
+        .scope_local()
         .inputs(&[Input::Flag])
         .setup(|e, case| {
             let w = world(e, true);
@@ -1777,8 +1784,7 @@ fn interface_delete() {
     Diff::new(entry!(0x0044_ed80, iface::delete(Ptr<_>, u32) -> Ptr))
         .node_case()
         .translation_calls_plainly(&[0x0044_f220])
-        .local_at(0x0040_4eb0, 0, 4)
-        .local_at(0x0040_4ee0, 0, 4)
+        .scope_local()
         .inputs(&[Input::Flag, Input::Of(&[0, 1, 2, 3])])
         .setup(|e, case| {
             let w = world(e, true);
@@ -1974,8 +1980,7 @@ fn remove_counted_value_in_bucket() {
 fn interface_flush_counted() {
     Diff::new(entry!(0x0044_f420, iface::flush_counted(Ptr<_>)))
         .node_case()
-        .local_at(0x0040_4eb0, 0, 4)
-        .local_at(0x0040_4ee0, 0, 4)
+        .scope_local()
         .inputs(&[Input::Flag])
         .setup(|e, case| {
             let w = world(e, true);
@@ -1993,8 +1998,7 @@ fn interface_delete_counted() {
         iface::delete_counted(Ptr<_>, u32) -> Ptr
     ))
     .node_case()
-    .local_at(0x0040_4eb0, 0, 4)
-    .local_at(0x0040_4ee0, 0, 4)
+    .scope_local()
     .inputs(&[Input::Flag, Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
         let w = world(e, true);

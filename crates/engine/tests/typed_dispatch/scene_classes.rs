@@ -532,7 +532,7 @@ fn temp_manager(e: &mut Engine, last: u32, times: [u32; 3], detach: bool) -> u32
         let child = e.mem.u32(base + 4 * i);
         e.mem.set_u32(child + 0x40, record);
         e.mem.set_u32(child + 4, 1);
-        e.mem.set_u32(child + 0xac, times[(i as usize + 1) / 2]);
+        e.mem.set_u32(child + 0xac, times[(i as usize).div_ceil(2)]);
     }
     if detach {
         set_slot(e, n, 0xec, 0x00a5_e690);
