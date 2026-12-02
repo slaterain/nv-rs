@@ -11,7 +11,7 @@
 //! running thread's precision (24 bits on main, 53 on the others) and stored as a float where the
 //! exe stores one. A float the exe copies through the x87 stack is quieted.
 
-use super::FAMILY;
+use super::{idv_random, spline, FAMILY};
 use crate::{crt, scene};
 use engine_core::ptr::Ptr;
 use engine_core::x87::{
@@ -31,16 +31,8 @@ const SIN: u32 = 0x00ec_a060;
 const ACOS: u32 = 0x00ec_a190;
 const POW: u32 = 0x00ec_9ac0;
 const ABSOLUTE_VALUE: u32 = 0x00ec_6cde;
-/// `CIdvRandom::GetUniform` (`this` the generator, a low and a high float) and `Reseed`, and the
-/// static generator (`CIdvBranch::m_cRandom`, Xbox PDB).
-const GET_UNIFORM: u32 = 0x00b3_f130;
-const RESEED: u32 = 0x00b3_f160;
-const RANDOM_GENERATOR: u32 = 0x011f_8c05;
-/// `CIdvBezierSpline::Evaluate` and `ScaledVariance` (`this` the spline, one float; the result in
-/// `ST0`), and the spline's construction from a parsed string.
-const SPLINE_EVALUATE: u32 = 0x00b3_7ad0;
-const SCALED_VARIANCE: u32 = 0x00b3_7fa0;
-const SPLINE_CONSTRUCT: u32 = 0x00b3_7660;
+/// The static generator (`CIdvBranch::m_cRandom`, Xbox PDB).
+const RANDOM_GENERATOR: Ptr = Ptr::new(0x011f_8c05);
 /// `CTreeFileAccess::ParseString` (`this`, the string to fill); the string's tidy is the forms
 /// family's (`0044a730`).
 const PARSE_STRING: u32 = 0x00b3_ee40;
@@ -318,10 +310,23 @@ fn scaled_trig(e: &mut Engine, function: u32, angle: f32) -> f32 {
     e.call(function, &args![wide(argument)]).f32()
 }
 
+/// Draws a float from the branch builder's shared generator.
+fn uniform(e: &mut Engine, low: f32, high: f32) -> f32 {
+    typed_call!(
+        FAMILY,
+        0x00b3_f130,
+        idv_random::cidv_random_get_uniform(e, RANDOM_GENERATOR, low, high)
+    )
+}
+
 /// `CIdvBezierSpline::Evaluate` at `t`: the value the exe keeps on the x87 stack.
 #[inline]
 fn spline_value(e: &mut Engine, spline: u32, t: f32) -> f64 {
-    e.call(SPLINE_EVALUATE, &args![spline, x87_quiet(t)]).f64()
+    wide(typed_call!(
+        FAMILY,
+        0x00b3_7ad0,
+        spline::cidv_bezier_spline_evaluate(e, Ptr::new(spline), x87_quiet(t))
+    ))
 }
 
 /// A double the exe reads from memory (as `FMUL qword` and the like read it).
@@ -737,9 +742,7 @@ pub fn compute_bud(
         });
         let low = f32::from_bits(x87_quiet_bits(e.mem.u32(BUD_ANGLE_LOW)));
         let high = f32::from_bits(x87_quiet_bits(e.mem.u32(BUD_ANGLE_HIGH)));
-        let angle = e
-            .call(GET_UNIFORM, &args![RANDOM_GENERATOR, low, high])
-            .f32();
+        let angle = uniform(e, low, high);
         typed_call!(
             FAMILY,
             0x00b1_2b50,
@@ -954,13 +957,17 @@ pub fn parse_branch_parameter(e: &mut Engine, this: Ptr) -> Ptr {
     }
     e.with_stack(0x1c, |e, text| {
         let parsed = e.call(PARSE_STRING, &args![this, text]).u32();
-        let spline = e.call(SPLINE_CONSTRUCT, &args![memory, parsed]).u32();
+        let spline = typed_call!(
+            FAMILY,
+            0x00b3_7660,
+            spline::cidv_bezier_spline_constructor(e, Ptr::new(memory), Ptr::new(parsed))
+        );
         typed_call!(
             crate::forms::FAMILY,
             0x0044_a730,
             crate::forms::debug_string::tidy(e, text.addr(), true, 0)
         );
-        Ptr::new(spline)
+        spline.cast()
     })
 }
 
@@ -1015,9 +1022,7 @@ pub fn is_blossom(e: &mut Engine, _this: Ptr, node: Ptr, percent: f32) -> bool {
         }
     }
     if ld(e, leaf_info(e).wrapping_add(0x2c)) < wide(factor) {
-        let random = e
-            .call(GET_UNIFORM, &args![RANDOM_GENERATOR, 0.0f32, 1.0f32])
-            .f64();
+        let random = wide(uniform(e, 0.0, 1.0));
         if ld(e, leaf_info(e).wrapping_add(0x30)) >= random {
             return true;
         }
@@ -1117,9 +1122,7 @@ pub fn make_leaf(
         let count = vector_len(e, BLOSSOM_INDICES, 4);
         if count > 1 {
             let upper = f32::from_bits(x87_quiet_bits(e.mem.u32(BLOSSOM_RANGE)));
-            let random = e
-                .call(GET_UNIFORM, &args![RANDOM_GENERATOR, 0.0f32, upper])
-                .f64();
+            let random = wide(uniform(e, 0.0, upper));
             index = truncate_low(random) % count;
         }
         let entry = vector_at(e, BLOSSOM_INDICES, index, 4);
@@ -1128,9 +1131,7 @@ pub fn make_leaf(
         let count = vector_len(e, NON_BLOSSOM_INDICES, 4);
         if count > 1 {
             let upper = f32::from_bits(x87_quiet_bits(e.mem.u32(LEAF_RANGE)));
-            let random = e
-                .call(GET_UNIFORM, &args![RANDOM_GENERATOR, 0.0f32, upper])
-                .f32();
+            let random = uniform(e, 0.0, upper);
             let index = truncate_low(wide(random)) % vector_len(e, NON_BLOSSOM_INDICES, 4);
             let entry = vector_at(e, NON_BLOSSOM_INDICES, index, 4);
             e.mem.i32(entry)
@@ -1181,9 +1182,7 @@ pub fn make_leaf(
     let memory = e.call(OPERATOR_NEW, &args![0x4cu32]).u32();
     let leaf = if memory != 0 {
         let upper = f32::from_bits(x87_quiet_bits(e.mem.u32(TEXTURE_RANGE)));
-        let random = e
-            .call(GET_UNIFORM, &args![RANDOM_GENERATOR, 0.0f32, upper])
-            .f64();
+        let random = wide(uniform(e, 0.0, upper));
         let random_index = ftol(e, random);
         let textures = e.mem.i32(leaf_info(e).wrapping_add(0x40));
         let remainder = random_index % textures;
@@ -1248,9 +1247,7 @@ pub fn make_leaf(
         copy_words(e, leaf.wrapping_add(0x34), binormal, 3);
         let high = f32::from_bits(x87_quiet_bits(e.mem.u32(texture.wrapping_add(0x10))));
         let low = -high;
-        let jitter = e
-            .call(GET_UNIFORM, &args![RANDOM_GENERATOR, low, high])
-            .f32();
+        let jitter = uniform(e, low, high);
         for k in 0..3 {
             let channel = x87_add(wide(jitter), m32(e, texture.wrapping_add(4 + 4 * k)));
             st(e, colour + 4 * k, channel);
@@ -2002,7 +1999,11 @@ pub fn clear_ints(e: &mut Engine, this: Ptr) {
 
 /// `CIdvBezierSpline::ScaledVariance` at `t`, stored as a float.
 fn scaled_variance(e: &mut Engine, spline: u32, t: f32) -> f32 {
-    e.call(SCALED_VARIANCE, &args![spline, x87_quiet(t)]).f32()
+    typed_call!(
+        FAMILY,
+        0x00b3_7fa0,
+        spline::cidv_bezier_spline_scaled_variance(e, Ptr::new(spline), x87_quiet(t))
+    )
 }
 
 /// The angle in degrees between a vertex direction and the up vector (`AngleBetween`, `00b12720`),
@@ -2216,9 +2217,7 @@ pub fn compute(
     // The exe divides the length by the segment count here and never uses the quotient.
     let low = f32::from_bits(x87_quiet_bits(e.mem.u32(BUD_ANGLE_LOW)));
     let high = f32::from_bits(x87_quiet_bits(e.mem.u32(BUD_ANGLE_HIGH)));
-    let start_variance = e
-        .call(GET_UNIFORM, &args![RANDOM_GENERATOR, low, high])
-        .f32();
+    let start_variance = uniform(e, low, high);
     let start_angle = narrow(spline_value(e, e.mem.u32(info.wrapping_add(0x6c)), percent));
     let gravity = narrow(spline_value(e, e.mem.u32(info.wrapping_add(0x54)), percent));
     let mut radius = narrow(x87_mul(
@@ -2517,7 +2516,11 @@ pub fn compute(
                 e.mem.set_u32(child_entry + 8, 0);
                 if !is_last {
                     seed = seed.wrapping_add(3);
-                    e.call(RESEED, &args![RANDOM_GENERATOR, seed]);
+                    typed_call!(
+                        FAMILY,
+                        0x00b3_f160,
+                        idv_random::cidv_random_reseed(e, RANDOM_GENERATOR, seed)
+                    );
                 }
                 let along_branch = child_place(e, info, is_last, child);
                 let distance = narrow(x87_mul(wide(along_branch), wide(length)));
@@ -2528,9 +2531,13 @@ pub fn compute(
                 );
                 let child_weight = child_wind_weight(e, base, child_entry, level, wind_weight);
                 if !is_last {
-                    e.call(RESEED, &args![RANDOM_GENERATOR, seed]);
+                    typed_call!(
+                        FAMILY,
+                        0x00b3_f160,
+                        idv_random::cidv_random_reseed(e, RANDOM_GENERATOR, seed)
+                    );
                     let high = f32::from_bits(x87_quiet_bits(e.mem.u32(RESEED_RANGE)));
-                    e.call(GET_UNIFORM, &args![RANDOM_GENERATOR, 0.0f32, high]);
+                    uniform(e, 0.0, high);
                 }
                 let (near, far) = segment_vertices(e, base, child_entry);
                 let fraction = e.mem.f32(child_entry + 4);
@@ -2670,16 +2677,11 @@ fn child_place(e: &mut Engine, info: u32, is_last: bool, child: i32) -> f32 {
         };
         let upper_a = spread(e, FIRST_CHILD_HIGH);
         let upper_b = spread(e, FIRST_CHILD_LOW);
-        e.call(
-            GET_UNIFORM,
-            &args![RANDOM_GENERATOR, x87_quiet(upper_b), x87_quiet(upper_a)],
-        )
-        .f32()
+        uniform(e, x87_quiet(upper_b), x87_quiet(upper_a))
     } else {
         let upper = f32::from_bits(x87_quiet_bits(e.mem.u32(info.wrapping_add(0x0c))));
         let lower = f32::from_bits(x87_quiet_bits(e.mem.u32(info.wrapping_add(8))));
-        e.call(GET_UNIFORM, &args![RANDOM_GENERATOR, lower, upper])
-            .f32()
+        uniform(e, lower, upper)
     }
 }
 

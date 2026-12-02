@@ -6,13 +6,11 @@
 //! leaf and child ranges), the `CIdvBranch` statics (a leaf info with leaf textures, the blossom and
 //! other index vectors, the branch info list, the local leaves, the bud axis, the up vector, the
 //! period and the ring offset, the marker level and the flags), and stand-ins for what lies outside
-//! the family and has no state worth keeping: the C runtime's `cos`, `sin`, `acos`, `pow` and `fabs`
-//! (plain `f64` maths), the splines' `Evaluate` and `ScaledVariance` (a line through two floats of
-//! the spline object) and the random generator's `GetUniform` and `Reseed` (a fixed sequence from a
-//! counter, reseeded by the seed), each answered as a float as the real ones answer, the frond
-//! engine's guide (logging) and `_invalid_parameter_noinfo` (a counter). Everything else is the
-//! game's own translation: the vectors' proxies, storage and inserts, the vector helpers of the
-//! other units, the billboard leaves and the geometry's constructor.
+//! the family: the C runtime's `cos`, `sin`, `acos`, `pow` and `fabs` (plain `f64` maths),
+//! the frond engine's guide (logging), `atexit` and `_invalid_parameter_noinfo` (a counter).
+//! The splines have 500 samples and share a seeded generator with the branch builder. The
+//! vectors' proxies, storage and inserts, the billboard leaves and the geometry's constructor
+//! use the game's translation.
 //!
 //! The crt family's `sqrt`, `_ftol2`, `rand` and `memcpy` are reached two ways. Most comparisons
 //! call them by address (`sqrt` a stand-in, since its translation stops on a NaN at an import, and
@@ -39,8 +37,7 @@ use engine_typed::{crt, forms, scene};
 /// The stand-ins' log and counters.
 const LOG: u32 = 0x0300_0000;
 const LOG_SIZE: u32 = 0x1000;
-/// The uniform sequence's counter and the invalid-parameter count.
-const UNIFORM_COUNTER: u32 = LOG + 0xff0;
+/// The invalid-parameter count and the C runtime's `rand` state.
 const INVALID_COUNT: u32 = LOG + 0xff4;
 const RAND_STATE: u32 = LOG + 0xff8;
 /// The thread data `_getptd` answers (the crt family's `rand` keeps its state at `+0x14`).
@@ -61,11 +58,6 @@ const SSE2_AVAILABLE: u32 = 0x0127_0a6c;
 const SSE2_PAGE: u32 = 0x0127_0000;
 const POW: u32 = 0x00ec_9ac0;
 const ABSOLUTE_VALUE: u32 = 0x00ec_6cde;
-const GET_UNIFORM: u32 = 0x00b3_f130;
-const RESEED: u32 = 0x00b3_f160;
-const SPLINE_EVALUATE: u32 = 0x00b3_7ad0;
-const SCALED_VARIANCE: u32 = 0x00b3_7fa0;
-const SPLINE_CONSTRUCT: u32 = 0x00b3_7660;
 const PARSE_STRING: u32 = 0x00b3_ee40;
 const FROND_BEGIN_GUIDE: u32 = 0x00b1_88d0;
 const FROND_ADD_POINT: u32 = 0x00b1_8a60;
@@ -95,6 +87,9 @@ const LOCAL_LEAVES: u32 = 0x011f_8c80;
 const WIND_MATRICES: u32 = 0x011f_8d88;
 const EXPAND_LAST_FLAG: u32 = 0x011a_d148;
 const LEVEL_MARKER: u32 = 0x011a_d14c;
+const SPEEDTREE_SEEDED: u32 = 0x011f_8eb8;
+const SPEEDTREE_SET_LONG: u32 = 0x00b4_35f0;
+const SPLINE_CACHE: u32 = 0x011f_8e2c;
 
 /// Float bits.
 const ONE: u32 = 0x3f80_0000;
@@ -117,15 +112,18 @@ const PAGES: &[u32] = &[
     0x0101_f000,
     0x0102_2000,
     0x0102_9000,
+    0x0102_e000,
     0x0103_0000,
     0x0103_4000,
     0x0106_6000,
     0x0106_b000,
     0x0108_c000,
+    0x010a_3000,
     0x010a_4000,
     0x010a_5000,
     0x011a_d000,
     0x011f_8000,
+    0x011f_9000,
 ];
 
 fn ret(eax: u32) -> Ret {
@@ -249,38 +247,6 @@ fn fabs_double(_: &mut Engine, a: &[u32]) -> Ret {
     ret_f(dbl(a, 0).abs())
 }
 
-/// A value the stand-ins answer in `ST0`, stored as a float and loaded again as the real ones end
-/// (`Evaluate` at 00b37ca3, `ScaledVariance` at 00b380ba, `GetUniform` at 00b3f152).
-fn ret_float(value: f64) -> Ret {
-    ret_f(f64::from(value as f32))
-}
-
-/// A spline (`this`): the two floats at `this` and `this + 4`, `a + b * t`.
-fn spline_evaluate(e: &mut Engine, a: &[u32]) -> Ret {
-    let (base, slope) = (f(e.mem.u32(a[0])), f(e.mem.u32(a[0] + 4)));
-    ret_float(f64::from(base) + f64::from(slope) * f64::from(f(a[1])))
-}
-
-/// A spline's scaled variance: the float at `this + 8` times `t + 1/3`.
-fn scaled_variance(e: &mut Engine, a: &[u32]) -> Ret {
-    let scale = f(e.mem.u32(a[0] + 8));
-    ret_float(f64::from(scale) * (f64::from(f(a[1])) + 1.0 / 3.0))
-}
-
-/// The uniform sequence: `low + (high - low) * frac(k * golden)` for the counter `k`.
-fn get_uniform(e: &mut Engine, a: &[u32]) -> Ret {
-    let k = e.mem.u32(UNIFORM_COUNTER);
-    e.mem.set_u32(UNIFORM_COUNTER, k.wrapping_add(1));
-    let fraction = (f64::from(k) * 0.618_033_988_749_894_9).fract();
-    let (low, high) = (f64::from(f(a[1])), f64::from(f(a[2])));
-    ret_float(low + (high - low) * fraction)
-}
-
-fn reseed(e: &mut Engine, a: &[u32]) -> Ret {
-    e.mem.set_u32(UNIFORM_COUNTER, a[1]);
-    ret(0)
-}
-
 fn invalid_parameter(e: &mut Engine, _: &[u32]) -> Ret {
     let n = e.mem.u32(INVALID_COUNT);
     e.mem.set_u32(INVALID_COUNT, n + 1);
@@ -308,31 +274,24 @@ fn frond_end(e: &mut Engine, a: &[u32]) -> Ret {
     logged(e, a, 0x8b70)
 }
 
-/// `ParseString` builds a `std::string` in its argument (`"oak"` inline, or 20 characters on the
-/// heap when [`HEAP_STRING`] is set) and answers it; the spline's constructor answers `this`.
-fn parse_string(e: &mut Engine, a: &[u32]) -> Ret {
-    logged(e, a, 0xee40);
-    let text = a[1];
-    if e.mem.u32(HEAP_STRING) != 0 {
+/// The branch file's spline key, inline or on the heap.
+fn spline_key(e: &mut Engine, text: u32, on_heap: bool) {
+    if on_heap {
         let chars = e.call(OPERATOR_NEW, &args![0x20u32]).u32();
-        for i in 0..20 {
-            e.mem.set_u8(chars + i, b'a' + i as u8);
-        }
-        for i in 20..0x20 {
-            e.mem.set_u8(chars + i, 0);
-        }
+        e.mem.set_cstr(chars, b"abcdefghijklmnopqrst");
         words(e, text + 4, &[chars]);
         words(e, text + 0x14, &[20, 0x1f]);
     } else {
         words(e, text + 4, &[0x006b_616f, 0, 0, 0]);
         words(e, text + 0x14, &[3, 0xf]);
     }
-    ret(text)
 }
 
-fn spline_construct(e: &mut Engine, a: &[u32]) -> Ret {
-    logged(e, a, 0x7660);
-    ret(a[0])
+/// `ParseString` reads the spline key into its output string.
+fn parse_string(e: &mut Engine, a: &[u32]) -> Ret {
+    logged(e, a, 0xee40);
+    spline_key(e, a[1], e.mem.u32(HEAP_STRING) != 0);
+    ret(a[1])
 }
 
 /// The exe's constants and the statics, and the stand-ins.
@@ -361,6 +320,9 @@ fn world_with(e: &mut Engine, crt_direct: bool) {
         (0x0103_0f28, f64::from_bits(0x3f1a_36e2_eb1c_432d)),
         (0x0101_e568, 255.0),
         (0x0102_9790, 32767.0),
+        (0x0102_29b8, 1.0 / 2147483648.0),
+        (0x0102_e430, 128.0),
+        (0x010a_57e0, 499.0),
     ] {
         e.mem.set_u64(at, value.to_bits());
     }
@@ -382,6 +344,7 @@ fn world_with(e: &mut Engine, crt_direct: bool) {
     ] {
         e.mem.set_u32(at, bits);
     }
+    e.mem.set_f32(0x010a_57dc, 1.0 / 499.0);
     e.mem.set_u32(ANGLE_PERIOD, TWO_PI);
     e.mem.set_u32(RING_ANGLE_OFFSET, 0x3fc9_0fdb);
     words(e, UP_VECTOR, &[0, 0, ONE]);
@@ -395,27 +358,29 @@ fn world_with(e: &mut Engine, crt_direct: bool) {
         (ACOS, acos_double),
         (POW, pow_double),
         (ABSOLUTE_VALUE, fabs_double),
-        (SPLINE_EVALUATE, spline_evaluate),
-        (SCALED_VARIANCE, scaled_variance),
-        (GET_UNIFORM, get_uniform),
-        (RESEED, reseed),
         (INVALID_PARAMETER, invalid_parameter),
         (FROND_BEGIN_GUIDE, frond_begin),
         (FROND_ADD_POINT, frond_add),
         (FROND_END_GUIDE, frond_end),
         (PARSE_STRING, parse_string),
-        (SPLINE_CONSTRUCT, spline_construct),
     ] {
         e.register(addr, double);
     }
+    e.register(0x00ec_658f, |_, _| Ret::default());
+    e.map(SSE2_PAGE, 0x1000);
+    e.mem.set_u32(SSE2_AVAILABLE, 1);
     if crt_direct {
-        e.map(SSE2_PAGE, 0x1000);
-        e.mem.set_u32(SSE2_AVAILABLE, 1);
         e.register(GETPTD, getptd);
     } else {
         e.register(SQRT, sqrt_double);
         e.register(RAND, rand_double);
     }
+    seed_speedtree(e, 7);
+}
+
+fn seed_speedtree(e: &mut Engine, seed: i32) {
+    e.call(SPEEDTREE_SET_LONG, &args![seed]);
+    e.mem.set_u8(SPEEDTREE_SEEDED, 1);
 }
 
 /// `_getptd`: the thread data block, in the log page (`rand`'s state at `+0x14`).
@@ -1156,14 +1121,14 @@ fn speedtree_int_vector_code() {
         .assert_same();
 }
 
-/// The string's members the forms family's tidy does in place (`_Eos`, `char_traits::assign`,
-/// `_Myptr`, `max_size`, `_Inside`), as its own tests list them.
-const STRING_IN_PLACE: [u32; 5] = [
+/// Calls inlined by the Forms family's string tidy and word-vector constructor.
+const FORMS_IN_PLACE: [u32; 6] = [
     0x0044_a880,
     0x0044_a8c0,
     0x0044_a970,
     0x0044_a9d0,
     0x0044_ab90,
+    0x0068_15c0, // the allocator's empty constructor
 ];
 
 #[test]
@@ -1173,14 +1138,28 @@ fn speedtree_parse_branch_parameter() {
     Diff::new(entry!(0x00b1_3970, branch::parse_branch_parameter(Ptr) -> Ptr))
         .tree()
         .family(&forms::FORMS)
-        .ignore_calls(&STRING_IN_PLACE)
+        .ignore_calls(&FORMS_IN_PLACE)
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, c| {
             world(e);
-            match c.word(0) {
-                0 => e.register(OPERATOR_NEW, |_, _| ret(0)),
-                2 => e.mem.set_u32(HEAP_STRING, 1),
-                _ => {}
+            let key_kind = c.word(0);
+            if key_kind == 0 {
+                e.register(OPERATOR_NEW, |_, _| ret(0));
+            } else {
+                let on_heap = key_kind == 2;
+                e.mem.set_u32(HEAP_STRING, u32::from(on_heap));
+                e.mem.set_u32(0x0101_73f0, u32::MAX); // std::string::npos
+                let comparator = block(e, 4, &[0]);
+                e.call(0x00b3_b770, &args![SPLINE_CACHE, comparator, 0u32]);
+                let key = block(e, 0x1c, &[]);
+                spline_key(e, key, on_heap);
+                let slot = e.call(0x00b3_9210, &args![SPLINE_CACHE, key]).u32();
+                let cached = block(e, 0x84, &[HALF, ONE, 0]);
+                for offset in [0x0c, 0x24, 0x54, 0x6c] {
+                    e.call(0x00b3_1270, &args![cached + offset]);
+                }
+                e.call(0x0044_9fd0, &args![cached + 0x3c]);
+                e.mem.set_u32(slot, cached);
             }
             vec![block(e, 0x20, &[0x4444_4444])]
         })
@@ -1305,7 +1284,7 @@ fn speedtree_is_blossom() {
                     ..PLAIN_LEAVES
                 },
             );
-            e.mem.set_u32(UNIFORM_COUNTER, 3);
+            seed_speedtree(e, 3);
             let node = match c.word(1) {
                 0 => 0,
                 1 => branch(e, 0, 0x3f00_0000),
@@ -1485,7 +1464,7 @@ fn speedtree_make_leaf() {
     .setup(|e, c| {
         world(e);
         leaf_world(e, c.word(0), c.word(1), c.word(3));
-        e.mem.set_u32(UNIFORM_COUNTER, 11);
+        seed_speedtree(e, 11);
         let position = block(e, 12, &[ONE, TWO, 0x4040_0000]);
         let blocking = if c.word(2) == 1 {
             leaf_at(e, [ONE, TWO, 0x4040_0000])
@@ -2072,10 +2051,18 @@ const INFO: Info = Info {
     flares: 2,
 };
 
-/// A spline object for the stand-ins: `Evaluate` is `a + b * t`, `ScaledVariance` `scale * (t +
-/// 1/3)`.
+/// A spline with a linear table, values from `a` to `a + b`, and variance `scale`.
 fn spline(e: &mut Engine, a: u32, b: u32, scale: u32) -> u32 {
-    block(e, 12, &[a, b, scale])
+    let spline = block(e, 0x84, &[a, (f(a) + f(b)).to_bits(), scale]);
+    let samples = e.mem.alloc(500 * 0x18);
+    for i in 0..500 {
+        let point = samples + i * 0x18;
+        e.mem.set_f32(point + 4, i as f32 / 499.0);
+        e.mem.set_u32(point + 0x14, 2);
+    }
+    let end = samples + 500 * 0x18;
+    words(e, spline + 0x54 + 0x0c, &[samples, end, end]);
+    spline
 }
 
 fn info_block(e: &mut Engine, info: &Info) -> u32 {
@@ -2218,7 +2205,7 @@ fn branch_infos(e: &mut Engine, infos: &[u32]) {
 fn speedtree_compute_bud() {
     // The parent (none, one without vertices, one with); the blossom level (0, 1, 3: the ancestor
     // walk ends on a branch or runs out); the info index in range or past it; a short length
-    // (the minimum wins) or a long one.
+    // (the minimum wins) or a long one. Keep the spline parameter in its normalized domain.
     Diff::new(entry!(
         0x00b1_3100,
         branch::compute_bud(Ptr, Ptr, f32, u32, Ptr, f32, Ptr, Ptr, Ptr, f32, i32)
@@ -2228,8 +2215,7 @@ fn speedtree_compute_bud() {
         Input::Of(&[0, 1, 2]),
         Input::Of(&[0, 1, 3]),
         Input::Flag,
-        Input::Of(&[0x3c23_d70a, 0x4120_0000]),
-        Input::F32Swept(0x3f2a_aaab),
+        Input::Of(&[0x3a83_126f, 0x4120_0000]),
         Input::F32Swept(0x3f4c_cccd),
     ])
     .max_cases(40)
@@ -2241,7 +2227,8 @@ fn speedtree_compute_bud() {
         let leaf = e.mem.u32(LEAF_INFO);
         e.mem.set_u32(leaf + 0x34, c.word(1));
         let info = info_block(e, &INFO);
-        e.mem.set_u32(e.mem.u32(info + 0x60), c.word(3));
+        let length = e.mem.u32(info + 0x60);
+        words(e, length, &[c.word(3), c.word(3)]);
         branch_infos(e, &[info]);
         let root = branch(e, 0, 0x3f00_0000);
         let mid = branch(e, root, 0x3e80_0000);
@@ -2274,11 +2261,11 @@ fn speedtree_compute_bud() {
             0x40a0_0000,
             index,
             position,
-            bits(c, 4),
+            0x3f2a_aaab,
             matrix,
             axis,
             leaves,
-            bits(c, 5),
+            bits(c, 4),
             3,
         ]
     })
