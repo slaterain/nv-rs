@@ -16,6 +16,14 @@ body:
     validations:
       required: true
   - type: input
+    id: build_profile
+    attributes:
+      label: Build profile
+      description: The profile you ran, e.g. `cargo build --profile play -p nv-viewer` (play), `cargo build --release -p nv-viewer` (release), or the release download.
+      placeholder: e.g. play, release, or release download
+    validations:
+      required: false
+  - type: input
     id: game_version
     attributes:
       label: Game version and data source
@@ -57,7 +65,7 @@ body:
     id: report
     attributes:
       label: F12 report or diagnostics
-      description: Paste only relevant diagnostics. Review for personal information and remove local paths, usernames, and identifying details first. Do not attach proprietary game files.
+      description: Paste only relevant diagnostics. Review for personal information and remove local paths, usernames, and identifying details first. If nv-rs's own code panicked, include the RUST_BACKTRACE=1 output with the stop line. Do not attach proprietary game files.
       render: text
     validations:
       required: false

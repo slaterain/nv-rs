@@ -25,6 +25,8 @@ list of rules it must not break.
    attach the log (the newest `game-*.log`) and an F12 report if you made one. When the game's
    code stops, the log's last line names the place:
    `Game's main stopped in frame N: <why> (in <exe addresses>)`. Those addresses are what we need.
+   [docs/BUG_REPORTING.md](docs/BUG_REPORTING.md) is the guide for a player: getting a build
+   running, and what a report needs.
 2. **Fix translation errors.** Compare a function's Rust translation with the executable (in a
    disassembler such as Ghidra) and fix what differs, with a regression test.
 3. **Turning the game native.** Every translated function is being rewritten as native Rust,
