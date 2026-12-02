@@ -234,7 +234,11 @@ fn element_count(first: u32, last: u32, size: i32) -> u32 {
 /// last the allocator, which is not read): `00b25ba0` with two flag bytes the exe leaves
 /// uninitialised (zeros here). Returns what it returns, the end of the destination.
 pub fn fn_00b23f10(e: &mut Engine, first: u32, last: u32, destination: u32, allocator: u32) -> u32 {
-    fn_00b25ba0(e, first, last, destination, allocator, 0, 0)
+    e.call(
+        0x00b2_5ba0,
+        &args![first, last, destination, allocator, 0, 0],
+    )
+    .u32()
 }
 
 // Translated from 00b23f60 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -267,7 +271,11 @@ pub fn fn_00b23f60(
 /// the allocator, which is not read): `00b25fa0` with two flag bytes the exe leaves
 /// uninitialised (zeros here). Returns what it returns, the end of the destination.
 pub fn fn_00b24030(e: &mut Engine, first: u32, last: u32, destination: u32, allocator: u32) -> u32 {
-    fn_00b25fa0(e, first, last, destination, allocator, 0, 0)
+    e.call(
+        0x00b2_5fa0,
+        &args![first, last, destination, allocator, 0, 0],
+    )
+    .u32()
 }
 
 // Translated from 00b240b0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -290,7 +298,7 @@ pub fn fn_00b240b0(
     while first != source {
         source = source.wrapping_sub(0x38);
         target = target.wrapping_sub(0x38);
-        fn_00b249d0(e, Ptr::new(target), Ptr::new(source));
+        e.call(0x00b2_49d0, &args![target, source]);
     }
     start
 }
@@ -429,7 +437,11 @@ pub fn fn_00b24580(
 /// last the allocator, which is not read): `00b26db0` with two flag bytes the exe leaves
 /// uninitialised (zeros here). Returns what it returns, the end of the destination.
 pub fn fn_00b24690(e: &mut Engine, first: u32, last: u32, destination: u32, allocator: u32) -> u32 {
-    fn_00b26db0(e, first, last, destination, allocator, 0, 0)
+    e.call(
+        0x00b2_6db0,
+        &args![first, last, destination, allocator, 0, 0],
+    )
+    .u32()
 }
 
 // Translated from 00b24710 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -461,7 +473,11 @@ pub fn fn_00b24710(
 /// last the allocator, which is not read): `00b25ba0` with two flag bytes the exe leaves
 /// uninitialised (zeros here). Returns what it returns, the end of the destination.
 pub fn fn_00b247b0(e: &mut Engine, first: u32, last: u32, destination: u32, allocator: u32) -> u32 {
-    fn_00b25ba0(e, first, last, destination, allocator, 0, 0)
+    e.call(
+        0x00b2_5ba0,
+        &args![first, last, destination, allocator, 0, 0],
+    )
+    .u32()
 }
 
 // Translated from 00b24830 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -484,7 +500,7 @@ pub fn fn_00b24830(
     while first != source {
         source = source.wrapping_sub(0x2C);
         target = target.wrapping_sub(0x2C);
-        fn_00b24a80(e, Ptr::new(target), Ptr::new(source));
+        e.call(0x00b2_4a80, &args![target, source]);
     }
     start
 }
@@ -548,7 +564,7 @@ pub fn fn_00b249d0(
     other: Ptr<SFrondGuide>,
 ) -> Ptr<SFrondGuide> {
     let (t, o) = (this.addr(), other.addr());
-    fn_00b24ae0(e, this.cast(), other.cast());
+    e.call(0x00b2_4ae0, &args![this, other]);
     copy_float(e, t + 0x18, o + 0x18);
     copy_float(e, t + 0x1C, o + 0x1C);
     let index = e.mem.u8(o + 0x20);
@@ -597,14 +613,16 @@ pub fn fn_00b24ae0(e: &mut Engine, this: Ptr<StlVector>, other: Ptr<StlVector>) 
     }
     let source_count = element_count(e.mem.u32(o + 0x0C), e.mem.u32(o + 0x10), 0x38);
     if source_count == 0 {
-        fn_00b25490(e, this);
+        e.call(0x00b2_5490, &args![this]);
         return this;
     }
     let own_count = element_count(e.mem.u32(t + 0x0C), e.mem.u32(t + 0x10), 0x38);
     if source_count <= own_count {
         let (first, last) = (e.mem.u32(o + 0x0C), e.mem.u32(o + 0x10));
         let storage = e.mem.u32(t + 0x0C);
-        let mut element = fn_00b264f0(e, first, last, storage, 0, 0, 0);
+        let mut element = e
+            .call(0x00b2_64f0, &args![first, last, storage, 0, 0, 0])
+            .u32();
         // The loop that destroys the elements past the copy has nothing to run.
         let end = e.mem.u32(t + 0x10);
         while element != end {
@@ -622,9 +640,11 @@ pub fn fn_00b24ae0(e: &mut Engine, this: Ptr<StlVector>, other: Ptr<StlVector>) 
             .wrapping_mul(0x38)
             .wrapping_add(e.mem.u32(o + 0x0C));
         let (first, storage) = (e.mem.u32(o + 0x0C), e.mem.u32(t + 0x0C));
-        fn_00b260c0(e, first, middle, storage);
+        e.call(0x00b2_60c0, &args![first, middle, storage]).u32();
         let (last, own_last) = (e.mem.u32(o + 0x10), e.mem.u32(t + 0x10));
-        let end = fn_00b26db0(e, middle, last, own_last, t + 8, 0, 0);
+        let end = e
+            .call(0x00b2_6db0, &args![middle, last, own_last, t + 8, 0, 0])
+            .u32();
         e.mem.set_u32(t + 0x10, end);
         return this;
     }
@@ -645,7 +665,9 @@ pub fn fn_00b24ae0(e: &mut Engine, this: Ptr<StlVector>, other: Ptr<StlVector>) 
             e.mem.u32(o + 0x10),
             e.mem.u32(t + 0x0C),
         );
-        let end = fn_00b26db0(e, first, last, storage, t + 8, 0, 0);
+        let end = e
+            .call(0x00b2_6db0, &args![first, last, storage, t + 8, 0, 0])
+            .u32();
         e.mem.set_u32(t + 0x10, end);
     }
     this
@@ -698,7 +720,9 @@ pub fn fn_00b24f40(e: &mut Engine, this: Ptr<StlVector>, other: Ptr<StlVector>) 
                     e.mem.u32(o + 0x10),
                     e.mem.u32(t + 0x0C),
                 );
-                let end = fn_00b25fa0(e, first, last, storage, t + 8, 0, 0);
+                let end = e
+                    .call(0x00b2_5fa0, &args![first, last, storage, t + 8, 0, 0])
+                    .u32();
                 e.mem.set_u32(t + 0x10, end);
             }
         } else {
@@ -708,7 +732,9 @@ pub fn fn_00b24f40(e: &mut Engine, this: Ptr<StlVector>, other: Ptr<StlVector>) 
             let (first, storage) = (e.mem.u32(o + 0x0C), e.mem.u32(t + 0x0C));
             e.call(GUIDE_ASSIGN_RANGE, &args![first, middle, storage]);
             let (last, own_last) = (e.mem.u32(o + 0x10), e.mem.u32(t + 0x10));
-            let end = fn_00b25fa0(e, middle, last, own_last, t + 8, 0, 0);
+            let end = e
+                .call(0x00b2_5fa0, &args![middle, last, own_last, t + 8, 0, 0])
+                .u32();
             e.mem.set_u32(t + 0x10, end);
         }
     } else {
@@ -717,7 +743,9 @@ pub fn fn_00b24f40(e: &mut Engine, this: Ptr<StlVector>, other: Ptr<StlVector>) 
             e.mem.u32(o + 0x10),
             e.mem.u32(t + 0x0C),
         );
-        let assigned = fn_00b253f0(e, first, last, storage, 0, 0, 0);
+        let assigned = e
+            .call(0x00b2_53f0, &args![first, last, storage, 0, 0, 0])
+            .u32();
         let own_last = e.mem.u32(t + 0x10);
         e.call(GUIDE_DESTROY_RANGE, &args![this, assigned, own_last]);
         let new_end = element_count(e.mem.u32(o + 0x0C), e.mem.u32(o + 0x10), 0x38)
@@ -747,7 +775,7 @@ pub fn fn_00b253f0(
     let mut target = destination;
     let mut source = first;
     while source != last {
-        fn_00b249d0(e, Ptr::new(target), Ptr::new(source));
+        e.call(0x00b2_49d0, &args![target, source]);
         target = target.wrapping_add(0x38);
         source = source.wrapping_add(0x38);
     }
@@ -765,7 +793,10 @@ pub fn fn_00b25490(e: &mut Engine, this: Ptr<StlVector>) {
     let first = e.mem.u32(t + 0x0C);
     let first_proxy = checked_iterator(e, t, first);
     e.with_stack(8, |e, out| {
-        fn_00b25580(e, this, out, first_proxy, first, last_proxy, last);
+        e.call(
+            0x00b2_5580,
+            &args![this, out, first_proxy, first, last_proxy, last],
+        );
     });
 }
 
@@ -799,7 +830,7 @@ pub fn fn_00b25580(
     });
     if differ {
         let end = e.mem.u32(t + 0x10);
-        let new_end = fn_00b260c0(e, last, end, first);
+        let new_end = e.call(0x00b2_60c0, &args![last, end, first]).u32();
         let end = e.mem.u32(t + 0x10);
         let mut element = new_end;
         while element != end {
@@ -824,7 +855,12 @@ pub fn fn_00b25680(e: &mut Engine, out: Ptr, first: u32, last: u32, comparison: 
     let key = |e: &Engine, guide: u32| e.mem.f32(guide.wrapping_add(0x2C));
     let middle = (element_count(first, last, 0x38) as i32 / 2).wrapping_mul(0x38) as u32;
     let middle = middle.wrapping_add(first);
-    fn_00b26160(e, first, middle, last.wrapping_sub(0x38), comparison);
+    {
+        e.call(
+            0x00b2_6160,
+            &args![first, middle, last.wrapping_sub(0x38), comparison],
+        );
+    };
     // `pivot` runs down over the keys equal to the pivot's, `run_end` up past them.
     let mut pivot = middle;
     let mut run_end = pivot.wrapping_add(0x38);
@@ -863,7 +899,7 @@ pub fn fn_00b25680(e: &mut Engine, out: Ptr, first: u32, last: u32, comparison: 
             }
             let moved = high_run;
             high_run = high_run.wrapping_add(0x38);
-            fn_00b26ab0(e, Ptr::new(moved), Ptr::new(up));
+            e.call(0x00b2_6ab0, &args![moved, up]);
             up = up.wrapping_add(0x38);
         }
         while first < down {
@@ -875,7 +911,7 @@ pub fn fn_00b25680(e: &mut Engine, out: Ptr, first: u32, last: u32, comparison: 
                 break;
             }
             low_run = low_run.wrapping_sub(0x38);
-            fn_00b26ab0(e, Ptr::new(low_run), Ptr::new(down.wrapping_sub(0x38)));
+            e.call(0x00b2_6ab0, &args![low_run, down.wrapping_sub(0x38)]);
             down = down.wrapping_sub(0x38);
         }
         if down == first && up == last {
@@ -885,24 +921,24 @@ pub fn fn_00b25680(e: &mut Engine, out: Ptr, first: u32, last: u32, comparison: 
         }
         if down == first {
             if high_run != up {
-                fn_00b26ab0(e, Ptr::new(low_run), Ptr::new(high_run));
+                e.call(0x00b2_6ab0, &args![low_run, high_run]);
             }
             high_run = high_run.wrapping_add(0x38);
             let (moved, partner) = (up, low_run);
             low_run = low_run.wrapping_add(0x38);
             up = up.wrapping_add(0x38);
-            fn_00b26ab0(e, Ptr::new(partner), Ptr::new(moved));
+            e.call(0x00b2_6ab0, &args![partner, moved]);
         } else if up == last {
             down = down.wrapping_sub(0x38);
             low_run = low_run.wrapping_sub(0x38);
             if down != low_run {
-                fn_00b26ab0(e, Ptr::new(down), Ptr::new(low_run));
+                e.call(0x00b2_6ab0, &args![down, low_run]);
             }
             high_run = high_run.wrapping_sub(0x38);
-            fn_00b26ab0(e, Ptr::new(low_run), Ptr::new(high_run));
+            e.call(0x00b2_6ab0, &args![low_run, high_run]);
         } else {
             down = down.wrapping_sub(0x38);
-            fn_00b26ab0(e, Ptr::new(up), Ptr::new(down));
+            e.call(0x00b2_6ab0, &args![up, down]);
             up = up.wrapping_add(0x38);
         }
     }
@@ -989,7 +1025,7 @@ pub fn fn_00b25ca0(
             if target != 0 {
                 e.call(GUIDE_VECTOR_COPY_CONSTRUCT, &args![target, temp]);
             }
-            fn_00b267a0(e, Ptr::new(target), Ptr::new(source));
+            e.call(0x00b2_67a0, &args![target, source]);
             target = target.wrapping_add(0x18);
             source = source.wrapping_add(0x18);
         }
@@ -1027,7 +1063,7 @@ pub fn fn_00b25e20(
             if target != 0 {
                 e.call(FLOAT_VECTOR_COPY_CONSTRUCT, &args![target, temp]);
             }
-            fn_00b26570(e, Ptr::new(target), Ptr::new(source));
+            e.call(0x00b2_6570, &args![target, source]);
             target = target.wrapping_add(0x18);
             source = source.wrapping_add(0x18);
         }
@@ -1095,36 +1131,52 @@ pub fn fn_00b26160(e: &mut Engine, first: u32, middle: u32, last: u32, compariso
         let count = element_count(first, last, 0x38) as i32 + 1;
         // `ADD 7 if negative; SAR 3`: a division by 8 toward zero.
         let step = ((count + ((count >> 31) & 7)) >> 3).wrapping_mul(0x38) as u32;
-        fn_00b269d0(
-            e,
-            first,
-            first.wrapping_add(step),
-            first.wrapping_add(step.wrapping_mul(2)),
-            comparison,
-        );
-        fn_00b269d0(
-            e,
-            middle.wrapping_sub(step),
-            middle,
-            middle.wrapping_add(step),
-            comparison,
-        );
-        fn_00b269d0(
-            e,
-            last.wrapping_sub(step.wrapping_mul(2)),
-            last.wrapping_sub(step),
-            last,
-            comparison,
-        );
-        fn_00b269d0(
-            e,
-            first.wrapping_add(step),
-            middle,
-            last.wrapping_sub(step),
-            comparison,
-        );
+        {
+            e.call(
+                0x00b2_69d0,
+                &args![
+                    first,
+                    first.wrapping_add(step),
+                    first.wrapping_add(step.wrapping_mul(2)),
+                    comparison
+                ],
+            );
+        };
+        {
+            e.call(
+                0x00b2_69d0,
+                &args![
+                    middle.wrapping_sub(step),
+                    middle,
+                    middle.wrapping_add(step),
+                    comparison
+                ],
+            );
+        };
+        {
+            e.call(
+                0x00b2_69d0,
+                &args![
+                    last.wrapping_sub(step.wrapping_mul(2)),
+                    last.wrapping_sub(step),
+                    last,
+                    comparison
+                ],
+            );
+        };
+        {
+            e.call(
+                0x00b2_69d0,
+                &args![
+                    first.wrapping_add(step),
+                    middle,
+                    last.wrapping_sub(step),
+                    comparison
+                ],
+            );
+        };
     } else {
-        fn_00b269d0(e, first, middle, last, comparison);
+        e.call(0x00b2_69d0, &args![first, middle, last, comparison]);
     }
 }
 
@@ -1152,7 +1204,8 @@ pub fn fn_00b26260(
         // `ADD ESP,0x48` frees it).
         e.with_stack(0x38, |e, outgoing| {
             e.call(GUIDE_COPY_CONSTRUCT, &args![outgoing, element]); // 00b262aa
-            fn_00b26b50(e, first, half, count, outgoing.cast(), comparison); // 00b262be: the area itself
+            call_guide_heap(e, 0x00b2_6b50, first, half, count, outgoing, comparison);
+            // 00b262be: the area itself
         });
     }
 }
@@ -1184,20 +1237,20 @@ pub fn fn_00b262d0(e: &mut Engine, first: u32, last: u32, _unused_2: u32, _unuse
             let temp_key = e.mem.f32(temp + 0x2C);
             if e.mem.f32(first.wrapping_add(0x2C)) < temp_key {
                 hole = hole.wrapping_add(0x38);
-                fn_00b26ce0(e, first, current, hole);
-                fn_00b249d0(e, Ptr::new(first), Ptr::new(temp));
+                e.call(0x00b2_6ce0, &args![first, current, hole]).u32();
+                e.call(0x00b2_49d0, &args![first, temp]);
             } else {
                 let mut previous = hole;
                 loop {
                     hole = previous;
                     previous = previous.wrapping_sub(0x38);
                     if e.mem.f32(previous.wrapping_add(0x2C)) < temp_key {
-                        fn_00b249d0(e, Ptr::new(hole), Ptr::new(previous));
+                        e.call(0x00b2_49d0, &args![hole, previous]);
                     } else {
                         break;
                     }
                 }
-                fn_00b249d0(e, Ptr::new(hole), Ptr::new(temp));
+                e.call(0x00b2_49d0, &args![hole, temp]);
             }
             e.call(VERTEX_VECTOR_TIDY, &args![temp]);
             let proxy = e.mem.u32(temp);
@@ -1211,7 +1264,11 @@ pub fn fn_00b262d0(e: &mut Engine, first: u32, last: u32, _unused_2: u32, _unuse
 /// the allocator, which is not read): `00b25fa0` with two flag bytes the exe leaves
 /// uninitialised (zeros here). Returns what it returns, the end of the destination.
 pub fn fn_00b26450(e: &mut Engine, first: u32, last: u32, destination: u32, allocator: u32) -> u32 {
-    fn_00b25fa0(e, first, last, destination, allocator, 0, 0)
+    e.call(
+        0x00b2_5fa0,
+        &args![first, last, destination, allocator, 0, 0],
+    )
+    .u32()
 }
 
 // Translated from 00b264a0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1219,7 +1276,11 @@ pub fn fn_00b26450(e: &mut Engine, first: u32, last: u32, destination: u32, allo
 /// last the allocator, which is not read): `00b26db0` with two flag bytes the exe leaves
 /// uninitialised (zeros here). Returns what it returns, the end of the destination.
 pub fn fn_00b264a0(e: &mut Engine, first: u32, last: u32, destination: u32, allocator: u32) -> u32 {
-    fn_00b26db0(e, first, last, destination, allocator, 0, 0)
+    e.call(
+        0x00b2_6db0,
+        &args![first, last, destination, allocator, 0, 0],
+    )
+    .u32()
 }
 
 // Translated from 00b264f0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1351,13 +1412,13 @@ fn vector_swap(
 /// exe's three comparisons: `a < b`, then `b < c`, then `a < b` again.
 pub fn fn_00b269d0(e: &mut Engine, a: u32, b: u32, c: u32, _unused_3: u32) {
     if e.mem.f32(a.wrapping_add(0x2C)) < e.mem.f32(b.wrapping_add(0x2C)) {
-        fn_00b26ab0(e, Ptr::new(b), Ptr::new(a));
+        e.call(0x00b2_6ab0, &args![b, a]);
     }
     if e.mem.f32(b.wrapping_add(0x2C)) < e.mem.f32(c.wrapping_add(0x2C)) {
-        fn_00b26ab0(e, Ptr::new(c), Ptr::new(b));
+        e.call(0x00b2_6ab0, &args![c, b]);
     }
     if e.mem.f32(a.wrapping_add(0x2C)) < e.mem.f32(b.wrapping_add(0x2C)) {
-        fn_00b26ab0(e, Ptr::new(b), Ptr::new(a));
+        e.call(0x00b2_6ab0, &args![b, a]);
     }
 }
 
@@ -1374,8 +1435,8 @@ pub fn fn_00b26ab0(e: &mut Engine, first: Ptr<SFrondGuide>, second: Ptr<SFrondGu
     }
     e.with_stack(0x38, |e, copy| {
         e.call(GUIDE_COPY_CONSTRUCT, &args![copy, first]);
-        fn_00b249d0(e, first, second);
-        fn_00b249d0(e, second, copy.cast());
+        e.call(0x00b2_49d0, &args![first, second]);
+        e.call(0x00b2_49d0, &args![second, copy]);
         e.call(VERTEX_VECTOR_TIDY, &args![copy]);
         let proxy = e.mem.u32(copy.addr());
         e.call(OPERATOR_DELETE, &args![proxy]);
@@ -1391,15 +1452,45 @@ fn destroy_guide_argument(e: &mut Engine, value: Ptr<SFrondGuide>) {
     e.call(OPERATOR_DELETE, &args![proxy]);
 }
 
-/// Through the uniform ABI the 14 words of a by-value guide arrive as values: they are laid out
-/// in an area that stands for the callee's argument area (`[EBP+0x14]`), and `body` runs on it.
-/// The exe's callers build the copy in that area themselves (`00b262aa`, `00b26c44`,
-/// `00b26ff1`), as `fn_00b26260`, `fn_00b26b50` and `fn_00b26f90` do.
+/// A caller constructs its by-value guide in the outgoing argument area (00b262aa,
+/// 00b26c44, 00b26ff1); `00b20bf0` stores its owner in the vertex vector's proxy. The heap
+/// helpers destroy from `[EBP+0x14]` (`00b26c6e`, `00b26f4f`). Keep that area when the word ABI
+/// routes the call: copying the words to a second object would leave the proxy naming the old
+/// object, and the destructor would run on the wrong one. Standalone word arguments have no
+/// matching stack object and are materialized by `with_guide_words` instead. The block check
+/// allocates stack frames as separate heap blocks.
+fn guide_argument_area(e: &Engine, words: &[u32]) -> Option<Ptr<SFrondGuide>> {
+    let proxy = words[0];
+    let proxy_last = proxy.checked_add(3)?;
+    if proxy == 0 || !e.mem.is_mapped(proxy) || !e.mem.is_mapped(proxy_last) {
+        return None;
+    }
+    let area = e.mem.u32(proxy);
+    let last = area.checked_add(0x37)?;
+    let stack_argument = area == e.locals_below().1 && e.in_locals(area) && e.in_locals(last);
+    let checked_argument = e.mem.block_check_on()
+        && e.mem.block_size(area) == Some(engine_core::mem::block_bytes(0x38));
+    if !(stack_argument || checked_argument) || !e.mem.is_mapped(area) || !e.mem.is_mapped(last) {
+        return None;
+    }
+    words
+        .iter()
+        .zip(0u32..)
+        .all(|(&word, i)| e.mem.u32(area + 4 * i) == word)
+        .then_some(Ptr::new(area))
+}
+
+/// The uniform entry's by-value guide, using the caller's argument area or materializing raw
+/// standalone words in a guest image.
 fn with_guide_words(
     e: &mut Engine,
     words: &[u32],
     body: impl FnOnce(&mut Engine, Ptr<SFrondGuide>),
 ) {
+    if let Some(area) = guide_argument_area(e, words) {
+        body(e, area);
+        return;
+    }
     e.with_stack(0x38, |e, area| {
         for (i, word) in words.iter().enumerate() {
             e.mem.set_u32(area.addr() + 4 * i as u32, *word);
@@ -1441,15 +1532,14 @@ pub fn fn_00b26b50(
         {
             child = child.wrapping_sub(1);
         }
-        fn_00b249d0(e, Ptr::new(guide(hole)), Ptr::new(guide(child)));
+        e.call(0x00b2_49d0, &args![guide(hole), guide(child)]);
         hole = child;
         child = child.wrapping_mul(2).wrapping_add(2);
     }
     if child == bottom {
-        fn_00b249d0(
-            e,
-            Ptr::new(guide(hole)),
-            Ptr::new(guide(bottom.wrapping_sub(1))),
+        e.call(
+            0x00b2_49d0,
+            &args![guide(hole), guide(bottom.wrapping_sub(1))],
         );
         hole = bottom.wrapping_sub(1);
     }
@@ -1458,7 +1548,8 @@ pub fn fn_00b26b50(
     // at 00b26c5d frees it).
     e.with_stack(0x38, |e, outgoing| {
         e.call(GUIDE_COPY_CONSTRUCT, &args![outgoing, value]); // 00b26c44: from [EBP+0x14]
-        fn_00b26e80(e, first, hole, top, outgoing.cast(), comparison); // 00b26c58: the area itself
+        call_guide_heap(e, 0x00b2_6e80, first, hole, top, outgoing, comparison);
+        // 00b26c58: the area itself
     });
     destroy_guide_argument(e, value); // 00b26c6e..00b26c87: `value` at [EBP+0x14] itself
 }
@@ -1468,7 +1559,7 @@ pub fn fn_00b26b50(
 /// comparison object): with more than one guide, calls `00b26f90` on the range.
 pub fn fn_00b26ca0(e: &mut Engine, first: u32, last: u32, comparison: u8) {
     if element_count(first, last, 0x38) as i32 > 1 {
-        fn_00b26f90(e, first, last, comparison, 0);
+        e.call(0x00b2_6f90, &args![first, last, comparison, 0]);
     }
 }
 
@@ -1484,7 +1575,7 @@ pub fn fn_00b26ce0(e: &mut Engine, first: u32, last: u32, destination_end: u32) 
     while first != source {
         source = source.wrapping_sub(0x38);
         target = target.wrapping_sub(0x38);
-        fn_00b249d0(e, Ptr::new(target), Ptr::new(source));
+        e.call(0x00b2_49d0, &args![target, source]);
     }
     start
 }
@@ -1543,14 +1634,14 @@ pub fn fn_00b26e80(
     let mut parent = hole.wrapping_sub(1) / 2;
     while top < hole {
         if e.mem.f32(argument + 0x2C) < e.mem.f32(guide(parent).wrapping_add(0x2C)) {
-            fn_00b249d0(e, Ptr::new(guide(hole)), Ptr::new(guide(parent)));
+            e.call(0x00b2_49d0, &args![guide(hole), guide(parent)]);
             hole = parent;
             parent = hole.wrapping_sub(1) / 2;
         } else {
             break;
         }
     }
-    fn_00b249d0(e, Ptr::new(guide(hole)), value); // 00b26f2f: `LEA EAX,[EBP+0x14]`
+    e.call(0x00b2_49d0, &args![guide(hole), value]); // 00b26f2f: `LEA EAX,[EBP+0x14]`
     destroy_guide_argument(e, value); // 00b26f4f..00b26f6e: `value` at [EBP+0x14] itself
 }
 
@@ -1568,14 +1659,15 @@ pub fn fn_00b26f90(e: &mut Engine, first: u32, last: u32, comparison: u8, _unuse
     e.with_stack(0x38, |e, temporary| {
         let temp = temporary.addr();
         e.call(GUIDE_COPY_CONSTRUCT, &args![temp, last_guide]);
-        fn_00b249d0(e, Ptr::new(last_guide), Ptr::new(first));
+        e.call(0x00b2_49d0, &args![last_guide, first]);
         // 00b26fe5: `SUB ESP,0x38; MOV ECX,ESP`: the copy is built in the outgoing argument
         // area, which stays in place as `00b26b50`'s own `[EBP+0x14]` (`ADD ESP,0x48` at
         // 00b27019 frees it).
         e.with_stack(0x38, |e, outgoing| {
             e.call(GUIDE_COPY_CONSTRUCT, &args![outgoing, temp]); // 00b26ff1
             let count = element_count(first, last_guide, 0x38) as i32;
-            fn_00b26b50(e, first, 0, count, outgoing.cast(), comparison); // 00b27014: the area itself
+            call_guide_heap(e, 0x00b2_6b50, first, 0, count, outgoing, comparison);
+            // 00b27014: the area itself
         });
         e.call(VERTEX_VECTOR_TIDY, &args![temp]);
         let proxy = e.mem.u32(temp);
@@ -1679,7 +1771,7 @@ pub fn fn_00b27080(e: &mut Engine, direction: Ptr<CVec3>) {
         {
             e.mem.set_f32(m + 4 * i as u32, *value);
         }
-        fn_00b273d0(e, matrix.cast(), x87_quiet(angle));
+        e.call(0x00b2_73d0, &args![matrix, x87_quiet(angle)]);
         for i in 0..4u32 {
             let source = BILLBOARD_TABLE + 0xC * i;
             let product = e.with_stack(0xC, |e, slot| {
@@ -1839,7 +1931,7 @@ pub fn fn_00b277b0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
         }
         Ptr::new(t.wrapping_sub(4))
     } else {
-        fn_00b274d0(e, this.cast());
+        e.call(0x00b2_74d0, &args![this]);
         if flags & 1 != 0 {
             e.call(OPERATOR_DELETE, &args![t]);
         }
@@ -1929,7 +2021,7 @@ pub fn fn_00b28280(e: &mut Engine, this: Ptr<CLeafGeometry>, matrix: Ptr) {
     while texture < i32::from(e.get(this, CLeafGeometry::m_usNumTextures)) {
         let dimension = (texture.wrapping_mul(0xC) as u32)
             .wrapping_add(e.get(this, CLeafGeometry::m_pLeafDimensions).addr());
-        fn_00b28440(e, Ptr::new(dimension), x87_quiet(scale));
+        e.call(0x00b2_8440, &args![dimension, x87_quiet(scale)]);
         texture = texture.wrapping_add(1);
     }
 }
@@ -2029,7 +2121,7 @@ pub fn fn_00b28480(
     let size = if overflow { u32::MAX } else { bytes };
     let table = e.call(OPERATOR_NEW, &args![size]).u32();
     e.set(this, CLeafGeometry::m_pVertexProgramTable, Ptr::new(table));
-    fn_00b29380(e, this, lod_count, second);
+    e.call(0x00b2_9380, &args![this, lod_count, second]);
 }
 
 /// The `new CVec3[count]` of `00b28480`: `operator new` of `count * 12` bytes (`0xFFFFFFFF` when
@@ -2172,7 +2264,7 @@ pub fn fn_00b288f0(
     if e.mem.u8(lod_struct + 0x3C) == 0 {
         let wind_engine = e.get(this, CLeafGeometry::m_pWindEngine).addr();
         if e.mem.u32(wind_engine + 0x10) == 1 {
-            fn_00b29190(e, this, lod);
+            e.call(0x00b2_9190, &args![this, lod]);
         }
         let mut scale = 1.0f32.to_bits();
         if lod > 0 {
@@ -2857,6 +2949,24 @@ fn copy_leaf_floats(e: &mut Engine, lod: u32, list: u32, array: u32, offset: u32
         copy_three_floats(e, target, leaf + offset);
         i = i.wrapping_add(1);
     }
+}
+
+/// Calls a heap helper with its guide passed by value (14 words), preserving the exe ABI.
+fn call_guide_heap(
+    e: &mut Engine,
+    address: u32,
+    first: u32,
+    hole: i32,
+    limit: i32,
+    value: Ptr,
+    comparison: u8,
+) {
+    let mut arguments = vec![first, hole as u32, limit as u32];
+    for i in 0..14 {
+        arguments.push(e.mem.u32(value.addr() + 4 * i));
+    }
+    arguments.push(u32::from(comparison));
+    e.call(address, &arguments);
 }
 
 /// The entry of `00b26b50` (`cdecl`: the first guide, the hole and bottom indices, the guide
@@ -4926,5 +5036,41 @@ mod tests {
         e.mem.set_u32(a, 0x7f80_0001);
         let nan = e.call(0x00b2_a180, &args![a, b]).f32();
         assert!(nan.is_nan());
+    }
+
+    #[test]
+    fn heap_uniform_entries_destroy_the_callers_argument_area() {
+        for checked in [false, true] {
+            for address in [0x00b2_6b50, 0x00b2_6e80] {
+                let mut e = engine();
+                if checked {
+                    e.mem.enable_freed_check(false);
+                }
+                let first = e.mem.alloc(0x38);
+                let first_proxy = e.mem.alloc(8);
+                e.mem.set_u32(first_proxy, first);
+                e.mem.set_u32(first, first_proxy);
+                let destroyed = spy(&mut e, VERTEX_VECTOR_TIDY);
+                e.with_stack(0x38, |e, argument| {
+                    for i in 0..14 {
+                        e.mem.set_u32(argument.addr() + 4 * i, 0);
+                    }
+                    let proxy = e.mem.alloc(8);
+                    e.mem.set_u32(proxy, argument.addr());
+                    e.mem.set_u32(argument.addr(), proxy);
+                    let mut arguments = vec![first, 0, 0];
+                    for i in 0..14 {
+                        arguments.push(e.mem.u32(argument.addr() + 4 * i));
+                    }
+                    arguments.push(0);
+                    e.call(address, &arguments);
+                    assert_eq!(
+                        destroyed.borrow().last(),
+                        Some(&vec![argument.addr()]),
+                        "{address:08x} must destroy the argument the caller constructed"
+                    );
+                });
+            }
+        }
     }
 }
