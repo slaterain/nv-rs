@@ -1,9 +1,9 @@
 //! SpeedTreeRT's tree-file chunks, collision shapes and texture names.
 //!
 //! The public entry points' catch handlers use ADR-0013. The executable's destructor-only
-//! frames and stack-cookie checks are outside that model.
+//! frames and catch-and-rethrow frames are outside that model.
 
-use super::branch::{checked_iterator, vector_at, vector_len, INVALID_PARAMETER};
+use super::branch::{checked_iterator, copy_float, vector_at, vector_len, INVALID_PARAMETER};
 use super::FAMILY;
 use crate::{crt, forms};
 use engine_core::cxx_exception::{caught_as, try_catch, STD_EXCEPTION_NAME};
@@ -70,9 +70,6 @@ pub(super) fn pushed_float(e: &Engine, addr: u32) -> u32 {
     x87_quiet_bits(e.mem.u32(addr))
 }
 
-pub(super) fn copy_float(e: &mut Engine, to: u32, from: u32) {
-    e.mem.set_u32(to, pushed_float(e, from));
-}
 /// What every catch block ends with: the words (a format and what it takes) formatted into a local
 /// `std::string` (`IdvFormatString`), the text given to `SetError` (`00b09270`) and the string
 /// destroyed (`0044a730(1, 0)`).
@@ -417,6 +414,8 @@ fn parse_embedded_floats(
 /// maps, 10005 the composite file name (a string reduced to its file name by `NoPath`),
 /// 10006 and 10007 the bytes at `+0x6D` and `+0x6C`; any other tag throws "malformed ..."
 /// and running out of data throws "premature end of file".
+///
+/// Not done: the stack cookie check.
 pub fn parse_embedded_tex_coords(e: &mut Engine, this: Ptr<CSpeedTreeRT>, access: Ptr) {
     let block = e.call(ALLOCATE, &args![MEMORY_MANAGER, 0x54u32]).u32();
     let record = if block != 0 {
@@ -576,6 +575,8 @@ fn check_string_index(e: &mut Engine, string: u32, index: u32) {
 /// character for a `/` or `\` and, when one is found, moves the text after it to the start of
 /// the buffer; the buffer's text is built into `result` (a fresh string, `0044a4c0`,
 /// `0044a730`, `0044a580`). Returns `result`.
+///
+/// Not done: the stack cookie check.
 pub fn filename_no_path(e: &mut Engine, this: Ptr, result: Ptr) -> Ptr {
     let name = this.addr();
     e.with_stack(0x400, |e, buffer| {
@@ -806,7 +807,7 @@ pub fn clear_byte_vector(e: &mut Engine, this: Ptr) {
 /// `std::vector<SShape>::push_back`: with room (the size is
 /// below the capacity, a vector that holds nothing has capacity 0) the element is constructed
 /// at the end by `00b10990` (the position, a count of 1, `value`, the allocator at `+8` and two
-/// byte flags; the second is an uninitialised stack byte in the exe and passed as 0 here) and
+/// byte flags; the first is an uninitialised stack byte passed as 0 here, and the second is 0) and
 /// the end moves on by 0x1C; otherwise a checked end iterator and `value` go to the insert
 /// `00b0e880`.
 pub fn push_collision_shape(e: &mut Engine, this: Ptr, value: Ptr) {
@@ -942,7 +943,7 @@ pub fn get_textures(e: &mut Engine, this: Ptr<CSpeedTreeRT>, out: u32) {
                 let text = typed_call!(
                     FAMILY,
                     0x00b0_d490,
-                    frond_texture_name(e, Ptr::new(frond_engine), index)
+                    frond_texture_name(e, e.get(this, CSpeedTreeRT::m_pFrondEngine), index)
                 );
                 let names = e.mem.u32(out + 0x10);
                 e.mem.set_u32(names.wrapping_add(index << 2), text);
@@ -1048,6 +1049,8 @@ pub fn copy_user_data(e: &mut Engine, text: u32) -> u32 {
 /// to the string at `+0x18` of the embedded coordinates), 20003 and 20004 the bytes at `+0x6D`
 /// and `+0x6C`, 20005 the eight shadow coordinates (`+0x34`); any other tag throws "malformed
 /// texture coord info" and running out of data throws "premature end of file".
+///
+/// Not done: the stack cookie check.
 pub fn parse_composite_map(e: &mut Engine, this: Ptr<CSpeedTreeRT>, access: Ptr) {
     if e.get(this, CSpeedTreeRT::m_pEmbeddedTexCoords).is_null() {
         return;

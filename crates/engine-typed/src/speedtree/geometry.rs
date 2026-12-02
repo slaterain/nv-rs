@@ -1,9 +1,12 @@
 //! SpeedTreeRT's geometry records, LOD transitions, billboards and self-shadow coordinates.
+//!
+//! The x87 helpers round each step at the running thread's precision (24 bits on main, 53 on
+//! loaders). Float stores and copies through the x87 stack follow the executable.
 
-use super::branch::{vector_at, INVALID_PARAMETER};
+use super::branch::{copy_float, ftol, vector_at, INVALID_PARAMETER};
 use super::tree_file::{
-    copy_float, fld, pushed_float, speedtree_try, CSpeedTreeRT, ALLOCATE, DEALLOCATE,
-    DISCRETE_LEAF_LOD_FLAG, MEMORY_MANAGER,
+    fld, pushed_float, speedtree_try, CSpeedTreeRT, ALLOCATE, DEALLOCATE, DISCRETE_LEAF_LOD_FLAG,
+    MEMORY_MANAGER,
 };
 use super::FAMILY;
 use crate::crt;
@@ -26,10 +29,6 @@ fn operand(e: &Engine, addr: u32) -> f64 {
     x87_m32(e.mem.u32(addr))
 }
 
-fn ftol(e: &mut Engine, value: f64) -> i32 {
-    let result = typed_call!(crt::FAMILY, 0x00ec_62c0, crt::math::ftol2_sse(e, value));
-    crt::signed(crt::low_word(result))
-}
 // Typed from 00b0a7a0
 /// Deletes the frond geometry of a computed tree that has one, has no instance data and is the
 /// only user of its shared count: the geometry's destructor

@@ -175,7 +175,7 @@ fn wide(value: f32) -> f64 {
 
 /// `FLD dword; FSTP dword`: a float copied through the x87 stack (a signalling NaN quieted).
 #[inline]
-fn copy_float(e: &mut Engine, to: u32, from: u32) {
+pub(super) fn copy_float(e: &mut Engine, to: u32, from: u32) {
     let bits = x87_quiet_bits(e.mem.u32(from));
     e.mem.set_u32(to, bits);
 }
@@ -290,7 +290,7 @@ fn leaf_info(e: &Engine) -> u32 {
 
 /// `_ftol2` of an x87 value (the crt family's), its low word.
 #[inline]
-fn ftol(e: &mut Engine, value: f64) -> i32 {
+pub(super) fn ftol(e: &mut Engine, value: f64) -> i32 {
     let whole = typed_call!(crt::FAMILY, 0x00ec_62c0, crt::math::ftol2_sse(e, value));
     signed(crt::low_word(whole))
 }

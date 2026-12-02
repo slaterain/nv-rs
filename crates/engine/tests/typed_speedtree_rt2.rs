@@ -991,7 +991,7 @@ fn leaf_geometry_queries() {
         let (tree, out) = geometry_fixture(e, c);
         let lod: f32 = match c.word(0) {
             1 => 0.0,
-            2 => 0.2,
+            2 | 12 => 0.2,
             3 => 0.8,
             5 => -1.25,
             6 => 1.0,
@@ -1013,6 +1013,10 @@ fn leaf_geometry_queries() {
     .inputs(&[Input::Of(GEOMETRY_CASES)])
     .setup(|e, c| {
         let (tree, out) = geometry_fixture(e, c);
+        if c.word(0) == 12 {
+            // Method 1 with four leaf levels blends levels 3 and 4 when billboards are on.
+            e.mem.set_f32(e.mem.u32(tree) + 0x14, 0.2);
+        }
         vec![tree, out, if c.word(0) < 2 { c.word(0) } else { u32::MAX }]
     })
     .run()
@@ -1163,9 +1167,15 @@ fn transition_values() {
     ))
     .family(&SPEEDTREE)
     .family(&crt::CRT)
-    .inputs(&[Input::Of(GEOMETRY_CASES)])
+    .inputs(&[Input::Of(&[
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
+    ])])
     .setup(|e, c| {
         world(e);
+        if c.word(0) == 15 {
+            // Rounding pow to 0.5 makes 0.5 * 510 - 255 exactly zero.
+            e.register(0x00ec_9ac0, |_, _| float(0.5 + 2.0f64.powi(-26)));
+        }
         let (lod, levels, radius, factor, alpha): (f32, u32, f32, f32, f32) = match c.word(0) {
             0 => (1.0, 4, 1.0, 0.0, 100.0),
             1 => (0.0, 4, 1.0, 0.0, 100.0),
@@ -1181,6 +1191,7 @@ fn transition_values() {
             11 => (0.6, 0x1_0003, 0.25, 0.3, 123.0),
             12 => (f32::from_bits(0x3f06_8321), 113, 0.2, 0.4, 113.0),
             13 => (0.5, 4, 1.0, 0.0, f32::from_bits(0x7f80_0123)),
+            15 => (0.5, 4, 1.0, 0.0, -255.0),
             _ => (-0.3, 4, 1.0, 0.2, 25.0),
         };
         let out = e.mem.alloc(16);
@@ -1382,13 +1393,28 @@ fn texture_names() {
         let engine = e.mem.u32(tree);
         let fronds = e.mem.u32(tree + 0x5c);
         text(e, engine + 0x24, b"branches.dds");
-        let leaf_textures = vector(e, engine + 0xa4, 0x54 * 2 * u32::from(c.word(0) != 0), 0);
+        let leaf_textures = vector(
+            e,
+            engine + 0xa4,
+            0x54 * 2 * u32::from(!matches!(c.word(0), 0 | 6)),
+            0,
+        );
         let frond_textures = vector(e, fronds + 0x50, 0x2c * 2 * u32::from(c.word(0) != 0), 0);
         text(e, leaf_textures + 0x14, b"leaf.dds");
         text(e, frond_textures, b"leafless_frond_atlas.dds");
         if c.word(0) != 0 {
             text(e, leaf_textures + 0x54 + 0x14, b"secondary_leaf_atlas.dds");
             text(e, frond_textures + 0x2c, b"frond.dds");
+        }
+        if c.word(0) == 6 {
+            let replacement = e.mem.alloc(0x80);
+            let textures = vector(e, replacement + 0x50, 0x2c * 2, 0);
+            text(e, textures, b"replacement.dds");
+            text(e, textures + 0x2c, b"second.dds");
+            e.register_double(ALLOCATE, move |e, a| {
+                e.mem.set_u32(tree + 0x5c, replacement);
+                answer(e.mem.alloc(a[1]))
+            });
         }
         if c.word(0) >= 2 {
             e.mem.set_u32(tree + 0x50, 0);
@@ -1409,7 +1435,7 @@ fn texture_names() {
     ))
     .string_families()
     .family(&SPEEDTREE)
-    .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5])])
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6])])
     .setup(move |e, c| setup(e, c, 0x00b0_d040))
     .run()
     .assert_same();

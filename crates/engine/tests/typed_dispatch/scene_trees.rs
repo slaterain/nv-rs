@@ -864,6 +864,55 @@ fn trees_model_update_levels() {
         .assert_same();
 }
 
+#[test]
+fn trees_model_update_branch_alpha_byte() {
+    let reached = std::rc::Rc::new(std::cell::Cell::new(0u8));
+    let observed = reached.clone();
+    Diff::new(entry!(0x0066_9a10, trees::model_update(Ptr<_>, Ptr<_>)))
+        .trees(0x0066_9a10)
+        .family(&SPEEDTREE)
+        .ignore_calls(&[0x00b0_51e0])
+        .inputs(&[
+            Input::Of(&[0]),
+            Input::Of(&[0x0001_0101]),
+            Input::Of(&[0]),
+            Input::Of(&[0x0002_0002]),
+            Input::Of(&[0]),
+            Input::Of(&[0]),
+            Input::Of(&[1]),
+            Input::F32Swept(0),
+            Input::Of(&[0, 1, 2, 3]),
+        ])
+        .float_sweep(0)
+        .setup(move |e, case| {
+            let args = model_update_world(e, case);
+            let tree = e.mem.u32(args[0] + 0xc);
+            let engine = e.mem.u32(tree);
+            // The camera is seven units away. This selects the last LOD with a positive level
+            // of detail, so the branch record copies the alpha from 01023cd8.
+            e.mem.set_f32(engine + 0x40, 8.0);
+            words(e, args[1] + 0x8c, &[8.0f32.to_bits(), TWO, HALF]);
+            let index = case.word(8);
+            let (alpha, expected) =
+                [(f32::NAN, 0), (-1.0, 255), (300.0, 44), (3.0e9, 0)][index as usize];
+            e.mem.set_f32(0x0102_3cd8, alpha);
+            let slot = 0x00ff_4c40;
+            set_slot(e, args[1], 0x134, slot);
+            let observed = observed.clone();
+            e.register_double(slot, move |_, a| {
+                if a[1] == 1 {
+                    assert_eq!(a[2], expected);
+                    observed.set(observed.get() | (1 << index));
+                }
+                ret(1)
+            });
+            args
+        })
+        .run()
+        .assert_same();
+    assert_eq!(reached.get(), 0xf);
+}
+
 // ---- SpeedTree ----
 
 #[test]
