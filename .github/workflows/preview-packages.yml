@@ -1,10 +1,14 @@
-name: Preview packages (Linux, macOS)
-# Builds the Linux and macOS preview packages (scripts/package-playtest.sh) and keeps them as this
-# run's artifacts, for the maintainer to download, check and publish BY HAND. CI has no game, so the
-# check that no data of the game's FalloutNV.exe is in the program (package-check --game --max-run
-# 4096, which the Windows package always makes) is never made here: it is made on the downloaded
+name: Preview packages (Linux, macOS, Windows ARM64)
+# Builds the Linux and macOS preview packages (scripts/package-playtest.sh) and the Windows ARM64
+# one (scripts/package-playtest.ps1), and keeps them as this run's artifacts, for the maintainer to
+# download, check and publish BY HAND. CI has no game, so the check that no data of the game's
+# FalloutNV.exe is in the program (package-check --game --max-run 4096, which the Windows x64
+# package always makes) is never made here: for Linux and macOS it is made on the downloaded
 # archive, unchanged, with scripts/check-unix-package.ps1 on Windows, which also refuses an archive
-# built from any branch but main and writes the CHECKED.txt published beside it. Two kinds:
+# built from any branch but main and writes the CHECKED.txt published beside it. The Windows ARM64
+# ZIP is checked against the game on an ARM64 Windows PC before it is published. The Windows x64
+# package is still built by hand with scripts/package-playtest.ps1 on a Windows PC with the game, so
+# its game check is always made there; this workflow builds only the ARM64 one. Two kinds:
 # - a test build (the default): --test-build, the archive's name ends in -test, no crash-reports.txt
 #   (it sends no crash reports), and BUILD.txt says the program was not checked against the game here;
 # - a release package (input "release"): --game-check-later, the release name, crash-reports.txt in
@@ -26,13 +30,16 @@ name: Preview packages (Linux, macOS)
 #   says it, read from the program): Ubuntu 22.04, Debian 12, Fedora 35 and later.
 # - macos-15: the oldest Apple silicon runner left (macos-14 is refused as "not supported" since
 #   2026-11); the program is built for macOS 11 or newer (MACOSX_DEPLOYMENT_TARGET below).
+# - windows-11-arm: GitHub's hosted Windows 11 ARM64 runner. The ARM64 game program and launcher
+#   are built there; the capture tools stay x64 and i686, as the x64 package has them (d3d9-capture
+#   reads CPUID, which ARM64 has no answer for), and Windows runs them under emulation.
 #
 # A workflow run by hand can only be started once it is on the default branch. NOT YET PROVEN as
 # written: the proving runs before the merge (43845435955) built the quick play profile; the first
 # hand-started run after the merge is the first release-profile build from scratch on these runners.
 # Record from it each job's time against timeout-minutes.
 #
-# Each job uses runners from the account's shared limit (20 jobs at a time); one run is two jobs.
+# Each job uses runners from the account's shared limit (20 jobs at a time); one run is three jobs.
 run-name: Preview packages ${{ inputs.version }} (${{ inputs.release && 'release' || 'test' }}) of ${{ inputs.commit || github.sha }}
 on:
   workflow_dispatch:
@@ -166,5 +173,81 @@ jobs:
           path: |
             dist/${{ env.NAME }}.tar.gz
             dist/${{ env.NAME }}.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 14
+  package-windows-arm64:
+    name: package (windows-arm64)
+    runs-on: windows-11-arm
+    # The optimised release build, as the x64 package, from scratch (no cache). The ARM64 runner's
+    # time is not measured yet: generous until the first run is recorded.
+    timeout-minutes: 240
+    env:
+      CARGO_BUILD_JOBS: 4
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      # The commit asked for (or this branch's head), with the whole history, as the Linux and
+      # macOS job has it: a release package must be on origin's main, and the script of this run's
+      # commit (github.sha) packages another commit when asked.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.commit || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: The commit and the package script
+        env:
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ($env:COMMIT) {
+            if ($env:COMMIT -notmatch '^[0-9a-f]{40}$') { throw "commit must be 40 lower-case hex digits: $env:COMMIT" }
+            if ($head -ne $env:COMMIT) { throw "checked out $head, not $env:COMMIT" }
+            # Only a commit of main is packaged here (a test build too): another commit's code
+            # would run in a run on main.
+            git merge-base --is-ancestor $env:COMMIT refs/remotes/origin/main
+            if ($LASTEXITCODE) { throw "commit $env:COMMIT is not on main" }
+          }
+          # This run's own package script, outside the checkout so that stays clean.
+          git show "${env:GITHUB_SHA}:scripts/package-playtest.ps1" | Set-Content -LiteralPath "$env:RUNNER_TEMP/package-playtest.ps1" -Encoding utf8
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "PACKAGER=$env:RUNNER_TEMP/package-playtest.ps1" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          Write-Host "Packaging $head with the package script of $env:GITHUB_SHA"
+      - name: Install the pinned Rust tools (rust-toolchain.toml)
+        run: |
+          rustup toolchain install
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          # aarch64 for the game program and the launcher; x86_64 and i686 for the capture tools
+          # the package keeps, as the x64 package builds them (they run under emulation).
+          rustup target add aarch64-pc-windows-msvc x86_64-pc-windows-msvc i686-pc-windows-msvc
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Build and package
+        env:
+          VERSION: ${{ inputs.version || 'ci-test' }}
+          RELEASE: ${{ inputs.release }}
+        run: |
+          # The 32-bit tools build with the pinned toolchain, not whatever "stable" is.
+          $toolchain = (rustup show active-toolchain).Split(' ')[0]
+          if ($env:RELEASE -eq 'true') {
+            $name = "nv-rs-preview-$env:VERSION-windows-arm64"
+          } else {
+            $name = "nv-rs-preview-$env:VERSION-windows-arm64-test"
+          }
+          "NAME=$name" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          $arguments = @('-Source', $PWD.Path, '-Version', $env:VERSION, '-System', 'windows-arm64', '-CargoProfile', 'play-opt', '-Toolchain32', $toolchain)
+          if ($env:RELEASE -eq 'true') {
+            & "$env:PACKAGER" @arguments -GameCheckLater
+          } else {
+            & "$env:PACKAGER" @arguments -TestBuild
+          }
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-Content "dist/$name/BUILD.txt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ env.NAME }}
+          path: |
+            dist/${{ env.NAME }}.zip
+            dist/${{ env.NAME }}.zip.sha256
           if-no-files-found: error
           retention-days: 14

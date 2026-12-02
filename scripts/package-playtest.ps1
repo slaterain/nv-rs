@@ -7,6 +7,18 @@
 #       [-TestBuild]     a package for testing, from a commit that is not on GitHub (yet): its BUILD.txt
 #                        says "test build, not for release" and its name ends in -test. Without this
 #                        flag the script refuses unless HEAD is on origin's main (BUILD.txt links to it).
+#                        With no -Game (a build on a machine without the game) the check against the
+#                        game is left out, as the Linux and macOS script's --test-build does.
+#       [-GameCheckLater]   a release package built where the game is not (GitHub's runners): named
+#                        and filled as a release package (crash-reports.txt in it), HEAD on origin's
+#                        main, and BUILD.txt says the check against the game was not made where it
+#                        was built: it is made on Windows before the package is published. Not with
+#                        -TestBuild or -Game.
+#       [-System windows-x64|windows-arm64]   which package (default windows-x64). windows-arm64
+#                        builds the game program and the launcher for aarch64-pc-windows-msvc; the
+#                        capture tools stay x64 and i686, as the x64 package has them (d3d9-capture
+#                        reads CPUID, which an ARM64 Windows has no answer for, and Windows runs
+#                        the x64 tools under emulation).
 #       [-UseBuilt]      use programs built before (with the flags below), under -Target
 #       [-Target DIR]    the Cargo target folder (default: target)
 #       [-CargoProfile release|play-opt]   the Cargo profile of the game program and the
@@ -17,12 +29,17 @@
 #                        commit can package another
 #       [-Toolchain32 stable]   the Rust toolchain that has i686-pc-windows-msvc, for the 32-bit tools
 #
-# The 32-bit tools need `rustup target add i686-pc-windows-msvc` on that toolchain once.
+# The 32-bit tools need `rustup target add i686-pc-windows-msvc` on that toolchain once. A Windows
+# ARM64 package also needs `rustup target add aarch64-pc-windows-msvc x86_64-pc-windows-msvc`
+# (aarch64 for the programs, x86_64 for the tools), built on an ARM64 Windows PC or cross-built
+# from an x64 one with MSVC's ARM64 build tools.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][ValidatePattern('^[a-zA-Z0-9][a-zA-Z0-9._-]+$')][string]$Version,
-    [Parameter(Mandatory)][string]$Game,
+    [string]$Game,
     [switch]$TestBuild,
+    [switch]$GameCheckLater,
+    [ValidateSet('windows-x64', 'windows-arm64')][string]$System = 'windows-x64',
     [switch]$UseBuilt,
     [string]$Target,
     [ValidateSet('release', 'play-opt')][string]$CargoProfile = 'release',
@@ -31,6 +48,12 @@ param(
     [string]$Out
 )
 $ErrorActionPreference = 'Stop'
+if ($GameCheckLater -and $TestBuild) {
+    throw '-GameCheckLater makes a release package, and -TestBuild a test one: give one of them'
+}
+if ($GameCheckLater -and $Game) {
+    throw '-GameCheckLater is for a machine without the game: with -Game the check is made here'
+}
 $root = if ($Source) {
     if (!(Test-Path -LiteralPath $Source -PathType Container)) { throw "-Source must be a checkout's folder, and this one is not there: $Source" }
     (Resolve-Path -LiteralPath $Source).Path
@@ -43,7 +66,12 @@ try {
     if ($LASTEXITCODE) { throw 'Package from a committed Git checkout.' }
     $dirty = git status --porcelain --untracked-files=normal
     if ($dirty) { throw 'Commit or remove untracked changes before packaging.' }
-    if (!(Test-Path -LiteralPath $Game -PathType Leaf)) { throw "-Game must be the game's FalloutNV.exe, and this file is not there: $Game" }
+    if ($Game -and !(Test-Path -LiteralPath $Game -PathType Leaf)) { throw "-Game must be the game's FalloutNV.exe, and this file is not there: $Game" }
+    # A release package is checked against the game, as the x64 package always is: here, or (with
+    # -GameCheckLater) on Windows before it is published.
+    if (!$TestBuild -and !$Game -and !$GameCheckLater) {
+        throw "a release package needs -Game (the game's FalloutNV.exe, only read): the check that no data of it is in the programs. Without the game make a test build (-TestBuild), or a release package checked on Windows before it is published (-GameCheckLater)."
+    }
     # BUILD.txt links to the commit, so a release package is only made from one GitHub has.
     if (!$TestBuild) {
         git fetch --quiet origin
@@ -64,11 +92,16 @@ try {
     $notice = Join-Path $root 'distribution/THIRD-PARTY-NOTICES.txt'
     if (!(Test-Path -LiteralPath $notice)) { throw 'Dependency notices must be assembled before packaging.' }
 
-    # The game program and the launcher in the profile's folder; the tools in release.
-    $programs = Join-Path $Target $CargoProfile
-    $x64 = Join-Path $Target 'release'
+    # The game program and the launcher in the profile's folder; the tools in release. A Windows
+    # ARM64 package builds its programs for aarch64 and keeps the capture tools x64: d3d9-capture
+    # reads CPUID, which an ARM64 Windows has no answer for, and Windows runs the x64 tools under
+    # emulation (as the task that asked for this package allows).
+    $arm = $System -eq 'windows-arm64'
+    $programArgs = if ($arm) { @('--target', 'aarch64-pc-windows-msvc') } else { @() }
+    $toolArgs = if ($arm) { @('--target', 'x86_64-pc-windows-msvc') } else { @() }
+    $programs = if ($arm) { Join-Path $Target "aarch64-pc-windows-msvc/$CargoProfile" } else { Join-Path $Target $CargoProfile }
+    $tools = if ($arm) { Join-Path $Target 'x86_64-pc-windows-msvc/release' } else { Join-Path $Target 'release' }
     $x86 = Join-Path $Target 'i686-pc-windows-msvc/release'
-    $tool = Join-Path $x64 'package-check.exe'
     if (!$UseBuilt) {
         # A static C runtime, because a new PC may not have the Visual C++ runtime. The build
         # machine's folders stay out of the programs.
@@ -76,10 +109,10 @@ try {
         $rustup = if ($env:RUSTUP_HOME) { $env:RUSTUP_HOME } else { Join-Path $env:USERPROFILE '.rustup' }
         $env:CARGO_ENCODED_RUSTFLAGS = @('-C', 'target-feature=+crt-static', "--remap-path-prefix=$root=nv-rs", "--remap-path-prefix=$registry=cargo", "--remap-path-prefix=$rustup=rustup") -join [char]0x1f
         $env:CARGO_TARGET_DIR = $Target
-        cargo build --profile $CargoProfile --locked -p nv-viewer -p nv-launcher
+        cargo build --profile $CargoProfile --locked @programArgs -p nv-viewer -p nv-launcher
         if ($LASTEXITCODE) { throw 'The game program or the launcher did not build.' }
         foreach ($manifest in @('d3d9-capture', 'package-check')) {
-            cargo build --release --locked --manifest-path "scripts/$manifest/Cargo.toml"
+            cargo build --release --locked @toolArgs --manifest-path "scripts/$manifest/Cargo.toml"
             if ($LASTEXITCODE) { throw "$manifest did not build." }
         }
         foreach ($manifest in @('nvapi-capture', 'dsound-capture')) {
@@ -89,7 +122,7 @@ try {
         Remove-Item Env:CARGO_ENCODED_RUSTFLAGS
     }
 
-    $name = "nv-rs-preview-$Version-windows-x64" + $(if ($TestBuild) { '-test' } else { '' })
+    $name = "nv-rs-preview-$Version-$System" + $(if ($TestBuild) { '-test' } else { '' })
     $stage = Join-Path $Out $name
     $zip = "$stage.zip"
     if ((Test-Path -LiteralPath $stage) -or (Test-Path -LiteralPath $zip)) { throw 'This package version already exists. Use a new version.' }
@@ -100,7 +133,7 @@ try {
     # Play.exe is the launcher's nv-rs program under the name the package has always had.
     Copy-Item -LiteralPath (Join-Path $programs 'nv-rs.exe') -Destination (Join-Path $stage 'Play.exe')
     Copy-Item -LiteralPath (Join-Path $programs 'nv-viewer.exe') -Destination (Join-Path $stage 'app/FalloutNV.exe')
-    Copy-Item -LiteralPath (Join-Path $x64 'd3d9-capture.exe') -Destination (Join-Path $stage 'app/tools/d3d9-capture.exe')
+    Copy-Item -LiteralPath (Join-Path $tools 'd3d9-capture.exe') -Destination (Join-Path $stage 'app/tools/d3d9-capture.exe')
     Copy-Item -LiteralPath (Join-Path $x86 'nvapi-capture.exe') -Destination (Join-Path $stage 'app/tools/nvapi-capture.exe')
     Copy-Item -LiteralPath (Join-Path $x86 'dsound-capture.exe') -Destination (Join-Path $stage 'app/tools/dsound-capture.exe')
     # The READ MEs (Play with mods, Mods, Import saves and Settings are the launcher's own entries).
@@ -138,8 +171,16 @@ try {
     }
     $sha = (Get-FileHash -LiteralPath (Join-Path $stage 'app/FalloutNV.exe') -Algorithm SHA256).Hash
     $source = if ($TestBuild) { 'test build, not for release' } else { "Source: https://github.com/slaterain/nv-rs/tree/$commit" }
-    @("nv-rs Windows preview $Version", "Source commit: $commit", "app\FalloutNV.exe SHA256: $sha", "Platform: Windows x64, Cargo profile $CargoProfile", $source) |
-        Set-Content -LiteralPath (Join-Path $stage 'BUILD.txt') -Encoding ascii
+    $platform = if ($arm) { 'Windows ARM64 (aarch64)' } else { 'Windows x64' }
+    $buildText = @("nv-rs Windows preview $Version", "Source commit: $commit", "app\FalloutNV.exe SHA256: $sha", "Platform: $platform, Cargo profile $CargoProfile", $source)
+    if (!$Game) {
+        if ($GameCheckLater) {
+            $buildText += "Checked against the game: not where it was built (no game there). A package the project publishes is checked first against the game's own FalloutNV.exe (package-check --game --max-run 4096: no data of the game's program in this program) on Windows before it is published."
+        } else {
+            $buildText += 'Checked against the game: not here (a test build).'
+        }
+    }
+    $buildText | Set-Content -LiteralPath (Join-Path $stage 'BUILD.txt') -Encoding ascii
 
     # What must not be in it: the file types first, then the build machine's traces and game data.
     $forbidden = '\.(esm|esp|bsa|nif|kf|dds|ogg|mp3|wav|lip|bik|fos|sdp|pdb|tsv|ini|log|dll|sym)$'
@@ -156,11 +197,14 @@ try {
     if ($shared.Count -eq 0) { throw 'scripts/package-needles.txt lists no needle.' }
     $needles += $shared
     # FUN_, DAT_ and LAB_ are the names a disassembler gives code and data nobody has named.
-    $programNeedles = @('fnv_decomp', '\target\release', "\target\$CargoProfile", 'FUN_', 'DAT_', 'LAB_') | Select-Object -Unique
+    $programNeedles = @('fnv_decomp', '\target\release', "\target\$CargoProfile", 'FUN_', 'DAT_', 'LAB_')
+    if ($arm) { $programNeedles += @("\target\aarch64-pc-windows-msvc\$CargoProfile", '\target\x86_64-pc-windows-msvc\release') }
+    $programNeedles = $programNeedles | Select-Object -Unique
     $checkArguments = @($stage) + ($needles | ForEach-Object { '--needle'; $_ }) + ($programNeedles | ForEach-Object { '--program-needle'; $_ })
     # Required: no run of the game's bytes longer than the C runtime's own tables (the longest seen
-    # is about 2 KB) in any program.
-    $checkArguments += @('--game', $Game, '--max-run', '4096')
+    # is about 2 KB) in any program. A build without the game (a test build, or -GameCheckLater)
+    # leaves this check to the Windows machine that checks the package before publishing.
+    if ($Game) { $checkArguments += @('--game', $Game, '--max-run', '4096') }
     # Every notice of distribution/notices.txt in licenses/ under its name.
     $checkArguments += @('--notices', $noticeList)
     # The crash service's file beside Play.exe, as the repository has it (a public key only), in a
@@ -168,7 +212,7 @@ try {
     if (!$TestBuild) {
         $checkArguments += @('--crash-reports', (Join-Path $root 'distribution/crash-reports.txt'))
     }
-    & (Join-Path $x64 'package-check.exe') @checkArguments
+    & (Join-Path $tools 'package-check.exe') @checkArguments
     if ($LASTEXITCODE) { throw 'package-check found something that must not be in the package.' }
 
     Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
