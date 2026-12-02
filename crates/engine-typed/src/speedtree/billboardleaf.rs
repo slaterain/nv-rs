@@ -239,6 +239,7 @@ pub fn assign(
 /// then `operator=` from `this` into the new object, which is returned. A
 /// failed allocation still runs the assignment on the null pointer, as the
 /// exe does.
+/// The exception frame is not translated (ADR-0013); it only runs destructors on unwind.
 // Typed from 00b403a0
 pub fn clone_leaf(e: &mut Engine, this: Ptr<CBillboardLeaf>) -> Ptr<CBillboardLeaf> {
     let memory = e
@@ -354,6 +355,7 @@ fn set_color_in_frame(
 ///   `"malformed billboard leaf"`.
 ///
 /// Returns the leaf.
+/// The exception frame is not translated (ADR-0013); it only runs destructors on unwind.
 // Typed from 00b405c0
 pub fn parse(e: &mut Engine, file: Ptr<CTreeFileAccess>) -> Ptr<CBillboardLeaf> {
     // The exe's frame (`EBP` frame, exception record, `SUB ESP,0x198`, the cookie): 0x1a8

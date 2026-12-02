@@ -98,6 +98,7 @@ pub fn insert_word(
 /// beyond the old end filled with the local (`00b16cd0`) and `where..` overwritten with it;
 /// otherwise the last `count` elements are copy-constructed at the end (`00b16e40`), the rest
 /// moved up backwards (`00b16a10`) and `where..` overwritten.
+/// The exception frame is not translated (ADR-0013), including its catch-and-rethrow cleanup.
 // Typed from 00b157e0
 pub fn insert_flares(
     e: &mut Engine,
@@ -224,6 +225,7 @@ pub fn insert_flares(
 /// above the room left reports a length error (`00b0fb80`); growth copies with `00b177e0` and
 /// fills with `00b36b10`; a shorter tail fills the gap with `00b167e0`; otherwise the last
 /// elements are copied to the end and the rest moved up with `00b16a60`.
+/// The exception frame is not translated (ADR-0013), including its catch-and-rethrow cleanup.
 // Typed from 00b16070
 pub fn insert_words(
     e: &mut Engine,

@@ -6,8 +6,7 @@ use engine_core::typed_call;
 use engine_core::x87::x87_quiet;
 use engine_core::{args, Engine};
 
-const OPERATOR_NEW: u32 = 0x0040_1000;
-const OPERATOR_DELETE: u32 = 0x0040_1030;
+use super::branch::{OPERATOR_DELETE, OPERATOR_NEW};
 const PARSE_ERROR_FROM_STRING: u32 = 0x00b0_9480;
 const CXX_THROW_EXCEPTION: u32 = 0x00ec_7894;
 const SPLINE_CONSTRUCTOR: u32 = 0x00b3_7590;
@@ -72,6 +71,7 @@ const FILE_INDEX: u32 = 0;
 /// `CIdvBezierSpline` default constructor) in the order flexibility,
 /// gravity, radius, start angle, radius scale, length. The disturbance,
 /// flexibility scale and angle profile curves stay null. Returns `this`.
+/// The exception frame is not translated (ADR-0013); it only runs destructors on unwind.
 // Typed from 00b3f310
 pub fn construct(e: &mut Engine, this: Ptr<SIdvBranchInfo>) -> Ptr<SIdvBranchInfo> {
     e.set(this, SIdvBranchInfo::m_nCrossSectionSegments, 6);
@@ -302,6 +302,7 @@ fn parse_flag(e: &mut Engine, file: Ptr) -> bool {
 /// 0x177f and 0x1780 the two tile flags (one byte each from the file's byte
 /// vector). Any other tag, an end tag as the first one included, throws
 /// `"malformed general branch information"`. Returns the new object.
+/// The exception frame is not translated (ADR-0013); it only runs destructors on unwind.
 // Typed from 00b3f8e0
 pub fn parse(e: &mut Engine, file: Ptr) -> Ptr<SIdvBranchInfo> {
     let memory = e

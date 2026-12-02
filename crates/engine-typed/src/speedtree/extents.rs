@@ -42,6 +42,7 @@ pub fn construct_vtable(e: &mut Engine, this: Ptr) {
 /// The extents box constructor (identified from the code; `fastcall`): constructs the minimum
 /// point (`+0`) and the maximum point (`+0x18`) as `CVec`s (`00b3c470`) and resets the box
 /// (`00b3cc30`). Returns `this`.
+/// The exception frame is not translated (ADR-0013); it only runs destructors on unwind.
 // Typed from 00b3c930
 pub fn construct_box(e: &mut Engine, this: Ptr) -> Ptr {
     e.call(CVEC_CONSTRUCT, &args![this]);
@@ -56,6 +57,7 @@ pub fn construct_box(e: &mut Engine, this: Ptr) -> Ptr {
 /// other's is larger (ordered compares; a NaN never updates; the values copied through the
 /// x87 stack), copies the local over the result box and runs the empty destructors of its two
 /// points. Returns the result box.
+/// The exception frame is not translated (ADR-0013); it only runs destructors on unwind.
 // Typed from 00b3c9a0
 pub fn union_boxes(e: &mut Engine, this: Ptr, out: Ptr, other: Ptr) -> Ptr {
     e.with_stack(0x30, |e, local| {
@@ -88,6 +90,7 @@ pub fn union_boxes(e: &mut Engine, this: Ptr, out: Ptr, other: Ptr) -> Ptr {
 /// point, in the exe's order (the three minimum compares, then the three maximum compares); the
 /// result is copied over the result box and the empty destructors of the local's two points
 /// run. Returns the result box.
+/// The exception frame is not translated (ADR-0013); it only runs destructors on unwind.
 // Typed from 00b3caa0
 pub fn include_point(e: &mut Engine, this: Ptr, out: Ptr, point: Ptr) -> Ptr {
     e.with_stack(0x30, |e, local| {
@@ -173,6 +176,7 @@ pub fn construct_owner(e: &mut Engine, this: Ptr) -> Ptr {
 /// the array at `+0x54` (and clears it), when `+0x4C` is set frees each of its `+0x44` entries
 /// and the array itself (and clears it), frees the array at `+0x50` (and clears it), destructs
 /// the vector at `+0x10` (`00b3db50`) and frees its first word's block.
+/// The exception frame is not translated (ADR-0013); it only runs destructors on unwind.
 // Typed from 00b3ce30
 pub fn destroy_owner(e: &mut Engine, this: Ptr) {
     let base = this.addr();

@@ -135,6 +135,7 @@ fn buy(
 
 /// Frees the block the object's first word points at (identified from the code; `fastcall`:
 /// `MemoryManager::Deallocate` of `*this`, the container proxy of a vector).
+/// The exception frame is not translated (ADR-0013); it only runs destructors on unwind.
 // Typed from 00b0e1a0
 pub fn free_proxy(e: &mut Engine, this: Ptr) {
     let block = e.mem.u32(this.addr());

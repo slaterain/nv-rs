@@ -39,25 +39,24 @@ use engine_core::{entry, AbiFn};
 use run_00b0eca0::{CheckedIterator, StlVector};
 use run_00b32410::{WindEngine, WindInfo};
 
+pub mod basic_vectors;
 pub mod billboardleaf;
 pub mod branch;
 pub mod branchinfo;
-pub mod checked_vectors;
 pub mod extents;
 pub mod flare_vectors;
 pub mod geometry;
 pub mod geometry_storage;
 pub mod idv_random;
-pub mod parts_layout;
-pub mod strip_vectors;
-pub mod texture_vectors;
-
 pub mod indexedgeometry;
+pub mod parts_layout;
 pub mod random;
 pub mod run_00b0eca0;
 pub mod run_00b32410;
 pub mod speedtreert;
 pub mod spline;
+pub mod strip_vectors;
+pub mod texture_vectors;
 pub mod tree_file;
 
 /// This family's bit: what each `typed_call!` of it names.
@@ -463,16 +462,16 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00b3_ff90, branchinfo::set_start_angle(Ptr<branchinfo::SIdvBranchInfo>, Ptr)),
         entry!(0x00b4_0000, branchinfo::set_angle_profile(Ptr<branchinfo::SIdvBranchInfo>, Ptr)),
         entry!(0x00b3_f8e0, branchinfo::parse(Ptr) -> Ptr<branchinfo::SIdvBranchInfo>),
-        entry!(0x00b0_e1a0, checked_vectors::free_proxy(Ptr)),
-        entry!(0x00b0_e200, checked_vectors::resize_bytes(Ptr<parts_layout::StlVector>, u32, u8)),
-        entry!(0x00b0_e3e0, checked_vectors::insert_byte(Ptr<parts_layout::StlVector>, Ptr, u32, u32, Ptr) -> Ptr),
-        entry!(0x00b0_e510, checked_vectors::erase_bytes(Ptr<parts_layout::StlVector>, Ptr, u32, u32, u32, u32) -> Ptr),
-        entry!(0x00b0_e600, checked_vectors::insert_int(Ptr<parts_layout::StlVector>, Ptr, u32, u32, Ptr) -> Ptr),
-        entry!(0x00b0_e730, checked_vectors::buy_ints(Ptr<parts_layout::StlVector>, u32) -> bool),
-        entry!(0x00b0_e7f0, checked_vectors::tidy_ints(Ptr<parts_layout::StlVector>)),
-        entry!(0x00b0_e880, checked_vectors::insert_struct(Ptr<parts_layout::StlVector>, Ptr, u32, u32, Ptr) -> Ptr),
-        entry!(0x00b0_e9c0, checked_vectors::buy_structs(Ptr<parts_layout::StlVector>, u32) -> bool),
-        entry!(0x00b0_ea80, checked_vectors::tidy_structs(Ptr<parts_layout::StlVector>)),
+        entry!(0x00b0_e1a0, basic_vectors::free_proxy(Ptr)),
+        entry!(0x00b0_e200, basic_vectors::resize_bytes(Ptr<parts_layout::StlVector>, u32, u8)),
+        entry!(0x00b0_e3e0, basic_vectors::insert_byte(Ptr<parts_layout::StlVector>, Ptr, u32, u32, Ptr) -> Ptr),
+        entry!(0x00b0_e510, basic_vectors::erase_bytes(Ptr<parts_layout::StlVector>, Ptr, u32, u32, u32, u32) -> Ptr),
+        entry!(0x00b0_e600, basic_vectors::insert_int(Ptr<parts_layout::StlVector>, Ptr, u32, u32, Ptr) -> Ptr),
+        entry!(0x00b0_e730, basic_vectors::buy_ints(Ptr<parts_layout::StlVector>, u32) -> bool),
+        entry!(0x00b0_e7f0, basic_vectors::tidy_ints(Ptr<parts_layout::StlVector>)),
+        entry!(0x00b0_e880, basic_vectors::insert_struct(Ptr<parts_layout::StlVector>, Ptr, u32, u32, Ptr) -> Ptr),
+        entry!(0x00b0_e9c0, basic_vectors::buy_structs(Ptr<parts_layout::StlVector>, u32) -> bool),
+        entry!(0x00b0_ea80, basic_vectors::tidy_structs(Ptr<parts_layout::StlVector>)),
         entry!(0x00b3_c910, extents::construct_vtable(Ptr)),
         entry!(0x00b3_c930, extents::construct_box(Ptr) -> Ptr),
         entry!(0x00b3_c9a0, extents::union_boxes(Ptr, Ptr, Ptr) -> Ptr),

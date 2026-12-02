@@ -278,6 +278,7 @@ pub fn copy_elements(e: &mut Engine, first: u32, last: u32, dest: u32) -> u32 {
 /// `last`, `dest`, the allocator and two tag bytes not read): copy-constructs each element of
 /// `first..last` at `dest` (`00b2e740`), 0x54 bytes apart; a null destination is skipped.
 /// Returns the end of the destination.
+/// The exception frame is not translated (ADR-0013), including its catch-and-rethrow cleanup.
 // Typed from 00b2e570
 pub fn construct_range(
     e: &mut Engine,
@@ -339,6 +340,7 @@ pub fn copy_element(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
 /// constructs the vector members (`+0x28` the triangle counts, `+0x40` and `+0x58` the strip
 /// vectors, `+0x70` the colours, `+0x88`..`+0x118` the float vectors, `+0x130` and `+0x178`
 /// the byte vectors, `+0x148` and `+0x160` float vectors). Returns `this`.
+/// The exception frame is not translated (ADR-0013); it only runs destructors on unwind.
 // Typed from 00b2e810
 pub fn construct(
     e: &mut Engine,
@@ -405,6 +407,7 @@ pub fn construct(
 /// word vectors with `0065f240`, the strips with `00b331c0`) and frees its container proxy, and
 /// tidies and frees the proxies of the two strip-length and triangle-count vectors
 /// (`00b32c60`, `00b17f50` then `00b39460`).
+/// The exception frame is not translated (ADR-0013); it only runs destructors on unwind.
 // Typed from 00b2e9c0
 pub fn destruct(e: &mut Engine, this: Ptr<CIndexedGeometry>) {
     let base = this.addr();
@@ -450,6 +453,7 @@ pub fn destruct(e: &mut Engine, this: Ptr<CIndexedGeometry>) {
 /// stored as the level's count. At the end the vertex counters are reset (`00b30da0`) and the
 /// geometry's `m_vStripLengths`, `m_vStrips` and `m_vTriangleCounts` are assigned the new
 /// vectors; the working vectors are then destroyed.
+/// The exception frame is not translated (ADR-0013); it only runs destructors on unwind.
 // Typed from 00b2ed70
 pub fn join_strips(e: &mut Engine, this: Ptr<CIndexedGeometry>, flag: u8) {
     let base = this.addr();
@@ -673,6 +677,7 @@ fn stitch(
 /// (`00b3caa0`, called on the extents with a 0x30-byte result slot and the point) and the
 /// result slot copied over the extents; the two temporaries' empty destructors run after each
 /// vertex.
+/// The exception frame is not translated (ADR-0013); it only runs destructors on unwind.
 // Typed from 00b2fa30
 pub fn compute_extents(e: &mut Engine, this: Ptr<CIndexedGeometry>, extents: Ptr) {
     let coords = this.addr() + COORDS_AT;

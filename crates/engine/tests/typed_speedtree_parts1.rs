@@ -8,7 +8,7 @@ use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_core::typed::leaf;
 use engine_typed::speedtree::{
-    self, billboardleaf, branchinfo, checked_vectors, extents, flare_vectors, geometry_storage,
+    self, basic_vectors, billboardleaf, branchinfo, extents, flare_vectors, geometry_storage,
     parts_layout, strip_vectors, texture_vectors,
 };
 use engine_typed::{crt, forms};
@@ -273,6 +273,10 @@ fn inputs(address: u32, e: &mut Engine, c: &Case) -> Vec<u32> {
             vec![v, n % 6]
         }
         0x00b3_1480 | 0x00b3_1c00 | 0x00b3_19e0 | 0x00b3_2120 => {
+            if n == 10 && matches!(address, 0x00b3_19e0 | 0x00b3_2120) {
+                e.map(0, 0x1000);
+                return vec![0];
+            }
             let v = block(e, 24);
             rows(
                 e,
@@ -286,6 +290,15 @@ fn inputs(address: u32, e: &mut Engine, c: &Case) -> Vec<u32> {
         0x00b3_14f0 | 0x00b3_1c70 => {
             let short = address == 0x00b3_14f0;
             let v = block(e, 24);
+            if n == 10 {
+                // Destroying element zero empties the aliased source before the second count.
+                rows(e, v, 1, 1, short);
+                let other = e.mem.u32(v + 12);
+                let first = e.mem.u32(other + 12);
+                e.mem.set_u32(other + 16, first + 2 * 24);
+                e.register(0x0040_1030, |_, _| ret(0));
+                return vec![v, other];
+            }
             let other = block(e, 24);
             let (len, cap, source) = match n % 6 {
                 0 => (2, 4, 0),
@@ -399,6 +412,18 @@ fn inputs(address: u32, e: &mut Engine, c: &Case) -> Vec<u32> {
             let g = geometry(e, n % 6);
             if n == 6 {
                 vector_at(e, g + 0x88, 12, 1, 1);
+            }
+            if n == 9 || n == 10 {
+                // Keep both rows allocated, but shorten the checked vector's logical range.
+                let rows = g + if n == 9 { 0x58 } else { 0x40 };
+                let first = e.mem.u32(rows + 12);
+                e.mem.set_u32(rows + 16, first + 24);
+            }
+            if n == 11 {
+                // The strip pointers still have three entries; only one length is in range.
+                let row = e.mem.u32(g + 0x40 + 12);
+                let first = e.mem.u32(row + 12);
+                e.mem.set_u32(row + 16, first + 2);
             }
             vec![g, n / 6]
         }
@@ -1110,18 +1135,18 @@ fn branchinfo_parse() {
 }
 
 #[test]
-fn checked_vectors_free_proxy() {
-    Diff::new(entry!(0x00b0_e1a0, checked_vectors::free_proxy(Ptr)))
+fn basic_vectors_free_proxy() {
+    Diff::new(entry!(0x00b0_e1a0, basic_vectors::free_proxy(Ptr)))
         .parts(0x00b0_e1a0, false)
         .run()
         .assert_same();
 }
 
 #[test]
-fn checked_vectors_resize_bytes() {
+fn basic_vectors_resize_bytes() {
     Diff::new(entry!(
         0x00b0_e200,
-        checked_vectors::resize_bytes(Ptr<parts_layout::StlVector>, u32, u8)
+        basic_vectors::resize_bytes(Ptr<parts_layout::StlVector>, u32, u8)
     ))
     .parts(0x00b0_e200, false)
     .run()
@@ -1129,10 +1154,10 @@ fn checked_vectors_resize_bytes() {
 }
 
 #[test]
-fn checked_vectors_insert_byte() {
+fn basic_vectors_insert_byte() {
     Diff::new(entry!(
         0x00b0_e3e0,
-        checked_vectors::insert_byte(Ptr<parts_layout::StlVector>, Ptr, u32, u32, Ptr) -> Ptr
+        basic_vectors::insert_byte(Ptr<parts_layout::StlVector>, Ptr, u32, u32, Ptr) -> Ptr
     ))
     .parts(0x00b0_e3e0, false)
     .run()
@@ -1140,10 +1165,10 @@ fn checked_vectors_insert_byte() {
 }
 
 #[test]
-fn checked_vectors_erase_bytes() {
+fn basic_vectors_erase_bytes() {
     Diff::new(entry!(
         0x00b0_e510,
-        checked_vectors::erase_bytes(Ptr<parts_layout::StlVector>, Ptr, u32, u32, u32, u32) -> Ptr
+        basic_vectors::erase_bytes(Ptr<parts_layout::StlVector>, Ptr, u32, u32, u32, u32) -> Ptr
     ))
     .parts(0x00b0_e510, false)
     .run()
@@ -1151,10 +1176,10 @@ fn checked_vectors_erase_bytes() {
 }
 
 #[test]
-fn checked_vectors_insert_int() {
+fn basic_vectors_insert_int() {
     Diff::new(entry!(
         0x00b0_e600,
-        checked_vectors::insert_int(Ptr<parts_layout::StlVector>, Ptr, u32, u32, Ptr) -> Ptr
+        basic_vectors::insert_int(Ptr<parts_layout::StlVector>, Ptr, u32, u32, Ptr) -> Ptr
     ))
     .parts(0x00b0_e600, false)
     .run()
@@ -1162,10 +1187,10 @@ fn checked_vectors_insert_int() {
 }
 
 #[test]
-fn checked_vectors_buy_ints() {
+fn basic_vectors_buy_ints() {
     Diff::new(entry!(
         0x00b0_e730,
-        checked_vectors::buy_ints(Ptr<parts_layout::StlVector>, u32) -> bool
+        basic_vectors::buy_ints(Ptr<parts_layout::StlVector>, u32) -> bool
     ))
     .parts(0x00b0_e730, false)
     .run()
@@ -1173,10 +1198,10 @@ fn checked_vectors_buy_ints() {
 }
 
 #[test]
-fn checked_vectors_tidy_ints() {
+fn basic_vectors_tidy_ints() {
     Diff::new(entry!(
         0x00b0_e7f0,
-        checked_vectors::tidy_ints(Ptr<parts_layout::StlVector>)
+        basic_vectors::tidy_ints(Ptr<parts_layout::StlVector>)
     ))
     .parts(0x00b0_e7f0, false)
     .run()
@@ -1184,10 +1209,10 @@ fn checked_vectors_tidy_ints() {
 }
 
 #[test]
-fn checked_vectors_insert_struct() {
+fn basic_vectors_insert_struct() {
     Diff::new(entry!(
         0x00b0_e880,
-        checked_vectors::insert_struct(Ptr<parts_layout::StlVector>, Ptr, u32, u32, Ptr) -> Ptr
+        basic_vectors::insert_struct(Ptr<parts_layout::StlVector>, Ptr, u32, u32, Ptr) -> Ptr
     ))
     .parts(0x00b0_e880, false)
     .run()
@@ -1195,10 +1220,10 @@ fn checked_vectors_insert_struct() {
 }
 
 #[test]
-fn checked_vectors_buy_structs() {
+fn basic_vectors_buy_structs() {
     Diff::new(entry!(
         0x00b0_e9c0,
-        checked_vectors::buy_structs(Ptr<parts_layout::StlVector>, u32) -> bool
+        basic_vectors::buy_structs(Ptr<parts_layout::StlVector>, u32) -> bool
     ))
     .parts(0x00b0_e9c0, false)
     .run()
@@ -1206,10 +1231,10 @@ fn checked_vectors_buy_structs() {
 }
 
 #[test]
-fn checked_vectors_tidy_structs() {
+fn basic_vectors_tidy_structs() {
     Diff::new(entry!(
         0x00b0_ea80,
-        checked_vectors::tidy_structs(Ptr<parts_layout::StlVector>)
+        basic_vectors::tidy_structs(Ptr<parts_layout::StlVector>)
     ))
     .parts(0x00b0_ea80, false)
     .run()
@@ -1533,8 +1558,8 @@ fn flare_vectors_advance_flares() {
 
 #[test]
 fn rounding_remap_subnormal_product() {
-    // The product has to round at 24 bits before it becomes a subnormal: 00400002 on main,
-    // 00400003 on loader threads. This reaches the remap, the native push and the real vector.
+    // With nonzero low = 00100001, main's rounded product gives 00480001; a plain double
+    // product gives 00480002. This reaches the remap, the native push and the real vector.
     for control in ROUNDING_BY_THREAD {
         Diff::new(entry!(
             0x00b3_1070,
@@ -1554,9 +1579,13 @@ fn rounding_remap_subnormal_product() {
             let indices = vector_at(e, g + 0x130, 1, 1, 1);
             e.mem.set_u8(indices, 5);
             let coords = vector_at(e, g + 0x118, 4, 2, 2);
-            words(e, coords, &[0x3f00_0004, 0x3f00_0004]);
+            words(e, coords, &[0x3f00_0002, 0x3f00_0002]);
             let rect = block(e, 24);
-            words(e, rect, &[0x0080_0001, 0x0080_0001, 0, 0, 0, 0]);
+            words(
+                e,
+                rect,
+                &[0x0080_0000, 0x0080_0000, 0x0010_0001, 0, 0, 0x0010_0001],
+            );
             e.register(0x00b0_d7a0, |_, _| ret(0));
             vec![g, 5, rect]
         })

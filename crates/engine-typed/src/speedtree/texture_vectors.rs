@@ -56,6 +56,7 @@ pub fn tidy(e: &mut Engine, this: Ptr<StlVector>) {
 /// `where..` assigned the local (`00b2e680`); otherwise the last `count` elements are
 /// copy-constructed at the end (`00b3e4a0`), the rest assigned up backwards (`00b3e520`) and
 /// `where..` assigned the local. The local's string is tidied last.
+/// The exception frame is not translated (ADR-0013), including its catch-and-rethrow cleanup.
 // Typed from 00b3dbd0
 pub fn insert(
     e: &mut Engine,
@@ -263,6 +264,7 @@ pub fn copy_backward(
 /// `count`, `value`, the allocator and two tag bytes not read): copy-constructs `*value`
 /// (`00b2e740`) at `count` places from `dest`, 0x54 bytes apart; a null destination is
 /// skipped.
+/// The exception frame is not translated (ADR-0013), including its catch-and-rethrow cleanup.
 // Typed from 00b3e5b0
 pub fn fill_texture_elements(
     e: &mut Engine,

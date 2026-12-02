@@ -26,7 +26,7 @@ const FLIP_TEXTURE_V: u32 = 0x00b0_d7a0;
 /// the clear, the copy-assign and its erase of a tail, the copy to a range, the uninitialised
 /// copy, and the element destructor.
 struct VectorOfVectors {
-    clear: u32,
+    clear: fn(&mut Engine, Ptr<StlVector>),
     assign_range: u32,
     erase_tail: u32,
     assign_into: u32,
@@ -35,7 +35,7 @@ struct VectorOfVectors {
 }
 
 const STRIP_LENGTHS: VectorOfVectors = VectorOfVectors {
-    clear: 0x00b3_19e0,
+    clear: |e, this| typed_call!(FAMILY, 0x00b3_19e0, clear_lengths(e, this)),
     assign_range: 0x00b3_5f60,
     erase_tail: 0x00b3_2bb0,
     assign_into: 0x00b3_5a90,
@@ -44,7 +44,7 @@ const STRIP_LENGTHS: VectorOfVectors = VectorOfVectors {
 };
 
 const STRIPS: VectorOfVectors = VectorOfVectors {
-    clear: 0x00b3_2120,
+    clear: |e, this| typed_call!(FAMILY, 0x00b3_2120, clear_strips(e, this)),
     assign_range: 0x00b3_6000,
     erase_tail: 0x00b3_3110,
     assign_into: 0x00b3_5b60,
@@ -126,11 +126,7 @@ fn assign_vector(
     }
     let source_count = elements_between(e.mem.u32(source + 0x0C), e.mem.u32(source + 0x10));
     if source_count == 0 {
-        match callees.clear {
-            0x00b3_19e0 => typed_call!(FAMILY, 0x00b3_19e0, clear_lengths(e, this)),
-            0x00b3_2120 => typed_call!(FAMILY, 0x00b3_2120, clear_strips(e, this)),
-            _ => unreachable!(),
-        }
+        (callees.clear)(e, this);
         return this;
     }
     let source_count = elements_between(e.mem.u32(source + 0x0C), e.mem.u32(source + 0x10));
@@ -298,6 +294,7 @@ pub fn remap_texture_coords(e: &mut Engine, this: Ptr<CIndexedGeometry>, texture
 /// The sized constructor of a vector of 4-byte elements (identified from the code; `this` and the
 /// element count): constructs the proxy (`00b326e0`) and fills the vector with `count` copies
 /// of a zero word (`00b32600`). Returns `this`.
+/// The exception frame is not translated (ADR-0013); it only runs destructors on unwind.
 // Typed from 00b311b0
 pub fn construct_counts(e: &mut Engine, this: Ptr, count: u32) -> Ptr {
     // `PUSH ECX` reserves the proxy constructor's by-value allocator word (`00b326e0` ends
@@ -331,6 +328,7 @@ pub fn word_element_at(e: &mut Engine, this: Ptr<StlVector>, index: u32) -> u32 
 /// `fastcall`): makes the container proxy (`0044d670`; its first word is the vector) and stores
 /// it at the vector's start, then sets up empty storage (`00b1f590` with a count of 0).
 /// Returns `this`.
+/// The exception frame is not translated (ADR-0013); it only runs destructors on unwind.
 // Typed from 00b31270
 pub fn construct_rows(e: &mut Engine, this: Ptr<StlVector>) -> Ptr<StlVector> {
     construct_proxy(e, this.addr());
@@ -342,6 +340,7 @@ pub fn construct_rows(e: &mut Engine, this: Ptr<StlVector>) -> Ptr<StlVector> {
 /// element count): builds the proxy, a default element at a local (`00b336a0`), fills the
 /// vector with `count` copies of it (`00b32780`), destroys the local (`00b34d90`) and frees its
 /// proxy. Returns `this`.
+/// The exception frame is not translated (ADR-0013); it only runs destructors on unwind.
 // Typed from 00b31350
 pub fn construct_lengths(e: &mut Engine, this: Ptr, count: u32) -> Ptr {
     construct_sized(e, this, count, (0x00b3_36a0, 0x00b3_2780, 0x00b3_4d90));
@@ -350,6 +349,7 @@ pub fn construct_lengths(e: &mut Engine, this: Ptr, count: u32) -> Ptr {
 
 /// The destructor of the strip-lengths vector (identified from the code; `fastcall`): tidies it
 /// (`00b32c60`) and frees its container proxy.
+/// The exception frame is not translated (ADR-0013); it only runs destructors on unwind.
 // Typed from 00b31480
 pub fn destroy_lengths(e: &mut Engine, this: Ptr<StlVector>) {
     e.call(0x00b3_2c60, &args![this]);
@@ -360,6 +360,7 @@ pub fn destroy_lengths(e: &mut Engine, this: Ptr<StlVector>) {
 /// `operator=` of the strip-lengths vector (identified from the code): see [`assign_vector`]
 /// with the callees `00b319e0` (clear), `00b35f60`, `00b32bb0`, `00b35a90`, `00b368d0` and the
 /// element destructor `00b34d90`. Returns `this`.
+/// The exception frame is not translated (ADR-0013); it only runs destructors on unwind.
 // Typed from 00b314f0
 pub fn assign_lengths(
     e: &mut Engine,
@@ -394,6 +395,7 @@ pub fn clear_lengths(e: &mut Engine, this: Ptr<StlVector>) {
 /// The sized constructor of the strips vector (identified from the code; `this` and the element
 /// count): the construction of `00b31350` with the element helpers `00b17db0` (default element),
 /// `00b32ce0` (fill) and `00b17f50` (destroy). Returns `this`.
+/// The exception frame is not translated (ADR-0013); it only runs destructors on unwind.
 // Typed from 00b31ad0
 pub fn construct_strips(e: &mut Engine, this: Ptr, count: u32) -> Ptr {
     construct_sized(e, this, count, (0x00b1_7db0, 0x00b3_2ce0, 0x00b1_7f50));
@@ -402,6 +404,7 @@ pub fn construct_strips(e: &mut Engine, this: Ptr, count: u32) -> Ptr {
 
 /// The destructor of the strips vector (identified from the code; `fastcall`): tidies it
 /// (`00b331c0`) and frees its container proxy.
+/// The exception frame is not translated (ADR-0013); it only runs destructors on unwind.
 // Typed from 00b31c00
 pub fn destroy_strips(e: &mut Engine, this: Ptr<StlVector>) {
     e.call(0x00b3_31c0, &args![this]);
@@ -412,6 +415,7 @@ pub fn destroy_strips(e: &mut Engine, this: Ptr<StlVector>) {
 /// `operator=` of the strips vector (identified from the code): see [`assign_vector`] with the
 /// callees `00b32120` (clear), `00b36000`, `00b33110`, `00b35b60`, `00b369f0` and the element
 /// destructor `00b17f50`. Returns `this`.
+/// The exception frame is not translated (ADR-0013); it only runs destructors on unwind.
 // Typed from 00b31c70
 pub fn assign_strips(
     e: &mut Engine,
