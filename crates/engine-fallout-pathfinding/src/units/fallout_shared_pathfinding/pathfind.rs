@@ -4856,7 +4856,7 @@ pub fn fn_006d62e0(e: &mut Engine, request: Ptr, results: Ptr) -> u32 {
         e.call(NAV_HOLDER_CONSTRUCT, &args![holder]);
         let crouch_flag = fn_006d6db0(e, request);
         e.mem.set_u8(f.at(-0xd5), crouch_flag);
-        let hide_flag = fn_006d6e30(e, request);
+        let hide_flag = e.call(0x006d_6e30, &args![request]).u8();
         e.mem.set_u8(f.at(-0x4d), hide_flag);
 
         let finish = |e: &mut Engine, count: u32| {
@@ -4981,11 +4981,11 @@ pub fn fn_006d62e0(e: &mut Engine, request: Ptr, results: Ptr) -> u32 {
                 let direction_y = e.mem.f32(f.at(-0x74)) as f64;
                 let mut side = ((center_x - threat_x) * direction_x
                     + (center_y - threat_y) * direction_y) as f32;
-                if fn_006d6df0(e, request) != 0 {
+                if e.call(0x006d_6df0, &args![request]).u8() != 0 {
                     side = -side;
                 }
                 let on_the_near_side = (side as f64) > e.global::<f64>(ZERO_DOUBLE);
-                if fn_006d6dd0(e, request) == 0 && !on_the_near_side {
+                if e.call(0x006d_6dd0, &args![request]).u8() == 0 && !on_the_near_side {
                     continue;
                 }
 
@@ -5123,7 +5123,7 @@ pub fn fn_006d62e0(e: &mut Engine, request: Ptr, results: Ptr) -> u32 {
                     // Where the key goes among the keys found so far.
                     let mut position = 0u32;
                     while position < count {
-                        let farthest_first = fn_006d6e10(e, request) != 0;
+                        let farthest_first = e.call(0x006d_6e10, &args![request]).u8() != 0;
                         let slot = typed_call!(
                             leaf::FAMILY,
                             0x0087_7a30,
@@ -5900,7 +5900,10 @@ pub fn fn_006d7ca0(e: &mut Engine, grid_map_slot: Ptr, locations: Ptr, headings:
     with_frame(e, 0x140, |e, f| {
         let slot = grid_map_slot.addr();
         let grid_map = held(e, slot);
-        if !fn_006d7f00(e, Ptr::new(grid_map)) {
+        if !e
+            .call(0x006d_7f00, &args![Ptr::<u32>::new(grid_map)])
+            .bool()
+        {
             return false;
         }
         let memory = e.call(OBJECT_ALLOCATE, &args![0x50u32]).u32();
@@ -5959,7 +5962,9 @@ pub fn fn_006d7ca0(e: &mut Engine, grid_map_slot: Ptr, locations: Ptr, headings:
                 break;
             }
             let los_map = held(e, holder);
-            let score = fn_006d7ee0(e, Ptr::new(los_map), triangle) as i8;
+            let score = e
+                .call(0x006d_7ee0, &args![Ptr::<u32>::new(los_map), triangle])
+                .u8() as i8;
             if score != 0x7f {
                 if score > 0 {
                     seen += 1;
@@ -6033,7 +6038,7 @@ pub fn fn_006d7f40(
     with_frame(e, 0x140, |e, f| {
         let slot = los_map_slot.addr();
         let los_map = held(e, slot);
-        if fn_006d8990(e, Ptr::new(los_map)) == 0 {
+        if e.call(0x006d_8990, &args![Ptr::<u32>::new(los_map)]).u32() == 0 {
             return false;
         }
         if !e
@@ -6077,7 +6082,7 @@ pub fn fn_006d7f40(
         let mut navmesh_index = 0u32;
         loop {
             let los_map = held(e, slot);
-            if navmesh_index >= fn_006d8990(e, Ptr::new(los_map)) {
+            if navmesh_index >= e.call(0x006d_8990, &args![Ptr::<u32>::new(los_map)]).u32() {
                 break;
             }
             let los_map = held(e, slot);
@@ -6107,7 +6112,9 @@ pub fn fn_006d7f40(
                 loop {
                     let index = triangle.wrapping_add(e.mem.u32(offset));
                     let los_map = held(e, slot);
-                    let score = fn_006d7ee0(e, Ptr::new(los_map), index) as i8;
+                    let score = e
+                        .call(0x006d_7ee0, &args![Ptr::<u32>::new(los_map), index])
+                        .u8() as i8;
                     if score == 0x7f {
                         let navmesh = held(e, holder);
                         let record = e
@@ -6175,13 +6182,19 @@ pub fn fn_006d7f40(
                     if blocked {
                         let index = triangle.wrapping_add(e.mem.u32(offset));
                         let los_map = held(e, slot);
-                        if fn_006d7ee0(e, Ptr::new(los_map), index) as i8 == 0x7f {
+                        if e.call(0x006d_7ee0, &args![Ptr::<u32>::new(los_map), index])
+                            .u8() as i8
+                            == 0x7f
+                        {
                             let navmesh = held(e, holder);
                             let edges = fn_006d8910(e, Ptr::new(navmesh), triangle as u16) as i8;
                             let value = (-(edges as i32)) as u32;
                             let index = triangle.wrapping_add(e.mem.u32(offset));
                             let los_map = held(e, slot);
-                            fn_006d8970(e, Ptr::new(los_map), index, value as u8);
+                            e.call(
+                                0x006d_8970,
+                                &args![Ptr::<u32>::new(los_map), index, value as u8],
+                            );
                         }
                         triangle += 1;
                         continue 'triangles;
@@ -6350,7 +6363,7 @@ pub fn fn_006d7f40(
                         let element = e.call(SCORE_ENTRY_ARRAY_ELEMENT, &args![entries, k]).u32();
                         let index = e.mem.u32(element);
                         let los_map = held(e, slot);
-                        fn_006d8970(e, Ptr::new(los_map), index, score);
+                        e.call(0x006d_8970, &args![Ptr::<u32>::new(los_map), index, score]);
                         k += 1;
                     }
                     let mut k = 0u32;
@@ -6378,7 +6391,10 @@ pub fn fn_006d7f40(
                         let element = e.call(SCORE_ENTRY_ARRAY_ELEMENT, &args![entries, k]).u32();
                         let index = e.mem.u32(element);
                         let los_map = held(e, slot);
-                        if fn_006d7ee0(e, Ptr::new(los_map), index) as i8 == 0x7f {
+                        if e.call(0x006d_7ee0, &args![Ptr::<u32>::new(los_map), index])
+                            .u8() as i8
+                            == 0x7f
+                        {
                             let element =
                                 e.call(SCORE_ENTRY_ARRAY_ELEMENT, &args![entries, k]).u32();
                             let value = (-(e.mem.i8(element + 4) as i32)) as u32;
@@ -6386,7 +6402,10 @@ pub fn fn_006d7f40(
                                 e.call(SCORE_ENTRY_ARRAY_ELEMENT, &args![entries, k]).u32();
                             let index = e.mem.u32(element);
                             let los_map = held(e, slot);
-                            fn_006d8970(e, Ptr::new(los_map), index, value as u8);
+                            e.call(
+                                0x006d_8970,
+                                &args![Ptr::<u32>::new(los_map), index, value as u8],
+                            );
                         }
                         k += 1;
                     }

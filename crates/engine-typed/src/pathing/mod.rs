@@ -32,9 +32,9 @@ use crate::native::Real;
 use engine_core::ptr::{Field, Ptr};
 use layout::{
     AStarQueue, AStarSearch, Arc, Counter, CutterEdge, EdgeLocation, EdgePair, MeshEdge, NavMesh,
-    NavMeshGrid, NavMeshInfo, NavMeshPortal, NavMeshTriangle, PathingLocation, PathingRequestCover,
-    PathingRequestLOS, PathingRequestSafeStraightLine, Point2, SearchLocation, SimpleArray,
-    SortNode, Sphere,
+    NavMeshGrid, NavMeshInfo, NavMeshPortal, NavMeshTriangle, PathingLOSGridMap, PathingLOSMap,
+    PathingLocation, PathingRequestCover, PathingRequestLOS, PathingRequestSafeStraightLine,
+    Point2, SearchLocation, SimpleArray, SortNode, Sphere,
 };
 
 pub mod avoid_node;
@@ -66,6 +66,7 @@ pub mod obstacle_manager;
 pub mod obstacle_ops;
 pub mod pathfind;
 pub mod pathfind_accessors;
+pub mod pathfind_los_fields;
 pub mod pause_control;
 pub mod point;
 pub mod pov;
@@ -548,6 +549,15 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006d_2c20, pathfind_accessors::min_distance(Ptr) -> f32),
         entry!(0x006d_2c40, pathfind_accessors::max_distance(Ptr) -> f32),
         entry!(0x006d_2c60, pathfind_accessors::set_cost_limit(Ptr, f32)),
+        // The cover request's flags, the LOS map's scores and navmesh count, and the grid map's radius.
+        entry!(0x006d_6dd0, pathfind_los_fields::find_both_sides(Ptr<PathingRequestCover>) -> u8),
+        entry!(0x006d_6df0, pathfind_los_fields::find_behind_target(Ptr<PathingRequestCover>) -> u8),
+        entry!(0x006d_6e10, pathfind_los_fields::sort_farthest_first(Ptr<PathingRequestCover>) -> u8),
+        entry!(0x006d_6e30, pathfind_los_fields::hide_cover(Ptr<PathingRequestCover>) -> u8),
+        entry!(0x006d_7ee0, pathfind_los_fields::triangle_score(Ptr<PathingLOSMap>, u32) -> u8),
+        entry!(0x006d_7f00, pathfind_los_fields::radius_above_zero(Ptr<PathingLOSGridMap>) -> bool),
+        entry!(0x006d_8970, pathfind_los_fields::set_triangle_score(Ptr<PathingLOSMap>, u32, u8)),
+        entry!(0x006d_8990, pathfind_los_fields::navmesh_count(Ptr<PathingLOSMap>) -> u32),
         // Small navmeshpovsearch helpers.
         entry!(0x0069_f920, pov_search_misc::append_node(Ptr, u32, u32) -> u32),
         // The obstacle manager's update queues and Havok listeners.

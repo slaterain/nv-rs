@@ -20,8 +20,9 @@ use engine_typed::pathing::{
     los_grid, los_map, los_request, manager_events, manager_messages, manager_result,
     manager_state, max_cost, mesh_util, navmesh, navmesh_misc, navmesh_records, obstacle,
     obstacle_data, obstacle_listener_ctors, obstacle_listeners, obstacle_manager, obstacle_ops,
-    pathfind, pathfind_accessors, point, pov, pov_arrays, pov_search, pov_search_misc, request,
-    search, search_variants, smoother_arrays, smoother_pov, task_messages, triangle,
+    pathfind, pathfind_accessors, pathfind_los_fields, point, pov, pov_arrays, pov_search,
+    pov_search_misc, request, search, search_variants, smoother_arrays, smoother_pov,
+    task_messages, triangle,
 };
 use std::cell::Cell;
 
@@ -8418,6 +8419,176 @@ fn set_cost_limit() {
     .setup(|e, case| {
         stand_ins(e);
         vec![e.mem.alloc(0x20a8), bits(case, 0)]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- Pathfind LOS fields ----
+
+/// A `PathingRequestCover` whose flag bytes hold the case's word, each offset a different value.
+fn cover_request_flags(e: &mut Engine, case: &Case) -> u32 {
+    let r = e.mem.alloc(0xe0);
+    for (off, i) in [(0xcdu32, 0u32), (0xce, 1), (0xcf, 2), (0xd1, 3)] {
+        e.mem.set_u8(r + off, case.word(0).wrapping_add(i) as u8);
+    }
+    r
+}
+
+#[test]
+fn find_both_sides() {
+    Diff::new(entry!(
+        0x006d_6dd0,
+        pathfind_los_fields::find_both_sides(Ptr<_>) -> u8
+    ))
+    .common()
+    .plain(0x006d_6dd0)
+    .inputs(&[Input::Of(&[0, 1, 2, 0xfd, 0xff])])
+    .setup(|e, case| {
+        stand_ins(e);
+        vec![cover_request_flags(e, case)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn find_behind_target() {
+    Diff::new(entry!(
+        0x006d_6df0,
+        pathfind_los_fields::find_behind_target(Ptr<_>) -> u8
+    ))
+    .common()
+    .plain(0x006d_6df0)
+    .inputs(&[Input::Of(&[0, 1, 2, 0xfd, 0xff])])
+    .setup(|e, case| {
+        stand_ins(e);
+        vec![cover_request_flags(e, case)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn sort_farthest_first() {
+    Diff::new(entry!(
+        0x006d_6e10,
+        pathfind_los_fields::sort_farthest_first(Ptr<_>) -> u8
+    ))
+    .common()
+    .plain(0x006d_6e10)
+    .inputs(&[Input::Of(&[0, 1, 2, 0xfd, 0xff])])
+    .setup(|e, case| {
+        stand_ins(e);
+        vec![cover_request_flags(e, case)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn hide_cover() {
+    Diff::new(entry!(
+        0x006d_6e30,
+        pathfind_los_fields::hide_cover(Ptr<_>) -> u8
+    ))
+    .common()
+    .plain(0x006d_6e30)
+    .inputs(&[Input::Of(&[0, 1, 2, 0xfd, 0xff])])
+    .setup(|e, case| {
+        stand_ins(e);
+        vec![cover_request_flags(e, case)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// A `PathingLOSMap` with a score buffer of `len` bytes at +0x18 (byte `i` is `i * 7 + 1`) and the
+/// navmesh array's size word at +0x24.
+fn los_map_world(e: &mut Engine, len: u32, size: u32) -> u32 {
+    let map = e.mem.alloc(0x40);
+    let buffer = e.mem.alloc(len);
+    for i in 0..len {
+        e.mem
+            .set_u8(buffer + i, i.wrapping_mul(7).wrapping_add(1) as u8);
+    }
+    e.mem.set_u32(map + 0x18, buffer);
+    e.mem.set_u32(map + 0x24, size);
+    map
+}
+
+#[test]
+fn triangle_score() {
+    Diff::new(entry!(
+        0x006d_7ee0,
+        pathfind_los_fields::triangle_score(Ptr<_>, u32) -> u8
+    ))
+    .common()
+    .plain(0x006d_7ee0)
+    .inputs(&[Input::Of(&[0, 1, 0x7f, 0x100, 0x3ff])])
+    .setup(|e, case| {
+        stand_ins(e);
+        vec![los_map_world(e, 0x400, 0), case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn set_triangle_score() {
+    Diff::new(entry!(
+        0x006d_8970,
+        pathfind_los_fields::set_triangle_score(Ptr<_>, u32, u8)
+    ))
+    .common()
+    .plain(0x006d_8970)
+    .inputs(&[
+        Input::Of(&[0, 1, 0x7f, 0x100, 0x3ff]),
+        Input::Of(&[0, 1, 0x7f, 0x80, 0xff]),
+    ])
+    .setup(|e, case| {
+        stand_ins(e);
+        vec![los_map_world(e, 0x400, 0), case.word(0), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn radius_above_zero() {
+    for base in BY_THREAD {
+        Diff::new(entry!(
+            0x006d_7f00,
+            pathfind_los_fields::radius_above_zero(Ptr<_>) -> bool
+        ))
+        .common()
+        .by(base)
+        .plain(0x006d_7f00)
+        .inputs(&[Input::F32])
+        .float_sweep(FLOAT_SWEEP)
+        .setup(|e, case| {
+            stand_ins(e);
+            let g = e.mem.alloc(0x48);
+            e.mem.set_u32(g + 0x44, bits(case, 0));
+            vec![g]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+#[test]
+fn navmesh_count() {
+    Diff::new(entry!(
+        0x006d_8990,
+        pathfind_los_fields::navmesh_count(Ptr<_>) -> u32
+    ))
+    .common()
+    .plain(0x006d_8990)
+    .inputs(&[Input::Of(&[0, 1, 3, 0x7f, 0xffff_ffff])])
+    .setup(|e, case| {
+        stand_ins(e);
+        vec![los_map_world(e, 0x10, case.word(0))]
     })
     .run()
     .assert_same();
