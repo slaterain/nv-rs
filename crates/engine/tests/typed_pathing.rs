@@ -652,6 +652,7 @@ const LOCALS: &[(u32, &[LocalAt])] = &[
         ],
     ),
     (0x0069_8620, &[(0x0069_85f0, 1, 8)]),
+    (0x006a_07a0, &[(0x0069_8620, 1, 8), (0x0069_85f0, 1, 8)]),
     (0x006a_0e90, &[(0x0069_85f0, 1, 8)]),
     (0x0069_8060, &[(0x006b_9e90, 0, 8), (0x006b_9e90, 1, 8)]),
     (0x006e_6320, &RC_LOCALS),
@@ -855,7 +856,6 @@ const PLAIN: &[(u32, &[u32])] = &[
     (0x0045_79e0, &[0x0040_19d0]),
     (0x0055_8220, &[0x0055_82d0, 0x0055_82f0]),
     (0x0058_9850, &[0x0040_19d0]),
-    (0x0068_f040, &[0x0068_efd0, 0x0068_f0a0]),
     (0x0068_f0c0, &[0x0068_f0a0]),
     (0x0068_f230, &[0x0068_f1d0, 0x0068_f2c0]),
     // The matching-edge translations reach `0068efb0`, `0068f1d0`, `0068f200` and `0068f2c0`
@@ -907,9 +907,7 @@ const PLAIN: &[(u32, &[u32])] = &[
     (0x0069_0800, &[0x0069_0830]),
     (0x0069_6a50, &[0x0040_8860]),
     (0x0069_6cf0, &[0x0040_8860, 0x0055_82d0, 0x0055_82f0]),
-    (0x0069_8620, &[0x0069_85f0]),
     (0x0069_d370, &[]),
-    (0x006a_0660, &[0x0069_85f0, 0x006a_06f0]),
     (0x006a_79c0, &[0x006a_6eb0]),
     (0x006a_7b10, &[0x006a_8380]),
     (0x006a_9cb0, &[0x006a_8380]),
@@ -937,7 +935,6 @@ const PLAIN: &[(u32, &[u32])] = &[
     (0x0069_6c60, &[0x0069_6ca0]),
     (0x0069_0860, &[0x0069_0890]),
     (0x0069_0e90, &[0x0068_f1d0, 0x0068_f2c0]),
-    (0x0069_f920, &[0x006a_1920]),
     (0x006c_b480, &[0x006c_f180]),
     (0x006c_1190, &[0x006c_1480]),
     (0x006c_1590, &[0x0063_1620]),
@@ -956,16 +953,37 @@ const PLAIN: &[(u32, &[u32])] = &[
     (0x006e_6320, &[0x0055_82d0, 0x0055_82f0]),
     (0x006a_c8b0, &[0x0069_0830, 0x006d_cfe0]),
     (0x006a_c3f0, &[0x0069_0830, 0x006d_cfe0]),
-    (0x006b_b8b0, &[0x0069_85f0, 0x006a_06f0]),
-    (0x0069_e110, &[0x006a_20a0, 0x006a_2130]),
     (0x006a_0940, &[0x006a_04b0]),
-    (0x006a_1460, &[0x006a_1aa0]),
-    (0x006a_16d0, &[0x006a_20a0]),
-    (0x006a_1720, &[0x006a_2000]),
-    (0x006a_18b0, &[0x006a_2130]),
-    (0x006a_1920, &[0x006a_21c0]),
-    (0x006a_19b0, &[0x006a_2310]),
-    (0x006a_1a00, &[0x006a_2470]),
+    // The arc walk's translation reaches the rotation, the segment and arc helpers plainly.
+    (
+        0x006a_0c50,
+        &[
+            0x006a_04e0,
+            0x006a_0e90,
+            0x006a_0e50,
+            0x006a_0480,
+            0x006a_0660,
+            0x0068_f460,
+            0x0068_efb0,
+            0x0068_f1d0,
+            0x0068_f200,
+            0x0068_f2c0,
+        ],
+    ),
+    (
+        0x006a_0ef0,
+        &[
+            0x0068_f460,
+            0x0068_efb0,
+            0x0068_f1d0,
+            0x0068_f200,
+            0x0068_f2c0,
+        ],
+    ),
+    (
+        0x006a_1180,
+        &[0x006a_05e0, 0x006a_04e0, 0x006a_0e90, 0x006a_0660],
+    ),
 ];
 
 trait Common {
@@ -7718,12 +7736,6 @@ fn smoother_stubs(e: &mut Engine) {
         log(e, 0x1000, a[0]);
         ret(e.mem.alloc(a[0].max(4)))
     });
-    e.register(0x006a_2130, |e, a| {
-        log(e, 0x2130, a[0]);
-        log(e, 0x2131, a[1]);
-        log(e, 0x2132, a[2]);
-        ret(a[0])
-    });
     e.register(0x0040_f6e0, |e, a| {
         let n = e.mem.u32(a[0]).wrapping_add(1);
         e.mem.set_u32(a[0], n);
@@ -8712,14 +8724,6 @@ fn link_append_stubs(e: &mut Engine) {
     e.register(0x006b_3fd0, |e, a| {
         log(e, 0x006b_3fd0, a[0]);
         ret(e.mem.u32(a[0] + 8))
-    });
-    e.register(0x006a_2630, |e, a| {
-        log(e, 0x006a_2630, a[1]);
-        let i = a[1] >> 6;
-        if i + 1 > e.mem.u32(a[0] + 8) {
-            e.mem.set_u32(a[0] + 8, i + 1);
-        }
-        ret(0)
     });
     e.register(0x006b_3910, |e, a| {
         log(e, 0x006b_3910, a[0]);
@@ -13279,18 +13283,10 @@ fn pov_search_new() {
     Diff::new(entry!(0x0069_e110, pov::pov_search_new(Ptr) -> Ptr))
         .common()
         .plain(0x0069_e110)
+        .goes_by_address(&[0x0040_3d30])
         .inputs(&[Input::Word])
         .setup(|e, _| {
             stand_ins(e);
-            for a in [
-                0x006a_1500u32,
-                0x006a_14b0,
-                0x006a_16d0,
-                0x006a_1860,
-                0x006a_18b0,
-            ] {
-                e.register(a, |_, _| Ret::default());
-            }
             vec![e.mem.alloc(0x2100)]
         })
         .run()
@@ -19223,6 +19219,7 @@ fn b28_astar_ctor() {
     Diff::new(entry!(0x006a_1500, pov_search::astar_ctor(Ptr) -> Ptr))
         .common()
         .plain(0x006a_1500)
+        .goes_by_address(&[0x0040_3d30])
         .inputs(&[Input::Word])
         .setup(|e, case| {
             stand_ins(e);
@@ -19445,7 +19442,7 @@ fn b28_corner_edges(e: &mut Engine, a: &[u32]) -> Ret {
 
 #[test]
 fn b28_draw_arc() {
-    for base in BY_THREAD {
+    for base in ROUNDING_BY_THREAD {
         Diff::new(entry!(
             0x006a_1180,
             pov_search::draw_arc(Ptr, f32, Ptr, Ptr, u32, u32)
@@ -19456,6 +19453,9 @@ fn b28_draw_arc() {
         // The arc's rotation of an infinite or NaN point makes a NaN whose payload the x87 and
         // the native ops pick differently; the bytes behind a stack word compare raw.
         .stack_bytes(0)
+        // The native stores the rotation's products as floats where the exe keeps the x87's
+        // double in the local: 1 ulp apart under the other threads' 53 bits.
+        .float_ulps(1)
         .inputs(&[
             Input::F32,
             Input::F32,
@@ -20006,6 +20006,25 @@ fn b28_run_pov_search() {
             b28_pages(e);
             b28_vtables(e);
             b28_new_delete(e);
+            // The search loop runs for real: the scrap heap's holder and heap stand in, the
+            // queue pops empty, and the scrap array's exe vtable slots point at the stand-ins.
+            e.register(0x0040_1020, |e, _| {
+                log(e, 0x1020, 0);
+                ret(0x4000)
+            });
+            e.register(0x00aa_42e0, |e, a| {
+                log(e, 0x42e0, a[0]);
+                ret(0x5000)
+            });
+            e.register_double(0x006b_4350, |e, a| {
+                log(e, 0x4350, a[0]);
+                ret(0)
+            });
+            for vt in [0x0106_b438u32, 0x0106_b44c, 0x0106_b460] {
+                for slot in (0..0x20).step_by(4) {
+                    e.mem.set_u32(vt + slot, VT_FN + slot);
+                }
+            }
             e.register(0x0069_a830, b28_fill_vertices);
             e.register(0x0069_a940, b28_fill_vertices);
             e.register(0x0069_a9d0, b28_corner_edges);
@@ -20039,7 +20058,6 @@ fn b28_run_pov_search() {
             e.mem.set_u32(manager, vt2);
             e.register(0x00b0_0a00, b28_tasklet_manager);
             e.register(0x0040_fc90, |_, _| ret(0x1234));
-            e.register(0x006a_1cf0, b28_search_loop);
             e.register(0x006b_3cb0, |e, a| {
                 log(e, 0x6b3cb0, a[1]);
                 ret(0)
@@ -20089,6 +20107,25 @@ fn b28_run_search() {
     ])
     .setup(|e, case| {
         stand_ins(e);
+        // The search loop runs for real: the scrap heap's holder and heap stand in, the queue
+        // pops empty, and the scrap array's exe vtable slots point at the shared stand-ins.
+        e.register(0x0040_1020, |e, _| {
+            log(e, 0x1020, 0);
+            ret(0x4000)
+        });
+        e.register(0x00aa_42e0, |e, a| {
+            log(e, 0x42e0, a[0]);
+            ret(0x5000)
+        });
+        e.register_double(0x006b_4350, |e, a| {
+            log(e, 0x4350, a[0]);
+            ret(0)
+        });
+        for vt in [0x0106_b438u32, 0x0106_b44c, 0x0106_b460] {
+            for slot in (0..0x20).step_by(4) {
+                e.mem.set_u32(vt + slot, VT_FN + slot);
+            }
+        }
         e.register(VT_FN + 0x100, |e, _| ret(e.mem.u32(B28_MODE)));
         let vt = vtable(e);
         e.mem.set_u32(vt + 0xc, VT_FN + 0x100);
@@ -20096,7 +20133,6 @@ fn b28_run_search() {
         e.mem.set_u32(manager, vt);
         e.register(0x00b0_0a00, b28_tasklet_manager);
         e.register(0x0040_fc90, |_, _| ret(0x1234));
-        e.register(0x006a_1cf0, b28_search_loop);
         e.register(0x006b_3cb0, |e, a| {
             log(e, 0x6b3cb0, a[1]);
             ret(0)
@@ -20134,19 +20170,16 @@ fn b28_scalar_deleting_destructor() {
     .assert_same();
 }
 
-/// The search loop `006a1cf0` stand-in: the word at `B28_MODE + 4`.
-fn b28_search_loop(e: &mut Engine, a: &[u32]) -> Ret {
-    log(e, 0x6a1cf0, a[0]);
-    ret(e.mem.u32(B28_MODE + 4))
-}
-
 #[test]
 fn b28_segment_angle() {
-    for base in BY_THREAD {
+    for base in ROUNDING_BY_THREAD {
         Diff::new(entry!(0x006a_07a0, pov_search::segment_angle(Ptr, f32) -> f64))
             .common()
             .by(base)
             .plain(0x006a_07a0)
+            // The native stores the direction's products as floats where the exe keeps the
+            // x87's double in the local: 1 ulp apart under the other threads' 53 bits.
+            .float_ulps(1)
             .inputs(&[
                 Input::F32,
                 Input::F32,
@@ -20252,6 +20285,7 @@ fn b28_set_size() {
     Diff::new(entry!(0x006a_1720, pov_search::set_size(Ptr, u32, u8)))
         .common()
         .plain(0x006a_1720)
+        .goes_by_address(&[0x00ec_7230])
         .inputs(&[
             Input::Of(&[0, 1, 2, 4, 8]),
             Input::Of(&[0, 2, 4]),
@@ -20301,6 +20335,13 @@ fn b28_vtables(e: &mut Engine) {
             e.mem.set_u32(vt + slot, VT_FN + slot);
         }
     }
+    // The vertex-handle array's vtable (`0106b410`): its elements are 0x10-byte embedded
+    // array headers, so its allocate slot reserves 0x10 per element, not 4.
+    e.register(VT_FN + 0x40, |e, a| {
+        log(e, 0x40, a[1]);
+        ret(e.mem.alloc(a[1].max(1) * 0x10))
+    });
+    e.mem.set_u32(0x0106_b410 + 4, VT_FN + 0x40);
 }
 
 /// The crossing mode word the `00698160` stand-in reads (in the log page).
@@ -20714,6 +20755,7 @@ fn ps_reserve_moved() {
     ))
     .common()
     .plain(0x006a_2770)
+    .goes_by_address(&[0x00ec_7230])
     .inputs(&[Input::Of(&[0, 1, 2]), Input::Of(&[2, 4, 8])])
     .setup(reserve_setup)
     .run()

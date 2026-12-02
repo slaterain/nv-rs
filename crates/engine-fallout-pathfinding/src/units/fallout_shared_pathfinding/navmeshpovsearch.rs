@@ -565,10 +565,6 @@ fn array_reserve(e: &mut Engine, this: Ptr, capacity: u32, count: u32, mover: u3
     }
 }
 
-fn move_by_address(e: &mut Engine, this: Ptr, new: u32, old: u32, count: u32) {
-    e.call(MOVE_ELEMENTS_00692480, &args![this, new, old, count]);
-}
-
 // Translated from 006a2270 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Unnamed in the engine map (`RET 0xC`; `this` unread): moves `count`
 /// 0x3C-byte elements from `source` to `destination` one `memmove` each:
@@ -1326,8 +1322,12 @@ pub fn navmesh_pov_search_check_segment_against_navmesh(
                 &args![navmesh, crossing, triangle, extra, position, end],
             );
             if e.mem.u32(crossing) == 0 {
-                let record =
-                    fn_006a0c10(e, Ptr::<()>::new(ebp - 0x9c), handle, Ptr::<()>::new(end));
+                let record = e
+                    .call(
+                        0x006a_0c10,
+                        &args![Ptr::<()>::new(ebp - 0x9c), handle, Ptr::<()>::new(end)],
+                    )
+                    .u32();
                 e.call(RECORD_COPY_006CF900, &args![out, record]);
                 return true;
             }
@@ -1351,7 +1351,7 @@ pub fn navmesh_pov_search_check_segment_against_navmesh(
             e.mem.set_u8(ebp - 0x5d, found);
             if found != 0 {
                 let request = e.mem.u32(this.addr() + REQUEST);
-                let limit = fn_0069ef80(e, Ptr::<()>::new(request));
+                let limit = e.call(0x0069_ef80, &args![Ptr::<()>::new(request)]).f64();
                 let setting = e
                     .call(SETTING_VALUE_00403E20, &args![SETTING_011D6EF0])
                     .u32();
@@ -1380,12 +1380,16 @@ pub fn navmesh_pov_search_check_segment_against_navmesh(
                 }
             }
             if e.mem.u8(ebp - 0x5d) == 0 {
-                let record = fn_006a0c10(
-                    e,
-                    Ptr::<()>::new(ebp - 0xe4),
-                    edge,
-                    Ptr::<()>::new(crossing + 8),
-                );
+                let record = e
+                    .call(
+                        0x006a_0c10,
+                        &args![
+                            Ptr::<()>::new(ebp - 0xe4),
+                            edge,
+                            Ptr::<()>::new(crossing + 8)
+                        ],
+                    )
+                    .u32();
                 e.call(RECORD_COPY_006CF900, &args![out, record]);
                 return false;
             }
@@ -1940,12 +1944,12 @@ pub fn fn_006a1cf0(e: &mut Engine, this: Ptr) -> u32 {
     let base = this.addr();
     let queue = base + SEARCH_QUEUE;
     e.with_stack(0x14, |e, array| {
-        fn_006a2500(e, array);
+        e.call(0x006a_2500, &args![array]);
         let mut previous = e.mem.u32(base + LAST_SEARCHED_NODE);
         let next = e.call(QUEUE_POP_006B4350, &args![queue]).u32();
         e.mem.set_u32(base + LAST_SEARCHED_NODE, next);
         if e.mem.u32(base + LAST_SEARCHED_NODE) == 0 {
-            fn_006a25d0(e, array);
+            e.call(0x006a_25d0, &args![array]);
             return 0;
         }
         let current = e.mem.u32(base + LAST_SEARCHED_NODE);
@@ -1957,7 +1961,7 @@ pub fn fn_006a1cf0(e: &mut Engine, this: Ptr) -> u32 {
                 let current = e.mem.u32(base + LAST_SEARCHED_NODE);
                 e.mem.set_u32(base + BEST_NODE_SO_FAR, current);
                 let found = e.mem.u32(base + LAST_SEARCHED_NODE);
-                fn_006a25d0(e, array);
+                e.call(0x006a_25d0, &args![array]);
                 return found;
             }
             e.call(ARRAY_RELEASE_008454F0, &args![array, 0u32]);
@@ -1971,10 +1975,13 @@ pub fn fn_006a1cf0(e: &mut Engine, this: Ptr) -> u32 {
                     leaf::array_element(e, array, index)
                 );
                 let node = e.mem.u32(slot);
-                fn_006a1fb0(e, Ptr::<()>::new(queue), Ptr::<()>::new(node));
+                e.call(
+                    0x006a_1fb0,
+                    &args![Ptr::<()>::new(queue), Ptr::<()>::new(node)],
+                );
                 let current = e.mem.u32(base + LAST_SEARCHED_NODE);
                 if e.mem.u32(current + PARENT_ASTAR_NODE) == node {
-                    fn_006a25d0(e, array);
+                    e.call(0x006a_25d0, &args![array]);
                     return 0;
                 }
                 let current = e.mem.u32(base + LAST_SEARCHED_NODE);
@@ -2000,7 +2007,7 @@ pub fn fn_006a1cf0(e: &mut Engine, this: Ptr) -> u32 {
             e.mem.set_u32(base + LAST_SEARCHED_NODE, next);
         }
         e.mem.set_u32(base + LAST_SEARCHED_NODE, previous);
-        fn_006a25d0(e, array);
+        e.call(0x006a_25d0, &args![array]);
         0
     })
 }
