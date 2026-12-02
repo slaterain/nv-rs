@@ -3,12 +3,10 @@
 //! constructor, and the small edge-record pack and key compare.
 
 use super::layout::{NavMesh, NavMeshGrid};
-use super::{search, FAMILY};
+use super::{element_array, search, FAMILY};
 use engine_core::ptr::Ptr;
 use engine_core::{args, typed_call, Engine};
 
-/// Callees.
-const GRID_FORWARDED: u32 = 0x0069_d4b0;
 const COPY_20: u32 = 0x0069_6ca0;
 const MAP_LOOKUP: u32 = 0x0069_afb0;
 
@@ -29,9 +27,16 @@ pub fn grid_bounds_copy(e: &mut Engine, this: Ptr<NavMeshGrid>, min: Ptr, max: P
 // Typed from 00696c00
 /// Forwards three words to `0069d4b0` on the mesh's search grid (`thiscall(mesh, a, b, c)`).
 pub fn grid_forward(e: &mut Engine, this: Ptr<NavMesh>, first: u32, second: u32, third: u32) {
-    e.call(
-        GRID_FORWARDED,
-        &args![this.at(NavMesh::grid), first, second, third],
+    typed_call!(
+        FAMILY,
+        0x0069_d4b0,
+        element_array::grid_collect_triangles(
+            e,
+            this.at(NavMesh::grid),
+            Ptr::new(first),
+            second,
+            Ptr::new(third)
+        )
     );
 }
 

@@ -597,6 +597,8 @@ fn rebuild_edge_pairs() {
         navmesh_edges::rebuild_edge_pairs(Ptr<_>)
     ))
     .common()
+    // The reallocate double in `stand_ins` sits on this extra_data member: by address.
+    .goes_by_address(&[0x0042_f5d0])
     .inputs(&[Input::Of(&MESHES)])
     .setup(|e, case: &Case| {
         stand_ins(e);

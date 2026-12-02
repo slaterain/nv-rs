@@ -88,7 +88,7 @@ pub fn fn_00692320(e: &mut Engine, _unused_0: Ptr, storage: u32, count: u32) {
             )
             .u32();
         if memory != 0 {
-            fn_006923c0(e, Ptr::new(memory));
+            e.call(0x0069_23c0, &args![memory]);
         }
         index += 1;
     }
@@ -109,7 +109,7 @@ pub fn fn_006923c0(e: &mut Engine, this: Ptr) -> Ptr {
 /// `00692320`.
 pub fn fn_006923f0(e: &mut Engine, this: Ptr, capacity: u32, count: u32) {
     initialise(e, this, capacity, count, |e, storage| {
-        fn_00692320(e, this, storage, count);
+        e.call(0x0069_2320, &args![this, storage, count]);
     });
 }
 
@@ -214,7 +214,7 @@ pub fn fn_00692640(e: &mut Engine, _unused_0: Ptr, storage: u32, count: u32) {
             )
             .u32();
         if memory != 0 {
-            fn_006926e0(e, Ptr::new(memory));
+            e.call(0x0069_26e0, &args![memory]);
         }
         index += 1;
     }
@@ -224,7 +224,7 @@ pub fn fn_00692640(e: &mut Engine, _unused_0: Ptr, storage: u32, count: u32) {
 /// Constructs a 0x28-byte element: `00692710` on it, then the 16-bit word
 /// at +0x24 is 0xFFFF. Returns `this`.
 pub fn fn_006926e0(e: &mut Engine, this: Ptr) -> Ptr {
-    fn_00692710(e, this);
+    e.call(0x0069_2710, &args![this]);
     e.mem.set_u16(this.addr() + 0x24, 0xffff);
     this
 }
@@ -332,9 +332,12 @@ mod tests {
             log,
             vec![
                 (0x0f00_1000, vec![this, 2]),
+                (0x0069_2320, vec![this, storage, 2]),
                 (PLACEMENT_NEW, vec![0xc, storage]),
+                (0x0069_23c0, vec![storage]),
                 (ELEMENT_TAIL_CONSTRUCT, vec![storage + 4]),
                 (PLACEMENT_NEW, vec![0xc, storage + 0xc]),
+                (0x0069_23c0, vec![storage + 0xc]),
                 (ELEMENT_TAIL_CONSTRUCT, vec![storage + 0x10]),
             ]
         );
@@ -439,9 +442,13 @@ mod tests {
             log,
             vec![
                 (PLACEMENT_NEW, vec![0x28, storage]),
+                (0x0069_26e0, vec![storage]),
+                (0x0069_2710, vec![storage]),
                 (PAIR_HALF_CONSTRUCT, vec![storage]),
                 (PAIR_HALF_CONSTRUCT, vec![storage + 0xc]),
                 (PLACEMENT_NEW, vec![0x28, storage + 0x28]),
+                (0x0069_26e0, vec![storage + 0x28]),
+                (0x0069_2710, vec![storage + 0x28]),
                 (PAIR_HALF_CONSTRUCT, vec![storage + 0x28]),
                 (PAIR_HALF_CONSTRUCT, vec![storage + 0x34]),
             ]
@@ -463,6 +470,7 @@ mod tests {
         assert_eq!(
             log,
             vec![
+                (0x0069_2710, vec![this]),
                 (PAIR_HALF_CONSTRUCT, vec![this]),
                 (PAIR_HALF_CONSTRUCT, vec![this + 0xc]),
             ]

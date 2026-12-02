@@ -85,7 +85,7 @@ pub fn fn_006bfd40(e: &mut Engine, this: Ptr<BSSimpleArray>) -> u32 {
         } else {
             let capacity = e.call(NEXT_CAPACITY, &args![this]).u32();
             let size = e.get(this, BSSimpleArray::iSize);
-            fn_006bff60(e, this, capacity, size);
+            e.call(0x006b_ff60, &args![this, capacity, size]);
             e.set(this, BSSimpleArray::iReservedSize, capacity);
         }
     }
@@ -135,7 +135,7 @@ pub fn fn_006bff60(e: &mut Engine, this: Ptr<BSSimpleArray>, capacity: u32, size
     } else {
         let buffer = e.vcall(this.addr(), 4, &args![capacity]).u32();
         let old = e.get(this, BSSimpleArray::pBuffer);
-        fn_006c0010(e, this.cast(), buffer, old, size);
+        e.call(0x006c_0010, &args![this, buffer, old, size]);
         e.call(ARRAY_RELEASE_006A8500, &args![this]);
         e.set(this, BSSimpleArray::pBuffer, buffer);
     }
@@ -331,7 +331,9 @@ mod tests {
             vec![
                 (ARRAY_IS_FULL, vec![this.addr()]),
                 (NEXT_CAPACITY, vec![this.addr()]),
+                (0x006b_ff60, vec![this.addr(), 8, 1]),
                 (0x0f00_0004, vec![this.addr(), 8]),
+                (0x006c_0010, vec![this.addr(), 0x9008, 0x9004, 1]),
                 (MEMMOVE, vec![0x9008, 0x9004, 0x1c]),
                 (ARRAY_RELEASE_006A8500, vec![this.addr()]),
             ]
@@ -391,6 +393,7 @@ mod tests {
             log_without(&mut e, 0x006b_ff60),
             vec![
                 (0x0f00_0004, vec![this.addr(), 0x10]),
+                (0x006c_0010, vec![this.addr(), 0x9010, 0xa009, 2]),
                 (MEMMOVE, vec![0x9010, 0xa009, 0x1c]),
                 (MEMMOVE, vec![0x902c, 0xa025, 0x1c]),
                 (ARRAY_RELEASE_006A8500, vec![this.addr()]),

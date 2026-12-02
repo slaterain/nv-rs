@@ -1511,7 +1511,7 @@ pub fn fn_006907d0(e: &mut Engine, this: Ptr<NavMeshTriangle>, edge: u32, value:
 /// `__RTDynamicCast` from `TESForm` to `TESWorldSpace`; null if it is not a
 /// worldspace.
 pub fn fn_00690800(e: &mut Engine, this: Ptr) -> Ptr {
-    let space = fn_00690830(e, this);
+    let space = e.call(0x0069_0830, &args![this]).u32();
     e.call(
         RT_DYNAMIC_CAST,
         &args![space, 0i32, TYPE_TES_FORM, TYPE_TES_WORLD_SPACE, 0i32],
@@ -1538,7 +1538,7 @@ pub fn fn_00690830(e: &mut Engine, this: Ptr) -> u32 {
 /// is non-null.
 pub fn fn_00690860(e: &mut Engine, this: Ptr, result: Ptr) -> bool {
     let mesh = e.mem.u32(this.addr() + INFO_NAV_MESH);
-    fn_00690890(e, result, Ptr::new(mesh));
+    e.call(0x0069_0890, &args![result, mesh]);
     e.mem.u32(this.addr() + INFO_NAV_MESH) != 0
 }
 

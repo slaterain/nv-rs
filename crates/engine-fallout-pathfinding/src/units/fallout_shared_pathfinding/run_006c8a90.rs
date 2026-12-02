@@ -34,7 +34,7 @@ pub fn fn_006c8a90(e: &mut Engine, _this: Ptr<BSSimpleArray>, elements: u32, cou
         let slot = index.wrapping_shl(4).wrapping_add(elements);
         let placed = e.call(PLACEMENT_NEW, &args![ELEMENT_SIZE, slot]).u32();
         if placed != 0 {
-            fn_006c8b30(e, Ptr::new(placed));
+            e.call(0x006c_8b30, &args![placed]);
         }
     }
 }
@@ -158,6 +158,7 @@ mod tests {
             [
                 (PLACEMENT_NEW, vec![0x10, 0x4000]),
                 (PLACEMENT_NEW, vec![0x10, 0x4010]),
+                (0x006c_8b30, vec![0x4010]),
                 (MEMBER_CONSTRUCT, vec![0x4010, 0]),
                 (TAIL_CONSTRUCT, vec![0x401c]),
             ]

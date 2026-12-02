@@ -411,11 +411,11 @@ fn copy_array(
     e: &mut Engine,
     this: Array,
     destination: Array,
-    set_size: fn(&mut Engine, Array, u32, bool),
+    set_size: u32,
     mut copy: impl FnMut(&mut Engine, u32, u32),
 ) {
     let count = e.get(this, BSSimpleArray::iSize);
-    set_size(e, destination, count, true);
+    e.call(set_size, &args![destination, count, true]);
     let mut index = 0u32;
     while index < e.get(this, BSSimpleArray::iSize) {
         let buffer = e.get(this, BSSimpleArray::pBuffer);
@@ -513,7 +513,7 @@ fn load_data_chunk(
         e.call(FILE_GET_CHUNK_DATA, &args![file, data, 0x18u32]);
     }
     if e.call(FILE_NEEDS_SWAP, &args![file]).bool() {
-        fn_00693dc0(e, Ptr::new(data));
+        e.call(0x0069_3dc0, &args![Ptr::<()>::new(data)]);
     }
     let triangles = word(e, data + 8);
     if triangles >= 0x1000_0000 {
@@ -521,20 +521,22 @@ fn load_data_chunk(
         *unresolved = true;
     }
     let count = word(e, data + 4);
-    fn_00694890(e, Ptr::new(mesh + MESH_VERTICES), count, true);
+    // Called by address so a native version registered at the address runs.
+    e.call(0x0069_4890, &args![mesh + MESH_VERTICES, count, true]);
     let count = word(e, data + 8);
-    fn_006949d0(e, Ptr::new(mesh + MESH_TRIANGLES), count, true);
+    e.call(0x0069_49d0, &args![mesh + MESH_TRIANGLES, count, true]);
     let count = word(e, data + 0x0c);
-    fn_00694b10(e, Ptr::new(mesh + MESH_EXTRA_EDGE_INFO), count, true);
-    let count = word(e, data + 0x10);
-    bs_simple_array_unsigned_short_set_size(e, Ptr::new(mesh + MESH_COVER), count, true);
-    let count = word(e, data + 0x14);
-    bs_simple_array_nav_mesh_triangle_door_portal_set_size(
-        e,
-        Ptr::new(mesh + MESH_DOOR_PORTALS),
-        count,
-        true,
+    e.call(
+        0x0069_4b10,
+        &args![mesh + MESH_EXTRA_EDGE_INFO, count, true],
     );
+    let count = word(e, data + 0x10);
+    e.call(
+        0x005e_ee80,
+        &args![Ptr::<()>::new(mesh + MESH_COVER), count, true],
+    );
+    let count = word(e, data + 0x14);
+    e.call(0x0069_50f0, &args![mesh + MESH_DOOR_PORTALS, count, true]);
     e.call(FORM_ADD_COMPILE_INDEX, &args![data, file]);
     let cell_id = word(e, data);
     let form = e.call(LOOKUP_FORM, &args![cell_id]).u32();
@@ -651,7 +653,7 @@ fn load_extra_edge_info_chunk(
                     e.call(EDGE_INFO_LOAD_OLD, &args![info, file, converted]);
                 });
             });
-            cursor = fn_00693db0(e).wrapping_add(cursor);
+            cursor = e.call(0x0069_3db0, &args![]).u32().wrapping_add(cursor);
             index += 1;
         }
     } else if version < 9 {
@@ -660,7 +662,10 @@ fn load_extra_edge_info_chunk(
             let info = e.call(ELEMENT_12, &args![infos, index]).u32();
             e.call(EDGE_INFO_LOAD_OLD, &args![info, file, cursor]);
             let info = e.call(ELEMENT_12, &args![infos, index]).u32();
-            cursor = fn_00693d10(e, Ptr::new(info)).wrapping_add(cursor);
+            cursor = e
+                .call(0x0069_3d10, &args![Ptr::<()>::new(info)])
+                .u32()
+                .wrapping_add(cursor);
         }
     } else {
         let count = array_size(e, infos);
@@ -668,7 +673,10 @@ fn load_extra_edge_info_chunk(
             let info = e.call(ELEMENT_12, &args![infos, index]).u32();
             e.call(EDGE_INFO_LOAD, &args![info, file, cursor]);
             let info = e.call(ELEMENT_12, &args![infos, index]).u32();
-            cursor = fn_00693cd0(e, Ptr::new(info)).wrapping_add(cursor);
+            cursor = e
+                .call(0x0069_3cd0, &args![Ptr::<()>::new(info)])
+                .u32()
+                .wrapping_add(cursor);
         }
     }
     e.call(FREE, &args![buffer]);
@@ -745,10 +753,10 @@ fn load_chunk(
             for index in 0..count {
                 if swap(e) {
                     let triangle = e.call(ELEMENT_16, &args![triangles, index]).u32();
-                    fn_00693c10(e, Ptr::new(triangle));
+                    e.call(0x0069_3c10, &args![Ptr::<()>::new(triangle)]);
                 }
                 let triangle = e.call(ELEMENT_16, &args![triangles, index]).u32();
-                fn_00693bd0(e, Ptr::new(triangle), 0);
+                e.call(0x0069_3bd0, &args![Ptr::<()>::new(triangle), 0u32]);
             }
         }
         CHUNK_NVGD => {
@@ -829,7 +837,7 @@ fn load_upgrade(e: &mut Engine, this: Ptr<NavMesh>, version: i32, old_portals: u
                 .call(MESH_GET_TRIANGLE, &args![mesh, index & 0xffff])
                 .ptr::<NavMeshTriangle>();
             if fn_00693b90(e, triangle) {
-                fn_00693bb0(e, triangle);
+                e.call(0x0069_3bb0, &args![triangle]);
             }
         }
     }
@@ -929,7 +937,7 @@ fn load_upgrade(e: &mut Engine, this: Ptr<NavMesh>, version: i32, old_portals: u
 fn load_record(e: &mut Engine, this: Ptr<NavMesh>, file: Ptr, frame: &LoadFrame) -> bool {
     let mesh = this.addr();
     e.call(FORM_LOAD_FORM, &args![mesh, file]);
-    fn_00694de0(e, Ptr::new(frame.old_portals));
+    e.call(0x0069_4de0, &args![frame.old_portals]);
     e.mem.set_i32(frame.version, 1);
     let mut unresolved = false;
     if !flag_20(e, mesh) {
@@ -961,7 +969,7 @@ fn load_record(e: &mut Engine, this: Ptr<NavMesh>, file: Ptr, frame: &LoadFrame)
         }
         let version = e.mem.i32(frame.version);
         if !flag_20(e, mesh) && !load_upgrade(e, this, version, frame.old_portals) {
-            fn_00694e10(e, Ptr::new(frame.old_portals));
+            e.call(0x0069_4e10, &args![frame.old_portals]);
             return false;
         }
         let check = e.call(0x0040_8d60, &args![LOAD_CHECK_OBJECT]).u32();
@@ -971,7 +979,7 @@ fn load_record(e: &mut Engine, this: Ptr<NavMesh>, file: Ptr, frame: &LoadFrame)
         }
         true
     };
-    fn_00694e10(e, Ptr::new(frame.old_portals));
+    e.call(0x0069_4e10, &args![frame.old_portals]);
     result
 }
 
@@ -1050,7 +1058,7 @@ pub fn fn_00693bb0(e: &mut Engine, this: Ptr<NavMeshTriangle>) {
 pub fn fn_00693bd0(e: &mut Engine, this: Ptr<NavMeshTriangle>, value: u16) {
     let value = e.with_stack(4, |e, slot| {
         e.mem.set_u32(slot.addr(), value as u32);
-        fn_00694660(e, slot, 0, 7);
+        e.call(0x0069_4660, &args![slot, 0u16, 7u16]);
         e.mem.u16(slot.addr())
     });
     let flags = e.get(this, NavMeshTriangle::TriangleFlags);
@@ -1076,7 +1084,12 @@ pub fn fn_00693c10(e: &mut Engine, this: Ptr<NavMeshTriangle>) {
 /// Size of an `NVEX` entry from version 9: [`fn_00693cf0`] on `this + 4`,
 /// plus 4 (10).
 pub fn fn_00693cd0(e: &mut Engine, this: Ptr) -> u32 {
-    fn_00693cf0(e, Ptr::new(this.addr().wrapping_add(4))).wrapping_add(4)
+    e.call(
+        0x0069_3cf0,
+        &args![Ptr::<()>::new(this.addr().wrapping_add(4))],
+    )
+    .u32()
+    .wrapping_add(4)
 }
 
 // Translated from 00693cf0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1089,7 +1102,11 @@ pub fn fn_00693cf0(_e: &mut Engine, _unused_0: Ptr) -> u32 {
 /// Size of an `NVEX` entry from version 5 to 8: [`fn_00693cf0`] on
 /// `this + 4` (6; the result stays in `EAX`).
 pub fn fn_00693d10(e: &mut Engine, this: Ptr) -> u32 {
-    fn_00693cf0(e, Ptr::new(this.addr().wrapping_add(4)))
+    e.call(
+        0x0069_3cf0,
+        &args![Ptr::<()>::new(this.addr().wrapping_add(4))],
+    )
+    .u32()
 }
 
 // Translated from 00693d30 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1146,8 +1163,8 @@ pub fn fn_00693dc0(e: &mut Engine, this: Ptr) {
 pub fn fn_00693e60(e: &mut Engine, this: Ptr<NavMesh>) {
     let mesh = this.addr();
     if typed_call!(leaf::FAMILY, 0x0044_0da0, leaf::form_flag_800(e, mesh)) {
-        let info = e.call(MESH_GET_INFO, &args![mesh]).ptr();
-        fn_00693ef0(e, info, true);
+        let info: Ptr = e.call(MESH_GET_INFO, &args![mesh]).ptr();
+        e.call(0x0069_3ef0, &args![info, true]);
     }
     if flag_20(e, mesh) {
         let map = nav_mesh_info_map(e);
@@ -1344,35 +1361,32 @@ pub fn fn_006942e0(e: &mut Engine, this: Ptr<NavMesh>, target: Ptr) {
     let target_mesh = other(e);
     let cell = word(e, mesh + MESH_PARENT_CELL);
     e.mem.set_u32(target_mesh + MESH_PARENT_CELL, cell);
-    type ArrayCopy = fn(&mut Engine, Array, Array);
-    let pairs: [(u32, ArrayCopy); 3] = [
-        (MESH_VERTICES, fn_00694e30),
-        (MESH_TRIANGLES, fn_00694ea0),
-        (MESH_EXTRA_EDGE_INFO, fn_00694f20),
+    // Called by address so a native version registered at the address runs.
+    let pairs: [(u32, u32); 3] = [
+        (MESH_VERTICES, 0x0069_4e30),
+        (MESH_TRIANGLES, 0x0069_4ea0),
+        (MESH_EXTRA_EDGE_INFO, 0x0069_4f20),
     ];
     for (offset, copy) in pairs {
         let target_mesh = other(e);
-        copy(e, Ptr::new(mesh + offset), Ptr::new(target_mesh + offset));
+        e.call(copy, &args![mesh + offset, target_mesh + offset]);
     }
     let target_mesh = other(e);
-    fn_00694f80(
-        e,
-        Ptr::new(mesh + MESH_COVER),
-        Ptr::new(target_mesh + MESH_COVER),
+    e.call(
+        0x0069_4f80,
+        &args![mesh + MESH_COVER, target_mesh + MESH_COVER,],
     );
     let target_mesh = other(e);
     e.call(GRID_COPY, &args![mesh + MESH_GRID, target_mesh + MESH_GRID]);
     let target_mesh = other(e);
-    fn_00694fe0(
-        e,
-        Ptr::new(mesh + MESH_OBSTACLES),
-        Ptr::new(target_mesh + MESH_OBSTACLES),
+    e.call(
+        0x0069_4fe0,
+        &args![mesh + MESH_OBSTACLES, target_mesh + MESH_OBSTACLES,],
     );
     let target_mesh = other(e);
-    fn_00695040(
-        e,
-        Ptr::new(mesh + MESH_CLOSED_DOORS),
-        Ptr::new(target_mesh + MESH_CLOSED_DOORS),
+    e.call(
+        0x0069_5040,
+        &args![mesh + MESH_CLOSED_DOORS, target_mesh + MESH_CLOSED_DOORS,],
     );
 
     // Locals: the position (+0), the key (+4), the `NiPointer` (+8) and the
@@ -1388,19 +1402,21 @@ pub fn fn_006942e0(e: &mut Engine, this: Ptr<NavMesh>, target: Ptr) {
         while word(e, position) != 0 {
             e.call(POINTER_CONSTRUCT, &args![pointer, 0u32]);
             let map = word(e, mesh + MESH_OBSTACLE_MAP);
-            fn_006947e0(
-                e,
-                Ptr::new(map),
-                Ptr::new(position),
-                Ptr::new(key_slot),
-                Ptr::new(pointer),
+            e.call(
+                0x0069_47e0,
+                &args![
+                    Ptr::<()>::new(map),
+                    Ptr::<()>::new(position),
+                    Ptr::<()>::new(key_slot),
+                    Ptr::<()>::new(pointer)
+                ],
             );
             e.call(POINTER_COPY, &args![copy, pointer]);
             let value = word(e, copy);
             let key = e.mem.u16(key_slot);
             let target_mesh = other(e);
             let target_map = word(e, target_mesh + MESH_OBSTACLE_MAP);
-            fn_006946a0(e, Ptr::new(target_map), key, value);
+            e.call(0x0069_46a0, &args![Ptr::<()>::new(target_map), key, value]);
             e.call(POINTER_RELEASE, &args![pointer]);
         }
 
@@ -1408,31 +1424,34 @@ pub fn fn_006942e0(e: &mut Engine, this: Ptr<NavMesh>, target: Ptr) {
         let first = e.call(MAP_GET_FIRST_POS, &args![povs]).u32();
         e.mem.set_u32(position, first);
         while word(e, position) != 0 {
-            fn_00694d30(
-                e,
-                Ptr::new(povs),
-                Ptr::new(position),
-                Ptr::new(key_slot),
-                Ptr::new(pointer),
+            e.call(
+                0x0069_4d30,
+                &args![
+                    Ptr::<()>::new(povs),
+                    Ptr::<()>::new(position),
+                    Ptr::<()>::new(key_slot),
+                    Ptr::<()>::new(pointer)
+                ],
             );
             let value = word(e, pointer);
             let key = e.mem.u16(key_slot);
             let target_mesh = other(e);
-            fn_00694c50(e, Ptr::new(target_mesh + MESH_POVS), key, value);
+            e.call(
+                0x0069_4c50,
+                &args![Ptr::<()>::new(target_mesh + MESH_POVS), key, value],
+            );
         }
     });
 
     let target_mesh = other(e);
-    fn_00694f80(
-        e,
-        Ptr::new(mesh + MESH_CLOSEST_POVS),
-        Ptr::new(target_mesh + MESH_CLOSEST_POVS),
+    e.call(
+        0x0069_4f80,
+        &args![mesh + MESH_CLOSEST_POVS, target_mesh + MESH_CLOSEST_POVS,],
     );
     let target_mesh = other(e);
-    fn_00694f80(
-        e,
-        Ptr::new(mesh + MESH_OBSTACLE_POVS),
-        Ptr::new(target_mesh + MESH_OBSTACLE_POVS),
+    e.call(
+        0x0069_4f80,
+        &args![mesh + MESH_OBSTACLE_POVS, target_mesh + MESH_OBSTACLE_POVS,],
     );
     let target_mesh = other(e);
     e.mem.set_u32(target_mesh + MESH_INFO, 0);
@@ -1466,7 +1485,7 @@ pub fn nav_mesh_set_disable_nav_mesh(e: &mut Engine, id: u32, disable: u8) -> bo
         if current != disable {
             let mesh = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, slot));
             e.call(FORM_SET_DISABLED, &args![mesh, disable]);
-            fn_00693ef0(e, info, disable != 0);
+            e.call(0x0069_3ef0, &args![info, disable != 0]);
             if disable == 0 {
                 let mesh = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, slot));
                 e.call(MESH_ENABLED_CALL, &args![mesh]);
@@ -1543,12 +1562,6 @@ pub fn ni_t_map_base_obstacle_data_set_at(e: &mut Engine, this: Map, key: u16, v
     });
 }
 
-/// [`ni_t_map_base_obstacle_data_set_at`] under its address name, for the
-/// calls inside this unit.
-fn fn_006946a0(e: &mut Engine, this: Map, key: u16, value: u32) {
-    ni_t_map_base_obstacle_data_set_at(e, this, key, value);
-}
-
 // Translated from 006947e0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `NiTMapBase<..unsigned short, NiPointer<ObstacleData>>::GetNext` (Xbox
 /// PDB): stores the item at `*position`'s key at `key` and assigns its value
@@ -1565,11 +1578,6 @@ pub fn ni_t_map_base_obstacle_data_get_next(
     e.mem.set_u16(key.addr(), item_key);
     e.call(POINTER_ASSIGN, &args![value, item + OBSTACLE_ITEM_VALUE]);
     map_advance(e, this, position, item);
-}
-
-/// [`ni_t_map_base_obstacle_data_get_next`] under its address name.
-fn fn_006947e0(e: &mut Engine, this: Map, position: Ptr, key: Ptr, value: Ptr) {
-    ni_t_map_base_obstacle_data_get_next(e, this, position, key, value);
 }
 
 // Translated from 00694890 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1688,7 +1696,7 @@ pub fn fn_00694e10(e: &mut Engine, this: Array) {
 /// Copies the vertex array into `destination` (12-byte elements, word by
 /// word, through `006a1440`).
 pub fn fn_00694e30(e: &mut Engine, this: Array, destination: Array) {
-    copy_array(e, this, destination, fn_00694890, |e, index, buffer| {
+    copy_array(e, this, destination, 0x0069_4890, |e, index, buffer| {
         let source = buffer.wrapping_add(index.wrapping_mul(12));
         let target = e.call(ELEMENT_12, &args![destination, index]).u32();
         for offset in [0u32, 4, 8] {
@@ -1702,7 +1710,7 @@ pub fn fn_00694e30(e: &mut Engine, this: Array, destination: Array) {
 /// Copies the triangle array into `destination` (16-byte elements, word by
 /// word, through `00558dd0`).
 pub fn fn_00694ea0(e: &mut Engine, this: Array, destination: Array) {
-    copy_array(e, this, destination, fn_006949d0, |e, index, buffer| {
+    copy_array(e, this, destination, 0x0069_49d0, |e, index, buffer| {
         let source = buffer.wrapping_add(index.wrapping_shl(4));
         let target = e.call(ELEMENT_16, &args![destination, index]).u32();
         for offset in [0u32, 4, 8, 0xc] {
@@ -1716,7 +1724,7 @@ pub fn fn_00694ea0(e: &mut Engine, this: Array, destination: Array) {
 /// Copies the extra edge info array into `destination` (12-byte elements,
 /// each assigned by `00691c60`).
 pub fn fn_00694f20(e: &mut Engine, this: Array, destination: Array) {
-    copy_array(e, this, destination, fn_00694b10, |e, index, buffer| {
+    copy_array(e, this, destination, 0x0069_4b10, |e, index, buffer| {
         let source = index.wrapping_mul(12).wrapping_add(buffer);
         let target = e.call(ELEMENT_12, &args![destination, index]).u32();
         e.call(0x0069_1c60, &args![target, source]);
@@ -1727,24 +1735,18 @@ pub fn fn_00694f20(e: &mut Engine, this: Array, destination: Array) {
 /// Copies a `BSSimpleArray<unsigned short>` into `destination` (through
 /// `005eeda0`).
 pub fn fn_00694f80(e: &mut Engine, this: Array, destination: Array) {
-    copy_array(
-        e,
-        this,
-        destination,
-        bs_simple_array_unsigned_short_set_size,
-        |e, index, buffer| {
-            let target = e.call(ELEMENT_2, &args![destination, index]).u32();
-            let value = e.mem.u16(buffer.wrapping_add(index.wrapping_mul(2)));
-            e.mem.set_u16(target, value);
-        },
-    );
+    copy_array(e, this, destination, 0x005e_ee80, |e, index, buffer| {
+        let target = e.call(ELEMENT_2, &args![destination, index]).u32();
+        let value = e.mem.u16(buffer.wrapping_add(index.wrapping_mul(2)));
+        e.mem.set_u16(target, value);
+    });
 }
 
 // Translated from 00694fe0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Copies the obstacle array (`NiPointer`s) into `destination`, each
 /// assigned through `006e5cc0`.
 pub fn fn_00694fe0(e: &mut Engine, this: Array, destination: Array) {
-    copy_array(e, this, destination, fn_00695230, |e, index, buffer| {
+    copy_array(e, this, destination, 0x0069_5230, |e, index, buffer| {
         let source = buffer.wrapping_add(index.wrapping_mul(4));
         let target = typed_call!(
             leaf::FAMILY,
@@ -1759,17 +1761,12 @@ pub fn fn_00694fe0(e: &mut Engine, this: Array, destination: Array) {
 /// Copies an 8-byte element array (the closed doors) into `destination`,
 /// each assigned by `0069a690`.
 pub fn fn_00695040(e: &mut Engine, this: Array, destination: Array) {
-    copy_array(
-        e,
-        this,
-        destination,
-        bs_simple_array_nav_mesh_triangle_door_portal_set_size,
-        |e, index, buffer| {
-            let source = buffer.wrapping_add(index.wrapping_mul(8));
-            let target = fn_006950d0(e, destination, index);
-            e.call(0x0069_a690, &args![target, source]);
-        },
-    );
+    copy_array(e, this, destination, 0x0069_50f0, |e, index, buffer| {
+        let source = buffer.wrapping_add(index.wrapping_mul(8));
+        // Called by address so a native version registered at `006950d0` runs.
+        let target = e.call(0x0069_50d0, &args![destination, index]).u32();
+        e.call(0x0069_a690, &args![target, source]);
+    });
 }
 
 // Translated from 006950a0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1781,7 +1778,7 @@ pub fn bs_simple_array_int_scalar_deleting_destructor(
     this: Array,
     flags: u32,
 ) -> Array {
-    fn_00694e10(e, this);
+    e.call(0x0069_4e10, &args![this]);
     if flags & 1 != 0 {
         e.call(FREE, &args![this]);
     }
@@ -1983,7 +1980,7 @@ mod tests {
         e.register(ELEMENT_4, |e, a| ret(e.mem.u32(a[0] + 4) + a[1] * 4));
     }
 
-    fn check_set_size(set_size: fn(&mut Engine, Array, u32, bool), callees: SetSizeCallees) {
+    fn check_set_size(set_size: u32, callees: SetSizeCallees) {
         let mut e = Engine::new();
         noops(
             &mut e,
@@ -1999,11 +1996,11 @@ mod tests {
         logged(&mut e);
 
         // Zero clears.
-        set_size(&mut e, this, 0, true);
+        e.call(set_size, &args![this, 0u32, true]);
         assert_eq!(calls_to(&e, callees.clear), vec![vec![this.addr(), 1]]);
 
         // Growing an empty array allocates exactly `count` elements.
-        set_size(&mut e, this, 4, false);
+        e.call(set_size, &args![this, 4u32, false]);
         let buffer = e.get(this, BSSimpleArray::pBuffer);
         assert_ne!(buffer, 0);
         assert_eq!(
@@ -2018,7 +2015,7 @@ mod tests {
         assert_eq!(e.get(this, BSSimpleArray::iSize), 4);
 
         // Growing past the capacity reallocates.
-        set_size(&mut e, this, 9, false);
+        e.call(set_size, &args![this, 9u32, false]);
         assert_eq!(
             calls_to(&e, callees.reallocate),
             vec![vec![this.addr(), 9, 4]]
@@ -2030,7 +2027,7 @@ mod tests {
         assert_eq!(e.get(this, BSSimpleArray::iReservedSize), 9);
 
         // Shrinking without `shrink` only destroys.
-        set_size(&mut e, this, 3, false);
+        e.call(set_size, &args![this, 3u32, false]);
         assert_eq!(
             calls_to(&e, callees.destruct),
             vec![vec![this.addr(), buffer + 3 * n, 6]]
@@ -2039,14 +2036,14 @@ mod tests {
         assert_eq!(e.get(this, BSSimpleArray::iSize), 3);
 
         // Growing within the capacity constructs.
-        set_size(&mut e, this, 5, true);
+        e.call(set_size, &args![this, 5u32, true]);
         assert_eq!(
             calls_to(&e, callees.construct)[2],
             vec![this.addr(), buffer + 3 * n, 2]
         );
 
         // Shrinking to a quarter with `shrink` reallocates.
-        set_size(&mut e, this, 2, true);
+        e.call(set_size, &args![this, 2u32, true]);
         assert_eq!(calls_to(&e, callees.reallocate)[1], vec![this.addr(), 2, 2]);
         assert_eq!(e.get(this, BSSimpleArray::iReservedSize), 2);
         assert_eq!(e.get(this, BSSimpleArray::iSize), 2);
@@ -2055,7 +2052,7 @@ mod tests {
     #[test]
     fn unsigned_short_set_size() {
         check_set_size(
-            bs_simple_array_unsigned_short_set_size,
+            0x005e_ee80,
             SetSizeCallees {
                 element_size: 2,
                 clear: ARRAY_CLEAR,
@@ -2069,7 +2066,7 @@ mod tests {
     #[test]
     fn vertex_set_size() {
         check_set_size(
-            fn_00694890,
+            0x0069_4890,
             SetSizeCallees {
                 element_size: 12,
                 clear: ARRAY_CLEAR,
@@ -2083,7 +2080,7 @@ mod tests {
     #[test]
     fn triangle_set_size() {
         check_set_size(
-            fn_006949d0,
+            0x0069_49d0,
             SetSizeCallees {
                 element_size: 16,
                 clear: ARRAY_CLEAR,
@@ -2097,7 +2094,7 @@ mod tests {
     #[test]
     fn extra_edge_info_set_size() {
         check_set_size(
-            fn_00694b10,
+            0x0069_4b10,
             SetSizeCallees {
                 element_size: 12,
                 clear: ARRAY_CLEAR,
@@ -2111,7 +2108,7 @@ mod tests {
     #[test]
     fn door_portal_set_size() {
         check_set_size(
-            bs_simple_array_nav_mesh_triangle_door_portal_set_size,
+            0x0069_50f0,
             SetSizeCallees {
                 element_size: 8,
                 clear: ARRAY_CLEAR,
@@ -2125,7 +2122,7 @@ mod tests {
     #[test]
     fn obstacle_set_size() {
         check_set_size(
-            fn_00695230,
+            0x0069_5230,
             SetSizeCallees {
                 element_size: 4,
                 clear: 0x006c_6200,
@@ -2907,23 +2904,23 @@ mod tests {
         let (mut e, mesh, _) = mesh_world();
         noops(&mut e, &[0x0045_34f0]);
         logged(&mut e);
-        fn_00694620(&mut e, mesh, 7);
+        e.call(0x0069_4620, &args![mesh, 7u32]);
         assert_eq!(calls_to(&e, 0x0045_34f0), vec![vec![mesh.addr(), 7]]);
         assert!(calls_to(&e, FORM_FLAG_800).is_empty());
         let info = e.mem.alloc(0x60);
         e.mem.set_u32(mesh.addr() + 0x104, info);
         e.mem.set_u32(mesh.addr() + 8, 0x800);
-        fn_00694620(&mut e, mesh, 7);
+        e.call(0x0069_4620, &args![mesh, 7u32]);
         assert_eq!(e.mem.u32(info + 8), 0x10);
     }
 
     #[test]
     fn clamp_u16() {
         let mut e = Engine::new();
-        let value = Ptr::new(e.mem.alloc(4));
+        let value = Ptr::<()>::new(e.mem.alloc(4));
         for (start, expected) in [(9u16, 7u16), (7, 7), (2, 2), (0, 1), (0xffff, 7)] {
             e.mem.set_u16(value.addr(), start);
-            fn_00694660(&mut e, value, 1, 7);
+            e.call(0x0069_4660, &args![value, 1u16, 7u16]);
             assert_eq!(e.mem.u16(value.addr()), expected);
         }
     }
@@ -3033,10 +3030,10 @@ mod tests {
             e.mem.set_u32(a[1] + 6, a[3]);
             Ret::default()
         });
-        fn_00694c50(&mut e, map, 4, 0x1234_5678);
+        e.call(0x0069_4c50, &args![map, 4u16, 0x1234_5678u32]);
         let item = bucket_head(&e, map, 1);
         assert_eq!(e.mem.u32(item + 6), 0x1234_5678);
-        fn_00694c50(&mut e, map, 4, 0x0bad_f00d);
+        e.call(0x0069_4c50, &args![map, 4u16, 0x0bad_f00du32]);
         assert_eq!(e.mem.u32(item + 6), 0x0bad_f00d);
         assert_eq!(e.get(map, NiTPointerMap::m_uiCount), 1);
     }
@@ -3052,13 +3049,7 @@ mod tests {
         e.mem.set_u32(table, item);
         let slots = e.mem.alloc(12);
         e.mem.set_u32(slots, item);
-        fn_00694d30(
-            &mut e,
-            map,
-            Ptr::new(slots),
-            Ptr::new(slots + 4),
-            Ptr::new(slots + 8),
-        );
+        e.call(0x0069_4d30, &args![map, slots, slots + 4, slots + 8]);
         assert_eq!(e.mem.u16(slots + 4), 9);
         assert_eq!(e.mem.u32(slots + 8), 0xfeed_beef);
         assert_eq!(e.mem.u32(slots), 0);
@@ -3070,7 +3061,10 @@ mod tests {
         noops(&mut e, &[ARRAY_INIT]);
         let array: Array = e.new_object();
         logged(&mut e);
-        assert_eq!(fn_00694de0(&mut e, array), array);
+        assert_eq!(
+            e.call(0x0069_4de0, &args![array]).ptr::<BSSimpleArray>(),
+            array
+        );
         assert_eq!(e.mem.u32(array.addr()), INT_ARRAY_VTABLE);
         assert_eq!(calls_to(&e, ARRAY_INIT), vec![vec![array.addr(), 0, 0]]);
     }
@@ -3081,7 +3075,7 @@ mod tests {
         noops(&mut e, &[ARRAY_CLEAR]);
         let array: Array = e.new_object();
         logged(&mut e);
-        fn_00694e10(&mut e, array);
+        e.call(0x0069_4e10, &args![array]);
         assert_eq!(e.mem.u32(array.addr()), INT_ARRAY_VTABLE);
         assert_eq!(calls_to(&e, ARRAY_CLEAR), vec![vec![array.addr(), 1]]);
     }
@@ -3092,10 +3086,11 @@ mod tests {
         noops(&mut e, &[ARRAY_CLEAR, FREE]);
         let array: Array = e.new_object();
         logged(&mut e);
-        bs_simple_array_int_scalar_deleting_destructor(&mut e, array, 0);
+        e.call(0x0069_50a0, &args![array, 0u32]);
         assert!(calls_to(&e, FREE).is_empty());
         assert_eq!(
-            bs_simple_array_int_scalar_deleting_destructor(&mut e, array, 3),
+            e.call(0x0069_50a0, &args![array, 3u32])
+                .ptr::<BSSimpleArray>(),
             array
         );
         assert_eq!(calls_to(&e, FREE), vec![vec![array.addr()]]);
@@ -3127,7 +3122,7 @@ mod tests {
         noops(&mut e, &[0x0069_b9d0]);
         let data = words(&[1, 2, 3, 4, 5, 6]);
         let (source, destination) = copy_pair(&mut e, &data, 2);
-        fn_00694e30(&mut e, source, destination);
+        e.call(0x0069_4e30, &args![source, destination]);
         let (_, dst) = buffers(&e, source, destination);
         assert_eq!(e.get(destination, BSSimpleArray::iSize), 2);
         assert_eq!(e.mem.bytes(dst, 24), data);
@@ -3139,7 +3134,7 @@ mod tests {
         noops(&mut e, &[0x0064_4490]);
         let data = words(&[1, 2, 3, 4, 5, 6, 7, 8]);
         let (source, destination) = copy_pair(&mut e, &data, 2);
-        fn_00694ea0(&mut e, source, destination);
+        e.call(0x0069_4ea0, &args![source, destination]);
         let (_, dst) = buffers(&e, source, destination);
         assert_eq!(e.mem.bytes(dst, 32), data);
     }
@@ -3150,7 +3145,7 @@ mod tests {
         noops(&mut e, &[0x0069_2320, 0x0069_1c60]);
         let (source, destination) = copy_pair(&mut e, &[0; 24], 2);
         logged(&mut e);
-        fn_00694f20(&mut e, source, destination);
+        e.call(0x0069_4f20, &args![source, destination]);
         let (src, dst) = buffers(&e, source, destination);
         assert_eq!(
             calls_to(&e, 0x0069_1c60),
@@ -3164,7 +3159,7 @@ mod tests {
         noops(&mut e, &[0x005e_f650]);
         let data = [1u8, 2, 3, 4, 5, 6];
         let (source, destination) = copy_pair(&mut e, &data, 3);
-        fn_00694f80(&mut e, source, destination);
+        e.call(0x0069_4f80, &args![source, destination]);
         let (_, dst) = buffers(&e, source, destination);
         assert_eq!(e.mem.bytes(dst, 6), data);
     }
@@ -3175,7 +3170,7 @@ mod tests {
         noops(&mut e, &[0x0082_2780, POINTER_ASSIGN]);
         let (source, destination) = copy_pair(&mut e, &words(&[7, 8]), 2);
         logged(&mut e);
-        fn_00694fe0(&mut e, source, destination);
+        e.call(0x0069_4fe0, &args![source, destination]);
         let (src, dst) = buffers(&e, source, destination);
         assert_eq!(
             calls_to(&e, POINTER_ASSIGN),
@@ -3189,7 +3184,7 @@ mod tests {
         noops(&mut e, &[0x0069_27d0, 0x0069_a690]);
         let (source, destination) = copy_pair(&mut e, &[0; 16], 2);
         logged(&mut e);
-        fn_00695040(&mut e, source, destination);
+        e.call(0x0069_5040, &args![source, destination]);
         let (src, dst) = buffers(&e, source, destination);
         assert_eq!(
             calls_to(&e, 0x0069_a690),
