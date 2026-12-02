@@ -510,11 +510,28 @@ const MAIN_WORD_DIFFERS: &[u32] = &[
     0x006a_0660,
     0x006a_79c0,
     0x0069_8320,
+    // `walk_arc_fits` reaches `00698320` with the sweep's FLT_MAX, where the main thread's 24-bit
+    // x87 keeps products finite that the typed side's floats overflow.
+    0x006b_23d0,
+    // `try_connection` meets the sweep's inf/FLT_MAX the same way inside `006a05e0`/`006a0c10`.
+    0x006b_0f40,
+    // The full `run` search's float ops part in the last bit under the main thread's 24-bit word.
+    0x006a_d770,
 ];
 
 /// Functions whose translations pick another NaN than the exe's x87 (a signalling one passed on
 /// unquieted, the sign of a NaN): translation bugs, listed in the batch notes.
-const NAN_PAYLOADS_DIFFER: &[u32] = &[0x0045_79e0, 0x0069_8620];
+const NAN_PAYLOADS_DIFFER: &[u32] = &[
+    0x0045_79e0,
+    0x0069_8620,
+    // The pov search's functions meet inf-inf, where the x87's indefinite NaN and a native op's
+    // differ in the sign bit only.
+    0x006b_0ad0,
+    0x006b_23d0,
+    0x006b_25f0,
+    // `try_connection` passes an inf-swept word into `sqrt` (`004579e0`), whose NaN sign differs.
+    0x006b_0f40,
+];
 
 /// The holder locals of the counted-pointer helpers.
 const HOLDER: [LocalAt; 6] = [
@@ -916,7 +933,9 @@ const PLAIN: &[(u32, &[u32])] = &[
     (0x006a_9200, &[0x006a_8380]),
     (0x006a_6a40, &[0x006a_8380]),
     (0x006a_a620, &[0x006a_8380]),
-    (0x006b_40f0, &[0x006a_eb70]),
+    // `006b40f0`'s translation calls the element constructor `006aeb70` by address; the typed
+    // one does too, so neither side's log filters it.
+    (0x006b_40f0, &[]),
     (0x006b_77e0, &[0x006b_7850, 0x006b_78b0]),
     (0x006b_9b10, &[0x0040_19d0]),
     (0x006b_9e90, &[0x0040_8860]),
@@ -966,6 +985,25 @@ const PLAIN: &[(u32, &[u32])] = &[
     (0x006a_eba0, &[0x006b_3120, 0x006b_3eb0]),
     (0x006a_f500, &[0x006b_3180, 0x006b_31a0, 0x006b_3eb0]),
     (0x006b_2fc0, &[0x006b_3eb0, 0x0068_f0a0]),
+    // The translations reach the array set-up `006b3eb0` plainly (through a constructor's
+    // `construct_array`), the typed sides by address.
+    (0x006a_dcb0, &[0x006b_3eb0]),
+    (0x006a_f2b0, &[0x006b_3eb0]),
+    // `006afcc0`'s translation plain-calls the solution's byte-at-+0x40 getter `006b05d0` and,
+    // inside the append `0069f920`, the index reserve `006a1920`; the typed side calls both by
+    // address.
+    (0x006a_fcc0, &[0x006b_05d0, 0x006a_1920]),
+    // `006ad770`'s translation plain-calls the triangle-array entry `006b3160`, the array set-up
+    // `006b3eb0` (through a constructor's `construct_array`), the vertex point `0068f0a0` and,
+    // inside the solution writes it reaches, the index reserve `006a1920`.
+    (
+        0x006a_d770,
+        &[0x006b_3160, 0x006b_3eb0, 0x006a_1920, 0x0068_f0a0],
+    ),
+    // `006b1e50`/`006b23d0`'s translations reach the arc-contains helper `006a06f0` plainly
+    // (through `006a0660`).
+    (0x006b_1e50, &[0x006a_06f0]),
+    (0x006b_23d0, &[0x006a_06f0]),
 ];
 
 trait Common {
@@ -1045,6 +1083,10 @@ impl Common for Diff {
             for &(callee, word, size) in locals.iter() {
                 d = d.local_at(callee, word, size);
             }
+        }
+        // The batch-29a/29b functions' point-op locals.
+        if POV29_FNS.contains(&function) {
+            d = pov29_locals(d);
         }
         d
     }
@@ -2747,13 +2789,13 @@ fn entry_14_of() {
 #[test]
 fn build_pending() {
     Diff::new(entry!(0x006e_a350, pathing::ray_build::build_pending(Ptr) -> i32))
-        // PATHING is not named: the 006e61a0 / 006e6320 / 006e62b0 doubles below sit over its
-        // members now, and the members have their own Diffs.
+        // PATHING is not named: the 006e61a0 / 006e6320 / 006e62b0 the loop drives are pathing
+        // members now and run for real on both sides; they have their own Diffs.
         .family(&leaf::LEAVES)
         .family(&engine_typed::dispatch::DISPATCH)
         .family(&engine_typed::multibound::MULTIBOUND)
         .plain(0x006e_a350)
-        // The three members the loop drives through their doubles: by address on every run.
+        // The three pathing members the loop drives: by address on every run.
         .goes_by_address(&[0x006e_61a0, 0x006e_6320, 0x006e_62b0])
         .inputs(&[
             Input::Of(&[0, 1, 4]),
@@ -2761,6 +2803,7 @@ fn build_pending() {
             Input::Of(&[5, 11, 0xffff_ffff, 0x8000_0000]),
         ])
         .setup(|e, case| {
+            stand_ins_maps(e);
             let task = e.mem.alloc(0x60);
             let requests = e.mem.alloc(16);
             let paths = e.mem.alloc(16);
@@ -2769,38 +2812,32 @@ fn build_pending() {
             e.mem.set_u32(task + 0x44, requests);
             e.mem.set_u32(task + 0x48, case.word(0));
             e.mem.set_u32(task + 0x54, paths);
+            // The requests' initial pathing request: a zeroed block, so the actor radius reads
+            // 0.0 and the origin's cell is null.
+            let initial = e.mem.alloc(0x70);
             for i in 0..4 {
                 let path = e.mem.alloc(8);
                 e.mem.set_u32(path + 4, case.word(1) & (1 << i));
                 e.mem.set_u32(paths + 4 * i, path);
-                let request = e.mem.alloc(8);
+                let request = e.mem.alloc(0x68);
                 e.mem.set_u32(request, case.word(2));
+                e.mem.set_u32(request + 4, initial);
                 e.mem.set_u32(requests + 4 * i, request);
             }
             e.register(engine_core::sync_direct::GET_CURRENT_THREAD_ID, |_, _| {
                 ret(0x1234)
             });
-            let replacement = e.mem.alloc(8);
-            e.register_double(0x006e_61a0, move |e, a| {
-                // If this started as a single pending path, construction grows
-                // the request array and changes the path in its first slot.
-                if e.mem.u32(task + 0x48) == 1 {
-                    e.mem.set_u32(task + 0x48, 4);
-                    e.mem.set_u32(paths, replacement);
-                }
-                e.mem.set_u32(a[0] + 0x90, 1);
-                ret(a[0])
-            });
-            e.register(0x006e_6320, |e, a| {
-                let contribution = e.mem.u32(a[1]);
-                e.mem.set_u32(a[0] + 0x88, contribution);
-                e.mem.set_u32(a[2] + 4, 1);
-                ret(0)
-            });
-            e.register(0x006e_62b0, |e, a| {
-                e.mem.set_u32(a[0] + 0x90, 0);
-                ret(0)
-            });
+            // The ray-cast members' callees outside the named families: the setting's value
+            // (a zeroed word), the float max and the location destructor, and the request's
+            // origin as a zeroed location (no cell, so `InitRayCasts` fails at once).
+            let setting = e.mem.alloc(4);
+            e.register_double(0x0040_3e20, move |_, _| ret(setting));
+            e.register(0x0040_4010, |_, a| ret(a[0].max(a[1])));
+            e.register(0x004f_f7e0, |_, _| ret(0));
+            let origin = e.mem.alloc(0x30);
+            e.register_double(0x0048_d150, move |_, _| ret(origin));
+            // The ray cast's construct, build and destructor (`006e61a0` / `006e6320` /
+            // `006e62b0`) are pathing members now and run for real on both sides.
             vec![task]
         })
         .run()
@@ -8642,13 +8679,7 @@ fn edge_vert_array_new() {
     .inputs(&[Input::Flag])
     .setup(|e, _| {
         stand_ins(e);
-        e.register(0x006b_4190, |e, a| {
-            log(e, 0x006b_4190, a[0]);
-            e.mem.set_u32(a[0] + 4, 0);
-            e.mem.set_u32(a[0] + 8, 0);
-            e.mem.set_u32(a[0] + 0xc, 0);
-            ret(a[0])
-        });
+        // The set-up `006b4190` is a pathing member now and runs for real on both sides.
         vec![array(e, 0x77, 0x77, 0x77)]
     })
     .run()
@@ -8706,13 +8737,9 @@ fn navmesh_array_drop() {
     .assert_same();
 }
 
-/// The link array's append stand-ins: the new index is the size, the prepare grows to the slot's
-/// index plus one, the copy copies the 0x40-byte link.
+/// The link array's append stand-in: the prepare grows to the slot's index plus one. The new
+/// index (`006b3fd0`) and the copy (`006b3910`) are pathing members now and run for real.
 fn link_append_stubs(e: &mut Engine) {
-    e.register(0x006b_3fd0, |e, a| {
-        log(e, 0x006b_3fd0, a[0]);
-        ret(e.mem.u32(a[0] + 8))
-    });
     e.register(0x006a_2630, |e, a| {
         log(e, 0x006a_2630, a[1]);
         let i = a[1] >> 6;
@@ -8720,14 +8747,6 @@ fn link_append_stubs(e: &mut Engine) {
             e.mem.set_u32(a[0] + 8, i + 1);
         }
         ret(0)
-    });
-    e.register(0x006b_3910, |e, a| {
-        log(e, 0x006b_3910, a[0]);
-        for i in 0..0x10 {
-            let w = e.mem.u32(a[1] + 4 * i);
-            e.mem.set_u32(a[0] + 4 * i, w);
-        }
-        ret(a[0])
     });
 }
 
@@ -8764,6 +8783,8 @@ fn vert_array_append() {
     ))
     .common()
     .plain(0x006b_3730)
+    // The translation also reaches the array append `006aeb70` by address.
+    .ignore_calls(&[0x006a_eb70])
     .inputs(&[Input::Of(&[0, 1, 2]), Input::Word])
     .setup(|e, case| {
         stand_ins(e);
@@ -15922,13 +15943,16 @@ fn ns_quantize() {
 fn ns_pov_search_new() {
     Diff::new(entry!(0x006a_d4c0, navsearch::pov_search_new(Ptr) -> Ptr))
         .common()
+        // The base constructor's `memset` (`00403d30`) is a CRT member the direct run does not
+        // name: by address on every run (another test runs it direct).
+        .goes_by_address(&[0x0040_3d30])
         .plain(0x006a_d4c0)
         .inputs(&[Input::Word])
         .setup(|e, _| {
             stand_ins(e);
-            // The array constructors `006b3570`/`006b35c0`/`006b3610`/`006b36e0` are pathing
-            // members now: they run for real on the search's embedded arrays.
-            e.register(0x006b_31c0, |_, _| Ret::default());
+            // The array constructors `006b3570`/`006b35c0`/`006b3610`/`006b36e0` and the A*
+            // constructor `006b31c0` are pathing members now: they run for real on the
+            // search's embedded arrays.
             e.map(0x011f_4000, 0x1000);
             for word in 0..3 {
                 e.mem.set_u32(0x011f_426c + 4 * word, 0x5a5a_0000 + word);
@@ -19360,7 +19384,6 @@ fn pov29_get_node_connections() {
         0x0055_8dd0,
         0x0068_f0a0,
         0x006a_1440,
-        0x0099_6840,
         0x0068_f230,
     ])
     .inputs(&inputs(&[
@@ -19741,12 +19764,15 @@ fn pov29_run() {
     ))
     .common()
     .plain(0x006a_d770)
+    // The typed `run` `typed_call!`s the triangle-array entry `006b3160` (the PLAIN table takes
+    // it out of its log); the translation reaches it and the array set-up `006b3eb0` by address.
     .ignore_calls(&[
+        0x006b_3160,
+        0x006b_3eb0,
         0x006d_ad90,
         0x0068_f0a0,
         0x006a_1440,
         0x007c_b2e0,
-        0x006b_3160,
         0x0071_9b20,
     ])
     .inputs(&inputs(&[
@@ -19768,23 +19794,29 @@ fn pov29_run() {
 /// The full search's entry: the nine words the setup answers are the search, request,
 /// corridor, end points, solution, retry target and detailed infos.
 fn pov29_run_args(e: &mut Engine, case: &Case) -> Vec<u32> {
-    stand_ins(e);
+    // `astar_stubs` for the tasklet manager stand-in: the native `006b3380` virtual-calls its
+    // slot +0xc, and the real manager's vtable page is unmapped.
+    astar_stubs(e);
     pov29_globals(e);
     let found = Cell::new(case.word(9) & 1 == 1);
     pov29_stubs(e, &found);
     let w = world(e);
     let s = pov29_search(e, case, &w, 1, 2);
+    // The search object's virtual slots the search loop calls (its vtable word would be null).
+    search_vcalls(e);
+    let vt = vtable(e);
+    e.mem.set_u32(vt + 4, GET_CONNECTIONS);
+    e.mem.set_u32(vt + 8, IS_GOAL_NODE);
+    e.mem.set_u32(s, vt);
     let request = e.mem.u32(s + 0x2058);
     let triangles = e.mem.u32(s + 0x207c);
     let edges = e.mem.u32(s + 0x2080);
     let start = point(e, [bits(case, 3), bits(case, 4), bits(case, 5)]);
     let goal = point(e, [bits(case, 6), bits(case, 7), bits(case, 8)]);
     let solution = e.mem.u32(s + 0x205c);
-    let retry = if case.word(10) & 1 == 0 {
-        0
-    } else {
-        pov29_array(e, 12, 4)
-    };
+    // The search queue is empty, so the native `006b3380` never finds the goal and the node
+    // array stays empty; a retry target would read its null last element on both sides.
+    let retry = 0;
     let infos = e.mem.alloc(0x10);
     vec![
         s, request, triangles, edges, start, goal, solution, retry, infos,
@@ -20044,8 +20076,19 @@ fn pov29_start_pov() {
 fn pov29_stubs(e: &mut Engine, found: &Cell<bool>) {
     smoother_stubs(e);
     e.register(0x0040_1030, |_, _| ret(0));
-    // The `GetCurrentThreadId` and `InterlockedCompareExchange` imports.
+    // The `GetCurrentThreadId`, `InitializeCriticalSection`, `CreateThread`, `GetModuleHandleW`
+    // and `InterlockedCompareExchange` imports.
     e.register(0x00fd_f1d0, |_, _| ret(u32::from(MAIN_THREAD)));
+    e.register(0x00fd_f054, |_, _| ret(0));
+    e.register(0x00fd_f124, |_, _| ret(1));
+    e.register(0x00fd_f198, |_, _| ret(0));
+    // The CRT's `_lock`/`_unlock` (`00eddf39`/`00eddf5f`): the tasklet manager's atexit entry
+    // takes them, and with the locks table cold they would exit the process.
+    e.register(0x00ed_df39, |_, _| ret(0));
+    e.register(0x00ed_df5f, |_, _| ret(0));
+    // The CRT's `atexit` (`00ec658f`): the obstacle manager's entry would read the unmapped
+    // onexit table at `01271a8c`.
+    e.register(0x00ec_658f, |_, _| ret(0));
     e.register(0x00fd_f1bc, |e, a| {
         let old = e.mem.u32(a[0]);
         if old == a[2] {
@@ -20136,14 +20179,6 @@ fn pov29_stubs(e: &mut Engine, found: &Cell<bool>) {
             .mem
             .u32(a[0] + 4)
             .wrapping_add(n.wrapping_sub(1).wrapping_mul(12)))
-    });
-    // The start-node add and the A* run: stand-ins so the run terminates on the stand-in
-    // search (`found` picks the A* result). Their call site in `fn_006ad770`'s translation
-    // is `e.call`, so both sides log the call and run the stand-in.
-    e.register(0x006b_32f0, |_, _| ret(0));
-    e.register_double(0x006b_3380, {
-        let found = found.clone();
-        move |_, _| ret(u32::from(found.get()))
     });
     // The handle constructor.
     e.register(0x0062_40d0, |e, a| {
@@ -20277,7 +20312,7 @@ fn pov29_triple_check_segment() {
     ))
     .common()
     .plain(0x006b_25f0)
-    .ignore_calls(&[0x0068_f0a0, 0x0068_f230, 0x006a_1440, 0x0068_15c0])
+    .ignore_calls(&[0x0068_f0a0, 0x0068_f230, 0x006a_1440])
     .inputs(&inputs(&[
         &[Input::F32],
         &[Input::F32],
@@ -20320,7 +20355,6 @@ fn pov29_try_connection() {
         0x0068_f0a0,
         0x0068_f2e0,
         0x006a_1440,
-        0x0099_6840,
         0x0068_f230,
         0x0055_8dd0,
     ])
@@ -20373,7 +20407,7 @@ fn pov29_walk_arc() {
     Diff::new((0x006b_1e50, smoother_pov::walk_arc_entry as AbiFn))
         .common()
         .plain(0x006b_1e50)
-        .ignore_calls(&[0x0068_f0a0, 0x0069_85f0, 0x006a_1440, 0x0068_15c0])
+        .ignore_calls(&[0x0068_f0a0, 0x006a_1440, 0x0068_15c0])
         .inputs(&inputs(&[
             &[Input::F32],
             &[Input::F32],
@@ -20470,7 +20504,7 @@ fn pov29_write_solution() {
     Diff::new(entry!(0x006a_fcc0, smoother_pov::write_solution(Ptr, u8)))
         .common()
         .plain(0x006a_fcc0)
-        .ignore_calls(&[0x006a_1440, 0x0043_8b90])
+        .ignore_calls(&[0x0043_8b90])
         .inputs(&inputs(&[
             &[Input::F32],
             &[Input::F32],
@@ -20520,6 +20554,87 @@ const POV29_LOCALS: [LocalAt; 23] = [
     (0x0063_c8a0, 1, 8),
     (0x006b_b540, 0, 8),
     (0x006b_b540, 1, 8),
+];
+
+/// Applies [`POV29_LOCALS`] to a batch-29a/29b test's comparison.
+fn pov29_locals(d: Diff) -> Diff {
+    let mut d = d;
+    for &(callee, word, size) in &POV29_LOCALS {
+        d = d.local_at(callee, word, size);
+    }
+    d
+}
+
+/// The batch-29a/29b functions under test (the `ns_pov` and batch-29 sections): [`plain`] gives
+/// each of them [`POV29_LOCALS`].
+const POV29_FNS: &[u32] = &[
+    0x006a_d180,
+    0x006a_d1b0,
+    0x006a_d250,
+    0x006a_d2f0,
+    0x006a_d3b0,
+    0x006a_d4c0,
+    0x006a_d660,
+    0x006a_d690,
+    0x006a_d770,
+    0x006a_dcb0,
+    0x006a_e120,
+    0x006a_e190,
+    0x006a_e280,
+    0x006a_e370,
+    0x006a_ea90,
+    0x006a_eb00,
+    0x006a_eb70,
+    0x006a_eba0,
+    0x006a_efc0,
+    0x006a_f2b0,
+    0x006a_f500,
+    0x006a_fcc0,
+    0x006b_0570,
+    0x006b_05a0,
+    0x006b_05f0,
+    0x006b_0a60,
+    0x006b_0ad0,
+    0x006b_0f40,
+    0x006b_1970,
+    0x006b_1d80,
+    0x006b_1dc0,
+    0x006b_1df0,
+    0x006b_2060,
+    0x006b_25f0,
+    0x006b_2c00,
+    0x006b_2fc0,
+    0x006b_30e0,
+    0x006b_3100,
+    0x006b_3120,
+    0x006b_3140,
+    0x006b_3180,
+    0x006b_31a0,
+    0x006b_31c0,
+    0x006b_3270,
+    0x006b_32f0,
+    0x006b_3380,
+    0x006b_3420,
+    0x006b_3850,
+    0x006b_3910,
+    0x006b_3970,
+    0x006b_3a00,
+    0x006b_3a30,
+    0x006b_3cb0,
+    0x006b_3d90,
+    0x006b_3e10,
+    0x006b_3fd0,
+    0x006b_4190,
+    0x006b_4220,
+    0x006b_42a0,
+    0x006b_42c0,
+    0x006b_42f0,
+    0x006b_4350,
+    0x006b_43f0,
+    0x006b_4450,
+    0x006b_4590,
+    0x006b_4640,
+    0x006b_4670,
 ];
 
 // ---- batch 29b (pathsmootherpov part 2) ----
@@ -20764,6 +20879,8 @@ fn smoother_add_start_node() {
 fn smoother_astar_ctor() {
     Diff::new(entry!(0x006b_31c0, smoother_pov::astar_ctor(Ptr) -> Ptr))
         .common()
+        // The ctor's `memset` through the C runtime wrapper `00403d30` goes by address.
+        .goes_by_address(&[0x0040_3d30])
         .plain(0x006b_31c0)
         .inputs(&[Input::Word])
         .setup(|e, case| {

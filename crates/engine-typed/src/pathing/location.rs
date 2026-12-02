@@ -12,7 +12,6 @@ use engine_core::{args, typed_call, Engine};
 const CELL_AT: u32 = 0x0058_7630;
 const SET_FROM: u32 = 0x006d_d280;
 const INTERIOR_CELL: u32 = 0x006b_77b0;
-const REFRESH: u32 = 0x006d_cfe0;
 /// The cell key of a location in no exterior cell.
 const NO_CELL_KEY: u32 = 0xdead_dead;
 
@@ -162,8 +161,8 @@ pub fn new_at(
 
 // Typed from 006dcf20
 /// `PathingLocation::PathingLocation(point, info)` (`thiscall`): the point copied, the info, its
-/// world space ([`parent_world_space`]) and cell key, or its interior cell (`006b77b0`); refreshed
-/// (`006dcfe0`), no triangle.
+/// world space ([`parent_world_space`]) and cell key, or its interior cell (`006b77b0`);
+/// chosen-by-position flag set, no triangle.
 pub fn new_in(
     e: &mut Engine,
     this: Ptr<PathingLocation>,
@@ -186,7 +185,11 @@ pub fn new_in(
         e.set(this, PathingLocation::cell, c);
         e.set(this, PathingLocation::cell_key, NO_CELL_KEY);
     }
-    e.call(REFRESH, &args![this, 1u32]);
+    // The translation's `adopt_nav_mesh_info` plain-calls `006dcfe0` (set chosen-by-position,
+    // `uiFlags` bit 0) here, and no typed function is registered at that address: the flag set
+    // inline, unlogged like the translation's plain call.
+    let flags = e.get(this, PathingLocation::flags);
+    e.set(this, PathingLocation::flags, (flags & 0xfe) | 1);
     e.set(this, PathingLocation::triangle, NO_TRIANGLE);
     this
 }

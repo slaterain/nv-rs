@@ -39,6 +39,7 @@ use layout::{
     TeleportPath,
 };
 use raycast::{PathingSearchRayCast, RayCastPath, RayCastPathRequest};
+use smoother_pov::{walk_arc_entry, walk_arc_fits_entry};
 
 pub mod activation_listener;
 pub mod arrays;
@@ -535,7 +536,9 @@ fn funcs() -> Vec<(u32, AbiFn)> {
                 entry!(0x006b_1d80, smoother_pov::link_ctor(Ptr) -> Ptr),
                 entry!(0x006b_1dc0, smoother_pov::is_goal_node(Ptr, Ptr) -> bool),
                 entry!(0x006b_1df0, smoother_pov::set_node_data(Ptr, Ptr, Ptr, u32)),
+                (0x006b_1e50, walk_arc_entry as AbiFn),
                 entry!(0x006b_2060, smoother_pov::check_segment(Ptr, Ptr, Ptr, Ptr, Ptr) -> bool),
+                (0x006b_23d0, walk_arc_fits_entry as AbiFn),
                 entry!(0x006b_25f0, smoother_pov::triple_check_segment(Ptr, Ptr, Ptr, Ptr, u8, u8, Ptr) -> bool),
                 entry!(0x006b_2c00, smoother_pov::avoid_cost(Ptr, Ptr, Ptr, Ptr, Ptr, Ptr) -> bool),
                 entry!(0x006b_2fc0, smoother_pov::narrow_edges(Ptr, Ptr) -> bool),

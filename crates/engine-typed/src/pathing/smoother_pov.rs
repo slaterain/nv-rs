@@ -160,7 +160,7 @@ const DEALLOCATE: u32 = 0x0040_1030;
 const ASTAR_DTOR: u32 = 0x006b_3270;
 const EDGE_VERT_ARRAY_DROP: u32 = 0x006b_3710;
 const LINK_ARRAY_DTOR: u32 = 0x006b_3640;
-const NODE_ARRAY_DTOR: u32 = 0x006b_42a0;
+const NODE_ARRAY_DTOR: u32 = 0x006b_35f0;
 const POV_ARRAY_DTOR: u32 = 0x006b_35a0;
 const POV_CTOR: u32 = 0x006a_e120;
 const SEARCH_DTOR_BODY: u32 = 0x006a_d690;
@@ -257,7 +257,7 @@ pub fn search_dtor_body(e: &mut Engine, this: Ptr) {
     e.call(POV_ARRAY_DTOR, &args![s + AVOID_NODE_POVS]);
     e.call(POV_ARRAY_DTOR, &args![s + RIGHT_POVS]);
     e.call(POV_ARRAY_DTOR, &args![s + LEFT_POVS]);
-    e.call(ASTAR_DTOR, &args![this]);
+    astar_dtor(e, this);
 }
 
 // Typed from 006ae120
@@ -477,12 +477,7 @@ const LINK_TO_GOAL: u32 = 0x006b_1970;
 const NARROW_EDGES: u32 = 0x006b_2fc0;
 /// Array element getters the translations reach with plain Rust calls.
 const TRI_AT: u32 = 0x006b_3160;
-const TRI_FIRST: u32 = 0x006b_3180;
-const TRI_LAST: u32 = 0x006b_31a0;
-const VERT_AT: u32 = 0x006b_3120;
-const VERT_LAST: u32 = 0x006b_3140;
 const LINK_AT: u32 = 0x006b_30e0;
-const LINK_LAST: u32 = 0x006b_3100;
 const ADD_START_NODE: u32 = 0x006b_32f0;
 const RUN_ASTAR: u32 = 0x006b_3380;
 
@@ -561,15 +556,15 @@ fn handles_equal(e: &mut Engine, a: u32, b: u32) -> bool {
 /// Whether `vert` names the last vertex of the side array at `s + side` (`006b3140`, then
 /// `006d4ca0`).
 fn equals_last(e: &mut Engine, s: u32, vert: u32, side: u32) -> bool {
-    let last = e.call(VERT_LAST, &args![s + side]).u32();
+    let last = e.call(EDGE_VERT_LAST, &args![s + side]).u32();
     handles_equal(e, vert, last)
 }
 
 /// A vertex position of `verts` element `index`: `0068f0a0` on its navmesh and `u16` vertex.
 fn vert_position(e: &mut Engine, verts: u32, index: u32) -> u32 {
-    let element = e.call(VERT_AT, &args![verts, index]).u32();
+    let element = edge_vert_at(e, Ptr::new(verts), index).addr();
     let vertex = u32::from(e.mem.u16(element + 4));
-    let element = e.call(VERT_AT, &args![verts, index]).u32();
+    let element = edge_vert_at(e, Ptr::new(verts), index).addr();
     let navmesh = e.mem.u32(element);
     e.call(NAVMESH_VERTEX, &args![navmesh, vertex]).u32()
 }
@@ -580,15 +575,15 @@ fn vert_position(e: &mut Engine, verts: u32, index: u32) -> u32 {
 fn link_other_side(e: &mut Engine, s: u32, side: u32, other: u32, povs: u32) {
     let mut i = 0u32;
     while i < array_size(e, s + side) {
-        let vert = e.call(VERT_AT, &args![s + side, i]).u32();
+        let vert = edge_vert_at(e, Ptr::new(s + side), i).addr();
         if e.mem.u32(vert + 0x1c) != 0xffff_ffff {
-            let vert = e.call(VERT_AT, &args![s + side, i]).u32();
+            let vert = edge_vert_at(e, Ptr::new(s + side), i).addr();
             let mut j = e.mem.u32(vert + 0x14);
             while j < array_size(e, s + other) {
-                let candidate = e.call(VERT_AT, &args![s + other, j]).u32();
+                let candidate = edge_vert_at(e, Ptr::new(s + other), j).addr();
                 if e.mem.u32(candidate + 0x1c) != 0xffff_ffff {
-                    let candidate = e.call(VERT_AT, &args![s + other, j]).u32();
-                    let vert = e.call(VERT_AT, &args![s + side, i]).u32();
+                    let candidate = edge_vert_at(e, Ptr::new(s + other), j).addr();
+                    let vert = edge_vert_at(e, Ptr::new(s + side), i).addr();
                     let index = e.mem.u32(vert + 0x1c);
                     let slot = typed_call!(
                         leaf::FAMILY,
@@ -800,7 +795,7 @@ pub fn corner_pov(e: &mut Engine, this: Ptr, verts: Ptr, index: u32, left: u8) {
         let pov = new_pov(e);
         e.mem.set_u32(l.at(0x48), pov);
         e.mem.set_u32(pov, u32::from(left == 0));
-        let vert = e.call(VERT_AT, &args![verts.addr(), index]).u32();
+        let vert = edge_vert_at(e, Ptr::new(verts.addr()), index).addr();
         e.call(EDGE_HANDLE_COPY, &args![pov + POV_EDGE_HANDLE, vert + 8]);
         copy3(e, pov + POV_EDGE1, l.at(0x44));
         copy3(e, pov + POV_EDGE2, l.at(0x38));
@@ -809,7 +804,7 @@ pub fn corner_pov(e: &mut Engine, this: Ptr, verts: Ptr, index: u32, left: u8) {
         let radius = request_radius(e, s);
         e.mem
             .set_f32(pov + POV_RADIUS, (radius * f64_at(e, D_1_2)) as f32);
-        let vert = e.call(VERT_AT, &args![verts.addr(), index]).u32();
+        let vert = edge_vert_at(e, Ptr::new(verts.addr()), index).addr();
         let vertex = e.mem.u16(vert + 4);
         e.mem.set_u16(pov + POV_VERTEX, vertex);
         e.mem.set_u32(pov + POV_OTHER_SIDE, 0xffff_ffff);
@@ -819,7 +814,7 @@ pub fn corner_pov(e: &mut Engine, this: Ptr, verts: Ptr, index: u32, left: u8) {
             array_size(e, s + RIGHT_POVS)
         };
         e.mem.set_u32(pov + POV_THIS_SIDE, count);
-        let vert = e.call(VERT_AT, &args![verts.addr(), index]).u32();
+        let vert = edge_vert_at(e, Ptr::new(verts.addr()), index).addr();
         e.mem.set_u32(vert + 0x1c, count);
         append_pov(e, s, ALL_POVS, l.at(0x48));
         if left != 0 {
@@ -1012,9 +1007,9 @@ pub fn side_povs(e: &mut Engine, this: Ptr) {
         // Start.
         e.call(LOCATION_RECORD_CONSTRUCT, &args![l.at(0x3c)]);
         let triangles = e.mem.u32(s + TRIANGLES);
-        let first = e.call(TRI_FIRST, &args![triangles]).u32();
+        let first = triangle_first(e, Ptr::new(triangles)).addr();
         let triangle = u32::from(e.mem.u16(first + 4));
-        let first = e.call(TRI_FIRST, &args![triangles]).u32();
+        let first = triangle_first(e, Ptr::new(triangles)).addr();
         let navmesh = e.mem.u32(first);
         let info = e.call(NAVMESH_INFO, &args![navmesh]).u32();
         e.call(
@@ -1051,9 +1046,9 @@ pub fn side_povs(e: &mut Engine, this: Ptr) {
         // Goal.
         e.call(LOCATION_RECORD_CONSTRUCT, &args![l.at(0x24)]);
         let triangles = e.mem.u32(s + TRIANGLES);
-        let last = e.call(TRI_LAST, &args![triangles]).u32();
+        let last = triangle_last(e, Ptr::new(triangles)).addr();
         let triangle = u32::from(e.mem.u16(last + 4));
-        let last = e.call(TRI_LAST, &args![triangles]).u32();
+        let last = triangle_last(e, Ptr::new(triangles)).addr();
         let navmesh = e.mem.u32(last);
         let info = e.call(NAVMESH_INFO, &args![navmesh]).u32();
         e.call(
@@ -1176,14 +1171,21 @@ pub fn build_povs(e: &mut Engine, this: Ptr) {
 /// `00697980` on the first (`006b3180`) or last (`006b31a0`) triangle of `triangles` for the
 /// point at `s + point`: the point's z is replaced by the triangle height found within 180
 /// above / 64 below.
-fn snap_point_z(e: &mut Engine, s: u32, triangles: u32, element: u32, point: u32, z_slot: u32) {
+fn snap_point_z(
+    e: &mut Engine,
+    s: u32,
+    triangles: u32,
+    element: fn(&mut Engine, Ptr) -> Ptr,
+    point: u32,
+    z_slot: u32,
+) {
     let z = x87_quiet(e.mem.f32(s + point + 8));
     e.mem.set_f32(z_slot, z);
     let below = pushed_float(e, SEARCH_BELOW);
     let above = pushed_float(e, SEARCH_ABOVE);
-    let first = e.call(element, &args![triangles]).u32();
+    let first = element(e, Ptr::new(triangles)).addr();
     let triangle = u32::from(e.mem.u16(first + 4));
-    let first = e.call(element, &args![triangles]).u32();
+    let first = element(e, Ptr::new(triangles)).addr();
     let navmesh = e.mem.u32(first);
     e.call(
         NAVMESH_COMPUTE_TRIANGLE_Z,
@@ -1196,10 +1198,16 @@ fn snap_point_z(e: &mut Engine, s: u32, triangles: u32, element: u32, point: u32
 /// The water test of `006ad770` for a point whose triangle element's cell is known to be
 /// non-null: the element point's height (`006a6eb0`, +8) under the water height (`0045cbc0`)
 /// + 50.
-fn under_water(e: &mut Engine, triangles: u32, element: u32, point: u32, out: u32) -> bool {
-    let first = e.call(element, &args![triangles]).u32();
+fn under_water(
+    e: &mut Engine,
+    triangles: u32,
+    element: fn(&mut Engine, Ptr) -> Ptr,
+    point: u32,
+    out: u32,
+) -> bool {
+    let first = element(e, Ptr::new(triangles)).addr();
     let p = e.call(TRIANGLE_ELEMENT_POINT, &args![first, out]).u32();
-    let first = e.call(element, &args![triangles]).u32();
+    let first = element(e, Ptr::new(triangles)).addr();
     let navmesh = e.mem.u32(first);
     let cell = e.call(NAVMESH_CELL, &args![navmesh]).u32();
     let tes = e.mem.u32(TES_SINGLETON);
@@ -1242,30 +1250,37 @@ pub fn run(
         e.mem.set_u32(s + SOLUTION, solution.addr());
         e.mem.set_u32(s + 0x210c, detailed_infos.addr());
 
-        let first = e.call(TRI_FIRST, &args![triangles.addr()]).u32();
+        let first = triangle_first(e, Ptr::new(triangles.addr())).addr();
         let navmesh = e.mem.u32(first);
         let cell = e.call(NAVMESH_CELL, &args![navmesh]).u32();
         let start_under = if cell != 0 {
-            under_water(e, triangles.addr(), TRI_FIRST, start.addr(), l.at(0x48))
+            under_water(
+                e,
+                triangles.addr(),
+                triangle_first,
+                start.addr(),
+                l.at(0x48),
+            )
         } else {
             true
         };
         if !start_under {
-            snap_point_z(e, s, triangles.addr(), TRI_FIRST, START, l.at(0x14));
+            snap_point_z(e, s, triangles.addr(), triangle_first, START, l.at(0x14));
         }
 
         let mut goal_under = false;
         let field = e.call(REQUEST_FIELD_34, &args![request]).u32();
         if !e.call(BYTE_26_BIT_1, &args![field]).bool() {
-            let last = e.call(TRI_LAST, &args![triangles.addr()]).u32();
+            let last = triangle_last(e, Ptr::new(triangles.addr())).addr();
             let navmesh = e.mem.u32(last);
             let cell = e.call(NAVMESH_CELL, &args![navmesh]).u32();
-            if cell != 0 && under_water(e, triangles.addr(), TRI_LAST, goal.addr(), l.at(0x54)) {
+            if cell != 0 && under_water(e, triangles.addr(), triangle_last, goal.addr(), l.at(0x54))
+            {
                 goal_under = true;
             }
         }
         if !goal_under {
-            snap_point_z(e, s, triangles.addr(), TRI_LAST, GOAL, l.at(0x18));
+            snap_point_z(e, s, triangles.addr(), triangle_last, GOAL, l.at(0x18));
         }
         if start_under && goal_under {
             e.mem.set_u8(s + UNDER_WATER, 1);
@@ -1350,14 +1365,26 @@ pub fn run(
 
         let mut i = 0u32;
         while i < array_size(e, triangles.addr()) {
-            let element = e.call(TRI_AT, &args![triangles.addr(), i]).u32();
+            let element = typed_call!(
+                FAMILY,
+                0x006b_3160,
+                search::entry_14(e, Ptr::new(triangles.addr()), i)
+            );
             let triangle = e.call(TRIANGLE_ELEMENT_TRIANGLE, &args![element]).u32();
             if e.call(TRIANGLE_HAS_FLAG, &args![triangle, 0x1000u32])
                 .bool()
             {
-                let element = e.call(TRI_AT, &args![triangles.addr(), i]).u32();
+                let element = typed_call!(
+                    FAMILY,
+                    0x006b_3160,
+                    search::entry_14(e, Ptr::new(triangles.addr()), i)
+                );
                 let index = u32::from(e.mem.u16(element + 4));
-                let element = e.call(TRI_AT, &args![triangles.addr(), i]).u32();
+                let element = typed_call!(
+                    FAMILY,
+                    0x006b_3160,
+                    search::entry_14(e, Ptr::new(triangles.addr()), i)
+                );
                 let navmesh = e.mem.u32(element);
                 let info = e
                     .call(NAVMESH_CLOSED_DOOR_INFO, &args![navmesh, index])
@@ -1415,13 +1442,15 @@ const XY_LENGTH: u32 = 0x0059_5c80;
 /// `pParentAStarNode` (+0x54), `ppPrevNode` (+0x58), `pNextNode` (+0x5c), `iKey` (+0x60) and
 /// `pNextNodeInBucket` (+0x64).
 const NODE_COST: u32 = 0x00;
+/// The node's cost word as a call: `006a7f50` (`thiscall(node)`, ST0).
+const NODE_COST_AT: u32 = 0x006a_7f50;
 const ARC_LENGTH: u32 = 0x006a_07a0;
 const LOCATION_FROM_RECORD: u32 = 0x006a_0c10;
 const LOCATION_COPY: u32 = 0x006c_f900;
 const ARC_COPY: u32 = 0x006a_0620;
 const NODE_AT: u32 = 0x006a_1440;
 const ANGLE_COPY: u32 = 0x0069_85f0;
-const TRIANGLE_AT: u32 = 0x006b_3160;
+const TRIANGLE_AT: u32 = 0x0055_82f0;
 const TRIANGLE_FLAG_40: u32 = 0x0069_3b70;
 const TRIANGLE_FLAG_10: u32 = 0x0069_3b90;
 const EDGE_INFO: u32 = 0x0068_f230;
@@ -1447,7 +1476,9 @@ const ROOT: u32 = 0x0040_19b0;
 const NEGATE: u32 = 0x004a_0bd0;
 const POINT_SUB_INTO: u32 = 0x0045_78c0;
 const LINK_ARRAY_APPEND: u32 = 0x006b_3660;
-const OPEN_NODE: u32 = 0x006b_3420;
+/// The A* node scrap array's base destructor (`006b42a0`), called by address by `006b42c0` and
+/// `006b42f0`.
+const ASTAR_NODE_ARRAY_DTOR: u32 = 0x006b_42a0;
 const TRY_CONNECTION: u32 = 0x006b_0f40;
 const CHECK_SEGMENT: u32 = 0x006b_2060;
 const TRIPLE_CHECK: u32 = 0x006b_25f0;
@@ -1515,16 +1546,16 @@ fn node_radius(e: &mut Engine, s: u32, index: u32) -> f32 {
 /// the cell of the navmesh at `link + mesh`; a point not above it is raised to it.
 #[allow(clippy::cast_possible_truncation)] // The exe keeps the water height in a float.
 fn clamp_to_water(e: &mut Engine, s: u32, index: u32, mesh: u32, point: u32) {
-    let link = e.call(LINK_AT, &args![s + LINKS, index]).u32();
+    let link = link_at(e, Ptr::new(s + LINKS), index).addr();
     let navmesh = e.mem.u32(link + mesh);
     let cell = e.call(NAVMESH_CELL, &args![navmesh]).u32();
-    let link = e.call(LINK_AT, &args![s + LINKS, index]).u32();
+    let link = link_at(e, Ptr::new(s + LINKS), index).addr();
     let tes = e.mem.u32(TES_SINGLETON);
     let water = e.call(WATER_HEIGHT, &args![tes, link + point, cell]).f64() as f32;
-    let link = e.call(LINK_AT, &args![s + LINKS, index]).u32();
+    let link = link_at(e, Ptr::new(s + LINKS), index).addr();
     let z = f64::from(e.mem.f32(link + point + 8));
     if z <= f64::from(water) {
-        let link = e.call(LINK_AT, &args![s + LINKS, index]).u32();
+        let link = link_at(e, Ptr::new(s + LINKS), index).addr();
         e.mem.set_f32(link + point + 8, x87_quiet(water));
     }
 }
@@ -1571,14 +1602,14 @@ pub fn write_solution(e: &mut Engine, this: Ptr, retry_failed: u8) {
         let links = s + LINKS;
         let mut i = 0u32;
         while i < array_size(e, s + LINKS) {
-            let exit = e.call(LINK_AT, &args![links, i]).u32() + 0x1c;
-            let entry = e.call(LINK_AT, &args![links, i]).u32() + 0x34;
+            let exit = link_at(e, Ptr::new(links), i).addr() + 0x1c;
+            let entry = link_at(e, Ptr::new(links), i).addr() + 0x34;
             e.call(POINT_SUB, &args![entry, l.at(0x58), exit]);
             let length = e.call(POINT_LENGTH, &args![l.at(0x58)]).f64() as f32;
             let mut add_exit = true;
             if i > 0 {
-                let previous = e.call(LINK_AT, &args![links, i - 1]).u32() + 8;
-                let link = e.call(LINK_AT, &args![links, i]).u32();
+                let previous = link_at(e, Ptr::new(links), i - 1).addr() + 8;
+                let link = link_at(e, Ptr::new(links), i).addr();
                 e.call(ANGLE_SUB, &args![link, l.at(0x60), previous]);
                 let half_pi = pushed_float(e, HALF_PI);
                 let upper = e.call(ANGLE_COS, &args![l.at(0xf8), half_pi]).u32();
@@ -1597,18 +1628,18 @@ pub fn write_solution(e: &mut Engine, this: Ptr, retry_failed: u8) {
                 }
             }
             if add_exit {
-                let link = e.call(LINK_AT, &args![links, i]).u32();
+                let link = link_at(e, Ptr::new(links), i).addr();
                 let navmesh = e.mem.u32(link + 0x10);
                 let info = e.call(NAVMESH_INFO, &args![navmesh]).u32();
-                let link = e.call(LINK_AT, &args![links, i]).u32();
+                let link = link_at(e, Ptr::new(links), i).addr();
                 e.call(LOCATION_NEW_IN, &args![l.at(0xac), link + 0x1c, info]);
                 let node = e.call(NODE_AT, &args![s + NODES, i]).u32();
                 let direction = e.mem.u32(node + 4);
-                let link = e.call(LINK_AT, &args![links, i]).u32();
+                let link = link_at(e, Ptr::new(links), i).addr();
                 e.call(SIDE_DIRECTION, &args![this, l.at(0x84), link, direction]);
                 if i > 0 {
-                    let previous = e.call(LINK_AT, &args![links, i - 1]).u32() + 8;
-                    let link = e.call(LINK_AT, &args![links, i]).u32();
+                    let previous = link_at(e, Ptr::new(links), i - 1).addr() + 8;
+                    let link = link_at(e, Ptr::new(links), i).addr();
                     let angle = angle_between(e, link, l.at(0xb4), previous);
                     let radius = node_radius(e, s, i);
                     scale_offset(e, l.at(0x84), radius, Some(angle), length);
@@ -1630,28 +1661,28 @@ pub fn write_solution(e: &mut Engine, this: Ptr, retry_failed: u8) {
                     clamp_to_water(e, s, i, 0x28, 0x34);
                 }
             }
-            let link = e.call(LINK_AT, &args![links, i]).u32();
+            let link = link_at(e, Ptr::new(links), i).addr();
             let navmesh = e.mem.u32(link + 0x28);
             let info = e.call(NAVMESH_INFO, &args![navmesh]).u32();
-            let link = e.call(LINK_AT, &args![links, i]).u32();
+            let link = link_at(e, Ptr::new(links), i).addr();
             e.call(LOCATION_NEW_IN, &args![l.at(0x48), link + 0x34, info]);
             let node = e.call(NODE_AT, &args![s + NODES, i + 1]).u32();
             let direction = e.mem.u32(node + 4);
-            let link = e.call(LINK_AT, &args![links, i]).u32();
+            let link = link_at(e, Ptr::new(links), i).addr();
             e.call(
                 SIDE_DIRECTION,
                 &args![this, l.at(0x1c), link + 8, direction],
             );
-            let to = e.call(LINK_AT, &args![links, i]).u32() + 0x34;
-            let from = e.call(LINK_AT, &args![links, i]).u32() + 0x1c;
-            let link = e.call(LINK_AT, &args![links, i]).u32();
+            let to = link_at(e, Ptr::new(links), i).addr() + 0x34;
+            let from = link_at(e, Ptr::new(links), i).addr() + 0x1c;
+            let link = link_at(e, Ptr::new(links), i).addr();
             let triangle = e.mem.u16(link + 0x14);
-            let link = e.call(LINK_AT, &args![links, i]).u32();
+            let link = link_at(e, Ptr::new(links), i).addr();
             let navmesh = e.mem.u32(link + 0x10);
             e.call(WALK_SEGMENT, &args![this, navmesh, triangle, from, to]);
             if i < array_size(e, s + LINKS).wrapping_sub(1) {
-                let this_entry = e.call(LINK_AT, &args![links, i]).u32() + 8;
-                let next = e.call(LINK_AT, &args![links, i + 1]).u32();
+                let this_entry = link_at(e, Ptr::new(links), i).addr() + 8;
+                let next = link_at(e, Ptr::new(links), i + 1).addr();
                 let angle = angle_between(e, next, l.at(0xc4), this_entry);
                 let radius = node_radius(e, s, i + 1);
                 scale_offset(e, l.at(0x1c), radius, Some(angle), length);
@@ -2103,11 +2134,11 @@ fn try_way(
     e.call(LOCATION_RECORD_CONSTRUCT, &args![l.at(0x120)]);
     if e.call(PARENT, &args![node]).u32() == 0 {
         let triangles = e.mem.u32(s + TRIANGLES);
-        let first = e.call(TRI_FIRST, &args![triangles]).u32();
+        let first = triangle_first(e, Ptr::new(triangles)).addr();
         let navmesh = e.mem.u32(first);
         e.mem.set_u32(l.at(0x120), navmesh);
         let triangles = e.mem.u32(s + TRIANGLES);
-        let first = e.call(TRI_FIRST, &args![triangles]).u32();
+        let first = triangle_first(e, Ptr::new(triangles)).addr();
         let triangle = e.mem.u16(first + 4);
         e.mem.set_u16(l.at(0x11c), triangle);
         e.mem.set_u32(l.at(0x118), 0xffff_ffff);
@@ -2223,7 +2254,7 @@ fn try_way(
     let share = (f64::from(e.mem.f32(l.at(0xb8))) * f64_at(e, D_0_9)) as f32;
     e.mem.set_f32(l.at(0xb8), share);
     e.call(CLAMP, &args![l.at(0xb8), 0.0f32, 1.0f32]);
-    let mut cost = e.call(NODE_COST, &args![node]).f64() as f32;
+    let mut cost = e.call(NODE_COST_AT, &args![node]).f64() as f32;
     let share = f64::from(e.mem.f32(l.at(0xb8)));
     let factor = f64::from(e.mem.f32(target + POV_COST));
     if e.call(PARENT, &args![node]).u32() != 0 {
@@ -2236,7 +2267,8 @@ fn try_way(
     cost = (segment * factor * (1.0 - share) + f64::from(cost)) as f32;
     let way = e.mem.u32(dir_slot);
     let key = e.call(SUM_OF_TWO, &args![s, target, way]).u32();
-    let opened = e.call(OPEN_NODE, &args![this, key, cost, l.at(0xbc)]).u32();
+    // The translation plain-calls `fn_006b3420` here, so a plain Rust call too.
+    let opened = find_or_add_node(e, this, key, cost, Ptr::new(l.at(0xbc)));
     match opened {
         0 => {
             let reached = e.mem.u32(l.at(0xbc));
@@ -2435,7 +2467,7 @@ pub fn link_to_goal(e: &mut Engine, this: Ptr) -> bool {
     }
     with_frame(e, 0x12c, |e, l| {
         let last_node = e.call(NODE_ARRAY_LAST, &args![s + NODES]).u32();
-        let last_link = e.call(LINK_LAST, &args![s + LINKS]).u32();
+        let last_link = link_last(e, Ptr::new(s + LINKS)).addr();
         let pov = e.mem.u32(last_node);
         let radius = x87_quiet(e.mem.f32(pov + POV_RADIUS));
         let pov = e.mem.u32(last_node);
@@ -3340,6 +3372,7 @@ const ASTAR_NODE_ARRAY_VTABLE: u32 = 0x0106_ba94;
 /// (`0106ba80`).
 const ASTAR_NODE_SCRAP_ARRAY_VTABLE: u32 = 0x0106_ba80;
 const EDGE_VERT_AT: u32 = 0x006b_3120;
+const EDGE_VERT_LAST: u32 = 0x006b_3140;
 const FIND_OR_ADD: u32 = 0x006b_3420;
 const LINK_COPY: u32 = 0x006b_3910;
 const SEARCH_LOOP: u32 = 0x006b_3a30;
@@ -3499,14 +3532,14 @@ pub fn edge_vert_last(e: &mut Engine, this: Ptr) -> Ptr {
 /// Element 0 of the `BSSimpleArray` of 0x14-byte elements (the corridor's triangles,
 /// `006b3160(this, 0)`).
 pub fn triangle_first(e: &mut Engine, this: Ptr) -> Ptr {
-    e.call(TRIANGLE_AT, &args![this, 0u32]).ptr()
+    e.call(TRI_AT, &args![this, 0u32]).ptr()
 }
 
 // Typed from 006b31a0
 /// The last element of that array (`006b3160(size - 1)`).
 pub fn triangle_last(e: &mut Engine, this: Ptr) -> Ptr {
     let last = e.mem.u32(this.addr() + 8).wrapping_sub(1);
-    e.call(TRIANGLE_AT, &args![this, last]).ptr()
+    e.call(TRI_AT, &args![this, last]).ptr()
 }
 
 // Typed from 006b31c0
@@ -3771,6 +3804,8 @@ pub fn build_path(e: &mut Engine, _this: Ptr, node: Ptr, nodes: Ptr, links: Ptr)
         let slot = e.call(NODE_DATA_SLOT, &args![nodes, index]).u32();
         copy3(e, slot, data);
         if (index as i32) > 0 {
+            // By address like the translation: `006b30e0` is a registered member another file
+            // also calls, and the differential needs the call in the log.
             let link = e.call(LINK_AT, &args![links, index.wrapping_sub(1)]).u32();
             e.call(LINK_COPY, &args![link, at.addr() + 0x14]);
         }
@@ -3869,7 +3904,7 @@ pub fn astar_node_array_dtor(e: &mut Engine, this: Ptr) {
 /// destructor'` (Xbox PDB): the destructor `006b42a0`, then frees the object when bit 0 of `flags`
 /// is set; returns `this`.
 pub fn node_array_scalar_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    e.call(NODE_ARRAY_DTOR, &args![this]);
+    e.call(ASTAR_NODE_ARRAY_DTOR, &args![this]);
     free_if_flagged(e, this, flags)
 }
 
@@ -3879,7 +3914,7 @@ pub fn node_array_scalar_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 pub fn scrap_array_dtor(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(this.addr(), ASTAR_NODE_SCRAP_ARRAY_VTABLE);
     e.call(ARRAY_CLEAR, &args![this, 1u32]);
-    e.call(NODE_ARRAY_DTOR, &args![this]);
+    e.call(ASTAR_NODE_ARRAY_DTOR, &args![this]);
 }
 
 // Typed from 006b4350
