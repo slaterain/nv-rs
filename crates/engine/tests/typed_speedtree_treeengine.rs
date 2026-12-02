@@ -918,7 +918,7 @@ fn pairing_keeps_the_nearest_later_leaf_and_skips_used_candidates() {
 fn merge_tests_the_draw_and_keeps_both_thread_precisions() {
     Diff::new(entry!(0x00b4_0c80, leaf_reduction::merge_leaf_pairs(Ptr, Ptr) -> Ptr))
         .family(&speedtree::SPEEDTREE)
-        .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6])])
+        .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7])])
         .setup(|e, c| {
             let (this, info, leaves) = leaf_scene(e, c.word(0));
             let texture = e.mem.u32(info + 0x1c);
@@ -931,6 +931,11 @@ fn merge_tests_the_draw_and_keeps_both_thread_precisions() {
                 // With the exe's 0.5, rounding the first product can move to the next multiply.
                 // A synthetic 0.75 exposes that step: 0x3ebb0785 on main and 0x3ebb0784 on the loader.
                 e.mem.set_f64(0x0101_1588, 0.75);
+            }
+            if c.word(0) == 7 {
+                // This small origin needs rounding when subtracting 0.5 on main.
+                // The stored lift is 0xbf18710c on main and 0xbf18710b on the loader.
+                e.mem.set_u32(texture + 0x34, 0x3408_0000);
             }
             if c.word(0) == 5 {
                 // Texture number 2 selects entry 1, beyond the single texture.
@@ -1740,14 +1745,14 @@ fn branch_reduction_moves_large_branches_and_fills_each_detail_level() {
         .family(&speedtree::SPEEDTREE)
         .family(&crt::CRT)
         .family(&engine_core::typed::leaf::LEAVES)
-        .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8])])
+        .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9])])
         .setup(|e, c| {
             let this = branch_reduction_world(e);
             let mode = c.word(0);
             let levels = match mode {
                 0 => 0,
                 1 => 1,
-                8 => 4,
+                8 | 9 => 4,
                 _ => 3,
             };
             let geom = geometry(e, levels);
@@ -1755,33 +1760,46 @@ fn branch_reduction_moves_large_branches_and_fills_each_detail_level() {
             e.mem.set_u32(this + 0x78, levels);
             if mode >= 2 {
                 let root = block(e, 0x50, &[]);
-                let child = block(e, 0x50, &[]);
                 e.call(0x00b1_0dc0, &args![root, 0u32]);
-                e.call(0x00b1_0dc0, &args![child, root]);
-                vector(e, root + 8, 12, &[0, HALF_BITS, child], 0);
                 e.mem.set_u32(
                     root + 0x30,
                     match mode {
                         6 | 8 => 0x4000_0001,
                         7 => 0x4000_0002,
+                        9 => 0x3ea9_e403,
                         _ => 2.0f32.to_bits(),
                     },
                 );
-                e.mem.set_u32(
-                    child + 0x30,
-                    match mode {
-                        4 => 0xbf80_0000,
-                        5 => 0x7fc0_0001,
-                        6 => 0x4000_0000,
-                        7 => 0x3f80_0005,
-                        8 => 0x3f99_9991,
-                        _ => ONE_BITS,
-                    },
-                );
+                let child_volume = match mode {
+                    4 => 0xbf80_0000,
+                    5 => 0x7fc0_0001,
+                    6 => 0x4000_0000,
+                    7 => 0x3f80_0005,
+                    8 => 0x3f99_9991,
+                    9 => 0x3e8e_5a00,
+                    _ => ONE_BITS,
+                };
+                let child_count = if mode == 9 { 6 } else { 1 };
+                let mut children = Vec::new();
+                for _ in 0..child_count {
+                    let child = block(e, 0x50, &[]);
+                    e.call(0x00b1_0dc0, &args![child, root]);
+                    e.mem.set_u32(child + 0x30, child_volume);
+                    children.extend([0, HALF_BITS, child]);
+                }
+                vector(e, root + 8, 12, &children, 0);
                 if mode != 2 {
                     vector(e, geom + 0x88, 4, &[0, 0, 0], 0);
                 }
                 e.mem.set_u32(this + 0x58, root);
+                if mode >= 8 {
+                    for branch in
+                        std::iter::once(root).chain(children.chunks_exact(3).map(|row| row[2]))
+                    {
+                        e.mem.set_u32(branch + 0x24, 2);
+                        e.mem.set_u16(branch + 0x28, 2);
+                    }
+                }
                 let draw = match mode {
                     // The product rounds up to the child's volume on main. The loader's
                     // product stays below it, so the child moves to the large-branch list.
@@ -1794,16 +1812,20 @@ fn branch_reduction_moves_large_branches_and_fills_each_detail_level() {
                         e.mem.set_u32(this + 0x104, 0);
                         f64::from(f32::from_bits(0x3e80_0001))
                     }
-                    // At level one, the target equals the first branch's volume on main.
-                    // On the loader it exceeds that volume by one ulp, adding a second strip.
+                    // This case exercises rounding in the target multiplication.
                     8 => {
                         e.mem.set_u32(this + 0x104, 0);
                         e.mem.set_u32(this + 0xf8, 0x3eff_fff6);
                         e.mem.set_u32(this + 0xf4, 0x3dff_fff8);
-                        for branch in [root, child] {
-                            e.mem.set_u32(branch + 0x24, 2);
-                            e.mem.set_u16(branch + 0x28, 2);
-                        }
+                        0.25
+                    }
+                    // At level one, the interpolation gives 0x3e29e404 on main and
+                    // 0x3e29e403 on the loader. The total volume is 2.0, so the target
+                    // exceeds the largest branch's volume on main only, adding a second strip.
+                    9 => {
+                        e.mem.set_u32(this + 0x104, 0);
+                        e.mem.set_u32(this + 0xf8, 0x3dc1_4c34);
+                        e.mem.set_u32(this + 0xf4, 0x3e9e_2feb);
                         0.25
                     }
                     _ => 0.25,
