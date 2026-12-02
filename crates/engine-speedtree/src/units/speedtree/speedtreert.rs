@@ -2847,7 +2847,7 @@ pub fn fn_00b0dc10(e: &mut Engine, this: Ptr) {
 /// `std::vector<SShape>::push_back` (unnamed in the engine map): with room (the size is
 /// below the capacity, a vector that holds nothing has capacity 0) the element is constructed
 /// at the end by `00b10990` (the position, a count of 1, `value`, the allocator at `+8` and two
-/// byte flags; the second is an uninitialised stack byte in the exe and passed as 0 here) and
+/// byte flags; the first is an uninitialised stack byte in the exe and passed as 0 here) and
 /// the end moves on by 0x1C; otherwise a checked end iterator and `value` go to the insert
 /// `00b0e880`.
 pub fn fn_00b0e090(e: &mut Engine, this: Ptr, value: Ptr) {
@@ -3959,6 +3959,7 @@ pub fn fn_00b0d040(e: &mut Engine, this: Ptr<CSpeedTreeRT>, out: u32) {
             e.mem.set_u32(out + 0x10, block);
             let mut index = 0u32;
             while index < e.mem.u32(out + 0xC) {
+                let frond_engine = e.get(this, CSpeedTreeRT::m_pFrondEngine);
                 let text = e.call(0x00b0_d490, &args![frond_engine, index]).u32();
                 let names = e.mem.u32(out + 0x10);
                 e.mem.set_u32(names.wrapping_add(index << 2), text);
@@ -8634,16 +8635,22 @@ mod tests {
     fn rt2_translation_iterator_reloads_its_proxy_after_the_handler() {
         for address in [0x00b0_eb30, 0x00b0_ebb0, 0x00b0_ec20] {
             let mut e = Engine::new();
+            // A stale null proxy reaches the second range check and calls the handler twice.
+            e.map(0, 0x1000);
+            let calls = std::rc::Rc::new(std::cell::Cell::new(0));
+            let handler_calls = calls.clone();
             let vector = e.mem.alloc(0x18);
             let start = make_vector(&mut e, vector, 0x38);
             let proxy = e.mem.u32(vector);
             let iterator = e.mem.alloc(8);
             e.mem.set_u32(iterator + 4, start);
             e.register_double(INVALID_PARAMETER, move |e, _| {
+                handler_calls.set(handler_calls.get() + 1);
                 e.mem.set_u32(iterator, proxy);
                 Ret::default()
             });
             e.call(address, &args![iterator]);
+            assert_eq!(calls.get(), 1, "{address:08x}");
             assert_eq!(e.mem.u32(iterator), proxy);
         }
     }
