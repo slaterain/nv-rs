@@ -4,9 +4,9 @@
 //! loaders). Float stores and copies through the x87 stack follow the executable.
 
 use super::branch::{copy_float, ftol, vector_at, INVALID_PARAMETER};
-use super::tree_file::{
-    fld, pushed_float, speedtree_try, CSpeedTreeRT, ALLOCATE, DEALLOCATE, DISCRETE_LEAF_LOD_FLAG,
-    MEMORY_MANAGER,
+use super::speedtreert::{
+    self, fld, pushed_float, speedtree_try, CSpeedTreeRT, ALLOCATE, DEALLOCATE,
+    DISCRETE_LEAF_LOD_FLAG, MEMORY_MANAGER,
 };
 use super::FAMILY;
 use crate::crt;
@@ -466,7 +466,7 @@ pub fn get_branch_geometry(e: &mut Engine, this: Ptr<CSpeedTreeRT>, out: u32, lo
             },
         );
     } else {
-        e.call(0x00b0_9270, &args![0x010a_53c0]);
+        typed_call!(FAMILY, 0x00b0_9270, speedtreert::set_error(e, 0x010a_53c0));
     }
 }
 
@@ -482,10 +482,16 @@ pub fn get_frond_geometry(e: &mut Engine, this: Ptr<CSpeedTreeRT>, out: u32, lod
             out + 0x3C,
             CSpeedTreeRT::m_pFrondGeometry,
             lod as i16,
-            |e, sentinel| e.call(0x00b0_85a0, &args![this, sentinel]).u16(),
+            |e, sentinel| {
+                typed_call!(
+                    FAMILY,
+                    0x00b0_85a0,
+                    speedtreert::get_discrete_frond_lod_level(e, this, sentinel)
+                )
+            },
         );
     } else {
-        e.call(0x00b0_9270, &args![0x010a_5408]);
+        typed_call!(FAMILY, 0x00b0_9270, speedtreert::set_error(e, 0x010a_5408));
     }
 }
 

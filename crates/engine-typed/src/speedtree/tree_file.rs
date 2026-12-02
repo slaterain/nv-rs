@@ -4,115 +4,16 @@
 //! frames and catch-and-rethrow frames are outside that model.
 
 use super::branch::{checked_iterator, copy_float, vector_at, vector_len, INVALID_PARAMETER};
+use super::speedtreert::{
+    self, fld, fstp, last_error_text, pushed_float, speedtree_try, CSpeedTreeRT, ALLOCATE,
+    CXX_THROW_EXCEPTION, DEALLOCATE, FORMAT_STRING, FROND_TEXTURE_FLAG, MEMORY_MANAGER,
+};
 use super::FAMILY;
 use crate::{crt, forms};
-use engine_core::cxx_exception::{caught_as, try_catch, STD_EXCEPTION_NAME};
 use engine_core::x87::{x87_add, x87_load32, x87_m32, x87_mul, x87_quiet_bits, x87_store32};
 use engine_core::{args, typed_call, Engine, Ptr};
 
-pub(super) const ALLOCATE: u32 = 0x00aa_3e40;
-pub(super) const DEALLOCATE: u32 = 0x00aa_4060;
-pub(super) const MEMORY_MANAGER: u32 = 0x011f_6238;
-pub(super) const DISCRETE_LEAF_LOD_FLAG: u32 = 0x011f_8b78;
-const CXX_THROW_EXCEPTION: u32 = 0x00ec_7894;
-const FROND_TEXTURE_FLAG: u32 = 0x011f_8b79;
-const FORMAT_STRING: u32 = 0x00b1_8860;
-const STRERROR: u32 = 0x00ec_db42;
-const CAUGHT_FAILED_FORMAT: u32 = 0x010a_4920;
-const CAUGHT_UNKNOWN_FORMAT: u32 = 0x010a_48f8;
 const NAME_GET_TEXTURES: u32 = 0x010a_5478;
-
-crate::image! {
-    /// The fields of `CSpeedTreeRT` (Xbox PDB) used by the chunk parsers and geometry queries.
-    pub struct CSpeedTreeRT / CSpeedTreeRtImage: 0xa0 {
-        0x00 m_pEngine: Ptr = u32,
-        0x04 m_pBranchGeometry: Ptr = u32,
-        0x08 m_pLeafGeometry: Ptr = u32,
-        0x0c unused_0c: [u8; 0x8],
-        0x14 m_pSimpleBillboard: Ptr = u32,
-        0x18 m_eLeafLodMethod: u32,
-        0x1c unused_1c: [u8; 0x10],
-        0x2c m_pLeafLodSizeFactors: Ptr = u32,
-        0x30 m_pInstanceRefCount: Ptr = u32,
-        0x34 m_pInstanceData: Ptr = u32,
-        0x38 unused_38: [u8; 0x8],
-        0x40 m_pTreeSizes: Ptr = u32,
-        0x44 m_ucTargetAlphaValue: u8,
-        0x45 m_bTreeComputed: u8,
-        0x46 unused_46: [u8; 0x6],
-        0x4c m_pEmbeddedTexCoords: Ptr = u32,
-        0x50 m_pProjectedShadow: Ptr = u32,
-        0x54 m_usNum360Billboards: u16,
-        0x56 unused_56: [u8; 0x2],
-        0x58 m_pCollisionObjects: Ptr = u32,
-        0x5c m_pFrondEngine: Ptr = u32,
-        0x60 m_pFrondGeometry: Ptr = u32,
-        0x64 unused_64: [u8; 0x4],
-        0x68 m_pUserData: Ptr = u32,
-        0x6c m_b360Billboard: u8,
-        0x6d m_bHorizontalBillboard: u8,
-        0x6e unused_6e: [u8; 0x32],
-    }
-}
-
-/// `FLD dword`: the x87 value after loading the float at `addr`.
-pub(super) fn fld(e: &Engine, addr: u32) -> f64 {
-    x87_load32(e.mem.u32(addr))
-}
-
-/// `FSTP dword`: the x87 value rounded to the float at `addr`.
-pub(super) fn fstp(e: &mut Engine, addr: u32, value: f64) {
-    e.mem.set_u32(addr, x87_store32(value));
-}
-
-/// The bits an argument push of the float at `addr` (`FLD`, `FSTP [ESP]`) leaves.
-pub(super) fn pushed_float(e: &Engine, addr: u32) -> u32 {
-    x87_quiet_bits(e.mem.u32(addr))
-}
-
-/// What every catch block ends with: the words (a format and what it takes) formatted into a local
-/// `std::string` (`IdvFormatString`), the text given to `SetError` (`00b09270`) and the string
-/// destroyed (`0044a730(1, 0)`).
-fn set_error_formatted(e: &mut Engine, format: &[u32]) {
-    e.with_stack(0x1C, |e, text| {
-        let mut words = vec![text.addr()];
-        words.extend_from_slice(format);
-        e.call(FORMAT_STRING, &words);
-        let characters = string_text(e, text.addr());
-        e.call(0x00b0_9270, &args![characters]);
-        typed_call!(
-            forms::FAMILY,
-            0x0044_a730,
-            forms::debug_string::tidy(e, text.addr(), true, 0)
-        );
-    });
-}
-
-#[cold]
-fn report_caught(e: &mut Engine, thrown: engine_core::cxx_exception::Thrown, name: u32) {
-    match caught_as(e, thrown, STD_EXCEPTION_NAME) {
-        Some(object) => {
-            let what = e.vcall(object, 4, &args![]).u32();
-            set_error_formatted(e, &[CAUGHT_FAILED_FORMAT, name, what]);
-        }
-        None => set_error_formatted(e, &[CAUGHT_UNKNOWN_FORMAT, name]),
-    }
-}
-
-/// The exe try states of a public `CSpeedTreeRT` function around `body`: a C++ exception under it
-/// is reported through `SetError` ([`report_caught`]) and the function goes on to its
-/// continuation (ADR-0013). What the function returns afterwards is the exe's frame local, kept
-/// outside `body`.
-#[inline]
-pub(super) fn speedtree_try(e: &mut Engine, name: u32, body: impl FnOnce(&mut Engine)) {
-    try_catch(e, body, |e, thrown| report_caught(e, thrown, name));
-}
-
-fn last_error_text(e: &mut Engine) -> u32 {
-    let code = typed_call!(crt::FAMILY, 0x00ec_85e3, crt::math::errno(e));
-    let value = e.mem.u32(code.addr());
-    e.call(STRERROR, &args![value]).u32()
-}
 
 const STRING_PLUS_TEXT: u32 = 0x00ad_4210;
 const STRING_PLUS_STRING: u32 = 0x00ad_42e0;
@@ -419,7 +320,12 @@ fn parse_embedded_floats(
 pub fn parse_embedded_tex_coords(e: &mut Engine, this: Ptr<CSpeedTreeRT>, access: Ptr) {
     let block = e.call(ALLOCATE, &args![MEMORY_MANAGER, 0x54u32]).u32();
     let record = if block != 0 {
-        e.call(0x00b0_5130, &args![block]).u32()
+        typed_call!(
+            FAMILY,
+            0x00b0_5130,
+            speedtreert::construct_embedded_coords(e, Ptr::new(block))
+        )
+        .addr()
     } else {
         0
     };
@@ -479,11 +385,11 @@ pub fn parse_embedded_tex_coords(e: &mut Engine, this: Ptr<CSpeedTreeRT>, access
                 });
             }
             4 => {
-                let flag = e.call(0x00b0_6180, &args![access]).bool();
+                let flag = typed_call!(FAMILY, 0x00b0_6180, speedtreert::parse_bool(e, access));
                 e.mem.set_u8(this.addr() + 0x6D, u8::from(flag));
             }
             5 => {
-                let flag = e.call(0x00b0_6180, &args![access]).bool();
+                let flag = typed_call!(FAMILY, 0x00b0_6180, speedtreert::parse_bool(e, access));
                 e.mem.set_u8(this.addr() + 0x6C, u8::from(flag));
             }
             _ => throw_parse_error(e, 0x010a_5278),
@@ -673,7 +579,7 @@ pub fn get_collision_object(
 ) {
     let objects = e.get(this, CSpeedTreeRT::m_pCollisionObjects);
     if objects.is_null() {
-        e.call(0x00b0_9270, &args![0x010a_5298]);
+        typed_call!(FAMILY, 0x00b0_9270, speedtreert::set_error(e, 0x010a_5298));
         return;
     }
     let shapes = |e: &Engine| e.get(this, CSpeedTreeRT::m_pCollisionObjects).addr();
@@ -682,7 +588,7 @@ pub fn get_collision_object(
         e.with_stack(0x1C, |e, text| {
             e.call(FORMAT_STRING, &args![text, 0x010a_52c8u32, index, count]);
             let characters = string_text(e, text.addr());
-            e.call(0x00b0_9270, &args![characters]);
+            typed_call!(FAMILY, 0x00b0_9270, speedtreert::set_error(e, characters));
             typed_call!(
                 forms::FAMILY,
                 0x0044_a730,
@@ -1099,11 +1005,11 @@ pub fn parse_composite_map(e: &mut Engine, this: Ptr<CSpeedTreeRT>, access: Ptr)
                 });
             }
             1 => {
-                let flag = e.call(0x00b0_6180, &args![access]).bool();
+                let flag = typed_call!(FAMILY, 0x00b0_6180, speedtreert::parse_bool(e, access));
                 e.mem.set_u8(this.addr() + 0x6D, u8::from(flag));
             }
             2 => {
-                let flag = e.call(0x00b0_6180, &args![access]).bool();
+                let flag = typed_call!(FAMILY, 0x00b0_6180, speedtreert::parse_bool(e, access));
                 e.mem.set_u8(this.addr() + 0x6C, u8::from(flag));
             }
             3 => {

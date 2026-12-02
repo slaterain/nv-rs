@@ -3,9 +3,9 @@
 use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
+use engine_typed::speedtree::speedtreert::CSpeedTreeRT;
 use engine_typed::speedtree::{geometry, tree_file, SPEEDTREE};
 use engine_typed::{crt, forms, scene};
-use tree_file::CSpeedTreeRT;
 
 const SCENARIOS: &[u32] = &[0, 1, 2, 3];
 const INVALID_PARAMETER: u32 = 0x00ec_7c56;

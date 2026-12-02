@@ -4,6 +4,7 @@
 
 use std::cell::Cell;
 
+use super::branch::copy_float;
 use super::{indexedgeometry, run_00b0eca0, run_00b32410, FAMILY};
 use crate::{crt, forms, image, scene};
 use engine_core::cxx_exception::{caught_as, try_catch, Thrown, STD_EXCEPTION_NAME};
@@ -15,15 +16,15 @@ use engine_core::x87::{
 use engine_core::{args, typed_call, Engine};
 
 /// The memory manager and its allocation and release methods.
-const ALLOCATE: u32 = 0x00aa_3e40;
-const DEALLOCATE: u32 = 0x00aa_4060;
-const MEMORY_MANAGER: u32 = 0x011f_6238;
-const CXX_THROW_EXCEPTION: u32 = 0x00ec_7894;
+pub(super) const ALLOCATE: u32 = 0x00aa_3e40;
+pub(super) const DEALLOCATE: u32 = 0x00aa_4060;
+pub(super) const MEMORY_MANAGER: u32 = 0x011f_6238;
+pub(super) const CXX_THROW_EXCEPTION: u32 = 0x00ec_7894;
 const TRIVIAL_DESTRUCTOR: u32 = 0x00aa_7830;
 const ALL_REF_COUNT: u32 = 0x011f_8b7c;
 const CAMERA_POSITION: u32 = 0x011f_8e9c;
 const CAMERA_DIRECTION: u32 = 0x011f_8eac;
-const DISCRETE_LEAF_LOD_FLAG: u32 = 0x011f_8b78;
+pub(super) const DISCRETE_LEAF_LOD_FLAG: u32 = 0x011f_8b78;
 const UNIQUE_TREES_LOCK: u32 = 0x011f_8bc4;
 const UNIQUE_TREES: u32 = 0x011f_8bdc;
 const ERROR_STRING: u32 = 0x011f_8ba4;
@@ -31,11 +32,11 @@ const ENTER_CRITICAL_SECTION: u32 = 0x00fd_f05c;
 const LEAVE_CRITICAL_SECTION: u32 = 0x00fd_f100;
 const ENGINE_TRANSIENT_DATA_INTACT: u32 = 0x21;
 const CURRENT_FROND_ENGINE: u32 = 0x011f_8c00;
-const FROND_TEXTURE_FLAG: u32 = 0x011f_8b79;
+pub(super) const FROND_TEXTURE_FLAG: u32 = 0x011f_8b79;
 const TREE_FILE_FLAG: u32 = 0x011f_8c04;
 const WIND_TIME: u32 = 0x011f_8d80;
 const WIND_MATRIX_SPAN: u32 = 0x011f_8d84;
-const FORMAT_STRING: u32 = 0x00b1_8860;
+pub(super) const FORMAT_STRING: u32 = 0x00b1_8860;
 const EXCEPTION_CONSTRUCT: u32 = 0x00ec_78f1;
 const STRERROR: u32 = 0x00ec_db42;
 const EXCEPTION_THROW_INFO: u32 = 0x0116_f904;
@@ -156,14 +157,8 @@ fn copy_words(e: &mut Engine, to: u32, from: u32, count: u32) {
     }
 }
 
-/// A float copied through the x87 stack.
-fn copy_float(e: &mut Engine, to: u32, from: u32) {
-    let bits = pushed_float(e, from);
-    e.mem.set_u32(to, bits);
-}
-
 /// `FLD dword`, which quiets a signalling NaN before arithmetic.
-fn fld(e: &Engine, addr: u32) -> f64 {
+pub(super) fn fld(e: &Engine, addr: u32) -> f64 {
     x87_load32(e.mem.u32(addr))
 }
 
@@ -173,11 +168,11 @@ fn operand(e: &Engine, addr: u32) -> f64 {
 }
 
 /// `FSTP dword` at the running control word's rounding mode.
-fn fstp(e: &mut Engine, addr: u32, value: f64) {
+pub(super) fn fstp(e: &mut Engine, addr: u32, value: f64) {
     e.mem.set_u32(addr, x87_store32(value));
 }
 
-fn pushed_float(e: &Engine, addr: u32) -> u32 {
+pub(super) fn pushed_float(e: &Engine, addr: u32) -> u32 {
     x87_quiet_bits(e.mem.u32(addr))
 }
 
@@ -218,7 +213,7 @@ fn throw_formatted(e: &mut Engine, format: &[u32]) -> ! {
     unreachable!("_CxxThrowException does not return (00ec7894)")
 }
 
-fn set_error_formatted(e: &mut Engine, format: &[u32]) {
+pub(super) fn set_error_formatted(e: &mut Engine, format: &[u32]) {
     e.with_stack(0x1C, |e, text| {
         let mut words = vec![text.addr()];
         words.extend_from_slice(format);
@@ -247,11 +242,11 @@ fn report_caught(e: &mut Engine, thrown: Thrown, name: u32) {
     }
 }
 
-fn speedtree_try(e: &mut Engine, name: u32, body: impl FnOnce(&mut Engine)) {
+pub(super) fn speedtree_try(e: &mut Engine, name: u32, body: impl FnOnce(&mut Engine)) {
     try_catch(e, body, |e, thrown| report_caught(e, thrown, name));
 }
 
-fn last_error_text(e: &mut Engine) -> u32 {
+pub(super) fn last_error_text(e: &mut Engine) -> u32 {
     let code = typed_call!(crt::FAMILY, 0x00ec_85e3, crt::math::errno(e)).addr();
     let value = e.mem.u32(code);
     e.call(STRERROR, &args![value]).u32()
