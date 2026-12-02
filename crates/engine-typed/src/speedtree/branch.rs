@@ -12,7 +12,7 @@
 //! exe stores one. A float the exe copies through the x87 stack is quieted.
 
 use super::FAMILY;
-use crate::crt;
+use crate::{crt, scene};
 use engine_core::ptr::Ptr;
 use engine_core::x87::{
     x87_add, x87_div, x87_load32, x87_m32, x87_mul, x87_quiet, x87_quiet_bits, x87_store32, x87_sub,
@@ -44,9 +44,8 @@ const SPLINE_CONSTRUCT: u32 = 0x00b3_7660;
 /// `CTreeFileAccess::ParseString` (`this`, the string to fill); the string's tidy is the forms
 /// family's (`0044a730`).
 const PARSE_STRING: u32 = 0x00b3_ee40;
-/// `CVec3` helpers of other units: `Distance`, the sum `this + other` into `out` and the product
-/// `this * scalar` into `out`; and the dot product.
-const VEC3_DISTANCE: u32 = 0x00b0_4d40;
+/// `CVec3` helpers of other units: the sum `this + other` into `out`, the product
+/// `this * scalar` into `out` and the dot product.
 const VEC3_ADD: u32 = 0x00b0_cf90;
 const VEC3_SCALE: u32 = 0x00b0_cff0;
 const VEC3_DOT: u32 = 0x00b2_a180;
@@ -1557,12 +1556,15 @@ pub fn compute_volume(e: &mut Engine, this: Ptr) {
             .wrapping_mul(VERTEX_SIZE)
             .wrapping_add(e.mem.u32(base.wrapping_add(VERTICES)))
             .wrapping_add(VERTEX_SIZE);
-        let distance = e
-            .call(
-                VEC3_DISTANCE,
-                &args![first.wrapping_add(POSITION), second.wrapping_add(POSITION)],
+        let distance = typed_call!(
+            scene::FAMILY,
+            0x00b0_4d40,
+            scene::speedtree::distance(
+                e,
+                Ptr::new(first.wrapping_add(POSITION)),
+                Ptr::new(second.wrapping_add(POSITION)),
             )
-            .f32();
+        );
         // `FLD r0; FADD r1; FMUL distance; FADD volume`.
         let total = x87_add(
             x87_mul(

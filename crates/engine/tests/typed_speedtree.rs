@@ -32,7 +32,7 @@ use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_core::typed::leaf;
 use engine_typed::speedtree::{self, branch, indexedgeometry};
-use engine_typed::{crt, forms};
+use engine_typed::{crt, forms, scene};
 
 // ---- The world ----
 
@@ -1745,6 +1745,7 @@ fn speedtree_compute_volume() {
     // No vertex array, and one, two and four vertices.
     Diff::new(entry!(0x00b1_4b40, branch::compute_volume(Ptr)))
         .tree()
+        .family(&scene::SCENE)
         .inputs(&[Input::Of(&[0, 1, 2, 4])])
         .setup(|e, c| {
             world(e);
@@ -1756,21 +1757,21 @@ fn speedtree_compute_volume() {
 
 #[test]
 fn rounding_compute_volume() {
-    // `(r0 + r1) * distance + volume`, with the distance stood in: 0x41403428 rounded each step,
-    // 0x41403427 once.
+    // At z = 0xbfa1c149, the distance is 0x40298d2c at both precisions and the volume is
+    // 0x412fe289 on main, 0x412fe288 off main. At z = 0xbfa1c142, the distance itself rounds
+    // differently (0x40298d2a on main, 0x40298d29 off main).
     for base in ROUNDING_BY_THREAD {
         Diff::new(entry!(0x00b1_4b40, branch::compute_volume(Ptr)))
             .tree()
+            .family(&scene::SCENE)
             .by(base)
-            .inputs(&[Input::Flag])
-            .setup(|e, _| {
+            .inputs(&[Input::Of(&[0xbfa1_c149, 0xbfa1_c142])])
+            .setup(|e, c| {
                 world(e);
-                e.register(0x00b0_4d40, |_, _| ret_f(f64::from(f(0x4029_8d2c))));
                 let b = branch_with_vertices(e, 2, &[]);
                 let v = e.mem.u32(b + 0x20);
                 e.mem.set_u32(v + 0x18, 0x3f16_d94b);
-                e.mem.set_u32(v + 0x48 + 0x18, 0x4063_d9b7);
-                // The first pair is added to the volume zeroed first; a third vertex adds to it.
+                words(e, v + 0x48 + 0x14, &[c.word(0), 0x4063_d9b7]);
                 vec![b]
             })
             .run()
@@ -2427,6 +2428,7 @@ fn compute_case(k: usize) {
         branch::compute(Ptr, i32, f32, i32, Ptr, f32, f32, Ptr, Ptr, Ptr, Ptr, f32, i32, f32)
     ))
     .tree()
+    .family(&scene::SCENE)
     .inputs(&[Input::Of(&GROWS[k..=k])])
     .max_calls(1_000_000)
     .setup(|e, c| grow_world(e, &grow_case(c.word(0))))
@@ -2441,6 +2443,7 @@ fn speedtree_compute_trunk() {
         branch::compute(Ptr, i32, f32, i32, Ptr, f32, f32, Ptr, Ptr, Ptr, Ptr, f32, i32, f32)
     ))
     .tree()
+    .family(&scene::SCENE)
     .inputs(&[Input::Of(&GROWS[..1])])
     .max_calls(1_000_000)
     .setup(|e, c| grow_world(e, &grow_case(c.word(0))))
@@ -3237,6 +3240,7 @@ fn crt_direct_compute() {
         branch::compute(Ptr, i32, f32, i32, Ptr, f32, f32, Ptr, Ptr, Ptr, Ptr, f32, i32, f32)
     ))
     .tree_crt()
+    .family(&scene::SCENE)
     .inputs(&[Input::Of(&GROWS[..1])])
     .max_calls(1_000_000)
     .setup(|e, c| grow_world_with(e, &grow_case(c.word(0)), true))
