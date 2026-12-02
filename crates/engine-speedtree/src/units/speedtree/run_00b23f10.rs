@@ -1176,26 +1176,18 @@ pub fn fn_00b26160(e: &mut Engine, first: u32, middle: u32, last: u32, compariso
 /// half of the guides, from the middle down to the first, a copy of the guide is made
 /// (`00b1ff50`) in the outgoing argument area of `00b26b50`, which sifts it down and destroys it
 /// there (the copy's proxy names that area).
-pub fn fn_00b26260(
-    e: &mut Engine,
-    first: u32,
-    last: u32,
-    comparison: u8,
-    _unused_3: u32,
-    _unused_4: u32,
-) {
+pub fn fn_00b26260(e: &mut Engine, first: u32, last: u32, cmp: u8, _unused_3: u32, _unused_4: u32) {
     let count = element_count(first, last, 0x38) as i32;
-    let mut half = count / 2;
-    while half > 0 {
-        half -= 1;
-        let element = (half.wrapping_mul(0x38) as u32).wrapping_add(first);
+    let mut i = count / 2;
+    while i > 0 {
+        i -= 1;
+        let element = (i.wrapping_mul(0x38) as u32).wrapping_add(first);
         // 00b2629f: `SUB ESP,0x38; MOV EDX,ESP`: the copy is built in the outgoing argument
         // area, which stays in place as `00b26b50`'s own `[EBP+0x14]` (its caller's
         // `ADD ESP,0x48` frees it).
-        e.with_stack(0x38, |e, outgoing| {
-            e.call(GUIDE_COPY_CONSTRUCT, &args![outgoing, element]); // 00b262aa
-            call_guide_heap(e, 0x00b2_6b50, first, half, count, outgoing, comparison);
-            // 00b262be: the area itself
+        e.with_stack(0x38, |e, arg| {
+            e.call(GUIDE_COPY_CONSTRUCT, &args![arg, element]); // 00b262aa
+            call_guide_heap(e, 0x00b2_6b50, first, i, count, arg, cmp); // 00b262be: the area itself
         });
     }
 }
