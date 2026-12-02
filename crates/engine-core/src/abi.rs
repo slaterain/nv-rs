@@ -14,6 +14,34 @@ use crate::ptr::Ptr;
 use crate::Engine;
 use std::mem::MaybeUninit;
 
+/// Recovers a caller-constructed by-value STL object from its first word's proxy backlink.
+/// FalloutNV.exe 1.4.0.525 initializes the guide proxy's owner in `00b20ba0`; callers build
+/// copies at outgoing ESP (`00b2629f`, `00b26c38`, `00b26fe5`), and `00b26b50`/`00b26e80`
+/// destroy the object at `[EBP+0x14]`. Word-based dispatch must preserve that object's address.
+/// Only the current stack top or a live, exactly sized checked block can qualify, and every
+/// word must match. Raw words without such an object must be materialized by the caller.
+pub fn recover_stl_argument_area(e: &Engine, words: &[u32]) -> Option<Ptr> {
+    let proxy = *words.first()?;
+    let proxy_last = proxy.checked_add(3)?;
+    if proxy == 0 || !e.mem.is_mapped(proxy) || !e.mem.is_mapped(proxy_last) {
+        return None;
+    }
+    let bytes = u32::try_from(words.len()).ok()?.checked_mul(4)?;
+    let area = e.mem.u32(proxy);
+    let last = area.checked_add(bytes.checked_sub(1)?)?;
+    let stack_argument = area == e.locals_below().1 && e.in_locals(area) && e.in_locals(last);
+    let checked_argument =
+        e.mem.block_check_on() && e.mem.block_size(area) == Some(crate::mem::block_bytes(bytes));
+    if !(stack_argument || checked_argument) || !e.mem.is_mapped(area) || !e.mem.is_mapped(last) {
+        return None;
+    }
+    words
+        .iter()
+        .zip(0u32..)
+        .all(|(&word, i)| e.mem.u32(area + 4 * i) == word)
+        .then_some(Ptr::new(area))
+}
+
 /// Result of a call in the uniform form.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Ret {

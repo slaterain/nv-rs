@@ -640,7 +640,7 @@ pub fn fn_00b24ae0(e: &mut Engine, this: Ptr<StlVector>, other: Ptr<StlVector>) 
             .wrapping_mul(0x38)
             .wrapping_add(e.mem.u32(o + 0x0C));
         let (first, storage) = (e.mem.u32(o + 0x0C), e.mem.u32(t + 0x0C));
-        e.call(0x00b2_60c0, &args![first, middle, storage]).u32();
+        e.call(0x00b2_60c0, &args![first, middle, storage]);
         let (last, own_last) = (e.mem.u32(o + 0x10), e.mem.u32(t + 0x10));
         let end = e
             .call(0x00b2_6db0, &args![middle, last, own_last, t + 8, 0, 0])
@@ -855,12 +855,10 @@ pub fn fn_00b25680(e: &mut Engine, out: Ptr, first: u32, last: u32, comparison: 
     let key = |e: &Engine, guide: u32| e.mem.f32(guide.wrapping_add(0x2C));
     let middle = (element_count(first, last, 0x38) as i32 / 2).wrapping_mul(0x38) as u32;
     let middle = middle.wrapping_add(first);
-    {
-        e.call(
-            0x00b2_6160,
-            &args![first, middle, last.wrapping_sub(0x38), comparison],
-        );
-    };
+    e.call(
+        0x00b2_6160,
+        &args![first, middle, last.wrapping_sub(0x38), comparison],
+    );
     // `pivot` runs down over the keys equal to the pivot's, `run_end` up past them.
     let mut pivot = middle;
     let mut run_end = pivot.wrapping_add(0x38);
@@ -1131,50 +1129,42 @@ pub fn fn_00b26160(e: &mut Engine, first: u32, middle: u32, last: u32, compariso
         let count = element_count(first, last, 0x38) as i32 + 1;
         // `ADD 7 if negative; SAR 3`: a division by 8 toward zero.
         let step = ((count + ((count >> 31) & 7)) >> 3).wrapping_mul(0x38) as u32;
-        {
-            e.call(
-                0x00b2_69d0,
-                &args![
-                    first,
-                    first.wrapping_add(step),
-                    first.wrapping_add(step.wrapping_mul(2)),
-                    comparison
-                ],
-            );
-        };
-        {
-            e.call(
-                0x00b2_69d0,
-                &args![
-                    middle.wrapping_sub(step),
-                    middle,
-                    middle.wrapping_add(step),
-                    comparison
-                ],
-            );
-        };
-        {
-            e.call(
-                0x00b2_69d0,
-                &args![
-                    last.wrapping_sub(step.wrapping_mul(2)),
-                    last.wrapping_sub(step),
-                    last,
-                    comparison
-                ],
-            );
-        };
-        {
-            e.call(
-                0x00b2_69d0,
-                &args![
-                    first.wrapping_add(step),
-                    middle,
-                    last.wrapping_sub(step),
-                    comparison
-                ],
-            );
-        };
+        e.call(
+            0x00b2_69d0,
+            &args![
+                first,
+                first.wrapping_add(step),
+                first.wrapping_add(step.wrapping_mul(2)),
+                comparison
+            ],
+        );
+        e.call(
+            0x00b2_69d0,
+            &args![
+                middle.wrapping_sub(step),
+                middle,
+                middle.wrapping_add(step),
+                comparison
+            ],
+        );
+        e.call(
+            0x00b2_69d0,
+            &args![
+                last.wrapping_sub(step.wrapping_mul(2)),
+                last.wrapping_sub(step),
+                last,
+                comparison
+            ],
+        );
+        e.call(
+            0x00b2_69d0,
+            &args![
+                first.wrapping_add(step),
+                middle,
+                last.wrapping_sub(step),
+                comparison
+            ],
+        );
     } else {
         e.call(0x00b2_69d0, &args![first, middle, last, comparison]);
     }
@@ -1237,7 +1227,7 @@ pub fn fn_00b262d0(e: &mut Engine, first: u32, last: u32, _unused_2: u32, _unuse
             let temp_key = e.mem.f32(temp + 0x2C);
             if e.mem.f32(first.wrapping_add(0x2C)) < temp_key {
                 hole = hole.wrapping_add(0x38);
-                e.call(0x00b2_6ce0, &args![first, current, hole]).u32();
+                e.call(0x00b2_6ce0, &args![first, current, hole]);
                 e.call(0x00b2_49d0, &args![first, temp]);
             } else {
                 let mut previous = hole;
@@ -1452,34 +1442,6 @@ fn destroy_guide_argument(e: &mut Engine, value: Ptr<SFrondGuide>) {
     e.call(OPERATOR_DELETE, &args![proxy]);
 }
 
-/// A caller constructs its by-value guide in the outgoing argument area (00b262aa,
-/// 00b26c44, 00b26ff1); `00b20bf0` stores its owner in the vertex vector's proxy. The heap
-/// helpers destroy from `[EBP+0x14]` (`00b26c6e`, `00b26f4f`). Keep that area when the word ABI
-/// routes the call: copying the words to a second object would leave the proxy naming the old
-/// object, and the destructor would run on the wrong one. Standalone word arguments have no
-/// matching stack object and are materialized by `with_guide_words` instead. The block check
-/// allocates stack frames as separate heap blocks.
-fn guide_argument_area(e: &Engine, words: &[u32]) -> Option<Ptr<SFrondGuide>> {
-    let proxy = words[0];
-    let proxy_last = proxy.checked_add(3)?;
-    if proxy == 0 || !e.mem.is_mapped(proxy) || !e.mem.is_mapped(proxy_last) {
-        return None;
-    }
-    let area = e.mem.u32(proxy);
-    let last = area.checked_add(0x37)?;
-    let stack_argument = area == e.locals_below().1 && e.in_locals(area) && e.in_locals(last);
-    let checked_argument = e.mem.block_check_on()
-        && e.mem.block_size(area) == Some(engine_core::mem::block_bytes(0x38));
-    if !(stack_argument || checked_argument) || !e.mem.is_mapped(area) || !e.mem.is_mapped(last) {
-        return None;
-    }
-    words
-        .iter()
-        .zip(0u32..)
-        .all(|(&word, i)| e.mem.u32(area + 4 * i) == word)
-        .then_some(Ptr::new(area))
-}
-
 /// The uniform entry's by-value guide, using the caller's argument area or materializing raw
 /// standalone words in a guest image.
 fn with_guide_words(
@@ -1487,7 +1449,7 @@ fn with_guide_words(
     words: &[u32],
     body: impl FnOnce(&mut Engine, Ptr<SFrondGuide>),
 ) {
-    if let Some(area) = guide_argument_area(e, words) {
+    if let Some(area) = engine_core::abi::recover_stl_argument_area(e, words).map(Ptr::cast) {
         body(e, area);
         return;
     }

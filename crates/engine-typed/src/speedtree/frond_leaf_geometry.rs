@@ -276,6 +276,7 @@ pub fn copy_textures(
 /// Fills `count` vertices (0x38 bytes, 14 words) from `destination` on with copies of the one at
 /// `value` (`cdecl`, six arguments: the allocator and two flag bytes are not read); a null
 /// destination slot is skipped as in the placement `new`.
+/// The exception frame is not translated (ADR-0013).
 pub fn fill_vertices(
     e: &mut Engine,
     destination: u32,
@@ -341,6 +342,7 @@ pub fn assign_guides_backward(
 /// Fills `count` guides (0x38 bytes) from `destination` on with copy constructions of the one at
 /// `value` (`00b1ff50`; `cdecl`, six arguments: the allocator and two flag bytes are not read);
 /// a null destination slot is skipped as in the placement `new`.
+/// The exception frame is not translated (ADR-0013).
 pub fn fill_guides(
     e: &mut Engine,
     destination: u32,
@@ -365,6 +367,7 @@ pub fn fill_guides(
 /// Fills `count` guide vectors (0x18 bytes) from `destination` on with copy constructions of the
 /// one at `value` (`00b231f0`; `cdecl`, six arguments: the allocator and two flag bytes are not
 /// read); a null destination slot is skipped as in the placement `new`.
+/// The exception frame is not translated (ADR-0013).
 pub fn fill_guide_vectors(
     e: &mut Engine,
     destination: u32,
@@ -389,6 +392,7 @@ pub fn fill_guide_vectors(
 /// Fills `count` textures (0x2C bytes) from `destination` on with copy constructions of the one
 /// at `value` (`00b22f80`; `cdecl`, six arguments: the allocator and two flag bytes are not
 /// read); a null destination slot is skipped as in the placement `new`.
+/// The exception frame is not translated (ADR-0013).
 pub fn fill_textures(
     e: &mut Engine,
     destination: u32,
@@ -413,6 +417,7 @@ pub fn fill_textures(
 /// Fills `count` `CVec` elements (0xC bytes, three words) from `destination` on with copies of
 /// the one at `value` (`cdecl`, six arguments: the allocator and two flag bytes are not read);
 /// a null destination slot is skipped as in the placement `new`.
+/// The exception frame is not translated (ADR-0013).
 pub fn fill_vectors(
     e: &mut Engine,
     destination: u32,
@@ -437,6 +442,7 @@ pub fn fill_vectors(
 /// Fills `count` float vectors (0x18 bytes) from `destination` on with copy constructions of the
 /// one at `value` (`00b22ff0`; `cdecl`, six arguments: the allocator and two flag bytes are not
 /// read); a null destination slot is skipped as in the placement `new`.
+/// The exception frame is not translated (ADR-0013).
 pub fn fill_float_vectors(
     e: &mut Engine,
     destination: u32,
@@ -734,6 +740,7 @@ pub fn assign_vertices(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
 /// (`00b23760`) and the rest constructed at the end (`00b25fa0`). Else the source's guides are
 /// assigned over the first ones (`00b253f0`), the guides past them are destroyed (`00b1ebc0`)
 /// and the end moves to match. Returns `this`.
+/// The exception frame is not translated (ADR-0013).
 pub fn assign_guides(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
     let (t, o) = (this.addr(), other.addr());
     if t == o {
@@ -1038,6 +1045,7 @@ pub fn partition_guides(e: &mut Engine, out: Ptr, first: u32, last: u32, compari
 /// `destination` on (`cdecl`, six arguments: the allocator and two flag bytes are not read); a
 /// null destination slot is skipped as in the placement `new`. Returns the end of the
 /// destination.
+/// The exception frame is not translated (ADR-0013).
 pub fn copy_records(
     e: &mut Engine,
     first: u32,
@@ -1063,6 +1071,7 @@ pub fn copy_records(
 /// Copy-constructs the textures `first..last` at uninitialised storage from `destination` on
 /// (`00b22f80`; `cdecl`, six arguments: the allocator and two flag bytes are not read); a null
 /// destination slot is skipped as in the placement `new`. Returns the end of the destination.
+/// The exception frame is not translated (ADR-0013).
 pub fn construct_textures(
     e: &mut Engine,
     first: u32,
@@ -1091,6 +1100,7 @@ pub fn construct_textures(
 /// constructed at the destination slot (`00b231f0`, skipped for a null slot) and the destination
 /// then exchanges its contents with the source element (`00b267a0`). The temporary is tidied
 /// (`00b1ec70`) and its proxy deleted. Returns the end of the destination.
+/// The exception frame is not translated (ADR-0013).
 pub fn move_guide_vectors(
     e: &mut Engine,
     first: u32,
@@ -1131,6 +1141,7 @@ pub fn move_guide_vectors(
 /// constructed at the destination slot (`00b22ff0`, skipped for a null slot) and the destination
 /// then exchanges its contents with the source element (`00b26570`). The temporary is tidied
 /// (`0065f240`) and its proxy deleted. Returns the end of the destination.
+/// The exception frame is not translated (ADR-0013).
 pub fn move_float_vectors(
     e: &mut Engine,
     first: u32,
@@ -1172,6 +1183,7 @@ pub fn move_float_vectors(
 /// Copy-constructs the guides `first..last` at uninitialised storage from `destination` on
 /// (`00b1ff50`; `cdecl`, six arguments: the allocator and two flag bytes are not read); a null
 /// destination slot is skipped as in the placement `new`. Returns the end of the destination.
+/// The exception frame is not translated (ADR-0013).
 pub fn construct_guides(
     e: &mut Engine,
     first: u32,
@@ -1324,6 +1336,7 @@ pub fn make_heap(
 /// the first slot; otherwise the guides before it with a smaller key are moved up one by one
 /// (`00b249d0`) and the copy assigned to the hole. The copy is tidied (`00b1e970`) and its proxy
 /// deleted.
+/// The exception frame is not translated (ADR-0013).
 pub fn insertion_sort(e: &mut Engine, first: u32, last: u32, _unused_2: u32, _unused_3: u32) {
     if first == last {
         return;
@@ -1442,12 +1455,14 @@ pub fn assign_vertex_records(
 
 // Typed from 00b26570
 /// Exchanges float-vector storage and proxies, updating the proxies' owners; a self swap does nothing.
+/// The exception frame is not translated (ADR-0013).
 pub fn swap_float_vectors(e: &mut Engine, this: Ptr, other: Ptr) {
     swap_vector_storage(e, this, other);
 }
 
 // Typed from 00b267a0
 /// Exchanges guide-vector storage and proxies, updating the proxies' owners; a self swap does nothing.
+/// The exception frame is not translated (ADR-0013).
 pub fn swap_guide_vectors(e: &mut Engine, this: Ptr, other: Ptr) {
     swap_vector_storage(e, this, other);
 }
@@ -1508,6 +1523,7 @@ pub fn median_three(e: &mut Engine, a: u32, b: u32, c: u32, _unused_3: u32) {
 /// arguments): nothing when they are the same; otherwise a copy of the first is made on the
 /// stack (`00b1ff50`), the first is assigned the second (`00b249d0`), the second the copy, and
 /// the copy is tidied (`00b1e970`) and its proxy deleted.
+/// The exception frame is not translated (ADR-0013).
 pub fn swap_guides(e: &mut Engine, first: Ptr, second: Ptr) {
     if first == second {
         return;
@@ -1544,6 +1560,7 @@ fn destroy_guide_argument(e: &mut Engine, value: Ptr) {
 /// `value` is the address of the argument area that holds the by-value guide (the exe's
 /// `[EBP+0x14]`): the caller built the copy there, so the proxy of its vertex vector names that
 /// area, and it is worked on and destroyed in place.
+/// The exception frame is not translated (ADR-0013).
 pub fn adjust_heap(
     e: &mut Engine,
     first: u32,
@@ -1644,6 +1661,7 @@ pub fn move_guides_backward(e: &mut Engine, first: u32, last: u32, destination_e
 /// `destination` on (`cdecl`, six arguments: the allocator and two flag bytes are not read); a
 /// null destination slot is skipped as in the placement `new`. Returns the end of the
 /// destination.
+/// The exception frame is not translated (ADR-0013).
 pub fn construct_vertices(
     e: &mut Engine,
     first: u32,
@@ -1676,6 +1694,7 @@ pub fn construct_vertices(
 /// `value` is the address of the argument area that holds the by-value guide (the exe's
 /// `[EBP+0x14]`): the caller built the copy there (`00b26c38`..`00b26c44`), so the proxy of its
 /// vertex vector names that area, and it is read and destroyed in place.
+/// The exception frame is not translated (ADR-0013).
 pub fn push_heap(
     e: &mut Engine,
     first: u32,
@@ -1718,6 +1737,7 @@ pub fn push_heap(
 /// down from the root over the shortened range (`00b26b50`, with a fresh copy of it passed by
 /// value, built in `00b26b50`'s argument area). The temporary is tidied (`00b1e970`) and its
 /// proxy deleted.
+/// The exception frame is not translated (ADR-0013).
 pub fn pop_heap_unchecked(e: &mut Engine, first: u32, last: u32, comparison: u8, _unused_3: u32) {
     let last_guide = last.wrapping_sub(0x38);
     e.with_stack(0x38, |e, temporary| {
@@ -2663,6 +2683,7 @@ fn distance_to(e: &mut Engine, vector: u32, scratch: u32, point: [u32; 3]) -> f6
 /// (`00b3caa0`) and the leaf's extents are merged into the output (`00b3c9a0`); the temporaries'
 /// trivial destructors (`00aa7830`) run in the exe's order. The radius vector is tidied and its
 /// proxy deleted at the end.
+/// The exception frame is not translated (ADR-0013).
 pub fn expand_extents(e: &mut Engine, this: Ptr<CLeafGeometry>, extents: Ptr) {
     if e.get(this, CLeafGeometry::m_pLeafOrigins).is_null()
         || e.get(this, CLeafGeometry::m_pLeafDimensions).is_null()
@@ -2801,6 +2822,7 @@ pub fn expand_extents(e: &mut Engine, this: Ptr<CLeafGeometry>, extents: Ptr) {
 /// `groups * texture + angle` bytes, `+0x1C` `[+0x14] + texture * 32`, `+0x24` the colour words
 /// and, without manual lighting (byte `+0`), `+0x28` the normals (`leaf + 0x1C`) and `+0x30`,
 /// `+0x2C` the tangents (`leaf + 0x28`) and binormals (`leaf + 0x34`).
+/// The exception frame is not translated (ADR-0013).
 pub fn build_lods(e: &mut Engine, this: Ptr<CLeafGeometry>, lod_count: u16, leaves: u32) {
     let t = this.addr();
     if leaves == 0 || e.mem.u32(t + 0x10) == 0 || e.mem.u32(t + 4) == 0 || e.mem.u32(t + 0x14) == 0
@@ -3034,33 +3056,11 @@ impl GuideArgument {
         }
     }
 
-    /// `00b20bf0` stores the guide's owner address in its proxy. The uniform entry receives
-    /// words, but must preserve a matching object at the current stack top (or a live guide-sized
-    /// block when the memory check allocates stack frames on the heap).
-    fn forwarded_area(&self, e: &Engine) -> Option<Ptr> {
-        let proxy = self.words[0];
-        let proxy_last = proxy.checked_add(3)?;
-        if proxy == 0 || !e.mem.is_mapped(proxy) || !e.mem.is_mapped(proxy_last) {
-            return None;
-        }
-        let area = e.mem.u32(proxy);
-        let last = area.checked_add(0x37)?;
-        let stack_argument = area == e.locals_below().1 && e.in_locals(area) && e.in_locals(last);
-        let checked_argument = e.mem.block_check_on()
-            && e.mem.block_size(area) == Some(engine_core::mem::block_bytes(0x38));
-        if !(stack_argument || checked_argument) || !e.mem.is_mapped(area) || !e.mem.is_mapped(last)
-        {
-            return None;
-        }
-        self.words
-            .iter()
-            .zip(0u32..)
-            .all(|(&word, i)| e.mem.u32(area + 4 * i) == word)
-            .then_some(Ptr::new(area))
-    }
-
     fn with_area(self, e: &mut Engine, body: impl FnOnce(&mut Engine, Ptr)) {
-        if let Some(area) = self.area.or_else(|| self.forwarded_area(e)) {
+        if let Some(area) = self
+            .area
+            .or_else(|| engine_core::abi::recover_stl_argument_area(e, &self.words))
+        {
             body(e, area);
         } else {
             e.with_stack(0x38, |e, area| {
