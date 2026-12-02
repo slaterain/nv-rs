@@ -49,21 +49,18 @@
 //! an actor added to a loaded cell to the high or middle-high process) makes that last step the new
 //! class's: a high process read a low one's bytes, `MiddleHighProcess::LoadGame` (`00927000`)
 //! took a later byte as its id list's count and added 8-byte list nodes until the process died
-//! (16 million of them in a few seconds). The row now registers `00932a00` itself
-//! ([`mobile_load_game`]: the translation's calls, the saved level noted) and marks the actor as
-//! loading for the whole of it ([`load_game`]). The loading thread's move to the saved level
-//! (`009319c0`'s own) runs at once; any other move asked for meanwhile, by that thread or another,
-//! is made when the load returns, on the loading thread, in the gap ([`level_change_during_load`]).
-//! Nothing waits: the thread asking may hold a lock the load needs (main moves the actors of a
-//! cell it brings up inside the cell's reference lock, `00541ac0` around `0054bc10`'s walk, and the
-//! load can take a cell's reference lock in `AddReference`). Every caller of the four level
-//! changes (through the actor's vtable `+0x240`..`+0x24c`) drops their answer or answers `true`
-//! itself (`008860d0`, `0056f700`, `00575bb0`, `00931880`, `00931920`, `00932520`, `008aa4c0`,
-//! `008cdbf0`, `009c45d0`), except `009319c0`, whose move inside a load is the saved level's.
-//! What a caller does next on the actor's process meets the level it had before the move, as it
-//! would have a moment earlier. The original has the same window: the cell loader runs
-//! `00932a00` on its own thread while main moves actors, and `AddReference` moves on the loading
-//! thread itself; the port's slower code makes it wider.
+//! (16 million of them in a few seconds). Moves still run when asked, on the thread asking, as in
+//! the original. The row registers `00932a00` itself ([`mobile_load_game`]: the translation's
+//! calls, the saved level kept) and guards only its last step ([`process_load`]): under the
+//! actor's entry, which every level change also holds while it runs ([`guarded_level_change`]),
+//! the process load runs only when no move is under way and the process is still at the saved
+//! level; then a level change from another thread waits for it (microseconds, the game's own
+//! `Sleep(0)`, at most [`MOVE_WAIT_LIMIT`]). Otherwise the actor was moved during the load: the
+//! process load is skipped (the actor keeps its new process without the saved process state, a
+//! loss of behaviour only) and the log says so every time, naming the actor, the mover and both
+//! levels. The original has the same window: the cell loader runs `00932a00` on its own thread
+//! while the model loader's thread and main move actors, and `AddReference` moves on the loading
+//! thread itself; the port's slower code most likely widens it (not measured).
 
 use crate::fixes::Fix;
 use engine::prelude::*;
@@ -73,6 +70,7 @@ use engine::units::fallout_misc::bgssaveloadgame::fn_008492b0;
 use std::collections::HashMap;
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
 use std::sync::{Mutex, MutexGuard, OnceLock};
+use std::time::{Duration, Instant};
 
 /// The four process level changes (to the high, low, middle-low and middle-high process).
 pub const LEVEL_CHANGES: [u32; 4] = [0x0088_1d30, 0x0088_2b90, 0x0088_3240, 0x0088_3800];
@@ -272,15 +270,48 @@ fn unpark(e: &mut Engine, parked: &Parked, process: u32) {
     }
 }
 
-/// An actor's `LoadGame` under way: the thread running it (its tag and its name, for the log), the
-/// level its data was saved at, and the level changes asked for meanwhile that wait for it (indices
-/// into [`LEVEL_CHANGES`]), to run when the load returns.
-#[derive(Debug)]
-struct Loading {
-    thread: u64,
-    name: String,
-    saved: i32,
-    deferred: Vec<usize>,
+/// What the row knows of an actor while a thread moves it or loads its saved data (one entry per
+/// run and actor, removed when nothing is under way).
+#[derive(Debug, Default)]
+struct ActorGuard {
+    /// `LoadGame` runs (`00932a00`) under way for the actor.
+    in_load: u32,
+    /// Level changes under way.
+    moving: u32,
+    /// The last thread that moved the actor while a load was under way, and the level it moved
+    /// it to.
+    mover: Option<(String, i32)>,
+    /// The thread running the actor's process load (`+0x554`), if one is: its tag and name.
+    process_load: Option<(u64, String)>,
+}
+
+impl ActorGuard {
+    fn idle(&self) -> bool {
+        self.in_load == 0 && self.moving == 0 && self.process_load.is_none()
+    }
+}
+
+fn guards() -> MutexGuard<'static, HashMap<Key, ActorGuard>> {
+    static GUARDS: OnceLock<Mutex<HashMap<Key, ActorGuard>>> = OnceLock::new();
+    GUARDS
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner())
+}
+
+/// Runs `f` on the actor's entry, then drops the entry when nothing is under way.
+fn with_guard<R>(key: Key, f: impl FnOnce(&mut ActorGuard) -> R) -> R {
+    let mut guards = guards();
+    let entry = guards.entry(key).or_default();
+    let result = f(entry);
+    if entry.idle() {
+        guards.remove(&key);
+    }
+    result
+}
+
+fn this_thread() -> u64 {
+    THREAD_TAG.with(|t| *t)
 }
 
 fn thread_name() -> String {
@@ -290,102 +321,174 @@ fn thread_name() -> String {
         .to_string()
 }
 
-fn loads() -> MutexGuard<'static, HashMap<Key, Loading>> {
-    static LOADS: OnceLock<Mutex<HashMap<Key, Loading>>> = OnceLock::new();
-    LOADS
+/// A run's counts for the log: level changes that waited for a process load, how long in all and
+/// at most, and process loads skipped.
+#[derive(Debug, Default)]
+struct RunCounts {
+    waits: u64,
+    waited: Duration,
+    longest: Duration,
+    skips: u64,
+}
+
+fn run_counts() -> MutexGuard<'static, HashMap<usize, RunCounts>> {
+    static COUNTS: OnceLock<Mutex<HashMap<usize, RunCounts>>> = OnceLock::new();
+    COUNTS
         .get_or_init(Default::default)
         .lock()
         .unwrap_or_else(|poison| poison.into_inner())
 }
 
-fn this_thread() -> u64 {
-    THREAD_TAG.with(|t| *t)
-}
+/// The game's `Sleep` (`0040fca0`, one stack word: milliseconds), as its own waits call it
+/// (`005289b0`).
+const SLEEP: u32 = 0x0040_fca0;
+/// The longest a level change waits for another thread's process load of the same actor (which
+/// takes microseconds): past it the move goes ahead, said in the log each time.
+pub const MOVE_WAIT_LIMIT: Duration = Duration::from_millis(250);
+/// The most wait lines a run logs one by one (then every 64th, with the totals).
+const WAITS_LOGGED: u64 = 64;
 
-/// Where a level change of an actor stands against the actor's `LoadGame`.
-#[derive(Debug, PartialEq)]
-enum During {
-    /// No thread loads it.
-    NoLoad,
-    /// This thread loads it and the move is to the saved level (`009319c0`'s own).
-    OwnToSaved,
-    /// A thread loads it (this one or another) and the move is to another level, or comes from
-    /// another thread: recorded, it runs on the loading thread when the load returns.
-    Deferred,
-}
-
-/// The level changes made to wait for a load in this run.
-static DEFERRED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-/// The most deferred moves logged one by one in a run (then only counted).
-const DEFERRED_LOGGED: u64 = 64;
-
-fn during_load(e: &Engine, actor: u32, index: usize) -> During {
+/// The level change `LEVEL_CHANGES[index]` of `actor` as the row runs it: when it was asked for, on
+/// the thread asking, as in the original. It does not start while another thread runs the
+/// actor's process load (`+0x554`, [`process_load`]): it waits for that, with the game's own
+/// `Sleep(0)`, for at most [`MOVE_WAIT_LIMIT`]. While it runs, that load does not start (the
+/// check of the level and the swap of the process are atomic). Then it runs with the saved ids
+/// taken out in the gap ([`level_change`]).
+fn guarded_level_change(e: &mut Engine, index: usize, actor: u32) -> bool {
     let key = (e.kernel.id(), actor);
     let me = this_thread();
-    let (during, loader, saved) = {
-        let mut loads = loads();
-        match loads.get_mut(&key) {
-            None => (During::NoLoad, String::new(), 0),
-            Some(load) if load.thread == me && load.saved == LEVEL_CHANGE_TO[index] => {
-                (During::OwnToSaved, String::new(), load.saved)
+    let to = LEVEL_CHANGE_TO[index];
+    let mut started: Option<Instant> = None;
+    loop {
+        let loader = with_guard(key, |g| match &g.process_load {
+            Some((tag, name)) if *tag != me => Some(name.clone()),
+            _ => {
+                g.moving += 1;
+                if g.in_load > 0 {
+                    g.mover = Some((thread_name(), to));
+                }
+                None
             }
-            Some(load) => {
-                load.deferred.push(index);
-                (During::Deferred, load.name.clone(), load.saved)
-            }
+        });
+        let Some(loader) = loader else { break };
+        let start = *started.get_or_insert_with(Instant::now);
+        if start.elapsed() >= MOVE_WAIT_LIMIT {
+            eprintln!(
+                "half-loaded actor's level change: actor {actor:08x}'s move to level {to} by \
+                 \"{}\" waited {} ms for \"{loader}\"'s load of its process and went ahead",
+                thread_name(),
+                MOVE_WAIT_LIMIT.as_millis()
+            );
+            with_guard(key, |g| g.moving += 1);
+            break;
         }
+        e.call(SLEEP, &args![0u32]);
+    }
+    if let Some(start) = started {
+        note_wait(e, actor, to, start.elapsed());
+    }
+    struct MoveDone(Key);
+    impl Drop for MoveDone {
+        fn drop(&mut self) {
+            with_guard(self.0, |g| g.moving = g.moving.saturating_sub(1));
+        }
+    }
+    let _done = MoveDone(key);
+    level_change(e, actor, |e| {
+        let this = Ptr::new(actor);
+        match index {
+            0 => fn_00881d30(e, this),
+            1 => fn_00882b90(e, this),
+            2 => fn_00883240(e, this),
+            _ => fn_00883800(e, this),
+        }
+    })
+}
+
+/// Counts one wait in the run's totals and logs it (the first [`WAITS_LOGGED`], then every
+/// 64th), with the run's count, total and longest so far.
+fn note_wait(e: &Engine, actor: u32, to: i32, waited: Duration) {
+    let (n, total, longest) = {
+        let mut counts = run_counts();
+        let c = counts.entry(e.kernel.id()).or_default();
+        c.waits += 1;
+        c.waited += waited;
+        c.longest = c.longest.max(waited);
+        (c.waits, c.waited, c.longest)
     };
-    if during == During::Deferred {
-        use std::sync::atomic::Ordering;
-        let n = DEFERRED.fetch_add(1, Ordering::Relaxed) + 1;
-        if n <= DEFERRED_LOGGED {
-            let to = LEVEL_CHANGE_TO[index];
-            let asker = thread_name();
-            let tail = if n == DEFERRED_LOGGED {
-                "; later ones only counted"
-            } else {
-                ""
+    if n <= WAITS_LOGGED || n % 64 == 0 {
+        eprintln!(
+            "half-loaded actor's level change: actor {actor:08x}'s move to level {to} by \"{}\" \
+             waited {:.3} ms for another thread's load of its process; this run: {n} waits, \
+             {:.3} ms in all, the longest {:.3} ms",
+            thread_name(),
+            waited.as_secs_f64() * 1e3,
+            total.as_secs_f64() * 1e3,
+            longest.as_secs_f64() * 1e3
+        );
+    }
+}
+
+/// `00932a00`'s last step, the process's own load (`+0x554`), guarded: under the actor's entry,
+/// when no level change is under way and the process is still at the `saved` level, the load is
+/// marked as running (level changes from other threads wait for it) and runs; otherwise the
+/// actor was moved since `009319c0` set the saved level, and the load would read the saved
+/// class's bytes as another class's: it is skipped (the actor keeps its new process without the
+/// saved process state), said in the log each time.
+fn process_load(e: &mut Engine, actor: u32, buffer: u32, saved: i32) {
+    let key = (e.kernel.id(), actor);
+    let me = this_thread();
+    let checked = with_guard(key, |g| {
+        let process = e.mem.u32(actor.wrapping_add(ACTOR_PROCESS));
+        if process == 0 {
+            return Ok(0);
+        }
+        let now = level(e, process);
+        if g.moving > 0 || now != saved {
+            return Err((now, g.moving, g.mover.clone()));
+        }
+        g.process_load = Some((me, thread_name()));
+        Ok(process)
+    });
+    match checked {
+        Ok(0) => {}
+        Ok(process) => {
+            struct LoadDone(Key);
+            impl Drop for LoadDone {
+                fn drop(&mut self) {
+                    with_guard(self.0, |g| g.process_load = None);
+                }
+            }
+            let _done = LoadDone(key);
+            e.vcall(process, PROCESS_LOAD_GAME_SLOT, &args![buffer]);
+        }
+        Err((now, moving, mover)) => {
+            let skips = {
+                let mut counts = run_counts();
+                let c = counts.entry(e.kernel.id()).or_default();
+                c.skips += 1;
+                c.skips
+            };
+            let by = match mover {
+                Some((name, to)) => format!("moved to level {to} by \"{name}\""),
+                None => "moved".to_string(),
             };
             eprintln!(
-                "half-loaded actor's level change: actor {actor:08x}'s move to level {to} asked \
-                 by \"{asker}\" while \"{loader}\" loads its saved data (level {saved}): made \
-                 when the load returns ({n} in this run{tail})"
+                "half-loaded actor's level change: actor {actor:08x} was {by} while \"{}\" loads \
+                 its saved data (saved level {saved}, now {now}, moves under way {moving}): its \
+                 process's saved state is skipped, not read as another class's ({skips} in this \
+                 run)",
+                thread_name()
             );
         }
     }
-    during
 }
 
-/// The actor's `LoadGame` on this thread returned (`completed`: not by a guest exception): the gap
-/// opens ([`loaded`]) while the mark still keeps other threads' moves out, then the mark goes (an
-/// `outer` load of the same actor gets its own back), then the moves asked for meanwhile run here,
-/// in order, in the gap.
-fn end_load(e: &mut Engine, actor: u32, completed: bool, outer: Option<Loading>) {
+/// Opens the actor's load (`00932a00`): a gap an earlier load left open closes (its
+/// `InitLoadGame` never came), and the actor's entry counts the load. Its end ([`end_load`])
+/// opens the gap when the load completed.
+fn begin_load(e: &Engine, actor: u32) {
     let key = (e.kernel.id(), actor);
-    if completed {
-        loaded(e, actor);
-    }
-    let deferred = {
-        let mut loads = loads();
-        let mine = loads.remove(&key);
-        if let Some(outer) = outer {
-            loads.insert(key, outer);
-        }
-        mine.map(|load| load.deferred).unwrap_or_default()
-    };
-    if completed {
-        for index in deferred {
-            e.call(LEVEL_CHANGES[index], &args![actor]);
-        }
-    }
-}
-
-/// Runs `actor`'s `LoadGame` from its level byte on (`f`; the data saved at level `saved`) marked
-/// as loading on this thread, then [`end_load`].
-pub fn load_game<R>(e: &mut Engine, actor: u32, saved: i32, f: impl FnOnce(&mut Engine) -> R) -> R {
-    let key = (e.kernel.id(), actor);
-    // A new load of the actor ends a gap an earlier one left open (its `InitLoadGame` never came):
-    // the moves inside this load are no gap's.
     let stale = {
         let mut gaps = gaps();
         let open = matches!(gaps.get(&key), Some(Gap::Open));
@@ -397,43 +500,19 @@ pub fn load_game<R>(e: &mut Engine, actor: u32, saved: i32, f: impl FnOnce(&mut 
     if stale {
         openers().remove(&key);
     }
-    let outer = loads().insert(
-        key,
-        Loading {
-            thread: this_thread(),
-            name: thread_name(),
-            saved,
-            deferred: Vec::new(),
-        },
-    );
-    let result = catch_unwind(AssertUnwindSafe(|| f(e)));
-    end_load(e, actor, result.is_ok(), outer);
-    match result {
-        Ok(value) => value,
-        Err(stop) => resume_unwind(stop),
-    }
+    with_guard(key, |g| g.in_load += 1);
 }
 
-/// The level change `LEVEL_CHANGES[index]` of `actor` as the row runs it: while a thread loads the
-/// actor's saved data, a move to another level than the saved one, or any move from another
-/// thread, is made when that load returns ([`during_load`], [`end_load`]); the loading thread's
-/// move to the saved level (`009319c0`'s own) runs at once; then with the saved ids taken out in
-/// the gap ([`level_change`]). Nothing waits: the thread asking may hold a cell's reference lock
-/// (`00541ac0` around `0054bc10`'s walk) that the load can take too (`AddReference`).
-fn level_change_during_load(e: &mut Engine, index: usize, actor: u32) -> bool {
-    if during_load(e, actor, index) == During::Deferred {
-        // The callers take no answer that a move made later would change (module documentation).
-        return true;
+fn end_load(e: &Engine, actor: u32, completed: bool) {
+    if completed {
+        loaded(e, actor);
     }
-    level_change(e, actor, |e| {
-        let this = Ptr::new(actor);
-        match index {
-            0 => fn_00881d30(e, this),
-            1 => fn_00882b90(e, this),
-            2 => fn_00883240(e, this),
-            _ => fn_00883800(e, this),
+    with_guard((e.kernel.id(), actor), |g| {
+        g.in_load = g.in_load.saturating_sub(1);
+        if g.in_load == 0 {
+            g.mover = None;
         }
-    })
+    });
 }
 
 /// Runs the level change `f` of `actor` with its saved ids taken out when it is in the gap.
@@ -573,15 +652,17 @@ const REFERENCE_LOAD_GAME: u32 = 0x0056_23d0;
 const PROCESS_LOAD_GAME_SLOT: u32 = 0x554;
 
 /// `MobileObject::LoadGame` for a form buffer (`00932a00`) as the translation runs it
-/// (`mobile_object_load_game_ov2`, the same calls in the same order: a test compares them), with
-/// the saved level byte, its first read, noted for the rest ([`load_game`]).
+/// (`mobile_object_load_game_ov2`, the same calls with the same arguments in the same order: a
+/// test compares them), with the saved level byte, its first read, kept for the last step, the
+/// guarded process load ([`process_load`]); between [`begin_load`] and [`end_load`].
 pub fn mobile_load_game(e: &mut Engine, actor: u32, buffer: u32) {
     let saved = e.with_stack(1, |e, byte| {
         e.mem.set_u8(byte.addr(), 0xff);
         e.call(BUFFER_LOAD_DATA, &args![buffer, byte, 1u32]);
         e.mem.u8(byte.addr()) as i8
     });
-    load_game(e, actor, i32::from(saved), |e| {
+    begin_load(e, actor);
+    let result = catch_unwind(AssertUnwindSafe(|| {
         fn_009319c0(e, Ptr::new(actor), i32::from(saved));
         e.call(REFERENCE_LOAD_GAME, &args![actor, buffer]);
         for (offset, size) in [
@@ -604,26 +685,27 @@ pub fn mobile_load_game(e: &mut Engine, actor: u32, buffer: u32) {
         }
         e.call(BUFFER_LOAD_FORM_ID, &args![buffer, actor + 0x6c]);
         e.call(BUFFER_LOAD_FORM_ID, &args![buffer, actor + 0x70]);
-        let process = e.mem.u32(actor.wrapping_add(ACTOR_PROCESS));
-        if process != 0 {
-            e.vcall(process, PROCESS_LOAD_GAME_SLOT, &args![buffer]);
-        }
-    });
+        process_load(e, actor, buffer, i32::from(saved));
+    }));
+    end_load(e, actor, result.is_ok());
+    if let Err(stop) = result {
+        resume_unwind(stop);
+    }
 }
 
 /// Registers the four level changes, `LoadGame` and the two passes' ends.
 pub fn install(e: &mut Engine) {
     e.register(LEVEL_CHANGES[0], |e, a| {
-        level_change_during_load(e, 0, a[0]).into_ret()
+        guarded_level_change(e, 0, a[0]).into_ret()
     });
     e.register(LEVEL_CHANGES[1], |e, a| {
-        level_change_during_load(e, 1, a[0]).into_ret()
+        guarded_level_change(e, 1, a[0]).into_ret()
     });
     e.register(LEVEL_CHANGES[2], |e, a| {
-        level_change_during_load(e, 2, a[0]).into_ret()
+        guarded_level_change(e, 2, a[0]).into_ret()
     });
     e.register(LEVEL_CHANGES[3], |e, a| {
-        level_change_during_load(e, 3, a[0]).into_ret()
+        guarded_level_change(e, 3, a[0]).into_ret()
     });
     e.register(LOAD_GAME, |e, a| {
         mobile_load_game(e, a[0], a[1]);
@@ -1129,82 +1211,111 @@ mod tests {
 
     /// A thread tag no thread has (tags start at 1).
     const OTHER_THREAD: u64 = 0;
+    /// The low process's own load (`+0x554` of the test's low vtable: an open slot).
+    const LOW_PROCESS_LOAD: u32 = OPEN_SLOTS + PROCESS_LOAD_GAME_SLOT;
 
     fn forget(e: &Engine, actor: u32) {
         let key = (e.kernel.id(), actor);
         gaps().remove(&key);
         openers().remove(&key);
-        loads().remove(&key);
+        guards().remove(&key);
     }
 
-    /// The maintainer's crash of 2026-12-01 (walking east of Goodsprings): a low actor's saved data
-    /// loads on another thread while this one moves it to high. The move is made when that load
-    /// returns, so the load's last step still finds the low process its data was saved from, and
-    /// the move then comes in the gap (the saved target is not followed); nothing waits. Made at
-    /// once, the move made that last step the high process's own load reading the low one's bytes:
-    /// `MiddleHighProcess::LoadGame` took a later byte as its id list's count and added list nodes
-    /// without end.
-    #[test]
-    fn a_move_from_another_thread_is_made_when_the_load_returns() {
-        let mut w = world(true, SAVED_ID, [0, 0, 0]);
-        let (actor, old) = (w.actor, w.old);
-        let other = Loading {
-            thread: OTHER_THREAD,
-            name: "another thread".to_string(),
-            saved: 3,
-            deferred: Vec::new(),
-        };
-        loads().insert((w.e.kernel.id(), actor), other);
-        w.move_to_high();
-        // The other thread's load goes on: its last step finds the class its data was saved from.
-        assert_eq!(w.process(), old);
-        assert_eq!(
-            w.e.mem.u32(old),
-            LOW_VTABLE,
-            "the load's own process step runs on the class its data was saved from"
-        );
-        // It returns (on that thread; here): the move is made, in the gap.
-        end_load(&mut w.e, actor, true, None);
-        let new = w.process();
-        assert_ne!(new, old);
-        assert_eq!(w.e.mem.u32(new), HIGH_VTABLE);
-        assert_eq!(w.count(SET_TARGETED), 0);
-        assert_eq!(w.e.mem.u32(new + 0x40), SAVED_ID);
-        forget(&w.e, actor);
-    }
-
-    /// On the loading thread itself (`TESObjectCELL::AddReference` inside the reference's load), a
-    /// move to another level than the saved one runs when the load returns, in the gap; the load's
-    /// last step finds the saved level's process.
-    #[test]
-    fn the_loading_threads_own_move_to_another_level_runs_after_the_load() {
-        let mut w = world(true, SAVED_ID, [0, 0, 0]);
-        let (actor, old) = (w.actor, w.old);
-        let seen = load_game(&mut w.e, actor, 3, |e| {
-            assert!(e.call(MOVE_TO_HIGH, &args![actor]).bool());
-            let process = e.mem.u32(actor + ACTOR_PROCESS);
-            e.mem.u32(process)
+    /// A load buffer whose every one-byte read answers `byte` and whose version (its slot 0)
+    /// answers `version`.
+    fn buffer(w: &mut World, byte: u8, version: u32) -> u32 {
+        const VERSION: u32 = 0x00d9_0000;
+        w.e.register_double(BUFFER_LOAD_DATA, move |e, a| {
+            if a[2] == 1 {
+                e.mem.set_u8(a[1], byte);
+            }
+            Ret::default()
         });
-        assert_eq!(seen, LOW_VTABLE);
-        let new = w.process();
-        assert_ne!(new, old);
-        assert_eq!(w.e.mem.u32(new), HIGH_VTABLE);
-        assert_eq!(w.count(SET_TARGETED), 0);
-        assert_eq!(w.e.mem.u32(new + 0x40), SAVED_ID);
-        forget(&w.e, actor);
+        w.e.register_double(VERSION, move |_, _| version.into_ret());
+        let vtable = w.e.mem.alloc(0x10);
+        w.e.mem.set_u32(vtable, VERSION);
+        let buffer = w.e.mem.alloc(0x40);
+        w.e.mem.set_u32(buffer, vtable);
+        buffer
     }
 
-    /// On the loading thread a move to the saved level (`009319c0`'s own) runs at once.
+    /// The maintainer's crash of 2026-12-01 (walking east of Goodsprings): during the load of a low
+    /// actor's saved data the actor is moved to high (here by the loading thread itself, inside
+    /// the reference's load, as `AddReference` does; in the crash by the model loader's thread).
+    /// The process's own load is skipped, so no class reads the low process's bytes: run on the
+    /// high process, `MiddleHighProcess::LoadGame` took a later byte as its id list's count and
+    /// added list nodes without end.
     #[test]
-    fn the_loading_threads_move_to_the_saved_level_runs_at_once() {
+    fn a_move_during_the_load_skips_the_process_load() {
         let mut w = world(true, 0, [0, 0, 0]);
         let actor = w.actor;
-        let seen = load_game(&mut w.e, actor, 0, |e| {
+        let buffer = buffer(&mut w, 3, 8);
+        w.e.register_double(REFERENCE_LOAD_GAME, move |e, _| {
             e.call(MOVE_TO_HIGH, &args![actor]);
-            let process = e.mem.u32(actor + ACTOR_PROCESS);
-            e.mem.u32(process)
+            Ret::default()
         });
-        assert_eq!(seen, HIGH_VTABLE);
+        mobile_load_game(&mut w.e, actor, buffer);
+        assert_eq!(w.e.mem.u32(w.process()), HIGH_VTABLE);
+        assert_eq!(
+            w.count(LOW_PROCESS_LOAD),
+            0,
+            "no process load on the moved actor"
+        );
+        assert!(matches!(
+            gaps().get(&(w.e.kernel.id(), actor)),
+            Some(Gap::Open)
+        ));
+        forget(&w.e, actor);
+    }
+
+    /// With no move, the process's own load runs on the saved level's process; a move under way
+    /// on another thread when the load reaches that step skips it.
+    #[test]
+    fn the_process_load_runs_at_the_saved_level_and_not_during_a_move() {
+        let mut w = world(true, 0, [0, 0, 0]);
+        let actor = w.actor;
+        let buffer = buffer(&mut w, 3, 8);
+        mobile_load_game(&mut w.e, actor, buffer);
+        assert_eq!(w.count(LOW_PROCESS_LOAD), 1);
+        forget(&w.e, actor);
+        let key = (w.e.kernel.id(), actor);
+        with_guard(key, |g| g.moving = 1);
+        mobile_load_game(&mut w.e, actor, buffer);
+        assert_eq!(
+            w.count(LOW_PROCESS_LOAD),
+            1,
+            "skipped while a move is under way"
+        );
+        forget(&w.e, actor);
+    }
+
+    /// A level change asked for while another thread runs the actor's process load waits for it
+    /// (the game's `Sleep(0)`) and then runs, so the load's process is not swapped under it.
+    #[test]
+    fn a_move_waits_for_another_threads_process_load() {
+        let mut w = world(true, 0, [0, 0, 0]);
+        let (actor, old) = (w.actor, w.old);
+        let key = (w.e.kernel.id(), actor);
+        with_guard(key, |g| {
+            g.process_load = Some((OTHER_THREAD, "the loading thread".to_string()))
+        });
+        let sleeps = Rc::new(RefCell::new(Vec::new()));
+        let s = sleeps.clone();
+        w.e.register_double(SLEEP, move |e, a| {
+            assert_eq!(a[0], 0, "Sleep(0), as the game's own waits");
+            // The process the load works on, at each look.
+            s.borrow_mut().push(e.mem.u32(actor + ACTOR_PROCESS));
+            if s.borrow().len() == 2 {
+                with_guard(key, |g| g.process_load = None);
+            }
+            Ret::default()
+        });
+        w.move_to_high();
+        assert_eq!(*sleeps.borrow(), [old, old]);
+        assert_eq!(w.e.mem.u32(w.process()), HIGH_VTABLE);
+        let counts = run_counts();
+        assert!(counts.get(&key.0).is_some_and(|c| c.waits >= 1));
+        drop(counts);
         forget(&w.e, actor);
     }
 
@@ -1216,46 +1327,53 @@ mod tests {
         let actor = w.actor;
         let key = (w.e.kernel.id(), actor);
         loaded(&w.e, actor);
-        load_game(&mut w.e, actor, 3, |_| {
+        let buffer = buffer(&mut w, 3, 0);
+        w.e.register_double(REFERENCE_LOAD_GAME, move |_, _| {
             assert!(!gaps().contains_key(&key));
             assert!(!openers().contains_key(&key));
+            Ret::default()
         });
+        mobile_load_game(&mut w.e, actor, buffer);
         // Its own gap, opened when it returned.
         assert!(matches!(gaps().get(&key), Some(Gap::Open)));
         forget(&w.e, actor);
     }
 
-    /// The row's `LoadGame` makes the translation's calls in the translation's order.
+    /// The row's `LoadGame` makes the translation's calls with the same arguments in the same
+    /// order, for a buffer older than version 8 and for one from version 8 on (+0x83 read).
     #[test]
     fn the_rows_load_game_makes_the_translations_calls() {
-        let run = |row: bool| -> Vec<u32> {
-            let mut w = world(false, 0, [0, 0, 0]);
-            let actor = w.actor;
-            // Every byte read answers the low level; the buffer's version (its slot 0) answers 0.
-            w.e.register_double(BUFFER_LOAD_DATA, |e, a| {
-                if a[2] == 1 {
-                    e.mem.set_u8(a[1], 3);
+        for version in [0u32, 8] {
+            let run = |row: bool| -> Vec<(u32, Vec<u32>)> {
+                let mut w = world(false, 0, [0, 0, 0]);
+                let actor = w.actor;
+                let buffer = buffer(&mut w, 3, version);
+                w.e.call_log = Some(Vec::new());
+                if row {
+                    mobile_load_game(&mut w.e, actor, buffer);
+                } else {
+                    engine::units::fallout_ai::mobileobject::mobile_object_load_game_ov2(
+                        &mut w.e,
+                        Ptr::new(actor),
+                        Ptr::new(buffer),
+                    );
                 }
-                Ret::default()
-            });
-            let buffer = w.e.mem.alloc(0x40);
-            w.e.mem.set_u32(buffer, ACTOR_VTABLE);
-            w.e.call_log = Some(Vec::new());
-            if row {
-                mobile_load_game(&mut w.e, actor, buffer);
-            } else {
-                engine::units::fallout_ai::mobileobject::mobile_object_load_game_ov2(
-                    &mut w.e,
-                    Ptr::new(actor),
-                    Ptr::new(buffer),
-                );
-            }
-            forget(&w.e, actor);
-            let log = w.e.call_log.take().expect("the call log");
-            log.iter().map(|c| c.0).collect()
-        };
-        let translated = run(false);
-        assert!(translated.contains(&REFERENCE_LOAD_GAME));
-        assert_eq!(run(true), translated);
+                forget(&w.e, actor);
+                w.e.call_log.take().expect("the call log")
+            };
+            let translated = run(false);
+            assert!(translated.iter().any(|c| c.0 == REFERENCE_LOAD_GAME));
+            assert!(translated.iter().any(|c| c.0 == LOW_PROCESS_LOAD));
+            let reads_83 = translated
+                .iter()
+                .filter(|c| c.0 == BUFFER_LOAD_DATA && c.1.get(2) == Some(&1))
+                .count();
+            assert_eq!(
+                reads_83,
+                if version >= 8 { 11 } else { 10 },
+                "version {version}"
+            );
+            assert_eq!(run(true), translated, "version {version}");
+        }
     }
 }
