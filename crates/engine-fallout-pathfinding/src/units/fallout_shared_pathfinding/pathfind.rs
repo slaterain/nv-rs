@@ -6101,7 +6101,9 @@ pub fn fn_006d7f40(
                 break;
             }
             let los_map = held(e, slot);
-            let element = fn_006d89b0(e, Ptr::new(los_map), navmesh_index);
+            let element = e
+                .call(0x006d_89b0, &args![los_map, navmesh_index])
+                .ptr::<()>();
             let holder = f.at(-0x54);
             e.call(NAV_HOLDER_COPY_CONSTRUCT, &args![holder, element]);
             let offset = f.at(-0x50);
@@ -6245,7 +6247,9 @@ pub fn fn_006d7f40(
                 );
                 let edges = fn_006d8910(e, Ptr::new(current_navmesh), current_triangle);
                 let index = (current_triangle as u32).wrapping_add(e.mem.u32(current_offset));
-                let entry = fn_006d89d0(e, Ptr::new(f.at(-0x118)), index, edges);
+                let entry = e
+                    .call(0x006d_89d0, &args![f.at(-0x118), index, edges])
+                    .ptr::<()>();
                 e.call(SCORE_ENTRY_ARRAY_ADD, &args![entries, entry]);
                 if current_triangle == e.mem.u16(start_triangle)
                     && current_navmesh == held(e, start_holder)
@@ -6340,7 +6344,9 @@ pub fn fn_006d7f40(
                         let edges = fn_006d8910(e, Ptr::new(current_navmesh), current_triangle);
                         let index =
                             (current_triangle as u32).wrapping_add(e.mem.u32(current_offset));
-                        let entry = fn_006d89d0(e, Ptr::new(f.at(-0x128)), index, edges);
+                        let entry = e
+                            .call(0x006d_89d0, &args![f.at(-0x128), index, edges])
+                            .ptr::<()>();
                         e.call(SCORE_ENTRY_ARRAY_ADD, &args![entries, entry]);
                         let new_hit = f.at(-0xd4);
                         typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, new_hit));
@@ -6605,13 +6611,12 @@ pub fn fn_006d8a40(
                             0x0041_6870,
                             leaf::point3_new(e, cell_high, high_x, high_y, highest)
                         );
-                        if fn_006d93d0(
-                            e,
-                            Ptr::new(cell_low),
-                            Ptr::new(cell_high),
-                            Ptr::new(search_minimum),
-                            Ptr::new(search_maximum),
-                        ) {
+                        if e.call(
+                            0x006d_93d0,
+                            &args![cell_low, cell_high, search_minimum, search_maximum],
+                        )
+                        .bool()
+                        {
                             let worldspace = e.call(CELL_GET_WORLDSPACE, &args![cell]).u32();
                             let neighbour = e
                                 .call(
@@ -6761,13 +6766,16 @@ pub fn fn_006d8a40(
                                     let navmesh = held(e, found);
                                     if e.call(NAVMESH_GET_BOUNDS, &args![navmesh, minimum, maximum])
                                         .bool()
-                                        && fn_006d93d0(
-                                            e,
-                                            Ptr::new(minimum),
-                                            Ptr::new(maximum),
-                                            Ptr::new(search_minimum),
-                                            Ptr::new(search_maximum),
+                                        && e.call(
+                                            0x006d_93d0,
+                                            &args![
+                                                minimum,
+                                                maximum,
+                                                search_minimum,
+                                                search_maximum
+                                            ],
                                         )
+                                        .bool()
                                     {
                                         e.call(NAV_HOLDER_LIST_ADD, &args![list, found]);
                                     }
@@ -6918,7 +6926,7 @@ pub fn fn_006d9480(e: &mut Engine, location: Ptr, radius: f32) -> bool {
         e.call(TRIANGLE_REFERENCE_ARRAY_CONSTRUCT, &args![triangles]);
         let navmeshes = f.at(-0x3c);
         e.call(NAVMESH_LIST_CONSTRUCT, &args![navmeshes]);
-        fn_006d8a20(e, location, radius, Ptr::new(navmeshes));
+        e.call(0x006d_8a20, &args![location, radius, navmeshes]);
         let mut navmesh_index = 0u32;
         while navmesh_index < typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, navmeshes))
         {
@@ -7192,13 +7200,10 @@ pub fn fn_006d99a0(
         e.call(LOCATION_CONSTRUCT, &args![hit]);
         locations.push(hit);
         let zero = Ptr::new(0);
-        if !pathing_check_line_of_sight_ov2(
-            e,
-            Ptr::new(from_copy),
-            Ptr::new(end),
-            Ptr::new(hit),
-            zero,
-        ) {
+        if !e
+            .call(0x006d_7490, &args![from_copy, end, hit, zero])
+            .bool()
+        {
             let position = e
                 .call(LOCATION_COPY_POSITION, &args![hit, f.at(-0x29c)])
                 .u32();
@@ -7297,13 +7302,10 @@ pub fn fn_006d99a0(
         let target_hit = f.at(-0x188);
         e.call(LOCATION_CONSTRUCT, &args![target_hit]);
         locations.push(target_hit);
-        if !pathing_check_line_of_sight_ov2(
-            e,
-            Ptr::new(to_copy),
-            Ptr::new(end),
-            Ptr::new(target_hit),
-            zero,
-        ) {
+        if !e
+            .call(0x006d_7490, &args![to_copy, end, target_hit, zero])
+            .bool()
+        {
             return finish_with_zero(e, &locations, out);
         }
         // The same two side lines, now around the target.
@@ -7420,7 +7422,7 @@ pub fn fn_006da420(e: &mut Engine, out: Ptr, heading: f32, location: Ptr, distan
         e.call(LOCATION_CONSTRUCT, &args![hit]);
         locations.push(hit);
         let zero = Ptr::new(0);
-        if !pathing_check_line_of_sight_ov2(e, Ptr::new(copy), Ptr::new(end), Ptr::new(hit), zero) {
+        if !e.call(0x006d_7490, &args![copy, end, hit, zero]).bool() {
             let position = e
                 .call(LOCATION_COPY_POSITION, &args![hit, f.at(-0x174)])
                 .u32();
@@ -7630,7 +7632,7 @@ pub fn pathing_profile_pathing(
                     e.call(COVER_REQUEST_CONSTRUCT, &args![request]);
                     fn_006d3ac0(e, Ptr::new(request), Ptr::new(location));
                     let element = e.call(POINT_ARRAY_ELEMENT, &args![points, index]).u32();
-                    fn_006dad40(e, Ptr::new(request), Ptr::new(element));
+                    e.call(0x006d_ad40, &args![request, element]);
                     let results = f.at(-0xbc);
                     fn_006dae60(e, Ptr::new(results));
                     fn_006d62e0(e, Ptr::new(request), Ptr::new(results));

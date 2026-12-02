@@ -69,6 +69,7 @@ pub mod pathfind;
 pub mod pathfind_accessors;
 pub mod pathfind_cover;
 pub mod pathfind_los_fields;
+pub mod pathfind_misc;
 pub mod pathfind_request_fields;
 pub mod pause_control;
 pub mod point;
@@ -580,6 +581,15 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006d_3280, pathfind_cover::cover_reservation_info_new(Ptr<CoverReservationInfo>) -> Ptr<CoverReservationInfo>),
         entry!(0x006d_33a0, pathfind_cover::combat_cover_location_destruct(Ptr<CombatCoverLocation>)),
         entry!(0x006d_6ee0, pathfind_cover::set_cover_points(Ptr<PathingCoverLocation>, Ptr, Ptr, Ptr)),
+        // The pathfind helpers: navmesh slots and score entries, navmesh collection, box overlap,
+        // line of sight and a point copy.
+        entry!(0x006d_89b0, pathfind_misc::navmesh_slot(Ptr<layout::PathingLOSMap>, u32) -> Ptr),
+        entry!(0x006d_89d0, pathfind_misc::fill_score_entry(Ptr, u32, u8) -> Ptr),
+        entry!(0x006d_8a00, pathfind_misc::collect_navmeshes(Ptr, f32, Ptr) -> bool),
+        entry!(0x006d_8a20, pathfind_misc::collect_own_navmesh(Ptr, f32, Ptr) -> bool),
+        entry!(0x006d_93d0, pathfind_misc::boxes_overlap(Ptr<NiPoint3>, Ptr<NiPoint3>, Ptr<NiPoint3>, Ptr<NiPoint3>) -> bool),
+        entry!(0x006d_7490, pathfind_misc::check_line_of_sight(Ptr, Ptr, Ptr, Ptr) -> bool),
+        entry!(0x006d_ad40, pathfind_misc::copy_point_to_b0(Ptr, Ptr<NiPoint3>)),
         // Small navmeshpovsearch helpers.
         entry!(0x0069_f920, pov_search_misc::append_node(Ptr, u32, u32) -> u32),
         // The obstacle manager's update queues and Havok listeners.

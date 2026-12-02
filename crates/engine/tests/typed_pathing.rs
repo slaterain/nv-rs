@@ -20,10 +20,9 @@ use engine_typed::pathing::{
     los_grid, los_map, los_request, manager_events, manager_messages, manager_result,
     manager_state, max_cost, mesh_util, navmesh, navmesh_misc, navmesh_records, obstacle,
     obstacle_data, obstacle_listener_ctors, obstacle_listeners, obstacle_manager, obstacle_ops,
-    pathfind, pathfind_accessors, pathfind_cover, pathfind_los_fields, pathfind_request_fields, point,
-    pov, pov_arrays,
-    pov_search, pov_search_misc, request, search, search_variants, smoother_arrays, smoother_pov,
-    task_messages, triangle,
+    pathfind, pathfind_accessors, pathfind_cover, pathfind_los_fields, pathfind_misc,
+    pathfind_request_fields, point, pov, pov_arrays, pov_search, pov_search_misc, request, search,
+    search_variants, smoother_arrays, smoother_pov, task_messages, triangle,
 };
 use std::cell::Cell;
 
@@ -8973,6 +8972,205 @@ fn set_cover_points() {
         let right = point(e, [w.wrapping_add(3), w.wrapping_add(4), w.wrapping_add(5)]);
         let direction = point(e, [w.wrapping_add(6), w.wrapping_add(7), w.wrapping_add(8)]);
         vec![this, left, right, direction]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- The pathfind helpers ----
+
+#[test]
+fn navmesh_slot() {
+    Diff::new(entry!(
+        0x006d_89b0,
+        pathfind_misc::navmesh_slot(Ptr<_>, u32) -> Ptr
+    ))
+    .common()
+    .plain(0x006d_89b0)
+    .inputs(&[Input::Of(&[0, 1, 0x100, u32::MAX])])
+    .setup(|e, case| {
+        let map = e.mem.alloc(0x40);
+        let block = e.mem.alloc(0x40);
+        for i in 0..4 {
+            e.mem.set_u32(block + 4 * i, 0x1000 + i);
+        }
+        let array = map + 0x1c;
+        e.mem.set_u32(array + 4, block);
+        e.mem.set_u32(array + 8, 4);
+        e.mem.set_u32(array + 0xc, 4);
+        vec![map, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn fill_score_entry() {
+    Diff::new(entry!(
+        0x006d_89d0,
+        pathfind_misc::fill_score_entry(Ptr, u32, u8) -> Ptr
+    ))
+    .common()
+    .plain(0x006d_89d0)
+    .inputs(&[
+        Input::Of(&[0, 1, 0x1234, u32::MAX]),
+        Input::Of(&[0, 1, 0x7f, 0xff]),
+    ])
+    .setup(|e, case| {
+        let entry = e.mem.alloc(8);
+        e.mem.set_u32(entry, 0xdead_beef);
+        e.mem.set_u32(entry + 4, 0xcafe_babe);
+        vec![entry, case.word(0), case.word(1) & 0xff]
+    })
+    .run()
+    .assert_same();
+}
+
+/// Four corners of three floats for one box-overlap case: overlapping, disjoint, touching, and a
+/// NaN in each box.
+fn box_corners(case: u32) -> [[u32; 3]; 4] {
+    const Z: u32 = 0;
+    const H: u32 = 0x3f00_0000;
+    const O: u32 = 0x3f80_0000;
+    const T: u32 = 0x4000_0000;
+    const R: u32 = 0x4040_0000;
+    const N: u32 = 0x7fc0_0000;
+    match case {
+        0 => [[Z; 3], [O; 3], [H; 3], [T; 3]],
+        1 => [[Z; 3], [O; 3], [T; 3], [R; 3]],
+        2 => [[Z; 3], [O; 3], [O; 3], [T; 3]],
+        3 => [[Z; 3], [O; 3], [N, H, H], [T; 3]],
+        4 => [[Z; 3], [O; 3], [H; 3], [N, T, T]],
+        _ => [[Z; 3], [O; 3], [H; 3], [T; 3]],
+    }
+}
+
+#[test]
+fn boxes_overlap() {
+    Diff::new(entry!(
+        0x006d_93d0,
+        pathfind_misc::boxes_overlap(Ptr<_>, Ptr<_>, Ptr<_>, Ptr<_>) -> bool
+    ))
+    .common()
+    .plain(0x006d_93d0)
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
+    .setup(|e, case| {
+        box_corners(case.word(0))
+            .iter()
+            .map(|corner| point(e, *corner))
+            .collect()
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn check_line_of_sight() {
+    Diff::new(entry!(
+        0x006d_7490,
+        pathfind_misc::check_line_of_sight(Ptr, Ptr, Ptr, Ptr) -> bool
+    ))
+    .common()
+    .plain(0x006d_7490)
+    .translation_calls_plainly(&[0x006d_74c0])
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        let resolvable = case.word(0) != 0;
+        if resolvable {
+            e.register(0x006d_d6f0, |_, _| ret(1));
+        } else {
+            e.register(0x006d_d6f0, |_, _| ret(0));
+        }
+        e.register(0x0042_fb00, |_, _| ret(0));
+        e.register(0x0042_fa40, |_, _| ret(0));
+        let start = e.mem.alloc(0x28);
+        e.mem.set_u32(start + 0x10, 0);
+        e.mem.set_u16(start + 0x24, 0xffff);
+        let end = e.mem.alloc(0x28);
+        vec![start, end, 0, 0]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn collect_navmeshes() {
+    Diff::new(entry!(
+        0x006d_8a00,
+        pathfind_misc::collect_navmeshes(Ptr, f32, Ptr) -> bool
+    ))
+    .common()
+    .plain(0x006d_8a00)
+    .translation_calls_plainly(&[0x006d_8a40])
+    .inputs(&[Input::Of(&[0])])
+    .setup(|e, _case| {
+        stand_ins(e);
+        e.register(0x005c_3420, |_, _| ret(0));
+        e.register(0x0042_5fd0, |_, _| ret(1));
+        e.register(0x007c_b2e0, |_, _| ret(0));
+        e.register(0x0076_b610, |_, _| ret(1));
+        e.register(0x006c_6de0, |_, _| ret(0));
+        let location = e.mem.alloc(0x28);
+        e.mem.set_u32(location + 0x10, 0);
+        e.mem.set_u32(location + 0x18, 0x1000);
+        e.mem.set_u16(location + 0x24, 0xffff);
+        let list = e.mem.alloc(0x10);
+        vec![location, ONE, list]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn collect_own_navmesh() {
+    Diff::new(entry!(
+        0x006d_8a20,
+        pathfind_misc::collect_own_navmesh(Ptr, f32, Ptr) -> bool
+    ))
+    .common()
+    .plain(0x006d_8a20)
+    .translation_calls_plainly(&[0x006d_8a40])
+    .inputs(&[Input::Of(&[0])])
+    .setup(|e, _case| {
+        stand_ins(e);
+        e.register(0x005c_3420, |_, _| ret(0));
+        e.register(0x006d_d6f0, |_, _| ret(1));
+        e.register(0x0042_fb00, |_, _| ret(0));
+        e.register(0x0042_fa40, |_, _| ret(0));
+        let location = e.mem.alloc(0x28);
+        e.mem.set_u32(location + 0x10, 0);
+        e.mem.set_u32(location + 0x18, 0x1000);
+        e.mem.set_u16(location + 0x24, 0xffff);
+        let list = e.mem.alloc(0x10);
+        vec![location, ONE, list]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn copy_point_to_b0() {
+    Diff::new(entry!(
+        0x006d_ad40,
+        pathfind_misc::copy_point_to_b0(Ptr, Ptr<_>)
+    ))
+    .common()
+    .plain(0x006d_ad40)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        let this = e.mem.alloc(0xc0);
+        for i in 0..0x30 {
+            e.mem.set_u32(this + 4 * i, case.word(0).wrapping_add(i));
+        }
+        let p = point(
+            e,
+            [
+                case.word(0),
+                case.word(0).wrapping_add(1),
+                case.word(0).wrapping_add(2),
+            ],
+        );
+        vec![this, p]
     })
     .run()
     .assert_same();
