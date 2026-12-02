@@ -20,8 +20,8 @@ use engine_typed::pathing::{
     los_grid, los_map, los_request, manager_events, manager_messages, manager_result,
     manager_state, max_cost, mesh_util, navmesh, navmesh_misc, navmesh_records, obstacle,
     obstacle_data, obstacle_listener_ctors, obstacle_listeners, obstacle_manager, obstacle_ops,
-    pathfind, pathfind_accessors, pathfind_los_fields, point, pov, pov_arrays, pov_search,
-    pov_search_misc, request, search, search_variants, smoother_arrays, smoother_pov,
+    pathfind, pathfind_accessors, pathfind_los_fields, pathfind_request_fields, point, pov, pov_arrays,
+    pov_search, pov_search_misc, request, search, search_variants, smoother_arrays, smoother_pov,
     task_messages, triangle,
 };
 use std::cell::Cell;
@@ -8589,6 +8589,207 @@ fn navmesh_count() {
     .setup(|e, case| {
         stand_ins(e);
         vec![los_map_world(e, 0x10, case.word(0))]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- The pathing request's radii, points and cover fields ----
+
+#[test]
+fn request_set_actor_radius() {
+    Diff::new(entry!(
+        0x006d_3ae0,
+        pathfind_request_fields::set_actor_radius(Ptr<_>, f32)
+    ))
+    .common()
+    .plain(0x006d_3ae0)
+    .inputs(&[Input::F32])
+    .float_sweep(FLOAT_SWEEP)
+    .setup(|e, case| {
+        stand_ins(e);
+        let request = e.mem.alloc(0x78);
+        e.mem.set_u32(request + 0x68, 0xdead_beef);
+        e.mem.set_u32(request + 0x74, 0xfeed_face);
+        vec![request, bits(case, 0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn request_set_target_radius() {
+    Diff::new(entry!(
+        0x006d_3b00,
+        pathfind_request_fields::set_target_radius(Ptr<_>, f32)
+    ))
+    .common()
+    .plain(0x006d_3b00)
+    .inputs(&[Input::F32])
+    .float_sweep(FLOAT_SWEEP)
+    .setup(|e, case| {
+        stand_ins(e);
+        let request = e.mem.alloc(0x78);
+        e.mem.set_u32(request + 0x68, 0xdead_beef);
+        e.mem.set_u32(request + 0x74, 0xfeed_face);
+        vec![request, bits(case, 0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn pathfind_copy_search_point() {
+    Diff::new(entry!(
+        0x006d_3ff0,
+        pathfind_request_fields::copy_search_point(Ptr, Ptr)
+    ))
+    .common()
+    .plain(0x006d_3ff0)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        let this = e.mem.alloc(0x2100);
+        for i in 0..5u32 {
+            e.mem
+                .set_u32(this + 0x20c8 + 4 * i, case.word(0).wrapping_add(i));
+        }
+        let out = e.mem.alloc(0x10);
+        for i in 0..4u32 {
+            e.mem.set_u32(out + 4 * i, 0xdead_beef);
+        }
+        vec![this, out]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn pathfind_store_point() {
+    Diff::new(entry!(
+        0x006d_61b0,
+        pathfind_request_fields::store_point(Ptr, Ptr)
+    ))
+    .common()
+    .plain(0x006d_61b0)
+    .inputs(&[Input::F32, Input::F32, Input::F32])
+    .max_cases(64)
+    .setup(|e, case| {
+        stand_ins(e);
+        let this = e.mem.alloc(0x20);
+        for i in 0..8u32 {
+            e.mem.set_u32(this + 4 * i, 0xdead_beef);
+        }
+        let point = e.mem.alloc(0x10);
+        for i in 0..3 {
+            e.mem.set_u32(point + 4 * i as u32, case.words()[i]);
+        }
+        vec![this, point]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn pathfind_compute_path() {
+    Diff::new(entry!(
+        0x006d_62c0,
+        pathfind_request_fields::compute_path(Ptr, Ptr, Ptr) -> bool
+    ))
+    .common()
+    // The translation calls the real solver as a Rust function; the typed version calls it by
+    // address, so that one call is left out of the comparison (its own calls still compare).
+    .translation_calls_plainly(&[0x006d_5490])
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        stand_ins(e);
+        let from = e.mem.alloc(0x28);
+        let to = e.mem.alloc(0x28);
+        let request = e.mem.alloc(0x120);
+        for callee in [0x0042_f800u32, 0x005e_0510] {
+            e.register(callee, |e, a| {
+                for i in 0..4 {
+                    e.mem.set_u32(a[0] + 4 * i, 0);
+                }
+                ret(a[0])
+            });
+        }
+        for callee in [0x0042_f830u32, 0x005e_0540, 0x006d_91d0] {
+            e.register(callee, |_, _| Ret::default());
+        }
+        let which = case.word(0);
+        e.register_double(0x006d_dc00, move |_, a| {
+            ret(u32::from(
+                (a[0] == from && which >= 1) || (a[0] == to && which >= 2),
+            ))
+        });
+        vec![from, to, request]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn pathfind_copy_threat() {
+    Diff::new(entry!(
+        0x006d_6d60,
+        pathfind_request_fields::copy_threat(Ptr<_>, Ptr) -> Ptr
+    ))
+    .common()
+    .plain(0x006d_6d60)
+    .inputs(&[Input::F32, Input::F32, Input::F32])
+    .max_cases(64)
+    .setup(|e, case| {
+        stand_ins(e);
+        let request = e.mem.alloc(0x120);
+        for i in 0..3 {
+            e.mem
+                .set_u32(request + 0xb0 + 4 * i as u32, case.words()[i]);
+        }
+        let out = e.mem.alloc(0x10);
+        for i in 0..4u32 {
+            e.mem.set_u32(out + 4 * i, 0xdead_beef);
+        }
+        vec![request, out]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn pathfind_crouch_height() {
+    Diff::new(entry!(
+        0x006d_6d90,
+        pathfind_request_fields::crouch_height(Ptr<_>) -> f32
+    ))
+    .common()
+    .plain(0x006d_6d90)
+    .inputs(&[Input::F32])
+    .float_sweep(FLOAT_SWEEP)
+    .setup(|e, case| {
+        stand_ins(e);
+        let request = e.mem.alloc(0xc4);
+        e.mem.set_u32(request + 0xc0, bits(case, 0));
+        vec![request]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn pathfind_can_crouch() {
+    Diff::new(entry!(
+        0x006d_6db0,
+        pathfind_request_fields::can_crouch(Ptr<_>) -> u8
+    ))
+    .common()
+    .plain(0x006d_6db0)
+    .inputs(&[Input::Of(&[0, 1, 0x80, 0xff])])
+    .setup(|e, case| {
+        stand_ins(e);
+        let request = e.mem.alloc(0xcd);
+        e.mem.set_u8(request + 0xcc, case.word(0) as u8);
+        vec![request]
     })
     .run()
     .assert_same();

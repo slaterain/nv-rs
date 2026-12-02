@@ -33,8 +33,8 @@ use engine_core::ptr::{Field, Ptr};
 use layout::{
     AStarQueue, AStarSearch, Arc, Counter, CutterEdge, EdgeLocation, EdgePair, MeshEdge, NavMesh,
     NavMeshGrid, NavMeshInfo, NavMeshPortal, NavMeshTriangle, PathingLOSGridMap, PathingLOSMap,
-    PathingLocation, PathingRequestCover, PathingRequestLOS, PathingRequestSafeStraightLine,
-    Point2, SearchLocation, SimpleArray, SortNode, Sphere,
+    PathingLocation, PathingRequest, PathingRequestCover, PathingRequestLOS,
+    PathingRequestSafeStraightLine, Point2, SearchLocation, SimpleArray, SortNode, Sphere,
 };
 
 pub mod avoid_node;
@@ -67,6 +67,7 @@ pub mod obstacle_ops;
 pub mod pathfind;
 pub mod pathfind_accessors;
 pub mod pathfind_los_fields;
+pub mod pathfind_request_fields;
 pub mod pause_control;
 pub mod point;
 pub mod pov;
@@ -558,6 +559,16 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006d_7f00, pathfind_los_fields::radius_above_zero(Ptr<PathingLOSGridMap>) -> bool),
         entry!(0x006d_8970, pathfind_los_fields::set_triangle_score(Ptr<PathingLOSMap>, u32, u8)),
         entry!(0x006d_8990, pathfind_los_fields::navmesh_count(Ptr<PathingLOSMap>) -> u32),
+        // The pathing request's radii, found point, stored point, straight-line wrapper and the
+        // cover request's threat, crouch height and crouch flag.
+        entry!(0x006d_3ae0, pathfind_request_fields::set_actor_radius(Ptr<PathingRequest>, f32)),
+        entry!(0x006d_3b00, pathfind_request_fields::set_target_radius(Ptr<PathingRequest>, f32)),
+        entry!(0x006d_3ff0, pathfind_request_fields::copy_search_point(Ptr, Ptr)),
+        entry!(0x006d_61b0, pathfind_request_fields::store_point(Ptr, Ptr)),
+        entry!(0x006d_62c0, pathfind_request_fields::compute_path(Ptr, Ptr, Ptr) -> bool),
+        entry!(0x006d_6d60, pathfind_request_fields::copy_threat(Ptr<PathingRequestCover>, Ptr) -> Ptr),
+        entry!(0x006d_6d90, pathfind_request_fields::crouch_height(Ptr<PathingRequestCover>) -> f32),
+        entry!(0x006d_6db0, pathfind_request_fields::can_crouch(Ptr<PathingRequestCover>) -> u8),
         // Small navmeshpovsearch helpers.
         entry!(0x0069_f920, pov_search_misc::append_node(Ptr, u32, u32) -> u32),
         // The obstacle manager's update queues and Havok listeners.

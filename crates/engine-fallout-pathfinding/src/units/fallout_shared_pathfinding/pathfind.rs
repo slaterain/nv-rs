@@ -3262,7 +3262,7 @@ pub fn pathing_find_safe_straight_line_path_point(
         e.vcall(from.addr(), 0x1dc, &args![maximum_corner]);
         e.vcall(from.addr(), 0x1d8, &args![minimum_corner]);
         let origin_radius = reference_radius(e, from.addr(), f);
-        fn_006d3ae0(e, Ptr::new(request), origin_radius);
+        e.call(0x006d_3ae0, &args![Ptr::<()>::new(request), origin_radius]);
 
         // The destination's extent.
         let bounds_a = f.at(-0x154);
@@ -3406,7 +3406,7 @@ pub fn fn_006d3b40(e: &mut Engine, request: Ptr<PathingRequest>, out: Ptr) -> bo
             .call(POINT_SEARCH_RUN, &args![search, request, start, goal])
             .bool();
         if found {
-            fn_006d3ff0(e, Ptr::new(search), out);
+            e.call(0x006d_3ff0, &args![Ptr::<()>::new(search), out]);
             safe_line_release(e, list, search, goal_holder, start_holder);
             return true;
         }
@@ -4503,7 +4503,10 @@ pub fn fn_006d5490(
         let position = e
             .call(LOCATION_COPY_POSITION, &args![from, f.at(-0x23c4)])
             .u32();
-        fn_006d61b0(e, Ptr::new(first), Ptr::new(position));
+        e.call(
+            0x006d_61b0,
+            &args![Ptr::<()>::new(first), Ptr::<()>::new(position)],
+        );
         if typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, path)) > 1 {
             let count = typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, path));
             let last = e
@@ -4513,7 +4516,10 @@ pub fn fn_006d5490(
             let position = e
                 .call(LOCATION_COPY_POSITION, &args![to, f.at(-0x23d0)])
                 .u32();
-            fn_006d61b0(e, Ptr::new(last), Ptr::new(position));
+            e.call(
+                0x006d_61b0,
+                &args![Ptr::<()>::new(last), Ptr::<()>::new(position)],
+            );
         }
         let debug = |e: &mut Engine| e.global::<u8>(PATH_DEBUG_FLAG) != 0;
         if debug(e) {
@@ -4689,9 +4695,15 @@ fn smooth_path(e: &mut Engine, f: Frame, path: u32, nodes: u32) {
         let left_distance = e.call(POINT3_LENGTH_SQUARED, &args![to_left]).f64();
         let right_distance = e.call(POINT3_LENGTH_SQUARED, &args![to_right]).f64();
         if right_distance > left_distance {
-            fn_006d61b0(e, Ptr::new(node), Ptr::new(left));
+            e.call(
+                0x006d_61b0,
+                &args![Ptr::<()>::new(node), Ptr::<()>::new(left)],
+            );
         } else {
-            fn_006d61b0(e, Ptr::new(node), Ptr::new(right));
+            e.call(
+                0x006d_61b0,
+                &args![Ptr::<()>::new(node), Ptr::<()>::new(right)],
+            );
         }
         i += 1;
     }
@@ -4812,7 +4824,7 @@ pub fn fn_006d62e0(e: &mut Engine, request: Ptr, results: Ptr) -> u32 {
 
         // The threat's planar position and the planar direction from it to
         // the actor location.
-        fn_006d6d60(e, request, Ptr::new(f.at(-0x84)));
+        e.call(0x006d_6d60, &args![request, Ptr::<()>::new(f.at(-0x84))]);
         let threat_x = e.mem.f32(f.at(-0x84));
         let threat_y = e.mem.f32(f.at(-0x80));
         e.call(POINT2_CONSTRUCT, &args![f.at(-0xa0), threat_x, threat_y]);
@@ -4825,7 +4837,7 @@ pub fn fn_006d62e0(e: &mut Engine, request: Ptr, results: Ptr) -> u32 {
             &args![f.at(-0x78), direction_x, direction_y],
         );
 
-        let crouch_height = fn_006d6d90(e, request);
+        let crouch_height = e.call(0x006d_6d90, &args![request]).f32();
         let crouch_class = e
             .call(HEIGHT_CLASS, &args![crouch_height, 0u32, 1u32])
             .u16();
@@ -4854,7 +4866,7 @@ pub fn fn_006d62e0(e: &mut Engine, request: Ptr, results: Ptr) -> u32 {
         }
         let holder = f.at(-0x68);
         e.call(NAV_HOLDER_CONSTRUCT, &args![holder]);
-        let crouch_flag = fn_006d6db0(e, request);
+        let crouch_flag = e.call(0x006d_6db0, &args![request]).u8();
         e.mem.set_u8(f.at(-0xd5), crouch_flag);
         let hide_flag = e.call(0x006d_6e30, &args![request]).u8();
         e.mem.set_u8(f.at(-0x4d), hide_flag);
@@ -11255,7 +11267,7 @@ mod tests {
     fn target_radius_setter_stores_the_float() {
         let mut e = engine();
         let (request, _) = objects(&mut e);
-        fn_006d3b00(&mut e, request, 6.5);
+        e.call(0x006d_3b00, &args![request, 6.5f32]);
         assert_eq!(e.get(request, PathingRequest::fTargetRadius), 6.5);
         assert_eq!(e.mem.f32(request.addr() + 0x74), 6.5);
     }
@@ -11448,7 +11460,10 @@ mod tests {
         let search = e.mem.alloc(0x2100);
         set_point(&mut e, search + 0x20cc, [4.0, 5.0, 6.0]);
         let out = e.mem.alloc(12);
-        fn_006d3ff0(&mut e, Ptr::new(search), Ptr::new(out));
+        e.call(
+            0x006d_3ff0,
+            &args![Ptr::<()>::new(search), Ptr::<()>::new(out)],
+        );
         assert_eq!(point(&e, out), [4.0, 5.0, 6.0]);
     }
 
@@ -12384,12 +12399,16 @@ mod tests {
         // Without a place for the distance it is not computed.
         e.mem.set_f32(length, 5.0);
         e.call_log = Some(vec![]);
-        assert!(fn_006d62c0(
-            &mut e,
-            Ptr::new(from),
-            Ptr::new(to),
-            Ptr::new(0)
-        ));
+        assert!(e
+            .call(
+                0x006d_62c0,
+                &args![
+                    Ptr::<()>::new(from),
+                    Ptr::<()>::new(to),
+                    Ptr::<()>::new(0u32)
+                ]
+            )
+            .bool());
         assert!(calls_to(&log_of(&mut e), POINT3_LENGTH).is_empty());
 
         // Only the second resolves: failure.
@@ -12741,7 +12760,10 @@ mod tests {
         let node = e.mem.alloc(0x14);
         let position = e.mem.alloc(12);
         set_point(&mut e, position, [1.0, 2.0, 3.0]);
-        fn_006d61b0(&mut e, Ptr::new(node), Ptr::new(position));
+        e.call(
+            0x006d_61b0,
+            &args![Ptr::<()>::new(node), Ptr::<()>::new(position)],
+        );
         assert_eq!(point(&e, node + 8), [1.0, 2.0, 3.0]);
     }
 
@@ -13218,7 +13240,11 @@ mod tests {
         let mut e = engine();
         let request = accessor_request(&mut e);
         let out = e.mem.alloc(12);
-        assert_eq!(fn_006d6d60(&mut e, request, Ptr::new(out)), Ptr::new(out));
+        assert_eq!(
+            e.call(0x006d_6d60, &args![request, Ptr::<()>::new(out)])
+                .u32(),
+            out
+        );
         assert_eq!(point(&e, out), [1.0, 2.0, 3.0]);
     }
 
@@ -13226,14 +13252,14 @@ mod tests {
     fn cover_request_crouch_height_is_read() {
         let mut e = engine();
         let request = accessor_request(&mut e);
-        assert_eq!(fn_006d6d90(&mut e, request), 64.5);
+        assert_eq!(e.call(0x006d_6d90, &args![request]).f32(), 64.5);
     }
 
     #[test]
     fn cover_request_can_crouch_is_read() {
         let mut e = engine();
         let request = accessor_request(&mut e);
-        assert_eq!(fn_006d6db0(&mut e, request), 1);
+        assert_eq!(e.call(0x006d_6db0, &args![request]).u8(), 1);
     }
 
     #[test]
@@ -14049,23 +14075,31 @@ mod tests {
         // Neither location resolves: success, and no length is computed.
         e.register(LOCATION_RESOLVE_CLOSEST, |_, _| ret(0));
         e.call_log = Some(vec![]);
-        assert!(fn_006d62c0(
-            &mut e,
-            Ptr::new(from),
-            Ptr::new(to),
-            Ptr::new(0)
-        ));
+        assert!(e
+            .call(
+                0x006d_62c0,
+                &args![
+                    Ptr::<()>::new(from),
+                    Ptr::<()>::new(to),
+                    Ptr::<()>::new(0u32)
+                ]
+            )
+            .bool());
         assert!(calls_to(&log_of(&mut e), POINT3_LENGTH).is_empty());
         // The second resolves alone: failure.
         e.register_double(LOCATION_RESOLVE_CLOSEST, move |_, a| {
             ret((a[0] == to) as u32)
         });
-        assert!(!fn_006d62c0(
-            &mut e,
-            Ptr::new(from),
-            Ptr::new(to),
-            Ptr::new(0)
-        ));
+        assert!(!e
+            .call(
+                0x006d_62c0,
+                &args![
+                    Ptr::<()>::new(from),
+                    Ptr::<()>::new(to),
+                    Ptr::<()>::new(0u32)
+                ]
+            )
+            .bool());
     }
 
     #[test]
