@@ -39,6 +39,10 @@ const HEADER_TEXT_POINTER: u32 = 0x011a_d36c;
 /// The 32-bit element vector helpers (`run_00b169c0`): the default constructor and the tidy.
 const WORD_DEFAULT_CONSTRUCT: u32 = 0x00b1_7db0;
 const WORD_TIDY: u32 = 0x00b1_7f50;
+/// Copy construction of the previous level's leaf pointer vector.
+const WORD_COPY_CONSTRUCT: u32 = 0x00b3_55d0;
+/// Checked access to a branch-info pointer slot.
+const CHECKED_BRANCH_INFO_SLOT: u32 = 0x00b3_1230;
 /// `00b33370`: the destructor of a 32-bit element vector (the array element destructor).
 const WORD_DESTRUCTOR: u32 = 0x00b3_3370;
 /// `00b36330`: the assignment of a 32-bit element vector (`this`, the source).
@@ -216,7 +220,7 @@ pub fn delete_tree_engine(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 }
 
 // Typed from 00b2ae90
-/// The destructor of `CTreeEngine` (the engine map gives it no name): destroys the leaf info
+/// The destructor of `CTreeEngine`: destroys the leaf info
 /// (`00b3ce30`), tidies the billboard leaf vector (`00b17f50`) and frees its proxy, does the same
 /// for the branch info vector, tidies the branch texture file name string (`0044a730`), runs the
 /// `CIdvRandom` destructor (`00aa7830`) and the `CIdvCamera` base destructor (`00b3f0a0`).
@@ -319,6 +323,7 @@ pub fn compute_tree(e: &mut Engine, this: Ptr, lod_step: f32) {
     if size > e.global::<f64>(ZERO_DOUBLE) {
         let mut texture = 0u32;
         while texture < vector_len(e, t + 0xA4, 0x54) {
+            // The loop condition just checked this unchanged range.
             if texture >= vector_len(e, t + 0xA4, 0x54) {
                 e.call(INVALID_PARAMETER, &args![]);
             }
@@ -328,7 +333,7 @@ pub fn compute_tree(e: &mut Engine, this: Ptr, lod_step: f32) {
             let size_bits = e.mem.u32(t + 0x4C);
             let scaled_x = x87_mul_store32(size_bits, e.mem.u32(element + 0x3C));
             e.mem.set_u32(element + 0x48, x87_quiet_bits(scaled_x));
-            let scaled_y = x87_mul_store32(size_bits, e.mem.u32(element + 0x40));
+            let scaled_y = x87_mul_store32(e.mem.u32(t + 0x4C), e.mem.u32(element + 0x40));
             e.mem.set_u32(element + 0x4C, x87_quiet_bits(scaled_y));
             texture += 1;
         }
@@ -526,9 +531,8 @@ pub fn parse_tree(e: &mut Engine, this: Ptr, file: Ptr) -> bool {
 }
 
 // Typed from 00b2b8d0
-/// Assigns the string `other` to the string `this` after emptying `this` (the engine map gives
-/// it no name): tidies `this` (`0044a730`, flag 0, size 0) and assigns all of `other`
-/// (`0044a580`: from position 0 to `npos`). Returns `this`.
+/// Copy-constructs `this` from `other`: initializes the string with `0044a730` (flag 0,
+/// size 0), then copies the range from 0 to `npos` with `0044a580`. Returns `this`.
 pub fn copy_string(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
     typed_call!(
         forms::FAMILY,
@@ -546,7 +550,7 @@ pub fn copy_string(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
 
 // Typed from 00b2b910
 /// Assigns all of the string `other` to the string `this` (`0044a580`: from position 0 to
-/// `npos`; the engine map gives it no name). Returns `this`.
+/// `npos`). Returns `this`.
 pub fn assign_string(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
     let npos = e.mem.u32(STRING_NPOS);
     typed_call!(
@@ -636,7 +640,7 @@ pub fn free_transient_data(e: &mut Engine, this: Ptr) {
 }
 
 // Typed from 00b2bc70
-/// A wind strength setter of `CTreeEngine` (the engine map gives it no name): stores the
+/// A wind strength setter of `CTreeEngine`: stores the
 /// strength in `m_sWindInfo.m_fStrength` (`+0x124`) and sets the leaf oscillation vector
 /// (`+0x118`): `x = -(c1 * strength * leafFactors.x)`, `y = c1 * strength * leafFactors.x` (both
 /// from the constant at `010a5668`) and `z = c0 * strength * leafFactors.y` (the constant at
@@ -661,7 +665,7 @@ pub fn set_wind_strength(e: &mut Engine, this: Ptr, strength: f32) {
 }
 
 // Typed from 00b2bcf0
-/// The getter matching `CTreeEngine::SetSize` (the engine map gives it no name): writes the
+/// The getter matching `CTreeEngine::SetSize`: writes the
 /// tree size (`+0x4C`) to `size` and the size variance (`+0x50`) to `variance`, copying the
 /// floats through the x87 stack.
 pub fn get_size(e: &mut Engine, this: Ptr, size: Ptr, variance: Ptr) {
@@ -682,7 +686,7 @@ pub fn set_size(e: &mut Engine, this: Ptr, size: f32, variance: f32) {
 }
 
 // Typed from 00b2bdc0
-/// The setter of the lod distances of `CTreeEngine` (the engine map gives it no name): the first
+/// The setter of the lod distances of `CTreeEngine`: the first
 /// argument becomes the near distance (`+0x44`), the second the far distance (`+0x40`), copied
 /// through the x87 stack.
 pub fn set_lod_distances(e: &mut Engine, this: Ptr, near: f32, far: f32) {
@@ -818,7 +822,7 @@ pub fn set_seed(e: &mut Engine, this: Ptr, seed: u32) {
 }
 
 // Typed from 00b2c130
-/// The branch and leaf reduction of `CTreeEngine::Compute` (the engine map gives it no name).
+/// The branch and leaf reduction of `CTreeEngine::Compute`.
 /// Collects the branches under the root (`00b13820`, when the geometry holds at least one
 /// triangle's worth of the 16-bit count `(last - first) / 3` of its `+0x88` vector) into a
 /// vector, sums their volumes (`+0x30`) and finds the largest. Then every branch whose volume
@@ -1025,7 +1029,7 @@ pub fn reduce_branches(e: &mut Engine, this: Ptr) {
 }
 
 // Typed from 00b2c790
-/// The branch info section of `CTreeEngine::ParseTreeInfo` (the engine map gives it no name):
+/// The branch info section of `CTreeEngine::ParseTreeInfo`:
 /// clears `m_vBranchInfo` (`00b32350`), reads a count and that many branch infos
 /// (`SIdvBranchInfo::Parse`, appended with `00b15390`), then the end tag `0x3F7` (else
 /// `"malformed branch data"` is thrown).
@@ -1056,20 +1060,20 @@ pub fn parse_branch_infos(e: &mut Engine, this: Ptr, file: Ptr) {
 }
 
 // Typed from 00b2c890
-/// The leaf lod builder of `CTreeEngine::Compute` (the engine map gives it no name; the one
-/// stack argument is the lod step): finds the largest leaf size (the larger of each leaf
-/// texture's used size `+0x48`, `+0x4C`, times the leaf info's spacing tolerance `+0xBC`; 10
-/// when none is found, the value stays -1). Then, when the leaf lod array exists, copies the
-/// billboard leaves into its first vector (`00b36330`) and for each further lod level builds
-/// a leaf reducer from the leaf info and `1 + level * step`, the leaf reduction percentage
-/// (`+0xFC`) and the largest size times the constant at `01020758` (`00b40ad0`), applies it to
-/// a copy of the previous level's vector (`00b40b30`, the copy passed by value and torn down
-/// by the callee) and assigns the result to the level's vector.
+/// Builds the leaf LODs for `CTreeEngine::Compute`. For each texture it multiplies the
+/// larger used dimension (`+0x48` or `+0x4C`) by the spacing tolerance (`+0xBC`).
+/// The largest result defaults to 10 when no result exceeds the initial -1.
+/// When the LOD array exists, copies the billboard leaves into level zero. For each later
+/// level, constructs the reducer (`00b40ad0`) with the leaf info, the largest result scaled
+/// by `[01020758]`, the reduction percentage (`+0xFC`), and `1 + level * lod_step`, in that
+/// order. The reducer consumes a by-value copy of the previous level's vector and the
+/// builder assigns its result to the current level.
 pub fn reduce_leaves(e: &mut Engine, this: Ptr, lod_step: f32) {
     let t = this.addr();
     let mut largest = x87_quiet_bits(e.mem.u32(MINUS_ONE_FLOAT));
     let mut index = 0u32;
     while index < vector_len(e, t + 0xA4, 0x54) {
+        // The loop condition just checked this unchanged range.
         if index >= vector_len(e, t + 0xA4, 0x54) {
             e.call(INVALID_PARAMETER, &args![]);
         }
@@ -1123,7 +1127,7 @@ pub fn reduce_leaves(e: &mut Engine, this: Ptr, lod_step: f32) {
                     let source = ((level - 1) as u32)
                         .wrapping_mul(0x18)
                         .wrapping_add(e.mem.u32(t + 0xEC));
-                    e.call(0x00b3_55d0, &args![previous, source]);
+                    e.call(WORD_COPY_CONSTRUCT, &args![previous, source]);
                     e.with_stack(0x18, |e, result| {
                         let words = [
                             e.mem.u32(previous.addr()),
@@ -1162,7 +1166,7 @@ pub fn reduce_leaves(e: &mut Engine, this: Ptr, lod_step: f32) {
 }
 
 // Typed from 00b2cb50
-/// The destructor of a vector of 8-byte elements (the engine map gives it no name): tidies it
+/// The destructor of a vector of 8-byte elements: tidies it
 /// (`00b2e1b0`) and frees its proxy block.
 pub fn destroy_pair_vector(e: &mut Engine, this: Ptr) {
     typed_call!(FAMILY, 0x00b2_e1b0, tidy_pair_vector(e, this));
@@ -1372,7 +1376,9 @@ pub fn parse_flare_info(e: &mut Engine, this: Ptr, file: Ptr) {
         for (field, next_tag) in [(0x40u32, 0x3e8a), (0x44, 0x3e8b), (0x48, 0x3e8c)] {
             let value = parse_float(e, file);
             let stored = x87_store32(f64::from(value));
-            let slot = e.call(0x00b3_1230, &args![t + 0x60, index]).u32();
+            let slot = e
+                .call(CHECKED_BRANCH_INFO_SLOT, &args![t + 0x60, index])
+                .u32();
             let info = e.mem.u32(slot);
             e.mem.set_u32(info + field, x87_quiet_bits(stored));
             if parse_int(e, file) != next_tag {
@@ -1381,7 +1387,9 @@ pub fn parse_flare_info(e: &mut Engine, this: Ptr, file: Ptr) {
         }
         let value = parse_float(e, file);
         let stored = x87_store32(f64::from(value));
-        let slot = e.call(0x00b3_1230, &args![t + 0x60, index]).u32();
+        let slot = e
+            .call(CHECKED_BRANCH_INFO_SLOT, &args![t + 0x60, index])
+            .u32();
         let info = e.mem.u32(slot);
         e.mem.set_u32(info + 0x4C, x87_quiet_bits(stored));
         index += 1;
@@ -1390,7 +1398,7 @@ pub fn parse_flare_info(e: &mut Engine, this: Ptr, file: Ptr) {
 
 // Typed from 00b2db10
 /// The assignment of the leaf texture vector (`std::vector<SIdvLeafTexture>::operator=`; the
-/// elements are 0x54 bytes; the engine map gives it no name): nothing for itself; an empty
+/// elements are 0x54 bytes): nothing for itself; an empty
 /// source clears (`00b2df90`); a source with more elements than the destination either fits the
 /// capacity (the first part is assigned over the existing elements, `00b2e3f0`, the rest
 /// constructed after them, `00b2e570`) or needs new storage (the old elements destroyed,
@@ -1493,7 +1501,7 @@ pub fn erase_word(e: &mut Engine, this: Ptr, out: Ptr, _unused_2: u32, position:
 }
 
 // Typed from 00b2e1b0
-/// The tidy of a vector of 8-byte elements (the engine map gives it no name): with storage,
+/// The tidy of a vector of 8-byte elements: with storage,
 /// walks the elements (nothing to destroy) and frees the block, then zeroes the first, last and
 /// end pointers. (The element count the exe also computes is not used.)
 pub fn tidy_pair_vector(e: &mut Engine, this: Ptr) {

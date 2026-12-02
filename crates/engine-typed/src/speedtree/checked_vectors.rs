@@ -131,6 +131,7 @@ pub fn first_bit_word(e: &mut Engine, this: Ptr) -> u32 {
     let words = owner.wrapping_add(0x0C);
     let first = e.mem.u32(words.wrapping_add(0x0C));
     // The compiler tests the sum `owner + 0x0C` for zero (the flags of the `ADD`).
+    // The second load of the first word sees the same value as the first load.
     if words == 0
         || e.mem.u32(words.wrapping_add(0x0C)) > first
         || first > e.mem.u32(words.wrapping_add(0x10))
@@ -250,7 +251,7 @@ pub fn fill_bits(
 // Typed from 00b42f40
 /// `std::_Uninit_fill_n` for the 8-byte element (identified from the code; `cdecl`): copies
 /// the element at `value` to `count` places from `dest`, 8 bytes apart; a null destination is
-/// skipped.
+/// skipped. The exception frame is not translated.
 pub fn fill_pairs(
     e: &mut Engine,
     dest: u32,
@@ -353,7 +354,7 @@ pub fn copy_pair_range(e: &mut Engine, first: u32, last: u32, dest: u32, allocat
 /// `std::_Uninit_copy` for the 8-byte element (identified from the code; `cdecl`, `first`,
 /// `last`, `dest`, the allocator and two tag bytes not read): copies each element of
 /// `first..last` to `dest`, 8 bytes apart; a null destination is skipped. Returns the end of
-/// the destination.
+/// the destination. The exception frame is not translated.
 pub fn copy_pairs(
     e: &mut Engine,
     first: u32,

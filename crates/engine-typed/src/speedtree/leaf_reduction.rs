@@ -1,9 +1,11 @@
 //! SpeedTree's leaf LOD reduction and the pair and bit vectors it works on. Coordinates, colors
 //! and the reduction thresholds use the x87 control word of the running game thread.
+//! ADR-0013 omits the destructor-only frames at `00b40b30`, `00b40c80`, `00b41110`,
+//! `00b416d0`, `00b418b0`, `00b419c0` and `00b42030`.
 
 use super::branch::{checked_iterator, vector_at, INVALID_PARAMETER, OPERATOR_DELETE};
 use super::{branch, checked_vectors, FAMILY};
-use crate::forms;
+use crate::{forms, scene};
 use engine_core::abi::{Arg, Words};
 use engine_core::ptr::Ptr;
 use engine_core::x87::{
@@ -43,8 +45,6 @@ const LEAF_VECTOR_ASSIGN: u32 = 0x00b3_6330;
 const LEAF_CLONE: u32 = 0x00b4_03a0;
 const LEAF_GET_COLOR: u32 = 0x00b4_0430;
 const LEAF_SET_COLOR: u32 = 0x00b4_04c0;
-/// `CVec3::Distance` (`00b04d40`, `thiscall`, `RET 4`; the distance in `ST0`).
-const VEC3_DISTANCE: u32 = 0x00b0_4d40;
 /// `CIdvRandom::CIdvRandom` (`00b3f100`), `GetUniform` (`00b3f130`: low, high; the result in `ST0`),
 /// the function-local static generator of `00b40c80` (`011f8f04`) and its guard word
 /// (`011f8f08`), and `_atexit` (`00ec658f`) with the destructor the static registers
@@ -90,7 +90,7 @@ fn leaf_vector_words(e: &Engine, area: Ptr) -> LeafVectorWords {
 }
 
 // Typed from 00b40a60
-/// `SIdvTreeInfo::SIdvTreeInfo` (Xbox PDB layout; `fastcall`, `this` only): makes the texture
+/// `SIdvTreeInfo::SIdvTreeInfo` (Xbox PDB layout; `thiscall`, `this` only): makes the texture
 /// file name string empty (`0044a730`, `(0, 0)`) and sets `m_fFar` to the float at `[0107d9a0]`,
 /// `m_fNear` to the float at `[01016410]`, `m_nSeed` to 1200, `m_fSize` to the float at
 /// `[0101b268]`, `m_fSizeVariance` to 0 and `m_nFlareSeed` to 444. Returns `this`.
@@ -137,7 +137,7 @@ pub fn construct_leaf_reducer(
 }
 
 // Typed from 00b40b30
-/// `CLeafLodEngine::Compute` (the engine map gives it no name; `thiscall`, `RET 0x1C`: the
+/// `CLeafLodEngine::Compute` (`thiscall`, `RET 0x1C`: the
 /// pointer to the returned `std::vector<CBillboardLeaf *>` and the vector of the leaves passed
 /// by value, six words): makes a local leaf vector (`00b17db0`), copy constructs the argument
 /// (`00b355d0`) in place in the argument area of `00b41110` (`00b40b78`..`00b40b84`: its proxy
@@ -196,7 +196,7 @@ pub fn compute_leaf_reduction(
 }
 
 // Typed from 00b40c80
-/// Merges the engine's leaf pairs (the engine map gives it no name; `thiscall`, `RET 4`: the
+/// Merges the engine's leaf pairs (`thiscall`, `RET 4`: the
 /// pointer to the returned `std::vector<CBillboardLeaf *>`): the first time, constructs the
 /// function-local `CIdvRandom` (`00b3f100` on `011f8f04`, guard bit 0 of `[011f8f08]`) and
 /// registers its destructor (`_atexit`). With an empty local result vector (`00b17db0`), for
@@ -334,10 +334,10 @@ fn merge_pair(e: &mut Engine, this: Ptr, it: u32, leaf_slot: u32, result: u32) {
 }
 
 // Typed from 00b41110
-/// Finds, for every leaf, its nearest unpaired later leaf (the engine map gives it no name;
-/// `thiscall`, `RET 0x18`: the vector of `CBillboardLeaf *` passed by value, six words that
-/// the function destroys): a `std::vector<bool>` with one bit per leaf is made (`00b418b0`) and
-/// cleared with `std::fill` (`00b42ed0`). For each leaf `a` (its own bit is not tested), for each later
+/// Finds the nearest unpaired later leaf for each leaf. The function takes six words by value
+/// (`thiscall`, `RET 0x18`) and destroys the `CBillboardLeaf *` vector they represent. It makes
+/// a `std::vector<bool>` with one bit per leaf (`00b418b0`) and clears it with `std::fill`
+/// (`00b42ed0`). For each leaf `a` (its own bit is not tested), it examines each later
 /// leaf `b` (its index counted with `00b420a0` and advanced with `00b2e330`): when `b`'s bit is
 /// set the search stops; otherwise the distance (`00b04d40`) between the two leaves' positions
 /// (`+4`) is kept if it is below the spacing tolerance (`+0x18`) and below the best so far (a
@@ -346,7 +346,7 @@ fn merge_pair(e: &mut Engine, this: Ptr, it: u32, leaf_slot: u32, result: u32) {
 /// (`00b417b0`). The bit vector is destroyed (`00b419c0`) and the argument vector tidied
 /// (`00b17f50`) and its proxy deleted.
 ///
-/// `vector` is the address of the argument area that holds the by-value vector (the exe's
+/// `leaves` contains the words of the by-value vector argument (the exe's
 /// `[EBP+8]`): the caller built the copy there (`00b40b78`..`00b40b84`), so its proxy names
 /// that area, and the checked iterators made on it (`00b42980` with `LEA ECX,[EBP+8]`) find
 /// their container through that proxy (`00b2ab50`, `00b2e330`).
@@ -475,15 +475,22 @@ fn pair_leaves_in_place(e: &mut Engine, this: Ptr, vector: Ptr) {
                     if bit_at(e, bits, advanced, reference, index as u32) {
                         break;
                     }
+                    // The preceding read stops the loop if this unchanged bit is set.
                     if !bit_at(e, bits, advanced, reference, index as u32) {
                         let candidate = e.call(ITERATOR_ELEMENT, &args![it_b]).u32();
                         let candidate_position = e.mem.u32(candidate).wrapping_add(4);
                         let entry = e.call(ITERATOR_ELEMENT, &args![it_a]).u32();
                         let leaf_position = e.mem.u32(entry).wrapping_add(4);
-                        let distance = e
-                            .call(VEC3_DISTANCE, &args![leaf_position, candidate_position])
-                            .f64();
-                        let distance = x87_store32(distance);
+                        let distance = typed_call!(
+                            scene::FAMILY,
+                            0x00b0_4d40,
+                            scene::speedtree::distance(
+                                e,
+                                Ptr::new(leaf_position),
+                                Ptr::new(candidate_position)
+                            )
+                        );
+                        let distance = distance.to_bits();
                         let tolerance = x87_load32(e.mem.u32(t + 0x18));
                         if x87_load32(distance) < tolerance
                             && x87_load32(distance) < x87_load32(best)
@@ -556,10 +563,10 @@ fn set_bit_at(e: &mut Engine, bits: u32, iterator: u32, reference: u32, index: u
 }
 
 // Typed from 00b416d0
-/// The default constructor of the pair vector (a `std::vector<SLodEntry>`; the engine map
-/// gives it no name; `fastcall`, `this` only): allocates the 8-byte proxy (`0044d670`,
-/// `(1, 0)`), stores `this` in its first word when it was allocated, stores the proxy (or zero) in
-/// the vector's first word, and buys room for no elements (`00b41c80`). Returns `this`.
+/// Default-constructs the pair vector (`std::vector<SLodEntry>`, `thiscall`, `this` only).
+/// Allocates the 8-byte proxy (`0044d670(1, 0)`) and stores `this` in it when allocated.
+/// Stores the proxy (or zero) in the vector's first word and buys room for no elements
+/// (`00b41c80`). Returns `this`.
 pub fn construct_pair_vector(e: &mut Engine, this: Ptr) -> Ptr {
     let proxy = e.call(ALLOCATE_PROXY, &args![1u32, 0u32]).u32();
     let stored = if proxy == 0 {
@@ -574,11 +581,11 @@ pub fn construct_pair_vector(e: &mut Engine, this: Ptr) -> Ptr {
 }
 
 // Typed from 00b417b0
-/// `push_back` of the pair vector (the engine map gives it no name; `thiscall`, one argument,
+/// `push_back` of the pair vector (`thiscall`, one argument,
 /// `RET 4`): with spare capacity (the sizes in 8-byte elements, shifted arithmetically) the
-/// element at `value` is constructed at the end (`00b42f40`; two of the words it takes are bytes
-/// left uninitialised on the exe's stack and are passed as zero) and the end advanced by 8;
-/// otherwise the checked insert `00b41b50` at the end is used.
+/// element at `value` is constructed at the end (`00b42f40`) and the end advanced by 8.
+/// The call takes two unused bytes. The exe zeroes one and leaves the other uninitialised.
+/// With no spare room, it uses the checked insert `00b41b50` at the end.
 pub fn push_leaf_pair(e: &mut Engine, this: Ptr, value: Ptr) {
     let base = this.addr();
     let size = (e.mem.u32(base + 0x10).wrapping_sub(e.mem.u32(base + 0x0C)) as i32 >> 3) as u32;
@@ -618,8 +625,8 @@ fn entry_capacity(e: &Engine, vector: u32) -> u32 {
 }
 
 // Typed from 00b418b0
-/// `std::vector<bool>::vector(size_type n, bool value)` (the engine map gives it no name;
-/// `thiscall`, two arguments, `RET 8`; the value is a byte): allocates the container proxy
+/// `std::vector<bool>::vector(size_type n, bool value)` (`thiscall`, `RET 8`, byte value):
+/// allocates the container proxy
 /// (`0044abd0` on `this + 4`, argument 1), stores `this` in its first word when it was allocated
 /// and the proxy (or zero) in the vector's first word, clears the bit count (`+8`), builds the
 /// bit words (`+0x0C`, `(n + 31) >> 5` words, all ones for `true`; `00b42030`) and sets the size
@@ -654,7 +661,7 @@ pub fn construct_bit_vector(e: &mut Engine, this: Ptr, n: u32, value: u8) -> Ptr
 }
 
 // Typed from 00b419c0
-/// The destructor of the bit vector (`fastcall`, `this` only): clears the bit count (`+8`),
+/// The destructor of the bit vector (`thiscall`, `this` only): clears the bit count (`+8`),
 /// tidies the bit words (`00b17f50` on `this + 0xC`), deletes their proxy (the word at `+0xC`) and
 /// then the container proxy (the word at `+0`).
 pub fn destroy_bit_vector(e: &mut Engine, this: Ptr) {
@@ -668,7 +675,7 @@ pub fn destroy_bit_vector(e: &mut Engine, this: Ptr) {
 }
 
 // Typed from 00b41a50
-/// `std::vector<bool>::begin` (the engine map gives it no name; `thiscall`, one argument,
+/// `std::vector<bool>::begin` (`thiscall`, one argument,
 /// `RET 4`: where to write the iterator): the iterator at the first bit word (`+0x18`, the word
 /// vector's `_Myfirst`, with the range checks of the checked iterator on the vector at `+0xC`)
 /// is built, and `out` is set to (the container proxy, the first word's address, bit 0); a
@@ -690,7 +697,7 @@ pub fn bit_begin(e: &mut Engine, this: Ptr, out: Ptr) -> Ptr {
 }
 
 // Typed from 00b41ae0
-/// `std::vector<bool>::reference::operator=(bool)` (the engine map gives it no name; `thiscall`,
+/// `std::vector<bool>::reference::operator=(bool)` (`thiscall`,
 /// one argument, `RET 4`; `this` is the reference: a proxy, a word address and a bit offset
 /// at `+8`): sets the bit (`1 << (offset & 31)`, ORed into the word that `00b420f0` finds) for
 /// a nonzero value, else clears it. Returns `this`.
@@ -707,9 +714,8 @@ pub fn assign_bit(e: &mut Engine, this: Ptr, value: u8) -> Ptr {
 }
 
 // Typed from 00b41b50
-/// The checked insert of one pair before an iterator (the engine map gives it no name;
-/// `thiscall`, four arguments, `RET 0x10`: where to write the iterator, the iterator's proxy and
-/// position, and the pair to insert): with elements present, the iterator at the first element
+/// Inserts one pair before an iterator (`thiscall`, `RET 0x10`): takes the result slot, the
+/// iterator's proxy and position, and the pair to insert. With elements present, the first iterator
 /// is checked and the position must belong to this vector (its proxy nonzero and equal to the
 /// vector's); the offset of the position in 8-byte elements is kept (0 for an empty vector).
 /// `00b42180` inserts one copy; then the iterator at the new first element is advanced by the
@@ -757,7 +763,7 @@ pub fn insert_leaf_pair(
 }
 
 // Typed from 00b41c80
-/// `_Buy(count)` of the pair vector (the engine map gives it no name; `thiscall`, one argument,
+/// `_Buy(count)` of the pair vector (`thiscall`, one argument,
 /// `RET 4`; the result in `AL`): clears the first, last and end pointers; a count of zero
 /// buys nothing (false); above `0x1FFFFFFF` raises the length error (`00b0fb80`); otherwise
 /// allocates (`00b42df0`) room for `count` 8-byte pairs, sets last to first and end past the
@@ -790,7 +796,7 @@ pub fn allocate_pair_storage(e: &mut Engine, this: Ptr, count: u32) -> bool {
 }
 
 // Typed from 00b41d40
-/// The checked increment of a pair-vector iterator (the engine map gives it no name; `fastcall`,
+/// The checked increment of a pair-vector iterator (`fastcall`,
 /// `this` only; the iterator is a proxy and a position): the proxy must be nonzero (else the
 /// invalid-parameter path, `00ec7c56`) and the position must be below the owner vector's last
 /// pointer (the owner is the word the proxy points to); then it advances by 8. Returns `this`.
@@ -813,8 +819,8 @@ pub fn increment_pair_iterator(e: &mut Engine, this: Ptr) -> Ptr {
 }
 
 // Typed from 00b41db0
-/// Sets the size of a bit vector in bits and trims the unused bits (the engine map gives it no
-/// name; `thiscall`, one argument, `RET 4`): the largest size is `0x3FFFFFFF` words of 32 bits
+/// Sets the bit-vector size and trims unused bits (`thiscall`, `RET 4`). The largest size
+/// is `0x3FFFFFFF` words of 32 bits
 /// (`>= 0x7FFFFFF` makes it `0xFFFFFFFF`); a larger request calls the bit vector's length error
 /// (`00b429d0`; never reached). When the word vector (`+0xC`) holds more than `(n + 31) >> 5`
 /// words, the surplus is erased (`00b335c0` from the iterator advanced by that many words, with the
@@ -873,7 +879,7 @@ pub fn construct_bit_words(e: &mut Engine, this: Ptr, count: u32, value: u32) ->
 }
 
 // Typed from 00b420a0
-/// The difference of two word-vector iterators (the engine map gives it no name; `thiscall`,
+/// The difference of two word-vector iterators (`thiscall`,
 /// one argument, `RET 4`; each is a proxy and an address): both need the same nonzero proxy (else
 /// the invalid-parameter path, `00ec7c56`); the result is `(this.position - other.position) >> 2`
 /// (arithmetic).
@@ -886,7 +892,7 @@ pub fn word_distance(e: &mut Engine, this: Ptr, other: Ptr) -> i32 {
 }
 
 // Typed from 00b420f0
-/// The word of a bit reference (the engine map gives it no name; `fastcall`, `this` only; the
+/// The word of a bit reference (`fastcall`, `this` only; the
 /// reference is a proxy, a word address and a bit offset at `+8`): the proxy and the address must
 /// be nonzero (else the invalid-parameter path, `00ec7c56`); the bit position is the offset plus
 /// 32 bits for each word between the address and the base word of the reference (`00b42c60`),
@@ -944,6 +950,7 @@ fn insert_room(e: &Engine, vector: u32, limit: u32, count: u32) -> Room {
     if capacity >= required {
         return Room::Fits;
     }
+    // A valid signed byte span holds at most 0x0FFF_FFFF pairs, below the growth limit.
     let mut grown = if limit.wrapping_sub(capacity >> 1) < capacity {
         0
     } else {
@@ -956,7 +963,7 @@ fn insert_room(e: &Engine, vector: u32, limit: u32, count: u32) -> Room {
 }
 
 // Typed from 00b42180
-/// `_Insert_n` of the pair vector (8-byte elements, two words; the engine map gives it no name;
+/// `_Insert_n` of the pair vector (8-byte elements, two words;
 /// `thiscall`, four arguments, the first, a proxy, is not read): inserts `count` copies of the
 /// pair at `value` before `position`. A count of zero does nothing; a result above the maximum
 /// size (`0x1FFFFFFF` elements) raises the length error (`00b0fb80`). Without room the vector
@@ -966,7 +973,7 @@ fn insert_room(e: &Engine, vector: u32, limit: u32, count: u32) -> Room {
 /// when fewer elements follow the position than are inserted the tail moves up (`00b431e0`),
 /// copies of the value are made past the old end and the range is overwritten with the value;
 /// otherwise the last `count` elements are copied past the end (`00b43010`), the others moved
-/// up (`00b42da0`) and the range overwritten.
+/// up (`00b42da0`) and the range overwritten. The exception frame is not translated.
 pub fn insert_leaf_pairs(
     e: &mut Engine,
     this: Ptr,

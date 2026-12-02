@@ -32,6 +32,9 @@
 //! - [`geometry`]: branch, frond, leaf and billboard geometry queries, LOD transitions and
 //!   projected-shadow coordinates.
 //! - [`tree_file`]: tree-file chunks, texture names, collision shapes and checked iterators.
+//! - [`treeengine`]: tree parsing, geometry and LOD construction, and transient data.
+//! - [`leaf_reduction`]: leaf pairing and merging, and the pair and bit vectors they use.
+//! - [`checked_vectors`]: checked iterators and storage operations for pairs and bits.
 
 use engine_core::ptr::Ptr;
 use engine_core::typed::{Family, FamilyId, Threads};

@@ -4,7 +4,7 @@ use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
 use engine_typed::speedtree::{self, checked_vectors, leaf_reduction, treeengine};
-use engine_typed::{crt, forms};
+use engine_typed::{crt, forms, scene};
 
 fn ret(eax: u32) -> Ret {
     Ret {
@@ -276,15 +276,18 @@ fn copy_pairs(e: &mut Engine, c: &Case) -> (u32, u32, u32) {
 
 #[test]
 fn backward_pair_copy_preserves_an_overlapping_source() {
-    Diff::new(entry!(0x00b4_3090, checked_vectors::copy_pairs_backward(u32, u32, u32, u32, u32, u32) -> u32))
-        .family(&speedtree::SPEEDTREE)
-                .inputs(&[Input::Of(&[0, 3])])
-        .setup(|e, c| {
-            let (first, last, dest) = copy_pairs(e, c);
-            vec![first, last, dest + last - first, 1, 2, 3]
-        })
-        .run()
-        .assert_same();
+    Diff::new(entry!(
+        0x00b4_3090,
+        checked_vectors::copy_pairs_backward(u32, u32, u32, u32, u32, u32) -> u32
+    ))
+    .family(&speedtree::SPEEDTREE)
+    .inputs(&[Input::Of(&[0, 3])])
+    .setup(|e, c| {
+        let (first, last, dest) = copy_pairs(e, c);
+        vec![first, last, dest + last - first, 1, 2, 3]
+    })
+    .run()
+    .assert_same();
     Diff::new(entry!(0x00b4_2da0, checked_vectors::move_pairs_backward(u32, u32, u32) -> u32))
         .family(&speedtree::SPEEDTREE)
         .inputs(&[Input::Of(&[0, 3])])
@@ -396,7 +399,7 @@ fn pair_insert_grows_or_shifts_the_tail() {
         leaf_reduction::insert_leaf_pairs(Ptr, u32, u32, u32, Ptr)
     ))
     .family(&speedtree::SPEEDTREE)
-    .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6])])
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7])])
     .setup(|e, c| {
         allocators(e);
         let mode = c.word(0);
@@ -419,6 +422,7 @@ fn pair_insert_grows_or_shifts_the_tail() {
             3 => (1, 1),
             4 => (2, 3),
             5 => (3, 2),
+            7 => (1, 2), // Exactly two elements follow the insertion point.
             _ => (0, 1),
         };
         let value = if mode == 3 {
@@ -769,9 +773,6 @@ fn leaf_reduction_world(e: &mut Engine) {
         Ret::default()
     });
     e.register_double(0x00b3_f130, |_, _| ret_float(0.75));
-    e.register_double(0x00b0_4d40, |e, a| {
-        ret_float((f64::from(e.mem.f32(a[0])) - f64::from(e.mem.f32(a[1]))).abs())
-    });
     e.register_double(0x00b4_03a0, |e, a| {
         let data = e.mem.bytes(a[0], 0x44);
         let fresh = e.mem.alloc(0x44);
@@ -887,6 +888,7 @@ fn pairing_keeps_the_nearest_later_leaf_and_skips_used_candidates() {
     ))
     .family(&speedtree::SPEEDTREE)
     .family(&forms::FORMS)
+    .family(&scene::SCENE)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -916,9 +918,24 @@ fn pairing_keeps_the_nearest_later_leaf_and_skips_used_candidates() {
 fn merge_tests_the_draw_and_keeps_both_thread_precisions() {
     Diff::new(entry!(0x00b4_0c80, leaf_reduction::merge_leaf_pairs(Ptr, Ptr) -> Ptr))
         .family(&speedtree::SPEEDTREE)
-        .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
+        .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6])])
         .setup(|e, c| {
-            let (this, _, leaves) = leaf_scene(e, c.word(0));
+            let (this, info, leaves) = leaf_scene(e, c.word(0));
+            let texture = e.mem.u32(info + 0x1c);
+            // The final lift is 0x3f0a905e at 24 bits and 0x3f0a905d at 53 bits.
+            // The leaf Z midpoint is subnormal, so it leaves those stored bits intact.
+            e.mem.set_u32(this + 0x24, 0x3fcc_f07c);
+            e.mem.set_u32(texture + 0x34, 0x3f74_58ee);
+            e.mem.set_u32(texture + 0x4c, 0x3fbe_6c23);
+            if c.word(0) == 6 {
+                // With the exe's 0.5, rounding the first product can move to the next multiply.
+                // A synthetic 0.75 exposes that step: 0x3ebb0785 on main and 0x3ebb0784 on the loader.
+                e.mem.set_f64(0x0101_1588, 0.75);
+            }
+            if c.word(0) == 5 {
+                // Texture number 2 selects entry 1, beyond the single texture.
+                e.mem.set_u8(leaves[0] + 0x40, 2);
+            }
             let pairs: Vec<_> = leaves.chunks_exact(2).flatten().copied().collect();
             vector(e, this, 8, &pairs, 0);
             if c.word(0) == 4 {
@@ -926,27 +943,32 @@ fn merge_tests_the_draw_and_keeps_both_thread_precisions() {
             }
             vec![this, block(e, 24, &[])]
         })
+        .expect_stops(|c| c.word(0) == 5)
         .run()
         .assert_same();
 }
 
 #[test]
 fn reducer_uses_the_in_place_argument_then_builds_a_new_result() {
-    Diff::new(entry!(0x00b4_0b30, leaf_reduction::compute_leaf_reduction(Ptr, Ptr, leaf_reduction::LeafVectorWords) -> Ptr))
-        .family(&speedtree::SPEEDTREE)
-        .family(&forms::FORMS)
-        .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
-        .setup(|e, c| {
-            let (this, _, leaves) = leaf_scene(e, c.word(0));
-            vector(e, this, 8, &[], 4);
-            let argument = block(e, 24, &[]);
-            vector(e, argument, 4, &leaves, 0);
-            let mut args = vec![this, block(e, 24, &[])];
-            args.extend(vector_words(e, argument));
-            args
-        })
-        .run()
-        .assert_same();
+    Diff::new(entry!(
+        0x00b4_0b30,
+        leaf_reduction::compute_leaf_reduction(Ptr, Ptr, leaf_reduction::LeafVectorWords) -> Ptr
+    ))
+    .family(&speedtree::SPEEDTREE)
+    .family(&forms::FORMS)
+    .family(&scene::SCENE)
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
+    .setup(|e, c| {
+        let (this, _, leaves) = leaf_scene(e, c.word(0));
+        vector(e, this, 8, &[], 4);
+        let argument = block(e, 24, &[]);
+        vector(e, argument, 4, &leaves, 0);
+        let mut args = vec![this, block(e, 24, &[])];
+        args.extend(vector_words(e, argument));
+        args
+    })
+    .run()
+    .assert_same();
 }
 
 fn run_noop(_: &mut Engine, _: &[u32]) -> Ret {
@@ -1269,7 +1291,7 @@ fn string_case(e: &mut Engine, c: &Case) -> Vec<u32> {
 }
 
 #[test]
-fn copy_string_tidies_the_destination_before_assigning() {
+fn copy_string_constructs_the_destination_from_the_source() {
     Diff::new(entry!(0x00b2_b8d0, treeengine::copy_string(Ptr, Ptr) -> Ptr))
         .family(&speedtree::SPEEDTREE)
         .family(&forms::FORMS)
@@ -1718,13 +1740,14 @@ fn branch_reduction_moves_large_branches_and_fills_each_detail_level() {
         .family(&speedtree::SPEEDTREE)
         .family(&crt::CRT)
         .family(&engine_core::typed::leaf::LEAVES)
-        .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5])])
+        .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8])])
         .setup(|e, c| {
             let this = branch_reduction_world(e);
             let mode = c.word(0);
             let levels = match mode {
                 0 => 0,
                 1 => 1,
+                8 => 4,
                 _ => 3,
             };
             let geom = geometry(e, levels);
@@ -1736,12 +1759,22 @@ fn branch_reduction_moves_large_branches_and_fills_each_detail_level() {
                 e.call(0x00b1_0dc0, &args![root, 0u32]);
                 e.call(0x00b1_0dc0, &args![child, root]);
                 vector(e, root + 8, 12, &[0, HALF_BITS, child], 0);
-                e.mem.set_f32(root + 0x30, 2.0);
+                e.mem.set_u32(
+                    root + 0x30,
+                    match mode {
+                        6 | 8 => 0x4000_0001,
+                        7 => 0x4000_0002,
+                        _ => 2.0f32.to_bits(),
+                    },
+                );
                 e.mem.set_u32(
                     child + 0x30,
                     match mode {
                         4 => 0xbf80_0000,
                         5 => 0x7fc0_0001,
+                        6 => 0x4000_0000,
+                        7 => 0x3f80_0005,
+                        8 => 0x3f99_9991,
                         _ => ONE_BITS,
                     },
                 );
@@ -1749,7 +1782,33 @@ fn branch_reduction_moves_large_branches_and_fills_each_detail_level() {
                     vector(e, geom + 0x88, 4, &[0, 0, 0], 0);
                 }
                 e.mem.set_u32(this + 0x58, root);
-                e.register_double(0x00b3_f130, |_, _| ret_float(0.25));
+                let draw = match mode {
+                    // The product rounds up to the child's volume on main. The loader's
+                    // product stays below it, so the child moves to the large-branch list.
+                    6 => {
+                        e.mem.set_u32(this + 0x104, 0x3400_0000);
+                        0.25
+                    }
+                    // The stored fuzzy volume is 0x3fa00006 on main and 0x3fa00005 on the loader.
+                    7 => {
+                        e.mem.set_u32(this + 0x104, 0);
+                        f64::from(f32::from_bits(0x3e80_0001))
+                    }
+                    // At level one, the target equals the first branch's volume on main.
+                    // On the loader it exceeds that volume by one ulp, adding a second strip.
+                    8 => {
+                        e.mem.set_u32(this + 0x104, 0);
+                        e.mem.set_u32(this + 0xf8, 0x3eff_fff6);
+                        e.mem.set_u32(this + 0xf4, 0x3dff_fff8);
+                        for branch in [root, child] {
+                            e.mem.set_u32(branch + 0x24, 2);
+                            e.mem.set_u16(branch + 0x28, 2);
+                        }
+                        0.25
+                    }
+                    _ => 0.25,
+                };
+                e.register_double(0x00b3_f130, move |_, _| ret_float(draw));
             }
             vec![this]
         })
@@ -1762,6 +1821,7 @@ fn leaf_lod_builder_reduces_the_previous_level_and_handles_empty_textures() {
     Diff::new(entry!(0x00b2_c890, treeengine::reduce_leaves(Ptr, f32)))
         .family(&speedtree::SPEEDTREE)
         .family(&forms::FORMS)
+        .family(&scene::SCENE)
         .family(&crt::CRT)
         .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::F32Swept(0x3f00_0003)])
         .float_sweep(12)
@@ -1805,11 +1865,13 @@ fn compute_builds_the_root_and_preserves_parsed_leaf_levels() {
     Diff::new(entry!(0x00b2_af80, treeengine::compute_tree(Ptr, f32)))
         .family(&speedtree::SPEEDTREE)
         .family(&forms::FORMS)
+        .family(&scene::SCENE)
         .family(&crt::CRT)
         .family(&engine_core::typed::leaf::LEAVES)
         // The indexed geometry native gives the resize its argument by value. The translation
         // uses the original argument area. Compare their effects while allowing the row locals
         // to be placed differently, as in the indexed geometry's own differential test.
+        // The ignored calls insert and tidy the temporary rows. The strip row uses 00b17f50.
         .translation_calls_plainly(&[0x00b3_2880, 0x00b3_2de0])
         .ignore_calls(&[0x00b3_3bd0, 0x00b3_4d90, 0x00b3_4450, 0x00b1_7f50])
         .local_at(0x00b3_36a0, 0, 0x18)
