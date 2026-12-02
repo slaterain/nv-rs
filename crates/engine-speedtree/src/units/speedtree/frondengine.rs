@@ -2280,9 +2280,9 @@ pub fn fn_00b1c7a0(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
 /// (`00b23cd0`) and the removed guides inserted at the front of the guide vector one by one.
 /// For each lod level `l` (`+0x68` of them) the area budget is the total times
 /// `max% + (min% - max%) * l / (levels - 1)` (`max%` alone for a single level); the guides, in
-/// order, are copied to a list while the sum of their areas does not exceed the budget (a
-/// budget not above zero gives an empty list), and the list is appended to the guide-lod
-/// vector.
+/// order, are copied to a list until the sum of their areas exceeds the budget, the guide that
+/// crosses it included (a budget not above zero gives an empty list), and the list is appended
+/// to the guide-lod vector.
 pub fn c_frond_engine_build_guide_lods(e: &mut Engine, this: Ptr<CFrondEngine>) {
     let base = this.addr();
     let guides = base + 8;

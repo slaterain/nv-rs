@@ -17,6 +17,8 @@
 //! - [`frond_leaf_geometry`]: the unit beginning at `00b23f10` (`run_00b23f10.rs`): the frond
 //!   containers and their sorting, leaf geometry and LODs, billboard directions and the lighting
 //!   constructor.
+//! - [`frondengine`]: the Xbox PDB unit `SpeedTree/frondengine`, the fronds: their settings and
+//!   textures, the guides and their detail levels, and the blade and cross-section geometry.
 //! - [`indexedgeometry`]: the Xbox PDB unit `SpeedTree/indexedgeometry`, the geometry the branches fill: its
 //!   detail levels and strips, the per-vertex arrays and the wind effect.
 //! - [`spline`]: the Xbox PDB unit `SpeedTree/idvspline` (`idvspline.rs`), the Bézier curves,
