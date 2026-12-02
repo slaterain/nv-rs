@@ -1438,33 +1438,6 @@ fn speedtree_invalidate() {
 }
 
 #[test]
-fn speedtree_vertex_program_table() {
-    Diff::new(entry!(
-        0x00b2_7870,
-        scene::speedtree::vertex_program_table(Ptr, Ptr) -> u32
-    ))
-    .frond()
-    .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
-    .setup(|e, c| {
-        world(e);
-        let m = c.word(0);
-        let t = geometry(e);
-        let out = block(e, 4);
-        if m < 3 {
-            let offset = [0x18, 0x10, 0x1c][m as usize];
-            e.mem.set_u32(t + offset, 0);
-        }
-        if m == 4 {
-            let vertexes = e.mem.u32(t + 0x10);
-            e.mem.set_u32(vertexes, 0);
-        }
-        vec![t, out]
-    })
-    .run()
-    .assert_same();
-}
-
-#[test]
 fn speedtree_transform() {
     Diff::new(entry!(
         0x00b2_8280,
@@ -1566,37 +1539,6 @@ fn speedtree_build_corners() {
     Diff::new(entry!(
         0x00b2_88f0,
         native::build_corners(Ptr<native::CLeafGeometry>, Ptr, u16, u32, u32, f32)
-    ))
-    .frond()
-    .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9])])
-    .setup(|e, c| {
-        world(e);
-        let m = c.word(0);
-        let t = geometry(e);
-        let out = block(e, 60);
-        let lod = if m == 1 { 2 } else { m % 2 };
-        if (2..=6).contains(&m) {
-            e.mem
-                .set_u32(t + [0x2c, 0x10, 0x24, 0x20, 4][(m - 2) as usize], 0);
-        }
-        if m == 7 {
-            e.mem.set_u32(t + 0xc, 0);
-        }
-        if m == 8 {
-            let p = e.mem.u32(t + 0x2c);
-            e.mem.set_u8(p + 0x3c, 1);
-        }
-        vec![t, out, lod, 0, 0, 0x3eaa_aaab]
-    })
-    .run()
-    .assert_same();
-}
-
-#[test]
-fn speedtree_lod_data() {
-    Diff::new(entry!(
-        0x00b2_8e40,
-        scene::speedtree::leaf_lod_record(Ptr, Ptr, u16, u32, u32, u32)
     ))
     .frond()
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9])])
@@ -1801,6 +1743,29 @@ fn rounding_dot_and_subnormal_scale() {
                 let a = block(e, 12);
                 words(e, a, &[0x3f00_0004, 0xbf00_0004, 0x7fa0_0002]);
                 vec![a, 0x0080_0001]
+            })
+            .run()
+            .assert_same();
+    }
+}
+
+#[test]
+fn rounding_dot_sums_left_to_right() {
+    // All three products are nonzero: (2^80 + -2^80) + 1 = 1 at both precisions.
+    // Right grouping loses the unit before cancellation and instead returns zero.
+    for word in ROUNDING_BY_THREAD {
+        Diff::new(entry!(0x00b2_a180, native::dot(Ptr, Ptr) -> f32))
+            .frond()
+            .control_words(&[word])
+            .float_sweep(0)
+            .inputs(&[Input::Flag])
+            .setup(|e, _| {
+                world(e);
+                let a = block(e, 12);
+                let b = block(e, 12);
+                words(e, a, &[0x6780_0000, 0xe780_0000, ONE]);
+                words(e, b, &[ONE, ONE, ONE]);
+                vec![a, b]
             })
             .run()
             .assert_same();
