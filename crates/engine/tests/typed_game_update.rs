@@ -3086,20 +3086,23 @@ const PW_INTS: &[u32] = &[
 ];
 /// The floats the stand-ins answer and the player's fields and globals hold: ordinary values, and a
 /// quiet NaN, a signalling NaN, both infinities and a denormal, so the float compares meet them.
-const PW_FLOATS: &[f32] = &[
-    0.0,
-    0.5,
-    -1.0,
-    2.0,
-    100.0,
-    -0.25,
-    1.0,
-    f32::NAN,
-    f32::from_bits(0x7f80_0001),
-    f32::INFINITY,
-    f32::NEG_INFINITY,
-    f32::from_bits(1),
-];
+/// A function, not a `const`: `f32::from_bits` is `const` only from Rust 1.83, past the MSRV.
+fn pw_floats() -> [f32; 12] {
+    [
+        0.0,
+        0.5,
+        -1.0,
+        2.0,
+        100.0,
+        -0.25,
+        1.0,
+        f32::NAN,
+        f32::from_bits(0x7f80_0001),
+        f32::INFINITY,
+        f32::NEG_INFINITY,
+        f32::from_bits(1),
+    ]
+}
 
 fn mix(x: u32) -> u32 {
     let mut h = x.wrapping_mul(0x9e37_79b9);
@@ -3115,7 +3118,8 @@ fn pw_answer(e: &mut Engine, a: &[u32], tag: u32, k: K) -> Ret {
     fold(e, HASH, tag, &words);
     e.mem.set_u8(PW_SEEN + (mix(tag) & 0xfff), 1);
     let r = mix(e.mem.u32(PW_SEED) ^ tag);
-    let float = PW_FLOATS[(r >> 8) as usize % PW_FLOATS.len()];
+    let floats = pw_floats();
+    let float = floats[(r >> 8) as usize % floats.len()];
     let eax = match k {
         K::Z => 0,
         K::One => 1,
@@ -3182,7 +3186,8 @@ fn player_world(e: &mut Engine, seed: u32) -> u32 {
     // scripts' world's stand-in.
     e.register(0x0096_11e0, |e, a| ret(e.mem.u32(a[0] + 0x18)));
     let r = |n: u32| mix(seed.wrapping_mul(0x0100_0193) ^ n);
-    let pick = |n: u32| PW_FLOATS[r(n) as usize % PW_FLOATS.len()];
+    let floats = pw_floats();
+    let pick = |n: u32| floats[r(n) as usize % floats.len()];
     for k in 1..0x800u32 {
         e.mem.set_u32(UNI + 4 * k, UNI2);
     }
@@ -3490,7 +3495,8 @@ fn player_world(e: &mut Engine, seed: u32) -> u32 {
     for (at, value) in [
         (0x0101_2060u32, 0.0f64),
         (0x0101_2070, 1.0),
-        (0x0101_ff48, 6.283_185_307_179_586),
+        // 2 pi: `TAU` is the very double the literal 6.283_185_307_179_586 was (0x401921fb54442d18).
+        (0x0101_ff48, std::f64::consts::TAU),
         (0x0106_d508, 0.5),
         (0x0106_6808, 0.1),
         (0x0101_5a38, 1.0),
@@ -3881,7 +3887,11 @@ fn game_update_player_update_aims() {
 /// are the ones each case should give.
 #[test]
 fn game_update_auto_aim_chooses_a_best_actor() {
-    let run = |set: u32, tail: u32, boxed: u32| -> (u32, u32, bool) {
+    // A case (the aim case's set, tail and boxes) and what it gives (the auto aim actor, the
+    // target actor and whether the ray was cast).
+    type Case = (u32, u32, u32);
+    type Aim = (u32, u32, bool);
+    let run = |set: u32, tail: u32, boxed: u32| -> Aim {
         let mut e = Engine::new_untyped_for_test();
         let p = aim_world(&mut e, 1, aim_case(set, tail, boxed));
         e.call(0x0096_4260, &[p]);
@@ -3893,7 +3903,7 @@ fn game_update_auto_aim_chooses_a_best_actor() {
     };
     let (a0, a1, a2) = (aim_actor(0), aim_actor(1), aim_actor(2));
     let none = (0, 0, false);
-    let expected: &[((u32, u32, u32), (u32, u32, bool))] = &[
+    let expected: &[(Case, Aim)] = &[
         ((0, 0, 0), (a0, a0, true)),
         ((1, 0, 0), (0, a0, false)),
         ((2, 0, 0), (a0, a0, true)),

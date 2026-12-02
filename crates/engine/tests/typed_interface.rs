@@ -5794,15 +5794,14 @@ impl SlotScan<'_> {
                 .filter(|w| !w.is_empty())
             {
                 let word_last = word.rsplit("::").next().unwrap_or(word);
-                if word.starts_with("0x") || word_last.starts_with(|c: char| c.is_ascii_uppercase())
-                {
-                    if scan_literal(word).is_some()
+                if (word.starts_with("0x")
+                    || word_last.starts_with(|c: char| c.is_ascii_uppercase()))
+                    && (scan_literal(word).is_some()
                         || self.consts[file].values.contains_key(word_last)
-                        || self.global.contains_key(word_last)
-                    {
-                        any = true;
-                        self.operand(file, at, word, depth);
-                    }
+                        || self.global.contains_key(word_last))
+                {
+                    any = true;
+                    self.operand(file, at, word, depth);
                 }
             }
             if !any {
@@ -6172,20 +6171,19 @@ fn bodies_answered_in_place() -> Vec<(u32, String)> {
         unresolved: Vec::new(),
         followed: std::collections::HashSet::new(),
     };
-    for file in 0..files.len() {
-        let text = files[file].1.clone();
+    for (file, (name, text)) in files.iter().enumerate() {
         let mut uses = Vec::new();
         for (at, _) in text.match_indices("slot_target(") {
             if text[..at].ends_with("fn ") {
                 continue;
             }
-            let args = scan_group(&text, at + "slot_target".len());
+            let args = scan_group(text, at + "slot_target".len());
             let start = text[..at].strip_suffix("crate::").map_or(at, str::len);
             uses.push((start, at + "slot_target".len() + args.len()));
         }
         for (at, _) in text.match_indices("e.mem.u32(") {
-            let args = scan_group(&text, at + "e.mem.u32".len());
-            if args.contains("vtable") && !files[file].0.ends_with("engine-typed/src/lib.rs") {
+            let args = scan_group(text, at + "e.mem.u32".len());
+            if args.contains("vtable") && !name.ends_with("engine-typed/src/lib.rs") {
                 uses.push((at, at + "e.mem.u32".len() + args.len()));
             }
         }
