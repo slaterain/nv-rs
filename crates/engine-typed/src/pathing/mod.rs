@@ -31,9 +31,10 @@ use crate::culling::layout::NiPoint3;
 use crate::native::Real;
 use engine_core::ptr::{Field, Ptr};
 use layout::{
-    AStarQueue, AStarSearch, Arc, Counter, CutterEdge, EdgeLocation, EdgePair, MeshEdge, NavMesh,
-    NavMeshGrid, NavMeshInfo, NavMeshPortal, NavMeshTriangle, PathingLOSGridMap, PathingLOSMap,
-    PathingLocation, PathingRequest, PathingRequestCover, PathingRequestLOS,
+    AStarQueue, AStarSearch, Arc, CombatCoverLocation, Counter, CoverReservationInfo, CutterEdge,
+    EdgeLocation, EdgePair, MeshEdge, NavMesh, NavMeshGrid, NavMeshInfo, NavMeshPortal,
+    NavMeshTriangle, PathingCoverLocation, PathingLOSGridMap, PathingLOSMap, PathingLocation,
+    PathingRequest, PathingRequestCover, PathingRequestCoveredMove, PathingRequestLOS,
     PathingRequestSafeStraightLine, Point2, SearchLocation, SimpleArray, SortNode, Sphere,
 };
 
@@ -66,6 +67,7 @@ pub mod obstacle_manager;
 pub mod obstacle_ops;
 pub mod pathfind;
 pub mod pathfind_accessors;
+pub mod pathfind_cover;
 pub mod pathfind_los_fields;
 pub mod pathfind_request_fields;
 pub mod pause_control;
@@ -569,6 +571,15 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006d_6d60, pathfind_request_fields::copy_threat(Ptr<PathingRequestCover>, Ptr) -> Ptr),
         entry!(0x006d_6d90, pathfind_request_fields::crouch_height(Ptr<PathingRequestCover>) -> f32),
         entry!(0x006d_6db0, pathfind_request_fields::can_crouch(Ptr<PathingRequestCover>) -> u8),
+        // The cover records of pathfind.
+        entry!(0x006d_30b0, pathfind_cover::set_cover_location_point(Ptr, Ptr)),
+        entry!(0x006d_30e0, pathfind_cover::set_cover_search_info(Ptr<PathingRequestCoveredMove>, u32)),
+        entry!(0x006d_3100, pathfind_cover::set_cover_location(Ptr<PathingRequestCoveredMove>, u32)),
+        entry!(0x006d_3120, pathfind_cover::clear_cover(Ptr<PathingRequestCoveredMove>)),
+        entry!(0x006d_3150, pathfind_cover::combat_cover_location_new(Ptr<CombatCoverLocation>) -> Ptr<CombatCoverLocation>),
+        entry!(0x006d_3280, pathfind_cover::cover_reservation_info_new(Ptr<CoverReservationInfo>) -> Ptr<CoverReservationInfo>),
+        entry!(0x006d_33a0, pathfind_cover::combat_cover_location_destruct(Ptr<CombatCoverLocation>)),
+        entry!(0x006d_6ee0, pathfind_cover::set_cover_points(Ptr<PathingCoverLocation>, Ptr, Ptr, Ptr)),
         // Small navmeshpovsearch helpers.
         entry!(0x0069_f920, pov_search_misc::append_node(Ptr, u32, u32) -> u32),
         // The obstacle manager's update queues and Havok listeners.

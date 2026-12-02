@@ -2853,7 +2853,8 @@ pub fn fn_006d2c80(
 
         let cover_block = e.call(MEMORY_ALLOCATE, &args![0x78u32]).u32();
         let cover_location = if cover_block != 0 {
-            fn_006d3150(e, Ptr::new(cover_block)).addr()
+            e.call(0x006d3150, &args![Ptr::<()>::new(cover_block)])
+                .u32()
         } else {
             0
         };
@@ -2865,10 +2866,10 @@ pub fn fn_006d2c80(
         };
         let copy = f.at(-0x134);
         e.call(COVERED_MOVE_CONSTRUCT_COPY, &args![copy, request]);
-        fn_006d3100(e, Ptr::new(copy), cover_location);
-        fn_006d30e0(e, Ptr::new(copy), search_info);
-        fn_006d3100(e, request.cast(), cover_location);
-        fn_006d30e0(e, request.cast(), search_info);
+        e.call(0x006d3100, &args![Ptr::<()>::new(copy), cover_location]);
+        e.call(0x006d30e0, &args![Ptr::<()>::new(copy), search_info]);
+        e.call(0x006d3100, &args![request, cover_location]);
+        e.call(0x006d30e0, &args![request, search_info]);
 
         let mut index = 1u32;
         while e.call(SOLUTION_NODE_COUNT, &args![solution]).u32() > index {
@@ -2892,9 +2893,9 @@ pub fn fn_006d2c80(
                 let solved = fn_006d0b10(e, Ptr::new(copy), Ptr::new(result));
                 if solved {
                     let cover_point = e.call(COVERED_MOVE_COVER_POINT, &args![copy]).u32();
-                    fn_006d30b0(e, request.cast(), Ptr::new(cover_point));
+                    e.call(0x006d30b0, &args![request, Ptr::<()>::new(cover_point)]);
                     e.call(0x006d_1bc0, &args![request, cover_target]);
-                    fn_006d3120(e, Ptr::new(copy));
+                    e.call(0x006d3120, &args![Ptr::<()>::new(copy)]);
                     e.call(SOLUTION_COPY_TO, &args![result, solution]);
                     e.call(REQUEST_SET_FINISHED, &args![request, 1u32]);
                     e.call(SOLUTION_DESTRUCT, &args![result]);
@@ -2913,11 +2914,11 @@ pub fn fn_006d2c80(
             e.call(LOCATION_DESTRUCT, &args![next]);
         }
 
-        fn_006d3120(e, Ptr::new(copy));
+        e.call(0x006d3120, &args![Ptr::<()>::new(copy)]);
         if cover_location != 0 {
             fn_006d3370(e, Ptr::new(cover_location), 1);
         }
-        fn_006d3100(e, request.cast(), 0);
+        e.call(0x006d3100, &args![request, 0u32]);
         e.call(REQUEST_SET_FINISHED, &args![request, 1u32]);
         e.call(COVERED_MOVE_DESTRUCT, &args![copy]);
         e.call(LOCATION_DESTRUCT, &args![previous]);
@@ -2989,7 +2990,7 @@ pub fn fn_006d3150(e: &mut Engine, this: Ptr<CombatCoverLocation>) -> Ptr<Combat
         CombatCoverLocation::iCoverLocationLastMovedTimeStamp,
         -1,
     );
-    fn_006d3280(e, Ptr::new(this.addr() + 0x70));
+    e.call(0x006d3280, &args![Ptr::<()>::new(this.addr() + 0x70)]);
     this
 }
 
@@ -3055,7 +3056,7 @@ pub fn fn_006d3370(
     this: Ptr<CombatCoverLocation>,
     flags: u32,
 ) -> Ptr<CombatCoverLocation> {
-    fn_006d33a0(e, this);
+    e.call(0x006d33a0, &args![this]);
     if flags & 1 != 0 {
         e.call(MEMORY_FREE, &args![this]);
     }
@@ -5110,12 +5111,14 @@ pub fn fn_006d62e0(e: &mut Engine, request: Ptr, results: Ptr) -> u32 {
                         typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, holder));
                     let info = e.call(NAVMESH_GET_INFO, &args![navmesh]).u32();
                     fn_006d6e50(e, Ptr::new(cover), f.at(-0xd4), info, triangle);
-                    fn_006d6ee0(
-                        e,
-                        Ptr::new(cover),
-                        Ptr::new(second_vertex),
-                        Ptr::new(first_vertex),
-                        Ptr::new(f.at(-0x64)),
+                    e.call(
+                        0x006d6ee0,
+                        &args![
+                            Ptr::<()>::new(cover),
+                            Ptr::<()>::new(second_vertex),
+                            Ptr::<()>::new(first_vertex),
+                            Ptr::<()>::new(f.at(-0x64))
+                        ],
                     );
                     let stand_class = e.mem.u16(f.at(-0xe8));
                     let crouch_class = e.mem.u16(f.at(-0x94));

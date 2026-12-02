@@ -20,7 +20,8 @@ use engine_typed::pathing::{
     los_grid, los_map, los_request, manager_events, manager_messages, manager_result,
     manager_state, max_cost, mesh_util, navmesh, navmesh_misc, navmesh_records, obstacle,
     obstacle_data, obstacle_listener_ctors, obstacle_listeners, obstacle_manager, obstacle_ops,
-    pathfind, pathfind_accessors, pathfind_los_fields, pathfind_request_fields, point, pov, pov_arrays,
+    pathfind, pathfind_accessors, pathfind_cover, pathfind_los_fields, pathfind_request_fields, point,
+    pov, pov_arrays,
     pov_search, pov_search_misc, request, search, search_variants, smoother_arrays, smoother_pov,
     task_messages, triangle,
 };
@@ -698,6 +699,8 @@ const PLAIN: &[(u32, &[u32])] = &[
     (0x006b_9b10, &[0x0040_19d0]),
     (0x006b_9e90, &[0x0040_8860]),
     (0x006b_b570, &[0x0040_19d0]),
+    (0x006d_3150, &[0x006d_3200]),
+    (0x006d_33a0, &[0x006d_32c0]),
     (0x006d_6f40, &[0x006b_7850, 0x006b_78b0]),
     (0x006d_b4f0, &[0x006d_bbb0]),
     (0x006d_cf20, &[0x0069_0830, 0x006d_cfe0]),
@@ -8790,6 +8793,186 @@ fn pathfind_can_crouch() {
         let request = e.mem.alloc(0xcd);
         e.mem.set_u8(request + 0xcc, case.word(0) as u8);
         vec![request]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- The cover records of pathfind ----
+
+/// A covered-move request whose every word comes from `word`.
+fn covered_move(e: &mut Engine, word: u32) -> u32 {
+    let r = e.mem.alloc(0x10c);
+    for off in (0..0x10c).step_by(4) {
+        e.mem
+            .set_u32(r + off, word ^ 0x0101_0101u32.wrapping_mul(off / 4 + 1));
+    }
+    r
+}
+
+#[test]
+fn set_cover_location_point() {
+    Diff::new(entry!(
+        0x006d_30b0,
+        pathfind_cover::set_cover_location_point(Ptr, Ptr)
+    ))
+    .common()
+    .plain(0x006d_30b0)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        let request = covered_move(e, case.word(0));
+        let p = point(e, [case.word(0), ONE, TWO]);
+        vec![request, p]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn set_cover_search_info() {
+    Diff::new(entry!(
+        0x006d_30e0,
+        pathfind_cover::set_cover_search_info(Ptr<_>, u32)
+    ))
+    .common()
+    .plain(0x006d_30e0)
+    .inputs(&[Input::Word, Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        vec![covered_move(e, case.word(0)), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn set_cover_location() {
+    Diff::new(entry!(
+        0x006d_3100,
+        pathfind_cover::set_cover_location(Ptr<_>, u32)
+    ))
+    .common()
+    .plain(0x006d_3100)
+    .inputs(&[Input::Word, Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        vec![covered_move(e, case.word(0)), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn clear_cover() {
+    Diff::new(entry!(0x006d_3120, pathfind_cover::clear_cover(Ptr<_>)))
+        .common()
+        .plain(0x006d_3120)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            stand_ins(e);
+            vec![covered_move(e, case.word(0) | 0x8000_0000)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn combat_cover_location_new() {
+    Diff::new(entry!(
+        0x006d_3150,
+        pathfind_cover::combat_cover_location_new(Ptr<_>) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x006d_3150)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        // The zero vector the constructor copies, with words that tell a wrong source apart.
+        e.map(0x011f_4000, 0x1000);
+        for i in 0..3u32 {
+            e.mem.set_u32(
+                0x011f_426c + 4 * i,
+                case.word(0)
+                    .wrapping_add(0x1111_1111u32.wrapping_mul(i + 1)),
+            );
+        }
+        let this = e.mem.alloc(0x78);
+        for off in (0..0x78).step_by(4) {
+            e.mem.set_u32(this + off, 0x6b6b_6b6bu32 ^ case.word(0));
+        }
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn cover_reservation_info_new() {
+    Diff::new(entry!(
+        0x006d_3280,
+        pathfind_cover::cover_reservation_info_new(Ptr<_>) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x006d_3280)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        let this = e.mem.alloc(8);
+        for off in 0..8 {
+            e.mem.set_u8(this + off, 0xa5 ^ case.word(0) as u8);
+        }
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn combat_cover_location_destruct() {
+    Diff::new(entry!(
+        0x006d_33a0,
+        pathfind_cover::combat_cover_location_destruct(Ptr<_>)
+    ))
+    .common()
+    .plain(0x006d_33a0)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        e.register(0x004f_f7e0, |e, a| {
+            log(e, 0x004f_f7e0, a[0]);
+            ret(0)
+        });
+        let this = e.mem.alloc(0x78);
+        for off in (0..0x78).step_by(4) {
+            e.mem.set_u32(this + off, case.word(0).wrapping_add(off));
+        }
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn set_cover_points() {
+    Diff::new(entry!(
+        0x006d_6ee0,
+        pathfind_cover::set_cover_points(Ptr<_>, Ptr, Ptr, Ptr)
+    ))
+    .common()
+    .plain(0x006d_6ee0)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        let this = e.mem.alloc(0x54);
+        for off in (0..0x54).step_by(4) {
+            e.mem.set_u32(this + off, 0x6b6b_6b6b);
+        }
+        let w = case.word(0);
+        let left = point(e, [w, w.wrapping_add(1), w.wrapping_add(2)]);
+        let right = point(e, [w.wrapping_add(3), w.wrapping_add(4), w.wrapping_add(5)]);
+        let direction = point(e, [w.wrapping_add(6), w.wrapping_add(7), w.wrapping_add(8)]);
+        vec![this, left, right, direction]
     })
     .run()
     .assert_same();
