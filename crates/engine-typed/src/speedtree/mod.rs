@@ -16,6 +16,12 @@
 //!   maths and the unit's `std::vector` code.
 //! - [`indexedgeometry`]: the Xbox PDB unit `SpeedTree/indexedgeometry`, the geometry the branches fill: its
 //!   detail levels and strips, the per-vertex arrays and the wind effect.
+//! - [`spline`]: the Xbox PDB unit `SpeedTree/idvspline` (`idvspline.rs`), the Bézier curves,
+//!   their control vectors, sampled points and parsed-spline cache.
+//! - [`idv_random`]: the Xbox PDB unit `SpeedTree/idvrandom` (`idvrandom.rs`), the shared
+//!   SpeedTree generator and the `Random` and `Uniform` virtual functions split into this unit.
+//! - [`random`]: the Xbox PDB unit `SpeedTree/robertdavies_random` (`robertdavies_random.rs`),
+//!   the shuffled Park–Miller generator and the positive, symmetric and normal samplers.
 
 use engine_core::ptr::Ptr;
 use engine_core::typed::{Family, FamilyId, Threads};
@@ -112,6 +118,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00b3_0800, indexedgeometry::compute_wind_effect(Ptr, u16) -> bool),
         entry!(0x00b3_1020, indexedgeometry::original_coords(Ptr, u32) -> Ptr),
         entry!(0x00b3_2210, indexedgeometry::push_color(Ptr, Ptr)),
+        // The Xbox PDB unit `SpeedTree/idvspline`.
         entry!(0x00b37660, spline::cidv_bezier_spline_constructor(Ptr<spline::CIdvBezierSpline>, Ptr) -> Ptr<spline::CIdvBezierSpline>),
         entry!(0x00b377c0, spline::fn_00b377c0(Ptr<spline::CIdvBezierSpline>, Ptr<spline::CIdvBezierSpline>) -> Ptr<spline::CIdvBezierSpline>),
         entry!(0x00b37880, spline::cidv_bezier_spline_destructor(Ptr<spline::CIdvBezierSpline>)),
@@ -164,6 +171,17 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00b3c660, spline::cvec_add(Ptr<spline::CVec>, Ptr<spline::CVec>, Ptr<spline::CVec>) -> Ptr<spline::CVec>),
         entry!(0x00b3c750, spline::cvec_subtract(Ptr<spline::CVec>, Ptr<spline::CVec>, Ptr<spline::CVec>) -> Ptr<spline::CVec>),
         entry!(0x00b3c840, spline::cvec_scale(Ptr<spline::CVec>, Ptr<spline::CVec>, f32) -> Ptr<spline::CVec>),
+        // The Xbox PDB unit `SpeedTree/idvrandom`.
+        entry!(0x00b3f100, idv_random::cidv_random_constructor(Ptr) -> Ptr),
+        entry!(0x00b3f130, idv_random::cidv_random_get_uniform(Ptr, f32, f32) -> f32),
+        entry!(0x00b3f160, idv_random::cidv_random_reseed(Ptr, i32)),
+        entry!(0x00b3f210, idv_random::random_mean(Ptr, Ptr) -> Ptr),
+        entry!(0x00b3f240, idv_random::random_variance(Ptr, Ptr) -> Ptr),
+        entry!(0x00b3f270, idv_random::fn_00b3f270(Ptr) -> u32),
+        entry!(0x00b3f280, idv_random::uniform_next(Ptr) -> f64),
+        entry!(0x00b3f2a0, idv_random::uniform_density(Ptr, f32) -> f32),
+        entry!(0x00b3f2e0, idv_random::random_scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        // The Xbox PDB unit `SpeedTree/robertdavies_random`.
         entry!(0x00b43310, random::random_raw() -> f32),
         entry!(0x00b43390, random::random_density(Ptr, u32) -> f32),
         entry!(0x00b433a0, random::random_next(Ptr) -> f32),
@@ -190,14 +208,5 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00b43d80, random::normal_name(Ptr) -> u32),
         entry!(0x00b43d90, random::pos_gen_name(Ptr) -> u32),
         entry!(0x00b43da0, random::sym_gen_name(Ptr) -> u32),
-        entry!(0x00b3f100, idv_random::cidv_random_constructor(Ptr) -> Ptr),
-        entry!(0x00b3f130, idv_random::cidv_random_get_uniform(Ptr, f32, f32) -> f32),
-        entry!(0x00b3f160, idv_random::cidv_random_reseed(Ptr, i32)),
-        entry!(0x00b3f210, idv_random::random_mean(Ptr, Ptr) -> Ptr),
-        entry!(0x00b3f240, idv_random::random_variance(Ptr, Ptr) -> Ptr),
-        entry!(0x00b3f270, idv_random::fn_00b3f270(Ptr) -> u32),
-        entry!(0x00b3f280, idv_random::uniform_next(Ptr) -> f64),
-        entry!(0x00b3f2a0, idv_random::uniform_density(Ptr, f32) -> f32),
-        entry!(0x00b3f2e0, idv_random::random_scalar_deleting_destructor(Ptr, u32) -> Ptr),
     ]
 }
