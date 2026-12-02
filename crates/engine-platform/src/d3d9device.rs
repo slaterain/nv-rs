@@ -13098,6 +13098,33 @@ pub(crate) mod tests {
         );
     }
 
+    /// REVIEW-1336 low 3: the sections' report every 4096 sections is a line only where it is asked
+    /// for (`NV_NATIVE_DRAW_CHECK` or `NV_NATIVE_DRAW_STATS`), not in every player's log; the counts
+    /// it covers begin again either way.
+    #[test]
+    fn the_sections_report_is_a_line_only_when_asked_for() {
+        use engine_core::native_draw::Pass;
+        let mut w = native_world_with_targets();
+        let passes = |w: &BulkWorld| {
+            super::native::passes_for_tests(device_ref!(w.e)).map_or([0; Pass::KINDS], |p| p.0)
+        };
+        for print in [false, true] {
+            let section = Section::open_as(&mut w.e, Pass::Interface);
+            section.end(&mut w.e);
+            assert_eq!(passes(&w)[Pass::Interface.index()], 1, "print {print}");
+            let line = super::native::report_for_tests(device!(w.e), print).expect("a section");
+            assert_eq!(passes(&w), [0; Pass::KINDS], "begun again (print {print})");
+            match line {
+                None => assert!(!print, "a line asked for"),
+                Some(line) => {
+                    assert!(print, "no line unless asked for: {line}");
+                    assert!(line.starts_with("NV_NATIVE_DRAW: "), "{line}");
+                    assert!(line.contains(" 1 interface,"), "{line}");
+                }
+            }
+        }
+    }
+
     /// REVIEW-1297 low 1: a section another thread left open by unwinding out of it (the guard's drop
     /// without its end: a panic, a C++ throw, the thread's exit) is ended by this thread's next open,
     /// which then opens: its packets handed over (the model as without sections), not every later
@@ -15783,9 +15810,48 @@ pub(crate) mod tests {
         // it, another thread begins to wait for it; main's next device function gives the hold up,
         // so the waiting thread gets the lock then: an old buffer's `Lock` through its table (the
         // device lock's wrapper, `device_call`) and a native buffer's lock through the layer alike.
+        // REVIEW-1336 low 2: and so does every other native entry a half reaches: the unlock, the
+        // description, a count raised and one given back, and the three creations.
+        #[derive(Clone, Copy, Debug)]
+        enum Entry {
+            OldLock,
+            Lock,
+            Unlock,
+            Desc,
+            AddRef,
+            Release,
+            Shader,
+            Declaration,
+            Buffer,
+        }
         let old = w.vertex[0];
         assert!(!nd::is_native(&w.e, old), "made the old way");
-        for native in [false, true] {
+        // A vertex shader's function at `scratch`, the declaration's elements at `scratch + 0x40`.
+        native_resource_data(&mut w.e, scratch, 0xfffe_0300);
+        let made = scratch + 0xd0;
+        for entry in [
+            Entry::OldLock,
+            Entry::Lock,
+            Entry::Unlock,
+            Entry::Desc,
+            Entry::AddRef,
+            Entry::Release,
+            Entry::Shader,
+            Entry::Declaration,
+            Entry::Buffer,
+        ] {
+            // What the entry needs before the half: a lock to undo, a count to give back, the
+            // native resources on for a creation.
+            match entry {
+                Entry::Unlock => {
+                    assert_eq!(nd::lock(&mut w.e, vb2, 0, 0x10, bits, 0).u32(), D3D_OK);
+                }
+                Entry::Release => assert_eq!(nd::add_ref(&mut w.e, decl).u32(), 2),
+                Entry::Shader | Entry::Declaration | Entry::Buffer => {
+                    nd::resources_for_tests(Some(true));
+                }
+                _ => {}
+            }
             assert!(rt::direct_begin(&w.e));
             assert_eq!(
                 rt::device_vcall(&mut w.e, dev, 4 * 57, &[7, 6]).u32(),
@@ -15794,27 +15860,50 @@ pub(crate) mod tests {
             assert!(rt::direct_holds(), "the half holds the device lock");
             let (got, taker) = rt::device_taker_for_tests(&w.e).expect("real threads");
             let waited = rt::device_waited_for_tests(&w.e);
-            let locked = if native {
-                nd::lock(&mut w.e, vb2, 0, 0x10, bits, 0).u32()
-            } else {
-                w.e.vcall(old, 0x2c, &[0, 0x10, bits, 0]).u32()
+            let (answer, want) = match entry {
+                Entry::OldLock => (w.e.vcall(old, 0x2c, &[0, 0x10, bits, 0]).u32(), D3D_OK),
+                Entry::Lock => (nd::lock(&mut w.e, vb2, 0, 0x10, bits, 0).u32(), D3D_OK),
+                Entry::Unlock => (nd::unlock(&mut w.e, vb2).u32(), D3D_OK),
+                Entry::Desc => (nd::buffer_desc(&mut w.e, vb2, desc).u32(), D3D_OK),
+                Entry::AddRef => (nd::add_ref(&mut w.e, decl).u32(), 2),
+                Entry::Release => (nd::release(&mut w.e, decl).u32(), 1),
+                Entry::Shader => (
+                    nd::create_shader(&mut w.e, dev, false, scratch, made).expect("native"),
+                    D3D_OK,
+                ),
+                Entry::Declaration => (
+                    nd::create_declaration(&mut w.e, dev, scratch + 0x40, made).expect("native"),
+                    D3D_OK,
+                ),
+                Entry::Buffer => (
+                    nd::create_buffer(&mut w.e, dev, b, made).expect("native"),
+                    D3D_OK,
+                ),
             };
             let in_time = got.recv_timeout(std::time::Duration::from_secs(5)).is_ok();
             let held = rt::direct_holds();
             rt::direct_end();
             taker.join().expect("the waiting thread");
-            let unlocked = if native {
-                nd::unlock(&mut w.e, vb2).u32()
-            } else {
-                w.e.vcall(old, 0x30, &[]).u32()
+            // Undone after the half: the lock, the count raised, the object made.
+            let undone = match entry {
+                Entry::OldLock => w.e.vcall(old, 0x30, &[]).u32(),
+                Entry::Lock => nd::unlock(&mut w.e, vb2).u32(),
+                Entry::AddRef => u32::from(nd::release(&mut w.e, decl).u32() != 1),
+                Entry::Shader | Entry::Declaration | Entry::Buffer => {
+                    nd::resources_for_tests(None);
+                    let object = w.e.mem.u32(made);
+                    assert!(nd::is_native(&w.e, object), "{entry:?} made natively");
+                    nd::release(&mut w.e, object).u32()
+                }
+                _ => D3D_OK,
             };
-            assert!(waited, "the other thread waits (native {native})");
-            assert_eq!((locked, unlocked), (D3D_OK, D3D_OK), "native {native}");
+            assert!(waited, "the other thread waits ({entry:?})");
+            assert_eq!((answer, undone), (want, D3D_OK), "{entry:?}");
             assert!(
                 in_time,
-                "the waiting thread got the device lock at main's lock (native {native})"
+                "the waiting thread got the device lock at main's {entry:?}"
             );
-            assert!(!held, "the half's hold given up (native {native})");
+            assert!(!held, "the half's hold given up ({entry:?})");
             assert!(!rt::device_lock_held(&w.e));
         }
         w

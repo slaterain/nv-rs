@@ -695,15 +695,36 @@ pub fn cut(e: &mut Engine, camera: u32, acc: Ptr<BSShaderAccumulator>) {
     }
 }
 
-/// POISON's scribble, the two taking turns cut by cut (a byte the draw writes with one is caught by the other).
+/// POISON's scribble, the two taking turns cut by cut (a byte the draw writes with one is caught by the other), or
+/// the one this thread set ([`set_thread_scribble`]).
 fn poison_in_turn(e: &mut Engine) {
-    let cuts = CUTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let scribble = if cuts % 2 == 0 {
-        capture::SCRIBBLE
-    } else {
-        capture::SCRIBBLE_OTHER
-    };
-    capture::poison(e, scribble);
+    capture::poison(e, scribble_now());
+}
+
+/// The scribble of the POISON cut being made ([`poison_in_turn`]).
+fn scribble_now() -> u8 {
+    THREAD_SCRIBBLE
+        .with(std::cell::Cell::get)
+        .unwrap_or_else(|| {
+            let cuts = CUTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if cuts % 2 == 0 {
+                capture::SCRIBBLE
+            } else {
+                capture::SCRIBBLE_OTHER
+            }
+        })
+}
+
+thread_local! {
+    /// The scribble this thread's POISON cuts use in place of the process's turns ([`set_thread_scribble`]).
+    static THREAD_SCRIBBLE: std::cell::Cell<Option<u8>> = const { std::cell::Cell::new(None) };
+}
+
+/// Sets the scribble this thread's POISON cuts use (`None`: the process's turns again), for the checks: the turns are
+/// one count for the whole process, so a check that needs both scribbles would otherwise depend on how many cuts the
+/// tests beside it made (REVIEW-1336 nit 1: `whole_frame_acceptance` used one scribble only now and then).
+pub fn set_thread_scribble(scribble: Option<u8>) {
+    THREAD_SCRIBBLE.with(|s| s.set(scribble));
 }
 
 // ---- The drawing thread's hand-off (exports E1 to E4 of the seam, `engine_core::draw_thread`). ----
@@ -872,6 +893,26 @@ pub fn totals() -> capture::Report {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// REVIEW-1336 nit 1: a thread that set its scribble cuts with it every time, whatever cuts other threads make;
+    /// unset, the cuts take the process's turns again.
+    #[test]
+    fn a_thread_s_own_scribble_is_used_for_each_of_its_cuts() {
+        for scribble in [capture::SCRIBBLE, capture::SCRIBBLE_OTHER] {
+            set_thread_scribble(Some(scribble));
+            for _ in 0..4 {
+                assert_eq!(scribble_now(), scribble);
+            }
+        }
+        set_thread_scribble(None);
+        let turns: Vec<u8> = (0..4).map(|_| scribble_now()).collect();
+        assert!(
+            turns
+                .iter()
+                .all(|s| [capture::SCRIBBLE, capture::SCRIBBLE_OTHER].contains(s)),
+            "{turns:x?}"
+        );
+    }
 
     /// A pass whose light count is 0 still has its first two lights copied (the light direction reads the first,
     /// lighting 3.0 the second): their +0xd4, matrix, planes and byte +0xed, and the array's two words.
