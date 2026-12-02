@@ -697,6 +697,18 @@ mod tests {
     }
 
     #[test]
+    #[should_panic(expected = "read of unmapped memory at 07000000")]
+    fn pair_copy_reads_low_word_first() {
+        let mut e = engine();
+        let dest = e.mem.alloc(8);
+        let source = 0x0700_0000u32;
+        e.call(
+            0x00b4_3230,
+            &args![source, source + 8, dest, 0u32, 0u32, 0u32],
+        );
+    }
+
+    #[test]
     fn pair_fill_and_copy() {
         let mut e = engine();
         let value = e.mem.alloc(8);
