@@ -20,10 +20,10 @@ use engine_typed::pathing::{
     los_grid, los_map, los_request, manager_events, manager_messages, manager_result,
     manager_state, max_cost, mesh_util, navmesh, navmesh_misc, navmesh_records, obstacle,
     obstacle_data, obstacle_listener_ctors, obstacle_listeners, obstacle_manager, obstacle_ops,
-    pathfind, pathfind_accessors, pathfind_array_deleters, pathfind_cover, pathfind_cover_arrays,
-    pathfind_cover_objects, pathfind_los_fields, pathfind_misc, pathfind_request_fields, point, pov,
-    pov_arrays, pov_search, pov_search_misc, request, search, search_variants, smoother_arrays,
-    smoother_pov, task_messages, triangle,
+    pathfind, pathfind_accessors, pathfind_array_deleters, pathfind_array_entries, pathfind_cover,
+    pathfind_cover_arrays, pathfind_cover_objects, pathfind_los_fields, pathfind_misc,
+    pathfind_request_fields, point, pov, pov_arrays, pov_search, pov_search_misc, request, search,
+    search_variants, smoother_arrays, smoother_pov, task_messages, triangle,
 };
 use std::cell::Cell;
 
@@ -701,7 +701,6 @@ const PLAIN: &[(u32, &[u32])] = &[
     (0x006b_b570, &[0x0040_19d0]),
     (0x006d_bae0, &[0x006d_b350]),
     (0x006d_6f40, &[0x006b_7850, 0x006b_78b0]),
-    (0x006d_b4f0, &[0x006d_bbb0]),
     (0x006d_cf20, &[0x0069_0830, 0x006d_cfe0]),
     (0x006e_78b0, &[0x006e_8f40]),
     (0x006c_87c0, &[0x006c_8c70]),
@@ -12225,6 +12224,327 @@ fn random_angle() {
         })
         .run()
         .assert_same();
+}
+
+// ---- Pathfind array entries and destructors, comparison, init and origin ----
+
+/// The open height band's bounds, -64.0 and 180.0, at `0106b9f0` and `0104ed58`.
+fn height_band_globals(e: &mut Engine) {
+    e.map(0x0104_e000, 0x1000);
+    e.mem.set_u64(0x0106_b9f0, (-64.0f64).to_bits());
+    e.mem.set_u64(0x0104_ed58, 180.0f64.to_bits());
+}
+
+#[test]
+fn compare_path_points() {
+    for base in BY_THREAD {
+        Diff::new(entry!(
+            0x006d_4020,
+            pathfind_array_entries::compare_path_points(Ptr, Ptr) -> i32
+        ))
+        .common()
+        .by(base)
+        .plain(0x006d_4020)
+        .inputs(&[Input::F32, Input::F32, Input::F32, Input::F32])
+        .max_cases(128)
+        .setup(|e, case| {
+            stand_ins(e);
+            height_band_globals(e);
+            let first = e.mem.alloc(0x20);
+            let second = e.mem.alloc(0x20);
+            // The height at +0x1c decides the band, the distance at +0x18 the order in it.
+            e.mem.set_u32(first + 0x1c, bits(case, 0));
+            e.mem.set_u32(second + 0x1c, bits(case, 1));
+            e.mem.set_u32(first + 0x18, bits(case, 2));
+            e.mem.set_u32(second + 0x18, bits(case, 3));
+            vec![first, second]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+#[test]
+fn pathing_init() {
+    for base in BY_THREAD {
+        Diff::new(entry!(0x006d_0870, pathfind_array_entries::pathing_init() -> bool))
+            .common()
+            .by(base)
+            .plain(0x006d_0870)
+            .inputs(&[Input::F32, Input::F32, Input::F32])
+            .max_cases(128)
+            .setup(|e, case| {
+                stand_ins(e);
+                e.map(0x0102_3000, 0x1000);
+                e.map(0x011a_5000, 0x1000);
+                e.map(0x011f_2000, 0x1000);
+                e.mem
+                    .set_u64(0x0102_3128, (std::f64::consts::PI / 180.0).to_bits());
+                for (i, setting) in [0x011f_2ba8u32, 0x011f_2af8, 0x011f_2b04]
+                    .iter()
+                    .enumerate()
+                {
+                    e.mem.set_u32(*setting, bits(case, i));
+                }
+                // The setting's float address is the setting itself.
+                e.register(0x0040_3e20, |e, a| {
+                    log(e, 0x0040_3e20, a[0]);
+                    ret(a[0])
+                });
+                // The angle function: log the radians it is given, answer a float.
+                e.register(0x005b_9e80, |e, a| {
+                    log(e, 0x005b_9e80, a[0]);
+                    ret_f(f64::from(f32::from_bits(a[0])) + 1.0)
+                });
+                vec![]
+            })
+            .run()
+            .assert_same();
+    }
+}
+
+#[test]
+fn set_origin() {
+    Diff::new(entry!(
+        0x006d_3ac0,
+        pathfind_array_entries::set_origin(Ptr, Ptr)
+    ))
+    .common()
+    .plain(0x006d_3ac0)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        // The request: canaries around the origin at +0xC.
+        let request = e.mem.alloc(0x78);
+        for i in 0..0x1e {
+            e.mem.set_u32(request + 4 * i, 0xdead_beef);
+        }
+        // The location: every field of a `PathingLocation`.
+        let location = e.mem.alloc(0x28);
+        for i in 0..0xa {
+            e.mem
+                .set_u32(location + 4 * i, case.word(0).wrapping_add(i));
+        }
+        vec![request, location]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn assign_tri_fan() {
+    Diff::new(entry!(
+        0x006d_bbb0,
+        pathfind_array_entries::assign_tri_fan(Ptr, Ptr) -> Ptr
+    ))
+    .common()
+    .plain(0x006d_bbb0)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        let this = e.mem.alloc(0xc);
+        let other = e.mem.alloc(0xc);
+        for i in 0..3 {
+            e.mem
+                .set_u32(this + 4 * i, 0x1111_1111u32.wrapping_mul(i + 1));
+            e.mem
+                .set_u32(other + 4 * i, case.word(0).wrapping_mul(i + 1));
+        }
+        vec![this, other]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn parent_space_node_add() {
+    // Where the add's stand-ins read their switch and where the moved buffer lands.
+    const BUFFER_FLAG: u32 = 0x0300_4000;
+    const SECOND_BUFFER: u32 = 0x0300_5000;
+    Diff::new(entry!(
+        0x0049_f210,
+        pathfind_array_entries::parent_space_node_add(Ptr<_>, Ptr) -> i32
+    ))
+    .common()
+    .plain(0x0049_f210)
+    .inputs(&[Input::Word, Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        e.map(BUFFER_FLAG, 0x1000);
+        e.map(SECOND_BUFFER, 0x1000);
+        e.mem.set_u32(BUFFER_FLAG, u32::from(case.word(0) != 0));
+        let first_buffer = e.mem.alloc(0x40);
+        let array = e.mem.alloc(0x10);
+        e.mem.set_u32(array + 4, first_buffer);
+        e.mem.set_u32(array + 8, 2);
+        e.mem.set_u32(array + 0xc, 4);
+        let item = e.mem.alloc(0xc);
+        for i in 0..3 {
+            e.mem.set_u32(item + 4 * i, case.word(1).wrapping_add(i));
+        }
+        // Reserves a slot: bumps the size, returns the old one, and may move the buffer.
+        e.register(0x0097_8bc0, |e, a| {
+            log(e, 0x0097_8bc0, a[0]);
+            let size = e.mem.u32(a[0] + 8);
+            e.mem.set_u32(a[0] + 8, size.wrapping_add(1));
+            if e.mem.u32(BUFFER_FLAG) != 0 {
+                e.mem.set_u32(a[0] + 4, SECOND_BUFFER);
+            }
+            ret(size)
+        });
+        // Constructs the element in its slot.
+        e.register(0x0049_f8f0, |e, a| {
+            for word in [a[0], a[1], a[2]] {
+                log(e, 0x0049_f8f0, word);
+            }
+            for i in 0..3 {
+                e.mem.set_u32(a[1] + 4 * i, 0xaaaa_aaaa);
+            }
+            ret(0)
+        });
+        vec![array, item]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn tri_fan_array_scalar_deleting_dtor() {
+    Diff::new(entry!(
+        0x006d_bb80,
+        pathfind_array_entries::tri_fan_array_scalar_deleting_dtor(Ptr, u32) -> Ptr
+    ))
+    .common()
+    .plain(0x006d_bb80)
+    .inputs(&[Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, case| {
+        stand_ins(e);
+        e.register(0x0084_54f0, |e, a| {
+            log(e, 0x0084_54f0, a[0]);
+            ret(0)
+        });
+        e.register(0x0040_1030, |e, a| {
+            log(e, 0x0040_1030, a[0]);
+            ret(0)
+        });
+        let this = e.mem.alloc(0x10);
+        e.mem.set_u32(this, 0x0106_cc3c);
+        vec![this, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn float_simple_array_scalar_deleting_dtor() {
+    Diff::new(entry!(
+        0x006d_bc00,
+        pathfind_array_entries::float_simple_array_scalar_deleting_dtor(Ptr, u32) -> Ptr
+    ))
+    .common()
+    .plain(0x006d_bc00)
+    .inputs(&[Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, case| {
+        stand_ins(e);
+        e.register(0x006d_b720, |e, a| {
+            log(e, 0x006d_b720, a[0]);
+            ret(0)
+        });
+        e.register(0x0040_1030, |e, a| {
+            log(e, 0x0040_1030, a[0]);
+            ret(0)
+        });
+        let this = e.mem.alloc(0x10);
+        e.mem.set_u32(this, 0x0106_c6e0);
+        vec![this, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn float_scrap_array_scalar_deleting_dtor() {
+    Diff::new(entry!(
+        0x006d_bc30,
+        pathfind_array_entries::float_scrap_array_scalar_deleting_dtor(Ptr, u32) -> Ptr
+    ))
+    .common()
+    .plain(0x006d_bc30)
+    .inputs(&[Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, case| {
+        stand_ins(e);
+        e.register(0x006d_b740, |e, a| {
+            log(e, 0x006d_b740, a[0]);
+            ret(0)
+        });
+        e.register(0x0040_1030, |e, a| {
+            log(e, 0x0040_1030, a[0]);
+            ret(0)
+        });
+        let this = e.mem.alloc(0x10);
+        e.mem.set_u32(this, 0x0106_c6e0);
+        vec![this, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn crossed_triangle_array_scalar_deleting_dtor() {
+    Diff::new(entry!(
+        0x006d_bc60,
+        pathfind_array_entries::crossed_triangle_array_scalar_deleting_dtor(Ptr, u32) -> Ptr
+    ))
+    .common()
+    .plain(0x006d_bc60)
+    .inputs(&[Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, case| {
+        stand_ins(e);
+        e.register(0x006d_b930, |e, a| {
+            log(e, 0x006d_b930, a[0]);
+            ret(0)
+        });
+        e.register(0x0040_1030, |e, a| {
+            log(e, 0x0040_1030, a[0]);
+            ret(0)
+        });
+        let this = e.mem.alloc(0x10);
+        e.mem.set_u32(this, 0x0106_cc78);
+        vec![this, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn crossed_triangle_scrap_array_scalar_deleting_dtor() {
+    Diff::new(entry!(
+        0x006d_bc90,
+        pathfind_array_entries::crossed_triangle_scrap_array_scalar_deleting_dtor(Ptr, u32) -> Ptr
+    ))
+    .common()
+    .plain(0x006d_bc90)
+    .inputs(&[Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, case| {
+        stand_ins(e);
+        e.register(0x0084_54f0, |e, a| {
+            log(e, 0x0084_54f0, a[0]);
+            ret(0)
+        });
+        e.register(0x006d_b930, |e, a| {
+            log(e, 0x006d_b930, a[0]);
+            ret(0)
+        });
+        e.register(0x0040_1030, |e, a| {
+            log(e, 0x0040_1030, a[0]);
+            ret(0)
+        });
+        let this = e.mem.alloc(0x10);
+        e.mem.set_u32(this, 0x0106_cc78);
+        vec![this, case.word(0)]
+    })
+    .run()
+    .assert_same();
 }
 
 // ---- Path manager task-data delete, task read lock, message queue, message lifecycle ----

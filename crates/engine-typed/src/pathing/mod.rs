@@ -68,6 +68,7 @@ pub mod obstacle_ops;
 pub mod pathfind;
 pub mod pathfind_accessors;
 pub mod pathfind_array_deleters;
+pub mod pathfind_array_entries;
 pub mod pathfind_cover;
 pub mod pathfind_cover_arrays;
 pub mod pathfind_cover_objects;
@@ -698,6 +699,18 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         // The pathfind solvers' random-angle helpers.
         entry!(0x006d_1600, pathfind::random_angle() -> f32),
         entry!(0x006d_1620, pathfind::random_angle_on(Ptr) -> f32),
+        // The tri-fan, float and crossed-triangle array entries and destructors, the path-point
+        // comparison, Pathing::Init, the parent-space node array add and the request origin.
+        entry!(0x0049_f210, pathfind_array_entries::parent_space_node_add(Ptr<SimpleArray>, Ptr) -> i32),
+        entry!(0x006d_0870, pathfind_array_entries::pathing_init() -> bool),
+        entry!(0x006d_3ac0, pathfind_array_entries::set_origin(Ptr, Ptr)),
+        entry!(0x006d_4020, pathfind_array_entries::compare_path_points(Ptr, Ptr) -> i32),
+        entry!(0x006d_bbb0, pathfind_array_entries::assign_tri_fan(Ptr, Ptr) -> Ptr),
+        entry!(0x006d_bb80, pathfind_array_entries::tri_fan_array_scalar_deleting_dtor(Ptr, u32) -> Ptr),
+        entry!(0x006d_bc00, pathfind_array_entries::float_simple_array_scalar_deleting_dtor(Ptr, u32) -> Ptr),
+        entry!(0x006d_bc30, pathfind_array_entries::float_scrap_array_scalar_deleting_dtor(Ptr, u32) -> Ptr),
+        entry!(0x006d_bc60, pathfind_array_entries::crossed_triangle_array_scalar_deleting_dtor(Ptr, u32) -> Ptr),
+        entry!(0x006d_bc90, pathfind_array_entries::crossed_triangle_scrap_array_scalar_deleting_dtor(Ptr, u32) -> Ptr),
         // The manager's task-data delete, task read lock, message queue and message lifecycle.
         entry!(0x006e_9c90, manager_events::task_data_scalar_delete(Ptr, u32) -> Ptr),
         // The manager's yield flag and completion result.

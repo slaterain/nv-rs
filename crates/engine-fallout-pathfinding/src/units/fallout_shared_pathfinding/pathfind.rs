@@ -3246,7 +3246,10 @@ pub fn pathing_find_safe_straight_line_path_point(
                 &args![origin_location, from],
             )
             .u32();
-        fn_006d3ac0(e, Ptr::new(request), Ptr::new(result));
+        e.call(
+            0x006d_3ac0,
+            &args![Ptr::<()>::new(request), Ptr::<()>::new(result)],
+        );
         e.call(LOCATION_DESTRUCT, &args![origin_location]);
         let destination_location = f.at(-0x148);
         let result = e
@@ -3439,7 +3442,10 @@ pub fn fn_006d3b40(e: &mut Engine, request: Ptr<PathingRequest>, out: Ptr) -> bo
             e.call(CLOSE_POINT_REQUEST_CONSTRUCT, &args![close]);
             e.call(REQUEST_COPY_TO, &args![request, close]);
             let destination = e.call(REQUEST_DESTINATION, &args![request]).u32();
-            fn_006d3ac0(e, Ptr::new(close), Ptr::new(destination));
+            e.call(
+                0x006d_3ac0,
+                &args![Ptr::<()>::new(close), Ptr::<()>::new(destination)],
+            );
             let minimum = e.call(0x006d_2c20, &args![request]).f32();
             e.call(REQUEST_SET_MINIMUM_DISTANCE, &args![close, minimum]);
             let maximum = e.call(0x006d_2c40, &args![request]).f32();
@@ -7660,7 +7666,10 @@ pub fn pathing_profile_pathing(
                 1 => {
                     let request = f.at(-0x1ac);
                     e.call(COVER_REQUEST_CONSTRUCT, &args![request]);
-                    fn_006d3ac0(e, Ptr::new(request), Ptr::new(location));
+                    e.call(
+                        0x006d_3ac0,
+                        &args![Ptr::<()>::new(request), Ptr::<()>::new(location)],
+                    );
                     let element = e.call(POINT_ARRAY_ELEMENT, &args![points, index]).u32();
                     e.call(0x006d_ad40, &args![request, element]);
                     let results = f.at(-0xbc);
@@ -7679,7 +7688,10 @@ pub fn pathing_profile_pathing(
                     );
                     let request = f.at(-0x2cc);
                     e.call(REQUEST_CONSTRUCT, &args![request]);
-                    fn_006d3ac0(e, Ptr::new(request), Ptr::new(location));
+                    e.call(
+                        0x006d_3ac0,
+                        &args![Ptr::<()>::new(request), Ptr::<()>::new(location)],
+                    );
                     e.call(0x006d_1bc0, &args![request, target]);
                     let solution = f.at(-0x21c);
                     e.call(SOLUTION_CONSTRUCT, &args![solution]);
@@ -8112,10 +8124,12 @@ pub fn fn_006db4f0(e: &mut Engine, this: Ptr, item: Ptr) -> u32 {
         &args![this, index.wrapping_mul(0xc).wrapping_add(buffer), 1u32],
     );
     let buffer = e.mem.u32(this.addr() + 4);
-    fn_006dbbb0(
-        e,
-        Ptr::new(index.wrapping_mul(0xc).wrapping_add(buffer)),
-        item,
+    e.call(
+        0x006d_bbb0,
+        &args![
+            Ptr::<()>::new(index.wrapping_mul(0xc).wrapping_add(buffer)),
+            item
+        ],
     );
     index
 }
@@ -16149,7 +16163,10 @@ mod tests {
         let cases: Vec<(Destructor, Calls)> = vec![
             (
                 fn_006dba80,
-                vec![(COVER_LOCATION_ARRAY_CLEAR, vec![0x3000, 1])],
+                vec![
+                    (0x006d_ae90, vec![0x3000]),
+                    (COVER_LOCATION_ARRAY_CLEAR, vec![0x3000, 1]),
+                ],
             ),
             (fn_006dbab0, vec![(SCRAP_ARRAY_BASE_DESTRUCT, vec![0x3000])]),
             (
@@ -16159,8 +16176,8 @@ mod tests {
                     (SCRAP_ARRAY_BASE_DESTRUCT, vec![0x3000]),
                 ],
             ),
-            (fn_006dbb10, vec![(ARRAY_CLEAR, vec![0x3000, 1])]),
-            (fn_006dbb80, vec![(ARRAY_CLEAR, vec![0x3000, 1])]),
+            (fn_006dbb10, vec![(0x006d_b3e0, vec![0x3000])]),
+            (fn_006dbb80, vec![(0x006d_b4d0, vec![0x3000])]),
             (
                 fn_006dbc00,
                 vec![(FLOAT_SIMPLE_ARRAY_DESTRUCT, vec![0x3000])],
@@ -16170,14 +16187,8 @@ mod tests {
                 fn_006dbc60,
                 vec![(CROSSED_TRIANGLE_SCRAP_ARRAY_BASE_DESTRUCT, vec![0x3000])],
             ),
-            (
-                fn_006dbc90,
-                vec![
-                    (ARRAY_CLEAR, vec![0x3000, 1]),
-                    (CROSSED_TRIANGLE_SCRAP_ARRAY_BASE_DESTRUCT, vec![0x3000]),
-                ],
-            ),
-            (fn_006dbcc0, vec![(ARRAY_CLEAR, vec![0x3000, 1])]),
+            (fn_006dbc90, vec![(0x006d_b950, vec![0x3000])]),
+            (fn_006dbcc0, vec![(0x006d_ba10, vec![0x3000])]),
         ];
         for (destructor, inner) in cases {
             let mut e = engine();
@@ -16215,6 +16226,7 @@ mod tests {
             vec![
                 (EDGE_PROXY_ARRAY_ADD_SLOT, vec![array]),
                 (EDGE_PROXY_ARRAY_CONSTRUCT, vec![array, entry, 1]),
+                (0x006d_bb40, vec![entry, item]),
                 (PATH_POINT_ASSIGN, vec![entry, item])
             ]
         );
@@ -16277,6 +16289,7 @@ mod tests {
             vec![
                 (ARRAY_ADD_SLOT, vec![array]),
                 (TRI_FAN_ARRAY_CONSTRUCT, vec![array, entry, 1]),
+                (0x006d_bbb0, vec![entry, item]),
                 (TRIANGLE_REFERENCE_ASSIGN, vec![entry, item])
             ]
         );
