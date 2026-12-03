@@ -4462,7 +4462,7 @@ pub fn struct_array_implementation_find(e: &mut Engine, this: u32, name: u32) ->
 pub fn struct_array_object_intern(e: &mut Engine, this: u32, out: u32, name: u32) -> u32 {
     let array = e.mem.u32(this + 0xc);
     let class = e.mem.u32(array + 0x18);
-    fn_00dc9570(e, Ptr::new(class), out, name);
+    e.call(0x00dc_9570, &args![class, out, name]);
     out
 }
 

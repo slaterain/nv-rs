@@ -78,6 +78,7 @@ pub mod height_field;
 pub mod hkdataobjectdict_e;
 pub mod hkdataobjectdict_f;
 pub mod hkdataobjectdict_g;
+pub mod hkdataobjectdict_d;
 pub mod keyframe;
 pub mod maths;
 pub mod mopp;
@@ -234,7 +235,6 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00c7_f750, maths::set_mul3(Ptr, Ptr, Ptr)),
         entry!(0x00cb_32a0, bodies::rigid_t_centre_in_world(Ptr, Ptr) -> Ptr),
         entry!(0x00d8_d030, solver::solve_constraints(u32, u32, u32, u32) -> u32),
-<<<<<<< HEAD
         entry!(0x00dc_b340, hkdataobjectdict_f::as_vec(u32, u32, u32) -> u32),
         entry!(0x00dc_b3d0, hkdataobjectdict_f::as_int(u32, u32) -> u64),
         entry!(0x00dc_b400, hkdataobjectdict_f::as_real(u32, u32) -> f64),
@@ -270,5 +270,20 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00dc_b490, hkdataobjectdict_e::struct_array_implementation_swizzle_object_member(u32, u32) -> u32),
         entry!(0x00dc_bc20, hkdataobjectdict_e::hk_data_object_dict_as_string(Ptr, u32) -> u32),
         entry!(0x00dc_bca0, hkdataobjectdict_e::hk_data_object_dict_as_object(Ptr, u32) -> u32),
+        entry!(0x00dc_8a60, hkdataobjectdict_d::as_array(Ptr, i32) -> u32),
+        entry!(0x00dc_9a80, hkdataobjectdict_d::vec_get_type(u32) -> u32),
+        entry!(0x00dc_9b00, hkdataobjectdict_d::vec_get_size(u32) -> i32),
+        entry!(0x00dc_a1c0, hkdataobjectdict_d::byte_array_construct(u32) -> u32),
+        entry!(0x00dc_72e0, hkdataobjectdict_d::set_class_version(Ptr, u32, i32)),
+        entry!(0x00dc_73a0, hkdataobjectdict_d::find_objects_by_exact_class(Ptr, u32, u32)),
+        entry!(0x00dc_73c0, hkdataobjectdict_d::find_objects_by_base_class(Ptr, u32, u32)),
+        entry!(0x00dc_9570, hkdataobjectdict_d::intern(Ptr, u32, u32) -> u32),
+        entry!(0x00dc_ad80, hkdataobjectdict_d::get_num_members(Ptr) -> i32),
+        entry!(0x00dc_bd10, hkdataobjectdict_d::as_real(Ptr, u32) -> f64),
+        entry!(0x00dc_a420, hkdataobjectdict_d::int_array_set_all_ov4(u32, u32, i32)),
+        entry!(0x00dc_a480, hkdataobjectdict_d::int_array_set_all_ov5(u32, u32, i32)),
+        entry!(0x00dc_a4e0, hkdataobjectdict_d::int_array_set_all_ov6(u32, u32, i32)),
+        entry!(0x00dc_a540, hkdataobjectdict_d::int_array_set_all_ov7(u32, u32, i32)),
+        entry!(0x00dc_7dc0, hkdataobjectdict_d::cast_object(Ptr, u32, u32)),
     ]
 }

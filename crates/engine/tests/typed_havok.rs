@@ -14,7 +14,11 @@
 use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
-use engine_typed::havok::{self, agents, bodies, bounds, casts, filter, gsk, height_field, hkdataobjectdict_e, hkdataobjectdict_f, hkdataobjectdict_g, keyframe, maths, mopp, motion, objects, shapes, solver, world};
+use engine_typed::havok::{
+    self, agents, bodies, bounds, casts, filter, gsk, height_field, hkdataobjectdict_d,
+    hkdataobjectdict_e, hkdataobjectdict_f, hkdataobjectdict_g, keyframe, maths, mopp, motion,
+    objects, shapes, solver, world,
+};
 use std::cell::Cell;
 
 const VT_FN: u32 = 0x00ff_2000;
@@ -5486,7 +5490,7 @@ fn struct_array(e: &mut Engine, records: u32, count: u32) -> u32 {
 }
 
 /// A `StructArrayImplementation::Object` (0x14 bytes) over `array` at index `index`.
-fn struct_object(e: &mut Engine, array: u32, index: u32) -> u32 {
+fn struct_object_at(e: &mut Engine, array: u32, index: u32) -> u32 {
     let object = block(e, 0x14, &[0x5555_5555; 5]);
     e.mem.set_u32(object + 0xc, array);
     e.mem.set_u32(object + 0x10, index);
@@ -5517,7 +5521,7 @@ fn record_array(e: &mut Engine, found: i32, impls: &[u32]) -> u32 {
 fn forwarding_object(e: &mut Engine, found: i32, impls: &[u32], index: u32) -> u32 {
     let records = record_array(e, found, impls);
     let array = struct_array(e, records, impls.len() as u32);
-    struct_object(e, array, index)
+    struct_object_at(e, array, index)
 }
 
 /// Three implementation arrays carrying `words(i)` at +4 each.
@@ -6362,6 +6366,410 @@ fn havok_data_object_dict_as_object() {
         let records: &[(u32, u32)] = if present { &[(0xa0, 0xa77a)] } else { &[] };
         let object = data_object(e, class, records, 1);
         vec![object, 0xa0]
+    })
+    .run()
+    .assert_same();
+}
+// ---- Batch 7: the data object dictionary's arrays and accessors ----
+
+/// The empty slot word of an `hkCachedHashMap` (`hkStringMapOperations::EMPTY`).
+const MAP_EMPTY: u32 = 0xffff_ffff;
+
+/// An empty `hkCachedHashMap` at `at` (0x10 bytes): a table of one empty hash slot and `m_hashMod`
+/// 0, so a lookup ends at the first slot and answers `hashMod + 1`.
+fn empty_string_map(e: &mut Engine, at: u32) {
+    let slots = e.mem.alloc(0xc);
+    e.mem.set_u32(slots, MAP_EMPTY);
+    e.mem.set_u32(at, slots);
+    e.mem.set_u32(at + 4, 0);
+    e.mem.set_u32(at + 8, 0);
+}
+
+/// The string map's hash of the C string at `address`: each byte (signed) added to 31 times the
+/// running hash.
+fn string_hash(e: &Engine, address: u32) -> u32 {
+    let mut hash = 0u32;
+    let mut at = address;
+    loop {
+        let byte = e.mem.u8(at);
+        if byte == 0 {
+            break;
+        }
+        hash = (byte as i8 as i32 as u32).wrapping_add(hash.wrapping_mul(31));
+        at = at.wrapping_add(1);
+    }
+    hash
+}
+
+/// A string map at `at` holding one entry, `key` -> `value`, in eight slots (the three parallel
+/// tables of hashes, keys and values).
+fn filled_string_map(e: &mut Engine, at: u32, key: u32, value: u32) {
+    const SLOTS: u32 = 8;
+    let table = e.mem.alloc(SLOTS * 12);
+    for k in 0..SLOTS * 3 {
+        e.mem.set_u32(table + 4 * k, MAP_EMPTY);
+    }
+    let hash = string_hash(e, key) & 0x7fff_ffff;
+    let slot = hash & (SLOTS - 1);
+    e.mem.set_u32(table + 4 * slot, hash);
+    e.mem.set_u32(table + 4 * (SLOTS + slot), key);
+    e.mem.set_u32(table + 4 * (2 * SLOTS + slot), value);
+    e.mem.set_u32(at, table);
+    e.mem.set_u32(at + 4, 1);
+    e.mem.set_u32(at + 8, SLOTS - 1);
+}
+
+#[test]
+fn havok_array_of_tuples_as_array() {
+    // The tuple size; the index.
+    Diff::new(entry!(0x00dc_8a60, hkdataobjectdict_d::as_array(Ptr, i32) -> u32))
+        .hk()
+        .inputs(&[
+            Input::Of(&[0, 1, 4, 0x10, 0x7fff_ffff]),
+            Input::Of(&[0, 1, 0xffff_ffff, 3, 0x7fff_ffff]),
+        ])
+        .setup(|e, c| {
+            batch_world(e);
+            let object = block(e, 0x40, &[0; 0x10]);
+            e.mem.set_i32(object + 0x24, c.word(0) as i32);
+            vec![object, c.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_vec_array_get_type() {
+    // The stride: each mapped code and others.
+    Diff::new(entry!(0x00dc_9a80, hkdataobjectdict_d::vec_get_type(u32) -> u32))
+        .hk()
+        .inputs(&[Input::Of(&[0, 4, 0xc, 0x10, 8, 0xffff_ffff])])
+        .setup(|e, c| {
+            batch_world(e);
+            let object = block(e, 0x40, &[0; 0x10]);
+            e.mem.set_u32(object + 0x18, c.word(0));
+            vec![object]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_vec_array_get_size() {
+    // The element count; the stride, 0 and -1 with i32::MIN among the divide faults.
+    Diff::new(entry!(0x00dc_9b00, hkdataobjectdict_d::vec_get_size(u32) -> i32))
+        .hk()
+        .expect_stops(|c| c.word(1) == 0 || (c.word(0) == 0x8000_0000 && c.word(1) == 0xffff_ffff))
+        .inputs(&[
+            Input::Of(&[0, 1, 0x10, 0x8000_0000, 0xffff_ffff]),
+            Input::Of(&[1, 2, 4, 0, 0xffff_ffff]),
+        ])
+        .setup(|e, c| {
+            batch_world(e);
+            let object = block(e, 0x40, &[0; 0x10]);
+            e.mem.set_i32(object + 0x10, c.word(0) as i32);
+            e.mem.set_i32(object + 0x18, c.word(1) as i32);
+            vec![object]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_byte_array_construct() {
+    Diff::new(entry!(
+        0x00dc_a1c0,
+        hkdataobjectdict_d::byte_array_construct(u32) -> u32
+    ))
+    .hk()
+    .inputs(&[Input::Word])
+    .setup(|e, _c| {
+        batch_world(e);
+        let object = block(e, 0x40, &[0x5555_5555; 0x10]);
+        vec![object]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_set_class_version() {
+    // The (unread) this; the class handle; the version.
+    Diff::new(entry!(
+        0x00dc_72e0,
+        hkdataobjectdict_d::set_class_version(Ptr, u32, i32)
+    ))
+    .hk()
+    .inputs(&[
+        Input::Word,
+        Input::Word,
+        Input::Of(&[0, 1, 0xffff_ffff, 0x7fff_ffff]),
+    ])
+    .setup(|e, c| {
+        batch_world(e);
+        let class = block(e, 0x40, &[0x5a5a_5a5a; 0x10]);
+        let handle = block(e, 4, &[class]);
+        vec![c.word(0), handle, c.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_find_objects_by_exact_class() {
+    // The this; the class name, null or a string; the out array.
+    Diff::new(entry!(
+        0x00dc_73a0,
+        hkdataobjectdict_d::find_objects_by_exact_class(Ptr, u32, u32)
+    ))
+    .hk()
+    .translation_calls_plainly(&[0x00dc_92d0])
+    .inputs(&[Input::Word, Input::Word, Input::Of(&[0, 1])])
+    .setup(|e, c| {
+        batch_world(e);
+        let world = block(e, 0x10, &[0; 4]);
+        let tracker = block(e, 0x88, &[0; 0x22]);
+        let out = block(e, 8, &[0x3333_3333; 2]);
+        let name = block(e, 8, &[0x41, 0]);
+        e.mem.set_u32(world + 8, tracker);
+        empty_string_map(e, tracker);
+        vec![world, if c.word(2) == 0 { 0 } else { name }, out]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_find_objects_by_base_class() {
+    // The this; the class name, null or a string; the out array.
+    Diff::new(entry!(
+        0x00dc_73c0,
+        hkdataobjectdict_d::find_objects_by_base_class(Ptr, u32, u32)
+    ))
+    .hk()
+    .translation_calls_plainly(&[0x00dc_92d0])
+    .inputs(&[Input::Word, Input::Word, Input::Of(&[0, 1])])
+    .setup(|e, c| {
+        batch_world(e);
+        let world = block(e, 0x10, &[0; 4]);
+        let tracker = block(e, 0x88, &[0; 0x22]);
+        let out = block(e, 8, &[0x3333_3333; 2]);
+        let name = block(e, 8, &[0x41, 0]);
+        e.mem.set_u32(world + 8, tracker);
+        empty_string_map(e, tracker);
+        vec![world, if c.word(2) == 0 { 0 } else { name }, out]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_data_object_dict_intern() {
+    // The this; the out word; null name or one already in the interned-name map.
+    Diff::new(entry!(0x00dc_9570, hkdataobjectdict_d::intern(Ptr, u32, u32) -> u32))
+        .hk()
+        .inputs(&[Input::Word, Input::Word, Input::Of(&[0, 1])])
+        .setup(|e, c| {
+            batch_world(e);
+            let class = block(e, 0x40, &[0x1111_1111; 0x10]);
+            let world = block(e, 0x10, &[0; 4]);
+            let tracker = block(e, 0x88, &[0; 0x22]);
+            let out = block(e, 8, &[0x2222_2222; 2]);
+            let name = block(e, 8, &[0x41, 0]);
+            e.mem.set_u32(class + 0xc, world);
+            e.mem.set_u32(world + 8, tracker);
+            if c.word(2) == 0 {
+                empty_string_map(e, tracker + 0x4c);
+                vec![class, out, 0]
+            } else {
+                filled_string_map(e, tracker + 0x4c, name, 0x1234_5678);
+                vec![class, out, name]
+            }
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_class_dict_get_num_members() {
+    // The chain's length: none, one, two, three parents.
+    Diff::new(entry!(
+        0x00dc_ad80,
+        hkdataobjectdict_d::get_num_members(Ptr) -> i32
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, c| {
+        batch_world(e);
+        let mut chain = Vec::new();
+        for k in 0..4u32 {
+            let class = block(e, 0x40, &[0; 0x10]);
+            let count = (k as i32).wrapping_mul(0x1111_1111).wrapping_add(1);
+            e.mem.set_i32(class + 0x2c, count);
+            chain.push(class);
+        }
+        let depth = (c.word(0) as usize) % 4;
+        for k in 0..depth {
+            e.mem.set_u32(chain[k] + 0x18, chain[k + 1]);
+        }
+        vec![chain[0]]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_data_object_dict_as_real() {
+    // The this; the name; the stored float's bits; a class that has the member or none.
+    Diff::new(entry!(0x00dc_bd10, hkdataobjectdict_d::as_real(Ptr, u32) -> f64))
+        .hk()
+        .translation_calls_plainly(&[0x00dc_ba40])
+        .inputs(&[
+            Input::Word,
+            Input::Word,
+            Input::Of(&[0, 0x3f80_0000, 0x7fc0_0001, 0x8000_0000, 0x4120_0000]),
+            Input::Of(&[0, 1]),
+        ])
+        .setup(|e, c| {
+            batch_world(e);
+            let base = block(e, 0x60, &[0; 0x18]);
+            let object = block(e, 0x40, &[0; 0x10]);
+            let name = block(e, 8, &[0x42, 0]);
+            // The value slot is `(index << 4) + members + 8`: for index 0 at base + 0x18, for the
+            // missing record's -1 at base + 8.
+            let members = base + 0x10;
+            e.mem.set_u32(base + 8, 0x1111_1111);
+            e.mem.set_u32(base + 0x18, c.word(2));
+            e.mem.set_u32(object + 0x10, members);
+            e.mem.set_u32(object + 0x14, 1);
+            e.mem.set_u32(members, name);
+            if c.word(3) == 0 {
+                e.mem.set_u32(object + 0xc, 0);
+            } else {
+                let class = block(e, 0x40, &[0; 0x10]);
+                let records = block(e, 0x40, &[0; 0x10]);
+                e.mem.set_u32(class + 0x28, records);
+                e.mem.set_u32(class + 0x2c, 1);
+                e.mem.set_u32(records, name);
+                e.mem.set_u32(object + 0xc, class);
+            }
+            vec![object, name]
+        })
+        .run()
+        .assert_same();
+}
+
+/// Counts for the int array setters: negative, zero, one, two and three.
+const SET_ALL_COUNTS: &[u32] = &[0xffff_ffff, 0, 1, 2, 3];
+/// Capacity words for the int array setters: not owning, empty owning, room for three.
+const SET_ALL_CAPACITY: &[u32] = &[0x8000_0000, 0, 8];
+
+/// What the four int array setters share: the this, the source, the count and the capacity word.
+fn set_all_steps(d: Diff) -> Diff {
+    d.hk()
+        .inputs(&[
+            Input::Word,
+            Input::Word,
+            Input::Of(SET_ALL_COUNTS),
+            Input::Of(SET_ALL_CAPACITY),
+        ])
+        .setup(|e, c| {
+            batch_world(e);
+            let object = block(e, 0x40, &[0x4444_4444; 0x10]);
+            let data = e.mem.alloc(0x100);
+            let source = block(
+                e,
+                0x40,
+                &[
+                    0x1122_3344,
+                    0x5566_7788,
+                    0x99aa_bbcc,
+                    0xddee_ff00,
+                    0x0f1e_2d3c,
+                    0x4b5a_6978,
+                    0x8796_a5b4,
+                    0xc3d2_e1f0,
+                    0x1357_9bdf,
+                    0x2468_ace0,
+                    0xdead_beef,
+                    0xcafe_babe,
+                    0x0102_0304,
+                    0x0506_0708,
+                    0x090a_0b0c,
+                    0x0d0e_0f10,
+                ],
+            );
+            e.mem.set_u32(object + 0xc, data);
+            e.mem.set_u32(object + 0x10, 0);
+            e.mem.set_u32(object + 0x14, c.word(3));
+            vec![object, source, c.word(2)]
+        })
+}
+
+#[test]
+fn havok_int_array_set_all_ov4() {
+    Diff::new(entry!(
+        0x00dc_a420,
+        hkdataobjectdict_d::int_array_set_all_ov4(u32, u32, i32)
+    ))
+    .with(set_all_steps)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_int_array_set_all_ov5() {
+    Diff::new(entry!(
+        0x00dc_a480,
+        hkdataobjectdict_d::int_array_set_all_ov5(u32, u32, i32)
+    ))
+    .with(set_all_steps)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_int_array_set_all_ov6() {
+    Diff::new(entry!(
+        0x00dc_a4e0,
+        hkdataobjectdict_d::int_array_set_all_ov6(u32, u32, i32)
+    ))
+    .with(set_all_steps)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_int_array_set_all_ov7() {
+    Diff::new(entry!(
+        0x00dc_a540,
+        hkdataobjectdict_d::int_array_set_all_ov7(u32, u32, i32)
+    ))
+    .with(set_all_steps)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_cast_object() {
+    // The this; the new class (unused while the object's class is null).
+    Diff::new(entry!(
+        0x00dc_7dc0,
+        hkdataobjectdict_d::cast_object(Ptr, u32, u32)
+    ))
+    .hk()
+    .translation_calls_plainly(&[0x00dc_ab50])
+    .inputs(&[Input::Word, Input::Word])
+    .setup(|e, c| {
+        batch_world(e);
+        let world = block(e, 0x10, &[0; 4]);
+        let tracker = block(e, 0x88, &[0; 0x22]);
+        // A stand-in whose class slot (8) answers the word at +4, here 0.
+        let object = object(e, 0x10, &[], &[0]);
+        let first = block(e, 8, &[object, 0]);
+        let second = block(e, 8, &[c.word(0), 0]);
+        e.mem.set_u32(world + 8, tracker);
+        vec![world, first, second]
     })
     .run()
     .assert_same();
