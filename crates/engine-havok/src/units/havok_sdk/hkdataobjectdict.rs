@@ -1322,7 +1322,7 @@ pub fn hk_data_world_dict_rename_class(
 /// with the tracker and the result array `out`.
 pub fn hk_data_world_dict_find_all_classes(e: &mut Engine, this: Ptr<HkDataWorldDict>, out: u32) {
     let tracker_address = world_tracker(e, this);
-    object_tracker_find_tracked_classes(e, tracker_address, out);
+    e.call(0x00dc_9240, &args![tracker_address, out]);
 }
 
 // Translated from 00dc73a0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -3285,7 +3285,7 @@ pub fn hk_data_object_dict_assign_ov6(
     values: u32,
     count: i32,
 ) {
-    let member_type = fn_00dc73e0(e, count as u32);
+    let member_type = e.call(0x00dc_73e0, &args![count as u32]).u32();
     e.with_stack(8, |e, access| {
         hk_data_object_dict_write_access(e, this, access.addr(), name, member_type);
         let allocator = router_allocator(e);
@@ -5073,7 +5073,7 @@ pub fn hk_data_object_dict_as_vec(
     name: u32,
     count: u32,
 ) -> u32 {
-    let member_type = fn_00dc73e0(e, count);
+    let member_type = e.call(0x00dc_73e0, &args![count]).u32();
     e.with_stack(8, |e, access| {
         hk_data_object_dict_read_access(e, this, access.addr(), name, member_type);
         let slot = object_dict_value_slot(e, this, access.addr());
