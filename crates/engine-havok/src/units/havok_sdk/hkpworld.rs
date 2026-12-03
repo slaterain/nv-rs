@@ -3903,7 +3903,7 @@ pub fn hkp_world_add_constraint(e: &mut Engine, this: Ptr<HkpWorld>, constraint:
     if e.vcall(constraint, 0x18, &args![]).u32() == 1 {
         let action = e.mem.u32(constraint + 0x44);
         if e.mem.u32(action + 8) == 0 {
-            hkp_world_add_action(e, this, action);
+            e.call(0x00c9_7370, &args![this, action]);
         }
         let data = e.mem.u32(constraint + 0xc);
         e.vcall(data, 0x40, &args![]);
@@ -3943,7 +3943,7 @@ pub fn hkp_world_remove_constraint(
     if e.vcall(constraint, 0x18, &args![]).u32() == 1 {
         let action = e.mem.u32(constraint + 0x44);
         if e.mem.u32(action + 8) == this.addr() {
-            hkp_world_remove_action_immediately(e, this, action);
+            e.call(0x00c9_7510, &args![this, action]);
         }
     }
     e.call(ADD_REFERENCE, &args![constraint]);
@@ -3965,7 +3965,7 @@ pub fn hkp_world_remove_action(e: &mut Engine, this: Ptr<HkpWorld>, action: u32)
         });
         return;
     }
-    hkp_world_remove_action_immediately(e, this, action);
+    e.call(0x00c9_7510, &args![this, action]);
 }
 
 // Translated from 00c98310 (decompiled, FalloutNV.exe 1.4.0.525)
