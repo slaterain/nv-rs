@@ -76,6 +76,7 @@ pub mod filter;
 pub mod gsk;
 pub mod height_field;
 pub mod hkpworld_a;
+pub mod hkpworld_b;
 pub mod keyframe;
 pub mod maths;
 pub mod mopp;
@@ -247,5 +248,20 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00c9_17f0, hkpworld_a::null_phantom_listener(Ptr, u32)),
         entry!(0x00c9_1840, hkpworld_a::null_island_activation_listener(Ptr, u32)),
         entry!(0x00c9_3570, hkpworld_a::memory_watch_dog(Ptr) -> Ptr),
+        entry!(0x00c9_0f30, hkpworld_b::multithread_config_new(Ptr) -> Ptr),
+        entry!(0x00c9_11d0, hkpworld_b::lock_island_for_constraint_update(Ptr, u32)),
+        entry!(0x00c9_1210, hkpworld_b::unlock_island_for_constraint_update(Ptr, u32)),
+        entry!(0x00c9_18e0, hkpworld_b::remove_world_post_simulation_listener(Ptr, u32)),
+        entry!(0x00c9_1a20, hkpworld_b::remove_contact_listener(Ptr, u32)),
+        entry!(0x00c9_1a70, hkpworld_b::remove_world_deletion_listener(Ptr, u32)),
+        entry!(0x00c9_37a0, hkpworld_b::push_action_listener(Ptr, u32)),
+        entry!(0x00c9_37e0, hkpworld_b::push_constraint_listener(Ptr, u32)),
+        entry!(0x00c9_3820, hkpworld_b::push_entity_listener(Ptr, u32)),
+        entry!(0x00c9_3860, hkpworld_b::push_phantom_listener(Ptr, u32)),
+        entry!(0x00c9_38a0, hkpworld_b::push_island_activation_listener(Ptr, u32)),
+        entry!(0x00c9_3920, hkpworld_b::add_world_post_simulation_listener(Ptr, u32)),
+        entry!(0x00c9_3a20, hkpworld_b::push_collision_listener(Ptr, u32)),
+        entry!(0x00c9_3a60, hkpworld_b::push_world_deletion_listener(Ptr, u32)),
+        entry!(0x00c9_82d0, hkpworld_b::bool_out(Ptr, u32, u32, u32) -> u32),
     ]
 }

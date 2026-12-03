@@ -14,10 +14,7 @@
 use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
-use engine_typed::havok::{
-    self, agents, bodies, bounds, casts, filter, gsk, height_field, hkpworld_a, keyframe, maths,
-    mopp, motion, objects, shapes, solver, world,
-};
+use engine_typed::havok::{self, agents, bodies, bounds, casts, filter, gsk, height_field, hkpworld_a, hkpworld_b, keyframe, maths, mopp, motion, objects, shapes, solver, world};
 use std::cell::Cell;
 
 const VT_FN: u32 = 0x00ff_2000;
@@ -5723,4 +5720,309 @@ fn havok_world_memory_watch_dog() {
         .setup(|e, c| vec![hkp_world(e, &[(0x50, c.word(0))])])
         .run()
         .assert_same();
+}
+
+// ---- hkpWorld's listener arrays, lock and small accessors ----
+
+/// A zeroed `hkpWorld` block (0x350 bytes) for the listener, lock and accessor functions.
+fn hkpworld(e: &mut Engine) -> u32 {
+    block(e, 0x350, &[0; 0xd4])
+}
+
+/// The `EnterCriticalSection` and `LeaveCriticalSection` import slots.
+const ENTER_CRITICAL_SECTION: u32 = 0x00fd_f05c;
+const LEAVE_CRITICAL_SECTION: u32 = 0x00fd_f100;
+
+/// Nulls a listener in the array at `offset`: an empty array, a match at each index, no match, and
+/// the array's word before its storage when nothing matches.
+fn remove_listener_setup(offset: u32) -> impl Fn(&mut Engine, &Case) -> Vec<u32> {
+    move |e, c| {
+        let world = hkpworld(e);
+        // The word before the array's storage (index -1 of the original) is a sentinel.
+        let base = block(e, 0x40, &[0xaaaa_aaaa; 16]);
+        let data = base + 4;
+        for k in 0..3u32 {
+            e.mem.set_u32(data + 4 * k, 0x101 + k);
+        }
+        e.mem.set_u32(world + offset, data);
+        e.mem.set_u32(world + offset + 4, c.word(1));
+        e.mem.set_u32(world + offset + 8, 3);
+        vec![world, c.word(0)]
+    }
+}
+
+/// Appends a listener to the array at `offset`: room to spare, a full array grown through the
+/// allocator (owned and not), an empty one, and the value pushed.
+fn push_listener_setup(offset: u32) -> impl Fn(&mut Engine, &Case) -> Vec<u32> {
+    move |e, c| {
+        batch_world(e);
+        e.register(0x00ec_44d0, words_slot);
+        let world = hkpworld(e);
+        let data = block(e, 0x40, &[0x6666_6666; 16]);
+        let flags = if c.word(3) == 1 {
+            c.word(2)
+        } else {
+            c.word(2) | 0x8000_0000
+        };
+        e.mem.set_u32(world + offset, data);
+        e.mem.set_u32(world + offset + 4, c.word(1));
+        e.mem.set_u32(world + offset + 8, flags);
+        vec![world, c.word(0)]
+    }
+}
+
+/// Calls the import at `import_slot` on the critical section at +0xb8 when it is set, or does
+/// nothing when it is not.
+fn critical_section_setup(import_slot: u32) -> impl Fn(&mut Engine, &Case) -> Vec<u32> {
+    move |e, c| {
+        let world = hkpworld(e);
+        let section = block(e, 4, &[0x1234_5678]);
+        e.mem
+            .set_u32(world + 0xb8, if c.word(0) == 1 { section } else { 0 });
+        e.register(import_slot, words_slot);
+        vec![world, 0]
+    }
+}
+
+#[test]
+fn havok_hkpworld_b_multithread_config_new() {
+    Diff::new(entry!(
+        0x00c9_0f30,
+        hkpworld_b::multithread_config_new(Ptr) -> Ptr
+    ))
+    .hk()
+    .inputs(&[])
+    .setup(|e, _| {
+        let this = hkpworld(e);
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_hkpworld_b_lock_island_for_constraint_update() {
+    Diff::new(entry!(
+        0x00c9_11d0,
+        hkpworld_b::lock_island_for_constraint_update(Ptr, u32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(critical_section_setup(ENTER_CRITICAL_SECTION))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_hkpworld_b_unlock_island_for_constraint_update() {
+    Diff::new(entry!(
+        0x00c9_1210,
+        hkpworld_b::unlock_island_for_constraint_update(Ptr, u32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(critical_section_setup(LEAVE_CRITICAL_SECTION))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_hkpworld_b_remove_world_post_simulation_listener() {
+    Diff::new(entry!(
+        0x00c9_18e0,
+        hkpworld_b::remove_world_post_simulation_listener(Ptr, u32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0x102, 0x999, 0x101]), Input::Of(&[0, 1, 3])])
+    .setup(remove_listener_setup(0x164))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_hkpworld_b_remove_contact_listener() {
+    Diff::new(entry!(
+        0x00c9_1a20,
+        hkpworld_b::remove_contact_listener(Ptr, u32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0x102, 0x999, 0x101]), Input::Of(&[0, 1, 3])])
+    .setup(remove_listener_setup(0x1a0))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_hkpworld_b_remove_world_deletion_listener() {
+    Diff::new(entry!(
+        0x00c9_1a70,
+        hkpworld_b::remove_world_deletion_listener(Ptr, u32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0x102, 0x999, 0x101]), Input::Of(&[0, 1, 3])])
+    .setup(remove_listener_setup(0x14c))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_hkpworld_b_push_action_listener() {
+    Diff::new(entry!(
+        0x00c9_37a0,
+        hkpworld_b::push_action_listener(Ptr, u32)
+    ))
+    .hk()
+    .inputs(&[
+        Input::Of(&[0, 0x1234_5678, 0xffff_ffff]),
+        Input::Of(&[0, 2, 3]),
+        Input::Of(&[0, 3, 4]),
+        Input::Of(&[1, 0]),
+    ])
+    .setup(push_listener_setup(0x11c))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_hkpworld_b_push_constraint_listener() {
+    Diff::new(entry!(
+        0x00c9_37e0,
+        hkpworld_b::push_constraint_listener(Ptr, u32)
+    ))
+    .hk()
+    .inputs(&[
+        Input::Of(&[0, 0x1234_5678, 0xffff_ffff]),
+        Input::Of(&[0, 2, 3]),
+        Input::Of(&[0, 3, 4]),
+        Input::Of(&[1, 0]),
+    ])
+    .setup(push_listener_setup(0x140))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_hkpworld_b_push_entity_listener() {
+    Diff::new(entry!(
+        0x00c9_3820,
+        hkpworld_b::push_entity_listener(Ptr, u32)
+    ))
+    .hk()
+    .inputs(&[
+        Input::Of(&[0, 0x1234_5678, 0xffff_ffff]),
+        Input::Of(&[0, 2, 3]),
+        Input::Of(&[0, 3, 4]),
+        Input::Of(&[1, 0]),
+    ])
+    .setup(push_listener_setup(0x128))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_hkpworld_b_push_phantom_listener() {
+    Diff::new(entry!(
+        0x00c9_3860,
+        hkpworld_b::push_phantom_listener(Ptr, u32)
+    ))
+    .hk()
+    .inputs(&[
+        Input::Of(&[0, 0x1234_5678, 0xffff_ffff]),
+        Input::Of(&[0, 2, 3]),
+        Input::Of(&[0, 3, 4]),
+        Input::Of(&[1, 0]),
+    ])
+    .setup(push_listener_setup(0x134))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_hkpworld_b_push_island_activation_listener() {
+    Diff::new(entry!(
+        0x00c9_38a0,
+        hkpworld_b::push_island_activation_listener(Ptr, u32)
+    ))
+    .hk()
+    .inputs(&[
+        Input::Of(&[0, 0x1234_5678, 0xffff_ffff]),
+        Input::Of(&[0, 2, 3]),
+        Input::Of(&[0, 3, 4]),
+        Input::Of(&[1, 0]),
+    ])
+    .setup(push_listener_setup(0x158))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_hkpworld_b_add_world_post_simulation_listener() {
+    Diff::new(entry!(
+        0x00c9_3920,
+        hkpworld_b::add_world_post_simulation_listener(Ptr, u32)
+    ))
+    .hk()
+    .inputs(&[
+        Input::Of(&[0, 0x1234_5678, 0xffff_ffff]),
+        Input::Of(&[0, 2, 3]),
+        Input::Of(&[0, 3, 4]),
+        Input::Of(&[1, 0]),
+    ])
+    .setup(push_listener_setup(0x164))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_hkpworld_b_push_collision_listener() {
+    Diff::new(entry!(
+        0x00c9_3a20,
+        hkpworld_b::push_collision_listener(Ptr, u32)
+    ))
+    .hk()
+    .inputs(&[
+        Input::Of(&[0, 0x1234_5678, 0xffff_ffff]),
+        Input::Of(&[0, 2, 3]),
+        Input::Of(&[0, 3, 4]),
+        Input::Of(&[1, 0]),
+    ])
+    .setup(push_listener_setup(0x1a0))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_hkpworld_b_push_world_deletion_listener() {
+    Diff::new(entry!(
+        0x00c9_3a60,
+        hkpworld_b::push_world_deletion_listener(Ptr, u32)
+    ))
+    .hk()
+    .inputs(&[
+        Input::Of(&[0, 0x1234_5678, 0xffff_ffff]),
+        Input::Of(&[0, 2, 3]),
+        Input::Of(&[0, 3, 4]),
+        Input::Of(&[1, 0]),
+    ])
+    .setup(push_listener_setup(0x14c))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_hkpworld_b_bool_out() {
+    // The byte written at either word of the output block.
+    Diff::new(entry!(
+        0x00c9_82d0,
+        hkpworld_b::bool_out(Ptr, u32, u32, u32) -> u32
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, c| {
+        let this = hkpworld(e);
+        let out = block(e, 8, &[0xaaaa_aaaa, 0xbbbb_bbbb]);
+        vec![this, out + 4 * c.word(0), 0x1111, 0x2222]
+    })
+    .run()
+    .assert_same();
 }
