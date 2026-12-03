@@ -76,6 +76,7 @@ pub mod pathfind_los_fields;
 pub mod pathfind_misc;
 pub mod pathfind_request_fields;
 pub mod pathfind_solvers_a;
+pub mod pathfind_solvers_b;
 pub mod pathfind_solvers_c;
 pub mod pause_control;
 pub mod point;
@@ -640,6 +641,19 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006d_33c0, pathfind_solvers_c::random_point_near_origin(Ptr, Ptr)),
         entry!(0x006d_6f80, pathfind_solvers_c::find_closest_point_on_navmesh(u32, u32, Ptr, Ptr) -> bool),
         entry!(0x006d_b540, pathfind_solvers_c::float_array_insert(Ptr, u32, Ptr)),
+        // The solvers and arrays of pathfind: the teleport-door and low-path lengths, the navmesh
+        // normal and height of a location, the cell form query, and the scrap-heap, candidate and
+        // cover-location arrays' constructors and appends.
+        entry!(0x006d_4eb0, pathfind_solvers_b::compute_teleport_door_path_length(Ptr, Ptr, f32, u32, u32) -> f32),
+        entry!(0x006d_6200, pathfind_solvers_b::compute_low_path_distance(Ptr, Ptr, Ptr) -> bool),
+        entry!(0x006d_9100, pathfind_solvers_b::get_navmesh_normal_for_location(Ptr, Ptr) -> bool),
+        entry!(0x006d_9350, pathfind_solvers_b::query_cell_form(Ptr, u32, f32, Ptr) -> u32),
+        entry!(0x006d_97b0, pathfind_solvers_b::get_nav_mesh_z_for_location(Ptr, Ptr, Ptr, Ptr) -> bool),
+        entry!(0x006d_b290, pathfind_solvers_b::scrap_array_ctor(Ptr, u32, u32, u32) -> Ptr),
+        entry!(0x006d_b400, pathfind_solvers_b::candidate_array_add(Ptr, Ptr) -> u32),
+        entry!(0x006d_b7a0, pathfind_solvers_b::float_scrap_array_ctor(Ptr, u32, u32, u32) -> Ptr),
+        entry!(0x006d_b890, pathfind_solvers_b::crossed_triangle_scrap_array_ctor(Ptr, u32, u32, u32) -> Ptr),
+        entry!(0x006d_bd90, pathfind_solvers_b::cover_location_array_add(Ptr, Ptr) -> u32),
         // Small navmeshpovsearch helpers.
         entry!(0x0069_f920, pov_search_misc::append_node(Ptr, u32, u32) -> u32),
         // The obstacle manager's update queues and Havok listeners.
