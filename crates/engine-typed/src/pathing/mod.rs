@@ -70,6 +70,7 @@ pub mod pathfind_accessors;
 pub mod pathfind_array_deleters;
 pub mod pathfind_cover;
 pub mod pathfind_cover_arrays;
+pub mod pathfind_cover_objects;
 pub mod pathfind_los_fields;
 pub mod pathfind_misc;
 pub mod pathfind_request_fields;
@@ -606,6 +607,17 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006d_b3b0, pathfind_cover_arrays::candidate_array_ctor(Ptr<SimpleArray>) -> Ptr<SimpleArray>),
         entry!(0x006d_b3e0, pathfind_cover_arrays::candidate_array_dtor(Ptr<SimpleArray>)),
         entry!(0x006d_b4a0, pathfind_cover_arrays::tri_fan_array_ctor(Ptr<SimpleArray>) -> Ptr<SimpleArray>),
+        // The cover objects of pathfind.
+        entry!(0x006d_3200, pathfind_cover_objects::cover_location_new(Ptr<PathingCoverLocation>) -> Ptr<PathingCoverLocation>),
+        entry!(0x006d_32c0, pathfind_cover_objects::cover_location_destruct(Ptr<PathingCoverLocation>)),
+        entry!(0x006d_32e0, pathfind_cover_objects::combat_cover_search_info_new(Ptr) -> Ptr),
+        entry!(0x006d_3370, pathfind_cover_objects::combat_cover_location_scalar_deleting_dtor(Ptr<CombatCoverLocation>, u32) -> Ptr<CombatCoverLocation>),
+        entry!(0x006d_4ce0, pathfind_cover_objects::assign_triangle_record(Ptr, Ptr) -> Ptr),
+        entry!(0x006d_61e0, pathfind_cover_objects::set_avoid_node_array(Ptr, u32)),
+        entry!(0x006d_6e50, pathfind_cover_objects::cover_location_new_at(Ptr<PathingCoverLocation>, u32, u32, u16) -> Ptr<PathingCoverLocation>),
+        entry!(0x006d_7a20, pathfind_cover_objects::holder_differs(Ptr, Ptr) -> bool),
+        entry!(0x006d_8910, pathfind_cover_objects::open_edge_count(Ptr, u16) -> u8),
+        entry!(0x006d_adb0, pathfind_cover_objects::avoid_node_array_assign(Ptr, u32) -> Ptr),
         // The pathfind helpers: navmesh slots and score entries, navmesh collection, box overlap,
         // line of sight and a point copy.
         entry!(0x006d_89b0, pathfind_misc::navmesh_slot(Ptr<layout::PathingLOSMap>, u32) -> Ptr),

@@ -21,9 +21,9 @@ use engine_typed::pathing::{
     manager_state, max_cost, mesh_util, navmesh, navmesh_misc, navmesh_records, obstacle,
     obstacle_data, obstacle_listener_ctors, obstacle_listeners, obstacle_manager, obstacle_ops,
     pathfind, pathfind_accessors, pathfind_array_deleters, pathfind_cover, pathfind_cover_arrays,
-    pathfind_los_fields, pathfind_misc, pathfind_request_fields, point, pov, pov_arrays, pov_search,
-    pov_search_misc, request, search, search_variants, smoother_arrays, smoother_pov,
-    task_messages, triangle,
+    pathfind_cover_objects, pathfind_los_fields, pathfind_misc, pathfind_request_fields, point, pov,
+    pov_arrays, pov_search, pov_search_misc, request, search, search_variants, smoother_arrays,
+    smoother_pov, task_messages, triangle,
 };
 use std::cell::Cell;
 
@@ -699,8 +699,6 @@ const PLAIN: &[(u32, &[u32])] = &[
     (0x006b_9b10, &[0x0040_19d0]),
     (0x006b_9e90, &[0x0040_8860]),
     (0x006b_b570, &[0x0040_19d0]),
-    (0x006d_3150, &[0x006d_3200]),
-    (0x006d_33a0, &[0x006d_32c0]),
     (0x006d_bae0, &[0x006d_b350]),
     (0x006d_6f40, &[0x006b_7850, 0x006b_78b0]),
     (0x006d_b4f0, &[0x006d_bbb0]),
@@ -9675,6 +9673,306 @@ fn candidate_entry_assign() {
                 .set_u32(other + off, case.word(0).wrapping_add(0x5500_0000) ^ off);
         }
         vec![this, other]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- The cover objects of pathfind ----
+
+#[test]
+fn cover_location_destruct() {
+    Diff::new(entry!(
+        0x006d_32c0,
+        pathfind_cover_objects::cover_location_destruct(Ptr<_>)
+    ))
+    .common()
+    .plain(0x006d_32c0)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        e.register(0x004f_f7e0, |e, a| {
+            log(e, 0x004f_f7e0, a[0]);
+            ret(0)
+        });
+        let this = e.mem.alloc(0x54);
+        for off in (0..0x54).step_by(4) {
+            e.mem.set_u32(this + off, case.word(0).wrapping_add(off));
+        }
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn cover_location_new() {
+    Diff::new(entry!(
+        0x006d_3200,
+        pathfind_cover_objects::cover_location_new(Ptr<_>) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x006d_3200)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        let this = e.mem.alloc(0x54);
+        for off in (0..0x54).step_by(4) {
+            e.mem.set_u32(this + off, 0x6b6b_6b6b ^ case.word(0));
+        }
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn combat_cover_search_info_new() {
+    Diff::new(entry!(
+        0x006d_32e0,
+        pathfind_cover_objects::combat_cover_search_info_new(Ptr) -> Ptr
+    ))
+    .common()
+    .plain(0x006d_32e0)
+    .inputs(&[Input::Word, Input::F32])
+    .setup(|e, case| {
+        stand_ins(e);
+        e.map(0x011f_4000, 0x1000);
+        for i in 0..3u32 {
+            e.mem.set_u32(
+                0x011f_426c + 4 * i,
+                case.word(0)
+                    .wrapping_add(0x1111_1111u32.wrapping_mul(i + 1)),
+            );
+        }
+        e.map(0x0106_c000, 0x1000);
+        e.mem.set_u32(0x0106_cb30, bits(case, 1));
+        e.register(0x0043_5de0, |e, a| {
+            log(e, 0x0043_5de0, a[0]);
+            log(e, 0x0043_5de0, a[1]);
+            ret(a[0])
+        });
+        // 006dae60 is native now: its own cover-location array init is stubbed instead.
+        e.register(0x006d_c070, |e, a| {
+            log(e, 0x006d_c070, a[0]);
+            log(e, 0x006d_c070, a[1]);
+            log(e, 0x006d_c070, a[2]);
+            ret(a[0])
+        });
+        let this = e.mem.alloc(0x3c);
+        for off in (0..0x3c).step_by(4) {
+            e.mem.set_u32(this + off, 0xdead_beef ^ case.word(0));
+        }
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn combat_cover_location_scalar_deleting_dtor() {
+    Diff::new(entry!(
+        0x006d_3370,
+        pathfind_cover_objects::combat_cover_location_scalar_deleting_dtor(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x006d_3370)
+    .inputs(&[Input::Word, Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        e.register(0x004f_f7e0, |e, a| {
+            log(e, 0x004f_f7e0, a[0]);
+            ret(0)
+        });
+        e.register(0x0040_1030, |e, a| {
+            log(e, 0x0040_1030, a[0]);
+            ret(0)
+        });
+        let this = e.mem.alloc(0x78);
+        for off in (0..0x78).step_by(4) {
+            e.mem.set_u32(this + off, case.word(0).wrapping_add(off));
+        }
+        vec![this, case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn cover_location_new_at() {
+    Diff::new(entry!(
+        0x006d_6e50,
+        pathfind_cover_objects::cover_location_new_at(Ptr<_>, u32, u32, u16) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x006d_6e50)
+    .inputs(&[Input::Word, Input::Word, Input::Word, Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        e.register(0x006d_d010, |e, a| {
+            for word in a.iter().take(4) {
+                log(e, 0x006d_d010, *word);
+            }
+            ret(a[0])
+        });
+        let this = e.mem.alloc(0x54);
+        for off in (0..0x54).step_by(4) {
+            e.mem.set_u32(this + off, 0x5a5a_5a5a ^ case.word(0));
+        }
+        vec![this, case.word(1), case.word(2), case.word(3)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn open_edge_count() {
+    Diff::new(entry!(
+        0x006d_8910,
+        pathfind_cover_objects::open_edge_count(Ptr, u16) -> u8
+    ))
+    .common()
+    .plain(0x006d_8910)
+    .inputs(&[Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, case| {
+        stand_ins(e);
+        let mesh = e.mem.alloc(0x108);
+        let data = e.mem.alloc(0x40);
+        e.mem.set_u32(mesh + 0x3c, data);
+        // Triangle i has a neighbour on edge e exactly when e < i (mod 4): the counts 0 to 3.
+        for i in 0..4u32 {
+            let record = data + 0x10 * i;
+            for edge in 0..3u32 {
+                let link = if edge < i % 4 { 0u16 } else { 0xffff };
+                e.mem.set_u16(record + 6 + 2 * edge, link);
+            }
+        }
+        vec![mesh, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn holder_differs() {
+    Diff::new(entry!(
+        0x006d_7a20,
+        pathfind_cover_objects::holder_differs(Ptr, Ptr) -> bool
+    ))
+    .common()
+    .plain(0x006d_7a20)
+    .inputs(&[Input::Word, Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        let a = e.mem.alloc(8);
+        let b = e.mem.alloc(8);
+        e.mem.set_u32(a, case.word(0));
+        e.mem.set_u32(b, case.word(1));
+        vec![a, b]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn assign_triangle_record() {
+    Diff::new(entry!(
+        0x006d_4ce0,
+        pathfind_cover_objects::assign_triangle_record(Ptr, Ptr) -> Ptr
+    ))
+    .common()
+    .plain(0x006d_4ce0)
+    .inputs(&[Input::Word, Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        let this = e.mem.alloc(0x10);
+        let other = e.mem.alloc(0x10);
+        for off in 0..0x10u32 {
+            e.mem.set_u8(this + off, 0xa5 ^ case.word(0) as u8);
+            e.mem.set_u8(other + off, 0x5a ^ case.word(1) as u8);
+        }
+        vec![this, other]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn set_avoid_node_array() {
+    Diff::new(entry!(
+        0x006d_61e0,
+        pathfind_cover_objects::set_avoid_node_array(Ptr, u32)
+    ))
+    .common()
+    .plain(0x006d_61e0)
+    .inputs(&[Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, case| {
+        stand_ins(e);
+        e.register(0x0040_1970, |e, a| {
+            log(e, 0x0040_1970, a[0]);
+            ret(0)
+        });
+        e.register(0x0040_f6e0, |e, a| {
+            log(e, 0x0040_f6e0, a[0]);
+            ret(0)
+        });
+        let old = e.mem.alloc(0x20);
+        let new = e.mem.alloc(0x20);
+        for off in (0..0x20).step_by(4) {
+            e.mem.set_u32(old + off, 0xaaaa_0000 ^ off);
+            e.mem.set_u32(new + off, 0xbbbb_0000 ^ off);
+        }
+        let this = e.mem.alloc(0x100);
+        for off in (0..0x100).step_by(4) {
+            e.mem.set_u32(this + off, 0x1234_5678 ^ off);
+        }
+        let (held, given) = match case.word(0) {
+            0 => (0, 0),
+            1 => (old, 0),
+            2 => (old, new),
+            _ => (0, new),
+        };
+        e.mem.set_u32(this + 0x94, held);
+        vec![this, given]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn avoid_node_array_assign() {
+    Diff::new(entry!(
+        0x006d_adb0,
+        pathfind_cover_objects::avoid_node_array_assign(Ptr, u32) -> Ptr
+    ))
+    .common()
+    .plain(0x006d_adb0)
+    .inputs(&[Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, case| {
+        stand_ins(e);
+        e.register(0x0040_1970, |e, a| {
+            log(e, 0x0040_1970, a[0]);
+            ret(0)
+        });
+        e.register(0x0040_f6e0, |e, a| {
+            log(e, 0x0040_f6e0, a[0]);
+            ret(0)
+        });
+        let old = e.mem.alloc(0x20);
+        let new = e.mem.alloc(0x20);
+        for off in (0..0x20).step_by(4) {
+            e.mem.set_u32(old + off, 0xaaaa_0000 ^ off);
+            e.mem.set_u32(new + off, 0xbbbb_0000 ^ off);
+        }
+        let slot = e.mem.alloc(8);
+        let (held, given) = match case.word(0) {
+            0 => (0, 0),
+            1 => (old, 0),
+            2 => (old, new),
+            _ => (0, new),
+        };
+        e.mem.set_u32(slot, held);
+        vec![slot, given]
     })
     .run()
     .assert_same();

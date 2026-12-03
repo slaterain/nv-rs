@@ -2860,7 +2860,8 @@ pub fn fn_006d2c80(
         };
         let search_block = e.call(MEMORY_ALLOCATE, &args![0x3cu32]).u32();
         let search_info = if search_block != 0 {
-            fn_006d32e0(e, Ptr::new(search_block)).addr()
+            e.call(0x006d_32e0, &args![Ptr::<()>::new(search_block)])
+                .u32()
         } else {
             0
         };
@@ -2916,7 +2917,7 @@ pub fn fn_006d2c80(
 
         e.call(0x006d3120, &args![Ptr::<()>::new(copy)]);
         if cover_location != 0 {
-            fn_006d3370(e, Ptr::new(cover_location), 1);
+            e.call(0x006d_3370, &args![Ptr::<()>::new(cover_location), 1u32]);
         }
         e.call(0x006d3100, &args![request, 0u32]);
         e.call(REQUEST_SET_FINISHED, &args![request, 1u32]);
@@ -2983,7 +2984,7 @@ pub fn fn_006d3150(e: &mut Engine, this: Ptr<CombatCoverLocation>) -> Ptr<Combat
     e.set(this, CombatCoverLocation::cCoverHeight, 0);
     e.set(this, CombatCoverLocation::iLocation, 0);
     copy_words(e, this.addr() + 8, ZERO_VECTOR, 3);
-    fn_006d3200(e, Ptr::new(this.addr() + 0x14));
+    e.call(0x006d_3200, &args![Ptr::<()>::new(this.addr() + 0x14)]);
     e.set(this, CombatCoverLocation::iCoverLocationKey, 0);
     e.set(
         this,
@@ -3067,7 +3068,7 @@ pub fn fn_006d3370(
 /// Destructor of `CombatCoverLocation`: destroys the embedded
 /// `PathingCoverLocation` (+0x14).
 pub fn fn_006d33a0(e: &mut Engine, this: Ptr<CombatCoverLocation>) {
-    fn_006d32c0(e, Ptr::new(this.addr() + 0x14));
+    e.call(0x006d_32c0, &args![Ptr::<()>::new(this.addr() + 0x14)]);
 }
 
 // Translated from 006d33c0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -3750,7 +3751,10 @@ pub fn fn_006d4570(e: &mut Engine, location: Ptr, radius: f32, out: Ptr) -> bool
             }
             let current = f.at(-0x84);
             let element = e.call(ARRAY_ELEMENT_006A1440, &args![visited, index]).u32();
-            fn_006d4ce0(e, Ptr::new(current), Ptr::new(element));
+            e.call(
+                0x006d_4ce0,
+                &args![Ptr::<()>::new(current), Ptr::<()>::new(element)],
+            );
             for edge in 0..3u32 {
                 if e.mem.u8(current + 8 + edge) == 0 {
                     continue;
@@ -4473,7 +4477,10 @@ pub fn fn_006d5490(
         e.call(NODE_ARRAY_B_CONSTRUCT, &args![nodes, 0x20u32, 0u32, 0u32]);
         let request_copy = f.at(-0xd4);
         e.call(REQUEST_CONSTRUCT, &args![request_copy]);
-        fn_006d61e0(e, Ptr::new(request_copy), request.addr());
+        e.call(
+            0x006d_61e0,
+            &args![Ptr::<()>::new(request_copy), request.addr()],
+        );
         let release_all = |e: &mut Engine| {
             e.call(REQUEST_COPY_DESTRUCT, &args![request_copy]);
             e.call(NODE_ARRAY_B_DESTRUCT, &args![nodes]);
@@ -5110,7 +5117,10 @@ pub fn fn_006d62e0(e: &mut Engine, request: Ptr, results: Ptr) -> u32 {
                     let navmesh =
                         typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, holder));
                     let info = e.call(NAVMESH_GET_INFO, &args![navmesh]).u32();
-                    fn_006d6e50(e, Ptr::new(cover), f.at(-0xd4), info, triangle);
+                    e.call(
+                        0x006d_6e50,
+                        &args![Ptr::<()>::new(cover), f.at(-0xd4), info, triangle],
+                    );
                     e.call(
                         0x006d6ee0,
                         &args![
@@ -5160,7 +5170,7 @@ pub fn fn_006d62e0(e: &mut Engine, request: Ptr, results: Ptr) -> u32 {
                     e.call(COVER_RESULTS_INSERT, &args![results, position, cover]);
                     count += 1;
                     let limit = e.call(COVER_MAX_RESULTS, &args![request]).u32();
-                    fn_006d32c0(e, Ptr::new(cover));
+                    e.call(0x006d_32c0, &args![Ptr::<()>::new(cover)]);
                     if count >= limit {
                         return finish(e, count);
                     }
@@ -5706,7 +5716,12 @@ pub fn fn_006d74c0(
                 e.call(NAV_HOLDER_RELEASE, &args![start_holder]);
                 return false;
             }
-            if fn_006d7a20(e, Ptr::new(next_holder), Ptr::new(holder)) {
+            if e.call(
+                0x006d_7a20,
+                &args![Ptr::<()>::new(next_holder), Ptr::<()>::new(holder)],
+            )
+            .bool()
+            {
                 let triangle = e.mem.u16(next_triangle) as u32;
                 let edge_value = e.mem.u32(next_edge);
                 let navmesh =
@@ -6204,7 +6219,12 @@ pub fn fn_006d7f40(
                             == 0x7f
                         {
                             let navmesh = held(e, holder);
-                            let edges = fn_006d8910(e, Ptr::new(navmesh), triangle as u16) as i8;
+                            let edges = e
+                                .call(
+                                    0x006d_8910,
+                                    &args![Ptr::<()>::new(navmesh), triangle as u16],
+                                )
+                                .u8() as i8;
                             let value = (-(edges as i32)) as u32;
                             let index = triangle.wrapping_add(e.mem.u32(offset));
                             let los_map = held(e, slot);
@@ -6245,7 +6265,12 @@ pub fn fn_006d7f40(
                     SCORE_ENTRY_ARRAY_CONSTRUCT,
                     &args![entries, 0x40u32, 0u32, 0u32],
                 );
-                let edges = fn_006d8910(e, Ptr::new(current_navmesh), current_triangle);
+                let edges = e
+                    .call(
+                        0x006d_8910,
+                        &args![Ptr::<()>::new(current_navmesh), current_triangle],
+                    )
+                    .u8();
                 let index = (current_triangle as u32).wrapping_add(e.mem.u32(current_offset));
                 let entry = e
                     .call(0x006d_89d0, &args![f.at(-0x118), index, edges])
@@ -6341,7 +6366,12 @@ pub fn fn_006d7f40(
                         }
                         current_navmesh = next_navmesh;
                         current_triangle = e.mem.u16(next_triangle_slot);
-                        let edges = fn_006d8910(e, Ptr::new(current_navmesh), current_triangle);
+                        let edges = e
+                            .call(
+                                0x006d_8910,
+                                &args![Ptr::<()>::new(current_navmesh), current_triangle],
+                            )
+                            .u8();
                         let index =
                             (current_triangle as u32).wrapping_add(e.mem.u32(current_offset));
                         let entry = e
