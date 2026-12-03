@@ -20,9 +20,10 @@ use engine_typed::pathing::{
     los_grid, los_map, los_request, manager_events, manager_messages, manager_result,
     manager_state, max_cost, mesh_util, navmesh, navmesh_misc, navmesh_records, obstacle,
     obstacle_data, obstacle_listener_ctors, obstacle_listeners, obstacle_manager, obstacle_ops,
-    pathfind, pathfind_accessors, pathfind_cover, pathfind_cover_arrays, pathfind_los_fields,
-    pathfind_misc, pathfind_request_fields, point, pov, pov_arrays, pov_search, pov_search_misc,
-    request, search, search_variants, smoother_arrays, smoother_pov, task_messages, triangle,
+    pathfind, pathfind_accessors, pathfind_array_deleters, pathfind_cover, pathfind_cover_arrays,
+    pathfind_los_fields, pathfind_misc, pathfind_request_fields, point, pov, pov_arrays, pov_search,
+    pov_search_misc, request, search, search_variants, smoother_arrays, smoother_pov,
+    task_messages, triangle,
 };
 use std::cell::Cell;
 
@@ -700,6 +701,7 @@ const PLAIN: &[(u32, &[u32])] = &[
     (0x006b_b570, &[0x0040_19d0]),
     (0x006d_3150, &[0x006d_3200]),
     (0x006d_33a0, &[0x006d_32c0]),
+    (0x006d_bae0, &[0x006d_b350]),
     (0x006d_6f40, &[0x006b_7850, 0x006b_78b0]),
     (0x006d_b4f0, &[0x006d_bbb0]),
     (0x006d_cf20, &[0x0069_0830, 0x006d_cfe0]),
@@ -9469,6 +9471,210 @@ fn copy_point_to_b0() {
             ],
         );
         vec![this, p]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- The small arrays of pathfind ----
+
+/// An array object (0x14 bytes) whose words come from `word`, with no buffer: the array-clearing
+/// callees it reaches return at once.
+fn array_object(e: &mut Engine, word: u32) -> u32 {
+    let this = e.mem.alloc(0x14);
+    for off in (0..0x14).step_by(4) {
+        e.mem
+            .set_u32(this + off, word ^ 0x1111_1111u32.wrapping_mul(off / 4 + 1));
+    }
+    e.mem.set_u32(this + 4, 0);
+    this
+}
+
+/// A stand-in for `operator delete` that logs the block instead of freeing it.
+fn log_free(e: &mut Engine) {
+    e.register(0x0040_1030, |e, a| {
+        log(e, 0x0040_1030, a[0]);
+        ret(0)
+    });
+}
+
+#[test]
+fn tri_fan_array_dtor() {
+    Diff::new(entry!(
+        0x006d_b4d0,
+        pathfind_array_deleters::tri_fan_array_dtor(Ptr)
+    ))
+    .common()
+    .plain(0x006d_b4d0)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        vec![array_object(e, case.word(0))]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn crossed_triangle_scrap_array_dtor() {
+    Diff::new(entry!(
+        0x006d_b950,
+        pathfind_array_deleters::crossed_triangle_scrap_array_dtor(Ptr)
+    ))
+    .common()
+    .plain(0x006d_b950)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        vec![array_object(e, case.word(0))]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn tri_handle_array_ctor() {
+    Diff::new(entry!(
+        0x006d_b9e0,
+        pathfind_array_deleters::tri_handle_array_ctor(Ptr) -> Ptr
+    ))
+    .common()
+    .plain(0x006d_b9e0)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        vec![array_object(e, case.word(0))]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn tri_handle_array_dtor() {
+    Diff::new(entry!(
+        0x006d_ba10,
+        pathfind_array_deleters::tri_handle_array_dtor(Ptr)
+    ))
+    .common()
+    .plain(0x006d_ba10)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        vec![array_object(e, case.word(0))]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn pathing_cover_location_array_delete() {
+    Diff::new(entry!(
+        0x006d_ba80,
+        pathfind_array_deleters::pathing_cover_location_array_delete(Ptr, u32) -> Ptr
+    ))
+    .common()
+    .plain(0x006d_ba80)
+    .inputs(&[Input::Flag])
+    .setup(|e, case| {
+        stand_ins(e);
+        log_free(e);
+        vec![array_object(e, case.word(0)), case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn pathing_node_array_delete() {
+    Diff::new(entry!(
+        0x006d_bab0,
+        pathfind_array_deleters::pathing_node_array_delete(Ptr, u32) -> Ptr
+    ))
+    .common()
+    .plain(0x006d_bab0)
+    .inputs(&[Input::Flag])
+    .setup(|e, case| {
+        stand_ins(e);
+        log_free(e);
+        vec![array_object(e, case.word(0)), case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn pathing_node_scrap_array_delete() {
+    Diff::new(entry!(
+        0x006d_bae0,
+        pathfind_array_deleters::pathing_node_scrap_array_delete(Ptr, u32) -> Ptr
+    ))
+    .common()
+    .plain(0x006d_bae0)
+    .inputs(&[Input::Flag])
+    .setup(|e, case| {
+        stand_ins(e);
+        log_free(e);
+        vec![array_object(e, case.word(0)), case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn fast_navmesh_edge_proxy_array_delete() {
+    Diff::new(entry!(
+        0x006d_bb10,
+        pathfind_array_deleters::fast_navmesh_edge_proxy_array_delete(Ptr, u32) -> Ptr
+    ))
+    .common()
+    .plain(0x006d_bb10)
+    .inputs(&[Input::Flag])
+    .setup(|e, case| {
+        stand_ins(e);
+        log_free(e);
+        vec![array_object(e, case.word(0)), case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn navmesh_tri_handle_array_delete() {
+    Diff::new(entry!(
+        0x006d_bcc0,
+        pathfind_array_deleters::navmesh_tri_handle_array_delete(Ptr, u32) -> Ptr
+    ))
+    .common()
+    .plain(0x006d_bcc0)
+    .inputs(&[Input::Flag])
+    .setup(|e, case| {
+        stand_ins(e);
+        log_free(e);
+        vec![array_object(e, case.word(0)), case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn candidate_entry_assign() {
+    Diff::new(entry!(
+        0x006d_bb40,
+        pathfind_array_deleters::candidate_entry_assign(Ptr, Ptr) -> Ptr
+    ))
+    .common()
+    .plain(0x006d_bb40)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        let this = e.mem.alloc(0x20);
+        let other = e.mem.alloc(0x20);
+        for off in (0..0x20).step_by(4) {
+            e.mem.set_u32(this + off, case.word(0) ^ 0xaa00_0000 ^ off);
+            e.mem
+                .set_u32(other + off, case.word(0).wrapping_add(0x5500_0000) ^ off);
+        }
+        vec![this, other]
     })
     .run()
     .assert_same();

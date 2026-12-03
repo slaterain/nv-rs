@@ -67,6 +67,7 @@ pub mod obstacle_manager;
 pub mod obstacle_ops;
 pub mod pathfind;
 pub mod pathfind_accessors;
+pub mod pathfind_array_deleters;
 pub mod pathfind_cover;
 pub mod pathfind_cover_arrays;
 pub mod pathfind_los_fields;
@@ -554,6 +555,18 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006d_2c20, pathfind_accessors::min_distance(Ptr) -> f32),
         entry!(0x006d_2c40, pathfind_accessors::max_distance(Ptr) -> f32),
         entry!(0x006d_2c60, pathfind_accessors::set_cost_limit(Ptr, f32)),
+        // The small arrays of pathfind: their constructors, destructors and deleting destructors,
+        // and the candidate entry's assignment.
+        entry!(0x006d_b4d0, pathfind_array_deleters::tri_fan_array_dtor(Ptr)),
+        entry!(0x006d_b950, pathfind_array_deleters::crossed_triangle_scrap_array_dtor(Ptr)),
+        entry!(0x006d_b9e0, pathfind_array_deleters::tri_handle_array_ctor(Ptr) -> Ptr),
+        entry!(0x006d_ba10, pathfind_array_deleters::tri_handle_array_dtor(Ptr)),
+        entry!(0x006d_ba80, pathfind_array_deleters::pathing_cover_location_array_delete(Ptr, u32) -> Ptr),
+        entry!(0x006d_bab0, pathfind_array_deleters::pathing_node_array_delete(Ptr, u32) -> Ptr),
+        entry!(0x006d_bae0, pathfind_array_deleters::pathing_node_scrap_array_delete(Ptr, u32) -> Ptr),
+        entry!(0x006d_bb10, pathfind_array_deleters::fast_navmesh_edge_proxy_array_delete(Ptr, u32) -> Ptr),
+        entry!(0x006d_bb40, pathfind_array_deleters::candidate_entry_assign(Ptr, Ptr) -> Ptr),
+        entry!(0x006d_bcc0, pathfind_array_deleters::navmesh_tri_handle_array_delete(Ptr, u32) -> Ptr),
         // The cover request's flags, the LOS map's scores and navmesh count, and the grid map's radius.
         entry!(0x006d_6dd0, pathfind_los_fields::find_both_sides(Ptr<PathingRequestCover>) -> u8),
         entry!(0x006d_6df0, pathfind_los_fields::find_behind_target(Ptr<PathingRequestCover>) -> u8),

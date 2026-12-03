@@ -8023,10 +8023,12 @@ pub fn fn_006db400(e: &mut Engine, this: Ptr, item: Ptr) -> u32 {
         &args![this, index.wrapping_mul(0x20).wrapping_add(buffer), 1u32],
     );
     let buffer = e.mem.u32(this.addr() + 4);
-    fn_006dbb40(
-        e,
-        Ptr::new(index.wrapping_mul(0x20).wrapping_add(buffer)),
-        item,
+    e.call(
+        0x006d_bb40,
+        &args![
+            Ptr::<()>::new(index.wrapping_mul(0x20).wrapping_add(buffer)),
+            item
+        ],
     );
     index
 }
@@ -8291,7 +8293,7 @@ pub fn fn_006dbb40(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
 /// PDB): runs the destructor `fn_006db4d0` and, when bit 0 of `flags` is
 /// set, frees the object. Returns `this`.
 pub fn fn_006dbb80(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_006db4d0(e, this);
+    e.call(0x006d_b4d0, &args![this]);
     if flags & 1 != 0 {
         e.call(MEMORY_FREE, &args![this]);
     }
@@ -8352,7 +8354,7 @@ pub fn fn_006dbc60(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// PDB): runs the destructor `fn_006db950` and, when bit 0 of `flags` is
 /// set, frees the object. Returns `this`.
 pub fn fn_006dbc90(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_006db950(e, this);
+    e.call(0x006d_b950, &args![this]);
     if flags & 1 != 0 {
         e.call(MEMORY_FREE, &args![this]);
     }
@@ -8364,7 +8366,7 @@ pub fn fn_006dbc90(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// (Xbox PDB): runs the destructor `fn_006dba10` and, when bit 0 of `flags`
 /// is set, frees the object. Returns `this`.
 pub fn fn_006dbcc0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_006dba10(e, this);
+    e.call(0x006d_ba10, &args![this]);
     if flags & 1 != 0 {
         e.call(MEMORY_FREE, &args![this]);
     }
