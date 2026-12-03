@@ -1520,8 +1520,8 @@ pub fn fn_00c92760(e: &mut Engine, out: Ptr, world: Ptr<HkpWorld>, system: Ptr) 
 /// +0x40 of the physics system.
 pub fn fn_00c927c0(e: &mut Engine, system: Ptr, world: Ptr<HkpWorld>) {
     e.with_stack(8, |e, flag| {
-        fn_00c926a0(e, flag, world, system);
-        let flag = fn_00c92760(e, flag, world, system);
+        e.call(0x00c9_26a0, &args![flag, world, system]);
+        let flag = e.call(0x00c9_2760, &args![flag, world, system]).ptr::<()>();
         let value = e.mem.u8(flag.addr());
         e.mem.set_u8(system.addr() + 0x40, value);
     });
@@ -7404,6 +7404,8 @@ mod tests {
         let system = Ptr::new(e.mem.alloc(0x50));
         fn_00c927c0(&mut e, system, world);
         assert_eq!(e.mem.u8(system.addr() + 0x40), 1);
+        let helpers = [0x00c9_26a0, 0x00c9_2760];
+        assert_eq!(order_of(&e, &helpers), helpers);
         set_islands(&mut e, world, &[], &[]);
         fn_00c927c0(&mut e, system, world);
         assert_eq!(e.mem.u8(system.addr() + 0x40), 0);

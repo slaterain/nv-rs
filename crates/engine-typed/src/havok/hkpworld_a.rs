@@ -39,7 +39,8 @@ const LEAVE_CRITICAL_SECTION: u32 = 0x00fd_f100;
 // Typed from 00c91000
 /// Unnamed. Copies the 16-byte vector at `source` to +0x10 (`m_gravity`).
 pub fn copy_gravity(e: &mut Engine, this: Ptr, source: Ptr) {
-    let bytes = e.mem.bytes(source.addr(), 16);
+    let mut bytes = [0; 16];
+    e.mem.read(source.addr(), &mut bytes);
     e.mem.write(this.addr().wrapping_add(GRAVITY), &bytes);
 }
 

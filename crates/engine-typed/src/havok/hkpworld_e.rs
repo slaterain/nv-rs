@@ -169,9 +169,8 @@ fn add_island_bodies(e: &mut Engine, island: u32, system: u32) {
 
 /// Where a job keeps what the batching changes.
 struct JobBatching {
-    /// The job (game memory) and its size in bytes.
+    /// The job in game memory.
     job: u32,
-    size: u32,
     /// Offsets of the element count and of the element pointer inside the job.
     count_offset: u32,
     pointer_offset: u32,
@@ -189,8 +188,10 @@ fn add_batched_jobs(e: &mut Engine, queue: u32, batching: &JobBatching) {
     if count <= 0 {
         return;
     }
-    e.with_stack(batching.size, |e, copy| loop {
-        let bytes = e.mem.bytes(job, batching.size);
+    const JOB_SIZE: u32 = 0x50;
+    let mut bytes = [0; JOB_SIZE as usize];
+    e.with_stack(JOB_SIZE, |e, copy| loop {
+        e.mem.read(job, &mut bytes);
         e.mem.write(copy.addr(), &bytes);
         let batch_count = if count < batching.batch {
             count
@@ -373,7 +374,6 @@ pub fn dispatch_batched_jobs(
         }
         let batching = JobBatching {
             job,
-            size: 0x50,
             count_offset: 0x28,
             pointer_offset: 0x24,
             batch,
