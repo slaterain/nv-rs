@@ -215,7 +215,7 @@ opt_install=0
 while [ $# -gt 0 ]; do
     case $1 in
     (--game)
-        [ $# -ge 2 ] || fail "--game needs the game's folder"
+        [ -n "${2:-}" ] || fail "--game needs the game's folder"
         opt_game=$2
         shift
         ;;
