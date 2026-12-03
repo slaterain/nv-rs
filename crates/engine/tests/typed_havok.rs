@@ -16,7 +16,8 @@ use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_typed::havok::{
     self, agents, bodies, bounds, casts, filter, gsk, height_field, hkpworld_a, hkpworld_b,
-    hkpworld_c, hkpworld_d, hkpworld_e, hkpworld_f, keyframe, maths, mopp, motion, objects, shapes,
+    hkpworld_c, hkpworld_d, hkpworld_e, hkpworld_f, hkpworld_g, keyframe, maths, mopp, motion,
+    objects, shapes,
     solver, world,
 };
 use std::cell::Cell;
@@ -7669,6 +7670,379 @@ fn havok_move_action_to_island() {
             e.mem.set_u32(action + 0x18 + 4 * k as u32, entry);
         }
         vec![action, entity]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- The world's job dispatchers, casts and constraint removal ----
+
+const JOB_QUEUE_ADD_JOB: u32 = 0x00d0_4b90;
+const SEMAPHORE_ACQUIRE: u32 = 0x00d0_4380;
+const LINEAR_CASTER_LINEAR_CAST: u32 = 0x00cf_aed0;
+const QUEUE_ENQUEUE: u32 = 0x00cf_7690;
+const REMOVE_ACTION_IMMEDIATELY: u32 = 0x00c9_7510;
+const FIRE_ACTION_REMOVED: u32 = 0x00d0_0460;
+const ISLAND_REMOVE_ACTION: u32 = 0x00d0_7130;
+const FLUSH_PENDING: u32 = 0x00cf_7c10;
+const FLUSH_BODY_PENDING: u32 = 0x00cf_7ae0;
+const REMOVE_CONSTRAINT_SI: u32 = 0x00cb_3dd0;
+const CONSTRAINT_DETACH: u32 = 0x00cf_3040;
+
+/// An `hkpWorld` (0x350 bytes) with these fields.
+fn world_with_fields(e: &mut Engine, fields: &[(u32, u32)]) -> u32 {
+    let w = e.mem.alloc(0x350);
+    words(e, w, &[0; 0xd4]);
+    for &(offset, value) in fields {
+        e.mem.set_u32(w + offset, value);
+    }
+    w
+}
+
+/// The queue's add: logs the queue and the flag, and the copy's words (never its stack address).
+fn job_add(e: &mut Engine, a: &[u32]) -> Ret {
+    log(e, 0x4b90, a[0]);
+    log(e, 0x4b92, a[2]);
+    for k in 0..16u32 {
+        log(e, 0x4b91, e.mem.u32(a[1].wrapping_add(4 * k)));
+    }
+    ret(0)
+}
+
+/// The dispatchers' world: the router's allocator and the profiling stream (no room), a collision
+/// input and broad phase, and the kd-tree manager (none, not in use, in use).
+fn job_world(e: &mut Engine, tree_mode: u32) -> u32 {
+    world(e);
+    agent_bits(e);
+    e.register(JOB_QUEUE_ADD_JOB, job_add);
+    e.register(SEMAPHORE_ACQUIRE, |e, a| {
+        log(e, 0x4380, a[0]);
+        ret(0)
+    });
+    let allocator = object(e, 0x20, &[], &[LOG + 0x3000]);
+    e.mem.set_u32(LOG + 0x3f10, allocator);
+    let collision_input = e.mem.alloc(0x80);
+    e.mem.set_u32(collision_input + 8, 0x3f9d_70a4);
+    let broad_phase = e.mem.alloc(0x10);
+    let tree = match tree_mode {
+        0 => 0,
+        1 => object(e, 0x20, &[], &[0, 0, 0x1111_1111, 0x2222_2222]),
+        _ => object(e, 0x20, &[], &[1, 0, 0x1111_1111, 0x2222_2222]),
+    };
+    world_with_fields(
+        e,
+        &[(0x58, broad_phase), (0x5c, tree), (0x78, collision_input)],
+    )
+}
+
+#[test]
+fn havok_hkp_world_dispatch_40() {
+    // The element count (-1, 0, 1, 2, 6, 7); the batch (1, 2, 3, 0x40); the tree (none, idle, in use).
+    Diff::new(entry!(
+        0x00c9_2290,
+        hkpworld_g::fn_00c92290(Ptr, u32, i32, u32, u32, u32, i32)
+    ))
+    .hk()
+    .inputs(&[
+        Input::Of(&[0xffff_ffff, 0, 1, 2, 6, 7]),
+        Input::Of(&[1, 2, 3, 0x40]),
+        Input::Of(&[0, 1, 2]),
+    ])
+    .max_cases(400)
+    .setup(|e, c| {
+        let array = LOG + 0x1000;
+        let world = job_world(e, c.word(2));
+        let notifier = object(e, 0x20, &[], &[0x3333_3333]);
+        vec![
+            world,
+            array,
+            c.word(0),
+            LOG + 0x2000,
+            notifier,
+            LOG + 0x2100,
+            c.word(1),
+        ]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_hkp_world_dispatch_linear_cast_jobs() {
+    // The element count (-1, 0, 1, 2, 6, 7); the batch (1, 2, 3, 0x40); the tree (none, idle, in use).
+    Diff::new(entry!(
+        0x00c9_2540,
+        hkpworld_g::fn_00c92540(Ptr, u32, i32, u32, u32, u32, i32)
+    ))
+    .hk()
+    .inputs(&[
+        Input::Of(&[0xffff_ffff, 0, 1, 2, 6, 7]),
+        Input::Of(&[1, 2, 3, 0x40]),
+        Input::Of(&[0, 1, 2]),
+    ])
+    .max_cases(400)
+    .setup(|e, c| {
+        let array = LOG + 0x1000;
+        let world = job_world(e, c.word(2));
+        let notifier = object(e, 0x20, &[], &[0x3333_3333]);
+        vec![
+            world,
+            array,
+            c.word(0),
+            LOG + 0x2000,
+            notifier,
+            LOG + 0x2100,
+            c.word(1),
+        ]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The linear caster's `linearCast`: logs the words after the caster and what the caster holds.
+fn linear_caster(e: &mut Engine, a: &[u32]) -> Ret {
+    for w in a.iter().skip(1) {
+        log(e, 0xaed0, *w);
+    }
+    for offset in [0u32, 0x24, 0x80] {
+        log(e, 0xaed1, e.mem.u32(a[0].wrapping_add(offset)));
+    }
+    ret(0)
+}
+
+#[test]
+fn havok_hkp_world_linear_cast() {
+    // The four words; the tree (none, idle, in use); the filter (none, present).
+    Diff::new(entry!(
+        0x00c9_2430,
+        hkpworld_g::linear_cast(Ptr, u32, u32, u32, u32)
+    ))
+    .hk()
+    .inputs(&[
+        Input::Of(&[0x1111_1111, 0x2222_2222]),
+        Input::Of(&[0x3333_3333, 0x4444_4444]),
+        Input::Of(&[0, 1, 2]),
+        Input::Of(&[0, 1]),
+    ])
+    .max_cases(200)
+    .setup(|e, c| {
+        world(e);
+        agent_bits(e);
+        e.map(0x0104_d000, 0x1000);
+        e.mem.set_u32(0x0104_da4c, 0x3f9d_70a4);
+        e.register(LINEAR_CASTER_LINEAR_CAST, linear_caster);
+        let collision_input = e.mem.alloc(0x80);
+        e.mem.set_u32(collision_input + 0x70, 0x5555_5555);
+        let broad_phase = e.mem.alloc(0x10);
+        let filter = if c.word(3) == 0 {
+            0
+        } else {
+            object(e, 0x30, &[], &[0x6666_6666])
+        };
+        let tree = match c.word(2) {
+            0 => 0,
+            1 => object(e, 0x20, &[], &[0, 0, 0x7777_7777, 0x8888_8888]),
+            _ => object(e, 0x20, &[], &[1, 0, 0x7777_7777, 0x8888_8888]),
+        };
+        let world = world_with_fields(
+            e,
+            &[
+                (0x58, broad_phase),
+                (0x5c, tree),
+                (0x78, collision_input),
+                (0x7c, filter),
+            ],
+        );
+        vec![world, c.word(0), c.word(0), c.word(1), c.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// A shape's bounding box slot: logs the transform and the tolerance bits, writes eight words.
+fn penetration_shape(e: &mut Engine, a: &[u32]) -> Ret {
+    log(e, 0x1c01, a[1]);
+    log(e, 0x1c02, a[2]);
+    for k in 0..8u32 {
+        e.mem.set_u32(a[3].wrapping_add(4 * k), 0x0101_0000 + k);
+    }
+    ret(0)
+}
+
+/// The broad phase's pair query: writes the case's pair count and handles into the local array.
+fn penetration_pairs(e: &mut Engine, a: &[u32]) -> Ret {
+    let pairs = a[2];
+    let data = e.mem.u32(pairs);
+    let count = e.mem.u32(LOG + 0x2700) as i32;
+    e.mem.set_i32(pairs.wrapping_add(4), count);
+    for k in 0..count.max(0) as u32 {
+        let handle = e.mem.u32(LOG + 0x2710 + 4 * k);
+        e.mem.set_u32(data.wrapping_add(4 + 8 * k), handle);
+    }
+    ret(0)
+}
+
+/// The filter's pair test: logs the two collidables, answers the heap byte's address.
+fn penetration_filter(e: &mut Engine, a: &[u32]) -> Ret {
+    log(e, 0x0f01, a[2]);
+    log(e, 0x0f02, a[3]);
+    ret(LOG + 0x2600)
+}
+
+/// The dispatcher's chosen function: logs its four words.
+fn penetration_dispatch(e: &mut Engine, a: &[u32]) -> Ret {
+    for w in a {
+        log(e, 0x9a4, *w);
+    }
+    ret(0)
+}
+
+#[test]
+fn havok_hkp_world_get_penetrations() {
+    // The query and collision-input floats; the pair count (0, 1, 2); what the first pair is
+    // (itself, no shape, a candidate); the filter's answer; the collector's stop byte.
+    Diff::new(entry!(
+        0x00c9_6df0,
+        hkpworld_g::get_penetrations(Ptr, u32, u32, u32)
+    ))
+    .hk()
+    .inputs(&[
+        Input::Of(&[0x3f80_0000, 0xbf80_0000, 0]),
+        Input::Of(&[0, 0x3f80_0000]),
+        Input::Of(&[0, 1, 2]),
+        Input::Of(&[0, 1, 2]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+    ])
+    .max_cases(400)
+    .setup(|e, c| {
+        world(e);
+        agent_bits(e);
+        e.map(0x0101_2000, 0x1000);
+        words(e, 0x0101_2060, &[0, 0]);
+        let filter_vt = vtable(e, &[(4, 0x00ff_4100)]);
+        e.register(0x00ff_4100, penetration_filter);
+        let broad_vt = vtable(e, &[(0x44, 0x00ff_4120)]);
+        e.register(0x00ff_4120, penetration_pairs);
+        e.register(0x00ff_4110, penetration_shape);
+        e.register(0x00ff_4130, penetration_dispatch);
+        e.mem.set_u8(LOG + 0x2600, c.word(4) as u8);
+        // The pairs: count, and each handle's collidable.
+        e.mem.set_u32(LOG + 0x2700, c.word(2));
+        let collidable = e.mem.alloc(0x20);
+        let other = e.mem.alloc(0x20);
+        let bare = e.mem.alloc(0x20);
+        let shape = object(e, 0x20, &[(0x1c, 0x00ff_4110)], &[0x99, 0, 0]);
+        e.mem.set_u32(shape + 0xc, 0);
+        e.mem.set_u32(collidable, shape);
+        let transform = e.mem.alloc(0x40);
+        e.mem.set_u32(collidable + 8, transform);
+        e.mem.set_u32(other, shape);
+        let other_transform = e.mem.alloc(0x40);
+        e.mem.set_u32(other + 8, other_transform);
+        e.mem.set_u32(bare, 0);
+        let second = match c.word(3) {
+            0 => collidable,
+            1 => bare,
+            _ => other,
+        };
+        // The handle's collidable is the pair's second member.
+        words(e, LOG + 0x2710, &[second, second]);
+        let query = e.mem.alloc(0x10);
+        let table = e.mem.alloc(0x2000);
+        words(e, table, &[0; 0x800]);
+        e.mem.set_u32(query, table);
+        e.mem.set_u32(query + 8, c.word(0));
+        e.mem.set_u32(table + 0x1a0, 1);
+        e.mem.set_u32(table + 0x9b8, 0x00ff_4130);
+        let filter = e.mem.alloc(0x20);
+        e.mem.set_u32(filter + 8, filter_vt);
+        let broad = e.mem.alloc(0x20);
+        e.mem.set_u32(broad, broad_vt);
+        let collector = e.mem.alloc(0x10);
+        e.mem.set_u8(collector + 4, c.word(5) as u8);
+        let collision_input = e.mem.alloc(0x80);
+        e.mem.set_u32(collision_input + 8, c.word(1));
+        let world = world_with_fields(e, &[(0x58, broad), (0x78, collision_input), (0x7c, filter)]);
+        vec![world, collidable, query, collector]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The pending queue's enqueue: logs the queue and the operation's first words.
+fn enqueue(e: &mut Engine, a: &[u32]) -> Ret {
+    log(e, 0x7690, a[0]);
+    log(e, 0x7691, e.mem.u8(a[1]) as u32);
+    log(e, 0x7692, e.mem.u32(a[1].wrapping_add(4)));
+    ret(0)
+}
+
+/// The constraint's kind slot: logs and answers the word at `LOG + 0x2a00`.
+fn constraint_kind(e: &mut Engine, _a: &[u32]) -> Ret {
+    let kind = e.mem.u32(LOG + 0x2a00);
+    log(e, 0x4200, kind);
+    ret(kind)
+}
+
+#[test]
+fn havok_hkp_world_remove_constraint() {
+    // The lock (free, held); the constraint's kind (1, other); the action's world (this, another);
+    // the block flag; the pending operations and body operations counts; the queue count.
+    Diff::new(entry!(
+        0x00c9_7e80,
+        hkpworld_g::remove_constraint(Ptr, Ptr, u32) -> Ptr
+    ))
+    .hk()
+    .translation_calls_plainly(&[REMOVE_ACTION_IMMEDIATELY])
+    .inputs(&[
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+    ])
+    .max_cases(200)
+    .setup(|e, c| {
+        world(e);
+        agent_bits(e);
+        e.register(QUEUE_ENQUEUE, enqueue);
+        e.register(FIRE_ACTION_REMOVED, |_, _| ret(0));
+        e.register(ISLAND_REMOVE_ACTION, |_, _| ret(0));
+        e.register(REMOVE_CONSTRAINT_SI, |_, _| ret(0));
+        e.register(CONSTRAINT_DETACH, |_, _| ret(0));
+        e.register(FLUSH_PENDING, |_, _| ret(0));
+        e.register(FLUSH_BODY_PENDING, |_, _| ret(0));
+        let allocator = object(e, 0x20, &[], &[LOG + 0x3000]);
+        e.mem.set_u32(LOG + 0x3f10, allocator);
+        let world = world_with_fields(
+            e,
+            &[
+                (0x88, LOG + 0x2800),
+                (0x8c, c.word(4)),
+                (0x90, c.word(5)),
+                (0x94, c.word(0)),
+                (0x9c, c.word(3)),
+                (0xa4, c.word(6)),
+            ],
+        );
+        let island = e.mem.alloc(0x60);
+        words(e, island, &[0; 24]);
+        e.mem.set_u16(island + 0x22, 0x1234);
+        let action = object(e, 0x60, &[], &[0; 23]);
+        e.mem.set_u32(
+            action + 8,
+            if c.word(2) == 0 { world } else { LOG + 0x2900 },
+        );
+        e.mem.set_u32(action + 0xc, island);
+        let constraint = object(e, 0x60, &[(0x18, 0x00ff_4200)], &[0, 0, 0, 0]);
+        e.register(0x00ff_4200, constraint_kind);
+        e.mem.set_u32(LOG + 0x2a00, c.word(1));
+        e.mem.set_u32(constraint + 0x44, action);
+        let result = e.mem.alloc(0x10);
+        vec![world, result, constraint]
     })
     .run()
     .assert_same();

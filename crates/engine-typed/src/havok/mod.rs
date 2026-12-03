@@ -81,6 +81,7 @@ pub mod hkpworld_c;
 pub mod hkpworld_d;
 pub mod hkpworld_e;
 pub mod hkpworld_f;
+pub mod hkpworld_g;
 pub mod keyframe;
 pub mod maths;
 pub mod mopp;
@@ -317,5 +318,10 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00c9_36a0, hkpworld_f::add_phantom(Ptr, u32) -> u32),
         entry!(0x00c9_44a0, hkpworld_f::update_collision_filter_on_phantom(Ptr, u32, u32)),
         entry!(0x00c9_76a0, hkpworld_f::move_action_to_island(u32, u32)),
+        entry!(0x00c9_2290, hkpworld_g::fn_00c92290(Ptr, u32, i32, u32, u32, u32, i32)),
+        entry!(0x00c9_2430, hkpworld_g::linear_cast(Ptr, u32, u32, u32, u32)),
+        entry!(0x00c9_2540, hkpworld_g::fn_00c92540(Ptr, u32, i32, u32, u32, u32, i32)),
+        entry!(0x00c9_6df0, hkpworld_g::get_penetrations(Ptr, u32, u32, u32)),
+        entry!(0x00c9_7e80, hkpworld_g::remove_constraint(Ptr, Ptr, u32) -> Ptr),
     ]
 }
