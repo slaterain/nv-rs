@@ -631,7 +631,7 @@ pub fn c_frond_engine_parse(e: &mut Engine, this: Ptr<CFrondEngine>, file: Ptr) 
 /// for each texture a run of tokens up to `0x36B1`, then appends it. Returns false when a
 /// malformed token threw (the exe does not come back from that).
 fn parse_textures(e: &mut Engine, this: Ptr<CFrondEngine>, file: Ptr) -> bool {
-    let textures = Ptr::new(this.addr() + 0x50);
+    let textures = Ptr::<()>::new(this.addr() + 0x50);
     e.call(0x00b1_e2f0, &args![textures]);
     let count = e.call(PARSE_INT, &args![file]).i32();
     e.with_stack(0xA0, |e, frame| {
@@ -680,7 +680,7 @@ fn parse_textures(e: &mut Engine, this: Ptr<CFrondEngine>, file: Ptr) -> bool {
                     break;
                 }
             }
-            fn_00b1e1e0(e, textures, Ptr::new(texture));
+            e.call(0x00b1_e1e0, &args![textures, Ptr::<()>::new(texture)]);
             e.call(STRING_TIDY, &args![texture, 1u32, 0u32]);
             index += 1;
         }
@@ -1401,19 +1401,23 @@ pub fn fn_00b19ad0(e: &mut Engine, this: Ptr<CFrondEngine>, guide: Ptr<SFrondGui
                         ],
                     )
                     .u32();
-                fn_00b1add0(
-                    e,
-                    Ptr::new(edge_a),
-                    x87_quiet(e.mem.f32(near)),
-                    x87_quiet(e.mem.f32(near + 4)),
-                    x87_quiet(e.mem.f32(near + 8)),
+                e.call(
+                    0x00b1_add0,
+                    &args![
+                        Ptr::<()>::new(edge_a),
+                        x87_quiet(e.mem.f32(near)),
+                        x87_quiet(e.mem.f32(near + 4)),
+                        x87_quiet(e.mem.f32(near + 8)),
+                    ],
                 );
-                fn_00b1add0(
-                    e,
-                    Ptr::new(edge_b),
-                    x87_quiet(e.mem.f32(far)),
-                    x87_quiet(e.mem.f32(far + 4)),
-                    x87_quiet(e.mem.f32(far + 8)),
+                e.call(
+                    0x00b1_add0,
+                    &args![
+                        Ptr::<()>::new(edge_b),
+                        x87_quiet(e.mem.f32(far)),
+                        x87_quiet(e.mem.f32(far + 4)),
+                        x87_quiet(e.mem.f32(far + 8)),
+                    ],
                 );
                 let distance = e.call(VEC3_DISTANCE, &args![edge_a, edge_b]).f64();
                 let total = distance + ld(e, right_total);
@@ -1800,7 +1804,10 @@ pub fn fn_00b1b000(e: &mut Engine, this: Ptr<CFrondEngine>, guide: Ptr<SFrondGui
                 e.call(FLOAT_VECTOR_PUSH, &args![column, accumulated]);
                 r += 1;
             }
-            fn_00b1e640(e, Ptr::new(column_lengths), Ptr::new(column));
+            e.call(
+                0x00b1_e640,
+                &args![Ptr::<()>::new(column_lengths), Ptr::<()>::new(column)],
+            );
             e.call(FLOAT_VECTOR_PUSH, &args![column_totals, accumulated]);
             e.call(FLOAT_VECTOR_TIDY, &args![column]);
             e.call(FLOAT_VECTOR_RELEASE, &args![column]);

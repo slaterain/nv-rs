@@ -32,7 +32,7 @@ use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_core::typed::leaf;
 use engine_typed::speedtree::{
-    self, branch, frond_a, indexedgeometry, speedtreert_a, speedtreert_b, speedtreert_c,
+    self, branch, frond_a, frond_c, indexedgeometry, speedtreert_a, speedtreert_b, speedtreert_c,
     speedtreert_d, speedtreert_e, speedtreert_f, speedtreert_g, speedtreert_h,
 };
 use engine_typed::{crt, forms, scene};
@@ -5939,6 +5939,106 @@ fn speedtree_clear_texture_vector() {
             e.mem.set_u32(at + 0x10, last);
             e.mem.set_u32(at + 0x14, storage + 0x84);
             vec![at]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn speedtree_frond_vec3_store() {
+    // Three floats stored through the x87 stack (a signalling NaN is quieted).
+    Diff::new(entry!(0x00b1_add0, frond_c::vec3_store(Ptr, f32, f32, f32)))
+        .tree()
+        .inputs(&[
+            Input::F32,
+            Input::F32Swept(0x3f9d_70a4),
+            Input::F32Swept(0xbf40_0000),
+        ])
+        .float_sweep(24)
+        .setup(|e, c| {
+            world(e);
+            vec![
+                block(e, 12, &[0x5555_5555; 3]),
+                c.f32(0).to_bits(),
+                c.f32(1).to_bits(),
+                c.f32(2).to_bits(),
+            ]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn speedtree_frond_texture_push_back() {
+    // `push_back` of the 0x2C-byte texture vector: into an empty vector (the checked insert),
+    // with spare room (the element construct), full (the insert), and a vector whose first
+    // pointer is past its last (the checked iterator's invalid-parameter path).
+    Diff::new(entry!(0x00b1_e1e0, frond_c::push_texture(Ptr, Ptr)))
+        .tree()
+        .inputs(&[Input::Of(&[0, 1, 2, 3])])
+        .setup(|e, c| {
+            world(e);
+            let v = block(e, 0x18, &[]);
+            match c.word(0) {
+                0 => {
+                    vector(e, v, 0x2c, &[], 0);
+                }
+                1 => {
+                    vector(e, v, 0x2c, &[&[ONE; 11]], 3);
+                }
+                2 => {
+                    vector(e, v, 0x2c, &[&[ONE; 11], &[TWO; 11]], 2);
+                }
+                _ => {
+                    vector(e, v, 0x2c, &[&[ONE; 11]], 2);
+                    let first = e.mem.u32(v + 0x0c);
+                    e.mem.set_u32(v + 0x10, first.wrapping_sub(0x2c));
+                }
+            }
+            e.register(0x00b2_43a0, |e, a| {
+                e.mem.set_u32(a[0], 0xaaaa_aaaa);
+                ret(0)
+            });
+            e.register(0x00b1_f6d0, |e, a| logged(e, a, 0xf6d0));
+            let value = block(e, 0x2c, &[HALF, ONE, TWO, 0, NAN, MINUS_ONE, 0, 0, 0, 0, 0]);
+            vec![v, value]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn speedtree_frond_float_vector_push_back() {
+    // The same branches for the vector of 0x18-byte float vectors.
+    Diff::new(entry!(0x00b1_e640, frond_c::push_float_vector(Ptr, Ptr)))
+        .tree()
+        .inputs(&[Input::Of(&[0, 1, 2, 3])])
+        .setup(|e, c| {
+            world(e);
+            let v = block(e, 0x18, &[]);
+            match c.word(0) {
+                0 => {
+                    vector(e, v, 0x18, &[], 0);
+                }
+                1 => {
+                    vector(e, v, 0x18, &[&[ONE; 6]], 3);
+                }
+                2 => {
+                    vector(e, v, 0x18, &[&[ONE; 6], &[TWO; 6]], 2);
+                }
+                _ => {
+                    vector(e, v, 0x18, &[&[ONE; 6]], 2);
+                    let first = e.mem.u32(v + 0x0c);
+                    e.mem.set_u32(v + 0x10, first.wrapping_sub(0x18));
+                }
+            }
+            e.register(0x00b2_4580, |e, a| {
+                e.mem.set_u32(a[0], 0xbbbb_bbbb);
+                ret(0)
+            });
+            e.register(0x00b1_fd50, |e, a| logged(e, a, 0xfd50));
+            let value = block(e, 0x18, &[HALF, ONE, TWO, 0, NAN, MINUS_ONE]);
+            vec![v, value]
         })
         .run()
         .assert_same();

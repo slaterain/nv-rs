@@ -23,6 +23,7 @@ use engine_core::{entry, AbiFn};
 
 pub mod branch;
 pub mod frond_a;
+pub mod frond_c;
 pub mod indexedgeometry;
 pub mod speedtreert_a;
 pub mod speedtreert_b;
@@ -213,5 +214,9 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00b1_8320, frond_a::enabled(Ptr) -> u8),
         entry!(0x00b1_de20, frond_a::clear_guide_vector(Ptr)),
         entry!(0x00b1_e2f0, frond_a::clear_texture_vector(Ptr)),
+        // the frond engine's `std::vector` code and the `CVec3` store.
+        entry!(0x00b1_add0, frond_c::vec3_store(Ptr, f32, f32, f32)),
+        entry!(0x00b1_e1e0, frond_c::push_texture(Ptr, Ptr)),
+        entry!(0x00b1_e640, frond_c::push_float_vector(Ptr, Ptr)),
     ]
 }
