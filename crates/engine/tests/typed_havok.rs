@@ -14,7 +14,7 @@
 use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
-use engine_typed::havok::{self, agents, bodies, bounds, casts, filter, gsk, height_field, hkdataobjectdict_d, hkdataobjectdict_e, hkdataobjectdict_f, hkdataobjectdict_g, hkdataobjectdict_h, hkdataobjectdict_i, hkdataobjectdict_j, hkdataobjectdict_l, keyframe, maths, mopp, motion, objects, shapes, solver, world};
+use engine_typed::havok::{self, agents, bodies, bounds, casts, filter, gsk, height_field, hkdataobjectdict_d, hkdataobjectdict_e, hkdataobjectdict_f, hkdataobjectdict_g, hkdataobjectdict_h, hkdataobjectdict_i, hkdataobjectdict_j, hkdataobjectdict_k, hkdataobjectdict_l, keyframe, maths, mopp, motion, objects, shapes, solver, world};
 use std::cell::Cell;
 
 const VT_FN: u32 = 0x00ff_2000;
@@ -5552,7 +5552,7 @@ fn havok_hkdataobjectdict_as_vec() {
         hkdataobjectdict_f::as_vec(u32, u32, u32) -> u32
     ))
     .hk()
-    .translation_calls_plainly(&[0x00dc_b2b0])
+    .translation_calls_plainly(&[])
     .inputs(&[Input::Of(&[0, 1, 0xffff_ffff])])
     .setup(|e, c| {
         world(e);
@@ -5571,7 +5571,7 @@ fn havok_hkdataobjectdict_as_int() {
         hkdataobjectdict_f::as_int(u32, u32) -> u64
     ))
     .hk()
-    .translation_calls_plainly(&[0x00dc_b2b0])
+    .translation_calls_plainly(&[])
     .inputs(&[Input::Of(&[0, 1, 0xffff_ffff])])
     .setup(|e, c| {
         world(e);
@@ -5590,7 +5590,7 @@ fn havok_hkdataobjectdict_as_real() {
         hkdataobjectdict_f::as_real(u32, u32) -> f64
     ))
     .hk()
-    .translation_calls_plainly(&[0x00dc_b2b0])
+    .translation_calls_plainly(&[])
     .inputs(&[Input::Of(&[0, 1, 0xffff_ffff])])
     .setup(|e, c| {
         world(e);
@@ -5613,7 +5613,7 @@ fn havok_hkdataobjectdict_as_half() {
         hkdataobjectdict_f::as_half(u32, u32, u32) -> u32
     ))
     .hk()
-    .translation_calls_plainly(&[0x00dc_b2b0])
+    .translation_calls_plainly(&[])
     .inputs(&[Input::Of(&[0, 1, 0xffff_ffff])])
     .setup(|e, c| {
         world(e);
@@ -5634,7 +5634,7 @@ fn havok_hkdataobjectdict_as_object() {
         hkdataobjectdict_f::as_object(u32, u32) -> u32
     ))
     .hk()
-    .translation_calls_plainly(&[0x00dc_b2b0])
+    .translation_calls_plainly(&[])
     .inputs(&[Input::Of(&[0, 1, 0xffff_ffff])])
     .setup(|e, c| {
         world(e);
@@ -6272,7 +6272,7 @@ fn havok_struct_array_object_as_string() {
         hkdataobjectdict_e::struct_array_object_as_string(u32, u32) -> u32
     ))
     .hk()
-    .translation_calls_plainly(&[0x00dc_b2b0])
+    .translation_calls_plainly(&[])
     .inputs(&[Input::Flag])
     .setup(|e, c| {
         world(e);
@@ -6294,7 +6294,7 @@ fn havok_struct_array_object_as_array() {
         hkdataobjectdict_e::struct_array_object_as_array(u32, u32) -> u32
     ))
     .hk()
-    .translation_calls_plainly(&[0x00dc_b2b0])
+    .translation_calls_plainly(&[])
     .inputs(&[Input::Flag])
     .setup(|e, c| {
         world(e);
@@ -6317,7 +6317,7 @@ fn havok_struct_array_swizzle_object_member() {
         hkdataobjectdict_e::struct_array_implementation_swizzle_object_member(u32, u32) -> u32
     ))
     .hk()
-    .translation_calls_plainly(&[0x00dc_b2b0])
+    .translation_calls_plainly(&[])
     .inputs(&[Input::Flag])
     .setup(|e, c| {
         let name = if c.word(0) != 0 { 0 } else { 0x1234 };
@@ -7936,6 +7936,341 @@ fn havok_dict_j_pointer_array_destruct() {
         e.mem.set_u32(class + 8, 1);
         e.mem.set_u32(this + 0x18, class);
         vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- Batch 8: the data object dictionary's size, destructors, world dictionary and struct
+// array pieces ----
+
+/// The string map's lookup for these tests: the key itself (an identity interning).
+fn dict_k_string_identity(_e: &mut Engine, a: &[u32]) -> Ret {
+    ret(a[1])
+}
+
+/// The rename test's string map lookup: the key for the interned names, a record for the class
+/// handles (the tracker and the record are kept at `LOG + 0x3f80` / `+0x3f84`).
+fn dict_k_rename_map_get(e: &mut Engine, a: &[u32]) -> Ret {
+    let tracker = e.mem.u32(LOG + 0x3f80);
+    if a[0] == tracker.wrapping_add(0x5c) {
+        ret(e.mem.u32(LOG + 0x3f84))
+    } else {
+        ret(a[1])
+    }
+}
+
+/// A callee with nothing to do.
+fn dict_k_noop(_e: &mut Engine, _a: &[u32]) -> Ret {
+    Ret::default()
+}
+
+/// `hkDataClass::getName`, answering the name kept at `LOG + 0x3f88`.
+fn dict_k_data_class_name(e: &mut Engine, _a: &[u32]) -> Ret {
+    ret(e.mem.u32(LOG + 0x3f88))
+}
+
+/// The allocator's object slot, answering the block kept at `LOG + 0x3f8c`.
+fn dict_k_alloc_object(e: &mut Engine, _a: &[u32]) -> Ret {
+    ret(e.mem.u32(LOG + 0x3f8c))
+}
+
+/// A struct array (0x20 bytes): `records` (eight-byte `{name, array}` records), `count` of them
+/// at `+0x10`, `class` at `+0x18` and `size` at `+0x1c`.
+fn dict_k_struct_array(e: &mut Engine, records: u32, count: u32, class: u32, size: u32) -> u32 {
+    let this = e.mem.alloc(0x20);
+    e.mem.set_u32(this + 0xc, records);
+    e.mem.set_u32(this + 0x10, count);
+    e.mem.set_u32(this + 0x18, class);
+    e.mem.set_u32(this + 0x1c, size);
+    this
+}
+
+/// A class (0x40 bytes) whose `+0xc` is `world`.
+fn dict_k_class(e: &mut Engine, world: u32) -> u32 {
+    let class = e.mem.alloc(0x40);
+    e.mem.set_u32(class + 0xc, world);
+    class
+}
+
+/// A world (0x10 bytes) whose tracker (`+8`) is `tracker`.
+fn dict_k_world(e: &mut Engine, tracker: u32) -> u32 {
+    let world = e.mem.alloc(0x10);
+    e.mem.set_u32(world + 8, tracker);
+    world
+}
+
+/// The sizes divided by the tuple sizes (no zero divisor, no `i32::MIN / -1`).
+const DICT_K_SIZES: &[u32] = &[0, 1, 7, 0xffff_fff8, 0x7fff_ffff];
+const DICT_K_TUPLE_SIZES: &[u32] = &[1, 2, 3, 4, 0x4000_0000];
+
+#[test]
+fn havok_dict_k_array_of_tuples_get_size() {
+    Diff::new(entry!(
+        0x00dc_8a40,
+        hkdataobjectdict_k::array_of_tuples_implementation_get_size(Ptr) -> i32
+    ))
+    .hk()
+    .inputs(&[Input::Of(DICT_K_SIZES), Input::Of(DICT_K_TUPLE_SIZES)])
+    .setup(|e, c| {
+        world(e);
+        let elements = object(e, 0x10, &[], &[c.word(0)]);
+        let this = block(e, 0x28, &[0; 10]);
+        e.mem.set_u32(this + 0x20, elements);
+        e.mem.set_i32(this + 0x24, c.word(1) as i32);
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The deleter's flags and the element array's capacity word.
+const DICT_K_FLAGS: &[u32] = &[0, 1, 2, 3];
+const DICT_K_CAPACITIES: &[u32] = &[0, 4, 0x8000_0000, 0x8000_0004];
+
+#[test]
+fn havok_dict_k_vec_array_deleting_destructor() {
+    Diff::new(entry!(
+        0x00dc_9fd0,
+        hkdataobjectdict_k::vec_array_implementation_deleting_destructor(u32, u8) -> u32
+    ))
+    .hk()
+    .inputs(&[Input::Of(DICT_K_FLAGS), Input::Of(DICT_K_CAPACITIES)])
+    .setup(|e, c| {
+        batch_world(e);
+        let data = block(e, 0x20, &[0x1111_1111; 8]);
+        let this = block(e, 0x20, &[0x5555_5555; 8]);
+        e.mem.set_u16(this + 4, 0x1234);
+        e.mem.set_u32(this + 0xc, data);
+        e.mem.set_u32(this + 0x10, 3);
+        e.mem.set_u32(this + 0x14, c.word(1));
+        vec![this, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The class names looked up: null, and present or not in an identity map.
+const DICT_K_NAMES: &[u32] = &[0, 1, 2, 0x1234];
+
+#[test]
+fn havok_dict_k_hk_data_world_dict_find_class() {
+    Diff::new(entry!(
+        0x00dc_7300,
+        hkdataobjectdict_k::hk_data_world_dict_find_class(Ptr, u32) -> u32
+    ))
+    .hk()
+    .inputs(&[Input::Of(DICT_K_NAMES)])
+    .setup(|e, c| {
+        let tracker = block(e, 0x88, &[0; 0x22]);
+        let this = block(e, 0xc, &[0; 3]);
+        e.mem.set_u32(this + 8, tracker);
+        e.register(0x00d8_7800, dict_k_string_identity);
+        vec![this, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The class's current name; the new name; the class handle (only passed on).
+const DICT_K_OLD_NAMES: &[u32] = &[0, 2, 3, 0x100];
+const DICT_K_NEW_NAMES: &[u32] = &[0, 3, 0x200];
+
+#[test]
+fn havok_dict_k_hk_data_world_dict_rename_class() {
+    Diff::new(entry!(
+        0x00dc_7320,
+        hkdataobjectdict_k::hk_data_world_dict_rename_class(Ptr, u32, u32)
+    ))
+    .hk()
+    .translation_calls_plainly(&[0x00dc_8f20])
+    .inputs(&[
+        Input::Of(DICT_K_OLD_NAMES),
+        Input::Of(DICT_K_NEW_NAMES),
+        Input::Of(&[0x1234]),
+    ])
+    .setup(|e, c| {
+        e.map(LOG, 0x4000);
+        let tracker = block(e, 0x88, &[0; 0x22]);
+        let record = block(e, 0x10, &[0; 4]);
+        e.mem.set_u32(LOG + 0x3f80, tracker);
+        e.mem.set_u32(LOG + 0x3f84, record);
+        e.mem.set_u32(LOG + 0x3f88, c.word(0));
+        let this = block(e, 0xc, &[0; 3]);
+        e.mem.set_u32(this + 8, tracker);
+        e.register(0x00db_a680, dict_k_data_class_name);
+        e.register(0x00d8_7800, dict_k_rename_map_get);
+        e.register(0x00cb_1410, string_dup);
+        e.register(0x00d8_74d0, string_insert);
+        e.register(0x00d8_7820, dict_k_noop);
+        vec![this, c.word(2), c.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_dict_k_hk_data_world_dict_destruct() {
+    Diff::new(entry!(
+        0x00dc_8080,
+        hkdataobjectdict_k::hk_data_world_dict_destruct(Ptr)
+    ))
+    .hk()
+    .translation_calls_plainly(&[0x00dc_7750])
+    .inputs(&[Input::Flag])
+    .setup(|e, c| {
+        batch_world(e);
+        let tracker = block(e, 0x88, &[0; 0x22]);
+        let this = block(e, 0xc, &[0x5555_5555; 3]);
+        if c.word(0) != 0 {
+            e.mem.set_u32(this + 8, tracker);
+        }
+        e.register(0x00cb_1a60, dict_k_noop);
+        e.register(0x00d8_7410, |_, _| ret(0));
+        e.register(0x00d8_74b0, |_, _| ret(0));
+        e.register(0x00d8_7440, |_, _| ret(0));
+        e.register(0x00d8_7480, |_, _| ret(0));
+        e.register(0x00cb_1a90, dict_k_noop);
+        e.register(0x00a2_9680, dict_k_noop);
+        e.register(0x00d8_77d0, dict_k_noop);
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The object indices.
+const DICT_K_INDICES: &[u32] = &[0, 1, 0x7fff_ffff, 0xffff_ffff];
+
+#[test]
+fn havok_dict_k_struct_array_as_object() {
+    Diff::new(entry!(
+        0x00dc_b0e0,
+        hkdataobjectdict_k::struct_array_implementation_as_object(u32, i32) -> u32
+    ))
+    .hk()
+    .inputs(&[Input::Of(DICT_K_INDICES)])
+    .setup(|e, c| {
+        batch_world(e);
+        let object_block = block(e, 0x20, &[0xaaaa_aaaa; 8]);
+        let allocator = e.mem.u32(LOG + 0x3f10);
+        let vt = e.mem.u32(allocator);
+        e.mem.set_u32(vt + 4, 0x00ff_4000);
+        e.mem.set_u32(LOG + 0x3f8c, object_block);
+        e.register(0x00ff_4000, dict_k_alloc_object);
+        let this = block(e, 0x20, &[0x5555_5555; 8]);
+        vec![this, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The record counts of a struct array.
+const DICT_K_RECORD_COUNTS: &[u32] = &[0, 1, 3];
+
+#[test]
+fn havok_dict_k_struct_array_clear() {
+    Diff::new(entry!(
+        0x00dc_b210,
+        hkdataobjectdict_k::struct_array_implementation_clear(u32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(DICT_K_RECORD_COUNTS)])
+    .setup(|e, c| {
+        world(e);
+        let records = block(e, 0x40, &[0; 16]);
+        for i in 0..3u32 {
+            let array = object(e, 0x10, &[], &[0x1000 + i]);
+            e.mem.set_u32(records + 8 * i, 0x2000 + i);
+            e.mem.set_u32(records + 8 * i + 4, array);
+        }
+        let this = dict_k_struct_array(e, records, c.word(0), 0, 0xdead_beef);
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The counts reserved.
+const DICT_K_RESERVE_COUNTS: &[u32] = &[0, 1, 4, 0xffff_ffff];
+
+#[test]
+fn havok_dict_k_struct_array_reserve() {
+    Diff::new(entry!(
+        0x00dc_b250,
+        hkdataobjectdict_k::struct_array_implementation_reserve(u32, i32)
+    ))
+    .hk()
+    .inputs(&[
+        Input::Of(DICT_K_RECORD_COUNTS),
+        Input::Of(DICT_K_RESERVE_COUNTS),
+    ])
+    .setup(|e, c| {
+        world(e);
+        let records = block(e, 0x40, &[0; 16]);
+        for i in 0..3u32 {
+            let array = object(e, 0x10, &[], &[0x1000 + i]);
+            e.mem.set_u32(records + 8 * i, 0x2000 + i);
+            e.mem.set_u32(records + 8 * i + 4, array);
+        }
+        let this = dict_k_struct_array(e, records, c.word(0), 0, 0);
+        vec![this, c.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The names searched: found first, found later, missing, null.
+const DICT_K_FIND_NAMES: &[u32] = &[0, 2, 3, 5];
+
+#[test]
+fn havok_dict_k_struct_array_find() {
+    Diff::new(entry!(
+        0x00dc_b2b0,
+        hkdataobjectdict_k::struct_array_implementation_find(u32, u32) -> i32
+    ))
+    .hk()
+    .inputs(&[Input::Of(DICT_K_FIND_NAMES), Input::Flag])
+    .setup(|e, c| {
+        let tracker = block(e, 0x88, &[0; 0x22]);
+        let world = dict_k_world(e, tracker);
+        let class = dict_k_class(e, world);
+        let records = block(e, 0x20, &[0, 2, 3, 0, 0, 0]);
+        let count = if c.word(1) != 0 { 3 } else { 0 };
+        let this = dict_k_struct_array(e, records, count, class, 0);
+        e.register(0x00d8_7800, dict_k_string_identity);
+        vec![this, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_dict_k_struct_array_object_assign_ov7() {
+    Diff::new(entry!(
+        0x00dc_b790,
+        hkdataobjectdict_k::struct_array_object_assign_ov7(u32, u32, u32, u32)
+    ))
+    .hk()
+    .translation_calls_plainly(&[0x00dc_b5d0])
+    .inputs(&[
+        Input::Of(&[0x1234]),
+        Input::Of(&[0xaaaa, 0xbbbb]),
+        Input::Of(&[0, 5]),
+    ])
+    .setup(|e, c| {
+        world(e);
+        let tracker = block(e, 0x88, &[0; 0x22]);
+        let world = dict_k_world(e, tracker);
+        let class = dict_k_class(e, world);
+        let implementation = object(e, 0x20, &[], &[0x1000]);
+        let records = block(e, 0x20, &[0x1234, implementation, 0, 0]);
+        let array = dict_k_struct_array(e, records, 1, class, 0);
+        let this = block(e, 0x20, &[0; 8]);
+        e.mem.set_u32(this + 0xc, array);
+        e.mem.set_u32(this + 0x10, c.word(2));
+        e.register(0x00d8_7800, dict_k_string_identity);
+        vec![this, c.word(0), c.word(1), 0]
     })
     .run()
     .assert_same();

@@ -4471,7 +4471,7 @@ pub fn struct_array_object_intern(e: &mut Engine, this: u32, out: u32, name: u32
 /// forward to.
 fn struct_object_target(e: &mut Engine, this: u32, name: u32) -> (u32, u32) {
     let array = e.mem.u32(this + 0xc);
-    let found = struct_array_implementation_find(e, array, name);
+    let found = e.call(0x00dc_b2b0, &args![array, name]).i32();
     let array = e.mem.u32(this + 0xc);
     let records = e.mem.u32(array + 0xc);
     let implementation = e
@@ -4550,7 +4550,7 @@ pub fn struct_array_implementation_swizzle_object_member(
     this: u32,
     name: u32,
 ) -> u32 {
-    let found = struct_array_implementation_find(e, this, name);
+    let found = e.call(0x00dc_b2b0, &args![this, name]).i32();
     let records = e.mem.u32(this + 0xc);
     e.mem
         .u32(records.wrapping_add((found as u32).wrapping_mul(8)) + 4)

@@ -82,6 +82,7 @@ pub mod hkdataobjectdict_g;
 pub mod hkdataobjectdict_h;
 pub mod hkdataobjectdict_i;
 pub mod hkdataobjectdict_j;
+pub mod hkdataobjectdict_k;
 pub mod hkdataobjectdict_l;
 pub mod keyframe;
 pub mod maths;
@@ -329,5 +330,16 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00dc_90a0, hkdataobjectdict_j::hk_data_object_dict_self_destruct(Ptr)),
         entry!(0x00dc_9ad0, hkdataobjectdict_j::vec_array_implementation_set_vec(u32, i32, u32)),
         entry!(0x00dc_a0f0, hkdataobjectdict_j::pointer_array_destruct(u32)),
+        entry!(0x00dc_7300, hkdataobjectdict_k::hk_data_world_dict_find_class(Ptr, u32) -> u32),
+        entry!(0x00dc_7320, hkdataobjectdict_k::hk_data_world_dict_rename_class(Ptr, u32, u32)),
+        entry!(0x00dc_8080, hkdataobjectdict_k::hk_data_world_dict_destruct(Ptr)),
+        entry!(0x00dc_8a40, hkdataobjectdict_k::array_of_tuples_implementation_get_size(Ptr) -> i32),
+        entry!(0x00dc_9fd0, hkdataobjectdict_k::vec_array_implementation_deleting_destructor(u32, u8) -> u32),
+        entry!(0x00dc_b0e0, hkdataobjectdict_k::struct_array_implementation_as_object(u32, i32) -> u32),
+        entry!(0x00dc_b210, hkdataobjectdict_k::struct_array_implementation_clear(u32)),
+        entry!(0x00dc_b250, hkdataobjectdict_k::struct_array_implementation_reserve(u32, i32)),
+        entry!(0x00dc_b2b0, hkdataobjectdict_k::struct_array_implementation_find(u32, u32) -> i32),
+        entry!(0x00dc_b790, hkdataobjectdict_k::struct_array_object_assign_ov7(u32, u32, u32, u32)),
+
     ]
 }
