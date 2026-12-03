@@ -544,8 +544,13 @@ pub fn fn_00b04db0(e: &mut Engine, this: Ptr, matrix: Ptr) {
             copy_float(e, position, for_x + 4);
             copy_float(e, position + 4, for_y + 8);
             copy_float(e, position + 8, for_z + 0xC);
-            let moved = fn_00b05000(e, Ptr::new(position), Ptr::new(slot), matrix);
-            copy_words(e, position, moved.addr(), 3);
+            let moved = e
+                .call(
+                    0x00b05000,
+                    &args![Ptr::<()>::new(position), Ptr::<()>::new(slot), matrix],
+                )
+                .u32();
+            copy_words(e, position, moved, 3);
             for axis in 0..3u32 {
                 let shape = fn_00b0ebb0(e, begin);
                 copy_float(e, shape + 4 + 4 * axis, position + 4 * axis);
@@ -978,7 +983,7 @@ pub fn fn_00b059e0(e: &mut Engine, this: Ptr<CSpeedTreeRT>, data: u32, size: u32
                                     );
                                 }
                                 22000 => {
-                                    let flag = fn_00b06180(e, access);
+                                    let flag = e.call(0x00b06180, &args![access]).bool();
                                     e.set_global(TREE_FILE_FLAG, flag as u8);
                                 }
                                 _ => done = true,
@@ -992,13 +997,13 @@ pub fn fn_00b059e0(e: &mut Engine, this: Ptr<CSpeedTreeRT>, data: u32, size: u32
                     }
                     let lighting = e.get(this, CSpeedTreeRT::m_pLightingEngine);
                     let method = e.mem.u32(lighting.addr());
-                    c_speed_tree_rt_set_branch_lighting_method(e, this, method);
+                    e.call(0x00b06660, &args![this, method]);
                     let lighting = e.get(this, CSpeedTreeRT::m_pLightingEngine);
                     let method = e.mem.u32(lighting.addr() + 0x38);
-                    c_speed_tree_rt_set_leaf_lighting_method(e, this, method);
+                    e.call(0x00b06810, &args![this, method]);
                     let lighting = e.get(this, CSpeedTreeRT::m_pLightingEngine);
                     let method = e.mem.u32(lighting.addr() + 0x78);
-                    c_speed_tree_rt_set_frond_lighting_method(e, this, method);
+                    e.call(0x00b069c0, &args![this, method]);
                     let engine = e.get(this, CSpeedTreeRT::m_pEngine);
                     let level = e.mem.i32(engine.addr() + 0x108);
                     e.set(this, CSpeedTreeRT::m_nBranchWindLevel, level);
@@ -2405,7 +2410,7 @@ fn parse_embedded_floats(
 pub fn fn_00b09960(e: &mut Engine, this: Ptr<CSpeedTreeRT>, access: Ptr) {
     let block = e.call(ALLOCATE, &args![MEMORY_MANAGER, 0x54u32]).u32();
     let record = if block != 0 {
-        fn_00b05130(e, Ptr::new(block)).addr()
+        e.call(0x00b05130, &args![Ptr::<()>::new(block)]).u32()
     } else {
         0
     };
@@ -2444,11 +2449,11 @@ pub fn fn_00b09960(e: &mut Engine, this: Ptr<CSpeedTreeRT>, access: Ptr) {
                 });
             }
             4 => {
-                let flag = fn_00b06180(e, access);
+                let flag = e.call(0x00b06180, &args![access]).bool();
                 e.mem.set_u8(this.addr() + 0x6D, flag as u8);
             }
             5 => {
-                let flag = fn_00b06180(e, access);
+                let flag = e.call(0x00b06180, &args![access]).bool();
                 e.mem.set_u8(this.addr() + 0x6C, flag as u8);
             }
             _ => throw_parse_error(e, 0x010a_5278),
@@ -4078,11 +4083,11 @@ pub fn fn_00b0d810(e: &mut Engine, this: Ptr<CSpeedTreeRT>, access: Ptr) {
                 });
             }
             1 => {
-                let flag = fn_00b06180(e, access);
+                let flag = e.call(0x00b06180, &args![access]).bool();
                 e.mem.set_u8(this.addr() + 0x6D, flag as u8);
             }
             2 => {
-                let flag = fn_00b06180(e, access);
+                let flag = e.call(0x00b06180, &args![access]).bool();
                 e.mem.set_u8(this.addr() + 0x6C, flag as u8);
             }
             3 => {

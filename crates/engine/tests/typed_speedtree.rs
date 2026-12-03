@@ -31,7 +31,9 @@ use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_core::typed::leaf;
-use engine_typed::speedtree::{self, branch, indexedgeometry, speedtreert_b, speedtreert_c};
+use engine_typed::speedtree::{
+    self, branch, indexedgeometry, speedtreert_a, speedtreert_b, speedtreert_c,
+};
 use engine_typed::{crt, forms, scene};
 
 // ---- The world ----
@@ -4165,6 +4167,475 @@ fn speedtreert_delete_branch_geometry() {
         e.mem.set_u8(tree + TREE_COMPUTED, u8::from(c.word(0) != 0));
         vec![tree]
     })
+    .run()
+    .assert_same();
+}
+
+// ---- SpeedTreeRT (speedtreert_a) ----
+//
+// The tree object is a CSpeedTreeRT (0xA0 bytes) with its engine, geometries, lighting, wind and
+// instance parts linked; the functions read them by the PC offsets the translation uses. The
+// try-block functions report errors through SetError (0x00b09270), which the translation calls as
+// a plain Rust function and the native version by address: its address is the comparison's PLAIN
+// callee, and the string calls inside it are stand-ins.
+
+/// The log page word that makes the instance allocation fail.
+const MAKE_NULL: u32 = LOG + 0xfd0;
+
+/// A CSpeedTreeRT with every part the converted functions read linked.
+fn speed_tree(e: &mut Engine) -> u32 {
+    let tree = block(e, 0xa0, &[0; 0x28]);
+    let engine = block(e, 0x200, &[0; 0x80]);
+    let branch = block(e, 0x200, &[0; 0x80]);
+    let leaf = block(e, 0x80, &[0; 0x20]);
+    let lighting = block(e, 0xb0, &[0; 0x2c]);
+    let wind = block(e, 0x44, &[0; 0x11]);
+    let frond_engine = block(e, 0x80, &[0; 0x20]);
+    let frond_geometry = block(e, 0x200, &[0; 0x80]);
+    let instance_data = block(e, 0x14, &[0; 5]);
+    let instance_count = block(e, 4, &[0]);
+    let instance_list = block(e, 0x10, &[0; 4]);
+    for (offset, value) in [
+        (0x00, engine),
+        (0x04, branch),
+        (0x08, leaf),
+        (0x0c, lighting),
+        (0x10, wind),
+        (0x30, instance_count),
+        (0x34, instance_data),
+        (0x38, instance_list),
+        (0x5c, frond_engine),
+        (0x60, frond_geometry),
+    ] {
+        e.mem.set_u32(tree + offset, value);
+    }
+    tree
+}
+
+/// The string calls SetError makes: a zero length and an assign that does nothing.
+/// `memcpy(destination, source, count)`.
+fn memcpy_double(e: &mut Engine, a: &[u32]) -> Ret {
+    let bytes = e.mem.bytes(a[1], a[2]);
+    e.mem.write(a[0], &bytes);
+    Ret::default()
+}
+
+/// `operator new` of the game's manager: a zeroed test block, or zero when [`MAKE_NULL`] is set.
+fn allocate_double(e: &mut Engine, a: &[u32]) -> Ret {
+    if e.mem.u32(MAKE_NULL) != 0 {
+        return ret(0);
+    }
+    let block = e.mem.alloc(a[1]);
+    for offset in (0..a[1]).step_by(4) {
+        e.mem.set_u32(block + offset, 0);
+    }
+    ret(block)
+}
+
+#[test]
+fn speedtreert_vector_times_matrix() {
+    // The vector and the 4x4 matrix, the result fresh or over either operand.
+    Diff::new(entry!(
+        0x00b0_5000,
+        speedtreert_a::vector_times_matrix_4x4(Ptr, Ptr, Ptr) -> Ptr
+    ))
+    .tree()
+    .inputs(&inputs(&[&[Input::Of(OUTS)], &[Input::F32; 19]]))
+    .float_sweep(32)
+    .setup(|e, c| {
+        world(e);
+        let this = block(e, 12, &floats(c, 1, 3));
+        let matrix = block(e, 0x40, &floats(c, 4, 16));
+        let out = out_for(e, c.word(0), this, matrix, 12);
+        vec![this, out, matrix]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtreert_construct_embedded_tex_coords() {
+    // The 0x54-byte record over known words: the six leading words, the empty string member and
+    // the eight floats from +0x34 are written.
+    Diff::new(entry!(
+        0x00b0_5130,
+        speedtreert_a::construct_embedded_tex_coords(Ptr) -> Ptr
+    ))
+    .tree()
+    .inputs(&[Input::Flag])
+    .setup(|e, _| {
+        world(e);
+        e.register(0x0044_a730, |_, _| Ret::default());
+        vec![block(e, 0x54, &[0x7777_7777; 0x15])]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtreert_make_instance() {
+    // The allocation fails (null answered) or succeeds, building the instance from the source.
+    Diff::new(entry!(
+        0x00b0_5210,
+        speedtreert_a::make_instance(Ptr) -> Ptr
+    ))
+    .tree()
+    .translation_calls_plainly(&[0x00b0_36d0])
+    .inputs(&[Input::Flag])
+    .setup(|e, c| {
+        world(e);
+        let source = speed_tree(e);
+        let source_engine = block(e, 0x20, &[0, 0x3f80_0000, 0x4000_0000, 0x4040_0000]);
+        e.mem.set_u32(source, source_engine);
+        e.mem.set_u32(MAKE_NULL, u32::from(c.word(0) == 0));
+        e.register(0x00aa_3e40, allocate_double);
+        e.register(0x00b0_ddc0, |_, _| Ret::default());
+        e.register(0x00ec_44d0, memcpy_double);
+        e.register(0x00b0_8440, |_, _| ret_f(0.5));
+        vec![source]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtreert_parse_bool() {
+    // The index inside the four-byte vector (a zero and a set byte) or past its end (the checked
+    // read reports, then reads the byte after it).
+    Diff::new(entry!(0x00b0_6180, speedtreert_a::parse_bool(Ptr) -> bool))
+        .tree()
+        .inputs(&[Input::Of(&[0, 2, 3, 4])])
+        .setup(|e, c| {
+            world(e);
+            let this = block(e, 0x18, &[0; 6]);
+            let storage = heap(e, 8, &[]);
+            for i in 0..8u32 {
+                e.mem.set_u8(storage + i, u8::from(i % 3 == 0));
+            }
+            e.mem.set_u32(this, c.word(0));
+            e.mem.set_u32(this + 4 + 0x0c, storage);
+            e.mem.set_u32(this + 4 + 0x10, storage + 4);
+            e.mem.set_u32(this + 4 + 0x14, storage + 8);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn speedtreert_set_size_outputs() {
+    // The two output addresses handed to the engine.
+    Diff::new(entry!(
+        0x00b0_6260,
+        speedtreert_a::set_size_outputs(Ptr, u32, u32)
+    ))
+    .tree()
+    .inputs(&[Input::Flag])
+    .setup(|e, _| {
+        world(e);
+        let tree = speed_tree(e);
+        let size = block(e, 4, &[0]);
+        let variance = block(e, 4, &[0]);
+        e.register(0x00b2_bcf0, |e, a| {
+            e.mem.set_u32(a[1], 0x3f80_0000);
+            e.mem.set_u32(a[2], 0x4000_0000);
+            Ret::default()
+        });
+        vec![tree, size, variance]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtreert_set_tree_size() {
+    // A size above zero, zero, negative or NaN, with the transient data intact or not.
+    Diff::new(entry!(
+        0x00b0_6280,
+        speedtreert_a::set_tree_size(Ptr, f32, f32)
+    ))
+    .tree()
+    .translation_calls_plainly(&[0x00b0_9270])
+    .inputs(&[Input::F32, Input::F32Swept(0x3f00_0000), Input::Flag])
+    .float_sweep(16)
+    .setup(|e, c| {
+        world(e);
+        let tree = speed_tree(e);
+        e.mem
+            .set_u8(e.mem.u32(tree) + 0x21, u8::from(c.word(2) == 1));
+        e.register(0x00b2_bd20, |_, _| Ret::default());
+        set_error_callees(e);
+        vec![tree, bits(c, 0), bits(c, 1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtreert_branch_wind_level() {
+    // The engine's +0x48 word, with the transient data intact or not.
+    Diff::new(entry!(
+        0x00b0_6440,
+        speedtreert_a::branch_wind_level(Ptr) -> u32
+    ))
+    .tree()
+    .translation_calls_plainly(&[0x00b0_9270])
+    .inputs(&[Input::Flag])
+    .setup(|e, c| {
+        world(e);
+        let tree = speed_tree(e);
+        let engine = e.mem.u32(tree);
+        e.mem.set_u8(engine + 0x21, u8::from(c.word(0) == 1));
+        e.mem.set_u32(engine + 0x48, 0x1234_5678);
+        set_error_callees(e);
+        vec![tree]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtreert_set_branch_lighting_method() {
+    // Methods 0, 1 and 2, before and after Compute.
+    Diff::new(entry!(
+        0x00b0_6660,
+        speedtreert_a::set_branch_lighting_method(Ptr, u32)
+    ))
+    .tree()
+    .translation_calls_plainly(&[0x00b0_9270])
+    .inputs(&[Input::Of(&[0, 1, 2]), Input::Flag])
+    .setup(|e, c| {
+        world(e);
+        let tree = speed_tree(e);
+        e.mem.set_u8(tree + 0x45, u8::from(c.word(1) == 1));
+        set_error_callees(e);
+        vec![tree, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtreert_set_leaf_lighting_method() {
+    Diff::new(entry!(
+        0x00b0_6810,
+        speedtreert_a::set_leaf_lighting_method(Ptr, u32)
+    ))
+    .tree()
+    .translation_calls_plainly(&[0x00b0_9270])
+    .inputs(&[Input::Of(&[0, 1, 2]), Input::Flag])
+    .setup(|e, c| {
+        world(e);
+        let tree = speed_tree(e);
+        e.mem.set_u8(tree + 0x45, u8::from(c.word(1) == 1));
+        set_error_callees(e);
+        vec![tree, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtreert_set_frond_lighting_method() {
+    Diff::new(entry!(
+        0x00b0_69c0,
+        speedtreert_a::set_frond_lighting_method(Ptr, u32)
+    ))
+    .tree()
+    .translation_calls_plainly(&[0x00b0_9270])
+    .inputs(&[Input::Of(&[0, 1, 2]), Input::Flag])
+    .setup(|e, c| {
+        world(e);
+        let tree = speed_tree(e);
+        e.mem.set_u8(tree + 0x45, u8::from(c.word(1) == 1));
+        set_error_callees(e);
+        vec![tree, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtreert_get_camera() {
+    // Both outputs, one null or both: the camera is copied, or SetError is told.
+    Diff::new(entry!(0x00b0_6b70, speedtreert_a::get_camera(u32, u32)))
+        .tree()
+        .translation_calls_plainly(&[0x00b0_9270])
+        .inputs(&[Input::Of(&[0, 1, 2, 3])])
+        .setup(|e, c| {
+            world(e);
+            for i in 0..3u32 {
+                e.mem.set_u32(0x011f_8e9c + 4 * i, 0x3f80_0000 + i);
+                e.mem.set_u32(0x011f_8eac + 4 * i, 0x4000_0000 + i);
+            }
+            e.register(0x00ec_44d0, memcpy_double);
+            set_error_callees(e);
+            let position = if c.word(0) & 1 != 0 {
+                block(e, 12, &[0; 3])
+            } else {
+                0
+            };
+            let direction = if c.word(0) & 2 != 0 {
+                block(e, 12, &[0; 3])
+            } else {
+                0
+            };
+            vec![position, direction]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn speedtreert_set_time() {
+    // The time stored, then the (empty) list of trees notified.
+    Diff::new(entry!(0x00b0_7060, speedtreert_a::set_time(f32)))
+        .tree()
+        .translation_calls_plainly(&[0x00b0_8ec0])
+        .inputs(&[Input::F32])
+        .float_sweep(8)
+        // The iterator locals are written 8 bytes at a time; the rest of the 0x18-byte frame is
+        // not, so compare only what the doubles write.
+        .stack_bytes(8)
+        .setup(|e, c| {
+            world(e);
+            e.register(0x00b1_0430, |e, a| {
+                e.mem.set_u32(a[0], 0);
+                e.mem.set_u32(a[0] + 4, 0);
+                Ret::default()
+            });
+            e.register(0x00b0_eca0, |_, _| ret(1));
+            e.register(0x00fd_f05c, |_, _| Ret::default());
+            e.register(0x00fd_f100, |_, _| Ret::default());
+            vec![bits(c, 0)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn speedtreert_set_rocking_leaves() {
+    // The flag byte stored at the wind engine's +0x14.
+    Diff::new(entry!(
+        0x00b0_71c0,
+        speedtreert_a::set_rocking_leaves(Ptr, u8)
+    ))
+    .tree()
+    .inputs(&[Input::Of(&[0, 1, 0xff])])
+    .setup(|e, c| {
+        world(e);
+        vec![speed_tree(e), c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtreert_set_num_leaf_rocking_groups() {
+    // A count of zero (stored as one), one and five, before and after Compute.
+    Diff::new(entry!(
+        0x00b0_71f0,
+        speedtreert_a::set_num_leaf_rocking_groups(Ptr, u32)
+    ))
+    .tree()
+    .translation_calls_plainly(&[0x00b0_9270])
+    .inputs(&[Input::Of(&[0, 1, 5]), Input::Flag])
+    .setup(|e, c| {
+        world(e);
+        let tree = speed_tree(e);
+        e.mem.set_u8(tree + 0x45, u8::from(c.word(1) == 1));
+        set_error_callees(e);
+        vec![tree, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtreert_set_engine_float_9c() {
+    // The float stored at +0x9C, with an engine and without.
+    Diff::new(entry!(
+        0x00b0_7390,
+        speedtreert_a::set_engine_float_9c(Ptr, f32)
+    ))
+    .tree()
+    .inputs(&[Input::F32, Input::Flag])
+    .float_sweep(8)
+    .setup(|e, c| {
+        world(e);
+        let tree = speed_tree(e);
+        if c.word(1) == 0 {
+            e.mem.set_u32(tree, 0);
+        }
+        vec![tree, bits(c, 0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtreert_set_engine_float_98() {
+    // The float stored at +0x98, with an engine and without.
+    Diff::new(entry!(
+        0x00b0_73c0,
+        speedtreert_a::set_engine_float_98(Ptr, f32)
+    ))
+    .tree()
+    .inputs(&[Input::F32, Input::Flag])
+    .float_sweep(8)
+    .setup(|e, c| {
+        world(e);
+        let tree = speed_tree(e);
+        if c.word(1) == 0 {
+            e.mem.set_u32(tree, 0);
+        }
+        vec![tree, bits(c, 0)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// A tree for the trunk getters: the engine and its branch geometry present, or either null.
+fn trunk_tree(e: &mut Engine, engine_null: bool, geometry_null: bool) -> u32 {
+    let tree = speed_tree(e);
+    let engine = e.mem.u32(tree);
+    if engine_null {
+        e.mem.set_u32(tree, 0);
+    } else if geometry_null {
+        e.mem.set_u32(engine + 0x5c, 0);
+    } else {
+        let geometry = block(e, 0x20, &[0; 8]);
+        e.mem.set_u32(engine + 0x5c, geometry);
+        e.mem.set_u32(geometry + 0x18, 0x3f80_0000);
+        e.mem.set_u32(geometry + 0x1c, 0x4000_0000);
+    }
+    tree
+}
+
+#[test]
+fn speedtreert_trunk_width() {
+    // The geometry's +0x18 float, or zero without an engine or geometry.
+    Diff::new(entry!(
+        0x00b0_73f0,
+        speedtreert_a::trunk_width(Ptr) -> f32
+    ))
+    .tree()
+    .inputs(&[Input::Flag, Input::Flag])
+    .setup(|e, c| vec![trunk_tree(e, c.word(0) == 1, c.word(1) == 1)])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtreert_trunk_length() {
+    // The geometry's +0x1C float, or zero without an engine or geometry.
+    Diff::new(entry!(
+        0x00b0_7440,
+        speedtreert_a::trunk_length(Ptr) -> f32
+    ))
+    .tree()
+    .inputs(&[Input::Flag, Input::Flag])
+    .setup(|e, c| vec![trunk_tree(e, c.word(0) == 1, c.word(1) == 1)])
     .run()
     .assert_same();
 }

@@ -23,6 +23,7 @@ use engine_core::{entry, AbiFn};
 
 pub mod branch;
 pub mod indexedgeometry;
+pub mod speedtreert_a;
 pub mod speedtreert_b;
 pub mod speedtreert_c;
 
@@ -149,5 +150,24 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00b0_8780, speedtreert_b::clear_branch_wind(Ptr)),
         entry!(0x00b0_88b0, speedtreert_b::update_leaf_geometry(Ptr)),
         entry!(0x00b0_88d0, speedtreert_b::delete_branch_geometry(Ptr)),
+        // the Xbox PDB unit `SpeedTree/speedtreert`, first group.
+        entry!(0x00b0_5000, speedtreert_a::vector_times_matrix_4x4(Ptr, Ptr, Ptr) -> Ptr),
+        entry!(0x00b0_5130, speedtreert_a::construct_embedded_tex_coords(Ptr) -> Ptr),
+        entry!(0x00b0_5210, speedtreert_a::make_instance(Ptr) -> Ptr),
+        entry!(0x00b0_6180, speedtreert_a::parse_bool(Ptr) -> bool),
+        entry!(0x00b0_6260, speedtreert_a::set_size_outputs(Ptr, u32, u32)),
+        entry!(0x00b0_6280, speedtreert_a::set_tree_size(Ptr, f32, f32)),
+        entry!(0x00b0_6440, speedtreert_a::branch_wind_level(Ptr) -> u32),
+        entry!(0x00b0_6660, speedtreert_a::set_branch_lighting_method(Ptr, u32)),
+        entry!(0x00b0_6810, speedtreert_a::set_leaf_lighting_method(Ptr, u32)),
+        entry!(0x00b0_69c0, speedtreert_a::set_frond_lighting_method(Ptr, u32)),
+        entry!(0x00b0_6b70, speedtreert_a::get_camera(u32, u32)),
+        entry!(0x00b0_7060, speedtreert_a::set_time(f32)),
+        entry!(0x00b0_71c0, speedtreert_a::set_rocking_leaves(Ptr, u8)),
+        entry!(0x00b0_71f0, speedtreert_a::set_num_leaf_rocking_groups(Ptr, u32)),
+        entry!(0x00b0_7390, speedtreert_a::set_engine_float_9c(Ptr, f32)),
+        entry!(0x00b0_73c0, speedtreert_a::set_engine_float_98(Ptr, f32)),
+        entry!(0x00b0_73f0, speedtreert_a::trunk_width(Ptr) -> f32),
+        entry!(0x00b0_7440, speedtreert_a::trunk_length(Ptr) -> f32),
     ]
 }
