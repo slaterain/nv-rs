@@ -67,7 +67,8 @@ const COLLISION_CALLBACK_UTIL: u32 = 0x1c0;
 
 /// `MOVAPS` copy of a 16-byte vector.
 fn copy_vector(e: &mut Engine, from: u32, to: u32) {
-    let bytes = e.mem.bytes(from, 16);
+    let mut bytes = [0; 16];
+    e.mem.read(from, &mut bytes);
     e.mem.write(to, &bytes);
 }
 

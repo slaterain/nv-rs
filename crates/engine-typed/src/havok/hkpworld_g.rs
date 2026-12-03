@@ -97,7 +97,6 @@ fn job_block_count(count: i32) -> i32 {
 /// Where a job keeps what the batching changes.
 struct JobBatching {
     job: u32,
-    size: u32,
     count_offset: u32,
     pointer_offset: u32,
     batch: i32,
@@ -111,8 +110,10 @@ fn add_batched_jobs(e: &mut Engine, queue: u32, batching: &JobBatching) {
     if count <= 0 {
         return;
     }
-    e.with_stack(batching.size, |e, copy| loop {
-        let bytes = e.mem.bytes(job, batching.size);
+    const JOB_SIZE: u32 = 0x40;
+    let mut bytes = [0; JOB_SIZE as usize];
+    e.with_stack(JOB_SIZE, |e, copy| loop {
+        e.mem.read(job, &mut bytes);
         e.mem.write(copy.addr(), &bytes);
         let batch_count = if count < batching.batch {
             count
@@ -225,7 +226,6 @@ pub fn fn_00c92290(
         }
         let batching = JobBatching {
             job,
-            size: 0x40,
             count_offset: 0x38,
             pointer_offset: 0x34,
             batch,
@@ -282,7 +282,6 @@ pub fn fn_00c92540(
         e.mem.set_u8(job.wrapping_add(2), 1);
         let batching = JobBatching {
             job,
-            size: 0x40,
             count_offset: 0x28,
             pointer_offset: 0x24,
             batch,
