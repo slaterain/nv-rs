@@ -16,8 +16,8 @@ use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_typed::havok::{
     self, agents, bodies, bounds, casts, filter, gsk, height_field, hkdataobjectdict_d,
-    hkdataobjectdict_e, hkdataobjectdict_f, hkdataobjectdict_g, hkdataobjectdict_h, keyframe,
-    maths, mopp, motion, objects, shapes, solver, world,
+    hkdataobjectdict_e, hkdataobjectdict_f, hkdataobjectdict_g, hkdataobjectdict_h,
+    hkdataobjectdict_l, keyframe, maths, mopp, motion, objects, shapes, solver, world,
 };
 use std::cell::Cell;
 
@@ -7078,6 +7078,334 @@ fn havok_hk_data_object_dict_as_int() {
             4,
         );
         vec![dict, 0x2222]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- Batch 8: the data object dictionary's remaining pieces ----
+
+/// Counts tried by the tuple view's `setAll` overloads: none, a negative one, and a few.
+const DICT_L_COUNTS: &[u32] = &[0, 1, 3, 0xffff_ffff];
+
+#[test]
+fn havok_array_of_tuples_view_set_all() {
+    Diff::new(entry!(
+        0x00dc_6ff0,
+        hkdataobjectdict_l::array_of_tuples_view_set_all(Ptr, u32, i32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(DICT_L_COUNTS), Input::Of(TUPLE_FIRST)])
+    .setup(|e, c| {
+        world(e);
+        let elements = object(e, 0x10, &[], &[0]);
+        let tuples = block(e, 0x28, &[0; 10]);
+        e.mem.set_u32(tuples + 0x20, elements);
+        let view = block(e, 0x14, &[0; 5]);
+        e.mem.set_u32(view + 0xc, tuples);
+        e.mem.set_i32(view + 0x10, c.word(1) as i32);
+        let values = e.mem.alloc(0x10);
+        for i in 0..0x10u32 {
+            e.mem.set_u8(values + i, (i.wrapping_mul(5) + 1) as u8);
+        }
+        vec![view, values, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_array_of_tuples_view_set_all_ov2() {
+    Diff::new(entry!(
+        0x00dc_7030,
+        hkdataobjectdict_l::array_of_tuples_view_set_all_ov2(Ptr, u32, i32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(DICT_L_COUNTS), Input::Of(TUPLE_FIRST)])
+    .setup(|e, c| {
+        world(e);
+        let elements = object(e, 0x10, &[], &[0]);
+        let tuples = block(e, 0x28, &[0; 10]);
+        e.mem.set_u32(tuples + 0x20, elements);
+        let view = block(e, 0x14, &[0; 5]);
+        e.mem.set_u32(view + 0xc, tuples);
+        e.mem.set_i32(view + 0x10, c.word(1) as i32);
+        let values = block(
+            e,
+            0x10,
+            &[NAN, ONE, SIGN, HALF, 0x7f80_0001, 0x0000_0001, 0xbf80_0000],
+        );
+        vec![view, values, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The member names tried: two in the class, one in its parent, and a miss.
+const DICT_L_MEMBER_NAMES: &[u32] = &[0x11, 0x22, 0x33, 0x44];
+
+#[test]
+fn havok_hk_data_class_dict_get_member_info_by_name() {
+    Diff::new(entry!(
+        0x00dc_8e50,
+        hkdataobjectdict_l::hk_data_class_dict_get_member_info_by_name(Ptr, u32) -> u32
+    ))
+    .hk()
+    .inputs(&[Input::Of(DICT_L_MEMBER_NAMES), Input::Of(&[0, 1])])
+    .setup(|e, c| {
+        let parent = e.mem.alloc(0x40);
+        let parent_records = e.mem.alloc(0x18);
+        e.mem.set_u32(parent_records, 0x33);
+        e.mem.set_u32(parent + 0x28, parent_records);
+        e.mem.set_u32(parent + 0x2c, 1);
+        let child = e.mem.alloc(0x40);
+        let records = e.mem.alloc(0x30);
+        e.mem.set_u32(records, 0x11);
+        e.mem.set_u32(records + 0x18, 0x22);
+        e.mem.set_u32(child + 0x28, records);
+        e.mem.set_u32(child + 0x2c, 2);
+        e.mem.set_u32(child + 0x18, parent);
+        if c.word(1) == 1 {
+            vec![0, c.word(0)]
+        } else {
+            vec![child, c.word(0)]
+        }
+    })
+    .run()
+    .assert_same();
+}
+
+/// The multi-map's index lookup: an odd key gives a small entry index, an even one a miss.
+fn dict_l_index_map(_e: &mut Engine, a: &[u32]) -> Ret {
+    ret(if a[1] & 1 != 0 {
+        (a[1] >> 1) & 3
+    } else {
+        0xffff_ffff
+    })
+}
+
+/// The index map's `findKey`: the head sits in the table's first slot.
+fn dict_l_find_key(_e: &mut Engine, _a: &[u32]) -> Ret {
+    ret(0)
+}
+
+/// The keys tried: one per entry of the chain, and a miss.
+const DICT_L_KEYS: &[u32] = &[1, 3, 5, 7, 2];
+/// The values tried: each entry's value and a miss.
+const DICT_L_VALUES: &[u32] = &[0x10, 0x20, 0x30, 0x40, 0x99];
+/// The index map's head for the chain's last entry: itself, its predecessor, and the first entry.
+const DICT_L_HEADS: &[u32] = &[3, 2, 0];
+
+#[test]
+fn havok_fn_00dc8fe0() {
+    Diff::new(entry!(
+        0x00dc_8fe0,
+        hkdataobjectdict_l::fn_00dc8fe0(u32, u32, u32)
+    ))
+    .hk()
+    .inputs(&[
+        Input::Of(DICT_L_KEYS),
+        Input::Of(DICT_L_VALUES),
+        Input::Of(DICT_L_HEADS),
+    ])
+    .setup(|e, c| {
+        let this = e.mem.alloc(0x40);
+        let entries = e.mem.alloc(0x40);
+        words(e, entries, &[0x10, 1, 0x20, 2, 0x30, 3, 0x40, 0xffff_ffff]);
+        e.mem.set_u32(this, entries);
+        let table = e.mem.alloc(0x10);
+        e.mem.set_u32(this + 0xc, table);
+        e.mem.set_u32(table + 4, c.word(2));
+        e.mem.set_u32(this + 0x18, 0x99);
+        let value = e.mem.alloc(4);
+        e.mem.set_u32(value, c.word(1));
+        e.register(0x00cb_1930, dict_l_index_map);
+        e.register(0x00cb_18f0, dict_l_find_key);
+        vec![this, c.word(0), value]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The names tried: null, a miss, and two hits (odd names survive interning).
+const DICT_L_NAMES: &[u32] = &[0, 2, 3, 0x101];
+
+/// A class dict whose `+0xc` world's tracker is `tracker`, with member records `names`.
+fn dict_l_class_with_world(e: &mut Engine, tracker: u32, names: &[u32]) -> u32 {
+    let world = e.mem.alloc(0xc);
+    e.mem.set_u32(world + 8, tracker);
+    let class = e.mem.alloc(0x40);
+    e.mem.set_u32(class + 0xc, world);
+    let records = e.mem.alloc((names.len() as u32).max(1) * 0x18);
+    for (i, name) in names.iter().enumerate() {
+        e.mem.set_u32(records + 0x18 * i as u32, *name);
+    }
+    e.mem.set_u32(class + 0x28, records);
+    e.mem.set_u32(class + 0x2c, names.len() as u32);
+    class
+}
+
+#[test]
+fn havok_hk_data_object_dict_has_member() {
+    Diff::new(entry!(
+        0x00dc_95d0,
+        hkdataobjectdict_l::hk_data_object_dict_has_member(Ptr, u32) -> bool
+    ))
+    .hk()
+    .inputs(&[Input::Of(DICT_L_NAMES), Input::Of(&[0, 1, 2])])
+    .setup(|e, c| {
+        let tracker = e.mem.alloc(0x88);
+        let class = dict_l_class_with_world(e, tracker, &[3, 0x101]);
+        let records = e.mem.alloc(0x30);
+        e.mem.set_u32(records, 3);
+        e.mem.set_u32(records + 0x10, 0x101);
+        let dict = e.mem.alloc(0x1c);
+        e.mem.set_u32(dict + 0xc, class);
+        e.mem.set_u32(dict + 0x10, records);
+        e.mem.set_u32(dict + 0x14, c.word(1));
+        e.register(0x00d8_7800, string_get_default);
+        e.register(0x00cb_1410, string_dup);
+        e.register(0x00d8_74d0, string_insert);
+        vec![dict, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The array's type (vtable slot 4).
+fn dict_l_array_type(_e: &mut Engine, _a: &[u32]) -> Ret {
+    ret(6)
+}
+
+/// The member names tried: one existing and one missing.
+const DICT_L_ASSIGN_NAMES: &[u32] = &[0x2222, 0x3333];
+
+#[test]
+fn havok_hk_data_object_dict_assign_ov2() {
+    Diff::new(entry!(
+        0x00dc_9830,
+        hkdataobjectdict_l::hk_data_object_dict_assign_ov2(Ptr, u32, u32)
+    ))
+    .hk()
+    .translation_calls_plainly(&[0x00dc_9710])
+    .inputs(&[Input::Of(DICT_L_ASSIGN_NAMES), Input::Of(&[1, 2])])
+    .setup(|e, c| {
+        batch_world(e);
+        let class = dict_class(e, &[(0x2222, 0)]);
+        let dict = dict_object(e, class, &[0x2222, 0, 0xaaaa_bbbb, 0xcccc_dddd], 1, 4);
+        let array = object(e, 0x10, &[], &[c.word(1)]);
+        e.register(VT_FN + 4, dict_l_array_type);
+        vec![dict, c.word(0), array]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_hk_data_class_dict_get_declared_member_index_by_name() {
+    Diff::new(entry!(
+        0x00dc_ad10,
+        hkdataobjectdict_l::hk_data_class_dict_get_declared_member_index_by_name(Ptr, u32) -> i32
+    ))
+    .hk()
+    .inputs(&[Input::Of(DICT_L_NAMES)])
+    .setup(|e, c| {
+        let tracker = e.mem.alloc(0x88);
+        let class = dict_l_class_with_world(e, tracker, &[3, 0x101]);
+        e.register(0x00d8_7800, string_get_default);
+        e.register(0x00cb_1410, string_dup);
+        e.register(0x00d8_74d0, string_insert);
+        vec![class, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_struct_array_object_intern() {
+    Diff::new(entry!(
+        0x00dc_b320,
+        hkdataobjectdict_l::struct_array_object_intern(u32, u32, u32) -> u32
+    ))
+    .hk()
+    .inputs(&[Input::Of(DICT_L_NAMES)])
+    .setup(|e, c| {
+        let tracker = e.mem.alloc(0x88);
+        let class = dict_l_class_with_world(e, tracker, &[]);
+        let array = e.mem.alloc(0x20);
+        e.mem.set_u32(array + 0x18, class);
+        let this = e.mem.alloc(0x10);
+        e.mem.set_u32(this + 0xc, array);
+        let out = e.mem.alloc(4);
+        e.mem.set_u32(out, 0xdead_beef);
+        e.register(0x00d8_7800, string_get_default);
+        e.register(0x00cb_1410, string_dup);
+        e.register(0x00d8_74d0, string_insert);
+        vec![this, out, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The sizes tried for the byte array, and its old size and capacity choice.
+const DICT_L_BYTE_SIZES: &[u32] = &[0, 1, 2, 4, 8];
+
+#[test]
+fn havok_basic_array_implementation_u8_set_size() {
+    Diff::new(entry!(
+        0x00dc_9d10,
+        hkdataobjectdict_l::basic_array_implementation_u8_set_size(u32, i32)
+    ))
+    .hk()
+    .inputs(&[
+        Input::Of(DICT_L_BYTE_SIZES),
+        Input::Of(&[0, 1, 4]),
+        Input::Of(&[0, 1]),
+    ])
+    .setup(|e, c| {
+        batch_world(e);
+        let data = e.mem.alloc(0x40);
+        for i in 0..0x40u32 {
+            e.mem.set_u8(data + i, 0xa5);
+        }
+        let this = e.mem.alloc(0x20);
+        e.mem.set_u32(this + 0xc, data);
+        e.mem.set_i32(this + 0x10, c.word(1) as i32);
+        e.mem
+            .set_u32(this + 0x14, if c.word(2) == 0 { 0 } else { 0x40 });
+        vec![this, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The sizes tried for the 64-bit array, and its old size and capacity choice.
+const DICT_L_I64_SIZES: &[u32] = &[0, 1, 2, 3, 5];
+
+#[test]
+fn havok_basic_array_implementation_i64_set_size() {
+    Diff::new(entry!(
+        0x00dc_9db0,
+        hkdataobjectdict_l::basic_array_implementation_i64_set_size(u32, i32)
+    ))
+    .hk()
+    .inputs(&[
+        Input::Of(DICT_L_I64_SIZES),
+        Input::Of(&[0, 1, 2]),
+        Input::Of(&[0, 1]),
+    ])
+    .setup(|e, c| {
+        batch_world(e);
+        let data = e.mem.alloc(0x100);
+        for i in 0..0x100u32 {
+            e.mem.set_u8(data + i, 0xa5);
+        }
+        let this = e.mem.alloc(0x20);
+        e.mem.set_u32(this + 0xc, data);
+        e.mem.set_i32(this + 0x10, c.word(1) as i32);
+        e.mem
+            .set_u32(this + 0x14, if c.word(2) == 0 { 0 } else { 0x100 });
+        vec![this, c.word(0)]
     })
     .run()
     .assert_same();

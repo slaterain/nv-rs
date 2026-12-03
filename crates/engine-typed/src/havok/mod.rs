@@ -80,6 +80,7 @@ pub mod hkdataobjectdict_e;
 pub mod hkdataobjectdict_f;
 pub mod hkdataobjectdict_g;
 pub mod hkdataobjectdict_h;
+pub mod hkdataobjectdict_l;
 pub mod keyframe;
 pub mod maths;
 pub mod mopp;
@@ -296,5 +297,15 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00dc_a5f0, hkdataobjectdict_h::real_array_implementation_set_all(u32, u32, i32)),
         entry!(0x00dc_b1a0, hkdataobjectdict_h::struct_array_object_get_member_value(u32, u32, i32) -> u32),
         entry!(0x00dc_bc50, hkdataobjectdict_h::hk_data_object_dict_as_int(Ptr, u32) -> u64),
+        entry!(0x00dc_6ff0, hkdataobjectdict_l::array_of_tuples_view_set_all(Ptr, u32, i32)),
+        entry!(0x00dc_7030, hkdataobjectdict_l::array_of_tuples_view_set_all_ov2(Ptr, u32, i32)),
+        entry!(0x00dc_8e50, hkdataobjectdict_l::hk_data_class_dict_get_member_info_by_name(Ptr, u32) -> u32),
+        entry!(0x00dc_8fe0, hkdataobjectdict_l::fn_00dc8fe0(u32, u32, u32)),
+        entry!(0x00dc_95d0, hkdataobjectdict_l::hk_data_object_dict_has_member(Ptr, u32) -> bool),
+        entry!(0x00dc_9830, hkdataobjectdict_l::hk_data_object_dict_assign_ov2(Ptr, u32, u32)),
+        entry!(0x00dc_9d10, hkdataobjectdict_l::basic_array_implementation_u8_set_size(u32, i32)),
+        entry!(0x00dc_9db0, hkdataobjectdict_l::basic_array_implementation_i64_set_size(u32, i32)),
+        entry!(0x00dc_ad10, hkdataobjectdict_l::hk_data_class_dict_get_declared_member_index_by_name(Ptr, u32) -> i32),
+        entry!(0x00dc_b320, hkdataobjectdict_l::struct_array_object_intern(u32, u32, u32) -> u32),
     ]
 }

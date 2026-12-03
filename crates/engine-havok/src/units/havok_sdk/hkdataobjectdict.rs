@@ -5157,11 +5157,9 @@ pub fn object_tracker_untrack_class(e: &mut Engine, this: u32, class: u32) {
     if registered_parent != 0 {
         e.with_stack(4, |e, held| {
             e.mem.set_u32(held.addr(), class);
-            fn_00dc8fe0(
-                e,
-                this + tracker::DERIVED_MAP,
-                registered_parent,
-                held.addr(),
+            e.call(
+                0x00dc_8fe0,
+                &args![this + tracker::DERIVED_MAP, registered_parent, held.addr()],
             );
         });
     }
