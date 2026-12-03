@@ -1609,7 +1609,7 @@ pub fn fn_00dc7750(e: &mut Engine, this: Ptr<ObjectTracker>) {
         let object_map = tracker_address + tracker::OBJECT_MAP;
         string_map_for_each(e, tracker_address + tracker::CLASS_MAP, |e, class| {
             array_push_word(e, classes, class);
-            let mut index = fn_00dc8e30(e, object_map, class);
+            let mut index = e.call(0x00dc_8e30, &args![object_map, class]).i32();
             if index != -1 {
                 loop {
                     let entries = e.mem.u32(object_map);
@@ -1871,7 +1871,7 @@ pub fn hk_data_array_dict_create(
         3 => e.call(0x00dc_9a50, &args![object, 4i32]).u32(),
         5 => e.call(0x00dc_9a50, &args![object, 0xci32]).u32(),
         6 => e.call(0x00dc_9a50, &args![object, 0x10i32]).u32(),
-        7 => pointer_array_implementation_construct(e, object, class),
+        7 => e.call(0x00dc_a040, &args![object, class]).u32(),
         8 => struct_array_implementation_construct(e, object, class),
         _ => e.call(0x00dc_a650, &args![object]).u32(),
     }
@@ -2725,7 +2725,7 @@ pub fn fn_00dc8fc0(e: &mut Engine, this: u32) {
 /// entry is removed by index (`hkSerializeMultiMap::removeByIndex`, given the key and the
 /// entry index).
 pub fn fn_00dc8fe0(e: &mut Engine, this: u32, key: u32, value: u32) {
-    let mut index = fn_00dc8e30(e, this, key);
+    let mut index = e.call(0x00dc_8e30, &args![this, key]).i32();
     if index == -1 {
         return;
     }
@@ -2856,7 +2856,7 @@ pub fn object_tracker_get_tracked_struct_arrays(
     out: u32,
 ) {
     let array_map = this + tracker::ARRAY_MAP;
-    let mut index = fn_00dc8e30(e, array_map, class);
+    let mut index = e.call(0x00dc_8e30, &args![array_map, class]).i32();
     while index != -1 {
         let entries = e.mem.u32(array_map);
         let entry = entries.wrapping_add((index as u32).wrapping_mul(8));
@@ -2869,7 +2869,7 @@ pub fn object_tracker_get_tracked_struct_arrays(
     }
     if include_derived != 0 {
         let derived_map = this + tracker::DERIVED_MAP;
-        let mut index = fn_00dc8e30(e, derived_map, class);
+        let mut index = e.call(0x00dc_8e30, &args![derived_map, class]).i32();
         while index != -1 {
             let entries = e.mem.u32(derived_map);
             let derived = e
@@ -2922,7 +2922,7 @@ pub fn object_tracker_find_tracked_objects_by_base(
         return;
     }
     let object_map = this + tracker::OBJECT_MAP;
-    let mut index = fn_00dc8e30(e, object_map, class);
+    let mut index = e.call(0x00dc_8e30, &args![object_map, class]).i32();
     while index != -1 {
         let entries = e.mem.u32(object_map);
         let object = e
@@ -2936,7 +2936,7 @@ pub fn object_tracker_find_tracked_objects_by_base(
     }
     if include_arrays != 0 {
         let array_map = this + tracker::ARRAY_MAP;
-        let mut index = fn_00dc8e30(e, array_map, class);
+        let mut index = e.call(0x00dc_8e30, &args![array_map, class]).i32();
         while index != -1 {
             let entries = e.mem.u32(array_map);
             let array = e
@@ -2958,7 +2958,7 @@ pub fn object_tracker_find_tracked_objects_by_base(
     }
     if include_derived != 0 {
         let derived_map = this + tracker::DERIVED_MAP;
-        let mut index = fn_00dc8e30(e, derived_map, class);
+        let mut index = e.call(0x00dc_8e30, &args![derived_map, class]).i32();
         while index != -1 {
             let entries = e.mem.u32(derived_map);
             let derived = e
@@ -3744,7 +3744,7 @@ pub fn fn_00dca890(e: &mut Engine, this: u32, class: u32) {
         0
     };
     let derived_map = this + tracker::DERIVED_MAP;
-    let mut index = fn_00dc8e30(e, derived_map, class);
+    let mut index = e.call(0x00dc_8e30, &args![derived_map, class]).i32();
     while index != -1 {
         let entries = e.mem.u32(derived_map);
         let child = e
@@ -3757,7 +3757,7 @@ pub fn fn_00dca890(e: &mut Engine, this: u32, class: u32) {
             .i32(entries.wrapping_add((index as u32).wrapping_mul(8)) + 4);
     }
     let object_map = this + tracker::OBJECT_MAP;
-    let mut index = fn_00dc8e30(e, object_map, registered);
+    let mut index = e.call(0x00dc_8e30, &args![object_map, registered]).i32();
     if index == -1 {
         return;
     }
@@ -3832,7 +3832,7 @@ pub fn fn_00dca890(e: &mut Engine, this: u32, class: u32) {
 pub fn fn_00dcaaf0(e: &mut Engine, this: u32, old_parent: u32, class: u32) {
     let derived_map = this + tracker::DERIVED_MAP;
     if old_parent != 0 {
-        let mut index = fn_00dc8e30(e, derived_map, old_parent);
+        let mut index = e.call(0x00dc_8e30, &args![derived_map, old_parent]).i32();
         if index != -1 {
             let entries = e.mem.u32(derived_map);
             loop {
@@ -3870,7 +3870,7 @@ pub fn object_tracker_retract_casted_object(
 ) {
     let mut old_class = e.vcall(object, 8, &args![]).u32();
     let object_map = this + tracker::OBJECT_MAP;
-    let mut index = fn_00dc8e30(e, object_map, old_class);
+    let mut index = e.call(0x00dc_8e30, &args![object_map, old_class]).i32();
     if old_class == 0 {
         return;
     }
@@ -4825,7 +4825,7 @@ pub fn fn_00dcb890(e: &mut Engine, this: u32) {
     let tracker_address = e.mem.u32(owner + 8);
     let key = e.vcall(this, 0x18, &args![]).u32();
     let array_map = tracker_address + tracker::ARRAY_MAP;
-    let mut entry = fn_00dc8e30(e, array_map, key);
+    let mut entry = e.call(0x00dc_8e30, &args![array_map, key]).i32();
     while entry != -1 {
         let entries = e.mem.u32(array_map);
         if e.mem
@@ -5176,7 +5176,7 @@ pub fn object_tracker_untrack_class(e: &mut Engine, this: u32, class: u32) {
         e.mem.set_u32(children, base);
         e.mem.set_u32(children + 0xc, base);
         e.mem.set_u32(children + 8, 0x8000_0040);
-        let mut index = fn_00dc8e30(e, derived_map, class);
+        let mut index = e.call(0x00dc_8e30, &args![derived_map, class]).i32();
         let has_chain = index != -1;
         if has_chain {
             while index != -1 {
