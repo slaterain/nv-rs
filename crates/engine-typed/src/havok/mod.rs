@@ -75,6 +75,7 @@ pub mod casts;
 pub mod filter;
 pub mod gsk;
 pub mod height_field;
+pub mod hkdataobjectdict_f;
 pub mod keyframe;
 pub mod maths;
 pub mod mopp;
@@ -231,5 +232,15 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00c7_f750, maths::set_mul3(Ptr, Ptr, Ptr)),
         entry!(0x00cb_32a0, bodies::rigid_t_centre_in_world(Ptr, Ptr) -> Ptr),
         entry!(0x00d8_d030, solver::solve_constraints(u32, u32, u32, u32) -> u32),
+        entry!(0x00dc_b340, hkdataobjectdict_f::as_vec(u32, u32, u32) -> u32),
+        entry!(0x00dc_b3d0, hkdataobjectdict_f::as_int(u32, u32) -> u64),
+        entry!(0x00dc_b400, hkdataobjectdict_f::as_real(u32, u32) -> f64),
+        entry!(0x00dc_b430, hkdataobjectdict_f::as_half(u32, u32, u32) -> u32),
+        entry!(0x00dc_b460, hkdataobjectdict_f::as_object(u32, u32) -> u32),
+        entry!(0x00dc_b690, hkdataobjectdict_f::assign_ov2(u32, u32, u32)),
+        entry!(0x00dc_b6c0, hkdataobjectdict_f::assign_ov3(u32, u32, u32)),
+        entry!(0x00dc_b6f0, hkdataobjectdict_f::assign_ov4(u32, u32, u32)),
+        entry!(0x00dc_b760, hkdataobjectdict_f::assign_ov6(u32, u32, u32)),
+        entry!(0x00dc_b820, hkdataobjectdict_f::assign_ov10(u32, u32, u32)),
     ]
 }

@@ -15,8 +15,8 @@ use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_typed::havok::{
-    self, agents, bodies, bounds, casts, filter, gsk, height_field, keyframe, maths, mopp, motion,
-    objects, shapes, solver, world,
+    self, agents, bodies, bounds, casts, filter, gsk, height_field, hkdataobjectdict_f, keyframe,
+    maths, mopp, motion, objects, shapes, solver, world,
 };
 use std::cell::Cell;
 
@@ -5471,4 +5471,275 @@ fn havok_solve_constraints_rounding() {
             .run()
             .assert_same();
     });
+}
+
+// ---- The StructArrayImplementation::Object accessors ----
+
+/// The array a struct object forwards to (0x20 bytes): its record array at +0xc with `count`
+/// records, and the class chain at +0x18 (class -> world -> tracker) that the member search reads.
+fn struct_array(e: &mut Engine, records: u32, count: u32) -> u32 {
+    let world = block(e, 0x10, &[0; 4]);
+    let class = block(e, 0x10, &[0; 4]);
+    e.mem.set_u32(class + 0xc, world);
+    let array = block(e, 0x20, &[0x5555_5555; 8]);
+    e.mem.set_u32(array + 0xc, records);
+    e.mem.set_u32(array + 0x10, count);
+    e.mem.set_u32(array + 0x18, class);
+    array
+}
+
+/// A `StructArrayImplementation::Object` (0x14 bytes) over `array` at index `index`.
+fn struct_object(e: &mut Engine, array: u32, index: u32) -> u32 {
+    let object = block(e, 0x14, &[0x5555_5555; 5]);
+    e.mem.set_u32(object + 0xc, array);
+    e.mem.set_u32(object + 0x10, index);
+    object
+}
+
+/// A record array with one record per implementation: the record whose name word matches the
+/// interned name (0) is `found` (none when negative), and record `i`'s array is `impls[i]`. The
+/// word before the first record is `impls[0]`, for a search that gives -1.
+fn record_array(e: &mut Engine, found: i32, impls: &[u32]) -> u32 {
+    let raw = block(e, 0x40, &[0x7777_7777; 16]);
+    let records = raw + 8;
+    e.mem.set_u32(raw + 4, impls[0]);
+    for (i, implementation) in impls.iter().enumerate() {
+        let word = if i as i32 == found {
+            0
+        } else {
+            0x1111_0000 + i as u32
+        };
+        e.mem.set_u32(records + 8 * i as u32, word);
+        e.mem.set_u32(records + 8 * i as u32 + 4, *implementation);
+    }
+    records
+}
+
+/// The struct object over an array of one record per implementation, the record `found` matching
+/// the name, at `index`.
+fn forwarding_object(e: &mut Engine, found: i32, impls: &[u32], index: u32) -> u32 {
+    let records = record_array(e, found, impls);
+    let array = struct_array(e, records, impls.len() as u32);
+    struct_object(e, array, index)
+}
+
+/// Three implementation arrays carrying `words(i)` at +4 each.
+fn implementations(e: &mut Engine, values: &[u32]) -> Vec<u32> {
+    values
+        .iter()
+        .map(|value| object(e, 0x20, &[], &[*value]))
+        .collect()
+}
+
+/// A slot at 0x30 (`asReal`): the `f64` made of the two words at `this + 4`.
+fn real_slot(e: &mut Engine, a: &[u32]) -> Ret {
+    log(e, 0x30, a[1]);
+    let low = u64::from(e.mem.u32(a[0] + 4));
+    let high = u64::from(e.mem.u32(a[0] + 8));
+    ret_f(f64::from_bits(high << 32 | low))
+}
+
+/// A slot at 0x38 (the half setter): stores `this + 4` at `out`.
+fn half_slot(e: &mut Engine, a: &[u32]) -> Ret {
+    log(e, 0x38, a[1]);
+    log(e, 0x39, a[2]);
+    let value = e.mem.u32(a[0] + 4);
+    e.mem.set_u32(a[1], value);
+    ret(a[1])
+}
+
+#[test]
+fn havok_hkdataobjectdict_as_vec() {
+    Diff::new(entry!(
+        0x00dc_b340,
+        hkdataobjectdict_f::as_vec(u32, u32, u32) -> u32
+    ))
+    .hk()
+    .translation_calls_plainly(&[0x00dc_b2b0])
+    .inputs(&[Input::Of(&[0, 1, 0xffff_ffff])])
+    .setup(|e, c| {
+        world(e);
+        let impls = implementations(e, &[0xaa, 0xbb, 0xcc]);
+        let this = forwarding_object(e, c.word(0) as i32, &impls, 7);
+        vec![this, 0, 0xdead]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_hkdataobjectdict_as_int() {
+    Diff::new(entry!(
+        0x00dc_b3d0,
+        hkdataobjectdict_f::as_int(u32, u32) -> u64
+    ))
+    .hk()
+    .translation_calls_plainly(&[0x00dc_b2b0])
+    .inputs(&[Input::Of(&[0, 1, 0xffff_ffff])])
+    .setup(|e, c| {
+        world(e);
+        let impls = implementations(e, &[0x8000_0001, 0x7fff_ffff, 0xffff_ffff]);
+        let this = forwarding_object(e, c.word(0) as i32, &impls, 5);
+        vec![this, 0]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_hkdataobjectdict_as_real() {
+    Diff::new(entry!(
+        0x00dc_b400,
+        hkdataobjectdict_f::as_real(u32, u32) -> f64
+    ))
+    .hk()
+    .translation_calls_plainly(&[0x00dc_b2b0])
+    .inputs(&[Input::Of(&[0, 1, 0xffff_ffff])])
+    .setup(|e, c| {
+        world(e);
+        e.register(VT_FN + 0x30, real_slot);
+        let impls: Vec<u32> = [0x3ff0_0000u32, 0xbff0_0000, 0x7fe0_0000]
+            .iter()
+            .map(|high| object(e, 0x20, &[], &[0x1234_5678, *high]))
+            .collect();
+        let this = forwarding_object(e, c.word(0) as i32, &impls, 3);
+        vec![this, 0]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_hkdataobjectdict_as_half() {
+    Diff::new(entry!(
+        0x00dc_b430,
+        hkdataobjectdict_f::as_half(u32, u32, u32) -> u32
+    ))
+    .hk()
+    .translation_calls_plainly(&[0x00dc_b2b0])
+    .inputs(&[Input::Of(&[0, 1, 0xffff_ffff])])
+    .setup(|e, c| {
+        world(e);
+        e.register(VT_FN + 0x38, half_slot);
+        let impls = implementations(e, &[0x1111_2222, 0x3333_4444, 0x5555_6666]);
+        let this = forwarding_object(e, c.word(0) as i32, &impls, 9);
+        let out = block(e, 4, &[0xdead_beef]);
+        vec![this, out, 0]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_hkdataobjectdict_as_object() {
+    Diff::new(entry!(
+        0x00dc_b460,
+        hkdataobjectdict_f::as_object(u32, u32) -> u32
+    ))
+    .hk()
+    .translation_calls_plainly(&[0x00dc_b2b0])
+    .inputs(&[Input::Of(&[0, 1, 0xffff_ffff])])
+    .setup(|e, c| {
+        world(e);
+        let impls = implementations(e, &[0x1234_5678, 0x9abc_def0, 0x0f1e_2d3c]);
+        let this = forwarding_object(e, c.word(0) as i32, &impls, 11);
+        vec![this, 0]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_hkdataobjectdict_assign_ov2() {
+    Diff::new(entry!(
+        0x00dc_b690,
+        hkdataobjectdict_f::assign_ov2(u32, u32, u32)
+    ))
+    .hk()
+    .translation_calls_plainly(&[0x00dc_b5d0])
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, c| {
+        world(e);
+        let impls = implementations(e, &[0xaa, 0xbb, 0xcc]);
+        let this = forwarding_object(e, c.word(0) as i32, &impls, 4);
+        vec![this, 0, 0x1234_5678]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_hkdataobjectdict_assign_ov3() {
+    Diff::new(entry!(
+        0x00dc_b6c0,
+        hkdataobjectdict_f::assign_ov3(u32, u32, u32)
+    ))
+    .hk()
+    .translation_calls_plainly(&[0x00dc_b5d0])
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, c| {
+        world(e);
+        let impls = implementations(e, &[0xaa, 0xbb, 0xcc]);
+        let this = forwarding_object(e, c.word(0) as i32, &impls, 6);
+        vec![this, 0, 0x2345_6789]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_hkdataobjectdict_assign_ov4() {
+    Diff::new(entry!(
+        0x00dc_b6f0,
+        hkdataobjectdict_f::assign_ov4(u32, u32, u32)
+    ))
+    .hk()
+    .translation_calls_plainly(&[0x00dc_b5d0])
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, c| {
+        world(e);
+        let impls = implementations(e, &[0xaa, 0xbb, 0xcc]);
+        let this = forwarding_object(e, c.word(0) as i32, &impls, 8);
+        vec![this, 0, 0x3456_789a]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_hkdataobjectdict_assign_ov6() {
+    Diff::new(entry!(
+        0x00dc_b760,
+        hkdataobjectdict_f::assign_ov6(u32, u32, u32)
+    ))
+    .hk()
+    .translation_calls_plainly(&[0x00dc_b5d0])
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, c| {
+        world(e);
+        let impls = implementations(e, &[0xaa, 0xbb, 0xcc]);
+        let this = forwarding_object(e, c.word(0) as i32, &impls, 10);
+        vec![this, 0, 0x4567_89ab]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_hkdataobjectdict_assign_ov10() {
+    Diff::new(entry!(
+        0x00dc_b820,
+        hkdataobjectdict_f::assign_ov10(u32, u32, u32)
+    ))
+    .hk()
+    .translation_calls_plainly(&[0x00dc_b5d0])
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, c| {
+        world(e);
+        let impls = implementations(e, &[0xaa, 0xbb, 0xcc]);
+        let this = forwarding_object(e, c.word(0) as i32, &impls, 12);
+        vec![this, 0, 0x5678_9abc]
+    })
+    .run()
+    .assert_same();
 }
