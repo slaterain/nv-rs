@@ -84,7 +84,7 @@ pub fn hk_data_class_get_version(e: &mut Engine, this: Ptr) -> u32 {
 pub fn hk_data_class_get_parent(e: &mut Engine, this: Ptr, out: Ptr) -> Ptr {
     let implementation = e.mem.u32(this.addr());
     let parent = e.vcall(implementation, 0x10, &args![]).u32();
-    hk_data_class_constructor(e, out, parent)
+    Ptr::new(e.call(0x00db_a650, &args![out, parent]).u32())
 }
 
 // Translated from 00dba6c0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -185,7 +185,7 @@ pub fn hk_data_object_get_handle(e: &mut Engine, this: Ptr, out: Ptr) -> Ptr {
 pub fn hk_data_object_get_class(e: &mut Engine, this: Ptr, out: Ptr) -> Ptr {
     let implementation = e.mem.u32(this.addr());
     let class = e.vcall(implementation, 0x8, &args![]).u32();
-    hk_data_class_constructor(e, out, class)
+    Ptr::new(e.call(0x00db_a650, &args![out, class]).u32())
 }
 
 // Translated from 00dba870 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -318,7 +318,8 @@ pub fn hk_data_object_value_as_object(e: &mut Engine, this: Ptr, out: Ptr) -> Pt
     let implementation = e.mem.u32(this.addr());
     let member = e.mem.u32(this.addr() + 4);
     let object = e.vcall(implementation, 0x34, &args![member]).u32();
-    hk_data_object_constructor(e, out, object)
+    e.call(0x00db_a760, &args![out, object]);
+    out
 }
 
 // Translated from 00dbaa00 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -475,7 +476,7 @@ pub fn hk_data_array_get_type(e: &mut Engine, this: Ptr) -> u32 {
 pub fn hk_data_array_get_class(e: &mut Engine, this: Ptr, out: Ptr) -> Ptr {
     let implementation = e.mem.u32(this.addr());
     let class = e.vcall(implementation, 0x18, &args![]).u32();
-    hk_data_class_constructor(e, out, class)
+    Ptr::new(e.call(0x00db_a650, &args![out, class]).u32())
 }
 
 // Translated from 00dbac40 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -531,7 +532,8 @@ pub fn hk_data_array_value_as_object(e: &mut Engine, this: Ptr, out: Ptr) -> Ptr
     let implementation = e.mem.u32(this.addr());
     let element = e.mem.u32(this.addr() + 4);
     let object = e.vcall(implementation, 0x50, &args![element]).u32();
-    hk_data_object_constructor(e, out, object)
+    e.call(0x00db_a760, &args![out, object]);
+    out
 }
 
 // Translated from 00dbacd0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -631,7 +633,7 @@ pub fn fn_00dbaea0(e: &mut Engine, this: Ptr, out: Ptr, argument: u32) -> Ptr {
 /// and the address of that member's 0x14-byte record in the array whose first word is at
 /// `*records`.
 pub fn hk_data_class_get_all_member_info(e: &mut Engine, this: Ptr, records: Ptr) {
-    let count = hk_data_class_get_num_members(e, this);
+    let count = e.call(0x00db_a730, &args![this]).i32();
     let mut index = 0i32;
     while index < count {
         let base = e.mem.u32(records.addr());
@@ -648,7 +650,7 @@ pub fn hk_data_class_get_all_member_info(e: &mut Engine, this: Ptr, records: Ptr
 /// the member index and the address of that member's 0x14-byte record in the array whose
 /// first word is at `*records`.
 pub fn hk_data_class_get_all_declared_member_info(e: &mut Engine, this: Ptr, records: Ptr) {
-    let count = hk_data_class_get_num_declared_members(e, this);
+    let count = e.call(0x00db_a6f0, &args![this]).i32();
     let mut index = 0i32;
     while index < count {
         let base = e.mem.u32(records.addr());
@@ -664,8 +666,8 @@ pub fn hk_data_class_get_all_declared_member_info(e: &mut Engine, this: Ptr, rec
 /// handles (`00dba810`) of `this` and of the object at `other` are equal.
 pub fn fn_00dbaf50(e: &mut Engine, this: Ptr, other: Ptr) -> bool {
     e.with_stack(0x10, |e, scratch| {
-        hk_data_object_get_handle(e, this, scratch);
-        hk_data_object_get_handle(e, other, scratch.byte_add(8));
+        e.call(0x00db_a810, &args![this, scratch]);
+        e.call(0x00db_a810, &args![other, scratch.byte_add(8)]);
         e.mem.u32(scratch.addr()) == e.mem.u32(scratch.addr() + 8)
             && e.mem.u32(scratch.addr() + 4) == e.mem.u32(scratch.addr() + 12)
     })
