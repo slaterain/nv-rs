@@ -14,11 +14,7 @@
 use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
-use engine_typed::havok::{
-    self, agents, bodies, bounds, casts, filter, gsk, height_field, hkdataobjectdict_d,
-    hkdataobjectdict_e, hkdataobjectdict_f, hkdataobjectdict_g, hkdataobjectdict_h,
-    hkdataobjectdict_l, keyframe, maths, mopp, motion, objects, shapes, solver, world,
-};
+use engine_typed::havok::{self, agents, bodies, bounds, casts, filter, gsk, height_field, hkdataobjectdict_d, hkdataobjectdict_e, hkdataobjectdict_f, hkdataobjectdict_g, hkdataobjectdict_h, hkdataobjectdict_i, hkdataobjectdict_l, keyframe, maths, mopp, motion, objects, shapes, solver, world};
 use std::cell::Cell;
 
 const VT_FN: u32 = 0x00ff_2000;
@@ -7407,6 +7403,253 @@ fn havok_basic_array_implementation_i64_set_size() {
             .set_u32(this + 0x14, if c.word(2) == 0 { 0 } else { 0x100 });
         vec![this, c.word(0)]
     })
+    .run()
+    .assert_same();
+}
+
+// ---- Batch 8: the data object dictionary's tuple view setters and getters ----
+
+/// The tuple view's first index, added to the element index.
+const DICT_I_TUPLE_FIRST: &[u32] = &[0, 1, 3, 0x7fff_ffff, 0xffff_ffff];
+/// The element index added to the first index.
+const DICT_I_TUPLE_INDEX: &[u32] = &[0, 1, 2, 0x7fff_ffff, 0xffff_ffff];
+/// Two words of a 64-bit value.
+const DICT_I_WORDS: &[u32] = &[0, 1, 0x7fff_ffff, 0x8000_0000, 0xffff_ffff, 0x1234_5678];
+
+/// A tuple view (0x14 bytes) over an element array at `tuples + 0x20`, with `first` at `+0x10`.
+fn dict_i_view(e: &mut Engine, first: u32, elements: u32) -> u32 {
+    let tuples = block(e, 0x28, &[0; 10]);
+    e.mem.set_u32(tuples + 0x20, elements);
+    let view = block(e, 0x14, &[0; 5]);
+    e.mem.set_u32(view + 0xc, tuples);
+    e.mem.set_i32(view + 0x10, first as i32);
+    view
+}
+
+#[test]
+fn havok_array_of_tuples_view_set_vec() {
+    Diff::new(entry!(
+        0x00dc_7090,
+        hkdataobjectdict_i::array_of_tuples_view_set_vec(Ptr, i32, u32)
+    ))
+    .hk()
+    .inputs(&[
+        Input::Of(DICT_I_TUPLE_FIRST),
+        Input::Of(DICT_I_TUPLE_INDEX),
+        Input::Word,
+    ])
+    .setup(|e, c| {
+        world(e);
+        let elements = object(e, 0x10, &[], &[0x1234_5678]);
+        let view = dict_i_view(e, c.word(0), elements);
+        vec![view, c.word(1), c.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_array_of_tuples_view_set_string() {
+    Diff::new(entry!(
+        0x00dc_70e0,
+        hkdataobjectdict_i::array_of_tuples_view_set_string(Ptr, i32, u32)
+    ))
+    .hk()
+    .inputs(&[
+        Input::Of(DICT_I_TUPLE_FIRST),
+        Input::Of(DICT_I_TUPLE_INDEX),
+        Input::Word,
+    ])
+    .setup(|e, c| {
+        world(e);
+        let elements = object(e, 0x10, &[], &[0x8765_4321]);
+        let view = dict_i_view(e, c.word(0), elements);
+        vec![view, c.word(1), c.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_array_of_tuples_view_as_real() {
+    // Slot 0x30 answers an f64 made of the two words at the element array's +4 and +8.
+    Diff::new(entry!(
+        0x00dc_7110,
+        hkdataobjectdict_i::array_of_tuples_view_as_real(Ptr, i32) -> f64
+    ))
+    .hk()
+    .inputs(&[
+        Input::Of(DICT_I_TUPLE_FIRST),
+        Input::Of(DICT_I_TUPLE_INDEX),
+        Input::Of(DICT_I_WORDS),
+        Input::Of(DICT_I_WORDS),
+    ])
+    .setup(|e, c| {
+        world(e);
+        e.register(VT_FN + 0x30, real_slot);
+        let elements = object(e, 0x10, &[(0x30, VT_FN + 0x30)], &[c.word(2), c.word(3)]);
+        let view = dict_i_view(e, c.word(0), elements);
+        vec![view, c.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_array_of_tuples_view_as_int() {
+    Diff::new(entry!(
+        0x00dc_7160,
+        hkdataobjectdict_i::array_of_tuples_view_as_int(Ptr, i32) -> u32
+    ))
+    .hk()
+    .inputs(&[
+        Input::Of(DICT_I_TUPLE_FIRST),
+        Input::Of(DICT_I_TUPLE_INDEX),
+        Input::Word,
+    ])
+    .setup(|e, c| {
+        world(e);
+        let elements = object(e, 0x10, &[], &[c.word(2)]);
+        let view = dict_i_view(e, c.word(0), elements);
+        vec![view, c.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// A slot at 0x48 (`asInt64`): the two words at `this + 4` as `EDX:EAX`.
+fn dict_i_int64_slot(e: &mut Engine, a: &[u32]) -> Ret {
+    log(e, 0x48, a[1]);
+    Ret {
+        eax: e.mem.u32(a[0] + 4),
+        edx: e.mem.u32(a[0] + 8),
+        ..Ret::default()
+    }
+}
+
+#[test]
+fn havok_array_of_tuples_view_as_int64() {
+    Diff::new(entry!(
+        0x00dc_71b0,
+        hkdataobjectdict_i::array_of_tuples_view_as_int64(Ptr, i32) -> u64
+    ))
+    .hk()
+    .inputs(&[
+        Input::Of(DICT_I_TUPLE_FIRST),
+        Input::Of(DICT_I_TUPLE_INDEX),
+        Input::Of(DICT_I_WORDS),
+        Input::Of(DICT_I_WORDS),
+    ])
+    .setup(|e, c| {
+        world(e);
+        e.register(VT_FN + 0x48, dict_i_int64_slot);
+        let elements = object(e, 0x10, &[(0x48, VT_FN + 0x48)], &[c.word(2), c.word(3)]);
+        let view = dict_i_view(e, c.word(0), elements);
+        vec![view, c.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_array_of_tuples_view_as_object() {
+    Diff::new(entry!(
+        0x00dc_7200,
+        hkdataobjectdict_i::array_of_tuples_view_as_object(Ptr, i32) -> u32
+    ))
+    .hk()
+    .inputs(&[
+        Input::Of(DICT_I_TUPLE_FIRST),
+        Input::Of(DICT_I_TUPLE_INDEX),
+        Input::Word,
+    ])
+    .setup(|e, c| {
+        world(e);
+        let elements = object(e, 0x10, &[], &[c.word(2)]);
+        let view = dict_i_view(e, c.word(0), elements);
+        vec![view, c.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_array_of_tuples_view_as_array() {
+    Diff::new(entry!(
+        0x00dc_7250,
+        hkdataobjectdict_i::array_of_tuples_view_as_array(Ptr, i32) -> u32
+    ))
+    .hk()
+    .inputs(&[
+        Input::Of(DICT_I_TUPLE_FIRST),
+        Input::Of(DICT_I_TUPLE_INDEX),
+        Input::Word,
+    ])
+    .setup(|e, c| {
+        world(e);
+        let elements = object(e, 0x10, &[], &[c.word(2)]);
+        let view = dict_i_view(e, c.word(0), elements);
+        vec![view, c.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_array_of_tuples_implementation_reserve() {
+    // The element array's reserve slot 0xc gets `tuple_size * count`.
+    Diff::new(entry!(
+        0x00dc_8a00,
+        hkdataobjectdict_i::array_of_tuples_implementation_reserve(Ptr, i32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1, 2, 4, 0xffff_ffff]), Input::Word])
+    .setup(|e, c| {
+        let this = tuple_implementation(e, 0x1234);
+        e.mem.set_i32(this + 0x24, c.word(0) as i32);
+        vec![this, c.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_array_of_tuples_implementation_set_size() {
+    // The element array's setSize slot 0x10 gets `tuple_size * count`.
+    Diff::new(entry!(
+        0x00dc_8a20,
+        hkdataobjectdict_i::array_of_tuples_implementation_set_size(Ptr, i32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1, 2, 4, 0xffff_ffff]), Input::Word])
+    .setup(|e, c| {
+        let this = tuple_implementation(e, 0x1234);
+        e.mem.set_i32(this + 0x24, c.word(0) as i32);
+        vec![this, c.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_struct_array_object_assign_ov11() {
+    // The object's index and the two words of the 64-bit value reach slot 0x4c (`setInt64`).
+    Diff::new(entry!(
+        0x00dc_b850,
+        hkdataobjectdict_i::struct_array_object_assign_ov11(u32, u32, u64)
+    ))
+    .hk()
+    .inputs(&[
+        Input::Of(&[1, 7]),
+        Input::Of(&[0]),
+        Input::Of(DICT_I_WORDS),
+        Input::Of(DICT_I_WORDS),
+    ])
+    .setup(|e, c| {
+        let (this, _) = struct_object(e, c.word(0), 0);
+        vec![this, 0, c.word(2), c.word(3)]
+    })
+    .translation_calls_plainly(&[0x00dc_b5d0])
     .run()
     .assert_same();
 }

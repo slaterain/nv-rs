@@ -80,6 +80,7 @@ pub mod hkdataobjectdict_e;
 pub mod hkdataobjectdict_f;
 pub mod hkdataobjectdict_g;
 pub mod hkdataobjectdict_h;
+pub mod hkdataobjectdict_i;
 pub mod hkdataobjectdict_l;
 pub mod keyframe;
 pub mod maths;
@@ -307,5 +308,15 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00dc_9db0, hkdataobjectdict_l::basic_array_implementation_i64_set_size(u32, i32)),
         entry!(0x00dc_ad10, hkdataobjectdict_l::hk_data_class_dict_get_declared_member_index_by_name(Ptr, u32) -> i32),
         entry!(0x00dc_b320, hkdataobjectdict_l::struct_array_object_intern(u32, u32, u32) -> u32),
+        entry!(0x00dc_7090, hkdataobjectdict_i::array_of_tuples_view_set_vec(Ptr, i32, u32)),
+        entry!(0x00dc_70e0, hkdataobjectdict_i::array_of_tuples_view_set_string(Ptr, i32, u32)),
+        entry!(0x00dc_7110, hkdataobjectdict_i::array_of_tuples_view_as_real(Ptr, i32) -> f64),
+        entry!(0x00dc_7160, hkdataobjectdict_i::array_of_tuples_view_as_int(Ptr, i32) -> u32),
+        entry!(0x00dc_71b0, hkdataobjectdict_i::array_of_tuples_view_as_int64(Ptr, i32) -> u64),
+        entry!(0x00dc_7200, hkdataobjectdict_i::array_of_tuples_view_as_object(Ptr, i32) -> u32),
+        entry!(0x00dc_7250, hkdataobjectdict_i::array_of_tuples_view_as_array(Ptr, i32) -> u32),
+        entry!(0x00dc_8a00, hkdataobjectdict_i::array_of_tuples_implementation_reserve(Ptr, i32)),
+        entry!(0x00dc_8a20, hkdataobjectdict_i::array_of_tuples_implementation_set_size(Ptr, i32)),
+        entry!(0x00dc_b850, hkdataobjectdict_i::struct_array_object_assign_ov11(u32, u32, u64)),
     ]
 }
