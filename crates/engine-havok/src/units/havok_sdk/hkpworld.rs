@@ -3491,7 +3491,7 @@ pub fn hkp_world_hkp_world(
         e.mem.set_u16(block + 4, 0x220);
         let body = e.call(CTOR_RIGID_BODY, &args![block, body_cinfo]).u32();
         e.mem.set_u32(w + 0x24, body);
-        hkp_world_add_entity(e, this, Ptr::new(body), 1);
+        e.call(0x00c9_14d0, &args![this, body, 1u32]);
         let body = e.mem.u32(w + 0x24);
         e.call(REMOVE_REFERENCE, &args![body]);
         // m_dynamicsStepInfo.m_stepInfo (+0x1d0): start 0, end 1/60 (float), delta =
