@@ -80,6 +80,7 @@ pub mod gsk;
 pub mod height_field;
 pub mod hkdataobject_a;
 pub mod hkdataobject_b;
+pub mod hkdataobject_c;
 pub mod keyframe;
 pub mod maths;
 pub mod mopp;
@@ -275,5 +276,22 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00db_aa10, hkdataobject_b::fn_00dbaa10(Ptr, u32)),
         entry!(0x00db_aa30, hkdataobject_b::hk_data_object_value_operator(Ptr, i32)),
         entry!(0x00db_aa50, hkdataobject_b::hk_data_object_value_operator_ov2(Ptr, Ptr)),
+        entry!(0x00db_aa90, hkdataobject_c::fn_00dbaa90(Ptr, u32, u32)),
+        entry!(0x00db_aab0, hkdataobject_c::hk_data_object_value_operator_ov3(Ptr, f32)),
+        entry!(0x00db_ab10, hkdataobject_c::hk_data_object_value_set_vec(Ptr, u32, u32)),
+        entry!(0x00db_ab30, hkdataobject_c::hk_data_object_value_operator_ov4(Ptr, u32)),
+        entry!(0x00db_ab50, hkdataobject_c::hk_data_array_constructor(Ptr, u32) -> Ptr),
+        entry!(0x00db_ab70, hkdataobject_c::hk_data_array_destructor(Ptr)),
+        entry!(0x00db_ab90, hkdataobject_c::hk_data_array_operator(Ptr, Ptr, u32) -> Ptr),
+        entry!(0x00db_abb0, hkdataobject_c::hk_data_array_operator_ov2(Ptr, Ptr, u32) -> Ptr),
+        entry!(0x00db_abe0, hkdataobject_c::hk_data_array_set_size(Ptr, u32) -> u32),
+        entry!(0x00db_ac00, hkdataobject_c::hk_data_array_get_size(Ptr) -> i32),
+        entry!(0x00db_ac10, hkdataobject_c::hk_data_array_get_type(Ptr) -> u32),
+        entry!(0x00db_ac20, hkdataobject_c::hk_data_array_get_class(Ptr, Ptr) -> Ptr),
+        entry!(0x00db_ac40, hkdataobject_c::hk_data_array_value_get_type(Ptr) -> u32),
+        entry!(0x00db_ac50, hkdataobject_c::hk_data_array_value_as_vec(Ptr, u32) -> u32),
+        entry!(0x00db_ac70, hkdataobject_c::hk_data_array_value_as_string(Ptr) -> u32),
+        entry!(0x00db_ac80, hkdataobject_c::hk_data_array_value_as_real(Ptr) -> f32),
+        entry!(0x00db_ac90, hkdataobject_c::hk_data_array_value_as_int(Ptr) -> u32),
     ]
 }
