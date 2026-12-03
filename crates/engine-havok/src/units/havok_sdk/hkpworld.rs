@@ -1521,7 +1521,7 @@ pub fn fn_00c92760(e: &mut Engine, out: Ptr, world: Ptr<HkpWorld>, system: Ptr) 
 pub fn fn_00c927c0(e: &mut Engine, system: Ptr, world: Ptr<HkpWorld>) {
     e.with_stack(8, |e, flag| {
         fn_00c926a0(e, flag, world, system);
-        let flag = e.call(0x00c9_2760, &args![flag, world, system]).ptr::<()>();
+        let flag = fn_00c92760(e, flag, world, system);
         let value = e.mem.u8(flag.addr());
         e.mem.set_u8(system.addr() + 0x40, value);
     });
@@ -1572,7 +1572,7 @@ pub fn fn_00c92860(e: &mut Engine, world: Ptr<HkpWorld>, system: Ptr) {
             break;
         }
         let island = e.mem.u32(cursor);
-        fn_00c927f0(e, Ptr::new(island), system);
+        e.call(0x00c9_27f0, &args![island, system]);
         cursor = cursor.wrapping_add(4);
     }
     let mut cursor = e.get(world, HkpWorld::m_inactiveSimulationIslands).addr();
@@ -1583,7 +1583,7 @@ pub fn fn_00c92860(e: &mut Engine, world: Ptr<HkpWorld>, system: Ptr) {
             break;
         }
         let island = e.mem.u32(cursor);
-        fn_00c927f0(e, Ptr::new(island), system);
+        e.call(0x00c9_27f0, &args![island, system]);
         cursor = cursor.wrapping_add(4);
     }
 }
@@ -4180,7 +4180,7 @@ pub fn fn_00c92b00(e: &mut Engine, this: Ptr<HkpWorld>) {
         let data = e.get(this, HkpWorld::m_activeSimulationIslands).addr();
         let island = array_entry(e, data, index);
         let (first, second) = (e.mem.u32(island + 0x48), e.mem.u32(island + 0x4c));
-        fn_00c92a80(e, this, first, second);
+        e.call(0x00c9_2a80, &args![this, first, second]);
         index = index.wrapping_add(1);
     }
     index = 0;
@@ -4188,7 +4188,7 @@ pub fn fn_00c92b00(e: &mut Engine, this: Ptr<HkpWorld>) {
         let data = e.get(this, HkpWorld::m_inactiveSimulationIslands).addr();
         let island = array_entry(e, data, index);
         let (first, second) = (e.mem.u32(island + 0x48), e.mem.u32(island + 0x4c));
-        fn_00c92a80(e, this, first, second);
+        e.call(0x00c9_2a80, &args![this, first, second]);
         index = index.wrapping_add(1);
     }
 }
@@ -4611,7 +4611,7 @@ pub fn hkp_world_step_multithreaded(
     e.vcall(listener, 0xc, &args![queue, 0xbu32]);
     e.call(PROCESS_ALL_JOBS, &args![queue]);
     e.vcall(listener, 0x10, &args![]);
-    hkp_world_finish_mt_step(e, this, queue, listener)
+    e.call(0x00c9_1c00, &args![this, queue, listener]).u32()
 }
 
 // Translated from 00c93b30 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -4625,7 +4625,7 @@ pub fn hkp_world_step_multithreaded(
 pub fn fn_00c93b30(e: &mut Engine, this: Ptr<HkpWorld>, systems: u32) {
     let mut system = new_physics_system(e);
     let had_bodies = e.with_stack(4, |e, flag| {
-        let flag = fn_00c926a0(e, flag, this, Ptr::new(system));
+        let flag = e.call(0x00c9_26a0, &args![flag, this, system]).ptr::<()>();
         e.mem.u8(flag.addr()) != 0
     });
     if had_bodies {

@@ -79,6 +79,7 @@ pub mod hkpworld_a;
 pub mod hkpworld_b;
 pub mod hkpworld_c;
 pub mod hkpworld_d;
+pub mod hkpworld_e;
 pub mod keyframe;
 pub mod maths;
 pub mod mopp;
@@ -295,5 +296,20 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00c9_82c0, hkpworld_d::accepts_pair_14(Ptr, u32, u32, u32, u32, u32) -> u32),
         entry!(0x00c9_82e0, hkpworld_d::ray_caster_deleting_destructor(Ptr, u32) -> Ptr),
         entry!(0x00c9_8350, hkpworld_d::simple_world_ray_caster_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00c9_0e40, hkpworld_e::contact_mgr_factory_calc_content_statistics(Ptr, Ptr, u32)),
+        entry!(0x00c9_10d0, hkpworld_e::set_broad_phase_border(Ptr, Ptr)),
+        entry!(0x00c9_1470, hkpworld_e::queue_simulation_operation(Ptr, u32, u32, u32)),
+        entry!(0x00c9_1b10, hkpworld_e::step_delta_time(Ptr, f32) -> u32),
+        entry!(0x00c9_1c00, hkpworld_e::finish_mt_step(Ptr, u32, u32) -> u32),
+        entry!(0x00c9_2110, hkpworld_e::dispatch_batched_jobs(Ptr, u32, i32, u32, u32, u32, i32)),
+        entry!(0x00c9_26a0, hkpworld_e::add_inactive_island_bodies(Ptr, Ptr, Ptr) -> Ptr),
+        entry!(0x00c9_27f0, hkpworld_e::add_island_constraints(Ptr, Ptr)),
+        entry!(0x00c9_2a80, hkpworld_e::simulation_time_record(Ptr, u32, u32)),
+        entry!(0x00c9_2b50, hkpworld_e::mem_usage_for_integration(Ptr, u32)),
+        entry!(0x00c9_2bd0, hkpworld_e::add_entity_action(Ptr, u32, u32)),
+        entry!(0x00c9_3ae0, hkpworld_e::step_multithreaded(Ptr, u32, u32, f32) -> u32),
+        entry!(0x00c9_3b30, hkpworld_e::build_physics_systems(Ptr, u32)),
+        entry!(0x00c9_3c30, hkpworld_e::activate_region(Ptr, u32)),
+        entry!(0x00c9_7e30, hkpworld_e::create_and_add_constraint_instance(Ptr, u32, u32, u32) -> Ptr),
     ]
 }
