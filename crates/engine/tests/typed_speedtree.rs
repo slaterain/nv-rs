@@ -31,7 +31,7 @@ use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_core::typed::leaf;
-use engine_typed::speedtree::{self, branch, indexedgeometry, speedtreert_c};
+use engine_typed::speedtree::{self, branch, indexedgeometry, speedtreert_b, speedtreert_c};
 use engine_typed::{crt, forms, scene};
 
 // ---- The world ----
@@ -3673,6 +3673,497 @@ fn speedtree_get_geometry() {
         e.mem.set_u32(tree + 0x08, leaf);
         e.mem.set_u8(tree + 0x6C, 1);
         vec![tree, out, c.word(0), 0, 0, 0]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- CSpeedTreeRT (speedtreert_b) ----
+
+/// `CSpeedTreeRT`'s fields (the Xbox PDB offsets, unchanged on the PC).
+const TREE_ENGINE: u32 = 0x00;
+const TREE_BRANCH_GEOMETRY: u32 = 0x04;
+const TREE_LEAF_GEOMETRY: u32 = 0x08;
+const TREE_WIND_ENGINE: u32 = 0x10;
+const TREE_INSTANCE_REF_COUNT: u32 = 0x30;
+const TREE_INSTANCE_DATA: u32 = 0x34;
+const TREE_COMPUTED: u32 = 0x45;
+const TREE_FROND_GEOMETRY: u32 = 0x60;
+const TREE_FROND_LEVELS: u32 = 0x64;
+/// The engine's branch geometry (`+0x5C`).
+const ENGINE_BRANCH_GEOMETRY: u32 = 0x5c;
+/// The wind matrices' static: the count word and the array pointer (`011f8d84`).
+const WIND_MATRIX_SPAN: u32 = 0x011f_8d84;
+/// The block the wind-matrix allocate stand-in answers.
+const WIND_ARRAY: u32 = LOG + 0x800;
+
+/// A zeroed `CSpeedTreeRT` (0xA0 bytes) with `fields` as words.
+fn speedtreert_tree(e: &mut Engine, fields: &[(u32, u32)]) -> u32 {
+    let tree = e.mem.alloc(0xA0);
+    for (offset, value) in fields {
+        e.mem.set_u32(tree + offset, *value);
+    }
+    tree
+}
+
+/// A stand-in that does nothing and answers zero.
+fn quiet(_: &mut Engine, _: &[u32]) -> Ret {
+    Ret::default()
+}
+
+fn answer_zero(_: &mut Engine, _: &[u32]) -> Ret {
+    ret(0)
+}
+
+/// `operator new` for the wind matrix array: a fixed mapped block.
+fn allocate_wind(_: &mut Engine, _: &[u32]) -> Ret {
+    ret(WIND_ARRAY)
+}
+
+/// `GetLodLevel`'s answer for the sentinel level cases.
+fn lod_answer(_: &mut Engine, _: &[u32]) -> Ret {
+    ret_f(0.25)
+}
+
+/// `_ftol2`: the truncation the C runtime does, the integer indefinite outside the range.
+fn ftol_double(_: &mut Engine, a: &[u32]) -> Ret {
+    let value = dbl(a, 0);
+    let whole = if value.is_nan() || value >= 2147483648.0 || value <= -2147483649.0 {
+        i32::MIN
+    } else {
+        value as i32
+    };
+    ret(whole as u32)
+}
+
+/// What the tree functions' `SetError` path calls: `strlen` and the string assign.
+fn set_error_callees(e: &mut Engine) {
+    e.register(0x00ec_6130, answer_zero);
+    e.register(0x0044_a7f0, quiet);
+}
+
+#[test]
+fn speedtreert_store_engine_cc() {
+    Diff::new(entry!(
+        0x00b0_7490,
+        speedtreert_b::store_engine_cc(Ptr, f32)
+    ))
+    .tree()
+    .inputs(&[Input::Flag, Input::F32])
+    .setup(|e, c| {
+        world(e);
+        let engine = if c.word(0) != 0 {
+            e.mem.alloc(0x100)
+        } else {
+            0
+        };
+        let tree = speedtreert_tree(e, &[(TREE_ENGINE, engine)]);
+        vec![tree, c.f32(1).to_bits()]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtreert_store_engine_d0() {
+    Diff::new(entry!(
+        0x00b0_74c0,
+        speedtreert_b::store_engine_d0(Ptr, f32)
+    ))
+    .tree()
+    .inputs(&[Input::Flag, Input::F32])
+    .setup(|e, c| {
+        world(e);
+        let engine = if c.word(0) != 0 {
+            e.mem.alloc(0x100)
+        } else {
+            0
+        };
+        let tree = speedtreert_tree(e, &[(TREE_ENGINE, engine)]);
+        vec![tree, c.f32(1).to_bits()]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtreert_leaf_wind_method() {
+    Diff::new(entry!(
+        0x00b0_74f0,
+        speedtreert_b::leaf_wind_method(Ptr) -> u32
+    ))
+    .tree()
+    .inputs(&[Input::Word])
+    .setup(|e, c| {
+        world(e);
+        let wind = e.mem.alloc(0x20);
+        e.mem.set_u32(wind + 0x10, c.word(0));
+        vec![speedtreert_tree(e, &[(TREE_WIND_ENGINE, wind)])]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtreert_set_leaf_wind_method() {
+    Diff::new(entry!(
+        0x00b0_7510,
+        speedtreert_b::set_leaf_wind_method(Ptr, u32)
+    ))
+    .tree()
+    .translation_calls_plainly(&[0x00b0_9270])
+    .inputs(&[Input::Flag, Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, c| {
+        world(e);
+        set_error_callees(e);
+        let wind = e.mem.alloc(0x20);
+        let leaf = e.mem.alloc(0x20);
+        let tree = speedtreert_tree(e, &[(TREE_WIND_ENGINE, wind), (TREE_LEAF_GEOMETRY, leaf)]);
+        e.mem.set_u8(tree + TREE_COMPUTED, u8::from(c.word(0) != 0));
+        vec![tree, c.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtreert_branch_wind_method() {
+    Diff::new(entry!(
+        0x00b0_76c0,
+        speedtreert_b::branch_wind_method(Ptr) -> u32
+    ))
+    .tree()
+    .inputs(&[Input::Word])
+    .setup(|e, c| {
+        world(e);
+        let wind = e.mem.alloc(0x20);
+        e.mem.set_u32(wind + 8, c.word(0));
+        vec![speedtreert_tree(e, &[(TREE_WIND_ENGINE, wind)])]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtreert_set_branch_wind_method() {
+    Diff::new(entry!(
+        0x00b0_76e0,
+        speedtreert_b::set_branch_wind_method(Ptr, u32)
+    ))
+    .tree()
+    .translation_calls_plainly(&[0x00b0_9270])
+    .inputs(&[Input::Flag, Input::Of(&[0, 1, 2])])
+    .setup(|e, c| {
+        world(e);
+        set_error_callees(e);
+        e.register(0x0040_1000, answer_zero);
+        let wind = e.mem.alloc(0x20);
+        let geometry = e.mem.alloc(0x20);
+        e.mem.set_u32(wind + 8, 0);
+        e.mem.set_u8(geometry + 0x12, 0x77);
+        let tree = speedtreert_tree(
+            e,
+            &[(TREE_WIND_ENGINE, wind), (TREE_BRANCH_GEOMETRY, geometry)],
+        );
+        e.mem.set_u8(tree + TREE_COMPUTED, u8::from(c.word(0) != 0));
+        vec![tree, c.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtreert_frond_wind_method() {
+    Diff::new(entry!(
+        0x00b0_78e0,
+        speedtreert_b::frond_wind_method(Ptr) -> u32
+    ))
+    .tree()
+    .inputs(&[Input::Word])
+    .setup(|e, c| {
+        world(e);
+        let wind = e.mem.alloc(0x20);
+        e.mem.set_u32(wind + 0xc, c.word(0));
+        vec![speedtreert_tree(e, &[(TREE_WIND_ENGINE, wind)])]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtreert_set_frond_wind_method() {
+    Diff::new(entry!(
+        0x00b0_7900,
+        speedtreert_b::set_frond_wind_method(Ptr, u32)
+    ))
+    .tree()
+    .translation_calls_plainly(&[0x00b0_9270])
+    .inputs(&[Input::Flag, Input::Of(&[0, 1, 2])])
+    .setup(|e, c| {
+        world(e);
+        set_error_callees(e);
+        e.register(0x0040_1000, answer_zero);
+        let wind = e.mem.alloc(0x20);
+        let geometry = e.mem.alloc(0x20);
+        e.mem.set_u32(wind + 0xc, 0);
+        e.mem.set_u8(geometry + 0x12, 0x77);
+        let tree = speedtreert_tree(
+            e,
+            &[(TREE_WIND_ENGINE, wind), (TREE_FROND_GEOMETRY, geometry)],
+        );
+        e.mem.set_u8(tree + TREE_COMPUTED, u8::from(c.word(0) != 0));
+        vec![tree, c.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtreert_set_num_wind_matrices() {
+    // 2 is the count the world starts with: it takes the unchanged path; 0, 1 and 3 allocate.
+    Diff::new(entry!(
+        0x00b0_7db0,
+        speedtreert_b::set_num_wind_matrices(u16)
+    ))
+    .tree()
+    .translation_calls_plainly(&[0x00b0_7f20])
+    .inputs(&[Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, c| {
+        world(e);
+        e.register(0x00aa_3e40, allocate_wind);
+        e.register(0x00aa_4060, quiet);
+        e.register(0x00b3_ccb0, quiet);
+        e.register(0x00b3_ccd0, quiet);
+        let old = e.mem.alloc(0x100);
+        e.mem.set_u16(WIND_MATRIX_SPAN, 2);
+        e.mem.set_u32(WIND_MATRIX_SPAN + 4, old);
+        vec![c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtreert_set_local_matrices() {
+    Diff::new(entry!(
+        0x00b0_8050,
+        speedtreert_b::set_local_matrices(Ptr, u32, u32)
+    ))
+    .tree()
+    .translation_calls_plainly(&[0x00b0_9270])
+    .inputs(&[Input::Flag, Input::Of(&[0, 1, 5]), Input::Of(&[0, 1, 3])])
+    .setup(|e, c| {
+        world(e);
+        set_error_callees(e);
+        e.register(0x00b3_7570, quiet);
+        e.mem.set_u16(WIND_MATRIX_SPAN, 4);
+        let wind = e.mem.alloc(0x20);
+        let tree = speedtreert_tree(e, &[(TREE_WIND_ENGINE, wind)]);
+        e.mem.set_u8(tree + TREE_COMPUTED, u8::from(c.word(0) != 0));
+        vec![tree, c.word(1), c.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtreert_set_discrete_leaf_flag() {
+    Diff::new(entry!(
+        0x00b0_84f0,
+        speedtreert_b::set_discrete_leaf_flag(u32)
+    ))
+    .tree()
+    .inputs(&[Input::Word])
+    .setup(|e, c| {
+        world(e);
+        e.mem.set_u8(0x011f_8b78, 0x5a);
+        vec![c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtreert_set_two_engine_floats() {
+    Diff::new(entry!(
+        0x00b0_8500,
+        speedtreert_b::set_two_engine_floats(Ptr, f32, f32)
+    ))
+    .tree()
+    .inputs(&[Input::F32, Input::F32Swept(0x3f80_0000)])
+    .float_sweep(24)
+    .setup(|e, c| {
+        world(e);
+        e.register(0x00b2_bdc0, quiet);
+        let engine = e.mem.alloc(0x100);
+        let tree = speedtreert_tree(e, &[(TREE_ENGINE, engine)]);
+        vec![tree, c.f32(0).to_bits(), c.f32(1).to_bits()]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtreert_discrete_frond_lod_level() {
+    // The first word selects the sentinel level (the tree's own) or the given float; the third is
+    // the frond level count.
+    Diff::new(entry!(
+        0x00b0_85a0,
+        speedtreert_b::discrete_frond_lod_level(Ptr, f32) -> u16
+    ))
+    .tree()
+    .inputs(&[Input::Flag, Input::F32, Input::Of(&[0, 1, 2, 3, 0xffff])])
+    .float_sweep(32)
+    .setup(|e, c| {
+        world(e);
+        e.register(0x00b0_8440, lod_answer);
+        e.register(0x00ec_62c0, ftol_double);
+        let tree = speedtreert_tree(e, &[]);
+        e.mem.set_u16(tree + TREE_FROND_LEVELS, c.word(2) as u16);
+        let level = if c.word(0) != 0 {
+            0xbf80_0000
+        } else {
+            c.f32(1).to_bits()
+        };
+        vec![tree, level]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtreert_frond_lod_levels() {
+    Diff::new(entry!(
+        0x00b0_8730,
+        speedtreert_b::frond_lod_levels(Ptr) -> u16
+    ))
+    .tree()
+    .inputs(&[Input::Word])
+    .setup(|e, c| {
+        world(e);
+        let tree = speedtreert_tree(e, &[]);
+        e.mem.set_u16(tree + TREE_FROND_LEVELS, c.word(0) as u16);
+        vec![tree]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtreert_clear_branch_colors() {
+    Diff::new(entry!(0x00b0_8750, speedtreert_b::clear_branch_colors(Ptr)))
+        .tree()
+        .inputs(&[Input::Flag])
+        .setup(|e, c| {
+            world(e);
+            e.register(0x00ac_2f70, quiet);
+            let geometry = if c.word(0) != 0 {
+                e.mem.alloc(0x200)
+            } else {
+                0
+            };
+            vec![speedtreert_tree(e, &[(TREE_BRANCH_GEOMETRY, geometry)])]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn speedtreert_clear_branch_wind() {
+    Diff::new(entry!(0x00b0_8780, speedtreert_b::clear_branch_wind(Ptr)))
+        .tree()
+        .translation_calls_plainly(&[0x00b0_dc10])
+        .inputs(&[Input::Flag])
+        .setup(|e, c| {
+            world(e);
+            e.register(0x0044_a0a0, quiet);
+            e.register(0x00b0_e510, quiet);
+            let geometry = if c.word(0) != 0 {
+                e.mem.alloc(0x200)
+            } else {
+                0
+            };
+            if geometry != 0 {
+                let vector = geometry + 0x178;
+                e.mem.set_u32(vector, 0x1234);
+                e.mem.set_u32(vector + 0x0c, 0);
+                e.mem.set_u32(vector + 0x10, 0);
+                e.mem.set_u32(vector + 0x14, 0);
+            }
+            vec![speedtreert_tree(e, &[(TREE_BRANCH_GEOMETRY, geometry)])]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn speedtreert_update_leaf_geometry() {
+    Diff::new(entry!(
+        0x00b0_88b0,
+        speedtreert_b::update_leaf_geometry(Ptr)
+    ))
+    .tree()
+    .inputs(&[Input::Flag])
+    .setup(|e, c| {
+        world(e);
+        e.register(0x00b2_8ed0, quiet);
+        let geometry = if c.word(0) != 0 {
+            e.mem.alloc(0x200)
+        } else {
+            0
+        };
+        vec![speedtreert_tree(e, &[(TREE_LEAF_GEOMETRY, geometry)])]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtreert_delete_branch_geometry() {
+    // Computed, branch geometry present, no instance data, the shared count, and the engine.
+    Diff::new(entry!(
+        0x00b0_88d0,
+        speedtreert_b::delete_branch_geometry(Ptr)
+    ))
+    .tree()
+    .inputs(&[
+        Input::Flag,
+        Input::Flag,
+        Input::Flag,
+        Input::Of(&[0, 1, 2]),
+        Input::Flag,
+    ])
+    .setup(|e, c| {
+        world(e);
+        e.register(0x00b2_e9c0, quiet);
+        e.register(0x00aa_4060, quiet);
+        let geometry = if c.word(1) != 0 {
+            e.mem.alloc(0x200)
+        } else {
+            0
+        };
+        let instance = if c.word(2) != 0 { e.mem.alloc(0x20) } else { 0 };
+        let count = e.mem.alloc(0x10);
+        e.mem.set_u32(count, c.word(3));
+        let engine = if c.word(4) != 0 {
+            e.mem.alloc(0x100)
+        } else {
+            0
+        };
+        if engine != 0 {
+            e.mem.set_u32(engine + ENGINE_BRANCH_GEOMETRY, 0x99);
+        }
+        let tree = speedtreert_tree(
+            e,
+            &[
+                (TREE_ENGINE, engine),
+                (TREE_BRANCH_GEOMETRY, geometry),
+                (TREE_INSTANCE_DATA, instance),
+                (TREE_INSTANCE_REF_COUNT, count),
+            ],
+        );
+        e.mem.set_u8(tree + TREE_COMPUTED, u8::from(c.word(0) != 0));
+        vec![tree]
     })
     .run()
     .assert_same();

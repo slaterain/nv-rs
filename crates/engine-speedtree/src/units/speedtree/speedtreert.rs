@@ -1584,13 +1584,13 @@ pub fn c_speed_tree_rt_set_wind_strength(
                 )
                 .f32();
             result = x87_quiet_bits(value.to_bits());
-            if fn_00b076c0(e, this) == 1 {
+            if e.call(0x00b0_76c0, &args![this]).u32() == 1 {
                 let geometry = e.get(this, CSpeedTreeRT::m_pBranchGeometry);
                 if !geometry.is_null() {
                     e.mem.set_u8(geometry.addr() + 0x12, 0);
                 }
             }
-            if fn_00b078e0(e, this) == 1 {
+            if e.call(0x00b0_78e0, &args![this]).u32() == 1 {
                 let geometry = e.get(this, CSpeedTreeRT::m_pFrondGeometry);
                 if !geometry.is_null() {
                     e.mem.set_u8(geometry.addr() + 0x12, 0);
@@ -1600,7 +1600,7 @@ pub fn c_speed_tree_rt_set_wind_strength(
                 let wind = e.get(this, CSpeedTreeRT::m_pWindEngine);
                 e.mem.u8(wind.addr() + 0x14) != 0
             };
-            if fn_00b074f0(e, this) == 1 || rocking {
+            if e.call(0x00b0_74f0, &args![this]).u32() == 1 || rocking {
                 let leaf_geometry = e.get(this, CSpeedTreeRT::m_pLeafGeometry);
                 e.call(0x00b2_7820, &args![leaf_geometry]);
             }
@@ -1828,7 +1828,9 @@ pub fn c_speed_tree_rt_get_discrete_frond_lod_level(
     this: Ptr<CSpeedTreeRT>,
     level: f32,
 ) -> u16 {
-    discrete_level_through_ftol(e, this, level, |e| u32::from(fn_00b08730(e, this)))
+    discrete_level_through_ftol(e, this, level, |e| {
+        u32::from(e.call(0x00b0_8730, &args![this]).u16())
+    })
 }
 
 /// `FISTP dword` with the rounding control forced to truncate (`FNSTCW`, `OR 0xC00`,
@@ -2050,7 +2052,7 @@ pub fn fn_00b08ec0(e: &mut Engine, mode: i32) {
                 if mode == 0 {
                     let slot = fn_00b0ebb0(e, begin);
                     let tree = Ptr::<CSpeedTreeRT>::new(e.mem.u32(slot));
-                    if fn_00b076c0(e, tree) == 1 {
+                    if e.call(0x00b0_76c0, &args![tree]).u32() == 1 {
                         let slot = fn_00b0ebb0(e, begin);
                         let tree = e.mem.u32(slot);
                         let geometry = e.mem.u32(tree + 4);
@@ -2058,7 +2060,7 @@ pub fn fn_00b08ec0(e: &mut Engine, mode: i32) {
                     }
                     let slot = fn_00b0ebb0(e, begin);
                     let tree = Ptr::<CSpeedTreeRT>::new(e.mem.u32(slot));
-                    if fn_00b078e0(e, tree) == 1 {
+                    if e.call(0x00b0_78e0, &args![tree]).u32() == 1 {
                         let slot = fn_00b0ebb0(e, begin);
                         let tree = e.mem.u32(slot);
                         let geometry = e.mem.u32(tree + 0x60);
@@ -2066,7 +2068,7 @@ pub fn fn_00b08ec0(e: &mut Engine, mode: i32) {
                     }
                     let slot = fn_00b0ebb0(e, begin);
                     let tree = Ptr::<CSpeedTreeRT>::new(e.mem.u32(slot));
-                    let mut run = fn_00b074f0(e, tree) == 1;
+                    let mut run = e.call(0x00b0_74f0, &args![tree]).u32() == 1;
                     if !run {
                         let slot = fn_00b0ebb0(e, begin);
                         let tree = e.mem.u32(slot);

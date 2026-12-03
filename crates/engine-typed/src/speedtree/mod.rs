@@ -23,6 +23,7 @@ use engine_core::{entry, AbiFn};
 
 pub mod branch;
 pub mod indexedgeometry;
+pub mod speedtreert_b;
 pub mod speedtreert_c;
 
 /// This family's bit: what each `typed_call!` of it names.
@@ -129,5 +130,24 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00b0_b6b0, speedtreert_c::first_tangent(Ptr) -> u32),
         entry!(0x00b0_b730, speedtreert_c::first_tex_coord(Ptr) -> u32),
         entry!(0x00b0_b7b0, speedtreert_c::first_tex_coord1(Ptr) -> u32),
+        // `CSpeedTreeRT` of the Xbox PDB unit `SpeedTree/speedtreert`.
+        entry!(0x00b0_7490, speedtreert_b::store_engine_cc(Ptr, f32)),
+        entry!(0x00b0_74c0, speedtreert_b::store_engine_d0(Ptr, f32)),
+        entry!(0x00b0_74f0, speedtreert_b::leaf_wind_method(Ptr) -> u32),
+        entry!(0x00b0_7510, speedtreert_b::set_leaf_wind_method(Ptr, u32)),
+        entry!(0x00b0_76c0, speedtreert_b::branch_wind_method(Ptr) -> u32),
+        entry!(0x00b0_76e0, speedtreert_b::set_branch_wind_method(Ptr, u32)),
+        entry!(0x00b0_78e0, speedtreert_b::frond_wind_method(Ptr) -> u32),
+        entry!(0x00b0_7900, speedtreert_b::set_frond_wind_method(Ptr, u32)),
+        entry!(0x00b0_7db0, speedtreert_b::set_num_wind_matrices(u16)),
+        entry!(0x00b0_8050, speedtreert_b::set_local_matrices(Ptr, u32, u32)),
+        entry!(0x00b0_84f0, speedtreert_b::set_discrete_leaf_flag(u32)),
+        entry!(0x00b0_8500, speedtreert_b::set_two_engine_floats(Ptr, f32, f32)),
+        entry!(0x00b0_85a0, speedtreert_b::discrete_frond_lod_level(Ptr, f32) -> u16),
+        entry!(0x00b0_8730, speedtreert_b::frond_lod_levels(Ptr) -> u16),
+        entry!(0x00b0_8750, speedtreert_b::clear_branch_colors(Ptr)),
+        entry!(0x00b0_8780, speedtreert_b::clear_branch_wind(Ptr)),
+        entry!(0x00b0_88b0, speedtreert_b::update_leaf_geometry(Ptr)),
+        entry!(0x00b0_88d0, speedtreert_b::delete_branch_geometry(Ptr)),
     ]
 }
