@@ -544,7 +544,8 @@ pub fn hk_data_array_value_as_array(e: &mut Engine, this: Ptr, out: Ptr) -> Ptr 
     let implementation = e.mem.u32(this.addr());
     let element = e.mem.u32(this.addr() + 4);
     let array = e.vcall(implementation, 0x58, &args![element]).u32();
-    hk_data_array_constructor(e, out, array)
+    e.call(0x00db_ab50, &args![out, array]);
+    out
 }
 
 // Translated from 00dbad00 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -624,7 +625,8 @@ pub fn fn_00dbae80(e: &mut Engine, this: Ptr, first: u32, second: u32) -> u32 {
 pub fn fn_00dbaea0(e: &mut Engine, this: Ptr, out: Ptr, argument: u32) -> Ptr {
     let implementation = e.mem.u32(this.addr());
     let array = e.vcall(implementation, 0x1c, &args![argument]).u32();
-    hk_data_array_constructor(e, out, array)
+    e.call(0x00db_ab50, &args![out, array]);
+    out
 }
 
 // Translated from 00dbaed0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -688,7 +690,8 @@ pub fn hk_data_object_value_as_array(e: &mut Engine, this: Ptr, out: Ptr) -> Ptr
     let implementation = e.mem.u32(this.addr());
     let member = e.mem.u32(this.addr() + 4);
     let array = e.vcall(implementation, 0x28, &args![member]).u32();
-    hk_data_array_constructor(e, out, array)
+    e.call(0x00db_ab50, &args![out, array]);
+    out
 }
 
 // Translated from 00dbafe0 (decompiled, FalloutNV.exe 1.4.0.525)
