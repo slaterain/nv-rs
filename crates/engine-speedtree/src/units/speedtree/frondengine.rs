@@ -732,7 +732,7 @@ fn idv_format_string_entry(e: &mut Engine, words: &[u32]) -> Ret {
 pub fn fn_00b188d0(e: &mut Engine, this: Ptr<CFrondEngine>) {
     e.with_stack(0x38, |e, guide| {
         fn_00b18970(e, guide.cast());
-        fn_00b1db40(e, Ptr::new(this.addr() + 8), guide);
+        e.call(0x00b1_db40, &args![Ptr::<()>::new(this.addr() + 8), guide]);
         e.call(VERTEX_VECTOR_TIDY, &args![guide]);
         let proxy = e.mem.u32(guide.addr());
         e.call(OPERATOR_DELETE, &args![proxy]);
@@ -806,7 +806,7 @@ pub fn fn_00b18a60(
         let guides = this.addr() + 8;
         let last = vector_len(e, guides, 0x38).wrapping_sub(1);
         let guide = vector_at(e, guides, last, 0x38);
-        fn_00b1d980(e, Ptr::new(guide), vertex);
+        e.call(0x00b1_d980, &args![Ptr::<()>::new(guide), vertex]);
     });
 }
 
@@ -1050,7 +1050,9 @@ pub fn c_frond_engine_compute(
                     let lod = vector_at(e, lods, u32::from(level), 0x18);
                     let guide = vector_at(e, lod, guide_index, 0x38);
                     let first_lod = vector_at(e, lods, 0, 0x18);
-                    let first_guide = fn_00b1db00(e, Ptr::new(first_lod), guide_index);
+                    let first_guide = e
+                        .call(0x00b1_db00, &args![Ptr::<()>::new(first_lod), guide_index])
+                        .ptr::<()>();
                     let start = e.mem.u32(first_guide.addr() + 0x30);
                     fn_00b1b960(e, this, u32::from(level), start, Ptr::new(guide));
                     guide_index += 1;
@@ -1103,7 +1105,9 @@ fn blade_vertex_tail(
         if second {
             let vertex = vector_at(e, guide, index, 0x38);
             let group = e.mem.u8(vertex + 0x34);
-            let element = fn_00b1db00(e, Ptr::new(guide), index).addr();
+            let element = e
+                .call(0x00b1_db00, &args![Ptr::<()>::new(guide), index])
+                .u32();
             let weight = x87_quiet_bits(e.mem.u32(element + 0x30));
             e.call(
                 GEOMETRY_ADD_WIND_WEIGHT,
@@ -1739,9 +1743,9 @@ pub fn fn_00b1b000(e: &mut Engine, this: Ptr<CFrondEngine>, guide: Ptr<SFrondGui
                 e.call(VEC3_NORMALIZE, &args![binormal]);
                 e.call(GEOMETRY_ADD_BINORMAL, &args![geometry, binormal]);
                 if e.get(geometry, CIndexedGeometry::m_bVertexWeighting) != 0 {
-                    let element = fn_00b1db00(e, guide.cast(), i).addr();
+                    let element = e.call(0x00b1_db00, &args![guide.cast::<()>(), i]).u32();
                     let group = e.mem.u8(element + 0x34);
-                    let element = fn_00b1db00(e, guide.cast(), i).addr();
+                    let element = e.call(0x00b1_db00, &args![guide.cast::<()>(), i]).u32();
                     let weight = x87_quiet_bits(e.mem.u32(element + 0x30));
                     e.call(
                         GEOMETRY_ADD_WIND_WEIGHT,
@@ -2230,7 +2234,10 @@ pub fn c_frond_engine_build_guide_lods(e: &mut Engine, this: Ptr<CFrondEngine>) 
             if f64::from(area) > threshold {
                 // Too small to keep: copy it to the removed list and erase it.
                 let guide = vector_at(e, guides, i, 0x38);
-                fn_00b1db40(e, Ptr::new(removed), Ptr::new(guide));
+                e.call(
+                    0x00b1_db40,
+                    &args![Ptr::<()>::new(removed), Ptr::<()>::new(guide)],
+                );
                 let first = e.mem.u32(guides + 0x0C);
                 e.with_stack(0x20, |e, iterators| {
                     let at = iterators.addr();
@@ -2300,11 +2307,17 @@ pub fn c_frond_engine_build_guide_lods(e: &mut Engine, this: Ptr<CFrondEngine>) 
                         let guide = vector_at(e, guides, j, 0x38);
                         accumulated = (f64::from(accumulated) + ld(e, guide + 0x28)) as f32;
                         let guide = vector_at(e, guides, j, 0x38);
-                        fn_00b1db40(e, Ptr::new(list), Ptr::new(guide));
+                        e.call(
+                            0x00b1_db40,
+                            &args![Ptr::<()>::new(list), Ptr::<()>::new(guide)],
+                        );
                         j += 1;
                     }
                 }
-                fn_00b1df80(e, Ptr::new(base + 0x20), Ptr::new(list));
+                e.call(
+                    0x00b1_df80,
+                    &args![Ptr::<()>::new(base + 0x20), Ptr::<()>::new(list)],
+                );
                 e.call(GUIDE_VECTOR_TIDY, &args![list]);
                 e.call(PROXY_RELEASE, &args![list]);
             });

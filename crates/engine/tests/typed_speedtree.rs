@@ -32,8 +32,8 @@ use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_core::typed::leaf;
 use engine_typed::speedtree::{
-    self, branch, frond_a, frond_c, indexedgeometry, speedtreert_a, speedtreert_b, speedtreert_c,
-    speedtreert_d, speedtreert_e, speedtreert_f, speedtreert_g, speedtreert_h,
+    self, branch, frond_a, frond_b, frond_c, indexedgeometry, speedtreert_a, speedtreert_b,
+    speedtreert_c, speedtreert_d, speedtreert_e, speedtreert_f, speedtreert_g, speedtreert_h,
 };
 use engine_typed::{crt, forms, scene};
 
@@ -6038,6 +6038,103 @@ fn speedtree_frond_float_vector_push_back() {
             });
             e.register(0x00b1_fd50, |e, a| logged(e, a, 0xfd50));
             let value = block(e, 0x18, &[HALF, ONE, TWO, 0, NAN, MINUS_ONE]);
+            vec![v, value]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn frond_push_vertex() {
+    // `push_back` with spare capacity, into an empty vector (the insert path) and into a full one.
+    let element: &[u32] = &[
+        HALF, ONE, TWO, 0, NAN, MINUS_ONE, ONE, HALF, TWO, 0, NAN, MINUS_ONE, ONE, HALF,
+    ];
+    Diff::new(entry!(0x00b1_d980, frond_b::push_vertex(Ptr, Ptr)))
+        .tree()
+        .inputs(&[Input::Of(&[0, 1, 2])])
+        .setup(|e, c| {
+            world(e);
+            let v = block(e, 0x18, &[]);
+            match c.word(0) {
+                0 => vector(e, v, 0x38, &[], 0),
+                1 => vector(e, v, 0x38, &[element], 3),
+                _ => vector(e, v, 0x38, &[element, element], 2),
+            };
+            let value = block(e, 0x38, element);
+            vec![v, value]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn frond_element_at() {
+    // An index in range (the first and the second element) and one past the end (invalid).
+    Diff::new(entry!(0x00b1_db00, frond_b::element_at(Ptr, u32) -> Ptr))
+        .tree()
+        .inputs(&[Input::Of(&[0, 1, 2])])
+        .setup(|e, c| {
+            world(e);
+            let v = block(e, 0x18, &[]);
+            vector(e, v, 0x38, &[&[ONE; 14], &[TWO; 14]], 4);
+            vec![v, c.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn frond_push_guide() {
+    // `push_back` with spare capacity, into an empty vector (the insert path) and into a full one.
+    // The elements' vertex vectors are empty (a zero proxy and no storage), so a copy builds its
+    // own proxy and the frees are of null.
+    Diff::new(entry!(0x00b1_db40, frond_b::push_guide(Ptr, Ptr)))
+        .tree()
+        .inputs(&[Input::Of(&[0, 1, 2])])
+        .setup(|e, c| {
+            world(e);
+            let v = block(e, 0x18, &[]);
+            match c.word(0) {
+                0 => vector(e, v, 0x38, &[], 0),
+                1 => vector(e, v, 0x38, &[&[0u32; 14]], 3),
+                _ => vector(e, v, 0x38, &[&[0u32; 14], &[0u32; 14]], 2),
+            };
+            let value = block(e, 0x38, &[0u32; 14]);
+            e.mem.set_u32(value + 0x18, ONE);
+            e.mem.set_u32(value + 0x1c, HALF);
+            e.mem.set_u8(value + 0x20, 2);
+            e.mem.set_u32(value + 0x24, TWO);
+            e.mem.set_u32(value + 0x28, NAN);
+            e.mem.set_u32(value + 0x2c, MINUS_ONE);
+            e.mem.set_u32(value + 0x30, 7);
+            e.mem.set_u32(value + 0x34, 3);
+            vec![v, value]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn frond_push_guide_lod() {
+    // `push_back` of the guide-lod vector with spare capacity, into an empty vector (the insert
+    // path) and into a full one; the elements are empty guide vectors.
+    Diff::new(entry!(0x00b1_df80, frond_b::push_guide_lod(Ptr, Ptr)))
+        .tree()
+        .inputs(&[Input::Of(&[0, 1, 2])])
+        .setup(|e, c| {
+            world(e);
+            let v = block(e, 0x18, &[]);
+            // An empty guide vector whose begin/end/capacity all point at a real block, so the
+            // full-vector insert copies it without reading address 0.
+            let empty = e.mem.alloc(4);
+            let element = [empty, empty, empty, empty, empty, empty];
+            match c.word(0) {
+                0 => vector(e, v, 0x18, &[], 0),
+                1 => vector(e, v, 0x18, &[&element], 3),
+                _ => vector(e, v, 0x18, &[&element, &element], 2),
+            };
+            let value = block(e, 0x18, &[0u32; 6]);
             vec![v, value]
         })
         .run()

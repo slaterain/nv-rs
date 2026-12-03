@@ -23,6 +23,7 @@ use engine_core::{entry, AbiFn};
 
 pub mod branch;
 pub mod frond_a;
+pub mod frond_b;
 pub mod frond_c;
 pub mod indexedgeometry;
 pub mod speedtreert_a;
@@ -218,5 +219,9 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00b1_add0, frond_c::vec3_store(Ptr, f32, f32, f32)),
         entry!(0x00b1_e1e0, frond_c::push_texture(Ptr, Ptr)),
         entry!(0x00b1_e640, frond_c::push_float_vector(Ptr, Ptr)),
+        entry!(0x00b1_d980, frond_b::push_vertex(Ptr, Ptr)),
+        entry!(0x00b1_db00, frond_b::element_at(Ptr, u32) -> Ptr),
+        entry!(0x00b1_db40, frond_b::push_guide(Ptr, Ptr)),
+        entry!(0x00b1_df80, frond_b::push_guide_lod(Ptr, Ptr)),
     ]
 }
