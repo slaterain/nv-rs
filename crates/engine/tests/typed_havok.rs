@@ -14,10 +14,7 @@
 use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
-use engine_typed::havok::{
-    self, agents, bodies, bounds, casts, filter, gsk, height_field, hkdataobjectdict_f, keyframe,
-    maths, mopp, motion, objects, shapes, solver, world,
-};
+use engine_typed::havok::{self, agents, bodies, bounds, casts, filter, gsk, height_field, hkdataobjectdict_f, hkdataobjectdict_g, keyframe, maths, mopp, motion, objects, shapes, solver, world};
 use std::cell::Cell;
 
 const VT_FN: u32 = 0x00ff_2000;
@@ -5740,6 +5737,247 @@ fn havok_hkdataobjectdict_assign_ov10() {
         let this = forwarding_object(e, c.word(0) as i32, &impls, 12);
         vec![this, 0, 0x5678_9abc]
     })
+    .run()
+    .assert_same();
+}
+
+// ---- The data-object dictionary and struct-array accessors ----
+
+/// Registers every stand-in vtable slot of [`VT_FN`] to [`any_slot`].
+fn stand_ins(e: &mut Engine) {
+    e.map(LOG, 0x4000);
+    for slot in (0..VT_SLOTS).step_by(4) {
+        e.register(VT_FN + slot, any_slot);
+    }
+}
+
+/// An `ArrayOfTuplesImplementation` (0x28 bytes) whose element array is a stand-in answering
+/// `word` from its `+4`, with the element array at `+0x20`.
+fn tuple_implementation(e: &mut Engine, word: u32) -> u32 {
+    stand_ins(e);
+    let elements = object(e, 8, &[], &[word]);
+    let this = block(e, 0x28, &[0; 10]);
+    e.mem.set_u32(this + 0x20, elements);
+    this
+}
+
+#[test]
+fn havok_array_of_tuples_get_type() {
+    // The element array's type word, with the array bit set.
+    Diff::new(entry!(
+        0x00dc_89d0,
+        hkdataobjectdict_g::array_of_tuples_get_type(Ptr) -> u32
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 0x20, 0x1234, 0xffff_ffff])])
+    .setup(|e, c| vec![tuple_implementation(e, c.word(0))])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_array_of_tuples_get_class() {
+    // The element array's class word, passed through.
+    Diff::new(entry!(
+        0x00dc_89e0,
+        hkdataobjectdict_g::array_of_tuples_get_class(Ptr) -> u32
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 0x18, 0x1234, 0xffff_ffff])])
+    .setup(|e, c| vec![tuple_implementation(e, c.word(0))])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_array_of_tuples_clear() {
+    // The element array's slot 8 is called, whatever it answers.
+    Diff::new(entry!(
+        0x00dc_89f0,
+        hkdataobjectdict_g::array_of_tuples_clear(Ptr)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 0x1234])])
+    .setup(|e, c| vec![tuple_implementation(e, c.word(0))])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_multi_map_clear() {
+    // The map's hash mask: one slot, four, or none (0xffffffff wraps to zero slots).
+    Diff::new(entry!(
+        0x00dc_8fc0,
+        hkdataobjectdict_g::multi_map_clear(u32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 3, 0xffff_ffff])])
+    .setup(|e, c| {
+        let table = block(e, 0x20, &[0x1234_5678; 8]);
+        let this = block(e, 0x1c, &[0, 0x99, 0, table, 0, c.word(0), 7]);
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+/// A `hkDataObjectDict` (0x1c bytes) whose class has one 0x18-byte member record
+/// `{name, ..., type}` and whose 0x10-byte value record is also named `name`, holding `value`.
+/// The member array has room to spare, so a missing record would grow nothing.
+fn object_dict(e: &mut Engine, name: u32, member_type: u32, value: [u32; 2]) -> u32 {
+    let class = block(e, 0x40, &[0; 16]);
+    let class_members = block(e, 0x18, &[name, 0, 0, 0, member_type, 0]);
+    e.mem.set_u32(class + 0x28, class_members);
+    e.mem.set_u32(class + 0x2c, 1);
+    let records = block(e, 0x20, &[name, 0, value[0], value[1]]);
+    block(e, 0x1c, &[0, 0, 0, class, records, 1, 4])
+}
+
+#[test]
+fn havok_data_object_dict_assign_ov5() {
+    // The short (zero, positive, negative, 0x8000, -1), the member name and its type 5.
+    Diff::new(entry!(
+        0x00dc_9910,
+        hkdataobjectdict_g::data_object_dict_assign_ov5(Ptr, u32, i16)
+    ))
+    .hk()
+    .inputs(&[
+        Input::Of(&[0, 1, 0x7fff, 0x8000, 0xffff]),
+        Input::Of(&[0x1234, 0]),
+    ])
+    .max_cases(20)
+    .setup(|e, c| {
+        let this = object_dict(e, c.word(1), 5, [0x1111_2222, 0x3333_4444]);
+        vec![this, c.word(1), c.word(0)]
+    })
+    .translation_calls_plainly(&[0x00dc_9710])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_data_object_dict_as_vec() {
+    // The count (zero, one, four, wrapping), the member name, the value words at the record.
+    Diff::new(entry!(
+        0x00dc_bcd0,
+        hkdataobjectdict_g::data_object_dict_as_vec(Ptr, u32, u32) -> u32
+    ))
+    .hk()
+    .inputs(&[
+        Input::Of(&[0, 1, 3, 4, 0xffff_ffff]),
+        Input::Of(&[0x1234, 0]),
+    ])
+    .max_cases(20)
+    .setup(|e, c| {
+        let this = object_dict(e, c.word(1), 5, [0x1111_2222, 0x3333_4444]);
+        vec![this, c.word(1), c.word(0)]
+    })
+    .translation_calls_plainly(&[0x00dc_73e0, 0x00dc_ba40])
+    .run()
+    .assert_same();
+}
+
+/// A `StructArrayImplementation::Object` (0x14 bytes) whose array has one record named 0 holding
+/// `implementation`, at `object_index`. Returns `(this, implementation)`.
+fn struct_object(e: &mut Engine, object_index: u32, implementation_word: u32) -> (u32, u32) {
+    stand_ins(e);
+    let implementation = object(e, 0x10, &[], &[implementation_word]);
+    let world = block(e, 0x10, &[0, 0, 0x0bad_0001, 0]);
+    let class = block(e, 0x40, &[0; 16]);
+    e.mem.set_u32(class + 0xc, world);
+    let records = block(e, 0x10, &[0, implementation]);
+    let array = block(e, 0x1c, &[0, 0, 0, records, 1, 0, class]);
+    let this = block(e, 0x14, &[0, 0, 0, array, object_index]);
+    (this, implementation)
+}
+
+#[test]
+fn havok_struct_array_object_assign() {
+    // The object's index (zero and not) and the two value words; the array's type is 0, so the
+    // setter stores nothing after asking for it.
+    Diff::new(entry!(
+        0x00dc_b650,
+        hkdataobjectdict_g::struct_array_object_assign(u32, u32, u32)
+    ))
+    .hk()
+    .inputs(&[
+        Input::Of(&[1, 7]),
+        Input::Of(&[0]),
+        Input::Of(&[0x31, 0x32, 0, 0xffff_ffff]),
+        Input::Of(&[0x41, 0x42, 0xffff_ffff]),
+    ])
+    .max_cases(16)
+    .setup(|e, c| {
+        let (this, _) = struct_object(e, c.word(0), 0);
+        let value = block(e, 8, &[c.word(2), c.word(3)]);
+        vec![this, 0, value]
+    })
+    .translation_calls_plainly(&[0x00dc_b5d0, 0x00dc_af70])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_struct_array_object_assign_ov5() {
+    // The float (ordinary, signed, NaN, infinity) goes through slot 0x34 quieted.
+    Diff::new(entry!(
+        0x00dc_b720,
+        hkdataobjectdict_g::struct_array_object_assign_ov5(u32, u32, f32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[1, 7]), Input::Of(&[0]), Input::F32])
+    .max_cases(16)
+    .setup(|e, c| {
+        let (this, _) = struct_object(e, c.word(0), 0);
+        vec![this, 0, bits(c, 2)]
+    })
+    .translation_calls_plainly(&[0x00dc_b5d0])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_struct_array_object_assign_ov8() {
+    // The byte (zero, positive, negative) sign-extends into slot 0x44.
+    Diff::new(entry!(
+        0x00dc_b7c0,
+        hkdataobjectdict_g::struct_array_object_assign_ov8(u32, u32, i8)
+    ))
+    .hk()
+    .inputs(&[
+        Input::Of(&[1, 7]),
+        Input::Of(&[0]),
+        Input::Of(&[0, 0x7f, 0x80, 0xff]),
+    ])
+    .max_cases(16)
+    .setup(|e, c| {
+        let (this, _) = struct_object(e, c.word(0), 0);
+        vec![this, 0, c.word(2)]
+    })
+    .translation_calls_plainly(&[0x00dc_b5d0])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_struct_array_object_assign_ov9() {
+    // The short (zero, positive, negative) sign-extends into slot 0x44.
+    Diff::new(entry!(
+        0x00dc_b7f0,
+        hkdataobjectdict_g::struct_array_object_assign_ov9(u32, u32, i16)
+    ))
+    .hk()
+    .inputs(&[
+        Input::Of(&[1, 7]),
+        Input::Of(&[0]),
+        Input::Of(&[0, 0x7fff, 0x8000, 0xffff]),
+    ])
+    .max_cases(16)
+    .setup(|e, c| {
+        let (this, _) = struct_object(e, c.word(0), 0);
+        vec![this, 0, c.word(2)]
+    })
+    .translation_calls_plainly(&[0x00dc_b5d0])
     .run()
     .assert_same();
 }

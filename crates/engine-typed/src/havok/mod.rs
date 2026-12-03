@@ -76,6 +76,7 @@ pub mod filter;
 pub mod gsk;
 pub mod height_field;
 pub mod hkdataobjectdict_f;
+pub mod hkdataobjectdict_g;
 pub mod keyframe;
 pub mod maths;
 pub mod mopp;
@@ -242,5 +243,15 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00dc_b6f0, hkdataobjectdict_f::assign_ov4(u32, u32, u32)),
         entry!(0x00dc_b760, hkdataobjectdict_f::assign_ov6(u32, u32, u32)),
         entry!(0x00dc_b820, hkdataobjectdict_f::assign_ov10(u32, u32, u32)),
+        entry!(0x00dc_89d0, hkdataobjectdict_g::array_of_tuples_get_type(Ptr) -> u32),
+        entry!(0x00dc_89e0, hkdataobjectdict_g::array_of_tuples_get_class(Ptr) -> u32),
+        entry!(0x00dc_89f0, hkdataobjectdict_g::array_of_tuples_clear(Ptr)),
+        entry!(0x00dc_8fc0, hkdataobjectdict_g::multi_map_clear(u32)),
+        entry!(0x00dc_9910, hkdataobjectdict_g::data_object_dict_assign_ov5(Ptr, u32, i16)),
+        entry!(0x00dc_b650, hkdataobjectdict_g::struct_array_object_assign(u32, u32, u32)),
+        entry!(0x00dc_b720, hkdataobjectdict_g::struct_array_object_assign_ov5(u32, u32, f32)),
+        entry!(0x00dc_b7c0, hkdataobjectdict_g::struct_array_object_assign_ov8(u32, u32, i8)),
+        entry!(0x00dc_b7f0, hkdataobjectdict_g::struct_array_object_assign_ov9(u32, u32, i16)),
+        entry!(0x00dc_bcd0, hkdataobjectdict_g::data_object_dict_as_vec(Ptr, u32, u32) -> u32),
     ]
 }
