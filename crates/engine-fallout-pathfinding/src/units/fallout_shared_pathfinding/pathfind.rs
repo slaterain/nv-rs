@@ -9592,9 +9592,10 @@ mod tests {
             assert_eq!(calls_to(&log, BASE_SOLVER_RUN), vec![vec![solver]]);
             // Destroyed after the run: the member at +0x24, then +0x14.
             let run = position_of(&log, BASE_SOLVER_RUN).unwrap();
-            assert_eq!(log[run + 1], (NAVMESH_LIST_DESTRUCT, vec![solver + 0x24]));
+            assert_eq!(log[run + 1], (0x006d_0b80, vec![solver]));
+            assert_eq!(log[run + 2], (NAVMESH_LIST_DESTRUCT, vec![solver + 0x24]));
             assert_eq!(
-                log[run + 2],
+                log[run + 3],
                 (BASE_SOLVER_MEMBER_DESTRUCT, vec![solver + 0x14])
             );
         }
@@ -15742,8 +15743,8 @@ mod tests {
         // The request's point (+0xB0) is the profiler's point.
         let request = calls_to(&log, COVER_REQUEST_CONSTRUCT)[1][0];
         assert_eq!(point(&e, request + 0xb0), point(&e, points + 12));
-        assert_eq!(calls_to(&log, REQUEST_COPY_DESTRUCT).len(), 2);
-        assert_eq!(calls_to(&log, COVER_LOCATION_ARRAY_CLEAR).len(), 2);
+        assert_eq!(calls_to(&log, 0x006d_ad70).len(), 2);
+        assert_eq!(calls_to(&log, 0x006d_ae90).len(), 2);
     }
 
     #[test]
@@ -16227,13 +16228,7 @@ mod tests {
                 ],
             ),
             (fn_006dbab0, vec![(SCRAP_ARRAY_BASE_DESTRUCT, vec![0x3000])]),
-            (
-                fn_006dbae0,
-                vec![
-                    (ARRAY_CLEAR, vec![0x3000, 1]),
-                    (SCRAP_ARRAY_BASE_DESTRUCT, vec![0x3000]),
-                ],
-            ),
+            (fn_006dbae0, vec![(0x006d_b350, vec![0x3000])]),
             (fn_006dbb10, vec![(0x006d_b3e0, vec![0x3000])]),
             (fn_006dbb80, vec![(0x006d_b4d0, vec![0x3000])]),
             (

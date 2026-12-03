@@ -22,8 +22,8 @@ use engine_typed::pathing::{
     obstacle_data, obstacle_listener_ctors, obstacle_listeners, obstacle_manager, obstacle_ops,
     pathfind, pathfind_accessors, pathfind_array_deleters, pathfind_array_entries, pathfind_cover,
     pathfind_cover_arrays, pathfind_cover_objects, pathfind_los_fields, pathfind_misc,
-    pathfind_request_fields, pathfind_solvers_a, pathfind_solvers_c, point, pov, pov_arrays, pov_search,
-    pov_search_misc, request, search, search_variants, smoother_arrays, smoother_pov,
+    pathfind_request_fields, pathfind_solvers_a, pathfind_solvers_c, point, pov, pov_arrays,
+    pov_search, pov_search_misc, request, search, search_variants, smoother_arrays, smoother_pov,
     task_messages, triangle,
 };
 use std::cell::Cell;
@@ -702,9 +702,7 @@ const PLAIN: &[(u32, &[u32])] = &[
     (0x006b_9b10, &[0x0040_19d0]),
     (0x006b_9e90, &[0x0040_8860]),
     (0x006b_b570, &[0x0040_19d0]),
-    (0x006d_bae0, &[0x006d_b350]),
     (0x006d_6f40, &[0x006b_7850, 0x006b_78b0]),
-    (0x006d_5420, &[0x006d_0b80]),
     (0x006d_7350, &[0x006d_74c0]),
     (0x006d_33c0, &[0x006d_34d0]),
     (0x006d_cf20, &[0x0069_0830, 0x006d_cfe0]),
@@ -5633,8 +5631,8 @@ fn ssl_scalar_deleting_destructor() {
     .family(&pathing::PATHING)
     .inputs(&[Input::Flag])
     .setup(|e, case| {
-        e.register(0x006d_3b20, |_, _| Ret::default());
         e.register(0x00aa_1460, |_, _| Ret::default());
+        e.register(0x00fd_f1c4, |_, _| Ret::default());
         vec![safe_straight_line(e, 0x1234), case.word(0)]
     })
     .run()
@@ -5961,8 +5959,8 @@ fn cover_scalar_deleting_destructor() {
     .family(&pathing::PATHING)
     .inputs(&[Input::Flag])
     .setup(|e, case| {
-        e.register(0x006d_ad70, |_, _| Ret::default());
         e.register(0x00aa_1460, |_, _| Ret::default());
+        e.register(0x00fd_f1c4, |_, _| Ret::default());
         vec![cover_request(e), case.word(0)]
     })
     .run()
@@ -8710,6 +8708,7 @@ fn pathfind_compute_path() {
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, case| {
         stand_ins(e);
+        e.map(0x011c_3000, 0x1000);
         let from = e.mem.alloc(0x28);
         let to = e.mem.alloc(0x28);
         let request = e.mem.alloc(0x120);
@@ -8721,7 +8720,7 @@ fn pathfind_compute_path() {
                 ret(a[0])
             });
         }
-        for callee in [0x0042_f830u32, 0x005e_0540, 0x006d_91d0] {
+        for callee in [0x0042_f830u32, 0x005e_0540] {
             e.register(callee, |_, _| Ret::default());
         }
         let which = case.word(0);

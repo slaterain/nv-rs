@@ -27,8 +27,8 @@ const COVERED_MOVE_SOLVER: u32 = 0x006d_2c80;
 /// The base solver's constructor, run and methods, and its members' destructors.
 const BASE_SOLVER_CONSTRUCT: u32 = 0x006c_8d30;
 const BASE_SOLVER_RUN: u32 = 0x006c_8e10;
-const BASE_SOLVER_METHOD_006C9170: u32 = 0x006c_9170;
-const BASE_SOLVER_METHOD_006C93D0: u32 = 0x006c_93d0;
+const BASE_SOLVER_RUN_WITH_WORDS: u32 = 0x006c_9170;
+const BASE_SOLVER_RUN_NO_WORDS: u32 = 0x006c_93d0;
 const NAVMESH_LIST_DESTRUCT: u32 = 0x0042_f830;
 const BASE_SOLVER_MEMBER_DESTRUCT: u32 = 0x005e_0540;
 
@@ -145,7 +145,7 @@ pub fn solve_base_with_arguments(
         let solver = block.addr() + 0x38;
         e.call(BASE_SOLVER_CONSTRUCT, &args![solver, request, solution]);
         let result = e
-            .call(BASE_SOLVER_METHOD_006C9170, &args![solver, third, fourth])
+            .call(BASE_SOLVER_RUN_WITH_WORDS, &args![solver, third, fourth])
             .u32();
         typed_call!(
             FAMILY,
@@ -163,7 +163,7 @@ pub fn solve_base_no_arguments(e: &mut Engine, request: Ptr<PathingRequest>, sol
     e.with_stack(0xb8, |e, block| {
         let solver = block.addr() + 0x38;
         e.call(BASE_SOLVER_CONSTRUCT, &args![solver, request, solution]);
-        let result = e.call(BASE_SOLVER_METHOD_006C93D0, &args![solver]).u32();
+        let result = e.call(BASE_SOLVER_RUN_NO_WORDS, &args![solver]).u32();
         typed_call!(
             FAMILY,
             0x006d_0b80,
