@@ -1635,7 +1635,7 @@ pub fn fn_00dc7750(e: &mut Engine, this: Ptr<ObjectTracker>) {
             if e.mem.i16(object + 6) > 0 {
                 tracker_report_referenced_object(e, object, 0x760d_3795, 0x6f4);
             }
-            hk_data_object_dict_self_destruct(e, Ptr::new(object));
+            e.call(0x00dc_90a0, &args![Ptr::<HkDataObjectDict>::new(object)]);
             i += 1;
         }
         let mut i = 0;
@@ -3105,7 +3105,7 @@ pub fn hk_data_object_dict_access_by_name(
 pub fn hk_data_object_dict_destruct(e: &mut Engine, this: Ptr<HkDataObjectDict>) {
     let address = this.addr();
     e.mem.set_u32(address, 0x010d_6ee4);
-    hk_data_object_dict_self_destruct(e, this);
+    e.call(0x00dc_90a0, &args![this]);
     array_free(e, address + 0x10, 0x10);
     let class = e.get(this, HkDataObjectDict::class).addr();
     release_object_if_set(e, class);
@@ -3795,7 +3795,7 @@ pub fn fn_00dca890(e: &mut Engine, this: u32, class: u32) {
             if e.mem.i16(object + 6) > 0 {
                 tracker_report_referenced_object(e, object, 0x760d_3794, 0x7b9);
             }
-            hk_data_object_dict_self_destruct(e, Ptr::new(object));
+            e.call(0x00dc_90a0, &args![Ptr::<HkDataObjectDict>::new(object)]);
             i += 1;
         }
         let mut i = 0;

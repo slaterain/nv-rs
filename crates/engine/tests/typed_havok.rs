@@ -14,7 +14,7 @@
 use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
-use engine_typed::havok::{self, agents, bodies, bounds, casts, filter, gsk, height_field, hkdataobjectdict_d, hkdataobjectdict_e, hkdataobjectdict_f, hkdataobjectdict_g, hkdataobjectdict_h, hkdataobjectdict_i, hkdataobjectdict_l, keyframe, maths, mopp, motion, objects, shapes, solver, world};
+use engine_typed::havok::{self, agents, bodies, bounds, casts, filter, gsk, height_field, hkdataobjectdict_d, hkdataobjectdict_e, hkdataobjectdict_f, hkdataobjectdict_g, hkdataobjectdict_h, hkdataobjectdict_i, hkdataobjectdict_j, hkdataobjectdict_l, keyframe, maths, mopp, motion, objects, shapes, solver, world};
 use std::cell::Cell;
 
 const VT_FN: u32 = 0x00ff_2000;
@@ -7650,6 +7650,293 @@ fn havok_struct_array_object_assign_ov11() {
         vec![this, 0, c.word(2), c.word(3)]
     })
     .translation_calls_plainly(&[0x00dc_b5d0])
+    .run()
+    .assert_same();
+}
+
+// ---- Batch 8: the tuple view's setters, the world dictionary's lookups, the object dictionary's
+// self-destruct, the vector array's setVec and the pointer array's destructor ----
+
+/// The tuple view's first index.
+const DICT_J_FIRST: &[u32] = &[0, 1, 3, 0x7fff_ffff, 0xffff_ffff];
+/// The vector array's stride.
+const DICT_J_STRIDES: &[u32] = &[0, 1, 2, 3, 4, 0xffff_ffff];
+/// The vector array's element index.
+const DICT_J_INDICES: &[u32] = &[0, 1, 2, 3];
+
+/// The address of [`dict_j_slot`] in the view's element array.
+const DICT_J_SLOT: u32 = 0x00ff_4000;
+
+/// A slot of the element array: logs its words and answers 0.
+fn dict_j_slot(e: &mut Engine, a: &[u32]) -> Ret {
+    for w in a {
+        log(e, 0xfffd, *w);
+    }
+    ret(0)
+}
+
+/// A tuple view at `+0xc` of an array of tuples whose element array is a stand-in at `slot`; the
+/// view's first index is `first`.
+fn dict_j_view(e: &mut Engine, first: i32, slot: u32) -> u32 {
+    e.register(DICT_J_SLOT, dict_j_slot);
+    let elements = object(e, 0x10, &[(slot, DICT_J_SLOT)], &[0]);
+    let tuples = block(e, 0x28, &[0; 10]);
+    e.mem.set_u32(tuples + 0x20, elements);
+    let view = block(e, 0x14, &[0; 5]);
+    e.mem.set_u32(view + 0xc, tuples);
+    e.mem.set_i32(view + 0x10, first);
+    view
+}
+
+#[test]
+fn havok_dict_j_array_of_tuples_view_set_real() {
+    Diff::new(entry!(
+        0x00dc_7130,
+        hkdataobjectdict_j::array_of_tuples_view_set_real(Ptr, i32, f32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(DICT_J_FIRST), Input::Word, Input::F32])
+    .setup(|e, c| {
+        world(e);
+        let view = dict_j_view(e, c.word(0) as i32, 0x34);
+        vec![view, c.word(1), c.f32(2).to_bits()]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_dict_j_array_of_tuples_view_set_int() {
+    Diff::new(entry!(
+        0x00dc_7180,
+        hkdataobjectdict_j::array_of_tuples_view_set_int(Ptr, i32, u32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(DICT_J_FIRST), Input::Word, Input::Word])
+    .setup(|e, c| {
+        world(e);
+        let view = dict_j_view(e, c.word(0) as i32, 0x44);
+        vec![view, c.word(1), c.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_dict_j_array_of_tuples_view_set_int64() {
+    Diff::new(entry!(
+        0x00dc_71d0,
+        hkdataobjectdict_j::array_of_tuples_view_set_int64(Ptr, i32, u32, u32)
+    ))
+    .hk()
+    .inputs(&[
+        Input::Of(DICT_J_FIRST),
+        Input::Word,
+        Input::Word,
+        Input::Word,
+    ])
+    .setup(|e, c| {
+        world(e);
+        let view = dict_j_view(e, c.word(0) as i32, 0x4c);
+        vec![view, c.word(1), c.word(2), c.word(3)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_dict_j_array_of_tuples_view_set_object() {
+    Diff::new(entry!(
+        0x00dc_7220,
+        hkdataobjectdict_j::array_of_tuples_view_set_object(Ptr, i32, u32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(DICT_J_FIRST), Input::Word, Input::Word])
+    .setup(|e, c| {
+        world(e);
+        let view = dict_j_view(e, c.word(0) as i32, 0x54);
+        vec![view, c.word(1), c.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_dict_j_array_of_tuples_view_set_array() {
+    Diff::new(entry!(
+        0x00dc_7270,
+        hkdataobjectdict_j::array_of_tuples_view_set_array(Ptr, i32, u32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(DICT_J_FIRST), Input::Word, Input::Word])
+    .setup(|e, c| {
+        world(e);
+        let view = dict_j_view(e, c.word(0) as i32, 0x5c);
+        vec![view, c.word(1), c.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_dict_j_hk_data_world_dict_get_contents() {
+    Diff::new(entry!(
+        0x00dc_72a0,
+        hkdataobjectdict_j::hk_data_world_dict_get_contents(Ptr, u32) -> u32
+    ))
+    .hk()
+    .inputs(&[Input::Flag])
+    .setup(|e, c| {
+        world(e);
+        let tracker = block(e, 0x40, &[0; 16]);
+        let contents = if c.word(0) != 0 {
+            block(e, 0x1c, &[0; 7])
+        } else {
+            0
+        };
+        e.mem.set_u32(tracker + 0x2c, contents);
+        let dict = block(e, 0x0c, &[0; 3]);
+        e.mem.set_u32(dict + 8, tracker);
+        let out = block(e, 0x20, &[0xdead_beef; 8]);
+        vec![dict, out]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_dict_j_hk_data_world_dict_find_object() {
+    Diff::new(entry!(
+        0x00dc_72c0,
+        hkdataobjectdict_j::hk_data_world_dict_find_object(Ptr, u32, u32) -> u32
+    ))
+    .hk()
+    .inputs(&[Input::Flag])
+    .setup(|e, c| {
+        world(e);
+        let handle = block(e, 4, &[0]);
+        let implementation = if c.word(0) != 0 {
+            block(e, 0x1c, &[0; 7])
+        } else {
+            0
+        };
+        e.mem.set_u32(handle, implementation);
+        let this = block(e, 0x0c, &[0; 3]);
+        let out = block(e, 0x20, &[0xdead_beef; 8]);
+        vec![this, out, handle]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_dict_j_hk_data_object_dict_self_destruct() {
+    // The object empty, or with a vector, an object, a missing name and an array of tuples.
+    Diff::new(entry!(
+        0x00dc_90a0,
+        hkdataobjectdict_j::hk_data_object_dict_self_destruct(Ptr)
+    ))
+    .hk()
+    .translation_calls_plainly(&[0x00dc_8e50, 0x00dc_88c0])
+    .inputs(&[Input::Flag])
+    .setup(|e, c| {
+        world(e);
+        batch_world(e);
+        let class = data_class(e, &[(0x2222, 4), (0x3333, 8), (0x5555, 0x10)]);
+        if c.word(0) == 0 {
+            return vec![data_object(e, class, &[], 2)];
+        }
+        let vector = block(e, 0x10, &[0x1111_2222, 0, 0, 0]);
+        let object_ref = block(e, 0x10, &[0xaaaa_bbbb, 0, 1, 0]);
+        let array_ref = block(e, 0x10, &[0xcccc_dddd, 0, 1, 0]);
+        let object = data_object(
+            e,
+            class,
+            &[
+                (0x2222, vector),
+                (0x3333, object_ref),
+                (0x4444, 0xdead_beef),
+                (0x5555, array_ref),
+            ],
+            4,
+        );
+        vec![object]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_dict_j_vec_array_implementation_set_vec() {
+    Diff::new(entry!(
+        0x00dc_9ad0,
+        hkdataobjectdict_j::vec_array_implementation_set_vec(u32, i32, u32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(DICT_J_STRIDES), Input::Of(DICT_J_INDICES)])
+    .setup(|e, c| {
+        world(e);
+        let data = block(e, 0x40, &[0xdead_beef; 16]);
+        let values = block(
+            e,
+            0x40,
+            &[
+                0x3f80_0000,
+                0x7fc0_0001,
+                0xbf80_0000,
+                0x0000_0001,
+                0x8000_0000,
+                0x7f80_0000,
+                0xffc0_0002,
+                0x3f00_0000,
+                0x4000_0000,
+                0,
+                0x1234_5678,
+                0x9abc_def0,
+                0x1111_1111,
+                0x2222_2222,
+                0x3333_3333,
+                0x4444_4444,
+            ],
+        );
+        let this = block(e, 0x20, &[0; 8]);
+        e.mem.set_u32(this + 0xc, data);
+        e.mem.set_i32(this + 0x18, c.word(0) as i32);
+        vec![this, c.word(1), values]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_dict_j_pointer_array_destruct() {
+    // The element count empty or two; the array owning its buffer or not.
+    Diff::new(entry!(
+        0x00dc_a0f0,
+        hkdataobjectdict_j::pointer_array_destruct(u32)
+    ))
+    .hk()
+    .inputs(&[Input::Flag, Input::Of(&[0x8000_0000, 2])])
+    .setup(|e, c| {
+        world(e);
+        batch_world(e);
+        let this = block(e, 0x20, &[0; 8]);
+        let data = block(e, 0x10, &[0; 4]);
+        let first = object(e, 0x10, &[], &[0]);
+        e.mem.set_u32(first + 8, 1);
+        let second = object(e, 0x10, &[], &[0]);
+        e.mem.set_u32(second + 8, 2);
+        e.mem.set_u32(data, first);
+        e.mem.set_u32(data + 4, second);
+        e.mem.set_u32(this + 0xc, data);
+        e.mem
+            .set_u32(this + 0x10, if c.word(0) != 0 { 2 } else { 0 });
+        e.mem.set_u32(this + 0x14, c.word(1));
+        let class = object(e, 0x10, &[], &[0]);
+        e.mem.set_u32(class + 8, 1);
+        e.mem.set_u32(this + 0x18, class);
+        vec![this]
+    })
     .run()
     .assert_same();
 }
