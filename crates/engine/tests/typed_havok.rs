@@ -14,7 +14,7 @@
 use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
-use engine_typed::havok::{self, agents, bodies, bounds, casts, filter, gsk, height_field, hkpworld_a, hkpworld_b, keyframe, maths, mopp, motion, objects, shapes, solver, world};
+use engine_typed::havok::{self, agents, bodies, bounds, casts, filter, gsk, height_field, hkpworld_a, hkpworld_b, hkpworld_c, keyframe, maths, mopp, motion, objects, shapes, solver, world};
 use std::cell::Cell;
 
 const VT_FN: u32 = 0x00ff_2000;
@@ -6022,6 +6022,319 @@ fn havok_hkpworld_b_bool_out() {
         let this = hkpworld(e);
         let out = block(e, 8, &[0xaaaa_aaaa, 0xbbbb_bbbb]);
         vec![this, out + 4 * c.word(0), 0x1111, 0x2222]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- hkpWorld's bookkeeping (hkpworld_c) ----
+
+/// A callee that does nothing and answers zero.
+fn answer_zero(_: &mut Engine, _: &[u32]) -> Ret {
+    Ret::default()
+}
+
+/// A callee that answers its first word.
+fn answer_first(_: &mut Engine, a: &[u32]) -> Ret {
+    ret(a.first().copied().unwrap_or(0))
+}
+
+/// A callee that answers a mix of its two words (a thunk's adjusted `this` and its flags).
+fn answer_mix(_: &mut Engine, a: &[u32]) -> Ret {
+    ret(a.first().copied().unwrap_or(0) ^ a.get(1).copied().unwrap_or(0).rotate_left(1))
+}
+
+/// The memory router's stand-in: a block in the mapped data page, its allocator at +0x10.
+fn router_slot(_: &mut Engine, _: &[u32]) -> Ret {
+    ret(0x010c_8000)
+}
+
+#[test]
+fn hkpworld_c_set_simulation_time_diff() {
+    Diff::new(entry!(
+        0x00c9_1040,
+        hkpworld_c::set_simulation_time(Ptr, f32)
+    ))
+    .hk()
+    .inputs(&[Input::F32])
+    .setup(|e, c| {
+        world(e);
+        e.register(0x00cf_86e0, answer_zero);
+        let this = block(e, 0x350, &[0; 0xd4]);
+        e.mem.set_u32(this + 8, 0x1234_5678);
+        vec![this, bits(c, 0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn hkpworld_c_simulation_test_diff() {
+    Diff::new(entry!(0x00c9_1060, hkpworld_c::simulation_test(Ptr) -> u32))
+        .hk()
+        .inputs(&[Input::Word])
+        .setup(|e, c| {
+            world(e);
+            e.register(0x00cf_86f0, answer_first);
+            let this = block(e, 0x350, &[0; 0xd4]);
+            e.mem.set_u32(this + 8, c.word(0));
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn hkpworld_c_flush_pending_operations_diff() {
+    Diff::new(entry!(
+        0x00c9_1120,
+        hkpworld_c::flush_pending_operations(Ptr)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 7, 0xffff_ffff])])
+    .setup(|e, c| {
+        world(e);
+        e.register(0x00cf_7c10, answer_zero);
+        let this = block(e, 0x350, &[0; 0xd4]);
+        let queue = block(e, 0x10, &[0x1111_1111, 0x2222_2222, 0x3333_3333]);
+        e.mem.set_u32(this + 0x88, queue);
+        e.mem.set_i32(this + 0x8c, c.word(0) as i32);
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn hkpworld_c_flush_body_operations_diff() {
+    Diff::new(entry!(0x00c9_1140, hkpworld_c::flush_body_operations(Ptr)))
+        .hk()
+        .inputs(&[Input::Of(&[0, 7, 0xffff_ffff])])
+        .setup(|e, c| {
+            world(e);
+            e.register(0x00cf_7ae0, answer_zero);
+            let this = block(e, 0x350, &[0; 0xd4]);
+            let queue = block(e, 0x10, &[0x1111_1111, 0x2222_2222, 0x3333_3333]);
+            e.mem.set_u32(this + 0x88, queue);
+            e.mem.set_i32(this + 0x90, c.word(0) as i32);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn hkpworld_c_enqueue_operation_diff() {
+    Diff::new(entry!(0x00c9_1160, hkpworld_c::enqueue_operation(Ptr, Ptr)))
+        .hk()
+        .inputs(&[Input::Word])
+        .setup(|e, c| {
+            world(e);
+            e.register(0x00cf_7690, answer_zero);
+            let this = block(e, 0x350, &[0; 0xd4]);
+            let queue = block(e, 0x10, &[0x1111_1111, 0x2222_2222]);
+            e.mem.set_u32(this + 0x88, queue);
+            let operation = block(e, 0x20, &[c.word(0), 0xaaaa_aaaa, 0xbbbb_bbbb]);
+            vec![this, operation]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn hkpworld_c_lock_world_diff() {
+    Diff::new(entry!(0x00c9_1180, hkpworld_c::lock_world(Ptr)))
+        .hk()
+        .inputs(&[Input::Of(&[0, 1, 0x7fff_ffff, 0x8000_0000, 0xffff_ffff])])
+        .setup(|e, c| {
+            world(e);
+            e.register(0x00c9_0490, answer_zero);
+            let this = block(e, 0x350, &[0; 0xd4]);
+            e.mem.set_i32(this + 0xbc, c.word(0) as i32);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn hkpworld_c_unlock_world_diff() {
+    Diff::new(entry!(0x00c9_1190, hkpworld_c::unlock_world(Ptr)))
+        .hk()
+        .inputs(&[Input::Of(&[0, 1, 0x7fff_ffff, 0x8000_0000, 0xffff_ffff])])
+        .setup(|e, c| {
+            world(e);
+            e.register(0x00c9_04e0, answer_zero);
+            let this = block(e, 0x350, &[0; 0xd4]);
+            e.mem.set_i32(this + 0xbc, c.word(0) as i32);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn hkpworld_c_update_tree_diff() {
+    Diff::new(entry!(0x00c9_1270, hkpworld_c::update_tree(Ptr, u32, u32)))
+        .hk()
+        .inputs(&[
+            Input::Of(&[0, 1, 0xffff_ffff]),
+            Input::Of(&[0, 2, 0x8000_0000]),
+        ])
+        .setup(|e, c| {
+            world(e);
+            let tree = object(e, 0x20, &[], &[0x1234_5678]);
+            let this = block(e, 0x350, &[0; 0xd4]);
+            e.mem.set_u32(this + 0x5c, tree);
+            vec![this, c.word(0), c.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn hkpworld_c_step_simulation_time_diff() {
+    Diff::new(entry!(
+        0x00c9_1b70,
+        hkpworld_c::step_simulation_time(Ptr, f32) -> u32
+    ))
+    .hk()
+    .inputs(&[Input::F32Swept(HALF), Input::Of(&[0, 1, 0xffff_ffff])])
+    .setup(|e, c| {
+        world(e);
+        e.register(0x00c9_0490, answer_zero);
+        e.register(0x00c9_04e0, answer_zero);
+        let simulation = object(e, 0x20, &[], &[0x1234_5678]);
+        let this = block(e, 0x350, &[0; 0xd4]);
+        e.mem.set_u32(this + 8, simulation);
+        e.mem.set_i32(this + 0xbc, c.word(1) as i32);
+        vec![this, bits(c, 0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn hkpworld_c_remove_action_diff() {
+    Diff::new(entry!(0x00c9_7f50, hkpworld_c::remove_action(Ptr, u32)))
+        .hk()
+        .translation_calls_plainly(&[0x00c9_7510])
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, c| {
+            world(e);
+            let this = block(e, 0x350, &[0; 0xd4]);
+            if c.word(0) != 0 {
+                let queue = block(e, 0x10, &[0x1111_1111, 0x2222_2222]);
+                e.mem.set_u32(this + 0x88, queue);
+                e.mem.set_i32(this + 0x94, 1);
+                e.register(0x00cf_7690, answer_zero);
+                vec![this, 0x1234]
+            } else {
+                e.register(0x00c9_0510, answer_zero);
+                e.register(0x00d0_0460, answer_zero);
+                e.register(0x00d0_7130, answer_zero);
+                e.register(0x00c9_05b0, answer_zero);
+                e.register(0x00c8_5750, router_slot);
+                let island = block(e, 0x30, &[0; 0xc]);
+                let action = object(e, 0x20, &[], &[0, 0, island]);
+                vec![this, action]
+            }
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn hkpworld_c_null_contact_mgr_factory_deleting_destructor_diff() {
+    Diff::new(entry!(
+        0x00c9_8260,
+        hkpworld_c::null_contact_mgr_factory_deleting_destructor(Ptr, u32) -> Ptr
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 0xffff_ffff])])
+    .setup(|e, c| {
+        world(e);
+        e.register(0x00c8_5750, router_slot);
+        let allocator = object(e, 0x20, &[], &[0x9999_9999]);
+        e.mem.set_u32(0x010c_8010, allocator);
+        let object = block(e, 0x20, &[0x5555_5555; 8]);
+        e.mem.set_u16(object + 4, 0x24);
+        vec![object, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn hkpworld_c_ray_caster_deleting_destructor_14_diff() {
+    Diff::new(entry!(
+        0x00c9_8310,
+        hkpworld_c::ray_caster_deleting_destructor_14(Ptr, u32) -> u32
+    ))
+    .hk()
+    .inputs(&[Input::Word, Input::Word])
+    .max_cases(100)
+    .setup(|e, c| {
+        world(e);
+        e.register(0x00c9_82e0, answer_mix);
+        vec![c.word(0), c.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn hkpworld_c_ray_caster_deleting_destructor_8_diff() {
+    Diff::new(entry!(
+        0x00c9_8320,
+        hkpworld_c::ray_caster_deleting_destructor_8(Ptr, u32) -> u32
+    ))
+    .hk()
+    .inputs(&[Input::Word, Input::Word])
+    .max_cases(100)
+    .setup(|e, c| {
+        world(e);
+        e.register(0x00c9_82e0, answer_mix);
+        vec![c.word(0), c.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn hkpworld_c_ray_caster_deleting_destructor_c_diff() {
+    Diff::new(entry!(
+        0x00c9_8330,
+        hkpworld_c::ray_caster_deleting_destructor_c(Ptr, u32) -> u32
+    ))
+    .hk()
+    .inputs(&[Input::Word, Input::Word])
+    .max_cases(100)
+    .setup(|e, c| {
+        world(e);
+        e.register(0x00c9_82e0, answer_mix);
+        vec![c.word(0), c.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn hkpworld_c_filter_deleting_destructor_diff() {
+    Diff::new(entry!(
+        0x00c9_8370,
+        hkpworld_c::filter_deleting_destructor(Ptr, u32) -> Ptr
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 0xffff_ffff])])
+    .setup(|e, c| {
+        world(e);
+        e.register(0x00c8_5750, router_slot);
+        let allocator = object(e, 0x20, &[], &[0x9999_9999]);
+        e.mem.set_u32(0x010c_8010, allocator);
+        let object = block(e, 0x20, &[0x5555_5555; 8]);
+        e.mem.set_u16(object + 4, 0x24);
+        vec![object, c.word(0)]
     })
     .run()
     .assert_same();

@@ -77,6 +77,7 @@ pub mod gsk;
 pub mod height_field;
 pub mod hkpworld_a;
 pub mod hkpworld_b;
+pub mod hkpworld_c;
 pub mod keyframe;
 pub mod maths;
 pub mod mopp;
@@ -263,5 +264,20 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00c9_3a20, hkpworld_b::push_collision_listener(Ptr, u32)),
         entry!(0x00c9_3a60, hkpworld_b::push_world_deletion_listener(Ptr, u32)),
         entry!(0x00c9_82d0, hkpworld_b::bool_out(Ptr, u32, u32, u32) -> u32),
+        entry!(0x00c9_1040, hkpworld_c::set_simulation_time(Ptr, f32)),
+        entry!(0x00c9_1060, hkpworld_c::simulation_test(Ptr) -> u32),
+        entry!(0x00c9_1120, hkpworld_c::flush_pending_operations(Ptr)),
+        entry!(0x00c9_1140, hkpworld_c::flush_body_operations(Ptr)),
+        entry!(0x00c9_1160, hkpworld_c::enqueue_operation(Ptr, Ptr)),
+        entry!(0x00c9_1180, hkpworld_c::lock_world(Ptr)),
+        entry!(0x00c9_1190, hkpworld_c::unlock_world(Ptr)),
+        entry!(0x00c9_1270, hkpworld_c::update_tree(Ptr, u32, u32)),
+        entry!(0x00c9_1b70, hkpworld_c::step_simulation_time(Ptr, f32) -> u32),
+        entry!(0x00c9_7f50, hkpworld_c::remove_action(Ptr, u32)),
+        entry!(0x00c9_8260, hkpworld_c::null_contact_mgr_factory_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00c9_8310, hkpworld_c::ray_caster_deleting_destructor_14(Ptr, u32) -> u32),
+        entry!(0x00c9_8320, hkpworld_c::ray_caster_deleting_destructor_8(Ptr, u32) -> u32),
+        entry!(0x00c9_8330, hkpworld_c::ray_caster_deleting_destructor_c(Ptr, u32) -> u32),
+        entry!(0x00c9_8370, hkpworld_c::filter_deleting_destructor(Ptr, u32) -> Ptr),
     ]
 }
