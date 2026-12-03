@@ -22,6 +22,7 @@ use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn};
 
 pub mod branch;
+pub mod frond_a;
 pub mod indexedgeometry;
 pub mod speedtreert_a;
 pub mod speedtreert_b;
@@ -207,5 +208,10 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00b0_c4f0, speedtreert_f::billboard_geometry(Ptr, u32)),
         entry!(0x00b0_c050, speedtreert_f::billboard_geometry_360(Ptr, u32, u32)),
         entry!(0x00b0_ad00, speedtreert_f::leaf_geometry_for_lod(Ptr, u32, f32)),
+        // the Xbox PDB unit `SpeedTree/frondengine`, first group.
+        entry!(0x00b1_8300, frond_a::level(Ptr) -> u32),
+        entry!(0x00b1_8320, frond_a::enabled(Ptr) -> u8),
+        entry!(0x00b1_de20, frond_a::clear_guide_vector(Ptr)),
+        entry!(0x00b1_e2f0, frond_a::clear_texture_vector(Ptr)),
     ]
 }

@@ -632,7 +632,7 @@ pub fn c_frond_engine_parse(e: &mut Engine, this: Ptr<CFrondEngine>, file: Ptr) 
 /// malformed token threw (the exe does not come back from that).
 fn parse_textures(e: &mut Engine, this: Ptr<CFrondEngine>, file: Ptr) -> bool {
     let textures = Ptr::new(this.addr() + 0x50);
-    fn_00b1e2f0(e, textures);
+    e.call(0x00b1_e2f0, &args![textures]);
     let count = e.call(PARSE_INT, &args![file]).i32();
     e.with_stack(0xA0, |e, frame| {
         let parsed = frame.addr();

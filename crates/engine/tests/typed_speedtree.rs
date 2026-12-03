@@ -32,8 +32,8 @@ use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_core::typed::leaf;
 use engine_typed::speedtree::{
-    self, branch, indexedgeometry, speedtreert_a, speedtreert_b, speedtreert_c, speedtreert_d,
-    speedtreert_e, speedtreert_f, speedtreert_g, speedtreert_h,
+    self, branch, frond_a, indexedgeometry, speedtreert_a, speedtreert_b, speedtreert_c,
+    speedtreert_d, speedtreert_e, speedtreert_f, speedtreert_g, speedtreert_h,
 };
 use engine_typed::{crt, forms, scene};
 
@@ -5849,4 +5849,97 @@ fn speedtree_leaf_geometry_for_lod() {
     })
     .run()
     .assert_same();
+}
+
+// ---- The frond engine's getters and vector clears (frond_a) ----
+
+#[test]
+fn speedtree_frond_level() {
+    // Every word value, all bits kept.
+    Diff::new(entry!(0x00b1_8300, frond_a::level(Ptr) -> u32))
+        .tree()
+        .inputs(&[Input::Of(&[0, 7, 0xffff_ffff])])
+        .setup(|e, c| {
+            world(e);
+            let this = block(e, 0x84, &[]);
+            e.mem.set_u32(this + 0x48, c.word(0));
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn speedtree_frond_enabled() {
+    // The flag byte clear, set, and every bit set.
+    Diff::new(entry!(0x00b1_8320, frond_a::enabled(Ptr) -> u8))
+        .tree()
+        .inputs(&[Input::Of(&[0, 1, 0xff])])
+        .setup(|e, c| {
+            world(e);
+            let this = block(e, 0x84, &[]);
+            e.mem.set_u8(this + 0x4c, c.word(0) as u8);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn speedtree_clear_guide_vector() {
+    // An empty vector, one with two elements, and a corrupt one (begin past end: the checked
+    // iterators take the invalid-parameter path).
+    Diff::new(entry!(0x00b1_de20, frond_a::clear_guide_vector(Ptr)))
+        .tree()
+        .inputs(&[Input::Of(&[0, 2, 9])])
+        .setup(|e, c| {
+            world(e);
+            e.register_double(0x00b1_ea20, |e, a| logged(e, a, 0xea20));
+            let mode = c.word(0);
+            let at = block(e, 0x18, &[]);
+            let proxy = block(e, 8, &[]);
+            e.mem.set_u32(proxy, at);
+            e.mem.set_u32(at, proxy);
+            let storage = heap(e, 0x38 * 2, &[]);
+            let (first, last) = match mode {
+                0 => (storage, storage),
+                1 => (storage, storage + 0x70),
+                _ => (storage + 0x38, storage),
+            };
+            e.mem.set_u32(at + 0x0c, first);
+            e.mem.set_u32(at + 0x10, last);
+            e.mem.set_u32(at + 0x14, storage + 0x70);
+            vec![at]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn speedtree_clear_texture_vector() {
+    // An empty vector, one with three elements, and a corrupt one (begin past end).
+    Diff::new(entry!(0x00b1_e2f0, frond_a::clear_texture_vector(Ptr)))
+        .tree()
+        .inputs(&[Input::Of(&[0, 3, 9])])
+        .setup(|e, c| {
+            world(e);
+            e.register_double(0x00b1_f800, |e, a| logged(e, a, 0xf800));
+            let mode = c.word(0);
+            let at = block(e, 0x18, &[]);
+            let proxy = block(e, 8, &[]);
+            e.mem.set_u32(proxy, at);
+            e.mem.set_u32(at, proxy);
+            let storage = heap(e, 0x2c * 3, &[]);
+            let (first, last) = match mode {
+                0 => (storage, storage),
+                1 => (storage, storage + 0x84),
+                _ => (storage + 0x2c, storage),
+            };
+            e.mem.set_u32(at + 0x0c, first);
+            e.mem.set_u32(at + 0x10, last);
+            e.mem.set_u32(at + 0x14, storage + 0x84);
+            vec![at]
+        })
+        .run()
+        .assert_same();
 }
