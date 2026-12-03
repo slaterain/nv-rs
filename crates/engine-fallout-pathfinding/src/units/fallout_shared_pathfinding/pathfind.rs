@@ -1891,8 +1891,14 @@ pub fn fn_006d12a0(
                 e.mem.set_f32(target + 8, height);
             }
         }
-        fn_006d1520(e, solution, Ptr::new(position), cell, worldspace);
-        fn_006d1520(e, solution, Ptr::new(target), cell, worldspace);
+        e.call(
+            0x006d_1520,
+            &args![solution, Ptr::<()>::new(position), cell, worldspace],
+        );
+        e.call(
+            0x006d_1520,
+            &args![solution, Ptr::<()>::new(target), cell, worldspace],
+        );
         e.set(solution, PathingSolution::iFirstLoadedVirtualNodeIndex, 0);
         e.set(solution, PathingSolution::iLastLoadedVirtualNodeIndex, 1);
         scope_leave(e, timer);
@@ -4072,16 +4078,21 @@ pub fn pathing_compute_teleport_door_path_length(
     with_frame(e, 0x50, |e, f| {
         let path = f.at(-0x44);
         e.call(TELEPORT_PATH_CONSTRUCT, &args![path]);
-        let result = if pathing_build_teleport_door_path(
-            e,
-            from,
-            to,
-            Ptr::new(path),
-            0,
-            distance,
-            argument_a,
-            argument_b,
-        ) {
+        let result = if e
+            .call(
+                0x006d_4d20,
+                &args![
+                    from,
+                    to,
+                    Ptr::<()>::new(path),
+                    0u32,
+                    distance,
+                    argument_a,
+                    argument_b
+                ],
+            )
+            .bool()
+        {
             e.call(TELEPORT_PATH_COMPUTE_LENGTH, &args![path]).f32()
         } else {
             e.global::<f32>(FLOAT_LARGEST)
@@ -7126,7 +7137,9 @@ pub fn pathing_get_nav_mesh_z_for_location(
             LOCATION_CONSTRUCT_FROM_PARTS,
             &args![location, position, cell, worldspace],
         );
-        let found = pathing_get_nav_mesh_z_for_location_ov2(e, Ptr::new(location), out);
+        let found = e
+            .call(0x006d_9830, &args![Ptr::<()>::new(location), out])
+            .bool();
         e.call(LOCATION_DESTRUCT, &args![location]);
         found
     })
@@ -7247,7 +7260,7 @@ pub fn fn_006d99a0(
         let hit = f.at(-0x234);
         e.call(LOCATION_CONSTRUCT, &args![hit]);
         locations.push(hit);
-        let zero = Ptr::new(0);
+        let zero: Ptr = Ptr::new(0);
         if !e
             .call(0x006d_7490, &args![from_copy, end, hit, zero])
             .bool()
@@ -7286,13 +7299,18 @@ pub fn fn_006d99a0(
             &args![first_end, end_side, from_copy],
         );
         locations.push(first_end);
-        if !pathing_check_line_of_sight(
-            e,
-            Ptr::new(first_start),
-            Ptr::new(first_end),
-            Ptr::new(hit),
-            zero,
-        ) {
+        if !e
+            .call(
+                0x006d_7350,
+                &args![
+                    Ptr::<()>::new(first_start),
+                    Ptr::<()>::new(first_end),
+                    Ptr::<()>::new(hit),
+                    zero
+                ],
+            )
+            .bool()
+        {
             pull_end_to_hit(
                 e,
                 [first_start, hit],
@@ -7317,13 +7335,18 @@ pub fn fn_006d99a0(
             &args![second_end, end_side, from_copy],
         );
         locations.push(second_end);
-        if !pathing_check_line_of_sight(
-            e,
-            Ptr::new(second_start),
-            Ptr::new(second_end),
-            Ptr::new(hit),
-            zero,
-        ) {
+        if !e
+            .call(
+                0x006d_7350,
+                &args![
+                    Ptr::<()>::new(second_start),
+                    Ptr::<()>::new(second_end),
+                    Ptr::<()>::new(hit),
+                    zero
+                ],
+            )
+            .bool()
+        {
             pull_end_to_hit(
                 e,
                 [second_start, hit],
@@ -7385,13 +7408,18 @@ pub fn fn_006d99a0(
             &args![low_end, end_low, to_copy],
         );
         locations.push(low_end);
-        if !pathing_check_line_of_sight(
-            e,
-            Ptr::new(low_start),
-            Ptr::new(low_end),
-            Ptr::new(target_hit),
-            zero,
-        ) {
+        if !e
+            .call(
+                0x006d_7350,
+                &args![
+                    Ptr::<()>::new(low_start),
+                    Ptr::<()>::new(low_end),
+                    Ptr::<()>::new(target_hit),
+                    zero
+                ],
+            )
+            .bool()
+        {
             return finish_with_zero(e, &locations, out);
         }
         let target_high = e.call(POINT3_ADD, &args![target, f.at(-0x380), side]).u32();
@@ -7408,13 +7436,18 @@ pub fn fn_006d99a0(
             &args![high_end, end_high, to_copy],
         );
         locations.push(high_end);
-        if !pathing_check_line_of_sight(
-            e,
-            Ptr::new(high_start),
-            Ptr::new(high_end),
-            Ptr::new(target_hit),
-            zero,
-        ) {
+        if !e
+            .call(
+                0x006d_7350,
+                &args![
+                    Ptr::<()>::new(high_start),
+                    Ptr::<()>::new(high_end),
+                    Ptr::<()>::new(target_hit),
+                    zero
+                ],
+            )
+            .bool()
+        {
             return finish_with_zero(e, &locations, out);
         }
         // The target must not lie behind the heading.
@@ -7469,7 +7502,7 @@ pub fn fn_006da420(e: &mut Engine, out: Ptr, heading: f32, location: Ptr, distan
         let hit = f.at(-0x10c);
         e.call(LOCATION_CONSTRUCT, &args![hit]);
         locations.push(hit);
-        let zero = Ptr::new(0);
+        let zero: Ptr = Ptr::new(0);
         if !e.call(0x006d_7490, &args![copy, end, hit, zero]).bool() {
             let position = e
                 .call(LOCATION_COPY_POSITION, &args![hit, f.at(-0x174)])
@@ -7504,13 +7537,18 @@ pub fn fn_006da420(e: &mut Engine, out: Ptr, heading: f32, location: Ptr, distan
             &args![first_end, end_side, copy],
         );
         locations.push(first_end);
-        if !pathing_check_line_of_sight(
-            e,
-            Ptr::new(first_start),
-            Ptr::new(first_end),
-            Ptr::new(hit),
-            zero,
-        ) {
+        if !e
+            .call(
+                0x006d_7350,
+                &args![
+                    Ptr::<()>::new(first_start),
+                    Ptr::<()>::new(first_end),
+                    Ptr::<()>::new(hit),
+                    zero
+                ],
+            )
+            .bool()
+        {
             pull_end_to_hit(
                 e,
                 [first_start, hit],
@@ -7534,13 +7572,18 @@ pub fn fn_006da420(e: &mut Engine, out: Ptr, heading: f32, location: Ptr, distan
             &args![second_end, end_side, copy],
         );
         locations.push(second_end);
-        if !pathing_check_line_of_sight(
-            e,
-            Ptr::new(second_start),
-            Ptr::new(second_end),
-            Ptr::new(hit),
-            zero,
-        ) {
+        if !e
+            .call(
+                0x006d_7350,
+                &args![
+                    Ptr::<()>::new(second_start),
+                    Ptr::<()>::new(second_end),
+                    Ptr::<()>::new(hit),
+                    zero
+                ],
+            )
+            .bool()
+        {
             pull_end_to_hit(
                 e,
                 [second_start, hit],

@@ -76,6 +76,7 @@ pub mod pathfind_los_fields;
 pub mod pathfind_misc;
 pub mod pathfind_request_fields;
 pub mod pathfind_solvers_a;
+pub mod pathfind_solvers_c;
 pub mod pause_control;
 pub mod point;
 pub mod pov;
@@ -629,6 +630,16 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006d_93d0, pathfind_misc::boxes_overlap(Ptr<NiPoint3>, Ptr<NiPoint3>, Ptr<NiPoint3>, Ptr<NiPoint3>) -> bool),
         entry!(0x006d_7490, pathfind_misc::check_line_of_sight(Ptr, Ptr, Ptr, Ptr) -> bool),
         entry!(0x006d_ad40, pathfind_misc::copy_point_to_b0(Ptr, Ptr<NiPoint3>)),
+        // The pathfind solvers' third group.
+        entry!(0x006d_5420, pathfind_solvers_c::base_solver_run_with_word(Ptr, Ptr, u32) -> u32),
+        entry!(0x006d_91d0, pathfind_solvers_c::fill_navmesh_list(Ptr) -> bool),
+        entry!(0x006d_1520, pathfind_solvers_c::append_virtual_node(Ptr, Ptr, u32, u32) -> u32),
+        entry!(0x006d_7350, pathfind_solvers_c::check_line_of_sight(Ptr, Ptr, Ptr, Ptr) -> bool),
+        entry!(0x006d_4d20, pathfind_solvers_c::build_teleport_door_path(Ptr, Ptr, Ptr, u32, f32, u32, u32) -> bool),
+        entry!(0x006d_9830, pathfind_solvers_c::nav_mesh_z_for_location(Ptr, Ptr) -> bool),
+        entry!(0x006d_33c0, pathfind_solvers_c::random_point_near_origin(Ptr, Ptr)),
+        entry!(0x006d_6f80, pathfind_solvers_c::find_closest_point_on_navmesh(u32, u32, Ptr, Ptr) -> bool),
+        entry!(0x006d_b540, pathfind_solvers_c::float_array_insert(Ptr, u32, Ptr)),
         // Small navmeshpovsearch helpers.
         entry!(0x0069_f920, pov_search_misc::append_node(Ptr, u32, u32) -> u32),
         // The obstacle manager's update queues and Havok listeners.
