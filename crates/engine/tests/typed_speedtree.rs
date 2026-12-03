@@ -32,7 +32,7 @@ use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_core::typed::leaf;
 use engine_typed::speedtree::{
-    self, branch, indexedgeometry, speedtreert_a, speedtreert_b, speedtreert_c,
+    self, branch, indexedgeometry, speedtreert_a, speedtreert_b, speedtreert_c, speedtreert_d,
 };
 use engine_typed::{crt, forms, scene};
 
@@ -2951,10 +2951,19 @@ fn rounding_compute_wind_effect() {
                     coords: true,
                 },
             );
-            e.register(0x00b0_5000, |e, a| {
-                words(e, a[1], &[WIND_MOVED, WIND_MOVED, WIND_MOVED]);
-                ret(a[1])
-            });
+            // The wind effect's rotation is the vector-times-matrix product, now native and so
+            // not standable in: give every wind matrix a zero linear part and the moved point as
+            // its translation, so the product is the moved point exactly.
+            let table = e.mem.u32(WIND_MATRICES);
+            for index in 0..8u32 {
+                let matrix = table + 0x40 * index;
+                for word in 0..12u32 {
+                    e.mem.set_u32(matrix + 4 * word, 0);
+                }
+                e.mem.set_u32(matrix + 0x30, WIND_MOVED);
+                e.mem.set_u32(matrix + 0x34, WIND_MOVED);
+                e.mem.set_u32(matrix + 0x38, WIND_MOVED);
+            }
             let originals = e.mem.u32(g + 0xa0 + 0x0c);
             let weights = e.mem.u32(g + 0x160 + 0x0c);
             for v in 0..4 {
@@ -4074,7 +4083,6 @@ fn speedtreert_clear_branch_colors() {
 fn speedtreert_clear_branch_wind() {
     Diff::new(entry!(0x00b0_8780, speedtreert_b::clear_branch_wind(Ptr)))
         .tree()
-        .translation_calls_plainly(&[0x00b0_dc10])
         .inputs(&[Input::Flag])
         .setup(|e, c| {
             world(e);
@@ -4636,6 +4644,538 @@ fn speedtreert_trunk_length() {
     .tree()
     .inputs(&[Input::Flag, Input::Flag])
     .setup(|e, c| vec![trunk_tree(e, c.word(0) == 1, c.word(1) == 1)])
+    .run()
+    .assert_same();
+}
+
+// ---- CSpeedTreeRT (speedtreert_d) ----
+
+/// `CSpeedTreeRT`'s fields these functions read.
+const TREE_LEAF_FACTORS: u32 = 0x2c;
+const TREE_SIZES: u32 = 0x40;
+const TREE_EMBEDDED: u32 = 0x4c;
+const TREE_SHADOW: u32 = 0x50;
+const TREE_FROND_ENGINE: u32 = 0x5c;
+const TREE_HORIZONTAL: u32 = 0x6d;
+
+/// The callees these functions reach, as stand-ins: the memory manager's allocate, the leaf level
+/// count, the vector erase, the element construct and insert, the projected shadow's compute, the
+/// C runtime's `atan2` and `strlen`.
+const SPEEDTREERT_ALLOCATE: u32 = 0x00aa_3e40;
+const SPEEDTREERT_LEAF_LEVELS: u32 = 0x00b0_8710;
+const SPEEDTREERT_VECTOR_ERASE: u32 = 0x00b0_e510;
+const SPEEDTREERT_CONSTRUCT: u32 = 0x00b1_0990;
+const SPEEDTREERT_INSERT: u32 = 0x00b0_e880;
+const SPEEDTREERT_SHADOW: u32 = 0x00b3_ea10;
+
+fn atan2_double(_: &mut Engine, a: &[u32]) -> Ret {
+    ret_f(dbl(a, 0).atan2(dbl(a, 2)))
+}
+
+fn strlen_double(e: &mut Engine, a: &[u32]) -> Ret {
+    let mut at = a[0];
+    let mut length = 0u32;
+    while e.mem.u8(at) != 0 {
+        length += 1;
+        at += 1;
+    }
+    ret(length)
+}
+
+/// The shared world plus the constants and stand-ins these functions reach.
+fn speedtreert_world(e: &mut Engine) {
+    world(e);
+    // The centre factor [01016248], as a float.
+    e.mem.set_u32(0x0101_6248, 0x3f00_0000);
+    e.register(ATAN2, atan2_double);
+    e.register(STRLEN, strlen_double);
+    e.register_double(SPEEDTREERT_ALLOCATE, |e, a| ret(e.mem.alloc(a[1].max(4))));
+}
+
+/// A `std::string` at `at`: inline (reserve 0) when `heap_text` is 0, else a heap text pointer
+/// with a reserve of 0x10.
+fn put_string(e: &mut Engine, at: u32, heap_text: u32) {
+    e.mem.set_u32(at + 4, heap_text);
+    e.mem
+        .set_u32(at + 0x18, if heap_text == 0 { 0 } else { 0x10 });
+}
+
+/// The `std::vector<SShape>` fields at `at` over `capacity` elements (none when the capacity is
+/// zero), `count` of them used.
+fn shape_vector(e: &mut Engine, at: u32, count: u32, capacity: u32) -> u32 {
+    e.mem.set_u32(at, 0x1234_5678);
+    if capacity == 0 {
+        e.mem.set_u32(at + 0x0c, 0);
+        e.mem.set_u32(at + 0x10, 0);
+        e.mem.set_u32(at + 0x14, 0);
+        return 0;
+    }
+    let storage = heap(e, 0x1c * capacity, &[]);
+    e.mem.set_u32(at + 0x0c, storage);
+    e.mem.set_u32(at + 0x10, storage + 0x1c * count);
+    e.mem.set_u32(at + 0x14, storage + 0x1c * capacity);
+    storage
+}
+
+/// A checked iterator at `position` of a vector whose end is `end`.
+fn iterator_at(e: &mut Engine, position: u32, end: u32) -> u32 {
+    let vector = block(e, 0x20, &[]);
+    let proxy = block(e, 8, &[]);
+    e.mem.set_u32(proxy, vector);
+    e.mem.set_u32(vector + 0x10, end);
+    let iterator = block(e, 8, &[]);
+    e.mem.set_u32(iterator, proxy);
+    e.mem.set_u32(iterator + 4, position);
+    iterator
+}
+
+#[test]
+fn speedtree_wind_weights_first_or_null() {
+    // An empty vector, and one with three elements.
+    Diff::new(entry!(0x00b0_b830, speedtreert_d::wind_weights(Ptr) -> u32))
+        .tree()
+        .inputs(&[Input::Of(&[0, 3])])
+        .setup(|e, c| {
+            world(e);
+            let count = c.word(0);
+            let geometry = block(e, 0x180, &[]);
+            let storage = heap(e, 16, &[1, 2, 3, 4]);
+            let (first, last) = if count == 0 {
+                (0, 0)
+            } else {
+                (storage, storage + 4 * count)
+            };
+            e.mem.set_u32(geometry + 0x160 + 0x0c, first);
+            e.mem.set_u32(geometry + 0x160 + 0x10, last);
+            e.mem.set_u32(geometry + 0x160 + 0x14, storage + 16);
+            vec![geometry]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn speedtree_azimuth() {
+    // atan2 of a vector's y and x, scaled.
+    Diff::new(entry!(0x00b0_c470, speedtreert_d::azimuth(Ptr) -> f32))
+        .tree()
+        .inputs(&inputs(&[&[Input::F32], &SWEPT[..2]]))
+        .float_sweep(16)
+        .setup(|e, c| {
+            speedtreert_world(e);
+            vec![block(e, 12, &floats(c, 0, 3))]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn speedtree_billboard_vertices() {
+    // The valid byte set or clear; two scales swept.
+    Diff::new(entry!(
+        0x00b0_c780,
+        speedtreert_d::fill_billboard_vertices(Ptr, f32, f32) -> Ptr
+    ))
+    .tree()
+    .inputs(&inputs(&[&[Input::Flag, Input::F32], &SWEPT[..2]]))
+    .float_sweep(16)
+    .setup(|e, c| {
+        speedtreert_world(e);
+        for i in 0..12u32 {
+            e.mem.set_u32(0x011f_8d08 + 4 * i, float_word(i));
+        }
+        let billboard = block(e, 0x34, &[]);
+        e.mem
+            .set_u8(billboard + 0x30, if c.word(0) == 1 { 1 } else { 0 });
+        vec![billboard, bits(c, 1), bits(c, 2)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtree_leaf_lod_size_factors() {
+    // The table made for zero, one or four levels, or already there.
+    Diff::new(entry!(
+        0x00b0_cb10,
+        speedtreert_d::leaf_lod_size_factors(Ptr) -> u32
+    ))
+    .tree()
+    .inputs(&[Input::Of(&[0, 1, 4]), Input::Flag])
+    .max_calls(100_000)
+    .setup(|e, c| {
+        speedtreert_world(e);
+        let levels = c.word(0);
+        e.register_double(SPEEDTREERT_LEAF_LEVELS, move |_, _| ret(levels));
+        let tree = block(e, 0xa0, &[]);
+        e.mem.set_u32(tree + 0x24, 0x3f40_0000);
+        if c.word(1) == 1 {
+            let table = heap(e, 16, &[0x1111_1111, 0x2222_2222, 0x3333_3333, 0x4444_4444]);
+            e.mem.set_u32(tree + TREE_LEAF_FACTORS, table);
+        } else {
+            e.mem.set_u32(tree + TREE_LEAF_FACTORS, 0);
+        }
+        vec![tree]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtree_compute_self_shadow_tex_coords() {
+    // Branch, frond and shadow present or not, embedded coordinates or not.
+    Diff::new(entry!(
+        0x00b0_cdd0,
+        speedtreert_d::compute_self_shadow_tex_coords(Ptr)
+    ))
+    .tree()
+    .inputs(&[Input::Flag, Input::Flag, Input::Flag, Input::Flag])
+    .max_calls(100_000)
+    .setup(|e, c| {
+        speedtreert_world(e);
+        e.register(SPEEDTREERT_SHADOW, |_, _| ret(0));
+        let tree = block(e, 0xa0, &[]);
+        let geometry = if c.word(0) == 1 {
+            block(e, 0x10, &[])
+        } else {
+            0
+        };
+        e.mem.set_u32(tree + TREE_BRANCH_GEOMETRY, geometry);
+        let geometry = if c.word(1) == 1 {
+            block(e, 0x10, &[])
+        } else {
+            0
+        };
+        e.mem.set_u32(tree + TREE_FROND_GEOMETRY, geometry);
+        let shadow = if c.word(2) == 1 {
+            block(e, 0x40, &[])
+        } else {
+            0
+        };
+        e.mem.set_u32(tree + TREE_SHADOW, shadow);
+        let embedded = if c.word(3) == 1 {
+            block(e, 0x40, &[])
+        } else {
+            0
+        };
+        e.mem.set_u32(tree + TREE_EMBEDDED, embedded);
+        let sizes = block(
+            e,
+            0x18,
+            &[
+                0x3f80_0000,
+                0xc000_0000,
+                0x4040_0000,
+                0x4000_0000,
+                0xbf80_0000,
+                0x3f00_0000,
+            ],
+        );
+        e.mem.set_u32(tree + TREE_SIZES, sizes);
+        vec![tree]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtree_vec3_add() {
+    // The sum other + this into a fresh block or over an operand.
+    Diff::new(entry!(0x00b0_cf90, speedtreert_d::vec3_add(Ptr, Ptr, Ptr) -> Ptr))
+        .tree()
+        .inputs(&inputs(&[&[Input::Of(OUTS), Input::F32], &SWEPT[..5]]))
+        .float_sweep(24)
+        .setup(|e, c| {
+            world(e);
+            let this = block(e, 12, &floats(c, 1, 3));
+            let other = block(e, 12, &floats(c, 4, 3));
+            let out = out_for(e, c.word(0), this, other, 12);
+            vec![this, out, other]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn speedtree_vec3_scale() {
+    // this * scalar into a fresh block or over the vector.
+    Diff::new(entry!(
+        0x00b0_cff0,
+        speedtreert_d::vec3_scale(Ptr, Ptr, f32) -> Ptr
+    ))
+    .tree()
+    .inputs(&inputs(&[&[Input::Of(OUTS), Input::F32], &SWEPT[..3]]))
+    .float_sweep(24)
+    .setup(|e, c| {
+        world(e);
+        let this = block(e, 12, &floats(c, 2, 3));
+        let out = out_for(e, c.word(0), this, this, 12);
+        vec![this, out, bits(c, 1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtree_texture_names() {
+    // No leaf or frond textures, or some; shadow and embedded coordinates or not.
+    Diff::new(entry!(0x00b0_d040, speedtreert_d::texture_names(Ptr, u32)))
+        .tree()
+        .inputs(&[
+            Input::Of(&[0, 2]),
+            Input::Of(&[0, 1]),
+            Input::Flag,
+            Input::Flag,
+        ])
+        .max_calls(100_000)
+        .setup(|e, c| {
+            speedtreert_world(e);
+            let tree = block(e, 0xa0, &[]);
+            let engine = block(e, 0x200, &[]);
+            e.mem.set_u32(tree + TREE_ENGINE, engine);
+            put_string(e, engine + 0x24, 0);
+            let leaves = c.word(0);
+            let leaf_storage = heap(e, 0x54 * leaves.max(1), &[]);
+            let leaf_vector = engine + 0xa4;
+            e.mem.set_u32(
+                leaf_vector + 0x0c,
+                if leaves == 0 { 0 } else { leaf_storage },
+            );
+            e.mem.set_u32(
+                leaf_vector + 0x10,
+                if leaves == 0 {
+                    0
+                } else {
+                    leaf_storage + 0x54 * leaves
+                },
+            );
+            e.mem.set_u32(
+                leaf_vector + 0x14,
+                if leaves == 0 {
+                    0
+                } else {
+                    leaf_storage + 0x54 * leaves
+                },
+            );
+            for i in 0..leaves {
+                let entry = leaf_storage + 0x54 * i;
+                let text = if i == 0 { 0 } else { heap(e, 8, &[]) };
+                put_string(e, entry + 0x14, text);
+            }
+            let frond_engine = block(e, 0x80, &[]);
+            e.mem.set_u32(tree + TREE_FROND_ENGINE, frond_engine);
+            let fronds = c.word(1);
+            let frond_storage = heap(e, 0x2c * fronds.max(1), &[]);
+            let frond_vector = frond_engine + 0x50;
+            e.mem.set_u32(
+                frond_vector + 0x0c,
+                if fronds == 0 { 0 } else { frond_storage },
+            );
+            e.mem.set_u32(
+                frond_vector + 0x10,
+                if fronds == 0 {
+                    0
+                } else {
+                    frond_storage + 0x2c * fronds
+                },
+            );
+            e.mem.set_u32(
+                frond_vector + 0x14,
+                if fronds == 0 {
+                    0
+                } else {
+                    frond_storage + 0x2c * fronds
+                },
+            );
+            for i in 0..fronds {
+                let entry = frond_storage + 0x2c * i;
+                let text = if i == 0 { 0 } else { heap(e, 8, &[]) };
+                put_string(e, entry, text);
+            }
+            if c.word(2) == 1 {
+                let shadow = block(e, 0x40, &[]);
+                e.mem.set_u32(tree + TREE_SHADOW, shadow);
+                put_string(e, shadow + 0x24, 0);
+            } else {
+                e.mem.set_u32(tree + TREE_SHADOW, 0);
+            }
+            if c.word(3) == 1 {
+                let embedded = block(e, 0x40, &[]);
+                e.mem.set_u32(tree + TREE_EMBEDDED, embedded);
+                put_string(e, embedded + 0x18, 0);
+            } else {
+                e.mem.set_u32(tree + TREE_EMBEDDED, 0);
+            }
+            let out = block(e, 0x1c, &[0; 7]);
+            vec![tree, out]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn speedtree_frond_texture_name() {
+    // Each entry of the vector, inline or on the heap.
+    Diff::new(entry!(
+        0x00b0_d490,
+        speedtreert_d::frond_texture_name(Ptr, u32) -> u32
+    ))
+    .tree()
+    .inputs(&[Input::Of(&[0, 1, 2])])
+    .setup(|e, c| {
+        world(e);
+        let frond = block(e, 0x80, &[]);
+        let storage = heap(e, 0x2c * 3, &[]);
+        e.mem.set_u32(frond + 0x50 + 0x0c, storage);
+        e.mem.set_u32(frond + 0x50 + 0x10, storage + 0x2c * 3);
+        e.mem.set_u32(frond + 0x50 + 0x14, storage + 0x2c * 3);
+        for i in 0..3u32 {
+            let text = if i == 1 { heap(e, 8, &[]) } else { 0 };
+            put_string(e, storage + 0x2c * i, text);
+        }
+        vec![frond, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtree_horizontal_billboard_corners() {
+    // No horizontal billboard, or one with swept tree sizes.
+    Diff::new(entry!(
+        0x00b0_d5f0,
+        speedtreert_d::horizontal_billboard_corners(Ptr)
+    ))
+    .tree()
+    .inputs(&inputs(&[&[Input::Flag], &SWEPT[..6]]))
+    .float_sweep(16)
+    .setup(|e, c| {
+        world(e);
+        let tree = block(e, 0xa0, &[]);
+        e.mem
+            .set_u8(tree + TREE_HORIZONTAL, if c.word(0) == 1 { 1 } else { 0 });
+        let sizes = block(e, 0x18, &floats(c, 1, 6));
+        e.mem.set_u32(tree + TREE_SIZES, sizes);
+        vec![tree]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtree_copy_string() {
+    // The empty string, and strings of 3 and 20 characters.
+    Diff::new(entry!(0x00b0_d7c0, speedtreert_d::copy_string(u32) -> u32))
+        .tree()
+        .inputs(&[Input::Of(&[0, 3, 20])])
+        .setup(|e, c| {
+            speedtreert_world(e);
+            let length = c.word(0);
+            let text = heap(e, length + 4, &[]);
+            for i in 0..length {
+                e.mem.set_u8(text + i, b'a' + (i % 26) as u8);
+            }
+            e.mem.set_u8(text + length, 0);
+            vec![text]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn speedtree_clear_vector() {
+    // An empty vector or one with two elements.
+    Diff::new(entry!(0x00b0_dc10, speedtreert_d::clear_vector(Ptr)))
+        .tree()
+        .inputs(&[Input::Of(&[0, 2])])
+        .setup(|e, c| {
+            world(e);
+            let vector = block(e, 0x20, &[]);
+            let count = c.word(0);
+            let proxy = block(e, 8, &[]);
+            e.mem.set_u32(vector, proxy);
+            let storage = heap(e, 0x1c * count.max(1), &[]);
+            e.mem.set_u32(vector + 0x0c, storage);
+            e.mem.set_u32(vector + 0x10, storage + 0x1c * count);
+            e.mem.set_u32(vector + 0x14, storage + 0x1c * count);
+            e.register(SPEEDTREERT_VECTOR_ERASE, |e, a| logged(e, a, 0xe510));
+            vec![vector]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn speedtree_push_shape() {
+    // With room (two extra slots) or none, from an empty vector too.
+    Diff::new(entry!(0x00b0_e090, speedtreert_d::push_shape(Ptr, Ptr)))
+        .tree()
+        .inputs(&[Input::Of(&[0, 3]), Input::Of(&[0, 2])])
+        .max_calls(100_000)
+        .setup(|e, c| {
+            world(e);
+            let vector = block(e, 0x20, &[]);
+            let count = c.word(0);
+            shape_vector(e, vector, count, count + c.word(1));
+            e.register(SPEEDTREERT_CONSTRUCT, |e, a| {
+                e.mem.set_u32(a[0], 0xaaaa_aaaa);
+                ret(0)
+            });
+            e.register(SPEEDTREERT_INSERT, |e, a| logged(e, a, 0xe880));
+            let value = block(e, 0x1c, &[7, 8, 9, 10, 11, 12, 13]);
+            vec![vector, value]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn speedtree_shape_iterator_next() {
+    // Inside the vector, and at its end (the invalid-parameter path).
+    Diff::new(entry!(
+        0x00b0_eb30,
+        speedtreert_d::shape_iterator_next(Ptr) -> Ptr
+    ))
+    .tree()
+    .inputs(&[Input::Of(&[0, 0x1c, 0x38])])
+    .setup(|e, c| {
+        world(e);
+        vec![iterator_at(e, c.word(0), 0x38)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtree_shape_iterator_deref() {
+    // Inside the vector, and at its end (the invalid-parameter path).
+    Diff::new(entry!(
+        0x00b0_ebb0,
+        speedtreert_d::shape_iterator_deref(Ptr) -> u32
+    ))
+    .tree()
+    .inputs(&[Input::Of(&[0, 0x1c, 0x38])])
+    .setup(|e, c| {
+        world(e);
+        vec![iterator_at(e, c.word(0), 0x38)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtree_word_iterator_next() {
+    // Inside the vector, and at its end (the invalid-parameter path).
+    Diff::new(entry!(
+        0x00b0_ec20,
+        speedtreert_d::word_iterator_next(Ptr) -> Ptr
+    ))
+    .tree()
+    .inputs(&[Input::Of(&[0, 4, 8])])
+    .setup(|e, c| {
+        world(e);
+        vec![iterator_at(e, c.word(0), 8)]
+    })
     .run()
     .assert_same();
 }

@@ -419,9 +419,9 @@ pub fn c_speed_tree_rt_compute(
                 e.call(TRIVIAL_DESTRUCTOR, &args![extents]);
             });
             if !e.get(this, CSpeedTreeRT::m_pProjectedShadow).is_null() {
-                c_speed_tree_rt_compute_self_shadow_tex_coords(e, this);
+                e.call(0x00b0_cdd0, &args![this]);
             }
-            fn_00b0d5f0(e, this);
+            e.call(0x00b0_d5f0, &args![this]);
             e.set(this, CSpeedTreeRT::m_bTreeComputed, 1);
         } else {
             c_speed_tree_rt_set_error(e, 0x010a_4998);
@@ -526,7 +526,7 @@ pub fn fn_00b04db0(e: &mut Engine, this: Ptr, matrix: Ptr) {
     // The two iterators (8 bytes each), the position (12) and the vector-times-matrix result slot
     // (12) are locals of the exe.
     e.with_stack(0x28, |e, frame| {
-        let begin = Ptr::new(frame.addr());
+        let begin = Ptr::<()>::new(frame.addr());
         let end = frame.addr() + 8;
         let position = frame.addr() + 0x10;
         let slot = frame.addr() + 0x1C;
@@ -538,9 +538,9 @@ pub fn fn_00b04db0(e: &mut Engine, this: Ptr, matrix: Ptr) {
             if e.call(ITERATOR_EQUAL, &args![begin, end]).bool() {
                 break;
             }
-            let for_z = fn_00b0ebb0(e, begin);
-            let for_y = fn_00b0ebb0(e, begin);
-            let for_x = fn_00b0ebb0(e, begin);
+            let for_z = e.call(0x00b0_ebb0, &args![begin]).u32();
+            let for_y = e.call(0x00b0_ebb0, &args![begin]).u32();
+            let for_x = e.call(0x00b0_ebb0, &args![begin]).u32();
             copy_float(e, position, for_x + 4);
             copy_float(e, position + 4, for_y + 8);
             copy_float(e, position + 8, for_z + 0xC);
@@ -552,33 +552,33 @@ pub fn fn_00b04db0(e: &mut Engine, this: Ptr, matrix: Ptr) {
                 .u32();
             copy_words(e, position, moved, 3);
             for axis in 0..3u32 {
-                let shape = fn_00b0ebb0(e, begin);
+                let shape = e.call(0x00b0_ebb0, &args![begin]).u32();
                 copy_float(e, shape + 4 + 4 * axis, position + 4 * axis);
             }
-            let shape = fn_00b0ebb0(e, begin);
+            let shape = e.call(0x00b0_ebb0, &args![begin]).u32();
             if e.mem.u32(shape) == 0 {
-                let shape = fn_00b0ebb0(e, begin);
+                let shape = e.call(0x00b0_ebb0, &args![begin]).u32();
                 scale_dimension(e, shape + 0x10, m);
             } else {
-                let shape = fn_00b0ebb0(e, begin);
+                let shape = e.call(0x00b0_ebb0, &args![begin]).u32();
                 if e.mem.u32(shape) == 1 {
-                    let shape = fn_00b0ebb0(e, begin);
+                    let shape = e.call(0x00b0_ebb0, &args![begin]).u32();
                     scale_dimension(e, shape + 0x10, m);
-                    let shape = fn_00b0ebb0(e, begin);
+                    let shape = e.call(0x00b0_ebb0, &args![begin]).u32();
                     scale_dimension(e, shape + 0x14, m);
                 } else {
-                    let shape = fn_00b0ebb0(e, begin);
+                    let shape = e.call(0x00b0_ebb0, &args![begin]).u32();
                     if e.mem.u32(shape) == 2 {
-                        let shape = fn_00b0ebb0(e, begin);
+                        let shape = e.call(0x00b0_ebb0, &args![begin]).u32();
                         scale_dimension(e, shape + 0x10, m);
-                        let shape = fn_00b0ebb0(e, begin);
+                        let shape = e.call(0x00b0_ebb0, &args![begin]).u32();
                         scale_dimension(e, shape + 0x14, m + 0x14);
-                        let shape = fn_00b0ebb0(e, begin);
+                        let shape = e.call(0x00b0_ebb0, &args![begin]).u32();
                         scale_dimension(e, shape + 0x18, m + 0x28);
                     }
                 }
             }
-            fn_00b0eb30(e, begin);
+            e.call(0x00b0_eb30, &args![begin]);
         }
     });
 }
@@ -1911,7 +1911,7 @@ pub fn fn_00b08780(e: &mut Engine, this: Ptr<CSpeedTreeRT>) {
     let geometry = e.get(this, CSpeedTreeRT::m_pBranchGeometry);
     if !geometry.is_null() {
         e.call(0x0044_a0a0, &args![geometry.addr() + 0x160]);
-        fn_00b0dc10(e, Ptr::new(geometry.addr() + 0x178));
+        e.call(0x00b0_dc10, &args![geometry.addr() + 0x178]);
     }
 }
 
@@ -2044,7 +2044,7 @@ pub fn fn_00b08ec0(e: &mut Engine, mode: i32) {
     speedtree_try(e, NAME_NOTIFY_ALL_TREES_OF_EVENT, |e| {
         e.call(ENTER_CRITICAL_SECTION, &args![UNIQUE_TREES_LOCK]);
         e.with_stack(0x18, |e, frame| {
-            let begin = Ptr::new(frame.addr());
+            let begin = Ptr::<()>::new(frame.addr());
             let end = frame.addr() + 8;
             let first = e.global::<u32>(UNIQUE_TREES + 0x0C);
             e.call(ITERATOR_CONSTRUCT, &args![begin, first, UNIQUE_TREES]);
@@ -2055,48 +2055,48 @@ pub fn fn_00b08ec0(e: &mut Engine, mode: i32) {
                     break;
                 }
                 if mode == 0 {
-                    let slot = fn_00b0ebb0(e, begin);
+                    let slot = e.call(0x00b0_ebb0, &args![begin]).u32();
                     let tree = Ptr::<CSpeedTreeRT>::new(e.mem.u32(slot));
                     if e.call(0x00b0_76c0, &args![tree]).u32() == 1 {
-                        let slot = fn_00b0ebb0(e, begin);
+                        let slot = e.call(0x00b0_ebb0, &args![begin]).u32();
                         let tree = e.mem.u32(slot);
                         let geometry = e.mem.u32(tree + 4);
                         e.mem.set_u8(geometry + 0x12, 0);
                     }
-                    let slot = fn_00b0ebb0(e, begin);
+                    let slot = e.call(0x00b0_ebb0, &args![begin]).u32();
                     let tree = Ptr::<CSpeedTreeRT>::new(e.mem.u32(slot));
                     if e.call(0x00b0_78e0, &args![tree]).u32() == 1 {
-                        let slot = fn_00b0ebb0(e, begin);
+                        let slot = e.call(0x00b0_ebb0, &args![begin]).u32();
                         let tree = e.mem.u32(slot);
                         let geometry = e.mem.u32(tree + 0x60);
                         e.mem.set_u8(geometry + 0x12, 0);
                     }
-                    let slot = fn_00b0ebb0(e, begin);
+                    let slot = e.call(0x00b0_ebb0, &args![begin]).u32();
                     let tree = Ptr::<CSpeedTreeRT>::new(e.mem.u32(slot));
                     let mut run = e.call(0x00b0_74f0, &args![tree]).u32() == 1;
                     if !run {
-                        let slot = fn_00b0ebb0(e, begin);
+                        let slot = e.call(0x00b0_ebb0, &args![begin]).u32();
                         let tree = e.mem.u32(slot);
                         let wind = e.mem.u32(tree + 0x10);
                         run = e.mem.u8(wind + 0x14) != 0;
                     }
                     if run {
-                        let slot = fn_00b0ebb0(e, begin);
+                        let slot = e.call(0x00b0_ebb0, &args![begin]).u32();
                         let tree = e.mem.u32(slot);
                         let leaf_geometry = e.mem.u32(tree + 8);
                         e.call(0x00b2_7820, &args![leaf_geometry]);
                     }
                 } else if mode == 1 {
-                    let slot = fn_00b0ebb0(e, begin);
+                    let slot = e.call(0x00b0_ebb0, &args![begin]).u32();
                     let tree = e.mem.u32(slot);
                     let leaf_geometry = e.mem.u32(tree + 8);
                     e.call(0x00b2_7820, &args![leaf_geometry]);
-                    let slot = fn_00b0ebb0(e, begin);
+                    let slot = e.call(0x00b0_ebb0, &args![begin]).u32();
                     let tree = e.mem.u32(slot);
                     let billboard = e.mem.u32(tree + 0x14);
                     e.mem.set_u8(billboard + 0x30, 0);
                 }
-                fn_00b0ec20(e, begin);
+                e.call(0x00b0_ec20, &args![begin]);
             }
         });
         e.call(LEAVE_CRITICAL_SECTION, &args![UNIQUE_TREES_LOCK]);
@@ -2686,7 +2686,7 @@ pub fn c_speed_tree_rt_parse_collision_objects(
                 fstp(e, shape + 0x10 + 4 * axis, value);
             }
             let objects = e.get(this, CSpeedTreeRT::m_pCollisionObjects);
-            fn_00b0e090(e, objects, frame);
+            e.call(0x00b0_e090, &args![objects, frame]);
         });
         if file_ended(e, access) {
             throw_parse_error(e, 0x010a_5300);
@@ -3487,8 +3487,8 @@ pub fn fn_00b0c4f0(e: &mut Engine, this: Ptr<CSpeedTreeRT>, out: u32) {
                 f32::from_bits(pushed_float(e, sizes + 0x18)),
             );
             let billboard = e.get(this, CSpeedTreeRT::m_pSimpleBillboard);
-            let vertices = fn_00b0c780(e, billboard, length, width);
-            e.mem.set_u32(out + 0xF8, vertices.addr());
+            let vertices = e.call(0x00b0_c780, &args![billboard, length, width]).u32();
+            e.mem.set_u32(out + 0xF8, vertices);
             let embedded = e.get(this, CSpeedTreeRT::m_pEmbeddedTexCoords);
             if !embedded.is_null() {
                 let coords = e.mem.u32(embedded.addr() + 0xC);
@@ -3583,7 +3583,7 @@ pub fn fn_00b0c050(e: &mut Engine, this: Ptr<CSpeedTreeRT>, out: u32, flags: u32
             e.mem
                 .set_u32(vector.addr() + 4 * axis as u32, x87_quiet_bits(bits));
         }
-        fn_00b0c470(e, vector)
+        e.call(0x00b0_c470, &args![vector]).f32()
     });
     let zero: f64 = e.global(0x0101_2060);
     if f64::from(azimuth) < zero {
@@ -3881,8 +3881,8 @@ pub fn c_speed_tree_rt_compute_self_shadow_tex_coords(e: &mut Engine, this: Ptr<
         let half: f64 = e.global(0x0101_1588);
         let radius = x87_store32(x87_mul(f64::from(distance), half));
         let factor = f32::from_bits(pushed_float(e, 0x0101_6248));
-        let total = fn_00b0cf90(e, Ptr::new(minimum), Ptr::new(sum), Ptr::new(maximum));
-        fn_00b0cff0(e, total, Ptr::new(centre), factor);
+        let total = e.call(0x00b0_cf90, &args![minimum, sum, maximum]).u32();
+        e.call(0x00b0_cff0, &args![total, centre, factor]);
         let target = {
             let embedded = e.get(this, CSpeedTreeRT::m_pEmbeddedTexCoords);
             if !embedded.is_null() {
@@ -3955,7 +3955,7 @@ pub fn fn_00b0d040(e: &mut Engine, this: Ptr<CSpeedTreeRT>, out: u32) {
             e.mem.set_u32(out + 0x10, block);
             let mut index = 0u32;
             while index < e.mem.u32(out + 0xC) {
-                let text = fn_00b0d490(e, Ptr::new(frond_engine), index);
+                let text = e.call(0x00b0_d490, &args![frond_engine, index]).u32();
                 let names = e.mem.u32(out + 0x10);
                 e.mem.set_u32(names.wrapping_add(index << 2), text);
                 index += 1;
@@ -3998,7 +3998,7 @@ pub fn c_speed_tree_rt_parse_user_data(e: &mut Engine, this: Ptr<CSpeedTreeRT>, 
             e.with_stack(0x1C, |e, text| {
                 e.call(PARSE_STRING, &args![access, text]);
                 let characters = string_text(e, text.addr());
-                let copy = fn_00b0d7c0(e, characters);
+                let copy = e.call(0x00b0_d7c0, &args![characters]).u32();
                 e.set(this, CSpeedTreeRT::m_pUserData, Ptr::new(copy));
                 e.call(STRING_TIDY, &args![text, 1u32, 0u32]);
             });

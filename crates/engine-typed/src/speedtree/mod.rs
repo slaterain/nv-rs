@@ -26,6 +26,7 @@ pub mod indexedgeometry;
 pub mod speedtreert_a;
 pub mod speedtreert_b;
 pub mod speedtreert_c;
+pub mod speedtreert_d;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(50);
@@ -169,5 +170,22 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00b0_73c0, speedtreert_a::set_engine_float_98(Ptr, f32)),
         entry!(0x00b0_73f0, speedtreert_a::trunk_width(Ptr) -> f32),
         entry!(0x00b0_7440, speedtreert_a::trunk_length(Ptr) -> f32),
+        // the Xbox PDB unit `SpeedTree/speedtreert`.
+        entry!(0x00b0_b830, speedtreert_d::wind_weights(Ptr) -> u32),
+        entry!(0x00b0_c470, speedtreert_d::azimuth(Ptr) -> f32),
+        entry!(0x00b0_c780, speedtreert_d::fill_billboard_vertices(Ptr, f32, f32) -> Ptr),
+        entry!(0x00b0_cb10, speedtreert_d::leaf_lod_size_factors(Ptr) -> u32),
+        entry!(0x00b0_cdd0, speedtreert_d::compute_self_shadow_tex_coords(Ptr)),
+        entry!(0x00b0_cf90, speedtreert_d::vec3_add(Ptr, Ptr, Ptr) -> Ptr),
+        entry!(0x00b0_cff0, speedtreert_d::vec3_scale(Ptr, Ptr, f32) -> Ptr),
+        entry!(0x00b0_d040, speedtreert_d::texture_names(Ptr, u32)),
+        entry!(0x00b0_d490, speedtreert_d::frond_texture_name(Ptr, u32) -> u32),
+        entry!(0x00b0_d5f0, speedtreert_d::horizontal_billboard_corners(Ptr)),
+        entry!(0x00b0_d7c0, speedtreert_d::copy_string(u32) -> u32),
+        entry!(0x00b0_dc10, speedtreert_d::clear_vector(Ptr)),
+        entry!(0x00b0_e090, speedtreert_d::push_shape(Ptr, Ptr)),
+        entry!(0x00b0_eb30, speedtreert_d::shape_iterator_next(Ptr) -> Ptr),
+        entry!(0x00b0_ebb0, speedtreert_d::shape_iterator_deref(Ptr) -> u32),
+        entry!(0x00b0_ec20, speedtreert_d::word_iterator_next(Ptr) -> Ptr),
     ]
 }
