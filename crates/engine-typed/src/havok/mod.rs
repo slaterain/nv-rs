@@ -81,6 +81,7 @@ pub mod height_field;
 pub mod hkdataobject_a;
 pub mod hkdataobject_b;
 pub mod hkdataobject_c;
+pub mod hkdataobject_d;
 pub mod hkdataobjectdict_a;
 pub mod hkdataobjectdict_b;
 pub mod hkdataobjectdict_c;
@@ -329,5 +330,21 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00dc_b0d0, hkdataobjectdict_c::hk_data_object_dict_get_handle(u32, u32) -> u32),
         entry!(0x00dc_b190, hkdataobjectdict_c::struct_array_object_get_member_name(u32, i32) -> u32),
         entry!(0x00dc_bbf0, hkdataobjectdict_c::hk_data_object_dict_as_array(Ptr<hkdataobjectdict_c::HkDataObjectDict>, u32) -> u32),
+        entry!(0x00db_aca0, hkdataobject_d::data_array_value_as_object(Ptr, Ptr) -> Ptr),
+        entry!(0x00db_acd0, hkdataobject_d::data_array_value_as_array(Ptr, Ptr) -> Ptr),
+        entry!(0x00db_ad00, hkdataobject_d::data_array_value_operator(Ptr, Ptr)),
+        entry!(0x00db_ad20, hkdataobject_d::data_array_value_operator_ov2(Ptr, f32)),
+        entry!(0x00db_ad60, hkdataobject_d::data_array_value_set_vec(Ptr, u32, u32)),
+        entry!(0x00db_ada0, hkdataobject_d::data_array_value_operator_ov3(Ptr, u32)),
+        entry!(0x00db_adc0, hkdataobject_d::data_array_value_operator_ov4(Ptr, u32)),
+        entry!(0x00db_ae10, hkdataobject_d::forward_80(Ptr, u32, u32) -> u32),
+        entry!(0x00db_ae80, hkdataobject_d::forward_64(Ptr, u32, u32) -> u32),
+        entry!(0x00db_aea0, hkdataobject_d::array_slot_1c_handle(Ptr, Ptr, u32) -> Ptr),
+        entry!(0x00db_aed0, hkdataobject_d::class_get_all_member_info(Ptr, Ptr)),
+        entry!(0x00db_af10, hkdataobject_d::class_get_all_declared_member_info(Ptr, Ptr)),
+        entry!(0x00db_af50, hkdataobject_d::object_equal(Ptr, Ptr) -> bool),
+        entry!(0x00db_af90, hkdataobject_d::object_not_equal(Ptr, Ptr) -> bool),
+        entry!(0x00db_afb0, hkdataobject_d::object_value_as_array(Ptr, Ptr) -> Ptr),
+        entry!(0x00db_afe0, hkdataobject_d::class_get_cinfo(Ptr, Ptr)),
     ]
 }
