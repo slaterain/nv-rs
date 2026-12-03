@@ -16,8 +16,8 @@ use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_typed::havok::{
     self, agents, bodies, bounds, casts, filter, gsk, height_field, hkpworld_a, hkpworld_b,
-    hkpworld_c, hkpworld_d, hkpworld_e, hkpworld_f, hkpworld_g, keyframe, maths, mopp, motion,
-    objects, shapes,
+    hkpworld_c, hkpworld_d, hkpworld_e, hkpworld_f, hkpworld_g, hkpworld_h, keyframe, maths, mopp,
+    motion, objects, shapes,
     solver, world,
 };
 use std::cell::Cell;
@@ -8046,4 +8046,369 @@ fn havok_hkp_world_remove_constraint() {
     })
     .run()
     .assert_same();
+}
+
+// ---- hkpWorld's bookkeeping ----
+
+/// A deterministic word pattern at `at`, `n` words.
+fn pattern(e: &mut Engine, at: u32, n: u32, seed: u32) {
+    let mut x = seed;
+    for i in 0..n {
+        x = x.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        e.mem.set_u32(at.wrapping_add(4 * i), x);
+    }
+}
+
+/// A stand-in object the vtable of [`world`] answers: its slot words are logged, and it answers
+/// the word at +4.
+fn tiny(e: &mut Engine) -> u32 {
+    object(e, 0x10, &[], &[])
+}
+
+#[test]
+fn havok_hkpworld_apply_cinfo() {
+    // A border or none; a kd-tree manager or none; a callback util or none; an old reference in
+    // the info or none; a new filter/convex/watchdog or none.
+    Diff::new(entry!(0x00c9_1c50, hkpworld_h::apply_cinfo(Ptr, Ptr)))
+        .hk()
+        .goes_by_address(&[0x00ed_2808, 0x00ed_2795, 0x00ed_5ae4, 0x00ed_5abb])
+        .inputs(&inputs(&[
+            &[
+                Input::Of(&[0, 1]),
+                Input::Of(&[0, 1]),
+                Input::Of(&[0, 1]),
+                Input::Of(&[0, 1]),
+                Input::Of(&[0, 1]),
+            ],
+            &SWEPT8,
+        ]))
+        .max_cases(120)
+        .setup(|e, c| {
+            world(e);
+            // The C runtime's square-root body reads its tables in this page.
+            e.map(0x011c_1000, 0x1000);
+            e.mem.set_u64(0x011c_1d00, 0xc000_0000_0000_0000);
+            e.mem.set_u16(0x011c_1d08, 0xffff);
+            // `GetLastError`, which the C runtime's maths reaches on a NaN.
+            e.register(0x00fd_f094, |_, _| ret(0));
+            e.register(TLS_GET_VALUE, |_, _| ret(0));
+            e.register(0x00fd_f04c, |_, _| ret(0));
+            let world_block = e.mem.alloc(0x350);
+            pattern(e, world_block, 0x350 / 4, 0x1234_5678);
+            let info = e.mem.alloc(0x100);
+            pattern(e, info, 0x100 / 4, 0x9abc_def0);
+
+            let collision_input = e.mem.alloc(0x80);
+            pattern(e, collision_input, 0x80 / 4, 0x0bad_1234);
+            let extra = e.mem.alloc(8);
+            pattern(e, extra, 2, 0x5555_aaaa);
+            let dispatcher = e.mem.alloc(0x1e50);
+            pattern(e, dispatcher, 0x1e50 / 4, 0x7777_1111);
+            let simulation = e.mem.alloc(0x30);
+            pattern(e, simulation, 0x30 / 4, 0x3333_2222);
+            let border = e.mem.alloc(0x40);
+            pattern(e, border, 0x40 / 4, 0x4444_3333);
+
+            let filter = tiny(e);
+            let convex = tiny(e);
+            let watchdog = tiny(e);
+            let old = tiny(e);
+
+            e.mem.set_u32(
+                world_block + 0x50,
+                if c.word(4) == 1 { watchdog } else { 0 },
+            );
+            e.mem
+                .set_u32(world_block + 0x5c, if c.word(1) == 1 { 0x1111 } else { 0 });
+            e.mem.set_u32(world_block + 0x78, collision_input);
+            e.mem
+                .set_u32(world_block + 0x7c, if c.word(4) == 1 { filter } else { 0 });
+            e.mem.set_u32(world_block + 0x80, dispatcher);
+            e.mem
+                .set_u32(world_block + 0x84, if c.word(4) == 1 { convex } else { 0 });
+            e.mem
+                .set_u32(world_block + 0x1bc, if c.word(0) == 1 { border } else { 0 });
+            e.mem
+                .set_u32(world_block + 0x1c0, if c.word(2) == 1 { 0x2222 } else { 0 });
+            e.mem.set_u32(world_block + 8, simulation);
+            e.mem.set_u32(collision_input + 0x70, extra);
+            e.mem.set_f32(world_block + 0x308, 4.0);
+            e.mem.set_f32(world_block + 0xcc, c.f32(6));
+            e.mem.set_f32(world_block + 0xd0, c.f32(7));
+            e.mem.set_f32(world_block + 0xd8, c.f32(8));
+            e.mem.set_f32(world_block + 0xdc, c.f32(9));
+            e.mem.set_f32(world_block + 0xf4, c.f32(10));
+            e.mem.set_f32(world_block + 0xf8, c.f32(11));
+            e.mem.set_f32(world_block + 0xfc, c.f32(12));
+            e.mem.set_f32(dispatcher + 0x1e40, c.f32(5));
+            e.mem.set_f32(dispatcher + 0x1e44, c.f32(6));
+            e.mem.set_f32(collision_input + 8, c.f32(7));
+            e.mem.set_f32(extra, c.f32(8));
+            e.mem.set_f32(simulation + 0x24, c.f32(9));
+            if c.word(3) == 1 {
+                e.mem.set_u32(info + 0x58, old);
+                e.mem.set_u32(info + 0x5c, old);
+                e.mem.set_u32(info + 0x6c, old);
+            } else {
+                e.mem.set_u32(info + 0x58, 0);
+                e.mem.set_u32(info + 0x5c, 0);
+                e.mem.set_u32(info + 0x6c, 0);
+            }
+            vec![world_block, info]
+        })
+        .run()
+        .assert_same();
+}
+
+/// The memory router and the profiling stream (without room) of a Havok test: `TlsGetValue`
+/// answers the router for its index and the stream for the profile index.
+fn hk_router(e: &mut Engine) -> u32 {
+    e.mem.set_u32(0x0126_8108, ROUTER_INDEX);
+    e.mem.set_u32(0x0126_835c, PROFILE_INDEX);
+    words(e, LOG + 0x3f40, &[0, 0x0300_3f80, 0, 0x0300_3f80]);
+    e.register(TLS_GET_VALUE, tls_slot);
+    // The router object is the block `TlsGetValue` answers for its index.
+    let router = LOG + 0x3f00;
+    e.mem.set_u32(router, 0);
+    e.mem.set_u32(router + 0x10, 0);
+    e.mem.set_u32(router + 0x18, 0);
+    router
+}
+
+#[test]
+fn havok_hkpworld_set_collision_filter() {
+    // A filter given or made; the update asked or not; an old filter or none; the two words.
+    Diff::new(entry!(
+        0x00c9_77c0,
+        hkpworld_h::set_collision_filter(Ptr, u32, u8, u32, u32)
+    ))
+    .hk()
+    .expect_stops(|c| c.word(2) == 0)
+    .inputs(&[
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0x11, 0x22]),
+        Input::Of(&[0x33, 0x44]),
+    ])
+    .max_cases(40)
+    .setup(|e, c| {
+        world(e);
+        let router = hk_router(e);
+        let block = e.mem.alloc(0x40);
+        let allocator = object(e, 0x20, &[], &[block]);
+        e.mem.set_u32(router + 0x10, allocator);
+        let world_block = e.mem.alloc(0x350);
+        let input = e.mem.alloc(0x40);
+        e.mem.set_u32(input + 0xc, 0xdead_beef);
+        e.mem.set_u32(world_block + 0x78, input);
+        let old = if c.word(2) == 1 { tiny(e) } else { 0 };
+        e.mem.set_u32(world_block + 0x7c, old);
+        e.mem.set_u32(world_block + 0x94, 0);
+        e.mem.set_u32(world_block + 0x8c, 0);
+        e.mem.set_u32(world_block + 0x90, 0);
+        e.mem.set_u32(world_block + 0xa4, 0);
+        e.mem.set_u32(world_block + 0x110, 0);
+        e.mem.set_u32(world_block + 0x114, 0);
+        let filter = if c.word(0) == 1 { tiny(e) } else { 0 };
+        vec![world_block, filter, c.word(1), c.word(3), c.word(4)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// A vtable slot that only logs and answers zero (the phantom's deleting destructor).
+fn delete_slot(e: &mut Engine, a: &[u32]) -> Ret {
+    log(e, 0x34, a.first().copied().unwrap_or(0));
+    ret(0)
+}
+
+#[test]
+fn havok_hkpworld_remove_phantom() {
+    // Queued or not; which phantom (the third is not in the list); its size-and-flags word (0
+    // deletes it); the list's size (0 when it is not there).
+    Diff::new(entry!(0x00c9_2c70, hkpworld_h::remove_phantom(Ptr, u32)))
+        .hk()
+        .inputs(&[
+            Input::Of(&[0, 1]),
+            Input::Of(&[0, 1, 2, 3]),
+            Input::Of(&[0, 2]),
+            Input::Of(&[0, 3]),
+        ])
+        .max_cases(80)
+        .setup(|e, c| {
+            world(e);
+            let router = hk_router(e);
+            let cursor = e.mem.alloc(0x100);
+            words(e, router, &[cursor]);
+            let alloc_block = e.mem.alloc(0x40);
+            let allocator = object(e, 0x20, &[], &[alloc_block]);
+            e.mem.set_u32(router + 0x10, allocator);
+            let lock = e.mem.alloc(0x40);
+            e.mem.set_u32(0x0126_81d4, lock);
+            e.mem.set_u32(0x0126_81d8, 0);
+            e.register(0x00fd_f05c, |_, _| ret(0));
+            e.register(0x00fd_f100, |_, _| ret(0));
+            e.register(0x00fd_f04c, |_, _| ret(0));
+
+            e.register(0x00ff_2100, delete_slot);
+            let world_block = e.mem.alloc(0x350);
+            let broad_phase = object(e, 0x20, &[(0x1c, VT_FN + 0x20)], &[]);
+            e.mem.set_u32(world_block + 0x58, broad_phase);
+            e.mem.set_u32(world_block + 0x338, 4);
+            e.mem.set_u32(world_block + 0x134, 0);
+            e.mem.set_u32(world_block + 0x138, 0);
+            e.mem.set_u32(world_block + 0x94, c.word(0));
+            e.mem.set_u32(world_block + 0x98, 0);
+            e.mem.set_u32(world_block + 0x9c, 0);
+            e.mem.set_u32(world_block + 0x8c, 0);
+            e.mem.set_u32(world_block + 0x90, 0);
+            e.mem.set_u32(world_block + 0xa4, 0);
+
+            let records = e.mem.alloc(8 * 0x14);
+            let queue = e.mem.alloc(0x40);
+            words(e, queue, &[records, 0, 0x8000_0008, world_block]);
+            e.mem.set_u32(world_block + 0x88, queue);
+
+            let data_block = e.mem.alloc(0x20);
+            let data = data_block + 4;
+            let mut phantom = [0u32; 3];
+            for (i, p) in phantom.iter_mut().enumerate() {
+                let block = e.mem.alloc(0x120);
+                let vt = if c.word(2) == 0 {
+                    vtable(e, &[(0x34, 0x00ff_2100)])
+                } else {
+                    vtable(e, &[])
+                };
+                e.mem.set_u32(block, vt);
+                e.mem.set_u16(block + 4, c.word(2) as u16);
+                e.mem.set_u16(block + 6, 2);
+                e.mem.set_u32(block + 8, 0x1234_5678);
+                e.mem.set_u32(block + 0x98, 0);
+                e.mem.set_u32(block + 0x9c, 0);
+                e.mem.set_u32(data + 4 * i as u32, block);
+                *p = block;
+            }
+            let absent = e.mem.alloc(0x120);
+            let absent_vt = vtable(e, &[]);
+            e.mem.set_u32(absent, absent_vt);
+            e.mem.set_u16(absent + 4, 2);
+            e.mem.set_u16(absent + 6, 2);
+            e.mem.set_u32(absent + 0x98, 0);
+            e.mem.set_u32(absent + 0x9c, 0);
+            e.mem.set_u32(world_block + 0x110, data);
+            e.mem.set_u32(world_block + 0x114, c.word(3));
+            let which = c.word(1) as usize;
+            let removed = if which < 3 { phantom[which] } else { absent };
+            vec![world_block, removed]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_hkpworld_init_mt_step() {
+    // A memory watch dog or none; the queue; the step's time.
+    Diff::new(entry!(0x00c9_2d70, hkpworld_h::init_mt_step(Ptr, u32, f32) -> u32))
+        .hk()
+        .expect_stops(|_| true)
+        .inputs(&inputs(&[
+            &[Input::Of(&[0, 1]), Input::Of(&[0x1234])],
+            &SWEPT8,
+        ]))
+        .max_cases(40)
+        .setup(|e, c| {
+            world(e);
+            e.map(0x0126_9000, 0x1000);
+            e.mem.set_u32(0x0126_9200, 0);
+            let router = hk_router(e);
+            let allocator = object(e, 0x20, &[], &[1]);
+            e.mem.set_u32(router + 0x10, allocator);
+            let lock = e.mem.alloc(0x40);
+            e.mem.set_u32(0x0126_81d4, lock);
+            e.mem.set_u32(0x0126_81d8, 0);
+            e.register(0x00fd_f05c, |_, _| ret(0));
+            e.register(0x00fd_f100, |_, _| ret(0));
+            e.register(0x00fd_f04c, |_, _| ret(0));
+            let world_block = e.mem.alloc(0x350);
+            let simulation = e.mem.alloc(0x100);
+            e.mem.set_u32(simulation + 0xc, world_block);
+            let watchdog = object(e, 0x20, &[], &[0]);
+            e.mem.set_u32(
+                world_block + 0x50,
+                if c.word(0) == 1 { watchdog } else { 0 },
+            );
+            e.mem.set_u32(world_block + 8, simulation);
+            vec![world_block, c.word(1), c.f32(2).to_bits()]
+        })
+        .run()
+        .assert_same();
+}
+
+/// The owner's slot 0x24: writes two halfwords into the local it is given.
+fn owner_slot(e: &mut Engine, a: &[u32]) -> Ret {
+    e.mem.set_u16(a[1], 0x1111);
+    e.mem.set_u16(a[1] + 4, 0x2222);
+    ret(0)
+}
+
+#[test]
+fn havok_hkpworld_add_constraint() {
+    // Locked (queued) or not; the data's type (0xC or another); its +0x1C word set or not; the
+    // constraint's kind.
+    Diff::new(entry!(0x00c9_7d30, hkpworld_h::add_constraint(Ptr, u32) -> u32))
+        .hk()
+        .expect_stops(|c| c.word(0) == 0)
+        .inputs(&[
+            Input::Of(&[0, 1]),
+            Input::Of(&[0xc, 0xd]),
+            Input::Of(&[0, 1]),
+            Input::Of(&[0, 1]),
+        ])
+        .max_cases(40)
+        .setup(|e, c| {
+            world(e);
+            let router = hk_router(e);
+            let cursor = e.mem.alloc(0x100);
+            words(e, router, &[cursor]);
+            let alloc_block = e.mem.alloc(0x40);
+            let allocator = object(e, 0x20, &[], &[alloc_block]);
+            e.mem.set_u32(router + 0x10, allocator);
+            let lock = e.mem.alloc(0x40);
+            e.mem.set_u32(0x0126_81d4, lock);
+            e.mem.set_u32(0x0126_81d8, 0);
+            e.register(0x00fd_f05c, |_, _| ret(0));
+            e.register(0x00fd_f100, |_, _| ret(0));
+            e.register(0x00fd_f04c, |_, _| ret(0));
+            e.register(0x00ff_2108, owner_slot);
+
+            let world_block = e.mem.alloc(0x350);
+            e.mem.set_u32(world_block + 0x94, c.word(0));
+            let records = e.mem.alloc(8 * 0x14);
+            let queue = e.mem.alloc(0x40);
+            words(e, queue, &[records, 0, 0x8000_0008, world_block]);
+            e.mem.set_u32(world_block + 0x88, queue);
+
+            let data = e.mem.alloc(0x60);
+            let data_vt = vtable(e, &[(0x20, VT_FN + 0x20), (0x40, VT_FN + 0x20)]);
+            e.mem.set_u32(data, data_vt);
+            e.mem.set_u32(data + 4, c.word(1));
+            e.mem.set_u16(data + 0x1c, c.word(2) as u16);
+            let owner = e.mem.alloc(0x20);
+            let owner_vt = vtable(e, &[(0x24, 0x00ff_2108)]);
+            e.mem.set_u32(owner, owner_vt);
+            e.mem.set_u32(data + 0x18, owner);
+
+            let constraint = e.mem.alloc(0x60);
+            let constraint_vt = vtable(e, &[(0x18, VT_FN + 0x20)]);
+            e.mem.set_u32(constraint, constraint_vt);
+            e.mem
+                .set_u32(constraint + 4, if c.word(0) == 1 { 0 } else { c.word(3) });
+            e.mem.set_u32(constraint + 0xc, data);
+            let atoms = e.mem.alloc(0x20);
+            e.mem.set_u32(constraint + 0x10, atoms);
+            vec![world_block, constraint]
+        })
+        .run()
+        .assert_same();
 }

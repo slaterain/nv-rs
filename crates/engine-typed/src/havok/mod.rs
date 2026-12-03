@@ -82,6 +82,7 @@ pub mod hkpworld_d;
 pub mod hkpworld_e;
 pub mod hkpworld_f;
 pub mod hkpworld_g;
+pub mod hkpworld_h;
 pub mod keyframe;
 pub mod maths;
 pub mod mopp;
@@ -231,6 +232,11 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00c7_be20, world::bone_bodies(Ptr, Ptr)),
         entry!(0x00c6_e280, world::controller_radius(Ptr) -> f32),
         entry!(0x00c6_d6b0, world::controller_distance(Ptr, Ptr, u32)),
+        entry!(0x00c9_1c50, hkpworld_h::apply_cinfo(Ptr, Ptr)),
+        entry!(0x00c9_2c70, hkpworld_h::remove_phantom(Ptr, u32)),
+        entry!(0x00c9_2d70, hkpworld_h::init_mt_step(Ptr, u32, f32) -> u32),
+        entry!(0x00c9_7d30, hkpworld_h::add_constraint(Ptr, u32) -> u32),
+        entry!(0x00c9_77c0, hkpworld_h::set_collision_filter(Ptr, u32, u8, u32, u32)),
         entry!(0x00d2_6310, casts::rotate_normal_add_hit(Ptr, Ptr, Ptr)),
         entry!(0x00cb_f860, casts::caster_cast_ray(Ptr, Ptr, Ptr, Ptr, u32, u32)),
         entry!(0x00c9_1f70, casts::world_cast_ray(Ptr, u32, u32)),
