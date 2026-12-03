@@ -16,8 +16,8 @@ use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_typed::havok::{
     self, agents, bodies, bounds, casts, filter, gsk, height_field, hkdataobject_a, hkdataobject_b,
-    hkdataobject_c, hkdataobjectdict_a, hkdataobjectdict_b, hkdataobjectdict_c, keyframe, maths,
-    mopp, motion, objects, shapes, solver, world,
+    hkdataobject_c, hkdataobject_d, hkdataobjectdict_a, hkdataobjectdict_b, hkdataobjectdict_c,
+    keyframe, maths, mopp, motion, objects, shapes, solver, world,
 };
 use std::cell::Cell;
 
@@ -6845,7 +6845,6 @@ fn havok_hk_data_world_dict_find_all_classes() {
         hkdataobjectdict_b::hk_data_world_dict_find_all_classes(Ptr, u32)
     ))
     .hk()
-    .translation_calls_plainly(&[0x00dc_9240])
     .inputs(&[Input::Of(&[0, 2]), Input::Of(&[1, 0])])
     .setup(|e, c| {
         batch_world(e);
@@ -7326,6 +7325,437 @@ fn havok_data_object_dict_as_array() {
         e.mem.set_u32(dict + 0x14, count);
         e.mem.set_u32(dict + 0x18, capacity);
         vec![dict, NAME]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- The data object, array and class handles ----
+
+/// A handle whose implementation is a fresh stand-in object with `words` at `+4`.
+fn data_handle_from(e: &mut Engine, words: &[u32], member: u32) -> u32 {
+    let implementation = data_words_implementation(e, words);
+    data_handle(e, implementation, member)
+}
+
+/// An implementation object whose slots answer from its words (the default stand-in at `+4`).
+fn data_words_implementation(e: &mut Engine, words: &[u32]) -> u32 {
+    object(e, 0x40, &[], words)
+}
+
+/// The class's info slot `0x1c` for the declared member iteration, `(this, index, record)`: logs
+/// its words and writes `index` into the record.
+fn data_record_slot(e: &mut Engine, a: &[u32]) -> Ret {
+    for w in a {
+        log(e, 0x1c00, *w);
+    }
+    e.mem.set_u32(a[2], a[1]);
+    ret(0)
+}
+
+/// The class's parent slot `0x10`: the word at `this + 0x20`.
+fn data_parent_slot(e: &mut Engine, a: &[u32]) -> Ret {
+    log(e, 0x1000, a[0]);
+    ret(e.mem.u32(a[0].wrapping_add(0x20)))
+}
+
+/// The class's member count slot `0x18`: the word at `this + 0x24`.
+fn data_count_slot(e: &mut Engine, a: &[u32]) -> Ret {
+    log(e, 0x1800, a[0]);
+    ret(e.mem.u32(a[0].wrapping_add(0x24)))
+}
+
+/// The class's info slot `0x1c` for `getCinfo`, `(this, index, record)`: copies the five words of
+/// the member's info from `this + 0x40 + index * 0x14` into the record.
+fn data_info_slot(e: &mut Engine, a: &[u32]) -> Ret {
+    log(e, 0x1c01, a[1]);
+    let base = a[0]
+        .wrapping_add(0x40)
+        .wrapping_add(a[1].wrapping_mul(0x14));
+    for k in 0..5 {
+        let w = e.mem.u32(base.wrapping_add(4 * k));
+        e.mem.set_u32(a[2].wrapping_add(4 * k), w);
+    }
+    ret(0)
+}
+
+#[test]
+fn havok_data_array_value_as_object() {
+    // The element; whether the slot's answer is an implementation to take a reference on.
+    Diff::new(entry!(
+        0x00db_aca0,
+        hkdataobject_d::data_array_value_as_object(Ptr, Ptr) -> Ptr
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1, 0x77]), Input::Of(&[0, 1])])
+    .setup(|e, c| {
+        world(e);
+        let target = object(e, 0x20, &[], &[0x1111_1111]);
+        let answer = if c.word(1) == 1 { target } else { 0 };
+        let this = data_handle_from(e, &[answer], c.word(0));
+        let out = block(e, 8, &[0x7777_7777; 2]);
+        vec![this, out]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_data_array_value_as_array() {
+    // The element; whether the slot's answer is an implementation to take a reference on.
+    Diff::new(entry!(
+        0x00db_acd0,
+        hkdataobject_d::data_array_value_as_array(Ptr, Ptr) -> Ptr
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1, 0x77]), Input::Of(&[0, 1])])
+    .setup(|e, c| {
+        world(e);
+        let target = object(e, 0x20, &[], &[0x2222_2222]);
+        let answer = if c.word(1) == 1 { target } else { 0 };
+        let this = data_handle_from(e, &[answer], c.word(0));
+        let out = block(e, 8, &[0x7777_7777; 2]);
+        vec![this, out]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_data_array_value_operator() {
+    // The element; the first word of the other handle.
+    Diff::new(entry!(
+        0x00db_ad00,
+        hkdataobject_d::data_array_value_operator(Ptr, Ptr)
+    ))
+    .hk()
+    .inputs(&[
+        Input::Of(&[0, 1, 0x77]),
+        Input::Of(&[0, 0x1234, 0xffff_ffff]),
+    ])
+    .setup(|e, c| {
+        world(e);
+        let this = data_handle_from(e, &[0x5555_5555], c.word(0));
+        let other = block(e, 4, &[c.word(1)]);
+        vec![this, other]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_data_array_value_operator_ov2() {
+    // The element; the float (a signalling NaN is quieted on the way).
+    Diff::new(entry!(
+        0x00db_ad20,
+        hkdataobject_d::data_array_value_operator_ov2(Ptr, f32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1, 0x77]), Input::F32])
+    .setup(|e, c| {
+        world(e);
+        e.register(VT_FN + 0x34, any_slot);
+        let this = data_handle_from(e, &[0x5555_5555], c.word(0));
+        vec![this, bits(c, 1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_data_array_value_set_vec() {
+    // The element; the vector's word; the word the function never reads.
+    Diff::new(entry!(
+        0x00db_ad60,
+        hkdataobject_d::data_array_value_set_vec(Ptr, u32, u32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1, 0x77]), Input::Word, Input::Word])
+    .setup(|e, c| {
+        world(e);
+        let this = data_handle_from(e, &[0x5555_5555], c.word(0));
+        vec![this, c.word(1), c.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_data_array_value_operator_ov3() {
+    // The element; the value.
+    Diff::new(entry!(
+        0x00db_ada0,
+        hkdataobject_d::data_array_value_operator_ov3(Ptr, u32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1, 0x77]), Input::Word])
+    .setup(|e, c| {
+        world(e);
+        let this = data_handle_from(e, &[0x5555_5555], c.word(0));
+        vec![this, c.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_data_array_value_operator_ov4() {
+    // The element; the value.
+    Diff::new(entry!(
+        0x00db_adc0,
+        hkdataobject_d::data_array_value_operator_ov4(Ptr, u32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1, 0x77]), Input::Word])
+    .setup(|e, c| {
+        world(e);
+        let this = data_handle_from(e, &[0x5555_5555], c.word(0));
+        vec![this, c.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_data_forward_80() {
+    // The two words; the slot's answer.
+    Diff::new(entry!(
+        0x00db_ae10,
+        hkdataobject_d::forward_80(Ptr, u32, u32) -> u32
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1]), Input::Word, Input::Word])
+    .setup(|e, c| {
+        world(e);
+        let this = data_handle_from(e, &[0x1234_5678], c.word(0));
+        vec![this, c.word(1), c.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_data_forward_64() {
+    // The two words; the slot's answer.
+    Diff::new(entry!(
+        0x00db_ae80,
+        hkdataobject_d::forward_64(Ptr, u32, u32) -> u32
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1]), Input::Word, Input::Word])
+    .setup(|e, c| {
+        world(e);
+        let this = data_handle_from(e, &[0x8765_4321], c.word(0));
+        vec![this, c.word(1), c.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_data_array_slot_1c_handle() {
+    // The argument; whether the slot's answer is an implementation to take a reference on.
+    Diff::new(entry!(
+        0x00db_aea0,
+        hkdataobject_d::array_slot_1c_handle(Ptr, Ptr, u32) -> Ptr
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1])])
+    .setup(|e, c| {
+        world(e);
+        e.register(VT_FN + 0x1c, any_slot);
+        let target = object(e, 0x20, &[], &[0x3333_3333]);
+        let answer = if c.word(1) == 1 { target } else { 0 };
+        let this = data_handle_from(e, &[answer], 0);
+        let out = block(e, 8, &[0x7777_7777; 2]);
+        vec![this, out, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_class_get_all_member_info() {
+    // The member count (none, one, three).
+    Diff::new(entry!(
+        0x00db_aed0,
+        hkdataobject_d::class_get_all_member_info(Ptr, Ptr)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1, 3])])
+    .setup(|e, c| {
+        world(e);
+        e.register(VT_FN + 0x28, data_record_slot);
+        let count = c.word(0);
+        e.register(VT_FN + 0x24, data_count_slot);
+        let mut words = [0u32; 9];
+        words[8] = count;
+        let implementation = data_words_implementation(e, &words);
+        let this = block(e, 4, &[implementation]);
+        let base = block(e, 0x60, &[0x8888_8888; 0x18]);
+        let records = block(e, 4, &[base]);
+        vec![this, records]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_class_get_all_declared_member_info() {
+    // The declared member count (none, one, three).
+    Diff::new(entry!(
+        0x00db_af10,
+        hkdataobject_d::class_get_all_declared_member_info(Ptr, Ptr)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1, 3])])
+    .setup(|e, c| {
+        world(e);
+        e.register(VT_FN + 0x1c, data_record_slot);
+        let count = c.word(0);
+        e.register(VT_FN + 0x18, data_count_slot);
+        let mut words = [0u32; 9];
+        words[8] = count;
+        let implementation = data_words_implementation(e, &words);
+        let this = block(e, 4, &[implementation]);
+        let base = block(e, 0x60, &[0x8888_8888; 0x18]);
+        let records = block(e, 4, &[base]);
+        vec![this, records]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The two handles the equality tests compare: A, B (A's low word, another high) and C (another
+/// low, A's high), chosen by `which`; every choice is an implementation object whose slot `0x4`
+/// answers the record holding the handle's two words.
+fn data_equal_operand(e: &mut Engine, which: u32) -> u32 {
+    let words: &[u32] = match which {
+        1 => &[0x1111_1111, 0xaaaa_aaaa],
+        2 => &[0x1111_1111, 0xbbbb_bbbb],
+        _ => &[0x2222_2222, 0xaaaa_aaaa],
+    };
+    let record = block(e, 8, words);
+    let implementation = object(e, 0x40, &[], &[record]);
+    data_handle(e, implementation, 0)
+}
+
+#[test]
+fn havok_object_equal() {
+    // Each side's implementation: equal, the same low word with another high, another low.
+    Diff::new(entry!(
+        0x00db_af50,
+        hkdataobject_d::object_equal(Ptr, Ptr) -> bool
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[1, 2, 3]), Input::Of(&[1, 2, 3])])
+    .setup(|e, c| {
+        world(e);
+        vec![
+            data_equal_operand(e, c.word(0)),
+            data_equal_operand(e, c.word(1)),
+        ]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_object_not_equal() {
+    // Each side's implementation: equal, the same low word with another high, another low.
+    Diff::new(entry!(
+        0x00db_af90,
+        hkdataobject_d::object_not_equal(Ptr, Ptr) -> bool
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[1, 2, 3]), Input::Of(&[1, 2, 3])])
+    .setup(|e, c| {
+        world(e);
+        vec![
+            data_equal_operand(e, c.word(0)),
+            data_equal_operand(e, c.word(1)),
+        ]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_object_value_as_array() {
+    // The member; whether the slot's answer is an implementation to take a reference on.
+    Diff::new(entry!(
+        0x00db_afb0,
+        hkdataobject_d::object_value_as_array(Ptr, Ptr) -> Ptr
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1, 0x77]), Input::Of(&[0, 1])])
+    .setup(|e, c| {
+        world(e);
+        let target = object(e, 0x20, &[], &[0x4444_4444]);
+        let answer = if c.word(1) == 1 { target } else { 0 };
+        let this = data_handle_from(e, &[answer], c.word(0));
+        let out = block(e, 8, &[0x7777_7777; 2]);
+        vec![this, out]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_class_get_cinfo() {
+    // The member count; the array's capacity; whether there is a parent; whether a member's
+    // object is null. The class's implementation answers through its words: parent +0x20, count
+    // +0x24, info table +0x40.
+    Diff::new(entry!(
+        0x00db_afe0,
+        hkdataobject_d::class_get_cinfo(Ptr, Ptr)
+    ))
+    .hk()
+    .inputs(&[
+        Input::Of(&[0, 1, 3]),
+        Input::Of(&[0, 2, 5]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+    ])
+    .setup(|e, c| {
+        world(e);
+        batch_world(e);
+        e.register(0x00ec_44d0, words_slot);
+        e.register(VT_FN + 0x10, data_parent_slot);
+        e.register(VT_FN + 0x18, data_count_slot);
+        e.register(VT_FN + 0x1c, data_info_slot);
+        let count = c.word(0);
+        let parent = if c.word(2) == 1 {
+            object(e, 0x10, &[], &[0x2222_2222])
+        } else {
+            0
+        };
+        let member_object = object(e, 0x10, &[], &[0x3333_3333]);
+        let implementation = object(e, 0x40 + 0x14 * count, &[], &[0x1111_1111]);
+        let this = data_handle(e, implementation, 0);
+        e.mem.set_u32(implementation + 0x20, parent);
+        e.mem.set_u32(implementation + 0x24, count);
+        for i in 0..count {
+            let at = implementation + 0x40 + 0x14 * i;
+            e.mem.set_u32(at, 0xa000 + i);
+            e.mem.set_u32(at + 4, 0xb000 + i);
+            e.mem.set_u32(at + 8, 0xc000 + i);
+            e.mem.set_u32(
+                at + 0xc,
+                if c.word(3) == 1 && i % 2 == 0 {
+                    0
+                } else {
+                    member_object
+                },
+            );
+            e.mem.set_u32(at + 0x10, 0xd000 + i);
+        }
+        let out = block(e, 0x20, &[0x7777_7777; 8]);
+        let records = block(e, 0x80, &[0x6666_6666; 0x20]);
+        e.mem.set_u32(out + 0xc, records);
+        e.mem.set_u32(out + 0x10, 0);
+        e.mem.set_u32(out + 0x14, c.word(1));
+        vec![this, out]
     })
     .run()
     .assert_same();
