@@ -5772,23 +5772,28 @@ fn havok_data_object_destructor() {
 
 #[test]
 fn havok_data_object_get_handle() {
-    // No implementation or one; the two words of the record it answers with.
+    // A null implementation, a separate returned record, or a record overlapping the output.
     Diff::new(entry!(
         0x00db_a810,
         hkdataobject_a::hk_data_object_get_handle(Ptr, Ptr) -> Ptr
     ))
     .hk()
-    .inputs(&[Input::Of(&[0]), Input::Word, Input::Word])
+    .inputs(&[Input::Of(&[0, 1, 2]), Input::Word, Input::Word])
     .setup(|e, c| {
         world(e);
-        let record = block(e, 8, &[c.word(1), c.word(2)]);
+        let buffer = block(e, 12, &[0x7777_7777, c.word(1), c.word(2)]);
+        let record = buffer + 4;
         let implementation = if c.word(0) == 0 {
             0
         } else {
-            implementation(e, record, 1, 1)
+            object(e, 0x20, &[], &[record])
         };
         let this = handle(e, implementation);
-        let out = block(e, 8, &[0x7777_7777; 2]);
+        let out = if c.word(0) == 2 {
+            buffer
+        } else {
+            block(e, 8, &[0x7777_7777; 2])
+        };
         vec![this, out]
     })
     .run()
