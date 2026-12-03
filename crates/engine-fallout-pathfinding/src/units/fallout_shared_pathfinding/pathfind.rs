@@ -1523,7 +1523,7 @@ pub fn fn_006d0900(
         scope_enter(e, timer, 0x6a);
         let kind = e.vcall(request.addr(), 0x10, &args![]).u32();
         let found = match kind {
-            0 => fn_006d0b10(e, request, solution),
+            0 => e.call(0x006d_0b10, &args![request, solution]).bool(),
             3 => fn_006d0be0(e, request, solution),
             4 => fn_006d1c60(e, request, solution),
             5 => fn_006d1660(e, request, solution),
@@ -1550,7 +1550,7 @@ pub fn fn_006d0b10(
         let solver = f.at(-0x40);
         e.call(BASE_SOLVER_CONSTRUCT, &args![solver, request, solution]);
         let found = e.call(BASE_SOLVER_RUN, &args![solver]).bool();
-        fn_006d0b80(e, Ptr::new(solver));
+        e.call(0x006d_0b80, &args![Ptr::<()>::new(solver)]);
         found
     })
 }
@@ -2093,7 +2093,9 @@ pub fn fn_006d1660(
                 &args![location, center, info, last_triangle],
             );
             e.call(0x006d_1bc0, &args![copy, location]);
-            let solved = fn_006d0900(e, Ptr::new(copy), solution);
+            let solved = e
+                .call(0x006d_0900, &args![Ptr::<()>::new(copy), solution])
+                .bool();
             e.mem.set_u8(succeeded, solved as u8);
             e.call(LOCATION_DESTRUCT, &args![location]);
             e.call(REQUEST_COPY_DESTRUCT, &args![copy]);
@@ -2668,7 +2670,7 @@ pub fn fn_006d23d0(
                 .call(REQUEST_ABSOLUTE_MAXIMUM_DISTANCE, &args![request])
                 .f64();
             fallback_result = Some(if (length as f64) > bound {
-                fn_006d0b10(e, request, solution)
+                e.call(0x006d_0b10, &args![request, solution]).bool()
             } else {
                 false
             });
@@ -2842,7 +2844,7 @@ pub fn fn_006d2c80(
     with_frame(e, 0x240, |e, f| {
         let timer = f.at(-0x1c);
         scope_enter(e, timer, 0x322);
-        if !fn_006d0b10(e, request, solution) {
+        if !e.call(0x006d_0b10, &args![request, solution]).bool() {
             scope_leave(e, timer);
             return false;
         }
@@ -2891,7 +2893,12 @@ pub fn fn_006d2c80(
                 e.call(0x006d_1bc0, &args![copy, cover_target]);
                 let result = f.at(-0x1d4);
                 e.call(SOLUTION_CONSTRUCT, &args![result]);
-                let solved = fn_006d0b10(e, Ptr::new(copy), Ptr::new(result));
+                let solved = e
+                    .call(
+                        0x006d_0b10,
+                        &args![Ptr::<()>::new(copy), Ptr::<()>::new(result)],
+                    )
+                    .bool();
                 if solved {
                     let cover_point = e.call(COVERED_MOVE_COVER_POINT, &args![copy]).u32();
                     e.call(0x006d30b0, &args![request, Ptr::<()>::new(cover_point)]);
@@ -3422,7 +3429,12 @@ pub fn fn_006d3b40(e: &mut Engine, request: Ptr<PathingRequest>, out: Ptr) -> bo
         let solution = f.at(-0x21ac);
         e.call(SOLUTION_CONSTRUCT, &args![solution]);
         let mut result = false;
-        if fn_006d0b10(e, Ptr::new(copy), Ptr::new(solution)) {
+        if e.call(
+            0x006d_0b10,
+            &args![Ptr::<()>::new(copy), Ptr::<()>::new(solution)],
+        )
+        .bool()
+        {
             let minimum = e.call(0x006d_2c20, &args![request]).f32();
             let node_count = e.call(SOLUTION_NODE_COUNT, &args![solution]).u32();
             let last_index = node_count.wrapping_sub(1) as f32;
@@ -3594,7 +3606,7 @@ pub fn fn_006d4120(e: &mut Engine, location: Ptr, limit: u32, out: Ptr) -> u32 {
                         continue;
                     }
                     let candidate = f.at(-0x94);
-                    fn_006d4550(e, Ptr::new(candidate));
+                    e.call(0x006d_4550, &args![Ptr::<()>::new(candidate)]);
                     let navmesh =
                         typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, holder));
                     e.mem.set_u32(candidate, navmesh);
@@ -4270,7 +4282,7 @@ pub fn fn_006d5340(
                 &args![solver, argument_3, argument_4],
             )
             .u32();
-        fn_006d0b80(e, Ptr::new(solver));
+        e.call(0x006d_0b80, &args![Ptr::<()>::new(solver)]);
         result
     })
 }
@@ -4288,7 +4300,7 @@ pub fn fn_006d53b0(
         let solver = f.at(-0x40);
         e.call(BASE_SOLVER_CONSTRUCT, &args![solver, request, solution]);
         let result = e.call(BASE_SOLVER_METHOD_006C93D0, &args![solver]).u32();
-        fn_006d0b80(e, Ptr::new(solver));
+        e.call(0x006d_0b80, &args![Ptr::<()>::new(solver)]);
         result
     })
 }
@@ -4309,7 +4321,7 @@ pub fn fn_006d5420(
         let result = e
             .call(BASE_SOLVER_METHOD_006C93F0, &args![solver, argument_3])
             .u32();
-        fn_006d0b80(e, Ptr::new(solver));
+        e.call(0x006d_0b80, &args![Ptr::<()>::new(solver)]);
         result
     })
 }
@@ -7676,7 +7688,7 @@ pub fn pathing_profile_pathing(
                     e.call(0x006d_ae60, &args![results]);
                     fn_006d62e0(e, Ptr::new(request), Ptr::new(results));
                     e.call(0x006d_ae90, &args![results]);
-                    fn_006dad70(e, Ptr::new(request));
+                    e.call(0x006d_ad70, &args![Ptr::<()>::new(request)]);
                 }
                 2 => {
                     let worldspace = e.call(LOCATION_GET_WORLDSPACE, &args![location]).u32();
@@ -7695,7 +7707,10 @@ pub fn pathing_profile_pathing(
                     e.call(0x006d_1bc0, &args![request, target]);
                     let solution = f.at(-0x21c);
                     e.call(SOLUTION_CONSTRUCT, &args![solution]);
-                    fn_006d0b10(e, Ptr::new(request), Ptr::new(solution));
+                    e.call(
+                        0x006d_0b10,
+                        &args![Ptr::<()>::new(request), Ptr::<()>::new(solution)],
+                    );
                     e.call(SOLUTION_DESTRUCT, &args![solution]);
                     e.call(REQUEST_COPY_DESTRUCT, &args![request]);
                     e.call(LOCATION_DESTRUCT, &args![target]);
@@ -8299,7 +8314,7 @@ pub fn fn_006dbab0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// PDB): runs the destructor `fn_006db350` and, when bit 0 of `flags` is
 /// set, frees the object. Returns `this`.
 pub fn fn_006dbae0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_006db350(e, this);
+    e.call(0x006d_b350, &args![this]);
     if flags & 1 != 0 {
         e.call(MEMORY_FREE, &args![this]);
     }

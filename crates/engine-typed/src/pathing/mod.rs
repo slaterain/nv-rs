@@ -75,6 +75,7 @@ pub mod pathfind_cover_objects;
 pub mod pathfind_los_fields;
 pub mod pathfind_misc;
 pub mod pathfind_request_fields;
+pub mod pathfind_solvers_a;
 pub mod pause_control;
 pub mod point;
 pub mod pov;
@@ -711,6 +712,19 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006d_bc30, pathfind_array_entries::float_scrap_array_scalar_deleting_dtor(Ptr, u32) -> Ptr),
         entry!(0x006d_bc60, pathfind_array_entries::crossed_triangle_array_scalar_deleting_dtor(Ptr, u32) -> Ptr),
         entry!(0x006d_bc90, pathfind_array_entries::crossed_triangle_scrap_array_scalar_deleting_dtor(Ptr, u32) -> Ptr),
+        // The pathfind solvers' dispatch, base solver and its destructor, the safe straight-line
+        // request's destructor, the path point constructor, the scrap array's destructor and the
+        // path point array's append.
+        entry!(0x006d_0900, pathfind_solvers_a::solve_request(Ptr<PathingRequest>, Ptr) -> bool),
+        entry!(0x006d_0b10, pathfind_solvers_a::solve_base(Ptr<PathingRequest>, Ptr) -> bool),
+        entry!(0x006d_0b80, pathfind_solvers_a::base_solver_destruct(Ptr)),
+        entry!(0x006d_3b20, pathfind_solvers_a::safe_straight_line_destruct(Ptr<PathingRequest>)),
+        entry!(0x006d_4550, pathfind_solvers_a::path_point_construct(Ptr) -> Ptr),
+        entry!(0x006d_5340, pathfind_solvers_a::solve_base_with_arguments(Ptr<PathingRequest>, Ptr, u32, u32) -> u32),
+        entry!(0x006d_53b0, pathfind_solvers_a::solve_base_no_arguments(Ptr<PathingRequest>, Ptr) -> u32),
+        entry!(0x006d_ad70, pathfind_solvers_a::request_base_destruct(Ptr)),
+        entry!(0x006d_b350, pathfind_solvers_a::scrap_array_destruct(Ptr)),
+        entry!(0x006d_b450, pathfind_solvers_a::path_point_array_add(Ptr, Ptr) -> u32),
         // The manager's task-data delete, task read lock, message queue and message lifecycle.
         entry!(0x006e_9c90, manager_events::task_data_scalar_delete(Ptr, u32) -> Ptr),
         // The manager's yield flag and completion result.
