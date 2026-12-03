@@ -5981,11 +5981,10 @@ fn result_record(e: &mut Engine) -> u32 {
     block(e, 0x10, &[0xaaaa_aaaa; 4])
 }
 
-/// A class's member-info slot (+0x28): logs the index and the record, and writes the index into
-/// the record's third word.
+/// The member-info slot logs the index and copies the class fixture's type into the record.
 fn member_info_slot(e: &mut Engine, a: &[u32]) -> Ret {
     log(e, 0x28, a[1]);
-    e.mem.set_u32(a[2] + 8, a[1]);
+    e.mem.set_u32(a[2] + 8, e.mem.u32(a[0] + 8));
     ret(0)
 }
 
@@ -6103,7 +6102,7 @@ fn havok_data_object_value_get_type() {
         hkdataobject_b::hk_data_object_value_get_type(Ptr) -> u32
     ))
     .hk()
-    .inputs(&[Input::Of(&[0, 1])])
+    .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 3, 0x10])])
     .local_at(VT_FN + 0x28, 2, 0x14)
     .setup(|e, c| {
         world(e);
@@ -6111,7 +6110,7 @@ fn havok_data_object_value_get_type() {
         if c.word(0) == 0 {
             vec![block(e, 8, &[0, DATA_MEMBER])]
         } else {
-            let class = object(e, 0x40, &[], &[5]);
+            let class = object(e, 0x40, &[], &[5, c.word(1)]);
             let implementation = object(e, 0x40, &[], &[class]);
             vec![block(e, 8, &[implementation, DATA_MEMBER])]
         }
