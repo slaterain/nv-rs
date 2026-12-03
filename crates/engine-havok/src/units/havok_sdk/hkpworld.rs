@@ -3631,7 +3631,7 @@ pub fn hkp_world_update_collision_filter_on_world(
             let phantom = e
                 .mem
                 .u32(phantoms.wrapping_add((index as u32).wrapping_mul(4)));
-            hkp_world_update_collision_filter_on_phantom(e, this, phantom, flag);
+            e.call(0x00c9_44a0, &args![this, phantom, flag]);
             index += 1;
         }
     } else {
