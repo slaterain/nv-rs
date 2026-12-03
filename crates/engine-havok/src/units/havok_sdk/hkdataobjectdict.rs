@@ -1604,7 +1604,7 @@ pub fn fn_00dc7750(e: &mut Engine, this: Ptr<ObjectTracker>) {
         e.mem.set_u32(classes, classes_base);
         e.mem.set_u32(classes + 0xc, classes_base);
         e.mem.set_u32(classes + 8, 0x8000_0040);
-        fn_00dc8fc0(e, tracker_address + tracker::DERIVED_MAP);
+        e.call(0x00dc_8fc0, &args![tracker_address + tracker::DERIVED_MAP]);
         e.mem.set_u32(tracker_address + 0x2c, 0);
         let object_map = tracker_address + tracker::OBJECT_MAP;
         string_map_for_each(e, tracker_address + tracker::CLASS_MAP, |e, class| {
