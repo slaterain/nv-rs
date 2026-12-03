@@ -33,7 +33,7 @@ use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_core::typed::leaf;
 use engine_typed::speedtree::{
     self, branch, indexedgeometry, speedtreert_a, speedtreert_b, speedtreert_c, speedtreert_d,
-    speedtreert_g,
+    speedtreert_e, speedtreert_g,
 };
 use engine_typed::{crt, forms, scene};
 
@@ -5230,4 +5230,269 @@ fn speedtreert_set_error() {
         })
         .run()
         .assert_same();
+}
+
+// ---- CSpeedTreeRT (speedtreert_e) ----
+
+#[test]
+fn speedtree_parse_error_deleting_destruct() {
+    // The delete flag's bit clear and set, with other bits around it.
+    Diff::new(entry!(
+        0x00b0_9730,
+        speedtreert_e::parse_error_deleting_destruct(Ptr, u32) -> Ptr
+    ))
+    .tree()
+    .inputs(&[Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, c| {
+        world(e);
+        e.register_double(STRING_TIDY, |e, a| logged(e, a, 0xa730));
+        e.register_double(EXCEPTION_DESTRUCT, |e, a| logged(e, a, 0x79a1));
+        e.register_double(DEALLOCATE, |e, a| logged(e, a, 0x4060));
+        vec![
+            block(
+                e,
+                0x20,
+                &[0x1111_2222, 0, 0, 0x3333_4444, 0, 0, 0x5555_6666],
+            ),
+            c.word(0),
+        ]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtree_transform_collision_shapes() {
+    // An empty shape vector, then one of each shape type (0, 1, 2 and an unknown one), each
+    // moved through the matrix and scaled by its diagonal.
+    Diff::new(entry!(
+        0x00b0_4db0,
+        speedtreert_e::transform_collision_shapes(Ptr, Ptr)
+    ))
+    .tree()
+    .inputs(&[Input::Flag])
+    .max_calls(100_000)
+    .setup(|e, c| {
+        world(e);
+        e.register_double(0x00b1_0430, |e, a| {
+            let proxy = e.mem.u32(a[2]);
+            e.mem.set_u32(a[0], proxy);
+            e.mem.set_u32(a[0] + 4, a[1]);
+            Ret::default()
+        });
+        e.register_double(0x00b0_eca0, |e, a| {
+            ret(u32::from(e.mem.u32(a[0] + 4) == e.mem.u32(a[1] + 4)))
+        });
+        let at = block(e, 0x20, &[]);
+        if c.word(0) == 0 {
+            vector(e, at, 0x1c, &[], 0);
+        } else {
+            let word = |value: f32| value.to_bits();
+            let shapes: [[u32; 7]; 4] = [
+                [
+                    0,
+                    word(1.0),
+                    word(2.0),
+                    word(3.0),
+                    word(1.5),
+                    word(2.5),
+                    word(3.5),
+                ],
+                [
+                    1,
+                    word(-1.0),
+                    word(0.5),
+                    word(4.0),
+                    word(2.0),
+                    word(-2.0),
+                    word(0.25),
+                ],
+                [
+                    2,
+                    word(0.25),
+                    word(8.0),
+                    word(-3.0),
+                    word(4.0),
+                    word(5.0),
+                    word(-6.0),
+                ],
+                [
+                    7,
+                    word(9.0),
+                    word(10.0),
+                    word(11.0),
+                    word(12.0),
+                    word(13.0),
+                    word(14.0),
+                ],
+            ];
+            let refs: Vec<&[u32]> = shapes.iter().map(|shape| shape.as_slice()).collect();
+            vector(e, at, 0x1c, &refs, 4);
+        }
+        let mut m = [0u32; 16];
+        for (i, word) in m.iter_mut().enumerate() {
+            *word = ((i as f32) * 0.5 - 1.0).to_bits();
+        }
+        m[0] = 1.25f32.to_bits();
+        m[5] = 2.5f32.to_bits();
+        m[10] = (-1.5f32).to_bits();
+        let matrix = block(e, 0x40, &m);
+        vec![at, matrix]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtreert_set_wind_strength() {
+    // A strength below zero (the error path) and one at or above it; the second and third values
+    // as given or the sentinel; the wind methods 1 or not; rocking leaves; geometries or none.
+    Diff::new(entry!(
+        0x00b0_7b00,
+        speedtreert_e::set_wind_strength(Ptr, f32, f32, f32) -> f32
+    ))
+    .tree()
+    .inputs(&[Input::F32, Input::Of(&[0, 1, 2, 4, 8, 16, 0x1c, 0x1f])])
+    .float_sweep(8)
+    .setup(|e, c| {
+        world(e);
+        error_doubles(e);
+        e.register_double(0x00b3_7470, |_, _| ret_f(f64::from(1.5f32)));
+        e.register_double(0x00b2_7820, quiet);
+        let scenario = c.word(1);
+        let wind = block(e, 0x20, &[]);
+        e.mem.set_u32(wind, 2.0f32.to_bits());
+        e.mem.set_u32(wind + 4, 3.0f32.to_bits());
+        if scenario & 4 != 0 {
+            e.mem.set_u32(wind + 8, 1);
+            e.mem.set_u32(wind + 0xc, 1);
+            e.mem.set_u32(wind + 0x10, 1);
+        }
+        e.mem.set_u8(wind + 0x14, u8::from(scenario & 8 != 0));
+        let geometry = |e: &mut Engine| {
+            let g = block(e, 0x20, &[]);
+            e.mem.set_u8(g + 0x12, 1);
+            g
+        };
+        let (branch, frond, leaf) = if scenario & 16 != 0 {
+            (0, 0, 0)
+        } else {
+            (geometry(e), geometry(e), geometry(e))
+        };
+        let tree = speedtree_tree(
+            e,
+            &[(0x04, branch), (0x08, leaf), (0x10, wind), (0x60, frond)],
+        );
+        let sentinel = (-1.0f32).to_bits();
+        let second = if scenario & 1 != 0 {
+            sentinel
+        } else {
+            0.5f32.to_bits()
+        };
+        let third = if scenario & 2 != 0 {
+            sentinel
+        } else {
+            4.0f32.to_bits()
+        };
+        vec![tree, bits(c, 0), second, third]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtreert_set_camera() {
+    // Both outputs (one or both null), and new values equal to the stored camera or differing in
+    // one part; the maths gets a finite and a NaN direction component.
+    Diff::new(entry!(0x00b0_6c10, speedtreert_e::set_camera(u32, u32)))
+        .tree()
+        .translation_calls_plainly(&[0x00b0_8ec0])
+        .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Of(&[0, 1, 2, 3, 4])])
+        .setup(|e, c| {
+            world(e);
+            error_doubles(e);
+            e.map(0x0102_3000, 0x1000);
+            e.mem.set_u32(0x011a_d11c, 0.25f32.to_bits());
+            e.mem.set_u32(0x011a_d120, 1.5f32.to_bits());
+            e.mem.set_u32(0x0102_3cd8, 2.0f32.to_bits());
+            e.mem.set_u32(0x010a_4d88, 0.75f32.to_bits());
+            e.register_double(0x00b2_7080, quiet);
+            e.register_double(0x00ec_9610, |_, _| ret_f(0.6));
+            e.register_double(0x00fd_f05c, quiet);
+            e.register_double(0x00fd_f100, quiet);
+            e.register_double(0x00b1_0430, |e, a| {
+                let proxy = e.mem.u32(a[2]);
+                e.mem.set_u32(a[0], proxy);
+                e.mem.set_u32(a[0] + 4, a[1]);
+                Ret::default()
+            });
+            e.register_double(0x00b0_eca0, |e, a| {
+                ret(u32::from(e.mem.u32(a[0] + 4) == e.mem.u32(a[1] + 4)))
+            });
+            let stored_position = [1.0f32, 2.0, 3.0];
+            let stored_direction = [0.5f32, 0.25, 0.125];
+            for i in 0..3u32 {
+                e.mem
+                    .set_u32(0x011f_8e9c + 4 * i, stored_position[i as usize].to_bits());
+                e.mem
+                    .set_u32(0x011f_8eac + 4 * i, stored_direction[i as usize].to_bits());
+            }
+            let mut position = stored_position;
+            let mut direction = stored_direction;
+            let differ = c.word(1);
+            if differ & 1 != 0 {
+                position[0] += 0.5;
+            }
+            if differ & 2 != 0 {
+                direction[0] += 0.5;
+            }
+            if differ == 4 {
+                direction[2] = f32::NAN;
+            }
+            let position_out = if c.word(0) & 1 != 0 {
+                block(e, 12, &position.map(f32::to_bits))
+            } else {
+                0
+            };
+            let direction_out = if c.word(0) & 2 != 0 {
+                block(e, 12, &direction.map(f32::to_bits))
+            } else {
+                0
+            };
+            vec![position_out, direction_out]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn speedtree_get_frond_geometry() {
+    // No frond geometry (SetError); then a frond geometry, with the discrete flag off and on.
+    Diff::new(entry!(
+        0x00b0_b920,
+        speedtreert_e::get_frond_geometry(Ptr, u32, i16)
+    ))
+    .tree()
+    .translation_calls_plainly(&[0x00b0_85a0, TRANSITION_VALUES])
+    .inputs(&[Input::Of(&[0, 1]), Input::Flag, Input::Flag])
+    .max_cases(12)
+    .max_calls(100_000)
+    .setup(|e, c| {
+        world(e);
+        error_doubles(e);
+        e.map(0x0102_3000, 0x1000);
+        e.mem.set_u32(0x0102_3cd8, 255.0f32.to_bits());
+        e.mem.set_u32(0x0101_1590, 0x3f00_0000);
+        let (tree, _) = branch_geometry_tree(e);
+        let geometry = e.mem.u32(tree + 0x04);
+        e.mem.set_u32(tree + 0x60, geometry);
+        if c.word(2) == 0 {
+            e.mem.set_u32(tree + 0x60, 0);
+        }
+        e.mem.set_u8(DISCRETE_LEAF_LOD_FLAG, c.word(1) as u8);
+        let out = block(e, 0x80, &[]);
+        vec![tree, out, c.word(0)]
+    })
+    .run()
+    .assert_same();
 }

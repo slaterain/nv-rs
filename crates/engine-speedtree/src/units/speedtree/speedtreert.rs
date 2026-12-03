@@ -371,7 +371,7 @@ pub fn c_speed_tree_rt_compute(
                     e.call(0x00b2_fc50, &args![geometry, local]);
                     let collision = e.get(this, CSpeedTreeRT::m_pCollisionObjects);
                     if !collision.is_null() {
-                        fn_00b04db0(e, collision, local);
+                        e.call(0x00b0_4db0, &args![collision, local]);
                     }
                 });
             }
@@ -2795,7 +2795,7 @@ pub fn fn_00b0ab20(
             e.call(0x00b0_b1d0, &args![this, out, branch_lod as i16]);
         }
         if flags & 2 != 0 {
-            c_speed_tree_rt_get_frond_geometry(e, this, out, frond_lod as i16);
+            e.call(0x00b0_b920, &args![this, out, frond_lod as i16]);
         }
         if flags & 4 != 0 {
             fn_00b0bc00(e, this, out, leaf_lod as i16);

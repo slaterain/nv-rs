@@ -27,6 +27,7 @@ pub mod speedtreert_a;
 pub mod speedtreert_b;
 pub mod speedtreert_c;
 pub mod speedtreert_d;
+pub mod speedtreert_e;
 pub mod speedtreert_g;
 
 /// This family's bit: what each `typed_call!` of it names.
@@ -191,5 +192,11 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         // the tree's transient data release and `SetError`.
         entry!(0x00b0_87d0, speedtreert_g::free_transient_data(Ptr)),
         entry!(0x00b0_9270, speedtreert_g::set_error(u32)),
+        // the Xbox PDB unit `SpeedTree/speedtreert`, fifth group.
+        entry!(0x00b0_6c10, speedtreert_e::set_camera(u32, u32)),
+        entry!(0x00b0_4db0, speedtreert_e::transform_collision_shapes(Ptr, Ptr)),
+        entry!(0x00b0_7b00, speedtreert_e::set_wind_strength(Ptr, f32, f32, f32) -> f32),
+        entry!(0x00b0_9730, speedtreert_e::parse_error_deleting_destruct(Ptr, u32) -> Ptr),
+        entry!(0x00b0_b920, speedtreert_e::get_frond_geometry(Ptr, u32, i16)),
     ]
 }
