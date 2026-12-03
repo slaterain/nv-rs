@@ -75,6 +75,7 @@ pub mod casts;
 pub mod filter;
 pub mod gsk;
 pub mod height_field;
+pub mod hkpworld_a;
 pub mod keyframe;
 pub mod maths;
 pub mod mopp;
@@ -231,5 +232,20 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00c7_f750, maths::set_mul3(Ptr, Ptr, Ptr)),
         entry!(0x00cb_32a0, bodies::rigid_t_centre_in_world(Ptr, Ptr) -> Ptr),
         entry!(0x00d8_d030, solver::solve_constraints(u32, u32, u32, u32) -> u32),
+        entry!(0x00c9_1000, hkpworld_a::copy_gravity(Ptr, Ptr)),
+        entry!(0x00c9_1020, hkpworld_a::current_time(Ptr) -> f32),
+        entry!(0x00c9_1030, hkpworld_a::current_psi_time(Ptr) -> f32),
+        entry!(0x00c9_10a0, hkpworld_a::nothing_10a0(Ptr, u32)),
+        entry!(0x00c9_10b0, hkpworld_a::check_determinism(Ptr)),
+        entry!(0x00c9_1110, hkpworld_a::broad_phase_border(Ptr) -> Ptr),
+        entry!(0x00c9_11a0, hkpworld_a::nothing_11a0(Ptr)),
+        entry!(0x00c9_11f0, hkpworld_a::lock_island_constraint_update(Ptr, u32)),
+        entry!(0x00c9_1230, hkpworld_a::unlock_island_constraint_update(Ptr, u32)),
+        entry!(0x00c9_1700, hkpworld_a::null_action_listener(Ptr, u32)),
+        entry!(0x00c9_1750, hkpworld_a::null_constraint_listener(Ptr, u32)),
+        entry!(0x00c9_17a0, hkpworld_a::null_entity_listener(Ptr, u32)),
+        entry!(0x00c9_17f0, hkpworld_a::null_phantom_listener(Ptr, u32)),
+        entry!(0x00c9_1840, hkpworld_a::null_island_activation_listener(Ptr, u32)),
+        entry!(0x00c9_3570, hkpworld_a::memory_watch_dog(Ptr) -> Ptr),
     ]
 }

@@ -1633,7 +1633,7 @@ pub fn fn_00c928c0(e: &mut Engine, world: Ptr<HkpWorld>, system: Ptr) {
 /// (`00d064f0`), skipping those equal to one of the six words at +0x18..+0x2c of the broad
 /// phase border (+0x1bc) when the world has one.
 pub fn fn_00c92950(e: &mut Engine, world: Ptr<HkpWorld>, system: Ptr) {
-    let border = fn_00c91110(e, world).addr();
+    let border = e.call(0x00c9_1110, &args![world]).u32();
     let mut index = 0i32;
     while index < e.get(world, HkpWorld::m_phantomsSize) {
         let data = e.get(world, HkpWorld::m_phantoms).addr();

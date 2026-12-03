@@ -15,8 +15,8 @@ use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_typed::havok::{
-    self, agents, bodies, bounds, casts, filter, gsk, height_field, keyframe, maths, mopp, motion,
-    objects, shapes, solver, world,
+    self, agents, bodies, bounds, casts, filter, gsk, height_field, hkpworld_a, keyframe, maths,
+    mopp, motion, objects, shapes, solver, world,
 };
 use std::cell::Cell;
 
@@ -5471,4 +5471,256 @@ fn havok_solve_constraints_rounding() {
             .run()
             .assert_same();
     });
+}
+
+// ---- hkpWorld's accessors and no-ops (hkpworld_a) ----
+
+/// An `hkpWorld` (0x350 bytes) with the words at `fields` (offset, value) set.
+fn hkp_world(e: &mut Engine, fields: &[(u32, u32)]) -> u32 {
+    let world = block(e, 0x350, &[0x5555_5555; 0xd4]);
+    for (offset, value) in fields {
+        e.mem.set_u32(world + offset, *value);
+    }
+    world
+}
+
+#[test]
+fn havok_world_copy_gravity() {
+    // The source's words; the world's gravity vector is overwritten with them.
+    Diff::new(entry!(0x00c9_1000, hkpworld_a::copy_gravity(Ptr, Ptr)))
+        .hk()
+        .inputs(&[Input::Of(&[0, ONE, SIGN, 0x7f80_0001])])
+        .setup(|e, c| {
+            let world = hkp_world(
+                e,
+                &[
+                    (0x10, 0x1111_1111),
+                    (0x14, 0x2222_2222),
+                    (0x18, 0x3333_3333),
+                    (0x1c, 0x4444_4444),
+                ],
+            );
+            let source = block(e, 0x10, &[c.word(0), 0x1234_5678, !c.word(0), 0x9abc_def0]);
+            vec![world, source]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_world_current_time() {
+    // The simulation's float at +0x14, through the x87 (a signalling NaN is quieted).
+    Diff::new(entry!(0x00c9_1020, hkpworld_a::current_time(Ptr) -> f32))
+        .hk()
+        .inputs(&[Input::F32])
+        .setup(|e, c| {
+            let simulation = block(e, 0x20, &[0x5555_5555; 8]);
+            e.mem.set_u32(simulation + 0x14, bits(c, 0));
+            e.mem.set_u32(simulation + 0x18, 0x4242_4242);
+            vec![hkp_world(e, &[(0x08, simulation)])]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_world_current_psi_time() {
+    // The simulation's float at +0x18, through the x87 (a signalling NaN is quieted).
+    Diff::new(entry!(0x00c9_1030, hkpworld_a::current_psi_time(Ptr) -> f32))
+        .hk()
+        .inputs(&[Input::F32])
+        .setup(|e, c| {
+            let simulation = block(e, 0x20, &[0x5555_5555; 8]);
+            e.mem.set_u32(simulation + 0x14, 0x4242_4242);
+            e.mem.set_u32(simulation + 0x18, bits(c, 0));
+            vec![hkp_world(e, &[(0x08, simulation)])]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_world_nothing_10a0() {
+    // Does nothing, whatever the world and the stack word.
+    Diff::new(entry!(0x00c9_10a0, hkpworld_a::nothing_10a0(Ptr, u32)))
+        .hk()
+        .inputs(&[Input::Word, Input::Of(&[0, 1, u32::MAX])])
+        .setup(|_e, c| vec![c.word(0), c.word(1)])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_world_check_determinism() {
+    // Does nothing, whatever the world.
+    Diff::new(entry!(0x00c9_10b0, hkpworld_a::check_determinism(Ptr)))
+        .hk()
+        .inputs(&[Input::Word])
+        .setup(|_e, c| vec![c.word(0)])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_world_broad_phase_border() {
+    // The border at +0x1bc: a word or none.
+    Diff::new(entry!(0x00c9_1110, hkpworld_a::broad_phase_border(Ptr) -> Ptr))
+        .hk()
+        .inputs(&[Input::Of(&[0, 0x1000, 0xffff_ffff])])
+        .setup(|e, c| vec![hkp_world(e, &[(0x1bc, c.word(0))])])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_world_nothing_11a0() {
+    // Does nothing, whatever the world.
+    Diff::new(entry!(0x00c9_11a0, hkpworld_a::nothing_11a0(Ptr)))
+        .hk()
+        .inputs(&[Input::Word])
+        .setup(|_e, c| vec![c.word(0)])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_world_lock_island_constraint_update() {
+    // The critical section at +0xb8: there or none; the unused stack word covered too.
+    Diff::new(entry!(
+        0x00c9_11f0,
+        hkpworld_a::lock_island_constraint_update(Ptr, u32)
+    ))
+    .hk()
+    .inputs(&[Input::Flag])
+    .setup(|e, c| {
+        let section = if c.word(0) == 1 {
+            block(e, 0x20, &[0; 8])
+        } else {
+            0
+        };
+        vec![hkp_world(e, &[(0xb8, section)]), 0x1234]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_world_unlock_island_constraint_update() {
+    // The critical section at +0xb8: there or none; the unused stack word covered too.
+    Diff::new(entry!(
+        0x00c9_1230,
+        hkpworld_a::unlock_island_constraint_update(Ptr, u32)
+    ))
+    .hk()
+    .inputs(&[Input::Flag])
+    .setup(|e, c| {
+        let section = if c.word(0) == 1 {
+            block(e, 0x20, &[0; 8])
+        } else {
+            0
+        };
+        vec![hkp_world(e, &[(0xb8, section)]), 0x1234]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The listener removal's set-up for the array at `data_offset`: a match at the first, middle and
+/// last entry, no match (the word before the array cleared), an empty array, and a duplicate
+/// (the first one nulled).
+fn listener_setup(data_offset: u32) -> impl Fn(&mut Engine, &Case) -> Vec<u32> + 'static {
+    move |e, c| {
+        let (entries, size, listener): (&[u32], u32, u32) = match c.word(0) {
+            0 => (&[0x10, 0x20, 0x30], 3, 0x10),
+            1 => (&[0x10, 0x20, 0x30], 3, 0x20),
+            2 => (&[0x10, 0x20, 0x30], 3, 0x30),
+            3 => (&[0x10, 0x20, 0x30], 3, 0x99),
+            4 => (&[0x10, 0x20, 0x30], 0, 0x10),
+            _ => (&[0x20, 0x20], 2, 0x20),
+        };
+        // One word of room before the data, where the no-match case writes.
+        let data = block(e, 0x10, &[0xdead_beef, 0, 0, 0]) + 4;
+        words(e, data, entries);
+        let world = hkp_world(e, &[(data_offset, data), (data_offset + 4, size)]);
+        vec![world, listener]
+    }
+}
+
+/// The cases the listener removals take: one per branch of [`listener_setup`].
+const LISTENER_CASES: &[u32] = &[0, 1, 2, 3, 4, 5];
+
+#[test]
+fn havok_world_null_action_listener() {
+    Diff::new(entry!(
+        0x00c9_1700,
+        hkpworld_a::null_action_listener(Ptr, u32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(LISTENER_CASES)])
+    .setup(listener_setup(0x11c))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_world_null_constraint_listener() {
+    Diff::new(entry!(
+        0x00c9_1750,
+        hkpworld_a::null_constraint_listener(Ptr, u32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(LISTENER_CASES)])
+    .setup(listener_setup(0x140))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_world_null_entity_listener() {
+    Diff::new(entry!(
+        0x00c9_17a0,
+        hkpworld_a::null_entity_listener(Ptr, u32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(LISTENER_CASES)])
+    .setup(listener_setup(0x128))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_world_null_phantom_listener() {
+    Diff::new(entry!(
+        0x00c9_17f0,
+        hkpworld_a::null_phantom_listener(Ptr, u32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(LISTENER_CASES)])
+    .setup(listener_setup(0x134))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_world_null_island_activation_listener() {
+    Diff::new(entry!(
+        0x00c9_1840,
+        hkpworld_a::null_island_activation_listener(Ptr, u32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(LISTENER_CASES)])
+    .setup(listener_setup(0x158))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_world_memory_watch_dog() {
+    // The watch dog at +0x50: a word or none.
+    Diff::new(entry!(0x00c9_3570, hkpworld_a::memory_watch_dog(Ptr) -> Ptr))
+        .hk()
+        .inputs(&[Input::Of(&[0, 0x6000, 0xffff_ffff])])
+        .setup(|e, c| vec![hkp_world(e, &[(0x50, c.word(0))])])
+        .run()
+        .assert_same();
 }
