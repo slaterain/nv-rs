@@ -679,7 +679,7 @@ pub fn fn_00dbaf50(e: &mut Engine, this: Ptr, other: Ptr) -> bool {
 /// Not named by the engine map (the inequality of two `hkDataObject`s): the negation of
 /// `00dbaf50` for `this` and the object at `other`.
 pub fn fn_00dbaf90(e: &mut Engine, this: Ptr, other: Ptr) -> bool {
-    !fn_00dbaf50(e, this, other)
+    !e.call(0x00db_af50, &args![this, other]).bool()
 }
 
 // Translated from 00dbafb0 (decompiled, FalloutNV.exe 1.4.0.525)
