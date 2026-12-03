@@ -17,8 +17,7 @@ use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_typed::havok::{
     self, agents, bodies, bounds, casts, filter, gsk, height_field, hkpworld_a, hkpworld_b,
     hkpworld_c, hkpworld_d, hkpworld_e, hkpworld_f, hkpworld_g, hkpworld_h, hkpworld_i, hkpworld_j,
-    keyframe, maths, mopp, motion, objects, shapes,
-    solver, world,
+    keyframe, maths, mopp, motion, objects, shapes, solver, world,
 };
 use std::cell::Cell;
 
@@ -6223,7 +6222,6 @@ fn hkpworld_c_step_simulation_time_diff() {
 fn hkpworld_c_remove_action_diff() {
     Diff::new(entry!(0x00c9_7f50, hkpworld_c::remove_action(Ptr, u32)))
         .hk()
-        .translation_calls_plainly(&[0x00c9_7510])
         .inputs(&[Input::Of(&[0, 1])])
         .setup(|e, c| {
             world(e);
@@ -7178,7 +7176,6 @@ fn havok_step_multithreaded() {
         hkpworld_e::step_multithreaded(Ptr, u32, u32, f32) -> u32
     ))
     .hk()
-    .translation_calls_plainly(&[0x00c9_2d70])
     .inputs(&[
         Input::Of(&[0, 0x55]),
         Input::Of(&[0, 1, 2]),
@@ -7331,12 +7328,21 @@ fn havok_create_and_add_constraint_instance() {
     .inputs(&[Input::Word, Input::Word, Input::Word])
     .setup(|e, c| {
         batch_world(e);
+        e.map(0x0bad_0000, 0x1000);
         let allocator = e.mem.u32(LOG + 0x3f10);
         e.mem.set_u32(allocator + 4, KNOBS + 0x200);
         e.mem.set_u32(KNOBS, KNOBS + 0x300);
         e.register(0x00cf_3ea0, knob_slot);
-        e.register(0x00c9_7d30, words_slot);
+        e.register(0x00cf_3e60, words_slot);
+        e.register(0x00cb_3ca0, words_slot);
         let data = block(e, 0x20, &[0x1111_1111, 0x2222_2222, c.word(2), 0x3333_3333]);
+        let instance = KNOBS + 0x300;
+        let constraint_data = block(e, 0x20, &[0; 8]);
+        let data_vt = vtable(e, &[(0x20, VT_FN + 0x20)]);
+        e.mem.set_u32(constraint_data, data_vt);
+        let instance_vt = vtable(e, &[(0x18, VT_FN + 0x20)]);
+        e.mem.set_u32(instance, instance_vt);
+        e.mem.set_u32(instance + 0xc, constraint_data);
         vec![0x0bad_0008, c.word(0), c.word(1), data]
     })
     .run()
@@ -9244,8 +9250,11 @@ fn havok_deleting_destructor_thunk() {
         .inputs(&[Input::Of(&[0x10, 0x20]), Input::Of(&[0, 1, 2])])
         .setup(|e, c| {
             world(e);
+            let router = hk_router(e);
+            let allocator = object(e, 0x20, &[(8, VT_FN + 0x20)], &[]);
+            e.mem.set_u32(router + 0x10, allocator);
             let object = block(e, 0x40, &[0x7777_7777; 0x10]);
-            e.register(0x00c9_82e0, words_slot);
+            e.register(0x00cf_a860, words_slot);
             vec![object + c.word(0), c.word(1)]
         })
         .run()
