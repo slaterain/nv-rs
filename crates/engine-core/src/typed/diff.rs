@@ -262,10 +262,13 @@ impl Case {
     }
 }
 
-/// The cases for `inputs`: all combinations when there are at most `max_cases`. Otherwise every
-/// value of each argument with the others at their first value, then pseudo-random combinations
-/// (a fixed sequence, so a failure repeats) up to `max_cases`.
+/// The cases for `inputs`: all combinations when there are at most `max_cases`. Otherwise try
+/// single-argument variations first, then fill the remaining budget with repeatable pseudo-random
+/// combinations.
 pub fn cases(inputs: &[Input], max_cases: usize) -> Vec<Case> {
+    if max_cases == 0 {
+        return Vec::new();
+    }
     let lists: Vec<Vec<Value>> = inputs.iter().map(|i| i.values()).collect();
     if lists.iter().any(Vec::is_empty) {
         return Vec::new();
@@ -301,6 +304,9 @@ pub fn cases(inputs: &[Input], max_cases: usize) -> Vec<Case> {
     add(plain.clone(), &mut out);
     for (i, list) in lists.iter().enumerate() {
         for v in list {
+            if out.len() == max_cases {
+                return out;
+            }
             let mut case = plain.clone();
             case[i] = *v;
             add(case, &mut out);
@@ -2163,7 +2169,21 @@ mod tests {
         assert!(cases(&[Input::Of(&[])], 10).is_empty());
     }
 
-    /// Past the cap every value of each argument still appears, and no case twice.
+    #[test]
+    fn small_budgets_cap_single_argument_variations() {
+        let inputs = [Input::Flag, Input::Flag];
+        assert!(cases(&[], 0).is_empty());
+        let expected = [
+            Case(vec![Value::Word(1), Value::Word(1)]),
+            Case(vec![Value::Word(0), Value::Word(1)]),
+            Case(vec![Value::Word(1), Value::Word(0)]),
+        ];
+        for budget in 0..=expected.len() {
+            assert_eq!(cases(&inputs, budget), expected[..budget]);
+        }
+    }
+
+    /// With room for single-argument variations, every value appears and no case repeats.
     #[test]
     fn large_spaces_sweep_each_argument_then_sample() {
         let inputs = [Input::F32, Input::Word, Input::F64];
