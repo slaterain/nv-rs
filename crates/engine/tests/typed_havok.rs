@@ -14,7 +14,10 @@
 use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
-use engine_typed::havok::{self, agents, bodies, bounds, casts, filter, gsk, height_field, hkdataobject_a, hkdataobject_b, keyframe, maths, mopp, motion, objects, shapes, solver, world};
+use engine_typed::havok::{
+    self, agents, bodies, bounds, casts, filter, gsk, height_field, hkdataobject_a, hkdataobject_b,
+    hkdataobject_c, keyframe, maths, mopp, motion, objects, shapes, solver, world,
+};
 use std::cell::Cell;
 
 const VT_FN: u32 = 0x00ff_2000;
@@ -86,7 +89,10 @@ fn any_slot(e: &mut Engine, a: &[u32]) -> Ret {
 /// A height field's height slot (+0x34): the float at `this + 4` plus the grid x.
 fn height_slot(e: &mut Engine, a: &[u32]) -> Ret {
     // Some objects share this vtable slot with a method of fewer arguments.
-    let (x, y) = (a.get(1).copied().unwrap_or(0), a.get(2).copied().unwrap_or(0));
+    let (x, y) = (
+        a.get(1).copied().unwrap_or(0),
+        a.get(2).copied().unwrap_or(0),
+    );
     log(e, 0x34, x);
     log(e, 0x35, y);
     let base = f32::from_bits(e.mem.u32(a[0] + 4));
@@ -105,7 +111,10 @@ fn flip_slot(e: &mut Engine, a: &[u32]) -> Ret {
 /// 0x40` to the box.
 fn aabb_slot(e: &mut Engine, a: &[u32]) -> Ret {
     // Some objects share this vtable slot with a method of fewer arguments.
-    let (x, y) = (a.get(1).copied().unwrap_or(0), a.get(2).copied().unwrap_or(0));
+    let (x, y) = (
+        a.get(1).copied().unwrap_or(0),
+        a.get(2).copied().unwrap_or(0),
+    );
     log(e, 0x1c, x);
     log(e, 0x1d, y);
     if let Some(&out) = a.get(3) {
@@ -6124,6 +6133,369 @@ fn havok_data_object_value_operator_ov2() {
     .setup(|e, c| {
         world(e);
         vec![value_handle(e), block(e, 8, &[c.word(0), c.word(1)])]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- The data handles ----
+
+/// The stand-in vtable's slots and the call log, for the data handles.
+fn data_world(e: &mut Engine) {
+    e.map(LOG, 0x4000);
+    for s in (0..VT_SLOTS).step_by(4) {
+        e.register(VT_FN + s, any_slot);
+    }
+}
+
+/// A two-word handle: the implementation at +0 and the member or element at +4.
+fn data_handle(e: &mut Engine, implementation: u32, member: u32) -> u32 {
+    let handle = e.mem.alloc(8);
+    e.mem.set_u32(handle, implementation);
+    e.mem.set_u32(handle + 4, member);
+    handle
+}
+
+/// An implementation object with a stand-in vtable and the reference counts at +6 and +8.
+fn data_implementation(e: &mut Engine, small: u16, big: u32) -> u32 {
+    let vt = vtable(e, &[]);
+    let implementation = e.mem.alloc(0x40);
+    e.mem.set_u32(implementation, vt);
+    e.mem.set_u16(implementation + 6, small);
+    e.mem.set_u32(implementation + 8, big);
+    implementation
+}
+
+/// A stand-in slot answering a float in `ST0`.
+fn float_slot(e: &mut Engine, a: &[u32]) -> Ret {
+    log(e, 0x99, a.first().copied().unwrap_or(0));
+    ret_f(1.5)
+}
+
+#[test]
+fn havok_data_object_value_fn_aa90() {
+    Diff::new(entry!(
+        0x00db_aa90,
+        hkdataobject_c::fn_00dbaa90(Ptr, u32, u32)
+    ))
+    .hk()
+    .inputs(&[
+        Input::Of(&[0, 0x77, 0xffff_ffff]),
+        Input::Of(&[1, 2]),
+        Input::Of(&[3, 4]),
+    ])
+    .setup(|e, c| {
+        data_world(e);
+        let implementation = data_implementation(e, 0, 0);
+        let handle = data_handle(e, implementation, c.word(0));
+        vec![handle, c.word(1), c.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_data_object_value_operator_ov3() {
+    Diff::new(entry!(
+        0x00db_aab0,
+        hkdataobject_c::hk_data_object_value_operator_ov3(Ptr, f32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 0x55]), Input::F32])
+    .setup(|e, c| {
+        data_world(e);
+        let implementation = data_implementation(e, 0, 0);
+        let handle = data_handle(e, implementation, c.word(0));
+        vec![handle, c.f32(1).to_bits()]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_data_object_value_set_vec() {
+    Diff::new(entry!(
+        0x00db_ab10,
+        hkdataobject_c::hk_data_object_value_set_vec(Ptr, u32, u32)
+    ))
+    .hk()
+    .inputs(&[
+        Input::Of(&[0, 0x66]),
+        Input::Of(&[0x1000, 0x2000]),
+        Input::Of(&[0, 3]),
+    ])
+    .setup(|e, c| {
+        data_world(e);
+        let implementation = data_implementation(e, 0, 0);
+        let handle = data_handle(e, implementation, c.word(0));
+        vec![handle, c.word(1), c.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_data_object_value_operator_ov4() {
+    Diff::new(entry!(
+        0x00db_ab30,
+        hkdataobject_c::hk_data_object_value_operator_ov4(Ptr, u32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 0x88]), Input::Word])
+    .setup(|e, c| {
+        data_world(e);
+        let implementation = data_implementation(e, 0, 0);
+        let handle = data_handle(e, implementation, c.word(0));
+        vec![handle, c.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_data_array_constructor() {
+    // No implementation, counts that wrap, and ordinary counts.
+    Diff::new(entry!(
+        0x00db_ab50,
+        hkdataobject_c::hk_data_array_constructor(Ptr, u32) -> Ptr
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, c| {
+        data_world(e);
+        let implementation = match c.word(0) {
+            0 => 0,
+            1 => data_implementation(e, 0xffff, 0xffff_ffff),
+            2 => data_implementation(e, 0, 1),
+            _ => data_implementation(e, 7, 9),
+        };
+        let this = e.mem.alloc(4);
+        vec![this, implementation]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_data_array_destructor() {
+    // No implementation, a count reaching zero (its slot 0 runs), one left, and a wrapping one.
+    Diff::new(entry!(
+        0x00db_ab70,
+        hkdataobject_c::hk_data_array_destructor(Ptr)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, c| {
+        data_world(e);
+        let implementation = match c.word(0) {
+            0 => 0,
+            1 => data_implementation(e, 0, 1),
+            2 => data_implementation(e, 0xffff, 2),
+            _ => data_implementation(e, 5, 0),
+        };
+        vec![data_handle(e, implementation, 0x1234)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_data_array_operator() {
+    Diff::new(entry!(
+        0x00db_ab90,
+        hkdataobject_c::hk_data_array_operator(Ptr, Ptr, u32) -> Ptr
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 0x99, 0xffff_ffff])])
+    .setup(|e, c| {
+        data_world(e);
+        let implementation = data_implementation(e, 0, 0);
+        let handle = data_handle(e, implementation, 0x11);
+        let out = block(e, 8, &[0x1111_1111; 2]);
+        vec![handle, out, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_data_array_operator_ov2() {
+    Diff::new(entry!(
+        0x00db_abb0,
+        hkdataobject_c::hk_data_array_operator_ov2(Ptr, Ptr, u32) -> Ptr
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 0xaa, 0xffff_ffff])])
+    .setup(|e, c| {
+        data_world(e);
+        let implementation = data_implementation(e, 0, 0);
+        let handle = data_handle(e, implementation, 0x22);
+        let out = block(e, 8, &[0x2222_2222; 2]);
+        vec![handle, out, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_data_array_set_size() {
+    Diff::new(entry!(
+        0x00db_abe0,
+        hkdataobject_c::hk_data_array_set_size(Ptr, u32) -> u32
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1, 0xffff_ffff])])
+    .setup(|e, c| {
+        data_world(e);
+        let implementation = data_implementation(e, 0, 0);
+        let handle = data_handle(e, implementation, 0x33);
+        vec![handle, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_data_array_get_size() {
+    Diff::new(entry!(
+        0x00db_ac00,
+        hkdataobject_c::hk_data_array_get_size(Ptr) -> i32
+    ))
+    .hk()
+    .inputs(&[])
+    .setup(|e, _| {
+        data_world(e);
+        let implementation = data_implementation(e, 0, 0);
+        e.mem.set_u32(implementation + 4, 0x8000_0001);
+        vec![data_handle(e, implementation, 0x44)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_data_array_get_type() {
+    Diff::new(entry!(
+        0x00db_ac10,
+        hkdataobject_c::hk_data_array_get_type(Ptr) -> u32
+    ))
+    .hk()
+    .inputs(&[])
+    .setup(|e, _| {
+        data_world(e);
+        let implementation = data_implementation(e, 0, 0);
+        e.mem.set_u32(implementation + 4, 0x1234_5678);
+        vec![data_handle(e, implementation, 0x55)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_data_array_get_class() {
+    Diff::new(entry!(
+        0x00db_ac20,
+        hkdataobject_c::hk_data_array_get_class(Ptr, Ptr) -> Ptr
+    ))
+    .hk()
+    .inputs(&[])
+    .setup(|e, _| {
+        data_world(e);
+        let implementation = data_implementation(e, 0, 0);
+        e.mem.set_u32(implementation + 4, 0x00aa_bbcc);
+        let handle = data_handle(e, implementation, 0x66);
+        let out = block(e, 4, &[0x3333_3333]);
+        vec![handle, out]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_data_array_value_get_type() {
+    Diff::new(entry!(
+        0x00db_ac40,
+        hkdataobject_c::hk_data_array_value_get_type(Ptr) -> u32
+    ))
+    .hk()
+    .inputs(&[])
+    .setup(|e, _| {
+        data_world(e);
+        let implementation = data_implementation(e, 0, 0);
+        e.mem.set_u32(implementation + 4, 0x4242);
+        vec![data_handle(e, implementation, 0x77)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_data_array_value_as_vec() {
+    Diff::new(entry!(
+        0x00db_ac50,
+        hkdataobject_c::hk_data_array_value_as_vec(Ptr, u32) -> u32
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 0xdead, 0xffff_ffff])])
+    .setup(|e, c| {
+        data_world(e);
+        let implementation = data_implementation(e, 0, 0);
+        let handle = data_handle(e, implementation, 0x88);
+        vec![handle, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_data_array_value_as_string() {
+    Diff::new(entry!(
+        0x00db_ac70,
+        hkdataobject_c::hk_data_array_value_as_string(Ptr) -> u32
+    ))
+    .hk()
+    .inputs(&[])
+    .setup(|e, _| {
+        data_world(e);
+        let implementation = data_implementation(e, 0, 0);
+        e.mem.set_u32(implementation + 4, 0x5151);
+        vec![data_handle(e, implementation, 0x99)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_data_array_value_as_real() {
+    Diff::new(entry!(
+        0x00db_ac80,
+        hkdataobject_c::hk_data_array_value_as_real(Ptr) -> f32
+    ))
+    .hk()
+    .inputs(&[])
+    .setup(|e, _| {
+        data_world(e);
+        e.register(VT_FN + 0x30, float_slot);
+        let implementation = data_implementation(e, 0, 0);
+        vec![data_handle(e, implementation, 0xaa)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_data_array_value_as_int() {
+    Diff::new(entry!(
+        0x00db_ac90,
+        hkdataobject_c::hk_data_array_value_as_int(Ptr) -> u32
+    ))
+    .hk()
+    .inputs(&[])
+    .setup(|e, _| {
+        data_world(e);
+        let implementation = data_implementation(e, 0, 0);
+        e.mem.set_u32(implementation + 4, 0x6161);
+        vec![data_handle(e, implementation, 0xbb)]
     })
     .run()
     .assert_same();
