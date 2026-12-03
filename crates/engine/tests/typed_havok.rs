@@ -7751,11 +7751,11 @@ fn havok_class_get_all_declared_member_info() {
     .assert_same();
 }
 
-/// The two handles the equality tests compare: A, B (A's low word, another high) and C (another
-/// low, A's high), chosen by `which`; every choice is an implementation object whose slot `0x4`
-/// answers the record holding the handle's two words.
+/// A null implementation or a handle whose slot 0x4 returns a two-word record.
+/// Records 1 and 2 share their low word. Records 1 and 3 share their high word.
 fn data_equal_operand(e: &mut Engine, which: u32) -> u32 {
     let words: &[u32] = match which {
+        0 => return data_handle(e, 0, 0),
         1 => &[0x1111_1111, 0xaaaa_aaaa],
         2 => &[0x1111_1111, 0xbbbb_bbbb],
         _ => &[0x2222_2222, 0xaaaa_aaaa],
@@ -7767,13 +7767,12 @@ fn data_equal_operand(e: &mut Engine, which: u32) -> u32 {
 
 #[test]
 fn havok_object_equal() {
-    // Each side's implementation: equal, the same low word with another high, another low.
     Diff::new(entry!(
         0x00db_af50,
         hkdataobject_d::object_equal(Ptr, Ptr) -> bool
     ))
     .hk()
-    .inputs(&[Input::Of(&[1, 2, 3]), Input::Of(&[1, 2, 3])])
+    .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Of(&[0, 1, 2, 3])])
     .setup(|e, c| {
         world(e);
         vec![
@@ -7787,13 +7786,12 @@ fn havok_object_equal() {
 
 #[test]
 fn havok_object_not_equal() {
-    // Each side's implementation: equal, the same low word with another high, another low.
     Diff::new(entry!(
         0x00db_af90,
         hkdataobject_d::object_not_equal(Ptr, Ptr) -> bool
     ))
     .hk()
-    .inputs(&[Input::Of(&[1, 2, 3]), Input::Of(&[1, 2, 3])])
+    .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Of(&[0, 1, 2, 3])])
     .setup(|e, c| {
         world(e);
         vec![

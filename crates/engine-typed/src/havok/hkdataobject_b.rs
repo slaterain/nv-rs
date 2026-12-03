@@ -6,8 +6,9 @@
 //! Threads: both, as the rest of the family. Floats: nothing here computes on floats; `asReal`
 //! only passes the slot's result through, and the int assignment sign-extends exactly.
 
+use super::{hkdataobject_a, FAMILY};
 use engine_core::ptr::Ptr;
-use engine_core::{args, Engine};
+use engine_core::{args, typed_call, Engine};
 
 /// `hkDataObject::Value`'s member selector: the second word of the handle.
 fn member(e: &Engine, this: Ptr) -> u32 {
@@ -132,7 +133,11 @@ pub fn hk_data_object_value_as_object(e: &mut Engine, this: Ptr, out: Ptr) -> Pt
     let implementation = e.mem.u32(this.addr());
     let member = member(e, this);
     let object = e.vcall(implementation, 0x34, &args![member]).u32();
-    e.call(0x00db_a760, &args![out, object]);
+    typed_call!(
+        FAMILY,
+        0x00db_a760,
+        hkdataobject_a::hk_data_object_constructor(e, out, object)
+    );
     out
 }
 
