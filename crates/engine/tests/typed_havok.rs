@@ -6061,6 +6061,8 @@ fn havok_data_object_value_as_object() {
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, c| {
         world(e);
+        // This object returns a pointer in slot 0x34.
+        e.register(VT_FN + 0x34, any_slot);
         let target = if c.word(0) == 0 {
             0
         } else {
