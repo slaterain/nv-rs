@@ -1866,14 +1866,14 @@ pub fn hk_data_array_dict_create(
     e.mem.set_u16(object + 4, size as u16);
     match kind {
         0 => byte_array_implementation_construct(e, object),
-        1 => int_array_implementation_construct(e, object),
-        2 => real_array_implementation_construct(e, object),
-        3 => vec_array_implementation_construct(e, object, 4),
-        5 => vec_array_implementation_construct(e, object, 0xc),
-        6 => vec_array_implementation_construct(e, object, 0x10),
+        1 => e.call(0x00dc_a260, &args![object]).u32(),
+        2 => e.call(0x00dc_a5a0, &args![object]).u32(),
+        3 => e.call(0x00dc_9a50, &args![object, 4i32]).u32(),
+        5 => e.call(0x00dc_9a50, &args![object, 0xci32]).u32(),
+        6 => e.call(0x00dc_9a50, &args![object, 0x10i32]).u32(),
         7 => pointer_array_implementation_construct(e, object, class),
         8 => struct_array_implementation_construct(e, object, class),
-        _ => cstring_array_implementation_construct(e, object),
+        _ => e.call(0x00dc_a650, &args![object]).u32(),
     }
 }
 

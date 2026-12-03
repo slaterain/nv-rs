@@ -75,6 +75,7 @@ pub mod casts;
 pub mod filter;
 pub mod gsk;
 pub mod height_field;
+pub mod hkdataobjectdict_e;
 pub mod hkdataobjectdict_f;
 pub mod hkdataobjectdict_g;
 pub mod keyframe;
@@ -233,6 +234,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00c7_f750, maths::set_mul3(Ptr, Ptr, Ptr)),
         entry!(0x00cb_32a0, bodies::rigid_t_centre_in_world(Ptr, Ptr) -> Ptr),
         entry!(0x00d8_d030, solver::solve_constraints(u32, u32, u32, u32) -> u32),
+<<<<<<< HEAD
         entry!(0x00dc_b340, hkdataobjectdict_f::as_vec(u32, u32, u32) -> u32),
         entry!(0x00dc_b3d0, hkdataobjectdict_f::as_int(u32, u32) -> u64),
         entry!(0x00dc_b400, hkdataobjectdict_f::as_real(u32, u32) -> f64),
@@ -253,5 +255,20 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00dc_b7c0, hkdataobjectdict_g::struct_array_object_assign_ov8(u32, u32, i8)),
         entry!(0x00dc_b7f0, hkdataobjectdict_g::struct_array_object_assign_ov9(u32, u32, i16)),
         entry!(0x00dc_bcd0, hkdataobjectdict_g::data_object_dict_as_vec(Ptr, u32, u32) -> u32),
+        entry!(0x00dc_6fc0, hkdataobjectdict_e::array_of_tuples_view_get_type(Ptr) -> u32),
+        entry!(0x00dc_6fd0, hkdataobjectdict_e::array_of_tuples_view_clear(Ptr)),
+        entry!(0x00dc_9550, hkdataobjectdict_e::hk_data_object_dict_get_member_value(Ptr, u32, i32) -> u32),
+        entry!(0x00dc_96a0, hkdataobjectdict_e::hk_data_object_dict_destruct(Ptr)),
+        entry!(0x00dc_98d0, hkdataobjectdict_e::hk_data_object_dict_assign_ov4(Ptr, u32, f32)),
+        entry!(0x00dc_9a50, hkdataobjectdict_e::vec_array_implementation_construct(u32, i32) -> u32),
+        entry!(0x00dc_a090, hkdataobjectdict_e::pointer_array_implementation_set_object(u32, i32, u32)),
+        entry!(0x00dc_a260, hkdataobjectdict_e::int_array_implementation_construct(u32) -> u32),
+        entry!(0x00dc_a5a0, hkdataobjectdict_e::real_array_implementation_construct(u32) -> u32),
+        entry!(0x00dc_a650, hkdataobjectdict_e::cstring_array_implementation_construct(u32) -> u32),
+        entry!(0x00dc_b370, hkdataobjectdict_e::struct_array_object_as_string(u32, u32) -> u32),
+        entry!(0x00dc_b3a0, hkdataobjectdict_e::struct_array_object_as_array(u32, u32) -> u32),
+        entry!(0x00dc_b490, hkdataobjectdict_e::struct_array_implementation_swizzle_object_member(u32, u32) -> u32),
+        entry!(0x00dc_bc20, hkdataobjectdict_e::hk_data_object_dict_as_string(Ptr, u32) -> u32),
+        entry!(0x00dc_bca0, hkdataobjectdict_e::hk_data_object_dict_as_object(Ptr, u32) -> u32),
     ]
 }
