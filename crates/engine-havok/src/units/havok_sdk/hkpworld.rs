@@ -4604,7 +4604,9 @@ pub fn hkp_world_step_multithreaded(
     time: f32,
 ) -> u32 {
     engine_core::hitch::one(engine_core::hitch::Count::HavokSteps);
-    let started = hkp_world_init_mt_step(e, this, queue, x87_quiet(time));
+    let started = e
+        .call(0x00c9_2d70, &args![this, queue, x87_quiet(time)])
+        .u32();
     if started != 0 {
         return started;
     }
