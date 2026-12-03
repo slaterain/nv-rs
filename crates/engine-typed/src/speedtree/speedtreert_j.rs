@@ -425,10 +425,20 @@ pub fn load_tree_from_memory(e: &mut Engine, this: Ptr, data: u32, size: u32) ->
                                     );
                                 }
                                 18000 => {
-                                    e.call(0x00b0_cd40, &args![this, access]);
+                                    typed_call!(
+                                        FAMILY,
+                                        0x00b0_cd40,
+                                        super::speedtreert_d::parse_projected_shadow(
+                                            e, this, access
+                                        )
+                                    );
                                 }
                                 19000 => {
-                                    e.call(0x00b0_d500, &args![this, access]);
+                                    typed_call!(
+                                        FAMILY,
+                                        0x00b0_d500,
+                                        super::speedtreert_d::parse_user_data(e, this, access)
+                                    );
                                 }
                                 20000 => {
                                     e.call(0x00b0_d810, &args![this, access]);

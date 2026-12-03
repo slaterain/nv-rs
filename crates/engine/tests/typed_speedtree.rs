@@ -3382,6 +3382,29 @@ fn rounding_compute_leaf_static_lighting() {
 }
 
 #[test]
+fn speedtree_construct_parse_error() {
+    Diff::new(entry!(0x00b0_96a0, speedtreert_c::construct_parse_error(Ptr, Ptr) -> Ptr))
+        .tree()
+        .family(&forms::FORMS)
+        .ignore_calls(&STRING_IN_PLACE)
+        // assign_range reads the length and allocator limit directly.
+        .ignore_calls(&[0x0082_5c00, 0x0065_f7f0])
+        .inputs(&[Input::Of(&[0, 3, u32::MAX])])
+        .setup(|e, c| {
+            e.map(0x0101_73f0, 4);
+            e.mem.set_u32(0x0101_73f0, c.word(0));
+            let object = block(e, 0x28, &[0xdead_beef; 10]);
+            let message = block(e, 0x1c, &[]);
+            e.mem.set_cstr(message + 4, b"parse error");
+            e.mem.set_u32(message + 0x14, 11);
+            e.mem.set_u32(message + 0x18, 15);
+            vec![object, message]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
 fn speedtree_parse_error_destruct() {
     Diff::new(entry!(
         0x00b0_9780,
@@ -3456,6 +3479,55 @@ fn speedtree_collision_object_count() {
             vector
         };
         vec![speedtree_tree(e, &[(0x58, objects)])]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtree_get_collision_object() {
+    // Missing and empty vectors, first and last shapes, out-of-range indices, and a type output
+    // aliasing the vector's begin pointer. The formatter can return inline or heap text.
+    Diff::new(entry!(
+        0x00b0_a2a0,
+        speedtreert_c::get_collision_object(Ptr, u32, u32, u32, u32)
+    ))
+    .tree_crt()
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6]), Input::Flag])
+    .setup(|e, c| {
+        world_crt(e);
+        let scenario = c.word(0);
+        let heap_text = if c.word(1) != 0 {
+            block(e, 4, &[0x4142])
+        } else {
+            0
+        };
+        e.register_double(0x00b1_8860, move |e, a| {
+            put_string(e, a[0], heap_text);
+            ret(0)
+        });
+        e.register_double(STRING_ASSIGN_TEXT, quiet);
+        e.register_double(STRING_TIDY, quiet);
+        let objects = block(e, 0x18, &[]);
+        let data = block(e, 0x38, &[1, ONE, TWO, 3, 4, 5, 6, 2, 8, 9, 10, 11, 12, 13]);
+        let count = if scenario == 1 { 0 } else { 2 };
+        words(e, objects + 0xc, &[data, data + count * 0x1c, data + 0x38]);
+        let out = block(e, 0x1c, &[0xdead_beef; 7]);
+        let type_out = if scenario == 6 {
+            // Writing the type advances the vector to the second shape before the copies.
+            e.mem.set_u32(data, data + 0x1c);
+            objects + 0xc
+        } else {
+            out
+        };
+        let index = match scenario {
+            3 => 1,
+            4 => 2,
+            5 => u32::MAX,
+            _ => 0,
+        };
+        let tree = speedtree_tree(e, &[(0x58, if scenario == 0 { 0 } else { objects })]);
+        vec![tree, index, type_out, out + 4, out + 0x10]
     })
     .run()
     .assert_same();
@@ -4852,6 +4924,35 @@ fn speedtree_leaf_lod_size_factors() {
 }
 
 #[test]
+fn speedtree_parse_projected_shadow() {
+    Diff::new(entry!(
+        0x00b0_cd40,
+        speedtreert_d::parse_projected_shadow(Ptr, Ptr)
+    ))
+    .tree()
+    .inputs(&[Input::Flag])
+    .setup(|e, c| {
+        let tree = speedtree_tree(e, &[(TREE_SHADOW, 0xdead_beef)]);
+        let access = block(e, 8, &[]);
+        let storage = if c.word(0) == 0 {
+            0
+        } else {
+            block(e, 0x40, &[])
+        };
+        e.register_double(SPEEDTREERT_ALLOCATE, move |_, _| ret(storage));
+        // A distinct return value makes a caller storing the raw block detectable.
+        e.register_double(0x00b3_e6c0, |_, a| ret(a[0] + 4));
+        e.register_double(0x00b3_e750, |e, a| {
+            e.mem.set_u32(a[1], a[0]);
+            ret(0)
+        });
+        vec![tree, access]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
 fn speedtree_compute_self_shadow_tex_coords() {
     // Branch, frond and shadow present or not, embedded coordinates or not.
     Diff::new(entry!(
@@ -5087,6 +5188,37 @@ fn speedtree_horizontal_billboard_corners() {
         let sizes = block(e, 0x18, &floats(c, 1, 6));
         e.mem.set_u32(tree + TREE_SIZES, sizes);
         vec![tree]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtree_parse_user_data() {
+    Diff::new(entry!(
+        0x00b0_d500,
+        speedtreert_d::parse_user_data(Ptr, Ptr)
+    ))
+    .tree()
+    .family(&forms::FORMS)
+    .ignore_calls(&STRING_IN_PLACE)
+    .inputs(&[Input::Of(&[0, 1, 2]), Input::Flag])
+    .setup(|e, c| {
+        speedtreert_world(e);
+        let tags: &[u32] = match c.word(0) {
+            0 => &[17, 19001],
+            1 => &[19002, 19001],
+            _ => &[19002, 42, 19002, 19001],
+        };
+        let bytes = 4 * tags.len() as u32;
+        let storage = block(e, bytes, tags);
+        let access = block(
+            e,
+            0x1c,
+            &[0, 0, 0, 0, storage, storage + bytes, storage + bytes],
+        );
+        e.mem.set_u32(HEAP_STRING, c.word(1));
+        vec![speedtreert_tree(e, &[(0x68, 0x1234)]), access]
     })
     .run()
     .assert_same();

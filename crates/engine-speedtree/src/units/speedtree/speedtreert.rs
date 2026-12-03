@@ -963,8 +963,12 @@ pub fn fn_00b059e0(e: &mut Engine, this: Ptr<CSpeedTreeRT>, data: u32, size: u32
                                         x87_quiet_bits(value.to_bits()),
                                     );
                                 }
-                                18000 => fn_00b0cd40(e, this, access),
-                                19000 => c_speed_tree_rt_parse_user_data(e, this, access),
+                                18000 => {
+                                    e.call(0x00b0_cd40, &args![this, access]);
+                                }
+                                19000 => {
+                                    e.call(0x00b0_d500, &args![this, access]);
+                                }
                                 20000 => fn_00b0d810(e, this, access),
                                 21000 => {
                                     let value = e.call(0x00b3_ed20, &args![access]).f32();
@@ -2245,7 +2249,7 @@ pub fn fn_00b09480(e: &mut Engine, this: Ptr, message: Ptr, use_errno: u32) -> P
         let whole = e
             .call(STRING_PLUS_TEXT, &args![third, middle, 0x0106_3e18u32])
             .u32();
-        fn_00b096a0(e, this, Ptr::new(whole));
+        e.call(0x00b0_96a0, &args![this, whole]);
         e.call(STRING_TIDY, &args![third, 1u32, 0u32]);
         e.call(STRING_TIDY, &args![second, 1u32, 0u32]);
         e.call(STRING_TIDY, &args![first, 1u32, 0u32]);

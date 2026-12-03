@@ -8,8 +8,10 @@
 //! helpers, in the exe's order, each rounded at the running thread's precision and stored as a
 //! float where the exe stores one.
 
-use super::branch::vector_at;
+use super::branch::{vector_at, vector_len};
 use super::FAMILY;
+use crate::crt;
+use crate::forms;
 use engine_core::cxx_exception::{caught_as, try_catch, Thrown, STD_EXCEPTION_NAME};
 use engine_core::ptr::Ptr;
 use engine_core::x87::{x87_add, x87_load32, x87_m32, x87_mul, x87_quiet_bits, x87_store32};
@@ -210,6 +212,23 @@ pub fn compute_leaf_static_lighting(e: &mut Engine, this: Ptr) {
     });
 }
 
+// Typed from 00b096a0
+/// Builds the parse-error base and copies its message. As in the translation, the
+/// constructor's exception frame is not modeled.
+pub fn construct_parse_error(e: &mut Engine, this: Ptr, message: Ptr) -> Ptr {
+    e.call(0x00ec_78e0, &args![this]);
+    e.mem.set_u32(this.addr(), PARSE_ERROR_VTABLE);
+    let text = this.addr().wrapping_add(0xc);
+    typed_call!(
+        forms::FAMILY,
+        0x0044_a730,
+        forms::debug_string::tidy(e, text, false, 0)
+    );
+    let npos = e.mem.u32(0x0101_73f0);
+    e.call(0x0044_a580, &args![text, message.addr(), 0u32, npos]);
+    this
+}
+
 // Typed from 00b09780
 /// The destructor of the parse-error base without the delete: the vtable, the message string
 /// tidied and the `std::exception` destructor.
@@ -247,6 +266,45 @@ pub fn collision_object_count(e: &mut Engine, this: Ptr) -> i32 {
             .u32(objects.wrapping_add(LAST))
             .wrapping_sub(e.mem.u32(objects.wrapping_add(FIRST)));
         signed(bytes) / 0x1C
+    }
+}
+
+// Typed from 00b0a2a0
+/// Reads one collision shape into the caller's type, position, and dimensions. Each output
+/// store precedes the next checked lookup, so an output can alias the shape vector. As in the
+/// translation, the formatted message lacks unwind cleanup if `SetError` throws.
+pub fn get_collision_object(
+    e: &mut Engine,
+    this: Ptr,
+    index: u32,
+    type_out: u32,
+    position_out: u32,
+    dimensions_out: u32,
+) {
+    let objects = e.mem.u32(this.addr().wrapping_add(COLLISION_OBJECTS));
+    if objects == 0 {
+        typed_call!(
+            FAMILY,
+            0x00b0_9270,
+            super::speedtreert_g::set_error(e, 0x010a_5298u32)
+        );
+        return;
+    }
+    if index >= vector_len(e, objects, 0x1c) {
+        let count = vector_len(e, objects, 0x1c);
+        set_error_formatted(e, &[0x010a_52c8, index, count]);
+        return;
+    }
+    let shape = vector_at(e, objects, index, 0x1c);
+    let kind = e.mem.u32(shape);
+    e.mem.set_u32(type_out, kind);
+    for (out, offset) in [(position_out, 4), (dimensions_out, 0x10)] {
+        let shape = vector_at(e, objects, index, 0x1c);
+        let _: u32 = typed_call!(
+            crt::FAMILY,
+            0x00ec_44d0,
+            crt::mem::memcpy(e, out, shape.wrapping_add(offset), 12u32)
+        );
     }
 }
 

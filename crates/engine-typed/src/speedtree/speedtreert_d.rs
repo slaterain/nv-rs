@@ -165,6 +165,21 @@ pub fn leaf_lod_size_factors(e: &mut Engine, this: Ptr) -> u32 {
     e.mem.u32(base.wrapping_add(LEAF_LOD_SIZE_FACTORS))
 }
 
+// Typed from 00b0cd40
+/// Installs the projected shadow and delegates its chunk to the shadow parser. As in the
+/// translation, the allocation's exception cleanup is not modeled.
+pub fn parse_projected_shadow(e: &mut Engine, this: Ptr, access: Ptr) {
+    let block = e.call(ALLOCATE, &args![MEMORY_MANAGER, 0x40u32]).u32();
+    let shadow = if block == 0 {
+        0
+    } else {
+        e.call(0x00b3_e6c0, &args![block]).u32()
+    };
+    e.mem
+        .set_u32(this.addr().wrapping_add(PROJECTED_SHADOW), shadow);
+    e.call(0x00b3_e750, &args![shadow, access]);
+}
+
 // Typed from 00b0cdd0
 /// `CSpeedTreeRT::ComputeSelfShadowTexCoords` (Xbox PDB): with branch geometry, frond geometry
 /// and a projected shadow, takes the box of the tree sizes (`+0x40`: minimum, then maximum),
@@ -374,6 +389,32 @@ pub fn horizontal_billboard_corners(e: &mut Engine, this: Ptr) {
         e.mem.set_u32(at, x87_quiet_bits(x));
         e.mem.set_u32(at.wrapping_add(4), x87_quiet_bits(y));
         e.mem.set_u32(at.wrapping_add(8), x87_quiet_bits(height));
+    }
+}
+
+// Typed from 00b0d500
+/// Read user-data strings until the next tag ends the chunk. The reference translation
+/// omits the temporary string's cleanup on a guest exception.
+pub fn parse_user_data(e: &mut Engine, this: Ptr, access: Ptr) {
+    let mut tag = e.call(0x00b3_ed80, &args![access]).u32();
+    loop {
+        if tag == 19002 {
+            e.with_stack(0x1c, |e, text| {
+                e.call(0x00b3_ee40, &args![access, text]);
+                let characters = string_text(e, text.addr());
+                let copy = typed_call!(FAMILY, 0x00b0_d7c0, copy_string(e, characters));
+                e.mem.set_u32(this.addr().wrapping_add(0x68), copy);
+                typed_call!(
+                    crate::forms::FAMILY,
+                    0x0044_a730,
+                    crate::forms::debug_string::tidy(e, text.addr(), true, 0u32)
+                );
+            });
+        }
+        tag = e.call(0x00b3_ed80, &args![access]).u32();
+        if tag == 19001 {
+            break;
+        }
     }
 }
 
