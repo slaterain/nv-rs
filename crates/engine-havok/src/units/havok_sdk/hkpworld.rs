@@ -614,7 +614,7 @@ pub fn hkp_world_reenable_collision_between_entity_pair(
             e.mem.set_u8(operation.addr(), 0x13);
             e.mem.set_u32(operation.addr() + 4, entity_a.addr());
             e.mem.set_u32(operation.addr() + 8, entity_b.addr());
-            fn_00c91160(e, this, operation);
+            e.call(0x00c9_1160, &args![this, operation]);
         });
         return;
     }
@@ -667,7 +667,7 @@ pub fn fn_00c91470(e: &mut Engine, this: Ptr<HkpWorld>, first: u32, second: u32,
             e.mem.set_u32(operation.addr() + 4, first);
             e.mem.set_u16(operation.addr() + 8, second as u16);
             e.mem.set_u8(operation.addr() + 0xa, third as u8);
-            fn_00c91160(e, this, operation);
+            e.call(0x00c9_1160, &args![this, operation]);
         });
         return;
     }
@@ -683,12 +683,12 @@ fn leave_critical_section(e: &mut Engine, this: Ptr<HkpWorld>) {
         return;
     }
     if e.get(this, HkpWorld::m_pendingOperationsCount) != 0 {
-        fn_00c91120(e, this);
+        e.call(0x00c9_1120, &args![this]);
     }
     if e.get(this, HkpWorld::m_pendingOperationQueueCount) == 1
         && e.get(this, HkpWorld::m_pendingBodyOperationsCount) != 0
     {
-        fn_00c91140(e, this);
+        e.call(0x00c9_1140, &args![this]);
     }
 }
 
@@ -713,7 +713,7 @@ pub fn hkp_world_add_entity(
             e.mem.set_u8(operation.addr(), 1);
             e.mem.set_u32(operation.addr() + 4, entity.addr());
             e.mem.set_u32(operation.addr() + 8, second);
-            fn_00c91160(e, this, operation);
+            e.call(0x00c9_1160, &args![this, operation]);
         });
         return Ptr::NULL;
     }
@@ -786,7 +786,7 @@ pub fn hkp_world_remove_entity(
         e.with_stack(0x10, |e, operation| {
             e.mem.set_u8(operation.addr(), 2);
             e.mem.set_u32(operation.addr() + 4, entity.addr());
-            fn_00c91160(e, this, operation);
+            e.call(0x00c9_1160, &args![this, operation]);
         });
         e.mem.set_u8(result.addr(), 0);
         return result;
@@ -906,7 +906,7 @@ pub fn fn_00c91a70(e: &mut Engine, this: Ptr<HkpWorld>, listener: u32) {
 /// else `00c91250`), then the world unlocks (`00c91190`). Returns the simulation's result.
 pub fn hkp_world_step_delta_time(e: &mut Engine, this: Ptr<HkpWorld>, delta_time: f32) -> u32 {
     engine_core::hitch::one(engine_core::hitch::Count::HavokSteps);
-    fn_00c91180(e, this);
+    e.call(0x00c9_1180, &args![this]);
     e.call(WATCH_HEAP_MEMORY, &args![this]);
     let simulation = e.get(this, HkpWorld::m_simulation);
     let result = e
@@ -914,12 +914,12 @@ pub fn hkp_world_step_delta_time(e: &mut Engine, this: Ptr<HkpWorld>, delta_time
         .u32();
     if !e.get(this, HkpWorld::m_kdTreeManager).is_null() {
         if e.get(this, HkpWorld::m_autoUpdateTree) {
-            fn_00c91270(e, this, 0, 0);
+            e.call(0x00c9_1270, &args![this, 0u32, 0u32]);
         } else {
             fn_00c91250(e, this);
         }
     }
-    fn_00c91190(e, this);
+    e.call(0x00c9_1190, &args![this]);
     result
 }
 
@@ -927,12 +927,12 @@ pub fn hkp_world_step_delta_time(e: &mut Engine, this: Ptr<HkpWorld>, delta_time
 /// Unnamed. Locks the world, calls the simulation's vtable slot +0x10 with a `float` (through
 /// `FLD`/`FSTP`), unlocks and returns the result.
 pub fn fn_00c91b70(e: &mut Engine, this: Ptr<HkpWorld>, time: f32) -> u32 {
-    fn_00c91180(e, this);
+    e.call(0x00c9_1180, &args![this]);
     let simulation = e.get(this, HkpWorld::m_simulation);
     let result = e
         .vcall(simulation.addr(), 0x10, &args![x87_quiet(time)])
         .u32();
-    fn_00c91190(e, this);
+    e.call(0x00c9_1190, &args![this]);
     result
 }
 
@@ -940,20 +940,20 @@ pub fn fn_00c91b70(e: &mut Engine, this: Ptr<HkpWorld>, time: f32) -> u32 {
 /// Unnamed. Locks the world, calls the simulation's vtable slot +0x14, unlocks and returns
 /// the result.
 pub fn fn_00c91ba0(e: &mut Engine, this: Ptr<HkpWorld>) -> u32 {
-    fn_00c91180(e, this);
+    e.call(0x00c9_1180, &args![this]);
     let simulation = e.get(this, HkpWorld::m_simulation);
     let result = e.vcall(simulation.addr(), 0x14, &args![]).u32();
-    fn_00c91190(e, this);
+    e.call(0x00c9_1190, &args![this]);
     result
 }
 
 // Translated from 00c91bd0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Unnamed. As `00c91ba0` with the simulation's vtable slot +0x18.
 pub fn fn_00c91bd0(e: &mut Engine, this: Ptr<HkpWorld>) -> u32 {
-    fn_00c91180(e, this);
+    e.call(0x00c9_1180, &args![this]);
     let simulation = e.get(this, HkpWorld::m_simulation);
     let result = e.vcall(simulation.addr(), 0x18, &args![]).u32();
-    fn_00c91190(e, this);
+    e.call(0x00c9_1190, &args![this]);
     result
 }
 
@@ -977,7 +977,7 @@ pub fn hkp_world_finish_mt_step(
     }
     if !e.get(this, HkpWorld::m_kdTreeManager).is_null() {
         if e.get(this, HkpWorld::m_autoUpdateTree) {
-            fn_00c91270(e, this, first, second);
+            e.call(0x00c9_1270, &args![this, first, second]);
         } else {
             fn_00c91250(e, this);
         }
@@ -1767,7 +1767,7 @@ fn queue_operation(
     e.with_stack(0x20, |e, operation| {
         e.mem.set_u8(operation.addr(), kind);
         fill(e, operation.addr());
-        fn_00c91160(e, this, operation);
+        e.call(0x00c9_1160, &args![this, operation]);
     });
 }
 
@@ -3906,7 +3906,7 @@ pub fn hkp_world_add_constraint(e: &mut Engine, this: Ptr<HkpWorld>, constraint:
     let unlocked = !operations_locked(e, this);
     e.set(this, HkpWorld::m_blockExecutingPendingOperations, false);
     if unlocked && e.mem.u32(world + 0x8c) != 0 {
-        fn_00c91120(e, this);
+        e.call(0x00c9_1120, &args![this]);
     }
     result
 }
@@ -4264,9 +4264,9 @@ pub fn fn_00c92bd0(e: &mut Engine, this: Ptr<HkpWorld>, action: u32, entity: u32
 /// Then it tail-calls the simulation's (+8) `stepBeginSt` (`00d022b0`) and returns its `EAX`.
 pub fn hkp_world_init_mt_step(e: &mut Engine, this: Ptr<HkpWorld>, queue: u32, time: f32) -> u32 {
     if !e.get(this, HkpWorld::m_memoryWatchDog).is_null() {
-        fn_00c91180(e, this);
+        e.call(0x00c9_1180, &args![this]);
         e.call(WATCH_HEAP_MEMORY, &args![this]);
-        fn_00c91190(e, this);
+        e.call(0x00c9_1190, &args![this]);
     }
     let time = x87_quiet(time);
     let simulation = e.get(this, HkpWorld::m_simulation);
