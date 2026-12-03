@@ -48,6 +48,7 @@ const SEMAPHORE_ACQUIRE: u32 = 0x00d0_4380;
 const PHYSICS_SYSTEM_CONSTRUCT: u32 = 0x00d0_65e0;
 const PHYSICS_SYSTEM_ADD_RIGID_BODY: u32 = 0x00d0_64a0;
 const PHYSICS_SYSTEM_ADD_CONSTRAINT: u32 = 0x00d0_6540;
+const PHYSICS_SYSTEM_ADD_PHANTOM: u32 = 0x00d0_64f0;
 /// `memcpy`, the body activation and the array growth.
 const MEM_COPY: u32 = 0x00cb_1260;
 const ACTIVATE_BODY: u32 = 0x00c9_c1d0;
@@ -73,6 +74,8 @@ const KD_TREE_MANAGER: u32 = 0x5c;
 const AUTO_UPDATE_TREE: u32 = 0x60;
 const COLLISION_INPUT: u32 = 0x78;
 const CRITICAL_OPERATIONS_LOCK_COUNT: u32 = 0x94;
+const PHANTOMS: u32 = 0x110;
+const PHANTOMS_SIZE: u32 = 0x114;
 const BROAD_PHASE_BORDER: u32 = 0x1bc;
 
 /// Allocates `size` bytes through the thread's memory router (its allocator's slot +4).
@@ -590,9 +593,49 @@ pub fn build_physics_systems(e: &mut Engine, this: Ptr, systems: u32) {
     e.with_stack(4, |e, flag| {
         e.call(0x00c9_2760, &args![flag, this, system]);
     });
-    e.call(0x00c9_2950, &args![this, system]);
-    e.call(0x00c9_2860, &args![this, system]);
+    add_island_phantoms(e, this.addr(), system);
+    add_all_island_constraints(e, this.addr(), system);
     e.call(0x00c9_28c0, &args![this, system]);
+}
+
+/// The work of `00c92860` (not registered: it takes the world in a register), done in place:
+/// every island of the world's active and inactive arrays has its constraints added
+/// (`00c927f0`).
+fn add_all_island_constraints(e: &mut Engine, world: u32, system: u32) {
+    for (islands, size) in [
+        (ACTIVE_ISLANDS, ACTIVE_ISLANDS_SIZE),
+        (INACTIVE_ISLANDS, INACTIVE_ISLANDS_SIZE),
+    ] {
+        let mut cursor = e.mem.u32(world + islands);
+        loop {
+            let data = e.mem.u32(world + islands);
+            let count = e.mem.i32(world + size);
+            if cursor == data.wrapping_add((count as u32).wrapping_mul(4)) {
+                break;
+            }
+            let island = e.mem.u32(cursor);
+            e.call(0x00c9_27f0, &args![island, system]);
+            cursor = cursor.wrapping_add(4);
+        }
+    }
+}
+
+/// The work of `00c92950` (not registered: it takes the world in a register), done in place:
+/// asks the broad-phase border (`00c91110`) and adds every phantom of the world (+0x110, size
+/// +0x114) to the system unless the border lists it in its six entries at +0x18.
+fn add_island_phantoms(e: &mut Engine, world: u32, system: u32) {
+    let border = e.call(0x00c9_1110, &args![world]).u32();
+    let mut index = 0i32;
+    while index < e.mem.i32(world + PHANTOMS_SIZE) {
+        let data = e.mem.u32(world + PHANTOMS);
+        let phantom = array_entry(e, data, index);
+        let skipped =
+            border != 0 && (0..6).any(|slot| e.mem.u32(border + 0x18 + 4 * slot) == phantom);
+        if !skipped {
+            e.call(PHYSICS_SYSTEM_ADD_PHANTOM, &args![system, phantom]);
+        }
+        index += 1;
+    }
 }
 
 // Typed from 00c93c30
