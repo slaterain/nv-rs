@@ -23,6 +23,7 @@ use engine_core::{entry, AbiFn};
 
 pub mod branch;
 pub mod indexedgeometry;
+pub mod speedtreert_c;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(50);
@@ -109,5 +110,24 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00b3_0800, indexedgeometry::compute_wind_effect(Ptr, u16) -> bool),
         entry!(0x00b3_1020, indexedgeometry::original_coords(Ptr, u32) -> Ptr),
         entry!(0x00b3_2210, indexedgeometry::push_color(Ptr, Ptr)),
+        // the tree object's accessors and the indexed-geometry front/strip getters.
+        entry!(0x00b0_8c80, speedtreert_c::get_bounding_box(Ptr, u32)),
+        entry!(0x00b0_8cc0, speedtreert_c::compute_leaf_static_lighting(Ptr)),
+        entry!(0x00b0_9780, speedtreert_c::parse_error_destruct(Ptr)),
+        entry!(0x00b0_97b0, speedtreert_c::parse_error_copy_construct(Ptr, Ptr) -> Ptr),
+        entry!(0x00b0_9f70, speedtreert_c::string_destruct(Ptr)),
+        entry!(0x00b0_a260, speedtreert_c::collision_object_count(Ptr) -> i32),
+        entry!(0x00b0_a7a0, speedtreert_c::delete_frond_geometry(Ptr)),
+        entry!(0x00b0_a9a0, speedtreert_c::strip_count(Ptr, i16) -> u16),
+        entry!(0x00b0_aa20, speedtreert_c::first_strip_length(Ptr, i16) -> u32),
+        entry!(0x00b0_ab20, speedtreert_c::get_geometry(Ptr, u32, u32, u16, u16, u16)),
+        entry!(0x00b0_b1d0, speedtreert_c::get_branch_geometry(Ptr, u32, i16)),
+        entry!(0x00b0_b4b0, speedtreert_c::first_color(Ptr) -> u32),
+        entry!(0x00b0_b530, speedtreert_c::first_coord(Ptr) -> u32),
+        entry!(0x00b0_b5b0, speedtreert_c::first_normal(Ptr) -> u32),
+        entry!(0x00b0_b630, speedtreert_c::first_binormal(Ptr) -> u32),
+        entry!(0x00b0_b6b0, speedtreert_c::first_tangent(Ptr) -> u32),
+        entry!(0x00b0_b730, speedtreert_c::first_tex_coord(Ptr) -> u32),
+        entry!(0x00b0_b7b0, speedtreert_c::first_tex_coord1(Ptr) -> u32),
     ]
 }

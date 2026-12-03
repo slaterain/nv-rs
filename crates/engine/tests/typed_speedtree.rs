@@ -31,7 +31,7 @@ use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_core::typed::leaf;
-use engine_typed::speedtree::{self, branch, indexedgeometry};
+use engine_typed::speedtree::{self, branch, indexedgeometry, speedtreert_c};
 use engine_typed::{crt, forms, scene};
 
 // ---- The world ----
@@ -3244,6 +3244,436 @@ fn crt_direct_compute() {
     .inputs(&[Input::Of(&GROWS[..1])])
     .max_calls(1_000_000)
     .setup(|e, c| grow_world_with(e, &grow_case(c.word(0)), true))
+    .run()
+    .assert_same();
+}
+
+// ---- The tree object's accessors and the indexed geometry's fronts (speedtreert_c) ----
+
+const SET_ERROR: u32 = 0x00b0_9270;
+const STRLEN: u32 = 0x00ec_6130;
+const STRING_ASSIGN_TEXT: u32 = 0x0044_a7f0;
+const STRING_TIDY: u32 = 0x0044_a730;
+const EXCEPTION_DESTRUCT: u32 = 0x00ec_79a1;
+const EXCEPTION_COPY_CONSTRUCT: u32 = 0x00ac_a270;
+const FROND_GEOMETRY_DESTRUCT: u32 = 0x00b2_e9c0;
+const DEALLOCATE: u32 = 0x00aa_4060;
+const COMPUTE_LEAF_STATIC_LIGHTING: u32 = 0x00b2_a210;
+const DISCRETE_BRANCH_LOD: u32 = 0x00b0_8530;
+const TRANSITION_VALUES: u32 = 0x00b0_c8d0;
+const ATAN2: u32 = 0x00ec_9760;
+const ANGLE_MATH_FUNCTION: u32 = 0x00ec_9610;
+const LEAF_GEOMETRY_SETUP: u32 = 0x00b2_88f0;
+const LEAF_GEOMETRY_LEVEL: u32 = 0x00b2_8e40;
+const DISCRETE_LEAF_LOD_FLAG: u32 = 0x011f_8b78;
+
+/// A `CSpeedTreeRT` block (0xA0 bytes) with word `fields` (offset, word).
+fn speedtree_tree(e: &mut Engine, fields: &[(u32, u32)]) -> u32 {
+    let tree = block(e, 0xA0, &[0; 40]);
+    for (offset, value) in fields {
+        e.mem.set_u32(tree + offset, *value);
+    }
+    tree
+}
+
+/// The string assign `SetError` uses, answered without a real error string.
+fn error_doubles(e: &mut Engine) {
+    e.register_double(STRLEN, |_, _| ret(3));
+    e.register_double(STRING_ASSIGN_TEXT, |_, _| ret(0));
+}
+
+#[test]
+fn speedtree_get_bounding_box() {
+    // A destination, or none (the SetError path).
+    Diff::new(entry!(
+        0x00b0_8c80,
+        speedtreert_c::get_bounding_box(Ptr, u32)
+    ))
+    .tree()
+    .translation_calls_plainly(&[SET_ERROR])
+    .inputs(&[Input::Flag])
+    .setup(|e, c| {
+        world(e);
+        error_doubles(e);
+        let sizes = block(e, 0x18, &[1, 2, 3, 4, 5, 6]);
+        let tree = speedtree_tree(e, &[(0x40, sizes)]);
+        let out = if c.word(0) == 1 {
+            block(e, 0x18, &[0xdead_beef; 6])
+        } else {
+            0
+        };
+        vec![tree, out]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtree_compute_leaf_static_lighting() {
+    Diff::new(entry!(
+        0x00b0_8cc0,
+        speedtreert_c::compute_leaf_static_lighting(Ptr)
+    ))
+    .tree()
+    .inputs(&[
+        Input::F32Swept(0x3f9d_70a4),
+        Input::F32Swept(0xbf40_0000),
+        Input::F32Swept(0x3eaa_aaab),
+        Input::F32Swept(0x4049_0fdb),
+        Input::F32Swept(0xbe4c_cccd),
+        Input::F32Swept(0x3f35_04f3),
+    ])
+    .float_sweep(16)
+    .setup(|e, c| {
+        world(e);
+        e.register_double(COMPUTE_LEAF_STATIC_LIGHTING, |e, a| logged(e, a, 0xa210));
+        let sizes = block(e, 0x18, &floats(c, 0, 6));
+        let engine = block(e, 0x100, &[]);
+        e.mem.set_u32(engine + 0xD8, 3);
+        e.mem.set_u32(engine + 0xEC, 7);
+        let lighting = block(e, 0x40, &[]);
+        vec![speedtree_tree(
+            e,
+            &[(0x00, engine), (0x0C, lighting), (0x40, sizes)],
+        )]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn rounding_compute_leaf_static_lighting() {
+    // `(max + min) * 0.5`: 1 + 2^-23 rounds to 1 at 24 bits, so the centre is 0.5 there and
+    // 0x3f000001 once rounded at the store.
+    for base in ROUNDING_BY_THREAD {
+        Diff::new(entry!(
+            0x00b0_8cc0,
+            speedtreert_c::compute_leaf_static_lighting(Ptr)
+        ))
+        .tree()
+        .by(base)
+        .inputs(&[Input::Flag])
+        .setup(|e, _| {
+            world(e);
+            e.register_double(COMPUTE_LEAF_STATIC_LIGHTING, |e, a| logged(e, a, 0xa210));
+            let sizes = block(e, 0x18, &[0, 0, 0, 0x3f80_0001, 0, 0]);
+            let engine = block(e, 0x100, &[]);
+            e.mem.set_u32(engine + 0xD8, 3);
+            e.mem.set_u32(engine + 0xEC, 7);
+            let lighting = block(e, 0x40, &[]);
+            vec![speedtree_tree(
+                e,
+                &[(0x00, engine), (0x0C, lighting), (0x40, sizes)],
+            )]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+#[test]
+fn speedtree_parse_error_destruct() {
+    Diff::new(entry!(
+        0x00b0_9780,
+        speedtreert_c::parse_error_destruct(Ptr)
+    ))
+    .tree()
+    .inputs(&[Input::Flag])
+    .setup(|e, c| {
+        world(e);
+        e.register_double(STRING_TIDY, |e, a| logged(e, a, 0xa730));
+        e.register_double(EXCEPTION_DESTRUCT, |e, a| logged(e, a, 0x79a1));
+        vec![block(
+            e,
+            0x20,
+            &[0x1111_2222, 0, 0, 0x3333_4444, 0, 0, c.word(0)],
+        )]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtree_parse_error_copy_construct() {
+    Diff::new(entry!(
+        0x00b0_97b0,
+        speedtreert_c::parse_error_copy_construct(Ptr, Ptr) -> Ptr
+    ))
+    .tree()
+    .inputs(&[Input::Flag])
+    .setup(|e, c| {
+        world(e);
+        e.register_double(EXCEPTION_COPY_CONSTRUCT, |e, a| logged(e, a, 0xa270));
+        let this = block(e, 0x20, &[0; 8]);
+        let other = block(e, 0x20, &[c.word(0), 0, 0, 0, 0x55, 0, 0, 0]);
+        vec![this, other]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtree_string_destruct() {
+    Diff::new(entry!(0x00b0_9f70, speedtreert_c::string_destruct(Ptr)))
+        .tree()
+        .inputs(&[Input::Flag])
+        .setup(|e, c| {
+            world(e);
+            e.register_double(STRING_TIDY, |e, a| logged(e, a, 0xa730));
+            vec![block(e, 0x1c, &[c.word(0), 0, 0, 0, 0x1234])]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn speedtree_collision_object_count() {
+    // No objects, or vectors of zero, one and three 0x1C-byte elements.
+    Diff::new(entry!(
+        0x00b0_a260,
+        speedtreert_c::collision_object_count(Ptr) -> i32
+    ))
+    .tree()
+    .inputs(&[Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, c| {
+        world(e);
+        let count = c.word(0);
+        let objects = if count == 0 {
+            0
+        } else {
+            let vector = block(e, 0x40, &[]);
+            fill_vector(e, vector, 0x1C, count, 0, |i| i + 0x100);
+            vector
+        };
+        vec![speedtree_tree(e, &[(0x58, objects)])]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtree_delete_frond_geometry() {
+    // Computed or not; a geometry or not; instance data or not; a shared count of none, 1 or 2.
+    Diff::new(entry!(
+        0x00b0_a7a0,
+        speedtreert_c::delete_frond_geometry(Ptr)
+    ))
+    .tree()
+    .inputs(&[Input::Flag, Input::Flag, Input::Flag, Input::Of(&[0, 1, 2])])
+    .setup(|e, c| {
+        world(e);
+        e.register_double(FROND_GEOMETRY_DESTRUCT, |e, a| logged(e, a, 0xe9c0));
+        e.register_double(DEALLOCATE, |e, a| logged(e, a, 0x4060));
+        let geometry = if c.word(1) == 1 {
+            block(e, 0x20, &[1, 2, 3])
+        } else {
+            0
+        };
+        let instance = if c.word(2) == 1 {
+            block(e, 0x14, &[])
+        } else {
+            0
+        };
+        let count = match c.word(3) {
+            1 => block(e, 4, &[1]),
+            2 => block(e, 4, &[2]),
+            _ => 0,
+        };
+        let tree = speedtree_tree(e, &[(0x34, instance), (0x60, geometry), (0x30, count)]);
+        e.mem.set_u8(tree + 0x45, c.word(0) as u8);
+        vec![tree]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtree_strip_count_and_lengths() {
+    // The strip count of a level: -1 (0), 0 and 1 (rows of 2 and 4 elements), 2 (past the rows).
+    Diff::new(entry!(
+        0x00b0_a9a0,
+        speedtreert_c::strip_count(Ptr, i16) -> u16
+    ))
+    .tree()
+    .inputs(&[Input::Of(&[0xffff_ffff, 0, 1, 2])])
+    .setup(|e, c| {
+        world(e);
+        let g = geometry(e, 0, 0, 1, 2);
+        for level in 0..2u32 {
+            let row = e.mem.u32(g + 0x58 + 0x0c) + level * 0x18;
+            fill_vector(e, row, 4, (level + 1) * 2, 0, |i| i + 10);
+        }
+        vec![g, c.word(0)]
+    })
+    .run()
+    .assert_same();
+    // The first strip length of a level: -1 and 2 (out of range, 0), 0 (empty, 0), 1 (its first).
+    Diff::new(entry!(
+        0x00b0_aa20,
+        speedtreert_c::first_strip_length(Ptr, i16) -> u32
+    ))
+    .tree()
+    .inputs(&[Input::Of(&[0xffff_ffff, 0, 1, 2])])
+    .setup(|e, c| {
+        world(e);
+        let g = geometry(e, 0, 0, 1, 2);
+        let row = e.mem.u32(g + 0x40 + 0x0c) + 0x18;
+        fill_vector(e, row, 2, 3, 0, |i| i + 0x20);
+        vec![g, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtree_geometry_fronts() {
+    // Each front-of-vector getter: an empty vector (null) or two elements (the first).
+    Diff::new(entry!(0x00b0_b4b0, speedtreert_c::first_color(Ptr) -> u32))
+        .tree()
+        .inputs(&[Input::Of(&[0, 2])])
+        .setup(|e, c| geometry_front(e, c, 0x70))
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00b0_b530, speedtreert_c::first_coord(Ptr) -> u32))
+        .tree()
+        .inputs(&[Input::Of(&[0, 2])])
+        .setup(|e, c| geometry_front(e, c, 0x88))
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00b0_b5b0, speedtreert_c::first_normal(Ptr) -> u32))
+        .tree()
+        .inputs(&[Input::Of(&[0, 2])])
+        .setup(|e, c| geometry_front(e, c, 0xb8))
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00b0_b630, speedtreert_c::first_binormal(Ptr) -> u32))
+        .tree()
+        .inputs(&[Input::Of(&[0, 2])])
+        .setup(|e, c| geometry_front(e, c, 0xd0))
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00b0_b6b0, speedtreert_c::first_tangent(Ptr) -> u32))
+        .tree()
+        .inputs(&[Input::Of(&[0, 2])])
+        .setup(|e, c| geometry_front(e, c, 0xe8))
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00b0_b730, speedtreert_c::first_tex_coord(Ptr) -> u32))
+        .tree()
+        .inputs(&[Input::Of(&[0, 2])])
+        .setup(|e, c| geometry_front(e, c, 0x100))
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x00b0_b7b0,
+        speedtreert_c::first_tex_coord1(Ptr) -> u32
+    ))
+    .tree()
+    .inputs(&[Input::Of(&[0, 2])])
+    .setup(|e, c| geometry_front(e, c, 0x148))
+    .run()
+    .assert_same();
+}
+
+/// A geometry whose vector at `offset` holds the case's count (0 or 2) of 4-byte elements.
+fn geometry_front(e: &mut Engine, c: &Case, offset: u32) -> Vec<u32> {
+    world(e);
+    let g = geometry(e, 0, 0, 1, 0);
+    let count = c.word(0);
+    if count > 0 {
+        fill_vector(e, g + offset, 4, count, 0, float_word);
+    }
+    vec![g]
+}
+
+/// A tree with a branch geometry whose record vectors, strips and strip lengths are filled, for
+/// the geometry-record tests.
+fn branch_geometry_tree(e: &mut Engine) -> (u32, u32) {
+    let g = geometry(e, 0, 0, 1, 2);
+    fill_vector(e, g + 0x88, 4, 9, 0, float_word);
+    for offset in [0x70u32, 0xb8, 0xd0, 0xe8, 0x100, 0x148] {
+        fill_vector(e, g + offset, 4, 2, 0, |i| float_word(i + 5));
+    }
+    for level in 0..2u32 {
+        let row = e.mem.u32(g + 0x58 + 0x0c) + level * 0x18;
+        fill_vector(e, row, 4, 2, 0, |i| 0x1000 + i);
+        let row = e.mem.u32(g + 0x40 + 0x0c) + level * 0x18;
+        fill_vector(e, row, 2, 3, 0, |i| i + 1);
+    }
+    let engine = block(e, 0x100, &[]);
+    e.mem.set_u32(engine + 0x14, 0x3f00_0000);
+    e.mem.set_u32(engine + 0x78, 2);
+    e.mem.set_u32(engine + 0xD8, 2);
+    let tree = speedtree_tree(
+        e,
+        &[
+            (0x00, engine),
+            (0x04, g),
+            (0x1C, 0x3f80_0000),
+            (0x20, 0x3f00_0000),
+            (0x28, 0x3e80_0000),
+            (0x44, 0xff),
+        ],
+    );
+    let out = block(e, 0x40, &[]);
+    (tree, out)
+}
+
+#[test]
+fn speedtree_get_branch_geometry() {
+    // No branch geometry (SetError); then a branch geometry, with the discrete flag off and on.
+    Diff::new(entry!(
+        0x00b0_b1d0,
+        speedtreert_c::get_branch_geometry(Ptr, u32, i16)
+    ))
+    .tree()
+    .translation_calls_plainly(&[DISCRETE_BRANCH_LOD, TRANSITION_VALUES, SET_ERROR])
+    .inputs(&[Input::Of(&[0xffff_ffff, 0, 1]), Input::Flag, Input::Flag])
+    .max_cases(12)
+    .max_calls(100_000)
+    .setup(|e, c| {
+        world(e);
+        error_doubles(e);
+        e.map(0x0102_3000, 0x1000);
+        e.mem.set_u32(0x0102_3cd8, 255.0f32.to_bits());
+        e.mem.set_u32(0x0101_1590, 0x3f00_0000);
+        let (tree, out) = branch_geometry_tree(e);
+        if c.word(2) == 0 {
+            e.mem.set_u32(tree + 0x04, 0);
+        }
+        e.mem.set_u8(DISCRETE_LEAF_LOD_FLAG, c.word(1) as u8);
+        vec![tree, out, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtree_get_geometry() {
+    // No flags; each of the four parts; the 360-degree billboard with and without its bit.
+    Diff::new(entry!(
+        0x00b0_ab20,
+        speedtreert_c::get_geometry(Ptr, u32, u32, u16, u16, u16)
+    ))
+    .tree()
+    .translation_calls_plainly(&[0x00b0_b920, 0x00b0_bc00, 0x00b0_c050, 0x00b0_c4f0])
+    .inputs(&[Input::Of(&[0, 1, 2, 4, 8, 0x18])])
+    .max_cases(8)
+    .max_calls(100_000)
+    .setup(|e, c| {
+        world(e);
+        error_doubles(e);
+        e.register_double(ATAN2, |_, _| ret_f(0.25));
+        e.register_double(ANGLE_MATH_FUNCTION, |_, _| ret_f(0.5));
+        e.register_double(LEAF_GEOMETRY_SETUP, |e, a| logged(e, a, 0x88f0));
+        e.register_double(LEAF_GEOMETRY_LEVEL, |e, a| logged(e, a, 0x8e40));
+        e.mem.set_u8(DISCRETE_LEAF_LOD_FLAG, 0);
+        let (tree, out) = branch_geometry_tree(e);
+        let leaf = block(e, 0x40, &[]);
+        e.mem.set_u32(tree + 0x08, leaf);
+        e.mem.set_u8(tree + 0x6C, 1);
+        vec![tree, out, c.word(0), 0, 0, 0]
+    })
     .run()
     .assert_same();
 }

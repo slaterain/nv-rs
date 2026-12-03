@@ -304,7 +304,7 @@ pub fn c_speed_tree_rt_compute(
             let lighting = e.get(this, CSpeedTreeRT::m_pLightingEngine);
             // `CLightingEngine` +0x38 is `m_eLeafLightingMethod` (Xbox PDB).
             if e.mem.u32(lighting.addr() + 0x38) == 1 {
-                fn_00b08cc0(e, this);
+                e.call(0x00b0_8cc0, &args![this]);
             }
             let engine = e.get(this, CSpeedTreeRT::m_pEngine).addr();
             let wind = e.get(this, CSpeedTreeRT::m_pWindEngine);
@@ -2002,7 +2002,7 @@ pub fn fn_00b08cc0(e: &mut Engine, this: Ptr<CSpeedTreeRT>) {
         e.with_stack(0x24, |e, frame| {
             let bounds = frame.addr();
             let centre = frame.addr() + 0x18;
-            c_speed_tree_rt_get_bounding_box(e, this, bounds);
+            e.call(0x00b0_8c80, &args![this, bounds]);
             let half: f64 = e.global(0x0101_1588);
             let mut sums = [0u32; 3];
             for (axis, slot) in sums.iter_mut().enumerate() {
@@ -2785,7 +2785,7 @@ pub fn fn_00b0ab20(
 ) {
     speedtree_try(e, NAME_GET_GEOMETRY, |e| {
         if flags & 1 != 0 {
-            c_speed_tree_rt_get_branch_geometry(e, this, out, branch_lod as i16);
+            e.call(0x00b0_b1d0, &args![this, out, branch_lod as i16]);
         }
         if flags & 2 != 0 {
             c_speed_tree_rt_get_frond_geometry(e, this, out, frond_lod as i16);
@@ -3047,21 +3047,20 @@ fn get_geometry_record(
         .wrapping_sub(e.mem.u32(coords + 0x0C)) as i32)
         >> 2;
     e.mem.set_u16(base + 0x10, ((floats as u32) / 3) as u16);
-    type Getter = fn(&mut Engine, Ptr) -> u32;
-    let getters: [(u32, Getter); 9] = [
-        (0x14, fn_00b0b4b0),
-        (0x24, fn_00b0b530),
-        (0x18, fn_00b0b5b0),
-        (0x1C, fn_00b0b630),
-        (0x20, fn_00b0b6b0),
-        (0x28, fn_00b0b730),
-        (0x2C, fn_00b0b7b0),
-        (0x30, fn_00b0b830),
-        (0x34, fn_00b0b8b0),
+    let getters: [(u32, u32); 9] = [
+        (0x14, 0x00b0_b4b0),
+        (0x24, 0x00b0_b530),
+        (0x18, 0x00b0_b5b0),
+        (0x1C, 0x00b0_b630),
+        (0x20, 0x00b0_b6b0),
+        (0x28, 0x00b0_b730),
+        (0x2C, 0x00b0_b7b0),
+        (0x30, 0x00b0_b830),
+        (0x34, 0x00b0_b8b0),
     ];
     for (offset, getter) in getters {
         let geometry_pointer = e.get(this, geometry);
-        let value = getter(e, geometry_pointer);
+        let value = e.call(getter, &args![geometry_pointer]).u32();
         e.mem.set_u32(base + offset, value);
     }
     let level = if lod == -1 {
@@ -3072,10 +3071,10 @@ fn get_geometry_record(
     };
     e.mem.set_i32(base, i32::from(level));
     let geometry_pointer = e.get(this, geometry);
-    let strips = fn_00b0a9a0(e, geometry_pointer, level);
+    let strips = e.call(0x00b0_a9a0, &args![geometry_pointer, level]).u16();
     e.mem.set_u16(base + 4, strips);
     let geometry_pointer = e.get(this, geometry);
-    let lengths = fn_00b0aa20(e, geometry_pointer, level);
+    let lengths = e.call(0x00b0_aa20, &args![geometry_pointer, level]).u32();
     e.mem.set_u32(base + 8, lengths);
     let geometry_pointer = e.get(this, geometry);
     let first = e
