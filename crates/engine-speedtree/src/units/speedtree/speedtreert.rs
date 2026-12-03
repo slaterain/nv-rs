@@ -424,7 +424,7 @@ pub fn c_speed_tree_rt_compute(
             e.call(0x00b0_d5f0, &args![this]);
             e.set(this, CSpeedTreeRT::m_bTreeComputed, 1);
         } else {
-            c_speed_tree_rt_set_error(e, 0x010a_4998);
+            e.call(0x00b0_9270, &args![0x010a_4998]);
         }
     });
     e.get(this, CSpeedTreeRT::m_bTreeComputed)
@@ -682,7 +682,7 @@ pub fn c_speed_tree_rt_delete_transient_data(e: &mut Engine, this: Ptr<CSpeedTre
     if e.mem.u8(engine.addr() + ENGINE_TRANSIENT_DATA_INTACT) != 0 {
         e.call(0x00b2_b940, &args![engine]);
     } else {
-        c_speed_tree_rt_set_error(e, 0x010a_49f4);
+        e.call(0x00b0_9270, &args![0x010a_49f4]);
     }
 }
 
@@ -778,7 +778,7 @@ fn set_error_formatted(e: &mut Engine, format: &[u32]) {
         } else {
             text.addr() + 4
         };
-        c_speed_tree_rt_set_error(e, characters);
+        e.call(0x00b0_9270, &args![characters]);
         e.call(STRING_TIDY, &args![text, 1u32, 0u32]);
     });
 }
@@ -1126,10 +1126,10 @@ pub fn c_speed_tree_rt_set_tree_size(
                     ],
                 );
             } else {
-                c_speed_tree_rt_set_error(e, 0x010a_4b68);
+                e.call(0x00b0_9270, &args![0x010a_4b68]);
             }
         } else {
-            c_speed_tree_rt_set_error(e, 0x010a_4b20);
+            e.call(0x00b0_9270, &args![0x010a_4b20]);
         }
     });
 }
@@ -1145,7 +1145,7 @@ pub fn fn_00b06440(e: &mut Engine, this: Ptr<CSpeedTreeRT>) -> u32 {
         if e.mem.u8(engine.addr() + ENGINE_TRANSIENT_DATA_INTACT) != 0 {
             result = e.mem.u32(engine.addr() + 0x48);
         } else {
-            c_speed_tree_rt_set_error(e, 0x010a_4b20);
+            e.call(0x00b0_9270, &args![0x010a_4b20]);
         }
     });
     result
@@ -1188,7 +1188,7 @@ pub fn c_speed_tree_rt_set_branch_lighting_method(
             let lighting = e.get(this, CSpeedTreeRT::m_pLightingEngine);
             e.mem.set_u32(lighting.addr(), method);
         } else {
-            c_speed_tree_rt_set_error(e, 0x010a_4bd0);
+            e.call(0x00b0_9270, &args![0x010a_4bd0]);
         }
     });
 }
@@ -1209,7 +1209,7 @@ pub fn c_speed_tree_rt_set_leaf_lighting_method(
             let geometry = e.get(this, CSpeedTreeRT::m_pLeafGeometry);
             e.mem.set_u8(geometry.addr(), (method == 1) as u8);
         } else {
-            c_speed_tree_rt_set_error(e, 0x010a_4c40);
+            e.call(0x00b0_9270, &args![0x010a_4c40]);
         }
     });
 }
@@ -1230,7 +1230,7 @@ pub fn c_speed_tree_rt_set_frond_lighting_method(
             let lighting = e.get(this, CSpeedTreeRT::m_pLightingEngine);
             e.mem.set_u32(lighting.addr() + 0x78, method);
         } else {
-            c_speed_tree_rt_set_error(e, 0x010a_4cb0);
+            e.call(0x00b0_9270, &args![0x010a_4cb0]);
         }
     });
 }
@@ -1253,7 +1253,7 @@ pub fn c_speed_tree_rt_get_camera(e: &mut Engine, position: u32, direction: u32)
             e.call(MEMCPY, &args![direction, stored_direction, 0xCu32]);
         });
     } else {
-        c_speed_tree_rt_set_error(e, 0x010a_4cf8);
+        e.call(0x00b0_9270, &args![0x010a_4cf8]);
     }
 }
 
@@ -1325,7 +1325,7 @@ pub fn c_speed_tree_rt_set_camera(e: &mut Engine, position: u32, direction: u32)
                 }
             });
         } else {
-            c_speed_tree_rt_set_error(e, 0x010a_4d4c);
+            e.call(0x00b0_9270, &args![0x010a_4d4c]);
         }
     });
 }
@@ -1361,7 +1361,7 @@ pub fn c_speed_tree_rt_set_num_leaf_rocking_groups(
             let engine = e.get(this, CSpeedTreeRT::m_pEngine);
             e.mem.set_u32(engine.addr() + 0xD4, count);
         } else {
-            c_speed_tree_rt_set_error(e, 0x010a_4dd8);
+            e.call(0x00b0_9270, &args![0x010a_4dd8]);
         }
     });
 }
@@ -1457,7 +1457,7 @@ pub fn c_speed_tree_rt_set_leaf_wind_method(e: &mut Engine, this: Ptr<CSpeedTree
             let geometry = e.get(this, CSpeedTreeRT::m_pLeafGeometry);
             e.mem.set_u8(geometry.addr() + 1, (method != 2) as u8);
         } else {
-            c_speed_tree_rt_set_error(e, 0x010a_4e40);
+            e.call(0x00b0_9270, &args![0x010a_4e40]);
         }
     });
 }
@@ -1499,7 +1499,7 @@ fn set_geometry_wind_method(
         let geometry = e.get(this, geometry_field);
         e.mem.set_u32(geometry.addr() + 0x14, method);
     } else {
-        c_speed_tree_rt_set_error(e, message);
+        e.call(0x00b0_9270, &args![message]);
     }
 }
 
@@ -1610,7 +1610,7 @@ pub fn c_speed_tree_rt_set_wind_strength(
                 e.call(0x00b2_7820, &args![leaf_geometry]);
             }
         } else {
-            c_speed_tree_rt_set_error(e, 0x010a_4f74);
+            e.call(0x00b0_9270, &args![0x010a_4f74]);
         }
     });
     f32::from_bits(result)
@@ -1684,10 +1684,10 @@ pub fn c_speed_tree_rt_set_local_matrices(
                 let wind = e.get(this, CSpeedTreeRT::m_pWindEngine);
                 e.call(0x00b3_7570, &args![wind, first, count]);
             } else {
-                c_speed_tree_rt_set_error(e, 0x010a_5034);
+                e.call(0x00b0_9270, &args![0x010a_5034]);
             }
         } else {
-            c_speed_tree_rt_set_error(e, 0x010a_4ff0);
+            e.call(0x00b0_9270, &args![0x010a_4ff0]);
         }
     });
 }
@@ -1995,7 +1995,7 @@ pub fn c_speed_tree_rt_get_bounding_box(e: &mut Engine, this: Ptr<CSpeedTreeRT>,
         let sizes = e.get(this, CSpeedTreeRT::m_pTreeSizes);
         e.call(MEMCPY, &args![box_out, sizes, 0x18u32]);
     } else {
-        c_speed_tree_rt_set_error(e, 0x010a_5118);
+        e.call(0x00b0_9270, &args![0x010a_5118]);
     }
 }
 
@@ -2610,7 +2610,7 @@ pub fn c_speed_tree_rt_get_collision_object(
 ) {
     let objects = e.get(this, CSpeedTreeRT::m_pCollisionObjects);
     if objects.is_null() {
-        c_speed_tree_rt_set_error(e, 0x010a_5298);
+        e.call(0x00b0_9270, &args![0x010a_5298]);
         return;
     }
     let vector = objects.addr();
@@ -2619,7 +2619,7 @@ pub fn c_speed_tree_rt_get_collision_object(
         e.with_stack(0x1C, |e, text| {
             e.call(FORMAT_STRING, &args![text, 0x010a_52c8u32, index, count]);
             let characters = string_text(e, text.addr());
-            c_speed_tree_rt_set_error(e, characters);
+            e.call(0x00b0_9270, &args![characters]);
             e.call(STRING_TIDY, &args![text, 1u32, 0u32]);
         });
         return;
@@ -3143,7 +3143,7 @@ pub fn c_speed_tree_rt_get_branch_geometry(
             c_speed_tree_rt_get_discrete_branch_lod_level,
         );
     } else {
-        c_speed_tree_rt_set_error(e, 0x010a_53c0);
+        e.call(0x00b0_9270, &args![0x010a_53c0]);
     }
 }
 
@@ -3167,7 +3167,7 @@ pub fn c_speed_tree_rt_get_frond_geometry(
             c_speed_tree_rt_get_discrete_frond_lod_level,
         );
     } else {
-        c_speed_tree_rt_set_error(e, 0x010a_5408);
+        e.call(0x00b0_9270, &args![0x010a_5408]);
     }
 }
 

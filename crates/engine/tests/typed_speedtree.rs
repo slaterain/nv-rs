@@ -33,6 +33,7 @@ use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_core::typed::leaf;
 use engine_typed::speedtree::{
     self, branch, indexedgeometry, speedtreert_a, speedtreert_b, speedtreert_c, speedtreert_d,
+    speedtreert_g,
 };
 use engine_typed::{crt, forms, scene};
 
@@ -3261,7 +3262,6 @@ fn crt_direct_compute() {
 
 // ---- The tree object's accessors and the indexed geometry's fronts (speedtreert_c) ----
 
-const SET_ERROR: u32 = 0x00b0_9270;
 const STRLEN: u32 = 0x00ec_6130;
 const STRING_ASSIGN_TEXT: u32 = 0x0044_a7f0;
 const STRING_TIDY: u32 = 0x0044_a730;
@@ -3301,7 +3301,6 @@ fn speedtree_get_bounding_box() {
         speedtreert_c::get_bounding_box(Ptr, u32)
     ))
     .tree()
-    .translation_calls_plainly(&[SET_ERROR])
     .inputs(&[Input::Flag])
     .setup(|e, c| {
         world(e);
@@ -3638,7 +3637,7 @@ fn speedtree_get_branch_geometry() {
         speedtreert_c::get_branch_geometry(Ptr, u32, i16)
     ))
     .tree()
-    .translation_calls_plainly(&[DISCRETE_BRANCH_LOD, TRANSITION_VALUES, SET_ERROR])
+    .translation_calls_plainly(&[DISCRETE_BRANCH_LOD, TRANSITION_VALUES])
     .inputs(&[Input::Of(&[0xffff_ffff, 0, 1]), Input::Flag, Input::Flag])
     .max_cases(12)
     .max_calls(100_000)
@@ -3822,7 +3821,6 @@ fn speedtreert_set_leaf_wind_method() {
         speedtreert_b::set_leaf_wind_method(Ptr, u32)
     ))
     .tree()
-    .translation_calls_plainly(&[0x00b0_9270])
     .inputs(&[Input::Flag, Input::Of(&[0, 1, 2, 3])])
     .setup(|e, c| {
         world(e);
@@ -3862,7 +3860,6 @@ fn speedtreert_set_branch_wind_method() {
         speedtreert_b::set_branch_wind_method(Ptr, u32)
     ))
     .tree()
-    .translation_calls_plainly(&[0x00b0_9270])
     .inputs(&[Input::Flag, Input::Of(&[0, 1, 2])])
     .setup(|e, c| {
         world(e);
@@ -3908,7 +3905,6 @@ fn speedtreert_set_frond_wind_method() {
         speedtreert_b::set_frond_wind_method(Ptr, u32)
     ))
     .tree()
-    .translation_calls_plainly(&[0x00b0_9270])
     .inputs(&[Input::Flag, Input::Of(&[0, 1, 2])])
     .setup(|e, c| {
         world(e);
@@ -3961,7 +3957,6 @@ fn speedtreert_set_local_matrices() {
         speedtreert_b::set_local_matrices(Ptr, u32, u32)
     ))
     .tree()
-    .translation_calls_plainly(&[0x00b0_9270])
     .inputs(&[Input::Flag, Input::Of(&[0, 1, 5]), Input::Of(&[0, 1, 3])])
     .setup(|e, c| {
         world(e);
@@ -4183,9 +4178,8 @@ fn speedtreert_delete_branch_geometry() {
 //
 // The tree object is a CSpeedTreeRT (0xA0 bytes) with its engine, geometries, lighting, wind and
 // instance parts linked; the functions read them by the PC offsets the translation uses. The
-// try-block functions report errors through SetError (0x00b09270), which the translation calls as
-// a plain Rust function and the native version by address: its address is the comparison's PLAIN
-// callee, and the string calls inside it are stand-ins.
+// try-block functions report errors through SetError (0x00b09270), now native in the family: the
+// string calls inside it are stand-ins.
 
 /// The log page word that makes the instance allocation fail.
 const MAKE_NULL: u32 = LOG + 0xfd0;
@@ -4363,7 +4357,6 @@ fn speedtreert_set_tree_size() {
         speedtreert_a::set_tree_size(Ptr, f32, f32)
     ))
     .tree()
-    .translation_calls_plainly(&[0x00b0_9270])
     .inputs(&[Input::F32, Input::F32Swept(0x3f00_0000), Input::Flag])
     .float_sweep(16)
     .setup(|e, c| {
@@ -4387,7 +4380,6 @@ fn speedtreert_branch_wind_level() {
         speedtreert_a::branch_wind_level(Ptr) -> u32
     ))
     .tree()
-    .translation_calls_plainly(&[0x00b0_9270])
     .inputs(&[Input::Flag])
     .setup(|e, c| {
         world(e);
@@ -4410,7 +4402,6 @@ fn speedtreert_set_branch_lighting_method() {
         speedtreert_a::set_branch_lighting_method(Ptr, u32)
     ))
     .tree()
-    .translation_calls_plainly(&[0x00b0_9270])
     .inputs(&[Input::Of(&[0, 1, 2]), Input::Flag])
     .setup(|e, c| {
         world(e);
@@ -4430,7 +4421,6 @@ fn speedtreert_set_leaf_lighting_method() {
         speedtreert_a::set_leaf_lighting_method(Ptr, u32)
     ))
     .tree()
-    .translation_calls_plainly(&[0x00b0_9270])
     .inputs(&[Input::Of(&[0, 1, 2]), Input::Flag])
     .setup(|e, c| {
         world(e);
@@ -4450,7 +4440,6 @@ fn speedtreert_set_frond_lighting_method() {
         speedtreert_a::set_frond_lighting_method(Ptr, u32)
     ))
     .tree()
-    .translation_calls_plainly(&[0x00b0_9270])
     .inputs(&[Input::Of(&[0, 1, 2]), Input::Flag])
     .setup(|e, c| {
         world(e);
@@ -4468,7 +4457,6 @@ fn speedtreert_get_camera() {
     // Both outputs, one null or both: the camera is copied, or SetError is told.
     Diff::new(entry!(0x00b0_6b70, speedtreert_a::get_camera(u32, u32)))
         .tree()
-        .translation_calls_plainly(&[0x00b0_9270])
         .inputs(&[Input::Of(&[0, 1, 2, 3])])
         .setup(|e, c| {
             world(e);
@@ -4546,7 +4534,6 @@ fn speedtreert_set_num_leaf_rocking_groups() {
         speedtreert_a::set_num_leaf_rocking_groups(Ptr, u32)
     ))
     .tree()
-    .translation_calls_plainly(&[0x00b0_9270])
     .inputs(&[Input::Of(&[0, 1, 5]), Input::Flag])
     .setup(|e, c| {
         world(e);
@@ -5178,4 +5165,69 @@ fn speedtree_word_iterator_next() {
     })
     .run()
     .assert_same();
+}
+
+// ---- SpeedTreeRT's transient data and SetError (speedtreert_g) ----
+
+#[test]
+fn speedtreert_free_transient_data() {
+    // A projected shadow or not; branch and frond geometry or not.
+    Diff::new(entry!(0x00b0_87d0, speedtreert_g::free_transient_data(Ptr)))
+        .tree()
+        .inputs(&[Input::Flag, Input::Flag, Input::Flag])
+        .setup(|e, c| {
+            world(e);
+            e.register(STRING_TIDY, quiet);
+            e.register(DEALLOCATE, quiet);
+            e.register(0x0044_a0a0, quiet);
+            let shadow = if c.word(0) == 1 {
+                let shadow = block(e, 0x40, &[]);
+                e.mem.set_u32(shadow + 0x24, 0xfeed_face);
+                shadow
+            } else {
+                0
+            };
+            let branch = if c.word(1) == 1 {
+                block(e, 0x200, &[])
+            } else {
+                0
+            };
+            let frond = if c.word(2) == 1 {
+                block(e, 0x200, &[])
+            } else {
+                0
+            };
+            vec![speedtreert_tree(
+                e,
+                &[
+                    (TREE_SHADOW, shadow),
+                    (TREE_BRANCH_GEOMETRY, branch),
+                    (TREE_FROND_GEOMETRY, frond),
+                ],
+            )]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn speedtreert_set_error() {
+    // The empty message, and messages of 3 and 20 characters.
+    Diff::new(entry!(0x00b0_9270, speedtreert_g::set_error(u32)))
+        .tree()
+        .inputs(&[Input::Of(&[0, 3, 20])])
+        .setup(|e, c| {
+            world(e);
+            e.register(STRLEN, strlen_double);
+            e.register(STRING_ASSIGN_TEXT, quiet);
+            let length = c.word(0);
+            let message = heap(e, length + 4, &[]);
+            for i in 0..length {
+                e.mem.set_u8(message + i, b'a' + (i % 26) as u8);
+            }
+            e.mem.set_u8(message + length, 0);
+            vec![message]
+        })
+        .run()
+        .assert_same();
 }
