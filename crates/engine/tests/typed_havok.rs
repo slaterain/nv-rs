@@ -1564,7 +1564,6 @@ fn havok_entity_activate() {
             e.mem.set_u32(entity + 8, c.word(2) * worlds[0]);
             words(e, SWAP, &[entity, worlds[1]]);
             e.register(0x00cb_5500, activate_island);
-            e.register(0x00c9_0ed0, words_slot);
             vec![entity]
         })
         .run()
@@ -2346,7 +2345,6 @@ fn rigid_setter(diff: Diff) -> Diff {
         .setup(|e, c| {
             body_world(e);
             e.register(0x00cb_5500, words_slot);
-            e.register(0x00c9_0ed0, words_slot);
             let h = entity(e, c, 3, true, true, false, c.word(1) == 1, c.word(2) == 1);
             let v = match c.word(0) {
                 0 => floats(c, 3, 6, 4),
@@ -6048,11 +6046,6 @@ fn answer_first(_: &mut Engine, a: &[u32]) -> Ret {
     ret(a.first().copied().unwrap_or(0))
 }
 
-/// A callee that answers a mix of its two words (a thunk's adjusted `this` and its flags).
-fn answer_mix(_: &mut Engine, a: &[u32]) -> Ret {
-    ret(a.first().copied().unwrap_or(0) ^ a.get(1).copied().unwrap_or(0).rotate_left(1))
-}
-
 /// The thread's memory router (a native family member): its TLS index and `TlsGetValue`,
 /// which hands the router's block at `LOG + 0x3f00`; the allocator is the word at +0x10.
 fn router_world(e: &mut Engine) {
@@ -6276,6 +6269,21 @@ fn hkpworld_c_null_contact_mgr_factory_deleting_destructor_diff() {
     .assert_same();
 }
 
+/// A ray caster object for the deleting-destructor thunks: a mapped block whose 16-bit size at
+/// +4 is set, the base destructor doubled, and the router's allocator set up. Answers the
+/// pointer the thunk's `this` should be (the block plus the thunk's offset).
+fn ray_caster_this(e: &mut Engine, offset: u32) -> u32 {
+    let base = block(e, 0x40, &[0x5555_5555; 16]);
+    e.mem.set_u16(base + 4, 0x30);
+    e.register(0x00cf_a860, words_slot);
+    let allocator = object(e, 0x20, &[], &[]);
+    e.mem.set_u32(0x0126_8108, ROUTER_INDEX);
+    words(e, LOG + 0x3f00, &[0]);
+    words(e, LOG + 0x3f10, &[allocator]);
+    e.register(TLS_GET_VALUE, tls_slot);
+    base + offset
+}
+
 #[test]
 fn hkpworld_c_ray_caster_deleting_destructor_14_diff() {
     Diff::new(entry!(
@@ -6283,12 +6291,12 @@ fn hkpworld_c_ray_caster_deleting_destructor_14_diff() {
         hkpworld_c::ray_caster_deleting_destructor_14(Ptr, u32) -> u32
     ))
     .hk()
-    .inputs(&[Input::Word, Input::Word])
+    .inputs(&[Input::Word])
     .max_cases(100)
     .setup(|e, c| {
         world(e);
-        e.register(0x00c9_82e0, answer_mix);
-        vec![c.word(0), c.word(1)]
+        let this = ray_caster_this(e, 0x14);
+        vec![this, c.word(0)]
     })
     .run()
     .assert_same();
@@ -6301,12 +6309,12 @@ fn hkpworld_c_ray_caster_deleting_destructor_8_diff() {
         hkpworld_c::ray_caster_deleting_destructor_8(Ptr, u32) -> u32
     ))
     .hk()
-    .inputs(&[Input::Word, Input::Word])
+    .inputs(&[Input::Word])
     .max_cases(100)
     .setup(|e, c| {
         world(e);
-        e.register(0x00c9_82e0, answer_mix);
-        vec![c.word(0), c.word(1)]
+        let this = ray_caster_this(e, 0x8);
+        vec![this, c.word(0)]
     })
     .run()
     .assert_same();
@@ -6319,12 +6327,12 @@ fn hkpworld_c_ray_caster_deleting_destructor_c_diff() {
         hkpworld_c::ray_caster_deleting_destructor_c(Ptr, u32) -> u32
     ))
     .hk()
-    .inputs(&[Input::Word, Input::Word])
+    .inputs(&[Input::Word])
     .max_cases(100)
     .setup(|e, c| {
         world(e);
-        e.register(0x00c9_82e0, answer_mix);
-        vec![c.word(0), c.word(1)]
+        let this = ray_caster_this(e, 0xc);
+        vec![this, c.word(0)]
     })
     .run()
     .assert_same();
@@ -6549,7 +6557,6 @@ fn havok_object_call_or_queue() {
         Input::Word,
     ])
     .max_cases(60)
-    .translation_calls_plainly(&[0x00c9_1160])
     .local_at(0x00cf_7690, 1, 0x20)
     .setup(|e, c| {
         world(e);
@@ -6570,7 +6577,6 @@ fn havok_island_span_calls() {
         .hk()
         .inputs(&[Input::Of(&[0, 1, 2]), Input::Of(&[0, 1, 2]), Input::F32])
         .max_cases(40)
-        .translation_calls_plainly(&[0x00c9_2a80])
         .local_at(0x00ff_201c, 3, 0x10)
         .setup(|e, c| {
             world(e);
@@ -6663,9 +6669,9 @@ fn havok_ray_caster_deleting_destructor() {
         world(e);
         e.register(0x00cf_a860, words_slot);
         let allocator = object(e, 0x20, &[], &[]);
-        let router = block(e, 0x20, &[0, 0, 0, 0, allocator]);
         e.mem.set_u32(0x0126_8108, ROUTER_INDEX);
-        words(e, LOG + 0x3f00, &[router]);
+        words(e, LOG + 0x3f00, &[0]);
+        words(e, LOG + 0x3f10, &[allocator]);
         e.register(TLS_GET_VALUE, tls_slot);
         let object = block(e, 0x20, &[0x5555_5555; 8]);
         e.mem.set_u16(object + 4, c.word(1) as u16);
@@ -6720,7 +6726,8 @@ fn hk_island(e: &mut Engine, count: u32) -> u32 {
     let island = block(e, 0x60, &[0x3333_3333; 24]);
     let data = e.mem.alloc(4 * count.max(1));
     for k in 0..count {
-        let body = block(e, 0x20, &[0x4444_4444; 8]);
+        let body = block(e, 0xb4, &[0x4444_4444; 0x2d]);
+        e.mem.set_u32(body + 0xac, 0);
         e.mem.set_u16(body + 0xb0, 0);
         e.mem.set_u32(data + 4 * k, body);
     }
@@ -6769,6 +6776,7 @@ fn havok_contact_mgr_stats() {
     .inputs(&[Input::Word])
     .setup(|e, c| {
         batch_world(e);
+        e.register(VT_FN + 0x1c, words_slot);
         let collector = object(e, 0x20, &[], &[0x1234]);
         vec![0, collector, c.word(0)]
     })
@@ -6815,7 +6823,6 @@ fn havok_queue_simulation_operation() {
         hkpworld_e::queue_simulation_operation(Ptr, u32, u32, u32)
     ))
     .hk()
-    .translation_calls_plainly(&[0x00c9_1160])
     .inputs(&[
         Input::Of(&[0, 1, 0xffff_ffff]),
         Input::Of(&[0x1234_5678, 0xffff_abcd]),
@@ -6845,7 +6852,6 @@ fn havok_step_delta_time() {
         hkpworld_e::step_delta_time(Ptr, f32) -> u32
     ))
     .hk()
-    .translation_calls_plainly(&[0x00c9_1180, 0x00c9_1190, 0x00c9_1250, 0x00c9_1270])
     .inputs(&[
         Input::Of(&[0, 1, 2]),
         Input::Of(&[0, 3]),
@@ -6883,7 +6889,6 @@ fn havok_finish_mt_step() {
         hkpworld_e::finish_mt_step(Ptr, u32, u32) -> u32
     ))
     .hk()
-    .translation_calls_plainly(&[0x00c9_1250, 0x00c9_1270])
     .inputs(&[
         Input::Of(&[0, 0x1234]),
         Input::Of(&[0, 1, 2]),
@@ -7172,7 +7177,7 @@ fn havok_step_multithreaded() {
         hkpworld_e::step_multithreaded(Ptr, u32, u32, f32) -> u32
     ))
     .hk()
-    .translation_calls_plainly(&[0x00c9_2d70, 0x00c9_1c00, 0x00c9_1250, 0x00c9_1270])
+    .translation_calls_plainly(&[0x00c9_2d70])
     .inputs(&[
         Input::Of(&[0, 0x55]),
         Input::Of(&[0, 1, 2]),
@@ -7213,17 +7218,14 @@ fn havok_build_physics_systems() {
         hkpworld_e::build_physics_systems(Ptr, u32)
     ))
     .hk()
-    .translation_calls_plainly(&[
-        0x00c9_26a0,
-        0x00c9_2760,
-        0x00c9_2950,
-        0x00c9_2860,
-        0x00c9_28c0,
-    ])
+    .translation_calls_plainly(&[0x00c9_2950, 0x00c9_2860])
     .inputs(&[Input::Of(&[0, 0x1234]), Input::Of(&[0, 1])])
     .max_cases(20)
     .setup(|e, c| {
         batch_world(e);
+        e.map(0x1000, 0x1000);
+        let allocator = e.mem.u32(LOG + 0x3f10);
+        e.mem.set_u32(allocator + 4, KNOBS + 0x200);
         e.mem
             .set_u32(KNOBS, if c.word(1) == 0 { c.word(0) } else { 0x1234 });
         e.register(0x00d0_65e0, knob_slot);
@@ -7232,10 +7234,9 @@ fn havok_build_physics_systems() {
         e.register(0x00d0_64f0, words_slot);
         e.register(0x00d0_6590, words_slot);
         let world = hk_world(e);
-        if c.word(1) == 1 {
-            let fixed = hk_island(e, 1);
-            e.mem.set_u32(world + W_FIXED_ISLAND, fixed);
-        }
+        e.mem.set_u32(world + W_BORDER, 0);
+        let fixed = if c.word(1) == 1 { hk_island(e, 1) } else { 0 };
+        e.mem.set_u32(world + W_FIXED_ISLAND, fixed);
         let active_count = 1;
         let active = e.mem.alloc(4 * active_count);
         for k in 0..active_count {
@@ -7270,7 +7271,6 @@ fn havok_activate_region() {
     // zero or not.
     Diff::new(entry!(0x00c9_3c30, hkpworld_e::activate_region(Ptr, u32)))
         .hk()
-        .translation_calls_plainly(&[0x00c9_1160])
         .inputs(&[
             Input::Of(&[0, 1]),
             Input::Of(&[1, 2]),
@@ -7283,7 +7283,7 @@ fn havok_activate_region() {
             e.map(0, 0x1000);
             e.register(0x00cb_1260, words_slot);
             e.register(0x00cf_7690, words_slot);
-            e.register(0x00c9_c1d0, words_slot);
+            e.register(0x00cb_5500, words_slot);
             let allocator = e.mem.u32(LOG + 0x3f10);
             e.mem.set_u32(allocator + 4, KNOBS + 0x200);
             let world = block(e, 0x100, &[0x2222_2222; 64]);
@@ -7430,7 +7430,6 @@ fn havok_reenable_collision_between_entity_pair() {
         hkpworld_f::reenable_collision_between_entity_pair(Ptr, Ptr, Ptr)
     ))
     .hk()
-    .translation_calls_plainly(&[0x00c9_1160])
     .inputs(&[
         Input::Of(&[0, 1]),
         Input::Of(&[0, 1]),
@@ -7479,7 +7478,6 @@ fn havok_add_phantom() {
     // operations to flush; blocked or not.
     Diff::new(entry!(0x00c9_36a0, hkpworld_f::add_phantom(Ptr, u32) -> u32))
         .hk()
-        .translation_calls_plainly(&[0x00c9_1160, 0x00c9_1120, 0x00c9_1140])
         .inputs(&[
             Input::Of(&[0, 1, 2]),
             Input::Of(&[0, 1]),
@@ -7537,7 +7535,6 @@ fn havok_update_collision_filter_on_phantom() {
         hkpworld_f::update_collision_filter_on_phantom(Ptr, u32, u32)
     ))
     .hk()
-    .translation_calls_plainly(&[0x00c9_1160, 0x00c9_1120, 0x00c9_1140])
     .inputs(&[
         Input::Of(&[0, 1]),
         Input::Of(&[0, 1, 2, 3]),
@@ -7551,6 +7548,8 @@ fn havok_update_collision_filter_on_phantom() {
     .max_cases(160)
     .setup(|e, c| {
         agent_world(e);
+        e.register(VT_FN + 0x1c, words_slot);
+        e.register(VT_FN + 0x24, words_slot);
         e.register(HP_FILTER_ANSWER, hp_filter_answer);
         e.register(HP_OVERLAP, hp_overlap);
         e.register(HP_PHANTOM_OVERLAPS, hp_phantom_overlaps);
