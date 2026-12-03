@@ -858,7 +858,7 @@ pub fn c_speed_tree_rt_load_tree(e: &mut Engine, this: Ptr<CSpeedTreeRT>, filena
                         let position = e.mem.u32(file + 4).wrapping_add(read);
                         e.mem.set_u32(file + 4, position);
                         if read as i32 == size {
-                            loaded = fn_00b059e0(e, this, buffer, size as u32);
+                            loaded = e.call(0x00b0_59e0, &args![this, buffer, size as u32]).u8();
                             e.call(DEALLOCATE, &args![MEMORY_MANAGER, buffer]);
                         } else {
                             let reason = last_error_text(e);

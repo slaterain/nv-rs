@@ -34,7 +34,7 @@ use engine_core::typed::leaf;
 use engine_typed::speedtree::{
     self, branch, frond_a, frond_b, frond_c, indexedgeometry, speedtreert_a, speedtreert_b,
     speedtreert_c, speedtreert_d, speedtreert_e, speedtreert_f, speedtreert_g, speedtreert_h,
-    speedtreert_i,
+    speedtreert_i, speedtreert_j,
 };
 use engine_typed::{crt, forms, scene};
 
@@ -6257,7 +6257,7 @@ fn speedtreert_load_tree() {
     // first flag) or an unknown exception (the second); the catch reports and deletes the file.
     Diff::new(entry!(0x00b0_5420, speedtreert_i::load_tree(Ptr, u32) -> u8))
         .tree()
-        .translation_calls_plainly(&[0x00b0_59e0])
+        .translation_calls_plainly(&[0x00b0_6090])
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5]), Input::Flag])
         .max_cases(12)
         .max_calls(100_000)
@@ -6330,4 +6330,274 @@ fn speedtreert_load_tree() {
         })
         .run()
         .assert_same();
+}
+
+// ---- CSpeedTreeRT (speedtreert_j): Compute and the memory LoadTree ----
+
+/// `CSpeedTreeRT`'s lighting engine (`+0x0C`) and the fields these two functions touch.
+const TREE_LIGHTING_ENGINE: u32 = 0x0c;
+/// The callees of `Compute` that are not native, by address.
+const COMPUTE_SEED: u32 = 0x00b2_c0c0;
+const COMPUTE_LEAF_FLOAT: u32 = 0x00b2_af80;
+const FROND_COMPUTE: u32 = 0x00b1_8fd0;
+const LEAF_INFO_RESIZE: u32 = 0x00b3_cf40;
+const WIND_SET_UP: u32 = 0x00b3_7510;
+const LEAF_TABLE_BUILD: u32 = 0x00b2_8480;
+const LEAF_TEX_COORD: u32 = 0x00b2_8720;
+const FROND_TEX_COORD: u32 = 0x00b1_c6d0;
+const GEOMETRY_PASS: u32 = 0x00b2_ed70;
+const MATRIX_IDENTITY: u32 = 0x00b3_ccb0;
+const LEAF_TRANSFORM: u32 = 0x00b2_8280;
+const EXTENTS_INIT: u32 = 0x00b3_c930;
+const EXTENTS_ADD: u32 = 0x00b2_fa30;
+const LEAF_EXTENTS: u32 = 0x00b2_7910;
+const VEC3_DISTANCE: u32 = 0x00b0_4d40;
+const TRIVIAL_DESTRUCTOR: u32 = 0x00aa_7830;
+const WIND_MATRICES_SET: u32 = 0x00b3_7570;
+const CLEAR_BYTE_VECTOR: u32 = 0x0065_7f60;
+
+/// The memory `LoadTree`'s file access and parsers, by address.
+const ACCESS_CTOR: u32 = 0x00b0_6090;
+const ACCESS_DTOR: u32 = 0x00b0_61e0;
+const ACCESS_VECTOR_CTOR: u32 = 0x0065_7b50;
+const ACCESS_VECTOR_RESIZE: u32 = 0x00b0_e200;
+const PARSE_HEADER: u32 = 0x00b2_b550;
+
+/// The throw machinery and the catch block's callees.
+const CXX_THROW_EXCEPTION: u32 = 0x00ec_7894;
+const EXCEPTION_THROW_INFO: u32 = 0x0116_f904;
+const FORMAT_STRING: u32 = 0x00b1_8860;
+const WHAT_ADDRESS: u32 = 0x0f20_0010;
+const WHAT_TEXT: u32 = 0x1111_0000;
+
+/// `memcpy(destination, source, count)`.
+fn j_memcpy(e: &mut Engine, a: &[u32]) -> Ret {
+    let bytes = e.mem.bytes(a[1], a[2]);
+    e.mem.write(a[0], &bytes);
+    Ret::default()
+}
+
+/// The `Compute` callees that do nothing and answer zero, and the distance function's float.
+fn compute_callees(e: &mut Engine) {
+    for address in [
+        COMPUTE_SEED,
+        COMPUTE_LEAF_FLOAT,
+        FROND_COMPUTE,
+        LEAF_INFO_RESIZE,
+        WIND_SET_UP,
+        LEAF_TABLE_BUILD,
+        LEAF_TEX_COORD,
+        FROND_TEX_COORD,
+        GEOMETRY_PASS,
+        MATRIX_IDENTITY,
+        LEAF_TRANSFORM,
+        EXTENTS_INIT,
+        EXTENTS_ADD,
+        LEAF_EXTENTS,
+        TRIVIAL_DESTRUCTOR,
+        WIND_MATRICES_SET,
+    ] {
+        e.register(address, quiet);
+    }
+    e.register_double(VEC3_DISTANCE, |_, _| ret_f(1.25));
+    e.register(0x00ec_44d0, j_memcpy);
+}
+
+/// The shared `Compute` memory: a tree whose engine, lighting, frond engine and geometry, wind
+/// engine, leaf and branch geometry and sizes are all real blocks.
+fn j_compute_tree(e: &mut Engine, fields: &[(u32, u32)]) -> u32 {
+    let engine = block(e, 0x120, &[]);
+    let lighting = block(e, 0x80, &[]);
+    let frond_engine = block(e, 0x10, &[]);
+    let frond_geometry = block(e, 0x30, &[]);
+    let wind = block(e, 0x50, &[]);
+    let leaf = block(e, 0x10, &[]);
+    let branch = block(e, 0x30, &[]);
+    let sizes = block(
+        e,
+        0x18,
+        &[
+            0x3f80_0000,
+            0x4000_0000,
+            0x4040_0000,
+            0xc000_0000,
+            0xbf80_0000,
+            0x3f00_0000,
+        ],
+    );
+    let mut all = vec![
+        (TREE_ENGINE, engine),
+        (TREE_LIGHTING_ENGINE, lighting),
+        (TREE_FROND_ENGINE, frond_engine),
+        (TREE_FROND_GEOMETRY, frond_geometry),
+        (TREE_WIND_ENGINE, wind),
+        (TREE_LEAF_GEOMETRY, leaf),
+        (TREE_BRANCH_GEOMETRY, branch),
+        (TREE_SIZES, sizes),
+    ];
+    all.extend_from_slice(fields);
+    speedtreert_tree(e, &all)
+}
+
+#[test]
+fn speedtree_compute_second_time() {
+    // A tree already computed: only the SetError path runs.
+    Diff::new(entry!(
+        0x00b0_44a0,
+        speedtreert_j::compute(Ptr, Ptr, u32, bool) -> u8
+    ))
+    .tree()
+    .inputs(&[])
+    .setup(|e, _| {
+        speedtreert_world(e);
+        e.register(STRING_ASSIGN_TEXT, quiet);
+        let tree = speedtreert_tree(e, &[(TREE_COMPUTED, 1)]);
+        vec![tree, 0, 7, 0]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtree_compute_minimal() {
+    // Nothing optional: no matrix, no embedded coordinates, no shadow, no horizontal billboard,
+    // and the leaf lighting method not 1.
+    Diff::new(entry!(
+        0x00b0_44a0,
+        speedtreert_j::compute(Ptr, Ptr, u32, bool) -> u8
+    ))
+    .tree()
+    .inputs(&[])
+    .setup(|e, _| {
+        speedtreert_world(e);
+        compute_callees(e);
+        let tree = j_compute_tree(e, &[]);
+        vec![tree, 0, 3, 0]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtree_compute_lighting_and_shadow() {
+    // The leaf lighting method 1 (the static lighting runs) and a projected shadow (its texture
+    // coordinates are computed).
+    Diff::new(entry!(
+        0x00b0_44a0,
+        speedtreert_j::compute(Ptr, Ptr, u32, bool) -> u8
+    ))
+    .tree()
+    .inputs(&[])
+    .setup(|e, _| {
+        speedtreert_world(e);
+        compute_callees(e);
+        e.register(COMPUTE_LEAF_STATIC_LIGHTING, quiet);
+        e.register(SPEEDTREERT_SHADOW, quiet);
+        let shadow = block(e, 0x40, &[]);
+        let tree = j_compute_tree(e, &[(TREE_SHADOW, shadow)]);
+        let engine = e.mem.u32(tree + TREE_ENGINE);
+        e.mem.set_u32(engine + 0xd8, 3);
+        e.mem.set_u32(engine + 0xec, 7);
+        let lighting = e.mem.u32(tree + TREE_LIGHTING_ENGINE);
+        e.mem.set_u32(lighting + 0x38, 1);
+        vec![tree, 0, 3, 0]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The `CTreeFileAccess` the memory `LoadTree` builds: the byte vector's constructor and its
+/// resize, over `size` bytes.
+fn access_callees(e: &mut Engine, size: u32) {
+    e.register_double(ACCESS_VECTOR_CTOR, |e, a| {
+        e.mem.set_u32(a[0], 0);
+        e.mem.set_u32(a[0] + 0x0c, 0);
+        e.mem.set_u32(a[0] + 0x10, 0);
+        e.mem.set_u32(a[0] + 0x14, 0);
+        Ret::default()
+    });
+    e.register_double(ACCESS_VECTOR_RESIZE, move |e, a| {
+        let storage = e.mem.alloc(size.max(4));
+        e.mem.set_u32(a[0], storage);
+        e.mem.set_u32(a[0] + 0x0c, storage);
+        e.mem.set_u32(a[0] + 0x10, storage + size);
+        e.mem.set_u32(a[0] + 0x14, storage + size);
+        Ret::default()
+    });
+}
+
+#[test]
+fn speedtree_load_tree_from_memory_parse_fails() {
+    // The engine's header check rejects the data: the access object is destroyed and 0 returned.
+    Diff::new(entry!(
+        0x00b0_59e0,
+        speedtreert_j::load_tree_from_memory(Ptr, u32, u32) -> u8
+    ))
+    .tree()
+    .inputs(&[])
+    .translation_calls_plainly(&[ACCESS_CTOR])
+    .setup(|e, _| {
+        speedtreert_world(e);
+        let size = 8;
+        access_callees(e, size);
+        e.register(PARSE_HEADER, answer_zero);
+        e.register(CLEAR_BYTE_VECTOR, quiet);
+        e.register(DEALLOCATE, quiet);
+        let data = block(e, size, &[0x0102_0304, 0x0506_0708]);
+        let engine = block(e, 0x10, &[]);
+        let tree = speedtreert_tree(e, &[(TREE_ENGINE, engine)]);
+        vec![tree, data, size]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtree_load_tree_from_memory_catches() {
+    // The header check throws a std::exception: the access object is destroyed by the catch
+    // block and the failure reported through SetError.
+    Diff::new(entry!(
+        0x00b0_59e0,
+        speedtreert_j::load_tree_from_memory(Ptr, u32, u32) -> u8
+    ))
+    .tree()
+    .inputs(&[])
+    .translation_calls_plainly(&[ACCESS_CTOR, ACCESS_DTOR])
+    .setup(|e, _| {
+        speedtreert_world(e);
+        let size = 8;
+        access_callees(e, size);
+        e.register_double(CXX_THROW_EXCEPTION, |e, a| {
+            engine_core::cxx_exception::throw(e, a[0], a[1])
+        });
+        e.map(EXCEPTION_THROW_INFO, 0x10);
+        engine_core::cxx_exception::write_throw_info(
+            e,
+            EXCEPTION_THROW_INFO,
+            EXCEPTION_DESTRUCT,
+            &[engine_core::cxx_exception::STD_EXCEPTION_NAME],
+        );
+        e.register(EXCEPTION_DESTRUCT, quiet);
+        e.register(WHAT_ADDRESS, |_, _| ret(WHAT_TEXT));
+        let vtable = block(e, 8, &[0, WHAT_ADDRESS]);
+        let object = block(e, 0x0c, &[vtable]);
+        e.register_double(PARSE_HEADER, move |e, _| {
+            e.call(CXX_THROW_EXCEPTION, &args![object, EXCEPTION_THROW_INFO]);
+            Ret::default()
+        });
+        e.register(STRING_ASSIGN_TEXT, quiet);
+        e.register(STRING_TIDY, quiet);
+        e.register_double(FORMAT_STRING, |e, a| {
+            e.mem.set_u32(a[0] + 0x18, 0xf);
+            Ret::default()
+        });
+        e.register(CLEAR_BYTE_VECTOR, quiet);
+        e.register(DEALLOCATE, quiet);
+        let data = block(e, size, &[0x0102_0304, 0x0506_0708]);
+        let engine = block(e, 0x10, &[]);
+        let tree = speedtreert_tree(e, &[(TREE_ENGINE, engine)]);
+        vec![tree, data, size]
+    })
+    .run()
+    .assert_same();
 }

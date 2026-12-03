@@ -35,6 +35,7 @@ pub mod speedtreert_f;
 pub mod speedtreert_g;
 pub mod speedtreert_h;
 pub mod speedtreert_i;
+pub mod speedtreert_j;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(50);
@@ -227,5 +228,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00b0_53e0, speedtreert_i::delete_transient_data(Ptr)),
         entry!(0x00b0_5420, speedtreert_i::load_tree(Ptr, u32) -> u8),
         entry!(0x00b0_8ec0, speedtreert_i::notify_all_trees_of_event(i32)),
+        entry!(0x00b0_44a0, speedtreert_j::compute(Ptr, Ptr, u32, bool) -> u8),
+        entry!(0x00b0_59e0, speedtreert_j::load_tree_from_memory(Ptr, u32, u32) -> u8),
     ]
 }
