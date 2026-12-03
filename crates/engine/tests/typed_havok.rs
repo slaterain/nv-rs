@@ -5845,9 +5845,9 @@ fn havok_data_object_operator() {
 const DATA_MEMBER: u32 = 0x77;
 
 /// A two-word `hkDataObject::Value` handle whose implementation is a stand-in object: its slots
-/// log, and answer the word at `implementation + 4` (the member).
+/// log their arguments and return a full-width word distinct from the member selector.
 fn value_handle(e: &mut Engine) -> u32 {
-    let implementation = object(e, 0x40, &[], &[DATA_MEMBER]);
+    let implementation = object(e, 0x40, &[], &[0x8765_4321]);
     block(e, 8, &[implementation, DATA_MEMBER])
 }
 
