@@ -4,16 +4,12 @@
 //! here is only loaded and returned in `ST0` (`FLD`), never computed with, so its signalling
 //! NaNs are quieted on the bits as the x87 load does.
 
-use super::FAMILY;
+use super::hkdataobjectdict_a::{array_reserve, router_allocator, word_array_set_size};
+use super::{world, FAMILY};
 use engine_core::ptr::Ptr;
 use engine_core::x87::x87_quiet_bits;
 use engine_core::{args, typed_call, Engine};
 
-/// The memory router (`0x00c8_5750`): its field `+0x10` is the allocator.
-const MEMORY_ROUTER: u32 = 0x00c8_5750;
-/// `hkArrayUtil`'s growth step and `_reserve` (`0x00c9_0940`, `0x00c9_08c0`), both cdecl.
-const ARRAY_GROW: u32 = 0x00c9_0940;
-const ARRAY_RESERVE: u32 = 0x00c9_08c0;
 /// `hkCachedHashMap` iteration (the string map): `getIterator`, `getValue`, `getNext` and
 /// `isValid(out, iterator)`.
 const STRING_MAP_GET_ITERATOR: u32 = 0x00d8_7410;
@@ -21,33 +17,17 @@ const STRING_MAP_GET_VALUE: u32 = 0x00d8_7440;
 const STRING_MAP_GET_NEXT: u32 = 0x00d8_7480;
 const STRING_MAP_IS_VALID: u32 = 0x00d8_74b0;
 
-/// The allocator of the memory router (`router + 0x10`), as the translation reads it.
-fn router_allocator(e: &mut Engine) -> u32 {
-    let router = e.call(MEMORY_ROUTER, &args![]).u32();
-    e.mem.u32(router + 0x10)
-}
-
-/// `hkArray::reserve` growth as the exe inlines it: when the capacity (without its flag bits)
-/// is below `wanted`, `hkArrayUtil::_reserve` gets the larger of `wanted` and twice the capacity.
-fn array_reserve(e: &mut Engine, array: u32, wanted: i32, element_size: u32) {
-    let allocator = router_allocator(e);
-    let capacity = (e.mem.u32(array + 8) & 0x3fff_ffff) as i32;
-    if capacity < wanted {
-        let new_capacity = capacity.wrapping_add(capacity).max(wanted);
-        e.call(
-            ARRAY_RESERVE,
-            &args![allocator, array, new_capacity, element_size],
-        );
-    }
-}
-
 /// First half of `hkArray::pushBack`: when `size` equals the capacity the array grows through
 /// `hkArrayUtil` with the router's allocator.
-fn array_grow_if_full(e: &mut Engine, array: u32, element_size: u32) {
+fn array_grow_if_full(e: &mut Engine, array: u32, element_size: i32) {
     let allocator = router_allocator(e);
     let capacity = e.mem.u32(array + 8) & 0x3fff_ffff;
     if e.mem.u32(array + 4) == capacity {
-        e.call(ARRAY_GROW, &args![allocator, array, element_size]);
+        typed_call!(
+            FAMILY,
+            0x00c9_0940,
+            world::reserve_more(e, Ptr::new(allocator), Ptr::new(array), element_size)
+        );
     }
 }
 
@@ -78,23 +58,6 @@ fn string_map_for_each(e: &mut Engine, map: u32, mut body: impl FnMut(&mut Engin
         body(e, value);
         iterator = e.call(STRING_MAP_GET_NEXT, &args![map, iterator]).u32();
     }
-}
-
-/// `setSize` of an array of 4-byte elements at `array` as the exe inlines it: the capacity
-/// grows if needed, new elements are zeroed (`REP STOSD`) and the size is stored.
-fn word_array_set_size(e: &mut Engine, array: u32, size: i32) {
-    array_reserve(e, array, size, 4);
-    let old_size = e.mem.i32(array + 4);
-    let data = e.mem.u32(array);
-    let added = size.wrapping_sub(old_size);
-    if added > 0 {
-        let mut destination = data.wrapping_add((old_size as u32).wrapping_mul(4));
-        for _ in 0..added {
-            e.mem.set_u32(destination, 0);
-            destination = destination.wrapping_add(4);
-        }
-    }
-    e.mem.set_i32(array + 4, size);
 }
 
 /// The shared body of the int array's `setAll`s: reserve `count` 8-byte elements, store the

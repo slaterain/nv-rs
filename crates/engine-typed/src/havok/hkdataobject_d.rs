@@ -5,28 +5,13 @@
 //! through the implementation's vtable; the class description also grows an `hkArray` through the
 //! memory router's allocator.
 //!
-//! Calls to functions outside this module stay by address (`e.call`); the one call inside it (the
-//! inequality to the equality) is direct (`typed_call!`). No float maths is done: the `f32`
+//! Calls between native data handles use `typed_call!`. No float maths is done: the `f32`
 //! argument of `00dbad20` is only quieted as the x87 does (`x87_quiet_bits`) and passed on as bits.
 
-use super::FAMILY;
+use super::{hkdataobject_a, hkdataobject_c, FAMILY};
 use engine_core::ptr::Ptr;
 use engine_core::x87::x87_quiet_bits;
 use engine_core::{args, typed_call, Engine};
-
-/// `hkDataObject::hkDataObject` (`00dba760`).
-const OBJECT_CONSTRUCTOR: u32 = 0x00db_a760;
-/// `hkDataArray::hkDataArray` (`00dbab50`).
-const ARRAY_CONSTRUCTOR: u32 = 0x00db_ab50;
-/// `hkDataClass::getNumMembers` (`00dba730`).
-const CLASS_NUM_MEMBERS: u32 = 0x00db_a730;
-/// `hkDataClass::getNumDeclaredMembers` (`00dba6f0`).
-const CLASS_NUM_DECLARED_MEMBERS: u32 = 0x00db_a6f0;
-/// `hkDataObject::getHandle` (`00dba810`).
-const OBJECT_GET_HANDLE: u32 = 0x00db_a810;
-/// The memory router (`00c85750`) and `hkArrayUtil::_reserve` (`00c908c0`).
-const MEMORY_ROUTER: u32 = 0x00c8_5750;
-const ARRAY_RESERVE: u32 = 0x00c9_08c0;
 
 // Typed from 00dbaca0
 /// `hkDataArray::Value::asObject` (Xbox PDB): builds an object handle in `out` (`00dba760`,
@@ -36,7 +21,11 @@ pub fn data_array_value_as_object(e: &mut Engine, this: Ptr, out: Ptr) -> Ptr {
     let implementation = e.mem.u32(this.addr());
     let element = e.mem.u32(this.addr().wrapping_add(4));
     let object = e.vcall(implementation, 0x50, &args![element]).u32();
-    e.call(OBJECT_CONSTRUCTOR, &args![out, object]);
+    typed_call!(
+        FAMILY,
+        0x00db_a760,
+        hkdataobject_a::hk_data_object_constructor(e, out, object)
+    );
     out
 }
 
@@ -48,7 +37,11 @@ pub fn data_array_value_as_array(e: &mut Engine, this: Ptr, out: Ptr) -> Ptr {
     let implementation = e.mem.u32(this.addr());
     let element = e.mem.u32(this.addr().wrapping_add(4));
     let array = e.vcall(implementation, 0x58, &args![element]).u32();
-    e.call(ARRAY_CONSTRUCTOR, &args![out, array]);
+    typed_call!(
+        FAMILY,
+        0x00db_ab50,
+        hkdataobject_c::hk_data_array_constructor(e, out, array)
+    );
     out
 }
 
@@ -129,7 +122,11 @@ pub fn forward_64(e: &mut Engine, this: Ptr, first: u32, second: u32) -> u32 {
 pub fn array_slot_1c_handle(e: &mut Engine, this: Ptr, out: Ptr, argument: u32) -> Ptr {
     let implementation = e.mem.u32(this.addr());
     let array = e.vcall(implementation, 0x1c, &args![argument]).u32();
-    e.call(ARRAY_CONSTRUCTOR, &args![out, array]);
+    typed_call!(
+        FAMILY,
+        0x00db_ab50,
+        hkdataobject_c::hk_data_array_constructor(e, out, array)
+    );
     out
 }
 
@@ -139,7 +136,11 @@ pub fn array_slot_1c_handle(e: &mut Engine, this: Ptr, out: Ptr, argument: u32) 
 /// and the address of that member's 0x14-byte record in the array whose first word is at
 /// `*records`.
 pub fn class_get_all_member_info(e: &mut Engine, this: Ptr, records: Ptr) {
-    let count = e.call(CLASS_NUM_MEMBERS, &args![this]).i32();
+    let count = typed_call!(
+        FAMILY,
+        0x00db_a730,
+        hkdataobject_a::hk_data_class_get_num_members(e, this)
+    );
     let mut index = 0i32;
     while index < count {
         let base = e.mem.u32(records.addr());
@@ -156,7 +157,11 @@ pub fn class_get_all_member_info(e: &mut Engine, this: Ptr, records: Ptr) {
 /// the member index and the address of that member's 0x14-byte record in the array whose
 /// first word is at `*records`.
 pub fn class_get_all_declared_member_info(e: &mut Engine, this: Ptr, records: Ptr) {
-    let count = e.call(CLASS_NUM_DECLARED_MEMBERS, &args![this]).i32();
+    let count = typed_call!(
+        FAMILY,
+        0x00db_a6f0,
+        hkdataobject_a::hk_data_class_get_num_declared_members(e, this)
+    );
     let mut index = 0i32;
     while index < count {
         let base = e.mem.u32(records.addr());
@@ -172,8 +177,16 @@ pub fn class_get_all_declared_member_info(e: &mut Engine, this: Ptr, records: Pt
 /// handles (`00dba810`) of `this` and of the object at `other` are equal.
 pub fn object_equal(e: &mut Engine, this: Ptr, other: Ptr) -> bool {
     e.with_stack(0x10, |e, scratch| {
-        e.call(OBJECT_GET_HANDLE, &args![this, scratch]);
-        e.call(OBJECT_GET_HANDLE, &args![other, scratch.byte_add(8)]);
+        typed_call!(
+            FAMILY,
+            0x00db_a810,
+            hkdataobject_a::hk_data_object_get_handle(e, this, scratch)
+        );
+        typed_call!(
+            FAMILY,
+            0x00db_a810,
+            hkdataobject_a::hk_data_object_get_handle(e, other, scratch.byte_add(8))
+        );
         e.mem.u32(scratch.addr()) == e.mem.u32(scratch.addr().wrapping_add(8))
             && e.mem.u32(scratch.addr().wrapping_add(4))
                 == e.mem.u32(scratch.addr().wrapping_add(12))
@@ -195,7 +208,11 @@ pub fn object_value_as_array(e: &mut Engine, this: Ptr, out: Ptr) -> Ptr {
     let implementation = e.mem.u32(this.addr());
     let member = e.mem.u32(this.addr().wrapping_add(4));
     let array = e.vcall(implementation, 0x28, &args![member]).u32();
-    e.call(ARRAY_CONSTRUCTOR, &args![out, array]);
+    typed_call!(
+        FAMILY,
+        0x00db_ab50,
+        hkdataobject_c::hk_data_array_constructor(e, out, array)
+    );
     out
 }
 
@@ -231,14 +248,7 @@ pub fn class_get_cinfo(e: &mut Engine, this: Ptr, out: Ptr) {
     let implementation = e.mem.u32(this.addr());
     let count = e.vcall(implementation, 0x18, &args![]).i32();
     let array = o.wrapping_add(0xc);
-    let router = e.call(MEMORY_ROUTER, &args![]).u32();
-    let allocator = e.mem.u32(router.wrapping_add(0x10));
-    let capacity = (e.mem.u32(array.wrapping_add(8)) & 0x3fff_ffff) as i32;
-    if capacity < count {
-        let doubled = capacity + capacity;
-        let wanted = if count < doubled { doubled } else { count };
-        e.call(ARRAY_RESERVE, &args![allocator, array, wanted, 0x10u32]);
-    }
+    super::hkdataobjectdict_a::array_reserve(e, array, count, 0x10);
     e.mem.set_u32(array.wrapping_add(4), count as u32);
     let mut index = 0i32;
     let mut offset = 0u32;

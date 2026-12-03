@@ -6,9 +6,10 @@
 //! pattern an assignment passes on (quieted as `FLD`/`FSTP` quiets it) and the value a getter
 //! answers in `ST0`: no arithmetic, so both threads run it alike.
 
+use super::{hkdataobject_a, FAMILY};
 use engine_core::ptr::Ptr;
 use engine_core::x87::x87_quiet_bits;
-use engine_core::{args, Engine};
+use engine_core::{args, typed_call, Engine};
 
 /// Adds a reference to a handle's implementation (the code inlined in `00dba760` and `00dbab50`):
 /// the 16-bit count at +6 and the 32-bit count at +8 both go up by one, when there is one.
@@ -151,7 +152,11 @@ pub fn hk_data_array_get_type(e: &mut Engine, this: Ptr) -> u32 {
 pub fn hk_data_array_get_class(e: &mut Engine, this: Ptr, out: Ptr) -> Ptr {
     let implementation = e.mem.u32(this.addr());
     let class = e.vcall(implementation, 0x18, &args![]).u32();
-    e.call(0x00db_a650, &args![out, class]);
+    typed_call!(
+        FAMILY,
+        0x00db_a650,
+        hkdataobject_a::hk_data_class_constructor(e, out, class)
+    );
     out
 }
 

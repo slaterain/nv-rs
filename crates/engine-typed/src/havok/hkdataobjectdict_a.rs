@@ -2,44 +2,46 @@
 //! `VecArrayImplementation`, `BasicArrayImplementation`, `PointerArrayImplementation`,
 //! `ByteArrayImplementation` and `IntArrayImplementation` classes, and an `ArrayOfTuples` view's
 //! tuple size. The arrays are an `hkArray` at `+0xc` of their object (data, size, capacity and
-//! flags); reserving goes through the memory router's allocator and `hkArrayUtil::_reserve` by
-//! address, exactly as the translation does.
+//! flags). The native `hkArrayUtil::_reserve` grows them using the memory router's allocator.
 //!
 //! **Threads.** [`Threads::Both`](engine_core::typed::Threads): the arrays are made and read on
 //! the main thread and on the Havok threads. **Floats.** None of these functions does float maths.
 
+use super::{agents, world, FAMILY};
 use engine_core::ptr::Ptr;
-use engine_core::{args, Engine};
-
-/// The memory router (`0x00c8_5750`): its field `+0x10` is the allocator an array grows through.
-const MEMORY_ROUTER: u32 = 0x00c8_5750;
-/// `hkArrayUtil::_reserve` (`0x00c9_08c0`).
-const ARRAY_RESERVE: u32 = 0x00c9_08c0;
+use engine_core::{typed_call, Engine};
 
 /// The allocator of the memory router (`router + 0x10`).
-fn router_allocator(e: &mut Engine) -> u32 {
-    let router = e.call(MEMORY_ROUTER, &args![]).u32();
-    e.mem.u32(router + 0x10)
+pub(super) fn router_allocator(e: &mut Engine) -> u32 {
+    let router = typed_call!(FAMILY, 0x00c8_5750, agents::memory_router(e));
+    e.mem.u32(router.wrapping_add(0x10))
 }
 
 /// `hkArray::reserve` growth as the translation inlines it: when the capacity (without its flag
 /// bits) is below `wanted`, `hkArrayUtil::_reserve` gets the larger of `wanted` and twice the
 /// capacity.
-fn array_reserve(e: &mut Engine, array: u32, wanted: i32, element_size: u32) {
+pub(super) fn array_reserve(e: &mut Engine, array: u32, wanted: i32, element_size: i32) {
     let allocator = router_allocator(e);
-    let capacity = (e.mem.u32(array + 8) & 0x3fff_ffff) as i32;
+    let capacity = (e.mem.u32(array.wrapping_add(8)) & 0x3fff_ffff) as i32;
     if capacity < wanted {
         let new_capacity = capacity.wrapping_add(capacity).max(wanted);
-        e.call(
-            ARRAY_RESERVE,
-            &args![allocator, array, new_capacity, element_size],
+        typed_call!(
+            FAMILY,
+            0x00c9_08c0,
+            world::reserve(
+                e,
+                Ptr::new(allocator),
+                Ptr::new(array),
+                new_capacity,
+                element_size
+            )
         );
     }
 }
 
 /// `setSize` of an array of 4-byte elements at `array` as the translation inlines it: the capacity
 /// grows if needed, new elements are zeroed and the size is stored.
-fn word_array_set_size(e: &mut Engine, array: u32, size: i32) {
+pub(super) fn word_array_set_size(e: &mut Engine, array: u32, size: i32) {
     array_reserve(e, array, size, 4);
     let old_size = e.mem.i32(array + 4);
     let data = e.mem.u32(array);
