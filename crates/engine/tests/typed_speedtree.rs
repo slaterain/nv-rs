@@ -33,7 +33,7 @@ use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_core::typed::leaf;
 use engine_typed::speedtree::{
     self, branch, indexedgeometry, speedtreert_a, speedtreert_b, speedtreert_c, speedtreert_d,
-    speedtreert_e, speedtreert_g,
+    speedtreert_e, speedtreert_g, speedtreert_h,
 };
 use engine_typed::{crt, forms, scene};
 
@@ -3666,7 +3666,7 @@ fn speedtree_get_geometry() {
         speedtreert_c::get_geometry(Ptr, u32, u32, u16, u16, u16)
     ))
     .tree()
-    .translation_calls_plainly(&[0x00b0_b920, 0x00b0_bc00, 0x00b0_c050, 0x00b0_c4f0])
+    .translation_calls_plainly(&[0x00b0_c050, 0x00b0_c4f0])
     .inputs(&[Input::Of(&[0, 1, 2, 4, 8, 0x18])])
     .max_cases(8)
     .max_calls(100_000)
@@ -4282,7 +4282,6 @@ fn speedtreert_make_instance() {
         speedtreert_a::make_instance(Ptr) -> Ptr
     ))
     .tree()
-    .translation_calls_plainly(&[0x00b0_36d0])
     .inputs(&[Input::Flag])
     .setup(|e, c| {
         world(e);
@@ -5492,6 +5491,117 @@ fn speedtree_get_frond_geometry() {
         e.mem.set_u8(DISCRETE_LEAF_LOD_FLAG, c.word(1) as u8);
         let out = block(e, 0x80, &[]);
         vec![tree, out, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- CSpeedTreeRT (speedtreert_h) ----
+
+#[test]
+fn speedtreert_instance_constructor() {
+    // The instance block's allocation fails or succeeds; the copied floats include a signalling
+    // NaN (quieted through the x87).
+    Diff::new(entry!(
+        0x00b0_36d0,
+        speedtreert_h::instance_constructor(Ptr, Ptr) -> Ptr
+    ))
+    .tree()
+    .local_at(0x00b0_ddc0, 1, 4)
+    .inputs(&[Input::Flag])
+    // A failed allocation leaves a null instance-data pointer, which the constructor stores
+    // through: both sides stop on the unmapped write.
+    .expect_stops(|case| case.word(0) == 0)
+    .setup(|e, c| {
+        world(e);
+        e.register_double(0x00aa_3e40, allocate_double);
+        e.register_double(0x00ec_44d0, memcpy_double);
+        e.register_double(0x00b0_ddc0, quiet);
+        e.register_double(0x00b0_8440, |_, _| ret_f(0.5));
+        e.mem.set_u32(MAKE_NULL, u32::from(c.word(0) == 0));
+        let engine = block(e, 0x20, &[0, ONE, TWO, 0x4040_0000]);
+        let count = block(e, 4, &[7]);
+        let list = block(e, 0x10, &[0; 4]);
+        let source = block(e, 0xa0, &[0; 40]);
+        for i in 0..40u32 {
+            e.mem.set_u32(source + 4 * i, 0x1000_0000 + i);
+        }
+        e.mem.set_u32(source, engine);
+        e.mem.set_u32(source + 0x1c, 0x7f80_0001);
+        e.mem.set_u32(source + 0x30, count);
+        e.mem.set_u32(source + 0x38, list);
+        e.mem.set_u8(source + 0x44, 0x5a);
+        e.mem.set_u8(source + 0x45, 0xa5);
+        e.mem.set_u16(source + 0x54, 0x1234);
+        e.mem.set_u16(source + 0x64, 0x5678);
+        e.mem.set_u8(source + 0x6c, 0x11);
+        e.mem.set_u8(source + 0x6d, 0x22);
+        let this = block(e, 0xa0, &[0xdead_beef; 40]);
+        vec![this, source]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtreert_leaf_geometry() {
+    // The level given (the early return), or -1 by the leaf lod method: 1 with both blended
+    // levels in range, with the second out, and with neither (no levels, the discrete flag
+    // making one); 3; and the discrete level below the level count or past it. No levels also
+    // makes the first loop run zero times.
+    Diff::new(entry!(
+        0x00b0_bc00,
+        speedtreert_h::leaf_geometry(Ptr, u32, i16)
+    ))
+    .tree()
+    .translation_calls_plainly(&[0x00b0_c8d0])
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8])])
+    .max_cases(9)
+    .max_calls(100_000)
+    .setup(|e, c| {
+        world(e);
+        let (levels, level, method, flag, discrete, radius) = match c.word(0) {
+            0 => (2u32, 0u32, 0u32, 0u32, 0u32, ONE),
+            1 => (2, 0xffff_ffff, 1, 0, 0, ONE),
+            2 => (2, 0xffff_ffff, 1, 0, 0, MINUS_ONE),
+            3 => (2, 0xffff_ffff, 1, 1, 0, ONE),
+            4 => (2, 0xffff_ffff, 3, 0, 0, ONE),
+            5 => (2, 0xffff_ffff, 0, 0, 0, ONE),
+            6 => (2, 0xffff_ffff, 0, 0, 5, ONE),
+            7 => (0, 0xffff_ffff, 0, 0, 0, ONE),
+            _ => (0, 0xffff_ffff, 1, 1, 0, ONE),
+        };
+        e.register_double(0x00b0_8710, move |_, _| ret(levels));
+        e.register_double(0x00b0_8440, |_, _| ret_f(0.5));
+        e.register_double(0x00b2_88f0, |e, a| logged(e, a, 0x88f0));
+        e.register_double(0x00b2_8e40, |e, a| logged(e, a, 0x8e40));
+        e.register_double(0x00b0_8610, move |_, _| ret(discrete));
+        e.register_double(ATAN2, |_, _| ret_f(0.25));
+        e.register_double(ANGLE_MATH_FUNCTION, |_, _| ret_f(0.5));
+        // The transition values run for real (the translation calls them plainly): their own
+        // constants.
+        e.map(0x0102_3000, 0x1000);
+        e.mem.set_u64(0x0101_1590, 0.5f64.to_bits());
+        e.mem.set_u32(0x0102_3cd8, 255.0f32.to_bits());
+        for (i, value) in [0x3f80_0000u32, 0xbf80_0000, 0x4000_0000]
+            .into_iter()
+            .enumerate()
+        {
+            let offset = 4 * u32::try_from(i).unwrap();
+            e.mem.set_u32(0x011f_8eac + offset, value);
+        }
+        e.mem.set_u8(DISCRETE_LEAF_LOD_FLAG, u8::from(flag != 0));
+        let leaf = block(e, 0x40, &[]);
+        let tree = block(e, 0xa0, &[0; 40]);
+        e.mem.set_u32(tree + 0x08, leaf);
+        e.mem.set_u32(tree + 0x18, method);
+        e.mem.set_u32(tree + 0x1c, radius);
+        e.mem.set_u32(tree + 0x20, 0x3f00_0000);
+        e.mem.set_u32(tree + 0x24, 0x3e80_0000);
+        e.mem.set_u32(tree + 0x28, 0x3f40_0000);
+        e.mem.set_u8(tree + 0x44, 0x80);
+        let out = block(e, 0xc0, &[0x5555_5555; 0x30]);
+        vec![tree, out, level]
     })
     .run()
     .assert_same();

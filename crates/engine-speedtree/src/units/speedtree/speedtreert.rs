@@ -668,7 +668,7 @@ pub fn fn_00b05210(e: &mut Engine, this: Ptr<CSpeedTreeRT>) -> Ptr<CSpeedTreeRT>
         made = if block.is_null() {
             Ptr::NULL
         } else {
-            fn_00b036d0(e, block, this)
+            e.call(0x00b0_36d0, &args![block, this]).ptr()
         };
     });
     made
@@ -2798,7 +2798,7 @@ pub fn fn_00b0ab20(
             e.call(0x00b0_b920, &args![this, out, frond_lod as i16]);
         }
         if flags & 4 != 0 {
-            fn_00b0bc00(e, this, out, leaf_lod as i16);
+            e.call(0x00b0_bc00, &args![this, out, leaf_lod as i16]);
         }
         if flags & 8 != 0 {
             if e.get(this, CSpeedTreeRT::m_b360Billboard) != 0 && flags & 0x10 == 0 {

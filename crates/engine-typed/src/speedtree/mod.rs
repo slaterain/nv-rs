@@ -29,6 +29,7 @@ pub mod speedtreert_c;
 pub mod speedtreert_d;
 pub mod speedtreert_e;
 pub mod speedtreert_g;
+pub mod speedtreert_h;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(50);
@@ -198,5 +199,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00b0_7b00, speedtreert_e::set_wind_strength(Ptr, f32, f32, f32) -> f32),
         entry!(0x00b0_9730, speedtreert_e::parse_error_deleting_destruct(Ptr, u32) -> Ptr),
         entry!(0x00b0_b920, speedtreert_e::get_frond_geometry(Ptr, u32, i16)),
+        entry!(0x00b0_36d0, speedtreert_h::instance_constructor(Ptr, Ptr) -> Ptr),
+        entry!(0x00b0_bc00, speedtreert_h::leaf_geometry(Ptr, u32, i16)),
     ]
 }
