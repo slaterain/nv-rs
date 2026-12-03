@@ -14,7 +14,10 @@
 use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
-use engine_typed::havok::{self, agents, bodies, bounds, casts, filter, gsk, height_field, hkpworld_a, hkpworld_b, hkpworld_c, keyframe, maths, mopp, motion, objects, shapes, solver, world};
+use engine_typed::havok::{
+    self, agents, bodies, bounds, casts, filter, gsk, height_field, hkpworld_a, hkpworld_b,
+    hkpworld_c, keyframe, maths, mopp, motion, objects, shapes, solver, world,
+};
 use std::cell::Cell;
 
 const VT_FN: u32 = 0x00ff_2000;
@@ -5595,6 +5598,8 @@ fn havok_world_lock_island_constraint_update() {
         } else {
             0
         };
+        e.map(LOG, 0x4000);
+        e.register(ENTER_CRITICAL_SECTION, words_slot);
         vec![hkp_world(e, &[(0xb8, section)]), 0x1234]
     })
     .run()
@@ -5616,6 +5621,8 @@ fn havok_world_unlock_island_constraint_update() {
         } else {
             0
         };
+        e.map(LOG, 0x4000);
+        e.register(LEAVE_CRITICAL_SECTION, words_slot);
         vec![hkp_world(e, &[(0xb8, section)]), 0x1234]
     })
     .run()
@@ -5779,6 +5786,7 @@ fn critical_section_setup(import_slot: u32) -> impl Fn(&mut Engine, &Case) -> Ve
         let section = block(e, 4, &[0x1234_5678]);
         e.mem
             .set_u32(world + 0xb8, if c.word(0) == 1 { section } else { 0 });
+        e.map(LOG, 0x4000);
         e.register(import_slot, words_slot);
         vec![world, 0]
     }
@@ -6044,9 +6052,11 @@ fn answer_mix(_: &mut Engine, a: &[u32]) -> Ret {
     ret(a.first().copied().unwrap_or(0) ^ a.get(1).copied().unwrap_or(0).rotate_left(1))
 }
 
-/// The memory router's stand-in: a block in the mapped data page, its allocator at +0x10.
-fn router_slot(_: &mut Engine, _: &[u32]) -> Ret {
-    ret(0x010c_8000)
+/// The thread's memory router (a native family member): its TLS index and `TlsGetValue`,
+/// which hands the router's block at `LOG + 0x3f00`; the allocator is the word at +0x10.
+fn router_world(e: &mut Engine) {
+    e.mem.set_u32(0x0126_8108, ROUTER_INDEX);
+    e.register(TLS_GET_VALUE, tls_slot);
 }
 
 #[test]
@@ -6234,7 +6244,7 @@ fn hkpworld_c_remove_action_diff() {
                 e.register(0x00d0_0460, answer_zero);
                 e.register(0x00d0_7130, answer_zero);
                 e.register(0x00c9_05b0, answer_zero);
-                e.register(0x00c8_5750, router_slot);
+                router_world(e);
                 let island = block(e, 0x30, &[0; 0xc]);
                 let action = object(e, 0x20, &[], &[0, 0, island]);
                 vec![this, action]
@@ -6254,9 +6264,9 @@ fn hkpworld_c_null_contact_mgr_factory_deleting_destructor_diff() {
     .inputs(&[Input::Of(&[0, 1, 2, 3, 0xffff_ffff])])
     .setup(|e, c| {
         world(e);
-        e.register(0x00c8_5750, router_slot);
+        router_world(e);
         let allocator = object(e, 0x20, &[], &[0x9999_9999]);
-        e.mem.set_u32(0x010c_8010, allocator);
+        e.mem.set_u32(LOG + 0x3f10, allocator);
         let object = block(e, 0x20, &[0x5555_5555; 8]);
         e.mem.set_u16(object + 4, 0x24);
         vec![object, c.word(0)]
@@ -6329,9 +6339,9 @@ fn hkpworld_c_filter_deleting_destructor_diff() {
     .inputs(&[Input::Of(&[0, 1, 2, 3, 0xffff_ffff])])
     .setup(|e, c| {
         world(e);
-        e.register(0x00c8_5750, router_slot);
+        router_world(e);
         let allocator = object(e, 0x20, &[], &[0x9999_9999]);
-        e.mem.set_u32(0x010c_8010, allocator);
+        e.mem.set_u32(LOG + 0x3f10, allocator);
         let object = block(e, 0x20, &[0x5555_5555; 8]);
         e.mem.set_u16(object + 4, 0x24);
         vec![object, c.word(0)]
