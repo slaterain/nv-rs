@@ -16,8 +16,8 @@ use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_typed::havok::{
     self, agents, bodies, bounds, casts, filter, gsk, height_field, hkdataobjectdict_d,
-    hkdataobjectdict_e, hkdataobjectdict_f, hkdataobjectdict_g, keyframe, maths, mopp, motion,
-    objects, shapes, solver, world,
+    hkdataobjectdict_e, hkdataobjectdict_f, hkdataobjectdict_g, hkdataobjectdict_h, keyframe,
+    maths, mopp, motion, objects, shapes, solver, world,
 };
 use std::cell::Cell;
 
@@ -6036,10 +6036,11 @@ fn data_object(e: &mut Engine, class: u32, records: &[(u32, u32)], capacity: u32
     object
 }
 
-/// A struct array object over one record `{name, array}`; the record array starts 8 bytes into
-/// its block, so index `-1` reads `before` at `base + 4`. Its class's world and tracker are made.
-fn struct_array_object(e: &mut Engine, name: u32, array: u32, before: u32) -> u32 {
-    let this = block(e, 0x18, &[0; 6]);
+/// A struct array over one record `{name, implementation}`; the record array starts 8 bytes
+/// into its block, so index `-1` reads `before` at `base + 4`. Its class's world and tracker are
+/// made, so the name interns.
+fn struct_array_for_find(e: &mut Engine, name: u32, implementation: u32, before: u32) -> u32 {
+    let this = block(e, 0x20, &[0; 8]);
     let class = block(e, 0x40, &[0; 16]);
     let world = block(e, 0x0c, &[0; 3]);
     let tracker = block(e, 0x88, &[0; 34]);
@@ -6050,10 +6051,9 @@ fn struct_array_object(e: &mut Engine, name: u32, array: u32, before: u32) -> u3
     e.mem.set_u32(base + 4, before);
     let records = base + 8;
     e.mem.set_u32(records, name);
-    e.mem.set_u32(records + 4, array);
+    e.mem.set_u32(records + 4, implementation);
     e.mem.set_u32(this + 0xc, records);
     e.mem.set_u32(this + 0x10, 1);
-    e.mem.set_u32(this + 0x14, 1);
     this
 }
 
@@ -6283,7 +6283,8 @@ fn havok_struct_array_object_as_string() {
         let found = object(e, 0x10, &[], &[0x1234]);
         let missing = object(e, 0x10, &[], &[0x5678]);
         let name = if c.word(0) != 0 { 0 } else { 0x1234 };
-        let this = struct_array_object(e, name, found, missing);
+        let array = struct_array_for_find(e, name, found, missing);
+        let this = struct_object_at(e, array, 0);
         vec![this, 0]
     })
     .run()
@@ -6304,7 +6305,8 @@ fn havok_struct_array_object_as_array() {
         let found = object(e, 0x10, &[], &[0x1234]);
         let missing = object(e, 0x10, &[], &[0x5678]);
         let name = if c.word(0) != 0 { 0 } else { 0x1234 };
-        let this = struct_array_object(e, name, found, missing);
+        let array = struct_array_for_find(e, name, found, missing);
+        let this = struct_object_at(e, array, 0);
         vec![this, 0]
     })
     .run()
@@ -6323,7 +6325,7 @@ fn havok_struct_array_swizzle_object_member() {
     .inputs(&[Input::Flag])
     .setup(|e, c| {
         let name = if c.word(0) != 0 { 0 } else { 0x1234 };
-        let this = struct_array_object(e, name, 0xaa00, 0xbb00);
+        let this = struct_array_for_find(e, name, 0xaa00, 0xbb00);
         vec![this, 0]
     })
     .run()
@@ -6770,6 +6772,312 @@ fn havok_cast_object() {
         let second = block(e, 8, &[c.word(0), 0]);
         e.mem.set_u32(world + 8, tracker);
         vec![world, first, second]
+    })
+    .run()
+    .assert_same();
+}
+// ---- Batch 7: the data object dictionary's pieces ----
+
+/// The tuple view's first index, added to the element index.
+const TUPLE_FIRST: &[u32] = &[0, 1, 3, 0x7fff_ffff, 0xffff_ffff];
+
+#[test]
+fn havok_array_of_tuples_view_as_vec() {
+    Diff::new(entry!(
+        0x00dc_7070,
+        hkdataobjectdict_h::array_of_tuples_view_as_vec(Ptr, i32) -> u32
+    ))
+    .hk()
+    .inputs(&[Input::Of(TUPLE_FIRST), Input::Word])
+    .setup(|e, c| {
+        world(e);
+        let elements = object(e, 0x10, &[], &[0x1234_5678]);
+        let tuples = block(e, 0x28, &[0; 10]);
+        e.mem.set_u32(tuples + 0x20, elements);
+        let view = block(e, 0x14, &[0; 5]);
+        e.mem.set_u32(view + 0xc, tuples);
+        e.mem.set_i32(view + 0x10, c.word(0) as i32);
+        vec![view, c.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_array_of_tuples_view_as_string() {
+    Diff::new(entry!(
+        0x00dc_70c0,
+        hkdataobjectdict_h::array_of_tuples_view_as_string(Ptr, i32) -> u32
+    ))
+    .hk()
+    .inputs(&[Input::Of(TUPLE_FIRST), Input::Word])
+    .setup(|e, c| {
+        world(e);
+        let elements = object(e, 0x10, &[], &[0x8765_4321]);
+        let tuples = block(e, 0x28, &[0; 10]);
+        e.mem.set_u32(tuples + 0x20, elements);
+        let view = block(e, 0x14, &[0; 5]);
+        e.mem.set_u32(view + 0xc, tuples);
+        e.mem.set_i32(view + 0x10, c.word(0) as i32);
+        vec![view, c.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The pointer map's lookup, as the multi-map's index map reaches it: answers a word made from
+/// both arguments, so a wrong index map or key shows in the call's words and result.
+fn map_get_default(_e: &mut Engine, a: &[u32]) -> Ret {
+    ret(a[0].wrapping_add(a[1].wrapping_mul(3)))
+}
+
+#[test]
+fn havok_fn_00dc8e30() {
+    Diff::new(entry!(
+        0x00dc_8e30,
+        hkdataobjectdict_h::fn_00dc8e30(u32, u32) -> i32
+    ))
+    .hk()
+    .inputs(&[Input::Word])
+    .setup(|e, c| {
+        let this = block(e, 0x40, &[0x1111_2222; 16]);
+        e.register(0x00cb_1930, map_get_default);
+        vec![this, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The string map's lookup: the name itself when it is odd, a miss (0) when it is even.
+fn string_get_default(_e: &mut Engine, a: &[u32]) -> Ret {
+    ret(if a[1] & 1 != 0 { a[1] } else { 0 })
+}
+
+fn string_dup(_e: &mut Engine, a: &[u32]) -> Ret {
+    ret(a[0].wrapping_add(0x1000))
+}
+
+fn string_insert(_e: &mut Engine, _a: &[u32]) -> Ret {
+    Ret::default()
+}
+
+/// The names tried: null, a hit (odd), misses (even).
+const ACCESS_NAMES: &[u32] = &[0, 2, 3, 0x100];
+
+#[test]
+fn havok_hk_data_object_dict_access_by_name() {
+    Diff::new(entry!(
+        0x00dc_9640,
+        hkdataobjectdict_h::hk_data_object_dict_access_by_name(Ptr, u32, u32) -> u32
+    ))
+    .hk()
+    .inputs(&[Input::Of(ACCESS_NAMES)])
+    .setup(|e, c| {
+        let world_object = e.mem.alloc(0xc);
+        let tracker = e.mem.alloc(0x88);
+        e.mem.set_u32(world_object + 8, tracker);
+        let class = e.mem.alloc(0x40);
+        e.mem.set_u32(class + 0xc, world_object);
+        let this = e.mem.alloc(0x1c);
+        e.mem.set_u32(this + 0xc, class);
+        let out = e.mem.alloc(8);
+        e.mem.set_u32(out, 0xdead_beef);
+        e.mem.set_u32(out + 4, 0xfeed_face);
+        e.register(0x00d8_7800, string_get_default);
+        e.register(0x00cb_1410, string_dup);
+        e.register(0x00d8_74d0, string_insert);
+        vec![this, out, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// A class dict (0x40 bytes) whose member records are `{name, type at +0x10}`.
+fn dict_class(e: &mut Engine, members: &[(u32, u32)]) -> u32 {
+    let class = e.mem.alloc(0x40);
+    let records = e.mem.alloc((members.len() as u32).max(1) * 0x18);
+    for (i, (name, member_type)) in members.iter().enumerate() {
+        let record = records + 0x18 * i as u32;
+        e.mem.set_u32(record, *name);
+        e.mem.set_u32(record + 0x10, *member_type);
+    }
+    e.mem.set_u32(class + 0x28, records);
+    e.mem.set_u32(class + 0x2c, members.len() as u32);
+    class
+}
+
+/// An object dict (0x1c bytes) over `records` (four words each), `size` of them used and
+/// `capacity` elements owned.
+fn dict_object(e: &mut Engine, class: u32, records: &[u32], size: u32, capacity: u32) -> u32 {
+    let data = e.mem.alloc(0x40);
+    words(e, data, records);
+    let dict = e.mem.alloc(0x1c);
+    e.mem.set_u32(dict + 0xc, class);
+    e.mem.set_u32(dict + 0x10, data);
+    e.mem.set_u32(dict + 0x14, size);
+    e.mem.set_u32(dict + 0x18, capacity);
+    dict
+}
+
+/// The names tried: an existing record and a missing one.
+const ASSIGN_NAMES: &[u32] = &[0x2222, 0x3333];
+/// A null object and one with a reference count.
+const ASSIGN_OBJECTS: &[u32] = &[0, 1];
+
+#[test]
+fn havok_hk_data_object_dict_assign() {
+    Diff::new(entry!(
+        0x00dc_97f0,
+        hkdataobjectdict_h::hk_data_object_dict_assign(Ptr, u32, u32)
+    ))
+    .hk()
+    .translation_calls_plainly(&[0x00dc_9710])
+    .inputs(&[Input::Of(ASSIGN_NAMES), Input::Of(ASSIGN_OBJECTS)])
+    .setup(|e, c| {
+        batch_world(e);
+        let class = dict_class(e, &[(0x2222, 0)]);
+        let dict = dict_object(e, class, &[0x2222, 0, 0xaaaa_bbbb, 0xcccc_dddd], 1, 4);
+        let object = if c.word(1) == 0 {
+            0
+        } else {
+            let object = e.mem.alloc(0x10);
+            e.mem.set_u32(object + 8, 5);
+            object
+        };
+        vec![dict, c.word(0), object]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_pointer_array_implementation_construct() {
+    Diff::new(entry!(
+        0x00dc_a040,
+        hkdataobjectdict_h::pointer_array_implementation_construct(u32, u32) -> u32
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, c| {
+        let class = if c.word(0) == 0 {
+            0
+        } else {
+            block(e, 0x10, &[0xaaaa_bbbb, 0, 0xcccc_dddd, 0])
+        };
+        let object = block(e, 0x20, &[0x5555_5555; 8]);
+        vec![object, class]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The counts tried; the second word says whether the array has room (0: none).
+const SET_ALL_COUNTS_H: &[u32] = &[0, 1, 2, 4, 8];
+
+#[test]
+fn havok_byte_array_implementation_set_all() {
+    Diff::new(entry!(
+        0x00dc_a210,
+        hkdataobjectdict_h::byte_array_implementation_set_all(u32, u32, i32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(SET_ALL_COUNTS_H), Input::Of(&[0, 1])])
+    .setup(|e, c| {
+        batch_world(e);
+        let data = e.mem.alloc(0x40);
+        let source = e.mem.alloc(0x40);
+        for i in 0..0x40u32 {
+            e.mem.set_u8(source + i, (i.wrapping_mul(7) + 3) as u8);
+            e.mem.set_u8(data + i, 0xa5);
+        }
+        let this = e.mem.alloc(0x20);
+        e.mem.set_u32(this + 0xc, data);
+        e.mem
+            .set_u32(this + 0x14, if c.word(1) == 0 { 0 } else { 0x40 });
+        vec![this, source, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_real_array_implementation_set_all() {
+    Diff::new(entry!(
+        0x00dc_a5f0,
+        hkdataobjectdict_h::real_array_implementation_set_all(u32, u32, i32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(SET_ALL_COUNTS_H), Input::Of(&[0, 1])])
+    .setup(|e, c| {
+        batch_world(e);
+        let data = e.mem.alloc(0x40);
+        let source = e.mem.alloc(0x40);
+        for i in 0..0x10u32 {
+            e.mem
+                .set_u32(source + 4 * i, 0x3f80_0000u32.wrapping_add(i));
+            e.mem.set_u32(data + 4 * i, 0xdead_beef);
+        }
+        let this = e.mem.alloc(0x20);
+        e.mem.set_u32(this + 0xc, data);
+        e.mem
+            .set_u32(this + 0x14, if c.word(1) == 0 { 0 } else { 0x10 });
+        vec![this, source, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_struct_array_object_get_member_value() {
+    Diff::new(entry!(
+        0x00dc_b1a0,
+        hkdataobjectdict_h::struct_array_object_get_member_value(u32, u32, i32) -> u32
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1, 3, 7])])
+    .setup(|e, c| {
+        let records = e.mem.alloc(0x40);
+        words(
+            e,
+            records,
+            &[0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18],
+        );
+        let array = e.mem.alloc(0x10);
+        e.mem.set_u32(array + 0xc, records);
+        let this = e.mem.alloc(0x10);
+        e.mem.set_u32(this + 0xc, array);
+        let out = e.mem.alloc(8);
+        e.mem.set_u32(out, 0xdead_beef);
+        e.mem.set_u32(out + 4, 0xfeed_face);
+        vec![this, out, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The member's type; whether a matching value record exists.
+const AS_INT_TYPES: &[u32] = &[1, 2, 3, 8];
+
+#[test]
+fn havok_hk_data_object_dict_as_int() {
+    Diff::new(entry!(
+        0x00dc_bc50,
+        hkdataobjectdict_h::hk_data_object_dict_as_int(Ptr, u32) -> u64
+    ))
+    .hk()
+    .translation_calls_plainly(&[0x00dc_ba40])
+    .inputs(&[Input::Of(AS_INT_TYPES), Input::Of(&[0, 1])])
+    .setup(|e, c| {
+        batch_world(e);
+        let class = dict_class(e, &[(0x2222, c.word(0))]);
+        let dict = dict_object(
+            e,
+            class,
+            &[0x2222, 0, 0x1234_5678, 0x9abc_def0],
+            c.word(1),
+            4,
+        );
+        vec![dict, 0x2222]
     })
     .run()
     .assert_same();
