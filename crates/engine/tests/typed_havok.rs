@@ -5488,7 +5488,10 @@ fn havok_world_copy_gravity() {
     // The source's words; the world's gravity vector is overwritten with them.
     Diff::new(entry!(0x00c9_1000, hkpworld_a::copy_gravity(Ptr, Ptr)))
         .hk()
-        .inputs(&[Input::Of(&[0, ONE, SIGN, 0x7f80_0001])])
+        .inputs(&[
+            Input::Of(&[0, ONE, SIGN, 0x7f80_0001]),
+            Input::Of(&[0, 1, 2]),
+        ])
         .setup(|e, c| {
             let world = hkp_world(
                 e,
@@ -5499,7 +5502,12 @@ fn havok_world_copy_gravity() {
                     (0x1c, 0x4444_4444),
                 ],
             );
-            let source = block(e, 0x10, &[c.word(0), 0x1234_5678, !c.word(0), 0x9abc_def0]);
+            // Include overlap in both directions. Each copy reads the whole vector first.
+            let source = match c.word(1) {
+                1 => world + 0x0c,
+                2 => world + 0x14,
+                _ => block(e, 0x10, &[c.word(0), 0x1234_5678, !c.word(0), 0x9abc_def0]),
+            };
             vec![world, source]
         })
         .run()
@@ -6931,7 +6939,7 @@ fn havok_dispatch_batched_jobs() {
     .max_cases(120)
     .setup(|e, c| {
         batch_world(e);
-        e.register(0x00d0_4b90, words_slot);
+        e.register(JOB_QUEUE_ADD_JOB, job_add::<20>);
         e.register(0x00d0_4380, words_slot);
         let allocator = e.mem.u32(LOG + 0x3f10);
         e.mem.set_u32(allocator + 4, KNOBS + 0x200);
@@ -7705,10 +7713,10 @@ fn world_with_fields(e: &mut Engine, fields: &[(u32, u32)]) -> u32 {
 }
 
 /// The queue's add: logs the queue and the flag, and the copy's words (never its stack address).
-fn job_add(e: &mut Engine, a: &[u32]) -> Ret {
+fn job_add<const WORDS: u32>(e: &mut Engine, a: &[u32]) -> Ret {
     log(e, 0x4b90, a[0]);
     log(e, 0x4b92, a[2]);
-    for k in 0..16u32 {
+    for k in 0..WORDS {
         log(e, 0x4b91, e.mem.u32(a[1].wrapping_add(4 * k)));
     }
     ret(0)
@@ -7719,7 +7727,7 @@ fn job_add(e: &mut Engine, a: &[u32]) -> Ret {
 fn job_world(e: &mut Engine, tree_mode: u32) -> u32 {
     world(e);
     agent_bits(e);
-    e.register(JOB_QUEUE_ADD_JOB, job_add);
+    e.register(JOB_QUEUE_ADD_JOB, job_add::<16>);
     e.register(SEMAPHORE_ACQUIRE, |e, a| {
         log(e, 0x4380, a[0]);
         ret(0)
