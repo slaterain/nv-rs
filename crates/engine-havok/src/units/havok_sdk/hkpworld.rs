@@ -739,12 +739,14 @@ pub fn hkp_world_add_entity(
     let byte_305 = e.mem.u8(world + DYNAMICS_BYTES_305) as u32;
     let byte_306 = e.mem.u8(world + DYNAMICS_BYTES_305 + 1) as u32;
     let byte_307 = e.mem.u8(world + DYNAMICS_BYTES_305 + 2) as i32;
-    fn_00c90ed0(
-        e,
-        Ptr::new(entity.addr() + ENTITY_MOTION),
-        byte_305,
-        byte_306,
-        byte_307,
+    e.call(
+        0x00c9_0ed0,
+        &args![
+            Ptr::<()>::new(entity.addr() + ENTITY_MOTION),
+            byte_305,
+            byte_306,
+            byte_307
+        ],
     );
     let lock = e.get(this, HkpWorld::m_criticalOperationsLockCount);
     e.set(
@@ -916,7 +918,7 @@ pub fn hkp_world_step_delta_time(e: &mut Engine, this: Ptr<HkpWorld>, delta_time
         if e.get(this, HkpWorld::m_autoUpdateTree) {
             e.call(0x00c9_1270, &args![this, 0u32, 0u32]);
         } else {
-            fn_00c91250(e, this);
+            e.call(0x00c9_1250, &args![this]);
         }
     }
     e.call(0x00c9_1190, &args![this]);
@@ -979,7 +981,7 @@ pub fn hkp_world_finish_mt_step(
         if e.get(this, HkpWorld::m_autoUpdateTree) {
             e.call(0x00c9_1270, &args![this, first, second]);
         } else {
-            fn_00c91250(e, this);
+            e.call(0x00c9_1250, &args![this]);
         }
     }
     0
@@ -1519,7 +1521,7 @@ pub fn fn_00c92760(e: &mut Engine, out: Ptr, world: Ptr<HkpWorld>, system: Ptr) 
 pub fn fn_00c927c0(e: &mut Engine, system: Ptr, world: Ptr<HkpWorld>) {
     e.with_stack(8, |e, flag| {
         fn_00c926a0(e, flag, world, system);
-        let flag = fn_00c92760(e, flag, world, system);
+        let flag = e.call(0x00c9_2760, &args![flag, world, system]).ptr::<()>();
         let value = e.mem.u8(flag.addr());
         e.mem.set_u8(system.addr() + 0x40, value);
     });
@@ -1659,7 +1661,7 @@ pub fn fn_00c929e0(e: &mut Engine, this: Ptr<HkpWorld>) -> Ptr {
     fn_00c927c0(e, system, this);
     fn_00c92950(e, this, system);
     fn_00c92860(e, this, system);
-    fn_00c928c0(e, this, system);
+    e.call(0x00c9_28c0, &args![this, system]);
     system
 }
 
@@ -2367,7 +2369,10 @@ pub fn hkp_world_add_entity_batch(
             let first = e.mem.u8(world + DYNAMICS_BYTES_305) as u32;
             let second = e.mem.u8(world + DYNAMICS_BYTES_305 + 1) as u32;
             let third = e.mem.u8(world + DYNAMICS_BYTES_305 + 2) as i32;
-            fn_00c90ed0(e, Ptr::new(entity + ENTITY_MOTION), first, second, third);
+            e.call(
+                0x00c9_0ed0,
+                &args![Ptr::<()>::new(entity + ENTITY_MOTION), first, second, third],
+            );
             if e.mem.u8(entity + 0xe8) == 5 {
                 let fixed = e.mem.u32(world + 0x20);
                 e.call(ISLAND_ADD_ENTITY, &args![fixed, entity]);
@@ -3169,7 +3174,7 @@ pub fn hkp_world_hkp_world(
         e.mem.set_u32(w + 0x1e0, x87_store32(1.0));
         let tau = f32::from_bits(x87_quiet_bits(e.mem.u32(c + 0x78)));
         let damping = f32::from_bits(x87_quiet_bits(e.mem.u32(c + 0x7c)));
-        fn_00c90e60(e, Ptr::new(w + 0x1e0), tau, damping);
+        e.call(0x00c9_0e60, &args![Ptr::<()>::new(w + 0x1e0), tau, damping]);
         // m_contactRestingVelocity, m_numSteps and m_invNumSteps (FILD, FDIVRP).
         copy_float(e, c + 0x24, w + DYNAMICS_FLOAT_240);
         copy_word(e, c + 0x80, w + DYNAMICS_WORD_2F4);
@@ -4632,11 +4637,11 @@ pub fn fn_00c93b30(e: &mut Engine, this: Ptr<HkpWorld>, systems: u32) {
     }
     array_push_word(e, systems, system);
     e.with_stack(4, |e, flag| {
-        fn_00c92760(e, flag, this, Ptr::new(system));
+        e.call(0x00c9_2760, &args![flag, this, Ptr::<()>::new(system)]);
     });
     fn_00c92950(e, this, Ptr::new(system));
     fn_00c92860(e, this, Ptr::new(system));
-    fn_00c928c0(e, this, Ptr::new(system));
+    e.call(0x00c9_28c0, &args![this, Ptr::<()>::new(system)]);
 }
 
 /// Allocates and constructs one physics system: 0x44 bytes from the memory router with the

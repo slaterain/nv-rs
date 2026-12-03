@@ -78,6 +78,7 @@ pub mod height_field;
 pub mod hkpworld_a;
 pub mod hkpworld_b;
 pub mod hkpworld_c;
+pub mod hkpworld_d;
 pub mod keyframe;
 pub mod maths;
 pub mod mopp;
@@ -279,5 +280,20 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00c9_8320, hkpworld_c::ray_caster_deleting_destructor_8(Ptr, u32) -> u32),
         entry!(0x00c9_8330, hkpworld_c::ray_caster_deleting_destructor_c(Ptr, u32) -> u32),
         entry!(0x00c9_8370, hkpworld_c::filter_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00c9_0e60, hkpworld_d::solver_info(Ptr, f32, f32)),
+        entry!(0x00c9_0ed0, hkpworld_d::motion_filter_bits(Ptr, u32, u32, i32)),
+        entry!(0x00c9_11b0, hkpworld_d::unlock_read_only(Ptr)),
+        entry!(0x00c9_1250, hkpworld_d::kd_tree_clear(Ptr)),
+        entry!(0x00c9_1ba0, hkpworld_d::simulation_slot_14(Ptr) -> u32),
+        entry!(0x00c9_1bd0, hkpworld_d::simulation_slot_18(Ptr) -> u32),
+        entry!(0x00c9_2760, hkpworld_d::active_island_bodies(Ptr, Ptr, Ptr) -> Ptr),
+        entry!(0x00c9_28c0, hkpworld_d::all_island_actions(Ptr, Ptr)),
+        entry!(0x00c9_2a30, hkpworld_d::object_call_or_queue(Ptr, u32, u32) -> u32),
+        entry!(0x00c9_2b00, hkpworld_d::island_span_calls(Ptr)),
+        entry!(0x00c9_82a0, hkpworld_d::accepts_pair_18(Ptr, u32, u32, u32, u32, u32, u32) -> u32),
+        entry!(0x00c9_82b0, hkpworld_d::accepts_pair_20(Ptr, u32, u32, u32, u32, u32, u32, u32, u32) -> u32),
+        entry!(0x00c9_82c0, hkpworld_d::accepts_pair_14(Ptr, u32, u32, u32, u32, u32) -> u32),
+        entry!(0x00c9_82e0, hkpworld_d::ray_caster_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00c9_8350, hkpworld_d::simple_world_ray_caster_deleting_destructor(Ptr, u32) -> Ptr),
     ]
 }
