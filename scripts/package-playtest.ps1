@@ -175,7 +175,7 @@ try {
     $buildText = @("nv-rs Windows preview $Version", "Source commit: $commit", "app\FalloutNV.exe SHA256: $sha", "Platform: $platform, Cargo profile $CargoProfile", $source)
     if (!$Game) {
         if ($GameCheckLater) {
-            $buildText += "Checked against the game: not where it was built (no game there). A package the project publishes is checked first against the game's own FalloutNV.exe (package-check --game --max-run 4096: no data of the game's program in this program) on Windows before it is published."
+            $buildText += "Checked against the game: not where it was built (no game there). A package the project publishes must be checked first against the game's own FalloutNV.exe (package-check --game --max-run 4096: no data of the game's program in this program) on Windows before it is published."
         } else {
             $buildText += 'Checked against the game: not here (a test build).'
         }

@@ -6,7 +6,7 @@ name: Preview packages (Linux, macOS, Windows ARM64)
 # package always makes) is never made here: for Linux and macOS it is made on the downloaded
 # archive, unchanged, with scripts/check-unix-package.ps1 on Windows, which also refuses an archive
 # built from any branch but main and writes the CHECKED.txt published beside it. The Windows ARM64
-# ZIP is checked against the game on an ARM64 Windows PC before it is published. The Windows x64
+# ZIP must be checked against the game on an ARM64 Windows PC before it is published. The Windows x64
 # package is still built by hand with scripts/package-playtest.ps1 on a Windows PC with the game, so
 # its game check is always made there; this workflow builds only the ARM64 one. Two kinds:
 # - a test build (the default): --test-build, the archive's name ends in -test, no crash-reports.txt
@@ -202,7 +202,7 @@ jobs:
           $head = git rev-parse HEAD
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           if ($env:COMMIT) {
-            if ($env:COMMIT -notmatch '^[0-9a-f]{40}$') { throw "commit must be 40 lower-case hex digits: $env:COMMIT" }
+            if ($env:COMMIT -cnotmatch '^[0-9a-f]{40}$') { throw "commit must be 40 lower-case hex digits: $env:COMMIT" }
             if ($head -ne $env:COMMIT) { throw "checked out $head, not $env:COMMIT" }
             # Only a commit of main is packaged here (a test build too): another commit's code
             # would run in a run on main.
