@@ -34,7 +34,7 @@ use engine_core::typed::leaf;
 use engine_typed::speedtree::{
     self, branch, frond_a, frond_b, frond_c, indexedgeometry, speedtreert_a, speedtreert_b,
     speedtreert_c, speedtreert_d, speedtreert_e, speedtreert_f, speedtreert_g, speedtreert_h,
-    speedtreert_i, speedtreert_j,
+    speedtreert_i, speedtreert_j, speedtreert_k,
 };
 use engine_typed::{crt, forms, scene};
 
@@ -6840,6 +6840,454 @@ fn speedtree_destruct_memory_access() {
         });
         e.register(DEALLOCATE, quiet);
         vec![block(e, 0x20, &[0, 0xaaaa_5555])]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- The tree file's remaining chunks (speedtreert_k) ----
+
+/// `_CxxThrowException`, the parse-error throw info, the string operations of the parse helpers,
+/// `_errno` and `strerror`, the exception base constructor and the engine's own lod parser.
+const K_CXX_THROW: u32 = 0x00ec_7894;
+const K_STRING_ASSIGN: u32 = 0x0044_a580;
+const K_STRING_FROM_C: u32 = 0x0044_a4c0;
+const K_STRING_PLUS_TEXT: u32 = 0x00ad_4210;
+const K_STRING_PLUS_STRING: u32 = 0x00ad_42e0;
+const K_STRING_COPY: u32 = 0x0044_a500;
+const K_STRCPY: u32 = 0x00ec_6370;
+const K_ERRNO: u32 = 0x00ec_85e3;
+const K_STRERROR: u32 = 0x00ec_db42;
+const K_EXCEPTION_DEFAULT: u32 = 0x00ec_78e0;
+const K_ENGINE_PARSE: u32 = 0x00b2_ceb0;
+/// The block `_errno` and `strerror` answer from.
+const K_ERRNO_BLOCK: u32 = LOG + 0x40;
+const K_ERROR_TEXT: u32 = LOG + 0x80;
+/// The object the throw stand-in reports (the same on both sides, so the stop compares).
+const K_THROWN_OBJECT: u32 = LOG + 0x100;
+/// The `std::string` npos word.
+const K_NPOS: u32 = 0x0101_73f0;
+
+/// The world of the file chunks: the shared one, the string operations as simple stand-ins and a
+/// throw stand-in that unwinds with a fixed object, so a malformed chunk's stop compares.
+fn k_parse_world(e: &mut Engine) {
+    speedtreert_world(e);
+    e.mem.set_u32(K_NPOS, u32::MAX);
+    e.mem.set_u32(K_ERRNO_BLOCK, 2);
+    e.register_double(K_STRING_ASSIGN, |e, a| {
+        for i in 0..7u32 {
+            let word = e.mem.u32(a[1].wrapping_add(4 * i));
+            e.mem.set_u32(a[0].wrapping_add(4 * i), word);
+        }
+        ret(a[0])
+    });
+    e.register_double(STRING_TIDY, quiet);
+    e.register_double(K_STRING_FROM_C, |e, a| {
+        e.mem.set_u32(a[0].wrapping_add(0x18), 0);
+        ret(a[0])
+    });
+    e.register_double(K_STRING_PLUS_TEXT, |_, a| ret(a[0]));
+    e.register_double(K_STRING_PLUS_STRING, |_, a| ret(a[0]));
+    e.register_double(K_STRING_COPY, |e, a| {
+        for i in 0..7u32 {
+            let word = e.mem.u32(a[1].wrapping_add(4 * i));
+            e.mem.set_u32(a[0].wrapping_add(4 * i), word);
+        }
+        ret(a[0])
+    });
+    e.register_double(K_STRCPY, |e, a| {
+        let mut i = 0u32;
+        loop {
+            let byte = e.mem.u8(a[1].wrapping_add(i));
+            e.mem.set_u8(a[0].wrapping_add(i), byte);
+            if byte == 0 {
+                break;
+            }
+            i += 1;
+        }
+        ret(a[0])
+    });
+    e.register_double(K_ERRNO, |_, _| ret(K_ERRNO_BLOCK));
+    e.register_double(K_STRERROR, |_, _| ret(K_ERROR_TEXT));
+    e.register_double(K_EXCEPTION_DEFAULT, quiet);
+    e.register_double(K_ENGINE_PARSE, |_, _| Ret::default());
+    e.register_double(K_CXX_THROW, |_, a| {
+        std::panic::resume_unwind(Box::new(engine_core::cxx_exception::Thrown {
+            object: K_THROWN_OBJECT,
+            throw_info: a[1],
+        }))
+    });
+}
+
+/// A `CTreeFileAccess` over `words`: the cursor at 0 and the byte vector holding them.
+fn k_access(e: &mut Engine, words: &[u32]) -> u32 {
+    let bytes = 4 * u32::try_from(words.len()).unwrap();
+    let storage = block(e, bytes.max(4), words);
+    block(
+        e,
+        0x1c,
+        &[
+            0,
+            0,
+            0,
+            0,
+            storage,
+            storage.wrapping_add(bytes),
+            storage.wrapping_add(bytes),
+        ],
+    )
+}
+
+/// A `CTreeFileAccess` over `bytes`: the cursor at 0 and the byte vector holding them.
+fn k_access_bytes(e: &mut Engine, bytes: &[u8]) -> u32 {
+    let length = u32::try_from(bytes.len()).unwrap();
+    let storage = e.mem.alloc(length.max(4));
+    for (i, byte) in bytes.iter().enumerate() {
+        e.mem.set_u8(storage + u32::try_from(i).unwrap(), *byte);
+    }
+    block(
+        e,
+        0x1c,
+        &[
+            0,
+            0,
+            0,
+            0,
+            storage,
+            storage.wrapping_add(length),
+            storage.wrapping_add(length),
+        ],
+    )
+}
+
+/// A `std::string` at `at`: `text` inline, or on the heap when `heap_text` is set.
+fn k_string(e: &mut Engine, at: u32, text: &[u8], heap_text: bool) {
+    let length = u32::try_from(text.len()).unwrap();
+    if heap_text {
+        let buffer = heap(e, length + 1, &[]);
+        for (i, byte) in text.iter().enumerate() {
+            e.mem.set_u8(buffer + u32::try_from(i).unwrap(), *byte);
+        }
+        e.mem.set_u8(buffer + length, 0);
+        e.mem.set_u32(at + 4, buffer);
+        e.mem.set_u32(at + 0x18, 0x10);
+    } else {
+        for (i, byte) in text.iter().enumerate() {
+            e.mem.set_u8(at + 4 + u32::try_from(i).unwrap(), *byte);
+        }
+        e.mem.set_u8(at + 4 + length, 0);
+        e.mem.set_u32(at + 0x18, 0x0f);
+    }
+    e.mem.set_u32(at + 0x14, length);
+}
+
+#[test]
+fn speedtree_string_construct_by_value() {
+    Diff::new(entry!(
+        0x00b0_9ef0,
+        speedtreert_k::string_construct_by_value(Ptr, u32, u32, u32, u32, u32, u32, u32) -> Ptr
+    ))
+    .tree()
+    .goes_by_address(&[0x0044_a730])
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, c| {
+        k_parse_world(e);
+        let this = block(e, 0x1c, &[0xdead_beef; 7]);
+        let base = c.word(0);
+        vec![
+            this,
+            base,
+            base + 1,
+            base + 2,
+            base + 3,
+            base + 4,
+            base + 5,
+            base + 6,
+        ]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtree_filename_no_path() {
+    // No separator, a slash, a backslash, an empty name, a separator last and a heap text.
+    Diff::new(entry!(
+        0x00b0_9f90,
+        speedtreert_k::filename_no_path(Ptr, Ptr) -> Ptr
+    ))
+    .tree()
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4]), Input::Flag])
+    .setup(|e, c| {
+        k_parse_world(e);
+        let name = block(e, 0x1c, &[]);
+        let text: &[u8] = match c.word(0) {
+            0 => b"plain",
+            1 => b"dir/file",
+            2 => b"dir\\file",
+            3 => b"",
+            _ => b"dir/",
+        };
+        k_string(e, name, text, c.word(1) != 0);
+        let result = block(e, 0x1c, &[]);
+        vec![name, result]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtree_parse_lod_info() {
+    // Every entry tag, a malformed one, and a chunk that ends without its end tag.
+    Diff::new(entry!(0x00b0_92a0, speedtreert_k::parse_lod_info(Ptr, Ptr)))
+        .tree()
+        .goes_by_address(&[0x0044_a730])
+        .inputs(&[Input::Of(&[0, 1, 2, 3])])
+        .expect_stops(|case| case.word(0) == 1 || case.word(0) == 2)
+        .setup(|e, c| {
+            k_parse_world(e);
+            let float = 0x3f80_0000;
+            let words: &[u32] = match c.word(0) {
+                0 => &[9002, 5, 9003, float, 9004, float, 9009, float, 9005, 9001],
+                1 => &[42],
+                2 => &[9002, 5],
+                _ => &[9005, 9001],
+            };
+            let access = k_access(e, words);
+            let engine = block(e, 0x120, &[]);
+            vec![speedtreert_tree(e, &[(TREE_ENGINE, engine)]), access]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn speedtree_parse_wind_info() {
+    // A wind level, a malformed tag and a chunk that ends without its end tag.
+    Diff::new(entry!(
+        0x00b0_97e0,
+        speedtreert_k::parse_wind_info(Ptr, Ptr)
+    ))
+    .tree()
+    .goes_by_address(&[0x0044_a730])
+    .inputs(&[Input::Of(&[0, 1, 2])])
+    .expect_stops(|case| case.word(0) != 0)
+    .setup(|e, c| {
+        k_parse_world(e);
+        let words: &[u32] = match c.word(0) {
+            0 => &[11002, 7, 11001],
+            1 => &[42],
+            _ => &[11002, 7],
+        };
+        let access = k_access(e, words);
+        let engine = block(e, 0x120, &[]);
+        vec![speedtreert_tree(e, &[(TREE_ENGINE, engine)]), access]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtree_parse_embedded_tex_coords() {
+    // A failed record allocation, leaf maps, billboards with the odd flip, frond maps, a file
+    // name, the two flags, a malformed tag and a chunk that ends without its end tag.
+    Diff::new(entry!(
+        0x00b0_9960,
+        speedtreert_k::parse_embedded_tex_coords(Ptr, Ptr)
+    ))
+    .tree()
+    .goes_by_address(&[0x0044_a730])
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7])])
+    .expect_stops(|case| case.word(0) >= 6)
+    .setup(|e, c| {
+        k_parse_world(e);
+        let scenario = c.word(0);
+        if scenario == 0 {
+            e.register_double(SPEEDTREERT_ALLOCATE, |_, _| ret(0));
+        }
+        e.mem.set_u8(0x011f_8b79, u8::from(scenario == 2));
+        e.register(PARSE_STRING, |e, a| {
+            let index = e.mem.u32(a[0]);
+            e.mem.set_u32(a[0], index + 8);
+            let out = a[1];
+            let text = b"a/b";
+            for (i, byte) in text.iter().enumerate() {
+                e.mem.set_u8(out + 4 + u32::try_from(i).unwrap(), *byte);
+            }
+            e.mem.set_u8(out + 4 + 3, 0);
+            e.mem.set_u32(out + 0x14, 3);
+            e.mem.set_u32(out + 0x18, 0x0f);
+            ret(out)
+        });
+        let floats = [0x3f80_0000u32; 16];
+        let words: Vec<u32> = match scenario {
+            0 => vec![10006, 0, 10001],
+            1 => {
+                let mut w = vec![10002, 2];
+                w.extend_from_slice(&floats);
+                w.push(10001);
+                w
+            }
+            2 => {
+                let mut w = vec![10003, 1];
+                w.extend_from_slice(&floats[..8]);
+                w.push(10001);
+                w
+            }
+            3 => vec![10004, 0, 10001],
+            4 => vec![10005, 0, 0, 10001],
+            5 => vec![10007, 1, 10001],
+            6 => vec![42],
+            _ => vec![10002, 0],
+        };
+        let bytes: Vec<u8> = if scenario == 0 {
+            let mut bytes = 10006u32.to_le_bytes().to_vec();
+            bytes.push(0);
+            bytes.extend_from_slice(&10001u32.to_le_bytes());
+            bytes
+        } else if scenario == 5 {
+            let mut bytes = 10007u32.to_le_bytes().to_vec();
+            bytes.push(1);
+            bytes.extend_from_slice(&10001u32.to_le_bytes());
+            bytes
+        } else {
+            words.iter().flat_map(|word| word.to_le_bytes()).collect()
+        };
+        let access = k_access_bytes(e, &bytes);
+        vec![speedtreert_tree(e, &[]), access]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtree_parse_collision_objects() {
+    // A failed objects allocation, each shape type, a malformed tag and a truncated chunk.
+    Diff::new(entry!(
+        0x00b0_a490,
+        speedtreert_k::parse_collision_objects(Ptr, Ptr)
+    ))
+    .tree()
+    .goes_by_address(&[0x0044_a730])
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5])])
+    .expect_stops(|case| matches!(case.word(0), 0 | 4 | 5))
+    .setup(|e, c| {
+        k_parse_world(e);
+        let scenario = c.word(0);
+        if scenario == 0 {
+            e.register_double(SPEEDTREERT_ALLOCATE, |_, _| ret(0));
+        }
+        e.register_double(PROXY_ALLOCATE, |e, _| ret(e.mem.alloc(8)));
+        e.register_double(0x00b0_e9c0, |e, a| {
+            let vector = a[0];
+            let storage = e.mem.alloc(0x1c * 4);
+            e.mem.set_u32(vector + 0x0c, storage);
+            e.mem.set_u32(vector + 0x10, storage);
+            e.mem.set_u32(vector + 0x14, storage + 0x1c * 4);
+            Ret::default()
+        });
+        e.register_double(SPEEDTREERT_CONSTRUCT, |e, a| {
+            let position = a[0];
+            let value = a[2];
+            for i in 0..7u32 {
+                let word = e.mem.u32(value + 4 * i);
+                e.mem.set_u32(position + 4 * i, word);
+            }
+            Ret::default()
+        });
+        let words: &[u32] = match scenario {
+            1 => &[12002, 1, 2, 3, 4, 12001],
+            2 => &[12003, 1, 2, 3, 4, 5, 12001],
+            3 => &[12004, 1, 2, 3, 4, 5, 6, 12001],
+            4 => &[42],
+            5 => &[12002, 1, 2, 3, 4],
+            _ => &[42],
+        };
+        let access = k_access(e, words);
+        vec![speedtreert_tree(e, &[]), access]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtree_parse_composite_map() {
+    // No embedded coordinates, the two flags, the shadow coordinates, a file name, a malformed
+    // tag and a truncated chunk.
+    Diff::new(entry!(
+        0x00b0_d810,
+        speedtreert_k::parse_composite_map(Ptr, Ptr)
+    ))
+    .tree()
+    .goes_by_address(&[0x0044_a730])
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6])])
+    .expect_stops(|case| case.word(0) == 5 || case.word(0) == 6)
+    .setup(|e, c| {
+        k_parse_world(e);
+        e.register(PARSE_STRING, |e, a| {
+            let index = e.mem.u32(a[0]);
+            e.mem.set_u32(a[0], index + 8);
+            let out = a[1];
+            let text = b"x/y";
+            for (i, byte) in text.iter().enumerate() {
+                e.mem.set_u8(out + 4 + u32::try_from(i).unwrap(), *byte);
+            }
+            e.mem.set_u8(out + 4 + 3, 0);
+            e.mem.set_u32(out + 0x14, 3);
+            e.mem.set_u32(out + 0x18, 0x0f);
+            ret(out)
+        });
+        let scenario = c.word(0);
+        let words: &[u32] = match scenario {
+            1 => &[20003, 0, 20001],
+            2 => &[20004, 1, 20001],
+            3 => &[20005, 1, 2, 3, 4, 5, 6, 7, 8, 20001],
+            4 => &[20002, 0, 0, 20001],
+            5 => &[42],
+            6 => &[20005, 1, 2, 3, 4, 5, 6, 7, 8],
+            _ => &[20003, 0, 20001],
+        };
+        let bytes: Vec<u8> = if scenario == 1 {
+            let mut bytes = 20003u32.to_le_bytes().to_vec();
+            bytes.push(0);
+            bytes.extend_from_slice(&20001u32.to_le_bytes());
+            bytes
+        } else if scenario == 2 {
+            let mut bytes = 20004u32.to_le_bytes().to_vec();
+            bytes.push(1);
+            bytes.extend_from_slice(&20001u32.to_le_bytes());
+            bytes
+        } else {
+            words.iter().flat_map(|word| word.to_le_bytes()).collect()
+        };
+        let access = k_access_bytes(e, &bytes);
+        let embedded = block(e, 0x54, &[]);
+        let tree = speedtreert_tree(
+            e,
+            &[(TREE_EMBEDDED, if scenario == 0 { 0 } else { embedded })],
+        );
+        vec![tree, access]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtree_parse_error_construct() {
+    // The message with the empty reason and with `strerror(errno)`.
+    Diff::new(entry!(
+        0x00b0_9480,
+        speedtreert_k::parse_error_construct(Ptr, Ptr, u32) -> Ptr
+    ))
+    .tree()
+    .goes_by_address(&[0x0044_a730])
+    .inputs(&[Input::Flag])
+    .setup(|e, c| {
+        k_parse_world(e);
+        let this = block(e, 0x28, &[0xdead_beef; 10]);
+        let message = block(e, 0x1c, &[]);
+        k_string(e, message, b"parse error", false);
+        vec![this, message, c.word(0)]
     })
     .run()
     .assert_same();

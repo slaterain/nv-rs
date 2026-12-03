@@ -36,6 +36,7 @@ pub mod speedtreert_g;
 pub mod speedtreert_h;
 pub mod speedtreert_i;
 pub mod speedtreert_j;
+pub mod speedtreert_k;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(50);
@@ -239,5 +240,15 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00b0_6090, speedtreert_j::construct_memory_access(Ptr, u32, i32) -> Ptr),
         entry!(0x00b0_61e0, speedtreert_j::destruct_memory_access(Ptr)),
         entry!(0x00b0_59e0, speedtreert_j::load_tree_from_memory(Ptr, u32, u32) -> u8),
+        // the tree file's lod, wind, embedded texture, composite-map and collision chunks, the
+        // parse-error constructor, the by-value string constructor and `NoPath`.
+        entry!(0x00b0_92a0, speedtreert_k::parse_lod_info(Ptr, Ptr)),
+        entry!(0x00b0_9480, speedtreert_k::parse_error_construct(Ptr, Ptr, u32) -> Ptr),
+        entry!(0x00b0_97e0, speedtreert_k::parse_wind_info(Ptr, Ptr)),
+        entry!(0x00b0_9960, speedtreert_k::parse_embedded_tex_coords(Ptr, Ptr)),
+        entry!(0x00b0_9ef0, speedtreert_k::string_construct_by_value(Ptr, u32, u32, u32, u32, u32, u32, u32) -> Ptr),
+        entry!(0x00b0_9f90, speedtreert_k::filename_no_path(Ptr, Ptr) -> Ptr),
+        entry!(0x00b0_a490, speedtreert_k::parse_collision_objects(Ptr, Ptr)),
+        entry!(0x00b0_d810, speedtreert_k::parse_composite_map(Ptr, Ptr)),
     ]
 }

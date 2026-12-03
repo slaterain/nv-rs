@@ -939,10 +939,18 @@ pub fn fn_00b059e0(e: &mut Engine, this: Ptr<CSpeedTreeRT>, data: u32, size: u32
                                 8000 => {
                                     e.call(0x00b2_a940, &args![lighting, access]);
                                 }
-                                9000 => c_speed_tree_rt_parse_lod_info(e, this, access),
-                                11000 => c_speed_tree_rt_parse_wind_info(e, this, access),
-                                10000 => fn_00b09960(e, this, access),
-                                12000 => c_speed_tree_rt_parse_collision_objects(e, this, access),
+                                9000 => {
+                                    e.call(0x00b0_92a0, &args![this, access]);
+                                }
+                                11000 => {
+                                    e.call(0x00b0_97e0, &args![this, access]);
+                                }
+                                10000 => {
+                                    e.call(0x00b0_9960, &args![this, access]);
+                                }
+                                12000 => {
+                                    e.call(0x00b0_a490, &args![this, access]);
+                                }
                                 13000 => {
                                     let frond_engine = e.get(this, CSpeedTreeRT::m_pFrondEngine);
                                     e.call(0x00b1_8340, &args![frond_engine, access]);
@@ -969,7 +977,9 @@ pub fn fn_00b059e0(e: &mut Engine, this: Ptr<CSpeedTreeRT>, data: u32, size: u32
                                 19000 => {
                                     e.call(0x00b0_d500, &args![this, access]);
                                 }
-                                20000 => fn_00b0d810(e, this, access),
+                                20000 => {
+                                    e.call(0x00b0_d810, &args![this, access]);
+                                }
                                 21000 => {
                                     let value = e.call(0x00b3_ed20, &args![access]).f32();
                                     let wind = e.get(this, CSpeedTreeRT::m_pWindEngine);
@@ -2166,7 +2176,7 @@ pub(crate) fn throw_parse_error(e: &mut Engine, message: u32) -> ! {
     e.with_stack(0x1C, |e, text| {
         e.call(STRING_FROM_C_STRING, &args![text, message]);
         e.with_stack(0x28, |e, error| {
-            fn_00b09480(e, error, text, 0);
+            e.call(0x00b0_9480, &args![error, text, 0]);
             e.call(CXX_THROW_EXCEPTION, &args![error, PARSE_THROW_INFO]);
         });
     });
@@ -2433,18 +2443,14 @@ pub fn fn_00b09960(e: &mut Engine, this: Ptr<CSpeedTreeRT>, access: Ptr) {
                     e.call(PARSE_STRING, &args![access, argument]);
                     let words: [u32; 7] =
                         std::array::from_fn(|i| e.mem.u32(argument + 4 * i as u32));
-                    fn_00b09ef0(
-                        e,
-                        Ptr::new(name),
-                        words[0],
-                        words[1],
-                        words[2],
-                        words[3],
-                        words[4],
-                        words[5],
-                        words[6],
+                    e.call(
+                        0x00b0_9ef0,
+                        &args![
+                            name, words[0], words[1], words[2], words[3], words[4], words[5],
+                            words[6]
+                        ],
                     );
-                    let reduced = c_idv_filename_no_path(e, Ptr::new(name), Ptr::new(reduced));
+                    let reduced: Ptr = e.call(0x00b0_9f90, &args![name, reduced]).ptr();
                     let target = e.get(this, CSpeedTreeRT::m_pEmbeddedTexCoords).addr() + 0x18;
                     let npos = e.global::<u32>(STRING_NPOS);
                     e.call(STRING_ASSIGN, &args![target, reduced, 0u32, npos]);
@@ -4080,7 +4086,7 @@ pub fn fn_00b0d810(e: &mut Engine, this: Ptr<CSpeedTreeRT>, access: Ptr) {
                     e.call(PARSE_STRING, &args![access, argument]);
                     e.call(STRING_COPY, &args![copy, argument]);
                     e.call(STRING_TIDY, &args![argument, 1u32, 0u32]);
-                    let reduced = c_idv_filename_no_path(e, Ptr::new(copy), Ptr::new(reduced));
+                    let reduced: Ptr = e.call(0x00b0_9f90, &args![copy, reduced]).ptr();
                     let target = e.get(this, CSpeedTreeRT::m_pEmbeddedTexCoords).addr() + 0x18;
                     let npos = e.global::<u32>(STRING_NPOS);
                     e.call(STRING_ASSIGN, &args![target, reduced, 0u32, npos]);
