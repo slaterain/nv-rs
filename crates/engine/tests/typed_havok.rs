@@ -5913,6 +5913,7 @@ fn havok_data_object_fn_00dba8d0() {
         .inputs(&[Input::Word])
         .setup(|e, c| {
             world(e);
+            e.register(VT_FN + 0x1c, any_slot);
             vec![value_handle(e), c.word(0)]
         })
         .run()
@@ -6024,11 +6025,12 @@ fn havok_data_object_value_as_vec() {
         hkdataobject_b::hk_data_object_value_as_vec(Ptr, u32) -> u32
     ))
     .hk()
-    .expect_stops(|_| true)
     .inputs(&[Input::Word])
     .setup(|e, c| {
         world(e);
-        vec![value_handle(e), c.word(0)]
+        let vector = block(e, 16, &[ONE, HALF, SIGN, 0]);
+        e.register(VT_FN + 0x38, any_slot);
+        vec![data_handle_from(e, &[vector], DATA_MEMBER), c.word(0)]
     })
     .run()
     .assert_same();
