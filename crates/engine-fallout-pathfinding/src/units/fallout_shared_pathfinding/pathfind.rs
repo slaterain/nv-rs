@@ -7634,9 +7634,9 @@ pub fn pathing_profile_pathing(
                     let element = e.call(POINT_ARRAY_ELEMENT, &args![points, index]).u32();
                     e.call(0x006d_ad40, &args![request, element]);
                     let results = f.at(-0xbc);
-                    fn_006dae60(e, Ptr::new(results));
+                    e.call(0x006d_ae60, &args![results]);
                     fn_006d62e0(e, Ptr::new(request), Ptr::new(results));
-                    fn_006dae90(e, Ptr::new(results));
+                    e.call(0x006d_ae90, &args![results]);
                     fn_006dad70(e, Ptr::new(request));
                 }
                 2 => {
@@ -8229,7 +8229,7 @@ pub fn fn_006dba10(e: &mut Engine, this: Ptr) {
 /// (Xbox PDB): runs the destructor `fn_006dae90` and, when bit 0 of
 /// `flags` is set, frees the object (`00401030`). Returns `this`.
 pub fn fn_006dba80(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_006dae90(e, this);
+    e.call(0x006d_ae90, &args![this]);
     if flags & 1 != 0 {
         e.call(MEMORY_FREE, &args![this]);
     }
@@ -8266,7 +8266,7 @@ pub fn fn_006dbae0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// `fn_006db3e0` and, when bit 0 of `flags` is set, frees the object.
 /// Returns `this`.
 pub fn fn_006dbb10(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_006db3e0(e, this);
+    e.call(0x006d_b3e0, &args![this]);
     if flags & 1 != 0 {
         e.call(MEMORY_FREE, &args![this]);
     }

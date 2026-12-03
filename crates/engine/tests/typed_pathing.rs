@@ -20,9 +20,9 @@ use engine_typed::pathing::{
     los_grid, los_map, los_request, manager_events, manager_messages, manager_result,
     manager_state, max_cost, mesh_util, navmesh, navmesh_misc, navmesh_records, obstacle,
     obstacle_data, obstacle_listener_ctors, obstacle_listeners, obstacle_manager, obstacle_ops,
-    pathfind, pathfind_accessors, pathfind_cover, pathfind_los_fields, pathfind_misc,
-    pathfind_request_fields, point, pov, pov_arrays, pov_search, pov_search_misc, request, search,
-    search_variants, smoother_arrays, smoother_pov, task_messages, triangle,
+    pathfind, pathfind_accessors, pathfind_cover, pathfind_cover_arrays, pathfind_los_fields,
+    pathfind_misc, pathfind_request_fields, point, pov, pov_arrays, pov_search, pov_search_misc,
+    request, search, search_variants, smoother_arrays, smoother_pov, task_messages, triangle,
 };
 use std::cell::Cell;
 
@@ -8972,6 +8972,304 @@ fn set_cover_points() {
         let right = point(e, [w.wrapping_add(3), w.wrapping_add(4), w.wrapping_add(5)]);
         let direction = point(e, [w.wrapping_add(6), w.wrapping_add(7), w.wrapping_add(8)]);
         vec![this, left, right, direction]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- The cover-location and path arrays of pathfind ----
+
+/// The callees of the cover-location and path arrays: each logs its arguments and answers
+/// deterministically.
+fn cover_array_stubs(e: &mut Engine) {
+    // 006f31f0: reserve a slot; the index is the old size, which grows.
+    e.register(0x006f_31f0, |e, a| {
+        log(e, 0x31f0, a[0]);
+        let index = e.mem.u32(a[0] + 8);
+        e.mem.set_u32(a[0] + 8, index + 1);
+        ret(index)
+    });
+    // 006dc070: initialize the cover-location array.
+    e.register(0x006d_c070, |e, a| {
+        log(e, 0xc070, a[0]);
+        log(e, 0xc071, a[1]);
+        log(e, 0xc072, a[2]);
+        ret(0)
+    });
+    // 006dbde0: clear the cover-location array.
+    e.register(0x006d_bde0, |e, a| {
+        log(e, 0xbde0, a[0]);
+        log(e, 0xbde1, a[1]);
+        ret(0)
+    });
+    // 006dbee0: destroy a range of cover locations.
+    e.register(0x006d_bee0, |e, a| {
+        log(e, 0xbee0, a[0]);
+        log(e, 0xbee1, a[1]);
+        log(e, 0xbee2, a[2]);
+        ret(0)
+    });
+    // 006dbfc0: move the cover-location array to a new buffer.
+    e.register(0x006d_bfc0, |e, a| {
+        log(e, 0xbfc0, a[0]);
+        log(e, 0xbfc1, a[1]);
+        log(e, 0xbfc2, a[2]);
+        ret(0)
+    });
+    // 00401000: allocate.
+    e.register(0x0040_1000, |e, a| {
+        log(e, 0x1000, a[0]);
+        ret(e.mem.alloc(a[0].max(4)))
+    });
+    // 0042f5d0: reallocate a block.
+    e.register(0x0042_f5d0, |e, a| {
+        log(e, 0xf5d0, a[0]);
+        log(e, 0xf5d1, a[1]);
+        ret(e.mem.alloc(a[1].max(4)))
+    });
+    // 0072ba80: destroy a range of path entries.
+    e.register(0x0072_ba80, |e, a| {
+        log(e, 0xba80, a[0]);
+        log(e, 0xba81, a[1]);
+        log(e, 0xba82, a[2]);
+        ret(0)
+    });
+    // 009a3c50: move the path array to a new buffer.
+    e.register(0x009a_3c50, |e, a| {
+        log(e, 0x3c50, a[0]);
+        log(e, 0x3c51, a[1]);
+        log(e, 0x3c52, a[2]);
+        ret(0)
+    });
+    // 006dc1d0: initialize the candidate array.
+    e.register(0x006d_c1d0, |e, a| {
+        log(e, 0xc1d0, a[0]);
+        log(e, 0xc1d1, a[1]);
+        log(e, 0xc1d2, a[2]);
+        ret(0)
+    });
+    // 008454f0: clear an array.
+    e.register(0x0084_54f0, |e, a| {
+        log(e, 0x54f0, a[0]);
+        log(e, 0x54f1, a[1]);
+        ret(0)
+    });
+    // 0069ba70: initialize the tri-fan array.
+    e.register(0x0069_ba70, |e, a| {
+        log(e, 0xba70, a[0]);
+        log(e, 0xba71, a[1]);
+        log(e, 0xba72, a[2]);
+        ret(0)
+    });
+}
+
+#[test]
+fn add_entry_16() {
+    Diff::new(entry!(
+        0x006d_ae00,
+        pathfind_cover_arrays::add_entry_16(Ptr<_>, Ptr) -> u32
+    ))
+    .common()
+    .plain(0x006d_ae00)
+    .inputs(&[Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, case| {
+        stand_ins(e);
+        cover_array_stubs(e);
+        let buffer = e.mem.alloc(0x100);
+        for off in (0..0x100).step_by(4) {
+            e.mem.set_u32(buffer + off, 0xa5a5_0000 ^ off);
+        }
+        let array = array(e, buffer, case.word(0), 4);
+        let item = e.mem.alloc(0x10);
+        for off in (0..0x10).step_by(4) {
+            e.mem.set_u32(item + off, case.word(0).wrapping_add(off));
+        }
+        vec![array, item]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn cover_location_array_ctor() {
+    Diff::new(entry!(
+        0x006d_ae60,
+        pathfind_cover_arrays::cover_location_array_ctor(Ptr<_>) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x006d_ae60)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        cover_array_stubs(e);
+        let this = e.mem.alloc(0x10);
+        for off in (0..0x10).step_by(4) {
+            e.mem.set_u32(this + off, case.word(0).wrapping_add(off));
+        }
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn cover_location_array_dtor() {
+    Diff::new(entry!(
+        0x006d_ae90,
+        pathfind_cover_arrays::cover_location_array_dtor(Ptr<_>)
+    ))
+    .common()
+    .plain(0x006d_ae90)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        cover_array_stubs(e);
+        let buffer = e.mem.alloc(0x40);
+        vec![array(e, buffer, 2, 4 + (case.word(0) & 1))]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn cover_location_array_set_reserved_size() {
+    Diff::new(entry!(
+        0x006d_aeb0,
+        pathfind_cover_arrays::cover_location_array_set_reserved_size(Ptr<_>, u32)
+    ))
+    .common()
+    .plain(0x006d_aeb0)
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 8, 10, u32::MAX])])
+    .setup(|e, case| {
+        stand_ins(e);
+        cover_array_stubs(e);
+        let buffer = e.mem.alloc(0x200);
+        for off in (0..0x200).step_by(4) {
+            e.mem.set_u32(buffer + off, 0x5a5a_0000 ^ off);
+        }
+        vec![array(e, buffer, 3, 4), case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn cover_location_array_allocate() {
+    Diff::new(entry!(
+        0x006d_b060,
+        pathfind_cover_arrays::cover_location_array_allocate(Ptr<_>, u32) -> Ptr
+    ))
+    .common()
+    .plain(0x006d_b060)
+    .inputs(&[Input::Of(&[0, 1, 3, 0x100])])
+    .setup(|e, case| {
+        stand_ins(e);
+        cover_array_stubs(e);
+        vec![e.mem.alloc(0x10), case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn cover_location_array_reallocate() {
+    Diff::new(entry!(
+        0x006d_b0b0,
+        pathfind_cover_arrays::cover_location_array_reallocate(Ptr<_>, Ptr, u32) -> u32
+    ))
+    .common()
+    .plain(0x006d_b0b0)
+    .inputs(&[Input::Of(&[0, 1, 2, 5, 0x10])])
+    .setup(|e, case| {
+        stand_ins(e);
+        cover_array_stubs(e);
+        let block = e.mem.alloc(0x200);
+        vec![e.mem.alloc(0x10), block, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn path_array_set_reserved_size() {
+    Diff::new(entry!(
+        0x006d_b0d0,
+        pathfind_cover_arrays::path_array_set_reserved_size(Ptr<_>, u32)
+    ))
+    .common()
+    .plain(0x006d_b0d0)
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 8, 10, u32::MAX])])
+    .setup(|e, case| {
+        stand_ins(e);
+        cover_array_stubs(e);
+        let buffer = e.mem.alloc(0x200);
+        for off in (0..0x200).step_by(4) {
+            e.mem.set_u32(buffer + off, 0x6c6c_0000 ^ off);
+        }
+        vec![array(e, buffer, 3, 4), case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn candidate_array_ctor() {
+    Diff::new(entry!(
+        0x006d_b3b0,
+        pathfind_cover_arrays::candidate_array_ctor(Ptr<_>) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x006d_b3b0)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        cover_array_stubs(e);
+        let this = e.mem.alloc(0x10);
+        for off in (0..0x10).step_by(4) {
+            e.mem.set_u32(this + off, case.word(0).wrapping_add(off));
+        }
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn candidate_array_dtor() {
+    Diff::new(entry!(
+        0x006d_b3e0,
+        pathfind_cover_arrays::candidate_array_dtor(Ptr<_>)
+    ))
+    .common()
+    .plain(0x006d_b3e0)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        cover_array_stubs(e);
+        let buffer = e.mem.alloc(0x80);
+        vec![array(e, buffer, 2, 4 + (case.word(0) & 1))]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn tri_fan_array_ctor() {
+    Diff::new(entry!(
+        0x006d_b4a0,
+        pathfind_cover_arrays::tri_fan_array_ctor(Ptr<_>) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x006d_b4a0)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        cover_array_stubs(e);
+        let this = e.mem.alloc(0x10);
+        for off in (0..0x10).step_by(4) {
+            e.mem.set_u32(this + off, case.word(0).wrapping_add(off));
+        }
+        vec![this]
     })
     .run()
     .assert_same();

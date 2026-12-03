@@ -68,6 +68,7 @@ pub mod obstacle_ops;
 pub mod pathfind;
 pub mod pathfind_accessors;
 pub mod pathfind_cover;
+pub mod pathfind_cover_arrays;
 pub mod pathfind_los_fields;
 pub mod pathfind_misc;
 pub mod pathfind_request_fields;
@@ -581,6 +582,17 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006d_3280, pathfind_cover::cover_reservation_info_new(Ptr<CoverReservationInfo>) -> Ptr<CoverReservationInfo>),
         entry!(0x006d_33a0, pathfind_cover::combat_cover_location_destruct(Ptr<CombatCoverLocation>)),
         entry!(0x006d_6ee0, pathfind_cover::set_cover_points(Ptr<PathingCoverLocation>, Ptr, Ptr, Ptr)),
+        // The cover-location and path arrays of pathfind.
+        entry!(0x006d_ae00, pathfind_cover_arrays::add_entry_16(Ptr<SimpleArray>, Ptr) -> u32),
+        entry!(0x006d_ae60, pathfind_cover_arrays::cover_location_array_ctor(Ptr<SimpleArray>) -> Ptr<SimpleArray>),
+        entry!(0x006d_ae90, pathfind_cover_arrays::cover_location_array_dtor(Ptr<SimpleArray>)),
+        entry!(0x006d_aeb0, pathfind_cover_arrays::cover_location_array_set_reserved_size(Ptr<SimpleArray>, u32)),
+        entry!(0x006d_b060, pathfind_cover_arrays::cover_location_array_allocate(Ptr<SimpleArray>, u32) -> Ptr),
+        entry!(0x006d_b0b0, pathfind_cover_arrays::cover_location_array_reallocate(Ptr<SimpleArray>, Ptr, u32) -> u32),
+        entry!(0x006d_b0d0, pathfind_cover_arrays::path_array_set_reserved_size(Ptr<SimpleArray>, u32)),
+        entry!(0x006d_b3b0, pathfind_cover_arrays::candidate_array_ctor(Ptr<SimpleArray>) -> Ptr<SimpleArray>),
+        entry!(0x006d_b3e0, pathfind_cover_arrays::candidate_array_dtor(Ptr<SimpleArray>)),
+        entry!(0x006d_b4a0, pathfind_cover_arrays::tri_fan_array_ctor(Ptr<SimpleArray>) -> Ptr<SimpleArray>),
         // The pathfind helpers: navmesh slots and score entries, navmesh collection, box overlap,
         // line of sight and a point copy.
         entry!(0x006d_89b0, pathfind_misc::navmesh_slot(Ptr<layout::PathingLOSMap>, u32) -> Ptr),
