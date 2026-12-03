@@ -23,9 +23,8 @@ use engine_typed::pathing::{
     pathfind, pathfind_accessors, pathfind_array_deleters, pathfind_array_entries, pathfind_cover,
     pathfind_cover_arrays, pathfind_cover_objects, pathfind_los_fields, pathfind_misc,
     pathfind_request_fields, pathfind_solvers_a, pathfind_solvers_b, pathfind_solvers_c, point,
-    pov, pov_arrays,
-    pov_search, pov_search_misc, request, search, search_variants, smoother_arrays, smoother_pov,
-    task_messages, triangle,
+    pov, pov_arrays, pov_search, pov_search_misc, request, search, search_variants,
+    smoother_arrays, smoother_pov, task_messages, triangle,
 };
 use std::cell::Cell;
 
@@ -734,6 +733,8 @@ const PLAIN: &[(u32, &[u32])] = &[
     (0x006c_9a70, &[0x006c_ef10]),
     (0x006c_9fc0, &[0x006e_8f40]),
     (0x006e_9c90, &[0x006e_9e20]),
+    // The low path builder is a plain Rust call in the translation.
+    (0x006d_6200, &[0x006d_4f70]),
 ];
 
 trait Common {
@@ -13894,11 +13895,48 @@ fn solver_compute_teleport_door_path_length() {
             e.mem.set_u32(a[0], e.mem.u32(SOLVER_VALUE));
             ret(0)
         });
-        e.register(0x006d_4d20, |e, a| {
-            for w in [a[0], a[1], a[2], a[3], a[4], a[5], a[6]] {
-                log(e, 0x4d20, w);
+        // The teleport-door path builder is a family member (006d4d20), so it runs for real: the
+        // world is the one its own test builds.
+        e.register(0x0040_4eb0, |e, a| {
+            log(e, 0x4eb0, a[4]);
+            ret(0)
+        });
+        e.register(0x0040_4ee0, |e, a| {
+            log(e, 0x4ee0, a[0]);
+            ret(0)
+        });
+        e.register(0x006f_33b0, |e, a| {
+            log(e, 0x33b0, a[0]);
+            ret(0)
+        });
+        e.register(0x006f_4990, |e, a| {
+            log(e, 0x4990, a[0]);
+            ret(0)
+        });
+        e.register(0x006c_ee30, |e, a| {
+            log(e, 0xee30, a[1]);
+            ret(0)
+        });
+        e.register(0x006c_eea0, |e, a| {
+            log(e, 0xeea0, a[1]);
+            ret(0)
+        });
+        e.register(0x006f_34e0, |e, a| {
+            for (i, word) in a.iter().enumerate() {
+                log(e, 0x34e0 + i as u32, *word);
             }
             ret(e.mem.u32(SOLVER_CONTROL) & 1)
+        });
+        e.register(0x005c_3420, |e, a| {
+            let out = a[1];
+            for i in 0..3 {
+                e.mem.set_u32(out + 4 * i, 0x4040_0000 + i);
+            }
+            ret(out)
+        });
+        e.register(0x006f_3460, |e, a| {
+            log(e, 0x3460, a[0]);
+            ret(0)
         });
         e.register(0x006f_49c0, |e, a| {
             log(e, 0x49c0, a[0]);
@@ -13942,12 +13980,7 @@ fn solver_compute_low_path_distance() {
             e.mem.set_u32(a[0], e.mem.u32(SOLVER_VALUE));
             ret(0)
         });
-        e.register(0x006d_4f70, |e, a| {
-            for w in [a[0], a[1], a[2], a[3], a[4]] {
-                log(e, 0x4f70, w);
-            }
-            ret(e.mem.u32(SOLVER_CONTROL) & 1)
-        });
+        e.register(0x00fd_f1d0, |_, _| ret(0));
         e.register(0x006f_49c0, |e, a| {
             log(e, 0x49c0, a[0]);
             ret_f(f64::from(f32::from_bits(e.mem.u32(a[0]))))
@@ -14090,6 +14123,11 @@ fn solver_scrap_array_ctor() {
             log(e, 0xc100, a[0]);
             ret(0)
         });
+        // The scrap array's own vtable, its allocate slot a stand-in like the others.
+        e.map(0x0106_c000, 0x1000);
+        for slot in (0..0x20).step_by(4) {
+            e.mem.set_u32(0x0106_cc00 + slot, VT_FN + slot);
+        }
         e.register(0x0040_1020, |_, _| ret(0x7700));
         e.register(0x00aa_42e0, |e, a| {
             log(e, 0x42e0, a[0]);
