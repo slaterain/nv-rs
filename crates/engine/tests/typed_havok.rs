@@ -16,8 +16,8 @@ use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_typed::havok::{
     self, agents, bodies, bounds, casts, filter, gsk, height_field, hkpworld_a, hkpworld_b,
-    hkpworld_c, hkpworld_d, hkpworld_e, keyframe, maths, mopp, motion, objects, shapes, solver,
-    world,
+    hkpworld_c, hkpworld_d, hkpworld_e, hkpworld_f, keyframe, maths, mopp, motion, objects, shapes,
+    solver, world,
 };
 use std::cell::Cell;
 
@@ -7337,6 +7337,339 @@ fn havok_create_and_add_constraint_instance() {
         e.register(0x00c9_7d30, words_slot);
         let data = block(e, 0x20, &[0x1111_1111, 0x2222_2222, c.word(2), 0x3333_3333]);
         vec![0x0bad_0008, c.word(0), c.word(1), data]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- The hkpWorld construction and bookkeeping ----
+
+/// What the address-called stubs answer and the scripts they read.
+const HP_ANSWER: u32 = LOG + 0x3f80;
+const HP_SCRIPT: u32 = LOG + 0x3e00;
+const HP_OVERLAP_VALUE: u32 = LOG + 0x3e80;
+const HP_FILTER_ANSWER: u32 = 0x00ff_4000;
+const HP_OVERLAP: u32 = 0x00ff_4010;
+const HP_ACTION_ENTITIES: u32 = 0x00ff_4020;
+const HP_PHANTOM_OVERLAPS: u32 = 0x00ff_4030;
+const HP_MADE: u32 = 0x00ff_4040;
+
+/// A callee called by address: logs its words, answers the word at [`HP_ANSWER`].
+fn hp_answer(e: &mut Engine, a: &[u32]) -> Ret {
+    for w in a {
+        log(e, 0xfffa, *w);
+    }
+    ret(e.mem.u32(HP_ANSWER))
+}
+
+/// The collision filter's pair test (slot 4 of the object at `filter + 8`): copies the byte at
+/// `base + 0x10` to the result pointer the caller gave and answers it.
+fn hp_filter_answer(e: &mut Engine, a: &[u32]) -> Ret {
+    log(e, 0xfa, a[0]);
+    let answer = e.mem.u8(a[0] + 0x10);
+    e.mem.set_u8(a[1], answer);
+    ret(a[1])
+}
+
+/// An overlap callback `(out, other)`: writes the scripted byte to the out pointer.
+fn hp_overlap(e: &mut Engine, a: &[u32]) -> Ret {
+    log(e, 0x20, a[1]);
+    let value = e.mem.u8(HP_OVERLAP_VALUE);
+    e.mem.set_u8(a[1], value);
+    ret(0)
+}
+
+/// A phantom's broad-phase overlap query (`(handle, found)`): fills `found` from the script at
+/// [`HP_SCRIPT`] (a count, then `[junk, collidable]` pairs).
+fn hp_phantom_overlaps(e: &mut Engine, a: &[u32]) -> Ret {
+    log(e, 0x48, a[1]);
+    let found = a[2];
+    let count = e.mem.u32(HP_SCRIPT);
+    e.mem.set_u32(found, HP_SCRIPT + 4);
+    e.mem.set_u32(found + 4, count);
+    ret(0)
+}
+
+/// The action's entity list (`hkArray` out): the count and entries kept at the action's +0x14
+/// and +0x18.
+fn hp_action_entities(e: &mut Engine, a: &[u32]) -> Ret {
+    let this = a[0];
+    let array = a[1];
+    let count = e.mem.u32(this + 0x14);
+    let data = array + 0xc;
+    e.mem.set_u32(array, data);
+    for k in 0..count {
+        let entity = e.mem.u32(this + 0x18 + 4 * k);
+        e.mem.set_u32(data + 4 * k, entity);
+    }
+    e.mem.set_u32(array + 4, count);
+    ret(0)
+}
+
+#[test]
+fn havok_finish_loading() {
+    Diff::new(entry!(
+        0x00c9_3d10,
+        hkpworld_f::finish_loading(Ptr, u32) -> Ptr
+    ))
+    .hk()
+    .setup(|e, _| {
+        let world = block(e, 0x350, &[0x5555_5555; 0xd4]);
+        vec![world, 0x1234]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_reenable_collision_between_entity_pair() {
+    // Locked or not; the broad phase's answer; the filter's answer; an agent exists or not; a null
+    // filter.
+    Diff::new(entry!(
+        0x00c9_13b0,
+        hkpworld_f::reenable_collision_between_entity_pair(Ptr, Ptr, Ptr)
+    ))
+    .hk()
+    .translation_calls_plainly(&[0x00c9_1160])
+    .inputs(&[
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+    ])
+    .max_cases(64)
+    .setup(|e, c| {
+        world(e);
+        e.register(HP_FILTER_ANSWER, hp_filter_answer);
+        e.register(0x00cf_dd70, hp_answer);
+        e.register(0x00cf_7080, words_slot);
+        e.register(0x00cf_7690, words_slot);
+        let world = block(e, 0x350, &[0x5555_5555; 0xd4]);
+        e.mem
+            .set_i32(world + 0x94, if c.word(0) == 1 { 1 } else { 0 });
+        let broad = object(e, 0x10, &[], &[c.word(1)]);
+        e.mem.set_u32(world + 0x58, broad);
+        e.mem.set_u32(world + 0x64, 0x0bad_0064);
+        let vt = vtable(e, &[(4, HP_FILTER_ANSWER)]);
+        if c.word(4) == 1 {
+            e.map(0, 0x1000);
+            e.mem.set_u32(world + 0x7c, 0);
+            e.mem.set_u32(8, vt);
+            e.mem.set_u8(0x18, c.word(2) as u8);
+        } else {
+            let filter = block(e, 0x20, &[0x5555_5555; 8]);
+            e.mem.set_u32(filter + 8, vt);
+            e.mem.set_u8(filter + 0x18, c.word(2) as u8);
+            e.mem.set_u32(world + 0x7c, filter);
+        }
+        e.mem.set_u32(HP_ANSWER, c.word(3));
+        let a = block(e, 0x40, &[0x1111_1111; 0x10]);
+        let b = block(e, 0x40, &[0x2222_2222; 0x10]);
+        vec![world, a, b]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_add_phantom() {
+    // Locked by which count (none, critical, phantom); the phantom's object present or not; the
+    // phantom array full or not (never full: the grow is another function's test); pending
+    // operations to flush; blocked or not.
+    Diff::new(entry!(0x00c9_36a0, hkpworld_f::add_phantom(Ptr, u32) -> u32))
+        .hk()
+        .translation_calls_plainly(&[0x00c9_1160, 0x00c9_1120, 0x00c9_1140])
+        .inputs(&[
+            Input::Of(&[0, 1, 2]),
+            Input::Of(&[0, 1]),
+            Input::Of(&[0, 1]),
+            Input::Of(&[0, 1]),
+            Input::Of(&[0, 1]),
+        ])
+        .max_cases(48)
+        .setup(|e, c| {
+            agent_world(e);
+            e.register(HP_MADE, words_slot);
+            e.register(0x00c9_0510, words_slot);
+            e.register(0x00cb_5b10, words_slot);
+            e.register(0x00d0_0780, words_slot);
+            e.register(0x00d0_7b90, words_slot);
+            e.register(0x00cf_7690, words_slot);
+            e.register(0x00cf_7c10, words_slot);
+            e.register(0x00cf_7ae0, words_slot);
+            let world = block(e, 0x350, &[0x5555_5555; 0xd4]);
+            e.mem.set_i32(world + 0x94, 0);
+            e.mem.set_i32(world + 0x98, 0);
+            match c.word(0) {
+                1 => e.mem.set_i32(world + 0x94, 1),
+                2 => e.mem.set_i32(world + 0x98, 1),
+                _ => {}
+            }
+            let phantom = object(e, 0x40, &[(0x10, HP_MADE)], &[0x1234]);
+            if c.word(1) == 1 {
+                e.mem.set_u32(phantom + 0x18, 0x0bad_0018);
+            }
+            let data = block(e, 0x40, &[0x6666_6666; 16]);
+            let capacity = 4u32;
+            let size = if c.word(2) == 1 { capacity - 1 } else { 0 };
+            e.mem.set_u32(world + 0x110, data);
+            e.mem.set_u32(world + 0x114, size);
+            e.mem.set_u32(world + 0x118, capacity | 0x8000_0000);
+            let pending = if c.word(3) == 1 { 1 } else { 0 };
+            e.mem.set_i32(world + 0x8c, pending);
+            e.mem.set_i32(world + 0x90, pending);
+            e.mem.set_i32(world + 0xa4, 1);
+            e.mem.set_u8(world + 0x9c, c.word(4) as u8);
+            vec![world, phantom]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_update_collision_filter_on_phantom() {
+    // Locked or not; how many overlap entries (none, the phantom's own handle, others); the
+    // filter's answer; the other owner's kind; the overlap answers; the flag; pending operations;
+    // blocked or not.
+    Diff::new(entry!(
+        0x00c9_44a0,
+        hkpworld_f::update_collision_filter_on_phantom(Ptr, u32, u32)
+    ))
+    .hk()
+    .translation_calls_plainly(&[0x00c9_1160, 0x00c9_1120, 0x00c9_1140])
+    .inputs(&[
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1, 2, 3]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1, 2]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+    ])
+    .max_cases(160)
+    .setup(|e, c| {
+        agent_world(e);
+        e.register(HP_FILTER_ANSWER, hp_filter_answer);
+        e.register(HP_OVERLAP, hp_overlap);
+        e.register(HP_PHANTOM_OVERLAPS, hp_phantom_overlaps);
+        e.register(0x00cf_7690, words_slot);
+        e.register(0x00cf_7c10, words_slot);
+        e.register(0x00cf_7ae0, words_slot);
+        let world = block(e, 0x350, &[0x5555_5555; 0xd4]);
+        e.mem.set_u32(world + 0x338, 2);
+        e.mem
+            .set_i32(world + 0x94, if c.word(0) == 1 { 1 } else { 0 });
+        let phantom = object(e, 0x60, &[(0x20, HP_OVERLAP)], &[0x1234]);
+        let broad = object(e, 0x10, &[(0x48, HP_PHANTOM_OVERLAPS)], &[]);
+        e.mem.set_u32(world + 0x58, broad);
+        let vt = vtable(e, &[(4, HP_FILTER_ANSWER)]);
+        let filter = block(e, 0x20, &[0x5555_5555; 8]);
+        e.mem.set_u32(filter + 8, vt);
+        e.mem.set_u8(filter + 0x18, c.word(2) as u8);
+        e.mem.set_u32(world + 0x7c, filter);
+        let first = object(e, 0x40, &[(0x20, HP_OVERLAP)], &[0xaaaa]);
+        let second = object(e, 0x40, &[(0x20, HP_OVERLAP)], &[0xbbbb]);
+        for (o, kind) in [(first, c.word(3)), (second, 2)] {
+            e.mem.set_u8(o + 5, 0);
+            e.mem.set_u8(o + 0x10, 0);
+            e.mem.set_u8(o + 0x18, kind as u8);
+        }
+        e.mem.set_u32(HP_SCRIPT, c.word(1));
+        words(
+            e,
+            HP_SCRIPT + 4,
+            &[0x1111, first, 0x2222, phantom + 0x24, 0x3333, second],
+        );
+        e.mem.set_u8(HP_OVERLAP_VALUE, c.word(4) as u8);
+        let pending = if c.word(6) == 1 { 1 } else { 0 };
+        e.mem.set_i32(world + 0x8c, pending);
+        e.mem.set_i32(world + 0x90, pending);
+        e.mem.set_i32(world + 0xa4, 1);
+        e.mem.set_u8(world + 0x9c, c.word(7) as u8);
+        vec![world, phantom, c.word(5)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_move_action_to_island() {
+    // The action in the list or not; the entity itself in the action's list or not; how many other
+    // entities; the first other's island word at +0x20 (0xFFFF or not); the picked island equal
+    // to the action's or not; the action's island null or not.
+    Diff::new(entry!(
+        0x00c9_76a0,
+        hkpworld_f::move_action_to_island(u32, u32)
+    ))
+    .hk()
+    .inputs(&[
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1, 2]),
+        Input::Of(&[0xffff, 0]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+    ])
+    .max_cases(96)
+    .setup(|e, c| {
+        agent_world(e);
+        e.map(0, 0x1000);
+        e.mem.set_u16(0x20, 0);
+        e.register(HP_ACTION_ENTITIES, hp_action_entities);
+        e.register(0x00d0_7130, words_slot);
+        e.register(0x00d0_7470, words_slot);
+        let main_island = block(e, 0x40, &[0x5555_5555; 16]);
+        e.mem.set_u8(main_island + 0x25, 0x02);
+        let action_island = if c.word(5) == 1 {
+            0
+        } else {
+            block(e, 0x40, &[0x6666_6666; 16])
+        };
+        let first_island = block(e, 0x40, &[0x7777_7777; 16]);
+        let second_island = block(e, 0x40, &[0x8888_8888; 16]);
+        e.mem.set_u16(first_island + 0x20, c.word(3) as u16);
+        e.mem.set_u16(second_island + 0x20, 0);
+        let other0 = block(e, 0x100, &[0x9999_9999; 0x40]);
+        let other1 = block(e, 0x100, &[0xaaaa_aaaa; 0x40]);
+        // The island pointer is at +0xCC: use the island itself when the case wants equality.
+        let island0 = if c.word(4) == 1 && action_island != 0 {
+            action_island
+        } else {
+            first_island
+        };
+        let island1 = if c.word(4) == 1 && action_island != 0 {
+            action_island
+        } else {
+            second_island
+        };
+        e.mem.set_u32(other0 + 0xcc, island0);
+        e.mem.set_u32(other1 + 0xcc, island1);
+        let entity = block(e, 0x220, &[0xbbbb_bbbb; 0x88]);
+        e.mem.set_u32(entity + 0xcc, main_island);
+        let base = block(e, 0x40, &[0xcccc_cccc; 16]);
+        let data = base + 4;
+        let action = object(e, 0x40, &[(0x10, HP_ACTION_ENTITIES)], &[0x1234]);
+        e.mem.set_u32(action + 0xc, action_island);
+        e.mem
+            .set_u32(data, if c.word(0) == 1 { action } else { 0xdead });
+        e.mem.set_u32(data + 4, 0xdead);
+        e.mem.set_u32(data + 8, 0xbeef);
+        e.mem.set_u32(entity + 0x208, data);
+        e.mem.set_u16(entity + 0x20c, 3);
+        let mut list = vec![];
+        if c.word(1) == 1 {
+            list.push(entity);
+        }
+        for other in [other0, other1].into_iter().take(c.word(2) as usize) {
+            list.push(other);
+        }
+        e.mem.set_u32(action + 0x14, list.len() as u32);
+        for (k, entry) in list.into_iter().enumerate() {
+            e.mem.set_u32(action + 0x18 + 4 * k as u32, entry);
+        }
+        vec![action, entity]
     })
     .run()
     .assert_same();

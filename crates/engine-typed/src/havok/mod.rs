@@ -80,6 +80,7 @@ pub mod hkpworld_b;
 pub mod hkpworld_c;
 pub mod hkpworld_d;
 pub mod hkpworld_e;
+pub mod hkpworld_f;
 pub mod keyframe;
 pub mod maths;
 pub mod mopp;
@@ -311,5 +312,10 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00c9_3b30, hkpworld_e::build_physics_systems(Ptr, u32)),
         entry!(0x00c9_3c30, hkpworld_e::activate_region(Ptr, u32)),
         entry!(0x00c9_7e30, hkpworld_e::create_and_add_constraint_instance(Ptr, u32, u32, u32) -> Ptr),
+        entry!(0x00c9_3d10, hkpworld_f::finish_loading(Ptr, u32) -> Ptr),
+        entry!(0x00c9_13b0, hkpworld_f::reenable_collision_between_entity_pair(Ptr, Ptr, Ptr)),
+        entry!(0x00c9_36a0, hkpworld_f::add_phantom(Ptr, u32) -> u32),
+        entry!(0x00c9_44a0, hkpworld_f::update_collision_filter_on_phantom(Ptr, u32, u32)),
+        entry!(0x00c9_76a0, hkpworld_f::move_action_to_island(u32, u32)),
     ]
 }
