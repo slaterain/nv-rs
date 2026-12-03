@@ -78,6 +78,7 @@ pub mod casts;
 pub mod filter;
 pub mod gsk;
 pub mod height_field;
+pub mod hkdataobject_a;
 pub mod keyframe;
 pub mod maths;
 pub mod mopp;
@@ -239,5 +240,22 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00c7_f750, maths::set_mul3(Ptr, Ptr, Ptr)),
         entry!(0x00cb_32a0, bodies::rigid_t_centre_in_world(Ptr, Ptr) -> Ptr),
         entry!(0x00d8_d030, solver::solve_constraints(u32, u32, u32, u32) -> u32),
+        entry!(0x00db_a650, hkdataobject_a::hk_data_class_constructor(Ptr, u32) -> Ptr),
+        entry!(0x00db_a660, hkdataobject_a::hk_data_class_destructor(Ptr)),
+        entry!(0x00db_a670, hkdataobject_a::hk_data_class_is_null(Ptr) -> bool),
+        entry!(0x00db_a680, hkdataobject_a::hk_data_class_get_name(Ptr) -> u32),
+        entry!(0x00db_a690, hkdataobject_a::hk_data_class_get_version(Ptr) -> u32),
+        entry!(0x00db_a6a0, hkdataobject_a::hk_data_class_get_parent(Ptr, Ptr) -> Ptr),
+        entry!(0x00db_a6c0, hkdataobject_a::hk_data_class_get_world(Ptr) -> u32),
+        entry!(0x00db_a6f0, hkdataobject_a::hk_data_class_get_num_declared_members(Ptr) -> i32),
+        entry!(0x00db_a720, hkdataobject_a::fn_00dba720(Ptr, u32, u32) -> u32),
+        entry!(0x00db_a730, hkdataobject_a::hk_data_class_get_num_members(Ptr) -> i32),
+        entry!(0x00db_a740, hkdataobject_a::fn_00dba740(Ptr, u32) -> u32),
+        entry!(0x00db_a760, hkdataobject_a::hk_data_object_constructor(Ptr, u32) -> Ptr),
+        entry!(0x00db_a780, hkdataobject_a::hk_data_object_constructor_ov2(Ptr, Ptr) -> Ptr),
+        entry!(0x00db_a7f0, hkdataobject_a::hk_data_object_destructor(Ptr)),
+        entry!(0x00db_a810, hkdataobject_a::hk_data_object_get_handle(Ptr, Ptr) -> Ptr),
+        entry!(0x00db_a850, hkdataobject_a::hk_data_object_get_class(Ptr, Ptr) -> Ptr),
+        entry!(0x00db_a870, hkdataobject_a::hk_data_object_operator(Ptr, Ptr, u32) -> Ptr),
     ]
 }
