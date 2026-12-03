@@ -14,11 +14,7 @@
 use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
-use engine_typed::havok::{
-    self, agents, bodies, bounds, casts, filter, gsk, height_field, hkdataobject_a, hkdataobject_b,
-    hkdataobject_c, hkdataobjectdict_a, keyframe, maths, mopp, motion, objects, shapes, solver,
-    world,
-};
+use engine_typed::havok::{self, agents, bodies, bounds, casts, filter, gsk, height_field, hkdataobject_a, hkdataobject_b, hkdataobject_c, hkdataobjectdict_a, hkdataobjectdict_b, keyframe, maths, mopp, motion, objects, shapes, solver, world};
 use std::cell::Cell;
 
 const VT_FN: u32 = 0x00ff_2000;
@@ -6742,6 +6738,270 @@ fn havok_int_array_as_int() {
         let this = block(e, 0x10, &[0x5555_5555, 0, 0, 0]);
         e.mem.set_u32(this + 0xc, data);
         vec![this, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- The data object dictionary, part B ----
+
+/// The string-map doubles' state, in the map block: the entry count and the address of the
+/// entries' values.
+const MAP_COUNT: u32 = 0x90;
+const MAP_VALUES: u32 = 0x94;
+
+/// The string map's iteration, as a real map would run it over `MAP_COUNT` entries: the iterator
+/// starts at 0, is valid below the count, names the value at `MAP_VALUES + 4 * iterator`, and
+/// moves on by one.
+fn string_map_slots(e: &mut Engine) {
+    e.register(0x00d8_7410, |e, a| {
+        log(e, 0x7410, a[0]);
+        ret(0)
+    });
+    e.register(0x00d8_74b0, |e, a| {
+        log(e, 0x74b0, a[2]);
+        let count = e.mem.u32(a[0] + MAP_COUNT);
+        e.mem.set_u8(a[1], u8::from(a[2] < count));
+        ret(0)
+    });
+    e.register(0x00d8_7440, |e, a| {
+        log(e, 0x7440, a[1]);
+        let values = e.mem.u32(a[0] + MAP_VALUES);
+        ret(e.mem.u32(values.wrapping_add(a[1].wrapping_mul(4))))
+    });
+    e.register(0x00d8_7480, |e, a| {
+        log(e, 0x7480, a[1]);
+        ret(a[1].wrapping_add(1))
+    });
+}
+
+/// A string map of `count` entries, their values `0xa1`, `0xb2`, ...
+fn string_map(e: &mut Engine, count: u32) -> u32 {
+    let values = block(e, 0x20, &[0xa1, 0xb2, 0xc3, 0xd4, 0xe5, 0xf6, 0, 0]);
+    let map = block(e, 0x100, &[0; 64]);
+    e.mem.set_u32(map + MAP_COUNT, count);
+    e.mem.set_u32(map + MAP_VALUES, values);
+    map
+}
+
+/// A word `hkArray` (data, size, capacity): room for eight when `room` is 1, otherwise none.
+fn word_array(e: &mut Engine, room: u32) -> u32 {
+    let data = block(e, 0x40, &[0xeeee_eeee; 16]);
+    let capacity = if room == 1 { 8 } else { 0 };
+    block(e, 0x10, &[data, 0, capacity, 0])
+}
+
+#[test]
+fn havok_int_array_set_all() {
+    // The count: none, below the capacity, past it (a grow), negative.
+    Diff::new(entry!(
+        0x00dc_a2f0,
+        hkdataobjectdict_b::int_array_implementation_set_all(u32, u32, i32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1, 3, 0xffff_ffff, 5])])
+    .setup(|e, c| {
+        batch_world(e);
+        let source = block(e, 8, &[0x01, 0x00, 0x7f, 0x80, 0xff, 0x1234, 0, 0]);
+        let data = block(e, 0x80, &[0xaaaa_aaaa; 32]);
+        let this = block(e, 0x20, &[0, 0, 0, data, 2, 2]);
+        vec![this, source, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_hk_data_world_dict_get_type() {
+    // A world or a null one (it is never read).
+    Diff::new(entry!(
+        0x00dc_72f0,
+        hkdataobjectdict_b::hk_data_world_dict_get_type(Ptr, u32) -> u32
+    ))
+    .hk()
+    .inputs(&[Input::Flag])
+    .setup(|e, c| {
+        let this = if c.word(0) == 0 {
+            0
+        } else {
+            block(e, 0x10, &[0x1234_5678; 4])
+        };
+        let out = block(e, 4, &[0xdead_beef]);
+        vec![this, out]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_hk_data_world_dict_find_all_classes() {
+    // The class map's entries (none, two); the result array's room (full, some).
+    Diff::new(entry!(
+        0x00dc_7390,
+        hkdataobjectdict_b::hk_data_world_dict_find_all_classes(Ptr, u32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 2]), Input::Of(&[1, 0])])
+    .setup(|e, c| {
+        batch_world(e);
+        string_map_slots(e);
+        let map = string_map(e, c.word(0));
+        let world = block(e, 0x10, &[0, 0, map, 0]);
+        let out = word_array(e, c.word(1));
+        vec![world, out]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_unnamed_73e0() {
+    Diff::new(entry!(0x00dc_73e0, hkdataobjectdict_b::fn_00dc73e0(u32) -> u32))
+        .hk()
+        .inputs(&[Input::Word])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_vec_array_reserve() {
+    // The count and the stride, both signed: the product wraps.
+    Diff::new(entry!(
+        0x00dc_9b20,
+        hkdataobjectdict_b::vec_array_implementation_reserve(u32, i32)
+    ))
+    .hk()
+    .inputs(&[
+        Input::Of(&[0, 1, 3, 0xffff_ffff, 6]),
+        Input::Of(&[4, 0x10, 0, 0xffff_ffff, 0x4000_0000]),
+    ])
+    .setup(|e, c| {
+        batch_world(e);
+        let data = block(e, 0x80, &[0xaaaa_aaaa; 32]);
+        let this = block(e, 0x20, &[0, 0, 0, data, 0, 2, c.word(1)]);
+        vec![this, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_vec_array_set_size() {
+    // The count and the stride; the array starts with two elements of capacity two.
+    Diff::new(entry!(
+        0x00dc_9b60,
+        hkdataobjectdict_b::vec_array_implementation_set_size(u32, i32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1, 3, 0xffff_ffff]), Input::Of(&[1, 4])])
+    .setup(|e, c| {
+        batch_world(e);
+        let data = block(e, 0x80, &[0xaaaa_aaaa; 32]);
+        let this = block(e, 0x20, &[0, 0, 0, data, 2, 2, c.word(1)]);
+        vec![this, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_struct_array_object_is_valid() {
+    // The index: below, at and past the count (two), and the extremes.
+    Diff::new(entry!(
+        0x00dc_b170,
+        hkdataobjectdict_b::struct_array_object_is_valid(u32, i32) -> bool
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[
+        0,
+        1,
+        2,
+        3,
+        0xffff_ffff,
+        0x8000_0000,
+        0x7fff_ffff,
+    ])])
+    .setup(|e, c| {
+        let array = block(e, 0x20, &[0, 0, 0, 0, 2]);
+        let this = block(e, 0x10, &[0, 0, 0, array]);
+        vec![this, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_object_tracker_find_tracked_classes() {
+    // The class map's entries (none, one, three); the result array's room (full, some).
+    Diff::new(entry!(
+        0x00dc_9240,
+        hkdataobjectdict_b::object_tracker_find_tracked_classes(u32, u32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1, 3]), Input::Of(&[1, 0])])
+    .setup(|e, c| {
+        batch_world(e);
+        string_map_slots(e);
+        let map = string_map(e, c.word(0));
+        let out = word_array(e, c.word(1));
+        vec![map, out]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_vec_array_as_vec() {
+    // The index and the stride, both signed: the product wraps.
+    Diff::new(entry!(
+        0x00dc_9ab0,
+        hkdataobjectdict_b::vec_array_implementation_as_vec(u32, i32) -> u32
+    ))
+    .hk()
+    .inputs(&[
+        Input::Of(&[0, 1, 0xffff_ffff, 2, 0x4000_0000, 0x8000_0000, 0x7fff_ffff]),
+        Input::Of(&[0, 4, 0xffff_ffff, 0x10]),
+    ])
+    .setup(|e, c| {
+        let data = block(e, 0x40, &[0xaaaa_aaaa; 16]);
+        let this = block(e, 0x20, &[0, 0, 0, data, 0, 0, c.word(1)]);
+        vec![this, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_real_array_as_real() {
+    // The stored float (NaNs included: the x87 load quiets them); which element.
+    Diff::new(entry!(
+        0x00dc_a5c0,
+        hkdataobjectdict_b::real_array_implementation_as_real(u32, i32) -> f64
+    ))
+    .hk()
+    .inputs(&[Input::F32, Input::Of(&[0, 1])])
+    .setup(|e, c| {
+        let data = block(e, 8, &[bits(c, 0), 0x3f80_0000]);
+        let this = block(e, 0x20, &[0, 0, 0, data]);
+        vec![this, c.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_hk_data_class_dict_get_name() {
+    // The name in the class-name handle.
+    Diff::new(entry!(
+        0x00dc_ac10,
+        hkdataobjectdict_b::hk_data_class_dict_get_name(Ptr) -> u32
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 0x1234, 0xffff_ffff])])
+    .setup(|e, c| {
+        let handle = block(e, 0x10, &[0, 0, c.word(0), 0]);
+        let this = block(e, 0x40, &[0, 0, 0, 0, handle]);
+        vec![this]
     })
     .run()
     .assert_same();
