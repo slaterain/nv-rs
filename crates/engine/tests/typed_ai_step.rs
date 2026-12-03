@@ -1111,7 +1111,7 @@ fn step_update_flashes() {
     Diff::new(entry!(0x0097_8890, actor_step::update_flashes(Ptr<_>, f32)))
         .common()
         .inputs(&[Input::Of(&SEEDS), Input::Of(&TIMES[..2])])
-        .max_cases(96)
+        .max_cases(97)
         .setup(|e, case| {
             let w = world(e, case.word(0), false);
             vec![w.lists, case.word(1)]
@@ -1146,7 +1146,7 @@ fn step_actor_fire_node() {
     ))
     .common()
     .inputs(&[Input::Of(&SEEDS), Input::Flag])
-    .max_cases(96)
+    .max_cases(97)
     .setup(|e, case| {
         let w = world(e, case.word(0), case.word(1) != 0);
         vec![w.actor]

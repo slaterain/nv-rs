@@ -264,7 +264,9 @@ impl Case {
 
 /// The cases for `inputs`: all combinations when there are at most `max_cases`. Otherwise try
 /// single-argument variations first, then fill the remaining budget with repeatable pseudo-random
-/// combinations.
+/// combinations. The variations are taken in argument order, so a budget below one plus the sum of
+/// each argument's extra values can leave the later arguments with no variation at all: a test that
+/// needs every value of every argument asks for at least that many cases.
 pub fn cases(inputs: &[Input], max_cases: usize) -> Vec<Case> {
     if max_cases == 0 {
         return Vec::new();
@@ -2181,6 +2183,9 @@ mod tests {
         for budget in 0..=expected.len() {
             assert_eq!(cases(&inputs, budget), expected[..budget]);
         }
+        // The budget that holds the whole space takes the cartesian product instead.
+        assert_eq!(cases(&inputs, 4).len(), 4);
+        assert_eq!(cases(&inputs, 5).len(), 4);
     }
 
     /// With room for single-argument variations, every value appears and no case repeats.
