@@ -2802,9 +2802,9 @@ pub fn fn_00b0ab20(
         }
         if flags & 8 != 0 {
             if e.get(this, CSpeedTreeRT::m_b360Billboard) != 0 && flags & 0x10 == 0 {
-                fn_00b0c050(e, this, out, flags);
+                e.call(0x00b0_c050, &args![this, out, flags]);
             } else {
-                fn_00b0c4f0(e, this, out);
+                e.call(0x00b0_c4f0, &args![this, out]);
             }
         }
     });
@@ -3017,18 +3017,20 @@ fn transition_values(
     let factor = f32::from_bits(pushed_float(e, this.addr() + 0x28));
     let exponent = f32::from_bits(pushed_float(e, this.addr() + 0x20));
     let alpha = f32::from(e.get(this, CSpeedTreeRT::m_ucTargetAlphaValue));
-    c_speed_tree_rt_get_transition_values(
-        e,
-        lod,
-        u32::from(count),
-        radius,
-        factor,
-        exponent,
-        alpha,
-        outputs[0],
-        outputs[1],
-        outputs[2],
-        outputs[3],
+    e.call(
+        0x00b0_c8d0,
+        &args![
+            lod,
+            u32::from(count),
+            radius,
+            factor,
+            exponent,
+            alpha,
+            outputs[0],
+            outputs[1],
+            outputs[2],
+            outputs[3]
+        ],
     );
 }
 
@@ -3560,7 +3562,7 @@ pub fn fn_00b0c780(e: &mut Engine, this: Ptr, first: f32, second: f32) -> Ptr {
 /// levels (`+0x100`, `+0x114`) and valid bytes (`+0x104`); with bit 5 of `flags` only the
 /// nearer image is kept.
 pub fn fn_00b0c050(e: &mut Engine, this: Ptr<CSpeedTreeRT>, out: u32, flags: u32) {
-    fn_00b0c4f0(e, this, out);
+    e.call(0x00b0_c4f0, &args![this, out]);
     if e.mem.u8(out + 0xF0) == 0 {
         return;
     }

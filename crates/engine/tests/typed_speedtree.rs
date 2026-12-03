@@ -33,7 +33,7 @@ use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_core::typed::leaf;
 use engine_typed::speedtree::{
     self, branch, indexedgeometry, speedtreert_a, speedtreert_b, speedtreert_c, speedtreert_d,
-    speedtreert_e, speedtreert_g, speedtreert_h,
+    speedtreert_e, speedtreert_f, speedtreert_g, speedtreert_h,
 };
 use engine_typed::{crt, forms, scene};
 
@@ -3271,7 +3271,6 @@ const FROND_GEOMETRY_DESTRUCT: u32 = 0x00b2_e9c0;
 const DEALLOCATE: u32 = 0x00aa_4060;
 const COMPUTE_LEAF_STATIC_LIGHTING: u32 = 0x00b2_a210;
 const DISCRETE_BRANCH_LOD: u32 = 0x00b0_8530;
-const TRANSITION_VALUES: u32 = 0x00b0_c8d0;
 const ATAN2: u32 = 0x00ec_9760;
 const ANGLE_MATH_FUNCTION: u32 = 0x00ec_9610;
 const LEAF_GEOMETRY_SETUP: u32 = 0x00b2_88f0;
@@ -3637,7 +3636,7 @@ fn speedtree_get_branch_geometry() {
         speedtreert_c::get_branch_geometry(Ptr, u32, i16)
     ))
     .tree()
-    .translation_calls_plainly(&[DISCRETE_BRANCH_LOD, TRANSITION_VALUES])
+    .translation_calls_plainly(&[DISCRETE_BRANCH_LOD])
     .inputs(&[Input::Of(&[0xffff_ffff, 0, 1]), Input::Flag, Input::Flag])
     .max_cases(12)
     .max_calls(100_000)
@@ -3666,7 +3665,6 @@ fn speedtree_get_geometry() {
         speedtreert_c::get_geometry(Ptr, u32, u32, u16, u16, u16)
     ))
     .tree()
-    .translation_calls_plainly(&[0x00b0_c050, 0x00b0_c4f0])
     .inputs(&[Input::Of(&[0, 1, 2, 4, 8, 0x18])])
     .max_cases(8)
     .max_calls(100_000)
@@ -5472,7 +5470,7 @@ fn speedtree_get_frond_geometry() {
         speedtreert_e::get_frond_geometry(Ptr, u32, i16)
     ))
     .tree()
-    .translation_calls_plainly(&[0x00b0_85a0, TRANSITION_VALUES])
+    .translation_calls_plainly(&[0x00b0_85a0])
     .inputs(&[Input::Of(&[0, 1]), Input::Flag, Input::Flag])
     .max_cases(12)
     .max_calls(100_000)
@@ -5554,7 +5552,6 @@ fn speedtreert_leaf_geometry() {
         speedtreert_h::leaf_geometry(Ptr, u32, i16)
     ))
     .tree()
-    .translation_calls_plainly(&[0x00b0_c8d0])
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8])])
     .max_cases(9)
     .max_calls(100_000)
@@ -5602,6 +5599,253 @@ fn speedtreert_leaf_geometry() {
         e.mem.set_u8(tree + 0x44, 0x80);
         let out = block(e, 0xc0, &[0x5555_5555; 0x30]);
         vec![tree, out, level]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- CSpeedTreeRT (speedtreert_f) ----
+
+/// `CSpeedTreeRT`'s fields this group reads beside the ones above.
+const TREE_BILLBOARD: u32 = 0x14;
+const TREE_360_COUNT: u32 = 0x54;
+/// The static camera direction the leaf and billboard code reads.
+const CAMERA_DIRECTION: u32 = 0x011f_8eac;
+
+/// The callees this group reaches: the current level of detail, the discrete leaf level and the
+/// leaf geometry's per-level function.
+const SPEEDTREERT_LOD_LEVEL: u32 = 0x00b0_8440;
+const SPEEDTREERT_DISCRETE_LEAF_LEVEL: u32 = 0x00b0_8610;
+
+#[test]
+fn speedtree_wind_matrix_indices_first_or_null() {
+    // An empty byte vector, and one with three elements.
+    Diff::new(entry!(
+        0x00b0_b8b0,
+        speedtreert_f::wind_matrix_indices(Ptr) -> u32
+    ))
+    .tree()
+    .inputs(&[Input::Of(&[0, 3])])
+    .setup(|e, c| {
+        world(e);
+        let count = c.word(0);
+        let geometry = block(e, 0x180, &[]);
+        let storage = heap(e, 16, &[1, 2, 3, 4]);
+        let (first, last) = if count == 0 {
+            (0, 0)
+        } else {
+            (storage, storage + count)
+        };
+        e.mem.set_u32(geometry + 0x178 + 0x0c, first);
+        e.mem.set_u32(geometry + 0x178 + 0x10, last);
+        e.mem.set_u32(geometry + 0x178 + 0x14, storage + 16);
+        vec![geometry]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The shared world for this group's record tests: the constants the transitions read, and a tree
+/// with the given discrete flag, leaf level count, level of detail, embedded coordinates and
+/// horizontal billboard.
+fn speedtreert_f_world(
+    e: &mut Engine,
+    discrete: bool,
+    levels: u32,
+    lod: f32,
+    embedded: bool,
+    horizontal: bool,
+) -> u32 {
+    world(e);
+    e.map(0x0102_3000, 0x1000);
+    e.map(0x0103_c000, 0x1000);
+    e.mem.set_u32(0x0102_3cd8, 255.0f32.to_bits());
+    e.mem.set_u32(0x0101_1590, 0x3f00_0000);
+    e.mem.set_u32(0x011a_d124, 0x3f80_0000);
+    e.register_double(SPEEDTREERT_LEAF_LEVELS, move |_, _| ret(levels));
+    e.register_double(SPEEDTREERT_LOD_LEVEL, move |_, _| ret_f(f64::from(lod)));
+    e.mem.set_u8(DISCRETE_LEAF_LOD_FLAG, u8::from(discrete));
+    let sizes = block(
+        e,
+        0x18,
+        &[
+            0x3f80_0000,
+            0x4000_0000,
+            0x4040_0000,
+            0x4080_0000,
+            0x40a0_0000,
+            0x40c0_0000,
+        ],
+    );
+    let billboard = block(e, 0x34, &[]);
+    let embedded = if embedded {
+        let embedded = block(e, 0x40, &[]);
+        e.mem.set_u32(embedded + 8, 3);
+        e.mem.set_u32(embedded + 0x0c, 0x0102_0000);
+        embedded
+    } else {
+        0
+    };
+    let tree = speedtree_tree(
+        e,
+        &[
+            (TREE_BILLBOARD, billboard),
+            (0x1c, 0x3f80_0000),
+            (0x20, 0x3f00_0000),
+            (0x28, 0x3e80_0000),
+            (TREE_SIZES, sizes),
+            (TREE_EMBEDDED, embedded),
+            (0x44, 0x40),
+        ],
+    );
+    e.mem.set_u8(tree + TREE_HORIZONTAL, u8::from(horizontal));
+    tree
+}
+
+#[test]
+fn speedtree_get_transition_values() {
+    // Every branch of the blend: the two-level path (with the caps at one), the single level
+    // beyond the radius, and the ends of the range.
+    Diff::new(entry!(
+        0x00b0_c8d0,
+        speedtreert_f::get_transition_values(f32, u32, f32, f32, f32, f32, u32, u32, u32, u32)
+    ))
+    .tree()
+    .inputs(&inputs(&[
+        &[Input::F32],
+        &[Input::Of(&[0, 1, 2, 3, 4])],
+        &SWEPT[..1],
+        &SWEPT[1..2],
+        &SWEPT[2..3],
+        &SWEPT[3..4],
+    ]))
+    .float_sweep(16)
+    .setup(|e, c| {
+        world(e);
+        e.map(0x0102_3000, 0x1000);
+        e.mem.set_u32(0x0102_3cd8, 255.0f32.to_bits());
+        e.mem.set_u32(0x0101_1590, 0x3f00_0000);
+        let first_value = block(e, 4, &[0x1111_1111]);
+        let second_value = block(e, 4, &[0x2222_2222]);
+        let first_level = block(e, 4, &[0x3333_3333]);
+        let second_level = block(e, 4, &[0x4444_4444]);
+        vec![
+            bits(c, 0),
+            c.word(1),
+            bits(c, 2),
+            bits(c, 3),
+            bits(c, 4),
+            bits(c, 5),
+            first_value,
+            second_value,
+            first_level,
+            second_level,
+        ]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtree_billboard_geometry() {
+    // The discrete flag off (the valid bytes cleared); on with a level matching the top one, the
+    // second one, neither, and the horizontal billboard with and without embedded coordinates.
+    Diff::new(entry!(
+        0x00b0_c4f0,
+        speedtreert_f::billboard_geometry(Ptr, u32)
+    ))
+    .tree()
+    .inputs(&[
+        Input::Flag,
+        Input::Flag,
+        Input::Flag,
+        Input::Of(&[0, 1, 3, 5, 0xffff]),
+        Input::Of(&[
+            0x0000_0000,
+            0x3e80_0000,
+            0x3f00_0000,
+            0x3f66_6666,
+            0x3f80_0000,
+        ]),
+    ])
+    .max_calls(100_000)
+    .setup(|e, c| {
+        let tree = speedtreert_f_world(
+            e,
+            c.word(0) == 1,
+            c.word(3),
+            f32::from_bits(c.word(4)),
+            c.word(2) == 1,
+            c.word(1) == 1,
+        );
+        let out = block(e, 0x140, &[0xcccc_cccc; 0x50]);
+        vec![tree, out]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtree_billboard_geometry_360() {
+    // The plain part invalid (early return), no 360-degree billboards (early return), a negative
+    // azimuth (wrapped), the nearer-image bit set or clear, and embedded coordinates or not.
+    Diff::new(entry!(
+        0x00b0_c050,
+        speedtreert_f::billboard_geometry_360(Ptr, u32, u32)
+    ))
+    .tree()
+    .inputs(&[
+        Input::Of(&[0, 0x20]),
+        Input::Of(&[3, 5, 0xffff]),
+        Input::Of(&[0x0000_0000, 0x3e80_0000, 0x3f00_0000, 0x3f66_6666]),
+        Input::Of(&[0, 4]),
+        Input::Flag,
+        Input::Of(&[0xbf00_0000, 0x3f00_0000]),
+    ])
+    .max_calls(100_000)
+    .setup(|e, c| {
+        let tree = speedtreert_f_world(e, true, c.word(1), f32::from_bits(c.word(2)), true, false);
+        e.mem.set_u16(tree + TREE_360_COUNT, c.word(3) as u16);
+        words(e, CAMERA_DIRECTION, &[0x3f80_0000, 0x3f80_0000, 0]);
+        let angle = f32::from_bits(c.word(5));
+        e.register_double(ATAN2, move |_, _| ret_f(f64::from(angle)));
+        let out = block(e, 0x140, &[0xcccc_cccc; 0x50]);
+        vec![tree, out, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtree_leaf_geometry_for_lod() {
+    // The leaf lod method 1, 3 and the discrete one; the discrete flag off and on; a level below
+    // zero (the early return); and leaf levels of none, one, two, four and 0xffff.
+    Diff::new(entry!(
+        0x00b0_ad00,
+        speedtreert_f::leaf_geometry_for_lod(Ptr, u32, f32)
+    ))
+    .tree()
+    .inputs(&[
+        Input::Flag,
+        Input::Of(&[0, 1, 2, 4, 0xffff]),
+        Input::F32,
+        Input::Of(&[0, 1, 3]),
+        Input::Of(&[0, 1]),
+    ])
+    .max_calls(100_000)
+    .setup(|e, c| {
+        let tree = speedtreert_f_world(e, c.word(0) == 1, c.word(1), c.f32(2), false, false);
+        let discrete = c.word(4);
+        e.register_double(SPEEDTREERT_DISCRETE_LEAF_LEVEL, move |_, _| ret(discrete));
+        e.register_double(LEAF_GEOMETRY_LEVEL, |e, a| logged(e, a, 0x8e40));
+        e.register_double(ATAN2, |_, _| ret_f(0.25));
+        e.register_double(ANGLE_MATH_FUNCTION, |_, _| ret_f(0.5));
+        words(e, CAMERA_DIRECTION, &[0x3f80_0000, 0x3f80_0000, 0]);
+        let leaf = block(e, 0x40, &[]);
+        e.mem.set_u32(tree + 0x08, leaf);
+        e.mem.set_u32(tree + 0x18, c.word(3));
+        let out = block(e, 0x140, &[0xcccc_cccc; 0x50]);
+        vec![tree, out, bits(c, 2)]
     })
     .run()
     .assert_same();

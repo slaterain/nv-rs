@@ -28,6 +28,7 @@ pub mod speedtreert_b;
 pub mod speedtreert_c;
 pub mod speedtreert_d;
 pub mod speedtreert_e;
+pub mod speedtreert_f;
 pub mod speedtreert_g;
 pub mod speedtreert_h;
 
@@ -201,5 +202,10 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00b0_b920, speedtreert_e::get_frond_geometry(Ptr, u32, i16)),
         entry!(0x00b0_36d0, speedtreert_h::instance_constructor(Ptr, Ptr) -> Ptr),
         entry!(0x00b0_bc00, speedtreert_h::leaf_geometry(Ptr, u32, i16)),
+        entry!(0x00b0_b8b0, speedtreert_f::wind_matrix_indices(Ptr) -> u32),
+        entry!(0x00b0_c8d0, speedtreert_f::get_transition_values(f32, u32, f32, f32, f32, f32, u32, u32, u32, u32)),
+        entry!(0x00b0_c4f0, speedtreert_f::billboard_geometry(Ptr, u32)),
+        entry!(0x00b0_c050, speedtreert_f::billboard_geometry_360(Ptr, u32, u32)),
+        entry!(0x00b0_ad00, speedtreert_f::leaf_geometry_for_lod(Ptr, u32, f32)),
     ]
 }
