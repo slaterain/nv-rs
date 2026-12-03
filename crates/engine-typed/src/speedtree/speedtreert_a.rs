@@ -1,7 +1,7 @@
 //! SpeedTreeRT's `CSpeedTreeRT` (the Xbox PDB unit `SpeedTree/speedtreert`), native, first group:
-//! the vector-times-matrix helper, the embedded-texture-coordinate record's constructor, the
-//! instance maker, the file access's boolean read, and the tree's size, lighting, camera, time,
-//! rocking and trunk getters and setters.
+//! the vector-times-matrix helper, the embedded texture coordinate constructor and destructor,
+//! the instance maker, the file access's boolean read, and the tree's size, lighting, camera,
+//! time, rocking and trunk getters and setters.
 //!
 //! **Threads.** These run where the tree's geometry and public API run: on the loaders' task
 //! threads and on main (see [`super`]): [`engine_core::typed::Threads::Both`]. **Floats.** Each x87
@@ -18,6 +18,7 @@ use engine_core::{args, Engine};
 const ALLOCATE: u32 = 0x00aa_3e40;
 const MEMORY_MANAGER: u32 = 0x011f_6238;
 const STRING_TIDY: u32 = 0x0044_a730;
+const TRIVIAL_DESTRUCTOR: u32 = 0x00aa_7830;
 /// `CSpeedTreeRT::SetError`, the instance constructor, the size hand-off and the size store.
 const SET_ERROR: u32 = 0x00b0_9270;
 const MAKE_INSTANCE_CONSTRUCT: u32 = 0x00b0_36d0;
@@ -153,6 +154,13 @@ pub fn vector_times_matrix_4x4(e: &mut Engine, this: Ptr, result: Ptr, matrix: P
             .set_u32(result.addr().wrapping_add(4 * axis), x87_quiet_bits(bits));
     }
     result
+}
+
+// Typed from 00b050d0
+/// Destroys the two members of the embedded texture coordinate record in reverse order.
+pub fn destroy_embedded_tex_coords(e: &mut Engine, this: Ptr) {
+    e.call(TRIVIAL_DESTRUCTOR, &args![this.addr().wrapping_add(0x18)]);
+    e.call(TRIVIAL_DESTRUCTOR, &args![this]);
 }
 
 // Typed from 00b05130

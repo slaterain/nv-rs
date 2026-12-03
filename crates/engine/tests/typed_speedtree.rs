@@ -3932,7 +3932,6 @@ fn speedtreert_set_num_wind_matrices() {
         speedtreert_b::set_num_wind_matrices(u16)
     ))
     .tree()
-    .translation_calls_plainly(&[0x00b0_7f20])
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, c| {
         world(e);
@@ -3944,6 +3943,41 @@ fn speedtreert_set_num_wind_matrices() {
         e.mem.set_u16(WIND_MATRIX_SPAN, 2);
         e.mem.set_u32(WIND_MATRIX_SPAN + 4, old);
         vec![c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtreert_resize_wind_matrices() {
+    // The real matrix constructor and reset run on non-identity input. A null allocation
+    // skips construction and the first reset then stops on its write for any nonzero count.
+    Diff::new(entry!(
+        0x00b0_7f20,
+        speedtreert_b::resize_wind_matrices(Ptr, u16)
+    ))
+    .tree()
+    .inputs(&[Input::Of(&[0, 2]), Input::Of(&[0, 1, 2, 3]), Input::Flag])
+    .expect_stops(|c| c.word(0) != c.word(1) && c.word(1) != 0 && c.word(2) == 0)
+    .setup(|e, c| {
+        world(e);
+        let old_count = c.word(0);
+        let old = if old_count == 0 {
+            0
+        } else {
+            block(e, 0x80, &[TWO; 32])
+        };
+        let table = block(e, 8, &[old_count, old]);
+        let allocates = c.word(2) != 0;
+        e.register_double(0x00aa_3e40, move |e, a| {
+            ret(if allocates {
+                e.mem.alloc(a[1].max(4))
+            } else {
+                0
+            })
+        });
+        e.register(0x00aa_4060, quiet);
+        vec![table, c.word(1)]
     })
     .run()
     .assert_same();
@@ -4250,6 +4284,18 @@ fn speedtreert_vector_times_matrix() {
         let out = out_for(e, c.word(0), this, matrix, 12);
         vec![this, out, matrix]
     })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtreert_destroy_embedded_tex_coords() {
+    Diff::new(entry!(
+        0x00b0_50d0,
+        speedtreert_a::destroy_embedded_tex_coords(Ptr)
+    ))
+    .tree()
+    .setup(|e, _| vec![block(e, 0x54, &[0x7777_7777; 0x15])])
     .run()
     .assert_same();
 }
@@ -5087,6 +5133,28 @@ fn speedtree_clear_vector() {
         })
         .run()
         .assert_same();
+}
+
+#[test]
+fn speedtree_construct_shape_vector() {
+    Diff::new(entry!(
+        0x00b0_dfb0,
+        speedtreert_d::construct_shape_vector(Ptr) -> Ptr
+    ))
+    .tree()
+    .inputs(&[Input::Flag])
+    .setup(|e, c| {
+        let proxy = if c.word(0) == 0 {
+            0
+        } else {
+            block(e, 8, &[0x1111_1111, 0x2222_2222])
+        };
+        e.register_double(PROXY_ALLOCATE, move |_, _| ret(proxy));
+        // Seed all vector fields so the real zero-count initializer's writes are observable.
+        vec![block(e, 0x18, &[0xdead_beef; 6])]
+    })
+    .run()
+    .assert_same();
 }
 
 #[test]
@@ -6257,7 +6325,6 @@ fn speedtreert_load_tree() {
     // first flag) or an unknown exception (the second); the catch reports and deletes the file.
     Diff::new(entry!(0x00b0_5420, speedtreert_i::load_tree(Ptr, u32) -> u8))
         .tree()
-        .translation_calls_plainly(&[0x00b0_6090])
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5]), Input::Flag])
         .max_cases(12)
         .max_calls(100_000)
@@ -6357,8 +6424,6 @@ const WIND_MATRICES_SET: u32 = 0x00b3_7570;
 const CLEAR_BYTE_VECTOR: u32 = 0x0065_7f60;
 
 /// The memory `LoadTree`'s file access and parsers, by address.
-const ACCESS_CTOR: u32 = 0x00b0_6090;
-const ACCESS_DTOR: u32 = 0x00b0_61e0;
 const ACCESS_VECTOR_CTOR: u32 = 0x0065_7b50;
 const ACCESS_VECTOR_RESIZE: u32 = 0x00b0_e200;
 const PARSE_HEADER: u32 = 0x00b2_b550;
@@ -6535,7 +6600,6 @@ fn speedtree_load_tree_from_memory_parse_fails() {
     ))
     .tree()
     .inputs(&[])
-    .translation_calls_plainly(&[ACCESS_CTOR])
     .setup(|e, _| {
         speedtreert_world(e);
         let size = 8;
@@ -6562,7 +6626,6 @@ fn speedtree_load_tree_from_memory_catches() {
     ))
     .tree()
     .inputs(&[])
-    .translation_calls_plainly(&[ACCESS_CTOR, ACCESS_DTOR])
     .setup(|e, _| {
         speedtreert_world(e);
         let size = 8;
@@ -6597,6 +6660,54 @@ fn speedtree_load_tree_from_memory_catches() {
         let engine = block(e, 0x10, &[]);
         let tree = speedtreert_tree(e, &[(TREE_ENGINE, engine)]);
         vec![tree, data, size]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtree_construct_memory_access() {
+    Diff::new(entry!(0x00b0_6090, speedtreert_j::construct_memory_access(Ptr, u32, i32) -> Ptr))
+        .tree()
+        .inputs(&[Input::Of(&[u32::MAX, 0, 1, 7]), Input::Flag])
+        .setup(|e, c| {
+            world(e);
+            let size = c.word(0);
+            let reported_len = if c.word(1) == 1 { 1 } else { 7 };
+            access_callees(e, reported_len);
+            let this = block(e, 0x20, &[0xdead_beef; 8]);
+            // A returning invalid-parameter handler can relocate the vector before the store.
+            e.register_double(0x00ec_7c56, move |e, _| {
+                let storage = e.mem.alloc(8);
+                e.mem.set_u32(this + 0x10, storage);
+                e.mem.set_u32(this + 0x14, storage + 8);
+                e.mem.set_u32(this + 0x18, storage + 8);
+                ret(0)
+            });
+            let data = block(e, 8, &[0x1234_5678, 0x90ab_cdef]);
+            vec![this, data, size]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn speedtree_destruct_memory_access() {
+    Diff::new(entry!(
+        0x00b0_61e0,
+        speedtreert_j::destruct_memory_access(Ptr)
+    ))
+    .tree()
+    .inputs(&[Input::Of(&[0, 0x1357_2468])])
+    .setup(|e, c| {
+        world(e);
+        let after_clear = c.word(0);
+        e.register_double(CLEAR_BYTE_VECTOR, move |e, a| {
+            e.mem.set_u32(a[0], after_clear);
+            ret(0)
+        });
+        e.register(DEALLOCATE, quiet);
+        vec![block(e, 0x20, &[0, 0xaaaa_5555])]
     })
     .run()
     .assert_same();

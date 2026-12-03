@@ -37,10 +37,7 @@ const DISCRETE_LEAF_LOD_FLAG: u32 = 0x011f_8b78;
 
 /// `CSpeedTreeRT::SetError` (`00b09270`, `cdecl`, the message).
 const SET_ERROR: u32 = 0x00b0_9270;
-/// The wind matrices' setter (`00b07f20`: the static table, a count), the wind engine's local
-/// matrices setter (`00b37570`: the engine, a first and a count) and the geometry's wind
-/// compute (`00b30800`: the geometry, a level).
-const SET_WIND_MATRICES: u32 = 0x00b0_7f20;
+/// The wind engine's local matrices setter and the geometry's wind computation.
 const SET_LOCAL_MATRICES: u32 = 0x00b3_7570;
 const COMPUTE_WIND: u32 = 0x00b3_0800;
 /// `CSpeedTreeRT::GetLodLevel` (`00b08440`), the C runtime's `_ftol2` (`00ec62c0`) and the engine's
@@ -205,10 +202,38 @@ pub fn set_frond_wind_method(e: &mut Engine, this: Ptr, method: u32) {
 /// A static function (`cdecl`, one word): `00b07f20` on the static at `011f8d84` with the low 16
 /// bits of the argument (unnamed in the engine map).
 pub fn set_num_wind_matrices(e: &mut Engine, value: u16) {
-    e.call(
-        SET_WIND_MATRICES,
-        &args![Ptr::<()>::new(WIND_MATRIX_SPAN), value],
+    typed_call!(
+        FAMILY,
+        0x00b0_7f20,
+        resize_wind_matrices(e, Ptr::new(WIND_MATRIX_SPAN), value)
     );
+}
+
+// Typed from 00b07f20
+/// Rebuilds the array of 0x40-byte matrices when its count changes. Every call resets all
+/// requested matrices to the identity, including those in a retained array. As in the translation,
+/// unwinding a throwing replacement matrix constructor omits the original array cleanup.
+pub fn resize_wind_matrices(e: &mut Engine, this: Ptr, count: u16) {
+    let table = this.addr();
+    let array_field = table.wrapping_add(4);
+    let matrix_size = 0x40;
+    if e.mem.u16(table) != count {
+        let old = e.mem.u32(array_field);
+        e.call(DEALLOCATE, &args![MEMORY_MANAGER, old]);
+        e.mem.set_u16(table, count);
+        let size = u32::from(count) * matrix_size;
+        let array = e.call(0x00aa_3e40, &args![MEMORY_MANAGER, size]).u32();
+        if array != 0 {
+            for index in 0..u32::from(count) {
+                e.call(0x00b3_ccb0, &args![array.wrapping_add(index * matrix_size)]);
+            }
+        }
+        e.mem.set_u32(array_field, array);
+    }
+    for index in 0..u32::from(count) {
+        let array = e.mem.u32(array_field);
+        e.call(0x00b3_ccd0, &args![array.wrapping_add(index * matrix_size)]);
+    }
 }
 
 // Typed from 00b08050

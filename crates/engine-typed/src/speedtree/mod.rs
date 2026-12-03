@@ -151,6 +151,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00b0_78e0, speedtreert_b::frond_wind_method(Ptr) -> u32),
         entry!(0x00b0_7900, speedtreert_b::set_frond_wind_method(Ptr, u32)),
         entry!(0x00b0_7db0, speedtreert_b::set_num_wind_matrices(u16)),
+        entry!(0x00b0_7f20, speedtreert_b::resize_wind_matrices(Ptr, u16)),
         entry!(0x00b0_8050, speedtreert_b::set_local_matrices(Ptr, u32, u32)),
         entry!(0x00b0_84f0, speedtreert_b::set_discrete_leaf_flag(u32)),
         entry!(0x00b0_8500, speedtreert_b::set_two_engine_floats(Ptr, f32, f32)),
@@ -162,6 +163,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00b0_88d0, speedtreert_b::delete_branch_geometry(Ptr)),
         // the Xbox PDB unit `SpeedTree/speedtreert`, first group.
         entry!(0x00b0_5000, speedtreert_a::vector_times_matrix_4x4(Ptr, Ptr, Ptr) -> Ptr),
+        entry!(0x00b0_50d0, speedtreert_a::destroy_embedded_tex_coords(Ptr)),
         entry!(0x00b0_5130, speedtreert_a::construct_embedded_tex_coords(Ptr) -> Ptr),
         entry!(0x00b0_5210, speedtreert_a::make_instance(Ptr) -> Ptr),
         entry!(0x00b0_6180, speedtreert_a::parse_bool(Ptr) -> bool),
@@ -192,6 +194,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00b0_d5f0, speedtreert_d::horizontal_billboard_corners(Ptr)),
         entry!(0x00b0_d7c0, speedtreert_d::copy_string(u32) -> u32),
         entry!(0x00b0_dc10, speedtreert_d::clear_vector(Ptr)),
+        entry!(0x00b0_dfb0, speedtreert_d::construct_shape_vector(Ptr) -> Ptr),
         entry!(0x00b0_e090, speedtreert_d::push_shape(Ptr, Ptr)),
         entry!(0x00b0_eb30, speedtreert_d::shape_iterator_next(Ptr) -> Ptr),
         entry!(0x00b0_ebb0, speedtreert_d::shape_iterator_deref(Ptr) -> u32),
@@ -229,6 +232,8 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00b0_5420, speedtreert_i::load_tree(Ptr, u32) -> u8),
         entry!(0x00b0_8ec0, speedtreert_i::notify_all_trees_of_event(i32)),
         entry!(0x00b0_44a0, speedtreert_j::compute(Ptr, Ptr, u32, bool) -> u8),
+        entry!(0x00b0_6090, speedtreert_j::construct_memory_access(Ptr, u32, i32) -> Ptr),
+        entry!(0x00b0_61e0, speedtreert_j::destruct_memory_access(Ptr)),
         entry!(0x00b0_59e0, speedtreert_j::load_tree_from_memory(Ptr, u32, u32) -> u8),
     ]
 }

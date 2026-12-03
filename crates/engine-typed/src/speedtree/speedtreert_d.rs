@@ -408,6 +408,19 @@ pub fn clear_vector(e: &mut Engine, this: Ptr) {
     });
 }
 
+// Typed from 00b0dfb0
+/// Constructs the collision-shape vector and links its iterator proxy back to the vector.
+/// The translation omits the constructor's exception frame.
+pub fn construct_shape_vector(e: &mut Engine, this: Ptr) -> Ptr {
+    let proxy = e.call(0x0044_d670, &args![1u32, 0u32]).u32();
+    if proxy != 0 {
+        e.mem.set_u32(proxy, this.addr());
+    }
+    e.mem.set_u32(this.addr(), proxy);
+    e.call(0x00b0_e9c0, &args![this, 0u32]);
+    this
+}
+
 // Typed from 00b0e090
 /// `std::vector<SShape>::push_back` (unnamed in the engine map): with room (the size is
 /// below the capacity, a vector that holds nothing has capacity 0) the element is constructed

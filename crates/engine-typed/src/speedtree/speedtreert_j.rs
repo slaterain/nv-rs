@@ -366,7 +366,11 @@ pub fn load_tree_from_memory(e: &mut Engine, this: Ptr, data: u32, size: u32) ->
         try_catch(
             e,
             |e| {
-                e.call(0x00b0_6090, &args![access, data, size]);
+                let _: Ptr = typed_call!(
+                    FAMILY,
+                    0x00b0_6090,
+                    construct_memory_access(e, access, data, size as i32)
+                );
                 access_alive.set(true);
                 let engine = e.mem.u32(tree.wrapping_add(ENGINE));
                 if e.call(0x00b2_b550, &args![engine, access]).bool() {
@@ -510,11 +514,36 @@ pub fn load_tree_from_memory(e: &mut Engine, this: Ptr, data: u32, size: u32) ->
             },
             |e, thrown| {
                 if access_alive.get() {
-                    e.call(0x00b0_61e0, &args![access]);
+                    typed_call!(FAMILY, 0x00b0_61e0, destruct_memory_access(e, access));
                 }
                 report_caught(e, thrown, NAME_LOAD_TREE);
             },
         );
     });
     loaded
+}
+
+// Typed from 00b06090
+/// Build the file access object's byte vector and copy the source through its checked index.
+pub fn construct_memory_access(e: &mut Engine, this: Ptr, data: u32, size: i32) -> Ptr {
+    let vector = this.addr().wrapping_add(4);
+    e.mem.set_u32(this.addr(), 0);
+    e.call(0x0065_7b50, &args![vector]);
+    e.call(0x00b0_e200, &args![vector, size, 0u32]);
+    for index in 0..size {
+        let index = index as u32;
+        let destination = super::branch::vector_at(e, vector, index, 1);
+        let byte = e.mem.u8(data.wrapping_add(index));
+        e.mem.set_u8(destination, byte);
+    }
+    this
+}
+
+// Typed from 00b061e0
+/// Clear the access vector, then release the block left in its proxy field.
+pub fn destruct_memory_access(e: &mut Engine, this: Ptr) {
+    let vector = this.addr().wrapping_add(4);
+    e.call(CLEAR_BYTE_VECTOR, &args![vector]);
+    let proxy = e.mem.u32(vector);
+    e.call(DEALLOCATE, &args![MEMORY_MANAGER, proxy]);
 }

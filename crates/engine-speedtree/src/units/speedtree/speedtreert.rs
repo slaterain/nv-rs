@@ -917,7 +917,7 @@ pub fn fn_00b059e0(e: &mut Engine, this: Ptr<CSpeedTreeRT>, data: u32, size: u32
         try_catch(
             e,
             |e| {
-                fn_00b06090(e, access, data, size as i32);
+                e.call(0x00b0_6090, &args![access, data, size]);
                 access_alive.set(true);
                 let engine = e.get(this, CSpeedTreeRT::m_pEngine);
                 if e.call(0x00b2_b550, &args![engine, access]).bool() {
@@ -1029,7 +1029,7 @@ pub fn fn_00b059e0(e: &mut Engine, this: Ptr<CSpeedTreeRT>, data: u32, size: u32
             },
             |e, thrown| {
                 if access_alive.get() {
-                    fn_00b061e0(e, access);
+                    e.call(0x00b0_61e0, &args![access]);
                 }
                 report_caught(e, thrown, NAME_LOAD_TREE);
             },
@@ -1621,7 +1621,7 @@ pub fn c_speed_tree_rt_set_wind_strength(
 /// 16 bits of the argument (unnamed in the engine map).
 pub fn fn_00b07db0(e: &mut Engine, value: u16) {
     speedtree_try(e, NAME_SET_NUM_WIND_MATRICES, |e| {
-        fn_00b07f20(e, Ptr::new(WIND_MATRIX_SPAN), value);
+        e.call(0x00b0_7f20, &args![WIND_MATRIX_SPAN, value]);
     });
 }
 
@@ -2649,7 +2649,7 @@ pub fn c_speed_tree_rt_parse_collision_objects(
 ) {
     let block = e.call(ALLOCATE, &args![MEMORY_MANAGER, 0x18u32]).u32();
     let objects = if block != 0 {
-        fn_00b0dfb0(e, Ptr::new(block));
+        e.call(0x00b0_dfb0, &args![block]);
         block
     } else {
         0
