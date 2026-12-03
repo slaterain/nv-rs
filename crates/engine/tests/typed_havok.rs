@@ -16,8 +16,8 @@ use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_typed::havok::{
     self, agents, arrays, bodies, bounds, casts, filter, gsk, height_field, hkdataobject_a,
-    hkdataobject_b, hkdataobject_c, hkdataobjectdict_a, hkdataobjectdict_b, keyframe, maths, mopp,
-    motion, objects, shapes, solver, world,
+    hkdataobject_b, hkdataobject_c, hkdataobjectdict_a, hkdataobjectdict_b, hkdataobjectdict_c,
+    keyframe, maths, mopp, motion, objects, shapes, solver, world,
 };
 use std::cell::Cell;
 
@@ -6970,6 +6970,7 @@ fn havok_hk_data_world_dict_find_all_classes() {
         hkdataobjectdict_b::hk_data_world_dict_find_all_classes(Ptr, u32)
     ))
     .hk()
+    .translation_calls_plainly(&[0x00dc_9240])
     .inputs(&[Input::Of(&[0, 2]), Input::Of(&[1, 0])])
     .setup(|e, c| {
         batch_world(e);
@@ -7131,6 +7132,325 @@ fn havok_hk_data_class_dict_get_name() {
         let handle = block(e, 0x10, &[0, 0, c.word(0), 0]);
         let this = block(e, 0x40, &[0, 0, 0, 0, handle]);
         vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- hkDataObjectDict and the array implementations ----
+
+/// `TlsGetValue` for these tests: the router at `LOG + 0x3f20`, whose `+0x10` word is the
+/// allocator a caller hands on. The router itself (`00c85750`) is a family member, so it is not
+/// replaced; its TLS index is set and this plain callee answers the lookup.
+fn router_tls(_: &mut Engine, a: &[u32]) -> Ret {
+    ret(if a[0] == ROUTER_INDEX {
+        LOG + 0x3f20
+    } else {
+        0
+    })
+}
+
+#[test]
+fn havok_data_object_dict_is_valid() {
+    // The index: below the count, at it and above (signed, including -1 and the minimum).
+    Diff::new(entry!(
+        0x00dc_9530,
+        hkdataobjectdict_c::hk_data_object_dict_is_valid(
+            Ptr<hkdataobjectdict_c::HkDataObjectDict>,
+            i32,
+        ) -> bool
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 0xffff_ffff, 0x8000_0000])])
+    .setup(|e, c| {
+        world(e);
+        let dict = block(e, 0x1c, &[0x1111_1111; 7]);
+        e.mem.set_i32(dict + 0x14, 2);
+        vec![dict, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_data_object_dict_get_member_name() {
+    // The record index: two records, past them, and -1 (whose shifted index wraps to 0).
+    Diff::new(entry!(
+        0x00dc_9540,
+        hkdataobjectdict_c::hk_data_object_dict_get_member_name(
+            Ptr<hkdataobjectdict_c::HkDataObjectDict>,
+            i32,
+        ) -> u32
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1, 2, 0x8000_0000])])
+    .setup(|e, c| {
+        world(e);
+        let records = block(
+            e,
+            0x40,
+            &[
+                0x1111_2222,
+                0,
+                0,
+                0,
+                0x3333_4444,
+                0,
+                0,
+                0,
+                0x5555_6666,
+                0,
+                0,
+                0,
+            ],
+        );
+        let dict = block(e, 0x1c, &[0; 7]);
+        e.mem.set_u32(dict + 0x10, records);
+        vec![dict, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_int_array_set_int() {
+    // The element index (0, 1, 3 and the minimum, whose product wraps to 0); the value stored
+    // (0, 1, the largest int and the smallest, -1).
+    Diff::new(entry!(
+        0x00dc_a290,
+        hkdataobjectdict_c::int_array_implementation_set_int(u32, i32, i32)
+    ))
+    .hk()
+    .inputs(&[
+        Input::Of(&[0, 1, 3, 0x8000_0000]),
+        Input::Of(&[0, 1, 0x7fff_ffff, 0x8000_0000, 0xffff_ffff]),
+    ])
+    .setup(|e, c| {
+        world(e);
+        let data = block(e, 0x40, &[0xaaaa_aaaa; 16]);
+        let this = block(e, 0x10, &[0, 0, 0, data]);
+        vec![this, c.word(0), c.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_int_array_as_int64() {
+    // The element index: 0, 1, 3 and the minimum (wrapped to 0).
+    Diff::new(entry!(
+        0x00dc_a2b0,
+        hkdataobjectdict_c::int_array_implementation_as_int64(u32, i32) -> u64
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1, 3, 0x8000_0000])])
+    .setup(|e, c| {
+        world(e);
+        let data = block(
+            e,
+            0x40,
+            &[
+                0x1111_2222,
+                0x3333_4444,
+                0x5555_6666,
+                0x7777_8888,
+                0x9999_aaaa,
+                0xbbbb_cccc,
+                0xdddd_eeee,
+                0xffff_0001,
+                0x1234_5678,
+                0x9abc_def0,
+            ],
+        );
+        let this = block(e, 0x10, &[0, 0, 0, data]);
+        vec![this, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_int_array_set_all_ov2() {
+    // The count (empty, one, three and -1, which loops not at all) and the capacity (full, which
+    // asks the allocator to grow, or roomy).
+    Diff::new(entry!(
+        0x00dc_a360,
+        hkdataobjectdict_c::int_array_implementation_set_all_ov2(u32, u32, i32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1, 3, 0xffff_ffff]), Input::Of(&[0, 4])])
+    .setup(|e, c| {
+        world(e);
+        e.mem.set_u32(0x0126_8108, ROUTER_INDEX);
+        e.register(TLS_GET_VALUE, router_tls);
+        // The reserve is a family member too, so it runs for real: its allocator is a stand-in
+        // object and its blocks land in mapped memory.
+        e.map(KNOBS, 0x1000);
+        let allocator = allocator(e);
+        words(e, LOG + 0x3f20, &[0, 0, 0, 0, allocator]);
+        let data = block(e, 0x40, &[0xaaaa_aaaa; 16]);
+        let source = block(e, 8, &[0x80, 0xff, 0x7f, 0x01, 0x00, 0x7e, 0x81, 0xfe]);
+        let this = block(e, 0x18, &[0x1111_1111, 0, 0, data, 0, c.word(1)]);
+        vec![this, source, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_real_array_set_real() {
+    // The element index (0, 1, 3 and the minimum) and the float stored (swept).
+    Diff::new(entry!(
+        0x00dc_a5d0,
+        hkdataobjectdict_c::real_array_implementation_set_real(u32, i32, f32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1, 3, 0x8000_0000]), Input::F32])
+    .setup(|e, c| {
+        world(e);
+        let data = block(e, 0x40, &[0xaaaa_aaaa; 16]);
+        let this = block(e, 0x10, &[0, 0, 0, data]);
+        vec![this, c.word(0), bits(c, 1)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The deleting destructor of a byte (element size 1) or int (8) array: the array owns its buffer
+/// or not, and the flags ask for the block to be freed or not.
+fn deleting_destructor(diff: Diff) -> Diff {
+    diff.hk()
+        .inputs(&[Input::Of(&[1, 0]), Input::Of(&[0, 1])])
+        .setup(|e, c| {
+            world(e);
+            e.mem.set_u32(0x0126_8108, ROUTER_INDEX);
+            e.register(TLS_GET_VALUE, router_tls);
+            let allocator = object(e, 0x10, &[], &[0xdead_beef]);
+            words(e, LOG + 0x3f20, &[0, 0, 0, 0, allocator]);
+            let data = block(e, 0x40, &[0xaaaa_aaaa; 16]);
+            let capacity = if c.word(0) == 1 { 4 } else { 4 | 0x8000_0000 };
+            let this = block(e, 0x18, &[0x1111_2222, 0x14, 0, data, 2, capacity]);
+            vec![this, c.word(1)]
+        })
+}
+
+#[test]
+fn havok_byte_array_deleting_destructor() {
+    Diff::new(entry!(
+        0x00dc_a750,
+        hkdataobjectdict_c::byte_array_implementation_deleting_destructor(u32, u8) -> u32
+    ))
+    .with(deleting_destructor)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_int_array_deleting_destructor() {
+    Diff::new(entry!(
+        0x00dc_a7b0,
+        hkdataobjectdict_c::int_array_implementation_deleting_destructor(u32, u8) -> u32
+    ))
+    .with(deleting_destructor)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_data_object_dict_get_handle() {
+    // The handle's value: a word, and the largest (stored, never read).
+    Diff::new(entry!(
+        0x00dc_b0d0,
+        hkdataobjectdict_c::hk_data_object_dict_get_handle(u32, u32) -> u32
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0x1234, 0xffff_ffff])])
+    .setup(|e, c| {
+        world(e);
+        let out = block(e, 0x10, &[0xaaaa_aaaa; 4]);
+        vec![c.word(0), out]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_struct_array_object_get_member_name() {
+    // The record index: two records, past them and the minimum (wrapped to 0).
+    Diff::new(entry!(
+        0x00dc_b190,
+        hkdataobjectdict_c::struct_array_object_get_member_name(u32, i32) -> u32
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1, 2, 0x8000_0000])])
+    .setup(|e, c| {
+        world(e);
+        let records = block(
+            e,
+            0x40,
+            &[
+                0x1111_2222,
+                0,
+                0x3333_4444,
+                0,
+                0x5555_6666,
+                0,
+                0x7777_8888,
+                0,
+            ],
+        );
+        let array = block(e, 0x10, &[0, 0, 0, records]);
+        let this = block(e, 0x10, &[0, 0, 0, array]);
+        vec![this, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_data_object_dict_as_array() {
+    // The member found among the records, no member info at all, and a member info with no
+    // record yet (appended with a null value, or a zero one).
+    const NAME: u32 = 0x1234_5678;
+    Diff::new(entry!(
+        0x00dc_bbf0,
+        hkdataobjectdict_c::hk_data_object_dict_as_array(
+            Ptr<hkdataobjectdict_c::HkDataObjectDict>,
+            u32,
+        ) -> u32
+    ))
+    .hk()
+    .translation_calls_plainly(&[0x00dc_ba40])
+    .inputs(&[Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, c| {
+        world(e);
+        e.mem.set_u32(0x0126_8108, ROUTER_INDEX);
+        e.register(TLS_GET_VALUE, router_tls);
+        words(e, LOG + 0x3f20, &[0, 0, 0, 0, 0x0bad_0002]);
+        let mode = c.word(0);
+        let class = block(e, 0x40, &[0; 16]);
+        let class_members = block(e, 0x18, &[0; 6]);
+        e.mem.set_u32(class_members, NAME);
+        e.mem
+            .set_u32(class_members + 0x10, if mode == 2 { 8 } else { 0 });
+        e.mem.set_u32(class + 0x28, class_members);
+        e.mem.set_i32(class + 0x2c, if mode == 0 { 0 } else { 1 });
+        // The dict's records start 0x10 into their block, so the -1 index's slot (records - 8)
+        // stays mapped.
+        let records = block(e, 0x80, &[0xaaaa_aaaa; 32]) + 0x10;
+        if mode == 1 {
+            e.mem.set_u32(records, 0x9999);
+            e.mem.set_u32(records + 0x10, NAME);
+            e.mem.set_u32(records + 0x18, 0x5555);
+        }
+        let count = if mode == 1 { 2 } else { 0 };
+        let capacity = if mode >= 2 { 1 } else { 0x8000_0000 };
+        let dict = block(e, 0x1c, &[0; 7]);
+        e.mem.set_u32(dict + 0xc, class);
+        e.mem.set_u32(dict + 0x10, records);
+        e.mem.set_u32(dict + 0x14, count);
+        e.mem.set_u32(dict + 0x18, capacity);
+        vec![dict, NAME]
     })
     .run()
     .assert_same();
