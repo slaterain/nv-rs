@@ -1291,9 +1291,9 @@ pub fn c_speed_tree_rt_set_camera(e: &mut Engine, position: u32, direction: u32)
                 {
                     copy_words(e, CAMERA_POSITION, new_position, 3);
                     copy_words(e, CAMERA_DIRECTION, new_direction, 3);
-                    fn_00b08ec0(e, 1);
+                    e.call(0x00b0_8ec0, &args![1u32]);
                     e.call(0x00b2_7080, &args![new_direction]);
-                    fn_00b08ec0(e, 1);
+                    e.call(0x00b0_8ec0, &args![1u32]);
                     copy_float(e, scratch, new_direction);
                     copy_float(e, scratch + 4, new_direction + 4);
                     copy_float(e, scratch + 8, new_direction + 8);
@@ -1336,7 +1336,7 @@ pub fn c_speed_tree_rt_set_camera(e: &mut Engine, position: u32, direction: u32)
 pub fn fn_00b07060(e: &mut Engine, time: f32) {
     speedtree_try(e, NAME_SET_TIME, |e| {
         e.set_global(WIND_TIME, x87_quiet_bits(time.to_bits()));
-        fn_00b08ec0(e, 0);
+        e.call(0x00b0_8ec0, &args![0u32]);
     });
 }
 

@@ -34,6 +34,7 @@ use engine_core::typed::leaf;
 use engine_typed::speedtree::{
     self, branch, frond_a, frond_b, frond_c, indexedgeometry, speedtreert_a, speedtreert_b,
     speedtreert_c, speedtreert_d, speedtreert_e, speedtreert_f, speedtreert_g, speedtreert_h,
+    speedtreert_i,
 };
 use engine_typed::{crt, forms, scene};
 
@@ -4484,7 +4485,6 @@ fn speedtreert_set_time() {
     // The time stored, then the (empty) list of trees notified.
     Diff::new(entry!(0x00b0_7060, speedtreert_a::set_time(f32)))
         .tree()
-        .translation_calls_plainly(&[0x00b0_8ec0])
         .inputs(&[Input::F32])
         .float_sweep(8)
         // The iterator locals are written 8 bytes at a time; the rest of the 0x18-byte frame is
@@ -5403,7 +5403,6 @@ fn speedtreert_set_camera() {
     // one part; the maths gets a finite and a NaN direction component.
     Diff::new(entry!(0x00b0_6c10, speedtreert_e::set_camera(u32, u32)))
         .tree()
-        .translation_calls_plainly(&[0x00b0_8ec0])
         .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Of(&[0, 1, 2, 3, 4])])
         .setup(|e, c| {
             world(e);
@@ -6136,6 +6135,198 @@ fn frond_push_guide_lod() {
             };
             let value = block(e, 0x18, &[0u32; 6]);
             vec![v, value]
+        })
+        .run()
+        .assert_same();
+}
+
+// ---- CSpeedTreeRT (speedtreert_i) ----
+
+#[test]
+fn speedtreert_delete_transient_data() {
+    // The transient data intact (the engine's release runs) or not (SetError is told).
+    Diff::new(entry!(
+        0x00b0_53e0,
+        speedtreert_i::delete_transient_data(Ptr)
+    ))
+    .tree()
+    .inputs(&[Input::Flag])
+    .setup(|e, c| {
+        world(e);
+        error_doubles(e);
+        e.register_double(0x00b2_b940, quiet);
+        let engine = block(e, 0x40, &[]);
+        e.mem.set_u8(engine + 0x21, u8::from(c.word(0) == 1));
+        vec![speedtreert_tree(e, &[(TREE_ENGINE, engine)])]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn speedtreert_notify_all_trees_of_event() {
+    // Three trees in the unique-trees list under each mode: 0 invalidates the wind geometries and
+    // updates the leaves by method or rocking flag; 1 updates and clears the billboard; 2 does
+    // nothing. Every element read and iterator step is the exe's.
+    const UNIQUE_TREES: u32 = 0x011f_8bdc;
+    Diff::new(entry!(
+        0x00b0_8ec0,
+        speedtreert_i::notify_all_trees_of_event(i32)
+    ))
+    .tree()
+    .inputs(&[Input::Of(&[0, 1, 2])])
+    .max_calls(100_000)
+    .setup(|e, c| {
+        world(e);
+        e.register_double(0x00fd_f05c, quiet);
+        e.register_double(0x00fd_f100, quiet);
+        e.register_double(0x00b2_7820, quiet);
+        e.register_double(0x00b1_0430, |e, a| {
+            let proxy = e.mem.u32(a[2]);
+            e.mem.set_u32(a[0], proxy);
+            e.mem.set_u32(a[0] + 4, a[1]);
+            Ret::default()
+        });
+        e.register_double(0x00b0_eca0, |e, a| {
+            ret(u32::from(e.mem.u32(a[0] + 4) == e.mem.u32(a[1] + 4)))
+        });
+        let make_tree =
+            |e: &mut Engine, branch: u32, frond: u32, leaf_method: u32, rocking: u8| -> u32 {
+                let wind = block(e, 0x20, &[]);
+                e.mem.set_u32(wind + 8, branch);
+                e.mem.set_u32(wind + 0xc, frond);
+                e.mem.set_u32(wind + 0x10, leaf_method);
+                e.mem.set_u8(wind + 0x14, rocking);
+                let branch_geometry = block(e, 0x20, &[0xffff_ffff; 8]);
+                let frond_geometry = block(e, 0x20, &[0xffff_ffff; 8]);
+                let leaf_geometry = block(e, 0x20, &[]);
+                let billboard = block(e, 0x40, &[0xffff_ffff; 0x10]);
+                speedtreert_tree(
+                    e,
+                    &[
+                        (TREE_WIND_ENGINE, wind),
+                        (TREE_BRANCH_GEOMETRY, branch_geometry),
+                        (TREE_FROND_GEOMETRY, frond_geometry),
+                        (TREE_LEAF_GEOMETRY, leaf_geometry),
+                        (0x14, billboard),
+                    ],
+                )
+            };
+        let first = make_tree(e, 1, 1, 1, 0);
+        let second = make_tree(e, 0, 0, 0, 1);
+        let third = make_tree(e, 0, 0, 0, 0);
+        let storage = block(e, 0x20, &[first, second, third]);
+        e.mem.set_u32(UNIQUE_TREES, UNIQUE_TREES);
+        e.mem.set_u32(UNIQUE_TREES + 0x0c, storage);
+        e.mem.set_u32(UNIQUE_TREES + 0x10, storage + 12);
+        e.mem.set_u32(UNIQUE_TREES + 0x14, storage + 12);
+        vec![c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// A file object as `LoadTree` uses it: the vtable's deleting destructor (`+0`) and size
+/// (`+0x28`), and the stream's own read word at `+8` of the object (filling the buffer with 7s
+/// and returning `read`).
+fn speedtreert_i_file(e: &mut Engine, size: u32, read: u32) -> u32 {
+    let (destroy, read_slot, size_slot) = (0x0f10_0000, 0x0f10_0010, 0x0f10_0020);
+    e.register_double(destroy, quiet);
+    e.register_double(size_slot, move |_, _| ret(size));
+    e.register_double(read_slot, move |e, a| {
+        for offset in 0..a[2] {
+            e.mem.set_u8(a[1] + offset, 7);
+        }
+        ret(read)
+    });
+    let vtable = 0x0f10_0100;
+    let mut slots = [0u32; 11];
+    slots[0] = destroy;
+    slots[10] = size_slot;
+    e.put_vtable(vtable, &slots);
+    let file = e.mem.alloc(0x10);
+    e.mem.set_u32(file, vtable);
+    e.mem.set_u32(file + 8, read_slot);
+    file
+}
+
+#[test]
+fn speedtreert_load_tree() {
+    // A null name; a file that reads and whose memory form loads nothing; an empty file, a short
+    // read, a file that will not open and a negative size, each throwing a std::exception (the
+    // first flag) or an unknown exception (the second); the catch reports and deletes the file.
+    Diff::new(entry!(0x00b0_5420, speedtreert_i::load_tree(Ptr, u32) -> u8))
+        .tree()
+        .translation_calls_plainly(&[0x00b0_59e0])
+        .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5]), Input::Flag])
+        .max_cases(12)
+        .max_calls(100_000)
+        .setup(|e, c| {
+            world(e);
+            error_doubles(e);
+            e.map(0x0116_f000, 0x1000);
+            if c.word(1) == 0 {
+                engine_core::cxx_exception::write_throw_info(
+                    e,
+                    0x0116_f904,
+                    0,
+                    &[engine_core::cxx_exception::STD_EXCEPTION_NAME],
+                );
+            } else {
+                engine_core::cxx_exception::write_throw_info(e, 0x0116_f904, 0, &[b".?AVOther@@"]);
+            }
+            e.register_double(0x0f20_0010, |_, _| ret(0x1111_0000));
+            e.put_vtable(0x0f20_0100, &[0, 0x0f20_0010]);
+            e.register_double(0x00b1_8860, |e, a| {
+                e.mem.set_u32(a[0] + 0x18, 0xf);
+                Ret::default()
+            });
+            e.register_double(0x00ec_78f1, |e, a| {
+                e.mem.set_u32(a[0], 0x0f20_0100);
+                Ret::default()
+            });
+            e.register_double(0x0044_a730, quiet);
+            e.register_double(0x00ec_7894, |e, a| {
+                engine_core::cxx_exception::throw(e, a[0], a[1])
+            });
+            let errno = block(e, 4, &[2]);
+            e.register_double(0x00ec_85e3, move |_, _| ret(errno));
+            e.register_double(0x00ec_db42, |_, _| ret(0x1234_0000));
+            // The memory form's own callees: the access vector's constructor, growth and clear,
+            // the header check and the buffer free.
+            e.register_double(0x0065_7b50, |e, a| {
+                for i in 0..6 {
+                    e.mem.set_u32(a[0] + 4 * i, 0);
+                }
+                Ret::default()
+            });
+            e.register_double(0x00b0_e200, |e, a| {
+                let storage = e.mem.alloc(a[1].max(8));
+                e.mem.set_u32(a[0] + 0x0c, storage);
+                e.mem.set_u32(a[0] + 0x10, storage + a[1]);
+                e.mem.set_u32(a[0] + 0x14, storage + a[1]);
+                Ret::default()
+            });
+            e.register_double(0x0065_7f60, quiet);
+            e.register_double(0x00b2_b550, |_, _| ret(0));
+            e.register_double(0x00aa_3e40, allocate_double);
+            e.register_double(0x00aa_4060, quiet);
+            let (size, read, finder) = match c.word(0) {
+                0 => (0, 0, 0),
+                1 => (4, 4, 1),
+                2 => (0, 0, 1),
+                3 => (8, 3, 1),
+                4 => (0, 0, 0),
+                _ => (0xffff_ffff, 0, 1),
+            };
+            let file = if finder == 1 {
+                speedtreert_i_file(e, size, read)
+            } else {
+                0
+            };
+            e.register_double(0x00af_df20, move |_, _| ret(file));
+            let filename = if c.word(0) == 0 { 0 } else { block(e, 8, &[]) };
+            vec![speed_tree(e), filename]
         })
         .run()
         .assert_same();
