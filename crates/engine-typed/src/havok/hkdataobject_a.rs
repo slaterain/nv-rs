@@ -1,4 +1,4 @@
-//! `Havok SDK/hkdataobject.cpp`'s handles, the first part: the class handle's constructor,
+//! The Havok SDK's `hkdataobject` handles, the first part: the class handle's constructor,
 //! destructor, null test, name, version, parent and world, the class's member counts and record
 //! lookup, and the object handle's constructor, copy constructor, destructor, handle, class and
 //! keyed record operator. A handle is one word, the pointer to its implementation; a call on it is
