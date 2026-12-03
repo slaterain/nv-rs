@@ -1,4 +1,4 @@
-//! `hkdataobject.cpp`'s handles, second group: `hkDataObject`'s value accessors and setters and its
+//! The `hkdataobject` handles, second group: `hkDataObject`'s value accessors and setters and its
 //! member iteration, forwarded to the implementation object's vtable slots. A handle is one word
 //! (the implementation at +0); a `hkDataObject::Value` is two (the implementation at +0 and the
 //! member at +4). The slots are byte offsets into the implementation's vtable.
