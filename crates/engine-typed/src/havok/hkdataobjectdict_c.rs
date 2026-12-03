@@ -10,6 +10,7 @@
 //! which the exe moves through the x87 with no arithmetic (`FLD`/`FSTP`): [`x87_quiet_bits`] gives
 //! the bits it leaves, the same at either thread's precision.
 
+use super::hkdataobjectdict_a::{array_reserve, router_allocator};
 use crate::image;
 use engine_core::args;
 use engine_core::ptr::Ptr;
@@ -24,26 +25,6 @@ image! {
         0x10 members: Ptr,
         0x14 member_count: i32,
         0x18 capacity_and_flags: u32,
-    }
-}
-
-/// The memory router's allocator (`router + 0x10`), as the translation's `router_allocator`.
-fn router_allocator(e: &mut Engine) -> u32 {
-    let router = e.call(0x00c8_5750, &args![]).u32();
-    e.mem.u32(router.wrapping_add(0x10))
-}
-
-/// `hkArray::reserve` growth as the exe inlines it: when the capacity (without its flag bits) is
-/// below `wanted`, `hkArrayUtil::_reserve` gets the larger of `wanted` and twice the capacity.
-fn array_reserve(e: &mut Engine, array: u32, wanted: i32, element_size: u32) {
-    let allocator = router_allocator(e);
-    let capacity = (e.mem.u32(array.wrapping_add(8)) & 0x3fff_ffff) as i32;
-    if capacity < wanted {
-        let new_capacity = capacity.wrapping_add(capacity).max(wanted);
-        e.call(
-            0x00c9_08c0,
-            &args![allocator, array, new_capacity, element_size],
-        );
     }
 }
 
