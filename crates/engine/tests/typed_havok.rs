@@ -5618,10 +5618,9 @@ fn handle(e: &mut Engine, implementation: u32) -> u32 {
     block(e, 4, &[implementation])
 }
 
-/// An implementation (0x20 bytes) whose vtable slots are stand-ins answering `answer` (the word at
-/// +4), with the 16-bit count `small` at +6 and the 32-bit count `big` at +8.
-fn implementation(e: &mut Engine, answer: u32, small: u16, big: u32) -> u32 {
-    let o = object(e, 0x20, &[], &[answer, big]);
+/// An implementation with the reference counts used by the handle constructors and destructor.
+fn counted_implementation(e: &mut Engine, small: u16, big: u32) -> u32 {
+    let o = object(e, 0x20, &[], &[0x5678, big]);
     e.mem.set_u16(o + 6, small);
     o
 }
@@ -5684,7 +5683,7 @@ fn havok_data_class_get_name() {
     .inputs(&[Input::Word])
     .setup(|e, c| {
         world(e);
-        let implementation = implementation(e, c.word(0), 1, 1);
+        let implementation = object(e, 0x20, &[], &[c.word(0)]);
         vec![handle(e, implementation)]
     })
     .run()
@@ -5701,7 +5700,7 @@ fn havok_data_class_get_version() {
     .inputs(&[Input::Word])
     .setup(|e, c| {
         world(e);
-        let implementation = implementation(e, c.word(0), 1, 1);
+        let implementation = object(e, 0x20, &[], &[c.word(0)]);
         vec![handle(e, implementation)]
     })
     .run()
@@ -5718,7 +5717,7 @@ fn havok_data_class_get_parent() {
     .inputs(&[Input::Word])
     .setup(|e, c| {
         world(e);
-        let implementation = implementation(e, c.word(0), 1, 1);
+        let implementation = object(e, 0x20, &[], &[c.word(0)]);
         let this = handle(e, implementation);
         let out = block(e, 8, &[0x7777_7777; 2]);
         vec![this, out]
@@ -5737,7 +5736,7 @@ fn havok_data_class_get_world() {
     .inputs(&[Input::Word])
     .setup(|e, c| {
         world(e);
-        let implementation = implementation(e, c.word(0), 1, 1);
+        let implementation = object(e, 0x20, &[], &[c.word(0)]);
         vec![handle(e, implementation)]
     })
     .run()
@@ -5754,7 +5753,7 @@ fn havok_data_class_get_num_declared_members() {
     .inputs(&[Input::Of(&[0, 1, 0x7fff_ffff, 0x8000_0000, 0xffff_ffff])])
     .setup(|e, c| {
         world(e);
-        let implementation = implementation(e, c.word(0), 1, 1);
+        let implementation = object(e, 0x20, &[], &[c.word(0)]);
         vec![handle(e, implementation)]
     })
     .run()
@@ -5772,7 +5771,7 @@ fn havok_data_object_member_at() {
     .inputs(&[Input::Of(&[0, 1, 0xffff_ffff])])
     .setup(|e, c| {
         world(e);
-        let implementation = implementation(e, 0x1234_5678, 1, 1);
+        let implementation = object(e, 0x20, &[], &[0x1234_5678]);
         let this = handle(e, implementation);
         let record = block(e, 0x14, &[0x5555_5555; 5]);
         vec![this, c.word(0), record]
@@ -5791,7 +5790,7 @@ fn havok_data_class_get_num_members() {
     .inputs(&[Input::Of(&[0, 1, 0x7fff_ffff, 0x8000_0000, 0xffff_ffff])])
     .setup(|e, c| {
         world(e);
-        let implementation = implementation(e, c.word(0), 1, 1);
+        let implementation = object(e, 0x20, &[], &[c.word(0)]);
         vec![handle(e, implementation)]
     })
     .run()
@@ -5808,7 +5807,7 @@ fn havok_data_class_word_at() {
     .inputs(&[Input::Word])
     .setup(|e, c| {
         world(e);
-        let implementation = implementation(e, 0x1234_5678, 1, 1);
+        let implementation = object(e, 0x20, &[], &[0x1234_5678]);
         let this = handle(e, implementation);
         vec![this, c.word(0)]
     })
@@ -5834,7 +5833,7 @@ fn havok_data_object_constructor() {
         let implementation = if c.word(0) == 0 {
             0
         } else {
-            implementation(e, 0x1234_5678, c.word(2) as u16, c.word(1))
+            counted_implementation(e, c.word(2) as u16, c.word(1))
         };
         vec![handle(e, 0x9999_9999), implementation]
     })
@@ -5860,7 +5859,7 @@ fn havok_data_object_constructor_copy() {
         let implementation = if c.word(0) == 0 {
             0
         } else {
-            implementation(e, 0x1234_5678, c.word(2) as u16, c.word(1))
+            counted_implementation(e, c.word(2) as u16, c.word(1))
         };
         vec![handle(e, 0x9999_9999), handle(e, implementation)]
     })
@@ -5887,7 +5886,7 @@ fn havok_data_object_destructor() {
         let implementation = if c.word(0) == 0 {
             0
         } else {
-            implementation(e, 0x1234_5678, c.word(2) as u16, c.word(1))
+            counted_implementation(e, c.word(2) as u16, c.word(1))
         };
         vec![handle(e, implementation)]
     })
@@ -5935,7 +5934,7 @@ fn havok_data_object_get_class() {
     .inputs(&[Input::Word])
     .setup(|e, c| {
         world(e);
-        let implementation = implementation(e, c.word(0), 1, 1);
+        let implementation = object(e, 0x20, &[], &[c.word(0)]);
         let this = handle(e, implementation);
         let out = block(e, 8, &[0x7777_7777; 2]);
         vec![this, out]
@@ -5955,7 +5954,7 @@ fn havok_data_object_operator() {
     .inputs(&[Input::Word])
     .setup(|e, c| {
         world(e);
-        let implementation = implementation(e, 0x1234_5678, 1, 1);
+        let implementation = object(e, 0x20, &[], &[0x1234_5678]);
         let this = handle(e, implementation);
         let out = block(e, 0x14, &[0x7777_7777; 5]);
         vec![this, out, c.word(0)]
