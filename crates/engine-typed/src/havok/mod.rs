@@ -80,6 +80,7 @@ pub mod hkdataobject_b;
 pub mod hkdataobject_c;
 pub mod hkdataobjectdict_a;
 pub mod hkdataobjectdict_b;
+pub mod hkdataobjectdict_c;
 pub mod keyframe;
 pub mod maths;
 pub mod mopp;
@@ -309,5 +310,16 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00dc_9ab0, hkdataobjectdict_b::vec_array_implementation_as_vec(u32, i32) -> u32),
         entry!(0x00dc_a5c0, hkdataobjectdict_b::real_array_implementation_as_real(u32, i32) -> f64),
         entry!(0x00dc_ac10, hkdataobjectdict_b::hk_data_class_dict_get_name(Ptr) -> u32),
+        entry!(0x00dc_9530, hkdataobjectdict_c::hk_data_object_dict_is_valid(Ptr<hkdataobjectdict_c::HkDataObjectDict>, i32) -> bool),
+        entry!(0x00dc_9540, hkdataobjectdict_c::hk_data_object_dict_get_member_name(Ptr<hkdataobjectdict_c::HkDataObjectDict>, i32) -> u32),
+        entry!(0x00dc_a290, hkdataobjectdict_c::int_array_implementation_set_int(u32, i32, i32)),
+        entry!(0x00dc_a2b0, hkdataobjectdict_c::int_array_implementation_as_int64(u32, i32) -> u64),
+        entry!(0x00dc_a360, hkdataobjectdict_c::int_array_implementation_set_all_ov2(u32, u32, i32)),
+        entry!(0x00dc_a5d0, hkdataobjectdict_c::real_array_implementation_set_real(u32, i32, f32)),
+        entry!(0x00dc_a750, hkdataobjectdict_c::byte_array_implementation_deleting_destructor(u32, u8) -> u32),
+        entry!(0x00dc_a7b0, hkdataobjectdict_c::int_array_implementation_deleting_destructor(u32, u8) -> u32),
+        entry!(0x00dc_b0d0, hkdataobjectdict_c::hk_data_object_dict_get_handle(u32, u32) -> u32),
+        entry!(0x00dc_b190, hkdataobjectdict_c::struct_array_object_get_member_name(u32, i32) -> u32),
+        entry!(0x00dc_bbf0, hkdataobjectdict_c::hk_data_object_dict_as_array(Ptr<hkdataobjectdict_c::HkDataObjectDict>, u32) -> u32),
     ]
 }
