@@ -16,7 +16,8 @@ use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_typed::havok::{
     self, agents, bodies, bounds, casts, filter, gsk, height_field, hkdataobject_a, hkdataobject_b,
-    hkdataobject_c, keyframe, maths, mopp, motion, objects, shapes, solver, world,
+    hkdataobject_c, hkdataobjectdict_a, keyframe, maths, mopp, motion, objects, shapes, solver,
+    world,
 };
 use std::cell::Cell;
 
@@ -6496,6 +6497,251 @@ fn havok_data_array_value_as_int() {
         let implementation = data_implementation(e, 0, 0);
         e.mem.set_u32(implementation + 4, 0x6161);
         vec![data_handle(e, implementation, 0xbb)]
+    })
+    .run()
+    .assert_same();
+}
+// ---- The Havok data objects' array implementations ----
+
+/// A `this` object (0x20 bytes) whose embedded `hkArray` at `+0xc` is `data`/`size`/`flags`; the
+/// words around it a pattern.
+fn this_array(e: &mut Engine, size: u32, capacity: u32, owned: bool) -> u32 {
+    let data = block(e, 0x40, &[0x6666_6666; 16]);
+    let flags = if owned {
+        capacity
+    } else {
+        capacity | 0x8000_0000
+    };
+    let this = block(e, 0x20, &[0x5555_5555; 8]);
+    e.mem.set_u32(this + 0xc, data);
+    e.mem.set_u32(this + 0x10, size);
+    e.mem.set_u32(this + 0x14, flags);
+    this
+}
+
+#[test]
+fn havok_vec_array_clear() {
+    // What the count held.
+    Diff::new(entry!(
+        0x00dc_9b10,
+        hkdataobjectdict_a::vec_array_implementation_clear(u32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 0x1234_5678, u32::MAX])])
+    .setup(|e, c| {
+        world(e);
+        let this = block(e, 0x20, &[0x5555_5555; 8]);
+        e.mem.set_u32(this + 0x10, c.word(0));
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_fn_00dc9bc0() {
+    Diff::new(entry!(0x00dc_9bc0, hkdataobjectdict_a::fn_00dc9bc0() -> u32))
+        .hk()
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_array_of_tuples_view_get_size() {
+    // The array's tuple size.
+    Diff::new(entry!(
+        0x00dc_6fe0,
+        hkdataobjectdict_a::array_of_tuples_view_get_size(Ptr) -> i32
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 7, 0xffff_ffff])])
+    .setup(|e, c| {
+        world(e);
+        let tuples = block(e, 0x28, &[0x5555_5555; 10]);
+        e.mem.set_i32(tuples + 0x24, c.word(0) as i32);
+        let view = block(e, 0x14, &[0x4444_4444; 5]);
+        e.mem.set_u32(view + 0xc, tuples);
+        vec![view]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_object_array_set_size() {
+    // The starting size; the capacity word (owned or not); the new size.
+    Diff::new(entry!(
+        0x00dc_9bd0,
+        hkdataobjectdict_a::basic_array_implementation_object_set_size(u32, i32)
+    ))
+    .hk()
+    .inputs(&[
+        Input::Of(&[0, 2, 5]),
+        Input::Of(&[0x8000_0004, 2, 8]),
+        Input::Of(&[1, 4, 6]),
+    ])
+    .setup(|e, c| {
+        batch_world(e);
+        e.register(0x00ec_44d0, words_slot);
+        let this = this_array(
+            e,
+            c.word(0),
+            c.word(1) & 0x3fff_ffff,
+            c.word(1) & 0x8000_0000 == 0,
+        );
+        vec![this, c.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_u8_array_reserve() {
+    // The capacity word (owned or not); the count.
+    Diff::new(entry!(
+        0x00dc_9cd0,
+        hkdataobjectdict_a::basic_array_implementation_u8_reserve(u32, i32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0x8000_0004, 2, 8]), Input::Of(&[0, 3, 6])])
+    .setup(|e, c| {
+        batch_world(e);
+        e.register(0x00ec_44d0, words_slot);
+        let this = this_array(e, 1, c.word(0) & 0x3fff_ffff, c.word(0) & 0x8000_0000 == 0);
+        vec![this, c.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_i64_array_reserve() {
+    // The capacity word (owned or not); the count.
+    Diff::new(entry!(
+        0x00dc_9d70,
+        hkdataobjectdict_a::basic_array_implementation_i64_reserve(u32, i32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0x8000_0004, 2, 8]), Input::Of(&[0, 3, 6])])
+    .setup(|e, c| {
+        batch_world(e);
+        e.register(0x00ec_44d0, words_slot);
+        let this = this_array(e, 1, c.word(0) & 0x3fff_ffff, c.word(0) & 0x8000_0000 == 0);
+        vec![this, c.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_object_array_reserve() {
+    // The capacity word (owned or not); the count.
+    Diff::new(entry!(
+        0x00dc_9e20,
+        hkdataobjectdict_a::basic_array_implementation_object_reserve(u32, i32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0x8000_0004, 2, 8]), Input::Of(&[0, 3, 6])])
+    .setup(|e, c| {
+        batch_world(e);
+        e.register(0x00ec_44d0, words_slot);
+        let this = this_array(e, 1, c.word(0) & 0x3fff_ffff, c.word(0) & 0x8000_0000 == 0);
+        vec![this, c.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_pointer_array_as_object() {
+    // The element index.
+    Diff::new(entry!(
+        0x00dc_a080,
+        hkdataobjectdict_a::pointer_array_implementation_as_object(u32, i32) -> u32
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1, 3])])
+    .setup(|e, c| {
+        world(e);
+        let data = block(
+            e,
+            0x10,
+            &[0x1111_1111, 0x2222_2222, 0x3333_3333, 0x4444_4444],
+        );
+        let this = block(e, 0x10, &[0x5555_5555, 0, 0, 0]);
+        e.mem.set_u32(this + 0xc, data);
+        vec![this, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_byte_array_as_int() {
+    // The element index.
+    Diff::new(entry!(
+        0x00dc_a1e0,
+        hkdataobjectdict_a::byte_array_implementation_as_int(u32, i32) -> u32
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1, 3])])
+    .setup(|e, c| {
+        world(e);
+        let data = block(e, 4, &[0x807f_ff00]);
+        let this = block(e, 0x10, &[0x5555_5555, 0, 0, 0]);
+        e.mem.set_u32(this + 0xc, data);
+        vec![this, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_byte_array_set_int() {
+    // The element index; the value (its low byte).
+    Diff::new(entry!(
+        0x00dc_a1f0,
+        hkdataobjectdict_a::byte_array_implementation_set_int(u32, i32, u8)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1, 3]), Input::Of(&[0, 0x80, 0xffff_ff12])])
+    .setup(|e, c| {
+        world(e);
+        let data = block(e, 4, &[0x807f_ff00]);
+        let this = block(e, 0x10, &[0x5555_5555, 0, 0, 0]);
+        e.mem.set_u32(this + 0xc, data);
+        vec![this, c.word(0), c.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_int_array_as_int() {
+    // The element index.
+    Diff::new(entry!(
+        0x00dc_a280,
+        hkdataobjectdict_a::int_array_implementation_as_int(u32, i32) -> u32
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1, 2])])
+    .setup(|e, c| {
+        world(e);
+        let data = block(
+            e,
+            0x18,
+            &[
+                0x1111_1111,
+                0xaaaa_aaaa,
+                0x2222_2222,
+                0xbbbb_bbbb,
+                0x3333_3333,
+                0xcccc_cccc,
+            ],
+        );
+        let this = block(e, 0x10, &[0x5555_5555, 0, 0, 0]);
+        e.mem.set_u32(this + 0xc, data);
+        vec![this, c.word(0)]
     })
     .run()
     .assert_same();
