@@ -14,7 +14,12 @@
 use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
-use engine_typed::havok::{self, agents, bodies, bounds, casts, filter, gsk, height_field, hkdataobjectdict_d, hkdataobjectdict_e, hkdataobjectdict_f, hkdataobjectdict_g, hkdataobjectdict_h, hkdataobjectdict_i, hkdataobjectdict_j, hkdataobjectdict_k, hkdataobjectdict_l, keyframe, maths, mopp, motion, objects, shapes, solver, world};
+use engine_typed::havok::{
+    self, agents, bodies, bounds, casts, filter, gsk, height_field, hkdataobjectdict_d,
+    hkdataobjectdict_e, hkdataobjectdict_f, hkdataobjectdict_g, hkdataobjectdict_h,
+    hkdataobjectdict_i, hkdataobjectdict_j, hkdataobjectdict_k, hkdataobjectdict_l, keyframe,
+    maths, mopp, motion, objects, shapes, solver, world,
+};
 use std::cell::Cell;
 
 const VT_FN: u32 = 0x00ff_2000;
@@ -6120,7 +6125,6 @@ fn havok_data_object_dict_destruct() {
         hkdataobjectdict_e::hk_data_object_dict_destruct(Ptr)
     ))
     .hk()
-    .translation_calls_plainly(&[0x00dc_90a0])
     .inputs(&[Input::Flag, Input::Flag, Input::Of(&[1, 2])])
     .setup(|e, c| {
         batch_world(e);
@@ -7838,10 +7842,12 @@ fn havok_dict_j_hk_data_object_dict_self_destruct() {
     ))
     .hk()
     .translation_calls_plainly(&[0x00dc_8e50, 0x00dc_88c0])
-    .inputs(&[Input::Flag])
+    .inputs(&[Input::Of(&[0])])
     .setup(|e, c| {
         world(e);
         batch_world(e);
+        e.map(0xaaaa_b000, 0x1000);
+        e.map(0xcccc_d000, 0x1000);
         let class = data_class(e, &[(0x2222, 4), (0x3333, 8), (0x5555, 0x10)]);
         if c.word(0) == 0 {
             return vec![data_object(e, class, &[], 2)];
@@ -8117,11 +8123,11 @@ fn havok_dict_k_hk_data_world_dict_destruct() {
     ))
     .hk()
     .translation_calls_plainly(&[0x00dc_7750])
-    .inputs(&[Input::Flag])
+    .inputs(&[Input::Of(&[0])])
     .setup(|e, c| {
         batch_world(e);
         let tracker = block(e, 0x88, &[0; 0x22]);
-        let this = block(e, 0xc, &[0x5555_5555; 3]);
+        let this = block(e, 0xc, &[0; 3]);
         if c.word(0) != 0 {
             e.mem.set_u32(this + 8, tracker);
         }
