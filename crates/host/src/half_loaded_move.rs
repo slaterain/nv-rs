@@ -1480,6 +1480,15 @@ mod tests {
     const CLASS_VTABLES: [u32; 4] = [HIGH_VTABLE, 0x00d4_0000, 0x00d5_0000, LOW_VTABLE];
     const CLASS_LOADS: [u32; 4] = [0x00d9_0400, 0x00d9_0500, 0x00d9_0600, 0x00d9_0700];
     const CLASS_READS: [u32; 4] = [7, 5, 2, 3];
+    /// Each level's size and constructor in FalloutNV.exe (`009320e0`'s cases: high, middle-high,
+    /// middle-low, low), written out here and not read from [`PROCESS_MAKERS`], so a table entry
+    /// at the wrong level makes the wrong class or a block of the wrong size.
+    const CLASS_MAKERS: [(u32, u32); 4] = [
+        (0x46c, 0x008d_7510),
+        (0x25c, 0x0091_3fe0),
+        (200, 0x0092_c950),
+        (0xb4, 0x0090_6dc0),
+    ];
 
     /// How the next-read test's actor is moved during its load: not at all, its process swapped
     /// for one of another level inside the reference's load (what any move leaves), or moved to
@@ -1492,11 +1501,12 @@ mod tests {
     }
 
     /// What the next-read test saw: the next byte read after the load, the `this` of each process
-    /// load with its vtable, the actor's process before and after the load, and whether the
-    /// actor's entry was gone after it.
+    /// load with its vtable, each block `operator new` gave with its size, the actor's process
+    /// before and after the load, and whether the actor's entry was gone after it.
     struct NextRead {
         next: u8,
         loads: Vec<(u32, u32)>,
+        blocks: Vec<(u32, u32)>,
         old: u32,
         now: u32,
         gone: bool,
@@ -1505,8 +1515,9 @@ mod tests {
     /// The next byte a caller reads after the row's `LoadGame` (as `Actor::LoadGame` does right
     /// after `00932a00`) for an actor saved at level `saved` whose process is at that level when
     /// the load starts, moved during it as `moved` says. Each level's maker (`009320e0`'s
-    /// constructor, [`PROCESS_MAKERS`]) is a stub that makes that level's test class, and each
-    /// class's load a stub reading its own count. That each real class's load reads as many bytes
+    /// constructor, [`CLASS_MAKERS`]) is a stub that makes that level's test class, and each
+    /// class's load a stub reading its own count; each block `operator new` gives is kept with its
+    /// size. That each real class's load reads as many bytes
     /// into a fresh scratch as into the actor's own process is by reading: their reads depend only
     /// on the buffer's version and change flags ([`scratch_process_load`]).
     fn next_read(saved: usize, moved: Moved) -> NextRead {
@@ -1531,7 +1542,7 @@ mod tests {
                 Ret::default()
             });
             let level_word = level as u32;
-            w.e.register_double(PROCESS_MAKERS[level].1, move |e, a| {
+            w.e.register_double(CLASS_MAKERS[level].1, move |e, a| {
                 e.mem.set_u32(a[0], vtable);
                 e.mem.set_u32(a[0] + PROCESS_LEVEL, level_word);
                 if level_word == 0 {
@@ -1541,6 +1552,13 @@ mod tests {
                 a[0].into_ret()
             });
         }
+        let blocks: Rc<RefCell<Vec<(u32, u32)>>> = Rc::default();
+        let made = blocks.clone();
+        w.e.register_double(OPERATOR_NEW, move |e, a| {
+            let block = e.mem.alloc(a[0]);
+            made.borrow_mut().push((block, a[0]));
+            block.into_ret()
+        });
         w.e.mem.set_u32(old, CLASS_VTABLES[saved]);
         w.e.mem.set_u32(old + PROCESS_LEVEL, saved as u32);
         let data: Vec<u8> = std::iter::once(saved as u8).chain(10..90).collect();
@@ -1572,9 +1590,11 @@ mod tests {
         let now = w.process();
         forget(&w.e, actor);
         let loads = loads.borrow().clone();
+        let blocks = blocks.borrow().clone();
         NextRead {
             next,
             loads,
+            blocks,
             old,
             now,
             gone,
@@ -1618,6 +1638,11 @@ mod tests {
                 assert!(
                     scratch != moved.old && scratch != moved.now,
                     "level {saved}, {how:?}: not the actor's process"
+                );
+                assert!(
+                    moved.blocks.contains(&(scratch, CLASS_MAKERS[saved].0)),
+                    "level {saved}, {how:?}: a block of the saved class's size {:x?}",
+                    moved.blocks
                 );
                 assert_eq!(moved.next, unmoved.next, "level {saved}, {how:?}");
             }
