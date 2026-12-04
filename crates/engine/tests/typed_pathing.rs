@@ -46180,6 +46180,7 @@ fn oc_vertex_scrap_array_ctor() {
         obstacle_cutter::vertex_scrap_array_ctor(Ptr, u32, u32, u32) -> Ptr
     ))
     .common()
+    .goes_by_address(&[0x0072_6bf0])
     .plain(0x006b_f7d0)
     .inputs(&[
         Input::Of(&[0, 0x5000]),
@@ -46207,6 +46208,7 @@ fn oc_edge_scrap_array_ctor() {
         obstacle_cutter::edge_scrap_array_ctor(Ptr, u32, u32, u32) -> Ptr
     ))
     .common()
+    .goes_by_address(&[0x0072_6bf0])
     .plain(0x006b_fa10)
     .inputs(&[
         Input::Of(&[0, 0x5000]),
@@ -46944,6 +46946,7 @@ fn oc_edge_handle_remove() {
         obstacle_cutter::edge_handle_array_remove(Ptr, u32, u8)
     ))
     .common()
+    .goes_by_address(&[0x00ec_7230])
     .plain(0x0061_bf70)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4]), Input::Flag])
     .setup(|e, case| {
