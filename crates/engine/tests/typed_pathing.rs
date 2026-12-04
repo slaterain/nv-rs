@@ -15928,6 +15928,7 @@ fn clear_54() {
         .inputs(&[Input::Of(&[0, 0x2000]), Input::Of(&[0, 1])])
         .setup(|e, case| {
             stand_ins(e);
+            e.mem.map(0x2000, 0x1000);
             // The native `006dc4d0` runs the element destructor `006d32c0`.
             let a = array(e, case.word(0), 3, 8);
             vec![a, case.word(1)]
@@ -15949,6 +15950,7 @@ fn construct_bde0() {
         ])
         .setup(|e, case| {
             stand_ins(e);
+            e.mem.map(0x4000, 0x8000);
             vec![case.word(0), case.word(1), case.word(2)]
         })
         .run()
@@ -15968,6 +15970,7 @@ fn destruct_bde0() {
         ])
         .setup(|e, case| {
             stand_ins(e);
+            e.mem.map(0x4000, 0x8000);
             // The native `006dc4d0` runs the element destructor `006d32c0`.
             vec![case.word(0), case.word(1), case.word(2)]
         })
@@ -16738,6 +16741,7 @@ fn push_bfd40() {
     Diff::new(entry!(0x006b_fd40, arrays::push_bfd40(Ptr<_>) -> u32))
         .common()
         .plain(0x006b_fd40)
+        .goes_by_address(&[0x00ec_7230])
         .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 4])])
         .setup(|e, case| {
             stand_ins(e);
@@ -17056,6 +17060,7 @@ fn add_slot_dc260() {
     Diff::new(entry!(0x006d_c260, arrays::add_slot_dc260(Ptr<_>) -> u32))
         .common()
         .plain(0x006d_c260)
+        .goes_by_address(&[0x00ec_7230])
         .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 4])])
         .setup(|e, case| {
             stand_ins(e);
@@ -17101,6 +17106,7 @@ fn push_float() {
     Diff::new(entry!(0x006d_c320, arrays::push_float(Ptr<_>, Ptr) -> u32))
         .common()
         .plain(0x006d_c320)
+        .goes_by_address(&[0x0072_6bf0])
         .inputs(&[Input::Of(&[0x3f80_0000, 0x7f80_0001])])
         .setup(|e, case| {
             stand_ins(e);
@@ -17192,6 +17198,7 @@ fn add_slot_dc500() {
     Diff::new(entry!(0x006d_c500, arrays::add_slot_dc500(Ptr<_>) -> u32))
         .common()
         .plain(0x006d_c500)
+        .goes_by_address(&[0x00ec_7230])
         .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 4])])
         .setup(|e, case| {
             stand_ins(e);
