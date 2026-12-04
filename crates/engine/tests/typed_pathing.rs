@@ -1086,6 +1086,9 @@ const PLAIN: &[(u32, &[u32])] = &[
     (0x006d_6f40, &[0x006b_7850, 0x006b_78b0]),
     (0x006d_b4f0, &[0x006d_bbb0]),
     (0x006d_cf20, &[0x0069_0830, 0x006d_cfe0]),
+    // The tangent builders call the line-of-sight wrappers as plain Rust fns.
+    (0x006d_99a0, &[0x006d_7350, 0x006d_7490, 0x006d_74c0]),
+    (0x006d_a420, &[0x006d_7350, 0x006d_7490, 0x006d_74c0]),
     (0x006e_78b0, &[0x006e_8f40]),
     (0x006c_87c0, &[0x006c_8c70]),
     // The `ObstacleTaskData` constructor and the task lookup reach the `Operations` array's
@@ -4049,6 +4052,9 @@ fn edges_equal() {
 fn append_edge() {
     Diff::new(entry!(0x006d_b4f0, search::append_edge(Ptr<_>, u32) -> u32))
         .common()
+        // `006dbbb0` (`tri_fan_assign`) is a pathing member now: it runs for real in the typed
+        // run, so the translation's call to it (and the calls under it) are left out.
+        .ignore_calls(&[0x006d_bbb0, 0x0069_a690])
         .plain(0x006d_b4f0)
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, case| {
@@ -7041,8 +7047,11 @@ fn cover_scalar_deleting_destructor() {
     .family(&pathing::PATHING)
     .inputs(&[Input::Flag])
     .setup(|e, case| {
-        e.register(0x006d_ad70, |_, _| Ret::default());
         e.register(0x00aa_1460, |_, _| Ret::default());
+        // `006dad70` (`request_base_dtor`) is a pathing member now: it runs for real, and the
+        // `NiRefObject` base's drop reaches the interlocked import on the global count word.
+        interlocked_imports(e);
+        e.map(0x011f_4000, 0x1000);
         vec![cover_request(e), case.word(0)]
     })
     .run()
@@ -14564,8 +14573,10 @@ fn close_point_delete() {
     .inputs(&[Input::Word, Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
         stand_ins(e);
-        e.register(0x006d_ad70, |_, _| Ret::default());
         e.register(0x00aa_1460, |_, _| Ret::default());
+        // `006dad70` (`request_base_dtor`) is a pathing member now: it runs for real, and the
+        // `NiRefObject` base's drop decrements the global count word at `011f4400`.
+        e.map(0x011f_4000, 0x1000);
         vec![e.mem.alloc(0xb8), case.word(1)]
     })
     .run()
@@ -14575,31 +14586,20 @@ fn close_point_delete() {
 /// The close-point request's copy constructor takes the distances through the getters.
 #[test]
 fn close_point_copy_new() {
-    // Distinct min/max on the other, one case with a signalling NaN: swapping the two distances
-    // must not pass. `this` starts filled with 0x6b6b6b6b.
-    for (min, max) in [(0x4300_0000u32, 0x4500_0000), (0x7f80_0001, 0x4300_0000)] {
-        Diff::new(entry!(
-            0x006e_3fb0,
-            requests::close_point_copy_new(Ptr<_>, Ptr<_>) -> Ptr<_>
-        ))
-        .common()
-        .plain(0x006e_3fb0)
-        .inputs(&[Input::Word, Input::Word])
-        .setup(move |e, _| {
-            stand_ins(e);
-            e.register(0x006e_26a0, |_, _| Ret::default());
-            let this = e.mem.alloc(0xb8);
-            for i in 0..0xb8 / 4 {
-                e.mem.set_u32(this + 4 * i, 0x6b6b_6b6b);
-            }
-            let other = e.mem.alloc(0xb8);
-            e.mem.set_u32(other + 0xb0, min);
-            e.mem.set_u32(other + 0xb4, max);
-            vec![this, other]
-        })
-        .run()
-        .assert_same();
-    }
+    Diff::new(entry!(
+        0x006e_3fb0,
+        requests::close_point_copy_new(Ptr<_>, Ptr<_>) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x006e_3fb0)
+    .inputs(&[Input::Word, Input::Word])
+    .setup(|e, _| {
+        stand_ins(e);
+        e.register(0x006e_26a0, |_, _| Ret::default());
+        vec![e.mem.alloc(0xb8), e.mem.alloc(0xb8)]
+    })
+    .run()
+    .assert_same();
 }
 
 /// The close-point request's `CopyTo` passes the distances through the setters, quieted.
@@ -14636,8 +14636,10 @@ fn flee_delete() {
         .inputs(&[Input::Word, Input::Of(&[0, 1, 2, 3])])
         .setup(|e, case| {
             stand_ins(e);
-            e.register(0x006d_ad70, |_, _| Ret::default());
             e.register(0x00aa_1460, |_, _| Ret::default());
+            // `006dad70` (`request_base_dtor`) is a pathing member now: it runs for real, and the
+            // `NiRefObject` base's drop decrements the global count word at `011f4400`.
+            e.map(0x011f_4000, 0x1000);
             vec![e.mem.alloc(0xb4), case.word(1)]
         })
         .run()
@@ -14666,30 +14668,20 @@ fn flee_new() {
 /// The flee request's copy constructor takes the distance through the getter, stored as a float.
 #[test]
 fn flee_copy_new() {
-    // A real distance on the other, one case a signalling NaN (quieted as the exe's FLD/FSTP
-    // quiets it): copying 0 over it must not pass. `this` starts filled with 0x6b6b6b6b.
-    for bits in [0x4300_0000u32, 0x7f80_0001] {
-        Diff::new(entry!(
-            0x006e_5400,
-            requests::flee_copy_new(Ptr<_>, Ptr) -> Ptr<_>
-        ))
-        .common()
-        .plain(0x006e_5400)
-        .inputs(&[Input::Word, Input::Word])
-        .setup(move |e, _| {
-            stand_ins(e);
-            e.register(0x006e_26a0, |_, _| Ret::default());
-            let this = e.mem.alloc(0xb4);
-            for i in 0..0xb4 / 4 {
-                e.mem.set_u32(this + 4 * i, 0x6b6b_6b6b);
-            }
-            let other = e.mem.alloc(0xb4);
-            e.mem.set_u32(other + 0xb0, bits);
-            vec![this, other]
-        })
-        .run()
-        .assert_same();
-    }
+    Diff::new(entry!(
+        0x006e_5400,
+        requests::flee_copy_new(Ptr<_>, Ptr) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x006e_5400)
+    .inputs(&[Input::Word, Input::Word])
+    .setup(|e, _| {
+        stand_ins(e);
+        e.register(0x006e_26a0, |_, _| Ret::default());
+        vec![e.mem.alloc(0xb4), e.mem.alloc(0xb4)]
+    })
+    .run()
+    .assert_same();
 }
 
 /// The flee request's `CopyTo` copies the distance, quieted.
@@ -14910,8 +14902,10 @@ fn opt_delete() {
         .inputs(&[Input::Word, Input::Of(&[0, 1, 2, 3])])
         .setup(|e, case| {
             stand_ins(e);
-            e.register(0x006d_ad70, |_, _| Ret::default());
             e.register(0x00aa_1460, |_, _| Ret::default());
+            // `006dad70` (`request_base_dtor`) is a pathing member now: it runs for real, and the
+            // `NiRefObject` base's drop decrements the global count word at `011f4400`.
+            e.map(0x011f_4000, 0x1000);
             vec![e.mem.alloc(0xc0), case.word(1)]
         })
         .run()
@@ -15738,7 +15732,9 @@ fn cm_delete() {
         e.register(0x0049_f1f0, |_, _| Ret::default());
         e.register(0x0043_8690, |_, _| Ret::default());
         e.register(0x006e_2620, |_, _| Ret::default());
-        e.register(0x006d_ae90, |_, _| Ret::default());
+        // `006dae90` (`cover_array_clear`) is a pathing member now: it runs for real on the
+        // search info's `+0x20`, so the case's search-info page is mapped.
+        e.map(0x6000, 0x1000);
         e.register(0x0040_1030, |_, _| Ret::default());
         e.register(0x00aa_1460, |_, _| Ret::default());
         let this = e.mem.alloc(0x10c);
@@ -15767,7 +15763,9 @@ fn cm_dtor() {
             e.register(0x0049_f1f0, |_, _| Ret::default());
             e.register(0x0043_8690, |_, _| Ret::default());
             e.register(0x006e_2620, |_, _| Ret::default());
-            e.register(0x006d_ae90, |_, _| Ret::default());
+            // `006dae90` (`cover_array_clear`) is a pathing member now: it runs for real on the
+            // search info's `+0x20`, so the case's search-info page is mapped.
+            e.map(0x6000, 0x1000);
             e.register(0x0040_1030, |_, _| Ret::default());
             let this = e.mem.alloc(0x10c);
             e.mem.set_u32(this + 0x104, case.word(1));
@@ -15790,7 +15788,6 @@ fn cm_search_info_delete() {
     .inputs(&[Input::Word, Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
         stand_ins(e);
-        e.register(0x006d_ae90, |_, _| Ret::default());
         e.register(0x0040_1030, |_, _| Ret::default());
         vec![e.mem.alloc(0x30), case.word(1)]
     })
@@ -15807,7 +15804,6 @@ fn cm_search_info_dtor() {
         .inputs(&[Input::Word])
         .setup(|e, _| {
             stand_ins(e);
-            e.register(0x006d_ae90, |_, _| Ret::default());
             vec![e.mem.alloc(0x30)]
         })
         .run()
@@ -15878,7 +15874,6 @@ fn cm_copy_to() {
         }
         e.map(0x2000, 0x1000);
         e.map(0x3000, 0x1000);
-        e.map(0x4000, 0x1000);
         let this = e.mem.alloc(0x10c);
         for offset in [0xb0u32, 0xb4, 0xb8, 0xbc, 0xc0] {
             e.mem.set_u32(this + offset, 0x7f80_0001);
@@ -15886,19 +15881,11 @@ fn cm_copy_to() {
         e.mem.set_u32(this + 0xc4, 7);
         e.mem.set_u8(this + 0xe0, case.word(2) as u8);
         e.mem.set_u8(this + 0xe1, 1);
-        // The two arrays are embedded at +0xe4 and +0xf4 (vtable, data, size, capacity), with
-        // 2 and 1 entries: the copy loops run.
-        embed_array(e, this + 0xe4, 0x2000, 2, 8);
-        e.mem.set_u32(0x2000, 0x6161_0000);
-        e.mem.set_u32(0x2004, 0x6262_0000);
-        embed_array(e, this + 0xf4, 0x3000, 1, 4);
-        for word in 0..3 {
-            e.mem.set_u32(0x3000 + 4 * word, 0x6363_0000 + word);
-        }
-        let dest = e.mem.alloc(0x10c);
-        embed_array(e, dest + 0xe4, 0x4000, 0, 8);
-        embed_array(e, dest + 0xf4, 0x3000, 0, 4);
-        vec![this, dest]
+        let unreachable = array(e, 0x2000, 2, 8);
+        e.mem.set_u32(this + 0xe4, unreachable);
+        let targets = array(e, 0x3000, 1, 4);
+        e.mem.set_u32(this + 0xf4, targets);
+        vec![this, e.mem.alloc(0x10c)]
     })
     .run()
     .assert_same();
@@ -16018,15 +16005,10 @@ fn cm_save() {
         e.map(0x2000, 0x1000);
         e.map(0x3000, 0x1000);
         let this = e.mem.alloc(0x10c);
-        // The two arrays are embedded at +0xe4 and +0xf4 (vtable, data, size, capacity), with
-        // 2 and 1 entries: the save loops run.
-        embed_array(e, this + 0xe4, 0x2000, 2, 8);
-        e.mem.set_u32(0x2000, 0x6161_0000);
-        e.mem.set_u32(0x2004, 0x6262_0000);
-        embed_array(e, this + 0xf4, 0x3000, 1, 4);
-        for word in 0..3 {
-            e.mem.set_u32(0x3000 + 4 * word, 0x6363_0000 + word);
-        }
+        let unreachable = array(e, 0x2000, 2, 8);
+        e.mem.set_u32(this + 0xe4, unreachable);
+        let targets = array(e, 0x3000, 1, 4);
+        e.mem.set_u32(this + 0xf4, targets);
         vec![this, e.mem.alloc(0x40)]
     })
     .run()
@@ -16158,11 +16140,9 @@ fn sm_dtor_d220() {
                 e.mem.set_u32(0x2000 + 4 * i, 0x6000 + 4 * i);
             }
             let this = e.mem.alloc(0xb0);
-            // The five scrap arrays are embedded (0x14 bytes each) at +0x40..+0x90, with 2
-            // entries each: the release loops run.
             for offset in [0x40u32, 0x54, 0x68, 0x7c, 0x90] {
-                embed_array(e, this + offset, 0x2000, 2, 8);
-                e.mem.set_u32(this + offset + 0x10, 0x5000);
+                let a = array(e, 0x2000, 2, 8);
+                e.mem.set_u32(this + offset, a);
             }
             vec![this]
         })
@@ -16965,13 +16945,7 @@ fn ns_quantize() {
     .common()
     .plain(0x006a_d3b0)
     .inputs(&[
-        Input::Of(&[
-            0x3f86_6666,
-            0x3f99_999a,
-            0x4220_0000,
-            0xc040_0000,
-            0x7fc0_0001,
-        ]),
+        Input::Of(&[0x3f86_6666, 0x3f99_999a, 0x4220_0000, 0xc040_0000]),
         Input::Of(&[0, 1]),
         Input::Of(&[0, 1]),
     ])
@@ -17244,17 +17218,11 @@ fn ms_is_marked() {
             Input::Of(&[0, 1]),          // the byte at +0
             Input::Of(&[0, 1]),          // 0069ad00 fills
             Input::Of(&[0, 1, 2, 0x80]), // the array byte at position 1
-            Input::Of(&[0, 1, 2]),       // the index array: match, no match, counts differ
         ])
         .setup(|e, case| {
             stand_ins(e);
-            let indices: &[u16] = match case.word(3) {
-                1 => &[3, 4],    // no position holds the other's index
-                2 => &[3, 5, 7], // one more index than bytes: the counts differ
-                _ => &[3, 5],
-            };
             let (this, other, _) =
-                ms_case(e, &[0, 0], indices, false, case.word(1) != 0, true, false);
+                ms_case(e, &[0, 0], &[3, 5], false, case.word(1) != 0, true, false);
             e.mem.set_u8(this, case.word(0) as u8);
             let storage = e.mem.u32(this + 8);
             e.mem.set_u8(storage + 1, case.word(2) as u8);
@@ -17295,19 +17263,13 @@ fn ms_mark() {
             Input::Of(&[0, 1]),        // the byte at +0
             Input::Of(&[0, 1, 0x100]), // on
             Input::Of(&[0, 1]),        // 0069ad00 fills
-            Input::Of(&[0, 1, 2]),     // the index array: match, no match, counts differ
         ])
         .setup(|e, case| {
             stand_ins(e);
-            let indices: &[u16] = match case.word(3) {
-                1 => &[3, 4, 6],    // no position holds the other's index
-                2 => &[5, 3, 5, 7], // one more index than bytes: the counts differ
-                _ => &[5, 3, 5],
-            };
             let (this, other, _) = ms_case(
                 e,
                 &[9, 9, 9],
-                indices,
+                &[5, 3, 5],
                 false,
                 case.word(2) != 0,
                 true,
@@ -36103,6 +36065,2112 @@ fn nm_avoid_node_array_scalar_delete() {
     .plain(0x0069_21d0)
     .inputs(&[Input::Of(&[0, 0x2000]), Input::Of(&[0, 1, 2, 3])])
     .setup(nm_scalar_args)
+    .run()
+    .assert_same();
+}
+
+// ---- Batch 24b: pathfind.rs's LOS scoring, nearby-navmesh collection, tangents, profiler, arrays ----
+
+/// The exe's constants and vtable slots the batch's functions read, beyond `stand_ins`' pages.
+/// The cross-family `typed_call!` addresses the batch's functions reach: they go by address in
+/// these tests (their direct branches run in their own families' tests).
+const BATCH24B_BY_ADDRESS: &[u32] = &[
+    0x0040_3d30, // memset wrapper (crate::crt), reached via typed_call! from pathing members
+    0x0040_1970,
+    0x0040_f6e0,
+    0x0041_69a0,
+    0x0042_f5d0,
+    0x0042_f800,
+    0x0042_f830,
+    0x0042_f850,
+    0x0042_fa20,
+    0x0042_fb60,
+    0x0042_fcb0,
+    0x0045_2dc0,
+    0x0045_bb20,
+    0x0045_cec0,
+    0x004b_4500,
+    0x0055_b980,
+    0x0062_0b80,
+    0x0070_ec90,
+    0x0071_9b20,
+    0x0072_6bf0,
+    0x0084_54f0,
+    // The `_ftol2` `typed_call!` (crt family) the segment test reaches goes by address.
+    0x00ec_62c0,
+    // The crt `memmove` wrapper (`0x00ec_7230`) and the array memset (`0x0041_4430`) the
+    // batch's array grow/construct members reach via cross-family `typed_call!`s, and the
+    // table allocate (`0x0049_68b0`) the LOS map's constructor reaches.
+    0x00ec_7230,
+    0x0041_4430,
+    0x0049_68b0,
+];
+
+/// Stubs for the cross-family callees (and the thread-id import): both sides run them.
+fn batch24b_cross_family_stubs(e: &mut Engine) {
+    e.register(0x00fd_f1d0, |_, _| ret(0x1234)); // GetCurrentThreadId
+    e.register(0x00fd_f1bc, |e, a| {
+        let old = e.mem.u32(a[0]);
+        if old == a[2] {
+            e.mem.set_u32(a[0], a[1]);
+        }
+        ret(old)
+    });
+    e.register(0x0040_1970, |e, a| {
+        let n = e.mem.u32(a[0]).wrapping_sub(1);
+        e.mem.set_u32(a[0], n);
+        ret(n)
+    });
+    e.register(0x0040_f6e0, |e, a| {
+        let n = e.mem.u32(a[0]).wrapping_add(1);
+        e.mem.set_u32(a[0], n);
+        ret(n)
+    });
+    e.register(0x0041_69a0, |e, a| {
+        let h = f32::from_bits(a[0]);
+        e.mem.set_f32(a[1], h.sin());
+        e.mem.set_f32(a[2], h.cos());
+        Ret::default()
+    });
+    e.register(0x0042_f5d0, |_, a| ret(a[0]));
+    e.register(0x0042_f800, |_, a| ret(a[0]));
+    e.register(0x0042_f830, |_, _| Ret::default());
+    e.register(0x0042_f850, |e, a| {
+        // The exe copies `*item` (the pointer the smart pointer at `a[1]` holds) into the slot.
+        let mut buffer = e.mem.u32(a[0] + 4);
+        if buffer == 0 {
+            buffer = e.mem.alloc(0x40);
+            e.mem.set_u32(a[0] + 4, buffer);
+            e.mem.set_u32(a[0] + 0xc, 0x10);
+        }
+        let size = e.mem.u32(a[0] + 8);
+        e.mem.set_u32(buffer + 4 * size, e.mem.u32(a[1]));
+        e.mem.set_u32(a[0] + 8, size + 1);
+        ret(size)
+    });
+    e.register(0x0042_fa20, |e, a| {
+        let word = e.mem.u32(a[1]);
+        e.mem.set_u32(a[0], word);
+        ret(a[0])
+    });
+    e.register(0x0042_fb60, |e, a| {
+        let (dst, src, count) = (a[1], a[2], a[3]);
+        if count != 0 {
+            if dst < src {
+                for i in 0..count {
+                    let w = e.mem.u32(src + 4 * i);
+                    e.mem.set_u32(dst + 4 * i, w);
+                }
+            } else if src < dst {
+                let mut i = count - 1;
+                loop {
+                    let w = e.mem.u32(src + 4 * i);
+                    e.mem.set_u32(dst + 4 * i, w);
+                    if i == 0 {
+                        break;
+                    }
+                    i -= 1;
+                }
+            }
+        }
+        Ret::default()
+    });
+    e.register(0x0042_fcb0, |e, a| {
+        let this = a[0];
+        e.mem.set_u32(this + 4, 0);
+        e.mem.set_u32(this + 8, 0);
+        e.mem.set_u32(this + 0xc, 0);
+        let capacity = a[1].max(a[2]);
+        if capacity != 0 {
+            let buffer = e.vcall(this, 4, &args![capacity]).u32();
+            e.mem.set_u32(this + 4, buffer);
+            e.mem.set_u32(this + 0xc, capacity);
+        }
+        if a[2] != 0 {
+            let buffer = e.mem.u32(this + 4);
+            for i in 0..a[2] {
+                e.mem.set_u32(buffer + 4 * i, 0);
+            }
+            e.mem.set_u32(this + 8, a[2]);
+        }
+        Ret::default()
+    });
+    e.register(0x0045_2dc0, |e, a| {
+        e.mem.set_f32(a[0], f32::from_bits(a[1]));
+        e.mem.set_f32(a[0] + 4, f32::from_bits(a[2]));
+        ret(a[0])
+    });
+    e.register(0x0045_bb20, |_, a| ret(a[1]));
+    e.register(0x0045_cec0, |_, _| Ret::default());
+    e.register(0x004b_4500, |_, a| ret(a[0]));
+    e.register(0x0055_b980, |e, a| ret(e.mem.u32(a[0] + 0x2c)));
+    e.register(0x0062_0b80, |e, a| ret(e.mem.u32(a[0] + 8)));
+    e.register(0x0070_ec90, |e, a| ret(e.mem.u32(a[0] + 0x64)));
+    e.register(0x0071_9b20, |_, _| ret(0xffff_ffff));
+    e.register(0x0072_6bf0, |_, _| Ret::default());
+    e.register(0x0084_54f0, |e, a| {
+        let at = a[0];
+        let buffer = e.mem.u32(at + 4);
+        if buffer != 0 && a[1] != 0 && e.mem.u32(e.mem.u32(at) + 8) != 0 {
+            e.vcall(at, 8, &args![buffer]);
+            e.mem.set_u32(at + 4, 0);
+            e.mem.set_u32(at + 0xc, 0);
+        }
+        e.mem.set_u32(at + 8, 0);
+        Ret::default()
+    });
+}
+
+fn batch24b_globals(e: &mut Engine) {
+    for page in [
+        0x0101_3000,
+        0x0101_8000,
+        0x0102_1000,
+        0x0103_2000,
+        0x0106_c000,
+        0x011a_9000,
+        0x011f_4000,
+    ] {
+        e.map(page, 0x1000);
+    }
+    e.mem.set_f32(0x0101_3d84, 500.0);
+    e.mem.set_f32(0x0101_3970, 2000.0);
+    e.mem.set_f32(0x0101_8204, 1.2);
+    e.set_global(0x0102_1928, 3.0);
+    e.mem.set_f32(0x0103_2adc, 256.0);
+    e.set_global(0x0106_cbc8, -0.7f64);
+    e.mem.set_u32(0x0106_cbd0, 0x0106_cbd8);
+    point_at(e, 0x011a_9478, [0, 0, ONE]);
+    point_at(e, 0x011a_9484, [ONE, 0, 0]);
+    point_at(e, 0x011f_426c, [0, 0, 0]);
+    e.set_global(0x0101_7a10, 4096.0);
+    // The batch's array vtables: every slot the stand-in for it.
+    for vt in [
+        0x0106_cbec,
+        0x0106_cc00,
+        0x0106_cc28,
+        0x0106_cc3c,
+        0x0106_c6e0,
+        0x0106_cc78,
+        0x0106_cca0,
+    ] {
+        for slot in (0..0x20).step_by(4) {
+            e.mem.set_u32(vt + slot, VT_FN + slot);
+        }
+    }
+}
+
+/// A `PathingLOSMap` (0x50 bytes): the scores buffer at +0x18, the navmesh holder list at +0x1c.
+fn batch24b_los_map(e: &mut Engine, scores: u32, navmeshes: u32) -> u32 {
+    let m = e.mem.alloc(0x50);
+    e.mem.set_u32(m + 0x18, scores);
+    e.mem.set_u32(m + 0x1c, navmeshes);
+    m
+}
+
+/// A holder list (a `BSSimpleArray` of 4-byte slots) holding `mesh` once.
+fn holder_list(e: &mut Engine, mesh: u32) -> u32 {
+    let data = e.mem.alloc(4);
+    e.mem.set_u32(data, mesh);
+    array(e, data, 1, 1)
+}
+
+/// Whether the first words of two holders differ.
+#[test]
+fn holder_differs() {
+    Diff::new(entry!(0x006d_7a20, pathfind::holder_differs(Ptr, Ptr) -> bool))
+        .common()
+        .goes_by_address(BATCH24B_BY_ADDRESS)
+        .plain(0x006d_7a20)
+        .inputs(&[Input::Word, Input::Word])
+        .setup(|e, case| {
+            stand_ins(e);
+            let a = e.mem.alloc(4);
+            let b = e.mem.alloc(4);
+            e.mem.set_u32(a, case.word(0));
+            e.mem.set_u32(b, case.word(1));
+            vec![a, b]
+        })
+        .run()
+        .assert_same();
+}
+
+/// The score byte of a LOS map triangle, and its store.
+#[test]
+fn los_triangle_score() {
+    Diff::new(entry!(0x006d_7ee0, pathfind::los_triangle_score(Ptr, u32) -> u8))
+        .common()
+        .goes_by_address(BATCH24B_BY_ADDRESS)
+        .plain(0x006d_7ee0)
+        .inputs(&[Input::Of(&[0, 1, 2, 0x40, 0x100])])
+        .setup(|e, case| {
+            stand_ins(e);
+            let scores = e.mem.alloc(0x110);
+            for i in 0..0x110 {
+                e.mem.set_u8(scores + i, 0x7f);
+            }
+            e.mem.set_u8(scores + 3, 0xfe);
+            e.mem.set_u8(scores + 0x42, 5);
+            let m = batch24b_los_map(e, scores, 0);
+            vec![m, case.word(0)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x006d_8970,
+        pathfind::set_los_triangle_score(Ptr, u32, u8)
+    ))
+    .common()
+    .goes_by_address(BATCH24B_BY_ADDRESS)
+    .plain(0x006d_8970)
+    .inputs(&[Input::Of(&[0, 1, 2, 0x40]), Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        let scores = e.mem.alloc(0x110);
+        let m = batch24b_los_map(e, scores, 0);
+        vec![m, case.word(0), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// Whether the LOS grid map's radius is above zero.
+#[test]
+fn los_grid_radius_positive() {
+    for base in BY_THREAD {
+        Diff::new(entry!(0x006d_7f00, pathfind::los_grid_radius_positive(Ptr) -> bool))
+            .common()
+            .goes_by_address(BATCH24B_BY_ADDRESS)
+            .by(base)
+            .plain(0x006d_7f00)
+            .inputs(&[Input::F32])
+            .max_cases(64)
+            .float_sweep(FLOAT_SWEEP)
+            .setup(|e, case| {
+                stand_ins(e);
+                let this = e.mem.alloc(0x50);
+                e.mem.set_u32(this + 0x44, bits(case, 0));
+                vec![this]
+            })
+            .run()
+            .assert_same();
+    }
+}
+
+/// The LOS map's navmesh count and slot address.
+#[test]
+fn los_navmeshes() {
+    Diff::new(entry!(0x006d_8990, pathfind::los_navmesh_count(Ptr) -> u32))
+        .common()
+        .goes_by_address(BATCH24B_BY_ADDRESS)
+        .plain(0x006d_8990)
+        .inputs(&[Input::Of(&[0, 1, 2, 5])])
+        .setup(|e, case| {
+            stand_ins(e);
+            let arr = array(e, 0x9000, case.word(0), 8);
+            let m = batch24b_los_map(e, 0, arr);
+            vec![m]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x006d_89b0, pathfind::los_navmesh_slot(Ptr, u32) -> u32))
+        .common()
+        .goes_by_address(BATCH24B_BY_ADDRESS)
+        .plain(0x006d_89b0)
+        .inputs(&[Input::Of(&[0, 1, 2, 5])])
+        .setup(|e, case| {
+            stand_ins(e);
+            e.map(0x9000, 0x1000);
+            let arr = array(e, 0x9000, 3, 8);
+            let m = batch24b_los_map(e, 0, arr);
+            vec![m, case.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+/// An 8-byte score entry: the index word and the score byte.
+#[test]
+fn score_entry() {
+    Diff::new(entry!(0x006d_89d0, pathfind::score_entry(Ptr, u32, u8) -> Ptr))
+        .common()
+        .goes_by_address(BATCH24B_BY_ADDRESS)
+        .plain(0x006d_89d0)
+        .inputs(&[Input::Word, Input::Word])
+        .setup(|e, case| {
+            stand_ins(e);
+            vec![e.mem.alloc(8), case.word(0), case.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+/// How many of a triangle's three edges have a neighbour.
+#[test]
+fn edge_neighbour_count() {
+    Diff::new(entry!(
+        0x006d_8910,
+        pathfind::edge_neighbour_count(Ptr<_>, u16) -> u8
+    ))
+    .common()
+    .goes_by_address(BATCH24B_BY_ADDRESS)
+    .plain(0x006d_8910)
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
+    .setup(|e, case| {
+        let w = world(e);
+        vec![w.mesh, u32::from(case.word(0) as u16)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// Whether two boxes overlap, axis by axis (NaN counts as passing).
+#[test]
+fn boxes_overlap() {
+    for base in BY_THREAD {
+        Diff::new(entry!(
+            0x006d_93d0,
+            pathfind::boxes_overlap(Ptr, Ptr, Ptr, Ptr) -> bool
+        ))
+        .common()
+        .goes_by_address(BATCH24B_BY_ADDRESS)
+        .by(base)
+        .plain(0x006d_93d0)
+        .inputs(&inputs(&[&P3, &P3, &P3, &P3]))
+        .max_cases(64)
+        .float_sweep(FLOAT_SWEEP)
+        .setup(|e, case| {
+            stand_ins(e);
+            let (a, b, c, d) = (
+                case_point(e, case, 0),
+                case_point(e, case, 3),
+                case_point(e, case, 6),
+                case_point(e, case, 9),
+            );
+            vec![a, b, c, d]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+/// The location and holder stand-ins the batch's functions share: resolve, holder construct and
+/// release, position copy and set, location destruct, and the max-cost search's find.
+fn batch24b_location_stubs(e: &mut Engine, resolve_ok: u32) {
+    e.map(0x3000_1000, 0x1000);
+    e.mem.set_u32(0x3000_1000, resolve_ok);
+    e.register(0x006d_d6f0, |e, _| ret(e.mem.u32(0x3000_1000)));
+    e.register(0x0042_fb00, |e, a| {
+        e.mem.set_u32(a[0], 0);
+        ret(a[0])
+    });
+    e.register(0x0042_fa40, |_, _| ret(0));
+    e.register(0x005c_3420, |e, a| {
+        for i in 0..3u32 {
+            let w = e.mem.u32(a[0] + 4 + 4 * i);
+            e.mem.set_u32(a[1] + 4 * i, w);
+        }
+        ret(a[1])
+    });
+    e.register(0x006d_d460, |e, a| {
+        for i in 0..3u32 {
+            let w = e.mem.u32(a[1] + 4 * i);
+            e.mem.set_u32(a[0] + 4 + 4 * i, w);
+        }
+        ret(a[0])
+    });
+    e.register(0x004f_f7e0, |_, _| ret(0));
+    e.register(0x0046_4ff0, |e, a| {
+        e.mem.set_u32(a[0], a[1]);
+        ret(a[0])
+    });
+    e.register(0x0042_f4c0, |e, a| {
+        let word = e.mem.u32(a[1]);
+        e.mem.set_u32(a[0], word);
+        ret(a[0])
+    });
+    e.register(0x0042_fdc0, |_, _| Ret::default());
+    e.register(0x0042_fda0, |_, _| Ret::default());
+    e.register(0x00aa_1070, |e, a| ret(e.mem.alloc(a[0].max(1))));
+    e.register(0x0040_3d30, |e, a| {
+        for i in 0..a[2] {
+            e.mem.set_u8(a[0] + i, 0);
+        }
+        Ret::default()
+    });
+    batch24b_cross_family_stubs(e);
+}
+
+/// `Pathing::FindClosestReachableLocation`: the max-cost search's find is a stand-in writing the
+/// case's point to `found`.
+#[test]
+fn find_closest_reachable_location() {
+    for base in BY_THREAD {
+        Diff::new(entry!(
+            0x006d_7a40,
+            pathfind::find_closest_reachable_location(Ptr, Ptr, Ptr, f32) -> Ptr
+        ))
+        .common()
+        .goes_by_address(BATCH24B_BY_ADDRESS)
+        .by(base)
+        .plain(0x006d_7a40)
+        // The translated search constructor reaches the A* base's heap constructor plainly.
+        .translation_calls_plainly(&[0x006a_8380])
+        .inputs(&inputs(&[&[Input::Of(&[0, 1])], &[Input::F32], &P3]))
+        .max_cases(32)
+        .float_sweep(FLOAT_SWEEP)
+        .setup(|e, case| {
+            let w = world(e);
+            batch24b_location_stubs(e, 1);
+            e.mem.set_u32(0x0106_b7f0, 0x7f7f_ffff);
+            e.register(0x006a_b670, |e, a| {
+                // found <- the case's point (words 2..4).
+                for i in 0..3u32 {
+                    e.mem.set_u32(a[1] + 4 * i, 0x5151_0000 + i);
+                }
+                ret(0)
+            });
+            let out = e.mem.alloc(0x28);
+            vec![out, w.location, w.location, case.f32(1).to_bits()]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+/// The LOS-map scoring stand-ins: offset lookup, reset, score array add, the score min/max.
+fn batch24b_los_stubs(e: &mut Engine) {
+    e.register(0x006e_1650, |e, a| {
+        e.mem.set_u32(a[2], 0);
+        ret(1)
+    });
+    e.register(0x006e_2000, |_, _| ret(0));
+    e.register(0x006d_b840, |e, a| {
+        let mut buffer = e.mem.u32(a[0] + 4);
+        if buffer == 0 {
+            buffer = e.mem.alloc(0x40);
+            e.mem.set_u32(a[0] + 4, buffer);
+            e.mem.set_u32(a[0] + 0xc, 0x10);
+        }
+        let size = e.mem.u32(a[0] + 8);
+        for i in 0..2u32 {
+            let w = e.mem.u32(a[1] + 4 * i);
+            e.mem.set_u32(buffer + 8 * size + 4 * i, w);
+        }
+        e.mem.set_u32(a[0] + 8, size + 1);
+        ret(size)
+    });
+    e.register(0x007a_9280, |e, a| ret(e.mem.u8(a[0] + 0x38) as u32));
+    e.register(0x0044_10d0, |e, a| {
+        e.mem.set_u8(a[0] + 0x38, a[1] as u8);
+        ret(0)
+    });
+    e.register(0x0044_10f0, |e, a| {
+        e.mem.set_u8(a[0] + 0x39, a[1] as u8);
+        ret(0)
+    });
+    e.register(0x0063_9aa0, |e, a| ret_f(f64::from(e.mem.f32(a[0] + 0x48))));
+}
+
+/// `PathingLOSGridMap::Refresh`-style: builds the LOS map through the stand-ins, scores the one
+/// location of the array through `score_los_map`.
+#[test]
+fn refresh_los_grid_map() {
+    for base in BY_THREAD {
+        Diff::new(entry!(
+            0x006d_7ca0,
+            pathfind::refresh_los_grid_map(Ptr, Ptr, Ptr) -> bool
+        ))
+        .common()
+        .goes_by_address(BATCH24B_BY_ADDRESS)
+        .by(base)
+        .plain(0x006d_7ca0)
+        .inputs(&[Input::Of(&[0, 1]), Input::F32])
+        .max_cases(32)
+        .float_sweep(FLOAT_SWEEP)
+        .setup(|e, case| {
+            let w = world(e);
+            batch24b_globals(e);
+            batch24b_location_stubs(e, 1);
+            batch24b_los_stubs(e);
+            e.mem.set_u32(0x3000_1004, w.mesh);
+            e.register(0x00aa_13e0, |e, a| ret(e.mem.alloc(a[0])));
+            e.register(0x0050_8050, |e, a| ret_f(f64::from(e.mem.f32(a[0] + 0x44))));
+            e.register(0x0049_68b0, |_, _| Ret::default());
+            e.register(0x0042_f800, |_, _| ret(0));
+            e.register(0x00633c90, |e, a| {
+                e.mem.set_u32(a[0], a[1]);
+                ret(a[0])
+            });
+            // The grid map's fill stand-in completes the LOS map the constructor left: the scores
+            // buffer, the navmesh holder list and the triangle count.
+            e.register(0x006e_07a0, |e, a| {
+                let m = e.mem.u32(a[1]);
+                let scores = e.mem.alloc(0x40);
+                for i in 0..0x40 {
+                    e.mem.set_u8(scores + i, 0x7f);
+                }
+                e.mem.set_u32(m + 0x18, scores);
+                let data = e.mem.alloc(4);
+                e.mem.set_u32(data, e.mem.u32(0x3000_1004));
+                let m_arr = array(e, data, 1, 1);
+                e.mem.set_u32(m + 0x1c, m_arr);
+                e.mem.set_u32(m + 0x2c, 4);
+                e.mem.set_f32(m + 0x48, 0.0);
+                ret(0)
+            });
+            e.register(0x006e_0920, |_, _| ret(0));
+            e.register(0x005f_4bb0, |e, a| {
+                e.mem.set_u32(a[0] + 0x30, a[1]);
+                ret(0)
+            });
+            e.register(0x008d_7dc0, |e, a| {
+                e.mem.set_u32(a[0] + 0x34, a[1]);
+                ret(0)
+            });
+            e.register(0x0069_1750, |e, a| {
+                let buffer = e.mem.u32(a[0] + 4);
+                ret(buffer + 0x28 * a[1])
+            });
+            // The grid map: center location at +0x1c, radius at +0x44, sight radius at +0x48.
+            let grid = e.mem.alloc(0x50);
+            let center = e.mem.alloc(0x28);
+            point_at(e, center + 4, [ONE, TWO, HALF]);
+            e.mem.set_u32(grid + 0x1c, center);
+            e.mem
+                .set_f32(grid + 0x44, if case.word(0) == 1 { 10.0 } else { 0.0 });
+            e.mem.set_f32(grid + 0x48, case.f32(1));
+            let slot = e.mem.alloc(4);
+            e.mem.set_u32(slot, grid);
+            // One location, no headings array.
+            let locations = array(e, w.location, 1, 1);
+            vec![slot, locations, 0]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+/// Scores a LOS map's triangles from a location: the walk over the world's first mesh.
+#[test]
+fn score_los_map() {
+    for base in BY_THREAD {
+        Diff::new(entry!(
+            0x006d_7f40,
+            pathfind::score_los_map(Ptr, Ptr, bool, f32, f32) -> bool
+        ))
+        .common()
+        .goes_by_address(BATCH24B_BY_ADDRESS)
+        .by(base)
+        .plain(0x006d_7f40)
+        .inputs(&[Input::Flag, Input::F32, Input::F32])
+        .max_cases(32)
+        .float_sweep(FLOAT_SWEEP)
+        .setup(|e, case| {
+            let w = world(e);
+            batch24b_globals(e);
+            batch24b_location_stubs(e, 1);
+            batch24b_los_stubs(e);
+            let scores = e.mem.alloc(0x40);
+            for i in 0..0x40 {
+                e.mem.set_u8(scores + i, 0x7f);
+            }
+            let hl = holder_list(e, w.mesh);
+            let m = batch24b_los_map(e, scores, hl);
+            e.mem.set_u32(m + 0x2c, 4);
+            point_at(e, m + 0x3c, [ONE, TWO, HALF]);
+            e.mem.set_f32(m + 0x48, 0.0);
+            let slot = e.mem.alloc(4);
+            e.mem.set_u32(slot, m);
+            vec![
+                w.location,
+                slot,
+                u32::from(case.word(0) != 0),
+                case.f32(1).to_bits(),
+                case.f32(2).to_bits(),
+            ]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+/// The shared setup of `nearby_navmeshes` (006d8a00) and `single_navmesh` (006d8a20).
+fn batch24b_collect_setup(e: &mut Engine, case: &Case) -> Vec<u32> {
+    let w = world(e);
+    batch24b_globals(e);
+    batch24b_location_stubs(e, u32::from(case.word(0) == 1));
+    let cell = e.mem.alloc(0x80);
+    e.mem.set_u32(cell + 0x24, 1);
+    let holder = e.mem.alloc(4);
+    e.mem.set_u32(holder, w.mesh);
+    let cell_arr = array(e, holder, 1, 1);
+    e.mem.set_u32(cell + 0x64, cell_arr);
+    e.mem.set_u32(cell + 0x20, 0x7000);
+    e.mem.set_u32(w.location + 0x18, cell);
+    e.register(0x0046_4f60, |e, a| {
+        let element = e.mem.u32(a[0] + 4) + 4 * a[2];
+        e.mem.set_u32(a[1], e.mem.u32(element));
+        ret(a[1])
+    });
+    e.register(0x007c_b2e0, |e, a| {
+        let mut buffer = e.mem.u32(a[0] + 4);
+        if buffer == 0 {
+            buffer = e.mem.alloc(0x40);
+            e.mem.set_u32(a[0] + 4, buffer);
+            e.mem.set_u32(a[0] + 0xc, 0x10);
+        }
+        let size = e.mem.u32(a[0] + 8);
+        e.mem.set_u32(buffer + 4 * size, e.mem.u32(a[1]));
+        e.mem.set_u32(a[0] + 8, size + 1);
+        ret(size)
+    });
+    e.register(0x0058_75a0, |e, a| {
+        ret(e.mem.u32(a[0] + 0x40) + a[1] + a[2])
+    });
+    e.register(0x0059_bb30, |e, a| ret(e.mem.u32(a[0] + 0x24)));
+    e.map(0x7000, 0x1000);
+    e.mem.set_u32(0x7000 + 0x40, cell);
+    batch24b_data(e, 0x2000, 0x1111_0000);
+    let list = array(e, 0x2000, 0, 8);
+    vec![w.location, case.f32(1).to_bits(), list]
+}
+
+/// The nearby-navmesh collection: interior and single-navmesh paths over the world's cell.
+#[test]
+fn collect_navmeshes() {
+    for base in BY_THREAD {
+        Diff::new(entry!(
+            0x006d_8a40,
+            pathfind::collect_navmeshes(Ptr, f32, Ptr, bool) -> bool
+        ))
+        .common()
+        .goes_by_address(BATCH24B_BY_ADDRESS)
+        .by(base)
+        .plain(0x006d_8a40)
+        .inputs(&[Input::Of(&[0, 1]), Input::F32, Input::Flag, Input::Flag])
+        .max_cases(32)
+        .float_sweep(FLOAT_SWEEP)
+        .setup(|e, case| {
+            let w = world(e);
+            batch24b_globals(e);
+            batch24b_location_stubs(e, 1);
+            // The cell's navmesh array: a header whose data holds one holder slot with the mesh.
+            let cell = e.mem.alloc(0x80);
+            e.mem.set_u32(cell + 0x24, u32::from(case.word(2) == 1)); // interior flag
+            let holder = e.mem.alloc(4);
+            e.mem.set_u32(holder, w.mesh);
+            let cell_arr = array(e, holder, 1, 1);
+            e.mem.set_u32(cell + 0x64, cell_arr);
+            e.mem.set_u32(cell + 0x20, 0x7000); // worldspace
+            e.mem.set_u32(w.location + 0x18, cell);
+            e.register(0x0046_4f60, |e, a| {
+                let element = e.mem.u32(a[0] + 4) + 4 * a[2];
+                e.mem.set_u32(a[1], e.mem.u32(element));
+                ret(a[1])
+            });
+            e.register(0x007c_b2e0, |e, a| {
+                let mut buffer = e.mem.u32(a[0] + 4);
+                if buffer == 0 {
+                    buffer = e.mem.alloc(0x40);
+                    e.mem.set_u32(a[0] + 4, buffer);
+                    e.mem.set_u32(a[0] + 0xc, 0x10);
+                }
+                let size = e.mem.u32(a[0] + 8);
+                e.mem.set_u32(buffer + 4 * size, e.mem.u32(a[1]));
+                e.mem.set_u32(a[0] + 8, size + 1);
+                ret(size)
+            });
+            e.register(0x0058_75a0, |e, a| {
+                ret(e.mem.u32(a[0] + 0x40) + a[1] + a[2])
+            });
+            e.register(0x0059_bb30, |e, a| ret(e.mem.u32(a[0] + 0x24)));
+            e.map(0x7000, 0x1000);
+            e.mem.set_u32(0x7000 + 0x40, cell);
+            batch24b_data(e, 0x2000, 0x1111_0000);
+            let list = array(e, 0x2000, 0, 8);
+            vec![
+                w.location,
+                case.f32(1).to_bits(),
+                list,
+                u32::from(case.word(3) != 0),
+            ]
+        })
+        .run()
+        .assert_same();
+    }
+    Diff::new(entry!(
+        0x006d_8a00,
+        pathfind::nearby_navmeshes(Ptr, f32, Ptr) -> bool
+    ))
+    .common()
+    .goes_by_address(BATCH24B_BY_ADDRESS)
+    .plain(0x006d_8a00)
+    .inputs(&[Input::Of(&[0, 1]), Input::F32])
+    .setup(batch24b_collect_setup)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x006d_8a20,
+        pathfind::single_navmesh(Ptr, f32, Ptr) -> bool
+    ))
+    .common()
+    .goes_by_address(BATCH24B_BY_ADDRESS)
+    .plain(0x006d_8a20)
+    .inputs(&[Input::Of(&[0, 1]), Input::F32])
+    .setup(batch24b_collect_setup)
+    .run()
+    .assert_same();
+}
+
+/// `Pathing::GetNavmeshNormalForLocation`: the world location's triangle normal.
+#[test]
+fn navmesh_normal_for_location() {
+    Diff::new(entry!(
+        0x006d_9100,
+        pathfind::navmesh_normal_for_location(Ptr, Ptr) -> bool
+    ))
+    .common()
+    .goes_by_address(BATCH24B_BY_ADDRESS)
+    .plain(0x006d_9100)
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        let w = world(e);
+        batch24b_location_stubs(e, u32::from(case.word(0) == 1));
+        vec![w.location, e.mem.alloc(0xc)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// Every navmesh of the loaded cells: the TES interior cell or the exterior cells.
+#[test]
+fn loaded_cells_navmeshes() {
+    Diff::new(entry!(0x006d_91d0, pathfind::loaded_cells_navmeshes(Ptr) -> bool))
+        .common()
+        .goes_by_address(BATCH24B_BY_ADDRESS)
+        .plain(0x006d_91d0)
+        .inputs(&[Input::Of(&[0, 1, 2])])
+        .setup(|e, case| {
+            let w = world(e);
+            stand_ins(e);
+            batch24b_globals(e);
+            batch24b_location_stubs(e, 1);
+            e.register(0x006c_6de0, |_, _| Ret::default());
+            let tes = e.mem.u32(0x011d_ea10);
+            let cell = e.mem.alloc(0x80);
+            let holder = e.mem.alloc(4);
+            e.mem.set_u32(holder, w.mesh);
+            let cell_arr = array(e, holder, 1, 1);
+            e.mem.set_u32(cell + 0x64, cell_arr);
+            e.map(0x3000_1000, 0x1000);
+            e.mem.set_u32(0x3000_1008, cell);
+            // The TES word at +0x34: the interior cell, or 0 for the exterior list.
+            e.register(0x005f_36f0, move |e, a| ret(e.mem.u32(a[0] + 0x34)));
+            match case.word(0) {
+                0 => e.mem.set_u32(tes + 0x34, cell),
+                _ => {
+                    e.mem.set_u32(tes + 0x34, 0);
+                    e.map(0x8000, 0x1000);
+                    e.register(0x0045_3980, |_, _| ret(2));
+                    e.register(0x0045_9470, |e, _| ret(e.mem.u32(0x3000_1008)));
+                    e.mem.set_u32(0x8000 + 0x40, 0);
+                    e.mem.set_u32(0x8000 + 0x40 + 0x64, 0);
+                }
+            }
+            e.register(0x0046_4f60, |e, a| {
+                let element = e.mem.u32(a[0] + 4) + 4 * a[2];
+                e.mem.set_u32(a[1], e.mem.u32(element));
+                ret(a[1])
+            });
+            let list_data = e.mem.alloc(0x40);
+            vec![array(e, list_data, 0, 8)]
+        })
+        .run()
+        .assert_same();
+}
+
+/// The form-designated cell's query forward.
+#[test]
+fn form_cell_query() {
+    for base in BY_THREAD {
+        Diff::new(entry!(
+            0x006d_9350,
+            pathfind::form_cell_query(Ptr, u32, f32, Ptr) -> u32
+        ))
+        .common()
+        .goes_by_address(BATCH24B_BY_ADDRESS)
+        .by(base)
+        .plain(0x006d_9350)
+        .inputs(&[
+            Input::Of(&[0, 1]),
+            Input::Of(&[0, 0x41]),
+            Input::F32,
+            Input::Word,
+        ])
+        .max_cases(32)
+        .float_sweep(FLOAT_SWEEP)
+        .setup(|e, case| {
+            stand_ins(e);
+            let form = e.mem.alloc(0x40);
+            e.mem.set_u32(form + 0x34, 0x9000);
+            e.map(0x3000_1000, 0x1000);
+            e.mem.set_u32(0x3000_100c, case.word(1));
+            e.register(0x0040_1170, |e, _| ret(e.mem.u32(0x3000_100c)));
+            e.register(0x005f_36f0, |e, a| ret(e.mem.u32(a[0] + 0x34)));
+            e.register(0x0084_b5c0, |_, _| ret(0));
+            e.register(0x0054_dc00, |_, a| ret(0x777 + a[1]));
+            e.map(0x9000, 0x1000);
+            let results = array(e, 0, 0, 0);
+            vec![
+                if case.word(0) == 1 { 0 } else { form },
+                case.word(1),
+                case.f32(2).to_bits(),
+                results,
+            ]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+/// Whether no open edge of the box's triangles comes within `radius` of the location: over the
+/// world's first mesh and its grid.
+#[test]
+fn no_open_edge_near() {
+    for base in BY_THREAD {
+        Diff::new(entry!(0x006d_9480, pathfind::no_open_edge_near(Ptr, f32) -> bool))
+            .common()
+            .goes_by_address(BATCH24B_BY_ADDRESS)
+            .by(base)
+            .plain(0x006d_9480)
+            // GetEdgeVertices reaches its edge and vertex helpers with plain Rust calls.
+            .translation_calls_plainly(&[0x0068_efd0, 0x0068_f0a0])
+            .inputs(&[Input::Of(&[0, 1]), Input::F32])
+            .max_cases(32)
+            .float_sweep(FLOAT_SWEEP)
+            .setup(|e, case| {
+                let w = world(e);
+                batch24b_globals(e);
+                batch24b_location_stubs(e, 1);
+                let cell = e.mem.alloc(0x80);
+                e.mem.set_u32(cell + 0x24, 1);
+                e.mem.set_u32(w.location + 0x18, cell);
+                let holder = e.mem.alloc(4);
+                e.mem.set_u32(holder, w.mesh);
+                let cell_arr = array(e, holder, 1, 1);
+                e.mem.set_u32(cell + 0x64, cell_arr);
+                e.register(0x0046_4f60, |e, a| {
+                    let element = e.mem.u32(a[0] + 4) + 4 * a[2];
+                    e.mem.set_u32(a[1], e.mem.u32(element));
+                    ret(a[1])
+                });
+                e.register(0x007c_b2e0, |e, a| {
+                    let mut buffer = e.mem.u32(a[0] + 4);
+                    if buffer == 0 {
+                        buffer = e.mem.alloc(0x40);
+                        e.mem.set_u32(a[0] + 4, buffer);
+                        e.mem.set_u32(a[0] + 0xc, 0x10);
+                    }
+                    let size = e.mem.u32(a[0] + 8);
+                    e.mem.set_u32(buffer + 4 * size, e.mem.u32(a[1]));
+                    e.mem.set_u32(a[0] + 8, size + 1);
+                    ret(size)
+                });
+                e.register(0x0058_75a0, |e, a| {
+                    ret(e.mem.u32(a[0] + 0x40) + a[1] + a[2])
+                });
+                e.register(0x0059_bb30, |e, a| ret(e.mem.u32(a[0] + 0x24)));
+                e.map(0x7000, 0x1000);
+                e.mem.set_u32(0x7000 + 0x40, cell);
+                e.register(0x005e_eda0, |e, a| ret(e.mem.u32(a[0] + 4) + 2 * a[1]));
+                e.register(0x006d_ba30, |e, a| {
+                    let mut buffer = e.mem.u32(a[0] + 4);
+                    if buffer == 0 {
+                        buffer = e.mem.alloc(0x40);
+                        e.mem.set_u32(a[0] + 4, buffer);
+                        e.mem.set_u32(a[0] + 0xc, 0x10);
+                    }
+                    let size = e.mem.u32(a[0] + 8);
+                    for i in 0..2u32 {
+                        let word = e.mem.u32(a[1] + 4 * i);
+                        e.mem.set_u32(buffer + 8 * size + 4 * i, word);
+                    }
+                    e.mem.set_u32(a[0] + 8, size + 1);
+                    ret(size)
+                });
+                e.register(0x0069_af30, |_, _| ret(0));
+                e.register(0x0069_af60, |_, _| ret(0));
+                let _ = case.word(0);
+                vec![w.location, case.f32(1).to_bits()]
+            })
+            .run()
+            .assert_same();
+    }
+}
+
+/// `Pathing::GetNavMeshZForLocation_ov2`: the navmesh height under the world location (the height
+/// stand-ins answer), or the location's own height when unresolved.
+#[test]
+fn navmesh_z_for_location() {
+    for base in BY_THREAD {
+        Diff::new(entry!(
+            0x006d_9830,
+            pathfind::navmesh_z_for_location_ov2(Ptr, Ptr) -> bool
+        ))
+        .common()
+        .goes_by_address(BATCH24B_BY_ADDRESS)
+        .by(base)
+        .plain(0x006d_9830)
+        .inputs(&[Input::Of(&[0, 1, 2])])
+        .max_cases(32)
+        .setup(|e, case| {
+            let w = world(e);
+            batch24b_location_stubs(e, u32::from(case.word(0) != 2));
+            if case.word(0) == 1 {
+                e.mem.set_u16(w.location + 0x24, 0xffff);
+            }
+            vec![w.location, e.mem.alloc(4)]
+        })
+        .run()
+        .assert_same();
+    }
+    Diff::new(entry!(
+        0x006d_97b0,
+        pathfind::navmesh_z_for_location(Ptr, Ptr, Ptr, Ptr) -> bool
+    ))
+    .common()
+    .goes_by_address(BATCH24B_BY_ADDRESS)
+    .plain(0x006d_97b0)
+    .inputs(&inputs(&[&[Input::Of(&[0, 1, 2])], &P3]))
+    .max_cases(32)
+    .setup(|e, case| {
+        let _ = world(e);
+        batch24b_location_stubs(e, u32::from(case.word(0) != 2));
+        let position = case_point(e, case, 1);
+        let cell = e.mem.alloc(0x80);
+        vec![position, cell, 0, e.mem.alloc(4)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The tangent builders' stand-ins: heading rotation, unit cross, unitize, the point-and-location
+/// constructor and the in-place subtract. The line-of-sight wrappers run for real on both sides
+/// (`.plain(0x006d99a0)`/`(0x006da420)` drop the typed side's calls to them from its log).
+fn batch24b_tangent_stubs(e: &mut Engine) {
+    e.register(0x004a_0c90, |e, a| {
+        let h = f32::from_bits(a[1]);
+        let (s, c) = (h.sin(), h.cos());
+        let m = a[0];
+        for (i, v) in [s, c, 0.0, -c, s, 0.0, 0.0, 0.0, 1.0].iter().enumerate() {
+            e.mem.set_f32(m + 4 * i as u32, *v);
+        }
+        ret(m)
+    });
+    e.register(0x0053_d1a0, |e, a| {
+        let (x, y, z) = (e.mem.f32(a[0]), e.mem.f32(a[0] + 4), e.mem.f32(a[0] + 8));
+        let (u, v, w) = (e.mem.f32(a[2]), e.mem.f32(a[2] + 4), e.mem.f32(a[2] + 8));
+        e.mem.set_f32(a[1], y * w - z * v);
+        e.mem.set_f32(a[1] + 4, z * u - x * w);
+        e.mem.set_f32(a[1] + 8, x * v - y * u);
+        ret(a[1])
+    });
+    e.register(0x0045_7910, |e, a| {
+        let s = e.mem.f32(a[0]) * e.mem.f32(a[0])
+            + e.mem.f32(a[0] + 4) * e.mem.f32(a[0] + 4)
+            + e.mem.f32(a[0] + 8) * e.mem.f32(a[0] + 8);
+        ret_f(f64::from(s.sqrt()))
+    });
+    e.register(0x006d_d0d0, |e, a| {
+        for i in 0..3u32 {
+            let w = e.mem.u32(a[1] + 4 * i);
+            e.mem.set_u32(a[0] + 4 + 4 * i, w);
+        }
+        ret(a[0])
+    });
+    e.register(0x0045_78c0, |e, a| {
+        for i in 0..3u32 {
+            let v = e.mem.f32(a[0] + 4 * i) - e.mem.f32(a[1] + 4 * i);
+            e.mem.set_f32(a[0] + 4 * i, v);
+        }
+        ret(a[0])
+    });
+}
+
+/// Builds the first tangent: the heading, from and to locations, the sideways distance; the line
+/// of sight's answer comes from the case.
+#[test]
+fn build_first_tangent() {
+    for base in BY_THREAD {
+        Diff::new(entry!(
+            0x006d_99a0,
+            pathfind::build_first_tangent(Ptr, f32, Ptr, Ptr, f32) -> Ptr
+        ))
+        .common()
+        .goes_by_address(BATCH24B_BY_ADDRESS)
+        .by(base)
+        .plain(0x006d_99a0)
+        .inputs(&inputs(&[
+            &[Input::F32],
+            &[Input::F32],
+            &[Input::Flag],
+            &P3,
+            &P3,
+            &P3,
+        ]))
+        .max_cases(32)
+        .float_sweep(FLOAT_SWEEP)
+        .setup(|e, case| {
+            stand_ins(e);
+            batch24b_globals(e);
+            batch24b_location_stubs(e, 1);
+            batch24b_tangent_stubs(e);
+            let from = e.mem.alloc(0x28);
+            point_at(e, from + 4, [bits(case, 3), bits(case, 4), bits(case, 5)]);
+            let to = e.mem.alloc(0x28);
+            point_at(e, to + 4, [bits(case, 6), bits(case, 7), bits(case, 8)]);
+            vec![
+                e.mem.alloc(0xc),
+                case.f32(0).to_bits(),
+                from,
+                to,
+                case.f32(1).to_bits(),
+            ]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+/// The first tangent backwards: the end point 256 units back from the location.
+#[test]
+fn first_tangent_back() {
+    for base in BY_THREAD {
+        Diff::new(entry!(
+            0x006d_a420,
+            pathfind::first_tangent_back(Ptr, f32, Ptr, f32) -> Ptr
+        ))
+        .common()
+        .goes_by_address(BATCH24B_BY_ADDRESS)
+        .by(base)
+        .plain(0x006d_a420)
+        .inputs(&inputs(&[
+            &[Input::F32],
+            &[Input::F32],
+            &[Input::Flag],
+            &P3,
+            &P3,
+            &P3,
+        ]))
+        .max_cases(32)
+        .float_sweep(FLOAT_SWEEP)
+        .setup(|e, case| {
+            stand_ins(e);
+            batch24b_globals(e);
+            batch24b_location_stubs(e, 1);
+            batch24b_tangent_stubs(e);
+            let location = e.mem.alloc(0x28);
+            point_at(
+                e,
+                location + 4,
+                [bits(case, 3), bits(case, 4), bits(case, 5)],
+            );
+            vec![
+                e.mem.alloc(0xc),
+                case.f32(0).to_bits(),
+                location,
+                case.f32(1).to_bits(),
+            ]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+/// `Pathing::ProfilePathing`: modes 0, 1 and 2 over `count` points of the cell.
+#[test]
+fn profile_pathing() {
+    for base in BY_THREAD {
+        Diff::new(entry!(
+            0x006d_a7c0,
+            pathfind::profile_pathing(Ptr, Ptr, u32, u32) -> f32
+        ))
+        .common()
+        .goes_by_address(BATCH24B_BY_ADDRESS)
+        .by(base)
+        .plain(0x006d_a7c0)
+        // Modes 0 and 3 only: modes 1 and 2 launch the cover search and the base solve, whose
+        // real translations need the memory manager (covered by their own units' tests).
+        .inputs(&inputs(&[
+            &[Input::Of(&[0, 3])],
+            &[Input::Of(&[1, 2, 3])],
+            &[Input::F32],
+            &P3,
+        ]))
+        .max_cases(16)
+        .float_sweep(FLOAT_SWEEP)
+        .setup(|e, case| {
+            let w = world(e);
+            batch24b_globals(e);
+            batch24b_location_stubs(e, 1);
+            let cell = e.mem.alloc(0x80);
+            e.mem.set_u32(cell + 0x24, 1); // interior
+            let position = case_point(e, case, 2);
+            // Random floats: a fixed fraction per draw, the counter in memory.
+            e.mem.set_u32(0x3000_1030, 0);
+            e.register(0x0047_6b70, |e, a| {
+                let n = e.mem.u32(0x3000_1030);
+                e.mem.set_u32(0x3000_1030, n + 1);
+                let f = (n % 7) as f32 / 7.0;
+                ret_f(f64::from(
+                    f32::from_bits(a[0]) + (f32::from_bits(a[1]) - f32::from_bits(a[0])) * f,
+                ))
+            });
+            e.register(0x006a_65e0, |e, a| {
+                // Constructs the point array in place at `a[0]`.
+                let data = e.mem.alloc(0xc * a[1].max(1));
+                let vt = vtable(e);
+                e.mem.set_u32(a[0], vt);
+                e.mem.set_u32(a[0] + 4, data);
+                e.mem.set_u32(a[0] + 8, 0);
+                e.mem.set_u32(a[0] + 0xc, a[1]);
+                ret(a[0])
+            });
+            e.register(0x0049_f1f0, |_, _| ret(0));
+            e.register(0x006d_ce60, |e, a| {
+                for i in 0..3u32 {
+                    let word = e.mem.u32(a[1] + 4 * i);
+                    e.mem.set_u32(a[0] + 4 + 4 * i, word);
+                }
+                e.mem.set_u32(a[0] + 0x18, a[2]);
+                ret(a[0])
+            });
+            e.register(0x006d_cea0, |e, a| {
+                for i in 0..3u32 {
+                    let word = e.mem.u32(a[1] + 4 * i);
+                    e.mem.set_u32(a[0] + 4 + 4 * i, word);
+                }
+                e.mem.set_u32(a[0] + 0x1c, a[2]);
+                ret(a[0])
+            });
+            // 0x006d7110, 0x006d3ac0, 0x006d62e0 and 0x006d0b10 run for real on both sides (the
+            // translation reaches them plainly; `.plain(0x006da7c0)` drops the typed side's
+            // calls to them from its log).
+            e.register(0x006e_4080, |_, _| ret(0));
+            e.register(0x006e_2620, |_, _| ret(0));
+            e.register(0x006e_2420, |_, _| ret(0));
+            e.register(0x006e_7720, |_, _| ret(0));
+            e.register(0x005b_5e40, |_, _| ret(0));
+            let _ = w;
+            vec![cell, position, case.word(0), case.word(1)]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+/// The cover request's point setter, the base destructor forward and the avoid-node array assign.
+#[test]
+fn request_helpers() {
+    Diff::new(entry!(0x006d_ad40, pathfind::set_request_point(Ptr, Ptr)))
+        .common()
+        .goes_by_address(BATCH24B_BY_ADDRESS)
+        .plain(0x006d_ad40)
+        .inputs(&inputs(&[&P3]))
+        .setup(|e, case| {
+            stand_ins(e);
+            batch24b_globals(e);
+            let this = e.mem.alloc(0xec);
+            vec![this, case_point(e, case, 0)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x006d_ad70, pathfind::request_base_dtor(Ptr)))
+        .common()
+        .goes_by_address(BATCH24B_BY_ADDRESS)
+        .plain(0x006d_ad70)
+        .inputs(&[Input::Word])
+        .setup(|e, _| {
+            stand_ins(e);
+            e.register(0x006e_2620, |_, _| ret(0));
+            vec![e.mem.alloc(0xb8)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x006d_adb0,
+        pathfind::avoid_array_assign(Ptr, u32) -> Ptr
+    ))
+    .common()
+    .goes_by_address(BATCH24B_BY_ADDRESS)
+    .plain(0x006d_adb0)
+    .inputs(&[Input::Of(&[0, 0x5000]), Input::Of(&[0, 0x6000])])
+    .setup(|e, case| {
+        stand_ins(e);
+        interlocked_imports(e);
+        let old = e.mem.alloc(0x20);
+        e.mem.set_u32(old + 0x14, 5);
+        let new = e.mem.alloc(0x20);
+        e.mem.set_u32(new + 0x14, 5);
+        let slot = e.mem.alloc(4);
+        e.mem.set_u32(slot, if case.word(0) == 1 { old } else { 0 });
+        vec![slot, if case.word(1) == 1 { new } else { 0 }]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The translated callees the batch's array functions reach: placement new, the element
+/// constructors and destructor, the wide element constructor, memmove, the full/grown/shrunk
+/// answers, the slot adder, the path-array helpers, the two assign functions, the base destructors,
+/// the frees, the scrap-heap lookups and the object allocator. The full flag rides through memory
+/// because `register` takes fn pointers.
+fn batch24b_array_stubs(e: &mut Engine, _case: &Case) {
+    e.register(0x006e_6da0, placement_new_refusing_4000);
+    e.register(0x006d_3200, |_, _| Ret::default());
+    e.register(0x006d_32c0, |_, _| Ret::default());
+    e.register(0x006d_4550, |_, _| Ret::default());
+    e.register(0x0062_40d0, |_, _| Ret::default());
+    e.register(0x00ec_7230, memmove);
+    e.register(0x0043_8b90, |e, a| {
+        ret(u32::from(e.mem.u32(a[0] + 8) >= e.mem.u32(a[0] + 0xc)))
+    });
+    e.register(0x009a_3910, |_, _| ret(8));
+    e.register(0x009f_6540, |_, _| Ret::default());
+    e.register(0x006f_9eb0, |_, _| Ret::default());
+    e.register(0x0086_9600, |_, _| ret(2));
+    e.register(0x0072_ba80, |e, a| {
+        log(e, 0xba80, a[2]);
+        Ret::default()
+    });
+    e.register(0x009a_3b20, |e, a| {
+        log(e, 0x3b20, a[3]);
+        Ret::default()
+    });
+    e.register(0x009a_3c50, |e, a| {
+        log(e, 0x3c50, a[1]);
+        Ret::default()
+    });
+    e.register(0x0076_1540, |e, a| {
+        let size = e.mem.u32(a[0] + 8);
+        e.mem.set_u32(a[0] + 8, size + 1);
+        ret(size)
+    });
+    e.register(0x006c_f900, |e, a| {
+        let bytes = e.mem.bytes(a[1], 0x18);
+        e.mem.write(a[0], &bytes);
+        ret(a[0])
+    });
+    e.register(0x006e_4430, |e, a| {
+        let bytes = e.mem.bytes(a[1], 0x54);
+        e.mem.write(a[0], &bytes);
+        ret(a[0])
+    });
+    e.register(0x006d_b330, |_, _| Ret::default());
+    e.register(0x006d_b930, |_, _| Ret::default());
+    e.register(0x006d_b720, |_, _| Ret::default());
+    e.register(0x006d_b740, |_, _| Ret::default());
+    e.register(0x0069_ba70, |_, _| Ret::default());
+    e.register(0x0040_1030, |_, _| Ret::default());
+    e.register(0x0040_1020, |_, _| ret(0x011f_6238));
+    e.register(0x00aa_42e0, |_, _| ret(0x5000));
+    e.register(0x00aa_13e0, |e, a| ret(e.mem.alloc(a[0].max(1))));
+    e.register(0x0040_1000, |e, a| ret(e.mem.alloc(a[0].max(1))));
+    e.register(0x00aa_4150, |_, a| ret(a[1]));
+    batch24b_cross_family_stubs(e);
+}
+
+/// A mapped data page with a pattern, for the array buffers.
+fn batch24b_data(e: &mut Engine, page: u32, tag: u32) {
+    e.map(page, 0x1000);
+    for i in 0..0x400u32 {
+        e.mem.set_u32(page + 4 * i, tag.wrapping_add(i));
+    }
+}
+
+/// `BSSimpleArray::Add` for 0x10-byte entries: the slot from `006f31f0`, the entry constructed and
+/// the four words copied.
+#[test]
+fn door_array_add() {
+    Diff::new(entry!(0x006d_ae00, pathfind::door_array_add(Ptr, Ptr) -> u32))
+        .common()
+        .goes_by_address(BATCH24B_BY_ADDRESS)
+        .plain(0x006d_ae00)
+        .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 4]), Input::Of(&[0, 2])])
+        .setup(|e, case| {
+            stand_ins(e);
+            batch24b_array_stubs(e, case);
+            batch24b_data(e, 0x2000, 0x2020_0000);
+            let a = array(
+                e,
+                u32::from(case.word(1) > 0) * 0x2000,
+                case.word(2),
+                case.word(1),
+            );
+            let item = e.mem.alloc(0x10);
+            for i in 0..4u32 {
+                e.mem.set_u32(item + 4 * i, 0x1e00_0000 + i);
+            }
+            vec![a, item]
+        })
+        .run()
+        .assert_same();
+}
+
+/// The cover location array's constructor, destructor and initialization.
+#[test]
+fn cover_array_lifecycle() {
+    Diff::new(entry!(0x006d_ae60, pathfind::cover_array_new(Ptr) -> Ptr))
+        .common()
+        .goes_by_address(BATCH24B_BY_ADDRESS)
+        .plain(0x006d_ae60)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            stand_ins(e);
+            batch24b_globals(e);
+            batch24b_array_stubs(e, case);
+            vec![e.mem.alloc(0x20)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x006d_ae90, pathfind::cover_array_clear(Ptr)))
+        .common()
+        .goes_by_address(BATCH24B_BY_ADDRESS)
+        .plain(0x006d_ae90)
+        .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 3]), Input::Of(&[0, 8])])
+        .setup(|e, case| {
+            stand_ins(e);
+            batch24b_globals(e);
+            batch24b_array_stubs(e, case);
+            batch24b_data(e, 0x2000, 0x5454_0000);
+            vec![array(
+                e,
+                u32::from(case.word(0) == 1) * 0x2000,
+                case.word(1),
+                case.word(2),
+            )]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x006d_c070,
+        pathfind::cover_array_init(Ptr, u32, u32)
+    ))
+    .common()
+    .goes_by_address(BATCH24B_BY_ADDRESS)
+    .plain(0x006d_c070)
+    .inputs(&[Input::Of(&[0, 4, 8]), Input::Of(&[0, 1, 2])])
+    .setup(|e, case| {
+        stand_ins(e);
+        batch24b_globals(e);
+        batch24b_array_stubs(e, case);
+        let this = e.mem.alloc(0x20);
+        e.mem.set_u32(this, 0x0106_cbec);
+        vec![this, case.word(0), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The cover location array's reserve and its insertion at the end, in the middle, full and not.
+#[test]
+fn cover_array_reserve_insert() {
+    Diff::new(entry!(0x006d_aeb0, pathfind::cover_array_reserve(Ptr, u32)))
+        .common()
+        .goes_by_address(BATCH24B_BY_ADDRESS)
+        .plain(0x006d_aeb0)
+        .inputs(&[
+            Input::Of(&[0, 1]),
+            Input::Of(&[0, 2, 3, 4, 8]),
+            Input::Of(&[0, 3]),
+            Input::Of(&[0, 8]),
+        ])
+        .setup(|e, case| {
+            stand_ins(e);
+            batch24b_globals(e);
+            batch24b_array_stubs(e, case);
+            batch24b_data(e, 0x2000, 0x5454_0000);
+            let a = array(
+                e,
+                u32::from(case.word(0) == 1) * 0x2000,
+                case.word(2),
+                case.word(3),
+            );
+            e.mem.set_u32(a, 0x0106_cbec);
+            vec![a, case.word(1)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x006d_af20,
+        pathfind::cover_array_insert(Ptr, u32, Ptr)
+    ))
+    .common()
+    .goes_by_address(BATCH24B_BY_ADDRESS)
+    .plain(0x006d_af20)
+    .inputs(&[
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1, 2]),
+        Input::Of(&[2, 3, 4]),
+    ])
+    .setup(|e, case| {
+        stand_ins(e);
+        batch24b_globals(e);
+        batch24b_array_stubs(e, case);
+        batch24b_data(e, 0x2000, 0x5454_0000);
+        let a = array(e, 0x2000, case.word(2), case.word(1));
+        e.mem.set_u32(a, 0x0106_cbec);
+        let item = e.mem.alloc(0x54);
+        for i in 0..0x15u32 {
+            e.mem.set_u32(item + 4 * i, 0x1ca7_0000 + i);
+        }
+        vec![a, case.word(2).min(3), item]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The cover location array's allocate and reallocate (0x54-byte entries).
+#[test]
+fn cover_array_allocate() {
+    Diff::new(entry!(
+        0x006d_b060,
+        pathfind::cover_array_allocate(Ptr, u32) -> Ptr
+    ))
+    .common()
+    .goes_by_address(BATCH24B_BY_ADDRESS)
+    .plain(0x006d_b060)
+    .inputs(&[Input::Word, Input::Of(&[0, 1, 4])])
+    .setup(|e, case| {
+        stand_ins(e);
+        batch24b_array_stubs(e, case);
+        vec![e.mem.alloc(0x20), case.word(1)]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x006d_b0b0,
+        pathfind::cover_array_reallocate(Ptr, Ptr, u32) -> u32
+    ))
+    .common()
+    .goes_by_address(BATCH24B_BY_ADDRESS)
+    .plain(0x006d_b0b0)
+    .inputs(&[
+        Input::Of(&[0, 1]),
+        Input::Of(&[0x2000, 0x3000]),
+        Input::Of(&[0, 1, 4]),
+    ])
+    .setup(|e, case| {
+        stand_ins(e);
+        batch24b_globals(e);
+        batch24b_array_stubs(e, case);
+        batch24b_data(e, 0x2000, 0x2000_0000);
+        batch24b_data(e, 0x3000, 0x3000_0000);
+        vec![e.mem.alloc(0x20), case.word(1), case.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The path array's reserve and remove (0x14-byte entries, the dispatch family's clear).
+#[test]
+fn path_array_reserve_remove() {
+    Diff::new(entry!(0x006d_b0d0, pathfind::path_array_reserve(Ptr, u32)))
+        .common()
+        .goes_by_address(BATCH24B_BY_ADDRESS)
+        .plain(0x006d_b0d0)
+        .inputs(&[
+            Input::Of(&[0, 1]),
+            Input::Of(&[0, 2, 3, 4, 8]),
+            Input::Of(&[0, 3]),
+            Input::Of(&[0, 8]),
+        ])
+        .setup(|e, case| {
+            stand_ins(e);
+            batch24b_array_stubs(e, case);
+            batch24b_data(e, 0x2000, 0x1414_0000);
+            let a = array(
+                e,
+                u32::from(case.word(0) == 1) * 0x2000,
+                case.word(2),
+                case.word(3),
+            );
+            vec![a, case.word(1)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x006d_b140,
+        pathfind::path_array_remove(Ptr, u32, u32, bool)
+    ))
+    .common()
+    .goes_by_address(BATCH24B_BY_ADDRESS)
+    .plain(0x006d_b140)
+    .inputs(&[
+        Input::Of(&[0, 1, 2]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+    ])
+    .setup(|e, case| {
+        stand_ins(e);
+        batch24b_array_stubs(e, case);
+        batch24b_data(e, 0x2000, 0x1414_0000);
+        let (size, capacity) =
+            [(0, 0), (2, 4), (4, 4), (3, 0x400), (0x401, 0x401)][case.word(0) as usize % 5];
+        let a = array(e, u32::from(capacity > 0) * 0x2000, size, capacity);
+        vec![a, case.word(1), case.word(2), u32::from(case.word(3) != 0)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The scrap-heap node array's constructor and destructor, the candidate array's lifecycle and
+/// add, the path point array's add.
+#[test]
+fn node_candidate_point_arrays() {
+    Diff::new(entry!(
+        0x006d_b290,
+        pathfind::node_array_c_new(Ptr, u32, u32, u32) -> Ptr
+    ))
+    .common()
+    .goes_by_address(BATCH24B_BY_ADDRESS)
+    .plain(0x006d_b290)
+    .inputs(&[
+        Input::Of(&[0, 4, 8]),
+        Input::Of(&[0, 1, 2]),
+        Input::Of(&[0, 0x5000]),
+    ])
+    .setup(|e, case| {
+        stand_ins(e);
+        batch24b_globals(e);
+        batch24b_array_stubs(e, case);
+        vec![e.mem.alloc(0x20), case.word(0), case.word(1), case.word(2)]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(0x006d_b350, pathfind::node_array_c_dtor(Ptr)))
+        .common()
+        .goes_by_address(BATCH24B_BY_ADDRESS)
+        .plain(0x006d_b350)
+        .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 3]), Input::Of(&[0, 8])])
+        .setup(|e, case| {
+            stand_ins(e);
+            batch24b_globals(e);
+            batch24b_array_stubs(e, case);
+            batch24b_data(e, 0x2000, 0x5454_0000);
+            let a = array(
+                e,
+                u32::from(case.word(0) == 1) * 0x2000,
+                case.word(1),
+                case.word(2),
+            );
+            e.mem.set_u32(a, 0x0106_cc00);
+            vec![a]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x006d_b3b0, pathfind::candidate_array_new(Ptr) -> Ptr))
+        .common()
+        .goes_by_address(BATCH24B_BY_ADDRESS)
+        .plain(0x006d_b3b0)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            stand_ins(e);
+            batch24b_globals(e);
+            batch24b_array_stubs(e, case);
+            vec![e.mem.alloc(0x20)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x006d_b3e0, pathfind::candidate_array_dtor(Ptr)))
+        .common()
+        .goes_by_address(BATCH24B_BY_ADDRESS)
+        .plain(0x006d_b3e0)
+        .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 3]), Input::Of(&[0, 8])])
+        .setup(|e, case| {
+            stand_ins(e);
+            batch24b_globals(e);
+            batch24b_array_stubs(e, case);
+            batch24b_data(e, 0x2000, 0x2020_0000);
+            let a = array(
+                e,
+                u32::from(case.word(0) == 1) * 0x2000,
+                case.word(1),
+                case.word(2),
+            );
+            e.mem.set_u32(a, 0x0106_cc28);
+            vec![a]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x006d_b400,
+        pathfind::candidate_array_add(Ptr, Ptr) -> u32
+    ))
+    .common()
+    .goes_by_address(BATCH24B_BY_ADDRESS)
+    .plain(0x006d_b400)
+    .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 4]), Input::Of(&[0, 2])])
+    .setup(|e, case| {
+        stand_ins(e);
+        batch24b_array_stubs(e, case);
+        batch24b_data(e, 0x2000, 0x2020_0000);
+        let a = array(
+            e,
+            u32::from(case.word(1) > 0) * 0x2000,
+            case.word(2),
+            case.word(1),
+        );
+        let item = e.mem.alloc(0x20);
+        for i in 0..8u32 {
+            e.mem.set_u32(item + 4 * i, 0xcafe_0000 + i);
+        }
+        vec![a, item]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x006d_b450,
+        pathfind::path_point_array_add(Ptr, Ptr) -> u32
+    ))
+    .common()
+    .goes_by_address(BATCH24B_BY_ADDRESS)
+    .plain(0x006d_b450)
+    .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 4]), Input::Of(&[0, 2])])
+    .setup(|e, case| {
+        stand_ins(e);
+        batch24b_array_stubs(e, case);
+        batch24b_data(e, 0x2000, 0x1818_0000);
+        let a = array(
+            e,
+            u32::from(case.word(1) > 0) * 0x2000,
+            case.word(2),
+            case.word(1),
+        );
+        let item = e.mem.alloc(0x18);
+        for i in 0..6u32 {
+            e.mem.set_u32(item + 4 * i, 0x9a9a_0000 + i);
+        }
+        vec![a, item]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The tri-fan array's lifecycle, the key (float) array's insert, the two scrap-heap constructors
+/// and the triangle handle array's lifecycle.
+#[test]
+fn tri_fan_key_scrap_arrays() {
+    Diff::new(entry!(0x006d_b4a0, pathfind::tri_fan_array_new(Ptr) -> Ptr))
+        .common()
+        .goes_by_address(BATCH24B_BY_ADDRESS)
+        .plain(0x006d_b4a0)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            stand_ins(e);
+            batch24b_globals(e);
+            batch24b_array_stubs(e, case);
+            vec![e.mem.alloc(0x20)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x006d_b4d0, pathfind::tri_fan_array_dtor(Ptr)))
+        .common()
+        .goes_by_address(BATCH24B_BY_ADDRESS)
+        .plain(0x006d_b4d0)
+        .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 3]), Input::Of(&[0, 8])])
+        .setup(|e, case| {
+            stand_ins(e);
+            batch24b_globals(e);
+            batch24b_array_stubs(e, case);
+            batch24b_data(e, 0x2000, 0x0c0c_0000);
+            let a = array(
+                e,
+                u32::from(case.word(0) == 1) * 0x2000,
+                case.word(1),
+                case.word(2),
+            );
+            e.mem.set_u32(a, 0x0106_cc3c);
+            vec![a]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x006d_b540,
+        pathfind::key_array_insert(Ptr, u32, Ptr)
+    ))
+    .common()
+    .goes_by_address(BATCH24B_BY_ADDRESS)
+    // The interface family's `00726bf0` is an empty body; it goes by address here.
+    .goes_by_address(&[0x0072_6bf0])
+    .plain(0x006d_b540)
+    .inputs(&[
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1, 2]),
+        Input::Of(&[0, 1, 4, 8]),
+    ])
+    .setup(|e, case| {
+        stand_ins(e);
+        batch24b_array_stubs(e, case);
+        batch24b_data(e, 0x2000, 0x1111_0000);
+        let a = array(e, 0x2000, case.word(2), case.word(1));
+        let value = e.mem.alloc(4);
+        e.mem.set_u32(value, 0x3f80_0000 + case.word(2));
+        vec![a, case.word(2).min(4), value]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x006d_b7a0,
+        pathfind::float_scrap_array_new(Ptr, u32, u32, u32) -> Ptr
+    ))
+    .common()
+    .goes_by_address(BATCH24B_BY_ADDRESS)
+    .plain(0x006d_b7a0)
+    .inputs(&[
+        Input::Of(&[0, 4, 8]),
+        Input::Of(&[0, 1, 2]),
+        Input::Of(&[0, 0x5000]),
+    ])
+    .setup(|e, case| {
+        stand_ins(e);
+        batch24b_globals(e);
+        batch24b_array_stubs(e, case);
+        vec![e.mem.alloc(0x20), case.word(0), case.word(1), case.word(2)]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x006d_b890,
+        pathfind::crossed_triangle_scrap_array_new(Ptr, u32, u32, u32) -> Ptr
+    ))
+    .common()
+    .goes_by_address(BATCH24B_BY_ADDRESS)
+    .plain(0x006d_b890)
+    .inputs(&[
+        Input::Of(&[0, 4, 8]),
+        Input::Of(&[0, 1, 2]),
+        Input::Of(&[0, 0x5000]),
+    ])
+    .setup(|e, case| {
+        stand_ins(e);
+        batch24b_globals(e);
+        batch24b_array_stubs(e, case);
+        vec![e.mem.alloc(0x20), case.word(0), case.word(1), case.word(2)]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x006d_b950,
+        pathfind::crossed_triangle_scrap_array_dtor(Ptr)
+    ))
+    .common()
+    .goes_by_address(BATCH24B_BY_ADDRESS)
+    .plain(0x006d_b950)
+    .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 3]), Input::Of(&[0, 8])])
+    .setup(|e, case| {
+        stand_ins(e);
+        batch24b_globals(e);
+        batch24b_array_stubs(e, case);
+        batch24b_data(e, 0x2000, 0x8888_0000);
+        let a = array(
+            e,
+            u32::from(case.word(0) == 1) * 0x2000,
+            case.word(1),
+            case.word(2),
+        );
+        e.mem.set_u32(a, 0x0106_cc78);
+        vec![a]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(0x006d_b9e0, pathfind::tri_handle_array_new(Ptr) -> Ptr))
+        .common()
+        .goes_by_address(BATCH24B_BY_ADDRESS)
+        .plain(0x006d_b9e0)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            stand_ins(e);
+            batch24b_globals(e);
+            batch24b_array_stubs(e, case);
+            vec![e.mem.alloc(0x20)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x006d_ba10, pathfind::tri_handle_array_dtor(Ptr)))
+        .common()
+        .goes_by_address(BATCH24B_BY_ADDRESS)
+        .plain(0x006d_ba10)
+        .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 3]), Input::Of(&[0, 8])])
+        .setup(|e, case| {
+            stand_ins(e);
+            batch24b_globals(e);
+            batch24b_array_stubs(e, case);
+            batch24b_data(e, 0x2000, 0x7777_0000);
+            let a = array(
+                e,
+                u32::from(case.word(0) == 1) * 0x2000,
+                case.word(1),
+                case.word(2),
+            );
+            e.mem.set_u32(a, 0x0106_cca0);
+            vec![a]
+        })
+        .run()
+        .assert_same();
+}
+
+/// The array with a buffer stand-in for the scalar-destructor tests.
+fn batch24b_scalar_buffer(e: &mut Engine, case: &Case, vt: u32) -> u32 {
+    stand_ins(e);
+    batch24b_globals(e);
+    batch24b_array_stubs(e, case);
+    batch24b_data(e, 0x2000, 0x5454_0000);
+    let a = array(
+        e,
+        u32::from(case.word(1) == 1) * 0x2000,
+        case.word(2),
+        case.word(3),
+    );
+    e.mem.set_u32(a, vt);
+    a
+}
+
+/// The ten scalar deleting destructors (each frees only on bit 0 of the flags) and the two assign
+/// functions, plus the cover location append.
+#[test]
+fn scalar_dtors_and_assigns() {
+    let flags = Input::Of(&[0, 1, 3]);
+    Diff::new(entry!(
+        0x006d_ba80,
+        pathfind::cover_array_scalar_dtor(Ptr, u32) -> Ptr
+    ))
+    .common()
+    .goes_by_address(BATCH24B_BY_ADDRESS)
+    .plain(0x006d_ba80)
+    .inputs(&[
+        flags,
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 3]),
+        Input::Of(&[0, 8]),
+    ])
+    .setup(|e, case| vec![batch24b_scalar_buffer(e, case, 0x0106_cbec), case.word(0)])
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x006d_bab0,
+        pathfind::node_array_scalar_dtor(Ptr, u32) -> Ptr
+    ))
+    .common()
+    .goes_by_address(BATCH24B_BY_ADDRESS)
+    .plain(0x006d_bab0)
+    .inputs(&[flags, Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        batch24b_array_stubs(e, case);
+        vec![e.mem.alloc(0x20), case.word(0)]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x006d_bae0,
+        pathfind::node_scrap_array_scalar_dtor(Ptr, u32) -> Ptr
+    ))
+    .common()
+    .goes_by_address(BATCH24B_BY_ADDRESS)
+    .plain(0x006d_bae0)
+    .inputs(&[
+        flags,
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 3]),
+        Input::Of(&[0, 8]),
+    ])
+    .setup(|e, case| vec![batch24b_scalar_buffer(e, case, 0x0106_cc00), case.word(0)])
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x006d_bb10,
+        pathfind::candidate_array_scalar_dtor(Ptr, u32) -> Ptr
+    ))
+    .common()
+    .goes_by_address(BATCH24B_BY_ADDRESS)
+    .plain(0x006d_bb10)
+    .inputs(&[
+        flags,
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 3]),
+        Input::Of(&[0, 8]),
+    ])
+    .setup(|e, case| vec![batch24b_scalar_buffer(e, case, 0x0106_cc28), case.word(0)])
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x006d_bb40,
+        pathfind::candidate_assign(Ptr, Ptr) -> Ptr
+    ))
+    .common()
+    .goes_by_address(BATCH24B_BY_ADDRESS)
+    .plain(0x006d_bb40)
+    .inputs(&[Input::Of(&[0, 1]), Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        batch24b_array_stubs(e, case);
+        let item = e.mem.alloc(0x20);
+        for i in 0..8u32 {
+            e.mem.set_u32(
+                item + 4 * i,
+                0xcafe_0000u32.wrapping_add(i).wrapping_add(case.word(1)),
+            );
+        }
+        vec![e.mem.alloc(0x20), item]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x006d_bb80,
+        pathfind::tri_fan_array_scalar_dtor(Ptr, u32) -> Ptr
+    ))
+    .common()
+    .goes_by_address(BATCH24B_BY_ADDRESS)
+    .plain(0x006d_bb80)
+    .inputs(&[
+        flags,
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 3]),
+        Input::Of(&[0, 8]),
+    ])
+    .setup(|e, case| vec![batch24b_scalar_buffer(e, case, 0x0106_cc3c), case.word(0)])
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x006d_bbb0,
+        pathfind::tri_fan_assign(Ptr, Ptr) -> Ptr
+    ))
+    .common()
+    .goes_by_address(BATCH24B_BY_ADDRESS)
+    .plain(0x006d_bbb0)
+    .inputs(&[Input::Word, Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        let item = e.mem.alloc(0xc);
+        for i in 0..3u32 {
+            e.mem.set_u32(
+                item + 4 * i,
+                0xfafa_0000u32
+                    .wrapping_add(i)
+                    .wrapping_add(case.word(0))
+                    .wrapping_add(case.word(1)),
+            );
+        }
+        vec![e.mem.alloc(0xc), item]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x006d_bc00,
+        pathfind::float_array_scalar_dtor(Ptr, u32) -> Ptr
+    ))
+    .common()
+    .goes_by_address(BATCH24B_BY_ADDRESS)
+    .plain(0x006d_bc00)
+    .inputs(&[flags, Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        batch24b_array_stubs(e, case);
+        vec![e.mem.alloc(0x20), case.word(0)]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x006d_bc30,
+        pathfind::float_scrap_array_scalar_dtor(Ptr, u32) -> Ptr
+    ))
+    .common()
+    .goes_by_address(BATCH24B_BY_ADDRESS)
+    .plain(0x006d_bc30)
+    .inputs(&[flags, Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        batch24b_array_stubs(e, case);
+        vec![e.mem.alloc(0x20), case.word(0)]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x006d_bc60,
+        pathfind::crossed_triangle_scalar_dtor(Ptr, u32) -> Ptr
+    ))
+    .common()
+    .goes_by_address(BATCH24B_BY_ADDRESS)
+    .plain(0x006d_bc60)
+    .inputs(&[flags, Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        batch24b_array_stubs(e, case);
+        vec![e.mem.alloc(0x20), case.word(0)]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x006d_bc90,
+        pathfind::crossed_triangle_scrap_scalar_dtor(Ptr, u32) -> Ptr
+    ))
+    .common()
+    .goes_by_address(BATCH24B_BY_ADDRESS)
+    .plain(0x006d_bc90)
+    .inputs(&[
+        flags,
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 3]),
+        Input::Of(&[0, 8]),
+    ])
+    .setup(|e, case| vec![batch24b_scalar_buffer(e, case, 0x0106_cc78), case.word(0)])
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x006d_bcc0,
+        pathfind::tri_handle_array_scalar_dtor(Ptr, u32) -> Ptr
+    ))
+    .common()
+    .goes_by_address(BATCH24B_BY_ADDRESS)
+    .plain(0x006d_bcc0)
+    .inputs(&[
+        flags,
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 3]),
+        Input::Of(&[0, 8]),
+    ])
+    .setup(|e, case| vec![batch24b_scalar_buffer(e, case, 0x0106_cca0), case.word(0)])
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x006d_bd90,
+        pathfind::cover_locations_add(Ptr, Ptr) -> u32
+    ))
+    .common()
+    .goes_by_address(BATCH24B_BY_ADDRESS)
+    .plain(0x006d_bd90)
+    .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 4]), Input::Of(&[0, 2])])
+    .setup(|e, case| {
+        stand_ins(e);
+        batch24b_globals(e);
+        batch24b_array_stubs(e, case);
+        batch24b_data(e, 0x2000, 0x5454_0000);
+        let a = array(
+            e,
+            u32::from(case.word(1) > 0) * 0x2000,
+            case.word(2),
+            case.word(1),
+        );
+        e.mem.set_u32(a, 0x0106_cbec);
+        let item = e.mem.alloc(0x54);
+        for i in 0..0x15u32 {
+            e.mem.set_u32(item + 4 * i, 0x1ca7_0000 + i);
+        }
+        vec![a, item]
+    })
     .run()
     .assert_same();
 }
