@@ -1865,7 +1865,7 @@ pub fn hk_data_array_dict_create(
     let object = e.vcall(allocator, 4, &args![size]).u32();
     e.mem.set_u16(object + 4, size as u16);
     match kind {
-        0 => byte_array_implementation_construct(e, object),
+        0 => e.call(0x00dc_a1c0, &args![object]).u32(),
         1 => e.call(0x00dc_a260, &args![object]).u32(),
         2 => e.call(0x00dc_a5a0, &args![object]).u32(),
         3 => e.call(0x00dc_9a50, &args![object, 4i32]).u32(),
@@ -2790,7 +2790,7 @@ pub fn hk_data_object_dict_self_destruct(e: &mut Engine, this: Ptr<HkDataObjectD
         let record = records.wrapping_add((index as u32).wrapping_mul(0x10));
         let class = e.get(this, HkDataObjectDict::class);
         let name = e.mem.u32(record);
-        let info = hk_data_class_dict_get_member_info_by_name(e, class, name);
+        let info = e.call(0x00dc_8e50, &args![class, name]).u32();
         if info != 0 {
             let member_type = e.mem.u32(info + 0x10);
             union_clear_array(e, member_type, record + 8, 1);
@@ -2823,7 +2823,7 @@ pub fn hk_data_object_dict_remove_member(e: &mut Engine, this: Ptr<HkDataObjectD
     let class = e.get(this, HkDataObjectDict::class);
     let offset = (index as u32).wrapping_mul(0x10);
     let record_name = e.mem.u32(offset.wrapping_add(records));
-    let info = hk_data_class_dict_get_member_info_by_name(e, class, record_name);
+    let info = e.call(0x00dc_8e50, &args![class, record_name]).u32();
     if info != 0 {
         let member_type = e.mem.u32(info + 0x10);
         union_clear_array(e, member_type, offset.wrapping_add(records) + 8, 1);
@@ -3034,7 +3034,7 @@ pub fn hk_data_class_dict_remove_member(
             chunks -= 1;
         }
     }
-    hk_data_class_dict_get_member_info_by_name(e, this, name) != 0
+    e.call(0x00dc_8e50, &args![this, name]).u32() != 0
 }
 
 // Translated from 00dc9570 (decompiled, FalloutNV.exe 1.4.0.525)

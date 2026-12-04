@@ -327,7 +327,7 @@ pub fn remove_phantom(e: &mut Engine, this: Ptr, phantom: u32) {
 /// `hkpWorld::initMtStep` (Xbox PDB). Two stack words (`RET 8`): `queue` and `time` (a float,
 /// passed through the x87 stack). When the world has a memory watch dog (+0x50) it counts the
 /// lock up (`00c91180`), runs `watchHeapMemory` (`00d01d20`) and counts it down (`00c91190`).
-/// Then it tail-calls the simulation's (+8) `stepBeginSt` (`00d022b0`) and returns its `EAX`.
+/// Then it calls the simulation's (+8) `stepBeginSt` (`00d022b0`) and returns its `EAX`.
 pub fn init_mt_step(e: &mut Engine, this: Ptr, queue: u32, time: f32) -> u32 {
     let world = this.addr();
     if e.mem.u32(world.wrapping_add(WATCHDOG)) != 0 {
