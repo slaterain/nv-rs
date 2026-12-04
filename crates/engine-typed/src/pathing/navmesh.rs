@@ -2287,7 +2287,7 @@ pub fn rebuild_cover(e: &mut Engine, this: Ptr<NavMesh>) {
     let count = array_size(e, this.at(NavMesh::triangles));
     for index in 0..count {
         let tri = typed_call!(FAMILY, 0x0055_82f0, triangle(e, this, index as u16));
-        if typed_call!(FAMILY, 0x0069_1140, has_flags(e, tri, 0x20)) {
+        if e.get(tri, NavMeshTriangle::flags) & 0x20 != 0 {
             continue;
         }
         let tri = typed_call!(FAMILY, 0x0055_82f0, triangle(e, this, index as u16));

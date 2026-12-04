@@ -48549,10 +48549,18 @@ fn b28_run_search() {
         e.register(0x0040_fc90, |_, _| ret(0x1234));
         e.mem.set_u32(B28_MODE + 8, manager);
         let this = e.mem.alloc(0x2058);
-        e.mem.set_u32(this + 0x2048, 0x6000);
+        let parent = e.mem.alloc(0x68);
+        e.mem.set_u32(parent + 0x54, 0);
+        let best = e.mem.alloc(0x68);
+        e.mem.set_u32(best + 0x54, parent);
+        e.mem.set_u32(this + 0x2048, best);
         e.mem.set_u32(B28_MODE, case.word(2));
         e.mem.set_u32(B28_MODE + 4, case.word(0));
-        vec![this, 0x7000, 0x7004, case.word(1)]
+        let nodes_data = e.mem.alloc(0x100);
+        let links_data = e.mem.alloc(0x100);
+        let nodes = array(e, nodes_data, 2, 0x40);
+        let links = array(e, links_data, 1, 0x40);
+        vec![this, nodes, links, case.word(1)]
     })
     .run()
     .assert_same();
@@ -52249,6 +52257,13 @@ fn nls_nav_mesh_load() {
     // (dispatch family) go by address.
     .goes_by_address(&[0x0048_5d50, 0x0084_54f0])
     .plain(0x0069_2950)
+    .translation_calls_plainly(&[
+        0x0069_1820,
+        0x0069_3b70,
+        0x0069_3b90,
+        0x0069_3d50,
+        0x0069_3d70,
+    ])
     .inputs(&[
         Input::Of(&[0, 1, 2, 3]), // the case: load, flag 0x20 on entry, wrong form type, unresolved
         Input::Of(&[0, 1]),       // byte-swap the file
@@ -52275,12 +52290,12 @@ fn nls_nav_mesh_load() {
         // parent-space fix-up (and the native `00690830` answers without a cell).
         let info = e.mem.alloc(0x60);
         e.mem.set_u32(info + 0x1c, 1);
-        nls_info_map(e, 0x0005_0505, info);
+        nls_info_map(e, id, info);
         // The detailed-string slot of the mesh's vtable.
         e.register(VT_FN + 0x90, |_, _| Ret::default());
-        // The load check's byte: set, so the mesh is checked.
+        // The load check's byte stays clear and the file is a master, so `CheckNavMesh` (its own
+        // test) is skipped.
         let chk = e.mem.alloc(0x10);
-        e.mem.set_u8(chk, 1);
         e.register_double(0x0040_8d60, move |_, _| ret(chk));
         // The file's doubles.
         let form_type = if which == 2 { 0x42u8 } else { 0x43 };
@@ -52320,6 +52335,7 @@ fn nls_nav_mesh_load() {
                 (NLS_NVTR, &triangle),
             ],
         );
+        e.mem.set_u32(file + 0x90, 1); // a master file: the check is skipped
         vec![mesh, file]
     })
     .run()
@@ -52587,6 +52603,7 @@ fn nls_flags_800_20_follow_up() {
         stand_ins(e);
         // ClearNavMesh
         e.register(0x0069_9b60, |_, _| Ret::default()); // the flag-0x20-clear call
+        e.register(0x0085_3130, |_, _| Ret::default()); // the info map's lookup misses
         e.register(0x0046_0340, |_, _| ret(0x1234_5601));
         let info = e.mem.alloc(0x60);
         let mesh = nls_mesh(e, case.word(0), 0x0005_0505, 0, info);
