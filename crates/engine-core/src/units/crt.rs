@@ -962,14 +962,14 @@ const INITP_00EC7AF9: u32 = 0x00ec_7af9;
 /// CRT's eight pointer set-ups and keeps the encoded `00eccedb` at
 /// `011c19c0` (the exit routine `_amsg_exit` calls).
 pub fn init_pointers(e: &mut Engine) {
-    let null = encoded_null(e);
+    let null = e.call(0x00ed_0f89, &args![]).u32();
     e.call(0x00ed_e1fc, &args![null]);
     e.call(0x00ed_e18d, &args![null]);
     e.call(INITP_00EC7AF9, &[null]);
     e.call(0x00ed_2c6f, &args![null]);
     e.call(0x00ed_e17e, &args![null]);
     initp_misc_winsig(e, null);
-    fn_00ec5eec(e, null);
+    e.call(0x00ec_5eec, &args![null]);
     initp_eh_hooks(e, null);
     let exit = e.call(ENCODE_POINTER, &args![0x00ec_cedbu32]).u32();
     e.mem.set_u32(ENCODED_EXIT, exit);
@@ -1136,7 +1136,7 @@ pub fn initptd(e: &mut Engine, block: u32, locale: u32) {
     lock(e, 0xd);
     let mbc = e.mem.u32(block + 0x68);
     e.call(IMPORT_INTERLOCKED_INCREMENT, &[mbc]);
-    fn_00ed1153(e);
+    e.call(0x00ed_1153, &args![]);
     lock(e, 0xc);
     e.mem.set_u32(block + 0x6c, locale);
     if locale == 0 {
@@ -1145,7 +1145,7 @@ pub fn initptd(e: &mut Engine, block: u32, locale: u32) {
     }
     let info = e.mem.u32(block + 0x6c);
     e.call(ADD_LOCALE_REF, &[info]);
-    fn_00ed115c(e);
+    e.call(0x00ed_115c, &args![]);
 }
 
 // Translated from 00ed1041 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -5942,7 +5942,7 @@ pub fn flsbuf(e: &mut Engine, character: u32, stream: Ptr) -> i32 {
     e.mem.set_u32(stream + 4, 0);
     let mut written = 0i32;
     if flags & 0x10c == 0 {
-        let iob = iob_func(e).addr();
+        let iob = e.call(0x00ec_df44, &args![]).u32();
         let standard = stream == iob.wrapping_add(0x20) || stream == iob.wrapping_add(0x40);
         if !standard || isatty(e, handle) == 0 {
             getbuf(e, Ptr::new(stream));
