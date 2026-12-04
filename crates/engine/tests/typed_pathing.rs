@@ -547,6 +547,7 @@ const MAIN_WORD_DIFFERS: &[u32] = &[
     0x0069_7290,
     0x0069_7440,
     0x0069_7c10,
+    0x006a_07a0,
 ];
 
 /// Functions whose translations pick another NaN than the exe's x87 (a signalling one passed on
@@ -18592,15 +18593,6 @@ fn ns_pov_search_new() {
         .inputs(&[Input::Word])
         .setup(|e, _| {
             stand_ins(e);
-            for body in [
-                0x006b_31c0u32,
-                0x006b_3570,
-                0x006b_35c0,
-                0x006b_3610,
-                0x006b_36e0,
-            ] {
-                e.register(body, |_, _| Ret::default());
-            }
             e.map(0x011f_4000, 0x1000);
             for word in 0..3 {
                 e.mem.set_u32(0x011f_426c + 4 * word, 0x5a5a_0000 + word);
@@ -47532,6 +47524,8 @@ fn b28_arc_cost() {
         .float_sweep(FLOAT_SWEEP)
         .setup(|e, case| {
             stand_ins(e);
+            e.register(0x00aa_1070, |e, a| ret(e.mem.alloc(a[0].max(4))));
+            e.register(0x00aa_10f0, |_, _| Ret::default());
             b28_pages(e);
             let this = e.mem.alloc(0x2200);
             let pov = b28_pov(e, 0, [bits(case, 0), bits(case, 1), 0], 0x4120_0000);
@@ -47727,6 +47721,8 @@ fn b28_build_pov_list() {
     .inputs(&[Input::Flag, Input::F32])
     .setup(|e, case| {
         stand_ins(e);
+        e.register(0x00aa_1070, |e, a| ret(e.mem.alloc(a[0].max(4))));
+        e.register(0x00aa_10f0, |_, _| Ret::default());
         b28_pages(e);
         b28_vtables(e);
         b28_new_delete(e);
@@ -47800,6 +47796,8 @@ fn b28_check_arc2() {
         .float_sweep(FLOAT_SWEEP)
         .setup(|e, case| {
             stand_ins(e);
+            e.register(0x00aa_1070, |e, a| ret(e.mem.alloc(a[0].max(4))));
+            e.register(0x00aa_10f0, |_, _| Ret::default());
             b28_pages(e);
             b28_find_edge(e);
             b28_setting(e);
@@ -47849,6 +47847,8 @@ fn b28_check_segment() {
         .float_sweep(FLOAT_SWEEP)
         .setup(|e, case| {
             stand_ins(e);
+            e.register(0x00aa_1070, |e, a| ret(e.mem.alloc(a[0].max(4))));
+            e.register(0x00aa_10f0, |_, _| Ret::default());
             b28_pages(e);
             b28_find_edge(e);
             b28_setting(e);
@@ -47924,6 +47924,8 @@ fn b28_draw_arc() {
         .float_sweep(FLOAT_SWEEP)
         .setup(|e, case| {
             stand_ins(e);
+            e.register(0x00aa_1070, |e, a| ret(e.mem.alloc(a[0].max(4))));
+            e.register(0x00aa_10f0, |_, _| Ret::default());
             b28_pages(e);
             b28_draw_ins(e);
             let center = point(e, [bits(case, 0), bits(case, 1), bits(case, 2)]);
@@ -48002,6 +48004,8 @@ fn b28_draw_line() {
         .inputs(&[Input::Word, Input::Word, Input::Of(&[0, 0xff00ff])])
         .setup(|e, case| {
             stand_ins(e);
+            e.register(0x00aa_1070, |e, a| ret(e.mem.alloc(a[0].max(4))));
+            e.register(0x00aa_10f0, |_, _| Ret::default());
             b28_pages(e);
             b28_draw_ins(e);
             let from = point(e, [case.word(0), case.word(0), 0]);
@@ -48050,6 +48054,8 @@ fn b28_get_node_connections() {
         .float_sweep(FLOAT_SWEEP)
         .setup(|e, case| {
             stand_ins(e);
+            e.register(0x00aa_1070, |e, a| ret(e.mem.alloc(a[0].max(4))));
+            e.register(0x00aa_10f0, |_, _| Ret::default());
             b28_pages(e);
             b28_vtables(e);
             b28_new_delete(e);
@@ -48276,6 +48282,8 @@ fn b28_pov_ctor() {
         .inputs(&[Input::Word])
         .setup(|e, case| {
             stand_ins(e);
+            e.register(0x00aa_1070, |e, a| ret(e.mem.alloc(a[0].max(4))));
+            e.register(0x00aa_10f0, |_, _| Ret::default());
             b28_pages(e);
             b28_new_delete(e);
             let this = e.mem.alloc(0x34);
@@ -48433,6 +48441,8 @@ fn b28_run_pov_search() {
         .float_sweep(FLOAT_SWEEP)
         .setup(|e, case| {
             stand_ins(e);
+            e.register(0x00aa_1070, |e, a| ret(e.mem.alloc(a[0].max(4))));
+            e.register(0x00aa_10f0, |_, _| Ret::default());
             b28_pages(e);
             b28_vtables(e);
             b28_new_delete(e);
@@ -48625,6 +48635,8 @@ fn b28_segment_cost() {
         .float_sweep(FLOAT_SWEEP)
         .setup(|e, case| {
             stand_ins(e);
+            e.register(0x00aa_1070, |e, a| ret(e.mem.alloc(a[0].max(4))));
+            e.register(0x00aa_10f0, |_, _| Ret::default());
             b28_pages(e);
             let this = e.mem.alloc(0x2200);
             let pov = b28_pov(e, 0, [bits(case, 0), bits(case, 1), 0], 0x4120_0000);
@@ -48665,6 +48677,8 @@ fn b28_set_node_data() {
         .float_sweep(FLOAT_SWEEP)
         .setup(|e, case| {
             stand_ins(e);
+            e.register(0x00aa_1070, |e, a| ret(e.mem.alloc(a[0].max(4))));
+            e.register(0x00aa_10f0, |_, _| Ret::default());
             b28_pages(e);
             b28_plus_eight(e);
             let this = e.mem.alloc(0x2200);
