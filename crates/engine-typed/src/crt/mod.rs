@@ -24,6 +24,7 @@
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn, Engine};
 
+pub mod crt_e;
 pub mod math;
 pub mod mem;
 pub mod string;
@@ -328,5 +329,15 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00ec_40cc, string::type_info_equal(u32, u32) -> u32),
         entry!(0x00ec_40ec, string::find_complete_object(u32) -> u32),
         entry!(0x00ec_4179, string::pmd_to_offset(u32, u32) -> u32),
+        // The SSE2 maths entries, `atan2`, and three start-up and I/O routines.
+        entry!(0x00ec_8e14, crt_e::freea(u32)),
+        entry!(0x00ec_9760, crt_e::atan2(f64, f64) -> f64),
+        entry!(0x00ed_1538, crt_e::initp_eh_hooks(u32)),
+        entry!(0x00ed_5d80, crt_e::atan_sse2_register(f64) -> f64),
+        entry!(0x00ed_806c, crt_e::fileno(engine_core::Ptr) -> u32),
+        entry!(0x00ed_9b00, crt_e::acos_sse2_register(f64) -> f64),
+        entry!(0x00ed_bae0, crt_e::log_sse2_register(f64) -> f64),
+        entry!(0x00ed_bd50, crt_e::exp_sse2_register(f64) -> f64),
+        entry!(0x00ed_d160, crt_e::log10_sse2_register(f64) -> f64),
     ]
 }

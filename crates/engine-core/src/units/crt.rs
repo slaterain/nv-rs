@@ -970,7 +970,7 @@ pub fn init_pointers(e: &mut Engine) {
     fn_00ede17e(e, null);
     initp_misc_winsig(e, null);
     fn_00ec5eec(e, null);
-    initp_eh_hooks(e, null);
+    e.call(0x00ed_1538, &args![null]);
     let exit = encode_pointer(e, 0x00ec_cedb);
     e.mem.set_u32(ENCODED_EXIT, exit);
 }

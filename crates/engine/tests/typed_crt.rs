@@ -11,7 +11,7 @@
 use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
-use engine_typed::crt::{self, math, mem, string};
+use engine_typed::crt::{self, crt_e, math, mem, string};
 
 /// The most calls one run makes here is a few dozen.
 const MAX_CALLS: usize = 2_000;
@@ -1533,6 +1533,165 @@ fn memset_high() {
             high_pages(e);
             vec![case.word(0), case.word(1), case.word(2)]
         }))
+        .run()
+        .assert_same();
+}
+
+// ---- The SSE2 maths entries, atan2 and the start-up and I/O routines ----
+
+/// [`world`] with every page of the maths bodies' constants (`010e0000`..`01100000`) mapped, and
+/// the pointer-encoding chain's imports answered: no TLS value, `KERNEL32` at `0x5000`, its
+/// `EncodePointer` at `0x6000` (the value passed through).
+fn crte_world(e: &mut Engine) {
+    world(e);
+    e.map(0x010e_0000, 0x2_0000);
+    e.register(0x00fd_f044, |_, _| ret(0));
+    e.register(0x00fd_f198, |_, _| ret(0x5000));
+    e.register(0x00fd_f0ac, |_, _| ret(0x6000));
+    e.register(0x00fd_f104, |_, _| ret(0));
+    e.register(0x6000, |_, a| ret(a[0]));
+}
+
+#[test]
+fn crte_acos_sse2_register() {
+    Diff::new(entry!(0x00ed_9b00, crt_e::acos_sse2_register(f64) -> f64))
+        .common()
+        .translation_calls_plainly(&[0x00ed_9b1e])
+        .inputs(&[Input::F64])
+        .float_sweep(FLOAT_SWEEP)
+        .setup(|e, case| {
+            crte_world(e);
+            words(case.f64(0)).to_vec()
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn crte_atan_sse2_register() {
+    Diff::new(entry!(0x00ed_5d80, crt_e::atan_sse2_register(f64) -> f64))
+        .common()
+        .translation_calls_plainly(&[0x00ed_5d9e])
+        .inputs(&[Input::F64])
+        .float_sweep(FLOAT_SWEEP)
+        .setup(|e, case| {
+            crte_world(e);
+            words(case.f64(0)).to_vec()
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn crte_exp_sse2_register() {
+    Diff::new(entry!(0x00ed_bd50, crt_e::exp_sse2_register(f64) -> f64))
+        .common()
+        .translation_calls_plainly(&[0x00ed_bd6e])
+        .inputs(&[Input::F64])
+        .float_sweep(FLOAT_SWEEP)
+        .setup(|e, case| {
+            crte_world(e);
+            words(case.f64(0)).to_vec()
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn crte_log_sse2_register() {
+    Diff::new(entry!(0x00ed_bae0, crt_e::log_sse2_register(f64) -> f64))
+        .common()
+        .translation_calls_plainly(&[0x00ed_bafe])
+        .inputs(&[Input::F64])
+        .float_sweep(FLOAT_SWEEP)
+        .setup(|e, case| {
+            crte_world(e);
+            words(case.f64(0)).to_vec()
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn crte_log10_sse2_register() {
+    Diff::new(entry!(0x00ed_d160, crt_e::log10_sse2_register(f64) -> f64))
+        .common()
+        .translation_calls_plainly(&[0x00ed_d17e])
+        .inputs(&[Input::F64])
+        .float_sweep(FLOAT_SWEEP)
+        .setup(|e, case| {
+            crte_world(e);
+            words(case.f64(0)).to_vec()
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn crte_atan2() {
+    Diff::new(entry!(0x00ec_9760, crt_e::atan2(f64, f64) -> f64))
+        .common()
+        .translation_calls_plainly(&[0x00ed_60eb])
+        .inputs(&[Input::F64, Input::F64])
+        .float_sweep(FLOAT_SWEEP)
+        .setup(|e, case| {
+            crte_world(e);
+            words(case.f64(0))
+                .into_iter()
+                .chain(words(case.f64(1)))
+                .collect()
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn crte_initp_eh_hooks() {
+    Diff::new(entry!(0x00ed_1538, crt_e::initp_eh_hooks(u32)))
+        .common()
+        .translation_calls_plainly(&[0x00ed_0f17])
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            crte_world(e);
+            vec![0]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn crte_fileno() {
+    Diff::new(entry!(0x00ed_806c, crt_e::fileno(Ptr) -> u32))
+        .common()
+        .translation_calls_plainly(&[0x00ec_85e3, 0x00ec_7c30])
+        .inputs(&[Input::Of(&[0, OUT, OUT + 0x10])])
+        .setup(|e, case| {
+            crte_world(e);
+            e.mem.set_u32(OUT + 0x10, 3);
+            vec![case.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn crte_freea() {
+    Diff::new(entry!(0x00ec_8e14, crt_e::freea(u32)))
+        .common()
+        .translation_calls_plainly(&[0x00ecd291])
+        .inputs(&[Input::Of(&[0, 1, 2])])
+        .setup(|e, case| {
+            crte_world(e);
+            let heap = e.mem.alloc(0x20);
+            e.mem.set_u32(heap, 0xdddd);
+            let stack = e.mem.alloc(0x20);
+            e.mem.set_u32(stack, 0xcccc);
+            vec![match case.word(0) {
+                0 => 0,
+                1 => heap + 8,
+                _ => stack + 8,
+            }]
+        })
         .run()
         .assert_same();
 }
