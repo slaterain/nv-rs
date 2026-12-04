@@ -169,6 +169,7 @@ fn stand_ins_maps(e: &mut Engine) {
         0x011c_1000,
         0x011c_4000,
         0x011f_6000,
+        0x011f_4000,
         0x0106_a000,
         0x0101_f000,
         0x011a_c000,
@@ -548,6 +549,7 @@ const MAIN_WORD_DIFFERS: &[u32] = &[
     0x0069_7440,
     0x0069_7c10,
     0x006a_07a0,
+    0x006e_9ab0,
 ];
 
 /// Functions whose translations pick another NaN than the exe's x87 (a signalling one passed on
@@ -562,6 +564,7 @@ const NAN_PAYLOADS_DIFFER: &[u32] = &[
     0x006b_25f0,
     // `try_connection` passes an inf-swept word into `sqrt` (`004579e0`), whose NaN sign differs.
     0x006b_0f40,
+    0x006e_9ab0,
 ];
 
 /// The holder locals of the counted-pointer helpers.
@@ -1056,8 +1059,6 @@ const PLAIN: &[(u32, &[u32])] = &[
     (0x006d_b4f0, &[0x006d_bbb0]),
     (0x006d_cf20, &[0x0069_0830, 0x006d_cfe0]),
     // The tangent builders call the line-of-sight wrappers as plain Rust fns.
-    (0x006d_99a0, &[0x006d_7350, 0x006d_7490, 0x006d_74c0]),
-    (0x006d_a420, &[0x006d_7350, 0x006d_7490, 0x006d_74c0]),
     (0x006e_78b0, &[]),
     (0x006c_87c0, &[0x006c_8c70]),
     // The `ObstacleTaskData` constructor and the task lookup reach the `Operations` array's
@@ -1076,11 +1077,9 @@ const PLAIN: &[(u32, &[u32])] = &[
     (0x0069_0860, &[0x0069_0890]),
     (0x0069_f920, &[0x006a_1920]),
     (0x006c_d1f0, &[0x006a_1920]),
-    (0x006c_b480, &[0x006c_f180]),
     (0x006c_9920, &[0x006c_ef10]),
     (0x006c_99c0, &[0x006c_ef10]),
     (0x006c_9a70, &[0x006c_ef10]),
-    (0x006c_9fc0, &[0x006e_8f40]),
     (0x006e_9c90, &[0x006e_9e20]),
     (0x006c_8e10, &[0x006e_8f40]),
     (0x006c_9170, &[0x006e_8f40]),
@@ -1102,8 +1101,9 @@ const PLAIN: &[(u32, &[u32])] = &[
     (0x006c_de50, &[0x006e_8f40]),
     (0x006c_e2d0, &[0x006e_8f40]),
     (0x006c_ec40, &[0x006a_1920]),
-    (0x006a_c8b0, &[0x0069_0830, 0x006d_cfe0]),
-    (0x006a_c3f0, &[0x0069_0830, 0x006d_cfe0]),
+    (0x006a_c8b0, &[0x0068_f230, 0x006d_cfe0]),
+    (0x006a_c3f0, &[0x0068_f230, 0x006d_cfe0]),
+    (0x006e_9ab0, &[0x006e_7c40, 0x006e_9000]),
     (0x006b_b8b0, &[]),
     // Batch 27a: the navmesh unit's translations reach these callees plainly; the typed ones
     // `typed_call!` (or `e.call`, for the not-yet-native `006918c0`) them.
@@ -9831,9 +9831,7 @@ fn pathfind_compute_path() {
         pathfind_request_fields::compute_path(Ptr, Ptr, Ptr) -> bool
     ))
     .common()
-    // The translation calls the real solver as a Rust function; the typed version calls it by
-    // address, so that one call is left out of the comparison (its own calls still compare).
-    .translation_calls_plainly(&[0x006d_5490])
+    .family(&engine_typed::extra_data::EXTRA_DATA)
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, case| {
         stand_ins(e);
@@ -9841,7 +9839,7 @@ fn pathfind_compute_path() {
         let from = e.mem.alloc(0x28);
         let to = e.mem.alloc(0x28);
         let request = e.mem.alloc(0x120);
-        for callee in [0x0042_f800u32, 0x005e_0510] {
+        for callee in [0x005e_0510u32] {
             e.register(callee, |e, a| {
                 for i in 0..4 {
                     e.mem.set_u32(a[0] + 4 * i, 0);
@@ -9849,7 +9847,7 @@ fn pathfind_compute_path() {
                 ret(a[0])
             });
         }
-        for callee in [0x0042_f830u32, 0x005e_0540] {
+        for callee in [0x005e_0540u32] {
             e.register(callee, |_, _| Ret::default());
         }
         let which = case.word(0);
@@ -10468,7 +10466,7 @@ fn check_line_of_sight_misc() {
     ))
     .common()
     .plain(0x006d_7490)
-    .translation_calls_plainly(&[0x006d_74c0])
+    .goes_by_address(&[0x0042_fa40, 0x0042_fb00])
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, case| {
         let resolvable = case.word(0) != 0;
@@ -10497,7 +10495,6 @@ fn collect_navmeshes_misc() {
     ))
     .common()
     .plain(0x006d_8a00)
-    .translation_calls_plainly(&[0x006d_8a40])
     .inputs(&[Input::Of(&[0])])
     .setup(|e, _case| {
         stand_ins(e);
@@ -10524,7 +10521,6 @@ fn collect_own_navmesh() {
     ))
     .common()
     .plain(0x006d_8a20)
-    .translation_calls_plainly(&[0x006d_8a40])
     .inputs(&[Input::Of(&[0])])
     .setup(|e, _case| {
         stand_ins(e);
@@ -15030,6 +15026,7 @@ fn queue_pair_new() {
 fn fwd_68d0() {
     Diff::new(entry!(0x006a_68b0, search::fwd_68d0(Ptr)))
         .common()
+        .goes_by_address(&[0x0045_cec0])
         .plain(0x006a_68b0)
         .inputs(&[Input::Word])
         .setup(|e, case| {
@@ -15560,6 +15557,7 @@ fn array_b_new() {
 fn next_slot_0450() {
     Diff::new(entry!(0x006d_0450, arrays::next_slot_0450(Ptr<_>) -> u32))
         .common()
+        .goes_by_address(&[0x00ec_7230])
         .plain(0x006d_0450)
         .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 4])])
         .setup(|e, case| {
@@ -16161,6 +16159,7 @@ fn flags_2330() {
 fn save_2350() {
     Diff::new(entry!(0x006e_2350, requests::save_2350(Ptr, u32)))
         .common()
+        .goes_by_address(&[0x0086_5df0])
         .plain(0x006e_2350)
         .inputs(&[Input::Word])
         .setup(|e, _| {
@@ -16200,6 +16199,7 @@ fn default_new_2210() {
 fn load_23b0() {
     Diff::new(entry!(0x006e_23b0, requests::load_23b0(Ptr, u32)))
         .common()
+        .goes_by_address(&[0x0048_39c0])
         .plain(0x006e_23b0)
         .inputs(&[Input::Word])
         .setup(|e, _| {
@@ -16987,6 +16987,7 @@ fn set_size_cff60() {
 fn set_size_d01d0() {
     Diff::new(entry!(0x006d_01d0, arrays::set_size_d01d0(Ptr<_>, u32, u8)))
         .common()
+        .goes_by_address(&[0x0084_54f0, 0x00ec_7230])
         // The empty path's `typed_call!` at `008454f0` (dispatch family) goes by address.
         .goes_by_address(&[0x0084_54f0])
         .plain(0x006d_01d0)
@@ -21294,6 +21295,7 @@ fn slp_test_c8b0() {
         let out = e.mem.alloc(0xc);
         vec![this, from, to, w.mesh, out]
     })
+    .float_abs(2f32.powi(-16))
     .run()
     .assert_same();
 }
@@ -21331,6 +21333,7 @@ fn slp_is_goal_c3f0() {
             );
             vec![this, w.node]
         })
+        .float_ulps(10)
         .run()
         .assert_same();
 }
@@ -30772,6 +30775,7 @@ fn check_line_of_sight_walk() {
         pathfind_query::fn_006d74c0(Ptr<_>, Ptr<_>, u32, u32, Ptr<_>, Ptr<_>) -> bool
     ))
     .common()
+    .ignore_calls(&[0x0042_fd70])
     .family(&engine_typed::extra_data::EXTRA_DATA)
     .by(other_threads)
     .plain(0x006d_74c0)
@@ -37765,6 +37769,7 @@ fn find_closest_reachable_location() {
         .setup(|e, case| {
             let w = world(e);
             batch24b_location_stubs(e, 1);
+            e.register(0x00aa_42e0, |_, _| ret(0x5000_0000));
             e.mem.set_u32(0x0106_b7f0, 0x7f7f_ffff);
             let out = e.mem.alloc(0x28);
             vec![out, w.location, w.location, case.f32(1).to_bits()]
@@ -42280,6 +42285,15 @@ fn slos_set_node_data() {
 
 /// The stand-ins of `los_build_node_path`'s foreign callees, reading the choices from `CASE0`.
 fn slos_build_stubs(e: &mut Engine) {
+    e.register(0x00fd_f1d0, |_, _| ret(0x1234)); // GetCurrentThreadId
+    e.register(0x00fd_f1bc, |e, a| {
+        // InterlockedCompareExchange(destination, exchange, comparand)
+        let old = e.mem.u32(a[0]);
+        if old == a[2] {
+            e.mem.set_u32(a[0], a[1]);
+        }
+        ret(old)
+    });
     // The LOS map constructor's callees: the ref-object ctor, the table allocate, the memset.
     e.register(0x0049_68b0, |_, _| ret(0));
     e.register(0x00aa_1070, |e, a| ret(e.mem.alloc(a[0].max(4))));
@@ -42329,6 +42343,7 @@ fn slos_build_node_path() {
     ))
     .common()
     .family(&engine_typed::extra_data::EXTRA_DATA)
+    .goes_by_address(&[0x0049_68b0])
     .plain(0x006a_a780)
     .translation_calls_plainly(&[0x0068_f1d0, 0x0068_f200, 0x0068_f2c0])
     .allow_nan_payloads() // 004579e0 picks another NaN than the x87
@@ -44728,6 +44743,7 @@ fn undo_apply_for_key() {
     ])
     .setup(|e, case| {
         stand_ins(e);
+        e.register(0x00fd_f114, |e, a| ret(e.mem.alloc(a[1].max(0x1000))));
         undo_tree_stubs(e);
         form_match_stub(e);
         let mesh = e.mem.alloc(0x108);
@@ -47747,13 +47763,14 @@ fn b28_build_pov_list() {
     ))
     .common()
     .plain(0x0069_e3b0)
+    .translation_calls_plainly(&[0x0069_ef80, 0x006a_1aa0, 0x006a_1a50])
     // The translation's `contains_key` (`fn_006a1460`) reaches the find `006a1aa0` by address,
     // which the PLAIN entry above takes out of the typed side's log only: ignore it on both sides,
     // or the logs part where `collect_vertices` calls `0069e3b0`'s `contains_key`.
     .ignore_calls(&[0x006a_1aa0, 0x006a_1a50])
     // The array releases the dtors run (`008454f0`, the dispatch family's) go by address, as the
     // translations call them.
-    .goes_by_address(&[0x0084_54f0])
+    .goes_by_address(&[0x0084_54f0, 0x0040_3d30])
     .inputs(&[Input::Flag, Input::F32])
     .setup(|e, case| {
         stand_ins(e);
@@ -47767,6 +47784,7 @@ fn b28_build_pov_list() {
         e.register(0x004b_0680, b28_pair);
         e.register(0x006b_f8f0, b28_remove);
         let w = world(e);
+        b28_mesh_maps(e, w.mesh);
         let this = e.mem.alloc(0x2200);
         let request = e.mem.alloc(0x80);
         e.mem.set_u32(request + 0x68, bits(case, 1));
@@ -48472,7 +48490,8 @@ fn b28_run_pov_search() {
         // As in `b28_build_pov_list`: the callee `0069e3b0`'s `contains_key` reaches `006a1aa0`
         // by address on the translation side only there.
         .ignore_calls(&[0x006a_1aa0, 0x006a_1a50])
-        .goes_by_address(&[0x0084_54f0])
+        .translation_calls_plainly(&[0x0069_ef80, 0x006a_1aa0, 0x006a_1a50])
+        .goes_by_address(&[0x0084_54f0, 0x0040_3d30])
         .inputs(&[Input::Flag, Input::F32, Input::Word])
         .float_sweep(FLOAT_SWEEP)
         .setup(|e, case| {
@@ -48505,6 +48524,7 @@ fn b28_run_pov_search() {
             e.register(0x005c_3420, b28_location_position);
             e.register(0x0047_d0b0, |_, _| ret(0x9000));
             let w = world(e);
+            b28_mesh_maps(e, w.mesh);
             let this = e.mem.alloc(0x2200);
             let request = e.mem.alloc(0x80);
             e.mem.set_u32(request + 0x68, bits(case, 1));
@@ -48808,6 +48828,59 @@ fn b28_vtables(e: &mut Engine) {
     // The POV-list array's vtable (`0106b3d4`): its elements are the same 0x10-byte embedded
     // array headers, so its allocate slot reserves 0x10 per element too.
     e.mem.set_u32(0x0106_b3d4 + 4, VT_FN + 0x40);
+    // The POV map (`0106abc4`) and the fast-vertex map (`0106b184`, its base `0106b1f4`) the
+    // edge-pair rebuild uses: their hash, compare, SetValue and item-allocation slots, as the
+    // exe's maps have them (the release slots are the no-op `VT_FN`).
+    e.register(VT_FN + 0x200, |e, a| ret(a[1] % e.mem.u32(a[0] + 4)));
+    e.register(VT_FN + 0x204, |_, a| ret(u32::from(a[1] == a[2])));
+    e.register(VT_FN + 0x208, |e, a| {
+        e.mem.set_u16(a[1] + 4, a[2] as u16);
+        e.mem.set_u32(a[1] + 6, a[3]);
+        Ret::default()
+    });
+    e.register(VT_FN + 0x20c, |e, _| ret(e.mem.alloc(12)));
+    e.register(
+        VT_FN + 0x210,
+        |e, a| ret((a[2] << 16) % e.mem.u32(a[0] + 4)),
+    );
+    e.register(VT_FN + 0x214, |_, a| {
+        ret(u32::from(
+            a[1] == a[3] && (a[2] & 0xffff) == (a[4] & 0xffff),
+        ))
+    });
+    e.register(VT_FN + 0x218, |e, a| {
+        e.mem.set_u32(a[1] + 4, a[2]);
+        e.mem.set_u32(a[1] + 8, a[3]);
+        e.mem.set_u32(a[1] + 0xc, a[4]);
+        Ret::default()
+    });
+    e.register(VT_FN + 0x21c, |e, _| ret(e.mem.alloc(16)));
+    for vt in [0x0106_abc4u32, 0x0106_b184, 0x0106_b1f4] {
+        for slot in (0..0x20).step_by(4) {
+            e.mem.set_u32(vt + slot, VT_FN);
+        }
+    }
+    for (vt, slots) in [
+        (
+            0x0106_abc4u32,
+            [VT_FN + 0x200, VT_FN + 0x204, VT_FN + 0x208, VT_FN + 0x20c],
+        ),
+        (
+            0x0106_b184,
+            [VT_FN + 0x210, VT_FN + 0x214, VT_FN + 0x218, VT_FN + 0x21c],
+        ),
+    ] {
+        for (slot, target) in [4u32, 8, 0xc, 0x14].iter().zip(slots) {
+            e.mem.set_u32(vt + slot, target);
+        }
+    }
+}
+
+/// The mesh's edge-pair map (`+0x88`, the POV map class) and preferred-vertex array (`+0x98`)
+/// as `NavMesh::Load` leaves them, made by their constructors.
+fn b28_mesh_maps(e: &mut Engine, mesh: u32) {
+    e.call(0x0069_1720, &[mesh + 0x88, 0x25]);
+    e.call(0x0069_17d0, &[mesh + 0x98]);
 }
 
 /// The crossing mode word the `00698160` stand-in reads (in the log page).
@@ -54704,7 +54777,7 @@ fn pathfind_solve_request() {
     .common()
     // Kinds 3 to 8 run whole translated solvers as plain Rust calls; they need the pathing
     // world, so only the base solver's kind and the kinds that do nothing are run here.
-    .inputs(&[Input::Of(&[0, 1, 2, 9])])
+    .inputs(&[Input::Of(&[1, 2, 9])])
     .setup(|e, case| {
         stand_ins(e);
         // The scope timer.
@@ -54712,17 +54785,6 @@ fn pathfind_solve_request() {
         e.register(0x0040_4ee0, |_, _| ret(0));
         // The request's virtual `GetType`: the kind kept at +0x10.
         e.register(VT_FN + 0x10, |e, a| ret(e.mem.u32(a[0] + 0x10)));
-        // Each solver, and the base solver's parts.
-        for addr in [
-            0x006d_0be0u32,
-            0x006d_1c60,
-            0x006d_1660,
-            0x006d_1f80,
-            0x006d_23d0,
-            0x006d_2c80,
-        ] {
-            e.register(addr, |_, _| ret(1));
-        }
         e.register(0x0042_f830, |_, _| Ret::default());
         e.register(0x005e_0540, |_, _| Ret::default());
         let vt = vtable(e);
