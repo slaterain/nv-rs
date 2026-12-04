@@ -23,7 +23,6 @@ const LIST_CONTAINS_ADDR: u32 = 0x005f_65d0;
 const LIST_IS_EMPTY_ADDR: u32 = 0x004a_4460;
 const UPDATE_LIST_CLEAR_ADDR: u32 = 0x004e_e920;
 const MAP_GET: u32 = 0x006c_62d0;
-const MAP_SET: u32 = 0x006c_6920;
 const MAP_REMOVE: u32 = 0x0040_5430;
 const MAP_CLEAR: u32 = 0x0043_8af0;
 const MAP_FIRST_ITEM: u32 = 0x004b_9ba0;
@@ -227,15 +226,21 @@ fn map_set_copy(e: &mut Engine, map: u32, key: u32, source: u32) {
     e.with_stack(4, |e, temporary| {
         pointer_copy(e, temporary.addr(), source);
         let value = e.mem.u32(temporary.addr());
-        e.call(MAP_SET, &args![map, key, value]);
+        typed_call!(
+            FAMILY,
+            0x006c_6920,
+            obstacle_maps::reference_map_set_at(e, Ptr::new(map), key, value)
+        );
     })
 }
 
 /// `ObstacleTaskData::AddOperation` on the task of `nav_mesh_info`.
 fn queue_operation(e: &mut Engine, this: Ptr, nav_mesh_info: u32, obstacle: u32, operation: u32) {
-    let task = e
-        .call(OBSTACLE_TASK_FOR_NAVMESH, &args![this, nav_mesh_info])
-        .u32();
+    let task = typed_call!(
+        FAMILY,
+        0x006c_5ef0,
+        obstacle_task::task_for_navmesh(e, this, nav_mesh_info)
+    );
     e.call(
         OBSTACLE_TASK_ADD_OPERATION,
         &args![task, obstacle, operation],
@@ -270,7 +275,11 @@ fn queue_overlapping_navmeshes(e: &mut Engine, this: Ptr, obstacle: u32, operati
                 index += 1;
             }
         }
-        e.call(NAVMESH_ARRAY_DTOR, &args![found]);
+        typed_call!(
+            FAMILY,
+            0x006c_6ce0,
+            manager_arrays::navmesh_holder_array_dtor(e, Ptr::new(found))
+        );
     });
 }
 

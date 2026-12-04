@@ -4548,7 +4548,7 @@ pub fn bs_tasklet_scalar_deleting_destructor(
     this: Ptr<BSTasklet>,
     flags: u32,
 ) -> Ptr<BSTasklet> {
-    fn_006c5e70(e, this);
+    e.call(0x006c_5e70, &args![this]);
     delete_if_requested(e, this, flags);
     this
 }
@@ -4595,7 +4595,7 @@ pub fn fn_006c5ef0(e: &mut Engine, this: Ptr<NavMeshObstacleManager>, nav_mesh_i
 /// (engine map: unnamed): the base constructor `006c6260`, then its own
 /// vtable. Returns `this`.
 pub fn fn_006c5fc0(e: &mut Engine, this: Ptr<NiTMap>, buckets: u32) -> Ptr<NiTMap> {
-    fn_006c6260(e, this, buckets);
+    e.call(0x006c_6260, &args![this, buckets]);
     e.mem.set_u32(this.addr(), REFERENCE_MAP_VTABLE);
     this
 }
@@ -4609,7 +4609,7 @@ pub fn fn_006c5ff0(e: &mut Engine, this: Ptr<LockFreeQueue>, value: u32) {
     let lock = this.addr() + QUEUE_LOCK_OFFSET;
     e.call(SPIN_LOCK_LOCK, &args![lock, 0u32]);
     let interface = e.call(QUEUE_THREAD_INTERFACE, &args![this]).u32();
-    fn_006c6e60(e, Ptr::new(interface), value);
+    e.call(0x006c_6e60, &args![interface, value]);
     e.call(SPIN_LOCK_UNLOCK, &args![lock]);
 }
 
@@ -4632,7 +4632,7 @@ pub fn fn_006c6030(e: &mut Engine, this: Ptr<LockFreeQueue>, out: u32) -> bool {
 /// (engine map: unnamed): the base constructor `006c68b0`, then its own
 /// vtable. Returns `this`.
 pub fn fn_006c6070(e: &mut Engine, this: Ptr<NiTMap>, buckets: u32) -> Ptr<NiTMap> {
-    fn_006c68b0(e, this, buckets);
+    e.call(0x006c_68b0, &args![this, buckets]);
     e.mem.set_u32(this.addr(), RIGID_BODY_MAP_VTABLE);
     this
 }
@@ -4642,7 +4642,7 @@ pub fn fn_006c6070(e: &mut Engine, this: Ptr<NiTMap>, buckets: u32) -> Ptr<NiTMa
 /// unnamed): the base constructor `006c6b10`, then its own vtable. Returns
 /// `this`.
 pub fn fn_006c60a0(e: &mut Engine, this: Ptr<NiTMap>, buckets: u32) -> Ptr<NiTMap> {
-    fn_006c6b10(e, this, buckets);
+    e.call(0x006c_6b10, &args![this, buckets]);
     e.mem.set_u32(this.addr(), TASK_MAP_VTABLE);
     this
 }
@@ -4664,7 +4664,7 @@ pub fn ni_tmap_reference_obstacle_array_scalar_deleting_destructor(
     this: Ptr<NiTMap>,
     flags: u32,
 ) -> Ptr<NiTMap> {
-    fn_006c6350(e, this);
+    e.call(0x006c_6350, &args![this]);
     delete_if_requested(e, this, flags);
     this
 }
@@ -4678,7 +4678,7 @@ pub fn ni_tmap_rigid_body_obstacle_data_scalar_deleting_destructor(
     this: Ptr<NiTMap>,
     flags: u32,
 ) -> Ptr<NiTMap> {
-    fn_006c6a80(e, this);
+    e.call(0x006c_6a80, &args![this]);
     delete_if_requested(e, this, flags);
     this
 }
@@ -4692,7 +4692,7 @@ pub fn ni_tmap_obstacle_task_data_scalar_deleting_destructor(
     this: Ptr<NiTMap>,
     flags: u32,
 ) -> Ptr<NiTMap> {
-    fn_006c6b80(e, this);
+    e.call(0x006c_6b80, &args![this]);
     delete_if_requested(e, this, flags);
     this
 }
@@ -4829,7 +4829,7 @@ pub fn lock_free_queue_rigid_body_allocate_interface(
 /// frees the node pointer array and runs the `InterfacedClass` destructor.
 pub fn fn_006c6680(e: &mut Engine, this: Ptr<LockFreeQueue>) {
     e.mem.set_u32(this.addr(), LOCK_FREE_QUEUE_VTABLE);
-    fn_006c6700(e, this, 1);
+    e.call(0x006c_6700, &args![this, 1u32]);
     let nodes = e.get(this, LockFreeQueue::pReferencedNodes);
     e.call(OPERATOR_DELETE, &args![nodes]);
     e.call(QUEUE_BASE_DTOR, &args![this]);
@@ -4946,7 +4946,7 @@ fn destruct_map_base(e: &mut Engine, this: Ptr<NiTMap>, vtable: u32) {
 pub fn fn_006c6a80(e: &mut Engine, this: Ptr<NiTMap>) {
     e.mem.set_u32(this.addr(), RIGID_BODY_MAP_VTABLE);
     e.call(MAP_CLEAR, &args![this]);
-    fn_006c6ae0(e, this);
+    e.call(0x006c_6ae0, &args![this]);
 }
 
 // Translated from 006c6ae0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -4969,7 +4969,7 @@ pub fn fn_006c6b10(e: &mut Engine, this: Ptr<NiTMap>, buckets: u32) -> Ptr<NiTMa
 pub fn fn_006c6b80(e: &mut Engine, this: Ptr<NiTMap>) {
     e.mem.set_u32(this.addr(), TASK_MAP_VTABLE);
     e.call(MAP_CLEAR, &args![this]);
-    fn_006c6be0(e, this);
+    e.call(0x006c_6be0, &args![this]);
 }
 
 // Translated from 006c6be0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -5061,7 +5061,7 @@ pub fn fn_006c6de0(e: &mut Engine, this: Ptr<BSSimpleArray>) {
 pub fn fn_006c6e00(e: &mut Engine, this: Ptr<BSSimpleArray>) {
     e.mem.set_u32(this.addr(), CELL_ARRAY_VTABLE);
     e.call(ARRAY_CLEAR, &args![this, 1u32]);
-    fn_006c6de0(e, this);
+    e.call(0x006c_6de0, &args![this]);
 }
 
 // Translated from 006c6e60 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -5158,7 +5158,7 @@ pub fn fn_006c6fe0(e: &mut Engine, this: Ptr<LockFreeQueueInterface>, out: u32) 
     };
     e.mem.set_u32(first_slot, 0);
     e.mem.set_u32(second_slot, 0);
-    fn_006c7560(e, this, head);
+    e.call(0x006c_7560, &args![this, head]);
     true
 }
 
@@ -5171,7 +5171,7 @@ pub fn bs_simple_array_obstacle_data_scalar_deleting_destructor(
     this: Ptr<BSSimpleArray>,
     flags: u32,
 ) -> Ptr<BSSimpleArray> {
-    bs_simple_array_obstacle_data_destructor(e, this);
+    e.call(0x006c_6190, &args![this]);
     delete_if_requested(e, this, flags);
     this
 }
@@ -5199,7 +5199,7 @@ pub fn lock_free_queue_rigid_body_scalar_deleting_destructor(
     this: Ptr<LockFreeQueue>,
     flags: u32,
 ) -> Ptr<LockFreeQueue> {
-    fn_006c6680(e, this);
+    e.call(0x006c_6680, &args![this]);
     delete_if_requested(e, this, flags);
     this
 }
@@ -5209,7 +5209,7 @@ pub fn lock_free_queue_rigid_body_scalar_deleting_destructor(
 /// unnamed; the object `006c73b0` builds): the destructor [`fn_006c74a0`],
 /// then `operator delete` when bit 0 of `flags` is set. Returns `this`.
 pub fn fn_006c71a0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_006c74a0(e, this);
+    e.call(0x006c_74a0, &args![this]);
     delete_if_requested(e, this, flags);
     this
 }
@@ -5223,7 +5223,7 @@ pub fn ni_tmap_base_rigid_body_obstacle_data_scalar_deleting_destructor(
     this: Ptr<NiTMap>,
     flags: u32,
 ) -> Ptr<NiTMap> {
-    fn_006c6ae0(e, this);
+    e.call(0x006c_6ae0, &args![this]);
     delete_if_requested(e, this, flags);
     this
 }
@@ -5237,7 +5237,7 @@ pub fn ni_tmap_base_obstacle_task_data_scalar_deleting_destructor(
     this: Ptr<NiTMap>,
     flags: u32,
 ) -> Ptr<NiTMap> {
-    fn_006c6be0(e, this);
+    e.call(0x006c_6be0, &args![this]);
     delete_if_requested(e, this, flags);
     this
 }
@@ -5251,7 +5251,7 @@ pub fn bs_simple_array_obstacle_task_data_scalar_deleting_destructor(
     this: Ptr<BSSimpleArray>,
     flags: u32,
 ) -> Ptr<BSSimpleArray> {
-    fn_006c6c40(e, this);
+    e.call(0x006c_6c40, &args![this]);
     delete_if_requested(e, this, flags);
     this
 }
@@ -5265,7 +5265,7 @@ pub fn bs_scrap_array_nav_mesh_ptr_scalar_deleting_destructor(
     this: Ptr<BSSimpleArray>,
     flags: u32,
 ) -> Ptr<BSSimpleArray> {
-    fn_006c6ce0(e, this);
+    e.call(0x006c_6ce0, &args![this]);
     delete_if_requested(e, this, flags);
     this
 }
@@ -5279,7 +5279,7 @@ pub fn bs_simple_array_tes_object_cell_scalar_deleting_destructor(
     this: Ptr<BSSimpleArray>,
     flags: u32,
 ) -> Ptr<BSSimpleArray> {
-    fn_006c6de0(e, this);
+    e.call(0x006c_6de0, &args![this]);
     delete_if_requested(e, this, flags);
     this
 }
@@ -5293,7 +5293,7 @@ pub fn bs_scrap_array_tes_object_cell_scalar_deleting_destructor(
     this: Ptr<BSSimpleArray>,
     flags: u32,
 ) -> Ptr<BSSimpleArray> {
-    fn_006c6e00(e, this);
+    e.call(0x006c_6e00, &args![this]);
     delete_if_requested(e, this, flags);
     this
 }
