@@ -19877,6 +19877,7 @@ fn rc_remove_edge() {
         raycast::remove_edge(Ptr<SimpleArray>, u32, bool)
     ))
     .common()
+    .goes_by_address(&[0x00ec_7230])
     .plain(0x006e_7500)
     .inputs(&[
         Input::Word,
