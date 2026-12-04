@@ -21,7 +21,7 @@
 
 use engine as _;
 use engine_core::prelude::*;
-use engine_core::typed::diff::{Diff, Input};
+use engine_core::typed::diff::{cases, Case, Diff, Input};
 use engine_core::typed::leaf;
 use engine_typed::ai::{actor_update, AI};
 
@@ -906,6 +906,58 @@ fn update_special_idles() {
     .on_world(&[], |w, _| vec![w.process, w.actor])
     .run()
     .assert_same();
+    // The timer test (the function's last block) on a world past the early outs: every timer,
+    // setting and frame time.
+    Diff::new(entry!(
+        0x008d_afd0,
+        actor_update::randomly_play_special_idles(Ptr<_>, Ptr<_>)
+    ))
+    .common()
+    .inputs(IDLE_INPUTS)
+    .max_cases(IDLE_CASES)
+    .setup(idle_world)
+    .run()
+    .assert_same();
+}
+
+/// The idle timer's inputs: a few seeds, the timer (slot 0x334: below 0, both zeros' first, above
+/// 0, a quiet NaN), the timer setting (`011cdd30`: 0, 10, a quiet NaN, -1) and the frame time (1/60
+/// and a signalling NaN).
+const IDLE_SEEDS: [u32; 6] = [1, 2, 3, 4, 5, 6];
+const IDLE_TIMERS: [u32; 4] = [0xbf80_0000, 0, 0x3f80_0000, 0x7fc0_0000];
+const IDLE_SETTINGS: [u32; 4] = [0, 0x4120_0000, 0x7fc0_0000, 0xbf80_0000];
+const IDLE_FRAMES: [u32; 2] = [0x3c88_8889, 0x7f80_0001];
+const IDLE_INPUTS: &[Input] = &[
+    Input::Of(&IDLE_SEEDS),
+    Input::Of(&IDLE_TIMERS),
+    Input::Of(&IDLE_SETTINGS),
+    Input::Of(&IDLE_FRAMES),
+];
+const IDLE_CASES: usize = 192;
+
+/// `RandomlyPlaySpecialIdles`' world past its early outs: the 3D (a node with no bound of its own,
+/// so the default one's 64.0), no idle to play (+0x350), the player 10 away within 32768 times 1,
+/// no running package, the animation there, idle and free, no anim action (slot 0x3e4 -1), not
+/// eating (no current package) and the actor's slot 0x234 clear. The idle timer (slot 0x334), the
+/// timer setting and the frame time are the case's.
+fn idle_world(e: &mut Engine, case: &Case) -> Vec<u32> {
+    let w = world(e, case.word(0));
+    let node = e.mem.alloc(0x100);
+    answer(e, w.actor, 0x1d0, node);
+    answer(e, w.actor, 0x1e4, 0x0600_0000);
+    answer(e, w.actor, 0x234, 0);
+    answer(e, w.process, 0x27c, 0);
+    answer(e, w.process, 0x22c, 0);
+    answer(e, w.process, 0x3e4, 0xffff_ffff);
+    answer(e, w.process, 0x334, case.word(1));
+    e.mem.set_u32(w.process + 0x350, 0);
+    set_answer(e, 0x16, 0);
+    set_answer(e, 0x17, 1);
+    set_answer(e, 0x18, 0x4120_0000);
+    e.mem.set_u32(SPECIAL_IDLE_DISTANCE + 4, 0x4700_0000);
+    e.mem.set_u32(SPECIAL_IDLE_TIMER + 4, case.word(2));
+    e.mem.set_u32(FRAME_TIMER + 0xc, case.word(3));
+    vec![w.process, w.actor]
 }
 
 #[test]
@@ -937,6 +989,17 @@ fn update_restore_values() {
     .on_world(&[Input::Of(&TIMES)], |w, case| vec![w.actor, case.word(1)])
     .run()
     .assert_same();
+    // Amounts that lift a fatigue below 0, with the owner's current values: the rest up to 1.
+    Diff::new(entry!(
+        0x0088_b5a0,
+        actor_update::restore_fatigue(Ptr<_>, f32)
+    ))
+    .common()
+    .inputs(FATIGUE_INPUTS)
+    .max_cases(FATIGUE_CASES)
+    .setup(fatigue_world)
+    .run()
+    .assert_same();
     Diff::new(entry!(
         0x0088_b660,
         actor_update::restore_action_points(Ptr<_>, f32)
@@ -944,6 +1007,43 @@ fn update_restore_values() {
     .on_world(&[Input::Of(&TIMES)], |w, case| vec![w.actor, case.word(1)])
     .run()
     .assert_same();
+}
+
+/// `RestoreFatigue`'s amounts that lift a fatigue (1, 100, 1/60 and the two NaNs) and the owner's
+/// current values (slot 0x14: -0.5, -1, 0.5, a quiet NaN).
+const LIFTS: [u32; 5] = [
+    0x3f80_0000,
+    0x42c8_0000,
+    0x3c88_8889,
+    0x7fc0_0000,
+    0x7f80_0001,
+];
+const CURRENTS: [u32; 4] = [0xbf00_0000, 0xbf80_0000, 0x3f00_0000, 0x7fc0_0000];
+const FATIGUE_INPUTS: &[Input] = &[Input::Of(&SEEDS), Input::Of(&LIFTS), Input::Of(&CURRENTS)];
+const FATIGUE_CASES: usize = 480;
+
+/// `RestoreFatigue`'s world: for three seeds in four a fatigue (the owner's slot 0xc) below 0
+/// (-0.5, -1 or -6) and an endurance rate (`00648050`) of 1 or 10, so some amounts lift it to 0 or
+/// above; the owner's current value (slot 0x14) is the case's.
+fn fatigue_world(e: &mut Engine, case: &Case) -> Vec<u32> {
+    let seed = case.word(0);
+    let w = world(e, seed);
+    let owner = w.actor + 0xa4;
+    if seed % 4 != 0 {
+        answer(
+            e,
+            owner,
+            0xc,
+            [0xbf00_0000, 0xbf80_0000, 0xc0c0_0000][(seed % 3) as usize],
+        );
+        set_answer(
+            e,
+            0x2d,
+            [0x3f80_0000, 0x4120_0000][((seed / 4) % 2) as usize],
+        );
+    }
+    answer(e, owner, 0x14, case.word(2));
+    vec![w.actor, case.word(1)]
 }
 
 #[test]
@@ -972,82 +1072,146 @@ fn update_timed_update() {
         .assert_same();
 }
 
+/// What a reach row looks for after its call.
+#[derive(Clone, Copy)]
+enum Seen {
+    /// A call of the tag (its first word logged).
+    Call(u32),
+    /// A call of the slot tag made on the process (the process its first word).
+    OnProcess(u32),
+    /// The tag's entry (a word's index in its high half) logged with this word.
+    Word(u32, u32),
+    /// The procedure owner's index (`0044edb0`) asked, and it is not the running thread's id
+    /// (`0040fc90`).
+    OtherThread,
+    /// The process's cached height (+0x42c) changed.
+    HeightStored,
+}
+
+/// Whether the log holds `tag` with `word`.
+fn logged_as(e: &Engine, tag: u32, word: u32) -> bool {
+    let n = e.mem.u32(LOG).min(LOG_MAX);
+    (0..n).any(|i| e.mem.u32(LOG + 4 + 8 * i) == tag && e.mem.u32(LOG + 8 + 8 * i) == word)
+}
+
+fn seen(e: &Engine, w: &World, height_before: u32, what: Seen) -> bool {
+    match what {
+        Seen::Call(tag) => count(e, tag) > 0,
+        Seen::OnProcess(tag) => logged_as(e, tag, w.process),
+        Seen::Word(tag, word) => logged_as(e, tag, word),
+        Seen::OtherThread => count(e, 0x04) > 0 && answer_of(e, 0x03) != answer_of(e, 0x04),
+        Seen::HeightStored => e.mem.u32(w.process + 0x42c) != height_before,
+    }
+}
+
 /// Every branch the bodies take is reached by some seed: one engine a call (function and words) of
-/// a seed, running the translations, and the log of that call.
+/// a seed, running the translations, and the log of that call. Each row looks for a word only its
+/// branch produces.
 #[test]
 fn update_branches_are_reached() {
-    let rows: &[(&str, u32, u32, u32)] = &[
-        ("008c7aa0: the object's test", 0x008c_7aa0, 0, 0x01),
-        ("008c7aa0: the other thread", 0x008c_7aa0, 0, 0x04),
-        ("008dafd0: the special idle", 0x008d_afd0, 1, 0x8000 | 0x44),
+    use Seen::{Call, OnProcess, OtherThread, Word};
+    let rows: &[(&str, u32, u32, Seen)] = &[
+        ("008c7aa0: the object's test", 0x008c_7aa0, 0, Call(0x01)),
+        ("008c7aa0: the other thread", 0x008c_7aa0, 0, OtherThread),
         (
-            "008dafd0: the timer run down",
+            "008dafd0: the special idle",
             0x008d_afd0,
             1,
-            0x8000 | 0x338,
+            Call(0x8000 | 0x44),
         ),
         (
             "008dafd0: the end idles cleared",
             0x008d_afd0,
             1,
-            0x8000 | 0x590,
+            Call(0x8000 | 0x590),
         ),
-        ("008dafd0: the extra data's package", 0x008d_afd0, 1, 0x15),
-        ("008dafd0: the distance", 0x008d_afd0, 1, 0x18),
-        ("008da670: re-evaluated", 0x008d_a670, 1, 0x1d),
+        (
+            "008dafd0: the extra data's package",
+            0x008d_afd0,
+            1,
+            Call(0x15),
+        ),
+        ("008dafd0: the distance", 0x008d_afd0, 1, Call(0x18)),
+        ("008da670: re-evaluated", 0x008d_a670, 1, Call(0x1d)),
         (
             "008da670: the run-once package cleared",
             0x008d_a670,
             1,
-            0x8000 | 0x214,
+            OnProcess(0x8000 | 0x214),
         ),
         (
             "008da670: the shooting action cleared",
             0x008d_a670,
             1,
-            0x07,
+            Call(0x07),
         ),
         (
             "008da670: the script package's procedure",
             0x008d_a670,
             1,
-            0x8000 | 0x23c,
+            Call(0x8000 | 0x23c),
         ),
         (
             "008c3c40: the process's step",
             0x008c_3c40,
             2,
-            0x8000 | 0x700,
+            Call(0x8000 | 0x700),
         ),
         (
             "008c3c40: the caster's slot 0x40",
             0x008c_3c40,
             2,
-            0x8000 | 0x40,
+            Call(0x8000 | 0x40),
         ),
-        ("008c3c40: the caster's step", 0x008c_3c40, 2, 0x23),
-        ("008c3c40: the caster's word", 0x008c_3c40, 2, 0x24),
-        ("008c3c40: the action points", 0x008c_3c40, 2, 0x26),
-        ("008c3c40: the health", 0x008c_3c40, 2, 0x29),
-        ("008c3c40: the fatigue", 0x008c_3c40, 2, 0x2c),
-        ("008c3c40: the game time", 0x008c_3c40, 3, 0x20),
-        ("008c3c40: the slot 0x3dc", 0x008c_3c40, 2, 0x8000 | 0x3dc),
-        ("0088b5a0: the rest up to 1", 0x0088_b5a0, 4, 0x8000 | 0x14),
-        ("008b3230: the VATS time", 0x008b_3230, 5, 0x2e),
-        ("008b3230: the animation's speed", 0x008b_3230, 5, 0x2f),
-        ("008b3230: the mover", 0x008b_3230, 5, 0x8000 | 0x14),
-        ("008b3230: the sound made", 0x008b_3230, 5, 0x3c),
-        ("008b3230: the sound placed", 0x008b_3230, 5, 0x41),
-        ("008b3230: the sound stopped", 0x008b_3230, 5, 0x43),
-        ("008b3230: the sound released", 0x008b_3230, 5, 0x44),
-        ("008b2f90: the controller's radius", 0x008b_2f90, 6, 0x0d),
-        ("008b2f90: the doubled radius", 0x008b_2f90, 6, 0x05),
-        ("008b2f90: the height", 0x008b_2f90, 6, 0x0a),
-        ("008b2010: the root idles", 0x008b_2010, 7, 0x11),
-        ("008b2010: the loose idles", 0x008b_2010, 7, 0x12),
-        ("008f66e0: a state freed", 0x008f_66e0, 8, 0x09),
-        ("008f66e0: a node freed", 0x008f_66e0, 8, 0x08),
-        ("008853a0: the height stored", 0x0088_53a0, 0, 0x0a),
+        ("008c3c40: the caster's step", 0x008c_3c40, 2, Call(0x23)),
+        ("008c3c40: the caster's word", 0x008c_3c40, 2, Call(0x24)),
+        ("008c3c40: the action points", 0x008c_3c40, 2, Call(0x26)),
+        ("008c3c40: the health", 0x008c_3c40, 2, Call(0x29)),
+        ("008c3c40: the fatigue", 0x008c_3c40, 2, Call(0x2c)),
+        ("008c3c40: the game time", 0x008c_3c40, 3, Call(0x20)),
+        (
+            "008c3c40: the slot 0x3dc",
+            0x008c_3c40,
+            2,
+            Call(0x8000 | 0x3dc),
+        ),
+        ("008b3230: the VATS time", 0x008b_3230, 5, Call(0x2e)),
+        (
+            "008b3230: the animation's speed",
+            0x008b_3230,
+            5,
+            Call(0x2f),
+        ),
+        ("008b3230: the mover", 0x008b_3230, 5, Call(0x8000 | 0x14)),
+        ("008b3230: the sound made", 0x008b_3230, 5, Call(0x3c)),
+        ("008b3230: the sound placed", 0x008b_3230, 5, Call(0x41)),
+        ("008b3230: the sound stopped", 0x008b_3230, 5, Call(0x43)),
+        ("008b3230: the sound released", 0x008b_3230, 5, Call(0x44)),
+        (
+            "008b2f90: the controller's radius",
+            0x008b_2f90,
+            6,
+            Call(0x0d),
+        ),
+        // Radius 10 plus the controller's 40 doubled: 90.0 reaches `004b5470` only when doubled
+        // (undoubled 50; 10 doubled is 20, raised to 32 either way).
+        (
+            "008b2f90: the doubled radius",
+            0x008b_2f90,
+            6,
+            Word(0x0e | (1 << 16), 0x42b4_0000),
+        ),
+        ("008b2f90: the height", 0x008b_2f90, 6, Call(0x0a)),
+        ("008b2010: the root idles", 0x008b_2010, 7, Call(0x11)),
+        ("008b2010: the loose idles", 0x008b_2010, 7, Call(0x12)),
+        ("008f66e0: a state freed", 0x008f_66e0, 8, Call(0x09)),
+        ("008f66e0: a node freed", 0x008f_66e0, 8, Call(0x08)),
+        (
+            "008853a0: the height stored",
+            0x0088_53a0,
+            0,
+            Seen::HeightStored,
+        ),
     ];
     let mut calls: Vec<(u32, u32)> = rows.iter().map(|row| (row.1, row.2)).collect();
     calls.sort_unstable();
@@ -1063,7 +1227,6 @@ fn update_branches_are_reached() {
                     1 => vec![w.process, w.actor, variant],
                     2 => vec![w.actor, 0, variant],
                     3 => vec![w.actor, 1, 0],
-                    4 => vec![w.actor, 0x3f80_0000],
                     5 => vec![w.actor, [0, 0x3c88_8889][variant as usize]],
                     6 => vec![w.actor, w.point, 0x4120_0000, 1, variant],
                     7 => vec![w.actor, w.idle],
@@ -1074,20 +1237,63 @@ fn update_branches_are_reached() {
                 } else {
                     words
                 };
+                let height_before = e.mem.u32(w.process + 0x42c);
                 e.call(function, &words);
                 for (row, t) in rows.iter().zip(taken.iter_mut()) {
                     if (row.1, row.2) == (function, kind) {
-                        *t += u32::from(count(&e, row.3) > 0);
+                        *t += u32::from(seen(&e, &w, height_before, row.3));
                     }
                 }
             }
         }
     }
-    let missed: Vec<&str> = rows
+    let mut missed: Vec<&str> = rows
         .iter()
         .zip(&taken)
         .filter(|(_, n)| **n == 0)
         .map(|(row, _)| row.0)
         .collect();
+    // `RestoreFatigue`'s last block on its Diff's own cases: two restores in one call.
+    let lifted = cases(FATIGUE_INPUTS, FATIGUE_CASES)
+        .iter()
+        .filter(|case| {
+            let mut e = Engine::new_untyped_for_test();
+            let words = fatigue_world(&mut e, case);
+            e.call(0x0088_b5a0, &words);
+            count(&e, 0x28) == 2
+        })
+        .count();
+    if lifted == 0 {
+        missed.push("0088b5a0: the rest up to 1");
+    }
+    // `RandomlyPlaySpecialIdles`' timer on its Diff's own cases: every case reaches the timer
+    // (slot 0x334); some start the idle (slot 0x44), some run the timer down (slot 0x338 without
+    // slot 0x44), a quiet NaN timer and a signalling NaN frame time among them.
+    let (mut timer, mut started, mut run_down, mut nan_run_down) = (0, 0, 0, 0);
+    let idle_cases = cases(IDLE_INPUTS, IDLE_CASES);
+    for case in &idle_cases {
+        let mut e = Engine::new_untyped_for_test();
+        let words = idle_world(&mut e, case);
+        e.call(0x008d_afd0, &words);
+        timer += u32::from(count(&e, 0x8000 | 0x334) > 0);
+        let start = count(&e, 0x8000 | 0x44) > 0;
+        started += u32::from(start);
+        let down = !start && count(&e, 0x8000 | 0x338) > 0;
+        run_down += u32::from(down);
+        nan_run_down +=
+            u32::from(down && case.word(1) == 0x7fc0_0000 && case.word(3) == 0x7f80_0001);
+    }
+    if timer as usize != idle_cases.len() {
+        missed.push("008dafd0: the timer test in every idle case");
+    }
+    if started == 0 {
+        missed.push("008dafd0: the special idle started");
+    }
+    if run_down == 0 {
+        missed.push("008dafd0: the timer run down");
+    }
+    if nan_run_down == 0 {
+        missed.push("008dafd0: a NaN timer run down by a signalling NaN");
+    }
     assert!(missed.is_empty(), "branches no seed reaches: {missed:?}");
 }

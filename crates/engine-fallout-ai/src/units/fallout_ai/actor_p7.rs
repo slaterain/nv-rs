@@ -881,7 +881,7 @@ pub fn actor_steal_alarm(
     }
     let mut report_limit_reached = false;
     let mut witness = 0u32;
-    let theft_counter = fn_008bffa0(e, Ptr::new(player)) as i32;
+    let theft_counter = e.call(0x008b_ffa0, &args![player]).u32() as i32;
     if theft_counter < setting_int(e, SETTING_STEAL_REPORT_LIMIT) && this.addr() == player {
         report_limit_reached = true;
     }

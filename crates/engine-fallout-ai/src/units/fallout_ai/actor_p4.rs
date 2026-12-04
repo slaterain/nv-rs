@@ -1392,7 +1392,7 @@ pub fn actor_evaluate_package(e: &mut Engine, this: Ptr<Actor>, now: u8, reset_a
 /// form (`006450c0`) does not allow.
 pub fn actor_set_anim_action(e: &mut Engine, this: Ptr<Actor>, action: i32, sequence: u32) {
     let animation = e.call(GET_ANIMATION, &args![this]).u32();
-    let current = actor_get_anim_action(e, this);
+    let current = e.call(0x008a_7570, &args![this]).i32();
     'clear: {
         if current == 4
             || animation == 0
@@ -2157,7 +2157,7 @@ pub fn actor_queue_reload(e: &mut Engine, this: Ptr<Actor>) {
 // Translated from 008a8870 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Whether `Actor::GetAnimAction` is 9 or 15 to 17.
 pub fn fn_008a8870(e: &mut Engine, this: Ptr<Actor>) -> bool {
-    let action = actor_get_anim_action(e, this);
+    let action = e.call(0x008a_7570, &args![this]).i32();
     action == 9 || (action > 0xe && action <= 0x11)
 }
 
