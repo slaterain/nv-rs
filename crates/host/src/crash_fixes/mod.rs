@@ -5,10 +5,12 @@
 //!
 //! Each part is switchable alone by its own variable and its own `[nv-rs Fixes]` key
 //! (`crates/host/data/game_ini.tsv`): a part's own switch wins, else it follows the family row,
-//! which follows the preset. A part that is off registers nothing, so the translation runs as
-//! the original. A part that is on registers its own functions at the exe addresses in
-//! [`Part::addresses`] only (each listed in `crates/engine-core/data/overridable.tsv`); the
-//! translations themselves are never edited.
+//! which follows the preset. A part that is off registers nothing and sets nothing, so the game's
+//! code runs as the original. A part that is on registers its own functions at the exe addresses
+//! in [`Part::addresses`] only (each listed in `crates/engine-core/data/overridable.tsv`), or,
+//! where the function it fixes is native code, turns on that code's guard for the run and
+//! registers nothing (its addresses none: a body registered over a native function would send
+//! its whole family by address); the translations themselves are never edited.
 //!
 //! The parts, by the game's system: [`menus`] (the Pip-Boy inventory, containers, repair and the
 //! companion wheel).
@@ -27,11 +29,11 @@ pub struct Part {
     /// The environment variable that turns only this part on (`1`) or off (`0`), whatever the
     /// family row and the preset say; its `[nv-rs Fixes]` key in the table has the same switch.
     pub env: &'static str,
-    /// The exe addresses it registers at.
+    /// The exe addresses it registers at (none for a part that turns on a native function's guard).
     pub addresses: &'static [u32],
     /// One line: what a player sees fixed.
     pub summary: &'static str,
-    /// Registers it, at [`Part::addresses`] only.
+    /// Registers it, at [`Part::addresses`] only, or turns its native guard on for the run.
     pub install: fn(&mut Engine),
 }
 
@@ -56,7 +58,6 @@ const ADDRESSES: &[u32] = &[
     menus::LIST_DESTRUCTOR,
     menus::DO_USE_STIM,
     menus::DRINK_POTION,
-    menus::LIST_FILL,
 ];
 
 /// The row in [`crate::fixes::FIXES`].
@@ -91,6 +92,9 @@ pub fn part_by_env(env: &str) -> Option<&'static Part> {
 mod tests {
     use super::*;
 
+    /// The parts whose fix is a native function's guard: they register at no address.
+    const NATIVE_GUARDS: &[&str] = &[menus::NAMELESS_ITEM.env];
+
     #[test]
     fn the_rows_addresses_are_the_parts_once_each() {
         let mut parts: Vec<u32> = PARTS.iter().flat_map(|p| p.addresses).copied().collect();
@@ -103,13 +107,38 @@ mod tests {
         assert_eq!(row, parts);
     }
 
+    /// A part registers only over the game's translated functions: a body registered over a
+    /// native family's function would run in place of the native code and send that whole family
+    /// by address. A part whose function went native turns on a guard in that code instead.
+    #[test]
+    fn no_part_registers_over_a_native_function() {
+        drop(Engine::new()); // the typed crates provide their families
+        let native: std::collections::BTreeSet<u32> = engine::typed::all_families()
+            .iter()
+            .flat_map(|f| (f.funcs)())
+            .map(|(address, _)| address)
+            .collect();
+        assert!(native.contains(&0x0071_9ef0), "the list's fill is native");
+        for part in PARTS {
+            for address in part.addresses {
+                assert!(!native.contains(address), "{} at {address:08x}", part.name);
+            }
+        }
+    }
+
     #[test]
     fn every_part_has_its_own_variable_and_a_summary() {
         let mut seen = std::collections::BTreeSet::new();
         for part in PARTS {
             assert!(part.env.starts_with("NV_CRASH_FIX_"), "{}", part.name);
             assert!(seen.insert(part.env), "{}", part.env);
-            assert!(!part.summary.is_empty() && !part.addresses.is_empty());
+            assert!(!part.summary.is_empty());
+            // No address only for the part whose fix is in native code (its guard).
+            assert!(
+                !part.addresses.is_empty() || NATIVE_GUARDS.contains(&part.env),
+                "{}",
+                part.env
+            );
             assert!(crate::fixes::FIXES.iter().all(|f| f.env != part.env));
         }
     }

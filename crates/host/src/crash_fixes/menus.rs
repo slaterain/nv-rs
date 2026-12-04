@@ -5,6 +5,7 @@
 //! FalloutNV.exe 1.4.0.525.
 
 use super::Part;
+use engine::engine_typed::interface::item_list_box;
 use engine::prelude::*;
 use engine::units::fallout_ai::actor_magic::actor_drink_potion;
 use engine::units::fallout_interface::bartermenu::{fn_007308e0, list_box_item_change_remove_all};
@@ -28,8 +29,6 @@ pub const LIST_DESTRUCTOR: u32 = 0x0073_08e0;
 /// `CompanionWheelMenu::Do_UseStim` (engine map) and `Actor::DrinkPotion` (Xbox PDB).
 pub const DO_USE_STIM: u32 = 0x0075_6490;
 pub const DRINK_POTION: u32 = 0x008c_1f80;
-/// The item list box's fill from a container's inventory (unnamed; `thiscall`, seven words).
-pub const LIST_FILL: u32 = 0x0071_9ef0;
 
 /// The inventory's highlighted entry (an `ItemChange`; 0 when none is highlighted) and the
 /// container menu's.
@@ -315,151 +314,19 @@ fn drink_potion(e: &mut Engine, a: &[u32]) -> Ret {
 pub const NAMELESS_ITEM: Part = Part {
     name: "item list with a nameless item",
     env: "NV_CRASH_FIX_NAMELESS_ITEM",
-    addresses: &[LIST_FILL],
+    addresses: &[],
     summary: "a container, barter or Pip-Boy list with an item whose form has no name lists it blank instead of stopping the game",
     install: install_nameless_item,
 };
 
+/// The list's fill from a container (`00719ef0`) is the interface family's native code: the fix
+/// acts there, behind the run's switch, and nothing is registered at the fill
+/// ([`item_list_box::set_nameless_item_guard`]). The fill casts each item's form to `TESFullName`
+/// and reads its name through the cast twice (`00408da0` at `0x71a019` and `0x71a02d`) with no
+/// test of it; with the switch, a missing name component reads as the empty string in both places
+/// and the item is listed, blank.
 fn install_nameless_item(e: &mut Engine) {
-    e.register(LIST_FILL, fill_list);
-}
-
-/// The list's own slot `+0x1c`, `007a1950` and `007242c0` (its state), the inventory iterator
-/// (`00575510`) and its next item (`004ca330`) and delete (`004bf630`), `__RTDynamicCast` from
-/// `TESBoundObject` (`01183108`) to `TESFullName` (`01183158`), the name (`00408da0`), its
-/// length (`0044a670`), the copy and append (`00406d30`, `00406d50`) and the modded suffix,
-/// the item's "has mods" (`004bd820`), a new item (`00401000`, `0076b630`, `004bc810`), its count
-/// (`006ecd40`), the list's add (`0071a320`) and synchronize (`0071a670`).
-const LIST_SET: u32 = 0x007a_1950;
-const LIST_STATE: u32 = 0x0072_42c0;
-const INVENTORY_ITERATOR: u32 = 0x0057_5510;
-const NEXT_ITEM: u32 = 0x004c_a330;
-const ITERATOR_DELETE: u32 = 0x004b_f630;
-const DYNAMIC_CAST: u32 = 0x00ec_43fb;
-const BOUND_OBJECT_TYPE: u32 = 0x0118_3108;
-const FULL_NAME_TYPE: u32 = 0x0118_3158;
-const NAME: u32 = 0x0040_8da0;
-const STRING_LENGTH: u32 = 0x0044_a670;
-const STRING_COPY: u32 = 0x0040_6d30;
-const STRING_APPEND: u32 = 0x0040_6d50;
-const MODDED_SUFFIX: u32 = 0x0103_45e8;
-const ITEM_HAS_MODS: u32 = 0x004b_d820;
-const ALLOCATE: u32 = 0x0040_1000;
-const ITEM_CONSTRUCTOR: u32 = 0x0076_b630;
-const ITEM_COPY: u32 = 0x004b_c810;
-const ITEM_SET_COUNT: u32 = 0x006e_cd40;
-const LIST_ADD_ITEM: u32 = 0x0071_a320;
-const LIST_SYNCHRONIZE: u32 = 0x0071_a670;
-
-/// The fill, as the game's, step for step, except that the name of an item whose form has no
-/// name component (the cast gives none) reads as the empty string in both places the game reads
-/// it (`0x71a019` and `0x71a02d`, through a null `TESFullName`): the item is listed, blank.
-fn fill_list(e: &mut Engine, a: &[u32]) -> Ret {
-    let (this, reference, filter, word, callback) = (a[0], a[1], a[2], a[3], a[4]);
-    let (split, flags) = (a[5] as u8 != 0, a[6] as u8);
-    if reference == 0 || e.mem.u32(this + 0xc) == 0 || e.mem.u32(this + 0x18) == 0 {
-        return Ret::default();
-    }
-    e.vcall(this, 0x1c, &args![]);
-    e.call(LIST_SET, &args![this, 1u32, 1u32]);
-    let kept = e.call(LIST_STATE, &args![this, 0u32]).u8();
-    e.call(LIST_SET, &args![this, 0u32, 0u32]);
-    e.with_stack(0x88, |e, locals| {
-        let iterator_slot = locals.addr();
-        let changes_slot = locals.addr() + 4;
-        let buffer = locals.addr() + 8;
-        e.call(
-            INVENTORY_ITERATOR,
-            &args![reference, u32::from(flags), iterator_slot, changes_slot],
-        );
-        let iterator = e.mem.u32(iterator_slot);
-        let changes = e.mem.u32(changes_slot);
-        if iterator == 0 || changes == 0 {
-            return;
-        }
-        let mut item = e.call(NEXT_ITEM, &args![changes, iterator]).u32();
-        while item != 0 {
-            if filter == 0 || e.call(filter, &args![item]).u8() == 0 {
-                list_item(e, this, item, buffer, word, callback, split);
-            }
-            item = e.call(NEXT_ITEM, &args![changes, iterator]).u32();
-        }
-        let iterator = e.mem.u32(iterator_slot);
-        if iterator != 0 {
-            e.call(ITERATOR_DELETE, &args![iterator, 1u32]);
-        }
-    });
-    if word != 0 {
-        e.call(LIST_SYNCHRONIZE, &args![this]);
-    }
-    e.call(LIST_SET, &args![this, 0u32, u32::from(kept)]);
-    Ret::default()
-}
-
-/// One item's entries (one, or one per unit with `split`, each unit after the first a copy).
-fn list_item(
-    e: &mut Engine,
-    this: u32,
-    mut item: u32,
-    buffer: u32,
-    word: u32,
-    callback: u32,
-    split: bool,
-) {
-    let mut copies = 0i32;
-    let count = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, item))
-        .into_ret()
-        .i32();
-    loop {
-        let form = entry_form(e, item);
-        let full_name = e
-            .call(
-                DYNAMIC_CAST,
-                &args![form, 0u32, BOUND_OBJECT_TYPE, FULL_NAME_TYPE, 0u32],
-            )
-            .u32();
-        let length = if full_name == 0 {
-            e.mem.set_u8(buffer, 0);
-            0
-        } else {
-            let name = e.call(NAME, &args![full_name]).u32();
-            let length = e.call(STRING_LENGTH, &args![name]).u32();
-            let name = e.call(NAME, &args![full_name]).u32();
-            e.call(STRING_COPY, &args![buffer, length.wrapping_add(1), name]);
-            length
-        };
-        if e.call(ITEM_HAS_MODS, &args![item]).u8() != 0 {
-            e.call(
-                STRING_APPEND,
-                &args![buffer, length.wrapping_add(2), MODDED_SUFFIX],
-            );
-        }
-        if split {
-            if copies > 0 {
-                let block = e.call(ALLOCATE, &args![0xcu32]).u32();
-                let copy = if block != 0 {
-                    e.call(ITEM_CONSTRUCTOR, &args![block]).u32()
-                } else {
-                    0
-                };
-                e.call(ITEM_COPY, &args![copy, item]);
-                item = copy;
-                e.call(ITEM_SET_COUNT, &args![item, 1u32]);
-            } else if count > 1 {
-                e.call(ITEM_SET_COUNT, &args![item, 1u32]);
-            }
-            copies += 1;
-        }
-        let entry = e
-            .call(LIST_ADD_ITEM, &args![this, item, buffer, word, 0u32])
-            .u32();
-        if callback != 0 {
-            e.call(callback, &args![entry, item]);
-        }
-        if !(split && copies < count) {
-            return;
-        }
-    }
+    item_list_box::set_nameless_item_guard(e, true);
 }
 
 #[cfg(test)]
@@ -873,9 +740,28 @@ mod tests {
         assert!(!IN_WHEEL_STIMPAK.with(Cell::get));
     }
 
-    /// A list filled from one item whose name component is `name` (0: none), split or not:
-    /// the texts the list was given.
-    fn fill(fixed: bool, name: Option<&str>, count: i32, split: bool) -> Option<Vec<String>> {
+    /// The list's fill from a container (the interface family's native code) and what it calls
+    /// here: `__RTDynamicCast`, the iterator's delete, the item's "has mods", the inventory walk
+    /// and its next item, the allocator, a new item and its copy, and the list's add.
+    const LIST_FILL: u32 = 0x0071_9ef0;
+    const DYNAMIC_CAST: u32 = 0x00ec_43fb;
+    const ITERATOR_DELETE: u32 = 0x004b_f630;
+    const ITEM_HAS_MODS: u32 = 0x004b_d820;
+    const INVENTORY_WALK: u32 = 0x0057_5510;
+    const NEXT_ITEM: u32 = 0x004c_a330;
+    const ALLOCATE: u32 = 0x0040_1000;
+    const ITEM_CONSTRUCTOR: u32 = 0x0076_b630;
+    const ITEM_COPY: u32 = 0x004b_c810;
+    const LIST_ADD_ITEM: u32 = 0x0071_a320;
+
+    /// A list filled from one item whose name component is `name` (`None`: none), split or not:
+    /// the texts the list was given, or the stop's text.
+    fn fill(
+        fixed: bool,
+        name: Option<&str>,
+        count: i32,
+        split: bool,
+    ) -> Result<Vec<String>, String> {
         let mut e = engine(&NAMELESS_ITEM, fixed);
         let this = e.mem.alloc(0x30);
         let vtable = e.mem.alloc(0x40);
@@ -901,12 +787,11 @@ mod tests {
             }
         };
         e.register_double(DYNAMIC_CAST, move |_, _| full_name.into_ret());
-        for stub in [0x00c6_001c, LIST_SET, ITERATOR_DELETE, ITEM_SET_COUNT] {
+        for stub in [0x00c6_001c, ITERATOR_DELETE, ITEM_COPY] {
             e.register(stub, |_, _| Ret::default());
         }
-        e.register(LIST_STATE, |_, _| 0u32.into_ret());
         e.register(ITEM_HAS_MODS, |_, _| 0u32.into_ret());
-        e.register(INVENTORY_ITERATOR, |e, a| {
+        e.register(INVENTORY_WALK, |e, a| {
             e.mem.set_u32(a[2], 1);
             e.mem.set_u32(a[3], 1);
             Ret::default()
@@ -922,7 +807,6 @@ mod tests {
         });
         e.register(ALLOCATE, |e, _| e.mem.alloc(0xc).into_ret());
         e.register(ITEM_CONSTRUCTOR, |_, a| a[0].into_ret());
-        e.register(ITEM_COPY, |_, _| Ret::default());
         let texts = Rc::new(std::cell::RefCell::new(Vec::new()));
         let log = texts.clone();
         e.register_double(LIST_ADD_ITEM, move |e, a| {
@@ -937,17 +821,25 @@ mod tests {
         });
         let args = args![this, 1u32, 0u32, 0u32, 0u32, u32::from(split), 0u32];
         let stopped = stop(|| answered(e.call(LIST_FILL, &args)));
+        // The switch is the run's: off again before this engine (and its run's key) goes.
+        item_list_box::set_nameless_item_guard(&e, false);
         let out = texts.borrow().clone();
-        stopped.is_none().then_some(out)
+        match stopped {
+            None => Ok(out),
+            Some(text) => Err(text),
+        }
     }
 
     /// An item whose form has no name component: the game's fill stops reading the name at
     /// address 4; fixed it is listed blank, once per unit when split.
     #[test]
     fn a_nameless_item_is_listed_blank() {
-        assert_eq!(fill(false, None, 1, false), None);
-        assert_eq!(fill(true, None, 1, false), Some(vec![String::new()]));
-        assert_eq!(fill(true, None, 3, true), Some(vec![String::new(); 3]));
+        for split in [false, true] {
+            let stopped = fill(false, None, 1, split).unwrap_err();
+            assert!(stopped.contains("00000004"), "{stopped}");
+        }
+        assert_eq!(fill(true, None, 1, false), Ok(vec![String::new()]));
+        assert_eq!(fill(true, None, 3, true), Ok(vec![String::new(); 3]));
     }
 
     /// A named item is listed by its name, fixed or not.
@@ -957,7 +849,25 @@ mod tests {
             let game = fill(false, Some("Stimpak"), 2, split);
             assert_eq!(fill(true, Some("Stimpak"), 2, split), game);
             let want = if split { 2 } else { 1 };
-            assert_eq!(game, Some(vec!["Stimpak".to_string(); want]));
+            assert_eq!(game, Ok(vec!["Stimpak".to_string(); want]));
         }
+    }
+
+    /// The part registers nothing: the fill stays the interface family's native code, and the
+    /// family keeps its direct calls (a body registered at the fill would send the whole family by
+    /// address). Its switch is its run's own: another run's fill is the game's.
+    #[test]
+    fn the_nameless_item_part_is_a_switch_of_its_run() {
+        assert!(NAMELESS_ITEM.addresses.is_empty());
+        let mut e = Engine::new();
+        let family = engine::engine_typed::interface::FAMILY;
+        let before = e.typed_direct(family, LIST_FILL);
+        (NAMELESS_ITEM.install)(&mut e);
+        assert_eq!(e.typed_direct(family, LIST_FILL), before);
+        assert!(item_list_box::nameless_item_guard_on(&e));
+        let stopped = fill(false, None, 1, false).unwrap_err();
+        assert!(stopped.contains("00000004"), "{stopped}");
+        item_list_box::set_nameless_item_guard(&e, false);
+        assert!(!item_list_box::nameless_item_guard_on(&e));
     }
 }
