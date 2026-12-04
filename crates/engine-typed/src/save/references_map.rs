@@ -11,7 +11,9 @@
 //! members are the same maps other threads reach, so the family says `Threads::Both`.
 
 use super::FAMILY;
+use crate::dispatch;
 use engine_core::ptr::Ptr;
+use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
 
 /// `00aa1070`: the allocator (cdecl, byte count).
@@ -189,4 +191,155 @@ pub fn destroy_map_68(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(this.addr(), 0x0108_0068);
     e.call(MAP_REMOVE_ALL, &args![this]);
     typed_call!(FAMILY, 0x0085_3440, destroy_bucket_table_c8(e, this));
+}
+
+/// `008528d0` (unnamed in the engine map): `thiscall`, no stack words; empties the map at `+0x10`
+/// of `BGSSaveLoadReferencesMap`.
+const CELL_ARRAY_MAP_REMOVE_ALL: u32 = 0x0085_28d0;
+
+// Typed from 00852870
+/// Unnamed in the engine map: destructor of the map `00852810` builds: stores the vtable
+/// `0107fef4`, empties it through `008528d0`, then runs `008531b0` of this unit.
+pub fn destroy_cell_numeric_id_array_map(e: &mut Engine, this: Ptr) {
+    e.mem.set_u32(this.addr(), 0x0107_fef4);
+    e.call(CELL_ARRAY_MAP_REMOVE_ALL, &args![this]);
+    typed_call!(FAMILY, 0x0085_31b0, destroy_map_28(e, this));
+}
+
+/// `004b9ba0` (unnamed in the engine map): `thiscall`, no stack words; the map's first position.
+const MAP_FIRST_POSITION: u32 = 0x004b_9ba0;
+/// `006b7f20` (unnamed in the engine map): `thiscall`, `RET 0xc`: the map, the position, and the
+/// key and value outputs; advances the position to the next entry.
+const MAP_NEXT_ENTRY: u32 = 0x006b_7f20;
+
+// Typed from 00852b60
+/// Unnamed in the engine map: empties the three maps of `BGSSaveLoadReferencesMap`: the map at `+0`
+/// through `00438af0`, the one at `+0x10` through `008528d0`; for the one at `+0x20` it takes the
+/// first position from `004b9ba0` and, while the position is non-zero, gets the next entry through
+/// `006b7f20(map, &position, &key, &value)` (key and value cleared first) and deletes a non-null
+/// value through its vtable slot 0 with 1 (the scalar deleting destructor); then that map is
+/// emptied through `00438af0`.
+pub fn clear_references_map(e: &mut Engine, this: Ptr) {
+    e.call(MAP_REMOVE_ALL, &args![this]);
+    let second = this.addr().wrapping_add(0x10);
+    e.call(CELL_ARRAY_MAP_REMOVE_ALL, &args![second]);
+    let third = this.addr().wrapping_add(0x20);
+    e.with_stack(0xc, |e, locals| {
+        let value_slot = locals.addr();
+        let key_slot = value_slot.wrapping_add(4);
+        let position_slot = value_slot.wrapping_add(8);
+        let first = e.call(MAP_FIRST_POSITION, &args![third]).u32();
+        e.mem.set_u32(position_slot, first);
+        while e.mem.u32(position_slot) != 0 {
+            e.mem.set_u32(key_slot, 0);
+            e.mem.set_u32(value_slot, 0);
+            e.call(
+                MAP_NEXT_ENTRY,
+                &args![third, position_slot, key_slot, value_slot],
+            );
+            let value = e.mem.u32(value_slot);
+            if value != 0 {
+                e.vcall(value, 0, &args![1u32]);
+            }
+        }
+    });
+    e.call(MAP_REMOVE_ALL, &args![third]);
+}
+
+// Typed from 00852ae0
+/// Unnamed in the engine map: destructor of `BGSSaveLoadReferencesMap` (the object `00852a70`
+/// builds): empties the maps through `00852b60`, then destroys the members in reverse order:
+/// `008533e0` on `+0x20`, `00852870` on `+0x10` and `008532e0` on `this`.
+pub fn destroy_references_map(e: &mut Engine, this: Ptr) {
+    typed_call!(FAMILY, 0x0085_2b60, clear_references_map(e, this));
+    typed_call!(FAMILY, 0x0085_33e0, destroy_map_68(e, this.byte_add(0x20)));
+    typed_call!(
+        FAMILY,
+        0x0085_2870,
+        destroy_cell_numeric_id_array_map(e, this.byte_add(0x10))
+    );
+    typed_call!(FAMILY, 0x0085_32e0, destroy_map_48(e, this));
+}
+
+/// `00425fd0` (unnamed in the engine map): one word; whether the cell is an interior one.
+const CELL_IS_INTERIOR: u32 = 0x0042_5fd0;
+/// `00544c60` and `00544c30` (unnamed in the engine map): one word; the cell's Y and X grid words.
+const CELL_DATA_Y: u32 = 0x0054_4c60;
+const CELL_DATA_X: u32 = 0x0054_4c30;
+/// `00587410` (`TESWorldSpace::GetKeyForWorldCoord`, cdecl: X, Y): the cell's key from its grid.
+const KEY_FOR_WORLD_COORD: u32 = 0x0058_7410;
+/// `0054ddd0` (unnamed in the engine map): one word; the cell's world space.
+const CELL_WORLD: u32 = 0x0054_ddd0;
+/// `006a7ad0` (unnamed in the engine map): the address of `list`'s entry `index`.
+const ARRAY_ENTRY: u32 = 0x006a_7ad0;
+/// `00852e40` (`BGSSaveLoadReferencesMap::LoadChangedReference`, `thiscall`, `RET 8`).
+const LOAD_CHANGED_REFERENCE: u32 = 0x0085_2e40;
+/// `00405430` (unnamed in the engine map): removes a key from the map.
+const MAP_REMOVE_KEY: u32 = 0x0040_5430;
+
+// Typed from 00852d20
+/// `BGSSaveLoadReferencesMap::LoadReferencesForCell` (Xbox PDB). `RET 8`: `cell` and a word passed
+/// on to each `LoadChangedReference` (`00852e40`). When `00425fd0(cell)` is true the cell's key is
+/// `0084e3a0(cell)` and the map is the one at `+0x10`. Otherwise the key is `00587410(TESObjectCELL::GetDataX(cell), TESObjectCELL::GetDataY(cell))`
+/// (`00544c30`, `00544c60`, called Y first) and the map is looked up (`00853130`) in the map at
+/// `+0x20` under `0084e3a0(TESObjectCELL::GetWorldSpace(cell))` (`0054ddd0`); a failed lookup
+/// leaves it null. With a map, a successful lookup of the cell's key gives a list: each of its
+/// `0044ddc0` entries (`006a7ad0(list, index)` gives the entry's address) is loaded through
+/// `00852e40(this, entry, word)`; the key is then removed from the map (`00405430`) and the list is
+/// deleted through its vtable slot 0 with 1.
+pub fn load_references_for_cell(e: &mut Engine, this: Ptr, cell: Ptr, word: u32) {
+    e.with_stack(8, |e, locals| {
+        let map_slot = locals.addr();
+        let list_slot = map_slot.wrapping_add(4);
+        e.mem.set_u32(map_slot, 0);
+        let key = if e.call(CELL_IS_INTERIOR, &args![cell]).bool() {
+            let key = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, cell));
+            e.mem.set_u32(map_slot, this.addr().wrapping_add(0x10));
+            key
+        } else {
+            let y = e.call(CELL_DATA_Y, &args![cell]).u32();
+            let x = e.call(CELL_DATA_X, &args![cell]).u32();
+            let key = e.call(KEY_FOR_WORLD_COORD, &args![x, y]).u32();
+            let world = e.call(CELL_WORLD, &args![cell]).u32();
+            let world_key = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, world));
+            typed_call!(
+                dispatch::FAMILY,
+                0x0085_3130,
+                dispatch::refs::map_lookup(e, this.byte_add(0x20), world_key, Ptr::new(map_slot))
+            );
+            key
+        };
+        let map = e.mem.u32(map_slot);
+        if map == 0 {
+            return;
+        }
+        e.mem.set_u32(list_slot, 0);
+        if typed_call!(
+            dispatch::FAMILY,
+            0x0085_3130,
+            dispatch::refs::map_lookup(e, Ptr::new(map), key, Ptr::new(list_slot))
+        ) == 0
+        {
+            return;
+        }
+        let mut index = 0u32;
+        loop {
+            let list = e.mem.u32(list_slot);
+            let count = typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, list));
+            if index >= count {
+                break;
+            }
+            let list = e.mem.u32(list_slot);
+            let entry = e.call(ARRAY_ENTRY, &args![list, index]).u32();
+            let reference = e.mem.u32(entry);
+            e.call(LOAD_CHANGED_REFERENCE, &args![this, reference, word]);
+            index = index.wrapping_add(1);
+        }
+        let map = e.mem.u32(map_slot);
+        e.call(MAP_REMOVE_KEY, &args![map, key]);
+        let list = e.mem.u32(list_slot);
+        if list != 0 {
+            e.vcall(list, 0, &args![1u32]);
+        }
+    });
 }

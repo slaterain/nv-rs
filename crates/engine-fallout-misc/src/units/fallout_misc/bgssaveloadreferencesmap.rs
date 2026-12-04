@@ -250,9 +250,9 @@ pub fn fn_00852b60(e: &mut Engine, this: Ptr) {
 /// builds): empties the maps through `00852b60`, then destroys the members in reverse order:
 /// `008533e0` on `+0x20`, `00852870` on `+0x10` and `008532e0` on `this`.
 pub fn fn_00852ae0(e: &mut Engine, this: Ptr) {
-    fn_00852b60(e, this);
+    e.call(0x00852b60, &args![this]);
     e.call(0x008533e0, &args![this.byte_add(0x20)]);
-    fn_00852870(e, this.byte_add(0x10).cast());
+    e.call(0x00852870, &args![this.byte_add(0x10)]);
     e.call(0x008532e0, &args![this]);
 }
 
