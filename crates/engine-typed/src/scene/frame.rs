@@ -9,8 +9,9 @@
 //! texture's target group (`00b6b260`) and the image space textures
 //! (`00ba3770`, `00ba37a0`, `00ba39a0`, `00ba3a00`, `00ba3cb0` with its array store `00ba3aa0`).
 //!
-//! Floats only in two getters, which copy a float through the x87 (`FLD`): a signalling NaN comes
-//! back quiet. None of these is wrapped, patched or overridable (the family's guard test).
+//! Floats only in one getter, the field of view (`00710ab0`), which copies a float through the x87
+//! (`FLD`): a signalling NaN comes back quiet. None of these is wrapped, patched or overridable
+//! (the family's guard test).
 
 use super::{helpers, FAMILY};
 use crate::dispatch::{self, refs};

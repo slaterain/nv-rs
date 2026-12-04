@@ -8,9 +8,9 @@ part of the work stands and what comes next, so that anyone can pick up an area.
 ## 1. Where the project stands
 
 The whole game runs on its translated code: all 47,770 functions of `FalloutNV.exe` 1.4.0.525 are
-translated into Rust, and 5,079 of them also have a native Rust rewrite (42,691 left, in 628
+translated into Rust, and 5,106 of them also have a native Rust rewrite (42,664 left, in 628
 batches, none finished yet; `cargo run -p nvinspect --bin native-batches -- summary` on main
-`e2d0a3905`). Release 1.0.1 is out for Windows, Linux and macOS. Bug fixes are on by default (the
+`ceda8be8c`). Release 1.0.1 is out for Windows, Linux and macOS. Bug fixes are on by default (the
 "fixes" preset); the "vanilla" preset is the original. The game draws with wgpu (Vulkan, Direct3D 12
 or Metal), and most of its drawing now reaches the renderer without going through the modelled
 Direct3D 9 device (section 4). xNVSE, JIP LN NVSE and UI Organizer are built in.
@@ -38,10 +38,9 @@ What those pages don't say yet:
 
 Start with the [Start here](NATIVE-BATCHES.md#start-here) list of NATIVE-BATCHES.md: it names the
 batches holding the functions the game calls most often, and how a crowded frame's time was shared
-out (measured 2026-11-20 on an older build). Its counts predate #1367, #1369 and #1370 (#1367
-made Start here's `00551890` and `00567050` native), so run `native-batches -- show <batch ID>`
-before claiming; a pull request of its own running `native-batches -- write` brings the file up
-to date.
+out (measured 2026-11-20 on an older build). Its call counts come from older builds, so run
+`native-batches -- show <batch ID>` before claiming; a pull request of its own running
+`native-batches -- write` brings the file's counts up to date.
 
 Four areas were being worked on, one batch at a time, hottest first. Here is where each stopped and
 what it would have done next. `native-batches -- find <address>` names a function's batch and says
@@ -89,12 +88,19 @@ counts, not timings):
 
 **Scene** (the render set-up, culling and the scene graph update; family `scene` in
 `crates/engine-typed/src/scene/`, tests `typed_dispatch.rs` and
-`crates/engine/tests/typed_dispatch/`). The last merged batch is #1325 (batch 10, 34 functions).
-Batch 11 (31 scene functions in a new `scene/frame.rs`, among them `0057cbe0` and `004518e0`) was
-being checked when the work stopped and has not become a pull request; if none appears, its
-functions are free to claim (they sit in NATIVE-BATCHES batches such as forms-028 and cell-023).
-After it:
+`crates/engine/tests/typed_dispatch/`). Stopped after #1373 (batch 11, 27 functions in
+`scene/frame.rs`: list steps, getters, counted pointer stores, the culling processes' destructors,
+the renderer's size and viewport, the image space textures). The alpha grouping pair `00b63500`
+and `00b63090` (bs-028) stays by address: the parallel culling walk takes it over, and its test
+failed when the pair joined the family. Next, by estimated calls a frame:
 
+- the form type getter `00401170` (unplaced-a-002), about 1,500 calls a frame;
+- the empty debug print `00a29680` (gamebryo-049), about 280;
+- the heap's allocate and free, `00aa3e40` and `00aa4060`, about 220 each. No crate has a
+  translated function for them, so they need a family of their own;
+- 13 calls by address to batch 11's functions are left in other families (process lists, compass,
+  HUD idle, reflection target, draw packing, shader tasks, zero vector). They behave the same;
+  switch them to direct calls;
 - `UpdateBSTreeNode` `0066c160` (env-016);
 - the angle helpers `004b13c0`, `004b1480`, `004b15e0` (forms-012);
 - `GetTransitionValues` `00b0c8d0` and the leaf geometry `00b0ad00` (speedtree-007). Issue #1328
@@ -175,8 +181,10 @@ timed, so they are not ruled out. To settle it:
   and with `NV_NATIVE_DRAW=0`, interleaved. Compare the `hitch:` lines in the game log (or
   `hitches.txt` in an F12 report) for the time in Doc's house, by the cause each names, and check
   that each textures-on run printed its `NV_NATIVE_TEXTURES (on)` line;
-- compare pictures too: stepped threads (`bSteppedThreads=1`) with `NV_SHOT=<folder>` and the
-  same `NV_SHOT_LIST` frame numbers in each run, off against on, with an off-against-off control.
+- compare pictures too: load the save and leave the controls alone, so every run shows the same
+  view at the same frame numbers. Use stepped threads (`bSteppedThreads=1`) with `NV_SHOT=<folder>`
+  and the same `NV_SHOT_LIST` frame numbers in each run, off against on, with an off-against-off
+  control.
   `NV_NATIVE_DRAW_CHECK`'s "0 differed" count covers draws, not texture contents.
 
 If native textures stutter no more than the old way, turn them on by default in a small pull
