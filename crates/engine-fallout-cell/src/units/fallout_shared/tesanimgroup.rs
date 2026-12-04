@@ -563,7 +563,8 @@ pub fn fn_005f4d00(e: &mut Engine, this: Ptr, sequence: Ptr) {
 }
 
 // Translated from 005f4bd0 (decompiled, FalloutNV.exe 1.4.0.525)
-/// Stores the per-sound flag at entry `index` when it is below `soundCount`.
+/// Stores the priority byte of the controller sequence's item `index` (+0xd of the 16-byte items at
+/// +0x14) when `index` is below the item count (+0xc).
 pub fn fn_005f4bd0(e: &mut Engine, this: Ptr, index: u32, value: u8) {
     if index < e.mem.u32(this.addr().wrapping_add(0x0c)) {
         let sounds = e.mem.u32(this.addr().wrapping_add(0x14));
@@ -577,7 +578,8 @@ pub fn fn_005f4bd0(e: &mut Engine, this: Ptr, index: u32, value: u8) {
 }
 
 // Translated from 005f4c00 (decompiled, FalloutNV.exe 1.4.0.525)
-/// Returns the per-sound flag, or 0xff when `index` is outside `soundCount`.
+/// Returns the priority byte of the controller sequence's item `index`, or 0xff when `index` is not
+/// below the item count.
 pub fn fn_005f4c00(e: &mut Engine, this: Ptr, index: u32) -> u8 {
     let count = e.mem.u32(this.addr().wrapping_add(0x0c));
     if index >= count {
@@ -875,14 +877,9 @@ fn anim_read_number_tag(e: &mut Engine, group: Ptr, text: u32) -> bool {
             if e.mem.u8(number) == b' ' {
                 number = number.wrapping_add(1);
             }
+            // The whole word, as the exe pushes it (the frame setters read its low byte).
             let value = e.call(0x00ec_a6d3, &args![number]).u32();
-            if target == 0x005f_4b90 {
-                e.call(0x005f_4b90, &args![group, value as u8]);
-            } else if target == 0x005f_4b70 {
-                e.call(0x005f_4b70, &args![group, value as u8]);
-            } else {
-                e.call(target, &args![group, value]);
-            }
+            e.call(target, &args![group, value]);
             return true;
         }
     }
@@ -1101,8 +1098,8 @@ pub fn fn_005f3a20(e: &mut Engine, sequence: Ptr, filename: Ptr) -> Ptr {
                 non_accum_index = index;
             }
             if model_index != u32::MAX && non_accum_index != u32::MAX {
-                let sound = e.call(0x005f_4c00, &args![sequence, model_index]).u32() as u8;
-                e.call(0x005f_4bd0, &args![sequence, non_accum_index, sound]);
+                let priority = e.call(0x005f_4c00, &args![sequence, model_index]).u32() as u8;
+                e.call(0x005f_4bd0, &args![sequence, non_accum_index, priority]);
                 break;
             }
             index += 1;
@@ -1110,12 +1107,9 @@ pub fn fn_005f3a20(e: &mut Engine, sequence: Ptr, filename: Ptr) -> Ptr {
         let out_move = frame.addr() + 0x190;
         let out_weapon = out_move + 4;
         let out_prefixed = out_move + 8;
-        fn_005f38d0(
-            e,
-            filename,
-            Ptr::new(out_move),
-            Ptr::new(out_weapon),
-            Ptr::new(out_prefixed),
+        e.call(
+            0x005f_38d0,
+            &args![filename, out_move, out_weapon, out_prefixed],
         );
         let mut group = Ptr::NULL;
         let mut bad = false;
@@ -2774,7 +2768,7 @@ mod tests {
     }
 
     #[test]
-    fn note_mutators_and_sound_flags_write_expected_fields() {
+    fn note_mutators_and_item_priorities_write_expected_fields() {
         let mut e = Engine::new();
         let this = 0x1000;
         e.map(this, 0x40);

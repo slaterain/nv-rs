@@ -1310,7 +1310,7 @@ fn seen_call(e: &Engine, addr: u32, words: &[u32], recording: &mut Recording) ->
     let stack = e.guest_stack_region();
     let mut plain = words.to_vec();
     if recording.nan_payloads {
-        canonical_nans(&mut plain);
+        canonical_nans(&mut plain, false);
     }
     let live = |word: u32| {
         e.stack_frames
@@ -1437,20 +1437,21 @@ fn bytes_hash(
         take_floats(e, &mut bytes)
     } else {
         if nans {
-            canonical_nan_bytes(&mut bytes);
+            canonical_nan_bytes(&mut bytes, true);
         }
         Vec::new()
     };
     (hash_bytes(0, &bytes), floats)
 }
 
-/// [`canonical_nans`] over the aligned words of `bytes` (a tail short of a word stays as it is).
-fn canonical_nan_bytes(bytes: &mut [u8]) {
+/// [`canonical_nans`] over the aligned words of `bytes` (a tail short of a word stays as it is),
+/// with `integers_kept` for the bytes behind a stack word.
+fn canonical_nan_bytes(bytes: &mut [u8], integers_kept: bool) {
     let mut words: Vec<u32> = bytes
         .chunks_exact(4)
         .map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]]))
         .collect();
-    canonical_nans(&mut words);
+    canonical_nans(&mut words, integers_kept);
     for (chunk, word) in bytes.chunks_exact_mut(4).zip(words) {
         chunk.copy_from_slice(&word.to_le_bytes());
     }
@@ -1623,7 +1624,7 @@ fn comparable_page(
         }
     }
     if nan_payloads {
-        canonical_nan_bytes(&mut out);
+        canonical_nan_bytes(&mut out, false);
     }
     out
 }
@@ -1633,9 +1634,14 @@ fn comparable_page(
 /// is left alone, so it still differs from a NaN. Each word is read with the float's quiet bit set,
 /// so a signalling NaN on one side and its quieted copy on the other (the x87 quiets what it moves,
 /// native code copies it as it is) decide alike: 0x7fb00000 and 0x7ff00000 both clear the word below.
-fn canonical_nans(words: &mut [u32]) {
+/// With `integers_kept`, a word from 0xffff0000 up (a small negative integer: no x87 NaN has that
+/// payload) stays as it is and leaves the word below alone, as [`reads_as_float`] has it.
+fn canonical_nans(words: &mut [u32], integers_kept: bool) {
     for i in 0..words.len() {
         let word = words[i];
+        if integers_kept && word >= 0xffff_0000 {
+            continue;
+        }
         let magnitude = word & 0x7fff_ffff;
         if magnitude <= 0x7f80_0000 {
             continue;
@@ -3774,6 +3780,39 @@ mod tests {
         )
         .allow_nan_payloads()
         .run();
+        assert!(
+            matches!(report.first[0].what, Found::Call { at: 1, .. }),
+            "{report}"
+        );
+    }
+
+    fn local_pair(e: &mut Engine, low: u32, high: u32) {
+        e.with_stack(8, |e, local| {
+            e.mem.set_u32(local.addr(), low);
+            e.mem.set_u32(local.addr() + 4, high);
+            e.call(CALLEE, &[local.addr()]);
+        });
+    }
+    fn local_three_minus_one(e: &mut Engine) {
+        local_pair(e, 3, 0xffff_ffff);
+    }
+    fn local_two_minus_one(e: &mut Engine) {
+        local_pair(e, 2, 0xffff_ffff);
+    }
+
+    /// Behind a stack word a small negative integer is no NaN under `allow_nan_payloads`: it stays
+    /// as it is and the word below it still compares, so (3, -1) and (2, -1) differ.
+    #[test]
+    fn nan_payloads_keep_small_negative_integers_behind_a_stack_word() {
+        let report = Diff::new(crate::entry!(0x0040_2000, local_three_minus_one()))
+            .translation(crate::entry!(0x0040_2000, local_two_minus_one()).1)
+            .control_words(&[OTHER_THREADS])
+            .setup(|e, _| {
+                e.register(CALLEE, |_, _| Ret::default());
+                vec![]
+            })
+            .allow_nan_payloads()
+            .run();
         assert!(
             matches!(report.first[0].what, Found::Call { at: 1, .. }),
             "{report}"

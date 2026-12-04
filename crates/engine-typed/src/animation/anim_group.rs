@@ -40,10 +40,11 @@ const NOTE_WEIGHT: u32 = 0x8;
 const NOTE_WORD: u32 = 0xc;
 /// A new note's priority byte.
 const NOTE_PRIORITY_DEFAULT: u8 = 0xfa;
-/// A sound list's count (+0xc) and its 16-byte entries (+0x14), each with a flag byte at +0xd.
-const SOUND_COUNT: u32 = 0xc;
-const SOUNDS: u32 = 0x14;
-const SOUND_FLAG: u32 = 0xd;
+/// A controller sequence's item count (+0xc) and its 16-byte interpolator items (+0x14), each with
+/// the controlled block's priority byte at +0xd (after the blend index at +0xc).
+const ITEM_COUNT: u32 = 0xc;
+const ITEMS: u32 = 0x14;
+const ITEM_PRIORITY: u32 = 0xd;
 /// The size the deleting destructor frees.
 const SIZE: u32 = 0x3c;
 
@@ -532,29 +533,31 @@ pub fn set_parent_name(e: &mut Engine, this: Ptr, name: u32) {
 }
 
 // Typed from 005f4bd0
-/// A sound's flag set (`thiscall(this, index, flag)`) for an index below the sound count.
-pub fn set_sound_flag(e: &mut Engine, this: Ptr, index: u32, flag: u8) {
-    if index < e.mem.u32(at(this, SOUND_COUNT)) {
-        let sounds = e.mem.u32(at(this, SOUNDS));
+/// A controller sequence's item priority set (`thiscall(sequence, index, priority)`) for an index
+/// below the item count: the note parser copies `Bip01`'s priority to `Bip01 NonAccum`'s item.
+pub fn set_item_priority(e: &mut Engine, this: Ptr, index: u32, priority: u8) {
+    if index < e.mem.u32(at(this, ITEM_COUNT)) {
+        let items = e.mem.u32(at(this, ITEMS));
         e.mem.set_u8(
-            sounds
+            items
                 .wrapping_add(index.wrapping_mul(0x10))
-                .wrapping_add(SOUND_FLAG),
-            flag,
+                .wrapping_add(ITEM_PRIORITY),
+            priority,
         );
     }
 }
 
 // Typed from 005f4c00
-/// A sound's flag (`thiscall(this, index)`): 0xff for an index not below the sound count.
-pub fn sound_flag(e: &mut Engine, this: Ptr, index: u32) -> u8 {
-    if index >= e.mem.u32(at(this, SOUND_COUNT)) {
+/// A controller sequence's item priority (`thiscall(sequence, index)`): 0xff for an index not below
+/// the item count.
+pub fn item_priority(e: &mut Engine, this: Ptr, index: u32) -> u8 {
+    if index >= e.mem.u32(at(this, ITEM_COUNT)) {
         return 0xff;
     }
-    let sounds = e.mem.u32(at(this, SOUNDS));
-    e.mem.u8(sounds
+    let items = e.mem.u32(at(this, ITEMS));
+    e.mem.u8(items
         .wrapping_add(index.wrapping_mul(0x10))
-        .wrapping_add(SOUND_FLAG))
+        .wrapping_add(ITEM_PRIORITY))
 }
 
 // Typed from 005f4c40

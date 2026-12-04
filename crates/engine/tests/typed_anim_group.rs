@@ -4,7 +4,7 @@
 //! The world: the type table (each type's name and category, the category a pattern of the type),
 //! the sections' names (a category's names empty from a row that depends on it), the movement and
 //! weapon names, the power armour prefix, the bone names, the priority scale 250 and the zero point
-//! (here 1, 2, 3, so the copy shows); groups with their id, times, notes, sounds and speed from the
+//! (here 1, 2, 3, so the copy shows); groups with their id, times, notes and speed and sequences' items from the
 //! case. What stands in (on both sides): `operator new` (a fresh block), `operator delete` and the
 //! sized free, the invalid actions log, a sequence's bone priority, the reallocation (`0042f5d0`: a
 //! fresh block with the old words) and three imports (the interlocked count and `GetLastError`).
@@ -149,13 +149,17 @@ fn world(e: &mut Engine) {
     for t in 0..0x100u32 {
         let row = TYPE_NAMES + TYPE_ROW * t;
         e.mem.set_u32(row, names[(t % 3) as usize]);
-        // The category: 0 to 11 by type.
-        e.mem.set_u32(row + 0xc, (t * 7 + t / 5) % 12);
+        // The category: the type mod 12, so the ids of the tests reach every category (6 and 9
+        // both ways, the attack range's edges 4, 5, 9 and 10).
+        e.mem.set_u32(row + 0xc, t % 12);
     }
     let section = text(e, "Loop");
-    for r in 0..5u32 {
+    // A category's names: c % 6 of them, and six for category 11, so the cap of five is reached
+    // (categories 5 and 11) and holds (11).
+    for r in 0..7u32 {
         for c in 0..12u32 {
-            let name = if r < c % 6 { section } else { empty };
+            let named = r < c % 6 || (c == 11 && r < 6);
+            let name = if named { section } else { empty };
             e.mem.set_u32(SECTION_NAMES + 0x2c * r + 4 * c, name);
         }
     }
@@ -252,13 +256,14 @@ impl Common for Diff {
 }
 
 /// A group (0x3c bytes) of id `group`: `times` times (the low byte; bit 8: an array even for 0;
-/// bit 9: a NaN at 1), their words from `floats`; `notes` notes (the low byte; bit 8: no array);
+/// bit 9: a NaN at 1; bit 10: no array even with a count), their words from `floats`; `notes` notes
+/// (the low byte; bit 8: no array);
 /// the speed `floats`.
 fn group_at(e: &mut Engine, floats: [u32; 3], group: u32, times: u32, notes: u32) -> u32 {
     let g = block(e, 0x3c, &[0x6161_6161; 15]);
     e.mem.set_u16(g + 0x10, group as u16);
     e.mem.set_u32(g + 0x14, times & 0xff);
-    let array = if times & 0xff == 0 && times & 0x100 == 0 {
+    let array = if (times & 0xff == 0 && times & 0x100 == 0) || times & 0x400 != 0 {
         0
     } else {
         let a = e.mem.alloc(0x20);
@@ -703,9 +708,9 @@ fn anim9_set_note_priority() {
 // ---- Times ----
 
 /// The time tests' words: the count of times (bit 8: an array with a count of 0, bit 9: a NaN at
-/// 1), the index.
+/// 1, bit 10: no array with a count), the index.
 const TIME_WORDS: [Input; 2] = [
-    Input::Of(&[0, 1, 2, 4, 0x100, 0x204, 0x202]),
+    Input::Of(&[0, 1, 2, 4, 0x100, 0x204, 0x202, 0x404]),
     Input::Of(&[0, 1, 3, 4, 0x7fff_ffff, 0x8000_0000, 0xffff_ffff]),
 ];
 
@@ -751,7 +756,7 @@ fn anim9_set_time() {
     .assert_same();
 }
 
-// ---- Blend frames, parent, sounds, speed, priorities ----
+// ---- Blend frames, parent, item priorities, speed, bone priorities ----
 
 #[test]
 fn anim9_setters() {
@@ -778,8 +783,8 @@ fn anim9_setters() {
     .assert_same();
 }
 
-/// A sound list: its count (+0xc) and 16-byte entries (+0x14).
-fn sounds_case(e: &mut Engine, case: &Case) -> Vec<u32> {
+/// A controller sequence: its item count (+0xc) and 16-byte items (+0x14).
+fn items_case(e: &mut Engine, case: &Case) -> Vec<u32> {
     world(e);
     let s = block(e, 0x20, &[0x7171_7171; 8]);
     let entries = e.mem.alloc(0x40);
@@ -791,31 +796,31 @@ fn sounds_case(e: &mut Engine, case: &Case) -> Vec<u32> {
     vec![s, case.word(1), case.word(2)]
 }
 
-const SOUND_WORDS: [Input; 3] = [
+const ITEM_WORDS: [Input; 3] = [
     Input::Of(&[0, 1, 4]),
     Input::Of(&[0, 1, 3, 4, 0xffff_ffff]),
     Input::Of(&[0, 0x5a, 0x1ff]),
 ];
 
 #[test]
-fn anim9_sound_flags() {
+fn anim9_item_priorities() {
     Diff::new(entry!(
         0x005f_4bd0,
-        anim_group::set_sound_flag(Ptr<_>, u32, u8)
+        anim_group::set_item_priority(Ptr<_>, u32, u8)
     ))
     .common()
-    .inputs(&SOUND_WORDS)
-    .setup(sounds_case)
+    .inputs(&ITEM_WORDS)
+    .setup(items_case)
     .run()
     .assert_same();
     Diff::new(entry!(
         0x005f_4c00,
-        anim_group::sound_flag(Ptr<_>, u32) -> u8
+        anim_group::item_priority(Ptr<_>, u32) -> u8
     ))
     .common()
-    .inputs(&SOUND_WORDS)
+    .inputs(&ITEM_WORDS)
     .setup(|e, case| {
-        let w = sounds_case(e, case);
+        let w = items_case(e, case);
         vec![w[0], w[1]]
     })
     .run()
