@@ -968,7 +968,7 @@ pub fn init_pointers(e: &mut Engine) {
     e.call(INITP_00EC7AF9, &[null]);
     e.call(0x00ed_2c6f, &args![null]);
     e.call(0x00ed_e17e, &args![null]);
-    initp_misc_winsig(e, null);
+    e.call(0x00eddf6c, &args![null]);
     e.call(0x00ec_5eec, &args![null]);
     initp_eh_hooks(e, null);
     let exit = e.call(ENCODE_POINTER, &args![0x00ec_cedbu32]).u32();
@@ -4842,7 +4842,7 @@ pub fn lseek_nolock(e: &mut Engine, handle: u32, offset: u32, origin: u32) -> u3
         0
     };
     if error != 0 {
-        dosmaperr(e, error);
+        e.call(0x00ec_8609, &args![error]);
         return 0xffff_ffff;
     }
     let entry = ioinfo(e, handle);
@@ -4876,7 +4876,7 @@ pub fn lseeki64_nolock(e: &mut Engine, handle: u32, low: u32, high: u32, origin:
     if position == 0xffff_ffff {
         let error = e.call(IMPORT_GET_LAST_ERROR, &args![]).u32();
         if error != 0 {
-            dosmaperr(e, error);
+            e.call(0x00ec_8609, &args![error]);
             return u64::MAX;
         }
     }
@@ -4960,7 +4960,7 @@ pub fn close_nolock(e: &mut Engine, handle: u32) -> i32 {
     let entry = ioinfo(e, handle);
     e.mem.set_u8(entry + 4, 0);
     if error != 0 {
-        dosmaperr(e, error);
+        e.call(0x00ec_8609, &args![error]);
         -1
     } else {
         0
@@ -5316,14 +5316,14 @@ fn tsopen_body(
     if os_handle == 0xffff_ffff {
         clear_open(e, handle);
         let error = e.call(IMPORT_GET_LAST_ERROR, &args![]).u32();
-        dosmaperr(e, error);
+        e.call(0x00ec_8609, &args![error]);
         return errno_value(e);
     }
     let kind = e.call(IMPORT_GET_FILE_TYPE, &args![os_handle]).u32();
     if kind == 0 {
         clear_open(e, handle);
         let error = e.call(IMPORT_GET_LAST_ERROR, &args![]).u32();
-        dosmaperr(e, error);
+        e.call(0x00ec_8609, &args![error]);
         e.call(IMPORT_CLOSE_HANDLE, &args![os_handle]);
         if error == 0 {
             set_errno(e, 0xd);
@@ -5394,7 +5394,7 @@ fn tsopen_body(
         let reopened = open(e, access & 0x7fff_ffff, 3);
         if reopened == 0xffff_ffff {
             let error = e.call(IMPORT_GET_LAST_ERROR, &args![]).u32();
-            dosmaperr(e, error);
+            e.call(0x00ec_8609, &args![error]);
             clear_open(e, handle);
             free_osfhnd(e, handle);
             return errno_value(e);

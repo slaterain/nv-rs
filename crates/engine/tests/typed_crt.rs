@@ -11,7 +11,7 @@
 use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
-use engine_typed::crt::{self, crt_a, crt_b, crt_d, crt_e, math, mem, string};
+use engine_typed::crt::{self, crt_a, crt_b, crt_c, crt_d, crt_e, math, mem, string};
 
 /// The most calls one run makes here is a few dozen.
 const MAX_CALLS: usize = 2_000;
@@ -2233,6 +2233,136 @@ fn crta_trandisp1() {
             let [low, high] = words(case.f64(2));
             vec![OUT, low, high]
         })
+        .run()
+        .assert_same();
+}
+// ---- The dispatch tails, `__frnd`, `_dosmaperr` and `log10`'s SSE2 body ----
+
+#[test]
+fn crtc_drop_st1() {
+    Diff::new(entry!(0x00ed_2648, crt_c::drop_st1(f64, f64) -> f64))
+        .common()
+        .inputs(&[Input::F64, Input::F64])
+        .float_sweep(FLOAT_SWEEP)
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn crtc_pop_two_load_zero() {
+    Diff::new(entry!(0x00ed_2654, crt_c::pop_two_load_zero(f64, f64) -> f64))
+        .common()
+        .inputs(&[Input::F64, Input::F64])
+        .float_sweep(FLOAT_SWEEP)
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn crtc_pop_load_one() {
+    Diff::new(entry!(0x00ed_265d, crt_c::pop_load_one(f64) -> f64))
+        .common()
+        .inputs(&[Input::F64])
+        .float_sweep(FLOAT_SWEEP)
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn crtc_negate_unless_zero() {
+    Diff::new(entry!(
+        0x00ed_2713,
+        crt_c::negate_unless_zero(u32, f64) -> f64
+    ))
+    .common()
+    .inputs(&[
+        Input::Of(&[0, 1, 2, 0x100, 0xff, 0xffff_ff00, 0x8000_0000]),
+        Input::F64,
+    ])
+    .float_sweep(FLOAT_SWEEP)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn crtc_pop_half_pi() {
+    Diff::new(entry!(0x00ed_7d0c, crt_c::pop_half_pi(f64) -> f64))
+        .common()
+        .inputs(&[Input::F64, Input::Of(&[0])])
+        .float_sweep(FLOAT_SWEEP)
+        .setup(with(|_, case| words(case.f64(0)).to_vec()))
+        .run()
+        .assert_same();
+}
+
+/// Rounding modes for `__frnd`, which rounds as the running control word says.
+#[test]
+fn crtc_frnd() {
+    Diff::new(entry!(0x00ee_23bc, crt_c::frnd(f64) -> f64))
+        .common()
+        .control_words(&saved_words())
+        .inputs(&[Input::F64])
+        .float_sweep(FLOAT_SWEEP)
+        .run()
+        .assert_same();
+}
+
+/// Windows errors that hit the table, both ranges and neither.
+const DOS_ERRORS: &[u32] = &[
+    2,
+    5,
+    0x20,
+    0,
+    1,
+    0x13,
+    0x24,
+    0x25,
+    0xbc,
+    0xca,
+    0xcb,
+    0xffff_ffff,
+];
+
+#[test]
+fn crtc_dosmaperr() {
+    Diff::new(entry!(0x00ec_8609, crt_c::dosmaperr(u32)))
+        .common()
+        .inputs(&[Input::Of(DOS_ERRORS), Input::Of(&[0])])
+        .setup(with(|e, case| {
+            // The first three `errtable` pairs, so a code can match the table.
+            for (i, (code, value)) in [(2u32, 0xdu32), (5, 9), (0x20, 0x16)].iter().enumerate() {
+                e.mem.set_u32(0x011c_1758 + 8 * i as u32, *code);
+                e.mem.set_u32(0x011c_1758 + 8 * i as u32 + 4, *value);
+            }
+            vec![case.word(0)]
+        }))
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn crtc_initp_misc_winsig() {
+    Diff::new(entry!(0x00eddf6c, crt_c::initp_misc_winsig(u32)))
+        .common()
+        .inputs(&[Input::Of(&[0, 1, 0x1234_5678, 0xffff_ffff])])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn crtc_log10_sse2() {
+    Diff::new(entry!(0x00ed_d178, crt_c::fn_00edd178(f64) -> f64))
+        .common()
+        .inputs(&[Input::F64, Input::Of(&[0])])
+        .float_sweep(FLOAT_SWEEP)
+        .setup(with(|e, case| {
+            // The `log10` tables (mostly zero here; both sides read the same words), including
+            // the reciprocal table's second page. The denormal scale is a power of two, or a
+            // denormal argument would scale to zero and stay a denormal for good.
+            e.map(0x010f_d000, 0x2000);
+            e.mem.set_u64(0x010f_d410, 0x4330_0000_0000_0000);
+            words(case.f64(0)).to_vec()
+        }))
         .run()
         .assert_same();
 }

@@ -26,6 +26,7 @@ use engine_core::{entry, AbiFn, Engine};
 
 pub mod crt_a;
 pub mod crt_b;
+pub mod crt_c;
 pub mod crt_d;
 pub mod crt_e;
 pub mod math;
@@ -267,6 +268,16 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         ),
         entry!(0x00ed_5955, math::set_exp(f64, i32) -> f64),
         entry!(0x00ec_85e3, math::errno() -> engine_core::Ptr),
+        // The dispatch handlers' tails, `__frnd`, `_dosmaperr` and a start-up set-up.
+        entry!(0x00ed_2648, crt_c::drop_st1(f64, f64) -> f64),
+        entry!(0x00ed_2654, crt_c::pop_two_load_zero(f64, f64) -> f64),
+        entry!(0x00ed_265d, crt_c::pop_load_one(f64) -> f64),
+        entry!(0x00ed_2713, crt_c::negate_unless_zero(u32, f64) -> f64),
+        entry!(0x00ed_7d0c, crt_c::pop_half_pi(f64) -> f64),
+        entry!(0x00ee_23bc, crt_c::frnd(f64) -> f64),
+        entry!(0x00ed_d178, crt_c::fn_00edd178(f64) -> f64),
+        entry!(0x00ec_8609, crt_c::dosmaperr(u32)),
+        entry!(0x00eddf6c, crt_c::initp_misc_winsig(u32)),
         // Conversions and integer arithmetic.
         entry!(0x00ec_62c0, math::ftol2_sse(f64) -> u64),
         entry!(0x00ec_62f6, math::ftol2_x87(f64) -> u64),
