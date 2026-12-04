@@ -27,6 +27,7 @@ nv-rs Fixes	bMenuCap	NV_MENU_CAP	1	Menu frame limit: menus at most iMenuFrameLim
 nv-rs Fixes	bGrabPush	NV_GRAB_PUSH	1	Dragged bodies by time: a held body's pull is scaled by the frame's time, as at 60 frames a second.
 nv-rs Fixes	bPhysicsBlend	NV_PHYS_BLEND	1	Smooth physics drawing: dropped and thrown items, ragdolls and debris are drawn between the physics steps, not frozen on frames without one.
 nv-rs Fixes	bModFitWorn	NV_MOD_WORN	1	Mod fit worn question: fitting a weapon mod asks whether the mod is worn before removing it, not after.
+nv-rs Fixes	bFaderCover	NV_FADER_COVER	1	Screen fades cover wide screens: the fades to and from black (loads and doors) cover the whole screen on screens wider than 16:9, instead of a black box in the middle.
 nv-rs Fixes	bTopicIndex	NV_TOPIC_INDEX	1	Dialogue topic index: the topic that holds a dialogue line is looked up, not searched for (the same answers, faster loads with dialogue mods).
 nv-rs Fixes	bShaderWarm	NV_SHADER_WARM	1	Shaders compiled ahead of first use: the graphics driver compiles each of the game's shaders in the menus, not at its first use in play.
 nv-rs Fixes	bIOWait	NV_IO_WAIT	1	IO wait ends on completion: the wait for queued loads (a cell border, a load, a save) ends when they are done, not at its next 50 ms step.
