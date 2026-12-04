@@ -2997,7 +2997,10 @@ mod tests {
         testing::native_on();
         e.call_log = Some(vec![]);
         assert!(e.call(0x00e68010, &args![this, pd]).bool());
-        assert!(calls_to(&e, CREATE_TEXTURE).is_empty(), "not the device's slot");
+        assert!(
+            calls_to(&e, CREATE_TEXTURE).is_empty(),
+            "not the device's slot"
+        );
         let texture = e.mem.u32(this + 0x64);
         assert_eq!(
             testing::taken(),
