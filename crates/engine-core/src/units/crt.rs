@@ -877,7 +877,7 @@ pub fn decode_pointer(e: &mut Engine, value: u32) -> u32 {
 // Translated from 00ed0f89 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `__encoded_null` (engine map): `__encode_pointer(0)`.
 pub fn encoded_null(e: &mut Engine) -> u32 {
-    encode_pointer(e, 0)
+    e.call(ENCODE_POINTER, &args![0u32]).u32()
 }
 
 // Translated from 00ed100d (decompiled, FalloutNV.exe 1.4.0.525)
@@ -889,7 +889,7 @@ pub fn set_flsgetvalue(e: &mut Engine) -> u32 {
     let mut value = e.call(IMPORT_TLS_GET_VALUE, &[index]).u32();
     if value == 0 {
         let encoded = e.mem.u32(FLS_GET_VALUE_POINTER);
-        value = decode_pointer(e, encoded);
+        value = e.call(DECODE_POINTER, &args![encoded]).u32();
         let index = e.mem.u32(TLS_INDEX);
         e.call(IMPORT_TLS_SET_VALUE, &[index, value]);
     }
@@ -949,7 +949,7 @@ pub fn fn_00ec5eec(_e: &mut Engine, _unused_1: u32) {}
 /// `__initp_eh_hooks` (engine map; its word is not read): stores the
 /// encoded `00ed14b4` in `0126fe10`.
 pub fn initp_eh_hooks(e: &mut Engine, _unused_1: u32) {
-    let encoded = encode_pointer(e, 0x00ed_14b4);
+    let encoded = e.call(ENCODE_POINTER, &args![0x00ed_14b4u32]).u32();
     e.mem.set_u32(0x0126_fe10, encoded);
 }
 
@@ -963,15 +963,15 @@ const INITP_00EC7AF9: u32 = 0x00ec_7af9;
 /// `011c19c0` (the exit routine `_amsg_exit` calls).
 pub fn init_pointers(e: &mut Engine) {
     let null = encoded_null(e);
-    fn_00ede1fc(e, null);
-    fn_00ede18d(e, null);
+    e.call(0x00ed_e1fc, &args![null]);
+    e.call(0x00ed_e18d, &args![null]);
     e.call(INITP_00EC7AF9, &[null]);
-    fn_00ed2c6f(e, null);
-    fn_00ede17e(e, null);
+    e.call(0x00ed_2c6f, &args![null]);
+    e.call(0x00ed_e17e, &args![null]);
     initp_misc_winsig(e, null);
     fn_00ec5eec(e, null);
-    e.call(0x00ed_1538, &args![null]);
-    let exit = encode_pointer(e, 0x00ec_cedb);
+    initp_eh_hooks(e, null);
+    let exit = e.call(ENCODE_POINTER, &args![0x00ec_cedbu32]).u32();
     e.mem.set_u32(ENCODED_EXIT, exit);
 }
 
@@ -1053,7 +1053,7 @@ pub fn mtinitlocknum(e: &mut Engine, number: u32) -> u32 {
     } else {
         free(e, Ptr::new(section));
     }
-    fn_00eddf30(e);
+    e.call(0x00ed_df30, &args![]);
     result
 }
 
@@ -1085,7 +1085,7 @@ pub fn amsg_exit(e: &mut Engine, number: u32) {
     e.call(FF_MSGBANNER, &[]);
     e.call(NMSG_WRITE, &[number]);
     let encoded = e.mem.u32(ENCODED_EXIT);
-    let exit = decode_pointer(e, encoded);
+    let exit = e.call(DECODE_POINTER, &args![encoded]).u32();
     e.call(exit, &[0xff]);
 }
 
@@ -1156,7 +1156,7 @@ pub fn mtterm(e: &mut Engine) {
     let fls_index = e.mem.u32(FLS_INDEX);
     if fls_index != u32::MAX {
         let encoded = e.mem.u32(FLS_FREE_POINTER);
-        let fls_free = decode_pointer(e, encoded);
+        let fls_free = e.call(DECODE_POINTER, &args![encoded]).u32();
         e.call(fls_free, &[fls_index]);
         e.mem.set_u32(FLS_INDEX, u32::MAX);
     }
@@ -1232,7 +1232,7 @@ pub fn mtinit(e: &mut Engine) -> u32 {
         FLS_FREE_POINTER,
     ] {
         let plain = e.mem.u32(slot);
-        let encoded = encode_pointer(e, plain);
+        let encoded = e.call(ENCODE_POINTER, &args![plain]).u32();
         e.mem.set_u32(slot, encoded);
     }
     if mtinitlocks(e) == 0 {
@@ -1240,7 +1240,7 @@ pub fn mtinit(e: &mut Engine) -> u32 {
         return 0;
     }
     let encoded = e.mem.u32(FLS_ALLOC_POINTER);
-    let fls_alloc = decode_pointer(e, encoded);
+    let fls_alloc = e.call(DECODE_POINTER, &args![encoded]).u32();
     let fls_index = e.call(fls_alloc, &[FREE_FLS]).u32();
     e.mem.set_u32(FLS_INDEX, fls_index);
     if fls_index == u32::MAX {
@@ -1253,7 +1253,7 @@ pub fn mtinit(e: &mut Engine) -> u32 {
         return 0;
     }
     let encoded = e.mem.u32(FLS_SET_VALUE_POINTER);
-    let fls_set = decode_pointer(e, encoded);
+    let fls_set = e.call(DECODE_POINTER, &args![encoded]).u32();
     let fls_index = e.mem.u32(FLS_INDEX);
     if e.call(fls_set, &[fls_index, block]).u32() == 0 {
         mtterm(e);

@@ -24,6 +24,7 @@
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn, Engine};
 
+pub mod crt_b;
 pub mod crt_d;
 pub mod crt_e;
 pub mod math;
@@ -302,6 +303,14 @@ fn funcs() -> Vec<(u32, AbiFn)> {
             0x00ec_7c66,
             mem::memcpy_s(engine_core::Ptr, u32, engine_core::Ptr, u32) -> u32
         ),
+        // Pointer encoding and the start-up set-ups.
+        entry!(0x00ed_0f17, crt_b::encode_pointer(u32) -> u32),
+        entry!(0x00ed_0f92, crt_b::decode_pointer(u32) -> u32),
+        entry!(0x00ed_2c6f, crt_b::initp_slot_0464(u32)),
+        entry!(0x00ede17e, crt_b::initp_slot_0724(u32)),
+        entry!(0x00ede18d, crt_b::initp_slot_0728(u32)),
+        entry!(0x00ede1fc, crt_b::initp_slot_072c(u32)),
+        entry!(0x00eddf30, crt_b::mtinitlocknum_finally()),
         // Strings.
         entry!(0x00ec_6130, string::strlen(u32) -> u32),
         entry!(0x00ec_6da0, string::strcmp(u32, u32) -> i32),
