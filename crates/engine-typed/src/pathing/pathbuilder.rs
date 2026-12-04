@@ -516,3 +516,701 @@ pub fn reset_nodes(e: &mut Engine, this: Ptr<PathBuilder>, index: u32) -> i32 {
 }
 
 use super::obstacle;
+// ---------------------------------------------------------------------------
+// The array template instances of the pathbuilder unit (batch 26b): the
+// pathing-node array's remove and clear, the location, edge, search-link,
+// search-node and scrap-array constructors and destructors, the bool array's
+// push, the scrap-heap allocate and reallocate, the edge array's sized init
+// and the scalar deleting destructors. Every callee goes by address (`e.call`),
+// so the differential runs log the same calls as the translations.
+// ---------------------------------------------------------------------------
+
+/// Size of a `PathingNode` (Xbox PDB).
+const PATHING_NODE_SIZE: u32 = 0x3c;
+/// Size of a `NavMeshEdgeLocation` (Xbox PDB).
+const EDGE_LOCATION_SIZE: u32 = 0x18;
+/// Offset of a scrap array's `ScrapHeap*`, after the `BSSimpleArray` part.
+const SCRAP_ARRAY_HEAP: u32 = 0x10;
+/// The alignment word the scrap arrays pass to `ScrapHeap::Allocate` (4 in 1.4.0.525).
+const SCRAP_ALIGNMENT: u32 = 0x010a_2720;
+/// An array vtable's allocate slot (byte offset 4).
+const SLOT_ALLOCATE: u32 = 0x4;
+
+/// Vtable of `BSSimpleArray<PathingLocation,1024>` (RTTI
+/// `.?AV?$BSSimpleArray@VPathingLocation@@$0EAA@@@`).
+const LOCATION_ARRAY_VTABLE: u32 = 0x0106_b91c;
+/// `.?AV?$BSSimpleArray@UNavMeshEdgeLocation@@$0EAA@@@`.
+const EDGE_ARRAY_VTABLE: u32 = 0x0106_c954;
+/// `.?AV?$BSScrapArray@PBVNavMeshInfo@@$0EAA@@@`.
+const INFO_SCRAP_ARRAY_VTABLE: u32 = 0x0106_c968;
+/// `.?AV?$BSScrapArray@PAVTESObjectREFR@@$0EAA@@@`.
+const REFERENCE_SCRAP_ARRAY_VTABLE: u32 = 0x0106_c97c;
+/// `.?AV?$BSScrapArray@_N$0EAA@@@`.
+const BOOL_SCRAP_ARRAY_VTABLE: u32 = 0x0106_c990;
+/// `.?AV?$BSScrapArray@UVirtualNodeSegment@PathBuilder@@$0EAA@@@`.
+const SEGMENT_SCRAP_ARRAY_VTABLE: u32 = 0x0106_c9a4;
+/// `.?AV?$BSSimpleArray@UNavMeshSearchLink@@$0EAA@@@`.
+const SEARCH_LINK_ARRAY_VTABLE: u32 = 0x0106_b8c8;
+/// `.?AV?$BSSimpleArray@UNavMeshSearchNode@@$0EAA@@@`.
+const SEARCH_NODE_ARRAY_VTABLE: u32 = 0x0106_b8a0;
+/// `.?AV?$BSScrapArray@UFastNavMeshTriHandle@@$0EAA@@@`.
+const TRIANGLE_HANDLE_SCRAP_ARRAY_VTABLE: u32 = 0x0106_c9cc;
+/// `.?AV?$BSScrapArray@H$0EAA@@@`.
+const INTEGER_SCRAP_ARRAY_VTABLE: u32 = 0x0106_c9f4;
+
+/// The array helpers the remove and clear run.
+const ARRAY_SHOULD_SHRINK: u32 = 0x006f_3170;
+const ARRAY_SHRUNK_CAPACITY: u32 = 0x0086_9600;
+const PATHING_NODE_RANGE_MOVE: u32 = 0x006a_2270;
+const PATHING_NODE_RANGE_DESTRUCT: u32 = 0x006c_ff20;
+const ARRAY_FREE_BUFFER: u32 = 0x006a_8500;
+const ARRAY_CLEAR: u32 = 0x0084_54f0;
+const ARRAY_SIZE: u32 = 0x0044_ddc0;
+/// The `PathingLocation` array's helpers.
+const LOCATION_ARRAY_INIT: u32 = 0x006d_0140;
+const LOCATION_ARRAY_ADD_SLOT: u32 = 0x0069_25b0;
+const LOCATION_ARRAY_CONSTRUCT_ELEMENTS: u32 = 0x006d_00a0;
+const LOCATION_ASSIGN: u32 = 0x006d_cce0;
+/// The `BSSimpleArray<bool>`'s helpers.
+const BOOL_ARRAY_ADD_SLOT: u32 = 0x006d_0450;
+const BOOL_ARRAY_CONSTRUCT_ELEMENTS: u32 = 0x006e_1280;
+/// The `BSSimpleArray<NavMeshEdgeLocation>`'s element constructor.
+const EDGE_ARRAY_CONSTRUCT_ELEMENTS: u32 = 0x006d_05e0;
+/// The memory manager wrappers, cdecl: allocate (bytes), reallocate (block, bytes).
+const MEMORY_ALLOCATE: u32 = 0x0040_1000;
+const MEMORY_REALLOCATE: u32 = 0x0042_f5d0;
+/// cdecl (destination, source, bytes): `memcpy`.
+const MEMORY_COPY: u32 = 0x0040_1460;
+/// `ScrapHeap::Allocate` (bytes, alignment) and `ScrapHeap::Deallocate` (block), thiscall.
+const SCRAP_HEAP_ALLOCATE: u32 = 0x00aa_54a0;
+const SCRAP_HEAP_DEALLOCATE: u32 = 0x00aa_5610;
+/// The base `BSSimpleArray` constructors the scrap array constructors run first, and the
+/// destructors their destructors end with.
+const REFERENCE_ARRAY_BASE_CONSTRUCT: u32 = 0x005e_04c0;
+const REFERENCE_ARRAY_BASE_DESTRUCT: u32 = 0x005e_04f0;
+const BOOL_ARRAY_BASE_CONSTRUCT: u32 = 0x006d_0420;
+const SEGMENT_ARRAY_BASE_CONSTRUCT: u32 = 0x006d_03a0;
+const SEGMENT_ARRAY_BASE_DESTRUCT: u32 = 0x006c_f820;
+const TRIANGLE_HANDLE_ARRAY_BASE_CONSTRUCT: u32 = 0x006d_04e0;
+const TRIANGLE_HANDLE_ARRAY_BASE_DESTRUCT: u32 = 0x006c_faa0;
+const INTEGER_ARRAY_BASE_CONSTRUCT: u32 = 0x0069_4de0;
+const INTEGER_ARRAY_BASE_DESTRUCT: u32 = 0x0069_4e10;
+/// The other scrap arrays' destructor bodies.
+const INFO_SCRAP_ARRAY_DESTRUCT: u32 = 0x006c_f340;
+const BOOL_SCRAP_ARRAY_DESTRUCT: u32 = 0x006c_f610;
+/// The array initialisers (thiscall: capacity, size).
+const WORD_ARRAY_INIT: u32 = 0x006b_3eb0;
+const NODES_INIT: u32 = 0x006b_3f40;
+const BYTES_INIT: u32 = 0x0069_b940;
+const SEARCH_NODES_INIT: u32 = 0x009a_3d00;
+const TRI_HANDLES_INIT: u32 = 0x006d_c440;
+/// The array functions of this batch the constructors and deleting destructors run.
+const EDGE_ARRAY_DESTRUCT_ADDR: u32 = 0x006c_f230;
+const REFERENCE_SCRAP_ARRAY_DESTRUCT_ADDR: u32 = 0x006c_f440;
+const SEGMENT_SCRAP_ARRAY_DESTRUCT_ADDR: u32 = 0x006c_f840;
+const TRIANGLE_HANDLE_SCRAP_ARRAY_DESTRUCT_ADDR: u32 = 0x006c_fac0;
+const INTEGER_SCRAP_ARRAY_DESTRUCT_ADDR: u32 = 0x006c_fbc0;
+const EDGE_ARRAY_INIT_ADDR: u32 = 0x006d_0310;
+
+/// The clear shared by `006cefa0` and `006cf120`: destroys the elements, frees the buffer when
+/// `free` (`006a8500`), size 0.
+fn clear_array(e: &mut Engine, this: Ptr<SimpleArray>, free: bool, destruct: u32) {
+    if e.get(this, SimpleArray::data) == 0 {
+        return;
+    }
+    let buffer = e.get(this, SimpleArray::data);
+    let size = e.get(this, SimpleArray::size);
+    e.call(destruct, &args![this, buffer, size]);
+    if free {
+        e.call(ARRAY_FREE_BUFFER, &args![this]);
+        e.set(this, SimpleArray::data, 0);
+        e.set(this, SimpleArray::capacity, 0);
+    }
+    e.set(this, SimpleArray::size, 0);
+}
+
+// Typed from 006cf000
+/// Removes element `index` of a `BSSimpleArray<PathingNode>` (0x3C-byte elements): with `shrink`
+/// and when the array should shrink (`006f3170`), into a new buffer of `00869600`'s capacity
+/// (virtual slot 4): the elements before `index`, then `size - 1` elements from after it, the old
+/// buffer freed. Otherwise in place: the element destroyed and the rest moved down. The size
+/// drops by one (`thiscall(array, index, shrink)`).
+pub fn remove_pathing_node(e: &mut Engine, this: Ptr<SimpleArray>, index: u32, shrink: bool) {
+    let offset = index.wrapping_mul(PATHING_NODE_SIZE);
+    if shrink && e.call(ARRAY_SHOULD_SHRINK, &args![this]).bool() {
+        let capacity = e.call(ARRAY_SHRUNK_CAPACITY, &args![this]).u32();
+        let buffer = e.vcall(this.addr(), SLOT_ALLOCATE, &args![capacity]).u32();
+        let old = e.get(this, SimpleArray::data);
+        e.call(PATHING_NODE_RANGE_MOVE, &args![this, buffer, old, index]);
+        let old = e.get(this, SimpleArray::data);
+        e.call(
+            PATHING_NODE_RANGE_DESTRUCT,
+            &args![this, offset.wrapping_add(old), 1u32],
+        );
+        let size = e.get(this, SimpleArray::size);
+        let old = e.get(this, SimpleArray::data);
+        e.call(
+            PATHING_NODE_RANGE_MOVE,
+            &args![
+                this,
+                offset.wrapping_add(buffer),
+                old.wrapping_add(offset).wrapping_add(PATHING_NODE_SIZE),
+                size.wrapping_sub(1),
+            ],
+        );
+        e.call(ARRAY_FREE_BUFFER, &args![this]);
+        e.set(this, SimpleArray::data, buffer);
+        e.set(this, SimpleArray::capacity, capacity);
+    } else {
+        let buffer = e.get(this, SimpleArray::data);
+        e.call(
+            PATHING_NODE_RANGE_DESTRUCT,
+            &args![this, offset.wrapping_add(buffer), 1u32],
+        );
+        let size = e.get(this, SimpleArray::size);
+        let buffer = e.get(this, SimpleArray::data);
+        e.call(
+            PATHING_NODE_RANGE_MOVE,
+            &args![
+                this,
+                offset.wrapping_add(buffer),
+                buffer.wrapping_add(offset).wrapping_add(PATHING_NODE_SIZE),
+                size.wrapping_sub(index).wrapping_sub(1),
+            ],
+        );
+    }
+    let size = e.get(this, SimpleArray::size).wrapping_sub(1);
+    e.set(this, SimpleArray::size, size);
+}
+
+// Typed from 006cf120
+/// Clears a `BSSimpleArray<PathingNode>` (`006cff20` destroys the elements), freeing the buffer
+/// when `free` (`thiscall(array, free)`).
+pub fn clear_pathing_nodes(e: &mut Engine, this: Ptr<SimpleArray>, free: bool) {
+    clear_array(e, this, free, PATHING_NODE_RANGE_DESTRUCT);
+}
+
+// Typed from 006cf180
+/// The `BSSimpleArray<PathingLocation,1024>` constructor (vtable `0106b91c`, RTTI): stores the
+/// vtable and initialises the array (`006d0140` with 0, 0); returns `this`
+/// (`thiscall(this) -> this`).
+pub fn location_array_new(e: &mut Engine, this: Ptr<SimpleArray>) -> Ptr<SimpleArray> {
+    e.set(this, SimpleArray::vtable, LOCATION_ARRAY_VTABLE);
+    e.call(LOCATION_ARRAY_INIT, &args![this, 0u32, 0u32]);
+    this
+}
+
+// Typed from 006cf1b0
+/// `BSSimpleArray<PathingLocation>`: appends a copy of `location` (a slot from `006925b0`,
+/// constructed by `006d00a0`, then assigned); returns its index (`thiscall(array, location) ->
+/// index`).
+pub fn location_array_add(e: &mut Engine, this: Ptr<SimpleArray>, location: Ptr) -> u32 {
+    let index = e.call(LOCATION_ARRAY_ADD_SLOT, &args![this]).u32();
+    let buffer = e.get(this, SimpleArray::data);
+    let slot = index.wrapping_mul(LOCATION_SIZE).wrapping_add(buffer);
+    e.call(LOCATION_ARRAY_CONSTRUCT_ELEMENTS, &args![this, slot, 1u32]);
+    let buffer = e.get(this, SimpleArray::data);
+    let slot = index.wrapping_mul(LOCATION_SIZE).wrapping_add(buffer);
+    e.call(LOCATION_ASSIGN, &args![slot, location]);
+    index
+}
+
+// Typed from 006cf200
+/// The `BSSimpleArray<NavMeshEdgeLocation,1024>` constructor (vtable `0106c954`, RTTI): stores
+/// the vtable and initialises the array (`006d0310` with 0, 0); returns `this`
+/// (`thiscall(this) -> this`).
+pub fn edge_array_new(e: &mut Engine, this: Ptr<SimpleArray>) -> Ptr<SimpleArray> {
+    e.set(this, SimpleArray::vtable, EDGE_ARRAY_VTABLE);
+    e.call(EDGE_ARRAY_INIT_ADDR, &args![this, 0u32, 0u32]);
+    this
+}
+
+// Typed from 006cf230
+/// The `BSSimpleArray<NavMeshEdgeLocation,1024>` destructor: stores the vtable and clears the
+/// array, freeing the buffer (`008454f0` with 1) (`thiscall(this)`).
+pub fn edge_array_dtor(e: &mut Engine, this: Ptr<SimpleArray>) {
+    e.set(this, SimpleArray::vtable, EDGE_ARRAY_VTABLE);
+    e.call(ARRAY_CLEAR, &args![this, 1u32]);
+}
+
+// Typed from 006cf250
+/// `BSSimpleArray<NavMeshEdgeLocation,1024>::_Allocate` (Xbox PDB): a block of `count` 0x18-byte
+/// elements from the memory manager (`00401000`) (`thiscall(this, count) -> block`).
+pub fn edge_array_allocate(e: &mut Engine, _this: Ptr, count: u32) -> u32 {
+    e.call(
+        MEMORY_ALLOCATE,
+        &args![count.wrapping_mul(EDGE_LOCATION_SIZE)],
+    )
+    .u32()
+}
+
+// Typed from 006cf280
+/// `BSSimpleArray<NavMeshEdgeLocation,1024>::_Reallocate` (Xbox PDB): resizes `block` to `count`
+/// elements through the memory manager (`0042f5d0`) and returns what it returns (`thiscall(this,
+/// block, count) -> block`).
+pub fn edge_array_reallocate(e: &mut Engine, _this: Ptr, block: u32, count: u32) -> u32 {
+    e.call(
+        MEMORY_REALLOCATE,
+        &args![block, count.wrapping_mul(EDGE_LOCATION_SIZE)],
+    )
+    .u32()
+}
+
+/// The functions a scrap array constructor of this unit runs: its base `BSSimpleArray`
+/// constructor, its vtable and its array initialiser.
+struct ScrapArrayKind {
+    base: u32,
+    vtable: u32,
+    init: u32,
+}
+
+/// The constructor shape shared by the scrap arrays of this unit: the base constructor, the
+/// scrap array's vtable, the scrap heap (`heap`, or the thread's scrap heap from
+/// `MemoryManager::GetThreadScrapHeap` when it is 0) at +0x10, then the array initialiser with
+/// `capacity` and `size`. Returns `this`.
+fn construct_scrap_array(
+    e: &mut Engine,
+    this: Ptr<SimpleArray>,
+    kind: ScrapArrayKind,
+    capacity: u32,
+    size: u32,
+    heap: u32,
+) -> Ptr<SimpleArray> {
+    e.call(kind.base, &args![this]);
+    e.set(this, SimpleArray::vtable, kind.vtable);
+    let heap = if heap == 0 {
+        let manager = e.call(MEMORY_MANAGER, &args![]).u32();
+        e.call(GET_THREAD_SCRAP_HEAP, &args![manager]).u32()
+    } else {
+        heap
+    };
+    e.mem.set_u32(this.addr() + SCRAP_ARRAY_HEAP, heap);
+    e.call(kind.init, &args![this, capacity, size]);
+    this
+}
+
+/// The destructor shape shared by the scrap arrays of this unit: the scrap array's vtable, the
+/// clear that frees the buffer (`008454f0` with 1), then the base `BSSimpleArray` destructor.
+fn destruct_scrap_array(e: &mut Engine, this: Ptr<SimpleArray>, vtable: u32, base: u32) {
+    e.set(this, SimpleArray::vtable, vtable);
+    e.call(ARRAY_CLEAR, &args![this, 1u32]);
+    e.call(base, &args![this]);
+}
+
+// Typed from 006cf2a0
+/// The `BSScrapArray<NavMeshInfo const *,1024>` constructor (vtable `0106c968`, RTTI): base
+/// `005e0510`, the scrap heap (`heap` or the thread's), then `006b3eb0` (capacity, size).
+/// Returns `this` (`thiscall(this, capacity, size, heap) -> this`).
+pub fn info_scrap_array_new(
+    e: &mut Engine,
+    this: Ptr<SimpleArray>,
+    capacity: u32,
+    size: u32,
+    heap: u32,
+) -> Ptr<SimpleArray> {
+    construct_scrap_array(
+        e,
+        this,
+        ScrapArrayKind {
+            base: INFOS_CONSTRUCT,
+            vtable: INFO_SCRAP_ARRAY_VTABLE,
+            init: WORD_ARRAY_INIT,
+        },
+        capacity,
+        size,
+        heap,
+    )
+}
+
+// Typed from 006cf3a0
+/// The `BSScrapArray<TESObjectREFR *,1024>` constructor (vtable `0106c97c`, RTTI): base
+/// `005e04c0`, the scrap heap (`heap` or the thread's), then `006b3eb0` (capacity, size).
+/// Returns `this` (`thiscall(this, capacity, size, heap) -> this`).
+pub fn reference_scrap_array_new(
+    e: &mut Engine,
+    this: Ptr<SimpleArray>,
+    capacity: u32,
+    size: u32,
+    heap: u32,
+) -> Ptr<SimpleArray> {
+    construct_scrap_array(
+        e,
+        this,
+        ScrapArrayKind {
+            base: REFERENCE_ARRAY_BASE_CONSTRUCT,
+            vtable: REFERENCE_SCRAP_ARRAY_VTABLE,
+            init: WORD_ARRAY_INIT,
+        },
+        capacity,
+        size,
+        heap,
+    )
+}
+
+// Typed from 006cf440
+/// The `BSScrapArray<TESObjectREFR *,1024>` destructor: vtable `0106c97c`, clear with free
+/// (`008454f0`), then the base destructor `005e04f0` (`thiscall(this)`).
+pub fn reference_scrap_array_dtor(e: &mut Engine, this: Ptr<SimpleArray>) {
+    destruct_scrap_array(
+        e,
+        this,
+        REFERENCE_SCRAP_ARRAY_VTABLE,
+        REFERENCE_ARRAY_BASE_DESTRUCT,
+    );
+}
+
+// Typed from 006cf520
+/// `BSSimpleArray<bool>`: appends the byte `*value` (a slot from `006d0450`, constructed by
+/// `006e1280`, then written); returns its index (`thiscall(array, value) -> index`).
+pub fn bool_array_add(e: &mut Engine, this: Ptr<SimpleArray>, value: Ptr) -> u32 {
+    let index = e.call(BOOL_ARRAY_ADD_SLOT, &args![this]).u32();
+    let buffer = e.get(this, SimpleArray::data);
+    e.call(
+        BOOL_ARRAY_CONSTRUCT_ELEMENTS,
+        &args![this, buffer.wrapping_add(index), 1u32],
+    );
+    let buffer = e.get(this, SimpleArray::data);
+    let byte = e.mem.u8(value.addr());
+    e.mem.set_u8(buffer.wrapping_add(index), byte);
+    index
+}
+
+// Typed from 006cf570
+/// The `BSScrapArray<bool,1024>` constructor (vtable `0106c990`, RTTI): base `006d0420`, the
+/// scrap heap (`heap` or the thread's), then `0069b940` (capacity, size). Returns `this`
+/// (`thiscall(this, capacity, size, heap) -> this`).
+pub fn bool_scrap_array_new(
+    e: &mut Engine,
+    this: Ptr<SimpleArray>,
+    capacity: u32,
+    size: u32,
+    heap: u32,
+) -> Ptr<SimpleArray> {
+    construct_scrap_array(
+        e,
+        this,
+        ScrapArrayKind {
+            base: BOOL_ARRAY_BASE_CONSTRUCT,
+            vtable: BOOL_SCRAP_ARRAY_VTABLE,
+            init: BYTES_INIT,
+        },
+        capacity,
+        size,
+        heap,
+    )
+}
+
+// Typed from 006cf670
+/// `BSScrapArray<bool,1024>::_Allocate` (Xbox PDB): `count` bytes from the array's scrap heap
+/// (`ScrapHeap::Allocate` with the alignment word at `010a2720`) (`thiscall(this, count) ->
+/// block`).
+pub fn bool_scrap_array_allocate(e: &mut Engine, this: Ptr, count: u32) -> u32 {
+    let alignment = e.global::<u32>(SCRAP_ALIGNMENT);
+    let heap = e.mem.u32(this.addr() + SCRAP_ARRAY_HEAP);
+    e.call(SCRAP_HEAP_ALLOCATE, &args![heap, count, alignment])
+        .u32()
+}
+
+// Typed from 006cf6a0
+/// `BSScrapArray<bool,1024>::_Reallocate` (Xbox PDB): a new block of `count` bytes from the scrap
+/// heap, the array's size (`0044ddc0`) in bytes copied from `block` (`memcpy`), `block` given
+/// back to the heap; returns the new block (`thiscall(this, block, count) -> block`).
+pub fn bool_scrap_array_reallocate(e: &mut Engine, this: Ptr, block: u32, count: u32) -> u32 {
+    let alignment = e.global::<u32>(SCRAP_ALIGNMENT);
+    let heap = e.mem.u32(this.addr() + SCRAP_ARRAY_HEAP);
+    let fresh = e
+        .call(SCRAP_HEAP_ALLOCATE, &args![heap, count, alignment])
+        .u32();
+    let size = e.call(ARRAY_SIZE, &args![this]).u32();
+    e.call(MEMORY_COPY, &args![fresh, block, size]);
+    let heap = e.mem.u32(this.addr() + SCRAP_ARRAY_HEAP);
+    e.call(SCRAP_HEAP_DEALLOCATE, &args![heap, block]);
+    fresh
+}
+
+// Typed from 006cf780
+/// The `BSScrapArray<PathBuilder::VirtualNodeSegment,1024>` constructor (vtable `0106c9a4`,
+/// RTTI): base `006d03a0`, the scrap heap (`heap` or the thread's), then `006b3f40` (capacity,
+/// size). Returns `this` (`thiscall(this, capacity, size, heap) -> this`).
+pub fn segment_scrap_array_new(
+    e: &mut Engine,
+    this: Ptr<SimpleArray>,
+    capacity: u32,
+    size: u32,
+    heap: u32,
+) -> Ptr<SimpleArray> {
+    construct_scrap_array(
+        e,
+        this,
+        ScrapArrayKind {
+            base: SEGMENT_ARRAY_BASE_CONSTRUCT,
+            vtable: SEGMENT_SCRAP_ARRAY_VTABLE,
+            init: NODES_INIT,
+        },
+        capacity,
+        size,
+        heap,
+    )
+}
+
+// Typed from 006cf840
+/// The `BSScrapArray<PathBuilder::VirtualNodeSegment,1024>` destructor: vtable `0106c9a4`, clear
+/// with free (`008454f0`), then the base destructor `006cf820` (`thiscall(this)`).
+pub fn segment_scrap_array_dtor(e: &mut Engine, this: Ptr<SimpleArray>) {
+    destruct_scrap_array(
+        e,
+        this,
+        SEGMENT_SCRAP_ARRAY_VTABLE,
+        SEGMENT_ARRAY_BASE_DESTRUCT,
+    );
+}
+
+// Typed from 006cf9a0
+/// The `BSSimpleArray<NavMeshSearchLink,1024>` constructor (vtable `0106b8c8`, RTTI): stores the
+/// vtable and runs `006b3f40` (capacity, size); returns `this`
+/// (`thiscall(this, capacity, size) -> this`).
+pub fn search_link_array_new(
+    e: &mut Engine,
+    this: Ptr<SimpleArray>,
+    capacity: u32,
+    size: u32,
+) -> Ptr<SimpleArray> {
+    e.set(this, SimpleArray::vtable, SEARCH_LINK_ARRAY_VTABLE);
+    e.call(NODES_INIT, &args![this, capacity, size]);
+    this
+}
+
+// Typed from 006cf9d0
+/// The `BSSimpleArray<NavMeshSearchNode,1024>` constructor (vtable `0106b8a0`, RTTI): stores the
+/// vtable and runs `009a3d00` (capacity, size); returns `this`
+/// (`thiscall(this, capacity, size) -> this`).
+pub fn search_node_array_new(
+    e: &mut Engine,
+    this: Ptr<SimpleArray>,
+    capacity: u32,
+    size: u32,
+) -> Ptr<SimpleArray> {
+    e.set(this, SimpleArray::vtable, SEARCH_NODE_ARRAY_VTABLE);
+    e.call(SEARCH_NODES_INIT, &args![this, capacity, size]);
+    this
+}
+
+// Typed from 006cfa00
+/// The `BSScrapArray<FastNavMeshTriHandle,1024>` constructor (vtable `0106c9cc`, RTTI): base
+/// `006d04e0`, the scrap heap (`heap` or the thread's), then `006dc440` (capacity, size).
+/// Returns `this` (`thiscall(this, capacity, size, heap) -> this`).
+pub fn tri_handle_scrap_array_new(
+    e: &mut Engine,
+    this: Ptr<SimpleArray>,
+    capacity: u32,
+    size: u32,
+    heap: u32,
+) -> Ptr<SimpleArray> {
+    construct_scrap_array(
+        e,
+        this,
+        ScrapArrayKind {
+            base: TRIANGLE_HANDLE_ARRAY_BASE_CONSTRUCT,
+            vtable: TRIANGLE_HANDLE_SCRAP_ARRAY_VTABLE,
+            init: TRI_HANDLES_INIT,
+        },
+        capacity,
+        size,
+        heap,
+    )
+}
+
+// Typed from 006cfac0
+/// The `BSScrapArray<FastNavMeshTriHandle,1024>` destructor: vtable `0106c9cc`, clear with free
+/// (`008454f0`), then the base destructor `006cfaa0` (`thiscall(this)`).
+pub fn tri_handle_scrap_array_dtor(e: &mut Engine, this: Ptr<SimpleArray>) {
+    destruct_scrap_array(
+        e,
+        this,
+        TRIANGLE_HANDLE_SCRAP_ARRAY_VTABLE,
+        TRIANGLE_HANDLE_ARRAY_BASE_DESTRUCT,
+    );
+}
+
+// Typed from 006cfb20
+/// The `BSScrapArray<int,1024>` constructor (vtable `0106c9f4`, RTTI): base `00694de0`, the scrap
+/// heap (`heap` or the thread's), then `006b3eb0` (capacity, size). Returns `this`
+/// (`thiscall(this, capacity, size, heap) -> this`).
+pub fn int_scrap_array_new(
+    e: &mut Engine,
+    this: Ptr<SimpleArray>,
+    capacity: u32,
+    size: u32,
+    heap: u32,
+) -> Ptr<SimpleArray> {
+    construct_scrap_array(
+        e,
+        this,
+        ScrapArrayKind {
+            base: INTEGER_ARRAY_BASE_CONSTRUCT,
+            vtable: INTEGER_SCRAP_ARRAY_VTABLE,
+            init: WORD_ARRAY_INIT,
+        },
+        capacity,
+        size,
+        heap,
+    )
+}
+
+// Typed from 006cfbc0
+/// The `BSScrapArray<int,1024>` destructor: vtable `0106c9f4`, clear with free (`008454f0`),
+/// then the base destructor `00694e10` (`thiscall(this)`).
+pub fn int_scrap_array_dtor(e: &mut Engine, this: Ptr<SimpleArray>) {
+    destruct_scrap_array(
+        e,
+        this,
+        INTEGER_SCRAP_ARRAY_VTABLE,
+        INTEGER_ARRAY_BASE_DESTRUCT,
+    );
+}
+
+/// The tail of the scalar deleting destructors: when bit 0 of `flags` is set the object goes
+/// back to the memory manager (`00401030`). Returns `this`.
+fn free_when_flagged(e: &mut Engine, this: Ptr<SimpleArray>, flags: u32) -> Ptr<SimpleArray> {
+    if flags & 1 != 0 {
+        e.call(OPERATOR_DELETE, &args![this]);
+    }
+    this
+}
+
+// Typed from 006cfc80
+/// `BSSimpleArray<NavMeshEdgeLocation,1024>::_scalar_deleting_destructor_` (Xbox PDB):
+/// `006cf230`, then frees `this` when bit 0 of `flags` is set. Returns `this`
+/// (`thiscall(this, flags) -> this`).
+pub fn edge_array_scalar_delete(
+    e: &mut Engine,
+    this: Ptr<SimpleArray>,
+    flags: u32,
+) -> Ptr<SimpleArray> {
+    e.call(EDGE_ARRAY_DESTRUCT_ADDR, &args![this]);
+    free_when_flagged(e, this, flags)
+}
+
+// Typed from 006cfcb0
+/// `BSScrapArray<NavMeshInfo const *,1024>::_scalar_deleting_destructor_` (Xbox PDB): the
+/// destructor `006cf340` (vtable `0106c968`), then frees `this` when bit 0 of `flags` is set.
+/// Returns `this` (`thiscall(this, flags) -> this`).
+pub fn info_scrap_array_scalar_delete(
+    e: &mut Engine,
+    this: Ptr<SimpleArray>,
+    flags: u32,
+) -> Ptr<SimpleArray> {
+    e.call(INFO_SCRAP_ARRAY_DESTRUCT, &args![this]);
+    free_when_flagged(e, this, flags)
+}
+
+// Typed from 006cfce0
+/// `BSScrapArray<TESObjectREFR *,1024>::_scalar_deleting_destructor_` (Xbox PDB): `006cf440`,
+/// then frees `this` when bit 0 of `flags` is set. Returns `this`
+/// (`thiscall(this, flags) -> this`).
+pub fn reference_scrap_array_scalar_delete(
+    e: &mut Engine,
+    this: Ptr<SimpleArray>,
+    flags: u32,
+) -> Ptr<SimpleArray> {
+    e.call(REFERENCE_SCRAP_ARRAY_DESTRUCT_ADDR, &args![this]);
+    free_when_flagged(e, this, flags)
+}
+
+// Typed from 006cfd10
+/// `BSSimpleArray<PathBuilder::VirtualNodeSegment,1024>::_scalar_deleting_destructor_` (Xbox
+/// PDB): the destructor `006cf820` (vtable `0106c9b8`), then frees `this` when bit 0 of `flags`
+/// is set. Returns `this` (`thiscall(this, flags) -> this`).
+pub fn segment_array_scalar_delete(
+    e: &mut Engine,
+    this: Ptr<SimpleArray>,
+    flags: u32,
+) -> Ptr<SimpleArray> {
+    e.call(SEGMENT_ARRAY_BASE_DESTRUCT, &args![this]);
+    free_when_flagged(e, this, flags)
+}
+
+// Typed from 006cfd40
+/// `BSScrapArray<bool,1024>::_scalar_deleting_destructor_` (Xbox PDB): the destructor `006cf610`
+/// (vtable `0106c990`), then frees `this` when bit 0 of `flags` is set. Returns `this`
+/// (`thiscall(this, flags) -> this`).
+pub fn bool_scrap_array_scalar_delete(
+    e: &mut Engine,
+    this: Ptr<SimpleArray>,
+    flags: u32,
+) -> Ptr<SimpleArray> {
+    e.call(BOOL_SCRAP_ARRAY_DESTRUCT, &args![this]);
+    free_when_flagged(e, this, flags)
+}
+
+// Typed from 006cfd70
+/// `BSScrapArray<PathBuilder::VirtualNodeSegment,1024>::_scalar_deleting_destructor_` (Xbox
+/// PDB): `006cf840`, then frees `this` when bit 0 of `flags` is set. Returns `this`
+/// (`thiscall(this, flags) -> this`).
+pub fn segment_scrap_array_scalar_delete(
+    e: &mut Engine,
+    this: Ptr<SimpleArray>,
+    flags: u32,
+) -> Ptr<SimpleArray> {
+    e.call(SEGMENT_SCRAP_ARRAY_DESTRUCT_ADDR, &args![this]);
+    free_when_flagged(e, this, flags)
+}
+
+// Typed from 006cfda0
+/// `BSSimpleArray<FastNavMeshTriHandle,1024>::_scalar_deleting_destructor_` (Xbox PDB): the
+/// destructor `006cfaa0` (vtable `0106c9e0`), then frees `this` when bit 0 of `flags` is set.
+/// Returns `this` (`thiscall(this, flags) -> this`).
+pub fn tri_handle_array_scalar_delete(
+    e: &mut Engine,
+    this: Ptr<SimpleArray>,
+    flags: u32,
+) -> Ptr<SimpleArray> {
+    e.call(TRIANGLE_HANDLE_ARRAY_BASE_DESTRUCT, &args![this]);
+    free_when_flagged(e, this, flags)
+}
+
+// Typed from 006cfdd0
+/// `BSScrapArray<FastNavMeshTriHandle,1024>::_scalar_deleting_destructor_` (Xbox PDB):
+/// `006cfac0`, then frees `this` when bit 0 of `flags` is set. Returns `this`
+/// (`thiscall(this, flags) -> this`).
+pub fn tri_handle_scrap_array_scalar_delete(
+    e: &mut Engine,
+    this: Ptr<SimpleArray>,
+    flags: u32,
+) -> Ptr<SimpleArray> {
+    e.call(TRIANGLE_HANDLE_SCRAP_ARRAY_DESTRUCT_ADDR, &args![this]);
+    free_when_flagged(e, this, flags)
+}
+
+// Typed from 006cfe00
+/// `BSScrapArray<int,1024>::_scalar_deleting_destructor_` (Xbox PDB): `006cfbc0`, then frees
+/// `this` when bit 0 of `flags` is set. Returns `this` (`thiscall(this, flags) -> this`).
+pub fn int_scrap_array_scalar_delete(
+    e: &mut Engine,
+    this: Ptr<SimpleArray>,
+    flags: u32,
+) -> Ptr<SimpleArray> {
+    e.call(INTEGER_SCRAP_ARRAY_DESTRUCT_ADDR, &args![this]);
+    free_when_flagged(e, this, flags)
+}
+
+// Typed from 006d0310
+/// `BSSimpleArray<NavMeshEdgeLocation>` initialiser: clears buffer, size and capacity; allocates
+/// `max(capacity, size)` elements through virtual slot 4 when that is not 0; constructs `size`
+/// elements (`006d05e0`) when `size` is not 0 (`thiscall(this, capacity, size)`).
+pub fn edge_array_init(e: &mut Engine, this: Ptr<SimpleArray>, capacity: u32, size: u32) {
+    e.set(this, SimpleArray::data, 0);
+    e.set(this, SimpleArray::size, 0);
+    e.set(this, SimpleArray::capacity, 0);
+    let capacity = capacity.max(size);
+    if capacity != 0 {
+        let buffer = e.vcall(this.addr(), SLOT_ALLOCATE, &args![capacity]).u32();
+        e.set(this, SimpleArray::data, buffer);
+        e.set(this, SimpleArray::capacity, capacity);
+    }
+    if size != 0 {
+        let buffer = e.get(this, SimpleArray::data);
+        e.call(EDGE_ARRAY_CONSTRUCT_ELEMENTS, &args![this, buffer, size]);
+        e.set(this, SimpleArray::size, size);
+    }
+}

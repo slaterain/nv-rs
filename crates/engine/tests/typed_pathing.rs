@@ -48,9 +48,9 @@ const EIGHT: u32 = 0x4100_0000;
 /// real (`006cb410`, `006cb4a0` and its `006abfc0` are pathing members); their array, location and
 /// array-clear callees and the delete stand in.
 fn task_data_delete_args(e: &mut Engine, case: &Case) -> Vec<u32> {
-    // `006ac010` (`array_clear_sized`) is a pathing member now: it runs for real, and on the
-    // zeroed array (no data) it returns at once.
-    for callee in [0x006c_f230, 0x004f_f7e0, 0x0040_1030] {
+    // `006ac010` (`array_clear_sized`) and the edge array's destructor `006cf230` are pathing
+    // members now: they run for real, and on the zeroed array (no data) they return at once.
+    for callee in [0x004f_f7e0, 0x0040_1030] {
         e.register(callee, |_, _| ret(0));
     }
     vec![e.mem.alloc(0x60), case.word(0)]
@@ -9984,10 +9984,8 @@ fn ray_cast_request_drop() {
     .inputs(&[Input::Flag])
     .setup(|e, _| {
         stand_ins(e);
-        e.register(0x006c_f230, |e, a| {
-            log(e, 0x006c_f230, a[0]);
-            ret(0)
-        });
+        // The edge array's destructor `006cf230` is a pathing member now: it runs for real, and
+        // on the zeroed array (no data) its release `008454f0` returns at once.
         e.register(0x004f_f7e0, |e, a| {
             log(e, 0x004f_f7e0, a[0]);
             ret(0)
@@ -16732,8 +16730,13 @@ fn pb_remove_last() {
     .inputs(&[Input::Of(&[0, 6])])
     .setup(|e, case| {
         stand_ins(e);
-        e.register(0x006c_f000, |_, _| Ret::default());
+        // `006cf000` is a pathing member now: it runs for real. The array has the test vtable;
+        // the element destructor `006d32c0` and the range move `006a2270` stand in.
+        e.register(0x004f_f7e0, |_, _| Ret::default());
+        e.register(0x006a_2270, |_, _| Ret::default());
         let solution = e.mem.alloc(0x44);
+        let vt = vtable(e);
+        e.mem.set_u32(solution + 0x20, vt);
         e.mem.set_u32(solution + 0x20 + 8, case.word(0));
         vec![solution]
     })
@@ -16753,8 +16756,14 @@ fn pb_remove_at() {
     .inputs(&[Input::Word])
     .setup(|e, case| {
         stand_ins(e);
-        e.register(0x006c_f000, |_, _| Ret::default());
-        vec![e.mem.alloc(0x44), case.word(0)]
+        // `006cf000` is a pathing member now: it runs for real (the zeroed array's buffer is
+        // null); the element destructor `006d32c0` and the range move `006a2270` stand in.
+        e.register(0x004f_f7e0, |_, _| Ret::default());
+        e.register(0x006a_2270, |_, _| Ret::default());
+        let solution = e.mem.alloc(0x44);
+        let vt = vtable(e);
+        e.mem.set_u32(solution + 0x20, vt);
+        vec![solution, case.word(0)]
     })
     .run()
     .assert_same();
@@ -16769,8 +16778,11 @@ fn pb_clear_range() {
         .inputs(&[Input::Word])
         .setup(|e, _| {
             stand_ins(e);
-            e.register(0x006c_f120, |_, _| Ret::default());
+            // `006cf120` is a pathing member now: it runs for real; the zeroed array's buffer is
+            // null, so its clear returns at once.
             let solution = e.mem.alloc(0x44);
+            let vt = vtable(e);
+            e.mem.set_u32(solution + 0x20, vt);
             e.mem.set_u32(solution + 0x18, 7);
             e.mem.set_u32(solution + 0x1c, 9);
             vec![solution]
@@ -16790,8 +16802,9 @@ fn pb_reset_loaded() {
     .plain(0x006c_93d0)
     .inputs(&[Input::Word])
     .setup(|e, _| {
+        // `006cf120` is a pathing member now: it runs for real; the zeroed array's buffer is
+        // null, so its clear returns at once.
         let (this, _, _) = pb_builder(e);
-        e.register(0x006c_f120, |_, _| Ret::default());
         vec![this]
     })
     .run()
@@ -40217,6 +40230,783 @@ fn pb26_clear_virtual_nodes() {
         pb26_search(e, 1);
         let data = e.mem.alloc(0x30 * 2);
         vec![array(e, data, 2, 4), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The exe's array vtables the pathbuilder's array constructors store, each slot the stand-in
+/// for it: page `0106c000` is mapped for the `0106c9xx` ones (`0106b000` is mapped already).
+fn pb_vtables(e: &mut Engine) {
+    e.map(0x0106_c000, 0x1000);
+    for vt in [
+        0x0106_b1ccu32,
+        0x0106_b8a0,
+        0x0106_b8c8,
+        0x0106_b91c,
+        0x0106_c954,
+        0x0106_c968,
+        0x0106_c97c,
+        0x0106_c990,
+        0x0106_c9a4,
+        0x0106_c9b8,
+        0x0106_c9cc,
+        0x0106_c9e0,
+        0x0106_c9f4,
+    ] {
+        for slot in (0..0x20).step_by(4) {
+            e.mem.set_u32(vt + slot, VT_FN + slot);
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Batch 26b: the pathbuilder unit's array template instances (0x006cf000 to
+// 0x006d0310), native in pathbuilder.rs. The native code calls every callee by
+// address too, so the runs log the same calls and no `goes_by_address` entries
+// are needed.
+// ---------------------------------------------------------------------------
+
+/// The stand-ins of a scrap array constructor's run: the exe's array vtables as stand-ins, the
+/// memory manager and the thread scrap heap getters for the `heap == 0` case, and the stand-in
+/// `memmove`.
+fn pb_scrap_ins(e: &mut Engine) {
+    stand_ins(e);
+    pb_vtables(e);
+    e.register(0x0040_1020, |_, _| ret(0x4000));
+    e.register(0x00aa_42e0, |_, _| ret(0x5000));
+    e.register(0x00ec_7230, memmove);
+}
+
+/// `006cf000`: the pathing-node array's remove, in place and into a shrunk buffer.
+#[test]
+fn pb_remove_node() {
+    Diff::new(entry!(
+        0x006c_f000,
+        pathbuilder::remove_pathing_node(Ptr<_>, u32, bool)
+    ))
+    .common()
+    .plain(0x006c_f000)
+    .inputs(&[
+        Input::Of(&[0, 1, 2]),  // the index
+        Input::Flag,            // shrink
+        Input::Of(&[0, 4, 16]), // the capacity
+    ])
+    .setup(|e, case| {
+        stand_ins(e);
+        // The element destructor `006d32c0` stands in; the range move `006a2270` runs
+        // translated, its moves through the stand-in `memmove`.
+        e.register(0x004f_f7e0, |_, _| Ret::default());
+        e.register(0x00ec_7230, memmove);
+        e.map(0x2000, 0x1000);
+        for i in 0..0x400 {
+            e.mem.set_u32(0x2000 + 4 * i, 0x3c3c_0000 + i);
+        }
+        let a = array(e, 0x2000, 3, case.word(2));
+        vec![a, case.word(0), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `006cf120`: the pathing-node array's clear, with and without freeing the buffer.
+#[test]
+fn pb_clear_nodes() {
+    Diff::new(entry!(
+        0x006c_f120,
+        pathbuilder::clear_pathing_nodes(Ptr<_>, bool)
+    ))
+    .common()
+    .plain(0x006c_f120)
+    .inputs(&[Input::Of(&[0, 0x2000]), Input::Flag])
+    .setup(|e, case| {
+        stand_ins(e);
+        // The element destructor `006d32c0` stands in (the range destructor `006cff20` runs for
+        // real and reaches it).
+        e.register(0x004f_f7e0, |_, _| Ret::default());
+        e.map(0x2000, 0x1000);
+        for i in 0..0x400 {
+            e.mem.set_u32(0x2000 + 4 * i, 0x2c2c_0000 + i);
+        }
+        let a = array(e, case.word(0), 2, 4);
+        vec![a, case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `006cf180`: the `PathingLocation` array constructor: vtable, then `006d0140(this, 0, 0)`.
+#[test]
+fn pb_location_array_new() {
+    Diff::new(entry!(
+        0x006c_f180,
+        pathbuilder::location_array_new(Ptr<_>) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x006c_f180)
+    .inputs(&[Input::Word])
+    .setup(|e, _| {
+        stand_ins(e);
+        vec![e.mem.alloc(0x10)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `006cf1b0`: the `PathingLocation` array's append: a slot from `006925b0`, the element
+/// constructed (`006d00a0`), then assigned (`006dcce0`).
+#[test]
+fn pb_location_array_add() {
+    Diff::new(entry!(
+        0x006c_f1b0,
+        pathbuilder::location_array_add(Ptr<_>, Ptr) -> u32
+    ))
+    .common()
+    .plain(0x006c_f1b0)
+    .inputs(&[Input::Word, Input::Of(&[0, 4])])
+    .setup(|e, case| {
+        stand_ins(e);
+        e.register(0x0043_8b90, |e, a| {
+            ret(u32::from(e.mem.u32(a[0] + 8) == e.mem.u32(a[0] + 0xc)))
+        });
+        e.register(0x009a_3910, |_, _| ret(8));
+        e.register(0x005e_fa80, |_, _| Ret::default());
+        e.register(0x00ec_7230, memmove);
+        e.map(0x2000, 0x1000);
+        for i in 0..0x400 {
+            e.mem.set_u32(0x2000 + 4 * i, 0x2828_0000 + i);
+        }
+        let location = e.mem.alloc(0x28);
+        for i in 0..0xa {
+            e.mem.set_u32(location + 4 * i, 0x1c1c_0000 + i);
+        }
+        // With no capacity the array is also empty, so the push grows it through slot +4.
+        let capacity = case.word(1);
+        let a = array(
+            e,
+            u32::from(capacity > 0) * 0x2000,
+            u32::from(capacity > 0) * 2,
+            capacity,
+        );
+        vec![a, location]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `006cf200`: the `NavMeshEdgeLocation` array constructor: vtable, then `006d0310(this, 0, 0)`.
+#[test]
+fn pb_edge_array_new() {
+    Diff::new(entry!(
+        0x006c_f200,
+        pathbuilder::edge_array_new(Ptr<_>) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x006c_f200)
+    .inputs(&[Input::Word])
+    .setup(|e, _| {
+        stand_ins(e);
+        vec![e.mem.alloc(0x10)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `006cf230`: the `NavMeshEdgeLocation` array destructor: vtable, then `008454f0(this, 1)`.
+#[test]
+fn pb_edge_array_dtor() {
+    Diff::new(entry!(0x006c_f230, pathbuilder::edge_array_dtor(Ptr<_>)))
+        .common()
+        .plain(0x006c_f230)
+        .inputs(&[Input::Of(&[0, 0x2000])])
+        .setup(|e, case| {
+            stand_ins(e);
+            // The destructor's vtable `0106c954` is read through its free slot when the buffer
+            // is released, so the exe's array vtables get the stand-in slots.
+            pb_vtables(e);
+            e.map(0x2000, 0x1000);
+            for i in 0..0x400 {
+                e.mem.set_u32(0x2000 + 4 * i, 0x1818_0000 + i);
+            }
+            vec![array(e, case.word(0), 2, 4)]
+        })
+        .run()
+        .assert_same();
+}
+
+/// `006cf250`: the `NavMeshEdgeLocation` array's `_Allocate`: `count * 0x18` bytes from `00401000`.
+#[test]
+fn pb_edge_allocate() {
+    Diff::new(entry!(
+        0x006c_f250,
+        pathbuilder::edge_array_allocate(Ptr, u32) -> u32
+    ))
+    .common()
+    .plain(0x006c_f250)
+    .inputs(&[Input::Word, Input::Of(&[0, 1, 5])])
+    .setup(|e, case| {
+        stand_ins(e);
+        vec![e.mem.alloc(0x10), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `006cf280`: the `NavMeshEdgeLocation` array's `_Reallocate`: `0042f5d0(block, count * 0x18)`.
+#[test]
+fn pb_edge_reallocate() {
+    Diff::new(entry!(
+        0x006c_f280,
+        pathbuilder::edge_array_reallocate(Ptr, u32, u32) -> u32
+    ))
+    .common()
+    .plain(0x006c_f280)
+    .inputs(&[
+        Input::Word,
+        Input::Of(&[0x2000, 0x3000]),
+        Input::Of(&[0, 2, 5]),
+    ])
+    .setup(|e, case| {
+        stand_ins(e);
+        // The memory manager's reallocation routine `00aa4150` (reached through `0042f5d0`'s
+        // translation) stands in.
+        e.register(0x00aa_4150, |e, a| ret(e.mem.alloc(a[2].max(1))));
+        e.map(0x2000, 0x1000);
+        e.map(0x3000, 0x1000);
+        for i in 0..0x100 {
+            e.mem.set_u32(0x2000 + 4 * i, 0x1818_0000 + i);
+            e.mem.set_u32(0x3000 + 4 * i, 0x1919_0000 + i);
+        }
+        vec![e.mem.alloc(0x10), case.word(1), case.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The scrap array constructors' arguments: the object, the capacity, the size and the heap
+/// (0 takes the thread's).
+fn pb_scrap_args(e: &mut Engine, case: &Case) -> Vec<u32> {
+    pb_scrap_ins(e);
+    vec![e.mem.alloc(0x14), case.word(1), case.word(2), case.word(3)]
+}
+
+/// `006cf2a0`: the `BSScrapArray<NavMeshInfo const *,1024>` constructor: base `005e0510`, vtable
+/// `0106c968`, the scrap heap at +0x10, then `006b3eb0(capacity, size)`.
+#[test]
+fn pb_info_scrap_new() {
+    Diff::new(entry!(
+        0x006c_f2a0,
+        pathbuilder::info_scrap_array_new(Ptr<_>, u32, u32, u32) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x006c_f2a0)
+    .inputs(&[
+        Input::Word,
+        Input::Of(&[0, 4]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 0x5000]),
+    ])
+    .setup(pb_scrap_args)
+    .run()
+    .assert_same();
+}
+
+/// `006cf3a0`: the `BSScrapArray<TESObjectREFR *,1024>` constructor: base `005e04c0`, vtable
+/// `0106c97c`, the scrap heap, then `006b3eb0(capacity, size)`.
+#[test]
+fn pb_reference_scrap_new() {
+    Diff::new(entry!(
+        0x006c_f3a0,
+        pathbuilder::reference_scrap_array_new(Ptr<_>, u32, u32, u32) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x006c_f3a0)
+    .inputs(&[
+        Input::Word,
+        Input::Of(&[0, 4]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 0x5000]),
+    ])
+    .setup(pb_scrap_args)
+    .run()
+    .assert_same();
+}
+
+/// `006cf440`: the `BSScrapArray<TESObjectREFR *,1024>` destructor: vtable `0106c97c`,
+/// `008454f0(1)`, then the base destructor `005e04f0`.
+#[test]
+fn pb_reference_scrap_dtor() {
+    Diff::new(entry!(
+        0x006c_f440,
+        pathbuilder::reference_scrap_array_dtor(Ptr<_>)
+    ))
+    .common()
+    .plain(0x006c_f440)
+    .inputs(&[Input::Of(&[0, 0x2000])])
+    .setup(|e, case| {
+        pb_scrap_ins(e);
+        e.map(0x2000, 0x1000);
+        for i in 0..0x400 {
+            e.mem.set_u32(0x2000 + 4 * i, 0x5e5e_0000 + i);
+        }
+        vec![array(e, case.word(0), 2, 4)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `006cf520`: the `BSSimpleArray<bool>` append: a slot from `006d0450`, the byte constructed
+/// (`006e1280`), then `*value` written into it.
+#[test]
+fn pb_bool_array_add() {
+    Diff::new(entry!(
+        0x006c_f520,
+        pathbuilder::bool_array_add(Ptr<_>, Ptr) -> u32
+    ))
+    .common()
+    .plain(0x006c_f520)
+    .inputs(&[Input::Word, Input::Of(&[0, 4])])
+    .setup(|e, case| {
+        stand_ins(e);
+        e.register(0x0043_8b90, |e, a| {
+            ret(u32::from(e.mem.u32(a[0] + 8) == e.mem.u32(a[0] + 0xc)))
+        });
+        e.register(0x009a_3910, |_, _| ret(8));
+        e.register(0x00ec_7230, memmove);
+        e.map(0x2000, 0x1000);
+        for i in 0..0x400 {
+            e.mem.set_u32(0x2000 + 4 * i, 0x0b0b_0000 + i);
+        }
+        let value = e.mem.alloc(1);
+        e.mem.set_u8(value, 0xa5);
+        // With no capacity the array is also empty, so the push grows it through slot +4.
+        let capacity = case.word(1);
+        let a = array(
+            e,
+            u32::from(capacity > 0) * 0x2000,
+            u32::from(capacity > 0) * 2,
+            capacity,
+        );
+        vec![a, value]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `006cf570`: the `BSScrapArray<bool,1024>` constructor: base `006d0420`, vtable `0106c990`,
+/// the scrap heap, then `0069b940(capacity, size)`.
+#[test]
+fn pb_bool_scrap_new() {
+    Diff::new(entry!(
+        0x006c_f570,
+        pathbuilder::bool_scrap_array_new(Ptr<_>, u32, u32, u32) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x006c_f570)
+    .inputs(&[
+        Input::Word,
+        Input::Of(&[0, 4]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 0x5000]),
+    ])
+    .setup(pb_scrap_args)
+    .run()
+    .assert_same();
+}
+
+/// `006cf670`: the `BSScrapArray<bool,1024>` `_Allocate`: `count` bytes from the scrap heap at
+/// +0x10 with the alignment word at `010a2720`.
+#[test]
+fn pb_bool_scrap_allocate() {
+    Diff::new(entry!(
+        0x006c_f670,
+        pathbuilder::bool_scrap_array_allocate(Ptr, u32) -> u32
+    ))
+    .common()
+    .plain(0x006c_f670)
+    .inputs(&[Input::Word, Input::Of(&[0, 1, 5])])
+    .setup(|e, case| {
+        stand_ins(e);
+        let this = e.mem.alloc(0x14);
+        e.mem.set_u32(this + 0x10, 0x5000);
+        vec![this, case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `006cf6a0`: the `BSScrapArray<bool,1024>` `_Reallocate`: a new block of `count` bytes, the
+/// array's size in bytes copied from `block`, `block` given back to the heap.
+#[test]
+fn pb_bool_scrap_reallocate() {
+    Diff::new(entry!(
+        0x006c_f6a0,
+        pathbuilder::bool_scrap_array_reallocate(Ptr, u32, u32) -> u32
+    ))
+    .common()
+    .plain(0x006c_f6a0)
+    .inputs(&[
+        Input::Word,
+        Input::Of(&[0x2000, 0x3000]),
+        Input::Of(&[0, 2, 5]),
+    ])
+    .setup(|e, case| {
+        stand_ins(e);
+        e.register(0x00aa_5610, |_, _| Ret::default());
+        e.map(0x2000, 0x1000);
+        e.map(0x3000, 0x1000);
+        for i in 0..0x100 {
+            e.mem.set_u32(0x2000 + 4 * i, 0x2828_0000 + i);
+            e.mem.set_u32(0x3000 + 4 * i, 0x2929_0000 + i);
+        }
+        let this = e.mem.alloc(0x14);
+        e.mem.set_u32(this + 0x10, 0x5000);
+        e.mem.set_u32(this + 8, 2);
+        vec![this, case.word(1), case.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `006cf780`: the `BSScrapArray<VirtualNodeSegment,1024>` constructor: base `006d03a0`, vtable
+/// `0106c9a4`, the scrap heap, then `006b3f40(capacity, size)`.
+#[test]
+fn pb_segment_scrap_new() {
+    Diff::new(entry!(
+        0x006c_f780,
+        pathbuilder::segment_scrap_array_new(Ptr<_>, u32, u32, u32) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x006c_f780)
+    .inputs(&[
+        Input::Word,
+        Input::Of(&[0, 4]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 0x5000]),
+    ])
+    .setup(pb_scrap_args)
+    .run()
+    .assert_same();
+}
+
+/// `006cf840`: the `BSScrapArray<VirtualNodeSegment,1024>` destructor: vtable `0106c9a4`,
+/// `008454f0(1)`, then the base destructor `006cf820`.
+#[test]
+fn pb_segment_scrap_dtor() {
+    Diff::new(entry!(
+        0x006c_f840,
+        pathbuilder::segment_scrap_array_dtor(Ptr<_>)
+    ))
+    .common()
+    .plain(0x006c_f840)
+    .inputs(&[Input::Of(&[0, 0x2000])])
+    .setup(|e, case| {
+        pb_scrap_ins(e);
+        e.map(0x2000, 0x1000);
+        for i in 0..0x400 {
+            e.mem.set_u32(0x2000 + 4 * i, 0x5e5e_0000 + i);
+        }
+        vec![array(e, case.word(0), 2, 4)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `006cf9a0`: the `BSSimpleArray<NavMeshSearchLink,1024>` constructor: vtable `0106b8c8`, then
+/// `006b3f40(capacity, size)`.
+#[test]
+fn pb_search_link_array_new() {
+    Diff::new(entry!(
+        0x006c_f9a0,
+        pathbuilder::search_link_array_new(Ptr<_>, u32, u32) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x006c_f9a0)
+    .inputs(&[Input::Word, Input::Of(&[0, 4]), Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        stand_ins(e);
+        pb_vtables(e);
+        vec![e.mem.alloc(0x10), case.word(1), case.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `006cf9d0`: the `BSSimpleArray<NavMeshSearchNode,1024>` constructor: vtable `0106b8a0`, then
+/// `009a3d00(capacity, size)`.
+#[test]
+fn pb_search_node_array_new() {
+    Diff::new(entry!(
+        0x006c_f9d0,
+        pathbuilder::search_node_array_new(Ptr<_>, u32, u32) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x006c_f9d0)
+    .inputs(&[Input::Word, Input::Of(&[0, 4]), Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        stand_ins(e);
+        pb_vtables(e);
+        vec![e.mem.alloc(0x10), case.word(1), case.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `006cfa00`: the `BSScrapArray<FastNavMeshTriHandle,1024>` constructor: base `006d04e0`,
+/// vtable `0106c9cc`, the scrap heap, then `006dc440(capacity, size)`.
+#[test]
+fn pb_tri_handle_scrap_new() {
+    Diff::new(entry!(
+        0x006c_fa00,
+        pathbuilder::tri_handle_scrap_array_new(Ptr<_>, u32, u32, u32) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x006c_fa00)
+    .inputs(&[
+        Input::Word,
+        Input::Of(&[0, 4]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 0x5000]),
+    ])
+    .setup(pb_scrap_args)
+    .run()
+    .assert_same();
+}
+
+/// `006cfac0`: the `BSScrapArray<FastNavMeshTriHandle,1024>` destructor: vtable `0106c9cc`,
+/// `008454f0(1)`, then the base destructor `006cfaa0`.
+#[test]
+fn pb_tri_handle_scrap_dtor() {
+    Diff::new(entry!(
+        0x006c_fac0,
+        pathbuilder::tri_handle_scrap_array_dtor(Ptr<_>)
+    ))
+    .common()
+    .plain(0x006c_fac0)
+    .inputs(&[Input::Of(&[0, 0x2000])])
+    .setup(|e, case| {
+        pb_scrap_ins(e);
+        e.map(0x2000, 0x1000);
+        for i in 0..0x400 {
+            e.mem.set_u32(0x2000 + 4 * i, 0x5e5e_0000 + i);
+        }
+        vec![array(e, case.word(0), 2, 4)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `006cfb20`: the `BSScrapArray<int,1024>` constructor: base `00694de0`, vtable `0106c9f4`,
+/// the scrap heap, then `006b3eb0(capacity, size)`.
+#[test]
+fn pb_int_scrap_new() {
+    Diff::new(entry!(
+        0x006c_fb20,
+        pathbuilder::int_scrap_array_new(Ptr<_>, u32, u32, u32) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x006c_fb20)
+    .inputs(&[
+        Input::Word,
+        Input::Of(&[0, 4]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 0x5000]),
+    ])
+    .setup(pb_scrap_args)
+    .run()
+    .assert_same();
+}
+
+/// `006cfbc0`: the `BSScrapArray<int,1024>` destructor: vtable `0106c9f4`, `008454f0(1)`, then
+/// the base destructor `00694e10`.
+#[test]
+fn pb_int_scrap_dtor() {
+    Diff::new(entry!(
+        0x006c_fbc0,
+        pathbuilder::int_scrap_array_dtor(Ptr<_>)
+    ))
+    .common()
+    .plain(0x006c_fbc0)
+    .inputs(&[Input::Of(&[0, 0x2000])])
+    .setup(|e, case| {
+        pb_scrap_ins(e);
+        e.map(0x2000, 0x1000);
+        for i in 0..0x400 {
+            e.mem.set_u32(0x2000 + 4 * i, 0x5e5e_0000 + i);
+        }
+        vec![array(e, case.word(0), 2, 4)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The scalar deleting destructors' arguments: the array (a buffer from the case) and the flags.
+fn pb_delete_args(e: &mut Engine, case: &Case) -> Vec<u32> {
+    pb_scrap_ins(e);
+    e.map(0x2000, 0x1000);
+    for i in 0..0x400 {
+        e.mem.set_u32(0x2000 + 4 * i, 0x4d4d_0000 + i);
+    }
+    vec![array(e, case.word(0), 2, 4), case.word(1)]
+}
+
+const PB_DELETE_INPUTS: &[Input] = &[Input::Of(&[0, 0x2000]), Input::Of(&[0, 1, 2, 3])];
+
+/// `006cfc80`: the edge array's scalar deleting destructor: `006cf230`, then the free on bit 0.
+#[test]
+fn pb_edge_array_delete() {
+    Diff::new(entry!(
+        0x006c_fc80,
+        pathbuilder::edge_array_scalar_delete(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x006c_fc80)
+    .inputs(PB_DELETE_INPUTS)
+    .setup(pb_delete_args)
+    .run()
+    .assert_same();
+}
+
+/// `006cfcb0`: the info scrap array's scalar deleting destructor: `006cf340`, then the free.
+#[test]
+fn pb_info_scrap_array_delete() {
+    Diff::new(entry!(
+        0x006c_fcb0,
+        pathbuilder::info_scrap_array_scalar_delete(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x006c_fcb0)
+    .inputs(PB_DELETE_INPUTS)
+    .setup(pb_delete_args)
+    .run()
+    .assert_same();
+}
+
+/// `006cfce0`: the reference scrap array's scalar deleting destructor: `006cf440`, then the
+/// free.
+#[test]
+fn pb_reference_scrap_array_delete() {
+    Diff::new(entry!(
+        0x006c_fce0,
+        pathbuilder::reference_scrap_array_scalar_delete(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x006c_fce0)
+    .inputs(PB_DELETE_INPUTS)
+    .setup(pb_delete_args)
+    .run()
+    .assert_same();
+}
+
+/// `006cfd10`: the segment base array's scalar deleting destructor: `006cf820`, then the free.
+#[test]
+fn pb_segment_array_delete() {
+    Diff::new(entry!(
+        0x006c_fd10,
+        pathbuilder::segment_array_scalar_delete(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x006c_fd10)
+    .inputs(PB_DELETE_INPUTS)
+    .setup(pb_delete_args)
+    .run()
+    .assert_same();
+}
+
+/// `006cfd40`: the bool scrap array's scalar deleting destructor: `006cf610`, then the free.
+#[test]
+fn pb_bool_scrap_array_delete() {
+    Diff::new(entry!(
+        0x006c_fd40,
+        pathbuilder::bool_scrap_array_scalar_delete(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x006c_fd40)
+    .inputs(PB_DELETE_INPUTS)
+    .setup(pb_delete_args)
+    .run()
+    .assert_same();
+}
+
+/// `006cfd70`: the segment scrap array's scalar deleting destructor: `006cf840`, then the free.
+#[test]
+fn pb_segment_scrap_array_delete() {
+    Diff::new(entry!(
+        0x006c_fd70,
+        pathbuilder::segment_scrap_array_scalar_delete(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x006c_fd70)
+    .inputs(PB_DELETE_INPUTS)
+    .setup(pb_delete_args)
+    .run()
+    .assert_same();
+}
+
+/// `006cfda0`: the triangle-handle base array's scalar deleting destructor: `006cfaa0`, then
+/// the free.
+#[test]
+fn pb_tri_handle_array_delete() {
+    Diff::new(entry!(
+        0x006c_fda0,
+        pathbuilder::tri_handle_array_scalar_delete(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x006c_fda0)
+    .inputs(PB_DELETE_INPUTS)
+    .setup(pb_delete_args)
+    .run()
+    .assert_same();
+}
+
+/// `006cfdd0`: the triangle-handle scrap array's scalar deleting destructor: `006cfac0`, then
+/// the free.
+#[test]
+fn pb_tri_handle_scrap_array_delete() {
+    Diff::new(entry!(
+        0x006c_fdd0,
+        pathbuilder::tri_handle_scrap_array_scalar_delete(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x006c_fdd0)
+    .inputs(PB_DELETE_INPUTS)
+    .setup(pb_delete_args)
+    .run()
+    .assert_same();
+}
+
+/// `006cfe00`: the int scrap array's scalar deleting destructor: `006cfbc0`, then the free.
+#[test]
+fn pb_int_scrap_array_delete() {
+    Diff::new(entry!(
+        0x006c_fe00,
+        pathbuilder::int_scrap_array_scalar_delete(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x006c_fe00)
+    .inputs(PB_DELETE_INPUTS)
+    .setup(pb_delete_args)
+    .run()
+    .assert_same();
+}
+
+/// `006d0310`: the `NavMeshEdgeLocation` array's initialiser: cleared, a buffer of
+/// `max(capacity, size)` from slot +4, `size` elements constructed (`006d05e0`).
+#[test]
+fn pb_edge_array_init() {
+    Diff::new(entry!(
+        0x006d_0310,
+        pathbuilder::edge_array_init(Ptr<_>, u32, u32)
+    ))
+    .common()
+    .plain(0x006d_0310)
+    .inputs(&[Input::Of(SIZES), Input::Of(SIZES)])
+    .setup(|e, case| {
+        stand_ins(e);
+        // The vertex constructor's point part `006240d0` stands in (the construct loop `006d05e0`
+        // runs for real and reaches it through `006a0480`).
+        e.register(0x0062_40d0, |_, _| Ret::default());
+        vec![array(e, 0x77, 0x77, 0x77), case.word(0), case.word(1)]
     })
     .run()
     .assert_same();
