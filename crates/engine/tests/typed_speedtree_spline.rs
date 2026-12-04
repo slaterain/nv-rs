@@ -881,7 +881,6 @@ fn spline_world(e: &mut Engine) {
         Ret::default()
     });
     e.register(0x00ec_78f1, |_, a| ret(a[0]));
-    e.register(VECTOR_CVEC_CONSTRUCT, construct_vector);
     e.register(0x0065_d3a0, construct_vector);
     e.register(0x0065_f240, tidy_float_vector);
     e.register(0x0065_78e0, push_back_float);
@@ -890,12 +889,6 @@ fn spline_world(e: &mut Engine) {
         Ret::default()
     });
     e.register(0x00b1_ffd0, erase_cvecs);
-    e.register(0x00b1_6890, |e, a| {
-        let node = e.mem.u32(a[0] + 4);
-        e.mem
-            .set_u32(a[0] + 4, node.wrapping_add(a[1].wrapping_mul(0x18)));
-        Ret::default()
-    });
     e.register(0x00b3_c4b0, construct_sized_cvec);
     e.register(0x00b3_c470, |e, a| construct_sized_cvec(e, &[a[0], 3]));
     e.register(0x00b3_c5a0, cvec_length);
@@ -930,9 +923,6 @@ fn spline_world(e: &mut Engine) {
     });
     e.register(0x00b2_ac30, |e, a| {
         ret(u32::from(e.mem.u32(a[0] + 4) == e.mem.u32(a[1] + 4)))
-    });
-    e.register(0x00b1_6830, |e, a| {
-        ret(u32::from(e.mem.u32(a[0] + 4) != e.mem.u32(a[1] + 4)))
     });
 }
 
