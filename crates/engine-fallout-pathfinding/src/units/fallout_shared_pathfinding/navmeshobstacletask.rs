@@ -337,7 +337,9 @@ pub fn obstacle_task_data_add_operation(
             e.with_stack(0x10, |e, record| {
                 fn_006c7d70(e, record, obstacle, operation, holder.addr());
                 fn_006c8810(e, Ptr::new(operations), record);
-                fn_006c7e00(e, record);
+                // By address: the element destructor `006c8d00` also calls `006c7e00` by address,
+                // so a plain call here would leave the typed side's logged call unmatched.
+                e.call(0x006c_7e00, &args![record]);
             });
             e.call(HOLDER_DESTRUCTOR, &args![holder]);
             true
