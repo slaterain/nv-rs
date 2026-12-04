@@ -1080,7 +1080,6 @@ const PLAIN: &[(u32, &[u32])] = &[
     (0x006c_99c0, &[0x006c_ef10]),
     (0x006c_9a70, &[0x006c_ef10]),
     (0x006e_9c90, &[0x006e_9e20]),
-    (0x006c_8e10, &[0x006e_8f40]),
     (0x006c_9170, &[0x006e_8f40]),
     (0x006c_93f0, &[0x006a_1920]),
     // Batch 26a: each reaches the solution's virtual nodes through `006e78b0`, whose
@@ -15132,7 +15131,8 @@ fn los_map_new() {
     ])
     .setup(|e, case| {
         stand_ins(e);
-        for callee in [0x0049_68b0, 0x006e_2080, 0x0042_f800] {
+        map_stubs(e);
+        for callee in [0x0049_68b0, 0x0042_f800] {
             e.register(callee, |_, _| Ret::default());
         }
         let this = e.mem.alloc(0x50);
@@ -15141,6 +15141,7 @@ fn los_map_new() {
         }
         vec![this, case.word(1), case.word(2), case.word(3), case.word(4)]
     })
+    .goes_by_address(&[0x0049_68b0, 0x0042_f800])
     .run()
     .assert_same();
 }
@@ -19186,8 +19187,9 @@ fn pb_update() {
         // The virtual nodes' buffer: the element accessor `006e8f40` runs for real (the
         // translation reaches it plainly), so it needs the array's buffer at +4.
         e.mem.set_u32(solution + 0x8 + 4, 0x9000);
-        e.mem.set_u32(solution + 0x1c, case.word(4));
-        e.mem.set_u8(solution + 0x40, case.word(7) as u8);
+        e.map(0x9000, 0x1000);
+        e.mem.set_u32(solution + 0x1c, case.word(3));
+        e.mem.set_u8(solution + 0x40, case.word(4) as u8);
         vec![this, case.word(0), case.word(1)]
     })
     .run()
@@ -19309,6 +19311,7 @@ fn pb_reset_nodes() {
         e.register_double(0x005a_4320, move |_, _| ret(count));
         e.register(0x006d_dbe0, |_, _| Ret::default());
         // The virtual nodes' buffer for the real element accessor `006e8f40`.
+        e.map(0x9000, 0x1000);
         e.mem.set_u32(solution + 0x8 + 4, 0x9000);
         vec![this, case.word(0)]
     })
@@ -33794,7 +33797,9 @@ fn pb26_search(e: &mut Engine, _found: u32) {
     e.register(VT_FN + 0x2000, |_, _| ret(0));
     let tasklet_vt = vtable(e);
     e.mem.set_u32(tasklet_vt + 0xc, VT_FN + 0x2000);
-    e.register_double(0x00b0_0a00, move |_, _| ret(tasklet_vt)); // tasklet manager
+    let tasklet = e.mem.alloc(4);
+    e.mem.set_u32(tasklet, tasklet_vt);
+    e.register_double(0x00b0_0a00, move |_, _| ret(tasklet)); // tasklet manager
     e.register(0x0040_fc90, |_, _| ret(1)); // thread query
     e.register(0x0047_d0b0, |_, _| ret(0x8777)); // path manager
     e.register(0x0043_8b90, |e, a| {
@@ -35020,6 +35025,7 @@ fn pb_info_scrap_new() {
     ))
     .common()
     .plain(0x006c_f2a0)
+    .goes_by_address(&[0x0072_6bf0])
     .inputs(&[
         Input::Word,
         Input::Of(&[0, 4]),
@@ -35041,6 +35047,7 @@ fn pb_reference_scrap_new() {
     ))
     .common()
     .plain(0x006c_f3a0)
+    .goes_by_address(&[0x0072_6bf0])
     .inputs(&[
         Input::Word,
         Input::Of(&[0, 4]),
@@ -35326,6 +35333,7 @@ fn pb_int_scrap_new() {
     ))
     .common()
     .plain(0x006c_fb20)
+    .goes_by_address(&[0x0072_6bf0])
     .inputs(&[
         Input::Word,
         Input::Of(&[0, 4]),
@@ -44086,10 +44094,6 @@ fn obstacle_footprint_scan() {
 /// (`00983720`, 8-byte elements), the array clear, the map helpers, the topology repair, the heap
 /// free, the bounds reference, the spatial collector and the closed-door record append.
 fn doors_stand_ins(e: &mut Engine) {
-    // The cutter (undo/redo context) object's lifecycle and operations.
-    for callee in [0x006b_bb80, 0x006b_c8e0, 0x006b_bc50] {
-        e.register(callee, |_, _| ret(0));
-    }
     // The vector constructor/destructor iterators over the captured stack block.
     e.register(0x00ec_782f, |_, _| ret(0));
     e.register(0x00ec_5fce, |_, _| ret(0));
@@ -46794,7 +46798,7 @@ fn oc_save_new_neighbours() {
             e.mem.set_u32(a[0] + 8, a[1]);
             ret(0)
         });
-        for address in [0x0051_9270u32, 0x0069_1570] {
+        for address in [0x0051_9270u32] {
             e.register(address, |_, _| ret(0));
         }
         let saved = undo + 0x30;
