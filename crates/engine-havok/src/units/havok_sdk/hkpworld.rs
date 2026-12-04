@@ -3619,7 +3619,7 @@ pub fn hkp_world_update_collision_filter_on_world(
                     let entity = e
                         .mem
                         .u32(bodies.wrapping_add((body_index as u32).wrapping_mul(4)));
-                    hkp_world_update_collision_filter_on_entity(e, this, entity, 0, flag);
+                    e.call(0x00c9_46e0, &args![this, entity, 0i32, flag]);
                     body_index += 1;
                 }
                 island_index += 1;
