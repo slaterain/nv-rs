@@ -7,9 +7,7 @@
 
 // The SSE2 helpers split words into lanes, as the translation's do: no game code, and the
 // type-aware ban on truncating casts in `typed` is for what is.
-#![allow(clippy::cast_possible_truncation)]
 
-use engine_core::units::crt::{doserrno, errno, get_errno_from_oserr};
 use engine_core::x87::{x87_fchs, x87_frndint, x87_load64, X87Ext};
 use engine_core::{args, Engine};
 
@@ -59,6 +57,7 @@ impl Fpu {
 /// The extended value of a double's bit pattern, exact, a signalling NaN still signalling: what
 /// `__fload_withFB` builds by hand for an exponent of all ones and what `FLD qword` loads for
 /// every other value.
+#[allow(clippy::cast_possible_truncation)]
 fn ext_of_double(bits: u64) -> X87Ext {
     if bits & 0x7ff0_0000_0000_0000 != 0x7ff0_0000_0000_0000 {
         return X87Ext::load64(f64::from_bits(bits));
@@ -116,6 +115,7 @@ pub fn pop_load_one(_e: &mut Engine, st0: f64) -> f64 {
 
 // Typed from 00ed2713
 /// A handlers' tail (no Ghidra name; `CL` the sign, 0 for positive): `FCHS` unless `CL` is 0.
+#[allow(clippy::cast_possible_truncation)]
 pub fn negate_unless_zero(_e: &mut Engine, ecx: u32, st0: f64) -> f64 {
     let mut fpu = Fpu::with(ext_of_double(st0.to_bits()));
     if ecx as u8 != 0 {
@@ -147,10 +147,10 @@ pub fn frnd(_e: &mut Engine, x: f64) -> f64 {
 /// `_dosmaperr` (LIBCMT/dosmap.c, engine map), cdecl: stores the Windows error in `_doserrno`
 /// and its `errno` (`_get_errno_from_oserr`) in `errno`.
 pub fn dosmaperr(e: &mut Engine, code: u32) {
-    let doserrno_slot = doserrno(e);
+    let doserrno_slot: engine_core::Ptr<()> = e.call(0x00ec_85f6, &args![]).ptr();
     e.mem.set_u32(doserrno_slot.addr(), code);
-    let mapped = get_errno_from_oserr(e, code);
-    let errno_slot = errno(e);
+    let mapped = e.call(0x00ec_85a1, &args![code]).u32();
+    let errno_slot: engine_core::Ptr<()> = e.call(0x00ec_85e3, &args![]).ptr();
     e.mem.set_u32(errno_slot.addr(), mapped);
 }
 
@@ -279,6 +279,7 @@ fn psrlq(a: Xmm, count: u64) -> Xmm {
 }
 
 /// The eight words of a register, low first.
+#[allow(clippy::cast_possible_truncation)]
 fn words(a: Xmm) -> [u16; 8] {
     let mut w = [0u16; 8];
     for (i, word) in w.iter_mut().enumerate() {
@@ -325,6 +326,7 @@ fn unpckhpd(dest: Xmm, src: Xmm) -> Xmm {
 }
 
 /// `CVTSI2SD dest, r32`: the signed integer, converted exactly, in the low lane.
+#[allow(clippy::cast_possible_truncation)]
 fn cvtsi2sd(dest: Xmm, value: u32) -> Xmm {
     [f64::from(value as i32).to_bits(), dest[1]]
 }
@@ -335,6 +337,7 @@ fn cmpeqsd(dest: Xmm, src: u64) -> Xmm {
     [if equal { u64::MAX } else { 0 }, dest[1]]
 }
 
+#[allow(clippy::cast_possible_truncation)]
 fn logarithm_sse2(e: &mut Engine, argument: u32, xmm0: Xmm, t: &LogTables) -> f64 {
     let m = |e: &Engine, a: u32| e.mem.u64(a);
     let mut x: [Xmm; 8] = [[0; 2]; 8];
@@ -525,6 +528,7 @@ const LOG10_TABLES: LogTables = LogTables {
 // Typed from 00edd178
 /// The stack form of `log10`'s SSE2 body (no label), cdecl, with the core `00edd17e`: the
 /// argument stored in an aligned frame and the core run over it.
+#[allow(clippy::cast_possible_truncation)]
 pub fn fn_00edd178(e: &mut Engine, x: f64) -> f64 {
     e.with_stack(8, |e, slot| {
         e.mem.set_u64(slot.addr(), x.to_bits());
