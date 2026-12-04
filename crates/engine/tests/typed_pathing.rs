@@ -39599,6 +39599,7 @@ fn loc_stubs(e: &mut Engine) {
 /// `00853130` lookup takes a stack local the native side may place differently.
 fn loc_cell_branch(d: Diff) -> Diff {
     d.translation_calls_plainly(&[0x006b_7850, 0x006b_78b0])
+        .ignore_calls(&[0x006b_78b0])
         .local_at(0x0085_3130, 2, 4)
 }
 
@@ -39713,13 +39714,13 @@ fn loc_map_inner(e: &mut Engine) {
 }
 
 #[test]
-#[ignore = "targets a function the kept layout does not register"]
 fn loc_new_from_reference() {
     Diff::new(entry!(
         0x006d_cd70,
         location::new_from_reference(Ptr<_>, Ptr) -> Ptr<_>
     ))
     .common()
+    .translation_calls_plainly(&[0x006d_d280])
     .plain(0x006d_cd70)
     .family(&EXTRA_DATA)
     .inputs(&[Input::Of(&[0, 1, 3])])
@@ -39755,13 +39756,13 @@ fn loc_new_from_reference() {
 /// The same constructor for the player character in the `TES` singleton's interior cell (the
 /// set-up's cell branch).
 #[test]
-#[ignore = "targets a function the kept layout does not register"]
 fn loc_new_from_reference_cell() {
     Diff::new(entry!(
         0x006d_cd70,
         location::new_from_reference(Ptr<_>, Ptr) -> Ptr<_>
     ))
     .common()
+    .translation_calls_plainly(&[0x006d_d280])
     .plain(0x006d_cd70)
     .by(loc_cell_branch)
     .family(&EXTRA_DATA)
@@ -39784,13 +39785,13 @@ fn loc_new_from_reference_cell() {
 }
 
 #[test]
-#[ignore = "targets a function the kept layout does not register"]
 fn loc_new_at_reference() {
     Diff::new(entry!(
         0x006d_ce10,
         location::new_at_reference(Ptr<_>, u32, Ptr) -> Ptr<_>
     ))
     .common()
+    .translation_calls_plainly(&[0x006d_d280])
     .plain(0x006d_ce10)
     .family(&EXTRA_DATA)
     .inputs(&[Input::Of(&[0, 1])])
@@ -39839,13 +39840,13 @@ fn loc_new_at_cell() {
 }
 
 #[test]
-#[ignore = "targets a function the kept layout does not register"]
 fn loc_new_at_world_space() {
     Diff::new(entry!(
         0x006d_cea0,
         location::new_at_world_space(Ptr<_>, u32, u32) -> Ptr<_>
     ))
     .common()
+    .translation_calls_plainly(&[0x006d_d280])
     .plain(0x006d_cea0)
     .family(&EXTRA_DATA)
     .inputs(&[Input::Of(&[0, 1])])
@@ -39868,7 +39869,6 @@ fn loc_new_at_world_space() {
 }
 
 #[test]
-#[ignore = "targets a function the kept layout does not register"]
 fn loc_set_chosen_by_position() {
     Diff::new(entry!(
         0x006d_cfe0,
@@ -39887,13 +39887,13 @@ fn loc_set_chosen_by_position() {
 }
 
 #[test]
-#[ignore = "targets a function the kept layout does not register"]
 fn loc_new_in_triangle() {
     Diff::new(entry!(
         0x006d_d010,
         location::new_in_triangle(Ptr<_>, u32, u32, u16) -> Ptr<_>
     ))
     .common()
+    .translation_calls_plainly(&[0x006d_cfe0])
     .plain(0x006d_d010)
     .family(&EXTRA_DATA)
     .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1, 0xffff])])
@@ -39912,13 +39912,13 @@ fn loc_new_in_triangle() {
 }
 
 #[test]
-#[ignore = "targets a function the kept layout does not register"]
 fn loc_new_from_location() {
     Diff::new(entry!(
         0x006d_d0d0,
         location::new_from_location(Ptr<_>, u32, Ptr<_>) -> Ptr<_>
     ))
     .common()
+    .translation_calls_plainly(&[0x006d_d610, 0x006d_d4f0, 0x006d_d280])
     .plain(0x006d_d0d0)
     .by(loc_cell_branch)
     .by(loc_mesh_branch)
@@ -39958,13 +39958,13 @@ fn loc_new_from_location() {
 }
 
 #[test]
-#[ignore = "targets a function the kept layout does not register"]
 fn loc_new_from_world_location() {
     Diff::new(entry!(
         0x006d_d220,
         location::new_from_world_location(Ptr<_>, u32) -> Ptr<_>
     ))
     .common()
+    .translation_calls_plainly(&[0x006d_d280])
     .plain(0x006d_d220)
     .family(&EXTRA_DATA)
     .inputs(&[Input::Of(&[1])])
@@ -39987,13 +39987,13 @@ fn loc_new_from_world_location() {
 
 /// The same constructor with the world location's cell (the set-up's cell branch).
 #[test]
-#[ignore = "targets a function the kept layout does not register"]
 fn loc_new_from_world_location_cell() {
     Diff::new(entry!(
         0x006d_d220,
         location::new_from_world_location(Ptr<_>, u32) -> Ptr<_>
     ))
     .common()
+    .translation_calls_plainly(&[0x006d_d280])
     .plain(0x006d_d220)
     .by(loc_cell_branch)
     .family(&EXTRA_DATA)
@@ -40015,13 +40015,13 @@ fn loc_new_from_world_location_cell() {
 }
 
 #[test]
-#[ignore = "targets a function the kept layout does not register"]
 fn loc_setup_data() {
     Diff::new(entry!(
         0x006d_d280,
         location::setup_data(Ptr<_>, u32, u32, u32)
     ))
     .common()
+    .translation_calls_plainly(&[0x006d_cfe0])
     .plain(0x006d_d280)
     .family(&EXTRA_DATA)
     .inputs(&[Input::Of(&[0, 3])])
@@ -40042,13 +40042,13 @@ fn loc_setup_data() {
 /// The set-up's cell branch: a cell the test accepts, or one it rejects (the worldspace of the
 /// cell is stored instead).
 #[test]
-#[ignore = "targets a function the kept layout does not register"]
 fn loc_setup_data_cell() {
     Diff::new(entry!(
         0x006d_d280,
         location::setup_data(Ptr<_>, u32, u32, u32)
     ))
     .common()
+    .translation_calls_plainly(&[0x006d_cfe0])
     .plain(0x006d_d280)
     .by(loc_cell_branch)
     .family(&EXTRA_DATA)
@@ -40067,10 +40067,10 @@ fn loc_setup_data_cell() {
 }
 
 #[test]
-#[ignore = "targets a function the kept layout does not register"]
 fn loc_set_info() {
     Diff::new(entry!(0x006d_d3e0, location::set_info(Ptr<_>, u32)))
         .common()
+        .translation_calls_plainly(&[0x006d_cfe0])
         .plain(0x006d_d3e0)
         .family(&EXTRA_DATA)
         .inputs(&[Input::Of(&[0, 1])])
@@ -40088,10 +40088,10 @@ fn loc_set_info() {
 }
 
 #[test]
-#[ignore = "targets a function the kept layout does not register"]
 fn loc_set_location() {
     Diff::new(entry!(0x006d_d460, location::set_location(Ptr<_>, u32)))
         .common()
+        .translation_calls_plainly(&[0x006d_d280])
         .plain(0x006d_d460)
         .family(&EXTRA_DATA)
         .inputs(&[Input::Of(&[0, 1, 2])])
@@ -40123,7 +40123,6 @@ fn loc_set_location() {
 }
 
 #[test]
-#[ignore = "targets a function the kept layout does not register"]
 fn loc_set_triangle() {
     Diff::new(entry!(0x006d_d4d0, location::set_triangle(Ptr<_>, u16)))
         .common()
@@ -40141,10 +40140,10 @@ fn loc_set_triangle() {
 }
 
 #[test]
-#[ignore = "targets a function the kept layout does not register"]
 fn loc_best_info() {
     Diff::new(entry!(0x006d_d540, location::best_info(Ptr<_>) -> u32))
         .common()
+        .translation_calls_plainly(&[0x006d_d5a0])
         .plain(0x006d_d540)
         .inputs(&[Input::Of(&[0, 1, 2, 3])])
         .setup(|e, case| {
@@ -40174,7 +40173,6 @@ fn loc_best_info() {
 }
 
 #[test]
-#[ignore = "targets a function the kept layout does not register"]
 fn loc_chosen_by_position() {
     Diff::new(entry!(
         0x006d_d5a0,
@@ -40202,7 +40200,6 @@ fn loc_chosen_by_position() {
 }
 
 #[test]
-#[ignore = "targets a function the kept layout does not register"]
 fn loc_nav_mesh_infos() {
     Diff::new(entry!(
         0x006d_d5c0,
@@ -40232,13 +40229,13 @@ fn loc_nav_mesh_infos() {
 }
 
 #[test]
-#[ignore = "targets a function the kept layout does not register"]
 fn loc_resolve_info() {
     Diff::new(entry!(
         0x006d_d6f0,
         location::resolve_info(Ptr<_>, u32) -> bool
     ))
     .common()
+    .translation_calls_plainly(&[0x006d_d4f0, 0x006d_cfe0])
     .plain(0x006d_d6f0)
     .by(loc_mesh_branch)
     .family(&EXTRA_DATA)
@@ -40283,7 +40280,7 @@ fn loc_resolve_info() {
         };
         vec![
             loc_at(e, [ONE, TWO, HALF], info, list, cell, 0, 0, triangle, flags),
-            case.word(0),
+            0,
         ]
     })
     .run()
@@ -40291,7 +40288,6 @@ fn loc_resolve_info() {
 }
 
 #[test]
-#[ignore = "targets a function the kept layout does not register"]
 fn loc_clear_triangle() {
     Diff::new(entry!(0x006d_dbe0, location::clear_triangle(Ptr<_>)))
         .common()
@@ -40306,13 +40302,13 @@ fn loc_clear_triangle() {
 }
 
 #[test]
-#[ignore = "targets a function the kept layout does not register"]
 fn loc_resolve_closest() {
     Diff::new(entry!(
         0x006d_dc00,
         location::resolve_closest(Ptr<_>) -> bool
     ))
     .common()
+    .translation_calls_plainly(&[0x006d_d280])
     .plain(0x006d_dc00)
     .by(loc_cell_branch)
     .by(loc_mesh_branch)
@@ -40361,13 +40357,13 @@ fn loc_resolve_closest() {
 }
 
 #[test]
-#[ignore = "targets a function the kept layout does not register"]
 fn loc_resolve_by_position() {
     Diff::new(entry!(
         0x006d_e250,
         location::resolve_by_position(Ptr<_>) -> bool
     ))
     .common()
+    .translation_calls_plainly(&[0x006d_cfe0])
     .plain(0x006d_e250)
     .by(loc_mesh_branch)
     .family(&EXTRA_DATA)
@@ -40416,13 +40412,13 @@ fn loc_resolve_by_position() {
 }
 
 #[test]
-#[ignore = "targets a function the kept layout does not register"]
 fn loc_neighbours_reach_all() {
     Diff::new(entry!(
         0x006d_e490,
         location::neighbours_reach_all(Ptr<_>) -> bool
     ))
     .common()
+    .translation_calls_plainly(&[0x006d_f180])
     .plain(0x006d_e490)
     .family(&EXTRA_DATA)
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
@@ -40456,7 +40452,6 @@ fn loc_neighbours_reach_all() {
 }
 
 #[test]
-#[ignore = "targets a function the kept layout does not register"]
 fn loc_print_debug_text() {
     Diff::new(entry!(
         0x006d_e790,
@@ -40557,7 +40552,6 @@ fn loc_is_valid_location() {
 }
 
 #[test]
-#[ignore = "targets a function the kept layout does not register"]
 fn loc_within() {
     for base in BY_THREAD {
         Diff::new(entry!(
@@ -40602,7 +40596,6 @@ fn loc_within() {
 }
 
 #[test]
-#[ignore = "targets a function the kept layout does not register"]
 fn loc_save_game() {
     Diff::new(entry!(0x006d_ef40, location::save_game(Ptr<_>, u32)))
         .common()
@@ -40630,7 +40623,6 @@ fn loc_save_game() {
 }
 
 #[test]
-#[ignore = "targets a function the kept layout does not register"]
 fn loc_load_game() {
     Diff::new(entry!(0x006d_f010, location::load_game(Ptr<_>, u32)))
         .common()
@@ -40661,7 +40653,6 @@ fn loc_load_game() {
 }
 
 #[test]
-#[ignore = "superseded by #1352's pathfind layout"]
 fn loc_scrap_array_new() {
     Diff::new(entry!(0x006d_f180, location::scrap_array_new(Ptr) -> Ptr))
         .common()
