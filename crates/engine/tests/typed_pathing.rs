@@ -17325,7 +17325,7 @@ fn cm_new() {
     .plain(0x006e_4a50)
     .inputs(&[Input::Word])
     .setup(|e, _| {
-        stand_ins(e);
+        req_stand_ins(e);
         e.register(0x0043_8660, |_, _| Ret::default());
         e.register(0x0049_f1c0, |_, _| Ret::default());
         e.map(0x011f_4000, 0x1000);
@@ -17378,6 +17378,8 @@ fn cm_delete() {
         e.register(0x0043_8690, |_, _| Ret::default());
         // `006dae90` (`cover_array_clear`) is a pathing member now: it runs for real on the
         // search info's `+0x20`, so the case's search-info page is mapped.
+        e.map(0x011f_4000, 0x1000);
+        e.map(0x5000, 0x1000);
         e.map(0x6000, 0x1000);
         e.register(0x0040_1030, |_, _| Ret::default());
         e.register(0x00aa_1460, |_, _| Ret::default());
@@ -17408,6 +17410,8 @@ fn cm_dtor() {
             e.register(0x0043_8690, |_, _| Ret::default());
             // `006dae90` (`cover_array_clear`) is a pathing member now: it runs for real on the
             // search info's `+0x20`, so the case's search-info page is mapped.
+            e.map(0x011f_4000, 0x1000);
+            e.map(0x5000, 0x1000);
             e.map(0x6000, 0x1000);
             e.register(0x0040_1030, |_, _| Ret::default());
             let this = e.mem.alloc(0x10c);
@@ -17639,14 +17643,21 @@ fn cm_save() {
         stand_ins(e);
         e.register(0x0086_5e50, |_, _| Ret::default());
         e.register(0x0086_5f60, |_, _| Ret::default());
+        e.register(VT_FN, |_, _| Ret::default());
         e.map(0x2000, 0x1000);
         e.map(0x3000, 0x1000);
         let this = e.mem.alloc(0x10c);
+        let vt = vtable(e);
+        e.mem.set_u32(this + 0xc, vt);
+        e.mem.set_u32(this + 0x34, vt);
         let unreachable = array(e, 0x2000, 2, 8);
         e.mem.set_u32(this + 0xe4, unreachable);
         let targets = array(e, 0x3000, 1, 4);
         e.mem.set_u32(this + 0xf4, targets);
-        vec![this, e.mem.alloc(0x40)]
+        let buffer = e.mem.alloc(0x40);
+        let buffer_vt = vtable(e);
+        e.mem.set_u32(buffer, buffer_vt);
+        vec![this, buffer]
     })
     .run()
     .assert_same();
@@ -17663,19 +17674,28 @@ fn cm_load() {
     .plain(0x006e_51a0)
     .inputs(&[Input::Word, Input::Word])
     .setup(|e, _| {
-        stand_ins(e);
+        req_stand_ins(e);
         e.register(0x0086_4980, |_, _| Ret::default());
         e.register(0x0086_4a60, |_, _| ret(2));
+        e.register(0x00aa_13e0, |e, a| ret(e.mem.alloc(a[0].max(1))));
+        e.register(VT_FN, |_, _| ret(0)); // the buffer's version
+        e.register(VT_FN + 4, |_, _| Ret::default()); // the locations' load vcall
         e.register(0x006f_2290, |_, _| Ret::default());
         e.register(0x0069_cea0, |_, _| Ret::default());
         e.map(0x2000, 0x1000);
         e.map(0x3000, 0x1000);
         let this = e.mem.alloc(0x10c);
+        let vt = vtable(e);
+        e.mem.set_u32(this + 0xc, vt);
+        e.mem.set_u32(this + 0x34, vt);
         let unreachable = array(e, 0x2000, 0, 8);
         e.mem.set_u32(this + 0xe4, unreachable);
         let targets = array(e, 0x3000, 0, 4);
         e.mem.set_u32(this + 0xf4, targets);
-        vec![this, e.mem.alloc(0x40)]
+        let buffer = e.mem.alloc(0x40);
+        let buffer_vt = vtable(e);
+        e.mem.set_u32(buffer, buffer_vt);
+        vec![this, buffer]
     })
     .run()
     .assert_same();
