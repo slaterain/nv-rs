@@ -3,6 +3,8 @@
 //! between two navmesh infos, the virtual-node add, the solution update and reset, and the
 //! current-node array helpers.
 
+use super::obstacle;
+
 use super::layout::{PathingLocation, SimpleArray, SimpleArrayImage};
 use super::{builder_run, location, search, FAMILY};
 use crate::image;

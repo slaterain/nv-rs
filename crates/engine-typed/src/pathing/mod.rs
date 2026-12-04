@@ -30,6 +30,8 @@
 //! each step with the [`engine_core::x87`] helpers, which answer both control words as the exe
 //! does; their module docs say so.
 
+use self::layout::StaticAvoidNode;
+
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::types::NiTPointerMap;
 use engine_core::{entry, AbiFn, Engine};
@@ -219,6 +221,7 @@ pub(crate) fn copy_point(e: &mut Engine, from: Ptr<NiPoint3>, to: Ptr<NiPoint3>)
 #[rustfmt::skip]
 fn funcs() -> Vec<(u32, AbiFn)> {
     vec![
+        (0x006c_db40, closest_triangle_point_entry as AbiFn),
         entry!(0x006d_fba0, navmesh_info_map::info_array_rebuild(Ptr, Ptr)),
         entry!(0x006d_fcb0, navmesh_info_map::info_item_new(Ptr, u32, u32) -> Ptr),
         entry!(0x006b_82e0, navmesh_info_map::cell_map_base_scalar_delete(Ptr, u32) -> Ptr),
@@ -1395,44 +1398,44 @@ fn funcs() -> Vec<(u32, AbiFn)> {
                 entry!(0x004a_0bd0, point::negated(Ptr<NiPoint3>, Ptr<NiPoint3>) -> Ptr<NiPoint3>),
                 entry!(0x004a_3760, point::scaled(Ptr<NiPoint3>, f32, Ptr<NiPoint3>) -> Ptr<NiPoint3>),
                 entry!(0x004a_7290, point::length_squared(Ptr<NiPoint3>) -> f32),
-                entry!(0x0055_8200, navmesh::triangle_count(Ptr<NavMesh>) -> u32),
-                entry!(0x0055_8220, navmesh::center(Ptr<NavMesh>, Ptr<NiPoint3>, u16) -> Ptr<NiPoint3>),
-                entry!(0x0055_82d0, navmesh::vertex(Ptr<NavMeshTriangle>, u32) -> u16),
-                entry!(0x0055_82f0, navmesh::triangle(Ptr<NavMesh>, u16) -> Ptr<NavMeshTriangle>),
-                entry!(0x0055_8dd0, navmesh::triangle_at(Ptr<SimpleArray>, u32) -> Ptr<NavMeshTriangle>),
+
+
+
+
+
                 entry!(0x0058_9850, point::length_2d(Ptr<Point2>) -> f32),
                 entry!(0x0059_5c80, point::length_xy_squared(Ptr<NiPoint3>) -> f32),
                 entry!(0x0063_c8a0, point::add_to(Ptr<NiPoint3>, Ptr<NiPoint3>) -> Ptr<NiPoint3>),
-                entry!(0x0068_ef50, navmesh_records::get_save_parent_cell(Ptr) -> u32),
-                entry!(0x0068_efb0, navmesh::info(Ptr<NavMesh>) -> u32),
-                entry!(0x0068_efd0, navmesh::edge(Ptr<NavMesh>, Ptr, u16, i32) -> Ptr),
-                entry!(0x0068_f040, navmesh::edge_vertices(Ptr<NavMesh>, Ptr, u16, i32) -> Ptr),
-                entry!(0x0068_f0a0, navmesh::vertex_point(Ptr<NavMesh>, u16) -> Ptr<NiPoint3>),
-                entry!(0x0068_f0c0, navmesh::edge_points(Ptr<NavMesh>, u16, i32, Ptr<NiPoint3>, Ptr<NiPoint3>) -> bool),
-                entry!(0x0068_f1d0, navmesh::edge_flag(Ptr<NavMeshTriangle>, u32) -> bool),
-                entry!(0x0068_f200, navmesh::has_link(Ptr<NavMeshTriangle>, i32) -> bool),
-                entry!(0x0068_f230, navmesh::edge_info(Ptr<NavMesh>, u16, i32) -> u32),
-                entry!(0x0068_f2c0, navmesh::link(Ptr<NavMeshTriangle>, i32) -> u16),
-                entry!(0x0068_f3b0, navmesh::matching_edge_held(Ptr<NavMesh>, u16, i32, Ptr, Ptr, Ptr) -> bool),
-                entry!(0x0068_f460, navmesh::matching_edge(Ptr<NavMesh>, u16, i32, Ptr, Ptr, Ptr) -> bool),
-                entry!(0x0068_f670, navmesh::matching_edge_of(Ptr<NavMesh>, Ptr<MeshEdge>, Ptr) -> bool),
+
+
+
+
+
+
+
+
+
+
+
+
+
                 entry!(0x006927d0, search::construct_small_elements(Ptr, u32, u32)),
                 entry!(0x0069_0770, triangle::has_cover_flags(Ptr<NavMeshTriangle>) -> bool),
                 entry!(0x0069_0790, triangle::clear_edge_info(Ptr<NavMeshTriangle>, u32)),
                 entry!(0x0069_07d0, triangle::clear_edge_info_to(Ptr<NavMeshTriangle>, u32, u16)),
-                entry!(0x0069_0800, navmesh::parent_world_space(Ptr<NavMeshInfo>) -> u32),
-                entry!(0x0069_0830, navmesh::info_world_space(Ptr<NavMeshInfo>) -> u32),
-                entry!(0x0069_0860, navmesh_records::info_get_mesh(Ptr, Ptr) -> bool),
-                entry!(0x0069_0890, navmesh::hold(Ptr, u32)),
+
+
+
+
                 entry!(0x0069_0df0, triangle::set_vertex(Ptr<NavMeshTriangle>, u32, u16)),
                 entry!(0x0069_0e10, triangle::has_edge_info(Ptr<NavMeshTriangle>) -> bool),
                 entry!(0x0069_0e30, triangle::set_edge_info(Ptr<NavMeshTriangle>, u32, u16)),
                 entry!(0x0069_0e70, triangle::flag_0x400(Ptr<NavMeshTriangle>) -> bool),
-                entry!(0x0069_0e90, navmesh_records::delete_extra_edge_info(Ptr<NavMesh>, u16)),
+
                 entry!(0x0069_0fe0, triangle::add_vertex(Ptr<NavMesh>, Ptr) -> u32),
-                entry!(0x0069_1000, navmesh_records::append_triangle(Ptr<NavMesh>, Ptr) -> u32),
-                entry!(0x0069_1020, navmesh_records::append_edge_info(Ptr<NavMesh>, Ptr) -> u32),
-                entry!(0x0069_1140, navmesh::has_flags(Ptr<NavMeshTriangle>, u32) -> bool),
+
+
+
                 entry!(0x0069_17d0, search::index_array_new(Ptr<SimpleArray>) -> Ptr<SimpleArray>),
                 entry!(0x0069_1800, search::index_array_drop(Ptr<SimpleArray>)),
                 entry!(0x0069_1820, search::push_index(Ptr<SimpleArray>, Ptr) -> u32),
@@ -1455,45 +1458,45 @@ fn funcs() -> Vec<(u32, AbiFn)> {
                 entry!(0x0069_2640, arrays::construct_2640(Ptr, u32, u32)),
                 entry!(0x0069_26e0, arrays::element_ctor_26e0(Ptr) -> Ptr),
                 entry!(0x0069_2710, arrays::element_ctor_2710(Ptr) -> Ptr),
-                entry!(0x0069_2870, navmesh::portal_new(Ptr<NavMeshPortal>) -> Ptr<NavMeshPortal>),
+
                 entry!(0x0069_28a0, search::move_elements_40(Ptr<SimpleArray>, u32, u32, u32)),
-                entry!(0x0069_2940, navmesh::delete_from_secondary_base(Ptr, u32) -> Ptr),
-                entry!(0x0069_3b70, navmesh::flag_40(Ptr<NavMeshTriangle>) -> bool),
-                entry!(0x0069_3b90, navmesh::flag_10(Ptr<NavMeshTriangle>) -> bool),
-                entry!(0x0069_3d30, navmesh::edge_info_at(Ptr<NavMesh>, u16) -> u32),
-                entry!(0x0069_3d70, navmesh::reference_by_id(Ptr, u32) -> u32),
+
+
+
+
+
                 entry!(0x0069_50d0, search::entry_8(Ptr<SimpleArray>, u32) -> u32),
-                entry!(0x0069_5370, navmesh::edge_info_count(Ptr<NavMesh>) -> u32),
-                entry!(0x0069_5390, navmesh::fill_bytes(Ptr, i32, u32) -> Ptr),
+
+
                 entry!(0x0069_57d0, mesh_util::has_packed_edge_bits(Ptr<NavMeshTriangle>) -> bool),
-                entry!(0x0069_67c0, navmesh::grid_cell(Ptr<NavMeshGrid>, u32, u32) -> u32),
-                entry!(0x0069_69e0, navmesh::grid_range(Ptr<NavMesh>, Ptr, Ptr) -> bool),
-                entry!(0x0069_6a10, navmesh_misc::grid_bounds_copy(Ptr<NavMeshGrid>, Ptr, Ptr)),
-                entry!(0x0069_6a50, navmesh::triangle_for(Ptr<NavMesh>, Ptr<NiPoint3>, u32) -> u16),
-                entry!(0x0069_6c00, navmesh_misc::grid_forward(Ptr<NavMesh>, u32, u32, u32)),
-                entry!(0x0069_6c30, navmesh_misc::copy_assign_54(Ptr, Ptr) -> Ptr),
-                entry!(0x0069_6c60, navmesh_misc::copy_44(Ptr, Ptr) -> Ptr),
-                entry!(0x0069_6cf0, navmesh::closest_triangle(Ptr<NavMesh>, Ptr<NiPoint3>, Ptr, Ptr) -> bool),
-                entry!(0x0069_71e0, navmesh::plane_normal(Ptr<NavMesh>, Ptr<NiPoint3>, u16) -> Ptr<NiPoint3>),
-                entry!(0x0069_7980, navmesh::triangle_z(Ptr<NavMesh>, u16, Ptr<NiPoint3>, f32, f32, Ptr) -> bool),
+
+
+
+
+
+
+
+
+
+
                 entry!(0x0069_8030, mesh_util::packed_edge_bits(Ptr<NavMeshTriangle>, u16) -> u32),
-                entry!(0x0069_8060, navmesh::triangle_edge(Ptr<NavMesh>, u16, i32, Ptr<Point2>, Ptr<Point2>, Ptr<Point2>) -> i32),
-                entry!(0x0069_8320, navmesh::crossed_edge(Ptr<NavMesh>, u16, i32, Ptr<Point2>, Ptr<Point2>) -> i32),
+
+
                 entry!(0x0069_85f0, pov::copy_pair(Ptr<Point2>, Ptr<Point2>) -> Ptr<Point2>),
                 entry!(0x0069_8620, pov::relative(Ptr<Point2>, Ptr<Point2>, Ptr<Point2>) -> Ptr<Point2>),
                 entry!(0x0069_8680, pov::quadrant(Ptr<Point2>) -> u32),
                 entry!(0x0069_9590, mesh_util::undo_remove(Ptr, u32)),
                 entry!(0x0069_9760, mesh_util::max_word(u32, u16) -> u32),
                 entry!(0x0069_9790, mesh_util::triangle_type(Ptr) -> u32),
-                entry!(0x0069_97b0, navmesh_misc::obstacle_map_lookup(Ptr, u16, Ptr) -> bool),
+
                 entry!(0x0069_a660, pov::triangle_ref_set(Ptr<MeshEdge>, u32, u16) -> Ptr<MeshEdge>),
                 entry!(0x0069_a690, pov::triangle_ref_copy(Ptr<MeshEdge>, Ptr<MeshEdge>) -> Ptr<MeshEdge>),
                 entry!(0x0069_a6c0, pov::mesh_edge_set(Ptr<MeshEdge>, u32, u16, u32) -> Ptr<MeshEdge>),
-                entry!(0x0069_a700, navmesh_misc::pack_edge_descriptor(Ptr, Ptr)),
-                entry!(0x0069_a730, navmesh_misc::embedded_lists_new(Ptr) -> Ptr),
+
+
                 entry!(0x0069_a7d0, mesh_util::drop_embedded_lists(Ptr)),
-                entry!(0x0069_ad00, navmesh::resolve(Ptr<NavMeshInfo>, Ptr) -> bool),
-                entry!(0x0069_ae60, navmesh_misc::compare_keys(Ptr, Ptr) -> u32),
+
+
                 entry!(0x0069_af80, search::allocate_entries(Ptr<SimpleArray>, u32) -> u32),
                 entry!(0x0069_b2c0, search::edge_array_new(Ptr<SimpleArray>) -> Ptr<SimpleArray>),
                 entry!(0x0069_b2f0, search::edge_array_drop(Ptr<SimpleArray>)),
@@ -1510,7 +1513,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         ),
                 entry!(0x0069_d280, element_array::grid_new(Ptr<NavMeshGrid>) -> Ptr<NavMeshGrid>),
                 entry!(0x0069_d2d0, element_array::grid_reset(Ptr<NavMeshGrid>)),
-                entry!(0x0069_d370, navmesh::grid_cell_at(Ptr<NavMeshGrid>, Ptr<NiPoint3>, Ptr)),
+
                 entry!(
             0x0069_d4b0,
             element_array::grid_collect_triangles(Ptr<NavMeshGrid>, Ptr, u32, Ptr)
@@ -1521,16 +1524,16 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         ),
                 entry!(0x0069_d800, element_array::grid_setup(Ptr<NavMeshGrid>, Ptr, Ptr, u32)),
                 entry!(0x0069_dec0, search::list_element(Ptr, u32) -> u32),
-                entry!(0x0069_dfb0, navmesh::is_loaded(Ptr<NavMeshInfo>) -> bool),
+
                 entry!(0x0069_e090, pov::ref_is_set(Ptr) -> bool),
                 entry!(0x0069_e0c0, point::on_circle(Ptr<Point2>, Ptr<NiPoint3>, f32) -> Ptr<NiPoint3>),
                 entry!(0x0069_e110, pov::pov_search_new(Ptr) -> Ptr),
                 entry!(0x0069_e390, search::first_word_at_94(Ptr) -> u32),
-                entry!(0x0069_ef40, pov_search::low_14(Ptr) -> u32),
-                entry!(0x0069_ef60, pov_search::top_2(Ptr) -> u32),
+
+
                 entry!(0x0069_ef80, search::request_radius(Ptr) -> f64),
                 entry!(0x0069_efd0, pov_arrays::release_member(Ptr)),
-                entry!(0x0069_f900, pov_search::wrapping_add(Ptr, u32, u32) -> u32),
+
                 entry!(0x0069_f920, pov_search_misc::append_node(Ptr, u32, u32) -> u32),
                 entry!(0x006a_0480, pov::vertex_new(Ptr) -> Ptr),
                 entry!(0x006a_04b0, pov::sphere_new(Ptr<Sphere>, Ptr<NiPoint3>, f32) -> Ptr<Sphere>),
@@ -1542,23 +1545,23 @@ fn funcs() -> Vec<(u32, AbiFn)> {
                 entry!(0x006a_0c10, pov::edge_location_new(Ptr<EdgeLocation>, Ptr<MeshEdge>, Ptr<NiPoint3>) -> Ptr<EdgeLocation>),
                 entry!(0x006a_0e50, pov::edge_location_copy(Ptr<EdgeLocation>, Ptr<EdgeLocation>) -> Ptr<EdgeLocation>),
                 entry!(0x006a_0e90, pov::rotated(Ptr<Point2>, Ptr<Point2>, Ptr<Point2>) -> Ptr<Point2>),
-                entry!(0x006a_1400, pov_search::element_24_forward(Ptr, u32) -> u32),
-                entry!(0x006a_1420, pov_search::first_triangle(Ptr) -> u32),
-                entry!(0x006a_1440, navmesh::entry_12(Ptr<SimpleArray>, u32) -> u32),
-                entry!(0x006a_1490, pov_search::element_24(Ptr, u32) -> u32),
+
+
+
+
                 entry!(0x006a_14e0, pov_arrays::pov_array_dtor(Ptr)),
                 entry!(0x006a_1700, pov_arrays::pov_list_array_dtor(Ptr)),
                 entry!(0x006a_1890, pov_arrays::search_node_array_dtor(Ptr)),
                 entry!(0x006a_18e0, pov_arrays::search_link_array_dtor(Ptr)),
                 entry!(0x006a_19e0, pov_arrays::vert_handle_list_array_dtor(Ptr)),
                 entry!(0x006a_1a30, pov_arrays::remove_index_array_dtor(Ptr)),
-                entry!(0x006a_1b60, navmesh::info_mesh(Ptr<NavMeshInfo>) -> u32),
-                entry!(0x006a_1f70, pov_search::scrap_init(Ptr) -> Ptr),
+
+
                 entry!(0x006a_1f90, search::scrap_new(u32, Ptr) -> u32),
-                entry!(0x006a_2580, pov_search::node_array_dtor(Ptr)),
-                entry!(0x006a_28b0, pov_search::byte_span(Ptr, u32, u32) -> u32),
-                entry!(0x006a_2900, pov_search::vert_handle_array_dtor(Ptr)),
-                entry!(0x006a_5ec0, navmesh::flag_200(Ptr<NavMeshTriangle>) -> bool),
+
+
+
+
                 entry!(0x006a_64b0, search::mesh_node_map_drop(Ptr<Counter>)),
                 entry!(0x006a_65b0, search::cell_node_map_drop(Ptr<Counter>)),
                 entry!(0x006a_68b0, search::fwd_68d0(Ptr)),
@@ -1566,10 +1569,10 @@ fn funcs() -> Vec<(u32, AbiFn)> {
                 entry!(0x006a_68f0, search::construct_zeroed_fours(Ptr, u32, u32)),
                 entry!(0x006a_6a40, search::nav_search_new(Ptr<AStarSearch>) -> Ptr<AStarSearch>),
                 entry!(0x006a_6eb0, search::location_center(Ptr<SearchLocation>, Ptr<NiPoint3>) -> Ptr<NiPoint3>),
-                entry!(0x006a_78d0, navmesh::referenced_triangle(Ptr<MeshEdge>) -> Ptr<NavMeshTriangle>),
+
                 entry!(0x006a_79c0, search::is_goal(Ptr<AStarSearch>, Ptr) -> bool),
                 entry!(0x006a_7ad0, search::element(Ptr, u32) -> u32),
-                entry!(0x006a_7af0, navmesh::entry_12_of(Ptr<SimpleArray>, u32) -> u32),
+
                 entry!(0x006a_7b10, search::search_new(Ptr<AStarSearch>) -> Ptr<AStarSearch>),
                 entry!(0x006a_7f50, search::first_float(Ptr<SortNode>) -> f64),
                 entry!(0x006a_8500, search::free_data(Ptr<SimpleArray>)),
@@ -1722,15 +1725,15 @@ fn funcs() -> Vec<(u32, AbiFn)> {
                 entry!(0x006b_4590, smoother_pov::link_grow(Ptr, u32, u32)),
                 entry!(0x006b_4640, smoother_pov::scrap_array_scalar_delete(Ptr, u32) -> Ptr),
                 entry!(0x006b_4670, smoother_pov::astar_node_array_ctor(Ptr) -> Ptr),
-                entry!(0x006b_46a0, navmesh::info_new(Ptr<NavMeshInfo>) -> Ptr<NavMeshInfo>),
+
                 entry!(0x006b_4850, loadsave::scalar_delete(Ptr, u32) -> Ptr),
                 entry!(0x006b_4880, loadsave::fixed_part_size(Ptr) -> u32),
                 entry!(0x006b_48f0, loadsave::save_fixed_part(Ptr, u32)),
                 entry!(0x006b_4b50, loadsave::load_fixed_part(Ptr, u32, Ptr, i32)),
                 entry!(0x006b_4e10, loadsave::connections_size(Ptr) -> u32),
                 entry!(0x006b_4e80, loadsave::save_connections(Ptr, u32)),
-                entry!(0x006b_77e0, navmesh::info_for_cell(Ptr, Ptr) -> u32),
-                entry!(0x006b_7850, navmesh::info_in_world(Ptr, Ptr, u32) -> u32),
+
+
                 entry!(0x006b_81d0, search::keys_equal(Ptr, u32, u32) -> u8),
                 entry!(0x006b_8310, search::free_item(Ptr, Ptr)),
                 entry!(0x006b_8340, search::info_search_new(Ptr<AStarSearch>) -> Ptr<AStarSearch>),
@@ -1765,7 +1768,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
                 entry!(0x006b_bad0, circle::random_in_triangle(Ptr<NiPoint3>, Ptr<NiPoint3>, Ptr<NiPoint3>, Ptr<NiPoint3>) -> Ptr<NiPoint3>),
                 entry!(0x006b_c870, pov::mesh_edge_copy(Ptr<MeshEdge>, Ptr<MeshEdge>) -> Ptr<MeshEdge>),
                 entry!(0x006b_c8b0, pov::queue_pair_new(Ptr) -> Ptr),
-                entry!(0x006b_cfe0, navmesh::add_edge_triangle(Ptr<CutterEdge>, u16, u16)),
+
                 entry!(0x006b_fd40, arrays::push_bfd40(Ptr<SimpleArray>) -> u32),
                 entry!(0x006b_fdd0, arrays::construct_1c(Ptr, u32, u32)),
                 entry!(0x006b_fe70, arrays::init_1c(Ptr<SimpleArray>, u32, u32)),
@@ -1788,15 +1791,15 @@ fn funcs() -> Vec<(u32, AbiFn)> {
                 entry!(0x006c_0210, obstacle_listener_ctors::removal_listener_new(Ptr) -> Ptr),
                 entry!(0x006c_0230, obstacle_listener_ctors::removal_listener_scalar_delete(Ptr, u32) -> Ptr),
                 entry!(0x006c_0260, obstacle_listener_ctors::removal_listener_drop(Ptr)),
-                entry!(0x006c_0dc0, obstacle_ops::door_opened(Ptr, u32)),
-                entry!(0x006c_1060, obstacle_ops::door_gone(Ptr, u32)),
-                entry!(0x006c_1130, obstacle_manager::queue_navmesh_enable(Ptr, u32)),
-                entry!(0x006c_1150, obstacle_manager::queue_navmesh_disable(Ptr, u32)),
-                entry!(0x006c_1170, obstacle_manager::request_update_all(Ptr)),
-                entry!(0x006c_1190, obstacle_manager::add_reference_obstacles(Ptr, u32)),
-                entry!(0x006c_1590, obstacle_manager::remove_reference_obstacles(Ptr, u32)),
-                entry!(0x006c_1760, obstacle_manager::reregister_obstacle(Ptr, u32)),
-                entry!(0x006c_1920, obstacle_ops::replace_reference_obstacles(Ptr, u32, u32)),
+
+
+
+
+
+
+
+
+
                 entry!(0x006c_1c70, obstacle_listeners::queue_obstacle_add(Ptr, u32)),
                 entry!(0x006c_1c90, obstacle_listeners::queue_obstacle_remove(Ptr, u32)),
                 entry!(0x006c_1d60, obstacle_listeners::register_listeners(Ptr, u32)),
@@ -1805,11 +1808,11 @@ fn funcs() -> Vec<(u32, AbiFn)> {
                 entry!(0x006c_1e00, obstacle_listeners::unregister_listeners(Ptr, u32)),
                 entry!(0x006c_1e40, obstacle_listeners::remove_entity_listener(Ptr, u32)),
                 entry!(0x006c_1e70, obstacle_listeners::remove_activation_listener(Ptr, u32)),
-                entry!(0x006c_2210, obstacle_ops::collect_node_obstacles(u32, u32) -> bool),
+
                 entry!(0x006c_23c0, obstacle_data::obstacle_data_new(Ptr) -> Ptr),
                 entry!(0x006c_2490, obstacle_data::obstacle_data_scalar_delete(Ptr, u32) -> Ptr),
                 entry!(0x006c_24d0, obstacle_data::obstacle_data_drop(Ptr)),
-                entry!(0x006c_2550, obstacle_ops::fill_obstacle_from_node(u32, u32) -> bool),
+
                 entry!(0x006c_4350, pov::mesh_edge_new(Ptr<MeshEdge>, Ptr<MeshEdge>) -> Ptr<MeshEdge>),
                 entry!(0x006c_6a60, search::hash(Ptr<Counter>, u32) -> u32),
                 entry!(0x006c_72f0, search::allocate_record(Ptr) -> Ptr),
@@ -1831,19 +1834,19 @@ fn funcs() -> Vec<(u32, AbiFn)> {
                 entry!(0x006c_8b30, arrays::element_ctor_8b30(Ptr) -> Ptr),
                 entry!(0x006c_8b90, arrays::destruct_8b90(Ptr, u32, u32)),
                 entry!(0x006c_8bd0, arrays::move_8bd0(Ptr, u32, u32, u32)),
-                entry!(0x006c_8d00, pathbuilder::builder_delete(Ptr<pathbuilder::PathBuilder>, u32) -> Ptr<pathbuilder::PathBuilder>),
-                entry!(0x006c_8d30, pathbuilder::builder_new(Ptr<pathbuilder::PathBuilder>, Ptr, Ptr<pathbuilder::PathingSolution>) -> Ptr<pathbuilder::PathBuilder>),
-                entry!(0x006c_8dd0, pathbuilder::water_filter_new(Ptr) -> Ptr),
-                entry!(0x006c_8df0, pathbuilder::filter_new(Ptr) -> Ptr),
-                entry!(0x006c_8e10, pathbuilder::prepare(Ptr<pathbuilder::PathBuilder>) -> bool),
-                entry!(0x006c_8f50, pathbuilder::build_between_infos(Ptr<pathbuilder::PathBuilder>, u32, u32) -> bool),
-                entry!(0x006c_90d0, pathbuilder::add_virtual_node(Ptr<pathbuilder::PathingSolution>, Ptr) -> u32),
-                entry!(0x006c_9170, pathbuilder::update_from_node(Ptr<pathbuilder::PathBuilder>, u32, Ptr) -> i32),
-                entry!(0x006c_9350, pathbuilder::remove_last_current_node(Ptr<pathbuilder::PathingSolution>)),
-                entry!(0x006c_9380, pathbuilder::remove_current_node_at(Ptr<pathbuilder::PathingSolution>, u32)),
-                entry!(0x006c_93a0, pathbuilder::clear_loaded_range(Ptr<pathbuilder::PathingSolution>)),
-                entry!(0x006c_93d0, pathbuilder::reset_loaded_range(Ptr<pathbuilder::PathBuilder>) -> u32),
-                entry!(0x006c_93f0, pathbuilder::reset_nodes(Ptr<pathbuilder::PathBuilder>, u32) -> i32),
+
+
+
+
+
+
+
+
+
+
+
+
+
                 entry!(0x006c_9900, search::at_5c(u32) -> u32),
                 entry!(0x006c_9920, builder_nodes::add_virtual_node_info(u32, u32) -> u32),
                 entry!(0x006c_99c0, builder_nodes::add_virtual_node_point_info(u32, u32, u32) -> u32),
@@ -1859,7 +1862,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
                 entry!(0x006c_b480, builder_accessors::ray_cast_path_new(u32) -> u32),
                 entry!(0x006c_b4a0, builder_accessors::ray_cast_path_drop(u32)),
                 entry!(0x006c_d1d0, builder_run::request_byte_0xa3(u32) -> bool),
-                entry!(0x006c_d5c0, navmesh::water_can_cross(Ptr, u32, u32, u32, Ptr<NavMesh>, u16, u32) -> bool),
+
                 entry!(0x006c_fe30, arrays::destruct_fe30(Ptr, u32, u32)),
                 entry!(0x006c_fe70, arrays::grow_fe70(Ptr<SimpleArray>, u32, u32)),
                 entry!(0x006c_ff20, arrays::destruct_ff20(Ptr, u32, u32)),
@@ -1891,8 +1894,8 @@ fn funcs() -> Vec<(u32, AbiFn)> {
                 entry!(0x006d_2c60, pathfind_accessors::set_cost_limit(Ptr, f32)),
                 entry!(0x006d_4ca0, search::edges_equal(Ptr<MeshEdge>, Ptr<MeshEdge>) -> bool),
                 entry!(0x006d_5320, location::world_location_new(Ptr) -> Ptr),
-                entry!(0x006d_6f40, navmesh::potential_info(u32) -> u32),
-                entry!(0x006d_6f60, navmesh::potential_info_in_world(u32, u32) -> u32),
+
+
                 entry!(0x006d_ad90, search::entry_14_of(Ptr<SimpleArray>, u32) -> u32),
                 entry!(0x006d_b090, search::free_block(Ptr<SimpleArray>, u32)),
                 entry!(0x006d_b4f0, search::append_edge(Ptr<SimpleArray>, u32) -> u32),
@@ -2202,34 +2205,34 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006e_7500, raycast::remove_edge(Ptr<SimpleArray>, u32, bool)),
 
         // The navmesh maths: the XY-plane segment and line intersections and the segment-circle test.
-        entry!(0x006b_a3d0, navmeshmath::segment_line_2d(Ptr<Point2>, Ptr<NiPoint3>, Ptr<NiPoint3>, Ptr<NiPoint3>, Ptr<NiPoint3>) -> Ptr<Point2>),
-        entry!(0x006b_a550, navmeshmath::segment_line(Ptr<NiPoint3>, Ptr<NiPoint3>, Ptr<NiPoint3>, Ptr<NiPoint3>, Ptr<NiPoint3>) -> Ptr<NiPoint3>),
-        entry!(0x006b_a6e0, navmeshmath::line_hit_by_segment(Ptr<NiPoint3>, Ptr<NiPoint3>, Ptr<NiPoint3>, Ptr<NiPoint3>, Ptr<NiPoint3>) -> bool),
-        entry!(0x006b_a7e0, navmeshmath::segment_hit_by_line(Ptr<NiPoint3>, Ptr<NiPoint3>, Ptr<NiPoint3>, Ptr<NiPoint3>, Ptr<NiPoint3>) -> bool),
-        entry!(0x006b_a8c0, navmeshmath::circle_tangents(Ptr<NiPoint3>, f32, Ptr<NiPoint3>, Ptr<NiPoint3>, Ptr<NiPoint3>) -> bool),
-        entry!(0x006b_a9e0, navmeshmath::segment_circle_intersection(Ptr<NiPoint3>, Ptr<NiPoint3>, Ptr<NiPoint3>, f32) -> bool),
+
+
+
+
+
+
 
         // The unnamed load/save helpers of run_006b4850.
-        entry!(0x006b_4850, loadsave::scalar_delete(Ptr, u32) -> Ptr),
-        entry!(0x006b_4b50, loadsave::load_fixed_part(Ptr, u32, Ptr, i32)),
-        entry!(0x006b_4880, loadsave::fixed_part_size(Ptr) -> u32),
-        entry!(0x006b_48f0, loadsave::save_fixed_part(Ptr, u32)),
-        entry!(0x006b_4e10, loadsave::connections_size(Ptr) -> u32),
-        entry!(0x006b_4e80, loadsave::save_connections(Ptr, u32)),
+
+
+
+
+
+
 
         // The hkpEntityActivationListener interface of run_006c00d0.
-        entry!(0x006c_0100, activation_listener::activation_listener_new(Ptr) -> Ptr),
-        entry!(0x006c_0150, activation_listener::activation_listener_destructor(Ptr)),
-        entry!(0x006c_0170, activation_listener::activation_listener_forwarder(Ptr)),
-        entry!(0x006c_00d0, activation_listener::deleting_destructor_00d0(Ptr, u32) -> Ptr),
-        entry!(0x006c_0120, activation_listener::deleting_destructor_0120(Ptr, u32) -> Ptr),
+
+
+
+
+
 
         // The circle geometry of the path smoother (run_006bab00).
-        entry!(0x006b_ac20, circle::segment_circle(Ptr<Sphere>, Ptr<circle::Segment>, Ptr) -> bool),
-        entry!(0x006b_b510, circle::add_offset(Ptr<circle::Segment>, Ptr<NiPoint3>)),
-        entry!(0x006b_b540, circle::direction(Ptr<circle::Segment>, Ptr<NiPoint3>) -> Ptr<NiPoint3>),
-        entry!(0x006b_bad0, circle::random_in_triangle(Ptr<NiPoint3>, Ptr<NiPoint3>, Ptr<NiPoint3>, Ptr<NiPoint3>) -> Ptr<NiPoint3>),
-        entry!(0x006b_b8b0, circle::circle_test(Ptr<Sphere>, Ptr, Ptr<Sphere>) -> bool),
+
+
+
+
+
 
         // ---- batch 21: pathingsolution ----
         entry!(0x006e_76f0, solution::scalar_deleting_destructor(Ptr<solution::PathingSolution>, u32) -> Ptr<solution::PathingSolution>),
@@ -2285,6 +2288,64 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006e_9830, solution::find_on_curve(Ptr<solution::CurveSegment>, f32, f32, bool, Ptr, Ptr, f32) -> bool),
         entry!(0x006e_9af0, solution::curve_length(Ptr<solution::CurveSegment>, f32, f32, u32) -> f32),
 
+        entry!(0x006e_a350, ray_build::build_pending(Ptr) -> i32),
+        entry!(0x006e_bfb0, search::assign_token(Ptr, Ptr) -> Ptr),
+        entry!(0x006f_4790, search::scaled_cost(Ptr, Ptr<SortNode>) -> u32),
+        entry!(0x006e_a490, search::all_paths_ready(Ptr) -> bool),
+        entry!(0x006e_c260, message_queue::try_push(Ptr<message_queue::Queue>, u32) -> bool),
+        entry!(0x006e_c2e0, message_queue::try_pop(Ptr<message_queue::Queue>, Ptr) -> bool),
+        entry!(0x006e_c4b0, static_queue::try_push(Ptr<static_queue::StaticQueue>, u32) -> bool),
+        entry!(0x006e_c5b0, static_queue::try_pop(Ptr<static_queue::StaticQueue>, Ptr) -> bool),
+        entry!(0x006f_30e0, search::smoother_path_edge_array(Ptr<SimpleArray>) -> Ptr<SimpleArray>),
+        entry!(0x006f_3110, search::smoother_unique_vertex_array(Ptr<SimpleArray>) -> Ptr<SimpleArray>),
+        entry!(0x006f_3140, search::smoother_bounds_edge_array(Ptr<SimpleArray>) -> Ptr<SimpleArray>),
+        entry!(0x006f_3170, search::smoother_array_should_shrink(Ptr<SimpleArray>) -> bool),
+        entry!(0x006e_95d0, search::construct_virtual_nodes(Ptr, u32, u32)),
+        entry!(0x006e_9700, search::construct_current_nodes(Ptr, u32, u32)),
+        entry!(0x006e_78b0, search::solution_node(Ptr, u32) -> u32),
+        entry!(0x006e_9ab0, search::segment_point(Ptr, Ptr, f32) -> Ptr),
+        entry!(0x006e_cba0, search::tagged_new(Ptr, u8, u32) -> Ptr),
+        entry!(0x006e_cb40, queue::linked_queue_new(Ptr<queue::LinkedQueue>) -> Ptr<queue::LinkedQueue>),
+        entry!(0x006e_cb70, queue::static_queue_new(Ptr<queue::StaticQueue>) -> Ptr<queue::StaticQueue>),
+        entry!(0x006e_bda0, storage::free_list_base_destruct(Ptr)),
+        entry!(0x006e_be30, storage::free_list_base_delete(Ptr, u32) -> Ptr),
+        entry!(0x006e_bdc0, storage::task_stack_base_destruct(Ptr)),
+        entry!(0x006e_be60, storage::task_stack_base_delete(Ptr, u32) -> Ptr),
+        entry!(0x006e_c900, request_scan::match_item(Ptr<request_scan::RequestScanner>, u32) -> u8),
+        entry!(0x006e_be90, ray_arrays::ray_request_array_new(Ptr<SimpleArray>) -> Ptr<SimpleArray>),
+        entry!(0x006e_bec0, ray_arrays::ray_request_array_destruct(Ptr<SimpleArray>)),
+        entry!(0x006e_ca20, ray_arrays::ray_request_array_delete(Ptr<SimpleArray>, u32) -> Ptr<SimpleArray>),
+        entry!(0x006e_bee0, ray_arrays::ray_result_array_new(Ptr<SimpleArray>) -> Ptr<SimpleArray>),
+        entry!(0x006e_bf10, ray_arrays::ray_result_array_destruct(Ptr<SimpleArray>)),
+        entry!(0x006e_ca50, ray_arrays::ray_result_array_delete(Ptr<SimpleArray>, u32) -> Ptr<SimpleArray>),
+        entry!(0x006e_b250, ray_lookup::ray_to_navmesh(Ptr, u32, Ptr, Ptr, u32, u8) -> i32),
+        entry!(0x006e_b2b0, ray_lookup::ray_path(Ptr, u32, Ptr, Ptr, u32) -> i32),
+        entry!(0x006e_bc20, ray_query::get_ray_path(Ptr, u32, Ptr, Ptr, u32) -> i32),
+        entry!(0x006e_bbf0, ray_query::get_ray_path_to_navmesh(Ptr, u32, Ptr, Ptr, u32, u8) -> i32),
+        entry!(0x006e_bc70, pause_control::pause(Ptr)),
+        entry!(0x006e_bc90, pause_control::is_paused(Ptr) -> bool),
+        entry!(0x006e_bcb0, pause_control::is_running(Ptr) -> bool),
+        entry!(0x006e_bcd0, pause_control::resume(Ptr)),
+        entry!(0x006f_4cd0, location::virtual_node_new(Ptr<layout::VirtualPathingNode>) -> Ptr<layout::VirtualPathingNode>),
+        entry!(0x006f_4d00, location::virtual_node_from_location(Ptr<layout::VirtualPathingNode>, Ptr<PathingLocation>) -> Ptr<layout::VirtualPathingNode>),
+        entry!(0x006e_9c00, task_messages::message_new(Ptr, u32, u32) -> Ptr),
+        entry!(0x006e_9c30, task_messages::message_copy(Ptr, Ptr) -> Ptr),
+        entry!(0x006e_9c60, task_messages::debug_data_copy(Ptr, Ptr) -> Ptr),
+        entry!(0x006e_a330, task_messages::task_data_set_cancelled(Ptr)),
+        entry!(0x006e_b310, manager_state::pause(Ptr)),
+        entry!(0x006e_b390, manager_state::is_paused(Ptr) -> bool),
+        entry!(0x006e_b3b0, manager_state::resume(Ptr)),
+        entry!(0x006e_b420, manager_state::is_running(Ptr) -> bool),
+        entry!(0x006e_b670, manager_state::cancel_unless_complete(Ptr, u8)),
+        entry!(0x006e_b790, manager_state::try_read_lock(Ptr) -> bool),
+        entry!(0x006e_b7b0, manager_messages::read_unlock(Ptr)),
+        entry!(0x006e_b7d0, manager_messages::cancel_flag(Ptr) -> u8),
+        entry!(0x006e_b7f0, manager_messages::enqueue_message(Ptr, u32)),
+        entry!(0x006e_b820, manager_messages::build_path_message_new(Ptr) -> Ptr),
+        entry!(0x006e_b850, manager_messages::stop_task(Ptr)),
+        entry!(0x006e_9c90, manager_events::task_data_scalar_delete(Ptr, u32) -> Ptr),
+        entry!(0x006e_a9d0, manager_result::completion_init(Ptr) -> Ptr),
+        entry!(0x006e_aa00, manager_result::completion_copy(Ptr, Ptr) -> Ptr),
     ]
 }
 

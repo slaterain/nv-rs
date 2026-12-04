@@ -5,7 +5,7 @@
 use super::layout::{NavMesh, NavMeshGrid};
 use super::{element_array, navmesh_util_grid, search, FAMILY};
 use engine_core::ptr::Ptr;
-use engine_core::{args, typed_call, Engine};
+use engine_core::{typed_call, Engine};
 
 const COPY_20: u32 = 0x0069_6ca0;
 const MAP_LOOKUP: u32 = 0x0069_afb0;

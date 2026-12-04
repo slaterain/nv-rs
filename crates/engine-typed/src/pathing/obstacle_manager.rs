@@ -1,6 +1,10 @@
 //! The `NavMeshObstacleManager`'s navmesh queues, the update flag and the reference/obstacle
 //! bookkeeping (`006c1190`, `006c1590`, `006c1760`).
 
+use super::manager_arrays;
+use super::obstacle_maps;
+use super::obstacle_task;
+
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::fistp_chop64;

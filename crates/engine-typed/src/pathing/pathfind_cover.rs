@@ -8,6 +8,8 @@
 //! radius, stored as a float argument) follows the family's float rule: on the main thread the
 //! `FMUL` is the x87 model's, else the plain `f64` product, rounded to a float either way.
 
+use super::copy_point;
+
 use super::layout::{
     CombatCoverLocation, CombatCoverSearchInfo, CoverReservationInfo, PathingCoverLocation,
     PathingLocation, PathingRequest, PathingRequestCoveredMove, SimpleArray,
@@ -478,8 +480,8 @@ pub fn set_cover_location_point(e: &mut Engine, this: Ptr, point: Ptr) {
 pub fn set_cover_search_info(e: &mut Engine, this: Ptr<PathingRequestCoveredMove>, info: u32) {
     e.set(
         this,
-        PathingRequestCoveredMove::pCombatCoverSearchInfo,
-        info,
+        PathingRequestCoveredMove::combat_cover_search_info,
+        Ptr::new(info),
     );
 }
 
@@ -488,16 +490,24 @@ pub fn set_cover_search_info(e: &mut Engine, this: Ptr<PathingRequestCoveredMove
 pub fn set_cover_location(e: &mut Engine, this: Ptr<PathingRequestCoveredMove>, location: u32) {
     e.set(
         this,
-        PathingRequestCoveredMove::pCombatCoverLocation,
-        location,
+        PathingRequestCoveredMove::combat_cover_location,
+        Ptr::new(location),
     );
 }
 
 // Typed from 006d3120
 /// Clears the covered-move request's `pCombatCoverLocation` and `pCombatCoverSearchInfo`.
 pub fn clear_cover(e: &mut Engine, this: Ptr<PathingRequestCoveredMove>) {
-    e.set(this, PathingRequestCoveredMove::pCombatCoverLocation, 0);
-    e.set(this, PathingRequestCoveredMove::pCombatCoverSearchInfo, 0);
+    e.set(
+        this,
+        PathingRequestCoveredMove::combat_cover_location,
+        Ptr::new(0),
+    );
+    e.set(
+        this,
+        PathingRequestCoveredMove::combat_cover_search_info,
+        Ptr::new(0),
+    );
 }
 
 // Typed from 006d3150
@@ -509,22 +519,18 @@ pub fn combat_cover_location_new(
     e: &mut Engine,
     this: Ptr<CombatCoverLocation>,
 ) -> Ptr<CombatCoverLocation> {
-    e.set(this, CombatCoverLocation::bDirtyFlag, false);
-    e.set(this, CombatCoverLocation::bReserved, false);
-    e.set(this, CombatCoverLocation::cCoverHeight, 0);
-    e.set(this, CombatCoverLocation::iLocation, 0);
+    e.set(this, CombatCoverLocation::dirty, 0);
+    e.set(this, CombatCoverLocation::reserved, 0);
+    e.set(this, CombatCoverLocation::cover_height, 0);
+    e.set(this, CombatCoverLocation::location_key, 0);
     copy_point(
         e,
         Ptr::new(ZERO_VECTOR),
-        this.at(CombatCoverLocation::cover_search_target),
+        this.at(CombatCoverLocation::search_target),
     );
     e.call(COVER_LOCATION_CONSTRUCT, &args![this.byte_add(0x14)]);
-    e.set(this, CombatCoverLocation::iCoverLocationKey, 0);
-    e.set(
-        this,
-        CombatCoverLocation::iCoverLocationLastMovedTimeStamp,
-        -1,
-    );
+    e.set(this, CombatCoverLocation::cover_location_key, 0);
+    e.set(this, CombatCoverLocation::last_moved_time_stamp, -1);
     typed_call!(
         FAMILY,
         0x006d_3280,
@@ -564,16 +570,16 @@ pub fn set_cover_points(
     copy_point(
         e,
         Ptr::new(left.addr()),
-        this.at(PathingCoverLocation::left_vertex),
+        this.at(PathingCoverLocation::point_28),
     );
     copy_point(
         e,
         Ptr::new(right.addr()),
-        this.at(PathingCoverLocation::right_vertex),
+        this.at(PathingCoverLocation::point_34),
     );
     copy_point(
         e,
         Ptr::new(direction.addr()),
-        this.at(PathingCoverLocation::edge_direction),
+        this.at(PathingCoverLocation::point_40),
     );
 }

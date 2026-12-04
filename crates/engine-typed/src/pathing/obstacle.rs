@@ -3,6 +3,8 @@
 //! `Operations` array's constructor and destructors, and the manager's performance-timer byte
 //! address.
 
+use super::navmesh_util_maps;
+
 use super::layout::{NavMeshInfo, SimpleArray};
 use super::{arrays, navmesh, search, FAMILY};
 use engine_core::ptr::Ptr;
