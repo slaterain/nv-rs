@@ -42008,6 +42008,7 @@ fn req_avoid_array_set_size() {
         requests::avoid_array_set_size(Ptr, u32, u8)
     ))
     .common()
+    .goes_by_address(&[0x00ec_7230])
     .plain(0x006e_3ad0)
     .inputs(&[
         Input::Of(&[0, 1, 2, 3, 4, 5, 7, 8, 9, 16, 32]),
