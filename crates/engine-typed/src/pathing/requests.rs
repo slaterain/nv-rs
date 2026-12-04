@@ -596,12 +596,6 @@ pub fn opt_load(e: &mut Engine, this: Ptr<PathingRequestOptimalLocation>, buffer
     e.call(LOAD_BYTES, &args![buffer, base + 0xb4, 4u32]);
 }
 
-const SAVE_FORM_ID: u32 = 0x0086_5df0;
-const LOOKUP_FORM: u32 = 0x0048_39c0;
-/// `006d2c00` (`thiscall`): sets bit 1 (`2`) of a location's `uiFlags` (+0x26).
-const LOCATION_SET_FLAG: u32 = 0x006d_2c00;
-const SET_BC: u32 = 0x006e_4320;
-
 // ---- The `PathingRequest` base (the pathingrequest unit) and the avoid-node array ----
 //
 // `PathingRequest` (Xbox PDB, 0xB0 bytes) offsets, as the PC code uses them: `Origin` +0xC and

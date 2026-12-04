@@ -38,7 +38,6 @@ const CHILDREN_COUNT_SHALLOW: u32 = 0x0045_3470;
 const CHILDREN_AT: u32 = 0x0043_b4a0;
 const OBSTACLE_TASK_ADD_OPERATION: u32 = 0x006c_7a30;
 const NAVMESH_ARRAY_CTOR: u32 = 0x006c_6c60;
-const NAVMESH_ARRAY_DTOR: u32 = 0x006c_6ce0;
 
 /// The `NavMeshObstacleManager` field offsets.
 const QUEUED_REFS_TO_ADD: u32 = 0x2c;

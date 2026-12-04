@@ -453,9 +453,3 @@ pub fn grid_setup(e: &mut Engine, this: Ptr<NavMeshGrid>, min: Ptr, max: Ptr, tr
     };
     e.set(this, NavMeshGrid::cells, grid);
 }
-
-/// `0069aeb0(list, compare)`: sorts the list with the compare function.
-const LIST_SORT: u32 = 0x0069_aeb0;
-
-/// `0069add0(list, index, keep_order)`: removes element `index`.
-const LIST_REMOVE_AT: u32 = 0x0069_add0;

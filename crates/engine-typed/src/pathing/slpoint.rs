@@ -41,15 +41,10 @@ const POINT3_SUBTRACT: u32 = 0x0045_78c0;
 const UNIT_CROSS: u32 = 0x0053_d1a0;
 /// The vector (`011a9484`) the segment is crossed with.
 const UP: u32 = 0x011a_9484;
-/// `006dd0d0` (`RET 8`: position, location): a `PathingLocation` constructor from a position and
-/// another location.
-const LOCATION_FROM: u32 = 0x006d_d0d0;
 /// `006d7350` (cdecl, four words): whether the straight line between two locations is clear (AL).
 const STRAIGHT_LINE: u32 = 0x006d_7350;
 /// `005c3420` (`RET 4`: out): a location's position into `out`; returns `out`.
 const LOCATION_POSITION: u32 = 0x005c_3420;
-/// `00697440` (`RET 8`: triangle, out): a point of a triangle for the search into `out`.
-const TRIANGLE_POINT: u32 = 0x0069_7440;
 /// `0068f160` (`RET 0x10`: triangle, three outs): the addresses of a triangle's three vertex
 /// positions.
 const TRIANGLE_VERTICES: u32 = 0x0068_f160;
@@ -57,9 +52,6 @@ const TRIANGLE_VERTICES: u32 = 0x0068_f160;
 const UNITIZE_GET_LENGTH: u32 = 0x0045_7910;
 /// `004e4450` (cdecl, a float; ST0): rounds up.
 const ROUND_UP: u32 = 0x004e_4450;
-/// `00697730` (`RET 0x14`: triangle, point, height out, two floats): the height of a point over
-/// a triangle (AL).
-const TRIANGLE_HEIGHT: u32 = 0x0069_7730;
 /// `004e7560`: a 2D vector's length (ST0).
 const POINT2_LENGTH: u32 = 0x004e_7560;
 /// The `double` under which the segment counts as too short (`01032980`) and the `double` then
