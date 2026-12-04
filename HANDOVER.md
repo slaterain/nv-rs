@@ -38,9 +38,9 @@ What those pages don't say yet:
 
 Start with the [Start here](NATIVE-BATCHES.md#start-here) list of NATIVE-BATCHES.md: it names the
 batches holding the functions the game calls most often, and how a crowded frame's time was shared
-out (measured 2026-11-20 on an older build). Its call counts come from older builds, so run
-`native-batches -- show <batch ID>` before claiming; a pull request of its own running
-`native-batches -- write` brings the file's counts up to date.
+out (measured 2026-11-20 on an older build). Its call counts come from older builds and `write`
+keeps that list as it is, so run `native-batches -- show <batch ID>` before claiming; a pull
+request of its own running `native-batches -- write` brings the batches' counts up to date.
 
 Four areas were being worked on, one batch at a time, hottest first. Here is where each stopped and
 what it would have done next. `native-batches -- find <address>` names a function's batch and says
@@ -90,17 +90,19 @@ counts, not timings):
 `crates/engine-typed/src/scene/`, tests `typed_dispatch.rs` and
 `crates/engine/tests/typed_dispatch/`). Stopped after #1373 (batch 11, 27 functions in
 `scene/frame.rs`: list steps, getters, counted pointer stores, the culling processes' destructors,
-the renderer's size and viewport, the image space textures). The alpha grouping pair `00b63500`
-and `00b63090` (bs-028) stays by address: the parallel culling walk takes it over, and its test
-failed when the pair joined the family. Next, by estimated calls a frame:
+the renderer's size, the camera's viewport, the image space textures). The alpha grouping pair
+`00b63500` and `00b63090` (bs-028) stays by address: the parallel culling walk takes it over, and
+its test failed when the pair joined the family. Next, by calls a frame estimated from the street's
+2026-11-16 profile:
 
 - the form type getter `00401170` (unplaced-a-002), about 1,500 calls a frame;
 - the empty debug print `00a29680` (gamebryo-049), about 280;
-- the heap's allocate and free, `00aa3e40` and `00aa4060`, about 220 each. No crate has a
-  translated function for them, so they need a family of their own;
-- 13 calls by address to batch 11's functions are left in other families (process lists, compass,
-  HUD idle, reflection target, draw packing, shader tasks, zero vector). They behave the same;
-  switch them to direct calls;
+- at least 17 calls by address to batch 11's functions are left in other families (process lists,
+  compass, HUD idle, reflection target, draw packing, shader tasks, zero vector; among them
+  `007d6bb0`, `00891170` and compass's `0057cbe0`), and batch 10's members are still reached by
+  address from many families (ai, game_update, draw, render passes, facegen, forms, interface and
+  more; search them for `e.call` to batch 10's addresses). They behave the same, since the calls
+  are routed to the scene code; switch them to direct calls when you touch those files;
 - `UpdateBSTreeNode` `0066c160` (env-016);
 - the angle helpers `004b13c0`, `004b1480`, `004b15e0` (forms-012);
 - `GetTransitionValues` `00b0c8d0` and the leaf geometry `00b0ad00` (speedtree-007). Issue #1328

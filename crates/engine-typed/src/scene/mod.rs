@@ -155,8 +155,8 @@ pub const SWITCHED_CALLEES: &[u32] = &[
     0x00ba_39a0,
     0x00ba_3a00,
     0x00ba_3cb0,
-    // Also in this family: the camera stamp in the frustum test, the shared zero vector, the save
-    // queue's flag compare.
+    // The dispatch family calls these three: the camera stamp in the frustum test, the shared zero
+    // vector, the save queue's flag compare.
     0x0082_5c00,
     0x0045_8b20,
     0x0082_2510,
