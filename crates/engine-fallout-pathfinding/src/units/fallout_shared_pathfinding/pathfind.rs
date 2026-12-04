@@ -9634,9 +9634,10 @@ mod tests {
             assert_eq!(calls_to(&log, BASE_SOLVER_RUN), vec![vec![solver]]);
             // Destroyed after the run: the member at +0x24, then +0x14.
             let run = position_of(&log, BASE_SOLVER_RUN).unwrap();
-            assert_eq!(log[run + 1], (NAVMESH_LIST_DESTRUCT, vec![solver + 0x24]));
+            assert_eq!(log[run + 1], (0x006d_0b80, vec![solver]));
+            assert_eq!(log[run + 2], (NAVMESH_LIST_DESTRUCT, vec![solver + 0x24]));
             assert_eq!(
-                log[run + 2],
+                log[run + 3],
                 (BASE_SOLVER_MEMBER_DESTRUCT, vec![solver + 0x14])
             );
         }
@@ -11611,7 +11612,10 @@ mod tests {
         let search = e.mem.alloc(0x2100);
         set_point(&mut e, search + 0x20cc, [4.0, 5.0, 6.0]);
         let out = e.mem.alloc(12);
-        fn_006d3ff0(&mut e, Ptr::new(search), Ptr::new(out));
+        e.call(
+            0x006d_3ff0,
+            &args![Ptr::<()>::new(search), Ptr::<()>::new(out)],
+        );
         assert_eq!(point(&e, out), [4.0, 5.0, 6.0]);
     }
 
@@ -12547,12 +12551,16 @@ mod tests {
         // Without a place for the distance it is not computed.
         e.mem.set_f32(length, 5.0);
         e.call_log = Some(vec![]);
-        assert!(fn_006d62c0(
-            &mut e,
-            Ptr::new(from),
-            Ptr::new(to),
-            Ptr::new(0)
-        ));
+        assert!(e
+            .call(
+                0x006d_62c0,
+                &args![
+                    Ptr::<()>::new(from),
+                    Ptr::<()>::new(to),
+                    Ptr::<()>::new(0u32)
+                ]
+            )
+            .bool());
         assert!(calls_to(&log_of(&mut e), POINT3_LENGTH).is_empty());
 
         // Only the second resolves: failure.
@@ -12904,7 +12912,10 @@ mod tests {
         let node = e.mem.alloc(0x14);
         let position = e.mem.alloc(12);
         set_point(&mut e, position, [1.0, 2.0, 3.0]);
-        fn_006d61b0(&mut e, Ptr::new(node), Ptr::new(position));
+        e.call(
+            0x006d_61b0,
+            &args![Ptr::<()>::new(node), Ptr::<()>::new(position)],
+        );
         assert_eq!(point(&e, node + 8), [1.0, 2.0, 3.0]);
     }
 
@@ -13381,7 +13392,11 @@ mod tests {
         let mut e = engine();
         let request = accessor_request(&mut e);
         let out = e.mem.alloc(12);
-        assert_eq!(fn_006d6d60(&mut e, request, Ptr::new(out)), Ptr::new(out));
+        assert_eq!(
+            e.call(0x006d_6d60, &args![request, Ptr::<()>::new(out)])
+                .u32(),
+            out
+        );
         assert_eq!(point(&e, out), [1.0, 2.0, 3.0]);
     }
 
@@ -13389,14 +13404,14 @@ mod tests {
     fn cover_request_crouch_height_is_read() {
         let mut e = engine();
         let request = accessor_request(&mut e);
-        assert_eq!(fn_006d6d90(&mut e, request), 64.5);
+        assert_eq!(e.call(0x006d_6d90, &args![request]).f32(), 64.5);
     }
 
     #[test]
     fn cover_request_can_crouch_is_read() {
         let mut e = engine();
         let request = accessor_request(&mut e);
-        assert_eq!(fn_006d6db0(&mut e, request), 1);
+        assert_eq!(e.call(0x006d_6db0, &args![request]).u8(), 1);
     }
 
     #[test]
@@ -14212,23 +14227,31 @@ mod tests {
         // Neither location resolves: success, and no length is computed.
         e.register(LOCATION_RESOLVE_CLOSEST, |_, _| ret(0));
         e.call_log = Some(vec![]);
-        assert!(fn_006d62c0(
-            &mut e,
-            Ptr::new(from),
-            Ptr::new(to),
-            Ptr::new(0)
-        ));
+        assert!(e
+            .call(
+                0x006d_62c0,
+                &args![
+                    Ptr::<()>::new(from),
+                    Ptr::<()>::new(to),
+                    Ptr::<()>::new(0u32)
+                ]
+            )
+            .bool());
         assert!(calls_to(&log_of(&mut e), POINT3_LENGTH).is_empty());
         // The second resolves alone: failure.
         e.register_double(LOCATION_RESOLVE_CLOSEST, move |_, a| {
             ret((a[0] == to) as u32)
         });
-        assert!(!fn_006d62c0(
-            &mut e,
-            Ptr::new(from),
-            Ptr::new(to),
-            Ptr::new(0)
-        ));
+        assert!(!e
+            .call(
+                0x006d_62c0,
+                &args![
+                    Ptr::<()>::new(from),
+                    Ptr::<()>::new(to),
+                    Ptr::<()>::new(0u32)
+                ]
+            )
+            .bool());
     }
 
     #[test]

@@ -2309,3 +2309,23 @@ pub mod navmesh_util_repair;
 pub mod navmesh_info_map;
 
 pub mod navmesh_loadsave;
+
+pub mod pathfind_array_deleters;
+
+pub mod pathfind_array_entries;
+
+pub mod pathfind_cover_arrays;
+
+pub mod pathfind_cover_objects;
+
+pub mod pathfind_los_fields;
+
+pub mod pathfind_misc;
+
+pub mod pathfind_request_fields;
+
+pub mod pathfind_solvers_a;
+
+pub mod pathfind_solvers_b;
+
+pub mod pathfind_solvers_c;

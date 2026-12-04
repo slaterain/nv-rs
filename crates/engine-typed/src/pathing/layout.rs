@@ -234,10 +234,65 @@ image! {
         0x0 value: f32,
     }
 
-    /// `PathingRequest` (Xbox PDB), as far as its radius.
-    pub struct PathingRequest / PathingRequestImage: 0x6c {
+    /// `PathingRequest` (Xbox PDB), as far as its radii.
+    pub struct PathingRequest / PathingRequestImage: 0x78 {
         0x00 head: [u32; 26],
         0x68 radius: f32,
+        0x6c head_6c: [u32; 2],
+        0x74 target_radius: f32,
+    }
+
+    /// `PathingRequestCoveredMove` (Xbox PDB), 0x10C bytes: a `PathingRequest` and the cover
+    /// pointers, as far as this family reads them.
+    pub struct PathingRequestCoveredMove / PathingRequestCoveredMoveImage: 0x10c {
+        0x00 head: [u32; 0x32],
+        0xc8 cover_location: Inline<NiPoint3> = NiPoint3Image,
+        0xd4 head_d4: [u32; 0xc],
+        0x104 pCombatCoverLocation: u32,
+        0x108 pCombatCoverSearchInfo: u32,
+    }
+
+    /// `PathingCoverLocation` (Xbox PDB), 0x54 bytes: a `PathingLocation` and three points.
+    pub struct PathingCoverLocation / PathingCoverLocationImage: 0x54 {
+        0x00 head: [u32; 0xa],
+        0x28 left_vertex: Inline<NiPoint3> = NiPoint3Image,
+        0x34 right_vertex: Inline<NiPoint3> = NiPoint3Image,
+        0x40 edge_direction: Inline<NiPoint3> = NiPoint3Image,
+        0x4c tail: [u32; 2],
+    }
+
+    /// `CoverReservationInfo` (Xbox PDB): six bytes of flags.
+    pub struct CoverReservationInfo / CoverReservationInfoImage: 0x6 {
+        0x0 flags: [u8; 6],
+    }
+
+    /// `CombatCoverLocation` (Xbox PDB), 0x78 bytes.
+    pub struct CombatCoverLocation / CombatCoverLocationImage: 0x78 {
+        0x00 bDirtyFlag: bool,
+        0x01 bReserved: bool,
+        0x02 cCoverHeight: u8,
+        0x03 pad_3: u8,
+        0x04 iLocation: i32,
+        0x08 cover_search_target: Inline<NiPoint3> = NiPoint3Image,
+        0x14 cover_location: Inline<PathingCoverLocation> = PathingCoverLocationImage,
+        0x68 iCoverLocationKey: i32,
+        0x6c iCoverLocationLastMovedTimeStamp: i32,
+        0x70 reservation_info: Inline<CoverReservationInfo> = CoverReservationInfoImage,
+    }
+
+    /// `PathingLOSMap` (Xbox PDB), as far as this family reads it: the triangle scores and the
+    /// navmesh array.
+    pub struct PathingLOSMap / PathingLOSMapImage: 0x40 {
+        0x00 head: [u32; 6],
+        0x18 pTriangleScores: u32,
+        0x1c navmeshes: Inline<SimpleArray> = SimpleArrayImage,
+        0x2c tail: [u32; 5],
+    }
+
+    /// `PathingLOSGridMap` (Xbox PDB), as far as its radius.
+    pub struct PathingLOSGridMap / PathingLOSGridMapImage: 0x48 {
+        0x00 head: [u32; 0x11],
+        0x44 fRadius: f32,
     }
 
     /// `PathingRequestSafeStraightLine` (Xbox PDB), 0xBC bytes: a `PathingRequestClosePoint`
