@@ -2,17 +2,14 @@
 //! obstacle-undo removal, and the embedded-list destructor.
 
 use super::layout::NavMeshTriangle;
-use super::{search, FAMILY};
+use super::{search, simple_arrays, FAMILY};
 use engine_core::ptr::Ptr;
-use engine_core::{args, typed_call, Engine};
+use engine_core::{typed_call, Engine};
 
 /// The packed edge bits of `TriangleFlags` (mask `0x0FFF0000`).
 const PACKED_EDGE_BITS: u32 = 0x0fff_0000;
 /// The three-bit type field of the word at `+0xC` (bits 13 to 15).
 const TYPE_FIELD: u32 = 0xe000;
-
-/// Callees.
-const UNDO_REMOVE: u32 = 0x0069_b120;
 
 /// The obstacle undo array (+0xD0) and the embedded lists (+0x18, +8).
 const UNDO_ARRAY: u32 = 0xd0;
@@ -47,7 +44,11 @@ pub fn triangle_type(e: &mut Engine, this: Ptr) -> u32 {
 // Typed from 00699590
 /// Removes one item from the obstacle undo array (+0xD0) at `index`.
 pub fn undo_remove(e: &mut Engine, this: Ptr, index: u32) {
-    e.call(UNDO_REMOVE, &args![this.addr() + UNDO_ARRAY, index, 1u32]);
+    typed_call!(
+        FAMILY,
+        0x0069_b120,
+        simple_arrays::remove_dwords(e, Ptr::new(this.addr() + UNDO_ARRAY), index, 1)
+    );
 }
 
 // Typed from 0069a7d0
