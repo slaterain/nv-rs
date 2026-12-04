@@ -10305,9 +10305,8 @@ pub fn ni_dx9_renderer_lock_dynamic_texture(
         return 0;
     }
     e.with_stack(8, |e, locked| {
-        let result = e
-            .vcall(surface, 0x4c, &args![0u32, locked, 0u32, flags])
-            .i32();
+        let result =
+            engine_core::native_draw::lock_rect(e, surface, 0, locked.addr(), 0, flags).i32();
         if result < 0 {
             let text = e.call(ERROR_STRING_00E89D50, &args![result]).u32();
             e.call(REPORT_00A29680, &args![LOCK_FAILED_010ED96C, text]);
@@ -10347,7 +10346,7 @@ pub fn ni_dx9_renderer_unlock_dynamic_texture(
     if surface == 0 {
         return false;
     }
-    let result = e.vcall(surface, 0x50, &args![0u32]).i32();
+    let result = engine_core::native_draw::unlock_rect(e, surface, 0).i32();
     if result < 0 {
         let text = e.call(ERROR_STRING_00E89D50, &args![result]).u32();
         e.call(REPORT_00A29680, &args![UNLOCK_FAILED_010ED9E4, text]);

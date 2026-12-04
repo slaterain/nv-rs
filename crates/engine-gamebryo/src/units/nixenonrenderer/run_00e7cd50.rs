@@ -402,11 +402,12 @@ const NI_DX9_TEXTURE_BUFFER_DATA_VTABLE: u32 = 0x010e_efbc;
 const NI_DX9_2D_BUFFER_DATA_VTABLE: u32 = 0x010e_eed4;
 const NI_DX9_ADDITIONAL_DEPTH_STENCIL_BUFFER_DATA_VTABLE: u32 = 0x010e_f184;
 
-/// A COM pointer at `at` released (its slot 8) and cleared when set.
+/// A COM pointer at `at` released (its slot 8; a native texture or level through
+/// `engine_core::native_draw`) and cleared when set.
 fn release_and_clear(e: &mut Engine, at: u32) {
     let held = e.mem.u32(at);
     if held != 0 {
-        e.vcall(held, 8, &args![]);
+        engine_core::native_draw::release(e, held);
         e.mem.set_u32(at, 0);
     }
 }
@@ -475,6 +476,7 @@ const ERROR_STRING_00E89D50: u32 = 0x00e8_9d50;
 const TEXTURE_BUFFER_FAILED_010EF028: u32 = 0x010e_f028;
 const DEPTH_BUFFER_FAILED_010EF1F0: u32 = 0x010e_f1f0;
 /// `IDirect3DTexture9::GetSurfaceLevel` (slot 0x48), by the interface's slot order.
+#[cfg(test)]
 const GET_SURFACE_LEVEL: u32 = 0x48;
 
 /// The multisample type stored for a buffer's sample kind (the `switch` on 1, 2, 3).
@@ -516,19 +518,16 @@ pub fn fn_00e7d250(e: &mut Engine, texture: u32, group_out: Ptr, kind: u32, word
         0
     };
     e.mem.set_u32(data.wrapping_add(0x20), texture);
+    // A rendered texture not drawn into is the renderer's own (native drawing): its count, level
+    // and description go through `engine_core::native_draw` (any other object's slots as before).
     if texture != 0 {
-        e.vcall(texture, 4, &args![]);
+        engine_core::native_draw::add_ref(e, texture);
     }
     e.mem.set_u32(data.wrapping_add(0x10), kind);
     e.mem
         .set_u32(data.wrapping_add(0x1c), multisample_type(kind));
-    let result = e
-        .vcall(
-            texture,
-            GET_SURFACE_LEVEL,
-            &args![0u32, data.wrapping_add(0x14)],
-        )
-        .i32();
+    let result =
+        engine_core::native_draw::surface_level(e, texture, 0, data.wrapping_add(0x14)).i32();
     e.mem.set_u32(data.wrapping_add(0x18), word);
     if result < 0 {
         let name = e.call(ERROR_STRING_00E89D50, &args![result]).u32();
@@ -541,7 +540,7 @@ pub fn fn_00e7d250(e: &mut Engine, texture: u32, group_out: Ptr, kind: u32, word
     }
     e.with_stack(0x20, |e, desc| {
         let surface = e.mem.u32(data.wrapping_add(0x14));
-        if e.vcall(surface, GET_DESC, &args![desc]).i32() < 0 {
+        if engine_core::native_draw::surface_desc(e, surface, desc.addr()).i32() < 0 {
             e.vcall(data, 0, &args![1u32]);
             return 0;
         }

@@ -786,10 +786,6 @@ const NI_ALLOC: u32 = 0x00aa_1070;
 const STRLEN: u32 = 0x00ec_6130;
 const STRCPY_S: u32 = 0x00ec_65a6;
 const STRICMP: u32 = 0x00ec_68e4;
-/// The Direct3D texture slots the frame texture set uses: `LockRect` (`+0x4C`: level,
-/// locked rectangle, rectangle, flags) and `UnlockRect` (`+0x50`: level).
-const LOCK_RECT: u32 = 0x4c;
-const UNLOCK_RECT: u32 = 0x50;
 
 // Translated from 00ebfd20 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Unnamed in the engine map (`cdecl`, one word): the frame texture set's release. With a
@@ -803,7 +799,7 @@ pub fn fn_00ebfd20(e: &mut Engine, set: Ptr) {
             let slot = e.mem.u32(at + 0x40).wrapping_add(i.wrapping_mul(4));
             let texture = e.mem.u32(slot);
             if texture != 0 {
-                e.vcall(texture, 8, &args![]);
+                engine_core::native_draw::release(e, texture);
             }
             i = i.wrapping_add(1);
         }
@@ -839,9 +835,7 @@ pub fn fn_00ebfda0(
             let texture = e
                 .mem
                 .u32(e.mem.u32(at + 0x40).wrapping_add(cursor.wrapping_mul(4)));
-            let r = e
-                .vcall(texture, LOCK_RECT, &args![0u32, rect, 0u32, 0u32])
-                .i32();
+            let r = engine_core::native_draw::lock_rect(e, texture, 0, rect, 0, 0).i32();
             // D3DLOCKED_RECT: Pitch at +0, pBits at +4.
             (r >= 0).then(|| (e.mem.u32(rect + 4), e.mem.u32(rect)))
         });
@@ -902,7 +896,7 @@ pub fn fn_00ebff00(e: &mut Engine, set: Ptr) -> u32 {
         .wrapping_add(cursor.wrapping_mul(4))
         .wrapping_sub(4);
     let texture = e.mem.u32(slot);
-    e.vcall(texture, UNLOCK_RECT, &args![0u32]).u32()
+    engine_core::native_draw::unlock_rect(e, texture, 0).u32()
 }
 
 // Translated from 00ec1570 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2051,6 +2045,59 @@ mod n083_tests {
         });
         assert_eq!(next_tile(&mut e, set, out), 0);
         assert_eq!(e.mem.u32(set + 0x14), 0);
+    }
+
+    /// Stage 4, PR 4.3: the movie's native tiles (made by the renderer, `00ebf7d0`) are locked,
+    /// unlocked and given back through the layer, an old texture through its own slots.
+    #[test]
+    fn native_tiles_are_locked_unlocked_and_given_back_through_the_layer() {
+        use engine_core::native_draw::{testing, NewTexture};
+        let mut e = Engine::new();
+        e.register(MEMORY_DEALLOCATE, |_, _| Ret::default());
+        e.register(0x0300_1008, |_, _| Ret::default());
+        testing::native_on();
+        let tile = NewTexture {
+            cube: false,
+            width: 64,
+            height: 64,
+            levels: 1,
+            usage: 0x200,
+            format: 0x15,
+            pool: 0,
+            shared: 0,
+        };
+        let native = testing::native_texture(&mut e, tile);
+        let old = texture(&mut e);
+        let set = e.mem.alloc(0x44);
+        let array = e.mem.alloc(8);
+        e.mem.set_u32(array, native);
+        e.mem.set_u32(array + 4, old);
+        e.mem.set_u32(set + 0x20, 2);
+        e.mem.set_u32(set + 0x24, 2);
+        e.mem.set_u32(set + 0x28, 1);
+        e.mem.set_u32(set + 0x3c, 64);
+        e.mem.set_u32(set + 0x40, array);
+        let out = e.mem.alloc(0x18);
+        e.call_log = Some(vec![]);
+        assert_eq!(next_tile(&mut e, set, out), 1);
+        assert_eq!(e.mem.u32(out), e.mem.u32(native + 8), "the tile's bytes");
+        assert_eq!(e.mem.u32(out + 4), 0x100, "its pitch");
+        assert_eq!(e.call(0x00eb_ff00, &args![set]).u32(), 0);
+        e.call(0x00eb_fd20, &args![set]);
+        engine_core::native_draw::resources_for_tests(None);
+        let taken = testing::taken();
+        assert_eq!(taken.len(), 3, "{taken:?}");
+        assert!(
+            taken[0].starts_with("Lock") && taken[1].starts_with("Unlock"),
+            "{taken:?}"
+        );
+        assert_eq!(taken[2], format!("release {native:#x} -> 0"));
+        assert!(calls_to(&e, 0x0300_104c).is_empty() && calls_to(&e, 0x0300_1050).is_empty());
+        assert_eq!(
+            calls_to(&e, 0x0300_1008),
+            [vec![old]],
+            "the old one through its slot"
+        );
     }
 
     #[test]
