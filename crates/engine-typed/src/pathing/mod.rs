@@ -46,6 +46,11 @@ use layout::{
 };
 use raycast::{PathingSearchRayCast, RayCastPath, RayCastPathRequest};
 
+pub mod builder_segments;
+pub mod builder_path;
+pub mod builder_detail;
+pub mod builder_build;
+pub mod builder_arrays;
 pub mod navmesh_util_repair;
 pub mod navmesh_util_query;
 pub mod navmesh_util_maps;
@@ -1711,5 +1716,44 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0069_b8a0, vertex_map::map_item_new(Ptr) -> Ptr),
         entry!(0x006b_c8e0, obstacle_cutter::cutter_prepare(Ptr, Ptr, Ptr) -> bool),
         entry!(0x006b_d040, obstacle_cutter::cutter_add_obstacle(Ptr)),
+        entry!(0x006c_94c0, builder_build::build_nav_mesh_info_path(Ptr<pathbuilder::PathBuilder>, u32, u32) -> bool),
+        entry!(0x006c_9b20, builder_build::build_teleport_door_path(Ptr<pathbuilder::PathBuilder>) -> bool),
+        entry!(0x006c_e7e0, builder_build::add_virtual_pathing_node(u32, u32, u32) -> u32),
+        entry!(0x006c_e8b0, builder_build::build_nav_mesh_info_path_in_space(Ptr<pathbuilder::PathBuilder>, u32, u32, u32, u32) -> bool),
+        entry!(0x006c_a0e0, builder_segments::build_detailed_path(Ptr<pathbuilder::PathBuilder>, u32, i32) -> bool),
+        entry!(0x006c_a500, builder_segments::split_segments(Ptr<pathbuilder::PathBuilder>, u32) -> bool),
+        entry!(0x006c_a850, builder_segments::build_segments(Ptr<pathbuilder::PathBuilder>, u32) -> bool),
+        entry!(0x006c_aa40, builder_segments::segment_start_location(Ptr<pathbuilder::PathBuilder>, i32, u32, u32) -> i32),
+        entry!(0x006c_ac70, builder_segments::node_has_flag_2(u32) -> bool),
+        entry!(0x006c_ac90, builder_segments::segment_end_location(Ptr<pathbuilder::PathBuilder>, i32, u32, u32) -> i32),
+        entry!(0x006c_b050, builder_segments::build_path_to_valid_nav_mesh_triangle(Ptr<pathbuilder::PathBuilder>, u32, u32, bool, u32) -> i32),
+        entry!(0x006c_b3a0, builder_segments::ray_cast_request_new(u32) -> u32),
+        entry!(0x006c_b4c0, builder_segments::build_straight_path_using_ray_casts(Ptr<pathbuilder::PathBuilder>, u32, u32, u32) -> i32),
+        entry!(0x006c_b6a0, builder_segments::pull_end_onto_edge(Ptr<pathbuilder::PathBuilder>, u32, u32, u32) -> bool),
+        entry!(0x006c_b900, builder_segments::edge_copy(u32, u32) -> u32),
+        entry!(0x006c_b950, builder_path::build_segment(Ptr<pathbuilder::PathBuilder>, u32, u32) -> bool),
+        entry!(0x006c_c560, builder_path::set_teleport_door(u32, u32)),
+        entry!(0x006c_c5a0, builder_path::set_door_flag(u32, bool)),
+        entry!(0x006c_c5e0, builder_path::build_navmesh_part(Ptr<pathbuilder::PathBuilder>, u32, u32, u32, u32) -> i32),
+        entry!(0x006c_ec40, builder_path::build_plain_segment(Ptr<pathbuilder::PathBuilder>, u32, u32) -> bool),
+        entry!(0x006c_d1f0, builder_detail::direct_line(Ptr<pathbuilder::PathBuilder>, u32, u32) -> bool),
+        entry!(0x006c_d5a0, builder_detail::water_filter_new(u32) -> u32),
+        entry!(0x006c_d650, builder_detail::los_filter_new(u32) -> u32),
+        entry!(0x006c_d670, builder_detail::run_navmesh_search(Ptr<pathbuilder::PathBuilder>, u32, u32, u32, u32, u32, u32, u32) -> bool),
+        entry!(0x006c_d880, builder_detail::set_search_word(u32, u32)),
+        entry!(0x006c_d8a0, builder_detail::smooth(Ptr<pathbuilder::PathBuilder>, u32, u32, u32, u32, u32) -> bool),
+        entry!(0x006c_de50, builder_detail::entry_location(Ptr<pathbuilder::PathBuilder>, u32, u32, u32) -> bool),
+        entry!(0x006c_e2d0, builder_detail::exit_location(Ptr<pathbuilder::PathBuilder>, u32, u32, u32) -> bool),
+        entry!(0x006c_ed60, builder_arrays::ret_true(u32, u32, u32, u32, u32) -> bool),
+        entry!(0x006c_ed70, builder_arrays::first_space(Ptr<SimpleArray>) -> u32),
+        entry!(0x006c_ed90, builder_arrays::last_space(Ptr<SimpleArray>) -> u32),
+        entry!(0x006c_edb0, builder_arrays::last_link(Ptr<SimpleArray>) -> u32),
+        entry!(0x006c_edd0, builder_arrays::last_location(u32) -> u32),
+        entry!(0x006c_edf0, builder_arrays::first_edge(Ptr<SimpleArray>) -> u32),
+        entry!(0x006c_ee10, builder_arrays::edge_element(Ptr<SimpleArray>, u32) -> u32),
+        entry!(0x006c_ee30, builder_arrays::reserve_spaces(Ptr<SimpleArray>, u32)),
+        entry!(0x006c_eea0, builder_arrays::reserve_links(Ptr<SimpleArray>, u32)),
+        entry!(0x006c_ef10, builder_arrays::virtual_node_add_slot(Ptr<SimpleArray>) -> u32),
+        entry!(0x006c_efa0, builder_arrays::clear_virtual_nodes(Ptr<SimpleArray>, bool)),
     ]
 }

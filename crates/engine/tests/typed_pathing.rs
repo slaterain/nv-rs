@@ -24,8 +24,7 @@ use engine_typed::pathing::{
     obstacle_manager, obstacle_ops, pathbuilder, pathfind, pathfind_accessors, point, pov,
     pov_arrays, pov_search, pov_search_misc, raycast, request, requests, search, search_variants,
     slpoint, smoother, smoother_arrays, smoother_pov, solution, task_messages, teleport,
-    teleport_door, triangle, virtual_node, info_search, pathfind_cover, pathfind_dispatch, pathfind_paths, pathfind_points, pathfind_query, pathfind_solvers, lock_free_queue, manager_arrays, obstacle_lists, obstacle_maps, obstacle_task, tasklet, navmesh_util_edges, navmesh_util_grid, navmesh_util_maps, navmesh_util_repair, obstacle_cutter, simple_arrays, vertex_map};
-
+    teleport_door, triangle, virtual_node, info_search, pathfind_cover, pathfind_dispatch, pathfind_paths, pathfind_points, pathfind_query, pathfind_solvers, lock_free_queue, manager_arrays, obstacle_lists, obstacle_maps, obstacle_task, tasklet, navmesh_util_edges, navmesh_util_grid, navmesh_util_maps, navmesh_util_repair, obstacle_cutter, simple_arrays, vertex_map, builder_arrays, builder_build, builder_detail, builder_path, builder_segments};
 use std::cell::Cell;
 
 /// Where the test's virtual functions are registered: past `.text`, one per vtable slot.
@@ -1148,6 +1147,8 @@ impl Common for Diff {
             .family(&leaf::LEAVES)
             // The native square root takes `FSQRT` where the translation calls the C runtime's `sqrt`.
             .ignore_calls(&[0x00ec_6054])
+            // The array clear the pathing family's typed calls reach is in the dispatch family.
+            .goes_by_address(&[0x0084_54f0])
             .max_calls(MAX_CALLS)
     }
 
@@ -16555,9 +16556,8 @@ fn pb_prepare() {
         .inputs(&[
             Input::Of(&[0, 3]),    // the virtual-node count
             Input::Of(&[0, 0x77]), // the best navmesh info
-            Input::Of(&[1, 0]),    // 006c94c0 builds the info path
-            Input::Of(&[1, 0]),    // 006c9b20 builds the teleport door path
-            Input::Of(&[1, 0]),    // 006ca0e0's answer
+            Input::Of(&[1, 0]),    // the info search's answer (`006c94c0` builds the info path)
+            Input::Of(&[1, 0]),    // the door search's answer (`006c9b20` builds the path)
             Input::Of(&[0, 9]),    // the origin's worldspace
             Input::Of(&[0, 9]),    // the destination's worldspace
             Input::Of(&[0, 1]),    // the destination's cell differs
@@ -16573,7 +16573,6 @@ fn pb_prepare() {
                 case.word(4),
                 case.word(5),
                 case.word(6),
-                case.word(7),
             );
             vec![this]
         })
@@ -38900,4 +38899,1325 @@ fn oc_cutter_add_obstacle() {
         .run()
         .assert_same();
     }
+}
+
+// ---- PathBuilder batch 26a (run_006c8d00's later functions) ----
+
+/// A scratch page the setting lookups answer from: the byte at `SETTINGS + (id & 0xff)`, the
+/// float at `SETTINGS_F + 4 * (id & 0xff)`.
+const SETTINGS: u32 = 0x0500_0000;
+
+const SETTINGS_F: u32 = 0x0501_0000;
+
+/// Maps and sets the globals batch 26a's functions read, and stands in the setting lookups.
+fn pb26_globals(e: &mut Engine) {
+    stand_ins(e);
+    for page in [
+        0x0104_e000,
+        0x0104_f000,
+        0x0102_8000,
+        0x0106_c000,
+        0x011a_9000,
+        0x011d_6000,
+        0x011d_7000,
+        0x011f_4000,
+        0x0106_d000,
+    ] {
+        e.map(page, 0x1000);
+    }
+    e.map(SETTINGS, 0x1000);
+    e.map(SETTINGS_F, 0x1000);
+    e.register(0x0040_8d60, |_, a| ret(SETTINGS + (a[0] & 0xff)));
+    e.register(0x0040_3e20, |_, a| ret(SETTINGS_F + 4 * (a[0] & 0xff)));
+    // `double`/`float` constants the code reads.
+    e.mem.set_u64(0x0106_b9f0, (-100.0f64).to_bits()); // HEIGHT_LOW
+    e.mem.set_u64(0x0104_ed58, 100.0f64.to_bits()); // HEIGHT_HIGH
+    e.mem.set_u64(0x0101_7a10, 100.0f64.to_bits()); // TANGENT_DISTANCE
+    e.mem.set_u64(0x0101_1590, 2.0f64.to_bits()); // GAP_FACTOR
+    e.mem.set_u64(0x0102_8338, 1000.0f64.to_bits()); // SHORT_SPAN
+    e.mem.set_u64(0x0106_c948, 50.0f64.to_bits()); // LARGE_RADIUS
+    e.mem.set_u64(0x0104_f2f0, 1.0f64.to_bits()); // GROUND_OFFSET
+    e.mem.set_u32(0x0101_e2bc, 0x3dcc_cccd); // CENTER_WEIGHT 0.1
+    e.mem.set_u32(0x0104_e2b8, 0x3ee6_6666); // EDGE_WEIGHT 0.45
+    e.mem.set_u32(0x0101_e33c, 0x4100_0000); // DOOR_REACH 8.0
+                                             // The up axis and the shared point.
+    point_at(e, 0x011a_9484, [0, 0, ONE]);
+    point_at(e, 0x011f_426c, [0, 0, 0]);
+    // The `TeleportPath`'s array vtables in the exe's data, each slot the stand-in for it.
+    for vt in [0x0106_d974u32, 0x0106_d988] {
+        for slot in (0..0x20).step_by(4) {
+            e.mem.set_u32(vt + slot, VT_FN + slot);
+        }
+    }
+    // The test vtables' remaining slots answer 0 (the allocate/free/realloc slots are
+    // `stand_ins`'s).
+    for slot in (0..0x40u32).step_by(4) {
+        if slot != 4 && slot != 8 && slot != 0xc {
+            e.register(VT_FN + slot, |_, _| ret(0));
+        }
+    }
+}
+
+/// A builder (0x34 bytes) with its request (0xb0) and solution (0x44): the request's origin
+/// (+0xc) and destination (+0x34) are real locations; the solution's virtual nodes are a
+/// buffer of `flags` nodes (flags at +0, location vtable at +4) and its current nodes an empty
+/// 0x3c-buffer; the array accessors and the node accessors read the memory built here.
+#[allow(clippy::too_many_arguments)]
+fn pb26_builder(
+    e: &mut Engine,
+    flags: &[u32],
+    first_loaded: i32,
+    last_loaded: i32,
+) -> (u32, u32, u32) {
+    pb26_globals(e);
+    let this = e.mem.alloc(0x34);
+    let request = e.mem.alloc(0xb0);
+    let solution = e.mem.alloc(0x44);
+    e.mem.set_u32(this, request);
+    e.mem.set_u32(this + 4, solution);
+    e.mem.set_u32(this + 8, 0x5ca7);
+    e.register(0x0048_d150, |_, a| ret(a[0] + 0xc));
+    let vbuf = e.mem.alloc(0x30 * flags.len().max(1) as u32);
+    let vt = vtable(e);
+    e.mem.set_u32(solution + 8, vt);
+    e.mem.set_u32(solution + 8 + 4, vbuf);
+    e.mem.set_u32(solution + 8 + 8, flags.len() as u32);
+    e.mem.set_u32(solution + 8 + 0xc, flags.len() as u32 + 4);
+    // The `DoorIDs` array at +0x30: a real empty array, so the word push has a buffer.
+    let door_ids = e.mem.alloc(0x10);
+    let vt = vtable(e);
+    e.mem.set_u32(solution + 0x30, vt);
+    e.mem.set_u32(solution + 0x30 + 4, door_ids);
+    e.mem.set_u32(solution + 0x30 + 8, 0);
+    e.mem.set_u32(solution + 0x30 + 0xc, 4);
+    for (i, f) in flags.iter().enumerate() {
+        e.mem.set_u32(vbuf + 0x30 * i as u32, *f);
+        e.mem.set_u32(vbuf + 0x30 * i as u32 + 4, 0x0102_583c);
+        point_at(e, vbuf + 0x30 * i as u32 + 8, [ONE, TWO, HALF]);
+    }
+    let cbuf = e.mem.alloc(0x3c * 4);
+    let vt = vtable(e);
+    e.mem.set_u32(solution + 0x20, vt);
+    e.mem.set_u32(solution + 0x20 + 4, cbuf);
+    e.mem.set_u32(solution + 0x20 + 8, 0);
+    e.mem.set_u32(solution + 0x20 + 0xc, 4);
+    e.mem.set_u32(solution + 0x18, first_loaded as u32);
+    e.mem.set_u32(solution + 0x1c, last_loaded as u32);
+    for loc in [request + 0xc, request + 0x34] {
+        e.mem.set_u32(loc, 0x0102_583c);
+        point_at(e, loc + 4, [ONE, TWO, HALF]);
+        e.mem.set_u32(loc + 0x18, 5);
+        e.mem.set_u32(loc + 0x1c, 9);
+        e.mem.set_u16(loc + 0x24, 1);
+    }
+    // The accessors the tested functions reach by address.
+    e.register(0x005a_4320, |e, a| ret(e.mem.u32(a[0] + 0x10))); // virtual-node count
+    e.register(
+        0x006e_7970,
+        |e, a| ret(e.mem.u32(a[0] + 0x24) + 0x3c * a[1]),
+    ); // current node
+    e.register(0x008b_6800, |e, a| ret(e.mem.u32(a[0] + 0x28))); // current-node count
+    e.register(0x0096_11e0, |e, a| ret(e.mem.u32(a[0] + 0x18))); // first loaded
+    e.register(0x006b_05a0, |e, a| {
+        let n = e.mem.u32(a[0] + 0x28);
+        ret(e.mem.u32(a[0] + 0x24) + 0x3c * n.wrapping_sub(1))
+    }); // last current node
+    e.register(0x0071_7e50, |_, a| ret(a[0] + 4)); // node location
+    e.register(0x006f_2270, |e, a| {
+        ret(e.mem.u32(a[0] + 4) + 4 * (e.mem.u32(a[0] + 8) - 1))
+    }); // last word
+    e.register(0x0076_b610, |e, a| ret(u32::from(e.mem.u32(a[0] + 8) == 0))); // is empty
+    e.register(0x0069_1750, |e, a| ret(e.mem.u32(a[0] + 4) + 0x28 * a[1])); // location element
+                                                                            // `006cf1b0` (the location append) runs for real: its translation reaches `006e8f40`
+                                                                            // plainly, listed in `PLAIN`. `006e8f40` (the virtual-node slot) runs for real: its
+                                                                            // translation reads the array's buffer, which the array above has.
+    e.register(0x006e_6da0, |_, a| ret(a[1])); // placement new
+    (this, request, solution)
+}
+
+/// The navmesh-info search's stand-ins for the build functions: `run` answers `found`, the
+/// constructors and destructor do nothing, the scrap arrays behave as plain arrays.
+fn pb26_search(e: &mut Engine, found: u32) {
+    stand_ins(e);
+    e.register_double(0x006b_8c50, move |e, a| {
+        // INFO_SEARCH_RUN: when it finds, the infos array (a[6]) holds two entries.
+        if found != 0 {
+            e.mem.set_u32(a[6] + 8, 2);
+        }
+        ret(found)
+    });
+    // The two scrap arrays built as real empty arrays, so their element reads have a buffer.
+    for addr in [0x006c_f2a0, 0x006c_f3a0] {
+        e.register(addr, |e, a| {
+            let vt = vtable(e);
+            let data = e.mem.alloc(0x14 * 4);
+            e.mem.set_u32(a[0], vt);
+            e.mem.set_u32(a[0] + 4, data);
+            e.mem.set_u32(a[0] + 8, 0);
+            e.mem.set_u32(a[0] + 0xc, 4);
+            ret(a[0])
+        });
+    }
+    for addr in [
+        0x006b_8420, // INFO_SEARCH_DESTRUCT
+        0x006c_f340, // INFO_SCRAP_ARRAY_DESTRUCT
+        0x006c_f440, // DOOR_SCRAP_ARRAY_DESTRUCT
+        0x006f_33b0, // TELEPORT_DOOR_SEARCH_CONSTRUCT
+        0x006f_3460, // TELEPORT_DOOR_SEARCH_DESTRUCT
+        0x006a_6b00, // NAVMESH_SEARCH_DESTRUCT
+        0x0069_e200, // POV_SEARCH_DESTRUCT
+        0x006a_d690, // POV_SMOOTHER_DESTRUCT
+    ] {
+        e.register(addr, |_, _| Ret::default());
+    }
+    e.register(0x006e_d100, |_, _| Ret::default()); // PATH_SMOOTHER_CONSTRUCT
+    e.register_double(0x006e_d530, |_, _| ret(1)); // PATH_SMOOTHER_RUN
+    e.register_double(0x006a_d770, |_, _| ret(1)); // POV_SMOOTHER_RUN
+    e.register_double(0x006f_34e0, |_, _| ret(1)); // TELEPORT_DOOR_SEARCH_BUILD_NODE_PATH
+    e.register_double(0x006a_6b70, |_, _| ret(1)); // NAVMESH_SEARCH_RUN
+    e.register(0x0073_cb80, |_, _| ret(1)); // REQUEST_BYTE_98
+    e.register(0x006a_79a0, |_, _| ret(0)); // REQUEST_BYTE_A4
+    e.register(0x0050_5c00, |_, _| ret(0)); // REQUEST_BYTE_99
+    e.register(0x006a_7980, |_, _| ret(0)); // REQUEST_BYTE_A2
+    e.register(0x008c_dd90, |_, _| ret(2)); // REQUEST_WORD_A8
+    e.register(0x0050_7e10, |_, _| ret_f(0.0)); // REQUEST_FLOAT_8C
+    e.register(0x005c_3420, |e, a| {
+        let bytes = e.mem.bytes(a[0] + 4, 0xc);
+        e.mem.write(a[1], &bytes);
+        ret(a[1])
+    }); // LOCATION_COPY_POSITION
+        // The best navmesh info: a real object whose two info arrays (+0x24, +0x34) are real empty
+        // arrays, so reads of its fields and the finds in them stay mapped.
+    let info = e.mem.alloc(0x40);
+    for off in [0x24u32, 0x34] {
+        let data = e.mem.alloc(0x10);
+        let vt = vtable(e);
+        e.mem.set_u32(info + off, vt);
+        e.mem.set_u32(info + off + 4, data);
+        e.mem.set_u32(info + off + 8, 0);
+        e.mem.set_u32(info + off + 0xc, 4);
+    }
+    e.register_double(0x006d_d540, move |_, _| ret(info)); // best navmesh info
+    e.register(0x006d_d6f0, |_, _| ret(1)); // resolve navmesh info
+    e.register(0x006d_d5c0, |_, _| Ret::default()); // get navmesh infos
+    e.register(0x006d_e250, |_, _| ret(1)); // resolve
+    e.register(0x006d_d010, |e, a| {
+        let bytes = e.mem.bytes(a[1], 0xc);
+        e.mem.write(a[0] + 4, &bytes);
+        e.mem.set_u32(a[0] + 0x10, a[2]);
+        e.mem.set_u16(a[0] + 0x24, a[3] as u16);
+        ret(a[0])
+    }); // construct from mesh point
+    e.register(0x006d_d0d0, |e, a| {
+        let bytes = e.mem.bytes(a[1], 0xc);
+        e.mem.write(a[0] + 4, &bytes);
+        ret(a[0])
+    }); // construct from point and location
+    e.register(0x006d_d460, |_, _| Ret::default()); // set position
+    e.register(0x004f_f7e0, |_, _| Ret::default()); // location destruct
+    e.register(0x0071_9b20, |_, _| ret(u32::MAX)); // array find: none
+    e.register(0x006c_f700, |_, _| ret(u32::MAX)); // bool array find: none
+    e.register(0x0084_54f0, |_, _| Ret::default()); // array clear
+    e.register(0x007c_b2e0, |e, a| {
+        let size = e.mem.u32(a[0] + 8);
+        e.mem
+            .set_u32(e.mem.u32(a[0] + 4) + 4 * size, e.mem.u32(a[1]));
+        e.mem.set_u32(a[0] + 8, size + 1);
+        ret(a[0])
+    }); // push word
+    e.register(0x006c_f200, |e, a| {
+        let vt = vtable(e);
+        e.mem.set_u32(a[0], vt);
+        ret(a[0])
+    }); // edge array construct
+    e.register(0x006c_f230, |_, _| Ret::default()); // edge array destruct
+    e.register(0x006c_f8a0, |_, _| Ret::default()); // edge array copy to
+                                                    // `006cf180` (the location array constructor) runs for real, listed in `PLAIN`.
+    e.register(0x006c_f940, |_, _| Ret::default()); // location array copy to
+    e.register(0x006c_f9a0, |e, a| {
+        let vt = vtable(e);
+        e.mem.set_u32(a[0], vt);
+        ret(a[0])
+    }); // triangle array A construct
+    e.register(0x006a_bdc0, |_, _| Ret::default());
+    e.register(0x006c_f9d0, |e, a| {
+        let vt = vtable(e);
+        e.mem.set_u32(a[0], vt);
+        ret(a[0])
+    }); // triangle array C construct
+    e.register(0x006c_fb20, |e, a| {
+        let vt = vtable(e);
+        e.mem.set_u32(a[0], vt);
+        ret(a[0])
+    }); // portal array construct
+    e.register(0x006c_fbc0, |_, _| Ret::default());
+    e.register(0x006c_fa00, |e, a| {
+        let vt = vtable(e);
+        e.mem.set_u32(a[0], vt);
+        ret(a[0])
+    }); // info handle array construct
+    e.register(0x006d_ba30, |_, _| Ret::default());
+    e.register(0x006c_fac0, |_, _| Ret::default());
+    e.register(0x005e_0510, |e, a| {
+        let vt = vtable(e);
+        e.mem.set_u32(a[0], vt);
+        ret(a[0])
+    }); // info list construct
+    e.register(0x005e_0540, |_, _| Ret::default());
+    e.register(0x0042_f800, |e, a| {
+        let vt = vtable(e);
+        e.mem.set_u32(a[0], vt);
+        ret(a[0])
+    }); // navmesh list construct
+    e.register(0x0042_f830, |_, _| Ret::default());
+    e.register(0x006d_91d0, |_, _| Ret::default()); // nearby navmeshes fill
+    e.register(0x0042_fb00, |_, _| Ret::default()); // holder construct
+    e.register(0x0042_fa40, |_, _| Ret::default()); // holder release
+    e.register(0x0042_f850, |_, _| Ret::default()); // holder array add
+    e.register(0x0042_f9c0, |_, _| Ret::default()); // holder array clear
+    e.register(0x0069_7010, |_, _| ret(0)); // navmesh find edge: none
+    e.register(0x0069_7590, |_, _| Ret::default()); // find portal triangles
+    e.register(0x0059_bb30, |_, _| ret(5)); // navmesh cell
+    e.register(0x006b_31a0, |e, a| {
+        ret(e.mem.u32(a[0] + 4) + 0x14 * (e.mem.u32(a[0] + 8) - 1))
+    }); // last triangle handle
+    e.register(0x0064_7ba0, |e, a| {
+        let v = e.mem.i32(a[0]);
+        let lo = a[1] as i32;
+        let hi = a[2] as i32;
+        e.mem.set_i32(a[0], v.clamp(lo, hi));
+        Ret::default()
+    }); // clamp integer
+    e.register(0x006d_4120, |_, _| ret(0)); // find edges: none
+    e.register(0x006d_7350, |_, _| ret(1)); // line of sight: clear
+    e.register(0x006d_99a0, |_, _| Ret::default()); // first tangent
+    e.register(0x006d_a420, |_, _| Ret::default()); // last tangent
+    e.register(0x006b_0570, |_, _| Ret::default()); // node set position
+    e.register(0x0055_b980, |e, a| ret(e.mem.u32(a[0] + 0x2c))); // virtual node door
+    e.register(0x0056_8fa0, |e, _| {
+        let p = e.mem.alloc(0xc);
+        point_at(e, p, [ONE, TWO, HALF]);
+        ret(p)
+    }); // linked door position
+    e.register(0x0056_8e50, |_, _| ret(0x8888)); // position owner
+    e.register(0x0045_cbc0, |_, _| ret_f(0.0)); // ground height
+    e.register(0x0045_0ff0, |_, _| ret(1)); // cell test
+                                            // The tasklet manager as a vtable whose slot +0xc answers 0: not on the tasklet thread.
+    e.register(VT_FN + 0x2000, |_, _| ret(0));
+    let tasklet_vt = vtable(e);
+    e.mem.set_u32(tasklet_vt + 0xc, VT_FN + 0x2000);
+    e.register_double(0x00b0_0a00, move |_, _| ret(tasklet_vt)); // tasklet manager
+    e.register(0x0040_fc90, |_, _| ret(1)); // thread query
+    e.register(0x0047_d0b0, |_, _| ret(0x8777)); // path manager
+    e.register(0x0043_8b90, |e, a| {
+        ret(u32::from(e.mem.u32(a[0] + 8) >= e.mem.u32(a[0] + 0xc)))
+    }); // is full
+    e.register(0x009a_3910, |e, a| ret(e.mem.u32(a[0] + 0xc) * 2 + 4)); // grown capacity
+    e.register(0x0086_9600, |e, a| ret(e.mem.u32(a[0] + 0xc) / 2 + 1)); // shrunk capacity
+    e.register(0x006a_2270, |_, _| Ret::default()); // pathing node range move
+    e.register(0x0072_ba80, |_, _| Ret::default()); // space range destruct
+    e.register(0x009f_6540, |_, _| Ret::default()); // link array reallocate
+    e.register(0x006c_f4c0, |e, a| {
+        // append the 9-byte segment at a[1]
+        let size = e.mem.u32(a[0] + 8);
+        let buffer = e.mem.u32(a[0] + 4);
+        e.mem.set_i32(buffer + 9 * size, e.mem.i32(a[1]));
+        e.mem.set_i32(buffer + 9 * size + 4, e.mem.i32(a[1] + 4));
+        e.mem.set_u8(buffer + 9 * size + 8, e.mem.u8(a[1] + 8));
+        e.mem.set_u32(a[0] + 8, size + 1);
+        ret(a[0])
+    }); // segment array add
+    e.register(0x006c_f570, |e, a| {
+        // bool scrap array construct: capacity a[1], size a[2], heap a[3]
+        let vt = vtable(e);
+        e.mem.set_u32(a[0], vt);
+        let data = e.mem.alloc(4 * a[1].max(1));
+        e.mem.set_u32(a[0] + 4, data);
+        e.mem.set_u32(a[0] + 8, a[2]);
+        e.mem.set_u32(a[0] + 0xc, a[1]);
+        ret(a[0])
+    });
+    e.register(0x006c_f520, |e, a| {
+        let size = e.mem.u32(a[0] + 8);
+        e.mem.set_u8(e.mem.u32(a[0] + 4) + size, e.mem.u8(a[1]));
+        e.mem.set_u32(a[0] + 8, size + 1);
+        ret(a[0])
+    }); // bool scrap array add
+    e.register(0x006c_f610, |_, _| Ret::default());
+    e.register(0x006c_f780, |e, a| {
+        // segment scrap array construct: capacity a[1], size a[2], heap a[3]
+        let vt = vtable(e);
+        e.mem.set_u32(a[0], vt);
+        let data = e.mem.alloc(9 * a[1].max(1));
+        e.mem.set_u32(a[0] + 4, data);
+        e.mem.set_u32(a[0] + 8, a[2]);
+        e.mem.set_u32(a[0] + 0xc, a[1]);
+        ret(a[0])
+    });
+    e.register(0x006c_f840, |_, _| Ret::default());
+    e.register(0x0045_bb20, |e, a| {
+        let p = [e.mem.f32(a[0]), e.mem.f32(a[0] + 4), e.mem.f32(a[0] + 8)];
+        let s = f32::from_bits(a[2]);
+        e.mem.set_f32(a[1], p[0] * s);
+        e.mem.set_f32(a[1] + 4, p[1] * s);
+        e.mem.set_f32(a[1] + 8, p[2] * s);
+        ret(a[1])
+    }); // point times scalar
+    e.register(0x0053_d1a0, |e, a| {
+        let (p, q) = (
+            [e.mem.f32(a[0]), e.mem.f32(a[0] + 4), e.mem.f32(a[0] + 8)],
+            [e.mem.f32(a[2]), e.mem.f32(a[2] + 4), e.mem.f32(a[2] + 8)],
+        );
+        let c = [
+            p[1] * q[2] - p[2] * q[1],
+            p[2] * q[0] - p[0] * q[2],
+            p[0] * q[1] - p[1] * q[0],
+        ];
+        let n = (c[0] * c[0] + c[1] * c[1] + c[2] * c[2]).sqrt();
+        e.mem.set_f32(a[1], c[0] / n);
+        e.mem.set_f32(a[1] + 4, c[1] / n);
+        e.mem.set_f32(a[1] + 8, c[2] / n);
+        ret(a[1])
+    }); // unit cross
+}
+
+// ---- Batch 26a: the PathBuilder's coarse builds, the detailed path and its segments, the
+// ray-cast path builders, the detail functions, and the unit's array template instances ----
+
+/// `006c94c0` `BuildNavMeshInfoPath`: the info search runs into the two scrap arrays (left empty,
+/// so the origin and destination are appended as virtual nodes) and its answer is returned.
+#[test]
+fn pb26_build_nav_mesh_info_path() {
+    Diff::new(entry!(
+        0x006c_94c0,
+        builder_build::build_nav_mesh_info_path(Ptr<_>, u32, u32) -> bool
+    ))
+    .common()
+    .plain(0x006c_94c0)
+    .inputs(&[
+        Input::Of(&[0, 0x2222]), // the start info
+        Input::Of(&[0, 0x3333]), // the goal info
+        Input::Of(&[1, 0]),      // the info search's answer
+    ])
+    .setup(|e, case| {
+        let (this, _, _) = pb26_builder(e, &[0, 0], 0, 1);
+        pb26_search(e, case.word(2));
+        vec![this, case.word(0), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `006c9b20` `BuildTeleportDoorPath`: the door search's answer decides; with the spaces array
+/// left at one the in-space build runs (or not) and the answer is returned.
+#[test]
+fn pb26_build_teleport_door_path() {
+    Diff::new(entry!(
+        0x006c_9b20,
+        builder_build::build_teleport_door_path(Ptr<_>) -> bool
+    ))
+    .common()
+    .plain(0x006c_9b20)
+    .inputs(&[Input::Of(&[1, 0])]) // the door search's answer
+    .setup(|e, case| {
+        let (this, _, _) = pb26_builder(e, &[0, 0], 0, 1);
+        pb26_search(e, 1);
+        let answer = case.word(0);
+        e.register_double(0x006f_34e0, move |_, _| ret(answer));
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `006ce7e0` `PathingSolution::AddVirtualPathingNode`: a slot is reserved (the real `006cef10`),
+/// the node constructed in place, and with a door the door's form id pushed onto `DoorIDs`.
+#[test]
+fn pb26_add_virtual_pathing_node() {
+    Diff::new(entry!(
+        0x006c_e7e0,
+        builder_build::add_virtual_pathing_node(u32, u32, u32) -> u32
+    ))
+    .common()
+    .plain(0x006c_e7e0)
+    .inputs(&[Input::Word, Input::Word, Input::Of(&[0, 0x555])]) // the door
+    .setup(|e, case| {
+        let (_, request, solution) = pb26_builder(e, &[0, 0], 0, 1);
+        pb26_search(e, 1);
+        let location = request + 0xc;
+        let door = if case.word(2) == 0 {
+            0
+        } else {
+            let door = e.mem.alloc(0x10);
+            e.mem.set_u32(door + 0xc, 0x777);
+            door
+        };
+        vec![solution, location, door]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `006ce8b0` `BuildNavMeshInfoPathInSpace`: both locations resolve, the info search runs between
+/// their best infos, and the nodes are appended; a failed search with infos and the request's
+/// byte +0x9B marks the solution incomplete.
+#[test]
+fn pb26_build_nav_mesh_info_path_in_space() {
+    Diff::new(entry!(
+        0x006c_e8b0,
+        builder_build::build_nav_mesh_info_path_in_space(Ptr<_>, u32, u32, u32, u32) -> bool
+    ))
+    .common()
+    .plain(0x006c_e8b0)
+    .inputs(&[
+        Input::Of(&[1, 0]),     // the info search's answer
+        Input::Of(&[0, 9]),     // the request's byte +0x9B
+        Input::Of(&[0, 0x777]), // the door
+    ])
+    .setup(|e, case| {
+        let (this, request, _) = pb26_builder(e, &[0, 0], 0, 1);
+        pb26_search(e, case.word(0));
+        // `006a9560` reads the request's byte at +0x9B for real.
+        e.mem.set_u8(request + 0x9b, case.word(1) as u8);
+        let start = e.mem.alloc(0xc);
+        point_at(e, start, [ONE, TWO, HALF]);
+        let goal = e.mem.alloc(0xc);
+        point_at(e, goal, [TWO, ONE, HALF]);
+        let space = e.mem.alloc(0xc);
+        e.mem.set_u32(space + 4, 0x2222);
+        e.mem.set_u32(space + 8, 5);
+        let door = if case.word(2) == 0 {
+            0
+        } else {
+            let door = e.mem.alloc(0x10);
+            e.mem.set_u32(door + 0xc, 0x777);
+            door
+        };
+        vec![this, start, goal, space, door]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `006ca0e0` `BuildDetailedPath`: the loaded run is found (the node cells pass), the segments
+/// built, and `006ca850`'s answer returned.
+#[test]
+fn pb26_build_detailed_path() {
+    Diff::new(entry!(
+        0x006c_a0e0,
+        builder_segments::build_detailed_path(Ptr<_>, u32, i32) -> bool
+    ))
+    .common()
+    .plain(0x006c_a0e0)
+    .inputs(&[Input::Of(&[0, 1, 3])]) // the virtual node index
+    .setup(|e, case| {
+        let (this, _, solution) = pb26_builder(e, &[0, 0, 0], 0, 2);
+        pb26_search(e, 1);
+        // The node locations' cells, so `006c9fc0` finds the run.
+        let vbuf = e.mem.u32(solution + 8 + 4);
+        for i in 0..3u32 {
+            e.mem.set_u32(vbuf + 0x30 * i + 4 + 0x18, 5);
+        }
+        vec![this, 0, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `006ca500` `SplitSegments`: the loaded virtual nodes split into segments in the array.
+#[test]
+fn pb26_split_segments() {
+    Diff::new(entry!(
+        0x006c_a500,
+        builder_segments::split_segments(Ptr<_>, u32) -> bool
+    ))
+    .common()
+    .plain(0x006c_a500)
+    .inputs(&[Input::Word])
+    .setup(|e, _| {
+        let (this, _, _) = pb26_builder(e, &[0, 0, 0], 0, 2);
+        pb26_search(e, 1);
+        let data = e.mem.alloc(9 * 4);
+        let segments = array(e, data, 0, 4);
+        vec![this, segments]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `006ca850` `BuildSegments`: the segments split, then each built (the plain segment, the nodes
+/// without navmeshes).
+#[test]
+fn pb26_build_segments() {
+    Diff::new(entry!(
+        0x006c_a850,
+        builder_segments::build_segments(Ptr<_>, u32) -> bool
+    ))
+    .common()
+    .plain(0x006c_a850)
+    .inputs(&[Input::Word])
+    .setup(|e, _| {
+        let (this, _, solution) = pb26_builder(e, &[0, 0, 0], 0, 2);
+        pb26_search(e, 1);
+        let vbuf = e.mem.u32(solution + 8 + 4);
+        for i in 0..3u32 {
+            e.mem.set_u32(vbuf + 0x30 * i + 4 + 0x18, 5);
+        }
+        vec![this, 0]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `006caa40` `SegmentStartLocation`: the edge location for a node after the first, else the
+/// node's own resolved location appended to `out`.
+#[test]
+fn pb26_segment_start_location() {
+    Diff::new(entry!(
+        0x006c_aa40,
+        builder_segments::segment_start_location(Ptr<_>, i32, u32, u32) -> i32
+    ))
+    .common()
+    .plain(0x006c_aa40)
+    .inputs(&[Input::Of(&[0, 1, 2])]) // the virtual node index
+    .setup(|e, case| {
+        let (this, _, solution) = pb26_builder(e, &[0, 0, 0], 0, 2);
+        pb26_search(e, 1);
+        let vbuf = e.mem.u32(solution + 8 + 4);
+        for i in 0..3u32 {
+            e.mem.set_u32(vbuf + 0x30 * i + 4 + 0x18, 5);
+        }
+        let out_data = e.mem.alloc(0x28 * 4);
+        let out = array(e, out_data, 0, 4);
+        let edges_data = e.mem.alloc(0x18 * 4);
+        let edges = array(e, edges_data, 0, 4);
+        vec![this, case.word(0), out, edges]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `006cac70`: bit 1 of the node's flags.
+#[test]
+fn pb26_node_has_flag_2() {
+    Diff::new(entry!(0x006c_ac70, builder_segments::node_has_flag_2(u32) -> bool))
+        .common()
+        .plain(0x006c_ac70)
+        .inputs(&[Input::Of(&[0, 1, 2, 3, 6])])
+        .setup(|e, case| {
+            stand_ins(e);
+            let node = e.mem.alloc(4);
+            e.mem.set_u32(node, case.word(0));
+            vec![node]
+        })
+        .run()
+        .assert_same();
+}
+
+/// `006cac90` `SegmentEndLocation`: the mirror of `006caa40` with the flag test `006cac70`.
+#[test]
+fn pb26_segment_end_location() {
+    Diff::new(entry!(
+        0x006c_ac90,
+        builder_segments::segment_end_location(Ptr<_>, i32, u32, u32) -> i32
+    ))
+    .common()
+    .plain(0x006c_ac90)
+    .inputs(&[Input::Of(&[0, 1, 2])]) // the virtual node index
+    .setup(|e, case| {
+        let (this, _, solution) = pb26_builder(e, &[0, 0, 0], 0, 2);
+        pb26_search(e, 1);
+        let vbuf = e.mem.u32(solution + 8 + 4);
+        for i in 0..3u32 {
+            e.mem.set_u32(vbuf + 0x30 * i + 4 + 0x18, 5);
+            e.mem.set_u32(vbuf + 0x30 * i, case.word(0) & 3);
+        }
+        let out_data = e.mem.alloc(0x28 * 4);
+        let out = array(e, out_data, 0, 4);
+        let edges_data = e.mem.alloc(0x18 * 4);
+        let edges = array(e, edges_data, 0, 4);
+        vec![this, case.word(0), out, edges]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `006cb050` `BuildPathToValidNavMeshTriangle`: without the ray-cast setting the closest
+/// triangle point; with it the edge search's answer 0 or 1.
+#[test]
+fn pb26_build_path_to_valid_triangle() {
+    Diff::new(entry!(
+        0x006c_b050,
+        builder_segments::build_path_to_valid_nav_mesh_triangle(Ptr<_>, u32, u32, bool, u32) -> i32
+    ))
+    .common()
+    .plain(0x006c_b050)
+    .inputs(&[
+        Input::Of(&[0, 1]), // the edge search's answer
+        Input::Of(&[0, 1]), // the flag
+    ])
+    .setup(|e, case| {
+        let (this, request, _) = pb26_builder(e, &[0, 0], 0, 1);
+        pb26_search(e, 1);
+        let edges = case.word(0);
+        e.register_double(0x006d_4120, move |_, _| ret(edges)); // FIND_EDGES
+        let location = request + 0xc;
+        let out_data = e.mem.alloc(0x28 * 4);
+        let out = array(e, out_data, 0, 4);
+        let edges_data = e.mem.alloc(0x18 * 4);
+        let edges = array(e, edges_data, 0, 4);
+        vec![this, location, out, case.word(1), edges]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `006cb3a0` `RayCastPathRequest::RayCastPathRequest`: the two locations and the edges array
+/// constructed in place.
+#[test]
+fn pb26_ray_cast_request_new() {
+    Diff::new(entry!(
+        0x006c_b3a0,
+        builder_segments::ray_cast_request_new(u32) -> u32
+    ))
+    .common()
+    .plain(0x006c_b3a0)
+    .inputs(&[Input::Word])
+    .setup(|e, _| {
+        pb26_search(e, 1);
+        vec![e.mem.alloc(0x68)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `006cb4c0` `BuildStraightPathUsingRayCasts`: the ray-cast path between the two locations.
+#[test]
+fn pb26_build_straight_path_using_ray_casts() {
+    Diff::new(entry!(
+        0x006c_b4c0,
+        builder_segments::build_straight_path_using_ray_casts(Ptr<_>, u32, u32, u32) -> i32
+    ))
+    .common()
+    .plain(0x006c_b4c0)
+    .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1]), Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        let (this, request, _) = pb26_builder(e, &[0, 0], 0, 1);
+        pb26_search(e, 1);
+        let from = request + 0xc;
+        let to = request + 0x34;
+        vec![this, from, to, case.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `006cb6a0` `PullEndOntoEdge`: the end point pulled onto the edge.
+#[test]
+fn pb26_pull_end_onto_edge() {
+    Diff::new(entry!(
+        0x006c_b6a0,
+        builder_segments::pull_end_onto_edge(Ptr<_>, u32, u32, u32) -> bool
+    ))
+    .common()
+    .plain(0x006c_b6a0)
+    .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1]), Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        let (this, _, _) = pb26_builder(e, &[0, 0], 0, 1);
+        pb26_search(e, 1);
+        // The edge's info word is zero, so the navmesh lookup must fail on `IS_FORMLESS`.
+        e.register(0x0068_f320, |_, _| ret(1));
+        let edge_data = e.mem.alloc(0x18);
+        let edges = array(e, edge_data, 1, 4);
+        let out = e.mem.alloc(0x28);
+        vec![this, case.word(1), edges, out]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `006cb900` `NavMeshEdgeLocation` copy constructor: the edge handle, then the location's point.
+#[test]
+fn pb26_edge_copy() {
+    Diff::new(entry!(0x006c_b900, builder_segments::edge_copy(u32, u32) -> u32))
+        .common()
+        .plain(0x006c_b900)
+        .inputs(&[Input::Word, Input::Word])
+        .setup(|e, _| {
+            stand_ins(e);
+            let this = e.mem.alloc(0x18);
+            let source = e.mem.alloc(0x18);
+            e.mem.set_u32(source, 0x1111);
+            e.mem.set_u32(source + 4, 0x2222);
+            e.mem.set_u32(source + 8, 0x3333);
+            point_at(e, source + 0xc, [ONE, TWO, HALF]);
+            vec![this, source]
+        })
+        .run()
+        .assert_same();
+}
+
+/// `006cb950` `BuildSegment`: the segment's nodes built between the first and last loaded index.
+#[test]
+fn pb26_build_segment() {
+    Diff::new(entry!(
+        0x006c_b950,
+        builder_path::build_segment(Ptr<_>, u32, u32) -> bool
+    ))
+    .common()
+    .plain(0x006c_b950)
+    .inputs(&[Input::Of(&[0, 1])]) // the first loaded index
+    .setup(|e, case| {
+        let (this, _, solution) = pb26_builder(e, &[0, 0, 0], 0, 2);
+        pb26_search(e, 1);
+        let vbuf = e.mem.u32(solution + 8 + 4);
+        for i in 0..3u32 {
+            e.mem.set_u32(vbuf + 0x30 * i + 4 + 0x18, 5);
+        }
+        vec![this, case.word(0), 2]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `006cc560` `SetTeleportDoor`: the door stored at +0x38, its linked position set at +4, the
+/// flags OR-ed with 3.
+#[test]
+fn pb26_set_teleport_door() {
+    Diff::new(entry!(
+        0x006c_c560,
+        builder_path::set_teleport_door(u32, u32)
+    ))
+    .common()
+    .plain(0x006c_c560)
+    .inputs(&[Input::Word, Input::Of(&[0, 0x555])]) // the door
+    .setup(|e, case| {
+        pb26_search(e, 1);
+        let node = e.mem.alloc(0x40);
+        e.mem.set_u32(node, 0x10);
+        let door = e.mem.alloc(0x10);
+        e.mem.set_u32(door + 0xc, 0x777);
+        vec![node, case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `006cc5a0` `SetDoorFlag`: bit 2 of the flags set or cleared.
+#[test]
+fn pb26_set_door_flag() {
+    Diff::new(entry!(0x006c_c5a0, builder_path::set_door_flag(u32, bool)))
+        .common()
+        .plain(0x006c_c5a0)
+        .inputs(&[Input::Word, Input::Of(&[0, 1])])
+        .setup(|e, case| {
+            stand_ins(e);
+            let node = e.mem.alloc(4);
+            e.mem.set_u32(node, 0x10);
+            vec![node, case.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+/// `006cc5e0` `BuildNavMeshPart`: the navmesh search's triangles as current nodes.
+#[test]
+fn pb26_build_navmesh_part() {
+    Diff::new(entry!(
+        0x006c_c5e0,
+        builder_path::build_navmesh_part(Ptr<_>, u32, u32, u32, u32) -> i32
+    ))
+    .common()
+    .plain(0x006c_c5e0)
+    .inputs(&[
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+    ])
+    .setup(|e, case| {
+        let (this, request, _) = pb26_builder(e, &[0, 0], 0, 1);
+        pb26_search(e, 1);
+        let start = request + 0xc;
+        let goal = request + 0x34;
+        vec![this, start, goal, case.word(2), case.word(3)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `006cec40` `BuildPlainSegment`: the current nodes of the segment's virtual nodes.
+#[test]
+fn pb26_build_plain_segment() {
+    Diff::new(entry!(
+        0x006c_ec40,
+        builder_path::build_plain_segment(Ptr<_>, u32, u32) -> bool
+    ))
+    .common()
+    .plain(0x006c_ec40)
+    .inputs(&[Input::Of(&[0, 1])]) // the first index
+    .setup(|e, case| {
+        let (this, _, solution) = pb26_builder(e, &[0, 0, 0], 0, 2);
+        pb26_search(e, 1);
+        let vbuf = e.mem.u32(solution + 8 + 4);
+        for i in 0..3u32 {
+            e.mem.set_u32(vbuf + 0x30 * i + 4 + 0x18, 5);
+        }
+        vec![this, case.word(0), 2]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `006cd1f0` `DirectLine`: the line of sight between the two locations.
+#[test]
+fn pb26_direct_line() {
+    Diff::new(entry!(
+        0x006c_d1f0,
+        builder_detail::direct_line(Ptr<_>, u32, u32) -> bool
+    ))
+    .common()
+    .plain(0x006c_d1f0)
+    .inputs(&[Input::Word, Input::Word])
+    .setup(|e, _| {
+        let (this, request, _) = pb26_builder(e, &[0, 0], 0, 1);
+        pb26_search(e, 1);
+        vec![this, request + 0xc, request + 0x34]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `006cd5a0` the water filter: the LOS filter with the water vtable.
+#[test]
+fn pb26_water_filter_new() {
+    Diff::new(entry!(
+        0x006c_d5a0,
+        builder_detail::water_filter_new(u32) -> u32
+    ))
+    .common()
+    .plain(0x006c_d5a0)
+    .inputs(&[Input::Word])
+    .setup(|e, _| {
+        stand_ins(e);
+        vec![e.mem.alloc(8)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `006cd650` the LOS filter constructor: the vtable stored.
+#[test]
+fn pb26_los_filter_new() {
+    Diff::new(entry!(
+        0x006c_d650,
+        builder_detail::los_filter_new(u32) -> u32
+    ))
+    .common()
+    .plain(0x006c_d650)
+    .inputs(&[Input::Word])
+    .setup(|e, _| {
+        stand_ins(e);
+        vec![e.mem.alloc(8)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `006cd670` `RunNavMeshSearch`: false when a location has no navmesh, else the navmesh
+/// search's answer.
+#[test]
+fn pb26_run_navmesh_search() {
+    Diff::new(entry!(
+        0x006c_d670,
+        builder_detail::run_navmesh_search(Ptr<_>, u32, u32, u32, u32, u32, u32, u32) -> bool
+    ))
+    .common()
+    .plain(0x006c_d670)
+    .inputs(&[
+        Input::Of(&[1, 0]), // the navmesh search's answer
+        Input::Word,
+        Input::Word,
+        Input::Word,
+        Input::Word,
+        Input::Word,
+        Input::Word,
+    ])
+    .setup(|e, case| {
+        let (this, request, _) = pb26_builder(e, &[0, 0], 0, 1);
+        pb26_search(e, case.word(0));
+        vec![
+            this,
+            request + 0xc,
+            request + 0x34,
+            case.word(2),
+            case.word(3),
+            case.word(4),
+            case.word(5),
+            case.word(6),
+        ]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `006cd880`: the word stored at +0x2084 of the search.
+#[test]
+fn pb26_set_search_word() {
+    Diff::new(entry!(
+        0x006c_d880,
+        builder_detail::set_search_word(u32, u32)
+    ))
+    .common()
+    .plain(0x006c_d880)
+    .inputs(&[Input::Word, Input::Of(&[0, 0x1234])])
+    .setup(|e, case| {
+        stand_ins(e);
+        vec![e.mem.alloc(0x2090), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `006cd8a0` `Smooth`: with both settings off the POV smoother runs.
+#[test]
+fn pb26_smooth() {
+    Diff::new(entry!(
+        0x006c_d8a0,
+        builder_detail::smooth(Ptr<_>, u32, u32, u32, u32, u32) -> bool
+    ))
+    .common()
+    .plain(0x006c_d8a0)
+    .inputs(&[
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+    ])
+    .setup(|e, _| {
+        let (this, request, _) = pb26_builder(e, &[0, 0], 0, 1);
+        pb26_search(e, 1);
+        let search_data = e.mem.alloc(4 * 4);
+        let path_data = e.mem.alloc(4 * 4);
+        let extra_data = e.mem.alloc(4 * 4);
+        let search_triangles = array(e, search_data, 0, 4);
+        let path_triangles = array(e, path_data, 0, 4);
+        let extra_triangles = array(e, extra_data, 0, 4);
+        vec![
+            this,
+            request + 0xc,
+            request + 0x34,
+            search_triangles,
+            path_triangles,
+            extra_triangles,
+        ]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `006cdb40` `ClosestTrianglePoint` (by value): no edge found, no closest point.
+#[test]
+fn pb26_closest_triangle_point() {
+    Diff::new((
+        0x006c_db40,
+        builder_detail::closest_triangle_point_entry as AbiFn,
+    ))
+    .common()
+    .plain(0x006c_db40)
+    .inputs(&[
+        Input::Word, // this
+        Input::Word, // the location's 10 words
+        Input::Word,
+        Input::Word,
+        Input::Word,
+        Input::Word,
+        Input::Word,
+        Input::Word,
+        Input::Word,
+        Input::Word,
+        Input::Word,
+        Input::Word,        // out
+        Input::Of(&[0, 1]), // the flag
+    ])
+    .setup(|e, case| {
+        let (this, request, _) = pb26_builder(e, &[0, 0], 0, 1);
+        pb26_search(e, 1);
+        let location = request + 0xc;
+        let out = e.mem.alloc(0x28);
+        let mut words = vec![this];
+        for k in 0..10u32 {
+            words.push(e.mem.u32(location + 4 * k));
+        }
+        words.push(out);
+        words.push(case.word(12));
+        words
+    })
+    .run()
+    .assert_same();
+}
+
+/// `006cde50` `EntryLocation`: the segment's entry edge location or resolved location.
+#[test]
+fn pb26_entry_location() {
+    Diff::new(entry!(
+        0x006c_de50,
+        builder_detail::entry_location(Ptr<_>, u32, u32, u32) -> bool
+    ))
+    .common()
+    .plain(0x006c_de50)
+    .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1]), Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        let (this, request, _) = pb26_builder(e, &[0, 0], 0, 1);
+        pb26_search(e, 1);
+        // The info is formless, so `0069ad00` fails and the entry location is not built.
+        e.register(0x0068_f320, |_, _| ret(1));
+        let out = e.mem.alloc(0x28);
+        vec![this, request + 0xc, out, case.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `006ce2d0` `ExitLocation`: the segment's exit edge location or resolved location.
+#[test]
+fn pb26_exit_location() {
+    Diff::new(entry!(
+        0x006c_e2d0,
+        builder_detail::exit_location(Ptr<_>, u32, u32, u32) -> bool
+    ))
+    .common()
+    .plain(0x006c_e2d0)
+    .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1]), Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        let (this, request, _) = pb26_builder(e, &[0, 0], 0, 1);
+        pb26_search(e, 1);
+        // The info is formless, so `0069ad00` fails and the exit location is not built.
+        e.register(0x0068_f320, |_, _| ret(1));
+        let out = e.mem.alloc(0x28);
+        vec![this, request + 0x34, out, case.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `006ced60`: always true, the argument words unread.
+#[test]
+fn pb26_ret_true() {
+    Diff::new(entry!(
+        0x006c_ed60,
+        builder_arrays::ret_true(u32, u32, u32, u32, u32) -> bool
+    ))
+    .common()
+    .plain(0x006c_ed60)
+    .inputs(&[
+        Input::Word,
+        Input::Word,
+        Input::Word,
+        Input::Word,
+        Input::Word,
+    ])
+    .run()
+    .assert_same();
+}
+
+/// `006ced70`: the first 0xc-byte element of the space array.
+#[test]
+fn pb26_first_space() {
+    Diff::new(entry!(
+        0x006c_ed70,
+        builder_arrays::first_space(Ptr<_>) -> u32
+    ))
+    .common()
+    .plain(0x006c_ed70)
+    .inputs(&[Input::Word])
+    .setup(|e, _| {
+        stand_ins(e);
+        let data = e.mem.alloc(0xc * 3);
+        e.mem.set_u32(data, 0xaaaa);
+        vec![array(e, data, 3, 4)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `006ced90`: the last 0xc-byte element of the space array.
+#[test]
+fn pb26_last_space() {
+    Diff::new(entry!(
+        0x006c_ed90,
+        builder_arrays::last_space(Ptr<_>) -> u32
+    ))
+    .common()
+    .plain(0x006c_ed90)
+    .inputs(&[Input::Word])
+    .setup(|e, _| {
+        stand_ins(e);
+        let data = e.mem.alloc(0xc * 3);
+        vec![array(e, data, 3, 4)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `006cedb0`: the last 0x10-byte element of the link array.
+#[test]
+fn pb26_last_link() {
+    Diff::new(entry!(
+        0x006c_edb0,
+        builder_arrays::last_link(Ptr<_>) -> u32
+    ))
+    .common()
+    .plain(0x006c_edb0)
+    .inputs(&[Input::Word])
+    .setup(|e, _| {
+        stand_ins(e);
+        let data = e.mem.alloc(0x10 * 3);
+        vec![array(e, data, 3, 4)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `006cedd0`: the last 0x28-byte element of the location array.
+#[test]
+fn pb26_last_location() {
+    Diff::new(entry!(0x006c_edd0, builder_arrays::last_location(u32) -> u32))
+        .common()
+        .plain(0x006c_edd0)
+        .inputs(&[Input::Word])
+        .setup(|e, _| {
+            stand_ins(e);
+            e.register(0x0069_1750, |e, a| ret(e.mem.u32(a[0] + 4) + 0x28 * a[1]));
+            let data = e.mem.alloc(0x28 * 3);
+            vec![array(e, data, 3, 4)]
+        })
+        .run()
+        .assert_same();
+}
+
+/// `006cedf0`: the first 0x18-byte element of the edge-location array.
+#[test]
+fn pb26_first_edge() {
+    Diff::new(entry!(
+        0x006c_edf0,
+        builder_arrays::first_edge(Ptr<_>) -> u32
+    ))
+    .common()
+    .plain(0x006c_edf0)
+    .inputs(&[Input::Word])
+    .setup(|e, _| {
+        stand_ins(e);
+        let data = e.mem.alloc(0x18 * 3);
+        vec![array(e, data, 3, 4)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `006cee10`: element `index` of the edge-location array.
+#[test]
+fn pb26_edge_element() {
+    Diff::new(entry!(
+        0x006c_ee10,
+        builder_arrays::edge_element(Ptr<_>, u32) -> u32
+    ))
+    .common()
+    .plain(0x006c_ee10)
+    .inputs(&[Input::Word, Input::Of(&[0, 1, 2, 5])])
+    .setup(|e, case| {
+        stand_ins(e);
+        let data = e.mem.alloc(0x18 * 6);
+        vec![array(e, data, 6, 6), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `006cee30`: the space array's capacity set (a no-op at the capacity, a cut with the range
+/// destroyed, a grow).
+#[test]
+fn pb26_reserve_spaces() {
+    Diff::new(entry!(
+        0x006c_ee30,
+        builder_arrays::reserve_spaces(Ptr<_>, u32)
+    ))
+    .common()
+    .plain(0x006c_ee30)
+    .inputs(&[Input::Word, Input::Of(&[2, 4, 5])]) // the count
+    .setup(|e, case| {
+        stand_ins(e);
+        e.register(0x0072_ba80, |_, _| Ret::default()); // SPACE_RANGE_DESTRUCT
+        let data = e.mem.alloc(0xc * 4);
+        vec![array(e, data, 3, 4), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `006ceea0`: the link array's capacity set through `009f6540`.
+#[test]
+fn pb26_reserve_links() {
+    Diff::new(entry!(
+        0x006c_eea0,
+        builder_arrays::reserve_links(Ptr<_>, u32)
+    ))
+    .common()
+    .plain(0x006c_eea0)
+    .inputs(&[Input::Word, Input::Of(&[2, 4, 5])]) // the count
+    .setup(|e, case| {
+        stand_ins(e);
+        e.register(0x0072_ba80, |_, _| Ret::default()); // SPACE_RANGE_DESTRUCT
+        e.register(0x009f_6540, |_, _| Ret::default()); // LINK_ARRAY_REALLOCATE
+        let data = e.mem.alloc(0x10 * 4);
+        vec![array(e, data, 3, 4), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `006cef10`: the virtual-node array's add-slot: an empty array allocates through virtual slot 4,
+/// a non-full one returns the size.
+#[test]
+fn pb26_virtual_node_add_slot() {
+    Diff::new(entry!(
+        0x006c_ef10,
+        builder_arrays::virtual_node_add_slot(Ptr<_>) -> u32
+    ))
+    .common()
+    .plain(0x006c_ef10)
+    .inputs(&[Input::Of(&[0, 1])]) // empty or not
+    .setup(|e, case| {
+        pb26_search(e, 1);
+        let a = if case.word(0) == 0 {
+            array(e, 0, 0, 0)
+        } else {
+            let data = e.mem.alloc(0x30 * 4);
+            array(e, data, 2, 6)
+        };
+        vec![a]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `006cefa0`: the virtual-node array cleared, the buffer freed when asked.
+#[test]
+fn pb26_clear_virtual_nodes() {
+    Diff::new(entry!(
+        0x006c_efa0,
+        builder_arrays::clear_virtual_nodes(Ptr<_>, bool)
+    ))
+    .common()
+    .plain(0x006c_efa0)
+    .inputs(&[Input::Word, Input::Of(&[0, 1])]) // free
+    .setup(|e, case| {
+        pb26_search(e, 1);
+        let data = e.mem.alloc(0x30 * 2);
+        vec![array(e, data, 2, 4), case.word(1)]
+    })
+    .run()
+    .assert_same();
 }
