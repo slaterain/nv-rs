@@ -1743,8 +1743,12 @@ fn rect_words(e: &Engine, at: u32) -> Option<[u32; 4]> {
 
 /// The Presents submitted to the backend so far (the last one's number) and the last one it has
 /// carried out, with when (`NV_FRAME_LOG`'s delay columns). None before the backend's stream.
+/// The host asks between main's frames, on its own thread, while another game thread (the loading
+/// screen's) may be drawing into its native section: under the device lock, and only read (no
+/// section boundary, which would send and empty the packets that thread is writing).
 pub fn presents(e: &mut Engine) -> Option<(u32, Option<(u32, std::time::Instant)>)> {
-    let s = real(e).stream.as_ref()?;
+    let _device = engine_core::real_threads::device_guard(e);
+    let s = device_ref!(e).real.stream.as_ref()?;
     Some((s.presents(), s.last_present_carried_out()))
 }
 
@@ -3060,9 +3064,11 @@ pub fn report_hitches_for_test() -> String {
 }
 
 /// The Presents submitted so far (the hitch log's loading-screen test, each frame): the stream's own count, read
-/// without the render thread's queue lock. None before the backend's stream.
+/// without the render thread's queue lock. None before the backend's stream. As [`presents`]: under the device
+/// lock and with no section boundary (the loading screen's thread may be drawing into its section meanwhile).
 pub fn present_count(e: &mut Engine) -> Option<u32> {
-    real(e).stream.as_ref().map(|s| s.presents())
+    let _device = engine_core::real_threads::device_guard(e);
+    device_ref!(e).real.stream.as_ref().map(|s| s.presents())
 }
 
 /// Tests (the integration binaries'): the game's device `device` recorded straight into `backend`

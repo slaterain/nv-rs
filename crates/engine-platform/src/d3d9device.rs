@@ -13265,6 +13265,68 @@ pub(crate) mod tests {
         assert!(!open(&w));
     }
 
+    /// The host's reads of the Present count between main's frames (the hitch log's every frame, the
+    /// frame log's) while the loading screen's thread has its interface section open with a draw not
+    /// yet sent: no boundary of that section. A boundary there sent and emptied the packets that
+    /// thread was writing into, from the host's thread (a run that opened the credits stopped on an
+    /// empty recorder); its packets stay its own, sent once at its end.
+    #[test]
+    fn the_hosts_present_count_reads_leave_another_thread_s_section_alone() {
+        use engine_core::native_draw::Pass;
+        let mut w = native_world_with_targets();
+        native_drain(&w.log);
+        w.e.kernel.threads.current = 3;
+        let loading = Section::open_as(&mut w.e, Pass::Interface);
+        assert!(device_ref!(w.e).device_objects.native_open);
+        assert_eq!(w.e.vcall(w.dev, 4 * 81, &[4, 0, 1]).u32(), D3D_OK);
+        // The host's thread between main's frames.
+        w.e.kernel.threads.current = 0;
+        let _ = super::super::d3d9real::present_count(&mut w.e);
+        let _ = super::super::d3d9real::presents(&mut w.e);
+        assert!(
+            native_seen(&w.log).is_empty(),
+            "the loading screen's packets sent by the host's reads"
+        );
+        assert!(device_ref!(w.e).device_objects.native_open);
+        w.e.kernel.threads.current = 3;
+        loading.end(&mut w.e);
+        let seen = native_seen(&w.log);
+        assert!(
+            seen.len() == 1 && seen[0].starts_with("Packets ") && seen[0].ends_with("draw"),
+            "one chunk at the section's end: {seen:?}"
+        );
+        w.e.kernel.threads.current = 0;
+    }
+
+    /// The host's Present-count reads take the device lock: while another thread holds it (the
+    /// loading screen's thread inside its section's half), they wait for it, so they never run beside
+    /// that thread's writes into its section.
+    #[test]
+    fn the_hosts_present_count_reads_wait_for_the_device_lock() {
+        use engine_core::real_threads as rt;
+        let (mut e, _dev) = texture_device(Store::Host);
+        rt::start(&mut e).expect("real threads on");
+        let reads: [(&str, fn(&mut Engine)); 2] = [
+            ("present_count", |e| {
+                let _ = super::super::d3d9real::present_count(e);
+            }),
+            ("presents", |e| {
+                let _ = super::super::d3d9real::presents(e);
+            }),
+        ];
+        for (name, read) in reads {
+            let (held, holder) = rt::device_holder_for_tests(&e).expect("real threads");
+            held.recv_timeout(std::time::Duration::from_secs(5))
+                .expect("the other thread holds the device lock");
+            read(&mut e);
+            assert!(
+                holder.join().expect("the holding thread"),
+                "{name}: read without waiting for the device lock"
+            );
+            assert!(!rt::device_lock_held(&e), "{name}: given back after");
+        }
+    }
+
     /// REVIEW-1286 low 1: the decals' occlusion query begins and ends in the main loop's decal
     /// update, outside every pass, around their scene (`00b6c0d0`), which is an extra scene's
     /// section of its own: the query's `Issue`s stay commands on both sides of the section's one

@@ -1797,6 +1797,30 @@ pub fn device_taker_for_tests(
     Some((rx, h))
 }
 
+/// Tests: another OS thread that holds the device lock of `e`'s run until a thread waits for it (at most five
+/// seconds), then gives it back; the channel answers once it holds it, the join whether a thread waited meanwhile.
+/// `None` without real threads.
+#[cfg(any(test, feature = "test-support"))]
+pub fn device_holder_for_tests(
+    e: &Engine,
+) -> Option<(std::sync::mpsc::Receiver<()>, std::thread::JoinHandle<bool>)> {
+    let world = e.real.as_ref()?.world;
+    let (tx, rx) = std::sync::mpsc::channel();
+    let h = std::thread::spawn(move || {
+        world.device.lock(world);
+        let _ = tx.send(());
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        let mut waited = false;
+        while !waited && std::time::Instant::now() < deadline {
+            waited = world.device.waiters.load(Ordering::SeqCst) > 0;
+            std::thread::yield_now();
+        }
+        world.device.unlock();
+        waited
+    });
+    Some((rx, h))
+}
+
 /// Tests: until a thread waits for the device lock of `e`'s run (false after five seconds, or without real threads).
 #[cfg(any(test, feature = "test-support"))]
 pub fn device_waited_for_tests(e: &Engine) -> bool {
