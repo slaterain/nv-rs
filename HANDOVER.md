@@ -97,12 +97,13 @@ its test failed when the pair joined the family. Next, by calls a frame estimate
 
 - the form type getter `00401170` (unplaced-a-002), about 1,500 calls a frame;
 - the empty debug print `00a29680` (gamebryo-049), about 280;
-- at least 17 calls by address to batch 11's functions are left in other families (process lists,
-  compass, HUD idle, reflection target, draw packing, shader tasks, zero vector; among them
-  `007d6bb0`, `00891170` and compass's `0057cbe0`), and batch 10's members are still reached by
-  address from many families (ai, game_update, draw, render passes, facegen, forms, interface and
-  more; search them for `e.call` to batch 10's addresses). They behave the same, since the calls
-  are routed to the scene code; switch them to direct calls when you touch those files;
+- 20 calls by address to batch 11's functions are left in other families (process lists, compass,
+  HUD idle, reflection target, draw packing, shader tasks, zero vector, the tile walk; among them
+  `007d6bb0`, `00891170`, compass's `0057cbe0` and the float array destructor `006db720`), and 92
+  to batch 10's (game_update 21, interface 15, pathing 12, ai 11, extra data 7, draw 7, facegen 6,
+  then smaller groups). Most name the address through a constant, so search for the addresses in
+  the entry rows of `scene/mod.rs`. They behave the same, since the calls are routed to the scene
+  code; switch them to direct calls when you touch those files;
 - `UpdateBSTreeNode` `0066c160` (env-016);
 - the angle helpers `004b13c0`, `004b1480`, `004b15e0` (forms-012);
 - `GetTransitionValues` `00b0c8d0` and the leaf geometry `00b0ad00` (speedtree-007). Issue #1328
