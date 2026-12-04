@@ -7933,12 +7933,6 @@ fn smoother_stubs(e: &mut Engine) {
         log(e, 0x1000, a[0]);
         ret(e.mem.alloc(a[0].max(4)))
     });
-    e.register(0x006a_2130, |e, a| {
-        log(e, 0x2130, a[0]);
-        log(e, 0x2131, a[1]);
-        log(e, 0x2132, a[2]);
-        ret(a[0])
-    });
     e.register(0x0040_f6e0, |e, a| {
         let n = e.mem.u32(a[0]).wrapping_add(1);
         e.mem.set_u32(a[0], n);
@@ -8933,14 +8927,6 @@ fn link_append_stubs(e: &mut Engine) {
     e.register(0x006b_3fd0, |e, a| {
         log(e, 0x006b_3fd0, a[0]);
         ret(e.mem.u32(a[0] + 8))
-    });
-    e.register(0x006a_2630, |e, a| {
-        log(e, 0x006a_2630, a[1]);
-        let i = a[1] >> 6;
-        if i + 1 > e.mem.u32(a[0] + 8) {
-            e.mem.set_u32(a[0] + 8, i + 1);
-        }
-        ret(0)
     });
     e.register(0x006b_3910, |e, a| {
         log(e, 0x006b_3910, a[0]);
@@ -13500,18 +13486,10 @@ fn pov_search_new() {
     Diff::new(entry!(0x0069_e110, pov::pov_search_new(Ptr) -> Ptr))
         .common()
         .plain(0x0069_e110)
+        .goes_by_address(&[0x0040_3d30])
         .inputs(&[Input::Word])
         .setup(|e, _| {
             stand_ins(e);
-            for a in [
-                0x006a_1500u32,
-                0x006a_14b0,
-                0x006a_16d0,
-                0x006a_1860,
-                0x006a_18b0,
-            ] {
-                e.register(a, |_, _| Ret::default());
-            }
             vec![e.mem.alloc(0x2100)]
         })
         .run()
@@ -45126,3 +45104,2114 @@ fn nm_avoid_node_array_scalar_delete() {
     .run()
     .assert_same();
 }
+
+// ---- batch 28a (navmeshpovsearch part 1) ----
+
+/// The angle function `004b5570(y, x)`, as a stand-in.
+fn b28_angle(e: &mut Engine) {
+    e.register(0x004b_5570, |_, a| {
+        ret_f(f64::from(f32::from_bits(a[0])).atan2(f64::from(f32::from_bits(a[1]))))
+    });
+}
+
+#[test]
+fn b28_angle_of() {
+    for base in BY_THREAD {
+        Diff::new(entry!(0x006a_0840, pov_search::angle_of(Ptr) -> f64))
+            .common()
+            .by(base)
+            .plain(0x006a_0840)
+            .inputs(&[Input::F32, Input::F32])
+            .float_sweep(FLOAT_SWEEP)
+            .setup(|e, case| {
+                stand_ins(e);
+                b28_angle(e);
+                let this = e.mem.alloc(8);
+                e.mem.set_u32(this, bits(case, 0));
+                e.mem.set_u32(this + 4, bits(case, 1));
+                vec![this]
+            })
+            .run()
+            .assert_same();
+    }
+}
+
+#[test]
+fn b28_arc_cost() {
+    for base in BY_THREAD {
+        Diff::new(entry!(
+            0x006a_0940,
+            pov_search::arc_cost(Ptr, u32, u32, u32, u32, u32, u32, u32) -> f64
+        ))
+        .common()
+        .by(base)
+        .plain(0x006a_0940)
+        .inputs(&[
+            Input::F32,
+            Input::F32,
+            Input::F32,
+            Input::F32,
+            Input::F32,
+            Input::Flag,
+            Input::Word,
+        ])
+        .float_sweep(FLOAT_SWEEP)
+        .setup(|e, case| {
+            stand_ins(e);
+            b28_pages(e);
+            let this = e.mem.alloc(0x2200);
+            let pov = b28_pov(e, 0, [bits(case, 0), bits(case, 1), 0], 0x4120_0000);
+            let other = b28_pov(
+                e,
+                case.word(6) & 7,
+                [bits(case, 2), bits(case, 3), 0],
+                0x4120_0000,
+            );
+            b28_lists(e, this, &[pov, other]);
+            let exclude = if case.word(6) & 8 != 0 { other } else { 0 };
+            vec![
+                this,
+                pov,
+                bits(case, 0),
+                bits(case, 1),
+                bits(case, 2),
+                bits(case, 3),
+                case.word(5),
+                exclude,
+            ]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+/// The array-of-arrays constructor `006a18b0`.
+#[test]
+fn b28_array_ctor_link() {
+    Diff::new(entry!(0x006a_18b0, pov_search::array_ctor_link(Ptr) -> Ptr))
+        .common()
+        .plain(0x006a_18b0)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            stand_ins(e);
+            b28_vtables(e);
+            let this = e.mem.alloc(0x10);
+            e.mem.set_u32(this, case.word(0));
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+/// The array-of-arrays constructor `006a1860`.
+#[test]
+fn b28_array_ctor_node() {
+    Diff::new(entry!(0x006a_1860, pov_search::array_ctor_node(Ptr) -> Ptr))
+        .common()
+        .plain(0x006a_1860)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            stand_ins(e);
+            b28_vtables(e);
+            let this = e.mem.alloc(0x10);
+            e.mem.set_u32(this, case.word(0));
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn b28_array_ctor_pov() {
+    Diff::new(entry!(0x006a_14b0, pov_search::array_ctor_pov(Ptr) -> Ptr))
+        .common()
+        .plain(0x006a_14b0)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            stand_ins(e);
+            let this = e.mem.alloc(0x10);
+            e.mem.set_u32(this, case.word(0));
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+/// The array-of-arrays constructor `006a16d0`.
+#[test]
+fn b28_array_ctor_pov_array() {
+    Diff::new(entry!(0x006a_16d0, pov_search::array_ctor_pov_array(Ptr) -> Ptr))
+        .common()
+        .plain(0x006a_16d0)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            stand_ins(e);
+            b28_vtables(e);
+            let this = e.mem.alloc(0x10);
+            e.mem.set_u32(this, case.word(0));
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+/// The array-of-arrays constructor `006a1a00`.
+#[test]
+fn b28_array_ctor_remove_index() {
+    Diff::new(entry!(
+        0x006a_1a00,
+        pov_search::array_ctor_remove_index(Ptr) -> Ptr
+    ))
+    .common()
+    .plain(0x006a_1a00)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        b28_vtables(e);
+        let this = e.mem.alloc(0x10);
+        e.mem.set_u32(this, case.word(0));
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The sized array constructor `006a19b0`.
+#[test]
+fn b28_array_ctor_vert_array() {
+    Diff::new(entry!(
+        0x006a_19b0,
+        pov_search::array_ctor_vert_array(Ptr, u32) -> Ptr
+    ))
+    .common()
+    .plain(0x006a_19b0)
+    .inputs(&[Input::Word, Input::Of(&[0, 1, 2])])
+    .setup(|e, case| {
+        stand_ins(e);
+        b28_vtables(e);
+        let this = e.mem.alloc(0x10);
+        let vt = vtable(e);
+        e.mem.set_u32(this, vt);
+        vec![this, case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn b28_astar_ctor() {
+    Diff::new(entry!(0x006a_1500, pov_search::astar_ctor(Ptr) -> Ptr))
+        .common()
+        .plain(0x006a_1500)
+        .goes_by_address(&[0x0040_3d30])
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            stand_ins(e);
+            let this = e.mem.alloc(0x2058);
+            e.mem.set_u32(this, case.word(0));
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn b28_astar_dtor() {
+    Diff::new(entry!(0x006a_15b0, pov_search::astar_dtor(Ptr)))
+        .common()
+        .plain(0x006a_15b0)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            stand_ins(e);
+            e.register(0x0098_2610, |e, a| {
+                log(e, 0x982610, a[0]);
+                ret(0)
+            });
+            let this = e.mem.alloc(0x2058);
+            e.mem.set_u32(this, case.word(0));
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn b28_build_pov_list() {
+    Diff::new(entry!(
+        0x0069_e3b0,
+        pov_search::build_pov_list_for_triangles(Ptr, Ptr, Ptr) -> bool
+    ))
+    .common()
+    .plain(0x0069_e3b0)
+    // The translation's `contains_key` (`fn_006a1460`) reaches the find `006a1aa0` by address,
+    // which the PLAIN entry above takes out of the typed side's log only: ignore it on both sides,
+    // or the logs part where `collect_vertices` calls `0069e3b0`'s `contains_key`.
+    .ignore_calls(&[0x006a_1aa0, 0x006a_1a50])
+    // The array releases the dtors run (`008454f0`, the dispatch family's) go by address, as the
+    // translations call them.
+    .goes_by_address(&[0x0084_54f0])
+    .inputs(&[Input::Flag, Input::F32])
+    .setup(|e, case| {
+        stand_ins(e);
+        b28_pages(e);
+        b28_vtables(e);
+        b28_new_delete(e);
+        e.register(0x0069_a830, b28_fill_vertices);
+        e.register(0x0069_a940, b28_fill_vertices);
+        e.register(0x0069_a9d0, b28_corner_edges);
+        e.register(0x007c_b2e0, b28_push);
+        e.register(0x006d_ba30, b28_handle_append);
+        e.register(0x004b_0680, b28_pair);
+        e.register(0x006b_f8f0, b28_remove);
+        let w = world(e);
+        let this = e.mem.alloc(0x2200);
+        let request = e.mem.alloc(0x80);
+        e.mem.set_u32(request + 0x68, bits(case, 1));
+        e.mem.set_u32(this + 0x2080, request);
+        // The `POVs` array of arrays: its exe vtable `0106b3d4`, so the native `006a1720` sizes
+        // it through the slot `b28_vtables` wires for 0x10-byte elements and `006a2000`
+        // constructs each inner list with the POV vtable `0106b3b0`.
+        e.mem.set_u32(this + 0x2068, 0x0106_b3d4);
+        let tbuf = e.mem.alloc(0x10);
+        e.mem.set_u32(tbuf, w.mesh);
+        e.mem.set_u16(tbuf + 4, 0);
+        let triangles = array(e, tbuf, 1, 1);
+        if case.word(0) != 0 {
+            // A second triangle record.
+            e.mem.set_u32(tbuf + 8, w.mesh);
+            e.mem.set_u16(tbuf + 8 + 4, 1);
+            e.mem.set_u32(triangles + 8, 2);
+            e.mem.set_u32(triangles + 0xc, 2);
+        }
+        vec![this, triangles, this + 0x2068]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn b28_byte_span_40() {
+    Diff::new(entry!(
+        0x006a_1900,
+        pov_search::byte_span_40(Ptr, u32, u32) -> u32
+    ))
+    .common()
+    .plain(0x006a_1900)
+    .inputs(&[Input::Word, Input::Of(&[0, 1]), Input::Of(&[0, 1, 3])])
+    .setup(|e, case| {
+        stand_ins(e);
+        // `0042f5d0` asks the CRT heap for the buffer's size: an asked-for allocation.
+        let first = [e.mem.alloc_asked(0x40), e.mem.alloc_asked(0x80)][case.word(1) as usize];
+        vec![case.word(0), first, case.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn b28_check_arc2() {
+    for base in BY_THREAD {
+        Diff::new(entry!(
+            0x006a_0c50,
+            pov_search::check_arc_against_navmesh2(Ptr, Ptr, Ptr, u32, u32, u32, u32, u32, Ptr) -> bool
+        ))
+        .common()
+        .by(base)
+        .plain(0x006a_0c50)
+        .inputs(&[
+            Input::Flag,
+            Input::F32,
+            Input::F32,
+            Input::F32,
+            Input::F32,
+            Input::Flag,
+        ])
+        .float_sweep(FLOAT_SWEEP)
+        .setup(|e, case| {
+            stand_ins(e);
+            b28_pages(e);
+            b28_find_edge(e);
+            b28_setting(e);
+            e.mem.set_u32(B28_MODE, u32::from(case.word(0) != 0));
+            let this = e.mem.alloc(0x2200);
+            let request = e.mem.alloc(0x80);
+            e.mem.set_u32(request + 0x68, 0x4220_0000);
+            e.mem.set_u32(this + 0x2080, request);
+            let w = world(e);
+            let start = e.mem.alloc(0x18);
+            e.mem.set_u32(start, w.mesh);
+            e.mem.set_u16(start + 4, 1);
+            e.mem.set_u32(start + 8, 0);
+            point_at(e, start + 0xc, [bits(case, 1), bits(case, 2), bits(case, 3)]);
+            let pov = e.mem.alloc(0x14);
+            point_at(e, pov, [bits(case, 1), bits(case, 2), 0]);
+            e.mem.set_u32(pov + 0xc, 0x4120_0000);
+            let out = e.mem.alloc(0x18);
+            vec![
+                this,
+                start,
+                pov,
+                bits(case, 1),
+                bits(case, 2),
+                bits(case, 3),
+                bits(case, 4),
+                case.word(5),
+                out,
+            ]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+#[test]
+fn b28_check_segment() {
+    for base in BY_THREAD {
+        Diff::new(entry!(
+            0x006a_0ef0,
+            pov_search::check_segment_against_navmesh(Ptr, Ptr, Ptr, Ptr) -> bool
+        ))
+        .common()
+        .by(base)
+        .plain(0x006a_0ef0)
+        .inputs(&[Input::Flag, Input::F32, Input::F32, Input::F32])
+        .float_sweep(FLOAT_SWEEP)
+        .setup(|e, case| {
+            stand_ins(e);
+            b28_pages(e);
+            b28_find_edge(e);
+            b28_setting(e);
+            e.mem.set_u32(B28_MODE, u32::from(case.word(0) != 0));
+            let this = e.mem.alloc(0x2200);
+            let request = e.mem.alloc(0x80);
+            e.mem.set_u32(request + 0x68, 0x4220_0000);
+            e.mem.set_u32(this + 0x2080, request);
+            let w = world(e);
+            let from = e.mem.alloc(0x18);
+            e.mem.set_u32(from, w.mesh);
+            e.mem.set_u16(from + 4, 1);
+            e.mem.set_u32(from + 8, 0);
+            point_at(e, from + 0xc, [bits(case, 1), bits(case, 2), bits(case, 3)]);
+            let to = point(e, [bits(case, 1) ^ 1, bits(case, 2), 0]);
+            let out = e.mem.alloc(0x18);
+            vec![this, from, to, out]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+#[test]
+fn b28_contains_key() {
+    Diff::new(entry!(0x006a_1460, pov_search::contains_key(Ptr, u32) -> bool))
+        .common()
+        .plain(0x006a_1460)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            stand_ins(e);
+            let buf = e.mem.alloc(0x10);
+            e.mem.set_u32(buf, 0x1111_1111);
+            e.mem.set_u32(buf + 4, 0x2222_2222);
+            e.mem.set_u32(buf + 8, 0x3333_3333);
+            e.mem.set_u32(buf + 0xc, 0x4444_4444);
+            let a = array(e, buf, 2, 2);
+            // The compare `006d4ca0` reads the key's mesh and triangle: a real 8-byte record.
+            let key = e.mem.alloc(8);
+            e.mem.set_u32(key, case.word(0));
+            e.mem.set_u32(key + 4, 0x2222_2222);
+            vec![a, key]
+        })
+        .run()
+        .assert_same();
+}
+
+/// `0069a9d0` stand-in: the two edge references at `a[2]`: triangle 0 edge 1, triangle 1 edge 2.
+fn b28_corner_edges(e: &mut Engine, a: &[u32]) -> Ret {
+    log(e, 0x69a9d0, a[1]);
+    e.mem.set_u16(a[2], 0x4000);
+    e.mem.set_u16(a[2] + 2, 0x8001);
+    ret(1)
+}
+
+#[test]
+fn b28_draw_arc() {
+    for base in ROUNDING_BY_THREAD {
+        Diff::new(entry!(
+            0x006a_1180,
+            pov_search::draw_arc(Ptr, f32, Ptr, Ptr, u32, u32)
+        ))
+        .common()
+        .by(base)
+        .plain(0x006a_1180)
+        // The arc's rotation of an infinite or NaN point makes a NaN whose payload the x87 and
+        // the native ops pick differently; the bytes behind a stack word compare raw.
+        .stack_bytes(0)
+        // The native stores the rotation's products as floats where the exe keeps the x87's
+        // double in the local: 1 ulp apart under the other threads' 53 bits.
+        .float_ulps(1)
+        .inputs(&[
+            Input::F32,
+            Input::F32,
+            Input::F32,
+            Input::F32,
+            Input::F32,
+            Input::Flag,
+            Input::Of(&[0, 0xff00ff]),
+        ])
+        .float_sweep(FLOAT_SWEEP)
+        .setup(|e, case| {
+            stand_ins(e);
+            b28_pages(e);
+            b28_draw_ins(e);
+            let center = point(e, [bits(case, 0), bits(case, 1), bits(case, 2)]);
+            let first = e.mem.alloc(8);
+            e.mem.set_u32(first, bits(case, 3));
+            e.mem.set_u32(first + 4, bits(case, 4));
+            let second = e.mem.alloc(8);
+            e.mem.set_u32(second, bits(case, 3) ^ 1);
+            e.mem.set_u32(second + 4, bits(case, 4));
+            vec![
+                center,
+                bits(case, 3),
+                first,
+                second,
+                case.word(5),
+                case.word(6),
+            ]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+/// The debug-drawing callees of `006a1330`/`006a1180`, logged.
+fn b28_draw_ins(e: &mut Engine) {
+    e.register(0x004b_3890, |e, a| {
+        log(e, 0x4b3890, a[1]);
+        log(e, 0x4b3891, a[3]);
+        ret(e.mem.alloc(0x20))
+    });
+    e.register(0x0063_3c90, |e, a| {
+        log(e, 0x633c90, a[1]);
+        e.mem.set_u32(a[0], e.mem.u32(a[0]));
+        e.mem.set_u32(a[0], a[1]);
+        ret(a[0])
+    });
+    e.register(0x0043_d410, |e, a| {
+        log(e, 0x43d410, a[1]);
+        e.mem.set_u32(a[0], a[1]);
+        e.mem.set_u32(a[0] + 4, a[2]);
+        e.mem.set_u32(a[0] + 8, a[3]);
+        ret(a[0])
+    });
+    e.register(0x00a5_a040, |e, a| {
+        log(e, 0xa5a040, a[0]);
+        ret(0)
+    });
+    e.register(0x00a5_9c60, |e, a| {
+        log(e, 0xa59c60, a[0]);
+        ret(0)
+    });
+    e.register(0x0045_cec0, |e, a| {
+        log(e, 0x45cec0, a[0]);
+        e.mem.set_u32(a[0], 0);
+        ret(0)
+    });
+    e.register(VT_FN + 0xdc, |e, a| {
+        log(e, 0xdc, a[0]);
+        ret(0)
+    });
+    // The debug root: an object whose vtable wires the attach slot +0xDC.
+    let vt = e.mem.alloc(0xe0);
+    for slot in (0..0xe0).step_by(4) {
+        e.mem.set_u32(vt + slot, VT_FN + slot);
+    }
+    let root = e.mem.alloc(4);
+    e.mem.set_u32(root, vt);
+    e.mem.set_u32(0x011d_6ddc, root);
+}
+
+#[test]
+fn b28_draw_line() {
+    Diff::new(entry!(0x006a_1330, pov_search::draw_line(Ptr, Ptr, u32)))
+        .common()
+        .plain(0x006a_1330)
+        .inputs(&[Input::Word, Input::Word, Input::Of(&[0, 0xff00ff])])
+        .setup(|e, case| {
+            stand_ins(e);
+            b28_pages(e);
+            b28_draw_ins(e);
+            let from = point(e, [case.word(0), case.word(0), 0]);
+            let to = point(e, [case.word(1), 0, 0]);
+            vec![from, to, case.word(2)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn b28_dtor_body() {
+    Diff::new(entry!(0x0069_e200, pov_search::dtor_body(Ptr)))
+        .common()
+        .plain(0x0069_e200)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            stand_ins(e);
+            e.register(0x0098_2610, |e, a| {
+                log(e, 0x982610, a[0]);
+                ret(0)
+            });
+            let this = e.mem.alloc(0x2200);
+            e.mem.set_u32(this, case.word(0));
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+/// `0069a830`/`0069a940` stand-in: fill the vertex list at `a[2]` with ids 1 and 2, sized 2.
+fn b28_fill_vertices(e: &mut Engine, a: &[u32]) -> Ret {
+    log(e, 0x69a830, a[1]);
+    let buf = e.mem.alloc(8);
+    e.mem.set_u16(buf, 1);
+    e.mem.set_u16(buf + 2, 2);
+    e.mem.set_u32(a[2] + 4, buf);
+    e.mem.set_u32(a[2] + 8, 2);
+    e.mem.set_u32(a[2] + 0xc, 2);
+    ret(2)
+}
+
+/// The `NavMesh::FindInterectingEdge2` stand-in: mode 0 reports no crossing, mode 1 a crossing
+/// with edge 2 at (10, 10, 10).
+fn b28_find_edge(e: &mut Engine) {
+    e.register(0x0069_8160, |e, a| {
+        log(e, 0x698160, a[2]);
+        if e.mem.u32(B28_MODE) == 0 {
+            e.mem.set_u32(a[1], 0);
+        } else {
+            e.mem.set_u32(a[1], 1);
+            e.mem.set_u32(a[1] + 4, 2);
+            e.mem.set_u32(a[1] + 8, TEN);
+            e.mem.set_u32(a[1] + 0xc, TEN);
+            e.mem.set_u32(a[1] + 0x10, TEN);
+        }
+        ret(a[1])
+    });
+}
+
+#[test]
+fn b28_get_node_connections() {
+    for base in BY_THREAD {
+        Diff::new(entry!(
+            0x0069_f9d0,
+            pov_search::get_node_connections(Ptr, Ptr, Ptr) -> bool
+        ))
+        .common()
+        .by(base)
+        .plain(0x0069_f9d0)
+        .inputs(&[Input::Flag, Input::F32, Input::F32, Input::F32, Input::Word])
+        .float_sweep(FLOAT_SWEEP)
+        .setup(|e, case| {
+            stand_ins(e);
+            b28_pages(e);
+            b28_vtables(e);
+            b28_new_delete(e);
+            b28_plus_eight(e);
+            b28_find_edge(e);
+            b28_setting(e);
+            e.register(0x006b_3420, |e, a| {
+                log(e, 0x6b3420, a[1]);
+                ret(0)
+            });
+            e.register(0x0052_ce20, |e, a| {
+                log(e, 0x52ce20, a[0]);
+                ret(0)
+            });
+            e.mem.set_u32(B28_MODE, 0);
+            let this = e.mem.alloc(0x2200);
+            let request = e.mem.alloc(0x80);
+            e.mem.set_u32(request + 0x68, 0x4220_0000);
+            e.mem.set_u32(this + 0x2080, request);
+            let start_loc = e.mem.alloc(0x28);
+            point_at(
+                e,
+                start_loc + 4,
+                [bits(case, 1), bits(case, 2), bits(case, 3)],
+            );
+            e.mem.set_u32(this + 0x2088, start_loc);
+            // The node: data at +8 (pov, direction 0, list 0), parent link at +0x54.
+            let node = e.mem.alloc(0x60);
+            let pov = b28_pov(e, 0, [bits(case, 1), bits(case, 2), 0], 0x4120_0000);
+            let other = b28_pov(e, 2, [bits(case, 2), bits(case, 3), 0], 0x4120_0000);
+            e.mem.set_u32(node + 8, pov);
+            e.mem.set_u32(node + 0xc, 0);
+            e.mem.set_u32(node + 0x10, 0);
+            let parent = e.mem.alloc(0x60);
+            e.mem.set_u32(parent + 8, other);
+            e.mem
+                .set_u32(node + 0x54, if case.word(4) != 0 { parent } else { 0 });
+            b28_lists(e, this, &[pov, other]);
+            let cbuf = e.mem.alloc(0x40);
+            let connections = array(e, cbuf, 0, 4);
+            vec![this, node, connections]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+/// `006dba30` stand-in: append the 8-byte record at `a[1]` to the slot array at `a[0]`.
+fn b28_handle_append(e: &mut Engine, a: &[u32]) -> Ret {
+    log(e, 0x6dba30, a[1]);
+    if e.mem.u32(a[0] + 4) == 0 {
+        let block = e.mem.alloc(0x100);
+        e.mem.set_u32(a[0] + 4, block);
+        e.mem.set_u32(a[0] + 0xc, 0x20);
+    }
+    let buf = e.mem.u32(a[0] + 4);
+    let size = e.mem.u32(a[0] + 8);
+    let slot = buf + 8 * size;
+    let low = e.mem.u32(a[1]);
+    let high = e.mem.u32(a[1] + 4);
+    e.mem.set_u32(slot, low);
+    e.mem.set_u32(slot + 4, high);
+    e.mem.set_u32(a[0] + 8, size.wrapping_add(1));
+    ret(size)
+}
+
+#[test]
+fn b28_is_goal_node() {
+    Diff::new(entry!(0x006a_08a0, pov_search::is_goal_node(Ptr, Ptr) -> bool))
+        .common()
+        .plain(0x006a_08a0)
+        .inputs(&[Input::Word, Input::Of(&[0, 1, 4, 5])])
+        .setup(|e, case| {
+            stand_ins(e);
+            b28_plus_eight(e);
+            let node = e.mem.alloc(0x20);
+            let pov = e.mem.alloc(4);
+            e.mem.set_u32(pov, case.word(1));
+            e.mem.set_u32(node + 8, pov);
+            vec![case.word(0), node]
+        })
+        .run()
+        .assert_same();
+}
+
+/// The `POVs` array at `this + 0x2068`: one list whose buffer holds the given POVs.
+fn b28_lists(e: &mut Engine, this: u32, povs: &[u32]) {
+    let lists = this + 0x2068;
+    let list = array(e, 0, 0, 0);
+    let buf = e.mem.alloc(4 * povs.len().max(1) as u32);
+    for (i, p) in povs.iter().enumerate() {
+        e.mem.set_u32(buf + 4 * i as u32, *p);
+    }
+    e.mem.set_u32(list + 4, buf);
+    e.mem.set_u32(list + 8, povs.len() as u32);
+    e.mem.set_u32(list + 0xc, povs.len() as u32);
+    let outer = e.mem.alloc(0x10);
+    e.mem.set_u32(outer, list);
+    e.mem.set_u32(lists + 4, outer);
+    e.mem.set_u32(lists + 8, 1);
+    e.mem.set_u32(lists + 0xc, 1);
+}
+
+/// `005c3420` stand-in: the location's position copied to `a[1]`.
+fn b28_location_position(e: &mut Engine, a: &[u32]) -> Ret {
+    log(e, 0x5c3420, a[0]);
+    for i in 0..3 {
+        let w = e.mem.u32(a[0] + 4 + 4 * i);
+        e.mem.set_u32(a[1] + 4 * i, w);
+    }
+    ret(a[1])
+}
+
+/// A member array at +0x30 of a `0069efa0` object, for the destructor tests.
+fn b28_member(e: &mut Engine, this: u32) {
+    let member = array(e, 0, 0, 0);
+    e.register(VT_FN, |e, a| {
+        log(e, 0, a[0]);
+        ret(0)
+    });
+    e.mem.set_u32(this + 0x30, member);
+}
+
+/// `operator new` and `operator delete`, logged.
+fn b28_new_delete(e: &mut Engine) {
+    e.register(0x0040_1000, |e, a| {
+        log(e, 0x401000, a[0]);
+        ret(e.mem.alloc(a[0].max(1)))
+    });
+    e.register(0x0040_1030, |e, a| {
+        log(e, 0x401030, a[0]);
+        ret(0)
+    });
+}
+
+#[test]
+fn b28_orders_by_angle() {
+    for base in BY_THREAD {
+        Diff::new(entry!(0x006a_06f0, pov_search::orders_by_angle(Ptr, Ptr) -> bool))
+            .common()
+            .by(base)
+            .plain(0x006a_06f0)
+            .inputs(&[Input::F32, Input::F32, Input::F32, Input::F32])
+            .float_sweep(FLOAT_SWEEP)
+            .setup(|e, case| {
+                stand_ins(e);
+                let this = e.mem.alloc(8);
+                let other = e.mem.alloc(8);
+                e.mem.set_u32(this, bits(case, 0));
+                e.mem.set_u32(this + 4, bits(case, 1));
+                e.mem.set_u32(other, bits(case, 2));
+                e.mem.set_u32(other + 4, bits(case, 3));
+                vec![this, other]
+            })
+            .run()
+            .assert_same();
+    }
+}
+
+/// The exe's data pages the batch's functions read, beyond `stand_ins_maps`' pages, and their
+/// values (the exe's constants, as the exe stores them).
+fn b28_pages(e: &mut Engine) {
+    for page in [
+        0x0101_3000u32,
+        0x0101_8000,
+        0x0101_d000,
+        0x0101_f000,
+        0x0102_3000,
+        0x0103_0000,
+        0x0104_e000,
+        0x0106_4000,
+        0x011a_9000,
+        0x011d_6000,
+        0x011f_4000,
+    ] {
+        e.map(page, 0x1000);
+    }
+    // `2 pi` as the float closest to it, stored as a double.
+    e.mem
+        .set_u64(0x0101_ff48, f64::from(6.283_185_5f32).to_bits());
+    e.mem.set_u64(0x0101_de30, 0.5f64.to_bits());
+    e.mem.set_u64(0x0102_31b0, f64::from(f32::MAX).to_bits());
+    e.mem.set_u64(0x0104_ed58, 10.0f64.to_bits());
+    e.mem.set_u64(0x0106_b170, 1.0f64.to_bits());
+    e.mem.set_u64(0x0102_90f0, 2.0f64.to_bits());
+    e.mem.set_u32(0x0101_62c0, 0x7f7f_ffff);
+    e.mem.set_u32(0x0101_6410, 0x7f00_0000);
+    e.mem.set_u32(0x0101_6248, HALF);
+    e.mem.set_u32(0x0101_3ea4, 0x3e80_0000);
+    e.mem.set_u32(0x0106_4f64, 0x3dcc_cccd);
+    e.mem.set_u32(0x0106_b3a8, 0xbdcc_cccd);
+    e.mem.set_u32(0x0101_7b78, 0x4120_0000);
+    e.mem.set_u32(0x0101_81e8, 0x4248_0000);
+    e.mem.set_u32(0x0103_0ff4, ONE);
+    e.mem.set_u32(0x0101_ff34, 0x3d23_d70a);
+    e.mem.set_u8(0x011d_6dcc, 0);
+}
+
+/// `004b0680` stand-in: the two-word record at `a[0]` from `a[1]`, `a[2]`.
+fn b28_pair(e: &mut Engine, a: &[u32]) -> Ret {
+    e.mem.set_u32(a[0], a[1]);
+    e.mem.set_u32(a[0] + 4, a[2]);
+    ret(a[0])
+}
+
+/// `00413f40`: `this + 8`.
+fn b28_plus_eight(e: &mut Engine) {
+    e.register(0x0041_3f40, |_, a| ret(a[0].wrapping_add(8)));
+}
+
+/// A POV object (0x38 bytes): type, center at +4, radius at +0x10, an empty duplicates array at
+/// +0x30.
+fn b28_pov(e: &mut Engine, kind: u32, center: [u32; 3], radius: u32) -> u32 {
+    let pov = e.mem.alloc(0x38);
+    e.mem.set_u32(pov, kind);
+    point_at(e, pov + 4, center);
+    e.mem.set_u32(pov + 0x10, radius);
+    let dups = array(e, 0, 0, 0);
+    e.mem.set_u32(pov + 0x30, dups);
+    pov
+}
+
+#[test]
+fn b28_pov_ctor() {
+    Diff::new(entry!(0x0069_e2c0, pov_search::pov_ctor(Ptr) -> Ptr))
+        .common()
+        .plain(0x0069_e2c0)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            stand_ins(e);
+            b28_pages(e);
+            b28_new_delete(e);
+            let this = e.mem.alloc(0x34);
+            e.mem.set_u32(this, case.word(0));
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn b28_pov_sdd() {
+    Diff::new(entry!(
+        0x0069_efa0,
+        pov_search::pov_scalar_deleting_destructor(Ptr, u32) -> Ptr
+    ))
+    .common()
+    .plain(0x0069_efa0)
+    .inputs(&[Input::Flag, Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        stand_ins(e);
+        b28_new_delete(e);
+        let this = e.mem.alloc(0x34);
+        if case.word(1) != 0 {
+            b28_member(e, this);
+        }
+        vec![this, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `007cb2e0` stand-in: append the word at `a[1]` to the array at `a[0]`.
+fn b28_push(e: &mut Engine, a: &[u32]) -> Ret {
+    log(e, 0x7cb2e0, a[1]);
+    if e.mem.u32(a[0] + 4) == 0 {
+        let block = e.mem.alloc(0x40);
+        e.mem.set_u32(a[0] + 4, block);
+        e.mem.set_u32(a[0] + 0xc, 0x10);
+    }
+    let buf = e.mem.u32(a[0] + 4);
+    let size = e.mem.u32(a[0] + 8);
+    let word = e.mem.u32(a[1]);
+    e.mem.set_u32(buf + 4 * size, word);
+    e.mem.set_u32(a[0] + 8, size.wrapping_add(1));
+    ret(size)
+}
+
+/// `006bf8f0` stand-in: remove `a[2]` elements at `a[1]` from the array at `a[0]`.
+fn b28_remove(e: &mut Engine, a: &[u32]) -> Ret {
+    log(e, 0x6bf8f0, a[1]);
+    let buf = e.mem.u32(a[0] + 4);
+    let size = e.mem.u32(a[0] + 8);
+    let (index, count) = (a[1], a[2]);
+    let mut i = index;
+    while i < size {
+        let w = e.mem.u32(buf + 4 * (i + count));
+        e.mem.set_u32(buf + 4 * i, w);
+        i = i.wrapping_add(1);
+    }
+    e.mem.set_u32(a[0] + 8, size.wrapping_sub(count));
+    ret(0)
+}
+
+#[test]
+fn b28_reserve_one() {
+    Diff::new(entry!(0x006a_1920, pov_search::reserve_one(Ptr) -> u32))
+        .common()
+        .plain(0x006a_1920)
+        .inputs(&[Input::Of(&[0, 1, 2]), Input::Of(&[0, 2, 4])])
+        .setup(|e, case| {
+            stand_ins(e);
+            let buf = e.mem.alloc(0x40);
+            for i in 0..0x10 {
+                e.mem.set_u32(buf + 4 * i, 0x5454_0000 + i);
+            }
+            let a = array(e, buf, case.word(0), case.word(1));
+            vec![a]
+        })
+        .run()
+        .assert_same();
+}
+
+/// `006dd6f0` stand-in: mark the location resolved.
+fn b28_resolve(e: &mut Engine, a: &[u32]) -> Ret {
+    log(e, 0x6dd6f0, a[0]);
+    ret(0)
+}
+
+/// The in-place 2D rotation `006a0520`.
+#[test]
+fn b28_rotate() {
+    for base in BY_THREAD {
+        Diff::new(entry!(0x006a_0520, pov_search::rotate(Ptr, Ptr) -> Ptr))
+            .common()
+            .by(base)
+            .plain(0x006a_0520)
+            .inputs(&[Input::F32, Input::F32, Input::F32, Input::F32])
+            .float_sweep(FLOAT_SWEEP)
+            .setup(|e, case| {
+                stand_ins(e);
+                let this = e.mem.alloc(8);
+                let other = e.mem.alloc(8);
+                e.mem.set_u32(this, bits(case, 0));
+                e.mem.set_u32(this + 4, bits(case, 1));
+                e.mem.set_u32(other, bits(case, 2));
+                e.mem.set_u32(other + 4, bits(case, 3));
+                vec![this, other]
+            })
+            .run()
+            .assert_same();
+    }
+}
+
+/// The in-place 2D rotation `006a0580`.
+#[test]
+fn b28_rotate_back() {
+    for base in BY_THREAD {
+        Diff::new(entry!(0x006a_0580, pov_search::rotate_back(Ptr, Ptr) -> Ptr))
+            .common()
+            .by(base)
+            .plain(0x006a_0580)
+            .inputs(&[Input::F32, Input::F32, Input::F32, Input::F32])
+            .float_sweep(FLOAT_SWEEP)
+            .setup(|e, case| {
+                stand_ins(e);
+                let this = e.mem.alloc(8);
+                let other = e.mem.alloc(8);
+                e.mem.set_u32(this, bits(case, 0));
+                e.mem.set_u32(this + 4, bits(case, 1));
+                e.mem.set_u32(other, bits(case, 2));
+                e.mem.set_u32(other + 4, bits(case, 3));
+                vec![this, other]
+            })
+            .run()
+            .assert_same();
+    }
+}
+
+#[test]
+fn b28_run_pov_search() {
+    for base in BY_THREAD {
+        Diff::new(entry!(
+            0x0069_f010,
+            pov_search::run_pov_search(Ptr, Ptr, Ptr, Ptr, u32, u32) -> bool
+        ))
+        .common()
+        .by(base)
+        .plain(0x0069_f010)
+        // As in `b28_build_pov_list`: the callee `0069e3b0`'s `contains_key` reaches `006a1aa0`
+        // by address on the translation side only there.
+        .ignore_calls(&[0x006a_1aa0, 0x006a_1a50])
+        .goes_by_address(&[0x0084_54f0])
+        .inputs(&[Input::Flag, Input::F32, Input::Word])
+        .float_sweep(FLOAT_SWEEP)
+        .setup(|e, case| {
+            stand_ins(e);
+            b28_pages(e);
+            b28_vtables(e);
+            b28_new_delete(e);
+            // The search loop runs for real: the scrap heap's holder and heap stand in, the
+            // queue pops empty, and the scrap array's exe vtable slots point at the stand-ins.
+            e.register(0x0040_1020, |e, _| {
+                log(e, 0x1020, 0);
+                ret(0x4000)
+            });
+            e.register(0x00aa_42e0, |e, a| {
+                log(e, 0x42e0, a[0]);
+                ret(0x5000)
+            });
+            e.register_double(0x006b_4350, |e, a| {
+                log(e, 0x4350, a[0]);
+                ret(0)
+            });
+            for vt in [0x0106_b438u32, 0x0106_b44c, 0x0106_b460] {
+                for slot in (0..0x20).step_by(4) {
+                    e.mem.set_u32(vt + slot, VT_FN + slot);
+                }
+            }
+            e.register(0x0069_a830, b28_fill_vertices);
+            e.register(0x0069_a940, b28_fill_vertices);
+            e.register(0x0069_a9d0, b28_corner_edges);
+            e.register(0x007c_b2e0, b28_push);
+            e.register(0x006d_ba30, b28_handle_append);
+            e.register(0x004b_0680, b28_pair);
+            e.register(0x006b_f8f0, b28_remove);
+            e.register(0x006d_d6f0, b28_resolve);
+            e.register(0x005c_3420, b28_location_position);
+            e.register(0x006b_32f0, |e, a| {
+                log(e, 0x6b32f0, a[1]);
+                ret(0)
+            });
+            e.register(0x006b_30e0, |e, a| {
+                log(e, 0x6b30e0, a[1]);
+                ret(a[0] + 0x100)
+            });
+            e.register(0x0047_d0b0, |_, _| ret(0x9000));
+            let w = world(e);
+            let this = e.mem.alloc(0x2200);
+            let request = e.mem.alloc(0x80);
+            e.mem.set_u32(request + 0x68, bits(case, 1));
+            e.mem.set_u32(this + 0x2080, request);
+            // The `POVs` array of arrays: its exe vtable `0106b3d4`, so the native `006a1720`
+            // inside `0069e3b0` sizes it through the 0x10-per-element slot and constructs each
+            // inner list.
+            e.mem.set_u32(this + 0x2068, 0x0106_b3d4);
+            // The search run's stand-ins: the loop's result and the tasklet.
+            e.register(VT_FN + 0x100, |e, _| ret(e.mem.u32(B28_MODE)));
+            let vt2 = vtable(e);
+            e.mem.set_u32(vt2 + 0xc, VT_FN + 0x100);
+            let manager = e.mem.alloc(4);
+            e.mem.set_u32(manager, vt2);
+            e.register(0x00b0_0a00, b28_tasklet_manager);
+            e.register(0x0040_fc90, |_, _| ret(0x1234));
+            e.register(0x006b_3cb0, |e, a| {
+                log(e, 0x6b3cb0, a[1]);
+                ret(0)
+            });
+            e.mem.set_u32(B28_MODE + 8, manager);
+            e.mem.set_u32(B28_MODE + 0x10, 1); // start resolved
+            e.mem
+                .set_u32(B28_MODE + 4, if case.word(2) != 0 { 0x6000 } else { 0 });
+            e.mem.set_u32(B28_MODE, case.word(0));
+            let start = e.mem.alloc(0x28);
+            point_at(e, start + 4, [ONE, TWO, HALF]);
+            // A start location whose info's navmesh is loaded and which has a triangle,
+            // so the native `006dd6a0` answers true on both sides.
+            let info = e.mem.alloc(0x58);
+            e.mem.set_u32(info + 0x54, w.mesh);
+            e.mem.set_u32(start + 0x10, info);
+            e.mem.set_u16(start + 0x24, 0);
+            let goal = e.mem.alloc(0x28);
+            point_at(e, goal + 4, [TEN, TEN, TEN]);
+            let tbuf = e.mem.alloc(0x10);
+            e.mem.set_u32(tbuf, w.mesh);
+            e.mem.set_u16(tbuf + 4, 0);
+            let triangles = array(e, tbuf, 1, 1);
+            let solution = e.mem.alloc(0x30);
+            let svt = vtable(e);
+            e.mem.set_u32(solution + 0x20, svt);
+            vec![this, start, goal, triangles, request, solution]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+#[test]
+fn b28_run_search() {
+    Diff::new(entry!(
+        0x006a_1630,
+        pov_search::run_search(Ptr, u32, u32, u8) -> bool
+    ))
+    .common()
+    .plain(0x006a_1630)
+    .inputs(&[
+        Input::Of(&[0, 0x5000]),
+        Input::Flag,
+        Input::Word,
+        Input::Word,
+    ])
+    .setup(|e, case| {
+        stand_ins(e);
+        // The search loop runs for real: the scrap heap's holder and heap stand in, the queue
+        // pops empty, and the scrap array's exe vtable slots point at the shared stand-ins.
+        e.register(0x0040_1020, |e, _| {
+            log(e, 0x1020, 0);
+            ret(0x4000)
+        });
+        e.register(0x00aa_42e0, |e, a| {
+            log(e, 0x42e0, a[0]);
+            ret(0x5000)
+        });
+        e.register_double(0x006b_4350, |e, a| {
+            log(e, 0x4350, a[0]);
+            ret(0)
+        });
+        for vt in [0x0106_b438u32, 0x0106_b44c, 0x0106_b460] {
+            for slot in (0..0x20).step_by(4) {
+                e.mem.set_u32(vt + slot, VT_FN + slot);
+            }
+        }
+        e.register(VT_FN + 0x100, |e, _| ret(e.mem.u32(B28_MODE)));
+        let vt = vtable(e);
+        e.mem.set_u32(vt + 0xc, VT_FN + 0x100);
+        let manager = e.mem.alloc(4);
+        e.mem.set_u32(manager, vt);
+        e.register(0x00b0_0a00, b28_tasklet_manager);
+        e.register(0x0040_fc90, |_, _| ret(0x1234));
+        e.register(0x006b_3cb0, |e, a| {
+            log(e, 0x6b3cb0, a[1]);
+            ret(0)
+        });
+        e.mem.set_u32(B28_MODE + 8, manager);
+        let this = e.mem.alloc(0x2058);
+        e.mem.set_u32(this + 0x2048, 0x6000);
+        e.mem.set_u32(B28_MODE, case.word(2));
+        e.mem.set_u32(B28_MODE + 4, case.word(0));
+        vec![this, 0x7000, 0x7004, case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn b28_scalar_deleting_destructor() {
+    Diff::new(entry!(
+        0x0069_e1d0,
+        pov_search::scalar_deleting_destructor(Ptr, u32) -> Ptr
+    ))
+    .common()
+    .plain(0x0069_e1d0)
+    .inputs(&[Input::Flag])
+    .setup(|e, case| {
+        stand_ins(e);
+        b28_new_delete(e);
+        e.register(0x0098_2610, |e, a| {
+            log(e, 0x982610, a[0]);
+            ret(0)
+        });
+        vec![e.mem.alloc(0x2200), case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn b28_segment_angle() {
+    for base in ROUNDING_BY_THREAD {
+        Diff::new(entry!(0x006a_07a0, pov_search::segment_angle(Ptr, f32) -> f64))
+            .common()
+            .by(base)
+            .plain(0x006a_07a0)
+            // The native stores the direction's products as floats where the exe keeps the
+            // x87's double in the local: 1 ulp apart under the other threads' 53 bits.
+            .float_ulps(1)
+            .inputs(&[
+                Input::F32,
+                Input::F32,
+                Input::F32,
+                Input::F32,
+                Input::Flag,
+                Input::F32,
+            ])
+            .float_sweep(FLOAT_SWEEP)
+            .setup(|e, case| {
+                stand_ins(e);
+                b28_pages(e);
+                b28_angle(e);
+                let this = e.mem.alloc(0x14);
+                e.mem.set_u32(this, bits(case, 0));
+                e.mem.set_u32(this + 4, bits(case, 1));
+                e.mem.set_u32(this + 8, bits(case, 2));
+                e.mem.set_u32(this + 0xc, bits(case, 3));
+                e.mem.set_u32(this + 0x10, case.word(4));
+                vec![this, bits(case, 5)]
+            })
+            .run()
+            .assert_same();
+    }
+}
+
+#[test]
+fn b28_segment_cost() {
+    for base in BY_THREAD {
+        Diff::new(entry!(
+            0x006a_0ac0,
+            pov_search::segment_cost(Ptr, u32, u32, u32, u32) -> f64
+        ))
+        .common()
+        .by(base)
+        .plain(0x006a_0ac0)
+        .inputs(&[Input::F32, Input::F32, Input::F32, Input::Word, Input::Word])
+        .float_sweep(FLOAT_SWEEP)
+        .setup(|e, case| {
+            stand_ins(e);
+            b28_pages(e);
+            let this = e.mem.alloc(0x2200);
+            let pov = b28_pov(e, 0, [bits(case, 0), bits(case, 1), 0], 0x4120_0000);
+            let other = b28_pov(
+                e,
+                case.word(3) & 7,
+                [bits(case, 1), bits(case, 2), 0],
+                0x4120_0000,
+            );
+            b28_lists(e, this, &[pov, other]);
+            let point = point(e, [bits(case, 0), bits(case, 1), bits(case, 2)]);
+            let exclude = if case.word(4) & 1 != 0 { other } else { 0 };
+            vec![this, pov, point, case.word(3), exclude]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+#[test]
+fn b28_set_node_data() {
+    for base in BY_THREAD {
+        Diff::new(entry!(
+            0x006a_08d0,
+            pov_search::set_node_data(Ptr, Ptr, u32, u32, u32)
+        ))
+        .common()
+        .by(base)
+        .plain(0x006a_08d0)
+        .inputs(&[
+            Input::Word,
+            Input::Word,
+            Input::Word,
+            Input::F32,
+            Input::F32,
+            Input::F32,
+        ])
+        .float_sweep(FLOAT_SWEEP)
+        .setup(|e, case| {
+            stand_ins(e);
+            b28_pages(e);
+            b28_plus_eight(e);
+            let this = e.mem.alloc(0x2200);
+            let goal = e.mem.alloc(0x14);
+            point_at(e, goal + 4, [bits(case, 3), bits(case, 4), bits(case, 5)]);
+            e.mem.set_u32(this + 0x207c, goal);
+            let node = e.mem.alloc(0x20);
+            let pov = e.mem.alloc(0x14);
+            point_at(
+                e,
+                pov + 4,
+                [bits(case, 3), bits(case, 4) ^ 1, bits(case, 5)],
+            );
+            vec![this, node, pov, case.word(0), case.word(1), case.word(2)]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+#[test]
+fn b28_set_size() {
+    Diff::new(entry!(0x006a_1720, pov_search::set_size(Ptr, u32, u8)))
+        .common()
+        .plain(0x006a_1720)
+        .goes_by_address(&[0x00ec_7230])
+        .inputs(&[
+            Input::Of(&[0, 1, 2, 4, 8]),
+            Input::Of(&[0, 2, 4]),
+            Input::Flag,
+        ])
+        .setup(|e, case| {
+            stand_ins(e);
+            let buf = e.mem.alloc(0x100);
+            for i in 0..0x40 {
+                e.mem.set_u32(buf + 4 * i, 0x5454_0000 + i);
+            }
+            let a = array(e, buf, case.word(0), case.word(1));
+            vec![a, case.word(0), case.word(2)]
+        })
+        .run()
+        .assert_same();
+}
+
+/// The setting's value address `00403e20` stand-in, and the setting's float.
+fn b28_setting(e: &mut Engine) {
+    e.register(0x0040_3e20, |_, _| ret(0x0300_2000));
+    e.mem.set_u32(0x0300_2000, 0x4120_0000);
+}
+
+/// The tasklet manager `00b00a00` stand-in: the object at `B28_MODE + 8`.
+fn b28_tasklet_manager(e: &mut Engine, _: &[u32]) -> Ret {
+    ret(e.mem.u32(B28_MODE + 8))
+}
+
+/// The concrete `BSSimpleArray` vtables of this unit (in the mapped `0106b000` page), each slot the
+/// stand-in for it.
+fn b28_vtables(e: &mut Engine) {
+    e.register(VT_FN, |_, _| Ret::default());
+    for vt in [
+        0x0106_b39cu32,
+        0x0106_b3b0,
+        0x0106_b3c4,
+        0x0106_b3d4,
+        0x0106_b3e8,
+        0x0106_b3fc,
+        0x0106_b410,
+        0x0106_b424,
+        0x0106_b44c,
+        0x0106_b460,
+    ] {
+        for slot in (0..0x20).step_by(4) {
+            e.mem.set_u32(vt + slot, VT_FN + slot);
+        }
+    }
+    // The vertex-handle array's vtable (`0106b410`): its elements are 0x10-byte embedded
+    // array headers, so its allocate slot reserves 0x10 per element, not 4.
+    e.register(VT_FN + 0x40, |e, a| {
+        log(e, 0x40, a[1]);
+        ret(e.mem.alloc(a[1].max(1) * 0x10))
+    });
+    e.mem.set_u32(0x0106_b410 + 4, VT_FN + 0x40);
+    // The POV-list array's vtable (`0106b3d4`): its elements are the same 0x10-byte embedded
+    // array headers, so its allocate slot reserves 0x10 per element too.
+    e.mem.set_u32(0x0106_b3d4 + 4, VT_FN + 0x40);
+}
+
+/// The crossing mode word the `00698160` stand-in reads (in the log page).
+const B28_MODE: u32 = 0x0300_1000;
+
+// ---- batch 28b (navmeshpovsearch part 2) ----
+
+/// One of the array constructors' setup: the object starts with junk; the base initialisation
+/// (`006b3eb0`/`006dc440`) runs for real.
+fn array_ctor_setup(e: &mut Engine, case: &Case) -> Vec<u32> {
+    stand_ins(e);
+    let this = e.mem.alloc(0x10);
+    e.mem.set_u32(this, case.word(0));
+    e.mem.set_u32(this + 4, 0x77);
+    e.mem.set_u32(this + 8, 0x88);
+    e.mem.set_u32(this + 0xc, 0x99);
+    vec![this]
+}
+
+/// One of the element-constructing loops' setup: `count` elements (0/1/3) at `first`, each
+/// placement-new (the translation answers the place) and constructed for real.
+fn construct_setup(stride: u32) -> impl Fn(&mut Engine, &Case) -> Vec<u32> {
+    move |e, case| {
+        stand_ins(e);
+        let first = e.mem.alloc(stride * 4 + 8);
+        for i in 0..(stride * 4 + 8) / 4 {
+            e.mem.set_u32(first + 4 * i, 0xa000 + i);
+        }
+        vec![e.mem.alloc(4), first, case.word(0)]
+    }
+}
+
+/// One of the sized initialisers' setup: the array starts with junk contents, the reserve and
+/// size come from the case; the allocate stand-in and the element construct run for real.
+fn init_setup(e: &mut Engine, case: &Case) -> Vec<u32> {
+    stand_ins(e);
+    let a = pov_array(e, 0x77, 0x88, 0x99);
+    vec![a, case.word(0), case.word(1)]
+}
+
+/// An array header on a [`pov_array_vtable`] with the given contents.
+fn pov_array(e: &mut Engine, data: u32, size: u32, capacity: u32) -> u32 {
+    let a = e.mem.alloc(0x10);
+    let vt = pov_array_vtable(e);
+    e.mem.set_u32(a, vt);
+    e.mem.set_u32(a + 4, data);
+    e.mem.set_u32(a + 8, size);
+    e.mem.set_u32(a + 0xc, capacity);
+    a
+}
+
+/// A vtable whose allocate and reallocate slots are [`POV_ALLOC`]/[`POV_REALLOC`]; the other
+/// slots are the shared stand-ins.
+fn pov_array_vtable(e: &mut Engine) -> u32 {
+    e.register(POV_ALLOC, |e, a| {
+        log(e, POV_ALLOC, a[1]);
+        ret(e.mem.alloc(a[1].max(1) * 0x40))
+    });
+    e.register(POV_REALLOC, |e, a| {
+        log(e, POV_REALLOC, a[1]);
+        ret(e.mem.alloc(0x400))
+    });
+    let vt = e.mem.alloc(0x40);
+    for slot in (0..0x40).step_by(4) {
+        e.mem.set_u32(vt + slot, VT_FN + slot);
+    }
+    e.mem.set_u32(vt + 4, POV_ALLOC);
+    e.mem.set_u32(vt + 0xc, POV_REALLOC);
+    vt
+}
+
+/// Appends the case's 8-byte value: the reserve stand-in grows the size and answers the old one;
+/// the element construct (`006a23a0`) and the -1 element (`006a2440`) run for real.
+#[test]
+fn ps_append_value() {
+    Diff::new(entry!(0x006a_1a50, pov_search::append_value(Ptr, Ptr) -> u32))
+        .common()
+        .plain(0x006a_1a50)
+        .inputs(&[Input::Word, Input::Word])
+        .setup(|e, case| {
+            stand_ins(e);
+            e.register(0x0084_5460, |e, a| {
+                log(e, 0x5460, a[0]);
+                let size = e.mem.u32(a[0] + 8);
+                e.mem.set_u32(a[0] + 8, size + 1);
+                ret(size)
+            });
+            let buffer = e.mem.alloc(0x20);
+            let a = e.mem.alloc(0x10);
+            e.mem.set_u32(a + 4, buffer);
+            e.mem.set_u32(a + 8, 1);
+            let value = e.mem.alloc(8);
+            e.mem.set_u32(value, case.word(0));
+            e.mem.set_u32(value + 4, case.word(1));
+            vec![a, value]
+        })
+        .run()
+        .assert_same();
+}
+
+/// The word compare forwarded to `006d4ca0` (the native `edges_equal` runs for real): the two
+/// edge references' mesh and triangle words (case 0: equal, 1: mesh differs, 2: triangle
+/// differs).
+#[test]
+fn ps_compare_words() {
+    Diff::new(entry!(0x006a_1b80, pov_search::compare_words(u32, u32) -> u32))
+        .common()
+        .plain(0x006a_1b80)
+        .inputs(&[Input::Of(&[0, 1, 2]), Input::Word])
+        .setup(|e, case| {
+            stand_ins(e);
+            let w = case.word(1);
+            let a = e.mem.alloc(0xc);
+            let b = e.mem.alloc(0xc);
+            e.mem.set_u32(a, w);
+            e.mem.set_u16(a + 4, (w & 0xffff) as u16);
+            e.mem.set_u32(b, if case.word(0) == 1 { w ^ 1 } else { w });
+            e.mem.set_u16(
+                b + 4,
+                if case.word(0) == 2 {
+                    (w ^ 2) & 0xffff
+                } else {
+                    w & 0xffff
+                } as u16,
+            );
+            vec![a, b]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn ps_construct_40s() {
+    Diff::new(entry!(
+        0x006a_2630,
+        pov_search::construct_40s(Ptr, u32, u32)
+    ))
+    .common()
+    .plain(0x006a_2630)
+    .inputs(&[Input::Of(&[0, 1, 3])])
+    .setup(construct_setup(0x40))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ps_construct_handle_arrays() {
+    Diff::new(entry!(
+        0x006a_26d0,
+        pov_search::construct_handle_arrays(Ptr, u32, u32)
+    ))
+    .common()
+    .plain(0x006a_26d0)
+    .inputs(&[Input::Of(&[0, 1, 3])])
+    .setup(construct_setup(0x10))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ps_construct_pov_arrays() {
+    Diff::new(entry!(
+        0x006a_2000,
+        pov_search::construct_pov_arrays(Ptr, u32, u32)
+    ))
+    .common()
+    .plain(0x006a_2000)
+    .inputs(&[Input::Of(&[0, 1, 3])])
+    .setup(construct_setup(0x10))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ps_construct_words() {
+    Diff::new(entry!(
+        0x006a_23a0,
+        pov_search::construct_words(Ptr, u32, u32)
+    ))
+    .common()
+    .plain(0x006a_23a0)
+    .inputs(&[Input::Of(&[0, 1, 3])])
+    .setup(construct_setup(8))
+    .run()
+    .assert_same();
+}
+
+/// The -1 8-byte element constructor.
+#[test]
+fn ps_element_ffff() {
+    Diff::new(entry!(0x006a_2440, pov_search::element_ffff(Ptr) -> Ptr))
+        .common()
+        .plain(0x006a_2440)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            stand_ins(e);
+            let this = e.mem.alloc(8);
+            e.mem.set_u32(this, case.word(0));
+            e.mem.set_u32(this + 4, case.word(0).wrapping_add(1));
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+/// The index of the first matching 8-byte element from `start` (keys 10/11/99; the buffer may
+/// be null).
+#[test]
+fn ps_find_from() {
+    Diff::new(entry!(0x006a_1aa0, pov_search::find_from(Ptr, u32, u32, u32) -> u32))
+        .common()
+        .plain(0x006a_1aa0)
+        .inputs(&[Input::Of(&[0, 1, 2]), Input::Of(&[0, 1, 2, 5]), Input::Flag])
+        .setup(|e, case| {
+            stand_ins(e);
+            e.register(FIND_CMP, |e, a| {
+                log(e, FIND_CMP, a[0]);
+                log(e, FIND_CMP + 4, a[1]);
+                ret(u32::from(e.mem.u32(a[0]) == a[1]))
+            });
+            let buffer = e.mem.alloc(0x18);
+            for i in 0..3u32 {
+                e.mem.set_u32(buffer + 8 * i, 10 + i);
+            }
+            let data = if case.word(2) != 0 { buffer } else { 0 };
+            let a = e.mem.alloc(0x10);
+            e.mem.set_u32(a + 4, data);
+            e.mem.set_u32(a + 8, 3);
+            let key = [10u32, 11, 99][case.word(0) as usize];
+            vec![a, key, case.word(1), FIND_CMP]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn ps_handle_list_scalar_delete() {
+    Diff::new(entry!(
+        0x006a_1c90,
+        pov_search::handle_list_scalar_delete(Ptr, u32) -> Ptr
+    ))
+    .common()
+    .plain(0x006a_1c90)
+    .inputs(&[Input::Word, Input::Of(&[0, 1])])
+    .setup(scalar_delete_setup)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ps_init_40s() {
+    Diff::new(entry!(0x006a_2130, pov_search::init_40s(Ptr, u32, u32)))
+        .common()
+        .plain(0x006a_2130)
+        .inputs(&[Input::Of(&[0, 2, 3]), Input::Of(&[0, 1, 2])])
+        .setup(init_setup)
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn ps_init_handle_lists() {
+    Diff::new(entry!(
+        0x006a_2310,
+        pov_search::init_handle_lists(Ptr, u32, u32)
+    ))
+    .common()
+    .plain(0x006a_2310)
+    .inputs(&[Input::Of(&[0, 2, 3]), Input::Of(&[0, 1, 2])])
+    .setup(init_setup)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ps_init_pov_arrays() {
+    Diff::new(entry!(
+        0x006a_20a0,
+        pov_search::init_pov_arrays(Ptr, u32, u32)
+    ))
+    .common()
+    .plain(0x006a_20a0)
+    .inputs(&[Input::Of(&[0, 2, 3]), Input::Of(&[0, 1, 2])])
+    .setup(init_setup)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ps_init_words() {
+    Diff::new(entry!(0x006a_2470, pov_search::init_words(Ptr, u32, u32)))
+        .common()
+        .plain(0x006a_2470)
+        .inputs(&[Input::Of(&[0, 2, 3]), Input::Of(&[0, 1, 2])])
+        .setup(init_setup)
+        .run()
+        .assert_same();
+}
+
+/// The 0x3C-byte element move (case 0: zero count, 1: forwards, 2: backwards, 3: same address);
+/// `memmove` runs for real.
+#[test]
+fn ps_move_3c() {
+    Diff::new(entry!(0x006a_2270, pov_search::move_3c(Ptr, u32, u32, u32)))
+        .common()
+        .plain(0x006a_2270)
+        .inputs(&[Input::Of(&[0, 1, 2, 3])])
+        .setup(|e, case| {
+            stand_ins(e);
+            let a = e.mem.alloc(0x100);
+            let b = e.mem.alloc(0x100);
+            for i in 0..0x40u32 {
+                e.mem.set_u32(a + 4 * i, 0x1000 + i);
+                e.mem.set_u32(b + 4 * i, 0x2000 + i);
+            }
+            let (dest, source, count) = match case.word(0) {
+                0 => (a, b, 0),
+                1 => (a, b, 2),
+                2 => (b, a, 2),
+                _ => (a, a, 2),
+            };
+            vec![e.mem.alloc(4), dest, source, count]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn ps_node_array_ctor() {
+    Diff::new(entry!(0x006a_2850, pov_search::node_array_ctor(Ptr) -> Ptr))
+        .common()
+        .plain(0x006a_2850)
+        .inputs(&[Input::Word])
+        .setup(array_ctor_setup)
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn ps_node_array_scalar_delete() {
+    Diff::new(entry!(
+        0x006a_25a0,
+        pov_search::node_array_scalar_delete(Ptr, u32) -> Ptr
+    ))
+    .common()
+    .plain(0x006a_25a0)
+    .inputs(&[Input::Word, Input::Of(&[0, 1])])
+    .setup(scalar_delete_setup)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ps_pov_array_scalar_delete() {
+    Diff::new(entry!(
+        0x006a_1ba0,
+        pov_search::pov_array_scalar_delete(Ptr, u32) -> Ptr
+    ))
+    .common()
+    .plain(0x006a_1ba0)
+    .inputs(&[Input::Word, Input::Of(&[0, 1])])
+    .setup(scalar_delete_setup)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ps_pov_list_scalar_delete() {
+    Diff::new(entry!(
+        0x006a_1c00,
+        pov_search::pov_list_scalar_delete(Ptr, u32) -> Ptr
+    ))
+    .common()
+    .plain(0x006a_1c00)
+    .inputs(&[Input::Word, Input::Of(&[0, 1])])
+    .setup(scalar_delete_setup)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ps_remove_index_scalar_delete() {
+    Diff::new(entry!(
+        0x006a_1cc0,
+        pov_search::remove_index_scalar_delete(Ptr, u32) -> Ptr
+    ))
+    .common()
+    .plain(0x006a_1cc0)
+    .inputs(&[Input::Word, Input::Of(&[0, 1])])
+    .setup(scalar_delete_setup)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ps_reserve_3c() {
+    Diff::new(entry!(0x006a_21c0, pov_search::reserve_3c(Ptr, u32, u32)))
+        .common()
+        .plain(0x006a_21c0)
+        .inputs(&[Input::Of(&[0, 1, 2]), Input::Of(&[2, 4, 8])])
+        .setup(reserve_setup)
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn ps_reserve_moved() {
+    Diff::new(entry!(
+        0x006a_2770,
+        pov_search::reserve_moved(Ptr, u32, u32)
+    ))
+    .common()
+    .plain(0x006a_2770)
+    .goes_by_address(&[0x00ec_7230])
+    .inputs(&[Input::Of(&[0, 1, 2]), Input::Of(&[2, 4, 8])])
+    .setup(reserve_setup)
+    .run()
+    .assert_same();
+}
+
+/// The scrap array's constructor: the memory manager and scrap heap stand in (logged), the base
+/// constructor (`006a2850`) and the initialisation (`006b3eb0`) run for real.
+#[test]
+fn ps_scrap_array_ctor() {
+    Diff::new(entry!(0x006a_2500, pov_search::scrap_array_ctor(Ptr) -> Ptr))
+        .common()
+        .plain(0x006a_2500)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            stand_ins(e);
+            e.register(0x0040_1020, |e, _| {
+                log(e, 0x1020, 0);
+                ret(0x4000)
+            });
+            e.register(0x00aa_42e0, |e, a| {
+                log(e, 0x42e0, a[0]);
+                ret(0x5000)
+            });
+            let this = e.mem.alloc(0x20);
+            e.mem.set_u32(this, case.word(0));
+            e.mem.set_u32(this + 0x10, 0x77);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+/// The scrap array's destructor body: a zero-buffer object, so the releases (`008454f0`) return
+/// at once and the base destructor body (`006a2580`) runs for real.
+#[test]
+fn ps_scrap_array_dtor() {
+    Diff::new(entry!(0x006a_25d0, pov_search::scrap_array_dtor(Ptr)))
+        .common()
+        .plain(0x006a_25d0)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            stand_ins(e);
+            let this = e.mem.alloc(0x20);
+            e.mem.set_u32(this, case.word(0));
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn ps_scrap_array_scalar_delete() {
+    Diff::new(entry!(
+        0x006a_2820,
+        pov_search::scrap_array_scalar_delete(Ptr, u32) -> Ptr
+    ))
+    .common()
+    .plain(0x006a_2820)
+    .inputs(&[Input::Word, Input::Of(&[0, 1])])
+    .setup(scalar_delete_setup)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ps_search_link_scalar_delete() {
+    Diff::new(entry!(
+        0x006a_1c60,
+        pov_search::search_link_scalar_delete(Ptr, u32) -> Ptr
+    ))
+    .common()
+    .plain(0x006a_1c60)
+    .inputs(&[Input::Word, Input::Of(&[0, 1])])
+    .setup(scalar_delete_setup)
+    .run()
+    .assert_same();
+}
+
+/// The A* search loop. Cases: 0 - two nodes, no goal, the queue runs out; 1 - the first node is
+/// the goal; 2 - one connection, then the queue runs out; 3 - a connection back to the parent
+/// ends it with 0; 4 - a 52-node chain on a tasklet, so the 50th node yields.
+#[test]
+fn ps_search_loop() {
+    Diff::new(entry!(0x006a_1cf0, pov_search::search_loop(Ptr) -> u32))
+        .common()
+        .plain(0x006a_1cf0)
+        .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
+        .setup(|e, case| {
+            stand_ins(e);
+            // The local scrap array's destructor frees its buffer through its exe vtable's
+            // slot 2 (`0106b438`): give the slots the shared stand-ins.
+            for vt in [0x0106_b438u32, 0x0106_b44c, 0x0106_b460] {
+                for slot in (0..0x20).step_by(4) {
+                    e.mem.set_u32(vt + slot, VT_FN + slot);
+                }
+            }
+            e.register(0x0040_1020, |e, _| {
+                log(e, 0x1020, 0);
+                ret(0x4000)
+            });
+            e.register(0x00aa_42e0, |e, a| {
+                log(e, 0x42e0, a[0]);
+                ret(0x5000)
+            });
+            e.register(0x006b_3e10, |e, a| {
+                log(e, 0x3e10, a[0]);
+                log(e, 0x3e11, a[1]);
+                ret(0)
+            });
+            e.register(0x0040_fca0, |e, a| {
+                log(e, 0xfca0, a[0]);
+                ret(0)
+            });
+            // The nodes, their pop order and their connections.
+            let n: u32 = if case.word(0) == 4 { 52 } else { 2 };
+            let mut nodes = Vec::new();
+            for i in 0..n {
+                let node = e.mem.alloc(0x60);
+                // The estimate (the node cost `006b9130` reads) falls along the chain.
+                e.mem.set_u32(node + 4, 0x3f80_0000u32.wrapping_sub(i));
+                nodes.push(node);
+            }
+            let pop_order: Vec<u32> = nodes.clone();
+            let pop_at = Cell::new(0usize);
+            e.register_double(0x006b_4350, move |e, a| {
+                log(e, 0x4350, a[0]);
+                let i = pop_at.get();
+                let node = if i < pop_order.len() { pop_order[i] } else { 0 };
+                pop_at.set(i + 1);
+                ret(node)
+            });
+            let goal = if case.word(0) == 1 { nodes[0] } else { 0 };
+            e.register_double(PS_GOAL, move |e, a| {
+                log(e, PS_GOAL, a[1]);
+                ret(u32::from(a[1] == goal))
+            });
+            // Each node connects to the next in the chain (the last to nothing), except in
+            // case 3 where each connects back to the other.
+            let conns_area = e.mem.alloc(0x40 * n + 0x10);
+            let conns: Vec<Vec<u32>> = nodes
+                .iter()
+                .enumerate()
+                .map(|(i, _)| {
+                    if case.word(0) == 3 {
+                        vec![nodes[(i + 1) % 2]]
+                    } else if i + 1 < nodes.len() {
+                        vec![nodes[i + 1]]
+                    } else {
+                        vec![]
+                    }
+                })
+                .collect();
+            let find = nodes.clone();
+            e.register_double(PS_CONNECT, move |e, a| {
+                log(e, PS_CONNECT, a[1]);
+                let i = find.iter().position(|n| *n == a[1]).unwrap_or(0);
+                let list = &conns[i];
+                let at = conns_area + 0x40 * i as u32;
+                for (j, w) in list.iter().enumerate() {
+                    e.mem.set_u32(at + 4 * j as u32, *w);
+                }
+                e.mem.set_u32(a[2] + 4, at);
+                e.mem.set_u32(a[2] + 8, list.len() as u32);
+                ret(0)
+            });
+            // The search object with its vtable.
+            let vt = e.mem.alloc(0x40);
+            for slot in (0..0x40).step_by(4) {
+                e.mem.set_u32(vt + slot, VT_FN + slot);
+            }
+            e.mem.set_u32(vt + 4, PS_CONNECT);
+            e.mem.set_u32(vt + 8, PS_GOAL);
+            let this = e.mem.alloc(0x2060);
+            e.mem.set_u32(this, vt);
+            if case.word(0) == 4 {
+                e.mem.set_u8(this + 0x2054, 1);
+            }
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn ps_search_node_scalar_delete() {
+    Diff::new(entry!(
+        0x006a_1c30,
+        pov_search::search_node_scalar_delete(Ptr, u32) -> Ptr
+    ))
+    .common()
+    .plain(0x006a_1c30)
+    .inputs(&[Input::Word, Input::Of(&[0, 1])])
+    .setup(scalar_delete_setup)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ps_search_scalar_delete() {
+    Diff::new(entry!(
+        0x006a_1bd0,
+        pov_search::search_scalar_delete(Ptr, u32) -> Ptr
+    ))
+    .common()
+    .plain(0x006a_1bd0)
+    .inputs(&[Input::Word, Input::Of(&[0, 1])])
+    .setup(scalar_delete_setup)
+    .run()
+    .assert_same();
+}
+
+/// Unlinks a node whose back/next links (case 0: none, 1: next only, 2: back only, 3: both).
+#[test]
+fn ps_unlink() {
+    Diff::new(entry!(0x006a_1fb0, pov_search::unlink(Ptr, Ptr)))
+        .common()
+        .plain(0x006a_1fb0)
+        .inputs(&[Input::Of(&[0, 1, 2, 3])])
+        .setup(|e, case| {
+            stand_ins(e);
+            let node = e.mem.alloc(0x60);
+            let back = e.mem.alloc(0x60);
+            let next = e.mem.alloc(0x60);
+            let (b, n) = match case.word(0) {
+                0 => (0, 0),
+                1 => (0, next),
+                2 => (back, 0),
+                _ => (back, next),
+            };
+            e.mem.set_u32(node + 0x58, b);
+            e.mem.set_u32(node + 0x5c, n);
+            vec![e.mem.alloc(4), node]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn ps_vert_handle_array_ctor() {
+    Diff::new(entry!(0x006a_2880, pov_search::vert_handle_array_ctor(Ptr) -> Ptr))
+        .common()
+        .plain(0x006a_2880)
+        .inputs(&[Input::Word])
+        .setup(array_ctor_setup)
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn ps_vert_handle_scalar_delete() {
+    Diff::new(entry!(
+        0x006a_28d0,
+        pov_search::vert_handle_scalar_delete(Ptr, u32) -> Ptr
+    ))
+    .common()
+    .plain(0x006a_28d0)
+    .inputs(&[Input::Word, Input::Of(&[0, 1])])
+    .setup(scalar_delete_setup)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ps_words_equal() {
+    Diff::new(entry!(0x006a_1b20, pov_search::words_equal(Ptr, Ptr) -> bool))
+        .common()
+        .plain(0x006a_1b20)
+        .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Word])
+        .setup(|e, case| {
+            stand_ins(e);
+            words_equal_setup(e, case)
+        })
+        .run()
+        .assert_same();
+}
+
+/// The cdecl forwarder of the word compare.
+#[test]
+fn ps_words_equal_forward() {
+    Diff::new(entry!(0x006a_1b00, pov_search::words_equal_forward(Ptr, Ptr) -> bool))
+        .common()
+        .plain(0x006a_1b00)
+        .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Word])
+        .setup(|e, case| {
+            stand_ins(e);
+            words_equal_setup(e, case)
+        })
+        .run()
+        .assert_same();
+}
+
+/// One of the buffer reserves' setup (case 0: no buffer, 1: count equals the capacity, 2:
+/// count below the capacity); the mover and the buffer free run for real.
+fn reserve_setup(e: &mut Engine, case: &Case) -> Vec<u32> {
+    stand_ins(e);
+    let buffer = e.mem.alloc(0x100);
+    for i in 0..0x40u32 {
+        e.mem.set_u32(buffer + 4 * i, 0xb000 + i);
+    }
+    let (data, size, capacity) = match case.word(0) {
+        0 => (0, 0, 0),
+        1 => (buffer, 4, 4),
+        _ => (buffer, 2, 4),
+    };
+    let a = pov_array(e, data, size, capacity);
+    vec![a, case.word(1), size]
+}
+
+/// One of the batch's scalar deleting destructors' setup: `operator delete` stands in (logged),
+/// the node heap's destructor `00982610` (reached through `006a15b0`) stands in too, and the
+/// object is a zero-buffer block with the case's first word at +0; flags are the second input.
+fn scalar_delete_setup(e: &mut Engine, case: &Case) -> Vec<u32> {
+    stand_ins(e);
+    e.register(0x0040_1030, |e, a| {
+        log(e, 0x1030, a[0]);
+        ret(0)
+    });
+    e.register(0x0098_2610, |e, a| {
+        log(e, 0x2610, a[0]);
+        ret(0)
+    });
+    let this = e.mem.alloc(0x2060);
+    e.mem.set_u32(this, case.word(0));
+    vec![this, case.word(1)]
+}
+
+/// The 8-byte word compare's setup (case 0: both words equal, 1: low differs, 2: high differs,
+/// 3: both).
+fn words_equal_setup(e: &mut Engine, case: &Case) -> Vec<u32> {
+    let w = case.word(1);
+    let this = e.mem.alloc(8);
+    let other = e.mem.alloc(8);
+    e.mem.set_u32(this, w);
+    e.mem.set_u32(this + 4, w);
+    e.mem
+        .set_u32(other, if case.word(0) & 1 != 0 { w ^ 1 } else { w });
+    e.mem
+        .set_u32(other + 4, if case.word(0) & 2 != 0 { w ^ 2 } else { w });
+    vec![this, other]
+}
+
+/// The allocate (slot 1) and reallocate (slot 3) stand-ins of a `pov_array_vtable`: logged,
+/// allocating room for 0x40-byte elements.
+const POV_ALLOC: u32 = 0x0f36_0000;
+
+const POV_REALLOC: u32 = 0x0f36_0010;
+
+/// The compare stand-in of `ps_find_from`: logged, equal when the element's first word is the
+/// key.
+const FIND_CMP: u32 = 0x0f37_0000;
+
+/// The vtable slots of the search object in `ps_search_loop`: the connections (slot 1) and the
+/// goal test (slot 2).
+const PS_CONNECT: u32 = 0x0f35_0000;
+
+const PS_GOAL: u32 = 0x0f35_1000;
