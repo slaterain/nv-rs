@@ -10,17 +10,14 @@
 //! written once over [`crate::native::Real`] (`at_precision`).
 
 use super::agents;
-use super::world::{router_alloc, router_free};
+use super::world::{array_release, router_alloc, router_free};
 use crate::native::Real;
 use engine_core::ptr::Ptr;
 use engine_core::sync_direct;
 use engine_core::x87::x87_quiet;
 use engine_core::{args, Engine};
 
-/// The thread's memory router (`00c85750`), the allocator slots the dispatchers take blocks
-/// from (allocate at +4, free at +8), the job queue's add (`00d04b90`), the job header's
-/// initializer (`00d05de0`) and the semaphore acquire (`00d04380`).
-const MEMORY_ROUTER: u32 = 0x00c8_5750;
+/// The job queue's add, the job header initializer and the semaphore acquire.
 const JOB_QUEUE_ADD_JOB: u32 = 0x00d0_4b90;
 const JOB_HEADER_INIT: u32 = 0x00d0_5de0;
 const SEMAPHORE_ACQUIRE: u32 = 0x00d0_4380;
@@ -416,20 +413,6 @@ fn dispatch_pair(
 /// A signed byte offset applied to a pointer.
 fn offset_by_byte(e: &Engine, base: u32, at: u32) -> u32 {
     base.wrapping_add(e.mem.i8(at) as i32 as u32)
-}
-
-/// Empties an array and returns its storage to the allocator at `router + allocator_offset`
-/// unless the storage is the array's own.
-fn array_release(e: &mut Engine, array: u32, element_size: u32, allocator_offset: u32) {
-    let router = e.call(MEMORY_ROUTER, &args![]).u32();
-    let allocator = e.mem.u32(router.wrapping_add(allocator_offset));
-    let data = e.mem.u32(array);
-    let capacity = e.mem.u32(array.wrapping_add(8));
-    e.mem.set_u32(array.wrapping_add(4), 0);
-    if (capacity as i32) >= 0 {
-        let bytes = (capacity & 0x3fff_ffff).wrapping_mul(element_size);
-        e.vcall(allocator, 0x10, &args![data, bytes]);
-    }
 }
 
 // Typed from 00c96df0
