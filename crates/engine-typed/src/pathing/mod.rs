@@ -23,6 +23,12 @@
 //! compares the value as a double, as `FCOM m64` does. Floats the exe only moves through the x87
 //! stack are copied plain (a signalling NaN is not quieted on the way: the game can't see it).
 //! Integers and logic are exact.
+//!
+//! Two units are the exception to "without the x87 helpers": [`slpoint`] and [`navsearch`]'s
+//! quantizer keep the exe's long x87 chains with comparisons at unstored precision (a `FCOM`
+//! between two stack words the native code cannot reproduce as `f32`/`f64` steps), so they model
+//! each step with the [`engine_core::x87`] helpers, which answer both control words as the exe
+//! does; their module docs say so.
 
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::types::NiTPointerMap;
@@ -213,6 +219,202 @@ pub(crate) fn copy_point(e: &mut Engine, from: Ptr<NiPoint3>, to: Ptr<NiPoint3>)
 #[rustfmt::skip]
 fn funcs() -> Vec<(u32, AbiFn)> {
     vec![
+        entry!(0x006d_fba0, navmesh_info_map::info_array_rebuild(Ptr, Ptr)),
+        entry!(0x006d_fcb0, navmesh_info_map::info_item_new(Ptr, u32, u32) -> Ptr),
+        entry!(0x006b_82e0, navmesh_info_map::cell_map_base_scalar_delete(Ptr, u32) -> Ptr),
+        entry!(0x006b_82b0, navmesh_info_map::world_map_base_scalar_delete(Ptr, u32) -> Ptr),
+        entry!(0x006b_8280, navmesh_info_map::info_map_base_scalar_delete(Ptr, u32) -> Ptr),
+        entry!(0x006b_7e80, navmesh_info_map::cell_map_scalar_delete(Ptr, u32) -> Ptr),
+        entry!(0x006b_7e50, navmesh_info_map::world_map_scalar_delete(Ptr, u32) -> Ptr),
+        entry!(0x006b_7e20, navmesh_info_map::info_map_scalar_delete(Ptr, u32) -> Ptr),
+        entry!(0x006b_81f0, navmesh_info_map::cell_map_dtor(Ptr)),
+        entry!(0x006b_80d0, navmesh_info_map::world_map_dtor(Ptr)),
+        entry!(0x006b_7fd0, navmesh_info_map::info_map_dtor(Ptr)),
+        entry!(0x006b_8250, navmesh_info_map::cell_map_base_dtor(Ptr)),
+        entry!(0x006b_8130, navmesh_info_map::world_map_base_dtor(Ptr)),
+        entry!(0x006b_8030, navmesh_info_map::info_map_base_dtor(Ptr)),
+        entry!(0x006b_7df0, navmesh_info_map::cell_map_new(Ptr, u32) -> Ptr),
+        entry!(0x006b_7dc0, navmesh_info_map::world_map_new(Ptr, u32) -> Ptr),
+        entry!(0x006b_8160, navmesh_info_map::cell_map_base_new(Ptr, u32) -> Ptr),
+        entry!(0x006b_8060, navmesh_info_map::world_map_base_new(Ptr, u32) -> Ptr),
+        entry!(0x006b_7eb0, navmesh_info_map::info_map_base_new(Ptr, u32) -> Ptr),
+        entry!(0x006b_7f20, navmesh_info_map::map_step(Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00695230, navmesh_loadsave::obstacle_array_set_size(Ptr<SimpleArray>, u32, bool)),
+        entry!(0x006950f0, navmesh_loadsave::door_portal_array_set_size(Ptr<SimpleArray>, u32, bool)),
+        entry!(0x006950a0, navmesh_loadsave::int_array_scalar_deleting_dtor(Ptr<SimpleArray>, u32) -> Ptr<SimpleArray>),
+        entry!(0x00695040, navmesh_loadsave::copy_closed_doors(Ptr<SimpleArray>, Ptr<SimpleArray>)),
+        entry!(0x00694fe0, navmesh_loadsave::copy_obstacles(Ptr<SimpleArray>, Ptr<SimpleArray>)),
+        entry!(0x00694f80, navmesh_loadsave::copy_unsigned_shorts(Ptr<SimpleArray>, Ptr<SimpleArray>)),
+        entry!(0x00694f20, navmesh_loadsave::copy_edge_infos(Ptr<SimpleArray>, Ptr<SimpleArray>)),
+        entry!(0x00694ea0, navmesh_loadsave::copy_triangles(Ptr<SimpleArray>, Ptr<SimpleArray>)),
+        entry!(0x00694e30, navmesh_loadsave::copy_vertices(Ptr<SimpleArray>, Ptr<SimpleArray>)),
+        entry!(0x00694e10, navmesh_loadsave::int_array_dtor(Ptr<SimpleArray>)),
+        entry!(0x00694de0, navmesh_loadsave::int_array_new(Ptr<SimpleArray>) -> Ptr<SimpleArray>),
+        entry!(0x00694d30, navmesh_loadsave::pov_map_get_next(Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00694c50, navmesh_loadsave::pov_map_set_at(Ptr, u16, u32)),
+        entry!(0x00694b10, navmesh_loadsave::edge_info_array_set_size(Ptr<SimpleArray>, u32, bool)),
+        entry!(0x006949d0, navmesh_loadsave::triangle_array_set_size(Ptr<SimpleArray>, u32, bool)),
+        entry!(0x00694890, navmesh_loadsave::vertex_array_set_size(Ptr<SimpleArray>, u32, bool)),
+        entry!(0x006947e0, navmesh_loadsave::obstacle_map_get_next(Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x006946a0, navmesh_loadsave::obstacle_map_set_at(Ptr, u16, u32)),
+        entry!(0x00694660, navmesh_loadsave::clamp_u16(Ptr, u16, u16)),
+        entry!(0x00694620, navmesh_loadsave::mesh_set_altered(Ptr<NavMesh>, u32)),
+        entry!(0x0069_4500, navmesh_loadsave::set_disable_nav_mesh(u32, u8) -> bool),
+
+        entry!(0x0069_42e0, navmesh_loadsave::copy_into_other(Ptr<NavMesh>, Ptr)),
+        entry!(0x0069_42c0, navmesh_loadsave::mesh_set_form_id(Ptr<NavMesh>, u32)),
+        entry!(
+            0x0069_41c0,
+            navmesh_loadsave::group_record_for(Ptr<NavMesh>, Ptr, Ptr)
+        ),
+        entry!(
+            0x0069_40e0,
+            navmesh_loadsave::group_record_matches(Ptr<NavMesh>, Ptr, u8, u8) -> bool
+        ),
+        entry!(0x0069_4090, navmesh_loadsave::set_listed(Ptr<NavMesh>, u8)),
+        entry!(0x0069_3fe0, navmesh_loadsave::set_flag_20(Ptr<NavMesh>, u8)),
+        entry!(
+            0x0069_3f30,
+            navmesh_loadsave::get_form_detailed_string(Ptr<NavMesh>, Ptr)
+        ),
+        entry!(0x0069_3ef0, navmesh_loadsave::info_flag_10(Ptr, bool)),
+        entry!(0x0069_3e60, navmesh_loadsave::flags_800_20_follow_up(Ptr<NavMesh>)),
+        entry!(0x0069_3dc0, navmesh_loadsave::data_chunk_byte_swap(Ptr)),
+        entry!(0x0069_3db0, navmesh_loadsave::entry_size_old() -> u32),
+        entry!(0x0069_3d10, navmesh_loadsave::entry_size_v5(Ptr) -> u32),
+        entry!(0x0069_3cf0, navmesh_loadsave::entry_size_tail(Ptr) -> u32),
+        entry!(0x0069_3cd0, navmesh_loadsave::entry_size_v9(Ptr) -> u32),
+        entry!(0x0069_3c10, navmesh_loadsave::triangle_byte_swap(Ptr<NavMeshTriangle>)),
+        entry!(0x0069_3bd0, navmesh_loadsave::set_bits_13_15(Ptr<NavMeshTriangle>, u16)),
+        entry!(0x0069_3bb0, navmesh_loadsave::toggle_flag_10(Ptr<NavMeshTriangle>)),
+        entry!(0x0069_2950, navmesh_loadsave::nav_mesh_load(Ptr<NavMesh>, Ptr) -> bool),
+        entry!(
+            0x005e_ee80,
+            navmesh_loadsave::unsigned_short_set_size(Ptr<SimpleArray>, u32, bool)
+        ),
+        entry!(0x006b_6740, navmesh_info_map::save(Ptr)),
+        entry!(0x006b_6580, navmesh_info_map::update(Ptr) -> u8),
+        entry!(0x006b_6c60, navmesh_info_map::check_map(Ptr)),
+        entry!(0x006b_7b70, navmesh_info_map::remove_from_cell_key_map(Ptr, u32)),
+        entry!(0x006b_7910, navmesh_info_map::list_all(Ptr, Ptr)),
+        entry!(0x006b_7770, navmesh_info_map::cell_of(Ptr) -> u32),
+        entry!(0x006b_6a00, navmesh_info_map::delete_nav_mesh_info(Ptr, u32)),
+        entry!(0x006b_6990, navmesh_info_map::remove_nav_mesh_info(Ptr, u32)),
+        entry!(0x006b_6940, navmesh_info_map::add_nav_mesh_info(Ptr, u32)),
+        entry!(0x006b_6910, navmesh_info_map::compare_form(Ptr, Ptr) -> u32),
+        entry!(0x006b_63c0, navmesh_info_map::init_item(Ptr)),
+        entry!(0x006b_6b20, navmesh_info_map::clear(Ptr)),
+        entry!(0x006b_68b0, navmesh_info_map::form_step(Ptr, u8)),
+        entry!(0x006b_7cb0, navmesh_info_map::check_arrays(Ptr) -> bool),
+        entry!(0x006b_7980, navmesh_info_map::add_to_cell_key_map(Ptr, u32)),
+        entry!(0x006b_78b0, navmesh_info_map::interior_array(Ptr, Ptr) -> u32),
+        entry!(0x006b_7b30, navmesh_info_map::cell_key_of(Ptr) -> u32),
+        entry!(0x006b_77b0, navmesh_info_map::cast_cell(Ptr) -> u32),
+        entry!(0x006b_7d90, navmesh_info_map::info_map_ctor(Ptr, u32) -> Ptr),
+        entry!(0x006b_5c30, navmesh_info_map::construct(Ptr) -> Ptr),
+        entry!(0x009d_9ee0, teleport::copy_to_9d9ee0(Ptr, Ptr)),
+        entry!(
+            0x006f_4c40,
+            teleport::doors_init(Ptr<SimpleArray>, u32, u32)
+        ),
+        entry!(
+            0x006f_4c10,
+            teleport::doors_delete_4c10(Ptr<SimpleArray>, u32) -> Ptr<SimpleArray>
+        ),
+        entry!(
+            0x006f_4be0,
+            teleport::spaces_delete_4be0(Ptr<SimpleArray>, u32) -> Ptr<SimpleArray>
+        ),
+        entry!(0x006f_4bb0, teleport::doors_allocate_4bb0(Ptr, u32) -> Ptr),
+        entry!(0x006f_4b90, teleport::doors_array_dtor(Ptr<SimpleArray>)),
+        entry!(
+            0x006f_4b60,
+            teleport::doors_array_new(Ptr<SimpleArray>) -> Ptr<SimpleArray>
+        ),
+        entry!(0x006f_4b40, teleport::spaces_array_dtor(Ptr<SimpleArray>)),
+        entry!(
+            0x006f_4b10,
+            teleport::spaces_array_new(Ptr<SimpleArray>) -> Ptr<SimpleArray>
+        ),
+        entry!(
+            0x006f_49c0,
+            teleport::teleport_path_compute_length(Ptr<TeleportPath>) -> f64
+        ),
+        entry!(0x006f_4990, teleport::teleport_path_clear(Ptr<TeleportPath>)),
+        entry!(0x006f_4930, teleport::teleport_path_dtor(Ptr<TeleportPath>)),
+        entry!(
+            0x006f_48b0,
+            teleport::teleport_path_new(Ptr<TeleportPath>) -> Ptr<TeleportPath>
+        ),
+        entry!(0x006f_31c0, smoother::avoid_simple_array_new_31c0(Ptr) -> Ptr),
+        entry!(
+            0x006f_30b0,
+            smoother::avoid_scrap_delete_30b0(Ptr, u32) -> Ptr
+        ),
+        entry!(
+            0x006f_3080,
+            smoother::avoid_simple_delete_3080(Ptr, u32) -> Ptr
+        ),
+        entry!(
+            0x006f_3050,
+            smoother::location_scrap_delete_3050(Ptr, u32) -> Ptr
+        ),
+        entry!(
+            0x006f_3020,
+            smoother::bounds_edge_scrap_delete_3020(Ptr, u32) -> Ptr
+        ),
+        entry!(
+            0x006f_2ff0,
+            smoother::bounds_edge_simple_delete_2ff0(Ptr, u32) -> Ptr
+        ),
+        entry!(
+            0x006f_2fc0,
+            smoother::unique_vert_scrap_delete_2fc0(Ptr, u32) -> Ptr
+        ),
+        entry!(
+            0x006f_2f90,
+            smoother::unique_vert_simple_delete_2f90(Ptr, u32) -> Ptr
+        ),
+        entry!(
+            0x006f_2f60,
+            smoother::path_edge_scrap_delete_2f60(Ptr, u32) -> Ptr
+        ),
+        entry!(
+            0x006f_2f30,
+            smoother::path_edge_simple_delete_2f30(Ptr, u32) -> Ptr
+        ),
+        entry!(
+            0x006f_2ed0,
+            smoother::avoid_scrap_realloc_2ed0(Ptr, u32, u32) -> u32
+        ),
+        entry!(
+            0x006f_2ea0,
+            smoother::avoid_scrap_allocate_2ea0(Ptr, u32) -> u32
+        ),
+        entry!(0x006f_2e40, smoother::avoid_scrap_array_dtor_2e40(Ptr)),
+        entry!(0x006f_2d80, smoother::avoid_scrap_array_new_2d80(Ptr) -> Ptr),
+        entry!(0x006f_2d20, smoother::avoid_push_2d20(Ptr, Ptr) -> u32),
+        entry!(0x006f_2ca0, smoother::bool_scrap_array_new_2ca0(Ptr, u32) -> Ptr),
+        entry!(
+            0x006f_2c40,
+            smoother::location_scrap_realloc_2c40(Ptr, u32, u32) -> u32
+        ),
+        entry!(
+            0x006f_2c10,
+            smoother::location_scrap_allocate_2c10(Ptr, u32) -> u32
+        ),
+        entry!(0x006e_d4e0, smoother::element_delete_ed4e0(Ptr, u32) -> Ptr),
+        entry!(0x006e_d220, smoother::smoother_dtor_d220(Ptr)),
+        entry!(
+            0x006f_2e20,
+            smoother::avoid_buffer_realloc_2e20(Ptr, u32, u32) -> u32
+        ),
+        entry!(0x006f_2e00, smoother::avoid_array_dtor_2e00(Ptr)),
+        entry!(0x006f_3320, search::array_init_sized(Ptr<SimpleArray>, u32, u32)),
+        entry!(0x006f_3280, search::construct_elements_10(Ptr, u32, u32)),
+        entry!(0x006f_31f0, search::array_push(Ptr<SimpleArray>) -> u32),
+        entry!(0x006e_7650, search::cache_new(Ptr) -> Ptr),
+        entry!(0x006e_7620, search::thread_heap_alloc(u32, u32) -> u32),
         entry!(0x006a_1a00, pov_search::array_ctor_remove_index(Ptr) -> Ptr),
         entry!(0x006a_19b0, pov_search::array_ctor_vert_array(Ptr, u32) -> Ptr),
         entry!(0x006a_1920, pov_search::reserve_one(Ptr) -> u32),
@@ -2103,3 +2305,7 @@ pub mod navmesh_util_maps;
 pub mod navmesh_util_query;
 
 pub mod navmesh_util_repair;
+
+pub mod navmesh_info_map;
+
+pub mod navmesh_loadsave;
