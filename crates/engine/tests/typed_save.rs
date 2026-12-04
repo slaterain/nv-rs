@@ -1000,7 +1000,7 @@ mod references_map_tests {
     const CELL_DATA_Y: u32 = 0x0054_4c60;
     const KEY_FOR_WORLD_COORD: u32 = 0x0058_7410;
     const CELL_WORLD: u32 = 0x0054_ddd0;
-    const LOAD_CHANGED_REFERENCE: u32 = 0x0085_2e40;
+    const MAP_VALUE: u32 = 0x009a_4250;
     const MAP_REMOVE_KEY: u32 = 0x0040_5430;
     const MAP_FIRST_POSITION: u32 = 0x004b_9ba0;
     const MAP_NEXT_ENTRY: u32 = 0x006b_7f20;
@@ -1132,7 +1132,7 @@ mod references_map_tests {
         e.register(CELL_DATA_X, |e, a| e.mem.u32(a[0] + 0x14).into_ret());
         e.register(KEY_FOR_WORLD_COORD, |_, a| (a[0] ^ (a[1] << 8)).into_ret());
         e.register(CELL_WORLD, |e, a| e.mem.u32(a[0] + 0x1c).into_ret());
-        e.register(LOAD_CHANGED_REFERENCE, |_, _| ret(0));
+        e.register(MAP_VALUE, |_, _| ret(0));
         e.register(MAP_REMOVE_KEY, |_, _| ret(0));
         // A zero list's count (`0044ddc0` on null) reads the word at 8.
         e.map(0, 0x1000);
@@ -1189,6 +1189,252 @@ mod references_map_tests {
             Input::Of(&[0x99, 0x1122_3344]),
         ])
         .setup(load_references_words)
+        .run()
+        .assert_same();
+    }
+
+    // ---- The cell array map: remove, add and load one reference ----
+
+    const OPERATOR_NEW: u32 = 0x0040_1000;
+    const ARRAY_MOVE_ITEMS: u32 = 0x009a_4320;
+    const COORDINATE_KEY: u32 = 0x0058_7440;
+    const ARRAY_MAP_ADD: u32 = 0x0085_2950;
+
+    const WORLD_KEYS: &[u32] = &[7, 8, 0xffff_ffff];
+    const WORLD_REFERENCES: &[u32] = &[0x55, 0x66];
+
+    /// A one-bucket map at `this` (vtable `vt`) holding one node (the key's value an array) when
+    /// `found` is set, its compare (`other_vtable`'s, at `this + 0x40`) answering `found`; the
+    /// reference's cell-array map, which holds the reference when `holds` is set.
+    fn cell_array_words(e: &mut Engine, case: &Case) -> (u32, u32) {
+        stand_ins(e);
+        let vt = other_vtable(e);
+        let array = e.mem.alloc(0x10);
+        let buffer = e.mem.alloc(8);
+        e.mem.set_u32(array + 4, buffer);
+        e.mem.set_u32(array + 8, case.word(3));
+        e.mem.set_u32(buffer, case.word(1));
+        let map = e.mem.alloc(0x44);
+        let entries: Vec<(u32, u32)> = if case.word(4) != 0 {
+            vec![(case.word(0), array)]
+        } else {
+            Vec::new()
+        };
+        put_map(e, map, vt, &entries);
+        e.mem.set_u32(map + 0x40, case.word(2));
+        (map, array)
+    }
+
+    fn remove_reference_words(e: &mut Engine, case: &Case) -> Vec<u32> {
+        let (map, _array) = cell_array_words(e, case);
+        e.register(ARRAY_MOVE_ITEMS, |_, _| Ret::default());
+        vec![map, case.word(0), case.word(1)]
+    }
+
+    /// `00852a10`: the map's compare finds a node (or not) and its array holds the reference (or
+    /// is empty), so the lookup's failure, the array's miss and the `_MoveItems` move all run.
+    #[test]
+    fn native_00852a10_remove_reference_from_cell_array_map() {
+        Diff::new(entry!(
+            0x0085_2a10,
+            references_map::remove_reference_from_cell_array_map(Ptr<_>, u32, u32)
+        ))
+        .families()
+        .translation_calls_plainly(&[0x0085_3130])
+        .ignore_calls(&[0x009a_3830])
+        .inputs(&[
+            Input::Of(WORLD_KEYS),
+            Input::Of(WORLD_REFERENCES),
+            Input::Flag,
+            Input::Of(&[0, 1, 3]),
+            Input::Flag,
+        ])
+        .setup(remove_reference_words)
+        .run()
+        .assert_same();
+    }
+
+    fn add_reference_words(e: &mut Engine, case: &Case) -> Vec<u32> {
+        stand_ins(e);
+        e.register(ALLOCATE, |e, a| Ret {
+            eax: e.mem.alloc(a[0]),
+            ..Ret::default()
+        });
+        e.register(MEMSET, |e, a| {
+            for i in 0..a[2] {
+                e.mem.set_u8(a[0] + i, (a[1] & 0xff) as u8);
+            }
+            Ret::default()
+        });
+        let vt = other_vtable(e);
+        let this = e.mem.alloc(0x80);
+        let entries: Vec<(u32, u32)> = if case.word(3) != 0 {
+            vec![(case.word(0), 0x4400)]
+        } else {
+            Vec::new()
+        };
+        put_map(e, this + 0x20, vt, &entries);
+        e.mem.set_u32(this + 0x60, case.word(3));
+        let fails = case.word(4) == 0;
+        e.register_double(OPERATOR_NEW, move |e, a| {
+            if fails {
+                0u32.into_ret()
+            } else {
+                e.mem.alloc(a[0]).into_ret()
+            }
+        });
+        e.register(COORDINATE_KEY, |_, a| (a[0] + 1).into_ret());
+        e.register(ARRAY_MAP_ADD, |_, _| Ret::default());
+        vec![this, case.word(0), case.word(1), case.word(2)]
+    }
+
+    /// `00852c00`: the map at +0x20 has the key (an existing cell map) or not; a new map is built
+    /// and set (or, when `00401000` answers 0, null is set); the coordinate key's add always runs.
+    #[test]
+    fn native_00852c00_add_reference_to_world_cell_array_map() {
+        Diff::new(entry!(
+            0x0085_2c00,
+            references_map::add_reference_to_world_cell_array_map(Ptr<_>, u32, u32, u32)
+        ))
+        .families()
+        .translation_calls_plainly(&[0x0085_3130])
+        .inputs(&[
+            Input::Of(WORLD_KEYS),
+            Input::Of(WORLD_REFERENCES),
+            Input::Of(&[0x30, 0x40]),
+            Input::Of(&[0, 1]),
+            Input::Of(&[0, 1]),
+        ])
+        .setup(add_reference_words)
+        .run()
+        .assert_same();
+    }
+
+    fn remove_reference_exterior_words(e: &mut Engine, case: &Case) -> Vec<u32> {
+        stand_ins(e);
+        let vt = other_vtable(e);
+        let array = e.mem.alloc(0x10);
+        let buffer = e.mem.alloc(8);
+        e.mem.set_u32(array + 4, buffer);
+        e.mem.set_u32(array + 8, 1);
+        e.mem.set_u32(buffer, case.word(1));
+        let inner = e.mem.alloc(0x44);
+        put_map(e, inner, vt, &[(0x31, array)]);
+        e.mem.set_u32(inner + 0x40, case.word(4));
+        let this = e.mem.alloc(0x80);
+        let entries: Vec<(u32, u32)> = if case.word(3) != 0 {
+            vec![(case.word(0), inner)]
+        } else {
+            Vec::new()
+        };
+        put_map(e, this + 0x20, vt, &entries);
+        e.mem.set_u32(this + 0x60, case.word(3));
+        e.register(COORDINATE_KEY, |_, a| (a[0] + 1).into_ret());
+        e.register(ARRAY_MOVE_ITEMS, |_, _| Ret::default());
+        vec![this, case.word(0), case.word(1), case.word(2)]
+    }
+
+    /// `00852cd0`: the world map has the key and the cell map has the cell's key (so the reference
+    /// is found and moved) or not (nothing to remove).
+    #[test]
+    fn native_00852cd0_remove_reference_from_world_cell_array_map() {
+        Diff::new(entry!(
+            0x0085_2cd0,
+            references_map::remove_reference_from_world_cell_array_map(Ptr<_>, u32, u32, u32)
+        ))
+        .families()
+        .translation_calls_plainly(&[0x0085_3130])
+        .ignore_calls(&[0x009a_3830])
+        .inputs(&[
+            Input::Of(WORLD_KEYS),
+            Input::Of(WORLD_REFERENCES),
+            Input::Of(&[0x30, 0x40]),
+            Input::Flag,
+            Input::Flag,
+        ])
+        .setup(remove_reference_exterior_words)
+        .run()
+        .assert_same();
+    }
+
+    const CHANGE_KIND: u32 = 0x0084_e730;
+    const INITIAL_DATA_CONSTRUCT: u32 = 0x0084_9280;
+    const ADVANCED_BUFFER: u32 = 0x0086_6390;
+    const LOAD_INITIAL_DATA: u32 = 0x0084_e930;
+    const CREATE_REFERENCE: u32 = 0x0084_f8e0;
+    const LOAD_FORM: u32 = 0x0084_95d0;
+    const ORIGINAL_CELL_AND_WORLD: u32 = 0x0084_e6a0;
+    const RECONSTRUCT_ADD_REFERENCE: u32 = 0x0084_3750;
+    const RECONSTRUCT_ADD_REFERENCE_IN_WORLD: u32 = 0x0084_38b0;
+
+    /// The changes map's entry for the id: the word `first`, then the buffer word (0 or a mapped
+    /// buffer). The case picks whether the entry is there, its kind, whether the buffer is, whether
+    /// creation succeeds and whether the original location is found with a cell.
+    fn load_changed_reference_words(e: &mut Engine, case: &Case) -> Vec<u32> {
+        stand_ins(e);
+        e.map(0x6000, 0x10);
+        e.mem.set_u32(SAVE_LOAD_GAME, 0x6000);
+        e.mem.set_u32(0x6000, 0x7000);
+        let buffer = e.mem.alloc(0x10);
+        e.mem.set_u32(buffer, 0x1234);
+        let entry = e.mem.alloc(8);
+        e.mem.set_u32(entry, 0x1234);
+        e.mem
+            .set_u32(entry + 4, if case.word(3) != 0 { buffer } else { 0 });
+        let present = case.word(1) != 0;
+        e.register_double(MAP_VALUE, move |_, _| {
+            (if present { entry } else { 0 }).into_ret()
+        });
+        let kind = case.word(2);
+        e.register_double(CHANGE_KIND, move |_, _| kind.into_ret());
+        e.register(0x0084_5cc0, |_, _| Ret::default());
+        e.register(INITIAL_DATA_CONSTRUCT, |e, a| {
+            e.mem.set_u32(a[0] + 8, 0xaa);
+            e.mem.set_u32(a[0] + 0xc, 0xbb);
+            e.mem.set_u32(a[0] + 0x10, 0xcc);
+            Ret::default()
+        });
+        e.register(ADVANCED_BUFFER, |_, _| 0x8800u32.into_ret());
+        e.register(LOAD_INITIAL_DATA, |_, _| Ret::default());
+        let created = case.word(4) != 0;
+        e.register_double(CREATE_REFERENCE, move |_, _| {
+            (if created { 0x4321 } else { 0 }).into_ret()
+        });
+        e.register(LOAD_FORM, |_, _| Ret::default());
+        let found = case.word(5) != 0;
+        let cell = case.word(6) != 0;
+        e.register_double(ORIGINAL_CELL_AND_WORLD, move |e, a| {
+            if found {
+                e.mem.set_u32(a[1], if cell { 0x3300 } else { 0 });
+                e.mem.set_u32(a[2], 0x4400);
+            }
+            u32::from(found).into_ret()
+        });
+        e.register(RECONSTRUCT_ADD_REFERENCE, |_, _| Ret::default());
+        e.register(RECONSTRUCT_ADD_REFERENCE_IN_WORLD, |_, _| Ret::default());
+        vec![0u32, case.word(0), 0x3000u32]
+    }
+
+    /// `00852e40`: no entry, a kind that is neither 5 nor 6, no unloaded buffer, a created
+    /// reference (with and without `LoadForm`), and a moved one (found or not, with and without a
+    /// cell).
+    #[test]
+    fn native_00852e40_load_changed_reference() {
+        Diff::new(entry!(
+            0x0085_2e40,
+            references_map::load_changed_reference(Ptr<_>, u32, u32)
+        ))
+        .families()
+        .inputs(&[
+            Input::Of(&[0x500]),
+            Input::Flag,
+            Input::Of(&[4, 5, 6]),
+            Input::Flag,
+            Input::Flag,
+            Input::Flag,
+            Input::Flag,
+        ])
+        .setup(load_changed_reference_words)
         .run()
         .assert_same();
     }

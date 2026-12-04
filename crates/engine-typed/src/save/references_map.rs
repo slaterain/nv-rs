@@ -10,7 +10,7 @@
 //! work is integer and pointer only: no floats. The save runs on the main thread, but the object's
 //! members are the same maps other threads reach, so the family says `Threads::Both`.
 
-use super::FAMILY;
+use super::{refs, FAMILY};
 use crate::dispatch;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
@@ -345,8 +345,6 @@ const KEY_FOR_WORLD_COORD: u32 = 0x0058_7410;
 const CELL_WORLD: u32 = 0x0054_ddd0;
 /// `006a7ad0` (unnamed in the engine map): the address of `list`'s entry `index`.
 const ARRAY_ENTRY: u32 = 0x006a_7ad0;
-/// `00852e40` (`BGSSaveLoadReferencesMap::LoadChangedReference`, `thiscall`, `RET 8`).
-const LOAD_CHANGED_REFERENCE: u32 = 0x0085_2e40;
 /// `00405430` (unnamed in the engine map): removes a key from the map.
 const MAP_REMOVE_KEY: u32 = 0x0040_5430;
 
@@ -405,7 +403,11 @@ pub fn load_references_for_cell(e: &mut Engine, this: Ptr, cell: Ptr, word: u32)
             let list = e.mem.u32(list_slot);
             let entry = e.call(ARRAY_ENTRY, &args![list, index]).u32();
             let reference = e.mem.u32(entry);
-            e.call(LOAD_CHANGED_REFERENCE, &args![this, reference, word]);
+            typed_call!(
+                FAMILY,
+                0x0085_2e40,
+                load_changed_reference(e, this, reference, word)
+            );
             index = index.wrapping_add(1);
         }
         let map = e.mem.u32(map_slot);
@@ -413,6 +415,232 @@ pub fn load_references_for_cell(e: &mut Engine, this: Ptr, cell: Ptr, word: u32)
         let list = e.mem.u32(list_slot);
         if list != 0 {
             e.vcall(list, 0, &args![1u32]);
+        }
+    });
+}
+
+/// The word compare `00852a10` passes (`009a3830`, `cdecl(a, b)`: the words at `a` and `b` are
+/// equal).
+const ARRAY_COMPARE: u32 = 0x009a_3830;
+/// `009a4320` (`thiscall`, `RET 8`: index, count): removes `count` items at `index` from an array.
+const ARRAY_MOVE_ITEMS: u32 = 0x009a_4320;
+/// `00587440` (`TESWorldSpace::GetKeyForWorldCoord`, cdecl, one word).
+const COORDINATE_KEY: u32 = 0x0058_7440;
+/// `00401000` (cdecl: size): the game's `operator new`.
+const OPERATOR_NEW: u32 = 0x0040_1000;
+/// `00852950` (`thiscall`, `RET 8`: key, reference): adds the reference to the cell's array map.
+const ARRAY_MAP_ADD: u32 = 0x0085_2950;
+
+// Typed from 00852a10
+/// `BGSCellNumericIDArrayMap::RemoveReference` (Xbox PDB; `thiscall`, `RET 8`: key, reference):
+/// when the map holds an array under `key` (`00853130`), the reference's index in it (`00719b20`
+/// with the address of the argument word, from 0, compare `009a3830`) is removed (`_MoveItems` with
+/// 1) unless it is -1.
+pub fn remove_reference_from_cell_array_map(e: &mut Engine, this: Ptr, key: u32, reference: u32) {
+    e.with_stack(8, |e, locals| {
+        let array_slot = locals.addr();
+        let reference_slot = array_slot.wrapping_add(4);
+        e.mem.set_u32(array_slot, 0);
+        e.mem.set_u32(reference_slot, reference);
+        if typed_call!(
+            dispatch::FAMILY,
+            0x0085_3130,
+            dispatch::refs::map_lookup(e, this, key, Ptr::new(array_slot))
+        ) == 0
+        {
+            return;
+        }
+        let array = e.mem.u32(array_slot);
+        let index = typed_call!(
+            dispatch::FAMILY,
+            0x0071_9b20,
+            dispatch::refs::array_find(e, Ptr::new(array), reference_slot, 0, ARRAY_COMPARE)
+        );
+        if index != -1 {
+            let array = e.mem.u32(array_slot);
+            e.call(ARRAY_MOVE_ITEMS, &args![array, index, 1u32]);
+        }
+    });
+}
+
+// Typed from 00852c00
+/// Unnamed in the engine map (`thiscall`, `RET 0xc`: key, reference, coordinate word): the cell
+/// array map under `key` in the map at +0x20 (`00853130`), or a new one (0x10 bytes, `00401000`,
+/// `00852810`; null when the allocation fails) set there (`00844700`); the reference is added to it
+/// (`00852950`) under the key of the coordinate word
+/// (`TESWorldSpace::GetKeyForWorldCoord`).
+pub fn add_reference_to_world_cell_array_map(
+    e: &mut Engine,
+    this: Ptr,
+    key: u32,
+    reference: u32,
+    coordinate: u32,
+) {
+    let worlds = this.addr().wrapping_add(0x20);
+    let map = e.with_stack(4, |e, slot| {
+        e.mem.set_u32(slot.addr(), 0);
+        if typed_call!(
+            dispatch::FAMILY,
+            0x0085_3130,
+            dispatch::refs::map_lookup(e, Ptr::new(worlds), key, slot.cast())
+        ) == 0
+        {
+            let block = e.call(OPERATOR_NEW, &args![0x10u32]).u32();
+            let made = if block == 0 {
+                0
+            } else {
+                typed_call!(
+                    FAMILY,
+                    0x0085_2810,
+                    new_cell_numeric_id_array_map(e, Ptr::new(block))
+                )
+                .addr()
+            };
+            e.mem.set_u32(slot.addr(), made);
+            typed_call!(
+                FAMILY,
+                0x0084_4700,
+                refs::set_at(e, Ptr::new(worlds), key, made)
+            );
+        }
+        e.mem.u32(slot.addr())
+    });
+    let cell_key = e.call(COORDINATE_KEY, &args![coordinate]).u32();
+    e.call(ARRAY_MAP_ADD, &args![map, cell_key, reference]);
+}
+
+// Typed from 00852cd0
+/// `BGSSaveLoadReferencesMap::RemoveReference` (Xbox PDB; `thiscall`, `RET 0xc`: key, reference,
+/// coordinate word): when the map at +0x20 holds a cell array map under `key`, removes the
+/// reference from it (`00852a10`) under the key of the coordinate word.
+pub fn remove_reference_from_world_cell_array_map(
+    e: &mut Engine,
+    this: Ptr,
+    key: u32,
+    reference: u32,
+    coordinate: u32,
+) {
+    let worlds = this.addr().wrapping_add(0x20);
+    let map = e.with_stack(4, |e, slot| {
+        e.mem.set_u32(slot.addr(), 0);
+        let found = typed_call!(
+            dispatch::FAMILY,
+            0x0085_3130,
+            dispatch::refs::map_lookup(e, Ptr::new(worlds), key, slot.cast())
+        );
+        (found != 0).then(|| e.mem.u32(slot.addr()))
+    });
+    if let Some(map) = map {
+        let cell_key = e.call(COORDINATE_KEY, &args![coordinate]).u32();
+        typed_call!(
+            FAMILY,
+            0x0085_2a10,
+            remove_reference_from_cell_array_map(e, Ptr::new(map), cell_key, reference)
+        );
+    }
+}
+
+/// The save/load game singleton pointer (`011ddf38`).
+const SAVE_LOAD_GAME: u32 = 0x011d_df38;
+/// `009a4250` (`thiscall`, `RET 4`): the changes map's value for a key, null when absent.
+const MAP_VALUE: u32 = 0x009a_4250;
+/// `0084e730` (cdecl: id, form type, word): the changed form's kind (5 a created reference, 6 a
+/// moved one, by the warnings).
+const CHANGE_KIND: u32 = 0x0084_e730;
+/// `SaveGameWarning` (`00845cc0`, cdecl with variable arguments).
+const SAVE_GAME_WARNING: u32 = 0x0084_5cc0;
+/// The three warnings `LoadChangedReference` gives.
+const WARNING_NOT_CREATED_OR_MOVED: u32 = 0x0107_ffc0;
+const WARNING_NO_UNLOADED_BUFFER: u32 = 0x0107_ff58;
+const WARNING_NO_CELL_OR_WORLD: u32 = 0x0107_ff10;
+/// `00849280` (`thiscall`): constructs the initial-data local (0x30 bytes).
+const INITIAL_DATA_CONSTRUCT: u32 = 0x0084_9280;
+/// `BGSUnloadedFormBuffer::GetAdvancedBuffer` (`00866390`, `thiscall`).
+const ADVANCED_BUFFER: u32 = 0x0086_6390;
+/// `BGSSaveLoadInitialData::LoadInitialDataStruct_ov3` (`0084e930`, cdecl: data, kind, structure).
+const LOAD_INITIAL_DATA: u32 = 0x0084_e930;
+/// `BGSSaveLoadInitialData::CreateReference` (`0084f8e0`, cdecl: id, structure, 0).
+const CREATE_REFERENCE: u32 = 0x0084_f8e0;
+/// `BGSSaveLoadGame::LoadForm` (`008495d0`, `thiscall`, `RET 4`).
+const LOAD_FORM: u32 = 0x0084_95d0;
+/// `ReferenceInitialData::GetOriginalLocationCellAndWorld` (`0084e6a0`, `thiscall`, `RET 8`: cell
+/// out, world out).
+const ORIGINAL_CELL_AND_WORLD: u32 = 0x0084_e6a0;
+/// `BGSReconstructFormsInAllFilesMap::AddReference` (`00843750`, `RET 0xc`: cell, id, 0) and
+/// `AddReference_ov2` (`008438b0`, `RET 0x14`: world, two coordinate words, id, 0).
+const RECONSTRUCT_ADD_REFERENCE: u32 = 0x0084_3750;
+const RECONSTRUCT_ADD_REFERENCE_IN_WORLD: u32 = 0x0084_38b0;
+
+// Typed from 00852e40
+/// `BGSSaveLoadReferencesMap::LoadChangedReference` (Xbox PDB; `thiscall`, `RET 8`: the reference's
+/// id, the reconstruct map; `this` is not read). The save/load game's changes map entry for the id
+/// (`00559450`, `009a4250`); nothing without one. Its kind (`0084e730` with 0x3a and the entry's
+/// first word) must be 5 or 6, else a warning. Without an unloaded buffer (the entry's +4) a
+/// warning; otherwise the initial data (a 0x30-byte local, `00849280`) is loaded from the advanced
+/// buffer (`00866390`, `0084e930`). Kind 5 creates the reference (`0084f8e0`) and loads it
+/// (`BGSSaveLoadGame::LoadForm`); kind 6 finds its original cell and world (`0084e6a0`; a warning
+/// with the data's +8 word when it fails) and adds it to the reconstruct map by cell (`00843750`)
+/// or, without a cell, by world and the data's +0xc and +0x10 words (`008438b0`).
+pub fn load_changed_reference(e: &mut Engine, _this: Ptr, id: u32, reconstruct: u32) {
+    let game = e.global::<u32>(SAVE_LOAD_GAME);
+    let changes = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, game));
+    let entry = e.call(MAP_VALUE, &args![changes, id]).u32();
+    if entry == 0 {
+        return;
+    }
+    let first = e.mem.u32(entry);
+    let kind = e.call(CHANGE_KIND, &args![id, 0x3au32, first]).u32();
+    if kind != 5 && kind != 6 {
+        e.call(SAVE_GAME_WARNING, &args![WARNING_NOT_CREATED_OR_MOVED, id]);
+        return;
+    }
+    let buffer = entry.wrapping_add(4);
+    if typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, buffer)) == 0 {
+        e.call(SAVE_GAME_WARNING, &args![WARNING_NO_UNLOADED_BUFFER, id]);
+        return;
+    }
+    e.with_stack(0x38, |e, locals| {
+        let data = locals.addr();
+        let cell_slot = data.wrapping_add(0x30);
+        let world_slot = data.wrapping_add(0x34);
+        e.call(INITIAL_DATA_CONSTRUCT, &args![data]);
+        let advanced = e.call(ADVANCED_BUFFER, &args![buffer]).u32();
+        e.call(LOAD_INITIAL_DATA, &args![advanced, kind, data]);
+        if kind == 5 {
+            let reference = e.call(CREATE_REFERENCE, &args![id, data, 0u32]).u32();
+            if reference != 0 {
+                let game = e.global::<u32>(SAVE_LOAD_GAME);
+                e.call(LOAD_FORM, &args![game, reference]);
+            }
+            return;
+        }
+        e.mem.set_u32(cell_slot, 0);
+        e.mem.set_u32(world_slot, 0);
+        let found = e
+            .call(ORIGINAL_CELL_AND_WORLD, &args![data, cell_slot, world_slot])
+            .bool();
+        if !found {
+            let location = e.mem.u32(data.wrapping_add(8));
+            e.call(
+                SAVE_GAME_WARNING,
+                &args![WARNING_NO_CELL_OR_WORLD, location, id],
+            );
+            return;
+        }
+        let cell = e.mem.u32(cell_slot);
+        if cell != 0 {
+            e.call(
+                RECONSTRUCT_ADD_REFERENCE,
+                &args![reconstruct, cell, id, 0u32],
+            );
+        } else {
+            let world = e.mem.u32(world_slot);
+            let x = e.mem.u32(data.wrapping_add(0xc));
+            let y = e.mem.u32(data.wrapping_add(0x10));
+            e.call(
+                RECONSTRUCT_ADD_REFERENCE_IN_WORLD,
+                &args![reconstruct, world, x, y, id, 0u32],
+            );
         }
     });
 }

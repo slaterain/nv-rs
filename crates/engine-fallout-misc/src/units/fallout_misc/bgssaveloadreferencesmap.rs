@@ -522,7 +522,10 @@ pub fn bgs_save_load_references_map_remove_reference(
     });
     if let Some(map) = map {
         let cell_key = e.call(KEY_FOR_WORLD_COORD, &args![coordinate]).u32();
-        bgs_cell_numeric_id_array_map_remove_reference(e, Ptr::new(map), cell_key, reference);
+        e.call(
+            0x0085_2a10,
+            &args![Ptr::<()>::new(map), cell_key, reference],
+        );
     }
 }
 
