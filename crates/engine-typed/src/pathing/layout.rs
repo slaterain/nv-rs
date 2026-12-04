@@ -368,6 +368,63 @@ image! {
         0x04 location: Inline<PathingLocation> = PathingLocationImage,
         0x2c door: u32,
     }
+
+    /// `PathingSolution` (Xbox PDB), 0x44 bytes: the `NiRefObject` base, the virtual node array,
+    /// the loaded node range, the current pathing node array and the incomplete-path flag.
+    pub struct PathingSolution / PathingSolutionImage: 0x44 {
+        0x00 head: [u32; 2],
+        0x08 virtual_nodes: Inline<SimpleArray> = SimpleArrayImage,
+        0x18 first_loaded_node: i32,
+        0x1c last_loaded_node: i32,
+        0x20 current_nodes: Inline<SimpleArray> = SimpleArrayImage,
+        0x30 unknown_30: [u32; 4],
+        0x40 incomplete: u8,
+        0x41 pad: [u8; 3],
+    }
+
+    /// `PathingCoverLocation` (Xbox PDB), 0x54 bytes: a `PathingLocation` followed by three
+    /// points.
+    pub struct PathingCoverLocation / PathingCoverLocationImage: 0x54 {
+        0x00 location: Inline<PathingLocation> = PathingLocationImage,
+        0x28 point_28: Inline<NiPoint3> = NiPoint3Image,
+        0x34 point_34: Inline<NiPoint3> = NiPoint3Image,
+        0x40 point_40: Inline<NiPoint3> = NiPoint3Image,
+        0x4c tail: [u32; 2],
+    }
+
+    /// `CoverReservationInfo` (Xbox PDB), six bytes of flags.
+    pub struct CoverReservationInfo / CoverReservationInfoImage: 0x06 {
+        0x00 flags: [u8; 6],
+    }
+
+    /// `CombatCoverLocation` (Xbox PDB), 0x78 bytes: the flags, the location key, the search
+    /// target, the cover location, the key and time stamp and the reservation info.
+    pub struct CombatCoverLocation / CombatCoverLocationImage: 0x78 {
+        0x00 dirty: u8,
+        0x01 reserved: u8,
+        0x02 cover_height: u8,
+        0x03 pad: u8,
+        0x04 location_key: i32,
+        0x08 search_target: Inline<NiPoint3> = NiPoint3Image,
+        0x14 cover_location: Inline<PathingCoverLocation> = PathingCoverLocationImage,
+        0x68 cover_location_key: i32,
+        0x6c last_moved_time_stamp: i32,
+        0x70 reservation_info: Inline<CoverReservationInfo> = CoverReservationInfoImage,
+    }
+
+    /// `CombatCoverSearchInfo` (Xbox PDB), 0x3C bytes: the target and center points, the radius,
+    /// the time stamp, the cover location array and the previous key, state and flag.
+    pub struct CombatCoverSearchInfo / CombatCoverSearchInfoImage: 0x3c {
+        0x00 target_location: Inline<NiPoint3> = NiPoint3Image,
+        0x0c center: Inline<NiPoint3> = NiPoint3Image,
+        0x18 radius: f32,
+        0x1c time_stamp: f32,
+        0x20 cover_locations: Inline<SimpleArray> = SimpleArrayImage,
+        0x30 previous_cover_location_key: i32,
+        0x34 previous_cover_state: i32,
+        0x38 used_last_seen_location: u8,
+        0x39 pad: [u8; 3],
+    }
 }
 
 /// Vertex `i` of a triangle (the exe indexes the words from the start, `i` unchecked).
