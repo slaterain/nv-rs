@@ -65,6 +65,7 @@ pub mod los_grid;
 pub mod los_map;
 pub mod los_request;
 pub mod manager_events;
+pub mod manager_lists;
 pub mod manager_messages;
 pub mod manager_result;
 pub mod manager_state;
@@ -87,6 +88,7 @@ pub mod pathbuilder;
 pub mod pathfind;
 pub mod pathfind_accessors;
 pub mod pause_control;
+pub mod placement_new;
 pub mod point;
 pub mod pov;
 pub mod pov_arrays;
@@ -108,13 +110,16 @@ pub mod slpoint;
 pub mod smoother;
 pub mod smoother_arrays;
 pub mod smoother_pov;
+pub mod solution;
 pub mod static_queue;
 pub mod storage;
 pub mod task_data;
 pub mod task_group;
 pub mod task_messages;
 pub mod teleport;
+pub mod teleport_door;
 pub mod triangle;
+pub mod virtual_node;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(7);
@@ -1060,6 +1065,67 @@ fn funcs() -> Vec<(u32, AbiFn)> {
             raycast::construct(Ptr<PathingSearchRayCast>) -> Ptr<PathingSearchRayCast>
         ),
 
+        entry!(0x006e_cce0, manager_lists::tls_data_init(Ptr)),
+        entry!(0x006e_cc70, manager_lists::free_list_prepend(Ptr<manager_lists::FreeList>, Ptr)),
+        entry!(
+            0x006e_cc40,
+            manager_lists::free_list_new(Ptr<manager_lists::FreeList>) -> Ptr<manager_lists::FreeList>
+        ),
+        entry!(
+            0x006e_cc20,
+            manager_lists::node_base_new(Ptr<manager_lists::NodeBase>) -> Ptr<manager_lists::NodeBase>
+        ),
+        entry!(
+            0x006e_cc00,
+            manager_lists::item_base_new(Ptr<manager_lists::ItemBase>) -> Ptr<manager_lists::ItemBase>
+        ),
+        // ---- batch 21: leftovers ----
+        entry!(0x006e_6da0, placement_new::placement_new(u32, u32) -> u32),
+        entry!(0x006f_5370, virtual_node::distant_block_dtor(Ptr)),
+        entry!(0x006f_5160, virtual_node::distant_block_new(Ptr, Ptr, u32, i16, i16, u8) -> Ptr),
+        entry!(0x006f_5100, virtual_node::load_game(Ptr<layout::VirtualPathingNode>, Ptr)),
+        entry!(0x006f_50b0, virtual_node::save_game(Ptr<layout::VirtualPathingNode>, Ptr)),
+        entry!(0x006f_5060, virtual_node::set_location(Ptr, u32)),
+        entry!(0x006f_5020, virtual_node::resolve_navmesh(Ptr)),
+        entry!(0x006f_4f90, virtual_node::from_point_object(Ptr, u32, u32) -> Ptr),
+        entry!(
+            0x006f_4f00,
+            virtual_node::from_object_point_door(Ptr, u32, u32, u32) -> Ptr
+        ),
+        entry!(0x006f_4ed0, virtual_node::copy_point_to_location(Ptr, u32)),
+        entry!(0x006f_4e40, virtual_node::from_object(Ptr, u32) -> Ptr),
+        entry!(0x006f_4da0, virtual_node::from_location(Ptr, u32, u32) -> Ptr),
+        entry!(0x006f_4880, teleport_door::node_array_base_new(Ptr) -> Ptr),
+        entry!(0x006f_4850, teleport_door::scrap_node_array_delete(Ptr, u32) -> Ptr),
+        entry!(0x006f_47f0, teleport_door::search_node_new(Ptr) -> Ptr),
+        entry!(0x006f_46f0, teleport_door::open_list_pop(Ptr) -> u32),
+        entry!(0x006f_4690, teleport_door::scrap_node_array_dtor(Ptr)),
+        entry!(0x006f_4660, teleport_door::simple_array_node_delete(Ptr, u32) -> Ptr),
+        entry!(0x006f_4640, teleport_door::simple_array_node_dtor(Ptr)),
+        entry!(0x006f_45c0, teleport_door::scrap_node_array_new(Ptr) -> Ptr),
+        entry!(0x006f_4480, teleport_door::node_array_set_size(Ptr, u32, bool)),
+        entry!(0x006f_4430, teleport_door::open_list_remove(Ptr, u32)),
+        entry!(0x006f_4390, teleport_door::open_list_insert(Ptr, u32)),
+        entry!(0x006f_4340, teleport_door::pool_node_new(Ptr) -> u32),
+        entry!(0x006f_4320, teleport_door::node_pool_new(Ptr) -> Ptr),
+        entry!(0x006f_4230, teleport_door::write_node_path(Ptr, u32, Ptr, Ptr) -> bool),
+        entry!(0x006f_3fb0, teleport_door::search_loop(Ptr) -> u32),
+        entry!(0x006f_3f80, teleport_door::a_star_base_delete(Ptr, u32) -> Ptr),
+        entry!(0x006f_3e30, teleport_door::find_or_make_node(Ptr, u32, f32, Ptr) -> u32),
+        entry!(0x006f_3d90, teleport_door::search_run(Ptr, Ptr, Ptr, bool) -> bool),
+        entry!(0x006f_3d00, teleport_door::add_start_node(Ptr, u32, Ptr, f32) -> u32),
+        entry!(0x006f_3c80, teleport_door::a_star_base_dtor(Ptr)),
+        entry!(0x006f_3bd0, teleport_door::a_star_base_new(Ptr) -> Ptr),
+        entry!(0x006f_3b00, teleport_door::is_goal_node(Ptr, u32) -> bool),
+        entry!(0x006f_36d0, teleport_door::get_node_connections(Ptr, u32, Ptr) -> bool),
+        entry!(
+            0x006f_34e0,
+            teleport_door::build_node_path(Ptr, Ptr, Ptr, Ptr, u32, f32, u32, u32) -> bool
+        ),
+        entry!(0x006f_3460, teleport_door::teleport_door_search_dtor(Ptr)),
+        entry!(0x006f_3430, teleport_door::teleport_door_search_delete(Ptr, u32) -> Ptr),
+        // ---- batch 21: the teleport-door search and the virtual pathing node ----
+        entry!(0x006f_33b0, teleport_door::teleport_door_search_new(Ptr) -> Ptr),
         entry!(
             0x006e_6280,
             raycast::scalar_delete(Ptr<PathingSearchRayCast>, u32) -> Ptr<PathingSearchRayCast>
@@ -1121,6 +1187,60 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006b_b540, circle::direction(Ptr<circle::Segment>, Ptr<NiPoint3>) -> Ptr<NiPoint3>),
         entry!(0x006b_bad0, circle::random_in_triangle(Ptr<NiPoint3>, Ptr<NiPoint3>, Ptr<NiPoint3>, Ptr<NiPoint3>) -> Ptr<NiPoint3>),
         entry!(0x006b_b8b0, circle::circle_test(Ptr<Sphere>, Ptr, Ptr<Sphere>) -> bool),
+
+        // ---- batch 21: pathingsolution ----
+        entry!(0x006e_76f0, solution::scalar_deleting_destructor(Ptr<solution::PathingSolution>, u32) -> Ptr<solution::PathingSolution>),
+        entry!(0x006e_7720, solution::destructor(Ptr<solution::PathingSolution>)),
+        entry!(0x006e_77b0, solution::clear(Ptr<solution::PathingSolution>)),
+        entry!(0x006e_7800, solution::virtual_path_length(Ptr<solution::PathingSolution>) -> f32),
+        entry!(0x006e_78d0, solution::current_path_length(Ptr<solution::PathingSolution>) -> f32),
+        entry!(0x006e_7970, solution::current_node(Ptr<solution::PathingSolution>, u32) -> Ptr<solution::PathingNode>),
+        entry!(0x006e_7990, solution::distance_to_next(Ptr<solution::PathingSolution>, i32) -> f32),
+        entry!(0x006e_7a10, solution::point_at(Ptr<solution::PathingSolution>, f32, Ptr)),
+        entry!(0x006e_7b60, solution::curve_new(Ptr<solution::CurveSegment>) -> Ptr<solution::CurveSegment>),
+        entry!(0x006e_7bd0, solution::zero_block(Ptr) -> Ptr),
+        entry!(0x006e_7c20, solution::set_parameter(Ptr<solution::CurveSegment>, f32)),
+        entry!(0x006e_7c40, solution::set_weights(Ptr<solution::CurveSegment>, f32)),
+        entry!(0x006e_7cc0, solution::curve_point(Ptr<solution::CurveSegment>, Ptr, Ptr, Ptr) -> Ptr),
+        entry!(0x006e_7d10, solution::copy_block(Ptr, Ptr) -> Ptr),
+        entry!(0x006e_7d60, solution::blend(Ptr<solution::CurveSegment>, Ptr, Ptr, Ptr) -> Ptr),
+        entry!(0x006e_7e10, solution::node_block(Ptr<solution::PathingNode>, Ptr) -> Ptr),
+        entry!(0x006e_7e70, solution::walk(Ptr<solution::PathingSolution>, f32, f32, bool, Ptr, Ptr) -> bool),
+        entry!(0x006e_8450, solution::load_blocks(Ptr<solution::CurveSegment>, Ptr, Ptr)),
+        entry!(0x006e_8480, solution::first_current_node(Ptr<solution::PathingSolution>) -> Ptr<solution::PathingNode>),
+        entry!(0x006e_84b0, solution::length_up_to(Ptr<solution::PathingSolution>, f32) -> f32),
+        entry!(0x006e_8680, solution::segment_at_fraction(Ptr<solution::PathingSolution>, f32, f32, Ptr) -> f32),
+        entry!(0x006e_8790, solution::point_along(Ptr<solution::PathingSolution>, Ptr, f32, f32) -> Ptr),
+        entry!(0x006e_8ab0, solution::copy_to(Ptr<solution::PathingSolution>, Ptr<solution::PathingSolution>)),
+        entry!(0x006e_8b10, solution::save_game(Ptr<solution::PathingSolution>, Ptr)),
+        entry!(0x006e_8d50, solution::load_game(Ptr<solution::PathingSolution>, Ptr)),
+        entry!(0x006e_8f40, solution::virtual_element(Ptr<SimpleArray>, u32) -> Ptr<layout::VirtualPathingNode>),
+        entry!(0x006e_8f60, solution::virtual_element_at(Ptr<SimpleArray>, u32) -> Ptr<layout::VirtualPathingNode>),
+        entry!(0x006e_8f80, solution::current_element(Ptr<SimpleArray>, u32) -> Ptr<solution::PathingNode>),
+        entry!(0x006e_8fa0, solution::current_element_at(Ptr<SimpleArray>, u32) -> Ptr<solution::PathingNode>),
+        entry!(0x006e_8fc0, solution::current_first(Ptr<SimpleArray>) -> Ptr<solution::PathingNode>),
+        entry!(0x006e_8fe0, solution::current_last(Ptr<SimpleArray>) -> Ptr<solution::PathingNode>),
+        entry!(0x006e_9000, solution::curve_sum(Ptr<solution::CurveSegment>, Ptr, Ptr, Ptr, Ptr) -> f32),
+        entry!(0x006e_9050, solution::virtual_array_new(Ptr<SimpleArray>) -> Ptr<SimpleArray>),
+        entry!(0x006e_9080, solution::virtual_array_dtor(Ptr<SimpleArray>)),
+        entry!(0x006e_90a0, solution::virtual_set_size(Ptr<SimpleArray>, u32, bool)),
+        entry!(0x006e_91e0, solution::virtual_allocate(Ptr<SimpleArray>, u32) -> u32),
+        entry!(0x006e_9210, solution::virtual_reallocate(Ptr<SimpleArray>, u32, u32) -> u32),
+        entry!(0x006e_9230, solution::current_array_new(Ptr<SimpleArray>) -> Ptr<SimpleArray>),
+        entry!(0x006e_9260, solution::current_array_dtor(Ptr<SimpleArray>)),
+        entry!(0x006e_9280, solution::current_set_size(Ptr<SimpleArray>, u32, bool)),
+        entry!(0x006e_93c0, solution::current_allocate(Ptr<SimpleArray>, u32) -> u32),
+        entry!(0x006e_93f0, solution::current_reallocate(Ptr<SimpleArray>, u32, u32) -> u32),
+        entry!(0x006e_9410, solution::copy_virtual_array(Ptr<SimpleArray>, Ptr<SimpleArray>)),
+        entry!(0x006e_9470, solution::copy_current_array(Ptr<SimpleArray>, Ptr<SimpleArray>)),
+        entry!(0x006e_94d0, solution::virtual_array_scalar_delete(Ptr<SimpleArray>, u32) -> Ptr<SimpleArray>),
+        entry!(0x006e_9500, solution::current_array_scalar_delete(Ptr<SimpleArray>, u32) -> Ptr<SimpleArray>),
+        entry!(0x006e_9530, solution::virtual_node_assign(Ptr<layout::VirtualPathingNode>, Ptr<layout::VirtualPathingNode>) -> Ptr<layout::VirtualPathingNode>),
+        entry!(0x006e_9570, solution::current_node_assign(Ptr<solution::PathingNode>, Ptr<solution::PathingNode>) -> Ptr<solution::PathingNode>),
+        entry!(0x006e_9670, solution::virtual_array_init(Ptr<SimpleArray>, u32, u32)),
+        entry!(0x006e_97a0, solution::current_array_init(Ptr<SimpleArray>, u32, u32)),
+        entry!(0x006e_9830, solution::find_on_curve(Ptr<solution::CurveSegment>, f32, f32, bool, Ptr, Ptr, f32) -> bool),
+        entry!(0x006e_9af0, solution::curve_length(Ptr<solution::CurveSegment>, f32, f32, u32) -> f32),
 
     ]
 }
