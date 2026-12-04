@@ -685,6 +685,7 @@ fn steps_branches_are_reached() {
         ("008da950: the mover's slot 4", 0x008d_a950, 1, 0x08),
         ("0087f570: the flag 0x20 asked", 0x0087_f570, 2, 0x04),
         ("0087f5c0: the owner's slot 8", 0x0087_f5c0, 2, 0x8000 | 0x8),
+        ("0087f620: the flag 0x20 asked", 0x0087_f620, 2, 0x04),
         ("00885560: the cell's water", 0x0088_5560, 3, 0x0c),
         ("00885560: the actor's water", 0x0088_5560, 3, 0x0d),
         ("00885560: the height worked out", 0x0088_5560, 3, 0x12),
