@@ -687,36 +687,10 @@ fn cvec_length(e: &mut Engine, a: &[u32]) -> Ret {
     }
 }
 
-fn erase_cvecs(e: &mut Engine, a: &[u32]) -> Ret {
-    let (this, out, position, last) = (a[0], a[1], a[3], a[5]);
-    let end = e.mem.u32(this + 0x10);
-    let removed = last - position;
-    let mut from = last;
-    let mut to = position;
-    while from != end {
-        for i in 0..6 {
-            let word = e.mem.u32(from + 4 * i);
-            e.mem.set_u32(to + 4 * i, word);
-        }
-        from += 0x18;
-        to += 0x18;
-    }
-    e.mem.set_u32(this + 0x10, end - removed);
-    e.mem.set_u32(out, a[2]);
-    e.mem.set_u32(out + 4, position);
-    ret(out)
-}
-
 fn uninit_copy(e: &mut Engine, a: &[u32]) -> Ret {
     let bytes = e.mem.bytes(a[0], a[1].wrapping_sub(a[0]));
     e.mem.write(a[2], &bytes);
     ret(a[2] + (a[1] - a[0]))
-}
-
-fn copy_backward(e: &mut Engine, a: &[u32]) -> Ret {
-    let bytes = e.mem.bytes(a[0], a[1].wrapping_sub(a[0]));
-    e.mem.write(a[2] - (a[1] - a[0]), &bytes);
-    ret(a[2] - (a[1] - a[0]))
 }
 
 fn put_string(e: &mut Engine, text: &str) -> u32 {
@@ -889,7 +863,6 @@ fn spline_world(e: &mut Engine) {
         e.mem.set_u32(a[0] + 0x10, e.mem.u32(a[0] + 0x0c));
         Ret::default()
     });
-    e.register(0x00b1_ffd0, erase_cvecs);
     e.register(0x00b1_6890, |e, a| {
         let node = e.mem.u32(a[0] + 4);
         e.mem
@@ -900,9 +873,7 @@ fn spline_world(e: &mut Engine) {
     e.register(0x00b3_c470, |e, a| construct_sized_cvec(e, &[a[0], 3]));
     e.register(0x00b3_c5a0, cvec_length);
     e.register(0x00aa_7830, |_, _| Ret::default());
-    e.register(0x00b2_3aa0, |e, a| ret(e.mem.alloc(0x18 * a[0])));
     e.register(0x00b2_5a90, uninit_copy);
-    e.register(0x00b1_6a10, copy_backward);
     e.register(0x00b1_c7a0, assign_spline);
     e.register(0x00ec_658f, |_, _| Ret::default());
     e.register(0x00ec_8965, |_, a| {
