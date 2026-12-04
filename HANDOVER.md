@@ -240,8 +240,8 @@ systems were planned as their own pull requests on this row; none is open yet. A
 
 ## 6. Known gaps from reviews
 
-Lows and nits that reviews of merged pull requests (and issue #1362) found, and that no one has
-fixed yet. Each is small; none changes what a player sees.
+Lows and nits that reviews of merged pull requests found, and that no one has fixed yet. Each is
+small; none changes what a player sees.
 
 - #1367, `crates/engine-typed/src/game_update/cells.rs`: no test reaches the in-place answer for
   slot 0x1e0 holding `00567050`.
@@ -268,12 +268,8 @@ fixed yet. Each is small; none changes what a player sees.
   still pass.
 - #1369, engine-fallout-cell `tesanimgroup.rs`: `sounds` locals in `005f4bd0` and `005f4c00` hold
   the items; no unit test pins the note parser's call of `005f38d0`.
-- #1362, `crates/engine-core/src/typed/diff.rs`: under `allow_nan_payloads`, a -1 (any word from
-  0xffff0000 up) in memory or in a plain word still hides the word below it (#1369 fixed that for
-  words behind a stack word only); the last page's `page + 0x1000` overflows, and a panic in the
-  harness's own code at a call is recorded as an expected stop.
-- #1369, the same file: behind a stack word, words such as 0x7fffffff (`i32::MAX`) still read as
-  NaNs and hide the word below.
+- #1369, `crates/engine-core/src/typed/diff.rs`: behind a stack word, words such as 0x7fffffff
+  (`i32::MAX`) still read as NaNs and hide the word below.
 - #1039, `crates/host/src/crash_fixes/mod.rs`: says each part is reached "on every path", but four
   direct calls remain, on paths that don't need their part.
 - #1039, `crates/nv-launcher/src/settings.rs`: `pending_line`'s comment says a row with no line
