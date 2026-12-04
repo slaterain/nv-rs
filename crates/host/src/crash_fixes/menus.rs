@@ -42,7 +42,7 @@ fn entry_form(e: &mut Engine, entry: u32) -> u32 {
 /// The inventory's use button: equip, hot-key, or (with the keyring open) swap ammunition.
 const USE_BUTTON: i32 = 0x1d;
 
-/// 002: the use button with no entry highlighted.
+/// The use button with no entry highlighted.
 pub const INVENTORY_USE: Part = Part {
     name: "inventory use with nothing selected",
     env: "NV_CRASH_FIX_INVENTORY_USE",
@@ -67,7 +67,7 @@ fn inventory_click(e: &mut Engine, a: &[u32]) -> Ret {
     Ret::default()
 }
 
-/// 003: the quantity menu's drop after the stack is gone.
+/// The quantity menu's drop after the stack is gone.
 pub const QUANTITY_DROP: Part = Part {
     name: "quantity drop after the item is gone",
     env: "NV_CRASH_FIX_QUANTITY_DROP",
@@ -89,7 +89,7 @@ fn drop_current_entry(e: &mut Engine, a: &[u32]) -> Ret {
     Ret::default()
 }
 
-/// 004: equip or unequip with no entry highlighted.
+/// Equip or unequip with no entry highlighted.
 pub const INVENTORY_EQUIP: Part = Part {
     name: "inventory equip with nothing selected",
     env: "NV_CRASH_FIX_INVENTORY_EQUIP",
@@ -111,7 +111,7 @@ fn select_current_entry(e: &mut Engine, a: &[u32]) -> Ret {
     Ret::default()
 }
 
-/// 005: the container menu's hover over an entry whose item has no form.
+/// The container menu's hover over an entry whose item has no form.
 pub const CONTAINER_HOVER: Part = Part {
     name: "container hover over an item without a form",
     env: "NV_CRASH_FIX_CONTAINER_HOVER",
@@ -172,7 +172,7 @@ fn clear_subtitle_when_due(e: &mut Engine, this: u32) {
     }
 }
 
-/// 009: the repair menu's item freed with the list behind it.
+/// The repair menu's item freed with the list behind it.
 pub const REPAIR_TARGET: Part = Part {
     name: "repair target kept while the repair menu is open",
     env: "NV_CRASH_FIX_REPAIR_TARGET",
@@ -203,6 +203,9 @@ fn remove_all_keeping_repair_target(e: &mut Engine, a: &[u32]) -> Ret {
     Ret::default()
 }
 
+/// The destructor empties the list the same way first. Its other callers reach it by its address
+/// too: the barter menu's destructor (`0072d0a0`, its two item lists) and the list's deleting
+/// destructor (`00731580`); its own "remove all" runs after the keep.
 fn destroy_keeping_repair_target(e: &mut Engine, a: &[u32]) -> Ret {
     keep_repair_target(e, a[0]);
     fn_007308e0(e, Ptr::new(a[0]));
@@ -235,7 +238,7 @@ fn keep_repair_target(e: &mut Engine, list: u32) {
     }
 }
 
-/// 055: the wheel's stimpak taken from the companion too.
+/// The wheel's stimpak taken from the companion too.
 pub const WHEEL_STIMPAK: Part = Part {
     name: "companion wheel stimpak taken once",
     env: "NV_CRASH_FIX_WHEEL_STIMPAK",
@@ -250,28 +253,33 @@ fn install_wheel_stimpak(e: &mut Engine) {
 }
 
 thread_local! {
-    /// Set while the wheel's stimpak use runs on this thread.
-    static IN_WHEEL_STIMPAK: Cell<bool> = const { Cell::new(false) };
+    /// The companion of the wheel's stimpak use running on this thread (0 when none runs).
+    static WHEEL_COMPANION: Cell<u32> = const { Cell::new(0) };
 }
 
-/// Clears [`IN_WHEEL_STIMPAK`] when the use ends, a stop included.
-struct WheelStimpak;
+/// The wheel's companion (`CompanionWheelMenu` +0x68, the actor its stimpak use makes drink).
+const WHEEL_MENU_COMPANION: u32 = 0x68;
+
+/// Puts back what [`WHEEL_COMPANION`] held when the use ends, a stop included.
+struct WheelStimpak(u32);
 
 impl WheelStimpak {
-    fn begin() -> WheelStimpak {
-        IN_WHEEL_STIMPAK.with(|c| c.set(true));
-        WheelStimpak
+    fn begin(companion: u32) -> WheelStimpak {
+        WheelStimpak(WHEEL_COMPANION.with(|c| c.replace(companion)))
     }
 }
 
 impl Drop for WheelStimpak {
     fn drop(&mut self) {
-        IN_WHEEL_STIMPAK.with(|c| c.set(false));
+        WHEEL_COMPANION.with(|c| c.set(self.0));
     }
 }
 
+/// The stimpak button's use (`CompanionWheelMenu::DoClick`, button 1, calls it by its address),
+/// marked with the wheel's companion while it runs.
 fn wheel_use_stimpak(e: &mut Engine, a: &[u32]) -> Ret {
-    let _use = WheelStimpak::begin();
+    let companion = e.mem.u32(a[0] + WHEEL_MENU_COMPANION);
+    let _use = WheelStimpak::begin(companion);
     companion_wheel_menu_do_use_stim(e, Ptr::new(a[0]));
     Ret::default()
 }
@@ -287,11 +295,12 @@ const RELEASE_CAST: u32 = 0x0081_5870;
 /// `Do_UseStim` makes the companion drink the player's stimpak, and for an actor other than the
 /// player `DrinkPotion` casts the potion and then removes one of it from the drinker (its
 /// `+0x17c`), the companion; the wheel then removes the player's. Inside the wheel's use the
-/// companion's drink casts as the game's and removes nothing; every other drink is the game's.
+/// wheel's companion's drink casts as the game's and removes nothing; every other drink (another
+/// actor's included) is the game's.
 fn drink_potion(e: &mut Engine, a: &[u32]) -> Ret {
     let (actor, potion, extra, consume_now) = (a[0], a[1], a[2], a[3] as u8 != 0);
-    let wheel = IN_WHEEL_STIMPAK.with(Cell::get);
-    if !wheel || actor == e.global::<u32>(PLAYER) {
+    let companion = WHEEL_COMPANION.with(Cell::get);
+    if companion == 0 || actor != companion || actor == e.global::<u32>(PLAYER) {
         let drunk = actor_drink_potion(
             e,
             Ptr::new(actor),
@@ -310,7 +319,7 @@ fn drink_potion(e: &mut Engine, a: &[u32]) -> Ret {
     1u32.into_ret()
 }
 
-/// 059: an item list with an item whose form has no name.
+/// An item list with an item whose form has no name.
 pub const NAMELESS_ITEM: Part = Part {
     name: "item list with a nameless item",
     env: "NV_CRASH_FIX_NAMELESS_ITEM",
@@ -324,7 +333,9 @@ pub const NAMELESS_ITEM: Part = Part {
 /// ([`item_list_box::set_nameless_item_guard`]). The fill casts each item's form to `TESFullName`
 /// and reads its name through the cast twice (`00408da0` at `0x71a019` and `0x71a02d`) with no
 /// test of it; with the switch, a missing name component reads as the empty string in both places
-/// and the item is listed, blank.
+/// and the item is listed, blank. The part needs the interface family on (as in play): with the
+/// family turned off (`NV_TYPED`, an engineering switch) the fill is the translation, which has no
+/// guard, and the part does nothing.
 fn install_nameless_item(e: &mut Engine) {
     item_list_box::set_nameless_item_guard(e, true);
 }
@@ -536,11 +547,15 @@ mod tests {
     const ITEM_DELETE: u32 = 0x0044_59e0;
     const LIST_HAS_FLAG: u32 = 0x0072_42c0;
     const FREE: u32 = 0x0040_1030;
+    /// The list's deleting destructor (`ListBox<ItemChange_P>`, Xbox PDB): the destructor, then
+    /// the block freed when asked.
+    const LIST_DELETING_DESTRUCTOR: u32 = 0x0073_1580;
 
     /// A list of three items whose data blocks are `data`, owning them; the repair menu open on
-    /// `target` when given. The tiles are none, the nodes are freed by the test's free, the
-    /// rest of "remove all" answers nothing. The data blocks deleted, in order.
-    fn empty_list(fixed: bool, target: Option<usize>, destroy: bool) -> (Vec<u32>, Vec<u32>, u32) {
+    /// `target` when given; emptied by calling `at` (with flags 0 for the deleting destructor:
+    /// no free). The tiles are none, the nodes are freed by the test's free, the rest of "remove
+    /// all" answers nothing. The data blocks deleted, in order.
+    fn empty_list(fixed: bool, target: Option<usize>, at: u32) -> (Vec<u32>, Vec<u32>, u32) {
         let mut e = engine(&REPAIR_TARGET, fixed);
         let data: Vec<u32> = (0..3).map(|_| e.mem.alloc(0xc)).collect();
         let items: Vec<u32> = data
@@ -586,12 +601,7 @@ mod tests {
         ] {
             e.register(stub, |_, _| Ret::default());
         }
-        let at = if destroy {
-            LIST_DESTRUCTOR
-        } else {
-            LIST_REMOVE_ALL
-        };
-        e.call(at, &args![list]);
+        e.call(at, &args![list, 0u32]);
         assert_eq!(e.mem.u32(list + 4), 0, "the list ends empty");
         let kept = target.map_or(0, |t| e.mem.u32(data[t]));
         let deleted = deleted.borrow().clone();
@@ -603,11 +613,11 @@ mod tests {
     #[test]
     fn emptying_a_list_behind_the_repair_menu_keeps_its_target() {
         for target in 0..3 {
-            let (deleted, data, _) = empty_list(false, Some(target), false);
+            let (deleted, data, _) = empty_list(false, Some(target), LIST_REMOVE_ALL);
             let mut sorted = deleted.clone();
             sorted.sort_unstable();
             assert_eq!(sorted, data);
-            let (deleted, data, _) = empty_list(true, Some(target), false);
+            let (deleted, data, _) = empty_list(true, Some(target), LIST_REMOVE_ALL);
             let mut want = data.clone();
             want.remove(target);
             let mut sorted = deleted.clone();
@@ -620,21 +630,24 @@ mod tests {
     /// same order.
     #[test]
     fn emptying_a_list_with_no_repair_target_is_the_games() {
-        let (game, _, _) = empty_list(false, None, false);
-        let (fixed, _, _) = empty_list(true, None, false);
+        let (game, _, _) = empty_list(false, None, LIST_REMOVE_ALL);
+        let (fixed, _, _) = empty_list(true, None, LIST_REMOVE_ALL);
         assert_eq!(game.len(), 3);
         assert_eq!(game, fixed);
     }
 
-    /// A list destroyed behind the open repair menu keeps the target too.
+    /// A list destroyed behind the open repair menu keeps the target too, by the destructor or by
+    /// the deleting destructor, which reaches the destructor by its address.
     #[test]
     fn destroying_a_list_behind_the_repair_menu_keeps_its_target() {
-        let (deleted, data, _) = empty_list(true, Some(1), true);
-        let mut sorted = deleted.clone();
-        sorted.sort_unstable();
-        assert_eq!(sorted, vec![data[0], data[2]]);
-        let (deleted, _, _) = empty_list(false, Some(1), true);
-        assert_eq!(deleted.len(), 3);
+        for at in [LIST_DESTRUCTOR, LIST_DELETING_DESTRUCTOR] {
+            let (deleted, data, _) = empty_list(true, Some(1), at);
+            let mut sorted = deleted.clone();
+            sorted.sort_unstable();
+            assert_eq!(sorted, vec![data[0], data[2]], "{at:08x}");
+            let (deleted, _, _) = empty_list(false, Some(1), at);
+            assert_eq!(deleted.len(), 3, "{at:08x}");
+        }
     }
 
     /// The companion's caster and removal slots (test vtables), what they were given.
@@ -684,14 +697,15 @@ mod tests {
     }
 
     /// Inside the wheel's use the companion's drink casts the potion and takes none of the
-    /// companion's; the game's (and any drink outside the wheel) casts and takes one.
+    /// companion's; the game's (and any drink outside the wheel, or by another actor inside it)
+    /// casts and takes one.
     #[test]
     fn the_wheels_drink_takes_nothing_from_the_companion() {
         for fixed in [false, true] {
             let mut d = drinker(fixed);
             let (companion, potion) = (d.companion, d.potion);
             let drunk = {
-                let _use = WheelStimpak::begin();
+                let _use = WheelStimpak::begin(companion);
                 d.e.call(DRINK_POTION, &args![companion, potion, 0u32, 1u32])
                     .u32()
             };
@@ -702,8 +716,13 @@ mod tests {
             // Outside the wheel the drink is the game's.
             d.e.call(DRINK_POTION, &args![companion, potion, 0u32, 1u32]);
             assert_eq!(d.removals.borrow().len(), usize::from(!fixed) + 1);
+            // So is another actor's inside the wheel's use.
+            let other = d.e.mem.alloc(4);
+            let _use = WheelStimpak::begin(other);
+            d.e.call(DRINK_POTION, &args![companion, potion, 0u32, 1u32]);
+            assert_eq!(d.removals.borrow().len(), usize::from(!fixed) + 2);
         }
-        assert!(!IN_WHEEL_STIMPAK.with(Cell::get));
+        assert_eq!(WHEEL_COMPANION.with(Cell::get), 0);
     }
 
     /// No potion: no drink, inside the wheel or not.
@@ -711,7 +730,7 @@ mod tests {
     fn the_wheels_drink_of_no_potion_is_none() {
         let mut d = drinker(true);
         let companion = d.companion;
-        let _use = WheelStimpak::begin();
+        let _use = WheelStimpak::begin(companion);
         assert_eq!(
             d.e.call(DRINK_POTION, &args![companion, 0u32, 0u32, 1u32])
                 .u32(),
@@ -720,24 +739,104 @@ mod tests {
         assert!(d.casts.borrow().is_empty() && d.removals.borrow().is_empty());
     }
 
-    /// The wheel's use marks its own run and unmarks it when it ends, a stop included (a
-    /// companion with no stimpak entry: the game's use reads the default object first).
+    /// The wheel's use marks its own run with the wheel's companion and unmarks it when it ends,
+    /// a stop included (a companion with no stimpak entry: the game's use reads the default object
+    /// first).
     #[test]
     fn the_wheels_use_marks_only_its_own_run() {
         let mut e = engine(&WHEEL_STIMPAK, true);
-        let seen = Rc::new(Cell::new(false));
+        let seen = Rc::new(Cell::new(0));
         let log = seen.clone();
         e.register_double(0x0058_db10, move |_, _| {
-            log.set(IN_WHEEL_STIMPAK.with(Cell::get));
+            log.set(WHEEL_COMPANION.with(Cell::get));
             panic!("stop after the first call");
         });
         let menu = e.mem.alloc(0x100);
         let companion = e.mem.alloc(0x10);
-        e.mem.set_u32(menu + 0x68, companion);
+        e.mem.set_u32(menu + WHEEL_MENU_COMPANION, companion);
         e.set_global(PLAYER, companion + 4);
         assert!(stop(|| answered(e.call(DO_USE_STIM, &args![menu]))).is_some());
-        assert!(seen.get());
-        assert!(!IN_WHEEL_STIMPAK.with(Cell::get));
+        assert_eq!(seen.get(), companion);
+        assert_eq!(WHEEL_COMPANION.with(Cell::get), 0);
+    }
+
+    /// `CompanionWheelMenu::DoClick` (`007552e0`), the only caller of the stimpak use, and what
+    /// the use and the button call: `Interface::IsTopMenuID`, the default object (the stimpak),
+    /// `__RTDynamicCast`, the player's inventory entry for it, the companion's health and body
+    /// part conditions, its magic update and value restores, the bark topic, the entry's delete,
+    /// and `BSAudio::QInstance` (the button's highlight sound, the first call after the use).
+    const WHEEL_DO_CLICK: u32 = 0x0075_52e0;
+    const IS_TOP_MENU_ID: u32 = 0x0070_2450;
+    const GET_DEFAULT_OBJECT: u32 = 0x0058_db10;
+    const GET_INVENTORY_ITEM: u32 = 0x0057_6260;
+    const GET_HEALTH_PERCENTAGE: u32 = 0x0089_3590;
+    const GET_BODY_PART_CONDITION: u32 = 0x0064_6800;
+    const UPDATE_MAGIC: u32 = 0x008c_3c40;
+    const RESTORE_ACTOR_VALUE: u32 = 0x0088_b740;
+    const GET_BARK_TOPIC_BY_TYPE: u32 = 0x008d_5910;
+    const AUDIO_INSTANCE: u32 = 0x0045_3a70;
+    /// The doubles 0.0 and 1.0 and the restore's `float` the use reads.
+    const ZERO_DOUBLE: u32 = 0x0101_2060;
+    const ONE_DOUBLE: u32 = 0x0101_2070;
+    const RESTORE_AMOUNT: u32 = 0x0101_3974;
+
+    /// The wheel's stimpak button clicked (button 1) for a hurt companion: the player's and the
+    /// companion's removals (their `+0x17c`). The game's takes one stimpak from each; fixed, one
+    /// from the player only, and the potion is cast on the companion either way. The click is
+    /// stopped at its highlight sound (the test has no sound or tiles).
+    fn wheel_click(fixed: bool) -> (Vec<u32>, Vec<u32>, u32, u32) {
+        let mut d = drinker(fixed);
+        let (companion, potion) = (d.companion, d.potion);
+        let player = d.e.global::<u32>(PLAYER);
+        let player_vtable = d.e.mem.alloc(0x200);
+        d.e.mem.set_u32(player, player_vtable);
+        d.e.mem.set_u32(player_vtable + 0x17c, REMOVE);
+        let menu = d.e.mem.alloc(0x100);
+        d.e.mem.set_u32(menu + WHEEL_MENU_COMPANION, companion);
+        let entry = d.e.mem.alloc(0x10);
+        d.e.mem.set_u32(entry + 8, potion);
+        for page in [ZERO_DOUBLE, RESTORE_AMOUNT] {
+            d.e.map(page & !0xfff, 0x1000);
+        }
+        d.e.set_global(ZERO_DOUBLE, 0.0f64);
+        d.e.set_global(ONE_DOUBLE, 1.0f64);
+        d.e.set_global(RESTORE_AMOUNT, 25.0f32);
+        let object = d.e.mem.alloc(0x40);
+        d.e.register_double(IS_TOP_MENU_ID, |_, _| 1u32.into_ret());
+        d.e.register_double(GET_DEFAULT_OBJECT, move |_, _| object.into_ret());
+        d.e.register_double(DYNAMIC_CAST, |_, a| a[0].into_ret());
+        d.e.register_double(GET_INVENTORY_ITEM, move |_, _| entry.into_ret());
+        d.e.register_double(GET_HEALTH_PERCENTAGE, |_, _| 0.5f64.into_ret());
+        d.e.register_double(GET_BODY_PART_CONDITION, |_, _| 1.0f64.into_ret());
+        d.e.register_double(GET_BARK_TOPIC_BY_TYPE, |_, _| 0u32.into_ret());
+        for callee in [UPDATE_MAGIC, RESTORE_ACTOR_VALUE, ITEM_DELETE] {
+            d.e.register_double(callee, |_, _| Ret::default());
+        }
+        let highlight = Rc::new(Cell::new(false));
+        let reached = highlight.clone();
+        d.e.register_double(AUDIO_INSTANCE, move |_, _| {
+            reached.set(true);
+            panic!("the button's highlight");
+        });
+        let stopped = stop(|| answered(d.e.call(WHEEL_DO_CLICK, &args![menu, 1u32, 0u32])));
+        assert!(stopped.is_some() && highlight.get(), "{stopped:?}");
+        assert_eq!(WHEEL_COMPANION.with(Cell::get), 0);
+        let removals = d.removals.borrow().clone();
+        let casts = d.casts.borrow().clone();
+        (removals, casts, player, companion)
+    }
+
+    /// Through the wheel's own button: the game's takes the companion's stimpak as well as the
+    /// player's, fixed only the player's; both cast the potion on the companion once.
+    #[test]
+    fn the_wheels_button_takes_one_stimpak_the_players() {
+        for fixed in [false, true] {
+            let (removals, casts, player, companion) = wheel_click(fixed);
+            let from = |actor: u32| removals.iter().filter(|&&a| a == actor).count();
+            assert_eq!(from(player), 1, "fixed {fixed}");
+            assert_eq!(from(companion), usize::from(!fixed), "fixed {fixed}");
+            assert_eq!(casts.len(), 1, "fixed {fixed}");
+        }
     }
 
     /// The list's fill from a container (the interface family's native code) and what it calls
@@ -763,6 +862,9 @@ mod tests {
         split: bool,
     ) -> Result<Vec<String>, String> {
         let mut e = engine(&NAMELESS_ITEM, fixed);
+        // Set either way: a key an earlier test's engine left at the same kernel address must not
+        // decide this run (the part's install sets it on when fixed).
+        item_list_box::set_nameless_item_guard(&e, fixed);
         let this = e.mem.alloc(0x30);
         let vtable = e.mem.alloc(0x40);
         e.mem.set_u32(this, vtable);
@@ -859,12 +961,18 @@ mod tests {
     #[test]
     fn the_nameless_item_part_is_a_switch_of_its_run() {
         assert!(NAMELESS_ITEM.addresses.is_empty());
+        let other = Engine::new();
+        item_list_box::set_nameless_item_guard(&other, false);
         let mut e = Engine::new();
         let family = engine::engine_typed::interface::FAMILY;
         let before = e.typed_direct(family, LIST_FILL);
         (NAMELESS_ITEM.install)(&mut e);
         assert_eq!(e.typed_direct(family, LIST_FILL), before);
         assert!(item_list_box::nameless_item_guard_on(&e));
+        assert!(
+            !item_list_box::nameless_item_guard_on(&other),
+            "another run's switch"
+        );
         let stopped = fill(false, None, 1, false).unwrap_err();
         assert!(stopped.contains("00000004"), "{stopped}");
         item_list_box::set_nameless_item_guard(&e, false);

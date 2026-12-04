@@ -10,7 +10,9 @@
 //! in [`Part::addresses`] only (each listed in `crates/engine-core/data/overridable.tsv`), or,
 //! where the function it fixes is native code, turns on that code's guard for the run and
 //! registers nothing (its addresses none: a body registered over a native function would send
-//! its whole family by address); the translations themselves are never edited.
+//! its whole family by address). The translations do what they did; where one called a part's
+//! function directly, it calls it by its address, so the part is reached on every path (a ratchet
+//! in `overridable.tsv` holds the direct calls left).
 //!
 //! The parts, by the game's system: [`menus`] (the Pip-Boy inventory, containers, repair and the
 //! companion wheel).
@@ -170,5 +172,21 @@ mod tests {
             .contains(&format!("without {}", part.name)));
         let bad = Choice::from_parts(None, |n| (n == part.env).then(|| "yes".into()));
         assert!(bad.is_err());
+    }
+
+    /// In a play run a part's own Fallout.ini line wins over the row's line, either way.
+    #[test]
+    fn a_parts_line_wins_over_the_rows_line() {
+        let (part, other) = (&menus::INVENTORY_USE, &menus::QUANTITY_DROP);
+        let play = |name: &str| (name == "NV_SETTINGS").then(|| "x".to_string());
+        let ini = |row: u8, own: u8| {
+            format!("[nv-rs Fixes]\nbCrashFixes={row}\nbCrashFixInventoryUse={own}\n")
+        };
+        let one_on = Choice::from_texts(None, Some(&ini(0, 1)), play).unwrap();
+        assert!(!one_on.is_on(&FIX));
+        assert!(one_on.is_part_on(part) && !one_on.is_part_on(other));
+        let one_off = Choice::from_texts(None, Some(&ini(1, 0)), play).unwrap();
+        assert!(one_off.is_on(&FIX));
+        assert!(!one_off.is_part_on(part) && one_off.is_part_on(other));
     }
 }
