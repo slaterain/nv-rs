@@ -250,11 +250,6 @@ fn world(e: &mut Engine) {
             words(e, a[1], &[a[2], a[3]]);
             answer(a[1])
         }),
-        (0x00b1_0990, |e, a| {
-            let bits = e.mem.bytes(a[2], 0x1c);
-            e.mem.write(a[0], &bits);
-            answer(a[0] + 0x1c)
-        }),
         (0x00b0_e880, |e, a| {
             let first = e.mem.u32(a[0] + 0xc);
             let count = e.mem.u32(a[0] + 0x10).wrapping_sub(first);
