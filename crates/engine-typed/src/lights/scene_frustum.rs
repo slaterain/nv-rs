@@ -655,7 +655,6 @@ const NEW_OBJECT: u32 = 0x00aa_13e0;
 const NI_CAMERA_CONSTRUCT: u32 = 0x00a7_12f0;
 const LOOK_AT_WORLD_POINT: u32 = 0x00a7_01b0;
 const SET_VIEW_FRUSTUM: u32 = 0x00a6_faf0;
-const SET_VIEW_PORT: u32 = 0x0071_2e60;
 const FIT_NEAR_FAR: u32 = 0x00a7_0080;
 const DEPTH_PASS_FLAG: u32 = 0x011f_91b0;
 
@@ -952,7 +951,11 @@ fn shadow_camera<R: Real>(
     let camera = e.get(this, ShadowSceneLight::spShadowCamera);
     e.call(LOOK_AT_WORLD_POINT, &args![camera, l.p, l.u]);
     e.call(SET_VIEW_FRUSTUM, &args![camera, l.frustum]);
-    e.call(SET_VIEW_PORT, &args![camera, l.port]);
+    typed_call!(
+        crate::scene::FAMILY,
+        0x0071_2e60,
+        crate::scene::frame::set_viewport(e, Ptr::new(camera), Ptr::new(l.port))
+    );
     update_object(e, camera);
     let saved_near = x87_quiet_bits(e.mem.u32(l.frustum + 0x10));
     let scene = e.get(this, ShadowSceneLight::spShadowScene);
@@ -1033,18 +1036,14 @@ const RENDERER_SINGLETON: u32 = 0x011f_4748;
 const SLOT_GET_CLEAR_COLOUR: u32 = 0xb4;
 const SLOT_SET_CLEAR_COLOUR: u32 = 0xac;
 const CLEAR_COLOUR: u32 = 0x011a_9bd0;
-const STOP_OFFSCREEN: u32 = 0x00b6_b260;
 const CLEAR_TARGET: u32 = 0x00b6_b8d0;
 const STATE_OBJECT: u32 = 0x011f_9508;
 const RENDERER_STEP: u32 = 0x00b6_b790;
-const PASS_LOCAL: u32 = 0x00ba_37a0;
-const PASS_LOCAL_DESTRUCT: u32 = 0x00ba_3a00;
 const PASS_LIST: u32 = 0x004e_ba20;
 const PASS_LIST_DESTRUCT: u32 = 0x004e_ba90;
 const DEPTH_VALUE: u32 = 0x0101_62c0;
 const DEPTH_VALUE_SET: u32 = 0x0120_03c4;
 const RENDER_MANAGER: u32 = 0x011f_91ac;
-const PASS_ADD: u32 = 0x00ba_3cb0;
 const RENDER_PASS: u32 = 0x00b9_7550;
 const DEBUG_SHOWER: u32 = 0x00b5_5560;
 const DEBUG_SHOW: u32 = 0x00bd_22c0;
@@ -1102,7 +1101,11 @@ fn render_frustum_depth_map_in<R: Real>(
         let renderer = e.global::<u32>(RENDERER_SINGLETON);
         e.vcall(renderer, SLOT_SET_CLEAR_COLOUR, &args![white]);
         let map = e.get(this, ShadowSceneLight::spDynamicShadowMap);
-        let target = e.call(STOP_OFFSCREEN, &args![map]).u32();
+        let target = typed_call!(
+            crate::scene::FAMILY,
+            0x00b6_b260,
+            crate::scene::frame::render_target_group(e, Ptr::new(map))
+        );
         e.call(CLEAR_TARGET, &args![7u32, target]);
         let renderer = e.global::<u32>(RENDERER_SINGLETON);
         e.vcall(renderer, SLOT_SET_CLEAR_COLOUR, &args![saved]);
@@ -1218,14 +1221,22 @@ fn depth_pass(e: &mut Engine, this: Ptr<ShadowSceneLight>) {
         for word in 1..4u32 {
             e.mem.set_u32(pass + 4 * word, 0);
         }
-        e.call(PASS_LOCAL, &args![pass, map]);
+        typed_call!(
+            crate::scene::FAMILY,
+            0x00ba_37a0,
+            crate::scene::frame::set_texture(e, Ptr::new(pass), map)
+        );
         e.call(PASS_LIST, &args![list]);
         let value = x87_quiet_bits(e.global::<u32>(DEPTH_VALUE));
         e.set_global(DEPTH_VALUE_SET, value);
         let manager = e.global::<u32>(RENDER_MANAGER);
         let inner = e.mem.u32(manager.wrapping_add(8));
         let target = e.mem.u32(inner.wrapping_add(0x44));
-        e.call(PASS_ADD, &args![target, 2u32, pass, 0u32]);
+        typed_call!(
+            crate::scene::FAMILY,
+            0x00ba_3cb0,
+            crate::scene::frame::effect_set_texture(e, Ptr::new(target), 2, pass, 0)
+        );
         let shadow_map = e.get(this, ShadowSceneLight::spDynamicShadowMap);
         let state = e.global::<u32>(STATE_OBJECT);
         let manager = e.global::<u32>(RENDER_MANAGER);
@@ -1236,6 +1247,10 @@ fn depth_pass(e: &mut Engine, this: Ptr<ShadowSceneLight>) {
         let renderer = e.global::<u32>(RENDERER);
         give_back_map(e, renderer, map);
         e.call(PASS_LIST_DESTRUCT, &args![list]);
-        e.call(PASS_LOCAL_DESTRUCT, &args![pass]);
+        typed_call!(
+            crate::scene::FAMILY,
+            0x00ba_3a00,
+            crate::scene::frame::image_space_texture_destruct(e, Ptr::new(pass))
+        );
     });
 }

@@ -11,6 +11,7 @@
 //! no picture shows.) The world frame's margin factor (`world`) is kept the same way.
 
 use super::pass;
+use crate::scene;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
@@ -23,20 +24,14 @@ const TEXTURE_MANAGER: u32 = 0x011f_91a8;
 const CREATE_TARGET: u32 = 0x00b6_e110;
 const NOTE_TARGET: u32 = 0x0087_31d0;
 const CURRENT_TARGET: u32 = 0x011f_9438;
-/// The renderer's width and height (`004d_ee10`, `004d_ee70`); the target's size slots (+0x94,
-/// +0x98 of the object its `NiPointer` at +0x30 holds).
-const RENDERER_WIDTH: u32 = 0x004d_ee10;
-const RENDERER_HEIGHT: u32 = 0x004d_ee70;
 /// The ratio's scale (`double`, `01082d20`), its clamp (`008731a0`), the colour's constructor
 /// (`00414430`), the camera root (`011deb7c`) and the colour set (`00712e60`).
 const RATIO_SCALE: u32 = 0x0108_2d20;
 const RATIO_CLAMP: u32 = 0x0087_31a0;
 const COLOR_CTOR: u32 = 0x0041_4430;
 const CAMERA_ROOT: u32 = 0x011d_eb7c;
-const SET_COLOR: u32 = 0x0071_2e60;
 /// The group calls: the target's group (`00b6b260`), make a group current (`00b6b8d0`), the default
 /// (`00b6b890`); the renderer's group slot (+0xc8).
-const TARGET_GROUP: u32 = 0x00b6_b260;
 const SET_GROUP: u32 = 0x00b6_b8d0;
 const SET_DEFAULT_GROUP: u32 = 0x00b6_b890;
 const SLOT_RENDERER_GROUP: u32 = 0xc8;
@@ -109,17 +104,33 @@ pub fn frame_target(
                 .u32();
             e.call(NOTE_TARGET, &args![created]);
             e.set_global(CURRENT_TARGET, created);
-            let width = e.call(RENDERER_WIDTH, &args![renderer]).u32();
+            let width = typed_call!(
+                scene::FAMILY,
+                0x004d_ee10,
+                scene::frame::renderer_width(e, Ptr::new(renderer))
+            );
             let mut changed = width != target_size(e, created, 0x94);
             if !changed {
-                let height = e.call(RENDERER_HEIGHT, &args![renderer]).u32();
+                let height = typed_call!(
+                    scene::FAMILY,
+                    0x004d_ee70,
+                    scene::frame::renderer_height(e, Ptr::new(renderer))
+                );
                 changed = height != target_size(e, created, 0x98);
             }
             if changed {
-                let width = e.call(RENDERER_WIDTH, &args![renderer]).u32();
+                let width = typed_call!(
+                    scene::FAMILY,
+                    0x004d_ee10,
+                    scene::frame::renderer_width(e, Ptr::new(renderer))
+                );
                 let target_width = target_size(e, created, 0x94);
                 let width_ratio = ratio(e, width, target_width);
-                let height = e.call(RENDERER_HEIGHT, &args![renderer]).u32();
+                let height = typed_call!(
+                    scene::FAMILY,
+                    0x004d_ee70,
+                    scene::frame::renderer_height(e, Ptr::new(renderer))
+                );
                 let target_height = target_size(e, created, 0x98);
                 let height_ratio = ratio(e, height, target_height);
                 e.with_stack(0x10, |e, color| {
@@ -130,10 +141,18 @@ pub fn frame_target(
                     // `00524c90`: the camera root's (`NiPointer` `011deb7c`) child at +0xac.
                     let root = e.mem.u32(CAMERA_ROOT);
                     let child = e.mem.u32(root.wrapping_add(0xac));
-                    e.call(SET_COLOR, &args![child, color]);
+                    typed_call!(
+                        scene::FAMILY,
+                        0x0071_2e60,
+                        scene::frame::set_viewport(e, Ptr::new(child), color)
+                    );
                 });
             }
-            let group = e.call(TARGET_GROUP, &args![created]).u32();
+            let group = typed_call!(
+                scene::FAMILY,
+                0x00b6_b260,
+                scene::frame::render_target_group(e, Ptr::new(created))
+            );
             e.call(SET_GROUP, &args![7u32, group]);
         });
     } else {
@@ -142,7 +161,11 @@ pub fn frame_target(
                 let group = if use_renderer_group != 0 {
                     e.vcall(renderer, SLOT_RENDERER_GROUP, &args![]).u32()
                 } else {
-                    e.call(TARGET_GROUP, &args![screen]).u32()
+                    typed_call!(
+                        scene::FAMILY,
+                        0x00b6_b260,
+                        scene::frame::render_target_group(e, Ptr::new(screen))
+                    )
                 };
                 e.call(SET_GROUP, &args![7u32, group]);
             } else {

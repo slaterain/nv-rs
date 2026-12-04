@@ -82,8 +82,6 @@ const ZERO: u32 = 0x0101_2060;
 /// default target's buffer), its slots: the current target (0xcc), the default one (0xc8), a target's
 /// buffer (0xb0, by index; its width at +8, height at +0xc).
 const RENDERER: u32 = 0x011f_4748;
-const RENDERER_HEIGHT: u32 = 0x004d_ee70;
-const RENDERER_WIDTH: u32 = 0x004d_ee10;
 const SLOT_TARGET: u32 = 0xcc;
 const SLOT_DEFAULT_TARGET: u32 = 0xc8;
 const SLOT_BUFFER: u32 = 0xb0;
@@ -102,8 +100,6 @@ const TES: u32 = 0x011d_ea10;
 const TES_WORLD_SPACE: u32 = 0x88;
 const TES_INTERIOR: u32 = 0x34;
 const TES_68: u32 = 0x68;
-const TERRAIN_MANAGER: u32 = 0x0058_6170;
-const CELL_TEST: u32 = 0x0047_6c90;
 const CELL_DISTANCE: u32 = 0x0054_4bd0;
 
 #[inline(always)]
@@ -210,9 +206,17 @@ fn extents<R: Real>(e: &mut Engine, camera: u32) -> (u32, u32) {
     let ld = |e: &Engine, at: u32| R::load(word(e, camera + at));
     let renderer = word(e, RENDERER);
     let (mut vertical, mut horizontal) = if renderer != 0 {
-        let rows = e.call(RENDERER_HEIGHT, &args![renderer]).u32();
+        let rows = typed_call!(
+            crate::scene::FAMILY,
+            0x004d_ee70,
+            crate::scene::frame::renderer_height(e, Ptr::new(renderer))
+        );
         let vertical = R::narrow(f64::from(rows) * (ld(e, PORT_TOP) - ld(e, PORT_BOTTOM)).wide());
-        let columns = e.call(RENDERER_WIDTH, &args![renderer]).u32();
+        let columns = typed_call!(
+            crate::scene::FAMILY,
+            0x004d_ee10,
+            crate::scene::frame::renderer_width(e, Ptr::new(renderer))
+        );
         let horizontal =
             R::narrow(f64::from(columns) * (ld(e, PORT_RIGHT) - ld(e, PORT_LEFT)).wide());
         (vertical.store(), horizontal.store())
@@ -466,7 +470,12 @@ fn interior_distance(e: &mut Engine, tes: u32) -> Option<f32> {
         return None;
     }
     let object = word(e, tes + TES_68);
-    if e.call(CELL_TEST, &args![object]).u32() != 1 {
+    if typed_call!(
+        crate::scene::FAMILY,
+        0x0047_6c90,
+        crate::scene::frame::word_at_f8(e, Ptr::new(object))
+    ) != 1
+    {
         return None;
     }
     let cell = word(e, tes + TES_INTERIOR);
@@ -496,7 +505,11 @@ pub fn game_far_distance(e: &mut Engine, this: Ptr) -> f32 {
     if tes != 0 {
         let world_space = word(e, tes + TES_WORLD_SPACE);
         if world_space != 0 {
-            let terrain = e.call(TERRAIN_MANAGER, &args![world_space]).u32();
+            let terrain = typed_call!(
+                crate::scene::FAMILY,
+                0x0058_6170,
+                crate::scene::frame::terrain_manager(e, Ptr::new(world_space))
+            );
             mixed = word(e, terrain + 4) == 0;
         }
     }

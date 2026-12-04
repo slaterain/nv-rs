@@ -28,13 +28,11 @@ const FRAME_SIZE: u32 = PROCESS_SIZE + 12;
 /// before it stays as the next call's last).
 const PROCESS_CONSTRUCT: u32 = 0x00a6_9400;
 const PROCESS_SET_CAMERA: u32 = 0x0041_fd00;
-const PROCESS_DESTRUCT: u32 = 0x00a6_93e0;
 const PROCESS_PLANES: u32 = 0x005d_8a70;
 /// `uGridsToLoad`, the loaded grid's side.
 const SETTING_GRIDS_TO_LOAD: u32 = 0x011c_63cc;
 /// The world space's terrain manager (`00586170`, recursive over parent world spaces) and the manager's
 /// calls before each pass (`006fd080` with the camera, `006fd130`).
-const WORLD_SPACE_TERRAIN: u32 = 0x0058_6170;
 const TERRAIN_BEFORE_ADD: u32 = 0x006f_d080;
 const TERRAIN_BEFORE_REMOVE: u32 = 0x006f_d130;
 /// The `NiRTTI` a water entry's first child has.
@@ -54,8 +52,6 @@ const SLOT_ACCEPTS_POINT: u32 = 0x108;
 const GRAPH_CLEAR_LIST: u32 = 0x0045_bc60;
 const GRAPH_SET_HELD: u32 = 0x0045_bc40;
 const GRAPH_TRACKED: u32 = 0x0041_3f40;
-const GRAPH_QUEUE: u32 = 0x0089_1170;
-const LIST_ITERATE: u32 = 0x0057_cbe0;
 /// `NiPointer` constructor (`00633c90`), assignment (`0066b0d0`) and copy constructor (`00559a40`).
 const NI_POINTER_CONSTRUCT: u32 = 0x0063_3c90;
 /// The shadow scene node's candidate (`00b5f170`, `thiscall(scene, object, word, planes, flag)`).
@@ -210,7 +206,11 @@ fn terrain(e: &mut Engine, this: Ptr<TES>) -> u32 {
         return 0;
     }
     let world_space = typed_call!(FAMILY, 0x004f_d3e0, getters::world_space(e, this));
-    e.call(WORLD_SPACE_TERRAIN, &args![world_space]).u32()
+    typed_call!(
+        crate::scene::FAMILY,
+        0x0058_6170,
+        crate::scene::frame::terrain_manager(e, Ptr::new(world_space))
+    )
 }
 
 /// The water system (`TES::pWaterSystem`, through `0070ec90`).
@@ -403,7 +403,11 @@ pub fn add(e: &mut Engine, this: Ptr<TES>, camera: u32) {
             0x0048_3710,
             dispatch::refs::nothing_1(e, WALK_MARKER)
         );
-        e.call(PROCESS_DESTRUCT, &args![process]);
+        typed_call!(
+            crate::scene::FAMILY,
+            0x00a6_93e0,
+            crate::scene::frame::culling_process_base(e, Ptr::new(process))
+        );
     });
 }
 
@@ -471,13 +475,21 @@ fn offer_held_object(e: &mut Engine, camera: u32, scene: u32, process: Ptr) {
         }
         if pointer_at(e, held) == 0 {
             let graph = graph_of(e, scene);
-            let queue = e.call(GRAPH_QUEUE, &args![graph]).u32();
+            let queue = typed_call!(
+                crate::scene::FAMILY,
+                0x0089_1170,
+                crate::scene::frame::member_at_20(e, Ptr::new(graph))
+            );
             if !queue_is_empty(e, queue) {
                 e.with_stack(4, |e, position| {
                     let start = pointer_at(e, queue);
                     e.mem.set_u32(position.addr(), start);
                     while e.mem.u32(position.addr()) != 0 {
-                        let address = e.call(LIST_ITERATE, &args![queue, position]).u32();
+                        let address = typed_call!(
+                            crate::scene::FAMILY,
+                            0x0057_cbe0,
+                            crate::scene::frame::list_step(e, Ptr::new(queue), position)
+                        );
                         let item = pointer_at(e, address);
                         if item != 0 && e.vcall(item, SLOT_ACCEPTS_POINT, &args![point]).u8() != 0 {
                             offer(e, scene, process, item, flag);
@@ -594,7 +606,11 @@ fn release_tracked(e: &mut Engine, with_queue: bool) {
         e.mem.set_u32(position.addr(), start);
         while e.mem.u32(position.addr()) != 0 {
             let list = tracked(e);
-            let address = e.call(LIST_ITERATE, &args![list, position]).u32();
+            let address = typed_call!(
+                crate::scene::FAMILY,
+                0x0057_cbe0,
+                crate::scene::frame::list_step(e, Ptr::new(list), position)
+            );
             let item = e.mem.u32(address);
             if item != 0 {
                 e.call(ITEM_CLEAR, &args![item]);
@@ -603,7 +619,11 @@ fn release_tracked(e: &mut Engine, with_queue: bool) {
     });
     let first = first_scene(e);
     let graph = graph_of(e, first);
-    let queue = e.call(GRAPH_QUEUE, &args![graph]).u32();
+    let queue = typed_call!(
+        crate::scene::FAMILY,
+        0x0089_1170,
+        crate::scene::frame::member_at_20(e, Ptr::new(graph))
+    );
     if queue_is_empty(e, queue) || !with_queue {
         return;
     }
@@ -611,7 +631,11 @@ fn release_tracked(e: &mut Engine, with_queue: bool) {
         let start = pointer_at(e, queue);
         e.mem.set_u32(position.addr(), start);
         while e.mem.u32(position.addr()) != 0 {
-            let address = e.call(LIST_ITERATE, &args![queue, position]).u32();
+            let address = typed_call!(
+                crate::scene::FAMILY,
+                0x0057_cbe0,
+                crate::scene::frame::list_step(e, Ptr::new(queue), position)
+            );
             e.with_stack(4, |e, held| {
                 pointer_copy(e, held.addr(), address);
                 if pointer_at(e, held.addr()) != 0 {
@@ -656,7 +680,11 @@ fn release_queued(e: &mut Engine, held: u32) {
                 pathing::point::member_b4(e, Ptr::new(object))
             )
             .addr();
-            let address = e.call(LIST_ITERATE, &args![list, position]).u32();
+            let address = typed_call!(
+                crate::scene::FAMILY,
+                0x0057_cbe0,
+                crate::scene::frame::list_step(e, Ptr::new(list), position)
+            );
             let item = e.mem.u32(address);
             if item != 0 {
                 e.call(ITEM_CLEAR, &args![item]);
@@ -681,7 +709,11 @@ fn release_queued(e: &mut Engine, held: u32) {
         while e.mem.u32(position.addr()) != 0 {
             let object = pointer_at(e, held);
             let list = e.call(OBJECT_ITEMS_B, &args![object]).u32();
-            let address = e.call(LIST_ITERATE, &args![list, position]).u32();
+            let address = typed_call!(
+                crate::scene::FAMILY,
+                0x0057_cbe0,
+                crate::scene::frame::list_step(e, Ptr::new(list), position)
+            );
             let item = e.mem.u32(address);
             if item != 0 {
                 e.call(ITEM_CLEAR, &args![item]);

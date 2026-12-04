@@ -16,29 +16,10 @@ use engine_typed::multibound::{self, getters, occlusion, pass, GridCellArray, TE
 use engine_typed::shader::layout::ShadowSceneNode;
 use engine_typed::{culling, dispatch, draw, pathing};
 
-/// The scene family's maths and shared helpers this file's code calls typed (scene lane batch 10): by
-/// address to their translations here (`typed_dispatch`'s `scene_helpers` Diffs run them).
-const SCENE_HELPERS: &[u32] = &[
-    0x004b_46a0,
-    0x004b_3ae0,
-    0x004b_3ab0,
-    0x0076_b610,
-    0x004f_9bf0,
-    0x0056_c7f0,
-    0x0055_9a40,
-    0x0066_b0d0,
-    0x00a7_b850,
-    0x0049_5d50,
-    0x00a8_9af0,
-    0x0076_1540,
-    0x0040_4eb0,
-    0x0040_4ee0,
-    0x0040_4f70,
-    0x004b_c320,
-    0x0056_f930,
-    0x00a5_bdd0,
-    0x00b0_8af0,
-];
+/// The scene family's functions this file's code calls typed (the scene lane's switched callers): by
+/// address to their translations here (`typed_dispatch`'s `scene_helpers` and `scene_frame` Diffs run
+/// them).
+const SCENE_HELPERS: &[u32] = engine_typed::scene::SWITCHED_CALLEES;
 
 const VT_FN: u32 = 0x00ff_2000;
 const VT_SLOTS: u32 = 0x200;

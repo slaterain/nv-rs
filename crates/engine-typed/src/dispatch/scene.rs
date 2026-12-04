@@ -5,18 +5,15 @@
 use super::{copy_words, FAMILY};
 use crate::culling::layout::{NiAVObject, NiBound, NiNode, NiPlane};
 use crate::culling::{self, NULL_BOUND};
+use crate::scene::frame;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
 
-/// `BSSimpleList::GetNext` of a list position (`0057cbe0`).
-const LIST_GET_NEXT: u32 = 0x0057_cbe0;
 /// What a node calls before it takes its first child's bound as its own (`005467e0`).
 const BEFORE_BOUND_COPY: u32 = 0x0054_67e0;
 /// The RTTI type descriptor of `bhkCollisionObject` (`012043f8`).
 const BHK_COLLISION_OBJECT: u32 = 0x0120_43f8;
-/// The shared zero vector's getter (`00458b20`).
-const ZERO_VECTOR: u32 = 0x0045_8b20;
 /// The frustum planes kept for the bound test, their guard, camera and stamp.
 const FRUSTUM_PLANES: u32 = 0x011c_6330;
 const FRUSTUM_GUARD: u32 = 0x011c_6394;
@@ -25,8 +22,7 @@ const FRUSTUM_STAMP: u32 = 0x0118_90e0;
 /// `NiFrustumPlanes::NiFrustumPlanes` (`0045c620`) and `::Set` from a camera (`00a755d0`).
 const FRUSTUM_PLANES_CONSTRUCT: u32 = 0x0045_c620;
 const FRUSTUM_PLANES_SET: u32 = 0x00a7_55d0;
-/// The camera state stamp (`00825c00`) of its owner (`011f6394`).
-const CAMERA_STAMP: u32 = 0x0082_5c00;
+/// The camera state stamp's owner (`011f6394`; the stamp is its word at +0x14, `00825c00`).
 const CAMERA_STAMP_OWNER: u32 = 0x011f_6394;
 /// The thread's reference whose 3D is being built, and that 3D, in its thread block.
 const TLS_REFERENCE: u32 = 0x264;
@@ -73,7 +69,11 @@ pub fn update_object_controllers(e: &mut Engine, this: Ptr<NiAVObject>, data: Pt
             let head = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, list));
             e.mem.set_u32(position.addr(), head);
             while e.mem.u32(position.addr()) != 0 {
-                let element = e.call(LIST_GET_NEXT, &args![list, position]).u32();
+                let element = typed_call!(
+                    crate::scene::FAMILY,
+                    0x0057_cbe0,
+                    frame::list_step(e, Ptr::new(list), position)
+                );
                 let property = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, element));
                 if property != 0
                     && !typed_call!(FAMILY, 0x0043_b230, first_controller(e, Ptr::new(property)))
@@ -556,12 +556,20 @@ pub fn in_frustum(e: &mut Engine, bound: Ptr, camera: Ptr) -> bool {
     }
     let mut current = false;
     if e.global::<u32>(FRUSTUM_CAMERA) == camera.addr() {
-        let stamp = e.call(CAMERA_STAMP, &args![CAMERA_STAMP_OWNER]).u32();
+        let stamp = typed_call!(
+            crate::scene::FAMILY,
+            0x0082_5c00,
+            frame::word_at_14(e, Ptr::new(CAMERA_STAMP_OWNER))
+        );
         current = e.global::<u32>(FRUSTUM_STAMP) == stamp;
     }
     if !current {
         e.call(FRUSTUM_PLANES_SET, &args![FRUSTUM_PLANES, camera]);
-        let stamp = e.call(CAMERA_STAMP, &args![CAMERA_STAMP_OWNER]).u32();
+        let stamp = typed_call!(
+            crate::scene::FAMILY,
+            0x0082_5c00,
+            frame::word_at_14(e, Ptr::new(CAMERA_STAMP_OWNER))
+        );
         e.set_global(FRUSTUM_STAMP, stamp);
         e.set_global(FRUSTUM_CAMERA, camera.addr());
     }
@@ -613,7 +621,7 @@ pub fn character_proxy(e: &mut Engine, this: Ptr) -> u32 {
 pub fn body_vector(e: &mut Engine, this: Ptr) -> Ptr {
     let entity = typed_call!(FAMILY, 0x004a_e750, character_proxy(e, this));
     if entity == 0 {
-        e.call(ZERO_VECTOR, &args![]).ptr()
+        typed_call!(crate::scene::FAMILY, 0x0045_8b20, frame::zero_vector(e))
     } else {
         typed_call!(FAMILY, 0x0056_0e50, body_vector_of(e, Ptr::new(entity)))
     }

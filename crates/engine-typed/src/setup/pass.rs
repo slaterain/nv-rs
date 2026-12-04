@@ -65,7 +65,6 @@ fn scope_restore(e: &mut Engine, guard: u32) {
 /// (`AddAccumTask` `00ba3390`).
 const PLAYER_NODE: u32 = 0x0095_0bb0;
 const IMAGE_SPACE_GROUP: u32 = 0x004e_bbc0;
-pub(super) const SET_ACCUMULATOR: u32 = 0x004a_0fd0;
 pub(super) const ACCUMULATE_SCENE: u32 = 0x00b6_bee0;
 const ACCUMULATE_SCENE_LIST: u32 = 0x00b6_bfc0;
 const LIST_CTOR: u32 = 0x0048_f200;
@@ -467,9 +466,11 @@ fn spread_interior(
     let mut counter = 0u32;
     e.mem.set_u32(iter_a, first);
     while e.mem.u32(iter_a) != 0 {
-        let slot = e
-            .call(0x0057_cbe0, &args![owner.wrapping_add(0x30), iter_a])
-            .u32();
+        let slot = typed_call!(
+            scene::FAMILY,
+            0x0057_cbe0,
+            scene::frame::list_step(e, Ptr::new(owner.wrapping_add(0x30)), Ptr::new(iter_a))
+        );
         let holder = held(e, slot);
         if holder == 0 {
             continue;
@@ -490,7 +491,11 @@ fn spread_interior(
         e.mem.set_u32(iter_b, first_member);
         while e.mem.u32(iter_b) != 0 {
             let members = e.call(0x006a_b360, &args![holder]).u32();
-            let slot = e.call(0x0057_cbe0, &args![members, iter_b]).u32();
+            let slot = typed_call!(
+                scene::FAMILY,
+                0x0057_cbe0,
+                scene::frame::list_step(e, Ptr::new(members), Ptr::new(iter_b))
+            );
             let item = e.mem.u32(slot);
             if item != 0 {
                 push_shared(e, lists, cell, 1, target, item, &mut counter);
@@ -498,12 +503,26 @@ fn spread_interior(
         }
     }
     if typed_call!(FAMILY, 0x0087_4650, byte_1dc(e, Ptr::new(scene_node(e, 0)))) != 0 {
-        let list = e.call(0x007d_6bb0, &args![owner]).u32();
+        let list = typed_call!(
+            scene::FAMILY,
+            0x007d_6bb0,
+            scene::frame::member_at_14(e, Ptr::new(owner))
+        )
+        .addr();
         let first = held(e, list);
         e.mem.set_u32(iter_a, first);
         while e.mem.u32(iter_a) != 0 {
-            let list = e.call(0x007d_6bb0, &args![owner]).u32();
-            let slot = e.call(0x0057_cbe0, &args![list, iter_a]).u32();
+            let list = typed_call!(
+                scene::FAMILY,
+                0x007d_6bb0,
+                scene::frame::member_at_14(e, Ptr::new(owner))
+            )
+            .addr();
+            let slot = typed_call!(
+                scene::FAMILY,
+                0x0057_cbe0,
+                scene::frame::list_step(e, Ptr::new(list), Ptr::new(iter_a))
+            );
             let item = e.mem.u32(slot);
             if item != 0 {
                 push_shared(e, lists, cell, 0, target, item, &mut counter);
@@ -603,7 +622,11 @@ fn sort_and_accumulate(e: &mut Engine, this: u32, target: u32, root_child: u32) 
         let accumulator = held(e, this.wrapping_add(MAIN_WORLD_ACCUM));
         // `0043c4b0`: the renderer.
         let renderer = e.global::<u32>(0x011f_4748);
-        e.call(0x004d_c540, &args![renderer, accumulator]);
+        typed_call!(
+            scene::FAMILY,
+            0x004d_c540,
+            scene::frame::assign_at_8(e, Ptr::new(renderer), Ptr::new(accumulator))
+        );
         let accumulator = held(e, this.wrapping_add(MAIN_WORLD_ACCUM));
         let node = scene_node(e, 0);
         let operations = typed_call!(FAMILY, 0x0087_4670, compound_frustum(e, Ptr::new(node)));
@@ -631,7 +654,11 @@ fn sort_and_accumulate(e: &mut Engine, this: u32, target: u32, root_child: u32) 
         e.call(0x004a_0eb0, &args![culler, 0u32]);
         e.mem.set_u32(culler.wrapping_add(0xc), root_child);
         let accumulator = held(e, this.wrapping_add(MAIN_WORLD_ACCUM));
-        e.call(SET_ACCUMULATOR, &args![culler, accumulator]);
+        typed_call!(
+            scene::FAMILY,
+            0x004a_0fd0,
+            scene::frame::set_accumulator(e, Ptr::new(culler), Ptr::new(accumulator))
+        );
         let node = scene_node(e, 0);
         let operations = typed_call!(FAMILY, 0x0087_4670, compound_frustum(e, Ptr::new(node)));
         typed_call!(
@@ -645,7 +672,11 @@ fn sort_and_accumulate(e: &mut Engine, this: u32, target: u32, root_child: u32) 
         super::stage_wait(e, 1, 0x15);
         e.call(LIST_REMOVE_ALL, &args![list_a]);
         e.call(LIST_REMOVE_ALL, &args![list_b]);
-        e.call(0x004a_0f60, &args![culler]);
+        typed_call!(
+            scene::FAMILY,
+            0x004a_0f60,
+            scene::frame::culling_process_destruct(e, Ptr::new(culler))
+        );
         for list in [list_c, list_b, list_a] {
             e.call(LIST_DTOR, &args![list]);
         }
@@ -669,7 +700,11 @@ fn extra_pass(e: &mut Engine, this: u32, world_target: u32, second: bool) {
     };
     e.mem.set_u32(target.wrapping_add(0xc), first);
     let accumulator = held(e, this.wrapping_add(MAIN_SECOND_ACCUM));
-    e.call(SET_ACCUMULATOR, &args![target, accumulator]);
+    typed_call!(
+        scene::FAMILY,
+        0x004a_0fd0,
+        scene::frame::set_accumulator(e, Ptr::new(target), Ptr::new(accumulator))
+    );
     if second {
         let middle = typed_call!(FAMILY, 0x0087_46a0, held_7810(e));
         let list = typed_call!(FAMILY, 0x0087_46b0, held_781c(e));
@@ -686,7 +721,11 @@ fn extra_pass(e: &mut Engine, this: u32, world_target: u32, second: bool) {
         typed_call!(FAMILY, 0x0087_4690, held_7840(e))
     };
     e.call(0x00b6_c0d0, &args![list, accumulator, 0u32]);
-    e.call(SET_ACCUMULATOR, &args![world_target, 0u32]);
+    typed_call!(
+        scene::FAMILY,
+        0x004a_0fd0,
+        scene::frame::set_accumulator(e, Ptr::new(world_target), Ptr::new(0))
+    );
     e.call(0x004f_b0b0, &args![target, 0u32]);
 }
 
@@ -752,7 +791,11 @@ pub fn world_pass(
             culling::process::set_frustum(e, Ptr::new(target), Ptr::new(frustum))
         );
         let accumulator = held(e, this.wrapping_add(MAIN_WORLD_ACCUM));
-        e.call(SET_ACCUMULATOR, &args![target, accumulator]);
+        typed_call!(
+            scene::FAMILY,
+            0x004a_0fd0,
+            scene::frame::set_accumulator(e, Ptr::new(target), Ptr::new(accumulator))
+        );
         if e.global::<u8>(SORTED) == 0 {
             e.call(ACCUMULATE_SCENE, &args![root_child, root, target]);
         } else {
@@ -785,7 +828,11 @@ pub fn world_pass(
                 scene::helpers::nothing(e, Ptr::new(node), target)
             );
         }
-        e.call(SET_ACCUMULATOR, &args![target, 0u32]);
+        typed_call!(
+            scene::FAMILY,
+            0x004a_0fd0,
+            scene::frame::set_accumulator(e, Ptr::new(target), Ptr::new(0))
+        );
         scope_restore(e, guard);
         for at in [0x38, 0x3a] {
             let accumulator = held(e, this.wrapping_add(MAIN_WORLD_ACCUM));

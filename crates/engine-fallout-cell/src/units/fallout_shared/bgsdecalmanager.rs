@@ -1190,7 +1190,7 @@ pub fn bgs_decal_manager_issue_decal_occlusion_query(
         let culling = f + CULLING;
         fn_004a0eb0(e, Ptr::new(culling), 0);
         let accumulator = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, accum_slot));
-        fn_004a0fd0(e, Ptr::new(culling), accumulator);
+        e.call(0x004a_0fd0, &args![culling, accumulator]);
         let mode = e.call(ACCUMULATOR_MODE, &args![0u32]).u32();
         let accumulator = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, accum_slot));
         fn_004a1020(e, Ptr::new(accumulator), mode);
@@ -1202,11 +1202,11 @@ pub fn bgs_decal_manager_issue_decal_occlusion_query(
         let accumulator = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, accum_slot));
         let camera = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, camera_slot));
         e.call(RENDER_ACCUMULATED, &args![camera, accumulator, 0u32]);
-        fn_004a0fd0(e, Ptr::new(culling), 0);
+        e.call(0x004a_0fd0, &args![culling, 0u32]);
         let query = e.mem.u32(decal_addr + DECAL_QUERY);
         e.call(QUERY_END, &args![query]);
         e.call(END_OFFSCREEN, &args![]);
-        bs_culling_process_dtor(e, Ptr::new(culling));
+        e.call(0x004a_0f60, &args![culling]);
     });
 }
 
@@ -1394,7 +1394,7 @@ pub fn fn_004a0fd0(e: &mut Engine, this: Ptr, accumulator: u32) {
 /// destructor, then frees the object when bit 0 of `flags` is set. Returns
 /// `this`.
 pub fn bs_culling_process_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    bs_culling_process_dtor(e, this);
+    e.call(0x004a_0f60, &args![this]);
     if flags & 1 != 0 {
         e.call(FREE, &args![this]);
     }

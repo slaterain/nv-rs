@@ -114,7 +114,7 @@ fn slot_address(e: &Engine, array: Ptr<NiTArray>, index: u32) -> u32 {
 fn clear_slot(e: &mut Engine, array: Ptr<NiTArray>, index: u32) {
     let slot = slot_address(e, array, index);
     e.with_stack(4, |e, null_holder| {
-        fn_00c46270(e, Ptr::new(slot), null_holder);
+        e.call(0x00c4_6270, &args![slot, null_holder]);
     });
 }
 
@@ -304,7 +304,7 @@ pub fn fn_00c45b20(e: &mut Engine, this: Ptr<NiTArray>, new_max: u32) {
         while (index as u32) < e.get(this, NiTArray::m_usSize) as u32 {
             let destination = slot_address(e, this, index as u32);
             let source = old_base.wrapping_add((index as u32).wrapping_mul(4));
-            fn_00c46270(e, Ptr::new(destination), Ptr::new(source));
+            e.call(0x00c4_6270, &args![destination, source]);
             index = index.wrapping_add(1);
         }
         index = e.get(this, NiTArray::m_usSize);
@@ -484,7 +484,7 @@ pub fn fn_00c462f0(e: &mut Engine, this: Ptr<NiTArray>, index: u32, holder: Ptr)
         }
     }
     let slot = slot_address(e, this, index);
-    fn_00c46270(e, Ptr::new(slot), holder);
+    e.call(0x00c4_6270, &args![slot, holder]);
 }
 
 // Translated from 00c46420 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -798,6 +798,8 @@ mod tests {
                 0x00c459d0,
                 GUARD_ENTER,
                 TRY_ENTER_CRITICAL_SECTION,
+                // The slot cleared by the counted store (`00c46270`, by address: native).
+                0x00c4_6270,
                 INTERLOCKED_DECREMENT,
                 LEAVE_CRITICAL_SECTION
             ]

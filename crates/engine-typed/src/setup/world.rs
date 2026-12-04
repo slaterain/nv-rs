@@ -12,7 +12,7 @@
 
 use super::FAMILY;
 use super::{frame, overlay, pass, shadows, stage_release, stage_wait};
-use crate::{culling, shader};
+use crate::{culling, scene, shader};
 use engine_core::ptr::Ptr;
 use engine_core::stage_time::{self, Column};
 use engine_core::typed::leaf;
@@ -105,7 +105,6 @@ pub fn frame_begin(e: &mut Engine, _this: Ptr) {
 
 /// The colour constructor (`00414430`) and the colour set on an object (`00712e60`).
 const COLOR_CTOR: u32 = 0x0041_4430;
-const SET_COLOR: u32 = 0x0071_2e60;
 /// The update data's constructor (`0043d410`).
 const UPDATE_DATA: u32 = 0x0043_d410;
 
@@ -118,7 +117,11 @@ const UPDATE_DATA: u32 = 0x0043_d410;
 /// object +0x68's word +0x28 when its mode is 3 or 2, else 0.
 pub fn camera_setup(e: &mut Engine, this: Ptr) -> u32 {
     let root_child = child(e, root(e));
-    e.call(SET_COLOR, &args![root_child, 0x011a_d840u32]);
+    typed_call!(
+        scene::FAMILY,
+        0x0071_2e60,
+        scene::frame::set_viewport(e, Ptr::new(root_child), Ptr::new(0x011a_d840u32))
+    );
     if typed_call!(
         leaf::FAMILY,
         0x0044_ddc0,
@@ -126,7 +129,11 @@ pub fn camera_setup(e: &mut Engine, this: Ptr) -> u32 {
     ) != 4
     {
         let player = e.mem.u32(PLAYER);
-        let field_of_view = e.call(0x0071_0ab0, &args![player]).f32();
+        let field_of_view = typed_call!(
+            scene::FAMILY,
+            0x0071_0ab0,
+            scene::frame::float_at_670(e, Ptr::new(player))
+        );
         let root = root(e);
         typed_call!(
             culling::FAMILY,
@@ -142,7 +149,11 @@ pub fn camera_setup(e: &mut Engine, this: Ptr) -> u32 {
         );
     }
     let player = e.mem.u32(PLAYER);
-    let field_of_view = e.call(0x0071_0ab0, &args![player]).f32();
+    let field_of_view = typed_call!(
+        scene::FAMILY,
+        0x0071_0ab0,
+        scene::frame::float_at_670(e, Ptr::new(player))
+    );
     typed_call!(
         shader::FAMILY,
         0x00b5_4000,
@@ -152,7 +163,11 @@ pub fn camera_setup(e: &mut Engine, this: Ptr) -> u32 {
         e.with_stack(0x10, |e, color| {
             e.call(COLOR_CTOR, &args![color, 0.0f32, 1.0f32, 1.0f32, 0.0f32]);
             let root_child = child(e, root(e));
-            e.call(SET_COLOR, &args![root_child, color]);
+            typed_call!(
+                scene::FAMILY,
+                0x0071_2e60,
+                scene::frame::set_viewport(e, Ptr::new(root_child), color)
+            );
         });
     }
     let root_pointer = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, ROOT));
@@ -199,11 +214,20 @@ pub fn camera_setup(e: &mut Engine, this: Ptr) -> u32 {
     }
     let world = e.mem.u32(WORLD);
     let object = typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, world));
-    let matches = e.call(0x0047_6c90, &args![object]).u32() == 3 || {
-        let world = e.mem.u32(WORLD);
-        let object = typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, world));
-        e.call(0x0047_6c90, &args![object]).u32() == 2
-    };
+    let matches = typed_call!(
+        scene::FAMILY,
+        0x0047_6c90,
+        scene::frame::word_at_f8(e, Ptr::new(object))
+    ) == 3
+        || {
+            let world = e.mem.u32(WORLD);
+            let object = typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, world));
+            typed_call!(
+                scene::FAMILY,
+                0x0047_6c90,
+                scene::frame::word_at_f8(e, Ptr::new(object))
+            ) == 2
+        };
     if !matches {
         return 0;
     }
@@ -215,7 +239,6 @@ pub fn camera_setup(e: &mut Engine, this: Ptr) -> u32 {
 /// The interface object (`00705910`), its test (`005585e0`) and the dialog byte (`011d9514`,
 /// `00705100`).
 const INTERFACE_OBJECT: u32 = 0x0070_5910;
-const INTERFACE_TEST: u32 = 0x0055_85e0;
 const IN_DIALOG: u32 = 0x011d_9514;
 
 /// The test `00870a00` and `00870bd0` make before drawing the world.
@@ -224,7 +247,12 @@ fn world_draw_enabled(e: &mut Engine, forced_off: bool, other: u8) -> bool {
         return false;
     }
     let interface = e.call(INTERFACE_OBJECT, &args![]).u32();
-    if e.call(INTERFACE_TEST, &args![interface]).u32() != 0 {
+    if typed_call!(
+        scene::FAMILY,
+        0x0055_85e0,
+        scene::frame::held_at_8(e, Ptr::new(interface))
+    ) != 0
+    {
         return false;
     }
     e.global::<u8>(IN_DIALOG) == 0
@@ -290,8 +318,16 @@ pub fn world_frame(e: &mut Engine, this: Ptr, target: u32, skip_world: u8) {
     let margins_enabled = !eyefinity(e);
     let margins = margins_wanted(e);
     if margins != 0 {
-        let width = e.call(0x004d_ee10, &args![renderer]).u32();
-        let height = e.call(0x004d_ee70, &args![renderer]).u32();
+        let width = typed_call!(
+            scene::FAMILY,
+            0x004d_ee10,
+            scene::frame::renderer_width(e, Ptr::new(renderer))
+        );
+        let height = typed_call!(
+            scene::FAMILY,
+            0x004d_ee70,
+            scene::frame::renderer_height(e, Ptr::new(renderer))
+        );
         let aspect_setting = 0x011d_ea8cu32.wrapping_add(4);
         let aspect = e.call(0x0070_6e70, &args![]).f32();
         let scale: f64 = e.global(0x0101_1588);
@@ -571,7 +607,12 @@ pub fn water_stages(e: &mut Engine, _this: Ptr) {
         let blocked = e.call(0x0054_68f0, &args![0xbu32]).bool();
         let first_path = !blocked && {
             let word = world_word(e);
-            word == 0 || e.call(0x0045_18e0, &args![word]).bool()
+            word == 0
+                || typed_call!(
+                    scene::FAMILY,
+                    0x0045_18e0,
+                    scene::frame::cell_has_water(e, Ptr::new(word))
+                )
         };
         if first_path {
             let scene = e.global::<u32>(SCENE_NODE_TABLE);
