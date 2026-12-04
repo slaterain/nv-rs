@@ -85,6 +85,7 @@ pub mod max_cost;
 pub mod mesh_util;
 pub mod message_queue;
 pub mod navmesh;
+pub mod navmesh_members;
 pub mod navmesh_misc;
 pub mod navmesh_records;
 pub mod navmeshmath;
@@ -215,6 +216,42 @@ pub(crate) fn copy_point(e: &mut Engine, from: Ptr<NiPoint3>, to: Ptr<NiPoint3>)
 #[rustfmt::skip]
 fn funcs() -> Vec<(u32, AbiFn)> {
     vec![
+        entry!(0x0069_2740, navmesh_members::avoid_node_array_init(Ptr<SimpleArray>, u32, u32)),
+
+        entry!(0x0069_21d0, navmesh_members::avoid_node_array_scalar_delete(Ptr<SimpleArray>, u32) -> Ptr<SimpleArray>),
+        entry!(0x0069_21a0, navmesh_members::obstacle_array_scalar_delete(Ptr<SimpleArray>, u32) -> Ptr<SimpleArray>),
+        entry!(0x0069_2170, navmesh_members::pov_map_base_scalar_delete(Ptr<Counter>, u32) -> Ptr<Counter>),
+        entry!(0x0069_2140, navmesh_members::closed_door_array_scalar_delete(Ptr<SimpleArray>, u32) -> Ptr<SimpleArray>),
+        entry!(0x0069_2110, navmesh_members::door_portal_array_scalar_delete(Ptr<SimpleArray>, u32) -> Ptr<SimpleArray>),
+        entry!(0x0069_20e0, navmesh_members::edge_info_array_scalar_delete(Ptr<SimpleArray>, u32) -> Ptr<SimpleArray>),
+        entry!(0x0069_20b0, navmesh_members::triangle_array_scalar_delete(Ptr<SimpleArray>, u32) -> Ptr<SimpleArray>),
+        entry!(0x0069_2080, navmesh_members::vertex_array_scalar_delete(Ptr<SimpleArray>, u32) -> Ptr<SimpleArray>),
+        entry!(0x0069_2050, navmesh_members::obstacle_map_scalar_delete(Ptr<Counter>, u32) -> Ptr<Counter>),
+        entry!(0x0069_2000, navmesh_members::avoid_node_array_add(Ptr<SimpleArray>, Ptr) -> u32),
+        entry!(0x0069_1fe0, navmesh_members::avoid_node_array_drop(Ptr<SimpleArray>)),
+        entry!(0x0069_1fb0, navmesh_members::avoid_node_array_new(Ptr<SimpleArray>) -> Ptr<SimpleArray>),
+        entry!(0x0069_1f90, navmesh_members::obstacle_array_drop(Ptr<SimpleArray>)),
+        entry!(0x0069_1f60, navmesh_members::obstacle_array_new(Ptr<SimpleArray>) -> Ptr<SimpleArray>),
+        entry!(0x0069_1f30, navmesh_members::pov_map_release_item(Ptr<Counter>, Ptr)),
+        entry!(0x0069_1f00, navmesh_members::pov_map_base_drop(Ptr<Counter>)),
+        entry!(0x0069_1ea0, navmesh_members::pov_map_drop(Ptr<Counter>)),
+        entry!(0x0069_1e70, navmesh_members::pov_map_set_value(Ptr<Counter>, Ptr, u16, u32)),
+        entry!(0x0069_1de0, navmesh_members::pov_map_base_new(Ptr<Counter>, u32) -> Ptr<Counter>),
+        entry!(0x0069_1dc0, navmesh_members::closed_door_array_drop(Ptr<SimpleArray>)),
+        entry!(0x0069_1d90, navmesh_members::closed_door_array_new(Ptr<SimpleArray>) -> Ptr<SimpleArray>),
+        entry!(0x0069_1d70, navmesh_members::door_portal_array_drop(Ptr<SimpleArray>)),
+        entry!(0x0069_1d40, navmesh_members::door_portal_array_new(Ptr<SimpleArray>) -> Ptr<SimpleArray>),
+        entry!(0x0069_1c10, navmesh_members::edge_info_array_add(Ptr<SimpleArray>, Ptr) -> u32),
+        entry!(0x0069_1bf0, navmesh_members::edge_info_array_drop(Ptr<SimpleArray>)),
+        entry!(0x0069_1bc0, navmesh_members::edge_info_array_new(Ptr<SimpleArray>) -> Ptr<SimpleArray>),
+        entry!(0x0069_1b60, navmesh_members::triangle_array_add(Ptr<SimpleArray>, Ptr) -> u32),
+        entry!(0x0069_1b40, navmesh_members::triangle_array_drop(Ptr<SimpleArray>)),
+        entry!(0x0069_1b10, navmesh_members::triangle_array_new(Ptr<SimpleArray>) -> Ptr<SimpleArray>),
+        entry!(0x0069_1ab0, navmesh_members::vertex_array_add(Ptr<SimpleArray>, Ptr) -> u32),
+        entry!(0x0069_1a90, navmesh_members::vertex_array_drop(Ptr<SimpleArray>)),
+        entry!(0x0069_1a60, navmesh_members::vertex_array_new(Ptr<SimpleArray>) -> Ptr<SimpleArray>),
+        entry!(0x0069_1930, navmesh_members::obstacle_map_set_value(Ptr<Counter>, Ptr, u16, Ptr)),
+        entry!(0x0069_18c0, navmesh_members::map_base_new(Ptr<Counter>, u32) -> Ptr<Counter>),
         entry!(0x006c_efa0, builder_arrays::clear_virtual_nodes(Ptr<SimpleArray>, bool)),
         entry!(0x006c_ef10, builder_arrays::virtual_node_add_slot(Ptr<SimpleArray>) -> u32),
         entry!(0x006c_eea0, builder_arrays::reserve_links(Ptr<SimpleArray>, u32)),

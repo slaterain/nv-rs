@@ -2089,7 +2089,7 @@ pub fn nav_mesh_get_static_avoid_nodes_for_tri(
 /// (its scalar deleting destructor is `00691770`): the base constructor
 /// `006918c0` with `buckets`, then the map's vtable. Returns `this`.
 pub fn fn_006916f0(e: &mut Engine, this: Ptr<NiTPointerMap>, buckets: u32) -> Ptr<NiTPointerMap> {
-    fn_006918c0(e, this, buckets);
+    e.call(0x006918c0, &args![this, buckets]);
     e.mem.set_u32(this.addr(), OBSTACLE_MAP_VTABLE);
     this
 }
@@ -2431,7 +2431,7 @@ pub fn ni_t_map_base_pov_data_set_value(
 pub fn fn_00691ea0(e: &mut Engine, this: Ptr<NiTPointerMap>) {
     e.mem.set_u32(this.addr(), POV_MAP_VTABLE);
     e.call(MAP_REMOVE_ALL, &args![this]);
-    fn_00691f00(e, this);
+    e.call(0x00691f00, &args![this]);
 }
 
 // Translated from 00691f00 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2477,7 +2477,7 @@ pub fn fn_00691f90(e: &mut Engine, this: Ptr<BSSimpleArray>) {
 /// initialises the array with `(0, 0)` (`00692740`). Returns `this`.
 pub fn fn_00691fb0(e: &mut Engine, this: Ptr<BSSimpleArray>) -> Ptr<BSSimpleArray> {
     e.mem.set_u32(this.addr(), AVOID_NODE_ARRAY_VTABLE);
-    fn_00692740(e, this, 0, 0);
+    e.call(0x00692740, &args![this, 0u32, 0u32]);
     this
 }
 
@@ -2542,7 +2542,7 @@ pub fn bs_simple_array_vertex_scalar_deleting_destructor(
     this: Ptr<BSSimpleArray>,
     flags: u32,
 ) -> Ptr<BSSimpleArray> {
-    fn_00691a90(e, this);
+    e.call(0x00691a90, &args![this]);
     delete_if_flagged(e, this, flags)
 }
 
@@ -2555,7 +2555,7 @@ pub fn bs_simple_array_triangle_scalar_deleting_destructor(
     this: Ptr<BSSimpleArray>,
     flags: u32,
 ) -> Ptr<BSSimpleArray> {
-    fn_00691b40(e, this);
+    e.call(0x00691b40, &args![this]);
     delete_if_flagged(e, this, flags)
 }
 
@@ -2568,7 +2568,7 @@ pub fn bs_simple_array_edge_extra_info_scalar_deleting_destructor(
     this: Ptr<BSSimpleArray>,
     flags: u32,
 ) -> Ptr<BSSimpleArray> {
-    fn_00691bf0(e, this);
+    e.call(0x00691bf0, &args![this]);
     delete_if_flagged(e, this, flags)
 }
 
@@ -2581,7 +2581,7 @@ pub fn bs_simple_array_door_portal_scalar_deleting_destructor(
     this: Ptr<BSSimpleArray>,
     flags: u32,
 ) -> Ptr<BSSimpleArray> {
-    fn_00691d70(e, this);
+    e.call(0x00691d70, &args![this]);
     delete_if_flagged(e, this, flags)
 }
 
@@ -2594,7 +2594,7 @@ pub fn bs_simple_array_closed_door_scalar_deleting_destructor(
     this: Ptr<BSSimpleArray>,
     flags: u32,
 ) -> Ptr<BSSimpleArray> {
-    fn_00691dc0(e, this);
+    e.call(0x00691dc0, &args![this]);
     delete_if_flagged(e, this, flags)
 }
 
@@ -2608,7 +2608,7 @@ pub fn ni_t_map_base_pov_data_scalar_deleting_destructor(
     this: Ptr<NiTPointerMap>,
     flags: u32,
 ) -> Ptr<NiTPointerMap> {
-    fn_00691f00(e, this);
+    e.call(0x00691f00, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -2624,7 +2624,7 @@ pub fn bs_simple_array_obstacle_undo_scalar_deleting_destructor(
     this: Ptr<BSSimpleArray>,
     flags: u32,
 ) -> Ptr<BSSimpleArray> {
-    fn_00691f90(e, this);
+    e.call(0x00691f90, &args![this]);
     delete_if_flagged(e, this, flags)
 }
 
@@ -2637,7 +2637,7 @@ pub fn bs_simple_array_static_avoid_node_scalar_deleting_destructor(
     this: Ptr<BSSimpleArray>,
     flags: u32,
 ) -> Ptr<BSSimpleArray> {
-    fn_00691fe0(e, this);
+    e.call(0x00691fe0, &args![this]);
     delete_if_flagged(e, this, flags)
 }
 
