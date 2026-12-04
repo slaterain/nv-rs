@@ -58,12 +58,16 @@
 //! `Sleep(0)`, at most [`MOVE_WAIT_LIMIT`]). Otherwise the actor was moved during the load: the
 //! saved bytes are read into a scratch process of the saved class ([`scratch_process_load`]), so
 //! `Actor::LoadGame` (`008ab3a0`) goes on reading its own fields in step, and the actor keeps its
-//! new process without the saved process state; the log says so every time, naming the actor,
-//! the mover and both levels. The guarantee is against the four level changes only: other writers
-//! of the actor's process (`Resurrect`, the delete paths) keep the original's races. The original
-//! has the same window: the cell loader runs `00932a00` on its own thread
-//! while the model loader's thread and main move actors, and `AddReference` moves on the loading
-//! thread itself; the port's slower code most likely widens it (not measured).
+//! new process, whose own fields the saved data does not fill. The scratch is not the actor's
+//! process and is in no process list, but its load is the exe's and does what an unmoved load
+//! does beyond the process: a created package it reads becomes a global form, and a saved
+//! middle-high or high class acts on the actor itself (its saved weapon equipped, its animation
+//! and character controller data queued for its 3D). The log says so every time, naming the
+//! actor, the mover and both levels. The guarantee is against the four level changes only: other
+//! writers of the actor's process (`Resurrect`, the delete paths) keep the original's races. The
+//! original has the same window: the cell loader runs `00932a00` on its own thread while the model
+//! loader's thread and main move actors, and `AddReference` moves on the loading thread itself;
+//! the port's slower code most likely widens it (not measured).
 
 use crate::fixes::Fix;
 use engine::prelude::*;
@@ -453,9 +457,26 @@ const PROCESS_MAKERS: [(u32, u32); 4] = [
 
 /// Reads the actor's saved process data (saved at level `saved`) into a scratch process of that
 /// level, so the buffer's position ends where an unmoved load leaves it and `Actor::LoadGame`
-/// (`008ab3a0`) reads its own fields next. The scratch process is registered nowhere (not the
-/// actor's, not the process lists') and is never freed: its saved-id words and id lists hold ids,
-/// which its destructor would treat as pointers. False when no process data was saved (level -1).
+/// (`008ab3a0`) reads its own fields next. False when no process data was saved (level -1).
+///
+/// The scratch is not the actor's process and no process list holds it (the constructors add it
+/// to none; `InitLoadGame`, which marks targets and reserves markers, never runs on it). Its load
+/// (`+0x554`) is the exe's, and reaches past the scratch as an unmoved load does: every level's
+/// `BaseProcess::LoadGame` (`008d0f90`) runs `ActorPackage::LoadGame` (`008c6730`), which makes a
+/// saved created package a new form (`TESPackage::CreatePackage`, `00670b90`: in the global form
+/// map, the saved id mapped to it by `AddChangedFormID`, `0084aa30`) that only the scratch then
+/// holds; a saved middle-high or high class's load (`MiddleHighProcess::LoadGame`, `00927000`)
+/// takes the actor from the buffer and acts on it: with its change flags and inventory it sets the
+/// scratch's weapon and, with the actor's 3D, sets the ammunition on the actor's real process and
+/// equips the saved weapon on the actor, may clear the actor's knock state, and queues the actor's
+/// animation and (high) character controller data, applied later to whatever 3D the actor has.
+/// Each is what the same load does on the actor's own process; how many bytes each class's load
+/// reads depends only on the buffer's version and change flags, not on the process object (by
+/// reading the four loads, `00910630`, `0092eaa0`, `00927000`, `008fce90`).
+///
+/// It is never freed: its saved-id words and id lists hold ids, which its destructor would treat as
+/// pointers. Each occurrence keeps the scratch block and what its constructor and load allocated:
+/// a few KB (lists, the active effects, a dialogue item, the package data, a created package).
 fn scratch_process_load(e: &mut Engine, buffer: u32, saved: i32) -> bool {
     let Some(&(size, make)) = usize::try_from(saved)
         .ok()
@@ -477,8 +498,9 @@ fn scratch_process_load(e: &mut Engine, buffer: u32, saved: i32) -> bool {
 /// marked as running (level changes from other threads wait for it) and runs; otherwise the
 /// actor was moved since `009319c0` set the saved level (by one of the four level changes or its
 /// own thread), and the saved class's bytes go into a scratch process of that class
-/// ([`scratch_process_load`]) instead: the actor keeps its new process without the saved process
-/// state, and the buffer stays in step. Said in the log each time.
+/// ([`scratch_process_load`]) instead: the buffer stays in step, and the actor keeps its new
+/// process, whose own fields the saved data does not fill (what the scratch's load does to the
+/// actor and the forms is an unmoved load's). Said in the log each time.
 fn process_load(e: &mut Engine, actor: u32, buffer: u32, saved: i32) {
     let key = (e.kernel.id(), actor);
     let me = this_thread();
@@ -523,15 +545,16 @@ fn process_load(e: &mut Engine, actor: u32, buffer: u32, saved: i32) {
                 Some((name, to)) => format!("moved to level {to} by \"{name}\""),
                 None => "moved".to_string(),
             };
-            let into = if scratch {
-                "read into a scratch process of the saved class and not applied"
+            let what = if scratch {
+                "its saved process data was read into a scratch process of the saved class, kept \
+                 (a few KB), and the actor keeps its new process with that process's own fields"
             } else {
-                "none was saved"
+                "no process data was saved"
             };
             eprintln!(
-                "half-loaded actor's level change: actor {actor:08x} was {by} while \"{}\" loads \
-                 its saved data (saved level {saved}, now {now}, moves under way {moving}): its \
-                 process's saved state is {into} ({skips} in this run)",
+                "half-loaded actor's level change: actor {actor:08x} was {by} while \"{}\" loaded \
+                 its saved data (saved level {saved}, now {now}, moves under way {moving}): \
+                 {what} ({skips} in this run)",
                 thread_name()
             );
         }
@@ -1452,49 +1475,179 @@ mod tests {
         buffer
     }
 
+    /// Each level's test class in the next-read test (high, middle-high, middle-low, low): its
+    /// vtable and its `+0x554` load, which reads a count of bytes no other class's load reads.
+    const CLASS_VTABLES: [u32; 4] = [HIGH_VTABLE, 0x00d4_0000, 0x00d5_0000, LOW_VTABLE];
+    const CLASS_LOADS: [u32; 4] = [0x00d9_0400, 0x00d9_0500, 0x00d9_0600, 0x00d9_0700];
+    const CLASS_READS: [u32; 4] = [7, 5, 2, 3];
+    /// Each level's size and constructor in FalloutNV.exe (`009320e0`'s cases: high, middle-high,
+    /// middle-low, low), written out here and not read from [`PROCESS_MAKERS`], so a table entry
+    /// at the wrong level makes the wrong class or a block of the wrong size.
+    const CLASS_MAKERS: [(u32, u32); 4] = [
+        (0x46c, 0x008d_7510),
+        (0x25c, 0x0091_3fe0),
+        (200, 0x0092_c950),
+        (0xb4, 0x0090_6dc0),
+    ];
+
+    /// How the next-read test's actor is moved during its load: not at all, its process swapped
+    /// for one of another level inside the reference's load (what any move leaves), or moved to
+    /// high there by its own thread (the row's guarded level change, as `AddReference` does).
+    #[derive(Clone, Copy, Debug)]
+    enum Moved {
+        No,
+        Swapped,
+        ToHigh,
+    }
+
+    /// What the next-read test saw: the next byte read after the load, the `this` of each process
+    /// load with its vtable, each block `operator new` gave with its size, the actor's process
+    /// before and after the load, and whether the actor's entry was gone after it.
+    struct NextRead {
+        next: u8,
+        loads: Vec<(u32, u32)>,
+        blocks: Vec<(u32, u32)>,
+        old: u32,
+        now: u32,
+        gone: bool,
+    }
+
     /// The next byte a caller reads after the row's `LoadGame` (as `Actor::LoadGame` does right
-    /// after `00932a00`), with the low process's own load reading 3 bytes and the high one's 7,
-    /// and whether the actor's entry was gone after the load.
-    fn next_byte_after_the_load(moved: bool) -> (u8, bool) {
-        const LOW_LOAD: u32 = 0x00d9_0200;
-        const HIGH_LOAD: u32 = 0x00d9_0300;
+    /// after `00932a00`) for an actor saved at level `saved` whose process is at that level when
+    /// the load starts, moved during it as `moved` says. Each level's maker (`009320e0`'s
+    /// constructor, [`CLASS_MAKERS`]) is a stub that makes that level's test class, and each
+    /// class's load a stub reading its own count; each block `operator new` gives is kept with its
+    /// size. That each real class's load reads as many bytes
+    /// into a fresh scratch as into the actor's own process is by reading: their reads depend only
+    /// on the buffer's version and change flags ([`scratch_process_load`]).
+    fn next_read(saved: usize, moved: Moved) -> NextRead {
         let mut w = world(true, 0, [0, 0, 0]);
-        let actor = w.actor;
-        scratch_ready(&mut w);
-        let data: Vec<u8> = std::iter::once(3u8).chain(10..90).collect();
-        let buffer = stream(&mut w, &data);
-        for (vtable, load, size) in [(LOW_VTABLE, LOW_LOAD, 3u32), (HIGH_VTABLE, HIGH_LOAD, 7)] {
+        let (actor, old) = (w.actor, w.old);
+        let loads: Rc<RefCell<Vec<(u32, u32)>>> = Rc::default();
+        for level in 0..4 {
+            let (vtable, load) = (CLASS_VTABLES[level], CLASS_LOADS[level]);
+            let reads = CLASS_READS[level];
+            if ![HIGH_VTABLE, LOW_VTABLE].contains(&vtable) {
+                w.e.map(vtable, 0x1000);
+                for slot in (0..0x1000).step_by(4) {
+                    w.e.mem.set_u32(vtable + slot, OPEN_SLOTS + slot);
+                }
+            }
             w.e.mem.set_u32(vtable + PROCESS_LOAD_GAME_SLOT, load);
+            let seen = loads.clone();
             w.e.register_double(load, move |e, a| {
-                let into = e.mem.alloc(8);
-                e.call(BUFFER_LOAD_DATA, &args![a[1], into, size]);
+                seen.borrow_mut().push((a[0], e.mem.u32(a[0])));
+                let into = e.mem.alloc(16);
+                e.call(BUFFER_LOAD_DATA, &args![a[1], into, reads]);
                 Ret::default()
+            });
+            let level_word = level as u32;
+            w.e.register_double(CLASS_MAKERS[level].1, move |e, a| {
+                e.mem.set_u32(a[0], vtable);
+                e.mem.set_u32(a[0] + PROCESS_LEVEL, level_word);
+                if level_word == 0 {
+                    // As the world's high constructor.
+                    e.mem.set_u32(a[0] + 0x1a8, u32::MAX);
+                }
+                a[0].into_ret()
             });
         }
-        if moved {
-            w.e.register_double(REFERENCE_LOAD_GAME, move |e, _| {
-                e.call(MOVE_TO_HIGH, &args![actor]);
-                Ret::default()
-            });
+        let blocks: Rc<RefCell<Vec<(u32, u32)>>> = Rc::default();
+        let made = blocks.clone();
+        w.e.register_double(OPERATOR_NEW, move |e, a| {
+            let block = e.mem.alloc(a[0]);
+            made.borrow_mut().push((block, a[0]));
+            block.into_ret()
+        });
+        w.e.mem.set_u32(old, CLASS_VTABLES[saved]);
+        w.e.mem.set_u32(old + PROCESS_LEVEL, saved as u32);
+        let data: Vec<u8> = std::iter::once(saved as u8).chain(10..90).collect();
+        let buffer = stream(&mut w, &data);
+        match moved {
+            Moved::No => {}
+            Moved::Swapped => {
+                let other = (saved + 2) % 4;
+                let new = w.e.mem.alloc(0x400);
+                w.e.mem.set_u32(new, CLASS_VTABLES[other]);
+                w.e.mem.set_u32(new + PROCESS_LEVEL, other as u32);
+                w.e.register_double(REFERENCE_LOAD_GAME, move |e, _| {
+                    e.mem.set_u32(actor + ACTOR_PROCESS, new);
+                    Ret::default()
+                });
+            }
+            Moved::ToHigh => {
+                w.e.register_double(REFERENCE_LOAD_GAME, move |e, _| {
+                    e.call(MOVE_TO_HIGH, &args![actor]);
+                    Ret::default()
+                });
+            }
         }
         mobile_load_game(&mut w.e, actor, buffer);
         let gone = !guards().contains_key(&(w.e.kernel.id(), actor));
         let cell = w.e.mem.alloc(4);
         w.e.call(BUFFER_LOAD_DATA, &args![buffer, cell, 1u32]);
         let next = w.e.mem.u8(cell);
+        let now = w.process();
         forget(&w.e, actor);
-        (next, gone)
+        let loads = loads.borrow().clone();
+        let blocks = blocks.borrow().clone();
+        NextRead {
+            next,
+            loads,
+            blocks,
+            old,
+            now,
+            gone,
+        }
     }
 
-    /// The main proof of the scratch load: after a move during the load, the next read of the
-    /// actor's record gets the same byte as after an unmoved load.
+    /// The main proof of the scratch load, for an actor saved at each of the four levels: after a
+    /// move during the load the saved bytes go to one process load, on a scratch of the saved class
+    /// (neither the actor's old process nor its new one), and the next read of the actor's record
+    /// gets the same byte as after an unmoved load. The classes' loads read different counts, so a
+    /// scratch of another class (a maker at the wrong level) leaves the next read elsewhere.
     #[test]
     fn after_a_move_during_the_load_the_next_read_is_where_an_unmoved_load_leaves_it() {
-        let (unmoved, gone) = next_byte_after_the_load(false);
-        assert!(gone, "the entry is gone after an ordinary load");
-        let (moved, gone) = next_byte_after_the_load(true);
-        assert!(gone);
-        assert_eq!(moved, unmoved);
+        let mut starts = Vec::new();
+        for saved in 0..4 {
+            let unmoved = next_read(saved, Moved::No);
+            assert!(unmoved.gone, "the entry is gone after an ordinary load");
+            assert_eq!(unmoved.now, unmoved.old, "level {saved}");
+            assert_eq!(
+                unmoved.loads,
+                [(unmoved.old, CLASS_VTABLES[saved])],
+                "level {saved}: the actor's own process loads"
+            );
+            // Where the process load began: the same for every class.
+            starts.push(u32::from(unmoved.next) - CLASS_READS[saved]);
+            let ways: &[Moved] = if saved == 3 {
+                &[Moved::Swapped, Moved::ToHigh]
+            } else {
+                &[Moved::Swapped]
+            };
+            for &how in ways {
+                let moved = next_read(saved, how);
+                assert!(moved.gone, "level {saved}, {how:?}");
+                assert_ne!(moved.now, moved.old, "level {saved}, {how:?}: moved");
+                assert_eq!(moved.loads.len(), 1, "level {saved}, {how:?}: one load");
+                let (scratch, vtable) = moved.loads[0];
+                assert_eq!(
+                    vtable, CLASS_VTABLES[saved],
+                    "level {saved}, {how:?}: a scratch of the saved class"
+                );
+                assert!(
+                    scratch != moved.old && scratch != moved.now,
+                    "level {saved}, {how:?}: not the actor's process"
+                );
+                assert!(
+                    moved.blocks.contains(&(scratch, CLASS_MAKERS[saved].0)),
+                    "level {saved}, {how:?}: a block of the saved class's size {:x?}",
+                    moved.blocks
+                );
+                assert_eq!(moved.next, unmoved.next, "level {saved}, {how:?}");
+            }
+        }
+        assert!(starts.windows(2).all(|p| p[0] == p[1]), "{starts:?}");
     }
 
     /// A new load of an actor closes the gap its last load left open: the moves inside it are no
