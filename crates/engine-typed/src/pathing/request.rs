@@ -4,7 +4,7 @@
 //! No floats: each function moves words and makes the calls the translations make, by address.
 
 use super::layout::PathingRequestSafeStraightLine;
-use super::{requests, FAMILY};
+use super::FAMILY;
 use engine_core::ptr::Ptr;
 use engine_core::{args, typed_call, Engine};
 
@@ -50,7 +50,7 @@ pub fn new(
     typed_call!(
         FAMILY,
         0x006e3f30,
-        requests::close_point_new(e, this.cast())
+        super::requests::close_point_new(e, this.cast())
     );
     e.mem.set_u32(this.addr(), VTABLE);
     e.set(this, PathingRequestSafeStraightLine::pTarget, 0);
@@ -68,7 +68,7 @@ pub fn copy_new(
     typed_call!(
         FAMILY,
         0x006e_3fb0,
-        requests::close_point_copy_new(e, this.cast(), other.cast())
+        super::requests::close_point_copy_new(e, this.cast(), other.cast())
     );
     e.mem.set_u32(this.addr(), VTABLE);
     let target = e.call(GET_TARGET, &args![other]).u32();
@@ -101,7 +101,7 @@ pub fn save_game(e: &mut Engine, this: Ptr<PathingRequestSafeStraightLine>, buff
     typed_call!(
         FAMILY,
         0x006e_5f00,
-        requests::opt_save(e, this.cast(), buffer)
+        super::requests::opt_save(e, this.cast(), buffer)
     );
     let target = e.get(this, PathingRequestSafeStraightLine::pTarget);
     e.call(SAVE_FORM, &args![buffer, target, 0u32]);
@@ -115,7 +115,7 @@ pub fn load_game(e: &mut Engine, this: Ptr<PathingRequestSafeStraightLine>, buff
     typed_call!(
         FAMILY,
         0x006e_5f50,
-        requests::opt_load(e, this.cast(), buffer)
+        super::requests::opt_load(e, this.cast(), buffer)
     );
     e.call(LOAD_FORM_ID, &args![buffer, this.addr() + 0xb8]);
 }

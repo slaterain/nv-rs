@@ -6,7 +6,7 @@
 //! address.
 
 use super::layout::PathingRequestLOS;
-use super::{los, navmesh, FAMILY};
+use super::FAMILY;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
@@ -140,7 +140,7 @@ pub fn copy_new(
         let copy = typed_call!(
             FAMILY,
             0x006a_b150,
-            los::copy_member_c8(e, source.cast(), center)
+            super::los::copy_member_c8(e, source.cast(), center)
         );
         let copy = copy.addr();
         let x = e.mem.u32(copy);
@@ -221,7 +221,7 @@ pub fn save_game(e: &mut Engine, this: Ptr<PathingRequestLOS>, buffer: Ptr) {
         let item = typed_call!(
             FAMILY,
             0x006a_7af0,
-            navmesh::entry_12_of(e, Ptr::new(array), index)
+            super::navmesh::entry_12_of(e, Ptr::new(array), index)
         );
         e.call(SAVE_DATA, &args![buffer, item, 0xcu32, 0u32]);
         index += 1;
@@ -253,7 +253,7 @@ pub fn load_game(e: &mut Engine, this: Ptr<PathingRequestLOS>, buffer: Ptr) {
         let item = typed_call!(
             FAMILY,
             0x006a_7af0,
-            navmesh::entry_12_of(e, Ptr::new(array), index)
+            super::navmesh::entry_12_of(e, Ptr::new(array), index)
         );
         e.call(LOAD_DATA, &args![buffer, item, 0xcu32]);
         index += 1;

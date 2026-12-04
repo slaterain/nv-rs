@@ -5,7 +5,7 @@
 use engine_core::ptr::Ptr;
 use engine_core::{args, typed_call, Engine};
 
-use super::{builder_nodes, location, search, FAMILY};
+use super::FAMILY;
 
 /// Callees.
 const NODE_LOCATION: u32 = 0x0071_7e50;
@@ -28,7 +28,7 @@ fn virtual_node(e: &mut Engine, sol: u32, index: u32) -> u32 {
     typed_call!(
         FAMILY,
         0x006e_78b0,
-        search::solution_node(e, Ptr::new(sol), index)
+        super::search::solution_node(e, Ptr::new(sol), index)
     )
 }
 
@@ -36,7 +36,11 @@ fn virtual_node(e: &mut Engine, sol: u32, index: u32) -> u32 {
 fn node_cell_passes(e: &mut Engine, sol: u32, index: u32) -> bool {
     let node = virtual_node(e, sol, index);
     let location = e.call(NODE_LOCATION, &args![node]).u32();
-    let cell: u32 = typed_call!(FAMILY, 0x006d_d4f0, location::cell(e, Ptr::new(location)));
+    let cell: u32 = typed_call!(
+        FAMILY,
+        0x006d_d4f0,
+        super::location::cell(e, Ptr::new(location))
+    );
     cell != 0 && e.call(CELL_TEST, &args![cell]).bool()
 }
 
@@ -65,7 +69,7 @@ pub fn find_virtual_node_run(e: &mut Engine, this: Ptr, index: i32, first: u32, 
         if typed_call!(
             FAMILY,
             0x006c_a0c0,
-            builder_nodes::virtual_node_is_door(e, node)
+            super::builder_nodes::virtual_node_is_door(e, node)
         ) {
             e.mem.set_i32(last, e.mem.i32(last).wrapping_add(1));
             break;

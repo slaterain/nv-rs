@@ -12,7 +12,7 @@
 //! and the tests run under both.
 
 use super::layout::{NavMesh, PathingLocation, SearchLocation};
-use super::{location, navmesh, pathfind_accessors, point, search, search_variants, FAMILY};
+use super::FAMILY;
 use crate::culling::layout::{NiPoint3, NiPoint3Image};
 use crate::extra_data;
 use crate::image;
@@ -149,7 +149,7 @@ fn point_minus(e: &mut Engine, this: u32, out: u32, other: u32) {
     typed_call!(
         FAMILY,
         0x0043_9ef0,
-        point::subtract(
+        super::point::subtract(
             e,
             Ptr::<NiPoint3>::new(this),
             Ptr::<NiPoint3>::new(out),
@@ -164,7 +164,7 @@ fn node_center(e: &mut Engine, node_data: u32, out: u32) {
     typed_call!(
         FAMILY,
         0x006a_6eb0,
-        search::location_center(
+        super::search::location_center(
             e,
             Ptr::<SearchLocation>::new(node_data),
             Ptr::<NiPoint3>::new(out)
@@ -206,13 +206,21 @@ pub fn flee_build_node_path(
         let bound = typed_call!(
             FAMILY,
             0x006d_2c20,
-            pathfind_accessors::min_distance(e, request)
+            super::pathfind_accessors::min_distance(e, request)
         );
         e.set(this, NavMeshSearchFlee::fDistanceUpperBound, bound);
         let current = e.get(this, NavMeshSearchFlee::pCurrentRequest);
-        if typed_call!(FAMILY, 0x0069_e390, search::first_word_at_94(e, current)) != 0 {
-            let avoid_nodes =
-                typed_call!(FAMILY, 0x0069_e390, search::first_word_at_94(e, current));
+        if typed_call!(
+            FAMILY,
+            0x0069_e390,
+            super::search::first_word_at_94(e, current)
+        ) != 0
+        {
+            let avoid_nodes = typed_call!(
+                FAMILY,
+                0x0069_e390,
+                super::search::first_word_at_94(e, current)
+            );
             e.call(
                 AVOID_NODES_CENTER,
                 &args![
@@ -228,7 +236,7 @@ pub fn flee_build_node_path(
         let key = typed_call!(
             FAMILY,
             0x006a_94f0,
-            search::node_key(e, this.cast(), mesh, triangle)
+            super::search::node_key(e, this.cast(), mesh, triangle)
         );
         let node = e
             .call(ADD_START_NODE, &args![this, key, start_node, 0.0f32])
@@ -238,11 +246,11 @@ pub fn flee_build_node_path(
             0x006a_9580,
             flee_set_node_data(e, this, Ptr::new(node), mesh, triangle)
         );
-        let destination = typed_call!(FAMILY, 0x006a_9540, search::at_34(e, request));
+        let destination = typed_call!(FAMILY, 0x006a_9540, super::search::at_34(e, request));
         if !e.call(LOCATION_FLAG_BIT1, &args![destination]).bool() {
             e.set(this, NavMeshSearchFlee::bFavorGoingTowardsGoal, 1);
             let current = e.get(this, NavMeshSearchFlee::pCurrentRequest);
-            let destination = typed_call!(FAMILY, 0x006a_9540, search::at_34(e, current));
+            let destination = typed_call!(FAMILY, 0x006a_9540, super::search::at_34(e, current));
             let position = e.call(LOCATION_POSITION, &args![destination, goal]).u32();
             copy_words(e, t.wrapping_add(GOAL_LOCATION), position, 3);
         }
@@ -250,7 +258,7 @@ pub fn flee_build_node_path(
         let allow_incomplete = u32::from(typed_call!(
             FAMILY,
             0x006a_9560,
-            search_variants::allow_incomplete_path(e, current)
+            super::search_variants::allow_incomplete_path(e, current)
         ));
         let mut found = e
             .call(SEARCH, &args![this, path, limit, allow_incomplete])
@@ -262,7 +270,7 @@ pub fn flee_build_node_path(
             let distance = f64::from(typed_call!(
                 FAMILY,
                 0x006d_2c20,
-                pathfind_accessors::min_distance(e, current)
+                super::pathfind_accessors::min_distance(e, current)
             ));
             let half = (distance * e.global::<f64>(HALF)) as f32;
             let cap = x87_quiet(e.global::<f32>(MAX_HALF_DISTANCE));
@@ -271,7 +279,7 @@ pub fn flee_build_node_path(
             let squared = f64::from(typed_call!(
                 FAMILY,
                 0x004a_7290,
-                point::length_squared(e, Ptr::<NiPoint3>::new(difference))
+                super::point::length_squared(e, Ptr::<NiPoint3>::new(difference))
             ));
             if f64::from(reach) * f64::from(reach) < squared {
                 found = 1;
@@ -303,7 +311,7 @@ pub fn flee_set_node_data(
         typed_call!(
             FAMILY,
             0x0055_8220,
-            navmesh::center(e, mesh.cast(), Ptr::<NiPoint3>::new(center), triangle)
+            super::navmesh::center(e, mesh.cast(), Ptr::<NiPoint3>::new(center), triangle)
         );
         for (field, delta) in [
             (AStarNode::center_x, 0u32),
@@ -322,7 +330,7 @@ pub fn flee_set_node_data(
         let length = f64::from(typed_call!(
             FAMILY,
             0x0045_7990,
-            point::length(e, Ptr::<NiPoint3>::new(offset))
+            super::point::length(e, Ptr::<NiPoint3>::new(offset))
         ));
         let bound = e.get(this, NavMeshSearchFlee::fDistanceUpperBound);
         e.mem.set_f32(heuristic, (f64::from(bound) - length) as f32);
@@ -377,12 +385,12 @@ fn door_cost(e: &mut Engine, request: Ptr, mesh: u32, triangle: u32, l: &Locals)
     let record = typed_call!(
         FAMILY,
         0x0055_82f0,
-        navmesh::triangle(e, Ptr::<NavMesh>::new(mesh), triangle as u16)
+        super::navmesh::triangle(e, Ptr::<NavMesh>::new(mesh), triangle as u16)
     );
     if !typed_call!(
         FAMILY,
         0x0069_1140,
-        navmesh::has_flags(e, record, TRIANGLE_DOOR_FLAG)
+        super::navmesh::has_flags(e, record, TRIANGLE_DOOR_FLAG)
     ) {
         return Some(cost);
     }
@@ -431,7 +439,7 @@ fn expand_edge(
     let found = typed_call!(
         FAMILY,
         0x0068_f460,
-        navmesh::matching_edge(
+        super::navmesh::matching_edge(
             e,
             node_mesh.cast(),
             node_triangle as u16,
@@ -447,7 +455,7 @@ fn expand_edge(
     let extra = typed_call!(
         FAMILY,
         0x0068_f230,
-        navmesh::edge_info(e, node_mesh.cast(), node_triangle as u16, edge as i32)
+        super::navmesh::edge_info(e, node_mesh.cast(), node_triangle as u16, edge as i32)
     );
     if extra != 0 && e.mem.u32(extra) == 1 {
         return;
@@ -459,18 +467,22 @@ fn expand_edge(
         return;
     };
     let request = e.get(this, NavMeshSearchFlee::pCurrentRequest);
-    let radius = typed_call!(FAMILY, 0x0069_ef80, search::request_radius(e, request));
+    let radius = typed_call!(
+        FAMILY,
+        0x0069_ef80,
+        super::search::request_radius(e, request)
+    );
     let setting = e.call(SETTING_VALUE, &args![RADIUS_SETTING]).u32();
     if f64::from(e.mem.f32(setting)) < radius {
         let record = typed_call!(
             FAMILY,
             0x0055_82f0,
-            navmesh::triangle(e, Ptr::<NavMesh>::new(mesh), triangle as u16)
+            super::navmesh::triangle(e, Ptr::<NavMesh>::new(mesh), triangle as u16)
         );
         if typed_call!(
             FAMILY,
             0x0069_1140,
-            navmesh::has_flags(e, record, TRIANGLE_BLOCKED_FLAG)
+            super::navmesh::has_flags(e, record, TRIANGLE_BLOCKED_FLAG)
         ) {
             return;
         }
@@ -478,7 +490,7 @@ fn expand_edge(
     typed_call!(
         FAMILY,
         0x0055_8220,
-        navmesh::center(
+        super::navmesh::center(
             e,
             Ptr::<NavMesh>::new(mesh),
             Ptr::<NiPoint3>::new(l.center),
@@ -489,13 +501,17 @@ fn expand_edge(
     let flat = f64::from(typed_call!(
         FAMILY,
         0x0058_9850,
-        point::length_2d(e, Ptr::<NiPoint3>::new(l.offset).cast())
+        super::point::length_2d(e, Ptr::<NiPoint3>::new(l.offset).cast())
     ));
     let node_cost = e.mem.f32(node.addr()); // AStarNode::fCost (Xbox PDB) +0x00
     let mut total = (flat * f64::from(cost) + f64::from(node_cost)) as f32;
     if has_avoid_nodes {
         let request = e.get(this, NavMeshSearchFlee::pCurrentRequest);
-        let avoid_nodes = typed_call!(FAMILY, 0x0069_e390, search::first_word_at_94(e, request));
+        let avoid_nodes = typed_call!(
+            FAMILY,
+            0x0069_e390,
+            super::search::first_word_at_94(e, request)
+        );
         let avoid_cost = e
             .call(AVOID_COST_FOR_POINT, &args![avoid_nodes, l.center])
             .f64();
@@ -521,7 +537,7 @@ fn expand_edge(
         let distance = typed_call!(
             FAMILY,
             0x0058_9850,
-            point::length_2d(e, Ptr::<NiPoint3>::new(l.to_goal).cast())
+            super::point::length_2d(e, Ptr::<NiPoint3>::new(l.to_goal).cast())
         );
         let weight = e.global::<f64>(GOAL_WEIGHT);
         total = (f64::from(distance) * weight + f64::from(total)) as f32;
@@ -529,7 +545,7 @@ fn expand_edge(
     let key = typed_call!(
         FAMILY,
         0x006a_94f0,
-        search::node_key(e, this.cast(), Ptr::new(mesh), triangle as u16)
+        super::search::node_key(e, this.cast(), Ptr::new(mesh), triangle as u16)
     );
     let status = e
         .call(
@@ -581,7 +597,11 @@ pub fn flee_get_node_connections(
         let avoid_offset = stack.addr() + 0x7c;
         node_center(e, node.addr().wrapping_add(8), l.position);
         let request = e.get(this, NavMeshSearchFlee::pCurrentRequest);
-        let avoid_nodes = typed_call!(FAMILY, 0x0069_e390, search::first_word_at_94(e, request));
+        let avoid_nodes = typed_call!(
+            FAMILY,
+            0x0069_e390,
+            super::search::first_word_at_94(e, request)
+        );
         copy_words(e, l.direction, DEFAULT_POINT, 3);
         if avoid_nodes != 0 {
             point_minus(
@@ -618,7 +638,7 @@ pub fn flee_is_goal_node(
     node: Ptr<AStarNode>,
 ) -> bool {
     let request = e.get(this, NavMeshSearchFlee::pCurrentRequest);
-    let destination = typed_call!(FAMILY, 0x006a_9540, search::at_34(e, request));
+    let destination = typed_call!(FAMILY, 0x006a_9540, super::search::at_34(e, request));
     e.with_stack(0x48, |e, stack| {
         let s = stack.addr();
         let holder = s;
@@ -637,7 +657,7 @@ pub fn flee_is_goal_node(
             let located = typed_call!(
                 FAMILY,
                 0x006d_d640,
-                location::mesh_and_triangle(
+                super::location::mesh_and_triangle(
                     e,
                     Ptr::<PathingLocation>::new(destination),
                     Ptr::new(holder),
@@ -673,17 +693,17 @@ pub fn flee_is_goal_node(
         let squared = typed_call!(
             FAMILY,
             0x0059_5c80,
-            point::length_xy_squared(e, Ptr::<NiPoint3>::new(difference))
+            super::point::length_xy_squared(e, Ptr::<NiPoint3>::new(difference))
         );
         let first = f64::from(typed_call!(
             FAMILY,
             0x006d_2c20,
-            pathfind_accessors::min_distance(e, request)
+            super::pathfind_accessors::min_distance(e, request)
         ));
         let second = f64::from(typed_call!(
             FAMILY,
             0x006d_2c20,
-            pathfind_accessors::min_distance(e, request)
+            super::pathfind_accessors::min_distance(e, request)
         ));
         if f64::from(squared) < second * first {
             return false;
@@ -697,21 +717,29 @@ pub fn flee_is_goal_node(
             let origin_distance = f64::from(typed_call!(
                 FAMILY,
                 0x004a_7290,
-                point::length_squared(e, Ptr::<NiPoint3>::new(origin_to_goal))
+                super::point::length_squared(e, Ptr::<NiPoint3>::new(origin_to_goal))
             ));
             let node_distance = f64::from(typed_call!(
                 FAMILY,
                 0x004a_7290,
-                point::length_squared(e, Ptr::<NiPoint3>::new(to_goal))
+                super::point::length_squared(e, Ptr::<NiPoint3>::new(to_goal))
             ));
             if node_distance > origin_distance {
                 return false;
             }
         }
         let mut cost = 0.0f32;
-        if typed_call!(FAMILY, 0x0069_e390, search::first_word_at_94(e, request)) != 0 {
-            let avoid_nodes =
-                typed_call!(FAMILY, 0x0069_e390, search::first_word_at_94(e, request));
+        if typed_call!(
+            FAMILY,
+            0x0069_e390,
+            super::search::first_word_at_94(e, request)
+        ) != 0
+        {
+            let avoid_nodes = typed_call!(
+                FAMILY,
+                0x0069_e390,
+                super::search::first_word_at_94(e, request)
+            );
             cost = e
                 .call(AVOID_COST_FOR_POINT, &args![avoid_nodes, center])
                 .f32();

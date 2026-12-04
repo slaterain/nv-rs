@@ -3,10 +3,8 @@
 //! between two navmesh infos, the virtual-node add, the solution update and reset, and the
 //! current-node array helpers.
 
-use super::obstacle;
-
 use super::layout::{PathingLocation, SimpleArray, SimpleArrayImage};
-use super::{builder_run, location, search, FAMILY};
+use super::FAMILY;
 use crate::image;
 use engine_core::ptr::{Inline, Ptr};
 use engine_core::typed::leaf;
@@ -87,28 +85,28 @@ fn origin(e: &mut Engine, this: Ptr<PathBuilder>) -> Ptr<PathingLocation> {
 /// The request's destination `PathingLocation` (`PathingRequest::Destination`, at +0x34).
 fn destination(e: &mut Engine, this: Ptr<PathBuilder>) -> Ptr<PathingLocation> {
     let request = e.get(this, PathBuilder::request);
-    Ptr::new(typed_call!(FAMILY, 0x006a_9540, search::at_34(e, request)))
+    Ptr::new(typed_call!(
+        FAMILY,
+        0x006a_9540,
+        super::search::at_34(e, request)
+    ))
 }
 
 /// Both ends have a best navmesh info.
 fn both_have_nav_mesh_info(e: &mut Engine, this: Ptr<PathBuilder>) -> bool {
     let from = origin(e, this);
-    if typed_call!(FAMILY, 0x006d_d540, location::best_info(e, from)) == 0 {
+    if e.call(0x006d_d540, &args![from]).u32() == 0 {
         return false;
     }
     let to = destination(e, this);
-    typed_call!(FAMILY, 0x006d_d540, location::best_info(e, to)) != 0
+    e.call(0x006d_d540, &args![to]).u32() != 0
 }
 
 // Typed from 006c8d00
 /// A scalar deleting destructor: runs `006c7e00` on `this` and frees it with `operator delete`
 /// when bit 0 of `flags` is set. Returns `this` (`thiscall(this, flags) -> this`).
 pub fn builder_delete(e: &mut Engine, this: Ptr<PathBuilder>, flags: u32) -> Ptr<PathBuilder> {
-    typed_call!(
-        FAMILY,
-        0x006c_7e00,
-        obstacle::operation_dtor(e, this.cast())
-    );
+    e.call(0x006c_7e00, &args![this.cast::<()>()]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -178,31 +176,23 @@ pub fn filter_new(e: &mut Engine, this: Ptr) -> Ptr {
 /// `006ca0e0(this, 0, 0)` (`thiscall(this) -> bool`).
 pub fn prepare(e: &mut Engine, this: Ptr<PathBuilder>) -> bool {
     let from = origin(e, this);
-    typed_call!(FAMILY, 0x006d_dbe0, location::clear_triangle(e, from));
+    e.call(0x006d_dbe0, &args![from]);
     let to = destination(e, this);
-    typed_call!(FAMILY, 0x006d_dbe0, location::clear_triangle(e, to));
+    e.call(0x006d_dbe0, &args![to]);
     let filter = this.at(PathBuilder::water_filter);
     let solution = e.get(this, PathBuilder::solution);
     if e.call(VIRTUAL_NODE_COUNT, &args![solution]).u32() == 0 {
         let mut from_info = 0u32;
         let mut to_info = 0u32;
         let from = origin(e, this);
-        if typed_call!(
-            FAMILY,
-            0x006d_d6f0,
-            location::resolve_info(e, from, filter.addr())
-        ) {
+        if e.call(0x006d_d6f0, &args![from, filter.addr()]).bool() {
             let from = origin(e, this);
-            from_info = typed_call!(FAMILY, 0x006d_d540, location::best_info(e, from));
+            from_info = e.call(0x006d_d540, &args![from]).u32();
         }
         let to = destination(e, this);
-        if typed_call!(
-            FAMILY,
-            0x006d_d6f0,
-            location::resolve_info(e, to, filter.addr())
-        ) {
+        if e.call(0x006d_d6f0, &args![to, filter.addr()]).bool() {
             let to = destination(e, this);
-            to_info = typed_call!(FAMILY, 0x006d_d540, location::best_info(e, to));
+            to_info = e.call(0x006d_d540, &args![to]).u32();
         }
         if !typed_call!(
             FAMILY,
@@ -216,17 +206,9 @@ pub fn prepare(e: &mut Engine, this: Ptr<PathBuilder>) -> bool {
         }
     } else {
         let from = origin(e, this);
-        typed_call!(
-            FAMILY,
-            0x006d_d6f0,
-            location::resolve_info(e, from, filter.addr())
-        );
+        e.call(0x006d_d6f0, &args![from, filter.addr()]);
         let to = destination(e, this);
-        typed_call!(
-            FAMILY,
-            0x006d_d6f0,
-            location::resolve_info(e, to, filter.addr())
-        );
+        e.call(0x006d_d6f0, &args![to, filter.addr()]);
     }
     e.call(BUILDER_STEP, &args![this, 0u32, 0u32]).bool()
 }
@@ -274,19 +256,19 @@ pub fn build_between_infos(
     }
 
     let from = origin(e, this);
-    if typed_call!(FAMILY, 0x0044_1110, location::world_space(e, from)) != 0 {
+    if typed_call!(FAMILY, 0x0044_1110, super::location::world_space(e, from)) != 0 {
         let from = origin(e, this);
-        let from_space = typed_call!(FAMILY, 0x0044_1110, location::world_space(e, from));
+        let from_space = typed_call!(FAMILY, 0x0044_1110, super::location::world_space(e, from));
         let to = destination(e, this);
-        let to_space = typed_call!(FAMILY, 0x0044_1110, location::world_space(e, to));
+        let to_space = typed_call!(FAMILY, 0x0044_1110, super::location::world_space(e, to));
         if from_space == to_space && both_have_nav_mesh_info(e, this) {
             return false;
         }
     } else {
         let from = origin(e, this);
-        let from_cell = typed_call!(FAMILY, 0x006d_d4f0, location::cell(e, from));
+        let from_cell = typed_call!(FAMILY, 0x006d_d4f0, super::location::cell(e, from));
         let to = destination(e, this);
-        let to_cell = typed_call!(FAMILY, 0x006d_d4f0, location::cell(e, to));
+        let to_cell = typed_call!(FAMILY, 0x006d_d4f0, super::location::cell(e, to));
         if from_cell == to_cell && both_have_nav_mesh_info(e, this) {
             return false;
         }
@@ -312,7 +294,7 @@ pub fn add_virtual_node(e: &mut Engine, this: Ptr<PathingSolution>, location: Pt
         typed_call!(
             FAMILY,
             0x006f_4d00,
-            location::virtual_node_from_location(e, Ptr::new(node), location.cast())
+            super::location::virtual_node_from_location(e, Ptr::new(node), location.cast())
         );
     }
     index
@@ -337,7 +319,7 @@ pub fn update_from_node(e: &mut Engine, this: Ptr<PathBuilder>, index: u32, poin
         let found = typed_call!(
             FAMILY,
             0x006c_9fc0,
-            builder_run::find_virtual_node_run(e, this.cast(), index as i32, first, last)
+            super::builder_run::find_virtual_node_run(e, this.cast(), index as i32, first, last)
         );
         let solution = e.get(this, PathBuilder::solution);
         if !found {
@@ -360,7 +342,7 @@ pub fn update_from_node(e: &mut Engine, this: Ptr<PathBuilder>, index: u32, poin
         if typed_call!(
             FAMILY,
             0x0044_1110,
-            location::world_space(e, solution.cast())
+            super::location::world_space(e, solution.cast())
         ) as i32
             >= last_index
         {
@@ -372,23 +354,21 @@ pub fn update_from_node(e: &mut Engine, this: Ptr<PathBuilder>, index: u32, poin
             let node = typed_call!(
                 FAMILY,
                 0x006e_78b0,
-                search::solution_node(e, solution.cast(), index)
+                super::search::solution_node(e, solution.cast(), index)
             );
             let info = e.call(NODE_LOCATION, &args![node]).u32();
-            typed_call!(
-                FAMILY,
+            e.call(
                 0x006d_d0d0,
-                location::new_from_location(
-                    e,
-                    location.cast(),
+                &args![
+                    location.cast::<()>(),
                     point.addr(),
                     Ptr::<PathingLocation>::new(info)
-                )
+                ],
             );
             let node = typed_call!(
                 FAMILY,
                 0x006e_78b0,
-                search::solution_node(e, solution.cast(), index)
+                super::search::solution_node(e, solution.cast(), index)
             );
             e.call(VIRTUAL_NODE_SET_LOCATION, &args![node, location]);
             let count = e.call(SOLUTION_NODE_COUNT, &args![solution]).u32();
@@ -400,7 +380,12 @@ pub fn update_from_node(e: &mut Engine, this: Ptr<PathBuilder>, index: u32, poin
                 e.call(LOCATION_DESTROY, &args![location]);
                 return -1;
             }
-            if typed_call!(FAMILY, 0x006b_05d0, search::byte_at_40(e, solution.cast())) != 0 {
+            if typed_call!(
+                FAMILY,
+                0x006b_05d0,
+                super::search::byte_at_40(e, solution.cast())
+            ) != 0
+            {
                 e.call(LOCATION_DESTROY, &args![location]);
                 return -1;
             }
@@ -468,7 +453,7 @@ pub fn reset_nodes(e: &mut Engine, this: Ptr<PathBuilder>, index: u32) -> i32 {
         if !typed_call!(
             FAMILY,
             0x006c_9fc0,
-            builder_run::find_virtual_node_run(e, this.cast(), index as i32, first, last)
+            super::builder_run::find_virtual_node_run(e, this.cast(), index as i32, first, last)
         ) {
             return 0;
         }
@@ -481,14 +466,10 @@ pub fn reset_nodes(e: &mut Engine, this: Ptr<PathBuilder>, index: u32) -> i32 {
             let node = typed_call!(
                 FAMILY,
                 0x006e_78b0,
-                search::solution_node(e, solution.cast(), i)
+                super::search::solution_node(e, solution.cast(), i)
             );
             let location = e.call(NODE_LOCATION, &args![node]).u32();
-            typed_call!(
-                FAMILY,
-                0x006d_dbe0,
-                location::clear_triangle(e, Ptr::<PathingLocation>::new(location))
-            );
+            e.call(0x006d_dbe0, &args![Ptr::<PathingLocation>::new(location)]);
             i = i.wrapping_add(1);
         }
         let mut j = e.mem.u32(first) as i32;
@@ -497,7 +478,7 @@ pub fn reset_nodes(e: &mut Engine, this: Ptr<PathBuilder>, index: u32) -> i32 {
             let node = typed_call!(
                 FAMILY,
                 0x006e_78b0,
-                search::solution_node(e, solution.cast(), j as u32)
+                super::search::solution_node(e, solution.cast(), j as u32)
             );
             e.call(VIRTUAL_NODE_REFRESH, &args![node]);
             j = j.wrapping_add(1);

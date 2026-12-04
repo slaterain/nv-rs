@@ -10,10 +10,7 @@ use super::builder_build::{
 };
 use super::layout::{MeshEdge, SimpleArray};
 use super::pathbuilder::PathBuilder;
-use super::{
-    builder_nodes, builder_segments, geometry, location, navmesh, navsearch, point, pov,
-    pov_search_misc, search, smoother, FAMILY,
-};
+use super::FAMILY;
 use engine_core::abi::{Ret, RetVal};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
@@ -119,7 +116,7 @@ pub fn within_reach(e: &mut Engine, reach: f32, offset: u32) -> bool {
     let planar = f64::from(typed_call!(
         FAMILY,
         0x0059_5c80,
-        point::length_xy_squared(e, Ptr::new(offset))
+        super::point::length_xy_squared(e, Ptr::new(offset))
     ));
     let inside = f64::from(reach) * f64::from(reach) > planar;
     if !inside {
@@ -129,7 +126,7 @@ pub fn within_reach(e: &mut Engine, reach: f32, offset: u32) -> bool {
     let absolute = f64::from(typed_call!(
         FAMILY,
         0x0040_8840,
-        point::abs(e, f32::from_bits(height))
+        super::point::abs(e, f32::from_bits(height))
     ));
     absolute < e.global::<f64>(HEIGHT_HIGH)
 }
@@ -140,7 +137,7 @@ pub fn node_reach(e: &mut Engine, request: u32, node: u32) -> f32 {
     if typed_call!(
         FAMILY,
         0x006c_a0c0,
-        builder_nodes::virtual_node_is_door(e, node)
+        super::builder_nodes::virtual_node_is_door(e, node)
     ) {
         f32::from_bits(float_constant_bits(e, DOOR_REACH))
     } else {
@@ -151,7 +148,11 @@ pub fn node_reach(e: &mut Engine, request: u32, node: u32) -> f32 {
 /// Whether the point of `location` is below the ground height (`TES`, `0045cbc0`) of its cell
 /// plus the ground offset.
 fn below_ground(e: &mut Engine, location: u32, point_out: u32, height_out: u32) -> bool {
-    let cell = typed_call!(FAMILY, 0x006d_d4f0, location::cell(e, Ptr::new(location)));
+    let cell = typed_call!(
+        FAMILY,
+        0x006d_d4f0,
+        super::location::cell(e, Ptr::new(location))
+    );
     let point = location_point(e, location, point_out);
     let tes = e.global::<u32>(TES_POINTER);
     let ground =
@@ -175,7 +176,7 @@ pub fn direct_line(e: &mut Engine, this: Ptr<PathBuilder>, start: u32, goal: u32
         let radius = typed_call!(
             FAMILY,
             0x0069_ef80,
-            search::request_radius(e, Ptr::new(req))
+            super::search::request_radius(e, Ptr::new(req))
         );
         let setting = e.call(SETTING_FLOAT_ADDRESS, &args![SETTING_RADIUS]).u32();
         let large = f64::from(e.mem.f32(setting)) < radius;
@@ -194,7 +195,7 @@ pub fn direct_line(e: &mut Engine, this: Ptr<PathBuilder>, start: u32, goal: u32
             typed_call!(
                 FAMILY,
                 0x0069_f920,
-                pov_search_misc::append_node(e, Ptr::new(sol), start, POINT)
+                super::pov_search_misc::append_node(e, Ptr::new(sol), start, POINT)
             );
             return true;
         }
@@ -203,7 +204,7 @@ pub fn direct_line(e: &mut Engine, this: Ptr<PathBuilder>, start: u32, goal: u32
         typed_call!(
             FAMILY,
             0x0043_9ef0,
-            point::subtract(
+            super::point::subtract(
                 e,
                 Ptr::new(goal_point),
                 Ptr::new(f.at(-0x7c)),
@@ -213,7 +214,7 @@ pub fn direct_line(e: &mut Engine, this: Ptr<PathBuilder>, start: u32, goal: u32
         let radius = typed_call!(
             FAMILY,
             0x0069_ef80,
-            search::request_radius(e, Ptr::new(req))
+            super::search::request_radius(e, Ptr::new(req))
         ) as f32;
         let cross = e
             .call(POINT3_UNIT_CROSS, &[f.at(-0x7c), f.at(-0x120), AXIS])
@@ -263,7 +264,7 @@ pub fn direct_line(e: &mut Engine, this: Ptr<PathBuilder>, start: u32, goal: u32
         typed_call!(
             FAMILY,
             0x0069_f920,
-            pov_search_misc::append_node(e, Ptr::new(sol), start, POINT)
+            super::pov_search_misc::append_node(e, Ptr::new(sol), start, POINT)
         );
         for location in built.iter().rev() {
             e.call(LOCATION_DESTRUCT, &args![*location]);
@@ -314,7 +315,7 @@ pub fn run_navmesh_search(
         if !typed_call!(
             FAMILY,
             0x006d_d640,
-            location::mesh_and_triangle(
+            super::location::mesh_and_triangle(
                 e,
                 Ptr::new(start),
                 Ptr::new(start_holder),
@@ -333,7 +334,7 @@ pub fn run_navmesh_search(
         if !typed_call!(
             FAMILY,
             0x006d_d640,
-            location::mesh_and_triangle(
+            super::location::mesh_and_triangle(
                 e,
                 Ptr::new(goal),
                 Ptr::new(goal_holder),
@@ -352,7 +353,7 @@ pub fn run_navmesh_search(
         typed_call!(
             FAMILY,
             0x006a_6a40,
-            search::nav_search_new(e, Ptr::new(search))
+            super::search::nav_search_new(e, Ptr::new(search))
         );
         typed_call!(
             FAMILY,
@@ -408,7 +409,7 @@ pub fn smooth(
             && typed_call!(
                 FAMILY,
                 0x0069_ef80,
-                search::request_radius(e, Ptr::new(req))
+                super::search::request_radius(e, Ptr::new(req))
             ) > e.global::<f64>(LARGE_RADIUS)
         {
             let handles = f.at(-0x2118);
@@ -420,19 +421,19 @@ pub fn smooth(
                 let handle = typed_call!(
                     FAMILY,
                     0x006b_3160,
-                    search::entry_14(e, Ptr::<SimpleArray>::new(path_triangles), index)
+                    super::search::entry_14(e, Ptr::<SimpleArray>::new(path_triangles), index)
                 );
                 let triangle = u32::from(e.mem.u16(handle + HANDLE_TRIANGLE));
                 let handle = typed_call!(
                     FAMILY,
                     0x006b_3160,
-                    search::entry_14(e, Ptr::<SimpleArray>::new(path_triangles), index)
+                    super::search::entry_14(e, Ptr::<SimpleArray>::new(path_triangles), index)
                 );
                 let navmesh = e.mem.u32(handle);
                 let made = typed_call!(
                     FAMILY,
                     0x0069_a660,
-                    pov::triangle_ref_set(
+                    super::pov::triangle_ref_set(
                         e,
                         Ptr::<MeshEdge>::new(f.at(-0x42ec)),
                         navmesh,
@@ -447,7 +448,7 @@ pub fn smooth(
             typed_call!(
                 FAMILY,
                 0x0069_e110,
-                pov::pov_search_new(e, Ptr::new(search))
+                super::pov::pov_search_new(e, Ptr::new(search))
             );
             let sol = solution(e, this);
             let found = e
@@ -482,7 +483,7 @@ pub fn smooth(
             typed_call!(
                 FAMILY,
                 0x006e_d220,
-                smoother::smoother_dtor_d220(e, Ptr::new(smoother))
+                super::smoother::smoother_dtor_d220(e, Ptr::new(smoother))
             );
             return smoothed;
         }
@@ -490,7 +491,7 @@ pub fn smooth(
         typed_call!(
             FAMILY,
             0x006a_d4c0,
-            navsearch::pov_search_new(e, Ptr::new(smoother))
+            super::navsearch::pov_search_new(e, Ptr::new(smoother))
         );
         let goal_point = location_point(e, goal, f.at(-0x4318));
         let start_point = location_point(e, start, f.at(-0x4324));
@@ -567,7 +568,7 @@ pub fn closest_triangle_point(
             if typed_call!(
                 FAMILY,
                 0x0069_ad00,
-                navmesh::resolve(e, Ptr::new(info), Ptr::new(holder))
+                super::navmesh::resolve(e, Ptr::new(info), Ptr::new(holder))
             ) {
                 let radius = e.call(REQUEST_TARGET_RADIUS, &args![req]).f32();
                 let point = location_point(e, location, f.at(-0x78));
@@ -592,7 +593,7 @@ pub fn closest_triangle_point(
                     typed_call!(
                         FAMILY,
                         0x0068_f040,
-                        navmesh::edge_vertices(
+                        super::navmesh::edge_vertices(
                             e,
                             Ptr::new(navmesh),
                             Ptr::new(f.at(-0x5c)),
@@ -605,7 +606,7 @@ pub fn closest_triangle_point(
                     typed_call!(
                         FAMILY,
                         0x0055_8220,
-                        navmesh::center(
+                        super::navmesh::center(
                             e,
                             Ptr::new(navmesh),
                             Ptr::new(f.at(-0x54)),
@@ -618,7 +619,7 @@ pub fn closest_triangle_point(
                     let center = typed_call!(
                         FAMILY,
                         0x0055_8220,
-                        navmesh::center(
+                        super::navmesh::center(
                             e,
                             Ptr::new(navmesh),
                             Ptr::new(f.at(-0x84)),
@@ -632,7 +633,7 @@ pub fn closest_triangle_point(
                     if typed_call!(
                         FAMILY,
                         0x006b_a100,
-                        geometry::crossing_at(
+                        super::geometry::crossing_at(
                             e,
                             Ptr::new(point),
                             Ptr::new(center),
@@ -645,7 +646,7 @@ pub fn closest_triangle_point(
                         let toward = typed_call!(
                             FAMILY,
                             0x0043_9ef0,
-                            point::subtract(
+                            super::point::subtract(
                                 e,
                                 Ptr::new(f.at(-0x54)),
                                 Ptr::new(f.at(-0x9c)),
@@ -659,14 +660,14 @@ pub fn closest_triangle_point(
                         typed_call!(
                             FAMILY,
                             0x0063_c8a0,
-                            point::add_to(e, Ptr::new(f.at(-0x68)), Ptr::new(scaled))
+                            super::point::add_to(e, Ptr::new(f.at(-0x68)), Ptr::new(scaled))
                         );
                     }
                     let point = location_point(e, location, f.at(-0xb4));
                     let offset = typed_call!(
                         FAMILY,
                         0x0043_9ef0,
-                        point::subtract(
+                        super::point::subtract(
                             e,
                             Ptr::new(f.at(-0x68)),
                             Ptr::new(f.at(-0xc0)),
@@ -677,7 +678,7 @@ pub fn closest_triangle_point(
                     let distance = typed_call!(
                         FAMILY,
                         0x004a_7290,
-                        point::length_squared(e, Ptr::new(offset))
+                        super::point::length_squared(e, Ptr::new(offset))
                     );
                     e.mem.set_f32(f.at(-0x6c), distance);
                     if e.mem.f32(best_distance) > e.mem.f32(f.at(-0x6c)) {
@@ -708,7 +709,7 @@ pub fn closest_triangle_point(
         typed_call!(
             FAMILY,
             0x006d_cce0,
-            location::assign(e, Ptr::new(out), Ptr::new(made))
+            super::location::assign(e, Ptr::new(out), Ptr::new(made))
         );
         e.call(LOCATION_DESTRUCT, &args![local]);
         e.call(INFO_LIST_DESTRUCT, &args![list]);
@@ -751,7 +752,7 @@ fn edge_point(
     typed_call!(
         FAMILY,
         0x0068_f0c0,
-        navmesh::edge_points(
+        super::navmesh::edge_points(
             e,
             Ptr::new(navmesh),
             triangle as u16,
@@ -768,7 +769,7 @@ fn edge_point(
     typed_call!(
         FAMILY,
         0x0055_8220,
-        navmesh::center(
+        super::navmesh::center(
             e,
             Ptr::new(navmesh),
             Ptr::new(f.at(center)),
@@ -786,7 +787,7 @@ fn edge_point(
     let sum = typed_call!(
         FAMILY,
         0x0043_9e90,
-        point::add(
+        super::point::add(
             e,
             Ptr::new(f.at(vertices[0])),
             Ptr::new(f.at(temporaries[1])),
@@ -803,7 +804,7 @@ fn edge_point(
     typed_call!(
         FAMILY,
         0x0043_9e90,
-        point::add(
+        super::point::add(
             e,
             Ptr::new(scaled_sum),
             Ptr::new(result),
@@ -831,7 +832,7 @@ fn find_near_edge(
     let offset = typed_call!(
         FAMILY,
         0x0043_9ef0,
-        point::subtract(
+        super::point::subtract(
             e,
             Ptr::new(point),
             Ptr::new(f.at(slots[1])),
@@ -839,7 +840,11 @@ fn find_near_edge(
         )
     )
     .addr();
-    let distance = typed_call!(FAMILY, 0x0045_7990, point::length(e, Ptr::new(offset)));
+    let distance = typed_call!(
+        FAMILY,
+        0x0045_7990,
+        super::point::length(e, Ptr::new(offset))
+    );
     e.mem.set_f32(f.at(-0x1c), distance);
     e.mem.set_u16(f.at(-0x14), 0xffff);
     e.mem.set_i32(f.at(-0x18), -1);
@@ -884,15 +889,19 @@ fn closest_portal_triangle(
         let shape = typed_call!(
             FAMILY,
             0x0055_82f0,
-            navmesh::triangle(e, Ptr::new(navmesh), triangle as u16)
+            super::navmesh::triangle(e, Ptr::new(navmesh), triangle as u16)
         )
         .addr();
         if typed_call!(
             FAMILY,
             0x0069_ef80,
-            search::request_radius(e, Ptr::new(request))
+            super::search::request_radius(e, Ptr::new(request))
         ) > e.global::<f64>(LARGE_RADIUS)
-            && typed_call!(FAMILY, 0x0069_3b90, navmesh::flag_10(e, Ptr::new(shape)))
+            && typed_call!(
+                FAMILY,
+                0x0069_3b90,
+                super::navmesh::flag_10(e, Ptr::new(shape))
+            )
         {
             index += 1;
             continue;
@@ -903,7 +912,7 @@ fn closest_portal_triangle(
         typed_call!(
             FAMILY,
             0x0055_8220,
-            navmesh::center(
+            super::navmesh::center(
                 e,
                 Ptr::new(navmesh),
                 Ptr::new(f.at(slots[0])),
@@ -915,7 +924,7 @@ fn closest_portal_triangle(
         let offset = typed_call!(
             FAMILY,
             0x0043_9ef0,
-            point::subtract(
+            super::point::subtract(
                 e,
                 Ptr::new(f.at(slots[0])),
                 Ptr::new(f.at(slots[2])),
@@ -923,7 +932,11 @@ fn closest_portal_triangle(
             )
         )
         .addr();
-        let distance = typed_call!(FAMILY, 0x0045_7990, point::length(e, Ptr::new(offset)));
+        let distance = typed_call!(
+            FAMILY,
+            0x0045_7990,
+            super::point::length(e, Ptr::new(offset))
+        );
         if e.mem.f32(f.at(slots[3])) > distance {
             best = word_element(e, portals, index);
         }
@@ -958,7 +971,7 @@ pub fn entry_location(
         if !typed_call!(
             FAMILY,
             0x0069_ad00,
-            navmesh::resolve(e, Ptr::new(info), Ptr::new(holder))
+            super::navmesh::resolve(e, Ptr::new(info), Ptr::new(holder))
         ) {
             e.call(NAV_HOLDER_RELEASE, &args![holder]);
             return false;
@@ -966,7 +979,7 @@ pub fn entry_location(
         if typed_call!(
             FAMILY,
             0x006c_ac70,
-            builder_segments::node_has_flag_2(e, node)
+            super::builder_segments::node_has_flag_2(e, node)
         ) {
             let location = node_location(e, node);
             let info = e
@@ -993,7 +1006,7 @@ pub fn entry_location(
             typed_call!(
                 FAMILY,
                 0x0068_f0c0,
-                navmesh::edge_points(
+                super::navmesh::edge_points(
                     e,
                     Ptr::new(navmesh),
                     triangle as u16,
@@ -1006,10 +1019,19 @@ pub fn entry_location(
             typed_call!(
                 FAMILY,
                 0x0055_8220,
-                navmesh::center(e, Ptr::new(navmesh), Ptr::new(f.at(-0x28)), triangle as u16)
+                super::navmesh::center(
+                    e,
+                    Ptr::new(navmesh),
+                    Ptr::new(f.at(-0x28)),
+                    triangle as u16
+                )
             );
             let navmesh = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, holder));
-            let info = typed_call!(FAMILY, 0x0068_efb0, navmesh::info(e, Ptr::new(navmesh)));
+            let info = typed_call!(
+                FAMILY,
+                0x0068_efb0,
+                super::navmesh::info(e, Ptr::new(navmesh))
+            );
             let center_weight = float_constant_bits(e, CENTER_WEIGHT);
             let scaled_center = e
                 .call(
@@ -1021,7 +1043,7 @@ pub fn entry_location(
             let sum = typed_call!(
                 FAMILY,
                 0x0043_9e90,
-                point::add(
+                super::point::add(
                     e,
                     Ptr::new(f.at(-0x40)),
                     Ptr::new(f.at(-0xd0)),
@@ -1035,7 +1057,7 @@ pub fn entry_location(
             let point = typed_call!(
                 FAMILY,
                 0x0043_9e90,
-                point::add(
+                super::point::add(
                     e,
                     Ptr::new(scaled_sum),
                     Ptr::new(f.at(-0xf4)),
@@ -1053,7 +1075,7 @@ pub fn entry_location(
             typed_call!(
                 FAMILY,
                 0x006d_cce0,
-                location::assign(e, Ptr::new(out), Ptr::new(made))
+                super::location::assign(e, Ptr::new(out), Ptr::new(made))
             );
             e.call(LOCATION_DESTRUCT, &args![local]);
             e.call(NAV_HOLDER_RELEASE, &args![holder]);
@@ -1095,7 +1117,7 @@ pub fn entry_location(
         let center = typed_call!(
             FAMILY,
             0x0055_8220,
-            navmesh::center(
+            super::navmesh::center(
                 e,
                 Ptr::new(navmesh),
                 Ptr::new(f.at(-0x144)),
@@ -1113,7 +1135,7 @@ pub fn entry_location(
         typed_call!(
             FAMILY,
             0x006d_cce0,
-            location::assign(e, Ptr::new(out), Ptr::new(made))
+            super::location::assign(e, Ptr::new(out), Ptr::new(made))
         );
         e.call(LOCATION_DESTRUCT, &args![local]);
         e.call(PORTAL_ARRAY_DESTRUCT, &args![portals]);
@@ -1163,7 +1185,7 @@ pub fn exit_location(
         if !typed_call!(
             FAMILY,
             0x0069_ad00,
-            navmesh::resolve(e, Ptr::new(info), Ptr::new(holder))
+            super::navmesh::resolve(e, Ptr::new(info), Ptr::new(holder))
         ) {
             e.call(NAV_HOLDER_RELEASE, &args![holder]);
             return false;
@@ -1171,7 +1193,7 @@ pub fn exit_location(
         if typed_call!(
             FAMILY,
             0x006c_ac70,
-            builder_segments::node_has_flag_2(e, node)
+            super::builder_segments::node_has_flag_2(e, node)
         ) {
             let location = node_location(e, node);
             let info = e
@@ -1198,7 +1220,11 @@ pub fn exit_location(
             lift_to_ground(e, holder, point, f.at(-0x50));
             let triangle = u32::from(e.mem.u16(f.at(-0x14)));
             let navmesh = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, holder));
-            let info = typed_call!(FAMILY, 0x0068_efb0, navmesh::info(e, Ptr::new(navmesh)));
+            let info = typed_call!(
+                FAMILY,
+                0x0068_efb0,
+                super::navmesh::info(e, Ptr::new(navmesh))
+            );
             let local = f.at(-0x108);
             let made = e
                 .call(
@@ -1209,7 +1235,7 @@ pub fn exit_location(
             typed_call!(
                 FAMILY,
                 0x006d_cce0,
-                location::assign(e, Ptr::new(out), Ptr::new(made))
+                super::location::assign(e, Ptr::new(out), Ptr::new(made))
             );
             e.call(LOCATION_DESTRUCT, &args![local]);
             e.call(NAV_HOLDER_RELEASE, &args![holder]);
@@ -1247,7 +1273,7 @@ pub fn exit_location(
         typed_call!(
             FAMILY,
             0x0055_8220,
-            navmesh::center(e, Ptr::new(navmesh), Ptr::new(f.at(-0x90)), triangle as u16)
+            super::navmesh::center(e, Ptr::new(navmesh), Ptr::new(f.at(-0x90)), triangle as u16)
         );
         lift_to_ground(e, holder, f.at(-0x90), f.at(-0x94));
         let location = node_location(e, node);
@@ -1264,7 +1290,7 @@ pub fn exit_location(
         typed_call!(
             FAMILY,
             0x006d_cce0,
-            location::assign(e, Ptr::new(out), Ptr::new(made))
+            super::location::assign(e, Ptr::new(out), Ptr::new(made))
         );
         e.call(LOCATION_DESTRUCT, &args![local]);
         e.call(PORTAL_ARRAY_DESTRUCT, &args![portals]);

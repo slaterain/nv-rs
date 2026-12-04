@@ -923,23 +923,25 @@ pub fn map_menu_calculate_player_marker_space(
                 || e.call(REFERENCE_SKIPPED, &args![marker]).bool();
             if !skip {
                 e.call(ADJUST_MAP_MARKER_COORD, &args![marker, point, 1u32]);
-                let made = typed_call!(
-                    pathing::FAMILY,
-                    0x006d_cea0,
-                    pathing::location::new_at_world_space(e, Ptr::new(temporary), point, marker)
-                );
+                let made = e
+                    .call(
+                        0x006d_cea0,
+                        &args![Ptr::<()>::new(temporary), point, marker],
+                    )
+                    .u32();
                 typed_call!(
                     pathing::FAMILY,
                     0x006d_cce0,
-                    pathing::location::assign(e, Ptr::new(location), made)
+                    pathing::location::assign(
+                        e,
+                        Ptr::new(location),
+                        Ptr::<pathing::layout::PathingLocation>::new(made)
+                    )
                 );
                 e.call(PATHING_LOCATION_DESTRUCT, &args![temporary]);
                 let root = field(e, at, ROOT_SPACE);
-                if typed_call!(
-                    pathing::FAMILY,
-                    0x006d_e250,
-                    pathing::location::resolve_by_position(e, Ptr::new(location))
-                ) && root != 0
+                if e.call(0x006d_e250, &args![Ptr::<()>::new(location)]).bool()
+                    && root != 0
                     && marker != 0
                     && texts_agree(e, at, marker)
                 {

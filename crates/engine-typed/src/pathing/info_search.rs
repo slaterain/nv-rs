@@ -10,7 +10,7 @@
 //! exe's `double`s (0.1, 3.0) are one operation each, taken as a `double` and rounded once to a float.
 
 use super::layout::{AStarQueue, NavMeshInfo, SortNode};
-use super::{double_global, navmesh, point, real, search, FAMILY};
+use super::{double_global, real, FAMILY};
 use crate::culling::layout::NiPoint3;
 use crate::native::{float_precision, to_float, Real};
 use crate::{dispatch, extra_data, process};
@@ -129,7 +129,7 @@ pub fn node_ctor(e: &mut Engine, this: Ptr) -> Ptr {
 /// A new `AStarNode` from the node heap (0x24 bytes through `006a1f90`), constructed (`006b96c0`)
 /// unless the allocation failed.
 pub fn node_new(e: &mut Engine, heap: Ptr) -> u32 {
-    let block = typed_call!(FAMILY, 0x006a_1f90, search::scrap_new(e, 0x24, heap));
+    let block = typed_call!(FAMILY, 0x006a_1f90, super::search::scrap_new(e, 0x24, heap));
     if block != 0 {
         typed_call!(FAMILY, 0x006b_96c0, node_ctor(e, Ptr::new(block))).addr()
     } else {
@@ -170,7 +170,7 @@ pub fn queue_insert(e: &mut Engine, this: Ptr, node: Ptr) {
     let index = typed_call!(
         FAMILY,
         0x006f_4790,
-        search::scaled_cost(e, this, node.cast())
+        super::search::scaled_cost(e, this, node.cast())
     );
     let mut slot = this
         .addr()
@@ -180,12 +180,12 @@ pub fn queue_insert(e: &mut Engine, this: Ptr, node: Ptr) {
         let there = f64::from(typed_call!(
             FAMILY,
             0x006b_9710,
-            search::sort_key(e, Ptr::<SortNode>::new(e.mem.u32(slot)))
+            super::search::sort_key(e, Ptr::<SortNode>::new(e.mem.u32(slot)))
         ));
         let fitness = f64::from(typed_call!(
             FAMILY,
             0x006b_9710,
-            search::sort_key(e, node.cast())
+            super::search::sort_key(e, node.cast())
         ));
         // FCOM; TEST AH,0x41; JNZ: stop when the fitness is below, equal or unordered to the node's.
         #[allow(clippy::neg_cmp_op_on_partial_ord)]
@@ -303,7 +303,7 @@ pub fn simple_array_ctor(e: &mut Engine, this: Ptr) -> Ptr {
     typed_call!(
         FAMILY,
         0x006b_3eb0,
-        search::init_vertices(e, this.cast(), 0, 0)
+        super::search::init_vertices(e, this.cast(), 0, 0)
     );
     this
 }
@@ -321,7 +321,7 @@ pub fn scrap_array_ctor(e: &mut Engine, this: Ptr) -> Ptr {
     typed_call!(
         FAMILY,
         0x006b_3eb0,
-        search::init_vertices(e, this.cast(), 0, 0)
+        super::search::init_vertices(e, this.cast(), 0, 0)
     );
     this
 }
@@ -349,12 +349,12 @@ pub fn astar_ctor(e: &mut Engine, this: Ptr) -> Ptr {
     typed_call!(
         FAMILY,
         0x006b_3de0,
-        search::slots_new(e, Ptr::new(base.wrapping_add(NODE_MAP)))
+        super::search::slots_new(e, Ptr::new(base.wrapping_add(NODE_MAP)))
     );
     typed_call!(
         FAMILY,
         0x006b_9470,
-        search::queue_new(e, Ptr::<AStarQueue>::new(base.wrapping_add(SEARCH_QUEUE)))
+        super::search::queue_new(e, Ptr::<AStarQueue>::new(base.wrapping_add(SEARCH_QUEUE)))
     );
     e.mem.set_u32(base.wrapping_add(BEST_NODE), 0);
     e.mem.set_u32(base.wrapping_add(LAST_SEARCHED_NODE), 0);
@@ -457,11 +457,14 @@ pub fn search(e: &mut Engine, this: Ptr) -> u32 {
                 let heuristic = typed_call!(
                     FAMILY,
                     0x006b_9130,
-                    search::second_float(e, Ptr::<SortNode>::new(node))
+                    super::search::second_float(e, Ptr::<SortNode>::new(node))
                 );
                 let best = Ptr::<SortNode>::new(e.mem.u32(base.wrapping_add(BEST_NODE)));
-                let best_heuristic =
-                    typed_call!(FAMILY, 0x006b_9130, search::second_float(e, best.cast()));
+                let best_heuristic = typed_call!(
+                    FAMILY,
+                    0x006b_9130,
+                    super::search::second_float(e, best.cast())
+                );
                 // FCOMPP; TEST AH,0x41; JZ: replace the best when its heuristic is above (ordered).
                 if best_heuristic > heuristic {
                     e.mem.set_u32(base.wrapping_add(BEST_NODE), node);
@@ -500,7 +503,7 @@ pub fn run(e: &mut Engine, this: Ptr, first: u32, second: u32, use_best: u8) -> 
     );
     let running = e.vcall(manager, TASKLET_SLOT, &args![thread]).u8();
     e.mem.set_u8(base.wrapping_add(RUNNING_IN_TASKLET), running);
-    let found = typed_call!(FAMILY, 0x006b_9180, self::search(e, this));
+    let found = typed_call!(FAMILY, 0x006b_9180, super::info_search::search(e, this));
     let (result, node) = if found != 0 {
         (true, found)
     } else if use_best != 0 {
@@ -532,14 +535,18 @@ fn distance(e: &mut Engine, to: u32, from: u32) -> f64 {
         let at = typed_call!(
             FAMILY,
             0x0043_9ef0,
-            point::subtract(
+            super::point::subtract(
                 e,
                 Ptr::<NiPoint3>::new(to),
                 scratch.cast(),
                 Ptr::<NiPoint3>::new(from)
             )
         );
-        f64::from(typed_call!(FAMILY, 0x0045_7990, point::length(e, at)))
+        f64::from(typed_call!(
+            FAMILY,
+            0x0045_7990,
+            super::point::length(e, at)
+        ))
     })
 }
 
@@ -771,7 +778,7 @@ fn add_door_connection(
     let other = typed_call!(
         FAMILY,
         0x0069_3d70,
-        navmesh::reference_by_id(e, Ptr::new(map), key)
+        super::navmesh::reference_by_id(e, Ptr::new(map), key)
     );
     if other == 0 || e.call(INFO_TEST, &args![other]).bool() {
         return;
@@ -804,7 +811,11 @@ fn add_door_connection(
             let made = e.mem.u32(local.addr());
             e.mem.set_u32(made.wrapping_add(NODE_DATA), other);
             let heuristic = if e.mem.u8(base.wrapping_add(SAME_SPACE)) != 0 {
-                let value = typed_call!(FAMILY, 0x006b_9130, search::second_float(e, node.cast()));
+                let value = typed_call!(
+                    FAMILY,
+                    0x006b_9130,
+                    super::search::second_float(e, node.cast())
+                );
                 to_float(value + value).to_bits()
             } else {
                 ONE_BITS
@@ -854,19 +865,19 @@ pub fn run_from_locations(
     if typed_call!(
         FAMILY,
         0x0069_0800,
-        navmesh::parent_world_space(e, Ptr::<NavMeshInfo>::new(start_mesh))
+        super::navmesh::parent_world_space(e, Ptr::<NavMeshInfo>::new(start_mesh))
     ) != 0
     {
         let start_space = typed_call!(
             FAMILY,
             0x0069_0800,
-            navmesh::parent_world_space(e, Ptr::<NavMeshInfo>::new(start_mesh))
+            super::navmesh::parent_world_space(e, Ptr::<NavMeshInfo>::new(start_mesh))
         );
         if start_space
             == typed_call!(
                 FAMILY,
                 0x0069_0800,
-                navmesh::parent_world_space(e, Ptr::<NavMeshInfo>::new(goal_mesh))
+                super::navmesh::parent_world_space(e, Ptr::<NavMeshInfo>::new(goal_mesh))
             )
         {
             e.mem.set_u8(base.wrapping_add(SAME_SPACE), 1);
@@ -878,14 +889,18 @@ pub fn run_from_locations(
             let at = typed_call!(
                 FAMILY,
                 0x0043_9ef0,
-                point::subtract(
+                super::point::subtract(
                     e,
                     Ptr::<NiPoint3>::new(base.wrapping_add(GOAL_LOCATION)),
                     difference.cast(),
                     Ptr::<NiPoint3>::new(mesh.wrapping_add(0x10))
                 )
             );
-            let length = f64::from(typed_call!(FAMILY, 0x0045_7990, point::length(e, at)));
+            let length = f64::from(typed_call!(
+                FAMILY,
+                0x0045_7990,
+                super::point::length(e, at)
+            ));
             // FMUL m64; FSTP dword: one operation with the `double`, stored.
             to_float(length * double_global(e, HEURISTIC_SCALE))
         })

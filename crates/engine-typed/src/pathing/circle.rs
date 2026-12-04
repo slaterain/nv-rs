@@ -10,7 +10,7 @@
 //! compare by their bits.
 
 use super::layout::{Arc, Point2, Point2Image, Sphere};
-use super::{float, point, pov, real, FAMILY};
+use super::{float, real, FAMILY};
 use crate::culling::layout::{NiPoint3, NiPoint3Image};
 use crate::image;
 use crate::native::{float_precision, to_float, Real};
@@ -127,12 +127,12 @@ pub fn add_offset(e: &mut Engine, this: Ptr<Segment>, offset: Ptr<NiPoint3>) {
     typed_call!(
         FAMILY,
         0x0063_c8a0,
-        point::add_to(e, this.at(Segment::start), offset)
+        super::point::add_to(e, this.at(Segment::start), offset)
     );
     typed_call!(
         FAMILY,
         0x0063_c8a0,
-        point::add_to(e, this.at(Segment::end), offset)
+        super::point::add_to(e, this.at(Segment::end), offset)
     );
 }
 
@@ -142,7 +142,7 @@ pub fn direction(e: &mut Engine, this: Ptr<Segment>, out: Ptr<NiPoint3>) -> Ptr<
     typed_call!(
         FAMILY,
         0x0043_9ef0,
-        point::subtract(e, this.at(Segment::end), out, this.at(Segment::start))
+        super::point::subtract(e, this.at(Segment::end), out, this.at(Segment::start))
     )
 }
 
@@ -160,8 +160,16 @@ pub fn random_in_triangle(
     e.with_stack(0x44, |e, frame| {
         let l = |x: u32| frame.addr() + 0x44 - x;
         let at = |x: u32| Ptr::<NiPoint3>::new(l(x));
-        typed_call!(FAMILY, 0x0043_9ef0, point::subtract(e, b, at(0x1c), a));
-        typed_call!(FAMILY, 0x0043_9ef0, point::subtract(e, c, at(0x10), a));
+        typed_call!(
+            FAMILY,
+            0x0043_9ef0,
+            super::point::subtract(e, b, at(0x1c), a)
+        );
+        typed_call!(
+            FAMILY,
+            0x0043_9ef0,
+            super::point::subtract(e, c, at(0x10), a)
+        );
         let mut s = to_float(e.call(RANDOM_FLOAT, &args![]).f64());
         let mut t = to_float(e.call(RANDOM_FLOAT, &args![]).f64());
         // `TEST AH,0x41; JNZ`: drawn again while the sum is above 1, at the thread's precision.
@@ -187,8 +195,16 @@ pub fn random_in_triangle(
             0x0045_bb20,
             crate::dispatch::math::times(e, at(0x1c), at(0x2c), s)
         );
-        typed_call!(FAMILY, 0x0043_9e90, point::add(e, a, at(0x38), at(0x2c)));
-        typed_call!(FAMILY, 0x0043_9e90, point::add(e, at(0x38), out, at(0x44)));
+        typed_call!(
+            FAMILY,
+            0x0043_9e90,
+            super::point::add(e, a, at(0x38), at(0x2c))
+        );
+        typed_call!(
+            FAMILY,
+            0x0043_9e90,
+            super::point::add(e, at(0x38), out, at(0x44))
+        );
     });
     out
 }
@@ -259,7 +275,7 @@ fn crossings<R: Real>(
         typed_call!(
             FAMILY,
             0x004a_0bd0,
-            point::negated(e, circle.cast(), center)
+            super::point::negated(e, circle.cast(), center)
         );
         typed_call!(
             FAMILY,
@@ -286,12 +302,12 @@ fn crossings<R: Real>(
             let fx = typed_call!(
                 FAMILY,
                 0x0040_8840,
-                point::abs(e, f32::from_bits(e.mem.u32(dir_x)))
+                super::point::abs(e, f32::from_bits(e.mem.u32(dir_x)))
             );
             let fy = typed_call!(
                 FAMILY,
                 0x0040_8840,
-                point::abs(e, f32::from_bits(e.mem.u32(dir_y)))
+                super::point::abs(e, f32::from_bits(e.mem.u32(dir_y)))
             );
             fy < fx
         };
@@ -332,7 +348,7 @@ fn crossings<R: Real>(
                 typed_call!(
                     FAMILY,
                     0x0069_85f0,
-                    pov::copy_pair(
+                    super::pov::copy_pair(
                         e,
                         Ptr::<Point2>::new(first + 4),
                         Ptr::<Point2>::new(l(0x64))
@@ -345,7 +361,7 @@ fn crossings<R: Real>(
                 let root = typed_call!(
                     FAMILY,
                     0x0040_19b0,
-                    point::root(e, f32::from_bits(e.mem.u32(disc)))
+                    super::point::root(e, f32::from_bits(e.mem.u32(disc)))
                 );
                 put(e, l(0x74), real(root));
                 put(e, l(0x70), mul(get(e, intercept), get(e, one_point)));
@@ -369,12 +385,12 @@ fn crossings<R: Real>(
                 typed_call!(
                     FAMILY,
                     0x0069_85f0,
-                    pov::copy_pair(e, Ptr::<Point2>::new(first + 4), Ptr::<Point2>::new(a))
+                    super::pov::copy_pair(e, Ptr::<Point2>::new(first + 4), Ptr::<Point2>::new(a))
                 );
                 typed_call!(
                     FAMILY,
                     0x0069_85f0,
-                    pov::copy_pair(e, Ptr::<Point2>::new(second + 4), Ptr::<Point2>::new(b))
+                    super::pov::copy_pair(e, Ptr::<Point2>::new(second + 4), Ptr::<Point2>::new(b))
                 );
                 t_of(e, first, 4, start_x, inverse);
                 t_of(e, second, 4, start_x, inverse);
@@ -415,7 +431,7 @@ fn crossings<R: Real>(
                 typed_call!(
                     FAMILY,
                     0x0069_85f0,
-                    pov::copy_pair(
+                    super::pov::copy_pair(
                         e,
                         Ptr::<Point2>::new(first + 4),
                         Ptr::<Point2>::new(l(0xac))
@@ -428,7 +444,7 @@ fn crossings<R: Real>(
                 let root = typed_call!(
                     FAMILY,
                     0x0040_19b0,
-                    point::root(e, f32::from_bits(e.mem.u32(disc)))
+                    super::point::root(e, f32::from_bits(e.mem.u32(disc)))
                 );
                 put(e, l(0xbc), real(root));
                 put(e, l(0xb8), mul(get(e, intercept), get(e, one_point)));
@@ -452,12 +468,12 @@ fn crossings<R: Real>(
                 typed_call!(
                     FAMILY,
                     0x0069_85f0,
-                    pov::copy_pair(e, Ptr::<Point2>::new(first + 4), Ptr::<Point2>::new(a))
+                    super::pov::copy_pair(e, Ptr::<Point2>::new(first + 4), Ptr::<Point2>::new(a))
                 );
                 typed_call!(
                     FAMILY,
                     0x0069_85f0,
-                    pov::copy_pair(e, Ptr::<Point2>::new(second + 4), Ptr::<Point2>::new(b))
+                    super::pov::copy_pair(e, Ptr::<Point2>::new(second + 4), Ptr::<Point2>::new(b))
                 );
                 t_of(e, first, 8, start_y, inverse);
                 t_of(e, second, 8, start_y, inverse);
@@ -496,7 +512,7 @@ fn crossings<R: Real>(
             typed_call!(
                 FAMILY,
                 0x0069_85f0,
-                pov::copy_pair(
+                super::pov::copy_pair(
                     e,
                     Ptr::<Point2>::new(first + 4),
                     Ptr::<Point2>::new(second + 4)
@@ -511,7 +527,7 @@ fn crossings<R: Real>(
         let length = typed_call!(
             FAMILY,
             0x0059_5c80,
-            point::length_xy_squared(e, Ptr::<NiPoint3>::new(start))
+            super::point::length_xy_squared(e, Ptr::<NiPoint3>::new(start))
         );
         let kind = if get(e, one_squared) > real::<R>(length) {
             5
@@ -559,18 +575,18 @@ fn circles<R: Real>(e: &mut Engine, first: Ptr<Sphere>, other: Ptr, second: Ptr<
         typed_call!(
             FAMILY,
             0x0043_9ef0,
-            point::subtract(e, second.cast(), Ptr::<NiPoint3>::new(delta), first.cast())
+            super::point::subtract(e, second.cast(), Ptr::<NiPoint3>::new(delta), first.cast())
         );
         let length = typed_call!(
             FAMILY,
             0x004a_7290,
-            point::length_squared(e, Ptr::<NiPoint3>::new(delta))
+            super::point::length_squared(e, Ptr::<NiPoint3>::new(delta))
         );
         put(e, l(0x4), real(length));
         let flat = typed_call!(
             FAMILY,
             0x0059_5c80,
-            point::length_xy_squared(e, Ptr::<NiPoint3>::new(delta))
+            super::point::length_xy_squared(e, Ptr::<NiPoint3>::new(delta))
         );
         put(e, l(0x3c), real(flat));
         if get(e, l(0x3c)) == R::ZERO {
@@ -615,7 +631,7 @@ fn circles<R: Real>(e: &mut Engine, first: Ptr<Sphere>, other: Ptr, second: Ptr<
         let root = typed_call!(
             FAMILY,
             0x0040_19b0,
-            point::root(e, f32::from_bits(e.mem.u32(l(0x3c))))
+            super::point::root(e, f32::from_bits(e.mem.u32(l(0x3c))))
         );
         put(e, l(0x30), real(root));
         // `FLD; FLD1; FDIVRP`: 1 / the value.
@@ -629,7 +645,7 @@ fn circles<R: Real>(e: &mut Engine, first: Ptr<Sphere>, other: Ptr, second: Ptr<
         let across = typed_call!(
             FAMILY,
             0x0040_19b0,
-            point::root(e, f32::from_bits(e.mem.u32(l(0x50))))
+            super::point::root(e, f32::from_bits(e.mem.u32(l(0x50))))
         );
         put(e, l(0x34), real(across));
         let (dx, dy) = (l(0x48), l(0x44));
@@ -666,14 +682,14 @@ fn circles<R: Real>(e: &mut Engine, first: Ptr<Sphere>, other: Ptr, second: Ptr<
         if typed_call!(
             FAMILY,
             0x006a_0660,
-            pov::arc_contains(e, other.cast::<Arc>(), Ptr::<Point2>::new(l(0x1c)))
+            super::pov::arc_contains(e, other.cast::<Arc>(), Ptr::<Point2>::new(l(0x1c)))
         ) {
             return false;
         }
         if typed_call!(
             FAMILY,
             0x006a_0660,
-            pov::arc_contains(e, other.cast::<Arc>(), Ptr::<Point2>::new(l(0x10)))
+            super::pov::arc_contains(e, other.cast::<Arc>(), Ptr::<Point2>::new(l(0x10)))
         ) {
             return false;
         }

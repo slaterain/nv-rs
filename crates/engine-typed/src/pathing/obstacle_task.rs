@@ -5,7 +5,7 @@ use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
 
-use super::{obstacle, search, FAMILY};
+use super::FAMILY;
 
 /// Callees.
 const OPERATOR_NEW: u32 = 0x0040_1000;
@@ -64,14 +64,18 @@ pub fn task_for_navmesh(e: &mut Engine, this: Ptr, nav_mesh_info: u32) -> u32 {
 /// `0042fb00`, the `Operations` array (+0x24, `006c87c0`) and `PortalSwaps` (+0x34, `00699450`),
 /// then `pInfo` (+0x18) is the argument and `bPortalModified` (+0x54) is false. Returns `this`.
 pub fn new(e: &mut Engine, this: Ptr, nav_mesh_info: u32) -> Ptr {
-    typed_call!(FAMILY, 0x006c_7850, search::win32_tasklet_data_new(e, this));
+    typed_call!(
+        FAMILY,
+        0x006c_7850,
+        super::search::win32_tasklet_data_new(e, this)
+    );
     e.mem.set_u32(this.addr(), TASK_DATA_VTABLE);
     e.call(NAVMESH_HOLDER_CTOR, &args![this.addr() + SP_SRC_MESH]);
     e.call(NAVMESH_HOLDER_CTOR, &args![this.addr() + SP_NEW_NAV_MESH]);
     typed_call!(
         FAMILY,
         0x006c_87c0,
-        obstacle::operations_array_ctor(e, this.byte_add(OPERATIONS))
+        super::obstacle::operations_array_ctor(e, this.byte_add(OPERATIONS))
     );
     e.call(TASK_PORTAL_SWAPS_CTOR, &args![this.addr() + PORTAL_SWAPS]);
     e.mem.set_u32(this.addr() + P_INFO, nav_mesh_info);

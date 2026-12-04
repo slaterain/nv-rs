@@ -4,7 +4,7 @@
 //! deleting destructors, and the folded `CopyTo` body.
 
 use super::layout::{SimpleArray, TeleportPath};
-use super::{navmesh, point, pov_search, search, FAMILY};
+use super::FAMILY;
 use crate::culling::layout::NiPoint3;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
@@ -44,14 +44,14 @@ fn distance(e: &mut Engine, a: u32, b: u32, diff: Ptr) -> f64 {
     let diff = typed_call!(
         FAMILY,
         0x0043_9ef0,
-        point::subtract(
+        super::point::subtract(
             e,
             Ptr::<NiPoint3>::new(a),
             diff.cast(),
             Ptr::<NiPoint3>::new(b)
         )
     );
-    typed_call!(FAMILY, 0x0045_7990, point::length(e, diff)) as f64
+    typed_call!(FAMILY, 0x0045_7990, super::point::length(e, diff)) as f64
 }
 
 // Typed from 006f48b0
@@ -119,7 +119,7 @@ pub fn teleport_path_compute_length(e: &mut Engine, this: Ptr<TeleportPath>) -> 
         let first = typed_call!(
             FAMILY,
             0x006a_1420,
-            pov_search::first_triangle(e, Ptr::new(doors))
+            super::pov_search::first_triangle(e, Ptr::new(doors))
         );
         let door = e.mem.u32(first);
         let position = e.vcall(door, REFERENCE_POSITION_SLOT, &args![]).u32();
@@ -130,14 +130,14 @@ pub fn teleport_path_compute_length(e: &mut Engine, this: Ptr<TeleportPath>) -> 
             let link = typed_call!(
                 FAMILY,
                 0x0055_8dd0,
-                navmesh::triangle_at(e, Ptr::<SimpleArray>::new(doors), i)
+                super::navmesh::triangle_at(e, Ptr::<SimpleArray>::new(doors), i)
             )
             .addr();
             let door = e.mem.u32(link);
             let previous = typed_call!(
                 FAMILY,
                 0x0055_8dd0,
-                navmesh::triangle_at(e, Ptr::<SimpleArray>::new(doors), i - 1)
+                super::navmesh::triangle_at(e, Ptr::<SimpleArray>::new(doors), i - 1)
             )
             .addr();
             let position = e.vcall(door, REFERENCE_POSITION_SLOT, &args![]).u32();
@@ -159,7 +159,11 @@ pub fn teleport_path_compute_length(e: &mut Engine, this: Ptr<TeleportPath>) -> 
 /// `006b3f40(this, 0, 0)` (`thiscall(this) -> this`).
 pub fn spaces_array_new(e: &mut Engine, this: Ptr<SimpleArray>) -> Ptr<SimpleArray> {
     e.set(this, SimpleArray::vtable, SPACES_VTABLE);
-    typed_call!(FAMILY, 0x006b_3f40, search::init_nodes(e, this, 0, 0));
+    typed_call!(
+        FAMILY,
+        0x006b_3f40,
+        super::search::init_nodes(e, this, 0, 0)
+    );
     this
 }
 
@@ -239,7 +243,7 @@ pub fn doors_init(e: &mut Engine, this: Ptr<SimpleArray>, capacity: u32, count: 
         typed_call!(
             FAMILY,
             0x006d_bcf0,
-            search::construct_16s(e, this.cast(), buffer, count)
+            super::search::construct_16s(e, this.cast(), buffer, count)
         );
         e.set(this, SimpleArray::size, count);
     }

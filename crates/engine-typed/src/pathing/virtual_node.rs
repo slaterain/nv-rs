@@ -9,7 +9,7 @@
 //! No floats: each function moves words and makes the calls the translations make, by address.
 
 use super::layout::{PathingLocation, VirtualPathingNode};
-use super::{location, FAMILY};
+use super::FAMILY;
 use crate::image;
 use engine_core::ptr::Ptr;
 use engine_core::{args, typed_call, Engine};
@@ -93,11 +93,15 @@ fn location_of(node: Ptr<VirtualPathingNode>) -> Ptr<PathingLocation> {
 /// information (`006dd6f0` with 0). Returns `this` (`thiscall(this, location, door) -> this`).
 pub fn from_location(e: &mut Engine, this: Ptr, location: u32, door: u32) -> Ptr {
     let node = this.cast::<VirtualPathingNode>();
-    typed_call!(FAMILY, 0x006d_cbb0, location::new(e, location_of(node)));
+    typed_call!(
+        FAMILY,
+        0x006d_cbb0,
+        super::location::new(e, location_of(node))
+    );
     typed_call!(
         FAMILY,
         0x006d_cce0,
-        location::assign(e, location_of(node), Ptr::<PathingLocation>::new(location))
+        super::location::assign(e, location_of(node), Ptr::<PathingLocation>::new(location))
     );
     e.set(node, VirtualPathingNode::door, door);
     e.set(node, VirtualPathingNode::flags, 6);
@@ -116,7 +120,11 @@ pub fn from_location(e: &mut Engine, this: Ptr, location: u32, door: u32) -> Ptr
 /// (`thiscall(this, source) -> this`).
 pub fn from_object(e: &mut Engine, this: Ptr, source: u32) -> Ptr {
     let node = this.cast::<VirtualPathingNode>();
-    typed_call!(FAMILY, 0x006d_cbb0, location::new(e, location_of(node)));
+    typed_call!(
+        FAMILY,
+        0x006d_cbb0,
+        super::location::new(e, location_of(node))
+    );
     e.call(LOCATION_SET_FROM, &args![location_of(node).addr(), source]);
     e.set(node, VirtualPathingNode::door, 0);
     typed_call!(
@@ -150,7 +158,11 @@ pub fn from_object_point_door(
     door: u32,
 ) -> Ptr {
     let node = this.cast::<VirtualPathingNode>();
-    typed_call!(FAMILY, 0x006d_cbb0, location::new(e, location_of(node)));
+    typed_call!(
+        FAMILY,
+        0x006d_cbb0,
+        super::location::new(e, location_of(node))
+    );
     e.call(LOCATION_SET_FROM, &args![location_of(node).addr(), source]);
     e.set(node, VirtualPathingNode::door, door);
     typed_call!(
@@ -168,7 +180,11 @@ pub fn from_object_point_door(
 /// (`thiscall(this, point, source) -> this`).
 pub fn from_point_object(e: &mut Engine, this: Ptr, point: u32, source: u32) -> Ptr {
     let node = this.cast::<VirtualPathingNode>();
-    typed_call!(FAMILY, 0x006d_cbb0, location::new(e, location_of(node)));
+    typed_call!(
+        FAMILY,
+        0x006d_cbb0,
+        super::location::new(e, location_of(node))
+    );
     e.call(LOCATION_SET_FROM, &args![location_of(node).addr(), source]);
     e.set(node, VirtualPathingNode::door, 0);
     typed_call!(
@@ -203,7 +219,7 @@ pub fn set_location(e: &mut Engine, this: Ptr, location: u32) {
     typed_call!(
         FAMILY,
         0x006d_cce0,
-        location::assign(e, location_of(node), Ptr::<PathingLocation>::new(location))
+        super::location::assign(e, location_of(node), Ptr::<PathingLocation>::new(location))
     );
     e.set(node, VirtualPathingNode::flags, 2);
     if e.call(LOCATION_RESOLVE, &args![location_of(node).addr(), 0u32])

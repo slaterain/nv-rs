@@ -3,9 +3,8 @@
 use super::layout::{
     NavMesh, NavMeshInfo, PathingLocation, SimpleArray, VirtualPathingNode, PATHING_LOCATION_VTABLE,
 };
-use super::navmesh::{self, is_loaded, parent_world_space, resolve, NO_TRIANGLE};
-use super::search;
-use super::{copy_point, double_global, float_global, point, FAMILY, FLOAT_MAX};
+use super::navmesh::NO_TRIANGLE;
+use super::{copy_point, double_global, float_global, FAMILY, FLOAT_MAX};
 use crate::culling::layout::NiPoint3;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
@@ -184,7 +183,11 @@ pub fn mesh_and_triangle(
         return false;
     }
     let info = Ptr::<NavMeshInfo>::new(e.get(this, PathingLocation::info));
-    if !typed_call!(FAMILY, 0x0069_ad00, resolve(e, info, out_mesh)) {
+    if !typed_call!(
+        FAMILY,
+        0x0069_ad00,
+        super::navmesh::resolve(e, info, out_mesh)
+    ) {
         return false;
     }
     let t = e.get(this, PathingLocation::triangle);
@@ -199,7 +202,11 @@ pub fn mesh(e: &mut Engine, this: Ptr<PathingLocation>, out: Ptr) -> bool {
     if info == 0 {
         return false;
     }
-    typed_call!(FAMILY, 0x0069_ad00, resolve(e, Ptr::new(info), out))
+    typed_call!(
+        FAMILY,
+        0x0069_ad00,
+        super::navmesh::resolve(e, Ptr::new(info), out)
+    )
 }
 
 // Typed from 006dd6a0
@@ -210,7 +217,11 @@ pub fn has_triangle(e: &mut Engine, this: Ptr<PathingLocation>) -> bool {
     if info == 0 {
         return false;
     }
-    if !typed_call!(FAMILY, 0x0069_dfb0, is_loaded(e, Ptr::new(info))) {
+    if !typed_call!(
+        FAMILY,
+        0x0069_dfb0,
+        super::navmesh::is_loaded(e, Ptr::new(info))
+    ) {
         return false;
     }
     e.get(this, PathingLocation::triangle) != NO_TRIANGLE
@@ -265,11 +276,7 @@ pub fn new_at(
     world_space: u32,
 ) -> Ptr<PathingLocation> {
     construct_base(e, this);
-    typed_call!(
-        FAMILY,
-        0x006d_d280,
-        setup_data(e, this, point, cell, world_space)
-    );
+    e.call(0x006d_d280, &args![this, point, cell, world_space]);
     this
 }
 
@@ -288,7 +295,11 @@ pub fn new_in(
     e.set(this, PathingLocation::flags, 0);
     e.set(this, PathingLocation::info, info.addr());
     e.set(this, PathingLocation::unknown_14, 0);
-    let w = typed_call!(FAMILY, 0x0069_0800, parent_world_space(e, info));
+    let w = typed_call!(
+        FAMILY,
+        0x0069_0800,
+        super::navmesh::parent_world_space(e, info)
+    );
     e.set(this, PathingLocation::world_space, w);
     if e.get(this, PathingLocation::world_space) != 0 {
         e.set(this, PathingLocation::cell, 0);
@@ -299,7 +310,7 @@ pub fn new_in(
         e.set(this, PathingLocation::cell, c);
         e.set(this, PathingLocation::cell_key, NO_CELL_KEY);
     }
-    typed_call!(FAMILY, 0x006d_cfe0, set_chosen_by_position(e, this, 1));
+    e.call(0x006d_cfe0, &args![this, 1]);
     e.set(this, PathingLocation::triangle, NO_TRIANGLE);
     this
 }
@@ -361,7 +372,7 @@ pub fn virtual_node_from_location(
     typed_call!(FAMILY, 0x006d_cce0, assign(e, loc, source));
     e.set(node, VirtualPathingNode::door, 0);
     e.set(node, VirtualPathingNode::flags, 2);
-    if typed_call!(FAMILY, 0x006d_d6f0, resolve_info(e, loc, 0)) {
+    if e.call(0x006d_d6f0, &args![loc, 0]).bool() {
         let flags = e.get(node, VirtualPathingNode::flags);
         e.set(node, VirtualPathingNode::flags, flags | 1);
     }
@@ -389,7 +400,7 @@ fn array_pointer(e: &mut Engine, array: u32, index: u32) -> u32 {
     let element = typed_call!(
         FAMILY,
         0x006a_7ad0,
-        search::element(e, Ptr::new(array), index)
+        super::search::element(e, Ptr::new(array), index)
     );
     e.mem.u32(element)
 }
@@ -434,7 +445,7 @@ fn find_triangle(e: &mut Engine, slot: Ptr, point: Ptr<NiPoint3>, arg: u32) -> u
     typed_call!(
         FAMILY,
         0x0069_6a50,
-        navmesh::triangle_for(e, Ptr::<NavMesh>::new(mesh), point, arg)
+        super::navmesh::triangle_for(e, Ptr::<NavMesh>::new(mesh), point, arg)
     )
 }
 
@@ -460,7 +471,7 @@ fn add_pointer(e: &mut Engine, array: u32, value: u32) {
 /// destroys it with `006cf340`.
 fn with_scrap_array<R>(e: &mut Engine, body: impl FnOnce(&mut Engine, Ptr) -> R) -> R {
     e.with_stack(0x14, |e, array| {
-        typed_call!(FAMILY, 0x006d_f180, scrap_array_new(e, array));
+        e.call(0x006d_f180, &args![array]);
         let result = body(e, array);
         e.call(SCRAP_ARRAY_DESTROY, &args![array]);
         result
@@ -475,7 +486,7 @@ fn adopt_info(e: &mut Engine, this: Ptr<PathingLocation>, info: u32) {
     let world_space = typed_call!(
         FAMILY,
         0x0069_0800,
-        parent_world_space(e, Ptr::<NavMeshInfo>::new(info))
+        super::navmesh::parent_world_space(e, Ptr::<NavMeshInfo>::new(info))
     );
     e.set(this, PathingLocation::world_space, world_space);
     if world_space == 0 {
@@ -487,7 +498,7 @@ fn adopt_info(e: &mut Engine, this: Ptr<PathingLocation>, info: u32) {
         let key = e.get(Ptr::<NavMeshInfo>::new(info), NavMeshInfo::cell_key);
         e.set(this, PathingLocation::cell_key, key);
     }
-    typed_call!(FAMILY, 0x006d_cfe0, set_chosen_by_position(e, this, 1));
+    e.call(0x006d_cfe0, &args![this, 1]);
 }
 
 // Unregistered: no family entry at 006dcd70.
@@ -511,11 +522,7 @@ pub fn new_from_reference(
         }
     }
     let point = e.vcall(reference.addr(), SLOT_POSITION, &args![]).u32();
-    typed_call!(
-        FAMILY,
-        0x006d_d280,
-        setup_data(e, this, point, cell, world_space)
-    );
+    e.call(0x006d_d280, &args![this, point, cell, world_space]);
     this
 }
 
@@ -531,11 +538,7 @@ pub fn new_at_reference(
     construct_base(e, this);
     let world_space = e.call(REFERENCE_WORLD_SPACE, &args![reference]).u32();
     let cell = e.call(REFERENCE_CELL, &args![reference]).u32();
-    typed_call!(
-        FAMILY,
-        0x006d_d280,
-        setup_data(e, this, point, cell, world_space)
-    );
+    e.call(0x006d_d280, &args![this, point, cell, world_space]);
     this
 }
 
@@ -549,7 +552,7 @@ pub fn new_at_cell(
     cell: u32,
 ) -> Ptr<PathingLocation> {
     construct_base(e, this);
-    typed_call!(FAMILY, 0x006d_d280, setup_data(e, this, point, cell, 0));
+    e.call(0x006d_d280, &args![this, point, cell, 0]);
     this
 }
 
@@ -563,11 +566,7 @@ pub fn new_at_world_space(
     world_space: u32,
 ) -> Ptr<PathingLocation> {
     construct_base(e, this);
-    typed_call!(
-        FAMILY,
-        0x006d_d280,
-        setup_data(e, this, point, 0, world_space)
-    );
+    e.call(0x006d_d280, &args![this, point, 0, world_space]);
     this
 }
 
@@ -637,11 +636,7 @@ pub fn new_from_location(
     if !adopted {
         let world_space = e.get(other, PathingLocation::world_space);
         let cell = typed_call!(FAMILY, 0x006d_d4f0, cell(e, other));
-        typed_call!(
-            FAMILY,
-            0x006d_d280,
-            setup_data(e, this, point, cell, world_space)
-        );
+        e.call(0x006d_d280, &args![this, point, cell, world_space]);
     }
     this
 }
@@ -668,11 +663,7 @@ pub fn new_from_world_location(
             0x0068_15c0,
             leaf::same_word(e, world_location)
         );
-        typed_call!(
-            FAMILY,
-            0x006d_d280,
-            setup_data(e, this, point, cell, world_space)
-        );
+        e.call(0x006d_d280, &args![this, point, cell, world_space]);
     });
     this
 }
@@ -703,11 +694,11 @@ pub fn setup_data(
         let list = typed_call!(
             FAMILY,
             0x006d_6f60,
-            navmesh::potential_info_in_world(e, world_space, key)
+            super::navmesh::potential_info_in_world(e, world_space, key)
         );
         e.set(this, PathingLocation::unknown_14, list);
     } else {
-        let list = typed_call!(FAMILY, 0x006d_6f40, navmesh::potential_info(e, cell));
+        let list = typed_call!(FAMILY, 0x006d_6f40, super::navmesh::potential_info(e, cell));
         e.set(this, PathingLocation::unknown_14, list);
         if cell != 0 && !e.call(CELL_TEST, &args![cell]).bool() {
             let cell_world_space = e.call(CELL_WORLD_SPACE, &args![cell]).u32();
@@ -725,12 +716,12 @@ pub fn setup_data(
     }
     let list = e.get(this, PathingLocation::unknown_14);
     if list != 0 && array_count(e, list) == 1 {
-        typed_call!(FAMILY, 0x006d_cfe0, set_chosen_by_position(e, this, 1));
+        e.call(0x006d_cfe0, &args![this, 1]);
         let only = array_pointer(e, list, 0);
         e.set(this, PathingLocation::info, only);
         e.set(this, PathingLocation::unknown_14, 0);
     } else {
-        typed_call!(FAMILY, 0x006d_cfe0, set_chosen_by_position(e, this, 0));
+        e.call(0x006d_cfe0, &args![this, 0]);
         e.set(this, PathingLocation::info, 0);
     }
     e.set(this, PathingLocation::triangle, NO_TRIANGLE);
@@ -757,11 +748,7 @@ pub fn set_location(e: &mut Engine, this: Ptr<PathingLocation>, point: u32) {
             .call(WORLD_SPACE_KEY_FOR_COORD, &args![position(this)])
             .u32();
         if key != e.get(this, PathingLocation::cell_key) {
-            typed_call!(
-                FAMILY,
-                0x006d_d280,
-                setup_data(e, this, point, 0, world_space)
-            );
+            e.call(0x006d_d280, &args![this, point, 0, world_space]);
         }
     }
 }
@@ -785,7 +772,7 @@ pub fn best_info(e: &mut Engine, this: Ptr<PathingLocation>) -> u32 {
     if list == 0 {
         return 0;
     }
-    if typed_call!(FAMILY, 0x006d_d5a0, chosen_by_position(e, this)) == 0 {
+    if e.call(0x006d_d5a0, &args![this]).u32() == 0 {
         return 0;
     }
     array_pointer(e, list, 0)
@@ -848,7 +835,7 @@ pub fn resolve_info(e: &mut Engine, this: Ptr<PathingLocation>, arg: u32) -> boo
                 if typed_call!(
                     FAMILY,
                     0x0069_ad00,
-                    resolve(e, Ptr::<NavMeshInfo>::new(info), slot)
+                    super::navmesh::resolve(e, Ptr::<NavMeshInfo>::new(info), slot)
                 ) {
                     let triangle = find_triangle(e, slot, position(this), arg);
                     e.set(this, PathingLocation::triangle, triangle);
@@ -867,7 +854,7 @@ pub fn resolve_info(e: &mut Engine, this: Ptr<PathingLocation>, arg: u32) -> boo
                     if !typed_call!(
                         FAMILY,
                         0x0069_ad00,
-                        resolve(e, Ptr::<NavMeshInfo>::new(candidate), slot)
+                        super::navmesh::resolve(e, Ptr::<NavMeshInfo>::new(candidate), slot)
                     ) {
                         return false;
                     }
@@ -883,7 +870,7 @@ pub fn resolve_info(e: &mut Engine, this: Ptr<PathingLocation>, arg: u32) -> boo
                     e.set(this, PathingLocation::info, chosen);
                     e.set(this, PathingLocation::unknown_14, 0);
                     e.set(this, PathingLocation::triangle, triangle);
-                    typed_call!(FAMILY, 0x006d_cfe0, set_chosen_by_position(e, this, 1));
+                    e.call(0x006d_cfe0, &args![this, 1]);
                     true
                 });
                 if taken {
@@ -896,16 +883,16 @@ pub fn resolve_info(e: &mut Engine, this: Ptr<PathingLocation>, arg: u32) -> boo
                 e.get(p, NiPoint3::y),
                 e.get(p, NiPoint3::z),
             ];
-            let resolved = typed_call!(FAMILY, 0x006d_dc00, resolve_closest(e, this));
+            let resolved = e.call(0x006d_dc00, &args![this]).bool();
             e.set(this, PathingLocation::triangle, NO_TRIANGLE);
             for (i, value) in saved.into_iter().enumerate() {
                 e.set(p, [NiPoint3::x, NiPoint3::y, NiPoint3::z][i], value);
             }
             if resolved {
-                typed_call!(FAMILY, 0x006d_cfe0, set_chosen_by_position(e, this, 1));
+                e.call(0x006d_cfe0, &args![this, 1]);
             } else {
-                let flag = typed_call!(FAMILY, 0x006d_d5a0, chosen_by_position(e, this));
-                typed_call!(FAMILY, 0x006d_cfe0, set_chosen_by_position(e, this, flag));
+                let flag = e.call(0x006d_d5a0, &args![this]).u32();
+                e.call(0x006d_cfe0, &args![this, flag]);
             }
             return resolved;
         }
@@ -929,13 +916,13 @@ pub fn resolve_info(e: &mut Engine, this: Ptr<PathingLocation>, arg: u32) -> boo
                 if typed_call!(
                     FAMILY,
                     0x0069_ad00,
-                    resolve(e, Ptr::<NavMeshInfo>::new(chosen), slot)
+                    super::navmesh::resolve(e, Ptr::<NavMeshInfo>::new(chosen), slot)
                 ) {
                     let triangle = find_triangle(e, slot, position(this), arg);
                     e.set(this, PathingLocation::triangle, triangle);
                 }
             });
-            typed_call!(FAMILY, 0x006d_cfe0, set_chosen_by_position(e, this, 1));
+            e.call(0x006d_cfe0, &args![this, 1]);
             return true;
         }
     }
@@ -958,7 +945,11 @@ pub fn resolve_info(e: &mut Engine, this: Ptr<PathingLocation>, arg: u32) -> boo
                     BOUNDS_OFFSET_TO,
                     &args![bounds, offset.addr(), position(this)],
                 );
-                typed_call!(FAMILY, 0x004a_7290, point::length_squared(e, offset.cast()))
+                typed_call!(
+                    FAMILY,
+                    0x004a_7290,
+                    super::point::length_squared(e, offset.cast())
+                )
             });
             if distance < closest_distance {
                 closest = index;
@@ -972,19 +963,15 @@ pub fn resolve_info(e: &mut Engine, this: Ptr<PathingLocation>, arg: u32) -> boo
         e.set(this, PathingLocation::info, chosen);
         e.set(this, PathingLocation::unknown_14, 0);
         e.set(this, PathingLocation::triangle, NO_TRIANGLE);
-        typed_call!(FAMILY, 0x006d_cfe0, set_chosen_by_position(e, this, 1));
+        e.call(0x006d_cfe0, &args![this, 1]);
         true
     } else {
         let chosen = array_pointer(e, list, without_bounds);
         e.set(this, PathingLocation::info, chosen);
         e.set(this, PathingLocation::unknown_14, 0);
-        let neighbours_reach_all = typed_call!(FAMILY, 0x006d_e490, neighbours_reach_all(e, this));
-        typed_call!(
-            FAMILY,
-            0x006d_cfe0,
-            set_chosen_by_position(e, this, u32::from(neighbours_reach_all))
-        );
-        typed_call!(FAMILY, 0x006d_d5a0, chosen_by_position(e, this)) != 0
+        let neighbours_reach_all = e.call(0x006d_e490, &args![this]).bool();
+        e.call(0x006d_cfe0, &args![this, u32::from(neighbours_reach_all)]);
+        e.call(0x006d_d5a0, &args![this]).u32() != 0
     }
 }
 
@@ -1008,7 +995,7 @@ fn pull_position_to_triangle_centre(e: &mut Engine, this: Ptr<PathingLocation>, 
         let centre = typed_call!(
             FAMILY,
             0x0055_8220,
-            navmesh::center(e, Ptr::<NavMesh>::new(mesh), temp.cast(), triangle)
+            super::navmesh::center(e, Ptr::<NavMesh>::new(mesh), temp.cast(), triangle)
         )
         .addr();
         let mesh = pointed_mesh(e, slot);
@@ -1038,7 +1025,7 @@ fn pull_position_to_triangle_centre(e: &mut Engine, this: Ptr<PathingLocation>, 
         let result = typed_call!(
             FAMILY,
             0x0043_9e90,
-            point::add(
+            super::point::add(
                 e,
                 Ptr::<NiPoint3>::new(scaled_edge),
                 Ptr::<NiPoint3>::new(sum),
@@ -1064,10 +1051,9 @@ fn pull_position_to_triangle_centre(e: &mut Engine, this: Ptr<PathingLocation>, 
 pub fn resolve_closest(e: &mut Engine, this: Ptr<PathingLocation>) -> bool {
     let cell = e.get(this, PathingLocation::cell);
     let world_space = e.get(this, PathingLocation::world_space);
-    typed_call!(
-        FAMILY,
+    e.call(
         0x006d_d280,
-        setup_data(e, this, position(this).addr(), cell, world_space)
+        &args![this, position(this).addr(), cell, world_space],
     );
     let info = e.get(this, PathingLocation::info);
     let list = e.get(this, PathingLocation::unknown_14);
@@ -1083,7 +1069,7 @@ pub fn resolve_closest(e: &mut Engine, this: Ptr<PathingLocation>) -> bool {
             if !typed_call!(
                 FAMILY,
                 0x0069_ad00,
-                resolve(e, Ptr::<NavMeshInfo>::new(info), slot)
+                super::navmesh::resolve(e, Ptr::<NavMeshInfo>::new(info), slot)
             ) {
                 return false;
             }
@@ -1092,7 +1078,7 @@ pub fn resolve_closest(e: &mut Engine, this: Ptr<PathingLocation>) -> bool {
                 let found = typed_call!(
                     FAMILY,
                     0x0069_6cf0,
-                    navmesh::closest_triangle(
+                    super::navmesh::closest_triangle(
                         e,
                         Ptr::<NavMesh>::new(mesh),
                         position(this),
@@ -1141,14 +1127,14 @@ pub fn resolve_closest(e: &mut Engine, this: Ptr<PathingLocation>) -> bool {
                     && typed_call!(
                         FAMILY,
                         0x0069_ad00,
-                        resolve(e, Ptr::<NavMeshInfo>::new(candidate), slot)
+                        super::navmesh::resolve(e, Ptr::<NavMeshInfo>::new(candidate), slot)
                     )
                 {
                     let mesh = pointed_mesh(e, slot);
                     let found = typed_call!(
                         FAMILY,
                         0x0069_6cf0,
-                        navmesh::closest_triangle(
+                        super::navmesh::closest_triangle(
                             e,
                             Ptr::<NavMesh>::new(mesh),
                             position(this),
@@ -1177,13 +1163,13 @@ pub fn resolve_closest(e: &mut Engine, this: Ptr<PathingLocation>) -> bool {
                 let centre = typed_call!(
                     FAMILY,
                     0x0055_8220,
-                    navmesh::center(e, Ptr::<NavMesh>::new(mesh), temp.cast(), triangle)
+                    super::navmesh::center(e, Ptr::<NavMesh>::new(mesh), temp.cast(), triangle)
                 )
                 .addr();
                 let difference = typed_call!(
                     FAMILY,
                     0x0043_9ef0,
-                    point::subtract(
+                    super::point::subtract(
                         e,
                         position(this),
                         temp.byte_add(0x10).cast(),
@@ -1194,7 +1180,7 @@ pub fn resolve_closest(e: &mut Engine, this: Ptr<PathingLocation>) -> bool {
                 let distance = typed_call!(
                     FAMILY,
                     0x0059_5c80,
-                    point::length_xy_squared(e, Ptr::<NiPoint3>::new(difference))
+                    super::point::length_xy_squared(e, Ptr::<NiPoint3>::new(difference))
                 );
                 (distance, e.mem.f32(difference + 8))
             });
@@ -1236,7 +1222,7 @@ pub fn resolve_closest(e: &mut Engine, this: Ptr<PathingLocation>) -> bool {
         if !typed_call!(
             FAMILY,
             0x0069_ad00,
-            resolve(e, Ptr::<NavMeshInfo>::new(info), slot)
+            super::navmesh::resolve(e, Ptr::<NavMeshInfo>::new(info), slot)
         ) {
             return false;
         }
@@ -1287,7 +1273,7 @@ pub fn resolve_by_position(e: &mut Engine, this: Ptr<PathingLocation>) -> bool {
                     if typed_call!(
                         FAMILY,
                         0x0069_ad00,
-                        resolve(e, Ptr::<NavMeshInfo>::new(candidate), slot)
+                        super::navmesh::resolve(e, Ptr::<NavMeshInfo>::new(candidate), slot)
                     ) {
                         let mesh = pointed_mesh(e, slot);
                         typed_call!(leaf::FAMILY, 0x0044_0d80, leaf::form_flag_20(e, mesh))
@@ -1306,21 +1292,17 @@ pub fn resolve_by_position(e: &mut Engine, this: Ptr<PathingLocation>) -> bool {
             let first = typed_call!(
                 FAMILY,
                 0x006d_f160,
-                search::first_element(e, Ptr::<SimpleArray>::new(copy))
+                super::search::first_element(e, Ptr::<SimpleArray>::new(copy))
             );
             let only = e.mem.u32(first);
             e.set(this, PathingLocation::info, only);
             e.set(this, PathingLocation::unknown_14, 0);
-            typed_call!(FAMILY, 0x006d_cfe0, set_chosen_by_position(e, this, 1));
+            e.call(0x006d_cfe0, &args![this, 1]);
             true
         } else {
-            let reaches_all = typed_call!(FAMILY, 0x006d_e490, neighbours_reach_all(e, this));
-            typed_call!(
-                FAMILY,
-                0x006d_cfe0,
-                set_chosen_by_position(e, this, u32::from(reaches_all))
-            );
-            typed_call!(FAMILY, 0x006d_d5a0, chosen_by_position(e, this)) != 0
+            let reaches_all = e.call(0x006d_e490, &args![this]).bool();
+            e.call(0x006d_cfe0, &args![this, u32::from(reaches_all)]);
+            e.call(0x006d_d5a0, &args![this]).u32() != 0
         };
         e.call(ARRAY_DESTROY, &args![copy]);
         result
@@ -1345,7 +1327,11 @@ pub fn neighbours_reach_all(e: &mut Engine, this: Ptr<PathingLocation>) -> bool 
         if list == 0 || e.call(LIST_TEST, &args![list]).bool() {
             return false;
         }
-        let first_element = typed_call!(FAMILY, 0x006a_7ad0, search::element(e, Ptr::new(list), 0));
+        let first_element = typed_call!(
+            FAMILY,
+            0x006a_7ad0,
+            super::search::element(e, Ptr::new(list), 0)
+        );
         e.call(ARRAY_ADD, &args![reached, first_element]);
         let first = array_pointer(e, list, 0);
         let adjacent = array_count(e, first + 0x24);
@@ -1501,7 +1487,7 @@ pub fn print_debug_text(e: &mut Engine, this: Ptr<PathingLocation>, buffer: u32,
 /// the location has a loaded navmesh and a triangle and, for a positive `radius`, whether four
 /// line-of-sight checks hold (from the location to the points `radius` away in -x, +x, -y and +y).
 pub fn is_valid_location(e: &mut Engine, this: Ptr<PathingLocation>, radius: f32) -> bool {
-    typed_call!(FAMILY, 0x006d_d6f0, resolve_info(e, this, 0));
+    e.call(0x006d_d6f0, &args![this, 0]);
     if !typed_call!(FAMILY, 0x006d_d6a0, has_triangle(e, this)) {
         return false;
     }
@@ -1558,9 +1544,9 @@ pub fn within(
         let result = typed_call!(
             FAMILY,
             0x0043_9ef0,
-            point::subtract(e, position(other), difference.cast(), position(this))
+            super::point::subtract(e, position(other), difference.cast(), position(this))
         );
-        let squared = typed_call!(FAMILY, 0x004a_7290, point::length_squared(e, result));
+        let squared = typed_call!(FAMILY, 0x004a_7290, super::point::length_squared(e, result));
         let limit = f64::from(radius) * f64::from(radius);
         // `FCOMPP` of the limit against the squared distance: false only when the limit is below
         // it (a NaN counts as within).
@@ -1637,7 +1623,7 @@ pub fn load_game(e: &mut Engine, this: Ptr<PathingLocation>, buffer: u32) {
     let info = typed_call!(
         FAMILY,
         0x0069_3d70,
-        navmesh::reference_by_id(e, Ptr::new(map), id)
+        super::navmesh::reference_by_id(e, Ptr::new(map), id)
     );
     e.set(this, PathingLocation::info, info);
     for (field, target) in [
@@ -1678,13 +1664,14 @@ pub fn load_game(e: &mut Engine, this: Ptr<PathingLocation>, buffer: u32) {
             let list = typed_call!(
                 FAMILY,
                 0x006d_6f60,
-                navmesh::potential_info_in_world(e, world_space, key)
+                super::navmesh::potential_info_in_world(e, world_space, key)
             );
             e.set(this, PathingLocation::unknown_14, list);
         } else {
             let cell = e.get(this, PathingLocation::cell);
             if cell != 0 {
-                let list = typed_call!(FAMILY, 0x006d_6f40, navmesh::potential_info(e, cell));
+                let list =
+                    typed_call!(FAMILY, 0x006d_6f40, super::navmesh::potential_info(e, cell));
                 e.set(this, PathingLocation::unknown_14, list);
             }
         }
@@ -1705,7 +1692,7 @@ pub fn scrap_array_new(e: &mut Engine, this: Ptr) -> Ptr {
     typed_call!(
         FAMILY,
         0x006b_3eb0,
-        search::init_vertices(e, this.cast(), 0, 0)
+        super::search::init_vertices(e, this.cast(), 0, 0)
     );
     this
 }

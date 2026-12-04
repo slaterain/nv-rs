@@ -8,10 +8,7 @@
 //! 2D segment tests go to their native callees ([`pov::intersection`], and `00696540` by address).
 
 use super::layout::{NavMesh, NavMeshInfo, NavMeshTriangle, SimpleArray};
-use super::{
-    copy_point, double_global, float_global, navmesh, navmesh_util_grid, navmesh_util_query, point,
-    pov, search, FAMILY, FLOAT_MAX,
-};
+use super::{copy_point, double_global, float_global, FAMILY, FLOAT_MAX};
 use crate::culling::layout::NiPoint3;
 use crate::native::to_float;
 use engine_core::ptr::Ptr;
@@ -66,8 +63,16 @@ fn corner_point(
     triangle: Ptr<NavMeshTriangle>,
     corner: u32,
 ) -> Ptr<NiPoint3> {
-    let index = typed_call!(FAMILY, 0x0055_82d0, navmesh::vertex(e, triangle, corner));
-    typed_call!(FAMILY, 0x0068_f0a0, navmesh::vertex_point(e, mesh, index))
+    let index = typed_call!(
+        FAMILY,
+        0x0055_82d0,
+        super::navmesh::vertex(e, triangle, corner)
+    );
+    typed_call!(
+        FAMILY,
+        0x0068_f0a0,
+        super::navmesh::vertex_point(e, mesh, index)
+    )
 }
 
 /// The object a counted-pointer reference holds: the word at `reference` (`0055_9450`).
@@ -109,7 +114,11 @@ pub fn nav_mesh_find_interecting_edge2(
         let points = scratch.cast::<NiPoint3>();
         let intersection = scratch.byte_add(36);
         for corner in 0..3u32 {
-            let tri = typed_call!(FAMILY, 0x0055_82f0, navmesh::triangle(e, this, triangle));
+            let tri = typed_call!(
+                FAMILY,
+                0x0055_82f0,
+                super::navmesh::triangle(e, this, triangle)
+            );
             let vertex = corner_point(e, this, tri, corner);
             copy_point(e, vertex, points.index(corner, 12));
         }
@@ -126,7 +135,7 @@ pub fn nav_mesh_find_interecting_edge2(
             let hit = typed_call!(
                 FAMILY,
                 0x006b_a240,
-                pov::intersection(
+                super::pov::intersection(
                     e,
                     from,
                     to,
@@ -204,10 +213,10 @@ pub fn fn_006986d0(e: &mut Engine, this: Ptr) -> bool {
     let info: Ptr = Ptr::new(typed_call!(
         FAMILY,
         0x0069_3d70,
-        navmesh::reference_by_id(e, map, allocator_state)
+        super::navmesh::reference_by_id(e, map, allocator_state)
     ));
     // 0068efb0 answers a pointer, tested whole (00698719).
-    if typed_call!(FAMILY, 0x0068_efb0, navmesh::info(e, this.cast())) == 0 {
+    if typed_call!(FAMILY, 0x0068_efb0, super::navmesh::info(e, this.cast())) == 0 {
         let allocation = e.call(HEAP_ALLOCATE, &args![0x5cu32]).u32();
         let created: Ptr = if allocation == 0 {
             Ptr::NULL
@@ -215,7 +224,7 @@ pub fn fn_006986d0(e: &mut Engine, this: Ptr) -> bool {
             typed_call!(
                 FAMILY,
                 0x006b_46a0,
-                navmesh::info_new(e, Ptr::<NavMeshInfo>::new(allocation))
+                super::navmesh::info_new(e, Ptr::<NavMeshInfo>::new(allocation))
             )
             .cast()
         };
@@ -316,7 +325,7 @@ pub fn fn_006987d0(
                 let cell_triangles = typed_call!(
                     FAMILY,
                     0x0069_67c0,
-                    navmesh::grid_cell(e, grid, column, row)
+                    super::navmesh::grid_cell(e, grid, column, row)
                 );
                 if cell_triangles != 0 {
                     let cell_triangles = Ptr::new(cell_triangles);
@@ -331,7 +340,7 @@ pub fn fn_006987d0(
                         let item = Ptr::new(typed_call!(
                             FAMILY,
                             0x0069_dec0,
-                            search::list_element(e, cell_triangles, item_index)
+                            super::search::list_element(e, cell_triangles, item_index)
                         ));
                         if e.call(
                             ARRAY_FIND_WORD,
@@ -344,12 +353,12 @@ pub fn fn_006987d0(
                             let triangle = typed_call!(
                                 FAMILY,
                                 0x0055_82f0,
-                                navmesh::triangle(e, this, triangle_index)
+                                super::navmesh::triangle(e, this, triangle_index)
                             );
                             if !typed_call!(
                                 FAMILY,
                                 0x0069_1140,
-                                navmesh::has_flags(e, triangle, 0x20)
+                                super::navmesh::has_flags(e, triangle, 0x20)
                             ) {
                                 let low = scratch.byte_add(0x70);
                                 let high = scratch.byte_add(0x7c);
@@ -384,7 +393,7 @@ pub fn fn_006987d0(
                                 typed_call!(
                                     FAMILY,
                                     0x0043_9e90,
-                                    point::add(
+                                    super::point::add(
                                         e,
                                         object.byte_add(0x64).cast(),
                                         transformed_center.cast(),
@@ -396,7 +405,7 @@ pub fn fn_006987d0(
                                 typed_call!(
                                     FAMILY,
                                     0x0043_9ef0,
-                                    point::subtract(
+                                    super::point::subtract(
                                         e,
                                         object.byte_add(0x58).cast(),
                                         transformed_origin.cast(),
@@ -415,7 +424,7 @@ pub fn fn_006987d0(
                                     let center = typed_call!(
                                         FAMILY,
                                         0x0055_8220,
-                                        navmesh::center(
+                                        super::navmesh::center(
                                             e,
                                             this,
                                             scratch.byte_add(0xac).cast(),
@@ -436,7 +445,7 @@ pub fn fn_006987d0(
                                         intersects = typed_call!(
                                             FAMILY,
                                             0x0069_7730,
-                                            navmesh_util_query::fn_00697730(
+                                            super::navmesh_util_query::fn_00697730(
                                                 e,
                                                 this,
                                                 triangle_index,
@@ -463,7 +472,7 @@ pub fn fn_006987d0(
                                             typed_call!(
                                                 FAMILY,
                                                 0x0043_9ef0,
-                                                point::subtract(
+                                                super::point::subtract(
                                                     e,
                                                     first_vertex,
                                                     first_diff.cast(),
@@ -488,7 +497,7 @@ pub fn fn_006987d0(
                                             typed_call!(
                                                 FAMILY,
                                                 0x0043_9ef0,
-                                                point::subtract(
+                                                super::point::subtract(
                                                     e,
                                                     second_vertex,
                                                     second_diff.cast(),
@@ -506,7 +515,7 @@ pub fn fn_006987d0(
                                                 if typed_call!(
                                                     FAMILY,
                                                     0x0069_6540,
-                                                    navmesh_util_grid::segments_intersect_2d(
+                                                    super::navmesh_util_grid::segments_intersect_2d(
                                                         e,
                                                         first_local,
                                                         second_local,
@@ -527,7 +536,7 @@ pub fn fn_006987d0(
                                         typed_call!(
                                             FAMILY,
                                             0x0069_1820,
-                                            search::push_index(
+                                            super::search::push_index(
                                                 e,
                                                 triangles.cast::<SimpleArray>(),
                                                 item

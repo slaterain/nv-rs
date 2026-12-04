@@ -10,11 +10,8 @@
 //! precision; the bounds' comparisons are single tests of loaded floats, plain `f32`.
 
 use super::layout::{EdgeInfo, NavMesh, NavMeshGrid, NavMeshTriangle};
-use super::{
-    element_array, mesh_util, navmesh, navmesh_records, navmesh_util_grid, navmesh_util_query,
-    navsearch, triangle, FAMILY, FLOAT_MAX,
-};
 use super::{float, float_global, low_word, real};
+use super::{FAMILY, FLOAT_MAX};
 use crate::native::{float_precision, Real};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
@@ -79,8 +76,17 @@ fn corner_pointer(
     triangle: Ptr<NavMeshTriangle>,
     corner: u32,
 ) -> Ptr {
-    let index = typed_call!(FAMILY, 0x0055_82d0, navmesh::vertex(e, triangle, corner));
-    typed_call!(FAMILY, 0x0068_f0a0, navmesh::vertex_point(e, mesh, index)).cast()
+    let index = typed_call!(
+        FAMILY,
+        0x0055_82d0,
+        super::navmesh::vertex(e, triangle, corner)
+    );
+    typed_call!(
+        FAMILY,
+        0x0068_f0a0,
+        super::navmesh::vertex_point(e, mesh, index)
+    )
+    .cast()
 }
 
 /// The three words at `address` as three `float`s.
@@ -158,7 +164,7 @@ pub fn nav_mesh_fix_portals_from_nav_mesh_deletion(e: &mut Engine, deleted_info:
                         let loaded = typed_call!(
                             FAMILY,
                             0x0069_0860,
-                            navmesh_records::info_get_mesh(e, Ptr::new(info), mesh_pointer)
+                            super::navmesh_records::info_get_mesh(e, Ptr::new(info), mesh_pointer)
                         );
                         if !loaded {
                             let form_id = typed_call!(
@@ -210,7 +216,7 @@ pub fn nav_mesh_fix_portals_from_nav_mesh_deletion(e: &mut Engine, deleted_info:
                                 let edge_info = typed_call!(
                                     FAMILY,
                                     0x0069_3d30,
-                                    navmesh::edge_info_at(
+                                    super::navmesh::edge_info_at(
                                         e,
                                         Ptr::<NavMesh>::new(mesh),
                                         (extra & 0xffff) as u16
@@ -227,7 +233,7 @@ pub fn nav_mesh_fix_portals_from_nav_mesh_deletion(e: &mut Engine, deleted_info:
                                     typed_call!(
                                         FAMILY,
                                         0x0069_0e90,
-                                        navmesh_records::delete_extra_edge_info(
+                                        super::navmesh_records::delete_extra_edge_info(
                                             e,
                                             Ptr::<NavMesh>::new(mesh),
                                             (extra & 0xffff) as u16
@@ -266,50 +272,58 @@ pub fn nav_mesh_fix_portals_from_nav_mesh_deletion(e: &mut Engine, deleted_info:
 /// info flag and, when the triangle carries edge bits (`006957d0`), the six packed edge
 /// bits of each edge).
 pub fn flip_triangle(e: &mut Engine, this: Ptr<NavMesh>, triangle: u16) {
-    let tri = typed_call!(FAMILY, 0x0055_82f0, navmesh::triangle(e, this, triangle));
-    let second_vertex = typed_call!(FAMILY, 0x0055_82d0, navmesh::vertex(e, tri, 1));
-    let first_vertex = typed_call!(FAMILY, 0x0055_82d0, navmesh::vertex(e, tri, 0));
+    let tri = typed_call!(
+        FAMILY,
+        0x0055_82f0,
+        super::navmesh::triangle(e, this, triangle)
+    );
+    let second_vertex = typed_call!(FAMILY, 0x0055_82d0, super::navmesh::vertex(e, tri, 1));
+    let first_vertex = typed_call!(FAMILY, 0x0055_82d0, super::navmesh::vertex(e, tri, 0));
     typed_call!(
         FAMILY,
         0x0069_0df0,
-        triangle::set_vertex(e, tri, 1, first_vertex)
+        super::triangle::set_vertex(e, tri, 1, first_vertex)
     );
     typed_call!(
         FAMILY,
         0x0069_0df0,
-        triangle::set_vertex(e, tri, 0, second_vertex)
+        super::triangle::set_vertex(e, tri, 0, second_vertex)
     );
-    let first_has_info = typed_call!(FAMILY, 0x0068_f1d0, navmesh::edge_flag(e, tri, 0));
-    let second_has_info = typed_call!(FAMILY, 0x0068_f1d0, navmesh::edge_flag(e, tri, 1));
-    let second_slot = typed_call!(FAMILY, 0x0068_f2c0, navmesh::link(e, tri, 1));
-    let first_slot = typed_call!(FAMILY, 0x0068_f2c0, navmesh::link(e, tri, 0));
+    let first_has_info = typed_call!(FAMILY, 0x0068_f1d0, super::navmesh::edge_flag(e, tri, 0));
+    let second_has_info = typed_call!(FAMILY, 0x0068_f1d0, super::navmesh::edge_flag(e, tri, 1));
+    let second_slot = typed_call!(FAMILY, 0x0068_f2c0, super::navmesh::link(e, tri, 1));
+    let first_slot = typed_call!(FAMILY, 0x0068_f2c0, super::navmesh::link(e, tri, 0));
     if first_has_info {
         typed_call!(
             FAMILY,
             0x0069_0e30,
-            triangle::set_edge_info(e, tri, 1, first_slot)
+            super::triangle::set_edge_info(e, tri, 1, first_slot)
         );
     } else {
         typed_call!(
             FAMILY,
             0x0069_07d0,
-            triangle::clear_edge_info_to(e, tri, 1, first_slot)
+            super::triangle::clear_edge_info_to(e, tri, 1, first_slot)
         );
     }
     if second_has_info {
         typed_call!(
             FAMILY,
             0x0069_0e30,
-            triangle::set_edge_info(e, tri, 0, second_slot)
+            super::triangle::set_edge_info(e, tri, 0, second_slot)
         );
     } else {
         typed_call!(
             FAMILY,
             0x0069_07d0,
-            triangle::clear_edge_info_to(e, tri, 0, second_slot)
+            super::triangle::clear_edge_info_to(e, tri, 0, second_slot)
         );
     }
-    if typed_call!(FAMILY, 0x0069_57d0, mesh_util::has_packed_edge_bits(e, tri)) {
+    if typed_call!(
+        FAMILY,
+        0x0069_57d0,
+        super::mesh_util::has_packed_edge_bits(e, tri)
+    ) {
         // Value word, then the two flag bytes, of edge 0 and edge 1.
         e.with_stack(16, |e, scratch| {
             let (value0, flag0_a, flag0_b) = (scratch, scratch.byte_add(4), scratch.byte_add(5));
@@ -339,12 +353,12 @@ pub fn flip_triangle(e: &mut Engine, this: Ptr<NavMesh>, triangle: u16) {
             typed_call!(
                 FAMILY,
                 0x006a_d2f0,
-                navsearch::side_field_pack(e, tri.cast(), 0, v1, b1, a1)
+                super::navsearch::side_field_pack(e, tri.cast(), 0, v1, b1, a1)
             );
             typed_call!(
                 FAMILY,
                 0x006a_d2f0,
-                navsearch::side_field_pack(e, tri.cast(), 1, v0, b0, a0)
+                super::navsearch::side_field_pack(e, tri.cast(), 1, v0, b0, a0)
             );
         });
     }
@@ -361,16 +375,16 @@ pub fn mesh_bounds(e: &mut Engine, this: Ptr<NavMesh>, min: Ptr, max: Ptr) {
     {
         return;
     }
-    let first = typed_call!(FAMILY, 0x0055_82f0, navmesh::triangle(e, this, 0));
+    let first = typed_call!(FAMILY, 0x0055_82f0, super::navmesh::triangle(e, this, 0));
     let start = corner_pointer(e, this, first, 0);
     let mut high = read_point(e, start.addr());
     let mut low = high;
     let mut index = 0u32;
-    while index < typed_call!(FAMILY, 0x0055_8200, navmesh::triangle_count(e, this)) {
+    while index < typed_call!(FAMILY, 0x0055_8200, super::navmesh::triangle_count(e, this)) {
         let tri = typed_call!(
             FAMILY,
             0x0055_82f0,
-            navmesh::triangle(e, this, index as u16)
+            super::navmesh::triangle(e, this, index as u16)
         );
         for corner in 0..3 {
             let vertex = corner_pointer(e, this, tri, corner);
@@ -414,9 +428,14 @@ pub fn rebuild_grid(e: &mut Engine, this: Ptr<NavMesh>) {
 /// operations the exe keeps in the x87, so they run in `R`.
 #[allow(clippy::cast_possible_truncation)] // the triangle index and corner offset are low words
 fn rebuild_grid_at<R: Real>(e: &mut Engine, this: Ptr<NavMesh>) {
-    let triangle_count = typed_call!(FAMILY, 0x0055_8200, navmesh::triangle_count(e, this)) as i32;
+    let triangle_count =
+        typed_call!(FAMILY, 0x0055_8200, super::navmesh::triangle_count(e, this)) as i32;
     let grid = this.at(NavMesh::grid);
-    typed_call!(FAMILY, 0x0069_d2d0, element_array::grid_reset(e, grid));
+    typed_call!(
+        FAMILY,
+        0x0069_d2d0,
+        super::element_array::grid_reset(e, grid)
+    );
     if triangle_count == 0 {
         return;
     }
@@ -439,7 +458,13 @@ fn rebuild_grid_at<R: Real>(e: &mut Engine, this: Ptr<NavMesh>) {
         typed_call!(
             FAMILY,
             0x0069_d800,
-            element_array::grid_setup(e, grid, bounds_min, bounds_max, triangle_count as u32)
+            super::element_array::grid_setup(
+                e,
+                grid,
+                bounds_min,
+                bounds_max,
+                triangle_count as u32
+            )
         );
         let size = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, grid));
         let column_length = e.get(grid, NavMeshGrid::cell_x);
@@ -454,7 +479,7 @@ fn rebuild_grid_at<R: Real>(e: &mut Engine, this: Ptr<NavMesh>) {
             let tri = typed_call!(
                 FAMILY,
                 0x0055_82f0,
-                navmesh::triangle(e, this, index as u16)
+                super::navmesh::triangle(e, this, index as u16)
             );
             let mut vertices = [[0f32; 3]; 3];
             let mut cells = [[0u32; 2]; 3];
@@ -483,7 +508,9 @@ fn rebuild_grid_at<R: Real>(e: &mut Engine, this: Ptr<NavMesh>) {
                 typed_call!(
                     FAMILY,
                     0x0069_6500,
-                    navmesh_util_grid::grid_cell_insert(e, grid, triangle, cell_min_x, cell_min_y)
+                    super::navmesh_util_grid::grid_cell_insert(
+                        e, grid, triangle, cell_min_x, cell_min_y
+                    )
                 );
                 continue;
             }
@@ -496,7 +523,9 @@ fn rebuild_grid_at<R: Real>(e: &mut Engine, this: Ptr<NavMesh>) {
                         typed_call!(
                             FAMILY,
                             0x0069_6500,
-                            navmesh_util_grid::grid_cell_insert(e, grid, triangle, cell_x, cell_y)
+                            super::navmesh_util_grid::grid_cell_insert(
+                                e, grid, triangle, cell_x, cell_y
+                            )
                         );
                         cell_y += 1;
                         continue;
@@ -510,7 +539,7 @@ fn rebuild_grid_at<R: Real>(e: &mut Engine, this: Ptr<NavMesh>) {
                         let corner = typed_call!(
                             FAMILY,
                             0x0069_d790,
-                            element_array::grid_cell_corner(
+                            super::element_array::grid_cell_corner(
                                 e,
                                 grid,
                                 corner_out,
@@ -533,7 +562,9 @@ fn rebuild_grid_at<R: Real>(e: &mut Engine, this: Ptr<NavMesh>) {
                         typed_call!(
                             FAMILY,
                             0x0069_6500,
-                            navmesh_util_grid::grid_cell_insert(e, grid, triangle, cell_x, cell_y)
+                            super::navmesh_util_grid::grid_cell_insert(
+                                e, grid, triangle, cell_x, cell_y
+                            )
                         );
                         cell_y += 1;
                         continue;
@@ -543,7 +574,7 @@ fn rebuild_grid_at<R: Real>(e: &mut Engine, this: Ptr<NavMesh>) {
                         if typed_call!(
                             FAMILY,
                             0x0069_7730,
-                            navmesh_util_query::fn_00697730(
+                            super::navmesh_util_query::fn_00697730(
                                 e,
                                 this,
                                 triangle as u16,
@@ -561,7 +592,9 @@ fn rebuild_grid_at<R: Real>(e: &mut Engine, this: Ptr<NavMesh>) {
                         typed_call!(
                             FAMILY,
                             0x0069_6500,
-                            navmesh_util_grid::grid_cell_insert(e, grid, triangle, cell_x, cell_y)
+                            super::navmesh_util_grid::grid_cell_insert(
+                                e, grid, triangle, cell_x, cell_y
+                            )
                         );
                         cell_y += 1;
                         continue;
@@ -580,7 +613,7 @@ fn rebuild_grid_at<R: Real>(e: &mut Engine, this: Ptr<NavMesh>) {
                             if typed_call!(
                                 FAMILY,
                                 0x0069_6540,
-                                navmesh_util_grid::segments_intersect_2d(
+                                super::navmesh_util_grid::segments_intersect_2d(
                                     e,
                                     segment_slots[0],
                                     segment_slots[1],
@@ -597,7 +630,9 @@ fn rebuild_grid_at<R: Real>(e: &mut Engine, this: Ptr<NavMesh>) {
                         typed_call!(
                             FAMILY,
                             0x0069_6500,
-                            navmesh_util_grid::grid_cell_insert(e, grid, triangle, cell_x, cell_y)
+                            super::navmesh_util_grid::grid_cell_insert(
+                                e, grid, triangle, cell_x, cell_y
+                            )
                         );
                     }
                     cell_y += 1;

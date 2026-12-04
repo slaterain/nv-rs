@@ -3,11 +3,8 @@
 //! concrete arrays' constructors, sized initialisers, grows and next-slot pushes.
 
 use super::layout::{PathingLocation, SimpleArray};
-use super::navmesh::portal_new;
-use super::search::{
-    array_grow, construct_small_elements, free_data, init_array, init_nodes, next_of,
-};
-use super::{pathbuilder, pov, FAMILY};
+use super::search::{init_array, next_of};
+use super::FAMILY;
 use crate::extra_data;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
@@ -113,7 +110,7 @@ pub fn destruct_8b90(e: &mut Engine, _this: Ptr, elements: u32, count: u32) {
         typed_call!(
             FAMILY,
             0x006c_8d00,
-            pathbuilder::builder_delete(e, Ptr::new(slot), 0u32)
+            super::pathbuilder::builder_delete(e, Ptr::new(slot), 0u32)
         );
     }
 }
@@ -130,7 +127,11 @@ pub fn move_8bd0(e: &mut Engine, _this: Ptr, destination: u32, source: u32, coun
 /// (`thiscall(this) -> this`).
 pub fn array_a_new(e: &mut Engine, this: Ptr<SimpleArray>) -> Ptr<SimpleArray> {
     e.set(this, SimpleArray::vtable, ARRAY_A_VTABLE);
-    typed_call!(FAMILY, 0x006b_3f40, init_nodes(e, this, 0, 0));
+    typed_call!(
+        FAMILY,
+        0x006b_3f40,
+        super::search::init_nodes(e, this, 0, 0)
+    );
     this
 }
 
@@ -158,7 +159,11 @@ pub fn next_slot_0450(e: &mut Engine, this: Ptr<SimpleArray>) -> u32 {
         } else {
             let n = e.call(GROWN_CAPACITY, &args![this]).u32();
             let count = e.get(this, SimpleArray::size);
-            typed_call!(FAMILY, 0x006e_12c0, array_grow(e, this, n, count));
+            typed_call!(
+                FAMILY,
+                0x006e_12c0,
+                super::search::array_grow(e, this, n, count)
+            );
             e.set(this, SimpleArray::capacity, n);
         }
     }
@@ -206,7 +211,11 @@ pub fn construct_05e0(e: &mut Engine, _this: Ptr, first: u32, count: u32) {
             )
             .u32();
         if place != 0 {
-            typed_call!(FAMILY, 0x006a_0480, pov::vertex_new(e, Ptr::new(place)));
+            typed_call!(
+                FAMILY,
+                0x006a_0480,
+                super::pov::vertex_new(e, Ptr::new(place))
+            );
         }
     }
 }
@@ -235,7 +244,7 @@ pub fn grow_0680(e: &mut Engine, this: Ptr<SimpleArray>, capacity: u32, count: u
             0x006d_0730,
             move_0730(e, this.cast(), buffer, old, count)
         );
-        typed_call!(FAMILY, 0x006a_8500, free_data(e, this));
+        typed_call!(FAMILY, 0x006a_8500, super::search::free_data(e, this));
         e.set(this, SimpleArray::data, buffer);
     }
 }
@@ -280,7 +289,7 @@ pub fn element_ctor_23c0(e: &mut Engine, this: Ptr) -> Ptr {
     typed_call!(
         FAMILY,
         0x0069_2870,
-        portal_new(e, Ptr::new(this.addr().wrapping_add(4)))
+        super::navmesh::portal_new(e, Ptr::new(this.addr().wrapping_add(4)))
     );
     e.mem.set_u32(this.addr(), 0xffff_ffff);
     this
@@ -314,7 +323,7 @@ pub fn init_2520(e: &mut Engine, this: Ptr<SimpleArray>, capacity: u32, count: u
         typed_call!(
             FAMILY,
             0x0069_27d0,
-            construct_small_elements(e, this.cast(), data, count)
+            super::search::construct_small_elements(e, this.cast(), data, count)
         );
     });
 }
@@ -386,7 +395,7 @@ pub fn clear_54(e: &mut Engine, this: Ptr<SimpleArray>, free_buffer: u8) {
         destruct_bde0(e, this.cast(), buffer, size)
     );
     if free_buffer != 0 {
-        typed_call!(FAMILY, 0x006a_8500, free_data(e, this));
+        typed_call!(FAMILY, 0x006a_8500, super::search::free_data(e, this));
         e.set(this, SimpleArray::data, 0);
         e.set(this, SimpleArray::capacity, 0);
     }
@@ -450,7 +459,7 @@ pub fn grow_bfc0(e: &mut Engine, this: Ptr<SimpleArray>, capacity: u32, kept: u3
             0x006d_bf20,
             move_bf20(e, this.cast(), buffer, old, kept)
         );
-        typed_call!(FAMILY, 0x006a_8500, free_data(e, this));
+        typed_call!(FAMILY, 0x006a_8500, super::search::free_data(e, this));
         e.set(this, SimpleArray::data, buffer);
     }
 }
@@ -540,7 +549,7 @@ pub fn construct_1c(e: &mut Engine, _unused: Ptr, buffer: u32, count: u32) {
             typed_call!(
                 FAMILY,
                 0x006b_c8b0,
-                pov::queue_pair_new(e, Ptr::new(memory))
+                super::pov::queue_pair_new(e, Ptr::new(memory))
             );
         }
         index += 1;
@@ -571,7 +580,7 @@ pub fn grow_bff60(e: &mut Engine, this: Ptr<SimpleArray>, capacity: u32, size: u
             0x006c_0010,
             move_c0010(e, this.cast(), buffer, old, size)
         );
-        typed_call!(FAMILY, 0x006a_8500, free_data(e, this));
+        typed_call!(FAMILY, 0x006a_8500, super::search::free_data(e, this));
         e.set(this, SimpleArray::data, buffer);
     }
 }
@@ -626,7 +635,7 @@ pub fn grow_fe70(e: &mut Engine, this: Ptr<SimpleArray>, capacity: u32, count: u
             0x006d_0540,
             move_0540(e, this.cast(), buffer, old, count)
         );
-        typed_call!(FAMILY, 0x006a_8500, free_data(e, this));
+        typed_call!(FAMILY, 0x006a_8500, super::search::free_data(e, this));
         e.set(this, SimpleArray::data, buffer);
     }
 }
@@ -1031,7 +1040,7 @@ pub fn grow_dc590(e: &mut Engine, this: Ptr<SimpleArray>, capacity: u32, count: 
             0x006d_c6e0,
             move_dc6e0(e, this.cast(), buffer, old, count)
         );
-        typed_call!(FAMILY, 0x006a_8500, free_data(e, this));
+        typed_call!(FAMILY, 0x006a_8500, super::search::free_data(e, this));
         e.set(this, SimpleArray::data, buffer);
     }
 }

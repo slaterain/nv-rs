@@ -3,10 +3,8 @@
 //! `Operations` array's constructor and destructors, and the manager's performance-timer byte
 //! address.
 
-use super::navmesh_util_maps;
-
 use super::layout::{NavMeshInfo, SimpleArray};
-use super::{arrays, navmesh, search, FAMILY};
+use super::FAMILY;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
@@ -138,7 +136,7 @@ pub fn obstacle_task_data_dtor(e: &mut Engine, this: Ptr) {
     typed_call!(
         FAMILY,
         0x0069_94b0,
-        navmesh_util_maps::map_pair_drop(e, Ptr::new(this.addr() + PORTAL_SWAPS))
+        super::navmesh_util_maps::map_pair_drop(e, Ptr::new(this.addr() + PORTAL_SWAPS))
     );
     typed_call!(
         FAMILY,
@@ -166,7 +164,7 @@ pub fn obstacle_task_data_scalar_deleting_dtor(e: &mut Engine, this: Ptr, flags:
 /// 0, 0)` (empty, nothing reserved). Answers `this`.
 pub fn operations_array_ctor(e: &mut Engine, this: Ptr) -> Ptr {
     e.mem.set_u32(this.addr(), OPERATIONS_VTABLE);
-    typed_call!(FAMILY, 0x006c_8c70, array_init(e, this, 0, 0));
+    e.call(0x006c_8c70, &args![this, 0, 0]);
     this
 }
 
@@ -175,7 +173,7 @@ pub fn operations_array_ctor(e: &mut Engine, this: Ptr) -> Ptr {
 /// `006c8a30(this, true)` (destroy the elements and free the buffer).
 pub fn operations_array_dtor(e: &mut Engine, this: u32) {
     e.mem.set_u32(this, OPERATIONS_VTABLE);
-    typed_call!(FAMILY, 0x006c_8a30, array_clear(e, Ptr::new(this), true));
+    e.call(0x006c_8a30, &args![Ptr::<()>::new(this), true]);
 }
 
 // Typed from 006c89b0
@@ -207,7 +205,7 @@ fn operation_at(e: &mut Engine, array: u32, index: u32) -> u32 {
     typed_call!(
         FAMILY,
         0x0055_8dd0,
-        navmesh::triangle_at(e, Ptr::<SimpleArray>::new(array), index)
+        super::navmesh::triangle_at(e, Ptr::<SimpleArray>::new(array), index)
     )
     .addr()
 }
@@ -291,11 +289,7 @@ pub fn add_operation(e: &mut Engine, this: Ptr, obstacle: u32, operation: u32) -
                             leaf::nothing(e);
                             words REMOVING_ADD_MESSAGE, info_id, source
                         );
-                        typed_call!(
-                            FAMILY,
-                            0x006c_8860,
-                            array_remove(e, Ptr::new(operations), index, true)
-                        );
+                        e.call(0x006c_8860, &args![Ptr::<()>::new(operations), index, true]);
                         index = index.wrapping_sub(1);
                     } else {
                         none_else = false;
@@ -332,20 +326,15 @@ pub fn add_operation(e: &mut Engine, this: Ptr, obstacle: u32, operation: u32) -
         if typed_call!(
             FAMILY,
             0x0069_ad00,
-            navmesh::resolve(e, Ptr::<NavMeshInfo>::new(info), holder)
+            super::navmesh::resolve(e, Ptr::<NavMeshInfo>::new(info), holder)
         ) {
             e.with_stack(0x10, |e, record| {
-                typed_call!(
-                    FAMILY,
+                e.call(
                     0x006c_7d70,
-                    operation_new(e, record, obstacle, operation, holder.addr())
+                    &args![record, obstacle, operation, holder.addr()],
                 );
-                typed_call!(
-                    FAMILY,
-                    0x006c_8810,
-                    array_push_operation(e, Ptr::new(operations), record)
-                );
-                typed_call!(FAMILY, 0x006c_7e00, operation_dtor(e, record));
+                e.call(0x006c_8810, &args![Ptr::<()>::new(operations), record]);
+                e.call(0x006c_7e00, &args![record]);
             });
             typed_call!(
                 crate::extra_data::FAMILY,
@@ -368,6 +357,7 @@ pub fn add_operation(e: &mut Engine, this: Ptr, obstacle: u32, operation: u32) -
 /// The constructor of an `ObstacleTaskNavMeshOperation`: a null `spObstacle`, an empty `spNavMesh`,
 /// then `spObstacle` assigned from the `NiPointer` at `obstacle`, `eType` = `operation` and
 /// `spNavMesh` assigned from the holder at `holder`. `eResult` is left as it was. Returns `this`.
+// Unregistered: no family entry at 006c7d70.
 pub fn operation_new(e: &mut Engine, this: Ptr, obstacle: u32, operation: u32, holder: u32) -> Ptr {
     e.call(POINTER_INIT, &args![this, 0u32]);
     typed_call!(
@@ -388,6 +378,7 @@ pub fn operation_new(e: &mut Engine, this: Ptr, obstacle: u32, operation: u32, h
 // Unregistered: no family entry at 006c7e00.
 /// The destructor of an `ObstacleTaskNavMeshOperation`: destroys `spNavMesh` (+0xc), then releases
 /// `spObstacle`.
+// Unregistered: no family entry at 006c7e00.
 pub fn operation_dtor(e: &mut Engine, this: Ptr) {
     typed_call!(
         crate::extra_data::FAMILY,
@@ -457,12 +448,9 @@ const HOLDER_GET: u32 = 0x0045_8b50;
 
 // Unregistered: no family entry at 006c8150.
 /// Sorts the task's `Operations` (+0x24) with `006c8980` and the comparison function `006c7e60`.
+// Unregistered: no family entry at 006c8150.
 pub fn sort_operations(e: &mut Engine, this: Ptr) {
-    typed_call!(
-        FAMILY,
-        0x006c_8980,
-        array_sort(e, this.byte_add(OPERATIONS), 0x006c_7e60)
-    );
+    e.call(0x006c_8980, &args![this.byte_add(OPERATIONS), 0x006c_7e60]);
 }
 
 // Unregistered: no family entry at 006c8170.
@@ -492,7 +480,7 @@ pub fn process(e: &mut Engine, this: Ptr) {
         if typed_call!(
             FAMILY,
             0x0069_ad00,
-            navmesh::resolve(e, Ptr::<NavMeshInfo>::new(info), Ptr::new(source_mesh))
+            super::navmesh::resolve(e, Ptr::<NavMeshInfo>::new(info), Ptr::new(source_mesh))
         ) {
             let allocation = e.call(ALLOCATE, &args![NAV_MESH_SIZE]).u32();
             let mesh = if allocation != 0 {
@@ -515,7 +503,7 @@ pub fn process(e: &mut Engine, this: Ptr) {
             });
             let source = pointer_get(e, source_mesh);
             e.call(MESH_PREPARE_COPY, &args![source, new_mesh]);
-            typed_call!(FAMILY, 0x006c_8150, sort_operations(e, this));
+            e.call(0x006c_8150, &args![this]);
             let mut index = 0u32;
             while index < array_size(e, operations) {
                 let element = operation_at(e, operations, index);
@@ -562,7 +550,7 @@ pub fn process(e: &mut Engine, this: Ptr) {
                 let entry = typed_call!(
                     FAMILY,
                     0x006a_1440,
-                    navmesh::entry_12(e, Ptr::<SimpleArray>::new(swap_second), index)
+                    super::navmesh::entry_12(e, Ptr::<SimpleArray>::new(swap_second), index)
                 );
                 e.mem.set_u32(entry, info);
                 index = index.wrapping_add(1);
@@ -572,7 +560,7 @@ pub fn process(e: &mut Engine, this: Ptr) {
                 let entry = typed_call!(
                     FAMILY,
                     0x006a_1440,
-                    navmesh::entry_12(e, Ptr::<SimpleArray>::new(swaps), index)
+                    super::navmesh::entry_12(e, Ptr::<SimpleArray>::new(swaps), index)
                 );
                 e.mem.set_u32(entry, info);
                 index = index.wrapping_add(1);
@@ -674,20 +662,24 @@ pub fn finish(e: &mut Engine, this: Ptr) -> bool {
 /// Appends a copy of the operation at `value` to the array: `006f31f0` makes room and gives the new
 /// index, `006c8a90` constructs one element there and `006c89e0` copies `value` into it. Returns
 /// the new index.
+// Unregistered: no family entry at 006c8810.
 pub fn array_push_operation(e: &mut Engine, this: Ptr, value: Ptr) -> u32 {
-    let index = typed_call!(FAMILY, 0x006f_31f0, search::array_push(e, this.cast()));
+    let index = typed_call!(
+        FAMILY,
+        0x006f_31f0,
+        super::search::array_push(e, this.cast())
+    );
     let buffer = e.mem.u32(this.addr() + 4);
     let slot = (index << 4).wrapping_add(buffer);
     typed_call!(
         FAMILY,
         0x006c_8a90,
-        arrays::construct_8a90(e, this, slot, 1)
+        super::arrays::construct_8a90(e, this, slot, 1)
     );
     let buffer = e.mem.u32(this.addr() + 4);
-    typed_call!(
-        FAMILY,
+    e.call(
         0x006c_89e0,
-        operation_assign(e, Ptr::new((index << 4).wrapping_add(buffer)), value)
+        &args![Ptr::<()>::new((index << 4).wrapping_add(buffer)), value],
     );
     index
 }
@@ -698,13 +690,14 @@ pub fn array_push_operation(e: &mut Engine, this: Ptr, value: Ptr) -> u32 {
 /// `00869600` gives): the elements before `index` move over, `index` is destroyed, and the elements
 /// after it move over. The exe passes the count `size - 1` (not `size - index - 1`) for that second
 /// move; kept. Otherwise the tail moves down one slot in place. The size drops by one.
+// Unregistered: no family entry at 006c8860.
 pub fn array_remove(e: &mut Engine, this: Ptr, index: u32, allow_shrink: bool) {
     let array = this.addr();
     if allow_shrink
         && typed_call!(
             FAMILY,
             0x006f_3170,
-            search::smoother_array_should_shrink(e, this.cast())
+            super::search::smoother_array_should_shrink(e, this.cast())
         )
     {
         let capacity = e.call(ARRAY_SHRUNK_CAPACITY, &args![array]).u32();
@@ -713,13 +706,13 @@ pub fn array_remove(e: &mut Engine, this: Ptr, index: u32, allow_shrink: bool) {
         typed_call!(
             FAMILY,
             0x006c_8bd0,
-            arrays::move_8bd0(e, this, buffer, old, index)
+            super::arrays::move_8bd0(e, this, buffer, old, index)
         );
         let old = e.mem.u32(array + 4);
         typed_call!(
             FAMILY,
             0x006c_8b90,
-            arrays::destruct_8b90(e, this, (index << 4).wrapping_add(old), 1)
+            super::arrays::destruct_8b90(e, this, (index << 4).wrapping_add(old), 1)
         );
         let old = e.mem.u32(array + 4);
         let size = e.mem.u32(array + 8);
@@ -727,7 +720,7 @@ pub fn array_remove(e: &mut Engine, this: Ptr, index: u32, allow_shrink: bool) {
         typed_call!(
             FAMILY,
             0x006c_8bd0,
-            arrays::move_8bd0(
+            super::arrays::move_8bd0(
                 e,
                 this,
                 (index << 4).wrapping_add(buffer),
@@ -735,7 +728,11 @@ pub fn array_remove(e: &mut Engine, this: Ptr, index: u32, allow_shrink: bool) {
                 size.wrapping_sub(1)
             )
         );
-        typed_call!(FAMILY, 0x006a_8500, search::free_data(e, this.cast()));
+        typed_call!(
+            FAMILY,
+            0x006a_8500,
+            super::search::free_data(e, this.cast())
+        );
         e.mem.set_u32(array + 4, buffer);
         e.mem.set_u32(array + 0xc, capacity);
     } else {
@@ -743,7 +740,7 @@ pub fn array_remove(e: &mut Engine, this: Ptr, index: u32, allow_shrink: bool) {
         typed_call!(
             FAMILY,
             0x006c_8b90,
-            arrays::destruct_8b90(e, this, (index << 4).wrapping_add(old), 1)
+            super::arrays::destruct_8b90(e, this, (index << 4).wrapping_add(old), 1)
         );
         let size = e.mem.u32(array + 8);
         let old = e.mem.u32(array + 4);
@@ -751,7 +748,7 @@ pub fn array_remove(e: &mut Engine, this: Ptr, index: u32, allow_shrink: bool) {
         typed_call!(
             FAMILY,
             0x006c_8bd0,
-            arrays::move_8bd0(
+            super::arrays::move_8bd0(
                 e,
                 this,
                 slot,
@@ -767,6 +764,7 @@ pub fn array_remove(e: &mut Engine, this: Ptr, index: u32, allow_shrink: bool) {
 // Unregistered: no family entry at 006c8980.
 /// `qsort` of the array's elements (+4, count at +8, 16 bytes each) with the comparison function
 /// `compare`.
+// Unregistered: no family entry at 006c8980.
 pub fn array_sort(e: &mut Engine, this: Ptr, compare: u32) {
     let buffer = e.mem.u32(this.addr() + 4);
     let count = e.mem.u32(this.addr() + 8);
@@ -777,6 +775,7 @@ pub fn array_sort(e: &mut Engine, this: Ptr, compare: u32) {
 /// The copy assignment of an `ObstacleTaskNavMeshOperation`: `spObstacle` is assigned from the
 /// other (`006e5cc0`), `eType` and `eResult` are copied, and `spNavMesh` is assigned from the
 /// other's. Returns `this`.
+// Unregistered: no family entry at 006c89e0.
 pub fn operation_assign(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
     e.call(POINTER_ASSIGN, &args![this, other]);
     let kind = e.mem.u32(other.addr() + OP_E_TYPE);
@@ -799,6 +798,7 @@ pub fn operation_assign(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
 /// Empties the array. When it has a buffer, its elements are destroyed (`006c8b90`); with
 /// `free_buffer` the buffer is released (`006a8500`) and the buffer and capacity words are
 /// cleared. The size becomes 0.
+// Unregistered: no family entry at 006c8a30.
 pub fn array_clear(e: &mut Engine, this: Ptr, free_buffer: bool) {
     let array = this.addr();
     let buffer = e.mem.u32(array + 4);
@@ -807,10 +807,14 @@ pub fn array_clear(e: &mut Engine, this: Ptr, free_buffer: bool) {
         typed_call!(
             FAMILY,
             0x006c_8b90,
-            arrays::destruct_8b90(e, this, buffer, size)
+            super::arrays::destruct_8b90(e, this, buffer, size)
         );
         if free_buffer {
-            typed_call!(FAMILY, 0x006a_8500, search::free_data(e, this.cast()));
+            typed_call!(
+                FAMILY,
+                0x006a_8500,
+                super::search::free_data(e, this.cast())
+            );
             e.mem.set_u32(array + 4, 0);
             e.mem.set_u32(array + 0xc, 0);
         }
@@ -823,6 +827,7 @@ pub fn array_clear(e: &mut Engine, this: Ptr, free_buffer: bool) {
 /// larger of `reserved` and `size`; with a capacity the buffer comes from the vtable's allocator
 /// (`+4`, the capacity) and with a size that many elements are constructed (`006c8a90`) and
 /// counted.
+// Unregistered: no family entry at 006c8c70.
 pub fn array_init(e: &mut Engine, this: Ptr, reserved: u32, size: u32) {
     let array = this.addr();
     e.mem.set_u32(array + 4, 0);
@@ -839,7 +844,7 @@ pub fn array_init(e: &mut Engine, this: Ptr, reserved: u32, size: u32) {
         typed_call!(
             FAMILY,
             0x006c_8a90,
-            arrays::construct_8a90(e, this, buffer, size)
+            super::arrays::construct_8a90(e, this, buffer, size)
         );
         e.mem.set_u32(array + 8, size);
     }

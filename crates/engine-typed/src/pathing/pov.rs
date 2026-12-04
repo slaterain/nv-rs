@@ -3,7 +3,6 @@
 
 use super::layout::{Arc, EdgeLocation, EdgePair, MeshEdge, Point2, Sphere, Tangent};
 use super::navmesh::{barycentric, product_below_zero, product_not_above_zero, side};
-use super::point::{abs, add, length, length_squared, length_xy_squared, root, scaled, subtract};
 use super::{copy_point, double_global, float, get, real, FAMILY};
 use crate::culling::layout::NiPoint3;
 use crate::native::{float_precision, to_float, Real};
@@ -392,8 +391,16 @@ pub fn distance_to_segment(
         let slot = |i: u32| locals.byte_add(i * 0xc).cast::<NiPoint3>();
         let (segment, offset, other, product, sum, last) =
             (slot(0), slot(1), slot(2), slot(3), slot(4), slot(5));
-        typed_call!(FAMILY, 0x0043_9ef0, subtract(e, end, segment, start));
-        typed_call!(FAMILY, 0x0043_9ef0, subtract(e, point, offset, start));
+        typed_call!(
+            FAMILY,
+            0x0043_9ef0,
+            super::point::subtract(e, end, segment, start)
+        );
+        typed_call!(
+            FAMILY,
+            0x0043_9ef0,
+            super::point::subtract(e, point, offset, start)
+        );
         let t = dot(e, offset, segment);
         let set_inside = |e: &mut Engine, v: u8| {
             if !inside.is_null() {
@@ -403,22 +410,38 @@ pub fn distance_to_segment(
         // FLDZ; FCOMP t; TEST AH,1: to the start when t is not above zero (a NaN goes on).
         if t <= 0.0 {
             set_inside(e, 0);
-            let d = typed_call!(FAMILY, 0x0043_9ef0, subtract(e, point, other, start));
-            return typed_call!(FAMILY, 0x0045_7990, length(e, d));
+            let d = typed_call!(
+                FAMILY,
+                0x0043_9ef0,
+                super::point::subtract(e, point, other, start)
+            );
+            return typed_call!(FAMILY, 0x0045_7990, super::point::length(e, d));
         }
         let squared = dot(e, segment, segment);
         if t >= squared {
             set_inside(e, 0);
-            let d = typed_call!(FAMILY, 0x0043_9ef0, subtract(e, point, other, end));
-            return typed_call!(FAMILY, 0x0045_7990, length(e, d));
+            let d = typed_call!(
+                FAMILY,
+                0x0043_9ef0,
+                super::point::subtract(e, point, other, end)
+            );
+            return typed_call!(FAMILY, 0x0045_7990, super::point::length(e, d));
         }
         // One operation on two floats: plain `f32`.
         let fraction = t / squared;
-        let s = typed_call!(FAMILY, 0x004a_3760, scaled(e, product, fraction, segment));
-        typed_call!(FAMILY, 0x0043_9e90, add(e, start, sum, s));
+        let s = typed_call!(
+            FAMILY,
+            0x004a_3760,
+            super::point::scaled(e, product, fraction, segment)
+        );
+        typed_call!(FAMILY, 0x0043_9e90, super::point::add(e, start, sum, s));
         set_inside(e, 1);
-        let d = typed_call!(FAMILY, 0x0043_9ef0, subtract(e, point, last, sum));
-        typed_call!(FAMILY, 0x0045_7990, length(e, d))
+        let d = typed_call!(
+            FAMILY,
+            0x0043_9ef0,
+            super::point::subtract(e, point, last, sum)
+        );
+        typed_call!(FAMILY, 0x0045_7990, super::point::length(e, d))
     })
 }
 
@@ -463,9 +486,17 @@ pub fn intersection(
     let t = crossing_fraction(cd_a, cd_b);
     e.with_stack(0x24, |e, locals| {
         let slot = |i: u32| locals.byte_add(i * 0xc).cast::<NiPoint3>();
-        let diff = typed_call!(FAMILY, 0x0043_9ef0, subtract(e, b, slot(0), a));
-        let s = typed_call!(FAMILY, 0x004a_3760, scaled(e, slot(1), t, diff));
-        let r = typed_call!(FAMILY, 0x0043_9e90, add(e, a, slot(2), s));
+        let diff = typed_call!(
+            FAMILY,
+            0x0043_9ef0,
+            super::point::subtract(e, b, slot(0), a)
+        );
+        let s = typed_call!(
+            FAMILY,
+            0x004a_3760,
+            super::point::scaled(e, slot(1), t, diff)
+        );
+        let r = typed_call!(FAMILY, 0x0043_9e90, super::point::add(e, a, slot(2), s));
         copy_point(e, r, out);
     });
     true
@@ -497,7 +528,7 @@ pub fn crossing(
     } else {
         to_float(f64::from(s1) + f64::from(s3) - f64::from(s4))
     };
-    let a = typed_call!(FAMILY, 0x0040_8840, abs(e, s2));
+    let a = typed_call!(FAMILY, 0x0040_8840, super::point::abs(e, s2));
     // FCOMP m64; TEST AH,5: measured again when below 0.001.
     if f64::from(a) < double_global(e, NEAR_ZERO) {
         s2 = side(e, q3, q4, q2);
@@ -564,8 +595,16 @@ pub fn segment_within(
         let slot = |i: u32| locals.byte_add(i * 0xc).cast::<NiPoint3>();
         let (segment, offset, nearest, product, sum, difference) =
             (slot(0), slot(1), slot(2), slot(3), slot(4), slot(5));
-        typed_call!(FAMILY, 0x0043_9ef0, subtract(e, b, segment, a));
-        typed_call!(FAMILY, 0x0043_9ef0, subtract(e, center, offset, a));
+        typed_call!(
+            FAMILY,
+            0x0043_9ef0,
+            super::point::subtract(e, b, segment, a)
+        );
+        typed_call!(
+            FAMILY,
+            0x0043_9ef0,
+            super::point::subtract(e, center, offset, a)
+        );
         return_this(e, nearest.cast());
         let t = dot(e, segment, offset);
         // FCOMP 0.0; TEST AH,0x41; JP: `a` when t is not above zero (a NaN goes on).
@@ -577,17 +616,21 @@ pub fn segment_within(
                 copy_point(e, b, nearest);
             } else {
                 let fraction = t / squared;
-                let s = typed_call!(FAMILY, 0x004a_3760, scaled(e, product, fraction, segment));
-                let p = typed_call!(FAMILY, 0x0043_9e90, add(e, a, sum, s));
+                let s = typed_call!(
+                    FAMILY,
+                    0x004a_3760,
+                    super::point::scaled(e, product, fraction, segment)
+                );
+                let p = typed_call!(FAMILY, 0x0043_9e90, super::point::add(e, a, sum, s));
                 copy_point(e, p, nearest);
             }
         }
         let d = typed_call!(
             FAMILY,
             0x0043_9ef0,
-            subtract(e, center, difference, nearest)
+            super::point::subtract(e, center, difference, nearest)
         );
-        let squared = typed_call!(FAMILY, 0x004a_7290, length_squared(e, d));
+        let squared = typed_call!(FAMILY, 0x004a_7290, super::point::length_squared(e, d));
         // FLD radius; FMUL radius; FCOMP squared; TEST AH,0x41: the product above the squared
         // distance, the product unstored: a float on the main thread, exact in a double on the others.
         if float_precision() {
@@ -632,7 +675,7 @@ pub fn sphere_tangents(
         typed_call!(
             FAMILY,
             0x0043_9ef0,
-            subtract(e, second.at(Sphere::center), diff, first.at(Sphere::center))
+            super::point::subtract(e, second.at(Sphere::center), diff, first.at(Sphere::center))
         );
         let mut r1 = e.get(first, Sphere::radius);
         let mut r2 = e.get(second, Sphere::radius);
@@ -648,7 +691,11 @@ pub fn sphere_tangents(
             let r = e.get(first, Sphere::radius);
             e.call(POINT_DIVIDE, &args![diff, r]);
         }
-        let squared = typed_call!(FAMILY, 0x0059_5c80, length_xy_squared(e, diff));
+        let squared = typed_call!(
+            FAMILY,
+            0x0059_5c80,
+            super::point::length_xy_squared(e, diff)
+        );
         if squared == 0.0 {
             e.mem.set_u32(out.addr(), 0);
             return 0;
@@ -665,7 +712,7 @@ pub fn sphere_tangents(
             }
             let inv = 1.0 / squared;
             let rest = squared - k2;
-            let w = typed_call!(FAMILY, 0x0040_19b0, root(e, rest));
+            let w = typed_call!(FAMILY, 0x0040_19b0, super::point::root(e, rest));
             let entry = list.index(count, 0x14);
             // The outer tangent's side is 0 for side 0; the inner one's the other way round.
             let flag = u32::from((which != 0) == outer);

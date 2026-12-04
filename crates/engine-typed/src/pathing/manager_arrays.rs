@@ -7,7 +7,7 @@
 use engine_core::ptr::Ptr;
 use engine_core::{args, typed_call, Engine};
 
-use super::{search, FAMILY};
+use super::FAMILY;
 
 /// Vtables of the array types: the obstacle array (`0106c640`), the task array (`0106c6cc`), the
 /// navmesh holder array (`0106c6e0`), and the cell array (`0106c6f4`; its base `0106c708`).
@@ -106,7 +106,7 @@ pub fn cell_array_new(e: &mut Engine, this: Ptr, size: u32, reserve: u32, alloca
     typed_call!(
         FAMILY,
         0x006c_7530,
-        search::cell_array_base_new(e, this.cast())
+        super::search::cell_array_base_new(e, this.cast())
     );
     e.mem.set_u32(this.addr(), CELL_ARRAY_VTABLE);
     let allocator = if allocator != 0 {

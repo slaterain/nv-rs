@@ -2,7 +2,7 @@
 //! obstacle-undo removal, and the embedded-list destructor.
 
 use super::layout::NavMeshTriangle;
-use super::{search, simple_arrays, FAMILY};
+use super::FAMILY;
 use engine_core::ptr::Ptr;
 use engine_core::{typed_call, Engine};
 
@@ -47,7 +47,7 @@ pub fn undo_remove(e: &mut Engine, this: Ptr, index: u32) {
     typed_call!(
         FAMILY,
         0x0069_b120,
-        simple_arrays::remove_dwords(e, Ptr::new(this.addr() + UNDO_ARRAY), index, 1)
+        super::simple_arrays::remove_dwords(e, Ptr::new(this.addr() + UNDO_ARRAY), index, 1)
     );
 }
 
@@ -55,7 +55,15 @@ pub fn undo_remove(e: &mut Engine, this: Ptr, index: u32) {
 /// Destroys the embedded list members at `this + 0x18` and `this + 8`.
 pub fn drop_embedded_lists(e: &mut Engine, this: Ptr) {
     let list_a = Ptr::new(this.addr() + LIST_A);
-    typed_call!(FAMILY, 0x0069_b2f0, search::edge_array_drop(e, list_a));
+    typed_call!(
+        FAMILY,
+        0x0069_b2f0,
+        super::search::edge_array_drop(e, list_a)
+    );
     let list_b = Ptr::new(this.addr() + LIST_B);
-    typed_call!(FAMILY, 0x0069_b2f0, search::edge_array_drop(e, list_b));
+    typed_call!(
+        FAMILY,
+        0x0069_b2f0,
+        super::search::edge_array_drop(e, list_b)
+    );
 }

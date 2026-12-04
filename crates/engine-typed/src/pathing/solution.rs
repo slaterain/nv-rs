@@ -20,7 +20,7 @@ use super::layout::{
     PathingLocation, PathingLocationImage, Point2, SimpleArray, SimpleArrayImage,
     VirtualPathingNode,
 };
-use super::{arrays, builder_nodes, location, point, pov_search, requests, search, FAMILY};
+use super::FAMILY;
 use super::{double_global, float, float_global, get, real};
 use crate::culling::layout::{NiPoint3, NiPoint3Image};
 use crate::image;
@@ -170,7 +170,7 @@ fn segment_point(e: &mut Engine, segment: Ptr<CurveSegment>, out: u32, t: f32) -
     typed_call!(
         FAMILY,
         0x006e_9ab0,
-        search::segment_point(e, segment.cast(), Ptr::new(out), t)
+        super::search::segment_point(e, segment.cast(), Ptr::new(out), t)
     )
     .addr()
 }
@@ -250,12 +250,12 @@ pub fn virtual_path_length(e: &mut Engine, this: Ptr<PathingSolution>) -> f32 {
             let previous = typed_call!(
                 FAMILY,
                 0x006e_78b0,
-                search::solution_node(e, this.cast(), index - 1)
+                super::search::solution_node(e, this.cast(), index - 1)
             );
             if typed_call!(
                 FAMILY,
                 0x006c_a0c0,
-                builder_nodes::virtual_node_is_door(e, previous)
+                super::builder_nodes::virtual_node_is_door(e, previous)
             ) {
                 index += 1;
                 continue;
@@ -263,14 +263,14 @@ pub fn virtual_path_length(e: &mut Engine, this: Ptr<PathingSolution>) -> f32 {
             let node = typed_call!(
                 FAMILY,
                 0x006e_78b0,
-                search::solution_node(e, this.cast(), index)
+                super::search::solution_node(e, this.cast(), index)
             );
             let from = node_position(e, previous, previous_position);
             let to = node_position(e, node, position);
             let delta = typed_call!(
                 FAMILY,
                 0x0043_9ef0,
-                point::subtract(
+                super::point::subtract(
                     e,
                     Ptr::<NiPoint3>::new(to),
                     Ptr::<NiPoint3>::new(difference),
@@ -280,7 +280,7 @@ pub fn virtual_path_length(e: &mut Engine, this: Ptr<PathingSolution>) -> f32 {
             let step = typed_call!(
                 FAMILY,
                 0x0058_9850,
-                point::length_2d(e, delta.cast::<Point2>())
+                super::point::length_2d(e, delta.cast::<Point2>())
             ) as f64;
             length = to_float(step + f64::from(length));
             index += 1;
@@ -308,14 +308,14 @@ pub fn current_path_length(e: &mut Engine, this: Ptr<PathingSolution>) -> f32 {
             let delta = typed_call!(
                 FAMILY,
                 0x0043_9ef0,
-                point::subtract(
+                super::point::subtract(
                     e,
                     Ptr::<NiPoint3>::new(to),
                     Ptr::<NiPoint3>::new(difference),
                     Ptr::<NiPoint3>::new(from),
                 )
             );
-            let step = typed_call!(FAMILY, 0x0045_7990, point::length(e, delta)) as f64;
+            let step = typed_call!(FAMILY, 0x0045_7990, super::point::length(e, delta)) as f64;
             length = to_float(step + f64::from(length));
             index += 1;
         }
@@ -356,14 +356,14 @@ pub fn distance_to_next(e: &mut Engine, this: Ptr<PathingSolution>, index: i32) 
         let delta = typed_call!(
             FAMILY,
             0x0043_9ef0,
-            point::subtract(
+            super::point::subtract(
                 e,
                 Ptr::<NiPoint3>::new(from),
                 Ptr::<NiPoint3>::new(difference),
                 Ptr::<NiPoint3>::new(to),
             )
         );
-        typed_call!(FAMILY, 0x0045_7990, point::length(e, delta))
+        typed_call!(FAMILY, 0x0045_7990, super::point::length(e, delta))
     })
 }
 
@@ -1156,7 +1156,7 @@ pub fn save_game(e: &mut Engine, this: Ptr<PathingSolution>, buffer: Ptr) {
         typed_call!(
             FAMILY,
             0x006e_2350,
-            requests::save_2350(e, node.cast(), buffer.addr())
+            super::requests::save_2350(e, node.cast(), buffer.addr())
         );
     }
 
@@ -1174,7 +1174,7 @@ pub fn save_game(e: &mut Engine, this: Ptr<PathingSolution>, buffer: Ptr) {
             let info = typed_call!(
                 FAMILY,
                 0x006a_1400,
-                pov_search::element_24_forward(e, infos, index)
+                super::pov_search::element_24_forward(e, infos, index)
             );
             e.call(INFO_SAVE, &args![info, buffer]);
         }
@@ -1190,7 +1190,7 @@ pub fn save_game(e: &mut Engine, this: Ptr<PathingSolution>, buffer: Ptr) {
             let slot = typed_call!(
                 FAMILY,
                 0x006a_7ad0,
-                search::element(e, Ptr::new(door_ids), index)
+                super::search::element(e, Ptr::new(door_ids), index)
             );
             let id = e.mem.u32(slot);
             typed_call!(
@@ -1247,7 +1247,7 @@ pub fn load_game(e: &mut Engine, this: Ptr<PathingSolution>, buffer: Ptr) {
         typed_call!(
             FAMILY,
             0x006e_23b0,
-            requests::load_23b0(e, node.cast(), buffer.addr())
+            super::requests::load_23b0(e, node.cast(), buffer.addr())
         );
     }
 
@@ -1261,7 +1261,7 @@ pub fn load_game(e: &mut Engine, this: Ptr<PathingSolution>, buffer: Ptr) {
             let info = typed_call!(
                 FAMILY,
                 0x006a_1400,
-                pov_search::element_24_forward(e, infos, index)
+                super::pov_search::element_24_forward(e, infos, index)
             );
             e.call(INFO_LOAD, &args![info, buffer]);
         }
@@ -1275,7 +1275,7 @@ pub fn load_game(e: &mut Engine, this: Ptr<PathingSolution>, buffer: Ptr) {
                 let slot = typed_call!(
                     FAMILY,
                     0x006a_7ad0,
-                    search::element(e, Ptr::new(door_ids), index)
+                    super::search::element(e, Ptr::new(door_ids), index)
                 );
                 e.call(LOAD_FORM_ID, &args![buffer, slot]);
             }
@@ -1431,7 +1431,7 @@ pub fn virtual_set_size(e: &mut Engine, this: Ptr<SimpleArray>, new_size: u32, s
             typed_call!(
                 FAMILY,
                 0x006c_fe70,
-                arrays::grow_fe70(e, this, new_size, size)
+                super::arrays::grow_fe70(e, this, new_size, size)
             );
             e.set(this, SimpleArray::capacity, new_size);
         }
@@ -1441,7 +1441,12 @@ pub fn virtual_set_size(e: &mut Engine, this: Ptr<SimpleArray>, new_size: u32, s
         typed_call!(
             FAMILY,
             0x006e_95d0,
-            search::construct_virtual_nodes(e, this.cast(), tail, new_size.wrapping_sub(size))
+            super::search::construct_virtual_nodes(
+                e,
+                this.cast(),
+                tail,
+                new_size.wrapping_sub(size)
+            )
         );
         e.set(this, SimpleArray::size, new_size);
         return;
@@ -1455,14 +1460,14 @@ pub fn virtual_set_size(e: &mut Engine, this: Ptr<SimpleArray>, new_size: u32, s
         typed_call!(
             FAMILY,
             0x006c_fe30,
-            arrays::destruct_fe30(e, this.cast(), tail, size - new_size)
+            super::arrays::destruct_fe30(e, this.cast(), tail, size - new_size)
         );
         e.set(this, SimpleArray::size, new_size);
         if shrink && new_size <= reserved >> 2 {
             typed_call!(
                 FAMILY,
                 0x006c_fe70,
-                arrays::grow_fe70(e, this, new_size, new_size)
+                super::arrays::grow_fe70(e, this, new_size, new_size)
             );
             e.set(this, SimpleArray::capacity, new_size);
         }
@@ -1472,7 +1477,7 @@ pub fn virtual_set_size(e: &mut Engine, this: Ptr<SimpleArray>, new_size: u32, s
         typed_call!(
             FAMILY,
             0x006e_95d0,
-            search::construct_virtual_nodes(e, this.cast(), tail, new_size - size)
+            super::search::construct_virtual_nodes(e, this.cast(), tail, new_size - size)
         );
         e.set(this, SimpleArray::size, new_size);
     }
@@ -1541,7 +1546,12 @@ pub fn current_set_size(e: &mut Engine, this: Ptr<SimpleArray>, new_size: u32, s
         typed_call!(
             FAMILY,
             0x006e_9700,
-            search::construct_current_nodes(e, this.cast(), tail, new_size.wrapping_sub(size))
+            super::search::construct_current_nodes(
+                e,
+                this.cast(),
+                tail,
+                new_size.wrapping_sub(size)
+            )
         );
         e.set(this, SimpleArray::size, new_size);
         return;
@@ -1555,7 +1565,7 @@ pub fn current_set_size(e: &mut Engine, this: Ptr<SimpleArray>, new_size: u32, s
         typed_call!(
             FAMILY,
             0x006c_ff20,
-            arrays::destruct_ff20(e, this.cast(), tail, size - new_size)
+            super::arrays::destruct_ff20(e, this.cast(), tail, size - new_size)
         );
         e.set(this, SimpleArray::size, new_size);
         if shrink && new_size <= reserved >> 2 {
@@ -1568,7 +1578,7 @@ pub fn current_set_size(e: &mut Engine, this: Ptr<SimpleArray>, new_size: u32, s
         typed_call!(
             FAMILY,
             0x006e_9700,
-            search::construct_current_nodes(e, this.cast(), tail, new_size - size)
+            super::search::construct_current_nodes(e, this.cast(), tail, new_size - size)
         );
         e.set(this, SimpleArray::size, new_size);
     }
@@ -1682,7 +1692,7 @@ pub fn virtual_node_assign(
     typed_call!(
         FAMILY,
         0x006d_cce0,
-        location::assign(
+        super::location::assign(
             e,
             this.at(VirtualPathingNode::location),
             other.at(VirtualPathingNode::location),
@@ -1707,7 +1717,7 @@ pub fn current_node_assign(
     typed_call!(
         FAMILY,
         0x006d_cce0,
-        location::assign(
+        super::location::assign(
             e,
             this.at(PathingNode::location),
             other.at(PathingNode::location)
@@ -1738,7 +1748,7 @@ pub fn virtual_array_init(e: &mut Engine, this: Ptr<SimpleArray>, capacity: u32,
         typed_call!(
             FAMILY,
             0x006e_95d0,
-            search::construct_virtual_nodes(e, this.cast(), buffer, size)
+            super::search::construct_virtual_nodes(e, this.cast(), buffer, size)
         );
         e.set(this, SimpleArray::size, size);
     }
@@ -1763,7 +1773,7 @@ pub fn current_array_init(e: &mut Engine, this: Ptr<SimpleArray>, capacity: u32,
         typed_call!(
             FAMILY,
             0x006e_9700,
-            search::construct_current_nodes(e, this.cast(), buffer, size)
+            super::search::construct_current_nodes(e, this.cast(), buffer, size)
         );
         e.set(this, SimpleArray::size, size);
     }
@@ -1845,14 +1855,14 @@ pub fn find_on_curve(
             let delta = typed_call!(
                 FAMILY,
                 0x0043_9ef0,
-                point::subtract(
+                super::point::subtract(
                     e,
                     Ptr::<NiPoint3>::new(base),
                     Ptr::<NiPoint3>::new(difference),
                     Ptr::<NiPoint3>::new(current),
                 )
             );
-            let squared = typed_call!(FAMILY, 0x004a_7290, point::length_squared(e, delta));
+            let squared = typed_call!(FAMILY, 0x004a_7290, super::point::length_squared(e, delta));
             let near = f64::from(squared) < f64::from(inner_squared);
             let far = f64::from(outer_squared) < f64::from(squared);
             // Which way the interval moves: 1 raises `low`, 2 lowers `high`, 0 stops (the point
@@ -1942,14 +1952,14 @@ pub fn curve_length(
             let delta = typed_call!(
                 FAMILY,
                 0x0043_9ef0,
-                point::subtract(
+                super::point::subtract(
                     e,
                     Ptr::<NiPoint3>::new(current),
                     Ptr::<NiPoint3>::new(difference),
                     Ptr::<NiPoint3>::new(previous),
                 )
             );
-            let piece = typed_call!(FAMILY, 0x0045_7990, point::length(e, delta)) as f64;
+            let piece = typed_call!(FAMILY, 0x0045_7990, super::point::length(e, delta)) as f64;
             length = to_float(piece + f64::from(length));
             copy_words(e, current, previous, 3);
             index += 1;

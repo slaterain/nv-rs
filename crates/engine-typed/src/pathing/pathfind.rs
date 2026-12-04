@@ -10,10 +10,7 @@ use engine_core::{args, typed_call, Engine};
 use crate::native::{float_precision, to_float};
 
 use super::layout::{NavMesh, PathingLocation, SimpleArray};
-use super::{
-    arrays, geometry, location, los, max_cost, navmesh, navmesh_misc, navmeshmath,
-    pathfind_accessors, point, pov, search, FAMILY,
-};
+use super::FAMILY;
 use crate::culling::layout::NiPoint3;
 const RANDOM_OBJECT: u32 = 0x0047_6c00;
 const RANDOM_UNSIGNED: u32 = 0x0047_6be0;
@@ -186,7 +183,7 @@ pub fn find_closest_reachable_location(
             let _: Ptr<PathingLocation> = typed_call!(
                 FAMILY,
                 0x006d_cc40,
-                location::copy(e, out.cast(), from.cast())
+                super::location::copy(e, out.cast(), from.cast())
             );
             return out;
         }
@@ -196,12 +193,12 @@ pub fn find_closest_reachable_location(
         if !typed_call!(
             FAMILY,
             0x006d_d640,
-            location::mesh_and_triangle(e, from.cast(), p(from_holder), p(from_triangle))
+            super::location::mesh_and_triangle(e, from.cast(), p(from_holder), p(from_triangle))
         ) {
             let _: Ptr<PathingLocation> = typed_call!(
                 FAMILY,
                 0x006d_cc40,
-                location::copy(e, out.cast(), from.cast())
+                super::location::copy(e, out.cast(), from.cast())
             );
             e.call(NAV_HOLDER_RELEASE, &args![from_holder]);
             return out;
@@ -226,7 +223,7 @@ pub fn find_closest_reachable_location(
             if typed_call!(
                 FAMILY,
                 0x006d_d640,
-                location::mesh_and_triangle(e, to.cast(), p(to_holder), p(to_triangle))
+                super::location::mesh_and_triangle(e, to.cast(), p(to_holder), p(to_triangle))
             ) {
                 let navmesh = held(e, to_holder);
                 e.mem.set_u32(goal, navmesh);
@@ -239,7 +236,7 @@ pub fn find_closest_reachable_location(
         let _: Ptr<super::layout::MaxCostSearch> = typed_call!(
             FAMILY,
             0x006a_b410,
-            search::max_cost_search_new(e, p(search).cast())
+            super::search::max_cost_search_new(e, p(search).cast())
         );
         let to_position = e
             .call(LOCATION_COPY_POSITION, &args![to, f.wrapping_sub(0x2138)])
@@ -264,16 +261,20 @@ pub fn find_closest_reachable_location(
         let _: Ptr<PathingLocation> = typed_call!(
             FAMILY,
             0x006d_cc40,
-            location::copy(e, p(moved).cast(), from.cast())
+            super::location::copy(e, p(moved).cast(), from.cast())
         );
         e.call(LOCATION_SET_POSITION, &args![moved, found]);
         let _: Ptr<PathingLocation> = typed_call!(
             FAMILY,
             0x006d_cc40,
-            location::copy(e, out.cast(), p(moved).cast())
+            super::location::copy(e, out.cast(), p(moved).cast())
         );
         e.call(LOCATION_DESTRUCT, &args![moved]);
-        typed_call!(FAMILY, 0x006a_b480, max_cost::dtor_body(e, p(search)));
+        typed_call!(
+            FAMILY,
+            0x006a_b480,
+            super::max_cost::dtor_body(e, p(search))
+        );
         out
     })
 }
@@ -300,7 +301,7 @@ pub fn refresh_los_grid_map(
         if !typed_call!(
             FAMILY,
             0x006d_7f00,
-            los_grid_radius_positive(e, p(grid_map))
+            super::pathfind_los_fields::radius_above_zero(e, p(grid_map).cast())
         ) {
             return false;
         }
@@ -312,7 +313,11 @@ pub fn refresh_los_grid_map(
             let center = typed_call!(
                 FAMILY,
                 0x006a_abd0,
-                los::location_position(e, p(grid_map), p(f.wrapping_sub(0x44)).cast())
+                super::los::location_position(
+                    e,
+                    p(grid_map).cast(),
+                    p(f.wrapping_sub(0x44)).cast()
+                )
             )
             .addr();
             let (x, y, z) = (
@@ -323,7 +328,7 @@ pub fn refresh_los_grid_map(
             typed_call!(
                 FAMILY,
                 0x006e_1370,
-                search::los_map_new(e, p(memory), x, y, z, radius)
+                super::search::los_map_new(e, p(memory), x, y, z, radius)
             )
             .addr()
         } else {
@@ -342,7 +347,7 @@ pub fn refresh_los_grid_map(
                 let element = typed_call!(
                     FAMILY,
                     0x006a_7ad0,
-                    search::element(e, headings, index as u32)
+                    super::search::element(e, headings, index as u32)
                 );
                 e.mem.f32(element)
             } else {
@@ -373,7 +378,7 @@ pub fn refresh_los_grid_map(
             let score = typed_call!(
                 FAMILY,
                 0x006d_7ee0,
-                los_triangle_score(e, p(los_map), triangle)
+                super::pathfind_los_fields::triangle_score(e, p(los_map).cast(), triangle)
             ) as i8;
             if score != 0x7f {
                 if score > 0 {
@@ -448,7 +453,12 @@ pub fn score_los_map(
     with_frame(e, 0x140, |e, f| {
         let slot = los_map_slot.addr();
         let los_map = held(e, slot);
-        if typed_call!(FAMILY, 0x006d_8990, los_navmesh_count(e, p(los_map))) == 0 {
+        if typed_call!(
+            FAMILY,
+            0x006d_8990,
+            super::pathfind_los_fields::navmesh_count(e, p(los_map).cast())
+        ) == 0
+        {
             return false;
         }
         if !e
@@ -464,7 +474,12 @@ pub fn score_los_map(
         if !typed_call!(
             FAMILY,
             0x006d_d640,
-            location::mesh_and_triangle(e, location.cast(), p(start_holder), p(start_triangle))
+            super::location::mesh_and_triangle(
+                e,
+                location.cast(),
+                p(start_holder),
+                p(start_triangle)
+            )
         ) {
             e.call(NAV_HOLDER_RELEASE, &args![start_holder]);
             return false;
@@ -480,7 +495,7 @@ pub fn score_los_map(
         let _: Ptr<NiPoint3> = typed_call!(
             FAMILY,
             0x006a_b380,
-            point::copy_member_point(e, p(los_map), p(center).cast())
+            super::point::copy_member_point(e, p(los_map).cast(), p(center).cast())
         );
         let los_map = held(e, slot);
         let radius = e.call(FLOAT_AT_OFFSET_0X48, &args![los_map]).f32();
@@ -498,20 +513,26 @@ pub fn score_los_map(
         let mut navmesh_index = 0u32;
         loop {
             let los_map = held(e, slot);
-            if navmesh_index >= typed_call!(FAMILY, 0x006d_8990, los_navmesh_count(e, p(los_map))) {
+            if navmesh_index
+                >= typed_call!(
+                    FAMILY,
+                    0x006d_8990,
+                    super::pathfind_los_fields::navmesh_count(e, p(los_map).cast())
+                )
+            {
                 break;
             }
             let los_map = held(e, slot);
             let element = typed_call!(
                 FAMILY,
                 0x006d_89b0,
-                los_navmesh_slot(e, p(los_map), navmesh_index)
+                super::pathfind_misc::navmesh_slot(e, p(los_map).cast(), navmesh_index)
             );
             let holder = f.wrapping_sub(0x54);
             typed_call!(
                 crate::extra_data::FAMILY,
                 0x0042_fa20,
-                crate::extra_data::arrays::navmesh_ptr_copy_new(e, holder, element)
+                crate::extra_data::arrays::navmesh_ptr_copy_new(e, holder, element.addr())
             );
             let offset = f.wrapping_sub(0x50);
             e.mem.set_u32(offset, 0);
@@ -533,7 +554,7 @@ pub fn score_los_map(
                     >= typed_call!(
                         FAMILY,
                         0x0055_8200,
-                        navmesh::triangle_count(e, Ptr::<NavMesh>::new(navmesh))
+                        super::navmesh::triangle_count(e, Ptr::new(navmesh))
                     )
                 {
                     break;
@@ -545,21 +566,24 @@ pub fn score_los_map(
                     let score = typed_call!(
                         FAMILY,
                         0x006d_7ee0,
-                        los_triangle_score(e, p(los_map), index)
+                        super::pathfind_los_fields::triangle_score(e, p(los_map).cast(), index)
                     ) as i8;
                     if score == 0x7f {
                         let navmesh = held(e, holder);
                         let record = typed_call!(
                             FAMILY,
                             0x0055_82f0,
-                            navmesh::triangle(
+                            super::navmesh::triangle(
                                 e,
-                                Ptr::<NavMesh>::new(navmesh),
+                                Ptr::new(navmesh),
                                 (triangle & 0xffff) as u16
                             )
                         );
-                        if !typed_call!(FAMILY, 0x0069_1140, navmesh::has_flags(e, record, 0x20u32))
-                        {
+                        if !typed_call!(
+                            FAMILY,
+                            0x0069_1140,
+                            super::navmesh::has_flags(e, record, 0x20u32)
+                        ) {
                             break;
                         }
                     }
@@ -569,7 +593,7 @@ pub fn score_los_map(
                         >= typed_call!(
                             FAMILY,
                             0x0055_8200,
-                            navmesh::triangle_count(e, Ptr::<NavMesh>::new(navmesh))
+                            super::navmesh::triangle_count(e, Ptr::new(navmesh))
                         )
                     {
                         break;
@@ -580,7 +604,7 @@ pub fn score_los_map(
                     >= typed_call!(
                         FAMILY,
                         0x0055_8200,
-                        navmesh::triangle_count(e, Ptr::<NavMesh>::new(navmesh))
+                        super::navmesh::triangle_count(e, Ptr::new(navmesh))
                     )
                 {
                     break;
@@ -590,9 +614,9 @@ pub fn score_los_map(
                 let _: Ptr<NiPoint3> = typed_call!(
                     FAMILY,
                     0x0055_8220,
-                    navmesh::center(
+                    super::navmesh::center(
                         e,
-                        Ptr::<NavMesh>::new(navmesh),
+                        Ptr::new(navmesh),
                         p(triangle_center).cast(),
                         (triangle & 0xffff) as u16
                     )
@@ -602,7 +626,7 @@ pub fn score_los_map(
                     let _: Ptr<NiPoint3> = typed_call!(
                         FAMILY,
                         0x0043_9ef0,
-                        point::subtract(
+                        super::point::subtract(
                             e,
                             p(triangle_center).cast(),
                             p(difference).cast(),
@@ -616,7 +640,7 @@ pub fn score_los_map(
                     let distance_squared = f64::from(typed_call!(
                         FAMILY,
                         0x004a_7290,
-                        point::length_squared(e, p(difference).cast())
+                        super::point::length_squared(e, p(difference).cast())
                     ));
                     if (radius_squared as f64) < distance_squared {
                         triangle += 1;
@@ -635,7 +659,7 @@ pub fn score_los_map(
                     let _: Ptr<NiPoint3> = typed_call!(
                         FAMILY,
                         0x0043_9ef0,
-                        point::subtract(
+                        super::point::subtract(
                             e,
                             p(triangle_center).cast(),
                             p(to_location).cast(),
@@ -646,7 +670,7 @@ pub fn score_los_map(
                         let distance_squared = f64::from(typed_call!(
                             FAMILY,
                             0x004a_7290,
-                            point::length_squared(e, p(to_location).cast())
+                            super::point::length_squared(e, p(to_location).cast())
                         ));
                         if (sight_distance as f64 * sight_distance as f64) < distance_squared {
                             blocked = true;
@@ -668,7 +692,7 @@ pub fn score_los_map(
                         if typed_call!(
                             FAMILY,
                             0x006d_7ee0,
-                            los_triangle_score(e, p(los_map), index)
+                            super::pathfind_los_fields::triangle_score(e, p(los_map).cast(), index)
                         ) as i8
                             == 0x7f
                         {
@@ -676,9 +700,9 @@ pub fn score_los_map(
                             let edges = typed_call!(
                                 FAMILY,
                                 0x006d_8910,
-                                edge_neighbour_count(
+                                super::pathfind_cover_objects::open_edge_count(
                                     e,
-                                    Ptr::<NavMesh>::new(navmesh),
+                                    Ptr::new(navmesh),
                                     triangle as u16
                                 )
                             ) as i8;
@@ -688,7 +712,12 @@ pub fn score_los_map(
                             typed_call!(
                                 FAMILY,
                                 0x006d_8970,
-                                set_los_triangle_score(e, p(los_map), index, value as u8)
+                                super::pathfind_los_fields::set_triangle_score(
+                                    e,
+                                    p(los_map).cast(),
+                                    index,
+                                    value as u8
+                                )
                             );
                         }
                         triangle += 1;
@@ -727,18 +756,33 @@ pub fn score_los_map(
                 typed_call!(
                     FAMILY,
                     0x006d_b890,
-                    crossed_triangle_scrap_array_new(e, p(entries).cast(), 0x40u32, 0u32, 0u32)
+                    super::pathfind_solvers_b::crossed_triangle_scrap_array_ctor(
+                        e,
+                        p(entries).cast(),
+                        0x40u32,
+                        0u32,
+                        0u32
+                    )
                 );
                 let edges = typed_call!(
                     FAMILY,
                     0x006d_8910,
-                    edge_neighbour_count(e, Ptr::<NavMesh>::new(current_navmesh), current_triangle)
+                    super::pathfind_cover_objects::open_edge_count(
+                        e,
+                        Ptr::new(current_navmesh),
+                        current_triangle
+                    )
                 );
                 let index = (current_triangle as u32).wrapping_add(e.mem.u32(current_offset));
                 let entry = typed_call!(
                     FAMILY,
                     0x006d_89d0,
-                    score_entry(e, p(f.wrapping_sub(0x118)), index, edges)
+                    super::pathfind_misc::fill_score_entry(
+                        e,
+                        p(f.wrapping_sub(0x118)),
+                        index,
+                        edges
+                    )
                 );
                 e.call(SCORE_ENTRY_ARRAY_ADD, &args![entries, entry.addr()]);
                 if current_triangle == e.mem.u16(start_triangle)
@@ -749,9 +793,9 @@ pub fn score_los_map(
                     let mut edge = typed_call!(
                         FAMILY,
                         0x0069_8060,
-                        navmesh::triangle_edge(
+                        super::navmesh::triangle_edge(
                             e,
-                            Ptr::<NavMesh>::new(current_navmesh),
+                            Ptr::new(current_navmesh),
                             current_triangle,
                             -1i32,
                             p(center_2d).cast(),
@@ -766,9 +810,9 @@ pub fn score_los_map(
                         if !typed_call!(
                             FAMILY,
                             0x0068_f460,
-                            navmesh::matching_edge(
+                            super::navmesh::matching_edge(
                                 e,
-                                Ptr::<NavMesh>::new(current_navmesh),
+                                Ptr::new(current_navmesh),
                                 current_triangle,
                                 edge,
                                 p(next_navmesh_slot),
@@ -781,9 +825,9 @@ pub fn score_los_map(
                         let info = typed_call!(
                             FAMILY,
                             0x0068_f230,
-                            navmesh::edge_info(
+                            super::navmesh::edge_info(
                                 e,
-                                Ptr::<NavMesh>::new(current_navmesh),
+                                Ptr::new(current_navmesh),
                                 current_triangle,
                                 edge
                             )
@@ -814,7 +858,7 @@ pub fn score_los_map(
                             let _: Ptr = typed_call!(
                                 FAMILY,
                                 0x0068_f040,
-                                navmesh::edge_vertices(
+                                super::navmesh::edge_vertices(
                                     e,
                                     Ptr::<NavMesh>::new(next_navmesh),
                                     p(vertices),
@@ -840,7 +884,7 @@ pub fn score_los_map(
                             let closest = typed_call!(
                                 FAMILY,
                                 0x006b_a3d0,
-                                navmeshmath::segment_line_2d(
+                                super::navmeshmath::segment_line_2d(
                                     e,
                                     p(f.wrapping_sub(0x120)).cast(),
                                     p(edge_start).cast(),
@@ -858,9 +902,9 @@ pub fn score_los_map(
                         let edges = typed_call!(
                             FAMILY,
                             0x006d_8910,
-                            edge_neighbour_count(
+                            super::pathfind_cover_objects::open_edge_count(
                                 e,
-                                Ptr::<NavMesh>::new(current_navmesh),
+                                Ptr::new(current_navmesh),
                                 current_triangle
                             )
                         );
@@ -869,7 +913,12 @@ pub fn score_los_map(
                         let entry = typed_call!(
                             FAMILY,
                             0x006d_89d0,
-                            score_entry(e, p(f.wrapping_sub(0x128)), index, edges)
+                            super::pathfind_misc::fill_score_entry(
+                                e,
+                                p(f.wrapping_sub(0x128)),
+                                index,
+                                edges
+                            )
                         );
                         e.call(SCORE_ENTRY_ARRAY_ADD, &args![entries, entry.addr()]);
                         let new_hit = f.wrapping_sub(0xd4);
@@ -879,9 +928,9 @@ pub fn score_los_map(
                         edge = typed_call!(
                             FAMILY,
                             0x0069_8060,
-                            navmesh::triangle_edge(
+                            super::navmesh::triangle_edge(
                                 e,
-                                Ptr::<NavMesh>::new(current_navmesh),
+                                Ptr::new(current_navmesh),
                                 current_triangle,
                                 entered_edge as i32,
                                 p(hit).cast(),
@@ -908,20 +957,25 @@ pub fn score_los_map(
                         let element = typed_call!(
                             FAMILY,
                             0x0069_50d0,
-                            search::entry_8(e, p(entries).cast(), k)
+                            super::search::entry_8(e, p(entries).cast(), k)
                         );
                         let score = e.mem.u8(element + 4);
                         let element = typed_call!(
                             FAMILY,
                             0x0069_50d0,
-                            search::entry_8(e, p(entries).cast(), k)
+                            super::search::entry_8(e, p(entries).cast(), k)
                         );
                         let index = e.mem.u32(element);
                         let los_map = held(e, slot);
                         typed_call!(
                             FAMILY,
                             0x006d_8970,
-                            set_los_triangle_score(e, p(los_map), index, score)
+                            super::pathfind_los_fields::set_triangle_score(
+                                e,
+                                p(los_map).cast(),
+                                index,
+                                score
+                            )
                         );
                         k += 1;
                     }
@@ -935,7 +989,7 @@ pub fn score_los_map(
                         let element = typed_call!(
                             FAMILY,
                             0x0069_50d0,
-                            search::entry_8(e, p(entries).cast(), k)
+                            super::search::entry_8(e, p(entries).cast(), k)
                         );
                         let score = e.mem.i8(element + 4) as i32;
                         let los_map = held(e, slot);
@@ -944,7 +998,7 @@ pub fn score_los_map(
                             let element = typed_call!(
                                 FAMILY,
                                 0x0069_50d0,
-                                search::entry_8(e, p(entries).cast(), k)
+                                super::search::entry_8(e, p(entries).cast(), k)
                             );
                             let score = e.mem.u8(element + 4) as u32;
                             let los_map = held(e, slot);
@@ -959,34 +1013,39 @@ pub fn score_los_map(
                         let element = typed_call!(
                             FAMILY,
                             0x0069_50d0,
-                            search::entry_8(e, p(entries).cast(), k)
+                            super::search::entry_8(e, p(entries).cast(), k)
                         );
                         let index = e.mem.u32(element);
                         let los_map = held(e, slot);
                         if typed_call!(
                             FAMILY,
                             0x006d_7ee0,
-                            los_triangle_score(e, p(los_map), index)
+                            super::pathfind_los_fields::triangle_score(e, p(los_map).cast(), index)
                         ) as i8
                             == 0x7f
                         {
                             let element = typed_call!(
                                 FAMILY,
                                 0x0069_50d0,
-                                search::entry_8(e, p(entries).cast(), k)
+                                super::search::entry_8(e, p(entries).cast(), k)
                             );
                             let value = (-(e.mem.i8(element + 4) as i32)) as u32;
                             let element = typed_call!(
                                 FAMILY,
                                 0x0069_50d0,
-                                search::entry_8(e, p(entries).cast(), k)
+                                super::search::entry_8(e, p(entries).cast(), k)
                             );
                             let index = e.mem.u32(element);
                             let los_map = held(e, slot);
                             typed_call!(
                                 FAMILY,
                                 0x006d_8970,
-                                set_los_triangle_score(e, p(los_map), index, value as u8)
+                                super::pathfind_los_fields::set_triangle_score(
+                                    e,
+                                    p(los_map).cast(),
+                                    index,
+                                    value as u8
+                                )
                             );
                         }
                         k += 1;
@@ -995,7 +1054,11 @@ pub fn score_los_map(
                     while k < typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, p(entries)))
                     {
                         let los_map = held(e, slot);
-                        if typed_call!(FAMILY, 0x006a_abf0, los::flag_byte(e, p(los_map))) as i8
+                        if typed_call!(
+                            FAMILY,
+                            0x006a_abf0,
+                            super::los::flag_byte(e, p(los_map).cast())
+                        ) as i8
                             == -3
                         {
                             break;
@@ -1003,18 +1066,20 @@ pub fn score_los_map(
                         let element = typed_call!(
                             FAMILY,
                             0x0069_50d0,
-                            search::entry_8(e, p(entries).cast(), k)
+                            super::search::entry_8(e, p(entries).cast(), k)
                         );
                         let score = -(e.mem.i8(element + 4) as i32);
                         let los_map = held(e, slot);
-                        let minimum =
-                            typed_call!(FAMILY, 0x006a_abf0, los::flag_byte(e, p(los_map))) as i8
-                                as i32;
+                        let minimum = typed_call!(
+                            FAMILY,
+                            0x006a_abf0,
+                            super::los::flag_byte(e, p(los_map).cast())
+                        ) as i8 as i32;
                         if score < minimum {
                             let element = typed_call!(
                                 FAMILY,
                                 0x0069_50d0,
-                                search::entry_8(e, p(entries).cast(), k)
+                                super::search::entry_8(e, p(entries).cast(), k)
                             );
                             let value = (-(e.mem.i8(element + 4) as i32)) as u32;
                             let los_map = held(e, slot);
@@ -1027,7 +1092,10 @@ pub fn score_los_map(
                 typed_call!(
                     FAMILY,
                     0x006d_b950,
-                    crossed_triangle_scrap_array_dtor(e, p(entries).cast())
+                    super::pathfind_array_deleters::crossed_triangle_scrap_array_dtor(
+                        e,
+                        p(entries).cast()
+                    )
                 );
             }
             e.call(NAV_HOLDER_RELEASE, &args![holder]);
@@ -1047,9 +1115,13 @@ pub fn edge_neighbour_count(e: &mut Engine, this: Ptr<NavMesh>, triangle: u16) -
         let record = typed_call!(
             FAMILY,
             0x0055_8dd0,
-            navmesh::triangle_at(e, this.at(NavMesh::triangles), u32::from(triangle))
+            super::navmesh::triangle_at(e, this.at(NavMesh::triangles), u32::from(triangle))
         );
-        if typed_call!(FAMILY, 0x0068_f200, navmesh::has_link(e, record, edge)) {
+        if typed_call!(
+            FAMILY,
+            0x0068_f200,
+            super::navmesh::has_link(e, record, edge)
+        ) {
             count += 1;
         }
     }
@@ -1138,7 +1210,11 @@ pub fn collect_navmeshes(
     with_frame(e, 0x140, |e, f| {
         let position = f.wrapping_sub(0x24);
         e.call(LOCATION_COPY_POSITION, &args![location, position]);
-        let cell = typed_call!(FAMILY, 0x006d_d4f0, location::cell(e, location.cast()));
+        let cell = typed_call!(
+            FAMILY,
+            0x006d_d4f0,
+            super::location::cell(e, location.cast())
+        );
         if cell == 0 {
             return false;
         }
@@ -1162,7 +1238,7 @@ pub fn collect_navmeshes(
             let _: Ptr<SimpleArray> = typed_call!(
                 FAMILY,
                 0x006c_7530,
-                search::cell_array_base_new(e, p(cells).cast())
+                super::search::cell_array_base_new(e, p(cells).cast())
             );
             if !e.call(CELL_IS_INTERIOR, &args![cell]).bool() {
                 let mut cell_x = e.call(CELL_GET_DATA_X, &args![cell]).i32().wrapping_sub(1);
@@ -1176,7 +1252,7 @@ pub fn collect_navmeshes(
                             0x0041_6870,
                             leaf::point3_new(
                                 e,
-                                p(cell_low),
+                                p(cell_low).cast::<NiPoint3>(),
                                 cell_x.wrapping_shl(12) as f32,
                                 cell_y.wrapping_shl(12) as f32,
                                 lowest
@@ -1190,17 +1266,23 @@ pub fn collect_navmeshes(
                         let _: u32 = typed_call!(
                             leaf::FAMILY,
                             0x0041_6870,
-                            leaf::point3_new(e, p(cell_high), high_x, high_y, highest)
+                            leaf::point3_new(
+                                e,
+                                p(cell_high).cast::<NiPoint3>(),
+                                high_x,
+                                high_y,
+                                highest
+                            )
                         );
                         if typed_call!(
                             FAMILY,
                             0x006d_93d0,
-                            boxes_overlap(
+                            super::pathfind_misc::boxes_overlap(
                                 e,
-                                p(cell_low),
-                                p(cell_high),
-                                p(search_minimum),
-                                p(search_maximum)
+                                p(cell_low).cast::<NiPoint3>(),
+                                p(cell_high).cast::<NiPoint3>(),
+                                p(search_minimum).cast::<NiPoint3>(),
+                                p(search_maximum).cast::<NiPoint3>()
                             )
                         ) {
                             let worldspace = e.call(CELL_GET_WORLDSPACE, &args![cell]).u32();
@@ -1218,7 +1300,11 @@ pub fn collect_navmeshes(
                     cell_x = cell_x.wrapping_add(1);
                 }
             } else {
-                let own_cell = typed_call!(FAMILY, 0x006d_d4f0, location::cell(e, location.cast()));
+                let own_cell = typed_call!(
+                    FAMILY,
+                    0x006d_d4f0,
+                    super::location::cell(e, location.cast())
+                );
                 e.mem.set_u32(f.wrapping_sub(0xb4), own_cell);
                 e.call(INFO_ARRAY_ADD, &args![cells, f.wrapping_sub(0xb4)]);
             }
@@ -1291,7 +1377,7 @@ pub fn collect_navmeshes(
             if !typed_call!(
                 FAMILY,
                 0x006d_d610,
-                location::mesh(e, location.cast(), p(holder))
+                super::location::mesh(e, location.cast(), p(holder))
             ) {
                 e.call(NAV_HOLDER_RELEASE, &args![holder]);
                 return false;
@@ -1308,7 +1394,11 @@ pub fn collect_navmeshes(
         }
         let mut list_index = 0u32;
         while list_index < typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, list)) {
-            let element = typed_call!(FAMILY, 0x006a_7ad0, search::element(e, list, list_index));
+            let element = typed_call!(
+                FAMILY,
+                0x006a_7ad0,
+                super::search::element(e, list, list_index)
+            );
             let holder = f.wrapping_sub(0x88);
             typed_call!(
                 crate::extra_data::FAMILY,
@@ -1319,7 +1409,7 @@ pub fn collect_navmeshes(
             let info = typed_call!(
                 FAMILY,
                 0x0068_efb0,
-                navmesh::info(e, Ptr::<NavMesh>::new(navmesh))
+                super::navmesh::info(e, Ptr::new(navmesh))
             );
             let first_count = typed_call!(
                 leaf::FAMILY,
@@ -1330,7 +1420,7 @@ pub fn collect_navmeshes(
             let info = typed_call!(
                 FAMILY,
                 0x0068_efb0,
-                navmesh::info(e, Ptr::<NavMesh>::new(navmesh))
+                super::navmesh::info(e, Ptr::new(navmesh))
             );
             let second_count = typed_call!(
                 leaf::FAMILY,
@@ -1344,7 +1434,7 @@ pub fn collect_navmeshes(
                     let info = typed_call!(
                         FAMILY,
                         0x0068_efb0,
-                        navmesh::info(e, Ptr::<NavMesh>::new(navmesh))
+                        super::navmesh::info(e, Ptr::new(navmesh))
                     );
                     let slot = typed_call!(
                         leaf::FAMILY,
@@ -1357,7 +1447,7 @@ pub fn collect_navmeshes(
                     let info = typed_call!(
                         FAMILY,
                         0x0068_efb0,
-                        navmesh::info(e, Ptr::<NavMesh>::new(navmesh))
+                        super::navmesh::info(e, Ptr::new(navmesh))
                     );
                     let slot = typed_call!(
                         leaf::FAMILY,
@@ -1372,7 +1462,7 @@ pub fn collect_navmeshes(
                     if typed_call!(
                         FAMILY,
                         0x0069_ad00,
-                        navmesh::resolve(
+                        super::navmesh::resolve(
                             e,
                             Ptr::<super::layout::NavMeshInfo>::new(candidate),
                             p(found)
@@ -1418,21 +1508,21 @@ pub fn collect_navmeshes(
                                     if typed_call!(
                                         FAMILY,
                                         0x0069_69e0,
-                                        navmesh::grid_range(
+                                        super::navmesh::grid_range(
                                             e,
-                                            Ptr::<NavMesh>::new(navmesh),
+                                            Ptr::new(navmesh),
                                             p(minimum),
                                             p(maximum)
                                         )
                                     ) && typed_call!(
                                         FAMILY,
                                         0x006d_93d0,
-                                        boxes_overlap(
+                                        super::pathfind_misc::boxes_overlap(
                                             e,
-                                            p(minimum),
-                                            p(maximum),
-                                            p(search_minimum),
-                                            p(search_maximum)
+                                            p(minimum).cast::<NiPoint3>(),
+                                            p(maximum).cast::<NiPoint3>(),
+                                            p(search_minimum).cast::<NiPoint3>(),
+                                            p(search_maximum).cast::<NiPoint3>()
                                         )
                                     ) {
                                         typed_call!(
@@ -1478,7 +1568,7 @@ pub fn navmesh_normal_for_location(e: &mut Engine, location: Ptr, out: Ptr) -> b
         if !typed_call!(
             FAMILY,
             0x006d_d640,
-            location::mesh_and_triangle(e, location.cast(), p(holder), p(triangle))
+            super::location::mesh_and_triangle(e, location.cast(), p(holder), p(triangle))
         ) {
             e.call(NAV_HOLDER_RELEASE, &args![holder]);
             return false;
@@ -1487,9 +1577,9 @@ pub fn navmesh_normal_for_location(e: &mut Engine, location: Ptr, out: Ptr) -> b
         let normal = typed_call!(
             FAMILY,
             0x0069_71e0,
-            navmesh::plane_normal(
+            super::navmesh::plane_normal(
                 e,
-                Ptr::<NavMesh>::new(navmesh),
+                Ptr::new(navmesh),
                 p(f.wrapping_sub(0x24)).cast(),
                 e.mem.u16(triangle)
             )
@@ -1625,7 +1715,11 @@ pub fn boxes_overlap(e: &mut Engine, a: Ptr, b: Ptr, c: Ptr, d: Ptr) -> bool {
 pub fn no_open_edge_near(e: &mut Engine, location: Ptr, radius: f32) -> bool {
     with_frame(e, 0x140, |e, f| {
         let triangles = f.wrapping_sub(0x1c);
-        let _: Ptr = typed_call!(FAMILY, 0x006d_b9e0, tri_handle_array_new(e, p(triangles)));
+        let _: Ptr = typed_call!(
+            FAMILY,
+            0x006d_b9e0,
+            super::pathfind_array_deleters::tri_handle_array_ctor(e, p(triangles))
+        );
         let navmeshes = f.wrapping_sub(0x3c);
         let _: u32 = typed_call!(
             crate::extra_data::FAMILY,
@@ -1635,7 +1729,7 @@ pub fn no_open_edge_near(e: &mut Engine, location: Ptr, radius: f32) -> bool {
         typed_call!(
             FAMILY,
             0x006d_8a20,
-            single_navmesh(e, location, radius, p(navmeshes))
+            super::pathfind_misc::collect_own_navmesh(e, location, radius, p(navmeshes))
         );
         let mut navmesh_index = 0u32;
         while navmesh_index
@@ -1645,7 +1739,7 @@ pub fn no_open_edge_near(e: &mut Engine, location: Ptr, radius: f32) -> bool {
             let _: Ptr<SimpleArray> = typed_call!(
                 FAMILY,
                 0x0069_17d0,
-                search::index_array_new(e, p(found).cast())
+                super::search::index_array_new(e, p(found).cast())
             );
             let _: u32 = typed_call!(
                 leaf::FAMILY,
@@ -1661,7 +1755,7 @@ pub fn no_open_edge_near(e: &mut Engine, location: Ptr, radius: f32) -> bool {
             let maximum = typed_call!(
                 FAMILY,
                 0x0043_9e90,
-                point::add(
+                super::point::add(
                     e,
                     p(position).cast(),
                     p(f.wrapping_sub(0x8c)).cast(),
@@ -1683,7 +1777,7 @@ pub fn no_open_edge_near(e: &mut Engine, location: Ptr, radius: f32) -> bool {
             let minimum = typed_call!(
                 FAMILY,
                 0x0043_9ef0,
-                point::subtract(
+                super::point::subtract(
                     e,
                     p(position).cast(),
                     p(f.wrapping_sub(0xb0)).cast(),
@@ -1700,13 +1794,7 @@ pub fn no_open_edge_near(e: &mut Engine, location: Ptr, radius: f32) -> bool {
             typed_call!(
                 FAMILY,
                 0x0069_6c00,
-                navmesh_misc::grid_forward(
-                    e,
-                    Ptr::<NavMesh>::new(navmesh),
-                    minimum,
-                    maximum,
-                    found
-                )
+                super::navmesh_misc::grid_forward(e, Ptr::new(navmesh), minimum, maximum, found)
             );
             let mut found_index = 0u32;
             while found_index < typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, p(found)))
@@ -1722,12 +1810,17 @@ pub fn no_open_edge_near(e: &mut Engine, location: Ptr, radius: f32) -> bool {
                 let info = typed_call!(
                     FAMILY,
                     0x0068_efb0,
-                    navmesh::info(e, Ptr::<NavMesh>::new(navmesh))
+                    super::navmesh::info(e, Ptr::new(navmesh))
                 );
                 let reference = typed_call!(
                     FAMILY,
                     0x0069_a660,
-                    pov::triangle_ref_set(e, p(f.wrapping_sub(0xb8)).cast(), info, triangle as u16)
+                    super::pov::triangle_ref_set(
+                        e,
+                        p(f.wrapping_sub(0xb8)).cast(),
+                        info,
+                        triangle as u16
+                    )
                 );
                 e.call(
                     TRIANGLE_REFERENCE_ARRAY_ADD,
@@ -1738,7 +1831,7 @@ pub fn no_open_edge_near(e: &mut Engine, location: Ptr, radius: f32) -> bool {
             typed_call!(
                 FAMILY,
                 0x0069_1800,
-                search::index_array_drop(e, p(found).cast())
+                super::search::index_array_drop(e, p(found).cast())
             );
             navmesh_index += 1;
         }
@@ -1753,34 +1846,38 @@ pub fn no_open_edge_near(e: &mut Engine, location: Ptr, radius: f32) -> bool {
             let reference = typed_call!(
                 FAMILY,
                 0x0069_50d0,
-                search::entry_8(e, p(triangles).cast(), reference_index)
+                super::search::entry_8(e, p(triangles).cast(), reference_index)
             );
             let info = e.mem.u32(reference);
             if typed_call!(
                 FAMILY,
                 0x0069_ad00,
-                navmesh::resolve(e, Ptr::<super::layout::NavMeshInfo>::new(info), p(holder))
+                super::navmesh::resolve(e, Ptr::<super::layout::NavMeshInfo>::new(info), p(holder))
             ) {
                 for edge in 0..3i32 {
                     let reference = typed_call!(
                         FAMILY,
                         0x0069_50d0,
-                        search::entry_8(e, p(triangles).cast(), reference_index)
+                        super::search::entry_8(e, p(triangles).cast(), reference_index)
                     );
                     let triangle = e.mem.u16(reference + 4) as u32;
                     let navmesh = held(e, holder);
                     let record = typed_call!(
                         FAMILY,
                         0x0055_82f0,
-                        navmesh::triangle(e, Ptr::<NavMesh>::new(navmesh), triangle as u16)
+                        super::navmesh::triangle(e, Ptr::new(navmesh), triangle as u16)
                     );
-                    if typed_call!(FAMILY, 0x0068_f200, navmesh::has_link(e, record, edge)) {
+                    if typed_call!(
+                        FAMILY,
+                        0x0068_f200,
+                        super::navmesh::has_link(e, record, edge)
+                    ) {
                         continue;
                     }
                     let reference = typed_call!(
                         FAMILY,
                         0x0069_50d0,
-                        search::entry_8(e, p(triangles).cast(), reference_index)
+                        super::search::entry_8(e, p(triangles).cast(), reference_index)
                     );
                     let triangle = e.mem.u16(reference + 4) as u32;
                     let vertices = f.wrapping_sub(0x68);
@@ -1788,9 +1885,9 @@ pub fn no_open_edge_near(e: &mut Engine, location: Ptr, radius: f32) -> bool {
                     let _: Ptr = typed_call!(
                         FAMILY,
                         0x0068_f040,
-                        navmesh::edge_vertices(
+                        super::navmesh::edge_vertices(
                             e,
-                            Ptr::<NavMesh>::new(navmesh),
+                            Ptr::new(navmesh),
                             p(vertices),
                             triangle as u16,
                             edge
@@ -1806,7 +1903,7 @@ pub fn no_open_edge_near(e: &mut Engine, location: Ptr, radius: f32) -> bool {
                     if typed_call!(
                         FAMILY,
                         0x006b_a9e0,
-                        navmeshmath::segment_circle_intersection(
+                        super::navmeshmath::segment_circle_intersection(
                             e,
                             p(first).cast(),
                             p(second).cast(),
@@ -1824,7 +1921,10 @@ pub fn no_open_edge_near(e: &mut Engine, location: Ptr, radius: f32) -> bool {
                         typed_call!(
                             FAMILY,
                             0x006d_ba10,
-                            tri_handle_array_dtor(e, p(triangles).cast())
+                            super::pathfind_array_deleters::tri_handle_array_dtor(
+                                e,
+                                p(triangles).cast()
+                            )
                         );
                         return false;
                     }
@@ -1842,7 +1942,7 @@ pub fn no_open_edge_near(e: &mut Engine, location: Ptr, radius: f32) -> bool {
         typed_call!(
             FAMILY,
             0x006d_ba10,
-            tri_handle_array_dtor(e, p(triangles).cast())
+            super::pathfind_array_deleters::tri_handle_array_dtor(e, p(triangles).cast())
         );
         true
     })
@@ -1864,7 +1964,7 @@ pub fn navmesh_z_for_location(
         let _: Ptr<PathingLocation> = typed_call!(
             FAMILY,
             0x006d_cee0,
-            location::new_at(
+            super::location::new_at(
                 e,
                 p(location).cast(),
                 position.addr(),
@@ -1875,7 +1975,7 @@ pub fn navmesh_z_for_location(
         let found = typed_call!(
             FAMILY,
             0x006d_9830,
-            navmesh_z_for_location_ov2(e, p(location), out)
+            super::pathfind_solvers_c::nav_mesh_z_for_location(e, p(location), out)
         );
         e.call(LOCATION_DESTRUCT, &args![location]);
         found
@@ -1906,7 +2006,7 @@ pub fn navmesh_z_for_location_ov2(e: &mut Engine, location: Ptr, out: Ptr) -> bo
         if !typed_call!(
             FAMILY,
             0x006d_d6a0,
-            location::has_triangle(e, location.cast())
+            super::location::has_triangle(e, location.cast())
         ) {
             own_height(e, f.wrapping_sub(0x2c));
             return false;
@@ -1917,7 +2017,7 @@ pub fn navmesh_z_for_location_ov2(e: &mut Engine, location: Ptr, out: Ptr) -> bo
         if !typed_call!(
             FAMILY,
             0x006d_d640,
-            location::mesh_and_triangle(e, location.cast(), p(holder), p(triangle))
+            super::location::mesh_and_triangle(e, location.cast(), p(holder), p(triangle))
         ) {
             own_height(e, f.wrapping_sub(0x38));
             e.call(NAV_HOLDER_RELEASE, &args![holder]);
@@ -1934,9 +2034,9 @@ pub fn navmesh_z_for_location_ov2(e: &mut Engine, location: Ptr, out: Ptr) -> bo
         let inside = typed_call!(
             FAMILY,
             0x0069_7980,
-            navmesh::triangle_z(
+            super::navmesh::triangle_z(
                 e,
-                Ptr::<NavMesh>::new(navmesh),
+                Ptr::new(navmesh),
                 e.mem.u16(triangle),
                 p(position).cast(),
                 limit,
@@ -1995,7 +2095,7 @@ fn pull_end_to_hit(
     let difference = typed_call!(
         FAMILY,
         0x0043_9ef0,
-        point::subtract(
+        super::point::subtract(
             e,
             p(stop).cast(),
             p(f.wrapping_sub(offsets[2])).cast(),
@@ -2006,12 +2106,12 @@ fn pull_end_to_hit(
     let to_stop = f64::from(typed_call!(
         FAMILY,
         0x004a_7290,
-        point::length_squared(e, p(difference).cast())
+        super::point::length_squared(e, p(difference).cast())
     ));
     let straight = f64::from(typed_call!(
         FAMILY,
         0x004a_7290,
-        point::length_squared(e, p(ahead).cast())
+        super::point::length_squared(e, p(ahead).cast())
     ));
     if straight > to_stop {
         let position = e
@@ -2057,7 +2157,7 @@ pub fn build_first_tangent(
         typed_call!(
             FAMILY,
             0x006d_cc40,
-            location::copy(e, p(from_copy).cast(), from.cast())
+            super::location::copy(e, p(from_copy).cast(), from.cast())
         );
         locations.push(from_copy);
         let start = f.wrapping_sub(0x154);
@@ -2078,11 +2178,11 @@ pub fn build_first_tangent(
         typed_call!(
             FAMILY,
             0x0043_9e90,
-            point::add(e, p(start).cast(), p(end).cast(), p(probe_vector).cast())
+            super::point::add(e, p(start).cast(), p(end).cast(), p(probe_vector).cast())
         )
         .addr();
         let hit = f.wrapping_sub(0x234);
-        typed_call!(FAMILY, 0x006d_cbb0, location::new(e, p(hit).cast()));
+        typed_call!(FAMILY, 0x006d_cbb0, super::location::new(e, p(hit).cast()));
         locations.push(hit);
         if !e
             .call(
@@ -2100,7 +2200,7 @@ pub fn build_first_tangent(
         typed_call!(
             FAMILY,
             0x0043_9ef0,
-            point::subtract(e, p(end).cast(), p(ahead).cast(), p(start).cast())
+            super::point::subtract(e, p(end).cast(), p(ahead).cast(), p(start).cast())
         )
         .addr();
         let cross = e
@@ -2119,7 +2219,7 @@ pub fn build_first_tangent(
         let start_side = typed_call!(
             FAMILY,
             0x0043_9ef0,
-            point::subtract(
+            super::point::subtract(
                 e,
                 p(start).cast(),
                 p(f.wrapping_sub(0x2b4)).cast(),
@@ -2136,7 +2236,7 @@ pub fn build_first_tangent(
         let end_side = typed_call!(
             FAMILY,
             0x0043_9ef0,
-            point::subtract(
+            super::point::subtract(
                 e,
                 p(end).cast(),
                 p(f.wrapping_sub(0x2c0)).cast(),
@@ -2170,7 +2270,7 @@ pub fn build_first_tangent(
         let start_side = typed_call!(
             FAMILY,
             0x0043_9e90,
-            point::add(
+            super::point::add(
                 e,
                 p(start).cast(),
                 p(f.wrapping_sub(0x2fc)).cast(),
@@ -2187,7 +2287,7 @@ pub fn build_first_tangent(
         let end_side = typed_call!(
             FAMILY,
             0x0043_9e90,
-            point::add(
+            super::point::add(
                 e,
                 p(end).cast(),
                 p(f.wrapping_sub(0x308)).cast(),
@@ -2246,13 +2346,17 @@ pub fn build_first_tangent(
         typed_call!(
             FAMILY,
             0x006d_cc40,
-            location::copy(e, p(to_copy).cast(), to.cast())
+            super::location::copy(e, p(to_copy).cast(), to.cast())
         );
         locations.push(to_copy);
         let target = f.wrapping_sub(0x13c);
         e.call(LOCATION_COPY_POSITION, &args![to_copy, target]);
         let target_hit = f.wrapping_sub(0x188);
-        typed_call!(FAMILY, 0x006d_cbb0, location::new(e, p(target_hit).cast()));
+        typed_call!(
+            FAMILY,
+            0x006d_cbb0,
+            super::location::new(e, p(target_hit).cast())
+        );
         locations.push(target_hit);
         if !e
             .call(
@@ -2268,7 +2372,7 @@ pub fn build_first_tangent(
         typed_call!(
             FAMILY,
             0x0043_9ef0,
-            point::subtract(e, p(end).cast(), p(across).cast(), p(target).cast())
+            super::point::subtract(e, p(end).cast(), p(across).cast(), p(target).cast())
         )
         .addr();
         let cross = e
@@ -2291,7 +2395,7 @@ pub fn build_first_tangent(
         let target_low = typed_call!(
             FAMILY,
             0x0043_9ef0,
-            point::subtract(
+            super::point::subtract(
                 e,
                 p(target).cast(),
                 p(f.wrapping_sub(0x368)).cast(),
@@ -2308,7 +2412,7 @@ pub fn build_first_tangent(
         let end_low = typed_call!(
             FAMILY,
             0x0043_9ef0,
-            point::subtract(
+            super::point::subtract(
                 e,
                 p(end).cast(),
                 p(f.wrapping_sub(0x374)).cast(),
@@ -2334,7 +2438,7 @@ pub fn build_first_tangent(
         let target_high = typed_call!(
             FAMILY,
             0x0043_9e90,
-            point::add(
+            super::point::add(
                 e,
                 p(target).cast(),
                 p(f.wrapping_sub(0x380)).cast(),
@@ -2351,7 +2455,7 @@ pub fn build_first_tangent(
         let end_high = typed_call!(
             FAMILY,
             0x0043_9e90,
-            point::add(
+            super::point::add(
                 e,
                 p(end).cast(),
                 p(f.wrapping_sub(0x38c)).cast(),
@@ -2379,7 +2483,7 @@ pub fn build_first_tangent(
         typed_call!(
             FAMILY,
             0x0043_9ef0,
-            point::subtract(e, p(target).cast(), p(to_target).cast(), p(start).cast())
+            super::point::subtract(e, p(target).cast(), p(to_target).cast(), p(start).cast())
         )
         .addr();
         let length = e.call(POINT3_UNITIZE_GET_LENGTH, &args![to_target]).f32();
@@ -2397,7 +2501,7 @@ pub fn build_first_tangent(
         typed_call!(
             FAMILY,
             0x0043_9ef0,
-            point::subtract(e, p(end).cast(), p(out.addr()).cast(), p(start).cast())
+            super::point::subtract(e, p(end).cast(), p(out.addr()).cast(), p(start).cast())
         )
         .addr();
         destroy_locations(e, &locations);
@@ -2436,7 +2540,7 @@ pub fn first_tangent_back(
         typed_call!(
             FAMILY,
             0x006d_cc40,
-            location::copy(e, p(copy).cast(), location.cast())
+            super::location::copy(e, p(copy).cast(), location.cast())
         );
         locations.push(copy);
         let start = f.wrapping_sub(0x88);
@@ -2458,11 +2562,11 @@ pub fn first_tangent_back(
         typed_call!(
             FAMILY,
             0x0043_9ef0,
-            point::subtract(e, p(start).cast(), p(end).cast(), p(probe_vector).cast())
+            super::point::subtract(e, p(start).cast(), p(end).cast(), p(probe_vector).cast())
         )
         .addr();
         let hit = f.wrapping_sub(0x10c);
-        typed_call!(FAMILY, 0x006d_cbb0, location::new(e, p(hit).cast()));
+        typed_call!(FAMILY, 0x006d_cbb0, super::location::new(e, p(hit).cast()));
         locations.push(hit);
         if !e
             .call(
@@ -2480,7 +2584,7 @@ pub fn first_tangent_back(
         typed_call!(
             FAMILY,
             0x0043_9ef0,
-            point::subtract(e, p(end).cast(), p(ahead).cast(), p(start).cast())
+            super::point::subtract(e, p(end).cast(), p(ahead).cast(), p(start).cast())
         )
         .addr();
         let cross = e
@@ -2498,7 +2602,7 @@ pub fn first_tangent_back(
         let start_side = typed_call!(
             FAMILY,
             0x0043_9ef0,
-            point::subtract(
+            super::point::subtract(
                 e,
                 p(start).cast(),
                 p(f.wrapping_sub(0x18c)).cast(),
@@ -2515,7 +2619,7 @@ pub fn first_tangent_back(
         let end_side = typed_call!(
             FAMILY,
             0x0043_9ef0,
-            point::subtract(
+            super::point::subtract(
                 e,
                 p(end).cast(),
                 p(f.wrapping_sub(0x198)).cast(),
@@ -2548,7 +2652,7 @@ pub fn first_tangent_back(
         let start_side = typed_call!(
             FAMILY,
             0x0043_9e90,
-            point::add(
+            super::point::add(
                 e,
                 p(start).cast(),
                 p(f.wrapping_sub(0x1d4)).cast(),
@@ -2565,7 +2669,7 @@ pub fn first_tangent_back(
         let end_side = typed_call!(
             FAMILY,
             0x0043_9e90,
-            point::add(
+            super::point::add(
                 e,
                 p(end).cast(),
                 p(f.wrapping_sub(0x1e0)).cast(),
@@ -2598,7 +2702,7 @@ pub fn first_tangent_back(
         typed_call!(
             FAMILY,
             0x0043_9ef0,
-            point::subtract(e, p(start).cast(), p(out.addr()).cast(), p(end).cast())
+            super::point::subtract(e, p(start).cast(), p(out.addr()).cast(), p(end).cast())
         )
         .addr();
         destroy_locations(e, &locations);
@@ -2654,7 +2758,7 @@ pub fn profile_pathing(e: &mut Engine, cell: Ptr, position: Ptr, mode: u32, coun
         typed_call!(
             FAMILY,
             0x006d_d610,
-            location::mesh(e, p(location).cast(), p(holder))
+            super::location::mesh(e, p(location).cast(), p(holder))
         );
         let points = f.wrapping_sub(0x40);
         e.call(POINT_ARRAY_CONSTRUCT, &args![points, count]);
@@ -2664,13 +2768,13 @@ pub fn profile_pathing(e: &mut Engine, cell: Ptr, position: Ptr, mode: u32, coun
                 let out = typed_call!(
                     FAMILY,
                     0x006a_1440,
-                    navmesh::entry_12(e, p(points).cast(), index)
+                    super::navmesh::entry_12(e, p(points).cast(), index)
                 );
                 let search_radius = super::float_global(e, PROFILE_POINT_SEARCH_RADIUS);
                 let worldspace = typed_call!(
                     FAMILY,
                     0x0044_1110,
-                    location::world_space(e, p(location).cast())
+                    super::location::world_space(e, p(location).cast())
                 );
                 if !e
                     .call(
@@ -2690,20 +2794,20 @@ pub fn profile_pathing(e: &mut Engine, cell: Ptr, position: Ptr, mode: u32, coun
                 let element = typed_call!(
                     FAMILY,
                     0x006a_1440,
-                    navmesh::entry_12(e, p(points).cast(), index)
+                    super::navmesh::entry_12(e, p(points).cast(), index)
                 );
                 e.mem.set_f32(element, x);
                 let y = e.call(RANDOM_FLOAT, &args![min_y, max_y]).f32();
                 let element = typed_call!(
                     FAMILY,
                     0x006a_1440,
-                    navmesh::entry_12(e, p(points).cast(), index)
+                    super::navmesh::entry_12(e, p(points).cast(), index)
                 );
                 e.mem.set_f32(element + 4, y);
                 let element = typed_call!(
                     FAMILY,
                     0x006a_1440,
-                    navmesh::entry_12(e, p(points).cast(), index)
+                    super::navmesh::entry_12(e, p(points).cast(), index)
                 );
                 let height = e.mem.u32(position.addr() + 8);
                 e.mem.set_u32(element + 8, height);
@@ -2728,13 +2832,13 @@ pub fn profile_pathing(e: &mut Engine, cell: Ptr, position: Ptr, mode: u32, coun
                         let element = typed_call!(
                             FAMILY,
                             0x006a_1440,
-                            navmesh::entry_12(e, p(points).cast(), which)
+                            super::navmesh::entry_12(e, p(points).cast(), which)
                         );
                         let y = e.mem.f32(element + 4);
                         let element = typed_call!(
                             FAMILY,
                             0x006a_1440,
-                            navmesh::entry_12(e, p(points).cast(), which)
+                            super::navmesh::entry_12(e, p(points).cast(), which)
                         );
                         let x = e.mem.f32(element);
                         let _: Ptr = typed_call!(
@@ -2746,7 +2850,7 @@ pub fn profile_pathing(e: &mut Engine, cell: Ptr, position: Ptr, mode: u32, coun
                     let first = typed_call!(
                         FAMILY,
                         0x006b_9e90,
-                        pov::crossing(
+                        super::pov::crossing(
                             e,
                             p(corners[0]).cast(),
                             p(corners[1]).cast(),
@@ -2758,7 +2862,7 @@ pub fn profile_pathing(e: &mut Engine, cell: Ptr, position: Ptr, mode: u32, coun
                     let second = typed_call!(
                         FAMILY,
                         0x006b_a010,
-                        geometry::segments_cross(
+                        super::geometry::segments_cross(
                             e,
                             p(corners[0]).cast(),
                             p(corners[1]).cast(),
@@ -2777,29 +2881,47 @@ pub fn profile_pathing(e: &mut Engine, cell: Ptr, position: Ptr, mode: u32, coun
                     let element = typed_call!(
                         FAMILY,
                         0x006a_1440,
-                        navmesh::entry_12(e, p(points).cast(), index)
+                        super::navmesh::entry_12(e, p(points).cast(), index)
                     );
                     typed_call!(
                         FAMILY,
                         0x006d_ad40,
-                        set_request_point(e, p(request), p(element))
+                        super::pathfind_misc::copy_point_to_b0(e, p(request), p(element).cast())
                     );
                     let results = f.wrapping_sub(0xbc);
-                    typed_call!(FAMILY, 0x006d_ae60, cover_array_new(e, p(results)));
+                    typed_call!(
+                        FAMILY,
+                        0x006d_ae60,
+                        super::pathfind_cover_arrays::cover_location_array_ctor(
+                            e,
+                            p(results).cast()
+                        )
+                    );
                     e.call(COVER_SEARCH_RUN, &args![request, results]);
-                    typed_call!(FAMILY, 0x006d_ae90, cover_array_clear(e, p(results)));
-                    typed_call!(FAMILY, 0x006d_ad70, request_base_dtor(e, p(request)));
+                    typed_call!(
+                        FAMILY,
+                        0x006d_ae90,
+                        super::pathfind_cover_arrays::cover_location_array_dtor(
+                            e,
+                            p(results).cast()
+                        )
+                    );
+                    typed_call!(
+                        FAMILY,
+                        0x006d_ad70,
+                        super::pathfind_solvers_a::request_base_destruct(e, p(request))
+                    );
                 }
                 2 => {
                     let worldspace = typed_call!(
                         FAMILY,
                         0x0044_1110,
-                        location::world_space(e, p(location).cast())
+                        super::location::world_space(e, p(location).cast())
                     );
                     let element = typed_call!(
                         FAMILY,
                         0x006a_1440,
-                        navmesh::entry_12(e, p(points).cast(), index)
+                        super::navmesh::entry_12(e, p(points).cast(), index)
                     );
                     let target = f.wrapping_sub(0x1d4);
                     e.call(
@@ -2812,11 +2934,14 @@ pub fn profile_pathing(e: &mut Engine, cell: Ptr, position: Ptr, mode: u32, coun
                     typed_call!(
                         FAMILY,
                         0x006d_1bc0,
-                        pathfind_accessors::set_embedded_location(e, p(request), p(target))
+                        super::pathfind_accessors::set_embedded_location(e, p(request), p(target))
                     );
                     let solution = f.wrapping_sub(0x21c);
-                    let _: Ptr =
-                        typed_call!(FAMILY, 0x006e_7650, search::cache_new(e, p(solution)));
+                    let _: Ptr = typed_call!(
+                        FAMILY,
+                        0x006e_7650,
+                        super::search::cache_new(e, p(solution))
+                    );
                     e.call(BASE_SOLVE, &args![request, solution]);
                     e.call(SOLUTION_DESTRUCT, &args![solution]);
                     e.call(REQUEST_COPY_DESTRUCT, &args![request]);
@@ -2884,12 +3009,16 @@ fn thread_scrap_heap(e: &mut Engine) -> u32 {
 /// `BSSimpleArray::Add` for 0x10-byte entries: reserves a slot (`006f31f0`), constructs the entry
 /// (`006dbcf0`), copies the four words of `item` into it and returns its index.
 pub fn door_array_add(e: &mut Engine, this: Ptr, item: Ptr) -> u32 {
-    let index = typed_call!(FAMILY, 0x006f_31f0, search::array_push(e, this.cast()));
+    let index = typed_call!(
+        FAMILY,
+        0x006f_31f0,
+        super::search::array_push(e, this.cast())
+    );
     let buffer = e.mem.u32(this.addr() + 4);
     typed_call!(
         FAMILY,
         0x006d_bcf0,
-        search::construct_16s(e, this, (index << 4).wrapping_add(buffer), 1u32)
+        super::search::construct_16s(e, this, (index << 4).wrapping_add(buffer), 1u32)
     );
     let buffer = e.mem.u32(this.addr() + 4);
     copy_words(e, buffer.wrapping_add(index << 4), item.addr(), 4);
@@ -2911,7 +3040,11 @@ pub fn cover_array_new(e: &mut Engine, this: Ptr) -> Ptr {
 /// `BSSimpleArray<PathingCoverLocation,1024>::Clear`, a name the linker folded onto this body.
 pub fn cover_array_clear(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(this.addr(), COVER_LOCATION_ARRAY_VTABLE);
-    typed_call!(FAMILY, 0x006d_bde0, arrays::clear_54(e, this.cast(), 1u8));
+    typed_call!(
+        FAMILY,
+        0x006d_bde0,
+        super::arrays::clear_54(e, this.cast(), 1u8)
+    );
 }
 
 // Superseded at 006daeb0 by pathfind_cover_arrays::cover_location_array_set_reserved_size (kept for its callers).
@@ -2930,7 +3063,7 @@ pub fn cover_array_reserve(e: &mut Engine, this: Ptr, capacity: u32) {
         typed_call!(
             FAMILY,
             0x006d_bee0,
-            arrays::destruct_bde0(
+            super::arrays::destruct_bde0(
                 e,
                 p(this),
                 capacity.wrapping_mul(0x54).wrapping_add(buffer),
@@ -2943,7 +3076,7 @@ pub fn cover_array_reserve(e: &mut Engine, this: Ptr, capacity: u32) {
     typed_call!(
         FAMILY,
         0x006d_bfc0,
-        arrays::grow_bfc0(e, p(this).cast(), capacity, size)
+        super::arrays::grow_bfc0(e, p(this).cast(), capacity, size)
     );
     e.mem.set_u32(this + 0xc, capacity);
 }
@@ -2956,7 +3089,11 @@ pub fn cover_array_reserve(e: &mut Engine, this: Ptr, capacity: u32) {
 pub fn cover_array_insert(e: &mut Engine, this: Ptr, index: u32, item: Ptr) {
     let this = this.addr();
     if index == e.mem.u32(this + 8) {
-        typed_call!(FAMILY, 0x006d_bd90, cover_locations_add(e, p(this), item));
+        typed_call!(
+            FAMILY,
+            0x006d_bd90,
+            super::pathfind_solvers_b::cover_location_array_add(e, p(this), item)
+        );
         return;
     }
     if e.call(ARRAY_IS_FULL, &args![this]).bool() {
@@ -2966,20 +3103,20 @@ pub fn cover_array_insert(e: &mut Engine, this: Ptr, index: u32, item: Ptr) {
         typed_call!(
             FAMILY,
             0x006d_bf20,
-            arrays::move_bf20(e, p(this), new_buffer, old_buffer, index)
+            super::arrays::move_bf20(e, p(this), new_buffer, old_buffer, index)
         );
         let slot = index.wrapping_mul(0x54).wrapping_add(new_buffer);
         typed_call!(
             FAMILY,
             0x006d_be40,
-            arrays::construct_bde0(e, p(this), slot, 1u32)
+            super::arrays::construct_bde0(e, p(this), slot, 1u32)
         );
         let size = e.mem.u32(this + 8);
         let old_buffer = e.mem.u32(this + 4);
         typed_call!(
             FAMILY,
             0x006d_bf20,
-            arrays::move_bf20(
+            super::arrays::move_bf20(
                 e,
                 p(this),
                 index
@@ -2990,7 +3127,11 @@ pub fn cover_array_insert(e: &mut Engine, this: Ptr, index: u32, item: Ptr) {
                 size - index
             )
         );
-        typed_call!(FAMILY, 0x006a_8500, search::free_data(e, p(this).cast()));
+        typed_call!(
+            FAMILY,
+            0x006a_8500,
+            super::search::free_data(e, p(this).cast())
+        );
         e.mem.set_u32(this + 4, new_buffer);
         e.mem.set_u32(this + 0xc, new_capacity);
     } else {
@@ -2999,7 +3140,7 @@ pub fn cover_array_insert(e: &mut Engine, this: Ptr, index: u32, item: Ptr) {
         typed_call!(
             FAMILY,
             0x006d_bf20,
-            arrays::move_bf20(
+            super::arrays::move_bf20(
                 e,
                 p(this),
                 index
@@ -3014,7 +3155,7 @@ pub fn cover_array_insert(e: &mut Engine, this: Ptr, index: u32, item: Ptr) {
         typed_call!(
             FAMILY,
             0x006d_be40,
-            arrays::construct_bde0(
+            super::arrays::construct_bde0(
                 e,
                 p(this),
                 index.wrapping_mul(0x54).wrapping_add(buffer),
@@ -3101,7 +3242,7 @@ pub fn path_array_remove(e: &mut Engine, this: Ptr, index: u32, count: u32, shri
         && typed_call!(
             FAMILY,
             0x006f_3170,
-            search::smoother_array_should_shrink(e, p(this).cast())
+            super::search::smoother_array_should_shrink(e, p(this).cast())
         )
     {
         let new_capacity = e.call(ARRAY_SHRUNK_CAPACITY, &args![this]).u32();
@@ -3129,7 +3270,11 @@ pub fn path_array_remove(e: &mut Engine, this: Ptr, index: u32, count: u32, shri
                 size - count
             ],
         );
-        typed_call!(FAMILY, 0x006a_8500, search::free_data(e, p(this).cast()));
+        typed_call!(
+            FAMILY,
+            0x006a_8500,
+            super::search::free_data(e, p(this).cast())
+        );
         e.mem.set_u32(this + 4, new_buffer);
         e.mem.set_u32(this + 0xc, new_capacity);
     } else {
@@ -3167,8 +3312,11 @@ pub fn node_array_c_new(
     size: u32,
     allocator: u32,
 ) -> Ptr {
-    let _: Ptr<SimpleArray> =
-        typed_call!(FAMILY, 0x006d_c100, arrays::node_array_new(e, this.cast()));
+    let _: Ptr<SimpleArray> = typed_call!(
+        FAMILY,
+        0x006d_c100,
+        super::arrays::node_array_new(e, this.cast())
+    );
     e.mem.set_u32(this.addr(), SCRAP_ARRAY_VTABLE);
     let allocator = if allocator != 0 {
         allocator
@@ -3179,7 +3327,7 @@ pub fn node_array_c_new(
     typed_call!(
         FAMILY,
         0x006b_3eb0,
-        search::init_vertices(e, this.cast(), capacity, size)
+        super::search::init_vertices(e, this.cast(), capacity, size)
     );
     this
 }
@@ -3205,7 +3353,7 @@ pub fn candidate_array_new(e: &mut Engine, this: Ptr) -> Ptr {
     typed_call!(
         FAMILY,
         0x006d_c1d0,
-        arrays::init_dc1d0(e, this.cast(), 0u32, 0u32)
+        super::arrays::init_dc1d0(e, this.cast(), 0u32, 0u32)
     );
     this
 }
@@ -3228,12 +3376,16 @@ pub fn candidate_array_dtor(e: &mut Engine, this: Ptr) {
 /// (`006b4060`), constructs the entry (`006dc130`), assigns `item` to it (`006dbb40`) and returns
 /// the entry's index.
 pub fn candidate_array_add(e: &mut Engine, this: Ptr, item: Ptr) -> u32 {
-    let index = typed_call!(FAMILY, 0x006b_4060, search::next_slot(e, this.cast()));
+    let index = typed_call!(
+        FAMILY,
+        0x006b_4060,
+        super::search::next_slot(e, this.cast())
+    );
     let buffer = e.mem.u32(this.addr() + 4);
     typed_call!(
         FAMILY,
         0x006d_c130,
-        arrays::construct_dc130(
+        super::arrays::construct_dc130(
             e,
             this,
             p(index.wrapping_mul(0x20).wrapping_add(buffer)),
@@ -3244,7 +3396,11 @@ pub fn candidate_array_add(e: &mut Engine, this: Ptr, item: Ptr) -> u32 {
     typed_call!(
         FAMILY,
         0x006d_bb40,
-        candidate_assign(e, p(index.wrapping_mul(0x20).wrapping_add(buffer)), item)
+        super::pathfind_array_deleters::candidate_entry_assign(
+            e,
+            p(index.wrapping_mul(0x20).wrapping_add(buffer)),
+            item
+        )
     );
     index
 }
@@ -3254,12 +3410,16 @@ pub fn candidate_array_add(e: &mut Engine, this: Ptr, item: Ptr) -> u32 {
 /// constructs the entry (`006d05e0`), assigns `item` to it (`006cf900`) and returns the entry's
 /// index.
 pub fn path_point_array_add(e: &mut Engine, this: Ptr, item: Ptr) -> u32 {
-    let index = typed_call!(FAMILY, 0x006d_c260, arrays::add_slot_dc260(e, this.cast()));
+    let index = typed_call!(
+        FAMILY,
+        0x006d_c260,
+        super::arrays::add_slot_dc260(e, this.cast())
+    );
     let buffer = e.mem.u32(this.addr() + 4);
     typed_call!(
         FAMILY,
         0x006d_05e0,
-        arrays::construct_05e0(e, this, index.wrapping_mul(0x18).wrapping_add(buffer), 1u32)
+        super::arrays::construct_05e0(e, this, index.wrapping_mul(0x18).wrapping_add(buffer), 1u32)
     );
     let buffer = e.mem.u32(this.addr() + 4);
     e.call(
@@ -3304,7 +3464,7 @@ pub fn key_array_insert(e: &mut Engine, this: Ptr, index: u32, item: Ptr) {
         typed_call!(
             FAMILY,
             0x006d_c320,
-            arrays::push_float(e, p(this).cast(), item)
+            super::arrays::push_float(e, p(this).cast(), item)
         );
         return;
     }
@@ -3342,7 +3502,11 @@ pub fn key_array_insert(e: &mut Engine, this: Ptr, index: u32, item: Ptr) {
                 size.wrapping_sub(index)
             )
         );
-        typed_call!(FAMILY, 0x006a_8500, search::free_data(e, p(this).cast()));
+        typed_call!(
+            FAMILY,
+            0x006a_8500,
+            super::search::free_data(e, p(this).cast())
+        );
         e.mem.set_u32(this + 4, new_buffer);
         e.mem.set_u32(this + 0xc, capacity);
     } else {
@@ -3425,7 +3589,7 @@ pub fn crossed_triangle_scrap_array_new(
     let _: Ptr<SimpleArray> = typed_call!(
         FAMILY,
         0x006d_c370,
-        arrays::crossed_triangle_array_new(e, this.cast())
+        super::arrays::crossed_triangle_array_new(e, this.cast())
     );
     e.mem
         .set_u32(this.addr(), CROSSED_TRIANGLE_SCRAP_ARRAY_VTABLE);
@@ -3438,7 +3602,7 @@ pub fn crossed_triangle_scrap_array_new(
     typed_call!(
         FAMILY,
         0x006d_c440,
-        arrays::init_dc440(e, this.cast(), capacity, size)
+        super::arrays::init_dc440(e, this.cast(), capacity, size)
     );
     this
 }
@@ -3466,7 +3630,7 @@ pub fn tri_handle_array_new(e: &mut Engine, this: Ptr) -> Ptr {
     typed_call!(
         FAMILY,
         0x006d_c440,
-        arrays::init_dc440(e, this.cast(), 0u32, 0u32)
+        super::arrays::init_dc440(e, this.cast(), 0u32, 0u32)
     );
     this
 }
@@ -3488,7 +3652,11 @@ pub fn tri_handle_array_dtor(e: &mut Engine, this: Ptr) {
 /// destructor `006dae90` and, when bit 0 of `flags` is set, frees the object (`00401030`).
 /// Returns `this`.
 pub fn cover_array_scalar_dtor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    typed_call!(FAMILY, 0x006d_ae90, cover_array_clear(e, this));
+    typed_call!(
+        FAMILY,
+        0x006d_ae90,
+        super::pathfind_cover_arrays::cover_location_array_dtor(e, this.cast())
+    );
     if flags & 1 != 0 {
         e.call(MEMORY_FREE, &args![this]);
     }
@@ -3510,7 +3678,11 @@ pub fn node_array_scalar_dtor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// `BSScrapArray<PathingNode_P_1024>::_scalar_deleting_destructor_` (Xbox PDB): runs the
 /// destructor `006db350` and, when bit 0 of `flags` is set, frees the object. Returns `this`.
 pub fn node_scrap_array_scalar_dtor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    typed_call!(FAMILY, 0x006d_b350, node_array_c_dtor(e, this));
+    typed_call!(
+        FAMILY,
+        0x006d_b350,
+        super::pathfind_solvers_a::scrap_array_destruct(e, this)
+    );
     if flags & 1 != 0 {
         e.call(MEMORY_FREE, &args![this]);
     }
@@ -3522,7 +3694,11 @@ pub fn node_scrap_array_scalar_dtor(e: &mut Engine, this: Ptr, flags: u32) -> Pt
 /// runs the destructor `006db3e0` and, when bit 0 of `flags` is set, frees the object. Returns
 /// `this`.
 pub fn candidate_array_scalar_dtor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    typed_call!(FAMILY, 0x006d_b3e0, candidate_array_dtor(e, this));
+    typed_call!(
+        FAMILY,
+        0x006d_b3e0,
+        super::pathfind_cover_arrays::candidate_array_dtor(e, this.cast())
+    );
     if flags & 1 != 0 {
         e.call(MEMORY_FREE, &args![this]);
     }
@@ -3546,7 +3722,11 @@ pub fn candidate_assign(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
 /// `BSSimpleArray<NavmeshTriFan_1024>::_scalar_deleting_destructor_` (Xbox PDB): runs the
 /// destructor `006db4d0` and, when bit 0 of `flags` is set, frees the object. Returns `this`.
 pub fn tri_fan_array_scalar_dtor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    typed_call!(FAMILY, 0x006d_b4d0, tri_fan_array_dtor(e, this));
+    typed_call!(
+        FAMILY,
+        0x006d_b4d0,
+        super::pathfind_array_deleters::tri_fan_array_dtor(e, this)
+    );
     if flags & 1 != 0 {
         e.call(MEMORY_FREE, &args![this]);
     }
@@ -3560,7 +3740,7 @@ pub fn tri_fan_assign(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
     let _: Ptr<super::layout::MeshEdge> = typed_call!(
         FAMILY,
         0x0069_a690,
-        pov::triangle_ref_copy(e, this.cast(), other.cast())
+        super::pov::triangle_ref_copy(e, this.cast(), other.cast())
     );
     for i in 0..3 {
         let byte = e.mem.u8(other.addr() + 8 + i);
@@ -3609,7 +3789,7 @@ pub fn crossed_triangle_scrap_scalar_dtor(e: &mut Engine, this: Ptr, flags: u32)
     typed_call!(
         FAMILY,
         0x006d_b950,
-        crossed_triangle_scrap_array_dtor(e, this)
+        super::pathfind_array_deleters::crossed_triangle_scrap_array_dtor(e, this)
     );
     if flags & 1 != 0 {
         e.call(MEMORY_FREE, &args![this]);
@@ -3621,7 +3801,11 @@ pub fn crossed_triangle_scrap_scalar_dtor(e: &mut Engine, this: Ptr, flags: u32)
 /// `BSSimpleArray<NavMeshTriHandle_1024>::_scalar_deleting_destructor_` (Xbox PDB): runs the
 /// destructor `006dba10` and, when bit 0 of `flags` is set, frees the object. Returns `this`.
 pub fn tri_handle_array_scalar_dtor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    typed_call!(FAMILY, 0x006d_ba10, tri_handle_array_dtor(e, this));
+    typed_call!(
+        FAMILY,
+        0x006d_ba10,
+        super::pathfind_array_deleters::tri_handle_array_dtor(e, this)
+    );
     if flags & 1 != 0 {
         e.call(MEMORY_FREE, &args![this]);
     }
@@ -3633,12 +3817,16 @@ pub fn tri_handle_array_scalar_dtor(e: &mut Engine, this: Ptr, flags: u32) -> Pt
 /// (`006dc500`), constructs the entry (`006dbe40`), assigns `item` to it (`006e4430`) and returns
 /// the entry's index.
 pub fn cover_locations_add(e: &mut Engine, this: Ptr, item: Ptr) -> u32 {
-    let index = typed_call!(FAMILY, 0x006d_c500, arrays::add_slot_dc500(e, this.cast()));
+    let index = typed_call!(
+        FAMILY,
+        0x006d_c500,
+        super::arrays::add_slot_dc500(e, this.cast())
+    );
     let buffer = e.mem.u32(this.addr() + 4);
     typed_call!(
         FAMILY,
         0x006d_be40,
-        arrays::construct_bde0(
+        super::arrays::construct_bde0(
             e,
             p(this.addr()),
             index.wrapping_mul(0x54).wrapping_add(buffer),
@@ -3673,7 +3861,7 @@ pub fn cover_array_init(e: &mut Engine, this: Ptr, capacity: u32, size: u32) {
         typed_call!(
             FAMILY,
             0x006d_be40,
-            arrays::construct_bde0(e, p(this), buffer, size)
+            super::arrays::construct_bde0(e, p(this), buffer, size)
         );
         e.mem.set_u32(this + 8, size);
     }

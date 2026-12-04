@@ -3,7 +3,7 @@
 //! and scalar-deleting destructors, and the vector-deleting destructor's wrapper.
 
 use super::layout::{MeshEdge, SimpleArray};
-use super::{pov, search, FAMILY};
+use super::FAMILY;
 use crate::{dispatch, extra_data};
 use engine_core::ptr::Ptr;
 use engine_core::{args, typed_call, Engine};
@@ -44,7 +44,7 @@ pub fn vector_delete(e: &mut Engine, this: Ptr, array: Ptr, count: u32) -> Ptr {
     typed_call!(
         FAMILY,
         0x0069_2290,
-        search::init_indices(e, this.cast::<SimpleArray>(), array.addr(), count)
+        super::search::init_indices(e, this.cast::<SimpleArray>(), array.addr(), count)
     );
     this
 }
@@ -121,14 +121,14 @@ pub fn append_edge_handle(e: &mut Engine, this: Ptr, value: Ptr) -> u32 {
     typed_call!(
         FAMILY,
         0x0069_27d0,
-        search::construct_small_elements(e, this, target, 1)
+        super::search::construct_small_elements(e, this, target, 1)
     );
     // The constructor call may relocate the backing buffer; PC reloads +4.
     let target = e.mem.u32(this.addr() + 4) + index * 8;
     typed_call!(
         FAMILY,
         0x0069_a690,
-        pov::triangle_ref_copy(
+        super::pov::triangle_ref_copy(
             e,
             Ptr::<()>::new(target).cast::<MeshEdge>(),
             value.cast::<MeshEdge>()
@@ -240,7 +240,7 @@ pub fn append_fast_edge(e: &mut Engine, this: Ptr, value: Ptr) -> u32 {
     typed_call!(
         FAMILY,
         0x006b_c870,
-        pov::mesh_edge_copy(
+        super::pov::mesh_edge_copy(
             e,
             Ptr::<()>::new(element).cast::<MeshEdge>(),
             value.cast::<MeshEdge>()
@@ -293,7 +293,7 @@ pub fn fast_edge_array_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     typed_call!(
         FAMILY,
         0x0069_b2f0,
-        search::edge_array_drop(e, this.cast::<SimpleArray>())
+        super::search::edge_array_drop(e, this.cast::<SimpleArray>())
     );
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);

@@ -1,6 +1,6 @@
 //! Ray-cast queries on the path manager that owns the implementation pointer.
 
-use super::{ray_lookup, FAMILY};
+use super::FAMILY;
 use engine_core::{ptr::Ptr, typed_call, Engine};
 
 // Typed from 006ebc20
@@ -16,7 +16,7 @@ pub fn get_ray_path(
     typed_call!(
         FAMILY,
         0x006e_b2b0,
-        ray_lookup::ray_path(e, manager, key, start, goal, output)
+        super::ray_lookup::ray_path(e, manager, key, start, goal, output)
     )
 }
 
@@ -34,6 +34,6 @@ pub fn get_ray_path_to_navmesh(
     typed_call!(
         FAMILY,
         0x006e_b250,
-        ray_lookup::ray_to_navmesh(e, manager, key, start, goal, output, mode)
+        super::ray_lookup::ray_to_navmesh(e, manager, key, start, goal, output, mode)
     )
 }

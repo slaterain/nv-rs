@@ -9,7 +9,7 @@
 //! constructor and rebuild. The step and the constructors are native here too, so they are called
 //! by name (`typed_call!`); the `NiTMap`/`BSSimpleArray` callees outside this file stay by address.
 
-use super::{navmesh, FAMILY};
+use super::FAMILY;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::x87_quiet_bits;
@@ -1133,7 +1133,7 @@ pub fn check_map(e: &mut Engine, this: Ptr) {
                             let list = typed_call!(
                                 FAMILY,
                                 0x006b_7850,
-                                navmesh::info_in_world(e, this, world, cell)
+                                super::navmesh::info_in_world(e, this, world, cell)
                             );
                             if list != 0 {
                                 let mut index: u32 = 0;

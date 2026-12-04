@@ -7,7 +7,7 @@
 //! circles' heights) are written once over [`Real`] and run at the running thread's precision.
 
 use super::layout::{NavMesh, SimpleArray, SimpleArrayImage};
-use super::{double_global, float, navmesh, FAMILY};
+use super::{double_global, float, FAMILY};
 use crate::culling::layout::{NiPoint3, NiPoint3Image};
 use crate::image;
 use crate::native::{float_precision, Real};
@@ -600,20 +600,21 @@ fn geometry<R: Real>(e: &mut Engine, this: Ptr<LosMap>) -> u32 {
         let triangle = typed_call!(
             FAMILY,
             0x0055_82f0,
-            navmesh::triangle(e, Ptr::<NavMesh>::new(mesh), low_half(triangle_index))
+            super::navmesh::triangle(e, Ptr::<NavMesh>::new(mesh), low_half(triangle_index))
         );
         if !typed_call!(
             FAMILY,
             0x0069_1140,
-            navmesh::has_flags(e, triangle, 0x20u32)
+            super::navmesh::has_flags(e, triangle, 0x20u32)
         ) {
             for k in 0..3u32 {
-                let vertex = typed_call!(FAMILY, 0x0055_82d0, navmesh::vertex(e, triangle, k));
+                let vertex =
+                    typed_call!(FAMILY, 0x0055_82d0, super::navmesh::vertex(e, triangle, k));
                 let mesh = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, mesh_pointer));
                 let position = typed_call!(
                     FAMILY,
                     0x0068_f0a0,
-                    navmesh::vertex_point(e, Ptr::<NavMesh>::new(mesh), vertex)
+                    super::navmesh::vertex_point(e, Ptr::<NavMesh>::new(mesh), vertex)
                 );
                 let point = points + 0xc * k;
                 for w in 0..3 {

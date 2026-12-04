@@ -5,7 +5,7 @@
 
 use super::layout::SimpleArray;
 use super::pathbuilder::{PathBuilder, PathingSolution};
-use super::{builder_accessors, builder_arrays, builder_nodes, pathbuilder, search, FAMILY};
+use super::FAMILY;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
@@ -109,7 +109,7 @@ pub(crate) fn virtual_node(e: &mut Engine, solution: u32, index: u32) -> u32 {
     typed_call!(
         FAMILY,
         0x006e_78b0,
-        search::solution_node(e, Ptr::new(solution), index)
+        super::search::solution_node(e, Ptr::new(solution), index)
     )
 }
 
@@ -130,7 +130,7 @@ fn add_virtual_node(e: &mut Engine, solution: u32, construct: u32, words: &[u32]
     let index = typed_call!(
         FAMILY,
         0x006c_ef10,
-        builder_arrays::virtual_node_add_slot(e, Ptr::<SimpleArray>::new(nodes))
+        super::builder_arrays::virtual_node_add_slot(e, Ptr::<SimpleArray>::new(nodes))
     );
     let slot = e.call(VIRTUAL_NODE_SLOT, &args![nodes, index]).u32();
     let place = e.call(PLACEMENT_NEW, &args![VIRTUAL_NODE_SIZE, slot]).u32();
@@ -159,7 +159,7 @@ fn add_door_nodes(
     typed_call!(
         FAMILY,
         0x006c_9a70,
-        builder_nodes::add_virtual_node_info_point_door(e, solution, info, position, door)
+        super::builder_nodes::add_virtual_node_info_point_door(e, solution, info, position, door)
     );
     let owner = e.call(REFERENCE_GET_POSITION_OWNER, &args![door]).u32();
     let owner_point = node_location(e, owner);
@@ -168,7 +168,7 @@ fn add_door_nodes(
     typed_call!(
         FAMILY,
         0x006c_99c0,
-        builder_nodes::add_virtual_node_point_info(e, solution, point, next)
+        super::builder_nodes::add_virtual_node_point_info(e, solution, point, next)
     );
 }
 
@@ -177,7 +177,11 @@ fn add_location_node(e: &mut Engine, solution: u32, location: u32) {
     typed_call!(
         FAMILY,
         0x006c_90d0,
-        pathbuilder::add_virtual_node(e, Ptr::<PathingSolution>::new(solution), Ptr::new(location))
+        super::pathbuilder::add_virtual_node(
+            e,
+            Ptr::<PathingSolution>::new(solution),
+            Ptr::new(location)
+        )
     );
 }
 
@@ -211,7 +215,7 @@ pub fn build_nav_mesh_info_path(
         typed_call!(
             FAMILY,
             0x006b_8340,
-            search::info_search_new(e, Ptr::new(search))
+            super::search::info_search_new(e, Ptr::new(search))
         );
         let heap = scrap_heap(e, this);
         e.call(INFO_SCRAP_ARRAY_CONSTRUCT, &args![infos, 0x14, 0, heap]);
@@ -220,10 +224,10 @@ pub fn build_nav_mesh_info_path(
         let req = request(e, this);
         let mut request_5c = 0;
         if !e.call(REQUEST_BYTE_98, &args![req]).bool() {
-            request_5c = typed_call!(FAMILY, 0x006c_9900, search::at_5c(e, req));
+            request_5c = typed_call!(FAMILY, 0x006c_9900, super::search::at_5c(e, req));
         }
         let flag = u32::from(e.call(REQUEST_BYTE_A4, &args![req]).bool());
-        let destination = typed_call!(FAMILY, 0x006a_9540, search::at_34(e, Ptr::new(req)));
+        let destination = typed_call!(FAMILY, 0x006a_9540, super::search::at_34(e, Ptr::new(req)));
         let goal_point = location_point(e, destination, f.at(-0x2128));
         let origin = e.call(REQUEST_ORIGIN, &args![req]).u32();
         let start_point = location_point(e, origin, f.at(-0x2134));
@@ -247,7 +251,8 @@ pub fn build_nav_mesh_info_path(
         if array_size(e, infos) <= 1 {
             let origin = e.call(REQUEST_ORIGIN, &args![req]).u32();
             add_location_node(e, sol, origin);
-            let destination = typed_call!(FAMILY, 0x006a_9540, search::at_34(e, Ptr::new(req)));
+            let destination =
+                typed_call!(FAMILY, 0x006a_9540, super::search::at_34(e, Ptr::new(req)));
             add_location_node(e, sol, destination);
         } else {
             let origin = e.call(REQUEST_ORIGIN, &args![req]).u32();
@@ -263,7 +268,7 @@ pub fn build_nav_mesh_info_path(
                     typed_call!(
                         FAMILY,
                         0x006c_9920,
-                        builder_nodes::add_virtual_node_info(e, sol, info)
+                        super::builder_nodes::add_virtual_node_info(e, sol, info)
                     );
                 } else {
                     let door = word_element(e, doors, index);
@@ -273,7 +278,8 @@ pub fn build_nav_mesh_info_path(
                 }
                 index += 1;
             }
-            let destination = typed_call!(FAMILY, 0x006a_9540, search::at_34(e, Ptr::new(req)));
+            let destination =
+                typed_call!(FAMILY, 0x006a_9540, super::search::at_34(e, Ptr::new(req)));
             add_location_node(e, sol, destination);
         }
         e.call(DOOR_SCRAP_ARRAY_DESTRUCT, &args![doors]);
@@ -304,19 +310,19 @@ pub fn build_teleport_door_path(e: &mut Engine, this: Ptr<PathBuilder>) -> bool 
         typed_call!(
             FAMILY,
             0x006c_ee30,
-            builder_arrays::reserve_spaces(e, Ptr::<SimpleArray>::new(path), 10)
+            super::builder_arrays::reserve_spaces(e, Ptr::<SimpleArray>::new(path), 10)
         );
         typed_call!(
             FAMILY,
             0x006c_eea0,
-            builder_arrays::reserve_links(e, Ptr::<SimpleArray>::new(doors), 10)
+            super::builder_arrays::reserve_links(e, Ptr::<SimpleArray>::new(doors), 10)
         );
         let req = request(e, this);
         let mut request_5c = 0;
         if !e.call(REQUEST_BYTE_98, &args![req]).bool() {
-            request_5c = typed_call!(FAMILY, 0x006c_9900, search::at_5c(e, req));
+            request_5c = typed_call!(FAMILY, 0x006c_9900, super::search::at_5c(e, req));
         }
-        let destination = typed_call!(FAMILY, 0x006a_9540, search::at_34(e, Ptr::new(req)));
+        let destination = typed_call!(FAMILY, 0x006a_9540, super::search::at_34(e, Ptr::new(req)));
         let origin = e.call(REQUEST_ORIGIN, &args![req]).u32();
         let found = e
             .call(
@@ -341,7 +347,8 @@ pub fn build_teleport_door_path(e: &mut Engine, this: Ptr<PathBuilder>) -> bool 
                     0x006a_1440,
                     super::navmesh::entry_12(e, Ptr::<SimpleArray>::new(path), 0)
                 );
-                let destination = typed_call!(FAMILY, 0x006a_9540, search::at_34(e, Ptr::new(req)));
+                let destination =
+                    typed_call!(FAMILY, 0x006a_9540, super::search::at_34(e, Ptr::new(req)));
                 let goal_point = location_point(e, destination, f.at(-0x2148));
                 let origin = e.call(REQUEST_ORIGIN, &args![req]).u32();
                 let start_point = location_point(e, origin, f.at(-0x2154));
@@ -366,7 +373,7 @@ pub fn build_teleport_door_path(e: &mut Engine, this: Ptr<PathBuilder>) -> bool 
         let space = typed_call!(
             FAMILY,
             0x006c_ed70,
-            builder_arrays::first_space(e, Ptr::<SimpleArray>::new(path))
+            super::builder_arrays::first_space(e, Ptr::<SimpleArray>::new(path))
         );
         if !typed_call!(
             FAMILY,
@@ -418,7 +425,7 @@ pub fn build_teleport_door_path(e: &mut Engine, this: Ptr<PathBuilder>) -> bool 
                 typed_call!(
                     FAMILY,
                     0x006c_9fa0,
-                    builder_accessors::set_incomplete(e, sol, 1u8)
+                    super::builder_accessors::set_incomplete(e, sol, 1u8)
                 );
                 return finish_teleport_path(e, search, path, false);
             }
@@ -427,16 +434,16 @@ pub fn build_teleport_door_path(e: &mut Engine, this: Ptr<PathBuilder>) -> bool 
         let last = typed_call!(
             FAMILY,
             0x006c_edb0,
-            builder_arrays::last_link(e, Ptr::<SimpleArray>::new(doors))
+            super::builder_arrays::last_link(e, Ptr::<SimpleArray>::new(doors))
         );
         copy_point(e, f.at(-0x2120), last + 4);
-        let destination = typed_call!(FAMILY, 0x006a_9540, search::at_34(e, Ptr::new(req)));
+        let destination = typed_call!(FAMILY, 0x006a_9540, super::search::at_34(e, Ptr::new(req)));
         let goal_point = location_point(e, destination, f.at(-0x2164));
         copy_point(e, f.at(-0x2114), goal_point);
         let space = typed_call!(
             FAMILY,
             0x006c_ed90,
-            builder_arrays::last_space(e, Ptr::<SimpleArray>::new(path))
+            super::builder_arrays::last_space(e, Ptr::<SimpleArray>::new(path))
         );
         if !typed_call!(
             FAMILY,
@@ -446,7 +453,7 @@ pub fn build_teleport_door_path(e: &mut Engine, this: Ptr<PathBuilder>) -> bool 
             typed_call!(
                 FAMILY,
                 0x006c_9fa0,
-                builder_accessors::set_incomplete(e, sol, 1u8)
+                super::builder_accessors::set_incomplete(e, sol, 1u8)
             );
             return finish_teleport_path(e, search, path, false);
         }
@@ -519,7 +526,7 @@ pub fn build_nav_mesh_info_path_in_space(
         typed_call!(
             FAMILY,
             0x006b_8340,
-            search::info_search_new(e, Ptr::new(search))
+            super::search::info_search_new(e, Ptr::new(search))
         );
         let heap = scrap_heap(e, this);
         e.call(INFO_SCRAP_ARRAY_CONSTRUCT, &args![infos, 0x14, 0, heap]);
@@ -550,7 +557,7 @@ pub fn build_nav_mesh_info_path_in_space(
                     typed_call!(
                         FAMILY,
                         0x006c_9fa0,
-                        builder_accessors::set_incomplete(e, sol, 1u8)
+                        super::builder_accessors::set_incomplete(e, sol, 1u8)
                     );
                 }
             }
@@ -573,7 +580,7 @@ pub fn build_nav_mesh_info_path_in_space(
             typed_call!(
                 FAMILY,
                 0x006c_9920,
-                builder_nodes::add_virtual_node_info(e, sol, info)
+                super::builder_nodes::add_virtual_node_info(e, sol, info)
             );
             index += 1;
         }
@@ -595,7 +602,7 @@ pub fn build_nav_mesh_info_path_in_space(
             typed_call!(
                 FAMILY,
                 0x006c_99c0,
-                builder_nodes::add_virtual_node_point_info(e, sol, point, info)
+                super::builder_nodes::add_virtual_node_point_info(e, sol, point, info)
             );
         }
         finish(e, found)

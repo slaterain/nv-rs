@@ -22,7 +22,7 @@
 //! (`00694e30` to `00695040`).
 
 use super::layout::{NavMesh, NavMeshInfo, NavMeshTriangle, SimpleArray};
-use super::{arrays, element_array, navmesh, navmesh_records, pov, search, triangle, FAMILY};
+use super::FAMILY;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
@@ -437,7 +437,7 @@ fn load_door_portals_chunk(e: &mut Engine, this: Ptr<NavMesh>, file: Ptr) {
     let mesh = this.addr();
     let portals: Ptr<SimpleArray> = Ptr::<SimpleArray>::new(mesh + MESH_DOOR_PORTALS);
     let mut count = array_size(e, portals.addr()) as i32;
-    let first = typed_call!(FAMILY, 0x0069_50d0, search::entry_8(e, portals, 0));
+    let first = typed_call!(FAMILY, 0x0069_50d0, super::search::entry_8(e, portals, 0));
     e.call(
         FILE_GET_CHUNK_DATA,
         &args![file, first, (count as u32).wrapping_shl(3)],
@@ -448,14 +448,14 @@ fn load_door_portals_chunk(e: &mut Engine, this: Ptr<NavMesh>, file: Ptr) {
             let portal = typed_call!(
                 FAMILY,
                 0x0069_50d0,
-                search::entry_8(e, portals, index as u32)
+                super::search::entry_8(e, portals, index as u32)
             );
             e.call(SWAP_DOOR_PORTAL, &args![portal]);
         }
         let portal = typed_call!(
             FAMILY,
             0x0069_50d0,
-            search::entry_8(e, portals, index as u32)
+            super::search::entry_8(e, portals, index as u32)
         );
         let door_id = word(e, portal);
         let (door_id, door) = e.with_stack(4, |e, id_slot| {
@@ -473,7 +473,7 @@ fn load_door_portals_chunk(e: &mut Engine, this: Ptr<NavMesh>, file: Ptr) {
             let portal = typed_call!(
                 FAMILY,
                 0x0069_50d0,
-                search::entry_8(e, portals, index as u32)
+                super::search::entry_8(e, portals, index as u32)
             );
             e.mem.set_u32(portal, door);
         } else {
@@ -482,14 +482,14 @@ fn load_door_portals_chunk(e: &mut Engine, this: Ptr<NavMesh>, file: Ptr) {
                 let portal = typed_call!(
                     FAMILY,
                     0x0069_50d0,
-                    search::entry_8(e, portals, index as u32)
+                    super::search::entry_8(e, portals, index as u32)
                 );
                 let triangle = e.mem.u16(portal + 4) as u32;
                 if triangle < array_size(e, mesh + MESH_TRIANGLES) {
                     let record = typed_call!(
                         FAMILY,
                         0x0055_8dd0,
-                        navmesh::triangle_at(
+                        super::navmesh::triangle_at(
                             e,
                             Ptr::<SimpleArray>::new(mesh + MESH_TRIANGLES),
                             triangle
@@ -545,7 +545,7 @@ fn load_extra_edge_info_chunk(
                     let info = typed_call!(
                         FAMILY,
                         0x006a_1440,
-                        navmesh::entry_12(e, Ptr::<SimpleArray>::new(infos), index)
+                        super::navmesh::entry_12(e, Ptr::<SimpleArray>::new(infos), index)
                     );
                     e.call(EDGE_INFO_LOAD_OLD, &args![info, file, converted]);
                 });
@@ -559,13 +559,13 @@ fn load_extra_edge_info_chunk(
             let info = typed_call!(
                 FAMILY,
                 0x006a_1440,
-                navmesh::entry_12(e, Ptr::<SimpleArray>::new(infos), index)
+                super::navmesh::entry_12(e, Ptr::<SimpleArray>::new(infos), index)
             );
             e.call(EDGE_INFO_LOAD_OLD, &args![info, file, cursor]);
             let info = typed_call!(
                 FAMILY,
                 0x006a_1440,
-                navmesh::entry_12(e, Ptr::<SimpleArray>::new(infos), index)
+                super::navmesh::entry_12(e, Ptr::<SimpleArray>::new(infos), index)
             );
             cursor = typed_call!(FAMILY, 0x0069_3d10, entry_size_v5(e, Ptr::<()>::new(info)))
                 .wrapping_add(cursor);
@@ -576,17 +576,17 @@ fn load_extra_edge_info_chunk(
             let info = typed_call!(
                 FAMILY,
                 0x006a_1440,
-                navmesh::entry_12(e, Ptr::<SimpleArray>::new(infos), index)
+                super::navmesh::entry_12(e, Ptr::<SimpleArray>::new(infos), index)
             );
             typed_call!(
                 FAMILY,
                 0x0069_d1d0,
-                element_array::edge_extra_info_load(e, Ptr::<()>::new(info), file, cursor)
+                super::element_array::edge_extra_info_load(e, Ptr::<()>::new(info), file, cursor)
             );
             let info = typed_call!(
                 FAMILY,
                 0x006a_1440,
-                navmesh::entry_12(e, Ptr::<SimpleArray>::new(infos), index)
+                super::navmesh::entry_12(e, Ptr::<SimpleArray>::new(infos), index)
             );
             cursor = typed_call!(FAMILY, 0x0069_3cd0, entry_size_v9(e, Ptr::<()>::new(info)))
                 .wrapping_add(cursor);
@@ -636,7 +636,7 @@ fn load_chunk(
             let first = typed_call!(
                 FAMILY,
                 0x006a_1440,
-                navmesh::entry_12(e, Ptr::<SimpleArray>::new(vertices), 0u32)
+                super::navmesh::entry_12(e, Ptr::<SimpleArray>::new(vertices), 0u32)
             );
             e.call(FILE_GET_CHUNK_DATA, &args![file, first, bytes]);
             if swap(e) {
@@ -645,7 +645,7 @@ fn load_chunk(
                     let vertex = typed_call!(
                         FAMILY,
                         0x006a_1440,
-                        navmesh::entry_12(e, Ptr::<SimpleArray>::new(vertices), index)
+                        super::navmesh::entry_12(e, Ptr::<SimpleArray>::new(vertices), index)
                     );
                     e.call(SWAP_POINT, &args![vertex]);
                 }
@@ -671,7 +671,7 @@ fn load_chunk(
             let first = typed_call!(
                 FAMILY,
                 0x0055_8dd0,
-                navmesh::triangle_at(e, Ptr::<SimpleArray>::new(triangles), 0u32)
+                super::navmesh::triangle_at(e, Ptr::<SimpleArray>::new(triangles), 0u32)
             );
             e.call(FILE_GET_CHUNK_DATA, &args![file, first.addr(), bytes]);
             let count = array_size(e, triangles);
@@ -680,14 +680,14 @@ fn load_chunk(
                     let triangle = typed_call!(
                         FAMILY,
                         0x0055_8dd0,
-                        navmesh::triangle_at(e, Ptr::<SimpleArray>::new(triangles), index)
+                        super::navmesh::triangle_at(e, Ptr::<SimpleArray>::new(triangles), index)
                     );
                     typed_call!(FAMILY, 0x0069_3c10, triangle_byte_swap(e, triangle));
                 }
                 let triangle = typed_call!(
                     FAMILY,
                     0x0055_8dd0,
-                    navmesh::triangle_at(e, Ptr::<SimpleArray>::new(triangles), index)
+                    super::navmesh::triangle_at(e, Ptr::<SimpleArray>::new(triangles), index)
                 );
                 typed_call!(FAMILY, 0x0069_3bd0, set_bits_13_15(e, triangle, 0));
             }
@@ -747,7 +747,7 @@ fn load_upgrade(e: &mut Engine, this: Ptr<NavMesh>, version: i32, old_portals: u
             typed_call!(
                 FAMILY,
                 0x0069_0e90,
-                navmesh_records::delete_extra_edge_info(e, this, info)
+                super::navmesh_records::delete_extra_edge_info(e, this, info)
             );
             index -= 1;
         }
@@ -760,7 +760,7 @@ fn load_upgrade(e: &mut Engine, this: Ptr<NavMesh>, version: i32, old_portals: u
             typed_call!(
                 FAMILY,
                 0x0055_82f0,
-                navmesh::triangle(e, this, (index & 0xffff) as u16)
+                super::navmesh::triangle(e, this, (index & 0xffff) as u16)
             );
         }
         e.call(MESH_REBUILD_COVER, &args![mesh]);
@@ -776,8 +776,8 @@ fn load_upgrade(e: &mut Engine, this: Ptr<NavMesh>, version: i32, old_portals: u
         for index in 0..count {
             #[allow(clippy::cast_possible_truncation)]
             let at = (index & 0xffff) as u16;
-            let triangle = typed_call!(FAMILY, 0x0055_82f0, navmesh::triangle(e, this, at));
-            if typed_call!(FAMILY, 0x0069_3b90, navmesh::flag_10(e, triangle)) {
+            let triangle = typed_call!(FAMILY, 0x0055_82f0, super::navmesh::triangle(e, this, at));
+            if typed_call!(FAMILY, 0x0069_3b90, super::navmesh::flag_10(e, triangle)) {
                 typed_call!(FAMILY, 0x0069_3bb0, toggle_flag_10(e, triangle));
             }
         }
@@ -791,7 +791,7 @@ fn load_upgrade(e: &mut Engine, this: Ptr<NavMesh>, version: i32, old_portals: u
     let info = typed_call!(
         FAMILY,
         0x0069_3d70,
-        navmesh::reference_by_id(e, Ptr::<()>::new(map), id)
+        super::navmesh::reference_by_id(e, Ptr::<()>::new(map), id)
     );
     e.set(this, NavMesh::info, info);
     let info = e.get(this, NavMesh::info);
@@ -803,7 +803,7 @@ fn load_upgrade(e: &mut Engine, this: Ptr<NavMesh>, version: i32, old_portals: u
         if typed_call!(
             FAMILY,
             0x0069_0830,
-            navmesh::info_world_space(e, Ptr::<NavMeshInfo>::new(info))
+            super::navmesh::info_world_space(e, Ptr::<NavMeshInfo>::new(info))
         ) == 0
         {
             let space = e.call(MESH_GET_PARENT_SPACE, &args![mesh]).u32();
@@ -820,8 +820,8 @@ fn load_upgrade(e: &mut Engine, this: Ptr<NavMesh>, version: i32, old_portals: u
         for index in 0..count {
             #[allow(clippy::cast_possible_truncation)]
             let at = (index & 0xffff) as u16;
-            let triangle = typed_call!(FAMILY, 0x0055_82f0, navmesh::triangle(e, this, at));
-            if typed_call!(FAMILY, 0x0069_3b70, navmesh::flag_40(e, triangle)) {
+            let triangle = typed_call!(FAMILY, 0x0055_82f0, super::navmesh::triangle(e, this, at));
+            if typed_call!(FAMILY, 0x0069_3b70, super::navmesh::flag_40(e, triangle)) {
                 flagged += 1;
             }
         }
@@ -838,9 +838,13 @@ fn load_upgrade(e: &mut Engine, this: Ptr<NavMesh>, version: i32, old_portals: u
         for index in 0..count {
             #[allow(clippy::cast_possible_truncation)]
             let at = (index & 0xffff) as u16;
-            let triangle = typed_call!(FAMILY, 0x0055_82f0, navmesh::triangle(e, this, at));
-            if !typed_call!(FAMILY, 0x0069_3b70, navmesh::flag_40(e, triangle))
-                || !typed_call!(FAMILY, 0x0069_0e10, triangle::has_edge_info(e, triangle))
+            let triangle = typed_call!(FAMILY, 0x0055_82f0, super::navmesh::triangle(e, this, at));
+            if !typed_call!(FAMILY, 0x0069_3b70, super::navmesh::flag_40(e, triangle))
+                || !typed_call!(
+                    FAMILY,
+                    0x0069_0e10,
+                    super::triangle::has_edge_info(e, triangle)
+                )
             {
                 continue;
             }
@@ -848,13 +852,17 @@ fn load_upgrade(e: &mut Engine, this: Ptr<NavMesh>, version: i32, old_portals: u
                 if !typed_call!(
                     FAMILY,
                     0x0068_f1d0,
-                    navmesh::edge_flag(e, triangle, edge as u32)
+                    super::navmesh::edge_flag(e, triangle, edge as u32)
                 ) {
                     continue;
                 }
-                let slot = typed_call!(FAMILY, 0x0068_f2c0, navmesh::link(e, triangle, edge));
-                let edge_info =
-                    typed_call!(FAMILY, 0x0069_3d30, navmesh::edge_info_at(e, this, slot));
+                let slot =
+                    typed_call!(FAMILY, 0x0068_f2c0, super::navmesh::link(e, triangle, edge));
+                let edge_info = typed_call!(
+                    FAMILY,
+                    0x0069_3d30,
+                    super::navmesh::edge_info_at(e, this, slot)
+                );
                 if e.get(this, NavMesh::info) == 0 {
                     continue;
                 }
@@ -1064,7 +1072,7 @@ pub fn data_chunk_byte_swap(e: &mut Engine, this: Ptr) {
 pub fn flags_800_20_follow_up(e: &mut Engine, this: Ptr<NavMesh>) {
     let mesh = this.addr();
     if typed_call!(leaf::FAMILY, 0x0044_0da0, leaf::form_flag_800(e, mesh)) {
-        let info = typed_call!(FAMILY, 0x0068_efb0, navmesh::info(e, this));
+        let info = typed_call!(FAMILY, 0x0068_efb0, super::navmesh::info(e, this));
         typed_call!(
             FAMILY,
             0x0069_3ef0,
@@ -1147,7 +1155,7 @@ pub fn set_flag_20(e: &mut Engine, this: Ptr<NavMesh>, value: u8) {
         e.vcall(mesh, 0xc8, &args![altered]);
     }
     if value != 0 {
-        let info = typed_call!(FAMILY, 0x0068_efb0, navmesh::info(e, this));
+        let info = typed_call!(FAMILY, 0x0068_efb0, super::navmesh::info(e, this));
         e.call(MESH_FIX_PORTALS, &args![info]);
         let id = form_id(e, mesh);
         let map = nav_mesh_info_map(e);
@@ -1418,7 +1426,7 @@ pub fn set_disable_nav_mesh(e: &mut Engine, id: u32, disable: u8) -> bool {
     let info = typed_call!(
         FAMILY,
         0x0069_3d70,
-        navmesh::reference_by_id(e, Ptr::<()>::new(map), id)
+        super::navmesh::reference_by_id(e, Ptr::<()>::new(map), id)
     );
     if info == 0 {
         e.call(PRINT, &args![DISABLE_NO_INFO_FORMAT, id]);
@@ -1433,7 +1441,7 @@ pub fn set_disable_nav_mesh(e: &mut Engine, id: u32, disable: u8) -> bool {
         if !typed_call!(
             FAMILY,
             0x0069_0860,
-            navmesh_records::info_get_mesh(e, Ptr::<()>::new(info), slot)
+            super::navmesh_records::info_get_mesh(e, Ptr::<()>::new(info), slot)
         ) {
             e.call(PRINT, &args![DISABLE_NO_MESH_FORMAT, id]);
             typed_call!(
@@ -1506,7 +1514,7 @@ fn reallocate_array(
         typed_call!(
             FAMILY,
             0x006d_c590,
-            arrays::grow_dc590(e, this, capacity, count)
+            super::arrays::grow_dc590(e, this, capacity, count)
         );
     } else if reallocate == 0x0042_fc00 {
         typed_call!(
@@ -1526,13 +1534,13 @@ fn construct_range(e: &mut Engine, this: Ptr<SimpleArray>, construct: u32, first
         typed_call!(
             FAMILY,
             0x0069_2320,
-            arrays::construct_2320(e, this.cast(), first, count)
+            super::arrays::construct_2320(e, this.cast(), first, count)
         );
     } else if construct == 0x0069_27d0 {
         typed_call!(
             FAMILY,
             0x0069_27d0,
-            search::construct_small_elements(e, this.cast(), first, count)
+            super::search::construct_small_elements(e, this.cast(), first, count)
         );
     } else {
         e.call(construct, &args![this, first, count]);
@@ -1833,7 +1841,11 @@ pub fn pov_map_get_next(e: &mut Engine, this: Ptr, position: Ptr, key: Ptr, valu
 /// `006b3eb0(this, 0, 0)`. Returns `this`.
 pub fn int_array_new(e: &mut Engine, this: Ptr<SimpleArray>) -> Ptr<SimpleArray> {
     e.set(this, SimpleArray::vtable, INT_ARRAY_VTABLE);
-    typed_call!(FAMILY, 0x006b_3eb0, search::init_vertices(e, this, 0, 0));
+    typed_call!(
+        FAMILY,
+        0x006b_3eb0,
+        super::search::init_vertices(e, this, 0, 0)
+    );
     this
 }
 
@@ -1869,7 +1881,7 @@ pub fn copy_vertices(e: &mut Engine, this: Ptr<SimpleArray>, destination: Ptr<Si
             let target = typed_call!(
                 FAMILY,
                 0x006a_1440,
-                navmesh::entry_12(e, destination, index)
+                super::navmesh::entry_12(e, destination, index)
             );
             for offset in [0u32, 4, 8] {
                 let value = e.mem.u32(source + offset);
@@ -1899,7 +1911,7 @@ pub fn copy_triangles(e: &mut Engine, this: Ptr<SimpleArray>, destination: Ptr<S
             let target = typed_call!(
                 FAMILY,
                 0x0055_8dd0,
-                navmesh::triangle_at(e, destination, index)
+                super::navmesh::triangle_at(e, destination, index)
             );
             for offset in [0u32, 4, 8, 0xc] {
                 let value = e.mem.u32(source + offset);
@@ -1929,12 +1941,12 @@ pub fn copy_edge_infos(e: &mut Engine, this: Ptr<SimpleArray>, destination: Ptr<
             let target = typed_call!(
                 FAMILY,
                 0x006a_1440,
-                navmesh::entry_12(e, destination, index)
+                super::navmesh::entry_12(e, destination, index)
             );
             typed_call!(
                 FAMILY,
                 0x0069_1c60,
-                search::copy_entry_12(e, Ptr::new(target), Ptr::new(source))
+                super::search::copy_entry_12(e, Ptr::new(target), Ptr::new(source))
             );
         },
     );
@@ -2003,11 +2015,15 @@ pub fn copy_closed_doors(e: &mut Engine, this: Ptr<SimpleArray>, destination: Pt
         },
         |e, index, buffer| {
             let source = buffer.wrapping_add(index.wrapping_mul(8));
-            let target = typed_call!(FAMILY, 0x0069_50d0, search::entry_8(e, destination, index));
+            let target = typed_call!(
+                FAMILY,
+                0x0069_50d0,
+                super::search::entry_8(e, destination, index)
+            );
             typed_call!(
                 FAMILY,
                 0x0069_a690,
-                pov::triangle_ref_copy(e, Ptr::new(target), Ptr::new(source))
+                super::pov::triangle_ref_copy(e, Ptr::new(target), Ptr::new(source))
             );
         },
     );

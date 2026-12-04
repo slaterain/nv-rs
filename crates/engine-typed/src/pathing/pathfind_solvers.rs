@@ -22,11 +22,7 @@ use super::layout::{
     PathingLocation, PathingRequest, PathingRequestCoveredMove, PathingSolution, SearchLocation,
     SimpleArray, VirtualPathingNode,
 };
-use super::{
-    builder_accessors, builder_nodes, covered_move, double_global, float, location, max_cost,
-    navmesh, navsearch, pathfind, pathfind_accessors, point, pov, real, search, search_variants,
-    slpoint, smoother, FAMILY,
-};
+use super::{double_global, float, real, FAMILY};
 use crate::culling::layout::NiPoint3;
 use crate::native::{float_precision, to_float, Real};
 use engine_core::ptr::Ptr;
@@ -210,7 +206,7 @@ fn last_node(e: &mut Engine, array: u32) -> u32 {
     typed_call!(
         FAMILY,
         0x006b_3160,
-        search::entry_14(e, Ptr::<SimpleArray>::new(array), count.wrapping_sub(1))
+        super::search::entry_14(e, Ptr::<SimpleArray>::new(array), count.wrapping_sub(1))
     )
 }
 
@@ -257,12 +253,12 @@ fn release_optimal_locals(
     typed_call!(
         FAMILY,
         0x006a_bc50,
-        max_cost::scrap_array_dtor(e, Ptr::new(path_nodes))
+        super::max_cost::scrap_array_dtor(e, Ptr::new(path_nodes))
     );
     typed_call!(
         FAMILY,
         0x006a_b480,
-        max_cost::dtor_body(e, Ptr::new(search))
+        super::max_cost::dtor_body(e, Ptr::new(search))
     );
     e.call(LOCATION_DESTRUCT, &args![goal_location]);
     typed_call!(
@@ -313,7 +309,7 @@ pub fn fn_006d0be0(
         if !typed_call!(
             FAMILY,
             0x006d_d640,
-            location::mesh_and_triangle(
+            super::location::mesh_and_triangle(
                 e,
                 Ptr::<PathingLocation>::new(origin),
                 Ptr::new(origin_holder),
@@ -331,13 +327,14 @@ pub fn fn_006d0be0(
         }
 
         // The destination, unless it already carries navmesh info.
-        let destination = typed_call!(FAMILY, 0x006a_9540, search::at_34(e, request.cast()));
+        let destination = typed_call!(FAMILY, 0x006a_9540, super::search::at_34(e, request.cast()));
         if !typed_call!(
             FAMILY,
             0x006a_9520,
-            location::is_valid(e, Ptr::<PathingLocation>::new(destination))
+            super::location::is_valid(e, Ptr::<PathingLocation>::new(destination))
         ) {
-            let destination = typed_call!(FAMILY, 0x006a_9540, search::at_34(e, request.cast()));
+            let destination =
+                typed_call!(FAMILY, 0x006a_9540, super::search::at_34(e, request.cast()));
             if !e
                 .call(LOCATION_RESOLVE_NAVMESH_INFO, &args![destination, 0u32])
                 .bool()
@@ -359,11 +356,12 @@ pub fn fn_006d0be0(
                 crate::extra_data::arrays::navmesh_ptr_null(e, destination_holder)
             );
             e.mem.set_u16(destination_triangle, 0xffff);
-            let destination = typed_call!(FAMILY, 0x006a_9540, search::at_34(e, request.cast()));
+            let destination =
+                typed_call!(FAMILY, 0x006a_9540, super::search::at_34(e, request.cast()));
             if !typed_call!(
                 FAMILY,
                 0x006d_d640,
-                location::mesh_and_triangle(
+                super::location::mesh_and_triangle(
                     e,
                     Ptr::<PathingLocation>::new(destination),
                     Ptr::new(destination_holder),
@@ -405,19 +403,19 @@ pub fn fn_006d0be0(
         typed_call!(
             FAMILY,
             0x006a_9200,
-            search::flee_search_new(e, Ptr::new(search))
+            super::search::flee_search_new(e, Ptr::new(search))
         );
         let path_nodes = at(-0x2130);
         typed_call!(
             FAMILY,
             0x006a_d1b0,
-            navsearch::node_scrap_array_new(e, Ptr::new(path_nodes), 0x20, 0, 0)
+            super::navsearch::node_scrap_array_new(e, Ptr::new(path_nodes), 0x20, 0, 0)
         );
         let goal_nodes = at(-0x20d4);
         typed_call!(
             FAMILY,
             0x006a_d250,
-            navsearch::link_scrap_array_new(e, Ptr::new(goal_nodes), 0x20, 0, 0)
+            super::navsearch::link_scrap_array_new(e, Ptr::new(goal_nodes), 0x20, 0, 0)
         );
         let built = e
             .call(
@@ -430,9 +428,13 @@ pub fn fn_006d0be0(
             typed_call!(
                 FAMILY,
                 0x006a_bc50,
-                max_cost::scrap_array_dtor(e, Ptr::new(path_nodes))
+                super::max_cost::scrap_array_dtor(e, Ptr::new(path_nodes))
             );
-            typed_call!(FAMILY, 0x006a_92c0, search::flee_dtor(e, Ptr::new(search)));
+            typed_call!(
+                FAMILY,
+                0x006a_92c0,
+                super::search::flee_dtor(e, Ptr::new(search))
+            );
             typed_call!(
                 crate::extra_data::FAMILY,
                 0x0042_fa40,
@@ -452,7 +454,7 @@ pub fn fn_006d0be0(
         typed_call!(
             FAMILY,
             0x0055_8220,
-            navmesh::center(
+            super::navmesh::center(
                 e,
                 Ptr::<NavMesh>::new(last_navmesh),
                 Ptr::<NiPoint3>::new(goal),
@@ -462,13 +464,13 @@ pub fn fn_006d0be0(
         let info = typed_call!(
             FAMILY,
             0x0068_efb0,
-            navmesh::info(e, Ptr::<NavMesh>::new(last_navmesh))
+            super::navmesh::info(e, Ptr::<NavMesh>::new(last_navmesh))
         );
         let goal_location = at(-0x211c);
         typed_call!(
             FAMILY,
             0x006d_cf20,
-            location::new_in(
+            super::location::new_in(
                 e,
                 Ptr::<PathingLocation>::new(goal_location),
                 Ptr::<NiPoint3>::new(goal),
@@ -479,12 +481,12 @@ pub fn fn_006d0be0(
         typed_call!(
             FAMILY,
             0x006a_0480,
-            pov::vertex_new(e, Ptr::new(found_point))
+            super::pov::vertex_new(e, Ptr::new(found_point))
         );
         let radius = to_float(typed_call!(
             FAMILY,
             0x0069_ef80,
-            search::request_radius(e, request.cast())
+            super::search::request_radius(e, request.cast())
         ));
         if typed_call!(
             FAMILY,
@@ -502,7 +504,7 @@ pub fn fn_006d0be0(
             typed_call!(
                 FAMILY,
                 0x0043_9ef0,
-                point::subtract(
+                super::point::subtract(
                     e,
                     Ptr::<NiPoint3>::new(goal),
                     Ptr::<NiPoint3>::new(offset),
@@ -513,13 +515,13 @@ pub fn fn_006d0be0(
             let radius = to_float(typed_call!(
                 FAMILY,
                 0x0069_ef80,
-                search::request_radius(e, request.cast())
+                super::search::request_radius(e, request.cast())
             ));
             if length < radius {
                 let radius = to_float(typed_call!(
                     FAMILY,
                     0x0069_ef80,
-                    search::request_radius(e, request.cast())
+                    super::search::request_radius(e, request.cast())
                 ));
                 let scaled_result = at(-0x430c);
                 let scaled = e
@@ -529,7 +531,7 @@ pub fn fn_006d0be0(
                 let sum = typed_call!(
                     FAMILY,
                     0x0043_9e90,
-                    point::add(
+                    super::point::add(
                         e,
                         Ptr::<NiPoint3>::new(found_position),
                         Ptr::<NiPoint3>::new(sum_result),
@@ -545,22 +547,27 @@ pub fn fn_006d0be0(
         let info = typed_call!(
             FAMILY,
             0x0068_efb0,
-            navmesh::info(e, Ptr::<NavMesh>::new(start_navmesh))
+            super::navmesh::info(e, Ptr::<NavMesh>::new(start_navmesh))
         );
         typed_call!(
             FAMILY,
             0x006c_99c0,
-            builder_nodes::add_virtual_node_point_info(e, solution.addr(), start_position, info)
+            super::builder_nodes::add_virtual_node_point_info(
+                e,
+                solution.addr(),
+                start_position,
+                info
+            )
         );
         let info = typed_call!(
             FAMILY,
             0x0068_efb0,
-            navmesh::info(e, Ptr::<NavMesh>::new(last_navmesh))
+            super::navmesh::info(e, Ptr::<NavMesh>::new(last_navmesh))
         );
         typed_call!(
             FAMILY,
             0x006c_99c0,
-            builder_nodes::add_virtual_node_point_info(e, solution.addr(), goal, info)
+            super::builder_nodes::add_virtual_node_point_info(e, solution.addr(), goal, info)
         );
         e.set(solution, PathingSolution::first_loaded_node, 0);
         e.set(solution, PathingSolution::last_loaded_node, 1);
@@ -569,7 +576,7 @@ pub fn fn_006d0be0(
         typed_call!(
             FAMILY,
             0x006a_d4c0,
-            navsearch::pov_search_new(e, Ptr::new(builder))
+            super::navsearch::pov_search_new(e, Ptr::new(builder))
         );
         let extra_nodes = at(-0x4270);
         e.call(
@@ -596,12 +603,12 @@ pub fn fn_006d0be0(
             typed_call!(
                 FAMILY,
                 0x006c_9fa0,
-                builder_accessors::set_incomplete(e, solution.addr(), 1)
+                super::builder_accessors::set_incomplete(e, solution.addr(), 1)
             );
         } else if typed_call!(
             FAMILY,
             0x006c_a4c0,
-            builder_accessors::first_tangent_uses_heading(e, request.addr())
+            super::builder_accessors::first_tangent_uses_heading(e, request.addr())
         ) && e.call(SOLUTION_NODE_COUNT, &args![solution]).u32() > 2
         {
             let first_node = e.call(SOLUTION_NODE_AT, &args![solution, 0u32]).u32();
@@ -612,7 +619,7 @@ pub fn fn_006d0be0(
                 typed_call!(
                     FAMILY,
                     0x006d_cc40,
-                    location::copy(
+                    super::location::copy(
                         e,
                         Ptr::<PathingLocation>::new(first_copy),
                         Ptr::<PathingLocation>::new(first_location)
@@ -623,7 +630,7 @@ pub fn fn_006d0be0(
                 typed_call!(
                     FAMILY,
                     0x006d_cc40,
-                    location::copy(
+                    super::location::copy(
                         e,
                         Ptr::<PathingLocation>::new(second_copy),
                         Ptr::<PathingLocation>::new(second_location)
@@ -633,12 +640,12 @@ pub fn fn_006d0be0(
                 let radius = to_float(typed_call!(
                     FAMILY,
                     0x0069_ef80,
-                    search::request_radius(e, request.cast())
+                    super::search::request_radius(e, request.cast())
                 ));
                 let heading = typed_call!(
                     FAMILY,
                     0x006c_a4e0,
-                    builder_accessors::initial_heading(e, request.addr())
+                    super::builder_accessors::initial_heading(e, request.addr())
                 );
                 let tangent = at(-0x42d0);
                 e.call(
@@ -658,9 +665,13 @@ pub fn fn_006d0be0(
         typed_call!(
             FAMILY,
             0x006a_bc50,
-            max_cost::scrap_array_dtor(e, Ptr::new(path_nodes))
+            super::max_cost::scrap_array_dtor(e, Ptr::new(path_nodes))
         );
-        typed_call!(FAMILY, 0x006a_92c0, search::flee_dtor(e, Ptr::new(search)));
+        typed_call!(
+            FAMILY,
+            0x006a_92c0,
+            super::search::flee_dtor(e, Ptr::new(search))
+        );
         typed_call!(
             crate::extra_data::FAMILY,
             0x0042_fa40,
@@ -699,13 +710,13 @@ pub fn fn_006d12a0(
         let cell = typed_call!(
             FAMILY,
             0x006d_d4f0,
-            location::cell(e, Ptr::<PathingLocation>::new(origin))
+            super::location::cell(e, Ptr::<PathingLocation>::new(origin))
         );
         let origin = e.call(REQUEST_ORIGIN, &args![request]).u32();
         let worldspace = typed_call!(
             FAMILY,
             0x0044_1110,
-            location::world_space(e, Ptr::<PathingLocation>::new(origin))
+            super::location::world_space(e, Ptr::<PathingLocation>::new(origin))
         );
         let push = at(-0x38);
         typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, push));
@@ -715,13 +726,13 @@ pub fn fn_006d12a0(
         let avoid = typed_call!(
             FAMILY,
             0x0069_e390,
-            search::first_word_at_94(e, request.cast())
+            super::search::first_word_at_94(e, request.cast())
         );
         let has_avoid_nodes = avoid != 0 && {
             let avoid = typed_call!(
                 FAMILY,
                 0x0069_e390,
-                search::first_word_at_94(e, request.cast())
+                super::search::first_word_at_94(e, request.cast())
             );
             !e.call(ARRAY_IS_EMPTY, &args![avoid]).bool()
         };
@@ -731,14 +742,14 @@ pub fn fn_006d12a0(
             let avoid = typed_call!(
                 FAMILY,
                 0x0069_e390,
-                search::first_word_at_94(e, request.cast())
+                super::search::first_word_at_94(e, request.cast())
             );
             e.call(AVOID_ARRAY_COMPUTE_PUSH, &args![avoid, position, push]);
             let away = at(-0x54);
             let result = typed_call!(
                 FAMILY,
                 0x0043_9ef0,
-                point::subtract(
+                super::point::subtract(
                     e,
                     Ptr::<NiPoint3>::new(position),
                     Ptr::<NiPoint3>::new(away),
@@ -751,17 +762,17 @@ pub fn fn_006d12a0(
             let distance = typed_call!(
                 FAMILY,
                 0x006d_2c20,
-                pathfind_accessors::min_distance(e, request.cast())
+                super::pathfind_accessors::min_distance(e, request.cast())
             );
             typed_call!(
                 FAMILY,
                 0x0043_9180,
-                point::scale_by(e, Ptr::<NiPoint3>::new(target), distance)
+                super::point::scale_by(e, Ptr::<NiPoint3>::new(target), distance)
             );
             typed_call!(
                 FAMILY,
                 0x0063_c8a0,
-                point::add_to(
+                super::point::add_to(
                     e,
                     Ptr::<NiPoint3>::new(target),
                     Ptr::<NiPoint3>::new(position)
@@ -769,19 +780,19 @@ pub fn fn_006d12a0(
             );
         } else {
             copy_words(e, push, position, 3);
-            let angle = typed_call!(FAMILY, 0x006d_1600, pathfind::random_angle(e));
+            let angle = typed_call!(FAMILY, 0x006d_1600, super::pathfind::random_angle(e));
             let first_scale = e.call(ANGLE_SINF, &args![angle]).f64();
             let distance = f64::from(typed_call!(
                 FAMILY,
                 0x006d_2c20,
-                pathfind_accessors::min_distance(e, request.cast())
+                super::pathfind_accessors::min_distance(e, request.cast())
             ));
             let first_scale = scaled_to_float(distance, first_scale);
             let first = at(-0x78);
             let first_axis = typed_call!(
                 FAMILY,
                 0x004a_3760,
-                point::scaled(
+                super::point::scaled(
                     e,
                     Ptr::<NiPoint3>::new(first),
                     first_scale,
@@ -793,14 +804,14 @@ pub fn fn_006d12a0(
             let distance = f64::from(typed_call!(
                 FAMILY,
                 0x006d_2c20,
-                pathfind_accessors::min_distance(e, request.cast())
+                super::pathfind_accessors::min_distance(e, request.cast())
             ));
             let second_scale = scaled_to_float(distance, second_scale);
             let second = at(-0x60);
             let second_axis = typed_call!(
                 FAMILY,
                 0x004a_3760,
-                point::scaled(
+                super::point::scaled(
                     e,
                     Ptr::<NiPoint3>::new(second),
                     second_scale,
@@ -812,7 +823,7 @@ pub fn fn_006d12a0(
             let partial_result = typed_call!(
                 FAMILY,
                 0x0043_9e90,
-                point::add(
+                super::point::add(
                     e,
                     Ptr::<NiPoint3>::new(push),
                     Ptr::<NiPoint3>::new(partial),
@@ -824,7 +835,7 @@ pub fn fn_006d12a0(
             let result = typed_call!(
                 FAMILY,
                 0x0043_9e90,
-                point::add(
+                super::point::add(
                     e,
                     Ptr::<NiPoint3>::new(partial_result),
                     Ptr::<NiPoint3>::new(total),
@@ -847,12 +858,24 @@ pub fn fn_006d12a0(
         typed_call!(
             FAMILY,
             0x006d_1520,
-            fn_006d1520(e, solution, Ptr::new(position), cell, worldspace)
+            super::pathfind_solvers_c::append_virtual_node(
+                e,
+                solution.cast(),
+                Ptr::new(position),
+                cell,
+                worldspace
+            )
         );
         typed_call!(
             FAMILY,
             0x006d_1520,
-            fn_006d1520(e, solution, Ptr::new(target), cell, worldspace)
+            super::pathfind_solvers_c::append_virtual_node(
+                e,
+                solution.cast(),
+                Ptr::new(target),
+                cell,
+                worldspace
+            )
         );
         e.set(solution, PathingSolution::first_loaded_node, 0);
         e.set(solution, PathingSolution::last_loaded_node, 1);
@@ -881,7 +904,7 @@ pub fn fn_006d1520(
         typed_call!(
             FAMILY,
             0x006d_cee0,
-            location::new_at(
+            super::location::new_at(
                 e,
                 Ptr::<PathingLocation>::new(location),
                 position.addr(),
@@ -900,7 +923,7 @@ pub fn fn_006d1520(
             typed_call!(
                 FAMILY,
                 0x006f_4d00,
-                location::virtual_node_from_location(
+                super::location::virtual_node_from_location(
                     e,
                     Ptr::<VirtualPathingNode>::new(block),
                     Ptr::<PathingLocation>::new(location)
@@ -951,7 +974,7 @@ pub fn fn_006d1660(
         if !typed_call!(
             FAMILY,
             0x006d_d640,
-            location::mesh_and_triangle(
+            super::location::mesh_and_triangle(
                 e,
                 Ptr::<PathingLocation>::new(origin),
                 Ptr::new(holder),
@@ -982,19 +1005,19 @@ pub fn fn_006d1660(
         typed_call!(
             FAMILY,
             0x006a_a620,
-            search::los_search_new(e, Ptr::<AStarSearch>::new(search))
+            super::search::los_search_new(e, Ptr::<AStarSearch>::new(search))
         );
         let path_nodes = at(-0x210c);
         typed_call!(
             FAMILY,
             0x006a_d1b0,
-            navsearch::node_scrap_array_new(e, Ptr::new(path_nodes), 0x20, 0, 0)
+            super::navsearch::node_scrap_array_new(e, Ptr::new(path_nodes), 0x20, 0, 0)
         );
         let goal_nodes = at(-0x20d4);
         typed_call!(
             FAMILY,
             0x006a_d250,
-            navsearch::link_scrap_array_new(e, Ptr::new(goal_nodes), 0x20, 0, 0)
+            super::navsearch::link_scrap_array_new(e, Ptr::new(goal_nodes), 0x20, 0, 0)
         );
         let succeeded = at(-0x20f1);
         e.mem.set_u8(succeeded, 1);
@@ -1009,13 +1032,13 @@ pub fn fn_006d1660(
             let node = typed_call!(
                 FAMILY,
                 0x006d_1be0,
-                pathfind_accessors::first_ignored_goal(e, Ptr::new(search))
+                super::pathfind_accessors::first_ignored_goal(e, Ptr::new(search))
             );
             if node != 0 {
                 let node = typed_call!(
                     FAMILY,
                     0x006d_1be0,
-                    pathfind_accessors::first_ignored_goal(e, Ptr::new(search))
+                    super::pathfind_accessors::first_ignored_goal(e, Ptr::new(search))
                 );
                 let found = e
                     .call(
@@ -1029,13 +1052,13 @@ pub fn fn_006d1660(
                 let node = typed_call!(
                     FAMILY,
                     0x006d_1c00,
-                    pathfind_accessors::last_valid_node(e, Ptr::new(search))
+                    super::pathfind_accessors::last_valid_node(e, Ptr::new(search))
                 );
                 if node != 0 {
                     let node = typed_call!(
                         FAMILY,
                         0x006d_1c00,
-                        pathfind_accessors::last_valid_node(e, Ptr::new(search))
+                        super::pathfind_accessors::last_valid_node(e, Ptr::new(search))
                     );
                     let found = e
                         .call(
@@ -1050,13 +1073,13 @@ pub fn fn_006d1660(
                 let node = typed_call!(
                     FAMILY,
                     0x006d_1c20,
-                    pathfind_accessors::closest_node(e, Ptr::new(search))
+                    super::pathfind_accessors::closest_node(e, Ptr::new(search))
                 );
                 if node != 0 {
                     let node = typed_call!(
                         FAMILY,
                         0x006d_1c20,
-                        pathfind_accessors::closest_node(e, Ptr::new(search))
+                        super::pathfind_accessors::closest_node(e, Ptr::new(search))
                     );
                     let found = e
                         .call(
@@ -1084,7 +1107,7 @@ pub fn fn_006d1660(
             typed_call!(
                 FAMILY,
                 0x0055_8220,
-                navmesh::center(
+                super::navmesh::center(
                     e,
                     Ptr::<NavMesh>::new(last_navmesh),
                     Ptr::<NiPoint3>::new(center),
@@ -1097,7 +1120,7 @@ pub fn fn_006d1660(
             let info = typed_call!(
                 FAMILY,
                 0x0068_efb0,
-                navmesh::info(e, Ptr::<NavMesh>::new(last_navmesh))
+                super::navmesh::info(e, Ptr::<NavMesh>::new(last_navmesh))
             );
             let location_addr = at(-0x2148);
             e.call(
@@ -1107,7 +1130,7 @@ pub fn fn_006d1660(
             typed_call!(
                 FAMILY,
                 0x006d_1bc0,
-                pathfind_accessors::set_embedded_location(
+                super::pathfind_accessors::set_embedded_location(
                     e,
                     Ptr::new(copy),
                     Ptr::new(location_addr)
@@ -1116,10 +1139,10 @@ pub fn fn_006d1660(
             let solved = typed_call!(
                 FAMILY,
                 0x006d_0900,
-                super::pathfind_dispatch::fn_006d0900(
+                super::pathfind_solvers_a::solve_request(
                     e,
                     Ptr::<PathingRequest>::new(copy),
-                    solution
+                    solution.cast()
                 )
             );
             e.mem.set_u8(succeeded, solved as u8);
@@ -1140,7 +1163,7 @@ pub fn fn_006d1660(
             let map = typed_call!(
                 FAMILY,
                 0x006d_1c40,
-                pathfind_accessors::los_map(e, Ptr::new(search))
+                super::pathfind_accessors::los_map(e, Ptr::new(search))
             );
             if e.call(LOS_MAP_FIND_TRIANGLE, &args![map, map_holder, map_triangle])
                 .bool()
@@ -1150,7 +1173,7 @@ pub fn fn_006d1660(
                 let last_index = typed_call!(
                     FAMILY,
                     0x0044_1110,
-                    location::world_space(e, solution.cast())
+                    super::location::world_space(e, solution.cast())
                 );
                 let use_index = last_index;
                 let usable = last_index != u32::MAX
@@ -1160,12 +1183,12 @@ pub fn fn_006d1660(
                     let info = typed_call!(
                         FAMILY,
                         0x0068_efb0,
-                        navmesh::info(e, Ptr::<NavMesh>::new(start_navmesh))
+                        super::navmesh::info(e, Ptr::<NavMesh>::new(start_navmesh))
                     );
                     typed_call!(
                         FAMILY,
                         0x006c_99c0,
-                        builder_nodes::add_virtual_node_point_info(
+                        super::builder_nodes::add_virtual_node_point_info(
                             e,
                             solution.addr(),
                             position,
@@ -1177,7 +1200,7 @@ pub fn fn_006d1660(
                 let node = typed_call!(
                     FAMILY,
                     0x006e_78b0,
-                    search::solution_node(e, solution.cast(), use_index)
+                    super::search::solution_node(e, solution.cast(), use_index)
                 );
                 if node != 0 {
                     let map_triangle_index = e.mem.u16(map_triangle);
@@ -1187,7 +1210,7 @@ pub fn fn_006d1660(
                     typed_call!(
                         FAMILY,
                         0x0055_8220,
-                        navmesh::center(
+                        super::navmesh::center(
                             e,
                             Ptr::<NavMesh>::new(map_navmesh),
                             Ptr::<NiPoint3>::new(triangle_center),
@@ -1199,7 +1222,7 @@ pub fn fn_006d1660(
                     let info = typed_call!(
                         FAMILY,
                         0x0068_efb0,
-                        navmesh::info(e, Ptr::<NavMesh>::new(map_navmesh))
+                        super::navmesh::info(e, Ptr::<NavMesh>::new(map_navmesh))
                     );
                     let new_location = at(-0x224c);
                     e.call(
@@ -1227,12 +1250,12 @@ pub fn fn_006d1660(
         typed_call!(
             FAMILY,
             0x006a_bc50,
-            max_cost::scrap_array_dtor(e, Ptr::new(path_nodes))
+            super::max_cost::scrap_array_dtor(e, Ptr::new(path_nodes))
         );
         typed_call!(
             FAMILY,
             0x006a_a710,
-            search_variants::los_dtor_body(e, Ptr::new(search))
+            super::search_variants::los_dtor_body(e, Ptr::new(search))
         );
         typed_call!(
             crate::extra_data::FAMILY,
@@ -1281,7 +1304,7 @@ pub fn fn_006d1c60(
         if !typed_call!(
             FAMILY,
             0x006d_d640,
-            location::mesh_and_triangle(
+            super::location::mesh_and_triangle(
                 e,
                 Ptr::<PathingLocation>::new(origin),
                 Ptr::new(holder),
@@ -1308,19 +1331,19 @@ pub fn fn_006d1c60(
         typed_call!(
             FAMILY,
             0x006a_9cb0,
-            search::hide_search_new(e, Ptr::new(search))
+            super::search::hide_search_new(e, Ptr::new(search))
         );
         let path_nodes = at(-0x74);
         typed_call!(
             FAMILY,
             0x006a_d1b0,
-            navsearch::node_scrap_array_new(e, Ptr::new(path_nodes), 0x20, 0, 0)
+            super::navsearch::node_scrap_array_new(e, Ptr::new(path_nodes), 0x20, 0, 0)
         );
         let goal_nodes = at(-0x44);
         typed_call!(
             FAMILY,
             0x006a_d250,
-            navsearch::link_scrap_array_new(e, Ptr::new(goal_nodes), 0x20, 0, 0)
+            super::navsearch::link_scrap_array_new(e, Ptr::new(goal_nodes), 0x20, 0, 0)
         );
         let built = e
             .call(
@@ -1333,12 +1356,12 @@ pub fn fn_006d1c60(
             typed_call!(
                 FAMILY,
                 0x006a_bc50,
-                max_cost::scrap_array_dtor(e, Ptr::new(path_nodes))
+                super::max_cost::scrap_array_dtor(e, Ptr::new(path_nodes))
             );
             typed_call!(
                 FAMILY,
                 0x006a_9d60,
-                search_variants::hide_ctor_body(e, Ptr::new(search))
+                super::search_variants::hide_ctor_body(e, Ptr::new(search))
             );
             typed_call!(
                 crate::extra_data::FAMILY,
@@ -1357,7 +1380,7 @@ pub fn fn_006d1c60(
         typed_call!(
             FAMILY,
             0x0055_8220,
-            navmesh::center(
+            super::navmesh::center(
                 e,
                 Ptr::<NavMesh>::new(last_navmesh),
                 Ptr::<NiPoint3>::new(center),
@@ -1367,22 +1390,22 @@ pub fn fn_006d1c60(
         let info = typed_call!(
             FAMILY,
             0x0068_efb0,
-            navmesh::info(e, Ptr::<NavMesh>::new(navmesh_ptr))
+            super::navmesh::info(e, Ptr::<NavMesh>::new(navmesh_ptr))
         );
         typed_call!(
             FAMILY,
             0x006c_99c0,
-            builder_nodes::add_virtual_node_point_info(e, solution.addr(), position, info)
+            super::builder_nodes::add_virtual_node_point_info(e, solution.addr(), position, info)
         );
         let info = typed_call!(
             FAMILY,
             0x0068_efb0,
-            navmesh::info(e, Ptr::<NavMesh>::new(last_navmesh))
+            super::navmesh::info(e, Ptr::<NavMesh>::new(last_navmesh))
         );
         typed_call!(
             FAMILY,
             0x006c_99c0,
-            builder_nodes::add_virtual_node_point_info(e, solution.addr(), center, info)
+            super::builder_nodes::add_virtual_node_point_info(e, solution.addr(), center, info)
         );
         e.set(solution, PathingSolution::first_loaded_node, 0);
         e.set(solution, PathingSolution::last_loaded_node, 1);
@@ -1410,18 +1433,18 @@ pub fn fn_006d1c60(
         typed_call!(
             FAMILY,
             0x006e_d220,
-            smoother::smoother_dtor_d220(e, Ptr::new(smoother))
+            super::smoother::smoother_dtor_d220(e, Ptr::new(smoother))
         );
         e.call(NODE_ARRAY_B_DESTRUCT, &args![goal_nodes]);
         typed_call!(
             FAMILY,
             0x006a_bc50,
-            max_cost::scrap_array_dtor(e, Ptr::new(path_nodes))
+            super::max_cost::scrap_array_dtor(e, Ptr::new(path_nodes))
         );
         typed_call!(
             FAMILY,
             0x006a_9d60,
-            search_variants::hide_ctor_body(e, Ptr::new(search))
+            super::search_variants::hide_ctor_body(e, Ptr::new(search))
         );
         typed_call!(
             crate::extra_data::FAMILY,
@@ -1465,7 +1488,7 @@ pub fn fn_006d1f80(
         if !typed_call!(
             FAMILY,
             0x006d_d640,
-            location::mesh_and_triangle(
+            super::location::mesh_and_triangle(
                 e,
                 Ptr::<PathingLocation>::new(origin),
                 Ptr::new(origin_holder),
@@ -1489,7 +1512,7 @@ pub fn fn_006d1f80(
         let origin = e.call(REQUEST_ORIGIN, &args![request]).u32();
         e.call(LOCATION_COPY_POSITION, &args![origin, position]);
 
-        let destination = typed_call!(FAMILY, 0x006a_9540, search::at_34(e, request.cast()));
+        let destination = typed_call!(FAMILY, 0x006a_9540, super::search::at_34(e, request.cast()));
         if !e.call(LOCATION_RESOLVE_CLOSEST, &args![destination]).bool() {
             typed_call!(
                 crate::extra_data::FAMILY,
@@ -1507,11 +1530,11 @@ pub fn fn_006d1f80(
             crate::extra_data::arrays::navmesh_ptr_null(e, destination_holder)
         );
         e.mem.set_u16(destination_triangle, 0xffff);
-        let destination = typed_call!(FAMILY, 0x006a_9540, search::at_34(e, request.cast()));
+        let destination = typed_call!(FAMILY, 0x006a_9540, super::search::at_34(e, request.cast()));
         if !typed_call!(
             FAMILY,
             0x006d_d640,
-            location::mesh_and_triangle(
+            super::location::mesh_and_triangle(
                 e,
                 Ptr::<PathingLocation>::new(destination),
                 Ptr::new(destination_holder),
@@ -1541,24 +1564,24 @@ pub fn fn_006d1f80(
         typed_call!(
             FAMILY,
             0x006a_c0e0,
-            search::sl_point_search_new(e, Ptr::new(search))
+            super::search::sl_point_search_new(e, Ptr::new(search))
         );
         let path_nodes = at(-0x217c);
         typed_call!(
             FAMILY,
             0x006a_d1b0,
-            navsearch::node_scrap_array_new(e, Ptr::new(path_nodes), 0x20, 0, 0)
+            super::navsearch::node_scrap_array_new(e, Ptr::new(path_nodes), 0x20, 0, 0)
         );
         let goal_nodes = at(-0x44);
         typed_call!(
             FAMILY,
             0x006a_d250,
-            navsearch::link_scrap_array_new(e, Ptr::new(goal_nodes), 0x20, 0, 0)
+            super::navsearch::link_scrap_array_new(e, Ptr::new(goal_nodes), 0x20, 0, 0)
         );
         let built = typed_call!(
             FAMILY,
             0x006a_c340,
-            slpoint::sl_point_run_word(
+            super::slpoint::sl_point_run_word(
                 e,
                 Ptr::new(search),
                 request.addr(),
@@ -1573,12 +1596,12 @@ pub fn fn_006d1f80(
             typed_call!(
                 FAMILY,
                 0x006a_bc50,
-                max_cost::scrap_array_dtor(e, Ptr::new(path_nodes))
+                super::max_cost::scrap_array_dtor(e, Ptr::new(path_nodes))
             );
             typed_call!(
                 FAMILY,
                 0x006a_c1b0,
-                slpoint::sl_point_dtor(e, Ptr::new(search))
+                super::slpoint::sl_point_dtor(e, Ptr::new(search))
             );
             typed_call!(
                 crate::extra_data::FAMILY,
@@ -1602,7 +1625,7 @@ pub fn fn_006d1f80(
         typed_call!(
             FAMILY,
             0x0055_8220,
-            navmesh::center(
+            super::navmesh::center(
                 e,
                 Ptr::<NavMesh>::new(last_navmesh),
                 Ptr::<NiPoint3>::new(center),
@@ -1612,22 +1635,22 @@ pub fn fn_006d1f80(
         let info = typed_call!(
             FAMILY,
             0x0068_efb0,
-            navmesh::info(e, Ptr::<NavMesh>::new(origin_navmesh))
+            super::navmesh::info(e, Ptr::<NavMesh>::new(origin_navmesh))
         );
         typed_call!(
             FAMILY,
             0x006c_99c0,
-            builder_nodes::add_virtual_node_point_info(e, solution.addr(), position, info)
+            super::builder_nodes::add_virtual_node_point_info(e, solution.addr(), position, info)
         );
         let info = typed_call!(
             FAMILY,
             0x0068_efb0,
-            navmesh::info(e, Ptr::<NavMesh>::new(last_navmesh))
+            super::navmesh::info(e, Ptr::<NavMesh>::new(last_navmesh))
         );
         typed_call!(
             FAMILY,
             0x006c_99c0,
-            builder_nodes::add_virtual_node_point_info(e, solution.addr(), center, info)
+            super::builder_nodes::add_virtual_node_point_info(e, solution.addr(), center, info)
         );
         e.set(solution, PathingSolution::first_loaded_node, 0);
         e.set(solution, PathingSolution::last_loaded_node, 1);
@@ -1655,18 +1678,18 @@ pub fn fn_006d1f80(
         typed_call!(
             FAMILY,
             0x006e_d220,
-            smoother::smoother_dtor_d220(e, Ptr::new(smoother))
+            super::smoother::smoother_dtor_d220(e, Ptr::new(smoother))
         );
         e.call(NODE_ARRAY_B_DESTRUCT, &args![goal_nodes]);
         typed_call!(
             FAMILY,
             0x006a_bc50,
-            max_cost::scrap_array_dtor(e, Ptr::new(path_nodes))
+            super::max_cost::scrap_array_dtor(e, Ptr::new(path_nodes))
         );
         typed_call!(
             FAMILY,
             0x006a_c1b0,
-            slpoint::sl_point_dtor(e, Ptr::new(search))
+            super::slpoint::sl_point_dtor(e, Ptr::new(search))
         );
         typed_call!(
             crate::extra_data::FAMILY,
@@ -1723,7 +1746,7 @@ pub fn fn_006d23d0(
         if !typed_call!(
             FAMILY,
             0x006d_d640,
-            location::mesh_and_triangle(
+            super::location::mesh_and_triangle(
                 e,
                 Ptr::<PathingLocation>::new(origin),
                 Ptr::new(holder),
@@ -1744,12 +1767,12 @@ pub fn fn_006d23d0(
         let minimum = typed_call!(
             FAMILY,
             0x006d_2c20,
-            pathfind_accessors::min_distance(e, request.cast())
+            super::pathfind_accessors::min_distance(e, request.cast())
         );
         let maximum = typed_call!(
             FAMILY,
             0x006d_2c40,
-            pathfind_accessors::max_distance(e, request.cast())
+            super::pathfind_accessors::max_distance(e, request.cast())
         );
         let halfway = if float_precision() {
             halfway::<f32>(e, minimum, maximum)
@@ -1760,7 +1783,7 @@ pub fn fn_006d23d0(
         let origin = e.call(REQUEST_ORIGIN, &args![request]).u32();
         e.call(LOCATION_COPY_POSITION, &args![origin, origin_position]);
         let destination_position = at(-0x216c);
-        let destination = typed_call!(FAMILY, 0x006a_9540, search::at_34(e, request.cast()));
+        let destination = typed_call!(FAMILY, 0x006a_9540, super::search::at_34(e, request.cast()));
         e.call(
             LOCATION_COPY_POSITION,
             &args![destination, destination_position],
@@ -1769,7 +1792,7 @@ pub fn fn_006d23d0(
         typed_call!(
             FAMILY,
             0x0043_9ef0,
-            point::subtract(
+            super::point::subtract(
                 e,
                 Ptr::<NiPoint3>::new(destination_position),
                 Ptr::<NiPoint3>::new(direction),
@@ -1785,14 +1808,14 @@ pub fn fn_006d23d0(
         typed_call!(
             FAMILY,
             0x0043_9ef0,
-            point::subtract(
+            super::point::subtract(
                 e,
                 Ptr::<NiPoint3>::new(destination_position),
                 Ptr::<NiPoint3>::new(aim),
                 Ptr::<NiPoint3>::new(scaled)
             )
         );
-        let slack = typed_call!(FAMILY, 0x0040_8840, point::abs(e, halfway - length));
+        let slack = typed_call!(FAMILY, 0x0040_8840, super::point::abs(e, halfway - length));
         let slack_slot = at(-0x2160);
         e.mem.set_f32(slack_slot, slack);
 
@@ -1802,18 +1825,18 @@ pub fn fn_006d23d0(
         let cell = typed_call!(
             FAMILY,
             0x006d_d4f0,
-            location::cell(e, Ptr::<PathingLocation>::new(origin))
+            super::location::cell(e, Ptr::<PathingLocation>::new(origin))
         );
         let origin = e.call(REQUEST_ORIGIN, &args![request]).u32();
         let worldspace = typed_call!(
             FAMILY,
             0x0044_1110,
-            location::world_space(e, Ptr::<PathingLocation>::new(origin))
+            super::location::world_space(e, Ptr::<PathingLocation>::new(origin))
         );
         if !typed_call!(
             FAMILY,
             0x006d_6f80,
-            super::pathfind_query::pathing_find_closest_point_on_navmesh(
+            super::pathfind_solvers_c::find_closest_point_on_navmesh(
                 e,
                 worldspace,
                 cell,
@@ -1833,7 +1856,7 @@ pub fn fn_006d23d0(
         typed_call!(
             FAMILY,
             0x0043_9ef0,
-            point::subtract(
+            super::point::subtract(
                 e,
                 Ptr::<NiPoint3>::new(closest),
                 Ptr::<NiPoint3>::new(gap),
@@ -1843,7 +1866,7 @@ pub fn fn_006d23d0(
         let gap_squared = f64::from(typed_call!(
             FAMILY,
             0x004a_7290,
-            point::length_squared(e, Ptr::<NiPoint3>::new(gap))
+            super::point::length_squared(e, Ptr::<NiPoint3>::new(gap))
         ));
         let slack = e.mem.f32(slack_slot);
         // The slack squared (`FMUL`) compared with the gap's square (`FCOM m64`) before any
@@ -1880,7 +1903,7 @@ pub fn fn_006d23d0(
         typed_call!(
             FAMILY,
             0x0055_8220,
-            navmesh::center(
+            super::navmesh::center(
                 e,
                 Ptr::<NavMesh>::new(navmesh_ptr),
                 Ptr::<NiPoint3>::new(center),
@@ -1899,7 +1922,7 @@ pub fn fn_006d23d0(
             typed_call!(
                 FAMILY,
                 0x006d_2c00,
-                pathfind_accessors::location_set_flag_2(
+                super::pathfind_accessors::location_set_flag_2(
                     e,
                     Ptr::<PathingLocation>::new(goal_location)
                 )
@@ -1909,24 +1932,24 @@ pub fn fn_006d23d0(
         typed_call!(
             FAMILY,
             0x006a_b410,
-            search::max_cost_search_new(e, Ptr::<MaxCostSearch>::new(search))
+            super::search::max_cost_search_new(e, Ptr::<MaxCostSearch>::new(search))
         );
         let path_nodes = at(-0x21d8);
         typed_call!(
             FAMILY,
             0x006a_d1b0,
-            navsearch::node_scrap_array_new(e, Ptr::new(path_nodes), 0x20, 0, 0)
+            super::navsearch::node_scrap_array_new(e, Ptr::new(path_nodes), 0x20, 0, 0)
         );
         let goal_nodes = at(-0x80);
         typed_call!(
             FAMILY,
             0x006a_d250,
-            navsearch::link_scrap_array_new(e, Ptr::new(goal_nodes), 0x20, 0, 0)
+            super::navsearch::link_scrap_array_new(e, Ptr::new(goal_nodes), 0x20, 0, 0)
         );
         typed_call!(
             FAMILY,
             0x006d_2c60,
-            pathfind_accessors::set_cost_limit(e, Ptr::new(search), slack_times_two(slack))
+            super::pathfind_accessors::set_cost_limit(e, Ptr::new(search), slack_times_two(slack))
         );
         let cover_holder = at(-0x21c4);
         typed_call!(
@@ -1958,7 +1981,7 @@ pub fn fn_006d23d0(
             if !typed_call!(
                 FAMILY,
                 0x006a_9520,
-                location::is_valid(e, Ptr::<PathingLocation>::new(goal_location))
+                super::location::is_valid(e, Ptr::<PathingLocation>::new(goal_location))
             ) {
                 copy_words(e, chosen, closest, 3);
             } else {
@@ -1966,7 +1989,7 @@ pub fn fn_006d23d0(
                 let point = typed_call!(
                     FAMILY,
                     0x006a_6eb0,
-                    search::location_center(
+                    super::search::location_center(
                         e,
                         Ptr::<SearchLocation>::new(end_node),
                         Ptr::<NiPoint3>::new(point_slot)
@@ -1980,14 +2003,14 @@ pub fn fn_006d23d0(
             let best = typed_call!(
                 FAMILY,
                 0x006a_bb90,
-                max_cost::best_node_so_far(e, Ptr::new(search))
+                super::max_cost::best_node_so_far(e, Ptr::new(search))
             );
             copy_search_node(e, end_node, best + 8);
             let point_slot = at(-0x4338);
             let point = typed_call!(
                 FAMILY,
                 0x006a_6eb0,
-                search::location_center(
+                super::search::location_center(
                     e,
                     Ptr::<SearchLocation>::new(end_node),
                     Ptr::<NiPoint3>::new(point_slot)
@@ -2005,7 +2028,7 @@ pub fn fn_006d23d0(
                 typed_call!(
                     FAMILY,
                     0x006d_0b10,
-                    super::pathfind_dispatch::fn_006d0b10(e, request, solution)
+                    super::pathfind_solvers_a::solve_base(e, request, solution.cast())
                 )
             } else {
                 false
@@ -2037,7 +2060,7 @@ pub fn fn_006d23d0(
         let offset = typed_call!(
             FAMILY,
             0x0043_9ef0,
-            point::subtract(
+            super::point::subtract(
                 e,
                 Ptr::<NiPoint3>::new(chosen),
                 Ptr::<NiPoint3>::new(chosen_offset),
@@ -2049,7 +2072,7 @@ pub fn fn_006d23d0(
         let offset_squared = f64::from(typed_call!(
             FAMILY,
             0x004a_7290,
-            point::length_squared(e, Ptr::<NiPoint3>::new(direction))
+            super::point::length_squared(e, Ptr::<NiPoint3>::new(direction))
         ));
         let far_squared = f64::from(far_bound) * f64::from(far_bound);
         let near_squared = f64::from(near_bound) * f64::from(near_bound);
@@ -2072,12 +2095,12 @@ pub fn fn_006d23d0(
         let info = typed_call!(
             FAMILY,
             0x0068_efb0,
-            navmesh::info(e, Ptr::<NavMesh>::new(navmesh_ptr))
+            super::navmesh::info(e, Ptr::<NavMesh>::new(navmesh_ptr))
         );
         typed_call!(
             FAMILY,
             0x006c_99c0,
-            builder_nodes::add_virtual_node_point_info(
+            super::builder_nodes::add_virtual_node_point_info(
                 e,
                 solution.addr(),
                 origin_position_copy,
@@ -2088,12 +2111,12 @@ pub fn fn_006d23d0(
         let info = typed_call!(
             FAMILY,
             0x0068_efb0,
-            navmesh::info(e, Ptr::<NavMesh>::new(end_navmesh))
+            super::navmesh::info(e, Ptr::<NavMesh>::new(end_navmesh))
         );
         typed_call!(
             FAMILY,
             0x006c_99c0,
-            builder_nodes::add_virtual_node_point_info(e, solution.addr(), chosen, info)
+            super::builder_nodes::add_virtual_node_point_info(e, solution.addr(), chosen, info)
         );
         e.set(solution, PathingSolution::first_loaded_node, 0);
         e.set(solution, PathingSolution::last_loaded_node, 1);
@@ -2101,7 +2124,7 @@ pub fn fn_006d23d0(
         typed_call!(
             FAMILY,
             0x006a_d4c0,
-            navsearch::pov_search_new(e, Ptr::new(builder))
+            super::navsearch::pov_search_new(e, Ptr::new(builder))
         );
         let extra_nodes = at(-0x4300);
         e.call(
@@ -2163,7 +2186,7 @@ pub fn fn_006d2c80(
         if !typed_call!(
             FAMILY,
             0x006d_0b10,
-            super::pathfind_dispatch::fn_006d0b10(e, request, solution)
+            super::pathfind_solvers_a::solve_base(e, request, solution.cast())
         ) {
             scope_leave(e, timer);
             return false;
@@ -2174,7 +2197,7 @@ pub fn fn_006d2c80(
         typed_call!(
             FAMILY,
             0x006d_cc40,
-            location::copy(
+            super::location::copy(
                 e,
                 Ptr::<PathingLocation>::new(previous),
                 Ptr::<PathingLocation>::new(origin)
@@ -2186,7 +2209,10 @@ pub fn fn_006d2c80(
             typed_call!(
                 FAMILY,
                 0x006d_3150,
-                super::pathfind_cover::fn_006d3150(e, Ptr::<CombatCoverLocation>::new(cover_block))
+                super::pathfind_cover::combat_cover_location_new(
+                    e,
+                    Ptr::<CombatCoverLocation>::new(cover_block)
+                )
             )
             .addr()
         } else {
@@ -2197,9 +2223,9 @@ pub fn fn_006d2c80(
             typed_call!(
                 FAMILY,
                 0x006d_32e0,
-                super::pathfind_cover::fn_006d32e0(
+                super::pathfind_cover_objects::combat_cover_search_info_new(
                     e,
-                    Ptr::<CombatCoverSearchInfo>::new(search_block)
+                    Ptr::<CombatCoverSearchInfo>::new(search_block).cast()
                 )
             )
             .addr()
@@ -2210,7 +2236,7 @@ pub fn fn_006d2c80(
         typed_call!(
             FAMILY,
             0x006e_4d20,
-            covered_move::covered_move_copy_new(
+            super::covered_move::covered_move_copy_new(
                 e,
                 Ptr::<PathingRequestCoveredMove>::new(copy),
                 request.cast()
@@ -2219,7 +2245,7 @@ pub fn fn_006d2c80(
         typed_call!(
             FAMILY,
             0x006d_3100,
-            super::pathfind_cover::fn_006d3100(
+            super::pathfind_cover::set_cover_location(
                 e,
                 Ptr::<PathingRequestCoveredMove>::new(copy),
                 cover_location
@@ -2228,7 +2254,7 @@ pub fn fn_006d2c80(
         typed_call!(
             FAMILY,
             0x006d_30e0,
-            super::pathfind_cover::fn_006d30e0(
+            super::pathfind_cover::set_cover_search_info(
                 e,
                 Ptr::<PathingRequestCoveredMove>::new(copy),
                 search_info
@@ -2237,12 +2263,12 @@ pub fn fn_006d2c80(
         typed_call!(
             FAMILY,
             0x006d_3100,
-            super::pathfind_cover::fn_006d3100(e, request.cast(), cover_location)
+            super::pathfind_cover::set_cover_location(e, request.cast(), cover_location)
         );
         typed_call!(
             FAMILY,
             0x006d_30e0,
-            super::pathfind_cover::fn_006d30e0(e, request.cast(), search_info)
+            super::pathfind_cover::set_cover_search_info(e, request.cast(), search_info)
         );
 
         let mut index = 1u32;
@@ -2253,7 +2279,7 @@ pub fn fn_006d2c80(
             typed_call!(
                 FAMILY,
                 0x006d_cc40,
-                location::copy(
+                super::location::copy(
                     e,
                     Ptr::<PathingLocation>::new(next),
                     Ptr::<PathingLocation>::new(node_location)
@@ -2262,7 +2288,7 @@ pub fn fn_006d2c80(
             typed_call!(
                 FAMILY,
                 0x006d_1bc0,
-                pathfind_accessors::set_embedded_location(e, Ptr::new(copy), Ptr::new(next))
+                super::pathfind_accessors::set_embedded_location(e, Ptr::new(copy), Ptr::new(next))
             );
             if e.call(COVERED_MOVE_CHECK, &args![copy, distance, 1u32])
                 .bool()
@@ -2276,21 +2302,25 @@ pub fn fn_006d2c80(
                 typed_call!(
                     FAMILY,
                     0x006d_1bc0,
-                    pathfind_accessors::set_embedded_location(
+                    super::pathfind_accessors::set_embedded_location(
                         e,
                         Ptr::new(copy),
                         Ptr::new(cover_target)
                     )
                 );
                 let result = at(-0x1d4);
-                typed_call!(FAMILY, 0x006e_7650, search::cache_new(e, Ptr::new(result)));
+                typed_call!(
+                    FAMILY,
+                    0x006e_7650,
+                    super::search::cache_new(e, Ptr::new(result))
+                );
                 let solved = typed_call!(
                     FAMILY,
                     0x006d_0b10,
-                    super::pathfind_dispatch::fn_006d0b10(
+                    super::pathfind_solvers_a::solve_base(
                         e,
                         Ptr::<PathingRequest>::new(copy),
-                        Ptr::<PathingSolution>::new(result)
+                        Ptr::<PathingSolution>::new(result).cast()
                     )
                 );
                 if solved {
@@ -2298,7 +2328,7 @@ pub fn fn_006d2c80(
                     typed_call!(
                         FAMILY,
                         0x006d_30b0,
-                        super::pathfind_cover::fn_006d30b0(
+                        super::pathfind_cover::set_cover_location_point(
                             e,
                             request.cast(),
                             Ptr::new(cover_point)
@@ -2307,7 +2337,7 @@ pub fn fn_006d2c80(
                     typed_call!(
                         FAMILY,
                         0x006d_1bc0,
-                        pathfind_accessors::set_embedded_location(
+                        super::pathfind_accessors::set_embedded_location(
                             e,
                             request.cast(),
                             Ptr::new(cover_target)
@@ -2316,7 +2346,7 @@ pub fn fn_006d2c80(
                     typed_call!(
                         FAMILY,
                         0x006d_3120,
-                        super::pathfind_cover::fn_006d3120(
+                        super::pathfind_cover::clear_cover(
                             e,
                             Ptr::<PathingRequestCoveredMove>::new(copy)
                         )
@@ -2329,7 +2359,7 @@ pub fn fn_006d2c80(
                     typed_call!(
                         FAMILY,
                         0x006e_4bf0,
-                        covered_move::covered_move_dtor(
+                        super::covered_move::covered_move_dtor(
                             e,
                             Ptr::<PathingRequestCoveredMove>::new(copy)
                         )
@@ -2345,7 +2375,7 @@ pub fn fn_006d2c80(
             typed_call!(
                 FAMILY,
                 0x006d_cce0,
-                location::assign(
+                super::location::assign(
                     e,
                     Ptr::<PathingLocation>::new(previous),
                     Ptr::<PathingLocation>::new(next)
@@ -2357,13 +2387,13 @@ pub fn fn_006d2c80(
         typed_call!(
             FAMILY,
             0x006d_3120,
-            super::pathfind_cover::fn_006d3120(e, Ptr::<PathingRequestCoveredMove>::new(copy))
+            super::pathfind_cover::clear_cover(e, Ptr::<PathingRequestCoveredMove>::new(copy))
         );
         if cover_location != 0 {
             typed_call!(
                 FAMILY,
                 0x006d_3370,
-                super::pathfind_cover::fn_006d3370(
+                super::pathfind_cover_objects::combat_cover_location_scalar_deleting_dtor(
                     e,
                     Ptr::<CombatCoverLocation>::new(cover_location),
                     1
@@ -2373,13 +2403,13 @@ pub fn fn_006d2c80(
         typed_call!(
             FAMILY,
             0x006d_3100,
-            super::pathfind_cover::fn_006d3100(e, request.cast(), 0)
+            super::pathfind_cover::set_cover_location(e, request.cast(), 0)
         );
         e.call(REQUEST_SET_FINISHED, &args![request, 1u32]);
         typed_call!(
             FAMILY,
             0x006e_4bf0,
-            covered_move::covered_move_dtor(e, Ptr::<PathingRequestCoveredMove>::new(copy))
+            super::covered_move::covered_move_dtor(e, Ptr::<PathingRequestCoveredMove>::new(copy))
         );
         e.call(LOCATION_DESTRUCT, &args![previous]);
         scope_leave(e, timer);

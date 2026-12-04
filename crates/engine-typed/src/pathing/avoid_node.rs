@@ -1,8 +1,7 @@
 //! The cost a point or segment avoidance node adds to a pathfinding query.
 
 use super::layout::PathingAvoidNode;
-use super::point::{length_squared, subtract};
-use super::{double_global, float_global, pov_search, FAMILY};
+use super::{double_global, float_global, FAMILY};
 use crate::culling::layout::NiPoint3;
 use crate::native::{float_precision, round_to_24_bits, to_float};
 use engine_core::ptr::Ptr;
@@ -45,16 +44,32 @@ fn cost_at(
     let distance = e.with_stack(0x40, |e, frame| match e.get(node, PathingAvoidNode::kind) {
         0 | 2 => {
             let offset = frame.byte_add(0x2c).cast();
-            typed_call!(FAMILY, 0x0043_9ef0, subtract(e, start, offset, point));
-            typed_call!(FAMILY, 0x004a_7290, length_squared(e, offset))
+            typed_call!(
+                FAMILY,
+                0x0043_9ef0,
+                super::point::subtract(e, start, offset, point)
+            );
+            typed_call!(FAMILY, 0x004a_7290, super::point::length_squared(e, offset))
         }
         1 => {
             let segment = frame.byte_add(0xc).cast();
             let offset = frame.byte_add(0x18).cast();
             let end = node.at(PathingAvoidNode::end);
-            typed_call!(FAMILY, 0x0043_9ef0, subtract(e, end, segment, start));
-            typed_call!(FAMILY, 0x0043_9ef0, subtract(e, point, offset, start));
-            let squared = typed_call!(FAMILY, 0x004a_7290, length_squared(e, segment));
+            typed_call!(
+                FAMILY,
+                0x0043_9ef0,
+                super::point::subtract(e, end, segment, start)
+            );
+            typed_call!(
+                FAMILY,
+                0x0043_9ef0,
+                super::point::subtract(e, point, offset, start)
+            );
+            let squared = typed_call!(
+                FAMILY,
+                0x004a_7290,
+                super::point::length_squared(e, segment)
+            );
             let along = typed_call!(
                 leaf::FAMILY,
                 0x004b_6190,
@@ -63,7 +78,7 @@ fn cost_at(
             if f64::from(along) < double_global(e, ZERO) || squared < along {
                 return float_global(e, FLOAT_MAX);
             }
-            let total = typed_call!(FAMILY, 0x004a_7290, length_squared(e, offset));
+            let total = typed_call!(FAMILY, 0x004a_7290, super::point::length_squared(e, offset));
             let along = f64::from(along);
             let projected = round(round(along * along) / f64::from(squared));
             to_float(round(f64::from(total) - projected))
@@ -91,7 +106,7 @@ pub fn array_cost_for_point(e: &mut Engine, array: Ptr, point: Ptr) -> f32 {
         let node: u32 = typed_call!(
             FAMILY,
             0x006a_1400,
-            pov_search::element_24_forward(e, array, index)
+            super::pov_search::element_24_forward(e, array, index)
         );
         let node = Ptr::new(node);
         let cost = typed_call!(FAMILY, 0x006d_c780, cost_for_point(e, node, point));

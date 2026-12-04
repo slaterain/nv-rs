@@ -10,7 +10,6 @@
 
 use super::layout::Point2;
 use super::navmesh::{cross_2d, product_below_zero, product_not_above_zero, xy};
-use super::point::{abs, add, root, scaled, subtract};
 use super::{copy_point, double_global, float, float_global, get, real, FAMILY};
 use crate::culling::layout::NiPoint3;
 use crate::dispatch;
@@ -168,18 +167,37 @@ pub fn distance_to_line(
         let slot = |i: u32| locals.byte_add(0xc * i).cast::<NiPoint3>();
         let (direction, offset, projection, foot, difference) =
             (slot(0), slot(1), slot(2), slot(3), slot(4));
-        typed_call!(FAMILY, 0x0043_9ef0, subtract(e, end, direction, start));
-        typed_call!(FAMILY, 0x0043_9ef0, subtract(e, point, offset, start));
+        typed_call!(
+            FAMILY,
+            0x0043_9ef0,
+            super::point::subtract(e, end, direction, start)
+        );
+        typed_call!(
+            FAMILY,
+            0x0043_9ef0,
+            super::point::subtract(e, point, offset, start)
+        );
         let along = dot(e, offset, direction);
         let squared = dot(e, direction, direction);
         // `FLD along; FDIV float; FSTP ratio`: one operation on two floats.
         let ratio = along / squared;
-        let scaled_point =
-            typed_call!(FAMILY, 0x004a_3760, scaled(e, projection, ratio, direction));
-        typed_call!(FAMILY, 0x0043_9e90, add(e, start, foot, scaled_point));
-        typed_call!(FAMILY, 0x0043_9ef0, subtract(e, point, difference, foot));
+        let scaled_point = typed_call!(
+            FAMILY,
+            0x004a_3760,
+            super::point::scaled(e, projection, ratio, direction)
+        );
+        typed_call!(
+            FAMILY,
+            0x0043_9e90,
+            super::point::add(e, start, foot, scaled_point)
+        );
+        typed_call!(
+            FAMILY,
+            0x0043_9ef0,
+            super::point::subtract(e, point, difference, foot)
+        );
         let distance_squared = dot(e, difference, difference);
-        typed_call!(FAMILY, 0x0040_19b0, root(e, distance_squared))
+        typed_call!(FAMILY, 0x0040_19b0, super::point::root(e, distance_squared))
     })
 }
 
@@ -220,11 +238,19 @@ pub fn segment_plane(
     e.with_stack(0x30, |e, locals| {
         let slot = |i: u32| locals.byte_add(0xc * i).cast::<NiPoint3>();
         let (direction, offset, projection, hit) = (slot(0), slot(1), slot(2), slot(3));
-        typed_call!(FAMILY, 0x0043_9ef0, subtract(e, end, direction, start));
-        typed_call!(FAMILY, 0x0043_9ef0, subtract(e, start, offset, plane_point));
+        typed_call!(
+            FAMILY,
+            0x0043_9ef0,
+            super::point::subtract(e, end, direction, start)
+        );
+        typed_call!(
+            FAMILY,
+            0x0043_9ef0,
+            super::point::subtract(e, start, offset, plane_point)
+        );
         let n1 = dot(e, normal, direction);
         let n2 = -dot(e, normal, offset);
-        let magnitude = typed_call!(FAMILY, 0x0040_8840, abs(e, n1));
+        let magnitude = typed_call!(FAMILY, 0x0040_8840, super::point::abs(e, n1));
         if f64::from(epsilon) > f64::from(magnitude) {
             // FCOMP m64; TEST AH,0x44; JP: -1 on an ordered zero n2 (a NaN gives 0).
             return if f64::from(n2) == double_global(e, ZERO) {
@@ -239,8 +265,12 @@ pub fn segment_plane(
         if f64::from(t) < double_global(e, ZERO) || f64::from(t) > double_global(e, ONE) {
             return 0;
         }
-        let along = typed_call!(FAMILY, 0x004a_3760, scaled(e, projection, t, direction));
-        let point = typed_call!(FAMILY, 0x0043_9e90, add(e, start, hit, along));
+        let along = typed_call!(
+            FAMILY,
+            0x004a_3760,
+            super::point::scaled(e, projection, t, direction)
+        );
+        let point = typed_call!(FAMILY, 0x0043_9e90, super::point::add(e, start, hit, along));
         copy_point(e, point, out);
         1
     })
@@ -261,8 +291,16 @@ pub fn closest_on_segment(
     e.with_stack(0x24, |e, locals| {
         let slot = |i: u32| locals.byte_add(0xc * i).cast::<NiPoint3>();
         let (direction, offset, projection) = (slot(0), slot(1), slot(2));
-        typed_call!(FAMILY, 0x0043_9ef0, subtract(e, end, direction, start));
-        typed_call!(FAMILY, 0x0043_9ef0, subtract(e, point, offset, start));
+        typed_call!(
+            FAMILY,
+            0x0043_9ef0,
+            super::point::subtract(e, end, direction, start)
+        );
+        typed_call!(
+            FAMILY,
+            0x0043_9ef0,
+            super::point::subtract(e, point, offset, start)
+        );
         let along = dot(e, offset, direction);
         // FCOMP 0.0; TEST AH,1; JP: to `start` when not above zero (a NaN goes on).
         if along <= 0.0 {
@@ -276,8 +314,12 @@ pub fn closest_on_segment(
         }
         // One operation on two floats: plain `f32`.
         let ratio = along / squared;
-        let s = typed_call!(FAMILY, 0x004a_3760, scaled(e, projection, ratio, direction));
-        typed_call!(FAMILY, 0x0043_9e90, add(e, start, out, s));
+        let s = typed_call!(
+            FAMILY,
+            0x004a_3760,
+            super::point::scaled(e, projection, ratio, direction)
+        );
+        typed_call!(FAMILY, 0x0043_9e90, super::point::add(e, start, out, s));
         out
     })
 }
@@ -369,9 +411,17 @@ pub fn crossing_at(
     e.with_stack(0x24, |e, locals| {
         let slot = |i: u32| locals.byte_add(0xc * i).cast::<NiPoint3>();
         let (direction, along, point) = (slot(0), slot(1), slot(2));
-        typed_call!(FAMILY, 0x0043_9ef0, subtract(e, p2, direction, p1));
-        let s = typed_call!(FAMILY, 0x004a_3760, scaled(e, along, t, direction));
-        let p = typed_call!(FAMILY, 0x0043_9e90, add(e, p1, point, s));
+        typed_call!(
+            FAMILY,
+            0x0043_9ef0,
+            super::point::subtract(e, p2, direction, p1)
+        );
+        let s = typed_call!(
+            FAMILY,
+            0x004a_3760,
+            super::point::scaled(e, along, t, direction)
+        );
+        let p = typed_call!(FAMILY, 0x0043_9e90, super::point::add(e, p1, point, s));
         copy_point(e, p, out);
     });
     true

@@ -15,10 +15,7 @@
 use super::layout::{
     NavMesh, NavMeshInfo, PathingLocation, PathingLocationImage, SimpleArray, SimpleArrayImage,
 };
-use super::{
-    arrays, copy_point, double_global, float, float_global, location, low_word, navmesh, point,
-    real, search, FAMILY,
-};
+use super::{copy_point, double_global, float, float_global, low_word, real, FAMILY};
 use crate::culling::layout::{NiPoint3, NiPoint3Image};
 use crate::image;
 use crate::native::{float_precision, to_float, Real};
@@ -174,12 +171,12 @@ fn build_no_mesh_path(
     typed_call!(
         FAMILY,
         0x006d_cce0,
-        location::assign(e, goal, request.at(RayCastPathRequest::goal_location))
+        super::location::assign(e, goal, request.at(RayCastPathRequest::goal_location))
     );
     typed_call!(
         FAMILY,
         0x006d_cce0,
-        location::assign(e, start, request.at(RayCastPathRequest::start_location))
+        super::location::assign(e, start, request.at(RayCastPathRequest::start_location))
     );
 
     // The larger horizontal extent of goal - start.
@@ -188,7 +185,7 @@ fn build_no_mesh_path(
     typed_call!(
         FAMILY,
         0x0043_9ef0,
-        point::subtract(
+        super::point::subtract(
             e,
             Ptr::<NiPoint3>::new(to),
             Ptr::<NiPoint3>::new(l(0x30)),
@@ -196,9 +193,9 @@ fn build_no_mesh_path(
         )
     );
     let dy = f32::from_bits(e.mem.u32(l(0x30) + 4));
-    let abs_y = typed_call!(FAMILY, 0x0040_8840, point::abs(e, dy));
+    let abs_y = typed_call!(FAMILY, 0x0040_8840, super::point::abs(e, dy));
     let dx = f32::from_bits(e.mem.u32(l(0x30)));
-    let abs_x = typed_call!(FAMILY, 0x0040_8840, point::abs(e, dx));
+    let abs_x = typed_call!(FAMILY, 0x0040_8840, super::point::abs(e, dx));
     let extent = typed_call!(
         crate::draw_f::FAMILY,
         0x0040_4010,
@@ -235,7 +232,7 @@ fn build_no_mesh_path(
     typed_call!(
         FAMILY,
         0x0043_9e90,
-        point::add(
+        super::point::add(
             e,
             Ptr::<NiPoint3>::new(to),
             Ptr::<NiPoint3>::new(l(0xfc)),
@@ -263,7 +260,7 @@ fn build_no_mesh_path(
     typed_call!(
         FAMILY,
         0x0043_9ef0,
-        point::subtract(
+        super::point::subtract(
             e,
             Ptr::<NiPoint3>::new(l(0x18)),
             Ptr::<NiPoint3>::new(l(0x114)),
@@ -283,7 +280,7 @@ fn build_no_mesh_path(
     typed_call!(
         FAMILY,
         0x0043_9e90,
-        point::add(
+        super::point::add(
             e,
             Ptr::<NiPoint3>::new(l(0x18)),
             Ptr::<NiPoint3>::new(l(0x12c)),
@@ -313,15 +310,15 @@ fn build_no_mesh_path(
 
     // Both ends under water: one cast between them.
     let mut under_water = false;
-    if typed_call!(FAMILY, 0x006d_d4f0, location::cell(e, start)) != 0
-        && typed_call!(FAMILY, 0x006d_d4f0, location::cell(e, goal)) != 0
+    if typed_call!(FAMILY, 0x006d_d4f0, super::location::cell(e, start)) != 0
+        && typed_call!(FAMILY, 0x006d_d4f0, super::location::cell(e, goal)) != 0
     {
         let from = position(e, start.addr(), l(0x138));
-        let cell = typed_call!(FAMILY, 0x006d_d4f0, location::cell(e, start));
+        let cell = typed_call!(FAMILY, 0x006d_d4f0, super::location::cell(e, start));
         let water = e.call(WATER_HEIGHT, &args![cell]).f64();
         if f64::from(e.mem.f32(from + 8)) < water {
             let to = position(e, goal.addr(), l(0x144));
-            let cell = typed_call!(FAMILY, 0x006d_d4f0, location::cell(e, goal));
+            let cell = typed_call!(FAMILY, 0x006d_d4f0, super::location::cell(e, goal));
             let water = e.call(WATER_HEIGHT, &args![cell]).f64();
             under_water = f64::from(e.mem.f32(to + 8)) < water;
         }
@@ -401,7 +398,7 @@ fn add_edge_nodes(
     if !typed_call!(
         FAMILY,
         0x0069_ad00,
-        navmesh::resolve(e, Ptr::<NavMeshInfo>::new(info), Ptr::new(l(0x38)))
+        super::navmesh::resolve(e, Ptr::<NavMeshInfo>::new(info), Ptr::new(l(0x38)))
     ) {
         typed_call!(
             crate::dispatch::FAMILY,
@@ -426,7 +423,7 @@ fn add_edge_nodes(
     typed_call!(
         FAMILY,
         0x0055_8220,
-        navmesh::center(
+        super::navmesh::center(
             e,
             Ptr::<NavMesh>::new(mesh),
             Ptr::<NiPoint3>::new(l(0x5c)),
@@ -437,7 +434,7 @@ fn add_edge_nodes(
     typed_call!(
         FAMILY,
         0x0043_9ef0,
-        point::subtract(
+        super::point::subtract(
             e,
             Ptr::<NiPoint3>::new(l(0x5c)),
             Ptr::<NiPoint3>::new(l(0x198)),
@@ -457,7 +454,7 @@ fn add_edge_nodes(
     typed_call!(
         FAMILY,
         0x0063_c8a0,
-        point::add_to(
+        super::point::add_to(
             e,
             Ptr::<NiPoint3>::new(l(0x68)),
             Ptr::<NiPoint3>::new(l(0x1a4))
@@ -465,16 +462,14 @@ fn add_edge_nodes(
     );
     let triangle = e.mem.u16(l(0x4c));
     let info = e.mem.u32(l(0x50));
-    typed_call!(
-        FAMILY,
+    e.call(
         0x006d_d010,
-        location::new_in_triangle(
-            e,
+        &args![
             Ptr::<PathingLocation>::new(l(0x90)),
             l(0x68),
             info,
             triangle
-        )
+        ],
     );
     let nodes = path.at(RayCastPath::nodes);
     e.call(
@@ -483,11 +478,7 @@ fn add_edge_nodes(
     );
     e.call(NODES_ADD, &args![nodes, l(0x90)]);
     let last = e.call(NODES_LAST, &args![nodes]).u32();
-    typed_call!(
-        FAMILY,
-        0x006d_d6f0,
-        location::resolve_info(e, Ptr::<PathingLocation>::new(last), 0)
-    );
+    e.call(0x006d_d6f0, &args![Ptr::<PathingLocation>::new(last), 0]);
     e.set(path, RayCastPath::result, RCP_SUCCESS);
     e.call(LOCATION_DESTROY, &args![l(0x90)]);
     typed_call!(
@@ -528,12 +519,12 @@ pub fn construct(e: &mut Engine, this: Ptr<PathingSearchRayCast>) -> Ptr<Pathing
     typed_call!(
         FAMILY,
         0x006d_cbb0,
-        location::new(e, this.at(PathingSearchRayCast::start_location))
+        super::location::new(e, this.at(PathingSearchRayCast::start_location))
     );
     typed_call!(
         FAMILY,
         0x006d_cbb0,
-        location::new(e, this.at(PathingSearchRayCast::goal_location))
+        super::location::new(e, this.at(PathingSearchRayCast::goal_location))
     );
     typed_call!(
         leaf::FAMILY,
@@ -621,7 +612,7 @@ pub fn build_path(
     let radius = to_float(typed_call!(
         FAMILY,
         0x0069_ef80,
-        search::request_radius(e, initial)
+        super::search::request_radius(e, initial)
     ));
     let radius = typed_call!(
         crate::draw_f::FAMILY,
@@ -640,7 +631,7 @@ pub fn build_path(
                 typed_call!(
                     FAMILY,
                     0x006d_cce0,
-                    location::assign(e, goal, request.at(RayCastPathRequest::goal_location))
+                    super::location::assign(e, goal, request.at(RayCastPathRequest::goal_location))
                 );
                 typed_call!(FAMILY, 0x006e_7230, edge_bounds(e, this, edges));
             }
@@ -711,13 +702,21 @@ pub fn build_cache(e: &mut Engine, this: Ptr<PathingSearchRayCast>) {
         );
         let request = e.get(this, PathingSearchRayCast::request);
         let origin = e.call(REQUEST_ORIGIN, &args![request]).u32();
-        let cell = typed_call!(FAMILY, 0x006d_d4f0, location::cell(e, Ptr::new(origin)));
+        let cell = typed_call!(
+            FAMILY,
+            0x006d_d4f0,
+            super::location::cell(e, Ptr::new(origin))
+        );
         let world = e.call(CELL_HAVOK_WORLD, &args![cell]).u32();
         e.call(WORLD_LOCK, &args![world]);
         let inner = e.call(WORLD_INNER, &args![world]).u32();
         let object = e.call(WORD_AT_58, &args![inner]).u32();
         let size = e.vcall(object, 0x60, &args![]).u32();
-        let cache = typed_call!(FAMILY, 0x006e_7620, search::thread_heap_alloc(e, size, 0));
+        let cache = typed_call!(
+            FAMILY,
+            0x006e_7620,
+            super::search::thread_heap_alloc(e, size, 0)
+        );
         e.set(this, PathingSearchRayCast::cache, Ptr::new(cache));
         let inner = e.call(WORLD_INNER, &args![world]).u32();
         let object = e.call(WORD_AT_58, &args![inner]).u32();
@@ -744,7 +743,11 @@ pub fn free_cache(e: &mut Engine, this: Ptr<PathingSearchRayCast>) {
 pub fn init_ray_casts(e: &mut Engine, this: Ptr<PathingSearchRayCast>) -> bool {
     let request = e.get(this, PathingSearchRayCast::request);
     let origin = e.call(REQUEST_ORIGIN, &args![request]).u32();
-    let cell = typed_call!(FAMILY, 0x006d_d4f0, location::cell(e, Ptr::new(origin)));
+    let cell = typed_call!(
+        FAMILY,
+        0x006d_d4f0,
+        super::location::cell(e, Ptr::new(origin))
+    );
     if cell == 0 {
         return false;
     }
@@ -828,7 +831,7 @@ pub fn stepped_cast(e: &mut Engine, this: Ptr<PathingSearchRayCast>, start: Ptr,
         typed_call!(
             FAMILY,
             0x0043_9ef0,
-            point::subtract(e, end.cast(), Ptr::<NiPoint3>::new(l(0x38)), start.cast())
+            super::point::subtract(e, end.cast(), Ptr::<NiPoint3>::new(l(0x38)), start.cast())
         );
         let length = e.call(UNITIZE, &args![l(0x38)]).f32();
         e.mem.set_f32(l(0x2c), length);
@@ -863,7 +866,7 @@ pub fn stepped_cast(e: &mut Engine, this: Ptr<PathingSearchRayCast>, start: Ptr,
             typed_call!(
                 FAMILY,
                 0x0043_9e90,
-                point::add(
+                super::point::add(
                     e,
                     Ptr::<NiPoint3>::new(l(0x10)),
                     Ptr::<NiPoint3>::new(l(0x54)),
@@ -902,7 +905,11 @@ pub fn stepped_cast(e: &mut Engine, this: Ptr<PathingSearchRayCast>, start: Ptr,
         } else {
             float(real::<f64>(a) - real::<f64>(b))
         };
-        let height = f64::from(typed_call!(FAMILY, 0x0040_8840, point::abs(e, difference)));
+        let height = f64::from(typed_call!(
+            FAMILY,
+            0x0040_8840,
+            super::point::abs(e, difference)
+        ));
         let limit = double_global(e, MAX_HEIGHT_DIFFERENCE);
         height < limit
     })
@@ -1012,7 +1019,7 @@ pub fn remove_edge(e: &mut Engine, this: Ptr<SimpleArray>, index: u32, shrink: b
         && typed_call!(
             FAMILY,
             0x006f_3170,
-            search::smoother_array_should_shrink(e, this)
+            super::search::smoother_array_should_shrink(e, this)
         )
     {
         let capacity = e.call(SHRUNK_CAPACITY, &args![this]).u32();
@@ -1021,7 +1028,7 @@ pub fn remove_edge(e: &mut Engine, this: Ptr<SimpleArray>, index: u32, shrink: b
         typed_call!(
             FAMILY,
             0x006d_0730,
-            arrays::move_0730(e, this.cast(), buffer, old, index)
+            super::arrays::move_0730(e, this.cast(), buffer, old, index)
         );
         let old = e.get(this, SimpleArray::data);
         e.call(EDGES_DESTROY, &args![this, old.wrapping_add(offset), 1u32]);
@@ -1030,7 +1037,7 @@ pub fn remove_edge(e: &mut Engine, this: Ptr<SimpleArray>, index: u32, shrink: b
         typed_call!(
             FAMILY,
             0x006d_0730,
-            arrays::move_0730(
+            super::arrays::move_0730(
                 e,
                 this.cast(),
                 buffer.wrapping_add(offset),
@@ -1038,7 +1045,7 @@ pub fn remove_edge(e: &mut Engine, this: Ptr<SimpleArray>, index: u32, shrink: b
                 size.wrapping_sub(1)
             )
         );
-        typed_call!(FAMILY, 0x006a_8500, search::free_data(e, this));
+        typed_call!(FAMILY, 0x006a_8500, super::search::free_data(e, this));
         e.set(this, SimpleArray::data, buffer);
         e.set(this, SimpleArray::capacity, capacity);
     } else {
@@ -1052,7 +1059,7 @@ pub fn remove_edge(e: &mut Engine, this: Ptr<SimpleArray>, index: u32, shrink: b
         typed_call!(
             FAMILY,
             0x006d_0730,
-            arrays::move_0730(
+            super::arrays::move_0730(
                 e,
                 this.cast(),
                 buffer.wrapping_add(offset),

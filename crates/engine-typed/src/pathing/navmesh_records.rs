@@ -3,7 +3,7 @@
 //! [`super::triangle`]'s), and the extra edge info removal with its triangle repairs.
 
 use super::layout::NavMesh;
-use super::{navmesh, search, triangle, FAMILY};
+use super::FAMILY;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
@@ -32,7 +32,7 @@ pub fn get_save_parent_cell(e: &mut Engine, this: Ptr) -> u32 {
 /// read again after the assignment as the exe does (releasing the last reference can clear it).
 pub fn info_get_mesh(e: &mut Engine, this: Ptr, result: Ptr) -> bool {
     let mesh = e.mem.u32(this.addr() + INFO_NAV_MESH);
-    typed_call!(FAMILY, 0x0069_0890, navmesh::hold(e, result, mesh));
+    typed_call!(FAMILY, 0x0069_0890, super::navmesh::hold(e, result, mesh));
     e.mem.u32(this.addr() + INFO_NAV_MESH) != 0
 }
 
@@ -62,43 +62,67 @@ pub fn delete_extra_edge_info(e: &mut Engine, this: Ptr<NavMesh>, index: u16) {
     typed_call!(
         FAMILY,
         0x0069_1c90,
-        search::remove_entries_12(e, infos, u32::from(index), 1u32)
+        super::search::remove_entries_12(e, infos, u32::from(index), 1u32)
     );
     let triangles = this.at(NavMesh::triangles);
     let count: u32 = typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, triangles));
     let mut t = 0u32;
     while t < count {
-        let tri: Ptr<_> = typed_call!(FAMILY, 0x0055_8dd0, navmesh::triangle_at(e, triangles, t));
-        if typed_call!(FAMILY, 0x0069_0e10, triangle::has_edge_info(e, tri)) {
+        let tri: Ptr<_> = typed_call!(
+            FAMILY,
+            0x0055_8dd0,
+            super::navmesh::triangle_at(e, triangles, t)
+        );
+        if typed_call!(FAMILY, 0x0069_0e10, super::triangle::has_edge_info(e, tri)) {
             let mut edge = 0u32;
             while edge < 3 {
-                let tri: Ptr<_> =
-                    typed_call!(FAMILY, 0x0055_8dd0, navmesh::triangle_at(e, triangles, t));
-                let has: bool = typed_call!(FAMILY, 0x0068_f1d0, navmesh::edge_flag(e, tri, edge));
+                let tri: Ptr<_> = typed_call!(
+                    FAMILY,
+                    0x0055_8dd0,
+                    super::navmesh::triangle_at(e, triangles, t)
+                );
+                let has: bool =
+                    typed_call!(FAMILY, 0x0068_f1d0, super::navmesh::edge_flag(e, tri, edge));
                 if has {
-                    let tri: Ptr<_> =
-                        typed_call!(FAMILY, 0x0055_8dd0, navmesh::triangle_at(e, triangles, t));
-                    let slot: u16 =
-                        typed_call!(FAMILY, 0x0068_f2c0, navmesh::link(e, tri, edge as i32));
+                    let tri: Ptr<_> = typed_call!(
+                        FAMILY,
+                        0x0055_8dd0,
+                        super::navmesh::triangle_at(e, triangles, t)
+                    );
+                    let slot: u16 = typed_call!(
+                        FAMILY,
+                        0x0068_f2c0,
+                        super::navmesh::link(e, tri, edge as i32)
+                    );
                     if slot == index {
-                        let tri: Ptr<_> =
-                            typed_call!(FAMILY, 0x0055_8dd0, navmesh::triangle_at(e, triangles, t));
-                        typed_call!(FAMILY, 0x0069_0790, triangle::clear_edge_info(e, tri, edge));
+                        let tri: Ptr<_> = typed_call!(
+                            FAMILY,
+                            0x0055_8dd0,
+                            super::navmesh::triangle_at(e, triangles, t)
+                        );
+                        typed_call!(
+                            FAMILY,
+                            0x0069_0790,
+                            super::triangle::clear_edge_info(e, tri, edge)
+                        );
                     } else {
-                        let _: Ptr<_> =
-                            typed_call!(FAMILY, 0x0055_8dd0, navmesh::triangle_at(e, triangles, t));
+                        let _: Ptr<_> = typed_call!(
+                            FAMILY,
+                            0x0055_8dd0,
+                            super::navmesh::triangle_at(e, triangles, t)
+                        );
                         let size: u32 =
                             typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, infos));
                         if slot as u32 == size {
                             let tri: Ptr<_> = typed_call!(
                                 FAMILY,
                                 0x0055_8dd0,
-                                navmesh::triangle_at(e, triangles, t)
+                                super::navmesh::triangle_at(e, triangles, t)
                             );
                             typed_call!(
                                 FAMILY,
                                 0x0069_0e30,
-                                triangle::set_edge_info(e, tri, edge, index)
+                                super::triangle::set_edge_info(e, tri, edge, index)
                             );
                         }
                     }

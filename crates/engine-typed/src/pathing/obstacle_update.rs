@@ -7,7 +7,7 @@ use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
 
-use super::{obstacle_manager, point, FAMILY};
+use super::FAMILY;
 
 /// Callees.
 const CRITICAL_SECTION_ENTER: u32 = 0x0045_38a0;
@@ -199,56 +199,56 @@ pub fn update(e: &mut Engine, this: Ptr) {
                 typed_call!(
                     FAMILY,
                     0x006c_47e0,
-                    obstacle_manager::handle_queued_refs_to_remove(e, this)
+                    super::obstacle_manager::handle_queued_refs_to_remove(e, this)
                 );
                 typed_call!(
                     FAMILY,
                     0x006c_45e0,
-                    obstacle_manager::handle_queued_refs_to_add(e, this)
+                    super::obstacle_manager::handle_queued_refs_to_add(e, this)
                 );
                 typed_call!(
                     FAMILY,
                     0x006c_4fb0,
-                    obstacle_manager::handle_doors_to_remove(e, this)
+                    super::obstacle_manager::handle_doors_to_remove(e, this)
                 );
                 typed_call!(
                     FAMILY,
                     0x006c_5190,
-                    obstacle_manager::handle_doors_to_add(e, this)
+                    super::obstacle_manager::handle_doors_to_add(e, this)
                 );
                 typed_call!(
                     FAMILY,
                     0x006c_4970,
-                    obstacle_manager::disable_queued_navmeshes(e, this)
+                    super::obstacle_manager::disable_queued_navmeshes(e, this)
                 );
                 typed_call!(
                     FAMILY,
                     0x006c_4900,
-                    obstacle_manager::enable_queued_navmeshes(e, this)
+                    super::obstacle_manager::enable_queued_navmeshes(e, this)
                 );
                 if e.mem.u8(manager + B_UPDATE_ALL_OBSTACLES) != 0 {
                     typed_call!(
                         FAMILY,
                         0x006c_4c30,
-                        obstacle_manager::reregister_all(e, this)
+                        super::obstacle_manager::reregister_all(e, this)
                     );
                     e.mem.set_u8(manager + B_UPDATE_ALL_OBSTACLES, 0);
                 } else {
                     typed_call!(
                         FAMILY,
                         0x006c_4ad0,
-                        obstacle_manager::drain_remove_queue(e, this)
+                        super::obstacle_manager::drain_remove_queue(e, this)
                     );
                     typed_call!(
                         FAMILY,
                         0x006c_49e0,
-                        obstacle_manager::drain_add_queue(e, this)
+                        super::obstacle_manager::drain_add_queue(e, this)
                     );
                 }
                 typed_call!(
                     FAMILY,
                     0x006c_4d30,
-                    obstacle_manager::reregister_moved(e, this)
+                    super::obstacle_manager::reregister_moved(e, this)
                 );
                 let processed = typed_call!(FAMILY, 0x006c_3920, processed_task_count(e, this));
                 let background = typed_call!(FAMILY, 0x006c_3970, background_task_count(e, this));
@@ -282,7 +282,7 @@ pub fn update(e: &mut Engine, this: Ptr) {
                 typed_call!(
                     FAMILY,
                     0x006c_4ec0,
-                    obstacle_manager::hand_tasks_on(e, this)
+                    super::obstacle_manager::hand_tasks_on(e, this)
                 );
                 path_manager_call(e, PATH_MANAGER_FINISH);
                 e.mem.set_u32(manager + E_STATE, 0);
@@ -326,7 +326,7 @@ pub fn run_update_cycle(e: &mut Engine, this: Ptr) {
     typed_call!(
         FAMILY,
         0x006c_4ec0,
-        obstacle_manager::hand_tasks_on(e, this)
+        super::obstacle_manager::hand_tasks_on(e, this)
     );
     wait_for_tasks(e, this);
     typed_call!(FAMILY, 0x006c_3ba0, reconnect_portals(e, this));
@@ -335,37 +335,37 @@ pub fn run_update_cycle(e: &mut Engine, this: Ptr) {
     typed_call!(
         FAMILY,
         0x006c_47e0,
-        obstacle_manager::handle_queued_refs_to_remove(e, this)
+        super::obstacle_manager::handle_queued_refs_to_remove(e, this)
     );
     typed_call!(
         FAMILY,
         0x006c_45e0,
-        obstacle_manager::handle_queued_refs_to_add(e, this)
+        super::obstacle_manager::handle_queued_refs_to_add(e, this)
     );
     typed_call!(
         FAMILY,
         0x006c_4c30,
-        obstacle_manager::reregister_all(e, this)
+        super::obstacle_manager::reregister_all(e, this)
     );
     typed_call!(
         FAMILY,
         0x006c_4d30,
-        obstacle_manager::reregister_moved(e, this)
+        super::obstacle_manager::reregister_moved(e, this)
     );
     typed_call!(
         FAMILY,
         0x006c_4fb0,
-        obstacle_manager::handle_doors_to_remove(e, this)
+        super::obstacle_manager::handle_doors_to_remove(e, this)
     );
     typed_call!(
         FAMILY,
         0x006c_5190,
-        obstacle_manager::handle_doors_to_add(e, this)
+        super::obstacle_manager::handle_doors_to_add(e, this)
     );
     typed_call!(
         FAMILY,
         0x006c_4ec0,
-        obstacle_manager::hand_tasks_on(e, this)
+        super::obstacle_manager::hand_tasks_on(e, this)
     );
     wait_for_tasks(e, this);
     typed_call!(FAMILY, 0x006c_3ba0, reconnect_portals(e, this));
@@ -530,13 +530,13 @@ fn ends_are_close(e: &mut Engine, first: u32, second: u32, difference: u32, limi
     let difference = typed_call!(
         FAMILY,
         0x0043_9ef0,
-        point::subtract(e, Ptr::new(first), Ptr::new(difference), Ptr::new(second))
+        super::point::subtract(e, Ptr::new(first), Ptr::new(difference), Ptr::new(second))
     )
     .addr();
     let squared = typed_call!(
         FAMILY,
         0x0059_5c80,
-        point::length_xy_squared(e, Ptr::new(difference))
+        super::point::length_xy_squared(e, Ptr::new(difference))
     );
     squared < limit
 }

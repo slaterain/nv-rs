@@ -6,7 +6,6 @@
 //! No float maths: the one float moved (the time stamp's `-FLT_MAX`) is a load and a sign flip.
 
 use super::layout::{CombatCoverLocation, PathingCoverLocation};
-use super::pathfind_cover::combat_cover_location_destruct;
 use super::FAMILY;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
@@ -102,7 +101,11 @@ pub fn combat_cover_location_scalar_deleting_dtor(
     this: Ptr<CombatCoverLocation>,
     flags: u32,
 ) -> Ptr<CombatCoverLocation> {
-    typed_call!(FAMILY, 0x006d_33a0, combat_cover_location_destruct(e, this));
+    typed_call!(
+        FAMILY,
+        0x006d_33a0,
+        super::pathfind_cover::combat_cover_location_destruct(e, this)
+    );
     if flags & 1 != 0 {
         e.call(MEMORY_FREE, &args![this]);
     }

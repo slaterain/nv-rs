@@ -6,7 +6,7 @@ use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
 
-use super::{point, FAMILY};
+use super::FAMILY;
 
 /// Callees.
 const ARRAY_ADD: u32 = 0x007c_b2e0;
@@ -112,7 +112,7 @@ fn float_to_int(e: &mut Engine, value: f32) -> i32 {
 
 /// `fabs` (`00408840`) of a `float`.
 fn float_abs(e: &mut Engine, value: f32) -> f32 {
-    typed_call!(FAMILY, 0x0040_8840, point::abs(e, value))
+    typed_call!(FAMILY, 0x0040_8840, super::point::abs(e, value))
 }
 
 /// Copies the three words of a point (`NiPoint3`) from `from` to `to`.
@@ -322,7 +322,7 @@ pub fn point_in_obstacle_box(
         typed_call!(
             FAMILY,
             0x0043_9ef0,
-            point::subtract(e, Ptr::new(point_arg), Ptr::new(relative), Ptr::new(center))
+            super::point::subtract(e, Ptr::new(point_arg), Ptr::new(relative), Ptr::new(center))
         );
         e.call(POINT_TIMES_MATRIX, &args![local, relative, orientation]);
         let (x, y, z) = (e.mem.f32(local), e.mem.f32(local + 4), e.mem.f32(local + 8));
@@ -458,14 +458,14 @@ pub fn prepare_obstacle(e: &mut Engine, data: u32) -> bool {
             let negated = typed_call!(
                 FAMILY,
                 0x004a_0bd0,
-                point::negated(e, Ptr::new(u), Ptr::new(at(0x144)))
+                super::point::negated(e, Ptr::new(u), Ptr::new(at(0x144)))
             )
             .addr();
             copy_point(e, u, negated);
             let negated = typed_call!(
                 FAMILY,
                 0x004a_0bd0,
-                point::negated(e, Ptr::new(v), Ptr::new(at(0x150)))
+                super::point::negated(e, Ptr::new(v), Ptr::new(at(0x150)))
             )
             .addr();
             copy_point(e, v, negated);
@@ -477,7 +477,7 @@ pub fn prepare_obstacle(e: &mut Engine, data: u32) -> bool {
         let negated = typed_call!(
             FAMILY,
             0x004a_0bd0,
-            point::negated(e, Ptr::new(cross), Ptr::new(at(0x168)))
+            super::point::negated(e, Ptr::new(cross), Ptr::new(at(0x168)))
         )
         .addr();
         copy_point(e, v, negated);
@@ -546,7 +546,7 @@ pub fn prepare_obstacle(e: &mut Engine, data: u32) -> bool {
             let moved = typed_call!(
                 FAMILY,
                 0x0043_9e90,
-                point::add(e, Ptr::new(rotated), Ptr::new(at(0x350)), Ptr::new(center))
+                super::point::add(e, Ptr::new(rotated), Ptr::new(at(0x350)), Ptr::new(center))
             )
             .addr();
             copy_point(e, corners_world + 12 * index, moved);
@@ -567,7 +567,7 @@ pub fn prepare_obstacle(e: &mut Engine, data: u32) -> bool {
                     let offset = typed_call!(
                         FAMILY,
                         0x0043_9ef0,
-                        point::subtract(
+                        super::point::subtract(
                             e,
                             Ptr::new(world),
                             Ptr::new(at(difference)),
@@ -643,7 +643,7 @@ pub fn refresh_obstacle(e: &mut Engine, slot: u32) {
         typed_call!(
             FAMILY,
             0x0043_9ef0,
-            point::subtract(e, Ptr::new(maximum), Ptr::new(size), Ptr::new(minimum))
+            super::point::subtract(e, Ptr::new(maximum), Ptr::new(size), Ptr::new(minimum))
         );
         let (x, y, z) = (e.mem.f32(size), e.mem.f32(size + 4), e.mem.f32(size + 8));
         let minimum_height = e.global::<f32>(OBSTACLE_MIN_HEIGHT);

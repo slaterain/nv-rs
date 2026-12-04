@@ -5,7 +5,7 @@ use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
 
-use super::{manager_arrays, obstacle_data, obstacle_listeners, obstacle_task, FAMILY};
+use super::FAMILY;
 
 /// Callees.
 const NI_POINTER_INIT: u32 = 0x0063_3c90;
@@ -160,7 +160,7 @@ fn queue_operation(e: &mut Engine, this: Ptr, nav_mesh_info: u32, obstacle: u32,
     let task = typed_call!(
         FAMILY,
         0x006c_5ef0,
-        obstacle_task::task_for_navmesh(e, this, nav_mesh_info)
+        super::obstacle_task::task_for_navmesh(e, this, nav_mesh_info)
     );
     e.call(
         OBSTACLE_TASK_ADD_OPERATION,
@@ -205,7 +205,7 @@ fn queue_overlapping_navmeshes(e: &mut Engine, this: Ptr, obstacle: u32, operati
         typed_call!(
             FAMILY,
             0x006c_6ce0,
-            manager_arrays::navmesh_holder_array_dtor(e, Ptr::new(found))
+            super::manager_arrays::navmesh_holder_array_dtor(e, Ptr::new(found))
         );
     });
 }
@@ -358,7 +358,7 @@ pub fn replace_reference_obstacles(e: &mut Engine, this: Ptr, form_id: u32, othe
             typed_call!(
                 FAMILY,
                 0x006c_1e00,
-                obstacle_listeners::unregister_listeners(e, this, rigid_body)
+                super::obstacle_listeners::unregister_listeners(e, this, rigid_body)
             );
             let rigid_body = rigid_body_of(e, obstacle);
             e.call(
@@ -406,7 +406,7 @@ pub fn replace_reference_obstacles(e: &mut Engine, this: Ptr, form_id: u32, othe
             typed_call!(
                 FAMILY,
                 0x006c_1d60,
-                obstacle_listeners::register_listeners(e, this, rigid_body)
+                super::obstacle_listeners::register_listeners(e, this, rigid_body)
             );
             pointer_release(e, obstacle);
             index += 1;
@@ -436,7 +436,7 @@ pub fn collect_node_obstacles(e: &mut Engine, node: u32, array: u32) -> bool {
                 let created: Ptr = typed_call!(
                     FAMILY,
                     0x006c_23c0,
-                    obstacle_data::obstacle_data_new(e, memory)
+                    super::obstacle_data::obstacle_data_new(e, memory)
                 );
                 created.addr()
             } else {
@@ -569,7 +569,7 @@ pub fn remove_obstacle_for_reference(e: &mut Engine, this: Ptr, reference: u32) 
                 typed_call!(
                     FAMILY,
                     0x006c_1e00,
-                    obstacle_listeners::unregister_listeners(e, this, rigid_body)
+                    super::obstacle_listeners::unregister_listeners(e, this, rigid_body)
                 );
                 index += 1;
             }

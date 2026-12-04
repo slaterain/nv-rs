@@ -3,7 +3,7 @@
 //! array's add-slot and clear, and the `RET 0x10` stub `006ced60`.
 
 use super::layout::SimpleArray;
-use super::{arrays, navmesh, search, FAMILY};
+use super::FAMILY;
 use engine_core::ptr::Ptr;
 use engine_core::{args, typed_call, Engine};
 
@@ -43,21 +43,26 @@ pub fn ret_true(
 // Typed from 006ced70
 /// The first element of a `BSSimpleArray<ParentSpaceNode>` (`006a1440`).
 pub fn first_space(e: &mut Engine, this: Ptr<SimpleArray>) -> u32 {
-    typed_call!(FAMILY, 0x006a_1440, navmesh::entry_12(e, this, 0))
+    typed_call!(FAMILY, 0x006a_1440, super::navmesh::entry_12(e, this, 0))
 }
 
 // Typed from 006ced90
 /// The last element of a `BSSimpleArray<ParentSpaceNode>` (`006a1440`).
 pub fn last_space(e: &mut Engine, this: Ptr<SimpleArray>) -> u32 {
     let last = e.get(this, SimpleArray::size).wrapping_sub(1);
-    typed_call!(FAMILY, 0x006a_1440, navmesh::entry_12(e, this, last))
+    typed_call!(FAMILY, 0x006a_1440, super::navmesh::entry_12(e, this, last))
 }
 
 // Typed from 006cedb0
 /// The last element of a `BSSimpleArray<TeleportLink>` (`00558dd0`).
 pub fn last_link(e: &mut Engine, this: Ptr<SimpleArray>) -> u32 {
     let last = e.get(this, SimpleArray::size).wrapping_sub(1);
-    typed_call!(FAMILY, 0x0055_8dd0, navmesh::triangle_at(e, this, last)).addr()
+    typed_call!(
+        FAMILY,
+        0x0055_8dd0,
+        super::navmesh::triangle_at(e, this, last)
+    )
+    .addr()
 }
 
 // Typed from 006cedd0
@@ -127,7 +132,7 @@ pub fn reserve_spaces(e: &mut Engine, this: Ptr<SimpleArray>, count: u32) {
             typed_call!(
                 FAMILY,
                 0x006d_c590,
-                arrays::grow_dc590(e, this, count, size)
+                super::arrays::grow_dc590(e, this, count, size)
             )
         },
     );
@@ -165,7 +170,7 @@ pub fn virtual_node_add_slot(e: &mut Engine, this: Ptr<SimpleArray>) -> u32 {
             typed_call!(
                 FAMILY,
                 0x006c_fe70,
-                arrays::grow_fe70(e, this, capacity, size)
+                super::arrays::grow_fe70(e, this, capacity, size)
             );
             e.set(this, SimpleArray::capacity, capacity);
         }
@@ -186,10 +191,10 @@ fn clear_array(e: &mut Engine, this: Ptr<SimpleArray>, free: bool) {
     typed_call!(
         FAMILY,
         0x006c_fe30,
-        arrays::destruct_fe30(e, this.cast(), buffer, size)
+        super::arrays::destruct_fe30(e, this.cast(), buffer, size)
     );
     if free {
-        typed_call!(FAMILY, 0x006a_8500, search::free_data(e, this));
+        typed_call!(FAMILY, 0x006a_8500, super::search::free_data(e, this));
         e.set(this, SimpleArray::data, 0);
         e.set(this, SimpleArray::capacity, 0);
     }

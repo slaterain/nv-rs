@@ -4,10 +4,7 @@
 //! from border edges.
 
 use super::layout::{NavMesh, NavMeshTriangle};
-use super::{
-    arrays, copy_point, double_global, float, float_global, geometry, navmesh, navmesh_records,
-    point, pov, real, search, triangle, FAMILY, FLOAT_MAX,
-};
+use super::{copy_point, double_global, float, float_global, navmesh, real, FAMILY, FLOAT_MAX};
 use crate::culling::layout::NiPoint3;
 use crate::native::{float_precision, to_float, Real};
 use engine_core::ptr::Ptr;
@@ -52,8 +49,12 @@ fn corner_pointer(
     tri: Ptr<NavMeshTriangle>,
     corner: u32,
 ) -> Ptr<NiPoint3> {
-    let v = typed_call!(FAMILY, 0x0055_82d0, navmesh::vertex(e, tri, corner));
-    typed_call!(FAMILY, 0x0068_f0a0, navmesh::vertex_point(e, mesh, v))
+    let v = typed_call!(FAMILY, 0x0055_82d0, super::navmesh::vertex(e, tri, corner));
+    typed_call!(
+        FAMILY,
+        0x0068_f0a0,
+        super::navmesh::vertex_point(e, mesh, v)
+    )
 }
 
 /// The three floats at `p` as a point.
@@ -123,25 +124,25 @@ pub fn fn_00697010(
             let tri = typed_call!(
                 FAMILY,
                 0x0055_82f0,
-                navmesh::triangle(e, this, triangle as u16)
+                super::navmesh::triangle(e, this, triangle as u16)
             );
             let mut edge = 0i32;
             while edge < 3 {
-                if typed_call!(FAMILY, 0x0068_f200, navmesh::has_link(e, tri, edge)) {
+                if typed_call!(FAMILY, 0x0068_f200, super::navmesh::has_link(e, tri, edge)) {
                     edge += 1;
                     continue;
                 }
                 typed_call!(
                     FAMILY,
                     0x0068_f040,
-                    navmesh::edge_vertices(e, this, pair, triangle as u16, edge)
+                    super::navmesh::edge_vertices(e, this, pair, triangle as u16, edge)
                 );
                 let first = e.mem.u32(pair.addr());
                 let second = e.mem.u32(pair.addr() + 4);
                 let total = typed_call!(
                     FAMILY,
                     0x0043_9e90,
-                    point::add(
+                    super::point::add(
                         e,
                         Ptr::<NiPoint3>::new(first),
                         sum.cast(),
@@ -156,12 +157,12 @@ pub fn fn_00697010(
                 typed_call!(
                     FAMILY,
                     0x0043_9ef0,
-                    point::subtract(e, midpoint.cast(), difference.cast(), point.cast())
+                    super::point::subtract(e, midpoint.cast(), difference.cast(), point.cast())
                 );
                 let planar = typed_call!(
                     FAMILY,
                     0x0059_5c80,
-                    point::length_xy_squared(e, difference.cast())
+                    super::point::length_xy_squared(e, difference.cast())
                 );
                 let vertical = e.mem.f32(difference.addr() + 8);
                 let vertical_squared = vertical * vertical;
@@ -202,7 +203,11 @@ pub fn fn_00697010(
 fn circumcenter<R: Real>(e: &mut Engine, this: Ptr<NavMesh>, triangle: u16) -> (f32, f32, f32) {
     let mut vertices = [[0f32; 3]; 3];
     for (corner, slot) in vertices.iter_mut().enumerate() {
-        let tri = typed_call!(FAMILY, 0x0055_82f0, navmesh::triangle(e, this, triangle));
+        let tri = typed_call!(
+            FAMILY,
+            0x0055_82f0,
+            super::navmesh::triangle(e, this, triangle)
+        );
         let vertex = corner_pointer(e, this, tri, corner as u32);
         *slot = read_point(e, vertex);
     }
@@ -292,15 +297,22 @@ pub fn nav_mesh_find_portal_triangles(
         let tri = typed_call!(
             FAMILY,
             0x0055_82f0,
-            navmesh::triangle(e, this, triangle as u16)
+            super::navmesh::triangle(e, this, triangle as u16)
         );
-        if typed_call!(FAMILY, 0x0069_0e10, triangle::has_edge_info(e, tri)) {
+        if typed_call!(FAMILY, 0x0069_0e10, super::triangle::has_edge_info(e, tri)) {
             let mut edge = 0u32;
             while (edge as i32) < 3 {
-                if typed_call!(FAMILY, 0x0068_f1d0, navmesh::edge_flag(e, tri, edge)) {
-                    let slot = typed_call!(FAMILY, 0x0068_f2c0, navmesh::link(e, tri, edge as i32));
-                    let edge_info =
-                        typed_call!(FAMILY, 0x0069_3d30, navmesh::edge_info_at(e, this, slot));
+                if typed_call!(FAMILY, 0x0068_f1d0, super::navmesh::edge_flag(e, tri, edge)) {
+                    let slot = typed_call!(
+                        FAMILY,
+                        0x0068_f2c0,
+                        super::navmesh::link(e, tri, edge as i32)
+                    );
+                    let edge_info = typed_call!(
+                        FAMILY,
+                        0x0069_3d30,
+                        super::navmesh::edge_info_at(e, this, slot)
+                    );
                     if e.mem.u32(edge_info + EDGE_INFO_OTHER_MESH) == info.addr() {
                         e.with_stack(4, |e, entry| {
                             e.mem.set_u32(entry.addr(), triangle);
@@ -324,7 +336,7 @@ pub fn fn_00697670(e: &mut Engine, this: Ptr<NavMesh>, point: Ptr, second: Ptr) 
     typed_call!(
         FAMILY,
         0x0069_6a50,
-        navmesh::triangle_for(e, this, point.cast(), second.addr())
+        super::navmesh::triangle_for(e, this, point.cast(), second.addr())
     ) != navmesh::NO_TRIANGLE
 }
 
@@ -338,31 +350,35 @@ pub fn fn_006976a0(e: &mut Engine, this: Ptr<NavMesh>, triangle: u16, edge: i32)
     let mut info = Ptr::new(typed_call!(
         FAMILY,
         0x0068_f230,
-        navmesh::edge_info(e, this, triangle, edge)
+        super::navmesh::edge_info(e, this, triangle, edge)
     ));
     if info.is_null() {
         let index = e.with_stack(12, |e, fresh| {
-            typed_call!(FAMILY, 0x0069_23c0, arrays::element_ctor_23c0(e, fresh));
+            typed_call!(
+                FAMILY,
+                0x0069_23c0,
+                super::arrays::element_ctor_23c0(e, fresh)
+            );
             typed_call!(
                 FAMILY,
                 0x0069_1020,
-                navmesh_records::append_edge_info(e, this, fresh)
+                super::navmesh_records::append_edge_info(e, this, fresh)
             ) as u16
         });
         let tri = typed_call!(
             FAMILY,
             0x0055_8dd0,
-            navmesh::triangle_at(e, this.at(NavMesh::triangles), u32::from(triangle))
+            super::navmesh::triangle_at(e, this.at(NavMesh::triangles), u32::from(triangle))
         );
         typed_call!(
             FAMILY,
             0x0069_0e30,
-            triangle::set_edge_info(e, tri, edge as u32, index)
+            super::triangle::set_edge_info(e, tri, edge as u32, index)
         );
         info = Ptr::new(typed_call!(
             FAMILY,
             0x0068_f230,
-            navmesh::edge_info(e, this, triangle, edge)
+            super::navmesh::edge_info(e, this, triangle, edge)
         ));
     }
     e.mem.set_u32(info.addr() + EDGE_INFO_OTHER_MESH, 0);
@@ -385,7 +401,11 @@ pub fn fn_00697730(
     first_limit: f32,
     second_limit: f32,
 ) -> bool {
-    let tri = typed_call!(FAMILY, 0x0055_82f0, navmesh::triangle(e, this, triangle));
+    let tri = typed_call!(
+        FAMILY,
+        0x0055_82f0,
+        super::navmesh::triangle(e, this, triangle)
+    );
     e.with_stack(36, |e, scratch| {
         for corner in 0..3u32 {
             let vertex = corner_pointer(e, this, tri, corner);
@@ -394,7 +414,7 @@ pub fn fn_00697730(
         typed_call!(
             FAMILY,
             0x006b_9cf0,
-            pov::height_in(
+            super::pov::height_in(
                 e,
                 scratch.cast(),
                 scratch.byte_add(12).cast(),
@@ -469,7 +489,7 @@ pub fn fn_00697b70(
         typed_call!(
             FAMILY,
             0x0069_d370,
-            navmesh::grid_cell_at(e, this.at(NavMesh::grid), point.cast(), list_slot)
+            super::navmesh::grid_cell_at(e, this.at(NavMesh::grid), point.cast(), list_slot)
         );
         let list = e.mem.u32(list_slot.addr());
         if list == 0 {
@@ -481,13 +501,21 @@ pub fn fn_00697b70(
             let slot = typed_call!(
                 FAMILY,
                 0x0069_dec0,
-                search::list_element(e, Ptr::new(list), index)
+                super::search::list_element(e, Ptr::new(list), index)
             );
             let triangle = e.mem.u16(slot);
             if typed_call!(
                 FAMILY,
                 0x0069_7980,
-                navmesh::triangle_z(e, this, triangle, point.cast(), above, below, height_out)
+                super::navmesh::triangle_z(
+                    e,
+                    this,
+                    triangle,
+                    point.cast(),
+                    above,
+                    below,
+                    height_out
+                )
             ) {
                 return true;
             }
@@ -530,14 +558,14 @@ pub fn fn_00697c10(
             } else {
                 to_float(f64::from(radius) * f64::from(radius) - f64::from(x) * f64::from(x))
             };
-            let half_chord = typed_call!(FAMILY, 0x0040_19b0, point::root(e, remaining));
+            let half_chord = typed_call!(FAMILY, 0x0040_19b0, super::point::root(e, remaining));
             let y = e.call(RANDOM_FLOAT, &args![-half_chord, half_chord]).f32();
             e.mem.set_f32(offset.addr(), x);
             e.mem.set_f32(offset.addr() + 4, y);
             let candidate = typed_call!(
                 FAMILY,
                 0x0043_9e90,
-                point::add(e, offset.cast(), moved.cast(), point.cast())
+                super::point::add(e, offset.cast(), moved.cast(), point.cast())
             );
             found = typed_call!(
                 FAMILY,
@@ -552,7 +580,7 @@ pub fn fn_00697c10(
         typed_call!(
             FAMILY,
             0x0063_c8a0,
-            point::add_to(e, offset.cast(), point.cast())
+            super::point::add_to(e, offset.cast(), point.cast())
         );
         let limit = float_global(e, HEIGHT_DOWN);
         let adjusted = typed_call!(
@@ -585,7 +613,7 @@ pub fn fn_00697d40(
     let found = typed_call!(
         FAMILY,
         0x0069_6a50,
-        navmesh::triangle_for(e, this, position.cast(), 0)
+        super::navmesh::triangle_for(e, this, position.cast(), 0)
     );
     if found != navmesh::NO_TRIANGLE {
         // 0: moved point, 12: normal, 24: edge vector, 36: cross product,
@@ -598,19 +626,23 @@ pub fn fn_00697d40(
             let pair = scratch.byte_add(64);
             let mut neighbours = [0u16; 3];
             let mut neighbour_count = 0usize;
-            let tri = typed_call!(FAMILY, 0x0055_82f0, navmesh::triangle(e, this, found));
+            let tri = typed_call!(
+                FAMILY,
+                0x0055_82f0,
+                super::navmesh::triangle(e, this, found)
+            );
             let apply = |e: &mut Engine, triangle: u16, edge: i32, moved: &mut [f32; 3]| {
                 typed_call!(
                     FAMILY,
                     0x0068_f040,
-                    navmesh::edge_vertices(e, this, pair, triangle, edge)
+                    super::navmesh::edge_vertices(e, this, pair, triangle, edge)
                 );
                 let first = e.mem.u32(pair.addr());
                 let second = e.mem.u32(pair.addr() + 4);
                 let edge_distance = typed_call!(
                     FAMILY,
                     0x006b_9940,
-                    geometry::distance_to_line(
+                    super::geometry::distance_to_line(
                         e,
                         position.cast(),
                         Ptr::<NiPoint3>::new(first),
@@ -621,12 +653,12 @@ pub fn fn_00697d40(
                     typed_call!(
                         FAMILY,
                         0x0069_71e0,
-                        navmesh::plane_normal(e, this, normal.cast(), triangle)
+                        super::navmesh::plane_normal(e, this, normal.cast(), triangle)
                     );
                     let difference = typed_call!(
                         FAMILY,
                         0x0043_9ef0,
-                        point::subtract(
+                        super::point::subtract(
                             e,
                             Ptr::<NiPoint3>::new(first),
                             edge_vector.cast(),
@@ -650,15 +682,20 @@ pub fn fn_00697d40(
                     typed_call!(
                         FAMILY,
                         0x0063_c8a0,
-                        point::add_to(e, scratch.cast(), scaled)
+                        super::point::add_to(e, scratch.cast(), scaled)
                     );
                     *moved = read_point(e, scratch.cast());
                 }
             };
             for edge in 0..3i32 {
                 let mut neighbour = navmesh::NO_TRIANGLE;
-                if !typed_call!(FAMILY, 0x0068_f1d0, navmesh::edge_flag(e, tri, edge as u32)) {
-                    neighbour = typed_call!(FAMILY, 0x0068_f2c0, navmesh::link(e, tri, edge));
+                if !typed_call!(
+                    FAMILY,
+                    0x0068_f1d0,
+                    super::navmesh::edge_flag(e, tri, edge as u32)
+                ) {
+                    neighbour =
+                        typed_call!(FAMILY, 0x0068_f2c0, super::navmesh::link(e, tri, edge));
                 }
                 if neighbour != navmesh::NO_TRIANGLE {
                     neighbours[neighbour_count] = neighbour;
@@ -668,15 +705,21 @@ pub fn fn_00697d40(
                 }
             }
             for &neighbour in &neighbours[..neighbour_count] {
-                let neighbour_tri =
-                    typed_call!(FAMILY, 0x0055_82f0, navmesh::triangle(e, this, neighbour));
+                let neighbour_tri = typed_call!(
+                    FAMILY,
+                    0x0055_82f0,
+                    super::navmesh::triangle(e, this, neighbour)
+                );
                 for edge in 0..3i32 {
                     if !typed_call!(
                         FAMILY,
                         0x0068_f1d0,
-                        navmesh::edge_flag(e, neighbour_tri, edge as u32)
-                    ) && typed_call!(FAMILY, 0x0068_f2c0, navmesh::link(e, neighbour_tri, edge))
-                        == navmesh::NO_TRIANGLE
+                        super::navmesh::edge_flag(e, neighbour_tri, edge as u32)
+                    ) && typed_call!(
+                        FAMILY,
+                        0x0068_f2c0,
+                        super::navmesh::link(e, neighbour_tri, edge)
+                    ) == navmesh::NO_TRIANGLE
                     {
                         apply(e, neighbour, edge, &mut moved);
                     }

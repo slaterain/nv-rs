@@ -4,7 +4,7 @@
 //! `BuildNodePath`, the point search (`006ab670`) and `GetNodeConnections`.
 
 use super::layout::{NavMesh, Point2, SearchLocation};
-use super::{location, navmesh, point, search, FAMILY};
+use super::FAMILY;
 use crate::culling::layout::NiPoint3;
 use crate::native::to_float;
 use crate::{extra_data, forms};
@@ -115,7 +115,11 @@ pub fn is_goal_node(e: &mut Engine, this: Ptr, node: Ptr) -> bool {
     if e.mem.u8(this.addr() + HAS_GOAL_NODE) == 0 {
         return false;
     }
-    let goal: bool = typed_call!(FAMILY, 0x006a_79c0, search::is_goal(e, this.cast(), node));
+    let goal: bool = typed_call!(
+        FAMILY,
+        0x006a_79c0,
+        super::search::is_goal(e, this.cast(), node)
+    );
     goal
 }
 
@@ -146,7 +150,7 @@ fn center_into(e: &mut Engine, navmesh: u32, triangle: u16, temp: u32, to: u32) 
     let center = typed_call!(
         FAMILY,
         0x0055_8220,
-        navmesh::center(
+        super::navmesh::center(
             e,
             Ptr::<NavMesh>::new(navmesh),
             Ptr::<NiPoint3>::new(temp),
@@ -171,7 +175,7 @@ fn start_to_goal(
     let goal = typed_call!(
         FAMILY,
         0x006a_6eb0,
-        search::location_center(
+        super::search::location_center(
             e,
             Ptr::<SearchLocation>::new(this + GOAL_NODE),
             Ptr::<NiPoint3>::new(goal_temp)
@@ -181,7 +185,7 @@ fn start_to_goal(
     let start = typed_call!(
         FAMILY,
         0x006a_6eb0,
-        search::location_center(
+        super::search::location_center(
             e,
             Ptr::<SearchLocation>::new(this + START_NODE),
             Ptr::<NiPoint3>::new(start_temp)
@@ -191,7 +195,7 @@ fn start_to_goal(
     let delta = typed_call!(
         FAMILY,
         0x0043_9ef0,
-        point::subtract(
+        super::point::subtract(
             e,
             Ptr::<NiPoint3>::new(start),
             Ptr::<NiPoint3>::new(difference),
@@ -202,7 +206,7 @@ fn start_to_goal(
     to_float(f64::from(typed_call!(
         FAMILY,
         0x0045_7990,
-        point::length(e, Ptr::<NiPoint3>::new(delta))
+        super::point::length(e, Ptr::<NiPoint3>::new(delta))
     )))
     .to_bits()
 }
@@ -215,7 +219,7 @@ pub fn scrap_node_array_ctor(e: &mut Engine, this: Ptr) -> Ptr {
     typed_call!(
         FAMILY,
         0x006a_bf60,
-        search::search_node_array_new(e, this.cast())
+        super::search::search_node_array_new(e, this.cast())
     );
     e.mem.set_u32(this.addr(), SCRAP_ARRAY_VTABLE);
     let holder = e.call(CURRENT_THREAD_HEAP_HOLDER, &args![]).u32();
@@ -231,7 +235,7 @@ pub fn scrap_link_array_ctor(e: &mut Engine, this: Ptr) -> Ptr {
     typed_call!(
         FAMILY,
         0x006a_bf90,
-        search::search_link_array_new(e, this.cast())
+        super::search::search_link_array_new(e, this.cast())
     );
     e.mem.set_u32(this.addr(), SCRAP_ARRAY_SEARCH_LINK_VTABLE);
     let holder = e.call(CURRENT_THREAD_HEAP_HOLDER, &args![]).u32();
@@ -240,7 +244,7 @@ pub fn scrap_link_array_ctor(e: &mut Engine, this: Ptr) -> Ptr {
     typed_call!(
         FAMILY,
         0x006b_3f40,
-        search::init_nodes(e, this.cast(), 0, 0)
+        super::search::init_nodes(e, this.cast(), 0, 0)
     );
     this
 }
@@ -342,7 +346,7 @@ pub fn build_node_path(
         if !typed_call!(
             FAMILY,
             0x006a_9520,
-            location::is_valid(e, Ptr::<super::layout::PathingLocation>::new(goal))
+            super::location::is_valid(e, Ptr::<super::layout::PathingLocation>::new(goal))
         ) && e.call(RESOLVE_NAVMESH_INFO, &args![goal, 0u32]).u8() != 0
         {
             let holder = ebp - 0x18;
@@ -354,7 +358,7 @@ pub fn build_node_path(
             if typed_call!(
                 FAMILY,
                 0x006d_d640,
-                location::mesh_and_triangle(
+                super::location::mesh_and_triangle(
                     e,
                     Ptr::<super::layout::PathingLocation>::new(goal),
                     Ptr::new(holder),
@@ -382,7 +386,7 @@ pub fn build_node_path(
         let key = typed_call!(
             FAMILY,
             0x006a_94f0,
-            search::node_key(e, this, Ptr::new(navmesh), triangle)
+            super::search::node_key(e, this, Ptr::new(navmesh), triangle)
         );
         e.call(ADD_START_NODE, &args![this, key, start, heuristic]);
         e.call(SEARCH, &args![this, nodes, links, 0u32]).u8() != 0
@@ -423,7 +427,7 @@ pub fn search_point(
         let key = typed_call!(
             FAMILY,
             0x006a_94f0,
-            search::node_key(e, this, Ptr::new(navmesh), triangle)
+            super::search::node_key(e, this, Ptr::new(navmesh), triangle)
         );
         e.call(
             ADD_START_NODE,
@@ -441,7 +445,7 @@ pub fn search_point(
             let center = typed_call!(
                 FAMILY,
                 0x0055_8220,
-                navmesh::center(
+                super::navmesh::center(
                     e,
                     Ptr::<NavMesh>::new(navmesh),
                     Ptr::<NiPoint3>::new(ebp - 0x70),
@@ -481,7 +485,7 @@ pub fn search_point(
             typed_call!(
                 FAMILY,
                 0x006a_6eb0,
-                search::location_center(e, Ptr::<SearchLocation>::new(best + 8), out.cast())
+                super::search::location_center(e, Ptr::<SearchLocation>::new(best + 8), out.cast())
             );
         }
         e.call(LINK_SCRAP_ARRAY_DTOR, &args![link_array]);
@@ -510,7 +514,7 @@ fn max_cost_connection(
     let matched = typed_call!(
         FAMILY,
         0x0068_f460,
-        navmesh::matching_edge(
+        super::navmesh::matching_edge(
             e,
             Ptr::<NavMesh>::new(navmesh),
             triangle,
@@ -528,7 +532,7 @@ fn max_cost_connection(
     let info = typed_call!(
         FAMILY,
         0x0068_f230,
-        navmesh::edge_info(e, Ptr::<NavMesh>::new(navmesh), triangle, edge as i32)
+        super::navmesh::edge_info(e, Ptr::<NavMesh>::new(navmesh), triangle, edge as i32)
     );
     if info != 0 && e.mem.u32(info) == 1 {
         return;
@@ -537,7 +541,7 @@ fn max_cost_connection(
     typed_call!(
         FAMILY,
         0x0055_8220,
-        navmesh::center(
+        super::navmesh::center(
             e,
             Ptr::new(e.mem.u32(next_navmesh)),
             Ptr::<NiPoint3>::new(center),
@@ -547,7 +551,7 @@ fn max_cost_connection(
     let here = typed_call!(
         FAMILY,
         0x006a_6eb0,
-        search::location_center(
+        super::search::location_center(
             e,
             Ptr::<SearchLocation>::new(node + 8),
             Ptr::<NiPoint3>::new(ebp - 0x68)
@@ -557,7 +561,7 @@ fn max_cost_connection(
     let step = typed_call!(
         FAMILY,
         0x0043_9ef0,
-        point::subtract(
+        super::point::subtract(
             e,
             Ptr::<NiPoint3>::new(center),
             Ptr::<NiPoint3>::new(ebp - 0x74),
@@ -568,7 +572,7 @@ fn max_cost_connection(
     let length = f64::from(typed_call!(
         FAMILY,
         0x0058_9850,
-        point::length_2d(e, Ptr::<Point2>::new(step))
+        super::point::length_2d(e, Ptr::<Point2>::new(step))
     ));
     // FADD m32; FSTP dword: one operation with the node's cost float, stored.
     let cost = to_float(length + f64::from(e.mem.f32(node)));
@@ -580,13 +584,17 @@ fn max_cost_connection(
     let record = typed_call!(
         FAMILY,
         0x0055_82f0,
-        navmesh::triangle(
+        super::navmesh::triangle(
             e,
             Ptr::<NavMesh>::new(e.mem.u32(next_navmesh)),
             e.mem.u16(next_triangle)
         )
     );
-    if typed_call!(FAMILY, 0x0069_1140, navmesh::has_flags(e, record, 0x1000)) {
+    if typed_call!(
+        FAMILY,
+        0x0069_1140,
+        super::navmesh::has_flags(e, record, 0x1000)
+    ) {
         let request = e.mem.u32(this + CURRENT_REQUEST);
         if e.call(REQUEST_FLAG, &args![request]).u8() != 0 {
             return;
@@ -609,7 +617,7 @@ fn max_cost_connection(
             let temp_lock = ebp - 0x5c;
             e.call(DOOR_LOCK_CTOR, &args![temp_lock, lock]);
             let request = e.mem.u32(this + CURRENT_REQUEST);
-            let actor = typed_call!(FAMILY, 0x006c_9900, search::at_5c(e, request));
+            let actor = typed_call!(FAMILY, 0x006c_9900, super::search::at_5c(e, request));
             e.mem.set_u32(ebp - 0x40, actor);
             let can = e
                 .call(CAN_UNLOCK, &args![temp_lock, actor, lock, ebp - 0x41])
@@ -631,7 +639,7 @@ fn max_cost_connection(
     let key = typed_call!(
         FAMILY,
         0x006a_94f0,
-        search::node_key(
+        super::search::node_key(
             e,
             Ptr::new(this),
             Ptr::new(e.mem.u32(next_navmesh)),

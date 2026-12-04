@@ -5,7 +5,7 @@
 use engine_core::ptr::Ptr;
 use engine_core::{args, typed_call, Engine};
 
-use super::{lock_free_queue, FAMILY};
+use super::FAMILY;
 
 /// Callees.
 const RIGID_BODY_ENTITY: u32 = 0x004a_e750;
@@ -30,7 +30,7 @@ fn queue_push(e: &mut Engine, list: u32, value: u32) {
         typed_call!(
             FAMILY,
             0x006c_5ff0,
-            lock_free_queue::push(e, Ptr::new(list), slot.addr())
+            super::lock_free_queue::push(e, Ptr::new(list), slot.addr())
         );
     })
 }

@@ -5,7 +5,7 @@
 //! the obstacle).
 
 use super::layout::NavMesh;
-use super::{navmesh, navsearch, point, triangle, FAMILY};
+use super::FAMILY;
 use crate::culling::layout::{NiMatrix3, NiPoint3};
 use crate::dispatch;
 use engine_core::ptr::Ptr;
@@ -148,7 +148,7 @@ pub fn cutter_add_obstacle(e: &mut Engine, this: Ptr) {
         let height_index = typed_call!(
             FAMILY,
             0x006a_d3b0,
-            navsearch::quantize_scaled(
+            super::navsearch::quantize_scaled(
                 e,
                 f32::from_bits(x87_quiet_bits(height_delta)),
                 true,
@@ -185,7 +185,7 @@ pub fn cutter_add_obstacle(e: &mut Engine, this: Ptr) {
             let sum = typed_call!(
                 FAMILY,
                 0x0043_9e90,
-                point::add(
+                super::point::add(
                     e,
                     Ptr::<()>::new(turned).cast::<NiPoint3>(),
                     Ptr::<()>::new(moved).cast::<NiPoint3>(),
@@ -224,7 +224,7 @@ pub fn cutter_add_obstacle(e: &mut Engine, this: Ptr) {
             let vertex_index = u32::from(crate::geometry::low_half(typed_call!(
                 FAMILY,
                 0x0069_0fe0,
-                triangle::add_vertex(
+                super::triangle::add_vertex(
                     e,
                     Ptr::<()>::new(navmesh).cast::<NavMesh>(),
                     Ptr::<()>::new(record)
@@ -265,7 +265,7 @@ pub fn cutter_add_obstacle(e: &mut Engine, this: Ptr) {
             let first_position = typed_call!(
                 FAMILY,
                 0x0068_f0a0,
-                navmesh::vertex_point(
+                super::navmesh::vertex_point(
                     e,
                     Ptr::<()>::new(navmesh).cast::<NavMesh>(),
                     crate::geometry::low_half(first_index)
@@ -277,7 +277,7 @@ pub fn cutter_add_obstacle(e: &mut Engine, this: Ptr) {
             let second_position = typed_call!(
                 FAMILY,
                 0x0068_f0a0,
-                navmesh::vertex_point(
+                super::navmesh::vertex_point(
                     e,
                     Ptr::<()>::new(navmesh).cast::<NavMesh>(),
                     crate::geometry::low_half(second_index)
@@ -287,7 +287,7 @@ pub fn cutter_add_obstacle(e: &mut Engine, this: Ptr) {
             let vector = typed_call!(
                 FAMILY,
                 0x0043_9ef0,
-                point::subtract(
+                super::point::subtract(
                     e,
                     Ptr::<()>::new(second_position).cast::<NiPoint3>(),
                     Ptr::<()>::new(difference).cast::<NiPoint3>(),
@@ -298,7 +298,7 @@ pub fn cutter_add_obstacle(e: &mut Engine, this: Ptr) {
             let length = f64::from(typed_call!(
                 FAMILY,
                 0x0059_5c80,
-                point::length_xy_squared(e, Ptr::<()>::new(vector).cast::<NiPoint3>())
+                super::point::length_xy_squared(e, Ptr::<()>::new(vector).cast::<NiPoint3>())
             ));
             // `FCOMP qword [010240c0]; TEST AH,0x41; JNZ`: only above 64.0 (not equal, not
             // unordered).
@@ -444,7 +444,7 @@ fn release_edge_object(e: &mut Engine, array: u32, index: u32) {
 }
 
 /// The triangle of the navmesh (`[this]`) whose 16-bit index `index` is.
-fn triangle(e: &mut Engine, this: Ptr, index: u32) -> u32 {
+fn obstacle_triangle(e: &mut Engine, this: Ptr, index: u32) -> u32 {
     let navmesh = e.mem.u32(this.addr());
     e.call(NAVMESH_TRIANGLE, &args![navmesh, index & 0xffff])
         .u32()
@@ -803,7 +803,7 @@ pub fn set_triangle_levels(e: &mut Engine, this: Ptr) {
             break;
         }
         let value = e.mem.u32(base + 0x44).wrapping_add(1);
-        let tri = triangle(e, this, index);
+        let tri = obstacle_triangle(e, this, index);
         e.call(0x0069_3bd0, &args![tri, value]);
         index += 1;
     }
@@ -815,7 +815,7 @@ pub fn set_triangle_levels(e: &mut Engine, this: Ptr) {
         }
         let undo = e.mem.u32(base + 8);
         let saved = e.call(SAVED_TRIANGLE_AT, &args![undo + 0x30, index]).u32();
-        let tri = triangle(e, this, u32::from(e.mem.u16(saved)));
+        let tri = obstacle_triangle(e, this, u32::from(e.mem.u16(saved)));
         let value = u32::from(e.call(0x0069_9790, &args![tri]).u16()) + 1;
         e.call(0x0069_3bd0, &args![tri, value]);
         index += 1;
@@ -839,12 +839,12 @@ pub fn link_triangles_across_edges(e: &mut Engine, this: Ptr) {
             let other = half(e, index, 0xa);
             let side = half(e, index, 0xc);
             let own = half(e, index, 8);
-            let tri = triangle(e, this, own);
+            let tri = obstacle_triangle(e, this, own);
             e.call(0x0069_07d0, &args![tri, side, other]);
             let other = half(e, index, 8);
             let side = half(e, index, 0xe);
             let own = half(e, index, 0xa);
-            let tri = triangle(e, this, own);
+            let tri = obstacle_triangle(e, this, own);
             e.call(0x0069_07d0, &args![tri, side, other]);
         }
         index += 1;
@@ -867,7 +867,7 @@ pub fn fold_triangle_levels(e: &mut Engine, this: Ptr) -> u32 {
             }
             let undo = e.mem.u32(base + 8);
             let entry = e.call(accessor, &args![undo + array_offset, index]).u32();
-            let tri = triangle(e, this, u32::from(e.mem.u16(entry)));
+            let tri = obstacle_triangle(e, this, u32::from(e.mem.u16(entry)));
             let level = u32::from(e.call(0x0069_9790, &args![tri]).u16());
             value = e.call(0x0069_9760, &args![value, level]).u32();
             index += 1;
@@ -1022,7 +1022,7 @@ pub fn save_new_neighbours(e: &mut Engine, this: Ptr, saved: Ptr) {
         }
         let undo = e.mem.u32(base + 8);
         let entry = e.call(TRIANGLE_INDEX_AT, &args![undo + 0x20, index]).u32();
-        let tri = triangle(e, this, u32::from(e.mem.u16(entry)));
+        let tri = obstacle_triangle(e, this, u32::from(e.mem.u16(entry)));
         e.call(0x0051_9270, &args![tri, 0x100u32]);
         let mut side = 0i32;
         while side < 3 {
@@ -1037,7 +1037,7 @@ pub fn save_new_neighbours(e: &mut Engine, this: Ptr, saved: Ptr) {
                     if neighbour >= e.call(0x0055_8200, &args![navmesh]).u32() {
                         return;
                     }
-                    let other = triangle(e, this, neighbour);
+                    let other = obstacle_triangle(e, this, neighbour);
                     let undo = e.mem.u32(base + 8);
                     let found = e
                         .call(
@@ -1113,7 +1113,7 @@ pub fn build_border_edges(e: &mut Engine, this: Ptr) {
             }
             let undo = e.mem.u32(base + 8);
             let entry = e.call(TRIANGLE_INDEX_AT, &args![undo + 0x20, index]).u32();
-            let tri = triangle(e, this, u32::from(e.mem.u16(entry)));
+            let tri = obstacle_triangle(e, this, u32::from(e.mem.u16(entry)));
             let mut side = 0i32;
             while side < 3 {
                 let k = side as u32;
@@ -1851,7 +1851,7 @@ pub fn split_nav_mesh_from_obstacle(
         }
         let undo = e.mem.u32(base + 8);
         let entry = e.call(TRIANGLE_INDEX_AT, &args![undo + 0x20, index]).u32();
-        let tri = triangle(e, this, u32::from(e.mem.u16(entry)));
+        let tri = obstacle_triangle(e, this, u32::from(e.mem.u16(entry)));
         e.call(0x0069_1570, &args![tri, 0x20u32]);
         index += 1;
     }
@@ -2009,7 +2009,7 @@ pub fn undo_nav_mesh_from_obstacle_undo_data(
             }
             let undo = e.mem.u32(base + 8);
             let entry = e.call(TRIANGLE_INDEX_AT, &args![undo + 0x20, index]).u32();
-            let tri = triangle(e, this, u32::from(e.mem.u16(entry)));
+            let tri = obstacle_triangle(e, this, u32::from(e.mem.u16(entry)));
             e.call(0x0051_9270, &args![tri, 0x20u32]);
             index += 1;
         }
@@ -2021,7 +2021,7 @@ pub fn undo_nav_mesh_from_obstacle_undo_data(
             }
             let undo = e.mem.u32(base + 8);
             let entry = e.call(SAVED_TRIANGLE_AT, &args![undo + 0x30, index]).u32();
-            let tri = triangle(e, this, u32::from(e.mem.u16(entry)));
+            let tri = obstacle_triangle(e, this, u32::from(e.mem.u16(entry)));
             e.call(0x0051_9270, &args![tri, 0x100u32]);
             let mut side = 0i32;
             while side < 3 {
@@ -2046,7 +2046,7 @@ pub fn undo_nav_mesh_from_obstacle_undo_data(
             if index >= end {
                 break;
             }
-            let tri = triangle(e, this, index);
+            let tri = obstacle_triangle(e, this, index);
             e.call(0x0069_1570, &args![tri, 0x20u32]);
             index += 1;
         }
@@ -2058,7 +2058,7 @@ pub fn undo_nav_mesh_from_obstacle_undo_data(
             }
             let undo = e.mem.u32(base + 8);
             let entry = e.call(SAVED_TRIANGLE_AT, &args![undo + 0x30, index]).u32();
-            let tri = triangle(e, this, u32::from(e.mem.u16(entry)));
+            let tri = obstacle_triangle(e, this, u32::from(e.mem.u16(entry)));
             let level = u32::from(e.call(0x0069_9790, &args![tri]).u16()).wrapping_sub(1);
             e.call(0x0069_3bd0, &args![tri, level]);
             index += 1;

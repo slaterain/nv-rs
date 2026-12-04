@@ -11,10 +11,7 @@ use super::builder_build::{
 use super::layout::{MeshEdge, PathingLocation, SimpleArray};
 use super::pathbuilder::{PathBuilder, PathingSolution};
 use super::raycast::{RayCastPath, RayCastPathRequest};
-use super::{
-    builder_accessors, builder_arrays, builder_detail, builder_nodes, builder_path, builder_run,
-    geometry, location, navmesh, pathbuilder, point, pov, ray_query, raycast, search, FAMILY,
-};
+use super::{builder_detail, FAMILY};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::x87_quiet_bits;
@@ -108,13 +105,13 @@ fn copy_node_locations(e: &mut Engine, near: u32, far: u32, near_copy: u32, far_
     typed_call!(
         FAMILY,
         0x006d_cc40,
-        location::copy(e, Ptr::new(near_copy), Ptr::new(location))
+        super::location::copy(e, Ptr::new(near_copy), Ptr::new(location))
     );
     let location = node_location(e, far);
     typed_call!(
         FAMILY,
         0x006d_cc40,
-        location::copy(e, Ptr::new(far_copy), Ptr::new(location))
+        super::location::copy(e, Ptr::new(far_copy), Ptr::new(location))
     );
 }
 
@@ -139,14 +136,20 @@ pub fn build_detailed_path(
         typed_call!(
             FAMILY,
             0x006c_93a0,
-            pathbuilder::clear_loaded_range(e, Ptr::<PathingSolution>::new(sol))
+            super::pathbuilder::clear_loaded_range(e, Ptr::<PathingSolution>::new(sol))
         );
         e.mem.set_i32(f.at(-0x10), -1);
         e.mem.set_i32(f.at(-0x14), -1);
         if !typed_call!(
             FAMILY,
             0x006c_9fc0,
-            builder_run::find_virtual_node_run(e, this.cast(), index, f.at(-0x10), f.at(-0x14))
+            super::builder_run::find_virtual_node_run(
+                e,
+                this.cast(),
+                index,
+                f.at(-0x10),
+                f.at(-0x14)
+            )
         ) {
             return true;
         }
@@ -163,7 +166,7 @@ pub fn build_detailed_path(
         if typed_call!(
             FAMILY,
             0x006c_a4c0,
-            builder_accessors::first_tangent_uses_heading(e, req)
+            super::builder_accessors::first_tangent_uses_heading(e, req)
         ) && e.call(SOLUTION_FIRST_LOADED, &args![sol]).u32() == 0
             && e.call(SOLUTION_CURRENT_NODE_COUNT, &args![sol]).u32() >= 2
         {
@@ -177,7 +180,7 @@ pub fn build_detailed_path(
                 let offset = typed_call!(
                     FAMILY,
                     0x0043_9ef0,
-                    point::subtract(
+                    super::point::subtract(
                         e,
                         Ptr::new(far_point),
                         Ptr::new(f.at(-0x12c)),
@@ -188,18 +191,18 @@ pub fn build_detailed_path(
                 let distance = f64::from(typed_call!(
                     FAMILY,
                     0x004a_7290,
-                    point::length_squared(e, Ptr::new(offset))
+                    super::point::length_squared(e, Ptr::new(offset))
                 ));
                 if distance > e.global::<f64>(TANGENT_DISTANCE) {
                     let radius = typed_call!(
                         FAMILY,
                         0x0069_ef80,
-                        search::request_radius(e, Ptr::new(req))
+                        super::search::request_radius(e, Ptr::new(req))
                     ) as f32;
                     let heading = typed_call!(
                         FAMILY,
                         0x006c_a4e0,
-                        builder_accessors::initial_heading(e, req)
+                        super::builder_accessors::initial_heading(e, req)
                     );
                     e.call(
                         BUILD_FIRST_TANGENT,
@@ -221,7 +224,7 @@ pub fn build_detailed_path(
             let last_loaded = typed_call!(
                 FAMILY,
                 0x0044_1110,
-                location::world_space(e, Ptr::<PathingLocation>::new(sol))
+                super::location::world_space(e, Ptr::<PathingLocation>::new(sol))
             );
             let count = e.call(0x005a_4320, &args![sol]).u32();
             if last_loaded == count.wrapping_sub(1) {
@@ -241,7 +244,7 @@ pub fn build_detailed_path(
                     let offset = typed_call!(
                         FAMILY,
                         0x0043_9ef0,
-                        point::subtract(
+                        super::point::subtract(
                             e,
                             Ptr::new(near_point),
                             Ptr::new(f.at(-0x150)),
@@ -252,7 +255,7 @@ pub fn build_detailed_path(
                     let distance = f64::from(typed_call!(
                         FAMILY,
                         0x004a_7290,
-                        point::length_squared(e, Ptr::new(offset))
+                        super::point::length_squared(e, Ptr::new(offset))
                     ));
                     if distance > e.global::<f64>(TANGENT_DISTANCE) {
                         let end_copy = f.at(-0x108);
@@ -260,12 +263,12 @@ pub fn build_detailed_path(
                         typed_call!(
                             FAMILY,
                             0x006d_cc40,
-                            location::copy(e, Ptr::new(end_copy), Ptr::new(location))
+                            super::location::copy(e, Ptr::new(end_copy), Ptr::new(location))
                         );
                         let radius = typed_call!(
                             FAMILY,
                             0x0069_ef80,
-                            search::request_radius(e, Ptr::new(req))
+                            super::search::request_radius(e, Ptr::new(req))
                         ) as f32;
                         let value = e.call(REQUEST_FLOAT_8C, &args![req]).f32();
                         e.call(
@@ -324,7 +327,7 @@ pub fn split_segments(e: &mut Engine, this: Ptr<PathBuilder>, segments: u32) -> 
             let value = typed_call!(
                 FAMILY,
                 0x006c_a830,
-                builder_accessors::node_has_flag_1(e, node)
+                super::builder_accessors::node_has_flag_1(e, node)
             );
             e.mem.set_u8(f.at(-0x85), u8::from(value));
             e.call(BOOL_SCRAP_ARRAY_ADD, &args![flags, f.at(-0x85)]);
@@ -434,7 +437,7 @@ pub fn build_segments(e: &mut Engine, this: Ptr<PathBuilder>, _unused_1: u32) ->
         let lenient = typed_call!(
             FAMILY,
             0x006c_aa20,
-            builder_accessors::request_byte_a1(e, req)
+            super::builder_accessors::request_byte_a1(e, req)
         );
         array_size(e, segments);
         let sol = solution(e, this);
@@ -444,20 +447,20 @@ pub fn build_segments(e: &mut Engine, this: Ptr<PathBuilder>, _unused_1: u32) ->
             let segment = typed_call!(
                 FAMILY,
                 0x006a_1440,
-                navmesh::entry_12(e, Ptr::<SimpleArray>::new(segments), index)
+                super::navmesh::entry_12(e, Ptr::<SimpleArray>::new(segments), index)
             );
             if e.mem.u8(segment + 8) != 0 {
                 if index > 0 {
                     let previous = typed_call!(
                         FAMILY,
                         0x006a_1440,
-                        navmesh::entry_12(e, Ptr::<SimpleArray>::new(segments), index - 1)
+                        super::navmesh::entry_12(e, Ptr::<SimpleArray>::new(segments), index - 1)
                     );
                     if e.mem.u8(previous + 8) != 0 && !lenient {
                         typed_call!(
                             FAMILY,
                             0x006c_9fa0,
-                            builder_accessors::set_incomplete(e, sol, 1u8)
+                            super::builder_accessors::set_incomplete(e, sol, 1u8)
                         );
                         e.call(SEGMENT_SCRAP_ARRAY_DESTRUCT, &args![segments]);
                         return false;
@@ -467,7 +470,7 @@ pub fn build_segments(e: &mut Engine, this: Ptr<PathBuilder>, _unused_1: u32) ->
                 built = typed_call!(
                     FAMILY,
                     0x006c_b950,
-                    builder_path::build_segment(e, this, first, last)
+                    super::builder_path::build_segment(e, this, first, last)
                 );
                 if !built && !lenient {
                     e.call(SEGMENT_SCRAP_ARRAY_DESTRUCT, &args![segments]);
@@ -479,7 +482,7 @@ pub fn build_segments(e: &mut Engine, this: Ptr<PathBuilder>, _unused_1: u32) ->
                 if !typed_call!(
                     FAMILY,
                     0x006c_ec40,
-                    builder_path::build_plain_segment(e, this, first, last)
+                    super::builder_path::build_plain_segment(e, this, first, last)
                 ) {
                     e.call(SEGMENT_SCRAP_ARRAY_DESTRUCT, &args![segments]);
                     return false;
@@ -512,7 +515,7 @@ fn add_resolved_location(
     if typed_call!(
         FAMILY,
         0x006d_d6a0,
-        location::has_triangle(e, Ptr::new(location))
+        super::location::has_triangle(e, Ptr::new(location))
     ) {
         e.call(APPEND_LOCATION, &args![out, location]);
         return 1;
@@ -563,11 +566,15 @@ pub fn segment_start_location(
                 None
             };
             if let Some(location) = local {
-                typed_call!(FAMILY, 0x006d_cbb0, location::new(e, Ptr::new(location)));
+                typed_call!(
+                    FAMILY,
+                    0x006d_cbb0,
+                    super::location::new(e, Ptr::new(location))
+                );
                 if typed_call!(
                     FAMILY,
                     0x006c_de50,
-                    builder_detail::entry_location(e, this, previous, node, location)
+                    super::builder_detail::entry_location(e, this, previous, node, location)
                 ) {
                     e.call(APPEND_LOCATION, &args![out, location]);
                     e.call(LOCATION_DESTRUCT, &args![location]);
@@ -608,7 +615,7 @@ pub fn segment_end_location(
             let last_loaded = typed_call!(
                 FAMILY,
                 0x0044_1110,
-                location::world_space(e, Ptr::<PathingLocation>::new(sol))
+                super::location::world_space(e, Ptr::<PathingLocation>::new(sol))
             ) as i32;
             let local = if index < last_loaded {
                 if typed_call!(FAMILY, 0x006c_ac70, node_has_flag_2(e, next)) {
@@ -619,24 +626,28 @@ pub fn segment_end_location(
             } else if !typed_call!(
                 FAMILY,
                 0x006c_a0c0,
-                builder_nodes::virtual_node_is_door(e, node)
+                super::builder_nodes::virtual_node_is_door(e, node)
             ) {
                 Some(f.at(-0x64))
             } else {
                 None
             };
             if let Some(location) = local {
-                typed_call!(FAMILY, 0x006d_cbb0, location::new(e, Ptr::new(location)));
+                typed_call!(
+                    FAMILY,
+                    0x006d_cbb0,
+                    super::location::new(e, Ptr::new(location))
+                );
                 if typed_call!(
                     FAMILY,
                     0x006c_e2d0,
-                    builder_detail::exit_location(e, this, node, next, location)
+                    super::builder_detail::exit_location(e, this, node, next, location)
                 ) {
                     let node_loc = node_location(e, node);
                     typed_call!(
                         FAMILY,
                         0x006d_cce0,
-                        location::assign(e, Ptr::new(node_loc), Ptr::new(location))
+                        super::location::assign(e, Ptr::new(node_loc), Ptr::new(location))
                     );
                     e.call(APPEND_LOCATION, &args![out, location]);
                     e.call(LOCATION_DESTRUCT, &args![location]);
@@ -658,7 +669,7 @@ pub fn segment_end_location(
         if typed_call!(
             FAMILY,
             0x006d_d6a0,
-            location::has_triangle(e, Ptr::new(location))
+            super::location::has_triangle(e, Ptr::new(location))
         ) {
             e.call(APPEND_LOCATION, &args![out, location]);
             return 1;
@@ -675,13 +686,17 @@ pub fn segment_end_location(
                     let edge = typed_call!(
                         FAMILY,
                         0x006c_ee10,
-                        builder_arrays::edge_element(e, Ptr::<SimpleArray>::new(edges), edge_index)
+                        super::builder_arrays::edge_element(
+                            e,
+                            Ptr::<SimpleArray>::new(edges),
+                            edge_index
+                        )
                     );
                     let point = location_point(e, location, f.at(-0xb4));
                     typed_call!(
                         FAMILY,
                         0x0043_9ef0,
-                        point::subtract(
+                        super::point::subtract(
                             e,
                             Ptr::new(point),
                             Ptr::new(f.at(-0x78)),
@@ -691,7 +706,7 @@ pub fn segment_end_location(
                     let planar = f64::from(typed_call!(
                         FAMILY,
                         0x0059_5c80,
-                        point::length_xy_squared(e, Ptr::new(f.at(-0x78)))
+                        super::point::length_xy_squared(e, Ptr::new(f.at(-0x78)))
                     ));
                     let first = e.call(REQUEST_TARGET_RADIUS, &args![req]).f64();
                     let second = e.call(REQUEST_TARGET_RADIUS, &args![req]).f64();
@@ -703,7 +718,7 @@ pub fn segment_end_location(
                         let edge = typed_call!(
                             FAMILY,
                             0x006c_ee10,
-                            builder_arrays::edge_element(
+                            super::builder_arrays::edge_element(
                                 e,
                                 Ptr::<SimpleArray>::new(edges),
                                 edge_index
@@ -713,7 +728,7 @@ pub fn segment_end_location(
                         let edge = typed_call!(
                             FAMILY,
                             0x006c_ee10,
-                            builder_arrays::edge_element(
+                            super::builder_arrays::edge_element(
                                 e,
                                 Ptr::<SimpleArray>::new(edges),
                                 edge_index
@@ -723,7 +738,7 @@ pub fn segment_end_location(
                         let edge = typed_call!(
                             FAMILY,
                             0x006c_ee10,
-                            builder_arrays::edge_element(
+                            super::builder_arrays::edge_element(
                                 e,
                                 Ptr::<SimpleArray>::new(edges),
                                 edge_index
@@ -755,8 +770,16 @@ pub fn segment_end_location(
 /// `RayCastPathRequest::RayCastPathRequest` (Xbox PDB): constructs `StartLocation`,
 /// `GoalLocation` and `Edges`; returns `this`.
 pub fn ray_cast_request_new(e: &mut Engine, this: u32) -> u32 {
-    typed_call!(FAMILY, 0x006d_cbb0, location::new(e, Ptr::new(this + 0x08)));
-    typed_call!(FAMILY, 0x006d_cbb0, location::new(e, Ptr::new(this + 0x30)));
+    typed_call!(
+        FAMILY,
+        0x006d_cbb0,
+        super::location::new(e, Ptr::new(this + 0x08))
+    );
+    typed_call!(
+        FAMILY,
+        0x006d_cbb0,
+        super::location::new(e, Ptr::new(this + 0x30))
+    );
     e.call(EDGE_ARRAY_CONSTRUCT, &args![this + 0x58]);
     this
 }
@@ -792,7 +815,7 @@ pub fn build_path_to_valid_nav_mesh_triangle(
                         return typed_call!(
                             FAMILY,
                             0x006e_bbf0,
-                            ray_query::get_ray_path_to_navmesh(
+                            super::ray_query::get_ray_path_to_navmesh(
                                 e,
                                 Ptr::new(manager),
                                 req,
@@ -808,7 +831,11 @@ pub fn build_path_to_valid_nav_mesh_triangle(
                     typed_call!(
                         FAMILY,
                         0x006d_cce0,
-                        location::assign(e, Ptr::new(ray_request + 0x30), Ptr::new(location))
+                        super::location::assign(
+                            e,
+                            Ptr::new(ray_request + 0x30),
+                            Ptr::new(location)
+                        )
                     );
                     let ray_request_ptr = Ptr::<RayCastPathRequest>::new(ray_request);
                     e.set(
@@ -827,14 +854,18 @@ pub fn build_path_to_valid_nav_mesh_triangle(
                     let _: u32 = typed_call!(
                         FAMILY,
                         0x006c_b480,
-                        builder_accessors::ray_cast_path_new(e, path)
+                        super::builder_accessors::ray_cast_path_new(e, path)
                     );
                     let search = f.at(-0x114);
-                    typed_call!(FAMILY, 0x006e_61a0, raycast::construct(e, Ptr::new(search)));
+                    typed_call!(
+                        FAMILY,
+                        0x006e_61a0,
+                        super::raycast::construct(e, Ptr::new(search))
+                    );
                     let mut result = typed_call!(
                         FAMILY,
                         0x006e_6320,
-                        raycast::build_path(
+                        super::raycast::build_path(
                             e,
                             Ptr::new(search),
                             Ptr::new(ray_request),
@@ -845,7 +876,7 @@ pub fn build_path_to_valid_nav_mesh_triangle(
                         result = typed_call!(
                             FAMILY,
                             0x006e_6320,
-                            raycast::build_path(
+                            super::raycast::build_path(
                                 e,
                                 Ptr::new(search),
                                 Ptr::new(ray_request),
@@ -859,16 +890,20 @@ pub fn build_path_to_valid_nav_mesh_triangle(
                     } else {
                         2
                     };
-                    typed_call!(FAMILY, 0x006e_62b0, raycast::destruct(e, Ptr::new(search)));
+                    typed_call!(
+                        FAMILY,
+                        0x006e_62b0,
+                        super::raycast::destruct(e, Ptr::new(search))
+                    );
                     typed_call!(
                         FAMILY,
                         0x006c_b4a0,
-                        builder_accessors::ray_cast_path_drop(e, path)
+                        super::builder_accessors::ray_cast_path_drop(e, path)
                     );
                     typed_call!(
                         FAMILY,
                         0x006c_b410,
-                        builder_accessors::ray_cast_request_drop(e, ray_request)
+                        super::builder_accessors::ray_cast_request_drop(e, ray_request)
                     );
                     built
                 }
@@ -876,12 +911,20 @@ pub fn build_path_to_valid_nav_mesh_triangle(
             }
         } else {
             let closest = f.at(-0x154);
-            typed_call!(FAMILY, 0x006d_cbb0, location::new(e, Ptr::new(closest)));
+            typed_call!(
+                FAMILY,
+                0x006d_cbb0,
+                super::location::new(e, Ptr::new(closest))
+            );
             let found = e.with_stack(PATHING_LOCATION_SIZE, |e, argument| {
                 typed_call!(
                     FAMILY,
                     0x006d_cc40,
-                    location::copy(e, argument.cast(), Ptr::<PathingLocation>::new(location))
+                    super::location::copy(
+                        e,
+                        argument.cast(),
+                        Ptr::<PathingLocation>::new(location)
+                    )
                 );
                 builder_detail::closest_triangle_point(e, this, argument.addr(), closest, flag)
             });
@@ -920,7 +963,7 @@ pub fn build_straight_path_using_ray_casts(
             return typed_call!(
                 FAMILY,
                 0x006e_bc20,
-                ray_query::get_ray_path(
+                super::ray_query::get_ray_path(
                     e,
                     Ptr::new(manager),
                     req,
@@ -935,12 +978,12 @@ pub fn build_straight_path_using_ray_casts(
         typed_call!(
             FAMILY,
             0x006d_cce0,
-            location::assign(e, Ptr::new(ray_request + 0x08), Ptr::new(start))
+            super::location::assign(e, Ptr::new(ray_request + 0x08), Ptr::new(start))
         );
         typed_call!(
             FAMILY,
             0x006d_cce0,
-            location::assign(e, Ptr::new(ray_request + 0x30), Ptr::new(goal))
+            super::location::assign(e, Ptr::new(ray_request + 0x30), Ptr::new(goal))
         );
         let ray_request_ptr = Ptr::<RayCastPathRequest>::new(ray_request);
         e.set(ray_request_ptr, RayCastPathRequest::e_type, 2);
@@ -954,14 +997,18 @@ pub fn build_straight_path_using_ray_casts(
         let _: u32 = typed_call!(
             FAMILY,
             0x006c_b480,
-            builder_accessors::ray_cast_path_new(e, path)
+            super::builder_accessors::ray_cast_path_new(e, path)
         );
         let search = f.at(-0x10c);
-        typed_call!(FAMILY, 0x006e_61a0, raycast::construct(e, Ptr::new(search)));
+        typed_call!(
+            FAMILY,
+            0x006e_61a0,
+            super::raycast::construct(e, Ptr::new(search))
+        );
         let result = typed_call!(
             FAMILY,
             0x006e_6320,
-            raycast::build_path(
+            super::raycast::build_path(
                 e,
                 Ptr::new(search),
                 Ptr::new(ray_request),
@@ -974,16 +1021,20 @@ pub fn build_straight_path_using_ray_casts(
         } else {
             2
         };
-        typed_call!(FAMILY, 0x006e_62b0, raycast::destruct(e, Ptr::new(search)));
+        typed_call!(
+            FAMILY,
+            0x006e_62b0,
+            super::raycast::destruct(e, Ptr::new(search))
+        );
         typed_call!(
             FAMILY,
             0x006c_b4a0,
-            builder_accessors::ray_cast_path_drop(e, path)
+            super::builder_accessors::ray_cast_path_drop(e, path)
         );
         typed_call!(
             FAMILY,
             0x006c_b410,
-            builder_accessors::ray_cast_request_drop(e, ray_request)
+            super::builder_accessors::ray_cast_request_drop(e, ray_request)
         );
         built
     })
@@ -1006,7 +1057,7 @@ pub fn pull_end_onto_edge(
         let first = typed_call!(
             FAMILY,
             0x006c_edf0,
-            builder_arrays::first_edge(e, Ptr::<SimpleArray>::new(edges))
+            super::builder_arrays::first_edge(e, Ptr::<SimpleArray>::new(edges))
         );
         let edge = f.at(-0x40);
         typed_call!(FAMILY, 0x006c_b900, edge_copy(e, edge, first));
@@ -1018,7 +1069,7 @@ pub fn pull_end_onto_edge(
         if typed_call!(
             FAMILY,
             0x0069_ad00,
-            navmesh::resolve(e, Ptr::new(info), Ptr::new(holder))
+            super::navmesh::resolve(e, Ptr::new(info), Ptr::new(holder))
         ) {
             let navmesh = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, holder));
             let triangle = u32::from(e.mem.u16(edge + EDGE_TRIANGLE));
@@ -1026,7 +1077,7 @@ pub fn pull_end_onto_edge(
             typed_call!(
                 FAMILY,
                 0x0068_f0c0,
-                navmesh::edge_points(
+                super::navmesh::edge_points(
                     e,
                     Ptr::new(navmesh),
                     triangle as u16,
@@ -1042,7 +1093,7 @@ pub fn pull_end_onto_edge(
             typed_call!(
                 FAMILY,
                 0x006b_9c20,
-                geometry::closest_on_segment(
+                super::geometry::closest_on_segment(
                     e,
                     Ptr::new(f.at(-0x4c)),
                     Ptr::new(f.at(-0x58)),
@@ -1053,7 +1104,7 @@ pub fn pull_end_onto_edge(
             let offset = typed_call!(
                 FAMILY,
                 0x0043_9ef0,
-                point::subtract(
+                super::point::subtract(
                     e,
                     Ptr::new(f.at(-0x4c)),
                     Ptr::new(f.at(-0x98)),
@@ -1064,7 +1115,7 @@ pub fn pull_end_onto_edge(
             let planar = f64::from(typed_call!(
                 FAMILY,
                 0x0059_5c80,
-                point::length_xy_squared(e, Ptr::new(offset))
+                super::point::length_xy_squared(e, Ptr::new(offset))
             ));
             let req = request(e, this);
             let first_radius = e.call(REQUEST_TARGET_RADIUS, &args![req]).f64();
@@ -1073,7 +1124,7 @@ pub fn pull_end_onto_edge(
                 let offset = typed_call!(
                     FAMILY,
                     0x0043_9ef0,
-                    point::subtract(
+                    super::point::subtract(
                         e,
                         Ptr::new(f.at(-0x4c)),
                         Ptr::new(f.at(-0xa4)),
@@ -1086,7 +1137,7 @@ pub fn pull_end_onto_edge(
                     let offset = typed_call!(
                         FAMILY,
                         0x0043_9ef0,
-                        point::subtract(
+                        super::point::subtract(
                             e,
                             Ptr::new(f.at(-0x4c)),
                             Ptr::new(f.at(-0xb0)),
@@ -1102,7 +1153,7 @@ pub fn pull_end_onto_edge(
                         typed_call!(
                             FAMILY,
                             0x0055_8220,
-                            navmesh::center(
+                            super::navmesh::center(
                                 e,
                                 Ptr::new(navmesh),
                                 Ptr::new(f.at(-0x64)),
@@ -1113,7 +1164,7 @@ pub fn pull_end_onto_edge(
                         let toward = typed_call!(
                             FAMILY,
                             0x0043_9ef0,
-                            point::subtract(
+                            super::point::subtract(
                                 e,
                                 Ptr::new(f.at(-0x64)),
                                 Ptr::new(f.at(-0xbc)),
@@ -1127,12 +1178,12 @@ pub fn pull_end_onto_edge(
                         typed_call!(
                             FAMILY,
                             0x0063_c8a0,
-                            point::add_to(e, Ptr::new(f.at(-0x4c)), Ptr::new(scaled))
+                            super::point::add_to(e, Ptr::new(f.at(-0x4c)), Ptr::new(scaled))
                         );
                         typed_call!(
                             FAMILY,
                             0x006a_c010,
-                            search::array_clear_sized(e, Ptr::<SimpleArray>::new(out), 0)
+                            super::search::array_clear_sized(e, Ptr::<SimpleArray>::new(out), 0)
                         );
                         let triangle = u32::from(e.mem.u16(edge + EDGE_TRIANGLE));
                         let info = e.mem.u32(edge);
@@ -1161,7 +1212,7 @@ pub fn edge_copy(e: &mut Engine, this: u32, source: u32) -> u32 {
     typed_call!(
         FAMILY,
         0x006c_4350,
-        pov::mesh_edge_new(e, Ptr::<MeshEdge>::new(this), Ptr::<MeshEdge>::new(source))
+        super::pov::mesh_edge_new(e, Ptr::<MeshEdge>::new(this), Ptr::<MeshEdge>::new(source))
     );
     typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, this + 0xc));
     copy_point(e, this + 0xc, source + 0xc);

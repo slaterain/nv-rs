@@ -7,7 +7,7 @@
 use engine_core::ptr::Ptr;
 use engine_core::{args, typed_call, Engine};
 
-use super::{obstacle_listeners, obstacle_manager, obstacle_ops, FAMILY};
+use super::FAMILY;
 
 /// Callees.
 const ENTITY_USER_DATA: u32 = 0x004b_5a80;
@@ -18,11 +18,11 @@ const ENTITY_USER_DATA: u32 = 0x004b_5a80;
 pub fn entity_deactivated(e: &mut Engine, _this: Ptr, entity: u32) {
     let user_data = e.call(ENTITY_USER_DATA, &args![entity]).u32();
     if user_data != 0 {
-        let manager = typed_call!(FAMILY, 0x006c_0720, obstacle_manager::instance(e));
+        let manager = typed_call!(FAMILY, 0x006c_0720, super::obstacle_manager::instance(e));
         typed_call!(
             FAMILY,
             0x006c_1c90,
-            obstacle_listeners::queue_obstacle_remove(e, manager, user_data)
+            super::obstacle_listeners::queue_obstacle_remove(e, manager, user_data)
         );
     }
 }
@@ -33,11 +33,11 @@ pub fn entity_deactivated(e: &mut Engine, _this: Ptr, entity: u32) {
 pub fn entity_activated(e: &mut Engine, _this: Ptr, entity: u32) {
     let user_data = e.call(ENTITY_USER_DATA, &args![entity]).u32();
     if user_data != 0 {
-        let manager = typed_call!(FAMILY, 0x006c_0720, obstacle_manager::instance(e));
+        let manager = typed_call!(FAMILY, 0x006c_0720, super::obstacle_manager::instance(e));
         typed_call!(
             FAMILY,
             0x006c_1c70,
-            obstacle_listeners::queue_obstacle_add(e, manager, user_data)
+            super::obstacle_listeners::queue_obstacle_add(e, manager, user_data)
         );
     }
 }
@@ -48,11 +48,11 @@ pub fn entity_activated(e: &mut Engine, _this: Ptr, entity: u32) {
 pub fn entity_removed(e: &mut Engine, _this: Ptr, entity: u32) {
     let user_data = e.call(ENTITY_USER_DATA, &args![entity]).u32();
     if user_data != 0 {
-        let manager = typed_call!(FAMILY, 0x006c_0720, obstacle_manager::instance(e));
+        let manager = typed_call!(FAMILY, 0x006c_0720, super::obstacle_manager::instance(e));
         typed_call!(
             FAMILY,
             0x006c_1cb0,
-            obstacle_ops::on_obstacle_lost3d(e, manager, user_data)
+            super::obstacle_ops::on_obstacle_lost3d(e, manager, user_data)
         );
     }
 }

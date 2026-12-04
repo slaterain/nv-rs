@@ -1,16 +1,12 @@
 //! The navmesh: its triangles, vertices and edges, the edge that matches one across meshes, the
 //! triangle under a point and the height on it, the grid of triangle lists, and the navmesh infos.
 
-use super::navmesh_util_query;
-
 use super::layout::{
     link_field, vertex_field, CutterEdge, EdgeInfo, MeshEdge, NavMesh, NavMeshGrid, NavMeshInfo,
     NavMeshPortal, NavMeshTriangle, PathingAvoidNode, Point2, SimpleArray, StaticAvoidNode,
 };
-use super::point::{abs, length_squared, subtract};
 use super::{
-    copy_point, double_global, element_array, float, float_global, get, low_word, mark_set,
-    navmesh_misc, navmesh_records, pov, real, search, FAMILY, FLOAT_MAX,
+    copy_point, double_global, float, float_global, get, low_word, real, FAMILY, FLOAT_MAX,
 };
 use crate::culling::layout::NiPoint3;
 use crate::native::{float_precision, to_float, Real};
@@ -657,7 +653,7 @@ pub fn triangle_edge(
             if typed_call!(
                 FAMILY,
                 0x006b_9e90,
-                pov::crossing(e, pj, pk, start, end, out)
+                super::pov::crossing(e, pj, pk, start, end, out)
             ) {
                 return j;
             }
@@ -768,7 +764,7 @@ pub fn triangle_for(
             let entry = typed_call!(
                 FAMILY,
                 0x0069_dec0,
-                search::list_element(e, Ptr::new(list), i)
+                super::search::list_element(e, Ptr::new(list), i)
             );
             let t_index = e.mem.u16(entry);
             i += 1;
@@ -783,7 +779,7 @@ pub fn triangle_for(
             if !typed_call!(
                 FAMILY,
                 0x0069_7810,
-                navmesh_util_query::fn_00697810(
+                super::navmesh_util_query::fn_00697810(
                     e,
                     this,
                     t_index,
@@ -804,7 +800,7 @@ pub fn triangle_for(
                 continue;
             }
             let h = local_float(e, height);
-            let a = typed_call!(FAMILY, 0x0040_8840, abs(e, h));
+            let a = typed_call!(FAMILY, 0x0040_8840, super::point::abs(e, h));
             e.set(height.cast::<Point2>(), Point2::x, a);
             // FLD a; FLD smallest; FCOMPP; TEST AH,0x41; JNZ: on only when the smallest is above.
             if !(smallest > a) {
@@ -857,7 +853,7 @@ pub fn closest_triangle(
                 let hit = typed_call!(
                     FAMILY,
                     0x0069_7730,
-                    navmesh_util_query::fn_00697730(
+                    super::navmesh_util_query::fn_00697730(
                         e,
                         this,
                         t_index,
@@ -869,7 +865,7 @@ pub fn closest_triangle(
                 );
                 if hit {
                     let h = local_float(e, height);
-                    let a = typed_call!(FAMILY, 0x0040_8840, abs(e, h));
+                    let a = typed_call!(FAMILY, 0x0040_8840, super::point::abs(e, h));
                     e.set(height.cast::<Point2>(), Point2::x, a);
                     // FCOMPP; TEST AH,0x41: on when the smallest is above.
                     if *smallest > a {
@@ -883,8 +879,13 @@ pub fn closest_triangle(
                     }
                 } else {
                     let c = typed_call!(FAMILY, 0x0055_8220, center(e, this, center_out, t_index));
-                    let d = typed_call!(FAMILY, 0x0043_9ef0, subtract(e, c, difference, point));
-                    let squared = typed_call!(FAMILY, 0x004a_7290, length_squared(e, d));
+                    let d = typed_call!(
+                        FAMILY,
+                        0x0043_9ef0,
+                        super::point::subtract(e, c, difference, point)
+                    );
+                    let squared =
+                        typed_call!(FAMILY, 0x004a_7290, super::point::length_squared(e, d));
                     if nearest > squared {
                         nearest_index = t_index;
                         nearest = squared;
@@ -904,7 +905,7 @@ pub fn closest_triangle(
                 let entry = typed_call!(
                     FAMILY,
                     0x0069_dec0,
-                    search::list_element(e, Ptr::new(list), i)
+                    super::search::list_element(e, Ptr::new(list), i)
                 );
                 let t_index = e.mem.u16(entry);
                 let t = typed_call!(
@@ -951,7 +952,7 @@ pub fn grid_range(e: &mut Engine, this: Ptr<NavMesh>, min: Ptr, max: Ptr) -> boo
     typed_call!(
         FAMILY,
         0x0069_6a10,
-        navmesh_misc::grid_bounds_copy(e, this.at(NavMesh::grid), min, max)
+        super::navmesh_misc::grid_bounds_copy(e, this.at(NavMesh::grid), min, max)
     );
     true
 }
@@ -1025,10 +1026,10 @@ pub fn plane_normal(
         );
         let a = corner(e, this, t, 0);
         let b = corner(e, this, t, 1);
-        typed_call!(FAMILY, 0x0043_9ef0, subtract(e, b, first, a));
+        typed_call!(FAMILY, 0x0043_9ef0, super::point::subtract(e, b, first, a));
         let a = corner(e, this, t, 0);
         let c = corner(e, this, t, 2);
-        typed_call!(FAMILY, 0x0043_9ef0, subtract(e, c, second, a));
+        typed_call!(FAMILY, 0x0043_9ef0, super::point::subtract(e, c, second, a));
         e.call(CROSS, &args![first, out, second]);
     });
     out
@@ -1420,7 +1421,7 @@ pub fn mesh_new(e: &mut Engine, this: Ptr<NavMesh>) -> Ptr<NavMesh> {
     typed_call!(
         FAMILY,
         0x0069_17d0,
-        search::index_array_new(e, this.at(NavMesh::cover))
+        super::search::index_array_new(e, this.at(NavMesh::cover))
     );
     typed_call!(
         FAMILY,
@@ -1430,18 +1431,18 @@ pub fn mesh_new(e: &mut Engine, this: Ptr<NavMesh>) -> Ptr<NavMesh> {
     typed_call!(
         FAMILY,
         0x0069_17d0,
-        search::index_array_new(e, this.at(NavMesh::closest_povs))
+        super::search::index_array_new(e, this.at(NavMesh::closest_povs))
     );
     typed_call!(
         FAMILY,
         0x0069_d280,
-        element_array::grid_new(e, this.at(NavMesh::grid))
+        super::element_array::grid_new(e, this.at(NavMesh::grid))
     );
     e.call(OBSTACLES_CONSTRUCTOR, &args![this.at(NavMesh::obstacles)]);
     typed_call!(
         FAMILY,
         0x0069_17d0,
-        search::index_array_new(e, this.at(NavMesh::obstacle_povs))
+        super::search::index_array_new(e, this.at(NavMesh::obstacle_povs))
     );
     e.call(
         AVOID_NODES_CONSTRUCTOR,
@@ -1500,7 +1501,7 @@ pub fn mesh_destroy(e: &mut Engine, this: Ptr<NavMesh>) {
     typed_call!(
         FAMILY,
         0x0069_d2d0,
-        element_array::grid_reset(e, this.at(NavMesh::grid))
+        super::element_array::grid_reset(e, this.at(NavMesh::grid))
     );
     let info = e.get(this, NavMesh::info);
     if info != 0 {
@@ -1518,19 +1519,19 @@ pub fn mesh_destroy(e: &mut Engine, this: Ptr<NavMesh>) {
     typed_call!(
         FAMILY,
         0x0069_1800,
-        search::index_array_drop(e, this.at(NavMesh::obstacle_povs))
+        super::search::index_array_drop(e, this.at(NavMesh::obstacle_povs))
     );
     e.call(OBSTACLES_DESTRUCTOR, &args![this.at(NavMesh::obstacles)]);
     typed_call!(
         FAMILY,
         0x0069_1800,
-        search::index_array_drop(e, this.at(NavMesh::closest_povs))
+        super::search::index_array_drop(e, this.at(NavMesh::closest_povs))
     );
     e.call(MAP_DESTRUCTOR, &args![this.byte_add(POV_MAP_OFFSET)]);
     typed_call!(
         FAMILY,
         0x0069_1800,
-        search::index_array_drop(e, this.at(NavMesh::cover))
+        super::search::index_array_drop(e, this.at(NavMesh::cover))
     );
     e.call(
         ARRAY_DESTRUCTOR_CLOSED_DOORS,
@@ -1810,7 +1811,7 @@ pub fn check_mesh(e: &mut Engine, this: Ptr<NavMesh>, _unused_1: u32) -> bool {
                 typed_call!(
                     FAMILY,
                     0x0069_0e90,
-                    navmesh_records::delete_extra_edge_info(e, this, slot)
+                    super::navmesh_records::delete_extra_edge_info(e, this, slot)
                 );
                 problems = true;
                 continue;
@@ -1820,7 +1821,7 @@ pub fn check_mesh(e: &mut Engine, this: Ptr<NavMesh>, _unused_1: u32) -> bool {
                 typed_call!(
                     FAMILY,
                     0x0069_0e90,
-                    navmesh_records::delete_extra_edge_info(e, this, slot)
+                    super::navmesh_records::delete_extra_edge_info(e, this, slot)
                 );
                 problems = true;
                 continue;
@@ -1857,7 +1858,7 @@ pub fn check_mesh(e: &mut Engine, this: Ptr<NavMesh>, _unused_1: u32) -> bool {
                     typed_call!(
                         FAMILY,
                         0x0069_0e90,
-                        navmesh_records::delete_extra_edge_info(e, this, slot)
+                        super::navmesh_records::delete_extra_edge_info(e, this, slot)
                     );
                     problems = true;
                     cleared = true;
@@ -1885,7 +1886,7 @@ pub fn check_mesh(e: &mut Engine, this: Ptr<NavMesh>, _unused_1: u32) -> bool {
                     typed_call!(
                         FAMILY,
                         0x0069_0e90,
-                        navmesh_records::delete_extra_edge_info(e, this, slot)
+                        super::navmesh_records::delete_extra_edge_info(e, this, slot)
                     );
                     problems = true;
                 }
@@ -2241,7 +2242,7 @@ pub fn clear_mesh(e: &mut Engine, this: Ptr<NavMesh>, _unused_1: u32) {
     typed_call!(
         FAMILY,
         0x0069_d2d0,
-        element_array::grid_reset(e, this.at(NavMesh::grid))
+        super::element_array::grid_reset(e, this.at(NavMesh::grid))
     );
     e.call(ARRAY_CLEAR, &args![this.at(NavMesh::cover), 1u32]);
     e.call(OBSTACLES_CLEAR, &args![this.at(NavMesh::obstacles), 1u32]);
@@ -2300,7 +2301,7 @@ pub fn rebuild_cover(e: &mut Engine, this: Ptr<NavMesh>) {
                 typed_call!(
                     FAMILY,
                     0x0069_1820,
-                    search::push_index(e, this.at(NavMesh::cover), slot)
+                    super::search::push_index(e, this.at(NavMesh::cover), slot)
                 );
             });
         }
@@ -2613,7 +2614,12 @@ pub fn avoid_nodes_for_triangle(
     let count = array_size(e, nodes);
     for index in 0..count {
         let node = typed_call!(FAMILY, 0x0069_1750, element_28(e, nodes, index));
-        if typed_call!(FAMILY, 0x006d_f760, mark_set::index_getter_f760(e, node)) == triangle {
+        if typed_call!(
+            FAMILY,
+            0x006d_f760,
+            super::mark_set::index_getter_f760(e, node)
+        ) == triangle
+        {
             let node = typed_call!(FAMILY, 0x0069_1750, element_28(e, nodes, index));
             e.with_stack(4, |e, slot| {
                 e.mem.set_u32(slot.addr(), node.addr());

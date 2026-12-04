@@ -12,10 +12,7 @@
 //! and compare as `f64` against the exe's double, as `FCOM m64` does.
 
 use super::layout::{NavMesh, NavMeshInfo};
-use super::{
-    double_global, mesh_util, navmesh, navmesh_util_edges, navmesh_util_query, point, search,
-    triangle, FAMILY,
-};
+use super::{double_global, FAMILY};
 use crate::culling::layout::NiPoint3;
 use crate::native::to_float;
 use engine_core::ptr::Ptr;
@@ -96,7 +93,7 @@ pub fn remove_undo_record(e: &mut Engine, this: Ptr<NavMesh>, index: u32, contex
             typed_call!(
                 FAMILY,
                 0x0069_9590,
-                mesh_util::undo_remove(e, this.cast(), index)
+                super::mesh_util::undo_remove(e, this.cast(), index)
             );
             e.call(CUTTER_DROP, &args![cutter]);
         });
@@ -146,7 +143,7 @@ pub fn remove_undo_record(e: &mut Engine, this: Ptr<NavMesh>, index: u32, contex
                     typed_call!(
                         FAMILY,
                         0x0069_9590,
-                        mesh_util::undo_remove(e, this.cast(), cursor)
+                        super::mesh_util::undo_remove(e, this.cast(), cursor)
                     );
                     cursor = cursor.wrapping_sub(1);
                 }
@@ -161,7 +158,7 @@ pub fn remove_undo_record(e: &mut Engine, this: Ptr<NavMesh>, index: u32, contex
                     typed_call!(
                         FAMILY,
                         0x0069_9590,
-                        mesh_util::undo_remove(e, this.cast(), cursor)
+                        super::mesh_util::undo_remove(e, this.cast(), cursor)
                     );
                     cursor = cursor.wrapping_sub(1);
                 }
@@ -199,7 +196,7 @@ pub fn obstacle_record_max_type(e: &mut Engine, this: Ptr<NavMesh>, obstacle: Pt
                 typed_call!(
                     FAMILY,
                     0x006a_1440,
-                    navmesh::entry_12(e, array.cast(), index)
+                    super::navmesh::entry_12(e, array.cast(), index)
                 )
             } else {
                 e.call(WORD_ELEMENT, &args![array, index]).u32()
@@ -208,18 +205,18 @@ pub fn obstacle_record_max_type(e: &mut Engine, this: Ptr<NavMesh>, obstacle: Pt
             let triangle = typed_call!(
                 FAMILY,
                 0x0055_82f0,
-                navmesh::triangle(e, this, triangle_index)
+                super::navmesh::triangle(e, this, triangle_index)
             );
             #[allow(clippy::cast_possible_truncation)]
             let triangle_type = typed_call!(
                 FAMILY,
                 0x0069_9790,
-                mesh_util::triangle_type(e, triangle.cast())
+                super::mesh_util::triangle_type(e, triangle.cast())
             ) as u16;
             largest = typed_call!(
                 FAMILY,
                 0x0069_9760,
-                mesh_util::max_word(e, largest, triangle_type)
+                super::mesh_util::max_word(e, largest, triangle_type)
             );
             index += 1;
         }
@@ -248,7 +245,7 @@ pub fn collect_closed_door_triangles(
         typed_call!(
             FAMILY,
             0x0043_9ef0,
-            point::subtract(
+            super::point::subtract(
                 e,
                 bounds.byte_add(0x4c).cast(),
                 extent.cast(),
@@ -261,7 +258,11 @@ pub fn collect_closed_door_triangles(
         }
         let absolute = |e: &mut Engine, axis: u32| {
             let value = e.mem.f32(extent.addr() + axis * 4);
-            f64::from(typed_call!(FAMILY, 0x0040_8840, point::abs(e, value)))
+            f64::from(typed_call!(
+                FAMILY,
+                0x0040_8840,
+                super::point::abs(e, value)
+            ))
         };
         let x = absolute(e, 0);
         let y = absolute(e, 1);
@@ -275,13 +276,13 @@ pub fn collect_closed_door_triangles(
         typed_call!(
             FAMILY,
             0x0069_17d0,
-            search::index_array_new(e, triangles.cast())
+            super::search::index_array_new(e, triangles.cast())
         );
         e.call(BOUNDS_REFERENCE, &args![reference, bounds]);
         typed_call!(
             FAMILY,
             0x0069_87d0,
-            navmesh_util_edges::fn_006987d0(e, this, reference, adjustment, triangles)
+            super::navmesh_util_edges::fn_006987d0(e, this, reference, adjustment, triangles)
         );
         e.call(REFERENCE_DROP, &args![reference]);
         let mut index = 0u32;
@@ -299,11 +300,15 @@ pub fn collect_closed_door_triangles(
                 let triangle = typed_call!(
                     FAMILY,
                     0x0055_82f0,
-                    navmesh::triangle(e, this, triangle_index)
+                    super::navmesh::triangle(e, this, triangle_index)
                 )
                 .addr();
                 e.call(SET_TRIANGLE_FLAGS, &args![triangle, 0x1000u32]);
-                typed_call!(FAMILY, 0x0069_2870, navmesh::portal_new(e, record.cast()));
+                typed_call!(
+                    FAMILY,
+                    0x0069_2870,
+                    super::navmesh::portal_new(e, record.cast())
+                );
                 e.mem.set_u32(record.addr(), door.addr());
                 let element = e.call(WORD_ELEMENT, &args![triangles, index]).u32();
                 let triangle_index = e.mem.u16(element);
@@ -318,7 +323,7 @@ pub fn collect_closed_door_triangles(
         typed_call!(
             FAMILY,
             0x0069_1800,
-            search::index_array_drop(e, triangles.cast())
+            super::search::index_array_drop(e, triangles.cast())
         );
     });
     true
@@ -340,14 +345,14 @@ pub fn nav_mesh_get_closed_door_info_for_triangle(
         let record = typed_call!(
             FAMILY,
             0x0069_50d0,
-            search::entry_8(e, records.cast(), index)
+            super::search::entry_8(e, records.cast(), index)
         );
         if e.mem.u16(record + 4) == triangle {
             // 00699b40: the match is fetched again; that call's result is returned.
             return Ptr::new(typed_call!(
                 FAMILY,
                 0x0069_50d0,
-                search::entry_8(e, records.cast(), index)
+                super::search::entry_8(e, records.cast(), index)
             ));
         }
         index = index.wrapping_add(1);
@@ -368,15 +373,16 @@ pub fn remove_closed_door_records(e: &mut Engine, this: Ptr<NavMesh>, form_id: u
         let record = typed_call!(
             FAMILY,
             0x0069_50d0,
-            search::entry_8(e, records.cast(), index)
+            super::search::entry_8(e, records.cast(), index)
         );
         if e.mem.u32(record) == form_id {
             let triangle = e.mem.u16(record + 4) as u32;
-            if triangle < typed_call!(FAMILY, 0x0055_8200, navmesh::triangle_count(e, this)) {
+            if triangle < typed_call!(FAMILY, 0x0055_8200, super::navmesh::triangle_count(e, this))
+            {
                 let triangle = typed_call!(
                     FAMILY,
                     0x0055_82f0,
-                    navmesh::triangle(e, this, triangle as u16)
+                    super::navmesh::triangle(e, this, triangle as u16)
                 );
                 e.call(CLEAR_TRIANGLE_FLAGS, &args![triangle, 0x1000u32]);
             }
@@ -404,13 +410,17 @@ pub fn add_triangle_unique_edges(
         e.call(TOPOLOGY_REPAIR, &args![this]);
     }
     e.call(CLEAR_EDGE_LIST, &args![edge_list, 0u32]);
-    let triangle_data = typed_call!(FAMILY, 0x0055_82f0, navmesh::triangle(e, this, triangle));
+    let triangle_data = typed_call!(
+        FAMILY,
+        0x0055_82f0,
+        super::navmesh::triangle(e, this, triangle)
+    );
     let mut added = 0;
     for edge_index in 0..3u32 {
         let edge = typed_call!(
             FAMILY,
             0x0055_82d0,
-            navmesh::vertex(e, triangle_data, edge_index)
+            super::navmesh::vertex(e, triangle_data, edge_index)
         );
         let exists = e.with_stack(8, |e, edge_storage| {
             e.mem.set_u16(edge_storage.addr(), edge);
@@ -423,7 +433,7 @@ pub fn add_triangle_unique_edges(
                 typed_call!(
                     FAMILY,
                     0x0069_1820,
-                    search::push_index(e, edge_list.cast(), edge_storage)
+                    super::search::push_index(e, edge_list.cast(), edge_storage)
                 );
             });
             added += 1;
@@ -436,7 +446,7 @@ pub fn add_triangle_unique_edges(
             typed_call!(
                 FAMILY,
                 0x0069_1820,
-                search::push_index(e, edge_list.cast(), extra)
+                super::search::push_index(e, edge_list.cast(), extra)
             );
             added += 1;
         }
@@ -454,13 +464,17 @@ pub fn add_triangle_map_edges(
     edge_list: Ptr,
 ) -> u32 {
     e.call(CLEAR_EDGE_LIST, &args![edge_list, 0u32]);
-    let triangle_data = typed_call!(FAMILY, 0x0055_82f0, navmesh::triangle(e, this, triangle));
+    let triangle_data = typed_call!(
+        FAMILY,
+        0x0055_82f0,
+        super::navmesh::triangle(e, this, triangle)
+    );
     let mut added = 0;
     for edge_index in 0..3u32 {
         let edge = typed_call!(
             FAMILY,
             0x0055_82d0,
-            navmesh::vertex(e, triangle_data, edge_index)
+            super::navmesh::vertex(e, triangle_data, edge_index)
         );
         let found = e.with_stack(2, |e, edge_storage| {
             e.mem.set_u16(edge_storage.addr(), edge);
@@ -481,7 +495,7 @@ pub fn add_triangle_map_edges(
                 typed_call!(
                     FAMILY,
                     0x0069_1820,
-                    search::push_index(e, edge_list.cast(), edge_storage)
+                    super::search::push_index(e, edge_list.cast(), edge_storage)
                 );
             });
             added += 1;
@@ -507,7 +521,11 @@ pub fn obstacle_map_insert(e: &mut Engine, this: Ptr, key: u16, value: Ptr) -> b
 /// Runs the object destructor (`0069a7d0`, the embedded lists at `+0x18` and `+8`) and deletes
 /// `this` (`00401030`) when bit zero of `flags` is set (`thiscall(this, flags)`); returns `this`.
 pub fn destruct_and_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    typed_call!(FAMILY, 0x0069_a7d0, mesh_util::drop_embedded_lists(e, this));
+    typed_call!(
+        FAMILY,
+        0x0069_a7d0,
+        super::mesh_util::drop_embedded_lists(e, this)
+    );
     if flags & 1 != 0 {
         e.call(HEAP_FREE, &args![this]);
     }
@@ -524,29 +542,34 @@ pub fn destruct_and_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 #[allow(clippy::cast_possible_truncation)]
 pub fn repair_neighbour_portal_record(e: &mut Engine, this: Ptr<NavMesh>) -> bool {
     let mut triangle_index = 0u32;
-    while triangle_index < typed_call!(FAMILY, 0x0055_8200, navmesh::triangle_count(e, this)) {
+    while triangle_index < typed_call!(FAMILY, 0x0055_8200, super::navmesh::triangle_count(e, this))
+    {
         let triangle = typed_call!(
             FAMILY,
             0x0055_82f0,
-            navmesh::triangle(e, this, triangle_index as u16)
+            super::navmesh::triangle(e, this, triangle_index as u16)
         );
         if !triangle.is_null()
-            && typed_call!(FAMILY, 0x0069_0e10, triangle::has_edge_info(e, triangle))
+            && typed_call!(
+                FAMILY,
+                0x0069_0e10,
+                super::triangle::has_edge_info(e, triangle)
+            )
         {
             for edge in 0..3i32 {
                 if !typed_call!(
                     FAMILY,
                     0x0068_f1d0,
-                    navmesh::edge_flag(e, triangle, edge as u32)
+                    super::navmesh::edge_flag(e, triangle, edge as u32)
                 ) {
                     continue;
                 }
                 let extra_index =
-                    typed_call!(FAMILY, 0x0068_f2c0, navmesh::link(e, triangle, edge));
+                    typed_call!(FAMILY, 0x0068_f2c0, super::navmesh::link(e, triangle, edge));
                 let extra = typed_call!(
                     FAMILY,
                     0x0069_3d30,
-                    navmesh::edge_info_at(e, this, extra_index)
+                    super::navmesh::edge_info_at(e, this, extra_index)
                 );
                 e.with_stack(76, |e, scratch| {
                     let reference = scratch;
@@ -558,7 +581,11 @@ pub fn repair_neighbour_portal_record(e: &mut Engine, this: Ptr<NavMesh>) -> boo
                     let second_difference = scratch.byte_add(64);
                     e.call(POINTER_NEW, &args![reference]);
                     let holder = Ptr::<NavMeshInfo>::new(e.mem.u32(extra + 4));
-                    if typed_call!(FAMILY, 0x0069_ad00, navmesh::resolve(e, holder, reference)) {
+                    if typed_call!(
+                        FAMILY,
+                        0x0069_ad00,
+                        super::navmesh::resolve(e, holder, reference)
+                    ) {
                         let other_index = e.mem.u16(extra + 8);
                         let other_mesh = Ptr::<NavMesh>::new(typed_call!(
                             leaf::FAMILY,
@@ -568,7 +595,7 @@ pub fn repair_neighbour_portal_record(e: &mut Engine, this: Ptr<NavMesh>) -> boo
                         let other_triangle = typed_call!(
                             FAMILY,
                             0x0055_82f0,
-                            navmesh::triangle(e, other_mesh, other_index)
+                            super::navmesh::triangle(e, other_mesh, other_index)
                         );
                         if !other_triangle.is_null() {
                             let mut candidates = 0;
@@ -577,7 +604,7 @@ pub fn repair_neighbour_portal_record(e: &mut Engine, this: Ptr<NavMesh>) -> boo
                                 if typed_call!(
                                     FAMILY,
                                     0x0068_f1d0,
-                                    navmesh::edge_flag(e, other_triangle, candidate as u32)
+                                    super::navmesh::edge_flag(e, other_triangle, candidate as u32)
                                 ) {
                                     candidates += 1;
                                     chosen = candidate;
@@ -587,7 +614,7 @@ pub fn repair_neighbour_portal_record(e: &mut Engine, this: Ptr<NavMesh>) -> boo
                                 typed_call!(
                                     FAMILY,
                                     0x0068_f0c0,
-                                    navmesh::edge_points(
+                                    super::navmesh::edge_points(
                                         e,
                                         this,
                                         triangle_index as u16,
@@ -606,7 +633,7 @@ pub fn repair_neighbour_portal_record(e: &mut Engine, this: Ptr<NavMesh>) -> boo
                                     typed_call!(
                                         FAMILY,
                                         0x0068_f0c0,
-                                        navmesh::edge_points(
+                                        super::navmesh::edge_points(
                                             e,
                                             other_mesh,
                                             other_index,
@@ -618,7 +645,7 @@ pub fn repair_neighbour_portal_record(e: &mut Engine, this: Ptr<NavMesh>) -> boo
                                     let delta = typed_call!(
                                         FAMILY,
                                         0x0043_9ef0,
-                                        point::subtract(
+                                        super::point::subtract(
                                             e,
                                             start.cast(),
                                             difference.cast(),
@@ -629,13 +656,16 @@ pub fn repair_neighbour_portal_record(e: &mut Engine, this: Ptr<NavMesh>) -> boo
                                     let distance = f64::from(typed_call!(
                                         FAMILY,
                                         0x004a_7290,
-                                        point::length_squared(e, Ptr::<NiPoint3>::new(delta))
+                                        super::point::length_squared(
+                                            e,
+                                            Ptr::<NiPoint3>::new(delta)
+                                        )
                                     ));
                                     if distance < double_global(e, DISTANCE_LIMIT) {
                                         let delta = typed_call!(
                                             FAMILY,
                                             0x0043_9ef0,
-                                            point::subtract(
+                                            super::point::subtract(
                                                 e,
                                                 end.cast(),
                                                 second_difference.cast(),
@@ -646,7 +676,10 @@ pub fn repair_neighbour_portal_record(e: &mut Engine, this: Ptr<NavMesh>) -> boo
                                         let distance = f64::from(typed_call!(
                                             FAMILY,
                                             0x004a_7290,
-                                            point::length_squared(e, Ptr::<NiPoint3>::new(delta))
+                                            super::point::length_squared(
+                                                e,
+                                                Ptr::<NiPoint3>::new(delta)
+                                            )
                                         ));
                                         if distance < double_global(e, DISTANCE_LIMIT) {
                                             chosen = candidate;
@@ -666,7 +699,7 @@ pub fn repair_neighbour_portal_record(e: &mut Engine, this: Ptr<NavMesh>) -> boo
                                 let target = typed_call!(
                                     FAMILY,
                                     0x0069_76a0,
-                                    navmesh_util_query::fn_006976a0(
+                                    super::navmesh_util_query::fn_006976a0(
                                         e,
                                         other_mesh,
                                         other_index,
@@ -674,7 +707,7 @@ pub fn repair_neighbour_portal_record(e: &mut Engine, this: Ptr<NavMesh>) -> boo
                                     )
                                 );
                                 let mesh_info =
-                                    typed_call!(FAMILY, 0x0068_efb0, navmesh::info(e, this));
+                                    typed_call!(FAMILY, 0x0068_efb0, super::navmesh::info(e, this));
                                 e.mem.set_u32(target.addr() + 4, mesh_info);
                                 e.mem.set_u16(target.addr() + 8, triangle_index as u16);
                                 e.mem.set_u32(target.addr(), 3);

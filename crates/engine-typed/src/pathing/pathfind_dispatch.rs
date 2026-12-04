@@ -140,7 +140,7 @@ pub fn fn_006d0900(
             0 => typed_call!(
                 FAMILY,
                 0x006d_0b10,
-                super::pathfind_dispatch::fn_006d0b10(e, request, solution)
+                super::pathfind_solvers_a::solve_base(e, request, solution.cast())
             ),
             3 => typed_call!(
                 FAMILY,
@@ -197,7 +197,7 @@ pub fn fn_006d0b10(
         typed_call!(
             FAMILY,
             0x006c_8d30,
-            pathbuilder::builder_new(
+            super::pathbuilder::builder_new(
                 e,
                 Ptr::<pathbuilder::PathBuilder>::new(solver),
                 request.cast(),
@@ -207,12 +207,12 @@ pub fn fn_006d0b10(
         let found = typed_call!(
             FAMILY,
             0x006c_8e10,
-            pathbuilder::prepare(e, Ptr::<pathbuilder::PathBuilder>::new(solver))
+            super::pathbuilder::prepare(e, Ptr::<pathbuilder::PathBuilder>::new(solver))
         );
         typed_call!(
             FAMILY,
             0x006d_0b80,
-            super::pathfind_dispatch::fn_006d0b80(e, Ptr::new(solver))
+            super::pathfind_solvers_a::base_solver_destruct(e, Ptr::new(solver))
         );
         found
     })

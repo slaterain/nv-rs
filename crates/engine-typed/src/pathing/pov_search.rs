@@ -7,7 +7,7 @@
 //! node/vert-handle/scrap array constructors and destructor body, and the A* search loop.
 
 use super::layout::NavMeshTriangle;
-use super::{double_global, float, float_global, navmesh, real, FAMILY};
+use super::{double_global, float, float_global, real, FAMILY};
 use engine_core::ptr::Ptr;
 use engine_core::{args, typed_call, Engine};
 
@@ -62,8 +62,11 @@ pub fn element_24_forward(e: &mut Engine, this: Ptr, index: u32) -> u32 {
 // Typed from 006a1420
 /// `00558dd0(this, 0)`, its result returned.
 pub fn first_triangle(e: &mut Engine, this: Ptr) -> u32 {
-    let t: Ptr<NavMeshTriangle> =
-        typed_call!(FAMILY, 0x0055_8dd0, navmesh::triangle_at(e, this.cast(), 0));
+    let t: Ptr<NavMeshTriangle> = typed_call!(
+        FAMILY,
+        0x0055_8dd0,
+        super::navmesh::triangle_at(e, this.cast(), 0)
+    );
     t.addr()
 }
 

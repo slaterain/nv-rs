@@ -5244,15 +5244,13 @@ pub fn patrol_travel_step(e: &mut Engine, this: Ptr, actor: Ptr, data: Ptr, time
             e.with_stack(2 * PATHING_LOCATION_SIZE, |e, locations| {
                 let from = locations.addr();
                 let to = from + PATHING_LOCATION_SIZE;
-                typed_call!(
-                    pathing::FAMILY,
+                e.call(
                     0x006d_cd70,
-                    pathing::location::new_from_reference(e, Ptr::new(from), Ptr::new(actor_word))
+                    &args![Ptr::<()>::new(from), Ptr::<()>::new(actor_word)],
                 );
-                typed_call!(
-                    pathing::FAMILY,
+                e.call(
                     0x006d_cd70,
-                    pathing::location::new_from_reference(e, Ptr::new(to), Ptr::new(reference))
+                    &args![Ptr::<()>::new(to), Ptr::<()>::new(reference)],
                 );
                 let limit = x87_quiet_bits(e.mem.u32(DOOR_PATH_LIMIT));
                 let length = e
@@ -5441,10 +5439,9 @@ fn escort_path_distances(e: &mut Engine, process: u32, actor: u32, running: u32)
         let world = e
             .call(PACKAGE_LOCATION_WORLD_SPACE, &args![running, actor])
             .u32();
-        typed_call!(
-            pathing::FAMILY,
+        e.call(
             0x006d_cd70,
-            pathing::location::new_from_reference(e, Ptr::new(from_actor), Ptr::new(actor))
+            &args![Ptr::<()>::new(from_actor), Ptr::<()>::new(actor)],
         );
         typed_call!(
             pathing::FAMILY,
@@ -5456,10 +5453,9 @@ fn escort_path_distances(e: &mut Engine, process: u32, actor: u32, running: u32)
             &args![from_actor, to_location, distances],
         );
         let target = e.mem.u32(process.wrapping_add(TARGET));
-        typed_call!(
-            pathing::FAMILY,
+        e.call(
             0x006d_cd70,
-            pathing::location::new_from_reference(e, Ptr::new(from_target), Ptr::new(target))
+            &args![Ptr::<()>::new(from_target), Ptr::<()>::new(target)],
         );
         e.call(
             COMPUTE_LOW_PATH_DISTANCE,

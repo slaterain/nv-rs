@@ -3,7 +3,7 @@
 //! and load, and `BSSimpleArray<unsigned int,1024>::CopyTo<1024>`.
 
 use super::layout::{PathingRequestCoveredMove, SimpleArray};
-use super::{cover_request, navmesh, requests, search, FAMILY};
+use super::FAMILY;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::x87_quiet_bits;
@@ -73,13 +73,13 @@ fn array_element(e: &mut Engine, array: u32, element: u32, index: u32) -> u32 {
         typed_call!(
             FAMILY,
             0x006a_7ad0,
-            search::element(e, Ptr::new(array), index)
+            super::search::element(e, Ptr::new(array), index)
         )
     } else {
         typed_call!(
             FAMILY,
             0x006a_7af0,
-            navmesh::entry_12_of(e, Ptr::<SimpleArray>::new(array), index)
+            super::navmesh::entry_12_of(e, Ptr::<SimpleArray>::new(array), index)
         )
     }
 }
@@ -219,7 +219,7 @@ pub fn covered_move_copy_to(
     typed_call!(
         FAMILY,
         0x006e_5ee0,
-        requests::opt_set_max(e, dest.cast(), speed)
+        super::requests::opt_set_max(e, dest.cast(), speed)
     );
     let height = x87_quiet_bits(e.mem.u32(t + 0xb8));
     typed_call!(
@@ -231,7 +231,7 @@ pub fn covered_move_copy_to(
     typed_call!(
         FAMILY,
         0x006e_4320,
-        cover_request::set_max_cover_distance(e, dest.cast(), f32::from_bits(sneak_height))
+        super::cover_request::set_max_cover_distance(e, dest.cast(), f32::from_bits(sneak_height))
     );
     let health = x87_quiet_bits(e.mem.u32(t + 0xc0));
     e.call(SET_ATTACKER_HEALTH, &args![dest, health]);

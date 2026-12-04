@@ -7,7 +7,7 @@
 //! written once over [`Real`]).
 
 use super::layout::{PathingLocation, PathingLocationImage, SimpleArray, SimpleArrayImage};
-use super::{float, location, los_map, navmesh, search, FAMILY};
+use super::{float, los_map, FAMILY};
 use crate::image;
 use crate::native::{float_precision, Real};
 use engine_core::ptr::{Inline, Ptr};
@@ -396,7 +396,7 @@ pub fn cell_test_location(e: &mut Engine, this: Ptr<LosGrid>, location: Ptr) -> 
         if typed_call!(
             FAMILY,
             0x006d_d610,
-            location::mesh(e, location.cast(), nav_mesh)
+            super::location::mesh(e, location.cast(), nav_mesh)
         ) {
             let index = e.with_stack(0xc, |e, point| {
                 let point = e.call(LOCATION_POINT, &args![location, point]).u32();
@@ -430,7 +430,7 @@ pub fn update_location(e: &mut Engine, this: Ptr<LosGrid>, location: Ptr, flag: 
         if !typed_call!(
             FAMILY,
             0x006d_d610,
-            location::mesh(e, location.cast(), nav_mesh)
+            super::location::mesh(e, location.cast(), nav_mesh)
         ) {
             e.call(NI_POINTER_DESTRUCT, &args![nav_mesh]);
             return false;
@@ -446,7 +446,7 @@ pub fn update_location(e: &mut Engine, this: Ptr<LosGrid>, location: Ptr, flag: 
             let mut any = false;
             let mut i = 0u32;
             while i < typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, cells)) {
-                let slot = typed_call!(FAMILY, 0x006a_7ad0, search::element(e, cells, i));
+                let slot = typed_call!(FAMILY, 0x006a_7ad0, super::search::element(e, cells, i));
                 let index = e.mem.u32(slot);
                 if index < typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, this)) {
                     let slot = typed_call!(
@@ -493,7 +493,11 @@ pub fn grid_save_game(e: &mut Engine, this: Ptr<LosGrid>, buffer: Ptr) {
     };
     e.call(SAVE_VARIABLE_SIZED_VALUE, &args![buffer, count]);
     for i in 0..count {
-        let slot = typed_call!(FAMILY, 0x006a_7ad0, search::element(e, this.cast(), i));
+        let slot = typed_call!(
+            FAMILY,
+            0x006a_7ad0,
+            super::search::element(e, this.cast(), i)
+        );
         let cell = Ptr::<LosGridCell>::new(e.mem.u32(slot));
         typed_call!(FAMILY, 0x006d_f9c0, cell_save_game(e, cell, buffer));
     }
@@ -514,13 +518,17 @@ pub fn grid_load_game(e: &mut Engine, this: Ptr<LosGrid>, buffer: Ptr) {
     let info = typed_call!(
         FAMILY,
         0x0069_3d70,
-        navmesh::reference_by_id(e, Ptr::new(map), form_id)
+        super::navmesh::reference_by_id(e, Ptr::new(map), form_id)
     );
     e.set(this, LosGrid::pNavMeshInfo, Ptr::new(info));
     let count = e.call(LOAD_VARIABLE_SIZED_VALUE, &args![buffer]).u32();
     e.call(WORD_ARRAY_SET_SIZE, &args![this, count, 1u32]);
     for i in 0..count {
-        let slot = typed_call!(FAMILY, 0x006a_7ad0, search::element(e, this.cast(), i));
+        let slot = typed_call!(
+            FAMILY,
+            0x006a_7ad0,
+            super::search::element(e, this.cast(), i)
+        );
         let block = e.call(ALLOCATE, &args![0x1cu32]).u32();
         let cell = if block != 0 {
             typed_call!(
@@ -810,7 +818,7 @@ pub fn fill_los_map(e: &mut Engine, this: Ptr<LosGridMap>, los_map_ptr: Ptr) -> 
         typed_call!(
             FAMILY,
             0x006e_1500,
-            los_map::set_up(e, Ptr::<los_map::LosMap>::new(map), list)
+            super::los_map::set_up(e, Ptr::<los_map::LosMap>::new(map), list)
         );
         for_each_item(e, table, |e, _, grid| {
             e.with_stack(4, |e, nav_mesh| {

@@ -5,7 +5,7 @@
 //! release, and the destructors.
 
 use super::layout::MeshEdge;
-use super::{pov, search, FAMILY};
+use super::FAMILY;
 use crate::crt;
 use engine_core::ptr::Ptr;
 use engine_core::{args, typed_call, Engine};
@@ -200,7 +200,7 @@ pub fn vertex_map_next(e: &mut Engine, this: Ptr, iterator: Ptr, key_out: Ptr, v
     typed_call!(
         FAMILY,
         0x0069_a690,
-        pov::triangle_ref_copy(
+        super::pov::triangle_ref_copy(
             e,
             key_out.cast::<MeshEdge>(),
             Ptr::<()>::new(item + 4).cast::<MeshEdge>()
@@ -274,7 +274,7 @@ pub fn vertex_keys_equal(
         typed_call!(
             FAMILY,
             0x006d_4ca0,
-            search::edges_equal(
+            super::search::edges_equal(
                 e,
                 keys.cast::<MeshEdge>(),
                 keys.byte_add(8).cast::<MeshEdge>()
@@ -300,7 +300,7 @@ pub fn vertex_map_set_value(
         typed_call!(
             FAMILY,
             0x0069_a690,
-            pov::triangle_ref_copy(
+            super::pov::triangle_ref_copy(
                 e,
                 item.byte_add(4).cast::<MeshEdge>(),
                 key.cast::<MeshEdge>()
@@ -344,7 +344,7 @@ pub fn map_item_release(e: &mut Engine, this: Ptr, item: Ptr) {
     typed_call!(
         FAMILY,
         0x006b_8310,
-        search::free_item(e, this.byte_add(0xc), item)
+        super::search::free_item(e, this.byte_add(0xc), item)
     );
 }
 

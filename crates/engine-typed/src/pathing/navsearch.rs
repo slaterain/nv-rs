@@ -2,7 +2,7 @@
 //! of `fallout shared/pathfinding`): the two `BSScrapArray` constructors, the side-field packer,
 //! the float quantizer, the POV search constructor and the point scaler.
 
-use super::{search, smoother_pov, FAMILY};
+use super::FAMILY;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::{
@@ -54,13 +54,13 @@ fn scrap_array_construct(
         typed_call!(
             FAMILY,
             0x006a_bf60,
-            search::search_node_array_new(e, this.cast())
+            super::search::search_node_array_new(e, this.cast())
         );
     } else {
         typed_call!(
             FAMILY,
             0x006a_bf90,
-            search::search_link_array_new(e, this.cast())
+            super::search::search_link_array_new(e, this.cast())
         );
     }
     e.mem.set_u32(base, vtable);
@@ -75,7 +75,7 @@ fn scrap_array_construct(
         typed_call!(
             FAMILY,
             0x006b_3f40,
-            search::init_nodes(e, this.cast(), reserve, size)
+            super::search::init_nodes(e, this.cast(), reserve, size)
         );
     } else {
         e.call(setup, &args![base, reserve, size]);
@@ -203,7 +203,7 @@ pub fn pov_search_new(e: &mut Engine, this: Ptr) -> Ptr {
         typed_call!(
             FAMILY,
             0x006b_3570,
-            smoother_pov::pov_array_ctor(e, Ptr::new(base + offset))
+            super::smoother_pov::pov_array_ctor(e, Ptr::new(base + offset))
         );
     }
     e.call(POV_NODE_ARRAY_NEW, &args![base + 0x20cc]);

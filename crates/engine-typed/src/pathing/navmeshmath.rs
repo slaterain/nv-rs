@@ -5,7 +5,6 @@
 
 use super::layout::Point2;
 use super::navmesh::{side, xy};
-use super::point::{add, length_squared, length_xy_squared, root, scaled, subtract};
 use super::{copy_point, float, get, real, FAMILY};
 use crate::culling::layout::NiPoint3;
 use crate::native::{float_precision, to_float, Real};
@@ -156,9 +155,17 @@ pub fn segment_line_2d(
         let to_a = frame.byte_add(0x10).cast::<Point2>();
         let to_b = frame.byte_add(0x8).cast::<Point2>();
         e.call(POINT2_SUBTRACT, &args![point, to_a, a]);
-        let distance_a = typed_call!(FAMILY, 0x0059_5c80, length_xy_squared(e, to_a.cast()));
+        let distance_a = typed_call!(
+            FAMILY,
+            0x0059_5c80,
+            super::point::length_xy_squared(e, to_a.cast())
+        );
         e.call(POINT2_SUBTRACT, &args![point, to_b, b]);
-        let distance_b = typed_call!(FAMILY, 0x0059_5c80, length_xy_squared(e, to_b.cast()));
+        let distance_b = typed_call!(
+            FAMILY,
+            0x0059_5c80,
+            super::point::length_xy_squared(e, to_b.cast())
+        );
         // TEST AH,0x41; JNZ: `b` unless it is farther (ordered).
         if distance_b > distance_a {
             copy_xy(e, result, a.cast());
@@ -193,19 +200,39 @@ pub fn segment_line(
         let direction = frame.byte_add(0x2c).cast::<NiPoint3>();
         let scaled_slot = frame.byte_add(0x20).cast::<NiPoint3>();
         let point = frame.byte_add(0x44).cast::<NiPoint3>();
-        typed_call!(FAMILY, 0x0043_9ef0, subtract(e, b, direction, a));
-        typed_call!(FAMILY, 0x004a_3760, scaled(e, scaled_slot, t, direction));
-        typed_call!(FAMILY, 0x0043_9e90, add(e, a, point, scaled_slot));
+        typed_call!(
+            FAMILY,
+            0x0043_9ef0,
+            super::point::subtract(e, b, direction, a)
+        );
+        typed_call!(
+            FAMILY,
+            0x004a_3760,
+            super::point::scaled(e, scaled_slot, t, direction)
+        );
+        typed_call!(
+            FAMILY,
+            0x0043_9e90,
+            super::point::add(e, a, point, scaled_slot)
+        );
         if !product_above_zero(side_b, side_a) {
             copy_point(e, point, result);
             return;
         }
         let to_a = frame.byte_add(0x14).cast::<NiPoint3>();
         let to_b = frame.byte_add(0x8).cast::<NiPoint3>();
-        typed_call!(FAMILY, 0x0043_9ef0, subtract(e, point, to_a, a));
-        let distance_a = typed_call!(FAMILY, 0x004a_7290, length_squared(e, to_a));
-        typed_call!(FAMILY, 0x0043_9ef0, subtract(e, point, to_b, b));
-        let distance_b = typed_call!(FAMILY, 0x004a_7290, length_squared(e, to_b));
+        typed_call!(
+            FAMILY,
+            0x0043_9ef0,
+            super::point::subtract(e, point, to_a, a)
+        );
+        let distance_a = typed_call!(FAMILY, 0x004a_7290, super::point::length_squared(e, to_a));
+        typed_call!(
+            FAMILY,
+            0x0043_9ef0,
+            super::point::subtract(e, point, to_b, b)
+        );
+        let distance_b = typed_call!(FAMILY, 0x004a_7290, super::point::length_squared(e, to_b));
         if distance_b > distance_a {
             copy_point(e, a, result);
         } else {
@@ -233,14 +260,14 @@ pub fn line_hit_by_segment(
         let ab = frame.byte_add(0x28).cast::<NiPoint3>();
         let cd = frame.byte_add(0x38).cast::<NiPoint3>();
         let ac = frame.byte_add(0x1c).cast::<NiPoint3>();
-        typed_call!(FAMILY, 0x0043_9ef0, subtract(e, b, ab, a));
-        typed_call!(FAMILY, 0x0043_9ef0, subtract(e, d, cd, c));
+        typed_call!(FAMILY, 0x0043_9ef0, super::point::subtract(e, b, ab, a));
+        typed_call!(FAMILY, 0x0043_9ef0, super::point::subtract(e, d, cd, c));
         let denominator = cross_vectors_at(e, ab, cd);
         // FCOMP 0.0; TEST AH,0x44; JP: false only on an ordered zero.
         if denominator == 0.0 {
             return false;
         }
-        typed_call!(FAMILY, 0x0043_9ef0, subtract(e, c, ac, a));
+        typed_call!(FAMILY, 0x0043_9ef0, super::point::subtract(e, c, ac, a));
         let along_cd = cross_vectors_at(e, ac, ab);
         let t = quotient(along_cd, denominator);
         if !in_unit_range(t) {
@@ -251,8 +278,16 @@ pub fn line_hit_by_segment(
         if !out.is_null() {
             let scaled_slot = frame.byte_add(0xc).cast::<NiPoint3>();
             let sum = frame.cast::<NiPoint3>();
-            typed_call!(FAMILY, 0x004a_3760, scaled(e, scaled_slot, s, ab));
-            let point = typed_call!(FAMILY, 0x0043_9e90, add(e, a, sum, scaled_slot));
+            typed_call!(
+                FAMILY,
+                0x004a_3760,
+                super::point::scaled(e, scaled_slot, s, ab)
+            );
+            let point = typed_call!(
+                FAMILY,
+                0x0043_9e90,
+                super::point::add(e, a, sum, scaled_slot)
+            );
             copy_point(e, point, out);
         }
         true
@@ -277,13 +312,13 @@ pub fn segment_hit_by_line(
         let cd = frame.byte_add(0x28).cast::<NiPoint3>();
         let ab = frame.byte_add(0x34).cast::<NiPoint3>();
         let ca = frame.byte_add(0x1c).cast::<NiPoint3>();
-        typed_call!(FAMILY, 0x0043_9ef0, subtract(e, d, cd, c));
-        typed_call!(FAMILY, 0x0043_9ef0, subtract(e, b, ab, a));
+        typed_call!(FAMILY, 0x0043_9ef0, super::point::subtract(e, d, cd, c));
+        typed_call!(FAMILY, 0x0043_9ef0, super::point::subtract(e, b, ab, a));
         let denominator = cross_vectors_at(e, cd, ab);
         if denominator == 0.0 {
             return false;
         }
-        typed_call!(FAMILY, 0x0043_9ef0, subtract(e, a, ca, c));
+        typed_call!(FAMILY, 0x0043_9ef0, super::point::subtract(e, a, ca, c));
         let along = cross_vectors_at(e, ca, cd);
         let t = quotient(along, denominator);
         if !in_unit_range(t) {
@@ -292,8 +327,16 @@ pub fn segment_hit_by_line(
         if !out.is_null() {
             let scaled_slot = frame.byte_add(0xc).cast::<NiPoint3>();
             let sum = frame.cast::<NiPoint3>();
-            typed_call!(FAMILY, 0x004a_3760, scaled(e, scaled_slot, t, ab));
-            let point = typed_call!(FAMILY, 0x0043_9e90, add(e, a, sum, scaled_slot));
+            typed_call!(
+                FAMILY,
+                0x004a_3760,
+                super::point::scaled(e, scaled_slot, t, ab)
+            );
+            let point = typed_call!(
+                FAMILY,
+                0x0043_9e90,
+                super::point::add(e, a, sum, scaled_slot)
+            );
             copy_point(e, point, out);
         }
         true
@@ -320,8 +363,12 @@ pub fn circle_tangents(
     // The frame's `v` at +0x14.
     let (v_x, v_y, length) = e.with_stack(0x20, |e, frame| {
         let v = frame.byte_add(0x14).cast::<NiPoint3>();
-        typed_call!(FAMILY, 0x0043_9ef0, subtract(e, point, v, center));
-        let length = typed_call!(FAMILY, 0x0059_5c80, length_xy_squared(e, v));
+        typed_call!(
+            FAMILY,
+            0x0043_9ef0,
+            super::point::subtract(e, point, v, center)
+        );
+        let length = typed_call!(FAMILY, 0x0059_5c80, super::point::length_xy_squared(e, v));
         (e.get(v, NiPoint3::x), e.get(v, NiPoint3::y), length)
     });
     let r_squared = radius * radius;
@@ -332,7 +379,7 @@ pub fn circle_tangents(
     // `FLD l; FLD1; FDIVRP` (`DE F1`): 1 / l, stored to a float.
     let inverse = quotient(1.0, length);
     let difference = length - r_squared;
-    let h = typed_call!(FAMILY, 0x0040_19b0, root(e, difference));
+    let h = typed_call!(FAMILY, 0x0040_19b0, super::point::root(e, difference));
     copy_point(e, center, first);
     copy_point(e, center, second);
     let update = |e: &mut Engine, p: f32, q: f32, plus: bool, target: Ptr<NiPoint3>, field| {
@@ -365,8 +412,16 @@ pub fn segment_circle_intersection(
         let segment = frame.byte_add(0x34).cast::<NiPoint3>();
         let to_center = frame.byte_add(0x4c).cast::<NiPoint3>();
         let closest = frame.byte_add(0x40).cast::<NiPoint3>();
-        typed_call!(FAMILY, 0x0043_9ef0, subtract(e, b, segment, a));
-        typed_call!(FAMILY, 0x0043_9ef0, subtract(e, center, to_center, a));
+        typed_call!(
+            FAMILY,
+            0x0043_9ef0,
+            super::point::subtract(e, b, segment, a)
+        );
+        typed_call!(
+            FAMILY,
+            0x0043_9ef0,
+            super::point::subtract(e, center, to_center, a)
+        );
         typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, closest));
         let along = typed_call!(
             leaf::FAMILY,
@@ -389,14 +444,26 @@ pub fn segment_circle_intersection(
                 let t = quotient(along, length);
                 let scaled_slot = frame.byte_add(0x20).cast::<NiPoint3>();
                 let point = frame.byte_add(0x14).cast::<NiPoint3>();
-                typed_call!(FAMILY, 0x004a_3760, scaled(e, scaled_slot, t, segment));
-                let p = typed_call!(FAMILY, 0x0043_9e90, add(e, a, point, scaled_slot));
+                typed_call!(
+                    FAMILY,
+                    0x004a_3760,
+                    super::point::scaled(e, scaled_slot, t, segment)
+                );
+                let p = typed_call!(
+                    FAMILY,
+                    0x0043_9e90,
+                    super::point::add(e, a, point, scaled_slot)
+                );
                 copy_point(e, p, closest);
             }
         }
         let offset = frame.byte_add(8).cast::<NiPoint3>();
-        typed_call!(FAMILY, 0x0043_9ef0, subtract(e, center, offset, closest));
-        let distance = typed_call!(FAMILY, 0x004a_7290, length_squared(e, offset));
+        typed_call!(
+            FAMILY,
+            0x0043_9ef0,
+            super::point::subtract(e, center, offset, closest)
+        );
+        let distance = typed_call!(FAMILY, 0x004a_7290, super::point::length_squared(e, offset));
         // FLD radius; FMUL radius; FCOMP squared; TEST AH,0x41: the product above the squared
         // distance, the product unstored: a float on the main thread, exact in a double on the
         // others.

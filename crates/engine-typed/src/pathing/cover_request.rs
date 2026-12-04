@@ -5,7 +5,7 @@
 //! The floats are only stored (`fstps`), so they are set plain; everything else is words.
 
 use super::layout::PathingRequestCover;
-use super::{copy_point, location, mark_set, navmesh_misc, point, FAMILY};
+use super::{copy_point, FAMILY};
 use crate::culling::layout::{NiPoint3, NiPoint3Image};
 use crate::image;
 use crate::{dispatch, extra_data};
@@ -244,7 +244,7 @@ pub fn cover_location_assign(
     typed_call!(
         FAMILY,
         0x006d_cce0,
-        location::assign(e, this.cast(), other.cast())
+        super::location::assign(e, this.cast(), other.cast())
     );
     for offset in [0x28u32, 0x34, 0x40] {
         for i in 0..3 {
@@ -320,7 +320,7 @@ pub fn cover_location_key(e: &mut Engine, this: Ptr<PathingCoverLocation>) -> u3
         let key = if typed_call!(
             FAMILY,
             0x006d_d640,
-            location::mesh_and_triangle(e, this.cast(), nav_mesh, Ptr::new(triangle))
+            super::location::mesh_and_triangle(e, this.cast(), nav_mesh, Ptr::new(triangle))
         ) {
             let edge = e.get(this, PathingCoverLocation::edge);
             let triangle = e.mem.u16(triangle);
@@ -345,17 +345,21 @@ fn triangle_cover(e: &mut Engine, this: Ptr, nav_mesh: Ptr, cover: Ptr) -> Optio
     if !typed_call!(
         FAMILY,
         0x006d_d610,
-        location::mesh(e, this.cast(), nav_mesh)
+        super::location::mesh(e, this.cast(), nav_mesh)
     ) {
         return None;
     }
     e.call(NI_POINTER_FROM, &args![cover, 0u32]);
-    let triangle = typed_call!(FAMILY, 0x006d_f760, mark_set::index_getter_f760(e, this));
+    let triangle = typed_call!(
+        FAMILY,
+        0x006d_f760,
+        super::mark_set::index_getter_f760(e, this)
+    );
     let mesh = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, nav_mesh));
     Some(typed_call!(
         FAMILY,
         0x0069_97b0,
-        navmesh_misc::obstacle_map_lookup(e, Ptr::new(mesh), triangle, cover)
+        super::navmesh_misc::obstacle_map_lookup(e, Ptr::new(mesh), triangle, cover)
     ))
 }
 
@@ -451,7 +455,7 @@ pub fn right_vertex_farther(e: &mut Engine, this: Ptr<PathingCoverLocation>, poi
         typed_call!(
             FAMILY,
             0x0043_9ef0,
-            point::subtract(
+            super::point::subtract(
                 e,
                 this.byte_add(0x28).cast(),
                 Ptr::<NiPoint3>::new(left),
@@ -461,7 +465,7 @@ pub fn right_vertex_farther(e: &mut Engine, this: Ptr<PathingCoverLocation>, poi
         typed_call!(
             FAMILY,
             0x0043_9ef0,
-            point::subtract(
+            super::point::subtract(
                 e,
                 this.byte_add(0x34).cast(),
                 Ptr::<NiPoint3>::new(right),
@@ -471,12 +475,12 @@ pub fn right_vertex_farther(e: &mut Engine, this: Ptr<PathingCoverLocation>, poi
         let left_length = f64::from(typed_call!(
             FAMILY,
             0x004a_7290,
-            point::length_squared(e, Ptr::<NiPoint3>::new(left))
+            super::point::length_squared(e, Ptr::<NiPoint3>::new(left))
         ));
         let right_length = f64::from(typed_call!(
             FAMILY,
             0x004a_7290,
-            point::length_squared(e, Ptr::<NiPoint3>::new(right))
+            super::point::length_squared(e, Ptr::<NiPoint3>::new(right))
         ));
         // FCOMP; TEST AH,0x41; JNZ: true only when ST0 is above the stored value (ordered).
         right_length > left_length

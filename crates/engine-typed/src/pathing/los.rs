@@ -6,7 +6,7 @@
 //! writes, with the callees the translations call by address.
 
 use super::layout::{NavMesh, PathingLocation, Point2, SearchLocation, SimpleArray};
-use super::{copy_point, location, navmesh, point, search, FAMILY};
+use super::{copy_point, FAMILY};
 use crate::culling::layout::NiPoint3;
 use crate::extra_data;
 use engine_core::ptr::Ptr;
@@ -158,7 +158,7 @@ fn center_into(e: &mut Engine, navmesh: u32, triangle: u32, temp: u32, to: u32) 
     typed_call!(
         FAMILY,
         0x0055_8220,
-        navmesh::center(
+        super::navmesh::center(
             e,
             Ptr::<NavMesh>::new(navmesh),
             Ptr::<NiPoint3>::new(temp),
@@ -177,7 +177,7 @@ fn node_center(e: &mut Engine, node_data: u32, out: u32) {
     typed_call!(
         FAMILY,
         0x006a_6eb0,
-        search::location_center(
+        super::search::location_center(
             e,
             Ptr::<SearchLocation>::new(node_data),
             Ptr::<NiPoint3>::new(out)
@@ -191,7 +191,7 @@ fn point_minus(e: &mut Engine, this: u32, out: u32, other: u32) {
     typed_call!(
         FAMILY,
         0x0043_9ef0,
-        point::subtract(
+        super::point::subtract(
             e,
             Ptr::<NiPoint3>::new(this),
             Ptr::<NiPoint3>::new(out),
@@ -222,7 +222,7 @@ pub fn los_set_node_data(e: &mut Engine, this: Ptr, node: Ptr, navmesh: u32, tri
             let distance = f64::from(typed_call!(
                 FAMILY,
                 0x0058_9850,
-                point::length_2d(e, Ptr::<Point2>::new(ebp - 0x24))
+                super::point::length_2d(e, Ptr::<Point2>::new(ebp - 0x24))
             ));
             e.mem.set_u32(node + 4, x87_store32(distance));
         } else {
@@ -279,7 +279,7 @@ pub fn los_build_node_path(
             typed_call!(
                 FAMILY,
                 0x006e_1370,
-                search::los_map_new(e, Ptr::new(block), x, y, z, f32::from_bits(float))
+                super::search::los_map_new(e, Ptr::new(block), x, y, z, f32::from_bits(float))
             )
             .addr()
         } else {
@@ -306,7 +306,7 @@ pub fn los_build_node_path(
             let distance = f64::from(typed_call!(
                 FAMILY,
                 0x0058_9850,
-                point::length_2d(e, Ptr::<Point2>::new(ebp - 0x9c))
+                super::point::length_2d(e, Ptr::<Point2>::new(ebp - 0x9c))
             ));
             e.mem.set_u32(ebp - 0x20, x87_store32(distance));
         } else {
@@ -318,7 +318,7 @@ pub fn los_build_node_path(
         let key = typed_call!(
             FAMILY,
             0x006a_94f0,
-            search::node_key(e, this, Ptr::new(navmesh), triangle as u16)
+            super::search::node_key(e, this, Ptr::new(navmesh), triangle as u16)
         );
         e.call(
             ADD_START_NODE,
@@ -332,12 +332,16 @@ pub fn los_build_node_path(
         );
         e.mem.set_u8(base + HAS_GOAL_NODE, 0);
         let request = e.mem.u32(base + CURRENT_REQUEST);
-        let goal = typed_call!(FAMILY, 0x006a_9540, search::at_34(e, Ptr::new(request)));
+        let goal = typed_call!(
+            FAMILY,
+            0x006a_9540,
+            super::search::at_34(e, Ptr::new(request))
+        );
         let location = ebp - 0x4c;
         typed_call!(
             FAMILY,
             0x006d_cc40,
-            location::copy(
+            super::location::copy(
                 e,
                 Ptr::<PathingLocation>::new(location),
                 Ptr::<PathingLocation>::new(goal)
@@ -347,7 +351,7 @@ pub fn los_build_node_path(
             && typed_call!(
                 FAMILY,
                 0x006d_d640,
-                location::mesh_and_triangle(
+                super::location::mesh_and_triangle(
                     e,
                     Ptr::<PathingLocation>::new(location),
                     Ptr::new(holder),
@@ -398,7 +402,7 @@ fn los_connection(e: &mut Engine, this: u32, ebp: u32, node: u32, connections: u
     let matched = typed_call!(
         FAMILY,
         0x0068_f460,
-        navmesh::matching_edge(
+        super::navmesh::matching_edge(
             e,
             Ptr::<NavMesh>::new(navmesh),
             triangle as u16,
@@ -416,7 +420,7 @@ fn los_connection(e: &mut Engine, this: u32, ebp: u32, node: u32, connections: u
     let info = typed_call!(
         FAMILY,
         0x0068_f230,
-        navmesh::edge_info(
+        super::navmesh::edge_info(
             e,
             Ptr::<NavMesh>::new(navmesh),
             triangle as u16,
@@ -445,7 +449,7 @@ fn los_connection(e: &mut Engine, this: u32, ebp: u32, node: u32, connections: u
     let record = typed_call!(
         FAMILY,
         0x0055_82f0,
-        navmesh::triangle(
+        super::navmesh::triangle(
             e,
             Ptr::<NavMesh>::new(e.mem.u32(next_navmesh)),
             e.mem.u16(next_triangle)
@@ -454,7 +458,7 @@ fn los_connection(e: &mut Engine, this: u32, ebp: u32, node: u32, connections: u
     if typed_call!(
         FAMILY,
         0x0069_1140,
-        navmesh::has_flags(e, record, 0x1000u32)
+        super::navmesh::has_flags(e, record, 0x1000u32)
     ) {
         let request = e.mem.u32(this + CURRENT_REQUEST);
         if e.call(REQUEST_FLAG, &args![request]).u8() != 0 {
@@ -505,7 +509,7 @@ fn los_connection(e: &mut Engine, this: u32, ebp: u32, node: u32, connections: u
         typed_call!(
             FAMILY,
             0x0055_8220,
-            navmesh::center(
+            super::navmesh::center(
                 e,
                 Ptr::<NavMesh>::new(e.mem.u32(next_navmesh)),
                 Ptr::<NiPoint3>::new(ebp - 0xa0),
@@ -516,7 +520,7 @@ fn los_connection(e: &mut Engine, this: u32, ebp: u32, node: u32, connections: u
         let squared = f64::from(typed_call!(
             FAMILY,
             0x004a_7290,
-            point::length_squared(e, Ptr::<NiPoint3>::new(ebp - 0x7c))
+            super::point::length_squared(e, Ptr::<NiPoint3>::new(ebp - 0x7c))
         ));
         let request = e.mem.u32(this + CURRENT_REQUEST);
         let first = e.call(REQUEST_RANGE, &args![request]).f64();
@@ -530,20 +534,24 @@ fn los_connection(e: &mut Engine, this: u32, ebp: u32, node: u32, connections: u
     let limit = typed_call!(
         FAMILY,
         0x0069_ef80,
-        search::request_radius(e, Ptr::new(request))
+        super::search::request_radius(e, Ptr::new(request))
     );
     let setting = e.call(SETTING_VALUE, &args![SETTING]).u32();
     if x87_load32(e.mem.u32(setting)) < limit {
         let record = typed_call!(
             FAMILY,
             0x0055_82f0,
-            navmesh::triangle(
+            super::navmesh::triangle(
                 e,
                 Ptr::<NavMesh>::new(e.mem.u32(next_navmesh)),
                 e.mem.u16(next_triangle)
             )
         );
-        if typed_call!(FAMILY, 0x0069_1140, navmesh::has_flags(e, record, 0x10u32)) {
+        if typed_call!(
+            FAMILY,
+            0x0069_1140,
+            super::navmesh::has_flags(e, record, 0x10u32)
+        ) {
             return;
         }
     }
@@ -551,7 +559,7 @@ fn los_connection(e: &mut Engine, this: u32, ebp: u32, node: u32, connections: u
     typed_call!(
         FAMILY,
         0x0055_8220,
-        navmesh::center(
+        super::navmesh::center(
             e,
             Ptr::<NavMesh>::new(e.mem.u32(next_navmesh)),
             Ptr::<NiPoint3>::new(center),
@@ -563,7 +571,7 @@ fn los_connection(e: &mut Engine, this: u32, ebp: u32, node: u32, connections: u
     let length = f64::from(typed_call!(
         FAMILY,
         0x0058_9850,
-        point::length_2d(e, Ptr::<Point2>::new(ebp - 0xb8))
+        super::point::length_2d(e, Ptr::<Point2>::new(ebp - 0xb8))
     ));
     e.mem.set_u32(ebp - 0x40, x87_store32(length));
     e.mem.set_u32(ebp - 0x2c, x87_store32(0.0));
@@ -571,14 +579,14 @@ fn los_connection(e: &mut Engine, this: u32, ebp: u32, node: u32, connections: u
     if typed_call!(
         FAMILY,
         0x0069_e390,
-        search::first_word_at_94(e, Ptr::new(request))
+        super::search::first_word_at_94(e, Ptr::new(request))
     ) != 0
     {
         let request = e.mem.u32(this + CURRENT_REQUEST);
         let nodes = typed_call!(
             FAMILY,
             0x0069_e390,
-            search::first_word_at_94(e, Ptr::new(request))
+            super::search::first_word_at_94(e, Ptr::new(request))
         );
         let avoid = e.call(AVOID_COST, &args![nodes, center]).f64();
         e.mem.set_u32(ebp - 0x2c, x87_store32(avoid));
@@ -616,7 +624,7 @@ fn los_connection(e: &mut Engine, this: u32, ebp: u32, node: u32, connections: u
     let key = typed_call!(
         FAMILY,
         0x006a_94f0,
-        search::node_key(
+        super::search::node_key(
             e,
             Ptr::new(this),
             Ptr::new(e.mem.u32(next_navmesh)),
@@ -705,8 +713,12 @@ pub fn los_is_goal_node(e: &mut Engine, this: Ptr, node: Ptr) -> bool {
         e.mem.set_u8(ebp - 1, score);
         if (e.mem.u8(ebp - 1) as i8) < 0 {
             let request = e.mem.u32(base + CURRENT_REQUEST);
-            let points =
-                typed_call!(FAMILY, 0x006a_b360, point::member_b4(e, Ptr::new(request))).addr();
+            let points = typed_call!(
+                FAMILY,
+                0x006a_b360,
+                super::point::member_b4(e, Ptr::new(request))
+            )
+            .addr();
             let mut index = 0u32;
             while index < typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, points)) {
                 let center = ebp - 0x24;
@@ -714,13 +726,13 @@ pub fn los_is_goal_node(e: &mut Engine, this: Ptr, node: Ptr) -> bool {
                 let point = typed_call!(
                     FAMILY,
                     0x006a_1440,
-                    navmesh::entry_12(e, Ptr::<SimpleArray>::new(points), index)
+                    super::navmesh::entry_12(e, Ptr::<SimpleArray>::new(points), index)
                 );
                 point_minus(e, center, ebp - 0x18, point);
                 let horizontal = f64::from(typed_call!(
                     FAMILY,
                     0x0059_5c80,
-                    point::length_xy_squared(e, Ptr::<NiPoint3>::new(ebp - 0x18))
+                    super::point::length_xy_squared(e, Ptr::<NiPoint3>::new(ebp - 0x18))
                 ));
                 let request = e.mem.u32(base + CURRENT_REQUEST);
                 let first = e.call(REQUEST_DISTANCE, &args![request]).f64();
@@ -760,13 +772,13 @@ pub fn los_is_goal_node(e: &mut Engine, this: Ptr, node: Ptr) -> bool {
         typed_call!(
             FAMILY,
             0x006a_b380,
-            point::copy_member_point(e, Ptr::new(map), Ptr::<NiPoint3>::new(ebp - 0x40))
+            super::point::copy_member_point(e, Ptr::new(map), Ptr::<NiPoint3>::new(ebp - 0x40))
         );
         point_minus(e, ebp - 0x40, ebp - 0x30, ebp - 0x4c);
         let squared = f64::from(typed_call!(
             FAMILY,
             0x004a_7290,
-            point::length_squared(e, Ptr::<NiPoint3>::new(ebp - 0x30))
+            super::point::length_squared(e, Ptr::<NiPoint3>::new(ebp - 0x30))
         ));
         e.mem.set_u32(ebp - 0x34, x87_store32(squared));
         let closest = x87_load32(e.mem.u32(base + CLOSEST_NODE_DISTANCE_SQUARED));

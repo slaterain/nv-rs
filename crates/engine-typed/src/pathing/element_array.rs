@@ -9,7 +9,7 @@
 //! runs over [`Real`] at the thread's precision.
 
 use super::layout::{NavMeshGrid, SimpleArray};
-use super::{float, float_global, navmesh, point, real, search, simple_arrays, FAMILY, FLOAT_MAX};
+use super::{float, float_global, real, FAMILY, FLOAT_MAX};
 use crate::culling::layout::NiPoint3;
 use crate::native::{float_precision, to_float, Real};
 use engine_core::ptr::Ptr;
@@ -258,19 +258,19 @@ pub fn grid_collect_triangles(
                 let cell = typed_call!(
                     FAMILY,
                     0x0069_67c0,
-                    navmesh::grid_cell(e, this, column as u32, row as u32)
+                    super::navmesh::grid_cell(e, this, column as u32, row as u32)
                 );
                 let mut index = 0u32;
                 while index < typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, cell)) {
                     let triangle = typed_call!(
                         FAMILY,
                         0x0069_dec0,
-                        search::list_element(e, Ptr::new(cell), index)
+                        super::search::list_element(e, Ptr::new(cell), index)
                     );
                     typed_call!(
                         FAMILY,
                         0x0069_1820,
-                        search::push_index(e, list.cast(), Ptr::new(triangle))
+                        super::search::push_index(e, list.cast(), Ptr::new(triangle))
                     );
                     index += 1;
                 }
@@ -285,7 +285,7 @@ pub fn grid_collect_triangles(
         typed_call!(
             FAMILY,
             0x0069_aeb0,
-            simple_arrays::sort_words(e, list, Ptr::new(COMPARE_TRIANGLES))
+            super::simple_arrays::sort_words(e, list, Ptr::new(COMPARE_TRIANGLES))
         );
         e.call(INDEX_ARRAY_CONSTRUCTOR, &args![duplicates]);
         let mut index = 0u32;
@@ -295,10 +295,14 @@ pub fn grid_collect_triangles(
             let next_slot = typed_call!(
                 FAMILY,
                 0x0069_dec0,
-                search::list_element(e, list, index + 1)
+                super::search::list_element(e, list, index + 1)
             );
             let next = e.mem.u16(next_slot);
-            let current = typed_call!(FAMILY, 0x0069_dec0, search::list_element(e, list, index));
+            let current = typed_call!(
+                FAMILY,
+                0x0069_dec0,
+                super::search::list_element(e, list, index)
+            );
             if next == e.mem.u16(current) {
                 e.mem.set_u32(appended, index + 1);
                 e.call(INDEX_ARRAY_ADD, &args![duplicates, appended]);
@@ -318,7 +322,7 @@ pub fn grid_collect_triangles(
                 typed_call!(
                     FAMILY,
                     0x0069_add0,
-                    simple_arrays::remove_words(e, list, removed, 1)
+                    super::simple_arrays::remove_words(e, list, removed, 1)
                 );
                 position -= 1;
             }
@@ -413,7 +417,7 @@ pub fn grid_setup(e: &mut Engine, this: Ptr<NavMeshGrid>, min: Ptr, max: Ptr, tr
         typed_call!(
             FAMILY,
             0x0043_9ef0,
-            point::subtract(
+            super::point::subtract(
                 e,
                 Ptr::<NiPoint3>::new(t.wrapping_add(0x18)),
                 extent.cast(),
@@ -432,10 +436,10 @@ pub fn grid_setup(e: &mut Engine, this: Ptr<NavMeshGrid>, min: Ptr, max: Ptr, tr
             &args![extent.addr(), to_float(f64::from(size))],
         );
         let extent_x = x87_quiet(e.mem.f32(extent.addr()));
-        let column_length = typed_call!(FAMILY, 0x0040_8840, point::abs(e, extent_x));
+        let column_length = typed_call!(FAMILY, 0x0040_8840, super::point::abs(e, extent_x));
         e.set(this, NavMeshGrid::cell_x, column_length);
         let extent_y = x87_quiet(e.mem.f32(extent.addr() + 4));
-        let row_length = typed_call!(FAMILY, 0x0040_8840, point::abs(e, extent_y));
+        let row_length = typed_call!(FAMILY, 0x0040_8840, super::point::abs(e, extent_y));
         e.set(this, NavMeshGrid::cell_y, row_length);
     });
     let size = e.get(this, NavMeshGrid::side);

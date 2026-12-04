@@ -13,7 +13,7 @@ use super::layout::{
     AStarQueue, AStarQueueImage, NodeSlots, NodeSlotsImage, PathingLocation, PathingLocationImage,
     SimpleArray, SimpleArrayImage, SortNode,
 };
-use super::{double_global, float, float_global, location, navmesh, point, real, search, FAMILY};
+use super::{double_global, float, float_global, real, FAMILY};
 use crate::culling::layout::{NiPoint3, NiPoint3Image};
 use crate::image;
 use crate::native::{float_precision, Real};
@@ -163,7 +163,7 @@ pub fn node_array_base_new(e: &mut Engine, this: Ptr) -> Ptr {
     typed_call!(
         FAMILY,
         0x006b_3eb0,
-        search::init_vertices(e, this.cast(), 0, 0)
+        super::search::init_vertices(e, this.cast(), 0, 0)
     );
     this
 }
@@ -178,7 +178,7 @@ pub fn search_node_new(e: &mut Engine, this: Ptr) -> Ptr {
     typed_call!(
         FAMILY,
         0x006d_5320,
-        location::world_location_new(e, Ptr::new(this.addr() + DoorNode::door.off))
+        super::location::world_location_new(e, Ptr::new(this.addr() + DoorNode::door.off))
     );
     for field in [
         DoorNode::parent,
@@ -196,7 +196,7 @@ pub fn search_node_new(e: &mut Engine, this: Ptr) -> Ptr {
 /// A new search node from the pool: 0x38 bytes from `006a1f90`, constructed (`006f47f0`); null
 /// when the pool gives none (`thiscall(this) -> node`).
 pub fn pool_node_new(e: &mut Engine, this: Ptr) -> u32 {
-    let block = typed_call!(FAMILY, 0x006a_1f90, search::scrap_new(e, 0x38, this));
+    let block = typed_call!(FAMILY, 0x006a_1f90, super::search::scrap_new(e, 0x38, this));
     if block == 0 {
         return 0;
     }
@@ -231,7 +231,7 @@ pub fn open_list_insert(e: &mut Engine, this: Ptr, node: u32) {
     let bucket = typed_call!(
         FAMILY,
         0x006f_4790,
-        search::scaled_cost(e, this, Ptr::<SortNode>::new(node))
+        super::search::scaled_cost(e, this, Ptr::<SortNode>::new(node))
     );
     let mut slot = this
         .addr()
@@ -241,12 +241,12 @@ pub fn open_list_insert(e: &mut Engine, this: Ptr, node: u32) {
         let current = f64::from(typed_call!(
             FAMILY,
             0x006b_9710,
-            search::sort_key(e, Ptr::<SortNode>::new(e.mem.u32(slot)))
+            super::search::sort_key(e, Ptr::<SortNode>::new(e.mem.u32(slot)))
         ));
         let estimate = f64::from(typed_call!(
             FAMILY,
             0x006b_9710,
-            search::sort_key(e, Ptr::<SortNode>::new(node))
+            super::search::sort_key(e, Ptr::<SortNode>::new(node))
         ));
         if !(estimate > current) {
             break;
@@ -302,7 +302,7 @@ pub fn scrap_node_array_new(e: &mut Engine, this: Ptr) -> Ptr {
     typed_call!(
         FAMILY,
         0x006b_3eb0,
-        search::init_vertices(e, this.cast(), 0, 0)
+        super::search::init_vertices(e, this.cast(), 0, 0)
     );
     this
 }
@@ -343,7 +343,7 @@ pub fn node_array_set_size(e: &mut Engine, this: Ptr, size: u32, shrink: bool) {
         typed_call!(
             FAMILY,
             0x006d_bcf0,
-            search::construct_16s(e, this, start, size.wrapping_sub(current))
+            super::search::construct_16s(e, this, start, size.wrapping_sub(current))
         );
         e.set(array, SimpleArray::size, size);
     } else if size < e.get(array, SimpleArray::size) {
@@ -364,7 +364,7 @@ pub fn node_array_set_size(e: &mut Engine, this: Ptr, size: u32, shrink: bool) {
         typed_call!(
             FAMILY,
             0x006d_bcf0,
-            search::construct_16s(e, this, start, size.wrapping_sub(current))
+            super::search::construct_16s(e, this, start, size.wrapping_sub(current))
         );
         e.set(array, SimpleArray::size, size);
     }
@@ -486,7 +486,7 @@ pub fn write_node_path(e: &mut Engine, _this: Ptr, node: u32, points: Ptr, links
         let point = typed_call!(
             FAMILY,
             0x006a_1440,
-            navmesh::entry_12(e, points.cast(), index)
+            super::navmesh::entry_12(e, points.cast(), index)
         );
         for i in 0..3 {
             let value = e.mem.u32(current + 8 + 4 * i);
@@ -496,7 +496,7 @@ pub fn write_node_path(e: &mut Engine, _this: Ptr, node: u32, points: Ptr, links
             let link = typed_call!(
                 FAMILY,
                 0x0055_8dd0,
-                navmesh::triangle_at(e, links.cast(), index.wrapping_sub(1))
+                super::navmesh::triangle_at(e, links.cast(), index.wrapping_sub(1))
             )
             .addr();
             for i in 0..4 {
@@ -525,12 +525,12 @@ pub fn a_star_base_new(e: &mut Engine, this: Ptr) -> Ptr {
     typed_call!(
         FAMILY,
         0x006b_3de0,
-        search::slots_new(e, Ptr::new(this.addr() + TeleportDoorSearch::hash.off))
+        super::search::slots_new(e, Ptr::new(this.addr() + TeleportDoorSearch::hash.off))
     );
     typed_call!(
         FAMILY,
         0x006b_9470,
-        search::queue_new(e, search.at(TeleportDoorSearch::queue))
+        super::search::queue_new(e, search.at(TeleportDoorSearch::queue))
     );
     e.set(search, TeleportDoorSearch::best_node, 0);
     e.set(search, TeleportDoorSearch::current_node, 0);
@@ -570,7 +570,7 @@ pub fn teleport_door_search_new(e: &mut Engine, this: Ptr) -> Ptr {
     typed_call!(
         FAMILY,
         0x006d_cbb0,
-        location::new(e, search.at(TeleportDoorSearch::start_location))
+        super::location::new(e, search.at(TeleportDoorSearch::start_location))
     );
     e.call(
         DOORS_CTOR,
@@ -705,13 +705,13 @@ pub fn search_loop(e: &mut Engine, this: Ptr) -> u32 {
                 let value = typed_call!(
                     FAMILY,
                     0x006b_9130,
-                    search::second_float(e, Ptr::<SortNode>::new(neighbour))
+                    super::search::second_float(e, Ptr::<SortNode>::new(neighbour))
                 );
                 let best = e.get(search, TeleportDoorSearch::best_node);
                 let best_value = typed_call!(
                     FAMILY,
                     0x006b_9130,
-                    search::second_float(e, Ptr::<SortNode>::new(best))
+                    super::search::second_float(e, Ptr::<SortNode>::new(best))
                 );
                 if best_value > value {
                     e.set(search, TeleportDoorSearch::best_node, neighbour);
@@ -759,20 +759,29 @@ pub fn build_node_path(
     typed_call!(
         FAMILY,
         0x006d_cce0,
-        location::assign(
+        super::location::assign(
             e,
             search.at(TeleportDoorSearch::start_location),
             start.cast()
         )
     );
-    let key = if typed_call!(FAMILY, 0x0044_1110, location::world_space(e, start.cast())) != 0 {
-        let worldspace = typed_call!(FAMILY, 0x0044_1110, location::world_space(e, start.cast()));
+    let key = if typed_call!(
+        FAMILY,
+        0x0044_1110,
+        super::location::world_space(e, start.cast())
+    ) != 0
+    {
+        let worldspace = typed_call!(
+            FAMILY,
+            0x0044_1110,
+            super::location::world_space(e, start.cast())
+        );
         e.set(search, TeleportDoorSearch::start_worldspace, worldspace);
         e.set(search, TeleportDoorSearch::start_flag, 1u8);
         e.set(search, TeleportDoorSearch::start_cell, 0);
         e.get(search, TeleportDoorSearch::start_worldspace)
-    } else if typed_call!(FAMILY, 0x006d_d4f0, location::cell(e, start.cast())) != 0 {
-        let cell = typed_call!(FAMILY, 0x006d_d4f0, location::cell(e, start.cast()));
+    } else if typed_call!(FAMILY, 0x006d_d4f0, super::location::cell(e, start.cast())) != 0 {
+        let cell = typed_call!(FAMILY, 0x006d_d4f0, super::location::cell(e, start.cast()));
         e.set(search, TeleportDoorSearch::start_cell, cell);
         e.set(search, TeleportDoorSearch::start_flag, 0u8);
         e.set(search, TeleportDoorSearch::start_worldspace, 0);
@@ -787,14 +796,22 @@ pub fn build_node_path(
     e.set(search, TeleportDoorSearch::cost_limit, cost_limit);
     e.set(search, TeleportDoorSearch::lock_mode, lock_mode);
     if e.get(search, TeleportDoorSearch::mode) != 3 {
-        if typed_call!(FAMILY, 0x0044_1110, location::world_space(e, goal.cast())) != 0 {
-            let worldspace =
-                typed_call!(FAMILY, 0x0044_1110, location::world_space(e, goal.cast()));
+        if typed_call!(
+            FAMILY,
+            0x0044_1110,
+            super::location::world_space(e, goal.cast())
+        ) != 0
+        {
+            let worldspace = typed_call!(
+                FAMILY,
+                0x0044_1110,
+                super::location::world_space(e, goal.cast())
+            );
             e.set(search, TeleportDoorSearch::goal_worldspace, worldspace);
             e.set(search, TeleportDoorSearch::goal_flag, 1u8);
             e.set(search, TeleportDoorSearch::goal_cell, 0);
-        } else if typed_call!(FAMILY, 0x006d_d4f0, location::cell(e, goal.cast())) != 0 {
-            let cell = typed_call!(FAMILY, 0x006d_d4f0, location::cell(e, goal.cast()));
+        } else if typed_call!(FAMILY, 0x006d_d4f0, super::location::cell(e, goal.cast())) != 0 {
+            let cell = typed_call!(FAMILY, 0x006d_d4f0, super::location::cell(e, goal.cast()));
             e.set(search, TeleportDoorSearch::goal_cell, cell);
             e.set(search, TeleportDoorSearch::goal_flag, 0u8);
             e.set(search, TeleportDoorSearch::goal_worldspace, 0);
@@ -928,7 +945,7 @@ pub fn get_node_connections(e: &mut Engine, this: Ptr, node: u32, neighbours: Pt
                 typed_call!(
                     FAMILY,
                     0x0043_9ef0,
-                    point::subtract(
+                    super::point::subtract(
                         e,
                         Ptr::<NiPoint3>::new(node + DoorNode::position.off),
                         Ptr::<NiPoint3>::new(local(0x64)),
@@ -949,7 +966,7 @@ pub fn get_node_connections(e: &mut Engine, this: Ptr, node: u32, neighbours: Pt
                 typed_call!(
                     FAMILY,
                     0x0043_9ef0,
-                    point::subtract(
+                    super::point::subtract(
                         e,
                         Ptr::<NiPoint3>::new(start),
                         Ptr::<NiPoint3>::new(local(0x7c)),
@@ -961,7 +978,7 @@ pub fn get_node_connections(e: &mut Engine, this: Ptr, node: u32, neighbours: Pt
             let distance = typed_call!(
                 FAMILY,
                 0x0045_7990,
-                point::length(e, Ptr::<NiPoint3>::new(difference))
+                super::point::length(e, Ptr::<NiPoint3>::new(difference))
             );
             let node_cost = e.get(node_at, DoorNode::cost);
             let cost_limit = e.get(search, TeleportDoorSearch::cost_limit);

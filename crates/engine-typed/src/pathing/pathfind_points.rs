@@ -19,10 +19,7 @@ use super::layout::{
     MeshEdge, NavMesh, NavMeshTriangle, PathingLocation, PathingRequest,
     PathingRequestSafeStraightLine, PathingSolution, SimpleArray,
 };
-use super::{
-    double_global, float_global, geometry, location, navmesh, pathfind_accessors, point, pov,
-    request, requests, search, slpoint, FAMILY,
-};
+use super::{double_global, float_global, FAMILY};
 use crate::culling::layout::NiPoint3;
 use crate::native::{float_precision, to_float};
 use engine_core::ptr::Ptr;
@@ -163,7 +160,7 @@ pub fn pathing_find_safe_straight_line_path_point(
         typed_call!(
             FAMILY,
             0x006e_5fa0,
-            request::new(e, Ptr::<PathingRequestSafeStraightLine>::new(request))
+            super::request::new(e, Ptr::<PathingRequestSafeStraightLine>::new(request))
         );
         let origin_location = at(-0x120);
         let result = e
@@ -175,7 +172,7 @@ pub fn pathing_find_safe_straight_line_path_point(
         typed_call!(
             FAMILY,
             0x006d_3ac0,
-            fn_006d3ac0(e, Ptr::new(request), Ptr::new(result))
+            super::pathfind_array_entries::set_origin(e, Ptr::new(request), Ptr::new(result))
         );
         e.call(LOCATION_DESTRUCT, &args![origin_location]);
         let destination_location = at(-0x148);
@@ -188,7 +185,11 @@ pub fn pathing_find_safe_straight_line_path_point(
         typed_call!(
             FAMILY,
             0x006d_1bc0,
-            pathfind_accessors::set_embedded_location(e, Ptr::new(request), Ptr::new(result))
+            super::pathfind_accessors::set_embedded_location(
+                e,
+                Ptr::new(request),
+                Ptr::new(result)
+            )
         );
         e.call(LOCATION_DESTRUCT, &args![destination_location]);
 
@@ -201,7 +202,11 @@ pub fn pathing_find_safe_straight_line_path_point(
         typed_call!(
             FAMILY,
             0x006d_3ae0,
-            fn_006d3ae0(e, Ptr::<PathingRequest>::new(request), origin_radius)
+            super::pathfind_request_fields::set_actor_radius(
+                e,
+                Ptr::<PathingRequest>::new(request),
+                origin_radius
+            )
         );
 
         // The destination's extent.
@@ -215,7 +220,11 @@ pub fn pathing_find_safe_straight_line_path_point(
         typed_call!(
             FAMILY,
             0x006d_3b00,
-            fn_006d3b00(e, Ptr::<PathingRequest>::new(request), destination_radius)
+            super::pathfind_request_fields::set_target_radius(
+                e,
+                Ptr::<PathingRequest>::new(request),
+                destination_radius
+            )
         );
 
         // `0.9 * distance + origin radius`: the translation computes it in plain `f64` and
@@ -228,7 +237,7 @@ pub fn pathing_find_safe_straight_line_path_point(
         typed_call!(
             FAMILY,
             0x006e_5ee0,
-            requests::opt_set_max(e, Ptr::new(request), maximum)
+            super::requests::opt_set_max(e, Ptr::new(request), maximum)
         );
         let found = typed_call!(
             FAMILY,
@@ -238,7 +247,10 @@ pub fn pathing_find_safe_straight_line_path_point(
         typed_call!(
             FAMILY,
             0x006d_3b20,
-            fn_006d3b20(e, Ptr::<PathingRequest>::new(request))
+            super::pathfind_solvers_a::safe_straight_line_destruct(
+                e,
+                Ptr::<PathingRequest>::new(request)
+            )
         );
         found
     })
@@ -276,7 +288,7 @@ pub fn fn_006d3ac0(e: &mut Engine, this: Ptr, location: Ptr) {
     let _: Ptr<PathingLocation> = typed_call!(
         FAMILY,
         0x006d_cce0,
-        location::assign(
+        super::location::assign(
             e,
             Ptr::<PathingLocation>::new(this.addr() + 0xc),
             location.cast()
@@ -334,7 +346,7 @@ pub fn fn_006d3b40(e: &mut Engine, request: Ptr<PathingRequest>, out: Ptr, _unus
         if !typed_call!(
             FAMILY,
             0x006d_d640,
-            location::mesh_and_triangle(
+            super::location::mesh_and_triangle(
                 e,
                 Ptr::<PathingLocation>::new(origin),
                 Ptr::new(start_holder),
@@ -354,7 +366,7 @@ pub fn fn_006d3b40(e: &mut Engine, request: Ptr<PathingRequest>, out: Ptr, _unus
         let triangle = e.mem.u16(start_triangle);
         e.mem.set_u16(start + 4, triangle);
 
-        let destination = typed_call!(FAMILY, 0x006a_9540, search::at_34(e, request.cast()));
+        let destination = typed_call!(FAMILY, 0x006a_9540, super::search::at_34(e, request.cast()));
         if !e.call(LOCATION_RESOLVE_CLOSEST, &args![destination]).bool() {
             typed_call!(
                 crate::extra_data::FAMILY,
@@ -371,11 +383,11 @@ pub fn fn_006d3b40(e: &mut Engine, request: Ptr<PathingRequest>, out: Ptr, _unus
             crate::extra_data::arrays::navmesh_ptr_null(e, goal_holder)
         );
         e.mem.set_u16(goal_triangle, 0xffff);
-        let destination = typed_call!(FAMILY, 0x006a_9540, search::at_34(e, request.cast()));
+        let destination = typed_call!(FAMILY, 0x006a_9540, super::search::at_34(e, request.cast()));
         if !typed_call!(
             FAMILY,
             0x006d_d640,
-            location::mesh_and_triangle(
+            super::location::mesh_and_triangle(
                 e,
                 Ptr::<PathingLocation>::new(destination),
                 Ptr::new(goal_holder),
@@ -404,7 +416,7 @@ pub fn fn_006d3b40(e: &mut Engine, request: Ptr<PathingRequest>, out: Ptr, _unus
         typed_call!(
             FAMILY,
             0x006a_c0e0,
-            search::sl_point_search_new(e, Ptr::new(search))
+            super::search::sl_point_search_new(e, Ptr::new(search))
         );
         let list = at(-0x2144);
         typed_call!(
@@ -416,10 +428,14 @@ pub fn fn_006d3b40(e: &mut Engine, request: Ptr<PathingRequest>, out: Ptr, _unus
         let found = typed_call!(
             FAMILY,
             0x006a_c220,
-            slpoint::sl_point_run(e, Ptr::new(search), request.addr(), start, goal)
+            super::slpoint::sl_point_run(e, Ptr::new(search), request.addr(), start, goal)
         );
         if found {
-            typed_call!(FAMILY, 0x006d_3ff0, fn_006d3ff0(e, Ptr::new(search), out));
+            typed_call!(
+                FAMILY,
+                0x006d_3ff0,
+                super::pathfind_request_fields::copy_search_point(e, Ptr::new(search), out)
+            );
             safe_line_release(e, list, search, goal_holder, start_holder);
             return true;
         }
@@ -431,22 +447,22 @@ pub fn fn_006d3b40(e: &mut Engine, request: Ptr<PathingRequest>, out: Ptr, _unus
         typed_call!(
             FAMILY,
             0x006e_7650,
-            search::cache_new(e, Ptr::new(solution))
+            super::search::cache_new(e, Ptr::new(solution))
         );
         let mut result = false;
         if typed_call!(
             FAMILY,
             0x006d_0b10,
-            super::pathfind_dispatch::fn_006d0b10(
+            super::pathfind_solvers_a::solve_base(
                 e,
                 Ptr::<PathingRequest>::new(copy),
-                Ptr::<PathingSolution>::new(solution)
+                Ptr::<PathingSolution>::new(solution).cast()
             )
         ) {
             let minimum = typed_call!(
                 FAMILY,
                 0x006d_2c20,
-                pathfind_accessors::min_distance(e, request.cast())
+                super::pathfind_accessors::min_distance(e, request.cast())
             );
             let node_count = e.call(SOLUTION_NODE_COUNT, &args![solution]).u32();
             let last_index = node_count.wrapping_sub(1) as f32;
@@ -465,27 +481,32 @@ pub fn fn_006d3b40(e: &mut Engine, request: Ptr<PathingRequest>, out: Ptr, _unus
             let close = at(-0x231c);
             e.call(CLOSE_POINT_REQUEST_CONSTRUCT, &args![close]);
             e.call(REQUEST_COPY_TO, &args![request, close]);
-            let destination = typed_call!(FAMILY, 0x006a_9540, search::at_34(e, request.cast()));
+            let destination =
+                typed_call!(FAMILY, 0x006a_9540, super::search::at_34(e, request.cast()));
             typed_call!(
                 FAMILY,
                 0x006d_3ac0,
-                fn_006d3ac0(e, Ptr::new(close), Ptr::new(destination))
+                super::pathfind_array_entries::set_origin(
+                    e,
+                    Ptr::new(close),
+                    Ptr::new(destination)
+                )
             );
             let minimum = typed_call!(
                 FAMILY,
                 0x006d_2c20,
-                pathfind_accessors::min_distance(e, request.cast())
+                super::pathfind_accessors::min_distance(e, request.cast())
             );
             e.call(REQUEST_SET_MINIMUM_DISTANCE, &args![close, minimum]);
             let maximum = typed_call!(
                 FAMILY,
                 0x006d_2c40,
-                pathfind_accessors::max_distance(e, request.cast())
+                super::pathfind_accessors::max_distance(e, request.cast())
             );
             typed_call!(
                 FAMILY,
                 0x006e_5ee0,
-                requests::opt_set_max(e, Ptr::new(close), maximum)
+                super::requests::opt_set_max(e, Ptr::new(close), maximum)
             );
             result = typed_call!(
                 FAMILY,
@@ -512,7 +533,7 @@ fn safe_line_release(e: &mut Engine, list: u32, search: u32, goal_holder: u32, s
     typed_call!(
         FAMILY,
         0x006a_c1b0,
-        slpoint::sl_point_dtor(e, Ptr::new(search))
+        super::slpoint::sl_point_dtor(e, Ptr::new(search))
     );
     typed_call!(
         crate::extra_data::FAMILY,
@@ -582,7 +603,7 @@ pub fn fn_006d4120(e: &mut Engine, location: Ptr, limit: u32, out: Ptr) -> u32 {
         if typed_call!(
             FAMILY,
             0x006d_d6a0,
-            location::has_triangle(e, location.cast())
+            super::location::has_triangle(e, location.cast())
         ) {
             return 1;
         }
@@ -624,7 +645,7 @@ pub fn fn_006d4120(e: &mut Engine, location: Ptr, limit: u32, out: Ptr) -> u32 {
                 let triangle_count = typed_call!(
                     FAMILY,
                     0x0055_8200,
-                    navmesh::triangle_count(e, Ptr::<NavMesh>::new(navmesh))
+                    super::navmesh::triangle_count(e, Ptr::<NavMesh>::new(navmesh))
                 );
                 if triangle >= triangle_count {
                     break;
@@ -636,14 +657,14 @@ pub fn fn_006d4120(e: &mut Engine, location: Ptr, limit: u32, out: Ptr) -> u32 {
                 let record = typed_call!(
                     FAMILY,
                     0x0055_82f0,
-                    navmesh::triangle(e, Ptr::<NavMesh>::new(navmesh), tri)
+                    super::navmesh::triangle(e, Ptr::<NavMesh>::new(navmesh), tri)
                 )
                 .addr();
                 for edge in 0..3u32 {
                     let neighbour = typed_call!(
                         FAMILY,
                         0x0068_f2c0,
-                        navmesh::link(e, Ptr::<NavMeshTriangle>::new(record), edge as i32)
+                        super::navmesh::link(e, Ptr::<NavMeshTriangle>::new(record), edge as i32)
                     );
                     if neighbour != 0xffff {
                         continue;
@@ -651,28 +672,28 @@ pub fn fn_006d4120(e: &mut Engine, location: Ptr, limit: u32, out: Ptr) -> u32 {
                     let corner = typed_call!(
                         FAMILY,
                         0x0055_82d0,
-                        navmesh::vertex(e, Ptr::<NavMeshTriangle>::new(record), edge)
+                        super::navmesh::vertex(e, Ptr::<NavMeshTriangle>::new(record), edge)
                     );
                     let navmesh =
                         typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, holder));
                     let start = typed_call!(
                         FAMILY,
                         0x0068_f0a0,
-                        navmesh::vertex_point(e, Ptr::<NavMesh>::new(navmesh), corner)
+                        super::navmesh::vertex_point(e, Ptr::<NavMesh>::new(navmesh), corner)
                     )
                     .addr();
                     let next_edge = if edge + 1 == 3 { 0 } else { edge + 1 };
                     let corner = typed_call!(
                         FAMILY,
                         0x0055_82d0,
-                        navmesh::vertex(e, Ptr::<NavMeshTriangle>::new(record), next_edge)
+                        super::navmesh::vertex(e, Ptr::<NavMeshTriangle>::new(record), next_edge)
                     );
                     let navmesh =
                         typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, holder));
                     let end = typed_call!(
                         FAMILY,
                         0x0068_f0a0,
-                        navmesh::vertex_point(e, Ptr::<NavMesh>::new(navmesh), corner)
+                        super::navmesh::vertex_point(e, Ptr::<NavMesh>::new(navmesh), corner)
                     )
                     .addr();
                     let position = e
@@ -682,7 +703,7 @@ pub fn fn_006d4120(e: &mut Engine, location: Ptr, limit: u32, out: Ptr) -> u32 {
                     typed_call!(
                         FAMILY,
                         0x006b_9c20,
-                        geometry::closest_on_segment(
+                        super::geometry::closest_on_segment(
                             e,
                             Ptr::<NiPoint3>::new(closest),
                             Ptr::<NiPoint3>::new(position),
@@ -697,7 +718,7 @@ pub fn fn_006d4120(e: &mut Engine, location: Ptr, limit: u32, out: Ptr) -> u32 {
                     typed_call!(
                         FAMILY,
                         0x0043_9ef0,
-                        point::subtract(
+                        super::point::subtract(
                             e,
                             Ptr::<NiPoint3>::new(position),
                             Ptr::<NiPoint3>::new(difference),
@@ -707,14 +728,18 @@ pub fn fn_006d4120(e: &mut Engine, location: Ptr, limit: u32, out: Ptr) -> u32 {
                     let distance = typed_call!(
                         FAMILY,
                         0x0059_5c80,
-                        point::length_xy_squared(e, Ptr::<NiPoint3>::new(difference))
+                        super::point::length_xy_squared(e, Ptr::<NiPoint3>::new(difference))
                     );
                     let within_radius = distance < radius_squared;
                     if !within_radius {
                         continue;
                     }
                     let candidate = at(-0x94);
-                    typed_call!(FAMILY, 0x006d_4550, fn_006d4550(e, Ptr::new(candidate)));
+                    typed_call!(
+                        FAMILY,
+                        0x006d_4550,
+                        super::pathfind_solvers_a::path_point_construct(e, Ptr::new(candidate))
+                    );
                     let navmesh =
                         typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, holder));
                     e.mem.set_u32(candidate, navmesh);
@@ -725,7 +750,7 @@ pub fn fn_006d4120(e: &mut Engine, location: Ptr, limit: u32, out: Ptr) -> u32 {
                     let center = typed_call!(
                         FAMILY,
                         0x0055_8220,
-                        navmesh::center(
+                        super::navmesh::center(
                             e,
                             Ptr::<NavMesh>::new(navmesh),
                             Ptr::<NiPoint3>::new(at(-0xbc)),
@@ -736,7 +761,7 @@ pub fn fn_006d4120(e: &mut Engine, location: Ptr, limit: u32, out: Ptr) -> u32 {
                     let from_closest = typed_call!(
                         FAMILY,
                         0x0043_9ef0,
-                        point::subtract(
+                        super::point::subtract(
                             e,
                             Ptr::<NiPoint3>::new(center),
                             Ptr::<NiPoint3>::new(at(-0xc8)),
@@ -751,7 +776,7 @@ pub fn fn_006d4120(e: &mut Engine, location: Ptr, limit: u32, out: Ptr) -> u32 {
                     let moved = typed_call!(
                         FAMILY,
                         0x0043_9e90,
-                        point::add(
+                        super::point::add(
                             e,
                             Ptr::<NiPoint3>::new(closest),
                             Ptr::<NiPoint3>::new(at(-0xe0)),
@@ -821,7 +846,7 @@ pub fn fn_006d4120(e: &mut Engine, location: Ptr, limit: u32, out: Ptr) -> u32 {
 /// Constructor of the path point `fn_006d4120` builds its candidates on: runs `006a0480`,
 /// returns `this`.
 pub fn fn_006d4550(e: &mut Engine, this: Ptr) -> Ptr {
-    typed_call!(FAMILY, 0x006a_0480, pov::vertex_new(e, this));
+    typed_call!(FAMILY, 0x006a_0480, super::pov::vertex_new(e, this));
     this
 }
 
@@ -846,7 +871,7 @@ pub fn fn_006d4570(e: &mut Engine, location: Ptr, radius: f32, out: Ptr) -> bool
         if !typed_call!(
             FAMILY,
             0x006d_d6a0,
-            location::has_triangle(e, location.cast())
+            super::location::has_triangle(e, location.cast())
         ) {
             let found = at(-0x1c);
             e.call(PATH_POINT_ARRAY_CONSTRUCT, &args![found]);
@@ -869,7 +894,7 @@ pub fn fn_006d4570(e: &mut Engine, location: Ptr, radius: f32, out: Ptr) -> bool
         typed_call!(
             FAMILY,
             0x0069_b2c0,
-            search::edge_array_new(e, Ptr::<SimpleArray>::new(border_edges))
+            super::search::edge_array_new(e, Ptr::<SimpleArray>::new(border_edges))
         );
         let visited = at(-0x2c);
         e.call(TRIANGLE_ARRAY_CONSTRUCT, &args![visited]);
@@ -890,13 +915,18 @@ pub fn fn_006d4570(e: &mut Engine, location: Ptr, radius: f32, out: Ptr) -> bool
             typed_call!(
                 FAMILY,
                 0x0069_b2f0,
-                search::edge_array_drop(e, Ptr::<SimpleArray>::new(border_edges))
+                super::search::edge_array_drop(e, Ptr::<SimpleArray>::new(border_edges))
             );
         };
         if !typed_call!(
             FAMILY,
             0x006d_d640,
-            location::mesh_and_triangle(e, location.cast(), Ptr::new(holder), Ptr::new(triangle))
+            super::location::mesh_and_triangle(
+                e,
+                location.cast(),
+                Ptr::new(holder),
+                Ptr::new(triangle)
+            )
         ) {
             release(e);
             return false;
@@ -908,13 +938,18 @@ pub fn fn_006d4570(e: &mut Engine, location: Ptr, radius: f32, out: Ptr) -> bool
         let reference = typed_call!(
             FAMILY,
             0x0069_a660,
-            pov::triangle_ref_set(e, Ptr::<MeshEdge>::new(at(-0x128)), navmesh, start_triangle)
+            super::pov::triangle_ref_set(
+                e,
+                Ptr::<MeshEdge>::new(at(-0x128)),
+                navmesh,
+                start_triangle
+            )
         )
         .addr();
         typed_call!(
             FAMILY,
             0x0069_a690,
-            pov::triangle_ref_copy(
+            super::pov::triangle_ref_copy(
                 e,
                 Ptr::<MeshEdge>::new(start),
                 Ptr::<MeshEdge>::new(reference)
@@ -938,7 +973,7 @@ pub fn fn_006d4570(e: &mut Engine, location: Ptr, radius: f32, out: Ptr) -> bool
         typed_call!(
             FAMILY,
             0x006d_b4f0,
-            search::append_edge(e, Ptr::<SimpleArray>::new(visited), start)
+            super::search::append_edge(e, Ptr::<SimpleArray>::new(visited), start)
         );
 
         let mut index = 0u32;
@@ -951,12 +986,16 @@ pub fn fn_006d4570(e: &mut Engine, location: Ptr, radius: f32, out: Ptr) -> bool
             let element = typed_call!(
                 FAMILY,
                 0x006a_1440,
-                navmesh::entry_12(e, Ptr::<SimpleArray>::new(visited), index)
+                super::navmesh::entry_12(e, Ptr::<SimpleArray>::new(visited), index)
             );
             typed_call!(
                 FAMILY,
                 0x006d_4ce0,
-                super::pathfind_paths::fn_006d4ce0(e, Ptr::new(current), Ptr::new(element))
+                super::pathfind_cover_objects::assign_triangle_record(
+                    e,
+                    Ptr::new(current),
+                    Ptr::new(element)
+                )
             );
             for edge in 0..3u32 {
                 if e.mem.u8(current + 8 + edge) == 0 {
@@ -967,14 +1006,18 @@ pub fn fn_006d4570(e: &mut Engine, location: Ptr, radius: f32, out: Ptr) -> bool
                 let record = typed_call!(
                     FAMILY,
                     0x0055_82f0,
-                    navmesh::triangle(e, Ptr::<NavMesh>::new(current_navmesh), current_triangle)
+                    super::navmesh::triangle(
+                        e,
+                        Ptr::<NavMesh>::new(current_navmesh),
+                        current_triangle
+                    )
                 )
                 .addr();
                 let edge_reference = at(-0x94);
                 typed_call!(
                     FAMILY,
                     0x0069_a6c0,
-                    pov::mesh_edge_set(
+                    super::pov::mesh_edge_set(
                         e,
                         Ptr::<MeshEdge>::new(edge_reference),
                         current_navmesh,
@@ -985,7 +1028,7 @@ pub fn fn_006d4570(e: &mut Engine, location: Ptr, radius: f32, out: Ptr) -> bool
                 let neighbour = typed_call!(
                     FAMILY,
                     0x0068_f2c0,
-                    navmesh::link(e, Ptr::<NavMeshTriangle>::new(record), edge as i32)
+                    super::navmesh::link(e, Ptr::<NavMeshTriangle>::new(record), edge as i32)
                 );
                 if neighbour == 0xffff {
                     e.call(EDGE_ARRAY_ADD, &args![border_edges, edge_reference]);
@@ -997,7 +1040,7 @@ pub fn fn_006d4570(e: &mut Engine, location: Ptr, radius: f32, out: Ptr) -> bool
                 if !typed_call!(
                     FAMILY,
                     0x0068_f670,
-                    navmesh::matching_edge_of(
+                    super::navmesh::matching_edge_of(
                         e,
                         Ptr::<NavMesh>::new(current_navmesh),
                         Ptr::<MeshEdge>::new(edge_reference),
@@ -1016,12 +1059,12 @@ pub fn fn_006d4570(e: &mut Engine, location: Ptr, radius: f32, out: Ptr) -> bool
                     let element = typed_call!(
                         FAMILY,
                         0x006a_1440,
-                        navmesh::entry_12(e, Ptr::<SimpleArray>::new(visited), probe)
+                        super::navmesh::entry_12(e, Ptr::<SimpleArray>::new(visited), probe)
                     );
                     if typed_call!(
                         FAMILY,
                         0x006d_4ca0,
-                        search::edges_equal(
+                        super::search::edges_equal(
                             e,
                             Ptr::<MeshEdge>::new(element),
                             Ptr::<MeshEdge>::new(other)
@@ -1040,7 +1083,7 @@ pub fn fn_006d4570(e: &mut Engine, location: Ptr, radius: f32, out: Ptr) -> bool
                 typed_call!(
                     FAMILY,
                     0x0069_a690,
-                    pov::triangle_ref_copy(
+                    super::pov::triangle_ref_copy(
                         e,
                         Ptr::<MeshEdge>::new(next),
                         Ptr::<MeshEdge>::new(other)
@@ -1065,7 +1108,7 @@ pub fn fn_006d4570(e: &mut Engine, location: Ptr, radius: f32, out: Ptr) -> bool
                 typed_call!(
                     FAMILY,
                     0x006d_b4f0,
-                    search::append_edge(e, Ptr::<SimpleArray>::new(visited), next)
+                    super::search::append_edge(e, Ptr::<SimpleArray>::new(visited), next)
                 );
             }
             index += 1;
@@ -1093,7 +1136,7 @@ pub fn fn_006d4570(e: &mut Engine, location: Ptr, radius: f32, out: Ptr) -> bool
             let element = typed_call!(
                 FAMILY,
                 0x006a_1440,
-                navmesh::entry_12(e, Ptr::<SimpleArray>::new(border_edges), index)
+                super::navmesh::entry_12(e, Ptr::<SimpleArray>::new(border_edges), index)
             );
             let edge = e.mem.u32(element + 8);
             let edge_triangle = e.mem.u16(element + 4);
@@ -1101,7 +1144,7 @@ pub fn fn_006d4570(e: &mut Engine, location: Ptr, radius: f32, out: Ptr) -> bool
             typed_call!(
                 FAMILY,
                 0x0068_f0c0,
-                navmesh::edge_points(
+                super::navmesh::edge_points(
                     e,
                     Ptr::<NavMesh>::new(edge_navmesh),
                     edge_triangle,
@@ -1117,7 +1160,7 @@ pub fn fn_006d4570(e: &mut Engine, location: Ptr, radius: f32, out: Ptr) -> bool
             typed_call!(
                 FAMILY,
                 0x006b_9c20,
-                geometry::closest_on_segment(
+                super::geometry::closest_on_segment(
                     e,
                     Ptr::<NiPoint3>::new(closest),
                     Ptr::<NiPoint3>::new(position),
@@ -1131,7 +1174,7 @@ pub fn fn_006d4570(e: &mut Engine, location: Ptr, radius: f32, out: Ptr) -> bool
             let difference = typed_call!(
                 FAMILY,
                 0x0043_9ef0,
-                point::subtract(
+                super::point::subtract(
                     e,
                     Ptr::<NiPoint3>::new(closest),
                     Ptr::<NiPoint3>::new(at(-0x164)),
@@ -1142,7 +1185,7 @@ pub fn fn_006d4570(e: &mut Engine, location: Ptr, radius: f32, out: Ptr) -> bool
             let distance = typed_call!(
                 FAMILY,
                 0x004a_7290,
-                point::length_squared(e, Ptr::<NiPoint3>::new(difference))
+                super::point::length_squared(e, Ptr::<NiPoint3>::new(difference))
             );
             if distance < best_distance {
                 best_distance = distance;
@@ -1150,12 +1193,12 @@ pub fn fn_006d4570(e: &mut Engine, location: Ptr, radius: f32, out: Ptr) -> bool
                 let element = typed_call!(
                     FAMILY,
                     0x006a_1440,
-                    navmesh::entry_12(e, Ptr::<SimpleArray>::new(border_edges), index)
+                    super::navmesh::entry_12(e, Ptr::<SimpleArray>::new(border_edges), index)
                 );
                 typed_call!(
                     FAMILY,
                     0x006b_c870,
-                    pov::mesh_edge_copy(
+                    super::pov::mesh_edge_copy(
                         e,
                         Ptr::<MeshEdge>::new(best),
                         Ptr::<MeshEdge>::new(element)
@@ -1168,7 +1211,7 @@ pub fn fn_006d4570(e: &mut Engine, location: Ptr, radius: f32, out: Ptr) -> bool
         let info = typed_call!(
             FAMILY,
             0x0068_efb0,
-            navmesh::info(e, Ptr::<NavMesh>::new(best_navmesh))
+            super::navmesh::info(e, Ptr::<NavMesh>::new(best_navmesh))
         );
         e.mem.set_u32(out.addr(), info);
         let best_triangle = e.mem.u16(best + 4);
@@ -1227,7 +1270,7 @@ fn mark_near_edges(
         typed_call!(
             FAMILY,
             0x0068_f0c0,
-            navmesh::edge_points(
+            super::navmesh::edge_points(
                 e,
                 Ptr::<NavMesh>::new(navmesh),
                 triangle,
@@ -1245,7 +1288,7 @@ fn mark_near_edges(
         let distance = typed_call!(
             FAMILY,
             0x006b_9b10,
-            pov::distance_to_segment(
+            super::pov::distance_to_segment(
                 e,
                 Ptr::<NiPoint3>::new(position),
                 Ptr::<NiPoint3>::new(end_a),

@@ -6,10 +6,7 @@ use super::layout::{
     PathingLocation, PathingRequestClosePoint, PathingRequestFlee, PathingRequestHide,
     PathingRequestOptimalLocation,
 };
-use super::{
-    cover_request, covered_move, location, los_request, pathfind_accessors, pov_search, search,
-    smoother_pov, FAMILY,
-};
+use super::FAMILY;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::{x87_load32, x87_mul, x87_quiet, x87_quiet_bits, x87_store32};
@@ -62,7 +59,7 @@ pub fn construct_2280(e: &mut Engine, this: Ptr, location_: u32, point: Ptr) -> 
     typed_call!(
         FAMILY,
         0x006d_cc40,
-        location::copy(
+        super::location::copy(
             e,
             this.byte_add(4).cast(),
             Ptr::<PathingLocation>::new(location_),
@@ -124,7 +121,7 @@ pub fn default_new_2210(e: &mut Engine, this: Ptr) -> Ptr {
     typed_call!(
         FAMILY,
         0x006d_cbb0,
-        location::new(e, this.byte_add(4).cast())
+        super::location::new(e, this.byte_add(4).cast())
     );
     typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, base + 0x2c));
     e.mem.set_u32(base, 0);
@@ -203,7 +200,7 @@ pub fn close_point_copy_new(
     let minimum = typed_call!(
         FAMILY,
         0x006d_2c20,
-        pathfind_accessors::min_distance(e, other.cast())
+        super::pathfind_accessors::min_distance(e, other.cast())
     );
     e.set(
         this,
@@ -213,7 +210,7 @@ pub fn close_point_copy_new(
     let maximum = typed_call!(
         FAMILY,
         0x006d_2c40,
-        pathfind_accessors::max_distance(e, other.cast())
+        super::pathfind_accessors::max_distance(e, other.cast())
     );
     e.set(
         this,
@@ -291,7 +288,7 @@ pub fn flee_copy_new(
     let distance = f64::from(typed_call!(
         FAMILY,
         0x006d_2c20,
-        pathfind_accessors::min_distance(e, other.cast())
+        super::pathfind_accessors::min_distance(e, other.cast())
     ));
     e.mem.set_u32(this.addr() + 0xb0, x87_store32(distance));
     this
@@ -366,14 +363,14 @@ pub fn hide_new(e: &mut Engine, this: Ptr<PathingRequestHide>) -> Ptr<PathingReq
     typed_call!(
         FAMILY,
         0x006d_cbb0,
-        location::new(e, this.byte_add(THREAT_LOCATION).cast())
+        super::location::new(e, this.byte_add(THREAT_LOCATION).cast())
     );
     let distance = x87_quiet_bits(e.mem.u32(DEFAULT_MIN_DISTANCE));
     e.mem.set_u32(base + HIDE_DISTANCE, distance);
     typed_call!(
         FAMILY,
         0x006d_2c00,
-        pathfind_accessors::location_set_flag_2(e, Ptr::new(base + 0x34))
+        super::pathfind_accessors::location_set_flag_2(e, Ptr::new(base + 0x34))
     );
     this
 }
@@ -402,13 +399,13 @@ pub fn hide_copy_new(
     typed_call!(
         FAMILY,
         0x006d_cbb0,
-        location::new(e, this.byte_add(THREAT_LOCATION).cast())
+        super::location::new(e, this.byte_add(THREAT_LOCATION).cast())
     );
     let location_ = e.call(GET_THREAT_LOCATION, &args![other]).u32();
     typed_call!(
         FAMILY,
         0x006d_cce0,
-        location::assign(
+        super::location::assign(
             e,
             Ptr::<PathingLocation>::new(threat),
             Ptr::<PathingLocation>::new(location_)
@@ -420,7 +417,7 @@ pub fn hide_copy_new(
     typed_call!(
         FAMILY,
         0x006d_2c00,
-        pathfind_accessors::location_set_flag_2(e, Ptr::new(this.addr() + 0x34))
+        super::pathfind_accessors::location_set_flag_2(e, Ptr::new(this.addr() + 0x34))
     );
     this
 }
@@ -434,7 +431,7 @@ pub fn hide_copy_to(e: &mut Engine, this: Ptr<PathingRequestHide>, other: Ptr) {
     typed_call!(
         FAMILY,
         0x006d_cce0,
-        location::assign(
+        super::location::assign(
             e,
             Ptr::<PathingLocation>::new(other.addr() + THREAT_LOCATION),
             Ptr::<PathingLocation>::new(this.addr() + THREAT_LOCATION)
@@ -535,13 +532,13 @@ pub fn opt_copy_new(
             f64::from(typed_call!(
                 FAMILY,
                 0x006d_2c20,
-                pathfind_accessors::min_distance(e, other)
+                super::pathfind_accessors::min_distance(e, other)
             ))
         } else if getter == GET_MAX_DISTANCE {
             f64::from(typed_call!(
                 FAMILY,
                 0x006d_2c40,
-                pathfind_accessors::max_distance(e, other)
+                super::pathfind_accessors::max_distance(e, other)
             ))
         } else {
             e.call(getter, &args![other]).f64()
@@ -572,7 +569,7 @@ pub fn opt_copy_to(e: &mut Engine, this: Ptr<PathingRequestOptimalLocation>, oth
     typed_call!(
         FAMILY,
         0x006e_4320,
-        cover_request::set_max_cover_distance(e, other.cast(), f32::from_bits(value))
+        super::cover_request::set_max_cover_distance(e, other.cast(), f32::from_bits(value))
     );
 }
 
@@ -755,19 +752,19 @@ fn construct_members(e: &mut Engine, this: Ptr) {
     typed_call!(
         FAMILY,
         0x006d_cbb0,
-        location::new(e, this.byte_add(0xc).cast())
+        super::location::new(e, this.byte_add(0xc).cast())
     );
     typed_call!(
         FAMILY,
         0x006d_cbb0,
-        location::new(e, this.byte_add(0x34).cast())
+        super::location::new(e, this.byte_add(0x34).cast())
     );
     e.call(LOCK_DATA_CONSTRUCT, &args![base + 0x5c]);
     typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, base + 0x7c));
     typed_call!(
         FAMILY,
         0x006b_37b0,
-        smoother_pov::holder_new(e, Ptr::new(base + 0x94), 0u32)
+        super::smoother_pov::holder_new(e, Ptr::new(base + 0x94), 0u32)
     );
 }
 
@@ -849,7 +846,7 @@ pub fn request_dtor(e: &mut Engine, this: Ptr) {
     typed_call!(
         FAMILY,
         0x006b_37e0,
-        smoother_pov::holder_drop(e, Ptr::new(base + 0x94))
+        super::smoother_pov::holder_drop(e, Ptr::new(base + 0x94))
     );
     e.call(MEMBER_DESTRUCT, &args![base + 0x34]);
     e.call(MEMBER_DESTRUCT, &args![base + 0xc]);
@@ -876,18 +873,18 @@ pub fn request_copy_construct(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
 pub fn request_copy_to(e: &mut Engine, this: Ptr, other: Ptr) {
     let actor = e.call(GET_ACTOR, &args![this]).u32();
     e.call(SET_ACTOR, &args![other, actor]);
-    let origin = typed_call!(FAMILY, 0x006a_9540, search::at_34(e, this));
+    let origin = typed_call!(FAMILY, 0x006a_9540, super::search::at_34(e, this));
     typed_call!(
         FAMILY,
         0x006d_1bc0,
-        pathfind_accessors::set_embedded_location(e, other, Ptr::new(origin))
+        super::pathfind_accessors::set_embedded_location(e, other, Ptr::new(origin))
     );
     let radius = st0_float(e.call(GET_ACTOR_RADIUS, &args![this]).f64());
     e.call(SET_ACTOR_RADIUS, &args![other, radius]);
     let height = st0_float(typed_call!(
         FAMILY,
         0x0069_ef80,
-        search::request_radius(e, this)
+        super::search::request_radius(e, this)
     ));
     e.call(SET_ACTOR_HEIGHT, &args![other, height]);
     let lock_data = e.call(GET_LOCK_DATA, &args![this]).u32();
@@ -981,7 +978,7 @@ pub fn fill_from_actor(e: &mut Engine, this: Ptr, actor: u32) {
         typed_call!(
             FAMILY,
             0x006d_cce0,
-            location::assign(
+            super::location::assign(
                 e,
                 Ptr::<PathingLocation>::new(this.addr() + 0xc),
                 Ptr::<PathingLocation>::new(location)
@@ -1146,7 +1143,7 @@ pub fn create_pathing_request(e: &mut Engine, kind: u32) -> Ptr {
             typed_call!(FAMILY, 0x006e_5510, hide_new(e, b.cast())).cast()
         }),
         5 => new_request(e, 0xd8, |e, b| {
-            typed_call!(FAMILY, 0x006e_57e0, los_request::new(e, b.cast())).cast()
+            typed_call!(FAMILY, 0x006e_57e0, super::los_request::new(e, b.cast())).cast()
         }),
         7 => new_request(e, 0xc0, |e, b| {
             typed_call!(FAMILY, 0x006e_5d10, opt_new(e, b.cast())).cast()
@@ -1155,7 +1152,7 @@ pub fn create_pathing_request(e: &mut Engine, kind: u32) -> Ptr {
             typed_call!(
                 FAMILY,
                 0x006e_4a50,
-                covered_move::covered_move_new(e, b.cast())
+                super::covered_move::covered_move_new(e, b.cast())
             )
             .cast()
         }),
@@ -1217,7 +1214,7 @@ pub fn request_save_game(e: &mut Engine, this: Ptr, buffer: u32) {
         let node = typed_call!(
             FAMILY,
             0x006a_1400,
-            pov_search::element_24_forward(e, Ptr::new(array), index)
+            super::pov_search::element_24_forward(e, Ptr::new(array), index)
         );
         e.call(AVOID_NODE_SAVE, &args![node, buffer]);
         index = index.wrapping_add(1);
@@ -1299,7 +1296,7 @@ pub fn request_load_game(e: &mut Engine, this: Ptr, buffer: u32) {
             let node = typed_call!(
                 FAMILY,
                 0x006a_1400,
-                pov_search::element_24_forward(e, Ptr::new(array), index)
+                super::pov_search::element_24_forward(e, Ptr::new(array), index)
             );
             e.call(AVOID_NODE_LOAD, &args![node, buffer]);
             index = index.wrapping_add(1);

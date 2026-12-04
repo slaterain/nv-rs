@@ -2,7 +2,7 @@
 //! fields, the virtual node's flag bit, the request's lenient byte, and the ray-cast path's
 //! constructor, destructor and ray-cast request destructor.
 
-use super::{search, FAMILY};
+use super::FAMILY;
 use engine_core::ptr::Ptr;
 use engine_core::x87::x87_quiet_bits;
 use engine_core::{typed_call, Engine};
@@ -65,6 +65,6 @@ pub fn ray_cast_path_drop(e: &mut Engine, this: u32) {
     typed_call!(
         FAMILY,
         0x006a_bfc0,
-        search::location_array_drop(e, Ptr::new(this + 8))
+        super::search::location_array_drop(e, Ptr::new(this + 8))
     );
 }

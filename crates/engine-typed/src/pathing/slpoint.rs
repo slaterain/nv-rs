@@ -9,7 +9,7 @@
 //! answered the same way, and the tests run under both.
 
 use super::layout::{NavMesh, NavMeshInfo, NavMeshTriangle, PathingLocation, SearchLocation};
-use super::{location, max_cost, navmesh, navsearch, pathfind_accessors, point, search, FAMILY};
+use super::FAMILY;
 use crate::crt;
 use crate::culling::layout::NiPoint3;
 use crate::dispatch;
@@ -93,11 +93,15 @@ fn copy_words(e: &mut Engine, to: u32, from: u32) {
 /// (`006dcce0`), and the request's floats: +0x20F8 from `009b0bd0`, +0x20F4 its sum with
 /// `006d2c40`'s, +0x20F0 its sum with `006d2c20`'s, +0x20FC from `0069ef80`.
 fn take_request(e: &mut Engine, this: u32, request: u32) {
-    let goal = typed_call!(FAMILY, 0x006a_9540, search::at_34(e, Ptr::new(request)));
+    let goal = typed_call!(
+        FAMILY,
+        0x006a_9540,
+        super::search::at_34(e, Ptr::new(request))
+    );
     typed_call!(
         FAMILY,
         0x006d_cce0,
-        location::assign(
+        super::location::assign(
             e,
             Ptr::<PathingLocation>::new(this + TARGET_LOCATION),
             Ptr::<PathingLocation>::new(goal)
@@ -108,7 +112,7 @@ fn take_request(e: &mut Engine, this: u32, request: u32) {
     let outer = f64::from(typed_call!(
         FAMILY,
         0x006d_2c40,
-        pathfind_accessors::max_distance(e, Ptr::new(request))
+        super::pathfind_accessors::max_distance(e, Ptr::new(request))
     ));
     let base_range = e.call(REQUEST_BASE, &args![request]).f64();
     e.mem
@@ -116,7 +120,7 @@ fn take_request(e: &mut Engine, this: u32, request: u32) {
     let inner = f64::from(typed_call!(
         FAMILY,
         0x006d_2c20,
-        pathfind_accessors::min_distance(e, Ptr::new(request))
+        super::pathfind_accessors::min_distance(e, Ptr::new(request))
     ));
     let base_range = e.call(REQUEST_BASE, &args![request]).f64();
     e.mem.set_u32(
@@ -126,7 +130,7 @@ fn take_request(e: &mut Engine, this: u32, request: u32) {
     let radius = typed_call!(
         FAMILY,
         0x0069_ef80,
-        search::request_radius(e, Ptr::new(request))
+        super::search::request_radius(e, Ptr::new(request))
     );
     e.mem.set_u32(this + WIDTH, x87_store32(radius));
 }
@@ -182,12 +186,12 @@ pub fn sl_point_run(e: &mut Engine, this: Ptr, request: u32, first: u32, second:
         typed_call!(
             FAMILY,
             0x006a_d1b0,
-            navsearch::node_scrap_array_new(e, Ptr::new(nodes), 0x20, 0, 0)
+            super::navsearch::node_scrap_array_new(e, Ptr::new(nodes), 0x20, 0, 0)
         );
         typed_call!(
             FAMILY,
             0x006a_d250,
-            navsearch::link_scrap_array_new(e, Ptr::new(links), 0x20, 0, 0)
+            super::navsearch::link_scrap_array_new(e, Ptr::new(links), 0x20, 0, 0)
         );
         let found = e
             .call(
@@ -199,7 +203,7 @@ pub fn sl_point_run(e: &mut Engine, this: Ptr, request: u32, first: u32, second:
         typed_call!(
             FAMILY,
             0x006a_bc50,
-            max_cost::scrap_array_dtor(e, Ptr::new(nodes))
+            super::max_cost::scrap_array_dtor(e, Ptr::new(nodes))
         );
         found != 0
     })
@@ -254,7 +258,7 @@ pub fn sl_point_test(
         let length = f64::from(typed_call!(
             FAMILY,
             0x0045_7990,
-            point::length(e, Ptr::<NiPoint3>::new(segment))
+            super::point::length(e, Ptr::<NiPoint3>::new(segment))
         ));
         e.mem.set_u32(ebp - 0x10, x87_store32(length));
         let min_length: f64 = e.global(MIN_LENGTH);
@@ -267,7 +271,7 @@ pub fn sl_point_test(
             let length = f64::from(typed_call!(
                 FAMILY,
                 0x0045_7990,
-                point::length(e, Ptr::<NiPoint3>::new(segment))
+                super::point::length(e, Ptr::<NiPoint3>::new(segment))
             ));
             e.mem.set_u32(ebp - 0x10, x87_store32(length));
         }
@@ -313,12 +317,12 @@ pub fn sl_point_test(
         typed_call!(
             FAMILY,
             0x0063_c8a0,
-            point::add_to(e, Ptr::<NiPoint3>::new(point), Ptr::<NiPoint3>::new(to))
+            super::point::add_to(e, Ptr::<NiPoint3>::new(point), Ptr::<NiPoint3>::new(to))
         );
         typed_call!(
             FAMILY,
             0x0063_c8a0,
-            point::add_to(
+            super::point::add_to(
                 e,
                 Ptr::<NiPoint3>::new(base + TEST_START),
                 Ptr::<NiPoint3>::new(to)
@@ -342,13 +346,13 @@ pub fn sl_point_test(
         let info = typed_call!(
             FAMILY,
             0x0068_efb0,
-            navmesh::info(e, Ptr::<NavMesh>::new(navmesh))
+            super::navmesh::info(e, Ptr::<NavMesh>::new(navmesh))
         );
         let start_location = ebp - 0x38;
         typed_call!(
             FAMILY,
             0x006d_cf20,
-            location::new_in(
+            super::location::new_in(
                 e,
                 Ptr::<PathingLocation>::new(start_location),
                 Ptr::<NiPoint3>::new(base + TEST_START),
@@ -356,15 +360,13 @@ pub fn sl_point_test(
             )
         );
         let target_location = ebp - 0x138;
-        typed_call!(
-            FAMILY,
+        e.call(
             0x006d_d0d0,
-            location::new_from_location(
-                e,
+            &args![
                 Ptr::<PathingLocation>::new(target_location),
                 target,
                 Ptr::<PathingLocation>::new(base + TARGET_LOCATION)
-            )
+            ],
         );
         let clear = e
             .call(
@@ -380,7 +382,7 @@ pub fn sl_point_test(
         let shifted = typed_call!(
             FAMILY,
             0x0043_9ef0,
-            point::subtract(
+            super::point::subtract(
                 e,
                 Ptr::<NiPoint3>::new(base + TEST_START),
                 Ptr::<NiPoint3>::new(ebp - 0x1d8),
@@ -388,21 +390,19 @@ pub fn sl_point_test(
             )
         )
         .addr();
-        typed_call!(
-            FAMILY,
+        e.call(
             0x006d_d0d0,
-            location::new_from_location(
-                e,
+            &args![
                 Ptr::<PathingLocation>::new(left_start),
                 shifted,
                 Ptr::<PathingLocation>::new(start_location)
-            )
+            ],
         );
         let left_target = ebp - 0x6c;
         let shifted = typed_call!(
             FAMILY,
             0x0043_9ef0,
-            point::subtract(
+            super::point::subtract(
                 e,
                 Ptr::<NiPoint3>::new(target),
                 Ptr::<NiPoint3>::new(ebp - 0x1e4),
@@ -410,15 +410,13 @@ pub fn sl_point_test(
             )
         )
         .addr();
-        typed_call!(
-            FAMILY,
+        e.call(
             0x006d_d0d0,
-            location::new_from_location(
-                e,
+            &args![
                 Ptr::<PathingLocation>::new(left_target),
                 shifted,
                 Ptr::<PathingLocation>::new(target_location)
-            )
+            ],
         );
         let clear = e
             .call(STRAIGHT_LINE, &args![left_start, left_target, 0u32, 0u32])
@@ -434,7 +432,7 @@ pub fn sl_point_test(
         let shifted = typed_call!(
             FAMILY,
             0x0043_9e90,
-            point::add(
+            super::point::add(
                 e,
                 Ptr::<NiPoint3>::new(base + TEST_START),
                 Ptr::<NiPoint3>::new(ebp - 0x1f4),
@@ -442,21 +440,19 @@ pub fn sl_point_test(
             )
         )
         .addr();
-        typed_call!(
-            FAMILY,
+        e.call(
             0x006d_d0d0,
-            location::new_from_location(
-                e,
+            &args![
                 Ptr::<PathingLocation>::new(right_start),
                 shifted,
                 Ptr::<PathingLocation>::new(start_location)
-            )
+            ],
         );
         let right_target = ebp - 0xdc;
         let shifted = typed_call!(
             FAMILY,
             0x0043_9e90,
-            point::add(
+            super::point::add(
                 e,
                 Ptr::<NiPoint3>::new(target),
                 Ptr::<NiPoint3>::new(ebp - 0x200),
@@ -464,15 +460,13 @@ pub fn sl_point_test(
             )
         )
         .addr();
-        typed_call!(
-            FAMILY,
+        e.call(
             0x006d_d0d0,
-            location::new_from_location(
-                e,
+            &args![
                 Ptr::<PathingLocation>::new(right_target),
                 shifted,
                 Ptr::<PathingLocation>::new(target_location)
-            )
+            ],
         );
         let clear = e
             .call(STRAIGHT_LINE, &args![right_start, right_target, 0u32, 0u32])
@@ -492,15 +486,13 @@ pub fn sl_point_test(
             return false;
         }
         let point_location = ebp - 0x160;
-        typed_call!(
-            FAMILY,
+        e.call(
             0x006d_d0d0,
-            location::new_from_location(
-                e,
+            &args![
                 Ptr::<PathingLocation>::new(point_location),
                 point,
                 Ptr::<PathingLocation>::new(start_location)
-            )
+            ],
         );
         let holder = ebp - 0x168;
         typed_call!(
@@ -520,7 +512,7 @@ pub fn sl_point_test(
         let found = u8::from(typed_call!(
             FAMILY,
             0x006d_d640,
-            location::mesh_and_triangle(
+            super::location::mesh_and_triangle(
                 e,
                 Ptr::<PathingLocation>::new(point_location),
                 Ptr::new(holder),
@@ -544,7 +536,7 @@ pub fn sl_point_test(
         let over = typed_call!(
             FAMILY,
             0x0069_7730,
-            navmesh_util_query::fn_00697730(
+            super::navmesh_util_query::fn_00697730(
                 e,
                 triangle_navmesh,
                 e.mem.u16(ebp - 0x170),
@@ -568,7 +560,7 @@ pub fn sl_point_test(
                 let distance = f64::from(typed_call!(
                     FAMILY,
                     0x0045_7990,
-                    point::length(e, Ptr::<NiPoint3>::new(rest))
+                    super::point::length(e, Ptr::<NiPoint3>::new(rest))
                 ));
                 e.mem.set_u32(ebp - 0x184, x87_store32(distance));
                 let left = x87_sub(
@@ -586,12 +578,12 @@ pub fn sl_point_test(
                 typed_call!(
                     FAMILY,
                     0x0043_9180,
-                    point::scale_by(e, Ptr::<NiPoint3>::new(rest), f32::from_bits(fraction))
+                    super::point::scale_by(e, Ptr::<NiPoint3>::new(rest), f32::from_bits(fraction))
                 );
                 typed_call!(
                     FAMILY,
                     0x0043_9e90,
-                    point::add(
+                    super::point::add(
                         e,
                         Ptr::<NiPoint3>::new(point),
                         Ptr::<NiPoint3>::new(ebp - 0x1b0),
@@ -640,7 +632,7 @@ pub fn sl_point_test(
                 let root = f64::from(typed_call!(
                     FAMILY,
                     0x0045_79e0,
-                    point::root_of(e, f32::from_bits(across))
+                    super::point::root_of(e, f32::from_bits(across))
                 ));
                 e.mem.set_u32(ebp - 0x188, x87_store32(root));
                 let flat_length = x87_load32(e.mem.u32(ebp - 0x190));
@@ -659,7 +651,7 @@ pub fn sl_point_test(
                 typed_call!(
                     FAMILY,
                     0x006a_d180,
-                    navsearch::scale_point_2d(e, Ptr::new(flat), f32::from_bits(shift))
+                    super::navsearch::scale_point_2d(e, Ptr::new(flat), f32::from_bits(shift))
                 );
                 let x = x87_add(x87_load32(e.mem.u32(point)), x87_m32(e.mem.u32(flat)));
                 e.mem.set_u32(point, x87_store32(x));
@@ -706,7 +698,7 @@ pub fn sl_point_is_goal(e: &mut Engine, this: Ptr, node: Ptr) -> bool {
         typed_call!(
             FAMILY,
             0x0069_7440,
-            navmesh_util_query::fn_00697440(
+            super::navmesh_util_query::fn_00697440(
                 e,
                 Ptr::<NavMesh>::new(e.mem.u32(ebp - 8)),
                 e.mem.u16(ebp - 4),
@@ -717,13 +709,13 @@ pub fn sl_point_is_goal(e: &mut Engine, this: Ptr, node: Ptr) -> bool {
         let horizontal = f64::from(typed_call!(
             FAMILY,
             0x0059_5c80,
-            point::length_xy_squared(e, Ptr::<NiPoint3>::new(offset))
+            super::point::length_xy_squared(e, Ptr::<NiPoint3>::new(offset))
         ));
         e.mem.set_u32(ebp - 0x1c, x87_store32(horizontal));
         let record = typed_call!(
             FAMILY,
             0x0055_82f0,
-            navmesh::triangle(
+            super::navmesh::triangle(
                 e,
                 Ptr::<NavMesh>::new(e.mem.u32(ebp - 8)),
                 e.mem.u16(ebp - 4)
@@ -733,12 +725,12 @@ pub fn sl_point_is_goal(e: &mut Engine, this: Ptr, node: Ptr) -> bool {
         let vertex = typed_call!(
             FAMILY,
             0x0055_82d0,
-            navmesh::vertex(e, Ptr::<NavMeshTriangle>::new(record), 0)
+            super::navmesh::vertex(e, Ptr::<NavMeshTriangle>::new(record), 0)
         );
         let position = typed_call!(
             FAMILY,
             0x0068_f0a0,
-            navmesh::vertex_point(e, Ptr::<NavMesh>::new(e.mem.u32(ebp - 8)), vertex)
+            super::navmesh::vertex_point(e, Ptr::<NavMesh>::new(e.mem.u32(ebp - 8)), vertex)
         )
         .addr();
         let corner = ebp - 0x14;
@@ -747,7 +739,7 @@ pub fn sl_point_is_goal(e: &mut Engine, this: Ptr, node: Ptr) -> bool {
         let reach = f64::from(typed_call!(
             FAMILY,
             0x0045_7990,
-            point::length(e, Ptr::<NiPoint3>::new(corner))
+            super::point::length(e, Ptr::<NiPoint3>::new(corner))
         ));
         e.mem.set_u32(ebp - 0x24, x87_store32(reach));
         let outer = x87_add(
@@ -784,7 +776,7 @@ pub fn sl_point_is_goal(e: &mut Engine, this: Ptr, node: Ptr) -> bool {
         typed_call!(
             FAMILY,
             0x006a_6eb0,
-            search::location_center(
+            super::search::location_center(
                 e,
                 Ptr::<SearchLocation>::new(node.addr() + 8),
                 Ptr::<NiPoint3>::new(center)
@@ -870,7 +862,7 @@ pub fn sl_point_is_goal(e: &mut Engine, this: Ptr, node: Ptr) -> bool {
         typed_call!(
             FAMILY,
             0x0043_9e90,
-            point::add(
+            super::point::add(
                 e,
                 Ptr::<NiPoint3>::new(base + TEST_START),
                 Ptr::<NiPoint3>::new(first),
@@ -892,7 +884,7 @@ pub fn sl_point_is_goal(e: &mut Engine, this: Ptr, node: Ptr) -> bool {
         typed_call!(
             FAMILY,
             0x0043_9e90,
-            point::add(
+            super::point::add(
                 e,
                 Ptr::<NiPoint3>::new(base + TEST_START),
                 Ptr::<NiPoint3>::new(ebp - 0x74),
@@ -946,7 +938,7 @@ pub fn sl_point_is_goal(e: &mut Engine, this: Ptr, node: Ptr) -> bool {
             typed_call!(
                 FAMILY,
                 0x0063_c8a0,
-                point::add_to(
+                super::point::add_to(
                     e,
                     Ptr::<NiPoint3>::new(candidate),
                     Ptr::<NiPoint3>::new(first)
@@ -977,5 +969,3 @@ pub fn sl_point_is_goal(e: &mut Engine, this: Ptr, node: Ptr) -> bool {
         false
     })
 }
-
-use super::navmesh_util_query;

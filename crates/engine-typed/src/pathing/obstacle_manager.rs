@@ -1,16 +1,12 @@
 //! The `NavMeshObstacleManager`'s navmesh queues, the update flag and the reference/obstacle
 //! bookkeeping (`006c1190`, `006c1590`, `006c1760`).
 
-use super::manager_arrays;
-use super::obstacle_maps;
-use super::obstacle_task;
-
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::fistp_chop64;
 use engine_core::{args, typed_call, Engine};
 
-use super::{low_word, navmesh, obstacle_listeners, point, FAMILY};
+use super::{low_word, FAMILY};
 
 /// Callees.
 const NI_POINTER_INIT: u32 = 0x0063_3c90;
@@ -231,7 +227,7 @@ fn map_set_copy(e: &mut Engine, map: u32, key: u32, source: u32) {
         typed_call!(
             FAMILY,
             0x006c_6920,
-            obstacle_maps::reference_map_set_at(e, Ptr::new(map), key, value)
+            super::obstacle_maps::reference_map_set_at(e, Ptr::new(map), key, value)
         );
     })
 }
@@ -241,7 +237,7 @@ fn queue_operation(e: &mut Engine, this: Ptr, nav_mesh_info: u32, obstacle: u32,
     let task = typed_call!(
         FAMILY,
         0x006c_5ef0,
-        obstacle_task::task_for_navmesh(e, this, nav_mesh_info)
+        super::obstacle_task::task_for_navmesh(e, this, nav_mesh_info)
     );
     e.call(
         OBSTACLE_TASK_ADD_OPERATION,
@@ -265,13 +261,19 @@ fn queue_overlapping_navmeshes(e: &mut Engine, this: Ptr, obstacle: u32, operati
             while index < array_size(e, found) {
                 let element = array_at(e, found, index);
                 let navmesh = pointer_get(e, element);
-                let info: u32 =
-                    typed_call!(FAMILY, 0x0068_efb0, navmesh::info(e, Ptr::new(navmesh)));
+                let info: u32 = typed_call!(
+                    FAMILY,
+                    0x0068_efb0,
+                    super::navmesh::info(e, Ptr::new(navmesh))
+                );
                 queue_operation(e, this, info, obstacle, operation);
                 let element = array_at(e, found, index);
                 let navmesh = pointer_get(e, element);
-                let info: u32 =
-                    typed_call!(FAMILY, 0x0068_efb0, navmesh::info(e, Ptr::new(navmesh)));
+                let info: u32 = typed_call!(
+                    FAMILY,
+                    0x0068_efb0,
+                    super::navmesh::info(e, Ptr::new(navmesh))
+                );
                 let navmeshes = navmeshes_of(e, obstacle);
                 list_operation(e, ARRAY_ADD, navmeshes, info);
                 index += 1;
@@ -280,7 +282,7 @@ fn queue_overlapping_navmeshes(e: &mut Engine, this: Ptr, obstacle: u32, operati
         typed_call!(
             FAMILY,
             0x006c_6ce0,
-            manager_arrays::navmesh_holder_array_dtor(e, Ptr::new(found))
+            super::manager_arrays::navmesh_holder_array_dtor(e, Ptr::new(found))
         );
     });
 }
@@ -378,7 +380,7 @@ pub fn add_reference_obstacles(e: &mut Engine, this: Ptr, reference: u32) {
             typed_call!(
                 FAMILY,
                 0x006c_1d60,
-                obstacle_listeners::register_listeners(e, this, rigid_body)
+                super::obstacle_listeners::register_listeners(e, this, rigid_body)
             );
             let rigid_body = rigid_body_of(e, obstacle);
             if e.call(RIGID_BODY_IS_ACTIVE, &args![rigid_body]).bool() {
@@ -386,7 +388,7 @@ pub fn add_reference_obstacles(e: &mut Engine, this: Ptr, reference: u32) {
                 typed_call!(
                     FAMILY,
                     0x006c_1c70,
-                    obstacle_listeners::queue_obstacle_add(e, this, rigid_body)
+                    super::obstacle_listeners::queue_obstacle_add(e, this, rigid_body)
                 );
             }
             typed_call!(
@@ -758,7 +760,7 @@ pub fn clear_all_obstacles(e: &mut Engine, this: Ptr) {
                     typed_call!(
                         FAMILY,
                         0x006c_1e00,
-                        obstacle_listeners::unregister_listeners(e, this, rigid_body)
+                        super::obstacle_listeners::unregister_listeners(e, this, rigid_body)
                     );
                 }
                 let mut nav_index = 0;
@@ -1023,7 +1025,7 @@ pub fn drain_remove_queue(e: &mut Engine, this: Ptr) {
                 typed_call!(
                     FAMILY,
                     0x0043_9ef0,
-                    point::subtract(
+                    super::point::subtract(
                         e,
                         Ptr::new(point_slot),
                         Ptr::new(difference),
@@ -1033,7 +1035,7 @@ pub fn drain_remove_queue(e: &mut Engine, this: Ptr) {
                 let squared = typed_call!(
                     FAMILY,
                     0x004a_7290,
-                    point::length_squared(e, Ptr::new(difference))
+                    super::point::length_squared(e, Ptr::new(difference))
                 );
                 if e.global::<f32>(OBSTACLE_MOVED_SQUARED_DISTANCE) < squared {
                     typed_call!(FAMILY, 0x006c_1760, reregister_obstacle(e, this, obstacle));
@@ -1133,7 +1135,7 @@ pub fn reregister_moved(e: &mut Engine, this: Ptr) {
             typed_call!(
                 FAMILY,
                 0x0043_9ef0,
-                point::subtract(
+                super::point::subtract(
                     e,
                     Ptr::new(point_slot),
                     Ptr::new(difference),
@@ -1143,7 +1145,7 @@ pub fn reregister_moved(e: &mut Engine, this: Ptr) {
             let squared = typed_call!(
                 FAMILY,
                 0x004a_7290,
-                point::length_squared(e, Ptr::new(difference))
+                super::point::length_squared(e, Ptr::new(difference))
             );
             if e.global::<f32>(OBSTACLE_MOVED_SQUARED_DISTANCE) < squared {
                 let now = e.call(CLOCK_MILLISECONDS, &args![CLOCK_OBJECT]).u32();

@@ -9,7 +9,7 @@
 //! comparison takes), the point copies and the segment test go to their native callees.
 
 use super::layout::{NavMesh, NavMeshGrid, NavMeshTriangle, SimpleArray};
-use super::{float_global, geometry, navmesh, search, FAMILY, FLOAT_MAX};
+use super::{float_global, FAMILY, FLOAT_MAX};
 use crate::culling::layout::NiPoint3;
 use crate::dispatch;
 use engine_core::ptr::Ptr;
@@ -41,7 +41,7 @@ pub fn grid_cell_insert(e: &mut Engine, this: Ptr<NavMeshGrid>, triangle: u32, x
         typed_call!(
             FAMILY,
             0x0069_1820,
-            search::push_index(e, Ptr::<SimpleArray>::new(cell), slot)
+            super::search::push_index(e, Ptr::<SimpleArray>::new(cell), slot)
         );
     });
 }
@@ -68,7 +68,7 @@ pub fn segments_intersect_2d(e: &mut Engine, a: Ptr, b: Ptr, c: Ptr, d: Ptr) -> 
         typed_call!(
             FAMILY,
             0x006b_a010,
-            geometry::segments_cross(
+            super::geometry::segments_cross(
                 e,
                 Ptr::<NiPoint3>::new(copies[0]),
                 Ptr::<NiPoint3>::new(copies[1]),
@@ -92,7 +92,7 @@ pub fn grid_range_insert(e: &mut Engine, this: Ptr<NavMesh>, first: u16, last: u
         let tri = typed_call!(
             FAMILY,
             0x0055_82f0,
-            navmesh::triangle(e, this, triangle as u16)
+            super::navmesh::triangle(e, this, triangle as u16)
         );
         let (low, high) = triangle_xy_bounds(e, this, tri);
         e.with_stack(0x30, |e, scratch| {
@@ -119,7 +119,7 @@ pub fn grid_range_insert(e: &mut Engine, this: Ptr<NavMesh>, first: u16, last: u
                     let cell = typed_call!(
                         FAMILY,
                         0x0069_67c0,
-                        navmesh::grid_cell(e, grid, column, row)
+                        super::navmesh::grid_cell(e, grid, column, row)
                     );
                     if cell != 0 {
                         e.with_stack(4, |e, slot| {
@@ -127,7 +127,7 @@ pub fn grid_range_insert(e: &mut Engine, this: Ptr<NavMesh>, first: u16, last: u
                             typed_call!(
                                 FAMILY,
                                 0x0069_1820,
-                                search::push_index(e, Ptr::<SimpleArray>::new(cell), slot)
+                                super::search::push_index(e, Ptr::<SimpleArray>::new(cell), slot)
                             );
                         });
                     }
@@ -153,7 +153,7 @@ pub fn grid_range_remove(e: &mut Engine, this: Ptr<NavMesh>, first: u16, last: u
         let tri = typed_call!(
             FAMILY,
             0x0055_82f0,
-            navmesh::triangle(e, this, triangle as u16)
+            super::navmesh::triangle(e, this, triangle as u16)
         );
         let (low, high) = triangle_xy_bounds(e, this, tri);
         e.with_stack(0x30, |e, scratch| {
@@ -180,7 +180,7 @@ pub fn grid_range_remove(e: &mut Engine, this: Ptr<NavMesh>, first: u16, last: u
                     let cell = Ptr::<SimpleArray>::new(typed_call!(
                         FAMILY,
                         0x0069_67c0,
-                        navmesh::grid_cell(e, grid, column, row)
+                        super::navmesh::grid_cell(e, grid, column, row)
                     ));
                     e.with_stack(4, |e, key| {
                         e.mem.set_u32(key.addr(), triangle);
@@ -269,8 +269,12 @@ fn corner_pointer(
     tri: Ptr<NavMeshTriangle>,
     corner: u32,
 ) -> Ptr<NiPoint3> {
-    let index = typed_call!(FAMILY, 0x0055_82d0, navmesh::vertex(e, tri, corner));
-    typed_call!(FAMILY, 0x0068_f0a0, navmesh::vertex_point(e, mesh, index))
+    let index = typed_call!(FAMILY, 0x0055_82d0, super::navmesh::vertex(e, tri, corner));
+    typed_call!(
+        FAMILY,
+        0x0068_f0a0,
+        super::navmesh::vertex_point(e, mesh, index)
+    )
 }
 
 /// The three floats at `p` as a point.

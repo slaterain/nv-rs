@@ -6,7 +6,7 @@ use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
 
-use super::{obstacle_containers, point, FAMILY};
+use super::FAMILY;
 
 /// Callees.
 const NI_POINTER_INIT: u32 = 0x0063_3c90;
@@ -191,7 +191,7 @@ pub fn draw_obstacles(e: &mut Engine, this: Ptr, draw: u8) {
             typed_call!(
                 FAMILY,
                 0x0055_9120,
-                obstacle_containers::reference_map_get_next(
+                super::obstacle_containers::reference_map_get_next(
                     e,
                     Ptr::new(form_id_map),
                     Ptr::new(position),
@@ -307,7 +307,7 @@ pub fn create_bounding_box3d_node(e: &mut Engine, _this: Ptr, obstacle: u32, nod
         typed_call!(
             FAMILY,
             0x0043_9ef0,
-            point::subtract(
+            super::point::subtract(
                 e,
                 Ptr::new(box_max),
                 Ptr::new(at(0x58)),

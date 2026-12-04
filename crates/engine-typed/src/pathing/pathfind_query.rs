@@ -10,7 +10,7 @@
 //! running thread's precision.
 
 use super::layout::{MeshEdge, NavMesh, PathingCoverLocation, PathingLocation, Point2};
-use super::{float, location, navmesh, navmeshmath, point, pov, real, FAMILY};
+use super::{float, real, FAMILY};
 use crate::culling::layout::NiPoint3;
 use crate::extra_data;
 use crate::native::{float_precision, Real};
@@ -214,7 +214,7 @@ pub fn pathing_find_closest_point_on_navmesh(
         typed_call!(
             FAMILY,
             0x006d_cee0,
-            location::new_at(
+            super::location::new_at(
                 e,
                 Ptr::<PathingLocation>::new(location),
                 point.addr(),
@@ -227,7 +227,7 @@ pub fn pathing_find_closest_point_on_navmesh(
             && typed_call!(
                 FAMILY,
                 0x006d_d6a0,
-                location::has_triangle(e, Ptr::<PathingLocation>::new(location))
+                super::location::has_triangle(e, Ptr::<PathingLocation>::new(location))
             )
         {
             copy_words(e, out.addr(), point.addr(), 3);
@@ -246,7 +246,7 @@ pub fn pathing_find_closest_point_on_navmesh(
             if typed_call!(
                 FAMILY,
                 0x006d_d640,
-                location::mesh_and_triangle(
+                super::location::mesh_and_triangle(
                     e,
                     Ptr::<PathingLocation>::new(location),
                     Ptr::new(holder),
@@ -257,7 +257,7 @@ pub fn pathing_find_closest_point_on_navmesh(
                 let center = typed_call!(
                     FAMILY,
                     0x0055_8220,
-                    navmesh::center(
+                    super::navmesh::center(
                         e,
                         Ptr::<NavMesh>::new(navmesh),
                         Ptr::<NiPoint3>::new(at(-0x50)),
@@ -330,7 +330,7 @@ fn find_point_on_nav_mesh<R: Real>(
         typed_call!(
             FAMILY,
             0x006d_cee0,
-            location::new_at(
+            super::location::new_at(
                 e,
                 Ptr::<PathingLocation>::new(location),
                 point.addr(),
@@ -354,7 +354,7 @@ fn find_point_on_nav_mesh<R: Real>(
         if !typed_call!(
             FAMILY,
             0x006d_d610,
-            location::mesh(e, Ptr::<PathingLocation>::new(location), Ptr::new(holder))
+            super::location::mesh(e, Ptr::<PathingLocation>::new(location), Ptr::new(holder))
         ) {
             has_navmesh = false;
         }
@@ -364,7 +364,7 @@ fn find_point_on_nav_mesh<R: Real>(
             let remaining =
                 float(real::<R>(radius) * real::<R>(radius) - real::<R>(x) * real::<R>(x));
             e.mem.set_f32(at(-0x7c), remaining);
-            let limit = typed_call!(FAMILY, 0x0040_19b0, point::root(e, remaining));
+            let limit = typed_call!(FAMILY, 0x0040_19b0, super::point::root(e, remaining));
             e.mem.set_f32(at(-0x44), limit);
             let y = e.call(RANDOM_FLOAT, &args![-limit, limit]).f32();
             e.mem.set_f32(at(-0x44), y);
@@ -376,7 +376,7 @@ fn find_point_on_nav_mesh<R: Real>(
             let moved = typed_call!(
                 FAMILY,
                 0x0043_9e90,
-                point::add(
+                super::point::add(
                     e,
                     point.cast(),
                     Ptr::<NiPoint3>::new(at(-0x64)),
@@ -411,7 +411,7 @@ fn find_point_on_nav_mesh<R: Real>(
             if !typed_call!(
                 FAMILY,
                 0x0069_6cf0,
-                navmesh::closest_triangle(
+                super::navmesh::closest_triangle(
                     e,
                     Ptr::<NavMesh>::new(navmesh),
                     point.cast(),
@@ -431,7 +431,7 @@ fn find_point_on_nav_mesh<R: Real>(
             let center = typed_call!(
                 FAMILY,
                 0x0055_8220,
-                navmesh::center(
+                super::navmesh::center(
                     e,
                     Ptr::<NavMesh>::new(navmesh),
                     Ptr::<NiPoint3>::new(at(-0x74)),
@@ -471,7 +471,7 @@ pub fn pathing_check_line_of_sight(
             typed_call!(
                 FAMILY,
                 0x006d_cce0,
-                location::assign(e, result.cast(), from.cast())
+                super::location::assign(e, result.cast(), from.cast())
             );
         }
         if !e
@@ -492,7 +492,7 @@ pub fn pathing_check_line_of_sight(
         let found = if !typed_call!(
             FAMILY,
             0x006d_d640,
-            location::mesh_and_triangle(e, to.cast(), Ptr::new(holder), Ptr::new(triangle))
+            super::location::mesh_and_triangle(e, to.cast(), Ptr::new(holder), Ptr::new(triangle))
         ) {
             let position = e.call(LOCATION_COPY_POSITION, &args![to, at(-0x24)]).u32();
             e.call(
@@ -580,7 +580,7 @@ pub fn fn_006d74c0(
             typed_call!(
                 FAMILY,
                 0x006d_cce0,
-                location::assign(e, result.cast(), start.cast())
+                super::location::assign(e, result.cast(), start.cast())
             );
         }
         if !e
@@ -599,7 +599,7 @@ pub fn fn_006d74c0(
         if !typed_call!(
             FAMILY,
             0x006d_d640,
-            location::mesh_and_triangle(
+            super::location::mesh_and_triangle(
                 e,
                 start.cast(),
                 Ptr::new(start_holder),
@@ -642,7 +642,7 @@ pub fn fn_006d74c0(
         let mut edge = typed_call!(
             FAMILY,
             0x0069_8060,
-            navmesh::triangle_edge(
+            super::navmesh::triangle_edge(
                 e,
                 Ptr::<NavMesh>::new(navmesh),
                 triangle,
@@ -666,7 +666,7 @@ pub fn fn_006d74c0(
             let mut crossed = typed_call!(
                 FAMILY,
                 0x0068_f3b0,
-                navmesh::matching_edge_held(
+                super::navmesh::matching_edge_held(
                     e,
                     Ptr::<NavMesh>::new(navmesh),
                     triangle,
@@ -683,7 +683,7 @@ pub fn fn_006d74c0(
                 typed_call!(
                     FAMILY,
                     0x0069_a6c0,
-                    pov::mesh_edge_set(
+                    super::pov::mesh_edge_set(
                         e,
                         Ptr::<MeshEdge>::new(from_edge),
                         navmesh,
@@ -698,7 +698,7 @@ pub fn fn_006d74c0(
                 typed_call!(
                     FAMILY,
                     0x0069_a6c0,
-                    pov::mesh_edge_set(
+                    super::pov::mesh_edge_set(
                         e,
                         Ptr::<MeshEdge>::new(to_edge),
                         navmesh,
@@ -713,7 +713,7 @@ pub fn fn_006d74c0(
                 typed_call!(
                     FAMILY,
                     0x006c_4350,
-                    pov::mesh_edge_new(
+                    super::pov::mesh_edge_new(
                         e,
                         Ptr::<MeshEdge>::new(to_copy),
                         Ptr::<MeshEdge>::new(to_edge)
@@ -722,7 +722,7 @@ pub fn fn_006d74c0(
                 typed_call!(
                     FAMILY,
                     0x006c_4350,
-                    pov::mesh_edge_new(
+                    super::pov::mesh_edge_new(
                         e,
                         Ptr::<MeshEdge>::new(from_copy),
                         Ptr::<MeshEdge>::new(from_edge)
@@ -743,7 +743,7 @@ pub fn fn_006d74c0(
                 let info = typed_call!(
                     FAMILY,
                     0x0068_f230,
-                    navmesh::edge_info(e, Ptr::<NavMesh>::new(navmesh), triangle, edge)
+                    super::navmesh::edge_info(e, Ptr::<NavMesh>::new(navmesh), triangle, edge)
                 );
                 if info != 0 && e.mem.u32(info) == 1 {
                     crossed = false;
@@ -755,7 +755,7 @@ pub fn fn_006d74c0(
                     let info = typed_call!(
                         FAMILY,
                         0x0068_efb0,
-                        navmesh::info(e, Ptr::<NavMesh>::new(navmesh))
+                        super::navmesh::info(e, Ptr::<NavMesh>::new(navmesh))
                     );
                     e.call(LOCATION_SET_NAVMESH_INFO, &args![result, info]);
                     let triangle = e.mem.u16(current_triangle) as u32;
@@ -765,7 +765,7 @@ pub fn fn_006d74c0(
                     let center = typed_call!(
                         FAMILY,
                         0x0055_8220,
-                        navmesh::center(
+                        super::navmesh::center(
                             e,
                             Ptr::<NavMesh>::new(navmesh),
                             Ptr::<NiPoint3>::new(at(-0xc8)),
@@ -808,7 +808,7 @@ pub fn fn_006d74c0(
                 typed_call!(
                     FAMILY,
                     0x0068_f040,
-                    navmesh::edge_vertices(
+                    super::navmesh::edge_vertices(
                         e,
                         Ptr::<NavMesh>::new(navmesh),
                         Ptr::new(vertices),
@@ -827,7 +827,7 @@ pub fn fn_006d74c0(
                 let closest = typed_call!(
                     FAMILY,
                     0x006b_a3d0,
-                    navmeshmath::segment_line_2d(
+                    super::navmeshmath::segment_line_2d(
                         e,
                         Ptr::<Point2>::new(at(-0xb0)),
                         Ptr::<NiPoint3>::new(at(-0x7c)),
@@ -857,7 +857,7 @@ pub fn fn_006d74c0(
             edge = typed_call!(
                 FAMILY,
                 0x0069_8060,
-                navmesh::triangle_edge(
+                super::navmesh::triangle_edge(
                     e,
                     Ptr::<NavMesh>::new(navmesh),
                     triangle,
@@ -884,7 +884,7 @@ pub fn fn_006d74c0(
                 let info = typed_call!(
                     FAMILY,
                     0x0068_efb0,
-                    navmesh::info(e, Ptr::<NavMesh>::new(navmesh))
+                    super::navmesh::info(e, Ptr::<NavMesh>::new(navmesh))
                 );
                 e.call(LOCATION_SET_NAVMESH_INFO, &args![result, info]);
                 let triangle = e.mem.u16(current_triangle) as u32;
@@ -899,7 +899,7 @@ pub fn fn_006d74c0(
                 let info = typed_call!(
                     FAMILY,
                     0x0068_efb0,
-                    navmesh::info(e, Ptr::<NavMesh>::new(target_navmesh))
+                    super::navmesh::info(e, Ptr::<NavMesh>::new(target_navmesh))
                 );
                 let place = at(-0xf4);
                 let built = e
@@ -911,7 +911,7 @@ pub fn fn_006d74c0(
                 typed_call!(
                     FAMILY,
                     0x006d_cce0,
-                    location::assign(e, result.cast(), Ptr::<PathingLocation>::new(built))
+                    super::location::assign(e, result.cast(), Ptr::<PathingLocation>::new(built))
                 );
                 e.call(LOCATION_DESTRUCT, &args![place]);
             }

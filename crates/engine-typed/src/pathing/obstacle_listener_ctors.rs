@@ -4,7 +4,7 @@
 use engine_core::ptr::Ptr;
 use engine_core::{args, typed_call, Engine};
 
-use super::{activation_listener, FAMILY};
+use super::FAMILY;
 
 const ENTITY_LISTENER_BASE_CTOR: u32 = 0x0061_f580;
 const ENTITY_LISTENER_BASE_DTOR: u32 = 0x0055_4650;
@@ -19,7 +19,7 @@ pub fn deactivation_listener_new(e: &mut Engine, this: Ptr) -> Ptr {
     typed_call!(
         FAMILY,
         0x006c_0100,
-        activation_listener::activation_listener_new(e, this)
+        super::activation_listener::activation_listener_new(e, this)
     );
     e.mem.set_u32(this.addr(), DEACTIVATION_LISTENER_VTABLE);
     this

@@ -14,9 +14,7 @@ use super::layout::{
     CombatCoverLocation, CombatCoverSearchInfo, CoverReservationInfo, PathingCoverLocation,
     PathingLocation, PathingRequest, PathingRequestCoveredMove, SimpleArray,
 };
-use super::{
-    circle, location, max_cost, navmesh, navsearch, pathfind_accessors, point, search, FAMILY,
-};
+use super::FAMILY;
 use crate::native::{float_precision, to_float};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
@@ -96,7 +94,7 @@ fn last_node(e: &mut Engine, array: u32) -> u32 {
     typed_call!(
         FAMILY,
         0x006b_3160,
-        search::entry_14(e, Ptr::<SimpleArray>::new(array), count.wrapping_sub(1))
+        super::search::entry_14(e, Ptr::<SimpleArray>::new(array), count.wrapping_sub(1))
     )
 }
 
@@ -156,14 +154,14 @@ pub fn fn_006d3150(e: &mut Engine, this: Ptr<CombatCoverLocation>) -> Ptr<Combat
     typed_call!(
         FAMILY,
         0x006d_3200,
-        fn_006d3200(e, Ptr::new(this.addr() + 0x14))
+        super::pathfind_cover_objects::cover_location_new(e, Ptr::new(this.addr() + 0x14))
     );
     e.set(this, CombatCoverLocation::cover_location_key, 0);
     e.set(this, CombatCoverLocation::last_moved_time_stamp, -1);
     typed_call!(
         FAMILY,
         0x006d_3280,
-        fn_006d3280(e, Ptr::new(this.addr() + 0x70))
+        cover_reservation_info_new(e, Ptr::new(this.addr() + 0x70))
     );
     this
 }
@@ -173,7 +171,8 @@ pub fn fn_006d3150(e: &mut Engine, this: Ptr<CombatCoverLocation>) -> Ptr<Combat
 /// derived vtable (`0106cbc0`) and three default-constructed points at +0x28, +0x34 and +0x40.
 /// Returns `this`.
 pub fn fn_006d3200(e: &mut Engine, this: Ptr<PathingCoverLocation>) -> Ptr<PathingCoverLocation> {
-    let _: Ptr<PathingLocation> = typed_call!(FAMILY, 0x006d_cbb0, location::new(e, this.cast()));
+    let _: Ptr<PathingLocation> =
+        typed_call!(FAMILY, 0x006d_cbb0, super::location::new(e, this.cast()));
     e.mem.set_u32(this.addr(), PATHING_COVER_LOCATION_VTABLE);
     for offset in [0x28u32, 0x34, 0x40] {
         typed_call!(
@@ -226,7 +225,7 @@ pub fn fn_006d3370(
     this: Ptr<CombatCoverLocation>,
     flags: u32,
 ) -> Ptr<CombatCoverLocation> {
-    typed_call!(FAMILY, 0x006d_33a0, fn_006d33a0(e, this));
+    typed_call!(FAMILY, 0x006d_33a0, combat_cover_location_destruct(e, this));
     if flags & 1 != 0 {
         e.call(MEMORY_FREE, &args![this]);
     }
@@ -239,7 +238,7 @@ pub fn fn_006d33a0(e: &mut Engine, this: Ptr<CombatCoverLocation>) {
     typed_call!(
         FAMILY,
         0x006d_32c0,
-        fn_006d32c0(e, Ptr::new(this.addr() + 0x14))
+        super::pathfind_cover_objects::cover_location_destruct(e, Ptr::new(this.addr() + 0x14))
     );
 }
 
@@ -258,12 +257,12 @@ pub fn fn_006d33c0(e: &mut Engine, request: Ptr<PathingRequest>, out: Ptr) {
     let maximum = typed_call!(
         FAMILY,
         0x006d_2c40,
-        pathfind_accessors::max_distance(e, request.cast())
+        super::pathfind_accessors::max_distance(e, request.cast())
     );
     let minimum = typed_call!(
         FAMILY,
         0x006d_2c20,
-        pathfind_accessors::min_distance(e, request.cast())
+        super::pathfind_accessors::min_distance(e, request.cast())
     );
     let radius = e.call(RANDOM_FLOAT, &args![minimum, maximum]).f32();
     // `FMUL` of the callee's `ST0` (a float widened, so the product is exact in an `f64`)
@@ -299,7 +298,7 @@ pub fn fn_006d33c0(e: &mut Engine, request: Ptr<PathingRequest>, out: Ptr) {
         let sum = typed_call!(
             FAMILY,
             0x0043_9e90,
-            point::add(
+            super::point::add(
                 e,
                 Ptr::new(position),
                 Ptr::new(sum_result),
@@ -309,7 +308,11 @@ pub fn fn_006d33c0(e: &mut Engine, request: Ptr<PathingRequest>, out: Ptr) {
         .addr();
         copy_words(e, out.addr(), sum, 3);
         let origin = e.call(REQUEST_ORIGIN, &args![request]).u32();
-        let cell = typed_call!(FAMILY, 0x006d_d4f0, location::cell(e, Ptr::new(origin)));
+        let cell = typed_call!(
+            FAMILY,
+            0x006d_d4f0,
+            super::location::cell(e, Ptr::new(origin))
+        );
         if cell == 0 {
             return;
         }
@@ -347,7 +350,12 @@ pub fn fn_006d34d0(e: &mut Engine, request: Ptr<PathingRequest>, out: Ptr) -> bo
         if !typed_call!(
             FAMILY,
             0x006d_d640,
-            location::mesh_and_triangle(e, Ptr::new(origin), Ptr::new(holder), Ptr::new(triangle))
+            super::location::mesh_and_triangle(
+                e,
+                Ptr::new(origin),
+                Ptr::new(holder),
+                Ptr::new(triangle)
+            )
         ) {
             typed_call!(
                 crate::extra_data::FAMILY,
@@ -367,13 +375,13 @@ pub fn fn_006d34d0(e: &mut Engine, request: Ptr<PathingRequest>, out: Ptr) -> bo
         typed_call!(
             FAMILY,
             0x006a_d1b0,
-            navsearch::node_scrap_array_new(e, Ptr::new(path_nodes), 0x20, 0, 0)
+            super::navsearch::node_scrap_array_new(e, Ptr::new(path_nodes), 0x20, 0, 0)
         );
         let goal_nodes = at(-0x38);
         typed_call!(
             FAMILY,
             0x006a_d250,
-            navsearch::link_scrap_array_new(e, Ptr::new(goal_nodes), 0x20, 0, 0)
+            super::navsearch::link_scrap_array_new(e, Ptr::new(goal_nodes), 0x20, 0, 0)
         );
         let built = e
             .call(
@@ -386,7 +394,7 @@ pub fn fn_006d34d0(e: &mut Engine, request: Ptr<PathingRequest>, out: Ptr) -> bo
             typed_call!(
                 FAMILY,
                 0x006a_bc50,
-                max_cost::scrap_array_dtor(e, Ptr::new(path_nodes))
+                super::max_cost::scrap_array_dtor(e, Ptr::new(path_nodes))
             );
             e.call(RANDOM_POINT_SEARCH_DESTRUCT, &args![search]);
             typed_call!(
@@ -411,19 +419,19 @@ pub fn fn_006d34d0(e: &mut Engine, request: Ptr<PathingRequest>, out: Ptr) -> bo
         let record = typed_call!(
             FAMILY,
             0x0055_82f0,
-            navmesh::triangle(e, Ptr::new(last_navmesh), last_triangle)
+            super::navmesh::triangle(e, Ptr::new(last_navmesh), last_triangle)
         )
         .addr();
         for corner in 0..3u32 {
             let vertex_index = typed_call!(
                 FAMILY,
                 0x0055_82d0,
-                navmesh::vertex(e, Ptr::new(record), corner)
+                super::navmesh::vertex(e, Ptr::new(record), corner)
             );
             let vertex = typed_call!(
                 FAMILY,
                 0x0068_f0a0,
-                navmesh::vertex_point(e, Ptr::new(last_navmesh), vertex_index)
+                super::navmesh::vertex_point(e, Ptr::new(last_navmesh), vertex_index)
             )
             .addr();
             copy_words(e, corners + 12 * corner, vertex, 3);
@@ -432,7 +440,7 @@ pub fn fn_006d34d0(e: &mut Engine, request: Ptr<PathingRequest>, out: Ptr) -> bo
         let point = typed_call!(
             FAMILY,
             0x006b_bad0,
-            circle::random_in_triangle(
+            super::circle::random_in_triangle(
                 e,
                 Ptr::new(point_result),
                 Ptr::new(corners),
@@ -446,7 +454,7 @@ pub fn fn_006d34d0(e: &mut Engine, request: Ptr<PathingRequest>, out: Ptr) -> bo
         typed_call!(
             FAMILY,
             0x006a_bc50,
-            max_cost::scrap_array_dtor(e, Ptr::new(path_nodes))
+            super::max_cost::scrap_array_dtor(e, Ptr::new(path_nodes))
         );
         e.call(RANDOM_POINT_SEARCH_DESTRUCT, &args![search]);
         typed_call!(

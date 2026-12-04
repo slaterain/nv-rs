@@ -2,7 +2,7 @@
 //! `BSSimpleArray` and `BSScrapArray` destructor bodies, the scrap-heap allocate and reallocate,
 //! the constructors, the 16-byte push and the scalar deleting destructors.
 
-use super::{arrays, search, FAMILY};
+use super::FAMILY;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
@@ -197,7 +197,11 @@ pub fn location_scrap_realloc_2c40(e: &mut Engine, this: Ptr, old: u32, count: u
 /// part (`006d0420`), the vtable `0106c990`, the thread's scrap heap at `+0x10`, then
 /// `0069b940(this, size, size)`. Returns `this`.
 pub fn bool_scrap_array_new_2ca0(e: &mut Engine, this: Ptr, size: u32) -> Ptr {
-    typed_call!(FAMILY, 0x006d_0420, arrays::array_b_new(e, this.cast()));
+    typed_call!(
+        FAMILY,
+        0x006d_0420,
+        super::arrays::array_b_new(e, this.cast())
+    );
     e.mem.set_u32(this.addr(), SCRAP_BOOL_ARRAY_VTABLE);
     let manager = e.call(MEMORY_MANAGER, &[]).u32();
     let heap = e.call(GET_THREAD_SCRAP_HEAP, &args![manager]).u32();
@@ -211,12 +215,16 @@ pub fn bool_scrap_array_new_2ca0(e: &mut Engine, this: Ptr, size: u32) -> Ptr {
 /// element there constructed (`006f3280` with 1) and the 16 bytes copied from `item`. Returns
 /// the index.
 pub fn avoid_push_2d20(e: &mut Engine, this: Ptr, item: Ptr) -> u32 {
-    let index = typed_call!(FAMILY, 0x006f_31f0, search::array_push(e, this.cast()));
+    let index = typed_call!(
+        FAMILY,
+        0x006f_31f0,
+        super::search::array_push(e, this.cast())
+    );
     let slot = (index << 4).wrapping_add(e.mem.u32(this.addr() + 4));
     typed_call!(
         FAMILY,
         0x006f_3280,
-        search::construct_elements_10(e, this.cast(), slot, 1)
+        super::search::construct_elements_10(e, this.cast(), slot, 1)
     );
     let slot = e.mem.u32(this.addr() + 4).wrapping_add(index << 4);
     for offset in [0, 4, 8, 0xc] {
@@ -239,7 +247,7 @@ pub fn avoid_scrap_array_new_2d80(e: &mut Engine, this: Ptr) -> Ptr {
     typed_call!(
         FAMILY,
         0x006f_3320,
-        search::array_init_sized(e, this.cast(), 0, 0)
+        super::search::array_init_sized(e, this.cast(), 0, 0)
     );
     this
 }
@@ -339,7 +347,7 @@ pub fn avoid_simple_array_new_31c0(e: &mut Engine, this: Ptr) -> Ptr {
     typed_call!(
         FAMILY,
         0x006f_3320,
-        search::array_init_sized(e, this.cast(), 0, 0)
+        super::search::array_init_sized(e, this.cast(), 0, 0)
     );
     this
 }

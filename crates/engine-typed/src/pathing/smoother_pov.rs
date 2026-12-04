@@ -2,7 +2,7 @@
 //! allocations of its `BSSimpleArray`s, and the reference-counted pointer holder's constructor
 //! and destructor.
 
-use super::{search, FAMILY};
+use super::FAMILY;
 use engine_core::abi::{Ret, RetVal};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
@@ -34,7 +34,7 @@ pub fn pov_array_ctor(e: &mut Engine, this: Ptr) -> Ptr {
     typed_call!(
         FAMILY,
         0x006b_3eb0,
-        search::init_vertices(e, this.cast(), 0, 0)
+        super::search::init_vertices(e, this.cast(), 0, 0)
     );
     this
 }
@@ -55,7 +55,7 @@ pub fn node_array_ctor(e: &mut Engine, this: Ptr) -> Ptr {
     typed_call!(
         FAMILY,
         0x006b_3f40,
-        search::init_nodes(e, this.cast(), 0, 0)
+        super::search::init_nodes(e, this.cast(), 0, 0)
     );
     this
 }
@@ -1368,7 +1368,7 @@ pub fn run(
             let element = typed_call!(
                 FAMILY,
                 0x006b_3160,
-                search::entry_14(e, Ptr::new(triangles.addr()), i)
+                super::search::entry_14(e, Ptr::new(triangles.addr()), i)
             );
             let triangle = e.call(TRIANGLE_ELEMENT_TRIANGLE, &args![element]).u32();
             if e.call(TRIANGLE_HAS_FLAG, &args![triangle, 0x1000u32])
@@ -1377,13 +1377,13 @@ pub fn run(
                 let element = typed_call!(
                     FAMILY,
                     0x006b_3160,
-                    search::entry_14(e, Ptr::new(triangles.addr()), i)
+                    super::search::entry_14(e, Ptr::new(triangles.addr()), i)
                 );
                 let index = u32::from(e.mem.u16(element + 4));
                 let element = typed_call!(
                     FAMILY,
                     0x006b_3160,
-                    search::entry_14(e, Ptr::new(triangles.addr()), i)
+                    super::search::entry_14(e, Ptr::new(triangles.addr()), i)
                 );
                 let navmesh = e.mem.u32(element);
                 let info = e
@@ -2692,7 +2692,7 @@ pub fn walk_arc(e: &mut Engine, this: Ptr, location: Ptr, circle: Ptr, arc: Ptr,
     })
 }
 
-// Unregistered: no family entry at 006b1e50.
+// Typed from 006b1e50
 /// The registered form of [`walk_arc`]: the arc (its five words) arrives by value, copied to
 /// a stack block whose address the function takes.
 #[allow(clippy::cast_possible_truncation)] // The exe truncates to the narrower word, as `as` does.
@@ -2981,7 +2981,7 @@ pub fn walk_arc_fits(e: &mut Engine, this: Ptr, location: Ptr, circle: Ptr, arc:
     })
 }
 
-// Unregistered: no family entry at 006b23d0.
+// Typed from 006b23d0
 /// The registered form of [`walk_arc_fits`]: the arc (its five words) arrives by value,
 /// copied to a stack block whose address the function takes.
 #[allow(clippy::cast_possible_truncation)] // The exe truncates to the narrower word, as `as` does.

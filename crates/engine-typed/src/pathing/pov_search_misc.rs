@@ -2,7 +2,7 @@
 //! unpackers, the word adder, the scrap heap init, the block copy and the first-element getter
 //! are in [`super::pov_search`]).
 
-use super::{requests, FAMILY};
+use super::FAMILY;
 use engine_core::ptr::Ptr;
 use engine_core::{args, typed_call, Engine};
 
@@ -24,7 +24,7 @@ pub fn append_node(e: &mut Engine, this: Ptr, first: u32, second: u32) -> u32 {
         typed_call!(
             FAMILY,
             0x006e_2280,
-            requests::construct_2280(e, Ptr::new(node), first, Ptr::new(second))
+            super::requests::construct_2280(e, Ptr::new(node), first, Ptr::new(second))
         );
     }
     index
