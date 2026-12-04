@@ -1276,7 +1276,7 @@ pub fn actor_get_sneak_height(e: &mut Engine, this: Ptr<Actor>, use_eye_level: b
 // Translated from 00885520 (decompiled, FalloutNV.exe 1.4.0.525)
 /// True when `threshold <= fn_00885560(point.z, cell)`: how far the actor
 /// would be submerged at the point's height, compared with a fraction.
-/// `point` points at a vector whose z (+8) is used.
+/// `point` points at a vector whose z (+8) is used (`FLD`/`FSTP`: a signalling NaN goes quiet).
 pub fn fn_00885520(
     e: &mut Engine,
     this: Ptr<Actor>,
@@ -1284,7 +1284,7 @@ pub fn fn_00885520(
     cell: Ptr,
     threshold: f32,
 ) -> bool {
-    let z = e.mem.f32(point.addr() + 8);
+    let z = f32::from_bits(x87_quiet_bits(e.mem.u32(point.addr() + 8)));
     let depth = e.call(0x0088_5560, &args![this, z, cell]).f32();
     threshold as f64 <= depth as f64
 }
@@ -3792,7 +3792,7 @@ fn swim_and_water(e: &mut Engine, f: &UpdateFrame) {
     let this = f.this;
     let position = e.call(POSITION_VECTOR_OF, &args![this]).u32();
     let z = e.mem.f32(position + 8);
-    let depth = e.call(0x0088_5560, &args![this, z, Ptr::new(f.cell)]).f32();
+    let depth = e.call(0x0088_5560, &args![this, z, f.cell]).f32();
     let in_water = depth as f64 >= e.global::<f64>(WATER_THRESHOLD_A);
     let wading = depth as f64 >= e.global::<f64>(WATER_THRESHOLD_B);
     let deep = depth as f64 >= e.global::<f64>(WATER_THRESHOLD_C);

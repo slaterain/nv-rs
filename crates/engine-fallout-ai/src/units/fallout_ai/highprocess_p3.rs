@@ -1155,13 +1155,15 @@ pub fn high_process_randomly_play_special_idles(
                 &args![actor, 0u32, 2u32, 1u32, 0u32, 1u32],
             );
             let setting = e.call(SETTING_VALUE, &args![0x011c_dd30u32]).u32();
-            let value = e.mem.f32(setting);
+            // `FLD`/`FSTP` onto the stack: a signalling NaN goes quiet.
+            let value = x87_quiet_bits(e.mem.u32(setting));
             e.vcall(process, SLOT_SET_IDLE_TIMER, &args![value]);
             return;
         }
     }
     let frame = e.call(FRAME_TIME, &args![FRAME_TIMER]).f64();
-    let remaining = (f64::from(timer) - frame) as f32;
+    // `FSUBR` of the stored timer from the frame time in `ST0`: two NaNs keep the larger.
+    let remaining = x87_quiet_bits(x87_store32(x87_sub(x87_m32(timer.to_bits()), frame)));
     e.vcall(process, SLOT_SET_IDLE_TIMER, &args![remaining]);
 }
 

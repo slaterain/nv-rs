@@ -169,7 +169,8 @@ fn stand_ins(e: &mut Engine) {
     }
     e.mem.set_u64(0x0101_2060, 0);
     e.mem.set_u64(0x0101_2070, 0x3ff0_0000_0000_0000);
-    e.mem.set_u32(0x0101_2054, 0x7f80_0001);
+    // The exe's -1.0 (read-only data), which `008bbdb0` stores four times.
+    e.mem.set_u32(0x0101_2054, 0xbf80_0000);
     e.mem.set_u32(0x0101_e704, 0x4300_0000);
     macro_rules! slots {
         ($($s:literal)*) => { $( e.register(VT_FN + $s, slot::<$s>); )* };
@@ -343,6 +344,13 @@ trait Common {
         extra: &[Input],
         words: fn(&World, &engine_core::typed::diff::Case) -> Vec<u32>,
     ) -> Diff;
+    /// [`Common::on_world`] with the actor's process always there (for the bodies that, as the
+    /// exe's, call its slots without a test).
+    fn on_world_with_process(
+        self,
+        extra: &[Input],
+        words: fn(&World, &engine_core::typed::diff::Case) -> Vec<u32>,
+    ) -> Diff;
 }
 
 impl Common for Diff {
@@ -364,6 +372,18 @@ impl Common for Diff {
                 let w = world(e, case.word(0));
                 words(&w, case)
             })
+    }
+
+    fn on_world_with_process(
+        self,
+        extra: &[Input],
+        words: fn(&World, &engine_core::typed::diff::Case) -> Vec<u32>,
+    ) -> Diff {
+        self.on_world(extra, words).setup(move |e, case| {
+            let w = world(e, case.word(0));
+            e.mem.set_u32(w.actor + 0x68, w.process);
+            words(&w, case)
+        })
     }
 }
 
@@ -505,7 +525,7 @@ fn steps_anim_action() {
         0x0089_4cc0,
         actor_steps::set_block(Ptr<_>, u8) -> bool
     ))
-    .on_world(&[Input::Of(&BOOLS)], |w, case| vec![w.actor, case.word(1)])
+    .on_world_with_process(&[Input::Of(&BOOLS)], |w, case| vec![w.actor, case.word(1)])
     .run()
     .assert_same();
 }
@@ -597,14 +617,14 @@ fn steps_water() {
 #[test]
 fn steps_player() {
     Diff::new(entry!(0x0096_8730, actor_steps::radiation_step(Ptr<_>)))
-        .on_world(&[], |w, _| vec![w.actor])
+        .on_world_with_process(&[], |w, _| vec![w.actor])
         .run()
         .assert_same();
     Diff::new(entry!(
         0x0095_49a0,
         actor_steps::would_talk_to_player(Ptr<_>, Ptr<_>) -> bool
     ))
-    .on_world(&[], |w, _| vec![w.player, w.actor])
+    .on_world_with_process(&[], |w, _| vec![w.player, w.actor])
     .run()
     .assert_same();
     Diff::new(entry!(
@@ -638,6 +658,8 @@ fn steps_values() {
         0x0088_0660,
         actor_steps::modifier_value(Ptr<_>, u8, u32) -> f32
     ))
+    // The list walk's node steps and the item's value, done in place by the typed version.
+    .ignore_calls(&[0x0068_15c0, 0x0072_6070, 0x0093_73f0, 0x006b_9130])
     .on_world(&[Input::Of(&[3, 0x10, 0x103])], |w, case| {
         vec![w.actor, case.word(1), w.found]
     })
@@ -700,6 +722,8 @@ fn steps_branches_are_reached() {
             for variant in 0..2u32 {
                 let mut e = Engine::new_untyped_for_test();
                 let w = world(&mut e, seed);
+                // The bodies that call the process's slots untested need it (as the exe's do).
+                e.mem.set_u32(w.actor + 0x68, w.process);
                 let words = match kind {
                     0 => vec![w.actor, variant],
                     1 => vec![w.process, w.actor, [0xffff_ffff, 0][variant as usize], 1],

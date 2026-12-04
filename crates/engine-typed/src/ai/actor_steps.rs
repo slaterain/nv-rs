@@ -261,6 +261,7 @@ pub fn set_actors_animation(e: &mut Engine, this: Ptr, actor: Ptr, mode: i32, fl
     }
     let flags = typed_call!(FAMILY, 0x0088_46e0, actor_frame::mover_flags(e, actor));
     let word = (flags & 0xc00) as u16 as i16 as i32;
+    #[allow(clippy::cast_possible_truncation)] // The exe's 16-bit word, sign-extended.
     let value = (word | mode) as u16 as i16 as i32;
     e.call(0x008b_39f0, &args![actor, value as u32]);
 }
