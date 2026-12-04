@@ -81,11 +81,16 @@ pub mod navmesh_records;
 pub mod navmeshmath;
 pub mod navsearch;
 pub mod obstacle;
+pub mod obstacle_callbacks;
+pub mod obstacle_containers;
 pub mod obstacle_data;
+pub mod obstacle_debug;
+pub mod obstacle_geometry;
 pub mod obstacle_listener_ctors;
 pub mod obstacle_listeners;
 pub mod obstacle_manager;
 pub mod obstacle_ops;
+pub mod obstacle_update;
 pub mod pathbuilder;
 pub mod pathfind;
 pub mod pathfind_accessors;
@@ -1208,6 +1213,70 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006c_1920, obstacle_ops::replace_reference_obstacles(Ptr, u32, u32)),
         entry!(0x006c_2210, obstacle_ops::collect_node_obstacles(u32, u32) -> bool),
         entry!(0x006c_2550, obstacle_ops::fill_obstacle_from_node(u32, u32) -> bool),
+        // The map and list template instances the obstacle manager uses.
+        entry!(0x0055_9120, obstacle_containers::reference_map_get_next(Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x0063_1620, obstacle_containers::obstacle_list_remove(Ptr, Ptr)),
+        entry!(0x0069_1a30, obstacle_containers::reference_map_delete_item(Ptr, Ptr)),
+        entry!(0x006a_63e0, obstacle_containers::rigid_body_map_set_value(Ptr, Ptr, u32, u32)),
+        // The Havok listeners' entity callbacks.
+        entry!(0x006c_0190, obstacle_callbacks::entity_deactivated(Ptr, u32)),
+        entry!(0x006c_01d0, obstacle_callbacks::entity_activated(Ptr, u32)),
+        entry!(0x006c_0280, obstacle_callbacks::entity_removed(Ptr, u32)),
+        // The ReferenceObstacleArray record.
+        entry!(0x006c_1480, obstacle_data::reference_obstacle_array_new(Ptr) -> Ptr),
+        entry!(0x006c_14f0, obstacle_data::reference_obstacle_array_scalar_delete(Ptr, u32) -> Ptr),
+        entry!(0x006c_1520, obstacle_data::reference_obstacle_array_drop(Ptr)),
+        // The obstacle manager's lifecycle.
+        entry!(0x006c_02c0, obstacle_manager::manager_new(Ptr) -> Ptr),
+        entry!(0x006c_0510, obstacle_manager::manager_delete(Ptr)),
+        entry!(0x006c_0720, obstacle_manager::instance() -> Ptr),
+        entry!(0x006c_07d0, obstacle_manager::initialize(Ptr) -> bool),
+        entry!(0x006c_08e0, obstacle_manager::check_tasklet_group(Ptr) -> bool),
+        entry!(0x006c_0900, obstacle_manager::release(Ptr)),
+        entry!(0x006c_09d0, obstacle_manager::flush_tasklet_group(Ptr)),
+        entry!(0x006c_09f0, obstacle_manager::clear_all_obstacles(Ptr)),
+        // The obstacle manager's reference add/remove, door close, lost-3D and array fill.
+        entry!(0x006c_0c30, obstacle_ops::add_obstacle_for_reference(Ptr, u32)),
+        entry!(0x006c_0c80, obstacle_ops::remove_obstacle_for_reference(Ptr, u32)),
+        entry!(0x006c_0f10, obstacle_ops::on_door_close(Ptr, u32)),
+        entry!(0x006c_1cb0, obstacle_ops::on_obstacle_lost3d(Ptr, u32)),
+        entry!(0x006c_34f0, obstacle_ops::fill_reference_obstacles(u32, u32) -> bool),
+        entry!(0x006c_3520, obstacle_ops::rebuild_reference_obstacles(u32, u32) -> bool),
+        // The obstacle manager's queue steps of the per-frame update.
+        entry!(0x006c_45e0, obstacle_manager::handle_queued_refs_to_add(Ptr)),
+        entry!(0x006c_47e0, obstacle_manager::handle_queued_refs_to_remove(Ptr)),
+        entry!(0x006c_4900, obstacle_manager::enable_queued_navmeshes(Ptr) -> bool),
+        entry!(0x006c_4970, obstacle_manager::disable_queued_navmeshes(Ptr) -> bool),
+        entry!(0x006c_49e0, obstacle_manager::drain_add_queue(Ptr)),
+        entry!(0x006c_4ad0, obstacle_manager::drain_remove_queue(Ptr)),
+        entry!(0x006c_4c30, obstacle_manager::reregister_all(Ptr)),
+        entry!(0x006c_4d30, obstacle_manager::reregister_moved(Ptr)),
+        entry!(0x006c_4ec0, obstacle_manager::hand_tasks_on(Ptr)),
+        entry!(0x006c_4f70, obstacle_manager::add_processed_task(Ptr, u32)),
+        entry!(0x006c_4fb0, obstacle_manager::handle_doors_to_remove(Ptr) -> bool),
+        entry!(0x006c_5190, obstacle_manager::handle_doors_to_add(Ptr) -> bool),
+        // The obstacle's spatial side: cells, overlapping navmeshes, point-in-box, prepare, refresh.
+        entry!(0x006c_1ea0, obstacle_geometry::get_cell_list_for_obstacle(u32, u32) -> bool),
+        entry!(0x006c_2050, obstacle_geometry::overlapping_navmeshes(u32, u32) -> bool),
+        entry!(0x006c_3570, obstacle_geometry::point_in_obstacle_box(u32, u32, f32, f32) -> bool),
+        entry!(0x006c_2650, obstacle_geometry::prepare_obstacle(u32) -> bool),
+        entry!(0x006c_3440, obstacle_geometry::refresh_obstacle(u32)),
+        // The per-frame update, the task counts and cycle, the task finish/free and portals.
+        entry!(0x006c_3640, obstacle_update::update(Ptr)),
+        entry!(0x006c_3920, obstacle_update::processed_task_count(Ptr) -> u32),
+        entry!(0x006c_3970, obstacle_update::background_task_count(Ptr) -> u32),
+        entry!(0x006c_39c0, obstacle_update::run_update_cycle(Ptr)),
+        entry!(0x006c_3ba0, obstacle_update::reconnect_portals(Ptr) -> bool),
+        entry!(0x006c_4390, obstacle_update::join_portal_ends(Ptr, u32, u32, u32, u32) -> bool),
+        entry!(0x006c_4460, obstacle_update::link_one_portal_side(Ptr, u32, u32, u32) -> bool),
+        entry!(0x006c_44d0, obstacle_update::finish_processed_tasks(Ptr) -> bool),
+        entry!(0x006c_4540, obstacle_update::free_processed_tasks(Ptr) -> bool),
+        // The debug bounding boxes and the task hand-over to the tasklet group.
+        entry!(0x006c_5460, obstacle_debug::draw_obstacles(Ptr, u8)),
+        entry!(0x006c_5840, obstacle_debug::create_bounding_box3d_node(Ptr, u32, u32)),
+        entry!(0x006c_5b20, obstacle_debug::add_bounding_box_node(Ptr, u32)),
+        entry!(0x006c_5c50, obstacle_debug::remove_bounding_box_node(Ptr, u32)),
+        entry!(0x006c_5ce0, obstacle_debug::queue_task(Ptr, u32) -> bool),
         // The builder's virtual-node appenders, door-flag test and heading accessors.
         entry!(0x006c_9920, builder_nodes::add_virtual_node_info(u32, u32) -> u32),
         entry!(0x006c_99c0, builder_nodes::add_virtual_node_point_info(u32, u32, u32) -> u32),
