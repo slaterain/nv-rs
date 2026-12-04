@@ -1,6 +1,7 @@
-//! Stage 4, PR 4.3 (DESIGN F): the game's textures made natively. With the native resources on
-//! (`engine_core::native_draw::resources_on`: `NV_NATIVE_DRAW`, wgpu alone drawing, the stream not
-//! recorded) a plain or cube texture (not one drawn into: render targets and depth are PR 4.4's) is
+//! Stage 4, PR 4.3 (DESIGN F): the game's textures made natively. With native textures on
+//! (`engine_core::native_draw::textures_on`: `NV_NATIVE_TEXTURES`, off by default, and the native
+//! resources: `NV_NATIVE_DRAW`, wgpu alone drawing, the stream not recorded) a plain or cube
+//! texture (not one drawn into: render targets and depth are PR 4.4's) is
 //! made by the layer ([`create`]: the same model texture, levels, memory and `CreateTexture` or
 //! `CreateCubeTexture` command as the device's slot, which the D3DX loader and the game's texture
 //! data called) and the game's code asks it and its levels what it asks through the layer
@@ -10,7 +11,9 @@
 //! `NV_NATIVE_DRAW_CHECK` and in this crate's tests; otherwise each caller is named once and the
 //! call goes on as the old slot's). Their first four slots are the shared ones of
 //! `d3d9resource::NATIVE_CODE`, so the layer's one test of a native object (its table's first word)
-//! covers them.
+//! covers them. The tables' own code (`NATIVE_TEXTURE_CODE` to `NATIVE_LEVEL_CODE` + 0x80) is in
+//! the layer's device ranges (`d3d9::DEVICE_CALLS`), so with real threads a trap takes the device
+//! lock, not the kernel lock (REVIEW-1371 medium 1).
 
 use super::super::d3d9resource::{self as res, NATIVE_TABLE};
 use super::{
@@ -140,6 +143,13 @@ pub(crate) fn create(e: &mut Engine, device: u32, t: NewTexture, out: u32) -> u3
     }
     let r = &mut device!(e).device_objects.resources;
     res::first_native(r);
+    if r.native.made[KIND_TEXTURE] + r.native.made[KIND_CUBE] == 0 {
+        // Once, at the run's first native texture: the line that tells a run with
+        // NV_NATIVE_TEXTURES from one without (REVIEW-1371 low 2).
+        eprintln!(
+            "NV_NATIVE_TEXTURES (on): the game's textures and cube textures are made for the renderer directly too (no Direct3D 9 device call; their old interface traps)"
+        );
+    }
     r.native.made[if t.cube { KIND_CUBE } else { KIND_TEXTURE }] += 1;
     D3D_OK
 }

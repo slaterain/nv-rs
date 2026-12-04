@@ -719,7 +719,7 @@ pub fn fn_00e8fdc0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// type of a sample kind (`00e7ccf0`, unnamed; `cdecl`), `NiXenonErrorString` (`00e89d50`,
 /// `cdecl`), the message `"NiDX9RenderedTextureData::CreateSurf> Failed CreateImageSurface -
 /// %s"` (`010f03b0`) and `IDirect3DDevice9::CreateRenderTarget` (slot 0x70) and
-/// `CreateTexture` (0x5c, the tests' stand-in device; the code reaches it through
+/// `CreateTexture` (0x5c; the dynamic texture data's reach it through
 /// `engine_core::native_draw::make_texture`) (by the interface's order; the arguments match).
 const PICK_FORMAT_00E89ED0: u32 = 0x00e8_9ed0;
 const POOL_FLAG_0126F0D0: u32 = 0x0126_f0d0;
@@ -727,7 +727,6 @@ const MULTISAMPLE_TYPE_00E7CCF0: u32 = 0x00e7_ccf0;
 const ERROR_STRING_00E89D50: u32 = 0x00e8_9d50;
 const CREATE_SURFACE_FAILED_010F03B0: u32 = 0x010f_03b0;
 const CREATE_RENDER_TARGET: u32 = 0x70;
-#[cfg(test)]
 const CREATE_TEXTURE: u32 = 0x5c;
 
 // Translated from 00e8fe10 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -808,19 +807,16 @@ pub fn fn_00e8fe10(e: &mut Engine, this: Ptr, texture: u32, kind: u32) -> u32 {
         }
         let width = e.mem.u32(base.wrapping_add(0xc));
         let height = e.mem.u32(base.wrapping_add(0x10));
-        // Made natively when native drawing is on and it is not drawn into (usage 0); a render
-        // target (usage 1) stays the device's.
-        let new = engine_core::native_draw::NewTexture {
-            cube: false,
-            width,
-            height,
-            levels: 1,
-            usage,
-            format,
-            pool,
-            shared: 0,
-        };
-        let texture_result = engine_core::native_draw::make_texture(e, device, new, made).u32();
+        // Through the device's slot even with native textures on (REVIEW-1371 low 1): the one
+        // caller, 00e8ff60, asks the texture for an interface and releases it through its old
+        // interface; this texture goes native with that caller (PR 4.4).
+        let texture_result = e
+            .vcall(
+                device,
+                CREATE_TEXTURE,
+                &args![width, height, 1u32, usage, format, pool, made, 0u32],
+            )
+            .u32();
         let result = surface_result | texture_result;
         if (result as i32) < 0 {
             let name = e.call(ERROR_STRING_00E89D50, &args![result]).u32();
@@ -3283,6 +3279,24 @@ mod b051_tests {
             calls(&e, 0x7070),
             vec![vec![device, 256, 128, 0x33, 4, 0, 0, this + 0x6c, 0]]
         );
+    }
+
+    /// REVIEW-1371 low 1: with native textures on, the rendered texture data's texture of usage 0
+    /// is still made through the device's slot: its one caller (00e8ff60) asks it for an interface
+    /// and releases it through its old interface.
+    #[test]
+    fn fn_00e8fe10_s_texture_stays_the_device_s_with_native_textures_on() {
+        use engine_core::native_draw::testing;
+        let mut e = engine();
+        let (this, texture, format) = surface_rig(&mut e, 0);
+        e.mem.set_u32(texture + 0x18, 0xa);
+        testing::native_on();
+        let made = e.call(0x00e8_fe10, &args![this, texture, 0u32]).u32();
+        engine_core::native_draw::resources_for_tests(None);
+        assert_eq!(made, format);
+        assert_eq!(calls(&e, 0x785c).len(), 1, "the device's CreateTexture");
+        assert_eq!(e.mem.u32(this + 0x64), 0x7777);
+        assert!(testing::taken().is_empty(), "nothing made natively");
     }
 
     #[test]

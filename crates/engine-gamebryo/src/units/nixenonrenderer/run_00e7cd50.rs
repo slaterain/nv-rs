@@ -518,8 +518,9 @@ pub fn fn_00e7d250(e: &mut Engine, texture: u32, group_out: Ptr, kind: u32, word
         0
     };
     e.mem.set_u32(data.wrapping_add(0x20), texture);
-    // A rendered texture not drawn into is the renderer's own (native drawing): its count, level
-    // and description go through `engine_core::native_draw` (any other object's slots as before).
+    // A native texture (with native textures on: `NV_NATIVE_TEXTURES`, `native_draw::textures_on`):
+    // its count, level and description go through `engine_core::native_draw` (any other object's
+    // slots as before).
     if texture != 0 {
         engine_core::native_draw::add_ref(e, texture);
     }

@@ -2095,8 +2095,8 @@ mod tests {
         resources_for_tests(None);
     }
 
-    /// Stage 4, PR 4.3: a texture is made natively only when the resources are on and it is not drawn
-    /// into; a native one's and its level's calls go to the layer with their words, any other
+    /// Stage 4, PR 4.3: a texture is made natively only with native textures on (here the test's
+    /// own switch, which the resources' carries) and when it is not drawn into; a native one's and its level's calls go to the layer with their words, any other
     /// texture's and level's to its own slot, cube calls with their face first.
     #[test]
     fn textures_are_made_and_asked_natively_when_on() {

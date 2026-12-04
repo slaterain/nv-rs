@@ -13978,6 +13978,152 @@ pub(crate) mod tests {
         );
     }
 
+    /// Stage 4, PR 4.3 (REVIEW-1371 low 3): a native texture's and cube texture's creation, a
+    /// texture's kind, level of detail, level count, level description, level, lock and unlock, a
+    /// level's description, lock and unlock, a cube face, its lock and unlock, and an `AddRef` and
+    /// `Release` hand the stepped threads' time slice the same addresses as the device's slots and
+    /// the old objects' own slots did, step for step.
+    #[test]
+    fn native_textures_hand_the_time_slice_the_old_calls_addresses() {
+        use super::super::d3d9::D3D9_CODE;
+        use engine_core::native_draw::{self as nd, NewTexture};
+        // TEST DATA: a dynamic texture (its level locked twice) and a managed cube texture.
+        let dynamic = NewTexture {
+            cube: false,
+            width: 8,
+            height: 8,
+            levels: 1,
+            usage: 0x200,
+            format: 0x15,
+            pool: 0,
+            shared: 0,
+        };
+        let cube = NewTexture {
+            cube: true,
+            usage: 0,
+            pool: 1,
+            ..dynamic
+        };
+        let mut noted = Vec::new();
+        for native in [false, true] {
+            let mut w = native_world();
+            let (out, rect) = (w.scratch + 0x80, w.scratch + 0xc0);
+            nd::resources_for_tests(Some(native));
+            SLICED.with(|s| s.borrow_mut().clear());
+            w.e.slice_hook = Some(slice_noted);
+            w.e.slice_left = 0;
+            assert_eq!(
+                nd::make_texture(&mut w.e, w.dev, dynamic, out).u32(),
+                D3D_OK
+            );
+            let tex = w.e.mem.u32(out);
+            assert_eq!(nd::make_texture(&mut w.e, w.dev, cube, out).u32(), D3D_OK);
+            let cub = w.e.mem.u32(out);
+            nd::texture_type(&mut w.e, tex);
+            nd::set_lod(&mut w.e, tex, 0);
+            nd::level_count(&mut w.e, tex);
+            nd::level_desc(&mut w.e, tex, 0, rect);
+            nd::surface_level(&mut w.e, tex, 0, out);
+            let level = w.e.mem.u32(out);
+            nd::lock_rect(&mut w.e, tex, 0, out, 0, 0);
+            nd::unlock_rect(&mut w.e, tex, 0);
+            nd::surface_desc(&mut w.e, level, rect);
+            nd::surface_lock(&mut w.e, level, out, 0, 0);
+            nd::surface_unlock(&mut w.e, level);
+            nd::cube_surface(&mut w.e, cub, 0, 0, out);
+            let face = w.e.mem.u32(out);
+            nd::cube_lock_rect(&mut w.e, cub, 0, 0, out, 0, 0);
+            nd::cube_unlock_rect(&mut w.e, cub, 0, 0);
+            nd::add_ref(&mut w.e, tex);
+            nd::release(&mut w.e, level);
+            nd::release(&mut w.e, face);
+            nd::release(&mut w.e, cub);
+            assert_eq!(
+                [tex, cub, level, face]
+                    .iter()
+                    .all(|o| nd::is_native(&w.e, *o)),
+                native
+            );
+            w.e.slice_hook = None;
+            nd::resources_for_tests(None);
+            noted.push(SLICED.with(|s| std::mem::take(&mut *s.borrow_mut())));
+        }
+        let (t, c, s) = (TEXTURE_CODE, CUBE_CODE, SURFACE_CODE);
+        assert_eq!(
+            noted[0],
+            [
+                // Each creation asks the adapter its display mode and the format, as the slot does.
+                DEVICE_CODE + 0x5c,
+                D3D9_CODE + 0x20,
+                D3D9_CODE + 0x28,
+                DEVICE_CODE + 0x64,
+                D3D9_CODE + 0x20,
+                D3D9_CODE + 0x28,
+                t + 0x28,
+                t + 0x2c,
+                t + 0x34,
+                t + 0x44,
+                t + 0x48,
+                t + 0x4c,
+                t + 0x50,
+                s + 0x30,
+                s + 0x34,
+                s + 0x38,
+                c + 0x48,
+                c + 0x4c,
+                c + 0x50,
+                t + 4,
+                s + 8,
+                s + 8,
+                c + 8,
+            ],
+            "the old way's addresses"
+        );
+        assert_eq!(noted[0], noted[1], "the same addresses, step for step");
+    }
+
+    /// REVIEW-1371 medium 1: every slot of the native textures' trapping tables (a texture's, a
+    /// cube texture's and a level's) is code in the layer's device ranges, so with real threads a
+    /// call through their old interface takes the device lock, never the kernel lock first (main
+    /// inside a world-draw half's hold against a loading thread's D3DX load).
+    #[test]
+    fn every_native_texture_trap_is_in_the_device_ranges() {
+        use super::native_texture::{NATIVE_CUBE_TABLE, NATIVE_LEVEL_TABLE, NATIVE_TEXTURE_TABLE};
+        use engine_core::native_draw::{self as nd, NewTexture};
+        let mut w = native_world();
+        let out = w.scratch + 0x80;
+        // The tables are filled with the trapping page, at the first native object.
+        nd::resources_for_tests(Some(true));
+        let t = NewTexture {
+            cube: false,
+            width: 8,
+            height: 8,
+            levels: 1,
+            usage: 0,
+            format: 0x15,
+            pool: 1,
+            shared: 0,
+        };
+        assert_eq!(nd::create_texture(&mut w.e, w.dev, t, out), Some(D3D_OK));
+        nd::resources_for_tests(None);
+        assert_eq!(w.e.mem.u32(w.e.mem.u32(out)), NATIVE_TEXTURE_TABLE);
+        for (table, slots) in [
+            (NATIVE_TEXTURE_TABLE, TEXTURE_SLOTS.len()),
+            (NATIVE_CUBE_TABLE, TEXTURE_SLOTS.len()),
+            (NATIVE_LEVEL_TABLE, SURFACE_SLOTS.len()),
+        ] {
+            for slot in 0..slots as u32 {
+                let code = w.e.mem.u32(table + 4 * slot);
+                assert!(
+                    super::super::d3d9::DEVICE_CALLS
+                        .iter()
+                        .any(|r| r.contains(&code)),
+                    "table {table:#x} slot {slot}: {code:#x} outside the device ranges"
+                );
+            }
+        }
+    }
+
     /// REVIEW-1303 low 3: a create slot a mod registered over, or whose vtable word a mod replaced,
     /// makes the object itself: the layer makes nothing natively there (`create_*` answer `None` and
     /// the caller goes through the slot, the mod's function answering), the other slots stay native.

@@ -590,7 +590,8 @@ pub fn fn_00e8aa70(e: &mut Engine, this: Ptr) -> bool {
     let levels = e.mem.u32(base.wrapping_add(0x68));
     let edge = e.mem.u32(base.wrapping_add(0xc));
     let (result, texture) = e.with_stack(4, |e, out| {
-        // Made natively when native drawing is on, else through the device's slot as before.
+        // Made natively with native textures on (`NV_NATIVE_TEXTURES`, `native_draw::textures_on`),
+        // else through the device's slot as before.
         let new = engine_core::native_draw::NewTexture {
             cube: true,
             width: edge,

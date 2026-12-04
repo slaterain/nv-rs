@@ -36,8 +36,9 @@ pub fn fn_00ebf7d0(
         let texture_slot = locals.addr();
         let rect = texture_slot + 4;
         e.mem.set_u32(texture_slot, 0);
-        // The movie's frame tiles: made natively when native drawing is on, else through the
-        // device's slot as before; locked and unlocked the same way.
+        // The movie's frame tiles: made natively with native textures on (`NV_NATIVE_TEXTURES`,
+        // `native_draw::textures_on`), else through the device's slot as before; locked and
+        // unlocked the same way.
         let tile = |usage: u32, pool: u32| native_draw::NewTexture {
             cube: false,
             width,
