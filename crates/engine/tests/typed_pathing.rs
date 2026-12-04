@@ -15041,6 +15041,7 @@ fn fwd_68d0() {
 fn member_8_ctor() {
     Diff::new(entry!(0x006a_68d0, search::member_8_ctor(Ptr)))
         .common()
+        .goes_by_address(&[0x0045_cec0])
         .plain(0x006a_68d0)
         .inputs(&[Input::Word])
         .setup(|e, case| {
@@ -23707,6 +23708,7 @@ fn tds_write_node_path() {
 fn tds_a_star_base_new() {
     Diff::new(entry!(0x006f_3bd0, teleport_door::a_star_base_new(Ptr) -> Ptr))
         .common()
+        .goes_by_address(&[0x0040_3d30])
         .plain(0x006f_3bd0)
         .translation_calls_plainly(&tds_plain(0x006f_3bd0))
         .inputs(&[Input::Word])
@@ -26315,6 +26317,7 @@ fn losg_char_array_set_size() {
         los_grid::char_array_set_size(Ptr, u32, u8)
     ))
     .common()
+    .goes_by_address(&[0x00ec_7230])
     .inputs(&[Input::Of(&[0, 8, 12, 4, 2, 5]), Input::Of(&[0, 1, 0x100])])
     .setup(|e, case| {
         los22_stubs(e);
@@ -34342,6 +34345,7 @@ fn pb26_direct_line() {
         builder_detail::direct_line(Ptr<_>, u32, u32) -> bool
     ))
     .common()
+    .goes_by_address(&[0x0042_fb00, 0x0042_fa40])
     .plain(0x006c_d1f0)
     .inputs(&[Input::Word, Input::Word])
     .setup(|e, _| {
@@ -50671,6 +50675,7 @@ fn pov29_side_direction() {
 fn pov29_side_povs() {
     Diff::new(entry!(0x006a_f500, smoother_pov::side_povs(Ptr)))
         .common()
+        .goes_by_address(&[0x0042_f800, 0x0042_f830])
         .plain(0x006a_f500)
         .inputs(&inputs(&[
             &[Input::F32],
