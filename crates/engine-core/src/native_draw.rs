@@ -580,12 +580,32 @@ pub fn buffer_desc(e: &mut Engine, buffer: u32, out: u32) -> crate::abi::Ret {
 /// `D3DUSAGE_RENDERTARGET` and `D3DUSAGE_DEPTHSTENCIL`: textures drawn into, PR 4.4's.
 const TARGET_USAGE: u32 = 0x1 | 0x2;
 
+/// Whether this run makes the game's textures and cube textures natively too (stage 4, PR 4.3):
+/// [`resources_on`] and `NV_NATIVE_TEXTURES` one of [`ON_WORDS`] ([`textures_wanted`]). Off by
+/// default: in the route's off/on comparison on a busy machine (2026-12-04) both runs with them
+/// stuttered more in Doc's house than both without, and a quiet comparison decides the default. A
+/// test that chose the resources on its thread ([`resources_for_tests`]) has the textures with them.
+pub fn textures_on(e: &Engine) -> bool {
+    let wanted = match RESOURCES_FOR_TESTS.with(Cell::get) {
+        0 => textures_wanted(),
+        n => n == 2,
+    };
+    wanted && resources_on(e)
+}
+
+/// `NV_NATIVE_TEXTURES` (read once): one of [`ON_WORDS`] in any case turns the native textures on
+/// ([`textures_on`]); unset or any other word, off.
+pub fn textures_wanted() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| parse(std::env::var("NV_NATIVE_TEXTURES").ok().as_deref()))
+}
+
 /// `device`'s `CreateTexture` or `CreateCubeTexture` (`texture`, the object written to `out`) made
-/// natively when [`resources_on`] (stage 4, PR 4.3), as [`create_buffer`]: the call's answer, as
+/// natively when [`textures_on`] (stage 4, PR 4.3), as [`create_buffer`]: the call's answer, as
 /// the device's slot answers it; `None`: the caller makes it through the device's slot. Textures
 /// drawn into (render targets, depth) stay the device's until PR 4.4.
 pub fn create_texture(e: &mut Engine, device: u32, texture: NewTexture, out: u32) -> Option<u32> {
-    if texture.usage & TARGET_USAGE != 0 || !resources_on(e) || !slot_own(e, device, texture.slot())
+    if texture.usage & TARGET_USAGE != 0 || !textures_on(e) || !slot_own(e, device, texture.slot())
     {
         return None;
     }

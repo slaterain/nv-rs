@@ -14774,12 +14774,26 @@ pub(crate) mod tests {
     /// DESIGN F PR 1.3: `NV_NATIVE_DRAW` unset is on. Where wgpu alone draws, a world-draw half's
     /// section and a pass's open and the resources are made natively; `NV_NATIVE_DRAW=0` keeps the
     /// old way, and so does the real Direct3D 9 drawing (`NV_D3D9=real`, the tee, Windows'
-    /// fallback) whatever the switch says.
+    /// fallback) whatever the switch says. PR 4.3's textures are made natively only with
+    /// `NV_NATIVE_TEXTURES` as well (off by default until a quiet comparison clears them).
     #[test]
     fn the_default_draws_natively_where_wgpu_alone_draws() {
-        use engine_core::native_draw::{self as nd, NewBuffer, Pass};
+        use super::super::d3d9resource as res;
+        use engine_core::native_draw::{self as nd, NewBuffer, NewTexture, Pass};
         let mut w = native_world();
         let default = nd::parse_wanted(std::env::var("NV_NATIVE_DRAW").ok().as_deref());
+        let textures = nd::parse(std::env::var("NV_NATIVE_TEXTURES").ok().as_deref());
+        // TEST DATA: a managed 8x8 texture of one level.
+        let t = NewTexture {
+            cube: false,
+            width: 8,
+            height: 8,
+            levels: 1,
+            usage: 0,
+            format: 0x15,
+            pool: 1,
+            shared: 0,
+        };
         let b = NewBuffer {
             index: false,
             length: 0x40,
@@ -14815,11 +14829,33 @@ pub(crate) mod tests {
                 }
                 None => assert!(!on, "{case}"),
             }
+            // PR 4.3: the textures only with NV_NATIVE_TEXTURES too (unset: off); otherwise made
+            // through the device's slot, and not counted as made the old way.
+            assert_eq!(nd::textures_on(&w.e), on && textures, "{case}");
+            let old_way = |w: &mut BulkWorld| res::native_counts_for_tests(&mut w.e).4[5];
+            let before = old_way(&mut w);
+            match nd::create_texture(&mut w.e, w.dev, t, out) {
+                Some(hr) => {
+                    assert!(on && textures, "a texture, {case}");
+                    assert_eq!(hr, D3D_OK);
+                    assert!(nd::is_native(&w.e, w.e.mem.u32(out)), "{case}");
+                }
+                None => {
+                    assert!(!(on && textures), "a texture, {case}");
+                    assert_eq!(nd::make_texture(&mut w.e, w.dev, t, out).u32(), D3D_OK);
+                    assert!(!nd::is_native(&w.e, w.e.mem.u32(out)), "{case}");
+                    assert_eq!(old_way(&mut w), before, "not the old way, {case}");
+                }
+            }
         }
         nd::wanted_for_tests(Some(false));
         assert!(
             default || std::env::var_os("NV_NATIVE_DRAW").is_some(),
             "unset is on"
+        );
+        assert!(
+            !textures || std::env::var_os("NV_NATIVE_TEXTURES").is_some(),
+            "NV_NATIVE_TEXTURES unset is off"
         );
     }
 

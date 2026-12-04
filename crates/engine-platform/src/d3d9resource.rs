@@ -944,7 +944,7 @@ pub(super) fn native_counts(e: &mut Engine) -> &mut NativeCounts {
 pub(super) fn first_native(r: &Resources) {
     if r.native.made == [0; NATIVE_KINDS] {
         eprintln!(
-            "NV_NATIVE_DRAW (on unless 0, off, false or no): the game's shaders, vertex declarations, vertex and index buffers and textures are made for the renderer directly (no Direct3D 9 device call; their old interface traps)"
+            "NV_NATIVE_DRAW (on unless 0, off, false or no): the game's shaders, vertex declarations, vertex and index buffers are made for the renderer directly, and the textures too with NV_NATIVE_TEXTURES=1 (no Direct3D 9 device call; their old interface traps)"
         );
     }
 }
@@ -1011,10 +1011,17 @@ fn release_counted(e: &mut Engine, object: u32) -> u32 {
 /// declaration, 3 a vertex buffer, 4 an index buffer, 5 a texture, 6 a cube texture) through the
 /// device's slot: while the run makes
 /// them natively, counted for the log and its caller named the first time (what still makes them
-/// the old way).
+/// the old way). Textures and cube textures only while they are made natively too
+/// (`NV_NATIVE_TEXTURES`, off by default: [`engine_core::native_draw::textures_on`]).
 #[inline]
 pub(super) fn old_way(e: &mut Engine, kind: usize) {
-    if engine_core::native_draw::resources_on(e) {
+    use super::d3d9device::native_texture::{KIND_CUBE, KIND_TEXTURE};
+    let on = if kind == KIND_TEXTURE || kind == KIND_CUBE {
+        engine_core::native_draw::textures_on(e)
+    } else {
+        engine_core::native_draw::resources_on(e)
+    };
+    if on {
         old_way_named(e, kind);
     }
 }
