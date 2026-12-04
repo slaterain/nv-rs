@@ -24,7 +24,7 @@ use engine_typed::pathing::{
     obstacle_manager, obstacle_ops, pathbuilder, pathfind, pathfind_accessors, point, pov,
     pov_arrays, pov_search, pov_search_misc, raycast, request, requests, search, search_variants,
     slpoint, smoother, smoother_arrays, smoother_pov, solution, task_messages, teleport,
-    teleport_door, triangle, virtual_node, info_search};
+    teleport_door, triangle, virtual_node, info_search, pathfind_cover, pathfind_dispatch, pathfind_paths, pathfind_points, pathfind_query, pathfind_solvers};
 use std::cell::Cell;
 
 /// Where the test's virtual functions are registered: past `.text`, one per vtable slot.
@@ -157,8 +157,14 @@ fn stand_ins_maps(e: &mut Engine) {
         0x010a_2000,
         0x011d_e000,
         0x011c_1000,
+        0x011c_4000,
         0x011f_6000,
         0x0106_a000,
+        0x0101_f000,
+        0x011a_c000,
+        0x011d_7000,
+        0x011f_8000,
+        0x00ff_2000, // VT_FN's page, for a vtable pointer used as an object
     ] {
         e.map(page, 0x1000);
     }
@@ -584,6 +590,70 @@ const HOLDER: [LocalAt; 6] = [
 type LocalAt = (u32, usize, u32);
 
 const LOCALS: &[(u32, &[LocalAt])] = &[
+    (0x0049_f210, &HOLDER),
+    (0x006d_0870, &HOLDER),
+    (0x006d_0900, &HOLDER),
+    (0x006d_0b10, &HOLDER),
+    (0x006d_0b80, &HOLDER),
+    (0x006d_0be0, &HOLDER),
+    (0x006d_12a0, &HOLDER),
+    (0x006d_1520, &HOLDER),
+    (0x006d_1660, &HOLDER),
+    (0x006d_1c60, &HOLDER),
+    (0x006d_1f80, &HOLDER),
+    (0x006d_23d0, &HOLDER),
+    (0x006d_2c80, &HOLDER),
+    (0x006d_30b0, &HOLDER),
+    (0x006d_30e0, &HOLDER),
+    (0x006d_3100, &HOLDER),
+    (0x006d_3120, &HOLDER),
+    (0x006d_3150, &HOLDER),
+    (0x006d_3200, &HOLDER),
+    (0x006d_3280, &HOLDER),
+    (0x006d_32c0, &HOLDER),
+    (0x006d_32e0, &HOLDER),
+    (0x006d_3370, &HOLDER),
+    (0x006d_33a0, &HOLDER),
+    (0x006d_33c0, &HOLDER),
+    (0x006d_34d0, &HOLDER),
+    (0x006d_3780, &HOLDER),
+    (0x006d_3ac0, &HOLDER),
+    (0x006d_3ae0, &HOLDER),
+    (0x006d_3b00, &HOLDER),
+    (0x006d_3b20, &HOLDER),
+    (0x006d_3b40, &HOLDER),
+    (0x006d_3ff0, &HOLDER),
+    (0x006d_4020, &HOLDER),
+    (0x006d_4120, &HOLDER),
+    (0x006d_4550, &HOLDER),
+    (0x006d_4570, &HOLDER),
+    (0x006d_4ce0, &HOLDER),
+    (0x006d_4d20, &HOLDER),
+    (0x006d_4eb0, &HOLDER),
+    (0x006d_4f70, &HOLDER),
+    (0x006d_5340, &HOLDER),
+    (0x006d_53b0, &HOLDER),
+    (0x006d_5420, &HOLDER),
+    (0x006d_5490, &HOLDER),
+    (0x006d_61b0, &HOLDER),
+    (0x006d_61e0, &HOLDER),
+    (0x006d_6200, &HOLDER),
+    (0x006d_62c0, &HOLDER),
+    (0x006d_62e0, &HOLDER),
+    (0x006d_6d60, &HOLDER),
+    (0x006d_6d90, &HOLDER),
+    (0x006d_6db0, &HOLDER),
+    (0x006d_6dd0, &HOLDER),
+    (0x006d_6df0, &HOLDER),
+    (0x006d_6e10, &HOLDER),
+    (0x006d_6e30, &HOLDER),
+    (0x006d_6e50, &HOLDER),
+    (0x006d_6ee0, &HOLDER),
+    (0x006d_6f80, &HOLDER),
+    (0x006d_7110, &HOLDER),
+    (0x006d_7350, &HOLDER),
+    (0x006d_7490, &HOLDER),
+    (0x006d_74c0, &HOLDER),
     (0x0069_0860, &HOLDER),
     (0x0069_0890, &HOLDER),
     (0x0069_ad00, &HOLDER),
@@ -6488,7 +6558,6 @@ fn ssl_scalar_deleting_destructor() {
     .family(&pathing::PATHING)
     .inputs(&[Input::Flag])
     .setup(|e, case| {
-        e.register(0x006d_3b20, |_, _| Ret::default());
         e.register(0x00aa_1460, |_, _| Ret::default());
         vec![safe_straight_line(e, 0x1234), case.word(0)]
     })
@@ -13171,7 +13240,6 @@ fn clear_54() {
         .setup(|e, case| {
             stand_ins(e);
             // The native `006dc4d0` runs the element destructor `006d32c0`.
-            e.register(0x006d_32c0, |_, _| Ret::default());
             let a = array(e, case.word(0), 3, 8);
             vec![a, case.word(1)]
         })
@@ -13213,7 +13281,6 @@ fn destruct_bde0() {
         .setup(|e, case| {
             stand_ins(e);
             // The native `006dc4d0` runs the element destructor `006d32c0`.
-            e.register(0x006d_32c0, |_, _| Ret::default());
             vec![case.word(0), case.word(1), case.word(2)]
         })
         .run()
@@ -14488,7 +14555,6 @@ fn element_dc4d0_delete() {
         .inputs(&[Input::Word, Input::Of(&[0, 1, 2, 3])])
         .setup(|e, case| {
             stand_ins(e);
-            e.register(0x006d_32c0, |_, _| Ret::default());
             e.register(0x0040_1030, |_, _| Ret::default());
             vec![e.mem.alloc(0x20), case.word(1)]
         })
@@ -14668,7 +14734,6 @@ fn cm_delete() {
     ])
     .setup(|e, case| {
         stand_ins(e);
-        e.register(0x006d_3370, |_, _| Ret::default());
         e.register(0x0049_f1f0, |_, _| Ret::default());
         e.register(0x0043_8690, |_, _| Ret::default());
         e.register(0x006e_2620, |_, _| Ret::default());
@@ -14698,7 +14763,6 @@ fn cm_dtor() {
         ])
         .setup(|e, case| {
             stand_ins(e);
-            e.register(0x006d_3370, |_, _| Ret::default());
             e.register(0x0049_f1f0, |_, _| Ret::default());
             e.register(0x0043_8690, |_, _| Ret::default());
             e.register(0x006e_2620, |_, _| Ret::default());
@@ -29022,6 +29086,2989 @@ fn sflee_is_goal_node() {
             e.mem.set_u32(this + 0x2050, node);
         }
         vec![this, node]
+    })
+    .run()
+    .assert_same();
+}
+
+/// A single slice of inputs (a convenience for `.inputs(&inputs1(&[...]))`).
+fn inputs1(parts: &[Input]) -> Vec<Input> {
+    parts.to_vec()
+}
+
+// ---- batch 24a: the pathfind unit's dispatch, solvers, cover, points, paths and queries ----
+
+// ---- pathfind_dispatch ----
+
+fn scope_stubs(e: &mut Engine) {
+    e.register_double(0x0040_4eb0, |e, a| {
+        log(e, 0x4eb0, a[0]);
+        log(e, 0x4eb0 + 1, a[4]);
+        ret(0)
+    });
+    e.register_double(0x0040_4ee0, |e, a| {
+        log(e, 0x4eb0 + 2, a[0]);
+        ret(0)
+    });
+}
+
+/// `BSSimpleArray<ParentSpaceNode,1024>::Add`: the add-a-slot (`00978bc0`, bumps the size and
+/// returns the old) and the 12-byte element constructor (`0049f8f0`, logged) stand in. The case
+/// word is the array's size before the add (so the returned index is swept) and fills the item's
+/// three words. Every line of the body is reached: the slot, the construct call, the reload of
+/// the buffer, the 3-word copy and the index return.
+#[test]
+fn bs_simple_array_parent_space_node_add() {
+    Diff::new(entry!(
+        0x0049_f210,
+        pathfind_dispatch::bs_simple_array_parent_space_node_add(Ptr<_>, Ptr<_>) -> i32
+    ))
+    .common()
+    .plain(0x0049_f210)
+    .inputs(&inputs1(&[Input::Of(&[0, 1, 2, 3, 7, 0xffff_ffff])]))
+    .setup(|e, case| {
+        stand_ins(e);
+        e.register_double(0x0097_8bc0, |e, a| {
+            let old = e.mem.u32(a[0] + 8);
+            e.mem.set_u32(a[0] + 8, old.wrapping_add(1));
+            ret(old)
+        });
+        e.register_double(0x0049_f8f0, |e, a| {
+            log(e, 0x49f8f0, a[1]);
+            ret(a[0])
+        });
+        let data = e.mem.alloc(0x100);
+        let a = array(e, data, case.word(0) & 7, 0x40);
+        let item = e.mem.alloc(0xc);
+        for i in 0..3u32 {
+            e.mem
+                .set_u32(item + 4 * i, case.word(0).wrapping_mul(0x101 + i));
+        }
+        vec![a, item]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `pathing_init`'s data: the `pi / 180` double at `01023128`, the three setting objects (each
+/// holding the address of its `float` cell, filled from the case's three floats), the three
+/// destination floats (`011a5cf4` on) and the angle function `005b9e80` stood in as sine.
+fn pathing_init_setup(e: &mut Engine, case: &Case) -> Vec<u32> {
+    stand_ins(e);
+    e.map(0x0102_3000, 0x1000);
+    e.mem
+        .set_u64(0x0102_3128, (std::f64::consts::PI / 180.0).to_bits());
+    e.map(0x011f_2000, 0x1000);
+    e.map(0x011a_5000, 0x1000);
+    // The setting object's first word is its float's address.
+    e.register_double(0x0040_3e20, |e, a| ret(e.mem.u32(a[0])));
+    e.register_double(0x005b_9e80, |_, a| {
+        ret_f(f64::from(f32::from_bits(a[0])).sin())
+    });
+    for (i, setting) in [0x011f_2ba8u32, 0x011f_2af8, 0x011f_2b04]
+        .iter()
+        .enumerate()
+    {
+        let cell = e.mem.alloc(4);
+        e.mem.set_u32(cell, bits(case, i));
+        e.mem.set_u32(*setting, cell);
+    }
+    vec![]
+}
+
+/// The degrees-to-radians step (`float` widened, times the `double` `pi / 180`, stored to a
+/// `float`) runs at the running thread's precision, so the operand classes sweep under both
+/// control words; the three converted angles land in `011a5cf4` on.
+#[test]
+fn pathing_init() {
+    for base in BY_THREAD {
+        Diff::new(entry!(0x006d_0870, pathfind_dispatch::pathing_init() -> bool))
+            .common()
+            .by(base)
+            .plain(0x006d_0870)
+            .inputs(&[Input::F32, Input::F32, Input::F32])
+            .max_cases(96)
+            .float_sweep(FLOAT_SWEEP)
+            .setup(pathing_init_setup)
+            .run()
+            .assert_same();
+    }
+}
+
+/// The word the request's `GetType` (virtual slot 0x10) answers.
+const KIND: u32 = 0x0300_2f38;
+
+/// A request (0xb0 bytes, a full stand-in vtable) whose `GetType` answers the case's word, and a
+/// solution. The base-solver callees that are not native stand in.
+/// The base solver's vtable page (`0106d978`): each slot points at a VT_FN stand-in, so a
+/// virtual call through any slot runs on both sides; +0x10 (GetType) answers KIND.
+fn base_solver_vtable(e: &mut Engine) {
+    e.map(0x0106_d000, 0x1000);
+    for slot in (0..0x40u32).step_by(4) {
+        e.mem.set_u32(0x0106_d978 + slot, VT_FN + slot);
+    }
+    for slot in (0..0x40u32).step_by(4) {
+        e.register_double(VT_FN + slot, |_, a| ret(a[0]));
+    }
+    e.register_double(VT_FN + 0x10, |e, _| ret(e.mem.u32(KIND)));
+}
+
+fn dispatch_setup(e: &mut Engine, case: &Case) -> Vec<u32> {
+    stand_ins(e);
+    scope_stubs(e);
+    base_solver_vtable(e);
+    e.register(0x00fd_f1d0, |_, _| ret(0x1234)); // GetCurrentThreadId
+                                                 // The base solver constructor's callees: the infos array (`005e0510`), the memory manager
+                                                 // (`00401020`) and the thread's scrap heap (`00aa42e0`); its destructor's +0x14 member
+                                                 // (`005e0540`) is logged.
+    e.register_double(0x005e_0510, |_, a| ret(a[0]));
+    e.register_double(0x0040_1020, |_, _| ret(0x4400));
+    e.register_double(0x00aa_42e0, |_, a| ret(a[0]));
+    e.register_double(0x005e_0540, |e, a| {
+        log(e, 0x5e0540, a[0]);
+        ret(0)
+    });
+    let request = e.mem.alloc(0xb0);
+    let vt = vtable(e);
+    e.mem.set_u32(request, vt);
+    e.mem.set_u32(KIND, case.word(0));
+    let solution = e.mem.alloc(0x44);
+    vec![request, solution]
+}
+
+/// The dispatch's fail branch: types 1, 2 and anything above 8 open and close the scope timer,
+/// do nothing and return false. (Type 0 is the next test; types 3 to 8 hand the request to the
+/// `pathfind_solvers` batch's functions, covered by that module's own tests.)
+#[test]
+fn fn_006d0900_unsolved_types() {
+    Diff::new(entry!(
+        0x006d_0900,
+        pathfind_dispatch::fn_006d0900(Ptr<_>, Ptr<_>) -> bool
+    ))
+    .common()
+    .plain(0x006d_0900)
+    .inputs(&inputs1(&[Input::Of(&[1, 2, 9, 100, u32::MAX])]))
+    .setup(dispatch_setup)
+    .run()
+    .assert_same();
+}
+
+/// Type 0 dispatches to `fn_006d0b10`, the base solver (the heavy path: `006c8d30` and
+/// `006c8e10` run native, their callees translated), then `fn_006d0b80`.
+#[test]
+fn fn_006d0900_type_0() {
+    Diff::new(entry!(
+        0x006d_0900,
+        pathfind_dispatch::fn_006d0900(Ptr<_>, Ptr<_>) -> bool
+    ))
+    .common()
+    .family(&EXTRA_DATA)
+    .plain(0x006d_0900)
+    .inputs(&inputs1(&[Input::Of(&[0])]))
+    .setup(dispatch_setup)
+    .run()
+    .assert_same();
+}
+
+/// The type-0 solver: builds the 0x34-byte base solver on the frame (native `006c8d30`), runs it
+/// (native `006c8e10`, the base solver's whole run), destroys it (`fn_006d0b80`) and returns what
+/// the run returned.
+#[test]
+fn fn_006d0b10() {
+    Diff::new(entry!(
+        0x006d_0b10,
+        pathfind_dispatch::fn_006d0b10(Ptr<_>, Ptr<_>) -> bool
+    ))
+    .common()
+    .family(&EXTRA_DATA)
+    .plain(0x006d_0b10)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        let args = dispatch_setup(e, case);
+        e.mem.set_u32(KIND, 0);
+        args
+    })
+    .run()
+    .assert_same();
+}
+
+/// The base solver's destructor: the navmesh array at +0x24 through the native `0042f830` (the
+/// extra_data family), then the member at +0x14 (`005e0540`, logged). The +0x24 array is empty
+/// (buffer 0), so the drop writes its vtable and clears the size; the case word fills the
+/// solver's other words.
+#[test]
+fn fn_006d0b80() {
+    Diff::new(entry!(0x006d_0b80, pathfind_dispatch::fn_006d0b80(Ptr<_>)))
+        .common()
+        .family(&EXTRA_DATA)
+        .plain(0x006d_0b80)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            stand_ins(e);
+            e.register_double(0x005e_0540, |e, a| {
+                log(e, 0x5e0540, a[0]);
+                ret(0)
+            });
+            let solver = e.mem.alloc(0x34);
+            for i in 0..0xd_u32 {
+                e.mem
+                    .set_u32(solver + 4 * i, case.word(0).wrapping_mul(i + 1));
+            }
+            let vt = vtable(e);
+            e.mem.set_u32(solver + 0x24, vt);
+            e.mem.set_u32(solver + 0x28, 0);
+            e.mem.set_u32(solver + 0x2c, 0);
+            e.mem.set_u32(solver + 0x30, 0);
+            vec![solver]
+        })
+        .run()
+        .assert_same();
+}
+
+// ---- pathfind_solvers ----
+
+/// The translated callees every solver reaches that stand in: the location destructor
+/// (`004ff7e0`), the allocator (`00401000`), the request copy constructor/destructor
+/// (`006e26a0`/`006e2620`, the copy keeps the source's vtable), the second/third scrap node
+/// arrays' construct/destruct (`006abde0`, `006db290`, `006db350`), the path builder's build and
+/// destructor (`006ad770`, `006ad690`), the smoother's construct and smooth (`006ed100`,
+/// `006ed530`), the location constructor from a point and a location (`006dd0d0`), the mesh-point
+/// constructor (`006dd010`), the LOS map's find (`006e1770`), the virtual node's set-location
+/// (`006f5060`), the land height (`005547c0`), the avoid push (`006dc9f0`), the placement new
+/// (`006e6da0`), the virtual node array's slot and element (`006cef10`, `006e8f40`), the node
+/// location (`00717e50`), the node set-position (`006b0570`), the first tangent (`006d99a0`),
+/// the LOS path-from-node (`006a8290`), the solution clear/count/copy/destruct
+/// (`006e77b0`, `005a4320`, `006e8ab0`, `006e7720`), the covered-move check and cover point
+/// (`0099d480`, `006377e0`), the finished setter (`00613fb0`), the navmesh list fill (`006d91d0`),
+/// the resolve-closest and resolve-info (`006ddc00`, `006dd6f0`), and the absolute distance
+/// getters (`0099e040`, `0048ee50`, floats in ST0).
+fn solver_stubs(e: &mut Engine) {
+    scope_stubs(e);
+    e.register_double(0x004f_f7e0, |e, a| {
+        e.map(0, 0x1000); // a null pointer's read at +4 lands here and both sides continue
+        log(e, 0x4ff7e0, a[0]);
+        ret(0)
+    });
+    e.register_double(0x0040_1000, |e, a| ret(e.mem.alloc(a[0].max(4))));
+    e.register_double(0x006e_26a0, |e, a| {
+        let vt = e.mem.u32(a[1]);
+        e.mem.set_u32(a[0], vt);
+        for i in 1..0x2c_u32 {
+            let w = e.mem.u32(a[1] + 4 * i);
+            e.mem.set_u32(a[0] + 4 * i, w);
+        }
+        ret(a[0])
+    });
+    e.register_double(0x006e_2620, |_, _| ret(0));
+    e.register_double(0x006a_bde0, |e, x| {
+        log(e, 0x6abde0, x[0]);
+        ret(0)
+    });
+    e.register_double(0x006d_b290, |e, x| {
+        log(e, 0x6db290, x[0]);
+        ret(0)
+    });
+    e.register_double(0x006d_b350, |e, x| {
+        log(e, 0x6db350, x[0]);
+        ret(0)
+    });
+    e.register_double(0x006a_d690, |e, x| {
+        log(e, 0x6ad690, x[0]);
+        ret(0)
+    });
+    e.register_double(0x006e_d100, |e, x| {
+        log(e, 0x6ed100, x[0]);
+        ret(0)
+    });
+    // The path builder's build and the smoother's smooth answer from the case's second word.
+    e.register_double(0x006a_d770, |e, a| {
+        log(e, 0x6ad770, a[0]);
+        ret(e.mem.u32(SOLVER_FLAG) & 1)
+    });
+    e.register_double(0x006e_d530, |e, a| {
+        log(e, 0x6ed530, a[0]);
+        ret(0)
+    });
+    e.register_double(0x006d_d0d0, |e, a| {
+        log(e, 0x6dd0d0, a[0]);
+        ret(a[0])
+    });
+    e.register_double(0x006d_d010, |e, a| {
+        log(e, 0x6dd010, a[0]);
+        ret(a[0])
+    });
+    e.register_double(0x006e_1770, |e, a| {
+        log(e, 0x6e1770, a[0]);
+        ret(e.mem.u32(SOLVER_FLAG) >> 1 & 1)
+    });
+    e.register_double(0x006f_5060, |e, a| {
+        log(e, 0x6f5060, a[0]);
+        ret(a[0])
+    });
+    e.register_double(0x0055_47c0, |e, a| {
+        e.mem.set_u32(a[2], TEN);
+        ret(u32::from(e.mem.u32(SOLVER_FLAG) >> 2 & 1))
+    });
+    e.register_double(0x006d_c9f0, |e, a| {
+        point_at(e, a[2], [ONE, ONE, ONE]);
+        ret_f(0.5)
+    });
+    e.register_double(0x006e_6da0, |e, a| ret(e.mem.alloc(a[1].max(4))));
+    // The virtual node array: add-slot bumps the size and returns the old, the element is
+    // `data + index * 0x30`.
+    e.register_double(0x006c_ef10, |e, a| {
+        let old = e.mem.u32(a[0] + 8);
+        e.mem.set_u32(a[0] + 8, old.wrapping_add(1));
+        ret(old)
+    });
+    e.register_double(0x006e_8f40, |e, a| {
+        ret(e.mem.u32(a[0] + 4).wrapping_add(a[1].wrapping_mul(0x30)))
+    });
+    e.register_double(0x0071_7e50, |_, a| ret(a[0] + 4));
+    e.register_double(0x006b_0570, |e, a| {
+        log(e, 0x6b0570, a[0]);
+        ret(a[0])
+    });
+    e.register_double(0x006d_99a0, |e, a| {
+        point_at(e, a[0], [TWO, TWO, TWO]);
+        ret(a[0])
+    });
+    e.register_double(0x006a_8290, |e, a| {
+        log(e, 0x6a8290, a[1]);
+        ret(e.mem.u32(SOLVER_FLAG) >> 3 & 1)
+    });
+    e.register_double(0x006e_77b0, |e, a| {
+        log(e, 0x6e77b0, a[0]);
+        ret(0)
+    });
+    e.register_double(0x005a_4320, |e, a| ret(e.mem.u32(a[0] + 8 + 8)));
+    e.register_double(0x006e_8ab0, |e, a| {
+        log(e, 0x6e8ab0, a[0]);
+        ret(0)
+    });
+    e.register_double(0x006e_7720, |e, a| {
+        log(e, 0x6e7720, a[0]);
+        ret(0)
+    });
+    e.register_double(0x0099_d480, |e, a| {
+        log(e, 0x99d480, a[0]);
+        ret(u32::from(e.mem.u32(SOLVER_FLAG) >> 4 & 1))
+    });
+    e.register_double(0x0063_77e0, |_, a| ret(a[0] + 0xc8));
+    e.register_double(0x0061_3fb0, |e, a| {
+        e.mem.set_u8(a[0] + 0xe1, a[1] as u8);
+        ret(0)
+    });
+    e.register_double(0x006d_91d0, |_, a| ret(a[0]));
+    e.register_double(0x006d_dc00, |e, a| {
+        log(e, 0x6ddc00, a[0]);
+        ret(u32::from(e.mem.u32(SOLVER_FLAG) >> 5 & 1))
+    });
+    e.register_double(0x006d_d6f0, |e, a| {
+        log(e, 0x6dd6f0, a[0]);
+        ret(u32::from(e.mem.u32(SOLVER_FLAG) >> 6 & 1))
+    });
+    e.register_double(0x0099_e040, |e, _a| {
+        ret_f(f64::from(f32::from_bits(e.mem.u32(SOLVER_F32))))
+    });
+    e.register_double(0x0048_ee50, |e, _a| {
+        ret_f(f64::from(f32::from_bits(e.mem.u32(SOLVER_F32 + 4))))
+    });
+}
+
+/// The solver flags word (which stand-in answers what) and the two absolute-distance floats.
+const SOLVER_FLAG: u32 = 0x0300_2f40;
+
+const SOLVER_F32: u32 = 0x0300_2f48;
+
+/// The solver tests' six fixed point floats — the origin's and destination's points — held plain
+/// in the ordinary cases (input indices 0..6) and swept with the float sweep; the flag word is
+/// input 8, after the two distance floats at 6 and 7.
+const SOLVER_POINTS: [Input; 6] = [
+    Input::F32Swept(ONE),
+    Input::F32Swept(0),
+    Input::F32Swept(0),
+    Input::F32Swept(ONE),
+    Input::F32Swept(0),
+    Input::F32Swept(0),
+];
+
+/// A request (0x10C bytes so the covered-move copy fits, a full stand-in vtable) with an origin
+/// and a destination `PathingLocation` (each a point, an info, a worldspace, a triangle and
+/// flags), the radius, the two distances and the avoid-node slot; the case's word is the flag
+/// word's value and the two floats come from the case's floats.
+fn solver_request(e: &mut Engine, case: &Case) -> u32 {
+    let request = e.mem.alloc(0x10c);
+    let vt = vtable(e);
+    e.mem.set_u32(request, vt);
+    for (off, base) in [(0x0cu32, 0usize), (0x34, 3)] {
+        let loc = request + off;
+        e.mem.set_u32(loc, 0x0102_583c);
+        point_at(
+            e,
+            loc + 4,
+            [bits(case, base), bits(case, base + 1), bits(case, base + 2)],
+        );
+        e.mem.set_u32(loc + 0x18, 0); // cell: null, so the land-height branch is skipped
+        e.mem.set_u32(loc + 0x1c, 0x0400_0000);
+        e.mem.set_u16(loc + 0x24, 1);
+        e.mem.set_u8(loc + 0x26, 2); // flag 2 set: the destination is already resolved
+    }
+    e.mem.set_u32(request + 0x68, 0x4120_0000); // fActorRadius 10.0
+    e.mem.set_u32(request + 0x74, 0x4120_0000); // fTargetRadius
+    e.mem.set_u32(request + 0x90, 0x3f80_0000); // fInitialPathHeading 1.0
+    e.mem.set_u32(request + 0x94, 0); // spAvoidNodeArray: null
+    e.mem.set_u8(request + 0xa0, 0);
+    e.mem.set_u32(request + 0xb0, 0x4120_0000); // fMinFleeDistance / fMinDistance
+    e.mem.set_u32(request + 0xb4, 0x4220_0000); // fMaxDistance
+    e.mem.set_u32(request + 0xb8, 0x4248_0000); // fAbsoluteMinDistance 50.0
+    e.mem.set_u32(request + 0xbc, 0x42c8_0000); // fAbsoluteMaxDistance 100.0
+    e.mem.set_u32(SOLVER_FLAG, case.word(8));
+    e.mem.set_u32(SOLVER_F32, bits(case, 6));
+    e.mem.set_u32(SOLVER_F32 + 4, bits(case, 7));
+    request
+}
+
+/// A solution (0x44 bytes) whose virtual node array and current node array are real headers.
+fn solver_solution(e: &mut Engine) -> u32 {
+    let solution = e.mem.alloc(0x44);
+    let vdata = e.mem.alloc(0x60);
+    let cdata = e.mem.alloc(0x60);
+    let vt = vtable(e);
+    for (off, data, n) in [(0x8u32, vdata, 0u32), (0x20, cdata, 0u32)] {
+        e.mem.set_u32(solution + off, vt);
+        e.mem.set_u32(solution + off + 4, data);
+        e.mem.set_u32(solution + off + 8, n);
+        e.mem.set_u32(solution + off + 0xc, 4);
+    }
+    solution
+}
+
+/// The navmesh the holders hand out, and the holder getter's word: a mesh with one triangle so
+/// `navmesh::center` (native) computes.
+fn solver_mesh(e: &mut Engine) -> u32 {
+    let info = e.mem.alloc(0x58);
+    let m = mesh(
+        e,
+        &[[0.0, 0.0, 0.0], [10.0, 0.0, 0.0], [0.0, 10.0, 0.0]],
+        &[([0, 1, 2], [0xffff, 0xffff, 0xffff], 0)],
+        &[],
+        info,
+    );
+    e.mem.set_u32(info + 0x54, m);
+    m
+}
+
+/// The searches' `BuildNodePath` stand-ins: answer from a flag bit and, when asked, leave one
+/// path node (the mesh, triangle 0) in the path array so the last-node copy reads it.
+fn build_node_path_stub(e: &mut Engine, a: &[u32], bit: u32) -> Ret {
+    log(e, 0x6a92e0, a[0]);
+    let found = e.mem.u32(SOLVER_FLAG) >> bit & 1;
+    if found == 1 {
+        let path_nodes = a[3];
+        e.mem.set_u32(path_nodes + 8, 1);
+        let data = e.mem.u32(path_nodes + 4);
+        let m = e.mem.u32(SOLVER_MESH);
+        e.mem.set_u32(data, m);
+        e.mem.set_u16(data + 4, 0);
+    }
+    ret(found)
+}
+
+/// Where the mesh stand-in is remembered.
+const SOLVER_MESH: u32 = 0x0300_2f44;
+
+/// The flee solver's stand-ins: resolve-closest answers flag bit 5, the flee search's build
+/// answers bit 0 and leaves a path node, the path builder's build answers flag bit 8.
+fn flee_setup(e: &mut Engine, case: &Case) -> Vec<u32> {
+    stand_ins(e);
+    solver_stubs(e);
+    e.register_double(0x006a_92e0, |e, a| build_node_path_stub(e, a, 0));
+    let m = solver_mesh(e);
+    e.mem.set_u32(SOLVER_MESH, m);
+    // The holder getter answers the mesh (the holder's word).
+    e.register_double(0x0045_8b50, |e, a| {
+        let v = if e.mem.u32(a[0]) == 0 {
+            e.mem.u32(SOLVER_MESH)
+        } else {
+            e.mem.u32(a[0])
+        };
+        ret(v)
+    });
+    // The point search `006d4570` (batch, translated on both sides) answers flag bit 9.
+    e.register_double(0x0069_7c10, |_, _| ret(0)); // its internals stay off this path
+    let request = solver_request(e, case);
+    let solution = solver_solution(e);
+    vec![request, solution]
+}
+
+/// `fn_006d0be0` (flee). Cases: flag bit 5 clear (resolve fails -> the `fn_006d12a0` fallback),
+/// bit 0 clear (no path built -> false), and all set (the main path: goal center, point find,
+/// the two virtual nodes, the builder's build and its answer). The destination has flag 2 set,
+/// so the destination-resolve block is skipped in every case.
+#[test]
+fn fn_006d0be0_flee() {
+    Diff::new(entry!(
+        0x006d_0be0,
+        pathfind_solvers::fn_006d0be0(Ptr<_>, Ptr<_>) -> bool
+    ))
+    .common()
+    .family(&EXTRA_DATA)
+    .plain(0x006d_0be0)
+    .ignore_calls(&[0x0042_fd70])
+    .inputs(&inputs(&[
+        &SOLVER_POINTS,
+        &[
+            Input::F32Swept(TEN),
+            Input::F32Swept(0x4248_0000),
+            Input::Of(&[
+                0,
+                1 << 5,
+                1 << 5 | 1,
+                1 << 5 | 1 | 1 << 8 | 1 << 9 | 1 << 10,
+            ]),
+        ],
+    ]))
+    .setup(flee_setup)
+    .run()
+    .assert_same();
+}
+
+/// `fn_006d12a0` (flee without a search). The case word picks the avoid-node branch (bit 0:
+/// `spAvoidNodeArray` set and non-empty) or the circle branch (the random angle's functions are
+/// the stand_ins sine/cosine), and the cell branch (the origin's cell set, flag bit 2).
+#[test]
+fn fn_006d12a0_flee_fallback() {
+    for base in BY_THREAD {
+        Diff::new(entry!(
+            0x006d_12a0,
+            pathfind_solvers::fn_006d12a0(Ptr<_>, Ptr<_>) -> bool
+        ))
+        .common()
+        .by(base)
+        .family(&EXTRA_DATA)
+        .plain(0x006d_12a0)
+        .ignore_calls(&[0x0042_fd70])
+        .inputs(&inputs(&[
+            &SOLVER_POINTS,
+            &[
+                Input::F32Swept(TEN),
+                Input::F32Swept(0x4248_0000),
+                Input::Of(&[0, 1, 1 << 2, 1 | 1 << 2]),
+            ],
+        ]))
+        .max_cases(64)
+        .float_sweep(FLOAT_SWEEP)
+        .setup(|e, case| {
+            stand_ins(e);
+            solver_stubs(e);
+            e.map(0x011a_9000, 0x1000);
+            point_at(e, 0x011a_946c, [ONE, 0, 0]); // circle axis B
+            point_at(e, 0x011a_9478, [0, ONE, 0]); // circle axis A
+                                                   // The random generator behind the native `006d1600`/`006d1620`.
+            e.register_double(0x0047_6c00, |_, _| ret(0x0300_2f60));
+            e.register_double(0x0047_6be0, |e, _| {
+                ret(e.mem.u32(SOLVER_FLAG).wrapping_mul(0x9e37_79b9))
+            });
+            e.register_double(0x0076_b610, |e, a| ret(u32::from(e.mem.u32(a[0] + 8) == 0)));
+            let request = solver_request(e, case);
+            if case.word(8) & 1 != 0 {
+                // A non-empty avoid-node array at +0x94.
+                let buf = e.mem.alloc(0x24);
+                let arr = array(e, buf, 1, 1);
+                e.mem.set_u32(request + 0x94, arr);
+            }
+            if case.word(8) & (1 << 2) != 0 {
+                e.mem.set_u32(request + 0x0c + 0x18, 0x0300_2f50); // the origin's cell
+            }
+            let solution = solver_solution(e);
+            vec![request, solution]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+/// `fn_006d1520` (the virtual-node append). The case word fills the position's three floats;
+/// the cell and worldspace come from the second word. Every line is reached: the location
+/// construct, the info resolve (flag bit 6), the add-slot, the placement new (0 when the case
+/// word is 0), the node construct and the destructor.
+#[test]
+fn fn_006d1520_append_virtual_node() {
+    Diff::new(entry!(
+        0x006d_1520,
+        pathfind_solvers::fn_006d1520(Ptr<_>, Ptr<_>, u32, u32) -> u32
+    ))
+    .common()
+    .family(&EXTRA_DATA)
+    .plain(0x006d_1520)
+    .inputs(&inputs(&[&P3, &[Input::Word]]))
+    .max_cases(64)
+    .float_sweep(FLOAT_SWEEP)
+    .setup(|e, case| {
+        stand_ins(e);
+        solver_stubs(e);
+        let solution = solver_solution(e);
+        let position = case_point(e, case, 0);
+        vec![
+            solution,
+            position,
+            case.word(3) & 0xff,
+            case.word(3) >> 8 & 0xff,
+        ]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The LOS solver's stand-ins: the LOS build answers bit 0, the fallback nodes' words at
+/// +0x2090/+0x2094/+0x2098 are the case word's multiples, path-from-node answers bit 3.
+fn los_setup(e: &mut Engine, case: &Case) -> Vec<u32> {
+    stand_ins(e);
+    solver_stubs(e);
+    e.register_double(0x006a_a780, |e, a| build_node_path_stub(e, a, 0));
+    let m = solver_mesh(e);
+    e.mem.set_u32(SOLVER_MESH, m);
+    e.register_double(0x0045_8b50, |e, a| {
+        let v = if e.mem.u32(a[0]) == 0 {
+            e.mem.u32(SOLVER_MESH)
+        } else {
+            e.mem.u32(a[0])
+        };
+        ret(v)
+    });
+    let request = solver_request(e, case);
+    let solution = solver_solution(e);
+    vec![request, solution]
+}
+
+/// `fn_006d1660` (line of sight). Cases: resolve fails (bit 5 clear); the LOS build fails and no
+/// fallback node gives a path (bits 0 and 3 clear -> the failed result); the build fails but a
+/// fallback does (bit 3 set, bit 0 clear -> the LOS-map block, map find answers bit 1); and the
+/// main path (bit 0 set: re-solve through the batch `fn_006d0900`, whose `GetType` answers an
+/// unsupported kind so it returns false). The request copy's `GetType` slot answers 1.
+#[test]
+fn fn_006d1660_los() {
+    Diff::new(entry!(
+        0x006d_1660,
+        pathfind_solvers::fn_006d1660(Ptr<_>, Ptr<_>) -> bool
+    ))
+    .common()
+    .family(&EXTRA_DATA)
+    .plain(0x006d_1660)
+    .ignore_calls(&[0x0042_fd70])
+    .inputs(&inputs(&[
+        &SOLVER_POINTS,
+        &[
+            Input::F32Swept(TEN),
+            Input::F32Swept(0x4248_0000),
+            Input::Of(&[
+                0,
+                1 << 5,
+                1 << 5 | 1 << 3 | 1 << 1,
+                1 << 5 | 1,
+                1 << 5 | 1 | 1 << 3,
+            ]),
+        ],
+    ]))
+    .setup(|e, case| {
+        let args = los_setup(e, case);
+        e.register_double(VT_FN + 0x10, |_, _| ret(1)); // the copy's GetType: unsolved
+        args
+    })
+    .run()
+    .assert_same();
+}
+
+/// The close-point solver. Cases: info resolve fails (bit 6 clear); the mesh-and-triangle fails
+/// (the origin's flags word cleared -> the native `006dd640` answers false); the build fails
+/// (bit 0 clear); and the main path (all set, smoother runs).
+#[test]
+fn fn_006d1c60_close_point() {
+    Diff::new(entry!(
+        0x006d_1c60,
+        pathfind_solvers::fn_006d1c60(Ptr<_>, Ptr<_>) -> bool
+    ))
+    .common()
+    .family(&EXTRA_DATA)
+    .plain(0x006d_1c60)
+    .ignore_calls(&[0x0042_fd70])
+    .inputs(&inputs(&[
+        &SOLVER_POINTS,
+        &[
+            Input::F32Swept(TEN),
+            Input::F32Swept(0x4248_0000),
+            Input::Of(&[0, 1 << 6, 1 << 6 | 1, 1 << 6 | 1 | 1 << 7]),
+        ],
+    ]))
+    .setup(|e, case| {
+        stand_ins(e);
+        solver_stubs(e);
+        e.register_double(0x006a_9d80, |e, a| build_node_path_stub(e, a, 0));
+        let m = solver_mesh(e);
+        e.mem.set_u32(SOLVER_MESH, m);
+        e.register_double(0x0045_8b50, |e, a| {
+            let v = if e.mem.u32(a[0]) == 0 {
+                e.mem.u32(SOLVER_MESH)
+            } else {
+                e.mem.u32(a[0])
+            };
+            ret(v)
+        });
+        let request = solver_request(e, case);
+        if case.word(8) & (1 << 7) == 0 {
+            e.mem.set_u8(request + 0x0c + 0x26, 0); // origin's flags: mesh-and-triangle fails
+        }
+        let solution = solver_solution(e);
+        vec![request, solution]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The hide solver: like the close-point one but both ends resolve; the hide build is the native
+/// `006ac340` on both sides, so the case only picks the early exits (bit 5: origin resolve,
+/// bit 6: destination resolve, and the mesh-and-triangle flags of the two locations).
+#[test]
+fn fn_006d1f80_hide() {
+    Diff::new(entry!(
+        0x006d_1f80,
+        pathfind_solvers::fn_006d1f80(Ptr<_>, Ptr<_>) -> bool
+    ))
+    .common()
+    .family(&EXTRA_DATA)
+    .plain(0x006d_1f80)
+    .ignore_calls(&[0x0042_fd70])
+    .inputs(&inputs(&[
+        &SOLVER_POINTS,
+        &[
+            Input::F32Swept(TEN),
+            Input::F32Swept(0x4248_0000),
+            Input::Of(&[0, 1 << 5, 1 << 5 | 1 << 6, 1 << 5 | 1 << 6 | 1 << 7]),
+        ],
+    ]))
+    .setup(|e, case| {
+        stand_ins(e);
+        solver_stubs(e);
+        let m = solver_mesh(e);
+        e.mem.set_u32(SOLVER_MESH, m);
+        e.register_double(0x0045_8b50, |e, a| {
+            let v = if e.mem.u32(a[0]) == 0 {
+                e.mem.u32(SOLVER_MESH)
+            } else {
+                e.mem.u32(a[0])
+            };
+            ret(v)
+        });
+        let request = solver_request(e, case);
+        if case.word(8) & (1 << 7) != 0 {
+            e.mem.set_u8(request + 0x34 + 0x26, 0); // destination's flags: its mesh fails
+        }
+        let solution = solver_solution(e);
+        vec![request, solution]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The optimal-location solver. Cases: resolve fails (bit 5 clear); the closest-point find (the
+/// batch `006d6f80`, translated on both sides) fails; the slack test fails (the case floats make
+/// the gap large); the max-cost build answers bit 0, with the path array empty or not (the best
+/// node fallback); and the bound tests with the absolute distances from the case floats.
+#[test]
+fn fn_006d23d0_optimal_location() {
+    for base in BY_THREAD {
+        Diff::new(entry!(
+            0x006d_23d0,
+            pathfind_solvers::fn_006d23d0(Ptr<_>, Ptr<_>) -> bool
+        ))
+        .common()
+        .by(base)
+        .family(&EXTRA_DATA)
+        .plain(0x006d_23d0)
+        .ignore_calls(&[0x0042_fd70])
+        .inputs(&inputs(&[
+            &SOLVER_POINTS,
+            &[
+                Input::F32,
+                Input::F32,
+                Input::Of(&[1 << 5, 1 << 5 | 1, 1 << 5 | 1 << 1]),
+            ],
+        ]))
+        .max_cases(96)
+        .float_sweep(FLOAT_SWEEP)
+        .setup(|e, case| {
+            stand_ins(e);
+            solver_stubs(e);
+            e.map(0x0101_1000, 0x1000);
+            e.mem.set_u64(0x0101_1590, 2.0f64.to_bits()); // the double 2.0
+            e.register_double(0x006a_b4a0, |e, a| build_node_path_stub(e, a, 0));
+            e.register_double(0x0076_b610, |e, a| ret(u32::from(e.mem.u32(a[0] + 8) == 0)));
+            let m = solver_mesh(e);
+            e.mem.set_u32(SOLVER_MESH, m);
+            e.register_double(0x0045_8b50, |e, a| {
+                let v = if e.mem.u32(a[0]) == 0 {
+                    e.mem.u32(SOLVER_MESH)
+                } else {
+                    e.mem.u32(a[0])
+                };
+                ret(v)
+            });
+            e.register_double(0x0045_7910, |_, _| {
+                ret_f(f64::from(f32::from_bits(0x4120_0000)))
+            });
+            let request = solver_request(e, case);
+            let solution = solver_solution(e);
+            vec![request, solution]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+/// The covered-move solver. The base solve is the batch `fn_006d0b10` (translated on both sides);
+/// its `GetType` answers 0 and the base solver's constructor callees stand in as in the dispatch
+/// tests. Cases: the base solve fails (flag bit 0 clear through the builder's build answer);
+/// the base solve succeeds but no node passes the covered-move check (bit 4 clear); and one
+/// passes and its re-solve succeeds (bits 4 and 8 set -> the replace-and-copy-over exit).
+#[test]
+fn fn_006d2c80_covered_move() {
+    Diff::new(entry!(
+        0x006d_2c80,
+        pathfind_solvers::fn_006d2c80(Ptr<_>, Ptr<_>) -> bool
+    ))
+    .common()
+    .family(&EXTRA_DATA)
+    .plain(0x006d_2c80)
+    .ignore_calls(&[0x0042_fd70])
+    .inputs(&inputs(&[
+        &SOLVER_POINTS,
+        &[
+            Input::F32Swept(TEN),
+            Input::F32Swept(0x4248_0000),
+            Input::Of(&[0, 1, 1 | 1 << 4, 1 | 1 << 4 | 1 << 8]),
+        ],
+    ]))
+    .setup(|e, case| {
+        stand_ins(e);
+        solver_stubs(e);
+        base_solver_vtable(e);
+        // The base solver's run: `006c8d30`/`006c8e10` are native; their callees stand in.
+        e.register_double(0x005e_0510, |_, a| ret(a[0]));
+        e.register_double(0x0040_1020, |_, _| ret(0x0300_2f00));
+        e.register_double(0x00aa_42e0, |_, a| ret(a[0]));
+        e.register_double(0x005e_0540, |e, a| {
+            log(e, 0x5e0540, a[0]);
+            ret(0)
+        });
+        e.register_double(VT_FN + 0x10, |_, _| ret(0)); // GetType 0: the base solver
+        e.register_double(0x0043_8660, |_, a| ret(a[0]));
+        e.register_double(0x0049_f1c0, |_, a| ret(a[0]));
+        e.register_double(0x006e_2750, |_, a| ret(a[0]));
+        e.register_double(0x0050_7610, |_, _| ret(0));
+
+        e.register_double(0x0050_76c0, |_, _| ret(0));
+        e.register_double(0x0069_cfe0, |_, _| ret(0));
+        e.register_double(0x006f_2290, |_, _| ret(0));
+        // One current node in the solution's array so the loop runs once.
+        let request = solver_request(e, case);
+        let solution = solver_solution(e);
+        e.mem.set_u32(solution + 0x20 + 8, 2); // two current nodes: the loop tries index 1
+        let node = e.mem.alloc(0x20);
+        e.mem.set_u32(e.mem.u32(solution + 0x20 + 4), node);
+        e.mem.set_u32(node + 4, request + 0x34); // the node's location: the destination
+        vec![request, solution]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- pathfind_cover ----
+
+fn cover_maps(e: &mut Engine) {
+    e.map(0x011f_4000, 0x1000);
+    e.map(0x0106_c000, 0x1000);
+    e.mem.set_u32(0x0106_cb30, 0x7f7f_ffff);
+}
+
+/// The control word the cover stand-ins read (in the `LOG` page's tail), and the word after it
+/// where the setup stores the world mesh for the path builder's stand-in.
+const CTRL: u32 = LOG + 0x2000;
+
+/// The stand-ins `fn_006d33c0`/`fn_006d34d0` share: the request origin, the resolve, the holder
+/// getter, the random-point search's constructor/run/destructor and the scrap link destructor,
+/// the info's formless test and the holder's temp/assign, and the circle's random floats.
+/// `CTRL` bit 0: the origin resolves; bit 1: the search builds a path (the stand-in then fills
+/// the path nodes with one node on the world mesh, triangle 1); bit 3: the origin location is
+/// a bare one (no info, so `GetNavMeshAndTriangle` fails) instead of the world's.
+fn cover_stand_ins(e: &mut Engine, angle: f64, radius: f64) {
+    e.map(0, 0x1000); // a null pointer's read at +4 lands here and both sides continue
+    e.register_double(0x0048_d150, |_, a| ret(a[0] + 0xc));
+    e.register_double(0x006d_dc00, |e, _| ret(e.mem.u32(CTRL) & 1));
+    e.register_double(0x0045_8b50, |e, a| ret(e.mem.u32(a[0])));
+    e.register_double(0x006a_8a80, |_, _| ret(0));
+    e.register_double(0x006a_8b40, |_, _| ret(0));
+    e.register_double(0x006a_bde0, |_, _| ret(0));
+    e.register_double(0x0068_f320, |_, _| ret(0));
+    e.register_double(0x0046_4ff0, |e, a| {
+        e.map(0, 0x1000); // a null pointer's read at +4 lands here and both sides continue
+        e.mem.set_u32(a[0], a[1]);
+        ret(a[0])
+    });
+    // 0x0042_f4c0 (extra_data element_assign) runs native on both sides.
+    e.register_double(0x006a_8b60, |e, a| {
+        let ok = (e.mem.u32(CTRL) >> 1) & 1;
+        if ok != 0 {
+            let data = e.mem.alloc(0x20);
+            e.mem.set_u32(data, e.mem.u32(CTRL + 4));
+            e.mem.set_u16(data + 4, 1);
+            for i in 0..3u32 {
+                e.mem.set_u32(data + 8 + 4 * i, 0x1111_1111 * (i + 1));
+            }
+            e.mem.set_u32(a[3] + 4, data);
+            e.mem.set_u32(a[3] + 8, 1);
+            e.mem.set_u32(a[3] + 0xc, 4);
+        }
+        ret(ok)
+    });
+    e.register_double(0x004a_4240, move |_, _| ret_f(angle));
+    e.register_double(0x0047_6b70, move |_, _| ret_f(radius));
+    e.register_double(0x004e_44d0, |_, a| {
+        ret_f(f64::from(f32::from_bits(a[0])).sin())
+    });
+    e.register_double(0x004e_4490, |_, a| {
+        ret_f(f64::from(f32::from_bits(a[0])).cos())
+    });
+    let draws = Cell::new(0usize);
+    e.register_double(0x005c_5420, move |_, _| {
+        let v = [0.3f64, 0.7, 0.1, 0.9][draws.get() & 3];
+        draws.set(draws.get() + 1);
+        ret_f(v)
+    });
+    // The location position copy and the land height (found on `CTRL` bit 2).
+    e.register_double(0x005c_3420, |e, a| {
+        for i in 0..3u32 {
+            let word = e.mem.u32(a[0] + 4 * i);
+            e.mem.set_u32(a[1] + 4 * i, word);
+        }
+        a[1].into_ret()
+    });
+    e.register_double(0x0055_47c0, |e, a| {
+        e.mem.set_u32(a[2], TEN);
+        ret((e.mem.u32(CTRL) >> 2) & 1)
+    });
+}
+
+/// A request whose origin is the world's location, or a bare one on `CTRL` bit 3, with the
+/// minimum and maximum distances at +0xB0/+0xB4 from the case's floats 1 and 2.
+fn cover_request_world(e: &mut Engine, w: &World, case: &Case) -> u32 {
+    let bare = e.mem.alloc(0x28);
+    let location = if e.mem.u32(CTRL) & 8 != 0 {
+        bare
+    } else {
+        w.location
+    };
+    let request = e.mem.alloc(0xb0);
+    e.mem.set_u32(request + 0xc, location);
+    e.mem.set_u32(request + 0xb0, bits(case, 1));
+    e.mem.set_u32(request + 0xb4, bits(case, 2));
+    request
+}
+
+#[test]
+fn cover_point_30b0() {
+    Diff::new(entry!(
+        0x006d_30b0,
+        pathfind_cover::fn_006d30b0(Ptr<_>, Ptr<_>)
+    ))
+    .common()
+    .plain(0x006d_30b0)
+    .inputs(&[Input::Word, Input::Word, Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        let request = e.mem.alloc(0x10c);
+        let pt = point(e, [case.word(0), case.word(1), case.word(2)]);
+        vec![request, pt]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn cover_search_info_30e0() {
+    Diff::new(entry!(
+        0x006d_30e0,
+        pathfind_cover::fn_006d30e0(Ptr<_>, u32)
+    ))
+    .common()
+    .plain(0x006d_30e0)
+    .inputs(&inputs1(&[Input::Of(&[0, 1, 2, 3, 0x1000, u32::MAX])]))
+    .setup(|e, case| {
+        stand_ins(e);
+        let request = e.mem.alloc(0x10c);
+        e.mem.set_u32(request + 0x108, 0xaaaa_aaaa);
+        vec![request, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn cover_location_ptr_3100() {
+    Diff::new(entry!(
+        0x006d_3100,
+        pathfind_cover::fn_006d3100(Ptr<_>, u32)
+    ))
+    .common()
+    .plain(0x006d_3100)
+    .inputs(&inputs1(&[Input::Of(&[0, 1, 2, 3, 0x1000, u32::MAX])]))
+    .setup(|e, case| {
+        stand_ins(e);
+        let request = e.mem.alloc(0x10c);
+        e.mem.set_u32(request + 0x104, 0xbbbb_bbbb);
+        vec![request, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn cover_clear_ptrs_3120() {
+    Diff::new(entry!(0x006d_3120, pathfind_cover::fn_006d3120(Ptr<_>)))
+        .common()
+        .plain(0x006d_3120)
+        .inputs(&[Input::Flag])
+        .setup(|e, _| {
+            stand_ins(e);
+            let request = e.mem.alloc(0x10c);
+            e.mem.set_u32(request + 0x104, 0x1234);
+            e.mem.set_u32(request + 0x108, 0x5678);
+            vec![request]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn combat_cover_location_new_3150() {
+    Diff::new(entry!(
+        0x006d_3150,
+        pathfind_cover::fn_006d3150(Ptr<_>) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x006d_3150)
+    .inputs(&[Input::Flag])
+    .setup(|e, _| {
+        stand_ins(e);
+        cover_maps(e);
+        let this = e.mem.alloc(0x78);
+        for i in 0..0x78 / 4 {
+            e.mem.set_u32(this + 4 * i, 0xffff_ffff);
+        }
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn pathing_cover_location_new_3200() {
+    Diff::new(entry!(
+        0x006d_3200,
+        pathfind_cover::fn_006d3200(Ptr<_>) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x006d_3200)
+    .inputs(&[Input::Flag])
+    .setup(|e, _| {
+        stand_ins(e);
+        let this = e.mem.alloc(0x54);
+        for i in 0..0x54 / 4 {
+            e.mem.set_u32(this + 4 * i, 0xffff_ffff);
+        }
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn cover_reservation_info_new_3280() {
+    Diff::new(entry!(
+        0x006d_3280,
+        pathfind_cover::fn_006d3280(Ptr<_>) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x006d_3280)
+    .inputs(&[Input::Flag])
+    .setup(|e, _| {
+        stand_ins(e);
+        let this = e.mem.alloc(8);
+        e.mem.set_u32(this, 0xffff_ffff);
+        e.mem.set_u32(this + 4, 0xffff_ffff);
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn pathing_cover_location_dtor_32c0() {
+    Diff::new(entry!(0x006d_32c0, pathfind_cover::fn_006d32c0(Ptr<_>)))
+        .common()
+        .plain(0x006d_32c0)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            stand_ins(e);
+            e.register_double(0x004f_f7e0, |e, a| {
+                log(e, 0x004f_f7e0, a[0]);
+                ret(0)
+            });
+            let this = e.mem.alloc(0x54);
+            e.mem.set_u32(this, case.word(0));
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn combat_cover_search_info_new_32e0() {
+    Diff::new(entry!(
+        0x006d_32e0,
+        pathfind_cover::fn_006d32e0(Ptr<_>) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x006d_32e0)
+    .inputs(&[Input::Flag])
+    .setup(|e, _| {
+        stand_ins(e);
+        cover_maps(e);
+        e.register_double(0x0043_5de0, |e, a| {
+            e.mem.set_u32(a[0], a[1]);
+            ret(0)
+        });
+        e.register_double(0x006d_ae60, |_, _| ret(0));
+        let this = e.mem.alloc(0x3c);
+        for i in 0..0x3c / 4 {
+            e.mem.set_u32(this + 4 * i, 0xffff_ffff);
+        }
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn combat_cover_location_delete_3370() {
+    Diff::new(entry!(
+        0x006d_3370,
+        pathfind_cover::fn_006d3370(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x006d_3370)
+    .inputs(&inputs1(&[Input::Of(&[0, 1, 2, 3, u32::MAX])]))
+    .setup(|e, case| {
+        stand_ins(e);
+        e.register_double(0x004f_f7e0, |e, a| {
+            log(e, 0x004f_f7e0, a[0]);
+            ret(0)
+        });
+        e.register_double(0x0040_1030, |e, a| {
+            log(e, 0x0040_1030, a[0]);
+            ret(0)
+        });
+        let this = e.mem.alloc(0x78);
+        vec![this, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn combat_cover_location_dtor_33a0() {
+    Diff::new(entry!(0x006d_33a0, pathfind_cover::fn_006d33a0(Ptr<_>)))
+        .common()
+        .plain(0x006d_33a0)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            stand_ins(e);
+            e.register_double(0x004f_f7e0, |e, a| {
+                log(e, 0x004f_f7e0, a[0]);
+                ret(0)
+            });
+            let this = e.mem.alloc(0x78);
+            e.mem.set_u32(this + 0x14, case.word(0));
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+/// `fn_006d34d0`: the cases reach the resolve failure (bit 0 clear), the no-mesh-and-triangle
+/// failure (bit 3: a bare origin location, so `GetNavMeshAndTriangle` fails), the search's
+/// no-path failure (bit 1 clear after a good resolve) and the full path (bits 0 and 1 on the
+/// world's location: one node on the world mesh's triangle 1, whose corners the world mesh
+/// supplies, and a random point on it into `out`).
+#[test]
+fn cover_path_point_34d0() {
+    Diff::new(entry!(
+        0x006d_34d0,
+        pathfind_cover::fn_006d34d0(Ptr<_>, Ptr<_>) -> bool
+    ))
+    .family(&engine_typed::extra_data::EXTRA_DATA)
+    .common()
+    .plain(0x006d_34d0)
+    .ignore_calls(&[0x0042_fd70])
+    .inputs(&inputs1(&[
+        Input::Of(&[0, 1, 2, 3, 8, 9, 11]),
+        Input::F32Swept(ONE),
+        Input::F32Swept(TWO),
+    ]))
+    .setup(|e, case| {
+        let w = world(e);
+        e.mem.set_u32(CTRL, case.word(0));
+        e.mem.set_u32(CTRL + 4, w.mesh);
+        cover_stand_ins(e, 0.7, 0.5);
+        let request = cover_request_world(e, &w, case);
+        let out = e.mem.alloc(0x10);
+        e.mem.set_u32(out, 0xffff_ffff);
+        vec![request, out]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `fn_006d33c0`: with `fn_006d34d0` failing (bit 0 or 1 clear) the cases reach the circle point
+/// (origin position plus `(x, y, 0)` from the random angle and radius), the no-cell early exit
+/// (bit 3) and the land-height store (bit 2); with bits 0 and 1 set `fn_006d34d0` answers the
+/// point and nothing else runs.
+#[test]
+fn cover_random_point_33c0() {
+    for base in BY_THREAD {
+        Diff::new(entry!(
+            0x006d_33c0,
+            pathfind_cover::fn_006d33c0(Ptr<_>, Ptr<_>)
+        ))
+        .family(&engine_typed::extra_data::EXTRA_DATA)
+        .common()
+        .by(base)
+        .plain(0x006d_33c0)
+        .ignore_calls(&[0x0042_fd70])
+        .inputs(&inputs1(&[
+            Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 15]),
+            Input::F32Swept(ONE),
+            Input::F32Swept(TWO),
+            Input::F32Swept(HALF),
+            Input::F32Swept(TEN),
+        ]))
+        .max_cases(128)
+        .float_sweep(FLOAT_SWEEP)
+        .setup(|e, case| {
+            let w = world(e);
+            e.mem.set_u32(CTRL, case.word(0));
+            e.mem.set_u32(CTRL + 4, w.mesh);
+            let angle = f64::from(f32::from_bits(bits(case, 3)));
+            let radius = f64::from(f32::from_bits(bits(case, 4)));
+            cover_stand_ins(e, angle, radius);
+            let request = cover_request_world(e, &w, case);
+            let out = e.mem.alloc(0x10);
+            e.mem.set_u32(out, 0xffff_ffff);
+            e.mem.set_u32(out + 4, 0xffff_ffff);
+            e.mem.set_u32(out + 8, 0xffff_ffff);
+            vec![request, out]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+// ---- pathfind_points ----
+
+// ---------------------------------------------------------------------------
+// 006d3ac0: assign the request's Origin (+0x0C)
+// ---------------------------------------------------------------------------
+
+#[test]
+fn safe_line_origin_assign() {
+    Diff::new(entry!(
+        0x006d_3ac0,
+        pathfind_points::fn_006d3ac0(Ptr<_>, Ptr<_>)
+    ))
+    .common()
+    .plain(0x006d_3ac0)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        let request = e.mem.alloc(0xb0);
+        let location = e.mem.alloc(0x28);
+        for i in 0..0xa {
+            e.mem
+                .set_u32(location + 4 * i, case.word(0).wrapping_mul(i + 1));
+        }
+        vec![request, location]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---------------------------------------------------------------------------
+// 006d3ae0 / 006d3b00: store fActorRadius (+0x68) and fTargetRadius (+0x74)
+// ---------------------------------------------------------------------------
+
+#[test]
+fn safe_line_actor_radius() {
+    Diff::new(entry!(
+        0x006d_3ae0,
+        pathfind_points::fn_006d3ae0(Ptr<_>, f32)
+    ))
+    .common()
+    .plain(0x006d_3ae0)
+    .inputs(&[Input::F32])
+    .float_sweep(FLOAT_SWEEP)
+    .setup(|e, case| {
+        stand_ins(e);
+        vec![e.mem.alloc(0xb0), bits(case, 0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn safe_line_target_radius() {
+    Diff::new(entry!(
+        0x006d_3b00,
+        pathfind_points::fn_006d3b00(Ptr<_>, f32)
+    ))
+    .common()
+    .plain(0x006d_3b00)
+    .inputs(&[Input::F32])
+    .float_sweep(FLOAT_SWEEP)
+    .setup(|e, case| {
+        stand_ins(e);
+        vec![e.mem.alloc(0xb0), bits(case, 0)]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---------------------------------------------------------------------------
+// 006d3b20: the safe-straight-line destructor runs the base destructor 006dad70
+// ---------------------------------------------------------------------------
+
+#[test]
+fn safe_line_destruct() {
+    Diff::new(entry!(0x006d_3b20, pathfind_points::fn_006d3b20(Ptr<_>)))
+        .common()
+        .plain(0x006d_3b20)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            stand_ins(e);
+            // 006dad70 is translated, not native: stand it in and log the argument.
+            e.register_double(0x006d_ad70, |e, a| {
+                log(e, 0xad70, a[0]);
+                ret(0)
+            });
+            vec![e.mem.alloc(0xb0).wrapping_add(case.word(0) & 0)]
+        })
+        .run()
+        .assert_same();
+}
+
+// ---------------------------------------------------------------------------
+// 006d3ff0: copy the point search's point (this + 0x20cc) to out
+// ---------------------------------------------------------------------------
+
+#[test]
+fn search_point_copy_out() {
+    Diff::new(entry!(
+        0x006d_3ff0,
+        pathfind_points::fn_006d3ff0(Ptr<_>, Ptr<_>)
+    ))
+    .common()
+    .plain(0x006d_3ff0)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        let search = e.mem.alloc(0x20d0);
+        for i in 0..3 {
+            e.mem
+                .set_u32(search + 0x20cc + 4 * i, case.word(0).wrapping_add(i));
+        }
+        vec![search, e.mem.alloc(0x10)]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---------------------------------------------------------------------------
+// 006d4020: the qsort comparator: height band (-64, 180) first, then the smaller
+// distance at +0x18. The heights compare against the exe's doubles (as doubles).
+// ---------------------------------------------------------------------------
+
+#[test]
+fn height_band_compare() {
+    Diff::new(entry!(
+        0x006d_4020,
+        pathfind_points::fn_006d4020(Ptr<_>, Ptr<_>) -> i32
+    ))
+    .common()
+    .plain(0x006d_4020)
+    // Two swept floats: the distance at +0x18 and the height at +0x1c of each candidate.
+    .inputs(&[Input::F32, Input::F32, Input::F32, Input::F32])
+    .float_sweep(FLOAT_SWEEP)
+    .setup(|e, case| {
+        stand_ins(e);
+        // The band's doubles the exe reads.
+        e.map(0x0104_e000, 0x1000);
+        e.mem.set_u64(0x0106_b9f0, (-64.0f64).to_bits());
+        e.mem.set_u64(0x0104_ed58, 180.0f64.to_bits());
+        let first = e.mem.alloc(0x20);
+        let second = e.mem.alloc(0x20);
+        e.mem.set_u32(first + 0x18, bits(case, 0));
+        e.mem.set_u32(first + 0x1c, bits(case, 1));
+        e.mem.set_u32(second + 0x18, bits(case, 2));
+        e.mem.set_u32(second + 0x1c, bits(case, 3));
+        vec![first, second]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---------------------------------------------------------------------------
+// 006d4550: the candidate's path-point constructor (006a0480 is native pov::vertex_new)
+// ---------------------------------------------------------------------------
+
+#[test]
+fn candidate_path_point_construct() {
+    Diff::new(entry!(
+        0x006d_4550,
+        pathfind_points::fn_006d4550(Ptr<_>) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x006d_4550)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        let this = e.mem.alloc(0x20);
+        for i in 0..8 {
+            e.mem
+                .set_u32(this + 4 * i, case.word(0).wrapping_mul(i + 1));
+        }
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---------------------------------------------------------------------------
+// 006d4120: nearby points of a location without navmesh info.
+// Cases reach: the has-navmesh-info early return 1 (location with an info whose mesh is
+// loaded and a triangle), and the scan path with an empty navmesh list (the
+// NEARBY_NAVMESHES_FILL stand-in leaves it empty) returning 0. The candidate-recording
+// path (an edge without neighbour within the radius) is not driven here: it needs a
+// filled navmesh list.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn nearby_points_of_location() {
+    Diff::new(entry!(
+        0x006d_4120,
+        pathfind_points::fn_006d4120(Ptr<_>, u32, Ptr<_>) -> u32
+    ))
+    .common()
+    .family(&EXTRA_DATA)
+    .plain(0x006d_4120)
+    .inputs(&inputs1(&[Input::Of(&[0, 1, 2, 3, u32::MAX])]))
+    .setup(|e, case| {
+        stand_ins(e);
+        let location = e.mem.alloc(0x28);
+        point_at(e, location + 4, [ONE, TWO, HALF]);
+        if case.word(0) & 1 != 0 {
+            // An info whose mesh is loaded, and a triangle: has_triangle says yes.
+            let info = e.mem.alloc(0x58);
+            e.mem.set_u32(info + 0x54, 0x1000);
+            e.mem.set_u32(location + 0x10, info);
+            e.mem.set_u16(location + 0x24, 1);
+        }
+        // Translated callees, stood in: the resolve, the radius setting's address (a float
+        // cell), the list fill (leaves the list empty), the candidate array's construct and
+        // destruct, and the empty test.
+        e.register_double(0x006d_d6f0, |_, _| ret(0));
+        let radius_cell = e.mem.alloc(4);
+        e.mem.set_u32(radius_cell, TEN);
+        e.register_double(0x0040_3e20, move |_, _| ret(radius_cell));
+        e.register_double(0x006d_8a00, |_, _| ret(0));
+        e.register_double(0x006d_b3b0, |e, a| {
+            let vt = vtable(e);
+            e.mem.set_u32(a[0], vt);
+            e.mem.set_u32(a[0] + 8, 0);
+            e.mem.set_u32(a[0] + 0xc, 0);
+            ret(a[0])
+        });
+        e.register_double(0x006d_b3e0, |_, _| ret(0));
+        e.register_double(0x0076_b610, |e, a| ret(u32::from(e.mem.u32(a[0] + 8) == 0)));
+        let out = e.mem.alloc(0x20);
+        vec![location, case.word(0) & 3, out]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---------------------------------------------------------------------------
+// 006d4570: find a point for a location within a radius.
+// Cases reach: the no-navmesh-info branch (asks fn_006d4120, whose stand-in world leaves the
+// found array empty, so false), and the has-info branch down to mesh_and_triangle failing on
+// an unloaded info's mesh (resolve fails, so false). The triangle flood and the border-edge
+// pick are not driven here: they need a real navmesh list and the scrap-array callees.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn find_point_for_location() {
+    Diff::new(entry!(
+        0x006d_4570,
+        pathfind_points::fn_006d4570(Ptr<_>, f32, Ptr<_>) -> bool
+    ))
+    .common()
+    .family(&EXTRA_DATA)
+    .plain(0x006d_4570)
+    .inputs(&inputs1(&[Input::F32, Input::Of(&[0, 1])]))
+    .float_sweep(FLOAT_SWEEP)
+    .setup(|e, case| {
+        stand_ins(e);
+        let location = e.mem.alloc(0x28);
+        point_at(e, location + 4, [ONE, TWO, HALF]);
+        if case.word(1) & 1 != 0 {
+            // An info word but no loaded mesh: has_triangle false through is_loaded, or
+            // mesh_and_triangle false through resolve when the triangle is set.
+            let info = e.mem.alloc(0x58);
+            e.mem.set_u32(location + 0x10, info);
+            e.mem.set_u16(location + 0x24, 1);
+        }
+        // Translated callees, stood in (see fn_006d4120's test): resolve, the path point
+        // array's construct/element/assign/destruct, the empty test, the triangle record and
+        // triangle array constructors, and the navmesh holder get.
+        e.register_double(0x006d_d6f0, |_, _| ret(0));
+        e.register_double(0x006c_f200, |e, a| {
+            let vt = vtable(e);
+            e.mem.set_u32(a[0], vt);
+            e.mem.set_u32(a[0] + 8, 0);
+            e.mem.set_u32(a[0] + 0xc, 0);
+            ret(a[0])
+        });
+        e.register_double(0x006c_ee10, |_, _| ret(0));
+        e.register_double(0x006c_f900, |_, _| ret(0));
+        e.register_double(0x006c_f230, |_, _| ret(0));
+        e.register_double(0x0076_b610, |e, a| ret(u32::from(e.mem.u32(a[0] + 8) == 0)));
+        e.register_double(0x006d_b4a0, |e, a| {
+            let vt = vtable(e);
+            e.mem.set_u32(a[0], vt);
+            e.mem.set_u32(a[0] + 8, 0);
+            e.mem.set_u32(a[0] + 0xc, 0);
+            ret(a[0])
+        });
+        e.register_double(0x006d_b4d0, |_, _| ret(0));
+        e.register_double(0x0062_40d0, |_, a| ret(a[0]));
+        e.register_double(0x0045_8b50, |e, a| ret(e.mem.u32(a[0])));
+        // fn_006d4120's callees (reached through the no-info branch).
+        let radius_cell = e.mem.alloc(4);
+        e.mem.set_u32(radius_cell, TEN);
+        e.register_double(0x0040_3e20, move |_, _| ret(radius_cell));
+        e.register_double(0x006d_8a00, |_, _| ret(0));
+        e.register_double(0x006d_b3b0, |e, a| {
+            let vt = vtable(e);
+            e.mem.set_u32(a[0], vt);
+            e.mem.set_u32(a[0] + 8, 0);
+            e.mem.set_u32(a[0] + 0xc, 0);
+            ret(a[0])
+        });
+        e.register_double(0x006d_b3e0, |_, _| ret(0));
+        let out = e.mem.alloc(0x20);
+        vec![location, bits(case, 0), out]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---------------------------------------------------------------------------
+// 006d3b40: the safe-straight-line solver.
+// Cases reach: the origin not resolving (false at once), and the origin resolving but its
+// location having no navmesh info (mesh_and_triangle false, holder released, false). The
+// point-search, type-0 solver and close-point fallback run native on both sides on the
+// parent branch (006d0b10, 006d34d0 are batch addresses, not stood in) and are not driven
+// past their first calls here.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn safe_line_find_point() {
+    Diff::new(entry!(
+        0x006d_3b40,
+        pathfind_points::fn_006d3b40(Ptr<_>, Ptr<_>, u32) -> bool
+    ))
+    .common()
+    .family(&EXTRA_DATA)
+    .plain(0x006d_3b40)
+    .ignore_calls(&[0x0042_fd70])
+    .inputs(&inputs1(&[Input::Of(&[0, 1, 2])]))
+    .setup(|e, case| {
+        stand_ins(e);
+        let request = e.mem.alloc(0xbc);
+        // Translated callees, stood in. The resolve answer comes from the case: 0 fails the
+        // origin at once, 1 lets it through to mesh_and_triangle (whose zeroed info fails).
+        e.register_double(0x0048_d150, |_, a| ret(a[0] + 0xc));
+        let resolve = case.word(0) & 1;
+        e.register_double(0x006d_dc00, move |_, _| ret(resolve));
+        e.register_double(0x0045_8b50, |e, a| ret(e.mem.u32(a[0])));
+        e.register_double(0x006d_91d0, |_, _| ret(0));
+        e.register_double(0x006e_2420, |_, a| ret(a[0]));
+        e.register_double(0x006e_2750, |_, _| ret(0));
+        e.register_double(0x006e_2620, |_, _| ret(0));
+
+        e.register_double(0x006d_ad70, |_, _| ret(0));
+        e.register_double(0x008b_6800, |_, _| ret(0));
+        e.register_double(0x006e_7e70, |_, _| ret(0));
+        e.register_double(0x006e_7720, |_, _| ret(0));
+        e.register_double(0x0050_7610, |e, a| {
+            e.mem.set_f32(a[0] + 0xb0, f32::from_bits(a[1]));
+            ret(0)
+        });
+        vec![request, e.mem.alloc(0x20), 0]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---------------------------------------------------------------------------
+// 006d3780: Pathing::FindSafeStraightLinePathPoint.
+// Cases reach the whole wrapper down to fn_006d3b40's first early exit (the origin not
+// resolving, stood in): the request construct, both location constructs and assignments,
+// both bound vcalls, both radius computations, both radius stores, both distance stores,
+// the find and the destruct. The find's deeper branches are 006d3b40's own test's.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn safe_straight_line_path_point() {
+    Diff::new(entry!(
+        0x006d_3780,
+        pathfind_points::pathing_find_safe_straight_line_path_point(
+            Ptr<_>,
+            Ptr<_>,
+            f32,
+            Ptr<_>,
+        ) -> bool
+    ))
+    .common()
+    .family(&EXTRA_DATA)
+    .plain(0x006d_3780)
+    .ignore_calls(&[0x0042_fd70])
+    .inputs(&inputs1(&[Input::F32, Input::Of(&[0, 1])]))
+    .float_sweep(FLOAT_SWEEP)
+    .setup(|e, case| {
+        stand_ins(e);
+        // The exe's double and float globals the radius maths reads, and the default maximum
+        // distance the request constructor fills in (`2048.0f`, `01018bfc`).
+        e.map(0x0101_8000, 0x1000);
+        e.mem.set_u32(0x0101_8bfc, 0x4580_0000);
+        e.mem.set_u64(0x0106_b9e8, 0.9f64.to_bits());
+        e.mem.set_u64(0x0101_1588, 0.5f64.to_bits());
+        e.mem.set_u32(0x0101_e340, 0x4200_0000); // 32.0f32
+                                                 // Two references whose vtable slots +0x1dc and +0x1d8 write the bound corners.
+        let bounds_vtable = e.mem.alloc(0x1e0);
+        for slot in (0..0x1e0).step_by(4) {
+            e.mem.set_u32(bounds_vtable + slot, VT_FN + slot);
+        }
+        let max_corner = point(e, [0x4248_0000, 0x4248_0000, 0]); // 50.0, 50.0
+        let min_corner = point(e, [0x4120_0000, 0x4120_0000, 0]); // 10.0, 10.0
+        e.register_double(VT_FN + 0x1dc, move |e, a| {
+            copy3(e, a[1], max_corner);
+            ret(a[1])
+        });
+        e.register_double(VT_FN + 0x1d8, move |e, a| {
+            copy3(e, a[1], min_corner);
+            ret(a[1])
+        });
+        let from = e.mem.alloc(0x10);
+        let to = e.mem.alloc(0x10);
+        e.mem.set_u32(from, bounds_vtable);
+        e.mem.set_u32(to, bounds_vtable);
+        // Translated callees, stood in: the location construct-at-reference (the location is
+        // its own address), the location destruct, the scale (1.0), the minimum-distance
+        // store, the request origin, and the resolve that fails the solver's origin.
+        e.register_double(0x006d_cd70, |_, a| ret(a[0]));
+        e.register_double(0x004f_f7e0, |_, _| ret(0));
+        e.register_double(0x0056_7400, |_, _| ret_f(1.0));
+        e.register_double(0x0050_7610, |e, a| {
+            e.mem.set_f32(a[0] + 0xb0, f32::from_bits(a[1]));
+            ret(0)
+        });
+        e.register_double(0x0048_d150, |_, a| ret(a[0] + 0xc));
+        let resolve = case.word(1) & 1;
+        e.register_double(0x006d_dc00, move |_, _| ret(resolve));
+        e.register_double(0x0045_8b50, |e, a| ret(e.mem.u32(a[0])));
+        e.register_double(0x006d_91d0, |_, _| ret(0));
+        e.register_double(0x006e_2420, |_, a| ret(a[0]));
+        e.register_double(0x006e_2750, |_, _| ret(0));
+        e.register_double(0x006e_2620, |_, _| ret(0));
+
+        e.register_double(0x006d_ad70, |_, _| ret(0));
+        e.register_double(0x008b_6800, |_, _| ret(0));
+        e.register_double(0x006e_7e70, |_, _| ret(0));
+        e.register_double(0x006e_7720, |_, _| ret(0));
+        let out = e.mem.alloc(0x20);
+        vec![from, to, bits(case, 0), out]
+    })
+    .run()
+    .assert_same();
+}
+
+/// Copies a point's three words (a local helper of the draft).
+fn copy3(e: &mut Engine, to: u32, from: u32) {
+    for i in 0..3 {
+        let w = e.mem.u32(from + 4 * i);
+        e.mem.set_u32(to + 4 * i, w);
+    }
+}
+
+// ---- pathfind_paths ----
+
+const ARGS: u32 = 0x0300_4000;
+
+fn put_args(e: &mut Engine, case: &Case) {
+    e.map(ARGS, 0x1000);
+    for i in 0..8u32 {
+        let w = match case.0.get(i as usize) {
+            Some(engine_core::typed::diff::Value::Word(w)) => *w,
+            Some(engine_core::typed::diff::Value::F32(b)) => *b,
+            _ => 0,
+        };
+        e.mem.set_u32(ARGS + 4 * i, w);
+    }
+}
+
+/// A `PathingLocation` (0x28 bytes) with the case's point `i` as its position.
+fn paths_location(e: &mut Engine, case: &Case, i: usize) -> u32 {
+    let l = e.mem.alloc(0x28);
+    point_at(
+        e,
+        l + 4,
+        [bits(case, i), bits(case, i + 1), bits(case, i + 2)],
+    );
+    l
+}
+
+/// The no-op stand-ins every one of these functions' translated callees needs: the scope timer,
+/// the teleport search and path pieces that are not native, the array constructors/destructors
+/// (the ones that must leave a usable array header get their own below), and the request and
+/// location helpers. Each logs its first word so the comparison sees the call order.
+fn paths_stand_ins(e: &mut Engine) {
+    stand_ins(e);
+    for a in [
+        0x0040_4eb0, // TIMER_SCOPE_CONSTRUCT
+        0x0040_4ee0, // TIMER_SCOPE_DESTROY
+        0x006f_33b0, // TELEPORT_SEARCH_CONSTRUCT
+        0x006f_3460, // TELEPORT_SEARCH_DESTRUCT
+        0x006c_ee30, // TELEPORT_PATH_RESERVE_STEPS
+        0x006c_eea0, // TELEPORT_PATH_RESERVE_DOORS
+        // (TELEPORT_PATH_CONSTRUCT, 0x006f48b0, is already native: no double.)
+        0x006d_d6f0, // LOCATION_RESOLVE_NAVMESH_INFO
+        0x006b_8c50, // LOW_PATH_SEARCH_RUN
+        0x006b_8420, // LOW_PATH_SEARCH_DESTRUCT
+        0x005e_0540, // INFO_ARRAY_DESTRUCT / the solver member's dtor
+        0x005e_04f0, // REFERENCE_ARRAY_DESTRUCT
+        // (INFO_VALUE_B, 0x006b77b0, is already registered by `stand_ins`.)
+        0x0056_8e50, // REFERENCE_GET_POSITION_OWNER
+        0x0071_7e50, // NODE_LOCATION
+        0x006c_f4c0, // PATH_STEP_ADD
+        0x006d_ae00, // PATH_DOOR_ADD
+        0x006d_91d0, // NAVMESH_LIST_FILL
+        0x006d_dc00, // LOCATION_RESOLVE_CLOSEST
+        0x0045_8b50, // NAV_HOLDER_GET
+        0x006a_6b70, // NAVMESH_SEARCH_RUN
+        0x006a_6b00, // NAVMESH_SEARCH_DESTRUCT
+        0x006a_bbb0, // NODE_ARRAY_A_DEFAULT_CONSTRUCT
+        // (NODE_ARRAY_B_CONSTRUCT, 0x006ad250, is already native: no double.)
+        0x006a_bde0, // NODE_ARRAY_B_DESTRUCT
+        0x006d_b0d0, // PATH_ARRAY_RESERVE
+        0x006d_b140, // PATH_ARRAY_REMOVE
+        0x0049_f3c0, // NODE_ARRAY_REMOVE
+        0x0069_6540, // LINE_REACHES
+        0x006e_2420, // REQUEST_CONSTRUCT
+        0x006e_2620, // REQUEST_COPY_DESTRUCT
+        0x006d_adb0, // AVOID_NODE_ARRAY_ASSIGN
+        0x0048_d150, // REQUEST_ORIGIN
+        0x005c_3420, // LOCATION_COPY_POSITION
+        0x0043_90c0, // POINT3_EQUALS
+        0x0043_9090, // POINT3_NOT_EQUALS
+        0x004b_3800, // POINT3_CROSS
+        0x004a_0c10, // POINT3_NORMALIZE
+        0x009a_cce0, // COVER_MAX_RESULTS
+        0x006d_aeb0, // COVER_RESULTS_RESERVE
+        0x006d_af20, // COVER_RESULTS_INSERT
+        0x006d_b680, // KEY_ARRAY_CONSTRUCT
+        0x006d_b540, // KEY_ARRAY_INSERT
+        0x006d_b740, // KEY_ARRAY_DESTRUCT
+        0x009a_7c40, // COVER_ACTOR_HEIGHT
+        0x0099_e040, // COVER_MAX_DISTANCE
+        0x0064_4a50, // COVER_MAX_HEIGHT_CHANGE
+        0x0092_3000, // COVER_PROJECTION_VECTOR
+        0x0055_7d30, // COVER_SORT_FROM_TARGET
+        0x006d_b7a0, // NAVMESH_LIST_B_CONSTRUCT
+        0x006c_6ce0, // NAVMESH_LIST_B_DESTRUCT
+        0x006d_8a20, // NEARBY_NAVMESHES_FILL_B
+        0x0046_1110, // NAVMESH_COVER_ARRAY
+        0x0069_1040, // TRIANGLE_EDGE_INFO
+        0x006e_4500, // COVER_LOCATION_SET_COVER
+    ] {
+        e.map(0, 0x1000); // a null pointer's read at +4 lands here and both sides continue
+        e.register_double(a, |e, a| {
+            log(e, a[0], a[0]);
+            ret(0)
+        });
+    }
+    // The teleport search's build: returns the case's flag, logs the path and the four
+    // arguments it was given.
+    e.register_double(0x006f_34e0, |e, a| {
+        for w in &a[3..8] {
+            log(e, 0x34e0, *w);
+        }
+        ret(e.mem.u32(ARGS))
+    });
+    // The teleport path's length: a float from the case.
+
+    // The location's position copy: copies the three words at +4, returns `out`.
+    e.register_double(0x005c_3420, |e, a| {
+        for i in 0..3 {
+            let w = e.mem.u32(a[0] + 4 + 4 * i);
+            e.mem.set_u32(a[1] + 4 * i, w);
+        }
+        ret(a[1])
+    });
+    // The request's origin: this + 0x0C.
+    e.register_double(0x0048_d150, |_, a| ret(a[0] + 0xc));
+    // The navmesh list fill: one entry whose holder word points at the mesh stored in ARGS+8.
+    e.register_double(0x006d_91d0, |e, a| {
+        let holder = e.mem.alloc(4);
+        e.mem.set_u32(holder, e.mem.u32(ARGS + 8));
+        let data = e.mem.alloc(4);
+        e.mem.set_u32(data, holder);
+        e.mem.set_u32(a[0] + 4, data);
+        e.mem.set_u32(a[0] + 8, 1);
+        ret(0)
+    });
+    // The holder's navmesh pointer: the word itself.
+    e.register_double(0x0045_8b50, |e, a| ret(e.mem.u32(a[0])));
+    // Resolve-to-closest: the flag in ARGS+12 for `from`, ARGS+16 for `to` (matched by address).
+    e.register_double(0x006d_dc00, |e, a| {
+        let which = if a[0] == e.mem.u32(ARGS + 20) { 12 } else { 16 };
+        ret(e.mem.u32(ARGS + which))
+    });
+    // Resolve navmesh info: ARGS+24 for `from`, ARGS+28 for `to`.
+    e.register_double(0x006d_d6f0, |e, a| {
+        let which = if a[0] == e.mem.u32(ARGS + 20) { 24 } else { 28 };
+        ret(e.mem.u32(ARGS + which))
+    });
+    // The info and reference array constructors: a real header over a fresh buffer.
+    for a in [0x005e_0510, 0x005e_04c0] {
+        e.register_double(a, |e, a| {
+            let data = e.mem.alloc(0x40);
+            let vt = vtable(e);
+            e.mem.set_u32(a[0], vt);
+            e.mem.set_u32(a[0] + 4, data);
+            e.mem.set_u32(a[0] + 8, 0);
+            e.mem.set_u32(a[0] + 0xc, 0x10);
+            ret(a[0])
+        });
+    }
+    // The low-path search run: appends two reference words to the reference array (a[7]) and
+    // returns ARGS+32.
+    e.register_double(0x006b_8c50, |e, a| {
+        let data = e.mem.u32(a[7] + 4);
+        e.mem.set_u32(data, e.mem.u32(ARGS + 36));
+        e.mem.set_u32(data + 4, 0);
+        e.mem.set_u32(a[7] + 8, 2);
+        ret(e.mem.u32(ARGS + 32))
+    });
+    e.register_double(0x0056_8e50, |_, a| ret(a[0]));
+    e.register_double(0x0071_7e50, |e, _a| {
+        // The owner's "location": point at a fresh point built from the case.
+        let p = e.mem.alloc(0x10);
+        for i in 0..3 {
+            e.mem.set_u32(p + 4 * i, e.mem.u32(ARGS + 0x28 + 4 * i));
+        }
+        ret(p)
+    });
+    e.register_double(0x006c_f4c0, |e, a| {
+        log(e, 0xf4c0, a[0]);
+        for i in 0..3 {
+            log(e, 0xf4c0, e.mem.u32(a[1] + 4 * i));
+        }
+        ret(0)
+    });
+    e.register_double(0x006d_ae00, |e, a| {
+        log(e, 0xae00, a[0]);
+        for i in 0..4 {
+            log(e, 0xae00, e.mem.u32(a[1] + 4 * i));
+        }
+        ret(0)
+    });
+}
+
+#[test]
+fn pathfind_paths_triangle_record_assign() {
+    Diff::new(entry!(
+        0x006d_4ce0,
+        pathfind_paths::fn_006d4ce0(Ptr<_>, Ptr<_>) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x006d_4ce0)
+    .inputs(&[Input::Word, Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        let this = e.mem.alloc(0x10);
+        let other = e.mem.alloc(0x10);
+        for i in 0..4 {
+            e.mem
+                .set_u32(other + 4 * i, case.word(0).wrapping_mul(i + 1));
+        }
+        e.mem.set_u16(other + 8, case.word(1) as u16);
+        e.mem.set_u8(other + 10, case.word(1) as u8);
+        vec![this, other]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn pathfind_paths_build_teleport_door_path() {
+    // Cases reach both outcomes of `TeleportDoorSearch::BuildNodePath`: the positions are
+    // copied to the path's start and end only when it found a path.
+    Diff::new(entry!(
+        0x006d_4d20,
+        pathfind_paths::pathing_build_teleport_door_path(
+            Ptr<_>,
+            Ptr<_>,
+            Ptr<_>,
+            u32,
+            f32,
+            u32,
+            u32,
+        ) -> bool
+    ))
+    .common()
+    .plain(0x006d_4d20)
+    .inputs(&[
+        Input::Flag,
+        Input::Word,
+        Input::Word,
+        Input::Word,
+        Input::Word,
+        Input::Word,
+        Input::Word,
+        Input::Word,
+        Input::F32,
+        Input::F32,
+        Input::F32,
+        Input::F32,
+        Input::F32,
+        Input::F32,
+    ])
+    .setup(|e, case| {
+        paths_stand_ins(e);
+        put_args(e, case);
+        let from = paths_location(e, case, 8);
+        let to = paths_location(e, case, 11);
+        let path = e.mem.alloc(0x38);
+        vec![
+            from,
+            to,
+            path,
+            case.word(1),
+            bits(case, 8),
+            case.word(2),
+            case.word(3),
+        ]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn pathfind_paths_compute_teleport_door_path_length() {
+    // Drives `pathing_build_teleport_door_path` (0x006d4d20, a batch address: its translation
+    // runs until the parent registers it) through the same stand-ins. Cases reach the found
+    // branch (the path's `ComputeLength`, a case float) and the not-found branch (`FLT_MAX`).
+    Diff::new(entry!(
+        0x006d_4eb0,
+        pathfind_paths::pathing_compute_teleport_door_path_length(
+            Ptr<_>,
+            Ptr<_>,
+            f32,
+            u32,
+            u32,
+        ) -> f32
+    ))
+    .common()
+    .plain(0x006d_4eb0)
+    .inputs(&[
+        Input::Flag,
+        Input::Word,
+        Input::Word,
+        Input::Word,
+        Input::Word,
+        Input::Word,
+        Input::Word,
+        Input::Word,
+        Input::F32,
+        Input::F32,
+        Input::F32,
+        Input::F32,
+        Input::F32,
+        Input::F32,
+    ])
+    .setup(|e, case| {
+        paths_stand_ins(e);
+        put_args(e, case);
+        vec![
+            paths_location(e, case, 8),
+            paths_location(e, case, 11),
+            bits(case, 8),
+            case.word(2),
+            case.word(3),
+        ]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn pathfind_paths_build_low_path() {
+    // The flag words pick: both locations resolve or not, and the low-path search's outcome.
+    // Reached branches: the low-path success with one non-null reference (a door entry and a
+    // second step are appended, the ends copied), the search's failure (teleport fallback),
+    // and each location failing to resolve (teleport fallback with argument 0 and 0.0).
+    Diff::new(entry!(
+        0x006d_4f70,
+        pathfind_paths::pathing_build_low_path(Ptr<_>, Ptr<_>, Ptr<_>, u32, u32) -> bool
+    ))
+    .common()
+    .plain(0x006d_4f70)
+    .inputs(&inputs1(&[
+        Input::Of(&[1, 0]),
+        Input::Of(&[1, 0]),
+        Input::Of(&[1, 0]),
+        Input::Word,
+        Input::Word,
+        Input::Word,
+        Input::Word,
+        Input::Word,
+        Input::F32,
+        Input::F32,
+        Input::F32,
+        Input::F32,
+        Input::F32,
+        Input::F32,
+    ]))
+    .setup(|e, case| {
+        paths_stand_ins(e);
+        put_args(e, case);
+        let from = paths_location(e, case, 8);
+        let to = paths_location(e, case, 11);
+        // ARGS+20 is `from` for the resolve stand-ins; the search's reference and point words.
+        e.mem.set_u32(ARGS + 20, from);
+        e.mem.set_u32(ARGS + 36, case.word(3).wrapping_add(0x1000));
+        e.mem.set_u32(ARGS + 0x28, ONE);
+        e.mem.set_u32(ARGS + 0x2c, TWO);
+        e.mem.set_u32(ARGS + 0x30, TEN);
+        vec![from, to, e.mem.alloc(0x38), case.word(3), case.word(4)]
+    })
+    .run()
+    .assert_same();
+}
+
+// NOTE: 0x006c9170 / 0x006c93d0 / 0x006c93f0 are already native (pathbuilder), so they are not
+// registered here; the wrappers run them through `.common()`. fn_006d0b80 (batch) runs its
+// translation, which needs the 0x005e0540 stand-in above.
+
+#[test]
+fn pathfind_paths_solver_method_5340() {
+    Diff::new(entry!(
+        0x006d_5340,
+        pathfind_paths::fn_006d5340(Ptr<_>, Ptr<_>, u32, u32) -> u32
+    ))
+    .common()
+    .plain(0x006d_5340)
+    .inputs(&[Input::Word; 8])
+    .setup(|e, case| {
+        paths_stand_ins(e);
+        put_args(e, case);
+        vec![
+            e.mem.alloc(0xb0),
+            e.mem.alloc(0x44),
+            case.word(0),
+            case.word(1),
+        ]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn pathfind_paths_solver_method_53b0() {
+    Diff::new(entry!(
+        0x006d_53b0,
+        pathfind_paths::fn_006d53b0(Ptr<_>, Ptr<_>) -> u32
+    ))
+    .common()
+    .plain(0x006d_53b0)
+    .inputs(&[Input::Word; 8])
+    .setup(|e, case| {
+        paths_stand_ins(e);
+        put_args(e, case);
+        vec![e.mem.alloc(0xb0), e.mem.alloc(0x44)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn pathfind_paths_solver_method_5420() {
+    Diff::new(entry!(
+        0x006d_5420,
+        pathfind_paths::fn_006d5420(Ptr<_>, Ptr<_>, u32) -> u32
+    ))
+    .common()
+    .plain(0x006d_5420)
+    .inputs(&[Input::Word; 8])
+    .setup(|e, case| {
+        paths_stand_ins(e);
+        put_args(e, case);
+        vec![e.mem.alloc(0xb0), e.mem.alloc(0x44), case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn pathfind_paths_store_point_61b0() {
+    Diff::new(entry!(
+        0x006d_61b0,
+        pathfind_paths::fn_006d61b0(Ptr<_>, Ptr<_>)
+    ))
+    .common()
+    .plain(0x006d_61b0)
+    .inputs(&P3)
+    .float_sweep(FLOAT_SWEEP)
+    .setup(|e, case| {
+        stand_ins(e);
+        vec![e.mem.alloc(0x20), case_point(e, case, 0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn pathfind_paths_avoid_node_assign_61e0() {
+    Diff::new(entry!(
+        0x006d_61e0,
+        pathfind_paths::fn_006d61e0(Ptr<_>, u32)
+    ))
+    .common()
+    .plain(0x006d_61e0)
+    .inputs(&[Input::Word, Input::Word])
+    .setup(|e, case| {
+        paths_stand_ins(e);
+        let r = e.mem.alloc(0xb0);
+        vec![r, case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The `fn_006d5490` stand-ins: the navmesh search run fills the path array (a[4]) with
+/// ARGS+40 node blocks (each a 0x14-byte search node with a point at +8) and the node array
+/// (a[5]) with matching portal entries, and returns ARGS+44. `0069_6540` (the line test) returns
+/// ARGS+48.
+fn navmesh_path_stand_ins(e: &mut Engine) {
+    paths_stand_ins(e);
+    e.register_double(0x006a_6b70, |e, a| {
+        let n = e.mem.u32(ARGS + 40).min(4);
+        let nodes_data = e.mem.alloc(0x20 * n.max(1));
+        let path_data = e.mem.alloc(0x14 * n.max(1));
+        for i in 0..n {
+            let node = path_data + 0x14 * i;
+            let portal = nodes_data + 0x20 * i;
+            // The node: mesh word, triangle at +4, point at +8.
+            e.mem.set_u32(node, e.mem.u32(ARGS + 8));
+            e.mem.set_u16(node + 4, i as u16);
+            for j in 0..3 {
+                e.mem
+                    .set_u32(node + 8 + 4 * j, e.mem.u32(ARGS + 0x30 + 4 * j) + 4 * i);
+            }
+            // The portal entry: navmesh, triangle, edge.
+            e.mem.set_u32(portal, e.mem.u32(ARGS + 8));
+            e.mem.set_u16(portal + 4, i as u16);
+            e.mem.set_u32(portal + 8, 0);
+        }
+        e.mem.set_u32(a[4] + 4, path_data);
+        e.mem.set_u32(a[4] + 8, n);
+        e.mem.set_u32(a[4] + 0xc, 0x20);
+        e.mem.set_u32(a[5] + 4, nodes_data);
+        e.mem.set_u32(a[5] + 8, n);
+        e.mem.set_u32(a[5] + 0xc, 0x20);
+        log(e, 0x6b70, n);
+        ret(e.mem.u32(ARGS + 44))
+    });
+    e.register_double(0x006a_bbb0, |e, a| {
+        let data = e.mem.alloc(0x40);
+        let vt = vtable(e);
+        e.mem.set_u32(a[0], vt);
+        e.mem.set_u32(a[0] + 4, data);
+        e.mem.set_u32(a[0] + 8, 0);
+        e.mem.set_u32(a[0] + 0xc, 4);
+        ret(a[0])
+    });
+    e.register_double(0x006d_b0d0, |e, a| {
+        // Reserve: grow the buffer, keep the contents.
+        let old = e.mem.u32(a[0] + 4);
+        let old_size = e.mem.u32(a[0] + 8);
+        let data = e.mem.alloc(0x14 * a[1]);
+        for i in 0..old_size {
+            e.mem.set_u32(data + 0x14 * i, e.mem.u32(old + 0x14 * i));
+        }
+        e.mem.set_u32(a[0] + 4, data);
+        e.mem.set_u32(a[0] + 0xc, a[1]);
+        ret(0)
+    });
+    e.register_double(0x006d_b140, |e, a| {
+        // Remove `count` entries from `first` by shifting the 0x14-byte elements down.
+        let data = e.mem.u32(a[0] + 4);
+        let size = e.mem.u32(a[0] + 8);
+        for i in a[1]..size {
+            for j in 0..0x14 / 4 {
+                let w = e.mem.u32(data + 0x14 * i + 4 * j);
+                e.mem.set_u32(data + 0x14 * (i - a[1] + a[2]) + 4 * j, w);
+            }
+        }
+        e.mem.set_u32(a[0] + 8, size - a[2]);
+        ret(0)
+    });
+    e.register_double(0x0049_f3c0, |e, a| {
+        let data = e.mem.u32(a[0] + 4);
+        let size = e.mem.u32(a[0] + 8);
+        for i in a[1]..size {
+            for j in 0..0x20 / 4 {
+                let w = e.mem.u32(data + 0x20 * i + 4 * j);
+                e.mem.set_u32(data + 0x20 * (i - a[1] + a[2]) + 4 * j, w);
+            }
+        }
+        e.mem.set_u32(a[0] + 8, size - a[2]);
+        ret(0)
+    });
+    e.register_double(0x0069_6540, |e, _| ret(e.mem.u32(ARGS + 48)));
+}
+
+#[test]
+fn pathfind_paths_navmesh_path_5490() {
+    // The flag words choose: `from`/`to` resolve (ARGS+12/16), the search's outcome (ARGS+44),
+    // the path's node count (ARGS+40: 1, 2 and 3 nodes reach the no-last-move, the
+    // last-node-move-without-smoothing and the smoothing branches), whether the line still
+    // reaches (ARGS+48), and whether `out_length` is given (word 5: 0 or a block). The early
+    // exits reached: both fail to resolve (returns true), only `to` fails, `from`'s mesh lookup
+    // fails, `to`'s mesh lookup fails, and the search fails (each stores the straight-line
+    // distance when `out_length` is given).
+    Diff::new(entry!(
+        0x006d_5490,
+        pathfind_paths::fn_006d5490(Ptr<_>, Ptr<_>, Ptr<_>, Ptr<_>, Ptr<_>) -> bool
+    ))
+    .common()
+    .plain(0x006d_5490)
+    .inputs(&inputs1(&[
+        Input::Of(&[1, 0]),
+        Input::Of(&[1, 0]),
+        Input::Of(&[1, 0]),
+        Input::Of(&[1, 3, 0]),
+        Input::Of(&[1, 0]),
+        Input::Of(&[0, 1]),
+        Input::Word,
+        Input::Word,
+        Input::F32,
+        Input::F32,
+        Input::F32,
+        Input::F32,
+        Input::F32,
+        Input::F32,
+    ]))
+    .setup(|e, case| {
+        navmesh_path_stand_ins(e);
+        put_args(e, case);
+        let from = paths_location(e, case, 8);
+        let to = paths_location(e, case, 11);
+        e.mem.set_u32(ARGS + 20, from);
+        e.mem.set_u32(ARGS + 12, case.word(0));
+        e.mem.set_u32(ARGS + 16, case.word(1));
+        e.mem.set_u32(ARGS + 40, case.word(3));
+        e.mem.set_u32(ARGS + 44, case.word(2));
+        e.mem.set_u32(ARGS + 48, case.word(4));
+        let nav = e.mem.alloc(0x108);
+        e.mem.set_u32(ARGS + 8, nav); // the "navmesh"
+        let out_length = if case.word(5) == 0 { 0 } else { e.mem.alloc(4) };
+        vec![
+            from,
+            to,
+            e.mem.alloc(0xb0),
+            out_length,
+            e.mem.alloc(0x10), // an out_path array header (vtable filled below)
+        ]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn pathfind_paths_compute_low_path_distance() {
+    // Like the teleport-door length test: drives `pathing_build_low_path` (batch 0x006d4f70)
+    // through the low-path stand-ins; found stores the path length (a case float), not found
+    // stores 0.0.
+    Diff::new(entry!(
+        0x006d_6200,
+        pathfind_paths::pathing_compute_low_path_distance(Ptr<_>, Ptr<_>, Ptr<_>) -> bool
+    ))
+    .common()
+    .plain(0x006d_6200)
+    .inputs(&inputs1(&[
+        Input::Of(&[1, 0]),
+        Input::Word,
+        Input::Word,
+        Input::Word,
+        Input::Word,
+        Input::Word,
+        Input::Word,
+        Input::Word,
+        Input::F32,
+        Input::F32,
+        Input::F32,
+        Input::F32,
+        Input::F32,
+        Input::F32,
+    ]))
+    .setup(|e, case| {
+        paths_stand_ins(e);
+        put_args(e, case);
+        e.mem.set_u32(ARGS + 24, 1);
+        e.mem.set_u32(ARGS + 28, 1);
+        e.mem.set_u32(ARGS + 32, case.word(0));
+        let from = paths_location(e, case, 8);
+        e.mem.set_u32(ARGS + 20, from);
+        vec![from, paths_location(e, case, 11), e.mem.alloc(4)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn pathfind_paths_62c0() {
+    // The wrapper passes two null pointers, so it reaches only the no-length, local-path form of
+    // `fn_006d5490` (batch 0x006d5490, run through its translation until registered).
+    Diff::new(entry!(
+        0x006d_62c0,
+        pathfind_paths::fn_006d62c0(Ptr<_>, Ptr<_>, Ptr<_>) -> bool
+    ))
+    .common()
+    .plain(0x006d_62c0)
+    .inputs(&inputs1(&[
+        Input::Of(&[1, 0]),
+        Input::Of(&[1, 0]),
+        Input::Of(&[1, 0]),
+        Input::Word,
+        Input::Word,
+        Input::Word,
+        Input::Word,
+        Input::Word,
+        Input::F32,
+        Input::F32,
+        Input::F32,
+        Input::F32,
+        Input::F32,
+        Input::F32,
+    ]))
+    .setup(|e, case| {
+        navmesh_path_stand_ins(e);
+        put_args(e, case);
+        let from = paths_location(e, case, 8);
+        e.mem.set_u32(ARGS + 20, from);
+        e.mem.set_u32(ARGS + 12, case.word(0));
+        e.mem.set_u32(ARGS + 16, case.word(1));
+        e.mem.set_u32(ARGS + 40, 2);
+        e.mem.set_u32(ARGS + 44, case.word(2));
+        let nav = e.mem.alloc(0x108);
+        e.mem.set_u32(ARGS + 8, nav);
+        vec![from, paths_location(e, case, 11), e.mem.alloc(0xb0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn pathfind_paths_cover_search_62e0() {
+    // One navmesh with one cover triangle. The request's flag bytes (from the case words) pick
+    // the branches: actor location zero or not, sort-from-target, projection vector zero or
+    // not, behind-target, both-sides, farthest-first, hide-cover, can-crouch, the max results
+    // limit. Reached cheaply: the not-a-cover-triangle continue (triangle flags word), the
+    // too-far continue (fMaxCoverDistance), the height continue (fMaxHeightChange), the
+    // wrong-side continue (bFindBothSides off), the class-below-4 and class-too-low continues
+    // (TRIANGLE_EDGE_INFO's class), the edge-test continue (segments_cross is native), and the
+    // accept path (insert into keys and results, stop at iMaxResults).
+    Diff::new(entry!(
+        0x006d_62e0,
+        pathfind_paths::fn_006d62e0(Ptr<_>, Ptr<_>) -> u32
+    ))
+    .common()
+    .plain(0x006d_62e0)
+    .inputs(&[
+        Input::Word, // request flag byte bundle
+        Input::Word, // iMaxResults / distances seed
+        Input::F32,  // fMaxCoverDistance
+        Input::F32,  // fMaxHeightChange
+        Input::Word,
+        Input::Word,
+        Input::Word,
+        Input::Word,
+        Input::Word,
+        Input::Word,
+    ])
+    .setup(|e, case| {
+        paths_stand_ins(e);
+        put_args(e, case);
+        let w = world(e);
+        // The mesh's cover triangle array at +0x78: one entry, triangle 1.
+        let covers_data = e.mem.alloc(2);
+        e.mem.set_u16(covers_data, 1);
+        let covers = array(e, covers_data, 1, 1);
+        e.mem.set_u32(w.mesh + 0x78, covers);
+        // Triangle 1 carries cover flags (`0x0fbe0000` in its word at +0xC).
+        let tdata = e.mem.u32(w.mesh + 0x38 + 4);
+        e.mem.set_u32(tdata + 0x10 + 0xc, 0x0fbe_0000);
+        // The request (a PathingRequestCover, 0xEC bytes): threat, distances, flags, projection,
+        // actor location, origin location at +0x0C.
+        let request = e.mem.alloc(0xec);
+        point_at(e, request + 0xb0, [ONE, TWO, HALF]); // Threat
+        e.mem.set_u32(request + 0xbc, bits(case, 2)); // fMaxCoverDistance
+        e.mem.set_u32(request + 0xc0, ONE); // fActorCrouchHeight
+        e.mem.set_u32(request + 0xc4, bits(case, 3)); // fMaxHeightChange
+        e.mem.set_u32(request + 0xc8, case.word(1).max(1)); // iMaxResults
+        let flags = case.word(0);
+        e.mem.set_u8(request + 0xcc, (flags & 1) as u8); // bCanCrouch
+        e.mem.set_u8(request + 0xcd, ((flags >> 1) & 1) as u8); // bFindBothSides
+        e.mem.set_u8(request + 0xce, ((flags >> 2) & 1) as u8); // bFindBehindTarget
+        e.mem.set_u8(request + 0xcf, ((flags >> 3) & 1) as u8); // bSortFarthestFirst
+        e.mem.set_u8(request + 0xd0, ((flags >> 4) & 1) as u8); // bSortDistanceFromTarget
+        e.mem.set_u8(request + 0xd1, ((flags >> 5) & 1) as u8); // bHideCover
+        if flags & (1 << 6) == 0 {
+            point_at(e, request + 0xd4, [0, 0, 0]); // zero projection vector
+        } else {
+            point_at(e, request + 0xd4, [ONE, 0, 0]);
+        }
+        point_at(e, request + 0xe0, [TWO, TWO, TWO]); // ActorLocation
+        point_at(e, request + 0x0c + 4, [ONE, ONE, ONE]); // Origin position
+                                                          // The edge info: class 4, both flags set.
+        e.register_double(0x0069_1040, |e, a| {
+            e.mem.set_u16(a[2], 4);
+            e.mem.set_u8(a[3], 1);
+            e.mem.set_u8(a[4], 1);
+            ret(0)
+        });
+        // The nearby-navmesh fill: one entry, a holder holding the mesh.
+        e.register_double(0x006d_8a20, |e, a| {
+            let holder = e.mem.alloc(4);
+            e.mem.set_u32(holder, e.mem.u32(ARGS + 8));
+            let data = e.mem.alloc(4);
+            e.mem.set_u32(data, holder);
+            e.mem.set_u32(a[2] + 4, data);
+            e.mem.set_u32(a[2] + 8, 1);
+            ret(0)
+        });
+        e.mem.set_u32(ARGS + 8, w.mesh);
+        // The cover request accessors that are not native read the request directly.
+        e.register_double(0x009a_cce0, |e, a| ret(e.mem.u32(a[0] + 0xc8)));
+        let buf = e.mem.alloc(0x54 * 4);
+        vec![request, array(e, buf, 0, 4)]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- pathfind_query ----
+
+/// The branch flags the query stand-ins read: bit 0 resolve navmesh info, bit 1 resolve closest,
+/// bit 2 navmesh probe A, bit 3 probe B, bit 4-5 filter's answer. +4 holds the world's info.
+const QFLAGS: u32 = 0x0301_0000;
+
+/// The stand-ins for the query functions' callees that are not native: the scope timers, the
+/// location resolve/construct/destruct/set/copy helpers, the random float, the navmesh probes
+/// and `fn_006d7a20` with its `00631820`.
+fn query_stand_ins(e: &mut Engine, info: u32) {
+    e.map(QFLAGS, 0x1000);
+    e.mem.set_u32(QFLAGS + 4, info);
+    e.map(0, 0x1000); // a null pointer's read at +4 lands here and both sides continue
+    e.register_double(0, |_, _| ret(0)); // a virtual slot read through a null vtable
+    e.register_double(0x0040_4eb0, |_, _| ret(0));
+    e.register_double(0x0040_4ee0, |_, _| ret(0));
+    // `ResolveNavMeshInfo`: a location that has an info answers yes; a bare one gets the world's
+    // info and triangle 1 when QFLAGS bit 0 is set, else no.
+    e.register_double(0x006d_d6f0, |e, a| {
+        e.map(0, 0x1000); // a null pointer's read at +4 lands here and both sides continue
+        if e.mem.u32(a[0] + 0x10) != 0 {
+            return ret(1);
+        }
+        if e.mem.u32(QFLAGS) & 1 != 0 {
+            e.mem.set_u32(a[0] + 0x10, e.mem.u32(QFLAGS + 4));
+            e.mem.set_u16(a[0] + 0x24, 1);
+            ret(1)
+        } else {
+            ret(0)
+        }
+    });
+    // `ResolveToClosestNavmeshAndTriangle`: QFLAGS bit 1.
+    e.register_double(0x006d_dc00, |e, _| ret((e.mem.u32(QFLAGS) >> 1) & 1));
+    // `PathingLocation(point, cell, world space)` at a mesh point: vtable, point, info, triangle.
+    e.register_double(0x006d_d010, |e, a| {
+        e.mem.set_u32(a[0], 0x0102_583c);
+        for i in 0..3 {
+            e.mem.set_u32(a[0] + 4 + 4 * i, e.mem.u32(a[1] + 4 * i));
+        }
+        e.mem.set_u32(a[0] + 0x10, a[2]);
+        e.mem.set_u16(a[0] + 0x24, a[3] as u16);
+        ret(a[0])
+    });
+    e.register_double(0x004f_f7e0, |_, _| ret(0));
+    // Copies the position (+4) to `out`.
+    e.register_double(0x005c_3420, |e, a| {
+        for i in 0..3 {
+            e.mem.set_u32(a[1] + 4 * i, e.mem.u32(a[0] + 4 + 4 * i));
+        }
+        ret(a[1])
+    });
+    e.register_double(0x006d_d3e0, |e, a| {
+        e.mem.set_u32(a[0] + 0x10, a[1]);
+        ret(0)
+    });
+    e.register_double(0x006d_d4d0, |e, a| {
+        e.mem.set_u16(a[0] + 0x24, a[1] as u16);
+        ret(0)
+    });
+    e.register_double(0x006d_d460, |e, a| {
+        for i in 0..3 {
+            e.mem.set_u32(a[0] + 4 + 4 * i, e.mem.u32(a[1] + 4 * i));
+        }
+        ret(0)
+    });
+    // A random float in [min, max]: the midpoint, as a double in ST0.
+    e.register_double(0x0047_6b70, |_, a| {
+        ret_f((f64::from(f32::from_bits(a[0])) + f64::from(f32::from_bits(a[1]))) / 2.0)
+    });
+    // The navmesh probes: QFLAGS bits 2 and 3; probe A stores the point in `out` when it answers yes.
+    e.register_double(0x0069_7c10, |e, a| {
+        let yes = (e.mem.u32(QFLAGS) >> 2) & 1;
+        if yes != 0 {
+            for i in 0..3 {
+                e.mem.set_u32(a[3] + 4 * i, e.mem.u32(a[1] + 4 * i));
+            }
+        }
+        ret(yes)
+    });
+    e.register_double(0x0069_7670, |e, _| ret((e.mem.u32(QFLAGS) >> 3) & 1));
+    // `fn_006d7a20` (the unit's own entry) over `00631820`: whether the first words of the two
+    // holders differ. The entry itself stays the translation's stub, so no double at 006d7a20.
+    e.register_double(0x0063_1820, |e, a| {
+        ret(u32::from(e.mem.u32(a[0]) != e.mem.u32(a[1])))
+    });
+}
+
+/// A cover request (0xEC bytes) filled with the case's words.
+fn cover_request_case(e: &mut Engine, case: &Case) -> u32 {
+    let r = e.mem.alloc(0xec);
+    for i in 0..0x3b {
+        e.mem
+            .set_u32(r + 4 * i, case.word(0).wrapping_mul(i as u32 + 1));
+    }
+    r
+}
+
+#[test]
+fn query_threat() {
+    Diff::new(entry!(
+        0x006d_6d60,
+        pathfind_query::fn_006d6d60(Ptr<_>, Ptr<_>) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x006d_6d60)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        vec![cover_request_case(e, case), outs(e)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn query_actor_crouch_height() {
+    Diff::new(entry!(
+        0x006d_6d90,
+        pathfind_query::fn_006d6d90(Ptr<_>) -> f32
+    ))
+    .common()
+    .plain(0x006d_6d90)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        vec![cover_request_case(e, case)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn query_flag_bytes() {
+    // The five byte accessors (+0xCC to +0xD1), one comparison each.
+    Diff::new(entry!(
+        0x006d_6db0,
+        pathfind_query::fn_006d6db0(Ptr<_>) -> u8
+    ))
+    .common()
+    .plain(0x006d_6db0)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        vec![cover_request_case(e, case)]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x006d_6dd0,
+        pathfind_query::fn_006d6dd0(Ptr<_>) -> u8
+    ))
+    .common()
+    .plain(0x006d_6dd0)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        vec![cover_request_case(e, case)]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x006d_6df0,
+        pathfind_query::fn_006d6df0(Ptr<_>) -> u8
+    ))
+    .common()
+    .plain(0x006d_6df0)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        vec![cover_request_case(e, case)]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x006d_6e10,
+        pathfind_query::fn_006d6e10(Ptr<_>) -> u8
+    ))
+    .common()
+    .plain(0x006d_6e10)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        vec![cover_request_case(e, case)]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x006d_6e30,
+        pathfind_query::fn_006d6e30(Ptr<_>) -> u8
+    ))
+    .common()
+    .plain(0x006d_6e30)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        vec![cover_request_case(e, case)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn query_cover_location_new() {
+    Diff::new(entry!(
+        0x006d_6e50,
+        pathfind_query::fn_006d6e50(Ptr<_>, u32, u32, u16) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x006d_6e50)
+    .inputs(&[Input::Word, Input::Word])
+    .setup(|e, case| {
+        let w = world(e);
+        query_stand_ins(e, w.info);
+        let this = e.mem.alloc(0x54);
+        for i in 0..0x15 {
+            e.mem.set_u32(this + 4 * i, 0x6b6b_6b6b);
+        }
+        let position = point(e, [case.word(0), case.word(1), ONE]);
+        vec![this, position, w.info, case.word(0) & 0xffff]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn query_cover_location_points() {
+    Diff::new(entry!(
+        0x006d_6ee0,
+        pathfind_query::fn_006d6ee0(Ptr<_>, Ptr<_>, Ptr<_>, Ptr<_>)
+    ))
+    .common()
+    .plain(0x006d_6ee0)
+    .inputs(&inputs(&[&P3, &P3, &P3]))
+    .max_cases(64)
+    .float_sweep(FLOAT_SWEEP)
+    .setup(|e, case| {
+        stand_ins(e);
+        let this = e.mem.alloc(0x54);
+        for i in 0..0x15 {
+            e.mem.set_u32(this + 4 * i, 0x6b6b_6b6b);
+        }
+        vec![
+            this,
+            case_point(e, case, 0),
+            case_point(e, case, 3),
+            case_point(e, case, 6),
+        ]
+    })
+    .run()
+    .assert_same();
+}
+
+/// Cases reach: the location already has navmesh info (out = point), the resolve-closest branch
+/// with a found navmesh and triangle (out = the triangle's center) and without (false), and the
+/// resolve-closest failure (false).
+#[test]
+fn find_closest_point_on_navmesh() {
+    for base in BY_THREAD {
+        Diff::new(entry!(
+            0x006d_6f80,
+            pathfind_query::pathing_find_closest_point_on_navmesh(u32, u32, Ptr<_>, Ptr<_>) -> bool
+        ))
+        .common()
+        .family(&engine_typed::extra_data::EXTRA_DATA)
+        .by(base)
+        .plain(0x006d_6f80)
+        .ignore_calls(&[0x0042_fd70])
+        .inputs(&inputs(&[&[Input::Of(&[0, 1, 2, 3])], &[Input::Word], &P3]))
+        .max_cases(64)
+        .float_sweep(FLOAT_SWEEP)
+        .setup(|e, case| {
+            let w = world(e);
+            query_stand_ins(e, w.info);
+            // Bit 0: the frame location gets an info; bit 1: resolve-closest answers yes.
+            e.mem.set_u32(QFLAGS, case.word(0) & 3);
+            let c = cell(e, case.word(1) & 1 == 1);
+            let ws = e.mem.u32(c + 0x20);
+            vec![ws, c, case_point(e, case, 2), outs(e)]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+/// Cases reach: no navmesh info or no navmesh (the random planar offset, out = point + offset,
+/// always true), probe A yes with probe B yes (out as the probe left it), probe A yes with probe
+/// B no (the closest triangle's center), probe A no (the closest triangle's center), and the
+/// closest triangle not found (false).
+#[test]
+fn find_point_on_nav_mesh() {
+    for base in BY_THREAD {
+        Diff::new(entry!(
+            0x006d_7110,
+            pathfind_query::pathing_find_point_on_nav_mesh(u32, u32, Ptr<_>, f32, Ptr<_>) -> bool
+        ))
+        .common()
+        .family(&engine_typed::extra_data::EXTRA_DATA)
+        .by(base)
+        .plain(0x006d_7110)
+        .local_at(0x0046_4ff0, 0, 0x10)
+        .inputs(&inputs(&[
+            &[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7])],
+            &P3,
+            &[Input::F32Swept(TEN)],
+        ]))
+        .max_cases(128)
+        .float_sweep(FLOAT_SWEEP)
+        .setup(|e, case| {
+            let w = world(e);
+            query_stand_ins(e, w.info);
+            // Bits 0 to 3: resolve info, probe A, probe B; the rest unused.
+            e.mem.set_u32(QFLAGS, case.word(0) & 0xf);
+            let c = cell(e, case.word(0) & 8 == 0);
+            let ws = e.mem.u32(c + 0x20);
+            vec![ws, c, case_point(e, case, 1), bits(case, 4), outs(e)]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+/// A location for the LOS tests: the world's info and triangle 1 when `has_info`, else bare,
+/// at the point of the case floats from `i`.
+fn query_location(e: &mut Engine, case: &Case, i: usize, info: u32, has_info: bool) -> u32 {
+    let l = e.mem.alloc(0x28);
+    e.mem.set_u32(l, 0x0102_583c);
+    point_at(
+        e,
+        l + 4,
+        [bits(case, i), bits(case, i + 1), bits(case, i + 2)],
+    );
+    if has_info {
+        e.mem.set_u32(l + 0x10, info);
+        e.mem.set_u16(l + 0x24, 1);
+    }
+    l
+}
+
+/// The walk goes through `00698060`, whose translation computes in plain `f64`
+/// ([`MAIN_WORD_DIFFERS`]), so these compare under the other threads' word only.
+/// Cases reach: `to` with no navmesh info (`from`'s answer decides), `to` with navmesh but no
+/// triangle, and the walk with no target, with the target mesh and triangle the walk ended in,
+/// and with one it did not.
+#[test]
+fn check_line_of_sight() {
+    Diff::new(entry!(
+        0x006d_7350,
+        pathfind_query::pathing_check_line_of_sight(Ptr<_>, Ptr<_>, Ptr<_>, Ptr<_>) -> bool
+    ))
+    .common()
+    .family(&engine_typed::extra_data::EXTRA_DATA)
+    .by(other_threads)
+    .plain(0x006d_7350)
+    .local_at(0x0046_4ff0, 0, 0x10)
+    .translation_calls_plainly(&[0x006d_74c0, 0x006d_7a20])
+    .inputs(&inputs(&[
+        &[Input::Of(&[
+            0, 1, 2, 3, 4, 8, 0x10, 0x20, 0x21, 0x22, 0x24, 0x28, 0x2c, 0x30, 0x38, 0x3f,
+        ])],
+        &P3,
+        &P3,
+    ]))
+    .max_cases(128)
+    .float_sweep(FLOAT_SWEEP)
+    .setup(|e, case| {
+        let w = world(e);
+        query_stand_ins(e, w.info);
+        let flags = case.word(0);
+        e.mem.set_u32(QFLAGS, flags);
+        let from = query_location(e, case, 1, w.info, flags & 1 != 0);
+        let to = query_location(e, case, 4, w.info, flags & 2 != 0);
+        let result = if flags & 4 != 0 { e.mem.alloc(0x28) } else { 0 };
+        let filter = if flags & 8 != 0 {
+            let vt = vtable(e);
+            e.register_double(VT_FN, |e, _| ret((e.mem.u32(QFLAGS) >> 5) & 1));
+            vt
+        } else {
+            0
+        };
+        vec![from, to, result, filter]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn check_line_of_sight_ov2() {
+    Diff::new(entry!(
+        0x006d_7490,
+        pathfind_query::pathing_check_line_of_sight_ov2(Ptr<_>, Ptr<_>, Ptr<_>, Ptr<_>) -> bool
+    ))
+    .common()
+    .family(&engine_typed::extra_data::EXTRA_DATA)
+    .by(other_threads)
+    .plain(0x006d_7490)
+    .local_at(0x0046_4ff0, 0, 0x10)
+    .translation_calls_plainly(&[0x006d_74c0, 0x006d_7a20])
+    .inputs(&inputs(&[
+        &[Input::Of(&[
+            0, 1, 2, 3, 4, 8, 0x10, 0x20, 0x21, 0x22, 0x24, 0x28, 0x2c, 0x30, 0x38, 0x3f,
+        ])],
+        &P3,
+        &P3,
+    ]))
+    .max_cases(128)
+    .float_sweep(FLOAT_SWEEP)
+    .setup(|e, case| {
+        let w = world(e);
+        query_stand_ins(e, w.info);
+        let flags = case.word(0);
+        e.mem.set_u32(QFLAGS, flags);
+        let from = query_location(e, case, 1, w.info, flags & 1 != 0);
+        // `ov2` walks to the location itself: its position is the end point.
+        let to = query_location(e, case, 4, w.info, flags & 2 != 0);
+        let result = if flags & 4 != 0 { e.mem.alloc(0x28) } else { 0 };
+        let filter = if flags & 8 != 0 {
+            let vt = vtable(e);
+            e.register_double(VT_FN, |e, _| ret((e.mem.u32(QFLAGS) >> 5) & 1));
+            vt
+        } else {
+            0
+        };
+        vec![from, to, result, filter]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The walk itself. Cases reach: no navmesh info for `start` (the answer is whether the target
+/// navmesh is null), `start` with info but no mesh, the end inside the start triangle (no
+/// crossing, reached), a crossing the filter refuses (false, `result` at the hit point), a
+/// crossing with extra info 1 (refused), a plain crossing into the next triangle, and the
+/// target checks at the end.
+#[test]
+fn check_line_of_sight_walk() {
+    Diff::new(entry!(
+        0x006d_74c0,
+        pathfind_query::fn_006d74c0(Ptr<_>, Ptr<_>, u32, u32, Ptr<_>, Ptr<_>) -> bool
+    ))
+    .common()
+    .family(&engine_typed::extra_data::EXTRA_DATA)
+    .by(other_threads)
+    .plain(0x006d_74c0)
+    .local_at(0x0046_4ff0, 0, 0x10)
+    .translation_calls_plainly(&[0x006d_7a20])
+    .inputs(&inputs(&[
+        &[Input::Of(&[
+            0, 1, 2, 3, 4, 8, 0x10, 0x20, 0x21, 0x22, 0x24, 0x28, 0x2c, 0x30, 0x38, 0x3f,
+        ])],
+        &P3,
+        &P3,
+    ]))
+    .max_cases(256)
+    .float_sweep(FLOAT_SWEEP)
+    .setup(|e, case| {
+        let w = world(e);
+        query_stand_ins(e, w.info);
+        let flags = case.word(0);
+        e.mem.set_u32(QFLAGS, flags);
+        let start = query_location(e, case, 1, w.info, flags & 1 != 0);
+        let end = case_point(e, case, 4);
+        let target_mesh = if flags & 2 == 0 { 0 } else { w.mesh };
+        let target_triangle = if flags & 4 == 0 { 0xffffu32 } else { 1u32 };
+        let result = if flags & 8 != 0 { e.mem.alloc(0x28) } else { 0 };
+        let filter = if flags & 16 != 0 {
+            let vt = vtable(e);
+            e.register_double(VT_FN, |e, _| ret((e.mem.u32(QFLAGS) >> 5) & 1));
+            vt
+        } else {
+            0
+        };
+        vec![start, end, target_mesh, target_triangle, result, filter]
     })
     .run()
     .assert_same();

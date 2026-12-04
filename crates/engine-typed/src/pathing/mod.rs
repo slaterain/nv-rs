@@ -46,6 +46,12 @@ use layout::{
 };
 use raycast::{PathingSearchRayCast, RayCastPath, RayCastPathRequest};
 
+pub mod pathfind_solvers;
+pub mod pathfind_query;
+pub mod pathfind_points;
+pub mod pathfind_paths;
+pub mod pathfind_dispatch;
+pub mod pathfind_cover;
 pub mod search_flee;
 pub mod info_search;
 pub mod activation_listener;
@@ -1406,5 +1412,69 @@ fn funcs() -> Vec<(u32, AbiFn)> {
             0x006a_9a70,
             search_flee::flee_is_goal_node(Ptr<search_flee::NavMeshSearchFlee>, Ptr<search_flee::AStarNode>) -> bool
         ),
+        entry!(0x0049_f210, pathfind_dispatch::bs_simple_array_parent_space_node_add(Ptr<SimpleArray>, Ptr) -> i32),
+        entry!(0x006d_0870, pathfind_dispatch::pathing_init() -> bool),
+        entry!(0x006d_0900, pathfind_dispatch::fn_006d0900(Ptr<PathingRequest>, Ptr<PathingSolution>) -> bool),
+        entry!(0x006d_0b10, pathfind_dispatch::fn_006d0b10(Ptr<PathingRequest>, Ptr<PathingSolution>) -> bool),
+        entry!(0x006d_0b80, pathfind_dispatch::fn_006d0b80(Ptr)),
+        entry!(0x006d_0be0, pathfind_solvers::fn_006d0be0(Ptr<PathingRequest>, Ptr<PathingSolution>) -> bool),
+        entry!(0x006d_12a0, pathfind_solvers::fn_006d12a0(Ptr<PathingRequest>, Ptr<PathingSolution>) -> bool),
+        entry!(0x006d_1520, pathfind_solvers::fn_006d1520(Ptr<PathingSolution>, Ptr, u32, u32) -> u32),
+        entry!(0x006d_1660, pathfind_solvers::fn_006d1660(Ptr<PathingRequest>, Ptr<PathingSolution>) -> bool),
+        entry!(0x006d_1c60, pathfind_solvers::fn_006d1c60(Ptr<PathingRequest>, Ptr<PathingSolution>) -> bool),
+        entry!(0x006d_1f80, pathfind_solvers::fn_006d1f80(Ptr<PathingRequest>, Ptr<PathingSolution>) -> bool),
+        entry!(0x006d_23d0, pathfind_solvers::fn_006d23d0(Ptr<PathingRequest>, Ptr<PathingSolution>) -> bool),
+        entry!(0x006d_2c80, pathfind_solvers::fn_006d2c80(Ptr<PathingRequest>, Ptr<PathingSolution>) -> bool),
+        entry!(0x006d_30b0, pathfind_cover::fn_006d30b0(Ptr, Ptr)),
+        entry!(0x006d_30e0, pathfind_cover::fn_006d30e0(Ptr<PathingRequestCoveredMove>, u32)),
+        entry!(0x006d_3100, pathfind_cover::fn_006d3100(Ptr<PathingRequestCoveredMove>, u32)),
+        entry!(0x006d_3120, pathfind_cover::fn_006d3120(Ptr<PathingRequestCoveredMove>)),
+        entry!(0x006d_3150, pathfind_cover::fn_006d3150(Ptr<CombatCoverLocation>) -> Ptr<CombatCoverLocation>),
+        entry!(0x006d_3200, pathfind_cover::fn_006d3200(Ptr<PathingCoverLocation>) -> Ptr<PathingCoverLocation>),
+        entry!(0x006d_3280, pathfind_cover::fn_006d3280(Ptr<CoverReservationInfo>) -> Ptr<CoverReservationInfo>),
+        entry!(0x006d_32c0, pathfind_cover::fn_006d32c0(Ptr<PathingCoverLocation>)),
+        entry!(0x006d_32e0, pathfind_cover::fn_006d32e0(Ptr<CombatCoverSearchInfo>) -> Ptr<CombatCoverSearchInfo>),
+        entry!(0x006d_3370, pathfind_cover::fn_006d3370(Ptr<CombatCoverLocation>, u32) -> Ptr<CombatCoverLocation>),
+        entry!(0x006d_33a0, pathfind_cover::fn_006d33a0(Ptr<CombatCoverLocation>)),
+        entry!(0x006d_33c0, pathfind_cover::fn_006d33c0(Ptr<PathingRequest>, Ptr)),
+        entry!(0x006d_34d0, pathfind_cover::fn_006d34d0(Ptr<PathingRequest>, Ptr) -> bool),
+        entry!(0x006d_3780, pathfind_points::pathing_find_safe_straight_line_path_point(Ptr, Ptr, f32, Ptr) -> bool),
+        entry!(0x006d_3ac0, pathfind_points::fn_006d3ac0(Ptr, Ptr)),
+        entry!(0x006d_3ae0, pathfind_points::fn_006d3ae0(Ptr<PathingRequest>, f32)),
+        entry!(0x006d_3b00, pathfind_points::fn_006d3b00(Ptr<PathingRequest>, f32)),
+        entry!(0x006d_3b20, pathfind_points::fn_006d3b20(Ptr<PathingRequest>)),
+        entry!(0x006d_3b40, pathfind_points::fn_006d3b40(Ptr<PathingRequest>, Ptr, u32) -> bool),
+        entry!(0x006d_3ff0, pathfind_points::fn_006d3ff0(Ptr, Ptr)),
+        entry!(0x006d_4020, pathfind_points::fn_006d4020(Ptr, Ptr) -> i32),
+        entry!(0x006d_4120, pathfind_points::fn_006d4120(Ptr, u32, Ptr) -> u32),
+        entry!(0x006d_4550, pathfind_points::fn_006d4550(Ptr) -> Ptr),
+        entry!(0x006d_4570, pathfind_points::fn_006d4570(Ptr, f32, Ptr) -> bool),
+        entry!(0x006d_4ce0, pathfind_paths::fn_006d4ce0(Ptr, Ptr) -> Ptr),
+        entry!(0x006d_4d20, pathfind_paths::pathing_build_teleport_door_path(Ptr, Ptr, Ptr, u32, f32, u32, u32) -> bool),
+        entry!(0x006d_4eb0, pathfind_paths::pathing_compute_teleport_door_path_length(Ptr, Ptr, f32, u32, u32) -> f32),
+        entry!(0x006d_4f70, pathfind_paths::pathing_build_low_path(Ptr, Ptr, Ptr, u32, u32) -> bool),
+        entry!(0x006d_5340, pathfind_paths::fn_006d5340(Ptr<PathingRequest>, Ptr<PathingSolution>, u32, u32) -> u32),
+        entry!(0x006d_53b0, pathfind_paths::fn_006d53b0(Ptr<PathingRequest>, Ptr<PathingSolution>) -> u32),
+        entry!(0x006d_5420, pathfind_paths::fn_006d5420(Ptr<PathingRequest>, Ptr<PathingSolution>, u32) -> u32),
+        entry!(0x006d_5490, pathfind_paths::fn_006d5490(Ptr, Ptr, Ptr, Ptr, Ptr) -> bool),
+        entry!(0x006d_61b0, pathfind_paths::fn_006d61b0(Ptr, Ptr)),
+        entry!(0x006d_61e0, pathfind_paths::fn_006d61e0(Ptr, u32)),
+        entry!(0x006d_6200, pathfind_paths::pathing_compute_low_path_distance(Ptr, Ptr, Ptr) -> bool),
+        entry!(0x006d_62c0, pathfind_paths::fn_006d62c0(Ptr, Ptr, Ptr) -> bool),
+        entry!(0x006d_62e0, pathfind_paths::fn_006d62e0(Ptr, Ptr) -> u32),
+        entry!(0x006d_6d60, pathfind_query::fn_006d6d60(Ptr, Ptr) -> Ptr),
+        entry!(0x006d_6d90, pathfind_query::fn_006d6d90(Ptr) -> f32),
+        entry!(0x006d_6db0, pathfind_query::fn_006d6db0(Ptr) -> u8),
+        entry!(0x006d_6dd0, pathfind_query::fn_006d6dd0(Ptr) -> u8),
+        entry!(0x006d_6df0, pathfind_query::fn_006d6df0(Ptr) -> u8),
+        entry!(0x006d_6e10, pathfind_query::fn_006d6e10(Ptr) -> u8),
+        entry!(0x006d_6e30, pathfind_query::fn_006d6e30(Ptr) -> u8),
+        entry!(0x006d_6e50, pathfind_query::fn_006d6e50(Ptr<PathingCoverLocation>, u32, u32, u16) -> Ptr<PathingCoverLocation>),
+        entry!(0x006d_6ee0, pathfind_query::fn_006d6ee0(Ptr<PathingCoverLocation>, Ptr, Ptr, Ptr)),
+        entry!(0x006d_6f80, pathfind_query::pathing_find_closest_point_on_navmesh(u32, u32, Ptr, Ptr) -> bool),
+        entry!(0x006d_7110, pathfind_query::pathing_find_point_on_nav_mesh(u32, u32, Ptr, f32, Ptr) -> bool),
+        entry!(0x006d_7350, pathfind_query::pathing_check_line_of_sight(Ptr, Ptr, Ptr, Ptr) -> bool),
+        entry!(0x006d_7490, pathfind_query::pathing_check_line_of_sight_ov2(Ptr, Ptr, Ptr, Ptr) -> bool),
+        entry!(0x006d_74c0, pathfind_query::fn_006d74c0(Ptr, Ptr, u32, u32, Ptr, Ptr) -> bool),
     ]
 }
