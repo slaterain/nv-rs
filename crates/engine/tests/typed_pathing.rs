@@ -1055,7 +1055,7 @@ const PLAIN: &[(u32, &[u32])] = &[
     // The tangent builders call the line-of-sight wrappers as plain Rust fns.
     (0x006d_99a0, &[0x006d_7350, 0x006d_7490, 0x006d_74c0]),
     (0x006d_a420, &[0x006d_7350, 0x006d_7490, 0x006d_74c0]),
-    (0x006e_78b0, &[0x006e_8f40]),
+    (0x006e_78b0, &[]),
     (0x006c_87c0, &[0x006c_8c70]),
     // The `ObstacleTaskData` constructor and the task lookup reach the `Operations` array's
     // constructor (`006c87c0`, a member), whose translation calls `006c8c70` plainly.
@@ -15053,6 +15053,7 @@ fn construct_zeroed_fours() {
         search::construct_zeroed_fours(Ptr, u32, u32)
     ))
     .common()
+    .goes_by_address(&[0x0041_4430])
     .plain(0x006a_68f0)
     .inputs(&[Input::Word, Input::Word, Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
@@ -15086,6 +15087,7 @@ fn placement_new_ones() {
 fn array_grow() {
     Diff::new(entry!(0x006e_12c0, search::array_grow(Ptr<_>, u32, u32)))
         .common()
+        .goes_by_address(&[0x00ec_7230])
         .plain(0x006e_12c0)
         .inputs(&[
             Input::Of(&[0, 0x2000]),
@@ -15180,6 +15182,7 @@ fn move_elements_24() {
         search::move_elements_24(Ptr, u32, u32, u32)
     ))
     .common()
+    .goes_by_address(&[0x00ec_7230])
     .plain(0x006e_3e70)
     .inputs(&[
         Input::Word,
@@ -15297,6 +15300,7 @@ fn array_grow_3d30() {
         search::array_grow_3d30(Ptr<_>, u32, u32)
     ))
     .common()
+    .goes_by_address(&[0x00ec_7230])
     .plain(0x006e_3d30)
     .inputs(&[
         Input::Of(&[0, 1]),
@@ -15416,6 +15420,7 @@ fn sl_point_search_new() {
 fn move_8bd0() {
     Diff::new(entry!(0x006c_8bd0, arrays::move_8bd0(Ptr, u32, u32, u32)))
         .common()
+        .goes_by_address(&[0x00ec_7230])
         .plain(0x006c_8bd0)
         .inputs(&[
             Input::Word,
@@ -15606,6 +15611,7 @@ fn array_dtor_04e0() {
 fn move_0540() {
     Diff::new(entry!(0x006d_0540, arrays::move_0540(Ptr, u32, u32, u32)))
         .common()
+        .goes_by_address(&[0x00ec_7230])
         .plain(0x006d_0540)
         .inputs(&[
             Input::Word,
@@ -15653,6 +15659,7 @@ fn construct_05e0() {
 fn grow_0680() {
     Diff::new(entry!(0x006d_0680, arrays::grow_0680(Ptr<_>, u32, u32)))
         .common()
+        .goes_by_address(&[0x00ec_7230])
         .plain(0x006d_0680)
         .inputs(&[
             Input::Of(&[0, 0x2000]),
@@ -15678,6 +15685,7 @@ fn grow_0680() {
 fn move_0730() {
     Diff::new(entry!(0x006d_0730, arrays::move_0730(Ptr, u32, u32, u32)))
         .common()
+        .goes_by_address(&[0x00ec_7230])
         .plain(0x006d_0730)
         .inputs(&[
             Input::Word,
@@ -15705,6 +15713,7 @@ fn move_0730() {
 fn move_07d0() {
     Diff::new(entry!(0x006d_07d0, arrays::move_07d0(Ptr, u32, u32, u32)))
         .common()
+        .goes_by_address(&[0x00ec_7230])
         .plain(0x006d_07d0)
         .inputs(&[
             Input::Word,
@@ -15787,6 +15796,7 @@ fn init_23f0() {
 fn move_2480() {
     Diff::new(entry!(0x0069_2480, arrays::move_2480(Ptr, u32, u32, u32)))
         .common()
+        .goes_by_address(&[0x00ec_7230])
         .plain(0x0069_2480)
         .inputs(&[
             Input::Word,
@@ -15972,6 +15982,7 @@ fn destruct_bde0() {
 fn move_bf20() {
     Diff::new(entry!(0x006d_bf20, arrays::move_bf20(Ptr, u32, u32, u32)))
         .common()
+        .goes_by_address(&[0x00ec_7230])
         .plain(0x006d_bf20)
         .inputs(&[
             Input::Word,
@@ -15999,6 +16010,7 @@ fn move_bf20() {
 fn grow_bfc0() {
     Diff::new(entry!(0x006d_bfc0, arrays::grow_bfc0(Ptr<_>, u32, u32)))
         .common()
+        .goes_by_address(&[0x00ec_7230])
         .plain(0x006d_bfc0)
         .inputs(&[
             Input::Of(&[0, 0x2000]),
@@ -16773,6 +16785,7 @@ fn construct_1c() {
 fn grow_bff60() {
     Diff::new(entry!(0x006b_ff60, arrays::grow_bff60(Ptr<_>, u32, u32)))
         .common()
+        .goes_by_address(&[0x00ec_7230])
         .plain(0x006b_ff60)
         .inputs(&[
             Input::Of(&[0, 0x2000]),
@@ -16798,6 +16811,7 @@ fn grow_bff60() {
 fn move_c0010() {
     Diff::new(entry!(0x006c_0010, arrays::move_c0010(Ptr, u32, u32, u32)))
         .common()
+        .goes_by_address(&[0x00ec_7230])
         .plain(0x006c_0010)
         .inputs(&[
             Input::Word,
@@ -16845,6 +16859,7 @@ fn destruct_fe30() {
 fn grow_fe70() {
     Diff::new(entry!(0x006c_fe70, arrays::grow_fe70(Ptr<_>, u32, u32)))
         .common()
+        .goes_by_address(&[0x00ec_7230])
         .plain(0x006c_fe70)
         .inputs(&[
             Input::Of(&[0, 0x2000]),
@@ -17204,6 +17219,7 @@ fn add_slot_dc500() {
 fn grow_dc590() {
     Diff::new(entry!(0x006d_c590, arrays::grow_dc590(Ptr<_>, u32, u32)))
         .common()
+        .goes_by_address(&[0x00ec_7230])
         .plain(0x006d_c590)
         .inputs(&[
             Input::Of(&[0, 0x2000]),
@@ -17229,6 +17245,7 @@ fn grow_dc590() {
 fn move_dc640() {
     Diff::new(entry!(0x006d_c640, arrays::move_dc640(Ptr, u32, u32, u32)))
         .common()
+        .goes_by_address(&[0x00ec_7230])
         .plain(0x006d_c640)
         .inputs(&[
             Input::Word,
@@ -17256,6 +17273,7 @@ fn move_dc640() {
 fn move_dc6e0() {
     Diff::new(entry!(0x006d_c6e0, arrays::move_dc6e0(Ptr, u32, u32, u32)))
         .common()
+        .goes_by_address(&[0x00ec_7230])
         .plain(0x006d_c6e0)
         .inputs(&[
             Input::Word,
@@ -21872,7 +21890,7 @@ fn sol_virtual_path_length() {
         solution::virtual_path_length(Ptr<_>) -> f32
     ))
     .common()
-    .translation_calls_plainly(&[0x006e_78b0, 0x006e_8f40, 0x004019d0])
+    .translation_calls_plainly(&[0x006e_78b0, 0x004019d0])
     .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
         stand_ins(e);
@@ -22525,7 +22543,7 @@ fn sol_save_game() {
         .common()
         // The save family stays off: `SaveFormID` `00865db0` goes by address, stubbed.
         .goes_by_address(&[0x0086_5db0])
-        .translation_calls_plainly(&[0x006e_8f60, 0x006e_8f40, 0x006e_8fa0, 0x006e_8f80])
+        .translation_calls_plainly(&[0x006e_8f60, 0x006e_8fa0, 0x006e_8f80])
         .inputs(&[Input::Of(&[0])])
         .setup(|e, _| {
             stand_ins(e);
@@ -22611,7 +22629,7 @@ fn sol_virtual_element_at() {
         solution::virtual_element_at(Ptr<_>, u32) -> Ptr<_>
     ))
     .common()
-    .translation_calls_plainly(&[0x006e_8f40])
+    .translation_calls_plainly(&[])
     .inputs(&[Input::Of(&[0, 1, 2, 3, u32::MAX])])
     .setup(|e, case| {
         stand_ins(e);
@@ -22927,7 +22945,7 @@ fn sol_copy_virtual_array() {
         solution::copy_virtual_array(Ptr<_>, Ptr<_>)
     ))
     .common()
-    .translation_calls_plainly(&[0x006e_90a0, 0x006e_8f40, 0x006e_9530])
+    .translation_calls_plainly(&[0x006e_90a0, 0x006e_9530])
     .inputs(&[Input::Of(&[0])])
     .setup(|e, _| {
         stand_ins(e);
@@ -44011,13 +44029,7 @@ fn obstacle_footprint_scan() {
 /// free, the bounds reference, the spatial collector and the closed-door record append.
 fn doors_stand_ins(e: &mut Engine) {
     // The cutter (undo/redo context) object's lifecycle and operations.
-    for callee in [
-        0x006b_bb80,
-        0x006b_c3e0,
-        0x006b_c8e0,
-        0x006b_bc50,
-        0x006b_bd30,
-    ] {
+    for callee in [0x006b_bb80, 0x006b_c8e0, 0x006b_bc50, 0x006b_bd30] {
         e.register(callee, |_, _| ret(0));
     }
     // The vector constructor/destructor iterators over the captured stack block.

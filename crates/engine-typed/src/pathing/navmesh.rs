@@ -1135,7 +1135,7 @@ pub fn info_world_space(e: &mut Engine, this: Ptr<NavMeshInfo>) -> u32 {
 /// `NavMeshInfo::GetParentWorldSpace` (`thiscall(info)`): [`info_world_space`] cast to a world space
 /// (`00ec43fb`).
 pub fn parent_world_space(e: &mut Engine, this: Ptr<NavMeshInfo>) -> u32 {
-    let w = info_world_space(e, this);
+    let w = typed_call!(FAMILY, 0x0069_0830, info_world_space(e, this));
     e.call(DYNAMIC_CAST, &args![w, 0u32, CAST_FROM, CAST_TO, 0u32])
         .u32()
 }
