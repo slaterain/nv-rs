@@ -1322,7 +1322,7 @@ fn unload_old_3d(e: &mut Engine, f: &Frame, me: u32, actor: u32, old: u32) {
     e.call(0x009c_9e90, &args![0x011f_2250u32, me]);
     if !typed_call!(leaf::FAMILY, 0x0044_0d80, leaf::form_flag_20(e, me)) {
         let loading = e.global::<u32>(GLOBAL_LOADING_OBJECT);
-        if fn_00570f00(e, Ptr::new(loading)) {
+        if e.call(0x0057_0f00, &args![loading]).bool() {
             let change = change_flags(e, 4);
             if e.call(0x0084_a6d0, &args![loading, me, change]).bool() {
                 e.call(0x0044_dee0, &args![f.at(-0x64)]);
@@ -1435,7 +1435,7 @@ pub fn fn_00570ee0(e: &mut Engine, this: Ptr) -> bool {
 /// at `011ddf38`): the thread's state says it is loading and the object has
 /// bit 0 of its word at `+0x244` clear.
 pub fn fn_00570f00(e: &mut Engine, this: Ptr) -> bool {
-    e.call(0x0046_2480, &args![this]).bool() && fn_00570f40(e, this)
+    e.call(0x0046_2480, &args![this]).bool() && e.call(0x0057_0f40, &args![this]).bool()
 }
 
 // Translated from 00570f40 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -3487,7 +3487,7 @@ pub fn fn_00573f40(e: &mut Engine, this: Ptr<TESObjectREFR>) {
                     && base_form(e, me) != 0
                     && base_form_type(e, me) == 0x1e
                 {
-                    let package = fn_005725f0(e, this);
+                    let package = e.call(0x0057_25f0, &args![this]).u32();
                     if package != 0
                         && typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, package)) != 0
                     {

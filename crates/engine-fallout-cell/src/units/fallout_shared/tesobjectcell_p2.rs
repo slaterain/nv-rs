@@ -1993,7 +1993,7 @@ pub fn tes_object_cell_attach_reference_3d(
             );
         }
         if e.get(this, TESObjectCELL::sNumLoadedRefsWithVisibleDistant) > 0
-            && fn_005495a0(e, this)
+            && e.call(0x0054_95a0, &args![this]).bool()
             && e.call(CELL_STATE_NONZERO, &args![this]).bool()
         {
             e.call(CELL_START_FADE_IN, &args![this]);
@@ -7468,6 +7468,9 @@ const LOD_FADE_STEP_OBJECT: u32 = 0x011f_6394;
 /// (`ret 0xC`), the check `(node, packed)` (cdecl) with the word of
 /// `fn_00552380`, and the colour of a form of type `0x1E` (the packed word).
 const MAP_NEXT: u32 = 0x006b_7f20;
+/// The cell's node, child 4 of its 3D (`005497a0`), which `fn_00551890` calls by
+/// address as the typed code does.
+const CELL_CHILD_4: u32 = 0x0054_97a0;
 const NODE_CHECK_004B5FC0: u32 = 0x004b_5fc0;
 const FORM_PACKED_COLOR: u32 = 0x005e_3fc0;
 /// The factor that turns a colour byte into a float (`1/255`).
@@ -7495,7 +7498,8 @@ const REFERENCE_LIGHT_SLOT: u32 = 0x0057_25f0;
 const LIGHT_SET_COLOR: u32 = 0x004b_c2e0;
 
 /// Runs `Update` (virtual slot `0xA8`) of `object` with a fresh update data
-/// `(time, 0, update_flag)`; for the map and list objects (`with_lighting`)
+/// `(time, 0, update_flag)` (the time copied through the x87, which quiets a
+/// signalling NaN); for the map and list objects (`with_lighting`)
 /// first asks the shadow scene node to update the object's lighting when the
 /// data's byte at `+8` says so. Then, when the setting at `011c3ea4` is above
 /// 1, queues the object on the task queue, and, depending on the data's bytes
@@ -7504,7 +7508,7 @@ fn update_and_queue(e: &mut Engine, object: u32, time: f32, update_flag: u8, wit
     e.with_stack(0x10, |e, data| {
         e.call(
             UPDATE_DATA_CONSTRUCT,
-            &args![data, time, 0u32, update_flag as u32],
+            &args![data, x87_quiet(time), 0u32, update_flag as u32],
         );
         e.vcall(object, SCENE_OBJECT_SLOT_UPDATE, &args![data, 0u32]);
         if with_lighting && e.mem.u8(data.addr() + 8) != 0 {
@@ -7571,7 +7575,8 @@ fn sky_texture_color(e: &mut Engine, object: u32, destination: u32) {
         );
         let weather = e.call(SKY_FLOAT_AT_100, &args![sky]).f64();
         let setting = e.call(STATIC_SETTING_GET, &args![SKY_SCALE_SETTING]).u32();
-        let value = (e.mem.f32(setting) as f64 * weather) as f32;
+        // `FLD` the setting's float, `FMUL` by the sky's (kept as a double), `FSTP` a float.
+        let value = f32::from_bits(x87_store32(x87_mul(x87_m32(e.mem.u32(setting)), weather)));
         e.call(SKY_FN_63C690, &args![sky, destination, block, value]);
     });
 }
@@ -7614,40 +7619,49 @@ pub fn fn_00551890(e: &mut Engine, this: Ptr<TESObjectCELL>, time: f32, large_on
     if e.call(ATTACHES_ARE_QUEUED, &args![]).bool() {
         update_flag = 1;
     }
-    let child_4 = fn_005497a0(e, this);
+    let child_4 = e.call(CELL_CHILD_4, &args![this]).ptr::<()>();
     if !child_4.is_null() && large_only == 0 {
         update_and_queue(e, child_4.addr(), time, update_flag, false);
     }
     if e.get(this, TESObjectCELL::sNumLoadedRefsWithVisibleDistant) > 0
-        && fn_005495a0(e, this)
+        && e.call(0x0054_95a0, &args![this]).bool()
         && e.call(CELL_STATE_NONZERO, &args![this]).bool()
     {
         e.call(CELL_START_FADE_IN, &args![this]);
     }
     if e.get(this, TESObjectCELL::bUpdateTerrain)
-        && !tes_object_cell_get_world_space(e, this).is_null()
+        && !e
+            .call(CELL_GET_WORLD_SPACE, &args![this])
+            .ptr::<()>()
+            .is_null()
         && e.call(CELL_STATE, &args![this]).u32() == 6
     {
         e.set(this, TESObjectCELL::bDisplayHighDetail, true);
         e.set(this, TESObjectCELL::bFadingToHighDetail, false);
         e.set(this, TESObjectCELL::bFadingToLowDetail, false);
-        let world = tes_object_cell_get_world_space(e, this);
-        if !world.is_null() {
+        if !e
+            .call(CELL_GET_WORLD_SPACE, &args![this])
+            .ptr::<()>()
+            .is_null()
+        {
+            // The exe asks for the world space again for its terrain manager (00551a54).
+            let world = e.call(CELL_GET_WORLD_SPACE, &args![this]).ptr::<()>();
             let manager = e.call(WORLD_SPACE_GET_TERRAIN_MANAGER, &args![world]).u32();
             e.call(TERRAIN_MANAGER_SET_FLAG_28, &args![manager, 1u32]);
         }
         e.set(this, TESObjectCELL::bUpdateTerrain, false);
     }
     if e.get(this, TESObjectCELL::bFadingToHighDetail) {
-        let factor: f32 = e.global(LOD_FADE_IN_FACTOR);
-        let start: f32 = e.global(LOD_FADE_IN_START);
-        let limit = factor as f64 * start as f64;
-        let percent = e.get(this, TESObjectCELL::fLodFadeInPercent);
-        // Taken unless `percent < limit` (or unordered).
-        if percent as f64 >= limit {
-            let world = tes_object_cell_get_world_space(e, this);
+        // The limit is an x87 product of the two floats, the percent compared with it (`FCOMPP`).
+        let factor = x87_m32(e.global::<u32>(LOD_FADE_IN_FACTOR));
+        let start = x87_m32(e.global::<u32>(LOD_FADE_IN_START));
+        let limit = x87_mul(factor, start);
+        let percent = x87_m32(e.get(this, TESObjectCELL::fLodFadeInPercent).to_bits());
+        // Taken unless `percent < limit` or unordered.
+        if percent >= limit {
+            let world = e.call(CELL_GET_WORLD_SPACE, &args![this]).ptr::<()>();
             if !world.is_null() && !e.get(this, TESObjectCELL::bDisplayHighDetail) {
-                let world = tes_object_cell_get_world_space(e, this);
+                let world = e.call(CELL_GET_WORLD_SPACE, &args![this]).ptr::<()>();
                 let manager = e.call(WORLD_SPACE_GET_TERRAIN_MANAGER, &args![world]).u32();
                 e.call(TERRAIN_MANAGER_SET_FLAG_28, &args![manager, 1u32]);
             }
@@ -7655,13 +7669,11 @@ pub fn fn_00551890(e: &mut Engine, this: Ptr<TESObjectCELL>, time: f32, large_on
             e.set(this, TESObjectCELL::bFadingToHighDetail, false);
             e.set(this, TESObjectCELL::bFadingToLowDetail, false);
         }
-        let step = e.call(BOUND_RADIUS, &args![LOD_FADE_STEP_OBJECT]).f32();
-        let percent = e.get(this, TESObjectCELL::fLodFadeInPercent);
-        e.set(
-            this,
-            TESObjectCELL::fLodFadeInPercent,
-            (step as f64 + percent as f64) as f32,
-        );
+        // The step on the x87 (`FADD` the percent, `FSTP` a float).
+        let step = e.call(BOUND_RADIUS, &args![LOD_FADE_STEP_OBJECT]).f64();
+        let percent = x87_m32(e.get(this, TESObjectCELL::fLodFadeInPercent).to_bits());
+        let sum = f32::from_bits(x87_store32(x87_add(step, percent)));
+        e.set(this, TESObjectCELL::fLodFadeInPercent, sum);
     }
     let loaded = loaded_data(e, this);
     if loaded.is_null() {
@@ -7683,16 +7695,19 @@ pub fn fn_00551890(e: &mut Engine, this: Ptr<TESObjectCELL>, time: f32, large_on
     }
 
     // The animated reference map: the reference and its node.
-    let map = loaded.addr() + 0xc;
+    // The exe reads the cell's loaded data again for the first position and before each step.
+    let map_offset = 0xc;
     e.with_stack(0xc, |e, cells| {
         let position = cells;
         let key = cells.byte_add(4);
         let value = cells.byte_add(8);
+        let map = loaded_data(e, this).addr() + map_offset;
         let first = e.call(MAP_FIRST_POSITION, &args![map]).u32();
         e.mem.set_u32(position.addr(), first);
         while e.mem.u32(position.addr()) != 0 {
             e.mem.set_u32(key.addr(), 0);
             e.mem.set_u32(value.addr(), 0);
+            let map = loaded_data(e, this).addr() + map_offset;
             e.call(MAP_NEXT, &args![map, position, key, value]);
             let reference = e.mem.u32(key.addr());
             let node = e.mem.u32(value.addr());
@@ -7714,16 +7729,19 @@ pub fn fn_00551890(e: &mut Engine, this: Ptr<TESObjectCELL>, time: f32, large_on
     });
 
     // The emittance source map: the form and its colour.
-    let map = loaded.addr() + 0x1c;
+    // The exe reads the cell's loaded data again for the first position and before each step.
+    let map_offset = 0x1c;
     e.with_stack(0xc, |e, cells| {
         let position = cells;
         let key = cells.byte_add(4);
         let value = cells.byte_add(8);
+        let map = loaded_data(e, this).addr() + map_offset;
         let first = e.call(MAP_FIRST_POSITION, &args![map]).u32();
         e.mem.set_u32(position.addr(), first);
         while e.mem.u32(position.addr()) != 0 {
             e.mem.set_u32(key.addr(), 0);
             e.mem.set_u32(value.addr(), 0);
+            let map = loaded_data(e, this).addr() + map_offset;
             e.call(MAP_NEXT, &args![map, position, key, value]);
             let form = e.mem.u32(key.addr());
             if form == 0 {
@@ -7743,17 +7761,20 @@ pub fn fn_00551890(e: &mut Engine, this: Ptr<TESObjectCELL>, time: f32, large_on
     });
 
     // The emittance light map: the reference and its light node.
-    let map = loaded.addr() + 0x2c;
+    // The exe reads the cell's loaded data again for the first position and before each step.
+    let map_offset = 0x2c;
     e.with_stack(0x1c, |e, cells| {
         let position = cells;
         let key = cells.byte_add(4);
         let value = cells.byte_add(8);
         let color = cells.byte_add(0x10);
+        let map = loaded_data(e, this).addr() + map_offset;
         let first = e.call(MAP_FIRST_POSITION, &args![map]).u32();
         e.mem.set_u32(position.addr(), first);
         while e.mem.u32(position.addr()) != 0 {
             e.mem.set_u32(key.addr(), 0);
             e.mem.set_u32(value.addr(), 0);
+            let map = loaded_data(e, this).addr() + map_offset;
             e.call(MAP_NEXT, &args![map, position, key, value]);
             let reference = e.mem.u32(key.addr());
             if e.mem.u32(value.addr()) == 0 {
@@ -7791,9 +7812,10 @@ pub fn fn_00551890(e: &mut Engine, this: Ptr<TESObjectCELL>, time: f32, large_on
                 ];
                 for (i, byte) in bytes.iter().enumerate() {
                     let at = color.addr() + 4 * i as u32;
-                    let old = e.mem.f32(at);
-                    e.mem
-                        .set_f32(at, ((*byte as f64 * factor as f64) * old as f64) as f32);
+                    // `FILD` the byte, `FMUL` the factor, `FMUL` the colour, `FSTP` a float.
+                    let channel = x87_mul(f64::from(*byte), x87_m32(factor.to_bits()));
+                    let old = x87_m32(e.mem.u32(at));
+                    e.mem.set_u32(at, x87_store32(x87_mul(channel, old)));
                 }
                 let light = e.call(REFERENCE_LIGHT_SLOT, &args![reference]).u32();
                 if light != 0

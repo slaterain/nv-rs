@@ -2776,7 +2776,7 @@ pub fn bgssaveloadgame_add_change(
     flags: u32,
     force: bool,
 ) {
-    if fn_0084a620(e, this, form, force) {
+    if e.call(0x0084_a620, &args![this, form, force]).bool() {
         let id = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, form));
         let changes = e.get(this, BGSSaveLoadGame::pChangesMap);
         e.call(CHANGES_MAP_ADD_FLAGS, &args![changes, id, flags]);

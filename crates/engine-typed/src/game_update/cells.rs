@@ -2,8 +2,9 @@
 //! is done in place and what stays by address.
 
 use super::{
-    form_type, grid_side, grid_slot, grids_to_load, node_item, node_next, ref_3d, CELL_LOADED,
-    CELL_LOADED_DATA, CELL_REFERENCES, CELL_STATE, FAMILY, TES_GRID, TES_INTERIOR_CELL,
+    cell_frame, form_type, grid_side, grid_slot, grids_to_load, node_item, node_next, ref_3d,
+    CELL_LOADED, CELL_LOADED_DATA, CELL_REFERENCES, CELL_STATE, FAMILY, TES_GRID,
+    TES_INTERIOR_CELL,
 };
 use crate::{cell_refs, dispatch, multibound, pathing};
 use engine_core::ptr::Ptr;
@@ -21,6 +22,8 @@ const MAP_NEXT: u32 = 0x006b_7f20;
 /// A reference's slots: the animation update (0x1e0), the sound exclusion pair (0x21c, 0x22c) and
 /// its position (0x1f4); a node's update (0xc0); the exterior world's step (0xc4).
 const SLOT_ANIMATE: u32 = 0x1e0;
+/// `TESObjectREFR`'s body of the animation update slot (`00567050`), answered as its typed call.
+const REFERENCE_ANIMATION_STEP: u32 = 0x0056_7050;
 const SLOT_HAS_SOUND_EXCLUSION: u32 = 0x21c;
 const SLOT_SOUND_EXCLUDED: u32 = 0x22c;
 const SLOT_POSITION: u32 = 0x1f4;
@@ -60,11 +63,9 @@ const FORM_SOUND_CHANCE: u32 = 0x68;
 const FORM_SOUND_RANGE: u32 = 0x45;
 const FORM_ID: u32 = 0xc;
 const SOUND_HOLDER: u32 = 0x1c;
-/// The grid's two border toggles and the cell's per-frame update of its 3D (`ret 8(cell, time,
-/// hidden)`: it holds xNVSE's `OnCellRefsLoaded` site, so by address).
+/// The grid's two border toggles.
 const BORDER_TOGGLE_A: u32 = 0x011c_642c;
 const BORDER_TOGGLE_B: u32 = 0x011c_642d;
-const CELL_UPDATE_3D: u32 = 0x0055_1890;
 /// The update record (`thiscall(record, time, a, b)`, 12 bytes), the cell's node (`005497a0`) and an
 /// animated node's owner (`009611e0`).
 const UPDATE_RECORD_CONSTRUCT: u32 = 0x0043_d410;
@@ -197,7 +198,7 @@ pub fn grid_ref_sounds(e: &mut Engine, this: u32) {
 // Typed from 00553820
 /// A loaded cell's animations (`thiscall(cell)`): with loaded data, every reference of the animated
 /// reference map that is not an actor and has a base form whose type is not 0x25 runs its slot
-/// 0x1e0.
+/// 0x1e0 (`TESObjectREFR`'s body, [`cell_frame::reference_animation_step`], as its typed call).
 pub fn cell_animations(e: &mut Engine, this: u32) {
     if !typed_call!(FAMILY, 0x0045_0ff0, cell_is_loaded(e, this)) {
         return;
@@ -212,7 +213,15 @@ pub fn cell_animations(e: &mut Engine, this: u32) {
         }
         let base = e.mem.u32(reference.wrapping_add(0x20));
         if base != 0 && form_type(e, base) != FORM_TYPE_SKIPPED {
-            e.vcall(reference, SLOT_ANIMATE, &args![]);
+            if crate::slot_target(e, reference, SLOT_ANIMATE) == REFERENCE_ANIMATION_STEP {
+                typed_call!(
+                    FAMILY,
+                    0x0056_7050,
+                    cell_frame::reference_animation_step(e, reference)
+                );
+            } else {
+                e.vcall(reference, SLOT_ANIMATE, &args![]);
+            }
         }
     });
 }
@@ -368,7 +377,7 @@ fn flip(e: &mut Engine, toggle: u32) -> bool {
 // Typed from 004ba9a0
 /// The grid's managed nodes' step (`thiscall(grid, time)`): the exterior world's call
 /// ([`exterior_world_step`]), then the first border toggle flips and every filled slot's cell runs
-/// its per-frame update of its 3D (`00551890(cell, time, hidden)`, by address), `hidden` being the
+/// its per-frame update of its 3D ([`cell_frame::cell_update_3d`]), `hidden` being the
 /// opposite of the border pattern for the slot. The exe hands both callees the time through the
 /// x87 (`FLD` / `FSTP`), so a signalling NaN arrives quiet.
 pub fn grid_managed_nodes(e: &mut Engine, this: u32, time: f32) {
@@ -384,7 +393,11 @@ pub fn grid_managed_nodes(e: &mut Engine, this: u32, time: f32) {
             let slot = grid_slot(e, this, x, y);
             let cell = e.mem.u32(slot);
             if cell != 0 {
-                e.call(CELL_UPDATE_3D, &args![cell, time, u32::from(hidden)]);
+                typed_call!(
+                    FAMILY,
+                    0x0055_1890,
+                    cell_frame::cell_update_3d(e, cell, time, u8::from(hidden))
+                );
             }
         }
     }

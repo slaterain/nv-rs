@@ -159,9 +159,12 @@ pub fn fn_0087aa90(e: &mut Engine, this: Ptr<TaskQueueInterface>) {
 // Translated from 0087abb0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Packs tag 0x06 and dispatches the task.
 pub fn fn_0087abb0(e: &mut Engine, this: Ptr<TaskQueueInterface>, argument_1: Ptr) {
-    with_task(e, this, 0x6, |e, task| {
+    // `QueueIfActive` by address, as the typed code calls it.
+    e.with_stack(0x20, |e, task| {
+        e.mem.set_u32(task.addr(), 0x6);
         e.mem.set_u32(task.addr() + 4, argument_1.addr());
         e.call(0x0040_f6e0, &args![argument_1]);
+        e.call(0x0087_d160, &args![this, task]);
     });
 }
 
@@ -1804,7 +1807,15 @@ mod tests {
         let mut words = vec![this.addr()];
         words.extend_from_slice(arguments);
         e.call(address, &words);
-        let log = e.call_log.take().unwrap();
+        // `0087abb0` calls `QueueIfActive` (`0087d160`) by address, the exe's CALL there; the others
+        // call its translation directly: the log is compared without that call.
+        let log: Vec<_> = e
+            .call_log
+            .take()
+            .unwrap()
+            .into_iter()
+            .filter(|(a, _)| *a != 0x0087_d160)
+            .collect();
         assert_eq!(log.len(), before.len() + 3);
         assert_eq!(&log[1..log.len() - 2], before);
         assert_eq!(log[log.len() - 2].0, 0x0044ddc0);

@@ -109,7 +109,7 @@ pub fn fn_00407600(e: &mut Engine, this: Ptr, source: Ptr) {
     for pair in &COPIED_WORDS[4..] {
         copy_word(e, this, setting, *pair);
     }
-    if fn_004077c0(e, this) {
+    if e.call(0x0040_77c0, &args![this]).bool() {
         return;
     }
     if typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, this)) != 0 {
