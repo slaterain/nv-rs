@@ -89,7 +89,8 @@ the original's own code and recordings of the original game. Judge it by how it 
 ## Get involved
 
 - **Play and report:** try it and [open an issue](https://github.com/slaterain/nv-rs/issues)
-  for anything that differs from the original.
+  for anything that differs from the original. [Reporting bugs](CONTRIBUTING.md#reporting-bugs) is the short
+  guide: get a build running, what to write down, and what to leave out.
 - **Contribute:** read [CONTRIBUTING.md](CONTRIBUTING.md) (and point your agent at it), say
   in an issue what you'd like to work on, then open a small pull request.
 - **Chat** on the project's [Discord](https://discord.gg/pn5kjZJJxx).
