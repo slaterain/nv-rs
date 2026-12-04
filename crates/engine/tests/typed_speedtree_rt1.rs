@@ -25,11 +25,16 @@ const FILE_FINDER: u32 = 0x00af_df20;
 const PARSE_HEADER: u32 = 0x00b2_b550;
 const PARSE_INT: u32 = 0x00b3_ed80;
 const PARSE_FLOAT: u32 = 0x00b3_ed20;
+const WIND_TIME: u32 = 0x011f_8d80;
+const LEAF_FREQUENCY_SCALE: u32 = 0x010a_5784;
+const LEAF_THROW_SCALE: u32 = 0x010a_5788;
 
 const ROUNDING_BY_THREAD: [u16; 2] = [MAIN_THREAD, OTHER_THREADS];
 const SIGNALING_NAN: u32 = 0x7f91_2345;
 const ONE: u32 = 0x3f80_0000;
 const HALF: u32 = 0x3f00_0000;
+const THIRD: u32 = 0x3eaa_aaab;
+const TENTH: u32 = 0x3dcc_cccd;
 
 fn ret(eax: u32) -> Ret {
     Ret {
@@ -98,6 +103,8 @@ fn world(e: &mut Engine) {
     e.mem.set_f32(0x010a_4d88, 0.3);
     e.mem.set_f32(0x011a_d11c, 15.0);
     e.mem.set_f32(0x011a_d120, 45.0);
+    e.mem.set_f32(LEAF_FREQUENCY_SCALE, 8.0);
+    e.mem.set_f32(LEAF_THROW_SCALE, 180.0);
     e.mem.set_u32(ERROR + 0x18, 15);
     e.mem.set_u16(MATRIX_COUNT, 4);
     e.register_double(ALLOCATE, |e, a| ret(e.mem.alloc(a[1].max(1))));
@@ -183,17 +190,6 @@ fn set_computed(e: &mut Engine, tree: Ptr<Tree>, value: u32) {
     e.set(tree, Tree::m_bTreeComputed, value.to_le_bytes()[0]);
 }
 
-fn iterator_world(e: &mut Engine) {
-    e.register_double(0x00b1_0430, |e, a| {
-        let proxy = e.mem.u32(a[2]);
-        words(e, a[0], &[proxy, a[1]]);
-        ret(a[0])
-    });
-    e.register_double(0x00b0_eca0, |e, a| {
-        ret(u32::from(e.mem.u32(a[0] + 4) == e.mem.u32(a[1] + 4)))
-    });
-}
-
 fn vector(e: &mut Engine, base: u32, data: u32, bytes: u32) {
     let proxy = block(e, 8, &[base]);
     e.mem.set_u32(base, proxy);
@@ -277,7 +273,6 @@ fn compute_world(e: &mut Engine, extents: [u32; 6]) {
             0x00b2_af80,
             0x00b1_8fd0,
             0x00b3_cf40,
-            0x00b3_7510,
             0x00b2_8480,
             0x00b2_8720,
             0x00b1_c6d0,
@@ -296,7 +291,6 @@ fn compute_world(e: &mut Engine, extents: [u32; 6]) {
         words(e, a[1] + 0x18, &extents[3..]);
         Ret::default()
     });
-    iterator_world(e);
 }
 
 fn shapes(e: &mut Engine, types: &[u32], dimensions: [u32; 3]) -> u32 {
@@ -333,6 +327,11 @@ fn compute() {
             let engine = e.get(tree, Tree::m_pEngine).addr();
             words(e, engine + 0xb0, &[0x1000, 0x10a8]);
             e.mem.set_u32(engine + 0xd8, 0x1234_0007);
+            // The wind info `00b37510` reads: leaf factors at `+0x10c` and the strength at
+            // `+0x124`. The leaf throw, 180 * (1/3) * (1/3), rounds to 0x41a0_0000 at 24 bits
+            // and 0x41a0_0001 at 53.
+            words(e, engine + 0x10c, &[THIRD, TENTH]);
+            e.mem.set_u32(engine + 0x124, THIRD);
             e.mem.set_u32(tree.addr() + 0x24, SIGNALING_NAN);
             set_computed(e, tree, u32::from(mode == 4));
             let matrix = match mode {
@@ -378,7 +377,6 @@ fn transform_collision_shapes() {
     .inputs(&[Input::Flag, Input::Of(&[0, 1])])
     .setup(|e, c| {
         world(e);
-        iterator_world(e);
         let kinds: &[u32] = if c.word(0) == 0 { &[] } else { &[0, 1, 2, 3] };
         let last = if c.word(1) == 0 { ONE } else { SIGNALING_NAN };
         let shape = shapes(e, kinds, [0x0080_0001, 0x7fc0_0001, last]);
@@ -838,7 +836,6 @@ fn get_camera() {
 }
 
 fn tree_list(e: &mut Engine, trees: &[Ptr<Tree>]) {
-    iterator_world(e);
     stubs(e, &[0x00fd_f05c, 0x00fd_f100, 0x00b2_7820]);
     let trees: Vec<_> = trees.iter().map(|t| t.addr()).collect();
     let size = 4 * u32::try_from(trees.len()).unwrap();
@@ -1141,8 +1138,11 @@ fn set_wind_strength() {
                     u32::from(mode != 0),
                     u32::from(mode == 1),
                     u32::from(mode == 2),
+                    THIRD,
+                    THIRD,
                 ],
             );
+            e.mem.set_f32(WIND_TIME, 1.7);
             if mode == 3 {
                 e.set(t, Tree::m_pBranchGeometry, Ptr::NULL);
                 e.set(t, Tree::m_pFrondGeometry, Ptr::NULL);
@@ -1153,9 +1153,6 @@ fn set_wind_strength() {
                     e.mem.set_u8(geom.addr() + 0x12, 0x7f);
                 }
             }
-            e.register_double(0x00b3_7470, |_, a| {
-                float_ret(f64::from(f32::from_bits(a[2])))
-            });
             stub(e, 0x00b2_7820, 0);
             vec![
                 c.f32(1).to_bits(),
@@ -1194,13 +1191,16 @@ fn cpu_leaf_wind_skips_the_rocking_flag() {
         speedtreert::set_wind_strength(Ptr<Tree>, f32, f32, f32) -> f32
     ))
     .object_case(&[], |e, t, _| {
+        // The wind engine `00b37470` updates lies over the tree, its `+4` (the strength it
+        // stores) on the tree's `m_pWindEngine`. The strength is the address of a second wind
+        // engine whose leaf method (`+0x10`, 1) ends a page: the reads after the update find
+        // that one, and its rocking flag (`+0x14`) is unmapped.
         e.map(0x030f_0000, 0x1000);
-        let wind = 0x030f_0fec;
-        e.mem.set_u32(wind + 0x10, 1);
-        e.set(t, Tree::m_pWindEngine, Ptr::new(wind));
-        e.register_double(0x00b3_7470, |_, _| float_ret(0.5));
+        let after = 0x030f_0fec;
+        e.mem.set_u32(after + 0x10, 1);
+        e.set(t, Tree::m_pWindEngine, Ptr::new(t.addr() + 0x0c));
         stub(e, 0x00b2_7820, 0);
-        vec![ONE, 0, 0]
+        vec![after, 0, 0]
     })
     .run()
     .assert_same();
