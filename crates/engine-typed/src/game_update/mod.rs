@@ -58,6 +58,16 @@
 //!   reference's action flags (`00572d30`, `00572db0`), the menu mode's condition (`0059c380`)
 //!   and the command record lookup the runner asks for every command line (`005b1120`). The
 //!   runner answers the table's word in place when it holds one of these handlers.
+//! - [`cell_frame`]: the cell's per-frame update of its 3D (`00551890`), which the grid's managed-node
+//!   step runs for every loaded cell every frame, with the fade in, terrain, emittance and queueing
+//!   steps it takes (`005495a0`, `00557aa0`, `00557d10`, `00586170`, `00586390`, `00929260`,
+//!   `004543c0`, `005524f0`, `0087aad0`, `0087abb0`, `005725f0`, `00569580`, `004bc2e0`, `004bc2c0`,
+//!   the sky's instance `0046dd00`), and the references' animation step (`00567050`), which the
+//!   cell's half of `TES::RunAnimations` runs for every reference, with the controller manager's
+//!   finished sequences (`005672c0`, `0047b220`, `0047aa40`, `0047aa60`, `00495d20`, `00578a30`).
+//! - [`changes`]: the change flags every reference's change mark reaches (`BGSSaveLoadGame::AddChange`
+//!   `0084a690`, its test `0084a620` with `00570f00`, `00570f40`, `00462480`, `004077c0`, the changes
+//!   map's `008457b0` and `00841100`).
 //!
 //! **Native.** The exe's order of work and every call that does work stay the exe's. The folded
 //! getters the exe calls for a field are read in place: `TES::GetInteriorCell` (`005f36f0`, the
@@ -83,15 +93,15 @@
 //!
 //! What stays by address: the script pass itself (`00455490`, by every caller and not registered:
 //! a script or frame function may override it) and `Script::Run` (`005ac1e0`), both in
-//! `overridable.tsv`; the cell's per-frame update of its 3D (`00551890`: it
-//! holds xNVSE's `OnCellRefsLoaded` site, so it stays out of this default-on family); the menu mode
+//! `overridable.tsv`; the menu mode
 //! test, the inventory changes' getter (which may make them), the scratch reference's setters, the
 //! memory context's entry and exit, the list removals, the sounds, the maps' iteration and every
 //! function of the engine below.
 //!
 //! **JIP LN NVSE and the other extenders.** None of them wraps one of these functions. One seam
 //! lies inside one: xNVSE's `OnRemoveIMOD` at the removal of an instance that ran out (`0086fe75`,
-//! in `0086fd90`), whose `e.site` the typed body keeps at the same point.
+//! in `0086fd90`), whose `e.site` the typed body keeps at the same point, and xNVSE's
+//! `OnCellRefsLoaded` at the cell update's first call (`005518a5`, in `00551890`), kept the same way.
 //! `TES::UpdateCurrentGridCell` (`00452580`, JIP's mini map seam at `00452737`) stays by address.
 //! xNVSE and JIP call `Script::Run` (`005ac1e0`) by address. JIP's animated-lights hook (H12) wraps
 //! the two call sites of `TES::RunAnimations` (`008c7c4e`, `008c7e18`) and calls `00455640` by
@@ -117,7 +127,9 @@ use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, typed_call, AbiFn, Engine};
 
 pub mod aim;
+pub mod cell_frame;
 pub mod cells;
+pub mod changes;
 pub mod controls;
 pub mod frame;
 pub mod image_space;
@@ -350,6 +362,40 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0057_2db0, script_blocks::clear_action(u32, u32)),
         entry!(0x0059_c380, script_blocks::menu_mode_condition(u32, u32, u32, u32) -> bool),
         entry!(0x005b_1120, script_blocks::function_definition(i32) -> u32),
+        entry!(0x0055_1890, cell_frame::cell_update_3d(u32, f32, u8)),
+        entry!(0x0054_95a0, cell_frame::cell_distant_loaded(u32) -> bool),
+        entry!(0x0055_7aa0, cell_frame::cell_start_fade_in(u32)),
+        entry!(0x0055_7d10, cell_frame::cell_state_set(u32) -> bool),
+        entry!(0x0058_6170, cell_frame::world_terrain_manager(u32) -> u32),
+        entry!(0x0058_6390, cell_frame::world_parent_for(u32, i32) -> u32),
+        entry!(0x0092_9260, cell_frame::terrain_set_flag(u32, u8)),
+        entry!(0x0045_43c0, cell_frame::cell_havok_world(u32) -> u32),
+        entry!(0x0055_24f0, cell_frame::queue_pending(u32)),
+        entry!(0x0087_aad0, cell_frame::queue_update(u32, u32)),
+        entry!(0x0087_abb0, cell_frame::queue_second(u32, u32)),
+        entry!(0x0057_25f0, cell_frame::reference_light(u32) -> u32),
+        entry!(0x0056_9580, cell_frame::reference_emittance_source(u32) -> u32),
+        entry!(0x004b_c2e0, cell_frame::light_set_color(u32, u32)),
+        entry!(0x004b_c2c0, cell_frame::light_bump_revision(u32)),
+        entry!(0x0046_dd00, cell_frame::sky_instance() -> u32),
+        entry!(0x0056_7050, cell_frame::reference_animation_step(u32)),
+        entry!(0x0056_72c0, cell_frame::reference_end_sequence(u32, u32)),
+        entry!(0x0047_b220, cell_frame::manager_finish_sequence(u32, u32, f32)),
+        entry!(0x0047_aa40, cell_frame::manager_set_active(u32, u8)),
+        entry!(0x0047_aa60, cell_frame::flags_set(u32, u8, u16)),
+        entry!(0x0049_5d20, cell_frame::manager_sequence_at(u32, u32) -> u32),
+        entry!(
+            0x0057_8a30,
+            cell_frame::reference_set_last_finished_sequence(u32, u32)
+        ),
+        entry!(0x0084_a690, changes::add_change(u32, u32, u32, bool)),
+        entry!(0x0084_a620, changes::change_recorded(u32, u32, bool) -> bool),
+        entry!(0x0084_57b0, changes::add_change_flags(u32, u32, u32)),
+        entry!(0x0084_1100, changes::or_bits(u32, u32)),
+        entry!(0x0057_0f00, changes::game_recording(u32) -> bool),
+        entry!(0x0057_0f40, changes::flag_244_clear(u32) -> bool),
+        entry!(0x0046_2480, changes::thread_not_loading(u32) -> bool),
+        entry!(0x0040_77c0, changes::form_temporary(u32) -> bool),
     ]
 }
 

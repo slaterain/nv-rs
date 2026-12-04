@@ -6805,7 +6805,7 @@ pub fn animation_clear_blend_interps(e: &mut Engine, this: Ptr<Animation>) {
     let count = e.call(0x0049_5d00, &args![manager]).u32();
     for index in 0..count {
         let manager = manager_of(e, this);
-        let sequence = ni_controller_manager_get_sequence_at(e, manager, index);
+        let sequence = e.call(0x0049_5d20, &args![manager, index]).ptr::<()>();
         let cast = e
             .call(DYNAMIC_CAST, &args![RTTI_ANIM_GROUP_SEQUENCE, sequence])
             .u32();
@@ -6913,7 +6913,7 @@ pub fn animation_reload_targets(e: &mut Engine, this: Ptr<Animation>, retarget: 
             break;
         }
         let manager = manager_of(e, this);
-        let sequence = ni_controller_manager_get_sequence_at(e, manager, index);
+        let sequence = e.call(0x0049_5d20, &args![manager, index]).ptr::<()>();
         if !sequence.is_null()
             && typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, sequence)) > largest
         {
@@ -6928,7 +6928,7 @@ pub fn animation_reload_targets(e: &mut Engine, this: Ptr<Animation>, retarget: 
             break;
         }
         let manager = manager_of(e, this);
-        let sequence = ni_controller_manager_get_sequence_at(e, manager, index).addr();
+        let sequence = e.call(0x0049_5d20, &args![manager, index]).u32();
         if sequence != 0 {
             if retarget != 0 {
                 let root = ni_pointer_get(e, a + Animation::pAnimRoot.off);

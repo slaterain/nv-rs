@@ -3020,7 +3020,7 @@ pub fn tes_data_handler_unload_cell(e: &mut Engine, _this: Ptr<TESDataHandler>, 
 /// `flag` is 0, cleared otherwise. Returns what `00462480` said before the
 /// change. `this` is only passed on to `00462480`, which does not read it.
 pub fn fn_004623f0(e: &mut Engine, this: Ptr, flag: u8) -> u8 {
-    let before = fn_00462480(e, this);
+    let before = e.call(0x0046_2480, &args![this]).bool();
     let word = e.tls() + TLS_FLAG_WORD;
     let value = e.mem.u32(word);
     let value = if flag == 0 { value | 1 } else { value & !1 };
@@ -8482,7 +8482,7 @@ pub fn tes_data_handler_generate_default_objects(e: &mut Engine, this: Ptr<TESDa
         Some(CLIMATE_MAKE_DEFAULT),
         CLIMATE_LIST_ACCESSOR,
     );
-    let sky = sky_get_instance(e);
+    let sky = e.call(0x0046_dd00, &args![]).u32();
     e.call(SKY_SET_CURRENT_CLIMATE, &args![sky, 0u32, 1u32]);
     make_simple_form(
         e,

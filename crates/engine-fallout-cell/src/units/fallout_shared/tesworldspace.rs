@@ -2296,7 +2296,7 @@ pub fn tes_world_space_get_terrain_manager(e: &mut Engine, this: Ptr<TESWorldSpa
         let parent = e
             .call(PARENT_FOR, &args![this, 1u32])
             .ptr::<TESWorldSpace>();
-        tes_world_space_get_terrain_manager(e, parent)
+        e.call(0x0058_6170, &args![parent]).ptr()
     } else {
         e.get(this, TESWorldSpace::pTerrainManager)
     }
@@ -2450,7 +2450,7 @@ fn cell_key(e: &mut Engine, cell: u32) -> u32 {
 /// `which` (`00586340`), else 0. Without a parent: 0 as well.
 pub fn fn_00586390(e: &mut Engine, this: Ptr<TESWorldSpace>, which: i32) -> Ptr {
     let parent = e.get(this, TESWorldSpace::pParentWorld);
-    if !parent.is_null() && !fn_00586340(e, this, which) {
+    if !parent.is_null() && !e.call(0x0058_6340, &args![this, which]).bool() {
         return Ptr::new(0);
     }
     e.get(this, TESWorldSpace::pParentWorld)
@@ -2470,9 +2470,13 @@ pub fn fn_005863d0(e: &mut Engine, this: Ptr<TESWorldSpace>, parent: Ptr) {
 /// `TESWorldSpace::GetWorldMapData` (Xbox PDB): the parent world space's
 /// `WORLD_MAP_DATA` when this one uses the parent's value 2, else its own.
 pub fn tes_world_space_get_world_map_data(e: &mut Engine, this: Ptr<TESWorldSpace>) -> Ptr {
-    let parent = fn_00586390(e, this, 2);
+    let parent = e
+        .call(PARENT_FOR, &args![this, 2u32])
+        .ptr::<TESWorldSpace>();
     if !parent.is_null() {
-        let parent = fn_00586390(e, this, 2);
+        let parent = e
+            .call(PARENT_FOR, &args![this, 2u32])
+            .ptr::<TESWorldSpace>();
         tes_world_space_get_world_map_data(e, parent.cast())
     } else {
         this.at(TESWorldSpace::WorldMapData).cast()
@@ -2484,9 +2488,14 @@ pub fn tes_world_space_get_world_map_data(e: &mut Engine, this: Ptr<TESWorldSpac
 /// of the parent world space when this one uses the parent's value 2, else
 /// of this one (`00408da0`, an empty text when there is none).
 pub fn fn_00586440(e: &mut Engine, this: Ptr<TESWorldSpace>) -> Ptr {
-    let parent = fn_00586390(e, this, 2);
+    let parent = e
+        .call(PARENT_FOR, &args![this, 2u32])
+        .ptr::<TESWorldSpace>();
     let holder = if !parent.is_null() {
-        fn_00586390(e, this, 2).addr() + 0x24
+        e.call(PARENT_FOR, &args![this, 2u32])
+            .ptr::<TESWorldSpace>()
+            .addr()
+            + 0x24
     } else {
         this.addr() + 0x24
     };
@@ -3418,8 +3427,15 @@ fn build_world_list(
     recurse: fn(&mut Engine, Ptr<TESWorldSpace>, u8) -> Ptr,
     fill: fn(&mut Engine, Ptr<TESWorldSpace>, Ptr),
 ) -> Ptr {
-    if !fn_00586390(e, this, 2).is_null() && all == 0 {
-        let parent = fn_00586390(e, this, 2);
+    if !e
+        .call(PARENT_FOR, &args![this, 2u32])
+        .ptr::<TESWorldSpace>()
+        .is_null()
+        && all == 0
+    {
+        let parent = e
+            .call(PARENT_FOR, &args![this, 2u32])
+            .ptr::<TESWorldSpace>();
         return recurse(e, parent.cast(), 0);
     }
     let list = Ptr::new(new_list(e));
@@ -3429,7 +3445,7 @@ fn build_world_list(
         let mut node = e.call(DATA_HANDLER_WORLD_LIST, &args![handler]).u32();
         while node != 0 {
             let world = list_item(e, node);
-            if world != 0 && fn_00586390(e, Ptr::new(world), 2).addr() == this.addr() {
+            if world != 0 && e.call(PARENT_FOR, &args![world, 2u32]).u32() == this.addr() {
                 fill(e, Ptr::new(world), list);
             }
             node = list_next(e, node);

@@ -378,7 +378,7 @@ pub fn bgs_open_close_form_handle_activate(
                 }
             }
         }
-        fn_0047aa40(e, Ptr::new(manager), 1);
+        e.call(0x0047_aa40, &args![manager, 1u8]);
         fn_0047aab0(e, Ptr::new(manager), sequence, 0, 0, 1.0, 0.0, 0);
         let time = minus_flt_max(e);
         e.call(SEQUENCE_SET_TIME, &args![sequence, time]);
@@ -444,7 +444,7 @@ pub fn bgs_open_close_form_handle_activate(
 /// Unnamed in the engine map (`thiscall`, one byte, `RET 4`): `0047aa60`
 /// with `set` and the mask 8.
 pub fn fn_0047aa40(e: &mut Engine, this: Ptr, set: u8) {
-    fn_0047aa60(e, this, set, 8);
+    e.call(0x0047_aa60, &args![this, set, 8u16]);
 }
 
 // Translated from 0047aa60 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -654,21 +654,21 @@ pub fn bgs_open_close_form_set_open_state(
                 (close_sequence, open_sequence)
             };
             let manager = Ptr::new(manager);
-            fn_0047aa40(e, manager, 1);
+            e.call(0x0047_aa40, &args![manager, 1u8]);
             if immediate != 0 {
                 let list = e.call(EXTRA_DATA_LIST, &args![reference]).u32();
                 e.call(SET_RAG_DOLL_DATA, &args![list, 0u32]);
-                fn_0047b220(e, manager, Ptr::new(target), 0.0);
+                e.call(0x0047_b220, &args![manager, target, 0.0f32]);
                 fn_0047aab0(e, manager, other, 0, 0, 1.0, 0.0, 0);
                 restart_sequence(e, reference, other);
-                fn_0047b220(e, manager, Ptr::new(other), 0.0);
+                e.call(0x0047_b220, &args![manager, other, 0.0f32]);
                 let holder = e.call(SEQUENCE_NAME, &args![target]).u32();
                 let name = e.call(NAME_STRING, &args![holder]).u32();
                 e.call(SET_LAST_FINISHED_SEQUENCE, &args![reference, name]);
                 let node = reference_3d(e, reference);
                 e.call(HAVOK_RESET_SIM, &args![node, 1u32]);
             } else {
-                fn_0047b220(e, manager, Ptr::new(other), 0.0);
+                e.call(0x0047_b220, &args![manager, other, 0.0f32]);
                 fn_0047aab0(e, manager, target, 0, 0, 1.0, 0.0, 0);
                 restart_sequence(e, reference, target);
             }
