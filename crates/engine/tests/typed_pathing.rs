@@ -31633,7 +31633,9 @@ fn drain_add_queue() {
             let slot = e.mem.alloc(4);
             e.mem.set_u32(slot, obstacle);
             e.mem.set_u32(OM_CELL_PREPARED, slot);
-            vec![obstacle_manager(e, 0)]
+            let manager = obstacle_manager(e, 0);
+            queue_values_at(e, manager + 0x60, case.word(0), e.mem.u32(OM_POP));
+            vec![manager]
         })
         .run()
         .assert_same();
@@ -31652,6 +31654,26 @@ fn moved_setup(e: &mut Engine, pos_x: u32) -> (u32, u32) {
     (rigid, data)
 }
 
+/// A queue in place at `q` with `count` values to pop, each `value`: the queue's head node
+/// chained through `count` successors, the tail on the last, and the thread interface in
+/// [`OM_CELL_IFACE`] owning `q`.
+fn queue_values_at(e: &mut Engine, q: u32, count: u32, value: u32) {
+    om_queue_at(e, q);
+    let interface = e.mem.alloc(0x14);
+    let slots = e.mem.alloc(8);
+    e.mem.set_u32(interface + 4, slots);
+    e.mem.set_u32(interface + 8, slots + 4);
+    e.mem.set_u32(OM_CELL_IFACE, interface);
+    let mut node = e.mem.u32(q + 4);
+    for _ in 0..count {
+        let next = e.mem.alloc(8);
+        e.mem.set_u32(next + 4, value);
+        e.mem.set_u32(node, next);
+        node = next;
+    }
+    e.mem.set_u32(q + 8, node);
+}
+
 #[test]
 fn drain_remove_queue() {
     Diff::new(entry!(
@@ -31667,7 +31689,9 @@ fn drain_remove_queue() {
         e.mem.set_u32(OM_CELL_MAP, case.word(1));
         e.mem.set_u32(OM_CELL_OVERLAP, 1);
         let (_rigid, _slot) = moved_setup(e, case.word(2));
-        vec![obstacle_manager(e, 0)]
+        let manager = obstacle_manager(e, 0);
+        queue_values_at(e, manager + 0xa0, case.word(0), e.mem.u32(OM_POP));
+        vec![manager]
     })
     .run()
     .assert_same();
@@ -31730,7 +31754,6 @@ fn hand_tasks_on() {
         .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1])])
         .setup(|e, case| {
             batch24c_stubs(e);
-            e.mem.set_u32(OM_FIRST, case.word(0));
             e.mem.set_u8(0x011d_71a4, case.word(1) as u8);
             e.mem.set_u32(OM_TASK_KEY, 0x99);
             let task = e.mem.alloc(0x10);
@@ -31738,7 +31761,27 @@ fn hand_tasks_on() {
             e.mem.set_u32(vt + 8, VT_FN);
             e.mem.set_u32(task, vt);
             e.mem.set_u32(OM_TASK, task);
-            vec![obstacle_manager(e, 0)]
+            let manager = obstacle_manager(e, 0);
+            // The task map's one entry: a null next, the key and the task.
+            let entry = e.mem.alloc(0xc);
+            e.mem.set_u32(entry, 0);
+            e.mem.set_u32(entry + 4, e.mem.u32(OM_TASK_KEY));
+            e.mem.set_u32(entry + 8, task);
+            // The map's vtable: bucket-of-key answers 0, bucket count is 0, so the walk ends.
+            let map_vt = e.mem.alloc(8);
+            e.mem.set_u32(map_vt + 4, VT_NULL);
+            e.mem.set_u32(manager + 0x12c, map_vt);
+            e.mem.set_u32(manager + 0x12c + 4, 0);
+            e.mem
+                .set_u32(OM_FIRST, if case.word(0) != 0 { entry } else { 0 });
+            // The tasklet manager at 0x1234: running, group-add slot takes the task.
+            e.map(0x1000, 0x1000);
+            let manager_vt = vtable(e);
+            e.register(VT_FN + 0x18, |_, _| ret(1));
+            e.mem.set_u32(0x1234, manager_vt);
+            e.mem.set_u8(0x1234 + 4, 1);
+            e.mem.set_u32(manager + 0x128, 0x5678);
+            vec![manager]
         })
         .run()
         .assert_same();
