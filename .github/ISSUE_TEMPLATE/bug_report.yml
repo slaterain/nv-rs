@@ -19,8 +19,8 @@ body:
     id: build_profile
     attributes:
       label: Build profile
-      description: The profile you ran, e.g. `cargo build --profile play -p nv-viewer` (play), `cargo build --release -p nv-viewer` (release), or the release download.
-      placeholder: e.g. play, release, or release download
+      description: For a download, copy the profile from BUILD.txt. For a source build, give the Cargo profile you used.
+      placeholder: e.g. play
     validations:
       required: false
   - type: input
