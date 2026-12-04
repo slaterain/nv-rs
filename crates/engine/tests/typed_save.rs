@@ -640,9 +640,10 @@ mod references_map_tests {
     const ITEM_DELETE: u32 = 0x006b_8310;
     const MAP_REMOVE_ALL: u32 = 0x0043_8af0;
     const FREE: u32 = 0x00aa_10f0;
+    const OPERATOR_DELETE: u32 = 0x0040_1030;
 
     /// The allocator and `memset` the bucket tables call, the item's release and the destructors'
-    /// map-empty and free.
+    /// map-empty, free and `operator delete`.
     fn doubles(e: &mut Engine) {
         e.register(ALLOCATE, |e, a| Ret {
             eax: e.mem.alloc(a[0]),
@@ -657,6 +658,7 @@ mod references_map_tests {
         e.register(ITEM_DELETE, |_, _| Ret::default());
         e.register(MAP_REMOVE_ALL, |_, _| Ret::default());
         e.register(FREE, |_, _| Ret::default());
+        e.register(OPERATOR_DELETE, |_, _| Ret::default());
     }
 
     /// A 0x40-byte object whose word at +0xc starts as `pre`.
@@ -885,6 +887,109 @@ mod references_map_tests {
             .setup(destroy_words)
             .run()
             .assert_same();
+    }
+
+    /// (the object, the flags): the object's bucket-table word at +8 starts as the case's; bit 0 of
+    /// the flags makes the scalar deleting destructor delete it, the other bits don't.
+    fn scalar_delete_words(e: &mut Engine, case: &Case) -> Vec<u32> {
+        doubles(e);
+        let this = e.mem.alloc(0x10);
+        e.mem.set_u32(this + 8, case.word(0));
+        vec![this, case.word(1)]
+    }
+
+    /// The flags: none, bit 0, another bit, and bit 0 with another set.
+    const FLAGS: &[u32] = &[0, 1, 2, 3];
+
+    #[test]
+    fn delete_cell_numeric_id_array_map() {
+        Diff::new(entry!(
+            0x0085_2840,
+            references_map::delete_cell_numeric_id_array_map(Ptr<_>, u32) -> Ptr<_>
+        ))
+        .family(&save::SAVE)
+        .inputs(&[Input::Of(TABLES), Input::Of(FLAGS)])
+        .setup(scalar_delete_words)
+        .run()
+        .assert_same();
+    }
+
+    #[test]
+    fn delete_map_28() {
+        Diff::new(entry!(
+            0x0085_3030,
+            references_map::delete_map_28(Ptr<_>, u32) -> Ptr<_>
+        ))
+        .family(&save::SAVE)
+        .inputs(&[Input::Of(TABLES), Input::Of(FLAGS)])
+        .setup(scalar_delete_words)
+        .run()
+        .assert_same();
+    }
+
+    #[test]
+    fn delete_map_48() {
+        Diff::new(entry!(
+            0x0085_3060,
+            references_map::delete_map_48(Ptr<_>, u32) -> Ptr<_>
+        ))
+        .family(&save::SAVE)
+        .inputs(&[Input::Of(TABLES), Input::Of(FLAGS)])
+        .setup(scalar_delete_words)
+        .run()
+        .assert_same();
+    }
+
+    #[test]
+    fn delete_map_68() {
+        Diff::new(entry!(
+            0x0085_3090,
+            references_map::delete_map_68(Ptr<_>, u32) -> Ptr<_>
+        ))
+        .family(&save::SAVE)
+        .inputs(&[Input::Of(TABLES), Input::Of(FLAGS)])
+        .setup(scalar_delete_words)
+        .run()
+        .assert_same();
+    }
+
+    #[test]
+    fn delete_bucket_table_88() {
+        Diff::new(entry!(
+            0x0085_3470,
+            references_map::delete_bucket_table_88(Ptr<_>, u32) -> Ptr<_>
+        ))
+        .family(&save::SAVE)
+        .inputs(&[Input::Of(TABLES), Input::Of(FLAGS)])
+        .setup(scalar_delete_words)
+        .run()
+        .assert_same();
+    }
+
+    #[test]
+    fn delete_bucket_table_a8() {
+        Diff::new(entry!(
+            0x0085_34a0,
+            references_map::delete_bucket_table_a8(Ptr<_>, u32) -> Ptr<_>
+        ))
+        .family(&save::SAVE)
+        .inputs(&[Input::Of(TABLES), Input::Of(FLAGS)])
+        .setup(scalar_delete_words)
+        .run()
+        .assert_same();
+    }
+
+    #[test]
+    fn delete_bucket_table_c8() {
+        Diff::new(entry!(
+            0x0085_34d0,
+            references_map::delete_bucket_table_c8(Ptr<_>, u32) -> Ptr<_>
+        ))
+        .family(&save::SAVE)
+        .inputs(&[Input::Of(TABLES), Input::Of(FLAGS)])
+        .setup(scalar_delete_words)
+        .run()
+        .assert_same();
     }
 
     // ---- The references map's own destructors and the cell load ----

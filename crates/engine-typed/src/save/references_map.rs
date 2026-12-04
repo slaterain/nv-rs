@@ -261,6 +261,79 @@ pub fn destroy_references_map(e: &mut Engine, this: Ptr) {
     typed_call!(FAMILY, 0x0085_32e0, destroy_map_48(e, this));
 }
 
+/// `00401030` (cdecl: block): the game's `operator delete`.
+const OPERATOR_DELETE: u32 = 0x0040_1030;
+
+/// The scalar deleting destructors' end: `operator delete` when bit 0 of `flags` is set. Answers
+/// `this`.
+#[inline]
+fn free_when(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
+    if flags & 1 != 0 {
+        e.call(OPERATOR_DELETE, &args![this]);
+    }
+    this
+}
+
+// Typed from 00852840
+/// `BGSCellNumericIDArrayMap` scalar deleting destructor (engine map name; `RET 4`): `00852870`,
+/// then deleted on flag bit 0.
+pub fn delete_cell_numeric_id_array_map(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
+    typed_call!(
+        FAMILY,
+        0x0085_2870,
+        destroy_cell_numeric_id_array_map(e, this)
+    );
+    free_when(e, this, flags)
+}
+
+// Typed from 00853030
+/// Scalar deleting destructor (engine map: `NiTMap<unsigned int, BSSimpleArray<unsigned int,1024>*>`;
+/// `RET 4`): `008531b0`, then deleted on flag bit 0.
+pub fn delete_map_28(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
+    typed_call!(FAMILY, 0x0085_31b0, destroy_map_28(e, this));
+    free_when(e, this, flags)
+}
+
+// Typed from 00853060
+/// Scalar deleting destructor (engine map: `NiTPointerMap<unsigned int, unsigned int>`; `RET 4`):
+/// `008532e0`, then deleted on flag bit 0.
+pub fn delete_map_48(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
+    typed_call!(FAMILY, 0x0085_32e0, destroy_map_48(e, this));
+    free_when(e, this, flags)
+}
+
+// Typed from 00853090
+/// Scalar deleting destructor (engine map: `NiTPointerMap<unsigned int, BGSCellNumericIDArrayMap*>`;
+/// `RET 4`): `008533e0`, then deleted on flag bit 0.
+pub fn delete_map_68(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
+    typed_call!(FAMILY, 0x0085_33e0, destroy_map_68(e, this));
+    free_when(e, this, flags)
+}
+
+// Typed from 00853470
+/// Scalar deleting destructor of the `NiTMapBase` under `00853030` (engine map name; `RET 4`):
+/// `00853210`, then deleted on flag bit 0.
+pub fn delete_bucket_table_88(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
+    typed_call!(FAMILY, 0x0085_3210, destroy_bucket_table_88(e, this));
+    free_when(e, this, flags)
+}
+
+// Typed from 008534a0
+/// Scalar deleting destructor of the `NiTMapBase` under `00853060` (engine map name; `RET 4`):
+/// `00853340`, then deleted on flag bit 0.
+pub fn delete_bucket_table_a8(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
+    typed_call!(FAMILY, 0x0085_3340, destroy_bucket_table_a8(e, this));
+    free_when(e, this, flags)
+}
+
+// Typed from 008534d0
+/// Scalar deleting destructor of the `NiTMapBase` under `00853090` (engine map name; `RET 4`):
+/// `00853440`, then deleted on flag bit 0.
+pub fn delete_bucket_table_c8(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
+    typed_call!(FAMILY, 0x0085_3440, destroy_bucket_table_c8(e, this));
+    free_when(e, this, flags)
+}
+
 /// `00425fd0` (unnamed in the engine map): one word; whether the cell is an interior one.
 const CELL_IS_INTERIOR: u32 = 0x0042_5fd0;
 /// `00544c60` and `00544c30` (unnamed in the engine map): one word; the cell's Y and X grid words.

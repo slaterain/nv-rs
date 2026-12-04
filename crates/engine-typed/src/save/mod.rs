@@ -74,5 +74,12 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0085_2b60, references_map::clear_references_map(Ptr)),
         entry!(0x0085_2ae0, references_map::destroy_references_map(Ptr)),
         entry!(0x0085_2d20, references_map::load_references_for_cell(Ptr, Ptr, u32)),
+        entry!(0x0085_2840, references_map::delete_cell_numeric_id_array_map(Ptr, u32) -> Ptr),
+        entry!(0x0085_3030, references_map::delete_map_28(Ptr, u32) -> Ptr),
+        entry!(0x0085_3060, references_map::delete_map_48(Ptr, u32) -> Ptr),
+        entry!(0x0085_3090, references_map::delete_map_68(Ptr, u32) -> Ptr),
+        entry!(0x0085_3470, references_map::delete_bucket_table_88(Ptr, u32) -> Ptr),
+        entry!(0x0085_34a0, references_map::delete_bucket_table_a8(Ptr, u32) -> Ptr),
+        entry!(0x0085_34d0, references_map::delete_bucket_table_c8(Ptr, u32) -> Ptr),
     ]
 }
