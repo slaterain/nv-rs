@@ -4,7 +4,7 @@
 
 use std::cell::Cell;
 
-use super::{indexedgeometry, FAMILY};
+use super::{indexedgeometry, run_00b0eca0, run_00b32410, FAMILY};
 use crate::{crt, forms, image, scene};
 use engine_core::cxx_exception::{caught_as, try_catch, Thrown, STD_EXCEPTION_NAME};
 use engine_core::ptr::{Field, Ptr};
@@ -30,8 +30,6 @@ const ERROR_STRING: u32 = 0x011f_8ba4;
 const ENTER_CRITICAL_SECTION: u32 = 0x00fd_f05c;
 const LEAVE_CRITICAL_SECTION: u32 = 0x00fd_f100;
 const ENGINE_TRANSIENT_DATA_INTACT: u32 = 0x21;
-const ITERATOR_CONSTRUCT: u32 = 0x00b1_0430;
-const ITERATOR_EQUAL: u32 = 0x00b0_eca0;
 const CURRENT_FROND_ENGINE: u32 = 0x011f_8c00;
 const FROND_TEXTURE_FLAG: u32 = 0x011f_8b79;
 const TREE_FILE_FLAG: u32 = 0x011f_8c04;
@@ -437,7 +435,11 @@ pub fn compute(e: &mut Engine, this: Ptr<CSpeedTreeRT>, matrix: Ptr, seed: u32, 
             }
             let engine = e.get(this, CSpeedTreeRT::m_pEngine).addr();
             let wind = e.get(this, CSpeedTreeRT::m_pWindEngine);
-            e.call(0x00b3_7510, &args![wind, engine + 0x10C]);
+            typed_call!(
+                FAMILY,
+                0x00b3_7510,
+                run_00b32410::wind_engine_set_info(e, wind.cast(), Ptr::new(engine + 0x10C))
+            );
             let engine = e.get(this, CSpeedTreeRT::m_pEngine).addr();
             let leaf_info = engine + 0x94;
             let large_percent = e.mem.u32(engine + 0xEC);
@@ -587,6 +589,24 @@ pub fn compute(e: &mut Engine, this: Ptr<CSpeedTreeRT>, matrix: Ptr, seed: u32, 
     e.get(this, CSpeedTreeRT::m_bTreeComputed)
 }
 
+/// `00b10430`: binds the checked iterator at `iterator` to `position` in the vector at `vector`.
+fn iterator_at(e: &mut Engine, iterator: u32, position: u32, vector: u32) {
+    typed_call!(
+        FAMILY,
+        0x00b1_0430,
+        run_00b0eca0::checked_iterator_construct(e, Ptr::new(iterator), position, Ptr::new(vector))
+    );
+}
+
+/// `00b0eca0`: whether two checked iterators of one vector are at the same position.
+fn iterators_equal(e: &mut Engine, iterator: u32, other: u32) -> bool {
+    typed_call!(
+        FAMILY,
+        0x00b0_eca0,
+        run_00b0eca0::checked_iterator_eq(e, Ptr::new(iterator), Ptr::new(other))
+    )
+}
+
 // Typed from 00b04db0
 /// The transform of the tree's collision shapes by `matrix` (a 16-float matrix; the unit's own
 /// function, unnamed in the engine map): `this` is the `SCollisionObjects` (a vector of
@@ -604,11 +624,11 @@ pub fn transform_collision_shapes(e: &mut Engine, this: Ptr, matrix: Ptr) {
         let position = frame.addr() + 0x10;
         let slot = frame.addr() + 0x1C;
         let start = e.mem.u32(vector + 0x0C);
-        e.call(ITERATOR_CONSTRUCT, &args![begin, start, this]);
+        iterator_at(e, begin.addr(), start, vector);
         loop {
             let last = e.mem.u32(vector + 0x10);
-            e.call(ITERATOR_CONSTRUCT, &args![end, last, this]);
-            if e.call(ITERATOR_EQUAL, &args![begin, end]).bool() {
+            iterator_at(e, end, last, vector);
+            if iterators_equal(e, begin.addr(), end) {
                 break;
             }
             let for_z = e.call(0x00b0_ebb0, &args![begin]).u32();
@@ -1454,17 +1474,17 @@ pub fn set_wind_strength(
                 third = pushed_float(e, wind.addr());
             }
             let wind = e.get(this, CSpeedTreeRT::m_pWindEngine);
-            let value = e
-                .call(
-                    0x00b3_7470,
-                    &args![
-                        wind,
-                        x87_quiet_bits(strength.to_bits()),
-                        x87_quiet_bits(second),
-                        x87_quiet_bits(third)
-                    ],
+            let value = typed_call!(
+                FAMILY,
+                0x00b3_7470,
+                run_00b32410::wind_engine_set_strength(
+                    e,
+                    wind.cast(),
+                    f32::from_bits(x87_quiet_bits(strength.to_bits())),
+                    f32::from_bits(x87_quiet_bits(second)),
+                    f32::from_bits(x87_quiet_bits(third))
                 )
-                .f32();
+            );
             result = x87_quiet_bits(value.to_bits());
             if typed_call!(FAMILY, 0x00b0_76c0, branch_wind_method(e, this)) == 1 {
                 let geometry = e.get(this, CSpeedTreeRT::m_pBranchGeometry);
@@ -1773,11 +1793,11 @@ pub fn notify_trees(e: &mut Engine, mode: i32) {
             let begin = frame;
             let end = frame.addr() + 8;
             let first = e.global::<u32>(UNIQUE_TREES + 0x0C);
-            e.call(ITERATOR_CONSTRUCT, &args![begin, first, UNIQUE_TREES]);
+            iterator_at(e, begin.addr(), first, UNIQUE_TREES);
             loop {
                 let last = e.global::<u32>(UNIQUE_TREES + 0x10);
-                e.call(ITERATOR_CONSTRUCT, &args![end, last, UNIQUE_TREES]);
-                if e.call(ITERATOR_EQUAL, &args![begin, end]).bool() {
+                iterator_at(e, end, last, UNIQUE_TREES);
+                if iterators_equal(e, begin.addr(), end) {
                     break;
                 }
                 if mode == 0 {
