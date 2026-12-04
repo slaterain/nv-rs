@@ -1038,7 +1038,7 @@ const PLAIN: &[(u32, &[u32])] = &[
     // The node scrap array's base constructor `006abf60`: the translation's base calls the
     // set-up inside it, the typed base does the work in place.
     (0x006a_d1b0, &[0x006a_bf60]),
-    (0x0069_0800, &[0x0069_0830]),
+    (0x0069_0800, &[]),
     (0x0069_6a50, &[0x0040_8860]),
     (0x0069_6cf0, &[0x0040_8860, 0x0055_82d0, 0x0055_82f0]),
     (0x0069_d370, &[]),
@@ -1051,7 +1051,7 @@ const PLAIN: &[(u32, &[u32])] = &[
     // `006b40f0`'s translation calls the element constructor `006aeb70` by address; the typed
     // one does too, so neither side's log filters it.
     (0x006b_40f0, &[]),
-    (0x006b_77e0, &[0x006b_7850, 0x006b_78b0]),
+    (0x006b_77e0, &[0x006b_7850]),
     (0x006b_9b10, &[0x0040_19d0]),
     (0x006b_9e90, &[0x0040_8860]),
     (0x006b_b570, &[0x0040_19d0]),
@@ -1074,8 +1074,7 @@ const PLAIN: &[(u32, &[u32])] = &[
     (0x006b_3800, &[0x006b_3eb0]),
     (0x0069_6c30, &[]),
     (0x0069_6c60, &[]),
-    (0x0069_0860, &[0x0069_0890]),
-    (0x0069_f920, &[0x006a_1920]),
+    (0x0069_0860, &[]),
     (0x006c_d1f0, &[0x006a_1920]),
     (0x006c_9920, &[0x006c_ef10]),
     (0x006c_99c0, &[0x006c_ef10]),
@@ -1100,7 +1099,6 @@ const PLAIN: &[(u32, &[u32])] = &[
     (0x006c_db40, &[0x006e_8f40]),
     (0x006c_de50, &[0x006e_8f40]),
     (0x006c_e2d0, &[0x006e_8f40]),
-    (0x006c_ec40, &[0x006a_1920]),
     (0x006a_c8b0, &[0x0068_f230, 0x006d_cfe0]),
     (0x006a_c3f0, &[0x0068_f230, 0x006d_cfe0]),
     (0x006e_9ab0, &[0x006e_7c40, 0x006e_9000]),
@@ -24644,8 +24642,9 @@ const LOS_WORD_STUB: u32 = 0x0302_0300;
 /// free, the map's set/lookup and iteration, the array and NiPointer helpers, the score getters,
 /// the locks, the save/load buffer and queues, and the miscellaneous engine-map callees.
 fn los22_stubs(e: &mut Engine) {
-    // The log region wide enough for the grid loops (the shared helpers' own `e.map(LOG, 0x3000)`
-    // after this is a no-op), and the stand-in protocol's memory past it.
+    e.register(0x00aa_42e0, |_, a| ret(a[0] + 1)); // the thread scrap heap
+                                                   // The log region wide enough for the grid loops (the shared helpers' own `e.map(LOG, 0x3000)`
+                                                   // after this is a no-op), and the stand-in protocol's memory past it.
     e.map(LOG, 0x2_0000);
     stand_ins(e);
     map_stubs(e);
