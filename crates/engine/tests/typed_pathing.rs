@@ -12106,6 +12106,23 @@ fn obstacle_container_stubs(e: &mut Engine) {
         log(e, 0x1030, a[0]);
         ret(0)
     });
+    e.register(0x00aa_1070, |e, a| {
+        log(e, 0xaa1070, a[0]);
+        ret(e.mem.alloc(a[0].max(4)))
+    });
+    e.register(0x0040_3d30, |e, a| {
+        log(e, 0x403d30, a[0]);
+        log(e, 0x403d30 + 1, a[1]);
+        log(e, 0x403d30 + 2, a[2]);
+        for i in 0..a[2] {
+            e.mem.set_u8(a[0] + i, a[1] as u8);
+        }
+        ret(a[0])
+    });
+    e.register(0x00aa_10f0, |e, a| {
+        log(e, 0xaa10f0, a[0]);
+        ret(0)
+    });
     // The map's virtual slots: hash (`key % bucket count`), key compare, set value, new item.
     e.register(OM_MAPVT, |e, a| {
         log(e, 0x0b01, a[1]);
@@ -12258,6 +12275,8 @@ fn obstacle_container_stubs(e: &mut Engine) {
         log(e, 0x73b0, a[0]);
         log(e, 0x73b0 + 1, a[1]);
         e.mem.set_u32(a[0], a[1]);
+        let entries = e.mem.alloc(a[1] * 8);
+        e.mem.set_u32(a[0] + 8, entries);
         ret(a[0])
     });
     e.register(0x006c_75c0, |e, a| {
@@ -31334,6 +31353,8 @@ fn manager_new() {
 /// A manager whose listener fields hold vtable'd blocks when the case says so.
 fn lifecycle_manager(e: &mut Engine, case: &Case, word: usize) -> u32 {
     let m = e.mem.alloc(0x1a4);
+    om_queue_at(e, m + 0x60); // QUEUE_ADD
+    om_queue_at(e, m + 0xa0); // QUEUE_REMOVE
     if case.word(word) != 0 {
         for field in [0x120u32, 0x124] {
             let l = e.mem.alloc(4);
