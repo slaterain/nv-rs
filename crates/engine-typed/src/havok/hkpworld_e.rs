@@ -17,6 +17,7 @@
 //! ([`crate::native::Real`]); the simulation's time span is read twice from the same word, so the
 //! difference is exactly zero and the reciprocal is the zero the translation writes.
 
+use super::world::array_push_word;
 use super::FAMILY;
 use crate::native::Real;
 use engine_core::ptr::Ptr;
@@ -49,10 +50,9 @@ const PHYSICS_SYSTEM_CONSTRUCT: u32 = 0x00d0_65e0;
 const PHYSICS_SYSTEM_ADD_RIGID_BODY: u32 = 0x00d0_64a0;
 const PHYSICS_SYSTEM_ADD_CONSTRAINT: u32 = 0x00d0_6540;
 const PHYSICS_SYSTEM_ADD_PHANTOM: u32 = 0x00d0_64f0;
-/// `memcpy`, the body activation and the array growth.
+/// `memcpy` and body activation.
 const MEM_COPY: u32 = 0x00cb_1260;
 const ACTIVATE_BODY: u32 = 0x00c9_c1d0;
-const ARRAY_GROW: u32 = 0x00c9_0940;
 /// The constraint instance's constructor and the world's constraint adder.
 const CONSTRAINT_INSTANCE_CONSTRUCT: u32 = 0x00cf_3ea0;
 const ADD_CONSTRAINT: u32 = 0x00c9_7d30;
@@ -119,26 +119,6 @@ fn low_word(value: u32) -> u16 {
 #[allow(clippy::cast_possible_truncation)]
 fn low_byte(value: u32) -> u8 {
     value as u8
-}
-
-/// Grows the `hkArray` at `array` by one step through `00c90940` when it is full.
-fn array_make_room(e: &mut Engine, array: u32, element_size: u32) {
-    let router = e.call(MEMORY_ROUTER, &args![]).u32();
-    let capacity = e.mem.u32(array + 8) & 0x3fff_ffff;
-    if e.mem.u32(array + 4) == capacity {
-        let allocator = e.mem.u32(router + 0x10);
-        e.call(ARRAY_GROW, &args![allocator, array, element_size]);
-    }
-}
-
-/// `array.pushBack(value)` for 4-byte elements.
-fn array_push_word(e: &mut Engine, array: u32, value: u32) {
-    array_make_room(e, array, 4);
-    let data = e.mem.u32(array);
-    let size = e.mem.u32(array + 4);
-    e.mem
-        .set_u32(data.wrapping_add(size.wrapping_mul(4)), value);
-    e.mem.set_u32(array + 4, size.wrapping_add(1));
 }
 
 /// Empties the array and returns its storage to the allocator at `router + allocator_offset`
