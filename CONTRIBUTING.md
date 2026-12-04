@@ -15,8 +15,9 @@ list of rules it must not break.
 2. For anything bigger than a small fix, open an issue first and say what you plan to do.
 3. Every behaviour comes from the original game. Nothing is invented or "tuned by feel".
 4. Keep each pull request about one thing. Run the checks and say how you verified it. Native code
-   comes in batches of 30 to 100 functions per pull request (smaller files are combined), never a
-   few functions at a time (see [Batches](#batches-for-native-code)).
+   comes in the numbered batches of [NATIVE-BATCHES.md](NATIVE-BATCHES.md), 30 to 100 functions
+   each, one claimed batch per pull request, never a few functions at a time (see
+   [Batches](#batches-for-native-code)).
 
 ## What helps most
 
@@ -30,7 +31,7 @@ list of rules it must not break.
    disassembler such as Ghidra) and fix what differs, with a regression test.
 3. **Turning the game native.** Every translated function is being rewritten as native Rust,
    proven to give the same results as the translation it replaces. It is the biggest job in the
-   project and anyone can take a part of it: see
+   project and anyone can claim a batch of it: see
    [Turning the game native](#turning-the-game-native).
 4. **Linux and macOS.** Builds exist but have barely been played. Reports and fixes are welcome.
 5. **Mod and script-extender compatibility.** xNVSE, JIP LN NVSE and UI Organizer are built in,
@@ -223,34 +224,23 @@ The translation runs every function of the game through `engine-core`'s model of
 program: its memory, its calls by address, its x87 floating point. That is exact but slow. A
 native rewrite is plain Rust registered at the function's address, so every caller that calls that
 address gets it, and it is checked against the translation before it is turned on. The goal is the
-whole game native. About 48,000 functions are translated, and about 2,100 of them have a native
+whole game native. About 48,000 functions are translated, and about 5,000 of them have a native
 rewrite so far (the translation stays, as the reference the native code is tested against).
 
 ### Where to help
 
-The maintainer's agents work through these crates, one lane each:
+Every translated function that has no native version yet is in a numbered batch in
+[NATIVE-BATCHES.md](NATIVE-BATCHES.md): 30 to 100 functions of one crate, as one file, a slice of a
+big file (a range of addresses), or several small files of one folder. Its "Start here" list names
+the batches that hold the functions the game calls most often; its tables list every batch, crate by
+crate. Claim a batch as [Batches for native code](#batches-for-native-code) says, then convert it as
+below. The program that wrote the file shows what is left (run it from the repository's top folder):
 
-| Crate | Translated functions | Who |
-| --- | --- | --- |
-| `engine-bs`, `engine-gamebryo` (the engine under the game: drawing, scene graph, animation, sound) | about 9,400 | maintainer |
-| `engine-fallout-ai` | about 4,900 | maintainer |
-| `engine-fallout-forms`, then `engine-fallout-script` | about 4,800, then 1,550 | maintainer |
-| `engine-fallout-cell` | about 4,200 | maintainer |
-| `engine-fallout-interface`, then `engine-fallout-facegen` | about 2,700, then 950 | maintainer |
-| `engine-havok` (physics) | about 9,000 | open |
-| `engine-fallout-pathfinding` | about 1,800 | open |
-| `engine-fallout-misc`, `engine-fallout-magic`, `engine-fallout-env` | about 1,300, 1,150, 1,150 | open |
-| `engine-fallout-unplaced-a`, `engine-fallout-unplaced-b` | about 1,050, 2,250 | open |
-| `engine-speedtree` | about 750 | open |
-| `engine-core` (the C runtime) | about 850 | open |
-
-Take a file in an open crate. For a file in a maintainer crate, ask in an issue first: its lane may
-already have it in progress. Before you start, open an issue titled `Native: <crate>/<file>` (or
-comment on an existing one) with `Claiming this` and your branch name; the claiming rules in
-[Pull requests](#pull-requests) apply. Count a crate's translated functions with
-`git grep "Translated from" -- crates/<crate> | wc -l`, and the native ones with
-`git grep "Typed from" -- crates/engine-typed | wc -l`. Before you start, check which functions of
-your file already have a native version: `git grep "Typed from <address>" -- crates`.
+```sh
+cargo run -p nvinspect --bin native-batches -- show <batch ID>   # the batch's functions still without a native version
+cargo run -p nvinspect --bin native-batches -- summary           # translated, native and left functions per crate
+cargo run -p nvinspect --bin native-batches -- find <address>    # the batch that holds a function
+```
 
 ### How to convert a file
 
@@ -321,12 +311,19 @@ translation as well, with its own regression test.
 ### Batches for native code
 
 Every native pull request is reviewed against the executable and merged by hand, so many small ones
-cost far more than one big one. Native code therefore comes in batches:
+cost far more than one big one. Native code therefore comes in the batches of
+[NATIVE-BATCHES.md](NATIVE-BATCHES.md), 30 to 100 functions each, one batch per pull request:
 
-- One pull request covers 30 to 100 functions. A file with fewer than 30 functions still without a
-  native version goes in together with other files of the same family until the batch reaches 30
-  (or the family has none left). A file with more than 100 goes in as modules of 30 to 100.
-- Claim every file the batch covers, in one issue titled `Native: <crate>/<file>, <file>, ...`.
+- **Check that it's free.** Search the issues for the batch ID first. If its "Earlier claim" column
+  names an issue, someone claimed one of its files before batches existed (an issue titled
+  `Native: <crate>/<file>`); that claim still holds, so ask on that issue first.
+- **Claim it** with an issue titled `Native: <batch ID>` (for example `Native: havok-014`) saying
+  `Claiming this` and your branch name. First claim wins. Hold one open claim at a time: claim your
+  next batch once the last one's pull request is merged.
+- **Convert the whole batch** in one pull request whose title names the batch ID, with
+  `Closes #<your claim's issue>` in its description.
+- **A claim lapses** after 30 days with no work pushed to its branch. Anyone may then take the batch
+  over with a comment on its issue (`Taking this over` and their branch name).
 - Have at most one native pull request open at a time. Keep adding commits to it until the batch is
   done, and open the next one once it is merged. Mark it as a draft while you're still adding to it,
   and as ready when the whole batch is checked.
@@ -334,6 +331,10 @@ cost far more than one big one. Native code therefore comes in batches:
   `cargo fmt --all -- --check`, every `typed_*.rs` test file that names an address you converted,
   clippy, lib tests and `repo_hygiene`, plus four planted faults spread over the batch's riskiest
   functions (step 7).
+- Leave `NATIVE-BATCHES.md` out of a batch's pull request (batches would conflict there). Anyone
+  may refresh its counts in a pull request of its own with
+  `cargo run -p nvinspect --bin native-batches -- write`: batch IDs and files never change, a batch
+  with nothing left is marked done, and functions that no batch covers go into new batches.
 - Pull requests of only a few functions aren't reviewed one at a time. If you have several open,
   combine them into one batch pull request and close the rest. Small ones left open may be closed,
   or gathered by the maintainer into a batch that credits their author.
@@ -375,7 +376,9 @@ Not accepted:
   recordings), the checks you ran and their results, what you checked by playing, and which AI tools
   helped.
 - Before starting on an issue someone else might take, comment `Claiming this` with your branch
-  name. First claim wins; a claim with no update for 48 hours can be released.
+  name. First claim wins; a claim with no update for 48 hours can be released. Native batches have
+  their own claims, which last 30 days without pushed work (see
+  [Batches for native code](#batches-for-native-code)).
 - Every pull request is reviewed independently before merge: reviewers check its translations
   against the executable and these rules, and only findings that hold up are sent back. Pull
   requests are squash-merged into `main`. The maintainer decides priorities, design and what is
@@ -403,9 +406,10 @@ Follow everything above. These rules matter most:
    expect Tweaks is fine when it is built only from those mods' own files and from behaviour
    observed in the game.
 9. Say in the pull request that an AI agent helped and with what. A person reviews it and owns it.
-10. Native code goes in [batches](#batches-for-native-code): 30 to 100 functions per pull request
-    (smaller files are combined), one open pull request at a time. Don't open a pull request per
-    function, per small group or per small file; add to the open one instead.
+10. Native code goes in the numbered [batches](#batches-for-native-code) of
+    [NATIVE-BATCHES.md](NATIVE-BATCHES.md): claim one with an issue titled `Native: <batch ID>`,
+    convert the whole batch in one pull request, one open pull request at a time. Don't open a pull
+    request per function, per small group or per small file; add to the open one instead.
 
 ## Licence
 
