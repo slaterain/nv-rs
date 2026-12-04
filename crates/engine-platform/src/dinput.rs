@@ -748,10 +748,39 @@ pub fn mouse_move(e: &mut Engine, dx: i32, dy: i32, wheel: i32) {
     m[2] = m[2].wrapping_add(wheel);
 }
 
-/// A mouse button (0..8) going down or up.
+/// Update the held state and queue each button transition for buffered mouse reads (`GetDeviceData`).
 pub fn mouse_button(e: &mut Engine, button: usize, down: bool) {
-    state!(e).input.mouse_buttons[button] = down;
+    let input = &mut state!(e).input;
+    let Some(held) = input.mouse_buttons.get_mut(button) else {
+        return;
+    };
+    if *held == down {
+        return;
+    }
+    *held = down;
+    let time = e.clock_now_ms();
+    let input = &mut state!(e).input;
+    input.sequence = input.sequence.wrapping_add(1);
+    let event = [
+        DIMOFS_BUTTON0 + button as u32,
+        if down { 0x80 } else { 0 },
+        time,
+        input.sequence,
+    ];
+    for d in input.devices.values_mut() {
+        if !d.keyboard && d.acquired && d.buffer_size != 0 {
+            if d.events.len() < d.buffer_size as usize {
+                d.events.push_back(event);
+            } else {
+                d.overflowed = true;
+            }
+        }
+    }
 }
+
+/// `DIMOFS_BUTTON0` (`dinput.h`): the first button's offset in the standard mouse data format,
+/// reported in `DIDEVICEOBJECTDATA::dwOfs`.
+const DIMOFS_BUTTON0: u32 = 0xc;
 
 #[cfg(test)]
 mod tests {
@@ -959,6 +988,31 @@ mod tests {
             e.vcall(m, 0x28, &[0x14, 0x1500, 0x1600, 0]).u32(),
             DIERR_NOTBUFFERED
         );
+    }
+
+    #[test]
+    fn buffered_mouse_reports_only_valid_button_transitions() {
+        let (mut e, di) = engine();
+        let m = make(&mut e, di, 0x1020);
+        let f = format(&mut e, 0x1200, 0x14);
+        assert_eq!(e.vcall(m, 0x2c, &[f]).u32(), DI_OK);
+        for (i, n) in [0x14, 0x10, 0, 0, 4].into_iter().enumerate() {
+            e.mem.set_u32(0x1300 + i as u32 * 4, n);
+        }
+        assert_eq!(e.vcall(m, 0x18, &[1, 0x1300]).u32(), DI_OK);
+        assert_eq!(e.vcall(m, 0x1c, &[]).u32(), DI_OK);
+        mouse_button(&mut e, 8, true);
+        mouse_button(&mut e, 1, true);
+        mouse_button(&mut e, 1, true);
+        mouse_button(&mut e, 1, false);
+        e.mem.set_u32(0x1600, 4);
+        assert_eq!(e.vcall(m, 0x28, &[0x14, 0x1500, 0x1600, 0]).u32(), DI_OK);
+        assert_eq!(e.mem.u32(0x1600), 2);
+        // Button 1 is at offset 0x0d in DIMOUSESTATE2.
+        assert_eq!(e.mem.u32(0x1500), 0x0d);
+        assert_eq!(e.mem.u32(0x1504), 0x80);
+        assert_eq!(e.mem.u32(0x1514), 0x0d);
+        assert_eq!(e.mem.u32(0x1518), 0);
     }
 
     /// `EnumDevices` over all classes gives the mouse, then the keyboard, to a stdcall callback.
