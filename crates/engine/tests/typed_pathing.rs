@@ -174,6 +174,7 @@ fn stand_ins_maps(e: &mut Engine) {
         0x011a_c000,
         0x011d_7000,
         0x011f_8000,
+        0x0106_d000,
         0x00ff_2000, // VT_FN's page, for a vtable pointer used as an object
     ] {
         e.map(page, 0x1000);
@@ -278,6 +279,10 @@ fn stand_ins(e: &mut Engine) {
         0x0106_ba44,
         0x0106_ba58,
         0x0106_ba6c,
+        0x0106_d1e4,
+        0x0106_d204,
+        0x0106_d4d4,
+        0x0106_d4e8,
     ] {
         for slot in (0..0x20).step_by(4) {
             e.mem.set_u32(vt + slot, VT_FN + slot);
@@ -6798,6 +6803,7 @@ fn ssl_copy_new() {
 fn ssl_copy_to() {
     Diff::new(entry!(0x006e_6080, request::copy_to(Ptr<_>, Ptr)))
         .family(&pathing::PATHING)
+        .family(&leaf::LEAVES)
         .inputs(&[Input::Word])
         .setup(|e, case| {
             vec![
@@ -22427,7 +22433,6 @@ fn sol_copy_to() {
         .translation_calls_plainly(&[
             0x006e_9410,
             0x006e_90a0,
-            0x006e_8f40,
             0x006e_9530,
             0x006e_9470,
             0x006e_9280,
@@ -22542,8 +22547,8 @@ fn sol_save_stubs(e: &mut Engine) {
 fn sol_save_game() {
     Diff::new(entry!(0x006e_8b10, solution::save_game(Ptr<_>, Ptr)))
         .common()
-        // The save family stays off: `SaveFormID` `00865db0` goes by address, stubbed.
-        .goes_by_address(&[0x0086_5db0])
+        // The save family stays off: `SaveFormID` `00865db0` and `00865df0` go by address, stubbed.
+        .goes_by_address(&[0x0086_5db0, 0x0086_5df0])
         .translation_calls_plainly(&[0x006e_8f60, 0x006e_8fa0, 0x006e_8f80])
         .inputs(&[Input::Of(&[0])])
         .setup(|e, _| {
@@ -22569,11 +22574,11 @@ fn sol_load_game() {
         .translation_calls_plainly(&[
             0x006e_90a0,
             0x006e_8f60,
-            0x006e_8f40,
             0x006e_9280,
             0x006e_8fa0,
             0x006e_8f80,
         ])
+        .goes_by_address(&[0x0048_39c0])
         .inputs(&[Input::Of(&[0, 1])])
         .setup(|e, case| {
             stand_ins(e);
@@ -22786,13 +22791,14 @@ fn sol_virtual_set_size() {
         solution::virtual_set_size(Ptr<_>, u32, bool)
     ))
     .common()
+    .family(&engine_typed::crt::CRT)
     .inputs(&[
         Input::Of(&[0, 1, 2, 3, 5, 8]),
         Input::Flag,
         Input::Of(&[0, 1, 2]),
     ])
     .setup(|e, case| {
-        stand_ins(e);
+        sol_stand_ins(e);
         sol_globals(e);
         sol_stubs(e);
         let a = match case.word(2) {
@@ -43998,7 +44004,7 @@ fn obstacle_footprint_scan() {
 /// free, the bounds reference, the spatial collector and the closed-door record append.
 fn doors_stand_ins(e: &mut Engine) {
     // The cutter (undo/redo context) object's lifecycle and operations.
-    for callee in [0x006b_bb80, 0x006b_c8e0, 0x006b_bc50, 0x006b_bd30] {
+    for callee in [0x006b_bb80, 0x006b_c8e0, 0x006b_bc50] {
         e.register(callee, |_, _| ret(0));
     }
     // The vector constructor/destructor iterators over the captured stack block.
@@ -46363,7 +46369,7 @@ fn oc_restore_added_triangles() {
     .inputs(&[Input::Of(&[0, 3])])
     .setup(|e, case| {
         stand_ins(e);
-        let mesh = oc_mesh(e, &[[0; 3]], &[]);
+        let mesh = oc_mesh(e, &[[0; 3]], &[([0, 0, 0], [0, 0, 0], 0); 0x13]);
         let (this, undo) = oc_cutter(e, mesh);
         e.mem.set_u32(undo + 0x18, 0x0002_0010);
         e.mem.set_u32(undo + 0x1c, case.word(0));
@@ -55533,6 +55539,10 @@ fn solver_crossed_triangle_scrap_array_ctor() {
     .inputs(&[Input::Word, Input::Word, Input::Word, Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
         stand_ins(e);
+        e.map(0x0106_c000, 0x1000);
+        for slot in (0..0x20).step_by(4) {
+            e.mem.set_u32(0x0106_cc78 + slot, VT_FN + slot);
+        }
         let this = e.mem.alloc(0x20);
         for off in (0..0x20).step_by(4) {
             e.mem.set_u32(this + off, 0xcafe_0000 ^ off);
