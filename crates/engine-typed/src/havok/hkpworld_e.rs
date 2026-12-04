@@ -17,15 +17,13 @@
 //! ([`crate::native::Real`]); the simulation's time span is read twice from the same word, so the
 //! difference is exactly zero and the reciprocal is the zero the translation writes.
 
-use super::world::{array_push_word, router_alloc, router_free};
+use super::world::{array_push_word, array_release, router_alloc, router_free};
 use super::FAMILY;
 use crate::native::Real;
 use engine_core::ptr::Ptr;
 use engine_core::x87::{x87_quiet, x87_quiet_bits};
 use engine_core::{args, typed_call, Engine};
 
-/// The calling thread's memory router.
-const MEMORY_ROUTER: u32 = 0x00c8_5750;
 /// `hkReferencedObject`'s reference count changes.
 const ADD_REFERENCE: u32 = 0x00c9_0510;
 const REMOVE_REFERENCE: u32 = 0x00c9_05b0;
@@ -103,20 +101,6 @@ fn low_word(value: u32) -> u16 {
 #[allow(clippy::cast_possible_truncation)]
 fn low_byte(value: u32) -> u8 {
     value as u8
-}
-
-/// Empties the array and returns its storage to the allocator at `router + allocator_offset`
-/// unless the storage is the array's own (capacity flag bit 31 set).
-fn array_release(e: &mut Engine, array: u32, element_size: u32, allocator_offset: u32) {
-    let router = e.call(MEMORY_ROUTER, &args![]).u32();
-    let allocator = e.mem.u32(router + allocator_offset);
-    let data = e.mem.u32(array);
-    let capacity = e.mem.u32(array + 8);
-    e.mem.set_u32(array + 4, 0);
-    if (capacity as i32) >= 0 {
-        let bytes = (capacity & 0x3fff_ffff).wrapping_mul(element_size);
-        e.vcall(allocator, 0x10, &args![data, bytes]);
-    }
 }
 
 /// Adds every entity of the island's array (data at +0x48, size at +0x4c) to the physics

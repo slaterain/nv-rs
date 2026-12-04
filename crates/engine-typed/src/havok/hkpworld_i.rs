@@ -6,7 +6,7 @@
 //! queue, `hkArray` growth and release) are written here exactly as it does them; the exe
 //! functions they reach stay by address.
 
-use super::world::array_push_word;
+use super::world::{array_push_word, array_release};
 use super::{agents, FAMILY};
 use engine_core::ptr::Ptr;
 use engine_core::{args, typed_call, Engine};
@@ -65,20 +65,6 @@ const ADD_CONSTRAINT: u32 = 0x00c9_7d30;
 /// The entry `index` of the `hkArray` whose data pointer is `data`.
 fn array_entry(e: &Engine, data: u32, index: i32) -> u32 {
     e.mem.u32(data.wrapping_add((index as u32).wrapping_mul(4)))
-}
-
-/// Empties the array and returns its storage to the allocator at `router + allocator_offset`
-/// unless the storage is the array's own (capacity flag bit 31 set).
-fn array_release(e: &mut Engine, array: u32, element_size: u32, allocator_offset: u32) {
-    let router = typed_call!(FAMILY, 0x00c8_5750, agents::memory_router(e));
-    let allocator = e.mem.u32(router.wrapping_add(allocator_offset));
-    let data = e.mem.u32(array);
-    let capacity = e.mem.u32(array.wrapping_add(8));
-    e.mem.set_u32(array.wrapping_add(4), 0);
-    if (capacity as i32) >= 0 {
-        let bytes = (capacity & 0x3fff_ffff).wrapping_mul(element_size);
-        e.vcall(allocator, 0x10, &args![data, bytes]);
-    }
 }
 
 /// What `addEntity` and `removeEntity` do once the outermost critical section ends: unless

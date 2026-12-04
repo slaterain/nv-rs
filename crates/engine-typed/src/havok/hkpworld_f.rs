@@ -6,7 +6,7 @@
 //! world-data updates run on the main thread and on the Havok threads. **Floats.** None of these
 //! functions does float maths: they move words, counts and pointers only.
 
-use super::world::array_push_word;
+use super::world::{array_push_word, array_release, bump_array, bump_array_release};
 use engine_core::ptr::Ptr;
 use engine_core::{args, Engine};
 
@@ -24,7 +24,6 @@ const PENDING_OPERATION_QUEUE_COUNT: u32 = 0xa4;
 const WORLD_VTABLE: u32 = 0x010c_6714;
 
 /// Calls this module makes by address.
-const MEMORY_ROUTER: u32 = 0x00c8_5750;
 const ADD_REFERENCE: u32 = 0x00c9_0510;
 const QUEUE_OPERATION: u32 = 0x00c9_1160;
 const FLUSH_PENDING_OPERATIONS: u32 = 0x00c9_1120;
@@ -152,53 +151,6 @@ fn offset_by_byte(e: &Engine, base: u32, at: u32) -> u32 {
 /// The entry `index` of the `hkArray` whose data pointer is `data`.
 fn array_entry(e: &Engine, data: u32, index: i32) -> u32 {
     e.mem.u32(data.wrapping_add((index as u32).wrapping_mul(4)))
-}
-
-/// Empties the array and returns its storage to the allocator at `router + allocator_offset`
-/// unless the storage is the array's own (capacity flag bit 31 set).
-fn array_release(e: &mut Engine, array: u32, element_size: u32, allocator_offset: u32) {
-    let router = e.call(MEMORY_ROUTER, &args![]).u32();
-    let allocator = e.mem.u32(router + allocator_offset);
-    let data = e.mem.u32(array);
-    let capacity = e.mem.u32(array + 8);
-    e.mem.set_u32(array + 4, 0);
-    if (capacity as i32) >= 0 {
-        let bytes = (capacity & 0x3fff_ffff).wrapping_mul(element_size);
-        e.vcall(allocator, 0x10, &args![data, bytes]);
-    }
-}
-
-/// Reserves `bytes` (rounded up to 0x80) from the router's bump cursor and returns the cursor
-/// before the allocation.
-fn bump_allocate(e: &mut Engine, bytes: u32) -> u32 {
-    let router = e.call(MEMORY_ROUTER, &args![]).u32();
-    let saved = e.mem.u32(router);
-    e.mem
-        .set_u32(router, saved.wrapping_add(bytes.wrapping_add(0x7f) & !0x7f));
-    saved
-}
-
-/// Starts an `hkArray` on the bump cursor: `capacity` elements of `element_size` bytes, the
-/// storage flagged as not owned. Returns the saved cursor to give back at the end.
-fn bump_array(e: &mut Engine, array: u32, capacity: u32, element_size: u32) -> u32 {
-    e.mem.set_u32(array, 0);
-    e.mem.set_u32(array + 4, 0);
-    e.mem.set_u32(array + 8, 0x8000_0000);
-    let saved = bump_allocate(e, capacity.wrapping_mul(element_size));
-    e.mem.set_u32(array, saved);
-    e.mem.set_u32(array + 8, capacity | 0x8000_0000);
-    saved
-}
-
-/// Gives a bump-allocated array back: an array still on its storage is emptied, the cursor goes
-/// back to `saved`, then the array is released like any other.
-fn bump_array_release(e: &mut Engine, array: u32, saved: u32, element_size: u32) {
-    if e.mem.u32(array) == saved {
-        e.mem.set_u32(array + 4, 0);
-    }
-    let router = e.call(MEMORY_ROUTER, &args![]).u32();
-    e.mem.set_u32(router, saved);
-    array_release(e, array, element_size, 0x10);
 }
 
 /// The outlined piece of the phantom filter update (`00c90f40`): the pair is asked of the
