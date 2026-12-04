@@ -8,7 +8,7 @@
 //! ADR-0013 leaves the vector helpers' destructor-only unwind frames out.
 
 use super::run_00b0eca0::{throw_vector_too_long, CheckedIterator, StlVector};
-use super::FAMILY;
+use super::{branch, spline, FAMILY};
 use crate::image;
 use engine_core::ptr::Ptr;
 use engine_core::x87::{
@@ -35,9 +35,7 @@ const WORD_BUY: u32 = 0x00b1_7e90;
 const WORD_TIDY: u32 = 0x00b1_7f50;
 const WORD_DEFAULT_CONSTRUCT: u32 = 0x00b1_7db0;
 const WORD_UNINIT_COPY: u32 = 0x00b1_77e0;
-const WORD_CLEAR: u32 = 0x00b3_2350;
 const VECTORS_BUY: u32 = 0x00b1_f590;
-const PROXY_RELEASE: u32 = 0x00b3_9460;
 const PROXY_CONSTRUCT: u32 = 0x00b2_0ba0;
 /// `std::bad_alloc` throw constants.
 const EXCEPTION_FROM_MESSAGE: u32 = 0x00ec_78f1;
@@ -631,7 +629,7 @@ fn insert_vectors(
                 cursor = cursor.wrapping_add(VECTOR_SIZE);
             }
             call_inner_tidy(e, kind, temp_vec);
-            e.call(PROXY_RELEASE, &args![temp_vec]);
+            typed_call!(FAMILY, 0x00b3_9460, spline::fn_00b39460(e, temp_vec.cast()));
         });
     } else {
         e.with_stack(VECTOR_SIZE, |e, temp| {
@@ -875,7 +873,7 @@ fn assign_scalar_vector(
                     typed_call!(FAMILY, 0x00b3_2540, short_vector_clear(e, this));
                 }
                 InnerKind::Word => {
-                    e.call(WORD_CLEAR, &args![this]);
+                    typed_call!(FAMILY, 0x00b3_2350, branch::clear_ints(e, this.cast()));
                 }
             }
         } else if size < other_size {
