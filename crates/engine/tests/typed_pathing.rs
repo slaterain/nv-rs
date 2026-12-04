@@ -16,15 +16,24 @@ use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
 use engine_core::typed::{MAIN_THREAD, OTHER_THREADS};
 use engine_typed::pathing::{
-    self, activation_listener, arrays, avoid_node, builder_accessors, builder_nodes, builder_run,
-    circle, cover_request, covered_move, element_array, geometry, loadsave, location, los,
-    los_grid, los_map, los_request, manager_events, manager_messages, manager_result,
-    manager_state, mark_set, max_cost, mesh_util, navmesh, navmesh_misc, navmesh_records,
-    navmeshmath, navsearch, obstacle, obstacle_data, obstacle_listener_ctors, obstacle_listeners,
-    obstacle_manager, obstacle_ops, pathbuilder, pathfind, pathfind_accessors, point, pov,
+    self, activation_listener, arrays, avoid_node, builder_accessors, builder_arrays,
+    builder_build, builder_detail, builder_nodes, builder_path, builder_run, builder_segments,
+    circle, cover_request, covered_move, element_array, geometry, info_search, loadsave, location,
+    lock_free_queue, los, los_grid, los_map, los_request, manager_arrays, manager_events,
+    manager_messages, manager_result, manager_state, mark_set, max_cost, mesh_util, navmesh,
+    navmesh_info_map, navmesh_loadsave, navmesh_members, navmesh_misc, navmesh_records,
+    navmesh_util_edges, navmesh_util_grid, navmesh_util_maps, navmesh_util_repair, navmeshmath,
+    navsearch, obstacle, obstacle_callbacks, obstacle_containers, obstacle_cutter, obstacle_data,
+    obstacle_debug, obstacle_geometry, obstacle_listener_ctors, obstacle_listeners, obstacle_lists,
+    obstacle_manager, obstacle_maps, obstacle_ops, obstacle_task, obstacle_update, pathbuilder,
+    pathfind, pathfind_accessors, pathfind_array_deleters, pathfind_array_entries, pathfind_cover,
+    pathfind_cover_arrays, pathfind_cover_objects, pathfind_dispatch, pathfind_los_fields,
+    pathfind_misc, pathfind_paths, pathfind_points, pathfind_query, pathfind_request_fields,
+    pathfind_solvers, pathfind_solvers_a, pathfind_solvers_b, pathfind_solvers_c, point, pov,
     pov_arrays, pov_search, pov_search_misc, raycast, request, requests, search, search_variants,
-    slpoint, smoother, smoother_arrays, smoother_pov, solution, task_messages, teleport,
-    teleport_door, triangle, virtual_node, info_search, pathfind_cover, pathfind_dispatch, pathfind_paths, pathfind_points, pathfind_query, pathfind_solvers, lock_free_queue, manager_arrays, obstacle_lists, obstacle_maps, obstacle_task, tasklet, navmesh_util_edges, navmesh_util_grid, navmesh_util_maps, navmesh_util_repair, obstacle_cutter, simple_arrays, vertex_map, builder_arrays, builder_build, builder_detail, builder_path, builder_segments, obstacle_callbacks, obstacle_containers, obstacle_debug, obstacle_geometry, obstacle_update, navmesh_members, navmesh_info_map, navmesh_loadsave, pathfind_array_deleters, pathfind_array_entries, pathfind_cover_arrays, pathfind_cover_objects, pathfind_los_fields, pathfind_misc, pathfind_request_fields, pathfind_solvers_a, pathfind_solvers_b, pathfind_solvers_c};
+    simple_arrays, slpoint, smoother, smoother_arrays, smoother_pov, solution, task_messages,
+    tasklet, teleport, teleport_door, triangle, vertex_map, virtual_node,
+};
 use std::cell::Cell;
 
 /// Where the test's virtual functions are registered: past `.text`, one per vtable slot.

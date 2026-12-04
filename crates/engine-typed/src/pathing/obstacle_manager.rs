@@ -6,7 +6,10 @@ use engine_core::typed::leaf;
 use engine_core::x87::fistp_chop64;
 use engine_core::{args, typed_call, Engine};
 
-use super::{low_word, point, obstacle, manager_arrays, navmesh, obstacle_listeners, obstacle_maps, obstacle_task, FAMILY};
+use super::{
+    low_word, manager_arrays, navmesh, obstacle, obstacle_listeners, obstacle_maps, obstacle_task,
+    point, FAMILY,
+};
 
 /// Callees.
 const NI_POINTER_INIT: u32 = 0x0063_3c90;

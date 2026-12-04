@@ -38,66 +38,33 @@ use crate::culling::layout::NiPoint3;
 use crate::native::Real;
 use engine_core::ptr::{Field, Ptr};
 use layout::{
-    AStarQueue, AStarSearch, Arc, Counter, CutterEdge, EdgeLocation, EdgePair, MeshEdge, NavMesh,
-    NavMeshGrid, NavMeshInfo, NavMeshPortal, NavMeshTriangle, PathingLocation,
-    PathingRequestClosePoint, PathingRequestCover, PathingRequestCoveredMove, PathingRequestFlee,
-    PathingRequestHide, PathingRequestLOS, PathingRequestOptimalLocation,
-    PathingRequestSafeStraightLine, Point2, SearchLocation, SimpleArray, SortNode, Sphere,
-    StaticAvoidNode, TeleportPath,
+    AStarQueue, AStarSearch, Arc, CombatCoverLocation, CombatCoverSearchInfo, Counter,
+    CoverReservationInfo, CutterEdge, EdgeLocation, EdgePair, MeshEdge, NavMesh, NavMeshGrid,
+    NavMeshInfo, NavMeshPortal, NavMeshTriangle, PathingCoverLocation, PathingLocation,
+    PathingRequest, PathingRequestClosePoint, PathingRequestCover, PathingRequestCoveredMove,
+    PathingRequestFlee, PathingRequestHide, PathingRequestLOS, PathingRequestOptimalLocation,
+    PathingRequestSafeStraightLine, PathingSolution, Point2, SearchLocation, SimpleArray, SortNode,
+    Sphere, StaticAvoidNode, TeleportPath,
 };
 use raycast::{PathingSearchRayCast, RayCastPath, RayCastPathRequest};
 
-pub mod pathfind_solvers_c;
-pub mod pathfind_solvers_b;
-pub mod pathfind_solvers_a;
-pub mod pathfind_request_fields;
-pub mod pathfind_misc;
-pub mod pathfind_los_fields;
-pub mod pathfind_cover_objects;
-pub mod pathfind_cover_arrays;
-pub mod pathfind_array_entries;
-pub mod pathfind_array_deleters;
-pub mod navmesh_loadsave;
-pub mod navmesh_info_map;
-pub mod navmesh_members;
-pub mod obstacle_update;
-pub mod obstacle_geometry;
-pub mod obstacle_debug;
-pub mod obstacle_containers;
-pub mod obstacle_callbacks;
-pub mod builder_segments;
-pub mod builder_path;
-pub mod builder_detail;
-pub mod builder_build;
-pub mod builder_arrays;
-pub mod navmesh_util_repair;
-pub mod navmesh_util_query;
-pub mod navmesh_util_maps;
-pub mod navmesh_util_grid;
-pub mod navmesh_util_edges;
-pub mod navmesh_util_doors;
-pub mod vertex_map;
-pub mod simple_arrays;
-pub mod obstacle_cutter;
-pub mod pathfind_solvers;
-pub mod pathfind_query;
-pub mod pathfind_points;
-pub mod pathfind_paths;
-pub mod pathfind_dispatch;
-pub mod pathfind_cover;
-pub mod search_flee;
-pub mod info_search;
 pub mod activation_listener;
 pub mod arrays;
 pub mod avoid_node;
 pub mod builder_accessors;
+pub mod builder_arrays;
+pub mod builder_build;
+pub mod builder_detail;
 pub mod builder_nodes;
+pub mod builder_path;
 pub mod builder_run;
+pub mod builder_segments;
 pub mod circle;
 pub mod cover_request;
 pub mod covered_move;
 pub mod element_array;
 pub mod geometry;
+pub mod info_search;
 pub mod layout;
 pub mod loadsave;
 pub mod location;
@@ -117,12 +84,26 @@ pub mod max_cost;
 pub mod mesh_util;
 pub mod message_queue;
 pub mod navmesh;
+pub mod navmesh_info_map;
+pub mod navmesh_loadsave;
+pub mod navmesh_members;
 pub mod navmesh_misc;
 pub mod navmesh_records;
+pub mod navmesh_util_doors;
+pub mod navmesh_util_edges;
+pub mod navmesh_util_grid;
+pub mod navmesh_util_maps;
+pub mod navmesh_util_query;
+pub mod navmesh_util_repair;
 pub mod navmeshmath;
 pub mod navsearch;
 pub mod obstacle;
+pub mod obstacle_callbacks;
+pub mod obstacle_containers;
+pub mod obstacle_cutter;
 pub mod obstacle_data;
+pub mod obstacle_debug;
+pub mod obstacle_geometry;
 pub mod obstacle_listener_ctors;
 pub mod obstacle_listeners;
 pub mod obstacle_lists;
@@ -130,9 +111,26 @@ pub mod obstacle_manager;
 pub mod obstacle_maps;
 pub mod obstacle_ops;
 pub mod obstacle_task;
+pub mod obstacle_update;
 pub mod pathbuilder;
 pub mod pathfind;
 pub mod pathfind_accessors;
+pub mod pathfind_array_deleters;
+pub mod pathfind_array_entries;
+pub mod pathfind_cover;
+pub mod pathfind_cover_arrays;
+pub mod pathfind_cover_objects;
+pub mod pathfind_dispatch;
+pub mod pathfind_los_fields;
+pub mod pathfind_misc;
+pub mod pathfind_paths;
+pub mod pathfind_points;
+pub mod pathfind_query;
+pub mod pathfind_request_fields;
+pub mod pathfind_solvers;
+pub mod pathfind_solvers_a;
+pub mod pathfind_solvers_b;
+pub mod pathfind_solvers_c;
 pub mod pause_control;
 pub mod placement_new;
 pub mod point;
@@ -151,7 +149,9 @@ pub mod request_scan;
 pub mod requests;
 pub mod routing;
 pub mod search;
+pub mod search_flee;
 pub mod search_variants;
+pub mod simple_arrays;
 pub mod slpoint;
 pub mod smoother;
 pub mod smoother_arrays;
@@ -166,6 +166,7 @@ pub mod tasklet;
 pub mod teleport;
 pub mod teleport_door;
 pub mod triangle;
+pub mod vertex_map;
 pub mod virtual_node;
 
 /// This family's bit: what each `typed_call!` of it names.

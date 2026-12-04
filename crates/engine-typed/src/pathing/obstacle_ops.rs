@@ -5,7 +5,7 @@ use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
 
-use super::{obstacle, manager_arrays, obstacle_data, obstacle_listeners, obstacle_task, FAMILY};
+use super::{manager_arrays, obstacle, obstacle_data, obstacle_listeners, obstacle_task, FAMILY};
 
 /// Callees.
 const NI_POINTER_INIT: u32 = 0x0063_3c90;
