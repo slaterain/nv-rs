@@ -12224,13 +12224,15 @@ fn navmesh_portal_constructor() {
 fn delete_from_secondary_base() {
     Diff::new(entry!(0x0069_2940, navmesh::delete_from_secondary_base(Ptr, u32) -> Ptr))
         .family(&pathing::PATHING)
-        .inputs(&[
-            Input::Of(&[0, 0x1c, 0x40001c]),
-            Input::Of(&[0, 1, 0xffff_fffe]),
-        ])
+        .plain(0x0069_2940)
+        .inputs(&[Input::Of(&[0, 1, 0xffff_fffe])])
         .setup(|e, case| {
-            e.register(0x0068_ed30, |_, _| ret(0x1234));
-            vec![case.word(0), case.word(1)]
+            stand_ins(e);
+            mesh_member_stubs(e);
+            let w = world(e);
+            // The destructor's grid reset finds no cells.
+            e.mem.set_u32(w.mesh + 0xa8 + 0x24, 0);
+            vec![w.mesh + 0x1c, case.word(0)]
         })
         .run()
         .assert_same();
@@ -41007,6 +41009,1024 @@ fn pb_edge_array_init() {
         // runs for real and reaches it through `006a0480`).
         e.register(0x0062_40d0, |_, _| Ret::default());
         vec![array(e, 0x77, 0x77, 0x77), case.word(0), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- Batch 27a: the navmesh unit (0068eb80..006917a0) ----
+
+/// Stand-ins for the mesh member constructors and destructors, the heap calls and the info
+/// write the mesh's own constructor, destructor and clear call (all outside the family). The
+/// array clear really clears (and frees the buffer when asked to).
+fn mesh_member_stubs(e: &mut Engine) {
+    for ctor in [
+        0x0048_3370,
+        0x0053_3240,
+        0x0049_68b0,
+        0x0048_3630,
+        0x0049_6910,
+        0x004f_15a0,
+        0x0069_1a60,
+        0x0069_1b10,
+        0x0069_1bc0,
+        0x0069_1d40,
+        0x0069_1d90,
+        0x0069_1f60,
+        0x0069_1fb0,
+        0x0069_1a90,
+        0x0069_1b40,
+        0x0069_1bf0,
+        0x0069_1d70,
+        0x0069_1dc0,
+        0x0069_1f90,
+        0x0069_1fe0,
+        0x0069_1ea0,
+    ] {
+        e.register(ctor, |_, a| ret(a[0]));
+    }
+    for noop in [0x006c_6200, 0x005a_8040, 0x00aa_1460, 0x0040_1030] {
+        e.register(noop, |_, _| Ret::default());
+    }
+    e.register(0x0084_54f0, |e, a| {
+        e.mem.set_u32(a[0] + 8, 0);
+        if a[1] != 0 {
+            e.mem.set_u32(a[0] + 4, 0);
+            e.mem.set_u32(a[0] + 0xc, 0);
+        }
+        ret(0)
+    });
+}
+
+/// The grid lookups' stand-ins: `floor`, the `f64` truncation, the clamp and the two word
+/// comparisons, plus the cell-contains scan and the word append of the triangle list.
+fn navmesh_grid_stubs(e: &mut Engine) {
+    e.register(0x0040_6ce0, |_, a| {
+        ret_f(f64::from(f32::from_bits(a[0])).floor())
+    });
+    e.register(0x00ec_62c0, |_, a| {
+        let v = f64::from_bits(u64::from(a[0]) | u64::from(a[1]) << 32);
+        let i = v as i64;
+        Ret {
+            eax: i as u32,
+            edx: (i >> 32) as u32,
+            ..Ret::default()
+        }
+    });
+    e.register(0x0064_7ba0, |e, a| {
+        let v = e.mem.i32(a[0]);
+        let lo = a[1] as i32;
+        let hi = a[2] as i32;
+        e.mem.set_u32(a[0], v.clamp(lo, hi) as u32);
+        ret(0)
+    });
+    e.register(0x0040_3940, |_, a| ret(a[0].max(a[1])));
+    e.register(0x0042_f5a0, |_, a| ret(a[0].min(a[1])));
+    e.register(0x0069_da10, |e, a| {
+        let cells = e.mem.u32(a[0] + 0x24);
+        let list = cells + 0x10 * a[2];
+        let data = e.mem.u32(list + 4);
+        let size = e.mem.u32(list + 8);
+        let mut found = 0;
+        for i in 0..size {
+            if e.mem.u16(data + 2 * i) == a[1] as u16 {
+                found = 1;
+            }
+        }
+        ret(found)
+    });
+    e.register(0x007c_b2e0, |e, a| {
+        let size = e.mem.u32(a[0] + 8);
+        let data = e.mem.u32(a[0] + 4);
+        e.mem.set_u32(data + 4 * size, e.mem.u32(a[1]));
+        e.mem.set_u32(a[0] + 8, size + 1);
+        ret(0)
+    });
+}
+
+/// The mesh's static avoid node array: `tris.len()` nodes of 0x28 bytes, the i-th's triangle
+/// `tris[i]`.
+fn avoid_nodes(e: &mut Engine, mesh: u32, tris: &[u16]) {
+    let data = e.mem.alloc(0x28 * tris.len().max(1) as u32);
+    for (i, t) in tris.iter().enumerate() {
+        e.mem.set_u16(data + 0x28 * i as u32 + 0x24, *t);
+    }
+    let vt = vtable(e);
+    e.mem.set_u32(mesh + 0xf4, vt);
+    e.mem.set_u32(mesh + 0xf4 + 4, data);
+    e.mem.set_u32(mesh + 0xf4 + 8, tris.len() as u32);
+    e.mem.set_u32(mesh + 0xf4 + 0xc, tris.len() as u32);
+}
+
+/// The two map base constructors' stand-ins: the allocator and the memset.
+fn map_base_stubs(e: &mut Engine) {
+    e.register(0x00aa_1070, |e, a| ret(e.mem.alloc(a[0].max(4))));
+    e.register(0x0040_3d30, |e, a| {
+        for i in 0..a[2] {
+            e.mem.set_u8(a[0] + i, a[1] as u8);
+        }
+        ret(a[0])
+    });
+}
+
+#[test]
+fn navmesh_constructor() {
+    Diff::new(entry!(0x0068_eb80, navmesh::mesh_new(Ptr<_>) -> Ptr<_>))
+        .common()
+        .plain(0x0068_eb80)
+        .inputs(&[Input::Flag])
+        .setup(|e, case| {
+            stand_ins(e);
+            mesh_member_stubs(e);
+            map_base_stubs(e);
+            // `operator new`: null or a 16-byte block.
+            let null_new = case.word(0) != 0;
+            e.register_double(0x0040_1000, move |e, _| {
+                if null_new {
+                    ret(0)
+                } else {
+                    ret(e.mem.alloc(0x10))
+                }
+            });
+            let mesh = e.mem.alloc(0x108);
+            for i in 0..0x42u32 {
+                e.mem.set_u32(mesh + 4 * i, 0xabab_0000 + i);
+            }
+            vec![mesh]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn navmesh_scalar_delete() {
+    Diff::new(entry!(
+        0x0068_ed30,
+        navmesh::mesh_delete(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x0068_ed30)
+    .inputs(&[Input::Of(&[0, 1, 0xffff_fffe])])
+    .setup(|e, case| {
+        stand_ins(e);
+        mesh_member_stubs(e);
+        let w = world(e);
+        // The destructor's grid reset finds no cells.
+        e.mem.set_u32(w.mesh + 0xa8 + 0x24, 0);
+        vec![w.mesh, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn navmesh_destroy() {
+    Diff::new(entry!(0x0068_ed70, navmesh::mesh_destroy(Ptr<_>)))
+        .common()
+        .setup(|e, _| {
+            stand_ins(e);
+            mesh_member_stubs(e);
+            let w = world(e);
+            e.mem.set_u32(w.mesh + 0xa8 + 0x24, 0);
+            vec![w.mesh]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn navmesh_parent_space() {
+    Diff::new(entry!(0x0068_ef70, navmesh::parent_space(Ptr<_>) -> Ptr))
+        .common()
+        .inputs(&[Input::Flag, Input::Word])
+        .setup(|e, case| {
+            stand_ins(e);
+            let mesh = e.mem.alloc(0x108);
+            let cell = e.mem.alloc(0x28);
+            // The world space `0054ddd0` answers for the cell.
+            e.mem.set_u32(cell + 0x20, case.word(1));
+            e.mem
+                .set_u32(mesh + 0x24, if case.word(0) == 0 { 0 } else { cell });
+            vec![mesh]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn navmesh_triangle_vertex_points() {
+    Diff::new(entry!(
+        0x0068_f160,
+        navmesh::triangle_vertex_points(Ptr<_>, u16, Ptr, Ptr, Ptr)
+    ))
+    .common()
+    .plain(0x0068_f160)
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 9])])
+    .setup(|e, case| {
+        stand_ins(e);
+        let w = world(e);
+        let outs = [e.mem.alloc(4), e.mem.alloc(4), e.mem.alloc(4)];
+        for o in outs {
+            e.mem.set_u32(o, 0xdead_beef);
+        }
+        vec![w.mesh, case.word(0), outs[0], outs[1], outs[2]]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn info_formless() {
+    Diff::new(entry!(0x0068_f320, navmesh::info_formless(Ptr) -> bool))
+        .common()
+        .inputs(&[Input::Of(&[0, 0x10, 0x11, 0xffff_ffff])])
+        .setup(|e, case| {
+            stand_ins(e);
+            let info = e.mem.alloc(0x58);
+            e.mem.set_u32(info + 8, case.word(0));
+            vec![info]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn info_to_mesh() {
+    Diff::new(entry!(0x0068_f2e0, navmesh::info_to_mesh(Ptr, Ptr) -> bool))
+        .common()
+        .plain(0x0068_f2e0)
+        .inputs(&[Input::Of(&[0, 0x10]), Input::Flag])
+        .setup(|e, case| {
+            stand_ins(e);
+            let info = e.mem.alloc(0x58);
+            e.mem.set_u32(info + 8, case.word(0));
+            e.mem
+                .set_u32(info + 0x54, if case.word(1) == 0 { 0 } else { 0x4242 });
+            let out = e.mem.alloc(4);
+            e.mem.set_u32(out, 0xdead_beef);
+            vec![info, out]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn navmesh_matching_edge_ref() {
+    Diff::new(entry!(
+        0x0068_f340,
+        navmesh::matching_edge_ref(Ptr<_>, Ptr, Ptr) -> bool
+    ))
+    .common()
+    .plain(0x0068_f340)
+    .inputs(&[
+        Input::Of(&[0, 1, 2, 3, 9]),
+        Input::Of(&[0, 1, 2, 3, 0xffff_ffff]),
+    ])
+    .setup(|e, case| {
+        stand_ins(e);
+        let w = world(e);
+        let edge_ref = e.mem.alloc(0xc);
+        e.mem.set_u16(edge_ref + 4, case.word(0) as u16);
+        e.mem.set_i32(edge_ref + 8, case.word(1) as i32);
+        let result = e.mem.alloc(0xc);
+        e.mem.set_u32(result, 0xdead_beef);
+        e.mem.set_u16(result + 4, 0xbeef);
+        e.mem.set_u32(result + 8, 0xdead_beef);
+        vec![w.mesh, edge_ref, result]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn navmesh_door_portal() {
+    Diff::new(entry!(
+        0x0068_f6b0,
+        navmesh::door_portal(Ptr<_>, u16) -> u32
+    ))
+    .common()
+    .inputs(&[Input::Of(&[0, 1, 3, 0xffff])])
+    .setup(|e, case| {
+        stand_ins(e);
+        let w = world(e);
+        let data = e.mem.alloc(0x40);
+        let vt = vtable(e);
+        e.mem.set_u32(w.mesh + 0x58, vt);
+        e.mem.set_u32(w.mesh + 0x58 + 4, data);
+        e.mem.set_u32(w.mesh + 0x58 + 8, 2);
+        e.mem.set_u32(w.mesh + 0x58 + 0xc, 4);
+        // The door portal element getter: `data + index * 0x18`.
+        e.register(0x0084_4160, |e, a| ret(e.mem.u32(a[0] + 4) + 0x18 * a[1]));
+        vec![w.mesh, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The stand-ins `check_mesh` reaches: the string, the debug print, `_finite`, the portal
+/// holder chain and the neighbour-cell lookups (no neighbour cell).
+fn check_mesh_stubs(e: &mut Engine, cell: u32) {
+    e.register(0x0040_37b0, |e, a| {
+        e.mem.set_u32(a[0], 0);
+        e.mem.set_u32(a[0] + 4, 0);
+        ret(a[0])
+    });
+    e.register(0x0040_37d0, |_, _| Ret::default());
+    e.register(0x005b_5e40, |_, _| ret(0));
+    e.register(0x00ec_7595, |_, a| {
+        let v = f64::from_bits(u64::from(a[0]) | u64::from(a[1]) << 32);
+        ret(u32::from(v.is_finite()))
+    });
+    // The largest vertex coordinate magnitude the exe compares with.
+    e.mem.set_u64(0x0106_ab98, 1.0e14f64.to_bits());
+    e.register(0x0069_5660, |_, _| Ret::default());
+    e.register(0x0042_fb00, |e, a| {
+        e.mem.set_u32(a[0], 0);
+        ret(a[0])
+    });
+    // `00690860` runs native on the typed side (a family member, so no double): the translation
+    // plain-calls `00690890` (hold), the typed one `typed_call!`s it — listed in PLAIN below.
+    // Hold's holder chain (`00464ff0`, `0042f4c0`, `0042fa40`) is e.call'ed on both sides.
+    e.register(0x0046_4ff0, |e, a| {
+        e.mem.set_u32(a[0], a[1]);
+        ret(a[0])
+    });
+    e.register(0x0042_f4c0, |e, a| {
+        let word = e.mem.u32(a[1]);
+        e.mem.set_u32(a[0], word);
+        ret(a[0])
+    });
+    e.register(0x0042_fa40, |_, _| Ret::default());
+    e.register_double(0x0059_bb30, move |_, _| ret(cell));
+    // The cross-cell check finds no neighbour cell.
+    e.register(0x0058_75a0, |_, _| ret(0));
+    e.mem.set_u64(0x0101_7a10, 4096.0f64.to_bits());
+}
+
+#[test]
+fn navmesh_check_mesh() {
+    Diff::new(entry!(
+        0x0068_f6d0,
+        navmesh::check_mesh(Ptr<_>, u32) -> bool
+    ))
+    .common()
+    .plain(0x0068_f6d0)
+    .inputs(&[
+        Input::Flag, // the parent cell's world space matches the portal's (0x04000000)
+        Input::Flag, // vertex 0's x is a NaN
+        Input::Flag, // triangle 0's edge 0 links to the out-of-range triangle 9
+        Input::Flag, // triangle 0 is wound downfacing
+    ])
+    .setup(|e, case| {
+        stand_ins(e);
+        let w = world(e);
+        // The parent cell: a vtable whose slot 0x90 answers the cell text, exterior.
+        let cell_vt = e.mem.alloc(0xa0);
+        for slot in (0..0xa0u32).step_by(4) {
+            e.mem.set_u32(cell_vt + slot, VT_FN + slot);
+        }
+        e.register(VT_FN + 0x90, |_, _| Ret::default());
+        let cell = e.mem.alloc(0x28);
+        e.mem.set_u32(cell, cell_vt);
+        e.mem.set_u32(
+            cell + 0x20,
+            if case.word(0) == 0 {
+                0x0400_0000
+            } else {
+                0x5000_0000
+            },
+        );
+        e.mem.set_u32(w.mesh + 0x24, cell);
+        check_mesh_stubs(e, cell);
+        let vdata = e.mem.u32(w.mesh + 0x28 + 4);
+        if case.word(1) != 0 {
+            e.mem.set_u32(vdata, 0x7fc0_0000);
+        }
+        let tdata = e.mem.u32(w.mesh + 0x38 + 4);
+        if case.word(2) != 0 {
+            e.mem.set_u16(tdata + 6, 9);
+        }
+        if case.word(3) != 0 {
+            e.mem.set_u16(tdata + 2, 2);
+            e.mem.set_u16(tdata + 4, 1);
+        }
+        vec![w.mesh, 0]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn navmesh_check_neighbour_cells() {
+    Diff::new(entry!(
+        0x0069_08f0,
+        navmesh::check_neighbour_cells(Ptr<_>) -> bool
+    ))
+    .common()
+    .inputs(&[Input::Flag, Input::Flag, Input::Flag])
+    .setup(|e, case| {
+        stand_ins(e);
+        e.mem.set_u64(0x0101_7a10, 4096.0f64.to_bits());
+        let w = world(e);
+        // The parent cell: x = 3, y = 4 (the `00544c30`/`00544c60` stand-ins), exterior or
+        // interior by the first flag, with a world space.
+        let cell = e.mem.alloc(0x28);
+        e.mem.set_u32(cell, 0x304);
+        e.mem.set_u32(cell + 0x20, 0x6000);
+        e.mem.set_u32(cell + 0x24, case.word(0) & 1);
+        e.register_double(0x0059_bb30, move |_, _| ret(cell));
+        e.mem.set_u32(w.mesh + 0x24, cell);
+        // The neighbour cell of every direction holds a two-mesh array or none.
+        let neighbour = e.mem.alloc(0x28);
+        let arr = e.mem.alloc(0x10);
+        e.mem.set_u32(arr, 0x7000);
+        e.mem
+            .set_u32(neighbour + 0x64, if case.word(2) == 0 { 0 } else { arr });
+        e.register_double(0x0058_75a0, move |_, _| ret(neighbour));
+        e.register(0x0070_ec90, |e, a| ret(e.mem.u32(a[0] + 0x64)));
+        e.register(0x0062_0b80, |_, _| ret(2));
+        e.register(0x0046_4f60, |e, a| {
+            e.mem.set_u32(a[1], 0x8000 + 4 * a[2]);
+            ret(a[1])
+        });
+        e.register(0x0045_8b50, |e, a| ret(e.mem.u32(a[0])));
+        let accept = case.word(1) != 0;
+        e.register_double(0x005d_4a40, move |_, _| ret(u32::from(accept)));
+        e.register(0x0042_fa40, |_, _| Ret::default());
+        vec![w.mesh]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn navmesh_clear() {
+    Diff::new(entry!(0x0069_0d50, navmesh::clear_mesh(Ptr<_>, u32)))
+        .common()
+        .inputs(&[Input::Flag])
+        .setup(|e, case| {
+            stand_ins(e);
+            mesh_member_stubs(e);
+            e.register(0x006b_6a00, |_, _| Ret::default());
+            let w = world(e);
+            e.mem.set_u32(w.mesh + 0xa8 + 0x24, 0);
+            if case.word(0) == 0 {
+                e.mem.set_u32(w.mesh + 0x104, 0);
+            }
+            vec![w.mesh, 0]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn triangle_unpack_edge_bits() {
+    Diff::new(entry!(
+        0x0069_1040,
+        navmesh::unpack_edge_bits(Ptr<_>, u16, Ptr, Ptr, Ptr)
+    ))
+    .common()
+    .inputs(&[Input::Word, Input::Of(&[0, 1, 2, 3, 5, 6, 0xffff])])
+    .setup(|e, case| {
+        stand_ins(e);
+        let tri = e.mem.alloc(0x10);
+        e.mem.set_u32(tri + 0xc, case.word(0));
+        let value = e.mem.alloc(2);
+        let flag_a = e.mem.alloc(1);
+        let flag_b = e.mem.alloc(1);
+        e.mem.set_u16(value, 0xbeef);
+        e.mem.set_u8(flag_a, 0x55);
+        e.mem.set_u8(flag_b, 0xaa);
+        vec![tri, case.word(1), value, flag_a, flag_b]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn navmesh_rebuild_cover() {
+    Diff::new(entry!(0x0069_10a0, navmesh::rebuild_cover(Ptr<_>)))
+        .common()
+        .plain(0x0069_10a0)
+        .inputs(&[Input::Of(&[0, 1, 2, 3])])
+        .setup(|e, case| {
+            stand_ins(e);
+            let w = world(e);
+            // The cover array grows: size and capacity by the case.
+            let (size, capacity) = [(0, 0), (2, 4), (4, 4), (3, 0x400)][case.word(0) as usize];
+            let data = e.mem.alloc(0x20 * capacity.max(1));
+            let vt = vtable(e);
+            e.mem.set_u32(w.mesh + 0x78, vt);
+            e.mem.set_u32(w.mesh + 0x78 + 4, data);
+            e.mem.set_u32(w.mesh + 0x78 + 8, size);
+            e.mem.set_u32(w.mesh + 0x78 + 0xc, capacity);
+            // The array clear really clears (keeping the buffer, as the call asks).
+            e.register(0x0084_54f0, |e, a| {
+                e.mem.set_u32(a[0] + 8, 0);
+                if a[1] != 0 {
+                    e.mem.set_u32(a[0] + 4, 0);
+                    e.mem.set_u32(a[0] + 0xc, 0);
+                }
+                ret(0)
+            });
+            // Triangles 0 and 3 carry cover flags, triangle 1 has the 0x20 flag.
+            let tdata = e.mem.u32(w.mesh + 0x38 + 4);
+            e.mem.set_u32(tdata + 0xc, 0x0fbe_0000);
+            e.mem.set_u32(tdata + 3 * 0x10 + 0xc, 0x0fbe_0001);
+            vec![w.mesh]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn triangle_new() {
+    Diff::new(entry!(0x0069_1160, navmesh::triangle_new(Ptr<_>) -> Ptr<_>))
+        .common()
+        .setup(|e, _| {
+            stand_ins(e);
+            let tri = e.mem.alloc(0x10);
+            for i in 0..8u32 {
+                e.mem.set_u16(tri + 2 * i, 0x1234);
+            }
+            vec![tri]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn navmesh_grid_cell_count() {
+    Diff::new(entry!(0x0069_11c0, navmesh::grid_cell_count(Ptr<_>) -> u32))
+        .common()
+        .inputs(&[Input::Of(&[0, 1, 2, 5, 0x1000])])
+        .setup(|e, case| {
+            stand_ins(e);
+            let w = world(e);
+            e.mem.set_u32(w.mesh + 0xa8, case.word(0));
+            vec![w.mesh]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn navmesh_mesh_cell() {
+    Diff::new(entry!(0x0069_11f0, navmesh::mesh_cell(Ptr<_>, u32) -> Ptr))
+        .common()
+        .plain(0x0069_11f0)
+        .inputs(&[Input::Of(&[0, 1, 3, 4, 9, u32::MAX])])
+        .setup(|e, case| {
+            stand_ins(e);
+            let w = world(e);
+            vec![w.mesh, case.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn grid_cell_at_index() {
+    Diff::new(entry!(
+        0x0069_1210,
+        navmesh::cell_at_index(Ptr<_>, u32) -> Ptr
+    ))
+    .common()
+    .inputs(&[Input::Of(&[0, 1, 3, 4, 9, u32::MAX])])
+    .setup(|e, case| {
+        stand_ins(e);
+        let w = world(e);
+        vec![w.mesh + 0xa8, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn navmesh_mesh_cell_number() {
+    for base in BY_THREAD {
+        Diff::new(entry!(
+            0x0069_1240,
+            navmesh::mesh_cell_number(Ptr<_>, Ptr) -> u32
+        ))
+        .common()
+        .by(base)
+        .plain(0x0069_1240)
+        .inputs(&inputs(&[&P3]))
+        .max_cases(128)
+        .float_sweep(FLOAT_SWEEP)
+        .setup(|e, case| {
+            stand_ins(e);
+            navmesh_grid_stubs(e);
+            let w = world(e);
+            let p = case_point(e, case, 0);
+            vec![w.mesh, p]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+#[test]
+fn grid_cell_number() {
+    for base in BY_THREAD {
+        Diff::new(entry!(
+            0x0069_1260,
+            navmesh::grid_cell_number(Ptr<_>, Ptr) -> u32
+        ))
+        .common()
+        .by(base)
+        .plain(0x0069_1260)
+        .inputs(&inputs(&[&P3]))
+        .max_cases(128)
+        .float_sweep(FLOAT_SWEEP)
+        .setup(|e, case| {
+            stand_ins(e);
+            navmesh_grid_stubs(e);
+            let w = world(e);
+            let p = case_point(e, case, 0);
+            vec![w.mesh + 0xa8, p]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+#[test]
+fn grid_cell_of_point() {
+    for base in BY_THREAD {
+        Diff::new(entry!(
+            0x0069_12a0,
+            navmesh::grid_cell_of_point(Ptr<_>, Ptr, Ptr, Ptr)
+        ))
+        .common()
+        .by(base)
+        .inputs(&inputs(&[&P3]))
+        .max_cases(128)
+        .float_sweep(FLOAT_SWEEP)
+        .setup(|e, case| {
+            stand_ins(e);
+            navmesh_grid_stubs(e);
+            let w = world(e);
+            let p = case_point(e, case, 0);
+            let row = e.mem.alloc(4);
+            let column = e.mem.alloc(4);
+            e.mem.set_u32(row, 0xdead_beef);
+            e.mem.set_u32(column, 0xdead_beef);
+            vec![w.mesh + 0xa8, p, row, column]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+#[test]
+fn navmesh_cells_touching_triangle() {
+    Diff::new(entry!(
+        0x0069_1350,
+        navmesh::cells_touching_triangle(Ptr<_>, u16, Ptr<_>) -> u32
+    ))
+    .common()
+    .plain(0x0069_1350)
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 9])])
+    .setup(|e, case| {
+        stand_ins(e);
+        navmesh_grid_stubs(e);
+        e.register(0x0084_54f0, |e, a| {
+            e.mem.set_u32(a[0] + 8, 0);
+            if a[1] != 0 {
+                e.mem.set_u32(a[0] + 4, 0);
+                e.mem.set_u32(a[0] + 0xc, 0);
+            }
+            ret(0)
+        });
+        let w = world(e);
+        let data = e.mem.alloc(0x40);
+        let out = array(e, data, 0, 4);
+        vec![w.mesh, case.word(0), out]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn grid_cell_contains() {
+    Diff::new(entry!(
+        0x0069_14e0,
+        navmesh::cell_contains_triangle(Ptr<_>, u16, u32, u32) -> bool
+    ))
+    .common()
+    .inputs(&[
+        Input::Of(&[0, 1, 2, 3, 0xffff]),
+        Input::Of(&[0, 1, 5]),
+        Input::Of(&[0, 1, 5]),
+    ])
+    .setup(|e, case| {
+        stand_ins(e);
+        navmesh_grid_stubs(e);
+        let w = world(e);
+        // Column and row reach 5 with side 2, so the cell number reaches 15: give the grid a
+        // 16-cell array (the world's 4 cells copied, the tail empty) for `0069da10` to search.
+        let g = w.mesh + 0xa8;
+        let old = e.mem.u32(g + 0x24);
+        let cells = e.mem.alloc(0x100);
+        for i in 0..0x40u32 {
+            e.mem.set_u8(cells + i, e.mem.u8(old + i));
+        }
+        e.mem.set_u32(g + 0x24, cells);
+        vec![w.mesh + 0xa8, case.word(0), case.word(1), case.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn navmesh_add_avoid_node() {
+    for base in BY_THREAD {
+        Diff::new(entry!(
+            0x0069_1510,
+            navmesh::add_avoid_node(Ptr<_>, Ptr, u16, f32, f32) -> u32
+        ))
+        .common()
+        .by(base)
+        .plain(0x0069_1510)
+        .inputs(&inputs(&[
+            &P3,
+            &[Input::Of(&[0, 1, 2, 3])],
+            &[Input::F32],
+            &[Input::F32],
+        ]))
+        .max_cases(128)
+        .float_sweep(FLOAT_SWEEP)
+        .setup(|e, case| {
+            stand_ins(e);
+            let w = world(e);
+            avoid_nodes(e, w.mesh, &[1]);
+            // The avoid node append: a 0x28-byte copy into the array.
+            e.register(0x0069_2000, |e, a| {
+                let size = e.mem.u32(a[0] + 8);
+                let data = e.mem.u32(a[0] + 4);
+                for i in 0..0x28u32 {
+                    let b = e.mem.u8(a[1] + i);
+                    e.mem.set_u8(data + 0x28 * size + i, b);
+                }
+                e.mem.set_u32(a[0] + 8, size + 1);
+                ret(size)
+            });
+            let p = case_point(e, case, 0);
+            vec![
+                w.mesh,
+                p,
+                case.word(3),
+                case.f32(4).to_bits(),
+                case.f32(5).to_bits(),
+            ]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+#[test]
+fn triangle_set_flags() {
+    Diff::new(entry!(
+        0x0069_1570,
+        navmesh::set_triangle_flags(Ptr<_>, u32)
+    ))
+    .common()
+    .inputs(&[Input::Word, Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        let tri = e.mem.alloc(0x10);
+        e.mem.set_u32(tri + 0xc, case.word(0));
+        vec![tri, case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn avoid_node_new() {
+    for base in BY_THREAD {
+        Diff::new(entry!(
+            0x0069_1590,
+            navmesh::avoid_node_new(Ptr<_>, Ptr, u16, f32, f32) -> Ptr<_>
+        ))
+        .common()
+        .by(base)
+        .plain(0x0069_1590)
+        .inputs(&inputs(&[
+            &P3,
+            &[Input::Of(&[0, 1, 42, 0xffff])],
+            &[Input::F32],
+            &[Input::F32],
+        ]))
+        .max_cases(128)
+        .float_sweep(FLOAT_SWEEP)
+        .setup(|e, case| {
+            stand_ins(e);
+            let node = e.mem.alloc(0x28);
+            for i in 0..0xau32 {
+                e.mem.set_u32(node + 4 * i, 0x6e6e_0000 + i);
+            }
+            let p = case_point(e, case, 0);
+            vec![
+                node,
+                p,
+                case.word(3),
+                case.f32(4).to_bits(),
+                case.f32(5).to_bits(),
+            ]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+#[test]
+fn avoid_node_base_new() {
+    for base in BY_THREAD {
+        Diff::new(entry!(
+            0x0069_15d0,
+            navmesh::avoid_node_base_new(Ptr<_>, Ptr, f32, f32) -> Ptr<_>
+        ))
+        .common()
+        .by(base)
+        .inputs(&inputs(&[&P3, &[Input::F32], &[Input::F32]]))
+        .max_cases(128)
+        .float_sweep(FLOAT_SWEEP)
+        .setup(|e, case| {
+            stand_ins(e);
+            let node = e.mem.alloc(0x28);
+            for i in 0..0xau32 {
+                e.mem.set_u32(node + 4 * i, 0x6e6e_0000 + i);
+            }
+            let p = case_point(e, case, 0);
+            vec![node, p, case.f32(3).to_bits(), case.f32(4).to_bits()]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+#[test]
+fn navmesh_avoid_node_count() {
+    Diff::new(entry!(
+        0x0069_1620,
+        navmesh::avoid_node_count(Ptr<_>) -> u32
+    ))
+    .common()
+    .inputs(&[Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, case| {
+        stand_ins(e);
+        let w = world(e);
+        let n = (case.word(0) as usize).min(3);
+        avoid_nodes(e, w.mesh, &[1u16; 3][..n]);
+        vec![w.mesh]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn navmesh_avoid_node_at() {
+    Diff::new(entry!(
+        0x0069_1640,
+        navmesh::avoid_node_at(Ptr<_>, u32) -> Ptr
+    ))
+    .common()
+    .plain(0x0069_1640)
+    .inputs(&[Input::Of(&[0, 1, 2, 7, u32::MAX])])
+    .setup(|e, case| {
+        stand_ins(e);
+        let w = world(e);
+        avoid_nodes(e, w.mesh, &[1, 2, 3]);
+        vec![w.mesh, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn navmesh_avoid_nodes_for_triangle() {
+    Diff::new(entry!(
+        0x0069_1660,
+        navmesh::avoid_nodes_for_triangle(Ptr<_>, u16, Ptr<_>) -> bool
+    ))
+    .common()
+    .plain(0x0069_1660)
+    .inputs(&[Input::Of(&[1, 2, 3, 9])])
+    .setup(|e, case| {
+        stand_ins(e);
+        navmesh_grid_stubs(e);
+        e.register(0x0076_b610, |e, a| ret(u32::from(e.mem.u32(a[0] + 8) == 0)));
+        let w = world(e);
+        avoid_nodes(e, w.mesh, &[1, 2, 1]);
+        let data = e.mem.alloc(0x40);
+        let out = array(e, data, 0, 4);
+        vec![w.mesh, case.word(0), out]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn obstacle_map_new() {
+    Diff::new(entry!(
+        0x0069_16f0,
+        navmesh::obstacle_map_new(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x0069_16f0)
+    .inputs(&[Input::Of(&[0, 1, 0x25, 0x100])])
+    .setup(|e, case| {
+        stand_ins(e);
+        map_base_stubs(e);
+        let map = e.mem.alloc(0x10);
+        for i in 0..4u32 {
+            e.mem.set_u32(map + 4 * i, 0x7070_0000 + i);
+        }
+        vec![map, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn pov_map_new() {
+    Diff::new(entry!(
+        0x0069_1720,
+        navmesh::pov_map_new(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .common()
+    .inputs(&[Input::Of(&[0, 1, 0x25, 0x100])])
+    .setup(|e, case| {
+        stand_ins(e);
+        map_base_stubs(e);
+        let map = e.mem.alloc(0x10);
+        for i in 0..4u32 {
+            e.mem.set_u32(map + 4 * i, 0x7070_0000 + i);
+        }
+        vec![map, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn avoid_node_element() {
+    Diff::new(entry!(0x0069_1750, navmesh::element_28(Ptr<_>, u32) -> Ptr))
+        .common()
+        .inputs(&[Input::Of(&[0, 1, 2, 7, u32::MAX])])
+        .setup(|e, case| {
+            stand_ins(e);
+            let data = e.mem.alloc(0x80);
+            vec![array(e, data, 2, 4), case.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn obstacle_map_delete() {
+    Diff::new(entry!(
+        0x0069_1770,
+        navmesh::obstacle_map_delete(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .common()
+    .inputs(&[Input::Of(&[0, 1, 0xffff_fffe])])
+    .setup(|e, case| {
+        stand_ins(e);
+        // The destructor body `006919a0` (native) runs for real: its table clean-up and block
+        // release stand in.
+        e.register(0x0043_8af0, |_, _| Ret::default());
+        e.register(0x00aa_10f0, |_, _| Ret::default());
+        e.register(0x0040_1030, |_, _| Ret::default());
+        let map = e.mem.alloc(0x10);
+        let table = e.mem.alloc(0x10);
+        e.mem.set_u32(map, 0x0106_aba4);
+        e.mem.set_u32(map + 8, table);
+        vec![map, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn pov_map_delete() {
+    Diff::new(entry!(
+        0x0069_17a0,
+        navmesh::pov_map_delete(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .common()
+    .inputs(&[Input::Of(&[0, 1, 0xffff_fffe])])
+    .setup(|e, case| {
+        stand_ins(e);
+        e.register(0x0069_1ea0, |_, _| Ret::default());
+        e.register(0x0040_1030, |_, _| Ret::default());
+        let map = e.mem.alloc(0x10);
+        e.mem.set_u32(map, 0x0106_abc4);
+        vec![map, case.word(0)]
     })
     .run()
     .assert_same();

@@ -67,17 +67,26 @@ image! {
         0x24 cells: u32,
     }
 
-    /// `NavMesh` (Xbox PDB), as far as this family reads it: the water it lies under, the vertices
-    /// (0xc bytes each), the triangles, the edges' extra information, the grid and its navmesh info.
+    /// `NavMesh` (Xbox PDB), as far as this family reads it: the parent cell (whose ground height
+    /// is the water the mesh lies under), the vertices (0xc bytes each), the triangles, the edges'
+    /// extra information, the door portals, closed doors, cover list, POV map, the grid, the
+    /// obstacle bookkeeping and its navmesh info.
     pub struct NavMesh / NavMeshImage: 0x108 {
         0x000 head: [u32; 9],
         0x024 water: u32,
         0x028 vertices: Inline<SimpleArray> = SimpleArrayImage,
         0x038 triangles: Inline<SimpleArray> = SimpleArrayImage,
         0x048 edge_infos: Inline<SimpleArray> = SimpleArrayImage,
-        0x058 middle: [u32; 20],
+        0x058 door_portals: Inline<SimpleArray> = SimpleArrayImage,
+        0x068 closed_doors: Inline<SimpleArray> = SimpleArrayImage,
+        0x078 cover: Inline<SimpleArray> = SimpleArrayImage,
+        0x088 povs: [u32; 4],
+        0x098 closest_povs: Inline<SimpleArray> = SimpleArrayImage,
         0x0a8 grid: Inline<NavMeshGrid> = NavMeshGridImage,
-        0x0d0 tail: [u32; 13],
+        0x0d0 obstacles: Inline<SimpleArray> = SimpleArrayImage,
+        0x0e0 obstacle_map: u32,
+        0x0e4 obstacle_povs: Inline<SimpleArray> = SimpleArrayImage,
+        0x0f4 avoid_nodes: Inline<SimpleArray> = SimpleArrayImage,
         0x104 info: u32,
     }
 
@@ -360,6 +369,14 @@ image! {
         0x18 radius: f32,
         0x1c cost: f32,
         0x20 kind: u32,
+    }
+
+    /// `NavMeshStaticAvoidNode` (Xbox PDB), 0x28 bytes: a `PathingAvoidNode` and the triangle it
+    /// sits on.
+    pub struct StaticAvoidNode / StaticAvoidNodeImage: 0x28 {
+        0x00 base: Inline<PathingAvoidNode> = PathingAvoidNodeImage,
+        0x24 triangle: u16,
+        0x26 pad: u16,
     }
 
     /// A virtual pathing node stores its location inline and may refer to a door.
