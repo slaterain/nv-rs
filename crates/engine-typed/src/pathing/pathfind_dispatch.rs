@@ -73,7 +73,7 @@ fn scope_leave(e: &mut Engine, timer: u32) {
     e.call(TIMER_SCOPE_DESTROY, &args![timer]);
 }
 
-// Typed from 0049f210
+// Superseded at 0049f210 by pathfind_array_entries::parent_space_node_add (kept for its callers).
 /// `BSSimpleArray<ParentSpaceNode,1024>::Add` (Xbox PDB): reserves a new slot (`00978bc0`
 /// bumps the size and returns the old size), constructs the 12-byte element in it (`0049f8f0`),
 /// copies `item` over it and returns the index. The buffer is read again after the construction
@@ -93,7 +93,7 @@ pub fn bs_simple_array_parent_space_node_add(
     index as i32
 }
 
-// Typed from 006d0870
+// Superseded at 006d0870 by pathfind_array_entries::pathing_init (kept for its callers).
 /// `Pathing::Init` (Xbox PDB): converts three angle settings from degrees to radians, applies
 /// the angle function (`005b9e80`) to each and stores the results in three globals. Always
 /// returns true.
@@ -121,7 +121,7 @@ pub fn pathing_init(e: &mut Engine) -> bool {
     true
 }
 
-// Typed from 006d0900
+// Superseded at 006d0900 by pathfind_solvers_a::solve_request (kept for its callers).
 /// Solves a `PathingRequest` into a `PathingSolution`: dispatches on the request's `GetType`
 /// (virtual slot +0x10) to the solver of that type (0 base, 3 flee, 4 close point, 5 line of
 /// sight, 6 hide, 7 optimal location, 8 covered move: named after the search and request
@@ -179,7 +179,7 @@ pub fn fn_006d0900(
     })
 }
 
-// Typed from 006d0b10
+// Superseded at 006d0b10 by pathfind_solvers_a::solve_base (kept for its callers).
 /// Solver for a type-0 request: builds the 0x34-byte base solver on the stack for the request
 /// and the solution (`006c8d30`), runs it (`006c8e10`) and destroys it (`fn_006d0b80`). Returns
 /// what the run returned.
@@ -218,7 +218,7 @@ pub fn fn_006d0b10(
     })
 }
 
-// Typed from 006d0b80
+// Superseded at 006d0b80 by pathfind_solvers_a::base_solver_destruct (kept for its callers).
 /// Destructor of the base solver: destroys its members at +0x24 and +0x14, in that order.
 pub fn fn_006d0b80(e: &mut Engine, this: Ptr) {
     typed_call!(

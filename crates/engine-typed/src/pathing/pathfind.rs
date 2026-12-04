@@ -157,7 +157,7 @@ fn p(addr: u32) -> Ptr {
     Ptr::new(addr)
 }
 
-// Typed from 006d7a20
+// Superseded at 006d7a20 by pathfind_cover_objects::holder_differs (kept for its callers).
 /// Whether the first words of two `NiPointer` holders differ: `00631820` with `other`.
 pub fn holder_differs(e: &mut Engine, this: Ptr, other: Ptr) -> bool {
     e.call(HOLDER_DIFFERS, &args![this, other]).bool()
@@ -399,7 +399,7 @@ pub fn refresh_los_grid_map(
     })
 }
 
-// Typed from 006d7ee0
+// Superseded at 006d7ee0 by pathfind_los_fields::triangle_score (kept for its callers).
 /// The score of triangle `index` of a `PathingLOSMap`: the byte `pTriangleScores[index]` (+0x18).
 /// 0x7f marks an unscored triangle.
 pub fn los_triangle_score(e: &mut Engine, this: Ptr, index: u32) -> u8 {
@@ -407,7 +407,7 @@ pub fn los_triangle_score(e: &mut Engine, this: Ptr, index: u32) -> u8 {
     e.mem.u8(scores.wrapping_add(index))
 }
 
-// Typed from 006d7f00
+// Superseded at 006d7f00 by pathfind_los_fields::radius_above_zero (kept for its callers).
 /// Whether the `fRadius` (+0x44) of a `PathingLOSGridMap` is above zero.
 pub fn los_grid_radius_positive(e: &mut Engine, this: Ptr) -> bool {
     let radius = e.mem.f32(this.addr() + 0x44) as f64;
@@ -1038,7 +1038,7 @@ pub fn score_los_map(
     })
 }
 
-// Typed from 006d8910
+// Superseded at 006d8910 by pathfind_cover_objects::open_edge_count (kept for its callers).
 /// How many of the three edges of triangle `triangle` of a navmesh have a neighbouring triangle
 /// (`u16` neighbour other than 0xffff).
 pub fn edge_neighbour_count(e: &mut Engine, this: Ptr<NavMesh>, triangle: u16) -> u8 {
@@ -1056,7 +1056,7 @@ pub fn edge_neighbour_count(e: &mut Engine, this: Ptr<NavMesh>, triangle: u16) -
     count
 }
 
-// Typed from 006d8970
+// Superseded at 006d8970 by pathfind_los_fields::set_triangle_score (kept for its callers).
 /// Stores `score` as the score of triangle `index` of a `PathingLOSMap` (`pTriangleScores[index]`,
 /// +0x18).
 pub fn set_los_triangle_score(e: &mut Engine, this: Ptr, index: u32, score: u8) {
@@ -1064,7 +1064,7 @@ pub fn set_los_triangle_score(e: &mut Engine, this: Ptr, index: u32, score: u8) 
     e.mem.set_u8(scores.wrapping_add(index), score);
 }
 
-// Typed from 006d8990
+// Superseded at 006d8990 by pathfind_los_fields::navmesh_count (kept for its callers).
 /// The number of navmeshes of a `PathingLOSMap`: the size of `NavMeshes` (+0x1c).
 pub fn los_navmesh_count(e: &mut Engine, this: Ptr) -> u32 {
     typed_call!(
@@ -1074,7 +1074,7 @@ pub fn los_navmesh_count(e: &mut Engine, this: Ptr) -> u32 {
     )
 }
 
-// Typed from 006d89b0
+// Superseded at 006d89b0 by pathfind_misc::navmesh_slot (kept for its callers).
 /// The address of navmesh slot `index` of a `PathingLOSMap`'s `NavMeshes` (+0x1c).
 pub fn los_navmesh_slot(e: &mut Engine, this: Ptr, index: u32) -> u32 {
     typed_call!(
@@ -1084,7 +1084,7 @@ pub fn los_navmesh_slot(e: &mut Engine, this: Ptr, index: u32) -> u32 {
     )
 }
 
-// Typed from 006d89d0
+// Superseded at 006d89d0 by pathfind_misc::fill_score_entry (kept for its callers).
 /// Fills an 8-byte score entry: the triangle score index and the score byte. Returns `this`.
 pub fn score_entry(e: &mut Engine, this: Ptr, index: u32, score: u8) -> Ptr {
     e.mem.set_u32(this.addr(), index);
@@ -1092,7 +1092,7 @@ pub fn score_entry(e: &mut Engine, this: Ptr, index: u32, score: u8) -> Ptr {
     this
 }
 
-// Typed from 006d8a00
+// Superseded at 006d8a00 by pathfind_misc::collect_navmeshes (kept for its callers).
 /// `collect_navmeshes` (`006d8a40`) with `single_navmesh` false: collects the navmeshes within
 /// `radius` of `location` in `list`.
 pub fn nearby_navmeshes(e: &mut Engine, location: Ptr, radius: f32, list: Ptr) -> bool {
@@ -1103,7 +1103,7 @@ pub fn nearby_navmeshes(e: &mut Engine, location: Ptr, radius: f32, list: Ptr) -
     )
 }
 
-// Typed from 006d8a20
+// Superseded at 006d8a20 by pathfind_misc::collect_own_navmesh (kept for its callers).
 /// `collect_navmeshes` (`006d8a40`) with `single_navmesh` true: collects only the navmesh of
 /// `location` in `list`.
 pub fn single_navmesh(e: &mut Engine, location: Ptr, radius: f32, list: Ptr) -> bool {
@@ -1460,7 +1460,7 @@ pub fn collect_navmeshes(
     })
 }
 
-// Typed from 006d9100
+// Superseded at 006d9100 by pathfind_solvers_b::get_navmesh_normal_for_location (kept for its callers).
 /// `Pathing::GetNavmeshNormalForLocation` (Xbox PDB): stores the normal of the navmesh triangle
 /// the location lies on in `out` (three words). Returns false without navmesh info or without a
 /// triangle.
@@ -1524,7 +1524,7 @@ fn add_cell_navmeshes(e: &mut Engine, list: Ptr, navmeshes: u32, scratch: u32) {
     }
 }
 
-// Typed from 006d91d0
+// Superseded at 006d91d0 by pathfind_solvers_c::fill_navmesh_list (kept for its callers).
 /// Adds every navmesh of the loaded cells to `list` (a list of `NiPointer<NavMesh>`): those of
 /// the `TES` interior cell when there is one (the word at +0x34 of the `TES` object), else those
 /// of all exterior cells. Always returns true.
@@ -1563,7 +1563,7 @@ pub fn loaded_cells_navmeshes(e: &mut Engine, list: Ptr) -> bool {
     })
 }
 
-// Typed from 006d9350
+// Superseded at 006d9350 by pathfind_solvers_b::query_cell_form (kept for its callers).
 /// Forwards to `0054dc00` on the cell a form designates: `form` itself, or for form type 0x41
 /// the word at +0x34 of the form; `results` is an array that gets room for at least 32 entries
 /// first. Returns 0 for a null form, results array or cell.
@@ -1595,7 +1595,7 @@ pub fn form_cell_query(
     .u32()
 }
 
-// Typed from 006d93d0
+// Superseded at 006d93d0 by pathfind_misc::boxes_overlap (kept for its callers).
 /// Whether the box `a .. b` overlaps the box `c .. d` (corner points of three `float`s): `b > c`
 /// and `a < d` on every axis. A comparison with a NaN counts as passing.
 pub fn boxes_overlap(e: &mut Engine, a: Ptr, b: Ptr, c: Ptr, d: Ptr) -> bool {
@@ -1848,7 +1848,7 @@ pub fn no_open_edge_near(e: &mut Engine, location: Ptr, radius: f32) -> bool {
     })
 }
 
-// Typed from 006d97b0
+// Superseded at 006d97b0 by pathfind_solvers_b::get_nav_mesh_z_for_location (kept for its callers).
 /// `Pathing::GetNavMeshZForLocation` (Xbox PDB): builds a location from `position`, `cell` and
 /// `worldspace` and asks `navmesh_z_for_location_ov2` (`006d9830`) for its navmesh height, stored
 /// in `out`.
@@ -1882,7 +1882,7 @@ pub fn navmesh_z_for_location(
     })
 }
 
-// Typed from 006d9830
+// Superseded at 006d9830 by pathfind_solvers_c::nav_mesh_z_for_location (kept for its callers).
 /// `Pathing::GetNavMeshZForLocation_ov2` (Xbox PDB): stores in `out` the height of the navmesh
 /// triangle under the location (computed by `NavMesh::ComputeTriangleZForLocation` with limits of
 /// 180.0), or the location's own height when it has no navmesh info, no triangle, or the position
@@ -2833,21 +2833,21 @@ pub fn profile_pathing(e: &mut Engine, cell: Ptr, position: Ptr, mode: u32, coun
     })
 }
 
-// Typed from 006dad40
+// Superseded at 006dad40 by pathfind_misc::copy_point_to_b0 (kept for its callers).
 /// Copies the three `float`s at `point` into the vector at +0xB0 of the request (the cover
 /// request's `profile_pathing` (`006da7c0`) use of it sets the point the cover search is about).
 pub fn set_request_point(e: &mut Engine, this: Ptr, point: Ptr) {
     copy_words(e, this.addr() + 0xb0, point.addr(), 3);
 }
 
-// Typed from 006dad70
+// Superseded at 006dad70 by pathfind_solvers_a::request_base_destruct (kept for its callers).
 /// The destructor that runs the request's base destructor (`006e2620`... the request copy's
 /// destructor `006e2750`).
 pub fn request_base_dtor(e: &mut Engine, this: Ptr) {
     e.call(REQUEST_COPY_DESTRUCT, &args![this]);
 }
 
-// Typed from 006dadb0
+// Superseded at 006dadb0 by pathfind_cover_objects::avoid_node_array_assign (kept for its callers).
 /// `NiPointer::operator=` for the `PathingAvoidNodeArray` slot: when `array` differs from the
 /// pointer held, releases the old object (the reference counter word at +0x10 of the pointee) and
 /// takes a reference on the new one. Returns `this`.
@@ -2880,7 +2880,7 @@ fn thread_scrap_heap(e: &mut Engine) -> u32 {
     e.call(GET_THREAD_SCRAP_HEAP, &args![manager]).u32()
 }
 
-// Typed from 006dae00
+// Superseded at 006dae00 by pathfind_cover_arrays::add_entry_16 (kept for its callers).
 /// `BSSimpleArray::Add` for 0x10-byte entries: reserves a slot (`006f31f0`), constructs the entry
 /// (`006dbcf0`), copies the four words of `item` into it and returns its index.
 pub fn door_array_add(e: &mut Engine, this: Ptr, item: Ptr) -> u32 {
@@ -2896,7 +2896,7 @@ pub fn door_array_add(e: &mut Engine, this: Ptr, item: Ptr) -> u32 {
     index
 }
 
-// Typed from 006dae60
+// Superseded at 006dae60 by pathfind_cover_arrays::cover_location_array_ctor (kept for its callers).
 /// The constructor of `BSSimpleArray<PathingCoverLocation,1024>`: stores the vtable and
 /// initializes the empty array (`006dc070`). Returns `this`.
 pub fn cover_array_new(e: &mut Engine, this: Ptr) -> Ptr {
@@ -2905,7 +2905,7 @@ pub fn cover_array_new(e: &mut Engine, this: Ptr) -> Ptr {
     this
 }
 
-// Typed from 006dae90
+// Superseded at 006dae90 by pathfind_cover_arrays::cover_location_array_dtor (kept for its callers).
 /// The destructor of `BSSimpleArray<PathingCoverLocation,1024>`: stores the vtable and clears the
 /// array with its buffer (`006dbde0` with 1). The Xbox PDB name of this address is
 /// `BSSimpleArray<PathingCoverLocation,1024>::Clear`, a name the linker folded onto this body.
@@ -2914,7 +2914,7 @@ pub fn cover_array_clear(e: &mut Engine, this: Ptr) {
     typed_call!(FAMILY, 0x006d_bde0, arrays::clear_54(e, this.cast(), 1u8));
 }
 
-// Typed from 006daeb0
+// Superseded at 006daeb0 by pathfind_cover_arrays::cover_location_array_set_reserved_size (kept for its callers).
 /// The `SetReservedSize` of `BSSimpleArray<PathingCoverLocation,1024>` (same body as
 /// `BSSimpleArray<Actor *,1024>::SetReservedSize`, Xbox PDB): moves the array to a buffer of
 /// `capacity` entries (0x54 bytes each), after destroying the entries that no longer fit and
@@ -3031,7 +3031,7 @@ pub fn cover_array_insert(e: &mut Engine, this: Ptr, index: u32, item: Ptr) {
     );
 }
 
-// Typed from 006db060
+// Superseded at 006db060 by pathfind_cover_arrays::cover_location_array_allocate (kept for its callers).
 /// `BSSimpleArray<PathingCoverLocation,1024>::_Allocate` (Xbox PDB): the memory for `count`
 /// entries of 0x54 bytes.
 pub fn cover_array_allocate(e: &mut Engine, _this: Ptr, count: u32) -> Ptr {
@@ -3039,7 +3039,7 @@ pub fn cover_array_allocate(e: &mut Engine, _this: Ptr, count: u32) -> Ptr {
         .ptr()
 }
 
-// Typed from 006db0b0
+// Superseded at 006db0b0 by pathfind_cover_arrays::cover_location_array_reallocate (kept for its callers).
 /// `BSSimpleArray<PathingCoverLocation,1024>::_Reallocate` (Xbox PDB): the resize of `block` to
 /// `count` entries of 0x54 bytes (`0042f5d0`).
 pub fn cover_array_reallocate(e: &mut Engine, _this: Ptr, block: Ptr, count: u32) -> u32 {
@@ -3050,7 +3050,7 @@ pub fn cover_array_reallocate(e: &mut Engine, _this: Ptr, block: Ptr, count: u32
     )
 }
 
-// Typed from 006db0d0
+// Superseded at 006db0d0 by pathfind_cover_arrays::path_array_set_reserved_size (kept for its callers).
 /// `SetReservedSize` of the array of 0x14-byte entries (the path array): like
 /// `cover_array_reserve` (`006daeb0`), with `0072ba80` destroying the cut entries and `009a3c50`
 /// moving to the new buffer.
@@ -3156,7 +3156,7 @@ pub fn path_array_remove(e: &mut Engine, this: Ptr, index: u32, count: u32, shri
     e.mem.set_u32(this + 8, size - count);
 }
 
-// Typed from 006db290
+// Superseded at 006db290 by pathfind_solvers_b::scrap_array_ctor (kept for its callers).
 /// The constructor of the scrap-heap array: the base constructor (`006dc100`), the vtable, the
 /// allocator (`allocator`, else the thread's scrap heap) at +0x10, and the array initialization
 /// with `capacity` and `size`. Returns `this`.
@@ -3184,7 +3184,7 @@ pub fn node_array_c_new(
     this
 }
 
-// Typed from 006db350
+// Superseded at 006db350 by pathfind_solvers_a::scrap_array_destruct (kept for its callers).
 /// The destructor of the scrap-heap array: the vtable, the clearing of the array with its buffer
 /// (`008454f0` with 1) and the base destructor (`006db330`).
 pub fn node_array_c_dtor(e: &mut Engine, this: Ptr) {
@@ -3197,7 +3197,7 @@ pub fn node_array_c_dtor(e: &mut Engine, this: Ptr) {
     e.call(SCRAP_ARRAY_BASE_DESTRUCT, &args![this]);
 }
 
-// Typed from 006db3b0
+// Superseded at 006db3b0 by pathfind_cover_arrays::candidate_array_ctor (kept for its callers).
 /// The constructor of the candidate array: the vtable and the base initialization (`006dc1d0`
 /// with 0, 0). Returns `this`.
 pub fn candidate_array_new(e: &mut Engine, this: Ptr) -> Ptr {
@@ -3210,7 +3210,7 @@ pub fn candidate_array_new(e: &mut Engine, this: Ptr) -> Ptr {
     this
 }
 
-// Typed from 006db3e0
+// Superseded at 006db3e0 by pathfind_cover_arrays::candidate_array_dtor (kept for its callers).
 /// The destructor of the candidate array (`BSSimpleArray<
 /// FastNavMeshEdgeLocationProxy_1024>` by the name of `006dbb10`): the vtable, then the clearing
 /// of the array with its buffer (`008454f0` with 1).
@@ -3223,7 +3223,7 @@ pub fn candidate_array_dtor(e: &mut Engine, this: Ptr) {
     );
 }
 
-// Typed from 006db400
+// Superseded at 006db400 by pathfind_solvers_b::candidate_array_add (kept for its callers).
 /// Appends a copy of `item` to the candidate array (entries of 0x20 bytes): reserves a slot
 /// (`006b4060`), constructs the entry (`006dc130`), assigns `item` to it (`006dbb40`) and returns
 /// the entry's index.
@@ -3249,7 +3249,7 @@ pub fn candidate_array_add(e: &mut Engine, this: Ptr, item: Ptr) -> u32 {
     index
 }
 
-// Typed from 006db450
+// Superseded at 006db450 by pathfind_solvers_a::path_point_array_add (kept for its callers).
 /// Appends a copy of `item` to the array of 0x18-byte path points: reserves a slot (`006dc260`),
 /// constructs the entry (`006d05e0`), assigns `item` to it (`006cf900`) and returns the entry's
 /// index.
@@ -3269,7 +3269,7 @@ pub fn path_point_array_add(e: &mut Engine, this: Ptr, item: Ptr) -> u32 {
     index
 }
 
-// Typed from 006db4a0
+// Superseded at 006db4a0 by pathfind_cover_arrays::tri_fan_array_ctor (kept for its callers).
 /// The constructor of the array of 0xC-byte entries (`BSSimpleArray<NavmeshTriFan_1024>` by the
 /// name of `006dbb80`): the vtable and the base initialization (`0069ba70` with 0, 0). Returns
 /// `this`.
@@ -3279,7 +3279,7 @@ pub fn tri_fan_array_new(e: &mut Engine, this: Ptr) -> Ptr {
     this
 }
 
-// Typed from 006db4d0
+// Superseded at 006db4d0 by pathfind_array_deleters::tri_fan_array_dtor (kept for its callers).
 /// The destructor of the array of 0xC-byte entries: the vtable, then the clearing of the array
 /// with its buffer (`008454f0` with 1).
 pub fn tri_fan_array_dtor(e: &mut Engine, this: Ptr) {
@@ -3291,7 +3291,7 @@ pub fn tri_fan_array_dtor(e: &mut Engine, this: Ptr) {
     );
 }
 
-// Typed from 006db540
+// Superseded at 006db540 by pathfind_solvers_c::float_array_insert (kept for its callers).
 /// Inserts the float at `item` into the float array at `index`. At the end of the array it is
 /// appended (`006dc320`). Otherwise, when the array is full (`00438b90`) the entries move to a
 /// buffer of the grown capacity (`009a3910`, allocated through virtual slot 4): the ones before
@@ -3380,7 +3380,7 @@ pub fn key_array_insert(e: &mut Engine, this: Ptr, index: u32, item: Ptr) {
         .set_u32(buffer.wrapping_add(index.wrapping_mul(4)), value);
 }
 
-// Typed from 006db7a0
+// Superseded at 006db7a0 by pathfind_solvers_b::float_scrap_array_ctor (kept for its callers).
 /// The constructor of the float scrap-heap array: the base constructor (`0042f800`), the vtable,
 /// the allocator (`allocator`, else the thread's scrap heap) at +0x10, and the array
 /// initialization (`0042fcb0`) with `capacity` and `size`. Returns `this`.
@@ -3411,7 +3411,7 @@ pub fn float_scrap_array_new(
     this
 }
 
-// Typed from 006db890
+// Superseded at 006db890 by pathfind_solvers_b::crossed_triangle_scrap_array_ctor (kept for its callers).
 /// The constructor of the crossed-triangle scrap-heap array: like `float_scrap_array_new`
 /// (`006db7a0`) with the base constructor `006dc370`, its own vtable and the initialization
 /// `006dc440`. Returns `this`.
@@ -3443,7 +3443,7 @@ pub fn crossed_triangle_scrap_array_new(
     this
 }
 
-// Typed from 006db950
+// Superseded at 006db950 by pathfind_array_deleters::crossed_triangle_scrap_array_dtor (kept for its callers).
 /// The destructor of the crossed-triangle scrap-heap array: the vtable, the clearing of the array
 /// with its buffer (`008454f0` with 1) and the base destructor (`006db930`).
 pub fn crossed_triangle_scrap_array_dtor(e: &mut Engine, this: Ptr) {
@@ -3457,7 +3457,7 @@ pub fn crossed_triangle_scrap_array_dtor(e: &mut Engine, this: Ptr) {
     e.call(CROSSED_TRIANGLE_SCRAP_ARRAY_BASE_DESTRUCT, &args![this]);
 }
 
-// Typed from 006db9e0
+// Superseded at 006db9e0 by pathfind_array_deleters::tri_handle_array_ctor (kept for its callers).
 /// The constructor of the triangle handle array (`BSSimpleArray<NavMeshTriHandle_1024>` by the
 /// name of `006dbcc0`): the vtable and the array initialization (`006dc440` with 0, 0). Returns
 /// `this`.
@@ -3471,7 +3471,7 @@ pub fn tri_handle_array_new(e: &mut Engine, this: Ptr) -> Ptr {
     this
 }
 
-// Typed from 006dba10
+// Superseded at 006dba10 by pathfind_array_deleters::tri_handle_array_dtor (kept for its callers).
 /// The destructor of the triangle handle array: the vtable, then the clearing of the array with
 /// its buffer (`008454f0` with 1).
 pub fn tri_handle_array_dtor(e: &mut Engine, this: Ptr) {
@@ -3483,7 +3483,7 @@ pub fn tri_handle_array_dtor(e: &mut Engine, this: Ptr) {
     );
 }
 
-// Typed from 006dba80
+// Superseded at 006dba80 by pathfind_array_deleters::pathing_cover_location_array_delete (kept for its callers).
 /// `BSSimpleArray<PathingCoverLocation_1024>::_scalar_deleting_destructor_` (Xbox PDB): runs the
 /// destructor `006dae90` and, when bit 0 of `flags` is set, frees the object (`00401030`).
 /// Returns `this`.
@@ -3495,7 +3495,7 @@ pub fn cover_array_scalar_dtor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     this
 }
 
-// Typed from 006dbab0
+// Superseded at 006dbab0 by pathfind_array_deleters::pathing_node_array_delete (kept for its callers).
 /// `BSSimpleArray<PathingNode_P_1024>::_scalar_deleting_destructor_` (Xbox PDB): runs the
 /// destructor `006db330` and, when bit 0 of `flags` is set, frees the object. Returns `this`.
 pub fn node_array_scalar_dtor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
@@ -3506,7 +3506,7 @@ pub fn node_array_scalar_dtor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     this
 }
 
-// Typed from 006dbae0
+// Superseded at 006dbae0 by pathfind_array_deleters::pathing_node_scrap_array_delete (kept for its callers).
 /// `BSScrapArray<PathingNode_P_1024>::_scalar_deleting_destructor_` (Xbox PDB): runs the
 /// destructor `006db350` and, when bit 0 of `flags` is set, frees the object. Returns `this`.
 pub fn node_scrap_array_scalar_dtor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
@@ -3517,7 +3517,7 @@ pub fn node_scrap_array_scalar_dtor(e: &mut Engine, this: Ptr, flags: u32) -> Pt
     this
 }
 
-// Typed from 006dbb10
+// Superseded at 006dbb10 by pathfind_array_deleters::fast_navmesh_edge_proxy_array_delete (kept for its callers).
 /// `BSSimpleArray<FastNavMeshEdgeLocationProxy_1024>::_scalar_deleting_destructor_` (Xbox PDB):
 /// runs the destructor `006db3e0` and, when bit 0 of `flags` is set, frees the object. Returns
 /// `this`.
@@ -3529,7 +3529,7 @@ pub fn candidate_array_scalar_dtor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr
     this
 }
 
-// Typed from 006dbb40
+// Superseded at 006dbb40 by pathfind_array_deleters::candidate_entry_assign (kept for its callers).
 /// Assignment of the 0x20-byte candidate entry: the base copy (`006cf900`, a path point) and the
 /// words at +0x18 and +0x1C. Returns `this`.
 pub fn candidate_assign(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
@@ -3542,7 +3542,7 @@ pub fn candidate_assign(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
     this
 }
 
-// Typed from 006dbb80
+// Superseded at 006dbb80 by pathfind_array_entries::tri_fan_array_scalar_deleting_dtor (kept for its callers).
 /// `BSSimpleArray<NavmeshTriFan_1024>::_scalar_deleting_destructor_` (Xbox PDB): runs the
 /// destructor `006db4d0` and, when bit 0 of `flags` is set, frees the object. Returns `this`.
 pub fn tri_fan_array_scalar_dtor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
@@ -3553,7 +3553,7 @@ pub fn tri_fan_array_scalar_dtor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     this
 }
 
-// Typed from 006dbbb0
+// Superseded at 006dbbb0 by pathfind_array_entries::assign_tri_fan (kept for its callers).
 /// Assignment of the 0xC-byte triangle fan entry: the navmesh and triangle copy (`0069a690`, a
 /// triangle reference) and the three bytes at +8. Returns `this`.
 pub fn tri_fan_assign(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
@@ -3569,7 +3569,7 @@ pub fn tri_fan_assign(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
     this
 }
 
-// Typed from 006dbc00
+// Superseded at 006dbc00 by pathfind_array_entries::float_simple_array_scalar_deleting_dtor (kept for its callers).
 /// `BSSimpleArray<float_1024>::_scalar_deleting_destructor_` (Xbox PDB): runs the destructor
 /// `006db720` and, when bit 0 of `flags` is set, frees the object. Returns `this`.
 pub fn float_array_scalar_dtor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
@@ -3580,7 +3580,7 @@ pub fn float_array_scalar_dtor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     this
 }
 
-// Typed from 006dbc30
+// Superseded at 006dbc30 by pathfind_array_entries::float_scrap_array_scalar_deleting_dtor (kept for its callers).
 /// `BSScrapArray<float_1024>::_scalar_deleting_destructor_` (Xbox PDB): runs the destructor
 /// `006db740` and, when bit 0 of `flags` is set, frees the object. Returns `this`.
 pub fn float_scrap_array_scalar_dtor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
@@ -3591,7 +3591,7 @@ pub fn float_scrap_array_scalar_dtor(e: &mut Engine, this: Ptr, flags: u32) -> P
     this
 }
 
-// Typed from 006dbc60
+// Superseded at 006dbc60 by pathfind_array_entries::crossed_triangle_array_scalar_deleting_dtor (kept for its callers).
 /// `BSSimpleArray<CrossedTriangle_1024>::_scalar_deleting_destructor_` (Xbox PDB): runs the
 /// destructor `006db930` and, when bit 0 of `flags` is set, frees the object. Returns `this`.
 pub fn crossed_triangle_scalar_dtor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
@@ -3602,7 +3602,7 @@ pub fn crossed_triangle_scalar_dtor(e: &mut Engine, this: Ptr, flags: u32) -> Pt
     this
 }
 
-// Typed from 006dbc90
+// Superseded at 006dbc90 by pathfind_array_entries::crossed_triangle_scrap_array_scalar_deleting_dtor (kept for its callers).
 /// `BSScrapArray<CrossedTriangle_1024>::_scalar_deleting_destructor_` (Xbox PDB): runs the
 /// destructor `006db950` and, when bit 0 of `flags` is set, frees the object. Returns `this`.
 pub fn crossed_triangle_scrap_scalar_dtor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
@@ -3617,7 +3617,7 @@ pub fn crossed_triangle_scrap_scalar_dtor(e: &mut Engine, this: Ptr, flags: u32)
     this
 }
 
-// Typed from 006dbcc0
+// Superseded at 006dbcc0 by pathfind_array_deleters::navmesh_tri_handle_array_delete (kept for its callers).
 /// `BSSimpleArray<NavMeshTriHandle_1024>::_scalar_deleting_destructor_` (Xbox PDB): runs the
 /// destructor `006dba10` and, when bit 0 of `flags` is set, frees the object. Returns `this`.
 pub fn tri_handle_array_scalar_dtor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
@@ -3628,7 +3628,7 @@ pub fn tri_handle_array_scalar_dtor(e: &mut Engine, this: Ptr, flags: u32) -> Pt
     this
 }
 
-// Typed from 006dbd90
+// Superseded at 006dbd90 by pathfind_solvers_b::cover_location_array_add (kept for its callers).
 /// Appends a copy of `item` to the cover location array (entries of 0x54 bytes): reserves a slot
 /// (`006dc500`), constructs the entry (`006dbe40`), assigns `item` to it (`006e4430`) and returns
 /// the entry's index.

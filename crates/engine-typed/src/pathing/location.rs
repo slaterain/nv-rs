@@ -490,7 +490,7 @@ fn adopt_info(e: &mut Engine, this: Ptr<PathingLocation>, info: u32) {
     typed_call!(FAMILY, 0x006d_cfe0, set_chosen_by_position(e, this, 1));
 }
 
-// Typed from 006dcd70
+// Unregistered: no family entry at 006dcd70.
 /// `PathingLocation::PathingLocation(TESObjectREFR*)` (Xbox PDB, the map's `_ov3`): the location
 /// of a reference, in its cell and worldspace; for the player character without either, the `TES`
 /// singleton's interior cell or, if none, its worldspace. The position comes from the reference's
@@ -519,7 +519,7 @@ pub fn new_from_reference(
     this
 }
 
-// Typed from 006dce10
+// Unregistered: no family entry at 006dce10.
 /// `PathingLocation::PathingLocation(const NiPoint3&, TESObjectREFR*)` (Xbox PDB, the map's
 /// `_ov4`): the given position in the reference's cell and worldspace.
 pub fn new_at_reference(
@@ -539,7 +539,7 @@ pub fn new_at_reference(
     this
 }
 
-// Typed from 006dce60
+// Unregistered: no family entry at 006dce60.
 /// `PathingLocation::PathingLocation(const NiPoint3&, TESObjectCELL*)` (Xbox PDB, the map's
 /// `_ov5`).
 pub fn new_at_cell(
@@ -553,7 +553,7 @@ pub fn new_at_cell(
     this
 }
 
-// Typed from 006dcea0
+// Unregistered: no family entry at 006dcea0.
 /// `PathingLocation::PathingLocation(const NiPoint3&, TESWorldSpace*)` (Xbox PDB, the map's
 /// `_ov6`).
 pub fn new_at_world_space(
@@ -571,7 +571,7 @@ pub fn new_at_world_space(
     this
 }
 
-// Typed from 006dcfe0
+// Unregistered: no family entry at 006dcfe0.
 /// Sets bit 0 of `uiFlags` (the navmesh info was chosen by position) to the low byte of `value`
 /// (the callers pass 0 or 1).
 pub fn set_chosen_by_position(e: &mut Engine, this: Ptr<PathingLocation>, value: u32) {
@@ -581,7 +581,7 @@ pub fn set_chosen_by_position(e: &mut Engine, this: Ptr<PathingLocation>, value:
     e.set(this, PathingLocation::flags, cleared | low_byte(value));
 }
 
-// Typed from 006dd010
+// Unregistered: no family entry at 006dd010.
 /// Like `006dcf20` with the triangle given.
 pub fn new_in_triangle(
     e: &mut Engine,
@@ -598,7 +598,7 @@ pub fn new_in_triangle(
     this
 }
 
-// Typed from 006dd0d0
+// Unregistered: no family entry at 006dd0d0.
 /// Constructs a location at `point` that takes `other`'s navmesh info, worldspace, cell and key if
 /// `other`'s navmesh has a triangle for the position; otherwise it is set up from `other`'s cell
 /// and worldspace like a plain position.
@@ -646,7 +646,7 @@ pub fn new_from_location(
     this
 }
 
-// Typed from 006dd220
+// Unregistered: no family entry at 006dd220.
 /// `PathingLocation::PathingLocation(const BGSWorldLocation&)` (Xbox PDB, the map's `_ov8`): the
 /// location of a world location, in the cell or worldspace `BGSWorldLocation::GetCellOrWorld`
 /// gives; the position is the world location's own address (`006815c0` returns its `this`).
@@ -677,7 +677,7 @@ pub fn new_from_world_location(
     this
 }
 
-// Typed from 006dd280
+// Unregistered: no family entry at 006dd280.
 /// `PathingLocation::SetupData` (Xbox PDB): stores the position and works out where it lies. With
 /// a worldspace: the worldspace, its cell key for the position and the potential navmesh infos for
 /// that key. Without: the potential navmesh infos of the cell, and the cell itself stored unless
@@ -736,7 +736,7 @@ pub fn setup_data(
     e.set(this, PathingLocation::triangle, NO_TRIANGLE);
 }
 
-// Typed from 006dd3e0
+// Unregistered: no family entry at 006dd3e0.
 /// Makes `info` the location's navmesh info (no candidate list), with the info's worldspace (or
 /// cell) and key, flag 1 set and no triangle.
 pub fn set_info(e: &mut Engine, this: Ptr<PathingLocation>, info: u32) {
@@ -744,7 +744,7 @@ pub fn set_info(e: &mut Engine, this: Ptr<PathingLocation>, info: u32) {
     e.set(this, PathingLocation::triangle, NO_TRIANGLE);
 }
 
-// Typed from 006dd460
+// Unregistered: no family entry at 006dd460.
 /// `PathingLocation::SetLocation` (Xbox PDB): moves the location to `point` and clears the
 /// triangle; with a worldspace whose cell key for the new position differs from the stored one, it
 /// is set up again from scratch (`SetupData(point, no cell, worldspace)`).
@@ -766,13 +766,13 @@ pub fn set_location(e: &mut Engine, this: Ptr<PathingLocation>, point: u32) {
     }
 }
 
-// Typed from 006dd4d0
+// Unregistered: no family entry at 006dd4d0.
 /// Sets the triangle.
 pub fn set_triangle(e: &mut Engine, this: Ptr<PathingLocation>, triangle: u16) {
     e.set(this, PathingLocation::triangle, triangle);
 }
 
-// Typed from 006dd540
+// Unregistered: no family entry at 006dd540.
 /// `PathingLocation::GetBestNavMeshInfo` (Xbox PDB): the navmesh info; else, if there is a
 /// candidate list and the flag says the info was chosen by position, the list's first entry; else
 /// null.
@@ -791,13 +791,13 @@ pub fn best_info(e: &mut Engine, this: Ptr<PathingLocation>) -> u32 {
     array_pointer(e, list, 0)
 }
 
-// Typed from 006dd5a0
+// Unregistered: no family entry at 006dd5a0.
 /// Bit 0 of `uiFlags` (the navmesh info was chosen by position).
 pub fn chosen_by_position(e: &mut Engine, this: Ptr<PathingLocation>) -> u32 {
     u32::from(e.get(this, PathingLocation::flags)) & 0x01
 }
 
-// Typed from 006dd5c0
+// Unregistered: no family entry at 006dd5c0.
 /// `PathingLocation::GetNavMeshInfos` (Xbox PDB): fills `out` with the navmesh info (added by
 /// `007cb2e0`) or, if there is only a candidate list, a copy of the list (`006e5330`); false if
 /// there is neither.
@@ -817,7 +817,7 @@ pub fn nav_mesh_infos(e: &mut Engine, this: Ptr<PathingLocation>, out: u32) -> b
     false
 }
 
-// Typed from 006dd6f0
+// Unregistered: no family entry at 006dd6f0.
 /// `PathingLocation::ResolveNavMeshInfo` (Xbox PDB): decides the location's navmesh info (and
 /// triangle) from its candidate list; `arg` goes to the triangle search (`00696a50`). False if
 /// `006a9520` says to give up, there is nothing to resolve, or the navmesh info is disabled (flag
@@ -988,7 +988,7 @@ pub fn resolve_info(e: &mut Engine, this: Ptr<PathingLocation>, arg: u32) -> boo
     }
 }
 
-// Typed from 006ddbe0
+// Unregistered: no family entry at 006ddbe0.
 /// `PathingLocation::ClearTriangleData` (Xbox PDB): no triangle.
 pub fn clear_triangle(e: &mut Engine, this: Ptr<PathingLocation>) {
     e.set(this, PathingLocation::triangle, NO_TRIANGLE);
@@ -1050,7 +1050,7 @@ fn pull_position_to_triangle_centre(e: &mut Engine, this: Ptr<PathingLocation>, 
     });
 }
 
-// Typed from 006ddc00
+// Unregistered: no family entry at 006ddc00.
 /// `PathingLocation::ResolveToClosestNavmeshAndTriangle` (Xbox PDB): sets the location up again
 /// from its own cell and worldspace, then finds the navmesh and triangle.
 ///
@@ -1245,7 +1245,7 @@ pub fn resolve_closest(e: &mut Engine, this: Ptr<PathingLocation>) -> bool {
     })
 }
 
-// Typed from 006de250
+// Unregistered: no family entry at 006de250.
 /// Decides the navmesh info among the candidates by position: false if `006a9520` says to give up
 /// or there is nothing; with a navmesh info, true unless it is disabled. Otherwise a copy of the
 /// list is pruned: a candidate that has bounds is kept alone (and the pruning ends) when the
@@ -1327,7 +1327,7 @@ pub fn resolve_by_position(e: &mut Engine, this: Ptr<PathingLocation>) -> bool {
     })
 }
 
-// Typed from 006de490
+// Unregistered: no family entry at 006de490.
 /// Whether the candidates are all reachable from the first one through the adjacent navmesh infos
 /// (`+0x24` and `+0x34` of a `NavMeshInfo`). True at once when there already is a navmesh info;
 /// false when there is no candidate list or `0076b610` holds for it. A scrap-heap array starts with
@@ -1389,7 +1389,7 @@ pub fn neighbours_reach_all(e: &mut Engine, this: Ptr<PathingLocation>) -> bool 
     })
 }
 
-// Typed from 006de790
+// Unregistered: no family entry at 006de790.
 /// `PathingLocation::PrintDebugText` (Xbox PDB): writes a description of the location into
 /// `buffer` (`size` bytes) with `sprintf_s`: the cell (its name from virtual slot `+0x130`, or
 /// `"NONE"`), or the worldspace with the grid coordinates (position / 4096) and the cell found
@@ -1496,7 +1496,7 @@ pub fn print_debug_text(e: &mut Engine, this: Ptr<PathingLocation>, buffer: u32,
     }
 }
 
-// Typed from 006ded70
+// Unregistered: no family entry at 006ded70.
 /// `PathingLocation::IsValidLocation` (Xbox PDB): resolves the navmesh info and returns whether
 /// the location has a loaded navmesh and a triangle and, for a positive `radius`, whether four
 /// line-of-sight checks hold (from the location to the points `radius` away in -x, +x, -y and +y).
@@ -1534,7 +1534,7 @@ pub fn is_valid_location(e: &mut Engine, this: Ptr<PathingLocation>, radius: f32
     })
 }
 
-// Typed from 006deeb0
+// Unregistered: no family entry at 006deeb0.
 /// Whether `other` is in the same worldspace (and with a worldspace, the same cell key; without,
 /// the same cell) and within `radius` of this location (the squared distance, `004a7290`, at most
 /// `radius * radius`).
@@ -1568,7 +1568,7 @@ pub fn within(
     })
 }
 
-// Typed from 006def40
+// Unregistered: no family entry at 006def40.
 /// `PathingLocation::SaveGame` (Xbox PDB): writes the position (12 bytes), the navmesh info's id
 /// (0 if none), the cell and worldspace as form ids, the key (4 bytes), the triangle (2), the
 /// flags (1) and a byte that says whether a candidate list is held.
@@ -1620,7 +1620,7 @@ pub fn save_game(e: &mut Engine, this: Ptr<PathingLocation>, buffer: u32) {
     });
 }
 
-// Typed from 006df010
+// Unregistered: no family entry at 006df010.
 /// `PathingLocation::LoadGame` (Xbox PDB): reads what `SaveGame` wrote. The navmesh info is
 /// looked up by id in the `TES` navmesh info map, the cell and worldspace by form id and
 /// `__RTDynamicCast`; the triangle is read and then set to none. If the candidate-list byte is
@@ -1691,7 +1691,7 @@ pub fn load_game(e: &mut Engine, this: Ptr<PathingLocation>, buffer: u32) {
     }
 }
 
-// Typed from 006df180
+// Unregistered: no family entry at 006df180.
 /// Constructs the scrap-heap `BSSimpleArray` (0x14 bytes): the plain array's constructor
 /// (`005e0510`), then the scrap-array vtable (`0106c968`), the thread's scrap heap
 /// (`MemoryManager::GetThreadScrapHeap`) at +0x10 and the set-up call `006b3eb0(0, 0)`. Returns

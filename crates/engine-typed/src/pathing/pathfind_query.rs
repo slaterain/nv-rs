@@ -109,50 +109,50 @@ fn holder_mesh(e: &mut Engine, holder: u32) -> u32 {
     typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, holder))
 }
 
-// Typed from 006d6d60
+// Superseded at 006d6d60 by pathfind_request_fields::copy_threat (kept for its callers).
 /// Copies the request's `Threat` (+0xB0, three floats) to `out`; returns `out`.
 pub fn fn_006d6d60(e: &mut Engine, this: Ptr, out: Ptr) -> Ptr {
     copy_words(e, out.addr(), this.addr() + 0xb0, 3);
     out
 }
 
-// Typed from 006d6d90
+// Superseded at 006d6d90 by pathfind_request_fields::crouch_height (kept for its callers).
 /// The request's `fActorCrouchHeight` (+0xC0).
 pub fn fn_006d6d90(e: &mut Engine, this: Ptr) -> f32 {
     e.mem.f32(this.addr() + 0xc0)
 }
 
-// Typed from 006d6db0
+// Superseded at 006d6db0 by pathfind_request_fields::can_crouch (kept for its callers).
 /// The request's `bCanCrouch` (+0xCC).
 pub fn fn_006d6db0(e: &mut Engine, this: Ptr) -> u8 {
     e.mem.u8(this.addr() + 0xcc)
 }
 
-// Typed from 006d6dd0
+// Superseded at 006d6dd0 by pathfind_los_fields::find_both_sides (kept for its callers).
 /// The request's `bFindBothSides` (+0xCD).
 pub fn fn_006d6dd0(e: &mut Engine, this: Ptr) -> u8 {
     e.mem.u8(this.addr() + 0xcd)
 }
 
-// Typed from 006d6df0
+// Superseded at 006d6df0 by pathfind_los_fields::find_behind_target (kept for its callers).
 /// The request's `bFindBehindTarget` (+0xCE).
 pub fn fn_006d6df0(e: &mut Engine, this: Ptr) -> u8 {
     e.mem.u8(this.addr() + 0xce)
 }
 
-// Typed from 006d6e10
+// Superseded at 006d6e10 by pathfind_los_fields::sort_farthest_first (kept for its callers).
 /// The request's `bSortFarthestFirst` (+0xCF).
 pub fn fn_006d6e10(e: &mut Engine, this: Ptr) -> u8 {
     e.mem.u8(this.addr() + 0xcf)
 }
 
-// Typed from 006d6e30
+// Superseded at 006d6e30 by pathfind_los_fields::hide_cover (kept for its callers).
 /// The request's `bHideCover` (+0xD1).
 pub fn fn_006d6e30(e: &mut Engine, this: Ptr) -> u8 {
     e.mem.u8(this.addr() + 0xd1)
 }
 
-// Typed from 006d6e50
+// Superseded at 006d6e50 by pathfind_cover_objects::cover_location_new_at (kept for its callers).
 /// Constructor of a `PathingCoverLocation` (Xbox PDB) at a navmesh point: the `PathingLocation`
 /// constructor for a position, navmesh info and triangle (`006dd010`), the derived vtable
 /// (`0106cbc0`) and three default-constructed points at +0x28, +0x34 and +0x40. Returns `this`.
@@ -178,7 +178,7 @@ pub fn fn_006d6e50(
     this
 }
 
-// Typed from 006d6ee0
+// Superseded at 006d6ee0 by pathfind_cover::set_cover_points (kept for its callers).
 /// Stores the three points of a `PathingCoverLocation` (the left vertex at +0x28, the right vertex
 /// at +0x34 and the edge direction at +0x40) from the three points given.
 pub fn fn_006d6ee0(
@@ -193,7 +193,7 @@ pub fn fn_006d6ee0(
     copy_words(e, this.addr() + 0x40, direction.addr(), 3);
 }
 
-// Typed from 006d6f80
+// Superseded at 006d6f80 by pathfind_solvers_c::find_closest_point_on_navmesh (kept for its callers).
 /// `Pathing::FindClosestPointOnNavmesh` (Xbox PDB): the point of the navmesh closest to `point` in
 /// a worldspace and cell. A location built from the three that already has navmesh info keeps the
 /// point as it is. Otherwise the location is resolved to the closest navmesh and triangle and
@@ -451,7 +451,7 @@ fn find_point_on_nav_mesh<R: Real>(
     })
 }
 
-// Typed from 006d7350
+// Superseded at 006d7350 by pathfind_solvers_c::check_line_of_sight (kept for its callers).
 /// `Pathing::CheckLineOfSight` (Xbox PDB): whether there is a line of sight from the location
 /// `from` to the location `to`. A non-null `result` first receives a copy of `from` (it is
 /// updated by the walk). When `to` has no navmesh info the answer is true only if `from` has none
@@ -532,7 +532,7 @@ pub fn pathing_check_line_of_sight(
     })
 }
 
-// Typed from 006d7490
+// Superseded at 006d7490 by pathfind_misc::check_line_of_sight (kept for its callers).
 /// `Pathing::CheckLineOfSight_ov2` (Xbox PDB): `fn_006d74c0` with no target navmesh and triangle
 /// 0xffff.
 pub fn pathing_check_line_of_sight_ov2(

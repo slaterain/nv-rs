@@ -242,7 +242,7 @@ fn timer_step(e: &mut Engine) {
     e.call(PERFORMANCE_TIMER_STEP, &args![pointer]);
 }
 
-// Typed from 006c7a30
+// Unregistered: no family entry at 006c7a30.
 /// `ObstacleTaskData::AddOperation` (Xbox PDB): queues operation `operation` for the obstacle
 /// whose `NiPointer` is at `obstacle`. Returns false when the operation is refused (or the task has
 /// no navmesh to apply it to):
@@ -364,7 +364,7 @@ pub fn add_operation(e: &mut Engine, this: Ptr, obstacle: u32, operation: u32) -
     })
 }
 
-// Typed from 006c7d70
+// Unregistered: no family entry at 006c7d70.
 /// The constructor of an `ObstacleTaskNavMeshOperation`: a null `spObstacle`, an empty `spNavMesh`,
 /// then `spObstacle` assigned from the `NiPointer` at `obstacle`, `eType` = `operation` and
 /// `spNavMesh` assigned from the holder at `holder`. `eResult` is left as it was. Returns `this`.
@@ -385,7 +385,7 @@ pub fn operation_new(e: &mut Engine, this: Ptr, obstacle: u32, operation: u32, h
     this
 }
 
-// Typed from 006c7e00
+// Unregistered: no family entry at 006c7e00.
 /// The destructor of an `ObstacleTaskNavMeshOperation`: destroys `spNavMesh` (+0xc), then releases
 /// `spObstacle`.
 pub fn operation_dtor(e: &mut Engine, this: Ptr) {
@@ -397,7 +397,7 @@ pub fn operation_dtor(e: &mut Engine, this: Ptr) {
     e.call(POINTER_RELEASE, &args![this]);
 }
 
-// Typed from 006c7e60
+// Unregistered: no family entry at 006c7e60.
 /// The comparison function `006c8150` gives `qsort` (`cdecl`, two element addresses). Elements
 /// order by type group (the exe's jump table): `0x10`/`0x11` before `0x20`/`0x21`, which come
 /// before `0x30`, with `0x40` last; within the first group by the word at `obstacle + 8 + 8`
@@ -455,7 +455,7 @@ pub fn compare_operations(e: &mut Engine, first: u32, second: u32) -> i32 {
 /// The `NiPointer<NavMesh>` test that the holder holds a mesh (`00458b50`).
 const HOLDER_GET: u32 = 0x0045_8b50;
 
-// Typed from 006c8150
+// Unregistered: no family entry at 006c8150.
 /// Sorts the task's `Operations` (+0x24) with `006c8980` and the comparison function `006c7e60`.
 pub fn sort_operations(e: &mut Engine, this: Ptr) {
     typed_call!(
@@ -465,7 +465,7 @@ pub fn sort_operations(e: &mut Engine, this: Ptr) {
     );
 }
 
-// Typed from 006c8170
+// Unregistered: no family entry at 006c8170.
 /// `ObstacleTaskData::Process` (Xbox PDB): runs the task's operations. Inside a scope guard and
 /// the manager's timer step, it loads the source navmesh (`0069ad00` on `pInfo`). Without one
 /// every operation gets result 1. With one it builds a new navmesh (`0x108` bytes,
@@ -592,7 +592,7 @@ pub fn process(e: &mut Engine, this: Ptr) {
     });
 }
 
-// Typed from 006c85e0
+// Unregistered: no family entry at 006c85e0.
 /// The finishing step of a processed task (the manager's update calls it). Returns false when the
 /// source or the new navmesh holder is empty, or when `bPortalModified` is clear and no operation
 /// has result 0 (nothing was applied). Otherwise: when `0059bb30` on the source navmesh gives a
@@ -670,7 +670,7 @@ pub fn finish(e: &mut Engine, this: Ptr) -> bool {
     true
 }
 
-// Typed from 006c8810
+// Unregistered: no family entry at 006c8810.
 /// Appends a copy of the operation at `value` to the array: `006f31f0` makes room and gives the new
 /// index, `006c8a90` constructs one element there and `006c89e0` copies `value` into it. Returns
 /// the new index.
@@ -692,7 +692,7 @@ pub fn array_push_operation(e: &mut Engine, this: Ptr, value: Ptr) -> u32 {
     index
 }
 
-// Typed from 006c8860
+// Unregistered: no family entry at 006c8860.
 /// Removes element `index` from the array. With `allow_shrink` and when `006f3170` says the array
 /// is small for its capacity, the buffer is reallocated (`vtable + 4` with the capacity
 /// `00869600` gives): the elements before `index` move over, `index` is destroyed, and the elements
@@ -764,7 +764,7 @@ pub fn array_remove(e: &mut Engine, this: Ptr, index: u32, allow_shrink: bool) {
     e.mem.set_u32(array + 8, size.wrapping_sub(1));
 }
 
-// Typed from 006c8980
+// Unregistered: no family entry at 006c8980.
 /// `qsort` of the array's elements (+4, count at +8, 16 bytes each) with the comparison function
 /// `compare`.
 pub fn array_sort(e: &mut Engine, this: Ptr, compare: u32) {
@@ -773,7 +773,7 @@ pub fn array_sort(e: &mut Engine, this: Ptr, compare: u32) {
     e.call(QSORT, &args![buffer, count, 0x10u32, compare]);
 }
 
-// Typed from 006c89e0
+// Unregistered: no family entry at 006c89e0.
 /// The copy assignment of an `ObstacleTaskNavMeshOperation`: `spObstacle` is assigned from the
 /// other (`006e5cc0`), `eType` and `eResult` are copied, and `spNavMesh` is assigned from the
 /// other's. Returns `this`.
@@ -795,7 +795,7 @@ pub fn operation_assign(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
     this
 }
 
-// Typed from 006c8a30
+// Unregistered: no family entry at 006c8a30.
 /// Empties the array. When it has a buffer, its elements are destroyed (`006c8b90`); with
 /// `free_buffer` the buffer is released (`006a8500`) and the buffer and capacity words are
 /// cleared. The size becomes 0.
@@ -818,7 +818,7 @@ pub fn array_clear(e: &mut Engine, this: Ptr, free_buffer: bool) {
     }
 }
 
-// Typed from 006c8c70
+// Unregistered: no family entry at 006c8c70.
 /// The array constructor body: clears the buffer, size and capacity words; the capacity is the
 /// larger of `reserved` and `size`; with a capacity the buffer comes from the vtable's allocator
 /// (`+4`, the capacity) and with a size that many elements are constructed (`006c8a90`) and

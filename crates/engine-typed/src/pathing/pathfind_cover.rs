@@ -100,13 +100,13 @@ fn last_node(e: &mut Engine, array: u32) -> u32 {
     )
 }
 
-// Typed from 006d30b0
+// Superseded at 006d30b0 by pathfind_cover::set_cover_location_point (kept for its callers).
 /// Copies the point at `point` to the covered-move request's `CoverLocation` (+0xC8).
 pub fn fn_006d30b0(e: &mut Engine, this: Ptr, point: Ptr) {
     copy_words(e, this.addr() + 0xc8, point.addr(), 3);
 }
 
-// Typed from 006d30e0
+// Superseded at 006d30e0 by pathfind_cover::set_cover_search_info (kept for its callers).
 /// Stores the covered-move request's `pCombatCoverSearchInfo` (+0x108).
 pub fn fn_006d30e0(e: &mut Engine, this: Ptr<PathingRequestCoveredMove>, info: u32) {
     e.set(
@@ -116,7 +116,7 @@ pub fn fn_006d30e0(e: &mut Engine, this: Ptr<PathingRequestCoveredMove>, info: u
     );
 }
 
-// Typed from 006d3100
+// Superseded at 006d3100 by pathfind_cover::set_cover_location (kept for its callers).
 /// Stores the covered-move request's `pCombatCoverLocation` (+0x104).
 pub fn fn_006d3100(e: &mut Engine, this: Ptr<PathingRequestCoveredMove>, location: u32) {
     e.set(
@@ -126,7 +126,7 @@ pub fn fn_006d3100(e: &mut Engine, this: Ptr<PathingRequestCoveredMove>, locatio
     );
 }
 
-// Typed from 006d3120
+// Superseded at 006d3120 by pathfind_cover::clear_cover (kept for its callers).
 /// Clears the covered-move request's `pCombatCoverLocation` and `pCombatCoverSearchInfo`.
 pub fn fn_006d3120(e: &mut Engine, this: Ptr<PathingRequestCoveredMove>) {
     e.set(
@@ -141,7 +141,7 @@ pub fn fn_006d3120(e: &mut Engine, this: Ptr<PathingRequestCoveredMove>) {
     );
 }
 
-// Typed from 006d3150
+// Superseded at 006d3150 by pathfind_cover::combat_cover_location_new (kept for its callers).
 /// Constructor of the 0x78-byte object `fn_006d2c80` stores in `pCombatCoverLocation` (the Xbox
 /// PDB's `CombatCoverLocation`): clears its flags and location, copies the global zero vector
 /// into `CoverSearchTargetLocation`, constructs the embedded `PathingCoverLocation` (+0x14),
@@ -168,7 +168,7 @@ pub fn fn_006d3150(e: &mut Engine, this: Ptr<CombatCoverLocation>) -> Ptr<Combat
     this
 }
 
-// Typed from 006d3200
+// Superseded at 006d3200 by pathfind_cover_objects::cover_location_new (kept for its callers).
 /// Constructor of the 0x54-byte `PathingCoverLocation`: the `PathingLocation` constructor, the
 /// derived vtable (`0106cbc0`) and three default-constructed points at +0x28, +0x34 and +0x40.
 /// Returns `this`.
@@ -185,7 +185,7 @@ pub fn fn_006d3200(e: &mut Engine, this: Ptr<PathingCoverLocation>) -> Ptr<Pathi
     this
 }
 
-// Typed from 006d3280
+// Superseded at 006d3280 by pathfind_cover::cover_reservation_info_new (kept for its callers).
 /// Constructor of the six-byte `CoverReservationInfo`: clears its six bytes. Returns `this`.
 pub fn fn_006d3280(e: &mut Engine, this: Ptr<CoverReservationInfo>) -> Ptr<CoverReservationInfo> {
     for offset in 0..6 {
@@ -194,13 +194,13 @@ pub fn fn_006d3280(e: &mut Engine, this: Ptr<CoverReservationInfo>) -> Ptr<Cover
     this
 }
 
-// Typed from 006d32c0
+// Superseded at 006d32c0 by pathfind_cover_objects::cover_location_destruct (kept for its callers).
 /// Destructor of `PathingCoverLocation`: destroys the `PathingLocation` base.
 pub fn fn_006d32c0(e: &mut Engine, this: Ptr<PathingCoverLocation>) {
     e.call(LOCATION_DESTRUCT, &args![this]);
 }
 
-// Typed from 006d32e0
+// Superseded at 006d32e0 by pathfind_cover_objects::combat_cover_search_info_new (kept for its callers).
 /// Constructor of the 0x3C-byte object `fn_006d2c80` stores in `pCombatCoverSearchInfo` (the
 /// Xbox PDB's `CombatCoverSearchInfo`): zero vector in `TargetLocation` and `Center`, radius 0,
 /// the time stamp set to -`FLT_MAX` (`00435de0`), the cover location array constructed
@@ -218,7 +218,7 @@ pub fn fn_006d32e0(e: &mut Engine, this: Ptr<CombatCoverSearchInfo>) -> Ptr<Comb
     this
 }
 
-// Typed from 006d3370
+// Superseded at 006d3370 by pathfind_cover_objects::combat_cover_location_scalar_deleting_dtor (kept for its callers).
 /// Scalar deleting destructor of `CombatCoverLocation`: runs `fn_006d33a0` and frees the block
 /// when bit 0 of `flags` is set. Returns `this`.
 pub fn fn_006d3370(
@@ -233,7 +233,7 @@ pub fn fn_006d3370(
     this
 }
 
-// Typed from 006d33a0
+// Superseded at 006d33a0 by pathfind_cover::combat_cover_location_destruct (kept for its callers).
 /// Destructor of `CombatCoverLocation`: destroys the embedded `PathingCoverLocation` (+0x14).
 pub fn fn_006d33a0(e: &mut Engine, this: Ptr<CombatCoverLocation>) {
     typed_call!(
@@ -243,7 +243,7 @@ pub fn fn_006d33a0(e: &mut Engine, this: Ptr<CombatCoverLocation>) {
     );
 }
 
-// Typed from 006d33c0
+// Superseded at 006d33c0 by pathfind_solvers_c::random_point_near_origin (kept for its callers).
 /// Picks a random point near the request's origin and stores it in `out`. First tries
 /// `fn_006d34d0` (a random point on the last triangle of a node path from the origin); if that
 /// gives a point there is nothing more to do. Otherwise `out = origin position + (x, y, 0)`

@@ -270,7 +270,7 @@ fn reference_radius(e: &mut Engine, reference: u32, ebp: u32) -> f32 {
     }
 }
 
-// Typed from 006d3ac0
+// Superseded at 006d3ac0 by pathfind_array_entries::set_origin (kept for its callers).
 /// Assigns `location` to the request's `Origin` (+0x0C).
 pub fn fn_006d3ac0(e: &mut Engine, this: Ptr, location: Ptr) {
     let _: Ptr<PathingLocation> = typed_call!(
@@ -284,20 +284,20 @@ pub fn fn_006d3ac0(e: &mut Engine, this: Ptr, location: Ptr) {
     );
 }
 
-// Typed from 006d3ae0
+// Superseded at 006d3ae0 by pathfind_request_fields::set_actor_radius (kept for its callers).
 /// Stores the request's `fActorRadius` (+0x68), a signalling NaN quieted as the x87 stack does.
 pub fn fn_006d3ae0(e: &mut Engine, this: Ptr<PathingRequest>, radius: f32) {
     e.set(this, PathingRequest::radius, x87_quiet(radius));
 }
 
-// Typed from 006d3b00
+// Superseded at 006d3b00 by pathfind_request_fields::set_target_radius (kept for its callers).
 /// Stores the request's `fTargetRadius` (+0x74), a signalling NaN quieted as the x87 stack does.
 pub fn fn_006d3b00(e: &mut Engine, this: Ptr<PathingRequest>, radius: f32) {
     // `fTargetRadius` (+0x74) is past the native `PathingRequest` layout's end (0x6c).
     e.mem.set_f32(this.addr() + 0x74, x87_quiet(radius));
 }
 
-// Typed from 006d3b20
+// Superseded at 006d3b20 by pathfind_solvers_a::safe_straight_line_destruct (kept for its callers).
 /// Destructor of a `PathingRequestSafeStraightLine` (Xbox PDB): runs the base destructor
 /// `006dad70`.
 pub fn fn_006d3b20(e: &mut Engine, this: Ptr<PathingRequest>) {
@@ -526,13 +526,13 @@ fn safe_line_release(e: &mut Engine, list: u32, search: u32, goal_holder: u32, s
     );
 }
 
-// Typed from 006d3ff0
+// Superseded at 006d3ff0 by pathfind_request_fields::copy_search_point (kept for its callers).
 /// Copies the point the point search found (this + 0x20cc) to `out`.
 pub fn fn_006d3ff0(e: &mut Engine, this: Ptr, out: Ptr) {
     copy_words(e, out.addr(), this.addr() + 0x20cc, 3);
 }
 
-// Typed from 006d4020
+// Superseded at 006d4020 by pathfind_array_entries::compare_path_points (kept for its callers).
 /// Comparison function `fn_006d4120` gives `qsort` for its 0x20-byte candidates (cdecl, two
 /// element pointers). A candidate is in the height band when its float at +0x1c is above -64.0
 /// and below 180.0 (exclusive; NaN is outside). Candidates in the band come first (-1 when only
@@ -817,7 +817,7 @@ pub fn fn_006d4120(e: &mut Engine, location: Ptr, limit: u32, out: Ptr) -> u32 {
     })
 }
 
-// Typed from 006d4550
+// Superseded at 006d4550 by pathfind_solvers_a::path_point_construct (kept for its callers).
 /// Constructor of the path point `fn_006d4120` builds its candidates on: runs `006a0480`,
 /// returns `this`.
 pub fn fn_006d4550(e: &mut Engine, this: Ptr) -> Ptr {

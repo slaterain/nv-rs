@@ -2692,7 +2692,7 @@ pub fn walk_arc(e: &mut Engine, this: Ptr, location: Ptr, circle: Ptr, arc: Ptr,
     })
 }
 
-// Typed from 006b1e50
+// Unregistered: no family entry at 006b1e50.
 /// The registered form of [`walk_arc`]: the arc (its five words) arrives by value, copied to
 /// a stack block whose address the function takes.
 #[allow(clippy::cast_possible_truncation)] // The exe truncates to the narrower word, as `as` does.
@@ -2981,7 +2981,7 @@ pub fn walk_arc_fits(e: &mut Engine, this: Ptr, location: Ptr, circle: Ptr, arc:
     })
 }
 
-// Typed from 006b23d0
+// Unregistered: no family entry at 006b23d0.
 /// The registered form of [`walk_arc_fits`]: the arc (its five words) arrives by value,
 /// copied to a stack block whose address the function takes.
 #[allow(clippy::cast_possible_truncation)] // The exe truncates to the narrower word, as `as` does.

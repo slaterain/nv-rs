@@ -861,7 +861,7 @@ pub fn fn_006d12a0(
     })
 }
 
-// Typed from 006d1520
+// Superseded at 006d1520 by pathfind_solvers_c::append_virtual_node (kept for its callers).
 /// Appends a virtual node for a point to the solution: builds a `PathingLocation` from the
 /// position, cell and worldspace (`PathingLocation_ov7`), resolves its navmesh info, reserves a
 /// slot in the solution's virtual node array (+8), constructs the 0x30-byte node there from the

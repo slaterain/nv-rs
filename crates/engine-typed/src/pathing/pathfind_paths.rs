@@ -223,7 +223,7 @@ fn path_size(e: &mut Engine, array: u32) -> u32 {
     typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, array))
 }
 
-// Typed from 006d4ce0
+// Superseded at 006d4ce0 by pathfind_cover_objects::assign_triangle_record (kept for its callers).
 /// Assigns a triangle record: the reference (`0069a690`), then the `u16` at +8 and the byte at
 /// +10 (the three edge marks). Returns `this`.
 pub fn fn_006d4ce0(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
@@ -239,7 +239,7 @@ pub fn fn_006d4ce0(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
     this
 }
 
-// Typed from 006d4d20
+// Superseded at 006d4d20 by pathfind_solvers_c::build_teleport_door_path (kept for its callers).
 /// `Pathing::BuildTeleportDoorPath` (Xbox PDB): builds a path between two locations through
 /// teleport doors into `path` (a `TeleportPath`, cleared first, both arrays given room for 10
 /// entries). On success the path's start (+0x20) and end (+0x2C) are the two locations'
@@ -295,7 +295,7 @@ pub fn pathing_build_teleport_door_path(
     })
 }
 
-// Typed from 006d4eb0
+// Superseded at 006d4eb0 by pathfind_solvers_b::compute_teleport_door_path_length (kept for its callers).
 /// `Pathing::ComputeTeleportDoorPathLength` (Xbox PDB): builds the teleport-door path between
 /// the locations in a local `TeleportPath` (`pathing_build_teleport_door_path` with 0 for its
 /// fourth argument) and returns its length (`TeleportPath::ComputeLength`), or `FLT_MAX` when
@@ -512,7 +512,7 @@ fn low_path_step(e: &mut Engine, path: Ptr, infos: u32, index: u32, step: u32) {
     e.call(PATH_STEP_ADD, &args![path, step]);
 }
 
-// Typed from 006d5340
+// Superseded at 006d5340 by pathfind_solvers_a::solve_base_with_arguments (kept for its callers).
 /// Builds the base solver for a request and solution on the stack (as `fn_006d0b10` does),
 /// calls its method `006c9170` with the two extra words and destroys the solver. Returns what
 /// the method returned.
@@ -555,7 +555,7 @@ pub fn fn_006d5340(
     })
 }
 
-// Typed from 006d53b0
+// Superseded at 006d53b0 by pathfind_solvers_a::solve_base_no_arguments (kept for its callers).
 /// Builds the base solver for a request and solution on the stack, calls its method `006c93d0`
 /// and destroys the solver. Returns what the method returned.
 pub fn fn_006d53b0(
@@ -590,7 +590,7 @@ pub fn fn_006d53b0(
     })
 }
 
-// Typed from 006d5420
+// Superseded at 006d5420 by pathfind_solvers_c::base_solver_run_with_word (kept for its callers).
 /// Builds the base solver for a request and solution on the stack, calls its method `006c93f0`
 /// with one extra word and destroys the solver. Returns what the method returned.
 pub fn fn_006d5420(
@@ -1254,7 +1254,7 @@ fn portal_points(e: &mut Engine, entry: u32, first: u32, second: u32) {
     );
 }
 
-// Typed from 006d61b0
+// Superseded at 006d61b0 by pathfind_request_fields::store_point (kept for its callers).
 /// Stores a point (three floats) at this + 8.
 pub fn fn_006d61b0(e: &mut Engine, this: Ptr, point: Ptr) {
     for i in 0..3 {
@@ -1263,7 +1263,7 @@ pub fn fn_006d61b0(e: &mut Engine, this: Ptr, point: Ptr) {
     }
 }
 
-// Typed from 006d61e0
+// Superseded at 006d61e0 by pathfind_cover_objects::set_avoid_node_array (kept for its callers).
 /// Passes `argument` to `006dadb0` on the member at this + 0x94 (the `spAvoidNodeArray` of a
 /// request).
 pub fn fn_006d61e0(e: &mut Engine, this: Ptr, argument: u32) {
@@ -1273,7 +1273,7 @@ pub fn fn_006d61e0(e: &mut Engine, this: Ptr, argument: u32) {
     );
 }
 
-// Typed from 006d6200
+// Superseded at 006d6200 by pathfind_solvers_b::compute_low_path_distance (kept for its callers).
 /// `Pathing::ComputeLowPathDistance` (Xbox PDB): builds the low path between two locations
 /// into a local `TeleportPath` (`pathing_build_low_path` with arguments 0 and 1) and stores its
 /// length in `out`, or 0.0 when there is no path. Returns whether there was a path.
@@ -1302,7 +1302,7 @@ pub fn pathing_compute_low_path_distance(e: &mut Engine, from: Ptr, to: Ptr, out
     })
 }
 
-// Typed from 006d62c0
+// Superseded at 006d62c0 by pathfind_request_fields::compute_path (kept for its callers).
 /// Calls `fn_006d5490` with the first three words and two null pointers (no length, no output
 /// path). Returns what it returned.
 pub fn fn_006d62c0(e: &mut Engine, from: Ptr, to: Ptr, request: Ptr) -> bool {
