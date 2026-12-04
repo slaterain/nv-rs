@@ -11,7 +11,7 @@
 use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
-use engine_typed::crt::{self, crt_d, crt_e, math, mem, string};
+use engine_typed::crt::{self, crt_b, crt_d, crt_e, math, mem, string};
 
 /// The most calls one run makes here is a few dozen.
 const MAX_CALLS: usize = 2_000;
@@ -1888,4 +1888,155 @@ fn crtd_removelocaleref() {
     })
     .run()
     .assert_same();
+}
+
+// ---- The pointer routines and the start-up set-ups ----
+
+/// The pointer routines' thread slots, imports and doubled functions.
+const CRTB_TLS_INDEX: u32 = 0x011c_1cc0;
+const CRTB_FLS_INDEX: u32 = 0x011c_1cbc;
+const CRTB_TLS_GET_VALUE: u32 = 0x00fd_f044;
+const CRTB_GET_MODULE_HANDLE_W: u32 = 0x00fd_f198;
+const CRTB_SLEEP: u32 = 0x00fd_f104;
+const CRTB_GET_PROC_ADDRESS: u32 = 0x00fd_f0ac;
+const CRTB_WAITING: u32 = 0x00ec_cc25;
+const CRTB_BLOCK: u32 = 0x0500_2000;
+const CRTB_GET_VALUE: u32 = 0x0500_1000;
+const CRTB_CACHED: u32 = 0x0500_3000;
+const CRTB_PROC: u32 = 0x0500_4000;
+/// The words the doubled functions read, so each stand-in stays a plain function.
+const CRTB_CONFIG: u32 = 0x0500_5000;
+/// `_unlock` and the import it leaves the section through.
+const CRTB_UNLOCK: u32 = 0x00ed_de5f;
+const CRTB_LEAVE_CRITICAL_SECTION: u32 = 0x00fd_f100;
+/// The lock table's entry for lock 0xA.
+const CRTB_LOCK_A: u32 = 0x011c_28a8 + 0xa * 8;
+
+/// The cases' bits: TLS set, FLS valid, block set, cached function set, module already loaded,
+/// `GetProcAddress` finds it.
+const CRTB_BITS: &[u32] = &[0, 1, 2, 3, 4, 8, 16, 32, 63];
+
+/// The pointer routines' world: the thread slots, the thread block and the functions each branch
+/// reaches, from the case's bits. The module handle is 0 on its first call when the case says the
+/// module is not loaded, so `__crt_waiting_on_module_handle` runs its sleep once.
+fn crtb_pointer_setup(offset: u32) -> impl Fn(&mut Engine, &Case) -> Vec<u32> {
+    move |e, case| {
+        e.map(0x011c_1000, 0x1000);
+        e.map(CRTB_BLOCK, 0x1000);
+        let value = case.word(0);
+        let bits = case.word(1);
+        e.map(CRTB_CONFIG, 0x1000);
+        e.mem.set_u32(CRTB_TLS_INDEX, 0x11);
+        e.mem
+            .set_u32(CRTB_FLS_INDEX, if bits & 2 != 0 { 0x22 } else { u32::MAX });
+        e.mem
+            .set_u32(CRTB_CONFIG, if bits & 1 != 0 { CRTB_GET_VALUE } else { 0 });
+        e.mem
+            .set_u32(CRTB_CONFIG + 4, if bits & 4 != 0 { CRTB_BLOCK } else { 0 });
+        e.mem.set_u32(CRTB_CONFIG + 8, 0);
+        e.mem
+            .set_u32(CRTB_CONFIG + 12, if bits & 32 != 0 { CRTB_PROC } else { 0 });
+        e.mem
+            .set_u32(CRTB_CONFIG + 16, if bits & 16 != 0 { 0x1234 } else { 0 });
+        e.mem.set_u32(CRTB_CONFIG + 20, 0x1234);
+        e.mem.set_u32(
+            CRTB_BLOCK + offset,
+            if bits & 8 != 0 { CRTB_CACHED } else { 0 },
+        );
+        e.register(CRTB_TLS_GET_VALUE, |e, _| ret(e.mem.u32(CRTB_CONFIG)));
+        e.register(CRTB_GET_VALUE, |e, _| ret(e.mem.u32(CRTB_CONFIG + 4)));
+        e.register(CRTB_GET_MODULE_HANDLE_W, |e, _| {
+            let n = e.mem.u32(CRTB_CONFIG + 8);
+            e.mem.set_u32(CRTB_CONFIG + 8, n + 1);
+            ret(if n == 0 {
+                e.mem.u32(CRTB_CONFIG + 16)
+            } else {
+                e.mem.u32(CRTB_CONFIG + 20)
+            })
+        });
+        e.register(CRTB_SLEEP, |_, _| ret(0));
+        e.register(CRTB_GET_PROC_ADDRESS, |e, _| {
+            ret(e.mem.u32(CRTB_CONFIG + 12))
+        });
+        e.register(CRTB_CACHED, |_, a| ret(a[0] ^ 0x1111));
+        e.register(CRTB_PROC, |_, a| ret(a[0] ^ 0x2222));
+        vec![value, bits]
+    }
+}
+
+#[test]
+fn crtb_encode_pointer() {
+    Diff::new(entry!(0x00ed_0f17, crt_b::encode_pointer(u32) -> u32))
+        .common()
+        .inputs(&[Input::Of(&[0x1234_5678, 0]), Input::Of(CRTB_BITS)])
+        .setup(crtb_pointer_setup(0x1f8))
+        .translation_calls_plainly(&[CRTB_WAITING])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn crtb_decode_pointer() {
+    Diff::new(entry!(0x00ed_0f92, crt_b::decode_pointer(u32) -> u32))
+        .common()
+        .inputs(&[Input::Of(&[0x1234_5678, 0]), Input::Of(CRTB_BITS)])
+        .setup(crtb_pointer_setup(0x1fc))
+        .translation_calls_plainly(&[CRTB_WAITING])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn crtb_initp_slot_0464() {
+    Diff::new(entry!(0x00ed_2c6f, crt_b::initp_slot_0464(u32)))
+        .common()
+        .inputs(&[Input::Word])
+        .setup(with(|_, case| vec![case.word(0)]))
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn crtb_initp_slot_0724() {
+    Diff::new(entry!(0x00ede17e, crt_b::initp_slot_0724(u32)))
+        .common()
+        .inputs(&[Input::Word])
+        .setup(with(|_, case| vec![case.word(0)]))
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn crtb_initp_slot_0728() {
+    Diff::new(entry!(0x00ede18d, crt_b::initp_slot_0728(u32)))
+        .common()
+        .inputs(&[Input::Word])
+        .setup(with(|_, case| vec![case.word(0)]))
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn crtb_initp_slot_072c() {
+    Diff::new(entry!(0x00ede1fc, crt_b::initp_slot_072c(u32)))
+        .common()
+        .inputs(&[Input::Word])
+        .setup(with(|_, case| vec![case.word(0)]))
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn crtb_mtinitlocknum_finally() {
+    Diff::new(entry!(0x00eddf30, crt_b::mtinitlocknum_finally()))
+        .common()
+        .inputs(&[Input::Of(&[0])])
+        .setup(with(|e, _| {
+            e.mem.set_u32(CRTB_LOCK_A, OUT);
+            e.register(CRTB_LEAVE_CRITICAL_SECTION, |_, _| ret(0));
+            vec![]
+        }))
+        .translation_calls_plainly(&[CRTB_UNLOCK])
+        .run()
+        .assert_same();
 }
