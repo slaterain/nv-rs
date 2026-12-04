@@ -85,6 +85,7 @@ pub mod hkpworld_g;
 pub mod hkpworld_h;
 pub mod hkpworld_i;
 pub mod hkpworld_j;
+pub mod hkpworld_k;
 pub mod keyframe;
 pub mod maths;
 pub mod mopp;
@@ -341,5 +342,10 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00c9_3580, hkpworld_j::remove_all(Ptr)),
         entry!(0x00c9_7850, hkpworld_j::get_closest_points(Ptr, u32, u32, u32)),
         entry!(0x00c9_8340, hkpworld_j::deleting_destructor_thunk(Ptr, u32) -> u32),
+        entry!(0x00c9_2db0, hkpworld_k::calc_content_statistics(Ptr, u32, u32)),
+        entry!(0x00c9_3e50, hkpworld_k::destructor(Ptr)),
+        entry!(0x00c9_46e0, hkpworld_k::update_collision_filter_on_entity(Ptr, u32, i32, u32)),
+        entry!(0x00c9_51b0, hkpworld_k::remove_entity_batch(Ptr, u32, i32)),
+        entry!(0x00c9_6ff0, hkpworld_k::update_collision_filter_on_world(Ptr, i32, u32)),
     ]
 }
