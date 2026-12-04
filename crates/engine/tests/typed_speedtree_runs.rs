@@ -42,9 +42,7 @@ const WORD_BUY: u32 = 0x00b1_7e90;
 const WORD_TIDY: u32 = 0x00b1_7f50;
 const WORD_DEFAULT_CONSTRUCT: u32 = 0x00b1_7db0;
 const WORD_UNINIT_COPY: u32 = 0x00b1_77e0;
-const WORD_CLEAR: u32 = 0x00b3_2350;
 const VECTORS_BUY: u32 = 0x00b1_f590;
-const PROXY_RELEASE: u32 = 0x00b3_9460;
 const PROXY_CONSTRUCT: u32 = 0x00b2_0ba0;
 const INT_COPY_BACKWARD: u32 = 0x00b1_6a60;
 const INT_FILL_TAIL: u32 = 0x00b1_67e0;
@@ -167,13 +165,6 @@ fn init_world(e: &mut Engine) {
         e.mem.set_u32(a[0] + 4, pos);
         ret(a[0])
     });
-    e.register(PROXY_RELEASE, |e, a| {
-        let block = e.mem.u32(a[0]);
-        if block != 0 {
-            e.mem.free(block);
-        }
-        Ret::default()
-    });
     e.register(PROXY_CONSTRUCT, |e, a| {
         let proxy = e.mem.alloc(4);
         e.mem.set_u32(proxy, a[0]);
@@ -248,11 +239,6 @@ fn init_world(e: &mut Engine) {
             e.mem.write(a[4], &data);
         }
         ret(a[4].wrapping_add(len))
-    });
-    e.register(WORD_CLEAR, |e, a| {
-        let first = e.mem.u32(a[0] + 0x0c);
-        e.mem.set_u32(a[0] + 0x10, first);
-        Ret::default()
     });
     e.register(WORD_INSERT_N, |e, a| {
         word_insert_stub(e, a[0], a[2], a[3], a[4]);
@@ -1796,7 +1782,7 @@ fn short_vectors_insert_n_matches() {
                 }
                 vec![outer, p, data + VECTOR_SIZE, 4, val]
             }
-            // in-place shorter tail (uses PROXY_RELEASE)
+            // in-place shorter tail (releases the temporary's proxy, `00b39460`)
             5 => {
                 let (outer, data, p) = make_vector(e, VECTOR_SIZE, 3, 8);
                 for i in 0..3u32 {
