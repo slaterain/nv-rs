@@ -1,8 +1,7 @@
 # Handover
 
-On 4 December 2026 the work run by the maintainer stopped, and nv-rs carries on through its
-contributors, with no one leading day-to-day work. This page says where each part of the work
-stands and what comes next, so that anyone can pick up an area. The rules are in
+On 4 December 2026 the maintainer stopped day-to-day work on nv-rs. This page says where each
+part of the work stands and what comes next, so that anyone can pick up an area. The rules are in
 [CONTRIBUTING.md](CONTRIBUTING.md); the list of native work is
 [NATIVE-BATCHES.md](NATIVE-BATCHES.md).
 
@@ -11,7 +10,7 @@ stands and what comes next, so that anyone can pick up an area. The rules are in
 The whole game runs on its translated code: all 47,770 functions of `FalloutNV.exe` 1.4.0.525 are
 translated into Rust, and 5,079 of them also have a native Rust rewrite (42,691 left, in 628
 batches, none finished yet; `cargo run -p nvinspect --bin native-batches -- summary` on main
-`2ffca4e23`). Release 1.0.1 is out for Windows, Linux and macOS. Bug fixes are on by default (the
+`e2d0a3905`). Release 1.0.1 is out for Windows, Linux and macOS. Bug fixes are on by default (the
 "fixes" preset); the "vanilla" preset is the original. The game draws with wgpu (Vulkan, Direct3D 12
 or Metal), and most of its drawing now reaches the renderer without going through the modelled
 Direct3D 9 device (section 4). xNVSE, JIP LN NVSE and UI Organizer are built in.
@@ -21,7 +20,10 @@ Direct3D 9 device (section 4). xNVSE, JIP LN NVSE and UI Organizer are built in.
 - Build, run and the machine tables Windows needs: [Build and run](CONTRIBUTING.md#build-and-run).
   Players: [Play it](README.md#play-it).
 - Checks before a push: [Checks](CONTRIBUTING.md#checks). Native work: step 8 of
-  [How to convert a file](CONTRIBUTING.md#how-to-convert-a-file).
+  [How to convert a file](CONTRIBUTING.md#how-to-convert-a-file), which includes the seven
+  family guards in `typed_interface`. Run them on every native batch: they check the native
+  families as a whole (each address in one family, every family on at start, and no native code
+  in the place of an address that an extender wraps, patches or overrides, or a fix replaces).
 - Native work and reviews need a disassembler (Ghidra was used) with your own `FalloutNV.exe`
   1.4.0.525.
 
@@ -31,22 +33,15 @@ What those pages don't say yet:
   code: the translation runs everywhere), `NV_TYPED=<family>:off` (one native family),
   `NV_NATIVE_DRAW=0` (drawing through the modelled Direct3D 9 device, as before section 4's work)
   and `NV_PRESET=vanilla` (no fixes). If the bug goes away, it is in that part.
-- **The family guards.** Every native batch runs these seven tests. They check the native families
-  as a whole: each address in one family, every family on at start, and no native code in the
-  place of an address that an extender wraps, patches or overrides, or a fix replaces:
-
-  ```sh
-  cargo test -p engine --test typed_interface -- every_family_holds no_address_is_in_two \
-    the_engine_starts no_family_past no_slot_answer no_member_of
-  ```
 
 ## 3. Native code
 
 Start with the [Start here](NATIVE-BATCHES.md#start-here) list of NATIVE-BATCHES.md: it names the
 batches holding the functions the game calls most often, and how a crowded frame's time was shared
-out (measured 2026-11-20 on an older build). Its counts predate #1367, #1369 and #1370, so run
-`native-batches -- show <batch ID>` before claiming; a pull request of its own running
-`native-batches -- write` brings the file up to date.
+out (measured 2026-11-20 on an older build). Its counts predate #1367, #1369 and #1370 (#1367
+made Start here's `00551890` and `00567050` native), so run `native-batches -- show <batch ID>`
+before claiming; a pull request of its own running `native-batches -- write` brings the file up
+to date.
 
 Four areas were being worked on, one batch at a time, hottest first. Here is where each stopped and
 what it would have done next. `native-batches -- find <address>` names a function's batch and says
@@ -56,8 +51,10 @@ whether it has gone native since.
 `typed_ai_*.rs`). Stopped after #1370 (the actor update's per-frame steps, 35 functions). Next:
 
 - `Actor::Update` `00888b50` itself (`actor_update` in engine-fallout-ai `actor_p2.rs`, about 1,200
-  lines; batch ai-004), split into its sections: swim and water, magic, combat, movement. Fold in
-  #1370's two leftover x87 steps (section 6).
+  lines; batch ai-004), split along the translation's own parts: animation speed, head target,
+  face and life state, weapon sound, movement mode, position, water and sounds (swimming,
+  drowning, creature sounds, splashes) and animation block flags. Fold in #1370's two leftover
+  x87 steps (section 6).
 - Its callees left out of #1370, because other AI test files stand in for them (rework those tests
   first): `0087f390` (ai-001), `008be940` and `008be7a0` (ai-012), `008adcb0` (ai-008), `00884f80`
   (ai-004), `0088b0a0` (unplaced-b-009), `0088b0c0` (cell-050).
@@ -95,7 +92,8 @@ counts, not timings):
 `crates/engine/tests/typed_dispatch/`). The last merged batch is #1325 (batch 10, 34 functions).
 Batch 11 (31 scene functions in a new `scene/frame.rs`, among them `0057cbe0` and `004518e0`) was
 being checked when the work stopped and has not become a pull request; if none appears, its
-functions are free to claim. After it:
+functions are free to claim (they sit in NATIVE-BATCHES batches such as forms-028 and cell-023).
+After it:
 
 - `UpdateBSTreeNode` `0066c160` (env-016);
 - the angle helpers `004b13c0`, `004b1480`, `004b15e0` (forms-012);
@@ -121,21 +119,26 @@ runtime (#1361), SpeedTreeRT (#1368).
 The game's drawing code still calls a modelled Direct3D 9 device, which turns each call into wgpu
 work on the render side. Stage by stage, those calls are replaced by "native" ones that go straight
 to the renderer. Native drawing is on by default (`NV_NATIVE_DRAW`, on unless `0`, `off`, `false`
-or `no`; since #1336) whenever wgpu alone draws and the drawing thread is off.
-`NV_NATIVE_DRAW_CHECK=1` stops a run at any use of the old interface, which is how each stage was
-checked in play.
+or `no`; since #1336) whenever wgpu alone draws, the drawing stream isn't being recorded
+(`NV_D3D9_RECORD`) and the experimental world-draw thread (`NV_DRAW_THREAD`, `bWorldDrawThread`,
+off in every preset) is off. The launcher's "Drawing thread" row (`bRenderThread`) is another
+thread and doesn't affect it. `NV_NATIVE_DRAW_CHECK=1` stops a run at any use of the old
+interface, which is how each stage was checked in play.
 
 Done: stage 0, one executor for every draw (#1245, #1259); stage 1, the world draw (#1264, #1267,
 #1268, #1272, #1273, #1276); stage 2, shadows, water, first person and the extra scenes (#1278,
 #1282, #1286); stage 3, image space, 3D menus, the interface, loading screens and movies (#1290,
-#1297); stage 4's shaders and vertex declarations (#1303) and vertex and index buffers (#1319).
-Comments in the drawing code cite sections of a design note ("DESIGN F", "B.10") that was never
-added to the repository; the descriptions of the pull requests above hold what each stage built.
+#1297); stage 4's shaders and vertex declarations (#1303), vertex and index buffers (#1319) and
+textures (#1371; made natively only with `NV_NATIVE_TEXTURES=1`, off by default until the
+stutter question below is settled). Comments in the drawing code cite sections of a design note
+("DESIGN F", "B.10") that was never added to the repository; the descriptions of the pull
+requests above hold what each stage built.
 
 What is left, in order, one small pull request each:
 
-1. **Textures** (PR 4.3): #1371, open. It makes textures natively only with
-   `NV_NATIVE_TEXTURES=1` (see the stutter question below).
+1. **Textures on by default** (after PR 4.3, #1371, which merged with them off): settle the
+   stutter question below with a quiet A/B and stepped picture runs, then turn them on in a small
+   pull request.
 2. **Render targets and depth surfaces** (PR 4.4): rendered textures, `CreateRenderTarget`,
    `CreateDepthStencilSurface`, `StretchRect`, `ColorFill`, `UpdateTexture`,
    `GetRenderTargetData`, and the read-backs (save-game screenshots, the local map, JIP's minimap).
@@ -167,14 +170,18 @@ texture creation, lock wait or shader compile; whole stages ran long. Texture cr
 timed, so they are not ruled out. To settle it:
 
 - time texture creations in the hitch log;
-- on an otherwise idle machine, run the same route with textures off and with
-  `NV_NATIVE_TEXTURES=1`, three times each, interleaved, and compare Doc's house hitches by cause
-  (check that each "on" run printed its `NV_NATIVE_TEXTURES (on)` line);
-- compare pictures too, off against on with an off-against-off control: the check route's "0
-  differed" covers draws, not texture contents.
+- on an otherwise idle machine, load the same save in Doc Mitchell's house and walk the same path
+  out to the Goodsprings street, three runs each with textures off, with `NV_NATIVE_TEXTURES=1`,
+  and with `NV_NATIVE_DRAW=0`, interleaved. Compare the `hitch:` lines in the game log (or
+  `hitches.txt` in an F12 report) for the time in Doc's house, by the cause each names, and check
+  that each textures-on run printed its `NV_NATIVE_TEXTURES (on)` line;
+- compare pictures too: stepped threads (`bSteppedThreads=1`) with `NV_SHOT=<folder>` and the
+  same `NV_SHOT_LIST` frame numbers in each run, off against on, with an off-against-off control.
+  `NV_NATIVE_DRAW_CHECK`'s "0 differed" count covers draws, not texture contents.
 
 If native textures stutter no more than the old way, turn them on by default in a small pull
-request (the switch is in engine-core's `native_draw`).
+request (engine-core `native_draw::textures_wanted`: `parse_wanted` instead of `parse`; update
+engine-platform's `the_default_draws_natively_where_wgpu_alone_draws`).
 
 ## 5. Fixes and crashes
 
@@ -206,20 +213,24 @@ systems were planned as their own pull requests on this row; none is open yet. A
 - #1283: Quit hangs on Linux. Not reproduced on main (Linux under WSL, software Vulkan, with and
   without sound); the reporter's scripted runs fit the game's confirmation boxes. Their first case
   (the pause menu's Quit after several minutes outdoors, Tale of Two Wastelands, NVIDIA under
-  Wayland, release 1.0.1) is untested; they were asked to retry with the next release and send a
-  backtrace. While testing, the Credits screen once crashed in a race (fixed by #1366) and once
-  hung inside the software Vulkan driver itself (lavapipe), with no lock of nv-rs's involved;
-  that hang was not chased.
+  Wayland, release 1.0.1) is untested. No one from the project has replied on the issue yet. What
+  would help most is that run's log and a backtrace of the stopped process
+  (`gdb -p <pid> -batch -ex 'thread apply all bt 40'`). While looking into it, the Credits screen
+  once crashed in a race, fixed by #1366, and once hung inside the software Vulkan driver itself
+  (lavapipe), with no lock of nv-rs's involved; that hang was not chased.
 - #1115: the game doesn't start for one player since 1.0 (the pre-release works for them). Their
-  logs are attached and not yet answered.
-- #1117: crashed after the opening film; the reporter says it works now, so it can be closed.
+  logs are attached and not yet answered; one shows wgpu drawing with Microsoft Basic Render
+  Driver (no graphics card driver in use).
+- #1117: stopped after the opening film with `bHavokDebug=1` in Fallout.ini; fixed in 1.0.1 and
+  the reporter confirmed, so it can be closed.
 - Not crashes: #376 (GOG's older build 12010 is refused; the current GOG build works since #764),
-  #402 (frame rate drops after alt-tab).
+  #402 (frame rate drops after alt-tab), #318 (OBS Game Capture glitches in borderless
+  fullscreen).
 
 ## 6. Known gaps from reviews
 
-Lows and nits that reviews found in merged pull requests and that no one has fixed yet. Each is
-small; none changes what a player sees.
+Lows and nits that reviews of merged pull requests (and issue #1362) found, and that no one has
+fixed yet. Each is small; none changes what a player sees.
 
 - #1367, `crates/engine-typed/src/game_update/cells.rs`: no test reaches the in-place answer for
   slot 0x1e0 holding `00567050`.
@@ -270,9 +281,9 @@ small; none changes what a player sees.
   functions move to another crate or a translation is deleted.
 - #1365, `CONTRIBUTING.md`: two lines of the "Where to help" paragraph run to 115 and 161
   characters (the rest wraps at 100).
-- #1371 (open), engine-core `native_draw.rs` and engine-platform `d3d9resource.rs`: its review's
-  medium and first lows are fixed on the pull request; still open are no picture comparison of
-  textures, and an off path that costs a little more than "one load".
+- #1371, engine-core `native_draw.rs` and engine-platform `d3d9resource.rs`: no picture comparison
+  of native textures against the old way yet, and the off path costs a little more than the "one
+  load" that `native_draw.rs`'s comments (`texture_call`'s among them) say.
 
 ## 7. How changes get reviewed and merged
 
@@ -283,6 +294,6 @@ used; [Pull requests](CONTRIBUTING.md#pull-requests) and
 bring. Lows and nits a review leaves at merge go into the author's next pull request; section 6
 lists the ones no one has picked up yet.
 
-Open pull requests at the time of writing, besides the native ones in section 3 and #1371: draft
+Open pull requests at the time of writing, besides the native ones in section 3: draft
 fixes #1341, #1342 and #1351, and script extender work #910, #911, #951, #1005, #1008, #1009,
 #1015 and #1019.

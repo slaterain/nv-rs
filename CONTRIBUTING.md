@@ -300,9 +300,16 @@ cargo run -p nvinspect --bin native-batches -- find <address>    # the batch tha
    `cargo clippy -p engine-typed --all-targets -- -D warnings` and
    `cargo test -p engine-typed --lib`; `cargo clippy -p engine --test typed_<family> -- -D warnings`
    and `cargo test -p engine --test typed_<family>` (not `--release`: the harness's direct-call run
-   needs debug assertions); clippy and lib tests for any crate whose translation you changed; and
+   needs debug assertions); clippy and lib tests for any crate whose translation you changed;
    `cargo test -p nvinspect --test repo_hygiene`, which checks that every marked function is
-   registered and has a differential test.
+   registered and has a differential test; and the seven family guards, which check the native
+   families as a whole (each address in one family, every family on at start, and no native code
+   in the place of an address that an extender wraps, patches or overrides, or a fix replaces):
+
+   ```sh
+   cargo test -p engine --test typed_interface -- every_family_holds no_address_is_in_two \
+     the_engine_starts no_family_past no_slot_answer no_member_of
+   ```
 
 Say in the pull request which functions it covers, what you checked against the executable, the
 planted faults and the checks you ran. If you find a translation error on the way, fix it in the
@@ -331,8 +338,9 @@ cost far more than one big one. Native code therefore comes in the batches of
   and as ready when the whole batch is checked.
 - Run the full set of checks once, on the finished batch, before you mark it ready:
   `cargo fmt --all -- --check`, every `typed_*.rs` test file that names an address you converted,
-  clippy, lib tests and `repo_hygiene`, plus four planted faults spread over the batch's riskiest
-  functions (step 7).
+  clippy, lib tests, `repo_hygiene` and the seven family guards
+  (`cargo test -p engine --test typed_interface -- every_family_holds ...`, step 8), plus four
+  planted faults spread over the batch's riskiest functions (step 7).
 - Leave `NATIVE-BATCHES.md` out of a batch's pull request (batches would conflict there). Anyone
   may refresh its counts in a pull request of its own with
   `cargo run -p nvinspect --bin native-batches -- write`: batch IDs and files never change, a batch
@@ -397,14 +405,23 @@ branch. Look for what is wrong, and report only what you can show.
 check that it merges cleanly:
 
 ```sh
-git fetch upstream main pull/<N>/head:review/pr-<N>
+git fetch upstream main +pull/<N>/head:review/pr-<N>
 git checkout --detach review/pr-<N>
 git diff upstream/main...review/pr-<N>
 git merge-tree --write-tree upstream/main review/pr-<N>
 ```
 
-Run the [checks](#checks) on it merged with `main` (or read the author's results, and say which
-you ran yourself).
+The `+` lets the fetch replace your copy when the author has rebased since your last look.
+`git merge-tree --write-tree` needs Git 2.38 or later: exit status 0 means it merges cleanly.
+
+Run the [checks](#checks) on it merged with `main` (or on the pull request's head when it is
+rebased on the current `main`), or read the author's results, and say which you ran yourself. To
+merge it locally without a commit (`git merge --abort` undoes it afterwards):
+
+```sh
+git checkout --detach upstream/main
+git merge --no-ff --no-commit review/pr-<N>
+```
 
 **A native batch.** Check it hard: at least the 15 largest functions in full, the call addresses
 of every function, and the shape of every test fixture.
@@ -420,8 +437,9 @@ of every function, and the shape of every test fixture.
    Each address is registered once, in one family, and `overridable.tsv` agrees.
 3. **Extenders.** No in-place slot answer or direct body call on an address that an extender
    wraps or patches (`crates/jip/src/game_patches`, `WRAPS` and `SITES` in
-   `crates/engine-core/src/extend.rs`, the xNVSE, UI Organizer and JohnnyGuitar hooks), and every
-   `e.site(...)` kept where the translation has it.
+   `crates/engine-core/src/extend.rs`, the xNVSE, UI Organizer and JohnnyGuitar hooks in
+   `crates/nvse`, `crates/uio` and `crates/johnnyguitar`), and every `e.site(...)` kept where the
+   translation has it.
 4. **Tests.** Every differential test's loops really run (fixtures not empty, counts above 0),
    and its inputs reach the branches that matter. Tests that tell the two roundings apart exist
    for the native side, not only for the translation. A stand-in for a callee that removes,
@@ -453,8 +471,8 @@ shows there, and the fix. List what you checked and how, one line each, so the n
 knows what is covered. Go over your own findings as a sceptic first, and drop any you can't show.
 Then give a verdict:
 
-- **Fix first:** anything wrong in the game, a wrong address or caller, a test that proves
-  nothing for a function, or a broken rule.
+- **Fix first:** any high or medium finding: anything wrong in the game, a wrong address or
+  caller, a test that proves nothing for a function, or a broken rule.
 - **Merge with lows:** only lows and nits. They go into the author's next pull request instead
   of holding this one.
 - **Merge:** nothing found.
