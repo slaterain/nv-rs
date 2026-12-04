@@ -24,6 +24,7 @@
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn, Engine};
 
+pub mod crt_d;
 pub mod crt_e;
 pub mod math;
 pub mod mem;
@@ -339,5 +340,14 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00ed_bae0, crt_e::log_sse2_register(f64) -> f64),
         entry!(0x00ed_bd50, crt_e::exp_sse2_register(f64) -> f64),
         entry!(0x00ed_d160, crt_e::log10_sse2_register(f64) -> f64),
+        // The SSE2 maths entry points and the small control-word and locale routines.
+        entry!(0x00ed_5d98, crt_d::atan_sse2_stack(f64) -> f64),
+        entry!(0x00ed_7738, crt_d::asin_sse2_stack(f64) -> f64),
+        entry!(0x00ed_7720, crt_d::asin_sse2_register(f64) -> f64),
+        entry!(0x00ed_9b18, crt_d::acos_sse2_stack(f64) -> f64),
+        entry!(0x00ed_baf8, crt_d::log_sse2_stack(f64) -> f64),
+        entry!(0x00ed_bd68, crt_d::exp_sse2_stack(f64) -> f64),
+        entry!(0x00ec_9130, crt_d::fmod(f64, f64) -> f64),
+        entry!(0x00ec_f645, crt_d::removelocaleref(u32) -> u32),
     ]
 }
