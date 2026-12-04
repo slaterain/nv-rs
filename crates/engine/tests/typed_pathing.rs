@@ -1035,8 +1035,6 @@ const PLAIN: &[(u32, &[u32])] = &[
     // The node scrap array's base constructor `006abf60`: the translation's base calls the
     // set-up inside it, the typed base does the work in place.
     (0x006a_d1b0, &[0x006a_bf60]),
-    // `save_connections`'s translation reaches the mesh holder `00690890` plainly.
-    (0x006b_4e80, &[0x0069_0890]),
     (0x0069_0800, &[0x0069_0830]),
     (0x0069_6a50, &[0x0040_8860]),
     (0x0069_6cf0, &[0x0040_8860, 0x0055_82d0, 0x0055_82f0]),
@@ -6919,12 +6917,6 @@ fn los_request(e: &mut Engine, data: u32, size: u32) -> u32 {
 /// `01013d84` holds the constructor's ignore radius (500.0).
 fn los_request_stubs(e: &mut Engine) {
     for a in [
-        0x006e_2420,
-        0x006e_26a0,
-        0x006e_2620,
-        0x006e_2750,
-        0x006e_3230,
-        0x006e_34f0,
         0x0063_3c90,
         0x0055_9a40,
         0x0045_cec0,
@@ -20783,8 +20775,8 @@ fn ls_load() {
         loadsave::load_fixed_part(Ptr, u32, Ptr, i32)
     ))
     .common()
-    // The compile index `00485d50` (forms family) goes by address.
-    .goes_by_address(&[0x0048_5d50])
+    // The compile index `00485d50` (forms family) and the CRT copy go by address.
+    .goes_by_address(&[0x0048_5d50, 0x0040_1460])
     .plain(0x006b_4b50)
     .inputs(&[
         Input::Of(&[0, 1]),                 // the file's byte
@@ -20846,6 +20838,7 @@ fn ls_fixed_size() {
 fn ls_save() {
     Diff::new(entry!(0x006b_48f0, loadsave::save_fixed_part(Ptr, u32)))
         .common()
+        .goes_by_address(&[0x0040_1460])
         .plain(0x006b_48f0)
         .inputs(&[
             Input::Of(&[0, 1]), // the save flag
@@ -51925,17 +51918,10 @@ fn nls_load_doubles(e: &mut Engine) {
         0x0041_41e0, // the byte swaps
         0x0040_1030,
         0x0040_1460, // free, memcpy
-        0x0069_0d50,
-        0x0068_f6d0,
-        0x0069_10a0,
-        0x0069_86d0,
-        0x0069_59b0, // the mesh calls
         0x005a_8040,
         // 0x006b6990 (the info map's attach/remove) is a batch-32a native member now.
-        0x0068_ef70, // GetParentSpace
         0x0072_ba80, // the element destructor
         0x009f_6540,
-        0x006a_2770,
         0x005e_f6a0, // the reallocate calls
         0x0069_b9d0,
         0x0064_4490,
@@ -52177,6 +52163,7 @@ fn nls_mesh_set_altered() {
     ))
     .common()
     .plain(0x0069_4620)
+    .translation_calls_plainly(&[0x0069_3ef0])
     .inputs(&[
         Input::Of(&[0, 1]),              // an info at +0x104
         Input::Of(&[0, 0x800, 0x1234]),  // the form flags at +8
@@ -52713,7 +52700,7 @@ fn nls_set_flag_20() {
     ])
     .setup(|e, case| {
         stand_ins(e);
-        for a in [0x0048_4530, 0x0069_53b0] {
+        for a in [0x0048_4530, 0x0084_b5c0, 0x006f_2290] {
             // 0x006b6a00 is a batch-32a native member now
             e.register(a, |_, _| Ret::default());
         }
@@ -52871,14 +52858,14 @@ fn nls_door_portal_set_size() {
         navmesh_loadsave::door_portal_array_set_size(Ptr<_>, u32, bool)
     ))
     .common()
-    .goes_by_address(&[0x0084_54f0])
+    .goes_by_address(&[0x0084_54f0, 0x00ec_7230])
     .plain(0x0069_50f0)
     .inputs(&[
         Input::Of(&[0, 2, 3, 6, 9]), // 3 is the size the array holds
         Input::Of(&[0, 1]),
         Input::Of(&[0, 4, 8]),
     ])
-    .setup(|e, case| nls_set_size_setup(e, case, &[0x006a_2770, 0x0072_ba80], true))
+    .setup(|e, case| nls_set_size_setup(e, case, &[0x0072_ba80], true))
     .run()
     .assert_same();
 }
@@ -53016,7 +53003,6 @@ fn nls_copy_into_other() {
             0x0063_3c90, // the NiPointer construct
             0x0072_ba80,
             0x009f_6540,
-            0x006a_2770, // the set-size callees
             0x0069_b9d0,
             0x0064_4490,
             0x005e_f650, // the constructs
@@ -53118,6 +53104,7 @@ fn nls_set_disable_nav_mesh() {
     // address.
     .goes_by_address(&[0x0042_fb00, 0x0042_fa40])
     .plain(0x0069_4500)
+    .translation_calls_plainly(&[0x0069_3d70])
     .inputs(&[
         Input::Of(&[0x55, 0x56]), // the id (odd: the info is found)
         Input::Of(&[0, 1]),       // disable
@@ -53126,7 +53113,7 @@ fn nls_set_disable_nav_mesh() {
     ])
     .setup(|e, case| {
         stand_ins(e);
-        for a in [0x005b_5e40, 0x0048_4af0, 0x0069_aa20, 0x0042_fa40] {
+        for a in [0x005b_5e40, 0x0048_4af0, 0x0042_fa40] {
             e.register(a, |_, _| Ret::default());
         }
         // The holder's constructor makes the temporary and the assign copies it into the slot.
@@ -54345,7 +54332,7 @@ fn nls_copy_closed_doors() {
     .goes_by_address(&[0x0084_54f0])
     .plain(0x0069_5040)
     .inputs(&[Input::Of(&[0, 2, 5])]) // the element count
-    .setup(|e, case| nls_copy_setup(e, case, &[0x006a_2770, 0x0072_ba80]))
+    .setup(|e, case| nls_copy_setup(e, case, &[0x0072_ba80]))
     .run()
     .assert_same();
 }
