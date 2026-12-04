@@ -14128,8 +14128,10 @@ pub(crate) mod tests {
             levels: 2,
             ..plain
         };
-        let mut old = native_world();
-        let mut nat = native_world();
+        // With the targets' formats accepted, so that a drawn-into texture would be made natively if
+        // the layer let it.
+        let mut old = native_world_with_targets();
+        let mut nat = native_world_with_targets();
         native_drain(&old.log);
         native_drain(&nat.log);
         let mut made = [[0u32; 3]; 2];
