@@ -22,6 +22,7 @@ use engine_core::ptr::Ptr;
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn};
 
+pub mod references_map;
 pub mod refs;
 
 /// This family's bit: what each `typed_call!` of it names (assigned by the lead, 2026-11-21).
@@ -54,5 +55,14 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0085_3570, refs::set_numeric_id(Ptr, u32)),
         entry!(0x0086_5db0, refs::save_numeric_form_id(Ptr, u32, u32)),
         entry!(0x0086_5df0, refs::save_form_id(Ptr, Ptr, u32)),
+        entry!(0x0085_3240, references_map::delete_item(Ptr, Ptr)),
+        entry!(0x0085_3270, references_map::new_bucket_table_a8(Ptr, u32) -> Ptr),
+        entry!(0x0085_3370, references_map::new_bucket_table_c8(Ptr, u32) -> Ptr),
+        entry!(0x0085_30c0, references_map::new_bucket_table_88(Ptr, u32) -> Ptr),
+        entry!(0x0085_2fa0, references_map::new_map_28(Ptr, u32) -> Ptr),
+        entry!(0x0085_2fd0, references_map::new_map_48(Ptr, u32) -> Ptr),
+        entry!(0x0085_3000, references_map::new_map_68(Ptr, u32) -> Ptr),
+        entry!(0x0085_2810, references_map::new_cell_numeric_id_array_map(Ptr) -> Ptr),
+        entry!(0x0085_2a70, references_map::new_references_map(Ptr) -> Ptr),
     ]
 }

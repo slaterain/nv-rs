@@ -15,7 +15,7 @@ use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
 use engine_core::typed::leaf;
-use engine_typed::save::{self, refs};
+use engine_typed::save::{self, references_map, refs};
 
 /// The log the stand-ins write (a count, then `(tag, word)` pairs).
 const LOG: u32 = 0x0300_0000;
@@ -625,4 +625,181 @@ fn save_then_load_gives_the_same_ids_with_the_family_on_and_off() {
         .collect();
     assert_eq!(on.2, expected, "every index reads back as the id written");
     assert!(on.1.len() > 4 * 40, "more than 37 ids were saved");
+}
+
+// ---- The reference maps ----
+
+/// The bucket-table initializers and the wrappers `BGSSaveLoadReferencesMap`'s constructor builds,
+/// and the item delete. Every function is straight-line integer and pointer work: one case per
+/// function reaches everywhere; the bucket count is swept over none, one, two and the game's 0x25.
+mod references_map_tests {
+    use super::*;
+
+    const ALLOCATE: u32 = 0x00aa_1070;
+    const MEMSET: u32 = 0x0040_3d30;
+    const ITEM_DELETE: u32 = 0x006b_8310;
+
+    /// The allocator and `memset` the bucket tables call, and the item's release.
+    fn doubles(e: &mut Engine) {
+        e.register(ALLOCATE, |e, a| Ret {
+            eax: e.mem.alloc(a[0]),
+            ..Ret::default()
+        });
+        e.register(MEMSET, |e, a| {
+            for i in 0..a[2] {
+                e.mem.set_u8(a[0] + i, (a[1] & 0xff) as u8);
+            }
+            Ret::default()
+        });
+        e.register(ITEM_DELETE, |_, _| Ret::default());
+    }
+
+    /// A 0x40-byte object whose word at +0xc starts as `pre`.
+    fn object(e: &mut Engine, pre: u32) -> u32 {
+        doubles(e);
+        let this = e.mem.alloc(0x40);
+        e.mem.set_u32(this + 0xc, pre);
+        this
+    }
+
+    /// (the object, the bucket count).
+    fn bucket_table_words(e: &mut Engine, case: &Case) -> Vec<u32> {
+        let this = object(e, case.word(1));
+        vec![this, case.word(0)]
+    }
+
+    /// (the object).
+    fn single_word(e: &mut Engine, case: &Case) -> Vec<u32> {
+        vec![object(e, case.word(0))]
+    }
+
+    /// (the object, the item): the item's word at +8 starts as the case's.
+    fn delete_item_words(e: &mut Engine, case: &Case) -> Vec<u32> {
+        doubles(e);
+        let this = e.mem.alloc(0x10);
+        e.mem.set_u32(this + 0xc, case.word(1));
+        let item = e.mem.alloc(0x10);
+        e.mem.set_u32(item + 8, case.word(0));
+        vec![this, item]
+    }
+
+    const BUCKETS: &[u32] = &[0, 1, 2, 0x25];
+    const PRES: &[u32] = &[0, 5, 0xffff_ffff];
+
+    #[test]
+    fn delete_item_clears_and_releases() {
+        Diff::new(entry!(
+            0x0085_3240,
+            references_map::delete_item(Ptr<_>, Ptr<_>)
+        ))
+        .family(&save::SAVE)
+        .inputs(&[Input::Of(&[0, 1, 0xffff_ffff]), Input::Of(&[0, 7])])
+        .setup(delete_item_words)
+        .run()
+        .assert_same();
+    }
+
+    #[test]
+    fn new_bucket_table_88() {
+        Diff::new(entry!(
+            0x0085_30c0,
+            references_map::new_bucket_table_88(Ptr<_>, u32) -> Ptr<_>
+        ))
+        .family(&save::SAVE)
+        .inputs(&[Input::Of(BUCKETS), Input::Of(PRES)])
+        .setup(bucket_table_words)
+        .run()
+        .assert_same();
+    }
+
+    #[test]
+    fn new_bucket_table_a8() {
+        Diff::new(entry!(
+            0x0085_3270,
+            references_map::new_bucket_table_a8(Ptr<_>, u32) -> Ptr<_>
+        ))
+        .family(&save::SAVE)
+        .inputs(&[Input::Of(BUCKETS), Input::Of(PRES)])
+        .setup(bucket_table_words)
+        .run()
+        .assert_same();
+    }
+
+    #[test]
+    fn new_bucket_table_c8() {
+        Diff::new(entry!(
+            0x0085_3370,
+            references_map::new_bucket_table_c8(Ptr<_>, u32) -> Ptr<_>
+        ))
+        .family(&save::SAVE)
+        .inputs(&[Input::Of(BUCKETS), Input::Of(PRES)])
+        .setup(bucket_table_words)
+        .run()
+        .assert_same();
+    }
+
+    #[test]
+    fn new_map_28() {
+        Diff::new(entry!(
+            0x0085_2fa0,
+            references_map::new_map_28(Ptr<_>, u32) -> Ptr<_>
+        ))
+        .family(&save::SAVE)
+        .inputs(&[Input::Of(BUCKETS), Input::Of(PRES)])
+        .setup(bucket_table_words)
+        .run()
+        .assert_same();
+    }
+
+    #[test]
+    fn new_map_48() {
+        Diff::new(entry!(
+            0x0085_2fd0,
+            references_map::new_map_48(Ptr<_>, u32) -> Ptr<_>
+        ))
+        .family(&save::SAVE)
+        .inputs(&[Input::Of(BUCKETS), Input::Of(PRES)])
+        .setup(bucket_table_words)
+        .run()
+        .assert_same();
+    }
+
+    #[test]
+    fn new_map_68() {
+        Diff::new(entry!(
+            0x0085_3000,
+            references_map::new_map_68(Ptr<_>, u32) -> Ptr<_>
+        ))
+        .family(&save::SAVE)
+        .inputs(&[Input::Of(BUCKETS), Input::Of(PRES)])
+        .setup(bucket_table_words)
+        .run()
+        .assert_same();
+    }
+
+    #[test]
+    fn new_cell_numeric_id_array_map() {
+        Diff::new(entry!(
+            0x0085_2810,
+            references_map::new_cell_numeric_id_array_map(Ptr<_>) -> Ptr<_>
+        ))
+        .family(&save::SAVE)
+        .inputs(&[Input::Of(PRES)])
+        .setup(single_word)
+        .run()
+        .assert_same();
+    }
+
+    #[test]
+    fn new_references_map() {
+        Diff::new(entry!(
+            0x0085_2a70,
+            references_map::new_references_map(Ptr<_>) -> Ptr<_>
+        ))
+        .family(&save::SAVE)
+        .inputs(&[Input::Of(PRES)])
+        .setup(single_word)
+        .run()
+        .assert_same();
+    }
 }

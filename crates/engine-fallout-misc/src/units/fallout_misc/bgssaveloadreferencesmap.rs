@@ -82,7 +82,7 @@ pub fn fn_008530c0(e: &mut Engine, this: Ptr, bucket_count: u32) -> Ptr {
 /// Unnamed in the engine map: `008530c0(this, word)` and then the vtable
 /// `01080028`. Returns `this`.
 pub fn fn_00852fa0(e: &mut Engine, this: Ptr, word: u32) -> Ptr {
-    fn_008530c0(e, this, word);
+    e.call(0x008530c0, &args![this, word]);
     e.mem.set_u32(this.addr(), 0x0108_0028);
     this
 }
@@ -91,7 +91,7 @@ pub fn fn_00852fa0(e: &mut Engine, this: Ptr, word: u32) -> Ptr {
 /// Unnamed in the engine map: `00853270(this, bucket_count)`, then the
 /// vtable `01080048`. Returns `this`.
 pub fn fn_00852fd0(e: &mut Engine, this: Ptr, bucket_count: u32) -> Ptr {
-    fn_00853270(e, this, bucket_count);
+    e.call(0x00853270, &args![this, bucket_count]);
     e.mem.set_u32(this.addr(), 0x0108_0048);
     this
 }
@@ -100,7 +100,7 @@ pub fn fn_00852fd0(e: &mut Engine, this: Ptr, bucket_count: u32) -> Ptr {
 /// Unnamed in the engine map: `00853370(this, bucket_count)`, then the
 /// vtable `01080068`. Returns `this`.
 pub fn fn_00853000(e: &mut Engine, this: Ptr, bucket_count: u32) -> Ptr {
-    fn_00853370(e, this, bucket_count);
+    e.call(0x00853370, &args![this, bucket_count]);
     e.mem.set_u32(this.addr(), 0x0108_0068);
     this
 }
@@ -109,7 +109,7 @@ pub fn fn_00853000(e: &mut Engine, this: Ptr, bucket_count: u32) -> Ptr {
 /// Unnamed in the engine map: `00852fa0(this, 0x25)`, then the vtable
 /// `0107fef4`. Returns `this`.
 pub fn fn_00852810(e: &mut Engine, this: Ptr) -> Ptr {
-    fn_00852fa0(e, this, BUCKET_COUNT);
+    e.call(0x00852fa0, &args![this, BUCKET_COUNT]);
     e.mem.set_u32(this.addr(), 0x0107_fef4);
     this
 }
@@ -120,9 +120,9 @@ pub fn fn_00852810(e: &mut Engine, this: Ptr) -> Ptr {
 /// `00853000(this + 0x20, 0x25)`. Returns `this`.
 // Translation incomplete: 00852a70 - SEH exception unwinding is unsupported.
 pub fn fn_00852a70(e: &mut Engine, this: Ptr) -> Ptr {
-    fn_00852fd0(e, this, BUCKET_COUNT);
-    fn_00852810(e, this.byte_add(0x10).cast());
-    fn_00853000(e, this.byte_add(0x20).cast(), BUCKET_COUNT);
+    e.call(0x00852fd0, &args![this, BUCKET_COUNT]);
+    e.call(0x00852810, &args![this.byte_add(0x10)]);
+    e.call(0x00853000, &args![this.byte_add(0x20), BUCKET_COUNT]);
     this
 }
 
@@ -491,7 +491,7 @@ pub fn fn_00852c00(e: &mut Engine, this: Ptr, key: u32, reference: u32, coordina
             let made = if block == 0 {
                 0
             } else {
-                fn_00852810(e, Ptr::new(block)).addr()
+                e.call(0x00852810, &args![Ptr::<()>::new(block)]).u32()
             };
             e.mem.set_u32(slot.addr(), made);
             e.call(MAP_SET_AT, &args![worlds, key, made]);
