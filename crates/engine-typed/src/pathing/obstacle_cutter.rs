@@ -314,7 +314,3 @@ pub fn cutter_add_obstacle(e: &mut Engine, this: Ptr) {
         }
     });
 }
-
-#[path = "obstacle_cutter_ops.rs"]
-mod ops;
-pub use ops::*;

@@ -101,6 +101,7 @@ pub mod obstacle;
 pub mod obstacle_callbacks;
 pub mod obstacle_containers;
 pub mod obstacle_cutter;
+pub mod obstacle_cutter_ops;
 pub mod obstacle_data;
 pub mod obstacle_debug;
 pub mod obstacle_geometry;
@@ -115,22 +116,12 @@ pub mod obstacle_update;
 pub mod pathbuilder;
 pub mod pathfind;
 pub mod pathfind_accessors;
-pub mod pathfind_array_deleters;
-pub mod pathfind_array_entries;
 pub mod pathfind_cover;
-pub mod pathfind_cover_arrays;
-pub mod pathfind_cover_objects;
 pub mod pathfind_dispatch;
-pub mod pathfind_los_fields;
-pub mod pathfind_misc;
 pub mod pathfind_paths;
 pub mod pathfind_points;
 pub mod pathfind_query;
-pub mod pathfind_request_fields;
 pub mod pathfind_solvers;
-pub mod pathfind_solvers_a;
-pub mod pathfind_solvers_b;
-pub mod pathfind_solvers_c;
 pub mod pause_control;
 pub mod placement_new;
 pub mod point;
@@ -2068,48 +2059,48 @@ fn funcs() -> Vec<(u32, AbiFn)> {
                 entry!(0x006b_4590, smoother_pov::link_grow(Ptr, u32, u32)),
                 entry!(0x006b_4640, smoother_pov::scrap_array_scalar_delete(Ptr, u32) -> Ptr),
                 entry!(0x006b_4670, smoother_pov::astar_node_array_ctor(Ptr) -> Ptr),
-        entry!(0x006b_bb80, obstacle_cutter::cutter_ctor(Ptr) -> Ptr),
-        entry!(0x006b_bc50, obstacle_cutter::cutter_dtor(Ptr)),
-        entry!(0x006b_bc30, obstacle_cutter::scrap_heap_ctor(Ptr) -> Ptr),
-        entry!(0x006b_f7d0, obstacle_cutter::vertex_scrap_array_ctor(Ptr, u32, u32, u32) -> Ptr),
-        entry!(0x006b_fa10, obstacle_cutter::edge_scrap_array_ctor(Ptr, u32, u32, u32) -> Ptr),
-        entry!(0x006b_f890, obstacle_cutter::vertex_scrap_array_dtor(Ptr)),
-        entry!(0x006b_fad0, obstacle_cutter::edge_scrap_array_dtor(Ptr)),
-        entry!(0x006b_f690, obstacle_cutter::bounds_triangle_info_array_ctor(Ptr, u32, u32) -> Ptr),
-        entry!(0x006b_f6e0, obstacle_cutter::portal_edge_swap_array_ctor(Ptr) -> Ptr),
-        entry!(0x006b_f6c0, obstacle_cutter::bounds_triangle_info_array_dtor(Ptr)),
-        entry!(0x006b_f710, obstacle_cutter::portal_edge_swap_array_dtor(Ptr)),
-        entry!(0x006b_c230, obstacle_cutter::undo_data_ctor(Ptr) -> Ptr),
-        entry!(0x006b_c330, obstacle_cutter::undo_data_dtor(Ptr)),
-        entry!(0x006b_c300, obstacle_cutter::obstacle_undo_data_scalar_deleting_destructor(Ptr, u32) -> Ptr),
-        entry!(0x006b_f340, obstacle_cutter::edge_should_drop(Ptr, Ptr) -> bool),
-        entry!(0x006b_f2a0, obstacle_cutter::vertex_inside_cut(Ptr, Ptr) -> bool),
-        entry!(0x006b_ec20, obstacle_cutter::reset_navmesh(Ptr)),
-        entry!(0x006b_eb80, obstacle_cutter::restore_added_triangles(Ptr)),
-        entry!(0x006b_e660, obstacle_cutter::record_flagged_vertices(Ptr)),
-        entry!(0x006b_e6f0, obstacle_cutter::remove_recorded_entries(Ptr)),
-        entry!(0x006b_e770, obstacle_cutter::set_triangle_levels(Ptr)),
-        entry!(0x006b_e830, obstacle_cutter::link_triangles_across_edges(Ptr)),
-        entry!(0x006b_c940, obstacle_cutter::fold_triangle_levels(Ptr) -> u32),
-        entry!(0x006b_de50, obstacle_cutter::join_flagged_vertices(Ptr)),
-        entry!(0x006b_dcb0, obstacle_cutter::remove_invalid_edges(Ptr)),
-        entry!(0x006b_df50, obstacle_cutter::close_triangles_between_open_edges(Ptr)),
-        entry!(0x006b_ca20, obstacle_cutter::save_new_neighbours(Ptr, Ptr)),
-        entry!(0x006b_cc60, obstacle_cutter::build_border_edges(Ptr)),
-        entry!(0x006b_e950, obstacle_cutter::collect_outer_portals(Ptr, Ptr)),
-        entry!(0x006b_e120, obstacle_cutter::fill_cut_with_triangles(Ptr) -> bool),
-        entry!(0x0061_bf70, obstacle_cutter::edge_handle_array_remove(Ptr, u32, u8)),
-        entry!(0x0049_c250, obstacle_cutter::obstacle_map_remove_at(Ptr, u16) -> bool),
-        entry!(0x006b_d540, obstacle_cutter::split_edges(Ptr)),
-        entry!(0x006b_bd30, obstacle_cutter::split_nav_mesh_from_obstacle(Ptr, Ptr, Ptr, Ptr) -> bool),
-        entry!(0x006b_c3e0, obstacle_cutter::undo_nav_mesh_from_obstacle_undo_data(Ptr, Ptr, Ptr, Ptr) -> bool),
-        entry!(0x006b_fbe0, obstacle_cutter::bounds_triangle_info_array_scalar_delete(Ptr, u32) -> Ptr),
-        entry!(0x006b_fc10, obstacle_cutter::portal_edge_swap_array_scalar_delete(Ptr, u32) -> Ptr),
-        entry!(0x006b_fc40, obstacle_cutter::copy_portal_pair(Ptr, Ptr) -> Ptr),
-        entry!(0x006b_fc80, obstacle_cutter::vertex_simple_array_scalar_delete(Ptr, u32) -> Ptr),
-        entry!(0x006b_fcb0, obstacle_cutter::vertex_scrap_array_scalar_delete(Ptr, u32) -> Ptr),
-        entry!(0x006b_fce0, obstacle_cutter::edge_simple_array_scalar_delete(Ptr, u32) -> Ptr),
-        entry!(0x006b_fd10, obstacle_cutter::edge_scrap_array_scalar_delete(Ptr, u32) -> Ptr),
+        entry!(0x006b_bb80, obstacle_cutter_ops::cutter_ctor(Ptr) -> Ptr),
+        entry!(0x006b_bc50, obstacle_cutter_ops::cutter_dtor(Ptr)),
+        entry!(0x006b_bc30, obstacle_cutter_ops::scrap_heap_ctor(Ptr) -> Ptr),
+        entry!(0x006b_f7d0, obstacle_cutter_ops::vertex_scrap_array_ctor(Ptr, u32, u32, u32) -> Ptr),
+        entry!(0x006b_fa10, obstacle_cutter_ops::edge_scrap_array_ctor(Ptr, u32, u32, u32) -> Ptr),
+        entry!(0x006b_f890, obstacle_cutter_ops::vertex_scrap_array_dtor(Ptr)),
+        entry!(0x006b_fad0, obstacle_cutter_ops::edge_scrap_array_dtor(Ptr)),
+        entry!(0x006b_f690, obstacle_cutter_ops::bounds_triangle_info_array_ctor(Ptr, u32, u32) -> Ptr),
+        entry!(0x006b_f6e0, obstacle_cutter_ops::portal_edge_swap_array_ctor(Ptr) -> Ptr),
+        entry!(0x006b_f6c0, obstacle_cutter_ops::bounds_triangle_info_array_dtor(Ptr)),
+        entry!(0x006b_f710, obstacle_cutter_ops::portal_edge_swap_array_dtor(Ptr)),
+        entry!(0x006b_c230, obstacle_cutter_ops::undo_data_ctor(Ptr) -> Ptr),
+        entry!(0x006b_c330, obstacle_cutter_ops::undo_data_dtor(Ptr)),
+        entry!(0x006b_c300, obstacle_cutter_ops::obstacle_undo_data_scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x006b_f340, obstacle_cutter_ops::edge_should_drop(Ptr, Ptr) -> bool),
+        entry!(0x006b_f2a0, obstacle_cutter_ops::vertex_inside_cut(Ptr, Ptr) -> bool),
+        entry!(0x006b_ec20, obstacle_cutter_ops::reset_navmesh(Ptr)),
+        entry!(0x006b_eb80, obstacle_cutter_ops::restore_added_triangles(Ptr)),
+        entry!(0x006b_e660, obstacle_cutter_ops::record_flagged_vertices(Ptr)),
+        entry!(0x006b_e6f0, obstacle_cutter_ops::remove_recorded_entries(Ptr)),
+        entry!(0x006b_e770, obstacle_cutter_ops::set_triangle_levels(Ptr)),
+        entry!(0x006b_e830, obstacle_cutter_ops::link_triangles_across_edges(Ptr)),
+        entry!(0x006b_c940, obstacle_cutter_ops::fold_triangle_levels(Ptr) -> u32),
+        entry!(0x006b_de50, obstacle_cutter_ops::join_flagged_vertices(Ptr)),
+        entry!(0x006b_dcb0, obstacle_cutter_ops::remove_invalid_edges(Ptr)),
+        entry!(0x006b_df50, obstacle_cutter_ops::close_triangles_between_open_edges(Ptr)),
+        entry!(0x006b_ca20, obstacle_cutter_ops::save_new_neighbours(Ptr, Ptr)),
+        entry!(0x006b_cc60, obstacle_cutter_ops::build_border_edges(Ptr)),
+        entry!(0x006b_e950, obstacle_cutter_ops::collect_outer_portals(Ptr, Ptr)),
+        entry!(0x006b_e120, obstacle_cutter_ops::fill_cut_with_triangles(Ptr) -> bool),
+        entry!(0x0061_bf70, obstacle_cutter_ops::edge_handle_array_remove(Ptr, u32, u8)),
+        entry!(0x0049_c250, obstacle_cutter_ops::obstacle_map_remove_at(Ptr, u16) -> bool),
+        entry!(0x006b_d540, obstacle_cutter_ops::split_edges(Ptr)),
+        entry!(0x006b_bd30, obstacle_cutter_ops::split_nav_mesh_from_obstacle(Ptr, Ptr, Ptr, Ptr) -> bool),
+        entry!(0x006b_c3e0, obstacle_cutter_ops::undo_nav_mesh_from_obstacle_undo_data(Ptr, Ptr, Ptr, Ptr) -> bool),
+        entry!(0x006b_fbe0, obstacle_cutter_ops::bounds_triangle_info_array_scalar_delete(Ptr, u32) -> Ptr),
+        entry!(0x006b_fc10, obstacle_cutter_ops::portal_edge_swap_array_scalar_delete(Ptr, u32) -> Ptr),
+        entry!(0x006b_fc40, obstacle_cutter_ops::copy_portal_pair(Ptr, Ptr) -> Ptr),
+        entry!(0x006b_fc80, obstacle_cutter_ops::vertex_simple_array_scalar_delete(Ptr, u32) -> Ptr),
+        entry!(0x006b_fcb0, obstacle_cutter_ops::vertex_scrap_array_scalar_delete(Ptr, u32) -> Ptr),
+        entry!(0x006b_fce0, obstacle_cutter_ops::edge_simple_array_scalar_delete(Ptr, u32) -> Ptr),
+        entry!(0x006b_fd10, obstacle_cutter_ops::edge_scrap_array_scalar_delete(Ptr, u32) -> Ptr),
         entry!(0x006b_5c30, navmesh_info_map::construct(Ptr) -> Ptr),
         entry!(0x006b_7d90, navmesh_info_map::info_map_ctor(Ptr, u32) -> Ptr),
         entry!(0x006b_77b0, navmesh_info_map::cast_cell(Ptr) -> u32),
