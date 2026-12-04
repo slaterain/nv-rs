@@ -44467,9 +44467,20 @@ fn obstacle_map_insert() {
     .setup(|e, case| {
         // `stand_ins` maps the log page the topology-repair stand-in writes to.
         stand_ins(e);
-        doors_stand_ins(e);
+        e.register(0x0069_9b60, |e, a| {
+            log(e, 0x9b60, a[0]);
+            ret(0)
+        });
         let this = e.mem.alloc(0x100);
-        e.mem.set_u32(this + 0x88, case.word(1));
+        let map = this + 0x88;
+        let buckets = e.mem.alloc(0x10);
+        e.put_vtable(0x0f3a_0000, &[0, 0x0f3a_1004, 0x0f3a_1008, 0, 0, 0, 0]);
+        e.mem.set_u32(map, 0x0f3a_0000);
+        e.mem.set_u32(map + 4, 4);
+        e.mem.set_u32(map + 8, buckets);
+        e.mem.set_u32(map + 0xc, case.word(1));
+        e.register(0x0f3a_1004, |_, a| ret(a[1] % 4));
+        e.register(0x0f3a_1008, |_, a| ret(u32::from(a[1] == a[2])));
         vec![this, case.word(0), e.mem.alloc(8)]
     })
     .run()
@@ -44592,12 +44603,13 @@ fn repair_neighbour_portal_record() {
 fn undo_array(e: &mut Engine, mesh: u32, size: u32, kind: u32, form_id: u32) {
     let data = e.mem.alloc(4 * size.max(1));
     for i in 0..size {
-        let record = e.mem.alloc(0x40);
+        let record = e.mem.alloc(0x70);
         e.mem.set_u32(record + 8, kind);
         e.mem.set_u32(record + 0xc, form_id + i);
-        let empty = array(e, 0, 0, 0);
-        e.mem.set_u32(record + 0x20, empty);
-        e.mem.set_u32(record + 0x30, empty);
+        for offset in [0x20u32, 0x30, 0x50, 0x60] {
+            let empty = array(e, 0, 0, 0);
+            e.mem.set_u32(record + offset, empty);
+        }
         e.mem.set_u32(data + 4 * i, record);
     }
     let undo = mesh + 0xd0;
@@ -44649,13 +44661,30 @@ fn obstacle_map_clear() {
         navmesh_util_maps::obstacle_map_clear(Ptr<_>)
     ))
     .common()
+    .goes_by_address(&[0x0042_f5a0, 0x0042_fb60])
     .plain(0x0069_93c0)
     // The translation reaches `00699450`, `006994b0`, `00699000` and `00699690` with `e.call`, so
     // their words compare against the typed side's `typed_call!`s.
     .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Of(&[0, 1])])
     .setup(|e, case| {
         stand_ins(e);
+        oc_vtables(e);
+        for slot in (0..0x20).step_by(4) {
+            e.mem.set_u32(0x0106_b1b8 + slot, VT_FN + slot);
+        }
         undo_tree_stubs(e);
+        e.register(0x00aa_53f0, |_, _| ret(0));
+        e.register(0x00fd_f1d0, |_, _| ret(0));
+        e.register(0x0043_8660, |e, a| {
+            let vt = vtable(e);
+            let buffer = e.mem.alloc(0x100);
+            e.mem.set_u32(a[0], vt);
+            e.mem.set_u32(a[0] + 4, buffer);
+            e.mem.set_u32(a[0] + 8, 0);
+            e.mem.set_u32(a[0] + 0xc, 0x10);
+            ret(0)
+        });
+        e.register(0x0043_8690, |_, _| ret(0));
         let mesh = e.mem.alloc(0x108);
         undo_array(e, mesh, case.word(0), case.word(1), 0x111);
         vec![mesh]
