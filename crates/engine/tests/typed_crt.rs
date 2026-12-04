@@ -11,7 +11,7 @@
 use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
-use engine_typed::crt::{self, crt_b, crt_d, crt_e, math, mem, string};
+use engine_typed::crt::{self, crt_a, crt_b, crt_d, crt_e, math, mem, string};
 
 /// The most calls one run makes here is a few dozen.
 const MAX_CALLS: usize = 2_000;
@@ -2037,6 +2037,202 @@ fn crtb_mtinitlocknum_finally() {
             vec![]
         }))
         .translation_calls_plainly(&[CRTB_UNLOCK])
+        .run()
+        .assert_same();
+}
+// ---- crt_a: the smaller routines ---------------------------------------------------------------
+
+/// The stand-ins `crt_a`'s routines reach: the kernel imports, the lock's leave and the allocator.
+fn crta_stand_ins(e: &mut Engine) {
+    e.register(0x00fd_f044, |_, _| ret(0)); // TlsGetValue: no thread's slots
+    e.register(0x00fd_f198, |_, _| ret(1)); // GetModuleHandleW
+    e.register(0x00fd_f0ac, |_, _| ret(0)); // GetProcAddress
+    e.register(0x00fd_f100, |_, _| ret(0)); // LeaveCriticalSection
+    e.register(0x00fd_f1c0, |_, a| ret(a[0])); // InterlockedIncrement
+    e.register(0x00aa_3e40, |_, _| ret(OUT)); // MemoryManager::allocate
+}
+
+#[test]
+fn crta_empty_init_pointer() {
+    Diff::new(entry!(0x00ec_5eec, crt_a::fn_00ec5eec(u32)))
+        .common()
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            world(e);
+            vec![case.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn crta_encoded_null() {
+    Diff::new(entry!(0x00ed_0f89, crt_a::encoded_null() -> u32))
+        .common()
+        .translation_calls_plainly(&[0x00ed_0f17])
+        .inputs(&[])
+        .setup(|e, _| {
+            world(e);
+            crta_stand_ins(e);
+            vec![]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn crta_unlock_d() {
+    Diff::new(entry!(0x00ed_1153, crt_a::fn_00ed1153()))
+        .common()
+        .translation_calls_plainly(&[0x00ed_de5f])
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            world(e);
+            crta_stand_ins(e);
+            e.mem.set_u32(0x011c_28a8 + 0xd * 8, case.word(0));
+            vec![]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn crta_unlock_c() {
+    Diff::new(entry!(0x00ed_115c, crt_a::fn_00ed115c()))
+        .common()
+        .translation_calls_plainly(&[0x00ed_de5f])
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            world(e);
+            crta_stand_ins(e);
+            e.mem.set_u32(0x011c_28a8 + 0xc * 8, case.word(0));
+            vec![]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn crta_operator_new() {
+    Diff::new(entry!(0x0040_1000, crt_a::operator_new(u32) -> Ptr))
+        .common()
+        .translation_calls_plainly(&[0x0040_1020])
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            world(e);
+            crta_stand_ins(e);
+            vec![case.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn crta_iob_func() {
+    Diff::new(entry!(0x00ec_df44, crt_a::iob_func() -> Ptr))
+        .common()
+        .inputs(&[])
+        .setup(|e, _| {
+            world(e);
+            vec![]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn crta_addlocaleref() {
+    Diff::new(entry!(0x00ec_f5b6, crt_a::addlocaleref(u32)))
+        .common()
+        .inputs(&[Input::Of(&[OUT])])
+        .setup(|e, case| {
+            world(e);
+            crta_stand_ins(e);
+            let info = case.word(0);
+            for offset in [0xb0, 0xb8, 0xb4, 0xc0] {
+                e.mem.set_u32(info + offset, info + offset + 4);
+            }
+            let mut category = info + 0x50;
+            for i in 0..6u32 {
+                // One category is the C locale's: its name count is skipped, its wide one is not.
+                let name = if i == 2 {
+                    0x011c_2318
+                } else {
+                    category + 0x100
+                };
+                e.mem.set_u32(category - 8, name);
+                e.mem.set_u32(category, category + 4);
+                e.mem.set_u32(category + 4, category + 8);
+                category += 0x10;
+            }
+            e.mem.set_u32(info + 0xd4, info + 0x200);
+            vec![info]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn crta_pop_load_zero() {
+    Diff::new(entry!(0x00ed_2656, crt_a::fn_00ed2656(f64) -> f64))
+        .common()
+        .inputs(&[Input::F64])
+        .float_sweep(FLOAT_SWEEP)
+        .setup(|e, case| {
+            world(e);
+            words(case.f64(0)).to_vec()
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn crta_pop_load_one() {
+    Diff::new(entry!(0x00ed_265b, crt_a::fn_00ed265b(f64, f64) -> f64))
+        .common()
+        .inputs(&[Input::F64, Input::F64])
+        .float_sweep(FLOAT_SWEEP)
+        .setup(|e, case| {
+            world(e);
+            let [low0, high0] = words(case.f64(0));
+            let [low1, high1] = words(case.f64(1));
+            vec![low0, high0, low1, high1]
+        })
+        .run()
+        .assert_same();
+}
+
+/// The translation of `__trandisp1`'s dispatch: the registered `__cintrindisp1` (`00ed60ae`),
+/// whose dispatch half is the function under test.
+fn crta_trandisp1_reference(e: &mut Engine, descriptor: u32, st0: f64) -> f64 {
+    engine_core::units::crt::math::cintrindisp1(e, descriptor, st0)
+}
+
+/// Control words whose precision exception is masked: the tail otherwise reports type 8, which
+/// the native dispatch (before the tail) does not.
+const CRTA_WORDS: &[u16] = &[0x027f, 0x037f, 0x0c7f, 0x087f, 0x047f, 0x007f];
+
+#[test]
+fn crta_trandisp1() {
+    Diff::new(entry!(0x00ed_2550, crt_a::trandisp1(u32, f64) -> f64))
+        .common()
+        .translation(entry!(0x00ed_2550, crta_trandisp1_reference(u32, f64) -> f64).1)
+        .translation_calls_plainly(&[0x00ed_265d])
+        .control_words(CRTA_WORDS)
+        .inputs(&[
+            Input::Of(&[0, 5]),
+            Input::Of(&[0x00ed_265d, 0x00ed_2656]),
+            Input::F64,
+        ])
+        .float_sweep(FLOAT_SWEEP)
+        .setup(|e, case| {
+            world(e);
+            globals(e, 0);
+            e.mem.set_u8(OUT + 0xe, u8::try_from(case.word(0)).unwrap());
+            e.mem.set_u32(OUT + 0x10, case.word(1));
+            let [low, high] = words(case.f64(2));
+            vec![OUT, low, high]
+        })
         .run()
         .assert_same();
 }

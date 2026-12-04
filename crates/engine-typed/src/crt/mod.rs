@@ -24,6 +24,7 @@
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn, Engine};
 
+pub mod crt_a;
 pub mod crt_b;
 pub mod crt_d;
 pub mod crt_e;
@@ -358,5 +359,17 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00ed_bd68, crt_d::exp_sse2_stack(f64) -> f64),
         entry!(0x00ec_9130, crt_d::fmod(f64, f64) -> f64),
         entry!(0x00ec_f645, crt_d::removelocaleref(u32) -> u32),
+        // The smaller routines: the pointer helpers, the `_initptd` finally blocks, `operator
+        // new`, `__iob_func`, `___addlocaleref` and the one-operand dispatch.
+        entry!(0x00ec_5eec, crt_a::fn_00ec5eec(u32)),
+        entry!(0x00ed_0f89, crt_a::encoded_null() -> u32),
+        entry!(0x00ed_1153, crt_a::fn_00ed1153()),
+        entry!(0x00ed_115c, crt_a::fn_00ed115c()),
+        entry!(0x0040_1000, crt_a::operator_new(u32) -> engine_core::Ptr),
+        entry!(0x00ec_df44, crt_a::iob_func() -> engine_core::Ptr),
+        entry!(0x00ec_f5b6, crt_a::addlocaleref(u32)),
+        entry!(0x00ed_2656, crt_a::fn_00ed2656(f64) -> f64),
+        entry!(0x00ed_265b, crt_a::fn_00ed265b(f64, f64) -> f64),
+        entry!(0x00ed_2550, crt_a::trandisp1(u32, f64) -> f64),
     ]
 }
