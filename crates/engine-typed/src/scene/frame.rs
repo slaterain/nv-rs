@@ -6,9 +6,8 @@
 //! counted pointer stores of the set-up (`004dc540`, `004a0fd0`, `00c46270`), the culling processes'
 //! destructors (`004a0f60`, `00a693e0`) and a float array's (`006db720`), the renderer's frustum
 //! width and height (`004dee10`, `004dee70`), the camera viewport copy (`00712e60`), a rendered
-//! texture's target group (`00b6b260`), the image space textures (`00ba3770`, `00ba37a0`,
-//! `00ba39a0`, `00ba3a00`, `00ba3cb0` with its array store `00ba3aa0`) and a world space's terrain
-//! manager (`00586170`, `00586390`).
+//! texture's target group (`00b6b260`) and the image space textures
+//! (`00ba3770`, `00ba37a0`, `00ba39a0`, `00ba3a00`, `00ba3cb0` with its array store `00ba3aa0`).
 //!
 //! Floats only in two getters, which copy a float through the x87 (`FLD`): a signalling NaN comes
 //! back quiet. None of these is wrapped, patched or overridable (the family's guard test).
@@ -384,26 +383,3 @@ pub fn effect_set_texture(e: &mut Engine, this: Ptr, index: u32, texture: u32, c
     });
 }
 
-// Typed from 00586390
-/// The parent world space when this one uses its parent's value `which` (`thiscall(this, which)`,
-/// `RET 4`; `00586340`), the parent (`+0x70`) too when there is none; otherwise 0.
-pub fn parent_using(e: &mut Engine, this: Ptr, which: i32) -> u32 {
-    if at(e, this.addr(), 0x70) != 0
-        && e.call(0x0058_6340, &args![this, which as u32]).u32() & 0xff == 0
-    {
-        return 0;
-    }
-    at(e, this.addr(), 0x70)
-}
-
-// Typed from 00586170
-/// `TESWorldSpace::GetTerrainManager` (Xbox PDB; `thiscall(this)`): the parent's when this world
-/// space uses its parent's terrain (`00586390(1)`, asked twice as the exe does), otherwise its own
-/// (`+0x3c`).
-pub fn terrain_manager(e: &mut Engine, this: Ptr) -> u32 {
-    if typed_call!(FAMILY, 0x0058_6390, parent_using(e, this, 1)) != 0 {
-        let parent = typed_call!(FAMILY, 0x0058_6390, parent_using(e, this, 1));
-        return typed_call!(FAMILY, 0x0058_6170, terrain_manager(e, Ptr::new(parent)));
-    }
-    at(e, this.addr(), 0x3c)
-}

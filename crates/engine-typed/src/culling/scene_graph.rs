@@ -100,6 +100,7 @@ const TES: u32 = 0x011d_ea10;
 const TES_WORLD_SPACE: u32 = 0x88;
 const TES_INTERIOR: u32 = 0x34;
 const TES_68: u32 = 0x68;
+const TERRAIN_MANAGER: u32 = 0x0058_6170;
 const CELL_DISTANCE: u32 = 0x0054_4bd0;
 
 #[inline(always)]
@@ -505,11 +506,7 @@ pub fn game_far_distance(e: &mut Engine, this: Ptr) -> f32 {
     if tes != 0 {
         let world_space = word(e, tes + TES_WORLD_SPACE);
         if world_space != 0 {
-            let terrain = typed_call!(
-                crate::scene::FAMILY,
-                0x0058_6170,
-                crate::scene::frame::terrain_manager(e, Ptr::new(world_space))
-            );
+            let terrain = e.call(TERRAIN_MANAGER, &args![world_space]).u32();
             mixed = word(e, terrain + 4) == 0;
         }
     }

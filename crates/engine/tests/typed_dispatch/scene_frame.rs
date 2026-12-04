@@ -515,65 +515,6 @@ fn frame_texture_array_set_at() {
     .assert_same();
 }
 
-// ---- The world space's terrain manager ----
-
-/// A world space (`TESWorldSpace`, 0xec bytes): its terrain manager (+0x3c) marked, its parent use
-/// flags (+0x4e) and its parent (+0x70).
-fn world_space(e: &mut Engine, mark: u32, flags: u32, parent: u32) -> u32 {
-    let w = block(e, 0xec, &[]);
-    e.mem.set_u32(w + 0x3c, 0x0700_0000 + mark);
-    e.mem.set_u16(w + 0x4e, flags as u16);
-    e.mem.set_u32(w + 0x70, parent);
-    w
-}
-
-#[test]
-fn frame_parent_using() {
-    // With a parent or not; the flags none, bit 0, bit 1, all six or all but them; which value
-    // 0, 1, 5, 6 or -1.
-    Diff::new(entry!(0x0058_6390, frame::parent_using(Ptr<_>, i32) -> u32))
-        .frame()
-        .inputs(&[
-            Input::Flag,
-            Input::Of(&[0, 1, 2, 0x3f, 0xffc0]),
-            Input::Of(&[1, 0, 5, 6, 0xffff_ffff]),
-        ])
-        .setup(|e, case| {
-            frame_world(e);
-            let parent = if case.word(0) == 1 {
-                world_space(e, 1, 0, 0)
-            } else {
-                0
-            };
-            vec![world_space(e, 0, case.word(1), parent), case.word(2)]
-        })
-        .run()
-        .assert_same();
-}
-
-#[test]
-fn frame_terrain_manager() {
-    // Three world spaces up a chain: whether the first uses its parent's terrain (bit 1) and has a
-    // parent, and the same for the second; the third has none.
-    Diff::new(entry!(0x0058_6170, frame::terrain_manager(Ptr<_>) -> u32))
-        .frame()
-        .inputs(&[
-            Input::Of(&[0, 2, 0xfffd]),
-            Input::Flag,
-            Input::Of(&[0, 2]),
-            Input::Flag,
-        ])
-        .setup(|e, case| {
-            frame_world(e);
-            let w2 = world_space(e, 2, 0x3f, 0);
-            let w1 = world_space(e, 1, case.word(2), if case.word(3) == 1 { w2 } else { 0 });
-            let w0 = world_space(e, 0, case.word(0), if case.word(1) == 1 { w1 } else { 0 });
-            vec![w0]
-        })
-        .run()
-        .assert_same();
-}
-
 // ---- The guard ----
 
 /// Batch 11's bodies with their sizes (Ghidra): the family's new members. None is answered in place
@@ -602,8 +543,6 @@ const BATCH11_BODIES: &[(u32, u32)] = &[
     (0x00ba_3aa0, 0x69),
     (0x00ba_39a0, 0x55),
     (0x00ba_3a00, 0x99),
-    (0x0058_6170, 0x32),
-    (0x0058_6390, 0x33),
     (0x0089_1170, 0x11),
     (0x0071_2e60, 0x2f),
     (0x0071_0ab0, 0x14),

@@ -33,6 +33,7 @@ const PROCESS_PLANES: u32 = 0x005d_8a70;
 const SETTING_GRIDS_TO_LOAD: u32 = 0x011c_63cc;
 /// The world space's terrain manager (`00586170`, recursive over parent world spaces) and the manager's
 /// calls before each pass (`006fd080` with the camera, `006fd130`).
+const WORLD_SPACE_TERRAIN: u32 = 0x0058_6170;
 const TERRAIN_BEFORE_ADD: u32 = 0x006f_d080;
 const TERRAIN_BEFORE_REMOVE: u32 = 0x006f_d130;
 /// The `NiRTTI` a water entry's first child has.
@@ -206,11 +207,7 @@ fn terrain(e: &mut Engine, this: Ptr<TES>) -> u32 {
         return 0;
     }
     let world_space = typed_call!(FAMILY, 0x004f_d3e0, getters::world_space(e, this));
-    typed_call!(
-        crate::scene::FAMILY,
-        0x0058_6170,
-        crate::scene::frame::terrain_manager(e, Ptr::new(world_space))
-    )
+    e.call(WORLD_SPACE_TERRAIN, &args![world_space]).u32()
 }
 
 /// The water system (`TES::pWaterSystem`, through `0070ec90`).

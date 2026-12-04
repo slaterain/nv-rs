@@ -65,7 +65,7 @@
 //! rendered texture, one-word getters). [`extra`]: `NiObjectNET::GetExtraData` (`00a5bdd0`).
 //! [`frame`]: the small callees the set-up, the culling walk and the scene's helpers called by
 //! address each frame (a list position's step, getters, counted pointer stores, the culling
-//! processes' destructors, the image space textures, the terrain manager).
+//! processes' destructors, the image space textures).
 //!
 //! Stage 1: the objects stay in guest memory where the game made them. Each function stays
 //! registered at its exe address, so the vtables reach the typed version unchanged; a call into a
@@ -155,7 +155,6 @@ pub const SWITCHED_CALLEES: &[u32] = &[
     0x00ba_39a0,
     0x00ba_3a00,
     0x00ba_3cb0,
-    0x0058_6170,
     // The dispatch family's: the camera stamp in the frustum test, the shared zero vector, the save
     // queue's flag compare.
     0x0082_5c00,
@@ -391,7 +390,5 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00ba_3a00, frame::image_space_texture_destruct(Ptr)),
         entry!(0x00ba_3aa0, frame::texture_array_set_at(Ptr, u32, Ptr)),
         entry!(0x00ba_3cb0, frame::effect_set_texture(Ptr, u32, u32, u32)),
-        entry!(0x0058_6390, frame::parent_using(Ptr, i32) -> u32),
-        entry!(0x0058_6170, frame::terrain_manager(Ptr) -> u32),
     ]
 }
