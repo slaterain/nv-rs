@@ -613,9 +613,9 @@ impl Diff {
     }
 
     /// NaN payloads may differ, where the float rule accepts it (x87 and SSE differ there and the
-    /// game can't see it): in the return value, and in memory and call words that hold a NaN. This
-    /// reads aligned words as floats, so an integer that looks like a NaN is also let through; an
-    /// infinity or a number against a NaN still differs.
+    /// game can't see it): in the return value, and in memory, call words and the bytes behind a
+    /// call's stack words that hold a NaN. This reads aligned words as floats, so an integer that
+    /// looks like a NaN is also let through; an infinity or a number against a NaN still differs.
     pub fn allow_nan_payloads(mut self) -> Diff {
         self.nan_payloads = true;
         self
@@ -1006,7 +1006,7 @@ fn stop_text(
             Some((lo, hi)) if (lo..hi).contains(&thrown.object) => {
                 format!(
                     "on the stack, {:?}",
-                    stack_word(e, thrown.object, hi, stack_bytes, None, false).0
+                    stack_word(e, thrown.object, hi, stack_bytes, None, false, false).0
                 )
             }
             _ => format!("{:08x}", thrown.object),
@@ -1311,7 +1311,7 @@ fn seen_call(e: &Engine, addr: u32, words: &[u32], recording: &mut Recording) ->
     let stack = e.guest_stack_region();
     let mut plain = words.to_vec();
     if recording.nan_payloads {
-        canonical_nans(&mut plain);
+        canonical_nans(&mut plain, false);
     }
     let live = |word: u32| {
         e.stack_frames
@@ -1341,12 +1341,21 @@ fn seen_call(e: &Engine, addr: u32, words: &[u32], recording: &mut Recording) ->
                         recording.next_local
                     }
                 };
-                let (bytes, floats) = bytes_hash(e, *word, local.size, blur, tolerant);
+                let (bytes, floats) =
+                    bytes_hash(e, *word, local.size, blur, tolerant, recording.nan_payloads);
                 (Word::Local { ordinal, bytes }, floats)
             }
             (true, None) => {
                 let end = stack.map_or(0, |(_, hi)| hi);
-                stack_word(e, *word, end, recording.stack_bytes, blur, tolerant)
+                stack_word(
+                    e,
+                    *word,
+                    end,
+                    recording.stack_bytes,
+                    blur,
+                    tolerant,
+                    recording.nan_payloads,
+                )
             }
             (false, _) if tolerant && reads_as_float(e, *word) => {
                 (Word::Plain(FLOAT_WORD), vec![(u32::MAX, *word)])
@@ -1378,7 +1387,7 @@ fn seen_call(e: &Engine, addr: u32, words: &[u32], recording: &mut Recording) ->
 
 /// A word on the stack, relative to the live frame that holds it; `blur` is the stack's range when
 /// stack addresses behind it compare as "some stack address". With `tolerant`, the `f32` words
-/// behind it as well ([`bytes_hash`]).
+/// behind it as well, and with `nans` their NaNs as one NaN ([`bytes_hash`]).
 fn stack_word(
     e: &Engine,
     word: u32,
@@ -1386,6 +1395,7 @@ fn stack_word(
     stack_bytes: u32,
     blur: Option<(u32, u32)>,
     tolerant: bool,
+    nans: bool,
 ) -> (Word, Vec<(u32, u32)>) {
     let frame = e
         .stack_frames
@@ -1397,7 +1407,7 @@ fn stack_word(
         None => (stack_end - word, 0, stack_end),
     };
     let len = stack_bytes.min(end - word);
-    let (bytes, floats) = bytes_hash(e, word, len, blur, tolerant);
+    let (bytes, floats) = bytes_hash(e, word, len, blur, tolerant, nans);
     (
         Word::Stack {
             offset,
@@ -1410,13 +1420,15 @@ fn stack_word(
 
 /// A hash of `len` bytes at `word`. With `tolerant` ([`Diff::float_ulps`]), the aligned `f32` words
 /// in them (counted from `word`) stand as [`FLOAT_WORD`] in the hash and come back as (offset,
-/// value).
+/// value). Otherwise, with `nans` ([`Diff::allow_nan_payloads`]), their NaNs hash as one NaN, as in
+/// memory.
 fn bytes_hash(
     e: &Engine,
     word: u32,
     len: u32,
     blur: Option<(u32, u32)>,
     tolerant: bool,
+    nans: bool,
 ) -> (u64, Vec<(u32, u32)>) {
     let mut bytes = e.mem.bytes(word, len);
     if let Some(stack) = blur {
@@ -1425,9 +1437,25 @@ fn bytes_hash(
     let floats = if tolerant {
         take_floats(e, &mut bytes)
     } else {
+        if nans {
+            canonical_nan_bytes(&mut bytes, true);
+        }
         Vec::new()
     };
     (hash_bytes(0, &bytes), floats)
+}
+
+/// [`canonical_nans`] over the aligned words of `bytes` (a tail short of a word stays as it is),
+/// with `integers_kept` for the bytes behind a stack word.
+fn canonical_nan_bytes(bytes: &mut [u8], integers_kept: bool) {
+    let mut words: Vec<u32> = bytes
+        .chunks_exact(4)
+        .map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+        .collect();
+    canonical_nans(&mut words, integers_kept);
+    for (chunk, word) in bytes.chunks_exact_mut(4).zip(words) {
+        chunk.copy_from_slice(&word.to_le_bytes());
+    }
 }
 
 /// The aligned `f32` words of `bytes` ([`reads_as_float`]) as (offset, value), each replaced with
@@ -1597,14 +1625,7 @@ fn comparable_page(
         }
     }
     if nan_payloads {
-        let mut words: Vec<u32> = out
-            .chunks_exact(4)
-            .map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]]))
-            .collect();
-        canonical_nans(&mut words);
-        for (chunk, word) in out.chunks_exact_mut(4).zip(words) {
-            chunk.copy_from_slice(&word.to_le_bytes());
-        }
+        canonical_nan_bytes(&mut out, false);
     }
     out
 }
@@ -1614,9 +1635,14 @@ fn comparable_page(
 /// is left alone, so it still differs from a NaN. Each word is read with the float's quiet bit set,
 /// so a signalling NaN on one side and its quieted copy on the other (the x87 quiets what it moves,
 /// native code copies it as it is) decide alike: 0x7fb00000 and 0x7ff00000 both clear the word below.
-fn canonical_nans(words: &mut [u32]) {
+/// With `integers_kept`, a word from 0xffff0000 up (a small negative integer: no x87 NaN has that
+/// payload) stays as it is and leaves the word below alone, as [`reads_as_float`] has it.
+fn canonical_nans(words: &mut [u32], integers_kept: bool) {
     for i in 0..words.len() {
         let word = words[i];
+        if integers_kept && word >= 0xffff_0000 {
+            continue;
+        }
         let magnitude = word & 0x7fff_ffff;
         if magnitude <= 0x7f80_0000 {
             continue;
@@ -3734,6 +3760,81 @@ mod tests {
         let report = diff().float_ulps(1).run();
         assert!(report.is_same(), "{report}");
         assert_eq!(report.largest_ulps, 1);
+    }
+
+    fn local_nan(e: &mut Engine) {
+        local_float(e, 0x7fc0_0000);
+    }
+    fn local_negative_nan(e: &mut Engine) {
+        local_float(e, 0xffc0_1234);
+    }
+
+    /// NaNs behind a stack word hash as one NaN under `allow_nan_payloads`, as in memory; a number
+    /// against a NaN there still differs.
+    #[test]
+    fn nan_payloads_cover_the_bytes_behind_a_stack_word() {
+        let callee = |d: Diff| {
+            d.control_words(&[OTHER_THREADS]).setup(|e, _| {
+                e.register(CALLEE, |_, _| Ret::default());
+                vec![]
+            })
+        };
+        let nans = || {
+            callee(
+                Diff::new(crate::entry!(0x0040_2000, local_negative_nan()))
+                    .translation(crate::entry!(0x0040_2000, local_nan()).1),
+            )
+        };
+        let report = nans().run();
+        assert!(
+            matches!(report.first[0].what, Found::Call { at: 1, .. }),
+            "{report}"
+        );
+        let report = nans().allow_nan_payloads().run();
+        assert!(report.is_same(), "{report}");
+        let report = callee(
+            Diff::new(crate::entry!(0x0040_2000, local_exact()))
+                .translation(crate::entry!(0x0040_2000, local_nan()).1),
+        )
+        .allow_nan_payloads()
+        .run();
+        assert!(
+            matches!(report.first[0].what, Found::Call { at: 1, .. }),
+            "{report}"
+        );
+    }
+
+    fn local_pair(e: &mut Engine, low: u32, high: u32) {
+        e.with_stack(8, |e, local| {
+            e.mem.set_u32(local.addr(), low);
+            e.mem.set_u32(local.addr() + 4, high);
+            e.call(CALLEE, &[local.addr()]);
+        });
+    }
+    fn local_three_minus_one(e: &mut Engine) {
+        local_pair(e, 3, 0xffff_ffff);
+    }
+    fn local_two_minus_one(e: &mut Engine) {
+        local_pair(e, 2, 0xffff_ffff);
+    }
+
+    /// Behind a stack word a small negative integer is no NaN under `allow_nan_payloads`: it stays
+    /// as it is and the word below it still compares, so (3, -1) and (2, -1) differ.
+    #[test]
+    fn nan_payloads_keep_small_negative_integers_behind_a_stack_word() {
+        let report = Diff::new(crate::entry!(0x0040_2000, local_three_minus_one()))
+            .translation(crate::entry!(0x0040_2000, local_two_minus_one()).1)
+            .control_words(&[OTHER_THREADS])
+            .setup(|e, _| {
+                e.register(CALLEE, |_, _| Ret::default());
+                vec![]
+            })
+            .allow_nan_payloads()
+            .run();
+        assert!(
+            matches!(report.first[0].what, Found::Call { at: 1, .. }),
+            "{report}"
+        );
     }
 
     /// How the tolerance counts: ulps of an `f32` by its bits, ST0 in `f32` ulps at its magnitude,

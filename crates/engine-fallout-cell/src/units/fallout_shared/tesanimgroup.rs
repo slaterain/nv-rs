@@ -114,7 +114,7 @@ pub fn fn_005f21c0(e: &mut Engine, this: Ptr, group: u16) -> Ptr {
         e.mem.set_u32(this.addr().wrapping_add(offset), value);
     }
     e.mem.set_u32(this.addr().wrapping_add(0x30), 0);
-    fn_005f2450(e, this, u32::from(group));
+    e.call(0x005f_2450, &args![this, u32::from(group)]);
     e.mem.set_u32(this.addr().wrapping_add(0x38), 0);
     e.mem.set_u32(this.addr().wrapping_add(0x34), 0);
     this
@@ -141,7 +141,7 @@ pub fn fn_005f22d0(e: &mut Engine, this: Ptr) {
 /// `TESAnimGroup` scalar deleting destructor (Xbox PDB): invokes its
 /// destructor and calls the engine sized-delete helper when bit 0 is set.
 pub fn fn_005f22a0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_005f22d0(e, this);
+    e.call(0x005f_22d0, &args![this]);
     if flags & 1 != 0 {
         e.call(0x00aa_1460, &args![this, 0x3cu32]);
     }
@@ -287,18 +287,15 @@ pub fn fn_005f2a70(e: &mut Engine, this: Ptr, index: u32, priority: u8, weight_b
 
 // Translated from 005f2ac0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Stores `trunc(value * 250)` in the note priority byte when
-/// the index is valid.
+/// the index is valid: `FMUL` by the double at the running precision, `FISTP` under a
+/// chopping control word (NaN and out of range give the integer indefinite, low byte 0).
 pub fn fn_005f2ac0(e: &mut Engine, this: Ptr, index: u32, value: f32) {
     let count = e.mem.u32(this.addr().wrapping_add(0x34));
     let array = e.mem.u32(this.addr().wrapping_add(0x38));
     if index < count && array != 0 {
         let scale = e.global::<f64>(NOTE_PRIORITY_SCALE);
-        let scaled = (f64::from(value) * scale).trunc();
-        let byte = if scaled.is_finite() && scaled >= i32::MIN as f64 && scaled <= i32::MAX as f64 {
-            (scaled as i32) as u8
-        } else {
-            0
-        };
+        let scaled = x87_mul(f64::from(value), scale);
+        let byte = crate::x87::fistp_chop(scaled).to_le_bytes()[0];
         e.mem.set_u8(
             array.wrapping_add(index.wrapping_mul(0x10)).wrapping_add(4),
             byte,
@@ -307,14 +304,15 @@ pub fn fn_005f2ac0(e: &mut Engine, this: Ptr, index: u32, value: f32) {
 }
 
 // Translated from 005f2b20 (decompiled, FalloutNV.exe 1.4.0.525)
-/// Stores a note entry's weight bits when the index is valid.
+/// Stores a note entry's weight when the index is valid, through `FLD`/`FSTP` (a signalling
+/// NaN is stored quiet).
 pub fn fn_005f2b20(e: &mut Engine, this: Ptr, index: u32, value: u32) {
     let count = e.mem.u32(this.addr().wrapping_add(0x34));
     let array = e.mem.u32(this.addr().wrapping_add(0x38));
     if index < count && array != 0 {
         e.mem.set_u32(
             array.wrapping_add(index.wrapping_mul(0x10)).wrapping_add(8),
-            value,
+            x87_quiet_bits(value),
         );
     }
 }
@@ -381,20 +379,28 @@ pub fn fn_005f2440(_e: &mut Engine, group: u16) -> u8 {
 // Translated from 005f23a0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Extracts the movement selector from the group's `sType` field.
 pub fn fn_005f23a0(e: &mut Engine, this: Ptr) -> u32 {
-    fn_005f23c0(e, e.mem.u16(this.addr().wrapping_add(0x10)))
+    e.call(
+        0x005f_23c0,
+        &args![e.mem.u16(this.addr().wrapping_add(0x10))],
+    )
+    .u32()
 }
 
 // Translated from 005f23e0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Extracts the weapon selector from the group's `sType` field.
 pub fn fn_005f23e0(e: &mut Engine, this: Ptr) -> u32 {
-    fn_005f2400(e, e.mem.u16(this.addr().wrapping_add(0x10)))
+    e.call(
+        0x005f_2400,
+        &args![e.mem.u16(this.addr().wrapping_add(0x10))],
+    )
+    .u32()
 }
 
 // Translated from 005f2420 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Returns the low byte of the group's `sType` field.
 pub fn fn_005f2420(e: &mut Engine, this: Ptr) -> u32 {
     let group = e.mem.u16(this.addr().wrapping_add(0x10));
-    u32::from(fn_005f2440(e, group))
+    u32::from(e.call(0x005f_2440, &args![group]).u32() as u8)
 }
 
 // Translated from 005f2610 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -429,28 +435,28 @@ pub fn fn_005f25d0(e: &mut Engine, group: u16) -> bool {
         return false;
     }
     let category = group_category(e, group);
-    fn_005f2610(e, category)
+    e.call(0x005f_2610, &args![category]).bool()
 }
 
 // Translated from 005f26c0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Tests whether the group's low-byte type is in the inclusive range 0x5c..=0x65.
 pub fn fn_005f26c0(e: &mut Engine, this: Ptr) -> bool {
     let group = e.mem.u16(this.addr().wrapping_add(0x10));
-    let ty = u32::from(fn_005f2440(e, group));
+    let ty = u32::from(e.call(0x005f_2440, &args![group]).u32() as u8);
     (0x5c..=0x65).contains(&ty)
 }
 
 // Translated from 005f2540 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Tests whether the type is 0x4a..=0x4f or its category is 5..=9.
 pub fn fn_005f2540(e: &mut Engine, group: u16) -> bool {
-    let ty = u32::from(fn_005f2440(e, group));
+    let ty = u32::from(e.call(0x005f_2440, &args![group]).u32() as u8);
     if ty == 0xff {
         false
     } else if (0x4a..=0x4f).contains(&ty) {
         true
     } else {
         let category = group_category(e, group) as i32;
-        fn_005f25a0(e, category)
+        e.call(0x005f_25a0, &args![category]).bool()
     }
 }
 
@@ -461,7 +467,7 @@ pub fn fn_005f2630(e: &mut Engine, group: u16) -> bool {
     if group == 0xff {
         return false;
     }
-    let ty = u32::from(fn_005f2440(e, group));
+    let ty = u32::from(e.call(0x005f_2440, &args![group]).u32() as u8);
     (0x11..=0x16).contains(&ty)
 }
 
@@ -472,7 +478,7 @@ pub fn fn_005f2670(e: &mut Engine, group: u16) -> bool {
         return false;
     }
     let category = group_category(e, group);
-    fn_005f26b0(e, category)
+    e.call(0x005f_26b0, &args![category]).bool()
 }
 
 // Translated from 005f2720 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -481,8 +487,8 @@ pub fn fn_005f2720(e: &mut Engine, group: u16) -> bool {
     if group == 0xff {
         return false;
     }
-    let ty = u32::from(fn_005f2440(e, group));
-    fn_005f2750(e, ty)
+    let ty = u32::from(e.call(0x005f_2440, &args![group]).u32() as u8);
+    e.call(0x005f_2750, &args![ty]).bool()
 }
 
 // Translated from 005f2750 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -540,7 +546,7 @@ pub fn fn_005f4c90(e: &mut Engine, this: Ptr, out: Ptr) -> Ptr {
 /// Tests whether the group type is 0, 1 or 0xaa. A static `cdecl` of one word (its caller
 /// 0089739d pushes only the group and pops one word; ECX is not read).
 pub fn fn_005f4cc0(e: &mut Engine, group: u16) -> bool {
-    matches!(fn_005f2440(e, group), 0 | 1 | 0xaa)
+    matches!(e.call(0x005f_2440, &args![group]).u32() as u8, 0 | 1 | 0xaa)
 }
 
 // Translated from 005f4d00 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -557,7 +563,8 @@ pub fn fn_005f4d00(e: &mut Engine, this: Ptr, sequence: Ptr) {
 }
 
 // Translated from 005f4bd0 (decompiled, FalloutNV.exe 1.4.0.525)
-/// Stores the per-sound flag at entry `index` when it is below `soundCount`.
+/// Stores the priority byte of the controller sequence's item `index` (+0xd of the 16-byte items at
+/// +0x14) when `index` is below the item count (+0xc).
 pub fn fn_005f4bd0(e: &mut Engine, this: Ptr, index: u32, value: u8) {
     if index < e.mem.u32(this.addr().wrapping_add(0x0c)) {
         let sounds = e.mem.u32(this.addr().wrapping_add(0x14));
@@ -571,7 +578,8 @@ pub fn fn_005f4bd0(e: &mut Engine, this: Ptr, index: u32, value: u8) {
 }
 
 // Translated from 005f4c00 (decompiled, FalloutNV.exe 1.4.0.525)
-/// Returns the per-sound flag, or 0xff when `index` is outside `soundCount`.
+/// Returns the priority byte of the controller sequence's item `index`, or 0xff when `index` is not
+/// below the item count.
 pub fn fn_005f4c00(e: &mut Engine, this: Ptr, index: u32) -> u8 {
     let count = e.mem.u32(this.addr().wrapping_add(0x0c));
     if index >= count {
@@ -594,7 +602,7 @@ pub fn fn_005f3780(e: &mut Engine, this: Ptr, index: u32) -> f64 {
     if signed_index < 0 {
         // 005f3790-005f37bd: four words (ADD ESP,0x10); the group id pushed
         // first at 005f3794 is the trailing %04X argument.
-        let ty = u32::from(fn_005f2440(e, group));
+        let ty = u32::from(e.call(0x005f_2440, &args![group]).u32() as u8);
         let type_name = e
             .mem
             .u32(TYPE_NAME_TABLE.wrapping_add(ty.wrapping_mul(0x24)));
@@ -613,7 +621,7 @@ pub fn fn_005f3780(e: &mut Engine, this: Ptr, index: u32) -> f64 {
     let count = e.mem.u32(this.addr().wrapping_add(0x14));
     if index >= count {
         // 005f37d5-005f37ed: the type name is looked up here, not on entry.
-        let ty = u32::from(fn_005f2440(e, group));
+        let ty = u32::from(e.call(0x005f_2440, &args![group]).u32() as u8);
         let type_name = e
             .mem
             .u32(TYPE_NAME_TABLE.wrapping_add(ty.wrapping_mul(0x24)));
@@ -820,10 +828,10 @@ fn anim_sound_or_enum(
             bad = true;
         } else {
             let index = e.call(0x005f_36f0, &args![group]).u32();
-            fn_005f2820(e, group, index.wrapping_add(1));
-            fn_005f29f0(e, group, index, time);
+            e.call(0x005f_2820, &args![group, index.wrapping_add(1)]);
+            e.call(0x005f_29f0, &args![group, index, time]);
             let packed = note.wrapping_sub(line_base).wrapping_shl(8) | key_index;
-            fn_005f2a70(e, group, index, enum_index as u8, packed);
+            e.call(0x005f_2a70, &args![group, index, enum_index as u8, packed]);
         }
     } else {
         let handler = e.global::<u32>(0x011c_3f2c);
@@ -835,16 +843,16 @@ fn anim_sound_or_enum(
             let audio = e.call(0x0045_3a70, &args![]).u32();
             e.call(0x00ad_8050, &args![audio, audio_value, 0u32]);
             let index = e.call(0x005f_36f0, &args![group]).u32();
-            fn_005f2820(e, group, index.wrapping_add(1));
-            fn_005f29f0(e, group, index, time);
-            fn_005f2a30(e, group, index, sound);
+            e.call(0x005f_2820, &args![group, index.wrapping_add(1)]);
+            e.call(0x005f_29f0, &args![group, index, time]);
+            e.call(0x005f_2a30, &args![group, index, sound]);
             if second != 0 && e.mem.u8(second) != 0 {
                 let number = e.call(0x00ec_a573, &args![second]).f64() as f32;
-                fn_005f2ac0(e, group, index, number);
+                e.call(0x005f_2ac0, &args![group, index, number]);
             }
             if third != 0 {
                 let number = e.call(0x00ec_a573, &args![third]).f64() as f32;
-                fn_005f2b20(e, group, index, number.to_bits());
+                e.call(0x005f_2b20, &args![group, index, number.to_bits()]);
             }
         }
     }
@@ -869,14 +877,9 @@ fn anim_read_number_tag(e: &mut Engine, group: Ptr, text: u32) -> bool {
             if e.mem.u8(number) == b' ' {
                 number = number.wrapping_add(1);
             }
+            // The whole word, as the exe pushes it (the frame setters read its low byte).
             let value = e.call(0x00ec_a6d3, &args![number]).u32();
-            if target == 0x005f_4b90 {
-                fn_005f4b90(e, group, value as u8);
-            } else if target == 0x005f_4b70 {
-                fn_005f4b70(e, group, value as u8);
-            } else {
-                e.call(target, &args![group, value]);
-            }
+            e.call(target, &args![group, value]);
             return true;
         }
     }
@@ -894,7 +897,7 @@ fn anim_parent_note(e: &mut Engine, group: Ptr, note_string: u32) {
         .call(0x0043_b1b0, &args![note_string])
         .u32()
         .wrapping_add(offset);
-    fn_005f4bb0(e, group, value);
+    e.call(0x005f_4bb0, &args![group, value]);
 }
 
 fn anim_time_section(e: &Engine, group_type: u32, section: u32) -> u32 {
@@ -948,13 +951,17 @@ fn anim_timing_note(
                         let group_id = if ty == 2 {
                             ty
                         } else {
-                            fn_005f2370(e, move_type, weapon as u16, ty, prefixed)
+                            e.call(0x005f_2370, &args![move_type, weapon as u16, ty, prefixed])
+                                .u32()
                         };
-                        *group = fn_005f21c0(e, Ptr::new(allocated), group_id as u16);
+                        *group = Ptr::new(
+                            e.call(0x005f_21c0, &args![allocated, group_id as u16])
+                                .u32(),
+                        );
                     }
                 }
                 if time > -1.0 {
-                    fn_005f3740(e, *group, section_id, time);
+                    e.call(0x005f_3740, &args![*group, section_id, time]);
                 }
                 let looping = e.call(0x0059_bb30, &args![sequence]).bool();
                 if category == 1 && looping {
@@ -993,32 +1000,32 @@ fn anim_timing_note(
 }
 
 fn anim_validate(e: &mut Engine, group: Ptr, sequence: Ptr, filename: Ptr) -> bool {
-    fn_005f4d00(e, group, sequence);
-    let ty = fn_005f2420(e, group);
+    e.call(0x005f_4d00, &args![group, sequence]);
+    let ty = e.call(0x005f_2420, &args![group]).u32();
     let category = e.mem.u32(ANIM_CATEGORY_TABLE + ty * 0x24);
     let mut last = 1u32;
     match category {
         2 => {
-            let one = fn_005f3780(e, group, 1);
-            let zero = fn_005f3780(e, group, 0);
+            let one = e.call(0x005f_3780, &args![group, 1u32]).f64();
+            let zero = e.call(0x005f_3780, &args![group, 0u32]).f64();
             if one < zero {
-                fn_005f3740(e, group, 1, zero as f32);
+                e.call(0x005f_3740, &args![group, 1u32, zero as f32]);
             }
-            let two = fn_005f3780(e, group, 2);
-            let one = fn_005f3780(e, group, 1);
+            let two = e.call(0x005f_3780, &args![group, 2u32]).f64();
+            let one = e.call(0x005f_3780, &args![group, 1u32]).f64();
             // 005f4a1f TEST AH,0x1: the time at 2 moves when it is not above the time at 1.
             if two <= one {
-                let three = fn_005f3780(e, group, 3);
-                fn_005f3740(e, group, 2, three as f32);
+                let three = e.call(0x005f_3780, &args![group, 3u32]).f64();
+                e.call(0x005f_3740, &args![group, 2u32, three as f32]);
             }
             last = 3;
         }
         3 | 4 => last = 2,
         5 => {
-            let two = fn_005f3780(e, group, 2);
-            let one = fn_005f3780(e, group, 1);
+            let two = e.call(0x005f_3780, &args![group, 2u32]).f64();
+            let one = e.call(0x005f_3780, &args![group, 1u32]).f64();
             if two < one {
-                fn_005f3740(e, group, 2, one as f32);
+                e.call(0x005f_3740, &args![group, 2u32, one as f32]);
             }
             last = 4;
         }
@@ -1027,11 +1034,11 @@ fn anim_validate(e: &mut Engine, group: Ptr, sequence: Ptr, filename: Ptr) -> bo
         8 | 9 => last = 3,
         _ => {}
     }
-    let end = fn_005f3780(e, group, last);
-    let start = fn_005f3780(e, group, 0);
+    let end = e.call(0x005f_3780, &args![group, last]).f64();
+    let start = e.call(0x005f_3780, &args![group, 0u32]).f64();
     let mut bad = false;
     if end <= start {
-        let current_type = fn_005f2420(e, group);
+        let current_type = e.call(0x005f_2420, &args![group]).u32();
         let name = e.mem.u32(ANIM_NAME_TABLE + current_type * 0x24);
         e.call(INVALID_ACTION_LOG, &args![0x0104_8658u32, name, filename]);
         bad = true;
@@ -1040,7 +1047,7 @@ fn anim_validate(e: &mut Engine, group: Ptr, sequence: Ptr, filename: Ptr) -> bo
     let blend_in = e.mem.u8(group.addr() + 0x2a);
     let blend_out = e.mem.u8(group.addr() + 0x2b);
     if blend != 0 && (blend_in != 0 || blend_out != 0) {
-        let current_type = fn_005f2420(e, group);
+        let current_type = e.call(0x005f_2420, &args![group]).u32();
         let name = e.mem.u32(ANIM_NAME_TABLE + current_type * 0x24);
         e.call(
             INVALID_ACTION_LOG,
@@ -1091,8 +1098,8 @@ pub fn fn_005f3a20(e: &mut Engine, sequence: Ptr, filename: Ptr) -> Ptr {
                 non_accum_index = index;
             }
             if model_index != u32::MAX && non_accum_index != u32::MAX {
-                let sound = fn_005f4c00(e, sequence, model_index);
-                fn_005f4bd0(e, sequence, non_accum_index, sound);
+                let priority = e.call(0x005f_4c00, &args![sequence, model_index]).u32() as u8;
+                e.call(0x005f_4bd0, &args![sequence, non_accum_index, priority]);
                 break;
             }
             index += 1;
@@ -1100,12 +1107,9 @@ pub fn fn_005f3a20(e: &mut Engine, sequence: Ptr, filename: Ptr) -> Ptr {
         let out_move = frame.addr() + 0x190;
         let out_weapon = out_move + 4;
         let out_prefixed = out_move + 8;
-        fn_005f38d0(
-            e,
-            filename,
-            Ptr::new(out_move),
-            Ptr::new(out_weapon),
-            Ptr::new(out_prefixed),
+        e.call(
+            0x005f_38d0,
+            &args![filename, out_move, out_weapon, out_prefixed],
         );
         let mut group = Ptr::NULL;
         let mut bad = false;
@@ -1154,7 +1158,7 @@ pub fn fn_005f3a20(e: &mut Engine, sequence: Ptr, filename: Ptr) -> Ptr {
                             // with no handler installed that goes to
                             // __invoke_watson (00ec7b08).
                             if e.mem.u8(note) == 13 {
-                                note = fn_005f3870(e, Ptr::new(note)).addr();
+                                note = e.call(0x005f_3870, &args![note]).u32();
                             }
                             let special = e.global::<u32>(NOTE_SPECIAL_PREFIX);
                             if anim_prefix(e, note, special) {
@@ -1200,7 +1204,7 @@ pub fn fn_005f3a20(e: &mut Engine, sequence: Ptr, filename: Ptr) -> Ptr {
                             // 005f4881 CMP [EBP-0x3b8],0 / JZ 005f489f: only a
                             // non-null note advances to the next line.
                             if note != 0 {
-                                note = fn_005f3870(e, Ptr::new(note)).addr();
+                                note = e.call(0x005f_3870, &args![note]).u32();
                             }
                         }
                     }
@@ -1663,7 +1667,7 @@ mod tests {
             .iter()
             .position(|(address, _)| *address == 0x0048_af70)
             .unwrap();
-        let expected: [(u32, Vec<u32>); 9] = [
+        let expected: [(u32, Vec<u32>); 10] = [
             (0x0048_af70, vec![note_string]),
             // 005f3c8c-005f3c9f: the parent prefix compare, no strlen before it.
             (0x0043_b1b0, vec![note_string]),
@@ -1673,6 +1677,7 @@ mod tests {
             // 005f3d40: the copied line is not empty.
             (STRLEN, vec![copied]),
             // 005f3d65: 005f3870 finds no line feed after the CR and returns null.
+            (0x005f_3870, vec![copied]),
             (STRCHR, vec![copied, 10]),
             // 005f3d7a-005f3d90: the null note goes to _strnicmp unchecked, and the
             // process ends there: the blend branch (005f3d9c), the number-tag
@@ -2763,7 +2768,7 @@ mod tests {
     }
 
     #[test]
-    fn note_mutators_and_sound_flags_write_expected_fields() {
+    fn note_mutators_and_item_priorities_write_expected_fields() {
         let mut e = Engine::new();
         let this = 0x1000;
         e.map(this, 0x40);

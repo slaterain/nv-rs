@@ -42,6 +42,9 @@
 //!   single store and its step, each item's step and the blend of several.
 //! - [`sequence_update`]: the controller sequence's `Update` and `SetPhase`, the notes' listener and
 //!   the owner's active set.
+//! - [`anim_group`]: `TESAnimGroup`: its id's parts and the type table's tests the actors ask for
+//!   every slot each frame, its times, notes, blend frames and speed, its constructor and
+//!   destructors, the bone priorities a sequence gives and the file name's prefixes.
 //!
 //! The scene's controller walks (`004eff50`, `00a5d7c0`) call this family's controllers' updates
 //! directly when a slot holds one ([`controllers`]), and the controllers and blends call a compact
@@ -50,8 +53,10 @@
 //! What stays by address: `BSTransCon::UpdateAllButTarget`, `NiBlendTransformInterpolator::Update`,
 //! `NiBlendInterpolator::ComputeNormalizedWeights` and `NiTransformInterpolator::Update` where they
 //! are called (typed here, but kNVSE hooks them, so a built-in may replace them:
-//! `overridable.tsv`), an interpolator's own `Update` (slot +0x8c) but the compact B-spline
-//! one's, the tread controller's update;
+//! `overridable.tsv`), an interpolator's own `Update` (slot +0x8c) but the compact B-spline, path
+//! and accumulation blend ones' (answered directly), the tread controller's update; the
+//! accumulation blend's blend of several (`00a39960`) and `ComputeNormalizedWeights` from the
+//! accumulation's `Update` (both kNVSE's);
 //! `NiControllerSequence::Update` (kNVSE's) from the manager; the physics blend controller's still
 //! translated steps (its gains for a time, clearing its keys and force controller, restoring its
 //! gains); `ComputeNormalizedWeights` from the point and bool blends (kNVSE's); an interpolator's
@@ -76,6 +81,7 @@ use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn};
 
 pub mod accum;
+pub mod anim_group;
 pub mod bhk_blend;
 pub mod bip;
 pub mod blend;
@@ -204,5 +210,47 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00a4_1410, sequence_update::notify(Ptr, Ptr)),
         entry!(0x00e7_ec00, sequence_update::add_unique(Ptr, Ptr)),
         entry!(0x00a3_4ba0, sequence_update::controller_sequence_update(Ptr, f32, u8)),
+        entry!(0x005f_21c0, anim_group::construct(Ptr, u16) -> Ptr),
+        entry!(0x005f_22d0, anim_group::destruct(Ptr)),
+        entry!(0x005f_22a0, anim_group::delete(Ptr, u32) -> Ptr),
+        entry!(0x005f_2450, anim_group::set_type(Ptr, u32)),
+        entry!(0x005f_2820, anim_group::set_note_count(Ptr, u32)),
+        entry!(0x005f_29f0, anim_group::set_note_time(Ptr, u32, f32)),
+        entry!(0x005f_2a30, anim_group::set_note_word(Ptr, u32, u32)),
+        entry!(0x005f_2a70, anim_group::set_note_priority_weight(Ptr, u32, u8, u32)),
+        entry!(0x005f_2ac0, anim_group::set_note_priority(Ptr, u32, f32)),
+        entry!(0x005f_2b20, anim_group::set_note_weight(Ptr, u32, u32)),
+        entry!(0x005f_3740, anim_group::set_time(Ptr, u32, f32) -> bool),
+        entry!(0x005f_3780, anim_group::time_at(Ptr, u32) -> f32),
+        entry!(0x005f_2370, anim_group::pack(u32, u32, u32, u8) -> u32),
+        entry!(0x005f_23c0, anim_group::movement_of(u16) -> u32),
+        entry!(0x005f_2400, anim_group::weapon_of(u16) -> u32),
+        entry!(0x005f_2440, anim_group::type_of(u16) -> u32),
+        entry!(0x005f_23a0, anim_group::movement(Ptr) -> u32),
+        entry!(0x005f_23e0, anim_group::weapon(Ptr) -> u32),
+        entry!(0x005f_2420, anim_group::kind(Ptr) -> u32),
+        entry!(0x005f_2610, anim_group::category_is_9(u32) -> bool),
+        entry!(0x005f_26b0, anim_group::category_is_6(u32) -> bool),
+        entry!(0x005f_25a0, anim_group::category_5_to_9(i32) -> bool),
+        entry!(0x005f_2700, anim_group::is_reload_type(i32) -> bool),
+        entry!(0x005f_25d0, anim_group::category_9(u16) -> bool),
+        entry!(0x005f_26c0, anim_group::kind_5c_to_65(Ptr) -> bool),
+        entry!(0x005f_2540, anim_group::is_attack(u16) -> bool),
+        entry!(0x005f_2630, anim_group::is_aim(u16) -> bool),
+        entry!(0x005f_2670, anim_group::category_6(u16) -> bool),
+        entry!(0x005f_2720, anim_group::is_iron_sights(u16) -> bool),
+        entry!(0x005f_2750, anim_group::is_iron_sights_type(u32) -> bool),
+        entry!(0x005f_4b70, anim_group::set_blend_frames(Ptr, u8)),
+        entry!(0x005f_4b90, anim_group::set_blend_out_frames(Ptr, u8)),
+        entry!(0x005f_4bb0, anim_group::set_parent_name(Ptr, u32)),
+        entry!(0x005f_4bd0, anim_group::set_item_priority(Ptr, u32, u8)),
+        entry!(0x005f_4c00, anim_group::item_priority(Ptr, u32) -> u8),
+        entry!(0x005f_4c40, anim_group::set_speed(Ptr, Ptr)),
+        entry!(0x005f_4c70, anim_group::speed_length(Ptr) -> f32),
+        entry!(0x005f_4c90, anim_group::speed(Ptr, Ptr) -> Ptr),
+        entry!(0x005f_4cc0, anim_group::is_idle_type(u16) -> bool),
+        entry!(0x005f_4d00, anim_group::fill_priorities(Ptr, Ptr)),
+        entry!(0x005f_3870, anim_group::next_line(Ptr) -> Ptr),
+        entry!(0x005f_38d0, anim_group::parse_file_name(Ptr, Ptr, Ptr, Ptr)),
     ]
 }
