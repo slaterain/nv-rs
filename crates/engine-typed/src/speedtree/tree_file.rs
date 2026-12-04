@@ -8,7 +8,7 @@ use super::speedtreert::{
     self, fld, fstp, last_error_text, pushed_float, speedtree_try, CSpeedTreeRT, ALLOCATE,
     CXX_THROW_EXCEPTION, DEALLOCATE, FORMAT_STRING, FROND_TEXTURE_FLAG, MEMORY_MANAGER,
 };
-use super::FAMILY;
+use super::{run_00b0eca0, FAMILY};
 use crate::{crt, forms};
 use engine_core::x87::{x87_add, x87_load32, x87_m32, x87_mul, x87_quiet_bits, x87_store32};
 use engine_core::{args, typed_call, Engine, Ptr};
@@ -730,9 +730,10 @@ pub fn push_collision_shape(e: &mut Engine, this: Ptr, value: Ptr) {
     };
     if size < capacity {
         let position = e.mem.u32(vector + 0x10);
-        e.call(
+        typed_call!(
+            FAMILY,
             0x00b1_0990,
-            &args![position, 1u32, value, vector + 8, 0u32, 0u32],
+            run_00b0eca0::struct_uninit_fill_n(e, position, 1, value, vector + 8, 0, 0)
         );
         e.mem.set_u32(vector + 0x10, position.wrapping_add(0x1C));
     } else {
