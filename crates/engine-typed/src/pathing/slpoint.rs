@@ -364,9 +364,15 @@ pub fn sl_point_test(
             )
         );
         let target_location = ebp - 0x138;
-        e.call(
-            LOCATION_FROM,
-            &args![target_location, target, base + TARGET_LOCATION],
+        typed_call!(
+            FAMILY,
+            0x006d_d0d0,
+            location::new_from_location(
+                e,
+                Ptr::<PathingLocation>::new(target_location),
+                target,
+                Ptr::<PathingLocation>::new(base + TARGET_LOCATION)
+            )
         );
         let clear = e
             .call(
@@ -390,7 +396,16 @@ pub fn sl_point_test(
             )
         )
         .addr();
-        e.call(LOCATION_FROM, &args![left_start, shifted, start_location]);
+        typed_call!(
+            FAMILY,
+            0x006d_d0d0,
+            location::new_from_location(
+                e,
+                Ptr::<PathingLocation>::new(left_start),
+                shifted,
+                Ptr::<PathingLocation>::new(start_location)
+            )
+        );
         let left_target = ebp - 0x6c;
         let shifted = typed_call!(
             FAMILY,
@@ -403,7 +418,16 @@ pub fn sl_point_test(
             )
         )
         .addr();
-        e.call(LOCATION_FROM, &args![left_target, shifted, target_location]);
+        typed_call!(
+            FAMILY,
+            0x006d_d0d0,
+            location::new_from_location(
+                e,
+                Ptr::<PathingLocation>::new(left_target),
+                shifted,
+                Ptr::<PathingLocation>::new(target_location)
+            )
+        );
         let clear = e
             .call(STRAIGHT_LINE, &args![left_start, left_target, 0u32, 0u32])
             .u8();
@@ -426,7 +450,16 @@ pub fn sl_point_test(
             )
         )
         .addr();
-        e.call(LOCATION_FROM, &args![right_start, shifted, start_location]);
+        typed_call!(
+            FAMILY,
+            0x006d_d0d0,
+            location::new_from_location(
+                e,
+                Ptr::<PathingLocation>::new(right_start),
+                shifted,
+                Ptr::<PathingLocation>::new(start_location)
+            )
+        );
         let right_target = ebp - 0xdc;
         let shifted = typed_call!(
             FAMILY,
@@ -439,9 +472,15 @@ pub fn sl_point_test(
             )
         )
         .addr();
-        e.call(
-            LOCATION_FROM,
-            &args![right_target, shifted, target_location],
+        typed_call!(
+            FAMILY,
+            0x006d_d0d0,
+            location::new_from_location(
+                e,
+                Ptr::<PathingLocation>::new(right_target),
+                shifted,
+                Ptr::<PathingLocation>::new(target_location)
+            )
         );
         let clear = e
             .call(STRAIGHT_LINE, &args![right_start, right_target, 0u32, 0u32])
@@ -461,7 +500,16 @@ pub fn sl_point_test(
             return false;
         }
         let point_location = ebp - 0x160;
-        e.call(LOCATION_FROM, &args![point_location, point, start_location]);
+        typed_call!(
+            FAMILY,
+            0x006d_d0d0,
+            location::new_from_location(
+                e,
+                Ptr::<PathingLocation>::new(point_location),
+                point,
+                Ptr::<PathingLocation>::new(start_location)
+            )
+        );
         let holder = ebp - 0x168;
         typed_call!(
             extra_data::FAMILY,
