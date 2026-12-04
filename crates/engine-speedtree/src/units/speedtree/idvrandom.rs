@@ -47,7 +47,7 @@ const RANDOM_VTABLE: u32 = 0x010a_58c8;
 /// clock the first time any `CIdvRandom` is made. Returns `this`.
 pub fn cidv_random_constructor(e: &mut Engine, this: Ptr) -> Ptr {
     if e.global::<u8>(SEEDED) == 0 {
-        cidv_random_reseed(e, this, -1);
+        e.call(0x00b3_f160, &args![this, -1i32]);
     }
     this
 }
@@ -58,9 +58,9 @@ pub fn cidv_random_constructor(e: &mut Engine, this: Ptr) -> Ptr {
 /// read.
 pub fn cidv_random_get_uniform(e: &mut Engine, _this: Ptr, from: f32, to: f32) -> f32 {
     // `(to - from)` is stored as a `double` before `Next` is called.
-    let span = to as f64 - from as f64;
+    let span = x87_sub(f64::from(to), f64::from(from));
     let next = e.call(RANDOM_NEXT, &args![SHARED_RANDOM]).f64();
-    (next * span + from as f64) as f32
+    f32::from_bits(x87_store32(x87_add(x87_mul(next, span), f64::from(from))))
 }
 
 // Translated from 00b3f160 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -74,15 +74,15 @@ pub fn cidv_random_reseed(e: &mut Engine, this: Ptr, seed: i32) {
         let mut previous = 0x3039;
         if e.global::<u8>(SEEDED) != 0 {
             let end = x87_quiet(e.global::<f32>(SEED_RANGE_END));
-            let draw = cidv_random_get_uniform(e, this, 0.0, end);
+            let draw = e.call(0x00b3_f130, &args![this, 0.0f32, end]).f32();
             previous = e.call(FTOL, &args![draw as f64]).i32();
         }
         let now = e.call(TIME64, &args![0u32]).i32();
         if previous > now {
-            let ratio = now as f64 / previous as f64;
+            let ratio = x87_div(f64::from(now), f64::from(previous));
             e.call(RANDOM_SET, &args![ratio]);
         } else {
-            let ratio = previous as f64 / now as f64;
+            let ratio = x87_div(f64::from(previous), f64::from(now));
             e.call(RANDOM_SET, &args![ratio]);
         }
     } else {
