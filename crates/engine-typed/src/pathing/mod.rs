@@ -68,10 +68,12 @@ pub mod geometry;
 pub mod layout;
 pub mod loadsave;
 pub mod location;
+pub mod lock_free_queue;
 pub mod los;
 pub mod los_grid;
 pub mod los_map;
 pub mod los_request;
+pub mod manager_arrays;
 pub mod manager_events;
 pub mod manager_lists;
 pub mod manager_messages;
@@ -90,8 +92,11 @@ pub mod obstacle;
 pub mod obstacle_data;
 pub mod obstacle_listener_ctors;
 pub mod obstacle_listeners;
+pub mod obstacle_lists;
 pub mod obstacle_manager;
+pub mod obstacle_maps;
 pub mod obstacle_ops;
+pub mod obstacle_task;
 pub mod pathbuilder;
 pub mod pathfind;
 pub mod pathfind_accessors;
@@ -124,6 +129,7 @@ pub mod storage;
 pub mod task_data;
 pub mod task_group;
 pub mod task_messages;
+pub mod tasklet;
 pub mod teleport;
 pub mod teleport_door;
 pub mod triangle;
@@ -1029,6 +1035,67 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006c_1190, obstacle_manager::add_reference_obstacles(Ptr, u32)),
         entry!(0x006c_1590, obstacle_manager::remove_reference_obstacles(Ptr, u32)),
         entry!(0x006c_1760, obstacle_manager::reregister_obstacle(Ptr, u32)),
+        // The BSTasklet base: constructor, destructor, deleting destructor, the group add.
+        entry!(0x006c_5e40, tasklet::new(Ptr) -> Ptr),
+        entry!(0x006c_5e70, tasklet::dtor(Ptr)),
+        entry!(0x006c_5e90, tasklet::scalar_deleting_dtor(Ptr, u32) -> Ptr),
+        entry!(0x006c_5ec0, tasklet::group_add(Ptr, u32, u8) -> bool),
+        // The obstacle task: the task of a navmesh and the ObstacleTaskData constructor.
+        entry!(0x006c_5ef0, obstacle_task::task_for_navmesh(Ptr, u32) -> u32),
+        entry!(0x006c_77a0, obstacle_task::new(Ptr, u32) -> Ptr),
+        // The obstacle manager's three NiTMap instances: constructors, destructors, deleting
+        // destructors and the reference map's SetAt.
+        entry!(0x006c_5fc0, obstacle_maps::reference_map_new(Ptr, u32) -> Ptr),
+        entry!(0x006c_6070, obstacle_maps::rigid_body_map_new(Ptr, u32) -> Ptr),
+        entry!(0x006c_60a0, obstacle_maps::task_map_new(Ptr, u32) -> Ptr),
+        entry!(0x006c_6260, obstacle_maps::reference_map_base_new(Ptr, u32) -> Ptr),
+        entry!(0x006c_68b0, obstacle_maps::rigid_body_map_base_new(Ptr, u32) -> Ptr),
+        entry!(0x006c_6b10, obstacle_maps::task_map_base_new(Ptr, u32) -> Ptr),
+        entry!(0x006c_6350, obstacle_maps::reference_map_dtor(Ptr)),
+        entry!(0x006c_6a80, obstacle_maps::rigid_body_map_dtor(Ptr)),
+        entry!(0x006c_6ae0, obstacle_maps::rigid_body_map_base_dtor(Ptr)),
+        entry!(0x006c_6b80, obstacle_maps::task_map_dtor(Ptr)),
+        entry!(0x006c_6be0, obstacle_maps::task_map_base_dtor(Ptr)),
+        entry!(0x006c_6920, obstacle_maps::reference_map_set_at(Ptr, u32, u32)),
+        entry!(0x006c_60d0, obstacle_maps::reference_map_scalar_deleting_dtor(Ptr, u32) -> Ptr),
+        entry!(0x006c_6100, obstacle_maps::rigid_body_map_scalar_deleting_dtor(Ptr, u32) -> Ptr),
+        entry!(0x006c_6130, obstacle_maps::task_map_scalar_deleting_dtor(Ptr, u32) -> Ptr),
+        entry!(0x006c_7140, obstacle_maps::reference_map_base_scalar_deleting_dtor(Ptr, u32) -> Ptr),
+        entry!(0x006c_71d0, obstacle_maps::rigid_body_map_base_scalar_deleting_dtor(Ptr, u32) -> Ptr),
+        entry!(0x006c_7200, obstacle_maps::task_map_base_scalar_deleting_dtor(Ptr, u32) -> Ptr),
+        // The obstacle update list's Contains.
+        entry!(0x006c_6400, obstacle_lists::obstacle_list_contains(Ptr, u32) -> bool),
+        // The obstacle manager's BSSimpleArray members: constructors, destructors and deleting
+        // destructors.
+        entry!(0x006c_6160, manager_arrays::obstacle_array_new(Ptr) -> Ptr),
+        entry!(0x006c_6190, manager_arrays::obstacle_array_dtor(Ptr)),
+        entry!(0x006c_6c10, manager_arrays::task_array_new(Ptr) -> Ptr),
+        entry!(0x006c_6c40, manager_arrays::task_array_dtor(Ptr)),
+        entry!(0x006c_6c60, manager_arrays::navmesh_holder_array_new(Ptr) -> Ptr),
+        entry!(0x006c_6ce0, manager_arrays::navmesh_holder_array_dtor(Ptr)),
+        entry!(0x006c_6d40, manager_arrays::cell_array_new(Ptr, u32, u32, u32) -> Ptr),
+        entry!(0x006c_6de0, manager_arrays::cell_array_base_dtor(Ptr)),
+        entry!(0x006c_6e00, manager_arrays::cell_array_dtor(Ptr)),
+        entry!(0x006c_7110, manager_arrays::obstacle_array_scalar_deleting_dtor(Ptr, u32) -> Ptr),
+        entry!(0x006c_7230, manager_arrays::task_array_scalar_deleting_dtor(Ptr, u32) -> Ptr),
+        entry!(0x006c_7260, manager_arrays::navmesh_holder_array_scalar_deleting_dtor(Ptr, u32) -> Ptr),
+        entry!(0x006c_7290, manager_arrays::cell_array_scalar_deleting_dtor(Ptr, u32) -> Ptr),
+        entry!(0x006c_72c0, manager_arrays::scrap_cell_array_scalar_deleting_dtor(Ptr, u32) -> Ptr),
+        // The LockFreeQueue<bhkRigidBody *>: constructor, interface allocation, destructor, clear,
+        // push, pop, the interface's push/pop/node retirement, the interface manager's deleting
+        // destructor and destructor, and the queue's deleting destructor.
+        entry!(0x006c_6450, lock_free_queue::new(Ptr, u32, u32) -> Ptr),
+        entry!(0x006c_65b0, lock_free_queue::allocate_interface(Ptr, u32) -> u32),
+        entry!(0x006c_5ff0, lock_free_queue::push(Ptr, u32)),
+        entry!(0x006c_6030, lock_free_queue::pop(Ptr, u32) -> bool),
+        entry!(0x006c_6680, lock_free_queue::dtor(Ptr)),
+        entry!(0x006c_6700, lock_free_queue::clear(Ptr, u8)),
+        entry!(0x006c_6e60, lock_free_queue::interface_push(Ptr, u32)),
+        entry!(0x006c_6fe0, lock_free_queue::interface_pop(Ptr, u32) -> bool),
+        entry!(0x006c_71a0, lock_free_queue::interface_manager_delete(Ptr, u32) -> Ptr),
+        entry!(0x006c_74a0, lock_free_queue::interface_manager_dtor(Ptr)),
+        entry!(0x006c_7170, lock_free_queue::scalar_deleting_dtor(Ptr, u32) -> Ptr),
+        entry!(0x006c_7560, lock_free_queue::retire_node(Ptr, u32)),
         // The obstacle manager's door handlers, reference replacement and node-tree builders.
         entry!(0x006c_0dc0, obstacle_ops::door_opened(Ptr, u32)),
         entry!(0x006c_1060, obstacle_ops::door_gone(Ptr, u32)),

@@ -5,7 +5,7 @@ use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
 
-use super::{navmesh, obstacle, obstacle_listeners, FAMILY};
+use super::{obstacle, manager_arrays, navmesh, obstacle_listeners, obstacle_maps, obstacle_task, FAMILY};
 
 /// Callees.
 const NI_POINTER_INIT: u32 = 0x0063_3c90;
@@ -17,7 +17,6 @@ const ARRAY_ADD: u32 = 0x007c_b2e0;
 const ARRAY_CLEAR: u32 = 0x0084_54f0;
 const ARRAY_IS_EMPTY: u32 = 0x0076_b610;
 const MAP_GET: u32 = 0x006c_62d0;
-const MAP_SET: u32 = 0x006c_6920;
 const MAP_REMOVE: u32 = 0x0040_5430;
 const OPERATOR_NEW_SIZED: u32 = 0x00aa_13e0;
 const REFERENCE_OBSTACLE_ARRAY_CTOR: u32 = 0x006c_1480;
@@ -28,10 +27,7 @@ const OBSTACLE_PREPARE: u32 = 0x006c_2650;
 const OBSTACLE_REFRESH: u32 = 0x006c_3440;
 const ADD_BOUNDING_BOX_NODE: u32 = 0x006c_5b20;
 const REMOVE_BOUNDING_BOX_NODE: u32 = 0x006c_5c50;
-const NAVMESH_ARRAY_CTOR: u32 = 0x006c_6c60;
-const NAVMESH_ARRAY_DTOR: u32 = 0x006c_6ce0;
 const OBSTACLE_OVERLAPPING_NAVMESHES: u32 = 0x006c_2050;
-const OBSTACLE_TASK_FOR_NAVMESH: u32 = 0x006c_5ef0;
 
 /// The `NavMeshObstacleManager` field offsets.
 const B_UPDATE_ALL_OBSTACLES: u32 = 0x18;
@@ -133,15 +129,21 @@ fn map_set_copy(e: &mut Engine, map: u32, key: u32, source: u32) {
     e.with_stack(4, |e, temporary| {
         pointer_copy(e, temporary.addr(), source);
         let value = e.mem.u32(temporary.addr());
-        e.call(MAP_SET, &args![map, key, value]);
+        typed_call!(
+            FAMILY,
+            0x006c_6920,
+            obstacle_maps::reference_map_set_at(e, Ptr::new(map), key, value)
+        );
     })
 }
 
 /// `ObstacleTaskData::AddOperation` on the task of `nav_mesh_info`.
 fn queue_operation(e: &mut Engine, this: Ptr, nav_mesh_info: u32, obstacle: u32, operation: u32) {
-    let task = e
-        .call(OBSTACLE_TASK_FOR_NAVMESH, &args![this, nav_mesh_info])
-        .u32();
+    let task = typed_call!(
+        FAMILY,
+        0x006c_5ef0,
+        obstacle_task::task_for_navmesh(e, this, nav_mesh_info)
+    );
     typed_call!(
         FAMILY,
         0x006c_7a30,
@@ -155,7 +157,11 @@ fn queue_overlapping_navmeshes(e: &mut Engine, this: Ptr, obstacle: u32, operati
     // The navmesh scrap array is 0x14 bytes (006c6c60 sets its scrap heap at +0x10).
     e.with_stack(0x14, |e, found| {
         let found = found.addr();
-        e.call(NAVMESH_ARRAY_CTOR, &args![found]);
+        typed_call!(
+            FAMILY,
+            0x006c_6c60,
+            manager_arrays::navmesh_holder_array_new(e, Ptr::new(found))
+        );
         if e.call(OBSTACLE_OVERLAPPING_NAVMESHES, &args![obstacle, found])
             .bool()
         {
@@ -175,7 +181,11 @@ fn queue_overlapping_navmeshes(e: &mut Engine, this: Ptr, obstacle: u32, operati
                 index += 1;
             }
         }
-        e.call(NAVMESH_ARRAY_DTOR, &args![found]);
+        typed_call!(
+            FAMILY,
+            0x006c_6ce0,
+            manager_arrays::navmesh_holder_array_dtor(e, Ptr::new(found))
+        );
     });
 }
 

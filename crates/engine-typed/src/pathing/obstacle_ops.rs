@@ -5,7 +5,7 @@ use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
 
-use super::{obstacle, obstacle_data, obstacle_listeners, FAMILY};
+use super::{obstacle, manager_arrays, obstacle_data, obstacle_listeners, obstacle_task, FAMILY};
 
 /// Callees.
 const NI_POINTER_INIT: u32 = 0x0063_3c90;
@@ -38,9 +38,6 @@ const MOTION_INFO_TYPE: u32 = 0x0043_b4d0;
 const CHILDREN_COUNT: u32 = 0x0043_b480;
 const CHILDREN_COUNT_SHALLOW: u32 = 0x0045_3470;
 const CHILDREN_AT: u32 = 0x0043_b4a0;
-const OBSTACLE_TASK_FOR_NAVMESH: u32 = 0x006c_5ef0;
-const NAVMESH_ARRAY_CTOR: u32 = 0x006c_6c60;
-const NAVMESH_ARRAY_DTOR: u32 = 0x006c_6ce0;
 const OBSTACLE_OVERLAPPING_NAVMESHES: u32 = 0x006c_2050;
 
 /// The `NavMeshObstacleManager` field offsets.
@@ -158,9 +155,11 @@ fn map_get(e: &mut Engine, map: u32, key: u32, out: u32) -> bool {
 
 /// `ObstacleTaskData::AddOperation` on the task of `nav_mesh_info`.
 fn queue_operation(e: &mut Engine, this: Ptr, nav_mesh_info: u32, obstacle: u32, operation: u32) {
-    let task = e
-        .call(OBSTACLE_TASK_FOR_NAVMESH, &args![this, nav_mesh_info])
-        .u32();
+    let task = typed_call!(
+        FAMILY,
+        0x006c_5ef0,
+        obstacle_task::task_for_navmesh(e, this, nav_mesh_info)
+    );
     typed_call!(
         FAMILY,
         0x006c_7a30,
@@ -174,7 +173,11 @@ fn queue_overlapping_navmeshes(e: &mut Engine, this: Ptr, obstacle: u32, operati
     // The navmesh scrap array is 0x14 bytes (006c6c60 sets its scrap heap at +0x10).
     e.with_stack(0x14, |e, found| {
         let found = found.addr();
-        e.call(NAVMESH_ARRAY_CTOR, &args![found]);
+        typed_call!(
+            FAMILY,
+            0x006c_6c60,
+            manager_arrays::navmesh_holder_array_new(e, Ptr::new(found))
+        );
         if e.call(OBSTACLE_OVERLAPPING_NAVMESHES, &args![obstacle, found])
             .bool()
         {
@@ -200,7 +203,11 @@ fn queue_overlapping_navmeshes(e: &mut Engine, this: Ptr, obstacle: u32, operati
                 index += 1;
             }
         }
-        e.call(NAVMESH_ARRAY_DTOR, &args![found]);
+        typed_call!(
+            FAMILY,
+            0x006c_6ce0,
+            manager_arrays::navmesh_holder_array_dtor(e, Ptr::new(found))
+        );
     });
 }
 
