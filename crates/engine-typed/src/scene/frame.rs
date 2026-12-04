@@ -382,4 +382,3 @@ pub fn effect_set_texture(e: &mut Engine, this: Ptr, index: u32, texture: u32, c
         }
     });
 }
-
