@@ -494,8 +494,8 @@ pub fn fn_006ab670(
             .set_u32(base + MAX_DIST, x87_quiet_bits(max_dist.to_bits()));
         let node_array = ebp - 0x40;
         let link_array = ebp - 0x2c;
-        fn_006abbb0(e, Ptr::new(node_array));
-        fn_006abd40(e, Ptr::new(link_array));
+        e.call(0x006a_bbb0, &args![Ptr::<()>::new(node_array)]);
+        e.call(0x006a_bd40, &args![Ptr::<()>::new(link_array)]);
         let found = e
             .call(SEARCH_006A7D60, &args![this, node_array, link_array, 0u32])
             .u8();
