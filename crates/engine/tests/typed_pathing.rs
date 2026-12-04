@@ -48567,6 +48567,9 @@ fn b28_run_pov_search() {
             let w = world(e);
             b28_mesh_maps(e, w.mesh);
             let this = e.mem.alloc(0x2200);
+            e.mem.set_u32(this, 0x0106_b3c4);
+            e.register(VT_FN + 0x104, |_, _| Ret::default());
+            e.mem.set_u32(0x0106_b3c4 + 4, VT_FN + 0x104);
             let request = e.mem.alloc(0x80);
             e.mem.set_u32(request + 0x68, bits(case, 1));
             e.mem.set_u32(this + 0x2080, request);
@@ -48604,6 +48607,8 @@ fn b28_run_pov_search() {
             let solution = e.mem.alloc(0x30);
             let svt = vtable(e);
             e.mem.set_u32(solution + 0x20, svt);
+            e.call(0x006a_1860, &[this + 0x20d8]);
+            e.call(0x006a_18b0, &[this + 0x20e8]);
             vec![this, start, goal, triangles, request, solution]
         })
         .run()
