@@ -10,6 +10,7 @@
 //! written once over [`crate::native::Real`] (`at_precision`).
 
 use super::agents;
+use super::world::{router_alloc, router_free};
 use crate::native::Real;
 use engine_core::ptr::Ptr;
 use engine_core::sync_direct;
@@ -73,20 +74,6 @@ const PENDING_OPERATION_QUEUE_COUNT: u32 = 0xa4;
 // ---------------------------------------------------------------------------------------
 // The translation's helpers, written as it writes them.
 // ---------------------------------------------------------------------------------------
-
-/// The router's allocator (`00c85750`, vtable slot 4) allocates `size` bytes.
-fn router_alloc(e: &mut Engine, size: u32) -> u32 {
-    let router = e.call(MEMORY_ROUTER, &args![]).u32();
-    let allocator = e.mem.u32(router.wrapping_add(0x10));
-    e.vcall(allocator, 4, &args![size]).u32()
-}
-
-/// The router's allocator frees a `size`-byte block (vtable slot 8).
-fn router_free(e: &mut Engine, block: u32, size: u32) {
-    let router = e.call(MEMORY_ROUTER, &args![]).u32();
-    let allocator = e.mem.u32(router.wrapping_add(0x10));
-    e.vcall(allocator, 8, &args![block, size]);
-}
 
 /// The number of 64-element jobs `count` elements split into.
 fn job_block_count(count: i32) -> i32 {

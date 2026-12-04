@@ -10,6 +10,7 @@
 //! at +0x94 and the lock count at +0xbc. The one float (a time) goes through the x87 as the exe
 //! moves it (`FLD`/`FSTP`, quieted), which is the same on either thread.
 
+use super::world::router_free;
 use super::FAMILY;
 use engine_core::ptr::Ptr;
 use engine_core::x87::x87_quiet;
@@ -25,7 +26,6 @@ const WORLD_CRITICAL_OPERATIONS_LOCK_COUNT: u32 = 0x94;
 const WORLD_IS_LOCKED: u32 = 0xbc;
 
 /// Callees outside this group, by address.
-const MEMORY_ROUTER: u32 = 0x00c8_5750;
 const LOCK_ENTER: u32 = 0x00c9_0490;
 const LOCK_LEAVE: u32 = 0x00c9_04e0;
 const QUEUE_FLUSH_PENDING: u32 = 0x00cf_7c10;
@@ -46,9 +46,7 @@ const FILTER_BASE_VTABLE: u32 = 0x010c_63bc;
 fn free_if_flagged(e: &mut Engine, object: u32, flags: u32) {
     if flags & 1 != 0 {
         let size = u32::from(e.mem.u16(object.wrapping_add(4)));
-        let router = e.call(MEMORY_ROUTER, &args![]).u32();
-        let allocator = e.mem.u32(router.wrapping_add(0x10));
-        e.vcall(allocator, 8, &args![object, size]);
+        router_free(e, object, size);
     }
 }
 
