@@ -275,8 +275,8 @@ pub fn new_at(
 
 // Typed from 006dcf20
 /// `PathingLocation::PathingLocation(point, info)` (`thiscall`): the point copied, the info, its
-/// world space ([`parent_world_space`]) and cell key, or its interior cell (`006b77b0`); refreshed
-/// (`006dcfe0`), no triangle.
+/// world space ([`parent_world_space`]) and cell key, or its interior cell (`006b77b0`);
+/// chosen-by-position flag set, no triangle.
 pub fn new_in(
     e: &mut Engine,
     this: Ptr<PathingLocation>,
