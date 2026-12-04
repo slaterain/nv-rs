@@ -384,9 +384,83 @@ Not accepted:
   their own claims, which last 30 days without pushed work (see
   [Batches for native code](#batches-for-native-code)).
 - Every pull request is reviewed independently before merge: reviewers check its translations
-  against the executable and these rules, and only findings that hold up are sent back. Pull
-  requests are squash-merged into `main`. The maintainer decides priorities, design and what is
-  merged.
+  against the executable and these rules, and only findings that hold up are sent back (see
+  [Reviewing pull requests](#reviewing-pull-requests)). Pull requests are squash-merged into
+  `main`. The maintainer decides priorities, design and what is merged.
+
+## Reviewing pull requests
+
+Anyone may review a pull request. A review reads and checks; it doesn't push to the author's
+branch. Look for what is wrong, and report only what you can show.
+
+**Set-up.** Fetch the pull request (`upstream` is this repository), compare it with `main`, and
+check that it merges cleanly:
+
+```sh
+git fetch upstream main pull/<N>/head:review/pr-<N>
+git checkout --detach review/pr-<N>
+git diff upstream/main...review/pr-<N>
+git merge-tree --write-tree upstream/main review/pr-<N>
+```
+
+Run the [checks](#checks) on it merged with `main` (or read the author's results, and say which
+you ran yourself).
+
+**A native batch.** Check it hard: at least the 15 largest functions in full, the call addresses
+of every function, and the shape of every test fixture.
+
+1. **Each native function does what the executable does**, not only what the translation does:
+   branches, loops, element sizes, strides, signedness, float precision (24-bit or 53-bit, where
+   the x87 control word matters), the order of side effects, and what it returns. The differential
+   test compares the native code with the translation, so a mistake both share is invisible to it:
+   compare with the executable in a disassembler.
+2. **Addresses and callers.** Every new `e.call(0x…)` address and every callee address is the
+   executable's CALL target at that very site, and a function start. Every caller of a converted
+   `fn_<address>` now uses `e.call` (search the whole workspace, translation crates included).
+   Each address is registered once, in one family, and `overridable.tsv` agrees.
+3. **Extenders.** No in-place slot answer or direct body call on an address that an extender
+   wraps or patches (`crates/jip/src/game_patches`, `WRAPS` and `SITES` in
+   `crates/engine-core/src/extend.rs`, the xNVSE, UI Organizer and JohnnyGuitar hooks), and every
+   `e.site(...)` kept where the translation has it.
+4. **Tests.** Every differential test's loops really run (fixtures not empty, counts above 0),
+   and its inputs reach the branches that matter. Tests that tell the two roundings apart exist
+   for the native side, not only for the translation. A stand-in for a callee that removes,
+   inserts or advances really does it; a getter's stand-in answers an object or 0. No test can
+   hang. Every `typed_*.rs` file that names a converted address or callee was run (say which are
+   missing), and so were the seven family guards:
+
+   ```sh
+   cargo test -p engine --test typed_interface -- every_family_holds no_address_is_in_two \
+     the_engine_starts no_family_past no_slot_answer no_member_of
+   ```
+
+   The four planted faults are listed, each with the test that caught it.
+5. **Claims and scope.** The files are the author's claimed batch (an issue titled
+   `Native: <batch ID>`, or an earlier `Native: <crate>/<file>` claim), no file is claimed by
+   someone else, and the size is 30 to 100 functions or a whole file (say so if it is larger).
+6. **Project rules.** No new external crates (a `Cargo.toml` change comes with `Cargo.lock` and
+   `distribution/DEPENDENCY-LOCK.sha256`); no user names or absolute paths; no `unsafe` without a
+   `SAFETY` comment; plain comments, with addresses instead of Ghidra's automatic names; docs that
+   claim no more than the code does.
+
+**Any other pull request** (docs, tools, the launcher, tests): check it against the issue it
+answers, against every finding of earlier reviews (each one fixed or answered), against this
+file, and for anything it could break on Windows, Linux or macOS.
+
+**Writing the review.** Post it on the pull request. Give each finding a severity (high, medium,
+low or nit), the file and line, for game code the executable's address and what the disassembler
+shows there, and the fix. List what you checked and how, one line each, so the next reviewer
+knows what is covered. Go over your own findings as a sceptic first, and drop any you can't show.
+Then give a verdict:
+
+- **Fix first:** anything wrong in the game, a wrong address or caller, a test that proves
+  nothing for a function, or a broken rule.
+- **Merge with lows:** only lows and nits. They go into the author's next pull request instead
+  of holding this one.
+- **Merge:** nothing found.
+
+**Merging.** Pull requests are squash-merged into `main`. In the squash message, drop tool
+trailers (`Generated with …`) and AI co-author lines; keep human co-authors.
 
 ## For AI agents
 

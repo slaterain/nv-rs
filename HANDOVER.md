@@ -1,0 +1,288 @@
+# Handover
+
+On 4 December 2026 the work run by the maintainer stopped, and nv-rs carries on through its
+contributors, with no one leading day-to-day work. This page says where each part of the work
+stands and what comes next, so that anyone can pick up an area. The rules are in
+[CONTRIBUTING.md](CONTRIBUTING.md); the list of native work is
+[NATIVE-BATCHES.md](NATIVE-BATCHES.md).
+
+## 1. Where the project stands
+
+The whole game runs on its translated code: all 47,770 functions of `FalloutNV.exe` 1.4.0.525 are
+translated into Rust, and 5,079 of them also have a native Rust rewrite (42,691 left, in 628
+batches, none finished yet; `cargo run -p nvinspect --bin native-batches -- summary` on main
+`2ffca4e23`). Release 1.0.1 is out for Windows, Linux and macOS. Bug fixes are on by default (the
+"fixes" preset); the "vanilla" preset is the original. The game draws with wgpu (Vulkan, Direct3D 12
+or Metal), and most of its drawing now reaches the renderer without going through the modelled
+Direct3D 9 device (section 4). xNVSE, JIP LN NVSE and UI Organizer are built in.
+
+## 2. Build, test and run
+
+- Build, run and the machine tables Windows needs: [Build and run](CONTRIBUTING.md#build-and-run).
+  Players: [Play it](README.md#play-it).
+- Checks before a push: [Checks](CONTRIBUTING.md#checks). Native work: step 8 of
+  [How to convert a file](CONTRIBUTING.md#how-to-convert-a-file).
+- Native work and reviews need a disassembler (Ghidra was used) with your own `FalloutNV.exe`
+  1.4.0.525.
+
+What those pages don't say yet:
+
+- **Finding which part broke something.** Turn parts off one at a time: `NV_TYPED=off` (no native
+  code: the translation runs everywhere), `NV_TYPED=<family>:off` (one native family),
+  `NV_NATIVE_DRAW=0` (drawing through the modelled Direct3D 9 device, as before section 4's work)
+  and `NV_PRESET=vanilla` (no fixes). If the bug goes away, it is in that part.
+- **The family guards.** Every native batch runs these seven tests. They check the native families
+  as a whole: each address in one family, every family on at start, and no native code in the
+  place of an address that an extender wraps, patches or overrides, or a fix replaces:
+
+  ```sh
+  cargo test -p engine --test typed_interface -- every_family_holds no_address_is_in_two \
+    the_engine_starts no_family_past no_slot_answer no_member_of
+  ```
+
+## 3. Native code
+
+Start with the [Start here](NATIVE-BATCHES.md#start-here) list of NATIVE-BATCHES.md: it names the
+batches holding the functions the game calls most often, and how a crowded frame's time was shared
+out (measured 2026-11-20 on an older build). Its counts predate #1367, #1369 and #1370, so run
+`native-batches -- show <batch ID>` before claiming; a pull request of its own running
+`native-batches -- write` brings the file up to date.
+
+Four areas were being worked on, one batch at a time, hottest first. Here is where each stopped and
+what it would have done next. `native-batches -- find <address>` names a function's batch and says
+whether it has gone native since.
+
+**AI** (the actors' per-frame AI; family `ai` in `crates/engine-typed/src/ai/`, tests
+`typed_ai_*.rs`). Stopped after #1370 (the actor update's per-frame steps, 35 functions). Next:
+
+- `Actor::Update` `00888b50` itself (`actor_update` in engine-fallout-ai `actor_p2.rs`, about 1,200
+  lines; batch ai-004), split into its sections: swim and water, magic, combat, movement. Fold in
+  #1370's two leftover x87 steps (section 6).
+- Its callees left out of #1370, because other AI test files stand in for them (rework those tests
+  first): `0087f390` (ai-001), `008be940` and `008be7a0` (ai-012), `008adcb0` (ai-008), `00884f80`
+  (ai-004), `0088b0a0` (unplaced-b-009), `0088b0c0` (cell-050).
+- `008b39f0` is overridable: keep calling it with `e.call`.
+
+**Animation and physics** (families `animation`, `anim_keys` and `havok`; tests `typed_anim_*.rs`,
+`typed_animation.rs`, `typed_havok.rs`). Stopped after #1369 (the animation group record, 42
+functions). Next:
+
+- `Animation::Update` `00491180` and the rest of engine-fallout-cell's `animation.rs` (batches
+  cell-001 and cell-002, 160 functions left). The game update work had the same function at the
+  top of its list: one batch, for whoever claims it.
+- `PlaySounds` `004eef00` (cell-007).
+- Havok: `00d72190` (havok-073), `00db4180` (havok-063), `00da4aa0` (havok-048). These are not the
+  functions of the open Havok pull request #1361.
+- The animation group's note parser `005f3a20` (cell-027) runs only while loading: it comes
+  later.
+
+**Game update** (stage U of the frame: scripts, the player, quests, the loaded cells' per-frame
+update; family `game_update` in `crates/engine-typed/src/game_update/`, test
+`typed_game_update.rs`). Stopped after #1367 (the cells' per-frame 3D update, the animation step
+and change marking, 31 functions). Next, by how often a recording of the street called them (call
+counts, not timings):
+
+- the distant terrain's per-frame walk `006fa6a0`, `006fa6d0`, `006fa820`, `006fa860` (env-004);
+- the task queue's push and run, `006c61b0` (unplaced-a-010) and `0087b990` (misc-017);
+- the map step `006b7f20` (pathfinding-004);
+- `00408860` (magic-013);
+- `00629ab0` (env-006), `00822780` (magic-009), `00561440` (cell-038), `0056d5b0` (cell-041);
+- the cell's world space getter `0054ddd0` (cell-033) and `005497a0` (cell-032), once the other
+  families' test worlds stop standing in for them.
+
+**Scene** (the render set-up, culling and the scene graph update; family `scene` in
+`crates/engine-typed/src/scene/`, tests `typed_dispatch.rs` and
+`crates/engine/tests/typed_dispatch/`). The last merged batch is #1325 (batch 10, 34 functions).
+Batch 11 (31 scene functions in a new `scene/frame.rs`, among them `0057cbe0` and `004518e0`) was
+being checked when the work stopped and has not become a pull request; if none appears, its
+functions are free to claim. After it:
+
+- `UpdateBSTreeNode` `0066c160` (env-016);
+- the angle helpers `004b13c0`, `004b1480`, `004b15e0` (forms-012);
+- `GetTransitionValues` `00b0c8d0` and the leaf geometry `00b0ad00` (speedtree-007). Issue #1328
+  claims that file: ask there first.
+
+**What the batches taught.** Take every call address from the executable's CALL at that site, and
+check it is a function start. A test world needs the executable's real shapes: a stand-in for a
+function that removes, inserts or advances must do it (one that did not made a test loop forever),
+a getter's stand-in answers an object or 0, and every constant the code multiplies by must be in
+memory (a missing one read as 0 turned every matrix into the identity and hid a fault). Add a
+"reach" test showing every branch is taken. For x87 floats, a value the executable loads with
+`FLD` is read with `x87_load32` (which quiets a signalling NaN), a memory operand with `x87_m32`.
+When a planted fault survives, find out why before calling the tests good, and never commit while
+a fault is planted.
+
+**Contributors' native pull requests** waiting for review: pathfinding (#1271, #1306 to #1317,
+#1324, #1326, #1327, #1346, #1352, and the draft #1359 gathering 18 of them), Havok and the C
+runtime (#1361), SpeedTreeRT (#1368).
+
+## 4. Renderer: taking Direct3D 9 out
+
+The game's drawing code still calls a modelled Direct3D 9 device, which turns each call into wgpu
+work on the render side. Stage by stage, those calls are replaced by "native" ones that go straight
+to the renderer. Native drawing is on by default (`NV_NATIVE_DRAW`, on unless `0`, `off`, `false`
+or `no`; since #1336) whenever wgpu alone draws and the drawing thread is off.
+`NV_NATIVE_DRAW_CHECK=1` stops a run at any use of the old interface, which is how each stage was
+checked in play.
+
+Done: stage 0, one executor for every draw (#1245, #1259); stage 1, the world draw (#1264, #1267,
+#1268, #1272, #1273, #1276); stage 2, shadows, water, first person and the extra scenes (#1278,
+#1282, #1286); stage 3, image space, 3D menus, the interface, loading screens and movies (#1290,
+#1297); stage 4's shaders and vertex declarations (#1303) and vertex and index buffers (#1319).
+Comments in the drawing code cite sections of a design note ("DESIGN F", "B.10") that was never
+added to the repository; the descriptions of the pull requests above hold what each stage built.
+
+What is left, in order, one small pull request each:
+
+1. **Textures** (PR 4.3): #1371, open. It makes textures natively only with
+   `NV_NATIVE_TEXTURES=1` (see the stutter question below).
+2. **Render targets and depth surfaces** (PR 4.4): rendered textures, `CreateRenderTarget`,
+   `CreateDepthStencilSurface`, `StretchRect`, `ColorFill`, `UpdateTexture`,
+   `GetRenderTargetData`, and the read-backs (save-game screenshots, the local map, JIP's minimap).
+   Name every caller in the executable first. #1371's texture creation in engine-core's
+   `native_draw` refuses render targets and depth textures: that is where this starts. The
+   read-backs then copy from the renderer. Also left from 4.3: `00e8fe10`'s texture stays on the
+   device, because its one caller, `00e8ff60`, queries and releases it through the old interface.
+3. **Queries** (PR 4.5): the sun glare's occlusion query and the decals' event query.
+4. **Start-up** (PR 5.1): the renderer made natively. Open choice: the same fixed graphics-card
+   answers on every machine (today Windows uses captured ones), which would retire the adapter
+   capture tool. #1344 shows why they matter: a software driver's name turns off one of the
+   game's shaders.
+5. **Present, reset, alt-tab, gamma, device lost** (PR 5.2). Open choice: removing the real
+   `d3d9.dll` backend (and the `real,wgpu` tee) means cards with neither Vulkan nor Direct3D 12 no
+   longer run the game.
+6. **Removal** (PR 6.1): delete the device model, `d3d9-stream` and the Direct3D 9 side of
+   `d3d9-wgpu`. Then (PR 6.2) packet recording and replay replace `NV_D3D9_RECORD` and
+   `record_compare`.
+
+Stage 4's pull requests follow one pattern: name the callers in the executable, make the object
+through the platform layer's model, give the old object a table that traps every call, and test
+three things per kind (the native object answers as the device's own; the old interface traps;
+without the check the run goes on).
+
+**The open stutter question.** In an A/B on a busy machine, both runs with everything native
+(textures included) stuttered more in Doc Mitchell's house than both runs with `NV_NATIVE_DRAW=0`
+(83 and 141 hitches against 9 and 1), although typical frames matched. The hitch lines named no
+texture creation, lock wait or shader compile; whole stages ran long. Texture creations are not
+timed, so they are not ruled out. To settle it:
+
+- time texture creations in the hitch log;
+- on an otherwise idle machine, run the same route with textures off and with
+  `NV_NATIVE_TEXTURES=1`, three times each, interleaved, and compare Doc's house hitches by cause
+  (check that each "on" run printed its `NV_NATIVE_TEXTURES (on)` line);
+- compare pictures too, off against on with an off-against-off control: the check route's "0
+  differed" covers draws, not texture contents.
+
+If native textures stutter no more than the old way, turn them on by default in a small pull
+request (the switch is in engine-core's `native_draw`).
+
+## 5. Fixes and crashes
+
+**The crash and leak fixes row** (#1039): `NV_CRASH_FIXES`, `[nv-rs Fixes] bCrashFixes`, on in
+the fixes preset, off in vanilla. It is made of parts, one per fix, each with its own key
+(`bCrashFix...`) and variable (`NV_CRASH_FIX_...`) that win over the row; the launcher's "Fixes
+one by one" list shows them after the row. The code is in `crates/host/src/crash_fixes/`
+(`menus.rs` holds the first seven: inventory, containers, repair, companion wheel). Fixes for other
+systems were planned as their own pull requests on this row; none is open yet. A new part:
+
+- traces its cause in the executable at named addresses, and is written from the executable only
+  (see [What can and can't be accepted](CONTRIBUTING.md#what-can-and-cant-be-accepted));
+- registers nothing when it is off, so the game runs as the original;
+- registers its own functions at its addresses only, each listed in
+  `crates/engine-core/data/overridable.tsv`; where the function is native, it turns on a guard in
+  the native code instead (a function registered over a native one sends its whole family through
+  calls by address);
+- makes translations that called the function directly call it by address;
+- adds its key to `crates/host/data/game_ini.tsv` and regenerates `distribution/nv-rs-sections.ini`
+  with `scripts/game-ini-sections.sh`;
+- has tests for three cases: unfixed, the game stops where the executable does; fixed, it does the
+  specified thing and nothing else; cases that must not change give the same answers either way.
+
+**Open crash reports** (public issues):
+
+- #1344: loading a save stops on machines with no graphics card, where the Direct3D 9 driver is
+  Microsoft's software renderer. The game turns one shader off for driver names it doesn't know,
+  then uses it. Draft fix: #1351.
+- #1283: Quit hangs on Linux. Not reproduced on main (Linux under WSL, software Vulkan, with and
+  without sound); the reporter's scripted runs fit the game's confirmation boxes. Their first case
+  (the pause menu's Quit after several minutes outdoors, Tale of Two Wastelands, NVIDIA under
+  Wayland, release 1.0.1) is untested; they were asked to retry with the next release and send a
+  backtrace. While testing, the Credits screen once crashed in a race (fixed by #1366) and once
+  hung inside the software Vulkan driver itself (lavapipe), with no lock of nv-rs's involved;
+  that hang was not chased.
+- #1115: the game doesn't start for one player since 1.0 (the pre-release works for them). Their
+  logs are attached and not yet answered.
+- #1117: crashed after the opening film; the reporter says it works now, so it can be closed.
+- Not crashes: #376 (GOG's older build 12010 is refused; the current GOG build works since #764),
+  #402 (frame rate drops after alt-tab).
+
+## 6. Known gaps from reviews
+
+Lows and nits that reviews found in merged pull requests and that no one has fixed yet. Each is
+small; none changes what a player sees.
+
+- #1367, `crates/engine-typed/src/game_update/cells.rs`: no test reaches the in-place answer for
+  slot 0x1e0 holding `00567050`.
+- #1367, `crates/engine/tests/typed_game_update.rs`: `00451010` and `00552380`, read in place, are
+  missing from `CF_IN_PLACE`, so the wrap guards don't check them.
+- #1367, engine-fallout-cell `tesobjectcell_p2.rs` and `tesobjectrefr_p2.rs`: the translation fixes
+  in `fn_00551890` and `fn_00567050` have no regression tests of their own.
+- #1367, `crates/engine-typed/src/game_update/cell_frame.rs`: four floats the executable loads with
+  `FLD` are read with `x87_m32` instead of `x87_load32`.
+- #1367, the same file: the doc paragraph on the reference's fields and slots lands on `FORM_FLAGS`.
+- #1367, the same file: only a source search checks the xNVSE seam `005518a5`'s argument and
+  position (`on_site_for_test` in `cf_world` would let the Diffs compare it).
+- #1370, engine-fallout-ai `actor_p2.rs`: `fn_00885560` works the water depth out in doubles where
+  the executable rounds the subtraction to 24 bits, and no test separates them (water 0.001, z -100,
+  height 137 does).
+- #1370, `crates/engine/tests/typed_ai_steps.rs`: `0088b070`'s zero-flag branch (clearing +0x6c)
+  never runs in its Diff.
+- #1370, `crates/engine/tests/typed_ai_process_lists.rs`: not run on #1370's branch, though it runs
+  two translations #1370 changed.
+- #1370, engine-fallout-ai `highprocess_p3.rs` and `actor_p2.rs`: two x87 steps left in
+  translations (`008dafd0`'s distance limit product; the z pushed raw to `00885560`).
+- #1369, `crates/engine/tests/typed_anim_group.rs`: the test world's category 11 has no names (its
+  column overlaps the next row's first), so a cap in `set_type` widened from five to six would
+  still pass.
+- #1369, engine-fallout-cell `tesanimgroup.rs`: `sounds` locals in `005f4bd0` and `005f4c00` hold
+  the items; no unit test pins the note parser's call of `005f38d0`.
+- #1362, `crates/engine-core/src/typed/diff.rs`: under `allow_nan_payloads`, a -1 (any word from
+  0xffff0000 up) in memory or in a plain word still hides the word below it (#1369 fixed that for
+  words behind a stack word only); the last page's `page + 0x1000` overflows, and a panic in the
+  harness's own code at a call is recorded as an expected stop.
+- #1369, the same file: behind a stack word, words such as 0x7fffffff (`i32::MAX`) still read as
+  NaNs and hide the word below.
+- #1039, `crates/host/src/crash_fixes/mod.rs`: says each part is reached "on every path", but four
+  direct calls remain, on paths that don't need their part.
+- #1039, `crates/nv-launcher/src/settings.rs`: `pending_line`'s comment says a row with no line
+  follows the preset; a crash fix part follows its row.
+- #1364, `crates/host/src/half_loaded_move.rs`: "only the scratch then holds" the new form (any
+  form whose saved data names the same id gets it too); the module docs give the character
+  controller data to middle-high processes too, and leave out the branch for a creature named Lily.
+- #1366, `crates/engine-platform/src/d3d9real.rs`: the host's every-frame Present count now takes
+  the device lock and can wait for another thread's device call (rare, not measured).
+- #1366, `crates/host/src/hitch_log.rs`: no test runs the host's per-frame logs with real threads,
+  and release builds don't check the device lock.
+- #1365, `NATIVE-BATCHES.md`: the Overridable column of ai-003, interface-003, -006, -008 and -017
+  trails `overridable.tsv` since #1039 (a refresh fixes it).
+- #1365, `crates/nvinspect/src/native_batches.rs`: `show` and `summary` present a batch whose files
+  moved as finished; the refusal's remedy (point the batch at its new files) can't work when
+  functions move to another crate or a translation is deleted.
+- #1365, `CONTRIBUTING.md`: two lines of the "Where to help" paragraph run to 115 and 161
+  characters (the rest wraps at 100).
+- #1371 (open), engine-core `native_draw.rs` and engine-platform `d3d9resource.rs`: its review's
+  medium and first lows are fixed on the pull request; still open are no picture comparison of
+  textures, and an off path that costs a little more than "one load".
+
+## 7. How changes get reviewed and merged
+
+`main` changes only through pull requests, squash-merged after an independent review.
+[Reviewing pull requests](CONTRIBUTING.md#reviewing-pull-requests) is the checklist every review
+used; [Pull requests](CONTRIBUTING.md#pull-requests) and
+[Batches for native code](CONTRIBUTING.md#batches-for-native-code) say what a pull request must
+bring. Lows and nits a review leaves at merge go into the author's next pull request; section 6
+lists the ones no one has picked up yet.
+
+Open pull requests at the time of writing, besides the native ones in section 3 and #1371: draft
+fixes #1341, #1342 and #1351, and script extender work #910, #911, #951, #1005, #1008, #1009,
+#1015 and #1019.
