@@ -8,6 +8,7 @@
 //! solver info is the exe's x87 arithmetic on `float`s: each step in `f64` (the way the
 //! translation writes it), each `float` store rounded by `crate::native::to_float`.
 
+use super::world::router_free;
 use crate::native::to_float;
 use engine_core::ptr::Ptr;
 use engine_core::x87::x87_quiet;
@@ -35,8 +36,7 @@ const UNLOCK_WORLD: u32 = 0x00c9_1190;
 const QUEUE_ENQUEUE_PREPARED: u32 = 0x00c9_1160;
 /// `00c92a80`: the simulation's time-span call.
 const SPAN_CALL: u32 = 0x00c9_2a80;
-/// The memory router (`00c85750`) and the ray casters' destructor and free.
-const MEMORY_ROUTER: u32 = 0x00c8_5750;
+/// The ray casters' destructor and free.
 const RAY_CASTER_BASE_DESTRUCT: u32 = 0x00cf_a860;
 const FREE_OBJECT: u32 = 0x0040_1030;
 /// The base vtable the simple world ray caster's destructor stores.
@@ -311,9 +311,7 @@ pub fn accepts_pair_14(
 fn free_if_flagged(e: &mut Engine, object: Ptr, flags: u32) {
     if flags & 1 != 0 {
         let size = u32::from(e.mem.u16(object.addr() + 4));
-        let router = e.call(MEMORY_ROUTER, &args![]).u32();
-        let allocator = e.mem.u32(router + 0x10);
-        e.vcall(allocator, 8, &args![object.addr(), size]);
+        router_free(e, object.addr(), size);
     }
 }
 

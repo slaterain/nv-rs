@@ -6,6 +6,7 @@
 //! everything outside this group by address. Floats copied through the x87 are quieted as
 //! `FLD`/`FSTP` quiets them; the square root goes through the C runtime's helper.
 
+use super::world::router_alloc;
 use engine_core::ptr::Ptr;
 use engine_core::x87::x87_quiet;
 use engine_core::{args, Engine};
@@ -13,8 +14,6 @@ use engine_core::{args, Engine};
 /// The reference-counted base's add / remove (`00c90510`, `00c905b0`).
 const ADD_REFERENCE: u32 = 0x00c9_0510;
 const REMOVE_REFERENCE: u32 = 0x00c9_05b0;
-/// The calling thread's memory router (`00c85750`).
-const MEMORY_ROUTER: u32 = 0x00c8_5750;
 /// The C runtime's square root (`_CIsqrt`, argument in `ST0`).
 const X87_SQRT: u32 = 0x00ec_6040;
 /// The pending operation queue's enqueue and flush (`00cf7690`, `00cf7c10`, `00cf7ae0`) and the
@@ -99,13 +98,6 @@ fn replace_reference(e: &mut Engine, slot: u32, new: u32) {
         e.call(REMOVE_REFERENCE, &args![replaced]);
     }
     e.mem.set_u32(slot, new);
-}
-
-/// Allocates `size` bytes through the memory router's allocator (vtable slot 4).
-fn router_alloc(e: &mut Engine, size: u32) -> u32 {
-    let router = e.call(MEMORY_ROUTER, &args![]).u32();
-    let allocator = e.mem.u32(router.wrapping_add(0x10));
-    e.vcall(allocator, 4, &args![size]).u32()
 }
 
 /// The phantom functions queue when the two lock counts add up to non-zero.

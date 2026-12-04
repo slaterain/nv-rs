@@ -17,17 +17,15 @@
 //! ([`crate::native::Real`]); the simulation's time span is read twice from the same word, so the
 //! difference is exactly zero and the reciprocal is the zero the translation writes.
 
-use super::world::array_push_word;
+use super::world::{array_push_word, router_alloc, router_free};
 use super::FAMILY;
 use crate::native::Real;
 use engine_core::ptr::Ptr;
 use engine_core::x87::{x87_quiet, x87_quiet_bits};
 use engine_core::{args, typed_call, Engine};
 
-/// The thread's memory router and its allocator's allocate/free slots.
+/// The calling thread's memory router.
 const MEMORY_ROUTER: u32 = 0x00c8_5750;
-const ALLOCATE_SLOT: u32 = 4;
-const FREE_SLOT: u32 = 8;
 /// `hkReferencedObject`'s reference count changes.
 const ADD_REFERENCE: u32 = 0x00c9_0510;
 const REMOVE_REFERENCE: u32 = 0x00c9_05b0;
@@ -77,20 +75,6 @@ const CRITICAL_OPERATIONS_LOCK_COUNT: u32 = 0x94;
 const PHANTOMS: u32 = 0x110;
 const PHANTOMS_SIZE: u32 = 0x114;
 const BROAD_PHASE_BORDER: u32 = 0x1bc;
-
-/// Allocates `size` bytes through the thread's memory router (its allocator's slot +4).
-fn router_alloc(e: &mut Engine, size: u32) -> u32 {
-    let router = e.call(MEMORY_ROUTER, &args![]).u32();
-    let allocator = e.mem.u32(router + 0x10);
-    e.vcall(allocator, ALLOCATE_SLOT, &args![size]).u32()
-}
-
-/// Frees a block of `size` bytes through the router's allocator (slot +8).
-fn router_free(e: &mut Engine, block: u32, size: u32) {
-    let router = e.call(MEMORY_ROUTER, &args![]).u32();
-    let allocator = e.mem.u32(router + 0x10);
-    e.vcall(allocator, FREE_SLOT, &args![block, size]);
-}
 
 /// The number of 64-element jobs `count` elements split into:
 /// `((count - 1 + ((count - 1) >> 31 & 0x3f)) >> 6) + 1`.

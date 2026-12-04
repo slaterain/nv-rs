@@ -169,6 +169,20 @@ pub fn reserve_more(e: &mut Engine, allocator: Ptr, array: Ptr, element: i32) {
     );
 }
 
+/// Allocate a block through the calling thread's Havok heap allocator.
+pub(super) fn router_alloc(e: &mut Engine, size: u32) -> u32 {
+    let router = typed_call!(FAMILY, 0x00c8_5750, agents::memory_router(e));
+    let allocator = e.mem.u32(router.wrapping_add(0x10));
+    e.vcall(allocator, 4, &args![size]).u32()
+}
+
+/// Return a block and its allocation size to the calling thread's Havok heap allocator.
+pub(super) fn router_free(e: &mut Engine, block: u32, size: u32) {
+    let router = typed_call!(FAMILY, 0x00c8_5750, agents::memory_router(e));
+    let allocator = e.mem.u32(router.wrapping_add(0x10));
+    e.vcall(allocator, 8, &args![block, size]);
+}
+
 /// Append one 4-byte element to a world array, growing it through the thread's allocator.
 pub(super) fn array_push_word(e: &mut Engine, array: u32, value: u32) {
     let router = typed_call!(FAMILY, 0x00c8_5750, agents::memory_router(e));
