@@ -31649,8 +31649,7 @@ fn query_stand_ins(e: &mut Engine, info: u32) {
 fn cover_request_case(e: &mut Engine, case: &Case) -> u32 {
     let r = e.mem.alloc(0xec);
     for i in 0..0x3b {
-        e.mem
-            .set_u32(r + 4 * i, case.word(0).wrapping_mul(i + 1));
+        e.mem.set_u32(r + 4 * i, case.word(0).wrapping_mul(i + 1));
     }
     r
 }
@@ -41898,7 +41897,6 @@ const OM_STATE6: u32 = 0x0300_2e08;
 const OM_BOX: u32 = 0x0300_2e0c;
 
 const OM_CELL_NAV: u32 = 0x0300_2e10;
-
 
 const OM_FTOL: u32 = 0x0300_2e1c;
 
@@ -56792,6 +56790,60 @@ fn check_line_of_sight_pathfind_case() {
         e.mem.set_u16(start + 0x24, 0xffff);
         let end = e.mem.alloc(0x28);
         vec![start, end, 0, 0]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn obstacle_overlapping_navmeshes() {
+    Diff::new(entry!(
+        0x006c_2050,
+        obstacle_geometry::overlapping_navmeshes(u32, u32) -> bool
+    ))
+    .common()
+    .plain(0x006c_2050)
+    .inputs(&[
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1, 2]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+    ])
+    .setup(|e, case| {
+        batch24c_stubs(e);
+        // The cells array really grows when `get_cell_list_for_obstacle` adds to it.
+        e.register(0x006c_6d40, |e, a| {
+            log(e, 0x006c_6d40, a[0]);
+            let data = e.mem.alloc(0x40);
+            e.mem.set_u32(a[0] + 4, data);
+            e.mem.set_u32(a[0] + 8, 0);
+            e.mem.set_u32(a[0] + 0xc, 0x10);
+            ret(0)
+        });
+        e.register(0x007c_b2e0, |e, a| {
+            log(e, 0x007c_b2e0, a[0]);
+            log(e, 0x007c_b2e0 + 1, e.mem.u32(a[1]));
+            let size = e.mem.u32(a[0] + 8);
+            let data = e.mem.u32(a[0] + 4);
+            e.mem.set_u32(data + 4 * size, e.mem.u32(a[1]));
+            e.mem.set_u32(a[0] + 8, size + 1);
+            ret(0)
+        });
+        let cell = e.mem.alloc(0x30);
+        e.mem.set_u32(cell + 0x24, 1); // interior: the current cell alone is added
+        let world = e.mem.alloc(8);
+        e.mem.set_u32(cell + 0x20, world);
+        e.mem
+            .set_u32(OM_CELL_CURRENT, if case.word(0) == 0 { 0 } else { cell });
+        let navs = e.mem.alloc(0x10);
+        e.mem.set_u32(navs + 8, case.word(2)); // the cell's navmesh count
+        e.mem.set_u32(OM_CELL_NAV, navs);
+        e.mem.set_u32(OM_BOX, case.word(4));
+        let obstacle = centered_obstacle(e, 0, 0);
+        let buffer = e.mem.alloc(0x40);
+        let found = array(e, buffer, 0, 0x10);
+        vec![obstacle, found]
     })
     .run()
     .assert_same();

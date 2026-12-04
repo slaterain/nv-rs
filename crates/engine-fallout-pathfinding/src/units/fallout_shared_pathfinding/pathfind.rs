@@ -5759,15 +5759,9 @@ pub fn fn_006d74c0(
             if crossed {
                 let triangle = e.mem.u16(current_triangle) as u32;
                 let navmesh = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, holder));
-                // Plainly, like the matching-edge translations: the typed walk's `typed_call!`
-                // of `0068f230` is filtered in the tests.
-                let info = super::navmesh::nav_mesh_get_edge_extra_info(
-                    e,
-                    Ptr::<super::navmesh::NavMesh>::new(navmesh),
-                    triangle as u16,
-                    edge as i32,
-                )
-                .addr();
+                let info = e
+                    .call(NAVMESH_EDGE_EXTRA_INFO, &args![navmesh, triangle, edge])
+                    .u32();
                 if info != 0 && e.mem.u32(info) == 1 {
                     crossed = false;
                 }

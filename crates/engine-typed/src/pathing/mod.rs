@@ -36,6 +36,7 @@ use engine_core::{entry, AbiFn, Engine};
 
 use crate::culling::layout::NiPoint3;
 use crate::native::Real;
+use builder_detail::closest_triangle_point_entry;
 use engine_core::ptr::{Field, Ptr};
 use layout::{
     AStarQueue, AStarSearch, Arc, CombatCoverLocation, CombatCoverSearchInfo, Counter,
@@ -47,6 +48,8 @@ use layout::{
     Sphere, StaticAvoidNode, TeleportPath,
 };
 use raycast::{PathingSearchRayCast, RayCastPath, RayCastPathRequest};
+use smoother_pov::walk_arc_entry;
+use smoother_pov::walk_arc_fits_entry;
 
 pub mod activation_listener;
 pub mod arrays;
@@ -2194,5 +2197,47 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006d_fcb0, navmesh_info_map::info_item_new(Ptr, u32, u32) -> Ptr),
         entry!(0x006d_fba0, navmesh_info_map::info_array_rebuild(Ptr, Ptr)),
 
+        (0x006c_db40, closest_triangle_point_entry as AbiFn),
+        entry!(0x006d_cd70, location::new_from_reference(Ptr<_>, Ptr) -> Ptr<_>),
+        entry!(0x006d_ce10, location::new_at_reference(Ptr<_>, u32, Ptr) -> Ptr<_>),
+        entry!(0x006d_ce60, location::new_at_cell(Ptr<_>, u32, u32) -> Ptr<_>),
+        entry!(0x006d_cea0, location::new_at_world_space(Ptr<_>, u32, u32) -> Ptr<_>),
+        entry!(0x006d_cfe0, location::set_chosen_by_position(Ptr<_>, u32)),
+        entry!(0x006d_d010, location::new_in_triangle(Ptr<_>, u32, u32, u16) -> Ptr<_>),
+        entry!(0x006d_d0d0, location::new_from_location(Ptr<_>, u32, Ptr<_>) -> Ptr<_>),
+        entry!(0x006d_d220, location::new_from_world_location(Ptr<_>, u32) -> Ptr<_>),
+        entry!(0x006d_d280, location::setup_data(Ptr<_>, u32, u32, u32)),
+        entry!(0x006d_d3e0, location::set_info(Ptr<_>, u32)),
+        entry!(0x006d_d460, location::set_location(Ptr<_>, u32)),
+        entry!(0x006d_d4d0, location::set_triangle(Ptr<_>, u16)),
+        entry!(0x006d_d540, location::best_info(Ptr<_>) -> u32),
+        entry!(0x006d_d5a0, location::chosen_by_position(Ptr<_>) -> u32),
+        entry!(0x006d_d5c0, location::nav_mesh_infos(Ptr<_>, u32) -> bool),
+        entry!(0x006d_d6f0, location::resolve_info(Ptr<_>, u32) -> bool),
+        entry!(0x006d_dbe0, location::clear_triangle(Ptr<_>)),
+        entry!(0x006d_dc00, location::resolve_closest(Ptr<_>) -> bool),
+        entry!(0x006d_e250, location::resolve_by_position(Ptr<_>) -> bool),
+        entry!(0x006d_e490, location::neighbours_reach_all(Ptr<_>) -> bool),
+        entry!(0x006d_e790, location::print_debug_text(Ptr<_>, u32, u32)),
+        entry!(0x006d_ed70, location::is_valid_location(Ptr<_>, f32) -> bool),
+        entry!(0x006d_eeb0, location::within(Ptr<_>, Ptr<_>, f32) -> bool),
+        entry!(0x006d_ef40, location::save_game(Ptr<_>, u32)),
+        entry!(0x006d_f010, location::load_game(Ptr<_>, u32)),
+        entry!(0x006d_f180, location::scrap_array_new(Ptr) -> Ptr),
+        entry!(0x006c_7a30, obstacle::add_operation(Ptr, u32, u32) -> bool),
+        entry!(0x006c_7d70, obstacle::operation_new(Ptr, u32, u32, u32) -> Ptr),
+        entry!(0x006c_7e00, obstacle::operation_dtor(Ptr)),
+        entry!(0x006c_7e60, obstacle::compare_operations(u32, u32) -> i32),
+        entry!(0x006c_8150, obstacle::sort_operations(Ptr)),
+        entry!(0x006c_8170, obstacle::process(Ptr)),
+        entry!(0x006c_85e0, obstacle::finish(Ptr) -> bool),
+        entry!(0x006c_8810, obstacle::array_push_operation(Ptr, Ptr) -> u32),
+        entry!(0x006c_8860, obstacle::array_remove(Ptr, u32, bool)),
+        entry!(0x006c_8980, obstacle::array_sort(Ptr, u32)),
+        entry!(0x006c_89e0, obstacle::operation_assign(Ptr, Ptr) -> Ptr),
+        entry!(0x006c_8a30, obstacle::array_clear(Ptr, bool)),
+        entry!(0x006c_8c70, obstacle::array_init(Ptr, u32, u32)),
+        (0x006b_1e50, walk_arc_entry as AbiFn),
+        (0x006b_23d0, walk_arc_fits_entry as AbiFn),
     ]
 }
