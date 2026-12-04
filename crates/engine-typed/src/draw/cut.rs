@@ -905,7 +905,13 @@ mod tests {
             }
         }
         set_thread_scribble(None);
+        // The process's turns again (REVIEW-1339 nit 4: every answer is one of the two, so the
+        // answers alone cannot tell): nothing set, and each of the four takes a turn (other tests
+        // may take turns at the same time, so at least four).
+        assert_eq!(THREAD_SCRIBBLE.with(std::cell::Cell::get), None);
+        let before = CUTS.load(std::sync::atomic::Ordering::Relaxed);
         let turns: Vec<u8> = (0..4).map(|_| scribble_now()).collect();
+        assert!(CUTS.load(std::sync::atomic::Ordering::Relaxed) - before >= 4);
         assert!(
             turns
                 .iter()

@@ -13125,6 +13125,76 @@ pub(crate) mod tests {
         }
     }
 
+    /// REVIEW-1339 low 1: the gates players depend on, through the section's open at the report's
+    /// boundary (every 4096 sections): with the lines not asked for (no `NV_NATIVE_DRAW_STATS`, no
+    /// check) the open writes neither the sections' nor the native resources' line, with them asked
+    /// for it writes both; the report's counts begin again either way. And the words that ask.
+    #[test]
+    fn the_open_writes_the_report_lines_only_when_asked_for() {
+        use engine_core::native_draw::{self as nd, NewBuffer, Pass};
+        let mut w = native_world_with_targets();
+        let passes = |w: &BulkWorld| {
+            super::native::passes_for_tests(device_ref!(w.e)).map_or([0; Pass::KINDS], |p| p.0)
+        };
+        // A resource made natively, so the resources' line has something to say.
+        nd::resources_for_tests(Some(true));
+        let out = w.scratch + 0x80;
+        let buffer = NewBuffer {
+            index: false,
+            length: 0x40,
+            usage: 0x208,
+            format: 0x142,
+            pool: 0,
+            shared: 0,
+        };
+        assert_eq!(
+            nd::create_buffer(&mut w.e, w.dev, buffer, out),
+            Some(D3D_OK)
+        );
+        let first = Section::open_as(&mut w.e, Pass::Interface);
+        first.end(&mut w.e);
+        for print in [false, true] {
+            super::native::reports_for_tests(Some(print));
+            // Two sections before the boundary: none of them reports.
+            super::native::sections_for_tests(device!(w.e), 3).expect("a section");
+            super::native::written_for_tests();
+            for _ in 0..2 {
+                let section = Section::open_as(&mut w.e, Pass::Interface);
+                section.end(&mut w.e);
+            }
+            assert!(passes(&w)[Pass::Interface.index()] >= 2, "print {print}");
+            assert_eq!(super::native::written_for_tests(), Vec::<String>::new());
+            let section = Section::open_as(&mut w.e, Pass::Interface);
+            section.end(&mut w.e);
+            let written = super::native::written_for_tests();
+            let count = |start: &str| written.iter().filter(|l| l.starts_with(start)).count();
+            assert_eq!(
+                [
+                    count("NV_NATIVE_DRAW: 4096 sections (of the last 4096:"),
+                    count("NV_NATIVE_DRAW: resources made natively")
+                ],
+                if print { [1, 1] } else { [0, 0] },
+                "print {print}: {written:?}"
+            );
+            assert_eq!(
+                passes(&w),
+                [0; Pass::KINDS],
+                "begun again at the boundary (print {print})"
+            );
+        }
+        super::native::reports_for_tests(None);
+        nd::resources_for_tests(None);
+        // The words: the check, or NV_NATIVE_DRAW_STATS's on words in any case.
+        let wanted = super::native::reports_wanted_for_tests;
+        assert!(wanted(true, None));
+        for word in [None, Some(""), Some("0"), Some("off"), Some("no")] {
+            assert!(!wanted(false, word), "{word:?}");
+        }
+        for word in ["1", "on", "ON", "True", " yes "] {
+            assert!(wanted(false, Some(word)), "{word}");
+        }
+    }
+
     /// REVIEW-1297 low 1: a section another thread left open by unwinding out of it (the guard's drop
     /// without its end: a panic, a C++ throw, the thread's exit) is ended by this thread's next open,
     /// which then opens: its packets handed over (the model as without sections), not every later
@@ -15692,8 +15762,9 @@ pub(crate) mod tests {
     /// The trap of its old interface takes the lock first too. First the device's create slots are
     /// registered again after the start (as the game's are): still the layer's own, a declaration and
     /// a vertex buffer made natively. Last (REVIEW-1319 low 3), inside a world-draw half whose calls
-    /// hold the device lock, a thread waiting for it gets it at main's next native lock, as at an old
-    /// buffer's `Lock` through its table. `w` is the world that forked before (one pool a process).
+    /// hold the device lock, a thread waiting for it gets it at each native entry a half reaches (a
+    /// lock, an unlock, a description, a count raised and given back, the three creations), as at an
+    /// old buffer's `Lock` through its table. `w` is the world that forked before (one pool a process).
     fn a_native_count_takes_the_device_lock(mut w: BulkWorld) -> BulkWorld {
         use engine_core::native_draw as nd;
         use engine_core::real_threads as rt;

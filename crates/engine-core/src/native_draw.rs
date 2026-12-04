@@ -567,18 +567,24 @@ pub fn check_for_tests(on: bool) {
 }
 
 /// Whether the device entry checks its direct writes ([`Hooks::check`]): `NV_NATIVE_DRAW_CHECK`
-/// is `1` or `on` (read once), or a test turned it on. Looked at once a half, with the device
-/// entry's other conditions.
+/// is one of [`ON_WORDS`] ([`parse`], read once), or a test turned it on. Looked at once a half,
+/// with the device entry's other conditions.
 pub fn check_on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     CHECK_ON.load(Relaxed)
         || *ON.get_or_init(|| parse(std::env::var("NV_NATIVE_DRAW_CHECK").ok().as_deref()))
 }
 
-/// `NV_NATIVE_DRAW_CHECK`: `1` or `on` turns the check on.
+/// `NV_NATIVE_DRAW_CHECK` (and the platform's `NV_NATIVE_DRAW_STATS`): one of [`ON_WORDS`] in any
+/// case, spaces around it trimmed, turns it on (REVIEW-1339 nit 1: `ON` or `true` left it off).
 pub fn parse(word: Option<&str>) -> bool {
-    matches!(word.map(str::trim), Some("1" | "on"))
+    word.map(str::trim)
+        .is_some_and(|word| ON_WORDS.iter().any(|on| word.eq_ignore_ascii_case(on)))
 }
+
+/// The words that turn `NV_NATIVE_DRAW_CHECK` and `NV_NATIVE_DRAW_STATS` on, in any case ([`parse`];
+/// the twin of [`OFF_WORDS`]).
+pub const ON_WORDS: [&str; 4] = ["1", "on", "true", "yes"];
 
 /// The words that turn `NV_NATIVE_DRAW` off, in any case (REVIEW-1336 nit 2: `OFF`, `False` or `no`
 /// left it on before).
@@ -1032,6 +1038,13 @@ mod tests {
         assert!(!parse(Some("0")));
         assert!(!parse(Some("off")));
         assert!(!parse(None));
+        // Any case, and true or yes (REVIEW-1339 nit 1).
+        for on in ["ON", "On", "true", "TRUE", " True ", "yes", "YES", "Yes"] {
+            assert!(parse(Some(on)), "{on}");
+        }
+        for off in ["", "2", "no", "false", "onward", "yess", "OFF"] {
+            assert!(!parse(Some(off)), "{off}");
+        }
         // NV_NATIVE_DRAW: on unless turned off (DESIGN F PR 1.3).
         assert!(parse_wanted(None));
         assert!(parse_wanted(Some("1")));
