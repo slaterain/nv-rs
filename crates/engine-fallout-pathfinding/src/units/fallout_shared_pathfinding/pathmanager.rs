@@ -2015,7 +2015,7 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{cell::Cell, cell::RefCell, rc::Rc};
+    use std::{cell::Cell, rc::Rc};
 
     fn result(value: u32) -> Ret {
         Ret {
@@ -2978,6 +2978,7 @@ mod remaining_tests {
 #[cfg(test)]
 mod continuation_tests {
     use super::*;
+    use std::{cell::RefCell, rc::Rc};
     const OBJECT: u32 = 0x20000;
     const OWNER: u32 = 0x22000;
     fn result(eax: u32) -> Ret {

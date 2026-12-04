@@ -12727,7 +12727,7 @@ mod tests {
             &mut e,
             Ptr::new(from),
             Ptr::new(to),
-            request.cast::<PathingRequestCoveredMove>(),
+            request.cast(),
             Ptr::new(length),
             Ptr::new(path)
         ));

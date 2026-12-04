@@ -9238,16 +9238,6 @@ fn info_get_mesh() {
     .assert_same();
 }
 
-/// Stands in for one of the array-append callees: logs the element and answers the array's size.
-macro_rules! append_stub {
-    ($e:ident, $addr:expr) => {
-        $e.register($addr, |e, a| {
-            log(e, $addr, a[1]);
-            ret(e.mem.u32(a[0] + 8))
-        })
-    };
-}
-
 #[test]
 fn append_triangle() {
     Diff::new(entry!(
@@ -16462,8 +16452,9 @@ fn pb_prepare() {
         .inputs(&[
             Input::Of(&[0, 3]),    // the virtual-node count
             Input::Of(&[0, 0x77]), // the best navmesh info
-            Input::Of(&[1, 0]),    // the info search's answer (`006c94c0` builds the info path)
-            Input::Of(&[1, 0]),    // the door search's answer (`006c9b20` builds the path)
+            Input::Of(&[1, 0]),    // 006c94c0 builds the info path
+            Input::Of(&[1, 0]),    // 006c9b20 builds the teleport door path
+            Input::Of(&[1, 0]),    // 006ca0e0's answer
             Input::Of(&[0, 9]),    // the origin's worldspace
             Input::Of(&[0, 9]),    // the destination's worldspace
             Input::Of(&[0, 1]),    // the destination's cell differs
@@ -16479,6 +16470,7 @@ fn pb_prepare() {
                 case.word(4),
                 case.word(5),
                 case.word(6),
+                case.word(7),
             );
             vec![this]
         })
@@ -18322,13 +18314,6 @@ fn ls_fixed_size() {
 /// +0x1c; the extra object at +0x58 writing itself and moving the data on by its size; last the
 /// float at +0x20, quieted through the x87.
 #[test]
-
-/// The fixed-part save: each field put in a local, fixed up there when the save flag is set and
-/// copied out; the word at +0 replaced by `0084e3a0` of the object at +0x54 when there is one
-/// and its answer differs (asked twice); the word at +4 set to `0084e3a0` of the object at
-/// +0x1c; the extra object at +0x58 writing itself and moving the data on by its size; last the
-/// float at +0x20, quieted through the x87.
-#[test]
 fn ls_save() {
     Diff::new(entry!(0x006b_48f0, loadsave::save_fixed_part(Ptr, u32)))
         .common()
@@ -18391,13 +18376,6 @@ fn ls_connections_size() {
         .run()
         .assert_same();
 }
-
-/// The connection arrays' save: each array's count first, then for the first two one word per
-/// element through the constructed local, filled by the element's `00690860` (the slot left as
-/// it is when that answers false), the word `0084e3a0` of the local's object; for the third, 0
-/// for a null element and the element's `0084e3a0` otherwise; every word fixed up in the local
-/// when the save flag is set.
-#[test]
 
 /// The connection arrays' save: each array's count first, then for the first two one word per
 /// element through the constructed local, filled by the element's `00690860` (the slot left as
