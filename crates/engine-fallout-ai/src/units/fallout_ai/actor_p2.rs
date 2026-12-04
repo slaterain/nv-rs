@@ -1276,7 +1276,7 @@ pub fn actor_get_sneak_height(e: &mut Engine, this: Ptr<Actor>, use_eye_level: b
 // Translated from 00885520 (decompiled, FalloutNV.exe 1.4.0.525)
 /// True when `threshold <= fn_00885560(point.z, cell)`: how far the actor
 /// would be submerged at the point's height, compared with a fraction.
-/// `point` points at a vector whose z (+8) is used.
+/// `point` points at a vector whose z (+8) is used (`FLD`/`FSTP`: a signalling NaN goes quiet).
 pub fn fn_00885520(
     e: &mut Engine,
     this: Ptr<Actor>,
@@ -1284,8 +1284,8 @@ pub fn fn_00885520(
     cell: Ptr,
     threshold: f32,
 ) -> bool {
-    let z = e.mem.f32(point.addr() + 8);
-    let depth = fn_00885560(e, this, z, cell);
+    let z = f32::from_bits(x87_quiet_bits(e.mem.u32(point.addr() + 8)));
+    let depth = e.call(0x0088_5560, &args![this, z, cell]).f32();
     threshold as f64 <= depth as f64
 }
 
@@ -3454,7 +3454,7 @@ fn update_controller_target(e: &mut Engine, f: &UpdateFrame) {
     };
     e.with_stack(4, |e, flag| {
         e.mem.set_u8(flag.addr(), power_attack as u8);
-        fn_0088b070(e, Ptr::new(target), flag);
+        e.call(0x0088_b070, &args![target, flag]);
     });
 }
 
@@ -3763,7 +3763,7 @@ fn update_position(e: &mut Engine, f: &UpdateFrame) {
         let node = e.call(SHADOW_SCENE_NODE, &args![0u32]).u32();
         e.call(SHADOW_SCENE_NODE_UPDATE_0XB5F080, &args![node, word]);
     }
-    fn_0088b020(e, 0);
+    e.call(0x0088_b020, &args![0u32]);
 }
 
 /// The rest of `Actor::Update` for an actor other than the player: the
@@ -3792,7 +3792,7 @@ fn swim_and_water(e: &mut Engine, f: &UpdateFrame) {
     let this = f.this;
     let position = e.call(POSITION_VECTOR_OF, &args![this]).u32();
     let z = e.mem.f32(position + 8);
-    let depth = fn_00885560(e, this, z, Ptr::new(f.cell));
+    let depth = e.call(0x0088_5560, &args![this, z, f.cell]).f32();
     let in_water = depth as f64 >= e.global::<f64>(WATER_THRESHOLD_A);
     let wading = depth as f64 >= e.global::<f64>(WATER_THRESHOLD_B);
     let deep = depth as f64 >= e.global::<f64>(WATER_THRESHOLD_C);
@@ -4042,7 +4042,7 @@ fn controller_mode_step(
         CONTROLLER_VALUE_OTHER
     };
     let value = e.global::<f32>(value_address);
-    fn_0088b110(e, Ptr::new(controller), value);
+    e.call(0x0088_b110, &args![controller, value]);
     if creature {
         creature_mode(e, f, in_water, wading);
     } else {
@@ -4086,7 +4086,7 @@ fn creature_mode(e: &mut Engine, f: &UpdateFrame, in_water: bool, wading: bool) 
         let limit = e.global::<f64>(WATER_THRESHOLD_A);
         let current = e.mem.f32(controller + 0x524);
         if (current as f64) < limit && in_water && !wading {
-            let base = fn_0088b130(e, Ptr::new(controller));
+            let base = e.call(0x0088_b130, &args![controller]).u32();
             let low = indexed_float(e, base, 2);
             let proxy = e.call(CHARACTER_PROXY_POSITION, &args![controller]).u32();
             let high = indexed_float(e, proxy, 2);
@@ -4273,7 +4273,7 @@ fn water_effects(e: &mut Engine, f: &UpdateFrame, in_water: bool, wading: bool, 
         e.vcall(f.process, PROCESS_VSLOT_0X760, &args![0.0f32]);
     }
     if !in_water || creature {
-        fn_0088b050(e, Ptr::new(PROCESS_LISTS), 0);
+        e.call(0x0088_b050, &args![PROCESS_LISTS, 0u32]);
         return;
     }
     if f.cell == 0 {
@@ -4335,7 +4335,10 @@ fn water_effects(e: &mut Engine, f: &UpdateFrame, in_water: bool, wading: bool, 
         .f64();
     let scaled = (step * amount as f64) as f32;
     if this.addr() == player {
-        fn_0088b050(e, Ptr::new(PROCESS_LISTS), (scaled as f64 > 0.0) as u8);
+        e.call(
+            0x0088_b050,
+            &args![PROCESS_LISTS, u32::from(scaled as f64 > 0.0)],
+        );
     }
     e.vcall(this.addr(), VSLOT_0X3AC, &args![0x36u32, scaled, 0u32]);
 }
@@ -4707,11 +4710,13 @@ pub fn fn_0088b4e0(e: &mut Engine, this: Ptr<Actor>) -> u32 {
 pub fn actor_restore_health(e: &mut Engine, this: Ptr<Actor>, amount: f32) {
     let flag = e.call(SIT_SLEEP_STATE_IS_NINE, &args![this]).u8() as u32;
     let base = e.call(HEALTH_BASE_VALUE, &args![this]).f32();
+    // `FMUL float`, `FADD float`, `FSTP`: the x87's products and sum (a NaN pair chooses as the
+    // x87 does).
     let rate = e
         .call(HEALTH_REGENERATION_FORMULA, &args![base, flag])
-        .f32();
-    let restored = (rate as f64 * amount as f64) as f32;
-    let mut bonus = 0.0f32;
+        .f64();
+    let restored = x87_store32(x87_mul(rate, x87_m32(amount.to_bits())));
+    let mut bonus = 0u32;
     if e.vcall(this.addr(), VSLOT_ACTOR_FLAG_0X360, &args![])
         .bool()
     {
@@ -4722,11 +4727,11 @@ pub fn actor_restore_health(e: &mut Engine, this: Ptr<Actor>, amount: f32) {
                 HANDLE_ENTRY_POINT,
                 &args![ENTRY_POINT_HEALTH_REGENERATION, player, local],
             );
-            e.mem.f32(local.addr())
+            e.mem.u32(local.addr())
         });
-        bonus = (bonus as f64 * amount as f64) as f32;
+        bonus = x87_store32(x87_mul(x87_load32(bonus), x87_m32(amount.to_bits())));
     }
-    let total = (restored as f64 + bonus as f64) as f32;
+    let total = x87_store32(x87_add(x87_load32(restored), x87_m32(bonus)));
     e.call(0x0088_b740, &args![this, RESTORED_VALUE_HEALTH, total]);
 }
 
@@ -4737,15 +4742,17 @@ pub fn actor_restore_health(e: &mut Engine, this: Ptr<Actor>, amount: f32) {
 /// negative, restores enough to bring it to one.
 pub fn actor_restore_fatigue(e: &mut Engine, this: Ptr<Actor>, amount: f32) {
     let endurance = e.call(ACTOR_GET_ENDURANCE, &args![this]).f32();
+    // `FMUL float`, `FADD float`, `FSTP`: the x87's product and sum (a NaN pair chooses as the x87
+    // does).
     let rate = e
         .call(FATIGUE_REGENERATION_FORMULA, &args![endurance])
-        .f32();
-    let restored = (rate as f64 * amount as f64) as f32;
-    let fatigue = e.call(GET_FATIGUE, &args![this]).f32();
+        .f64();
+    let restored = x87_store32(x87_mul(rate, x87_m32(amount.to_bits())));
+    let fatigue = x87_store32(e.call(GET_FATIGUE, &args![this]).f64());
     e.call(0x0088_b740, &args![this, RESTORED_VALUE_FATIGUE, restored]);
-    let after = (fatigue as f64 + restored as f64) as f32;
+    let after = x87_load32(x87_store32(x87_add(x87_load32(fatigue), x87_m32(restored))));
     let zero: f64 = e.global(DOUBLE_ZERO);
-    if (fatigue as f64) < zero && (after as f64) >= zero {
+    if x87_load32(fatigue) < zero && after >= zero {
         let owner = this.addr() + ACTOR_VALUE_OWNER_OFFSET;
         let current = e
             .vcall(
@@ -10257,6 +10264,18 @@ mod tests {
         assert!(!fn_00885520(&mut e, actor, point, Ptr::NULL, 0.75));
     }
 
+    #[test]
+    fn submersion_test_pushes_the_height_quieted() {
+        let mut e = engine();
+        let actor = new_actor(&mut e);
+        let depth = record(&mut e, 0x0088_5560, st0(0.5));
+        let point = Ptr::new(e.mem.alloc(12));
+        e.mem.set_u32(point.addr() + 8, 0x7f80_0001);
+        // `FLD`/`FSTP` onto the stack (0088552f): the signalling NaN arrives quiet.
+        assert!(fn_00885520(&mut e, actor, point, Ptr::NULL, 0.25));
+        assert_eq!(depth.borrow()[0][..3], [actor.addr(), 0x7fc0_0001, 0]);
+    }
+
     const WORLD_SPACE: u32 = 0xa000;
 
     /// Two actors in the same world space whose current package targets
@@ -12115,6 +12134,52 @@ mod tests {
         let (actor, applied) = fatigue_setup(&mut e, 1.0, -1.0);
         actor_restore_fatigue(&mut e, actor, 0.5);
         assert_eq!(applied.borrow().len(), 1);
+    }
+
+    #[test]
+    fn restore_health_multiplies_and_adds_as_the_x87() {
+        // The x87 keeps the NaN of the larger significand (`FMUL float`, `FADD float`); SSE would
+        // keep the first operand's.
+        let mut e = engine3();
+        let (actor, _, _) = health_setup(&mut e, true);
+        double(
+            &mut e,
+            HEALTH_REGENERATION_FORMULA,
+            st0(f32::from_bits(0x7fc0_0000)),
+        );
+        e.register(HANDLE_ENTRY_POINT, |e, a| {
+            e.mem.set_u32(a[2], 0x7fc0_0002);
+            Ret::default()
+        });
+        let restored = record(&mut e, 0x0088_b740, Ret::default());
+        actor_restore_health(&mut e, actor, f32::from_bits(0x7fc0_0001));
+        assert_eq!(restored.borrow()[0][2], 0x7fc0_0002);
+        let mut e = engine3();
+        let (actor, _, _) = health_setup(&mut e, false);
+        double(
+            &mut e,
+            HEALTH_REGENERATION_FORMULA,
+            st0(f32::from_bits(0x7fc0_0000)),
+        );
+        let restored = record(&mut e, 0x0088_b740, Ret::default());
+        actor_restore_health(&mut e, actor, f32::from_bits(0x7fc0_0001));
+        assert_eq!(restored.borrow()[0][2], 0x7fc0_0001);
+    }
+
+    #[test]
+    fn restore_fatigue_multiplies_as_the_x87() {
+        let mut e = engine3();
+        let (actor, _) = fatigue_setup(&mut e, -2.0, -1.0);
+        double(
+            &mut e,
+            FATIGUE_REGENERATION_FORMULA,
+            st0(f32::from_bits(0x7fc0_0000)),
+        );
+        let restored = record(&mut e, 0x0088_b740, Ret::default());
+        actor_restore_fatigue(&mut e, actor, f32::from_bits(0x7fc0_0001));
+        // A NaN fatigue step ends it after the first restore.
+        assert_eq!(restored.borrow().len(), 1);
+        assert_eq!(restored.borrow()[0][..3], [actor.addr(), 0x16, 0x7fc0_0001]);
     }
 
     fn action_point_setup(e: &mut Engine, flag: bool, blocked: u32) -> (Ptr<Actor>, CallRecord) {

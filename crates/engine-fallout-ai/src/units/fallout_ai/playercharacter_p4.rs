@@ -1010,14 +1010,15 @@ pub fn fn_00968690(e: &mut Engine, this: Ptr, result: Ptr, time: f32) -> Ptr {
 /// Shows the radiation level on the HUD: `HUDMainMenu::SetRadiationLevel` gets the process's
 /// `GetRadiationMagicDelta` (slot 0x75c) as the first float and its `GetRadiationDelta` (slot
 /// 0x76c) plus `GetRadiationWaterDelta` (slot 0x764) as the second: the sum is pushed first
-/// (00968786), the magic delta last (0096879a).
+/// (00968786), the magic delta last (0096879a). The sum is the x87's `FADD double` (0096877d):
+/// of two NaNs it keeps the larger significand.
 pub fn fn_00968730(e: &mut Engine, this: Ptr) {
     let first = typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, this));
     let second = typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, this));
     let third = typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, this));
     let water = e.vcall(second, 0x764, &args![]).f64();
     let delta = e.vcall(first, 0x76c, &args![]).f64();
-    let total = (delta + water) as f32;
+    let total = x87_quiet_bits(x87_store32(x87_add(delta, water)));
     let magic = e.vcall(third, 0x75c, &args![]).f32();
     e.call(SET_RADIATION_LEVEL, &args![magic, total]);
 }
@@ -3054,6 +3055,26 @@ mod tests {
         assert_eq!(
             calls(&e, SET_RADIATION_LEVEL),
             vec![vec![0.5f32.to_bits(), 3.5f32.to_bits()]]
+        );
+    }
+
+    #[test]
+    fn the_radiation_sum_keeps_the_x87s_nan() {
+        let mut e = engine();
+        let actor = e.mem.alloc(0x100);
+        let process = e.mem.alloc(0x10);
+        e.mem.set_u32(actor + 0x68, process);
+        // The water's delta a quiet NaN of significand 1, the rest's one of significand 0.
+        let (water, rest) = (0x7ff8_0000_2000_0000, 0x7ff8_0000_0000_0000);
+        slot(&mut e, process, 0x764, st0(f64::from_bits(water)));
+        slot(&mut e, process, 0x76c, st0(f64::from_bits(rest)));
+        slot(&mut e, process, 0x75c, st0(0.5));
+        e.call_log = Some(vec![]);
+        e.call(0x00968730, &args![actor]);
+        // `FADD double` (0096877d) keeps the larger significand, the water's.
+        assert_eq!(
+            calls(&e, SET_RADIATION_LEVEL),
+            vec![vec![0.5f32.to_bits(), 0x7fc0_0001]]
         );
     }
 

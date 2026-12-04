@@ -1336,7 +1336,9 @@ pub fn fn_0087f510(e: &mut Engine, this: Ptr<Actor>) -> u8 {
 /// `Actor::SwimsOnly` (Xbox PDB): true when `0087f370` is false, `0087f350` is
 /// true and `0087f390` is false.
 pub fn actor_swims_only(e: &mut Engine, this: Ptr<Actor>) -> bool {
-    !fn_0087f370(e, this) && fn_0087f350(e, this) && !fn_0087f390(e, this)
+    !e.call(0x0087_f370, &args![this]).bool()
+        && e.call(0x0087_f350, &args![this]).bool()
+        && !e.call(0x0087_f390, &args![this]).bool()
 }
 
 // Translated from 0087f5c0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1344,7 +1346,7 @@ pub fn actor_swims_only(e: &mut Engine, this: Ptr<Actor>) -> bool {
 /// otherwise whether the actor-value owner at `+0xa4` (virtual `+8`) gives a
 /// non-zero value for `0x35`.
 pub fn fn_0087f5c0(e: &mut Engine, this: Ptr<Actor>) -> bool {
-    if !e.vcall(this.addr(), 0x218, &args![]).bool() && actor_swims_only(e, this) {
+    if !e.vcall(this.addr(), 0x218, &args![]).bool() && e.call(0x0087_f570, &args![this]).bool() {
         return true;
     }
     e.vcall(this.addr() + 0xa4, 8, &args![0x35u32]).u32() != 0
@@ -1354,7 +1356,7 @@ pub fn fn_0087f5c0(e: &mut Engine, this: Ptr<Actor>) -> bool {
 /// False when the actor's virtual `+0x218` is false and it only swims, true
 /// otherwise.
 pub fn fn_0087f620(e: &mut Engine, this: Ptr<Actor>) -> bool {
-    e.vcall(this.addr(), 0x218, &args![]).bool() || !actor_swims_only(e, this)
+    e.vcall(this.addr(), 0x218, &args![]).bool() || !e.call(0x0087_f570, &args![this]).bool()
 }
 
 // ---------------------------------------------------------------------------
@@ -3015,7 +3017,7 @@ pub fn fn_00881830(e: &mut Engine, this: Ptr, delta: i32) {
 /// move is ordered through the pathing singleton or the actor's virtual `+0x2a8`.
 pub fn fn_00881860(e: &mut Engine, this: Ptr<Actor>, force: bool) -> bool {
     let blocked = !actor_can_move(e, this)
-        || actor_swims_only(e, this)
+        || e.call(0x0087_f570, &args![this]).bool()
         || e.vcall(this.addr(), 0x4b4, &args![]).bool();
     if blocked && !force {
         return false;
@@ -4415,7 +4417,7 @@ pub fn fn_008848c0(e: &mut Engine, this: Ptr, mask: u32) {
 pub fn fn_008848e0(e: &mut Engine, this: Ptr<Actor>) {
     let process = process_of(e, this);
     if process != 0 && e.call(0x0088_4920, &args![process]).bool() {
-        fn_00884940(e, Ptr::new(process), 0x4000);
+        e.call(0x0088_4940, &args![process, 0x4000u32]);
     }
 }
 
@@ -4430,7 +4432,7 @@ pub fn fn_00884920(e: &mut Engine, this: Ptr) -> bool {
 pub fn fn_00884940(e: &mut Engine, this: Ptr, mask: u32) {
     let block = e.mem.u32(this.addr() + 0x2c);
     if block != 0 {
-        fn_00884970(e, Ptr::new(block), mask);
+        e.call(0x0088_4970, &args![block, mask]);
     }
 }
 

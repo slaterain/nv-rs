@@ -14,15 +14,15 @@
 //!   mover (the VATS time for the VATS target, the animation's speed) and the creature's movement
 //!   sound.
 //! - `HighProcess::RandomlyPlaySpecialIdles` (`008dafd0`) with `Actor::IsEating` (`008a7870`), and
-//!   `HighProcess::CheckforNewPackage` (`008da670`) with `Actor::GetPackageSetAsPcurrent`
-//!   (`00881510`) and `MiddleHighProcess::ClearShootingAction` (`0092bf20`).
+//!   `HighProcess::CheckforNewPackage` (`008da670`) with `MiddleHighProcess::ClearShootingAction`
+//!   (`0092bf20`); `Actor::GetPackageSetAsPcurrent` (`00881510`) stays a call by address.
 //! - `Actor::CanUseIdle` (`008b2010`) with the form array's getter (`004d6170`), `Actor::IsAtPoint`
 //!   (`008b2f90`) with `Actor::GetHeight` (`008853a0`) and the process's cached height, and
-//!   `HighProcess::RemoveDetectionActor` (`008f66e0`) with the list's removal by value
-//!   (`00905330`).
-//! - One-load getters and setters the per-frame code asks: the pathing tests, the current weapon,
-//!   the fade state, the process flag byte, the modifier, the dialogue target, the package target,
-//!   the base form's creature flag, the player's 3D and the controller's float.
+//!   `HighProcess::RemoveDetectionActor` (`008f66e0`); the list's removal by value (`00905330`)
+//!   stays a call by address.
+//! - One-load getters and setters the per-frame code asks: the havok mask's bit 0, the pathing
+//!   test, the current weapon, the fade state, the process flag byte's setters, the player's 3D,
+//!   the process's byte +0x3d8 and the cached height.
 //!
 //! **Native.** Between these and the AI family's other functions the calls are typed calls; the
 //! other families' typed functions are typed calls too (the leaves, the extra data, the forms, the
@@ -400,7 +400,8 @@ const WHO_DETECTS_ME: u32 = 0x260;
 /// `HighProcess::RemoveDetectionActor` (Xbox PDB; `RET 8`): removes (and frees, `00401030`) every
 /// detection state of `actor` from the list `which` names: 0 the detected actors, 1 the actors who
 /// detect me, 3 both (the first, then the second once the first runs out). A removal after the
-/// head goes through the list's removal by value (`00905330`) with the state in a stack word, at the head through `0063f7b0`.
+/// head goes through the list's removal by value (`00905330`) with the state in a stack word, at
+/// the head through `0063f7b0`.
 pub fn remove_detection_actor(e: &mut Engine, this: Ptr, actor: u32, which: i32) {
     let process = this.addr();
     let mut node = 0;

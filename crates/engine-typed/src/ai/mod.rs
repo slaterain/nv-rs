@@ -15,12 +15,18 @@
 //!   one-load getters and setters they ask, the target notice after a 3D update, the muzzle
 //!   flashes (each flash's update, position and firing, the process lists' own),
 //!   `Actor::GetFireNode`, the ragdoll controller's flag and an explosion's 3D step.
+//! - [`actor_steps`]: what `Actor::Update` asks each frame (the process's cached flags' clear, the
+//!   one-store setters, the anim action and its attack and block tests, `Actor::SetBlock`,
+//!   `HighProcess::SetActorsAnimation`, the swimming tests, the water's depth, the player's
+//!   radiation step and combat bytes, the dialogue test against the player) and the small getters
+//!   the per-frame AI asks most beside it.
 //! - [`actor_update`]: the high-process actors' per-frame update's callees (the P1 stage): the AI task
 //!   manager's test of the running thread, `Actor::UpdateMagic`, the timed update of an actor that
 //!   is not the player (the mover's elapsed time and the creature's movement sound),
 //!   `HighProcess::RandomlyPlaySpecialIdles` and `CheckforNewPackage`, `Actor::CanUseIdle`,
-//!   `IsAtPoint`, `GetHeight` and `IsEating`, `HighProcess::RemoveDetectionActor` with the list's
-//!   removal, and the one-load getters and setters those and `HighProcess::Update` ask.
+//!   `IsAtPoint`, `GetHeight` and `IsEating`, `HighProcess::RemoveDetectionActor` (the list's
+//!   removal stays a call by address), and the one-load getters and setters those and
+//!   `HighProcess::Update` ask.
 //! - [`actor_package`]: `ActorPackage` (its Xbox PDB source unit): the package record a process
 //!   holds (the current one is embedded in every process): its clear, its start from a package,
 //!   its move, its reference count, its save and load (the save/load game's and a buffer's) and
@@ -90,6 +96,7 @@ use engine_core::{entry, AbiFn};
 pub mod actor_frame;
 pub mod actor_package;
 pub mod actor_step;
+pub mod actor_steps;
 pub mod actor_update;
 pub mod base_process;
 pub mod low_process;
@@ -535,5 +542,40 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0088_b660, actor_update::restore_action_points(Ptr, f32)),
         entry!(0x008c_3c40, actor_update::update_magic(Ptr, bool, bool)),
         entry!(0x008b_3230, actor_update::timed_update(Ptr, f32)),
+        entry!(0x0088_4970, actor_steps::clear_cached_flags(Ptr, u32)),
+        entry!(0x0088_4940, actor_steps::clear_process_cached_flags(Ptr, u32)),
+        entry!(0x0088_b020, actor_steps::set_global_flag(u8)),
+        entry!(0x0088_b050, actor_steps::set_byte_15d(Ptr, u8)),
+        entry!(0x0088_b070, actor_steps::set_byte_69(Ptr, Ptr)),
+        entry!(0x0088_b110, actor_steps::set_float_560(Ptr, f32)),
+        entry!(0x0088_b130, actor_steps::block_570(Ptr) -> u32),
+        entry!(0x0088_b0f0, actor_steps::float_548(Ptr) -> f32),
+        entry!(0x008b_bdb0, actor_steps::reset_floats_178(Ptr)),
+        entry!(0x008b_ffa0, actor_steps::word_228(Ptr) -> u32),
+        entry!(0x008d_85e0, actor_steps::word_15c(Ptr) -> u32),
+        entry!(0x005c_e8f0, actor_steps::byte_125(Ptr) -> u8),
+        entry!(0x0095_3c50, actor_steps::player_in_combat(Ptr, u32) -> u8),
+        entry!(0x008a_7570, actor_steps::anim_action(Ptr) -> i32),
+        entry!(0x0089_4900, actor_steps::is_attacking(Ptr) -> bool),
+        entry!(0x0089_4d60, actor_steps::is_blocking(Ptr) -> bool),
+        entry!(0x0089_4cc0, actor_steps::set_block(Ptr, u8) -> bool),
+        entry!(0x008b_3a80, actor_steps::mover_slot_8(Ptr, u32) -> u32),
+        entry!(0x008d_a950, actor_steps::set_actors_animation(Ptr, Ptr, i32, u8)),
+        entry!(0x0087_f370, actor_steps::base_flag_40(Ptr) -> bool),
+        entry!(0x0087_f350, actor_steps::base_flag_10(Ptr) -> bool),
+        entry!(0x0087_f570, actor_steps::swims_only(Ptr) -> bool),
+        entry!(0x0087_f5c0, actor_steps::swims_or_value_35(Ptr) -> bool),
+        entry!(0x0087_f620, actor_steps::walks(Ptr) -> bool),
+        entry!(0x0088_5560, actor_steps::water_depth(Ptr, f32, Ptr) -> f32),
+        entry!(0x0088_5520, actor_steps::is_under_water(Ptr, Ptr, Ptr, f32) -> bool),
+        entry!(0x008a_7a40, actor_steps::package_is_1d(Ptr) -> bool),
+        entry!(0x0096_8730, actor_steps::radiation_step(Ptr)),
+        entry!(0x0095_49a0, actor_steps::would_talk_to_player(Ptr, Ptr) -> bool),
+        entry!(0x0093_acb0, actor_steps::value_with_bonuses(Ptr, u32) -> f32),
+        entry!(0x008b_6800, actor_steps::count_at_20(Ptr) -> u32),
+        entry!(0x008b_e4f0, actor_steps::value_above_zero(Ptr) -> bool),
+        entry!(0x0088_0660, actor_steps::modifier_value(Ptr, u8, u32) -> f32),
+        entry!(0x008c_4090, actor_steps::target_process_slot_3b8(Ptr) -> u32),
+        entry!(0x008c_4420, actor_steps::caster_process_slot_3c8(Ptr) -> u32),
     ]
 }
