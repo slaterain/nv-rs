@@ -8,9 +8,11 @@
 //! active range, slot +0xc0, writes the range its vtable holds), its weights and update times, and
 //! its accumulation item (last time, last value, delta, reference frame) from the case; controller
 //! sequences with their items, tags, notes, owner (active set and note listener) and partner; the
-//! exe's constants. What stands in (on both sides): the C runtime's square root (by address),
-//! `FindCorrespondingMorphFrame`, `NiTSet::Realloc`, a sequence's `Deactivate`, the listener's
-//! handlers. Everything else runs: translated on one side, native on the other.
+//! exe's constants. What stands in (on both sides): the C runtime's square root and `_CIfmod` (by
+//! address), `fabs`'s NaN and exception paths (`00ed5837`, `00ed588c`), `InterlockedIncrement` and
+//! `InterlockedDecrement`, `FindCorrespondingMorphFrame`, `NiTSet::Realloc`, a sequence's
+//! `Deactivate`, the listener's handlers. Everything else runs: translated on one side, native on
+//! the other.
 //!
 //! The maths is native at the running thread's precision (`f32` on main, `f64` on the AI threads),
 //! so each comparison runs twice ([`on_both`]): under the other threads' control word with the
@@ -40,7 +42,7 @@ const THIRD: u32 = 0x3eaa_aaab;
 const QUARTER: u32 = 0x3e80_0000;
 const MINUS_ONE: u32 = 0xbf80_0000;
 const SIGN: u32 = 0x8000_0000;
-/// `-FLT_MAX`, the unset marker; a quiet NaN.
+/// `-FLT_MAX`, the unset marker (a finite float).
 const LOWEST: u32 = 0xff7f_ffff;
 const NAN: u32 = 0x7fc0_0000;
 
@@ -350,7 +352,8 @@ fn float(case: &Case, f: usize, k: usize) -> u32 {
 
 /// A transform's eight words from the floats at `f` (starting at float `k`), each part unset
 /// (`-FLT_MAX` in its tested float) by the bits of `unset`: 1 the translation, 2 the rotation, 4
-/// the scale; 8 a NaN in the rotation's tested float instead.
+/// the scale; 8, 16 and 32 a NaN in the rotation's, the translation's and the scale's tested float
+/// instead (a NaN counts as set: each compare is unordered).
 fn transform_words(case: &Case, f: usize, k: usize, unset: u32) -> [u32; 8] {
     let mut t: [u32; 8] = std::array::from_fn(|i| float(case, f, k + i));
     if unset & 1 != 0 {
@@ -364,6 +367,12 @@ fn transform_words(case: &Case, f: usize, k: usize, unset: u32) -> [u32; 8] {
     }
     if unset & 8 != 0 {
         t[4] = NAN;
+    }
+    if unset & 16 != 0 {
+        t[0] = NAN;
+    }
+    if unset & 32 != 0 {
+        t[7] = NAN;
     }
     t
 }
@@ -507,7 +516,7 @@ fn anim8_transform_construct() {
 
 /// The transform getters and tests on a transform of the case's floats with its parts unset by
 /// the first word.
-const UNSET: Input = Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+const UNSET: Input = Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 16, 32, 48, 0x3a]);
 
 #[test]
 fn anim8_transform_translate_valid() {
@@ -755,9 +764,11 @@ fn child(e: &mut Engine, gave: u32, t: [u32; 8], begin: u32, end: u32) -> u32 {
 
 /// The shape of an accumulation interpolator: the interpolator count, the flags (bit 0: manager
 /// controlled), the reset mark, which items have no interpolator (bit `i`), the single index, the
-/// accumulated transform's unset parts, the items' last values' and deltas' unset parts, how the
-/// items' last times stand to the time (0 equal, 1 before, 2 after), which children give nothing
-/// (bit `i`), the weights' pattern.
+/// accumulated transform's unset parts, the items' last values' and deltas' unset parts (four bits
+/// an item; then from bit 12 two bits an item: a NaN translation, a NaN scale; bit 18: every
+/// item's rotation a fixed one, each orthogonal to the sum of those before it), how the items'
+/// last times stand to the time (0 equal, 1 before, 2 after), which children give nothing (bit
+/// `i`), the weights' pattern.
 struct Shape {
     count: u32,
     flags: u32,
@@ -771,13 +782,25 @@ struct Shape {
     weights: u32,
 }
 
-/// The weights of the items by pattern: plain; one at 0; one below 1e-5; a NaN; all equal.
-const WEIGHTS: [[u32; 3]; 5] = [
+/// The weights of the items by pattern: plain; one at 0; one equal to 1e-5 (the float at
+/// `010718c0`: a tie, so it does not count); a NaN; all equal; inexact normalized weights (0.3,
+/// 0.45, 0.25, and 1/3, 2/3, 0), where a weighted part rounded before its sum shows.
+const WEIGHTS: [[u32; 3]; 7] = [
     [HALF, QUARTER, 0x3f40_0000],
     [HALF, 0, QUARTER],
     [0x3727_c5ac, HALF, QUARTER],
     [HALF, NAN, QUARTER],
     [THIRD, THIRD, THIRD],
+    [0x3e99_999a, 0x3ee6_6666, QUARTER],
+    [THIRD, 0x3f2a_aaab, 0],
+];
+
+/// The fixed rotations of the orthogonal shape (`w x y z`): each orthogonal to the sum of those
+/// before it, the third with negative zeros, so the blend's dot products are +0 and -0.
+const ORTHOGONAL: [[u32; 4]; 3] = [
+    [ONE, 0, 0, 0],
+    [0, ONE, 0, 0],
+    [SIGN, SIGN, MINUS_ONE, SIGN],
 ];
 
 /// An accumulation blend interpolator (0x58 bytes) of `shape`, its floats from the case at `f`; the
@@ -804,10 +827,17 @@ fn accum_interpolator(e: &mut Engine, case: &Case, f: usize, s: &Shape) -> u32 {
         let item = items + 0x18 * i;
         let k = 3 * i as usize;
         let unset_last = (s.parts >> (4 * i)) & 0xf;
+        let nans = ((s.parts >> (12 + 2 * i)) & 3) << 4;
+        let orthogonal = |mut t: [u32; 8]| {
+            if s.parts & 0x4_0000 != 0 {
+                t[3..7].copy_from_slice(&ORTHOGONAL[i as usize]);
+            }
+            t
+        };
         let gave = u32::from(s.silent >> i & 1 == 0);
         // Each child's transforms: the case's floats with its own parts unset; its range around
         // the time.
-        let t = transform_words(case, f, k + 1, unset_last >> 1);
+        let t = transform_words(case, f, k + 1, (unset_last >> 1) | nans);
         let begin = in_play((f32::from_bits(time) - 1.0).to_bits());
         let end = in_play((f32::from_bits(time) + 1.0).to_bits());
         // The single item always has an interpolator (the exe's single store calls it).
@@ -816,7 +846,7 @@ fn accum_interpolator(e: &mut Engine, case: &Case, f: usize, s: &Shape) -> u32 {
         } else {
             child(e, gave, t, begin, end)
         };
-        let weight = WEIGHTS[s.weights as usize % 5][i as usize];
+        let weight = WEIGHTS[s.weights as usize % 7][i as usize];
         words(
             e,
             item,
@@ -829,9 +859,9 @@ fn accum_interpolator(e: &mut Engine, case: &Case, f: usize, s: &Shape) -> u32 {
             _ => in_play((f32::from_bits(time) + 0.5).to_bits()),
         };
         e.mem.set_u32(accum, last);
-        let value = transform_words(case, f, k + 3, unset_last);
+        let value = orthogonal(transform_words(case, f, k + 3, unset_last | nans));
         words(e, accum + 4, &value);
-        let delta = transform_words(case, f, k + 5, unset_last >> 2);
+        let delta = orthogonal(transform_words(case, f, k + 5, (unset_last >> 2) | nans));
         words(e, accum + 0x24, &delta);
         let frame: [u32; 9] = std::array::from_fn(|j| float(case, f, k + 7 + j));
         words(e, accum + 0x44, &frame);
@@ -851,10 +881,10 @@ const ACCUM_WORDS: [Input; 10] = [
     Input::Of(&[0, 2, 1, 7]),
     Input::Of(&[0, 1, 2]),
     Input::Of(&[0, 7, 2, 1, 4]),
-    Input::Of(&[0, 0x777, 0x123, 0x757, 0x244]),
+    Input::Of(&[0, 0x777, 0x123, 0x757, 0x244, 0x1_9000, 0x2_6244, 0x4_0000]),
     Input::Of(&[1, 0, 2]),
     Input::Of(&[0, 1, 6]),
-    Input::Of(&[0, 1, 2, 3, 4]),
+    Input::Of(&[0, 1, 2, 3, 4, 5, 6]),
 ];
 
 fn shape(case: &Case) -> Shape {
@@ -961,6 +991,20 @@ fn anim8_accum_item_step() {
     });
 }
 
+/// A float with its exponent set to 1..2 (sign and mantissa kept); zeros, NaNs, infinities and
+/// the unset marker as they come.
+fn one_range(bits: u32) -> u32 {
+    let exponent = (bits >> 23) & 0xff;
+    if bits == LOWEST || exponent == 0xff || bits & 0x7fff_ffff == 0 {
+        bits
+    } else {
+        (bits & 0x807f_ffff) | (127 << 23)
+    }
+}
+
+/// The blend of several with the items' last values and deltas in one exponent range (on both
+/// control words), so their weighted parts meet in the sums: a part rounded before its sum, or
+/// not, shows in the sum's float.
 #[test]
 fn anim8_accum_blend() {
     on_both(|word| {
@@ -969,6 +1013,18 @@ fn anim8_accum_blend() {
             accum::blend(Ptr<_>, u32, u32, Ptr<_>) -> bool
         ))
         .accum()
+        .setup(|e, case| {
+            let w = accum_case(e, case);
+            let accums = e.mem.u32(w[0] + 0x50);
+            for i in 0..3u32 {
+                for k in 0..16u32 {
+                    let at = accums + 0x68 * i + 4 + 4 * k;
+                    let b = e.mem.u32(at);
+                    e.mem.set_u32(at, one_range(b));
+                }
+            }
+            w
+        })
         .control_words(&[word])
         .run()
         .assert_same();
@@ -1150,7 +1206,9 @@ fn sequence(e: &mut Engine, case: &Case, f: usize, w: [u32; 4], tags: u32, partn
         1 => (LOWEST, LOWEST, near(0.25), LOWEST),
         2 => (float(case, f, 3), near(0.25), near(-0.25), near(0.75)),
         3 => (float(case, f, 3), near(-0.5), near(-0.25), LOWEST),
-        _ => (float(case, f, 3), time, time, LOWEST),
+        4 => (float(case, f, 3), time, time, LOWEST),
+        // Both after the time: the ease holds the time at its start.
+        _ => (float(case, f, 3), near(0.25), near(0.75), LOWEST),
     };
     words(
         e,
@@ -1195,7 +1253,7 @@ fn sequence(e: &mut Engine, case: &Case, f: usize, w: [u32; 4], tags: u32, partn
 /// index, the tags, the partner (none, in step, behind), the update flag.
 const SEQUENCE_WORDS: [Input; 7] = [
     Input::Of(&[3, 0, 1, 2, 4, 5, 6, 7]),
-    Input::Of(&[0, 1, 2, 3, 4]),
+    Input::Of(&[0, 1, 2, 3, 4, 5]),
     Input::Of(&[3, 0, 1, 4]),
     Input::Of(&[0, 1, 2, 3]),
     Input::Of(&[0x0001_0200, 0x0000_8003, 0x0080_0102, 0x0202_0202]),

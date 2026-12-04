@@ -107,10 +107,12 @@ pub fn set_phase(e: &mut Engine, this: Ptr, phase: f32, update_controllers: u8) 
                     tags.wrapping_add(i.wrapping_mul(ID_TAG_SIZE))
                         .wrapping_add(ID_TAG_CONTROLLER_TYPE),
                 );
-                let transform = handle != 0
-                    && e.mem.u8(handle.wrapping_add(2)) == b'T'
-                    && e.mem.u8(handle.wrapping_add(7)) == b'f';
-                if handle != e.mem.u32(EMPTY_FIXED_STRING) && !transform {
+                // The empty string's handle first (`00a328e9`): its bytes are not read.
+                if handle != e.mem.u32(EMPTY_FIXED_STRING)
+                    && !(handle != 0
+                        && e.mem.u8(handle.wrapping_add(2)) == b'T'
+                        && e.mem.u8(handle.wrapping_add(7)) == b'f')
+                {
                     e.mem
                         .set_u32(controller.wrapping_add(CONTROLLER_PHASE), phase_word);
                 }
