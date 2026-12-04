@@ -13310,9 +13310,8 @@ mod tests {
     fn fn_0093acb0_keeps_the_x87s_nan() {
         let mut e = engine();
         let (_, owner) = base_owner(&mut e, 0, f32::from_bits(0x7fc0_0000), 0.0);
-        let first = f64::from_bits(0x7ff8_0000_2000_0000);
-        e.register(0x0094_c3d0, move |_, a| {
-            float([first, 0.5, 0.125][a[1] as usize])
+        e.register(0x0094_c3d0, |_, a| {
+            float([f64::from_bits(0x7ff8_0000_2000_0000), 0.5, 0.125][a[1] as usize])
         });
         // `FADD double` (0093ace1): of two quiet NaNs the larger significand, the first part's.
         let result = e.call(0x0093_acb0, &args![owner, 5u32]).f32();
