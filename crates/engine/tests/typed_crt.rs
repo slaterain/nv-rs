@@ -11,7 +11,7 @@
 use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
-use engine_typed::crt::{self, crt_a, crt_b, crt_c, crt_d, crt_e, math, mem, string};
+use engine_typed::crt::{self, crt_a, crt_b, crt_c, crt_e, math, mem, string};
 
 /// The most calls one run makes here is a few dozen.
 const MAX_CALLS: usize = 2_000;
@@ -162,13 +162,8 @@ fn world(e: &mut Engine) {
             ..Ret::default()
         }
     });
-    // `__decode_pointer` (it reads the thread's slots through the kernel): no handler. And
     // `__invoke_watson`, which the invalid-parameter report ends in without a handler (it ends the
     // process): logged instead.
-    e.register(0x00ed_0f92, |e, a| {
-        log(e, 0x0f92, a[0]);
-        ret(0)
-    });
     e.register(0x00ec_7b08, |e, a| {
         log(e, 0x7b08, a[0]);
         ret(0)
@@ -178,6 +173,13 @@ fn world(e: &mut Engine) {
     e.register(0x00ec_a6de, |e, a| locale_stand_in(e, 0xa6de, a));
     e.register(0x00ec_680f, |e, a| locale_stand_in(e, 0x680f, a));
     e.register(0x00ec_7dce, |e, a| locale_stand_in(e, 0x7dce, a));
+    // The pointer-encoding chain's imports: no TLS value, so `__encode_pointer` and
+    // `__decode_pointer` fall through to `KERNEL32.DLL`'s, answered as the identity.
+    e.register(0x00fd_f044, |_, _| ret(0));
+    e.register(0x00fd_f198, |_, _| ret(0x5000));
+    e.register(0x00fd_f0ac, |_, _| ret(0x6000));
+    e.register(0x00fd_f104, |_, _| ret(0));
+    e.register(0x6000, |_, a| ret(a[0]));
 }
 
 /// The globals a case sets: the math-error switch, `_matherr`'s skip, the two SSE2 switches and
@@ -1545,11 +1547,50 @@ fn memset_high() {
 fn crte_world(e: &mut Engine) {
     world(e);
     e.map(0x010e_0000, 0x2_0000);
+    // The logarithms' denormal scales: a power of two, or a denormal argument would scale to
+    // zero and stay a denormal for good.
+    e.mem.set_u64(0x010f_c600, 0x4330_0000_0000_0000);
+    e.mem.set_u64(0x010f_d410, 0x4330_0000_0000_0000);
     e.register(0x00fd_f044, |_, _| ret(0));
     e.register(0x00fd_f198, |_, _| ret(0x5000));
     e.register(0x00fd_f0ac, |_, _| ret(0x6000));
     e.register(0x00fd_f104, |_, _| ret(0));
     e.register(0x6000, |_, a| ret(a[0]));
+}
+
+/// `atan2`'s descriptor (`011c26a0`) and handler table, and the `FXAM` class table, as the exe has
+/// them.
+fn crte_atan2_descriptor(e: &mut Engine) {
+    let at = 0x011c_26a0;
+    e.mem.write(at, b"\x05atan2");
+    e.mem.write(at + 0xd, &[2, 0x10]);
+    for (i, target) in [
+        0x00ed_7cbcu32,
+        0x00ed_7d38,
+        0x00ed_268f,
+        0x00ed_7d15,
+        0x00ed_7d15,
+        0x00ed_7d15,
+        0x00ed_268f,
+        0x00ed_7d15,
+        0x00ed_268d,
+        0x00ed_268d,
+        0x00ed_26b7,
+        0x00ed_268d,
+        0x00ed_7d38,
+        0x00ed_7d38,
+        0x00ed_268f,
+        0x00ed_26f6,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        e.mem.set_u32(at + 0x10 + 4 * i as u32, target);
+    }
+    e.mem.write(
+        0x011c_1d1c,
+        &[8, 4, 8, 8, 8, 4, 8, 8, 0, 4, 0xc, 8, 0, 4, 0xc, 8],
+    );
 }
 
 #[test]
@@ -1636,6 +1677,7 @@ fn crte_atan2() {
         .float_sweep(FLOAT_SWEEP)
         .setup(|e, case| {
             crte_world(e);
+            crte_atan2_descriptor(e);
             words(case.f64(0))
                 .into_iter()
                 .chain(words(case.f64(1)))
@@ -1645,10 +1687,18 @@ fn crte_atan2() {
         .assert_same();
 }
 
+/// The translation of `__initp_eh_hooks` with `__encode_pointer` called in place, as the typed
+/// version's call to the family's native member does.
+fn crte_initp_eh_hooks_reference(e: &mut Engine, _unused: u32) {
+    let encoded = engine_core::units::crt::encode_pointer(e, 0x00ed_14b4);
+    e.mem.set_u32(0x0126_fe10, encoded);
+}
+
 #[test]
 fn crte_initp_eh_hooks() {
     Diff::new(entry!(0x00ed_1538, crt_e::initp_eh_hooks(u32)))
         .common()
+        .translation(entry!(0x00ed_1538, crte_initp_eh_hooks_reference(u32)).1)
         .translation_calls_plainly(&[0x00ed_0f17])
         .inputs(&[Input::Of(&[0])])
         .setup(|e, _| {
@@ -1678,7 +1728,6 @@ fn crte_fileno() {
 fn crte_freea() {
     Diff::new(entry!(0x00ec_8e14, crt_e::freea(u32)))
         .common()
-        .translation_calls_plainly(&[0x00ecd291])
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, case| {
             crte_world(e);
@@ -1715,6 +1764,10 @@ fn crtd_world(e: &mut Engine) {
     for page in CRTD_PAGES {
         e.map(*page, 0x1000);
     }
+    // The logarithms' denormal scales: a power of two, or a denormal argument would scale to
+    // zero and stay a denormal for good.
+    e.mem.set_u64(0x010f_c600, 0x4330_0000_0000_0000);
+    e.mem.set_u64(0x010f_d410, 0x4330_0000_0000_0000);
 }
 
 /// A setup from a function of the case: [`crtd_world`], the globals from the case's last word, the
@@ -1843,9 +1896,9 @@ fn crtd_fmod() {
         .float_sweep(FLOAT_SWEEP)
         .setup(crtd_with(|e, case| {
             crtd_fmod_descriptor(e);
-            let mut words = words(case.f64(0));
-            words.extend(words(case.f64(1)));
-            words
+            let mut input = words(case.f64(0)).to_vec();
+            input.extend(words(case.f64(1)));
+            input
         }))
         .run()
         .assert_same();
@@ -2065,10 +2118,15 @@ fn crta_empty_init_pointer() {
         .assert_same();
 }
 
+fn crta_encoded_null_reference(e: &mut Engine) -> u32 {
+    engine_core::units::crt::encode_pointer(e, 0)
+}
+
 #[test]
 fn crta_encoded_null() {
     Diff::new(entry!(0x00ed_0f89, crt_a::encoded_null() -> u32))
         .common()
+        .translation(entry!(0x00ed_0f89, crta_encoded_null_reference() -> u32).1)
         .translation_calls_plainly(&[0x00ed_0f17])
         .inputs(&[])
         .setup(|e, _| {
@@ -2327,6 +2385,7 @@ const DOS_ERRORS: &[u32] = &[
 fn crtc_dosmaperr() {
     Diff::new(entry!(0x00ec_8609, crt_c::dosmaperr(u32)))
         .common()
+        .translation_calls_plainly(&[0x00ec_85f6, 0x00ec_85a1, 0x00ec_85e3])
         .inputs(&[Input::Of(DOS_ERRORS), Input::Of(&[0])])
         .setup(with(|e, case| {
             // The first three `errtable` pairs, so a code can match the table.

@@ -2075,7 +2075,7 @@ pub fn freea(e: &mut Engine, buffer: u32) {
     if buffer != 0 {
         let block = buffer - 8;
         if e.mem.u32(block) == 0xdddd {
-            free(e, Ptr::new(block));
+            e.call(FREE_CRT, &args![Ptr::<()>::new(block)]);
         }
     }
 }
