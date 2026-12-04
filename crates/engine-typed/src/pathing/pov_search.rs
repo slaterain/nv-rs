@@ -679,7 +679,7 @@ pub fn arc_cost(
     with_frame(e, 0x54, &words, |e, ebp| {
         let circle = ebp - 0x10;
         let radius = e.mem.u32(pov + 0x10);
-        super::pov::sphere_new(
+        super::pov::sphere_new_plain(
             e,
             Ptr::new(circle),
             Ptr::new(pov + 4),
@@ -694,7 +694,7 @@ pub fn arc_cost(
         first_blocking_pov(e, this, ebp + 8, exclude, |e, other| {
             let other_circle = ebp - 0x38;
             let radius = e.mem.u32(other + 0x10);
-            super::pov::sphere_new(
+            super::pov::sphere_new_plain(
                 e,
                 Ptr::new(other_circle),
                 Ptr::new(other + 4),

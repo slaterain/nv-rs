@@ -1074,7 +1074,6 @@ const PLAIN: &[(u32, &[u32])] = &[
     (0x0069_6c30, &[]),
     (0x0069_6c60, &[]),
     (0x0069_0860, &[0x0069_0890]),
-    (0x0069_0e90, &[0x0068_f1d0, 0x0068_f2c0]),
     (0x0069_f920, &[0x006a_1920]),
     (0x006c_d1f0, &[0x006a_1920]),
     (0x006c_b480, &[0x006c_f180]),
@@ -1111,7 +1110,6 @@ const PLAIN: &[(u32, &[u32])] = &[
     (0x0068_ed30, &[0x0068_ed70]),
     // The constructor's translation reaches the holder set-up `006918c0` plainly; the typed one
     // `e.call`s it (not yet native).
-    (0x0068_eb80, &[0x0069_18c0]),
     (
         0x0068_f340,
         &[
@@ -1125,16 +1123,7 @@ const PLAIN: &[(u32, &[u32])] = &[
     ),
     (
         0x0068_f6d0,
-        &[
-            0x0068_f1d0,
-            0x0068_f200,
-            0x0068_f2c0,
-            0x0068_f230,
-            0x0069_0800,
-            0x0069_0830,
-            0x0069_08f0,
-            0x0069_0890,
-        ],
+        &[0x0068_f200, 0x0068_f230, 0x0069_0800, 0x0069_08f0],
     ),
     (0x0069_10a0, &[0x0069_1140, 0x0069_1820]),
     (0x0069_11f0, &[0x0069_1210]),
@@ -1145,7 +1134,6 @@ const PLAIN: &[(u32, &[u32])] = &[
     (0x0069_1590, &[0x0069_15d0]),
     (0x0069_1640, &[0x0069_1750]),
     (0x0069_1660, &[0x0069_1750]),
-    (0x0069_16f0, &[0x0069_18c0]),
 ];
 
 trait Common {
@@ -6916,6 +6904,12 @@ fn los_request(e: &mut Engine, data: u32, size: u32) -> u32 {
 /// `01013d84` holds the constructor's ignore radius (500.0).
 fn los_request_stubs(e: &mut Engine) {
     for a in [
+        0x006e_2420,
+        0x006e_26a0,
+        0x006e_2620,
+        0x006e_2750,
+        0x006e_3230,
+        0x006e_34f0,
         0x0063_3c90,
         0x0055_9a40,
         0x0045_cec0,
@@ -6940,11 +6934,15 @@ fn los_request_stubs(e: &mut Engine) {
     e.mem.set_u32(0x0101_3d84, 500.0f32.to_bits());
 }
 
+fn los_common(d: Diff) -> Diff {
+    d.family(&leaf::LEAVES)
+        .goes_by_address(&[0x006e_58d0, 0x006a_b150, 0x006e_5a40, 0x006a_7af0])
+}
+
 #[test]
 fn los_request_new() {
     Diff::new(entry!(0x006e_57e0, los_request::new(Ptr<_>) -> Ptr<_>))
-        .family(&pathing::PATHING)
-        .family(&leaf::LEAVES)
+        .by(los_common)
         .inputs(&[Input::Word])
         .setup(|e, case| {
             los_request_stubs(e);
@@ -6977,8 +6975,7 @@ fn los_request_scalar_deleting_destructor() {
 #[test]
 fn los_request_destructor() {
     Diff::new(entry!(0x006e_58d0, los_request::destructor(Ptr<_>)))
-        .family(&pathing::PATHING)
-        .family(&leaf::LEAVES)
+        .by(los_common)
         .inputs(&[Input::Flag])
         .setup(|e, _| {
             los_request_stubs(e);
@@ -7039,8 +7036,7 @@ fn los_request_set_search_center() {
 #[test]
 fn los_request_copy_to() {
     Diff::new(entry!(0x006e_5a80, los_request::copy_to(Ptr<_>, Ptr<_>)))
-        .family(&pathing::PATHING)
-        .family(&leaf::LEAVES)
+        .by(los_common)
         .inputs(&[Input::Word, Input::Word, Input::Word, Input::Word])
         .setup(|e, case| {
             los_request_stubs(e);
@@ -7057,8 +7053,7 @@ fn los_request_copy_to() {
 #[test]
 fn los_request_save_game() {
     Diff::new(entry!(0x006e_5b20, los_request::save_game(Ptr<_>, Ptr)))
-        .family(&pathing::PATHING)
-        .family(&leaf::LEAVES)
+        .by(los_common)
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, case| {
             los_request_stubs(e);
@@ -7074,8 +7069,7 @@ fn los_request_save_game() {
 #[test]
 fn los_request_load_game() {
     Diff::new(entry!(0x006e_5c00, los_request::load_game(Ptr<_>, Ptr)))
-        .family(&pathing::PATHING)
-        .family(&leaf::LEAVES)
+        .by(los_common)
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, case| {
             los_request_stubs(e);
@@ -26684,6 +26678,7 @@ fn infos_scrap_array_dtor_body() {
 fn infos_astar_ctor() {
     Diff::new(entry!(0x006b_8d90, info_search::astar_ctor(Ptr) -> Ptr))
         .common()
+        .goes_by_address(&[0x0040_3d30])
         .plain(0x006b_8d90)
         .inputs(&[Input::Of(&[0, 0xdead_beef])])
         .setup(|e, case| {
@@ -26865,7 +26860,6 @@ fn infos_run_from_locations() {
     .plain(0x006b_8c50)
     .allow_nan_payloads()
     // `00690800`'s translation calls `00690830` plainly, where the typed one calls it by address.
-    .translation_calls_plainly(&[0x0069_0830])
     .inputs(&inputs(&[
         &[Input::Of(&[0, 1, 2])],        // 0: the search case
         &P3,                             // 1..3: the start point
@@ -27584,6 +27578,7 @@ fn cov_request_new() {
     .setup(|e, case| {
         stand_ins(e);
         b22_globals(e);
+        e.map(0x0119_e000, 0x1000);
         let this = cover_request(e);
         if case.word(0) == 1 {
             e.mem.write(this, &[0xcd; 0xec]);
@@ -41309,6 +41304,7 @@ fn req_stand_ins(e: &mut Engine) {
         0x0119_e000,
         0x011f_4000,
         0x0103_2000,
+        0x0102_3000,
         0x0102_0000,
         0x0101_3000,
         0x0101_8000,
@@ -41364,7 +41360,7 @@ fn req_base_stubs(e: &mut Engine) {
 /// The `CopyTo` getters and setters that are not family members, stubbed; the float getters answer
 /// a float from the case.
 fn req_copy_stubs(e: &mut Engine) {
-    e.register(0x0048_d150, |e, a| ret(e.mem.u32(a[0] + 8) ^ 0x5a5a));
+    e.register(0x0048_d150, |_, a| ret(a[0] + 0xc));
     e.register(0x009a_7c40, |e, _| {
         ret_f(f64::from(f32::from_bits(e.mem.u32(CASE0))))
     });

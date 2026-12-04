@@ -1719,14 +1719,14 @@ pub fn nav_mesh_delete_extra_edge_info(e: &mut Engine, this: Ptr<NavMesh>, index
             let mut edge = 0u32;
             while edge < 3 {
                 let tri = triangle_element(e, this, t);
-                if fn_0068f1d0(e, tri, edge) {
+                if e.call(0x0068_f1d0, &args![tri, edge]).bool() {
                     let tri = triangle_element(e, this, t);
-                    if fn_0068f2c0(e, tri, edge as i32) == index {
+                    if e.call(0x0068_f2c0, &args![tri, edge as i32]).u16() == index {
                         let tri = triangle_element(e, this, t);
                         e.call(0x0069_0790, &args![tri, edge]);
                     } else {
                         let tri = triangle_element(e, this, t);
-                        let slot = fn_0068f2c0(e, tri, edge as i32);
+                        let slot = e.call(0x0068_f2c0, &args![tri, edge as i32]).u16();
                         let size = array_size(e, infos);
                         if slot as u32 == size {
                             let tri = triangle_element(e, this, t);

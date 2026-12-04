@@ -155,6 +155,17 @@ pub fn sphere_new(
     center: Ptr<NiPoint3>,
     radius: f32,
 ) -> Ptr<Sphere> {
+    sphere_new_plain(e, this, center, radius)
+}
+
+/// [`sphere_new`] without its registration: the callers whose translation reaches it as a
+/// plain Rust call use this, so the call log matches.
+pub(crate) fn sphere_new_plain(
+    e: &mut Engine,
+    this: Ptr<Sphere>,
+    center: Ptr<NiPoint3>,
+    radius: f32,
+) -> Ptr<Sphere> {
     copy_point(e, center, this.at(Sphere::center));
     e.set(this, Sphere::radius, radius);
     this
