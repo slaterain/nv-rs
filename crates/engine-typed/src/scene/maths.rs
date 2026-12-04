@@ -26,8 +26,8 @@ use engine_core::x87::{
 };
 use engine_core::{typed_call, Engine};
 
-/// The determinant at or below which `Inverse_ov2` calls a matrix singular (the double 1e-6 at
-/// `01017cf8`).
+/// The determinant at or below which `Inverse_ov2` calls a matrix singular (the float 1e-6 as a
+/// double at `01017cf8`, 0x3eb0c6f7a0000000).
 const SINGULAR_DETERMINANT: u32 = 0x0101_7cf8;
 
 /// `Inverse_ov2`'s adjugate, entry by entry in the exe's order: `out[k] = this[a] this[b] - this[c]

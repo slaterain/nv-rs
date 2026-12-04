@@ -4446,7 +4446,7 @@ pub fn fn_00710880(e: &mut Engine, this: Ptr<InterfaceManager>) {
                     e.call(NI_PICK_SET_ROOT, &args![pick, root]);
                     e.call(NI_PICK_SET_MODE, &args![pick, 0u32]);
                     let player = e.global::<u32>(PLAYER_SINGLETON);
-                    let fov = fn_00710ab0(e, Ptr::new(player));
+                    let fov = e.call(0x0071_0ab0, &args![player]).f32();
                     let scene = e.call(GET_SCENE_GRAPH, &args![]).u32();
                     e.call(
                         SCENE_GRAPH_SET_CAMERA_FOV,
@@ -5256,7 +5256,7 @@ fn pick_tile_search(
                         .u32();
                     let scene = e.call(GET_FRAME_SCENE_NODE, &args![this]).u32();
                     let camera = e.call(SCENE_GRAPH_GET_CAMERA, &args![scene]).u32();
-                    fn_00712e60(e, Ptr::new(camera), rect);
+                    e.call(0x0071_2e60, &args![camera, rect]);
                 });
             }
             let row = e.call(FTOL, &args![y as f64]).i32();
@@ -5701,7 +5701,7 @@ pub fn fn_007134d0(e: &mut Engine, this: Ptr<InterfaceManager>, culling: u32, _u
         let slot_cc = e.vcall(renderer_a, 0xcc, &args![]).u32();
         if slot_cc == slot_c8 {
             let camera = e.call(SCENE_GRAPH_GET_CAMERA, &args![scene]).u32();
-            fn_00712e60(e, Ptr::new(camera), VIEWPORT_RECT);
+            e.call(0x0071_2e60, &args![camera, VIEWPORT_RECT]);
         }
         finish_menus(e, this, scene, culling);
         hide_shown_menu(e, first);
@@ -5768,7 +5768,7 @@ pub fn fn_007134d0(e: &mut Engine, this: Ptr<InterfaceManager>, culling: u32, _u
         let current = e.call(RENDERER_GET, &args![]).u32();
         if e.vcall(current, 0xcc, &args![]).u32() == 0 {
             let camera = e.call(SCENE_GRAPH_GET_CAMERA, &args![scene]).u32();
-            fn_00712e60(e, Ptr::new(camera), VIEWPORT_RECT);
+            e.call(0x0071_2e60, &args![camera, VIEWPORT_RECT]);
         }
         finish_menus(e, this, scene, culling);
         e.call(RESTORE_MENU_ELEMENTS, &args![]);
@@ -6175,7 +6175,7 @@ fn render_menus_in(e: &mut Engine, this: Ptr<InterfaceManager>) {
         if e.global::<u8>(VIEWPORT_RECT_ENABLED) != 0 {
             let scene = e.call(GET_FRAME_SCENE_NODE, &args![this]).u32();
             let camera = e.call(SCENE_GRAPH_GET_CAMERA, &args![scene]).u32();
-            fn_00712e60(e, Ptr::new(camera), VIEWPORT_RECT);
+            e.call(0x0071_2e60, &args![camera, VIEWPORT_RECT]);
         }
     }
     with_scope_guard(e, 0x1069, |e| {

@@ -16,6 +16,7 @@
 
 use super::FAMILY;
 use crate::ai;
+use crate::animation;
 use crate::dispatch::{self, refs};
 use crate::extra_data::{self, arrays};
 use engine_core::ptr::Ptr;
@@ -246,7 +247,12 @@ pub fn rendered_texture(e: &mut Engine, this: Ptr, index: u32) -> u32 {
         return held(e, slot);
     }
     e.with_stack(4, |e, local| {
-        let slot = e.call(0x0063_3c90, &args![local, 0u32]).u32();
+        let slot = typed_call!(
+            animation::FAMILY,
+            0x0063_3c90,
+            animation::queued::pointer_init(e, local, Ptr::NULL)
+        )
+        .addr();
         let texture = held(e, slot);
         typed_call!(dispatch::FAMILY, 0x0045_cec0, refs::release_held(e, local));
         texture
@@ -263,7 +269,11 @@ pub fn rendered_texture(e: &mut Engine, this: Ptr, index: u32) -> u32 {
 pub fn reference_for_3d(e: &mut Engine, node: u32) -> u32 {
     let first_person = if e.mem.u32(PLAYER) != 0 {
         let player = e.mem.u32(PLAYER);
-        e.call(0x0095_0bb0, &args![player, 1u32]).u32()
+        typed_call!(
+            ai::FAMILY,
+            0x0095_0bb0,
+            ai::actor_update::player_3d(e, Ptr::new(player), 1)
+        )
     } else {
         0
     };

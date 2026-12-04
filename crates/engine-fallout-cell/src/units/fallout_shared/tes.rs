@@ -1586,7 +1586,7 @@ pub(crate) fn grid_slot_with_water(e: &mut Engine, this: Ptr<TES>, x: u32, y: u3
     let slot = e.call(GRID_CELL_ARRAY_GET, &args![grid_cells, x, y]).u32();
     if slot != 0 {
         let cell = e.mem.u32(slot);
-        if cell != 0 && fn_004518e0(e, Ptr::new(cell)) {
+        if cell != 0 && e.call(0x0045_18e0, &args![cell]).bool() {
             return slot;
         }
     }
@@ -1748,7 +1748,7 @@ pub fn tes_load_grid_cell(
     drop(land_timed);
     let water_timed = Timed::main(Hitch::GridWaterNs);
     if setting_byte(e, SETTING_USE_WATER) != 0
-        && fn_004518e0(e, Ptr::new(cell))
+        && e.call(0x0045_18e0, &args![cell]).bool()
         && fn_00451cd0(e, Ptr::new(cell)) == 0
     {
         e.call(0x0049_c860, &args![cell]);

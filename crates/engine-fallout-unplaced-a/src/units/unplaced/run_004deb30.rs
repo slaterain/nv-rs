@@ -159,8 +159,8 @@ pub fn fn_004deb30(e: &mut Engine) {
         e.set_global(ENABLED, enabled);
         if e.global::<u8>(ENABLED) != 0 {
             let screen = e.call(0x0043_c4b0, &[]).u32();
-            let width = fn_004dee10(e, Ptr::new(screen));
-            let height = fn_004dee70(e, Ptr::new(screen));
+            let width = e.call(0x004d_ee10, &args![screen]).u32();
+            let height = e.call(0x004d_ee70, &args![screen]).u32();
             let aspect = (width as f64 / height as f64) as f32;
 
             let block = e.call(OBJECT_ALLOCATE, &args![0x114u32]).u32();

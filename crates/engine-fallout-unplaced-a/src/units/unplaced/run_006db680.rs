@@ -58,7 +58,7 @@ pub fn fn_006db680(e: &mut Engine, this: Ptr, first: u32, second: u32, heap: u32
 pub fn fn_006db740(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(this.addr(), SCRAP_ARRAY_OF_FLOATS_VTABLE);
     e.call(ARRAY_008454F0, &args![this, 1u32]);
-    fn_006db720(e, this);
+    e.call(0x006d_b720, &args![this]);
 }
 
 /// This unit's translated functions, by exe address.

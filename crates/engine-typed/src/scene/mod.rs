@@ -63,6 +63,9 @@
 //! small shared helpers the render set-up, the culling walk and the update call by address (a list's
 //! emptiness, counted pointers, growing arrays, the heap context scope, the reference of a node, a
 //! rendered texture, one-word getters). [`extra`]: `NiObjectNET::GetExtraData` (`00a5bdd0`).
+//! [`frame`]: the small callees the set-up, the culling walk and the scene's helpers called by
+//! address each frame (a list position's step, getters, counted pointer stores, the culling
+//! processes' destructors, the image space textures).
 //!
 //! Stage 1: the objects stay in guest memory where the game made them. Each function stays
 //! registered at its exe address, so the vtables reach the typed version unchanged; a call into a
@@ -89,6 +92,7 @@ use crate::culling::layout::{NiAVObject, NiNode};
 pub mod children;
 pub mod classes;
 pub mod extra;
+pub mod frame;
 pub mod helpers;
 pub mod master;
 pub mod maths;
@@ -103,6 +107,60 @@ pub mod walk;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(19);
+
+/// The members the scene lane's switched callers in other families (culling, dispatch, geometry,
+/// lights, multibound, particles, set-up, scene node) call with `typed_call!`: the test files of those
+/// families, which don't name this family, list them as going by address (`typed_dispatch`'s
+/// `scene_helpers` and `scene_frame` Diffs run their direct branches).
+pub const SWITCHED_CALLEES: &[u32] = &[
+    // Batch 10: the maths and the shared helpers.
+    0x004b_46a0,
+    0x004b_3ae0,
+    0x004b_3ab0,
+    0x0076_b610,
+    0x004f_9bf0,
+    0x0056_c7f0,
+    0x0055_9a40,
+    0x0066_b0d0,
+    0x00a7_b850,
+    0x0049_5d50,
+    0x00a8_9af0,
+    0x0076_1540,
+    0x0040_4eb0,
+    0x0040_4ee0,
+    0x0040_4f70,
+    0x004b_c320,
+    0x0056_f930,
+    0x00a5_bdd0,
+    0x00b0_8af0,
+    // Batch 11: the set-up's and the culling walk's small callees.
+    0x0057_cbe0,
+    0x0045_18e0,
+    0x0047_6c90,
+    0x0055_85e0,
+    0x0089_1170,
+    0x007d_6bb0,
+    0x0071_0ab0,
+    0x004d_c540,
+    0x004a_0fd0,
+    0x00c4_6270,
+    0x00a6_93e0,
+    0x004a_0f60,
+    0x004d_ee10,
+    0x004d_ee70,
+    0x0071_2e60,
+    0x00b6_b260,
+    0x00ba_3770,
+    0x00ba_37a0,
+    0x00ba_39a0,
+    0x00ba_3a00,
+    0x00ba_3cb0,
+    // The dispatch family's: the camera stamp in the frustum test, the shared zero vector, the save
+    // queue's flag compare.
+    0x0082_5c00,
+    0x0045_8b20,
+    0x0082_2510,
+];
 
 /// `NV_TYPED=scene`. Proved by its differential tests (each planted mutant caught) and the
 /// byte-identical recorded street run in both presets (on against `NV_TYPED=scene:off`), so on
@@ -304,5 +362,33 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0056_f930, helpers::reference_for_3d(u32) -> u32),
         // NiObjectNET's extra data by name.
         entry!(0x00a5_bdd0, extra::get_extra_data(Ptr, Ptr) -> Ptr),
+        // Batch 11: the set-up's and the culling walk's small by-address callees.
+        entry!(0x0057_cbe0, frame::list_step(Ptr, Ptr) -> u32),
+        entry!(0x0082_2510, frame::word_equals(Ptr, u32) -> u32),
+        entry!(0x004a_4460, frame::list_is_empty(Ptr) -> bool),
+        entry!(0x0045_18e0, frame::cell_has_water(Ptr) -> bool),
+        entry!(0x0082_5c00, frame::word_at_14(Ptr) -> u32),
+        entry!(0x0047_6c90, frame::word_at_f8(Ptr) -> u32),
+        entry!(0x0055_85e0, frame::held_at_8(Ptr) -> u32),
+        entry!(0x0089_1170, frame::member_at_20(Ptr) -> u32),
+        entry!(0x007d_6bb0, frame::member_at_14(Ptr) -> Ptr),
+        entry!(0x0071_0ab0, frame::float_at_670(Ptr) -> f32),
+        entry!(0x0045_8b20, frame::zero_vector() -> Ptr),
+        entry!(0x004d_c540, frame::assign_at_8(Ptr, Ptr)),
+        entry!(0x004a_0fd0, frame::set_accumulator(Ptr, Ptr)),
+        entry!(0x00c4_6270, frame::pointer_assign_from(Ptr, Ptr) -> Ptr),
+        entry!(0x00a6_93e0, frame::culling_process_base(Ptr)),
+        entry!(0x004a_0f60, frame::culling_process_destruct(Ptr)),
+        entry!(0x006d_b720, frame::float_array_destruct(Ptr)),
+        entry!(0x004d_ee10, frame::renderer_width(Ptr) -> u32),
+        entry!(0x004d_ee70, frame::renderer_height(Ptr) -> u32),
+        entry!(0x0071_2e60, frame::set_viewport(Ptr, Ptr)),
+        entry!(0x00b6_b260, frame::render_target_group(Ptr) -> u32),
+        entry!(0x00ba_3770, frame::rendered_texture_of(Ptr) -> u32),
+        entry!(0x00ba_37a0, frame::set_texture(Ptr, u32)),
+        entry!(0x00ba_39a0, frame::return_rendered_texture(Ptr)),
+        entry!(0x00ba_3a00, frame::image_space_texture_destruct(Ptr)),
+        entry!(0x00ba_3aa0, frame::texture_array_set_at(Ptr, u32, Ptr)),
+        entry!(0x00ba_3cb0, frame::effect_set_texture(Ptr, u32, u32, u32)),
     ]
 }

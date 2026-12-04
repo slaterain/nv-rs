@@ -2948,7 +2948,7 @@ pub fn fn_007d69f0(e: &mut Engine) {
     e.call(CLOSE_MESSAGE_MENU, &[]);
     let utility = e.call(SYSTEM_UTILITY_INSTANCE, &[]).u32();
     let dlc = e.call(DLC_UTILITY_FROM_SYSTEM, &args![utility]).u32();
-    let content_list = fn_007d6bb0(e, Ptr::new(dlc));
+    let content_list = e.call(0x007d_6bb0, &args![dlc]).ptr::<()>();
     if !typed_call!(
         leaf::FAMILY,
         0x0082_56d0,

@@ -208,6 +208,9 @@ impl Node for Diff {
         self.family(&SCENE_NODE)
             .family(&leaf::LEAVES)
             .goes_by_address(&CROSS)
+            // The scene family's members the node calls (the rendered texture's target group): off
+            // here, by address.
+            .goes_by_address(crate::SCENE_HELPERS)
             .ignore_calls(&EXE_BODIES)
             .ignore_calls(&IN_PLACE)
             .max_calls(20_000)

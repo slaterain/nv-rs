@@ -1560,8 +1560,8 @@ fn create_explosion_near_bound(e: &mut Engine, reference: Ptr, holder: u32, expl
         words.push(e.mem.u32(orientation + 4 * i));
     }
     let created = e.call(CREATE_EXPLOSION, &words).u32();
-    if is_projectile_like && created != 0 && fn_00476c90(e, reference) != 0 {
-        let value = fn_00476c90(e, reference);
+    if is_projectile_like && created != 0 && e.call(0x0047_6c90, &args![reference]).u32() != 0 {
+        let value = e.call(0x0047_6c90, &args![reference]).u32();
         fn_00476c70(e, Ptr::new(created), value);
     }
     for block in [orientation, bound, vector, position] {

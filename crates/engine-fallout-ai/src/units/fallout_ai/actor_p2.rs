@@ -9201,7 +9201,7 @@ fn do_trap(e: &mut Engine, frame_pointer: u32, this: Ptr<Actor>, trap: u32, trap
         if !fn_00891150(e, trap_data) {
             let source = e.call(POSITION_VECTOR_OF, &args![trap_data]).u32();
             e.call(SUBOBJECT_SET_VALUE, &args![velocity, source]);
-            let member = fn_00891170(e, trap_data);
+            let member = e.call(0x0089_1170, &args![trap_data]).u32();
             e.call(SUBOBJECT_SET_VALUE, &args![position, member]);
         } else {
             let first = e.call(BODY_FIRST_VECTOR, &args![body]).u32();
@@ -9242,7 +9242,7 @@ fn do_trap(e: &mut Engine, frame_pointer: u32, this: Ptr<Actor>, trap: u32, trap
         }
     } else {
         if !fn_00891150(e, trap_data) {
-            let member = fn_00891170(e, trap_data);
+            let member = e.call(0x0089_1170, &args![trap_data]).u32();
             e.call(SUBOBJECT_SET_VALUE, &args![position, member]);
         } else {
             let inner = typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, trap + 4));
