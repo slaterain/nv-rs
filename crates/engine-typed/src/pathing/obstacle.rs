@@ -18,7 +18,6 @@ const OPERATIONS_VTABLE: u32 = 0x0106_c8d4;
 
 /// Callees.
 const TASK_BASE_DESTRUCTOR: u32 = 0x00b0_0ec0;
-const PORTAL_SWAPS_DESTRUCTOR: u32 = 0x0069_94b0;
 const HOLDER_DESTRUCTOR: u32 = 0x0042_fa40;
 const OPERATOR_DELETE: u32 = 0x0040_1030;
 /// The `NiPointer` pointer member of an operation: constructor from a pointer word (`0063_3c90`),
@@ -134,7 +133,11 @@ pub fn task_base_deleting_dtor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// (+0x20) and `spSrcMesh` (+0x1C), then the task base body (`00b00ec0`).
 pub fn obstacle_task_data_dtor(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(this.addr(), TASK_VTABLE);
-    e.call(PORTAL_SWAPS_DESTRUCTOR, &args![this.addr() + PORTAL_SWAPS]);
+    typed_call!(
+        FAMILY,
+        0x0069_94b0,
+        navmesh_util_maps::map_pair_drop(e, Ptr::new(this.addr() + PORTAL_SWAPS))
+    );
     typed_call!(
         FAMILY,
         0x006c_87f0,

@@ -46,8 +46,6 @@ const HOLDER_ASSIGN: u32 = 0x0042_f4c0;
 const HOLDER_RELEASE: u32 = 0x0042_fa40;
 const HOLDER_NEW: u32 = 0x0046_4ff0;
 const WATER_HEIGHT: u32 = 0x0054_7250;
-const HEIGHT_IN_TRIANGLE: u32 = 0x0069_7810;
-const HEIGHT_NEAR_TRIANGLE: u32 = 0x0069_7730;
 const FLOOR: u32 = 0x0040_6ce0;
 const CROSS: u32 = 0x0053_d1a0;
 const IS_FORMLESS: u32 = 0x0068_f320;
@@ -787,13 +785,18 @@ pub fn triangle_for(
             if typed_call!(FAMILY, 0x0069_1140, has_flags(e, t, 0x20)) {
                 continue;
             }
-            if e.call(
-                HEIGHT_IN_TRIANGLE,
-                &args![this, t_index, point, height, callback],
-            )
-            .u8()
-                == 0
-            {
+            if !typed_call!(
+                FAMILY,
+                0x0069_7810,
+                navmesh_util_query::fn_00697810(
+                    e,
+                    this,
+                    t_index,
+                    point.cast(),
+                    height,
+                    Ptr::new(callback)
+                )
+            ) {
                 continue;
             }
             // FCOMP m64; TEST AH,5: below -180 (only above the water); FCOMP m64; TEST AH,0x41:
@@ -856,13 +859,19 @@ pub fn closest_triangle(
                 let center_out = scratch.byte_add(0x10).cast::<NiPoint3>();
                 let below = float_global(e, BELOW_PASSED);
                 let above = float_global(e, ABOVE_PASSED);
-                let hit = e
-                    .call(
-                        HEIGHT_NEAR_TRIANGLE,
-                        &args![this, t_index, point, height, below, above],
+                let hit = typed_call!(
+                    FAMILY,
+                    0x0069_7730,
+                    navmesh_util_query::fn_00697730(
+                        e,
+                        this,
+                        t_index,
+                        point.cast(),
+                        height,
+                        below,
+                        above
                     )
-                    .u8()
-                    != 0;
+                );
                 if hit {
                     let h = local_float(e, height);
                     let a = typed_call!(FAMILY, 0x0040_8840, abs(e, h));

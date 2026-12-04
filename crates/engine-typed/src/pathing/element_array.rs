@@ -9,7 +9,7 @@
 //! runs over [`Real`] at the thread's precision.
 
 use super::layout::{NavMeshGrid, SimpleArray};
-use super::{float, float_global, navmesh, point, real, search, FAMILY, FLOAT_MAX};
+use super::{float, float_global, navmesh, point, real, search, simple_arrays, FAMILY, FLOAT_MAX};
 use crate::culling::layout::NiPoint3;
 use crate::native::{float_precision, to_float, Real};
 use engine_core::ptr::Ptr;
@@ -41,9 +41,7 @@ const CLAMP_INT: u32 = 0x0064_7ba0;
 const CLAMP_UINT: u32 = 0x0064_7bd0;
 /// `0076b610(array)`: whether the array's count at `+8` is 0.
 const ARRAY_IS_EMPTY: u32 = 0x0076_b610;
-/// `0069aeb0(list, compare)`: sorts the list with the compare function.
-const LIST_SORT: u32 = 0x0069_aeb0;
-/// The compare function passed to [`LIST_SORT`].
+/// The compare function the sort (`0069aeb0`) takes.
 const COMPARE_TRIANGLES: u32 = 0x0069_ae60;
 /// `00438660(array)` / `00438690(array)`: constructor and destructor of a
 /// `BSSimpleArray<unsigned int>` (the local list of duplicate indexes).
@@ -51,8 +49,6 @@ const INDEX_ARRAY_CONSTRUCTOR: u32 = 0x0043_8660;
 const INDEX_ARRAY_DESTRUCTOR: u32 = 0x0043_8690;
 /// `007cb2e0(array, &value)`: appends a word.
 const INDEX_ARRAY_ADD: u32 = 0x007c_b2e0;
-/// `0069add0(list, index, keep_order)`: removes element `index`.
-const LIST_REMOVE_AT: u32 = 0x0069_add0;
 /// `004941c0(point, divisor)`: divides the point by a `float` in place.
 const VECTOR_DIVIDE: u32 = 0x0049_41c0;
 /// `00ec782f(array, element size, count, constructor, destructor)`: the compiler's vector
@@ -286,7 +282,11 @@ pub fn grid_collect_triangles(
         if e.call(ARRAY_IS_EMPTY, &args![list]).bool() {
             return;
         }
-        e.call(LIST_SORT, &args![list, COMPARE_TRIANGLES]);
+        typed_call!(
+            FAMILY,
+            0x0069_aeb0,
+            simple_arrays::sort_words(e, list, Ptr::new(COMPARE_TRIANGLES))
+        );
         e.call(INDEX_ARRAY_CONSTRUCTOR, &args![duplicates]);
         let mut index = 0u32;
         while index
@@ -315,7 +315,11 @@ pub fn grid_collect_triangles(
                     leaf::array_element(e, duplicates, position as u32)
                 );
                 let removed = e.mem.u32(slot);
-                e.call(LIST_REMOVE_AT, &args![list, removed, 1u32]);
+                typed_call!(
+                    FAMILY,
+                    0x0069_add0,
+                    simple_arrays::remove_words(e, list, removed, 1)
+                );
                 position -= 1;
             }
         }

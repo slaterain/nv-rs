@@ -44,6 +44,7 @@ use crate::native::{float_precision, to_float};
 use crate::pathing::layout::{MeshEdge, NavMesh, Point2, SimpleArray};
 use crate::pathing::{
     self, double_global, float_global, mesh_util, navmesh, navmesh_misc, point, pov, search,
+    vertex_map,
 };
 use crate::slot_target;
 use engine_core::ptr::Ptr;
@@ -102,8 +103,6 @@ const NONE: u16 = 0xffff;
 // The translated callees, by address.
 /// `NiTMapBase::RemoveAll` (empties a map, its items freed through its vtable).
 const MAP_REMOVE_ALL: u32 = 0x0043_8af0;
-/// The vertex map's base constructor (`this`, bucket count): allocates and clears the bucket table.
-const VERTEX_MAP_BASE_NEW: u32 = 0x0069_b360;
 /// Frees a map's bucket table.
 const BUCKETS_FREE: u32 = 0x00aa_10f0;
 /// `operator new` and `operator delete`.
@@ -713,7 +712,11 @@ pub fn rebuild_edge_pairs(e: &mut Engine, this: Ptr<NavMesh>) {
     );
     e.with_stack(0x20, |e, map| {
         // `0069ad40`: the base with 0x25 buckets, then the map's vtable.
-        e.call(VERTEX_MAP_BASE_NEW, &args![map, VERTEX_MAP_BUCKETS]);
+        typed_call!(
+            pathing::FAMILY,
+            0x0069_b360,
+            vertex_map::vertex_map_base_new(e, map, VERTEX_MAP_BUCKETS)
+        );
         e.mem.set_u32(map.addr(), VERTEX_MAP_VTABLE);
         let triangles = typed_call!(
             pathing::FAMILY,

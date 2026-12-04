@@ -3,7 +3,7 @@
 //! constructor, and the small edge-record pack and key compare.
 
 use super::layout::{NavMesh, NavMeshGrid};
-use super::{element_array, search, FAMILY};
+use super::{element_array, navmesh_util_grid, search, FAMILY};
 use engine_core::ptr::Ptr;
 use engine_core::{args, typed_call, Engine};
 
@@ -54,7 +54,11 @@ pub fn copy_assign_54(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
 /// Copy assignment of the 0x44-byte structure (`thiscall(this, other)`): `00696ca0` (the first
 /// 0x20 bytes), then the eight words at +0x20 and the word at +0x40. Returns `this`.
 pub fn copy_44(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
-    e.call(COPY_20, &args![this, other]);
+    typed_call!(
+        FAMILY,
+        0x0069_6ca0,
+        navmesh_util_grid::copy_20(e, this, other)
+    );
     for word in 0..8 {
         let value = e.mem.u32(other.addr() + 0x20 + 4 * word);
         e.mem.set_u32(this.addr() + 0x20 + 4 * word, value);
@@ -70,7 +74,11 @@ pub fn copy_44(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
 /// was found.
 pub fn obstacle_map_lookup(e: &mut Engine, this: Ptr, key: u16, out: Ptr) -> bool {
     let map = e.mem.u32(this.addr() + 0xe0);
-    e.call(MAP_LOOKUP, &args![map, key, out]).bool()
+    typed_call!(
+        FAMILY,
+        0x0069_afb0,
+        vertex_map::obstacle_map_get_at(e, Ptr::new(map), key, out)
+    )
 }
 
 // Typed from 0069a730
@@ -109,3 +117,8 @@ pub fn compare_keys(e: &mut Engine, first: Ptr, second: Ptr) -> u32 {
         std::cmp::Ordering::Equal => 0,
     }
 }
+
+/// Callees.
+const GRID_FORWARDED: u32 = 0x0069_d4b0;
+
+use super::vertex_map;
