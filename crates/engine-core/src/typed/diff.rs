@@ -262,15 +262,10 @@ impl Case {
     }
 }
 
-/// The cases for `inputs`: all combinations when there are at most `max_cases`. Otherwise try
-/// single-argument variations first, then fill the remaining budget with repeatable pseudo-random
-/// combinations. The variations are taken in argument order, so a budget below one plus the sum of
-/// each argument's extra values can leave the later arguments with no variation at all: a test that
-/// needs every value of every argument asks for at least that many cases.
+/// Generate the full Cartesian product when it fits. Otherwise keep the baseline and every
+/// single-argument variation, then add repeatable random combinations until reaching
+/// `max_cases` if room remains. The mandatory sweep may exceed that target.
 pub fn cases(inputs: &[Input], max_cases: usize) -> Vec<Case> {
-    if max_cases == 0 {
-        return Vec::new();
-    }
     let lists: Vec<Vec<Value>> = inputs.iter().map(|i| i.values()).collect();
     if lists.iter().any(Vec::is_empty) {
         return Vec::new();
@@ -306,9 +301,6 @@ pub fn cases(inputs: &[Input], max_cases: usize) -> Vec<Case> {
     add(plain.clone(), &mut out);
     for (i, list) in lists.iter().enumerate() {
         for v in list {
-            if out.len() == max_cases {
-                return out;
-            }
             let mut case = plain.clone();
             case[i] = *v;
             add(case, &mut out);
@@ -577,7 +569,8 @@ impl Diff {
         self
     }
 
-    /// The most cases to generate (512 by default); each runs under each control word.
+    /// Target case count (512 by default). The full single-argument sweep always runs, even
+    /// if it exceeds the target. Each case runs under each control word.
     pub fn max_cases(mut self, n: usize) -> Diff {
         self.max_cases = n;
         self
@@ -2172,16 +2165,16 @@ mod tests {
     }
 
     #[test]
-    fn small_budgets_cap_single_argument_variations() {
+    fn small_budgets_keep_every_single_argument_variation() {
         let inputs = [Input::Flag, Input::Flag];
-        assert!(cases(&[], 0).is_empty());
+        assert_eq!(cases(&[], 0), vec![Case(vec![])]);
         let expected = [
             Case(vec![Value::Word(1), Value::Word(1)]),
             Case(vec![Value::Word(0), Value::Word(1)]),
             Case(vec![Value::Word(1), Value::Word(0)]),
         ];
         for budget in 0..=expected.len() {
-            assert_eq!(cases(&inputs, budget), expected[..budget]);
+            assert_eq!(cases(&inputs, budget), expected);
         }
         // The budget that holds the whole space takes the cartesian product instead.
         assert_eq!(cases(&inputs, 4).len(), 4);

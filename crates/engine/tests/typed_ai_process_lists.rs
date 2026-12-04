@@ -817,15 +817,15 @@ impl Level0 for Diff {
 
 #[test]
 fn process_lists_update_high() {
-    // Each case runs the whole level-0 update (about 1.4 s in a debug build), so not all 768: the
-    // 258 asked for are every seed at 1.0 and the first seed at each time (the branches are the
-    // reach test's, on every seed). The time reaches only the actors' own update (slot 0x25c's
-    // word, quieted), so 16 seeds at each of the three times compare that too.
+    // Each case runs the whole level-0 update (about 1.4 s in a debug build), so not all 768: with
+    // 256 asked, the 258 cases are every seed at 1.0 and the first seed at each time (the
+    // branches are the reach test's, on every seed). The time reaches only the actors' own update
+    // (slot 0x25c's word, quieted), so 16 seeds at each of the three times compare that too.
     Diff::new(entry!(
         0x0096_bcd0,
         process_lists::update_high(Ptr<_>, f32, u32)
     ))
-    .level_0(&SEEDS, 258)
+    .level_0(&SEEDS, 256)
     .run()
     .assert_same();
     Diff::new(entry!(
