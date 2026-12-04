@@ -16,6 +16,9 @@ const STRUPR_S: u32 = 0x00ec_bc5b;
 
 /// The `ListBox<ItemChange_P>` vtable (`01070890`).
 const ITEM_CHANGE_LIST_BOX_VTABLE: u32 = 0x0107_0890;
+/// The `ListBox<ItemChange_P>` destructor (`007308e0`), called by its address: the crash and
+/// leak fixes' repair target part replaces it.
+const ITEM_CHANGE_LIST_BOX_DESTRUCTOR: u32 = 0x0073_08e0;
 /// `ListBoxBase` construction (`007240c0`) and the embedded list's constructor
 /// (`0096a2d0`) and destructor (`0046ffb0`).
 const LIST_BOX_BASE_CONSTRUCT: u32 = 0x0072_40c0;
@@ -990,8 +993,8 @@ pub fn fn_0072d0a0(e: &mut Engine, this: Ptr<BarterMenu>) {
     e.set_global(BARTER_MENU, 0u32);
     e.call(LIST_DESTRUCT, &args![base + ITEMS_TO_SELL]);
     e.call(LIST_DESTRUCT, &args![base + ITEMS_TO_BUY]);
-    fn_007308e0(e, Ptr::new(base + VENDOR_ITEMS));
-    fn_007308e0(e, Ptr::new(base + PLAYER_ITEMS));
+    e.call(ITEM_CHANGE_LIST_BOX_DESTRUCTOR, &args![base + VENDOR_ITEMS]);
+    e.call(ITEM_CHANGE_LIST_BOX_DESTRUCTOR, &args![base + PLAYER_ITEMS]);
     e.call(MENU_DESTRUCT, &args![this]);
 }
 
@@ -3000,7 +3003,7 @@ pub fn list_box_item_change_scalar_deleting_destructor(
     this: Ptr<ListBox>,
     flags: u32,
 ) -> Ptr<ListBox> {
-    fn_007308e0(e, this);
+    e.call(ITEM_CHANGE_LIST_BOX_DESTRUCTOR, &args![this]);
     if flags & 1 != 0 {
         e.call(FREE, &args![this]);
     }

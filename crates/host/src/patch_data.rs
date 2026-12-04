@@ -253,5 +253,9 @@ mod tests {
             "the Strip's flags"
         );
         assert_eq!(asked.get(), 1, "cell offsets' load ran");
+        // The preset turned the nameless-item crash fix's switch on for this run: off again
+        // before the engine goes (the switch is keyed on the run, and a later engine may get the
+        // same key).
+        engine::engine_typed::interface::item_list_box::set_nameless_item_guard(&e, false);
     }
 }

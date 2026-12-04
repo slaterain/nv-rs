@@ -32,6 +32,11 @@
 //!
 //! **Floats.** The main thread's: the filtered count less one and the scroll steps as
 //! [`super::menu_manager_p2`]'s instances do them (each step the float result).
+//!
+//! **A crash fix.** The fill is where the host's crash and leak fixes' part "item list with a
+//! nameless item" acts ([`set_nameless_item_guard`]): with it on, an item whose form has no name
+//! component is listed blank instead of stopping the game. Off (vanilla, and every run that did
+//! not turn it on), the exe's path.
 
 use super::interface_cpp::in_place;
 use super::interface_cpp_p2::name_characters;
@@ -48,6 +53,8 @@ use crate::dispatch;
 use engine_core::prelude::*;
 use engine_core::typed_call;
 use engine_core::x87::fistp_chop64;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::Mutex;
 
 /// What this file does in place besides the other files' lists: plain reads and stores the exe
 /// calls (the differential tests leave these out of the translation's calls).
@@ -647,6 +654,47 @@ pub fn fn_00719c00(e: &mut Engine, this: Ptr, name: u32, value: u32) -> Ptr {
     this
 }
 
+/// Whether any run has the nameless-item guard on: the one load while none has.
+static NAMELESS_ANY: AtomicBool = AtomicBool::new(false);
+/// The runs with the guard on (the kernel table's address).
+static NAMELESS_RUNS: Mutex<Vec<usize>> = Mutex::new(Vec::new());
+
+/// Turns the crash and leak fixes' part "item list with a nameless item" (the host's
+/// `NV_CRASH_FIX_NAMELESS_ITEM`, `[nv-rs Fixes] bCrashFixNamelessItem`; on in the fixes preset,
+/// off in vanilla) on or off for `e`'s run. **Not 1:1 with the exe** when on.
+///
+/// The exe's fill (`00719ef0`) casts each item's form to `TESFullName` and reads the name through
+/// the cast (`00408da0`, at `0x71a019` and `0x71a02d`) with no test of it: an item whose form has
+/// no name component stops the game there (a read at address 4). With the guard on, such an item's
+/// name reads as the empty string in both places, so the item is listed, blank (its modded suffix
+/// still appended when it has mods). The guard is asked only when the cast gives none, so a named
+/// item costs one more compare; with the guard off in every run that ask is one load, and the fill
+/// goes on as the exe's.
+///
+/// Run-wide: kept by run (the kernel table's address, `KernelRef::id`), the same in every thread's
+/// engine context.
+pub fn set_nameless_item_guard(e: &Engine, on: bool) {
+    let id = e.kernel.id();
+    let mut runs = NAMELESS_RUNS.lock().unwrap_or_else(|p| p.into_inner());
+    runs.retain(|r| *r != id);
+    if on {
+        runs.push(id);
+    }
+    NAMELESS_ANY.store(!runs.is_empty(), Relaxed);
+}
+
+/// Whether the nameless-item guard is on for `e`'s run ([`set_nameless_item_guard`]). Out of
+/// line: asked only when an item's cast to `TESFullName` gives none.
+#[cold]
+#[inline(never)]
+pub fn nameless_item_guard_on(e: &Engine) -> bool {
+    NAMELESS_ANY.load(Relaxed)
+        && NAMELESS_RUNS
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .contains(&e.kernel.id())
+}
+
 /// A form's full name (`__RTDynamicCast` to `TESFullName`) or health form (`TESHealthForm`).
 #[inline]
 fn cast(e: &mut Engine, form: u32, target: u32) -> u32 {
@@ -664,7 +712,9 @@ fn cast(e: &mut Engine, form: u32, target: u32) -> u32 {
 /// mods) and given to the callback (cdecl: the new tile, the item). With the split flag an item of
 /// several becomes one entry per unit, each later one a new copy (`0076b630`, `004bc810`), every
 /// entry's count 1 (`006ecd40`, in place). The iterator is deleted, a list given the word is
-/// synchronized, and flag 0 gets back its kept value.
+/// synchronized, and flag 0 gets back its kept value. An item whose form has no full name reads
+/// through the null cast and stops, as the exe's, unless the run's crash fix
+/// ([`set_nameless_item_guard`]) lists it blank.
 #[allow(clippy::too_many_arguments)]
 pub fn fn_00719ef0(
     e: &mut Engine,
@@ -709,13 +759,21 @@ pub fn fn_00719ef0(
                 loop {
                     let form = e.mem.u32(item.wrapping_add(ITEM_FORM));
                     let name = cast(e, form, CAST_FULL_NAME);
-                    let characters = name_characters(e, name);
-                    let length = e.call(STRING_LENGTH, &args![characters]).u32();
-                    let characters = name_characters(e, name);
-                    e.call(
-                        STRING_COPY,
-                        &args![buffer, length.wrapping_add(1), characters],
-                    );
+                    // The crash fix's guard: no name component, the empty string (else the exe's
+                    // reads through the null cast, a stop).
+                    let length = if name == 0 && nameless_item_guard_on(e) {
+                        e.mem.set_u8(buffer, 0);
+                        0
+                    } else {
+                        let characters = name_characters(e, name);
+                        let length = e.call(STRING_LENGTH, &args![characters]).u32();
+                        let characters = name_characters(e, name);
+                        e.call(
+                            STRING_COPY,
+                            &args![buffer, length.wrapping_add(1), characters],
+                        );
+                        length
+                    };
                     if e.call(ITEM_HAS_MODS, &args![item]).u8() != 0 {
                         e.call(
                             STRING_APPEND,
