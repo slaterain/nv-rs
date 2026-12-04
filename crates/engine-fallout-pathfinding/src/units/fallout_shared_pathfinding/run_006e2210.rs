@@ -46,7 +46,7 @@ pub fn fn_006e2280(e: &mut Engine, this: Ptr, location: u32, point: Ptr) -> Ptr 
 /// `+0x38` for `activator` (`TESObjectREFR::Activate(activator, 0, 0, 1)`)
 /// and returns its result; false otherwise.
 pub fn fn_006e22f0(e: &mut Engine, this: Ptr, activator: u32) -> bool {
-    if !fn_006e2330(e, this) {
+    if !e.call(0x006e_2330, &args![this]).bool() {
         return false;
     }
     let reference = e.mem.u32(this.addr() + 0x38);

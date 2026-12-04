@@ -155,7 +155,7 @@ pub fn fn_0069d140(
     }
     if size != 0 {
         let buffer = e.get(this, BSSimpleArray::pBuffer);
-        fn_0069d0f0(e, this.cast(), buffer, size);
+        e.call(0x0069d0f0, &args![this.cast::<()>(), buffer, size]);
         e.set(this, BSSimpleArray::iSize, size);
     }
 }
