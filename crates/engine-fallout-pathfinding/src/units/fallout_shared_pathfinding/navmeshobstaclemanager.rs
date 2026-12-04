@@ -1094,7 +1094,7 @@ pub fn bhk_obstacle_deactivation_listener_entity_deactivated_callback(
 ) {
     let user_data = e.call(ENTITY_USER_DATA, &args![entity]).u32();
     if user_data != 0 {
-        let manager = fn_006c0720(e);
+        let manager = e.call(0x006c_0720, &args![]).u32();
         e.call(0x006c_1c90, &args![manager, user_data]);
     }
 }
@@ -1109,7 +1109,7 @@ pub fn bhk_obstacle_deactivation_listener_entity_activated_callback(
 ) {
     let user_data = e.call(ENTITY_USER_DATA, &args![entity]).u32();
     if user_data != 0 {
-        let manager = fn_006c0720(e);
+        let manager = e.call(0x006c_0720, &args![]).u32();
         e.call(0x006c_1c70, &args![manager, user_data]);
     }
 }
@@ -1153,8 +1153,8 @@ pub fn bhk_obstacle_removal_listener_entity_removed_callback(
 ) {
     let user_data = e.call(ENTITY_USER_DATA, &args![entity]).u32();
     if user_data != 0 {
-        let manager = fn_006c0720(e);
-        nav_mesh_obstacle_manager_on_obstacle_lost3d(e, manager, user_data);
+        let manager = e.call(0x006c_0720, &args![]).u32();
+        e.call(0x006c_1cb0, &args![manager, user_data]);
     }
 }
 
@@ -1235,7 +1235,7 @@ pub fn nav_mesh_obstacle_manager_nav_mesh_obstacle_manager(
 /// reverse order. The two performance timers and the lock at `+0x160` are
 /// not destroyed.
 pub fn fn_006c0510(e: &mut Engine, this: Ptr<NavMeshObstacleManager>) {
-    nav_mesh_obstacle_manager_clear_all_obstacles(e, this);
+    e.call(0x006c_09f0, &args![this]);
     for field in [
         NavMeshObstacleManager::pListener,
         NavMeshObstacleManager::pRemoveListener,
@@ -1280,7 +1280,7 @@ pub fn fn_006c0720(e: &mut Engine) -> Ptr<NavMeshObstacleManager> {
         if guard & 1 == 0 {
             let guard = e.global::<u32>(MANAGER_INSTANCE_GUARD);
             e.set_global(MANAGER_INSTANCE_GUARD, guard | 1);
-            nav_mesh_obstacle_manager_nav_mesh_obstacle_manager(e, Ptr::new(MANAGER_INSTANCE));
+            e.call(0x006c_02c0, &args![MANAGER_INSTANCE]);
             e.call(ATEXIT, &args![MANAGER_ATEXIT_DESTRUCTOR]);
         }
     });
@@ -1304,7 +1304,7 @@ pub fn nav_mesh_obstacle_manager_initialize(
     {
         return false;
     }
-    if !fn_006c08e0(e, Ptr::new(group)) {
+    if !e.call(0x006c_08e0, &args![group]).bool() {
         return false;
     }
     let memory = e.call(OPERATOR_NEW, &args![4u32]).u32();
@@ -1342,7 +1342,7 @@ pub fn fn_006c08e0(e: &mut Engine, this: Ptr) -> bool {
 /// fields, runs `006c09d0` on the tasklet group and destroys it
 /// (`BSTaskletManager::DestroyTaskGroup`).
 pub fn nav_mesh_obstacle_manager_release(e: &mut Engine, this: Ptr<NavMeshObstacleManager>) {
-    nav_mesh_obstacle_manager_clear_all_obstacles(e, this);
+    e.call(0x006c_09f0, &args![this]);
     for field in [
         NavMeshObstacleManager::pListener,
         NavMeshObstacleManager::pRemoveListener,
@@ -1354,7 +1354,7 @@ pub fn nav_mesh_obstacle_manager_release(e: &mut Engine, this: Ptr<NavMeshObstac
         }
     }
     let group = this.addr() + NavMeshObstacleManager::ObstacleTaskletGroup.off;
-    fn_006c09d0(e, Ptr::new(group));
+    e.call(0x006c_09d0, &args![group]);
     let manager = e.call(TASKLET_MANAGER_INSTANCE, &[]).u32();
     e.call(TASKLET_DESTROY_TASK_GROUP, &args![manager, group]);
 }
@@ -1392,13 +1392,7 @@ pub fn nav_mesh_obstacle_manager_clear_all_obstacles(
         let first = e.call(MAP_FIRST_ITEM, &args![form_id_map]).u32();
         e.mem.set_u32(cursor, first);
         while word(e, cursor) != 0 {
-            ni_tmap_base_reference_obstacle_array_get_next(
-                e,
-                Ptr::new(form_id_map),
-                Ptr::new(cursor),
-                Ptr::new(key),
-                Ptr::new(current),
-            );
+            e.call(0x0055_9120, &args![form_id_map, cursor, key, current,]);
             let mut index = 0;
             while index < obstacle_count(e, current) {
                 let obstacles = obstacles_of(e, current);
@@ -1563,7 +1557,7 @@ pub fn fn_006c0dc0(e: &mut Engine, this: Ptr<NavMeshObstacleManager>, reference:
         return;
     };
     if ordinary {
-        nav_mesh_obstacle_manager_add_obstacle_for_reference(e, this, reference);
+        e.call(0x006c_0c30, &args![this, reference]);
     }
     e.with_stack(4, |e, array| {
         let array = array.addr();
@@ -1614,7 +1608,7 @@ pub fn nav_mesh_obstacle_manager_on_door_close(
         return;
     };
     if ordinary {
-        nav_mesh_obstacle_manager_remove_obstacle_for_reference(e, this, reference);
+        e.call(0x006c_0c80, &args![this, reference]);
     }
     e.with_stack(4, |e, array| {
         let array = array.addr();
@@ -1663,7 +1657,7 @@ pub fn fn_006c1060(e: &mut Engine, this: Ptr<NavMeshObstacleManager>, reference:
         return;
     };
     if ordinary {
-        nav_mesh_obstacle_manager_remove_obstacle_for_reference(e, this, reference);
+        e.call(0x006c_0c80, &args![this, reference]);
     }
     list_operation(
         e,
@@ -1728,7 +1722,7 @@ pub fn fn_006c1190(e: &mut Engine, this: Ptr<NavMeshObstacleManager>, reference:
         if !map_get(e, form_id_map, form_id, array) {
             let memory = e.call(OPERATOR_NEW_SIZED, &args![0x1cu32]).u32();
             let created = if memory != 0 {
-                reference_obstacle_array_construct(e, Ptr::new(memory)).addr()
+                e.call(0x006c_1480, &args![memory]).u32()
             } else {
                 0
             };
@@ -1796,7 +1790,7 @@ pub fn reference_obstacle_array_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    reference_obstacle_array_destructor(e, this);
+    e.call(0x006c_1520, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE_SIZED, &args![this, 0x1cu32]);
     }
@@ -1857,10 +1851,12 @@ pub fn fn_006c1590(e: &mut Engine, this: Ptr<NavMeshObstacleManager>, form_id: u
                     rigid_body
                 ],
             );
-            bs_simple_list_obstacle_data_remove(
-                e,
-                Ptr::new(base + NavMeshObstacleManager::ObstaclesUpdateList.off),
-                Ptr::new(obstacle),
+            e.call(
+                0x0063_1620,
+                &args![
+                    base + NavMeshObstacleManager::ObstaclesUpdateList.off,
+                    obstacle,
+                ],
             );
             if e.get(this, NavMeshObstacleManager::bDrawObstacles) {
                 e.call(REMOVE_BOUNDING_BOX_NODE, &args![this, obstacle]);
@@ -1946,10 +1942,12 @@ pub fn fn_006c1920(e: &mut Engine, this: Ptr<NavMeshObstacleManager>, form_id: u
                     rigid_body
                 ],
             );
-            bs_simple_list_obstacle_data_remove(
-                e,
-                Ptr::new(base + NavMeshObstacleManager::ObstaclesUpdateList.off),
-                Ptr::new(obstacle),
+            e.call(
+                0x0063_1620,
+                &args![
+                    base + NavMeshObstacleManager::ObstaclesUpdateList.off,
+                    obstacle,
+                ],
             );
             pointer_release(e, obstacle);
             index += 1;
@@ -2013,7 +2011,7 @@ pub fn nav_mesh_obstacle_manager_on_obstacle_lost3d(
             let form_id = word(e, parent + ReferenceObstacleArray::iFormID.off);
             let form = e.call(FORM_LOOKUP_BY_ID, &args![form_id]).u32();
             if form != 0 {
-                nav_mesh_obstacle_manager_remove_obstacle_for_reference(e, this, form);
+                e.call(0x006c_0c80, &args![this, form]);
             }
         }
         pointer_release(e, obstacle);
@@ -2203,7 +2201,7 @@ pub fn fn_006c2050(e: &mut Engine, obstacle: u32, found: u32) -> bool {
         typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, low));
         typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, high));
         e.call(CELL_ARRAY_CTOR, &args![cells, 0x20u32, 0u32, 0u32]);
-        if nav_mesh_obstacle_manager_get_cell_list_for_obstacle(e, obstacle, cells) {
+        if e.call(0x006c_1ea0, &args![obstacle, cells]).bool() {
             let mut cell_index = 0;
             while cell_index < array_size(e, cells) {
                 let element = array_at(e, cells, cell_index);
@@ -2303,7 +2301,7 @@ pub fn fn_006c2210(e: &mut Engine, node: u32, array: u32) -> bool {
                     &args![data + ObstacleData::pRigidBody.off, rigid_body],
                 );
                 let data = pointer_get(e, slot);
-                fn_006c2650(e, data);
+                e.call(0x006c_2650, &args![data]);
                 let parent = pointer_get(e, array);
                 e.call(
                     OBSTACLE_ARRAY_ADD,
@@ -2406,7 +2404,7 @@ pub fn fn_006c2550(e: &mut Engine, node: u32, data: u32) -> bool {
                 NI_POINTER_SET,
                 &args![data + ObstacleData::pRigidBody.off, rigid_body],
             );
-            fn_006c2650(e, data);
+            e.call(0x006c_2650, &args![data]);
             return true;
         }
     }
@@ -2466,7 +2464,7 @@ pub fn fn_006c34f0(e: &mut Engine, reference: u32, array: u32) -> bool {
     let data = pointer_get(e, array);
     e.mem
         .set_u32(data + ReferenceObstacleArray::iFormID.off, form_id);
-    fn_006c3520(e, reference, array)
+    e.call(0x006c_3520, &args![reference, array]).bool()
 }
 
 // Translated from 006c3520 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2867,22 +2865,22 @@ pub fn fn_006c3640(e: &mut Engine, this: Ptr<NavMeshObstacleManager>) {
         );
         match e.get(this, NavMeshObstacleManager::eState) {
             0 => {
-                fn_006c47e0(e, this);
-                fn_006c45e0(e, this);
-                fn_006c4fb0(e, this);
-                fn_006c5190(e, this);
-                fn_006c4970(e, this);
-                fn_006c4900(e, this);
+                e.call(0x006c_47e0, &args![this]);
+                e.call(0x006c_45e0, &args![this]);
+                e.call(0x006c_4fb0, &args![this]).bool();
+                e.call(0x006c_5190, &args![this]).bool();
+                e.call(0x006c_4970, &args![this]).bool();
+                e.call(0x006c_4900, &args![this]).bool();
                 if e.get(this, NavMeshObstacleManager::bUpdateAllObstacles) {
-                    fn_006c4c30(e, this);
+                    e.call(0x006c_4c30, &args![this]);
                     e.set(this, NavMeshObstacleManager::bUpdateAllObstacles, false);
                 } else {
-                    fn_006c4ad0(e, this);
-                    fn_006c49e0(e, this);
+                    e.call(0x006c_4ad0, &args![this]);
+                    e.call(0x006c_49e0, &args![this]);
                 }
-                fn_006c4d30(e, this);
-                let processed = fn_006c3920(e, this);
-                let background = fn_006c3970(e, this);
+                e.call(0x006c_4d30, &args![this]);
+                let processed = e.call(0x006c_3920, &args![this]).u32();
+                let background = e.call(0x006c_3970, &args![this]).u32();
                 let queued_tasks = typed_call!(
                     leaf::FAMILY,
                     0x0084_e3a0,
@@ -2906,14 +2904,14 @@ pub fn fn_006c3640(e: &mut Engine, this: Ptr<NavMeshObstacleManager>) {
                 }
             }
             1 if path_manager_call(e, PATH_MANAGER_IS_READY).bool() => {
-                let _processed = fn_006c3920(e, this);
-                let background = fn_006c3970(e, this);
+                let _processed = e.call(0x006c_3920, &args![this]).u32();
+                let background = e.call(0x006c_3970, &args![this]).u32();
                 if background > 0 {
-                    nav_mesh_obstacle_manager_reconnect_portals(e, this);
-                    changed = fn_006c44d0(e, this);
-                    fn_006c4540(e, this);
+                    e.call(0x006c_3ba0, &args![this]).bool();
+                    changed = e.call(0x006c_44d0, &args![this]).bool();
+                    e.call(0x006c_4540, &args![this]);
                 }
-                fn_006c4ec0(e, this);
+                e.call(0x006c_4ec0, &args![this]);
                 path_manager_call(e, PATH_MANAGER_FINISH);
                 e.set(this, NavMeshObstacleManager::eState, 0);
                 let swap_time = e.global::<f32>(INITIAL_TIME_TO_NEXT_SWAP);
@@ -2961,8 +2959,8 @@ pub fn fn_006c3970(e: &mut Engine, this: Ptr<NavMeshObstacleManager>) -> u32 {
 /// Waits (`Sleep(0)`) until the processed and background task counts agree.
 fn wait_for_tasks(e: &mut Engine, this: Ptr<NavMeshObstacleManager>) {
     loop {
-        let processed = fn_006c3920(e, this);
-        let background = fn_006c3970(e, this);
+        let processed = e.call(0x006c_3920, &args![this]).u32();
+        let background = e.call(0x006c_3970, &args![this]).u32();
         if processed == background {
             return;
         }
@@ -2988,25 +2986,25 @@ pub fn fn_006c39c0(e: &mut Engine, this: Ptr<NavMeshObstacleManager>) {
     while !path_manager_call(e, PATH_MANAGER_IS_READY).bool() {
         path_manager_call(e, PATH_MANAGER_WAIT);
     }
-    nav_mesh_obstacle_manager_reconnect_portals(e, this);
-    fn_006c44d0(e, this);
-    fn_006c4540(e, this);
-    fn_006c4ec0(e, this);
+    e.call(0x006c_3ba0, &args![this]).bool();
+    e.call(0x006c_44d0, &args![this]).bool();
+    e.call(0x006c_4540, &args![this]);
+    e.call(0x006c_4ec0, &args![this]);
     wait_for_tasks(e, this);
-    nav_mesh_obstacle_manager_reconnect_portals(e, this);
-    fn_006c44d0(e, this);
-    fn_006c4540(e, this);
-    fn_006c47e0(e, this);
-    fn_006c45e0(e, this);
-    fn_006c4c30(e, this);
-    fn_006c4d30(e, this);
-    fn_006c4fb0(e, this);
-    fn_006c5190(e, this);
-    fn_006c4ec0(e, this);
+    e.call(0x006c_3ba0, &args![this]).bool();
+    e.call(0x006c_44d0, &args![this]).bool();
+    e.call(0x006c_4540, &args![this]);
+    e.call(0x006c_47e0, &args![this]);
+    e.call(0x006c_45e0, &args![this]);
+    e.call(0x006c_4c30, &args![this]);
+    e.call(0x006c_4d30, &args![this]);
+    e.call(0x006c_4fb0, &args![this]).bool();
+    e.call(0x006c_5190, &args![this]).bool();
+    e.call(0x006c_4ec0, &args![this]);
     wait_for_tasks(e, this);
-    nav_mesh_obstacle_manager_reconnect_portals(e, this);
-    fn_006c44d0(e, this);
-    fn_006c4540(e, this);
+    e.call(0x006c_3ba0, &args![this]).bool();
+    e.call(0x006c_44d0, &args![this]).bool();
+    e.call(0x006c_4540, &args![this]);
     e.set(this, NavMeshObstacleManager::eState, 0);
     let swap_time = e.global::<f32>(INITIAL_TIME_TO_NEXT_SWAP);
     e.set(this, NavMeshObstacleManager::fTimeToNextSwap, swap_time);
@@ -3237,7 +3235,7 @@ fn reconnect_portal(
     let record = at(0x38);
     let limit = e.global::<f32>(PORTAL_SQUARED_DISTANCE);
     let entry = e.call(RECORD_ARRAY_AT, &args![portals, portal_index]).u32();
-    fn_006c4350(e, Ptr::new(record), entry);
+    e.call(0x006c_4350, &args![record, entry]);
     let triangle = e.mem.u16(record + RECORD_TRIANGLE) as u32;
     let edge = e.mem.u32(record + RECORD_EDGE);
     let navmesh = pointer_get(e, task + TASK_NEW_MESH);
@@ -3271,7 +3269,7 @@ fn reconnect_portal(
                     let entry = e
                         .call(RECORD_ARRAY_AT, &args![other_portals, other_portal])
                         .u32();
-                    fn_006c4350(e, Ptr::new(other_record), entry);
+                    e.call(0x006c_4350, &args![other_record, entry]);
                     let other_triangle = e.mem.u16(other_record + RECORD_TRIANGLE) as u32;
                     let other_edge = e.mem.u32(other_record + RECORD_EDGE);
                     let navmesh = pointer_get(e, other + TASK_NEW_MESH);
@@ -3292,13 +3290,15 @@ fn reconnect_portal(
                     if ends_are_close(e, second_end, other_first, at(0x100), limit)
                         && ends_are_close(e, first_end, other_second, at(0x10c), limit)
                     {
-                        fn_006c4390(
-                            e,
-                            this,
-                            task + TASK_NEW_MESH,
-                            record,
-                            other + TASK_NEW_MESH,
-                            other_record,
+                        e.call(
+                            0x006c_4390,
+                            &args![
+                                this,
+                                task + TASK_NEW_MESH,
+                                record,
+                                other + TASK_NEW_MESH,
+                                other_record
+                            ],
                         );
                         e.mem.set_u8(task + TASK_PORTAL_MODIFIED, 1);
                         e.mem.set_u8(other + TASK_PORTAL_MODIFIED, 1);
@@ -3331,7 +3331,7 @@ fn reconnect_portal(
             .call(RECORD_ARRAY_AT, &args![second_portals, second_index])
             .u32();
         let partner_edge = at(0x8c);
-        fn_006c4350(e, Ptr::new(partner_edge), entry);
+        e.call(0x006c_4350, &args![partner_edge, entry]);
         let matching = at(0x98);
         e.call(MATCHING_EDGE_DEFAULT, &args![matching]);
         let source_mesh = pointer_get(e, task + TASK_SOURCE_MESH);
@@ -3379,7 +3379,7 @@ fn reconnect_portal(
                 .call(RECORD_ARRAY_AT, &args![second_portals, second_index])
                 .u32();
             let own_edge = at(0xb0);
-            fn_006c4350(e, Ptr::new(own_edge), entry);
+            e.call(0x006c_4350, &args![own_edge, entry]);
             let triangle = e.mem.u16(own_edge + RECORD_TRIANGLE) as u32;
             let edge = e.mem.u32(own_edge + RECORD_EDGE);
             let source_mesh = pointer_get(e, task + TASK_SOURCE_MESH);
@@ -3394,7 +3394,10 @@ fn reconnect_portal(
                     EDGE_RECORD_SET,
                     &args![extra_record, extra_first, extra_second],
                 );
-                fn_006c4460(e, this, task + TASK_NEW_MESH, record, extra_record);
+                e.call(
+                    0x006c_4460,
+                    &args![this, task + TASK_NEW_MESH, record, extra_record],
+                );
                 e.call(RECORD_ARRAY_REMOVE, &args![portals, portal_index, 1u32]);
                 e.call(NAVMESH_HOLDER_DTOR, &args![holder]);
                 return true;
@@ -3434,7 +3437,10 @@ fn reconnect_portal(
         if ends_are_close(e, second_end, partner_first, at(0x128), limit)
             && ends_are_close(e, first_end, partner_second, at(0x134), limit)
         {
-            fn_006c4390(e, this, task + TASK_NEW_MESH, record, holder, matching);
+            e.call(
+                0x006c_4390,
+                &args![this, task + TASK_NEW_MESH, record, holder, matching],
+            );
             e.mem.set_u8(task + TASK_PORTAL_MODIFIED, 1);
             let partner_task = e.mem.u32(partner_task_slot);
             if partner_task != 0 {
@@ -3569,10 +3575,12 @@ pub fn fn_006c47e0(e: &mut Engine, this: Ptr<NavMeshObstacleManager>) {
                 while index < obstacle_count(e, array_slot) {
                     let obstacles = obstacles_of(e, array_slot);
                     let element = array_at(e, obstacles, index);
-                    bs_simple_list_obstacle_data_remove(
-                        e,
-                        Ptr::new(manager + NavMeshObstacleManager::ObstaclesUpdateList.off),
-                        Ptr::new(element),
+                    e.call(
+                        0x0063_1620,
+                        &args![
+                            manager + NavMeshObstacleManager::ObstaclesUpdateList.off,
+                            element,
+                        ],
                     );
                     index += 1;
                 }
@@ -3695,10 +3703,12 @@ pub fn fn_006c4ad0(e: &mut Engine, this: Ptr<NavMeshObstacleManager>) {
                 if e.global::<f32>(OBSTACLE_MOVED_SQUARED_DISTANCE) < squared {
                     e.call(0x006c_1760, &args![this, obstacle]);
                 }
-                bs_simple_list_obstacle_data_remove(
-                    e,
-                    Ptr::new(manager + NavMeshObstacleManager::ObstaclesUpdateList.off),
-                    Ptr::new(obstacle),
+                e.call(
+                    0x0063_1620,
+                    &args![
+                        manager + NavMeshObstacleManager::ObstaclesUpdateList.off,
+                        obstacle,
+                    ],
                 );
             }
             pointer_release(e, obstacle);
@@ -3722,13 +3732,7 @@ pub fn fn_006c4c30(e: &mut Engine, this: Ptr<NavMeshObstacleManager>) {
         e.mem.set_u32(position, first);
         while word(e, position) != 0 {
             pointer_init(e, array, 0);
-            ni_tmap_base_reference_obstacle_array_get_next(
-                e,
-                Ptr::new(map),
-                Ptr::new(position),
-                Ptr::new(key),
-                Ptr::new(array),
-            );
+            e.call(0x0055_9120, &args![map, position, key, array,]);
             let mut index = 0;
             while index < obstacle_count(e, array) {
                 let obstacles = obstacles_of(e, array);
@@ -3961,12 +3965,12 @@ pub fn fn_006c5190(e: &mut Engine, this: Ptr<NavMeshObstacleManager>) -> bool {
             if e.vcall(reference, REFERENCE_NODE_SLOT, &args![]).u32() != 0 {
                 let memory = e.call(OPERATOR_NEW_SIZED, &args![0x1cu32]).u32();
                 let created = if memory != 0 {
-                    reference_obstacle_array_construct(e, Ptr::new(memory)).addr()
+                    e.call(0x006c_1480, &args![memory]).u32()
                 } else {
                     0
                 };
                 pointer_init(e, array, created);
-                if fn_006c34f0(e, reference, array) {
+                if e.call(0x006c_34f0, &args![reference, array]).bool() {
                     let mut index = 0;
                     while index < obstacle_count(e, array) {
                         let obstacles = obstacles_of(e, array);
@@ -4075,20 +4079,14 @@ pub fn nav_mesh_obstacle_manager_draw_obstacles(
         e.mem.set_u32(position, first);
         while word(e, position) != 0 {
             pointer_init(e, array, 0);
-            ni_tmap_base_reference_obstacle_array_get_next(
-                e,
-                Ptr::new(form_id_map),
-                Ptr::new(position),
-                Ptr::new(key),
-                Ptr::new(array),
-            );
+            e.call(0x0055_9120, &args![form_id_map, position, key, array,]);
             let mut index = 0;
             while index < obstacle_count(e, array) {
                 let obstacles = obstacles_of(e, array);
                 let element = array_at(e, obstacles, index);
                 pointer_copy(e, obstacle, element);
                 pointer_init(e, node, 0);
-                nav_mesh_obstacle_manager_create_bounding_box3d_node(e, this, obstacle, node);
+                e.call(0x006c_5840, &args![this, obstacle, node]);
                 attach_to_root(e, this, node);
                 pointer_release(e, node);
                 pointer_release(e, obstacle);
@@ -4289,7 +4287,7 @@ pub fn nav_mesh_obstacle_manager_add_bounding_box3d_node(
     e.with_stack(4, |e, node| {
         let node = node.addr();
         pointer_init(e, node, 0);
-        nav_mesh_obstacle_manager_create_bounding_box3d_node(e, this, obstacle, node);
+        e.call(0x006c_5840, &args![this, obstacle, node]);
         attach_to_root(e, this, node);
         update_root(e, this);
         pointer_release(e, node);
