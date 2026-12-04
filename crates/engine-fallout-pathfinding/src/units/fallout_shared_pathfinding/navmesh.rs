@@ -813,7 +813,8 @@ pub fn fn_0068f160(
     let tri = mesh_triangle(e, this, triangle);
     for (corner, out) in [(0, first), (1, second), (2, third)] {
         let index = triangle_vertex(e, tri, corner);
-        let vertex = fn_0068f0a0(e, this, index);
+        // `0068f0a0` is native: call it by address so every caller reaches the native version.
+        let vertex = e.call(0x0068_f0a0, &args![this, index]).ptr::<()>();
         e.mem.set_u32(out.addr(), vertex.addr());
     }
 }
@@ -870,7 +871,7 @@ pub fn fn_0068f2c0(e: &mut Engine, this: Ptr<NavMeshTriangle>, edge: i32) -> u16
 /// `result`, or null when the info is flagged (`0068f320`); returns whether
 /// the stored pointer is non-null.
 pub fn fn_0068f2e0(e: &mut Engine, this: Ptr, result: Ptr) -> bool {
-    if fn_0068f320(e, this) {
+    if e.call(0x0068_f320, &args![this]).bool() {
         e.mem.set_u32(result.addr(), 0);
         false
     } else {
