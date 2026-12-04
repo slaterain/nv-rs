@@ -330,7 +330,7 @@ pub fn fn_00e8a2b0(e: &mut Engine, this: Ptr) {
         let holder = e.mem.u32(renderer.wrapping_add(0x8b8));
         e.vcall(holder, 0xe4, &args![texture]);
         let texture = e.mem.u32(base.wrapping_add(0x64));
-        e.vcall(texture, 8, &args![]);
+        engine_core::native_draw::release(e, texture);
         e.mem.set_u32(base.wrapping_add(0x64), 0);
     }
     e.mem.set_u32(base, TEXTURE_BASE_VTABLE);
@@ -590,13 +590,19 @@ pub fn fn_00e8aa70(e: &mut Engine, this: Ptr) -> bool {
     let levels = e.mem.u32(base.wrapping_add(0x68));
     let edge = e.mem.u32(base.wrapping_add(0xc));
     let (result, texture) = e.with_stack(4, |e, out| {
-        let result = e
-            .vcall(
-                device,
-                0x64,
-                &args![edge, levels, usage, format, pool, out, 0u32],
-            )
-            .i32();
+        // Made natively with native textures on (`NV_NATIVE_TEXTURES`, `native_draw::textures_on`),
+        // else through the device's slot as before.
+        let new = engine_core::native_draw::NewTexture {
+            cube: true,
+            width: edge,
+            height: edge,
+            levels,
+            usage,
+            format,
+            pool,
+            shared: 0,
+        };
+        let result = engine_core::native_draw::make_texture(e, device, new, out.addr()).i32();
         (result, e.mem.u32(out.addr()))
     });
     if result < 0 {
@@ -624,7 +630,8 @@ pub fn fn_00e8aaf0(e: &mut Engine, this: Ptr, source: u32, face: u32) {
         return;
     }
     e.with_stack(4, |e, out| loop {
-        let result = e.vcall(texture, 0x48, &args![face, level, out]).i32();
+        let result =
+            engine_core::native_draw::cube_surface(e, texture, face, level, out.addr()).i32();
         if result < 0 {
             let text = e.call(ERROR_STRING, &args![result]).u32();
             e.call(
@@ -636,7 +643,7 @@ pub fn fn_00e8aaf0(e: &mut Engine, this: Ptr, source: u32, face: u32) {
         let surface = e.mem.u32(out.addr());
         e.call(COPY_SURFACE_00E68150, &args![source, level, surface, face]);
         let surface = e.mem.u32(out.addr());
-        e.vcall(surface, 8, &args![]);
+        engine_core::native_draw::release(e, surface);
         level = level.wrapping_add(1);
         if level >= e.mem.u32(base.wrapping_add(0x68)) {
             return;
@@ -1114,9 +1121,9 @@ const PIXEL_FORMAT_FROM_D3D: u32 = 0x00e7_c1e0;
 /// converted into the pixel format at +0x14 (`00e7c1e0`) and the answer is true.
 pub fn fn_00e8a120(e: &mut Engine, this: Ptr, texture: u32) -> bool {
     let base = this.addr();
-    let levels = e.vcall(texture, 0x34, &args![]).u32();
+    let levels = engine_core::native_draw::level_count(e, texture).u32();
     e.mem.set_u32(base.wrapping_add(0x68), levels);
-    let kind = e.vcall(texture, 0x28, &args![]).u32();
+    let kind = engine_core::native_draw::texture_type(e, texture).u32();
     let (width_at, height_at) = match kind {
         3 | 5 => (0x18u32, 0x1cu32),
         4 => (0x10, 0x14),
@@ -1124,7 +1131,7 @@ pub fn fn_00e8a120(e: &mut Engine, this: Ptr, texture: u32) -> bool {
     };
     e.with_stack(0x20, |e, desc| {
         let desc = desc.addr();
-        if e.vcall(texture, 0x44, &args![0u32, desc]).i32() < 0 {
+        if engine_core::native_draw::level_desc(e, texture, 0, desc).i32() < 0 {
             return false;
         }
         let width = e.mem.u32(desc + width_at);
@@ -1177,7 +1184,7 @@ pub fn fn_00e8a9e0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
         let state = e.mem.u32(renderer.wrapping_add(0x8b8));
         e.vcall(state, 0xe4, &args![texture]);
         let texture = e.mem.u32(base.wrapping_add(0x64));
-        e.vcall(texture, 8, &args![]);
+        engine_core::native_draw::release(e, texture);
         e.mem.set_u32(base.wrapping_add(0x64), 0);
     }
     e.mem.set_u32(base, TEXTURE_BASE_VTABLE);
@@ -1211,7 +1218,7 @@ pub fn fn_00e8ab70(e: &mut Engine, this: Ptr, source: u32, face: u32) {
         let out = out.addr();
         e.mem.set_u32(out, face);
         loop {
-            let result = e.vcall(texture, 0x48, &args![face, level, out]).i32();
+            let result = engine_core::native_draw::cube_surface(e, texture, face, level, out).i32();
             if result < 0 {
                 let text = e.call(ERROR_STRING, &args![result]).u32();
                 e.call(
@@ -1226,7 +1233,7 @@ pub fn fn_00e8ab70(e: &mut Engine, this: Ptr, source: u32, face: u32) {
                 &args![source, level, surface, face],
             );
             let surface = e.mem.u32(out);
-            e.vcall(surface, 8, &args![]);
+            engine_core::native_draw::release(e, surface);
             level = level.wrapping_add(1);
             if level >= e.mem.u32(base.wrapping_add(0x68)) {
                 return;
@@ -2233,6 +2240,88 @@ mod b049_tests {
             vec![vec![CREATE_CUBE_FAILED_MESSAGE, 0x4444]]
         );
         assert_eq!(e.mem.u32(this + 0x64), 0);
+    }
+
+    /// Stage 4, PR 4.3: with the native resources on, the texture data's cube texture is made by
+    /// the renderer (no `CreateCubeTexture` through the device's table); a native texture's levels,
+    /// kind and description are read through the layer, its faces taken and given back there, and
+    /// the destructor gives it back through the layer too.
+    #[test]
+    fn a_native_texture_s_data_is_made_read_and_given_back_through_the_layer() {
+        use engine_core::native_draw::{testing, NewTexture};
+        let (mut e, this) = cube_device_engine(0);
+        let device = e.mem.u32(e.mem.u32(this + 0x60) + 0x288);
+        testing::native_on();
+        e.call_log = Some(vec![]);
+        assert!(e.call(0x00e8_aa70, &args![this]).bool());
+        assert!(
+            calls_to(&e, 0x7000 + 0x1064).is_empty(),
+            "not the device's slot"
+        );
+        let cube = e.mem.u32(this + 0x64);
+        assert_eq!(
+            testing::taken(),
+            [format!(
+                "cube texture {cube:#x} of {device:#x}: 64x64, 7 levels, usage 0x0, format 0x15, pool 1"
+            )]
+        );
+        // Each level of a face taken (counted with the cube), copied into and given back.
+        e.register(COPY_SURFACE_00E68150, |_, _| Ret::default());
+        e.mem.set_u32(this + 0x68, 2);
+        e.call(0x00e8_aaf0, &args![this, 0x1234u32, 3u32]);
+        let taken = testing::taken();
+        assert_eq!(taken.len(), 4, "{taken:?}");
+        assert!(
+            taken[0].starts_with("Level") && taken[0].contains("face: 3"),
+            "{taken:?}"
+        );
+        assert!(
+            taken[1].starts_with("release") && taken[1].ends_with("-> 0"),
+            "{taken:?}"
+        );
+        assert_eq!(calls_to(&e, COPY_SURFACE_00E68150).len(), 2);
+        // A plain native texture's description read through the layer.
+        let texture = testing::native_texture(
+            &mut e,
+            NewTexture {
+                cube: false,
+                width: 16,
+                height: 8,
+                levels: 3,
+                usage: 0,
+                format: 0x15,
+                pool: 1,
+                shared: 0,
+            },
+        );
+        e.register(PIXEL_FORMAT_FROM_D3D, |_, _| Ret::default());
+        let data = e.mem.alloc(0x6c);
+        assert!(e.call(0x00e8_a120, &args![data, texture]).bool());
+        assert_eq!(
+            (
+                e.mem.u32(data + 0x68),
+                e.mem.u32(data + 0xc),
+                e.mem.u32(data + 0x10)
+            ),
+            (3, 16, 8)
+        );
+        let taken = testing::taken();
+        assert_eq!(taken.len(), 3, "{taken:?}");
+        assert!(taken[0].starts_with("LevelCount") && taken[1].starts_with("Type"));
+        assert!(taken[2].starts_with("LevelDesc"), "{taken:?}");
+        // The destructor: off the render state, then given back through the layer.
+        e.register(TEXTURE_BASE_DESTRUCTOR, |_, _| Ret::default());
+        let holder = object_with_vtable(&mut e, 0x7800, 0x40, 4);
+        e.register(0x7800 + 0x10e4, |_, _| Ret::default());
+        let renderer = e.mem.alloc(0x8bc);
+        e.mem.set_u32(renderer + 0x8b8, holder);
+        e.mem.set_u32(data + 0x60, renderer);
+        e.mem.set_u32(data + 0x64, texture);
+        e.call(0x00e8_a2b0, &args![data]);
+        engine_core::native_draw::resources_for_tests(None);
+        assert_eq!(calls_to(&e, 0x7800 + 0x10e4), vec![vec![holder, texture]]);
+        assert_eq!(testing::taken(), [format!("release {texture:#x} -> 0")]);
+        assert_eq!(e.mem.u32(data + 0x64), 0);
     }
 
     #[test]

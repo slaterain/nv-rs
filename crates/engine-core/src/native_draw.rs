@@ -187,9 +187,109 @@ pub struct Resources {
     /// (REVIEW-1303 low 3): a mod that replaced the slot's word or registered over its function makes
     /// the object, so the creation goes through the slot ([`create_shader`] and its kin answer `None`).
     pub slot_own: fn(&Engine, device: u32, slot: u32) -> bool,
+    /// `CreateTexture` or `CreateCubeTexture` of `device` (stage 4, PR 4.3), the object written to
+    /// `out`: the call's answer.
+    pub create_texture: fn(&mut Engine, device: u32, texture: NewTexture, out: u32) -> u32,
+    /// A call of a native texture's or of one of its levels' interface ([`TextureCall`]): the
+    /// call's answer.
+    pub texture: fn(&mut Engine, call: TextureCall) -> u32,
     /// The code address of a native object's table's first slot: an object whose table starts with
     /// it is a native one.
     pub trap_code: u32,
+}
+
+/// A texture's creation (stage 4, PR 4.3, [`create_texture`]): the words `CreateTexture` or
+/// `CreateCubeTexture` takes after the device, but the out word.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NewTexture {
+    /// `CreateCubeTexture`, whose edge is `width` (`height` is not passed); else `CreateTexture`.
+    pub cube: bool,
+    pub width: u32,
+    pub height: u32,
+    /// Levels (0: the whole chain).
+    pub levels: u32,
+    /// `D3DUSAGE_*`.
+    pub usage: u32,
+    /// `D3DFORMAT`.
+    pub format: u32,
+    /// `D3DPOOL_*`.
+    pub pool: u32,
+    /// The shared handle word (Direct3D 9Ex only; the game passes 0).
+    pub shared: u32,
+}
+
+impl NewTexture {
+    /// The device's slot that makes it: `CreateTexture` (+0x5c) or `CreateCubeTexture` (+0x64).
+    pub fn slot(&self) -> u32 {
+        if self.cube {
+            0x64
+        } else {
+            0x5c
+        }
+    }
+
+    /// The slot's words after the device, the out word at `out`.
+    fn words(&self, out: u32) -> Vec<u32> {
+        let rest = [
+            self.levels,
+            self.usage,
+            self.format,
+            self.pool,
+            out,
+            self.shared,
+        ];
+        if self.cube {
+            [&[self.width][..], &rest].concat()
+        } else {
+            [&[self.width, self.height][..], &rest].concat()
+        }
+    }
+}
+
+/// A call of a native texture's interface (`IDirect3DTexture9`, `IDirect3DCubeTexture9`) or of a
+/// native texture's level's (`IDirect3DSurface9`), stage 4, PR 4.3: what the game's code asks of
+/// the texture the layer made ([`create_texture`]) with no vtable read and no call by address.
+/// `face` is a cube texture's (0 to 5; 0 for a plain texture).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TextureCall {
+    /// `GetType()`: `D3DRTYPE_TEXTURE` (3) or `D3DRTYPE_CUBETEXTURE` (5).
+    Type { texture: u32 },
+    /// `SetLOD(lod)`: the old one.
+    SetLod { texture: u32, lod: u32 },
+    /// `GetLevelCount()`.
+    LevelCount { texture: u32 },
+    /// `GetLevelDesc(level, out)`: a `D3DSURFACE_DESC`.
+    LevelDesc { texture: u32, level: u32, out: u32 },
+    /// `GetSurfaceLevel(level, out)` or a cube's `GetCubeMapSurface(face, level, out)`: the level,
+    /// counted with the texture.
+    Level {
+        texture: u32,
+        face: u32,
+        level: u32,
+        out: u32,
+    },
+    /// `LockRect(level, locked, rect, flags)` (a cube's with its face first).
+    Lock {
+        texture: u32,
+        face: u32,
+        level: u32,
+        locked: u32,
+        rect: u32,
+        flags: u32,
+    },
+    /// `UnlockRect(level)` (a cube's with its face first).
+    Unlock { texture: u32, face: u32, level: u32 },
+    /// A level's `GetDesc(out)`.
+    SurfaceDesc { surface: u32, out: u32 },
+    /// A level's `LockRect(locked, rect, flags)`.
+    SurfaceLock {
+        surface: u32,
+        locked: u32,
+        rect: u32,
+        flags: u32,
+    },
+    /// A level's `UnlockRect()`.
+    SurfaceUnlock { surface: u32 },
 }
 
 /// A vertex or index buffer's creation (stage 4, PR 4.2, [`create_buffer`]): the words
@@ -477,9 +577,240 @@ pub fn buffer_desc(e: &mut Engine, buffer: u32, out: u32) -> crate::abi::Ret {
     }
 }
 
-/// The layer's resource side when `object` is a native shader, declaration or buffer (its table
-/// starts with [`Resources::trap_code`]); `None` for every other object, at once (one load) when
-/// none was ever made.
+/// `D3DUSAGE_RENDERTARGET` and `D3DUSAGE_DEPTHSTENCIL`: textures drawn into, PR 4.4's.
+const TARGET_USAGE: u32 = 0x1 | 0x2;
+
+/// Whether this run makes the game's textures and cube textures natively too (stage 4, PR 4.3):
+/// [`resources_on`] and `NV_NATIVE_TEXTURES` one of [`ON_WORDS`] ([`textures_wanted`]). Off by
+/// default: in the route's off/on comparison on a busy machine (2026-12-04) both runs with them
+/// stuttered more in Doc's house than both without, and a quiet comparison decides the default. A
+/// test that chose the resources on its thread ([`resources_for_tests`]) has the textures with them.
+pub fn textures_on(e: &Engine) -> bool {
+    let wanted = match RESOURCES_FOR_TESTS.with(Cell::get) {
+        0 => textures_wanted(),
+        n => n == 2,
+    };
+    wanted && resources_on(e)
+}
+
+/// `NV_NATIVE_TEXTURES` (read once): one of [`ON_WORDS`] in any case turns the native textures on
+/// ([`textures_on`]); unset or any other word, off.
+pub fn textures_wanted() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| parse(std::env::var("NV_NATIVE_TEXTURES").ok().as_deref()))
+}
+
+/// `device`'s `CreateTexture` or `CreateCubeTexture` (`texture`, the object written to `out`) made
+/// natively when [`textures_on`] (stage 4, PR 4.3), as [`create_buffer`]: the call's answer, as
+/// the device's slot answers it; `None`: the caller makes it through the device's slot. Textures
+/// drawn into (render targets, depth) stay the device's until PR 4.4.
+pub fn create_texture(e: &mut Engine, device: u32, texture: NewTexture, out: u32) -> Option<u32> {
+    if texture.usage & TARGET_USAGE != 0 || !textures_on(e) || !slot_own(e, device, texture.slot())
+    {
+        return None;
+    }
+    let h = HOOKS.get()?;
+    MADE.store(true, Relaxed);
+    Some((h.resources.create_texture)(e, device, texture, out))
+}
+
+/// `device`'s `CreateTexture` or `CreateCubeTexture`, made natively when it can be
+/// ([`create_texture`]), else through the device's slot as before: the call's answer.
+pub fn make_texture(e: &mut Engine, device: u32, texture: NewTexture, out: u32) -> crate::abi::Ret {
+    match create_texture(e, device, texture, out) {
+        Some(hr) => crate::abi::RetVal::into_ret(hr),
+        None => e.vcall(device, texture.slot(), &texture.words(out)),
+    }
+}
+
+/// `IDirect3DResource9::GetType` (slot 10).
+const SLOT_TYPE: u32 = 0x28;
+/// `IDirect3DBaseTexture9::SetLOD` (slot 11).
+const SLOT_SET_LOD: u32 = 0x2c;
+/// `IDirect3DBaseTexture9::GetLevelCount` (slot 13).
+const SLOT_LEVEL_COUNT: u32 = 0x34;
+/// `IDirect3DTexture9::GetLevelDesc` (slot 17).
+const SLOT_LEVEL_DESC: u32 = 0x44;
+/// `GetSurfaceLevel` / `GetCubeMapSurface` (slot 18).
+const SLOT_LEVEL: u32 = 0x48;
+/// `LockRect` (slot 19).
+const SLOT_LOCK_RECT: u32 = 0x4c;
+/// `UnlockRect` (slot 20).
+const SLOT_UNLOCK_RECT: u32 = 0x50;
+/// `IDirect3DSurface9::GetDesc` (slot 12).
+const SLOT_SURFACE_DESC: u32 = 0x30;
+/// `IDirect3DSurface9::LockRect` (slot 13).
+const SLOT_SURFACE_LOCK: u32 = 0x34;
+/// `IDirect3DSurface9::UnlockRect` (slot 14).
+const SLOT_SURFACE_UNLOCK: u32 = 0x38;
+
+/// `call` on `object`: a native texture's or level's taken by the layer ([`Resources::texture`]),
+/// any other object's own slot `slot` with `words` as before. Off this is one load more than the
+/// slot's call.
+#[inline]
+fn texture_call(
+    e: &mut Engine,
+    object: u32,
+    call: TextureCall,
+    slot: u32,
+    words: &[u32],
+) -> crate::abi::Ret {
+    match native_object(e, object) {
+        Some(r) => crate::abi::RetVal::into_ret((r.texture)(e, call)),
+        None => e.vcall(object, slot, words),
+    }
+}
+
+/// `texture->GetType()` for the game's code that asks a texture's kind (stage 4, PR 4.3).
+pub fn texture_type(e: &mut Engine, texture: u32) -> crate::abi::Ret {
+    texture_call(e, texture, TextureCall::Type { texture }, SLOT_TYPE, &[])
+}
+
+/// `texture->SetLOD(lod)`: the old one.
+pub fn set_lod(e: &mut Engine, texture: u32, lod: u32) -> crate::abi::Ret {
+    let call = TextureCall::SetLod { texture, lod };
+    texture_call(e, texture, call, SLOT_SET_LOD, &[lod])
+}
+
+/// `texture->GetLevelCount()`.
+pub fn level_count(e: &mut Engine, texture: u32) -> crate::abi::Ret {
+    let call = TextureCall::LevelCount { texture };
+    texture_call(e, texture, call, SLOT_LEVEL_COUNT, &[])
+}
+
+/// `texture->GetLevelDesc(level, out)` (a `D3DSURFACE_DESC` written to `out`).
+pub fn level_desc(e: &mut Engine, texture: u32, level: u32, out: u32) -> crate::abi::Ret {
+    let call = TextureCall::LevelDesc {
+        texture,
+        level,
+        out,
+    };
+    texture_call(e, texture, call, SLOT_LEVEL_DESC, &[level, out])
+}
+
+/// `texture->GetSurfaceLevel(level, out)`: the level written to `out`, counted with the texture.
+pub fn surface_level(e: &mut Engine, texture: u32, level: u32, out: u32) -> crate::abi::Ret {
+    let call = TextureCall::Level {
+        texture,
+        face: 0,
+        level,
+        out,
+    };
+    texture_call(e, texture, call, SLOT_LEVEL, &[level, out])
+}
+
+/// `cube->GetCubeMapSurface(face, level, out)`, as [`surface_level`].
+pub fn cube_surface(e: &mut Engine, cube: u32, face: u32, level: u32, out: u32) -> crate::abi::Ret {
+    let call = TextureCall::Level {
+        texture: cube,
+        face,
+        level,
+        out,
+    };
+    texture_call(e, cube, call, SLOT_LEVEL, &[face, level, out])
+}
+
+/// `texture->LockRect(level, locked, rect, flags)`: a level's bytes handed out (a
+/// `D3DLOCKED_RECT` written to `locked`).
+pub fn lock_rect(
+    e: &mut Engine,
+    texture: u32,
+    level: u32,
+    locked: u32,
+    rect: u32,
+    flags: u32,
+) -> crate::abi::Ret {
+    let call = TextureCall::Lock {
+        texture,
+        face: 0,
+        level,
+        locked,
+        rect,
+        flags,
+    };
+    texture_call(
+        e,
+        texture,
+        call,
+        SLOT_LOCK_RECT,
+        &[level, locked, rect, flags],
+    )
+}
+
+/// `cube->LockRect(face, level, locked, rect, flags)`, as [`lock_rect`].
+pub fn cube_lock_rect(
+    e: &mut Engine,
+    cube: u32,
+    face: u32,
+    level: u32,
+    locked: u32,
+    rect: u32,
+    flags: u32,
+) -> crate::abi::Ret {
+    let call = TextureCall::Lock {
+        texture: cube,
+        face,
+        level,
+        locked,
+        rect,
+        flags,
+    };
+    let words = [face, level, locked, rect, flags];
+    texture_call(e, cube, call, SLOT_LOCK_RECT, &words)
+}
+
+/// `texture->UnlockRect(level)`.
+pub fn unlock_rect(e: &mut Engine, texture: u32, level: u32) -> crate::abi::Ret {
+    let call = TextureCall::Unlock {
+        texture,
+        face: 0,
+        level,
+    };
+    texture_call(e, texture, call, SLOT_UNLOCK_RECT, &[level])
+}
+
+/// `cube->UnlockRect(face, level)`.
+pub fn cube_unlock_rect(e: &mut Engine, cube: u32, face: u32, level: u32) -> crate::abi::Ret {
+    let call = TextureCall::Unlock {
+        texture: cube,
+        face,
+        level,
+    };
+    texture_call(e, cube, call, SLOT_UNLOCK_RECT, &[face, level])
+}
+
+/// `surface->GetDesc(out)` for the game's code that describes a texture's level.
+pub fn surface_desc(e: &mut Engine, surface: u32, out: u32) -> crate::abi::Ret {
+    let call = TextureCall::SurfaceDesc { surface, out };
+    texture_call(e, surface, call, SLOT_SURFACE_DESC, &[out])
+}
+
+/// `surface->LockRect(locked, rect, flags)`.
+pub fn surface_lock(
+    e: &mut Engine,
+    surface: u32,
+    locked: u32,
+    rect: u32,
+    flags: u32,
+) -> crate::abi::Ret {
+    let call = TextureCall::SurfaceLock {
+        surface,
+        locked,
+        rect,
+        flags,
+    };
+    texture_call(e, surface, call, SLOT_SURFACE_LOCK, &[locked, rect, flags])
+}
+
+/// `surface->UnlockRect()`.
+pub fn surface_unlock(e: &mut Engine, surface: u32) -> crate::abi::Ret {
+    let call = TextureCall::SurfaceUnlock { surface };
+    texture_call(e, surface, call, SLOT_SURFACE_UNLOCK, &[])
+}
+
+/// The layer's resource side when `object` is a native shader, declaration, buffer, texture or
+/// texture's level (its table starts with [`Resources::trap_code`]); `None` for every other
+/// object, at once (one load) when none was ever made.
 #[inline]
 fn native_object(e: &Engine, object: u32) -> Option<&'static Resources> {
     if !MADE.load(Relaxed) || object == 0 {
@@ -567,18 +898,24 @@ pub fn check_for_tests(on: bool) {
 }
 
 /// Whether the device entry checks its direct writes ([`Hooks::check`]): `NV_NATIVE_DRAW_CHECK`
-/// is `1` or `on` (read once), or a test turned it on. Looked at once a half, with the device
-/// entry's other conditions.
+/// is one of [`ON_WORDS`] ([`parse`], read once), or a test turned it on. Looked at once a half,
+/// with the device entry's other conditions.
 pub fn check_on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     CHECK_ON.load(Relaxed)
         || *ON.get_or_init(|| parse(std::env::var("NV_NATIVE_DRAW_CHECK").ok().as_deref()))
 }
 
-/// `NV_NATIVE_DRAW_CHECK`: `1` or `on` turns the check on.
+/// `NV_NATIVE_DRAW_CHECK` (and the platform's `NV_NATIVE_DRAW_STATS`): one of [`ON_WORDS`] in any
+/// case, spaces around it trimmed, turns it on (REVIEW-1339 nit 1: `ON` or `true` left it off).
 pub fn parse(word: Option<&str>) -> bool {
-    matches!(word.map(str::trim), Some("1" | "on"))
+    word.map(str::trim)
+        .is_some_and(|word| ON_WORDS.iter().any(|on| word.eq_ignore_ascii_case(on)))
 }
+
+/// The words that turn `NV_NATIVE_DRAW_CHECK` and `NV_NATIVE_DRAW_STATS` on, in any case ([`parse`];
+/// the twin of [`OFF_WORDS`]).
+pub const ON_WORDS: [&str; 4] = ["1", "on", "true", "yes"];
 
 /// The words that turn `NV_NATIVE_DRAW` off, in any case (REVIEW-1336 nit 2: `OFF`, `False` or `no`
 /// left it on before).
@@ -948,9 +1285,126 @@ pub mod testing {
                 0
             },
             slot_own: |_, _, _| true,
+            create_texture: |e, device, t, out| {
+                let o = texture_object(e, t, out);
+                let kind = if t.cube { "cube" } else { "plain" };
+                took(format!(
+                    "{kind} texture {o:#x} of {device:#x}: {}x{}, {} levels, usage {:#x}, format {:#x}, pool {}",
+                    t.width, t.height, t.levels, t.usage, t.format, t.pool
+                ));
+                0
+            },
+            texture: |e, call| {
+                took(format!("{call:x?}"));
+                texture_answer(e, call)
+            },
             trap_code: TRAP,
         },
     };
+
+    /// A native texture of the stand-in: its table (one word, [`TRAP`]), its count at +4, its top
+    /// level's bytes' block at +8 (what a lock of any level hands out), then whether it is a cube,
+    /// its width, height, levels, usage, format and pool (+0xc to +0x24), written to `out`.
+    fn texture_object(e: &mut Engine, t: NewTexture, out: u32) -> u32 {
+        let table = e.mem.alloc(4);
+        e.mem.set_u32(table, TRAP);
+        let object = e.mem.alloc(0x28);
+        e.mem.set_u32(object, table);
+        e.mem.set_u32(object + 4, 1);
+        let height = if t.cube { t.width } else { t.height };
+        let bits = e.mem.alloc((4 * t.width * height).max(4));
+        e.mem.set_u32(object + 8, bits);
+        let levels = if t.levels == 0 {
+            32 - t.width.max(height).leading_zeros()
+        } else {
+            t.levels
+        };
+        for (at, word) in [
+            (0xc, u32::from(t.cube)),
+            (0x10, t.width),
+            (0x14, height),
+            (0x18, levels),
+            (0x1c, t.usage),
+            (0x20, t.format),
+            (0x24, t.pool),
+        ] {
+            e.mem.set_u32(object + at, word);
+        }
+        e.mem.set_u32(out, object);
+        object
+    }
+
+    /// The stand-in's answer to a native texture's or level's `call`: a level is a native object
+    /// of the stand-in whose words are its texture's ([`texture_object`]'s layout, the count its
+    /// own); a lock hands out the top level's block, pitch four bytes a pixel; descriptions are the
+    /// top level's (`D3DSURFACE_DESC`: format, type 1, usage, pool, 0, 0, width, height).
+    fn texture_answer(e: &mut Engine, call: TextureCall) -> u32 {
+        let desc = |e: &mut Engine, object: u32, out: u32| {
+            let [format, usage, pool, width, height] =
+                [0x20, 0x1c, 0x24, 0x10, 0x14].map(|at| e.mem.u32(object + at));
+            for (i, w) in [format, 1, usage, pool, 0, 0, width, height]
+                .into_iter()
+                .enumerate()
+            {
+                e.mem.set_u32(out + 4 * i as u32, w);
+            }
+        };
+        let lock = |e: &mut Engine, object: u32, locked: u32| {
+            e.mem.set_u32(locked, 4 * e.mem.u32(object + 0x10));
+            e.mem.set_u32(locked + 4, e.mem.u32(object + 8));
+        };
+        match call {
+            TextureCall::Type { texture } => {
+                if e.mem.u32(texture + 0xc) != 0 {
+                    5
+                } else {
+                    3
+                }
+            }
+            TextureCall::SetLod { .. } => 0,
+            TextureCall::LevelCount { texture } => e.mem.u32(texture + 0x18),
+            TextureCall::LevelDesc { texture, out, .. } => {
+                desc(e, texture, out);
+                0
+            }
+            TextureCall::Level { texture, out, .. } => {
+                let level = e.mem.alloc(0x28);
+                let words = e.mem.bytes(texture, 0x28);
+                e.mem.write(level, &words);
+                e.mem.set_u32(level + 4, 1);
+                e.mem.set_u32(out, level);
+                let n = e.mem.u32(texture + 4) + 1;
+                e.mem.set_u32(texture + 4, n);
+                0
+            }
+            TextureCall::Lock {
+                texture, locked, ..
+            } => {
+                lock(e, texture, locked);
+                0
+            }
+            TextureCall::SurfaceDesc { surface, out } => {
+                desc(e, surface, out);
+                0
+            }
+            TextureCall::SurfaceLock {
+                surface, locked, ..
+            } => {
+                lock(e, surface, locked);
+                0
+            }
+            TextureCall::Unlock { .. } | TextureCall::SurfaceUnlock { .. } => 0,
+        }
+    }
+
+    /// A native texture of the stand-in for a test to give the game's code (its count 1), as
+    /// [`create_texture`] makes it.
+    pub fn native_texture(e: &mut Engine, t: NewTexture) -> u32 {
+        let out = e.mem.alloc(4);
+        let o = texture_object(e, t, out);
+        MADE.store(true, Relaxed);
+        o
+    }
 
     /// A native buffer: its table (one word, [`TRAP`]), its count at +4, its bytes' block at +8
     /// (what its lock hands out), then whether it holds indices and its length, usage, format and
@@ -1032,6 +1486,13 @@ mod tests {
         assert!(!parse(Some("0")));
         assert!(!parse(Some("off")));
         assert!(!parse(None));
+        // Any case, and true or yes (REVIEW-1339 nit 1).
+        for on in ["ON", "On", "true", "TRUE", " True ", "yes", "YES", "Yes"] {
+            assert!(parse(Some(on)), "{on}");
+        }
+        for off in ["", "2", "no", "false", "onward", "yess", "OFF"] {
+            assert!(!parse(Some(off)), "{off}");
+        }
         // NV_NATIVE_DRAW: on unless turned off (DESIGN F PR 1.3).
         assert!(parse_wanted(None));
         assert!(parse_wanted(Some("1")));
@@ -1132,6 +1593,32 @@ mod tests {
                 55
             },
             slot_own: |_, _, _| true,
+            // A native texture at 0x9030 (plain) or 0x9038 (cube); each call answers 100 + its own
+            // number, the level written for `Level`.
+            create_texture: |e, _, t, out| {
+                let object = 0x9030 + 8 * u32::from(t.cube);
+                e.mem.set_u32(object, 0x9100);
+                e.mem.set_u32(object + 4, t.width);
+                e.mem.set_u32(out, object);
+                u32::from(t.cube)
+            },
+            texture: |e, call| match call {
+                TextureCall::Type { .. } => 100,
+                TextureCall::SetLod { lod, .. } => 101 + lod,
+                TextureCall::LevelCount { .. } => 102,
+                TextureCall::LevelDesc { level, .. } => 103 + level,
+                TextureCall::Level { face, out, .. } => {
+                    e.mem.set_u32(out, 0x9040);
+                    104 + face
+                }
+                TextureCall::Lock {
+                    face, level, flags, ..
+                } => 105 + face + level + flags,
+                TextureCall::Unlock { face, .. } => 106 + face,
+                TextureCall::SurfaceDesc { .. } => 107,
+                TextureCall::SurfaceLock { flags, .. } => 108 + flags,
+                TextureCall::SurfaceUnlock { .. } => 109,
+            },
             trap_code: 0x9200,
         },
     };
@@ -1605,6 +2092,119 @@ mod tests {
         assert_eq!(unlock(&mut e, other).u32(), 77, "its own slot");
         assert_eq!(buffer_desc(&mut e, other, 0x990c).u32(), 88);
         assert_eq!(e.mem.u32(0x990c), 0x99, "its own slot's description");
+        resources_for_tests(None);
+    }
+
+    /// Stage 4, PR 4.3: a texture is made natively only with native textures on (here the test's
+    /// own switch, which the resources' carries) and when it is not drawn into; a native one's and its level's calls go to the layer with their words, any other
+    /// texture's and level's to its own slot, cube calls with their face first.
+    #[test]
+    fn textures_are_made_and_asked_natively_when_on() {
+        let mut e = engine();
+        e.map(0x9000, 0x1000);
+        // A texture of the old kind (also standing for a level): its slots answer their offset
+        // plus the sum of their words.
+        macro_rules! answers {
+            ($($s:literal),*) => {
+                [$(($s, (|_: &mut Engine, a: &[u32]| -> crate::abi::Ret {
+                    crate::abi::RetVal::into_ret($s + a[1..].iter().sum::<u32>())
+                }) as crate::abi::AbiFn)),*]
+            };
+        }
+        let slots: [(u32, crate::abi::AbiFn); 9] =
+            answers!(0x28, 0x2c, 0x30, 0x34, 0x38, 0x44, 0x48, 0x4c, 0x50);
+        let mut table = [0u32; 21];
+        for (i, (s, f)) in slots.into_iter().enumerate() {
+            table[s as usize / 4] = 0x9600 + 4 * i as u32;
+            e.register(0x9600 + 4 * i as u32, f);
+        }
+        e.put_vtable(0x9400, &table);
+        let other = 0x9300;
+        e.mem.set_u32(other, 0x9400);
+        e.mem.set_u32(0x9100, 0x9200);
+        e.mem.set_u32(0x9040, 0x9100);
+        let plain = NewTexture {
+            cube: false,
+            width: 0x40,
+            height: 0x20,
+            levels: 0,
+            usage: 0,
+            format: 0x15,
+            pool: 1,
+            shared: 0,
+        };
+        resources_for_tests(Some(false));
+        assert_eq!(create_texture(&mut e, 1, plain, 0x9900), None);
+        resources_for_tests(Some(true));
+        for usage in [1, 2] {
+            let target = NewTexture { usage, ..plain };
+            assert_eq!(
+                create_texture(&mut e, 1, target, 0x9900),
+                None,
+                "drawn into: PR 4.4's"
+            );
+        }
+        assert_eq!(e.mem.u32(0x9900), 0, "nothing made");
+        assert_eq!(create_texture(&mut e, 1, plain, 0x9900), Some(0));
+        let cube = NewTexture {
+            cube: true,
+            ..plain
+        };
+        assert_eq!(make_texture(&mut e, 1, cube, 0x9904).u32(), 1);
+        let [t, c] = [0x9900, 0x9904].map(|out| e.mem.u32(out));
+        assert_eq!([t, c], [0x9030, 0x9038]);
+        assert!(is_native(&e, t) && is_native(&e, c));
+        assert_eq!(texture_type(&mut e, t).u32(), 100);
+        assert_eq!(set_lod(&mut e, t, 2).u32(), 103);
+        assert_eq!(level_count(&mut e, t).u32(), 102);
+        assert_eq!(level_desc(&mut e, t, 3, 0x9908).u32(), 106);
+        assert_eq!(surface_level(&mut e, t, 1, 0x990c).u32(), 104);
+        assert_eq!(cube_surface(&mut e, c, 4, 1, 0x990c).u32(), 108);
+        let level = e.mem.u32(0x990c);
+        assert_eq!(level, 0x9040);
+        assert_eq!(
+            lock_rect(&mut e, t, 2, 0x9910, 0, 0x10).u32(),
+            105 + 2 + 0x10
+        );
+        assert_eq!(
+            cube_lock_rect(&mut e, c, 3, 2, 0x9910, 0, 0x10).u32(),
+            105 + 3 + 2 + 0x10
+        );
+        assert_eq!(unlock_rect(&mut e, t, 2).u32(), 106);
+        assert_eq!(cube_unlock_rect(&mut e, c, 5, 2).u32(), 111);
+        assert_eq!(surface_desc(&mut e, level, 0x9908).u32(), 107);
+        assert_eq!(
+            surface_lock(&mut e, level, 0x9910, 0, 0x20).u32(),
+            108 + 0x20
+        );
+        assert_eq!(surface_unlock(&mut e, level).u32(), 109);
+        // Another texture or level: its own slots, with the call's words.
+        assert!(!is_native(&e, other));
+        assert_eq!(texture_type(&mut e, other).u32(), 0x28);
+        assert_eq!(set_lod(&mut e, other, 2).u32(), 0x2c + 2);
+        assert_eq!(level_count(&mut e, other).u32(), 0x34);
+        assert_eq!(level_desc(&mut e, other, 3, 0x10).u32(), 0x44 + 3 + 0x10);
+        assert_eq!(surface_level(&mut e, other, 1, 0x10).u32(), 0x48 + 1 + 0x10);
+        assert_eq!(
+            cube_surface(&mut e, other, 4, 1, 0x10).u32(),
+            0x48 + 4 + 1 + 0x10
+        );
+        assert_eq!(
+            lock_rect(&mut e, other, 2, 0x10, 0x20, 0x40).u32(),
+            0x4c + 0x72
+        );
+        assert_eq!(
+            cube_lock_rect(&mut e, other, 3, 2, 0x10, 0x20, 0x40).u32(),
+            0x4c + 0x75
+        );
+        assert_eq!(unlock_rect(&mut e, other, 2).u32(), 0x50 + 2);
+        assert_eq!(cube_unlock_rect(&mut e, other, 5, 2).u32(), 0x50 + 7);
+        assert_eq!(surface_desc(&mut e, other, 0x10).u32(), 0x30 + 0x10);
+        assert_eq!(
+            surface_lock(&mut e, other, 0x10, 0x20, 0x40).u32(),
+            0x34 + 0x70
+        );
+        assert_eq!(surface_unlock(&mut e, other).u32(), 0x38);
         resources_for_tests(None);
     }
 }

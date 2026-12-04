@@ -87,16 +87,39 @@ const REPORT_EVERY: u64 = 4096;
 
 /// Whether the log gets the sections' and the native resources' report lines every
 /// [`REPORT_EVERY`] sections: measurement lines (about 1.5 KB each, two every few seconds of play),
-/// so only with `NV_NATIVE_DRAW_CHECK` or `NV_NATIVE_DRAW_STATS` `1` or `on` (read once), not in a
-/// player's log (REVIEW-1336 low 3). The first-use notices and the named callers stay. Printed
-/// piece by piece under the device lock as before, the pair took about 0.75 ms of main's frame
-/// (the mods route, 2026-12-01); now each is made into one string and written after the lock.
+/// so only with `NV_NATIVE_DRAW_CHECK` or `NV_NATIVE_DRAW_STATS` ([`reports_wanted`], the variable
+/// read once), not in a player's log (REVIEW-1336 low 3). The first-use notices and the named
+/// callers stay. Printed piece by piece under the device lock as before, the pair took about
+/// 0.75 ms of main's frame (the mods route, 2026-12-01); now each is made into one string
+/// ([`open_lines`]) and written after the lock.
 fn reports_on() -> bool {
-    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    engine_core::native_draw::check_on()
-        || *ON.get_or_init(|| {
-            engine_core::native_draw::parse(std::env::var("NV_NATIVE_DRAW_STATS").ok().as_deref())
-        })
+    #[cfg(test)]
+    if let Some(on) = REPORTS_FOR_TESTS.with(std::cell::Cell::get) {
+        return on;
+    }
+    static STATS: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    reports_wanted(
+        engine_core::native_draw::check_on(),
+        STATS
+            .get_or_init(|| std::env::var("NV_NATIVE_DRAW_STATS").ok())
+            .as_deref(),
+    )
+}
+
+/// Whether the report lines are wanted: the check is on (`check`) or `NV_NATIVE_DRAW_STATS`
+/// (`stats`) is one of `engine_core::native_draw::ON_WORDS`, in any case.
+fn reports_wanted(check: bool, stats: Option<&str>) -> bool {
+    check || engine_core::native_draw::parse(stats)
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Tests: [`reports_on`]'s answer on this thread (`None`: the run's own; another test of this
+    /// crate turns the check on for the process, so a test of the gates pins it here).
+    static REPORTS_FOR_TESTS: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+    /// Tests: the lines [`open`] wrote to the log on this thread.
+    static WRITTEN_FOR_TESTS: std::cell::RefCell<Vec<String>> =
+        const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// Targets set and copies made inside world-draw halves whose callers the log names, each kind for
@@ -531,10 +554,35 @@ fn open(e: &mut Engine, pass: Pass, serial: u64) -> bool {
     n.sections += 1;
     // The log's lines are made here and written after the device lock is given back (REVIEW-1336
     // low 3: nothing printed while the other game threads may wait for the lock).
+    let lines = open_lines(n, &state.device_objects.resources, reports_on);
+    state.device_objects.native_open = true;
+    drop(device_lock);
+    for line in lines.into_iter().flatten() {
+        #[cfg(test)]
+        WRITTEN_FOR_TESTS.with(|w| w.borrow_mut().push(line.clone()));
+        eprintln!("{line}");
+    }
+    if name {
+        name_pass(e, pass);
+    }
+    true
+}
+
+/// The log's lines at a section's open, made under the device lock and written by [`open`] after
+/// it: every [`REPORT_EVERY`] sections the sections' report ([`report`]) and the native resources'
+/// ([`res::native_report`]), each only when `print` answers yes ([`reports_on`]; asked only then),
+/// the report's counts begun again either way; every [`CHECK_REPORT_EVERY`] sections the check's
+/// totals when it checked anything. REVIEW-1339 low 1: one function, so its gates are tested.
+fn open_lines(
+    n: &mut Section,
+    resources: &res::Resources,
+    print: fn() -> bool,
+) -> [Option<String>; 3] {
     let mut lines: [Option<String>; 3] = [None, None, None];
     let reported = n.sections % REPORT_EVERY == 0;
+    let print = reported && print();
     if reported {
-        lines[0] = report(n, reports_on());
+        lines[0] = report(n, print);
     }
     n.at_open = [n.rec.draws, n.rec.words];
     if n.checked + n.declined > 0 && n.sections % CHECK_REPORT_EVERY == 0 {
@@ -543,18 +591,37 @@ fn open(e: &mut Engine, pass: Pass, serial: u64) -> bool {
             n.sections, n.checked, n.declined, n.differed
         ));
     }
-    state.device_objects.native_open = true;
-    if reported && reports_on() {
-        lines[2] = res::native_report(&state.device_objects.resources);
+    if print {
+        lines[2] = res::native_report(resources);
     }
-    drop(device_lock);
-    for line in lines.into_iter().flatten() {
-        eprintln!("{line}");
-    }
-    if name {
-        name_pass(e, pass);
-    }
-    true
+    lines
+}
+
+/// Tests: the report's gates on this thread ([`reports_on`]: `Some(on)` pins it, `None` the run's
+/// own answer).
+#[cfg(test)]
+pub(super) fn reports_for_tests(on: Option<bool>) {
+    REPORTS_FOR_TESTS.with(|r| r.set(on));
+}
+
+/// Tests: the lines [`open`] wrote to the log on this thread since the last call.
+#[cfg(test)]
+pub(super) fn written_for_tests() -> Vec<String> {
+    WRITTEN_FOR_TESTS.with(|w| std::mem::take(&mut *w.borrow_mut()))
+}
+
+/// Tests: the device's section's count of sections set `back` short of [`REPORT_EVERY`] (the
+/// `back`th open from here reports), if one was made.
+#[cfg(test)]
+pub(super) fn sections_for_tests(state: &mut DeviceState, back: u64) -> Option<()> {
+    state.device_objects.native.as_deref_mut()?.sections = REPORT_EVERY - back;
+    Some(())
+}
+
+/// Tests: [`reports_wanted`] (the check, `NV_NATIVE_DRAW_STATS`'s word).
+#[cfg(test)]
+pub(super) fn reports_wanted_for_tests(check: bool, stats: Option<&str>) -> bool {
+    reports_wanted(check, stats)
 }
 
 /// The log's line naming who opened a section of `pass` (an extra scene, the image space, a 3D

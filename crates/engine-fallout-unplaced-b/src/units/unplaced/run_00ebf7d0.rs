@@ -3,6 +3,7 @@
 
 #[allow(unused_imports)]
 use crate::prelude::*;
+use engine_core::native_draw;
 
 /// The memory manager (`MemoryManager`) the tile set is allocated from (`00aa3e40`) and freed
 /// to (`00aa4060`).
@@ -35,39 +36,32 @@ pub fn fn_00ebf7d0(
         let texture_slot = locals.addr();
         let rect = texture_slot + 4;
         e.mem.set_u32(texture_slot, 0);
-        let created = e
-            .vcall(
-                device,
-                0x5c,
-                &args![
-                    width,
-                    height,
-                    1u32,
-                    0x200u32,
-                    format,
-                    0u32,
-                    texture_slot,
-                    0u32
-                ],
-            )
-            .i32();
+        // The movie's frame tiles: made natively with native textures on (`NV_NATIVE_TEXTURES`,
+        // `native_draw::textures_on`), else through the device's slot as before; locked and
+        // unlocked the same way.
+        let tile = |usage: u32, pool: u32| native_draw::NewTexture {
+            cube: false,
+            width,
+            height,
+            levels: 1,
+            usage,
+            format,
+            pool,
+            shared: 0,
+        };
+        let created = native_draw::make_texture(e, device, tile(0x200, 0), texture_slot).i32();
         if created < 0 {
             let dynamic = e.mem.u8(RETRY_DYNAMIC_0126F0D0) != 0;
             let usage = if dynamic { 0x200u32 } else { 0 };
             let pool = if dynamic { 0u32 } else { 1 };
-            let retried = e
-                .vcall(
-                    device,
-                    0x5c,
-                    &args![width, height, 1u32, usage, format, pool, texture_slot, 0u32],
-                )
-                .i32();
+            let retried =
+                native_draw::make_texture(e, device, tile(usage, pool), texture_slot).i32();
             if retried < 0 {
                 return e.mem.u32(texture_slot);
             }
         }
         let texture = e.mem.u32(texture_slot);
-        if e.vcall(texture, 0x4c, &args![0u32, rect, 0u32, 0u32]).i32() < 0 {
+        if native_draw::lock_rect(e, texture, 0, rect, 0, 0).i32() < 0 {
             return e.mem.u32(texture_slot);
         }
         let pitch = e.mem.u32(rect);
@@ -78,7 +72,7 @@ pub fn fn_00ebf7d0(
             row = row.wrapping_add(pitch);
         }
         let texture = e.mem.u32(texture_slot);
-        e.vcall(texture, 0x50, &args![0u32]);
+        native_draw::unlock_rect(e, texture, 0);
         e.mem.u32(texture_slot)
     })
 }
@@ -224,7 +218,7 @@ pub fn fn_00ebf8e0(
                 let table = e.mem.u32(set + 0x40);
                 let texture = e.mem.u32(table + 4 * release);
                 if texture != 0 {
-                    e.vcall(texture, 8, &args![]);
+                    native_draw::release(e, texture);
                     let table = e.mem.u32(set + 0x40);
                     e.mem.set_u32(table + 4 * release, 0);
                 }
@@ -430,5 +424,47 @@ mod b035_tests {
         assert_eq!(set, 0);
         assert_eq!(calls(&log, RELEASE), vec![vec![textures[0]]]);
         assert_eq!(calls(&log, 0x00aa_4060).len(), 1);
+    }
+
+    /// Stage 4, PR 4.3: with the native resources on, the movie's tile is made by the renderer
+    /// (no `CreateTexture` through the device's table), locked, cleared and unlocked through the
+    /// layer.
+    #[test]
+    fn the_movie_tiles_are_made_and_locked_through_the_layer() {
+        use engine_core::native_draw::testing;
+        let mut e = Engine::new();
+        e.map(RETRY_DYNAMIC_0126F0D0 & !0xfff, 0x1000);
+        let device = com_object(&mut e);
+        e.register(MEMSET, |_, _| Ret::default());
+        testing::native_on();
+        e.call_log = Some(vec![]);
+        let tile = e
+            .call(
+                0x00eb_f7d0,
+                &args![device, 0x15u32, 0x40u32, 4u32, 8u32, 2u32],
+            )
+            .u32();
+        let log = e.call_log.take().unwrap();
+        engine_core::native_draw::resources_for_tests(None);
+        let taken = testing::taken();
+        assert!(calls(&log, CREATE).is_empty(), "not the device's slot");
+        assert!(calls(&log, LOCK).is_empty() && calls(&log, UNLOCK).is_empty());
+        assert_eq!(taken.len(), 3, "{taken:?}");
+        assert_eq!(
+            taken[0],
+            format!(
+                "plain texture {tile:#x} of {device:#x}: 8x2, 1 levels, usage 0x200, format 0x15, pool 0"
+            )
+        );
+        assert!(
+            taken[1].starts_with("Lock") && taken[2].starts_with("Unlock"),
+            "{taken:?}"
+        );
+        let bits = e.mem.u32(tile + 8);
+        assert_eq!(
+            calls(&log, MEMSET),
+            vec![vec![bits, 0, 32], vec![bits + 32, 0, 32]],
+            "each row cleared at the lock's pitch"
+        );
     }
 }

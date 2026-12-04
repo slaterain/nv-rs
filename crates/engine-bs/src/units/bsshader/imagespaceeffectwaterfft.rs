@@ -380,14 +380,15 @@ fn d3d_texture(e: &mut Engine, holder: u32) -> u32 {
 }
 
 /// `LockRect(0, &locked, NULL, 0)` (`IDirect3DTexture9` slot +0x4c), `body` with the bits
-/// pointer (the locked rectangle's +4), then `UnlockRect(0)` (slot +0x50).
+/// pointer (the locked rectangle's +4), then `UnlockRect(0)` (slot +0x50); a native texture's
+/// through `engine_core::native_draw`.
 fn with_locked(e: &mut Engine, texture: u32, body: impl FnOnce(&mut Engine, u32)) {
     e.with_stack(8, |e, locked| {
-        e.vcall(texture, 0x4c, &args![0u32, locked, 0u32, 0u32]);
+        engine_core::native_draw::lock_rect(e, texture, 0, locked.addr(), 0, 0);
         let bits = e.mem.u32(locked.addr() + 4);
         body(e, bits);
     });
-    e.vcall(texture, 0x50, &args![0u32]);
+    engine_core::native_draw::unlock_rect(e, texture, 0);
 }
 
 // Translated from 00ba1ac0 (decompiled, FalloutNV.exe 1.4.0.525)

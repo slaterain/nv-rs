@@ -23,6 +23,7 @@ use super::d3d9::{CODE_BASE, D3DERR_INVALIDCALL, D3D_OK, E_NOINTERFACE};
 use crate::{Engine, Ptr};
 
 pub(super) mod native;
+pub(super) mod native_texture;
 
 /// A reach of the device state while a native section is open ([`crate::device_mut`]): the model
 /// takes the section's state and its packets go into the stream first ([`native`]).
@@ -1150,6 +1151,49 @@ fn fwd_set_scissor_rect(e: &mut Engine, this: Ptr, rect: Ptr) -> u32 {
     model_set_scissor_rect(e, this, rect)
 }
 
+/// The device's `CreateTexture` slot: [`fwd_create_texture`], counted for the log while the run
+/// makes textures natively (stage 4, PR 4.3: what still makes one the old way; a texture drawn
+/// into is PR 4.4's and not counted).
+#[allow(clippy::too_many_arguments)]
+fn slot_create_texture(
+    e: &mut Engine,
+    this: Ptr,
+    width: u32,
+    height: u32,
+    levels: u32,
+    usage: u32,
+    format: u32,
+    pool: u32,
+    out: Ptr,
+    shared: u32,
+) -> u32 {
+    if usage & (D3DUSAGE_RENDERTARGET | D3DUSAGE_DEPTHSTENCIL) == 0 {
+        super::d3d9resource::old_way(e, native_texture::KIND_TEXTURE);
+    }
+    fwd_create_texture(
+        e, this, width, height, levels, usage, format, pool, out, shared,
+    )
+}
+
+/// The device's `CreateCubeTexture` slot, as [`slot_create_texture`].
+#[allow(clippy::too_many_arguments)]
+fn slot_create_cube_texture(
+    e: &mut Engine,
+    this: Ptr,
+    edge: u32,
+    levels: u32,
+    usage: u32,
+    format: u32,
+    pool: u32,
+    out: Ptr,
+    shared: u32,
+) -> u32 {
+    if usage & (D3DUSAGE_RENDERTARGET | D3DUSAGE_DEPTHSTENCIL) == 0 {
+        super::d3d9resource::old_way(e, native_texture::KIND_CUBE);
+    }
+    fwd_create_cube_texture(e, this, edge, levels, usage, format, pool, out, shared)
+}
+
 /// `CreateTexture`, then (`NV_D3D9=real`) the real texture of the same arguments.
 #[allow(clippy::too_many_arguments)]
 fn fwd_create_texture(
@@ -1447,9 +1491,17 @@ static OWN: Own = {
 /// 26, `CreateIndexBuffer` 27, `CreateVertexDeclaration` 86, `CreateVertexShader` 91,
 /// `CreatePixelShader` 106) and the layer's function registered at each: a native creation is made only
 /// while the slot still reaches it (REVIEW-1303 low 3, `super::d3d9resource`'s `native_slot_own`).
-pub(super) static CREATE: [(u32, crate::AbiFn); 5] = {
+pub(super) static CREATE: [(u32, crate::AbiFn); 7] = {
     use super::d3d9resource as r;
     [
+        (
+            23,
+            crate::entry!(0, slot_create_texture(Ptr, u32, u32, u32, u32, u32, u32, Ptr, u32) -> u32).1,
+        ),
+        (
+            25,
+            crate::entry!(0, slot_create_cube_texture(Ptr, u32, u32, u32, u32, u32, Ptr, u32) -> u32).1,
+        ),
         (
             26,
             crate::entry!(0, r::create_vertex_buffer(Ptr, u32, u32, u32, u32, Ptr, u32) -> u32).1,
@@ -1575,14 +1627,8 @@ fn register_code(e: &mut Engine) {
             18,
             crate::entry!(0, get_back_buffer(Ptr, u32, u32, u32, Ptr) -> u32).1,
         ),
-        (
-            23,
-            crate::entry!(0, fwd_create_texture(Ptr, u32, u32, u32, u32, u32, u32, Ptr, u32) -> u32).1,
-        ),
-        (
-            25,
-            crate::entry!(0, fwd_create_cube_texture(Ptr, u32, u32, u32, u32, u32, Ptr, u32) -> u32).1,
-        ),
+        (23, CREATE[0].1),
+        (25, CREATE[1].1),
         (
             28,
             crate::entry!(0, fwd_create_render_target(Ptr, u32, u32, u32, u32, u32, u32, Ptr, u32) -> u32).1,
@@ -1676,13 +1722,13 @@ fn register_code(e: &mut Engine) {
     }
     use super::d3d9resource as r;
     let resource: [(u32, crate::AbiFn); 32] = [
-        (26, CREATE[0].1),
-        (27, CREATE[1].1),
-        (86, CREATE[2].1),
+        (26, CREATE[2].1),
+        (27, CREATE[3].1),
+        (86, CREATE[4].1),
         (87, OWN.declaration),
         (89, OWN.fvf),
         (90, crate::entry!(0, r::get_fvf(Ptr, Ptr) -> u32).1),
-        (91, CREATE[3].1),
+        (91, CREATE[5].1),
         (92, OWN.vertex_shader),
         (
             93,
@@ -1717,7 +1763,7 @@ fn register_code(e: &mut Engine) {
         ),
         (104, OWN.indices),
         (105, crate::entry!(0, r::get_indices(Ptr, Ptr) -> u32).1),
-        (106, CREATE[4].1),
+        (106, CREATE[6].1),
         (107, OWN.pixel_shader),
         (
             108,
@@ -13125,6 +13171,76 @@ pub(crate) mod tests {
         }
     }
 
+    /// REVIEW-1339 low 1: the gates players depend on, through the section's open at the report's
+    /// boundary (every 4096 sections): with the lines not asked for (no `NV_NATIVE_DRAW_STATS`, no
+    /// check) the open writes neither the sections' nor the native resources' line, with them asked
+    /// for it writes both; the report's counts begin again either way. And the words that ask.
+    #[test]
+    fn the_open_writes_the_report_lines_only_when_asked_for() {
+        use engine_core::native_draw::{self as nd, NewBuffer, Pass};
+        let mut w = native_world_with_targets();
+        let passes = |w: &BulkWorld| {
+            super::native::passes_for_tests(device_ref!(w.e)).map_or([0; Pass::KINDS], |p| p.0)
+        };
+        // A resource made natively, so the resources' line has something to say.
+        nd::resources_for_tests(Some(true));
+        let out = w.scratch + 0x80;
+        let buffer = NewBuffer {
+            index: false,
+            length: 0x40,
+            usage: 0x208,
+            format: 0x142,
+            pool: 0,
+            shared: 0,
+        };
+        assert_eq!(
+            nd::create_buffer(&mut w.e, w.dev, buffer, out),
+            Some(D3D_OK)
+        );
+        let first = Section::open_as(&mut w.e, Pass::Interface);
+        first.end(&mut w.e);
+        for print in [false, true] {
+            super::native::reports_for_tests(Some(print));
+            // Two sections before the boundary: none of them reports.
+            super::native::sections_for_tests(device!(w.e), 3).expect("a section");
+            super::native::written_for_tests();
+            for _ in 0..2 {
+                let section = Section::open_as(&mut w.e, Pass::Interface);
+                section.end(&mut w.e);
+            }
+            assert!(passes(&w)[Pass::Interface.index()] >= 2, "print {print}");
+            assert_eq!(super::native::written_for_tests(), Vec::<String>::new());
+            let section = Section::open_as(&mut w.e, Pass::Interface);
+            section.end(&mut w.e);
+            let written = super::native::written_for_tests();
+            let count = |start: &str| written.iter().filter(|l| l.starts_with(start)).count();
+            assert_eq!(
+                [
+                    count("NV_NATIVE_DRAW: 4096 sections (of the last 4096:"),
+                    count("NV_NATIVE_DRAW: resources made natively")
+                ],
+                if print { [1, 1] } else { [0, 0] },
+                "print {print}: {written:?}"
+            );
+            assert_eq!(
+                passes(&w),
+                [0; Pass::KINDS],
+                "begun again at the boundary (print {print})"
+            );
+        }
+        super::native::reports_for_tests(None);
+        nd::resources_for_tests(None);
+        // The words: the check, or NV_NATIVE_DRAW_STATS's on words in any case.
+        let wanted = super::native::reports_wanted_for_tests;
+        assert!(wanted(true, None));
+        for word in [None, Some(""), Some("0"), Some("off"), Some("no")] {
+            assert!(!wanted(false, word), "{word:?}");
+        }
+        for word in ["1", "on", "ON", "True", " yes "] {
+            assert!(wanted(false, Some(word)), "{word}");
+        }
+    }
+
     /// REVIEW-1297 low 1: a section another thread left open by unwinding out of it (the guard's drop
     /// without its end: a panic, a C++ throw, the thread's exit) is ended by this thread's next open,
     /// which then opens: its packets handed over (the model as without sections), not every later
@@ -13484,7 +13600,7 @@ pub(crate) mod tests {
         assert_eq!(old_cmds, nat_cmds, "the same commands, byte for byte");
         assert_eq!(
             super::super::d3d9resource::native_counts_for_tests(&mut nat.e),
-            ([1, 1, 1, 0, 0], 0, 0, 0, [0; 5])
+            ([1, 1, 1, 0, 0, 0, 0], 0, 0, 0, [0; 7])
         );
         // Bound and drawn in a world-draw half: the same packets and the same model.
         let [vs, ps, decl] = made[1];
@@ -13535,7 +13651,7 @@ pub(crate) mod tests {
         assert_eq!(old_cmds, nat_cmds, "the same end");
         assert_eq!(
             super::super::d3d9resource::native_counts_for_tests(&mut nat.e),
-            ([1, 1, 1, 0, 0], 1, 3, 1, [0; 5])
+            ([1, 1, 1, 0, 0, 0, 0], 1, 3, 1, [0; 7])
         );
     }
 
@@ -13630,13 +13746,13 @@ pub(crate) mod tests {
         nd::resources_for_tests(None);
         assert_eq!(
             super::super::d3d9resource::native_counts_for_tests(&mut w.e),
-            ([0, 1, 0, 0, 0], 0, 0, 0, [1, 0, 0, 0, 0])
+            ([0, 1, 0, 0, 0, 0, 0], 0, 0, 0, [1, 0, 0, 0, 0, 0, 0])
         );
         // Off: the device's slot is not counted.
         assert_eq!(w.e.vcall(w.dev, 4 * 106, &[at, out]).u32(), D3D_OK);
         assert_eq!(
             super::super::d3d9resource::native_counts_for_tests(&mut w.e).4,
-            [1, 0, 0, 0, 0]
+            [1, 0, 0, 0, 0, 0, 0]
         );
     }
 
@@ -13829,7 +13945,7 @@ pub(crate) mod tests {
         assert_eq!(old_cmds, nat_cmds, "the same end");
         assert_eq!(
             super::super::d3d9resource::native_counts_for_tests(&mut nat.e),
-            ([0, 0, 0, 1, 1], 1, 3, 1, [0; 5])
+            ([0, 0, 0, 1, 1, 0, 0], 1, 3, 1, [0; 7])
         );
         assert_eq!(
             super::super::d3d9resource::native_buffer_calls_for_tests(&mut nat.e),
@@ -13922,6 +14038,152 @@ pub(crate) mod tests {
             ],
             "the buffer's and the shader's own slots"
         );
+    }
+
+    /// Stage 4, PR 4.3 (REVIEW-1371 low 3): a native texture's and cube texture's creation, a
+    /// texture's kind, level of detail, level count, level description, level, lock and unlock, a
+    /// level's description, lock and unlock, a cube face, its lock and unlock, and an `AddRef` and
+    /// `Release` hand the stepped threads' time slice the same addresses as the device's slots and
+    /// the old objects' own slots did, step for step.
+    #[test]
+    fn native_textures_hand_the_time_slice_the_old_calls_addresses() {
+        use super::super::d3d9::D3D9_CODE;
+        use engine_core::native_draw::{self as nd, NewTexture};
+        // TEST DATA: a dynamic texture (its level locked twice) and a managed cube texture.
+        let dynamic = NewTexture {
+            cube: false,
+            width: 8,
+            height: 8,
+            levels: 1,
+            usage: 0x200,
+            format: 0x15,
+            pool: 0,
+            shared: 0,
+        };
+        let cube = NewTexture {
+            cube: true,
+            usage: 0,
+            pool: 1,
+            ..dynamic
+        };
+        let mut noted = Vec::new();
+        for native in [false, true] {
+            let mut w = native_world();
+            let (out, rect) = (w.scratch + 0x80, w.scratch + 0xc0);
+            nd::resources_for_tests(Some(native));
+            SLICED.with(|s| s.borrow_mut().clear());
+            w.e.slice_hook = Some(slice_noted);
+            w.e.slice_left = 0;
+            assert_eq!(
+                nd::make_texture(&mut w.e, w.dev, dynamic, out).u32(),
+                D3D_OK
+            );
+            let tex = w.e.mem.u32(out);
+            assert_eq!(nd::make_texture(&mut w.e, w.dev, cube, out).u32(), D3D_OK);
+            let cub = w.e.mem.u32(out);
+            nd::texture_type(&mut w.e, tex);
+            nd::set_lod(&mut w.e, tex, 0);
+            nd::level_count(&mut w.e, tex);
+            nd::level_desc(&mut w.e, tex, 0, rect);
+            nd::surface_level(&mut w.e, tex, 0, out);
+            let level = w.e.mem.u32(out);
+            nd::lock_rect(&mut w.e, tex, 0, out, 0, 0);
+            nd::unlock_rect(&mut w.e, tex, 0);
+            nd::surface_desc(&mut w.e, level, rect);
+            nd::surface_lock(&mut w.e, level, out, 0, 0);
+            nd::surface_unlock(&mut w.e, level);
+            nd::cube_surface(&mut w.e, cub, 0, 0, out);
+            let face = w.e.mem.u32(out);
+            nd::cube_lock_rect(&mut w.e, cub, 0, 0, out, 0, 0);
+            nd::cube_unlock_rect(&mut w.e, cub, 0, 0);
+            nd::add_ref(&mut w.e, tex);
+            nd::release(&mut w.e, level);
+            nd::release(&mut w.e, face);
+            nd::release(&mut w.e, cub);
+            assert_eq!(
+                [tex, cub, level, face]
+                    .iter()
+                    .all(|o| nd::is_native(&w.e, *o)),
+                native
+            );
+            w.e.slice_hook = None;
+            nd::resources_for_tests(None);
+            noted.push(SLICED.with(|s| std::mem::take(&mut *s.borrow_mut())));
+        }
+        let (t, c, s) = (TEXTURE_CODE, CUBE_CODE, SURFACE_CODE);
+        assert_eq!(
+            noted[0],
+            [
+                // Each creation asks the adapter its display mode and the format, as the slot does.
+                DEVICE_CODE + 0x5c,
+                D3D9_CODE + 0x20,
+                D3D9_CODE + 0x28,
+                DEVICE_CODE + 0x64,
+                D3D9_CODE + 0x20,
+                D3D9_CODE + 0x28,
+                t + 0x28,
+                t + 0x2c,
+                t + 0x34,
+                t + 0x44,
+                t + 0x48,
+                t + 0x4c,
+                t + 0x50,
+                s + 0x30,
+                s + 0x34,
+                s + 0x38,
+                c + 0x48,
+                c + 0x4c,
+                c + 0x50,
+                t + 4,
+                s + 8,
+                s + 8,
+                c + 8,
+            ],
+            "the old way's addresses"
+        );
+        assert_eq!(noted[0], noted[1], "the same addresses, step for step");
+    }
+
+    /// REVIEW-1371 medium 1: every slot of the native textures' trapping tables (a texture's, a
+    /// cube texture's and a level's) is code in the layer's device ranges, so with real threads a
+    /// call through their old interface takes the device lock, never the kernel lock first (main
+    /// inside a world-draw half's hold against a loading thread's D3DX load).
+    #[test]
+    fn every_native_texture_trap_is_in_the_device_ranges() {
+        use super::native_texture::{NATIVE_CUBE_TABLE, NATIVE_LEVEL_TABLE, NATIVE_TEXTURE_TABLE};
+        use engine_core::native_draw::{self as nd, NewTexture};
+        let mut w = native_world();
+        let out = w.scratch + 0x80;
+        // The tables are filled with the trapping page, at the first native object.
+        nd::resources_for_tests(Some(true));
+        let t = NewTexture {
+            cube: false,
+            width: 8,
+            height: 8,
+            levels: 1,
+            usage: 0,
+            format: 0x15,
+            pool: 1,
+            shared: 0,
+        };
+        assert_eq!(nd::create_texture(&mut w.e, w.dev, t, out), Some(D3D_OK));
+        nd::resources_for_tests(None);
+        assert_eq!(w.e.mem.u32(w.e.mem.u32(out)), NATIVE_TEXTURE_TABLE);
+        for (table, slots) in [
+            (NATIVE_TEXTURE_TABLE, TEXTURE_SLOTS.len()),
+            (NATIVE_CUBE_TABLE, TEXTURE_SLOTS.len()),
+            (NATIVE_LEVEL_TABLE, SURFACE_SLOTS.len()),
+        ] {
+            for slot in 0..slots as u32 {
+                let code = w.e.mem.u32(table + 4 * slot);
+                assert!(
+                    super::super::d3d9::DEVICE_CALLS
+                        .iter()
+                        .any(|r| r.contains(&code)),
+                    "table {table:#x} slot {slot}: {code:#x} outside the device ranges"
+                );
+            }
+        }
     }
 
     /// REVIEW-1303 low 3: a create slot a mod registered over, or whose vtable word a mod replaced,
@@ -14026,14 +14288,328 @@ pub(crate) mod tests {
         nd::resources_for_tests(None);
         assert_eq!(
             super::super::d3d9resource::native_counts_for_tests(&mut w.e),
-            ([0, 0, 0, 0, 1], 0, 0, 0, [0, 0, 0, 1, 0])
+            ([0, 0, 0, 0, 1, 0, 0], 0, 0, 0, [0, 0, 0, 1, 0, 0, 0])
         );
         // Off: the device's slot is not counted.
         let args = [0x20, 0x208, 101, 0, out, 0];
         assert_eq!(w.e.vcall(w.dev, 4 * 27, &args).u32(), D3D_OK);
         assert_eq!(
             super::super::d3d9resource::native_counts_for_tests(&mut w.e).4,
-            [0, 0, 0, 1, 0]
+            [0, 0, 0, 1, 0, 0, 0]
+        );
+    }
+
+    /// Stage 4, PR 4.3: textures and cube textures made natively are the device's own: the same
+    /// handles, levels, commands and model as the device's slots make (the D3DX loader's, the texture
+    /// data's, the dynamic ones and the movie's tiles all come here). Asked (kind, levels, a level's
+    /// description, the level of detail), their levels taken, described, locked, written and unlocked
+    /// through the layer (a whole texture's level, a level surface, a cube face; outside a section
+    /// and inside one, where the lock is still a boundary) they give the same answers, the same
+    /// uploads and the same model; their levels are native too; given back to the same end. A texture
+    /// drawn into (usage 1 or 2) is left to the device's slot (PR 4.4), and arguments the device's
+    /// slot refuses are refused the same way.
+    #[test]
+    fn textures_made_natively_are_the_device_s_own() {
+        use super::super::d3d9resource as res;
+        use super::native_texture::{NATIVE_CUBE_TABLE, NATIVE_LEVEL_TABLE, NATIVE_TEXTURE_TABLE};
+        use engine_core::native_draw::{self as nd, NewTexture};
+        let plain = NewTexture {
+            cube: false,
+            width: 16,
+            height: 8,
+            levels: 3,
+            usage: 0,
+            format: 0x15,
+            pool: 1,
+            shared: 0,
+        };
+        let dynamic = NewTexture {
+            levels: 1,
+            usage: 0x200,
+            pool: 0,
+            ..plain
+        };
+        let cube = NewTexture {
+            cube: true,
+            width: 8,
+            height: 8,
+            levels: 2,
+            ..plain
+        };
+        // With the targets' formats accepted, so that a drawn-into texture would be made natively if
+        // the layer let it.
+        let mut old = native_world_with_targets();
+        let mut nat = native_world_with_targets();
+        native_drain(&old.log);
+        native_drain(&nat.log);
+        let mut made = [[0u32; 3]; 2];
+        for (side, w) in [&mut old, &mut nat].into_iter().enumerate() {
+            let native = side == 1;
+            nd::resources_for_tests(Some(native));
+            let out = w.scratch + 0x80;
+            for (i, t) in [plain, dynamic, cube].into_iter().enumerate() {
+                let hr = match nd::create_texture(&mut w.e, w.dev, t, out) {
+                    Some(hr) => hr,
+                    None => {
+                        assert!(!native, "made natively when on");
+                        nd::make_texture(&mut w.e, w.dev, t, out).u32()
+                    }
+                };
+                assert_eq!(hr, D3D_OK);
+                made[side][i] = w.e.mem.u32(out);
+            }
+            if native {
+                for usage in [1, 2] {
+                    let target = NewTexture {
+                        usage,
+                        pool: 0,
+                        ..plain
+                    };
+                    assert_eq!(
+                        nd::create_texture(&mut w.e, w.dev, target, out),
+                        None,
+                        "drawn into: the device's"
+                    );
+                }
+                for bad in [
+                    NewTexture { width: 0, ..plain },
+                    NewTexture { shared: 4, ..plain },
+                    NewTexture { levels: 9, ..plain },
+                    NewTexture {
+                        usage: 0x200,
+                        pool: 1,
+                        ..plain
+                    },
+                ] {
+                    assert_eq!(
+                        nd::create_texture(&mut w.e, w.dev, bad, out),
+                        Some(D3DERR_INVALIDCALL),
+                        "{bad:?}: as the device's slot"
+                    );
+                }
+                assert_eq!(
+                    nd::create_texture(&mut w.e, w.dev, plain, 0),
+                    Some(D3DERR_INVALIDCALL)
+                );
+            }
+            nd::resources_for_tests(None);
+        }
+        assert_eq!(made[0], made[1], "the same handles");
+        let tables = [
+            NATIVE_TEXTURE_TABLE,
+            NATIVE_TEXTURE_TABLE,
+            NATIVE_CUBE_TABLE,
+        ];
+        for (texture, table) in made[1].into_iter().zip(tables) {
+            assert!(nd::is_native(&nat.e, texture), "{texture:#x}");
+            assert!(
+                !nd::is_native(&old.e, texture),
+                "{texture:#x}: the old world's"
+            );
+            assert_eq!(nat.e.mem.u32(texture), table, "the trapping table");
+            let levels = device!(nat.e).device_objects.textures[&texture]
+                .levels
+                .clone();
+            assert!(!levels.is_empty());
+            for level in levels {
+                assert_eq!(nat.e.mem.u32(level), NATIVE_LEVEL_TABLE, "its levels' too");
+                assert!(nd::is_native(&nat.e, level));
+            }
+        }
+        let (old_cmds, nat_cmds) = (native_drain(&old.log), native_drain(&nat.log));
+        let creates: Vec<String> = native_seen_in(&nat_cmds)
+            .into_iter()
+            .filter(|c| c.starts_with("Create"))
+            .collect();
+        assert_eq!(
+            creates,
+            ["CreateTexture", "CreateTexture", "CreateCubeTexture"]
+        );
+        assert_eq!(old_cmds, nat_cmds, "the same commands, byte for byte");
+        // Asked, locked, written and unlocked outside a section: the same answers and uploads.
+        let [tex, dyn_tex, cube_tex] = made[1];
+        let write = |e: &mut Engine, locked: u32, seed: u32| {
+            let bits = e.mem.u32(locked + 4);
+            for i in 0..4 {
+                e.mem
+                    .set_u32(bits + 4 * i, seed.wrapping_mul(0x0101_0101) ^ i);
+            }
+        };
+        let mut seen = Vec::new();
+        for w in [&mut old, &mut nat] {
+            let (desc, locked, out) = (w.scratch + 0xa0, w.scratch + 0xc0, w.scratch + 0xd0);
+            let e = &mut w.e;
+            let mut a = vec![
+                nd::texture_type(e, tex).u32(),
+                nd::texture_type(e, cube_tex).u32(),
+                nd::level_count(e, tex).u32(),
+                nd::level_count(e, cube_tex).u32(),
+                nd::level_desc(e, tex, 1, desc).u32(),
+            ];
+            a.extend((0..8).map(|i| e.mem.u32(desc + 4 * i)));
+            a.push(nd::level_desc(e, tex, 3, desc).u32());
+            a.push(nd::set_lod(e, tex, 1).u32());
+            a.push(nd::set_lod(e, tex, 0).u32());
+            // Level 1 taken (counted with its texture), described, locked, written and unlocked.
+            a.push(nd::surface_level(e, tex, 1, out).u32());
+            let level = e.mem.u32(out);
+            a.push(level);
+            a.push(nd::surface_desc(e, level, desc).u32());
+            a.extend((0..8).map(|i| e.mem.u32(desc + 4 * i)));
+            a.push(nd::surface_lock(e, level, locked, 0, 0).u32());
+            write(e, locked, 1);
+            a.push(nd::surface_unlock(e, level).u32());
+            a.push(nd::surface_unlock(e, level).u32());
+            // The texture's level 0, the dynamic one discarded, a cube face.
+            a.push(nd::lock_rect(e, tex, 0, locked, 0, 0).u32());
+            a.push(e.mem.u32(locked));
+            write(e, locked, 2);
+            a.push(nd::unlock_rect(e, tex, 0).u32());
+            a.push(nd::unlock_rect(e, tex, 0).u32());
+            a.push(nd::lock_rect(e, dyn_tex, 0, locked, 0, 0x2000).u32());
+            write(e, locked, 3);
+            a.push(nd::unlock_rect(e, dyn_tex, 0).u32());
+            a.push(nd::cube_surface(e, cube_tex, 2, 1, out).u32());
+            let face = e.mem.u32(out);
+            a.push(face);
+            a.push(nd::cube_lock_rect(e, cube_tex, 3, 0, locked, 0, 0).u32());
+            write(e, locked, 4);
+            a.push(nd::cube_unlock_rect(e, cube_tex, 3, 0).u32());
+            a.push(nd::release(e, level).u32());
+            a.push(nd::release(e, face).u32());
+            seen.push(a);
+        }
+        assert_eq!(seen[0], seen[1], "the same answers");
+        assert_eq!(
+            seen[1][..4],
+            [D3DRTYPE_TEXTURE, D3DRTYPE_CUBETEXTURE, 3, 2],
+            "kinds and levels"
+        );
+        let (old_cmds, nat_cmds) = (native_drain(&old.log), native_drain(&nat.log));
+        assert_eq!(old_cmds, nat_cmds, "the same uploads, byte for byte");
+        assert!(native_model(&mut old.e, old.dev) == native_model(&mut nat.e, nat.dev));
+        // Drawn in a world-draw half, the texture rewritten between two draws: the same commands
+        // in the same order.
+        for w in [&mut old, &mut nat] {
+            let locked = w.scratch + 0xc0;
+            let s = Section::open_as(&mut w.e, engine_core::native_draw::Pass::Half);
+            assert_eq!(w.e.vcall(w.dev, 4 * 65, &[0, tex]).u32(), D3D_OK);
+            assert_eq!(w.e.vcall(w.dev, 4 * 81, &[4, 0, 1]).u32(), D3D_OK);
+            // Level 2: a level written once is not locked again here (its bytes are the renderer's
+            // then, and the test's renderer gives none back).
+            assert_eq!(nd::lock_rect(&mut w.e, tex, 2, locked, 0, 0).u32(), D3D_OK);
+            write(&mut w.e, locked, 5);
+            assert_eq!(nd::unlock_rect(&mut w.e, tex, 2).u32(), D3D_OK);
+            assert_eq!(w.e.vcall(w.dev, 4 * 81, &[4, 0, 1]).u32(), D3D_OK);
+            s.end(&mut w.e);
+        }
+        let (old_cmds, nat_cmds) = (native_drain(&old.log), native_drain(&nat.log));
+        assert_eq!(old_cmds, nat_cmds, "the same packets and uploads");
+        assert!(native_model(&mut old.e, old.dev) == native_model(&mut nat.e, nat.dev));
+        // Given back: a release while bound keeps the texture until the device lets go of it.
+        for w in [&mut old, &mut nat] {
+            assert_eq!(nd::release(&mut w.e, tex).u32(), 0, "none: still bound");
+            assert_eq!(w.e.vcall(w.dev, 4 * 65, &[0, 0]).u32(), D3D_OK);
+            assert_eq!(nd::release(&mut w.e, dyn_tex).u32(), 0);
+            assert_eq!(nd::release(&mut w.e, cube_tex).u32(), 0);
+        }
+        let (old_cmds, nat_cmds) = (native_drain(&old.log), native_drain(&nat.log));
+        for texture in made[1] {
+            assert!(native_seen_in(&nat_cmds).contains(&format!("Destroy {texture:#x}")));
+        }
+        assert_eq!(old_cmds, nat_cmds, "the same end");
+        let counts = res::native_counts_for_tests(&mut nat.e);
+        assert_eq!(
+            (counts.0, counts.1, counts.2),
+            ([0, 0, 0, 0, 0, 2, 1], 0, 5)
+        );
+        assert_eq!(counts.4, [0; 7], "nothing the old way");
+        // Locks: the level's, the texture's, the dynamic one's, the face's and the section's; the
+        // other calls through the layer: 2 kinds, 2 level counts, 2 descriptions, 2 levels of
+        // detail, 2 levels taken, a level's description, 2 level unlocks (one not locked), 4 texture unlocks
+        // (one not locked, one the section's) and the face's unlock.
+        assert_eq!(res::native_texture_calls_for_tests(&mut nat.e), [5, 18]);
+        assert_eq!(res::native_texture_calls_for_tests(&mut old.e), [0, 0]);
+    }
+
+    /// Stage 4, PR 4.3: a native texture's, cube texture's and texture level's old Direct3D 9
+    /// interface traps: each slot called through its table stops the run (with the check, as in
+    /// these tests), naming the object, the slot and the guest callers. A texture or cube texture
+    /// made through the device's slots while the run makes them natively is counted for the log;
+    /// one drawn into (PR 4.4's) is not.
+    #[test]
+    fn a_native_texture_s_old_interface_traps_and_the_old_way_is_counted() {
+        use engine_core::native_draw::{self as nd, NewTexture};
+        let mut w = native_world_with_targets();
+        let out = w.scratch + 0x80;
+        nd::resources_for_tests(Some(true));
+        let plain = NewTexture {
+            cube: false,
+            width: 8,
+            height: 8,
+            levels: 2,
+            usage: 0,
+            format: 0x15,
+            pool: 1,
+            shared: 0,
+        };
+        assert_eq!(
+            nd::create_texture(&mut w.e, w.dev, plain, out),
+            Some(D3D_OK)
+        );
+        let texture = w.e.mem.u32(out);
+        let cube = NewTexture {
+            cube: true,
+            ..plain
+        };
+        assert_eq!(nd::create_texture(&mut w.e, w.dev, cube, out), Some(D3D_OK));
+        let cube_texture = w.e.mem.u32(out);
+        let level = device!(w.e).device_objects.textures[&texture].levels[1];
+        for (object, kind, slots) in [
+            (texture, "texture (", &TEXTURE_SLOTS[..]),
+            (cube_texture, "cube texture (", &TEXTURE_SLOTS[..]),
+            (level, "texture's level (", &SURFACE_SLOTS[..]),
+        ] {
+            for (slot, name) in slots.iter().enumerate() {
+                let slot = 4 * slot as u32;
+                w.e.call_stack.extend([0x00e7_0140, 0x00e6_8a80]);
+                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    w.e.vcall(object, slot, &[0, 0, 0, 0, 0])
+                }));
+                w.e.call_stack.clear();
+                let message = r.expect_err("the trap stops the run");
+                let text = message
+                    .downcast_ref::<String>()
+                    .cloned()
+                    .unwrap_or_default();
+                assert!(text.contains(&format!("TRAP: a native {kind}")), "{text}");
+                assert!(
+                    text.contains(&format!("({name}, slot {slot:#x})")),
+                    "{text}"
+                );
+                assert!(text.contains("00e68a80 < 00e70140"), "{text}");
+            }
+        }
+        // The device's slots while on: made the old way, counted; drawn into, not counted.
+        let args = [8, 8, 1, 0, 0x15, 1, out, 0];
+        assert_eq!(w.e.vcall(w.dev, 4 * 23, &args).u32(), D3D_OK);
+        assert!(!nd::is_native(&w.e, w.e.mem.u32(out)));
+        assert_eq!(
+            w.e.vcall(w.dev, 4 * 25, &[8, 1, 0, 0x15, 1, out, 0]).u32(),
+            D3D_OK
+        );
+        assert!(!nd::is_native(&w.e, w.e.mem.u32(out)));
+        w.e.vcall(w.dev, 4 * 23, &[8, 8, 1, 1, 0x15, 0, out, 0]);
+        nd::resources_for_tests(None);
+        assert_eq!(
+            super::super::d3d9resource::native_counts_for_tests(&mut w.e),
+            ([0, 0, 0, 0, 0, 1, 1], 0, 0, 0, [0, 0, 0, 0, 0, 1, 1])
+        );
+        // Off: the device's slots are not counted.
+        assert_eq!(w.e.vcall(w.dev, 4 * 23, &args).u32(), D3D_OK);
+        assert_eq!(
+            super::super::d3d9resource::native_counts_for_tests(&mut w.e).4,
+            [0, 0, 0, 0, 0, 1, 1]
         );
     }
 
@@ -14234,15 +14810,198 @@ pub(crate) mod tests {
         res::trap_stops_for_tests(Some(true));
     }
 
+    /// Stage 4, PR 4.3, as REVIEW-1319 low 2 for the buffers: without the check (a player's run on a
+    /// path the census missed), a native texture's, cube texture's and texture level's old interface
+    /// goes on as the old objects' slots did: every slot the old objects provided, called through
+    /// their tables, gives the old answers and out words, the same commands and the same model,
+    /// counted by the layer; each caller named once. The slots the old objects did not provide still
+    /// stop the run.
+    #[test]
+    fn without_the_check_a_native_texture_s_old_interface_goes_on_as_the_old_slots() {
+        use super::super::d3d9resource as res;
+        use engine_core::native_draw::{self as nd, NewTexture};
+        let plain = NewTexture {
+            cube: false,
+            width: 8,
+            height: 8,
+            levels: 2,
+            usage: 0,
+            format: 0x15,
+            pool: 1,
+            shared: 0,
+        };
+        let cube = NewTexture {
+            cube: true,
+            ..plain
+        };
+        let mut old = native_world();
+        let mut nat = native_world();
+        // [texture, cube texture, the texture's level 1] of each world (its level 0 is locked through the
+        // texture: a level written once is not locked again here).
+        let mut made = [[0u32; 3]; 2];
+        for (side, w) in [&mut old, &mut nat].into_iter().enumerate() {
+            nd::resources_for_tests(Some(side == 1));
+            let out = w.scratch + 0x80;
+            for (i, t) in [plain, cube].into_iter().enumerate() {
+                assert_eq!(nd::make_texture(&mut w.e, w.dev, t, out).u32(), D3D_OK);
+                made[side][i] = w.e.mem.u32(out);
+            }
+            made[side][2] = device!(w.e).device_objects.textures[&made[side][0]].levels[1];
+            nd::resources_for_tests(None);
+            assert!(made[side]
+                .iter()
+                .all(|o| nd::is_native(&w.e, *o) == (side == 1)));
+        }
+        assert_eq!(made[0], made[1], "the same handles");
+        native_drain(&old.log);
+        native_drain(&nat.log);
+        // TEST DATA, not a capture: guest callers of the old interfaces, one per object.
+        let callers = [
+            [0x0012_3480, 0x0012_3490],
+            [0x0012_3480, 0x0012_34b0],
+            [0x0012_3480, 0x0012_34a0],
+        ];
+        res::trap_stops_for_tests(Some(false));
+        let mut seen = [Vec::new(), Vec::new()];
+        for (side, w) in [&mut old, &mut nat].into_iter().enumerate() {
+            let (iid, out) = (w.scratch + 0xc0, w.scratch + 0xd0);
+            w.e.mem.write(iid, &super::IID_IUNKNOWN);
+            let [tex, cube_tex, level] = made[side];
+            let calls: Vec<(usize, u32, u32, Vec<u32>)> = [
+                (0, 0, vec![iid, out]),
+                (0, 1, vec![]),
+                (0, 2, vec![]),
+                (0, 3, vec![out]),
+                (0, 7, vec![1]),
+                (0, 8, vec![]),
+                (0, 9, vec![]),
+                (0, 10, vec![]),
+                (0, 11, vec![1]),
+                (0, 12, vec![]),
+                (0, 13, vec![]),
+                (0, 17, vec![1, out]),
+                (0, 18, vec![1, out]),
+                (0, 19, vec![0, out, 0, 0]),
+                (0, 20, vec![0]),
+                (1, 10, vec![]),
+                (1, 13, vec![]),
+                (1, 18, vec![4, 1, out]),
+                (1, 19, vec![2, 0, out, 0, 0]),
+                (1, 20, vec![2, 0]),
+                (2, 0, vec![iid, out]),
+                (2, 1, vec![]),
+                (2, 2, vec![]),
+                (2, 3, vec![out]),
+                (2, 10, vec![]),
+                (2, 11, vec![iid, out]),
+                (2, 12, vec![out]),
+                (2, 13, vec![out, 0, 0]),
+                (2, 14, vec![]),
+            ]
+            .into_iter()
+            .map(|(i, slot, args)| (i, [tex, cube_tex, level][i], slot, args))
+            .collect();
+            for (i, object, slot, args) in calls {
+                w.e.mem.write(out, &[0; 0x20]);
+                w.e.call_stack.extend(callers[i]);
+                let answer = w.e.vcall(object, 4 * slot, &args).u32();
+                w.e.call_stack.clear();
+                let words: Vec<u32> = (0..8).map(|i| w.e.mem.u32(out + 4 * i)).collect();
+                let lock = (i < 2 && slot == 19) || (i == 2 && slot == 13);
+                if lock && answer == D3D_OK {
+                    // The locked bytes written, for the unlock's upload.
+                    let bits = w.e.mem.u32(out + 4);
+                    for k in 0..4 {
+                        w.e.mem.set_u32(bits + 4 * k, 0x7272 * (k + 1) + slot);
+                    }
+                }
+                seen[side].push((object, slot, answer, words));
+            }
+        }
+        assert_eq!(seen[0], seen[1], "the old objects' answers and out words");
+        let answer = |object: u32, slot: u32| {
+            seen[1]
+                .iter()
+                .find(|s| s.0 == object && s.1 == slot)
+                .map(|s| s.2)
+        };
+        let [tex, cube_tex, level] = made[1];
+        for (object, slot) in [(tex, 0), (tex, 17), (tex, 19), (cube_tex, 19), (level, 13)] {
+            assert_eq!(
+                answer(object, slot),
+                Some(D3D_OK),
+                "{object:#x} slot {slot}"
+            );
+        }
+        assert_eq!(answer(tex, 10), Some(D3DRTYPE_TEXTURE));
+        assert_eq!(answer(cube_tex, 10), Some(D3DRTYPE_CUBETEXTURE));
+        let (old_cmds, nat_cmds) = (native_drain(&old.log), native_drain(&nat.log));
+        assert_eq!(old_cmds, nat_cmds, "the same commands, byte for byte");
+        assert!(native_model(&mut old.e, old.dev) == native_model(&mut nat.e, nat.dev));
+        // Counted through the layer: three locks; the kinds, level counts, the description, the
+        // levels taken, the level of detail and the unlocks; two counts raised and given back.
+        assert_eq!(res::native_texture_calls_for_tests(&mut nat.e), [3, 12]);
+        let counts = res::native_counts_for_tests(&mut nat.e);
+        assert_eq!((counts.1, counts.2), (2, 2), "{counts:?}");
+        // Each caller named once per slot: the same caller again adds nothing.
+        let named = |frame: u32| {
+            res::traps_named_for_tests()
+                .iter()
+                .filter(|(_, frames)| frames.contains(&frame))
+                .count()
+        };
+        assert_eq!(named(0x0012_3490), 15, "the texture's fifteen slots");
+        assert_eq!(named(0x0012_34b0), 5, "the cube texture's five");
+        assert_eq!(named(0x0012_34a0), 9, "the level's nine");
+        nat.e.call_stack.extend(callers[0]);
+        assert_eq!(nat.e.vcall(tex, 4 * 13, &[]).u32(), 2);
+        nat.e.call_stack.clear();
+        assert_eq!(named(0x0012_3490), 15, "the same caller again");
+        // What the old objects did not provide still stops the run.
+        let stops = |w: &mut BulkWorld, object: u32, slot: u32| {
+            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                w.e.vcall(object, 4 * slot, &[0, 0, 0, 0, 0])
+            }));
+            w.e.call_stack.clear();
+            let text = r
+                .err()
+                .and_then(|m| m.downcast_ref::<String>().cloned())
+                .unwrap_or_default();
+            text.contains("TRAP: a native")
+        };
+        for slot in [4, 5, 6, 14, 15, 16, 21] {
+            assert!(stops(&mut nat, tex, slot), "texture slot {slot}");
+            assert!(stops(&mut nat, cube_tex, slot), "cube texture slot {slot}");
+        }
+        for slot in [4, 5, 6, 7, 8, 9, 15, 16] {
+            assert!(stops(&mut nat, level, slot), "level slot {slot}");
+        }
+        res::trap_stops_for_tests(Some(true));
+    }
+
     /// DESIGN F PR 1.3: `NV_NATIVE_DRAW` unset is on. Where wgpu alone draws, a world-draw half's
     /// section and a pass's open and the resources are made natively; `NV_NATIVE_DRAW=0` keeps the
     /// old way, and so does the real Direct3D 9 drawing (`NV_D3D9=real`, the tee, Windows'
-    /// fallback) whatever the switch says.
+    /// fallback) whatever the switch says. PR 4.3's textures are made natively only with
+    /// `NV_NATIVE_TEXTURES` as well (off by default until a quiet comparison clears them).
     #[test]
     fn the_default_draws_natively_where_wgpu_alone_draws() {
-        use engine_core::native_draw::{self as nd, NewBuffer, Pass};
+        use super::super::d3d9resource as res;
+        use engine_core::native_draw::{self as nd, NewBuffer, NewTexture, Pass};
         let mut w = native_world();
         let default = nd::parse_wanted(std::env::var("NV_NATIVE_DRAW").ok().as_deref());
+        let textures = nd::parse(std::env::var("NV_NATIVE_TEXTURES").ok().as_deref());
+        // TEST DATA: a managed 8x8 texture of one level.
+        let t = NewTexture {
+            cube: false,
+            width: 8,
+            height: 8,
+            levels: 1,
+            usage: 0,
+            format: 0x15,
+            pool: 1,
+            shared: 0,
+        };
         let b = NewBuffer {
             index: false,
             length: 0x40,
@@ -14278,11 +15037,33 @@ pub(crate) mod tests {
                 }
                 None => assert!(!on, "{case}"),
             }
+            // PR 4.3: the textures only with NV_NATIVE_TEXTURES too (unset: off); otherwise made
+            // through the device's slot, and not counted as made the old way.
+            assert_eq!(nd::textures_on(&w.e), on && textures, "{case}");
+            let old_way = |w: &mut BulkWorld| res::native_counts_for_tests(&mut w.e).4[5];
+            let before = old_way(&mut w);
+            match nd::create_texture(&mut w.e, w.dev, t, out) {
+                Some(hr) => {
+                    assert!(on && textures, "a texture, {case}");
+                    assert_eq!(hr, D3D_OK);
+                    assert!(nd::is_native(&w.e, w.e.mem.u32(out)), "{case}");
+                }
+                None => {
+                    assert!(!(on && textures), "a texture, {case}");
+                    assert_eq!(nd::make_texture(&mut w.e, w.dev, t, out).u32(), D3D_OK);
+                    assert!(!nd::is_native(&w.e, w.e.mem.u32(out)), "{case}");
+                    assert_eq!(old_way(&mut w), before, "not the old way, {case}");
+                }
+            }
         }
         nd::wanted_for_tests(Some(false));
         assert!(
             default || std::env::var_os("NV_NATIVE_DRAW").is_some(),
             "unset is on"
+        );
+        assert!(
+            !textures || std::env::var_os("NV_NATIVE_TEXTURES").is_some(),
+            "NV_NATIVE_TEXTURES unset is off"
         );
     }
 
@@ -15754,8 +16535,10 @@ pub(crate) mod tests {
     /// The trap of its old interface takes the lock first too. First the device's create slots are
     /// registered again after the start (as the game's are): still the layer's own, a declaration and
     /// a vertex buffer made natively. Last (REVIEW-1319 low 3), inside a world-draw half whose calls
-    /// hold the device lock, a thread waiting for it gets it at main's next native lock, as at an old
-    /// buffer's `Lock` through its table. `w` is the world that forked before (one pool a process).
+    /// hold the device lock, a thread waiting for it gets it at each native entry a half reaches (a
+    /// lock, an unlock, a description, a count raised and given back, the three creations; PR 4.3: a
+    /// texture's lock, unlock, level description and creation), as at an old buffer's `Lock` through
+    /// its table. `w` is the world that forked before (one pool a process).
     fn a_native_count_takes_the_device_lock(mut w: BulkWorld) -> BulkWorld {
         use engine_core::native_draw as nd;
         use engine_core::real_threads as rt;
@@ -15805,10 +16588,28 @@ pub(crate) mod tests {
             Some(D3D_OK)
         );
         let vb2 = w.e.mem.u32(scratch + 0x94);
+        // PR 4.3: a dynamic texture the same way (a default-pool level keeps its bytes in the game's
+        // memory, so it is locked again and again here).
+        let t = nd::NewTexture {
+            cube: false,
+            width: 8,
+            height: 8,
+            levels: 1,
+            usage: 0x200,
+            format: 0x15,
+            pool: 0,
+            shared: 0,
+        };
+        assert_eq!(
+            nd::create_texture(&mut w.e, dev, t, scratch + 0xe0),
+            Some(D3D_OK)
+        );
+        let tex = w.e.mem.u32(scratch + 0xe0);
         nd::resources_for_tests(None);
         assert!(nd::is_native(&w.e, decl));
         assert!(nd::is_native(&w.e, vb));
         assert!(nd::is_native(&w.e, vb2));
+        assert!(nd::is_native(&w.e, tex));
         assert!(!rt::device_lock_held(&w.e), "main holds no device lock");
         assert_eq!(nd::add_ref(&mut w.e, decl).u32(), 2);
         assert_eq!(nd::release(&mut w.e, decl).u32(), 1);
@@ -15885,12 +16686,17 @@ pub(crate) mod tests {
             Shader,
             Declaration,
             Buffer,
+            TextureLock,
+            TextureUnlock,
+            LevelDesc,
+            Texture,
         }
         let old = w.vertex[0];
         assert!(!nd::is_native(&w.e, old), "made the old way");
         // A vertex shader's function at `scratch`, the declaration's elements at `scratch + 0x40`.
         native_resource_data(&mut w.e, scratch, 0xfffe_0300);
         let made = scratch + 0xd0;
+        let (locked, level_desc) = (scratch + 0x120, scratch + 0x100);
         for entry in [
             Entry::OldLock,
             Entry::Lock,
@@ -15901,6 +16707,10 @@ pub(crate) mod tests {
             Entry::Shader,
             Entry::Declaration,
             Entry::Buffer,
+            Entry::TextureLock,
+            Entry::TextureUnlock,
+            Entry::LevelDesc,
+            Entry::Texture,
         ] {
             // What the entry needs before the half: a lock to undo, a count to give back, the
             // native resources on for a creation.
@@ -15908,8 +16718,11 @@ pub(crate) mod tests {
                 Entry::Unlock => {
                     assert_eq!(nd::lock(&mut w.e, vb2, 0, 0x10, bits, 0).u32(), D3D_OK);
                 }
+                Entry::TextureUnlock => {
+                    assert_eq!(nd::lock_rect(&mut w.e, tex, 0, locked, 0, 0).u32(), D3D_OK);
+                }
                 Entry::Release => assert_eq!(nd::add_ref(&mut w.e, decl).u32(), 2),
-                Entry::Shader | Entry::Declaration | Entry::Buffer => {
+                Entry::Shader | Entry::Declaration | Entry::Buffer | Entry::Texture => {
                     nd::resources_for_tests(Some(true));
                 }
                 _ => {}
@@ -15941,6 +16754,13 @@ pub(crate) mod tests {
                     nd::create_buffer(&mut w.e, dev, b, made).expect("native"),
                     D3D_OK,
                 ),
+                Entry::TextureLock => (nd::lock_rect(&mut w.e, tex, 0, locked, 0, 0).u32(), D3D_OK),
+                Entry::TextureUnlock => (nd::unlock_rect(&mut w.e, tex, 0).u32(), D3D_OK),
+                Entry::LevelDesc => (nd::level_desc(&mut w.e, tex, 0, level_desc).u32(), D3D_OK),
+                Entry::Texture => (
+                    nd::create_texture(&mut w.e, dev, t, made).expect("native"),
+                    D3D_OK,
+                ),
             };
             let in_time = got.recv_timeout(std::time::Duration::from_secs(5)).is_ok();
             let held = rt::direct_holds();
@@ -15950,8 +16770,9 @@ pub(crate) mod tests {
             let undone = match entry {
                 Entry::OldLock => w.e.vcall(old, 0x30, &[]).u32(),
                 Entry::Lock => nd::unlock(&mut w.e, vb2).u32(),
+                Entry::TextureLock => nd::unlock_rect(&mut w.e, tex, 0).u32(),
                 Entry::AddRef => u32::from(nd::release(&mut w.e, decl).u32() != 1),
-                Entry::Shader | Entry::Declaration | Entry::Buffer => {
+                Entry::Shader | Entry::Declaration | Entry::Buffer | Entry::Texture => {
                     nd::resources_for_tests(None);
                     let object = w.e.mem.u32(made);
                     assert!(nd::is_native(&w.e, object), "{entry:?} made natively");

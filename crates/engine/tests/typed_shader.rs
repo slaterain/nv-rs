@@ -15332,9 +15332,11 @@ fn byte_runs(addrs: &[u32]) -> Vec<(u32, u32)> {
 }
 
 /// The POISON run of a frame made again on a thread of its own with the call log on, for the calls that led to its
-/// stop.
-fn poison_trail(setups: Vec<AcceptanceSetup>) -> String {
+/// stop; its cuts use the stopped run's `scribble` (REVIEW-1339 nit 3: not the process's turns, so a stop that
+/// needs that scribble comes back).
+fn poison_trail(setups: Vec<AcceptanceSetup>, scribble: u8) -> String {
     std::thread::spawn(move || {
+        cut::set_thread_scribble(Some(scribble));
         let first = entry!(0x00b6_ba20, drivers::world_draw_first(u32, Ptr<_>, u32)).1;
         let second = entry!(0x00b6_b930, drivers::world_draw_second(u32, Ptr<_>, u32)).1;
         let mut e = Engine::new();
@@ -15367,8 +15369,9 @@ fn stop_message(stop: &(dyn std::any::Any + Send)) -> String {
 /// The whole draw of the acceptance world (with `setups`) run twice without the census: with the switch off, and
 /// with `NV_DRAW_THREAD=poison` (the own state taken): what the packet and the own state hold scribbled in guest
 /// memory from the cut to the join, so a read of it in place reads the scribble. Compares the answers and the
-/// memory each leaves, and notes which tagged bytes the cut scribbled ([`held_probe`]).
-fn acceptance_poison(setups: &[AcceptanceSetup]) -> PoisonRun {
+/// memory each leaves, and notes which tagged bytes the cut scribbled ([`held_probe`]). `scribble_set`: the one this
+/// thread's cuts use (`cut::set_thread_scribble`), which a stop's trail run uses too.
+fn acceptance_poison(setups: &[AcceptanceSetup], scribble_set: u8) -> PoisonRun {
     let first = entry!(0x00b6_ba20, drivers::world_draw_first(u32, Ptr<_>, u32)).1;
     let second = entry!(0x00b6_b930, drivers::world_draw_second(u32, Ptr<_>, u32)).1;
     let mut plain = Engine::new();
@@ -15412,7 +15415,7 @@ fn acceptance_poison(setups: &[AcceptanceSetup]) -> PoisonRun {
             stop: Some(format!(
                 "{}; the last calls: {}",
                 stop_message(&*stop),
-                poison_trail(setups.to_vec())
+                poison_trail(setups.to_vec(), scribble_set)
             )),
             answers_alike: false,
             differ: Vec::new(),
@@ -15773,7 +15776,7 @@ fn acceptance_frame(name: &str, setups: &'static [AcceptanceSetup]) -> FrameResu
     for scribble in [capture::SCRIBBLE, capture::SCRIBBLE_OTHER] {
         let p = std::thread::spawn(move || {
             cut::set_thread_scribble(Some(scribble));
-            acceptance_poison(setups)
+            acceptance_poison(setups, scribble)
         })
         .join();
         if let Ok(Some(s)) = p.as_ref().map(|run| run.scribble) {
