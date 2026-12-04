@@ -18724,6 +18724,29 @@ mod tests {
     }
 
     #[test]
+    fn test_high_process_randomly_play_special_idles_runs_a_nan_timer_down_as_the_x87() {
+        let mut e = Engine::new();
+        let (p, actor) = random_idles_world(&mut e, f64::from_bits(0x7ff8_0000_0000_0000));
+        // The frame time a signalling NaN (0x7f800001), quieted by the `FLD` that returns it.
+        e.register(FRAME_TIME, |_, a| Ret {
+            st0: if a[0] == 0x2000 {
+                64.0
+            } else {
+                f64::from_bits(0x7ff8_0000_2000_0000)
+            },
+            ..Ret::default()
+        });
+        e.call_log = Some(vec![]);
+        e.call(0x008dafd0, &args![p, actor]);
+        // `FSUBR` (008db214): of two quiet NaNs the x87 keeps the larger significand, the frame
+        // time's.
+        assert_eq!(
+            calls_to(&e, slot_target(PROCESS_TABLE, 0x338)),
+            vec![vec![p.addr(), 0x7fc0_0001]]
+        );
+    }
+
+    #[test]
     fn test_high_process_randomly_play_special_idles_counts_the_timer_down() {
         let mut e = Engine::new();
         let (p, actor) = random_idles_world(&mut e, 2.0);

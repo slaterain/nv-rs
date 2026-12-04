@@ -10264,6 +10264,18 @@ mod tests {
         assert!(!fn_00885520(&mut e, actor, point, Ptr::NULL, 0.75));
     }
 
+    #[test]
+    fn submersion_test_pushes_the_height_quieted() {
+        let mut e = engine();
+        let actor = new_actor(&mut e);
+        let depth = record(&mut e, 0x0088_5560, st0(0.5));
+        let point = Ptr::new(e.mem.alloc(12));
+        e.mem.set_u32(point.addr() + 8, 0x7f80_0001);
+        // `FLD`/`FSTP` onto the stack (0088552f): the signalling NaN arrives quiet.
+        assert!(fn_00885520(&mut e, actor, point, Ptr::NULL, 0.25));
+        assert_eq!(depth.borrow()[0][..3], [actor.addr(), 0x7fc0_0001, 0]);
+    }
+
     const WORLD_SPACE: u32 = 0xa000;
 
     /// Two actors in the same world space whose current package targets
