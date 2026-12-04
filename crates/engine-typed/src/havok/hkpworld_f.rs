@@ -6,6 +6,7 @@
 //! world-data updates run on the main thread and on the Havok threads. **Floats.** None of these
 //! functions does float maths: they move words, counts and pointers only.
 
+use super::world::array_push_word;
 use engine_core::ptr::Ptr;
 use engine_core::{args, Engine};
 
@@ -28,7 +29,6 @@ const ADD_REFERENCE: u32 = 0x00c9_0510;
 const QUEUE_OPERATION: u32 = 0x00c9_1160;
 const FLUSH_PENDING_OPERATIONS: u32 = 0x00c9_1120;
 const FLUSH_PENDING_BODY_OPERATIONS: u32 = 0x00c9_1140;
-const ARRAY_GROW: u32 = 0x00c9_0940;
 const FIND_AGENT: u32 = 0x00cf_dd70;
 const ADD_PAIRS: u32 = 0x00cf_7080;
 const ADD_PHANTOM_BROAD_PHASE: u32 = 0x00cb_5b10;
@@ -166,26 +166,6 @@ fn array_release(e: &mut Engine, array: u32, element_size: u32, allocator_offset
         let bytes = (capacity & 0x3fff_ffff).wrapping_mul(element_size);
         e.vcall(allocator, 0x10, &args![data, bytes]);
     }
-}
-
-/// Grows the `hkArray` at `array` by one step through `00c90940` when it is full.
-fn array_make_room(e: &mut Engine, array: u32, element_size: u32) {
-    let router = e.call(MEMORY_ROUTER, &args![]).u32();
-    let capacity = e.mem.u32(array + 8) & 0x3fff_ffff;
-    if e.mem.u32(array + 4) == capacity {
-        let allocator = e.mem.u32(router + 0x10);
-        e.call(ARRAY_GROW, &args![allocator, array, element_size]);
-    }
-}
-
-/// `array.pushBack(value)` for 4-byte elements.
-fn array_push_word(e: &mut Engine, array: u32, value: u32) {
-    array_make_room(e, array, 4);
-    let data = e.mem.u32(array);
-    let size = e.mem.u32(array + 4);
-    e.mem
-        .set_u32(data.wrapping_add(size.wrapping_mul(4)), value);
-    e.mem.set_u32(array + 4, size.wrapping_add(1));
 }
 
 /// Reserves `bytes` (rounded up to 0x80) from the router's bump cursor and returns the cursor

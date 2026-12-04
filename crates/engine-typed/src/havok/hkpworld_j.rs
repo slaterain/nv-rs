@@ -3,16 +3,15 @@
 //!
 //! The world is read at the offsets the translation uses (Xbox PDB names, PC offsets): the two
 //! critical-section lock counts, the pending operation counts, the island arrays and the entity's
-//! collidable fields. The private helpers of the translation (the critical section, the bump
-//! allocator over the memory router's cursor, `hkArray` growth) are written out here exactly as
-//! the translation does them; every real callee stays a call by address, except `addEntity`,
-//! which this module also types and `removeAll` reaches through `typed_call!`.
+//! collidable fields. The phantom list uses the shared native world-array append. `removeAll` calls
+//! the native `addEntity` through `typed_call!`.
 //!
 //! **Threads and floats.** The family's rule applies ([`super`]): these run on both threads. The
 //! only float work is the closest-point query's tolerance, one x87 sum of two floats done as the
 //! translation does it (`to_float` of the `f64` product) and the tolerance handed to the shape's
 //! bounds slot through `x87_quiet`.
 
+use super::world::array_push_word;
 use super::FAMILY;
 use crate::native::to_float;
 use engine_core::ptr::Ptr;
@@ -68,7 +67,6 @@ const UPDATE_MOTION_FILTER: u32 = 0x00c9_0ed0;
 const FLUSH_PENDING: u32 = 0x00c9_1120;
 const FLUSH_BODY_PENDING: u32 = 0x00c9_1140;
 const MEMORY_ROUTER: u32 = 0x00c8_5750;
-const ARRAY_GROW: u32 = 0x00c9_0940;
 const PHANTOM_SET_AABB: u32 = 0x00d0_7950;
 const FIRE_PHANTOM_ADDED: u32 = 0x00d0_0780;
 const PHANTOM_AFTER_ADD: u32 = 0x00d0_7b90;
@@ -245,26 +243,6 @@ fn bump_array_release(e: &mut Engine, array: u32, saved: u32, element_size: u32)
     let router = e.call(MEMORY_ROUTER, &args![]).u32();
     e.mem.set_u32(router, saved);
     array_release(e, array, element_size, 0x10);
-}
-
-/// Grows the `hkArray` at `array` by one step through `00c90940` when it is full.
-fn array_make_room(e: &mut Engine, array: u32, element_size: u32) {
-    let router = e.call(MEMORY_ROUTER, &args![]).u32();
-    let capacity = e.mem.u32(array.wrapping_add(8)) & 0x3fff_ffff;
-    if e.mem.u32(array.wrapping_add(4)) == capacity {
-        let allocator = e.mem.u32(router.wrapping_add(0x10));
-        e.call(ARRAY_GROW, &args![allocator, array, element_size]);
-    }
-}
-
-/// `array.pushBack(value)` for 4-byte elements.
-fn array_push_word(e: &mut Engine, array: u32, value: u32) {
-    array_make_room(e, array, 4);
-    let data = e.mem.u32(array);
-    let size = e.mem.u32(array.wrapping_add(4));
-    e.mem
-        .set_u32(data.wrapping_add(size.wrapping_mul(4)), value);
-    e.mem.set_u32(array.wrapping_add(4), size.wrapping_add(1));
 }
 
 // Typed from 00c914d0

@@ -8,13 +8,10 @@
 //! family is [`Threads::Both`](engine_core::typed::Threads::Both). **Floats.** None: every word
 //! here is an integer or a pointer.
 
+use super::world::array_push_word;
 use engine_core::ptr::Ptr;
 use engine_core::{args, Engine};
 
-/// The thread's memory router (`00c85750`) and `hkArrayUtil::_reserveMore` (`00c90940`), which
-/// the array pushes reach.
-const MEMORY_ROUTER: u32 = 0x00c8_5750;
-const ARRAY_GROW: u32 = 0x00c9_0940;
 /// `EnterCriticalSection` and `LeaveCriticalSection` import slots.
 const ENTER_CRITICAL_SECTION: u32 = 0x00fd_f05c;
 const LEAVE_CRITICAL_SECTION: u32 = 0x00fd_f100;
@@ -39,26 +36,6 @@ fn null_listener(e: &mut Engine, this: Ptr, data_offset: u32, listener: u32) {
     }
     let data = e.mem.u32(world.wrapping_add(data_offset));
     e.mem.set_u32(data.wrapping_sub(4), 0);
-}
-
-/// Makes room for one more 4-byte element: the router's allocator grows the array when it is full.
-fn array_make_room(e: &mut Engine, array: u32, element_size: u32) {
-    let router = e.call(MEMORY_ROUTER, &args![]).u32();
-    let capacity = e.mem.u32(array.wrapping_add(8)) & 0x3fff_ffff;
-    if e.mem.u32(array.wrapping_add(4)) == capacity {
-        let allocator = e.mem.u32(router.wrapping_add(0x10));
-        e.call(ARRAY_GROW, &args![allocator, array, element_size]);
-    }
-}
-
-/// `array.pushBack(value)` for 4-byte elements.
-fn array_push_word(e: &mut Engine, array: u32, value: u32) {
-    array_make_room(e, array, 4);
-    let data = e.mem.u32(array);
-    let size = e.mem.u32(array.wrapping_add(4));
-    e.mem
-        .set_u32(data.wrapping_add(size.wrapping_mul(4)), value);
-    e.mem.set_u32(array.wrapping_add(4), size.wrapping_add(1));
 }
 
 /// Enters or leaves the world's constraint-update critical section (+0xb8) when it has one.

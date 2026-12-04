@@ -169,6 +169,25 @@ pub fn reserve_more(e: &mut Engine, allocator: Ptr, array: Ptr, element: i32) {
     );
 }
 
+/// Append one 4-byte element to a world array, growing it through the thread's allocator.
+pub(super) fn array_push_word(e: &mut Engine, array: u32, value: u32) {
+    let router = typed_call!(FAMILY, 0x00c8_5750, agents::memory_router(e));
+    let capacity = e.mem.u32(array.wrapping_add(8)) & 0x3fff_ffff;
+    if e.mem.u32(array.wrapping_add(4)) == capacity {
+        let allocator = e.mem.u32(router.wrapping_add(0x10));
+        typed_call!(
+            FAMILY,
+            0x00c9_0940,
+            reserve_more(e, Ptr::new(allocator), Ptr::new(array), 4)
+        );
+    }
+    let data = e.mem.u32(array);
+    let size = e.mem.u32(array.wrapping_add(4));
+    e.mem
+        .set_u32(data.wrapping_add(size.wrapping_mul(4)), value);
+    e.mem.set_u32(array.wrapping_add(4), size.wrapping_add(1));
+}
+
 // Typed from 00cb2450
 /// `hkQuaternion::setAxisAngle` (Xbox PDB; `thiscall(this, &axis, angle)`): `sin(angle / 2) *
 /// axis` (the C runtime's sine, stored as a float) in the first three lanes and the fourth, then the

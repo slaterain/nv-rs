@@ -6,7 +6,8 @@
 //! queue, `hkArray` growth and release) are written here exactly as it does them; the exe
 //! functions they reach stay by address.
 
-use super::{agents, world, FAMILY};
+use super::world::array_push_word;
+use super::{agents, FAMILY};
 use engine_core::ptr::Ptr;
 use engine_core::{args, typed_call, Engine};
 
@@ -64,30 +65,6 @@ const ADD_CONSTRAINT: u32 = 0x00c9_7d30;
 /// The entry `index` of the `hkArray` whose data pointer is `data`.
 fn array_entry(e: &Engine, data: u32, index: i32) -> u32 {
     e.mem.u32(data.wrapping_add((index as u32).wrapping_mul(4)))
-}
-
-/// Grows the `hkArray` at `array` by one step through `00c90940` when it is full.
-fn array_make_room(e: &mut Engine, array: u32, element_size: u32) {
-    let router = typed_call!(FAMILY, 0x00c8_5750, agents::memory_router(e));
-    let capacity = e.mem.u32(array.wrapping_add(8)) & 0x3fff_ffff;
-    if e.mem.u32(array.wrapping_add(4)) == capacity {
-        let allocator = e.mem.u32(router.wrapping_add(0x10));
-        typed_call!(
-            FAMILY,
-            0x00c9_0940,
-            world::reserve_more(e, Ptr::new(allocator), Ptr::new(array), element_size as i32)
-        );
-    }
-}
-
-/// `array.pushBack(value)` for 4-byte elements.
-fn array_push_word(e: &mut Engine, array: u32, value: u32) {
-    array_make_room(e, array, 4);
-    let data = e.mem.u32(array);
-    let size = e.mem.u32(array.wrapping_add(4));
-    e.mem
-        .set_u32(data.wrapping_add(size.wrapping_mul(4)), value);
-    e.mem.set_u32(array.wrapping_add(4), size.wrapping_add(1));
 }
 
 /// Empties the array and returns its storage to the allocator at `router + allocator_offset`
