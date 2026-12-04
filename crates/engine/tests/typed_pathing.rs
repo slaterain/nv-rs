@@ -31970,6 +31970,8 @@ fn overlapping_navmeshes() {
     ])
     .setup(|e, case| {
         batch24c_stubs(e);
+        // The cell array's vtable (0106c6f4): allocate.
+        e.mem.set_u32(0x0106_c6f4 + 4, VT_FN + 4);
         e.register(0x007c_b2e0, |e, a| {
             log(e, 0x007c_b2e0, a[0]);
             log(e, 0x007c_b2e0 + 1, e.mem.u32(a[1]));
