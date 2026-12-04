@@ -11,7 +11,7 @@
 //! translation does it (`to_float` of the `f64` product) and the tolerance handed to the shape's
 //! bounds slot through `x87_quiet`.
 
-use super::world::array_push_word;
+use super::world::{array_push_word, array_release, bump_array, bump_array_release};
 use super::FAMILY;
 use crate::native::to_float;
 use engine_core::ptr::Ptr;
@@ -66,7 +66,6 @@ const ENQUEUE_OPERATION: u32 = 0x00c9_1160;
 const UPDATE_MOTION_FILTER: u32 = 0x00c9_0ed0;
 const FLUSH_PENDING: u32 = 0x00c9_1120;
 const FLUSH_BODY_PENDING: u32 = 0x00c9_1140;
-const MEMORY_ROUTER: u32 = 0x00c8_5750;
 const PHANTOM_SET_AABB: u32 = 0x00d0_7950;
 const FIRE_PHANTOM_ADDED: u32 = 0x00d0_0780;
 const PHANTOM_AFTER_ADD: u32 = 0x00d0_7b90;
@@ -196,53 +195,6 @@ fn filter_base(e: &Engine, world: u32) -> u32 {
         0 => 0,
         filter => filter.wrapping_add(8),
     }
-}
-
-/// Reserves `bytes` (rounded up to 0x80) from the router's bump cursor and returns the cursor
-/// before the allocation.
-fn bump_allocate(e: &mut Engine, bytes: u32) -> u32 {
-    let router = e.call(MEMORY_ROUTER, &args![]).u32();
-    let saved = e.mem.u32(router);
-    e.mem
-        .set_u32(router, saved.wrapping_add(bytes.wrapping_add(0x7f) & !0x7f));
-    saved
-}
-
-/// Starts an `hkArray` on the bump cursor: `capacity` elements of `element_size` bytes, the
-/// storage flagged as not owned. Returns the saved cursor.
-fn bump_array(e: &mut Engine, array: u32, capacity: u32, element_size: u32) -> u32 {
-    e.mem.set_u32(array, 0);
-    e.mem.set_u32(array.wrapping_add(4), 0);
-    e.mem.set_u32(array.wrapping_add(8), 0x8000_0000);
-    let saved = bump_allocate(e, capacity.wrapping_mul(element_size));
-    e.mem.set_u32(array, saved);
-    e.mem.set_u32(array.wrapping_add(8), capacity | 0x8000_0000);
-    saved
-}
-
-/// Empties the array and gives its storage back to the allocator at `router + allocator_offset`
-/// unless the storage is the array's own (capacity flag bit 31 set).
-fn array_release(e: &mut Engine, array: u32, element_size: u32, allocator_offset: u32) {
-    let router = e.call(MEMORY_ROUTER, &args![]).u32();
-    let allocator = e.mem.u32(router.wrapping_add(allocator_offset));
-    let data = e.mem.u32(array);
-    let capacity = e.mem.u32(array.wrapping_add(8));
-    e.mem.set_u32(array.wrapping_add(4), 0);
-    if (capacity as i32) >= 0 {
-        let bytes = (capacity & 0x3fff_ffff).wrapping_mul(element_size);
-        e.vcall(allocator, 0x10, &args![data, bytes]);
-    }
-}
-
-/// Gives a bump-allocated array back: an array still on its storage is emptied, the cursor goes
-/// back to `saved`, then the array is released like any other.
-fn bump_array_release(e: &mut Engine, array: u32, saved: u32, element_size: u32) {
-    if e.mem.u32(array) == saved {
-        e.mem.set_u32(array.wrapping_add(4), 0);
-    }
-    let router = e.call(MEMORY_ROUTER, &args![]).u32();
-    e.mem.set_u32(router, saved);
-    array_release(e, array, element_size, 0x10);
 }
 
 // Typed from 00c914d0
