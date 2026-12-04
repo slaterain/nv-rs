@@ -455,3 +455,7 @@ pub fn fn_006d34d0(e: &mut Engine, request: Ptr<PathingRequest>, out: Ptr) -> bo
         true
     })
 }
+
+#[path = "pathfind_cover_fields.rs"]
+mod fields;
+pub use fields::*;

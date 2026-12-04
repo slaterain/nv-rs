@@ -47,6 +47,16 @@ use layout::{
 };
 use raycast::{PathingSearchRayCast, RayCastPath, RayCastPathRequest};
 
+pub mod pathfind_solvers_c;
+pub mod pathfind_solvers_b;
+pub mod pathfind_solvers_a;
+pub mod pathfind_request_fields;
+pub mod pathfind_misc;
+pub mod pathfind_los_fields;
+pub mod pathfind_cover_objects;
+pub mod pathfind_cover_arrays;
+pub mod pathfind_array_entries;
+pub mod pathfind_array_deleters;
 pub mod navmesh_loadsave;
 pub mod navmesh_info_map;
 pub mod navmesh_members;
@@ -2191,5 +2201,6 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006b_82e0, navmesh_info_map::cell_map_base_scalar_delete(Ptr, u32) -> Ptr),
         entry!(0x006d_fcb0, navmesh_info_map::info_item_new(Ptr, u32, u32) -> Ptr),
         entry!(0x006d_fba0, navmesh_info_map::info_array_rebuild(Ptr, Ptr)),
+
     ]
 }
