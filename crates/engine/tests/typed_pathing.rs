@@ -10234,6 +10234,7 @@ fn cover_location_array_set_reserved_size() {
         pathfind_cover_arrays::cover_location_array_set_reserved_size(Ptr<_>, u32)
     ))
     .common()
+    .goes_by_address(&[0x00ec_7230])
     .plain(0x006d_aeb0)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 8, 10, u32::MAX])])
     .setup(|e, case| {
@@ -14812,6 +14813,7 @@ fn navmesh_portal_constructor() {
 fn delete_from_secondary_base() {
     Diff::new(entry!(0x0069_2940, navmesh::delete_from_secondary_base(Ptr, u32) -> Ptr))
         .family(&pathing::PATHING)
+        .goes_by_address(&[0x0084_54f0])
         .plain(0x0069_2940)
         .inputs(&[Input::Of(&[0, 1, 0xffff_fffe])])
         .setup(|e, case| {
@@ -37324,6 +37326,8 @@ const BATCH24B_BY_ADDRESS: &[u32] = &[
     0x0042_f830,
     0x0042_f850,
     0x0042_fa20,
+    0x0042_fa40, // extra_data: navmesh_ptr_drop
+    0x0042_fb00, // extra_data: navmesh_ptr_null
     0x0042_fb60,
     0x0042_fcb0,
     0x0045_2dc0,
@@ -55400,6 +55404,7 @@ fn float_array_insert() {
         pathfind_solvers_c::float_array_insert(Ptr, u32, Ptr)
     ))
     .common()
+    .goes_by_address(&[0x0072_6bf0])
     .inputs(&[Input::Of(&[0, 1, 2]), Input::Of(&[0, 1, 3]), Input::Word])
     .setup(|e, case| {
         stand_ins(e);
