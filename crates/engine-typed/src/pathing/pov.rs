@@ -79,7 +79,7 @@ pub fn relative(
         e.set(local, Point2::y, y);
         // The translation's `fn_00698620` plain-calls the copy `fn_006985f0`, so a plain Rust
         // call here too.
-        copy_pair(e, out, local);
+        typed_call!(FAMILY, 0x0069_85f0, copy_pair(e, out, local));
     });
     out
 }

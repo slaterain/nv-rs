@@ -33592,27 +33592,9 @@ fn pb26_builder(
 /// constructors and destructor do nothing, the scrap arrays behave as plain arrays.
 fn pb26_search(e: &mut Engine, _found: u32) {
     stand_ins(e);
-    // The two scrap arrays built as real empty arrays, so their element reads have a buffer.
-    for addr in [0x006c_f2a0, 0x006c_f3a0] {
-        e.register(addr, |e, a| {
-            let vt = vtable(e);
-            let data = e.mem.alloc(0x14 * 4);
-            e.mem.set_u32(a[0], vt);
-            e.mem.set_u32(a[0] + 4, data);
-            e.mem.set_u32(a[0] + 8, 0);
-            e.mem.set_u32(a[0] + 0xc, 4);
-            ret(a[0])
-        });
-    }
     for addr in [
-        0x006b_8420, // INFO_SEARCH_DESTRUCT
         0x006c_f340, // INFO_SCRAP_ARRAY_DESTRUCT
-        0x006c_f440, // DOOR_SCRAP_ARRAY_DESTRUCT
-        0x006f_33b0, // TELEPORT_DOOR_SEARCH_CONSTRUCT
-        0x006f_3460, // TELEPORT_DOOR_SEARCH_DESTRUCT
         0x006a_6b00, // NAVMESH_SEARCH_DESTRUCT
-        0x0069_e200, // POV_SEARCH_DESTRUCT
-        0x006a_d690, // POV_SMOOTHER_DESTRUCT
     ] {
         e.register(addr, |_, _| Ret::default());
     }
@@ -34636,6 +34618,7 @@ fn pb26_reserve_spaces() {
         builder_arrays::reserve_spaces(Ptr<_>, u32)
     ))
     .common()
+    .goes_by_address(&[0x00ec_7230])
     .plain(0x006c_ee30)
     .inputs(&[Input::Word, Input::Of(&[2, 4, 5])]) // the count
     .setup(|e, case| {

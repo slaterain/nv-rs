@@ -679,9 +679,11 @@ pub fn arc_cost(
     with_frame(e, 0x54, &words, |e, ebp| {
         let circle = ebp - 0x10;
         let radius = e.mem.u32(pov + 0x10);
-        e.call(
-            SPHERE_NEW,
-            &args![Ptr::<()>::new(circle), Ptr::<()>::new(pov + 4), radius],
+        super::pov::sphere_new(
+            e,
+            Ptr::new(circle),
+            Ptr::new(pov + 4),
+            f32::from_bits(radius),
         );
         let radius = e.mem.u32(ebp - 4);
         let offset = e
@@ -692,13 +694,11 @@ pub fn arc_cost(
         first_blocking_pov(e, this, ebp + 8, exclude, |e, other| {
             let other_circle = ebp - 0x38;
             let radius = e.mem.u32(other + 0x10);
-            e.call(
-                SPHERE_NEW,
-                &args![
-                    Ptr::<()>::new(other_circle),
-                    Ptr::<()>::new(other + 4),
-                    radius
-                ],
+            super::pov::sphere_new(
+                e,
+                Ptr::new(other_circle),
+                Ptr::new(other + 4),
+                f32::from_bits(radius),
             );
             let difference = e
                 .call(POINT3_MINUS, &args![other_circle, ebp - 0x50, end])
