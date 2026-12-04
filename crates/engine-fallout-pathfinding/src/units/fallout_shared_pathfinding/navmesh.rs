@@ -847,15 +847,15 @@ pub fn nav_mesh_get_edge_extra_info(
 ) -> Ptr<EdgeExtraInfo> {
     let triangles = this.at(NavMesh::Triangles);
     let tri: Ptr<NavMeshTriangle> = e.call(TRIANGLE_ELEMENT, &args![triangles, triangle]).ptr();
-    if !fn_0068f1d0(e, tri, edge as u32) {
+    if !e.call(0x0068_f1d0, &args![tri, edge as u32]).bool() {
         return Ptr::NULL;
     }
     let tri: Ptr<NavMeshTriangle> = e.call(TRIANGLE_ELEMENT, &args![triangles, triangle]).ptr();
-    if fn_0068f2c0(e, tri, edge) == NO_NEIGHBOUR {
+    if e.call(0x0068_f2c0, &args![tri, edge]).u16() == NO_NEIGHBOUR {
         return Ptr::NULL;
     }
     let tri: Ptr<NavMeshTriangle> = e.call(TRIANGLE_ELEMENT, &args![triangles, triangle]).ptr();
-    let slot = fn_0068f2c0(e, tri, edge);
+    let slot = e.call(0x0068_f2c0, &args![tri, edge]).u16();
     let infos = this.at(NavMesh::ExtraEdgeInfo);
     e.call(ELEMENT_12, &args![infos, slot]).ptr()
 }
@@ -991,16 +991,18 @@ pub fn nav_mesh_get_matching_edge_ov3(
     if !fn_0068f200(e, tri, edge) {
         return false;
     }
-    if !fn_0068f1d0(e, tri, edge as u32) {
+    if !e.call(0x0068_f1d0, &args![tri, edge as u32]).bool() {
         e.mem.set_u32(mesh_out.addr(), this.addr());
-        let neighbour = fn_0068f2c0(e, tri, edge);
+        let neighbour = e.call(0x0068_f2c0, &args![tri, edge]).u16();
         e.mem.set_u16(triangle_out.addr(), neighbour);
         let neighbour_index = e.mem.u16(triangle_out.addr());
         let neighbour_tri = mesh_triangle(e, this, neighbour_index);
         let mut other_edge = 0i32;
         while other_edge < 3 {
-            if !fn_0068f1d0(e, neighbour_tri, other_edge as u32)
-                && fn_0068f2c0(e, neighbour_tri, other_edge) == triangle
+            if !e
+                .call(0x0068_f1d0, &args![neighbour_tri, other_edge as u32])
+                .bool()
+                && e.call(0x0068_f2c0, &args![neighbour_tri, other_edge]).u16() == triangle
             {
                 break;
             }
@@ -1030,7 +1032,9 @@ pub fn nav_mesh_get_matching_edge_ov3(
         let other_tri = mesh_triangle(e, other, other_triangle);
         let mut other_edge = 0i32;
         while other_edge < 3 {
-            if fn_0068f1d0(e, other_tri, other_edge as u32) {
+            if e.call(0x0068_f1d0, &args![other_tri, other_edge as u32])
+                .bool()
+            {
                 let back = e
                     .call(0x0068f230, &args![other, other_triangle, other_edge])
                     .ptr();
@@ -1170,8 +1174,8 @@ pub fn nav_mesh_check_nav_mesh(e: &mut Engine, this: Ptr<NavMesh>, _unused_1: u3
     while t < array_size(e, triangles) {
         let tri = triangle_element(e, this, t);
         for edge in 0..3i32 {
-            if !fn_0068f1d0(e, tri, edge as u32) && fn_0068f200(e, tri, edge) {
-                let neighbour = fn_0068f2c0(e, tri, edge);
+            if !e.call(0x0068_f1d0, &args![tri, edge as u32]).bool() && fn_0068f200(e, tri, edge) {
+                let neighbour = e.call(0x0068_f2c0, &args![tri, edge]).u16();
                 if neighbour as u32 >= array_size(e, triangles) {
                     report(e, this, text, FORMAT_BAD_TRIANGLE_INDEX, &[t, edge as u32]);
                     e.call(0x0069_07d0, &args![tri, edge as u32, 0xffffu16]);
@@ -1200,10 +1204,10 @@ pub fn nav_mesh_check_nav_mesh(e: &mut Engine, this: Ptr<NavMesh>, _unused_1: u3
     while t < array_size(e, triangles) {
         let tri = mesh_triangle(e, this, t as u16);
         for edge in 0..3i32 {
-            if !fn_0068f1d0(e, tri, edge as u32) {
+            if !e.call(0x0068_f1d0, &args![tri, edge as u32]).bool() {
                 continue;
             }
-            let slot = fn_0068f2c0(e, tri, edge);
+            let slot = e.call(0x0068_f2c0, &args![tri, edge]).u16();
             let infos = this.at(NavMesh::ExtraEdgeInfo);
             if slot as u32 >= array_size(e, infos) {
                 report(
@@ -1219,13 +1223,13 @@ pub fn nav_mesh_check_nav_mesh(e: &mut Engine, this: Ptr<NavMesh>, _unused_1: u3
             }
             let info = nav_mesh_get_edge_extra_info(e, this, t as u16, edge);
             if e.get(info, EdgeExtraInfo::pOtherMesh).is_null() {
-                let slot = fn_0068f2c0(e, tri, edge);
+                let slot = e.call(0x0068_f2c0, &args![tri, edge]).u16();
                 e.call(0x0069_0e90, &args![this, slot]);
                 problems = true;
                 continue;
             }
             if e.get(info, EdgeExtraInfo::sTriangle) == NO_NEIGHBOUR {
-                let slot = fn_0068f2c0(e, tri, edge);
+                let slot = e.call(0x0068_f2c0, &args![tri, edge]).u16();
                 e.call(0x0069_0e90, &args![this, slot]);
                 problems = true;
                 continue;
@@ -1249,7 +1253,7 @@ pub fn nav_mesh_check_nav_mesh(e: &mut Engine, this: Ptr<NavMesh>, _unused_1: u3
                         FORMAT_BAD_PORTAL_TRIANGLE,
                         &[t, edge as u32, other_id, other_triangle as u32],
                     );
-                    let slot = fn_0068f2c0(e, tri, edge);
+                    let slot = e.call(0x0068_f2c0, &args![tri, edge]).u16();
                     e.call(0x0069_0e90, &args![this, slot]);
                     problems = true;
                     cleared = true;
@@ -1269,7 +1273,7 @@ pub fn nav_mesh_check_nav_mesh(e: &mut Engine, this: Ptr<NavMesh>, _unused_1: u3
                         FORMAT_PORTAL_OTHER_WORLD_SPACE,
                         &[t, edge as u32, portal_id],
                     );
-                    let slot = fn_0068f2c0(e, tri, edge);
+                    let slot = e.call(0x0068_f2c0, &args![tri, edge]).u16();
                     e.call(0x0069_0e90, &args![this, slot]);
                     problems = true;
                 }
@@ -1307,11 +1311,13 @@ pub fn nav_mesh_check_nav_mesh(e: &mut Engine, this: Ptr<NavMesh>, _unused_1: u3
             (0, 2, FORMAT_SAME_NEIGHBOUR_02),
             (1, 2, FORMAT_SAME_NEIGHBOUR_12),
         ] {
-            if fn_0068f2c0(e, tri, a) == fn_0068f2c0(e, tri, b)
-                && fn_0068f2c0(e, tri, a) != NO_NEIGHBOUR
-                && fn_0068f1d0(e, tri, a as u32) == fn_0068f1d0(e, tri, b as u32)
+            if e.call(0x0068_f2c0, &args![tri, a]).u16()
+                == e.call(0x0068_f2c0, &args![tri, b]).u16()
+                && e.call(0x0068_f2c0, &args![tri, a]).u16() != NO_NEIGHBOUR
+                && e.call(0x0068_f1d0, &args![tri, a as u32]).bool()
+                    == e.call(0x0068_f1d0, &args![tri, b as u32]).bool()
             {
-                let shared = fn_0068f2c0(e, tri, a);
+                let shared = e.call(0x0068_f2c0, &args![tri, a]).u16();
                 report(e, this, text, format, &[t, shared as u32]);
                 problems = true;
             }
@@ -1345,9 +1351,10 @@ pub fn nav_mesh_check_nav_mesh(e: &mut Engine, this: Ptr<NavMesh>, _unused_1: u3
                                 report(e, this, text, FORMAT_OPPOSITE_NORMALS, &[t, other]);
                                 problems = true;
                             }
-                            if !fn_0068f1d0(e, tri, edge as u32) {
-                                if fn_0068f2c0(e, tri, edge) != NO_NEIGHBOUR {
-                                    if fn_0068f1d0(e, other_tri, corner as u32) {
+                            if !e.call(0x0068_f1d0, &args![tri, edge as u32]).bool() {
+                                if e.call(0x0068_f2c0, &args![tri, edge]).u16() != NO_NEIGHBOUR {
+                                    if e.call(0x0068_f1d0, &args![other_tri, corner as u32]).bool()
+                                    {
                                         report(
                                             e,
                                             this,
@@ -1357,7 +1364,8 @@ pub fn nav_mesh_check_nav_mesh(e: &mut Engine, this: Ptr<NavMesh>, _unused_1: u3
                                         );
                                         problems = true;
                                     }
-                                    if fn_0068f2c0(e, tri, edge) as u32 != other {
+                                    if e.call(0x0068_f2c0, &args![tri, edge]).u16() as u32 != other
+                                    {
                                         report(
                                             e,
                                             this,
@@ -1367,7 +1375,9 @@ pub fn nav_mesh_check_nav_mesh(e: &mut Engine, this: Ptr<NavMesh>, _unused_1: u3
                                         );
                                         problems = true;
                                     }
-                                    if fn_0068f2c0(e, other_tri, corner) as u32 != t {
+                                    if e.call(0x0068_f2c0, &args![other_tri, corner]).u16() as u32
+                                        != t
+                                    {
                                         report(
                                             e,
                                             this,
@@ -1378,7 +1388,8 @@ pub fn nav_mesh_check_nav_mesh(e: &mut Engine, this: Ptr<NavMesh>, _unused_1: u3
                                         problems = true;
                                     }
                                 }
-                            } else if !fn_0068f1d0(e, other_tri, corner as u32) {
+                            } else if !e.call(0x0068_f1d0, &args![other_tri, corner as u32]).bool()
+                            {
                                 report(
                                     e,
                                     this,
@@ -1402,17 +1413,21 @@ pub fn nav_mesh_check_nav_mesh(e: &mut Engine, this: Ptr<NavMesh>, _unused_1: u3
     while t < array_size(e, triangles) {
         let tri = mesh_triangle(e, this, t as u16);
         for edge in 0..3i32 {
-            if fn_0068f1d0(e, tri, edge as u32) || fn_0068f2c0(e, tri, edge) == NO_NEIGHBOUR {
+            if e.call(0x0068_f1d0, &args![tri, edge as u32]).bool()
+                || e.call(0x0068_f2c0, &args![tri, edge]).u16() == NO_NEIGHBOUR
+            {
                 continue;
             }
-            let neighbour = fn_0068f2c0(e, tri, edge);
+            let neighbour = e.call(0x0068_f2c0, &args![tri, edge]).u16();
             let neighbour_tri = mesh_triangle(e, this, neighbour);
             let mut found = false;
             let mut back = 0i32;
             while back < 3 {
-                if !fn_0068f1d0(e, neighbour_tri, back as u32)
-                    && fn_0068f2c0(e, neighbour_tri, back) != NO_NEIGHBOUR
-                    && fn_0068f2c0(e, neighbour_tri, back) as u32 == t
+                if !e
+                    .call(0x0068_f1d0, &args![neighbour_tri, back as u32])
+                    .bool()
+                    && e.call(0x0068_f2c0, &args![neighbour_tri, back]).u16() != NO_NEIGHBOUR
+                    && e.call(0x0068_f2c0, &args![neighbour_tri, back]).u16() as u32 == t
                 {
                     found = true;
                     break;
@@ -1420,8 +1435,8 @@ pub fn nav_mesh_check_nav_mesh(e: &mut Engine, this: Ptr<NavMesh>, _unused_1: u3
                 back += 1;
             }
             if !found {
-                let first = fn_0068f2c0(e, tri, edge);
-                let second = fn_0068f2c0(e, tri, edge);
+                let first = e.call(0x0068_f2c0, &args![tri, edge]).u16();
+                let second = e.call(0x0068_f2c0, &args![tri, edge]).u16();
                 report(
                     e,
                     this,
@@ -1439,7 +1454,7 @@ pub fn nav_mesh_check_nav_mesh(e: &mut Engine, this: Ptr<NavMesh>, _unused_1: u3
                     && triangle_vertex(e, tri, next_edge)
                         == triangle_vertex(e, neighbour_tri, back);
                 if !matching {
-                    let linked = fn_0068f2c0(e, tri, edge);
+                    let linked = e.call(0x0068_f2c0, &args![tri, edge]).u16();
                     report(e, this, text, FORMAT_VERTICES_MISMATCH, &[t, linked as u32]);
                     problems = true;
                 }
