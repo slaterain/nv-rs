@@ -1104,7 +1104,7 @@ const PLAIN: &[(u32, &[u32])] = &[
     (0x006c_ec40, &[0x006e_8f40, 0x006a_1920]),
     (0x006a_c8b0, &[0x0069_0830, 0x006d_cfe0]),
     (0x006a_c3f0, &[0x0069_0830, 0x006d_cfe0]),
-    (0x006b_b8b0, &[0x0069_85f0, 0x006a_06f0]),
+    (0x006b_b8b0, &[]),
     // Batch 27a: the navmesh unit's translations reach these callees plainly; the typed ones
     // `typed_call!` (or `e.call`, for the not-yet-native `006918c0`) them.
     (0x0068_ed30, &[0x0068_ed70]),
