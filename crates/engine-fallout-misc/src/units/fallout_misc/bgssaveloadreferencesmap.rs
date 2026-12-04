@@ -175,7 +175,7 @@ pub fn fn_00853440(e: &mut Engine, this: Ptr) {
 pub fn fn_008531b0(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(this.addr(), 0x0108_0028);
     e.call(MAP_REMOVE_ALL, &args![this]);
-    fn_00853210(e, this);
+    e.call(0x00853210, &args![this]);
 }
 
 // Translated from 008532e0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -186,7 +186,7 @@ pub fn fn_008531b0(e: &mut Engine, this: Ptr) {
 pub fn fn_008532e0(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(this.addr(), 0x0108_0048);
     e.call(MAP_REMOVE_ALL, &args![this]);
-    fn_00853340(e, this);
+    e.call(0x00853340, &args![this]);
 }
 
 // Translated from 008533e0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -197,7 +197,7 @@ pub fn fn_008532e0(e: &mut Engine, this: Ptr) {
 pub fn fn_008533e0(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(this.addr(), 0x0108_0068);
     e.call(MAP_REMOVE_ALL, &args![this]);
-    fn_00853440(e, this);
+    e.call(0x00853440, &args![this]);
 }
 
 // Translated from 00852870 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -207,7 +207,7 @@ pub fn fn_008533e0(e: &mut Engine, this: Ptr) {
 pub fn fn_00852870(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(this.addr(), 0x0107_fef4);
     e.call(MAP_0X10_REMOVE_ALL, &args![this]);
-    fn_008531b0(e, this);
+    e.call(0x008531b0, &args![this]);
 }
 
 // Translated from 00852b60 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -251,9 +251,9 @@ pub fn fn_00852b60(e: &mut Engine, this: Ptr) {
 /// `008533e0` on `+0x20`, `00852870` on `+0x10` and `008532e0` on `this`.
 pub fn fn_00852ae0(e: &mut Engine, this: Ptr) {
     fn_00852b60(e, this);
-    fn_008533e0(e, this.byte_add(0x20).cast());
+    e.call(0x008533e0, &args![this.byte_add(0x20)]);
     fn_00852870(e, this.byte_add(0x10).cast());
-    fn_008532e0(e, this);
+    e.call(0x008532e0, &args![this]);
 }
 
 // Translated from 00852d20 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -381,8 +381,8 @@ const RECONSTRUCT_ADD_REFERENCE_IN_WORLD: u32 = 0x0084_38b0;
 /// The shared body of the scalar deleting destructors: `destroy` on
 /// `this`, then `operator delete` (`00401030`) when bit 0 of `flags` is
 /// set. Answers `this`.
-fn scalar_delete(e: &mut Engine, this: Ptr, flags: u32, destroy: fn(&mut Engine, Ptr)) -> Ptr {
-    destroy(e, this);
+fn scalar_delete(e: &mut Engine, this: Ptr, flags: u32, destroy: u32) -> Ptr {
+    e.call(destroy, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -393,7 +393,7 @@ fn scalar_delete(e: &mut Engine, this: Ptr, flags: u32, destroy: fn(&mut Engine,
 /// `BGSCellNumericIDArrayMap` scalar deleting destructor (engine map
 /// name; `RET 4`): `00852870`, then deleted on flag bit 0.
 pub fn fn_00852840(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    scalar_delete(e, this, flags, fn_00852870)
+    scalar_delete(e, this, flags, 0x00852870)
 }
 
 // Translated from 00853030 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -401,14 +401,14 @@ pub fn fn_00852840(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// BSSimpleArray<unsigned int,1024>*>`; `RET 4`): `008531b0`, then deleted
 /// on flag bit 0.
 pub fn fn_00853030(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    scalar_delete(e, this, flags, fn_008531b0)
+    scalar_delete(e, this, flags, 0x008531b0)
 }
 
 // Translated from 00853060 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Scalar deleting destructor (engine map: `NiTPointerMap<unsigned int,
 /// unsigned int>`; `RET 4`): `008532e0`, then deleted on flag bit 0.
 pub fn fn_00853060(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    scalar_delete(e, this, flags, fn_008532e0)
+    scalar_delete(e, this, flags, 0x008532e0)
 }
 
 // Translated from 00853090 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -416,28 +416,28 @@ pub fn fn_00853060(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// BGSCellNumericIDArrayMap*>`; `RET 4`): `008533e0`, then deleted on flag
 /// bit 0.
 pub fn fn_00853090(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    scalar_delete(e, this, flags, fn_008533e0)
+    scalar_delete(e, this, flags, 0x008533e0)
 }
 
 // Translated from 00853470 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Scalar deleting destructor of the `NiTMapBase` under `00853030` (engine
 /// map name; `RET 4`): `00853210`, then deleted on flag bit 0.
 pub fn fn_00853470(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    scalar_delete(e, this, flags, fn_00853210)
+    scalar_delete(e, this, flags, 0x00853210)
 }
 
 // Translated from 008534a0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Scalar deleting destructor of the `NiTMapBase` under `00853060` (engine
 /// map name; `RET 4`): `00853340`, then deleted on flag bit 0.
 pub fn fn_008534a0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    scalar_delete(e, this, flags, fn_00853340)
+    scalar_delete(e, this, flags, 0x00853340)
 }
 
 // Translated from 008534d0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Scalar deleting destructor of the `NiTMapBase` under `00853090` (engine
 /// map name; `RET 4`): `00853440`, then deleted on flag bit 0.
 pub fn fn_008534d0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    scalar_delete(e, this, flags, fn_00853440)
+    scalar_delete(e, this, flags, 0x00853440)
 }
 
 // Translated from 00852a10 (decompiled, FalloutNV.exe 1.4.0.525)

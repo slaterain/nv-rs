@@ -64,5 +64,11 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0085_3000, references_map::new_map_68(Ptr, u32) -> Ptr),
         entry!(0x0085_2810, references_map::new_cell_numeric_id_array_map(Ptr) -> Ptr),
         entry!(0x0085_2a70, references_map::new_references_map(Ptr) -> Ptr),
+        entry!(0x0085_3210, references_map::destroy_bucket_table_88(Ptr)),
+        entry!(0x0085_3340, references_map::destroy_bucket_table_a8(Ptr)),
+        entry!(0x0085_3440, references_map::destroy_bucket_table_c8(Ptr)),
+        entry!(0x0085_31b0, references_map::destroy_map_28(Ptr)),
+        entry!(0x0085_32e0, references_map::destroy_map_48(Ptr)),
+        entry!(0x0085_33e0, references_map::destroy_map_68(Ptr)),
     ]
 }

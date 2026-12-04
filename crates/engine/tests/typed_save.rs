@@ -638,8 +638,11 @@ mod references_map_tests {
     const ALLOCATE: u32 = 0x00aa_1070;
     const MEMSET: u32 = 0x0040_3d30;
     const ITEM_DELETE: u32 = 0x006b_8310;
+    const MAP_REMOVE_ALL: u32 = 0x0043_8af0;
+    const FREE: u32 = 0x00aa_10f0;
 
-    /// The allocator and `memset` the bucket tables call, and the item's release.
+    /// The allocator and `memset` the bucket tables call, the item's release and the destructors'
+    /// map-empty and free.
     fn doubles(e: &mut Engine) {
         e.register(ALLOCATE, |e, a| Ret {
             eax: e.mem.alloc(a[0]),
@@ -652,6 +655,8 @@ mod references_map_tests {
             Ret::default()
         });
         e.register(ITEM_DELETE, |_, _| Ret::default());
+        e.register(MAP_REMOVE_ALL, |_, _| Ret::default());
+        e.register(FREE, |_, _| Ret::default());
     }
 
     /// A 0x40-byte object whose word at +0xc starts as `pre`.
@@ -801,5 +806,84 @@ mod references_map_tests {
         .setup(single_word)
         .run()
         .assert_same();
+    }
+
+    /// A 0x10-byte object whose bucket-table word at +8 starts as the case's.
+    fn destroy_words(e: &mut Engine, case: &Case) -> Vec<u32> {
+        doubles(e);
+        let this = e.mem.alloc(0x10);
+        e.mem.set_u32(this + 8, case.word(0));
+        vec![this]
+    }
+
+    const TABLES: &[u32] = &[0, 0x7700, 0xffff_ffff];
+
+    #[test]
+    fn destroy_bucket_table_88() {
+        Diff::new(entry!(
+            0x0085_3210,
+            references_map::destroy_bucket_table_88(Ptr<_>)
+        ))
+        .family(&save::SAVE)
+        .inputs(&[Input::Of(TABLES)])
+        .setup(destroy_words)
+        .run()
+        .assert_same();
+    }
+
+    #[test]
+    fn destroy_bucket_table_a8() {
+        Diff::new(entry!(
+            0x0085_3340,
+            references_map::destroy_bucket_table_a8(Ptr<_>)
+        ))
+        .family(&save::SAVE)
+        .inputs(&[Input::Of(TABLES)])
+        .setup(destroy_words)
+        .run()
+        .assert_same();
+    }
+
+    #[test]
+    fn destroy_bucket_table_c8() {
+        Diff::new(entry!(
+            0x0085_3440,
+            references_map::destroy_bucket_table_c8(Ptr<_>)
+        ))
+        .family(&save::SAVE)
+        .inputs(&[Input::Of(TABLES)])
+        .setup(destroy_words)
+        .run()
+        .assert_same();
+    }
+
+    #[test]
+    fn destroy_map_28() {
+        Diff::new(entry!(0x0085_31b0, references_map::destroy_map_28(Ptr<_>)))
+            .family(&save::SAVE)
+            .inputs(&[Input::Of(TABLES)])
+            .setup(destroy_words)
+            .run()
+            .assert_same();
+    }
+
+    #[test]
+    fn destroy_map_48() {
+        Diff::new(entry!(0x0085_32e0, references_map::destroy_map_48(Ptr<_>)))
+            .family(&save::SAVE)
+            .inputs(&[Input::Of(TABLES)])
+            .setup(destroy_words)
+            .run()
+            .assert_same();
+    }
+
+    #[test]
+    fn destroy_map_68() {
+        Diff::new(entry!(0x0085_33e0, references_map::destroy_map_68(Ptr<_>)))
+            .family(&save::SAVE)
+            .inputs(&[Input::Of(TABLES)])
+            .setup(destroy_words)
+            .run()
+            .assert_same();
     }
 }
