@@ -7,17 +7,24 @@
 //!   crate, not inside a `tests` folder). Its file is the file that holds the comment, its name the
 //!   next `fn` after it. An address marked in more than one place counts once, in the first file of
 //!   an `engine-` crate (`frame-model` repeats some), and is listed as a duplicate.
-//! - A native function is an address that typed code registers: an `entry!(0x..` in
-//!   `crates/engine-typed/src`, or a `// Typed from <address>` comment there or in
-//!   `crates/engine-core/src/typed`. The harness's own tests in that second folder register made-up
-//!   addresses with `entry!`, so only its comments count there.
+//! - A native function is an address that typed code registers: a `// Typed from <address>`
+//!   comment in any of those files (the typed families live in `crates/engine-typed/src`,
+//!   `crates/engine-core/src/typed` and two in `crates/engine-fallout-forms/src`), or an
+//!   `entry!(0x..` in `crates/engine-typed/src`. Only that folder's `entry!`s count: the harness's
+//!   own tests in `crates/engine-core/src/typed` register made-up addresses with it.
 //! - A batch is 30 to 100 functions of one crate: one file, a slice of a file with more than 100
-//!   (its first and last address, inclusive), or several smaller files of a folder together. A part
-//!   that names a file without a range covers every function marked in that file.
+//!   (its first and last address, inclusive), or several smaller files of a folder together
+//!   (running on into the next folders when a folder ends with fewer than 30). A part that names a
+//!   file without a range covers every function marked in that file.
 //! - Once written, a batch's ID and files never change: claims point at them. `write` keeps every
 //!   batch in the file, refreshes the counts (a batch with none left is marked done, never removed),
 //!   keeps the hand-written "Start here" list and "Earlier claim" column, and puts the functions left
 //!   that no batch covers into new batches at the end of their crate's table.
+//! - Translations are never removed, so a batch never loses functions: it covers at least as many
+//!   as it had left when it was made, and each of its files (or slices) holds some. If not, a file
+//!   was renamed, split or moved: `write` then writes nothing and names the batch, so its row can be
+//!   pointed at the new file by hand before the moved functions could land in a new batch under a
+//!   new ID.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -235,11 +242,9 @@ impl TreeBuilder {
                 name,
             ));
         }
+        self.native.extend(typed_markers(text));
         if rel.starts_with("crates/engine-typed/src/") {
             self.native.extend(entry_addresses(text));
-            self.native.extend(typed_markers(text));
-        } else if rel.starts_with("crates/engine-core/src/typed/") {
-            self.native.extend(typed_markers(text));
         }
     }
 
@@ -608,7 +613,8 @@ pub fn render(tree: &Tree, batches: &[Batch], start_here: &str) -> String {
         "<!-- Written by `cargo run -p nvinspect --bin native-batches -- write` \
          (crates/nvinspect/src/native_batches.rs). A rerun keeps every batch's ID and files, the \
          \"Start here\" list and the \"Earlier claim\" column, refreshes the counts and adds new \
-         batches at the end of a crate's table. Edit only the list and that column by hand. -->\n\n",
+         batches at the end of a crate's table. Edit only the list and that column by hand (and a \
+         batch's files when `write` asks for it). -->\n\n",
     );
     out.push_str(INTRO);
     let _ = writeln!(
@@ -685,17 +691,19 @@ Every function of `FalloutNV.exe` is translated into Rust, and each is being rew
 Rust ([Turning the game native](CONTRIBUTING.md#turning-the-game-native)). This file splits every
 function that has no native version yet into numbered batches. A batch is what you claim and what
 one pull request converts: 30 to 100 functions of one crate, as one file, a slice of a big file (its
-first and last address), or several small files of one folder (a crate's last few can be fewer).
+first and last address), or several small files of one folder (running on into the next folders
+when a folder ends with fewer than 30; a crate's last few can be fewer than 30).
 
 - **Pick a batch.** [Start here](#start-here) lists the batches with the hottest functions still
   without a native version; the tables below hold every batch, crate by crate.
+- **See its functions.** From the repository's top folder,
+  `cargo run -p nvinspect --bin native-batches -- show <batch ID>` lists the functions of the batch
+  still without a native version (address, file, function). The counts here are from the last
+  refresh, so run it first: if it lists nothing, the batch was finished since. `summary` gives the
+  counts per crate; `find <address>` names the batch that holds a function.
 - **Claim it.** Search the issues for its ID. If no open issue claims it, open one titled
   `Native: <batch ID>` with `Claiming this` and your branch name. One open claim per person; the
   rules are in [Batches for native code](CONTRIBUTING.md#batches-for-native-code).
-- **See its functions.** From the repository's top folder,
-  `cargo run -p nvinspect --bin native-batches -- show <batch ID>` lists the functions of the batch
-  still without a native version (address, file, function). `summary` gives the counts per crate;
-  `find <address>` names the batch that holds a function.
 - **The columns.** *Files*: from the crate's `src` folder; a name alone is in the folder of the file
   before it, and a range is a slice's first and last address. *Left / at creation*: functions still
   without a native version, and how many the batch had when it was made (*done* when none is left).
@@ -707,6 +715,9 @@ first and last address), or several small files of one folder (a crate's last fe
 - **Refreshing.** `cargo run -p nvinspect --bin native-batches -- write` refreshes the counts; do it
   in a pull request of its own, not in a batch's (they would conflict). Batch IDs and files never
   change, and functions that no batch covers go into new batches at the end of their crate's table.
+  If a batch has lost functions (a file renamed, split or moved), `write` writes nothing and names
+  the batch and the file: change that batch's files here to where its functions are now, then run
+  it again.
 ";
 
 /// One table cell of parts back into parts, for a batch of `crate_name` ([`parts_text`]'s form).
@@ -829,7 +840,19 @@ pub fn parse(text: &str) -> Result<Doc, String> {
 }
 
 /// The new batch file for `tree` and the old one's `doc`, and a line saying what changed.
-pub fn write_text(tree: &Tree, doc: Doc) -> (String, String) {
+/// Refused, writing nothing, when a batch covers fewer functions than when it was made (see
+/// [`shrunk`]).
+pub fn write_text(tree: &Tree, doc: Doc) -> Result<(String, String), String> {
+    let lost = shrunk(tree, &doc.batches);
+    if !lost.is_empty() {
+        return Err(format!(
+            "nothing written: batches below have lost functions. Translations are never removed, \
+             so their files were renamed, split or moved: point each batch's files in {DOC} at \
+             where its functions are now, then run write again (the functions would otherwise go \
+             into new batches under new IDs).\n{}",
+            lost.join("\n")
+        ));
+    }
     let kept = doc.batches.len();
     let batches = plan(tree, doc.batches);
     let text = render(
@@ -847,7 +870,46 @@ pub fn write_text(tree: &Tree, doc: Doc) -> (String, String) {
         done,
         left
     );
-    (text, report)
+    Ok((text, report))
+}
+
+/// One line for each batch that has lost functions: one that covers fewer functions (native or not)
+/// than it had left when it was made, or one of whose files (or slices) holds none.
+pub fn shrunk(tree: &Tree, batches: &[Batch]) -> Vec<String> {
+    let (counts, _) = counts(tree, batches);
+    let mut by_file: BTreeMap<&str, Vec<u32>> = BTreeMap::new();
+    for f in &tree.funcs {
+        by_file.entry(f.file.as_str()).or_default().push(f.address);
+    }
+    let mut lines = Vec::new();
+    for (batch, count) in batches.iter().zip(&counts) {
+        let empty: Vec<&str> = batch
+            .parts
+            .iter()
+            .filter(|p| {
+                !by_file.get(p.file.as_str()).is_some_and(|addresses| {
+                    addresses.iter().any(|&a| match p.range {
+                        None => true,
+                        Some((first, last)) => first <= a && a <= last,
+                    })
+                })
+            })
+            .map(|p| p.file.as_str())
+            .collect();
+        if empty.is_empty() && count.covered >= batch.at_creation {
+            continue;
+        }
+        let empty = if empty.is_empty() {
+            String::new()
+        } else {
+            format!("; none of them in {}", empty.join(", "))
+        };
+        lines.push(format!(
+            "  {} covers {} functions, {} when it was made{empty}",
+            batch.id, count.covered, batch.at_creation
+        ));
+    }
+    lines
 }
 
 /// The functions of batch `id` still without a native version.
@@ -990,6 +1052,15 @@ pub fn summary(tree: &Tree, batches: Option<&[Batch]>) -> String {
             batches.len(),
             counts.iter().filter(|c| c.left == 0).count()
         );
+        let lost = shrunk(tree, batches);
+        if !lost.is_empty() {
+            let _ = writeln!(
+                out,
+                "batches that have lost functions (renamed, split or moved files; `write` refuses \
+                 until their files are fixed):\n{}",
+                lost.join("\n")
+            );
+        }
     }
     if !tree.duplicates.is_empty() {
         let _ = writeln!(
@@ -1020,7 +1091,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<String, String> {
     match words.as_slice() {
         ["write"] => {
             let tree = scan(root)?;
-            let (text, report) = write_text(&tree, read_doc(&path)?);
+            let (text, report) = write_text(&tree, read_doc(&path)?)?;
             fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
             Ok(report)
         }
@@ -1193,7 +1264,14 @@ vec![
             ),
             (
                 "crates/engine-core/src/typed/diff.rs",
-                typed(&[0x00c0_0010]) + "// Typed from 00e00000\n",
+                typed(&[0x00c0_0040]) + "// Typed from 00e00000\n",
+            ),
+            // A typed family in a translated crate (the forms crate has two): its markers count,
+            // its entries don't (only engine-typed's do).
+            (
+                "crates/engine-fallout-forms/src/topic_order.rs",
+                "// Typed from 00c00010\npub fn order(e: &mut Engine) -> u32 { 0 }\n".to_string()
+                    + &typed(&[0x00d4_0000]),
             ),
         ]);
         let found: Vec<(u32, &str, &str)> = t
@@ -1223,7 +1301,7 @@ vec![
         );
         assert_eq!(
             t.native,
-            BTreeSet::from([0x00c0_0000, 0x00c0_0020, 0x00e0_0000])
+            BTreeSet::from([0x00c0_0000, 0x00c0_0010, 0x00c0_0020, 0x00e0_0000])
         );
         assert_eq!(
             t.duplicates,
@@ -1409,7 +1487,7 @@ vec![
     #[test]
     fn write_twice_keeps_ids_and_the_hand_written_parts() {
         let t = tree_with(&sample(), "00c10020\t0\tJIP\n");
-        let (first, report) = write_text(&t, Doc::default());
+        let (first, report) = write_text(&t, Doc::default()).unwrap();
         assert!(report.contains("4 batches (4 new, 0 done)"), "{report}");
         assert!(
             first.contains("| havok-001 | `units/big.rs` 00c00000-00c004a0 | 75 / 75 | 0 |  |"),
@@ -1431,7 +1509,7 @@ vec![
             .replace("| 35 / 35 | 0 |  |", "| 35 / 35 | 0 | #1328 |");
         let doc = parse(&edited).unwrap();
         assert_eq!(doc.batches.len(), 4);
-        let (second, report) = write_text(&t, doc);
+        let (second, report) = write_text(&t, doc).unwrap();
         assert!(report.contains("4 batches (0 new, 0 done)"), "{report}");
         assert_eq!(second, edited, "a rerun on the same tree changes nothing");
 
@@ -1440,7 +1518,7 @@ vec![
         let mid: Vec<u32> = (0..40).map(|i| 0x00c1_0000 + 16 * i).collect();
         files.push(("crates/engine-typed/src/havok/more.rs", typed(&mid)));
         let t = tree_with(&files, "00c10020\t0\tJIP\n");
-        let (third, _) = write_text(&t, parse(&second).unwrap());
+        let (third, _) = write_text(&t, parse(&second).unwrap()).unwrap();
         assert!(
             third.contains("| havok-003 | `units/mid.rs` | done (0 / 38) | 0 |  |"),
             "{third}"
@@ -1463,7 +1541,7 @@ vec![
     #[test]
     fn a_new_function_lands_in_a_new_batch() {
         let t = tree(&sample());
-        let (first, _) = write_text(&t, Doc::default());
+        let (first, _) = write_text(&t, Doc::default()).unwrap();
         // A function past the slices of the big file (sample()'s first file), and a new file.
         let mut files = sample();
         files[0].1 += &source(0x00c0_5000, 1);
@@ -1472,7 +1550,7 @@ vec![
             source(0x00c2_0000, 35),
         ));
         let t = tree(&files);
-        let (second, report) = write_text(&t, parse(&first).unwrap());
+        let (second, report) = write_text(&t, parse(&first).unwrap()).unwrap();
         assert!(report.contains("5 batches (1 new, 0 done)"), "{report}");
         let old = parse(&first).unwrap().batches;
         let new = parse(&second).unwrap().batches;
@@ -1494,14 +1572,55 @@ vec![
             second.contains("| havok-001 | `units/big.rs` 00c00000-00c004a0 | 75 / 75 | 0 |  |")
         );
         // Written again, nothing moves.
-        let (third, _) = write_text(&t, parse(&second).unwrap());
+        let (third, _) = write_text(&t, parse(&second).unwrap()).unwrap();
         assert_eq!(third, second);
+    }
+
+    #[test]
+    fn a_batch_that_lost_its_functions_stops_write() {
+        let t = tree(&sample());
+        let (first, _) = write_text(&t, Doc::default()).unwrap();
+        let written = parse(&first).unwrap().batches;
+        // mid.rs renamed: havok-003 covers nothing; its functions must not slip into a new batch.
+        let mut files = sample();
+        files[1].0 = "crates/engine-havok/src/units/middle.rs";
+        // And s2.rs split off half of s1.rs's functions: speedtree-001 holds fewer than it had.
+        files[2].1 = source(0x00b0_0000, 10);
+        files.push((
+            "crates/engine-speedtree/src/units/s3.rs",
+            source(0x00b0_00a0, 10),
+        ));
+        let t = tree(&files);
+        let err = write_text(&t, parse(&first).unwrap()).unwrap_err();
+        assert!(
+            err.starts_with("nothing written: batches below have lost functions"),
+            "{err}"
+        );
+        assert!(
+            err.contains(
+                "\n  havok-003 covers 0 functions, 38 when it was made; none of them in \
+                 crates/engine-havok/src/units/mid.rs"
+            ),
+            "{err}"
+        );
+        assert!(
+            err.contains("\n  speedtree-001 covers 25 functions, 35 when it was made"),
+            "{err}"
+        );
+        assert!(summary(&t, Some(&written)).contains("havok-003 covers 0 functions"));
+        // Pointed at the new files by hand, it writes again, with the same IDs.
+        let fixed = first
+            .replace("`units/mid.rs`", "`units/middle.rs`")
+            .replace("`units/s1.rs`, `s2.rs`", "`units/s1.rs`, `s2.rs`, `s3.rs`");
+        let (again, report) = write_text(&t, parse(&fixed).unwrap()).unwrap();
+        assert!(report.contains("4 batches (0 new, 0 done)"), "{report}");
+        assert_eq!(again, fixed);
     }
 
     #[test]
     fn show_and_find_list_what_is_left() {
         let t = tree_with(&sample(), "00c10020\t0\tJIP\n");
-        let (text, _) = write_text(&t, Doc::default());
+        let (text, _) = write_text(&t, Doc::default()).unwrap();
         let batches = parse(&text).unwrap().batches;
         let shown = show(&t, &batches, "havok-003").unwrap();
         assert!(shown.starts_with("havok-003 (engine-havok): 38 left of 38 at creation; 2 of the 40 functions it covers are native\n"), "{shown}");

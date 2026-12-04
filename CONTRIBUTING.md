@@ -231,9 +231,9 @@ rewrite so far (the translation stays, as the reference the native code is teste
 
 Every translated function that has no native version yet is in a numbered batch in
 [NATIVE-BATCHES.md](NATIVE-BATCHES.md): 30 to 100 functions of one crate, as one file, a slice of a
-big file (a range of addresses), or several small files of one folder. Its "Start here" list names
-the batches that hold the functions the game calls most often; its tables list every batch, crate by
-crate. Claim a batch as [Batches for native code](#batches-for-native-code) says, then convert it as
+big file (a range of addresses), or several small files of one folder (running on into the next
+folders when a folder ends with fewer than 30). Its "Start here" list names the batches that hold the functions the
+game calls most often; its tables list every batch, crate by crate. Claim a batch as [Batches for native code](#batches-for-native-code) says, then convert it as
 below. The program that wrote the file shows what is left (run it from the repository's top folder):
 
 ```sh
@@ -314,8 +314,10 @@ Every native pull request is reviewed against the executable and merged by hand,
 cost far more than one big one. Native code therefore comes in the batches of
 [NATIVE-BATCHES.md](NATIVE-BATCHES.md), 30 to 100 functions each, one batch per pull request:
 
-- **Check that it's free.** Search the issues for the batch ID first. If its "Earlier claim" column
-  names an issue, someone claimed one of its files before batches existed (an issue titled
+- **Check that it's free.** Run `cargo run -p nvinspect --bin native-batches -- show <batch ID>`
+  first: the file's counts are from its last refresh, and if `show` lists nothing the batch was
+  finished since. Then search the issues for the batch ID. If its "Earlier claim" column names an
+  issue, someone claimed one of its files before batches existed (an issue titled
   `Native: <crate>/<file>`); that claim still holds, so ask on that issue first.
 - **Claim it** with an issue titled `Native: <batch ID>` (for example `Native: havok-014`) saying
   `Claiming this` and your branch name. First claim wins. Hold one open claim at a time: claim your
@@ -334,7 +336,9 @@ cost far more than one big one. Native code therefore comes in the batches of
 - Leave `NATIVE-BATCHES.md` out of a batch's pull request (batches would conflict there). Anyone
   may refresh its counts in a pull request of its own with
   `cargo run -p nvinspect --bin native-batches -- write`: batch IDs and files never change, a batch
-  with nothing left is marked done, and functions that no batch covers go into new batches.
+  with nothing left is marked done, and functions that no batch covers go into new batches. If a
+  translation file was renamed, split or moved, `write` writes nothing and names the batches that
+  lost functions: point their files at the new ones in `NATIVE-BATCHES.md` and run it again.
 - Pull requests of only a few functions aren't reviewed one at a time. If you have several open,
   combine them into one batch pull request and close the rest. Small ones left open may be closed,
   or gathered by the maintainer into a batch that credits their author.
