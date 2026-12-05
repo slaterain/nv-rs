@@ -5,7 +5,9 @@
 //! float stores.
 
 use super::branch::{vector_at, vector_len, INVALID_PARAMETER, OPERATOR_DELETE, OPERATOR_NEW};
-use super::{branch, checked_vectors, indexedgeometry, leaf_reduction, FAMILY};
+use super::{
+    branch, checked_vectors, idv_random, indexedgeometry, leaf_reduction, run_00b32410, FAMILY,
+};
 use crate::{crt, forms};
 use engine_core::ptr::Ptr;
 use engine_core::x87::{
@@ -39,14 +41,10 @@ const HEADER_TEXT_POINTER: u32 = 0x011a_d36c;
 /// The 32-bit element vector helpers (`run_00b169c0`): the default constructor and the tidy.
 const WORD_DEFAULT_CONSTRUCT: u32 = 0x00b1_7db0;
 const WORD_TIDY: u32 = 0x00b1_7f50;
-/// Copy construction of the previous level's leaf pointer vector.
-const WORD_COPY_CONSTRUCT: u32 = 0x00b3_55d0;
 /// Checked access to a branch-info pointer slot.
 const CHECKED_BRANCH_INFO_SLOT: u32 = 0x00b3_1230;
 /// `00b33370`: the destructor of a 32-bit element vector (the array element destructor).
 const WORD_DESTRUCTOR: u32 = 0x00b3_3370;
-/// `00b36330`: the assignment of a 32-bit element vector (`this`, the source).
-const WORD_ASSIGN: u32 = 0x00b3_6330;
 /// `00b2e330`: advances an iterator of a 32-bit element vector (`thiscall`: the iterator, a
 /// count) and `00b42980`: constructs one (`thiscall`: the iterator, the position, the vector).
 const ADVANCE_ITERATOR: u32 = 0x00b2_e330;
@@ -56,10 +54,7 @@ const ITERATOR_CONSTRUCT: u32 = 0x00b4_2980;
 const WORD_INSERT_ONE: u32 = 0x00b1_56b0;
 /// Prepares a geometry detail level by releasing its old strips.
 const GEOMETRY_PREPARE_LEVEL: u32 = 0x00b3_0c80;
-/// `CIdvRandom::CIdvRandom` (`00b3f100`), `Reseed` (`00b3f160`) and the destructor (`00aa7830`).
-const RANDOM_CONSTRUCT: u32 = 0x00b3_f100;
-const GET_UNIFORM: u32 = 0x00b3_f130;
-const RANDOM_RESEED: u32 = 0x00b3_f160;
+/// The shared empty destructor used by `CIdvRandom`.
 const RANDOM_DESTRUCT: u32 = 0x00aa_7830;
 /// `CIdvCamera::~CIdvCamera` (`00b3f0a0`: stores its vtable) and `SIdvLeafInfo::~SIdvLeafInfo`
 /// (`00b3ce30`).
@@ -301,21 +296,21 @@ pub fn compute_tree(e: &mut Engine, this: Ptr, lod_step: f32) {
         index += 1;
     }
     let seed = e.mem.u32(t + 0x48);
-    e.call(RANDOM_RESEED, &args![t + 0x20, seed]);
+    typed_call!(
+        FAMILY,
+        0x00b3_f160,
+        idv_random::cidv_random_reseed(e, Ptr::new(t + 0x20), seed as i32)
+    );
     let size_bits = e.mem.u32(t + 0x4C);
     let variance_bits = e.mem.u32(t + 0x50);
     let high = x87_store32(x87_add(x87_load32(size_bits), x87_m32(variance_bits)));
     let low = x87_store32(x87_sub(x87_load32(size_bits), x87_m32(variance_bits)));
-    let drawn = e
-        .call(
-            GET_UNIFORM,
-            &args![
-                t + 0x20,
-                f32::from_bits(x87_quiet_bits(low)),
-                f32::from_bits(x87_quiet_bits(high))
-            ],
-        )
-        .f64();
+    let drawn = draw_uniform(
+        e,
+        Ptr::new(t + 0x20),
+        f32::from_bits(x87_quiet_bits(low)),
+        f32::from_bits(x87_quiet_bits(high)),
+    );
     let tree_size = x87_store32(drawn);
     let flare_seed = e.mem.u32(t + 0x54);
     typed_call!(crt::FAMILY, 0x00ec_ada6, crt::math::srand(e, flare_seed));
@@ -339,7 +334,11 @@ pub fn compute_tree(e: &mut Engine, this: Ptr, lod_step: f32) {
         }
     }
     let seed = e.mem.u32(t + 0x48);
-    e.call(RANDOM_RESEED, &args![t + 0x20, seed]);
+    typed_call!(
+        FAMILY,
+        0x00b3_f160,
+        idv_random::cidv_random_reseed(e, Ptr::new(t + 0x20), seed as i32)
+    );
     let geometry = e.mem.u32(t + 0x5C);
     let lod_levels = e.mem.u16(t + 0x78);
     typed_call!(
@@ -803,6 +802,14 @@ pub fn parse_tree_info(e: &mut Engine, this: Ptr, file: Ptr) {
     }
 }
 
+fn draw_uniform(e: &mut Engine, random: Ptr, low: f32, high: f32) -> f64 {
+    f64::from(typed_call!(
+        FAMILY,
+        0x00b3_f130,
+        idv_random::cidv_random_get_uniform(e, random, low, high)
+    ))
+}
+
 // Typed from 00b2c0c0
 /// `CTreeEngine::SetSeed` (Xbox PDB): a seed of 0 draws one (the generator reseeded with -1,
 /// then a uniform float between the constants at `010162c0` and `0108cb00`, truncated with
@@ -810,10 +817,14 @@ pub fn parse_tree_info(e: &mut Engine, this: Ptr, file: Ptr) {
 pub fn set_seed(e: &mut Engine, this: Ptr, seed: u32) {
     let t = this.addr();
     if seed == 0 {
-        e.call(RANDOM_RESEED, &args![t + 0x20, 0xffff_ffffu32]);
+        typed_call!(
+            FAMILY,
+            0x00b3_f160,
+            idv_random::cidv_random_reseed(e, Ptr::new(t + 0x20), -1)
+        );
         let high = x87_quiet(e.global::<f32>(SEED_HIGH_FLOAT));
         let low = x87_quiet(e.global::<f32>(SEED_LOW_FLOAT));
-        let drawn = e.call(GET_UNIFORM, &args![t + 0x20, low, high]).f64();
+        let drawn = draw_uniform(e, Ptr::new(t + 0x20), low, high);
         let drawn = typed_call!(crt::FAMILY, 0x00ec_62c0, crt::math::ftol2_sse(e, drawn));
         e.mem.set_u32(t + 0x48, crt::low_word(drawn));
     } else if seed != 1 {
@@ -842,7 +853,6 @@ pub fn reduce_branches(e: &mut Engine, this: Ptr) {
             e.with_stack(8, |e, random| {
                 let a = branches.addr();
                 let b = moved.addr();
-                let r = random.addr();
                 e.call(WORD_DEFAULT_CONSTRUCT, &args![branches]);
                 if e.mem.u32(t + 0x58) != 0 {
                     let geometry = e.mem.u32(t + 0x5C);
@@ -873,7 +883,11 @@ pub fn reduce_branches(e: &mut Engine, this: Ptr) {
                     }
                     index += 1;
                 }
-                e.call(RANDOM_CONSTRUCT, &args![random]);
+                typed_call!(
+                    FAMILY,
+                    0x00b3_f100,
+                    idv_random::cidv_random_constructor(e, random)
+                );
                 let fuzz_complement = x87_store32(x87_sub(1.0, x87_load32(e.mem.u32(t + 0x104))));
                 e.call(WORD_DEFAULT_CONSTRUCT, &args![moved]);
                 let mut index = 0u32;
@@ -905,7 +919,7 @@ pub fn reduce_branches(e: &mut Engine, this: Ptr) {
                         index = index.wrapping_sub(1);
                     } else {
                         let fuzziness = x87_quiet(e.mem.f32(t + 0x100));
-                        let drawn = e.call(GET_UNIFORM, &args![r, 0.0f32, fuzziness]).f64();
+                        let drawn = draw_uniform(e, random, 0.0, fuzziness);
                         let u = x87_store32(drawn);
                         let w = x87_store32(x87_sub(1.0, x87_load32(u)));
                         let blended = x87_store32(x87_add(
@@ -1097,7 +1111,11 @@ pub fn reduce_leaves(e: &mut Engine, this: Ptr, lod_step: f32) {
     }
     if e.mem.u32(t + 0xEC) != 0 {
         let lods = e.mem.u32(t + 0xEC);
-        e.call(WORD_ASSIGN, &args![lods, t + 0x7C]);
+        typed_call!(
+            FAMILY,
+            0x00b3_6330,
+            run_00b32410::word_vector_assign(e, Ptr::new(lods), Ptr::new(t + 0x7C))
+        );
         let mut level = 1i32;
         while level < e.mem.i32(t + 0xD8) {
             let step_bits = lod_step.to_bits();
@@ -1127,7 +1145,15 @@ pub fn reduce_leaves(e: &mut Engine, this: Ptr, lod_step: f32) {
                     let source = ((level - 1) as u32)
                         .wrapping_mul(0x18)
                         .wrapping_add(e.mem.u32(t + 0xEC));
-                    e.call(WORD_COPY_CONSTRUCT, &args![previous, source]);
+                    typed_call!(
+                        FAMILY,
+                        0x00b3_55d0,
+                        run_00b32410::word_vector_copy_construct(
+                            e,
+                            previous.cast(),
+                            Ptr::new(source)
+                        )
+                    );
                     e.with_stack(0x18, |e, result| {
                         let words = [
                             e.mem.u32(previous.addr()),
@@ -1150,7 +1176,11 @@ pub fn reduce_leaves(e: &mut Engine, this: Ptr, lod_step: f32) {
                         let target = (level as u32)
                             .wrapping_mul(0x18)
                             .wrapping_add(e.mem.u32(t + 0xEC));
-                        e.call(WORD_ASSIGN, &args![target, produced]);
+                        typed_call!(
+                            FAMILY,
+                            0x00b3_6330,
+                            run_00b32410::word_vector_assign(e, Ptr::new(target), produced.cast())
+                        );
                         e.call(WORD_TIDY, &args![result]);
                         let result_proxy = e.mem.u32(result.addr());
                         e.call(OPERATOR_DELETE, &args![result_proxy]);

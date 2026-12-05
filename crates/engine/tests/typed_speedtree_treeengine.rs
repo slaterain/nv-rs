@@ -34,7 +34,13 @@ fn allocators(e: &mut Engine) {
         Ret::default()
     });
     e.register_double(0x00ec_7c56, |_, _| panic!("invalid parameter"));
-    e.register_double(0x00b0_fb80, |_, _| panic!("vector length error"));
+    e.map(0x0101_7000, 0x1000);
+    e.mem.set_cstr(0x0101_73c4, b"vector<T> too long");
+    e.mem.set_u32(0x0101_73f0, u32::MAX);
+    e.register_double(0x00ec_7894, |_, a| {
+        assert_eq!(a[1], 0x0114_0cb0);
+        panic!("vector length error");
+    });
     e.register_double(0x0044_d670, |e, _| ret(e.mem.alloc(8)));
     e.register_double(0x00ec_7ce3, |e, a| {
         let data = e.mem.bytes(a[2], a[3]);
@@ -382,6 +388,9 @@ fn pair_vector_constructor_initializes_storage_and_owner() {
 fn allocate_pair_storage_checks_empty_and_oversized_requests() {
     Diff::new(entry!(0x00b4_1c80, leaf_reduction::allocate_pair_storage(Ptr, u32) -> bool))
         .family(&speedtree::SPEEDTREE)
+        .family(&forms::FORMS)
+        .family(&crt::CRT)
+        .ignore_calls(STRING_IN_PLACE)
         .inputs(&[Input::Of(&[0, 3, 0x2000_0000])])
         .setup(|e, c| {
             allocators(e);
@@ -399,6 +408,9 @@ fn pair_insert_grows_or_shifts_the_tail() {
         leaf_reduction::insert_leaf_pairs(Ptr, u32, u32, u32, Ptr)
     ))
     .family(&speedtree::SPEEDTREE)
+    .family(&forms::FORMS)
+    .family(&crt::CRT)
+    .ignore_calls(STRING_IN_PLACE)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7])])
     .setup(|e, c| {
         allocators(e);
@@ -611,39 +623,6 @@ fn word_distance_checks_container_identity() {
         .assert_same();
 }
 
-fn bit_construction(e: &mut Engine) {
-    allocators(e);
-    // Word insert and erase are tested as part of their own translation unit. These two callees
-    // set the storage and its range so the bit-vector paths can be tested independently.
-    e.register_double(0x00b3_26e0, |e, a| {
-        let proxy = e.mem.alloc(8);
-        write_words(e, proxy, &[a[0], 0]);
-        e.mem.set_u32(a[0], proxy);
-        ret(a[0])
-    });
-    e.register_double(0x00b3_2600, |e, a| {
-        let word = e.mem.u32(a[2]);
-        let storage = if a[1] == 0 {
-            0
-        } else {
-            block(e, a[1] * 4, &vec![word; a[1] as usize])
-        };
-        write_words(
-            e,
-            a[0] + 0x0c,
-            &[storage, storage + a[1] * 4, storage + a[1] * 4],
-        );
-        ret(a[0])
-    });
-    e.register_double(0x00b3_35c0, |e, a| {
-        let (this, first, last) = (a[0], a[3], a[5]);
-        assert_eq!(last, e.mem.u32(this + 0x10));
-        e.mem.set_u32(this + 0x10, first);
-        write_words(e, a[1], &[a[2], first]);
-        ret(a[1])
-    });
-}
-
 #[test]
 fn bit_storage_fills_and_masks_the_last_word() {
     Diff::new(entry!(0x00b4_18b0, leaf_reduction::construct_bit_vector(Ptr, u32, u8) -> Ptr))
@@ -651,7 +630,7 @@ fn bit_storage_fills_and_masks_the_last_word() {
         .family(&forms::FORMS)
         .inputs(&[Input::Of(&[0, 31, 32, 40, 64]), Input::Flag, Input::Flag])
         .setup(|e, c| {
-            bit_construction(e);
+            allocators(e);
             if c.word(2) == 0 {
                 e.register_double(0x0044_d670, |_, _| ret(0));
             }
@@ -667,7 +646,7 @@ fn bit_words_construct_with_or_without_storage() {
         .family(&speedtree::SPEEDTREE)
         .inputs(&[Input::Of(&[0, 3])])
         .setup(|e, c| {
-            bit_construction(e);
+            allocators(e);
             vec![block(e, 24, &[]), c.word(0), block(e, 4, &[0x1234_5678])]
         })
         .run()
@@ -681,7 +660,6 @@ fn bit_count_erases_excess_words_and_retains_the_remaining_bits() {
         .inputs(&[Input::Of(&[0, 32, 40, 64, 70, 96, 127])])
         .setup(|e, c| {
             let (this, _, _) = bit_vector(e);
-            bit_construction(e);
             vec![this, c.word(0)]
         })
         .expect_stops(|c| c.word(0) == 127)
@@ -705,13 +683,6 @@ fn bit_vector_destructor_deletes_both_proxies() {
         .assert_same();
 }
 
-fn ret_float(st0: f64) -> Ret {
-    Ret {
-        st0,
-        ..Ret::default()
-    }
-}
-
 const ONE_BITS: u32 = 0x3f80_0000;
 const HALF_BITS: u32 = 0x3f00_0000;
 // With both strength and the first factor at 1 + 2^-23, the wind Y product leaves
@@ -728,11 +699,14 @@ fn float_constants(e: &mut Engine) {
         0x0101_b000,
         0x0101_e000,
         0x0102_0000,
+        0x0102_2000,
+        0x0102_e000,
         0x0107_d000,
         0x0108_c000,
         0x010a_5000,
         0x011a_d000,
         0x011f_8000,
+        0x011f_9000,
         0x0127_0000,
     ] {
         e.map(page, 0x1000);
@@ -744,6 +718,7 @@ fn float_constants(e: &mut Engine) {
         (0x0101_62c0, 2.0),
         (0x0108_cb00, 1_000_000.0),
         (0x0107_d9a0, 1100.0),
+        (0x0107_dd24, 2147483648.0),
         (0x0101_b268, 50.0),
         (0x0101_2054, -1.0),
         (0x0101_7b78, 10.0),
@@ -759,20 +734,31 @@ fn float_constants(e: &mut Engine) {
         (0x0101_2070, 1.0),
         (0x0101_a6b0, -1.0),
         (0x0102_0758, 10.0),
+        (0x0102_29b8, 1.0 / 2147483648.0),
+        (0x0102_e430, 128.0),
+        (0x010a_57e0, 499.0),
+        (0x010a_5990, 2147483648.0),
     ] {
         e.mem.set_u64(address, value.to_bits());
     }
 }
 
+fn shuffle_table(e: &Engine, sample: f32) {
+    e.mem.set_u8(0x011f_8eb8, 1);
+    e.mem.set_f64(0x011f_9120, 1.0);
+    for i in 0..128 {
+        e.mem.set_f32(0x011f_8f20 + 4 * i, sample);
+    }
+}
+
 fn leaf_reduction_world(e: &mut Engine) {
-    bit_construction(e);
+    allocators(e);
     float_constants(e);
-    e.register_double(0x00b3_f100, |_, a| ret(a[0]));
     e.register_double(0x00ec_658f, |_, a| {
         assert_eq!(a[0], 0x00fd_c740);
         Ret::default()
     });
-    e.register_double(0x00b3_f130, |_, _| ret_float(0.75));
+    shuffle_table(e, 0.75);
     e.register_double(0x00b4_03a0, |e, a| {
         let data = e.mem.bytes(a[0], 0x44);
         let fresh = e.mem.alloc(0x44);
@@ -918,6 +904,7 @@ fn pairing_keeps_the_nearest_later_leaf_and_skips_used_candidates() {
 fn merge_tests_the_draw_and_keeps_both_thread_precisions() {
     Diff::new(entry!(0x00b4_0c80, leaf_reduction::merge_leaf_pairs(Ptr, Ptr) -> Ptr))
         .family(&speedtree::SPEEDTREE)
+        .family(&crt::CRT)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7])])
         .setup(|e, c| {
             let (this, info, leaves) = leaf_scene(e, c.word(0));
@@ -960,6 +947,7 @@ fn reducer_uses_the_in_place_argument_then_builds_a_new_result() {
         leaf_reduction::compute_leaf_reduction(Ptr, Ptr, leaf_reduction::LeafVectorWords) -> Ptr
     ))
     .family(&speedtree::SPEEDTREE)
+    .family(&crt::CRT)
     .family(&forms::FORMS)
     .family(&scene::SCENE)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
@@ -1327,11 +1315,8 @@ fn assign_string_copies_the_whole_source() {
 
 fn seed_world(e: &mut Engine) {
     float_constants(e);
-    e.register_double(0x00b3_f160, run_noop);
-    e.register_double(0x00b3_f130, |_, a| {
-        let value = f64::from(f32::from_bits(a[2])) * 0.378_192;
-        ret_float(value)
-    });
+    shuffle_table(e, 0.378_192);
+    e.register_double(0x00ec_adda, |_, _| ret(1000));
 }
 
 #[test]
@@ -1730,7 +1715,6 @@ fn geometry(e: &mut Engine, levels: u32) -> u32 {
 fn branch_reduction_world(e: &mut Engine) -> u32 {
     let this = tree(e);
     seed_world(e);
-    e.register_double(0x00b3_f100, |_, a| ret(a[0]));
     e.register_double(0x00aa_7830, run_noop);
     e.mem.set_f32(this + 0xf4, 0.125);
     e.mem.set_f32(this + 0xf8, 1.0);
@@ -1810,7 +1794,7 @@ fn branch_reduction_moves_large_branches_and_fills_each_detail_level() {
                     // The stored fuzzy volume is 0x3fa00006 on main and 0x3fa00005 on the loader.
                     7 => {
                         e.mem.set_u32(this + 0x104, 0);
-                        f64::from(f32::from_bits(0x3e80_0001))
+                        f32::from_bits(0x3e80_0001)
                     }
                     // This case exercises rounding in the target multiplication.
                     8 => {
@@ -1830,7 +1814,7 @@ fn branch_reduction_moves_large_branches_and_fills_each_detail_level() {
                     }
                     _ => 0.25,
                 };
-                e.register_double(0x00b3_f130, move |_, _| ret_float(draw));
+                shuffle_table(e, draw / e.mem.f32(this + 0x100));
             }
             vec![this]
         })
@@ -1908,8 +1892,10 @@ fn compute_builds_the_root_and_preserves_parsed_leaf_levels() {
 
             let ptd = block(e, 0x40, &[]);
             e.register_double(0x00ed_11de, move |_, _| ret(ptd));
-            e.register_double(0x00ec_adda, |_, _| ret(1000));
-            e.register_double(0x00b3_7ad0, |_, _| ret_float(1.0));
+            e.mem.set_u32(0x011f_8e14, 1);
+            e.mem.set_f32(0x010a_57dc, 1.0 / 499.0);
+            let spline = block(e, 0x84, &[ONE_BITS, ONE_BITS, 0]);
+            vector(e, spline + 0x54, 0x18, &[0; 500 * 6], 0);
             let frond = block(e, 0x50, &[]);
             e.mem.set_u32(0x011f_8c00, frond);
 
@@ -1919,7 +1905,9 @@ fn compute_builds_the_root_and_preserves_parsed_leaf_levels() {
             let mut infos = vec![];
             if mode != 3 {
                 // A branch with one vertex. The branch computation returns before emitting strips.
-                infos.push(block(e, 0x78, &[]));
+                let info = block(e, 0x78, &[]);
+                write_words(e, info + 0x50, &[spline; 9]);
+                infos.push(info);
             }
             vector(e, this + 0x60, 4, &infos, 0);
             let geom = geometry(e, 0);

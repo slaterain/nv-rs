@@ -4,7 +4,7 @@
 //! `00b416d0`, `00b418b0`, `00b419c0` and `00b42030`.
 
 use super::branch::{checked_iterator, vector_at, INVALID_PARAMETER, OPERATOR_DELETE};
-use super::{branch, checked_vectors, FAMILY};
+use super::{branch, checked_vectors, idv_random, run_00b0eca0, run_00b32410, FAMILY};
 use crate::{forms, scene};
 use engine_core::abi::{Arg, Words};
 use engine_core::ptr::Ptr;
@@ -20,14 +20,9 @@ fn copy_float(e: &mut Engine, to: u32, from: u32) {
 
 /// Allocates the vector's checked-iterator proxy (`cdecl`, count and hint).
 const ALLOCATE_PROXY: u32 = 0x0044_d670;
-/// The pair vector's length error.
-const LENGTH_ERROR: u32 = 0x00b0_fb80;
-/// Construction, clear and erase operations of the bit vector's 32-bit words.
-const WORDS_CONSTRUCT_PROXY: u32 = 0x00b3_26e0;
-const WORDS_CONSTRUCT_FILL: u32 = 0x00b3_2600;
+/// Tidy and advance operations of the bit vector's 32-bit words.
 const VECTOR_TIDY: u32 = 0x00b1_7f50;
 const WORDS_ITERATOR_ADVANCE: u32 = 0x00b2_e330;
-const WORDS_ERASE: u32 = 0x00b3_35c0;
 /// Builds a checked iterator at an element of the supplied vector.
 const ITERATOR_CONSTRUCT: u32 = 0x00b4_2980;
 /// The leaf-vector iterator helpers (`run_00b2ab50`): the element address (`00b2ab50`), the
@@ -37,8 +32,6 @@ const ITERATOR_INCREMENT: u32 = 0x00b2_abc0;
 const ITERATORS_EQUAL: u32 = 0x00b2_ac30;
 /// Default construction, copy construction and assignment of a leaf pointer vector.
 const LEAF_VECTOR_CONSTRUCT: u32 = 0x00b1_7db0;
-const LEAF_VECTOR_COPY_CONSTRUCT: u32 = 0x00b3_55d0;
-const LEAF_VECTOR_ASSIGN: u32 = 0x00b3_6330;
 /// `CBillboardLeaf`: the copy of a leaf (`00b403a0`, `thiscall`, `this` only; returns the new
 /// leaf), `GetColor` (`00b40430`, `RET 4`: a result slot, three floats) and `SetColor`
 /// (`00b404c0`, `RET 8`: three floats and a flag).
@@ -49,8 +42,6 @@ const LEAF_SET_COLOR: u32 = 0x00b4_04c0;
 /// the function-local static generator of `00b40c80` (`011f8f04`) and its guard word
 /// (`011f8f08`), and `_atexit` (`00ec658f`) with the destructor the static registers
 /// (`00fdc740`).
-const RANDOM_CONSTRUCT: u32 = 0x00b3_f100;
-const GET_UNIFORM: u32 = 0x00b3_f130;
 const RANDOM_STATIC: u32 = 0x011f_8f04;
 const RANDOM_GUARD: u32 = 0x011f_8f08;
 const ATEXIT: u32 = 0x00ec_658f;
@@ -163,7 +154,11 @@ pub fn compute_leaf_reduction(
             // 00b40b78: `SUB ESP,0x18; MOV ECX,ESP`: the copy is built in the outgoing argument
             // area, which stays in place as `00b41110`'s own `[EBP+8]` (its `RET 0x18` frees it).
             e.with_stack(0x18, |e, outgoing| {
-                e.call(LEAF_VECTOR_COPY_CONSTRUCT, &args![outgoing, arg]); // 00b40b84
+                typed_call!(
+                    FAMILY,
+                    0x00b3_55d0,
+                    run_00b32410::word_vector_copy_construct(e, outgoing.cast(), argument.cast())
+                ); // 00b40b84
                 typed_call!(
                     FAMILY,
                     0x00b4_1110,
@@ -178,12 +173,20 @@ pub fn compute_leaf_reduction(
                     merge_leaf_pairs(e, this, Ptr::new(result))
                 )
                 .addr();
-                e.call(LEAF_VECTOR_ASSIGN, &args![local, produced]);
+                typed_call!(
+                    FAMILY,
+                    0x00b3_6330,
+                    run_00b32410::word_vector_assign(e, Ptr::new(local), Ptr::new(produced))
+                );
                 e.call(VECTOR_TIDY, &args![result]);
                 let proxy = e.mem.u32(result);
                 e.call(OPERATOR_DELETE, &args![proxy]);
             });
-            e.call(LEAF_VECTOR_COPY_CONSTRUCT, &args![returned, local]);
+            typed_call!(
+                FAMILY,
+                0x00b3_55d0,
+                run_00b32410::word_vector_copy_construct(e, returned.cast(), Ptr::new(local))
+            );
             e.call(VECTOR_TIDY, &args![local]);
             let proxy = e.mem.u32(local);
             e.call(OPERATOR_DELETE, &args![proxy]);
@@ -214,7 +217,11 @@ pub fn merge_leaf_pairs(e: &mut Engine, this: Ptr, returned: Ptr) -> Ptr {
     let t = this.addr();
     if e.mem.u32(RANDOM_GUARD) & 1 == 0 {
         e.mem.set_u32(RANDOM_GUARD, e.mem.u32(RANDOM_GUARD) | 1);
-        e.call(RANDOM_CONSTRUCT, &args![RANDOM_STATIC]);
+        typed_call!(
+            FAMILY,
+            0x00b3_f100,
+            idv_random::cidv_random_constructor(e, Ptr::new(RANDOM_STATIC))
+        );
         e.call(ATEXIT, &args![RANDOM_DESTRUCTOR]);
     }
     e.with_stack(0x18 + 8 + 8 + 8, |e, frame| {
@@ -231,9 +238,11 @@ pub fn merge_leaf_pairs(e: &mut Engine, this: Ptr, returned: Ptr) -> Ptr {
             if e.call(ITERATORS_EQUAL, &args![it_a, it_b]).bool() {
                 break;
             }
-            let random = e
-                .call(GET_UNIFORM, &args![RANDOM_STATIC, 0.0f32, 1.0f32])
-                .f64();
+            let random = f64::from(typed_call!(
+                FAMILY,
+                0x00b3_f130,
+                idv_random::cidv_random_get_uniform(e, Ptr::new(RANDOM_STATIC), 0.0, 1.0)
+            ));
             if x87_load32(e.mem.u32(t + 0x1C)) < random {
                 merge_pair(e, this, it_a, new_leaf_slot, local);
             }
@@ -243,7 +252,11 @@ pub fn merge_leaf_pairs(e: &mut Engine, this: Ptr, returned: Ptr) -> Ptr {
                 increment_pair_iterator(e, Ptr::new(it_a))
             ); // 00b40d2c: one 8-byte pair on
         }
-        e.call(LEAF_VECTOR_COPY_CONSTRUCT, &args![returned, local]);
+        typed_call!(
+            FAMILY,
+            0x00b3_55d0,
+            run_00b32410::word_vector_copy_construct(e, returned.cast(), Ptr::new(local))
+        );
         e.call(VECTOR_TIDY, &args![local]);
         let proxy = e.mem.u32(local);
         e.call(OPERATOR_DELETE, &args![proxy]);
@@ -777,7 +790,7 @@ pub fn allocate_pair_storage(e: &mut Engine, this: Ptr, count: u32) -> bool {
         return false;
     }
     if count > 0x1fff_ffff {
-        e.call(LENGTH_ERROR, &args![]);
+        typed_call!(FAMILY, 0x00b0_fb80, run_00b0eca0::throw_vector_too_long(e));
     } else {
         let storage = typed_call!(
             FAMILY,
@@ -848,9 +861,18 @@ pub fn set_bit_count(e: &mut Engine, this: Ptr, n: u32) -> u32 {
             (e.mem.u32(iterator.addr()), e.mem.u32(iterator.addr() + 4))
         });
         e.with_stack(8, |e, out| {
-            e.call(
-                WORDS_ERASE,
-                &args![vector, out, advanced_proxy, advanced, last_proxy, last],
+            typed_call!(
+                FAMILY,
+                0x00b3_35c0,
+                run_00b32410::word_vector_erase(
+                    e,
+                    Ptr::new(vector),
+                    out.cast(),
+                    advanced_proxy,
+                    advanced,
+                    last_proxy,
+                    last
+                )
             );
         });
     }
@@ -873,8 +895,16 @@ pub fn set_bit_count(e: &mut Engine, this: Ptr, n: u32) -> u32 {
 /// value): builds the proxy (`00b326e0`, with a dummy stack word) and fills the vector
 /// (`00b32600`). Returns `this`.
 pub fn construct_bit_words(e: &mut Engine, this: Ptr, count: u32, value: u32) -> Ptr {
-    e.call(WORDS_CONSTRUCT_PROXY, &args![this, 0u32]);
-    e.call(WORDS_CONSTRUCT_FILL, &args![this, count, value]);
+    typed_call!(
+        FAMILY,
+        0x00b3_26e0,
+        run_00b32410::vector_construct_proxy(e, this.cast(), 0)
+    );
+    typed_call!(
+        FAMILY,
+        0x00b3_2600,
+        run_00b32410::word_vector_construct_fill(e, this.cast(), count, value)
+    );
     this
 }
 
@@ -986,7 +1016,7 @@ pub fn insert_leaf_pairs(
     match insert_room(e, t, 0x1fff_ffff, count) {
         Room::Nothing => {}
         Room::TooLong => {
-            e.call(LENGTH_ERROR, &args![]);
+            typed_call!(FAMILY, 0x00b0_fb80, run_00b0eca0::throw_vector_too_long(e));
         }
         Room::Grow(capacity) => {
             let storage = typed_call!(
