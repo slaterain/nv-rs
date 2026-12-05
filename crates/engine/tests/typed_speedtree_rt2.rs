@@ -233,14 +233,6 @@ fn world(e: &mut Engine) {
         (0x00ec_db42, |_, _| answer(0x010a_51ec)),
         (0x00ec_7894, |_, _| panic!("tree file parse error")),
         (0x00b3_e6c0, |_, a| answer(a[0])),
-        (0x00b3_e750, |e, a| {
-            e.mem.set_u32(a[0], a[1]);
-            Ret::default()
-        }),
-        (0x00b3_ea10, |e, a| {
-            words(e, a[1], &a[2..]);
-            Ret::default()
-        }),
         (0x00b2_e9c0, |_, _| Ret::default()),
         (0x00b2_88f0, |_, _| Ret::default()),
         (0x0044_d670, |e, _| answer(e.mem.alloc(8))),
@@ -1330,17 +1322,22 @@ fn projected_shadow() {
         tree_file::parse_projected_shadow(Ptr<CSpeedTreeRT>, Ptr)
     ))
     .family(&SPEEDTREE)
+    .string_families()
     .inputs(&[Input::Flag])
     .setup(|e, c| {
         world(e);
         let tree = tree(e, 4, 0.0);
-        let file = file_words(e, &[18001]);
         if c.word(0) == 0 {
             e.register(ALLOCATE, |_, _| answer(0));
-            e.register(0x00b3_e750, |_, _| Ret::default());
         }
-        vec![tree, file]
+        let tags: &[u32] = if c.word(0) == 0 {
+            &[18001]
+        } else {
+            &[18002, 0x3f80_0000, 0, 0, 18003, 0, 0x3f80_0000, 0, 18001]
+        };
+        vec![tree, file_words(e, tags)]
     })
+    .expect_stops(|c| c.word(0) == 0)
     .run()
     .assert_same();
 }
@@ -1353,10 +1350,26 @@ fn self_shadow_coordinates() {
     ))
     .family(&SPEEDTREE)
     .family(&scene::SCENE)
+    .family(&crt::CRT)
+    .ignore_calls(&[0x00ed_27c5, 0x00ec_605d])
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6])])
     .setup(|e, c| {
         world(e);
         let tree = tree(e, 4, 0.0);
+        let shadow = e.mem.u32(tree + 0x50);
+        words(e, shadow, &[0x3f80_0000, 0, 0, 0, 0x3f80_0000, 0]);
+        for offset in [4, 0x60] {
+            let geometry = e.mem.u32(tree + offset);
+            let vertex = vector(e, geometry + 0x88, 12, 0);
+            words(e, vertex, &[0x3f00_0001, 0, 0]);
+            vector(e, geometry + 0x148, 0, 8);
+        }
+        let coords = e.mem.u32(tree + 0x4c);
+        words(
+            e,
+            coords + 0x34,
+            &[0, 0, 0x3f80_0000, 0, 0, 0x3f80_0000, 0, 0],
+        );
         match c.word(0) {
             1 => e.mem.set_u32(tree + 0x4c, 0),
             2 => e.mem.set_u32(tree + 4, 0),
@@ -1365,11 +1378,15 @@ fn self_shadow_coordinates() {
             5 => {
                 let branch = e.mem.u32(tree + 4);
                 let other = e.mem.alloc(0x54);
-                e.register_double(0x00b3_ea10, move |e, a| {
-                    if a[1] == branch {
+                words(e, other + 0x34, &[0x3f00_0000; 8]);
+                e.register_double(0x0065_78e0, move |e, a| {
+                    let end = e.mem.u32(a[0] + 0x10);
+                    assert!(end < e.mem.u32(a[0] + 0x14));
+                    e.mem.set_u32(end, e.mem.u32(a[1]));
+                    e.mem.set_u32(a[0] + 0x10, end + 4);
+                    if a[0] == branch + 0x148 {
                         e.mem.set_u32(tree + 0x4c, other);
                     }
-                    words(e, a[1], &a[2..]);
                     Ret::default()
                 });
             }

@@ -1,6 +1,9 @@
 //! Differential tests of SpeedTree's file readers, geometry, lighting, wind and containers.
 
 use engine as _;
+
+#[path = "speedtree/parse_error.rs"]
+mod parse_error;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_core::typed::leaf;
@@ -583,7 +586,7 @@ fn strip_geometry(e: &mut Engine, c: &Case) -> Vec<u32> {
     world(e);
     let this = e.mem.alloc(0x1c0);
     let mode = c.word(0);
-    let (_, levels) = vector(e, this + 0x58, 24, mode, mode);
+    let (_, levels) = vector(e, this + 0x58, 24, mode, 3);
     for level in 0..mode {
         let (_, strips) = vector(e, levels + 24 * level, 4, level + 1, level + 1);
         for strip in 0..=level {
@@ -591,13 +594,6 @@ fn strip_geometry(e: &mut Engine, c: &Case) -> Vec<u32> {
             e.mem.set_u32(strips + 4 * strip, array);
         }
     }
-    e.register_double(0x00b0_a9a0, move |_, a| {
-        if a[1] < mode {
-            (a[1] + 1).into_ret()
-        } else {
-            0u32.into_ret()
-        }
-    });
     vec![this]
 }
 
@@ -878,6 +874,7 @@ fn wind_setup() {
 }
 
 fn malformed(e: &mut Engine) {
+    parse_error::configure(e);
     for (at, text) in [
         (0x010a_5924, b"general wind\0".as_slice()),
         (0x010a_5630, b"lighting\0".as_slice()),
@@ -886,10 +883,6 @@ fn malformed(e: &mut Engine) {
     ] {
         e.mem.write(at, text);
     }
-    e.register(0x00b0_9480, |e, a| {
-        e.mem.set_u32(a[0] + 4, e.mem.u32(a[1] + 0x14));
-        a[0].into_ret()
-    });
     e.register(0x00ec_7894, |_, _| panic!("malformed chunk"));
 }
 
@@ -931,17 +924,6 @@ fn append_word(bytes: &mut Vec<u8>, word: u32) {
     bytes.extend(word.to_le_bytes());
 }
 
-fn filename_doubles(e: &mut Engine) {
-    e.register(0x00b0_9ef0, |e, a| {
-        words(e, a[0], &a[1..8]);
-        a[0].into_ret()
-    });
-    e.register(0x00b0_9f90, |e, a| {
-        words(e, a[1], &[0, 0x006b_616f, 0, 0, 0, 3, 15]);
-        a[1].into_ret()
-    });
-}
-
 #[test]
 fn shadow_chunk() {
     Diff::new(entry!(
@@ -949,11 +931,11 @@ fn shadow_chunk() {
         projectedshadow::parse(Ptr, Ptr<file_access::FileAccess>)
     ))
     .strings()
+    .family(&crt::CRT)
     .inputs(&[Input::Flag, Input::F32])
     .setup(|e, c| {
         world(e);
         malformed(e);
-        filename_doubles(e);
         e.register(0x00b1_8860, |e, a| {
             words(e, a[0], &[0, 0x0064_6162, 0, 0, 0, 3, 15]);
             a[0].into_ret()
@@ -1332,12 +1314,12 @@ fn leaf_chunks() {
         leafinfo::parse(Ptr<leafinfo::SIdvLeafInfo>, Ptr<file_access::FileAccess>)
     ))
     .strings()
+    .family(&crt::CRT)
     .max_cases(32)
     .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::F32])
     .setup(|e, c| {
         world(e);
         malformed(e);
-        filename_doubles(e);
         texture_vector_doubles(e);
         let mode = c.word(0);
         let value = c.f32(1).to_bits();
