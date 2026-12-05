@@ -232,7 +232,6 @@ fn world(e: &mut Engine) {
         }),
         (0x00ec_db42, |_, _| answer(0x010a_51ec)),
         (0x00ec_7894, |_, _| panic!("tree file parse error")),
-        (0x00b3_e6c0, |_, a| answer(a[0])),
         (0x00b3_e750, |e, a| {
             e.mem.set_u32(a[0], a[1]);
             Ret::default()
@@ -241,31 +240,8 @@ fn world(e: &mut Engine) {
             words(e, a[1], &a[2..]);
             Ret::default()
         }),
-        (0x00b2_e9c0, |_, _| Ret::default()),
         (0x00b2_88f0, |_, _| Ret::default()),
         (0x0044_d670, |e, _| answer(e.mem.alloc(8))),
-        (0x00b0_e510, |e, a| {
-            let first = e.mem.u32(a[0] + 0xc);
-            e.mem.set_u32(a[0] + 0x10, first);
-            words(e, a[1], &[a[2], a[3]]);
-            answer(a[1])
-        }),
-        (0x00b0_e880, |e, a| {
-            let first = e.mem.u32(a[0] + 0xc);
-            let count = e.mem.u32(a[0] + 0x10).wrapping_sub(first);
-            let old = if count == 0 {
-                Vec::new()
-            } else {
-                e.mem.bytes(first, count)
-            };
-            let next = vector(e, a[0], count + 0x1c, 0);
-            e.mem.write(next, &old);
-            let bits = e.mem.bytes(a[4], 0x1c);
-            e.mem.write(next + count, &bits);
-            let proxy = e.mem.u32(a[0]);
-            words(e, a[1], &[proxy, next + count]);
-            answer(a[1])
-        }),
     ] {
         e.register(addr, f);
     }
@@ -276,7 +252,9 @@ fn world(e: &mut Engine) {
 fn throw_from(e: &mut Engine, address: u32, kind: &[u8]) {
     const THROW_INFO: u32 = 0x010a_5000;
     engine_core::cxx_exception::write_throw_info(e, THROW_INFO, 0, &[kind]);
-    let vtable = block(e, 8, &[0, 0x00b3_e6c0]);
+    const EXCEPTION_WHAT: u32 = 0x0f20_0010;
+    e.register(EXCEPTION_WHAT, |_, _| answer(0x010a_51ec));
+    let vtable = block(e, 8, &[0, EXCEPTION_WHAT]);
     let object = block(e, 16, &[vtable]);
     e.register_double(address, move |e, _| {
         engine_core::cxx_exception::throw(e, object, THROW_INFO)
@@ -666,11 +644,9 @@ fn shape_vectors() {
                 vector(e, object, 0x1c, 0x1c);
             }
             3 => {
-                let first = vector(e, object, 0, 0);
-                e.mem.set_u32(object + 0x10, first - 0x1c);
-                e.mem.set_u32(object + 0x14, first - 0x1c);
+                vector(e, object, 0, 0);
+                e.mem.set_u32(object, 0);
                 e.register(0x0044_d670, |_, _| answer(0));
-                e.register(0x00b0_e880, |_, a| answer(a[1]));
             }
             _ => {}
         }
@@ -1313,8 +1289,8 @@ fn delete_frond_geometry() {
             3 => e.mem.set_u32(tree + 0x34, tree),
             4 => e.mem.set_u32(tree + 0x30, 0),
             5 => e.mem.set_u32(e.mem.u32(tree + 0x30), 2),
-            6 => throw_from(e, 0x00b2_e9c0, STD_EXCEPTION_NAME),
-            7 => throw_from(e, 0x00b2_e9c0, OTHER_EXCEPTION_NAME),
+            6 => throw_from(e, 0x00b3_0da0, STD_EXCEPTION_NAME),
+            7 => throw_from(e, 0x00b3_0da0, OTHER_EXCEPTION_NAME),
             _ => {}
         }
         vec![tree]

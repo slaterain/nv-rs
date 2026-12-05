@@ -77,6 +77,7 @@ fn world(e: &mut Engine) {
     for page in [
         0x0101_1000,
         0x0101_2000,
+        0x0101_5000,
         0x0101_6000,
         0x0101_a000,
         0x0102_3000,
@@ -99,7 +100,14 @@ fn world(e: &mut Engine) {
         e.mem.set_f64(address, value);
     }
     e.mem.set_f32(0x0101_2054, -1.0);
+    e.mem.set_f32(0x0101_5f5c, -1.0e30);
     e.mem.set_f32(0x0101_6248, 0.75);
+    e.mem.set_f32(0x0101_6970, 1.0e30);
+    e.register(0x0040_1000, |e, a| ret(e.mem.alloc(a[0].max(4))));
+    e.register(0x0040_1030, |e, a| {
+        e.mem.free(a[0]);
+        Ret::default()
+    });
     e.mem.set_f32(0x0102_3cd8, 0.8);
     e.mem.set_f32(0x010a_4d88, 0.3);
     e.mem.set_f32(0x011a_d11c, 15.0);
@@ -289,7 +297,7 @@ fn make_instance() {
     .assert_same();
 }
 
-fn compute_world(e: &mut Engine, extents: [u32; 6]) {
+fn compute_world(e: &mut Engine) {
     stubs(
         e,
         &[
@@ -300,20 +308,12 @@ fn compute_world(e: &mut Engine, extents: [u32; 6]) {
             0x00b2_8480,
             0x00b2_8720,
             0x00b1_c6d0,
-            0x00b2_ed70,
-            0x00b3_ccb0,
             0x00b2_8280,
-            0x00b3_c930,
             0x00b2_7910,
             0x00b2_a210,
             0x00b3_ea10,
         ],
     );
-    e.register_double(0x00b2_fa30, move |e, a| {
-        words(e, a[1], &extents[..3]);
-        words(e, a[1] + 0x18, &extents[3..]);
-        Ret::default()
-    });
 }
 
 fn shapes(e: &mut Engine, types: &[u32], dimensions: [u32; 3]) -> u32 {
@@ -339,14 +339,23 @@ fn compute() {
         &[Input::Of(&[0, 1, 2, 3, 4, 5, 6]), Input::Flag],
         |e, tree, c| {
             let mode = c.word(0);
-            compute_world(
-                e,
-                match mode {
-                    2 => [4.0, 5.0, -0.5, 1.0, 0.75, 2.0].map(f32::to_bits),
-                    3 => [SIGNALING_NAN, HALF, ONE, THIRD, SIGNALING_NAN + 1, TENTH],
-                    _ => [-0.75, -0.5, -0.25, 1.0, 1.5, 2.0].map(f32::to_bits),
-                },
-            );
+            compute_world(e);
+            for (field, points) in [
+                (Tree::m_pBranchGeometry, [ONE, HALF, 0, THIRD, TENTH, HALF]),
+                (
+                    Tree::m_pFrondGeometry,
+                    match mode {
+                        2 => [4.0f32.to_bits(), 5.0f32.to_bits(), HALF, ONE, HALF, ONE],
+                        3 => [SIGNALING_NAN, HALF, ONE, ONE, SIGNALING_NAN, 0],
+                        _ => [ONE, HALF, 0, ONE, ONE, HALF],
+                    },
+                ),
+            ] {
+                let geometry = e.get(tree, field).addr();
+                e.call(0x00b2_e810, &args![geometry, 0, 1]);
+                let coords = block(e, 0x18, &points);
+                vector(e, geometry + 0x88, coords, 0x18);
+            }
             let engine = e.get(tree, Tree::m_pEngine).addr();
             words(e, engine + 0xb0, &[0x1000, 0x10a8]);
             e.mem.set_u32(engine + 0xd8, 0x1234_0007);
@@ -531,13 +540,12 @@ fn delete_transient_data() {
     .assert_same();
 }
 
-fn file_access(e: &mut Engine, declared_length: Option<u32>) {
-    stub(e, 0x0065_7b50, 0);
-    e.register_double(0x00b0_e200, move |e, a| {
-        let length = a[1].min(0x100);
-        let data = e.mem.alloc(length.max(1));
-        vector(e, a[0], data, declared_length.unwrap_or(length));
-        Ret::default()
+fn file_access(e: &mut Engine) {
+    e.register_double(0x0065_7b50, |e, a| {
+        let proxy = block(e, 8, &[a[0], 0]);
+        e.mem.set_u32(a[0], proxy);
+        words(e, a[0] + 0x0c, &[0; 3]);
+        ret(a[0])
     });
     e.register_double(0x0065_7f60, |e, a| {
         let first = e.mem.u32(a[0] + 0x0c);
@@ -603,7 +611,7 @@ fn load_tree() {
             let mode = c.word(0);
             let name = block(e, 8, &[0x0065_6572]);
             throw_world(e, c.word(1) != 0);
-            file_access(e, None);
+            file_access(e);
             if mode == 6 {
                 e.register_double(PARSE_HEADER, |e, a| {
                     e.mem.set_u32(a[1], 4);
@@ -638,6 +646,7 @@ fn load_tree() {
             vec![if mode == 0 { 0 } else { name }]
         },
     )
+    .local_at(0x00b0_ecf0, 4, 1)
     .local_at(0x0f10_0010, 3, 4)
     .local_at(FORMAT, 0, 0x1c)
     .local_at(CXX_THROW, 0, 0xc)
@@ -656,7 +665,7 @@ fn load_tree_from_memory() {
         &[Input::Of(&[0, 1, 2, 3, 4, 5]), Input::Flag],
         |e, tree, c| {
             let mode = c.word(0);
-            file_access(e, None);
+            file_access(e);
             throw_world(e, c.word(1) != 0);
             stub(e, PARSE_HEADER, u32::from(mode != 0));
             if mode == 4 {
@@ -675,12 +684,10 @@ fn load_tree_from_memory() {
                     0x00b2_daf0,
                     0x00b1_8300,
                     0x00b3_7570,
-                    0x00b0_e880,
                     0x00b3_e750,
                 ],
             );
             e.register_double(0x0044_d670, |e, _| ret(e.mem.alloc(8)));
-            e.register_double(0x00b3_e6c0, |_, a| ret(a[0]));
             let mut tags = [
                 8000,
                 9000,
@@ -748,6 +755,7 @@ fn load_tree_from_memory() {
         },
     )
     .local_at(PARSE_HEADER, 1, 0x1c)
+    .local_at(0x00b0_ecf0, 4, 1)
     .local_at(FORMAT, 0, 0x1c)
     .run()
     .assert_same();
@@ -757,10 +765,12 @@ fn load_tree_from_memory() {
 fn construct_file_access() {
     Diff::new(entry!(0x00b0_6090, speedtreert::construct_file_access(Ptr, u32, i32) -> Ptr))
         .speedtree()
-        .inputs(&[Input::Of(&[0, 3, u32::MAX]), Input::Flag])
+        .inputs(&[Input::Of(&[0, 3, u32::MAX])])
+        .local_at(0x00b0_ecf0, 4, 1)
+        .expect_stops(|c| c.word(0) == u32::MAX)
         .setup(|e, c| {
             world(e);
-            file_access(e, (c.word(1) != 0).then_some(1));
+            file_access(e);
             let out = block(e, 0x1c, &[99]);
             let data = block(e, 4, &[0xba12_3400]);
             vec![out, data, c.word(0)]
@@ -791,7 +801,7 @@ fn destruct_file_access() {
         .speedtree()
         .setup(|e, _| {
             world(e);
-            file_access(e, None);
+            file_access(e);
             let access = e.mem.alloc(0x1c);
             let data = e.mem.alloc(4);
             vector(e, access + 4, data, 4);
@@ -1250,8 +1260,7 @@ fn set_wind_strength() {
 }
 
 fn matrices(e: &mut Engine, table: u32, mode: u32) {
-    stubs(e, &[0x00b3_ccb0, 0x00b3_ccd0]);
-    let data = e.mem.alloc(0x80);
+    let data = block(e, 0x80, &[HALF; 32]);
     e.mem.set_u32(table + 4, data);
     e.mem.set_u16(table, 2);
     if mode == 2 {
@@ -1289,6 +1298,7 @@ fn resize_wind_matrices() {
     ))
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 2]), Input::Of(&[0, 2, 3, 0x1234_0002])])
+    .expect_stops(|c| c.word(0) == 2 && c.word(1) == 3)
     .setup(|e, c| {
         world(e);
         let table = e.mem.alloc(8);
@@ -1546,7 +1556,9 @@ fn delete_branch_geometry() {
         if mode == 4 {
             e.set(t, Tree::m_pEngine, Ptr::NULL);
         }
-        stub(e, 0x00b2_e9c0, 0);
+        if !geom.is_null() {
+            e.call(0x00b2_e810, &args![geom, 0, 1]);
+        }
         vec![]
     })
     .run()

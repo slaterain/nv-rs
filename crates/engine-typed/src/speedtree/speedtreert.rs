@@ -5,7 +5,10 @@
 use std::cell::Cell;
 
 use super::branch::copy_float;
-use super::{geometry, indexedgeometry, run_00b0eca0, run_00b32410, tree_file, FAMILY};
+use super::{
+    basic_vectors, extents, geometry, geometry_storage, indexedgeometry, run_00b0eca0,
+    run_00b32410, tree_file, FAMILY,
+};
 use crate::{crt, forms, image, scene};
 use engine_core::cxx_exception::{caught_as, try_catch, Thrown, STD_EXCEPTION_NAME};
 use engine_core::ptr::{Field, Ptr};
@@ -481,13 +484,21 @@ pub fn compute(e: &mut Engine, this: Ptr<CSpeedTreeRT>, matrix: Ptr, seed: u32, 
             }
             if flag {
                 let geometry = e.get(this, CSpeedTreeRT::m_pBranchGeometry);
-                e.call(0x00b2_ed70, &args![geometry, 0u32]);
+                typed_call!(
+                    FAMILY,
+                    0x00b2_ed70,
+                    geometry_storage::join_strips(e, geometry.cast(), 0u8)
+                );
                 let geometry = e.get(this, CSpeedTreeRT::m_pFrondGeometry);
-                e.call(0x00b2_ed70, &args![geometry, 0u32]);
+                typed_call!(
+                    FAMILY,
+                    0x00b2_ed70,
+                    geometry_storage::join_strips(e, geometry.cast(), 0u8)
+                );
             }
             if !matrix.is_null() {
                 e.with_stack(0x40, |e, local| {
-                    e.call(0x00b3_ccb0, &args![local]);
+                    typed_call!(FAMILY, 0x00b3_ccb0, extents::construct_matrix(e, local));
                     typed_call!(
                         crt::FAMILY,
                         0x00ec_44d0,
@@ -519,13 +530,21 @@ pub fn compute(e: &mut Engine, this: Ptr<CSpeedTreeRT>, matrix: Ptr, seed: u32, 
             }
             // The two extents: the minimum at `+0`, the maximum at `+0x18`, 0x18 bytes each.
             e.with_stack(0x30, |e, extents| {
-                e.call(0x00b3_c930, &args![extents]);
+                typed_call!(FAMILY, 0x00b3_c930, extents::construct_box(e, extents));
                 let geometry = e.get(this, CSpeedTreeRT::m_pBranchGeometry);
-                e.call(0x00b2_fa30, &args![geometry, extents]);
+                typed_call!(
+                    FAMILY,
+                    0x00b2_fa30,
+                    geometry_storage::compute_extents(e, geometry.cast(), extents)
+                );
                 let leaf_geometry = e.get(this, CSpeedTreeRT::m_pLeafGeometry);
                 e.call(0x00b2_7910, &args![leaf_geometry, extents]);
                 let geometry = e.get(this, CSpeedTreeRT::m_pFrondGeometry);
-                e.call(0x00b2_fa30, &args![geometry, extents]);
+                typed_call!(
+                    FAMILY,
+                    0x00b2_fa30,
+                    geometry_storage::compute_extents(e, geometry.cast(), extents)
+                );
                 let sizes = e.get(this, CSpeedTreeRT::m_pTreeSizes);
                 typed_call!(
                     crt::FAMILY,
@@ -1118,7 +1137,11 @@ pub fn load_tree_from_memory(e: &mut Engine, this: Ptr<CSpeedTreeRT>, data: u32,
 pub fn construct_file_access(e: &mut Engine, this: Ptr, data: u32, size: i32) -> Ptr {
     e.mem.set_u32(this.addr(), 0);
     e.call(0x0065_7b50, &args![this.addr() + 4]);
-    e.call(0x00b0_e200, &args![this.addr() + 4, size, 0u32]);
+    typed_call!(
+        FAMILY,
+        0x00b0_e200,
+        basic_vectors::resize_bytes(e, Ptr::new(this.addr() + 4), size as u32, 0u8)
+    );
     let vector = this.addr() + 4;
     let mut index = 0i32;
     while index < size {
@@ -1629,14 +1652,18 @@ pub fn resize_wind_matrices(e: &mut Engine, this: Ptr, count: u16) {
         if block != 0 {
             for index in 0..u32::from(count) {
                 let element = block.wrapping_add(index * 0x40);
-                e.call(0x00b3_ccb0, &args![element]);
+                typed_call!(
+                    FAMILY,
+                    0x00b3_ccb0,
+                    extents::construct_matrix(e, Ptr::new(element))
+                );
             }
         }
         e.mem.set_u32(base + 4, block);
     }
     for index in 0..u32::from(count) {
         let element = e.mem.u32(base + 4).wrapping_add(index * 0x40);
-        e.call(0x00b3_ccd0, &args![element]);
+        typed_call!(FAMILY, 0x00b3_ccd0, extents::identity(e, Ptr::new(element)));
     }
 }
 
@@ -1804,7 +1831,11 @@ pub fn delete_branch_geometry(e: &mut Engine, this: Ptr<CSpeedTreeRT>) {
             if e.mem.u32(count.addr()) == 1 {
                 let geometry = e.get(this, CSpeedTreeRT::m_pBranchGeometry);
                 if !geometry.is_null() {
-                    e.call(0x00b2_e9c0, &args![geometry]);
+                    typed_call!(
+                        FAMILY,
+                        0x00b2_e9c0,
+                        geometry_storage::destruct(e, geometry.cast())
+                    );
                     e.call(DEALLOCATE, &args![MEMORY_MANAGER, geometry]);
                 }
                 e.set(this, CSpeedTreeRT::m_pBranchGeometry, Ptr::NULL);

@@ -125,8 +125,34 @@ fn world(e: &mut Engine) {
         ret(0)
     });
     e.register(0x00ec_7894, |_, _| panic!("fixture C++ throw"));
+    e.register(0x00ec_78e0, |_, a| ret(a[0]));
     e.register(0x00ec_78f1, |_, a| ret(a[0]));
-    e.register(0x00b0_9480, |_, a| ret(a[0]));
+    e.mem.set_cstr(0x010a_51e8, b" [");
+    e.map(0x0106_3000, 0x1000);
+    e.mem.set_cstr(0x0106_3e18, b"]");
+    for (address, rhs_is_string) in [(0x00ad_4210, false), (0x00ad_42e0, true)] {
+        e.register(address, move |e, a| {
+            let string_text = |e: &Engine, string| {
+                if e.mem.u32(string + 0x18) < 16 {
+                    string + 4
+                } else {
+                    e.mem.u32(string + 4)
+                }
+            };
+            let mut bytes = e.mem.cstr(string_text(e, a[1]));
+            let rhs = if rhs_is_string {
+                string_text(e, a[2])
+            } else {
+                a[2]
+            };
+            bytes.extend(e.mem.cstr(rhs));
+            let len = u32::try_from(bytes.len()).unwrap();
+            assert!(len < 16);
+            e.mem.set_cstr(a[0] + 4, &bytes);
+            words(e, a[0] + 0x14, &[len, 15]);
+            ret(a[0])
+        });
+    }
     e.register(0x00b3_ee40, |e, a| {
         words(e, a[1] + 4, &[0x006b_616f, 0, 0, 0, 3, 15]);
         ret(a[1])

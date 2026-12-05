@@ -45,7 +45,11 @@ pub fn delete_frond_geometry(e: &mut Engine, this: Ptr<CSpeedTreeRT>) {
             if e.mem.u32(count.addr()) == 1 {
                 let geometry = e.get(this, CSpeedTreeRT::m_pFrondGeometry);
                 if !geometry.is_null() {
-                    e.call(0x00b2_e9c0, &args![geometry]);
+                    typed_call!(
+                        FAMILY,
+                        0x00b2_e9c0,
+                        geometry_storage::destruct(e, geometry.cast())
+                    );
                     e.call(DEALLOCATE, &args![MEMORY_MANAGER, geometry]);
                 }
                 e.set(this, CSpeedTreeRT::m_pFrondGeometry, Ptr::NULL);

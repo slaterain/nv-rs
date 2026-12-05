@@ -1,13 +1,12 @@
 //! Branch-level parameters: default values, owned spline curves, setters and tagged file parsing.
 
-use super::{spline, FAMILY};
+use super::{spline, tree_file, FAMILY};
 use engine_core::ptr::{Field, Ptr};
 use engine_core::typed_call;
 use engine_core::x87::x87_quiet;
 use engine_core::{args, Engine};
 
 use super::branch::{OPERATOR_DELETE, OPERATOR_NEW};
-const PARSE_ERROR_FROM_STRING: u32 = 0x00b0_9480;
 const CXX_THROW_EXCEPTION: u32 = 0x00ec_7894;
 const SPLINE_CONSTRUCTOR: u32 = 0x00b3_7590;
 const PARSE_INT: u32 = 0x00b3_ed80;
@@ -273,7 +272,11 @@ fn throw_malformed(e: &mut Engine, message: u32) -> ! {
             crate::forms::debug_string::construct_from_text(e, text.addr(), message)
         );
         e.with_stack(0x28, |e, exception| {
-            e.call(PARSE_ERROR_FROM_STRING, &args![exception, text, 0u32]);
+            typed_call!(
+                FAMILY,
+                0x00b0_9480,
+                tree_file::construct_parse_error(e, exception, text, 0)
+            );
             e.call(CXX_THROW_EXCEPTION, &args![exception, PARSE_THROW_INFO]);
         });
     });

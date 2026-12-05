@@ -3,7 +3,7 @@
 //! Arithmetic uses the x87 helpers at the running thread's precision (24 bits on main, 53 on
 //! loaders), including the wide exponent, double rounding at float stores and NaN payload choice.
 
-use super::FAMILY;
+use super::{geometry, tree_file, FAMILY};
 use engine_core::ptr::{Inline, Ptr};
 use engine_core::typed_call;
 use engine_core::x87::{
@@ -14,13 +14,11 @@ use engine_core::{args, Engine};
 const OPERATOR_NEW: u32 = 0x0040_1000;
 const OPERATOR_DELETE: u32 = 0x0040_1030;
 const CXX_THROW_EXCEPTION: u32 = 0x00ec_7894;
-const PARSE_ERROR_FROM_STRING: u32 = 0x00b0_9480;
 const INVALID_PARAMETER: u32 = 0x00ec_7c56;
 const COS: u32 = 0x00ec_9f30;
 const CAMERA_CONSTRUCTOR: u32 = 0x00b3_f030;
 const CAMERA_DESTRUCTOR: u32 = 0x00b3_f0a0;
 const CAMERA_ASSIGN: u32 = 0x00b3_f0c0;
-const VEC3_SCALE_COPY: u32 = 0x00b0_cff0;
 const VEC3_SCALE_IN_PLACE: u32 = 0x00b2_8440;
 const PARSE_INT: u32 = 0x00b3_ed80;
 const PARSE_WORD: u32 = 0x00b3_ede0;
@@ -192,12 +190,11 @@ pub fn adjust_static_lighting(
             x87_m32(weight.to_bits()),
         )));
         let color_ptr = typed_call!(FAMILY, 0x00b4_0430, get_color(e, this, Ptr::new(color)));
-        let scaled_ptr = e
-            .call(
-                VEC3_SCALE_COPY,
-                &args![color_ptr, scaled, x87_quiet(factor)],
-            )
-            .ptr::<()>();
+        let scaled_ptr = typed_call!(
+            FAMILY,
+            0x00b0_cff0,
+            geometry::scale_vec3(e, color_ptr, Ptr::new(scaled), x87_quiet(factor))
+        );
         typed_call!(FAMILY, 0x00b4_04c0, set_color(e, this, scaled_ptr, 1));
     });
 }
@@ -430,7 +427,11 @@ fn parse_in_frame(e: &mut Engine, file: Ptr<CTreeFileAccess>, frame: u32) -> Ptr
                     0x0044_a4c0,
                     crate::forms::debug_string::construct_from_text(e, text, MESSAGE_MALFORMED)
                 );
-                e.call(PARSE_ERROR_FROM_STRING, &args![exception, text, 0u32]);
+                typed_call!(
+                    FAMILY,
+                    0x00b0_9480,
+                    tree_file::construct_parse_error(e, Ptr::new(exception), Ptr::new(text), 0)
+                );
                 e.call(CXX_THROW_EXCEPTION, &args![exception, MALFORMED_THROW_INFO]);
                 unreachable!("__CxxThrowException does not return (00ec7894)")
             }
