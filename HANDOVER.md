@@ -273,9 +273,6 @@ small; none changes what a player sees.
 - #1369, `crates/engine-core/src/typed/diff.rs`: under `allow_nan_payloads`, words such as
   0x7fffffff (`i32::MAX`) still read as NaNs and hide the word below, in memory and call arguments
   as well as behind a stack word.
-- #1375, the same file: no test pins the 0xffff0000 boundary, and the doc of
-  `allow_nan_payloads` still says an integer that looks like a NaN is let through, which no longer
-  holds from 0xffff0000 up.
 - #1368, `crates/engine/tests/typed_speedtree_rt1.rs`: the `construct_instance` and `compute`
   tests leave some copied or read fields zero, so those fields are not pinned.
 - #1039, `crates/host/src/crash_fixes/mod.rs`: says each part is reached "on every path", but four
