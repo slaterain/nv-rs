@@ -268,10 +268,8 @@ pub fn reenable_collision_between_entity_pair(
     // The filter's base at +8 answers "enabled" through a result pointer (slot +4).
     let enabled = e.with_stack(8, |e, result| {
         let base = filter.wrapping_add(8);
-        let vtable = e.mem.u32(base);
-        let method = e.mem.u32(vtable + 4);
         let returned = e
-            .call(method, &args![base, result, collidable_a, collidable_b])
+            .vcall(base, 4, &args![result, collidable_a, collidable_b])
             .u32();
         e.mem.u8(returned) != 0
     });
