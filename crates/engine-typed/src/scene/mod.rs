@@ -303,6 +303,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0066_9fb0, trees::lod_forced() -> u8),
         entry!(0x0045_0f90, trees::set_app_culled(Ptr, u8)),
         entry!(0x0043_b370, trees::set_flag(Ptr, u8, u32)),
+        entry!(0x0066_6020, trees::model_map_base_drop(Ptr)),
         // SpeedTree: the position, the level of detail, the level counts, the geometry record.
         entry!(0x00b0_65e0, speedtree::set_position(Ptr, f32, f32, f32)),
         entry!(0x00b0_8480, speedtree::set_lod_level(Ptr, f32)),

@@ -40,7 +40,6 @@ const VTABLE_NAVMESH_ARRAY: u32 = 0x0101_59d4;
 const VTABLE_REFR_MAP: u32 = 0x0101_59e8;
 const VTABLE_BOUND_OBJECT_ARRAY: u32 = 0x0101_5a08;
 const VTABLE_REFR_MAP_BASE: u32 = 0x0101_5a1c;
-const VTABLE_TREE_MAP_BASE: u32 = 0x0106_64c4;
 
 /// The memory manager (`00401020` answers its address) and its reallocation (`thiscall(manager,
 /// block, size)`, overridable).
@@ -612,19 +611,7 @@ pub fn refr_map_drop(e: &mut Engine, this: u32) {
 /// `NiTMapBase<..., TESObjectREFR *, bool>`'s destructor body: its vtable, the map emptied
 /// (`00438af0`), the table (+8) freed (`00aa10f0`).
 pub fn refr_map_base_drop(e: &mut Engine, this: u32) {
-    map_base_drop(e, this, VTABLE_REFR_MAP_BASE);
-}
-
-// Typed from 00666020
-/// `NiTMapBase<..., TESObjectTREE *, ...>`'s destructor body (the tree model map): [`refr_map_base_drop`]'s
-/// steps with the vtable `010664c4`.
-pub fn tree_map_base_drop(e: &mut Engine, this: u32) {
-    map_base_drop(e, this, VTABLE_TREE_MAP_BASE);
-}
-
-#[inline]
-fn map_base_drop(e: &mut Engine, this: u32, vtable: u32) {
-    e.mem.set_u32(this, vtable);
+    e.mem.set_u32(this, VTABLE_REFR_MAP_BASE);
     e.call(MAP_REMOVE_ALL, &args![this]);
     let table = word(e, this, 8);
     e.call(TABLE_FREE, &args![table]);

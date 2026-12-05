@@ -5474,14 +5474,27 @@ fn havok_solve_constraints_rounding() {
 }
 
 /// The array code's callees by address: the capacity (the word at +8, low 30 bits), the elements'
-/// destruction, the element constructor, the allocator lookup (logs its stack byte and answers the
-/// router's allocator) and the allocator's free slot (0x10, `00ff3010`).
+/// destruction (logs its words and resets the size at +4, as `0062a14b` does), the element
+/// constructor (logs its words and copies the 16 bytes at its word to the element, as `004a3f2c`
+/// does), the allocator lookup (logs its stack byte and answers the router's allocator) and the
+/// allocator's free slot (0x10, `00ff3010`; answers a nonzero word).
 fn array_world(e: &mut Engine) {
     batch_world(e);
     e.register(0x00ec_44d0, words_slot);
     e.register(0x0062_a100, |e, a| ret(e.mem.u32(a[0] + 8) & 0x3fff_ffff));
-    e.register(0x0062_a120, words_slot);
-    e.register(0x004a_3f10, words_slot);
+    e.register(0x0062_a120, |e, a| {
+        words_slot(e, a);
+        e.mem.set_u32(a[0] + 4, 0);
+        ret(0)
+    });
+    e.register(0x004a_3f10, |e, a| {
+        words_slot(e, a);
+        for k in 0..4 {
+            let word = e.mem.u32(a[1] + 4 * k);
+            e.mem.set_u32(a[0] + 4 * k, word);
+        }
+        ret(0)
+    });
     e.register(0x004a_4840, |e, a| {
         let byte = u32::from(e.mem.u8(a[0]));
         log(e, 0x4a48, byte);
@@ -5491,25 +5504,33 @@ fn array_world(e: &mut Engine) {
     let allocator = e.mem.u32(LOG + 0x3f10);
     let vtable = e.mem.u32(allocator);
     e.mem.set_u32(vtable + 0x10, 0x00ff_3010);
-    e.register(0x00ff_3010, words_slot);
+    e.register(0x00ff_3010, |e, a| {
+        words_slot(e, a);
+        ret(0x7700_0001)
+    });
+}
+
+/// A 16-byte element value.
+fn element_value(e: &mut Engine) -> u32 {
+    block(
+        e,
+        0x10,
+        &[0xa1a1_0001, 0xa1a1_0002, 0xa1a1_0003, 0xa1a1_0004],
+    )
 }
 
 #[test]
 fn havok_array_append_element() {
     // Size, capacity (full when equal, an empty array full at 0), owned or not.
-    Diff::new(entry!(0x0066_d9e0, arrays::append_element(Ptr, u32, u32)))
+    Diff::new(entry!(0x0066_d9e0, arrays::append_element(Ptr, u32, u32) -> Ptr))
         .hk()
-        .inputs(&[
-            Input::Of(&[0, 3]),
-            Input::Of(&[0, 3]),
-            Input::Of(&[0, 1]),
-            Input::Of(&[0x77]),
-        ])
+        .inputs(&[Input::Of(&[0, 3]), Input::Of(&[0, 3]), Input::Of(&[0, 1])])
         .setup(|e, c| {
             array_world(e);
             let allocator = e.mem.u32(LOG + 0x3f10);
             let array = array(e, c.word(0), c.word(1), c.word(2) == 1);
-            vec![array, allocator, c.word(3)]
+            let value = element_value(e);
+            vec![array, allocator, value]
         })
         .run()
         .assert_same();
@@ -5523,15 +5544,12 @@ fn havok_array_construct_elements() {
         arrays::construct_elements(u32, i32, u32, u32)
     ))
     .hk()
-    .inputs(&[
-        Input::Of(&[0x4000]),
-        Input::Of(&[0, 1, 3, 0xffff_fffe]),
-        Input::Of(&[0x55]),
-        Input::Of(&[0, 9]),
-    ])
+    .inputs(&[Input::Of(&[0, 1, 3, 0xffff_fffe]), Input::Of(&[0, 9])])
     .setup(|e, c| {
         array_world(e);
-        vec![c.word(0), c.word(1), c.word(2), c.word(3)]
+        let first = block(e, 0x40, &[0x5555_5555; 16]);
+        let value = element_value(e);
+        vec![first, c.word(0), value, c.word(1)]
     })
     .run()
     .assert_same();
@@ -5557,7 +5575,6 @@ fn havok_array_release() {
     // Owned or not.
     Diff::new(entry!(0x0066_dae0, arrays::release(Ptr, u32)))
         .hk()
-        .translation_calls_plainly(&[0x0066_db70])
         .inputs(&[Input::Of(&[0, 1])])
         .setup(|e, c| {
             array_world(e);
@@ -5573,7 +5590,6 @@ fn havok_array_release() {
 fn havok_array_release_with_allocator() {
     Diff::new(entry!(0x0066_dab0, arrays::release_with_allocator(Ptr)))
         .hk()
-        .translation_calls_plainly(&[0x0066_dae0, 0x0066_db70])
         .inputs(&[Input::Of(&[0, 1])])
         .setup(|e, c| {
             array_world(e);

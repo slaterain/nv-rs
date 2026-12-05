@@ -22,8 +22,8 @@ const ELEMENT_SIZE: u32 = 0x10;
 /// Appends one 16-byte element to the array at `this` (data `+0`, size `+4`): when the size equals
 /// the capacity (`0062a100`) it grows the array first (`00c90940`), then constructs the element at
 /// `data + size * 16` from `value` ([`construct_elements`] with a count of 1) and increments the
-/// size.
-pub fn append_element(e: &mut Engine, this: Ptr, allocator: u32, value: u32) {
+/// size. Answers `this`.
+pub fn append_element(e: &mut Engine, this: Ptr, allocator: u32, value: u32) -> Ptr {
     let base = this.addr();
     let capacity = e.call(ARRAY_CAPACITY, &args![this]).u32();
     if e.mem.u32(base.wrapping_add(4)) == capacity {
@@ -41,6 +41,7 @@ pub fn append_element(e: &mut Engine, this: Ptr, allocator: u32, value: u32) {
     );
     let size = e.mem.u32(base.wrapping_add(4));
     e.mem.set_u32(base.wrapping_add(4), size.wrapping_add(1));
+    this
 }
 
 // Typed from 0066dab0
