@@ -24,7 +24,6 @@ const PARSE_STRING: u32 = 0x00b3_ee40;
 const PEEK_INT: u32 = 0x00b3_efe0;
 /// `00b06180`: reads a `bool` (one byte of the file's byte vector) from the tree file
 /// (`thiscall`, `AL`).
-const PARSE_BOOL: u32 = 0x00b0_6180;
 /// `std::basic_string<char>::compare` (two string pointers).
 const STRING_COMPARE: u32 = 0x00ac_9da0;
 /// `std::string::npos` as the exe reads it (`010173f0`).
@@ -714,7 +713,7 @@ pub fn parse_tree_info(e: &mut Engine, this: Ptr, file: Ptr) {
                     e.mem.set_f32(t + 0x40, value);
                 }
                 1 => {
-                    e.call(PARSE_BOOL, &args![file]);
+                    typed_call!(FAMILY, 0x00b0_6180, super::speedtreert::parse_bool(e, file));
                 }
                 2 => {
                     let value = parse_float(e, file);
@@ -1337,7 +1336,11 @@ pub fn parse_texture_controls(e: &mut Engine, this: Ptr, file: Ptr) {
             throw_parse_error(e, MESSAGE_MALFORMED_TEXTURES);
         }
         let slot = word_slot(e, t + 0x60, index);
-        let flag = e.call(PARSE_BOOL, &args![file]).u8();
+        let flag = u8::from(typed_call!(
+            FAMILY,
+            0x00b0_6180,
+            super::speedtreert::parse_bool(e, file)
+        ));
         let info = e.mem.u32(slot);
         e.mem.set_u8(info + 0x1E, flag);
         if parse_int(e, file) != 0x3a9b {
