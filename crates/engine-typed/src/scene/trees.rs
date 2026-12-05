@@ -14,9 +14,9 @@
 //!
 //! The SpeedTree side is [`super::speedtree`]. A node's virtual slots are answered in place when
 //! they hold `BSTreeNode`'s own bodies; any other goes through the vtable. `UpdateBSTreeNode` (slot
-//! +0x144, the falling leaves) and the leaf geometry (`00b0ad00`) stay calls by address; the leaf
-//! angle table (`00b08af0`) and the heap context scope the passes open (`00404eb0`, `00404ee0`) are
-//! this family's, called directly.
+//! +0x144, the falling leaves) stays a call by address. The leaf geometry (`00b0ad00`) uses a
+//! typed call into the SpeedTree family. The leaf angle table (`00b08af0`) and the heap context
+//! scope (`00404eb0`, `00404ee0`) use typed calls in the scene family.
 //!
 //! **Floats.** The timer is x87 arithmetic between stores, done through engine-core's x87 steps (each
 //! rounded to the running control word's precision); the alphas are chopped from the record's floats

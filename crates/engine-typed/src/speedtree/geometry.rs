@@ -1182,9 +1182,8 @@ fn blend_alpha(e: &mut Engine, t: u32, exponent: f32, alpha: f32) -> u32 {
 
 // Typed from 00b0cb10
 /// The leaf lod size factors: made on first use, one float per leaf
-/// level (`00b08710`) in a block of `levels * 4` bytes (a product that overflows becomes
-/// 0xFFFFFFFF) at `+0x2C`, entry `i` being `i * [this+0x24] + 1` (computed in a `double`, stored
-/// as a float). Returns the table.
+/// level (`00b08710`) in a block of `levels * 4` bytes at `+0x2C`. Entry `i` is
+/// `i * [this+0x24] + 1` (computed in a `double`, stored as a float). Returns the table.
 pub fn get_leaf_lod_size_adjustments(e: &mut Engine, this: Ptr<CSpeedTreeRT>) -> u32 {
     speedtree_try(e, NAME_GET_LEAF_LOD_SIZE_ADJUSTMENTS, |e| {
         if e.get(this, CSpeedTreeRT::m_pLeafLodSizeFactors).is_null() {
