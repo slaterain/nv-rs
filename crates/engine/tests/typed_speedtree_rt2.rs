@@ -464,6 +464,7 @@ fn embedded_texture_chunk() {
         e.mem.set_u8(FLIP_BILLBOARD_V, u8::from(scenario == 1));
         let access = match scenario {
             0 | 1 => {
+                e.mem.set_u8(tree + 0x6c, 1);
                 let mut data = Vec::new();
                 for tag in [10002u32, 10003, 10004] {
                     data.extend([tag, 2]);
@@ -562,6 +563,7 @@ fn collision_objects() {
         let objects = e.mem.u32(tree + 0x58);
         let shapes = vector(e, objects, 0x38, 0);
         words(e, shapes, &[2, 4, 6, 8, 10, 12, 14]);
+        words(e, shapes + 0x1c, &[1, 17, 19, 21, 23, 25, 27]);
         let out = e.mem.alloc(0x1c);
         let kind = match c.word(0) {
             0 => {
@@ -582,7 +584,11 @@ fn collision_objects() {
         } else {
             vec![
                 tree,
-                if c.word(0) == 2 { 2 } else { 0 },
+                match c.word(0) {
+                    2 => 2,
+                    4 => 1,
+                    _ => 0,
+                },
                 kind,
                 out + 4,
                 out + 0x10,
@@ -605,7 +611,7 @@ fn collision_objects() {
     ))
     .string_families()
     .family(&SPEEDTREE)
-    .inputs(&[Input::Of(SCENARIOS)])
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(move |e, c| setup(e, c, 0x00b0_a2a0))
     .run()
     .assert_same();
@@ -932,7 +938,7 @@ fn geometry_fixture(e: &mut Engine, c: &Case) -> (u32, u32) {
         ]
         .map(f32::to_bits),
     );
-    let out = e.mem.alloc(0x140);
+    let out = block(e, 0x140, &[0x6b6b_6b6b; 0x140 / 4]);
     (tree, out)
 }
 
@@ -1063,7 +1069,7 @@ fn billboard_records() {
             e.mem.set_f32(tree + 0x28, 1.0);
         }
         if c.word(0) == 12 {
-            e.mem.set_f32(current, 0.1);
+            e.mem.set_f32(current, 0.2);
         }
         if c.word(0) == 13 {
             e.mem.set_f32(current, -0.25);
@@ -1072,8 +1078,9 @@ fn billboard_records() {
             e.mem.set_u16(tree + 0x54, 1);
         }
         if c.word(0) == 15 {
-            // An azimuth beyond one turn gives a negative level before reversing it.
-            e.register(0x00ec_9760, |_, _| float(4.0 * std::f64::consts::PI));
+            // An azimuth beyond one turn makes the reversed level wrap more than once.
+            e.mem.set_u16(tree + 0x54, 2);
+            e.register(0x00ec_9760, |_, _| float(12.0 * std::f64::consts::PI));
         }
         if address == 0x00b0_c050 {
             vec![tree, out, if c.word(0) >= 8 { 0x20 } else { 0 }]
@@ -1121,6 +1128,15 @@ fn azimuth() {
         })
         .run()
         .assert_same();
+    // The subnormal product rounds to different words at 24 and 53 bits.
+    Diff::new(entry!(0x00b0_c470, geometry::azimuth(Ptr) -> f32))
+        .family(&SPEEDTREE)
+        .setup(|e, _| {
+            world(e);
+            vec![block(e, 12, &[1.0f32.to_bits(), 0x0001_0004, 0])]
+        })
+        .run()
+        .assert_same();
 }
 
 // A near-underflow product, different NaN payloads, and full-mantissa values.
@@ -1163,7 +1179,7 @@ fn transition_values() {
     .family(&SPEEDTREE)
     .family(&crt::CRT)
     .inputs(&[Input::Of(&[
-        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
     ])])
     .setup(|e, c| {
         world(e);
@@ -1187,6 +1203,7 @@ fn transition_values() {
             12 => (f32::from_bits(0x3f06_8321), 113, 0.2, 0.4, 113.0),
             13 => (0.5, 4, 1.0, 0.0, f32::from_bits(0x7f80_0123)),
             15 => (0.5, 4, 1.0, 0.0, -255.0),
+            16 => (0.625, 4, 0.125, 0.0, 100.0),
             _ => (-0.3, 4, 1.0, 0.2, 25.0),
         };
         let out = e.mem.alloc(16);
@@ -1252,11 +1269,16 @@ fn lod_size_adjustments() {
     .string_families()
     .family(&SPEEDTREE)
     .family(&scene::SCENE)
-    .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5])])
     .setup(|e, c| {
         world(e);
-        let tree = tree(e, if c.word(0) == 1 { 0 } else { 5 }, 0.0);
-        e.mem.set_u32(tree + 0x24, 0x3eaa_aaab);
+        let (levels, factor) = match c.word(0) {
+            1 => (0, 0x3eaa_aaab),
+            5 => (6, 0x3e80_0001),
+            _ => (5, 0x3eaa_aaab),
+        };
+        let tree = tree(e, levels, 0.0);
+        e.mem.set_u32(tree + 0x24, factor);
         if c.word(0) == 2 {
             let cached = block(e, 20, &[123, 456]);
             e.mem.set_u32(tree + 0x2c, cached);
@@ -1421,7 +1443,7 @@ fn texture_names() {
         if address == 0x00b0_d490 {
             vec![fronds, u32::from(c.word(0) >= 2)]
         } else {
-            vec![tree, e.mem.alloc(0x1c)]
+            vec![tree, block(e, 0x1c, &[0x6b6b_6b6b; 0x1c / 4])]
         }
     };
     Diff::new(entry!(
@@ -1521,6 +1543,7 @@ fn composite_map() {
         let tree = tree(e, 4, 0.0);
         let file = match c.word(0) {
             0 => {
+                e.mem.set_u8(tree + 0x6c, 1);
                 let mut data = 20003u32.to_le_bytes().to_vec();
                 data.push(1);
                 data.extend(20004u32.to_le_bytes());

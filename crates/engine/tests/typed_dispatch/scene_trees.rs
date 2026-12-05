@@ -768,7 +768,8 @@ fn model_update_world(e: &mut Engine, case: &Case) -> Vec<u32> {
     e.mem.set_u8(0x011f_8b78, u8::from(lod_case != 1));
     e.mem.set_u32(tree + 0x18, method);
     e.mem.set_f32(tree + 0x1c, radius);
-    e.mem.set_f32(tree + 0x24, exponent);
+    e.mem.set_f32(tree + 0x20, exponent);
+    e.mem.set_f32(tree + 0x24, 0.75);
     e.mem.set_f32(tree + 0x28, factor);
     e.mem.set_u8(tree + 0x44, alpha);
     let tree = if gate == 3 { 0 } else { tree };
@@ -911,6 +912,49 @@ fn trees_model_update_branch_alpha_byte() {
         .run()
         .assert_same();
     assert_eq!(reached.get(), 0xf);
+}
+
+#[test]
+fn trees_model_update_blends_two_leaf_levels() {
+    let reached = std::rc::Rc::new(std::cell::Cell::new([None; 2]));
+    let observed = reached.clone();
+    Diff::new(entry!(0x0066_9a10, trees::model_update(Ptr<_>, Ptr<_>)))
+        .trees(0x0066_9a10)
+        .family(&SPEEDTREE)
+        .ignore_calls(&[0x00b0_51e0])
+        .inputs(&[
+            Input::Of(&[0]),
+            Input::Of(&[0x0001_0101]),
+            Input::Of(&[0]),
+            Input::Of(&[0x0002_0002]),
+            Input::Of(&[0]),
+            Input::Of(&[0]),
+            Input::Of(&[1]),
+            Input::F32Swept(TWO),
+        ])
+        .float_sweep(0)
+        .setup(move |e, case| {
+            let args = model_update_world(e, case);
+            let node = args[1];
+            // Distance 5 is between the near and far distances, where the leaf levels blend.
+            words(e, node + 0x8c, &[6.0f32.to_bits(), TWO, HALF]);
+            let slot = 0x00ff_4c44;
+            set_slot(e, node, 0x138, slot);
+            let observed = observed.clone();
+            e.register_double(slot, move |_, a| {
+                assert_eq!(a[0], node);
+                assert!(a[2] < 255);
+                let mut alphas = observed.get();
+                alphas[usize::try_from(a[1]).unwrap()] = Some(a[2]);
+                observed.set(alphas);
+                ret(1)
+            });
+            args
+        })
+        .run()
+        .assert_same();
+    let [first, second] = reached.get().map(Option::unwrap);
+    assert_ne!(first, second);
 }
 
 // ---- SpeedTree ----

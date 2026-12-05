@@ -380,8 +380,8 @@ fn compute() {
             if mode >= 2 {
                 let embedded = e.mem.alloc(0x54);
                 let leaves = e.mem.alloc(0x40);
-                let fronds = e.mem.alloc(0x20);
-                words(e, embedded, &[2, leaves, 0, 0, 1, fronds]);
+                let fronds = e.mem.alloc(0x40);
+                words(e, embedded, &[2, leaves, 0, 0, 2, fronds]);
                 e.set(tree, Tree::m_pEmbeddedTexCoords, Ptr::new(embedded));
                 e.set(tree, Tree::m_bHorizontalBillboard, 1);
                 e.mem.set_u8(FROND_TEXTURE_FLAG, 0x43);
@@ -732,7 +732,8 @@ fn load_tree_from_memory() {
                 float_ret(floats.next().unwrap())
             });
             let data = e.mem.alloc(64);
-            e.mem.set_u8(data + 45, 1);
+            // The boolean follows 31 integer and 15 float reads.
+            e.mem.set_u8(data + 46, 1);
             e.set(
                 tree,
                 Tree::m_eLeafLodMethod,
