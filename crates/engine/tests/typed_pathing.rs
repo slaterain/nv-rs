@@ -11370,9 +11370,8 @@ fn any_element_contains() {
         .assert_same();
 }
 
-/// The stand-ins of the scrap heap allocators: the block is the one the setup put at `heap + 8`,
-/// the placement step answers it when its word at +0x30 is set, the record test answers the word at
-/// +0x38.
+/// The stand-ins of the scrap heap allocators: the block is the one the setup put at `heap + 8`
+/// and the placement step answers it.
 fn scrap_record_stubs(e: &mut Engine) {
     e.register(0x00aa_54a0, |e, a| {
         log(e, 0x54a0, a[1]);
@@ -11382,10 +11381,6 @@ fn scrap_record_stubs(e: &mut Engine) {
     e.register(0x006e_6da0, |e, a| {
         log(e, 0x6da0, a[0]);
         ret(a[1])
-    });
-    e.register(0x006b_f1d0, |e, a| {
-        log(e, 0xf1d0, a[1]);
-        ret(e.mem.u32(a[1] + 0x38))
     });
     e.register(0x0063_3c90, |e, a| {
         log(e, 0x3c90, a[0]);
@@ -11400,21 +11395,17 @@ fn scrap_record_stubs(e: &mut Engine) {
     });
 }
 
-/// An object whose scrap heap at +0xC hands out a 0x40-byte block of 0x5a bytes (null when `null`
-/// is set), its test word the case's.
-fn scrap_owner(e: &mut Engine, null: u32, test: u32) -> u32 {
-    stand_ins(e);
+/// A 0x40-byte block of 0x5a bytes for the scrap heap at `this + 0xC` to hand out (null when
+/// `null` is set).
+fn scrap_block(e: &mut Engine, this: u32, null: u32) {
     scrap_record_stubs(e);
     e.mem.set_u32(0x010a_2720, 0x40);
-    let this = e.mem.alloc(0x20);
     let block = e.mem.alloc(0x40);
     for i in 0..0x40 {
         e.mem.set_u8(block + i, 0x5a);
     }
-    e.mem.set_u32(block + 0x38, test);
     e.mem
         .set_u32(this + 0xc + 8, if null != 0 { 0 } else { block });
-    this
 }
 
 #[test]
@@ -11440,21 +11431,25 @@ fn obstacle_vertex_new() {
         .assert_same();
 }
 
+/// The vertex record of the cutter mesh's vertex 0 or 4, its flags at +3 and +4 unset (settled by the triangle
+/// list) or either set.
 #[test]
 fn vertex_alloc() {
     Diff::new(entry!(0x006b_f3c0, scrap_records::vertex_alloc(Ptr, u16, u8, u8, u8) -> Ptr))
         .common()
+        .reached()
         .plain(0x006b_f3c0)
         .inputs(&[
-            Input::Of(&[0, 1, 0xab]),
-            Input::Of(&[0x1234, 0xffff]),
+            Input::Of(&[0, 4]),
             Input::Of(&[0, 0xff]),
-            Input::Of(&[7]),
-            Input::Of(&[3]),
+            Input::Of(&[0, 1, 2]),
+            Input::Of(&[0, 1, 2]),
         ])
         .setup(|e, case| {
-            let this = scrap_owner(e, 0, case.word(0));
-            vec![this, case.word(1), case.word(2), case.word(3), case.word(4)]
+            let c = cutter(e, [0, 0, 0], 0, [0; 4], LISTS[case.word(3) as usize]);
+            scrap_block(e, c.this, 0);
+            let (flag_3, flag_4) = [(0, 0), (7, 0), (0, 3)][case.word(2) as usize];
+            vec![c.this, case.word(0), case.word(1), flag_3, flag_4]
         })
         .run()
         .assert_same();
@@ -11495,7 +11490,9 @@ fn edge_alloc() {
             Input::Of(&[5]),
         ])
         .setup(|e, case| {
-            let this = scrap_owner(e, case.word(0), 0);
+            stand_ins(e);
+            let this = e.mem.alloc(0x20);
+            scrap_block(e, this, case.word(0));
             vec![this, case.word(1), case.word(2), case.word(3)]
         })
         .run()
