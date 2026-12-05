@@ -19,6 +19,10 @@ use engine_typed::dispatch::{self, math, refs, scene};
 use engine_typed::particles;
 use engine_typed::scene::passes;
 
+// Batch 11 of the scene lane: the set-up's, the culling walk's and the scene update's small by-address
+// callees.
+#[path = "typed_dispatch/scene_frame.rs"]
+mod scene_frame;
 // Batch 10 of the scene lane: the maths, the shared helpers, `GetExtraData` and SpeedTree's leaves.
 #[path = "typed_dispatch/scene_helpers.rs"]
 mod scene_helpers;
@@ -107,9 +111,12 @@ fn stand_ins(e: &mut Engine) {
         0x011e_0000,
         0x011f_4000,
         0x011f_6000,
+        0x0126_7000,
     ] {
         e.map(page, 0x1000);
     }
+    // The shared zero vector `00458b20` hands out (`01267e30`), marked so a read of it shows.
+    words(e, 0x0126_7e30, &[0x1111_0001, 0x1111_0002, 0x1111_0003, 0]);
     e.mem.set_u64(0x0101_7cf8, 0.001f64.to_bits());
     e.mem.set_u64(0x0102_41b0, f64::from(f32::MIN).to_bits());
     e.mem.set_u64(0x0102_0998, 5.0f64.to_bits());
@@ -163,13 +170,6 @@ fn stand_ins(e: &mut Engine) {
     e.register(0x00ec_6054, |_, a| {
         ret_f(f64::from_bits(u64::from(a[0]) | u64::from(a[1]) << 32).sqrt())
     });
-    // The list walk: the node at the position, the position moved on.
-    e.register(0x0057_cbe0, |e, a| {
-        let node = e.mem.u32(a[1]);
-        e.mem.set_u32(a[1], e.mem.u32(node + 4));
-        log(e, 0xcbe0, node);
-        ret(node)
-    });
     // The frustum: its constructor, its set-up from a camera, the camera's stamp.
     e.register(0x0045_c620, |e, a| {
         log(e, 0xc620, a[0]);
@@ -188,7 +188,6 @@ fn stand_ins(e: &mut Engine) {
         }
         ret(0)
     });
-    e.register(0x0082_5c00, |e, a| ret(e.mem.u32(a[0] + 4)));
     // The inventory: a reference's container, a container's count, an extra list's reference.
     e.register(0x0055_d310, |e, a| ret(e.mem.u32(a[0] + 0x20)));
     e.register(
@@ -197,16 +196,14 @@ fn stand_ins(e: &mut Engine) {
     );
     e.register(0x0041_c8d0, |e, a| ret(e.mem.u32(a[0] + 8)));
     e.register(0x0071_7e50, |e, a| ret(e.mem.u32(a[0] + 0x10)));
-    // An actor's water height, parent cell, the cell's water and the actor's height.
+    // An actor's water height, parent cell and height (the cell's water bit is read at +0x24).
     e.register(0x0057_b0a0, |e, a| {
         ret_f(f64::from(f32::from_bits(e.mem.u32(a[0] + 0x150))))
     });
     e.register(0x008d_6f30, |e, a| ret(e.mem.u32(a[0] + 0x40)));
-    e.register(0x0045_18e0, |e, a| ret(e.mem.u32(a[0]) | 0x100));
     e.register(0x0088_53a0, |e, a| {
         ret_f(f64::from(f32::from_bits(e.mem.u32(a[0] + 0x154))))
     });
-    e.register(0x0045_8b20, |_, _| ret(0x011f_426c));
     e.register(0x00fd_f428, |e, a| {
         log(e, 0x6dda, e.mem.u32(a[2] + 0x30));
         ret(a[0])
@@ -289,6 +286,20 @@ fn list(e: &mut Engine, items: &[u32]) -> u32 {
     next
 }
 
+/// A `NiTList` of `items` (a node is next, previous, item, as the list step `0057cbe0` reads it), the
+/// node of the first.
+fn tlist(e: &mut Engine, items: &[u32]) -> u32 {
+    let mut next = 0;
+    for &item in items.iter().rev() {
+        let node = block(e, 12, &[next, 0, item]);
+        if next != 0 {
+            e.mem.set_u32(next + 4, node);
+        }
+        next = node;
+    }
+    next
+}
+
 /// A node (0xd0 bytes, room for the billboard and fade nodes' fields and a reference at +0xcc) with flags, `children` children (one of them null) with bounds whose radius
 /// comes from `radius`, two controllers and a property list with one property with controllers.
 fn node(e: &mut Engine, flags: u32, children: u32, radius: u32) -> u32 {
@@ -304,7 +315,7 @@ fn node(e: &mut Engine, flags: u32, children: u32, radius: u32) -> u32 {
     let pc = object(e, 0x40);
     e.mem.set_u32(property + 0xc, pc);
     let other = object(e, 0x40);
-    let props = list(e, &[property, other, 0]);
+    let props = tlist(e, &[property, other, 0]);
     e.mem.set_u32(n + 0x24, props);
     let base = e.mem.alloc(4 * children.max(1));
     for i in 0..children {
@@ -1575,7 +1586,7 @@ fn esize() {
 fn camera(e: &mut Engine, case: &Case) -> u32 {
     let c = block(e, 0x10, &[0, case.f32(0).to_bits()]);
     let owner = 0x011f_6394;
-    e.mem.set_u32(owner + 4, 5);
+    e.mem.set_u32(owner + 0x14, 5);
     e.mem.set_u32(0x011c_6394, case.word(1));
     if case.word(1) & 1 != 0 {
         e.mem
@@ -2051,7 +2062,11 @@ fn actor(e: &mut Engine, case: &Case) -> u32 {
     e.mem.set_u32(a + 0x150, bits(case, 1));
     e.mem.set_u32(a + 0x154, bits(case, 2));
     words(e, a + 0x30, &[ONE, TWO, bits(case, 3)]);
-    let cell = block(e, 4, &[case.word(4)]);
+    // The cell's flag byte at +0x24: the water bit (2) only for word 1; the other bits
+    // are set too (0xfd without water), so only the water bit may count.
+    let cell = e.mem.alloc(0x28);
+    e.mem
+        .set_u8(cell + 0x24, if case.word(4) == 1 { 0x03 } else { 0xfd });
     e.mem
         .set_u32(a + 0x40, if case.word(4) == 2 { 0 } else { cell });
     e.mem.set_u32(a + 0x108, case.word(5));
@@ -3090,10 +3105,6 @@ fn queue_world(e: &mut Engine) {
     e.register(AS_SELF, |e, a| {
         log(e, 0x1f00, a[0]);
         ret(a[0])
-    });
-    e.register(0x004a_4460, |e, a| {
-        let empty = e.mem.u32(a[0]) == 0 && e.mem.u32(a[0] + 4) == 0;
-        ret(u32::from(empty))
     });
     e.register(0x004e_e8a0, |e, a| {
         log(e, 0xe8a0, e.mem.u32(a[0]));

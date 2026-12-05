@@ -594,7 +594,7 @@ fn render_mask(e: &mut Engine, this: u32, ebp: u32) {
     let light = pointer_get(e, at(ebp, POINTER_F));
     fn_004bc280(e, Ptr::new(light), Ptr::new(LIGHT_COLOUR));
     let light = pointer_get(e, at(ebp, POINTER_F));
-    fn_004bc2e0(e, Ptr::new(light), Ptr::new(LIGHT_COLOUR));
+    e.call(0x004b_c2e0, &args![light, LIGHT_COLOUR]);
     let root = pointer_get(e, at(ebp, POINTER_A));
     let light = pointer_get(e, at(ebp, POINTER_F));
     e.call(ATTACH_AFFECTED_NODE, &args![light, root]);
@@ -720,7 +720,7 @@ pub fn fn_004bc240(e: &mut Engine, this: Ptr) -> u32 {
 /// change counter (`004bc2c0`). `__thiscall`, one stack word.
 pub fn fn_004bc280(e: &mut Engine, this: Ptr, colour: Ptr) {
     copy_words(e, this.addr() + 0xc8, colour.addr(), 3);
-    fn_004bc2c0(e, this);
+    e.call(0x004b_c2c0, &args![this]);
 }
 
 // Translated from 004bc2c0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -736,7 +736,7 @@ pub fn fn_004bc2c0(e: &mut Engine, this: Ptr) {
 /// change counter (`004bc2c0`). `__thiscall`, one stack word.
 pub fn fn_004bc2e0(e: &mut Engine, this: Ptr, colour: Ptr) {
     copy_words(e, this.addr() + 0xd4, colour.addr(), 3);
-    fn_004bc2c0(e, this);
+    e.call(0x004b_c2c0, &args![this]);
 }
 
 /// This unit's translated functions, by exe address.

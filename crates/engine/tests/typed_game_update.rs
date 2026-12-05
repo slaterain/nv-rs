@@ -17,8 +17,8 @@ use engine_core::extend::controls_alt;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
 use engine_typed::game_update::{
-    self, aim, cells, controls, frame, image_space, player, player_steps, readers, script_blocks,
-    scripts,
+    self, aim, cell_frame, cells, changes, controls, frame, image_space, player, player_steps,
+    readers, script_blocks, scripts,
 };
 
 /// Knobs and the stand-ins' hashes.
@@ -343,7 +343,6 @@ fn world(e: &mut Engine) {
         0x0049_eea0,
         0x0056_8bb0,
         0x0057_5690,
-        0x0055_1890,
         0x0044_1130,
         0x00ad_8f20,
         0x00ad_8b60,
@@ -416,7 +415,10 @@ fn world(e: &mut Engine) {
     e.register(0x0043_8220, |_, _| ret(0x77));
     e.register(0x00a5_9d30, |_, a| ret(a[0].wrapping_add(a[1])));
     // The vtables: every slot logs its object and words into the hash; the ones that answer read the object.
-    slots!(e, 0x18, 0x48, 0x4c, 0xc0, 0xc4, 0xfc, 0x100, 0x140, 0x1d0, 0x1e0, 0x1f4, 0x21c, 0x22c);
+    slots!(
+        e, 0x18, 0x48, 0x4c, 0xa8, 0xc0, 0xc4, 0xfc, 0x100, 0x140, 0x1d0, 0x1e0, 0x1f4, 0x21c,
+        0x22c
+    );
     for s in (0..0x240).step_by(4) {
         for vtable in [VTABLE_REFERENCE, VTABLE_ACTOR, VTABLE_OBJECT] {
             e.mem.set_u32(vtable + s, SLOT_FN + s);
@@ -1024,6 +1026,8 @@ fn game_update_grid_passes() {
         .assert_same();
     Diff::new(entry!(0x004b_a9a0, cells::grid_managed_nodes(u32, f32)))
         .common()
+        .goes_by_address(CF_OTHER)
+        .ignore_calls(CF_IN_PLACE)
         .translation_calls_plainly(GRID_GET)
         .inputs(&[
             Input::Of(&[0xff, 0xe4, 0x10]),
@@ -1034,8 +1038,25 @@ fn game_update_grid_passes() {
             Input::Of(&[0x3e80_0000, 0x7f80_0001]),
         ])
         .setup(|e, case| {
-            let (g, _) = cells_scene(e, case.word(0), case.word(1));
+            let (g, cs) = cells_scene(e, case.word(0), case.word(1));
+            // The cells' update (`00551890`, run in full) reads the base form's type of every
+            // animated reference whose node it may update, as the exe does: the baseless one gets
+            // a plain base here.
+            for c in cs.into_iter().filter(|&c| c != 0) {
+                let data = e.mem.u32(c + 0xc4);
+                let mut node = if data == 0 { 0 } else { e.mem.u32(data + 0xc) };
+                while node != 0 {
+                    let r = e.mem.u32(node + 4);
+                    if r != 0 && e.mem.u32(r + 0x20) == 0 {
+                        let base = form(e, 0x30);
+                        e.mem.set_u32(r + 0x20, base);
+                    }
+                    node = e.mem.u32(node);
+                }
+            }
             e.mem.set_u8(0x011c_642c, case.word(2) as u8);
+            // The cells' update asks whether it runs on a special thread (`008c7aa0`): no.
+            e.register(0x008c_7aa0, |_, _| ret(0));
             if case.word(3) != 0 {
                 let world_object = e.mem.alloc(0x40);
                 e.mem.set_u32(world_object, VTABLE_OBJECT);
@@ -1229,11 +1250,11 @@ fn game_update_quadrant_marking() {
 #[test]
 fn game_update_registrations() {
     let funcs = (game_update::GAME_UPDATE.funcs)();
-    assert_eq!(funcs.len(), 195);
+    assert_eq!(funcs.len(), 226);
     let mut addrs: Vec<u32> = funcs.iter().map(|(a, _)| *a).collect();
     addrs.sort_unstable();
     addrs.dedup();
-    assert_eq!(addrs.len(), 195);
+    assert_eq!(addrs.len(), 226);
     // The script pass (`00455490`) is in `overridable.tsv` (a script or frame function may replace
     // it): every caller goes by address and no family registers it.
     assert!(!addrs.contains(&0x0045_5490));
@@ -4684,6 +4705,8 @@ fn game_update_direct_bodies_are_not_wrapped() {
         PW_OTHER,
         SB_IN_PLACE,
         SB_OTHER,
+        CF_IN_PLACE,
+        CF_OTHER,
         &[0x007f_df30, 0x0093_e860, 0x0043_fcd0][..],
     ] {
         direct.extend_from_slice(list);
@@ -4717,6 +4740,7 @@ fn game_update_direct_bodies_are_not_wrapped() {
     // the family's kept ones, whose typed code calls `e.site` at the same point (typed_interface's
     // KEPT list). The body holding a seam is the translated function that starts nearest below it.
     const KEPT: &[u32] = &[
+        0x0055_18a5,
         0x0086_fe75,
         0x0094_0998,
         0x0094_3279,
@@ -6437,4 +6461,1081 @@ fn game_update_script_block_tests_reach_their_arms() {
     );
     let all = (SEEN_FOUND_ADDED << 1) - 1;
     assert_eq!(seen, all, "stand-ins never reached: {:#x}", all & !seen);
+}
+
+// ---- The cells' per-frame update of their 3D, the references' animation step and the change
+// flags (cell_frame.rs, changes.rs).
+
+/// The cell update's and the animation step's world (see [`cf_world`]): the hash, the stand-ins'
+/// marks, the knobs, the nodes' update count, the cell, its loaded data and the data a node's
+/// update swaps in, the world space and its parent with their terrain managers, the Havok world,
+/// the nodes, the references, the forms, the light objects, the sky and `operator new`'s block for
+/// one, the sequences and their array, the controller manager and the controller, the save and
+/// load game, the change record and `operator new`'s block for one, the player, the large list's
+/// nodes, the vtable every object here shares and the names.
+const CF: u32 = 0x0305_0000;
+const CF_HASH: u32 = CF;
+const CF_SEEN: u32 = CF + 4;
+const CF_KNOBS: u32 = CF + 8;
+const CF_KNOBS_Q: u32 = CF + 0xc;
+const CF_CALLS: u32 = CF + 0x10;
+const CF_KNOBS_K: u32 = CF + 0x20;
+const CF_CELL: u32 = CF + 0x100;
+const CF_DATA: u32 = CF + 0x200;
+const CF_DATA2: u32 = CF + 0x240;
+const CF_WORLD: u32 = CF + 0x280;
+const CF_PARENT: u32 = CF + 0x300;
+const CF_MANAGER: u32 = CF + 0x380;
+const CF_MANAGER2: u32 = CF + 0x3c0;
+const CF_WATER: u32 = CF + 0x400;
+const CF_NODES: u32 = CF + 0x500;
+const CF_REFS: u32 = CF + 0x800;
+const CF_FORMS: u32 = CF + 0x1000;
+const CF_LIGHTS: u32 = CF + 0x1800;
+const CF_SKY: u32 = CF + 0x1c00;
+const CF_SKY_NEW: u32 = CF + 0x1e00;
+const CF_SEQS: u32 = CF + 0x2000;
+const CF_SEQ_ARRAY: u32 = CF + 0x2200;
+const CF_CONTROL: u32 = CF + 0x2240;
+const CF_CONTROLLER: u32 = CF + 0x22c0;
+const CF_SAVE: u32 = CF + 0x2300;
+const CF_RECORD: u32 = CF + 0x2600;
+const CF_NEW: u32 = CF + 0x2640;
+const CF_PLAYER: u32 = CF + 0x2700;
+const CF_LIST: u32 = CF + 0x3000;
+const CF_VT: u32 = CF + 0x3400;
+const CF_NAMES: u32 = CF + 0x3800;
+const CF_SHADOW: u32 = CF + 0x3f00;
+const CF_QUEUE: u32 = CF + 0x3f40;
+const CF_COLOR: u32 = CF + 0x3f80;
+const CF_FN: u32 = 0x00ff_b000;
+/// The reference the animation step runs on, and the form the change flags take.
+const CF_ANIM_REF: u32 = CF_REFS + 0x700;
+const CF_CHANGE_FORM: u32 = CF_FORMS + 0x700;
+/// A reference's words here: its emittance source (+0x60, `00421d20`'s answer), its light holder
+/// (+0x64: `00418250` answers its address, the word the light object), its 3D (+0x74, slot 0x1d0
+/// and `0043fcd0`), its animation (+0x78, slot 0x1e4), its last finished sequence (+0x7c).
+const CF_R_SOURCE: u32 = 0x60;
+const CF_R_LIGHT: u32 = 0x64;
+const CF_R_3D: u32 = 0x74;
+const CF_R_ANIMATION: u32 = 0x78;
+const CF_R_LAST: u32 = 0x7c;
+
+/// The one-instruction readers and the getters the typed code does in place that the translations
+/// call: the cell's state (`00450fd0`), the frame timer's seconds (`0084d030`), a light's packed
+/// colour (`005e3fc0`), a form's texture (`0059bb30`), the sky's float (`00644950`), the player's
+/// emittance source (`005454d0`), with the family's list.
+const CF_IN_PLACE: &[u32] = &[
+    0x0045_0fd0,
+    0x0084_d030,
+    0x005e_3fc0,
+    0x0059_bb30,
+    0x0064_4950,
+    0x0054_54d0,
+    0x0040_1170,
+    0x0043_d4d0,
+    0x0055_9450,
+    0x0044_0d80,
+    0x0044_0da0,
+    0x0044_ddc0,
+    0x007a_f430,
+    0x005d_43c0,
+    0x0084_e3a0,
+];
+
+/// The other families' functions the cell update, the animation step and the change flags reach:
+/// by address here, standing in.
+const CF_OTHER: &[u32] = &[
+    0x0045_37b0,
+    0x0080_41a0,
+    0x008c_7aa0,
+    0x0096_11e0,
+    0x0049_5d00,
+    0x004f_05a0,
+    0x0063_3c90,
+    0x00b5_d9f0,
+    0x0040_f6e0,
+    0x0040_fba0,
+    0x0040_fbf0,
+    0x0043_b230,
+    0x0043_fcd0,
+    0x0045_cec0,
+    0x004b_5fc0,
+    0x0047_c850,
+    0x0041_3f40,
+    0x0041_8250,
+    0x0041_b9a0,
+    0x0042_1d20,
+    0x0042_2850,
+    0x0042_28f0,
+    0x0048_39c0,
+    0x0087_7a30,
+    0x0045_0b80,
+    0x004b_9ba0,
+];
+
+/// The worlds' seeds: 40 worlds, each knob a bit field of `mix(seed)` (see [`cf_world`]).
+const CF_SEEDS: &[u32] = &[
+    1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26,
+    27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40,
+];
+
+/// The marks the stand-ins leave in [`CF_SEEN`] (the reach test reads them).
+const CS_WATER: u32 = 1;
+const CS_UPDATE: u32 = 1 << 1;
+const CS_LIGHTING: u32 = 1 << 2;
+const CS_PUSH: u32 = 1 << 3;
+const CS_PENDING: u32 = 1 << 4;
+const CS_SECOND: u32 = 1 << 5;
+const CS_FRUSTUM_NO: u32 = 1 << 6;
+const CS_SWAP: u32 = 1 << 7;
+const CS_SKY_COLOR: u32 = 1 << 8;
+const CS_SKY_NEW: u32 = 1 << 9;
+const CS_CAST: u32 = 1 << 10;
+const CS_LIGHT_STEP: u32 = 1 << 11;
+const CS_SOUNDS: u32 = 1 << 12;
+const CS_DOOR: u32 = 1 << 13;
+const CS_HAVOK: u32 = 1 << 14;
+const CS_MOTION_QUEUED: u32 = 1 << 15;
+const CS_MARKED: u32 = 1 << 16;
+const CS_ANIM_INIT: u32 = 1 << 17;
+const CS_ANIM_UPDATE: u32 = 1 << 18;
+const CS_VATS: u32 = 1 << 19;
+const CS_SET_LAST: u32 = 1 << 20;
+const CS_LOOKUP_NEW: u32 = 1 << 21;
+const CS_DYNAMIC: u32 = 1 << 22;
+
+/// Folds a stand-in's words into [`CF_HASH`] and leaves its mark.
+fn cf_fold(e: &mut Engine, tag: u32, seen: u32, words: &[u32]) {
+    fold(e, CF_HASH, tag, words);
+    let marks = e.mem.u32(CF_SEEN) | seen;
+    e.mem.set_u32(CF_SEEN, marks);
+}
+
+/// The knob `bits` wide at bit `at` of the world's first knob word (`r`).
+fn cf_knob(e: &Engine, at: u32, bits: u32) -> u32 {
+    (e.mem.u32(CF_KNOBS) >> at) & ((1 << bits) - 1)
+}
+
+/// A plain object here: the shared vtable first.
+fn cf_object(e: &mut Engine, at: u32) -> u32 {
+    e.mem.set_u32(at, CF_VT);
+    at
+}
+
+/// A reference here at `at` with a base form of `kind` (the form at the same row of the forms'
+/// second half), its 3D `node` (0 for none) and the cell as its parent.
+fn cf_reference(e: &mut Engine, at: u32, kind: u8, node: u32) -> u32 {
+    cf_object(e, at);
+    let base = at - CF_REFS + CF_FORMS + 0x80;
+    e.mem.set_u8(base + 4, kind);
+    e.mem.set_u32(at + 0x20, base);
+    e.mem.set_u32(at + 0x40, CF_CELL);
+    e.mem.set_u32(at + CF_R_3D, node);
+    at
+}
+
+/// The cell update's and the animation step's world for `seed`. The knobs, bit fields of
+/// `r = mix(seed)`: the cell interior (bit 0), its state (bits 1-2: 6, 6, 5, 0), the exterior
+/// world and the interior's Havok world (3), the update from a special thread (4, `008c7aa0`),
+/// the cell's node (5), its distant references' counts (6-7), the terrain update byte (8), a
+/// world space (9), fading to high detail (10), high detail shown (11), the fade percent (12-13:
+/// 0.25, 2.0, a signalling NaN, the limit itself), loaded data (14), a parent world space (15) and
+/// its use (16, `00586340`), the pass count setting (17-18), the task queue on (19), the nodes'
+/// updates asking for the follow-ups (20-21), a node's update swapping the cell's loaded data
+/// (22), the frustum test (23), the sky made already (24), the sky's `operator new` answering 0
+/// (25), a sky-lit form's own texture (26), the cast answering 0 (27), the player's emittance source
+/// (28), the references' own (29), a light object in the holders (30), the fade's factor (31: 0.5
+/// or 1.0). From `q = mix(r)`: the animated reference's knobs ([`cf_anim_reference`]); from a third
+/// word, the change flags' ([`cf_change_world`]).
+fn cf_world(e: &mut Engine, seed: u32) {
+    world(e);
+    e.map(CF, 0x4000);
+    for page in [
+        0x0101_2000u32,
+        0x0102_f000,
+        0x0118_b000,
+        0x0119_7000,
+        0x011a_9000,
+        0x011c_c000,
+        0x011d_5000,
+        0x011f_2000,
+    ] {
+        e.map(page, 0x1000);
+    }
+    let r = mix(seed);
+    let q = mix(r);
+    e.mem.set_u32(CF_KNOBS, r);
+    e.mem.set_u32(CF_KNOBS_Q, q);
+    let bit = |n: u32| r >> n & 1 != 0;
+    for s in (0..0x200).step_by(4) {
+        e.mem.set_u32(CF_VT + s, CF_FN + s);
+    }
+    cf_standins(e);
+    // The cell.
+    let c = CF_CELL;
+    e.mem.set_u8(c + 0x24, u8::from(bit(0)));
+    e.mem.set_u8(c + 0x26, [6, 6, 5, 0][(r >> 1 & 3) as usize]);
+    let counts: [(i16, i16); 4] = [(2, 3), (3, 3), (4, 1), (0, 0)];
+    let (refs, loaded) = counts[(r >> 6 & 3) as usize];
+    e.mem.set_i16(c + 0xa8, refs);
+    e.mem.set_i16(c + 0xaa, loaded);
+    e.mem.set_u8(c + 0xd2, u8::from(bit(8)));
+    e.mem.set_u32(c + 0xc0, if bit(9) { CF_WORLD } else { 0 });
+    e.mem.set_u8(c + 0xce, u8::from(bit(10)));
+    e.mem.set_u8(c + 0xd0, u8::from(bit(11)));
+    let factor = if bit(31) { 0.5f32 } else { 1.0 };
+    e.mem.set_f32(0x0118_b698, factor);
+    e.mem.set_f32(0x0118_b694, 0.75);
+    let percent = [
+        0x3e80_0000,
+        0x4000_0000,
+        0x7f80_0001,
+        (factor * 0.75).to_bits(),
+    ];
+    e.mem.set_u32(c + 0xc8, percent[(r >> 12 & 3) as usize]);
+    e.mem.set_u32(c + 0xc4, if bit(14) { CF_DATA } else { 0 });
+    if bit(3) {
+        cf_object(e, CF_WATER);
+        e.mem.set_u32(EXTERIOR_WORLD, CF_WATER);
+    }
+    // The nodes; the cell's node, child 4 of its 3D (`005497a0`'s stand-in answers +0x90).
+    let nodes: Vec<u32> = (0..8).map(|i| cf_object(e, CF_NODES + 0x40 * i)).collect();
+    if bit(5) {
+        e.mem.set_u32(c + 0x90, nodes[0]);
+    }
+    // The world spaces and their terrain managers.
+    e.mem.set_u32(CF_WORLD + 0x3c, CF_MANAGER);
+    e.mem.set_u32(CF_PARENT + 0x3c, CF_MANAGER2);
+    e.mem
+        .set_u32(CF_WORLD + 0x70, if bit(15) { CF_PARENT } else { 0 });
+    // The settings.
+    e.mem.set_u32(0x011c_3ea4 + 4, r >> 17 & 3);
+    e.mem.set_u8(0x011d_f1b8 + 4, u8::from(bit(19)));
+    e.mem.set_f32(0x011c_cccc + 4, 1.5);
+    e.mem.set_u32(0x011d_5c44, 0x7d7d);
+    e.mem.set_f32(0x0102_f0e4, 1.0 / 255.0);
+    for (i, v) in [0.25f32, 0.5, 2.0].iter().enumerate() {
+        e.mem.set_f32(0x011a_9b7c + 4 * i as u32, *v);
+    }
+    // The sky.
+    if bit(24) {
+        e.mem.set_u32(0x011c_cb78, CF_SKY);
+    }
+    e.mem.set_f32(CF_SKY + 0x100, 0.375);
+    e.mem.set_f32(CF_SKY_NEW + 0x100, 3.0);
+    // The forms: a light (its packed colour), a sky-lit one (its texture or none), a plain one,
+    // another light; the player's emittance source.
+    let forms: Vec<u32> = (0..8).map(|i| cf_object(e, CF_FORMS + 0x100 * i)).collect();
+    e.mem.set_u8(forms[0] + 4, 0x1e);
+    e.mem.set_u32(forms[0] + 0xa4, 0x00c0_8040 | (q & 0xff));
+    e.mem.set_u8(forms[1] + 4, 0x37);
+    e.mem
+        .set_u32(forms[1] + 0x24, if bit(26) { forms[4] } else { 0 });
+    e.mem.set_u8(forms[2] + 4, 0x30);
+    e.mem.set_u8(forms[3] + 4, 0x1e);
+    e.mem.set_u32(forms[3] + 0xa4, 0x0011_ff22);
+    e.mem.set_u32(0x011d_ea3c, CF_PLAYER);
+    let player_source = if bit(28) {
+        [forms[0], forms[1]][(q >> 9 & 1) as usize]
+    } else {
+        0
+    };
+    e.mem.set_u32(CF_PLAYER + 0x760, player_source);
+    // The references (their base forms' types; the second has no 3D), their emittance sources
+    // and light holders.
+    let kinds = [0x30u8, 0x30, 0x25, 0x30, 0x1e, 0x30, 0x1e];
+    let refs: Vec<u32> = (0..7u32)
+        .map(|i| {
+            let node = if i == 1 { 0 } else { nodes[1 + i as usize] };
+            cf_reference(e, CF_REFS + 0x100 * i, kinds[i as usize], node)
+        })
+        .collect();
+    // The nodes' owners (`009611e0`'s stand-in answers +0x20): the second's is the cell's node
+    // (or none, as the cell's node is then), so the walk leaves it out.
+    for i in [1usize, 3, 4] {
+        e.mem.set_u32(nodes[i] + 0x20, CF_CELL);
+    }
+    e.mem
+        .set_u32(nodes[2] + 0x20, if bit(5) { nodes[0] } else { 0 });
+    for &at in &[refs[4], refs[6]] {
+        let base = e.mem.u32(at + 0x20);
+        e.mem.set_u32(base + 0xa4, 0x0080_40ff ^ (q & 0xff00));
+    }
+    for (i, &at) in refs.iter().enumerate() {
+        let source = if bit(29) { forms[i % 3] } else { 0 };
+        e.mem.set_u32(at + CF_R_SOURCE, source);
+        let light = cf_object(e, CF_LIGHTS + 0x80 * i as u32);
+        e.mem
+            .set_u32(at + CF_R_LIGHT, if bit(30) { light } else { 0 });
+    }
+    // The loaded data: the large animated references' list (+4), the animated references' map
+    // (+0xc), the emittance sources (+0x1c) and lights (+0x2c); the data a node's update may swap
+    // in has one source of its own.
+    e.mem.set_u32(CF_DATA + 4, refs[0]);
+    e.mem.set_u32(CF_DATA + 8, CF_LIST);
+    e.mem.set_u32(CF_LIST, refs[1]);
+    e.mem.set_u32(CF_LIST + 4, CF_LIST + 8);
+    e.mem.set_u32(CF_LIST + 8, refs[2]);
+    map_at(
+        e,
+        CF_DATA + 0xc,
+        &[
+            (refs[0], nodes[1]),
+            (refs[1], nodes[2]),
+            (refs[2], nodes[3]),
+            (refs[3], 0),
+            (refs[3], nodes[4]),
+        ],
+    );
+    map_at(
+        e,
+        CF_DATA + 0x1c,
+        &[
+            (forms[0], 1),
+            (forms[1], 2),
+            (forms[2], 3),
+            (0, 4),
+            (forms[3], 5),
+        ],
+    );
+    map_at(
+        e,
+        CF_DATA + 0x2c,
+        &[
+            (refs[4], nodes[5]),
+            (refs[5], nodes[6]),
+            (refs[6], 0),
+            (refs[6], nodes[7]),
+        ],
+    );
+    map_at(e, CF_DATA2 + 0x1c, &[(forms[3], 6)]);
+    cf_anim_reference(e);
+    cf_change_world(e);
+}
+
+/// The animated reference ([`CF_ANIM_REF`]), its 3D, controller, manager and sequences, from the
+/// knobs of `q`: deleted (bits 0-2 all set) or disabled (3-5 all set), its base form's type (6-8:
+/// 0x1e, 0x2a, 0x2b, 0x15, 0x1c, 0x30, 0x1e, 0x2a), a 3D (9), a controller (10), a manager (11),
+/// the manager active (12), the sequences (13-14: 0 to 3; bit i of 15-17 generic, of 18-20
+/// finished, of 21-23 named "Unequip"), a parent cell (24), an animation (25), the 3D's owner
+/// (26), VATS playing it back (27-28 both set; 28 alone: it is the target, VATS not playing), the
+/// frame's seconds (29-30: 1/60, a signalling NaN, 1/3, -0.0), the -1.0 (31: or a signalling NaN)
+/// and VATS's multiplier (4-5: 2.0, a NaN, 0.5, 3.0); from `r`: its slot 0x1d0 holding
+/// `TESObjectREFR::Get3D` (bit 13), the save and load test (21) and a last finished sequence (22).
+fn cf_anim_reference(e: &mut Engine) {
+    let q = e.mem.u32(CF_KNOBS_Q);
+    let bit = |n: u32| q >> n & 1 != 0;
+    let kinds = [0x1e, 0x2a, 0x2b, 0x15, 0x1c, 0x30, 0x1e, 0x2a];
+    let node = if bit(9) { CF_NODES + 0x1c0 } else { 0 };
+    let a = cf_reference(e, CF_ANIM_REF, kinds[(q >> 6 & 7) as usize], node);
+    let deleted = if q & 7 == 7 { 0x20 } else { 0 };
+    let disabled = if q >> 3 & 7 == 7 { 0x800 } else { 0 };
+    e.mem.set_u32(a + 8, deleted | disabled | 0x4);
+    e.mem.set_u32(a + 0x40, if bit(24) { CF_CELL } else { 0 });
+    let animation = if bit(25) { CF_LIGHTS + 0x400 } else { 0 };
+    e.mem.set_u32(a + CF_R_ANIMATION, animation);
+    let last = if cf_knob(e, 22, 1) != 0 {
+        CF_NAMES + 0x20
+    } else {
+        0
+    };
+    e.mem.set_u32(a + CF_R_LAST, last);
+    if cf_knob(e, 13, 1) != 0 {
+        // A vtable of its own whose slot 0x1d0 holds `TESObjectREFR::Get3D`.
+        let vt = CF_VT + 0x200;
+        for s in (0..0x200).step_by(4) {
+            e.mem.set_u32(vt + s, CF_FN + s);
+        }
+        e.mem.set_u32(vt + 0x1d0, 0x0043_fcd0);
+        e.mem.set_u32(a, vt);
+    }
+    if node != 0 {
+        e.mem
+            .set_u32(node + 0x20, if bit(26) { CF_CELL } else { 0 });
+        e.mem
+            .set_u32(node + 0x10, if bit(10) { CF_CONTROLLER } else { 0 });
+    }
+    cf_object(e, CF_CONTROLLER);
+    e.mem
+        .set_u32(CF_CONTROLLER + 0x10, if bit(11) { CF_CONTROL } else { 0 });
+    let m = cf_object(e, CF_CONTROL);
+    e.mem.set_u16(m + 8, if bit(12) { 0x18 } else { 0x10 });
+    e.mem.set_u32(m + 0x30, q >> 13 & 3);
+    e.mem.set_u32(m + 0x38, CF_SEQ_ARRAY);
+    e.mem.set_u32(0x0119_7b5c, CF_NAMES);
+    for i in 0..3u32 {
+        let s = cf_object(e, CF_SEQS + 0x80 * i);
+        e.mem.set_u32(CF_SEQ_ARRAY + 4 * i, s);
+        e.mem.set_u32(s + 0x44, q >> (15 + i) & 1);
+        e.mem.set_u32(s + 0x48, q >> (18 + i) & 1);
+        let name = if bit(21 + i) {
+            CF_NAMES
+        } else {
+            CF_NAMES + 0x10
+        };
+        e.mem.set_u32(s + 8, name);
+    }
+    // VATS, the frame timer and the -1.0.
+    e.mem
+        .set_u32(0x011f_2250 + 8, if bit(27) && bit(28) { 4 } else { 2 });
+    e.mem
+        .set_u32(0x011f_21cc, if bit(28) { a } else { CF_REFS });
+    let seconds = [0x3c88_8889, 0x7f80_0001, 0x3eaa_aaab, 0x8000_0000];
+    e.mem
+        .set_u32(0x011f_6394 + 0xc, seconds[(q >> 29 & 3) as usize]);
+    e.mem
+        .set_u32(0x0101_2054, if bit(31) { 0x7f80_0002 } else { 0xbf80_0000 });
+}
+
+/// The change flags' save and load game and form, from the knobs of `k = mix(q ^ 0x12345678)`:
+/// the save and load game's bit 0 of +0x244 (bit 2), the thread loading (3), the form temporary
+/// (4) or deleted (5), the dynamic id test (6), the map's entry (7: one, or none), the entry
+/// closed (8).
+fn cf_change_world(e: &mut Engine) {
+    let k = mix(e.mem.u32(CF_KNOBS_Q) ^ 0x1234_5678);
+    let bit = |n: u32| k >> n & 1 != 0;
+    e.mem.set_u32(CF_KNOBS_K, k);
+    e.mem.set_u32(CF_SAVE, 0x0350_0040);
+    e.mem.set_u32(CF_SAVE + 0x244, u32::from(bit(2)) | 0x10);
+    let tls = e.tls();
+    e.mem.set_u32(tls + 0x294, u32::from(bit(3)) | 0x40);
+    let temporary = if bit(4) { 0x4000 } else { 0 };
+    let deleted = if bit(5) { 0x20 } else { 0 };
+    e.mem.set_u32(CF_CHANGE_FORM + 8, temporary | deleted | 0x8);
+    e.mem.set_u32(CF_CHANGE_FORM + 0xc, 0xff00_0000 | k >> 8);
+    e.mem.set_u32(CF_RECORD, 0x11);
+    e.mem.set_u32(CF_RECORD + 4, u32::from(bit(8)));
+}
+
+/// [`cf_world`] for the cell's update (`00551890`): the sky is made when asked (knob 25 off), since
+/// the update reads the sky's float without a test, as the exe does.
+fn cf_update_world(e: &mut Engine, seed: u32) {
+    cf_world(e, seed);
+    let knobs = e.mem.u32(CF_KNOBS) & !(1 << 25);
+    e.mem.set_u32(CF_KNOBS, knobs);
+}
+
+/// The stand-ins of [`cf_world`] (the shared vtable's slots at `CF_FN + slot`).
+fn cf_standins(e: &mut Engine) {
+    // The slots: a node's update (0xa8) folds and may ask for the follow-ups and swap the cell's
+    // loaded data; the water's (0xc4), the light's step (0x178) and the change mark (0x48) fold; a
+    // form's emittance colour (0xc0) is its +0x60; a controller's manager (0x88) its +0x10; the
+    // sequence's finish (0x8c) folds; a reference's 3D (0x1d0) and animation (0x1e4).
+    e.register(CF_FN + 0xa8, |e, a| {
+        let n = e.mem.u32(CF_CALLS);
+        e.mem.set_u32(CF_CALLS, n + 1);
+        let time = e.mem.u32(a[1]);
+        cf_fold(e, 0xa8, CS_UPDATE, &[a[0], a[1], a[2], time]);
+        let ask = cf_knob(e, 20, 2);
+        let m = mix(n ^ e.mem.u32(CF_KNOBS_Q));
+        e.mem.set_u8(a[1] + 6, u8::from(ask & 1 != 0 && m & 1 != 0));
+        e.mem.set_u8(a[1] + 7, u8::from(ask & 2 != 0 && m & 2 != 0));
+        e.mem.set_u8(a[1] + 8, u8::from(ask != 0 && m & 4 != 0));
+        if cf_knob(e, 22, 1) != 0 && e.mem.u32(CF_CELL + 0xc4) == CF_DATA && n == 1 {
+            e.mem.set_u32(CF_CELL + 0xc4, CF_DATA2);
+            cf_fold(e, 0x5a, CS_SWAP, &[]);
+        }
+        ret(0)
+    });
+    e.register(CF_FN + 0xc4, |e, a| {
+        cf_fold(e, 0xc4, CS_WATER, &[a[0]]);
+        ret(0)
+    });
+    e.register(CF_FN + 0x178, |e, a| {
+        cf_fold(e, 0x178, CS_LIGHT_STEP, &[a[0]]);
+        ret(0)
+    });
+    e.register(CF_FN + 0x48, |e, a| {
+        cf_fold(e, 0x48, CS_MARKED, &[a[0], a[1]]);
+        ret(0)
+    });
+    e.register(CF_FN + 0xc0, |_, a| ret(a[0] + 0x60));
+    e.register(CF_FN + 0x88, |e, a| ret(e.mem.u32(a[0] + 0x10)));
+    e.register(CF_FN + 0x8c, |e, a| {
+        cf_fold(e, 0x8c, 0, &[a[0], a[1], a[2]]);
+        ret(0)
+    });
+    e.register(CF_FN + 0x1d0, |e, a| ret(e.mem.u32(a[0] + CF_R_3D)));
+    e.register(CF_FN + 0x1e4, |e, a| ret(e.mem.u32(a[0] + CF_R_ANIMATION)));
+    // The cell's interior Havok world and the special thread's test.
+    e.register(0x0041_b9a0, |e, a| {
+        cf_fold(e, 0xb9a0, 0, &[a[0]]);
+        let interior = cf_object(e, CF_WATER);
+        ret(if cf_knob(e, 3, 1) != 0 { interior } else { 0 })
+    });
+    e.register(0x008c_7aa0, |e, _| ret(cf_knob(e, 4, 1)));
+    // The shadow scene node and its lighting update, the task queue's object and push, the smart
+    // pointer's set, release and reference, the pending list's add and the second task's queueing.
+    e.register(0x0045_0b80, |e, a| {
+        cf_fold(e, 0x0b80, 0, &[a[0]]);
+        ret(CF_SHADOW)
+    });
+    e.register(0x00b5_d9f0, |e, a| {
+        cf_fold(e, 0xd9f0, CS_LIGHTING, &[a[0], a[1], a[2]]);
+        ret(0)
+    });
+    e.register(0x0045_37b0, |_, _| ret(CF_QUEUE));
+    e.register(0x0063_3c90, |e, a| {
+        e.mem.set_u32(a[0], a[1]);
+        cf_fold(e, 0x3c90, 0, &[a[1]]);
+        ret(a[0])
+    });
+    e.register(0x006c_61b0, |e, a| {
+        let held = e.mem.u32(a[1]);
+        cf_fold(e, 0x61b0, CS_PUSH, &[a[0], held]);
+        ret(0)
+    });
+    e.register(0x0045_cec0, |e, a| {
+        let held = e.mem.u32(a[0]);
+        cf_fold(e, 0xcec0, 0, &[held]);
+        e.mem.set_u32(a[0], 0);
+        ret(0)
+    });
+    e.register(0x0040_f6e0, |e, a| {
+        cf_fold(e, 0xf6e0, 0, &[a[0]]);
+        ret(0)
+    });
+    e.register(0x0063_1540, |e, a| {
+        let held = e.mem.u32(a[1]);
+        cf_fold(e, 0x1540, CS_PENDING, &[a[0], held]);
+        ret(0)
+    });
+    e.register(0x0087_d160, |e, a| {
+        let (tag, node) = (e.mem.u32(a[1]), e.mem.u32(a[1] + 4));
+        cf_fold(e, 0xd160, CS_SECOND, &[a[0], tag, node]);
+        ret(0)
+    });
+    // The frustum test, the form lookup and the cast.
+    e.register(0x004b_5fc0, |e, a| {
+        let yes = cf_knob(e, 23, 1) != 0;
+        let seen = if yes { 0 } else { CS_FRUSTUM_NO };
+        cf_fold(e, 0x5fc0, seen, &[a[0], a[1]]);
+        ret(u32::from(yes))
+    });
+    e.register(0x0048_39c0, |e, a| {
+        cf_fold(e, 0x39c0, 0, &[a[0]]);
+        ret(CF_FORMS + 0x500)
+    });
+    e.register(0x00ec_43fb, |e, a| {
+        cf_fold(e, 0x43fb, CS_CAST, &[a[0], a[1], a[2], a[3], a[4]]);
+        ret(if cf_knob(e, 27, 1) != 0 {
+            0
+        } else {
+            a[0] + 0x10
+        })
+    });
+    // The sky: its two light steps fold and fill the block's words; its colour writes three words
+    // from the value; its make.
+    e.register(0x0063_b630, |e, a| {
+        cf_fold(e, 0xb630, 0, &[a[0], a[1], a[2], a[3], a[4], a[5]]);
+        e.mem.set_u32(a[1], a[2] ^ 0x3f00_0000);
+        e.mem.set_f32(a[4], 0.125);
+        ret(0)
+    });
+    e.register(0x0063_bab0, |e, a| {
+        cf_fold(e, 0xbab0, 0, &[a[0], a[1], a[2], a[3], a[4], a[5], a[6]]);
+        e.mem.set_f32(a[6], 0.625);
+        ret(0)
+    });
+    e.register(0x0063_c690, |e, a| {
+        let block = e.mem.u32(a[2]);
+        cf_fold(e, 0xc690, CS_SKY_COLOR, &[a[0], a[1], a[3], block]);
+        for i in 0..3 {
+            e.mem.set_u32(a[1] + 4 * i, a[3] ^ i);
+        }
+        ret(0)
+    });
+    e.register(0x0040_1000, |e, a| {
+        cf_fold(e, 0x1000, 0, &[a[0]]);
+        // Only the sky's allocation may fail: the change flags' new entry (8 bytes) is used without a
+        // test, as the exe does.
+        ret(if a[0] != 0x138 {
+            CF_NEW
+        } else if cf_knob(e, 25, 1) != 0 {
+            0
+        } else {
+            CF_SKY_NEW
+        })
+    });
+    e.register(0x0063_9d40, |e, a| {
+        cf_fold(e, 0x9d40, CS_SKY_NEW, &[a[0]]);
+        ret(a[0])
+    });
+    // A reference's emittance source and light holder.
+    e.register(0x0042_1d20, |e, a| {
+        ret(e.mem.u32(a[0] - 0x44 + CF_R_SOURCE))
+    });
+    e.register(0x0041_8250, |_, a| ret(a[0] - 0x44 + CF_R_LIGHT));
+    // The animation step's: the 3D, the controller, the manager's test and count, the array's
+    // element, the sequence's test, sounds, name and the name compare.
+    e.register(0x0043_fcd0, |e, a| ret(e.mem.u32(a[0] + CF_R_3D)));
+    e.register(0x0043_b230, |e, a| ret(e.mem.u32(a[0] + 0x10)));
+    e.register(0x004f_05a0, |e, a| {
+        ret(u32::from(e.mem.u16(a[0] + 8) & 8 != 0))
+    });
+    e.register(0x0049_5d00, |e, a| ret(e.mem.u32(a[0] + 0x30)));
+    e.register(0x0087_7a30, |e, a| ret(e.mem.u32(a[0] + 4) + 4 * a[1]));
+    e.register(0x0080_41a0, |e, a| ret(e.mem.u32(a[0] + 0x44)));
+    e.register(0x004e_ef00, |e, a| {
+        cf_fold(e, 0xef00, CS_SOUNDS, &[a[0], a[1]]);
+        ret(e.mem.u32(a[0] + 0x48))
+    });
+    e.register(0x0041_3f40, |_, a| ret(a[0] + 8));
+    e.register(0x0043_b1b0, |e, a| ret(e.mem.u32(a[0])));
+    e.register(0x0040_4dc0, |_, a| ret(u32::from(a[0] != a[1])));
+    // The end of a sequence: the Havok steps, the queued motion change; the door.
+    e.register(0x00c6_a270, |e, a| {
+        cf_fold(e, 0xa270, CS_HAVOK, &[a[0], a[1], a[2], a[3]]);
+        ret(0)
+    });
+    e.register(0x00c6_a350, |e, a| {
+        cf_fold(e, 0xa350, CS_HAVOK, &[a[0], a[1], a[2], a[3], a[4]]);
+        ret(0)
+    });
+    e.register(0x0087_b1e0, |e, a| {
+        cf_fold(e, 0xb1e0, CS_MOTION_QUEUED, &[a[0], a[1], a[2]]);
+        ret(0)
+    });
+    e.register(0x0047_ac70, |e, a| {
+        cf_fold(e, 0xac70, CS_DOOR, &[a[0], a[1]]);
+        ret(0)
+    });
+    // The last finished sequence: the save and load test, its getter and setter.
+    e.register(0x0047_c850, |e, _| ret(cf_knob(e, 21, 1)));
+    e.register(0x0042_28f0, |e, a| ret(e.mem.u32(a[0] - 0x44 + CF_R_LAST)));
+    e.register(0x0042_2850, |e, a| {
+        cf_fold(e, 0x2850, CS_SET_LAST, &[a[0], a[1]]);
+        e.mem.set_u32(a[0] - 0x44 + CF_R_LAST, a[1]);
+        ret(0)
+    });
+    // The animation's start and update, VATS's multiplier.
+    e.register(0x0056_59f0, |e, a| {
+        cf_fold(e, 0x59f0, CS_ANIM_INIT, &[a[0]]);
+        ret(0)
+    });
+    e.register(0x0049_1180, |e, a| {
+        cf_fold(e, 0x1180, CS_ANIM_UPDATE, &[a[0], a[1], a[2], a[3]]);
+        ret(0)
+    });
+    e.register(0x009c_8d60, |e, a| {
+        cf_fold(e, 0x8d60, CS_VATS, &[a[0]]);
+        let k = e.mem.u32(CF_KNOBS_Q) >> 4 & 3;
+        ret_f([2.0, f64::NAN, 0.5, 3.0][k as usize])
+    });
+    // The world space's parent use.
+    e.register(0x0058_6340, |e, a| {
+        cf_fold(e, 0x6340, 0, &[a[0], a[1]]);
+        ret(cf_knob(e, 16, 1))
+    });
+    // The change flags: the dynamic id test, the map's lookup, a new entry and its insertion.
+    e.register(0x0046_9860, |e, a| {
+        let yes = e.mem.u32(CF_KNOBS_K) >> 6 & 1 != 0;
+        let seen = if yes { CS_DYNAMIC } else { 0 };
+        cf_fold(e, 0x9860, seen, &[a[0], a[1]]);
+        ret(u32::from(yes))
+    });
+    e.register(0x009a_4250, |e, a| {
+        cf_fold(e, 0x4250, 0, &[a[0], a[1]]);
+        let found = e.mem.u32(CF_KNOBS_K) >> 7 & 1 != 0;
+        ret(if found { CF_RECORD } else { 0 })
+    });
+    e.register(0x0084_5880, |e, a| {
+        e.mem.set_u32(a[0], 0);
+        e.mem.set_u32(a[0] + 4, 0);
+        cf_fold(e, 0x5880, CS_LOOKUP_NEW, &[a[0]]);
+        ret(a[0])
+    });
+    e.register(0x0084_4700, |e, a| {
+        cf_fold(e, 0x4700, 0, &[a[0], a[1], a[2]]);
+        ret(0)
+    });
+}
+
+/// The family's set-up for these Diffs.
+fn cf_common(diff: Diff) -> Diff {
+    diff.common()
+        .goes_by_address(CF_OTHER)
+        .ignore_calls(CF_IN_PLACE)
+}
+
+/// The cell's per-frame update of its 3D over every world, the times 0.25, a signalling NaN and
+/// minus infinity, and both `large_only`.
+#[test]
+fn game_update_cell_update_3d() {
+    Diff::new(entry!(
+        0x0055_1890,
+        cell_frame::cell_update_3d(u32, f32, u8)
+    ))
+    .pass(cf_common)
+    .inputs(&[
+        Input::Of(CF_SEEDS),
+        Input::Of(&[0x3e80_0000, 0x7f80_0001, 0xff80_0000]),
+        Input::Flag,
+    ])
+    .max_cases(240)
+    .setup(|e, case| {
+        cf_update_world(e, case.word(0));
+        vec![CF_CELL, case.word(1), case.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// A Diff over every world with the words `args` gives.
+fn cf_each(diff: Diff, args: fn(&mut Engine) -> Vec<u32>) -> Diff {
+    diff.pass(cf_common)
+        .inputs(&[Input::Of(CF_SEEDS)])
+        .setup(move |e, case| {
+            cf_world(e, case.word(0));
+            args(e)
+        })
+}
+
+/// The queueing of a node (`0087aad0`, `0087abb0`) over every world, with a node and with none.
+fn cf_queue(diff: Diff) -> Diff {
+    diff.pass(cf_common)
+        .inputs(&[Input::Of(CF_SEEDS), Input::Of(&[0, 1])])
+        .setup(|e, case| {
+            cf_world(e, case.word(0));
+            let node = if case.word(1) != 0 {
+                CF_NODES + 0x40
+            } else {
+                0
+            };
+            vec![CF_QUEUE, node]
+        })
+}
+
+/// A reference's light or emittance source (`005725f0`, `00569580`) over every world, for the
+/// references 0, 4 and 5.
+fn cf_reference_getter(diff: Diff) -> Diff {
+    diff.pass(cf_common)
+        .inputs(&[Input::Of(CF_SEEDS), Input::Of(&[0, 4, 5])])
+        .setup(|e, case| {
+            cf_world(e, case.word(0));
+            vec![CF_REFS + 0x100 * case.word(1)]
+        })
+}
+
+/// The cell update's helpers: the distant references' test, the fade's start, the state test,
+/// the Havok world, the terrain manager and the parent, the terrain flag, the queueing, the
+/// emittance getters, the light's colour and revision, the sky.
+#[test]
+fn game_update_cell_frame_helpers() {
+    Diff::new(entry!(0x0054_95a0, cell_frame::cell_distant_loaded(u32) -> bool))
+        .pass(|d| cf_each(d, |_| vec![CF_CELL]))
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0055_7aa0, cell_frame::cell_start_fade_in(u32)))
+        .pass(|d| cf_each(d, |_| vec![CF_CELL]))
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0055_7d10, cell_frame::cell_state_set(u32) -> bool))
+        .pass(|d| cf_each(d, |_| vec![CF_CELL]))
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0045_43c0, cell_frame::cell_havok_world(u32) -> u32))
+        .pass(|d| cf_each(d, |_| vec![CF_CELL]))
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0058_6170, cell_frame::world_terrain_manager(u32) -> u32))
+        .pass(|d| cf_each(d, |_| vec![CF_WORLD]))
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0046_dd00, cell_frame::sky_instance() -> u32))
+        .pass(|d| cf_each(d, |_| vec![]))
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0058_6390, cell_frame::world_parent_for(u32, i32) -> u32))
+        .pass(cf_common)
+        .inputs(&[Input::Of(CF_SEEDS), Input::Of(&[1, 2, 0xffff_ffff])])
+        .setup(|e, case| {
+            cf_world(e, case.word(0));
+            vec![CF_WORLD, case.word(1)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0092_9260, cell_frame::terrain_set_flag(u32, u8)))
+        .pass(cf_common)
+        .inputs(&[Input::Of(&[0, 1, 0xff])])
+        .setup(|e, case| {
+            cf_world(e, 1);
+            vec![CF_MANAGER, case.word(0)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0087_aad0, cell_frame::queue_update(u32, u32)))
+        .pass(cf_queue)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0087_abb0, cell_frame::queue_second(u32, u32)))
+        .pass(cf_queue)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0055_24f0, cell_frame::queue_pending(u32)))
+        .pass(cf_common)
+        .inputs(&[Input::Of(&[0, CF_NODES + 0x40])])
+        .setup(|e, case| {
+            cf_world(e, 1);
+            vec![case.word(0)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0057_25f0, cell_frame::reference_light(u32) -> u32))
+        .pass(cf_reference_getter)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0056_9580, cell_frame::reference_emittance_source(u32) -> u32))
+        .pass(cf_reference_getter)
+        .run()
+        .assert_same();
+    // The light's colour (a signalling NaN among the words) and revision (wrapping).
+    Diff::new(entry!(0x004b_c2e0, cell_frame::light_set_color(u32, u32)))
+        .pass(cf_common)
+        .inputs(&[Input::Of(&[0, 0xffff_ffff, 7])])
+        .setup(|e, case| {
+            cf_world(e, 1);
+            e.mem.set_u32(CF_LIGHTS + 0xa8, case.word(0));
+            for (i, w) in [0x3f80_0000u32, 0x7f80_0001, 0x8000_0000]
+                .iter()
+                .enumerate()
+            {
+                e.mem.set_u32(CF_COLOR + 4 * i as u32, *w);
+            }
+            vec![CF_LIGHTS, CF_COLOR]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x004b_c2c0, cell_frame::light_bump_revision(u32)))
+        .pass(cf_common)
+        .inputs(&[Input::Of(&[0, 0xffff_ffff, 7])])
+        .setup(|e, case| {
+            cf_world(e, 1);
+            e.mem.set_u32(CF_LIGHTS + 0xa8, case.word(0));
+            vec![CF_LIGHTS]
+        })
+        .run()
+        .assert_same();
+}
+
+/// Turns the animated reference's knobs by `turn` (0: as the seed has them; 1: as the seed has
+/// them but VATS plays the reference back: live, an animated form (0x2a), an animation, a 3D and
+/// its owner, bits 27-28 set).
+fn cf_turn(e: &mut Engine, seed: u32, turn: u32) {
+    if turn == 1 {
+        let q = e.mem.u32(CF_KNOBS_Q) & !(1 | 8 | 0x1c0);
+        let vats = 0x40 | (1 << 9) | (1 << 25) | (1 << 26) | (1 << 27) | (1 << 28);
+        e.mem.set_u32(CF_KNOBS_Q, q | vats);
+        cf_anim_reference(e);
+    } else if turn != 0 {
+        let q = e.mem.u32(CF_KNOBS_Q) ^ mix(seed ^ turn);
+        e.mem.set_u32(CF_KNOBS_Q, q);
+        cf_anim_reference(e);
+    }
+}
+
+/// The references' animation step over every world (three times: as the seed has it, with the
+/// animated reference's knobs turned, and with VATS playing it back), and its sequence helpers.
+#[test]
+fn game_update_animation_step() {
+    Diff::new(entry!(
+        0x0056_7050,
+        cell_frame::reference_animation_step(u32)
+    ))
+    .pass(cf_common)
+    .inputs(&[Input::Of(CF_SEEDS), Input::Of(&[0, 0x5a5a, 1])])
+    .setup(|e, case| {
+        cf_world(e, case.word(0));
+        cf_turn(e, case.word(0), case.word(1));
+        vec![CF_ANIM_REF]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0056_72c0,
+        cell_frame::reference_end_sequence(u32, u32)
+    ))
+    .pass(cf_common)
+    .inputs(&[Input::Of(CF_SEEDS), Input::Of(&[0, 1, 2])])
+    .setup(|e, case| {
+        cf_world(e, case.word(0));
+        vec![CF_ANIM_REF, CF_SEQS + 0x80 * case.word(1)]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0047_b220,
+        cell_frame::manager_finish_sequence(u32, u32, f32)
+    ))
+    .pass(cf_common)
+    .inputs(&[Input::Of(&[0, 0x7f80_0001, 0xbf80_0000, 0xffc0_0000])])
+    .setup(|e, case| {
+        cf_world(e, 1);
+        vec![CF_CONTROL, CF_SEQS, case.word(0)]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(0x0047_aa40, cell_frame::manager_set_active(u32, u8)))
+        .pass(cf_common)
+        .inputs(&[Input::Of(&[0, 1, 0x80]), Input::Of(&[0, 8, 0xffff])])
+        .setup(|e, case| {
+            cf_world(e, 1);
+            e.mem.set_u16(CF_CONTROL + 8, case.word(1) as u16);
+            vec![CF_CONTROL, case.word(0)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0047_aa60, cell_frame::flags_set(u32, u8, u16)))
+        .pass(cf_common)
+        .inputs(&[
+            Input::Of(&[0, 1]),
+            Input::Of(&[0, 0x8001, 0xffff]),
+            Input::Of(&[0, 0x1234, 0xffff]),
+        ])
+        .setup(|e, case| {
+            cf_world(e, 1);
+            e.mem.set_u16(CF_CONTROL + 8, case.word(2) as u16);
+            vec![CF_CONTROL, case.word(0), case.word(1)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0049_5d20, cell_frame::manager_sequence_at(u32, u32) -> u32))
+        .pass(cf_common)
+        .inputs(&[Input::Of(&[0, 1, 2])])
+        .setup(|e, case| {
+            cf_world(e, 1);
+            vec![CF_CONTROL, case.word(0)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x0057_8a30,
+        cell_frame::reference_set_last_finished_sequence(u32, u32)
+    ))
+    .pass(cf_common)
+    .inputs(&[Input::Of(CF_SEEDS), Input::Of(&[0, CF_NAMES])])
+    .setup(|e, case| {
+        cf_world(e, case.word(0));
+        vec![CF_ANIM_REF, case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The change flags over every world, both `force`.
+#[test]
+fn game_update_change_flags() {
+    Diff::new(entry!(
+        0x0084_a690,
+        changes::add_change(u32, u32, u32, bool)
+    ))
+    .pass(cf_common)
+    .inputs(&[
+        Input::Of(CF_SEEDS),
+        Input::Of(&[0, 4, 0x8000_0001]),
+        Input::Flag,
+    ])
+    .setup(|e, case| {
+        cf_world(e, case.word(0));
+        vec![CF_SAVE, CF_CHANGE_FORM, case.word(1), case.word(2)]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(0x0084_a620, changes::change_recorded(u32, u32, bool) -> bool))
+        .pass(cf_common)
+        .inputs(&[Input::Of(CF_SEEDS), Input::Flag])
+        .setup(|e, case| {
+            cf_world(e, case.word(0));
+            vec![CF_SAVE, CF_CHANGE_FORM, case.word(1)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x0084_57b0,
+        changes::add_change_flags(u32, u32, u32)
+    ))
+    .pass(cf_common)
+    .inputs(&[Input::Of(CF_SEEDS), Input::Of(&[0, 0x40])])
+    .setup(|e, case| {
+        cf_world(e, case.word(0));
+        vec![0x0350_0040, 0xff00_1234, case.word(1)]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(0x0084_1100, changes::or_bits(u32, u32)))
+        .pass(cf_common)
+        .inputs(&[
+            Input::Of(&[0, 0x11, 0xffff_ffff]),
+            Input::Of(&[0, 6, 0x8000_0000]),
+        ])
+        .setup(|e, case| {
+            cf_world(e, 1);
+            e.mem.set_u32(CF_RECORD, case.word(0));
+            vec![CF_RECORD, case.word(1)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0057_0f00, changes::game_recording(u32) -> bool))
+        .pass(|d| cf_each(d, |_| vec![CF_SAVE]))
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0057_0f40, changes::flag_244_clear(u32) -> bool))
+        .pass(|d| cf_each(d, |_| vec![CF_SAVE]))
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0046_2480, changes::thread_not_loading(u32) -> bool))
+        .pass(|d| cf_each(d, |_| vec![CF_SAVE]))
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0040_77c0, changes::form_temporary(u32) -> bool))
+        .pass(|d| cf_each(d, |_| vec![CF_CHANGE_FORM]))
+        .run()
+        .assert_same();
+}
+
+/// The worlds reach every stand-in's mark (run on the translations), and a node's update swaps the
+/// cell's loaded data mid-walk in some world, so the walks after it read the swapped data (its one
+/// emittance source, the light form 3, gets its colour).
+#[test]
+fn game_update_cell_frame_reach() {
+    let mut seen = 0u32;
+    let mut swapped_source = false;
+    for &seed in CF_SEEDS {
+        for large in [0u32, 1] {
+            let mut e = Engine::new_untyped_for_test();
+            cf_update_world(&mut e, seed);
+            e.call(0x0055_1890, &[CF_CELL, 0x3e80_0000, large]);
+            seen |= e.mem.u32(CF_SEEN);
+            if e.mem.u32(CF_SEEN) & CS_SWAP != 0 {
+                swapped_source |= e.mem.u32(CF_FORMS + 0x300 + 0x60) != 0;
+            }
+        }
+        for turn in [0u32, 0x5a5a, 1] {
+            let mut e = Engine::new_untyped_for_test();
+            cf_world(&mut e, seed);
+            cf_turn(&mut e, seed, turn);
+            e.call(0x0056_7050, &[CF_ANIM_REF]);
+            seen |= e.mem.u32(CF_SEEN);
+            // The end of a sequence alone (its Havok, motion and change mark arms).
+            for i in 0..3 {
+                let mut e = Engine::new_untyped_for_test();
+                cf_world(&mut e, seed);
+                cf_turn(&mut e, seed, turn);
+                e.call(0x0056_72c0, &[CF_ANIM_REF, CF_SEQS + 0x80 * i]);
+                seen |= e.mem.u32(CF_SEEN);
+            }
+        }
+        let mut e = Engine::new_untyped_for_test();
+        cf_world(&mut e, seed);
+        e.call(0x0084_a690, &[CF_SAVE, CF_CHANGE_FORM, 4, 0]);
+        e.call(0x0046_dd00, &[]);
+        seen |= e.mem.u32(CF_SEEN);
+    }
+    let all = (CS_DYNAMIC << 1) - 1;
+    assert_eq!(seen, all, "stand-ins never reached: {:#x}", all & !seen);
+    assert!(
+        swapped_source,
+        "no world swapped the loaded data before the sources' walk"
+    );
 }

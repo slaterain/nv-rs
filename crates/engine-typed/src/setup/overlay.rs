@@ -11,7 +11,7 @@
 
 use super::pass::{
     held, player_node, scene_target, scope_close, scope_open, ACCUMULATE_SCENE, IMAGE_SPACE,
-    PLAYER, SET_ACCUMULATOR, SOURCE_FILE_NAME,
+    PLAYER, SOURCE_FILE_NAME,
 };
 use super::world::{child, flag, root, set_flag};
 use super::FAMILY;
@@ -23,7 +23,6 @@ use engine_core::{args, typed_call, Engine};
 /// The interface object (`00705910`), its pointer test (`005585e0`) and `DrawTargetToTexture`
 /// (`00800f30`).
 const INTERFACE_OBJECT: u32 = 0x0070_5910;
-const INTERFACE_HOLDS: u32 = 0x0055_85e0;
 const DRAW_TARGET_TO_TEXTURE: u32 = 0x0080_0f30;
 /// The offscreen target's `NiPointer` (`011deb38`) and its assignment (`0066b0d0`).
 const TARGET_POINTER: u32 = 0x011d_eb38;
@@ -35,13 +34,9 @@ const TEXTURE_MANAGER: u32 = 0x011f_91a8;
 /// (`00b6b8d0(slot, group)`), the shader state's set (`00b98380`) and the draw group's end
 /// (`004eced0`).
 const PREPARE_STATE: u32 = 0x00b6_b790;
-const TEXTURE_GROUP: u32 = 0x00b6_b260;
 const SET_GROUP: u32 = 0x00b6_b8d0;
 const SET_SHADER_STATE: u32 = 0x00b9_8380;
 const END_GROUP: u32 = 0x004e_ced0;
-/// `SetCameraFOV(root, fov, ...)` (`00c52020`), the field of view's set (`00b54000`) and the
-/// player's own field of view (`00710ab0`).
-const PLAYER_FOV: u32 = 0x0071_0ab0;
 /// The colour's constructor (`00414430`, four floats).
 const COLOR_CTOR: u32 = 0x0041_4430;
 /// The interface mode word (`011f2250`, its +8 read by `0044ddc0`): 4 keeps the field of view.
@@ -61,7 +56,11 @@ fn interface(e: &mut Engine) -> u32 {
 /// Whether the interface object holds a pointer (`005585e0`).
 fn interface_holds(e: &mut Engine) -> bool {
     let interface = interface(e);
-    e.call(INTERFACE_HOLDS, &args![interface]).u32() != 0
+    typed_call!(
+        scene::FAMILY,
+        0x0055_85e0,
+        scene::frame::held_at_8(e, Ptr::new(interface))
+    ) != 0
 }
 
 /// `DrawTargetToTexture(interface, target, a, b, c, d, f)` with the offscreen target.
@@ -113,7 +112,11 @@ fn player_fov(e: &mut Engine, own: bool) -> f32 {
         let fov = typed_call!(FAMILY, 0x0087_4900, fov(e, Ptr::new(player)));
         f32::from_bits(engine_core::x87::x87_quiet_bits(fov.to_bits()))
     } else {
-        e.call(PLAYER_FOV, &args![player]).f32()
+        typed_call!(
+            scene::FAMILY,
+            0x0071_0ab0,
+            scene::frame::float_at_670(e, Ptr::new(player))
+        )
     }
 }
 
@@ -154,7 +157,11 @@ pub fn first_person_node(e: &mut Engine, this: Ptr, _unused: u32) {
             e.call(PREPARE_STATE, &args![]);
             e.vcall(decal, 0xb4, &args![color]);
             e.vcall(decal, 0xb0, &args![0x011f_4998u32]);
-            let group = e.call(TEXTURE_GROUP, &args![texture]).u32();
+            let group = typed_call!(
+                scene::FAMILY,
+                0x00b6_b260,
+                scene::frame::render_target_group(e, Ptr::new(texture))
+            );
             e.call(SET_GROUP, &args![1u32, group]);
         } else {
             e.call(SET_SHADER_STATE, &args![0u32, 1u32]);
@@ -163,13 +170,21 @@ pub fn first_person_node(e: &mut Engine, this: Ptr, _unused: u32) {
         set_flag(e, node, 0);
         set_camera_fov(e, root, true);
         let accumulator = held(e, accumulator_slot);
-        e.call(SET_ACCUMULATOR, &args![target, accumulator]);
+        typed_call!(
+            scene::FAMILY,
+            0x004a_0fd0,
+            scene::frame::set_accumulator(e, Ptr::new(target), Ptr::new(accumulator))
+        );
         let root_child = child(e, root);
         e.call(ACCUMULATE_SCENE, &args![root_child, node, target]);
         let accumulator = held(e, accumulator_slot);
         let root_child = child(e, root);
         e.call(0x00b6_c0d0, &args![root_child, accumulator, 0u32]);
-        e.call(SET_ACCUMULATOR, &args![target, 0u32]);
+        typed_call!(
+            scene::FAMILY,
+            0x004a_0fd0,
+            scene::frame::set_accumulator(e, Ptr::new(target), Ptr::new(0))
+        );
         set_camera_fov(e, root, false);
         set_flag(e, node, saved_flag);
         if aiming {
@@ -187,7 +202,11 @@ pub fn first_person_node(e: &mut Engine, this: Ptr, _unused: u32) {
 pub fn borrow_texture(e: &mut Engine, this: Ptr) -> u32 {
     let texture = this.addr().wrapping_add(0x7c);
     e.call(0x00ba_3840, &args![texture, 0x27u32]);
-    e.call(0x00ba_3770, &args![texture]).u32()
+    typed_call!(
+        scene::FAMILY,
+        0x00ba_3770,
+        scene::frame::rendered_texture_of(e, Ptr::new(texture))
+    )
 }
 
 // Typed from 00874900
@@ -278,7 +297,11 @@ pub fn texture_group(e: &mut Engine, _this: Ptr, texture: u32, _unused: u32, slo
     if e.call(0x004e_9510, &args![]).u8() == 0 {
         return;
     }
-    let group = e.call(TEXTURE_GROUP, &args![texture]).u32();
+    let group = typed_call!(
+        scene::FAMILY,
+        0x00b6_b260,
+        scene::frame::render_target_group(e, Ptr::new(texture))
+    );
     e.call(SET_GROUP, &args![slot, group]);
 }
 
@@ -345,7 +368,11 @@ pub fn interface_target(e: &mut Engine, _this: Ptr, _unused: u32, _unused_2: u32
 /// `thiscall(group)`: `ImageSpaceTexture::ReturnRenderedTexture` (`00ba39a0`, Xbox PDB) on the
 /// group's +0x7c.
 pub fn return_texture(e: &mut Engine, this: Ptr) {
-    e.call(0x00ba_39a0, &args![this.addr().wrapping_add(0x7c)]);
+    typed_call!(
+        scene::FAMILY,
+        0x00ba_39a0,
+        scene::frame::return_rendered_texture(e, Ptr::new(this.addr().wrapping_add(0x7c)))
+    );
 }
 
 // Typed from 00876a20

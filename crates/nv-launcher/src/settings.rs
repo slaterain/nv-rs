@@ -184,7 +184,7 @@ impl List {
 /// notes are for readers of Fallout.ini): the key, the name ([`LABEL_MAX`] with any
 /// [`EXPERIMENTAL`] mark), the text ([`ABOUT_MAX`]). No key names, values or engine words; a
 /// row with none here gets [`plain_of`] its note.
-const PLAIN: [(&str, &str, &str); 45] = [
+const PLAIN: [(&str, &str, &str); 46] = [
     ("bAmbientOcclusion", "Ambient occlusion", "A soft shade in corners, creases and where things meet the ground. Costs a little speed."),
     ("fAmbientOcclusionStrength", "Ambient occlusion strength", "How strong the ambient occlusion's shade is, from 0.1 (faint) to 1.0 (all of it)."),
     ("bSunShadows", "Sun shadows", "Objects cast shadows on the ground and on each other from the sun, and faintly from the moon at night, out to about 140 m. Costs about 1 ms a frame."),
@@ -198,6 +198,7 @@ const PLAIN: [(&str, &str, &str); 45] = [
     ("bGrabPush", "Dragging at high frame rates", "Something you hold and drag is pulled as it is at 60 frames a second, whatever the frame rate."),
     ("bPhysicsBlend", "Smooth moving objects", "Dropped and thrown items, falling bodies and debris move smoothly instead of freezing on some frames."),
     ("bModFitWorn", "Safe weapon mod fitting", "Fitting a weapon mod can no longer stop the game when the menu closes."),
+    ("bFaderCover", "Full-screen fades on ultrawide", "Fades to and from black (loads and doors) cover the whole screen on screens wider than 16:9, instead of a black box in the middle."),
     ("bTopicIndex", "Faster loads with dialogue mods", "The game finds where a dialogue line belongs without searching every topic: the same dialogue, faster loads with dialogue mods."),
     ("bShaderWarm", "Shaders made ready in menus", "With Direct3D 9, the graphics driver makes the game's shaders ready in the menus, not at their first use in play, where a frame would wait."),
     ("bIOWait", "Shorter waits for loading", "The game's waits for loading (entering an area, a load, a save) end once the files are in, not up to 50 ms later."),
@@ -502,10 +503,35 @@ fn is_flag(k: &Key) -> bool {
     k.key.starts_with('b')
 }
 
-/// A table key's value as the game plays it when the file gives none it can use: a fix row's
-/// follows the preset (off under `sPreset=vanilla`, the host's rule for a fix row without its
-/// line), any other the host table's default.
+/// The crash and leak fixes row's key, and the start of its parts' keys: a part with no line of
+/// its own follows that row, not the preset (the host's `Choice::is_part_on`).
+const CRASH_FIXES_ROW: &str = "bCrashFixes";
+const CRASH_FIX_PART: &str = "bCrashFix";
+
+/// The row a fix key follows when it has no line of its own: the crash and leak fixes row for one
+/// of its parts; none for any other key (it follows the preset).
+fn followed_row(k: &Key) -> Option<&'static Key> {
+    if k.section != FIXES_SECTION || k.key == CRASH_FIXES_ROW || !k.key.starts_with(CRASH_FIX_PART)
+    {
+        return None;
+    }
+    table()
+        .iter()
+        .find(|t| t.section == FIXES_SECTION && t.key == CRASH_FIXES_ROW)
+}
+
+/// A table key's value as the game plays it when the file gives none it can use: a crash fix
+/// part's follows its row (the row's own line, else the preset); any other fix row's follows the
+/// preset (off under `sPreset=vanilla`, the host's rule for a fix row without its line), any
+/// other key the host table's default.
 fn key_default(files: &Files, k: &Key) -> &'static str {
+    if let Some(row) = followed_row(k) {
+        return match key_value(files, row) {
+            Some("1") => "1",
+            Some(_) => "0",
+            None => key_default(files, row),
+        };
+    }
     if k.section == FIXES_SECTION
         && ours(files, "nv-rs General", "sPreset").eq_ignore_ascii_case("vanilla")
     {
@@ -655,21 +681,35 @@ impl Row {
         }
     }
 
+    /// What a fix row follows until it is chosen here, by its label: a crash fix part's row
+    /// ("Crash and leak fixes"), else the preset ("Game fixes").
+    pub fn follows(self) -> &'static str {
+        match self {
+            Row::Key(k) => {
+                followed_row(k).map_or(Row::GameFixes.label(), |row| Row::Key(row).label())
+            }
+            _ => Row::GameFixes.label(),
+        }
+    }
+
     /// The choices screen's first line: what the row is now, for a fix row whether that comes
-    /// from the preset or was chosen here (and then the choice that follows the preset again,
-    /// [`Row::hands_back`]), and why the row does nothing when it does nothing ([`Row::idle_in`]).
+    /// from what it follows (the preset, or a crash fix part's row: [`Row::follows`]) or was chosen
+    /// here (and then the choice that follows it again, [`Row::hands_back`]), and why the row does
+    /// nothing when it does nothing ([`Row::idle_in`]).
     pub fn now_line(self, files: &Files) -> String {
         let now = self.current(files);
-        let preset = Row::GameFixes.label();
         let mut more = Vec::new();
         let line = match self {
             Row::Key(k) => match self.chosen_here(files) {
-                None if k.section == FIXES_SECTION => format!("Now: {now}, from {preset}"),
+                None if k.section == FIXES_SECTION => {
+                    format!("Now: {now}, from {}", self.follows())
+                }
                 None => format!("Now: {now}"),
                 Some(_) => {
                     more.push(format!(
-                        "Choose {} to follow {preset}.",
-                        on_off(key_default(files, k))
+                        "Choose {} to follow {}.",
+                        on_off(key_default(files, k)),
+                        self.follows()
                     ));
                     format!("Now: {now}, chosen here")
                 }
@@ -709,8 +749,9 @@ impl Row {
         Some(format!("{}={value}", k.variable))
     }
 
-    /// Whether `choice` on this row hands a fix chosen here back to the preset: the file has its
-    /// own line, and the choice is the value the preset gives (which may be the line's own).
+    /// Whether `choice` on this row hands a fix chosen here back to what it follows (the preset,
+    /// or a crash fix part's row): the file has its own line, and the choice is the value that
+    /// gives (which may be the line's own).
     fn hands_back(self, files: &Files, choice: &str) -> bool {
         match self {
             Row::Key(k) if k.section == FIXES_SECTION && is_flag(k) => {
@@ -989,8 +1030,9 @@ impl Row {
                     (true, _) => "0",
                     (false, c) => c.trim(),
                 };
-                // A fix row given the preset's value follows the preset again: its line back
-                // to the generated note, so a later change of "Game fixes" moves it too.
+                // A fix row given the value of what it follows (the preset, or a crash fix
+                // part's row) follows it again: its line back to the generated note, so a later
+                // change of "Game fixes" (or of the row) moves it too.
                 if k.section == FIXES_SECTION && value == key_default(files, k) {
                     out.ini = unset_key(&out.ini, k.section, k.key, k.default);
                 } else {
@@ -1405,6 +1447,68 @@ mod tests {
         assert_eq!(sky.chosen_here(&sky.apply(&vanilla, "Off")), None);
         let lit = row("bSunShadows").apply(&vanilla, "On");
         assert_eq!(sky.now_line(&lit), "Now: On");
+    }
+
+    /// A crash fix part follows "Crash and leak fixes", not the preset, while the file has no line
+    /// of its own (the host's `Choice::is_part_on`): the row's own line when it has one, else the
+    /// preset's value. A part chosen here against the row keeps its line; given the row's value it
+    /// is handed back to the row.
+    #[test]
+    fn a_crash_fix_part_follows_its_row() {
+        let crash = row("bCrashFixes");
+        let part = row("bCrashFixInventoryUse");
+        let other = row("bCrashFixQuantityDrop");
+        assert_eq!(crash.label(), "Crash and leak fixes");
+        assert_eq!(part.follows(), "Crash and leak fixes");
+        assert_eq!(crash.follows(), "Game fixes");
+        let fixes = generated("fixes");
+        assert_eq!(part.now_line(&fixes), "Now: On, from Crash and leak fixes");
+        // The row Off under Fixes: every part Off with it, and one part chosen On keeps its line.
+        let row_off = crash.apply(&fixes, "Off");
+        assert_eq!(
+            crash.now_line(&row_off),
+            "Now: Off, chosen here. Choose On to follow Game fixes."
+        );
+        assert_eq!(
+            part.now_line(&row_off),
+            "Now: Off, from Crash and leak fixes"
+        );
+        let one_on = part.apply(&row_off, "On");
+        assert_eq!(
+            ini_value(&one_on.ini, FIXES_SECTION, "bCrashFixInventoryUse").map(str::trim),
+            Some("1")
+        );
+        assert_eq!(part.current(&one_on), "On");
+        assert_eq!(other.current(&one_on), "Off");
+        assert_eq!(
+            part.now_line(&one_on),
+            "Now: On, chosen here. Choose Off to follow Crash and leak fixes."
+        );
+        assert_eq!(
+            part.apply(&one_on, "Off"),
+            row_off,
+            "handed back to the row"
+        );
+        // Vanilla with the row On: every part On with it, and one part chosen Off keeps its line.
+        let vanilla = generated("vanilla");
+        assert_eq!(part.current(&vanilla), "Off");
+        let row_on = crash.apply(&vanilla, "On");
+        assert_eq!(part.now_line(&row_on), "Now: On, from Crash and leak fixes");
+        let one_off = part.apply(&row_on, "Off");
+        assert_eq!(
+            ini_value(&one_off.ini, FIXES_SECTION, "bCrashFixInventoryUse").map(str::trim),
+            Some("0")
+        );
+        assert_eq!(part.current(&one_off), "Off");
+        assert_eq!(other.current(&one_off), "On");
+        assert_eq!(part.apply(&one_off, "On"), row_on, "handed back to the row");
+        // The row handed back to the preset: the parts follow the preset through it.
+        let row_back = crash.apply(&row_on, "Off");
+        assert_eq!(row_back, vanilla);
+        assert_eq!(
+            other.now_line(&row_back),
+            "Now: Off, from Crash and leak fixes"
+        );
     }
 
     /// A row that works only with another says so on its first line while that one does not

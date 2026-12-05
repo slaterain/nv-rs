@@ -33,7 +33,6 @@ const CALENDAR_TIME_STAMP: u32 = 0x0086_7e30;
 const MAP_FIRST_POSITION: u32 = 0x004b_9ba0;
 const MAP_NEXT: u32 = 0x006b_7f20;
 const FLAGS_TEST: u32 = 0x0042_80f0;
-const FLAGS_EQUAL: u32 = 0x0082_2510;
 const FLAGS_CLEAR: u32 = 0x0056_2210;
 const STORED_BUFFER_TYPE: u32 = 0x0085_3640;
 const INITIAL_DATA_KIND: u32 = 0x0084_e730;
@@ -339,7 +338,13 @@ fn body(e: &mut Engine, this: u32, queue: u32, frame: u32) {
                     );
                 }
             }
-            if e.call(FLAGS_EQUAL, &args![entry, 4u32]).bool() {
+            if typed_call!(
+                crate::scene::FAMILY,
+                0x0082_2510,
+                crate::scene::frame::word_equals(e, Ptr::new(entry), 4)
+            ) & 0xff
+                != 0
+            {
                 let changes = e.mem.u32(this + CHANGES_MAP);
                 e.call(CHANGES_MAP_REMOVE, &args![changes, key]);
                 all_removed += 1;

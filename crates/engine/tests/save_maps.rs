@@ -731,6 +731,8 @@ fn cleanup_expired_data_diff() {
     ))
     .family(&dispatch::DISPATCH)
     .family(&leaf::LEAVES)
+    // The flag compare (`00822510`) is the scene family's, off here: by address on both sides.
+    .goes_by_address(&[0x0082_2510])
     // The expiry queue: its construction, inserts, finds, flush and destruction.
     .ignore_calls(&[0x0084_b8b0])
     .inputs(&[Input::Of(&[0, 1])])

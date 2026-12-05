@@ -43,9 +43,6 @@ const FLAG_ALWAYS_VISIBLE: u32 = 0x800;
 const COMPOUND_GET_STATE: u32 = 0x00c4_9050;
 const COMPOUND_PROCESS: u32 = 0x00c4_91a0;
 const COMPOUND_SET_STATE: u32 = 0x00c4_9100;
-/// `NiPointer` copy (`thiscall(holder, from holder)`); its assignment (`0066b0d0`) is the scene
-/// family's [`scene::helpers::pointer_assign`].
-const POINTER_COPY: u32 = 0x00c4_6270;
 /// The holder of the default accumulator, at +8 (`011f4748` holds its address).
 const DEFAULT_ACCUMULATOR_HOLDER: u32 = 0x011f_4748;
 /// The debug print (empty in this build) and what `AppendVirtual` prints with it.
@@ -508,7 +505,11 @@ pub fn bs_process_scene(
             let own = this
                 .addr()
                 .wrapping_add(BSCullingProcess::spAccumulator.off);
-            e.call(POINTER_COPY, &args![holder, own]);
+            typed_call!(
+                crate::scene::FAMILY,
+                0x00c4_6270,
+                crate::scene::frame::pointer_assign_from(e, holder, Ptr::new(own))
+            );
             if e.mem.u32(holder.addr()) == 0 {
                 let default_holder: u32 = e.global(DEFAULT_ACCUMULATOR_HOLDER);
                 let fallback = e.mem.u32(default_holder.wrapping_add(8));

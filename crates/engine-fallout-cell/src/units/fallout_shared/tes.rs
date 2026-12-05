@@ -1586,7 +1586,7 @@ pub(crate) fn grid_slot_with_water(e: &mut Engine, this: Ptr<TES>, x: u32, y: u3
     let slot = e.call(GRID_CELL_ARRAY_GET, &args![grid_cells, x, y]).u32();
     if slot != 0 {
         let cell = e.mem.u32(slot);
-        if cell != 0 && fn_004518e0(e, Ptr::new(cell)) {
+        if cell != 0 && e.call(0x0045_18e0, &args![cell]).bool() {
             return slot;
         }
     }
@@ -1748,7 +1748,7 @@ pub fn tes_load_grid_cell(
     drop(land_timed);
     let water_timed = Timed::main(Hitch::GridWaterNs);
     if setting_byte(e, SETTING_USE_WATER) != 0
-        && fn_004518e0(e, Ptr::new(cell))
+        && e.call(0x0045_18e0, &args![cell]).bool()
         && fn_00451cd0(e, Ptr::new(cell)) == 0
     {
         e.call(0x0049_c860, &args![cell]);
@@ -3631,7 +3631,7 @@ pub fn fn_00453dc0(e: &mut Engine, this: Ptr<TES>, cell: Ptr, pos: Ptr) {
         }
         let object_root = e.get(this, TES::pObjRoot);
         e.call(CELL_ATTACH_TO_WORLD, &args![current, object_root]);
-        let havok_world = fn_004543c0(e, Ptr::new(current));
+        let havok_world = e.call(0x0045_43c0, &args![current]).u32();
         let base = this.addr();
         if typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, base + 0xc0)) != 0 {
             let bound = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, base + 0xc0));

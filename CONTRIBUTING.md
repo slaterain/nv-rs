@@ -15,8 +15,9 @@ list of rules it must not break.
 2. For anything bigger than a small fix, open an issue first and say what you plan to do.
 3. Every behaviour comes from the original game. Nothing is invented or "tuned by feel".
 4. Keep each pull request about one thing. Run the checks and say how you verified it. Native code
-   comes in batches of 30 to 100 functions per pull request (smaller files are combined), never a
-   few functions at a time (see [Batches](#batches-for-native-code)).
+   comes in the numbered batches of [NATIVE-BATCHES.md](NATIVE-BATCHES.md), 30 to 100 functions
+   each, one claimed batch per pull request, never a few functions at a time (see
+   [Batches](#batches-for-native-code)).
 
 ## What helps most
 
@@ -25,11 +26,12 @@ list of rules it must not break.
    attach the log (the newest `game-*.log`) and an F12 report if you made one. When the game's
    code stops, the log's last line names the place:
    `Game's main stopped in frame N: <why> (in <exe addresses>)`. Those addresses are what we need.
+   See [Reporting bugs](#reporting-bugs) for the launcher steps and report template.
 2. **Fix translation errors.** Compare a function's Rust translation with the executable (in a
    disassembler such as Ghidra) and fix what differs, with a regression test.
 3. **Turning the game native.** Every translated function is being rewritten as native Rust,
    proven to give the same results as the translation it replaces. It is the biggest job in the
-   project and anyone can take a part of it: see
+   project and anyone can claim a batch of it: see
    [Turning the game native](#turning-the-game-native).
 4. **Linux and macOS.** Builds exist but have barely been played. Reports and fixes are welcome.
 5. **Mod and script-extender compatibility.** xNVSE, JIP LN NVSE and UI Organizer are built in,
@@ -44,7 +46,7 @@ will.
 
 ```sh
 cargo build --profile play -p nv-viewer      # quick play build: target/play/nv-viewer(.exe)
-cargo build --release -p nv-viewer           # the build the packages use
+cargo build --release -p nv-viewer           # release build
 ```
 
 Run it with the game's `Data` folder (or the installation folder above it). Started without the
@@ -52,7 +54,7 @@ launcher, it needs two variables: which renderer draws, and sound on.
 
 ```powershell
 $env:NV_D3D9 = 'wgpu'; $env:NV_SOUND = 'out'
-.\target\play\nv-viewer.exe 'C:\Games\Steam\steamapps\common\Fallout New Vegas\Data'
+.\target\play\nv-viewer.exe '<game installation folder>\Data'
 ```
 
 `NV_D3D9=wgpu` draws with wgpu (Vulkan, Direct3D 12 or Metal); on Windows, `real` uses the
@@ -72,6 +74,60 @@ nv-rs never changes the game's folder, your saves or your settings. On Linux and
 `distribution/unix/play.sh` finds the game and starts it (`--check` checks your game's version
 first); for a source build, give it your program's full path:
 `NV_RS_PROGRAM="$PWD/target/play/nv-viewer" distribution/unix/play.sh`.
+
+## Reporting bugs
+
+Use the launcher to collect a report. Download the package for your system and follow
+[Play it](README.md#play-it). On Windows, extract the ZIP and run `Play.exe`. On Linux,
+extract the archive in your home folder and run `./nv-rs`. On macOS, run
+`xattr -dr com.apple.quarantine "<extracted folder>"` once, then run `./nv-rs` from that
+folder. Linux and macOS builds have had little playtesting. Include your OS version if a step fails.
+
+For a source build, see [Build and run](#build-and-run) for the build command, Windows machine
+tables and Unix `play.sh` invocation. The launcher and `play.sh` set `NV_REPORT_DIR` and
+`NV_REPORT_LOG`. Starting the Windows viewer directly with the example above leaves F12
+reporting disabled and the game output in the terminal.
+
+Press F12 when you see the problem. Look for a numbered folder under `reports`
+(`userdata\reports` in the Windows package). On Windows, saving the report also sounds a beep.
+Depending on the run, the folder can contain `picture.bmp`, `log.txt`, `log-start.txt`,
+`place.txt`, `hitches.txt` and `note.txt`. Write what happened just before the problem in
+`note.txt`. If the launcher saved a crash report, look beside the numbered folders for
+`crash-<UTC time>` with `report.txt` and `log.txt`. On Windows, look in `userdata\logs`
+for `launcher.log` and the newest `game-*.log`.
+
+Try the same steps after a restart. If a launcher setting changes the result, include its
+name and value, for example “One at a time (slower)” under Game threads, “Main thread (slower)”
+under Drawing thread, or “Direct3D 9 (the original's)” under Renderer on Windows.
+
+Use the [bug report form](https://github.com/slaterain/nv-rs/issues/new?template=bug_report.yml).
+Include enough detail for someone else to repeat the run.
+
+```text
+Version and profile: from the package's BUILD.txt, or git rev-parse HEAD and your build profile
+Game: game version, store, mods
+Where: place or quest, fresh start or loaded save
+Steps: what you did from that starting point
+Original game: what happened when you tried the same steps
+nv-rs: what you saw or heard
+Log: last lines, including any stop line and its executable addresses
+Optional backtrace: RUST_BACKTRACE=1 output if nv-rs itself panicked
+System: OS version, processor, graphics card and driver
+```
+
+Most game-code stops produce a stop line without a backtrace. Copy the full line, including
+the addresses. If the log says `panicked at`, rerun with `RUST_BACKTRACE=1` to capture a
+Rust backtrace. A successful comparison can be one line, for example “Commit abc1234,
+Goodsprings opening quest, matched the original.”
+
+Before posting, check the screenshot, notes and logs for personal information. Replace user
+names and identifying paths. Keep game files, saves, recordings and executable data out of
+public reports. If AI helped write the report or interpret a log, say what it did and verify
+the account against your run.
+
+The packaged launcher's crash-report choices are “Send them automatically”, “Ask me each time”
+and “Never send them”. Change your choice under Settings, Crash reports. Builds from source
+never send crash reports. Anything you attach to a public issue is visible to everyone.
 
 ## Checks
 
@@ -168,34 +224,23 @@ The translation runs every function of the game through `engine-core`'s model of
 program: its memory, its calls by address, its x87 floating point. That is exact but slow. A
 native rewrite is plain Rust registered at the function's address, so every caller that calls that
 address gets it, and it is checked against the translation before it is turned on. The goal is the
-whole game native. About 48,000 functions are translated, and about 2,100 of them have a native
+whole game native. About 48,000 functions are translated, and about 5,000 of them have a native
 rewrite so far (the translation stays, as the reference the native code is tested against).
 
 ### Where to help
 
-The maintainer's agents work through these crates, one lane each:
+Every translated function that has no native version yet is in a numbered batch in
+[NATIVE-BATCHES.md](NATIVE-BATCHES.md): 30 to 100 functions of one crate, as one file, a slice of a
+big file (a range of addresses), or several small files of one folder (running on into the next
+folders when a folder ends with fewer than 30). Its "Start here" list names the batches that hold the functions the
+game calls most often; its tables list every batch, crate by crate. Claim a batch as [Batches for native code](#batches-for-native-code) says, then convert it as
+below. The program that wrote the file shows what is left (run it from the repository's top folder):
 
-| Crate | Translated functions | Who |
-| --- | --- | --- |
-| `engine-bs`, `engine-gamebryo` (the engine under the game: drawing, scene graph, animation, sound) | about 9,400 | maintainer |
-| `engine-fallout-ai` | about 4,900 | maintainer |
-| `engine-fallout-forms`, then `engine-fallout-script` | about 4,800, then 1,550 | maintainer |
-| `engine-fallout-cell` | about 4,200 | maintainer |
-| `engine-fallout-interface`, then `engine-fallout-facegen` | about 2,700, then 950 | maintainer |
-| `engine-havok` (physics) | about 9,000 | open |
-| `engine-fallout-pathfinding` | about 1,800 | open |
-| `engine-fallout-misc`, `engine-fallout-magic`, `engine-fallout-env` | about 1,300, 1,150, 1,150 | open |
-| `engine-fallout-unplaced-a`, `engine-fallout-unplaced-b` | about 1,050, 2,250 | open |
-| `engine-speedtree` | about 750 | open |
-| `engine-core` (the C runtime) | about 850 | open |
-
-Take a file in an open crate. For a file in a maintainer crate, ask in an issue first: its lane may
-already have it in progress. Before you start, open an issue titled `Native: <crate>/<file>` (or
-comment on an existing one) with `Claiming this` and your branch name; the claiming rules in
-[Pull requests](#pull-requests) apply. Count a crate's translated functions with
-`git grep "Translated from" -- crates/<crate> | wc -l`, and the native ones with
-`git grep "Typed from" -- crates/engine-typed | wc -l`. Before you start, check which functions of
-your file already have a native version: `git grep "Typed from <address>" -- crates`.
+```sh
+cargo run -p nvinspect --bin native-batches -- show <batch ID>   # the batch's functions still without a native version
+cargo run -p nvinspect --bin native-batches -- summary           # translated, native and left functions per crate
+cargo run -p nvinspect --bin native-batches -- find <address>    # the batch that holds a function
+```
 
 ### How to convert a file
 
@@ -255,9 +300,16 @@ your file already have a native version: `git grep "Typed from <address>" -- cra
    `cargo clippy -p engine-typed --all-targets -- -D warnings` and
    `cargo test -p engine-typed --lib`; `cargo clippy -p engine --test typed_<family> -- -D warnings`
    and `cargo test -p engine --test typed_<family>` (not `--release`: the harness's direct-call run
-   needs debug assertions); clippy and lib tests for any crate whose translation you changed; and
+   needs debug assertions); clippy and lib tests for any crate whose translation you changed;
    `cargo test -p nvinspect --test repo_hygiene`, which checks that every marked function is
-   registered and has a differential test.
+   registered and has a differential test; and the seven family guards, which check the native
+   families as a whole (each address in one family, every family on at start, and no native code
+   in the place of an address that an extender wraps, patches or overrides, or a fix replaces):
+
+   ```sh
+   cargo test -p engine --test typed_interface -- every_family_holds no_address_is_in_two \
+     the_engine_starts no_family_past no_slot_answer no_member_of
+   ```
 
 Say in the pull request which functions it covers, what you checked against the executable, the
 planted faults and the checks you ran. If you find a translation error on the way, fix it in the
@@ -266,19 +318,35 @@ translation as well, with its own regression test.
 ### Batches for native code
 
 Every native pull request is reviewed against the executable and merged by hand, so many small ones
-cost far more than one big one. Native code therefore comes in batches:
+cost far more than one big one. Native code therefore comes in the batches of
+[NATIVE-BATCHES.md](NATIVE-BATCHES.md), 30 to 100 functions each, one batch per pull request:
 
-- One pull request covers 30 to 100 functions. A file with fewer than 30 functions still without a
-  native version goes in together with other files of the same family until the batch reaches 30
-  (or the family has none left). A file with more than 100 goes in as modules of 30 to 100.
-- Claim every file the batch covers, in one issue titled `Native: <crate>/<file>, <file>, ...`.
+- **Check that it's free.** Run `cargo run -p nvinspect --bin native-batches -- show <batch ID>`
+  first: the file's counts are from its last refresh, and if `show` lists nothing the batch was
+  finished since. Then search the issues for the batch ID. If its "Earlier claim" column names an
+  issue, someone claimed one of its files before batches existed (an issue titled
+  `Native: <crate>/<file>`); that claim still holds, so ask on that issue first.
+- **Claim it** with an issue titled `Native: <batch ID>` (for example `Native: havok-014`) saying
+  `Claiming this` and your branch name. First claim wins. Hold one open claim at a time: claim your
+  next batch once the last one's pull request is merged.
+- **Convert the whole batch** in one pull request whose title names the batch ID, with
+  `Closes #<your claim's issue>` in its description.
+- **A claim lapses** after 30 days with no work pushed to its branch. Anyone may then take the batch
+  over with a comment on its issue (`Taking this over` and their branch name).
 - Have at most one native pull request open at a time. Keep adding commits to it until the batch is
   done, and open the next one once it is merged. Mark it as a draft while you're still adding to it,
   and as ready when the whole batch is checked.
 - Run the full set of checks once, on the finished batch, before you mark it ready:
   `cargo fmt --all -- --check`, every `typed_*.rs` test file that names an address you converted,
-  clippy, lib tests and `repo_hygiene`, plus four planted faults spread over the batch's riskiest
-  functions (step 7).
+  clippy, lib tests, `repo_hygiene` and the seven family guards
+  (`cargo test -p engine --test typed_interface -- every_family_holds ...`, step 8), plus four
+  planted faults spread over the batch's riskiest functions (step 7).
+- Leave `NATIVE-BATCHES.md` out of a batch's pull request (batches would conflict there). Anyone
+  may refresh its counts in a pull request of its own with
+  `cargo run -p nvinspect --bin native-batches -- write`: batch IDs and files never change, a batch
+  with nothing left is marked done, and functions that no batch covers go into new batches. If a
+  translation file was renamed, split or moved, `write` writes nothing and names the batches that
+  lost functions: point their files at the new ones in `NATIVE-BATCHES.md` and run it again.
 - Pull requests of only a few functions aren't reviewed one at a time. If you have several open,
   combine them into one batch pull request and close the rest. Small ones left open may be closed,
   or gathered by the maintainer into a batch that credits their author.
@@ -320,11 +388,97 @@ Not accepted:
   recordings), the checks you ran and their results, what you checked by playing, and which AI tools
   helped.
 - Before starting on an issue someone else might take, comment `Claiming this` with your branch
-  name. First claim wins; a claim with no update for 48 hours can be released.
+  name. First claim wins; a claim with no update for 48 hours can be released. Native batches have
+  their own claims, which last 30 days without pushed work (see
+  [Batches for native code](#batches-for-native-code)).
 - Every pull request is reviewed independently before merge: reviewers check its translations
-  against the executable and these rules, and only findings that hold up are sent back. Pull
-  requests are squash-merged into `main`. The maintainer decides priorities, design and what is
-  merged.
+  against the executable and these rules, and only findings that hold up are sent back (see
+  [Reviewing pull requests](#reviewing-pull-requests)). Pull requests are squash-merged into
+  `main`. The maintainer decides priorities, design and what is merged.
+
+## Reviewing pull requests
+
+Anyone may review a pull request. A review reads and checks; it doesn't push to the author's
+branch. Look for what is wrong, and report only what you can show.
+
+**Set-up.** Fetch the pull request (`upstream` is this repository), compare it with `main`, and
+check that it merges cleanly:
+
+```sh
+git fetch upstream main +pull/<N>/head:review/pr-<N>
+git checkout --detach review/pr-<N>
+git diff upstream/main...review/pr-<N>
+git merge-tree --write-tree upstream/main review/pr-<N>
+```
+
+The `+` lets the fetch replace your copy when the author has rebased since your last look.
+`git merge-tree --write-tree` needs Git 2.38 or later: exit status 0 means it merges cleanly.
+
+Run the [checks](#checks) on it merged with `main` (or on the pull request's head when it is
+rebased on the current `main`), or read the author's results, and say which you ran yourself. To
+merge it locally without a commit (`git merge --abort` undoes it afterwards):
+
+```sh
+git checkout --detach upstream/main
+git merge --no-ff --no-commit review/pr-<N>
+```
+
+**A native batch.** Check it hard: at least the 15 largest functions in full, the call addresses
+of every function, and the shape of every test fixture.
+
+1. **Each native function does what the executable does**, not only what the translation does:
+   branches, loops, element sizes, strides, signedness, float precision (24-bit or 53-bit, where
+   the x87 control word matters), the order of side effects, and what it returns. The differential
+   test compares the native code with the translation, so a mistake both share is invisible to it:
+   compare with the executable in a disassembler.
+2. **Addresses and callers.** Every new `e.call(0x…)` address and every callee address is the
+   executable's CALL target at that very site, and a function start. Every caller of a converted
+   `fn_<address>` now uses `e.call` (search the whole workspace, translation crates included).
+   Each address is registered once, in one family, and `overridable.tsv` agrees.
+3. **Extenders.** No in-place slot answer or direct body call on an address that an extender
+   wraps or patches (`crates/jip/src/game_patches`, `WRAPS` and `SITES` in
+   `crates/engine-core/src/extend.rs`, the xNVSE, UI Organizer and JohnnyGuitar hooks in
+   `crates/nvse`, `crates/uio` and `crates/johnnyguitar`), and every `e.site(...)` kept where the
+   translation has it.
+4. **Tests.** Every differential test's loops really run (fixtures not empty, counts above 0),
+   and its inputs reach the branches that matter. Tests that tell the two roundings apart exist
+   for the native side, not only for the translation. A stand-in for a callee that removes,
+   inserts or advances really does it; a getter's stand-in answers an object or 0. No test can
+   hang. Every `typed_*.rs` file that names a converted address or callee was run (say which are
+   missing), and so were the seven family guards:
+
+   ```sh
+   cargo test -p engine --test typed_interface -- every_family_holds no_address_is_in_two \
+     the_engine_starts no_family_past no_slot_answer no_member_of
+   ```
+
+   The four planted faults are listed, each with the test that caught it.
+5. **Claims and scope.** The files are the author's claimed batch (an issue titled
+   `Native: <batch ID>`, or an earlier `Native: <crate>/<file>` claim), no file is claimed by
+   someone else, and the size is 30 to 100 functions or a whole file (say so if it is larger).
+6. **Project rules.** No new external crates (a `Cargo.toml` change comes with `Cargo.lock` and
+   `distribution/DEPENDENCY-LOCK.sha256`); no user names or absolute paths; no `unsafe` without a
+   `SAFETY` comment; plain comments, with addresses instead of Ghidra's automatic names; docs that
+   claim no more than the code does.
+
+**Any other pull request** (docs, tools, the launcher, tests): check it against the issue it
+answers, against every finding of earlier reviews (each one fixed or answered), against this
+file, and for anything it could break on Windows, Linux or macOS.
+
+**Writing the review.** Post it on the pull request. Give each finding a severity (high, medium,
+low or nit), the file and line, for game code the executable's address and what the disassembler
+shows there, and the fix. List what you checked and how, one line each, so the next reviewer
+knows what is covered. Go over your own findings as a sceptic first, and drop any you can't show.
+Then give a verdict:
+
+- **Fix first:** any high or medium finding: anything wrong in the game, a wrong address or
+  caller, a test that proves nothing for a function, or a broken rule.
+- **Merge with lows:** only lows and nits. They go into the author's next pull request instead
+  of holding this one.
+- **Merge:** nothing found.
+
+**Merging.** Pull requests are squash-merged into `main`. In the squash message, drop tool
+trailers (`Generated with …`) and AI co-author lines; keep human co-authors.
 
 ## For AI agents
 
@@ -348,9 +502,10 @@ Follow everything above. These rules matter most:
    expect Tweaks is fine when it is built only from those mods' own files and from behaviour
    observed in the game.
 9. Say in the pull request that an AI agent helped and with what. A person reviews it and owns it.
-10. Native code goes in [batches](#batches-for-native-code): 30 to 100 functions per pull request
-    (smaller files are combined), one open pull request at a time. Don't open a pull request per
-    function, per small group or per small file; add to the open one instead.
+10. Native code goes in the numbered [batches](#batches-for-native-code) of
+    [NATIVE-BATCHES.md](NATIVE-BATCHES.md): claim one with an issue titled `Native: <batch ID>`,
+    convert the whole batch in one pull request, one open pull request at a time. Don't open a pull
+    request per function, per small group or per small file; add to the open one instead.
 
 ## Licence
 

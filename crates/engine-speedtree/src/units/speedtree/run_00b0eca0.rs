@@ -205,11 +205,13 @@ pub fn fn_00b0ecf0(
         }
         let buffer = e.call(CHAR_ALLOCATE, &args![capacity, 0u32]).u32();
         let first = e.mem.u32(vector + 0x0C);
-        let mut end = fn_00b10d60(e, first, position, buffer, vector + 8);
-        fn_00b10cf0(e, end, count, value);
+        let mut end = e
+            .call(0x00b1_0d60, &args![first, position, buffer, vector + 8])
+            .u32();
+        e.call(0x00b1_0cf0, &args![end, count, value]);
         end = end.wrapping_add(count);
         let last = e.mem.u32(vector + 0x10);
-        fn_00b10d60(e, position, last, end, vector + 8);
+        e.call(0x00b1_0d60, &args![position, last, end, vector + 8]);
         let new_size = e
             .mem
             .u32(vector + 0x10)
@@ -227,12 +229,18 @@ pub fn fn_00b0ecf0(
     let last = e.mem.u32(vector + 0x10);
     if last.wrapping_sub(position) < count {
         let fill = e.mem.u8(value.addr());
-        fn_00b10d60(e, position, last, position.wrapping_add(count), vector + 8);
+        e.call(
+            0x00b1_0d60,
+            &args![position, last, position.wrapping_add(count), vector + 8],
+        );
         e.with_stack(4, |e, local| {
             e.mem.set_u8(local.addr(), fill);
             let last = e.mem.u32(vector + 0x10);
             let tail = last.wrapping_sub(position);
-            fn_00b0f3c0(e, this.cast(), last, count.wrapping_sub(tail), local);
+            e.call(
+                0x00b0_f3c0,
+                &args![this, last, count.wrapping_sub(tail), local],
+            );
         });
         let grown = e.mem.u32(vector + 0x10).wrapping_add(count);
         e.mem.set_u32(vector + 0x10, grown);
@@ -244,15 +252,22 @@ pub fn fn_00b0ecf0(
         }
     } else {
         let fill = e.mem.u8(value.addr());
-        let moved = fn_00b10a60(
-            e,
-            last.wrapping_sub(count),
-            last,
-            e.mem.u32(vector + 0x10),
-            vector + 8,
-        );
+        let moved = e
+            .call(
+                0x00b1_0a60,
+                &args![
+                    last.wrapping_sub(count),
+                    last,
+                    e.mem.u32(vector + 0x10),
+                    vector + 8
+                ],
+            )
+            .u32();
         e.mem.set_u32(vector + 0x10, moved);
-        fn_00b107a0(e, position, last.wrapping_sub(count), last);
+        e.call(
+            0x00b1_07a0,
+            &args![position, last.wrapping_sub(count), last],
+        );
         let end = position.wrapping_add(count);
         let mut at = position;
         while at != end {
@@ -267,7 +282,7 @@ pub fn fn_00b0ecf0(
 /// `dest + count` (identified from the code: the `_Uninit_fill_n` of the byte vector; `this`
 /// is not read).
 pub fn fn_00b0f3c0(e: &mut Engine, _this: Ptr, dest: u32, count: u32, value: Ptr) -> u32 {
-    fn_00b10cf0(e, dest, count, value);
+    e.call(0x00b1_0cf0, &args![dest, count, value]);
     dest.wrapping_add(count)
 }
 
@@ -304,7 +319,7 @@ pub fn fn_00b0f410(
         .wrapping_sub(e.mem.u32(vector + 0x0C))) as i32
         >> 2) as u32;
     if INT_MAX_COUNT.wrapping_sub(size) < count {
-        fn_00b0fb80(e);
+        e.call(0x00b0_fb80, &args![]);
         return;
     }
     if capacity < size.wrapping_add(count) {
@@ -322,7 +337,7 @@ pub fn fn_00b0f410(
         if capacity < needed {
             capacity = needed;
         }
-        let buffer = fn_00b10830(e, capacity, 0);
+        let buffer = e.call(0x00b1_0830, &args![capacity, 0u32]).u32();
         let first = e.mem.u32(vector + 0x0C);
         let mut end = e
             .call(INT_COPY, &args![first, position, buffer, vector + 8])
@@ -451,7 +466,7 @@ pub fn fn_00b0fc00(
         .wrapping_sub(e.mem.u32(vector + 0x0C))) as i32
         / 0x1C) as u32;
     if STRUCT_MAX_COUNT.wrapping_sub(size) < count {
-        fn_00b0fb80(e);
+        e.call(0x00b0_fb80, &args![]);
         return;
     }
     if capacity < size.wrapping_add(count) {
@@ -469,14 +484,19 @@ pub fn fn_00b0fc00(
         if capacity < needed {
             capacity = needed;
         }
-        let buffer = fn_00b108e0(e, capacity, 0);
+        let buffer = e.call(0x00b1_08e0, &args![capacity, 0u32]).u32();
         let first = e.mem.u32(vector + 0x0C);
-        let mut end = fn_00b10940(e, first, position, buffer, vector + 8);
+        let mut end = e
+            .call(0x00b1_0940, &args![first, position, buffer, vector + 8])
+            .u32();
         // The byte after the allocator is an uninitialised stack byte in the exe; zero here.
-        fn_00b10990(e, end, count, value, vector + 8, 0, 0);
+        e.call(
+            0x00b1_0990,
+            &args![end, count, value, vector + 8, 0u32, 0u32],
+        );
         end = count.wrapping_mul(0x1C).wrapping_add(end);
         let last = e.mem.u32(vector + 0x10);
-        fn_00b10940(e, position, last, end, vector + 8);
+        e.call(0x00b1_0940, &args![position, last, end, vector + 8]);
         let new_size = (((e
             .mem
             .u32(vector + 0x10)
@@ -508,10 +528,23 @@ pub fn fn_00b0fc00(
     e.with_stack(0x1C, |e, local| {
         copy_struct(e, local.addr(), value.addr());
         if tail < count {
-            fn_00b10940(e, position, last, position.wrapping_add(span), vector + 8);
+            e.call(
+                0x00b1_0940,
+                &args![position, last, position.wrapping_add(span), vector + 8],
+            );
             let last = e.mem.u32(vector + 0x10);
             let tail = ((last.wrapping_sub(position)) as i32 / 0x1C) as u32;
-            fn_00b10990(e, last, count.wrapping_sub(tail), local, vector + 8, 0, 0);
+            e.call(
+                0x00b1_0990,
+                &args![
+                    last,
+                    count.wrapping_sub(tail),
+                    local,
+                    vector + 8,
+                    0u32,
+                    0u32
+                ],
+            );
             let grown = e.mem.u32(vector + 0x10).wrapping_add(span);
             e.mem.set_u32(vector + 0x10, grown);
             let end = e.mem.u32(vector + 0x10).wrapping_sub(span);
@@ -523,9 +556,14 @@ pub fn fn_00b0fc00(
         } else {
             let moved_from = last.wrapping_sub(span);
             // The two tag bytes after the allocator: an uninitialised stack byte and a zero.
-            let moved = fn_00b10b00(e, moved_from, last, e.mem.u32(vector + 0x10), vector + 8);
+            let moved = e
+                .call(
+                    0x00b1_0b00,
+                    &args![moved_from, last, e.mem.u32(vector + 0x10), vector + 8],
+                )
+                .u32();
             e.mem.set_u32(vector + 0x10, moved);
-            fn_00b10890(e, position, moved_from, last, 0, 0, 0);
+            e.call(0x00b1_0890, &args![position, moved_from, last]);
             let end = position.wrapping_add(span);
             let mut at = position;
             while at != end {
@@ -623,18 +661,11 @@ pub fn fn_00b10830(e: &mut Engine, count: u32, _unused_1: u32) -> u32 {
 
 // Translated from 00b10890 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Forwards `first`, `last`, `dest_end` to the backward struct copy `00b10b80` (identified from
-/// the code; `cdecl`) with three tag bytes, uninitialised stack bytes in the exe and zero here.
-/// Returns what it returns.
-pub fn fn_00b10890(
-    e: &mut Engine,
-    first: u32,
-    last: u32,
-    dest_end: u32,
-    _unused_3: u32,
-    _unused_4: u32,
-    _unused_5: u32,
-) -> u32 {
-    fn_00b10b80(e, first, last, dest_end, 0, 0, 0)
+/// the code; `cdecl`, three arguments: the caller `00b0fc00` cleans `0xC` bytes) with three tag
+/// bytes, uninitialised stack bytes in the exe and zero here. Returns what it returns.
+pub fn fn_00b10890(e: &mut Engine, first: u32, last: u32, dest_end: u32) -> u32 {
+    e.call(0x00b1_0b80, &args![first, last, dest_end, 0u32, 0u32, 0u32])
+        .u32()
 }
 
 // Translated from 00b108e0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -651,7 +682,11 @@ pub fn fn_00b108e0(e: &mut Engine, count: u32, _unused_1: u32) -> u32 {
 /// code; `cdecl`, `first`, `last`, `dest`, the allocator) with two tag bytes, uninitialised
 /// stack bytes in the exe and zero here. Returns its result, the end of the copy.
 pub fn fn_00b10940(e: &mut Engine, first: u32, last: u32, dest: u32, allocator: u32) -> u32 {
-    fn_00b10c20(e, first, last, dest, allocator, 0, 0)
+    e.call(
+        0x00b1_0c20,
+        &args![first, last, dest, allocator, 0u32, 0u32],
+    )
+    .u32()
 }
 
 // Translated from 00b10990 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -696,7 +731,11 @@ pub fn fn_00b10a60(e: &mut Engine, first: u32, last: u32, dest: u32, _unused_3: 
 /// code; the same forwarder as `00b10940`, built through one more layer of inlined helpers;
 /// `cdecl`, `first`, `last`, `dest`, the allocator). Returns its result.
 pub fn fn_00b10b00(e: &mut Engine, first: u32, last: u32, dest: u32, allocator: u32) -> u32 {
-    fn_00b10c20(e, first, last, dest, allocator, 0, 0)
+    e.call(
+        0x00b1_0c20,
+        &args![first, last, dest, allocator, 0u32, 0u32],
+    )
+    .u32()
 }
 
 // Translated from 00b10b80 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -795,7 +834,7 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00b10730, fn_00b10730(u32, u32, u32) -> u32),
         entry!(0x00b107a0, fn_00b107a0(u32, u32, u32) -> u32),
         entry!(0x00b10830, fn_00b10830(u32, u32) -> u32),
-        entry!(0x00b10890, fn_00b10890(u32, u32, u32, u32, u32, u32) -> u32),
+        entry!(0x00b10890, fn_00b10890(u32, u32, u32) -> u32),
         entry!(0x00b108e0, fn_00b108e0(u32, u32) -> u32),
         entry!(0x00b10940, fn_00b10940(u32, u32, u32, u32) -> u32),
         entry!(0x00b10990, fn_00b10990(u32, u32, Ptr, u32, u32, u32)),
@@ -1193,18 +1232,32 @@ mod tests {
                 .collect::<Vec<_>>(),
             [1, 1, 2, 3]
         );
-        // The forwarder passes zero tag bytes and returns the same start.
+        // The forwarder takes three words (matching the caller's `add esp, 0xc`), passes zero tag
+        // bytes to `00b10b80`, and returns the same start.
         put_tags(&mut e, src, &[1, 2, 3, 0]);
-        let r = e.call(
-            0x00b1_0890,
-            &args![src, src + 0x54, src + 0x70, 9u32, 9u32, 9u32],
-        );
+        let r = e.call(0x00b1_0890, &args![src, src + 0x54, src + 0x70]);
         assert_eq!(r.u32(), src + 0x1C);
         assert_eq!(
             (0..4)
                 .map(|i| e.mem.u32(src + 0x1C * i))
                 .collect::<Vec<_>>(),
             [1, 1, 2, 3]
+        );
+    }
+
+    #[test]
+    fn backward_struct_copy_forwarder_takes_three_arguments() {
+        let mut e = engine();
+        let src = e.mem.alloc(0x1C * 3);
+        put_tags(&mut e, src, &[11, 22, 0]);
+        // Regression test: 00b10890 takes only three words (first, last, dest_end), not six.
+        let r = e.call(0x00b1_0890, &args![src, src + 0x38, src + 0x54]);
+        assert_eq!(r.u32(), src + 0x1C);
+        assert_eq!(
+            (0..3)
+                .map(|i| e.mem.u32(src + 0x1C * i))
+                .collect::<Vec<_>>(),
+            [11, 11, 22]
         );
     }
 

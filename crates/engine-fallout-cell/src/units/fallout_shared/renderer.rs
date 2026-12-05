@@ -1628,7 +1628,7 @@ pub fn fn_004dc360(e: &mut Engine) {
     fn_004dc560(e);
     fn_004dc590(e);
     let renderer = e.call(RENDERER_GETTER, &args![]).u32();
-    fn_004dc540(e, Ptr::new(renderer), Ptr::NULL);
+    e.call(0x004d_c540, &args![renderer, 0u32]);
     let renderer = e.call(RENDERER_GETTER, &args![]).u32();
     let rebuilt = e
         .call(
@@ -1654,7 +1654,7 @@ pub fn fn_004dc360(e: &mut Engine) {
         0x0055_9450,
         leaf::word_at_0(e, RENDERER_POINTER)
     );
-    fn_004dc540(e, Ptr::new(renderer), Ptr::new(accumulator));
+    e.call(0x004d_c540, &args![renderer, accumulator]);
     let object = e.call(SMART_POINTER_GLOBAL_GETTER, &args![]).u32();
     e.call(AFTER_RESIZE_C, &args![object]);
     e.call(AFTER_RESIZE_D, &args![]);

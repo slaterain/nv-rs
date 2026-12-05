@@ -3711,7 +3711,7 @@ pub fn fn_00558430(e: &mut Engine, cell: Ptr, position: Ptr, rotation: Ptr, conf
         // The eleven pointers: words 0 and 1 of the record, the rest the
         // shared word, as in the call.
         let holder = e.call(STATISTICS_HOLDER, &[]).u32();
-        let source = fn_005585e0(e, Ptr::new(holder));
+        let source = e.call(0x0055_85e0, &args![holder]).u32();
         let targets = [
             record.addr(),
             shared_word.addr(),
@@ -9145,6 +9145,8 @@ mod tests {
                 LIST_NODE_ITEM_ADDRESS,
                 TICK_COUNT,
                 STATISTICS_HOLDER,
+                // The holder's first word (`005585e0`, by address since it is native).
+                0x0055_85e0,
                 SLOT_GET_POINTER,
                 TABLE_ENTRY,
                 SHADOW_SCENE_VALUE,

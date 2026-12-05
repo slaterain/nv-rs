@@ -310,7 +310,7 @@ pub fn fn_00563d80(
         e.call(SEQUENCE_SET_OFFSET, &args![sequence, offset]);
         e.call(RESET_SIM, &args![node, 1u32]);
         set_velocity(e, node, record_time, 1, 0);
-        tes_object_refr_end_sequence(e, this, Ptr::new(sequence));
+        e.call(0x0056_72c0, &args![this, sequence]);
         e.call(MANAGER_FINISH_SEQUENCE, &args![manager, sequence, 0.0f32]);
         e.call(MANAGER_SET_FLAG, &args![manager, 0u32]);
         return true;
@@ -1735,7 +1735,7 @@ pub fn fn_00567050(e: &mut Engine, this: Ptr<TESObjectREFR>) {
                         if sequence != 0 && e.call(SEQUENCE_IS_GENERIC, &args![sequence]).u32() != 0
                         {
                             if e.call(0x004e_ef00, &args![sequence, me]).bool() {
-                                tes_object_refr_end_sequence(e, this, Ptr::new(sequence));
+                                e.call(0x0056_72c0, &args![this, sequence]);
                                 e.call(MANAGER_FINISH_SEQUENCE, &args![manager, sequence, 0.0f32]);
                                 let name = sequence_name(e, sequence);
                                 e.call(0x0057_8a30, &args![me, name]);
@@ -1758,22 +1758,29 @@ pub fn fn_00567050(e: &mut Engine, this: Ptr<TESObjectREFR>) {
         let node = e.call(GET_LOADED_3D, &args![this]).u32();
         if animation == 0 {
             if node != 0 {
-                tes_object_refr_init_animation(e, this);
+                e.call(0x0056_59f0, &args![this]);
             }
         } else if node != 0 && e.call(0x0096_11e0, &args![node]).u32() != 0 {
-            let minus_one: f32 = e.global(MINUS_ONE_FLOAT);
+            // The -1.0 is copied through the x87 (`FLD` / `FSTP`), which quiets a signalling NaN.
+            let minus_one = x87_quiet(e.global::<f32>(MINUS_ONE_FLOAT));
             if typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, VATS_OBJECT)) == 4
                 && me == e.global::<u32>(REFERENCE_COMPARED_WITH_VATS)
             {
                 let frame_time = e.call(FRAME_TIME, &args![FRAME_TIME_OBJECT]).f64();
                 let scale = e.call(TARGET_UPDATE_MULT, &args![VATS_OBJECT]).f64();
-                let delta = (scale * frame_time) as f32;
+                // `FMUL` the frame time kept as a double, `FSTP` a float.
+                let delta = f32::from_bits(x87_store32(x87_mul(scale, frame_time)));
                 e.call(ANIMATION_UPDATE, &args![animation, me, delta, minus_one]);
             } else {
                 let frame_time = e.call(FRAME_TIME, &args![FRAME_TIME_OBJECT]).f64();
                 e.call(
                     ANIMATION_UPDATE,
-                    &args![animation, me, frame_time as f32, minus_one],
+                    &args![
+                        animation,
+                        me,
+                        f32::from_bits(x87_store32(frame_time)),
+                        minus_one
+                    ],
                 );
             }
         }
@@ -3689,14 +3696,14 @@ pub fn tes_object_refr_check_uses_external_emittance(
     let Some(kind) = base_type(e, me) else {
         return false;
     };
-    if kind == EMITTANCE_FORM_TYPE && fn_00569580(e, this) != 0 {
+    if kind == EMITTANCE_FORM_TYPE && e.call(0x0056_9580, &args![this]).u32() != 0 {
         return true;
     }
     let mut found = false;
     if e.vcall(me, SLOT_GET_3D, &args![]).u32() != 0 {
         let node = e.vcall(me, SLOT_GET_3D, &args![]).u32();
         found = find_emittance_property(e, Ptr::new(node));
-        if !found && fn_00569580(e, this) != 0 {
+        if !found && e.call(0x0056_9580, &args![this]).u32() != 0 {
             let id = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, me));
             let name = e.vcall(me, SLOT_NAME, &args![]).u32();
             e.call(LOG_MESSAGE, &args![EMITTANCE_MESSAGE, name, id]);

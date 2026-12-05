@@ -3969,7 +3969,11 @@ pub fn fn_008be490(e: &mut Engine, this: Ptr, owner: Ptr) -> f32 {
 /// Xbox PDB), read through `008be5a0` when the process has a cached-values
 /// block, is above zero (the `double` at `0x01012060`).
 pub fn fn_008be4f0(e: &mut Engine, this: Ptr<Actor>) -> bool {
-    let value = cached_getter(e, this, 0x1c, process_paralysis).f64();
+    // The process's value through `008be5a0`, by address (it is a function of its own).
+    let value = cached_getter(e, this, 0x1c, |e, process, owner| {
+        e.call(0x008b_e5a0, &args![process, owner])
+    })
+    .f64();
     value > e.global::<f64>(DOUBLE_ZERO)
 }
 

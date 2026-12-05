@@ -2397,7 +2397,7 @@ pub fn middle_high_process_refresh_magic_shader_effects(
             } else {
                 0
             };
-            fn_00929260(e, effect, 1);
+            e.call(0x0092_9260, &args![effect, 1u8]);
             if e.mem.u8(p + 0x17f) != 0 {
                 let timer = x87_quiet(e.global::<f32>(SHADER_EFFECT_TIMER));
                 fn_00929240(e, effect, timer);
@@ -2439,7 +2439,7 @@ pub fn middle_high_process_refresh_magic_shader_effects(
                     } else {
                         0
                     };
-                    fn_00929260(e, current, 1);
+                    e.call(0x0092_9260, &args![current, 1u8]);
                     fn_00929220(e, player, current);
                     if !started_untimed {
                         let timer = x87_quiet(e.global::<f32>(SHADER_EFFECT_TIMER));

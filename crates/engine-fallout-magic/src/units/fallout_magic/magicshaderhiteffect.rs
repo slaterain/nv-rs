@@ -767,7 +767,7 @@ pub fn magic_shader_hit_effect_init(e: &mut Engine, this: Ptr<MagicShaderHitEffe
             !e.call(SHADER_FLAG_00507040, &args![shader, 8u32]).bool()
         };
         if start {
-            if fn_00822510(e, Ptr::new(particle_node), 0) != 0 {
+            if e.call(0x0082_2510, &args![particle_node, 0u32]).u32() != 0 {
                 let block = e.call(ALLOCATE_00AA13E0, &args![0xacu32]).u32();
                 let node = if block != 0 {
                     e.call(NI_NODE_CONSTRUCT_00A5ECB0, &args![block, 0u32])
@@ -904,7 +904,7 @@ pub fn magic_shader_hit_effect_init(e: &mut Engine, this: Ptr<MagicShaderHitEffe
         }
         let shader = e.get(this, MagicShaderHitEffect::pEffectData);
         if !e.call(SHADER_FLAG_00507040, &args![shader, 1u32]).bool() {
-            if fn_00822510(e, Ptr::new(tex_effect_data), 0) != 0 {
+            if e.call(0x0082_2510, &args![tex_effect_data, 0u32]).u32() != 0 {
                 let texture_a = at(FRAME_TEXTURE_A);
                 e.call(NI_POINTER_FROM_00633C90, &args![texture_a, 0u32]);
                 let shader = e.get(this, MagicShaderHitEffect::pEffectData);

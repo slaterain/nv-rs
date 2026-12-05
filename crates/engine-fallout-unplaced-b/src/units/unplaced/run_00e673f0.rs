@@ -152,20 +152,30 @@ const SOURCE_AFTER_CREATE_SLOT: u32 = 0xa8;
 /// `NiObject::GetRTTI` (virtual +0x8).
 const GET_RTTI_SLOT: u32 = 0x8;
 
-/// Direct3D 9 COM methods (`__stdcall`, `this` first), by their slot in the interface:
+/// Direct3D 9 COM methods (`__stdcall`, `this` first), by their slot in the interface (the texture
+/// ones are reached through `engine_core::native_draw` now; the tests' stand-in objects answer them):
 /// `IDirect3DResource9::GetType` (+0x28), `IDirect3DBaseTexture9::GetLevelCount` (+0x34),
 /// `IDirect3DTexture9::GetLevelDesc` (+0x44) and `GetSurfaceLevel` (+0x48),
 /// `IDirect3DSurface9::GetDesc` (+0x30), `LockRect` (+0x34) and `UnlockRect` (+0x38),
 /// `IUnknown::Release` (+0x8), `IDirect3DDevice9::CreateTexture` (+0x5c) and
 /// `IDirect3D9::CheckDeviceFormat` (+0x28).
+#[cfg(test)]
 const D3D_GET_TYPE: u32 = 0x28;
+#[cfg(test)]
 const D3D_GET_LEVEL_COUNT: u32 = 0x34;
+#[cfg(test)]
 const D3D_GET_LEVEL_DESC: u32 = 0x44;
+#[cfg(test)]
 const D3D_GET_SURFACE_LEVEL: u32 = 0x48;
+#[cfg(test)]
 const D3D_SURFACE_GET_DESC: u32 = 0x30;
+#[cfg(test)]
 const D3D_SURFACE_LOCK_RECT: u32 = 0x34;
+#[cfg(test)]
 const D3D_SURFACE_UNLOCK_RECT: u32 = 0x38;
+#[cfg(test)]
 const D3D_RELEASE: u32 = 0x8;
+#[cfg(test)]
 const D3D_CREATE_TEXTURE: u32 = 0x5c;
 const D3D_CHECK_DEVICE_FORMAT: u32 = 0x28;
 /// `D3DRESOURCETYPE`: texture (3), volume texture (4), cube texture (5).
@@ -439,7 +449,7 @@ pub fn fn_00e68530(e: &mut Engine, this: Ptr<NiDX9SourceTextureData>, texture: P
     e.with_stack(0x64, |e, frame| {
         let desc = frame.addr();
         let pixel_format = desc + 0x20;
-        let levels = e.vcall(texture, D3D_GET_LEVEL_COUNT, &args![]).u32();
+        let levels = engine_core::native_draw::level_count(e, texture).u32();
         e.set(this, NiDX9SourceTextureData::m_uiLevels, levels);
         e.set(
             this,
@@ -447,7 +457,7 @@ pub fn fn_00e68530(e: &mut Engine, this: Ptr<NiDX9SourceTextureData>, texture: P
             u8::from(levels != 1),
         );
         e.set(this, NiDX9SourceTextureData::m_uiFormattedSize, 0);
-        let kind = e.vcall(texture, D3D_GET_TYPE, &args![]).u32();
+        let kind = engine_core::native_draw::texture_type(e, texture).u32();
         // `D3DSURFACE_DESC` keeps width and height at +0x18/+0x1c; `D3DVOLUME_DESC` keeps
         // width, height and depth at +0x10/+0x14/+0x18.
         let (width_at, height_at, depth_at) = match kind {
@@ -460,9 +470,7 @@ pub fn fn_00e68530(e: &mut Engine, this: Ptr<NiDX9SourceTextureData>, texture: P
         };
         let mut level = 0u32;
         while level < e.get(this, NiDX9SourceTextureData::m_uiLevels) {
-            let result = e
-                .vcall(texture, D3D_GET_LEVEL_DESC, &args![level, desc])
-                .u32();
+            let result = engine_core::native_draw::level_desc(e, texture, level, desc).u32();
             if (result as i32) < 0 {
                 return false;
             }
@@ -523,14 +531,12 @@ pub fn fn_00e68150(e: &mut Engine, pixel_data: Ptr, level: u32, surface: Ptr, fa
         let frame = frame.addr();
         let locked = frame + 4;
         let desc = frame + 0xc;
-        let result = e.vcall(surface, D3D_SURFACE_GET_DESC, &args![desc]).u32();
+        let result = engine_core::native_draw::surface_desc(e, surface, desc).u32();
         if (result as i32) < 0 {
             print_error(e, GET_DESC_FAILED, &[], result);
             return;
         }
-        let result = e
-            .vcall(surface, D3D_SURFACE_LOCK_RECT, &args![locked, 0u32, 0u32])
-            .u32();
+        let result = engine_core::native_draw::surface_lock(e, surface, locked, 0, 0).u32();
         if (result as i32) < 0 {
             print_error(e, GET_SURFACE_LEVEL_FAILED, &[], result);
             return;
@@ -580,7 +586,7 @@ pub fn fn_00e68150(e: &mut Engine, pixel_data: Ptr, level: u32, surface: Ptr, fa
                 from = from.wrapping_add(row);
             }
         }
-        e.vcall(surface, D3D_SURFACE_UNLOCK_RECT, &args![]);
+        engine_core::native_draw::surface_unlock(e, surface);
     });
 }
 
@@ -650,22 +656,19 @@ pub fn fn_00e68010(e: &mut Engine, this: Ptr<NiDX9SourceTextureData>, pixel_data
         e.mem.set_u32(texture_out, 0);
         let width = e.get(this, NiDX9SourceTextureData::m_uiWidth);
         let height = e.get(this, NiDX9SourceTextureData::m_uiHeight);
-        let result = e
-            .vcall(
-                device,
-                D3D_CREATE_TEXTURE,
-                &args![
-                    width,
-                    height,
-                    levels.wrapping_sub(skipped),
-                    usage,
-                    format,
-                    pool,
-                    texture_out,
-                    0u32
-                ],
-            )
-            .u32();
+        // `IDirect3DDevice9::CreateTexture` (+0x5c), made natively when the run makes textures so
+        // (stage 4, PR 4.3), else through that slot.
+        let new = engine_core::native_draw::NewTexture {
+            cube: false,
+            width,
+            height,
+            levels: levels.wrapping_sub(skipped),
+            usage,
+            format,
+            pool,
+            shared: 0,
+        };
+        let result = engine_core::native_draw::make_texture(e, device, new, texture_out).u32();
         let texture = e.mem.u32(texture_out);
         if (result as i32) >= 0 && texture != 0 {
             e.set(this, NiDX9SourceTextureData::m_pkD3DTexture, texture);
@@ -688,11 +691,11 @@ pub fn fn_00e68870(e: &mut Engine, this: Ptr<NiDX9SourceTextureData>, pixel_data
     if texture == 0 {
         return;
     }
-    if e.vcall(texture, D3D_GET_TYPE, &args![]).u32() == D3DRTYPE_CUBETEXTURE {
+    if engine_core::native_draw::texture_type(e, texture).u32() == D3DRTYPE_CUBETEXTURE {
         return;
     }
     let texture = e.get(this, NiDX9SourceTextureData::m_pkD3DTexture);
-    if e.vcall(texture, D3D_GET_TYPE, &args![]).u32() == D3DRTYPE_VOLUMETEXTURE {
+    if engine_core::native_draw::texture_type(e, texture).u32() == D3DRTYPE_VOLUMETEXTURE {
         return;
     }
     let texture = e.get(this, NiDX9SourceTextureData::m_pkD3DTexture);
@@ -706,9 +709,7 @@ pub fn fn_00e68870(e: &mut Engine, this: Ptr<NiDX9SourceTextureData>, pixel_data
         let slot = slot.addr();
         let mut level = 0u32;
         loop {
-            let result = e
-                .vcall(texture, D3D_GET_SURFACE_LEVEL, &args![level, slot])
-                .u32();
+            let result = engine_core::native_draw::surface_level(e, texture, level, slot).u32();
             if (result as i32) < 0 {
                 print_error(e, COPY_GET_SURFACE_LEVEL_FAILED, &[level], result);
                 return;
@@ -723,7 +724,7 @@ pub fn fn_00e68870(e: &mut Engine, this: Ptr<NiDX9SourceTextureData>, pixel_data
                 0,
             );
             let surface = e.mem.u32(slot);
-            e.vcall(surface, D3D_RELEASE, &args![]);
+            engine_core::native_draw::release(e, surface);
             level += 1;
             let levels = e.get(this, NiDX9SourceTextureData::m_uiLevels);
             let skipped = e.get(this, NiDX9SourceTextureData::m_uiLevelsSkipped);
@@ -903,7 +904,7 @@ pub fn fn_00e68a80(
         e.mem.set_u32(this + 0xc, first_width);
         e.mem.set_u32(this + 0x10, first_height);
         if !taken {
-            e.vcall(texture, D3D_RELEASE, &args![]);
+            engine_core::native_draw::release(e, texture);
         }
         taken
     })
@@ -2019,22 +2020,19 @@ pub fn fn_00e682b0(
         let height = e.get(this, NiDX9SourceTextureData::m_uiHeight);
         e.mem.set_u32(texture_out, 0);
         let width = e.get(this, NiDX9SourceTextureData::m_uiWidth);
-        let result = e
-            .vcall(
-                device,
-                D3D_CREATE_TEXTURE,
-                &args![
-                    width,
-                    height,
-                    levels.wrapping_sub(skipped),
-                    usage,
-                    format,
-                    pool,
-                    texture_out,
-                    0u32
-                ],
-            )
-            .u32();
+        // `IDirect3DDevice9::CreateTexture` (+0x5c), made natively when the run makes textures so
+        // (stage 4, PR 4.3), else through that slot.
+        let new = engine_core::native_draw::NewTexture {
+            cube: false,
+            width,
+            height,
+            levels: levels.wrapping_sub(skipped),
+            usage,
+            format,
+            pool,
+            shared: 0,
+        };
+        let result = engine_core::native_draw::make_texture(e, device, new, texture_out).u32();
         let texture = e.mem.u32(texture_out);
         if (result as i32) >= 0 && texture != 0 {
             e.set(this, NiDX9SourceTextureData::m_pkD3DTexture, texture);
@@ -2061,14 +2059,12 @@ pub fn fn_00e683d0(e: &mut Engine, persistent: Ptr, level: u32, surface: Ptr, fa
         let frame = frame.addr();
         let locked = frame + 4;
         let desc = frame + 0xc;
-        let result = e.vcall(surface, D3D_SURFACE_GET_DESC, &args![desc]).u32();
+        let result = engine_core::native_draw::surface_desc(e, surface, desc).u32();
         if (result as i32) < 0 {
             print_error(e, PERSISTENT_GET_DESC_FAILED, &[], result);
             return;
         }
-        let result = e
-            .vcall(surface, D3D_SURFACE_LOCK_RECT, &args![locked, 0u32, 0u32])
-            .u32();
+        let result = engine_core::native_draw::surface_lock(e, surface, locked, 0, 0).u32();
         if (result as i32) < 0 {
             print_error(e, PERSISTENT_LOCK_FAILED, &[], result);
             return;
@@ -2115,7 +2111,7 @@ pub fn fn_00e683d0(e: &mut Engine, persistent: Ptr, level: u32, surface: Ptr, fa
                 from = from.wrapping_add(row);
             }
         }
-        e.vcall(surface, D3D_SURFACE_UNLOCK_RECT, &args![]);
+        engine_core::native_draw::surface_unlock(e, surface);
     });
 }
 
@@ -2145,11 +2141,11 @@ pub fn fn_00e68920(e: &mut Engine, this: Ptr<NiDX9SourceTextureData>, persistent
     if texture == 0 {
         return;
     }
-    if e.vcall(texture, D3D_GET_TYPE, &args![]).u32() == D3DRTYPE_CUBETEXTURE {
+    if engine_core::native_draw::texture_type(e, texture).u32() == D3DRTYPE_CUBETEXTURE {
         return;
     }
     let texture = e.get(this, NiDX9SourceTextureData::m_pkD3DTexture);
-    if e.vcall(texture, D3D_GET_TYPE, &args![]).u32() == D3DRTYPE_VOLUMETEXTURE {
+    if engine_core::native_draw::texture_type(e, texture).u32() == D3DRTYPE_VOLUMETEXTURE {
         return;
     }
     let levels = e.get(this, NiDX9SourceTextureData::m_uiLevels);
@@ -2162,9 +2158,7 @@ pub fn fn_00e68920(e: &mut Engine, this: Ptr<NiDX9SourceTextureData>, persistent
         let slot = slot.addr();
         let mut level = 0u32;
         loop {
-            let result = e
-                .vcall(texture, D3D_GET_SURFACE_LEVEL, &args![level, slot])
-                .u32();
+            let result = engine_core::native_draw::surface_level(e, texture, level, slot).u32();
             if (result as i32) < 0 {
                 print_error(e, PERSISTENT_GET_SURFACE_LEVEL_FAILED, &[level], result);
                 return;
@@ -2179,7 +2173,7 @@ pub fn fn_00e68920(e: &mut Engine, this: Ptr<NiDX9SourceTextureData>, persistent
                 0,
             );
             let surface = e.mem.u32(slot);
-            e.vcall(surface, D3D_RELEASE, &args![]);
+            engine_core::native_draw::release(e, surface);
             let levels = e.get(this, NiDX9SourceTextureData::m_uiLevels);
             let skipped = e.get(this, NiDX9SourceTextureData::m_uiLevelsSkipped);
             level += 1;
@@ -2983,6 +2977,53 @@ mod tests {
         assert_eq!(e.mem.u32(this + 0x78), 1);
         assert_eq!(e.mem.u32(this + 0x64), 0x7700);
         assert!(calls_to(&e, RENDERER_CAPS).is_empty());
+    }
+
+    /// Stage 4, PR 4.3: with the native resources on, the source texture data's texture is made by
+    /// the renderer (no `CreateTexture` through the device's table) and a native texture's levels,
+    /// kind and descriptions are read through the layer.
+    #[test]
+    fn the_source_texture_is_made_and_read_through_the_layer() {
+        use engine_core::native_draw::testing;
+        let mut e = Engine::new();
+        globals(&mut e);
+        quiet_prints(&mut e);
+        e.register(D3D_FORMAT_OF, |_, _| word(0x15));
+        let r = renderer(&mut e, 0, 0, 0x7700);
+        let device = e.mem.u32(r + RENDERER_DEVICE);
+        let this = e.mem.alloc(0x84);
+        e.mem.set_u32(this + 0x60, r);
+        let pd = pixel_data(&mut e, &[(64, 32), (32, 16), (16, 8)]);
+        testing::native_on();
+        e.call_log = Some(vec![]);
+        assert!(e.call(0x00e68010, &args![this, pd]).bool());
+        assert!(
+            calls_to(&e, CREATE_TEXTURE).is_empty(),
+            "not the device's slot"
+        );
+        let texture = e.mem.u32(this + 0x64);
+        assert_eq!(
+            testing::taken(),
+            [format!(
+                "plain texture {texture:#x} of {device:#x}: 64x32, 3 levels, usage 0x0, format 0x15, pool 1"
+            )]
+        );
+        // Read back: three levels of a plain texture, each level's description.
+        pixel_format_doubles(&mut e);
+        let data = e.mem.alloc(0x84);
+        assert!(e.call(0x00e68530, &args![data, texture]).bool());
+        engine_core::native_draw::resources_for_tests(None);
+        assert_eq!((e.mem.u32(data + 0xc), e.mem.u32(data + 0x10)), (64, 32));
+        assert_eq!(e.mem.u32(data + 0x68), 3);
+        let taken = testing::taken();
+        assert!(
+            taken[0].starts_with("LevelCount") && taken[1].starts_with("Type"),
+            "{taken:?}"
+        );
+        assert!(
+            taken[2..].iter().all(|t| t.starts_with("LevelDesc")),
+            "{taken:?}"
+        );
     }
 
     #[test]

@@ -1097,15 +1097,16 @@ pub fn fn_0093ac20(e: &mut Engine, this: Ptr, actor_value: u32) -> i32 {
 
 // Translated from 0093acb0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Float version of [`fn_0093ac20`]: the base's virtual `+0x4` plus the three
-/// values `0094c3d0` gives, summed in that order.
+/// values `0094c3d0` gives, summed in that order. Each sum is the x87's `FADD double`
+/// (0093ace1): at the thread's precision, and of two NaNs the larger significand.
 pub fn fn_0093acb0(e: &mut Engine, this: Ptr, actor_value: u32) -> f32 {
     let player = this.addr().wrapping_sub(ACTOR_VALUE_OWNER_BASE);
     let mut sum = e.vcall(this.addr(), 4, &args![actor_value]).f64();
     for kind in 0..3u32 {
         let part = e.call(0x0094_c3d0, &args![player, kind, actor_value]).f64();
-        sum += part;
+        sum = x87_add(part, sum);
     }
-    sum as f32
+    f32::from_bits(x87_store32(sum))
 }
 
 // Translated from 0093ad30 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -13303,6 +13304,18 @@ mod tests {
         assert_eq!(result, 2.375);
         assert_eq!(called(&e, 0x00b0_0004), vec![vec![owner.addr(), 5]]);
         assert_eq!(called(&e, 0x0094_c3d0)[2], vec![this.addr(), 2, 5]);
+    }
+
+    #[test]
+    fn fn_0093acb0_keeps_the_x87s_nan() {
+        let mut e = engine();
+        let (_, owner) = base_owner(&mut e, 0, f32::from_bits(0x7fc0_0000), 0.0);
+        e.register(0x0094_c3d0, |_, a| {
+            float([f64::from_bits(0x7ff8_0000_2000_0000), 0.5, 0.125][a[1] as usize])
+        });
+        // `FADD double` (0093ace1): of two quiet NaNs the larger significand, the first part's.
+        let result = e.call(0x0093_acb0, &args![owner, 5u32]).f32();
+        assert_eq!(result.to_bits(), 0x7fc0_0001);
     }
 
     #[test]

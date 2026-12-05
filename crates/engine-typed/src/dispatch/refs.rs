@@ -28,7 +28,6 @@ const EXTRA_REFERENCE: u32 = 0x0041_c8d0;
 /// (`004518e0`) and an actor's height (`008853a0`).
 const WATER_HEIGHT: u32 = 0x0057_b0a0;
 const PARENT_CELL: u32 = 0x008d_6f30;
-const CELL_HAS_WATER: u32 = 0x0045_18e0;
 const ACTOR_HEIGHT: u32 = 0x0088_53a0;
 /// The `double`s: no water (`-FLT_MAX`), the margin under the water, the eye height's share.
 const NO_WATER: u32 = 0x0102_41b0;
@@ -379,7 +378,13 @@ pub fn location_on_reference(e: &mut Engine, this: Ptr) -> u32 {
     let slot = |e: &Engine| LOCATION_RING + 12 * e.global::<u32>(LOCATION_RING_INDEX);
     super::copy_words(e, position, slot(e), 3);
     let cell = e.call(PARENT_CELL, &args![this]).u32();
-    if cell != 0 && e.call(CELL_HAS_WATER, &args![cell]).u32() & 0xff != 0 {
+    if cell != 0
+        && typed_call!(
+            crate::scene::FAMILY,
+            0x0045_18e0,
+            crate::scene::frame::cell_has_water(e, Ptr::new(cell))
+        )
+    {
         let ceiling =
             narrow(e.call(WATER_HEIGHT, &args![this]).f64() - e.global::<f64>(WATER_MARGIN));
         let rise =

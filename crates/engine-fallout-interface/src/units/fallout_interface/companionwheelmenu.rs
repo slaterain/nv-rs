@@ -179,6 +179,8 @@ const ENTRY_DELETE_004459E0: u32 = 0x0044_59e0;
 const ACTOR_GET_HEALTH_PERCENTAGE: u32 = 0x0089_3590;
 const GET_BODY_PART_CONDITION: u32 = 0x0064_6800;
 const ACTOR_DRINK_POTION: u32 = 0x008c_1f80;
+/// `CompanionWheelMenu::Do_UseStim` (`00756490`, `thiscall`): the stimpak button's use.
+const DO_USE_STIM: u32 = 0x0075_6490;
 
 const ACTOR_UPDATE_MAGIC: u32 = 0x008c_3c40;
 const ACTOR_RESTORE_ACTOR_VALUE: u32 = 0x0088_b740;
@@ -664,7 +666,8 @@ pub fn companion_wheel_menu_do_click(
             true
         }
         1 => {
-            companion_wheel_menu_do_use_stim(e, this);
+            // By address: the crash and leak fixes' wheel stimpak part replaces it.
+            e.call(DO_USE_STIM, &args![this]);
             true
         }
         2 => {

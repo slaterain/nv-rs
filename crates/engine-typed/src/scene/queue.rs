@@ -7,7 +7,7 @@
 //! The three helpers are called as the translation calls them, as plain Rust calls inside this
 //! file (docs/ENGINE_CRATE.md, "Calls": one unit), so nothing at their addresses sees those calls.
 
-use super::{helpers, FAMILY};
+use super::{frame, helpers, FAMILY};
 use crate::dispatch;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
@@ -17,7 +17,6 @@ use engine_core::{args, typed_call, Engine};
 const PENDING_LIST: u32 = 0x011c_a174;
 const PENDING_LOCK: u32 = 0x011c_a1a0;
 /// The list's `IsEmpty` (`004a4460`) and `RemoveHead` (`004ee8a0`), both `thiscall`, no words.
-const LIST_IS_EMPTY: u32 = 0x004a_4460;
 const LIST_REMOVE_HEAD: u32 = 0x004e_e8a0;
 /// The reference's parent cell (`008d6f30`, `thiscall`) and the cell's update for a reference
 /// (`0054a070`, `thiscall(cell, reference, 1, 0)`); the smart pointer's copy (`00559a40`) and
@@ -51,7 +50,11 @@ pub fn run_queued(e: &mut Engine) {
         0x0040_fbf0,
         dispatch::refs::lock(e, Ptr::new(PENDING_LOCK), 0u32)
     );
-    while !e.call(LIST_IS_EMPTY, &args![PENDING_LIST]).bool() {
+    while !typed_call!(
+        FAMILY,
+        0x004a_4460,
+        frame::list_is_empty(e, Ptr::new(PENDING_LIST))
+    ) {
         e.with_stack(4, |e, slot| {
             let head = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, PENDING_LIST));
             typed_call!(

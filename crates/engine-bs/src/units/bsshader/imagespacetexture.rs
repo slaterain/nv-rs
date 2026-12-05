@@ -224,7 +224,12 @@ pub fn image_space_texture_return_rendered_texture(e: &mut Engine, this: Ptr<Ima
         return;
     }
     e.set(this, ImageSpaceTexture::bIsTextureBorrowed, 0);
-    let rendered = image_space_texture_get_rendered_texture(e, this);
+    // `GetRenderedTexture` (`00ba3770`) is inlined here in the exe: no call.
+    let rendered = if e.get(this, ImageSpaceTexture::bIsRenderedTexture) != 0 {
+        e.get(this, ImageSpaceTexture::pTexture)
+    } else {
+        0
+    };
     let manager = e.global::<u32>(TEXTURE_MANAGER_011F91A8);
     e.call(TEXTURE_MANAGER_RETURN_00B6DA10, &args![manager, rendered]);
     ni_pointer_clear(e, this.addr() + 4);

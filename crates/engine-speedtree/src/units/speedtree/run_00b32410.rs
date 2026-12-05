@@ -268,14 +268,14 @@ pub fn fn_00b32410(e: &mut Engine, this: Ptr<StlVector>, value: u32) {
     let capacity = capacity_of(e, v, 2);
     if size < capacity {
         let end = last_of(e, v);
-        fn_00b36b80(e, end, 1, value);
+        e.call(0x00b3_6b80, &args![end, 1u32, value]);
         // `MOV EDX,1; SHL EDX,1; ADD EDX,end`: one element further.
         e.mem.set_u32(v + 0x10, end.wrapping_add(2));
     } else {
         let end = last_of(e, v);
         let proxy = checked_iterator(e, v, end);
         e.with_stack(8, |e, out| {
-            fn_00b339d0(e, this, out, proxy, end, value);
+            e.call(0x00b3_39d0, &args![this, out, proxy, end, value]);
         });
     }
 }
@@ -290,7 +290,10 @@ pub fn fn_00b32540(e: &mut Engine, this: Ptr<StlVector>) {
     let first = first_of(e, v);
     let first_proxy = checked_iterator(e, v, first);
     e.with_stack(8, |e, out| {
-        fn_00b33af0(e, this, out, first_proxy, first, last_proxy, last);
+        e.call(
+            0x00b3_3af0,
+            &args![this, out, first_proxy, first, last_proxy, last],
+        );
     });
 }
 
@@ -304,7 +307,7 @@ pub fn fn_00b32600(e: &mut Engine, this: Ptr<StlVector>, count: u32, value: u32)
     let v = this.addr();
     if e.call(WORD_BUY, &args![this, count]).bool() {
         let first = first_of(e, v);
-        fn_00b35ca0(e, first, count, value, v + 8);
+        e.call(0x00b3_5ca0, &args![first, count, value, v + 8]);
         e.mem
             .set_u32(v + 0x10, first.wrapping_add(count.wrapping_mul(4)));
     }
@@ -325,17 +328,11 @@ pub fn fn_00b326e0(e: &mut Engine, this: Ptr<StlVector>, _unused_1: u32) -> Ptr<
 /// storage (`00b1f590`) and, when it answers true, constructs the copies with `fill`
 /// (`dst`, count, value and three words: the allocator at `this + 8`, a byte the exe leaves
 /// uninitialised and a zero) and sets the end after them.
-fn construct_vectors(
-    e: &mut Engine,
-    this: Ptr<StlVector>,
-    count: u32,
-    value: u32,
-    fill: fn(&mut Engine, u32, u32, u32, u32, u32, u32),
-) {
+fn construct_vectors(e: &mut Engine, this: Ptr<StlVector>, count: u32, value: u32, fill: u32) {
     let v = this.addr();
     if e.call(VECTORS_BUY, &args![this, count]).bool() {
         let first = first_of(e, v);
-        fill(e, first, count, value, v + 8, 0, 0);
+        e.call(fill, &args![first, count, value, v + 8, 0u32, 0u32]);
         e.mem
             .set_u32(v + 0x10, count.wrapping_mul(0x18).wrapping_add(first));
     }
@@ -346,7 +343,7 @@ fn construct_vectors(
 /// The constructor of a vector of 16-bit element vectors of `count` copies of the vector at
 /// `value` (the engine map gives it no name); see [`construct_vectors`].
 pub fn fn_00b32780(e: &mut Engine, this: Ptr<StlVector>, count: u32, value: u32) {
-    construct_vectors(e, this, count, value, fn_00b360a0);
+    construct_vectors(e, this, count, value, 0x00b3_60a0);
 }
 
 /// [`resize_vectors_at`] with the value as the uniform ABI hands it, six words: they are laid
@@ -501,7 +498,7 @@ pub fn fn_00b32c60(e: &mut Engine, this: Ptr<StlVector>) {
 /// The constructor of a vector of 32-bit element vectors of `count` copies of the vector at
 /// `value` (the engine map gives it no name); see [`construct_vectors`].
 pub fn fn_00b32ce0(e: &mut Engine, this: Ptr<StlVector>, count: u32, value: u32) {
-    construct_vectors(e, this, count, value, fn_00b361b0);
+    construct_vectors(e, this, count, value, 0x00b3_61b0);
 }
 
 // Translated from 00b32de0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -699,7 +696,7 @@ pub fn fn_00b335c0(
 /// zero elements (`00b34cd0`). Returns `this`.
 pub fn fn_00b336a0(e: &mut Engine, this: Ptr<StlVector>) -> Ptr<StlVector> {
     construct_proxy(e, this);
-    fn_00b34cd0(e, this, 0);
+    e.call(0x00b3_4cd0, &args![this, 0u32]);
     this
 }
 
@@ -708,7 +705,7 @@ pub fn fn_00b336a0(e: &mut Engine, this: Ptr<StlVector>) -> Ptr<StlVector> {
 /// The destructor of a 16-bit element vector (the engine map gives it no name): tidies it
 /// (`00b34d90`) and frees its proxy block.
 pub fn fn_00b33780(e: &mut Engine, this: Ptr<StlVector>) {
-    fn_00b34d90(e, this);
+    e.call(0x00b3_4d90, &args![this]);
     let proxy = e.mem.u32(this.addr());
     e.call(OPERATOR_DELETE, &args![proxy]);
 }
@@ -752,13 +749,13 @@ pub fn fn_00b339d0(
         }
         (position.wrapping_sub(first) as i32 >> 1) as u32
     };
-    fn_00b34e10(e, this, proxy, position, 1, value);
+    e.call(0x00b3_4e10, &args![this, proxy, position, 1u32, value]);
     let first = first_of(e, v);
     let first_proxy = checked_iterator(e, v, first);
     e.with_stack(8, |e, iterator| {
         e.mem.set_u32(iterator.addr(), first_proxy);
         e.mem.set_u32(iterator.addr() + 4, first);
-        fn_00b359d0(e, iterator, index);
+        e.call(0x00b3_59d0, &args![iterator, index]);
         let proxy_out = e.mem.u32(iterator.addr());
         let position_out = e.mem.u32(iterator.addr() + 4);
         e.mem.set_u32(out.addr(), proxy_out);
@@ -955,7 +952,7 @@ pub fn fn_00b34cd0(e: &mut Engine, this: Ptr<StlVector>, count: u32) -> bool {
     if limit < count {
         e.call(LENGTH_ERROR, &args![]);
     } else {
-        let storage = fn_00b35f00(e, count, 0);
+        let storage = e.call(0x00b3_5f00, &args![count, 0u32]).u32();
         e.mem.set_u32(v + 0x0C, storage);
         e.mem.set_u32(v + 0x10, storage);
         e.mem
@@ -1017,13 +1014,15 @@ pub fn fn_00b34e10(
         if capacity < span(e, v, 0x10, 2).wrapping_add(count) {
             capacity = span(e, v, 0x10, 2).wrapping_add(count);
         }
-        let storage = fn_00b35f00(e, capacity, 0);
+        let storage = e.call(0x00b3_5f00, &args![capacity, 0u32]).u32();
         let first = first_of(e, v);
-        let moved = fn_00b36ef0(e, first, position, storage, v + 8);
-        fn_00b36b80(e, moved, count, value);
+        let moved = e
+            .call(0x00b3_6ef0, &args![first, position, storage, v + 8])
+            .u32();
+        e.call(0x00b3_6b80, &args![moved, count, value]);
         let filled = moved.wrapping_add(count.wrapping_mul(2));
         let last = last_of(e, v);
-        fn_00b36ef0(e, position, last, filled, v + 8);
+        e.call(0x00b3_6ef0, &args![position, last, filled, v + 8]);
         let new_size = span(e, v, 0x10, 2).wrapping_add(count);
         if first_of(e, v) != 0 {
             let block = first_of(e, v);
@@ -1038,18 +1037,23 @@ pub fn fn_00b34e10(
         // Fewer elements follow the position than are inserted.
         let element = e.mem.u16(value);
         let last = last_of(e, v);
-        fn_00b36ef0(
-            e,
-            position,
-            last,
-            position.wrapping_add(count.wrapping_mul(2)),
-            v + 8,
+        e.call(
+            0x00b3_6ef0,
+            &args![
+                position,
+                last,
+                position.wrapping_add(count.wrapping_mul(2)),
+                v + 8
+            ],
         );
         e.with_stack(4, |e, slot| {
             e.mem.set_u16(slot.addr(), element);
             let end = last_of(e, v);
             let following = (last_of(e, v).wrapping_sub(position) as i32 >> 1) as u32;
-            fn_00b35580(e, this, end, count.wrapping_sub(following), slot.addr());
+            e.call(
+                0x00b3_5580,
+                &args![this, end, count.wrapping_sub(following), slot.addr()],
+            );
         });
         let new_end = last_of(e, v).wrapping_add(count.wrapping_mul(2));
         e.mem.set_u32(v + 0x10, new_end);
@@ -1063,9 +1067,11 @@ pub fn fn_00b34e10(
         let element = e.mem.u16(value);
         let last = last_of(e, v);
         let tail = last.wrapping_sub(count.wrapping_mul(2));
-        let end = fn_00b36ef0(e, tail, last, last_of(e, v), v + 8);
+        let end = e
+            .call(0x00b3_6ef0, &args![tail, last, last_of(e, v), v + 8])
+            .u32();
         e.mem.set_u32(v + 0x10, end);
-        fn_00b35e60(e, position, tail, last);
+        e.call(0x00b3_5e60, &args![position, tail, last]);
         let stop = position.wrapping_add(count.wrapping_mul(2));
         let mut cursor = position;
         while cursor != stop {
@@ -1086,7 +1092,7 @@ pub fn fn_00b35580(
     count: u32,
     value: u32,
 ) -> u32 {
-    fn_00b36b80(e, destination, count, value);
+    e.call(0x00b3_6b80, &args![destination, count, value]);
     destination.wrapping_add(count.wrapping_mul(2))
 }
 
@@ -1223,7 +1229,7 @@ pub fn fn_00b35c30(e: &mut Engine, first: u32, last: u32, dest: u32) -> u32 {
 /// The fill of 32-bit elements (the engine map gives it no name; the fourth word, the
 /// allocator, is not read): `00b36b10` with `first`, `count` and the address of the value.
 pub fn fn_00b35ca0(e: &mut Engine, first: u32, count: u32, value: u32, _unused_3: u32) {
-    fn_00b36b10(e, first, count, value);
+    e.call(0x00b3_6b10, &args![first, count, value]);
 }
 
 /// The backward move of vectors by swapping: walking `last` down to `first` and

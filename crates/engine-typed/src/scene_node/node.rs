@@ -254,7 +254,6 @@ pub fn update_occlusion_plane_visibility(e: &mut Engine, this: Ptr, camera: u32)
 const RENDERER_NEW_MAP: u32 = 0x00b6_e110;
 const RENDERER_MAP_WORD: u32 = 0x011f_9508;
 const RENDERER_WORD_A8: u32 = 0xa8;
-const STOP_OFFSCREEN: u32 = 0x00b6_b260;
 const SLOT_TARGET_SET: u32 = 0xac;
 /// The byte the exe reads at absolute address 0xed (`CMP byte ptr [0xed], 0`).
 const ABSOLUTE_0XED: u32 = 0xed;
@@ -293,7 +292,11 @@ pub fn add_listed_light(e: &mut Engine, this: Ptr, light: u32) -> u32 {
                     &args![renderer, word, 0x2au32, 0u32, 0u32, 0u32],
                 )
                 .u32();
-            let target = e.call(STOP_OFFSCREEN, &args![map]).u32();
+            let target = typed_call!(
+                crate::scene::FAMILY,
+                0x00b6_b260,
+                crate::scene::frame::render_target_group(e, Ptr::new(map))
+            );
             let renderer = e.mem.u32(RENDERER);
             let value = e.mem.u32(renderer.wrapping_add(RENDERER_WORD_A8));
             e.vcall(target, SLOT_TARGET_SET, &args![value]);

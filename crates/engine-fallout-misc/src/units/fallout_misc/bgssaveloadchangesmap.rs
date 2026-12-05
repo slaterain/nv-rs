@@ -118,7 +118,7 @@ fn new_change_record(e: &mut Engine, this: Ptr<NiTPointerMap>, key: u32) -> u32 
     let record = if allocation == 0 {
         0
     } else {
-        fn_00845880(e, Ptr::new(allocation)).addr()
+        e.call(0x0084_5880, &args![allocation]).u32()
     };
     e.call(0x00844700, &args![this, key, record]);
     record

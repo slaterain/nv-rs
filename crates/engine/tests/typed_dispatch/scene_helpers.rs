@@ -13,8 +13,8 @@
 use super::*;
 use engine_typed::scene::{extra, helpers, maths, speedtree};
 
-/// The singular determinant's double (`01017cf8`), the player (`011dea3c`), the empty name's handle
-/// (`0109b220`), the discrete leaf flag (`011f8b78`).
+/// The singular determinant (`01017cf8`, the float 1e-6 as a double), the player (`011dea3c`), the
+/// empty name's handle (`0109b220`), the discrete leaf flag (`011f8b78`).
 const SINGULAR: u32 = 0x0101_7cf8;
 const PLAYER: u32 = 0x011d_ea3c;
 const EMPTY_NAME: u32 = 0x0109_b220;
@@ -22,7 +22,7 @@ const DISCRETE_LEAF_FLAG: u32 = 0x011f_8b78;
 
 /// The world: the pages, the imports, the vtable slots (each logs its slot and `this`; +4 allocates
 /// `4 * n` bytes and answers them; +0x10 answers the object's word at +0x44, a node's owner).
-fn helpers_world(e: &mut Engine) {
+pub(super) fn helpers_world(e: &mut Engine) {
     e.map(LOG, 0x4000);
     for page in [
         0x0101_2000,
@@ -36,7 +36,7 @@ fn helpers_world(e: &mut Engine) {
     ] {
         e.map(page, 0x1000);
     }
-    e.mem.set_u64(SINGULAR, 1e-6f64.to_bits());
+    e.mem.set_u64(SINGULAR, f64::from(1e-6f32).to_bits());
     // The double -1 the discrete level's translation compares with (`0101a6b0`).
     e.mem.set_u64(0x0101_a6b0, (-1.0f64).to_bits());
     // The float -1 `GetLodLevel` starts from (`01012054`); the C runtime's data (`011c1xxx`) is mapped for
@@ -86,7 +86,7 @@ fn helpers_world(e: &mut Engine) {
 
 /// What every comparison here names: the scene family with the families it calls, the pathing
 /// family's maths by address.
-trait Helpers {
+pub(super) trait Helpers {
     fn helpers(self) -> Diff;
 }
 
@@ -305,7 +305,7 @@ fn maths_map_first() {
 // ---- The helpers ----
 
 /// A counted object (+4 its count, the logging vtable): `count` references.
-fn counted(e: &mut Engine, count: u32) -> u32 {
+pub(super) fn counted(e: &mut Engine, count: u32) -> u32 {
     let o = object(e, 0x48);
     e.mem.set_u32(o + 4, count);
     o
@@ -576,6 +576,7 @@ fn helpers_rendered_texture() {
         helpers::rendered_texture(Ptr<_>, u32) -> u32
     ))
     .helpers()
+    .family(&engine_typed::animation::ANIMATION)
     .inputs(&[Input::Flag, Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
         helpers_world(e);
@@ -837,7 +838,7 @@ fn speedtree_discrete_leaf_lod_level() {
 /// sizes (Ghidra): `004b4660` (the column setter, in the zeroing),
 /// `006815c0` (the empty point constructor, in `NiMatrix3::Inverse`), and the members' own.
 const BATCH10_BODIES: &[(u32, u32)] = &[
-    (0x004b_4660, 0x31),
+    (0x004b_4660, 0x33),
     (0x0068_15c0, 0xe),
     (0x004b_46a0, 0x1d4),
     (0x004b_45b0, 0x46),
@@ -872,7 +873,7 @@ const BATCH10_BODIES: &[(u32, u32)] = &[
     (0x00b0_8610, 0xde),
     (0x00b2_8e40, 0x85),
     (0x00b2_7870, 0x96),
-    (0x00b0_8af0, 0x87),
+    (0x00b0_8af0, 0x185),
 ];
 
 /// None of batch 10's bodies, the in-place ones included, holds an extender's wrap or site or is

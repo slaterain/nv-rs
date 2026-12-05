@@ -1531,9 +1531,13 @@ pub fn copies_level(image: &DdsImage, surface: &CachedSurface, level: u32) -> bo
 }
 
 /// `IDirect3DDevice9::CreateTexture`, `IDirect3DTexture9::LockRect`/`UnlockRect` (vtable
-/// offsets) and `D3DPOOL_MANAGED`.
+/// offsets: the tests' stand-in device; the loader goes through `engine_core::native_draw`) and
+/// `D3DPOOL_MANAGED`.
+#[cfg(test)]
 const DEVICE_CREATE_TEXTURE: u32 = 4 * 23;
+#[cfg(test)]
 const TEXTURE_LOCK_RECT: u32 = 4 * 19;
+#[cfg(test)]
 const TEXTURE_UNLOCK_RECT: u32 = 4 * 20;
 const D3DPOOL_MANAGED: u32 = 1;
 
@@ -1577,9 +1581,6 @@ pub fn create_cube_texture_from_file_in_memory(
 ) -> u32 {
     create_from_file(e, device, data, size, out, true)
 }
-
-/// `IDirect3DDevice9::CreateCubeTexture`, `IDirect3DCubeTexture9::LockRect`/`UnlockRect`.
-const DEVICE_CREATE_CUBE_TEXTURE: u32 = 4 * 25;
 
 fn create_from_file(
     e: &mut Engine,
@@ -1769,38 +1770,22 @@ fn try_fill_texture(
     levels: &[&[u8]],
 ) -> Result<u32, u32> {
     let top = &entry.surfaces[0];
+    // Made natively when the run makes textures so (stage 4, PR 4.3: no device call; its levels
+    // locked through the layer below), else through the device's `CreateTexture` or
+    // `CreateCubeTexture` slot as before.
+    let texture = engine_core::native_draw::NewTexture {
+        cube,
+        width: top.width,
+        height: top.height,
+        levels: entry.levels,
+        usage: 0,
+        format: top.format,
+        pool: D3DPOOL_MANAGED,
+        shared: 0,
+    };
     let made = e.with_stack(4, |e, slot| {
-        let hr = if cube {
-            e.vcall(
-                device.addr(),
-                DEVICE_CREATE_CUBE_TEXTURE,
-                &[
-                    top.width,
-                    entry.levels,
-                    0,
-                    top.format,
-                    D3DPOOL_MANAGED,
-                    slot.addr(),
-                    0,
-                ],
-            )
-        } else {
-            e.vcall(
-                device.addr(),
-                DEVICE_CREATE_TEXTURE,
-                &[
-                    top.width,
-                    top.height,
-                    entry.levels,
-                    0,
-                    top.format,
-                    D3DPOOL_MANAGED,
-                    slot.addr(),
-                    0,
-                ],
-            )
-        }
-        .u32();
+        let hr =
+            engine_core::native_draw::make_texture(e, device.addr(), texture, slot.addr()).u32();
         (hr, e.mem.u32(slot.addr()))
     });
     if made.0 != 0 {
@@ -1812,13 +1797,17 @@ fn try_fill_texture(
         let level_bytes = levels[i];
         let (pitch, bits) = e.with_stack(8, |e, locked| {
             let hr = if cube {
-                e.vcall(
+                engine_core::native_draw::cube_lock_rect(
+                    e,
                     texture,
-                    TEXTURE_LOCK_RECT,
-                    &[face, level, locked.addr(), 0, 0],
+                    face,
+                    level,
+                    locked.addr(),
+                    0,
+                    0,
                 )
             } else {
-                e.vcall(texture, TEXTURE_LOCK_RECT, &[level, locked.addr(), 0, 0])
+                engine_core::native_draw::lock_rect(e, texture, level, locked.addr(), 0, 0)
             }
             .u32();
             assert_eq!(hr, 0, "LockRect of a managed level");
@@ -1835,9 +1824,9 @@ fn try_fill_texture(
             );
         }
         if cube {
-            e.vcall(texture, TEXTURE_UNLOCK_RECT, &[face, level]);
+            engine_core::native_draw::cube_unlock_rect(e, texture, face, level);
         } else {
-            e.vcall(texture, TEXTURE_UNLOCK_RECT, &[level]);
+            engine_core::native_draw::unlock_rect(e, texture, level);
         }
     }
     e.mem.set_u32(out.addr(), texture);

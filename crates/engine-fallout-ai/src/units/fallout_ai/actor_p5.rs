@@ -3756,7 +3756,7 @@ pub fn actor_update_dismembered_limb_vel(e: &mut Engine, this: Ptr<Actor>) {
     }
     let root = e.vcall(this.addr(), 0x1d0, &args![]).u32();
     let nodes = e.vcall(root, 0xc, &args![]).u32();
-    let count = fn_008b6800(e, Ptr::new(record));
+    let count = e.call(0x008b_6800, &args![record]).u32();
     if nodes == 0 {
         return;
     }
@@ -3938,7 +3938,7 @@ pub fn actor_create_dismembered_limbs(e: &mut Engine, this: Ptr<Actor>) {
             creature = this.addr();
         }
         let mut compared = false;
-        let count = fn_008b6800(e, Ptr::new(record));
+        let count = e.call(0x008b_6800, &args![record]).u32();
         // The exe's frame (`SUB ESP,0x68` under the exception record, then the record link):
         // the limb name at `EBP-0x5c` (+0x1c), the equipment at `EBP-0x54` (+0x24).
         e.with_stack(0x78, |e, frame| {

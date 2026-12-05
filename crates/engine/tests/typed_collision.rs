@@ -311,6 +311,9 @@ impl Common for Diff {
             .family(&culling::CULLING)
             .family(&leaf::LEAVES)
             .goes_by_address(&[0x00ec_6040])
+            // The scene family's shared zero vector (`00458b20`, the body vector's): its stand-in on
+            // both sides.
+            .goes_by_address(&[0x0045_8b20])
             // The Havok family's: the world, the hard keyframe, the normalisation, the velocities.
             .goes_by_address(&[
                 0x00c8_7a40,

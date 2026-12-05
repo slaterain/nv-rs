@@ -14,7 +14,7 @@
 //! (`+0x160`) and wind matrix indices (`+0x178`).
 
 use super::branch::{checked_iterator, vector_at, vector_len, INVALID_PARAMETER, OPERATOR_NEW};
-use super::FAMILY;
+use super::{speedtreert, FAMILY};
 use crate::crt;
 use engine_core::ptr::Ptr;
 use engine_core::x87::{x87_add, x87_load32, x87_mul, x87_quiet_bits, x87_store32, x87_sub};
@@ -68,11 +68,9 @@ const PUSH_FLOAT: u32 = 0x0065_78e0;
 const PUSH_BYTE: u32 = 0x00b0_dae0;
 const PUSH_COLOR_SLOW: u32 = 0x00b3_3240;
 const FILL_WORDS: u32 = 0x00ac_3450;
-/// The coordinate triple's address (`00b30f80`), the `CVec3` times a matrix (`00b05000`: the
-/// vector, a result slot, the matrix; answers the slot), the second texture coordinate's flip flag
+/// The coordinate triple's address (`00b30f80`), the second texture coordinate's flip flag
 /// (`00b0d7a0`) and the strip count of a level (`00b0a9a0`, in `AX`).
 const COORD_POINTER: u32 = 0x00b3_0f80;
-const VEC3_TIMES_MATRIX: u32 = 0x00b0_5000;
 const FLIP_TEXTURE_V: u32 = 0x00b0_d7a0;
 const STRIP_COUNT: u32 = 0x00b0_a9a0;
 /// `[011f8d88]`: the table of 0x40-byte wind matrices; `0101e568`: the colour scale (a double).
@@ -200,9 +198,12 @@ fn transform_triple(e: &mut Engine, point: u32, transform: Ptr) {
         for axis in [0u32, 4, 8] {
             copy_float(e, local + axis, point.wrapping_add(axis));
         }
-        let product = e
-            .call(VEC3_TIMES_MATRIX, &args![local, slot, transform])
-            .u32();
+        let product = typed_call!(
+            FAMILY,
+            0x00b0_5000,
+            speedtreert::transform_point(e, Ptr::new(local), Ptr::new(slot), transform)
+        )
+        .addr();
         for axis in [0u32, 4, 8] {
             let word = e.mem.u32(product.wrapping_add(axis));
             e.mem.set_u32(local + axis, word);
@@ -517,7 +518,17 @@ pub fn compute_wind_effect(e: &mut Engine, this: Ptr, level: u16) -> bool {
                         vector_at(e, base.wrapping_add(WIND_MATRIX_INDICES), vertex, 1);
                     let matrix_index = u32::from(e.mem.u8(matrix_slot));
                     let matrix = (matrix_index << 6).wrapping_add(e.mem.u32(WIND_MATRICES));
-                    let rotated = e.call(VEC3_TIMES_MATRIX, &args![point, slot, matrix]).u32();
+                    let rotated = typed_call!(
+                        FAMILY,
+                        0x00b0_5000,
+                        speedtreert::transform_point(
+                            e,
+                            Ptr::new(point),
+                            Ptr::new(slot),
+                            Ptr::new(matrix)
+                        )
+                    )
+                    .addr();
                     for axis in [0u32, 4, 8] {
                         let word = e.mem.u32(rotated.wrapping_add(axis));
                         e.mem.set_u32(point + axis, word);

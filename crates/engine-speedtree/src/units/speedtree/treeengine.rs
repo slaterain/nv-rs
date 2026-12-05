@@ -25,7 +25,7 @@ use super::branch::{
     OPERATOR_NEW,
 };
 use super::leafinfo::SIdvLeafInfo;
-use super::run_00b32410::{first_of, fn_00b355d0, last_of, span};
+use super::run_00b32410::{first_of, last_of, span};
 
 /// `CTreeFileAccess::ParseInt` (Xbox PDB, `thiscall`, `int` in `EAX`), `ParseFloat` (`float` in
 /// `ST0`), `ParseString` (the string to fill) and the peek of the next tag (`00b3efe0`).
@@ -1128,7 +1128,7 @@ pub fn fn_00b2c890(e: &mut Engine, this: Ptr<CTreeEngine>, lod_step: f32) {
                     let source = ((level - 1) as u32)
                         .wrapping_mul(0x18)
                         .wrapping_add(e.mem.u32(t + 0xEC));
-                    fn_00b355d0(e, previous.cast(), Ptr::new(source));
+                    e.call(0x00b3_55d0, &args![previous, source]);
                     e.with_stack(0x18, |e, result| {
                         let words = [
                             e.mem.u32(previous.addr()),

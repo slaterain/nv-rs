@@ -227,6 +227,9 @@ check "8 pasted quoted folder accepted" '[ $st = 0 ] && [ "$(cat "$own/game-fold
 out=$(run --game "$other/Data" </dev/null 2>&1); st=$?
 check "8 Data folder taken" '[ $st = 0 ] && [ "$(cat "$own/game-folder.txt")" = "$other/Data" ]'
 
+out=$(run --game "" </dev/null 2>&1); st=$?
+check "8 empty explicit folder refused despite remembered game" '[ $st = 1 ] && printf "%s" "$out" | grep -qF -- "--game needs the game"'
+
 # 9. The program's own stop: its status comes back, with where to report.
 out=$(FAKE_STATUS=1 run </dev/null 2>&1); st=$?
 check "9 status passed on" '[ $st = 1 ] && printf "%s" "$out" | grep -q "nv-rs stopped (status 1)"'

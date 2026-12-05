@@ -18,8 +18,10 @@
 
 pub mod cell_entry_wait;
 pub mod cell_offsets;
+pub mod crash_fixes;
 pub mod direct_files;
 pub mod draw_thread;
+pub mod fader_cover;
 pub mod first_profile;
 pub mod fixes;
 pub mod form_types;

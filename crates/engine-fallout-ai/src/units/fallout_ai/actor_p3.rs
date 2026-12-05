@@ -1679,7 +1679,7 @@ fn notify_combat_controller(e: &mut Engine, this: Ptr<Actor>, use_blocked_state:
         return;
     }
     let flag = if use_blocked_state {
-        u32::from(actor_get_blocked(e, this))
+        u32::from(e.call(0x0089_4d60, &args![this]).bool())
     } else {
         u32::from(e.mem.u8(this.addr() + 0xf0))
     };
@@ -1878,7 +1878,7 @@ pub fn actor_set_block(e: &mut Engine, this: Ptr<Actor>, blocking: u8) -> bool {
     }
     e.mem.set_u8(this.addr() + 0xf0, blocking);
     if this == player(e) {
-        fn_00894940(e, this);
+        e.call(0x0089_4940, &args![this]);
     } else {
         let acquire = typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, this))
             .into_ret()
@@ -3851,7 +3851,7 @@ pub fn actor_pick_animations(e: &mut Engine, this: Ptr<Actor>, arg_2: f32, arg_3
                                 let process = process_of(e, this);
                                 e.vcall(process.addr(), PROCESS_SLOT_614, &args![1u32]);
                             }
-                            if fn_00894900(e, this) {
+                            if e.call(0x0089_4900, &args![this]).bool() {
                                 let sequence = process_sequence(e, this);
                                 set_anim_action(e, this, 6, sequence);
                             }
@@ -3879,7 +3879,7 @@ pub fn actor_pick_animations(e: &mut Engine, this: Ptr<Actor>, arg_2: f32, arg_3
                             {
                                 force_weapon_drawn_pairs(e, this, animation, biped, 1);
                             }
-                            if fn_00894900(e, this) {
+                            if e.call(0x0089_4900, &args![this]).bool() {
                                 let sequence = process_sequence(e, this);
                                 set_anim_action(e, this, 4, sequence);
                             }
@@ -4526,7 +4526,7 @@ fn queued_action_2_mode_4(e: &mut Engine, this: Ptr<Actor>, animation: Ptr, weap
                     e.call(ACTOR_FN_00899200, &args![this, 1u32, 0u32]);
                 }
             }
-            if fn_00894900(e, this) {
+            if e.call(0x0089_4900, &args![this]).bool() {
                 let sequence = process_sequence(e, this);
                 set_anim_action(e, this, 4, sequence);
             }
@@ -4556,7 +4556,7 @@ fn queued_action_2_mode_4(e: &mut Engine, this: Ptr<Actor>, animation: Ptr, weap
                     e.call(ACTOR_FN_00899200, &args![this, 0u32, flag]);
                 }
             }
-            if fn_00894900(e, this) {
+            if e.call(0x0089_4900, &args![this]).bool() {
                 if !weapon_form.is_null()
                     && !e.call(WEAPON_BYTE_FLAG, &args![weapon_form]).bool()
                     && !e.call(WEAPON_FORM_ALLOWS_BLOCK, &args![weapon_form]).bool()
@@ -9035,7 +9035,7 @@ pub fn actor_stop_combat(e: &mut Engine, this: Ptr<Actor>, other: Ptr<Actor>) {
             &args![player_addr, this, 0u32],
         );
     }
-    actor_set_block(e, this, 0);
+    e.call(0x0089_4cc0, &args![this, 0u32]);
     e.vcall(this.addr(), ACTOR_SLOT_474, &args![0u32]);
     if e.vcall(this.addr(), ACTOR_SLOT_428, &args![]).u32() == 0 {
         actor_clear_in_combat(e, this, 1);
