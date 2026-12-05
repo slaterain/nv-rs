@@ -41,7 +41,7 @@ fn construct_array(
 }
 
 /// The shape shared by the arrays' destructors: the vtable, then `008454f0` with 1.
-fn destroy_array(e: &mut Engine, this: Ptr<SimpleArray>, vtable: u32) {
+pub(super) fn destroy_array(e: &mut Engine, this: Ptr<SimpleArray>, vtable: u32) {
     e.set(this, SimpleArray::vtable, vtable);
     e.call(ARRAY_CLEAR, &args![this, 1u32]);
 }

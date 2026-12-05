@@ -16,12 +16,13 @@ use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
 use engine_core::typed::{MAIN_THREAD, OTHER_THREADS};
 use engine_typed::pathing::{
-    self, avoid_node, builder_accessors, builder_nodes, builder_run, cover_request, location, los,
-    los_grid, los_map, los_request, manager_events, manager_messages, manager_result,
-    manager_state, max_cost, mesh_util, navmesh, navmesh_misc, navmesh_records, obstacle,
-    obstacle_data, obstacle_listener_ctors, obstacle_listeners, obstacle_manager, obstacle_ops,
-    pathfind, pathfind_accessors, point, pov, pov_arrays, pov_search, pov_search_misc, request,
-    search, search_variants, smoother_arrays, smoother_pov, task_messages, triangle,
+    self, area_point_test, array_destructors, avoid_node, builder_accessors, builder_nodes,
+    builder_run, cover_request, location, los, los_grid, los_map, los_request, manager_events,
+    manager_messages, manager_result, manager_state, max_cost, mesh_util, navmesh, navmesh_misc,
+    navmesh_records, ni_pointer_map, obstacle, obstacle_data, obstacle_listener_ctors,
+    obstacle_listeners, obstacle_manager, obstacle_ops, pathfind, pathfind_accessors, point,
+    portal_edge_swap, pov, pov_arrays, pov_search, pov_search_misc, request, scrap_records, search,
+    search_variants, smoother_arrays, smoother_pov, task_messages, triangle,
 };
 use std::cell::Cell;
 
@@ -9454,6 +9455,65 @@ fn array_dtor_body() {
 
 // ---- NavMeshObstacleManager queues and bookkeeping ----
 
+/// The vtable slots that stand in for a map's hash (one per setup, reading the case's cells) and
+/// its key compare.
+const MAP_HASH_OM: u32 = 0x7100_0004;
+const MAP_HASH_OP: u32 = 0x7200_0004;
+const MAP_EQUAL: u32 = 0x7300_0008;
+
+/// The key the obstacle code looks up, and one that hashes to its bucket.
+const MAP_KEY: u32 = 0x44;
+const MAP_COLLIDING_KEY: u32 = 0x48;
+
+/// The key compare (a hit answers AL 1, a miss AL 0 with the rest of EAX set, as a compare that
+/// writes only AL leaves it) and the `NiPointer` assignment of the maps `map_stand_in` makes.
+fn map_stand_in_stubs(e: &mut Engine) {
+    e.register(MAP_EQUAL, |e, a| {
+        log(e, 0x7308, a[2]);
+        ret(if a[1] == a[2] { 0xab01 } else { 0x0100 })
+    });
+    e.register(0x006e_5cc0, |e, a| {
+        log(e, 0x006e_5cc0, a[0]);
+        let value = e.mem.u32(a[1]);
+        e.mem.set_u32(a[0], value);
+        ret(0)
+    });
+}
+
+/// A map hash: the key modulo the four buckets; the values of the items are the prepared cell's.
+fn map_hash(e: &mut Engine, this: u32, key: u32, prepared_cell: u32) -> Ret {
+    let table = e.mem.u32(this + 8);
+    let prepared = e.mem.u32(prepared_cell);
+    for bucket in 0..4 {
+        let mut item = e.mem.u32(table + 4 * bucket);
+        while item != 0 {
+            e.mem.set_u32(item + 8, prepared);
+            item = e.mem.u32(item);
+        }
+    }
+    ret(key % 4)
+}
+
+/// A real `NiTMap` at `at` of four buckets: the bucket of [`MAP_KEY`] holds a colliding key first,
+/// then [`MAP_KEY`] itself when `hit`.
+fn map_stand_in(e: &mut Engine, at: u32, hash: u32, hit: bool) {
+    let vt = e.mem.alloc(0xc);
+    e.mem.set_u32(vt + 4, hash);
+    e.mem.set_u32(vt + 8, MAP_EQUAL);
+    let table = e.mem.alloc(0x10);
+    let mut chain = 0;
+    if hit {
+        chain = e.mem.alloc(0xc);
+        e.mem.set_u32(chain + 4, MAP_KEY);
+    }
+    let colliding = e.mem.alloc(0xc);
+    e.mem.set_u32(colliding, chain);
+    e.mem.set_u32(colliding + 4, MAP_COLLIDING_KEY);
+    e.mem.set_u32(table + 4 * (MAP_KEY % 4), colliding);
+    e.mem.set_u32(at, vt);
+    e.mem.set_u32(at + 8, table);
+}
+
 /// The case's cells the obstacle-manager stubs read.
 const OM_CELL_MAP: u32 = 0x0300_2ff0;
 const OM_CELL_ACTIVE: u32 = 0x0300_2ff4;
@@ -9497,17 +9557,9 @@ fn obstacle_manager_stubs(e: &mut Engine) {
         log(e, 0x007c_b2e0 + 1, e.mem.u32(a[1]));
         ret(0)
     });
-    e.register(0x006c_62d0, |e, a| {
-        log(e, 0x006c_62d0, a[0]);
-        log(e, 0x006c_62d0 + 1, a[1]);
-        log(e, 0x006c_62d0 + 2, a[2]);
-        if e.mem.u32(OM_CELL_MAP) != 0 {
-            let prepared = e.mem.u32(OM_CELL_PREPARED);
-            e.mem.set_u32(a[2], prepared);
-            ret(1)
-        } else {
-            ret(0)
-        }
+    map_stand_in_stubs(e);
+    e.register(MAP_HASH_OM, |e, a| {
+        map_hash(e, a[0], a[1], OM_CELL_PREPARED)
     });
     e.register(0x006c_6920, |e, a| {
         log(e, 0x006c_6920, a[0]);
@@ -9615,6 +9667,8 @@ fn obstacle_manager_stubs(e: &mut Engine) {
 /// A manager block of `0x1a4` bytes with the case's draw flag and fixed listener pointers.
 fn obstacle_manager(e: &mut Engine, draw: u8) -> u32 {
     let m = e.mem.alloc(0x1a4);
+    let hit = e.mem.u32(OM_CELL_MAP) != 0;
+    map_stand_in(e, m + 0x1c, MAP_HASH_OM, hit);
     e.mem.set_u8(m + 0x198, draw);
     e.mem.set_u32(m + 0x120, 0x1111);
     e.mem.set_u32(m + 0x124, 0x2222);
@@ -9648,7 +9702,7 @@ fn obstacle_data_block(e: &mut Engine, index: u32, active: u8, navmeshes: u32) -
 /// `BSSimpleArray<NiPointer<ObstacleData>>` embedded at +0x0c (vtable, data, size, capacity), each
 /// element the obstacle itself, as both versions read it, so the per-obstacle loops run.
 fn reference_obstacle_array(e: &mut Engine, cell: u32, obstacles: [(u8, u32); 2]) -> u32 {
-    let data = e.mem.alloc(8);
+    let data = e.mem.alloc(0x20);
     for (i, (active, navmeshes)) in (0..).zip(obstacles) {
         let o = obstacle_data_block(e, i, active, navmeshes);
         e.mem.set_u32(data + 4 * i, o);
@@ -9971,18 +10025,8 @@ fn obstacle_ops_stubs(e: &mut Engine) {
         let bit = u32::from(e.mem.u32(a[1]) == 0x44);
         ret((e.mem.u32(OP_CONTAINS) >> bit) & 1)
     });
-    e.register(0x006c_62d0, |e, a| {
-        log(e, 0x006c_62d0, a[0]);
-        log(e, 0x006c_62d0 + 1, a[1]);
-        log(e, 0x006c_62d0 + 2, a[2]);
-        if e.mem.u32(OP_MAP) != 0 {
-            let prepared = e.mem.u32(OP_PREPARED);
-            e.mem.set_u32(a[2], prepared);
-            ret(1)
-        } else {
-            ret(0)
-        }
-    });
+    map_stand_in_stubs(e);
+    e.register(MAP_HASH_OP, |e, a| map_hash(e, a[0], a[1], OP_PREPARED));
     e.register(0x0040_5430, |e, a| {
         log(e, 0x0040_5430, a[0]);
         log(e, 0x0040_5430 + 1, a[1]);
@@ -10021,9 +10065,15 @@ fn obstacle_ops_stubs(e: &mut Engine) {
         log(e, 0x006c_3520 + 1, a[1]);
         ret(0)
     });
-    e.register(0x006c_61b0, |e, a| {
-        log(e, 0x006c_61b0, a[0]);
-        log(e, 0x006c_61b0 + 1, a[1]);
+    e.register(0x0076_1540, |e, a| {
+        log(e, 0x0076_1540, a[0]);
+        let count = e.mem.u32(a[0] + 8);
+        e.mem.set_u32(a[0] + 8, count + 1);
+        ret(count)
+    });
+    e.register(0x0082_2780, |e, a| {
+        log(e, 0x0082_2780, a[1]);
+        log(e, 0x0082_2781, a[2]);
         ret(0)
     });
     e.register(0x006c_6c60, |e, a| {
@@ -10147,6 +10197,14 @@ fn obstacle_ops_stubs(e: &mut Engine) {
 /// A manager block of `0x1a4` bytes with the case's draw flag.
 fn ops_manager(e: &mut Engine, draw: u8) -> u32 {
     let m = e.mem.alloc(0x1a4);
+    let cell = e.mem.u32(OP_MAP);
+    for (map, hit) in [
+        (0x1c, cell != 0),
+        (0x100, cell & 2 != 0),
+        (0x110, cell & 1 != 0),
+    ] {
+        map_stand_in(e, m + map, MAP_HASH_OP, hit);
+    }
     e.mem.set_u8(m + 0x198, draw);
     e.mem.set_u32(m + 0x120, 0x1111);
     e.mem.set_u32(m + 0x124, 0x2222);
@@ -10198,7 +10256,7 @@ fn door_opened() {
             Input::Of(&[0, 0x1c]),
             Input::Of(&[0, 1]),
             Input::Of(&[0, 1, 2, 3]),
-            Input::Of(&[0, 1]),
+            Input::Of(&[0, 1, 2, 3]),
         ])
         .setup(|e, case| {
             stand_ins(e);
@@ -11195,6 +11253,523 @@ fn construct_record_member() {
     Diff::new(entry!(0x006c_7390, search::construct_record_member(Ptr) -> Ptr))
         .family(&pathing::PATHING)
         .setup(|e, _| vec![record_member_setup(e)])
+        .run()
+        .assert_same();
+}
+
+// ---- The search link, obstacle and portal edge swap arrays, the obstacle records and the debug geometry map ----
+
+#[test]
+fn search_link_array_drop() {
+    Diff::new(entry!(
+        0x006a_bdc0,
+        array_destructors::search_link_array_drop(Ptr<_>)
+    ))
+    .common()
+    .plain(0x006a_bdc0)
+    .inputs(&[Input::Of(&[0, 0x0106_b8c8])])
+    .setup(|e, case| {
+        stand_ins(e);
+        pov_array_stubs(e);
+        let this = e.mem.alloc(0x10);
+        e.mem.set_u32(this, case.word(0));
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn search_link_scrap_array_drop() {
+    Diff::new(entry!(
+        0x006a_bde0,
+        array_destructors::search_link_scrap_array_drop(Ptr<_>)
+    ))
+    .common()
+    .plain(0x006a_bde0)
+    .inputs(&[Input::Of(&[0, 0x0106_b8b4])])
+    .setup(|e, case| {
+        stand_ins(e);
+        pov_array_stubs(e);
+        let this = e.mem.alloc(0x10);
+        e.mem.set_u32(this, case.word(0));
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn obstacle_vertex_array_drop() {
+    Diff::new(entry!(
+        0x006b_f870,
+        array_destructors::obstacle_vertex_array_drop(Ptr<_>)
+    ))
+    .common()
+    .plain(0x006b_f870)
+    .inputs(&[Input::Of(&[0, 0x0106_c324])])
+    .setup(|e, case| {
+        stand_ins(e);
+        pov_array_stubs(e);
+        let this = e.mem.alloc(0x10);
+        e.mem.set_u32(this, case.word(0));
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn obstacle_edge_array_drop() {
+    Diff::new(entry!(
+        0x006b_fab0,
+        array_destructors::obstacle_edge_array_drop(Ptr<_>)
+    ))
+    .common()
+    .plain(0x006b_fab0)
+    .inputs(&[Input::Of(&[0, 0x0106_c34c])])
+    .setup(|e, case| {
+        stand_ins(e);
+        pov_array_stubs(e);
+        let this = e.mem.alloc(0x10);
+        e.mem.set_u32(this, case.word(0));
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn any_element_contains() {
+    Diff::new(entry!(0x006b_f2d0, area_point_test::any_element_contains(Ptr, Ptr) -> bool))
+        .common()
+        .plain(0x006b_f2d0)
+        .inputs(&[
+            Input::Of(&[0, 1, 3]),
+            Input::Of(&[0, 1, 2, 9]),
+            Input::Of(&[0x4348_0000, 0x7fa0_0001]),
+            Input::Of(&[0x4200_0000, 0x7f80_0001]),
+        ])
+        .setup(|e, case| {
+            stand_ins(e);
+            e.map(0x0102_226c, 4);
+            e.mem.set_u32(0x0102_226c, case.word(2));
+            e.mem.set_u32(0x0101_e340, case.word(3));
+            let this = e.mem.alloc(0x20);
+            let owner = e.mem.alloc(0x30);
+            e.mem.set_u32(this + 8, owner);
+            e.mem.set_u32(owner + 0x28, case.word(0));
+            e.mem.set_u32(this + 0x10, case.word(1));
+            e.register(0x006c_3570, |e, a| {
+                log(e, 0x3570, a[0]);
+                log(e, 0x3571, a[2]);
+                log(e, 0x3572, a[3]);
+                let n = e.mem.u32(a[1] + 8);
+                e.mem.set_u32(a[1] + 8, n + 1);
+                ret(u32::from(n == e.mem.u32(a[1] + 0xc)))
+            });
+            vec![this, 0x7000]
+        })
+        .run()
+        .assert_same();
+}
+
+/// The stand-ins of the scrap heap allocators: the block is the one the setup put at `heap + 8`,
+/// the placement step answers it when its word at +0x30 is set, the record test answers the word at
+/// +0x38.
+fn scrap_record_stubs(e: &mut Engine) {
+    e.register(0x00aa_54a0, |e, a| {
+        log(e, 0x54a0, a[1]);
+        log(e, 0x54a1, a[2]);
+        ret(e.mem.u32(a[0] + 8))
+    });
+    e.register(0x006e_6da0, |e, a| {
+        log(e, 0x6da0, a[0]);
+        ret(a[1])
+    });
+    e.register(0x006b_f1d0, |e, a| {
+        log(e, 0xf1d0, a[1]);
+        ret(e.mem.u32(a[1] + 0x38))
+    });
+    e.register(0x0063_3c90, |e, a| {
+        log(e, 0x3c90, a[0]);
+        log(e, 0x3c91, a[1]);
+        e.mem.set_u32(a[0], 0x3c90_3c90);
+        ret(a[0])
+    });
+    e.register(0x0062_40d0, |e, a| {
+        log(e, 0x40d0, a[0]);
+        e.mem.set_u32(a[0], 0x40d0_40d0);
+        ret(a[0])
+    });
+}
+
+/// An object whose scrap heap at +0xC hands out a 0x40-byte block of 0x5a bytes (null when `null`
+/// is set), its test word the case's.
+fn scrap_owner(e: &mut Engine, null: u32, test: u32) -> u32 {
+    stand_ins(e);
+    scrap_record_stubs(e);
+    e.mem.set_u32(0x010a_2720, 0x40);
+    let this = e.mem.alloc(0x20);
+    let block = e.mem.alloc(0x40);
+    for i in 0..0x40 {
+        e.mem.set_u8(block + i, 0x5a);
+    }
+    e.mem.set_u32(block + 0x38, test);
+    e.mem
+        .set_u32(this + 0xc + 8, if null != 0 { 0 } else { block });
+    this
+}
+
+#[test]
+fn obstacle_vertex_new() {
+    Diff::new(entry!(0x006b_f480, scrap_records::vertex_new(Ptr, u16, u8, u8, u8) -> Ptr))
+        .common()
+        .plain(0x006b_f480)
+        .inputs(&[
+            Input::Of(&[0, 0x1234, 0xffff]),
+            Input::Of(&[0, 1, 0xff]),
+            Input::Of(&[0, 7]),
+            Input::Of(&[3, 0x80]),
+        ])
+        .setup(|e, case| {
+            stand_ins(e);
+            let this = e.mem.alloc(0x10);
+            for i in 0..0x10 {
+                e.mem.set_u8(this + i, 0x6b);
+            }
+            vec![this, case.word(0), case.word(1), case.word(2), case.word(3)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn vertex_alloc() {
+    Diff::new(entry!(0x006b_f3c0, scrap_records::vertex_alloc(Ptr, u16, u8, u8, u8) -> Ptr))
+        .common()
+        .plain(0x006b_f3c0)
+        .inputs(&[
+            Input::Of(&[0, 1, 0xab]),
+            Input::Of(&[0x1234, 0xffff]),
+            Input::Of(&[0, 0xff]),
+            Input::Of(&[7]),
+            Input::Of(&[3]),
+        ])
+        .setup(|e, case| {
+            let this = scrap_owner(e, 0, case.word(0));
+            vec![this, case.word(1), case.word(2), case.word(3), case.word(4)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn edge_new() {
+    Diff::new(entry!(0x006b_f570, scrap_records::edge_new(Ptr, u32, u32, u32) -> Ptr))
+        .common()
+        .plain(0x006b_f570)
+        .inputs(&[
+            Input::Of(&[0, 0x1234_5678]),
+            Input::Of(&[1, 0xffff_ffff]),
+            Input::Of(&[0xdead_beef]),
+        ])
+        .setup(|e, case| {
+            stand_ins(e);
+            scrap_record_stubs(e);
+            let this = e.mem.alloc(0x30);
+            for i in 0..0x30 {
+                e.mem.set_u8(this + i, 0x6b);
+            }
+            vec![this, case.word(0), case.word(1), case.word(2)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn edge_alloc() {
+    Diff::new(entry!(0x006b_f4d0, scrap_records::edge_alloc(Ptr, u32, u32, u32) -> Ptr))
+        .common()
+        .plain(0x006b_f4d0)
+        .inputs(&[
+            Input::Of(&[0, 1]),
+            Input::Of(&[0x1234_5678]),
+            Input::Of(&[9]),
+            Input::Of(&[5]),
+        ])
+        .setup(|e, case| {
+            let this = scrap_owner(e, case.word(0), 0);
+            vec![this, case.word(1), case.word(2), case.word(3)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn portal_edge_swap_element_at() {
+    Diff::new(entry!(
+        0x006b_f670,
+        portal_edge_swap::element_at(Ptr<_>, u32) -> u32
+    ))
+    .common()
+    .plain(0x006b_f670)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        vec![array(e, 0x4000, 0, 0), case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn portal_edge_swap_append() {
+    Diff::new(entry!(
+        0x006b_f730,
+        portal_edge_swap::append(Ptr<_>, u32) -> u32
+    ))
+    .common()
+    .plain(0x006b_f730)
+    .inputs(&[Input::Of(&[0, 2, 0x4000_0001]), Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        e.register(0x006b_fd40, |e, a| {
+            log(e, 0xfd40, a[0]);
+            e.mem.set_u32(a[0] + 4, 0x8000);
+            ret(e.mem.u32(a[0] + 8))
+        });
+        e.register(0x006b_fdd0, |e, a| {
+            log(e, 0xfdd0, a[1]);
+            log(e, 0xfdd1, a[2]);
+            ret(0)
+        });
+        e.register(0x006b_fc40, |e, a| {
+            log(e, 0xfc40, a[0]);
+            log(e, 0xfc41, a[1]);
+            ret(a[0])
+        });
+        vec![array(e, 0x4000, case.word(0), 0), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn portal_edge_swap_allocate() {
+    Diff::new(entry!(0x006b_f780, portal_edge_swap::allocate(Ptr, u32) -> u32))
+        .common()
+        .plain(0x006b_f780)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            stand_ins(e);
+            e.register(0x0040_1000, |e, a| {
+                log(e, 0x1000, a[0]);
+                ret(a[0] ^ 0x55)
+            });
+            vec![0, case.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn portal_edge_swap_reallocate() {
+    Diff::new(entry!(0x006b_f7b0, portal_edge_swap::reallocate(Ptr, u32, u32) -> u32))
+        .common()
+        .plain(0x006b_f7b0)
+        .inputs(&[Input::Of(&[0, 0x1000]), Input::Word])
+        .setup(|e, case| {
+            stand_ins(e);
+            e.register(0x0042_f5d0, |e, a| {
+                log(e, 0xf5d0, a[0]);
+                log(e, 0xf5d1, a[1]);
+                ret(a[0] ^ a[1])
+            });
+            vec![0, case.word(0), case.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn compare_words() {
+    Diff::new(entry!(0x006b_fb30, portal_edge_swap::compare_words(u32, u32) -> i32))
+        .common()
+        .plain(0x006b_fb30)
+        .inputs(&[
+            Input::Of(&[0, 1, 0xffff_0000, 0xffff_ffff]),
+            Input::Of(&[0, 1, 0xffff_0000, 0xffff_ffff]),
+        ])
+        .setup(|e, case| {
+            stand_ins(e);
+            let (a, b) = (e.mem.alloc(4), e.mem.alloc(4));
+            e.mem.set_u32(a, case.word(0));
+            e.mem.set_u32(b, case.word(1));
+            vec![a, b]
+        })
+        .run()
+        .assert_same();
+}
+
+fn handles(e: &mut Engine, case: &Case) -> Vec<u32> {
+    stand_ins(e);
+    let (a, b) = (e.mem.alloc(0x10), e.mem.alloc(0x10));
+    for (at, word) in [(0, 7), (4, 0x0001_0005), (8, 9)] {
+        e.mem.set_u32(a + at, word);
+        e.mem.set_u32(b + at, word);
+    }
+    e.mem.set_u16(b + 6, 0x7777);
+    match case.word(0) {
+        1 => e.mem.set_u32(b, 8),
+        2 => e.mem.set_u16(b + 4, 6),
+        3 => e.mem.set_u32(b + 8, 1),
+        _ => {}
+    }
+    vec![a, b]
+}
+
+#[test]
+fn handles_equal_callback() {
+    Diff::new(entry!(0x006b_fb70, portal_edge_swap::handles_equal_callback(u32, u32) -> u8))
+        .common()
+        .plain(0x006b_fb70)
+        .inputs(&[Input::Of(&[0, 1, 2, 3])])
+        .setup(handles)
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn handles_equal() {
+    Diff::new(entry!(0x006b_fb90, portal_edge_swap::handles_equal(Ptr, Ptr) -> u8))
+        .common()
+        .plain(0x006b_fb90)
+        .inputs(&[Input::Of(&[0, 1, 2, 3])])
+        .setup(handles)
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn pointer_array_add() {
+    Diff::new(entry!(
+        0x006c_61b0,
+        ni_pointer_map::array_add(Ptr<_>, u32) -> u32
+    ))
+    .common()
+    .plain(0x006c_61b0)
+    .inputs(&[Input::Of(&[0, 3, 0x4000_0001]), Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        e.register(0x0076_1540, |e, a| {
+            log(e, 0x1540, a[0]);
+            ret(e.mem.u32(a[0] + 8))
+        });
+        e.register(0x0082_2780, |e, a| {
+            log(e, 0x2780, a[1]);
+            log(e, 0x2781, a[2]);
+            e.mem.set_u32(a[0] + 4, 0x9000);
+            ret(0)
+        });
+        e.register(0x006e_5cc0, |e, a| {
+            log(e, 0x5cc0, a[0]);
+            log(e, 0x5cc1, a[1]);
+            ret(0)
+        });
+        vec![array(e, 0x5000, case.word(0), 0), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn pointer_map_get() {
+    Diff::new(entry!(0x006c_62d0, ni_pointer_map::map_get(Ptr, u32, Ptr) -> bool))
+        .common()
+        .plain(0x006c_62d0)
+        .inputs(&[Input::Of(&[5, 9, 13, 17, 6, 8, 0])])
+        .setup(|e, case| {
+            stand_ins(e);
+            e.register(0x7000_0004, |e, a| {
+                log(e, 0x7004, a[1]);
+                ret(a[1] % 4)
+            });
+            e.register(0x7000_0008, |e, a| {
+                log(e, 0x7008, a[2]);
+                ret(if a[1] == a[2] { 0xab01 } else { 0x0100 })
+            });
+            e.register(0x006e_5cc0, |e, a| {
+                log(e, 0x5cc0, a[0]);
+                let value = e.mem.u32(a[1]);
+                e.mem.set_u32(a[0], value);
+                ret(0)
+            });
+            e.put_vtable(0x9100_0000, &[0, 0x7000_0004, 0x7000_0008]);
+            let this = e.mem.alloc(0x10);
+            e.mem.set_u32(this, 0x9100_0000);
+            let table = e.mem.alloc(0x10);
+            e.mem.set_u32(this + 8, table);
+            let third = e.mem.alloc(0xc);
+            e.mem.set_u32(third + 4, 13);
+            e.mem.set_u32(third + 8, 0x0ddd);
+            let second = e.mem.alloc(0xc);
+            e.mem.set_u32(second, third);
+            e.mem.set_u32(second + 4, 9);
+            e.mem.set_u32(second + 8, 0x0999);
+            let first = e.mem.alloc(0xc);
+            e.mem.set_u32(first, second);
+            e.mem.set_u32(first + 4, 5);
+            e.mem.set_u32(first + 8, 0x0555);
+            e.mem.set_u32(table + 4, first);
+            let other = e.mem.alloc(0xc);
+            e.mem.set_u32(other + 4, 8);
+            e.mem.set_u32(other + 8, 0x0888);
+            e.mem.set_u32(table, other);
+            let out = e.mem.alloc(4);
+            e.mem.set_u32(out, 0x1111);
+            vec![this, case.word(0), out]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn pointer_map_drop() {
+    Diff::new(entry!(0x006c_63b0, ni_pointer_map::map_drop(Ptr)))
+        .common()
+        .plain(0x006c_63b0)
+        .inputs(&[Input::Of(&[0, 0x0106_c654]), Input::Word])
+        .setup(|e, case| {
+            stand_ins(e);
+            e.register(0x0043_8af0, |e, a| {
+                log(e, 0x8af0, a[0]);
+                ret(0)
+            });
+            e.register(0x00aa_10f0, |e, a| {
+                log(e, 0x10f0, a[0]);
+                ret(0)
+            });
+            let this = e.mem.alloc(0x10);
+            e.mem.set_u32(this, case.word(0));
+            e.mem.set_u32(this + 8, case.word(1));
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn pointer_map_member_allocate_record() {
+    Diff::new(entry!(0x006c_63e0, ni_pointer_map::member_allocate_record(Ptr) -> Ptr))
+        .family(&pathing::PATHING)
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, case| {
+            let record = record_member_setup(e);
+            let result = if case.word(0) == 0 { 0 } else { record };
+            e.register_double(0x0040_1000, move |_, _| ret(result));
+            vec![e.mem.alloc(0x20)]
+        })
         .run()
         .assert_same();
 }
