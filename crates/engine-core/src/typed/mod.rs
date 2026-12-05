@@ -311,6 +311,10 @@ pub(crate) struct State {
     /// the test names holds its address, so the function it names has not run.
     #[cfg(any(test, feature = "test-support"))]
     pub(crate) unnamed: std::cell::RefCell<Vec<u32>>,
+    /// The differential test: this engine asked whether a typed call goes direct, the one question
+    /// whose answer the direct run changes. A run that never asked is its own direct run.
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) asked_direct: std::cell::Cell<bool>,
 }
 
 impl State {
@@ -326,6 +330,8 @@ impl State {
     /// The same families for a real thread's engine (`crate::real_threads`): what is on and
     /// allowed, none of the differential test's state.
     pub(crate) fn for_thread(&self) -> State {
+        #[cfg(any(test, feature = "test-support"))]
+        self.asked_direct.set(true);
         State {
             direct: self.direct,
             allowed: self.allowed,
@@ -368,6 +374,8 @@ impl Engine {
     /// [`Engine::diagnosing`]: crate::Engine
     #[inline(always)]
     pub fn typed_direct(&self, family: FamilyId, addr: u32) -> bool {
+        #[cfg(any(test, feature = "test-support"))]
+        self.typed.asked_direct.set(true);
         if self.typed.direct & family.bit() == 0 {
             return false;
         }
@@ -408,6 +416,8 @@ impl Engine {
     #[doc(hidden)]
     #[inline]
     pub fn typed_noting_direct(&self) -> bool {
+        #[cfg(any(test, feature = "test-support"))]
+        self.typed.asked_direct.set(true);
         self.typed.forced
     }
 
@@ -486,6 +496,8 @@ impl Engine {
     /// needs is direct (`crate::draw_thread`).
     #[inline]
     pub fn typed_family_direct(&self, family: FamilyId) -> bool {
+        #[cfg(any(test, feature = "test-support"))]
+        self.typed.asked_direct.set(true);
         self.typed.direct & family.bit() != 0
     }
 

@@ -34,7 +34,9 @@
 //!    family goes by address, as it does in play with that family off, but the function it names then
 //!    hasn't run at all, so [`Report::assert_same`] fails on it unless the test says so with
 //!    [`Diff::goes_by_address`]. [`Report::direct_calls`] says how many went direct. This run needs
-//!    debug assertions: under `--release` it is skipped and [`Report::direct_runs`] says 0.
+//!    debug assertions: under `--release` it is skipped and [`Report::direct_runs`] says 0. Where
+//!    run 2 never asked whether a typed call goes direct, run 3 would be run 2 again and is not made
+//!    ([`Report::direct_skipped`]).
 //!
 //! Compared, bit for bit:
 //!
@@ -762,6 +764,10 @@ impl Diff {
         // assertions make the macro note its calls, so the logs can match.
         if cfg!(debug_assertions) {
             report.direct_runs += 1;
+            if !typed.engine.typed.asked_direct.get() {
+                report.direct_skipped += 1;
+                return;
+            }
             let direct = self.side(case, word, Branch::Direct);
             same_registered(&translation, &direct);
             report.direct_calls += direct.calls.iter().filter(|c| c.direct).count();
@@ -2067,8 +2073,13 @@ pub struct Report {
     pub runs: usize,
     /// Of those, the runs where both sides stopped alike.
     pub stopped: usize,
-    /// Of those, the runs whose direct branch ran too (none without debug assertions).
+    /// Of those, the runs the direct branch covers (none without debug assertions), the skipped
+    /// ones included.
     pub direct_runs: usize,
+    /// Of those, the runs whose by-address side never asked whether a typed call goes direct: the
+    /// direct run would have been the same run, so it was not made again. That holds while the
+    /// typed version keeps no state outside the engine from one run to the next.
+    pub direct_skipped: usize,
     /// The `typed_call!`s that went direct on those runs. 0 for a function with one means no family
     /// named holds its address, and the direct branch has run nowhere.
     pub direct_calls: usize,
@@ -2961,6 +2972,54 @@ mod tests {
             } else {
                 0
             }
+        );
+        assert_eq!(report.direct_skipped, 0);
+    }
+
+    fn gated_translated(e: &mut Engine, x: u32) -> u32 {
+        if x == 0 {
+            return 1;
+        }
+        e.call(MEMBER, &[x]).u32() + 1
+    }
+
+    /// The direct run is skipped only on the inputs whose by-address run reached no `typed_call!`:
+    /// a wrong function behind the call is still caught on the others.
+    #[test]
+    fn the_direct_run_is_skipped_only_where_no_typed_call_was_asked() {
+        fn gated(e: &mut Engine, x: u32) -> u32 {
+            if x == 0 {
+                return 1;
+            }
+            let got: u32 = crate::typed_call!(FAMILY_ID, 0x0040_2200, member(e, x));
+            got + 1
+        }
+        fn gated_wrong(e: &mut Engine, x: u32) -> u32 {
+            if x == 0 {
+                return 1;
+            }
+            let got: u32 = crate::typed_call!(FAMILY_ID, 0x0040_2200, not_the_member(e, x));
+            got + 1
+        }
+        let diff = |typed: (u32, AbiFn)| {
+            diff_of_caller(typed)
+                .translation(crate::entry!(0x0040_2000, gated_translated(u32) -> u32).1)
+                .inputs(&[Input::Of(&[0, 5])])
+                .family(&FAMILY)
+        };
+        let report = diff(crate::entry!(0x0040_2000, gated(u32) -> u32)).run();
+        report.assert_same();
+        if !cfg!(debug_assertions) {
+            return;
+        }
+        assert_eq!((report.direct_runs, report.direct_skipped), (2, 1));
+        assert_eq!(report.direct_calls, 1);
+        let report = diff(crate::entry!(0x0040_2000, gated_wrong(u32) -> u32)).run();
+        assert!(!report.is_same(), "{report}");
+        assert_eq!(report.direct_skipped, 1);
+        assert!(
+            report.first.iter().all(|d| d.branch == Branch::Direct),
+            "{report}"
         );
     }
 
