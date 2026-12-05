@@ -278,7 +278,6 @@ fn world(e: &mut Engine) {
     e.register(0x00ec_6cc4, formatted);
     e.register(0x00b3_ed80, next_int);
     e.register(0x00b3_ed20, next_float);
-    e.register(0x00b0_6180, next_int);
     e.register(0x00b3_ee40, parsed_string);
     e.register(0x00b0_9480, |_, a| answer(a[0]));
     e.register(0x00ec_78e0, |_, a| answer(a[0]));
@@ -417,7 +416,6 @@ fn parse_settings_and_textures() {
                 0x32ce,
                 7,
                 0x32cf,
-                1,
                 0x32d1,
                 6,
                 0x32d2,
@@ -461,6 +459,8 @@ fn parse_settings_and_textures() {
                 ],
             );
             let file = block(e, 0x20, &[]);
+            let data = vector(e, file + 4, 1, 1, 1);
+            e.mem.set_u8(data, u8::from(c.word(0) != 1));
             vec![at, file]
         })
         .run()

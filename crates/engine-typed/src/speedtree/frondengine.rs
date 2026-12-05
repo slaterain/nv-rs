@@ -8,7 +8,7 @@
 use super::branch::{
     checked_iterator, vector_at, vector_len, INVALID_PARAMETER, OPERATOR_DELETE, OPERATOR_NEW,
 };
-use super::{branch, idv_random, indexedgeometry, run_00b0eca0, spline, FAMILY};
+use super::{branch, idv_random, indexedgeometry, run_00b0eca0, speedtreert, spline, FAMILY};
 use crate::{crt, forms, image, scene};
 use engine_core::abi::{Arg, Words};
 use engine_core::ptr::{Inline, Ptr};
@@ -25,11 +25,10 @@ const SIN: u32 = 0x00ec_a060;
 /// `[010173f0]`: the `npos` the string assignments pass as their count.
 const STRING_NPOS: u32 = 0x0101_73f0;
 /// `CTreeFileAccess::ParseInt`, `ParseFloat` (the value in `ST0`), `ParseString` (into the
-/// string at its argument), the boolean parse (`00b06180`).
+/// string at its argument).
 const PARSE_INT: u32 = 0x00b3_ed80;
 const PARSE_FLOAT: u32 = 0x00b3_ed20;
 const PARSE_STRING: u32 = 0x00b3_ee40;
-const PARSE_BOOL: u32 = 0x00b0_6180;
 /// `CIdvFilename::NoPath(this, result)` (`00b09f90`).
 const FILENAME_NO_PATH: u32 = 0x00b0_9f90;
 /// The exception object constructor (`00b09480`: this, message string, flag), the base
@@ -636,8 +635,8 @@ pub fn parse(e: &mut Engine, this: Ptr, file: Ptr) {
                 e.set(this.cast(), CFrondEngine::m_nProfileSegments, value);
             }
             0x32cf => {
-                let value = e.call(PARSE_BOOL, &args![file]).u8();
-                e.set(this.cast(), CFrondEngine::m_bEnabled, value);
+                let value = typed_call!(FAMILY, 0x00b0_6180, speedtreert::parse_bool(e, file));
+                e.set(this.cast(), CFrondEngine::m_bEnabled, u8::from(value));
             }
             0x32d0 => {
                 if !parse_textures(e, this, file) {

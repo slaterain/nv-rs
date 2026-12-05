@@ -20,6 +20,7 @@ const ERROR: u32 = 0x011f_8ba4;
 const POSITION: u32 = 0x011f_8e9c;
 const DIRECTION: u32 = 0x011f_8eac;
 const FORMAT: u32 = 0x00b1_8860;
+const VSPRINTF: u32 = 0x00ec_6cc4;
 const COPY_CHARS: u32 = 0x0044_ccd0;
 const FILE_FINDER: u32 = 0x00af_df20;
 const PARSE_HEADER: u32 = 0x00b2_b550;
@@ -137,7 +138,7 @@ fn tree(e: &mut Engine) -> Ptr<Tree> {
         (Tree::m_pSimpleBillboard, 0x40),
         (Tree::m_pLightingEngine, 0xb0),
         (Tree::m_pWindEngine, 0x44),
-        (Tree::m_pFrondEngine, 0x80),
+        (Tree::m_pFrondEngine, 0x84),
         (Tree::m_pFrondGeometry, 0x200),
         (Tree::m_pTreeSizes, 0x1c),
         (Tree::m_pInstanceRefCount, 4),
@@ -170,6 +171,12 @@ fn tree_families(d: Diff) -> Diff {
             0x0044_ab90,
             0x0065_f7f0,
             0x0082_5c00,
+            // IdvFormatString reaches the Forms string constructor on error paths.
+            0x0068_15c0,
+            0x0044_a7b0,
+            0x0044_a7d0,
+            0x0044_a2c0,
+            0x0044_abf0,
         ])
 }
 
@@ -322,9 +329,8 @@ fn compute_world(e: &mut Engine, extents: [u32; 6]) {
         &[
             0x00b2_c0c0,
             0x00b2_af80,
-            0x00b1_8fd0,
             0x00b3_cf40,
-            0x00b1_c6d0,
+            0x00b3_1070,
             0x00b2_ed70,
             0x00b3_ccb0,
             0x00b3_c930,
@@ -370,6 +376,20 @@ fn compute() {
                     _ => [-0.75, -0.5, -0.25, 1.0, 1.5, 2.0].map(f32::to_bits),
                 },
             );
+            let frond = e.get(tree, Tree::m_pFrondEngine).addr();
+            vector(e, frond + 8, 0, 0);
+            let lod = e.mem.alloc(0x18);
+            vector(e, frond + 0x20, lod, 0x18);
+            e.mem.set_u32(frond + 0x30, lod);
+            e.mem.set_u32(frond + 0x68, 1);
+            e.mem.set_u8(0x011f_8eb8, 1);
+            let frond_geometry = e.get(tree, Tree::m_pFrondGeometry).addr();
+            for offset in [0x28, 0x40, 0x58] {
+                vector(e, frond_geometry + offset, 0, 0);
+            }
+            e.register(0x0044_d670, |e, _| ret(e.mem.alloc(8)));
+            e.register(0x0040_1000, |e, a| ret(e.mem.alloc(a[0].max(1))));
+            stub(e, 0x0040_1030, 0);
             let engine = e.get(tree, Tree::m_pEngine).addr();
             let records = e.mem.alloc(2 * 0x54);
             vector(e, engine + 0xa4, records, 2 * 0x54);
@@ -397,7 +417,6 @@ fn compute() {
             }
             e.mem.set_u32(engine + 0xe0, vertex_table);
             e.mem.set_u32(engine + 0xec, lists);
-            let frond_geometry = e.get(tree, Tree::m_pFrondGeometry).addr();
             e.mem.set_u16(frond_geometry + 0x20, 0x0203);
             let sizes = e.get(tree, Tree::m_pTreeSizes).addr();
             words(
@@ -426,8 +445,15 @@ fn compute() {
             if mode >= 2 {
                 let embedded = e.mem.alloc(0x54);
                 let leaves = e.mem.alloc(0x40);
-                let fronds = e.mem.alloc(0x40);
+                let fronds = block(
+                    e,
+                    0x40,
+                    &[ONE, HALF, THIRD, TENTH, 0, ONE, TENTH, HALF,
+                      TENTH, THIRD, HALF, ONE, THIRD, 0, ONE, TENTH],
+                );
                 words(e, embedded, &[2, leaves, 0, 0, 2, fronds]);
+                let xyz = block(e, 0x18, &[ONE, HALF, THIRD, TENTH, ONE, HALF]);
+                vector(e, frond_geometry + 0x88, xyz, 0x18);
                 e.set(tree, Tree::m_pEmbeddedTexCoords, Ptr::new(embedded));
                 e.set(tree, Tree::m_bHorizontalBillboard, 1);
                 e.mem.set_u8(FROND_TEXTURE_FLAG, 0x43);
@@ -453,6 +479,11 @@ fn compute() {
     // Leaf extents use the Forms float-vector constructor and accessors.
     .ignore_calls(&[0x0068_15c0, 0x0065_de30, 0x0044_abf0])
     .family(&scene::SCENE)
+    // Geometry lays out its short-vector rows in a separate frame on the typed side.
+    .local_at(0x00b3_36a0, 0, 0x18)
+    .translation_calls_plainly(&[0x00b3_2880, 0x00b3_2de0])
+    .ignore_calls(&[0x00b3_3bd0, 0x00b3_4d90, 0x00b3_4450, 0x00b1_7f50])
+    .translation_calls_plainly(&[0x00b0_ebb0, 0x00b0_eb30])
     .run()
     .assert_same();
 }
@@ -616,18 +647,14 @@ fn throw_world(e: &mut Engine, typed: bool) {
         ret(a[0])
     });
     stub(e, 0x0064_df10, 0);
-    e.register_double(FORMAT, move |e, a| {
-        let text = if typed {
-            let storage = e.mem.alloc(32);
-            e.mem.set_u32(a[0] + 0x18, 31);
-            e.mem.set_u32(a[0] + 4, storage);
-            storage
+    e.register_double(VSPRINTF, move |e, a| {
+        let text: &[u8] = if typed {
+            b"file error from tree loader"
         } else {
-            e.mem.set_u32(a[0] + 0x18, 15);
-            a[0] + 4
+            b"file error"
         };
-        e.mem.set_cstr(text, b"file error");
-        ret(a[0])
+        e.mem.set_cstr(a[0], text);
+        ret(u32::try_from(text.len()).unwrap())
     });
 }
 
@@ -657,7 +684,7 @@ fn load_tree() {
                     e.mem.set_u32(a[1], 4);
                     ret(1)
                 });
-                stubs(e, &[0x00b1_8300, 0x00b3_7570]);
+                stub(e, 0x00b3_7570, 0);
             } else {
                 stub(e, PARSE_HEADER, 0);
             }
@@ -717,11 +744,9 @@ fn load_tree_from_memory() {
                 e,
                 &[
                     0x00b2_a940,
-                    0x00b1_8340,
                     0x00b2_d090,
                     0x00b2_d2e0,
                     0x00b2_daf0,
-                    0x00b1_8300,
                     0x00b3_7570,
                     0x00b0_e880,
                     0x00b3_e750,
@@ -747,6 +772,9 @@ fn load_tree_from_memory() {
                 12002,
                 12001,
                 13000,
+                13002,
+                5,
+                13001,
                 15000,
                 16000,
                 16013,
@@ -780,8 +808,8 @@ fn load_tree_from_memory() {
                 float_ret(floats.next().unwrap())
             });
             let data = e.mem.alloc(64);
-            // The boolean follows 31 integer and 15 float reads.
-            e.mem.set_u8(data + 46, 1);
+            // The boolean follows 34 integer and 15 float reads.
+            e.mem.set_u8(data + 49, 1);
             e.set(
                 tree,
                 Tree::m_eLeafLodMethod,
