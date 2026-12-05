@@ -1094,7 +1094,7 @@ pub fn bhk_obstacle_deactivation_listener_entity_deactivated_callback(
 ) {
     let user_data = e.call(ENTITY_USER_DATA, &args![entity]).u32();
     if user_data != 0 {
-        let manager = fn_006c0720(e);
+        let manager = e.call(0x006c_0720, &[]).u32();
         e.call(0x006c_1c90, &args![manager, user_data]);
     }
 }
@@ -1109,7 +1109,7 @@ pub fn bhk_obstacle_deactivation_listener_entity_activated_callback(
 ) {
     let user_data = e.call(ENTITY_USER_DATA, &args![entity]).u32();
     if user_data != 0 {
-        let manager = fn_006c0720(e);
+        let manager = e.call(0x006c_0720, &[]).u32();
         e.call(0x006c_1c70, &args![manager, user_data]);
     }
 }
@@ -1153,8 +1153,8 @@ pub fn bhk_obstacle_removal_listener_entity_removed_callback(
 ) {
     let user_data = e.call(ENTITY_USER_DATA, &args![entity]).u32();
     if user_data != 0 {
-        let manager = fn_006c0720(e);
-        nav_mesh_obstacle_manager_on_obstacle_lost3d(e, manager, user_data);
+        let manager = e.call(0x006c_0720, &[]).u32();
+        e.call(0x006c_1cb0, &args![manager, user_data]);
     }
 }
 
@@ -1235,7 +1235,7 @@ pub fn nav_mesh_obstacle_manager_nav_mesh_obstacle_manager(
 /// reverse order. The two performance timers and the lock at `+0x160` are
 /// not destroyed.
 pub fn fn_006c0510(e: &mut Engine, this: Ptr<NavMeshObstacleManager>) {
-    nav_mesh_obstacle_manager_clear_all_obstacles(e, this);
+    e.call(0x006c_09f0, &args![this]);
     for field in [
         NavMeshObstacleManager::pListener,
         NavMeshObstacleManager::pRemoveListener,
@@ -1280,7 +1280,7 @@ pub fn fn_006c0720(e: &mut Engine) -> Ptr<NavMeshObstacleManager> {
         if guard & 1 == 0 {
             let guard = e.global::<u32>(MANAGER_INSTANCE_GUARD);
             e.set_global(MANAGER_INSTANCE_GUARD, guard | 1);
-            nav_mesh_obstacle_manager_nav_mesh_obstacle_manager(e, Ptr::new(MANAGER_INSTANCE));
+            e.call(0x006c_02c0, &args![MANAGER_INSTANCE]);
             e.call(ATEXIT, &args![MANAGER_ATEXIT_DESTRUCTOR]);
         }
     });
@@ -1304,7 +1304,7 @@ pub fn nav_mesh_obstacle_manager_initialize(
     {
         return false;
     }
-    if !fn_006c08e0(e, Ptr::new(group)) {
+    if !e.call(0x006c_08e0, &args![group]).bool() {
         return false;
     }
     let memory = e.call(OPERATOR_NEW, &args![4u32]).u32();
@@ -1342,7 +1342,7 @@ pub fn fn_006c08e0(e: &mut Engine, this: Ptr) -> bool {
 /// fields, runs `006c09d0` on the tasklet group and destroys it
 /// (`BSTaskletManager::DestroyTaskGroup`).
 pub fn nav_mesh_obstacle_manager_release(e: &mut Engine, this: Ptr<NavMeshObstacleManager>) {
-    nav_mesh_obstacle_manager_clear_all_obstacles(e, this);
+    e.call(0x006c_09f0, &args![this]);
     for field in [
         NavMeshObstacleManager::pListener,
         NavMeshObstacleManager::pRemoveListener,
@@ -1354,7 +1354,7 @@ pub fn nav_mesh_obstacle_manager_release(e: &mut Engine, this: Ptr<NavMeshObstac
         }
     }
     let group = this.addr() + NavMeshObstacleManager::ObstacleTaskletGroup.off;
-    fn_006c09d0(e, Ptr::new(group));
+    e.call(0x006c_09d0, &args![group]);
     let manager = e.call(TASKLET_MANAGER_INSTANCE, &[]).u32();
     e.call(TASKLET_DESTROY_TASK_GROUP, &args![manager, group]);
 }
@@ -1563,7 +1563,7 @@ pub fn fn_006c0dc0(e: &mut Engine, this: Ptr<NavMeshObstacleManager>, reference:
         return;
     };
     if ordinary {
-        nav_mesh_obstacle_manager_add_obstacle_for_reference(e, this, reference);
+        e.call(0x006c_0c30, &args![this, reference]);
     }
     e.with_stack(4, |e, array| {
         let array = array.addr();
@@ -1614,7 +1614,7 @@ pub fn nav_mesh_obstacle_manager_on_door_close(
         return;
     };
     if ordinary {
-        nav_mesh_obstacle_manager_remove_obstacle_for_reference(e, this, reference);
+        e.call(0x006c_0c80, &args![this, reference]);
     }
     e.with_stack(4, |e, array| {
         let array = array.addr();
@@ -1663,7 +1663,7 @@ pub fn fn_006c1060(e: &mut Engine, this: Ptr<NavMeshObstacleManager>, reference:
         return;
     };
     if ordinary {
-        nav_mesh_obstacle_manager_remove_obstacle_for_reference(e, this, reference);
+        e.call(0x006c_0c80, &args![this, reference]);
     }
     list_operation(
         e,
@@ -2013,7 +2013,7 @@ pub fn nav_mesh_obstacle_manager_on_obstacle_lost3d(
             let form_id = word(e, parent + ReferenceObstacleArray::iFormID.off);
             let form = e.call(FORM_LOOKUP_BY_ID, &args![form_id]).u32();
             if form != 0 {
-                nav_mesh_obstacle_manager_remove_obstacle_for_reference(e, this, form);
+                e.call(0x006c_0c80, &args![this, form]);
             }
         }
         pointer_release(e, obstacle);

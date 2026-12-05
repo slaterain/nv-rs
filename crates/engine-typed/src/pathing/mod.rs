@@ -70,6 +70,7 @@ pub mod obstacle_geometry;
 pub mod obstacle_listener_ctors;
 pub mod obstacle_listeners;
 pub mod obstacle_manager;
+pub mod obstacle_manager_life;
 pub mod obstacle_ops;
 pub mod path_arrays;
 pub mod path_holders;
@@ -619,6 +620,23 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006c_1920, obstacle_ops::replace_reference_obstacles(Ptr, u32, u32)),
         entry!(0x006c_2210, obstacle_ops::collect_node_obstacles(u32, u32) -> bool),
         entry!(0x006c_2550, obstacle_ops::fill_obstacle_from_node(u32, u32) -> bool),
+        // The obstacle manager's life, its Havok listener callbacks, reference queues, door close
+        // and lost-3D handlers.
+        entry!(0x006c_0190, obstacle_listeners::entity_deactivated(Ptr, u32)),
+        entry!(0x006c_01d0, obstacle_listeners::entity_activated(Ptr, u32)),
+        entry!(0x006c_0280, obstacle_listeners::entity_removed(Ptr, u32)),
+        entry!(0x006c_02c0, obstacle_manager_life::manager_new(Ptr) -> Ptr),
+        entry!(0x006c_0510, obstacle_manager_life::manager_drop(Ptr)),
+        entry!(0x006c_0720, obstacle_manager_life::instance() -> Ptr),
+        entry!(0x006c_07d0, obstacle_manager_life::initialize(Ptr) -> bool),
+        entry!(0x006c_08e0, obstacle_manager_life::group_check(Ptr) -> bool),
+        entry!(0x006c_0900, obstacle_manager_life::release(Ptr)),
+        entry!(0x006c_09d0, obstacle_manager_life::group_flush(Ptr)),
+        entry!(0x006c_09f0, obstacle_manager_life::clear_all_obstacles(Ptr)),
+        entry!(0x006c_0c30, obstacle_ops::add_obstacle_for_reference(Ptr, u32)),
+        entry!(0x006c_0c80, obstacle_ops::remove_obstacle_for_reference(Ptr, u32)),
+        entry!(0x006c_0f10, obstacle_ops::door_closed(Ptr, u32)),
+        entry!(0x006c_1cb0, obstacle_ops::obstacle_lost_3d(Ptr, u32)),
         // The builder's virtual-node appenders, door-flag test and heading accessors.
         entry!(0x006c_9920, builder_nodes::add_virtual_node_info(u32, u32) -> u32),
         entry!(0x006c_99c0, builder_nodes::add_virtual_node_point_info(u32, u32, u32) -> u32),
