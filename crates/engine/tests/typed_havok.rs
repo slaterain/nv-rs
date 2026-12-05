@@ -15,8 +15,8 @@ use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_typed::havok::{
-    self, agents, bodies, bounds, casts, filter, gsk, height_field, keyframe, maths, mopp, motion,
-    objects, shapes, solver, world,
+    self, agents, arrays, bodies, bounds, casts, filter, gsk, height_field, keyframe, maths, mopp,
+    motion, objects, shapes, solver, world,
 };
 use std::cell::Cell;
 
@@ -5471,4 +5471,114 @@ fn havok_solve_constraints_rounding() {
             .run()
             .assert_same();
     });
+}
+
+/// The array code's callees by address: the capacity (the word at +8, low 30 bits), the elements'
+/// destruction, the element constructor, the allocator lookup (logs its stack byte and answers the
+/// router's allocator) and the allocator's free slot (0x10, `00ff3010`).
+fn array_world(e: &mut Engine) {
+    batch_world(e);
+    e.register(0x00ec_44d0, words_slot);
+    e.register(0x0062_a100, |e, a| ret(e.mem.u32(a[0] + 8) & 0x3fff_ffff));
+    e.register(0x0062_a120, words_slot);
+    e.register(0x004a_3f10, words_slot);
+    e.register(0x004a_4840, |e, a| {
+        let byte = u32::from(e.mem.u8(a[0]));
+        log(e, 0x4a48, byte);
+        log(e, 0x4a49, a[1]);
+        ret(e.mem.u32(LOG + 0x3f10))
+    });
+    let allocator = e.mem.u32(LOG + 0x3f10);
+    let vtable = e.mem.u32(allocator);
+    e.mem.set_u32(vtable + 0x10, 0x00ff_3010);
+    e.register(0x00ff_3010, words_slot);
+}
+
+#[test]
+fn havok_array_append_element() {
+    // Size, capacity (full when equal, an empty array full at 0), owned or not.
+    Diff::new(entry!(0x0066_d9e0, arrays::append_element(Ptr, u32, u32)))
+        .hk()
+        .inputs(&[
+            Input::Of(&[0, 3]),
+            Input::Of(&[0, 3]),
+            Input::Of(&[0, 1]),
+            Input::Of(&[0x77]),
+        ])
+        .setup(|e, c| {
+            array_world(e);
+            let allocator = e.mem.u32(LOG + 0x3f10);
+            let array = array(e, c.word(0), c.word(1), c.word(2) == 1);
+            vec![array, allocator, c.word(3)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_array_construct_elements() {
+    // No elements, one, several, a negative count; the unread tag.
+    Diff::new(entry!(
+        0x0066_db30,
+        arrays::construct_elements(u32, i32, u32, u32)
+    ))
+    .hk()
+    .inputs(&[
+        Input::Of(&[0x4000]),
+        Input::Of(&[0, 1, 3, 0xffff_fffe]),
+        Input::Of(&[0x55]),
+        Input::Of(&[0, 9]),
+    ])
+    .setup(|e, c| {
+        array_world(e);
+        vec![c.word(0), c.word(1), c.word(2), c.word(3)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_array_free_block() {
+    // The count in sixteen-byte units, including one whose shift loses bits.
+    Diff::new(entry!(0x0066_db70, arrays::free_block(Ptr, u32, u32) -> u32))
+        .hk()
+        .inputs(&[Input::Of(&[0x7000]), Input::Of(&[0, 3, 0x1000_0001])])
+        .setup(|e, c| {
+            array_world(e);
+            let allocator = e.mem.u32(LOG + 0x3f10);
+            vec![allocator, c.word(0), c.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_array_release() {
+    // Owned or not.
+    Diff::new(entry!(0x0066_dae0, arrays::release(Ptr, u32)))
+        .hk()
+        .translation_calls_plainly(&[0x0066_db70])
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, c| {
+            array_world(e);
+            let allocator = e.mem.u32(LOG + 0x3f10);
+            let array = array(e, 2, 5, c.word(0) == 1);
+            vec![array, allocator]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_array_release_with_allocator() {
+    Diff::new(entry!(0x0066_dab0, arrays::release_with_allocator(Ptr)))
+        .hk()
+        .translation_calls_plainly(&[0x0066_dae0, 0x0066_db70])
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, c| {
+            array_world(e);
+            vec![array(e, 2, 5, c.word(0) == 1)]
+        })
+        .run()
+        .assert_same();
 }

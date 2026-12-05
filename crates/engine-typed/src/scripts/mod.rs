@@ -6,6 +6,7 @@
 //! through these, every frame: a HUD mod, the mod configuration menu and the UI organizer add
 //! thousands of evaluated lines a frame.
 //!
+//! - [`command_parameters`]: whether a command's parameter has type 4 or 6 (`00682320`);
 //! - [`expression`]: `CExpression`, `00593490` to `00594d40`;
 //! - [`numbers`]: the text tests of an operand (`IsAnInteger`, `IsAFloat`);
 //! - [`value`]: the operand reader and its two lookups;
@@ -33,6 +34,7 @@ use engine_core::ptr::Ptr;
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn};
 
+pub mod command_parameters;
 pub mod expression;
 pub mod numbers;
 pub mod run;
@@ -72,6 +74,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0059_4cd0, expression::operand_pop(Ptr, Ptr) -> Ptr),
         entry!(0x0059_4d20, expression::operand_is_empty(Ptr) -> bool),
         entry!(0x0059_4d40, expression::operand_clear(Ptr)),
+        entry!(0x0068_2320, command_parameters::parameter_takes_target(Ptr, u32) -> bool),
         entry!(0x004b_1230, numbers::is_an_integer(Ptr) -> bool),
         entry!(0x004b_12d0, numbers::is_a_float(Ptr) -> bool),
         entry!(0x005a_c7a0, value::read_operand(u32, u32, u32, u32, u32, u32, u32, u8) -> bool),

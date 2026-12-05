@@ -702,6 +702,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0042_fe10, arrays::refr_map_base_init(u32, u32) -> u32),
         entry!(0x0042_fe80, arrays::refr_map_drop(u32)),
         entry!(0x0042_fee0, arrays::refr_map_base_drop(u32)),
+        entry!(0x0066_6020, arrays::tree_map_base_drop(u32)),
         entry!(0x0042_ff10, arrays::navmesh_ptr_equal_of(u32, u32) -> u32),
         entry!(0x0042_ff30, arrays::navmesh_ptr_equal(u32, u32) -> u32),
         entry!(0x0042_ff50, arrays::bound_object_array_delete(u32, u32) -> u32),

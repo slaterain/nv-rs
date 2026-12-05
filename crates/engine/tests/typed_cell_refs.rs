@@ -18716,3 +18716,14 @@ fn the_part_2_object_worlds_reach_every_branch() {
     let missed: Vec<&String> = wanted.iter().filter(|w| !reached.contains(*w)).collect();
     assert!(missed.is_empty(), "no seed reaches {missed:?}: {reached:?}");
 }
+
+#[test]
+fn xt_tree_map_base_drop() {
+    Diff::new(entry!(
+        0x0066_6020,
+        extra_data::arrays::tree_map_base_drop(u32)
+    ))
+    .xt_map(0x0066_6020, false)
+    .run()
+    .assert_same();
+}
