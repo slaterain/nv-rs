@@ -9740,8 +9740,8 @@ fn havok_finish_loading() {
 
 #[test]
 fn havok_reenable_collision_between_entity_pair() {
-    // Locked or not; the broad phase's answer; the filter's answer; an agent exists or not; a null
-    // filter.
+    // Only the low byte of the broad-phase result is a boolean. Exercise both answers with
+    // nonzero upper bits, along with lock, filter, existing-agent and null-filter cases.
     Diff::new(entry!(
         0x00c9_13b0,
         hkpworld_f::reenable_collision_between_entity_pair(Ptr, Ptr, Ptr)
@@ -9749,7 +9749,7 @@ fn havok_reenable_collision_between_entity_pair() {
     .hk()
     .inputs(&[
         Input::Of(&[0, 1]),
-        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1, 0x100, 0x101]),
         Input::Of(&[0, 1]),
         Input::Of(&[0, 1]),
         Input::Of(&[0, 1]),
