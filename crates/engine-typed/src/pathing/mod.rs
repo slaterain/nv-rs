@@ -36,6 +36,7 @@ use layout::{
     PathingRequestLOS, PathingRequestSafeStraightLine, Point2, SearchLocation, SimpleArray,
     SortNode, Sphere,
 };
+use navmesh_bounds::NavMeshBounds;
 
 pub mod avoid_node;
 pub mod builder_accessors;
@@ -56,10 +57,13 @@ pub mod max_cost;
 pub mod mesh_util;
 pub mod message_queue;
 pub mod navmesh;
+pub mod navmesh_arrays;
+pub mod navmesh_bounds;
 pub mod navmesh_misc;
 pub mod navmesh_records;
 pub mod obstacle;
 pub mod obstacle_data;
+pub mod obstacle_geometry;
 pub mod obstacle_listener_ctors;
 pub mod obstacle_listeners;
 pub mod obstacle_manager;
@@ -624,5 +628,40 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         // The manager's yield flag and completion result.
         entry!(0x006e_a9d0, manager_result::completion_init(Ptr) -> Ptr),
         entry!(0x006e_aa00, manager_result::completion_copy(Ptr, Ptr) -> Ptr),
+        // The navmesh's small arrays: door entries, bytes, edge entries and the cell's navmesh pointers.
+        entry!(0x0069_b920, navmesh_arrays::door_entry_new(Ptr) -> Ptr),
+        entry!(0x0069_b940, navmesh_arrays::byte_array_init(Ptr<SimpleArray>, u32, u32)),
+        entry!(0x0069_b9d0, navmesh_arrays::construct_entries(Ptr, u32, u32)),
+        entry!(0x0069_ba70, navmesh_arrays::entry_array_init(Ptr<SimpleArray>, u32, u32)),
+        entry!(0x0069_bb00, navmesh_arrays::remove(Ptr<SimpleArray>, u32)),
+        entry!(0x0069_bb90, navmesh_arrays::find(Ptr<SimpleArray>, u32) -> u32),
+        entry!(0x0069_bc50, navmesh_arrays::remove_at(Ptr<SimpleArray>, u32)),
+        entry!(0x0069_bca0, navmesh_arrays::clear(Ptr<SimpleArray>)),
+        // NavMeshBounds and its arrays.
+        entry!(0x0069_bcf0, navmesh_bounds::new(Ptr<NavMeshBounds>) -> Ptr<NavMeshBounds>),
+        entry!(0x0069_bda0, navmesh_bounds::destroy(Ptr<NavMeshBounds>)),
+        entry!(0x0069_be00, navmesh_bounds::reset(Ptr<NavMeshBounds>)),
+        entry!(0x0069_bea0, navmesh_bounds::contains(Ptr<NavMeshBounds>, Ptr<NiPoint3>) -> bool),
+        entry!(0x0069_c070, navmesh_bounds::offset(Ptr<NavMeshBounds>, Ptr<NiPoint3>, Ptr<NiPoint3>) -> Ptr<NiPoint3>),
+        entry!(0x0069_c460, navmesh_bounds::save_size(Ptr<NavMeshBounds>) -> u32),
+        entry!(0x0069_c4c0, navmesh_bounds::save(Ptr<NavMeshBounds>, u32)),
+        entry!(0x0069_c8f0, navmesh_bounds::load(Ptr<NavMeshBounds>, u32, Ptr, u32)),
+        entry!(0x0069_cc80, navmesh_bounds::copy(Ptr<NavMeshBounds>, Ptr<NavMeshBounds>)),
+        entry!(0x0069_ccf0, navmesh_bounds::triangle_at(Ptr<SimpleArray>, u32) -> u32),
+        entry!(0x0069_cd10, navmesh_bounds::triangle_array_new(Ptr<SimpleArray>) -> Ptr<SimpleArray>),
+        entry!(0x0069_cd40, navmesh_bounds::triangle_array_drop(Ptr<SimpleArray>)),
+        entry!(0x0069_cd60, navmesh_bounds::triangle_array_set_size(Ptr<SimpleArray>, u32, u8)),
+        entry!(0x0069_cea0, navmesh_bounds::vertex_array_set_size(Ptr<SimpleArray>, u32, u8)),
+        entry!(0x0069_d050, navmesh_bounds::triangle_array_copy(Ptr<SimpleArray>, Ptr<SimpleArray>)),
+        // The obstacle cutter's vertex and edge geometry.
+        entry!(0x006b_e0c0, obstacle_geometry::edge_has_room(Ptr) -> bool),
+        entry!(0x006b_e630, obstacle_geometry::set_three(Ptr, u16, u16, u16)),
+        entry!(0x006b_ebd0, obstacle_geometry::hand_range(Ptr)),
+        entry!(0x006b_ec40, obstacle_geometry::triangle_is_clear(Ptr, Ptr, Ptr, Ptr) -> bool),
+        entry!(0x006b_ede0, obstacle_geometry::centroid_on_mesh(Ptr, Ptr, Ptr, Ptr) -> bool),
+        entry!(0x006b_eea0, obstacle_geometry::edge_is_clear(Ptr, Ptr, Ptr) -> bool),
+        entry!(0x006b_f170, obstacle_geometry::record_index(Ptr, u16) -> u32),
+        entry!(0x006b_f1d0, obstacle_geometry::record_is_settled(Ptr, Ptr) -> bool),
+        entry!(0x006b_f220, obstacle_geometry::on_listed_triangle(Ptr, Ptr) -> bool),
     ]
 }
