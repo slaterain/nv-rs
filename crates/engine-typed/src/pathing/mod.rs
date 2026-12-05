@@ -37,6 +37,8 @@ use layout::{
     SortNode, Sphere,
 };
 
+pub mod area_point_test;
+pub mod array_destructors;
 pub mod avoid_node;
 pub mod builder_accessors;
 pub mod builder_nodes;
@@ -58,6 +60,7 @@ pub mod message_queue;
 pub mod navmesh;
 pub mod navmesh_misc;
 pub mod navmesh_records;
+pub mod ni_pointer_map;
 pub mod obstacle;
 pub mod obstacle_data;
 pub mod obstacle_listener_ctors;
@@ -68,6 +71,7 @@ pub mod pathfind;
 pub mod pathfind_accessors;
 pub mod pause_control;
 pub mod point;
+pub mod portal_edge_swap;
 pub mod pov;
 pub mod pov_arrays;
 pub mod pov_search;
@@ -80,6 +84,7 @@ pub mod ray_query;
 pub mod request;
 pub mod request_scan;
 pub mod routing;
+pub mod scrap_records;
 pub mod search;
 pub mod search_variants;
 pub mod smoother_arrays;
@@ -624,5 +629,26 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         // The manager's yield flag and completion result.
         entry!(0x006e_a9d0, manager_result::completion_init(Ptr) -> Ptr),
         entry!(0x006e_aa00, manager_result::completion_copy(Ptr, Ptr) -> Ptr),
+        // The search link, obstacle and portal edge swap arrays, the obstacle records and the debug geometry map.
+        entry!(0x006a_bdc0, array_destructors::search_link_array_drop(Ptr<SimpleArray>)),
+        entry!(0x006a_bde0, array_destructors::search_link_scrap_array_drop(Ptr<SimpleArray>)),
+        entry!(0x006b_f870, array_destructors::obstacle_vertex_array_drop(Ptr<SimpleArray>)),
+        entry!(0x006b_fab0, array_destructors::obstacle_edge_array_drop(Ptr<SimpleArray>)),
+        entry!(0x006b_f2d0, area_point_test::any_element_contains(Ptr, Ptr) -> bool),
+        entry!(0x006b_f3c0, scrap_records::vertex_alloc(Ptr, u16, u8, u8, u8) -> Ptr),
+        entry!(0x006b_f480, scrap_records::vertex_new(Ptr, u16, u8, u8, u8) -> Ptr),
+        entry!(0x006b_f4d0, scrap_records::edge_alloc(Ptr, u32, u32, u32) -> Ptr),
+        entry!(0x006b_f570, scrap_records::edge_new(Ptr, u32, u32, u32) -> Ptr),
+        entry!(0x006b_f670, portal_edge_swap::element_at(Ptr<SimpleArray>, u32) -> u32),
+        entry!(0x006b_f730, portal_edge_swap::append(Ptr<SimpleArray>, u32) -> u32),
+        entry!(0x006b_f780, portal_edge_swap::allocate(Ptr, u32) -> u32),
+        entry!(0x006b_f7b0, portal_edge_swap::reallocate(Ptr, u32, u32) -> u32),
+        entry!(0x006b_fb30, portal_edge_swap::compare_words(u32, u32) -> i32),
+        entry!(0x006b_fb70, portal_edge_swap::handles_equal_callback(u32, u32) -> u8),
+        entry!(0x006b_fb90, portal_edge_swap::handles_equal(Ptr, Ptr) -> u8),
+        entry!(0x006c_61b0, ni_pointer_map::array_add(Ptr<SimpleArray>, u32) -> u32),
+        entry!(0x006c_62d0, ni_pointer_map::map_get(Ptr, u32, Ptr) -> bool),
+        entry!(0x006c_63b0, ni_pointer_map::map_drop(Ptr)),
+        entry!(0x006c_63e0, ni_pointer_map::member_allocate_record(Ptr) -> Ptr),
     ]
 }

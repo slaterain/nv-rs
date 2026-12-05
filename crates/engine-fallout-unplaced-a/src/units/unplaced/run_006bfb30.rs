@@ -23,7 +23,7 @@ pub fn fn_006bfb30(e: &mut Engine, first: u32, second: u32) -> i32 {
 /// Unnamed in the map (cdecl, two pointers; passed as an equality test by `006be950` and
 /// `UndoNavMeshFromObstacleUndoData`): [`fn_006bfb90`] on `first` with `second`.
 pub fn fn_006bfb70(e: &mut Engine, first: u32, second: u32) -> u8 {
-    fn_006bfb90(e, Ptr::new(first), Ptr::new(second))
+    e.call(0x006b_fb90, &args![first, second]).u8()
 }
 
 // Translated from 006bfb90 (decompiled, FalloutNV.exe 1.4.0.525)
