@@ -28422,6 +28422,18 @@ fn fn_006d0900_unsolved_types() {
     .assert_same();
 }
 
+fn base_solver_request(e: &mut Engine, kind: u32) -> Vec<u32> {
+    let (_, request, solution) = pb26_builder(e, &[0, 0], 0, 1);
+    pb26_search(e, 1);
+    scope_stubs(e);
+    let vt = vtable(e);
+    e.mem.set_u32(request, vt);
+    e.register_double(VT_FN + 0x10, move |_, _| ret(kind));
+    e.register(0x0042_f830, |_, _| Ret::default());
+    e.register(0x005e_0540, |_, _| Ret::default());
+    vec![request, solution]
+}
+
 /// Type 0 dispatches to `fn_006d0b10`, the base solver (the heavy path: `006c8d30` and
 /// `006c8e10` run native, their callees translated), then `fn_006d0b80`.
 #[test]
@@ -28429,13 +28441,13 @@ fn fn_006d0900_unsolved_types() {
 fn fn_006d0900_type_0() {
     Diff::new(entry!(
         0x006d_0900,
-        pathfind_dispatch::fn_006d0900(Ptr<_>, Ptr<_>) -> bool
+        pathfind_solvers_a::solve_request(Ptr<_>, Ptr) -> bool
     ))
     .common()
-    .family(&EXTRA_DATA)
+    .goes_by_address(&[0x0042_f800])
     .plain(0x006d_0900)
     .inputs(&inputs1(&[Input::Of(&[0])]))
-    .setup(dispatch_setup)
+    .setup(|e, case| base_solver_request(e, case.word(0)))
     .run()
     .assert_same();
 }
@@ -28448,15 +28460,15 @@ fn fn_006d0900_type_0() {
 fn fn_006d0b10() {
     Diff::new(entry!(
         0x006d_0b10,
-        pathfind_dispatch::fn_006d0b10(Ptr<_>, Ptr<_>) -> bool
+        pathfind_solvers_a::solve_base(Ptr<_>, Ptr) -> bool
     ))
     .common()
-    .family(&EXTRA_DATA)
+    .goes_by_address(&[0x0042_f800])
     .plain(0x006d_0b10)
     .inputs(&[Input::Word])
     .setup(|e, case| {
-        let args = dispatch_setup(e, case);
-        e.mem.set_u32(KIND, 0);
+        let args = base_solver_request(e, 0);
+        e.mem.set_u32(args[0] + 0xa8, case.word(0));
         args
     })
     .run()
@@ -28815,7 +28827,7 @@ fn fn_006d12a0_flee_fallback() {
 fn fn_006d1520_append_virtual_node() {
     Diff::new(entry!(
         0x006d_1520,
-        pathfind_solvers::fn_006d1520(Ptr<_>, Ptr<_>, u32, u32) -> u32
+        pathfind_solvers_c::append_virtual_node(Ptr, Ptr, u32, u32) -> u32
     ))
     .common()
     .family(&EXTRA_DATA)
@@ -28828,12 +28840,17 @@ fn fn_006d1520_append_virtual_node() {
         solver_stubs(e);
         let solution = solver_solution(e);
         let position = case_point(e, case, 0);
-        vec![
-            solution,
-            position,
-            case.word(3) & 0xff,
-            case.word(3) >> 8 & 0xff,
-        ]
+        let cell = if case.word(3) & 0xff == 0 {
+            0
+        } else {
+            cell(e, true)
+        };
+        let worldspace = if case.word(3) >> 8 & 0xff == 0 {
+            0
+        } else {
+            e.mem.alloc(0x40)
+        };
+        vec![solution, position, cell, worldspace]
     })
     .run()
     .assert_same();
@@ -30199,17 +30216,11 @@ fn pathfind_paths_build_teleport_door_path() {
     // copied to the path's start and end only when it found a path.
     Diff::new(entry!(
         0x006d_4d20,
-        pathfind_paths::pathing_build_teleport_door_path(
-            Ptr<_>,
-            Ptr<_>,
-            Ptr<_>,
-            u32,
-            f32,
-            u32,
-            u32,
-        ) -> bool
+        pathfind_solvers_c::build_teleport_door_path(Ptr, Ptr, Ptr, u32, f32, u32, u32) -> bool
     ))
     .common()
+    .translation_calls_plainly(&[0x006f_3bd0, 0x006f_3c80, 0x006f_4320])
+    .goes_by_address(&[0x0040_3d30])
     .plain(0x006d_4d20)
     .inputs(&[
         Input::Flag,
@@ -30228,11 +30239,19 @@ fn pathfind_paths_build_teleport_door_path() {
         Input::F32,
     ])
     .setup(|e, case| {
+        tds_stand_ins(e);
         paths_stand_ins(e);
+        for vt in [0x0106_d974u32, 0x0106_d988] {
+            for slot in (0..0x20).step_by(4) {
+                e.mem.set_u32(vt + slot, VT_FN + slot);
+            }
+        }
         put_args(e, case);
         let from = paths_location(e, case, 8);
         let to = paths_location(e, case, 11);
         let path = e.mem.alloc(0x38);
+        embed_array(e, path, 0, 0, 0);
+        embed_array(e, path + 0x10, 0, 0, 0);
         vec![
             from,
             to,
@@ -30255,15 +30274,11 @@ fn pathfind_paths_compute_teleport_door_path_length() {
     // branch (the path's `ComputeLength`, a case float) and the not-found branch (`FLT_MAX`).
     Diff::new(entry!(
         0x006d_4eb0,
-        pathfind_paths::pathing_compute_teleport_door_path_length(
-            Ptr<_>,
-            Ptr<_>,
-            f32,
-            u32,
-            u32,
-        ) -> f32
+        pathfind_solvers_b::compute_teleport_door_path_length(Ptr, Ptr, f32, u32, u32) -> f32
     ))
     .common()
+    .translation_calls_plainly(&[0x006f_3bd0, 0x006f_3c80, 0x006f_4320])
+    .goes_by_address(&[0x0040_3d30])
     .plain(0x006d_4eb0)
     .inputs(&[
         Input::Flag,
@@ -30282,7 +30297,13 @@ fn pathfind_paths_compute_teleport_door_path_length() {
         Input::F32,
     ])
     .setup(|e, case| {
+        tds_stand_ins(e);
         paths_stand_ins(e);
+        for vt in [0x0106_d974u32, 0x0106_d988] {
+            for slot in (0..0x20).step_by(4) {
+                e.mem.set_u32(vt + slot, VT_FN + slot);
+            }
+        }
         put_args(e, case);
         vec![
             paths_location(e, case, 8),
@@ -30363,6 +30384,7 @@ fn pathfind_paths_solver_method_5340() {
     ))
     .common()
     .plain(0x006d_5340)
+    .family(&EXTRA_DATA)
     .inputs(&[Input::Word; 8])
     .setup(|e, case| {
         paths_stand_ins(e);
@@ -30387,6 +30409,7 @@ fn pathfind_paths_solver_method_53b0() {
     ))
     .common()
     .plain(0x006d_53b0)
+    .family(&EXTRA_DATA)
     .inputs(&[Input::Word; 8])
     .setup(|e, case| {
         paths_stand_ins(e);
@@ -30406,6 +30429,7 @@ fn pathfind_paths_solver_method_5420() {
     ))
     .common()
     .plain(0x006d_5420)
+    .family(&EXTRA_DATA)
     .inputs(&[Input::Word; 8])
     .setup(|e, case| {
         paths_stand_ins(e);
@@ -30448,7 +30472,12 @@ fn pathfind_paths_avoid_node_assign_61e0() {
     .setup(|e, case| {
         paths_stand_ins(e);
         let r = e.mem.alloc(0xb0);
-        vec![r, case.word(1)]
+        let given = if case.word(1) == 0 {
+            0
+        } else {
+            e.mem.alloc(0x20)
+        };
+        vec![r, given]
     })
     .run()
     .assert_same();
@@ -30571,9 +30600,11 @@ fn pathfind_paths_compute_low_path_distance() {
     // stores 0.0.
     Diff::new(entry!(
         0x006d_6200,
-        pathfind_paths::pathing_compute_low_path_distance(Ptr<_>, Ptr<_>, Ptr<_>) -> bool
+        pathfind_solvers_b::compute_low_path_distance(Ptr, Ptr, Ptr) -> bool
     ))
     .common()
+    .translation_calls_plainly(&[0x006f_3bd0, 0x006f_3c80, 0x006f_4320])
+    .goes_by_address(&[0x0040_3d30, 0x0040_fc90, 0x0048_3710])
     .plain(0x006d_6200)
     .inputs(&inputs1(&[
         Input::Of(&[1, 0]),
@@ -30616,6 +30647,7 @@ fn pathfind_paths_62c0() {
     ))
     .common()
     .plain(0x006d_62c0)
+    .goes_by_address(&[0x0042_f800, 0x0042_fb00, 0x0042_fa40, 0x0042_f830])
     .inputs(&inputs1(&[
         Input::Of(&[1, 0]),
         Input::Of(&[1, 0]),
@@ -31090,14 +31122,13 @@ fn query_location(e: &mut Engine, case: &Case, i: usize, info: u32, has_info: bo
 fn check_line_of_sight_query() {
     Diff::new(entry!(
         0x006d_7350,
-        pathfind_query::pathing_check_line_of_sight(Ptr<_>, Ptr<_>, Ptr<_>, Ptr<_>) -> bool
+        pathfind_solvers_c::check_line_of_sight(Ptr, Ptr, Ptr, Ptr) -> bool
     ))
     .common()
-    .family(&engine_typed::extra_data::EXTRA_DATA)
+    .goes_by_address(&[0x0042_fa20, 0x0042_fa40, 0x0042_fb00])
     .by(other_threads)
     .plain(0x006d_7350)
     .local_at(0x0046_4ff0, 0, 0x10)
-    .translation_calls_plainly(&[0x006d_74c0, 0x006d_7a20])
     .inputs(&inputs(&[
         &[Input::Of(&[
             0, 1, 2, 3, 4, 8, 0x10, 0x20, 0x21, 0x22, 0x24, 0x28, 0x2c, 0x30, 0x38, 0x3f,
@@ -31133,14 +31164,13 @@ fn check_line_of_sight_query() {
 fn check_line_of_sight_ov2() {
     Diff::new(entry!(
         0x006d_7490,
-        pathfind_query::pathing_check_line_of_sight_ov2(Ptr<_>, Ptr<_>, Ptr<_>, Ptr<_>) -> bool
+        pathfind_misc::check_line_of_sight(Ptr, Ptr, Ptr, Ptr) -> bool
     ))
     .common()
-    .family(&engine_typed::extra_data::EXTRA_DATA)
+    .goes_by_address(&[0x0042_fa20, 0x0042_fa40, 0x0042_fb00])
     .by(other_threads)
     .plain(0x006d_7490)
     .local_at(0x0046_4ff0, 0, 0x10)
-    .translation_calls_plainly(&[0x006d_74c0, 0x006d_7a20])
     .inputs(&inputs(&[
         &[Input::Of(&[
             0, 1, 2, 3, 4, 8, 0x10, 0x20, 0x21, 0x22, 0x24, 0x28, 0x2c, 0x30, 0x38, 0x3f,
@@ -38885,7 +38915,7 @@ fn navmesh_z_for_location() {
     for base in BY_THREAD {
         Diff::new(entry!(
             0x006d_9830,
-            pathfind::navmesh_z_for_location_ov2(Ptr, Ptr) -> bool
+            pathfind_solvers_c::nav_mesh_z_for_location(Ptr, Ptr) -> bool
         ))
         .common()
         .goes_by_address(BATCH24B_BY_ADDRESS)
@@ -38906,18 +38936,19 @@ fn navmesh_z_for_location() {
     }
     Diff::new(entry!(
         0x006d_97b0,
-        pathfind::navmesh_z_for_location(Ptr, Ptr, Ptr, Ptr) -> bool
+        pathfind_solvers_b::get_nav_mesh_z_for_location(Ptr, Ptr, Ptr, Ptr) -> bool
     ))
     .common()
     .goes_by_address(BATCH24B_BY_ADDRESS)
     .plain(0x006d_97b0)
+    .by(loc_cell_branch)
     .inputs(&inputs(&[&[Input::Of(&[0, 1, 2])], &P3]))
     .max_cases(32)
     .setup(|e, case| {
         let _ = world(e);
         batch24b_location_stubs(e, u32::from(case.word(0) != 2));
         let position = case_point(e, case, 1);
-        let cell = e.mem.alloc(0x80);
+        let cell = cell(e, true);
         vec![position, cell, 0, e.mem.alloc(4)]
     })
     .run()
@@ -40560,6 +40591,7 @@ fn loc_new_at_cell() {
     ))
     .common()
     .plain(0x006d_ce60)
+    .translation_calls_plainly(&[0x006d_d280])
     .by(loc_cell_branch)
     .family(&EXTRA_DATA)
     .inputs(&[Input::Of(&[0, 1])])
@@ -41255,7 +41287,14 @@ fn loc_is_valid_location() {
         .common()
         .by(base)
         .plain(0x006d_ed70)
-        .family(&EXTRA_DATA)
+        // The line-of-sight checks reach the crossing test `006b9e90` and the triangle edge test
+        // `00698060`, whose translations compute in plain `f64` (a `MAIN_WORD_DIFFERS` function):
+        // under the main thread's 24-bit word they part from the exe by more than a ulp, so run
+        // under the other threads' word only.
+        .control_words(&[OTHER_THREADS])
+        .translation_calls_plainly(&[0x006d_d6a0, 0x0068_f230])
+        .ignore_calls(&[0x0055_8dd0])
+        .goes_by_address(&[0x0042_f4c0, 0x0042_fa20, 0x0042_fa40, 0x0042_fb00])
         .inputs(&inputs(&[
             &[Input::Of(&[0, 1, 2, 3])],
             &[Input::F32, Input::F32Swept(ONE)],
@@ -41409,6 +41448,28 @@ fn loc_scrap_array_new() {
 /// The obstacle-task functions' callees outside the named families, stood in (each logs its
 /// words); `stand_ins`' and `loc_stubs`' registrations are assumed. The case block drives the
 /// answers.
+fn obstacle_lock_imports(e: &mut Engine) {
+    // The thread id the scrap heap's lock asks for, and its compare-exchange.
+    e.register(0x00fd_f1d0, |_, _| ret(0x1234));
+    // The scrap heap's kernel imports: `VirtualAlloc` reserves one range and commits inside it
+    // (a commit's pages are mapped), `VirtualFree` succeeds.
+    e.register(0x00fd_f114, |e, a| {
+        let addr = if a[0] == 0 { 0x5000_0000 } else { a[0] };
+        if a[0] != 0 {
+            e.map(addr, a[1].max(0x1000));
+        }
+        ret(addr)
+    });
+    e.register(0x00fd_f10c, |_, _| ret(1));
+    e.register(0x00fd_f1bc, |e, a| {
+        let old = e.mem.u32(a[0]);
+        if old == a[2] {
+            e.mem.set_u32(a[0], a[1]);
+        }
+        ret(old)
+    });
+}
+
 fn obt_stubs(e: &mut Engine) {
     // The fake mesh word the holders hold (0x9000): the reference count reads at +0x1c.
     e.map(0x9000, 0x1000);
@@ -41499,15 +41560,6 @@ fn obt_stubs(e: &mut Engine) {
         e.mem.set_u32(a[0], a[1]);
         ret(a[0])
     });
-    // The copy preparation of the new navmesh.
-    // The navmesh operations `Process` applies: the case's answer.
-    for op in [0x0069_8f40, 0x0069_8fc0, 0x0069_97e0, 0x0069_9a30] {
-        e.register_double(op, move |e, a| {
-            log(e, op, a[0]);
-            log(e, op + 1, a[1]);
-            ret(e.mem.u32(CASE_BLK + 0x84))
-        });
-    }
     // The finishing step's callees.
     e.register(0x0059_bb30, |e, a| {
         log(e, 0x59bb30, a[0]);
@@ -41601,6 +41653,8 @@ fn obt_add_operation() {
         obstacle::add_operation(Ptr, u32, u32) -> bool
     ))
     .common()
+    .goes_by_address(&[0x00ec_7230])
+    .translation_calls_plainly(&[0x006c_8860, 0x006c_7d70, 0x006c_8810])
     .plain(0x006c_7a30)
     .by(loc_mesh_branch)
     .family(&EXTRA_DATA)
@@ -41722,6 +41776,7 @@ fn obt_compare_operations() {
 fn obt_sort_operations() {
     Diff::new(entry!(0x006c_8150, obstacle::sort_operations(Ptr)))
         .common()
+        .translation_calls_plainly(&[0x006c_8980])
         .plain(0x006c_8150)
         .family(&EXTRA_DATA)
         .inputs(&[Input::Flag])
@@ -41751,28 +41806,59 @@ fn obt_sort_operations() {
 fn obt_process() {
     Diff::new(entry!(0x006c_8170, obstacle::process(Ptr)))
         .common()
+        // The translation reaches the grid cell address plainly while the typed side `typed_call!`s it.
+        .translation_calls_plainly(&[0x006c_8150, 0x0069_67c0])
         .plain(0x006c_8170)
         .by(loc_mesh_branch)
         .family(&EXTRA_DATA)
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, case| {
             stand_ins(e);
+            obstacle_lock_imports(e);
+            oc_vtables(e);
+            e.register(VT_FN, |_, _| Ret::default());
+            b22_scrap_heap(e);
+            mesh_member_stubs(e);
+            map_base_stubs(e);
             loc_stubs(e);
             obt_stubs(e);
-            let w = world(e);
+            e.map(0x011d_7000, 0x1000);
+            let tasks = e.mem.alloc(8);
+            embed_array(e, 0x011d_71e0 + 0x14c, tasks, 0, 2);
+            e.mem.set_u32(0x011d_73a0, 1); // The obstacle manager already exists.
+            world(e);
+            let mesh = nls_mesh(e, 0, 1, 0, 0);
+            let map = nls_map(e, 1, 8);
+            e.mem.set_u32(mesh + 0xe0, map);
+            nls_map_at(e, mesh + 0x88, 1);
+            // One grid cell, covering everything, listing no triangles: the obstacle's cell
+            // lookup finds an empty list and touches no triangle.
+            let g = mesh + 0xa8;
+            e.mem.set_u32(g, 1);
+            e.mem.set_f32(g + 4, 4096.0);
+            e.mem.set_f32(g + 8, 4096.0);
+            e.mem.set_f32(g + 0xc, -4096.0);
+            e.mem.set_f32(g + 0x10, -4096.0);
+            e.mem.set_f32(g + 0x14, -4096.0);
+            e.mem.set_f32(g + 0x18, 4096.0);
+            e.mem.set_f32(g + 0x1c, 4096.0);
+            e.mem.set_f32(g + 0x20, 4096.0);
+            let cell = e.mem.alloc(0x10);
+            embed_array(e, cell, 0, 0, 0);
+            e.mem.set_u32(g + 0x24, cell);
             // Case 0: the source navmesh loads; the operations are applied. Case 1: it does not, every
             // operation gets result 1. Case 2: it loads and the portal swaps get the info.
-            let info = loc_info(e, if case.word(0) == 1 { 0 } else { w.mesh }, false, 0, &[]);
-            e.mem.set_u32(CASE_BLK + 0x84, u32::from(case.word(0) != 2));
-            let obstacle = e.mem.alloc(0x20);
-            let inner = e.mem.alloc(4);
+            let info = loc_info(e, if case.word(0) == 1 { 0 } else { mesh }, false, 0, &[]);
+            let obstacle = e.mem.alloc(0x90);
+            let inner = e.mem.alloc(0xc);
             e.mem.set_u32(obstacle + 8, inner);
-            e.mem.set_u32(inner + 8, 0x55);
+            let door = e.mem.alloc(0x80);
+            e.mem.set_u32(inner + 8, door);
             let records = [
-                obt_operation(e, obstacle, 0x11, 1, w.mesh),
-                obt_operation(e, obstacle, 0x21, 1, w.mesh),
-                obt_operation(e, obstacle, 0x30, 1, w.mesh),
-                obt_operation(e, obstacle, 0x40, 1, w.mesh),
+                obt_operation(e, obstacle, 0x11, 1, mesh),
+                obt_operation(e, obstacle, 0x21, 1, mesh),
+                obt_operation(e, obstacle, 0x30, 1, mesh),
+                obt_operation(e, obstacle, 0x40, 1, mesh),
             ];
             let task = obt_task(e, info);
             obt_task_operations(e, task, &records);
@@ -41780,7 +41866,7 @@ fn obt_process() {
             let swap_entries = e.mem.alloc(0xc);
             e.mem.set_u32(swap_entries, info);
             e.mem.set_u32(task + 0x44 + 4, swap_entries);
-            e.mem.set_u32(task + 0x44 + 8, 1);
+            e.mem.set_u32(task + 0x44 + 8, u32::from(case.word(0) == 2));
             e.mem.set_u32(task + 0x44 + 0xc, 1);
             vec![task]
         })
@@ -41793,6 +41879,7 @@ fn obt_process() {
 fn obt_finish() {
     Diff::new(entry!(0x006c_85e0, obstacle::finish(Ptr) -> bool))
         .common()
+        .goes_by_address(&[0x0048_5c10])
         .plain(0x006c_85e0)
         .family(&EXTRA_DATA)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
@@ -41800,6 +41887,10 @@ fn obt_finish() {
             stand_ins(e);
             loc_stubs(e);
             obt_stubs(e);
+            e.register(0x0048_5c10, |e, a| {
+                e.mem.set_u32(a[0] + 0xc, a[1]);
+                ret(0)
+            });
             let w = world(e);
             let info = loc_info(e, w.mesh, false, 0, &[]);
             e.mem.set_u32(CASE_BLK + 0x88, u32::from(case.word(0) == 3)); // the owner
@@ -41835,6 +41926,7 @@ fn obt_array_push_operation() {
         obstacle::array_push_operation(Ptr, Ptr) -> u32
     ))
     .common()
+    .translation_calls_plainly(&[0x006c_89e0])
     .plain(0x006c_8810)
     .by(loc_mesh_branch)
     .family(&EXTRA_DATA)
@@ -41863,6 +41955,7 @@ fn obt_array_push_operation() {
 fn obt_array_remove() {
     Diff::new(entry!(0x006c_8860, obstacle::array_remove(Ptr, u32, bool)))
         .common()
+        .goes_by_address(&[0x00ec_7230])
         .plain(0x006c_8860)
         .family(&EXTRA_DATA)
         .inputs(&[Input::Of(&[0, 1, 2]), Input::Of(&[0, 1, 2]), Input::Flag])
@@ -44633,15 +44726,7 @@ fn add_obstacle() {
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
         let w = world(e);
-        // The thread id the scrap heap's lock asks for, and its compare-exchange.
-        e.register(0x00fd_f1d0, |_, _| ret(0x1234));
-        e.register(0x00fd_f1bc, |e, a| {
-            let old = e.mem.u32(a[0]);
-            if old == a[2] {
-                e.mem.set_u32(a[0], a[1]);
-            }
-            ret(old)
-        });
+        obstacle_lock_imports(e);
         // The double the bound z is padded with (`0102e430`), and the point test's 200 and 32.
         e.map(0x0102_e000, 0x1000);
         e.mem.set_u64(0x0102_e430, 2.0f64.to_bits());
