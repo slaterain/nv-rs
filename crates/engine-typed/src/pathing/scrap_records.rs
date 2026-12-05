@@ -4,15 +4,15 @@
 use engine_core::ptr::Ptr;
 use engine_core::{args, typed_call, Engine};
 
+use super::obstacle_geometry::record_is_settled;
 use super::FAMILY;
 
 /// Callees: `ScrapHeap::Allocate` on the heap at `this + 0xC` (`(size, alignment)`, the alignment
-/// word at `010a2720`), the placement step (`006e6da0`, `(size, block)`), the record test
-/// (`006bf1d0`) and the edge's member constructors `00633c90(0)` and `006240d0`.
+/// word at `010a2720`), the placement step (`006e6da0`, `(size, block)`) and the edge's member
+/// constructors `00633c90(0)` and `006240d0`.
 const SCRAP_HEAP_ALLOCATE: u32 = 0x00aa_54a0;
 const SCRAP_ALIGNMENT: u32 = 0x010a_2720;
 const PLACE: u32 = 0x006e_6da0;
-const RECORD_TEST: u32 = 0x006b_f1d0;
 const MEMBER_CONSTRUCTOR_A: u32 = 0x0063_3c90;
 const MEMBER_CONSTRUCTOR_B: u32 = 0x0062_40d0;
 
@@ -53,8 +53,8 @@ pub fn vertex_new(
 
 // Typed from 006bf3c0
 /// An 8-byte block from the scrap heap at `this + 0xC`, constructed as a vertex record
-/// ([`vertex_new`]) when the placement step answers it, and its byte at +5 set to `006bf1d0`'s
-/// answer for it. Returns the block.
+/// ([`vertex_new`]) when the placement step answers it, and its byte at +5 set to whether it is
+/// settled ([`record_is_settled`]). Returns the block.
 pub fn vertex_alloc(
     e: &mut Engine,
     this: Ptr,
@@ -71,8 +71,12 @@ pub fn vertex_alloc(
             vertex_new(e, Ptr::new(placed), index, flag_2, flag_3, flag_4)
         );
     }
-    let free = e.call(RECORD_TEST, &args![this, block]).u8();
-    e.mem.set_u8(block.wrapping_add(5), free);
+    let settled = typed_call!(
+        FAMILY,
+        0x006b_f1d0,
+        record_is_settled(e, this, Ptr::new(block))
+    );
+    e.mem.set_u8(block.wrapping_add(5), u8::from(settled));
     Ptr::new(block)
 }
 
