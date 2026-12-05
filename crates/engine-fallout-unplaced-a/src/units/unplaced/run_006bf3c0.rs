@@ -68,7 +68,16 @@ pub fn fn_006bf3c0(
 ) -> Ptr {
     let (block, placed) = scrap_block(e, this, 8);
     if placed != 0 {
-        fn_006bf480(e, Ptr::new(placed), index, flag_2, flag_3, flag_4);
+        e.call(
+            0x006b_f480,
+            &args![
+                placed,
+                u32::from(index),
+                u32::from(flag_2),
+                u32::from(flag_3),
+                u32::from(flag_4)
+            ],
+        );
     }
     let free = e.call(RECORD_TEST_006BF1D0, &args![this, block]).u8();
     e.mem.set_u8(block.wrapping_add(5), free);
@@ -112,7 +121,7 @@ pub fn fn_006bf570(e: &mut Engine, this: Ptr, first: u32, second: u32, third: u3
 pub fn fn_006bf4d0(e: &mut Engine, this: Ptr, first: u32, second: u32, third: u32) -> Ptr {
     let (block, placed) = scrap_block(e, this, 0x30);
     if placed != 0 {
-        fn_006bf570(e, Ptr::new(placed), first, second, third);
+        e.call(0x006b_f570, &args![placed, first, second, third]);
     }
     Ptr::new(block)
 }
