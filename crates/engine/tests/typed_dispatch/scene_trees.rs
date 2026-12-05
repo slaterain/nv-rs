@@ -6,7 +6,7 @@
 //!
 //! One world ([`tree_world`]): the dispatch file's stand-ins, the pages of the tree manager, the
 //! trees setting, the update camera, the falling leaves' timer, SpeedTree's camera position and the
-//! constants the translations read; standing in: the tree manager's construction, `SetError`, the
+//! constants the translations read; standing in: the tree manager's construction, the
 //! leaf geometry (`00b0ad00`, which fills the record from the case's [`RECORDS`]) and the tree
 //! node's slots where a case wants a stand-in instead of the class's own body. The trees have a leaf
 //! geometry whose vertex program table the angle table copies (batch 10 typed it). Everything else runs: translated on one side, typed on
@@ -148,7 +148,6 @@ fn tree_world(e: &mut Engine) {
     e.mem.set_u8(TREES_SETTING, 1);
     words(e, CAMERA_POSITION, &[ONE, TWO, HALF]);
     e.register(0x0066_4870, make_manager);
-    e.register(0x00b0_9270, logged_one::<0x9270>);
     e.register(0x00b0_ad00, leaf_geometry);
     e.register(PART_FN, part_slot);
     e.register(LEVEL_FN, level_slot);
@@ -905,10 +904,25 @@ fn speedtree_set_position() {
 fn speedtree_set_lod_level() {
     // Instance data or not; the level every float class (inside 0..1, its ends, outside, NaNs).
     Diff::new(entry!(0x00b0_8480, speedtree::set_lod_level(Ptr<_>, f32)))
-        .trees(0x00b0_8480)
+        .family(&engine_typed::scene::SCENE)
+        .family(&engine_typed::speedtree::SPEEDTREE)
+        .family(&engine_typed::crt::CRT)
+        .family(&engine_typed::forms::FORMS)
+        .ignore_calls(&[
+            0x0044_a880,
+            0x0044_a970,
+            0x0044_a9d0,
+            0x0044_ab90,
+            0x0065_f7f0,
+        ])
         .inputs(&[Input::Flag, Input::F32])
         .setup(|e, case| {
-            tree_world(e);
+            for page in [0x0101_2000, 0x010a_5000, 0x011f_8000] {
+                e.map(page, 0x1000);
+            }
+            e.mem.set_u64(0x0101_2070, 1.0f64.to_bits());
+            e.mem.set_cstr(0x010a_5094, b"Invalid LOD");
+            e.mem.set_u32(0x011f_8bbc, 15);
             let engine = tree_engine(e, TWO, ONE, 1, 1);
             let tree = speed_tree(e, engine, case.word(0) != 0, 0, HALF);
             vec![tree, bits(case, 1)]

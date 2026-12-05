@@ -27,6 +27,8 @@
 //! - [`run_00b32410`]: the translation file `run_00b32410.rs`, the `std::vector` code for 16-bit
 //!   and 32-bit elements and nested vectors of both, and `CWindEngine`'s constructor and its
 //!   wind-strength and wind-info setters.
+//! - [`speedtreert`]: the public tree interface and its helpers for instances, geometry,
+//!   file loading, camera, lighting and wind.
 
 use engine_core::ptr::Ptr;
 use engine_core::typed::{Family, FamilyId, Threads};
@@ -40,6 +42,7 @@ pub mod indexedgeometry;
 pub mod random;
 pub mod run_00b0eca0;
 pub mod run_00b32410;
+pub mod speedtreert;
 pub mod spline;
 
 /// This family's bit: what each `typed_call!` of it names.
@@ -302,5 +305,58 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00b3_73c0, run_00b32410::wind_engine_construct(Ptr<WindEngine>) -> Ptr<WindEngine>),
         entry!(0x00b3_7470, run_00b32410::wind_engine_set_strength(Ptr<WindEngine>, f32, f32, f32) -> f32),
         entry!(0x00b3_7510, run_00b32410::wind_engine_set_info(Ptr<WindEngine>, Ptr<WindInfo>)),
+        entry!(0x00b0_36d0, speedtreert::construct_instance(Ptr<speedtreert::CSpeedTreeRT>, Ptr<speedtreert::CSpeedTreeRT>) -> Ptr<speedtreert::CSpeedTreeRT>),
+        entry!(0x00b0_44a0, speedtreert::compute(Ptr<speedtreert::CSpeedTreeRT>, Ptr, u32, bool) -> u8),
+        entry!(0x00b0_4db0, speedtreert::transform_collision_shapes(Ptr, Ptr)),
+        entry!(0x00b0_5000, speedtreert::transform_point(Ptr, Ptr, Ptr) -> Ptr),
+        entry!(0x00b0_50d0, speedtreert::destruct_embedded_coords(Ptr)),
+        entry!(0x00b0_5130, speedtreert::construct_embedded_coords(Ptr) -> Ptr),
+        entry!(0x00b0_5210, speedtreert::make_instance(Ptr<speedtreert::CSpeedTreeRT>) -> Ptr<speedtreert::CSpeedTreeRT>),
+        entry!(0x00b0_53e0, speedtreert::delete_transient_data(Ptr<speedtreert::CSpeedTreeRT>)),
+        entry!(0x00b0_5420, speedtreert::load_tree(Ptr<speedtreert::CSpeedTreeRT>, u32) -> u8),
+        entry!(0x00b0_59e0, speedtreert::load_tree_from_memory(Ptr<speedtreert::CSpeedTreeRT>, u32, u32) -> u8),
+        entry!(0x00b0_6090, speedtreert::construct_file_access(Ptr, u32, i32) -> Ptr),
+        entry!(0x00b0_6180, speedtreert::parse_bool(Ptr) -> bool),
+        entry!(0x00b0_61e0, speedtreert::destruct_file_access(Ptr)),
+        entry!(0x00b0_6260, speedtreert::get_tree_size(Ptr<speedtreert::CSpeedTreeRT>, u32, u32)),
+        entry!(0x00b0_6280, speedtreert::set_tree_size(Ptr<speedtreert::CSpeedTreeRT>, f32, f32)),
+        entry!(0x00b0_6440, speedtreert::branch_wind_level(Ptr<speedtreert::CSpeedTreeRT>) -> u32),
+        entry!(0x00b0_6660, speedtreert::set_branch_lighting_method(Ptr<speedtreert::CSpeedTreeRT>, u32)),
+        entry!(0x00b0_6810, speedtreert::set_leaf_lighting_method(Ptr<speedtreert::CSpeedTreeRT>, u32)),
+        entry!(0x00b0_69c0, speedtreert::set_frond_lighting_method(Ptr<speedtreert::CSpeedTreeRT>, u32)),
+        entry!(0x00b0_6b70, speedtreert::get_camera(u32, u32)),
+        entry!(0x00b0_6c10, speedtreert::set_camera(u32, u32)),
+        entry!(0x00b0_7060, speedtreert::set_time(f32)),
+        entry!(0x00b0_71c0, speedtreert::set_leaf_rocking(Ptr<speedtreert::CSpeedTreeRT>, u8)),
+        entry!(0x00b0_71f0, speedtreert::set_num_leaf_rocking_groups(Ptr<speedtreert::CSpeedTreeRT>, u32)),
+        entry!(0x00b0_7390, speedtreert::set_leaf_info_08(Ptr<speedtreert::CSpeedTreeRT>, f32)),
+        entry!(0x00b0_73c0, speedtreert::set_leaf_dimming_scalar(Ptr<speedtreert::CSpeedTreeRT>, f32)),
+        entry!(0x00b0_73f0, speedtreert::trunk_width(Ptr<speedtreert::CSpeedTreeRT>) -> f32),
+        entry!(0x00b0_7440, speedtreert::trunk_length(Ptr<speedtreert::CSpeedTreeRT>) -> f32),
+        entry!(0x00b0_7490, speedtreert::set_leaf_info_38(Ptr<speedtreert::CSpeedTreeRT>, f32)),
+        entry!(0x00b0_74c0, speedtreert::set_leaf_info_3c(Ptr<speedtreert::CSpeedTreeRT>, f32)),
+        entry!(0x00b0_74f0, speedtreert::leaf_wind_method(Ptr<speedtreert::CSpeedTreeRT>) -> u32),
+        entry!(0x00b0_7510, speedtreert::set_leaf_wind_method(Ptr<speedtreert::CSpeedTreeRT>, u32)),
+        entry!(0x00b0_76c0, speedtreert::branch_wind_method(Ptr<speedtreert::CSpeedTreeRT>) -> u32),
+        entry!(0x00b0_76e0, speedtreert::set_branch_wind_method(Ptr<speedtreert::CSpeedTreeRT>, u32)),
+        entry!(0x00b0_78e0, speedtreert::frond_wind_method(Ptr<speedtreert::CSpeedTreeRT>) -> u32),
+        entry!(0x00b0_7900, speedtreert::set_frond_wind_method(Ptr<speedtreert::CSpeedTreeRT>, u32)),
+        entry!(0x00b0_7b00, speedtreert::set_wind_strength(Ptr<speedtreert::CSpeedTreeRT>, f32, f32, f32) -> f32),
+        entry!(0x00b0_7db0, speedtreert::set_num_wind_matrices(u16)),
+        entry!(0x00b0_7f20, speedtreert::resize_wind_matrices(Ptr, u16)),
+        entry!(0x00b0_8050, speedtreert::set_local_matrices(Ptr<speedtreert::CSpeedTreeRT>, u32, u32)),
+        entry!(0x00b0_84f0, speedtreert::set_discrete_leaf_lod(u32)),
+        entry!(0x00b0_8500, speedtreert::set_lod_distances(Ptr<speedtreert::CSpeedTreeRT>, f32, f32)),
+        entry!(0x00b0_85a0, speedtreert::get_discrete_frond_lod_level(Ptr<speedtreert::CSpeedTreeRT>, f32) -> u16),
+        entry!(0x00b0_8730, speedtreert::frond_lod_count(Ptr<speedtreert::CSpeedTreeRT>) -> u16),
+        entry!(0x00b0_8750, speedtreert::clear_branch_colors(Ptr<speedtreert::CSpeedTreeRT>)),
+        entry!(0x00b0_8780, speedtreert::clear_branch_wind(Ptr<speedtreert::CSpeedTreeRT>)),
+        entry!(0x00b0_87d0, speedtreert::delete_transient_geometry(Ptr<speedtreert::CSpeedTreeRT>)),
+        entry!(0x00b0_88b0, speedtreert::delete_leaf_geometry_data(Ptr<speedtreert::CSpeedTreeRT>)),
+        entry!(0x00b0_88d0, speedtreert::delete_branch_geometry(Ptr<speedtreert::CSpeedTreeRT>)),
+        entry!(0x00b0_8c80, speedtreert::get_bounding_box(Ptr<speedtreert::CSpeedTreeRT>, u32)),
+        entry!(0x00b0_8cc0, speedtreert::compute_leaf_static_lighting(Ptr<speedtreert::CSpeedTreeRT>)),
+        entry!(0x00b0_8ec0, speedtreert::notify_trees(i32)),
+        entry!(0x00b0_9270, speedtreert::set_error(u32)),
     ]
 }

@@ -1406,6 +1406,7 @@ fn rounding_leaf_is_clear() {
 /// a blossom drawn from two (the leaf a blossom); one blossom index but the leaf no blossom and no
 /// other index; a blossom drawn from three; one other index only.
 const LEAF_CASES: &[u32] = &[0, 1, 2, 3, 4, 5];
+const SINGLE_BLOSSOM: u32 = 6;
 
 /// Sets up the leaf info and index vectors of leaf configuration `which` (rule `rule`, dimmed or
 /// not); answers whether a leaf is to be made at all.
@@ -1415,7 +1416,7 @@ fn leaf_world(e: &mut Engine, which: u32, rule: u32, dim: u32) {
     // A blossom distance of 0 below any percent and a weighting of 1 above any draw: a blossom;
     // a distance of 2: none.
     let blossom = match which {
-        2 | 4 => [0, ONE, 0],
+        2 | 4 | SINGLE_BLOSSOM => [0, ONE, 0],
         _ => [TWO, ONE, 0],
     };
     leaf_info(
@@ -1434,6 +1435,7 @@ fn leaf_world(e: &mut Engine, which: u32, rule: u32, dim: u32) {
         3 => (&[6], &[]),
         4 => (&[0, 6, 7], &[3]),
         5 => (&[], &[4]),
+        SINGLE_BLOSSOM => (&[0], &[]),
         _ => (&[], &[]),
     };
     int_vector(e, BLOSSOM_INDICES, blossoms, 0);
@@ -2351,7 +2353,7 @@ fn grow_world_with(e: &mut Engine, g: &Grow, crt_direct: bool) -> Vec<u32> {
     ]
 }
 
-const GROWS: &[u32] = &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+const GROWS: &[u32] = &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
 fn grow_case(k: u32) -> Grow {
     let plain = Grow {
@@ -2395,6 +2397,13 @@ fn grow_case(k: u32) -> Grow {
         },
         8 => Grow {
             segments: 0,
+            ..plain
+        },
+        10 => Grow {
+            level: 2,
+            blend: true,
+            expand: false,
+            segments: 1,
             ..plain
         },
         _ => Grow {
@@ -2451,6 +2460,7 @@ fn speedtree_compute_last_level() {
 #[test]
 fn speedtree_compute_last_level_unexpanded() {
     compute_case(3);
+    compute_case(10);
 }
 
 #[test]
@@ -2913,8 +2923,8 @@ fn speedtree_compute_wind_effect() {
 
 #[test]
 fn rounding_compute_wind_effect() {
-    // `(rotated - original) * weight + original` with the product stood in: 0x414b5853 rounded
-    // each step, 0x414b5852 once.
+    // `(rotated - original) * weight + original` with a translation-only matrix: 0x414b5853
+    // rounded each step, 0x414b5852 once.
     for base in ROUNDING_BY_THREAD {
         Diff::new(entry!(
             0x00b3_0800,
@@ -2936,10 +2946,12 @@ fn rounding_compute_wind_effect() {
                     coords: true,
                 },
             );
-            e.register(0x00b0_5000, |e, a| {
-                words(e, a[1], &[WIND_MOVED, WIND_MOVED, WIND_MOVED]);
-                ret(a[1])
-            });
+            let table = e.mem.u32(WIND_MATRICES);
+            for matrix in 0..8 {
+                let at = table + 0x40 * matrix;
+                words(e, at, &[0; 12]);
+                words(e, at + 0x30, &[WIND_MOVED; 3]);
+            }
             let originals = e.mem.u32(g + 0xa0 + 0x0c);
             let weights = e.mem.u32(g + 0x160 + 0x0c);
             for v in 0..4 {
@@ -3160,24 +3172,29 @@ fn crt_direct_transform_coords() {
 
 #[test]
 fn crt_direct_compute_wind_effect() {
-    // `memcpy` of each blended triple: a geometry not yet valid with its strips, the bytes to
-    // allocate or there.
+    // Invalidated geometry copies each blended triple with `memcpy`. Its per-vertex flags
+    // can be absent, clear, or still set from the previous wind calculation.
     Diff::new(entry!(
         0x00b3_0800,
         indexedgeometry::compute_wind_effect(Ptr, u16) -> bool
     ))
     .tree_crt()
-    .inputs(&[Input::Flag])
+    .inputs(&[Input::Of(&[0, 1, 2])])
     .max_calls(100_000)
     .setup(|e, c| {
         world_crt(e);
         let w = Wind {
             valid: false,
-            flags: c.word(0) == 1,
+            flags: c.word(0) != 0,
             originals: true,
             coords: true,
         };
-        vec![wind_geometry(e, 4, w), 0]
+        let g = wind_geometry(e, 4, w);
+        if c.word(0) == 2 {
+            let computed = e.mem.u32(g + 0x0c);
+            e.mem.set_u8(computed, 1);
+        }
+        vec![g, 0]
     })
     .run()
     .assert_same();
@@ -3185,13 +3202,14 @@ fn crt_direct_compute_wind_effect() {
 
 #[test]
 fn crt_direct_make_leaf() {
-    // `_ftol2` of the random texture draw and of the colour scale, dimmed and not.
+    // `_ftol2` of the random texture draw and of the colour scale, with and without dimming.
+    // Blossom texture selection skips its random draw when the index vector has one entry.
     Diff::new(entry!(
         0x00b1_3c10,
         branch::make_leaf(Ptr, Ptr, f32, Ptr, Ptr, Ptr, f32, i32, Ptr)
     ))
     .tree_crt()
-    .inputs(&[Input::Of(&[1, 4]), Input::Flag])
+    .inputs(&[Input::Of(&[1, 4, SINGLE_BLOSSOM]), Input::Flag])
     .setup(|e, c| {
         world_crt(e);
         leaf_world(e, c.word(0), 0, c.word(1));
