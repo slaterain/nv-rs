@@ -12,7 +12,7 @@ use engine_typed::{crt, forms, scene};
 
 const INVALID: u32 = 0x00ec_7c56;
 const LOG: u32 = 0x0301_0000;
-const SQRT: u32 = 0x00ec_6054;
+const SQRT_IN_PLACE: &[u32] = &[0x00ed_27c5, 0x00ec_605d];
 const NEW: u32 = 0x0040_1000;
 const DELETE: u32 = 0x0040_1030;
 const FILE_TOKENS: &[u32] = &[0, 1, 2];
@@ -80,10 +80,13 @@ fn world(e: &mut Engine) {
         0x0101_8000,
         0x0101_d000,
         0x0102_2000,
+        0x0102_e000,
         0x0103_0000,
         0x010a_5000,
         0x011a_d000,
         0x011f_8000,
+        0x011f_9000,
+        0x0126_f000,
         0x0127_0000,
     ] {
         e.map(page, 0x1000);
@@ -105,6 +108,17 @@ fn world(e: &mut Engine) {
     e.mem.set_u64(0x0101_2060, 0.0f64.to_bits());
     e.mem.set_u64(0x0101_2070, 1.0f64.to_bits());
     e.mem.set_u32(0x0101_73f0, u32::MAX);
+    e.mem.set_cstr(0x0101_73c4, b"vector<T> too long");
+    e.mem.set_f64(0x0102_29b8, 1.0 / 2147483648.0);
+    e.mem.set_f64(0x0102_e430, 128.0);
+    e.mem.set_f64(0x010a_5990, 2147483648.0);
+    e.mem.set_u8(0x011f_8eb8, 1);
+    e.mem.set_f64(0x011f_9120, 1.0);
+    for i in 0..128 {
+        e.mem.set_f32(0x011f_8f20 + 4 * i, (i + 1) as f32 / 129.0);
+    }
+    // Keep the CRT's nonfinite result without entering the host errno path.
+    e.mem.set_u32(0x0126_fd90, 1);
     e.mem.set_u32(0x0127_0a6c, 1);
     e.register(NEW, |e, a| e.mem.alloc(a[0].max(1)).into_ret());
     e.register(DELETE, |e, a| {
@@ -116,11 +130,6 @@ fn world(e: &mut Engine) {
     e.register(INVALID, |e, _| {
         e.mem.set_u32(LOG, e.mem.u32(LOG) + 1);
         Ret::default()
-    });
-    e.register(SQRT, |_, a| {
-        f64::from_bits(u64::from(a[0]) | u64::from(a[1]) << 32)
-            .sqrt()
-            .into_ret()
     });
 }
 
@@ -256,9 +265,9 @@ fn vector(e: &mut Engine, this: u32, width: u32, len: u32, cap: u32) -> (u32, u3
 fn storage_setup(e: &mut Engine, c: &Case) -> Vec<u32> {
     world(e);
     let this = object(e, 0x18, &[42; 6]);
-    e.register(0x00b0_fb80, |e, _| {
-        e.mem.set_u32(LOG, 1);
-        Ret::default()
+    e.register(0x00ec_7894, |_, a| {
+        assert_eq!(a[1], 0x0114_0cb0);
+        panic!("vector length error");
     });
     vec![this, c.word(0)]
 }
@@ -266,27 +275,31 @@ fn storage_setup(e: &mut Engine, c: &Case) -> Vec<u32> {
 #[test]
 fn vector_storage_counts() {
     Diff::new(entry!(0x00b1_fbe0, vector_storage::buy_triples(Ptr, u32) -> bool))
-        .speedtree()
+        .strings()
         .inputs(&[Input::Of(&[0, 3, 0x1555_5556])])
         .setup(storage_setup)
+        .expect_stops(|c| c.word(0) > 3)
         .run()
         .assert_same();
     Diff::new(entry!(0x00b1_f590, vector_storage::buy_records(Ptr, u32) -> bool))
-        .speedtree()
+        .strings()
         .inputs(&[Input::Of(&[0, 3, 0x0aaa_aaab])])
         .setup(storage_setup)
+        .expect_stops(|c| c.word(0) > 3)
         .run()
         .assert_same();
     Diff::new(entry!(0x00b1_eb00, vector_storage::buy_nested_records(Ptr, u32) -> bool))
-        .speedtree()
+        .strings()
         .inputs(&[Input::Of(&[0, 3, 0x0492_4925])])
         .setup(storage_setup)
+        .expect_stops(|c| c.word(0) > 3)
         .run()
         .assert_same();
     Diff::new(entry!(0x00b2_e080, vector_storage::buy_string_records(Ptr, u32) -> bool))
-        .speedtree()
+        .strings()
         .inputs(&[Input::Of(&[0, 3, 0x030c_30c4])])
         .setup(storage_setup)
+        .expect_stops(|c| c.word(0) > 3)
         .run()
         .assert_same();
 }
@@ -702,16 +715,11 @@ fn camera_and_leaf_constructors() {
     .assert_same();
     Diff::new(entry!(0x00b2_ac80, tree_setup::construct(Ptr, u32) -> Ptr))
         .speedtree()
+        .family(&crt::CRT)
         .inputs(&[Input::Flag])
         .setup(|e, c| {
             world(e);
-            for address in [
-                0x00b3_f100,
-                0x00b4_0a60,
-                0x00b1_7db0,
-                0x00b3_cd60,
-                0x00b2_bc70,
-            ] {
+            for address in [0x00b4_0a60, 0x00b1_7db0, 0x00b3_cd60, 0x00b2_bc70] {
                 e.register(address, |e, a| {
                     e.mem.set_u32(a[0], a[0]);
                     a[0].into_ret()
@@ -719,6 +727,8 @@ fn camera_and_leaf_constructors() {
             }
             if c.word(0) == 1 {
                 e.mem.set_u32(0x0101_2054, 0x7f80_5678);
+                e.mem.set_u8(0x011f_8eb8, 0);
+                e.register(0x00ec_adda, |_, _| 1000u32.into_ret());
             }
             let this = object(e, 0x128, &[0xdead_beef; 74]);
             vec![this, 0x1234_0000]
@@ -794,7 +804,8 @@ fn cvec_construction_and_length() {
         .assert_same();
     Diff::new(entry!(0x00b3_c5a0, cvec::length(Ptr) -> f32))
         .speedtree()
-        .goes_by_address(&[SQRT])
+        .family(&crt::CRT)
+        .ignore_calls(SQRT_IN_PLACE)
         .inputs(&[Input::Of(&[0, 1, 2, 5, u32::MAX]), Input::F32])
         .setup(|e, c| {
             world(e);
@@ -820,7 +831,7 @@ fn cvec_length_rounding_by_thread() {
     Diff::new(entry!(0x00b3_c5a0, cvec::length(Ptr) -> f32))
         .speedtree()
         .family(&crt::CRT)
-        .ignore_calls(&[0x00ed_27c5, 0x00ec_605d])
+        .ignore_calls(SQRT_IN_PLACE)
         .control_words(&ROUNDING_BY_THREAD)
         .inputs(&[Input::Flag])
         .setup(|e, c| {
@@ -973,7 +984,8 @@ fn shadow_chunk() {
 fn closest_point_on_shadow_axis() {
     Diff::new(entry!(0x00b3_ec40, projectedshadow::closest_point(Ptr, Ptr, Ptr, Ptr, Ptr) -> Ptr))
         .speedtree()
-        .goes_by_address(&[SQRT])
+        .family(&crt::CRT)
+        .ignore_calls(SQRT_IN_PLACE)
         .control_words(&ROUNDING_BY_THREAD)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4]), Input::F32])
         .setup(|e, c| {
@@ -1010,7 +1022,8 @@ fn shadow_texture_projection() {
     ))
     .speedtree()
     .family(&scene::SCENE)
-    .goes_by_address(&[SQRT])
+    .family(&crt::CRT)
+    .ignore_calls(SQRT_IN_PLACE)
     .control_words(&ROUNDING_BY_THREAD)
     .inputs(&[
         Input::Of(&[0, 1, 2, 3]),
@@ -1078,7 +1091,8 @@ fn static_leaf_lighting() {
     ))
     .speedtree()
     .family(&scene::SCENE)
-    .goes_by_address(&[SQRT])
+    .family(&crt::CRT)
+    .ignore_calls(SQRT_IN_PLACE)
     .control_words(&ROUNDING_BY_THREAD)
     .inputs(&[
         Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]),
@@ -1206,6 +1220,7 @@ fn leaf_table_allocations() {
         leafinfo::init_tables(Ptr<leafinfo::SIdvLeafInfo>, i32)
     ))
     .speedtree()
+    .family(&crt::CRT)
     .inputs(&[
         Input::Of(&[0, 1, 2, u32::MAX]),
         Input::Of(&[0, 1, 2, u32::MAX]),
@@ -1219,15 +1234,6 @@ fn leaf_table_allocations() {
                 return e.mem.alloc(4).into_ret();
             }
             e.mem.alloc(a[0].max(1)).into_ret()
-        });
-        e.register(0x00b3_f100, |e, a| {
-            e.mem.set_u8(a[0], 3);
-            a[0].into_ret()
-        });
-        e.register(0x00b3_f130, |e, _| {
-            let count = e.mem.u32(LOG + 4) + 1;
-            e.mem.set_u32(LOG + 4, count);
-            f32::from_bits(0x3f57_354a + count).into_ret()
         });
         e.register(0x00aa_7830, |_, _| Ret::default());
         let this = e.mem.alloc(0x58);

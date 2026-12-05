@@ -4,7 +4,7 @@ use super::branch::INVALID_PARAMETER;
 use super::{
     camera,
     file_access::{self, FileAccess},
-    wind, FAMILY,
+    idv_random, wind, FAMILY,
 };
 use engine_core::ptr::Ptr;
 use engine_core::x87::x87_quiet_bits;
@@ -16,7 +16,6 @@ const HALF: u32 = 0x0101_6248;
 const THREE_TENTHS: u32 = 0x0101_7870;
 const FIVE_HUNDREDTHS: u32 = 0x0101_81bc;
 const QUARTER: u32 = 0x0101_622c;
-const CONSTRUCT_RANDOM: u32 = 0x00b3_f100;
 const CONSTRUCT_TREE_INFO: u32 = 0x00b4_0a60;
 const CONSTRUCT_WORD_VECTOR: u32 = 0x00b1_7db0;
 const CONSTRUCT_LEAF_INFO: u32 = 0x00b3_cd60;
@@ -77,7 +76,11 @@ pub fn construct(e: &mut Engine, this: Ptr, geometry: u32) -> Ptr {
     e.mem
         .set_u32(at(0x18), x87_quiet_bits(e.mem.u32(MINUS_ONE)));
     e.mem.set_u32(at(0x1c), 0);
-    e.call(CONSTRUCT_RANDOM, &args![at(0x20)]);
+    typed_call!(
+        FAMILY,
+        0x00b3_f100,
+        idv_random::cidv_random_constructor(e, Ptr::new(at(0x20)))
+    );
     e.mem.set_u8(at(0x21), 1);
     e.call(CONSTRUCT_TREE_INFO, &args![at(0x24)]);
     e.mem.set_u32(at(0x58), 0);

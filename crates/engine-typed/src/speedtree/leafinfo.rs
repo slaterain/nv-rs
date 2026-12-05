@@ -2,7 +2,7 @@
 
 use super::branch::{checked_iterator, vector_at, vector_len, OPERATOR_NEW};
 use super::file_access::{self, FileAccess};
-use super::{vector_storage, FAMILY};
+use super::{idv_random, vector_storage, FAMILY};
 use crate::forms::{self, debug_string};
 use crate::image;
 use engine_core::abi::Arg;
@@ -24,9 +24,7 @@ const PARSE_ERROR_FROM_STRING: u32 = 0x00b0_9480;
 /// `_CxxThrowException(object, throw_info)`.
 const CXX_THROW_EXCEPTION: u32 = 0x00ec_7894;
 /// `CIdvRandom::CIdvRandom` (`thiscall`, `00b3f100`).
-const RANDOM_CONSTRUCTOR: u32 = 0x00b3_f100;
 /// `CIdvRandom::GetUniform` (`thiscall`: `this`, from, to; `float` in ST0).
-const RANDOM_GET_UNIFORM: u32 = 0x00b3_f130;
 /// The `CIdvRandom` destructor (`thiscall`, unnamed in the engine map).
 const RANDOM_DESTRUCTOR: u32 = 0x00aa_7830;
 /// `CTreeFileAccess::ParseBool` (`thiscall`; the byte in `AL`, 0 or 1;
@@ -180,13 +178,19 @@ pub fn init_tables(e: &mut Engine, this: Ptr<SIdvLeafInfo>, count: i32) {
     // the random generator (one byte) at +0x2b (`EBP-0x15`).
     e.with_stack(0x40, |e, frame| {
         let random = frame.addr() + 0x2b;
-        e.call(RANDOM_CONSTRUCTOR, &args![random]);
+        typed_call!(
+            FAMILY,
+            0x00b3_f100,
+            idv_random::cidv_random_constructor(e, Ptr::new(random))
+        );
         let mut i: i32 = 0;
         while i < e.get(this, SIdvLeafInfo::m_nNumRockingGroups) {
             let end = x87_quiet(e.global::<f32>(TIME_OFFSET_RANGE));
-            let drawn = e
-                .call(RANDOM_GET_UNIFORM, &args![random, 0.0f32, end])
-                .f64();
+            let drawn = f64::from(typed_call!(
+                FAMILY,
+                0x00b3_f130,
+                idv_random::cidv_random_get_uniform(e, Ptr::new(random), 0.0, end)
+            ));
             let table = e.get(this, SIdvLeafInfo::m_pTimeOffsets).addr();
             e.mem.set_u32(
                 table.wrapping_add((i as u32).wrapping_mul(4)),

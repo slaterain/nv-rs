@@ -1,7 +1,7 @@
 //! Storage, single-element inserts and destruction for the PC SpeedTree containers.
 
 use super::branch::{checked_iterator, vector_len, INVALID_PARAMETER, OPERATOR_DELETE};
-use super::FAMILY;
+use super::{run_00b0eca0, run_00b32410, FAMILY};
 use crate::forms::{self, debug_string};
 use engine_core::ptr::Ptr;
 use engine_core::{args, typed_call, Engine};
@@ -9,7 +9,6 @@ use engine_core::{args, typed_call, Engine};
 const FIRST: u32 = 0x0c;
 const LAST: u32 = 0x10;
 const END: u32 = 0x14;
-const LENGTH_ERROR: u32 = 0x00b0_fb80;
 const ALLOCATE_PROXY: u32 = 0x0044_d670;
 
 fn clear_storage(e: &mut Engine, vector: u32) {
@@ -25,7 +24,7 @@ fn buy_storage(e: &mut Engine, this: Ptr, count: u32, size: u32, allocate: u32) 
         return false;
     }
     if count > u32::MAX / size {
-        e.call(LENGTH_ERROR, &args![]);
+        typed_call!(FAMILY, 0x00b0_fb80, run_00b0eca0::throw_vector_too_long(e));
     } else {
         let storage = e.call(allocate, &args![count, 0u32]).u32();
         e.mem.set_u32(vector.wrapping_add(FIRST), storage);
@@ -329,7 +328,11 @@ pub fn push_word(e: &mut Engine, this: Ptr, value: Ptr) {
         (bytes >> 2) as u32
     };
     if size < capacity {
-        e.call(0x00b3_6b10, &args![last, 1u32, value]);
+        typed_call!(
+            FAMILY,
+            0x00b3_6b10,
+            run_00b32410::word_fill_n(e, last, 1, value.addr())
+        );
         e.mem
             .set_u32(vector.wrapping_add(LAST), last.wrapping_add(4));
     } else {

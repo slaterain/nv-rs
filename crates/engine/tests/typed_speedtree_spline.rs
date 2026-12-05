@@ -52,6 +52,9 @@ impl SpeedtreeCases for Diff {
                 0x0065_f7f0,
                 0x0068_15c0,
                 0x0082_5c00,
+                // The native CRT sqrt answers its dispatcher and body in place.
+                0x00ed_27c5,
+                0x00ec_605d,
             ])
     }
 }
@@ -665,28 +668,6 @@ fn push_back_float(e: &mut Engine, a: &[u32]) -> Ret {
     Ret::default()
 }
 
-fn construct_sized_cvec(e: &mut Engine, a: &[u32]) -> Ret {
-    for i in 0..5 {
-        e.mem.set_u32(a[0] + 4 * i, 0);
-    }
-    let size = (a[1] as i32).min(5);
-    e.mem.set_i32(a[0] + 0x14, size);
-    ret(a[0])
-}
-
-fn cvec_length(e: &mut Engine, a: &[u32]) -> Ret {
-    let size = e.mem.i32(a[0] + 0x14);
-    let mut sum = 0.0f64;
-    for i in 0..size.max(0) as u32 {
-        let x = e.mem.f32(a[0] + 4 * i) as f64;
-        sum += x * x;
-    }
-    Ret {
-        st0: (sum.sqrt() as f32) as f64,
-        ..Ret::default()
-    }
-}
-
 fn erase_cvecs(e: &mut Engine, a: &[u32]) -> Ret {
     let (this, out, position, last) = (a[0], a[1], a[3], a[5]);
     let end = e.mem.u32(this + 0x10);
@@ -896,9 +877,6 @@ fn spline_world(e: &mut Engine) {
             .set_u32(a[0] + 4, node.wrapping_add(a[1].wrapping_mul(0x18)));
         Ret::default()
     });
-    e.register(0x00b3_c4b0, construct_sized_cvec);
-    e.register(0x00b3_c470, |e, a| construct_sized_cvec(e, &[a[0], 3]));
-    e.register(0x00b3_c5a0, cvec_length);
     e.register(0x00aa_7830, |_, _| Ret::default());
     e.register(0x00b2_3aa0, |e, a| ret(e.mem.alloc(0x18 * a[0])));
     e.register(0x00b2_5a90, uninit_copy);
@@ -927,9 +905,6 @@ fn spline_world(e: &mut Engine) {
     });
     e.register(0x00ac_9da0, |e, a| {
         ret(string_text(e, a[0]).cmp(&string_text(e, a[1])) as i32 as u32)
-    });
-    e.register(0x00b2_ac30, |e, a| {
-        ret(u32::from(e.mem.u32(a[0] + 4) == e.mem.u32(a[1] + 4)))
     });
     e.register(0x00b1_6830, |e, a| {
         ret(u32::from(e.mem.u32(a[0] + 4) != e.mem.u32(a[1] + 4)))
@@ -1381,13 +1356,9 @@ fn cvec_operators_skip_writes_past_the_six_word_local() {
     fn setup(e: &mut Engine) -> (u32, u32, u32) {
         const SENTINEL: u32 = 0xcafe_babe;
         spline_world(e);
-        e.register(0x00b3_c4b0, |e, a| {
-            let returned = construct_sized_cvec(e, a);
-            e.mem.set_u32(a[0] + 0x18, SENTINEL);
-            returned
-        });
+        // The guest frame starts zeroed. The seventh word must stay untouched.
         e.register(0x00aa_7830, |e, a| {
-            assert_eq!(e.mem.u32(a[0] + 0x18), SENTINEL);
+            assert_eq!(e.mem.u32(a[0] + 0x18), 0);
             Ret::default()
         });
         let lhs = e.mem.alloc(7 * 4);
@@ -1395,10 +1366,11 @@ fn cvec_operators_skip_writes_past_the_six_word_local() {
         for at in [lhs, rhs] {
             e.mem.set_f32(at, 2.0);
             e.mem.set_u32(at + 0x14, 7);
-            e.mem.set_f32(at + 0x18, 123.0);
         }
+        e.mem.set_f32(lhs + 0x18, 123.0);
+        e.mem.set_f32(rhs + 0x18, 17.0);
         let out = e.mem.alloc(7 * 4);
-        e.mem.set_u32(out + 0x18, 0xcafe_babe);
+        e.mem.set_u32(out + 0x18, SENTINEL);
         (lhs, rhs, out)
     }
 
@@ -2244,10 +2216,13 @@ fn scale_subnormal_world(e: &mut Engine) -> Vec<u32> {
 
 fn normalize_subnormal_world(e: &mut Engine) -> Vec<u32> {
     spline_world(e);
-    e.register(0x00b3_c5a0, |_, _| {
-        ret_f(f64::from(f32::from_bits(0x3ff0_f737)))
-    });
-    args![cvec(e, &[f32::from_bits(0x0091_e064)])].to_vec()
+    // The tiny component does not change the stored sum of squares. The second component
+    // supplies the previous divisor through the real length computation.
+    let this = cvec(
+        e,
+        &[f32::from_bits(0x0091_e064), f32::from_bits(0x3ff0_f737)],
+    );
+    args![this].to_vec()
 }
 
 fn variance_subnormal_world(e: &mut Engine) -> Vec<u32> {
