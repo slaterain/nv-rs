@@ -214,7 +214,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00c7_fa90, world::scene_object_of(Ptr) -> u32),
         entry!(0x00c9_08c0, world::reserve(Ptr, Ptr, i32, i32)),
         entry!(0x00c9_0940, world::reserve_more(Ptr, Ptr, i32)),
-        entry!(0x0066_d9e0, arrays::append_element(Ptr, u32, u32)),
+        entry!(0x0066_d9e0, arrays::append_element(Ptr, u32, u32) -> Ptr),
         entry!(0x0066_dab0, arrays::release_with_allocator(Ptr)),
         entry!(0x0066_dae0, arrays::release(Ptr, u32)),
         entry!(0x0066_db30, arrays::construct_elements(u32, i32, u32, u32)),

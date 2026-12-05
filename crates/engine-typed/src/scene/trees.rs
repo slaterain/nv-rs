@@ -746,3 +746,14 @@ pub fn update_downward(e: &mut Engine, this: Ptr<NiNode>, data: Ptr, flags: u32)
 pub fn update_selected(e: &mut Engine, this: Ptr<NiNode>, data: Ptr, flags: u32) {
     update_pass(e, this, data, flags, true);
 }
+
+// Typed from 00666020
+/// The destructor body of the tree manager's model map base (`NiTMapBase`, `thiscall`): its vtable
+/// (`010664c4`), the map emptied (`00438af0`), the table at +8 freed (`00aa10f0`). The model-map
+/// destructors (`00666008`, `0066627a`) call it.
+pub fn model_map_base_drop(e: &mut Engine, this: Ptr) {
+    e.mem.set_u32(this.addr(), 0x0106_64c4);
+    e.call(0x0043_8af0, &args![this]);
+    let table = e.mem.u32(this.addr().wrapping_add(8));
+    e.call(0x00aa_10f0, &args![table]);
+}

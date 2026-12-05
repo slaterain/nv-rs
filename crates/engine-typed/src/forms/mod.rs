@@ -572,6 +572,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0068_08b0, conditions::destruct(u32)),
         entry!(0x0068_0fe0, conditions::clear(u32)),
         entry!(0x0068_1050, conditions::compare_values(u32, f32, f32) -> bool),
+        entry!(0x0068_2320, conditions::parameter_takes_target(u32, u32) -> bool),
         entry!(0x0068_1110, conditions::swap_function_data(u32)),
         entry!(0x0067_07c0, package::construct(u32) -> u32),
         entry!(0x0067_09d0, package::reset(u32)),
