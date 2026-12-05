@@ -106,7 +106,7 @@ pub fn navmesh_array_drop(e: &mut Engine, this: Ptr<SimpleArray>) {
 }
 
 /// The scalar deleting destructors' tail: frees `this` (`00401030`) when bit 0 of `flags` is set.
-fn free_if_flagged(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
+pub(super) fn free_if_flagged(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     if flags & 1 != 0 {
         e.call(FREE, &args![this]);
     }
