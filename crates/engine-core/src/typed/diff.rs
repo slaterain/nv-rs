@@ -47,7 +47,8 @@
 //!   as which local it is and that local's own bytes;
 //! - memory after the call, every mapped page, and which pages are mapped;
 //! - whether and how the run stopped: a run where both stop alike fails unless the test says that
-//!   input stops ([`Diff::expect_stops`]), since it compared nothing past the stop;
+//!   input stops ([`Diff::expect_stops`]), since it compared nothing past the stop; a panic in the
+//!   harness's own code at a call is no stop, and fails the test;
 //! - the heap's top and free bytes, the control word and the clock after the call.
 //!
 //! With [`Diff::float_ulps`], the words that read as floats compare within a number of ulps
@@ -87,7 +88,7 @@ use std::any::Any;
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::fmt;
-use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
 
 /// The words tried for an integer or pointer-sized argument, the plainest first.
 pub const WORD_VALUES: &[u32] = &[
@@ -923,6 +924,7 @@ impl Diff {
                 next_local: 0,
                 tolerant: self.tolerance().is_some(),
                 first: None,
+                harness_panicked: false,
             })
         });
         x87::set_control_word(word);
@@ -930,13 +932,14 @@ impl Diff {
         let control_word = x87::control_word();
         x87::set_control_word(x87::DEFAULT_CONTROL_WORD);
         e.set_call_hook(None);
-        let (calls, first) = RECORDING
+        let (calls, first, harness_panicked) = RECORDING
             .with(|r| r.borrow_mut().take())
-            .map(|r| (r.calls, r.first.unwrap_or_default()))
+            .map(|r| (r.calls, r.first.unwrap_or_default(), r.harness_panicked))
             .unwrap_or_default();
         let stack = e.guest_stack_region();
         let (ret, stop) = match result {
             Ok(ret) => (ret, None),
+            Err(payload) if harness_panicked => resume_unwind(payload),
             Err(payload) => (
                 Ret::default(),
                 Some(stop_text(&e, stack, self.stack_bytes, payload.as_ref())),
@@ -1097,6 +1100,9 @@ struct Recording {
     /// Under a float tolerance: memory as it compares at the first call (the function under test),
     /// by page, for the later calls' `f32` words to be told against.
     first: Option<Vec<(u32, Vec<u8>)>>,
+    /// Whether the harness's own code panicked at a call ([`seen_call`]): the run raises that
+    /// again instead of taking it for the guest's stop.
+    harness_panicked: bool,
 }
 
 /// What stands for an `f32` word in a call's words, behind a stack word and in the memory hash under
@@ -1301,8 +1307,13 @@ fn record_call(e: &mut Engine, addr: u32, returning: bool) {
                 let limit = recording.max_calls;
                 panic!("call budget spent: more than {limit} calls in one run (at {addr:08x})");
             }
-            let seen = seen_call(e, addr, words, recording);
-            recording.calls.push(seen);
+            match catch_unwind(AssertUnwindSafe(|| seen_call(e, addr, words, recording))) {
+                Ok(seen) => recording.calls.push(seen),
+                Err(payload) => {
+                    recording.harness_panicked = true;
+                    resume_unwind(payload);
+                }
+            }
         }
     });
 }
@@ -1311,7 +1322,7 @@ fn seen_call(e: &Engine, addr: u32, words: &[u32], recording: &mut Recording) ->
     let stack = e.guest_stack_region();
     let mut plain = words.to_vec();
     if recording.nan_payloads {
-        canonical_nans(&mut plain, false);
+        canonical_nans(&mut plain);
     }
     let live = |word: u32| {
         e.stack_frames
@@ -1438,21 +1449,20 @@ fn bytes_hash(
         take_floats(e, &mut bytes)
     } else {
         if nans {
-            canonical_nan_bytes(&mut bytes, true);
+            canonical_nan_bytes(&mut bytes);
         }
         Vec::new()
     };
     (hash_bytes(0, &bytes), floats)
 }
 
-/// [`canonical_nans`] over the aligned words of `bytes` (a tail short of a word stays as it is),
-/// with `integers_kept` for the bytes behind a stack word.
-fn canonical_nan_bytes(bytes: &mut [u8], integers_kept: bool) {
+/// [`canonical_nans`] over the aligned words of `bytes` (a tail short of a word stays as it is).
+fn canonical_nan_bytes(bytes: &mut [u8]) {
     let mut words: Vec<u32> = bytes
         .chunks_exact(4)
         .map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]]))
         .collect();
-    canonical_nans(&mut words, integers_kept);
+    canonical_nans(&mut words);
     for (chunk, word) in bytes.chunks_exact_mut(4).zip(words) {
         chunk.copy_from_slice(&word.to_le_bytes());
     }
@@ -1616,16 +1626,18 @@ fn comparable_page(
 ) -> Vec<u8> {
     let mut out = bytes.to_vec();
     if let Some((stack_lo, stack_hi)) = stack {
-        let (lo, hi) = (stack_lo.max(page), stack_hi.min(page + 0x1000));
+        // Offsets in the page: the last page's end, 2^32, is no u32.
+        let lo = stack_lo.saturating_sub(page);
+        let hi = stack_hi.saturating_sub(page).min(0x1000);
         if lo < hi {
-            out[(lo - page) as usize..(hi - page) as usize].fill(0);
+            out[lo as usize..hi as usize].fill(0);
         }
         if loose {
             blur_stack_addresses(&mut out, (stack_lo, stack_hi));
         }
     }
     if nan_payloads {
-        canonical_nan_bytes(&mut out, false);
+        canonical_nan_bytes(&mut out);
     }
     out
 }
@@ -1635,12 +1647,12 @@ fn comparable_page(
 /// is left alone, so it still differs from a NaN. Each word is read with the float's quiet bit set,
 /// so a signalling NaN on one side and its quieted copy on the other (the x87 quiets what it moves,
 /// native code copies it as it is) decide alike: 0x7fb00000 and 0x7ff00000 both clear the word below.
-/// With `integers_kept`, a word from 0xffff0000 up (a small negative integer: no x87 NaN has that
-/// payload) stays as it is and leaves the word below alone, as [`reads_as_float`] has it.
-fn canonical_nans(words: &mut [u32], integers_kept: bool) {
+/// A word from 0xffff0000 up (a small negative integer: no x87 NaN has that payload) stays as it is
+/// and leaves the word below alone, as [`reads_as_float`] has it.
+fn canonical_nans(words: &mut [u32]) {
     for i in 0..words.len() {
         let word = words[i];
-        if integers_kept && word >= 0xffff_0000 {
+        if word >= 0xffff_0000 {
             continue;
         }
         let magnitude = word & 0x7fff_ffff;
@@ -3818,23 +3830,124 @@ mod tests {
         local_pair(e, 2, 0xffff_ffff);
     }
 
-    /// Behind a stack word a small negative integer is no NaN under `allow_nan_payloads`: it stays
-    /// as it is and the word below it still compares, so (3, -1) and (2, -1) differ.
+    fn words_three_minus_one(e: &mut Engine) {
+        e.call(CALLEE, &[3, 0xffff_ffff]);
+    }
+    fn words_two_minus_one(e: &mut Engine) {
+        e.call(CALLEE, &[2, 0xffff_ffff]);
+    }
+    fn memory_pair(e: &mut Engine, p: u32, low: u32, high: u32) {
+        e.mem.set_u32(p, low);
+        e.mem.set_u32(p + 4, high);
+    }
+    fn memory_three_minus_one(e: &mut Engine, p: u32) {
+        memory_pair(e, p, 3, 0xffff_ffff);
+    }
+    fn memory_two_minus_one(e: &mut Engine, p: u32) {
+        memory_pair(e, p, 2, 0xffff_ffff);
+    }
+    fn memory_minus_one(e: &mut Engine, p: u32) {
+        memory_pair(e, p, 0, 0xffff_ffff);
+    }
+    fn memory_minus_two(e: &mut Engine, p: u32) {
+        memory_pair(e, p, 0, 0xffff_fffe);
+    }
+
+    /// A small negative integer is no NaN under `allow_nan_payloads`, behind a stack word, as a
+    /// call's word and in memory: it stays as it is and the word below it still compares, so
+    /// (3, -1) and (2, -1) differ, and so do -1 and -2.
     #[test]
-    fn nan_payloads_keep_small_negative_integers_behind_a_stack_word() {
-        let report = Diff::new(crate::entry!(0x0040_2000, local_three_minus_one()))
-            .translation(crate::entry!(0x0040_2000, local_two_minus_one()).1)
+    fn nan_payloads_keep_small_negative_integers() {
+        let calling = |typed: (u32, AbiFn), translation: (u32, AbiFn)| {
+            Diff::new(typed)
+                .translation(translation.1)
+                .control_words(&[OTHER_THREADS])
+                .setup(|e, _| {
+                    e.register(CALLEE, |_, _| Ret::default());
+                    vec![]
+                })
+                .allow_nan_payloads()
+                .run()
+        };
+        for report in [
+            calling(
+                crate::entry!(0x0040_2000, local_three_minus_one()),
+                crate::entry!(0x0040_2000, local_two_minus_one()),
+            ),
+            calling(
+                crate::entry!(0x0040_2000, words_three_minus_one()),
+                crate::entry!(0x0040_2000, words_two_minus_one()),
+            ),
+        ] {
+            assert!(
+                matches!(
+                    report.first.first().map(|d| &d.what),
+                    Some(Found::Call { at: 1, .. })
+                ),
+                "{report}"
+            );
+        }
+        let writing = |typed: (u32, AbiFn), translation: (u32, AbiFn)| {
+            Diff::new(typed)
+                .translation(translation.1)
+                .control_words(&[OTHER_THREADS])
+                .setup(|e, _| vec![e.mem.alloc(16)])
+                .allow_nan_payloads()
+                .run()
+        };
+        for report in [
+            writing(
+                crate::entry!(0x0040_2000, memory_three_minus_one(u32)),
+                crate::entry!(0x0040_2000, memory_two_minus_one(u32)),
+            ),
+            writing(
+                crate::entry!(0x0040_2000, memory_minus_two(u32)),
+                crate::entry!(0x0040_2000, memory_minus_one(u32)),
+            ),
+        ] {
+            assert!(!report.is_same(), "{report}");
+        }
+    }
+
+    fn nothing(_: &mut Engine) {}
+    fn nothing_either(_: &mut Engine) {}
+
+    /// The guest space's last page compares like any other (its end, 2^32, is no `u32`).
+    #[test]
+    fn the_last_page_compares_like_any_other() {
+        let report = Diff::new(crate::entry!(0x0040_2000, nothing()))
+            .translation(crate::entry!(0x0040_2000, nothing_either()).1)
+            .control_words(&[OTHER_THREADS])
+            .setup(|e, _| {
+                e.map(0xffff_f000, 32);
+                vec![]
+            })
+            .run();
+        assert!(report.is_same(), "{report}");
+    }
+
+    fn calls_with_a_local(e: &mut Engine) {
+        e.with_stack(8, |e, local| {
+            e.call(CALLEE, &[local.addr()]);
+        });
+    }
+
+    /// A panic in the harness's own code at a call is the test's failure, not a stop of the guest's
+    /// that `expect_stops` would let pass: here a local said to run far past the stack's end.
+    #[test]
+    #[should_panic(expected = "unmapped")]
+    fn a_panic_in_the_harness_is_no_stop() {
+        Diff::new(crate::entry!(0x0040_2000, calls_with_a_local()))
+            .translation(crate::entry!(0x0040_2000, calls_with_a_local()).1)
             .control_words(&[OTHER_THREADS])
             .setup(|e, _| {
                 e.register(CALLEE, |_, _| Ret::default());
                 vec![]
             })
-            .allow_nan_payloads()
-            .run();
-        assert!(
-            matches!(report.first[0].what, Found::Call { at: 1, .. }),
-            "{report}"
-        );
+            .local_at(CALLEE, 0, 0x0100_0000)
+            .expect_stops(|_| true)
+            .run()
+            .assert_same();
     }
 
     /// How the tolerance counts: ulps of an `f32` by its bits, ST0 in `f32` ulps at its magnitude,
