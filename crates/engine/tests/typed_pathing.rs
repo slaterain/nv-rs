@@ -1080,7 +1080,7 @@ const PLAIN: &[(u32, &[u32])] = &[
     (0x006c_99c0, &[0x006c_ef10]),
     (0x006c_9a70, &[0x006c_ef10]),
     (0x006e_9c90, &[0x006e_9e20]),
-    (0x006c_9170, &[0x006e_8f40]),
+    (0x006c_9170, &[]),
     (0x006c_93f0, &[0x006a_1920]),
     // Batch 26a: each reaches the solution's virtual nodes through `006e78b0`, whose
     // translation calls `006e8f40` plainly.
@@ -19176,13 +19176,7 @@ fn pb_update() {
         pb26_search(e, 1);
         let count = case.word(2);
         e.register_double(0x008b_6800, move |_, _| ret(count));
-        for addr in [
-            0x006d_d0d0,
-            0x006f_5060,
-            0x004f_f7e0,
-            0x006c_f000,
-            0x006c_f120,
-        ] {
+        for addr in [0x006d_d0d0, 0x004f_f7e0] {
             e.register(addr, |_, _| Ret::default());
         }
         // The virtual nodes' buffer: the element accessor `006e8f40` runs for real (the
