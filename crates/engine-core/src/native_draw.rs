@@ -1,11 +1,12 @@
 //! The world draw recorded natively (`measure\dx9-removal` DESIGN.md B.1-B.6 and B.10, stage 1, PR
 //! 1.1): the switch and the sections.
 //!
-//! `NV_NATIVE_DRAW` (read once, [`wanted`]): on unless `0`, `off`, `false` or `no` in any case
-//! ([`OFF_WORDS`]; on by default since 2026-12-01, DESIGN F PR 1.3: the game draws without
-//! Direct3D 9 wherever wgpu alone draws;
-//! `NV_NATIVE_DRAW=0` keeps the old way). Not part of any preset: the vanilla preset and the
-//! scripted, recorded and measured runs keep it, as they keep the renderer they name (only wgpu
+//! `NV_NATIVE_DRAW` (read once, [`wanted`]): off unless `1`, `on`, `true` or `yes` in any case
+//! ([`ON_WORDS`]; on by default from 2026-12-01, DESIGN F PR 1.3, until 2026-12-05: off again for
+//! the final release because its stutter was never settled, HANDOVER.md section 4;
+//! `NV_NATIVE_DRAW=1` draws without Direct3D 9 wherever wgpu alone draws). Not part of any preset:
+//! the vanilla preset and the scripted, recorded and measured runs keep it, as they keep the
+//! renderer they name (only wgpu
 //! drawing alone takes it, so a run without `NV_D3D9=wgpu` is unchanged). With it each of the world
 //! draw's two halves (`draw_thread`'s `call_first` and `call_second`) is a native section. Inside
 //! one, the game's state
@@ -450,7 +451,7 @@ pub fn resources_for_tests(on: Option<bool>) {
 }
 
 /// Whether this run makes the game's shaders, vertex declarations and vertex and index buffers
-/// natively ([`Resources`]): `NV_NATIVE_DRAW` wants it ([`wanted`], on unless turned off), the
+/// natively ([`Resources`]): `NV_NATIVE_DRAW` wants it ([`wanted`], off unless turned on), the
 /// kept draw records are off, the drawing thread is off and the platform layer agrees
 /// ([`Resources::on`]: wgpu alone draws). Asked at each creation: the game's shader package at
 /// start, a declaration when a geometry's layout changes, and the geometry manager's buffers
@@ -913,16 +914,17 @@ pub fn parse(word: Option<&str>) -> bool {
         .is_some_and(|word| ON_WORDS.iter().any(|on| word.eq_ignore_ascii_case(on)))
 }
 
-/// The words that turn `NV_NATIVE_DRAW_CHECK` and `NV_NATIVE_DRAW_STATS` on, in any case ([`parse`];
-/// the twin of [`OFF_WORDS`]).
+/// The words that turn `NV_NATIVE_DRAW`, `NV_NATIVE_TEXTURES`, `NV_NATIVE_DRAW_CHECK` and
+/// `NV_NATIVE_DRAW_STATS` on, in any case ([`parse`]; the twin of [`OFF_WORDS`]).
 pub const ON_WORDS: [&str; 4] = ["1", "on", "true", "yes"];
 
-/// The words that turn `NV_NATIVE_DRAW` off, in any case (REVIEW-1336 nit 2: `OFF`, `False` or `no`
-/// left it on before).
+/// The words that turned `NV_NATIVE_DRAW` off while it was on by default ([`parse_wanted`], in any
+/// case; REVIEW-1336 nit 2: `OFF`, `False` or `no` left it on before).
 pub const OFF_WORDS: [&str; 4] = ["0", "off", "false", "no"];
 
-/// `NV_NATIVE_DRAW`: on unless one of [`OFF_WORDS`] in any case, spaces around it trimmed (unset: on,
-/// DESIGN F PR 1.3).
+/// On unless one of [`OFF_WORDS`] in any case, spaces around it trimmed (unset: on): how [`wanted`]
+/// read `NV_NATIVE_DRAW` from DESIGN F PR 1.3 until 2026-12-05. To turn native drawing on by
+/// default again, have [`wanted`] call this instead of [`parse`].
 pub fn parse_wanted(word: Option<&str>) -> bool {
     let Some(word) = word.map(str::trim) else {
         return true;
@@ -945,17 +947,17 @@ pub fn wanted_for_tests(on: Option<bool>) {
     WANTED_FOR_TESTS.with(|w| w.set(on));
 }
 
-/// Whether the run wants native sections and resources (`NV_NATIVE_DRAW`, read once): on unless
-/// `NV_NATIVE_DRAW` is one of [`OFF_WORDS`] ([`parse_wanted`]). Where they are taken is the platform
-/// layer's to say (wgpu alone drawing, the stream not recorded) and the drawing thread's and the kept
-/// draw records' (never with either).
+/// Whether the run wants native sections and resources (`NV_NATIVE_DRAW`, read once): off unless
+/// `NV_NATIVE_DRAW` is one of [`ON_WORDS`] ([`parse`]; off by default since 2026-12-05). Where they
+/// are taken is the platform layer's to say (wgpu alone drawing, the stream not recorded) and the
+/// drawing thread's and the kept draw records' (never with either).
 pub fn wanted() -> bool {
     #[cfg(any(test, feature = "test-support"))]
     if let Some(on) = WANTED_FOR_TESTS.with(Cell::get) {
         return on;
     }
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| parse_wanted(std::env::var("NV_NATIVE_DRAW").ok().as_deref()))
+    *ON.get_or_init(|| parse(std::env::var("NV_NATIVE_DRAW").ok().as_deref()))
 }
 
 /// Whether a section has ever opened in this process: the device functions' first test, a plain
@@ -1218,8 +1220,8 @@ pub mod testing {
         direct: NONE,
         check: NONE,
         resources: Resources {
-            // Only on a thread that turned it on ([`native_on`]): with `NV_NATIVE_DRAW` on by
-            // default, another test of the same process (the first install wins) keeps the old way.
+            // Only on a thread that turned it on ([`native_on`]): whatever `NV_NATIVE_DRAW` says,
+            // another test of the same process (the first install wins) keeps the old way.
             on: |_| RESOURCES_FOR_TESTS.with(Cell::get) == 2,
             create_shader: |e, device, pixel, function, out| {
                 let o = object(e, out);
@@ -1493,7 +1495,7 @@ mod tests {
         for off in ["", "2", "no", "false", "onward", "yess", "OFF"] {
             assert!(!parse(Some(off)), "{off}");
         }
-        // NV_NATIVE_DRAW: on unless turned off (DESIGN F PR 1.3).
+        // parse_wanted: on unless turned off (NV_NATIVE_DRAW from DESIGN F PR 1.3 to 2026-12-05).
         assert!(parse_wanted(None));
         assert!(parse_wanted(Some("1")));
         assert!(parse_wanted(Some(" on ")));
@@ -1515,8 +1517,8 @@ mod tests {
         static CLOSED: Cell<u32> = const { Cell::new(0) };
         /// The stand-in layer refuses every section on this thread: on every thread but one whose
         /// test made its engine with [`engine`], so another module's test whose halves or passes reach
-        /// these hooks (the process's first install wins) opens none with `NV_NATIVE_DRAW` on by
-        /// default.
+        /// these hooks (the process's first install wins) opens none whatever `NV_NATIVE_DRAW`
+        /// says.
         static REFUSE: Cell<bool> = const { Cell::new(true) };
     }
 

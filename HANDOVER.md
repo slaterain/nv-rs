@@ -10,10 +10,11 @@ part of the work stands and what comes next, so that anyone can pick up an area.
 The whole game runs on its translated code: all 47,770 functions of `FalloutNV.exe` 1.4.0.525 are
 translated into Rust, and 5,106 of them also have a native Rust rewrite (42,664 left, in 628
 batches, none finished yet; `cargo run -p nvinspect --bin native-batches -- summary` on main
-`ceda8be8c`). Release 1.0.1 is out for Windows, Linux and macOS. Bug fixes are on by default (the
+`ceda8be8c`). Releases for Windows, Linux and macOS are on the
+[Releases page](https://github.com/slaterain/nv-rs/releases). Bug fixes are on by default (the
 "fixes" preset); the "vanilla" preset is the original. The game draws with wgpu (Vulkan, Direct3D 12
-or Metal), and most of its drawing now reaches the renderer without going through the modelled
-Direct3D 9 device (section 4). xNVSE, JIP LN NVSE and UI Organizer are built in.
+or Metal) through a modelled Direct3D 9 device; native drawing, which skips that device, is built
+but off by default (section 4). xNVSE, JIP LN NVSE and UI Organizer are built in.
 
 ## 2. Build, test and run
 
@@ -30,9 +31,9 @@ Direct3D 9 device (section 4). xNVSE, JIP LN NVSE and UI Organizer are built in.
 What those pages don't say yet:
 
 - **Finding which part broke something.** Turn parts off one at a time: `NV_TYPED=off` (no native
-  code: the translation runs everywhere), `NV_TYPED=<family>:off` (one native family),
-  `NV_NATIVE_DRAW=0` (drawing through the modelled Direct3D 9 device, as before section 4's work)
-  and `NV_PRESET=vanilla` (no fixes). If the bug goes away, it is in that part.
+  code: the translation runs everywhere), `NV_TYPED=<family>:off` (one native family) and
+  `NV_PRESET=vanilla` (no fixes). If you turned native drawing on (section 4), leave
+  `NV_NATIVE_DRAW` unset again. If the bug goes away, it is in that part.
 
 ## 3. Native code
 
@@ -127,8 +128,9 @@ runtime (#1361), SpeedTreeRT (#1368).
 
 The game's drawing code still calls a modelled Direct3D 9 device, which turns each call into wgpu
 work on the render side. Stage by stage, those calls are replaced by "native" ones that go straight
-to the renderer. Native drawing is on by default (`NV_NATIVE_DRAW`, on unless `0`, `off`, `false`
-or `no`; since #1336) whenever wgpu alone draws, the drawing stream isn't being recorded
+to the renderer. Native drawing is off by default: it was on from #1336 until the final release,
+which turned it off because the stutter question below was never settled. With `NV_NATIVE_DRAW=1`
+it takes effect whenever wgpu alone draws, the drawing stream isn't being recorded
 (`NV_D3D9_RECORD`) and the experimental world-draw thread (`NV_DRAW_THREAD`, `bWorldDrawThread`,
 off in every preset) is off. The launcher's "Drawing thread" row (`bRenderThread`) is another
 thread and doesn't affect it. `NV_NATIVE_DRAW_CHECK=1` stops a run at any use of the old
@@ -138,16 +140,16 @@ Done: stage 0, one executor for every draw (#1245, #1259); stage 1, the world dr
 #1268, #1272, #1273, #1276); stage 2, shadows, water, first person and the extra scenes (#1278,
 #1282, #1286); stage 3, image space, 3D menus, the interface, loading screens and movies (#1290,
 #1297); stage 4's shaders and vertex declarations (#1303), vertex and index buffers (#1319) and
-textures (#1371; made natively only with `NV_NATIVE_TEXTURES=1`, off by default until the
-stutter question below is settled). Comments in the drawing code cite sections of a design note
-("DESIGN F", "B.10") that was never added to the repository; the descriptions of the pull
-requests above hold what each stage built.
+textures (#1371; made natively only with both `NV_NATIVE_DRAW=1` and `NV_NATIVE_TEXTURES=1`,
+off by default until the stutter question below is settled). Comments in the drawing code cite
+sections of a design note ("DESIGN F", "B.10") that was never added to the repository; the
+descriptions of the pull requests above hold what each stage built.
 
 What is left, in order, one small pull request each:
 
-1. **Textures on by default** (after PR 4.3, #1371, which merged with them off): settle the
-   stutter question below with a quiet A/B and stepped picture runs, then turn them on in a small
-   pull request.
+1. **Native drawing and textures on by default**: settle the stutter question below with a quiet
+   A/B and stepped picture runs, then turn native drawing back on, and textures after it, each in a
+   small pull request.
 2. **Render targets and depth surfaces** (PR 4.4): rendered textures, `CreateRenderTarget`,
    `CreateDepthStencilSurface`, `StretchRect`, `ColorFill`, `UpdateTexture`,
    `GetRenderTargetData`, and the read-backs (save-game screenshots, the local map, JIP's minimap).
@@ -173,26 +175,27 @@ three things per kind (the native object answers as the device's own; the old in
 without the check the run goes on).
 
 **The open stutter question.** In an A/B on a busy machine, both runs with everything native
-(textures included) stuttered more in Doc Mitchell's house than both runs with `NV_NATIVE_DRAW=0`
+(textures included) stuttered more in Doc Mitchell's house than both runs with native drawing off
 (83 and 141 hitches against 9 and 1), although typical frames matched. The hitch lines named no
 texture creation, lock wait or shader compile; whole stages ran long. Texture creations are not
 timed, so they are not ruled out. To settle it:
 
 - time texture creations in the hitch log;
 - on an otherwise idle machine, load the same save in Doc Mitchell's house and walk the same path
-  out to the Goodsprings street, three runs each with textures off, with `NV_NATIVE_TEXTURES=1`,
-  and with `NV_NATIVE_DRAW=0`, interleaved. Compare the `hitch:` lines in the game log (or
-  `hitches.txt` in an F12 report) for the time in Doc's house, by the cause each names, and check
-  that each textures-on run printed its `NV_NATIVE_TEXTURES (on)` line;
+  out to the Goodsprings street, three runs each with `NV_NATIVE_DRAW=1`, with `NV_NATIVE_DRAW=1`
+  and `NV_NATIVE_TEXTURES=1`, and with neither (the default), interleaved. Compare the `hitch:`
+  lines in the game log (or `hitches.txt` in an F12 report) for the time in Doc's house, by the
+  cause each names, and check that each textures-on run printed its `NV_NATIVE_TEXTURES (on)` line;
 - compare pictures too: load the save and leave the controls alone, so every run shows the same
   view at the same frame numbers. Use stepped threads (`bSteppedThreads=1`) with `NV_SHOT=<folder>`
   and the same `NV_SHOT_LIST` frame numbers in each run, off against on, with an off-against-off
   control.
   `NV_NATIVE_DRAW_CHECK`'s "0 differed" count covers draws, not texture contents.
 
-If native textures stutter no more than the old way, turn them on by default in a small pull
-request (engine-core `native_draw::textures_wanted`: `parse_wanted` instead of `parse`; update
-engine-platform's `the_default_draws_natively_where_wgpu_alone_draws`).
+If native drawing stutters no more than the old way, turn it on by default in a small pull request
+(engine-core `native_draw::wanted`: `parse_wanted` instead of `parse`; update engine-platform's
+`native_drawing_is_off_by_default_and_follows_its_switch`), then textures the same way
+(`native_draw::textures_wanted`).
 
 ## 5. Fixes and crashes
 
@@ -224,16 +227,14 @@ systems were planned as their own pull requests on this row; none is open yet. A
 - #1283: Quit hangs on Linux. Not reproduced on main (Linux under WSL, software Vulkan, with and
   without sound); the reporter's scripted runs fit the game's confirmation boxes. Their first case
   (the pause menu's Quit after several minutes outdoors, Tale of Two Wastelands, NVIDIA under
-  Wayland, release 1.0.1) is untested. No one from the project has replied on the issue yet. What
-  would help most is that run's log and a backtrace of the stopped process
+  Wayland, release 1.0.1) is untested. The reply on the issue asks the reporter to try it with the
+  next release; what would help most is that run's log and a backtrace of the stopped process
   (`gdb -p <pid> -batch -ex 'thread apply all bt 40'`). While looking into it, the Credits screen
   once crashed in a race, fixed by #1366, and once hung inside the software Vulkan driver itself
   (lavapipe), with no lock of nv-rs's involved; that hang was not chased.
 - #1115: the game doesn't start for one player since 1.0 (the pre-release works for them). Their
   logs are attached and not yet answered; one shows wgpu drawing with Microsoft Basic Render
   Driver (no graphics card driver in use).
-- #1117: stopped after the opening film with `bHavokDebug=1` in Fallout.ini; fixed in 1.0.1 and
-  the reporter confirmed, so it can be closed.
 - Not crashes: #376 (GOG's older build 12010 is refused; the current GOG build works since #764),
   #402 (frame rate drops after alt-tab), #318 (OBS Game Capture glitches in borderless
   fullscreen).

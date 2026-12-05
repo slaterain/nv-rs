@@ -944,7 +944,7 @@ pub(super) fn native_counts(e: &mut Engine) -> &mut NativeCounts {
 pub(super) fn first_native(r: &Resources) {
     if r.native.made == [0; NATIVE_KINDS] {
         eprintln!(
-            "NV_NATIVE_DRAW (on unless 0, off, false or no): the game's shaders, vertex declarations, vertex and index buffers are made for the renderer directly (no Direct3D 9 device call; their old interface traps)"
+            "NV_NATIVE_DRAW (on): the game's shaders, vertex declarations, vertex and index buffers are made for the renderer directly (no Direct3D 9 device call; their old interface traps)"
         );
     }
 }

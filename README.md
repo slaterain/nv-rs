@@ -96,8 +96,8 @@ the original's own code and recordings of the original game. Judge it by how it 
   point your agent at them), say in an issue what you'd like to work on, then open a small pull
   request.
 - **Chat** on the project's [Discord](https://discord.gg/pn5kjZJJxx).
-- **Support** the project on [Ko-fi](https://ko-fi.com/slater41n). It pays for the AI time the
-  work runs on. It's a voluntary gift: it buys nothing and promises no release date.
+- **Support** the project on [Ko-fi](https://ko-fi.com/slater41n). It's a voluntary gift: it buys
+  nothing and promises no release date.
 - **Build from source:** with Rust installed (the version is pinned in `rust-toolchain.toml`),
   `cargo build --release -p nv-viewer`; [Build and run](CONTRIBUTING.md#build-and-run) says how to
   start it.
