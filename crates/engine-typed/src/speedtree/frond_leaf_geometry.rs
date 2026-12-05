@@ -7,7 +7,7 @@
 //! word copies preserve their bits. Catch-and-rethrow and destructor-only exception frames
 //! follow ADR-0013 and are not modelled.
 
-use super::{branch, FAMILY};
+use super::{branch, spline, FAMILY};
 use crate::{crt, forms, image, scene};
 use engine_core::ptr::Ptr;
 use engine_core::x87::{
@@ -86,7 +86,6 @@ const STRING_NPOS: u32 = 0x0101_73f0;
 /// `thiscall`); `operator delete` of the word at `this` (`00b39460`).
 const VERTEX_VECTOR_BUY: u32 = 0x00b1_eb00;
 const VERTEX_VECTOR_TIDY: u32 = 0x00b1_e970;
-const PROXY_RELEASE: u32 = 0x00b3_9460;
 /// Whether two checked iterators differ (`00b16830`, `thiscall`: this and the other iterator,
 /// both addresses of a proxy and a position).
 const ITERATORS_DIFFER: u32 = 0x00b1_6830;
@@ -760,7 +759,11 @@ pub fn assign_guides(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
                 let mut element = e.mem.u32(t + 0x0C);
                 while element != last {
                     e.call(VERTEX_VECTOR_TIDY, &args![element]);
-                    e.call(PROXY_RELEASE, &args![element]);
+                    typed_call!(
+                        FAMILY,
+                        0x00b3_9460,
+                        spline::fn_00b39460(e, Ptr::new(element))
+                    );
 
                     element = element.wrapping_add(0x38);
                 }
