@@ -123,7 +123,7 @@ a fault is planted.
 **Contributors' native pull requests** waiting for review: pathfinding (#1271, #1306 to #1317,
 #1324, #1326, #1327, #1346, #1352, and the draft #1359 gathering 18 of them), Havok and the C
 runtime (#1361). SpeedTreeRT's first half is in (#1368); its second half, `speedtree-007`, is
-claimed under the same claim (#1328).
+claimed in #1328.
 
 ## 4. Renderer: taking Direct3D 9 out
 
@@ -273,10 +273,11 @@ small; none changes what a player sees.
 - #1369, `crates/engine-core/src/typed/diff.rs`: under `allow_nan_payloads`, words such as
   0x7fffffff (`i32::MAX`) still read as NaNs and hide the word below, in memory and call arguments
   as well as behind a stack word.
-- #1375, the same file: no test pins the 0xffff0000 boundary, and the doc of `allow_nan_payloads`
-  doesn't say that words from 0xffff0000 up compare as plain integers.
+- #1375, the same file: no test pins the 0xffff0000 boundary, and the doc of
+  `allow_nan_payloads` still says an integer that looks like a NaN is let through, which no longer
+  holds from 0xffff0000 up.
 - #1368, `crates/engine/tests/typed_speedtree_rt1.rs`: the `construct_instance` and `compute`
-  tests leave some copied fields zero, so those copies are not pinned.
+  tests leave some copied or read fields zero, so those fields are not pinned.
 - #1039, `crates/host/src/crash_fixes/mod.rs`: says each part is reached "on every path", but four
   direct calls remain, on paths that don't need their part.
 - #1039, `crates/nv-launcher/src/settings.rs`: `pending_line`'s comment says a row with no line
