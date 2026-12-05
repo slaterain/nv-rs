@@ -37,6 +37,7 @@ pub static FIXES: &[Fix] = &[
     crate::uncap::GRAB_FIX,
     crate::phys_blend::FIX,
     crate::mod_fit_worn::FIX,
+    crate::fader_cover::FIX,
     crate::topic_index::FIX,
     KEEP_COSAVE_PLUGINS,
     JIP_INSTALLED,
