@@ -32,8 +32,8 @@ What those pages don't say yet:
 
 - **Finding which part broke something.** Turn parts off one at a time: `NV_TYPED=off` (no native
   code: the translation runs everywhere), `NV_TYPED=<family>:off` (one native family) and
-  `NV_PRESET=vanilla` (no fixes), and native drawing if you turned it on (`NV_NATIVE_DRAW=1`,
-  section 4). If the bug goes away, it is in that part.
+  `NV_PRESET=vanilla` (no fixes). If you turned native drawing on (section 4), leave
+  `NV_NATIVE_DRAW` unset again. If the bug goes away, it is in that part.
 
 ## 3. Native code
 
@@ -140,10 +140,10 @@ Done: stage 0, one executor for every draw (#1245, #1259); stage 1, the world dr
 #1268, #1272, #1273, #1276); stage 2, shadows, water, first person and the extra scenes (#1278,
 #1282, #1286); stage 3, image space, 3D menus, the interface, loading screens and movies (#1290,
 #1297); stage 4's shaders and vertex declarations (#1303), vertex and index buffers (#1319) and
-textures (#1371; made natively only with `NV_NATIVE_TEXTURES=1`, off by default until the
-stutter question below is settled). Comments in the drawing code cite sections of a design note
-("DESIGN F", "B.10") that was never added to the repository; the descriptions of the pull
-requests above hold what each stage built.
+textures (#1371; made natively only with both `NV_NATIVE_DRAW=1` and `NV_NATIVE_TEXTURES=1`,
+off by default until the stutter question below is settled). Comments in the drawing code cite
+sections of a design note ("DESIGN F", "B.10") that was never added to the repository; the
+descriptions of the pull requests above hold what each stage built.
 
 What is left, in order, one small pull request each:
 

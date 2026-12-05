@@ -451,7 +451,7 @@ pub fn resources_for_tests(on: Option<bool>) {
 }
 
 /// Whether this run makes the game's shaders, vertex declarations and vertex and index buffers
-/// natively ([`Resources`]): `NV_NATIVE_DRAW` wants it ([`wanted`], on unless turned off), the
+/// natively ([`Resources`]): `NV_NATIVE_DRAW` wants it ([`wanted`], off unless turned on), the
 /// kept draw records are off, the drawing thread is off and the platform layer agrees
 /// ([`Resources::on`]: wgpu alone draws). Asked at each creation: the game's shader package at
 /// start, a declaration when a geometry's layout changes, and the geometry manager's buffers
