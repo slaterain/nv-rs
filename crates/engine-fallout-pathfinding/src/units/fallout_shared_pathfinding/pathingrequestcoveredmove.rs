@@ -217,7 +217,7 @@ pub fn pathing_request_covered_move_scalar_deleting_destructor(
     this: Ptr<PathingRequestCoveredMove>,
     flags: u32,
 ) -> Ptr<PathingRequestCoveredMove> {
-    pathing_request_covered_move_destructor(e, this);
+    e.call(0x006e_4bf0, &args![this]);
     if flags & 1 != 0 {
         e.call(DEALLOCATE, &args![this, 0x10cu32]);
     }
@@ -246,7 +246,7 @@ pub fn pathing_request_covered_move_destructor(
     }
     let search_info = e.get(this, PathingRequestCoveredMove::pCombatCoverSearchInfo);
     if !search_info.is_null() {
-        fn_006e4cd0(e, search_info, 1);
+        e.call(0x006e_4cd0, &args![search_info, 1u32]);
     }
     e.call(TARGET_ARRAY_DESTRUCTOR, &args![t + TARGET_LOCATIONS]);
     e.call(
@@ -261,7 +261,7 @@ pub fn pathing_request_covered_move_destructor(
 /// destructor runs on `pCombatCoverSearchInfo`: [`fn_006e4d00`], then
 /// `operator delete` when bit 0 of `flags` is set. Returns `this`. `RET 4`.
 pub fn fn_006e4cd0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_006e4d00(e, this);
+    e.call(0x006e_4d00, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -291,7 +291,7 @@ pub fn pathing_request_covered_move_pathing_request_covered_move_ov2(
 ) -> Ptr<PathingRequestCoveredMove> {
     e.call(PATHING_REQUEST_COPY_CONSTRUCTOR, &args![this, source]);
     construct_members(e, this.addr());
-    pathing_request_covered_move_copy_to(e, source, this);
+    e.call(0x006e_4dd0, &args![source, this]);
     this
 }
 
@@ -315,7 +315,7 @@ pub fn pathing_request_covered_move_copy_to(
     let speed = x87_quiet_bits(e.mem.u32(t + ATTACKER_SPEED));
     e.call(SET_ATTACKER_SPEED, &args![dest, speed]);
     let height = x87_quiet_bits(e.mem.u32(t + ATTACKER_HEIGHT));
-    fn_006e4ef0(e, dest, f32::from_bits(height));
+    e.call(0x006e_4ef0, &args![dest, f32::from_bits(height).to_bits()]);
     let sneak_height = x87_quiet_bits(e.mem.u32(t + ATTACKER_SNEAK_HEIGHT));
     e.call(SET_ATTACKER_SNEAK_HEIGHT, &args![dest, sneak_height]);
     let health = x87_quiet_bits(e.mem.u32(t + ATTACKER_HEALTH));
@@ -324,15 +324,18 @@ pub fn pathing_request_covered_move_copy_to(
     e.call(SET_LOCATION_INDEX, &args![dest, index]);
     e.call(SET_COVER_LOCATION, &args![dest, t + COVER_LOCATION]);
     if e.mem.u8(t + HAS_TARGET_LOCATION) != 0 {
-        fn_006e4f10(e, dest, Ptr::new(t + TARGET_LOCATION));
+        e.call(0x006e_4f10, &args![dest, t + TARGET_LOCATION]);
     } else {
-        fn_006e4f50(e, dest);
+        e.call(0x006e_4f50, &args![dest]);
     }
     let finished = e.mem.u8(t + FINISHED) as u32;
     e.call(SET_FINISHED, &args![dest, finished]);
-    let unreachable = fn_006e4f90(e, dest);
-    bs_simple_array_unsigned_int_copy_to(e, Ptr::new(t + UNREACHABLE_COVER_LOCATIONS), unreachable);
-    let targets = fn_006e4fb0(e, dest);
+    let unreachable = e.call(0x006e_4f90, &args![dest]).u32();
+    e.call(
+        0x006e_5330,
+        &args![t + UNREACHABLE_COVER_LOCATIONS, unreachable],
+    );
+    let targets = e.call(0x006e_4fb0, &args![dest]).u32();
     e.call(POINT_ARRAY_COPY_TO, &args![t + TARGET_LOCATIONS, targets]);
 }
 

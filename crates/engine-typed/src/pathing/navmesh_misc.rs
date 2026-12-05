@@ -3,14 +3,9 @@
 //! constructor, and the small edge-record pack and key compare.
 
 use super::layout::{NavMesh, NavMeshGrid};
-use super::{search, FAMILY};
+use super::FAMILY;
 use engine_core::ptr::Ptr;
-use engine_core::{args, typed_call, Engine};
-
-/// Callees.
-const GRID_FORWARDED: u32 = 0x0069_d4b0;
-const COPY_20: u32 = 0x0069_6ca0;
-const MAP_LOOKUP: u32 = 0x0069_afb0;
+use engine_core::{typed_call, Engine};
 
 // Typed from 00696a10
 /// `NavMeshGrid` method (`thiscall(grid, min, max)`): copies the bounds minimum to the three
@@ -29,9 +24,16 @@ pub fn grid_bounds_copy(e: &mut Engine, this: Ptr<NavMeshGrid>, min: Ptr, max: P
 // Typed from 00696c00
 /// Forwards three words to `0069d4b0` on the mesh's search grid (`thiscall(mesh, a, b, c)`).
 pub fn grid_forward(e: &mut Engine, this: Ptr<NavMesh>, first: u32, second: u32, third: u32) {
-    e.call(
-        GRID_FORWARDED,
-        &args![this.at(NavMesh::grid), first, second, third],
+    typed_call!(
+        FAMILY,
+        0x0069_d4b0,
+        super::element_array::grid_collect_triangles(
+            e,
+            this.at(NavMesh::grid),
+            Ptr::new(first),
+            second,
+            Ptr::new(third)
+        )
     );
 }
 
@@ -49,7 +51,11 @@ pub fn copy_assign_54(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
 /// Copy assignment of the 0x44-byte structure (`thiscall(this, other)`): `00696ca0` (the first
 /// 0x20 bytes), then the eight words at +0x20 and the word at +0x40. Returns `this`.
 pub fn copy_44(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
-    e.call(COPY_20, &args![this, other]);
+    typed_call!(
+        FAMILY,
+        0x0069_6ca0,
+        super::navmesh_util_grid::copy_20(e, this, other)
+    );
     for word in 0..8 {
         let value = e.mem.u32(other.addr() + 0x20 + 4 * word);
         e.mem.set_u32(this.addr() + 0x20 + 4 * word, value);
@@ -65,7 +71,11 @@ pub fn copy_44(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
 /// was found.
 pub fn obstacle_map_lookup(e: &mut Engine, this: Ptr, key: u16, out: Ptr) -> bool {
     let map = e.mem.u32(this.addr() + 0xe0);
-    e.call(MAP_LOOKUP, &args![map, key, out]).bool()
+    typed_call!(
+        FAMILY,
+        0x0069_afb0,
+        super::vertex_map::obstacle_map_get_at(e, Ptr::new(map), key, out)
+    )
 }
 
 // Typed from 0069a730
@@ -75,12 +85,12 @@ pub fn embedded_lists_new(e: &mut Engine, this: Ptr) -> Ptr {
     typed_call!(
         FAMILY,
         0x0069_b2c0,
-        search::edge_array_new(e, Ptr::new(this.addr() + 8))
+        super::search::edge_array_new(e, Ptr::new(this.addr() + 8))
     );
     typed_call!(
         FAMILY,
         0x0069_b2c0,
-        search::edge_array_new(e, Ptr::new(this.addr() + 0x18))
+        super::search::edge_array_new(e, Ptr::new(this.addr() + 0x18))
     );
     this
 }

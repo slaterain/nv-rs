@@ -354,7 +354,11 @@ pub fn fn_006e78b0(
     this: Ptr<PathingSolution>,
     index: u32,
 ) -> Ptr<VirtualPathingNode> {
-    fn_006e8f40(e, this.at(PathingSolution::VirtualPathingNodes), index)
+    e.call(
+        0x006e_8f40,
+        &args![this.at(PathingSolution::VirtualPathingNodes), index],
+    )
+    .ptr()
 }
 
 // Translated from 006e78d0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1161,7 +1165,7 @@ pub fn fn_006e8f60(
     this: Ptr<BSSimpleArray>,
     index: u32,
 ) -> Ptr<VirtualPathingNode> {
-    fn_006e8f40(e, this, index)
+    e.call(0x006e_8f40, &args![this, index]).ptr()
 }
 
 // Translated from 006e8f80 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1428,7 +1432,9 @@ pub fn fn_006e9410(e: &mut Engine, this: Ptr<BSSimpleArray>, other: Ptr<BSSimple
     while index < e.get(this, BSSimpleArray::iSize) {
         let buffer = e.get(this, BSSimpleArray::pBuffer);
         let from = index.wrapping_mul(VIRTUAL_NODE_SIZE).wrapping_add(buffer);
-        let to = fn_006e8f40(e, other, index);
+        let to = e
+            .call(0x006e_8f40, &args![other, index])
+            .ptr::<VirtualPathingNode>();
         fn_006e9530(e, to, Ptr::new(from));
         index += 1;
     }

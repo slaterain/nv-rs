@@ -1801,8 +1801,8 @@ pub fn path_manager_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -
 /// Returns a node to its free list and then releases the supplied list lock.
 pub fn fn_006ecb10(e: &mut Engine, this: Ptr, node: Ptr) {
     let item = e.mem.u32(node.addr());
-    fn_006ecce0(e, Ptr::<()>::new(item));
-    fn_006ecc70(e, this, node);
+    e.call(0x006e_cce0, &args![Ptr::<()>::new(item)]);
+    e.call(0x006e_cc70, &args![this, node]);
 }
 
 // Translated from 006ecb40 (decompiled, FalloutNV.exe 1.4.0.525)

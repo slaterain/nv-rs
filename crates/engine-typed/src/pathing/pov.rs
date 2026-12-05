@@ -3,7 +3,6 @@
 
 use super::layout::{Arc, EdgeLocation, EdgePair, MeshEdge, Point2, Sphere, Tangent};
 use super::navmesh::{barycentric, product_below_zero, product_not_above_zero, side};
-use super::point::{abs, add, length, length_squared, length_xy_squared, root, scaled, subtract};
 use super::{copy_point, double_global, float, get, real, FAMILY};
 use crate::culling::layout::NiPoint3;
 use crate::native::{float_precision, to_float, Real};
@@ -78,6 +77,8 @@ pub fn relative(
         let local = local.cast::<Point2>();
         e.set(local, Point2::x, x);
         e.set(local, Point2::y, y);
+        // The translation's `fn_00698620` plain-calls the copy `fn_006985f0`, so a plain Rust
+        // call here too.
         typed_call!(FAMILY, 0x0069_85f0, copy_pair(e, out, local));
     });
     out
@@ -149,6 +150,17 @@ pub fn arc_contains(e: &mut Engine, this: Ptr<Arc>, direction: Ptr<Point2>) -> b
 /// A sphere's constructor (`thiscall(sphere, centre, radius)`): the centre copied as words, the
 /// radius (through the x87 stack in the exe) copied.
 pub fn sphere_new(
+    e: &mut Engine,
+    this: Ptr<Sphere>,
+    center: Ptr<NiPoint3>,
+    radius: f32,
+) -> Ptr<Sphere> {
+    sphere_new_plain(e, this, center, radius)
+}
+
+/// [`sphere_new`] without its registration: the callers whose translation reaches it as a
+/// plain Rust call use this, so the call log matches.
+pub(crate) fn sphere_new_plain(
     e: &mut Engine,
     this: Ptr<Sphere>,
     center: Ptr<NiPoint3>,
@@ -253,6 +265,18 @@ fn copy_edge_fields(e: &mut Engine, this: Ptr<MeshEdge>, other: Ptr<MeshEdge>) {
 /// A mesh edge's assignment (`thiscall(this, other)`).
 pub fn mesh_edge_copy(e: &mut Engine, this: Ptr<MeshEdge>, other: Ptr<MeshEdge>) -> Ptr<MeshEdge> {
     copy_edge_fields(e, this, other);
+    this
+}
+
+/// `006240d0` (`thiscall`): run on both halves by [`queue_pair_new`].
+const HALF_CONSTRUCT: u32 = 0x0062_40d0;
+
+// Typed from 006bc8b0
+/// Runs `006240d0` on `this` and on `this + 0xc` (a queue-pair constructor; `thiscall`, plain
+/// `RET`); returns `this`.
+pub fn queue_pair_new(e: &mut Engine, this: Ptr) -> Ptr {
+    e.call(HALF_CONSTRUCT, &args![this]);
+    e.call(HALF_CONSTRUCT, &args![this.addr() + 0xc]);
     this
 }
 
@@ -378,8 +402,16 @@ pub fn distance_to_segment(
         let slot = |i: u32| locals.byte_add(i * 0xc).cast::<NiPoint3>();
         let (segment, offset, other, product, sum, last) =
             (slot(0), slot(1), slot(2), slot(3), slot(4), slot(5));
-        typed_call!(FAMILY, 0x0043_9ef0, subtract(e, end, segment, start));
-        typed_call!(FAMILY, 0x0043_9ef0, subtract(e, point, offset, start));
+        typed_call!(
+            FAMILY,
+            0x0043_9ef0,
+            super::point::subtract(e, end, segment, start)
+        );
+        typed_call!(
+            FAMILY,
+            0x0043_9ef0,
+            super::point::subtract(e, point, offset, start)
+        );
         let t = dot(e, offset, segment);
         let set_inside = |e: &mut Engine, v: u8| {
             if !inside.is_null() {
@@ -389,22 +421,38 @@ pub fn distance_to_segment(
         // FLDZ; FCOMP t; TEST AH,1: to the start when t is not above zero (a NaN goes on).
         if t <= 0.0 {
             set_inside(e, 0);
-            let d = typed_call!(FAMILY, 0x0043_9ef0, subtract(e, point, other, start));
-            return typed_call!(FAMILY, 0x0045_7990, length(e, d));
+            let d = typed_call!(
+                FAMILY,
+                0x0043_9ef0,
+                super::point::subtract(e, point, other, start)
+            );
+            return typed_call!(FAMILY, 0x0045_7990, super::point::length(e, d));
         }
         let squared = dot(e, segment, segment);
         if t >= squared {
             set_inside(e, 0);
-            let d = typed_call!(FAMILY, 0x0043_9ef0, subtract(e, point, other, end));
-            return typed_call!(FAMILY, 0x0045_7990, length(e, d));
+            let d = typed_call!(
+                FAMILY,
+                0x0043_9ef0,
+                super::point::subtract(e, point, other, end)
+            );
+            return typed_call!(FAMILY, 0x0045_7990, super::point::length(e, d));
         }
         // One operation on two floats: plain `f32`.
         let fraction = t / squared;
-        let s = typed_call!(FAMILY, 0x004a_3760, scaled(e, product, fraction, segment));
-        typed_call!(FAMILY, 0x0043_9e90, add(e, start, sum, s));
+        let s = typed_call!(
+            FAMILY,
+            0x004a_3760,
+            super::point::scaled(e, product, fraction, segment)
+        );
+        typed_call!(FAMILY, 0x0043_9e90, super::point::add(e, start, sum, s));
         set_inside(e, 1);
-        let d = typed_call!(FAMILY, 0x0043_9ef0, subtract(e, point, last, sum));
-        typed_call!(FAMILY, 0x0045_7990, length(e, d))
+        let d = typed_call!(
+            FAMILY,
+            0x0043_9ef0,
+            super::point::subtract(e, point, last, sum)
+        );
+        typed_call!(FAMILY, 0x0045_7990, super::point::length(e, d))
     })
 }
 
@@ -449,9 +497,17 @@ pub fn intersection(
     let t = crossing_fraction(cd_a, cd_b);
     e.with_stack(0x24, |e, locals| {
         let slot = |i: u32| locals.byte_add(i * 0xc).cast::<NiPoint3>();
-        let diff = typed_call!(FAMILY, 0x0043_9ef0, subtract(e, b, slot(0), a));
-        let s = typed_call!(FAMILY, 0x004a_3760, scaled(e, slot(1), t, diff));
-        let r = typed_call!(FAMILY, 0x0043_9e90, add(e, a, slot(2), s));
+        let diff = typed_call!(
+            FAMILY,
+            0x0043_9ef0,
+            super::point::subtract(e, b, slot(0), a)
+        );
+        let s = typed_call!(
+            FAMILY,
+            0x004a_3760,
+            super::point::scaled(e, slot(1), t, diff)
+        );
+        let r = typed_call!(FAMILY, 0x0043_9e90, super::point::add(e, a, slot(2), s));
         copy_point(e, r, out);
     });
     true
@@ -483,7 +539,7 @@ pub fn crossing(
     } else {
         to_float(f64::from(s1) + f64::from(s3) - f64::from(s4))
     };
-    let a = typed_call!(FAMILY, 0x0040_8840, abs(e, s2));
+    let a = typed_call!(FAMILY, 0x0040_8840, super::point::abs(e, s2));
     // FCOMP m64; TEST AH,5: measured again when below 0.001.
     if f64::from(a) < double_global(e, NEAR_ZERO) {
         s2 = side(e, q3, q4, q2);
@@ -550,8 +606,16 @@ pub fn segment_within(
         let slot = |i: u32| locals.byte_add(i * 0xc).cast::<NiPoint3>();
         let (segment, offset, nearest, product, sum, difference) =
             (slot(0), slot(1), slot(2), slot(3), slot(4), slot(5));
-        typed_call!(FAMILY, 0x0043_9ef0, subtract(e, b, segment, a));
-        typed_call!(FAMILY, 0x0043_9ef0, subtract(e, center, offset, a));
+        typed_call!(
+            FAMILY,
+            0x0043_9ef0,
+            super::point::subtract(e, b, segment, a)
+        );
+        typed_call!(
+            FAMILY,
+            0x0043_9ef0,
+            super::point::subtract(e, center, offset, a)
+        );
         return_this(e, nearest.cast());
         let t = dot(e, segment, offset);
         // FCOMP 0.0; TEST AH,0x41; JP: `a` when t is not above zero (a NaN goes on).
@@ -563,17 +627,21 @@ pub fn segment_within(
                 copy_point(e, b, nearest);
             } else {
                 let fraction = t / squared;
-                let s = typed_call!(FAMILY, 0x004a_3760, scaled(e, product, fraction, segment));
-                let p = typed_call!(FAMILY, 0x0043_9e90, add(e, a, sum, s));
+                let s = typed_call!(
+                    FAMILY,
+                    0x004a_3760,
+                    super::point::scaled(e, product, fraction, segment)
+                );
+                let p = typed_call!(FAMILY, 0x0043_9e90, super::point::add(e, a, sum, s));
                 copy_point(e, p, nearest);
             }
         }
         let d = typed_call!(
             FAMILY,
             0x0043_9ef0,
-            subtract(e, center, difference, nearest)
+            super::point::subtract(e, center, difference, nearest)
         );
-        let squared = typed_call!(FAMILY, 0x004a_7290, length_squared(e, d));
+        let squared = typed_call!(FAMILY, 0x004a_7290, super::point::length_squared(e, d));
         // FLD radius; FMUL radius; FCOMP squared; TEST AH,0x41: the product above the squared
         // distance, the product unstored: a float on the main thread, exact in a double on the others.
         if float_precision() {
@@ -618,7 +686,7 @@ pub fn sphere_tangents(
         typed_call!(
             FAMILY,
             0x0043_9ef0,
-            subtract(e, second.at(Sphere::center), diff, first.at(Sphere::center))
+            super::point::subtract(e, second.at(Sphere::center), diff, first.at(Sphere::center))
         );
         let mut r1 = e.get(first, Sphere::radius);
         let mut r2 = e.get(second, Sphere::radius);
@@ -634,7 +702,11 @@ pub fn sphere_tangents(
             let r = e.get(first, Sphere::radius);
             e.call(POINT_DIVIDE, &args![diff, r]);
         }
-        let squared = typed_call!(FAMILY, 0x0059_5c80, length_xy_squared(e, diff));
+        let squared = typed_call!(
+            FAMILY,
+            0x0059_5c80,
+            super::point::length_xy_squared(e, diff)
+        );
         if squared == 0.0 {
             e.mem.set_u32(out.addr(), 0);
             return 0;
@@ -651,7 +723,7 @@ pub fn sphere_tangents(
             }
             let inv = 1.0 / squared;
             let rest = squared - k2;
-            let w = typed_call!(FAMILY, 0x0040_19b0, root(e, rest));
+            let w = typed_call!(FAMILY, 0x0040_19b0, super::point::root(e, rest));
             let entry = list.index(count, 0x14);
             // The outer tangent's side is 0 for side 0; the inner one's the other way round.
             let flag = u32::from((which != 0) == outer);
@@ -683,4 +755,50 @@ pub fn sphere_tangents(
         e.mem.set_u32(out.addr(), count);
         count
     })
+}
+
+/// `NavMeshPOVSearch`'s vtable (`0106b39c`, RTTI `.?AVNavMeshPOVSearch@@`).
+const VTABLE_NAV_MESH_POV_SEARCH: u32 = 0x0106_b39c;
+/// The constructors `pov_search_new` runs: the base part (`006a1500`), the members at `+0x2058`
+/// (`006a14b0`), `+0x2068` (`006a16d0`), two pathing locations at `+0x2088` and `+0x20b0`
+/// (`006dcbb0`), `+0x20d8` (`006a1860`) and `+0x20e8` (`006a18b0`).
+const BASE_CTOR: u32 = 0x006a_1500;
+const MEMBER_2058_CTOR: u32 = 0x006a_14b0;
+const MEMBER_2068_CTOR: u32 = 0x006a_16d0;
+const MEMBER_20D8_CTOR: u32 = 0x006a_1860;
+const MEMBER_20E8_CTOR: u32 = 0x006a_18b0;
+
+// Typed from 0069e090
+/// Whether the reference at `this` is set (`thiscall`, plain `RET`): false when the word at `+0`
+/// is 0 or the 16-bit index at `+4` is 0xFFFF, true otherwise.
+pub fn ref_is_set(e: &mut Engine, this: Ptr) -> bool {
+    if e.mem.u32(this.addr()) == 0 {
+        return false;
+    }
+    e.mem.u16(this.addr() + 4) != 0xffff
+}
+
+// Typed from 0069e110
+/// Constructs a `NavMeshPOVSearch` at `this` (`thiscall`, plain `RET`): the base part (`006a1500`),
+/// then the vtable, then the members at `+0x2058`, `+0x2068`, `+0x2088`, `+0x20b0` (two
+/// `PathingLocation`s), `+0x20d8` and `+0x20e8`, in that order. Returns `this`.
+pub fn pov_search_new(e: &mut Engine, this: Ptr) -> Ptr {
+    let base = this.addr();
+    e.call(BASE_CTOR, &args![this]);
+    e.mem.set_u32(base, VTABLE_NAV_MESH_POV_SEARCH);
+    e.call(MEMBER_2058_CTOR, &args![base + 0x2058]);
+    e.call(MEMBER_2068_CTOR, &args![base + 0x2068]);
+    typed_call!(
+        FAMILY,
+        0x006d_cbb0,
+        super::location::new(e, this.byte_add(0x2088).cast())
+    );
+    typed_call!(
+        FAMILY,
+        0x006d_cbb0,
+        super::location::new(e, this.byte_add(0x20b0).cast())
+    );
+    e.call(MEMBER_20D8_CTOR, &args![base + 0x20d8]);
+    e.call(MEMBER_20E8_CTOR, &args![base + 0x20e8]);
+    this
 }

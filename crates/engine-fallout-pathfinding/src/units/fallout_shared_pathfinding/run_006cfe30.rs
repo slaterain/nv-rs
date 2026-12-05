@@ -111,7 +111,7 @@ pub fn fn_006d0140(e: &mut Engine, this: Ptr, size: u32, used: u32) {
     }
     if used != 0 {
         let buffer = e.mem.u32(base + 4);
-        fn_006d00a0(e, this, buffer, used);
+        e.call(0x006d_00a0, &args![this, buffer, used]);
         e.mem.set_u32(base + 8, used);
     }
 }
@@ -139,7 +139,7 @@ fn set_size(
     stride: u32,
     empty: u32,
     grow: u32,
-    construct: fn(&mut Engine, Ptr, u32, u32),
+    construct: u32,
     destroy: u32,
 ) {
     let base = this.addr();
@@ -161,7 +161,7 @@ fn set_size(
             .u32(base + 8)
             .wrapping_mul(stride)
             .wrapping_add(e.mem.u32(base + 4));
-        construct(e, this, first, added);
+        e.call(construct, &args![this, first, added]);
         e.mem.set_u32(base + 8, size);
     } else if size < e.mem.u32(base + 8) {
         let removed = e.mem.u32(base + 8).wrapping_sub(size);
@@ -179,7 +179,7 @@ fn set_size(
             .u32(base + 8)
             .wrapping_mul(stride)
             .wrapping_add(e.mem.u32(base + 4));
-        construct(e, this, first, added);
+        e.call(construct, &args![this, first, added]);
         e.mem.set_u32(base + 8, size);
     }
 }
@@ -202,14 +202,9 @@ pub fn fn_006cff60(e: &mut Engine, this: Ptr, size: u32, shrink: u8) {
         0x28,
         EMPTY_006AC010,
         GROW_005EFA80,
-        fn_006d00a0,
+        0x006d_00a0,
         DESTROY_RANGE_006AC070,
     );
-}
-
-/// `006d05e0` by address, as [`set_size`] calls a constructor.
-fn construct_range_006d05e0(e: &mut Engine, this: Ptr, first: u32, count: u32) {
-    e.call(CONSTRUCT_RANGE_006D05E0, &args![this, first, count]);
 }
 
 // Translated from 006d01d0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -226,7 +221,7 @@ pub fn fn_006d01d0(e: &mut Engine, this: Ptr, size: u32, shrink: u8) {
         0x18,
         EMPTY_008454F0,
         GROW_006D0680,
-        construct_range_006d05e0,
+        CONSTRUCT_RANGE_006D05E0,
         VISIT_RANGE_0072BA80,
     );
 }

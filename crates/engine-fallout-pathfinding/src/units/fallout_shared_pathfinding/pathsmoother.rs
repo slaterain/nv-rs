@@ -106,7 +106,7 @@ fn release_elements(e: &mut Engine, base: u32, array: u32, destroy: bool) {
                 leaf::array_element(e, base + array, index)
             );
             let element = e.mem.u32(slot);
-            fn_006ed4e0(e, Ptr::new(element), 0);
+            e.call(0x006e_d4e0, &args![element, 0u32]);
         }
         let slot = typed_call!(
             leaf::FAMILY,
@@ -264,7 +264,7 @@ pub fn fn_006f2d20(e: &mut Engine, this: Ptr, item: Ptr) -> u32 {
 /// the vtable `0106d878`, the thread's scrap heap at `+0x10`, then
 /// `006f3320(0, 0)`. Returns `this`.
 pub fn fn_006f2d80(e: &mut Engine, this: Ptr) -> Ptr {
-    fn_006f31c0(e, this);
+    e.call(0x006f_31c0, &args![this]);
     e.mem.set_u32(this.addr(), SCRAP_ARRAY_VTABLE_0106D878);
     let manager = e.call(MEMORY_MANAGER, &[]).u32();
     let heap = e.call(GET_THREAD_SCRAP_HEAP, &args![manager]).u32();
@@ -282,7 +282,7 @@ pub fn fn_006f2d80(e: &mut Engine, this: Ptr) -> Ptr {
 pub fn fn_006f2e40(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(this.addr(), SCRAP_ARRAY_VTABLE_0106D878);
     e.call(ARRAY_RELEASE_008454F0, &args![this, 1u32]);
-    fn_006f2e00(e, this);
+    e.call(0x006f_2e00, &args![this]);
 }
 
 // Translated from 006f2ea0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -413,7 +413,9 @@ pub fn bs_simple_array_avoid_node_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    scalar_delete(e, this, flags, |e| fn_006f2e00(e, this))
+    scalar_delete(e, this, flags, |e| {
+        e.call(0x006f_2e00, &args![this]);
+    })
 }
 
 // Translated from 006f30b0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -425,7 +427,9 @@ pub fn bs_scrap_array_avoid_node_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    scalar_delete(e, this, flags, |e| fn_006f2e40(e, this))
+    scalar_delete(e, this, flags, |e| {
+        e.call(0x006f_2e40, &args![this]);
+    })
 }
 
 // Translated from 006f31c0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -589,6 +593,7 @@ mod array_destructor_tests {
         assert_eq!(
             log,
             vec![
+                (0x006f_2e00, vec![this]),
                 (ARRAY_RELEASE_008454F0, vec![this, 1]),
                 (FREE_BLOCK, vec![this])
             ]
@@ -599,7 +604,9 @@ mod array_destructor_tests {
         assert_eq!(
             log,
             vec![
+                (0x006f_2e40, vec![this]),
                 (ARRAY_RELEASE_008454F0, vec![this, 1]),
+                (0x006f_2e00, vec![this]),
                 (ARRAY_RELEASE_008454F0, vec![this, 1]),
             ]
         );
@@ -694,6 +701,7 @@ mod array_destructor_tests {
         assert_eq!(
             log,
             vec![
+                (0x006f_31c0, vec![this]),
                 (ARRAY_INIT_006F3320, vec![this, 0, 0]),
                 (MEMORY_MANAGER, vec![]),
                 (GET_THREAD_SCRAP_HEAP, vec![0x6600]),
@@ -769,12 +777,14 @@ mod array_destructor_tests {
         assert_eq!(
             calls,
             vec![
+                (0x006e_d4e0, vec![element(0x40), 0]),
                 (DESTRUCT_006ED510, vec![element(0x40)]),
                 (SCRAP_HEAP_DEALLOCATE, vec![heap, element(0x40)]),
                 (ARRAY_CHECK_0076B610, vec![this + 0x54]),
                 (MOVE_ITEMS_009A4320, vec![this + 0x54, 0, 1]),
                 (ARRAY_CHECK_0076B610, vec![this + 0x54]),
                 (MOVE_ITEMS_009A4320, vec![this + 0x54, 0, 1]),
+                (0x006e_d4e0, vec![element(0x54), 0]),
                 (DESTRUCT_006ED510, vec![element(0x54)]),
                 (SCRAP_HEAP_DEALLOCATE, vec![heap, element(0x54)]),
                 (ARRAY_RELEASE_008454F0, vec![this + 0x40, 1]),

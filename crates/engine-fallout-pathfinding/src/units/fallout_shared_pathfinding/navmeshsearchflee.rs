@@ -228,18 +228,18 @@ pub fn nav_mesh_search_flee_build_node_path(
             );
         }
         let start = start_node.addr();
-        let mesh = Ptr::new(e.mem.u32(start));
+        let mesh = Ptr::<()>::new(e.mem.u32(start));
         let triangle = e.mem.u16(start.wrapping_add(4));
-        let key = fn_006a94f0(e, this.cast(), mesh, triangle);
+        let key = e.call(0x006a_94f0, &args![this, mesh, triangle]).u32();
         let node = e
             .call(ADD_START_NODE, &args![this, key, start_node, 0.0f32])
             .u32();
-        nav_mesh_search_flee_set_node_data(e, this, Ptr::new(node), mesh, triangle);
-        let destination = fn_006a9540(e, request);
-        if !fn_006a9520(e, destination) {
+        e.call(0x006a_9580, &args![this, node, mesh, triangle]);
+        let destination = e.call(0x006a_9540, &args![request]).ptr::<()>();
+        if !e.call(0x006a_9520, &args![destination]).bool() {
             e.set(this, NavMeshSearchFlee::bFavorGoingTowardsGoal, true);
             let current = e.get(this, NavMeshSearchFlee::pCurrentRequest);
-            let destination = fn_006a9540(e, current);
+            let destination = e.call(0x006a_9540, &args![current]).ptr::<()>();
             let position = e.call(LOCATION_POSITION, &args![destination, goal]).u32();
             copy_words(e, t.wrapping_add(GOAL_LOCATION), position, 3);
         }
@@ -495,7 +495,7 @@ fn expand_edge(
         let weight = e.global::<f64>(GOAL_WEIGHT);
         total = (f64::from(distance) * weight + f64::from(total)) as f32;
     }
-    let key = fn_006a94f0(e, this.cast(), Ptr::new(mesh), triangle as u16);
+    let key = e.call(0x006a_94f0, &args![this, mesh, triangle]).u32();
     let status = e
         .call(
             GET_OR_CREATE_NODE,
@@ -503,8 +503,8 @@ fn expand_edge(
         )
         .i32();
     if status == 0 {
-        let new_node = Ptr::new(e.mem.u32(l.new_node));
-        nav_mesh_search_flee_set_node_data(e, this, new_node, Ptr::new(mesh), triangle as u16);
+        let new_node = e.mem.u32(l.new_node);
+        e.call(0x006a_9580, &args![this, new_node, mesh, triangle]);
     } else if status != 1 {
         return;
     }
@@ -602,7 +602,7 @@ pub fn nav_mesh_search_flee_is_goal_node(
     node: Ptr<AStarNodeNavMeshSearch>,
 ) -> bool {
     let request = e.get(this, NavMeshSearchFlee::pCurrentRequest);
-    let destination = fn_006a9540(e, request);
+    let destination = e.call(0x006a_9540, &args![request]).ptr::<()>();
     e.with_stack(0x48, |e, stack| {
         let s = stack.addr();
         let holder = s;

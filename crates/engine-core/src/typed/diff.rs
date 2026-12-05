@@ -885,6 +885,11 @@ impl Diff {
             }
             registered.push((*addr, now));
         }
+        // The per-call memory hash rehashes only the pages written since the last call: every
+        // page tracked, so a page mapped later is too (its mapping marks it).
+        if let Some(track) = e.mem.enable_track() {
+            track.set_tracked(0, u32::MAX, true);
+        }
         match branch {
             Branch::Translation => {
                 if let Some(f) = self.translation {
@@ -924,6 +929,7 @@ impl Diff {
                 next_local: 0,
                 tolerant: self.tolerance().is_some(),
                 first: None,
+                memory: None,
                 harness_panicked: false,
             })
         });
@@ -1103,6 +1109,80 @@ struct Recording {
     /// Whether the harness's own code panicked at a call ([`seen_call`]): the run raises that
     /// again instead of taking it for the guest's stop.
     harness_panicked: bool,
+    /// The per-call memory hash of the runs without a float tolerance
+    /// ([`Recording::memory_digest`]), once the first call made it.
+    memory: Option<MemoryDigest>,
+}
+
+/// The running memory hash of a run: the XOR of every mapped page's hash (its number and the hash
+/// of its bytes as they compare), updated from the pages the store track says were written since
+/// the last call instead of hashing the whole memory at every one. Equal memories give equal
+/// digests; a page is hashed with its number, so a page moved or a run of bytes changed anywhere
+/// shows.
+struct MemoryDigest {
+    digest: u64,
+    /// Each hashed page's contribution, to take it out when the page changes.
+    pages: std::collections::HashMap<u32, u64>,
+}
+
+impl Recording {
+    /// The memory hash at this call: [`memory_hash`] at the first one, then a running digest
+    /// updated from the pages the store track says were written since (the side's engine tracks
+    /// every page, [`Diff::side`]). Equal memories give equal digests; a page's hash takes its
+    /// number, so a page moved or bytes changed anywhere show.
+    fn memory_digest(&mut self, e: &Engine, stack: Option<(u32, u32)>, loose: bool) -> u64 {
+        let nan_payloads = self.nan_payloads;
+        let page_hash = |page: u32| -> u64 {
+            let bytes = comparable_page(page, &e.mem.page_bytes(page), stack, nan_payloads, loose);
+            hash_page(page, &bytes)
+        };
+        let on_stack = |a: u32| stack.is_some_and(|(lo, hi)| (lo..hi).contains(&a));
+        let Some(track) = e.mem.track() else {
+            return memory_hash(e, stack, nan_payloads, loose);
+        };
+        match &mut self.memory {
+            None => {
+                let mut d = MemoryDigest {
+                    digest: 0,
+                    pages: std::collections::HashMap::new(),
+                };
+                for page in e.mem.mapped_pages() {
+                    if on_stack(page) && on_stack(page + 0xfff) {
+                        continue;
+                    }
+                    let h = page_hash(page);
+                    d.digest ^= h;
+                    d.pages.insert(page, h);
+                }
+                // What was written before this call is in the full hash just made.
+                track.take_dirty(|_| {});
+                let digest = d.digest;
+                self.memory = Some(d);
+                digest
+            }
+            Some(d) => {
+                let mut dirty = Vec::new();
+                track.take_dirty(|p| dirty.push(p));
+                for page in dirty {
+                    if on_stack(page) && on_stack(page + 0xfff) {
+                        continue;
+                    }
+                    if !e.mem.is_mapped(page) {
+                        if let Some(old) = d.pages.remove(&page) {
+                            d.digest ^= old;
+                        }
+                        continue;
+                    }
+                    let h = page_hash(page);
+                    if let Some(old) = d.pages.insert(page, h) {
+                        d.digest ^= old;
+                    }
+                    d.digest ^= h;
+                }
+                d.digest
+            }
+        }
+    }
 }
 
 /// What stands for an `f32` word in a call's words, behind a stack word and in the memory hash under
@@ -1379,10 +1459,7 @@ fn seen_call(e: &Engine, addr: u32, words: &[u32], recording: &mut Recording) ->
     let (memory, floats) = if tolerant {
         memory_floats(e, stack, loose, &mut recording.first)
     } else {
-        (
-            memory_hash(e, stack, recording.nan_payloads, loose),
-            Vec::new(),
-        )
+        (recording.memory_digest(e, stack, loose), Vec::new())
     };
     Seen {
         addr,
@@ -1602,6 +1679,16 @@ pub fn memory_differences_beside_stack(a: &Engine, b: &Engine, limit: usize) -> 
     out
 }
 
+/// Hash the address and contents as separate inputs. Using the address as the initial XOR seed
+/// lets a page starting with its own address cancel that seed before its contents are mixed.
+fn hash_page(page: u32, bytes: &[u8]) -> u64 {
+    use std::hash::{DefaultHasher, Hasher};
+    let mut hash = DefaultHasher::new();
+    hash.write_u32(page);
+    hash.write(bytes);
+    hash.finish()
+}
+
 fn memory_hash(e: &Engine, stack: Option<(u32, u32)>, nan_payloads: bool, loose: bool) -> u64 {
     let mut hash = 0;
     let on_stack = |a: u32| stack.is_some_and(|(lo, hi)| (lo..hi).contains(&a));
@@ -1610,7 +1697,7 @@ fn memory_hash(e: &Engine, stack: Option<(u32, u32)>, nan_payloads: bool, loose:
             continue;
         }
         let bytes = comparable_page(page, &e.mem.page_bytes(page), stack, nan_payloads, loose);
-        hash = hash_bytes(hash ^ u64::from(page), &bytes);
+        hash ^= hash_page(page, &bytes);
     }
     hash
 }
@@ -2582,6 +2669,46 @@ mod tests {
 
         let report = run(crate::entry!(0x0040_2000, one_too_many(Ptr, u32)));
         assert_eq!(report.found, 2, "{report}");
+    }
+
+    #[test]
+    fn matching_writes_to_self_pointing_pages_are_visible_at_a_call() {
+        const PAGES: [u32; 2] = [0x0300_0000, 0x0300_1000];
+        fn call_only(e: &mut Engine) {
+            e.call(CALLEE, &[]);
+        }
+        fn temporary_writes(e: &mut Engine) {
+            for page in PAGES {
+                e.mem.set_u32(page + 8, 1);
+            }
+            call_only(e);
+            for page in PAGES {
+                e.mem.set_u32(page + 8, 0);
+            }
+        }
+        let report = Diff::new(crate::entry!(0x0040_2000, temporary_writes()))
+            .translation(crate::entry!(0x0040_2000, call_only()).1)
+            .control_words(&[OTHER_THREADS])
+            .setup(|e, _| {
+                for page in PAGES {
+                    e.map(page, 0x1000);
+                    e.mem.set_u32(page, page);
+                }
+                e.register(CALLEE, |_, _| Ret::default());
+                vec![]
+            })
+            .run();
+        assert!(
+            report.first.iter().any(|d| matches!(
+                d.what,
+                Found::BeforeCall {
+                    addr: CALLEE,
+                    memory: true,
+                    ..
+                }
+            )),
+            "{report}"
+        );
     }
 
     /// Outgoing calls: the wrong word, the wrong order, one missing, one extra.

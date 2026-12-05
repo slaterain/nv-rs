@@ -39,7 +39,8 @@ pub fn fn_006ac010(e: &mut Engine, this: Ptr<BSSimpleArray>, free_buffer: u8) {
         return;
     }
     let size = e.get(this, BSSimpleArray::iSize);
-    fn_006ac070(e, this, buffer, size);
+    // Called by address so a native version registered at `006ac070` runs.
+    e.call(0x006a_c070, &args![this, buffer, size]);
     if free_buffer != 0 {
         e.call(ARRAY_FREE_BUFFER, &args![this]);
         e.set(this, BSSimpleArray::pBuffer, 0);
@@ -55,7 +56,8 @@ pub fn fn_006ac010(e: &mut Engine, this: Ptr<BSSimpleArray>, free_buffer: u8) {
 pub fn fn_006ac070(e: &mut Engine, _this: Ptr<BSSimpleArray>, elements: u32, count: u32) {
     for index in 0..count {
         let slot = elements.wrapping_add(index.wrapping_mul(ELEMENT_SIZE));
-        fn_006ac0b0(e, Ptr::new(slot), 0);
+        // Called by address so a native version registered at `006ac0b0` runs.
+        e.call(0x006a_c0b0, &args![slot, 0]);
     }
 }
 
@@ -139,7 +141,10 @@ mod tests {
             calls(&e),
             vec![
                 (0x006ac010, vec![this.addr(), 0]),
+                (0x006ac070, vec![this.addr(), 0x4000, 2]),
+                (0x006ac0b0, vec![0x4000, 0]),
                 (ELEMENT_DESTRUCT, vec![0x4000]),
+                (0x006ac0b0, vec![0x4028, 0]),
                 (ELEMENT_DESTRUCT, vec![0x4028]),
             ]
         );
@@ -154,7 +159,7 @@ mod tests {
         let this = array(&mut e, 0x4000, 1, 8);
         e.call_log = Some(vec![]);
         e.call(0x006ac010, &args![this, 1u8]);
-        assert_eq!(calls(&e)[2], (ARRAY_FREE_BUFFER, vec![this.addr()]));
+        assert_eq!(calls(&e)[4], (ARRAY_FREE_BUFFER, vec![this.addr()]));
         assert_eq!(e.get(this, BSSimpleArray::pBuffer), 0);
         assert_eq!(e.get(this, BSSimpleArray::iReservedSize), 0);
         let empty = array(&mut e, 0, 4, 0);
@@ -171,8 +176,8 @@ mod tests {
         e.call_log = Some(vec![]);
         e.call(0x006ac070, &args![0u32, 0x4000u32, 3u32]);
         let log = calls(&e);
-        assert_eq!(log.len(), 4);
-        assert_eq!(log[3], (ELEMENT_DESTRUCT, vec![0x4000 + 2 * 0x28]));
+        assert_eq!(log.len(), 7);
+        assert_eq!(log[6], (ELEMENT_DESTRUCT, vec![0x4000 + 2 * 0x28]));
     }
 
     #[test]

@@ -37,7 +37,7 @@ pub fn fn_006dbde0(e: &mut Engine, this: Ptr<BSSimpleArray>, free_buffer: u8) {
         return;
     }
     let size = e.get(this, BSSimpleArray::iSize);
-    fn_006dbee0(e, this, buffer, size);
+    e.call(0x006d_bee0, &args![this, buffer, size]);
     if free_buffer != 0 {
         e.call(ARRAY_FREE_BUFFER, &args![this]);
         e.set(this, BSSimpleArray::pBuffer, 0);
@@ -138,7 +138,7 @@ pub fn fn_006dbfc0(e: &mut Engine, this: Ptr<BSSimpleArray>, capacity: u32, kept
     } else {
         let new_buffer = e.vcall(this.addr(), 4, &args![capacity]).u32();
         let buffer = e.get(this, BSSimpleArray::pBuffer);
-        fn_006dbf20(e, this, new_buffer, buffer, kept);
+        e.call(0x006d_bf20, &args![this, new_buffer, buffer, kept]);
         e.call(ARRAY_FREE_BUFFER, &args![this]);
         e.set(this, BSSimpleArray::pBuffer, new_buffer);
     }
@@ -209,6 +209,7 @@ mod tests {
             calls(&e),
             vec![
                 (0x006dbde0, vec![this.addr(), 0]),
+                (0x006d_bee0, vec![this.addr(), 0x4000, 2]),
                 (ELEMENT_DESTROY, vec![0x4000, 0]),
                 (ELEMENT_DESTROY, vec![0x4054, 0]),
             ]
@@ -226,8 +227,9 @@ mod tests {
         e.call_log = Some(vec![]);
         e.call(0x006dbde0, &args![this, 1u8]);
         let log = calls(&e);
-        assert_eq!(log[1], (ELEMENT_DESTROY, vec![0x4000, 0]));
-        assert_eq!(log[2], (ARRAY_FREE_BUFFER, vec![this.addr()]));
+        assert_eq!(log[1], (0x006d_bee0, vec![this.addr(), 0x4000, 1]));
+        assert_eq!(log[2], (ELEMENT_DESTROY, vec![0x4000, 0]));
+        assert_eq!(log[3], (ARRAY_FREE_BUFFER, vec![this.addr()]));
         assert_eq!(e.get(this, BSSimpleArray::pBuffer), 0);
         assert_eq!(e.get(this, BSSimpleArray::iReservedSize), 0);
         assert_eq!(e.get(this, BSSimpleArray::iSize), 0);
@@ -329,9 +331,10 @@ mod tests {
         e.call(0x006dbfc0, &args![this, 16u32, 3u32]);
         let log = calls(&e);
         assert_eq!(log[1], (ALLOCATE, vec![this.addr(), 16]));
-        assert_eq!(log[2], (MEMORY_MOVE, vec![0x50a8, 0x40a8, 0x54]));
-        assert_eq!(log[4], (MEMORY_MOVE, vec![0x5000, 0x4000, 0x54]));
-        assert_eq!(log[5], (ARRAY_FREE_BUFFER, vec![this.addr()]));
+        assert_eq!(log[2], (0x006d_bf20, vec![this.addr(), 0x5000, 0x4000, 3]));
+        assert_eq!(log[3], (MEMORY_MOVE, vec![0x50a8, 0x40a8, 0x54]));
+        assert_eq!(log[5], (MEMORY_MOVE, vec![0x5000, 0x4000, 0x54]));
+        assert_eq!(log[6], (ARRAY_FREE_BUFFER, vec![this.addr()]));
         assert_eq!(e.get(this, BSSimpleArray::pBuffer), 0x5000);
     }
 }

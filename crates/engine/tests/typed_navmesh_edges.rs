@@ -579,8 +579,12 @@ impl Common for Diff {
                 0x0069_a700,
             ])
             // The pathing family's root, absolute value and edge vertices call these by address; their
-            // translations plainly.
-            .translation_calls_plainly(&[0x0040_19d0, 0x0040_8860, 0x0068_efd0])
+            // translations plainly. The vertex key hash `0069b640` too: the hash index `0069b620`
+            // (now native) `typed_call!`s it where its translation calls it plainly.
+            .translation_calls_plainly(&[0x0040_19d0, 0x0040_8860, 0x0068_efd0, 0x0069_b640])
+            // The vertex map base's `00403d30` memset typed_call (crt family) goes by address: this
+            // file's `stand_ins` stands the runtime's square root in, so the crt family stays off.
+            .goes_by_address(&[0x0040_3d30])
             // Pass 3's two locals: the planar difference and the chosen vertex.
             .local_at(0x0058_9850, 0, 12)
             .local_at(0x0069_1820, 1, 2)
@@ -597,6 +601,8 @@ fn rebuild_edge_pairs() {
         navmesh_edges::rebuild_edge_pairs(Ptr<_>)
     ))
     .common()
+    // The reallocate double in `stand_ins` sits on this extra_data member: by address.
+    .goes_by_address(&[0x0042_f5d0])
     .inputs(&[Input::Of(&MESHES)])
     .setup(|e, case: &Case| {
         stand_ins(e);

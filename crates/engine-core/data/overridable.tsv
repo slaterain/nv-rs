@@ -68,7 +68,7 @@
 00646260	0	JIP
 00646360	0	JIP
 00646d00	0	JIP
-0068f320	1	ITR
+0068f320	0	ITR
 007006c0	1	nv-rs screen fades cover wide screens
 007052f0	0	xNVSE
 007308e0	1	nv-rs crash and leak fixes

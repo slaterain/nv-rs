@@ -209,7 +209,7 @@ pub fn fn_006d0680(e: &mut Engine, this: Ptr, capacity: u32, count: u32) {
     } else {
         let buffer = e.vcall(base, 4, &args![capacity]).u32();
         let old = e.mem.u32(base + 4);
-        fn_006d0730(e, this, buffer, old, count);
+        e.call(0x006d_0730, &args![this, buffer, old, count]);
         e.call(ARRAY_RELEASE_006A8500, &args![this]);
         e.mem.set_u32(base + 4, buffer);
     }

@@ -183,7 +183,7 @@ pub fn navmesh_search_sl_point_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    fn_006ac1b0(e, this);
+    e.call(0x006a_c1b0, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -650,14 +650,12 @@ pub fn navmesh_search_sl_point_is_goal_node(e: &mut Engine, this: Ptr, node: Ptr
         e.call(NODE_CENTER_006A6EB0, &args![node.addr() + 8, center]);
         let found = ebp - 0x58;
         typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, found));
-        if fn_006ac8b0(
-            e,
-            this,
-            Ptr::new(center),
-            Ptr::new(target),
-            e.mem.u32(ebp - 8),
-            Ptr::new(found),
-        ) {
+        if e.call(
+            0x006a_c8b0,
+            &args![this, center, target, e.mem.u32(ebp - 8), found],
+        )
+        .bool()
+        {
             copy_words(e, base + FOUND_POINT, found, 3);
             return true;
         }
@@ -763,14 +761,12 @@ pub fn navmesh_search_sl_point_is_goal_node(e: &mut Engine, this: Ptr, node: Ptr
                 .u32();
             copy_words(e, candidate, offset, 3);
             e.call(POINT3_ADD_0063C8A0, &args![candidate, first]);
-            if fn_006ac8b0(
-                e,
-                this,
-                Ptr::new(candidate),
-                Ptr::new(target),
-                e.mem.u32(ebp - 8),
-                Ptr::new(found),
-            ) {
+            if e.call(
+                0x006a_c8b0,
+                &args![this, candidate, target, e.mem.u32(ebp - 8), found],
+            )
+            .bool()
+            {
                 copy_words(e, base + FOUND_POINT, found, 3);
                 return true;
             }

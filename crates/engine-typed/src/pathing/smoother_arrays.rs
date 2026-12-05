@@ -3,7 +3,7 @@
 //! verts, the meshes).
 
 use super::layout::{EdgePair, SimpleArray};
-use super::{pov, search, smoother_pov, FAMILY};
+use super::FAMILY;
 use engine_core::ptr::Ptr;
 use engine_core::{args, typed_call, Engine};
 
@@ -34,7 +34,11 @@ fn construct_array(
             e.call(addr, &args![this, 0u32, 0u32]);
         }
         None => {
-            typed_call!(FAMILY, 0x006b_3eb0, search::init_vertices(e, this, 0, 0));
+            typed_call!(
+                FAMILY,
+                0x006b_3eb0,
+                super::search::init_vertices(e, this, 0, 0)
+            );
         }
     }
     this
@@ -75,18 +79,18 @@ pub fn link_array_append(e: &mut Engine, this: Ptr<SimpleArray>, link: Ptr) -> u
 /// Appends a copy of the `PathEdgeVert` at `vert` ([`search::next_slot`],
 /// [`search::construct_32s`], [`pov::edge_pair_copy`]); returns its index.
 pub fn vert_array_append(e: &mut Engine, this: Ptr<SimpleArray>, vert: Ptr) -> u32 {
-    let index: u32 = typed_call!(FAMILY, 0x006b_4060, search::next_slot(e, this));
+    let index: u32 = typed_call!(FAMILY, 0x006b_4060, super::search::next_slot(e, this));
     let slot = e.get(this, SimpleArray::data).wrapping_add(index << 5);
     typed_call!(
         FAMILY,
         0x006b_40f0,
-        search::construct_32s(e, this.cast(), slot, 1)
+        super::search::construct_32s(e, this.cast(), slot, 1)
     );
     let slot = e.get(this, SimpleArray::data).wrapping_add(index << 5);
     let _: Ptr<EdgePair> = typed_call!(
         FAMILY,
         0x006b_39a0,
-        pov::edge_pair_copy(e, Ptr::new(slot), vert.cast())
+        super::pov::edge_pair_copy(e, Ptr::new(slot), vert.cast())
     );
     index
 }
@@ -117,7 +121,11 @@ fn free_if_flagged(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// `BSSimpleArray<PathSmootherPOV*,1024>::`scalar deleting destructor'`: the destructor `006b35a0`,
 /// then frees the object when bit 0 of `flags` is set; returns `this`.
 pub fn pov_array_scalar_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    typed_call!(FAMILY, 0x006b_35a0, smoother_pov::pov_array_dtor(e, this));
+    typed_call!(
+        FAMILY,
+        0x006b_35a0,
+        super::smoother_pov::pov_array_dtor(e, this)
+    );
     free_if_flagged(e, this, flags)
 }
 
@@ -125,7 +133,11 @@ pub fn pov_array_scalar_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// `BSSimpleArray<PathSmootherPOVNode,1024>::`scalar deleting destructor'`: the destructor
 /// `006b35f0`, then frees the object when bit 0 of `flags` is set; returns `this`.
 pub fn node_array_scalar_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    typed_call!(FAMILY, 0x006b_35f0, smoother_pov::node_array_dtor(e, this));
+    typed_call!(
+        FAMILY,
+        0x006b_35f0,
+        super::smoother_pov::node_array_dtor(e, this)
+    );
     free_if_flagged(e, this, flags)
 }
 
@@ -133,6 +145,10 @@ pub fn node_array_scalar_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// `BSSimpleArray<PathSmootherPOVLink,1024>::`scalar deleting destructor'`: the destructor
 /// `006b3640`, then frees the object when bit 0 of `flags` is set; returns `this`.
 pub fn link_array_scalar_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    typed_call!(FAMILY, 0x006b_3640, smoother_pov::link_array_dtor(e, this));
+    typed_call!(
+        FAMILY,
+        0x006b_3640,
+        super::smoother_pov::link_array_dtor(e, this)
+    );
     free_if_flagged(e, this, flags)
 }
