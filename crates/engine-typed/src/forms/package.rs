@@ -977,17 +977,17 @@ pub fn copy(e: &mut Engine, this: u32, form: u32) {
 }
 
 /// Whether a part held at `mine` and `theirs` differs: `theirs` is there when `mine` isn't, else
-/// what `differs` says of the two.
+/// what `unlike` says of the two.
 fn part_differs(
     e: &mut Engine,
     mine: u32,
     theirs: u32,
-    differs: impl FnOnce(&mut Engine, u32, u32) -> bool,
+    unlike: impl FnOnce(&mut Engine, u32, u32) -> bool,
 ) -> bool {
     if mine == 0 {
         theirs != 0
     } else {
-        differs(e, mine, theirs)
+        unlike(e, mine, theirs)
     }
 }
 
@@ -1097,11 +1097,6 @@ pub fn compare(e: &mut Engine, this: u32, form: u32) -> bool {
     })
 }
 
-/// A location's type (`00678ca0`, its first byte, sign-extended).
-fn location_type(e: &Engine, location: u32) -> i32 {
-    i32::from(e.mem.i8(location))
-}
-
 // Typed from 006737a0
 /// Whether the package can run for `actor` as far as its linked reference goes: for the types 6
 /// and 0xd false only when the location is the linked reference (location type 6) and the actor
@@ -1110,12 +1105,14 @@ fn location_type(e: &Engine, location: u32) -> i32 {
 pub fn linked_reference_allows(e: &mut Engine, this: u32, actor: u32) -> bool {
     let needs_linked = match pack_type(e, this) {
         6 | 0xd => {
-            location_type(e, e.mem.u32(at(this, LOCATION))) == LOCATION_TYPE_LINKED_REFERENCE
+            package_place::location_type(e, e.mem.u32(at(this, LOCATION)))
+                == LOCATION_TYPE_LINKED_REFERENCE
         }
         0xc => {
             specific_flag(e, this, 0x40) || {
                 let location = e.mem.u32(at(this, LOCATION));
-                location != 0 && location_type(e, location) == LOCATION_TYPE_LINKED_REFERENCE
+                location != 0
+                    && package_place::location_type(e, location) == LOCATION_TYPE_LINKED_REFERENCE
             }
         }
         _ => false,
