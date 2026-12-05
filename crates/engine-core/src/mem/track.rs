@@ -33,7 +33,7 @@
 use super::{PAGES, PAGE_BITS};
 use std::sync::atomic::{
     AtomicU64, AtomicU8,
-    Ordering::{Acquire, Relaxed, Release},
+    Ordering::{AcqRel, Acquire, Relaxed, Release},
 };
 
 /// The pages tracked and the pages written since they were last taken.
@@ -42,6 +42,9 @@ pub struct Track {
     tracked: Box<[AtomicU8]>,
     /// One bit a page: written since [`Track::take_dirty`] last took it.
     dirty: Box<[AtomicU64]>,
+    /// One bit a word of `dirty`: that word may have a bit set, so a take reads only the words
+    /// named here instead of the whole of `dirty` (64x fewer reads per level).
+    summary: Box<[AtomicU64]>,
     /// One bit a page: an interlocked word was handed out there ([`Track::note_atomic`]); the next
     /// take marks the page dirty again.
     late: Box<[AtomicU64]>,
@@ -58,6 +61,9 @@ impl Track {
         Track {
             tracked: (0..=PAGES).map(|_| AtomicU8::new(0)).collect(),
             dirty: (0..PAGES.div_ceil(64)).map(|_| AtomicU64::new(0)).collect(),
+            summary: (0..PAGES.div_ceil(64).div_ceil(64))
+                .map(|_| AtomicU64::new(0))
+                .collect(),
             late: (0..PAGES.div_ceil(64)).map(|_| AtomicU64::new(0)).collect(),
         }
     }
@@ -124,26 +130,55 @@ impl Track {
     /// moment, and the write would never be seen.
     #[inline(always)]
     fn mark(&self, p: usize) {
-        self.dirty[p / 64].fetch_or(1u64 << (p % 64), Release);
+        let bit = 1u64 << (p % 64);
+        if self.dirty[p / 64].fetch_or(bit, Release) & bit == 0 {
+            self.note_summary(p / 64);
+        }
+    }
+
+    /// Sets `summary`'s bit for `dirty`'s word `w` (after that word's own bit).
+    #[inline(always)]
+    fn note_summary(&self, w: usize) {
+        self.summary[w / 64].fetch_or(1u64 << (w % 64), Release);
     }
 
     /// Hands every page written since the last call to `f` (lowest first) and clears its bit. A page
     /// with an interlocked word handed out since is handed over and marked dirty again for the next
     /// call ([`Track::note_atomic`]).
     pub fn take_dirty(&self, mut f: impl FnMut(u32)) {
-        for (i, (word, late)) in self.dirty.iter().zip(self.late.iter()).enumerate() {
-            if word.load(Relaxed) == 0 && late.load(Relaxed) == 0 {
+        for (i, summary) in self.summary.iter().enumerate() {
+            if summary.load(Relaxed) == 0 {
                 continue;
             }
-            let late_bits = late.swap(0, Acquire);
-            let mut bits = word.swap(0, Acquire) | late_bits;
-            if late_bits != 0 {
-                word.fetch_or(late_bits, Release);
+            let words = i * 64..((i + 1) * 64).min(self.dirty.len());
+            for w in words.clone() {
+                let word = &self.dirty[w];
+                let late = &self.late[w];
+                let late_bits = late.swap(0, Acquire);
+                let mut bits = word.swap(0, Acquire) | late_bits;
+                if late_bits != 0 {
+                    word.fetch_or(late_bits, Release);
+                }
+                while bits != 0 {
+                    let b = bits.trailing_zeros() as usize;
+                    bits &= bits - 1;
+                    f(((w * 64 + b) as u32) << PAGE_BITS);
+                }
             }
-            while bits != 0 {
-                let b = bits.trailing_zeros() as usize;
-                bits &= bits - 1;
-                f(((i * 64 + b) as u32) << PAGE_BITS);
+            // Clear the summary bit only when nothing under it is dirty. A mark that set a word
+            // after the swaps above re-sets the summary bit itself (`Track::mark`), and one that
+            // set it before is visible through the acquire load of the summary.
+            loop {
+                let cur = summary.load(Acquire);
+                if cur == 0 {
+                    break;
+                }
+                if words.clone().any(|w| self.dirty[w].load(Acquire) != 0) {
+                    break;
+                }
+                if summary.compare_exchange(cur, 0, AcqRel, Acquire).is_ok() {
+                    break;
+                }
             }
         }
     }

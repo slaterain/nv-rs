@@ -106,14 +106,21 @@ pub fn delete_extra_edge_info(e: &mut Engine, this: Ptr<NavMesh>, index: u16) {
                             super::triangle::clear_edge_info(e, tri, edge)
                         );
                     } else {
-                        let _: Ptr<_> = typed_call!(
+                        let tri: Ptr<_> = typed_call!(
                             FAMILY,
                             0x0055_8dd0,
                             super::navmesh::triangle_at(e, triangles, t)
                         );
+                        // The translation reads the link again here (`0068f2c0`): call it, so the
+                        // logs compare call for call.
+                        let moved: u16 = typed_call!(
+                            FAMILY,
+                            0x0068_f2c0,
+                            super::navmesh::link(e, tri, edge as i32)
+                        );
                         let size: u32 =
                             typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, infos));
-                        if slot as u32 == size {
+                        if moved as u32 == size {
                             let tri: Ptr<_> = typed_call!(
                                 FAMILY,
                                 0x0055_8dd0,

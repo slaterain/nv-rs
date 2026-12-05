@@ -1938,7 +1938,7 @@ pub fn fn_006cb950(e: &mut Engine, this: Ptr<PathBuilder>, first: u32, last: u32
         }
         if straight {
             let path = f.at(-0x94);
-            e.call(0x006cf180, &args![path]);
+            fn_006cf180(e, path);
             let node = virtual_node(e, sol, last);
             let goal = node_location(e, node);
             let node = virtual_node(e, sol, first);

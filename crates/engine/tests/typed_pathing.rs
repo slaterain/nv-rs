@@ -585,6 +585,16 @@ const HOLDER: [LocalAt; 6] = [
     (0x0042_fda0, 0, 4),
 ];
 
+/// [`HOLDER`] without the `0042fd70` entry, for a test that ignores that call (the typed
+/// `navmesh_ptr_null` inlines it).
+const WALK_HOLDER: [LocalAt; 5] = [
+    (0x0042_fdc0, 1, 4),
+    (0x0046_4ff0, 0, 4),
+    (0x0042_f4c0, 1, 4),
+    (0x0042_fa40, 0, 4),
+    (0x0042_fda0, 0, 4),
+];
+
 /// Stack locals the typed version places in other frames than the translation, by function under
 /// test: `(callee, word, size)`.
 /// `(callee, word, size)` of a `local_at`.
@@ -654,7 +664,10 @@ const LOCALS: &[(u32, &[LocalAt])] = &[
     (0x006d_7110, &HOLDER),
     (0x006d_7350, &HOLDER),
     (0x006d_7490, &HOLDER),
-    (0x006d_74c0, &HOLDER),
+    // `0042fd70`'s call is ignored, and the typed `navmesh_ptr_null` inlines it (`xt_navmesh_ptr_null`
+    // asserts that): naming its word would give the translation's holder an ordinal the typed run
+    // never assigns, shifting every later local's number.
+    (0x006d_74c0, &WALK_HOLDER),
     (0x0069_0860, &HOLDER),
     // `00693fe0`'s plain call to the now-native `006b6a00` reaches the holder chain through
     // `00690860`, whose locals land in the translation's other frame.
@@ -1049,7 +1062,13 @@ const PLAIN: &[(u32, &[u32])] = &[
     // The arc walk's translation reaches the rotation, the segment and arc helpers plainly.
     (
         0x006a_0c50,
-        &[0x006a_04e0, 0x006a_0e90, 0x006a_0e50, 0x006a_0480, 0x006a_0660],
+        &[
+            0x006a_04e0,
+            0x006a_0e90,
+            0x006a_0e50,
+            0x006a_0480,
+            0x006a_0660,
+        ],
     ),
     (
         0x006a_1180,
@@ -1069,6 +1088,8 @@ const PLAIN: &[(u32, &[u32])] = &[
     // one does too, so neither side's log filters it.
     (0x006b_40f0, &[]),
     (0x006b_77e0, &[0x006b_7850]),
+    // `check_map`'s translation reaches the info map's lookup by two words plainly.
+    (0x006b_6c60, &[0x006b_7850]),
     (0x006b_9b10, &[0x0040_19d0]),
     (0x006b_9e90, &[0x0040_8860]),
     (0x006b_b570, &[0x0040_19d0]),
@@ -4989,7 +5010,10 @@ fn location_new_in() {
         ))
         .common()
         .by(base)
-        .plain(0x006d_cf20)
+        // `006d_cf20`'s translation reaches `006d_cfe0` plainly (the chosen-by-position setter
+        // is a member of its own), but `00690830` by address, through `00690800`'s translation:
+        // it is not filtered from the typed side's calls.
+        .translation_calls_plainly(&[0x0040_19d0, 0x0040_8860, 0x006d_cfe0])
         .inputs(&inputs(&[&P3, &[Input::Flag]]))
         .setup(|e, case| {
             let w = world(e);
@@ -6914,7 +6938,14 @@ fn los_request(e: &mut Engine, data: u32, size: u32) -> u32 {
 /// The LOS request's foreign callees, stubbed; `00979260` reads the search radius and
 /// `01013d84` holds the constructor's ignore radius (500.0).
 fn los_request_stubs(e: &mut Engine) {
-    for a in [0x006e_2420, 0x006e_26a0, 0x006e_2620, 0x006e_2750, 0x006e_3230, 0x006e_34f0] {
+    for a in [
+        0x006e_2420,
+        0x006e_26a0,
+        0x006e_2620,
+        0x006e_2750,
+        0x006e_3230,
+        0x006e_34f0,
+    ] {
         e.register(a, |_, _| Ret::default());
     }
     los_request_external_stubs(e);
@@ -9857,17 +9888,13 @@ fn pathfind_compute_path() {
         let from = e.mem.alloc(0x28);
         let to = e.mem.alloc(0x28);
         let request = e.mem.alloc(0x120);
-        for callee in [0x005e_0510u32] {
-            e.register(callee, |e, a| {
-                for i in 0..4 {
-                    e.mem.set_u32(a[0] + 4 * i, 0);
-                }
-                ret(a[0])
-            });
-        }
-        for callee in [0x005e_0540u32] {
-            e.register(callee, |_, _| Ret::default());
-        }
+        e.register(0x005e_0510, |e, a| {
+            for i in 0..4 {
+                e.mem.set_u32(a[0] + 4 * i, 0);
+            }
+            ret(a[0])
+        });
+        e.register(0x005e_0540, |_, _| Ret::default());
         let which = case.word(0);
         e.register_double(0x006d_dc00, move |_, a| {
             ret(u32::from(
@@ -10265,7 +10292,19 @@ fn cover_location_array_set_reserved_size() {
         for off in (0..0x200).step_by(4) {
             e.mem.set_u32(buffer + off, 0x5a5a_0000 ^ off);
         }
-        vec![array(e, buffer, 3, 4), case.word(0)]
+        let array = array(e, buffer, 3, 4);
+        // The vtable's allocate slot as `stand_ins`'s, but clamped: it sizes the block as
+        // `count * 4`, which overflows for the `u32::MAX` capacity, and the exe's own
+        // `count * 0x54` wraps to an allocation no engine can serve either. Only the three
+        // kept entries are moved into it; the count still compares in the call's words.
+        let allocate = 0x00ff_4000;
+        e.register(allocate, |e, a| {
+            log(e, 4, a[1]);
+            ret(e.mem.alloc(a[1].max(1).saturating_mul(4).min(0x200)))
+        });
+        let vt = e.mem.u32(array);
+        e.mem.set_u32(vt + 4, allocate);
+        vec![array, case.word(0)]
     })
     .run()
     .assert_same();
@@ -12292,7 +12331,9 @@ fn obstacle_container_stubs(e: &mut Engine) {
         log(e, 0x73b0, a[0]);
         log(e, 0x73b0 + 1, a[1]);
         e.mem.set_u32(a[0], a[1]);
-        let entries = e.mem.alloc(a[1] * 8);
+        // A capacity near 2^31 (the wrap cases) would overflow the byte count; the entries the
+        // tests read are the first few, so cap the fixture allocation.
+        let entries = e.mem.alloc(a[1].saturating_mul(8).min(0x10000));
         e.mem.set_u32(a[0] + 8, entries);
         ret(a[0])
     });
@@ -13095,9 +13136,10 @@ fn obstacle_manager(e: &mut Engine, draw: u8) -> u32 {
 }
 
 /// An `ObstacleData` block: a rigid-body cell holding `0x5000 + index`, the active flag and
-/// `navmeshes` (0 to 2) recorded `NavMeshInfo`s (`0x6000 + 0x10 * index + k`). `Navmeshes` is the
-/// `BSSimpleArray<NavMeshInfo*>` embedded at +0x78 (vtable, data +0x7c, size +0x80, capacity
-/// +0x84), as both versions read it, so the loops over the record run.
+/// `navmeshes` (0 to 2) recorded `NavMeshInfo`s (`0x6000 + 0x10 * index + 2 * k`, even so the map
+/// stand-in, which answers "found" for an odd key, always misses and the task is constructed).
+/// `Navmeshes` is the `BSSimpleArray<NavMeshInfo*>` embedded at +0x78 (vtable, data +0x7c, size
+/// +0x80, capacity +0x84), as both versions read it, so the loops over the record run.
 fn obstacle_data_block(e: &mut Engine, index: u32, active: u8, navmeshes: u32) -> u32 {
     let o = e.mem.alloc(0x8c);
     let rb = e.mem.alloc(0x10);
@@ -13106,10 +13148,10 @@ fn obstacle_data_block(e: &mut Engine, index: u32, active: u8, navmeshes: u32) -
     e.mem.set_u8(o + 0x74, active);
     let data = e.mem.alloc(8);
     for k in 0..navmeshes {
-        // A real `NavMeshInfo` block whose first word is the id (`0x6000 + 0x10 * index + k`), as
-        // the task lookup reads it through the pointer.
+        // A real `NavMeshInfo` block whose first word is the id (`0x6000 + 0x10 * index + 2 * k`),
+        // as the task lookup reads it through the pointer.
         let info = e.mem.alloc(4);
-        e.mem.set_u32(info, 0x6000 + 0x10 * index + k);
+        e.mem.set_u32(info, 0x6000 + 0x10 * index + 2 * k);
         e.mem.set_u32(data + 4 * k, info);
     }
     let vt = vtable(e);
@@ -13236,6 +13278,11 @@ fn add_reference_obstacles() {
         e.mem.set_u32(OM_CELL_ACTIVE, case.word(1));
         e.mem.set_u32(OM_CELL_OVERLAP, case.word(2));
         let manager = obstacle_manager(e, case.word(3) as u8);
+        // The two maps the registration writes: `FormIDMap` and `RigidBodyToObstacleMap`.
+        om_map_at(e, manager + 0x1c);
+        om_map_at(e, manager + 0xe0);
+        // The add queue `queue_obstacle_add` pushes an active rigid body into.
+        queue_values_at(e, manager + 0x60, 0, 0);
         reference_obstacle_array(e, OM_CELL_PREPARED, [(1, 0), (0, 1)]);
         let reference = ops_reference(e);
         vec![manager, reference]
@@ -13252,6 +13299,12 @@ fn remove_reference_obstacles() {
     ))
     .common()
     .plain(0x006c_1590)
+    // The task constructor's translation calls the operations array's init plainly
+    // (`fn_006c87c0`), where the typed one calls it by address.
+    .translation_calls_plainly(&[0x006c_8c70])
+    // The navmesh holder constructor the operations element's constructor reaches: another
+    // family's member, doubled by `obstacle_manager_stubs` here.
+    .goes_by_address(&[0x0042_fb00])
     .inputs(&[
         Input::Of(&[0, 1]),
         Input::Of(&[0, 1, 2]),
@@ -13260,6 +13313,12 @@ fn remove_reference_obstacles() {
     .setup(|e, case| {
         stand_ins(e);
         obstacle_manager_stubs(e);
+        // The operations array's vtable (`0106c8d4`) and its allocator slot, which growing
+        // the array reaches.
+        e.map(0x0106_c000, 0x1000);
+        for slot in (4..0x10).step_by(4) {
+            e.mem.set_u32(0x0106_c8d4 + slot, VT_FN + slot);
+        }
         e.mem.set_u32(OM_CELL_MAP, case.word(0));
         let manager = obstacle_manager(e, case.word(2) as u8);
         // The two obstacles record 0+2, 1+1 or 2+0 navmeshes: an empty record skips the queueing.
@@ -13279,6 +13338,12 @@ fn reregister_obstacle() {
     ))
     .common()
     .plain(0x006c_1760)
+    // The task constructor's translation calls the operations array's init plainly
+    // (`fn_006c87c0`), where the typed one calls it by address.
+    .translation_calls_plainly(&[0x006c_8c70])
+    // The navmesh holder constructor the operations element's constructor reaches: another
+    // family's member, doubled by `obstacle_manager_stubs` here.
+    .goes_by_address(&[0x0042_fb00])
     .inputs(&[
         Input::Of(&[0, 1]),
         Input::Of(&[0, 1, 2]),
@@ -13288,6 +13353,12 @@ fn reregister_obstacle() {
     .setup(|e, case| {
         stand_ins(e);
         obstacle_manager_stubs(e);
+        // The operations array's vtable (`0106c8d4`) and its allocator slot, which growing
+        // the array reaches.
+        e.map(0x0106_c000, 0x1000);
+        for slot in (4..0x10).step_by(4) {
+            e.mem.set_u32(0x0106_c8d4 + slot, VT_FN + slot);
+        }
         e.mem.set_u32(OM_CELL_OVERLAP, case.word(1));
         let manager = obstacle_manager(e, case.word(2) as u8);
         let o = obstacle_data_block(e, 0, case.word(0) as u8, case.word(3));
@@ -13665,6 +13736,12 @@ fn replace_reference_obstacles() {
     ))
     .common()
     .plain(0x006c_1920)
+    // The task constructor's translation calls the operations array's init plainly
+    // (`fn_006c87c0`), where the typed one calls it by address.
+    .translation_calls_plainly(&[0x006c_8c70])
+    // The navmesh holder constructor the operations element's constructor reaches: another
+    // family's member, doubled by `obstacle_ops_stubs` here.
+    .goes_by_address(&[0x0042_fb00])
     .inputs(&[
         Input::Of(&[0, 1]),
         Input::Of(&[0, 1, 2]),
@@ -13674,6 +13751,12 @@ fn replace_reference_obstacles() {
     .setup(|e, case| {
         stand_ins(e);
         obstacle_ops_stubs(e);
+        // The operations array's vtable (`0106c8d4`) and its allocator slot, which growing
+        // the array reaches.
+        e.map(0x0106_c000, 0x1000);
+        for slot in (4..0x10).step_by(4) {
+            e.mem.set_u32(0x0106_c8d4 + slot, VT_FN + slot);
+        }
         e.mem.set_u32(OP_MAP, case.word(0));
         e.mem.set_u32(OP_OVERLAP, case.word(1));
         let manager = ops_manager(e, case.word(2) as u8);
@@ -13798,7 +13881,10 @@ fn add_virtual_node_info() {
     .inputs(&[Input::Of(&[0, 1, 3]), Input::Word])
     .setup(|e, case| {
         stand_ins(e);
-        vec![builder_solution(e, case.word(0)), builder_node_info(e, case.word(1))]
+        vec![
+            builder_solution(e, case.word(0)),
+            builder_node_info(e, case.word(1)),
+        ]
     })
     .run()
     .assert_same();
@@ -15015,14 +15101,14 @@ fn thread_heap_alloc() {
 fn cache_new() {
     Diff::new(entry!(0x006e_7650, search::cache_new(Ptr) -> Ptr))
         .common()
+        .family(&engine_typed::dispatch::DISPATCH)
         .plain(0x006e_7650)
         .translation_calls_plainly(&[0x006e_9670, 0x006e_97a0])
         .inputs(&[Input::Word])
         .setup(|e, _| {
-            stand_ins(e);
-            for callee in [0x0049_68b0, 0x0043_8660] {
-                e.register(callee, |_, _| Ret::default());
-            }
+            stand_ins_maps(e);
+            e.register(0x0043_8660, |_, _| Ret::default());
+            interlocked_imports(e);
             let this = e.mem.alloc(0x44);
             e.mem.set_u8(this + 0x40, 9);
             vec![this]
@@ -15437,10 +15523,21 @@ fn array_clear_sized() {
 fn sl_point_search_new() {
     Diff::new(entry!(0x006a_c0e0, search::sl_point_search_new(Ptr) -> Ptr))
         .common()
+        .family(&engine_typed::crt::CRT)
         .plain(0x006a_c0e0)
         .inputs(&[Input::Word])
         .setup(|e, _| {
-            stand_ins(e);
+            stand_ins_maps(e);
+            e.register(0x0045_af00, |e, a| ret(e.mem.u32(a[0] + 0x10)));
+            e.register(0x00aa_5410, |e, a| {
+                log(e, 0x5410, a[1]);
+                ret(a[0])
+            });
+            e.register(0x00aa_54a0, |e, a| {
+                log(e, 0x54a0, a[2]);
+                ret(e.mem.alloc(a[1].max(4)))
+            });
+            e.register(0x00ed_1165, |_, _| ret(0));
             // `006dcbb0` is `location::new` already, so it is not stood in.
             let this = e.mem.alloc(0x20f0);
             for i in 0..0x83c {
@@ -18543,8 +18640,9 @@ fn ns_node_scrap_new() {
         0x006a_d1b0,
         navsearch::node_scrap_array_new(Ptr, u32, u32, u32) -> Ptr
     ))
-    .common()
-    .plain(0x006a_d1b0)
+    // The base constructor `006abf60` is typed in its own test (`search_node_array_new`): here
+    // it goes by address, so its translation's `009a3d00(this, 0, 0)` runs on both sides.
+    .goes_by_address(&[0x006a_bf60])
     .inputs(&[
         Input::Word,
         Input::Of(&[0, 4, 8]),
@@ -19026,10 +19124,13 @@ fn pb_path_case(
     let cell = e.mem.alloc(0x100);
     for (location_cell, space) in [(cell, from_space), (cell + 0x80 * cell_delta, to_space)] {
         e.mem.set_u32(location_cell + 0x24, u32::from(space == 0));
-        e.mem.set_u32(location_cell + 0x20, if space == 0 { 0 } else { world });
+        e.mem
+            .set_u32(location_cell + 0x20, if space == 0 { 0 } else { world });
     }
-    e.mem.set_u32(from + 0x1c, if from_space == 0 { 0 } else { world });
-    e.mem.set_u32(to + 0x1c, if to_space == 0 { 0 } else { world });
+    e.mem
+        .set_u32(from + 0x1c, if from_space == 0 { 0 } else { world });
+    e.mem
+        .set_u32(to + 0x1c, if to_space == 0 { 0 } else { world });
     e.mem.set_u32(from + 0x18, cell);
     e.mem.set_u32(to + 0x18, cell + 0x80 * cell_delta);
     (this, request, solution)
@@ -19157,6 +19258,11 @@ fn pb_build() {
     .common()
     .plain(0x006c_8f50)
     .translation_calls_plainly(&tds_plain(0x006f_3460))
+    // `006b7850` is reached both plainly (`006b77e0`, unlogged, so its callee `0084e3a0` stays
+    // logged) and by address (`006d6f60`): both sides' calls to it go, and the plain body's leaf
+    // calls (`0084e3a0`, `00853130`, `00464f30`) can't be lined up on the typed side, whose whole
+    // subtree goes.
+    .ignore_calls(&[0x006b_7850, 0x0084_e3a0, 0x0085_3130, 0x0046_4f30])
     .goes_by_address(&[0x0040_3d30, 0x0040_fc90, 0x0048_3710])
     .inputs(&[
         Input::Of(&[0, 7]),    // from info
@@ -19180,6 +19286,8 @@ fn pb_build() {
             case.word(5),
             case.word(7),
         );
+        // A null navmesh info's field reads land in the zero page and both sides continue.
+        e.map(0, 0x1000);
         vec![this, case.word(0), case.word(1)]
     })
     .run()
@@ -21134,6 +21242,9 @@ fn slp_request_case(e: &mut Engine, case: &Case) -> (u32, u32) {
 fn slp_run_c220() {
     Diff::new(entry!(0x006a_c220, slpoint::sl_point_run(Ptr, u32, u32, u32) -> bool))
         .common()
+        // The typed node array's base constructor clears its three words itself, where the
+        // translation calls `009a3d00` for them (twice with 0, 0).
+        .ignore_calls(&[0x009a_3d00])
         .plain(0x006a_c220)
         .inputs(&[
             Input::Word,                             // 0: first
@@ -21327,10 +21438,17 @@ fn slp_test_c8b0() {
         slpoint::sl_point_test(Ptr, Ptr, Ptr, u32, Ptr) -> bool
     ))
     .common()
-    // The holder and the dispatch/crt `typed_call!`s go by address.
+    // As `util_query_circumcenter_flat`: the triangle height's translation is plain `f64`, so
+    // it is compared under the other threads' word only (the main thread's 24-bit rounding is
+    // what the typed code models and the translation does not).
+    .control_words(&[OTHER_THREADS])
+    // The holder and the dispatch/crt `typed_call!`s go by address (`0042_fa20` and
+    // `0042_f4c0` are extra_data's, which this test does not name).
     .goes_by_address(&[
         0x0042_fb00,
         0x0042_fa40,
+        0x0042_fa20,
+        0x0042_f4c0,
         0x0045_bb20,
         0x0045_2dc0,
         0x00ec_62c0,
@@ -21367,14 +21485,29 @@ fn slp_test_c8b0() {
 fn slp_is_goal_c3f0() {
     Diff::new(entry!(0x006a_c3f0, slpoint::sl_point_is_goal(Ptr, Ptr) -> bool))
         .common()
-        // The holder and the dispatch/crt `typed_call!`s go by address.
+        // As `util_query_circumcenter_flat`: the triangle height's translation is plain `f64`,
+        // so it is compared under the other threads' word only (the main thread's 24-bit
+        // rounding is what the typed code models and the translation does not).
+        .control_words(&[OTHER_THREADS])
+        // The holder and the dispatch/crt `typed_call!`s go by address (`0042_fa20` and
+        // `0042_f4c0` are extra_data's, which this test does not name).
         .goes_by_address(&[
             0x0042_fb00,
             0x0042_fa40,
+            0x0042_fa20,
+            0x0042_f4c0,
             0x0045_bb20,
             0x0045_2dc0,
             0x00ec_62c0,
         ])
+        // The holder constructor's local: the typed frame places it elsewhere, and the bytes
+        // behind it are another frame's.
+        .local_at(0x0042_fb00, 0, 4)
+        // `0068f3b0`'s out locals (a `NiPointer`, the triangle and the edge) sit in other frames
+        // in the typed version; only their own bytes are its.
+        .local_at(0x0068_f3b0, 3, 4)
+        .local_at(0x0068_f3b0, 4, 2)
+        .local_at(0x0068_f3b0, 5, 4)
         .plain(0x006a_c3f0)
         .inputs(&inputs(&[
             &[Input::F32Swept(ONE)],               // 0: the target's x
@@ -21394,7 +21527,7 @@ fn slp_is_goal_c3f0() {
             );
             vec![this, w.node]
         })
-        .float_ulps(10)
+        .float_ulps(1)
         .run()
         .assert_same();
 }
@@ -23800,6 +23933,9 @@ fn tds_search_new() {
         teleport_door::teleport_door_search_new(Ptr) -> Ptr
     ))
     .common()
+    // The base constructor's `memset` (`00403d30`) is a CRT member this test's setup can't name
+    // (it doubles the CRT square root): by address on every run (another test runs it direct).
+    .goes_by_address(&[0x0040_3d30])
     .plain(0x006f_33b0)
     .translation_calls_plainly(&tds_plain(0x006f_33b0))
     .inputs(&[Input::Word])
@@ -25649,6 +25785,9 @@ fn losg_cell_test_location() {
     ))
     .common()
     .los22_holder_locals()
+    // The grid cell number's translation reaches `00691260`/`006912a0` with plain Rust calls,
+    // where the typed one calls them by address.
+    .translation_calls_plainly(&[0x0069_1260, 0x0069_12a0])
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
         los22_stubs(e);
@@ -25687,6 +25826,32 @@ fn los22_index_array(e: &mut Engine, triangle: u16) -> u32 {
     indices
 }
 
+/// A navmesh block whose `triangle` is valid: one vertex at the origin, `triangle + 1` zeroed
+/// triangle records (every corner vertex 0) and a 1x1 search grid at the origin with an empty
+/// cell list. `los22_mesh` stores the triangles' array header at `+0x38`, where the navmesh
+/// keeps the array inline: its data word would read as the pointer's high half (0), and the
+/// triangle lookup would run off to a null element.
+fn los22_mesh_with_triangle(e: &mut Engine, key: u32, triangle: u16) -> u32 {
+    let mesh = e.mem.alloc(0x108);
+    e.mem.set_u32(mesh + 0xc, key);
+    let vertex = e.mem.alloc(0xc);
+    point_at(e, vertex, [0, 0, 0]);
+    embed_array(e, mesh + 0x28, vertex, 1, 1);
+    let count = u32::from(triangle) + 1;
+    let triangles = e.mem.alloc(0x10 * count);
+    embed_array(e, mesh + 0x38, triangles, count, count);
+    // The search grid at +0xa8: one cell of unit sections, the origin at (0, 0), and the one
+    // cell's triangle list empty (a null buffer).
+    e.mem.set_u32(mesh + 0xa8, 1);
+    e.mem.set_f32(mesh + 0xac, 1.0);
+    e.mem.set_f32(mesh + 0xb0, 1.0);
+    let grid_cells = e.mem.alloc(0x10);
+    e.mem.set_u32(mesh + 0xa8 + 0x24, grid_cells);
+    let info = e.mem.alloc(0x58);
+    e.mem.set_u32(mesh + 0x104, info);
+    mesh
+}
+
 #[test]
 fn losg_update_location() {
     Diff::new(entry!(
@@ -25697,10 +25862,13 @@ fn losg_update_location() {
     .los22_holder_locals()
     // The cell update's local `typed_call!`s (extra-data family) go by address.
     .goes_by_address(&[0x0042_fb00, 0x0042_fa40, 0x0042_f5a0, 0x0084_54f0])
+    // `00691350`'s translation reaches the vertex position, the grid cell and the cell's
+    // triangle test with plain Rust calls, where the typed one calls them by address.
+    .translation_calls_plainly(&[0x0068_f0a0, 0x0069_12a0, 0x0069_14e0])
     .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1])])
     .setup(|e, case| {
         los22_stubs(e);
-        let mesh = los22_mesh(e, 3, 0);
+        let mesh = los22_mesh_with_triangle(e, 3, 7);
         // The cell is all-seen; its info has the mesh, so the update pass runs its body.
         let cell = los22_cell(e, 1, if case.word(0) == 1 { mesh } else { 0 });
         // The cell's seen list: one byte.
@@ -26216,7 +26384,14 @@ fn losg_percent_seen() {
 /// The location tests' map: the location's info's first word is the key 0x42, whose grid is set.
 fn losg_location_setup(e: &mut Engine, case: &Case) -> Vec<u32> {
     los22_stubs(e);
-    let mesh = los22_mesh(e, 3, 0);
+    // A mesh whose arrays are in place: eight triangles and the 2 x 2 grid, so the location's
+    // triangle 7 reaches its vertices and the grid cells (`los22_mesh` leaves the mesh's inline
+    // arrays as header pointers, which the mesh's readers don't follow).
+    let triangles: [([u16; 3], [u16; 3], u32); 8] = [([0, 1, 2], [0xffff, 0xffff, 0xffff], 0); 8];
+    let mesh = mesh(e, &VERTICES, &triangles, &[], 0);
+    // The grid's first cell lists triangle 7 too, so the update reaches the cell.
+    let cells = e.mem.u32(mesh + 0xa8 + 0x24);
+    e.mem.set_u16(e.mem.u32(cells + 4), 7);
     let cell = los22_cell(e, 1, if case.word(0) == 1 { mesh } else { 0 });
     // The cell's seen list: one byte.
     let byte = e.mem.alloc(1);
@@ -26251,7 +26426,9 @@ fn losg_location_test() {
     ))
     .common()
     .los22_holder_locals()
-    .translation_calls_plainly(&[0x006d_fdc0])
+    // `006dfdc0`'s translation reaches `00691240`'s helpers `00691260` and `006912a0` plainly;
+    // the typed ones `typed_call!` them.
+    .translation_calls_plainly(&[0x006d_fdc0, 0x0069_1260, 0x0069_12a0])
     .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Of(&[0, 1])])
     .setup(|e, case| {
         let args = losg_location_setup(e, case);
@@ -26271,7 +26448,15 @@ fn losg_location_update() {
     .los22_holder_locals()
     // The cell update's local `typed_call!`s (extra-data family) go by address.
     .goes_by_address(&[0x0042_fb00, 0x0042_fa40, 0x0042_f5a0, 0x0084_54f0])
-    .translation_calls_plainly(&[0x006d_fe90])
+    // `00691350`'s translation reaches `0068f0a0`, `006912a0` and `006914e0` plainly; the typed
+    // ones `typed_call!` them.
+    .translation_calls_plainly(&[
+        0x006d_fe90,
+        0x0069_1210,
+        0x0068_f0a0,
+        0x0069_12a0,
+        0x0069_14e0,
+    ])
     .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Of(&[0, 1])])
     .setup(|e, case| {
         let args = losg_location_setup(e, case);
@@ -28397,6 +28582,9 @@ fn solver_stubs(e: &mut Engine) {
     e.register_double(0x0048_ee50, |e, _a| {
         ret_f(f64::from(f32::from_bits(e.mem.u32(SOLVER_F32 + 4))))
     });
+    // The `GetTickCount` import, which the random generator behind the destructible object
+    // form on the avoid-node path reads.
+    e.register(0x00fd_f060, |_, _| ret(0x1234));
 }
 
 /// The solver flags word (which stand-in answers what) and the two absolute-distance floats.
@@ -28424,6 +28612,9 @@ fn solver_request(e: &mut Engine, case: &Case) -> u32 {
     let request = e.mem.alloc(0x10c);
     let vt = vtable(e);
     e.mem.set_u32(request, vt);
+    // A real worldspace object (its id at +0xc), which the navmesh info map's lookup reads.
+    let world = e.mem.alloc(0x10);
+    e.mem.set_u32(world + 0xc, 0x1234);
     for (off, base) in [(0x0cu32, 0usize), (0x34, 3)] {
         let loc = request + off;
         e.mem.set_u32(loc, 0x0102_583c);
@@ -28433,7 +28624,7 @@ fn solver_request(e: &mut Engine, case: &Case) -> u32 {
             [bits(case, base), bits(case, base + 1), bits(case, base + 2)],
         );
         e.mem.set_u32(loc + 0x18, 0); // cell: null, so the land-height branch is skipped
-        e.mem.set_u32(loc + 0x1c, 0x0400_0000);
+        e.mem.set_u32(loc + 0x1c, world);
         e.mem.set_u16(loc + 0x24, 1);
         e.mem.set_u8(loc + 0x26, 2); // flag 2 set: the destination is already resolved
     }
@@ -28506,6 +28697,10 @@ const SOLVER_MESH: u32 = 0x0300_2f44;
 fn flee_setup(e: &mut Engine, case: &Case) -> Vec<u32> {
     stand_ins(e);
     solver_stubs(e);
+    // The circle axes the random flee point is built from (`011a946c` x, `011a9478` y).
+    e.map(0x011a_9000, 0x1000);
+    point_at(e, 0x011a_946c, [ONE, 0, 0]);
+    point_at(e, 0x011a_9478, [0, ONE, 0]);
     let m = solver_mesh(e);
     e.mem.set_u32(SOLVER_MESH, m);
     // The holder getter answers the mesh (the holder's word).
@@ -28861,6 +29056,32 @@ fn fn_006d2c80_covered_move() {
     .common()
     .family(&EXTRA_DATA)
     .plain(0x006d_2c80)
+    // The node slots' and queue's `memset` (CRT) go by address: the CRT family is not named
+    // here (its `sqrt` is stood in), and the memset tests run it directly.
+    .goes_by_address(&[0x0040_3d30])
+    // The A* base constructor, its node pool, the start node insert, the node lookup, the
+    // pool node, the open list's operations and the path write: the search's translation
+    // reaches them plainly.
+    .translation_calls_plainly(&[
+        0x006f_3bd0,
+        0x006f_4320,
+        0x006f_3d00,
+        0x006f_3e30,
+        0x006f_4340,
+        0x006f_47f0,
+        0x006f_45c0,
+        0x006f_46f0,
+        0x006f_4690,
+        0x006f_4430,
+        0x006f_4390,
+        0x006f_4230,
+        0x006f_3d90,
+        0x006f_3fb0,
+        0x006f_4880,
+        0x006f_4640,
+        0x006f_4480,
+        0x006f_3c80,
+    ])
     .ignore_calls(&[0x0042_fd70])
     .inputs(&inputs(&[
         &SOLVER_POINTS,
@@ -28890,6 +29111,29 @@ fn fn_006d2c80_covered_move() {
         e.register_double(0x0050_76c0, |_, _| ret(0));
         e.register_double(0x0069_cfe0, |_, _| ret(0));
         e.register_double(0x006f_2290, |_, _| ret(0));
+        // The tasklet manager, whose time-slice slot answers "not sliced", so the search runs
+        // the whole loop (the imports its construction would reach never run).
+        tds_manager(e, 0);
+        // The `GetCurrentThreadId` import the manager's thread lookup reads.
+        e.register(0x00fd_f1d0, |_, _| ret(0x1234));
+        // `InterlockedCompareExchange` (the scrap heap's lock): the old value, swapped when
+        // it equals the comparand.
+        e.register(0x00fd_f1bc, |e, a| {
+            let old = e.mem.u32(a[0]);
+            if old == a[2] {
+                e.mem.set_u32(a[0], a[1]);
+            }
+            ret(old)
+        });
+        // The teleport door search's vtable (`0106d8fc`): the goal test says no and the
+        // neighbour gather leaves the array empty, so the search ends after the start node.
+        e.mem.set_u32(0x0106_d8fc + 4, VT_FN + 0x40);
+        e.mem.set_u32(0x0106_d8fc + 8, VT_FN + 0x44);
+        e.register(VT_FN + 0x40, |e, a| {
+            e.mem.set_u32(a[2] + 8, 0);
+            ret(0)
+        });
+        e.register(VT_FN + 0x44, |_, _| ret(0));
         // One current node in the solution's array so the loop runs once.
         let request = solver_request(e, case);
         let solution = solver_solution(e);
@@ -29746,39 +29990,101 @@ fn paths_location(e: &mut Engine, case: &Case, i: usize) -> u32 {
 /// location helpers. Each logs its first word so the comparison sees the call order.
 fn paths_stand_ins(e: &mut Engine) {
     stand_ins(e);
+    // The platform imports the request and search constructors reach now that their translations
+    // run for real (the test engine has no exe to import them from): the thread id, the critical
+    // section, the thread, the module handle, the interlocked exchange, the CRT's locks and
+    // `atexit`, and the semaphore/event calls of the lock-free queue.
+    e.register(0x00fd_f1d0, |_, _| ret(u32::from(MAIN_THREAD)));
+    e.register(0x00fd_f054, |_, _| ret(0));
+    e.register(0x00fd_f124, |_, _| ret(1));
+    e.register(0x00fd_f198, |_, _| ret(0));
+    e.register(0x00ed_df39, |_, _| ret(0));
+    e.register(0x00ed_df5f, |_, _| ret(0));
+    e.register(0x00ec_658f, |_, _| ret(0));
+    e.register(0x00fd_f1bc, |e, a| {
+        let old = e.mem.u32(a[0]);
+        if old == a[2] {
+            e.mem.set_u32(a[0], a[1]);
+        }
+        ret(old)
+    });
+    e.register(0x00fd_f0b4, |_, _| ret(1));
+    e.register(0x00fd_f0cc, |_, _| ret(1));
+    e.register(0x00fd_f0d0, |_, _| ret(1));
+    e.register(0x00fd_f1c8, |_, _| ret(0));
+    e.register(0x00fd_f1b4, |_, _| ret(1));
+    e.register(0x00fd_f07c, |_, _| ret(1));
+    // The tasklet manager: the search asks its slot `0xc` whether it runs on a tasklet (the
+    // vtable's stand-in answers no).
+    let tasklet_manager = e.mem.alloc(0x10);
+    let tasklet_vt = vtable(e);
+    e.mem.set_u32(tasklet_manager, tasklet_vt);
+    e.register_double(0x00b0_0a00, move |_, _| ret(tasklet_manager));
+    // The thread's scrap heap: a fixture holder and heap (the heap's allocator stand-ins are
+    // registered below).
+    e.register(0x0040_1020, |_, _| ret(0x5000));
+    e.register(0x00aa_42e0, |_, a| ret(a[0] + 1));
+    // The low-path search's vtable global (`0106c22c`): its `GetNodeConnections` (`+4`) and
+    // `IsGoalNode` (`+8`) slots are stand-ins. The page also holds the search's constants
+    // (`0106c238`, the door penalty) and the queues' vtables.
+    e.map(0x0106_c000, 0x1000);
+    // The path arrays' vtables in the exe's data, each allocate/free slot a stand-in (the
+    // constructors write these over their fixtures and the array initialization calls slot 4).
+    for vt in [
+        0x0106_c264u32, // BSSimpleArray<AStarNode *>
+        0x0106_c250,    // BSScrapArray<AStarNode *>
+        0x0106_c6e0,    // float scrap array
+        0x0106_cbec,    // cover location array
+        0x0106_cc00,    // scrap array
+        0x0106_cc28,    // candidate array
+        0x0106_cc3c,    // tri fan array
+        0x0106_cc78,    // crossed triangle scrap array
+        0x0106_cca0,    // tri handle array
+    ] {
+        e.mem.set_u32(vt + 4, VT_FN + 4);
+        e.mem.set_u32(vt + 8, VT_FN + 8);
+        e.mem.set_u32(vt + 0xc, VT_FN + 0xc);
+    }
+    // The pathing global the nearby-mesh collection (`006d91d0`) reads (the empty exterior cell
+    // list).
+    e.map(0x011c_3000, 0x1000);
+    e.mem.set_u32(0x0106_c230, VT_FN + 0x2108);
+    e.mem.set_u32(0x0106_c234, VT_FN + 0x210c);
+    e.mem.set_f32(0x0106_c238, 409600.0);
+    // GetNodeConnections: an empty connections array (its size at +8 cleared).
+    e.register(VT_FN + 0x2108, |e, a| {
+        log(e, 0x2108, a[0]);
+        e.mem.set_u32(a[1] + 8, 0);
+        ret(0)
+    });
+    // IsGoalNode: ARGS+4 says whether the node is the goal (0 by default: the search runs out).
+    e.register(VT_FN + 0x210c, |e, a| {
+        log(e, 0x210c, a[0]);
+        ret(e.mem.u32(ARGS + 4))
+    });
+    // The PATHING family provides these natively now, so they are not doubled here (a double
+    // over a family member would run on one side only): the teleport search/path pieces
+    // (0x006f33b0, 0x006f3460, 0x006cee30, 0x006ceea0, 0x006f48b0), the low-path search
+    // (0x006b8c50, 0x006b8420), the path/avoid/cover arrays and constructors (0x006dae00,
+    // 0x006d91d0, 0x006abbb0, 0x006ad250, 0x006db0d0, 0x006db140, 0x006dadb0, 0x006daeb0,
+    // 0x006daf20, 0x006db540, 0x006db7a0, 0x006c6ce0, 0x006d8a20, 0x00691040), the line test
+    // (0x00696540), the request's construct/destruct (0x006e2420, 0x006e2620) and the cover
+    // location's setter (0x006e4500). 0x006b77b0 is registered by `stand_ins`.
     for a in [
         0x0040_4eb0, // TIMER_SCOPE_CONSTRUCT
         0x0040_4ee0, // TIMER_SCOPE_DESTROY
-        0x006f_33b0, // TELEPORT_SEARCH_CONSTRUCT
-        0x006f_3460, // TELEPORT_SEARCH_DESTRUCT
-        0x006c_ee30, // TELEPORT_PATH_RESERVE_STEPS
-        0x006c_eea0, // TELEPORT_PATH_RESERVE_DOORS
-        // (TELEPORT_PATH_CONSTRUCT, 0x006f48b0, is already native: no double.)
         0x006d_d6f0, // LOCATION_RESOLVE_NAVMESH_INFO
-        0x006b_8c50, // LOW_PATH_SEARCH_RUN
-        0x006b_8420, // LOW_PATH_SEARCH_DESTRUCT
         0x005e_0540, // INFO_ARRAY_DESTRUCT / the solver member's dtor
         0x005e_04f0, // REFERENCE_ARRAY_DESTRUCT
-        // (INFO_VALUE_B, 0x006b77b0, is already registered by `stand_ins`.)
         0x0056_8e50, // REFERENCE_GET_POSITION_OWNER
         0x0071_7e50, // NODE_LOCATION
         0x006c_f4c0, // PATH_STEP_ADD
-        0x006d_ae00, // PATH_DOOR_ADD
-        0x006d_91d0, // NAVMESH_LIST_FILL
         0x006d_dc00, // LOCATION_RESOLVE_CLOSEST
         0x0045_8b50, // NAV_HOLDER_GET
         0x006a_6b70, // NAVMESH_SEARCH_RUN
         0x006a_6b00, // NAVMESH_SEARCH_DESTRUCT
-        0x006a_bbb0, // NODE_ARRAY_A_DEFAULT_CONSTRUCT
-        // (NODE_ARRAY_B_CONSTRUCT, 0x006ad250, is already native: no double.)
         0x006a_bde0, // NODE_ARRAY_B_DESTRUCT
-        0x006d_b0d0, // PATH_ARRAY_RESERVE
-        0x006d_b140, // PATH_ARRAY_REMOVE
         0x0049_f3c0, // NODE_ARRAY_REMOVE
-        0x0069_6540, // LINE_REACHES
-        0x006e_2420, // REQUEST_CONSTRUCT
-        0x006e_2620, // REQUEST_COPY_DESTRUCT
-        0x006d_adb0, // AVOID_NODE_ARRAY_ASSIGN
         0x0048_d150, // REQUEST_ORIGIN
         0x005c_3420, // LOCATION_COPY_POSITION
         0x0043_90c0, // POINT3_EQUALS
@@ -29786,22 +30092,14 @@ fn paths_stand_ins(e: &mut Engine) {
         0x004b_3800, // POINT3_CROSS
         0x004a_0c10, // POINT3_NORMALIZE
         0x009a_cce0, // COVER_MAX_RESULTS
-        0x006d_aeb0, // COVER_RESULTS_RESERVE
-        0x006d_af20, // COVER_RESULTS_INSERT
         0x006d_b680, // KEY_ARRAY_CONSTRUCT
-        0x006d_b540, // KEY_ARRAY_INSERT
         0x006d_b740, // KEY_ARRAY_DESTRUCT
         0x009a_7c40, // COVER_ACTOR_HEIGHT
         0x0099_e040, // COVER_MAX_DISTANCE
         0x0064_4a50, // COVER_MAX_HEIGHT_CHANGE
         0x0092_3000, // COVER_PROJECTION_VECTOR
         0x0055_7d30, // COVER_SORT_FROM_TARGET
-        0x006d_b7a0, // NAVMESH_LIST_B_CONSTRUCT
-        0x006c_6ce0, // NAVMESH_LIST_B_DESTRUCT
-        0x006d_8a20, // NEARBY_NAVMESHES_FILL_B
         0x0046_1110, // NAVMESH_COVER_ARRAY
-        0x0069_1040, // TRIANGLE_EDGE_INFO
-        0x006e_4500, // COVER_LOCATION_SET_COVER
     ] {
         e.map(0, 0x1000); // a null pointer's read at +4 lands here and both sides continue
         e.register_double(a, |e, a| {
@@ -30009,7 +30307,16 @@ fn pathfind_paths_build_low_path() {
         pathfind_paths::pathing_build_low_path(Ptr<_>, Ptr<_>, Ptr<_>, u32, u32) -> bool
     ))
     .common()
+    // The memset (`00403d30`), the thread id (`0040fc90`) and the empty destructor (`00483710`)
+    // are dispatch/CRT members, but the shared `stand_ins` doubles other members of those
+    // families (the map lookup, the point normalize, the square root), so the families can't be
+    // named here: these go by address, running their translations on both typed runs.
+    .goes_by_address(&[0x0040_3d30, 0x0040_fc90, 0x0048_3710])
     .plain(0x006d_4f70)
+    // The teleport fallback's A* base (`006f3bd0`), its node pool (`006f4320`) and its
+    // destructor (`006f3c80`) are plain Rust calls in the translation, while the typed version
+    // calls them by address.
+    .translation_calls_plainly(&[0x006f_3bd0, 0x006f_4320, 0x006f_3c80])
     .inputs(&inputs1(&[
         Input::Of(&[1, 0]),
         Input::Of(&[1, 0]),
@@ -30209,6 +30516,10 @@ fn pathfind_paths_navmesh_path_5490() {
         pathfind_paths::fn_006d5490(Ptr<_>, Ptr<_>, Ptr<_>, Ptr<_>, Ptr<_>) -> bool
     ))
     .common()
+    .family(&engine_typed::extra_data::EXTRA_DATA)
+    // The navmesh holder's constructor: the translation calls the pointer set (`0042fd70`)
+    // inside it, while the typed version does that work in its own body.
+    .ignore_calls(&[0x0042_fd70])
     .plain(0x006d_5490)
     .inputs(&inputs1(&[
         Input::Of(&[1, 0]),
@@ -30353,6 +30664,10 @@ fn pathfind_paths_cover_search_62e0() {
         pathfind_paths::fn_006d62e0(Ptr<_>, Ptr<_>) -> u32
     ))
     .common()
+    .family(&engine_typed::extra_data::EXTRA_DATA)
+    // The navmesh holder's constructor: the translation calls the pointer set (`0042fd70`)
+    // inside it, while the typed version does that work in its own body.
+    .ignore_calls(&[0x0042_fd70])
     .plain(0x006d_62e0)
     .inputs(&[
         Input::Word, // request flag byte bundle
@@ -30385,7 +30700,8 @@ fn pathfind_paths_cover_search_62e0() {
         e.mem.set_u32(request + 0xbc, bits(case, 2)); // fMaxCoverDistance
         e.mem.set_u32(request + 0xc0, ONE); // fActorCrouchHeight
         e.mem.set_u32(request + 0xc4, bits(case, 3)); // fMaxHeightChange
-        e.mem.set_u32(request + 0xc8, case.word(1).max(1)); // iMaxResults
+        e.mem.set_u32(request + 0xc8, (case.word(1) & 7).max(1)); // iMaxResults (small: the
+                                                                  // results array reserves it)
         let flags = case.word(0);
         e.mem.set_u8(request + 0xcc, (flags & 1) as u8); // bCanCrouch
         e.mem.set_u8(request + 0xcd, ((flags >> 1) & 1) as u8); // bFindBothSides
@@ -30838,12 +31154,12 @@ fn check_line_of_sight_walk() {
         pathfind_query::fn_006d74c0(Ptr<_>, Ptr<_>, u32, u32, Ptr<_>, Ptr<_>) -> bool
     ))
     .common()
-    .ignore_calls(&[0x0042_fd70])
+    // The typed `navmesh_ptr_null` inlines `0042fd70`, and the typed triangle element
+    // accessor inlines `00558dd0`: ignored as the harness's inlined-callee rule says.
+    .ignore_calls(&[0x0042_fd70, 0x0055_8dd0])
     .family(&engine_typed::extra_data::EXTRA_DATA)
     .by(other_threads)
     .plain(0x006d_74c0)
-    .local_at(0x0046_4ff0, 0, 0x10)
-    .translation_calls_plainly(&[0x006d_7a20])
     .inputs(&inputs(&[
         &[Input::Of(&[
             0, 1, 2, 3, 4, 8, 0x10, 0x20, 0x21, 0x22, 0x24, 0x28, 0x2c, 0x30, 0x38, 0x3f,
@@ -30908,6 +31224,15 @@ fn batch24c_stubs(e: &mut Engine) {
     // The rigid bodies (`0x5000+`) and navmesh infos (`0x6000+`) the obstacle helpers name.
     for page in [0x5000u32, 0x6000] {
         e.map(page, 0x1000);
+    }
+    // The lock-free queue's exe vtable (`0106c674`), which the manager's constructor writes over
+    // the fixture queues: its `IncrementCount`/`DecrementCount` slots are the stand-ins.
+    e.mem.set_u32(0x0106_c674 + 0x08, OM_QVT);
+    e.mem.set_u32(0x0106_c674 + 0x0c, OM_QVT + 4);
+    // The operations array's vtable (`0106c8d4`) and its allocator slots, which growing an
+    // operations array reaches.
+    for slot in (4..0x10).step_by(4) {
+        e.mem.set_u32(0x0106_c8d4 + slot, VT_FN + slot);
     }
     // The path-manager instance: an owner block pointing at a manager block (the native
     // `006ebc70`/`006ebc90`/`006ebcd0` read the manager from the owner's word).
@@ -31606,6 +31931,10 @@ fn clear_all_obstacles() {
         e.mem.set_u32(OM_INFO_LOAD, case.word(2) & 1);
         let parr = reference_obstacle_array(e, OM_CELL_PREPARED, [(1, 1), (0, 1)]);
         let manager = obstacle_manager(e, case.word(3) as u8);
+        // The two update queues are cleared (and rebuilt) for real: they need their nodes and
+        // an interface manager, whose first word the clear reads as the capacity.
+        om_queue_at(e, manager + 0x60);
+        om_queue_at(e, manager + 0xa0);
         fill_form_id_map(e, manager + 0x1c, parr, case.word(0) != 0);
         vec![manager]
     })
@@ -31623,6 +31952,10 @@ fn handle_queued_refs_to_add() {
     ))
     .common()
     .plain(0x006c_45e0)
+    .translation_calls_plainly(&[0x006c_8c70])
+    // The navmesh holder constructor the operations element's constructor reaches: another
+    // family's member, doubled by `obstacle_manager_stubs` here.
+    .goes_by_address(&[0x0042_fb00])
     .inputs(&[
         Input::Of(&[0, 1]),
         Input::Of(&[0, 1, 2]),
@@ -31652,6 +31985,10 @@ fn handle_queued_refs_to_remove() {
     ))
     .common()
     .plain(0x006c_47e0)
+    .translation_calls_plainly(&[0x006c_8c70])
+    // The navmesh holder constructor the operations element's constructor reaches: another
+    // family's member, doubled by `obstacle_manager_stubs` here.
+    .goes_by_address(&[0x0042_fb00])
     .inputs(&[
         Input::Of(&[0, 1]),
         Input::Of(&[0, 1]),
@@ -31679,6 +32016,9 @@ fn enable_queued_navmeshes() {
     ))
     .common()
     .plain(0x006c_4900)
+    // The navmesh lookup's translation runs as a plain call inside `SetDisableNavMesh`'s, while
+    // the typed one calls it by address.
+    .translation_calls_plainly(&[0x0069_3d70])
     .inputs(&[Input::Word, Input::Of(&[0, 1])])
     .setup(|e, case| {
         batch24c_stubs(e);
@@ -31700,6 +32040,9 @@ fn disable_queued_navmeshes() {
     ))
     .common()
     .plain(0x006c_4970)
+    // The navmesh lookup's translation runs as a plain call inside `SetDisableNavMesh`'s, while
+    // the typed one calls it by address.
+    .translation_calls_plainly(&[0x0069_3d70])
     .inputs(&[Input::Word, Input::Of(&[0, 1])])
     .setup(|e, case| {
         batch24c_stubs(e);
@@ -31802,6 +32145,12 @@ fn reregister_all() {
     Diff::new(entry!(0x006c_4c30, obstacle_manager::reregister_all(Ptr)))
         .common()
         .plain(0x006c_4c30)
+        // The task constructor's translation calls the operations array's init plainly
+        // (`fn_006c87c0`), where the typed one calls it by address.
+        .translation_calls_plainly(&[0x006c_8c70])
+        // The navmesh holder constructor the operations element's constructor reaches: the
+        // extra_data family's `navmesh_ptr_null`, doubled by `obstacle_manager_stubs` here.
+        .goes_by_address(&[0x0042_fb00])
         .inputs(&[
             Input::Of(&[0, 1]),
             Input::Of(&[0, 1, 2]),
@@ -31810,6 +32159,12 @@ fn reregister_all() {
         .setup(|e, case| {
             batch24c_stubs(e);
             e.mem.set_u32(OM_CELL_OVERLAP, case.word(1));
+            // The operations array's vtable (`0106c8d4`) and its allocator slot, which growing
+            // the array reaches.
+            e.map(0x0106_c000, 0x1000);
+            for slot in (4..0x10).step_by(4) {
+                e.mem.set_u32(0x0106_c8d4 + slot, VT_FN + slot);
+            }
             let parr = reference_obstacle_array(e, OM_CELL_PREPARED, [(1, 1), (0, 1)]);
             let manager = obstacle_manager(e, case.word(2) as u8);
             fill_form_id_map(e, manager + 0x1c, parr, case.word(0) != 0);
@@ -31912,6 +32267,12 @@ fn handle_doors_to_remove() {
     ))
     .common()
     .plain(0x006c_4fb0)
+    // The task constructor's translation calls the operations array's init plainly
+    // (`fn_006c87c0`), where the typed one calls it by address.
+    .translation_calls_plainly(&[0x006c_8c70])
+    // The navmesh holder constructor the operations element's constructor reaches: the
+    // extra_data family's `navmesh_ptr_null`, doubled by `obstacle_manager_stubs` here.
+    .goes_by_address(&[0x0042_fb00])
     .inputs(&[
         Input::Of(&[0, 1]),
         Input::Of(&[0, 1]),
@@ -31920,8 +32281,29 @@ fn handle_doors_to_remove() {
     .setup(|e, case| {
         batch24c_stubs(e);
         e.mem.set_u32(OM_CELL_MAP, case.word(1));
+        // The operations array's vtable (`0106c8d4`) and its allocator slot, which growing
+        // the array reaches.
+        e.map(0x0106_c000, 0x1000);
+        for slot in (4..0x10).step_by(4) {
+            e.mem.set_u32(0x0106_c8d4 + slot, VT_FN + slot);
+        }
         let manager = obstacle_manager(e, 0);
-        reference_obstacle_array(e, OM_CELL_PREPARED, [(1, case.word(2)), (0, 1)]);
+        // The two door maps the handler moves entries between.
+        om_map_at(e, manager + 0x100);
+        om_map_at(e, manager + 0x110);
+        let parr = reference_obstacle_array(e, OM_CELL_PREPARED, [(1, case.word(2)), (0, 1)]);
+        // The task map's lookup stand-in answers for odd keys with the (empty) map's slot: keep
+        // every navmesh info's id even, so each lookup misses and a task is built.
+        let obstacles = e.mem.u32(parr + 0x10);
+        for index in 0..2 {
+            let obstacle = e.mem.u32(obstacles + 4 * index);
+            let navmeshes = e.mem.u32(obstacle + 0x7c);
+            for k in 0..e.mem.u32(obstacle + 0x80) {
+                let info = e.mem.u32(navmeshes + 4 * k);
+                let id = e.mem.u32(info);
+                e.mem.set_u32(info, id & !1);
+            }
+        }
         if case.word(0) == 0 {
             e.mem.set_u32(manager + 0xf8, 0x44);
         }
@@ -32537,7 +32919,14 @@ fn queue_task() {
         .inputs(&[Input::Of(&[0, 1]), Input::Word])
         .setup(|e, case| {
             batch24c_stubs(e);
-            let _taken = case.word(0);
+            // The tasklet group's add, through the tasklet manager: the manager isn't stood up
+            // here, so answer with the case's "taken" word (the group_add test runs the real
+            // path).
+            let taken = case.word(0);
+            e.register_double(0x00b0_0b40, move |e, a| {
+                log(e, 0x0b40, a[3]);
+                ret(taken)
+            });
             let task = e.mem.alloc(0x10);
             let vt = vtable(e);
             e.mem.set_u32(task, vt);
@@ -33660,6 +34049,23 @@ fn pb26_globals(e: &mut Engine) {
             e.mem.set_u32(vt + slot, VT_FN + slot);
         }
     }
+    // The scrap arrays' vtables (`0106c9xx`, page `0106c000` above), each slot the stand-in for
+    // it: their constructor's init allocates through slot +4.
+    for vt in [
+        0x0106_c954u32,
+        0x0106_c968,
+        0x0106_c97c,
+        0x0106_c990,
+        0x0106_c9a4,
+        0x0106_c9b8,
+        0x0106_c9cc,
+        0x0106_c9e0,
+        0x0106_c9f4,
+    ] {
+        for slot in (0..0x20).step_by(4) {
+            e.mem.set_u32(vt + slot, VT_FN + slot);
+        }
+    }
     // The test vtables' remaining slots answer 0 (the allocate/free/realloc slots are
     // `stand_ins`'s).
     for slot in (0..0x40u32).step_by(4) {
@@ -33746,6 +34152,18 @@ fn pb26_builder(
 fn pb26_search(e: &mut Engine, found: u32) {
     stand_ins(e);
     b22_scrap_heap(e);
+    // The spin locks the search and its queue take: `InterlockedCompareExchange` (target, new,
+    // old) answers the word it found, storing the new one when it matched.
+    e.register(0x00fd_f1bc, |e, a| {
+        let old = e.mem.u32(a[0]);
+        if old == a[2] {
+            e.mem.set_u32(a[0], a[1]);
+        }
+        ret(old)
+    });
+    // The search's vtable global at `0106c230`: its page is mapped here so the setup works
+    // without (or with) `pb26_globals`, which maps it too (`map` keeps mapped pages).
+    e.map(0x0106_c000, 0x1000);
     e.mem.set_u32(0x0106_c230, VT_FN + 0x2108);
     e.mem.set_u32(0x0106_c234, VT_FN + 0x210c);
     e.register(VT_FN + 0x2108, |_, _| Ret::default());
@@ -33805,9 +34223,23 @@ fn pb26_search(e: &mut Engine, found: u32) {
     e.register(0x006c_f700, |_, _| ret(u32::MAX)); // bool array find: none
     e.register(0x0084_54f0, |_, _| Ret::default()); // array clear
     e.register(0x007c_b2e0, |e, a| {
+        // Push the word at a[1], growing the buffer like the array's `Add` would (the stack
+        // arrays start empty).
         let size = e.mem.u32(a[0] + 8);
-        e.mem
-            .set_u32(e.mem.u32(a[0] + 4) + 4 * size, e.mem.u32(a[1]));
+        let capacity = e.mem.u32(a[0] + 0xc);
+        let mut buffer = e.mem.u32(a[0] + 4);
+        if buffer == 0 || size >= capacity {
+            let grown = (capacity * 2 + 4).max(size + 1);
+            let new_buffer = e.mem.alloc(4 * grown);
+            if buffer != 0 {
+                let bytes = e.mem.bytes(buffer, 4 * size);
+                e.mem.write(new_buffer, &bytes);
+            }
+            buffer = new_buffer;
+            e.mem.set_u32(a[0] + 4, buffer);
+            e.mem.set_u32(a[0] + 0xc, grown);
+        }
+        e.mem.set_u32(buffer + 4 * size, e.mem.u32(a[1]));
         e.mem.set_u32(a[0] + 8, size + 1);
         ret(a[0])
     }); // push word
@@ -33882,9 +34314,22 @@ fn pb26_search(e: &mut Engine, found: u32) {
     e.register(0x0072_ba80, |_, _| Ret::default()); // space range destruct
     e.register(0x009f_6540, |_, _| Ret::default()); // link array reallocate
     e.register(0x006c_f4c0, |e, a| {
-        // append the 9-byte segment at a[1]
+        // Append the 9-byte segment at a[1], growing the buffer like the array's `Add` would
+        // (the stack arrays start empty).
         let size = e.mem.u32(a[0] + 8);
-        let buffer = e.mem.u32(a[0] + 4);
+        let capacity = e.mem.u32(a[0] + 0xc);
+        let mut buffer = e.mem.u32(a[0] + 4);
+        if buffer == 0 || size >= capacity {
+            let grown = (capacity * 2 + 4).max(size + 1);
+            let new_buffer = e.mem.alloc(9 * grown);
+            if buffer != 0 {
+                let bytes = e.mem.bytes(buffer, 9 * size);
+                e.mem.write(new_buffer, &bytes);
+            }
+            buffer = new_buffer;
+            e.mem.set_u32(a[0] + 4, buffer);
+            e.mem.set_u32(a[0] + 0xc, grown);
+        }
         e.mem.set_i32(buffer + 9 * size, e.mem.i32(a[1]));
         e.mem.set_i32(buffer + 9 * size + 4, e.mem.i32(a[1] + 4));
         e.mem.set_u8(buffer + 9 * size + 8, e.mem.u8(a[1] + 8));
@@ -33932,6 +34377,9 @@ fn pb26_build_nav_mesh_info_path() {
     ))
     .common()
     .plain(0x006c_94c0)
+    // The cross-family calls the info search reaches: the memset wrapper, the thread query and
+    // the performance timer step.
+    .goes_by_address(&[0x0040_3d30, 0x0040_fc90, 0x0048_3710])
     .inputs(&[
         Input::Of(&[0, 0x2222]), // the start info
         Input::Of(&[0, 0x3333]), // the goal info
@@ -33940,6 +34388,14 @@ fn pb26_build_nav_mesh_info_path() {
     .setup(|e, case| {
         let (this, _, _) = pb26_builder(e, &[0, 0], 0, 1);
         pb26_search(e, case.word(2));
+        // The two mesh infos: a parent space (so `00690800` answers without a lookup), a mesh
+        // point and no navmesh.
+        for at in [case.word(0), case.word(1)] {
+            e.map(at & !0xfff, 0x1000);
+            // (page 0 too: the zero word is an info block as well here)
+            e.mem.set_u32(at + 0x1c, 0x4000_0000);
+            point_at(e, at + 0x10, [ONE, TWO, HALF]);
+        }
         vec![this, case.word(0), case.word(1)]
     })
     .run()
@@ -34012,6 +34468,12 @@ fn pb26_build_nav_mesh_info_path_in_space() {
     ))
     .common()
     .plain(0x006c_e8b0)
+    // The virtual node's position copy: the translation of `006f4e40` calls it plainly, the
+    // typed one with `typed_call!`.
+    .translation_calls_plainly(&[0x006f_4ed0])
+    // The cross-family calls the search reaches: the memset wrapper, the thread query and the
+    // performance timer step.
+    .goes_by_address(&[0x0040_3d30, 0x0040_fc90, 0x0048_3710])
     .inputs(&[
         Input::Of(&[1, 0]),     // the info search's answer
         Input::Of(&[0, 9]),     // the request's byte +0x9B
@@ -34020,6 +34482,8 @@ fn pb26_build_nav_mesh_info_path_in_space() {
     .setup(|e, case| {
         let (this, request, _) = pb26_builder(e, &[0, 0], 0, 1);
         pb26_search(e, case.word(0));
+        // The pathing singleton's info map's inner map, so the worldspace lookup finds one.
+        loc_map_inner(e);
         // `006a9560` reads the request's byte at +0x9B for real.
         e.mem.set_u8(request + 0x9b, case.word(1) as u8);
         let start = e.mem.alloc(0xc);
@@ -34029,6 +34493,9 @@ fn pb26_build_nav_mesh_info_path_in_space() {
         let space = e.mem.alloc(0xc);
         e.mem.set_u32(space + 4, 0x2222);
         e.mem.set_u32(space + 8, 5);
+        // The space's form at 0x2222, with its form id at +0xc.
+        e.map(0x2000, 0x1000);
+        e.mem.set_u32(0x2222 + 0xc, 0x777);
         let door = if case.word(2) == 0 {
             0
         } else {
@@ -34051,7 +34518,9 @@ fn pb26_build_detailed_path() {
         builder_segments::build_detailed_path(Ptr<_>, u32, i32) -> bool
     ))
     .common()
-    .plain(0x006c_a0e0)
+    // As `plain(0x006c_a0e0)` without its `006a1920` entry: the translation reaches the array
+    // reserve by address here, so the call shows on both sides.
+    .translation_calls_plainly(&[0x0040_19d0, 0x0040_8860])
     .inputs(&[Input::Of(&[0, 1, 3])]) // the virtual node index
     .setup(|e, case| {
         let (this, _, solution) = pb26_builder(e, &[0, 0, 0], 0, 2);
@@ -34075,7 +34544,9 @@ fn pb26_split_segments() {
         builder_segments::split_segments(Ptr<_>, u32) -> bool
     ))
     .common()
-    .plain(0x006c_a500)
+    // As `plain(0x006c_a500)` without its `006e8f40` entry: the translation reaches the
+    // virtual-node slot by address here, so the call shows on both sides.
+    .translation_calls_plainly(&[0x0040_19d0, 0x0040_8860])
     .inputs(&[Input::Word])
     .setup(|e, _| {
         let (this, _, _) = pb26_builder(e, &[0, 0, 0], 0, 2);
@@ -34097,7 +34568,9 @@ fn pb26_build_segments() {
         builder_segments::build_segments(Ptr<_>, u32) -> bool
     ))
     .common()
-    .plain(0x006c_a850)
+    // As `plain(0x006c_a850)` without its `006a1920` entry: the translation reaches the array
+    // reserve by address here, so the call shows on both sides.
+    .translation_calls_plainly(&[0x0040_19d0, 0x0040_8860])
     .inputs(&[Input::Word])
     .setup(|e, _| {
         let (this, _, solution) = pb26_builder(e, &[0, 0, 0], 0, 2);
@@ -34166,13 +34639,21 @@ fn pb26_segment_end_location() {
     ))
     .common()
     .plain(0x006c_ac90)
+    // The cross-family calls the navmesh collection reaches (the navmesh holder array's
+    // constructor, add and clear), doubled by `pb26_search` here.
+    .goes_by_address(&[0x0042_f800, 0x0042_f830, 0x0070_ec90])
     .inputs(&[Input::Of(&[0, 1, 2])]) // the virtual node index
     .setup(|e, case| {
-        let (this, _, solution) = pb26_builder(e, &[0, 0, 0], 0, 2);
+        let (this, request, solution) = pb26_builder(e, &[0, 0, 0], 0, 2);
         pb26_search(e, 1);
+        // The locations' cell, which the navmesh collection dereferences.
+        let cell = cell(e, true);
+        for loc in [request + 0xc, request + 0x34] {
+            e.mem.set_u32(loc + 0x18, cell);
+        }
         let vbuf = e.mem.u32(solution + 8 + 4);
         for i in 0..3u32 {
-            e.mem.set_u32(vbuf + 0x30 * i + 4 + 0x18, 5);
+            e.mem.set_u32(vbuf + 0x30 * i + 4 + 0x18, cell);
             e.mem.set_u32(vbuf + 0x30 * i, case.word(0) & 3);
         }
         let out_data = e.mem.alloc(0x28 * 4);
@@ -34268,8 +34749,12 @@ fn pb26_pull_end_onto_edge() {
     .setup(|e, case| {
         let (this, _, _) = pb26_builder(e, &[0, 0], 0, 1);
         pb26_search(e, 1);
-        // The edge's info word is zero, so the navmesh lookup must fail on `IS_FORMLESS`.
+        // The edge's info is formless (flags bit 0x10), so the navmesh lookup must fail on
+        // `IS_FORMLESS`.
+        let info = e.mem.alloc(0x40);
+        e.mem.set_u32(info + 8, 0x10);
         let edge_data = e.mem.alloc(0x18);
+        e.mem.set_u32(edge_data, info);
         let edges = array(e, edge_data, 1, 4);
         let out = e.mem.alloc(0x28);
         vec![this, case.word(1), edges, out]
@@ -34371,6 +34856,10 @@ fn pb26_build_navmesh_part() {
     ))
     .common()
     .plain(0x006c_c5e0)
+    // `006e8f40` (the virtual-node slot) is reached by address on both sides (through
+    // `006e78b0`), but PLAIN lists it for this function, so the harness drops the typed side's
+    // call only; ignore it so the two logs line up.
+    .ignore_calls(&[0x006e_8f40])
     .inputs(&[
         Input::Of(&[0, 1]),
         Input::Of(&[0, 1]),
@@ -34380,6 +34869,11 @@ fn pb26_build_navmesh_part() {
     .setup(|e, case| {
         let (this, request, _) = pb26_builder(e, &[0, 0], 0, 1);
         pb26_search(e, 1);
+        // The search's arrays are the exe's array classes: their vtables' allocate slots are
+        // read when a triangle array grows.
+        pb_vtables(e);
+        // The nearby-mesh collection (`006d91d0`) reads the pathing global at `011c3c90`.
+        e.map(0x011c_3000, 0x1000);
         let start = request + 0xc;
         let goal = request + 0x34;
         vec![this, start, goal, case.word(2), case.word(3)]
@@ -34522,7 +35016,7 @@ fn pb26_set_search_word() {
     .assert_same();
 }
 
-/// `006cd8a0` `Smooth`: with both settings off the POV smoother runs.
+/// `006cd8a0` `Smooth`: with the smoother setting on, the path smoother runs.
 #[test]
 fn pb26_smooth() {
     Diff::new(entry!(
@@ -34542,6 +35036,11 @@ fn pb26_smooth() {
     .setup(|e, _| {
         let (this, request, _) = pb26_builder(e, &[0, 0], 0, 1);
         pb26_search(e, 1);
+        // The path-smoother setting on (id `011d7434`, looked up through the settings
+        // stand-in): the smoother branch, whose construct and run are `pb26_search`'s
+        // stand-ins. With it off the POV smoother runs, and it reads triangle handles the
+        // empty arrays here don't have (a null navmesh, which the exe would fault on too).
+        e.mem.set_u8(SETTINGS + 0x34, 1);
         let search_data = e.mem.alloc(4 * 4);
         let path_data = e.mem.alloc(4 * 4);
         let extra_data = e.mem.alloc(4 * 4);
@@ -37850,8 +38349,14 @@ fn find_closest_reachable_location() {
         ))
         .common()
         .goes_by_address(BATCH24B_BY_ADDRESS)
+        // `00413f40` is an extra-data member, but that family can't be named here: the
+        // location stand-ins double its array helpers. Its own test runs it.
+        .goes_by_address(&[0x0041_3f40])
         .by(base)
         .plain(0x006d_7a40)
+        // The typed node array's base constructor clears its three words itself, where the
+        // translation calls `009a3d00` for them (twice with 0, 0).
+        .ignore_calls(&[0x009a_3d00])
         // The translated search constructor reaches the A* base's heap constructor plainly.
         .translation_calls_plainly(&[0x006a_8380])
         .inputs(&inputs(&[&[Input::Of(&[0, 1])], &[Input::F32], &P3]))
@@ -37862,6 +38367,27 @@ fn find_closest_reachable_location() {
             batch24b_location_stubs(e, 1);
             e.register(0x00aa_42e0, |_, _| ret(0x5000_0000));
             e.mem.set_u32(0x0106_b7f0, 0x7f7f_ffff);
+            // The tasklet manager as a vtable whose slot +0xc answers 0: not on the tasklet
+            // thread (the A* search queries it), and the current thread id.
+            e.register(VT_FN + 0x2000, |_, _| ret(0));
+            let tasklet_vt = vtable(e);
+            e.mem.set_u32(tasklet_vt + 0xc, VT_FN + 0x2000);
+            let tasklet = e.mem.alloc(4);
+            e.mem.set_u32(tasklet, tasklet_vt);
+            e.register_double(0x00b0_0a00, move |_, _| ret(tasklet));
+            e.register(0x0040_fc90, |_, _| ret(1));
+            // The max-cost search's vtable (`0106b87c`, on a page `stand_ins_maps` maps): the
+            // connections (+4) and goal (+8) slots the A* search calls virtually.
+            e.mem.set_u32(0x0106_b87c + 4, 0x006a_b8e0);
+            e.mem.set_u32(0x0106_b87c + 8, 0x006a_bb60);
+            // The node and link scrap arrays' vtables (the arrays the path build resizes), each
+            // slot the stand-in for it (`VT_FN + slot`).
+            for vt in [0x0106_b88cu32, 0x0106_b8b4] {
+                for slot in (0..0x20).step_by(4) {
+                    e.mem.set_u32(vt + slot, VT_FN + slot);
+                }
+            }
+            e.register(VT_FN, |_, _| Ret::default());
             let out = e.mem.alloc(0x28);
             vec![out, w.location, w.location, case.f32(1).to_bits()]
         })
@@ -37912,6 +38438,9 @@ fn refresh_los_grid_map() {
         .goes_by_address(BATCH24B_BY_ADDRESS)
         .by(base)
         .plain(0x006d_7ca0)
+        // The merge `006e0920`'s translation computes the seen fraction with a plain Rust call
+        // (`fn_006e0b00`), where the typed merge `typed_call!`s `percent_seen` at it.
+        .translation_calls_plainly(&[0x006e_0b00])
         .inputs(&[Input::Of(&[0, 1]), Input::F32])
         .max_cases(32)
         .float_sweep(FLOAT_SWEEP)
@@ -38787,9 +39316,12 @@ fn cover_array_reserve_insert() {
             batch24b_globals(e);
             batch24b_array_stubs(e, case);
             batch24b_data(e, 0x2000, 0x5454_0000);
+            // An array with entries always has a buffer (a null one with a size would fault
+            // in the exe's element destructor), so the data page is used whenever size is
+            // not 0, and the empty-buffer cases keep size 0.
             let a = array(
                 e,
-                u32::from(case.word(0) == 1) * 0x2000,
+                u32::from(case.word(0) == 1 || case.word(2) != 0) * 0x2000,
                 case.word(2),
                 case.word(3),
             );
@@ -42926,9 +43458,6 @@ fn fix_portals_from_nav_mesh_deletion() {
     ))
     .common()
     .plain(0x006953b0)
-    // The `00690860` translation reaches the holder `00690890` as a plain Rust call, and the
-    // `00690e90` translation `0068f1d0`/`0068f2c0` plainly; the typed side `typed_call!`s them.
-    .translation_calls_plainly(&[0x0069_0890, 0x0068_f1d0, 0x0068_f2c0])
     // The holder locals: the `00690890` translation's temporary frame is 8 bytes where the native
     // `hold` keeps 4, so the smart-pointer callees' stack words compare as locals.
     .local_at(0x0042_fdc0, 1, 4)
@@ -42940,6 +43469,10 @@ fn fix_portals_from_nav_mesh_deletion() {
     .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Flag])
     .setup(|e, case| {
         let w = world(e);
+        // The info map: a real `NavMeshInfoMap` (its maps, arrays and form vtable doubled by
+        // the filing fixture) so `list_all` (`006b7910`) can collect the infos below.
+        let info_map = im_world(e);
+        e.mem.set_u32(e.mem.u32(0x011d_ea10) + 0x10, info_map);
         // The mesh's reference count, which the smart-pointer release reads at `+0x1c + 4`: kept
         // high so the holder's final release (`0042fa40`) never reaches zero and deletes the mesh
         // through the null word at `+0x1c`.
@@ -42969,15 +43502,13 @@ fn fix_portals_from_nav_mesh_deletion() {
         // Its navmesh: held at +0x54, or looked up by the form id when it is null.
         e.mem
             .set_u32(info_a + 0x54, if case.word(1) == 0 { w.mesh } else { 0 });
-        // The list's constructor and destructor, the map collect and the entry removal.
-        e.register(0x0069_aee0, |e, a| {
-            for i in 0..4u32 {
-                e.mem.set_u32(a[0] + 4 * i, 0);
-            }
-            ret(a[0])
+        // The two infos the map holds, the collected list's growth and the entry removal.
+        im_place_map(e, info_map + 0x1c, &[(0x11, info_a), (0x22, w.info)]);
+        e.register(0x006f_2290, |e, a| {
+            e.mem.set_u32(a[0] + 8, a[1]);
+            ret(0)
         });
-        e.register(0x0069_af10, |_, _| Ret::default());
-        let _infos = [info_a, w.info];
+        e.register(0x0084_b5c0, |_, _| ret(0));
         e.register(0x006b_f8f0, |e, a| {
             log(e, 0xf8f0, a[1]);
             let size = e.mem.u32(a[0] + 8);
@@ -43245,6 +43776,8 @@ fn grid_range_remove() {
             navmesh_util_grid::grid_range_remove(Ptr<_>, u16, u16) -> bool
         ))
         .common()
+        // The removal shifts words with `0042f5a0` (`min_word`), an extra-data family member.
+        .family(&engine_typed::extra_data::EXTRA_DATA)
         .by(base)
         .plain(0x0069_67f0)
         // The translation reaches the cell address `006967c0` as a plain Rust call.
@@ -43261,6 +43794,20 @@ fn grid_range_remove() {
             // The word lookup in the cell's list: the first index holding the key, else all ones.
             // The removal of `count` words from `index`: the rest shifted down, the size lowered.
             vertex_from(e, w.mesh, 0, case, 2);
+            // Every cell lists all four triangles (the entries are 0..3), each in its own buffer
+            // (a shared one is shifted by the first cell's removal): a triangle the grid holds is
+            // always in each cell it touches, so the removal's index is found. `world`'s cells
+            // shrink (4 - c entries) for the other tests; here that would feed the remove an
+            // index of -1, which the exe would use to move words outside the buffer.
+            let cells = e.mem.u32(w.mesh + 0xa8 + 0x24);
+            for c in 0..4u32 {
+                let cell_entries = e.mem.alloc(8);
+                for i in 0..4 {
+                    e.mem.set_u16(cell_entries + 2 * i, i as u16);
+                }
+                e.mem.set_u32(cells + 0x10 * c + 4, cell_entries);
+                e.mem.set_u32(cells + 0x10 * c + 8, 4);
+            }
             vec![w.mesh, case.word(0), case.word(1)]
         })
         .run()
@@ -43985,6 +44532,9 @@ fn ensure_info() {
     .plain(0x0069_86d0)
     // The map lookup's found slot sits in another frame than its translation's.
     .local_at(0x0085_3130, 2, 4)
+    // An allocation failure leaves a null info, which the map insert reads at +0: the exe
+    // would fault there too.
+    .expect_stops(|case| case.word(0) & 3 == 3)
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
         let w = world(e);
@@ -43993,11 +44543,10 @@ fn ensure_info() {
         for i in 0..3 {
             e.mem.set_u32(0x011f_426c + 4 * i, 0x1100 + i);
         }
-        // The info map's bucket map, so the `00853130` stand-in's read is mapped.
-        let map = e.mem.u32(e.mem.u32(0x011d_ea10) + 0x10);
-        let inner = e.mem.alloc(0x20);
-        e.mem.set_u32(inner + 0x10, 0x0abc_0000);
-        e.mem.set_u32(map + 0x1c, inner);
+        // The info map: the filing fixture's `NavMeshInfoMap`, with its maps, arrays, form
+        // vtable (slot +0xC8) and lookup/insert doubles.
+        let map = im_filing(e);
+        e.mem.set_u32(e.mem.u32(0x011d_ea10) + 0x10, map);
         e.mem.set_u32(B25D_CELL, case.word(0));
         // The heap: null when the case's bit 1 says so.
         e.register(0x0040_1000, |e, a| {
@@ -44037,15 +44586,84 @@ fn add_obstacle() {
     ))
     .common()
     .plain(0x0069_8f40)
+    // `006987d0`'s translation reaches the grid cell address `006967c0` as a plain Rust call while
+    // `0069d370`'s reaches it by address, and the typed side `typed_call!`s it at both: no single
+    // listing tells the two sites apart, so the call is left out (its result is used at once, so a
+    // wrong one shows in the memory compared after it).
+    .ignore_calls(&[0x0069_67c0])
+    // `00697b70`'s translation computes the triangle z as a plain Rust call; the typed one
+    // `typed_call!`s it.
+    .translation_calls_plainly(&[0x0069_7980])
+    // The typed side's vector-construct and matrix-rotate `typed_call!`s name dispatch members;
+    // `stand_ins` (through `world`) doubles another dispatch member, so that family can't be
+    // named here and these go by address (their own tests run them).
+    .goes_by_address(&[0x0040_1050, 0x004b_4500])
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
         let w = world(e);
+        // The thread id the scrap heap's lock asks for, and its compare-exchange.
+        e.register(0x00fd_f1d0, |_, _| ret(0x1234));
+        e.register(0x00fd_f1bc, |e, a| {
+            let old = e.mem.u32(a[0]);
+            if old == a[2] {
+                e.mem.set_u32(a[0], a[1]);
+            }
+            ret(old)
+        });
+        // The double the bound z is padded with (`0102e430`), and the point test's 200 and 32.
+        e.map(0x0102_e000, 0x1000);
+        e.mem.set_u64(0x0102_e430, 2.0f64.to_bits());
+        e.map(0x0102_2000, 0x1000);
+        e.mem.set_f32(0x0102_226c, 200.0);
+        e.mem.set_f32(0x0101_e340, 32.0);
+        // The obstacle cutter's array vtables, whose slots the cutter's arrays call; slot 0 is
+        // the scalar deleting destructor the undo data is deleted through.
+        oc_vtables(e);
+        e.register(VT_FN, |_, _| Ret::default());
         e.mem.set_u32(B25D_CELL, case.word(0));
+        // The scrap heap's kernel imports: `VirtualAlloc` answers its address argument (a
+        // fixed range when reserving), `VirtualFree` succeeds.
+        e.register(0x00fd_f114, |_, a| {
+            ret(if a[0] == 0 { 0x5000_0000 } else { a[0] })
+        });
+        e.register(0x00fd_f10c, |_, _| ret(1));
+        // The undo data's allocator, and the scrap heap's block allocate behind the holder.
+        e.register(0x00aa_13e0, |e, a| ret(e.mem.alloc(a[0].max(1))));
+        e.register(0x00aa_1070, |e, a| ret(e.mem.alloc(a[0].max(1))));
         // The cutter's constructor, run and destructor.
-        let obstacle = e.mem.alloc(0x30);
+        let obstacle = e.mem.alloc(4);
+        let object = e.mem.alloc(0x80);
+        e.mem.set_u32(obstacle, object);
+        // The object's smart-pointer reference count at +4, then the footprint the scan reads:
+        // the probe point at +0x10, the rotation matrix at +0x1c, the corners at +0x40/+0x4c,
+        // the height at +0x48, the grid points at +0x58/+0x64 and their heights at +0x60/+0x6c.
+        e.mem.set_u32(object + 4, 0x100);
+        point_at(e, object + 0x10, [ONE, TWO, HALF]);
+        for i in 0..3u32 {
+            e.mem.set_u32(object + 0x1c + 4 * i, ONE);
+        }
+        point_at(e, object + 0x40, [0, 0, 0]);
+        point_at(e, object + 0x4c, [ONE, TWO, 0]);
+        e.mem.set_u32(object + 0x48, HALF);
+        point_at(e, object + 0x58, [ONE, ONE, 0]);
+        e.mem.set_u32(object + 0x60, HALF);
+        point_at(e, object + 0x64, [TWO, TWO, 0]);
+        e.mem.set_u32(object + 0x6c, HALF);
+        // The navmesh's obstacle-data map pointer at +0xe0: an empty map whose hash and
+        // compare slots answer 0.
+        let map_vt = e.mem.alloc(0x10);
+        e.mem.set_u32(map_vt + 4, 0x0300_0200);
+        e.mem.set_u32(map_vt + 8, 0x0300_0204);
+        e.register(0x0300_0200, |_, _| ret(0));
+        e.register(0x0300_0204, |_, _| ret(0));
+        let map = e.mem.alloc(0x10);
+        e.mem.set_u32(map, map_vt);
+        e.mem.set_u32(map + 4, 1);
+        let map_table = e.mem.alloc(4);
+        e.mem.set_u32(map + 8, map_table);
+        e.mem.set_u32(w.mesh + 0xe0, map);
         let data = e.mem.alloc(0x30);
         for i in 0..0x30 / 4 {
-            e.mem.set_u32(obstacle + 4 * i, 0x6b6b_6b6b + i);
             e.mem.set_u32(data + 4 * i, 0x5a5a_5a5a + i);
         }
         vec![w.mesh, obstacle, data]
@@ -44229,21 +44847,35 @@ fn remove_undo_record() {
     ))
     .common()
     .plain(0x0069_9000)
+    // The reference pair the undo data's construction reaches (`0042f5a0`, `0042fb60`) runs by
+    // address.
+    .goes_by_address(&[0x0042_f5a0, 0x0042_fb60])
     // The translation reaches `00699690` by address (`e.call`), so its words compare.
     .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Flag])
     .setup(|e, case| {
         let w = world(e);
         doors_stand_ins(e);
+        // The cutter object's construction is not what this function is about: its scrap heap
+        // is a no-op and its scrap arrays get the exe's vtable slots. The scrap heap's lock
+        // asks for the thread id.
+        e.register(0x00aa_53f0, |_, _| ret(0));
+        e.register(0x00fd_f1d0, |_, _| ret(0));
+        oc_vtables(e);
         // The undo record array at mesh+0xd0: four records, each with a one-element triangle
-        // index array at +0x20 and an empty saved-triangle array at +0x30.
+        // index array at +0x20 and an empty saved-triangle array at +0x30. The records are the
+        // undo data's full size: the cutter's undo reads the portal array at +0x50 and the
+        // vertex array at +0x60 (both empty here) and the map at +0x40. The states (+8) are 1
+        // (needing undo), 2 and 3 (already applied): no record above the swept index is in state
+        // 1, so the replay branch never captures a source to redo - the redo
+        // (`006bbd30`) needs a whole split mesh, and it has its own test.
         let vt = vtable(e);
         let data = e.mem.alloc(16);
         for i in 0..4u32 {
-            let record = e.mem.alloc(0x40);
+            let record = e.mem.alloc(0x70);
             e.mem.set_u32(data + 4 * i, record);
             e.mem.set_u32(record, 0xdead_0000 + i);
             e.mem.set_u16(record + 4, i as u16);
-            e.mem.set_u32(record + 8, [1u32, 3, 2, 1][i as usize]);
+            e.mem.set_u32(record + 8, [1u32, 3, 2, 3][i as usize]);
             let elems = e.mem.alloc(2);
             e.mem.set_u16(elems, 0);
             e.mem.set_u32(record + 0x20, vt);
@@ -44331,6 +44963,9 @@ fn collect_closed_door_triangles() {
         // translation (which `006997e0` calls by address) reaches `006967c0` plainly;
         // `00699af0` and `0069_6540` are reached by address, so their words compare.
         .translation_calls_plainly(&[0x0069_b030, 0x0069_67c0])
+        // The 2D point constructor the segment test of the scan reaches (`00452dc0`) is in the
+        // dispatch family, which this test doesn't name.
+        .goes_by_address(&[0x0045_2dc0])
         .inputs(&inputs(&[
             &P3,
             &P3,
@@ -44500,7 +45135,11 @@ fn add_triangle_unique_edges() {
     .setup(|e, case| {
         let w = world(e);
         doors_stand_ins(e);
-        let entries: &[(u16, u32)] = if case.word(1) == 0 { &[] } else { &[(1, 1), (3, 3)] };
+        let entries: &[(u16, u32)] = if case.word(1) == 0 {
+            &[]
+        } else {
+            &[(1, 1), (3, 3)]
+        };
         let map = word_map(e, 4, entries, 8);
         let header = e.mem.bytes(map, 0x10);
         e.mem.write(w.mesh + 0x88, &header);
@@ -44733,9 +45372,35 @@ fn vertex_map_new() {
     ))
     .common()
     .plain(0x0069_ad40)
+    // The base constructor's zero fill (`00403d30`) is reached through the map constructor.
+    .goes_by_address(&[0x0040_3d30])
     .inputs(&[Input::Word])
+    // A bucket count of 0x7fffffff or 0xffffffff asks for a ~4 GiB bucket table: in the 32-bit
+    // exe the allocation fails and the following zero fill faults, so those inputs genuinely
+    // stop.
+    .expect_stops(|case| matches!(case.word(0), 0x7fff_ffff | 0xffff_ffff))
     .setup(|e, case| {
         stand_ins(e);
+        oc_vtables(e);
+        e.register(0x00aa_53f0, |_, _| ret(0));
+        // The Gamebryo allocator behind the bucket table's allocation (`00aa1070`): the virtual
+        // call gets the allocator first (`this`), then the two local addresses; slot 4 allocates
+        // the size word at the second argument, failing past 2 GiB as the 32-bit address space
+        // does.
+        let vt = vtable(e);
+        e.mem.set_u32(vt + 4, 0x00ff_2400);
+        e.register(0x00ff_2400, |e, a| {
+            let size = e.mem.u32(a[1]);
+            if size >= 0x8000_0000 {
+                return ret(0);
+            }
+            ret(e.mem.alloc(size.max(1)))
+        });
+        let allocator = e.mem.alloc(4);
+        e.mem.set_u32(allocator, vt);
+        let reference = e.mem.alloc(4);
+        e.mem.set_u32(reference, allocator);
+        e.mem.set_u32(0x011f_6080, reference);
         let this = e.mem.alloc(0x20);
         vec![this, case.word(0)]
     })
@@ -44854,6 +45519,9 @@ fn undo_apply_for_key() {
     ))
     .common()
     .plain(0x0069_8fc0)
+    // The reference pair the undo data's construction reaches (`0042f5a0`, `0042fb60`) runs by
+    // address.
+    .goes_by_address(&[0x0042_f5a0, 0x0042_fb60])
     // The translation reaches `00699630` and `00699000` with `e.call`, so their words compare.
     .inputs(&[
         Input::Of(&[0, 1, 2, 3]),
@@ -44861,7 +45529,9 @@ fn undo_apply_for_key() {
     ])
     .setup(|e, case| {
         stand_ins(e);
+        oc_vtables(e);
         e.register(0x00fd_f114, |e, a| ret(e.mem.alloc(a[1].max(0x1000))));
+        e.register(0x00fd_f1d0, |_, _| ret(0));
         undo_tree_stubs(e);
         form_match_stub(e);
         let mesh = e.mem.alloc(0x108);
@@ -45189,6 +45859,9 @@ fn sa_append_edge_handle() {
         simple_arrays::append_edge_handle(Ptr, Ptr) -> u32
     ))
     .common()
+    // The translation copies the handle with a plain Rust call to `0069a690`; the typed side
+    // `typed_call!`s it (the pathing family), which the comparison logs.
+    .translation_calls_plainly(&[0x0069_a690])
     .plain(0x0069_b030)
     .inputs(&[Input::Word])
     .setup(|e, case| {
@@ -45404,6 +46077,9 @@ fn sa_info_array_delete() {
         simple_arrays::info_array_delete(Ptr, u32) -> Ptr
     ))
     .common()
+    // The translation calls the destructor `0069af10` with a plain Rust call; the typed side
+    // `typed_call!`s it, which the comparison logs.
+    .translation_calls_plainly(&[0x0069_af10])
     .goes_by_address(&[0x0084_54f0, 0x0069_af10])
     .plain(0x0069_b7b0)
     .inputs(&[Input::Of(&[0, 1, 2, 3, u32::MAX])])
@@ -45425,6 +46101,9 @@ fn sa_edge_handle_array_delete() {
         simple_arrays::edge_handle_array_delete(Ptr, u32) -> Ptr
     ))
     .common()
+    // The translation calls the destructor `0069af60` with a plain Rust call; the typed side
+    // `typed_call!`s it, which the comparison logs.
+    .translation_calls_plainly(&[0x0069_af60])
     .goes_by_address(&[0x0084_54f0, 0x0069_af10])
     .plain(0x0069_b7e0)
     .inputs(&[Input::Of(&[0, 1, 2, 3, u32::MAX])])
@@ -45446,6 +46125,9 @@ fn sa_boolean_array_delete_flags() {
         simple_arrays::boolean_array_delete(Ptr, u32) -> Ptr
     ))
     .common()
+    // The translation calls the destructor `0069b1d0` with a plain Rust call; the typed side
+    // `typed_call!`s it, which the comparison logs.
+    .translation_calls_plainly(&[0x0069_b1d0])
     .goes_by_address(&[0x0084_54f0, 0x0069_af10])
     .plain(0x0069_b810)
     .inputs(&[Input::Of(&[0, 1, 2, 3, u32::MAX])])
@@ -45467,6 +46149,9 @@ fn sa_fast_edge_array_delete() {
         simple_arrays::fast_edge_array_delete(Ptr, u32) -> Ptr
     ))
     .common()
+    // The translation calls the destructor `0069b2f0` with a plain Rust call; the typed side
+    // `typed_call!`s it (the pathing family's `search::edge_array_drop`), which the comparison logs.
+    .translation_calls_plainly(&[0x0069_b2f0])
     .goes_by_address(&[0x0084_54f0, 0x0069_af10])
     .plain(0x0069_b840)
     .inputs(&[Input::Of(&[0, 1, 2, 3, u32::MAX])])
@@ -46914,9 +47599,7 @@ fn oc_save_new_neighbours() {
             e.mem.set_u32(a[0] + 8, a[1]);
             ret(0)
         });
-        for address in [0x0051_9270u32] {
-            e.register(address, |_, _| ret(0));
-        }
+        e.register(0x0051_9270, |_, _| ret(0));
         let saved = undo + 0x30;
         if case.word(0) == 1 {
             // A second run finds triangle 2 already saved.
@@ -46989,10 +47672,7 @@ fn oc_build_border_edges() {
         let buckets = e.mem.alloc(0x10);
         e.mem.set_u32(map + 8, buckets);
         e.mem.set_u32(map + 0xc, 0);
-        e.put_vtable(
-            0x0f39_0000,
-            &[0, 0x0f39_1004, 0x0f39_1008, 0, 0, 0, 0],
-        );
+        e.put_vtable(0x0f39_0000, &[0, 0x0f39_1004, 0x0f39_1008, 0, 0, 0, 0]);
         e.mem.set_u32(map, 0x0f39_0000);
         e.register(0x0f39_1004, |_, a| ret(a[1] % 4));
         e.register(0x0f39_1008, |_, a| ret(u32::from(a[1] == a[2])));
@@ -47509,7 +48189,15 @@ fn oc_undo_nav_mesh() {
         e.mem.set_u32(map + 0xc, 2);
         e.put_vtable(
             0x0f39_0000,
-            &[0, 0x0f39_1004, 0x0f39_1008, 0x0f39_100c, 0x0f39_1010, 0x0f39_1014, 0x0f39_1018],
+            &[
+                0,
+                0x0f39_1004,
+                0x0f39_1008,
+                0x0f39_100c,
+                0x0f39_1010,
+                0x0f39_1014,
+                0x0f39_1018,
+            ],
         );
         e.mem.set_u32(map, 0x0f39_0000);
         e.register(0x0f39_1004, |_, a| ret(a[1] % 4));
@@ -49990,6 +50678,10 @@ fn pov29_avoid_node_povs() {
     Diff::new(entry!(0x006a_f2b0, smoother_pov::avoid_node_povs(Ptr)))
         .common()
         .plain(0x006a_f2b0)
+        // The array constructor and the avoid-node getter reach `006b3eb0` and `00691750`
+        // plainly in the translation (PLAIN's `006b_3800`/`0069_1640` entries) while the typed
+        // ones `typed_call!` them.
+        .translation_calls_plainly(&[0x006b_3eb0, 0x0069_1750])
         .inputs(&inputs(&[
             &[Input::F32],
             &[Input::F32],
@@ -50019,6 +50711,14 @@ fn pov29_build_povs() {
             0x0071_9b20,
             0x006d_ad90,
         ])
+        // `006b3800`'s translation constructs the array with `006b3eb0` as a plain Rust call
+        // (the same site the PLAIN table lists for `006b_3800`), while the typed constructor
+        // `typed_call!`s it. `00691640` likewise reaches `00691750` plainly (PLAIN's entry
+        // for `0069_1640`) where the typed getter `typed_call!`s it.
+        .translation_calls_plainly(&[0x006b_3eb0, 0x0069_1750])
+        // `side_povs` reaches the navmesh arrays' constructor and destructor
+        // (`0042f800`/`0042f830`) with `typed_call!`s.
+        .family(&engine_typed::extra_data::EXTRA_DATA)
         .inputs(&inputs(&[
             &[Input::F32],
             &[Input::F32],
@@ -50231,6 +50931,11 @@ fn pov29_globals(e: &mut Engine) {
     point_at(e, 0x011a_9484, [0, 0, ONE]);
     e.mem.set_u32(0x011d_6ef0, 0x42c8_0000); // 100.0
     e.mem.set_u32(0x011d_7084, 0);
+    // The exe's 1.0 double (`01012070`, beside the 0.0 at `01012060`): `006bac20` reads it
+    // as `k = slope² + 1`.
+    e.mem.set_u64(0x0101_2070, 1.0f64.to_bits());
+    // The 0.001 float at `01017d00`: `006bac20`'s range test reads it as `eps`.
+    e.mem.set_u32(0x0101_7d00, 0.001f32.to_bits());
     let doubles: [(u32, f64); 12] = [
         (0x0103_c7c8, 0.05),
         (0x0106_b9d8, -0.05),
@@ -50560,17 +51265,21 @@ fn pov29_run() {
     ))
     .common()
     .plain(0x006a_d770)
-    // The typed `run` `typed_call!`s the triangle-array entry `006b3160` (the PLAIN table takes
-    // it out of its log); the translation reaches it and the array set-up `006b3eb0` by address.
+    // The translation reaches the array set-up `006b3eb0` by address.
     .ignore_calls(&[
-        0x006b_3160,
         0x006b_3eb0,
         0x006d_ad90,
         0x0068_f0a0,
         0x006a_1440,
         0x007c_b2e0,
         0x0071_9b20,
+        // `point::length` `typed_call!`s `point::root` (004019b0), which calls `004019d0`;
+        // the translation of `00457990` calls `004019d0` plainly.
+        0x0040_19b0,
     ])
+    // `side_povs` reaches the navmesh arrays' constructor and destructor
+    // (`0042f800`/`0042f830`) with `typed_call!`s.
+    .family(&engine_typed::extra_data::EXTRA_DATA)
     .inputs(&inputs(&[
         &[Input::F32],
         &[Input::F32],
@@ -50582,6 +51291,9 @@ fn pov29_run() {
     ]))
     .max_cases(16)
     .float_sweep(FLOAT_SWEEP)
+    // The last-bit rounding under the main thread's 24-bit control word (native `f32` rounds
+    // once where the x87 kept a wider result) is ADR-0014's tolerated ulp.
+    .float_ulps(4)
     .setup(pov29_run_args)
     .run()
     .assert_same();
@@ -50829,7 +51541,9 @@ fn pov29_side_direction() {
 fn pov29_side_povs() {
     Diff::new(entry!(0x006a_f500, smoother_pov::side_povs(Ptr)))
         .common()
-        .goes_by_address(&[0x0042_f800, 0x0042_f830])
+        // The navmesh arrays' constructor and destructor (`0042f800`/`0042f830`) are
+        // `typed_call!`s in `side_povs`; their family is EXTRA_DATA.
+        .family(&engine_typed::extra_data::EXTRA_DATA)
         .plain(0x006a_f500)
         .inputs(&inputs(&[
             &[Input::F32],
@@ -51115,6 +51829,13 @@ fn pov29_try_connection() {
     ))
     .common()
     .plain(0x006b_0f40)
+    // The point argument of the edge-location record constructor is a frame local; its own
+    // 12 bytes compare, the unrelated stack bytes behind it don't.
+    .local_at(0x006a_0c10, 2, 0xc)
+    // Under the main thread's 24-bit control word the native ops round every step to an f32
+    // (a denormal loses bits the exe's x87 keeps); ADR-0014's per-thread rule makes this the
+    // other threads' word.
+    .control_words(&[OTHER_THREADS])
     .ignore_calls(&[
         0x0068_f0a0,
         0x0068_f2e0,
@@ -51198,6 +51919,10 @@ fn pov29_walk_arc_fits() {
     Diff::new((0x006b_23d0, smoother_pov::walk_arc_fits_entry as AbiFn))
         .common()
         .plain(0x006b_23d0)
+        // The edge-location record constructor's destination and point argument are frame
+        // locals; their own bytes compare, the unrelated stack bytes behind them don't.
+        .local_at(0x006a_0c10, 0, 4)
+        .local_at(0x006a_0c10, 2, 0xc)
         // `006985f0` (the angle copy) is reached by address inside the translated
         // `006b1e50` the typed side runs native, so the translation's calls to it go.
         .ignore_calls(&[
@@ -51220,6 +51945,10 @@ fn pov29_walk_arc_fits() {
             &[Input::F32],
             &[Input::F32],
         ]))
+        // Under the main thread's 24-bit control word the native walk rounds every step to
+        // an f32 and an intermediate overflows to infinity (later a NaN), where the exe's
+        // x87 keeps it wider; ADR-0014's per-thread rule makes this the other threads' word.
+        .control_words(&[OTHER_THREADS])
         .max_cases(32)
         .setup(|e, case| {
             let (s, location, circle, _) = pov29_arc_args(e, case);
@@ -51269,6 +51998,13 @@ fn pov29_write_solution() {
         .common()
         .plain(0x006a_fcc0)
         .ignore_calls(&[0x0043_8b90])
+        // `006dcf20`'s translation sets the chosen-by-position flag with a plain Rust call to
+        // `006dcfe0`, which the typed `location::new_in` reaches with `e.call`.
+        .translation_calls_plainly(&[0x006d_cfe0])
+        // `006e8f80` is reached by address on the translation side (`0069f920` appends a node)
+        // but plainly by `006e8fe0`, and the typed side `typed_call!`s it both times: the call
+        // counts differ either way, so its words are left out on both sides.
+        .ignore_calls(&[0x006e_8f80])
         .inputs(&inputs(&[
             &[Input::F32],
             &[Input::F32],
@@ -54827,6 +55563,13 @@ fn im_check_map_world(e: &mut Engine) -> u32 {
     // native members now: they run for real on both sides.
     e.register(0x006b_5a90, |e, a| ret(e.mem.u32(a[0] + 0x10)));
     e.register(0x006b_5560, |_, _| ret(0));
+    // The int array's vtable (`0106b0dc`, in `stand_ins`' list): the alloc and free slots the
+    // triangle array's set-up and clear read.
+    for slot in [4u32, 8] {
+        e.mem.set_u32(0x0106_b0dc + slot, VT_FN + slot);
+    }
+    e.register(VT_FN + 4, |e, a| ret(e.mem.alloc(a[1].max(1) * 4)));
+    e.register(VT_FN + 8, |_, _| ret(0));
     this
 }
 
@@ -54843,14 +55586,20 @@ fn im_check_map() {
             let this = im_check_map_world(e);
             if case.word(0) == 0 {
                 // A navmesh with one door (its entry holds the door, id 0xD00).
+                let reference = e.mem.alloc(0x10);
+                e.mem.set_u32(reference + 0xc, 0xd00);
                 let door = e.mem.alloc(0x10);
-                e.mem.set_u32(door + 0xc, 0xd00);
-                let door_entries = e.mem.alloc(4);
+                e.mem.set_u32(door, reference);
+                // The door portals array's 8-byte element: the door, then its pad.
+                let door_entries = e.mem.alloc(8);
                 e.mem.set_u32(door_entries, door);
                 let world_space = e.mem.alloc(0x10);
                 e.mem.set_u32(world_space + 0xc, 0x77);
-                let mesh = e.mem.alloc(0x58);
+                let mesh = e.mem.alloc(0x108);
                 im_place_array(e, mesh + 0x48, &[]);
+                // The door portals at +0x58 hold it too (the count double reads +0x10).
+                e.mem.set_u32(mesh + 0x5c, door_entries);
+                e.mem.set_u32(mesh + 0x60, 1);
                 e.mem.set_u32(mesh + 0x10, 1);
                 e.mem.set_u32(mesh + 0x14, door_entries);
                 // An orphan, a healthy info with the door (and a worldspace at cell
@@ -54877,7 +55626,7 @@ fn im_check_map() {
             } else {
                 // A dangling portal: the +0x24 array holds a gone info, a known one and a null.
                 e.register(0x00ec_43fb, |_, _| ret(0));
-                let mesh = e.mem.alloc(0x58);
+                let mesh = e.mem.alloc(0x108);
                 im_place_array(e, mesh + 0x48, &[]);
                 let known = im_info(e, 0x55, 0x900);
                 let gone = im_info(e, 0x66, 0x900);
@@ -55151,12 +55900,7 @@ fn pathfind_solve_base_with_arguments() {
         pb26_search(e, 1);
         e.register(0x0042_f830, |_, _| Ret::default());
         e.register(0x005e_0540, |_, _| Ret::default());
-        vec![
-            request,
-            solution,
-            case.word(0),
-            case.word(1),
-        ]
+        vec![request, solution, case.word(0), case.word(1)]
     })
     .run()
     .assert_same();
@@ -55224,8 +55968,9 @@ fn pathfind_path_point_array_add() {
         for off in (0..0x40).step_by(4) {
             e.mem.set_u32(buffer + off, 0x1111_0000 ^ off);
         }
-        let array = e.mem.alloc(0x10);
-        e.mem.set_u32(array + 4, buffer);
+        // The array is full and has no capacity: the add-slot allocates a first buffer through the
+        // vtable's allocate slot, so the second read of the buffer sees the new one.
+        let array = array(e, buffer, 0, 0);
         let item = e.mem.alloc(0x18);
         for i in 0..6 {
             e.mem.set_u32(item + 4 * i, case.word(0).wrapping_add(i));
@@ -55347,8 +56092,19 @@ fn append_virtual_node() {
         stand_ins(e);
         let this = e.mem.alloc(0x20);
         let element = e.mem.alloc(0x30);
-        e.mem.set_u32(0x0300_0800, element);
-        e.mem.set_u32(0x0300_0804, case.word(0) & 1);
+        for i in 0..6 {
+            e.mem.set_u32(element + 4 * i, case.word(0).wrapping_add(i));
+        }
+        // The solution's virtual-node array at +8: an empty array with room for the appended node.
+        let buffer = e.mem.alloc(0x30 * 4);
+        embed_array(e, this + 8, buffer, 0, 4);
+        // The worldspace the location is set up in. Its id (the word at +0xc) is even, so the info
+        // map has no entry for it; the key of the position is a stand-in.
+        let worldspace = e.mem.alloc(0x40);
+        e.register(0x0058_7440, |e, a| {
+            log(e, 0x7440, a[0]);
+            ret(e.mem.u32(a[0]) & 0xff)
+        });
         e.register(0x006d_d6f0, |e, a| {
             log(e, 0xd6f0, a[1]);
             ret(1)
@@ -55357,7 +56113,7 @@ fn append_virtual_node() {
             log(e, 0xf7e0, a[0]);
             ret(0)
         });
-        vec![this, element, case.word(0), case.word(0) ^ 0x55]
+        vec![this, element, case.word(0), worldspace]
     })
     .run()
     .assert_same();
@@ -55433,6 +56189,10 @@ fn build_teleport_door_path() {
         pathfind_solvers_c::build_teleport_door_path(Ptr, Ptr, Ptr, u32, f32, u32, u32) -> bool
     ))
     .common()
+    // The A* base and node-pool constructors are plain Rust calls in the translation (TDS_PLAIN)
+    // and `typed_call!`s here; the queue's memset (`00403d30`) is the C runtime's, no family holds it.
+    .translation_calls_plainly(&[0x006f_3bd0, 0x006f_3c80, 0x006f_4320])
+    .goes_by_address(&[0x0040_3d30])
     .inputs(&[
         Input::Of(&[0]),
         Input::Of(&[0]),
@@ -55443,10 +56203,13 @@ fn build_teleport_door_path() {
         Input::Of(&[0]),
     ])
     .setup(|e, case| {
-        stand_ins(e);
+        tds_stand_ins(e);
         let from = e.mem.alloc(0x28);
         let to = e.mem.alloc(0x28);
-        let path = e.mem.alloc(0x40);
+        // A TeleportPath whose two array headers are real: the reserve allocates their buffers.
+        let path = e.mem.alloc(0x38);
+        embed_array(e, path, 0, 0, 0);
+        embed_array(e, path + 0x10, 0, 0, 0);
         e.register(0x0040_4eb0, |e, a| {
             log(e, 0x4eb0, a[4]);
             ret(0)
@@ -55639,6 +56402,10 @@ fn solver_compute_teleport_door_path_length() {
         pathfind_solvers_b::compute_teleport_door_path_length(Ptr, Ptr, f32, u32, u32) -> f32
     ))
     .common()
+    // The A* base and node-pool constructors are plain Rust calls in the translation (TDS_PLAIN)
+    // and `typed_call!`s here; the queue's memset (`00403d30`) is the C runtime's, no family holds it.
+    .translation_calls_plainly(&[0x006f_3bd0, 0x006f_3c80, 0x006f_4320])
+    .goes_by_address(&[0x0040_3d30])
     .plain(0x006d_4eb0)
     .inputs(&[
         Input::Flag,
@@ -55648,13 +56415,19 @@ fn solver_compute_teleport_door_path_length() {
         Input::Of(&[0, 0x3f80_0000, 0x4000_0000]),
     ])
     .setup(|e, case| {
-        stand_ins(e);
+        tds_stand_ins(e);
         let from = e.mem.alloc(0x20);
         let to = e.mem.alloc(0x20);
         e.mem.set_u32(SOLVER_CONTROL, case.word(3));
         e.mem.set_u32(SOLVER_VALUE, case.word(4) & 0x7f7f_ffff);
         // The teleport-door path builder is a family member (006d4d20), so it runs for real: the
-        // world is the one its own test builds.
+        // world is the one its own test builds. The TeleportPath it makes has the exe's array
+        // vtables; their slots are the stand-ins, as for the other arrays.
+        for vt in [0x0106_d974u32, 0x0106_d988] {
+            for slot in (0..0x20).step_by(4) {
+                e.mem.set_u32(vt + slot, VT_FN + slot);
+            }
+        }
         e.register(0x0040_4eb0, |e, a| {
             log(e, 0x4eb0, a[4]);
             ret(0)
@@ -55683,6 +56456,10 @@ fn solver_compute_low_path_distance() {
         pathfind_solvers_b::compute_low_path_distance(Ptr, Ptr, Ptr) -> bool
     ))
     .common()
+    // The A* base and node-pool constructors are plain Rust calls in the translation (TDS_PLAIN)
+    // and `typed_call!`s here; the queue's memset (`00403d30`) is the C runtime's, no family holds it.
+    .translation_calls_plainly(&[0x006f_3bd0, 0x006f_3c80, 0x006f_4320])
+    .goes_by_address(&[0x0040_3d30])
     .plain(0x006d_6200)
     .inputs(&[
         Input::Word,
@@ -55800,8 +56577,18 @@ fn solver_get_nav_mesh_z_for_location() {
     .setup(|e, _| {
         let w = world(e);
         let out = outs(e);
+        // No cell or worldspace: the location is set up from the position alone (its info map
+        // lookup finds nothing) and the navmesh resolve fails, so the position's height is kept.
+        e.mem.set_u32(w.location + 0x1c, 0);
         let cell = e.mem.u32(w.location + 0x18);
         let world_space = e.mem.u32(w.location + 0x1c);
+        e.register(0x006d_d6f0, |_, _| ret(0));
+        e.register(0x005c_3420, |e, a| {
+            let bytes = e.mem.bytes(a[0] + 4, 0xc);
+            e.mem.write(a[1], &bytes);
+            ret(a[1])
+        });
+        e.register(0x004f_f7e0, |_, _| ret(0));
         vec![w.location + 4, cell, world_space, out]
     })
     .run()
@@ -55916,7 +56703,14 @@ fn solver_crossed_triangle_scrap_array_ctor() {
     ))
     .common()
     .plain(0x006d_b890)
-    .inputs(&[Input::Word, Input::Word, Input::Word, Input::Of(&[0, 1, 2])])
+    // Capacity and size are small like the other scrap-array constructor tests: an arbitrary word
+    // would make the exe reserve gigabytes and construct billions of elements.
+    .inputs(&[
+        Input::Word,
+        Input::Of(&[0, 1, 2]),
+        Input::Of(&[0, 1, 2]),
+        Input::Of(&[0, 1, 2]),
+    ])
     .setup(|e, case| {
         stand_ins(e);
         e.map(0x0106_c000, 0x1000);

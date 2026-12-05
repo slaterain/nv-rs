@@ -756,14 +756,14 @@ pub fn fn_006ad770(
 
         let mut i = 0u32;
         while i < size(e, triangles.addr()) {
-            let element = fn_006b3160(e, triangles, i);
+            let element: Ptr = e.call(0x006b_3160, &args![triangles, i]).ptr();
             let triangle = e.call(TRIANGLE_ELEMENT_TRIANGLE, &args![element]).u32();
             if e.call(TRIANGLE_HAS_FLAG, &args![triangle, 0x1000u32])
                 .bool()
             {
-                let element = fn_006b3160(e, triangles, i);
+                let element: Ptr = e.call(0x006b_3160, &args![triangles, i]).ptr();
                 let index = u32::from(e.mem.u16(element.addr() + 4));
-                let element = fn_006b3160(e, triangles, i);
+                let element: Ptr = e.call(0x006b_3160, &args![triangles, i]).ptr();
                 let navmesh = e.mem.u32(element.addr());
                 let info = e
                     .call(NAVMESH_CLOSED_DOOR_INFO, &args![navmesh, index])
@@ -5085,6 +5085,12 @@ mod tests {
         for &addr in NOOPS {
             e.register(addr, noop);
         }
+        // The corridor loop calls the triangle-array entry `006b3160` by address, and the
+        // element-address tests call it (and `006b3180`/`006b31a0`) directly: it runs for real.
+        e.register(0x006b_3160, |e, a| Ret {
+            eax: fn_006b3160(e, Ptr::new(a[0]), a[1]).addr(),
+            ..Ret::default()
+        });
         let s = e.mem.alloc(0x2110);
         for at in [
             LEFT_POVS,
