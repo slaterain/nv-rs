@@ -15,7 +15,6 @@ const LOG: u32 = 0x0300_0000;
 const NEW: u32 = 0x0040_1000;
 const PROXY: u32 = 0x0044_d670;
 const INVALID: u32 = 0x00ec_7c56;
-const LENGTH_ERROR: u32 = 0x00b0_fb80;
 
 fn ret(eax: u32) -> Ret {
     Ret {
@@ -33,7 +32,7 @@ fn world(e: &mut Engine) {
         e.mem.set_u32(LOG, count + 1);
         Ret::default()
     });
-    e.register(LENGTH_ERROR, |_, _| panic!("vector length error"));
+    e.mem.set_cstr(0x0101_73c4, b"vector<T> too long");
     e.register(0x00ec_78f1, |_, a| ret(a[0]));
     e.register(0x00ec_7894, |_, _| panic!("bad_alloc"));
 }
@@ -43,6 +42,8 @@ fn world(e: &mut Engine) {
 /// word vector's two max_size members. Its own differential tests use the same exclusions;
 /// none is replaced by a double, and every write and nontrivial call still compares.
 const FORMS_IN_PLACE: &[u32] = &[
+    0x0044_a7b0,
+    0x0044_a7d0,
     0x0044_a880,
     0x0044_a8c0,
     0x0044_a970,

@@ -6,11 +6,10 @@
 
 use super::branch::OPERATOR_DELETE;
 use super::frond_vectors::allocate_elements;
-use super::FAMILY;
+use super::{run_00b0eca0, FAMILY};
 use engine_core::ptr::Ptr;
 use engine_core::{args, typed_call, Engine};
 
-const LENGTH_ERROR: u32 = 0x00b0_fb80;
 const MEMMOVE_S: u32 = 0x00ec_7ce3;
 const ALLOCATE_PROXY: u32 = 0x0044_d670;
 
@@ -650,7 +649,7 @@ pub fn buy_words(e: &mut Engine, this: Ptr, count: u32) -> bool {
     }
     let limit = WORD_LIMIT.max(1);
     if limit < count {
-        e.call(LENGTH_ERROR, &args![]);
+        typed_call!(FAMILY, 0x00b0_fb80, run_00b0eca0::throw_vector_too_long(e));
     } else {
         let storage = typed_call!(FAMILY, 0x00b1_6b00, allocate_words(e, count, 0));
         e.mem.set_u32(v + 0x0C, storage);

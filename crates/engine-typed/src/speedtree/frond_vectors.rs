@@ -9,7 +9,7 @@
 use super::branch::{
     checked_iterator, vector_len, INVALID_PARAMETER, OPERATOR_DELETE, OPERATOR_NEW,
 };
-use super::FAMILY;
+use super::{run_00b0eca0, spline, FAMILY};
 use crate::forms;
 use engine_core::ptr::Ptr;
 use engine_core::x87::x87_quiet_bits;
@@ -29,7 +29,6 @@ const ALLOCATE_PROXY: u32 = 0x0044_d670;
 const VERTEX_VECTOR_BUY: u32 = 0x00b1_eb00;
 /// The length error the `std::vector` code raises for a request above the maximum size (it does
 /// not return).
-const LENGTH_ERROR: u32 = 0x00b0_fb80;
 /// Whether two checked iterators differ (`00b16830`, `thiscall`: this and the other iterator,
 /// both addresses of a proxy and a position).
 const ITERATORS_DIFFER: u32 = 0x00b1_6830;
@@ -68,7 +67,6 @@ const GUIDE_VECTOR_COPY_RANGE: u32 = 0x00b2_5ca0;
 const GUIDE_VECTOR_FILL: u32 = 0x00b2_4290;
 const GUIDE_VECTOR_ASSIGN: u32 = 0x00b2_4f40;
 const GUIDE_VECTOR_TIDY: u32 = 0x00b1_ec70;
-const PROXY_RELEASE: u32 = 0x00b3_9460;
 /// The texture vector's helpers in `run_00b23f10`: the head copy of a range (`00b23f10`: first,
 /// last, destination, the allocator), its tail copy (`00b247b0`: the same), the fill (`00b243a0`:
 /// destination, count, value, the allocator, two flags) and the assignment of one texture
@@ -350,7 +348,7 @@ pub fn insert_vertices(
     match insert_room(e, t, 0x38, 0x0492_4924, count) {
         Room::Nothing => {}
         Room::TooLong => {
-            e.call(LENGTH_ERROR, &args![]);
+            typed_call!(FAMILY, 0x00b0_fb80, run_00b0eca0::throw_vector_too_long(e));
         }
         Room::Grow(capacity) => {
             let storage = typed_call!(FAMILY, 0x00b2_3980, allocate_vertices(e, capacity, 0));
@@ -475,7 +473,7 @@ pub fn insert_guide_vectors(
     match insert_room(e, t, 0x18, 0x0aaa_aaaa, count) {
         Room::Nothing => {}
         Room::TooLong => {
-            e.call(LENGTH_ERROR, &args![]);
+            typed_call!(FAMILY, 0x00b0_fb80, run_00b0eca0::throw_vector_too_long(e));
         }
         Room::Grow(capacity) => {
             let storage = typed_call!(FAMILY, 0x00b2_3aa0, allocate_vectors(e, capacity, 0));
@@ -548,7 +546,7 @@ pub fn insert_guide_vectors(
                         element = element.wrapping_add(0x18);
                     }
                     e.call(GUIDE_VECTOR_TIDY, &args![temp]);
-                    e.call(PROXY_RELEASE, &args![temp]);
+                    typed_call!(FAMILY, 0x00b3_9460, spline::fn_00b39460(e, temporary));
                 } else {
                     let old_last = e.mem.u32(t + 0x10);
                     let tail = old_last.wrapping_sub(count.wrapping_mul(0x18));
@@ -596,7 +594,7 @@ pub fn insert_textures(
     match insert_room(e, t, 0x2C, 0x05d1_745d, count) {
         Room::Nothing => {}
         Room::TooLong => {
-            e.call(LENGTH_ERROR, &args![]);
+            typed_call!(FAMILY, 0x00b0_fb80, run_00b0eca0::throw_vector_too_long(e));
         }
         Room::Grow(capacity) => {
             let storage = typed_call!(FAMILY, 0x00b2_3b50, allocate_textures(e, capacity, 0));
@@ -706,7 +704,7 @@ pub fn insert_vectors(
     match insert_room(e, t, 0xC, 0x1555_5555, count) {
         Room::Nothing => {}
         Room::TooLong => {
-            e.call(LENGTH_ERROR, &args![]);
+            typed_call!(FAMILY, 0x00b0_fb80, run_00b0eca0::throw_vector_too_long(e));
         }
         Room::Grow(capacity) => {
             let storage = typed_call!(FAMILY, 0x00b2_3bb0, allocate_vec3s(e, capacity, 0));
@@ -827,7 +825,7 @@ pub fn insert_float_vectors(
     match insert_room(e, t, 0x18, 0x0aaa_aaaa, count) {
         Room::Nothing => {}
         Room::TooLong => {
-            e.call(LENGTH_ERROR, &args![]);
+            typed_call!(FAMILY, 0x00b0_fb80, run_00b0eca0::throw_vector_too_long(e));
         }
         Room::Grow(capacity) => {
             let storage = typed_call!(FAMILY, 0x00b2_3aa0, allocate_vectors(e, capacity, 0));
