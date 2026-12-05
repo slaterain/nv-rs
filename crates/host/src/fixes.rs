@@ -59,6 +59,7 @@ pub static FIXES: &[Fix] = &[
     IO_WAIT_ENDS_ON_COMPLETION,
     LOAD_STEPS,
     DEAD_LIGHTS,
+    UNKNOWN_DRIVER_SHADERS,
     THREAD_HEAP,
     crate::half_loaded_move::FIX,
     crate::player_high_process::FIX,
@@ -142,6 +143,19 @@ pub const DEAD_LIGHTS: Fix = Fix {
 
 fn install_dead_lights(e: &mut Engine) {
     engine::dead_lights::install(e);
+}
+
+/// `engine::unknown_driver`: the shader set-up of a driver the exe does not know by name (#1344).
+pub const UNKNOWN_DRIVER_SHADERS: Fix = Fix {
+    name: "shaders on unknown graphics drivers",
+    env: "NV_UNKNOWN_DRIVER_SHADERS",
+    addresses: &[0x00b4_f710],
+    summary: "a graphics driver the game does not know by name (software rendering without a graphics card, virtual machines, Windows on ARM) gets the Intel shader set-up, so the hair shader exists; the original leaves it out and stops at the first NPC hair (#1344)",
+    install: install_unknown_driver_shaders,
+};
+
+fn install_unknown_driver_shaders(e: &mut Engine) {
+    engine::unknown_driver::install(e);
 }
 
 /// The thread heap (`engine_core`'s `mem/pools.rs`): the blocks of the game's memory pools (8 to
