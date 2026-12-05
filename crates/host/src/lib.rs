@@ -37,6 +37,7 @@ pub mod mod_files;
 pub mod mod_fit_worn;
 pub mod native_inflate;
 pub mod patch_data;
+pub mod pause_backdrop_covers;
 pub mod phys_blend;
 pub mod player_high_process;
 pub mod player_move;
