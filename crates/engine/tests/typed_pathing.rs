@@ -661,7 +661,7 @@ const LOCALS: &[(u32, &[LocalAt])] = &[
     (0x006d_6e50, &HOLDER),
     (0x006d_6ee0, &HOLDER),
     (0x006d_6f80, &HOLDER),
-    (0x006d_7110, &HOLDER),
+    (0x006d_7110, &WALK_HOLDER),
     (0x006d_7350, &HOLDER),
     (0x006d_7490, &HOLDER),
     // `0042fd70`'s call is ignored, and the typed `navmesh_ptr_null` inlines it (`xt_navmesh_ptr_null`
@@ -30787,7 +30787,6 @@ fn query_stand_ins(e: &mut Engine, info: u32) {
     e.register_double(0x0047_6b70, |_, a| {
         ret_f((f64::from(f32::from_bits(a[0])) + f64::from(f32::from_bits(a[1]))) / 2.0)
     });
-    // The navmesh probes: QFLAGS bits 2 and 3; probe A stores the point in `out` when it answers yes.
     // `fn_006d7a20` (the unit's own entry) over `00631820`: whether the first words of the two
     // holders differ. The entry itself stays the translation's stub, so no double at 006d7a20.
     e.register_double(0x0063_1820, |e, a| {
@@ -31002,18 +31001,39 @@ fn find_closest_point_on_navmesh() {
 /// closest triangle not found (false).
 #[test]
 fn find_point_on_nav_mesh() {
-    for base in BY_THREAD {
+    // Keep the full sweep and compare the main-thread results bit for bit.
+    let main_exact = |d: Diff| {
+        AS_PLAY.with(|p| p.set(true));
+        d.control_words(&[MAIN_THREAD])
+    };
+    for base in [other_threads as fn(Diff) -> Diff, main_exact] {
         Diff::new(entry!(
             0x006d_7110,
             pathfind_query::pathing_find_point_on_nav_mesh(u32, u32, Ptr<_>, f32, Ptr<_>) -> bool
         ))
-        .common()
+        // Run the query against the translated pathing callees, as in closest_triangle:
+        // their nested helpers are reached both directly and by address.
+        .family(&leaf::LEAVES)
+        .ignore_calls(&[0x00ec_6054])
+        .max_calls(MAX_CALLS)
+        .goes_by_address(&[
+            0x0040_f6e0,
+            0x0040_1970,
+            0x006d_cee0,
+            0x006d_d610,
+            0x0040_19b0,
+            0x0043_9e90,
+            0x0069_6cf0,
+            0x0055_8220,
+        ])
         .family(&engine_typed::extra_data::EXTRA_DATA)
         .by(base)
         .plain(0x006d_7110)
+        // navmesh_ptr_null initializes the holder in place.
+        .ignore_calls(&[0x0042_fd70])
         .local_at(0x0046_4ff0, 0, 0x10)
         .inputs(&inputs(&[
-            &[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7])],
+            &[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 9, 13])],
             &P3,
             &[Input::F32Swept(TEN)],
         ]))
@@ -31022,7 +31042,17 @@ fn find_point_on_nav_mesh() {
         .setup(|e, case| {
             let w = world(e);
             query_stand_ins(e, w.info);
-            // Bits 0 to 3: resolve info, probe A, probe B; the rest unused.
+            // Bit 0 resolves the mesh info. Bits 2 and 3 select the probe outcomes.
+            e.register_double(0x0069_7c10, |e, a| {
+                let found = (e.mem.u32(QFLAGS) >> 2) & 1;
+                if found != 0 {
+                    for offset in [0, 4, 8] {
+                        e.mem.set_u32(a[3] + offset, e.mem.u32(a[1] + offset));
+                    }
+                }
+                ret(found)
+            });
+            e.register_double(0x0069_7670, |e, _| ret((e.mem.u32(QFLAGS) >> 3) & 1));
             e.mem.set_u32(QFLAGS, case.word(0) & 0xf);
             let c = cell(e, case.word(0) & 8 == 0);
             let ws = e.mem.u32(c + 0x20);
@@ -31158,8 +31188,10 @@ fn check_line_of_sight_walk() {
     // accessor inlines `00558dd0`: ignored as the harness's inlined-callee rule says.
     .ignore_calls(&[0x0042_fd70, 0x0055_8dd0])
     .family(&engine_typed::extra_data::EXTRA_DATA)
+    .goes_by_address(&[0x0040_f6e0, 0x0040_1970])
     .by(other_threads)
     .plain(0x006d_74c0)
+    .translation_calls_plainly(&[0x0068_f230])
     .inputs(&inputs(&[
         &[Input::Of(&[
             0, 1, 2, 3, 4, 8, 0x10, 0x20, 0x21, 0x22, 0x24, 0x28, 0x2c, 0x30, 0x38, 0x3f,

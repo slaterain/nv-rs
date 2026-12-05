@@ -2022,21 +2022,15 @@ fn tangent(l: Frame, k: u32) -> (u32, u32, u32) {
     (base, base + 4, base + 0xc)
 }
 
-/// JIP LN NVSE's "AI Z fix" (credits Stewie; step 3.9-GE, PLAN-3.9 G22) at `0x6B10A3`: JIP
-/// removes the `fldz; fstp` that flattens the direction (`vector`, its z at `+8`) before its
-/// length is taken, so actors keep their height. Whether the seam keeps it (the z store
-/// skipped); one load while the patches are off.
-fn jip_keeps_height(e: &mut Engine, vector: u32) -> bool {
-    e.jip_patches() & engine_core::extend::jip_patches::FIXES != 0
-        && e.site(0x006b_10a3, &[vector]).is_some()
-}
-
 /// `006b0f40` from the start node inside the target circle: the two ways are the tangent
 /// points of the start's position on the target circle (both the flattened direction when
 /// the start is within half the radius).
 #[allow(clippy::cast_possible_truncation)] // The exe keeps the root in a float.
 fn start_inside_target(e: &mut Engine, l: Frame, target: u32) {
-    if !jip_keeps_height(e, l.at(0x80)) {
+    // JIP’s AI Z fix skips the store that flattens the direction.
+    let keep_height = e.jip_patches() & engine_core::extend::jip_patches::FIXES != 0
+        && e.site(0x006b_10a3, &[l.at(0x80)]).is_some();
+    if !keep_height {
         e.mem.set_f32(l.at(0x78), 0.0);
     }
     let length = e.call(LENGTH_3D, &args![l.at(0x80)]).f64() as f32;
