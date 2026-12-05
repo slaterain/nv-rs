@@ -3,14 +3,17 @@
 //! package data, `CreatePackage`, `SetPackType`, the flag tests and the specific flags' setters,
 //! the location, second location and target setters, the dialogue data's getters and setters,
 //! `GetAcquireRadius`, `GetInitialTargetCount`, the use weapon data, the second and search
-//! locations, `InitItem`, `GetIsCreated` and `SetIsCreated`, the script and never-to-run flags and
-//! `SetNeverRun`; and the unit's other short functions: the flag 0x10000's setter (`00674f30`),
+//! locations, the idle collection's, schedule's and conditions' setters, `Copy` and `Compare`, the
+//! linked reference test and the specific flag 0x40's getter, `InitItem`, `GetIsCreated` and
+//! `SetIsCreated`, the script and never-to-run flags and `SetNeverRun`; and the unit's other short
+//! functions: the flag 0x10000's setter (`00674f30`),
 //! the type data getters (`006758f0` to `006759b0`), `GetEscortFollowDistance`,
 //! `IsInterruptPackage`, `GetShouldReserveTarget`, `GetObjectTypeFromForm` and
 //! `FormMatchesPackageObjectType` (the type 0x28 form's two tests `006450c0` and `004c0c30`, the
 //! signed byte at +0xf4 from 0 to 2 and from 3 to 13, in place; the effect list's three tests and
 //! a form's `+0x3c` member's flag slot are calls). The place functions are in
-//! [`super::package_place`], the save game functions in [`super::package_save`].
+//! [`super::package_place`], the record's save and load in [`super::package_record`], the save game
+//! functions in [`super::package_save`].
 //!
 //! A package (0x80 bytes) has its procedure type at +0x18, its flags at +0x1c (a word), its type
 //! at +0x20 (a signed byte, 0xff when none), its behaviour flags at +0x22 and specific flags at
@@ -31,24 +34,30 @@
 //! type (`00678ca0`, its first byte, sign-extended) and constructor (`0067f030`: the byte 3, two
 //! zero words) and reference (`00680020`: a target of type 0 holds it at +4), the form's flag 8
 //! test (`004013e0`), the conditions' address (`0087eaa0`, +0x40), the idle collection
-//! (`005f36f0`, +0x34), the combat style's getter and setter (`006733e0`, `00673400`, +0x48), an
+//! (`005f36f0`, +0x34), the schedule's address (`0041d8a0`, +0x38), the flags' getter and setter
+//! (`00441110`, `0050f9a0`, +0x1c), the combat style's getter and setter (`006733e0`, `00673400`,
+//! +0x48), an
 //! event action's kind setter (`0041fd00`, its +0xc), `TESPackageData`'s constructor (`0067ad20`,
 //! its vtable, which the type 9 data's constructor stores over), and this unit's own flag tests
 //! and setters. Where the exe asks a getter twice with nothing between, it is read once. The
 //! specific flags' setters `SetPackType` calls for type 0xc only clear bits of the word it has
 //! just set to zero, so they are left out. The other functions of the family are typed calls:
-//! `TESForm`'s constructor, the schedule's, the conditions' and the event actions'
-//! constructors, the package data constructors, `TESForm`'s file, compile index, form map lookup
+//! `TESForm`'s constructor, the components' copy and compare, the schedule's, the conditions' and
+//! the event actions' constructors, the schedule's setter, compare and copy, the conditions'
+//! destructor, the event actions' copy, the package data constructors, `TESForm`'s file, compile index, form map lookup
 //! and flag 8 setter, the target's copy, type setter and `InitItem` (`package_target`), and this
-//! unit's own functions that do more than one line. What stays a call by address: the allocator,
+//! unit's own functions that do more than one line. The empty destructor of the stack schedule
+//! (`00483710`) is left out. What stays a call by address: the allocator,
 //! the subclasses' constructors, the location's and target's deleting destructors, the location's
 //! copy, the use weapon data's constructor, the form type's setter (`004f15a0`, which JIP LN may
-//! replace), the schedule's setter (`00673180`),
-//! the assert, the count `GetAcquireRadius` takes for type 0xc (`00676280`), `InitItem`'s loader
+//! replace), the idle collection's constructor, deleting destructor, copy and compare slots, the
+//! conditions' copy and compare, the location's and event actions' compares, the linked reference
+//! (`00569b80`), the assert, the count `GetAcquireRadius` takes for type 0xc (`00676280`), `InitItem`'s loader
 //! warning count, its location's, conditions', idle collection's and event actions'
 //! `InitItem`s, the RTTI cast, the warning logger (which a fix may replace), the location's type
-//! setter and the type 0xc test `00673890`; the data object's deleting destructor and `InitItem`
-//! and the form's name and change slots are called through their slots (each class has its own).
+//! setter; the data object's deleting destructor and `InitItem`
+//! and copy and compare slots, the combat style's compare slot and the form's name and change slots
+//! are called through their slots (each class has its own).
 //! JIP LN's H16 seam in `CreatePackage` (`00670c30`, the combat controller's size while JIP LN
 //! is installed) runs where it does.
 //!
@@ -94,8 +103,32 @@ const TYPE_USE_WEAPON: i32 = 0x10;
 const OPERATOR_NEW: u32 = 0x0040_1000;
 const ASSERT: u32 = 0x00aa_fb90;
 const PACKAGE_SOURCE_FILE: u32 = 0x0106_85dc;
-/// The schedule's setter (`ECX` = the package: a schedule or null).
-const SET_SCHEDULE: u32 = 0x0067_3180;
+/// The schedule's and the condition list's sizes, the condition list's copy (`ECX` = the list:
+/// source, 0) and comparison (other).
+const SCHEDULE_SIZE: u32 = 8;
+const CONDITIONS_SIZE: u32 = 8;
+const CONDITIONS_COPY: u32 = 0x0068_0a70;
+const CONDITIONS_COMPARE: u32 = 0x0068_0b70;
+/// The idle collection: its size, constructor, deleting destructor (flags), and its slots copying
+/// another (`CopyComponent`) and comparing with one.
+const IDLE_COLLECTION_SIZE: u32 = 0x10;
+const IDLE_COLLECTION_CONSTRUCT: u32 = 0x0047_9790;
+const IDLE_COLLECTION_DELETE: u32 = 0x0067_0b60;
+const SLOT_COPY_COMPONENT: u32 = 8;
+const SLOT_IDLE_COMPARE: u32 = 0xc;
+/// The data object's slots copying another and comparing with one; the combat style's comparison
+/// slot (`TESForm::Compare`).
+const SLOT_DATA_COPY: u32 = 4;
+const SLOT_DATA_COMPARE: u32 = 8;
+const SLOT_FORM_COMPARE: u32 = 0x10c;
+/// `TESPackage`'s type descriptor, the location's and the event action's comparisons (other).
+const TYPE_TES_PACKAGE: u32 = 0x0118_46a0;
+const LOCATION_COMPARE: u32 = 0x0067_f600;
+const EVENT_ACTION_COMPARE: u32 = 0x0067_dbf0;
+/// The location type that stands for the actor's linked reference, and that reference's getter
+/// (`ECX` = the actor).
+const LOCATION_TYPE_LINKED_REFERENCE: i32 = 6;
+const LINKED_REFERENCE: u32 = 0x0056_9b80;
 /// `PackageLocation`: its size, deleting destructor (flags) and copy (source, 0).
 const LOCATION_SIZE: u32 = 0xc;
 const LOCATION_DELETE: u32 = 0x0067_0b30;
@@ -130,7 +163,7 @@ const ZERO: f64 = 0.0;
 /// location's, target's, conditions' and idle collection's `InitItem` (each `ECX` = the object: the
 /// package), the data object's `InitItem` slot, the RTTI cast and the types it casts between, the
 /// warning logger (which a fix may replace), its two messages, the form's name slot, the event
-/// action's `InitItem` (the package), the location's type setter, the type 0xc test `00673890`.
+/// action's `InitItem` (the package), the location's type setter.
 const WARNING_COUNT: u32 = 0x0046_e8a0;
 const LOCATION_INIT_ITEM: u32 = 0x0067_f760;
 const CONDITIONS_INIT_ITEM: u32 = 0x0068_0a20;
@@ -145,7 +178,6 @@ const TEXT_WARNINGS_GENERATED: u32 = 0x0106_8620;
 const SLOT_FORM_NAME: u32 = 0x130;
 const EVENT_ACTION_INIT_ITEM: u32 = 0x0067_e190;
 const LOCATION_SET_TYPE: u32 = 0x0067_f140;
-const TYPE_C_DECIDES_LOCATION: u32 = 0x0067_3890;
 /// The location type `InitItem` gives the types that decide their location as they run.
 const LOCATION_TYPE_SIX: u32 = 6;
 /// The form's flags (+8) and their bit 8 (initialised); the flags' never-to-run and script bits;
@@ -175,7 +207,7 @@ fn at(this: u32, offset: u32) -> u32 {
 }
 
 /// The package type (`0041ca90`).
-fn pack_type(e: &Engine, this: u32) -> i32 {
+pub(super) fn pack_type(e: &Engine, this: u32) -> i32 {
     i32::from(e.mem.i8(at(this, PACK_TYPE)))
 }
 
@@ -185,7 +217,12 @@ fn is_dialogue_type(e: &Engine, this: u32) -> bool {
 
 /// `new` of a class the exe builds by address: `size` bytes, then `constructor` with `extra` when
 /// the allocation gave a block. Null when it didn't.
-fn allocate_and_construct(e: &mut Engine, size: u32, constructor: u32, extra: &[u32]) -> u32 {
+pub(super) fn allocate_and_construct(
+    e: &mut Engine,
+    size: u32,
+    constructor: u32,
+    extra: &[u32],
+) -> u32 {
     let block = e.call(OPERATOR_NEW, &args![size]).u32();
     if block == 0 {
         return 0;
@@ -358,7 +395,7 @@ pub fn reset(e: &mut Engine, this: u32) {
     for field in [LOCATION, TARGET, IDLE_COLLECTION, COMBAT_STYLE, DATA] {
         e.mem.set_u32(at(this, field), 0);
     }
-    e.call(SET_SCHEDULE, &args![this, 0u32]);
+    typed_call!(FAMILY, 0x0067_3180, set_schedule(e, this, 0));
     e.mem.set_u32(at(this, PROCEDURE), u32::MAX);
     e.mem.set_u8(at(this, PACK_TYPE), 0xff);
     typed_call!(FAMILY, 0x0067_4d70, set_is_created(e, this, 0));
@@ -817,6 +854,281 @@ pub fn set_target(e: &mut Engine, this: u32, target: u32) {
     }
 }
 
+// Typed from 006730a0
+/// The idle collection (+0x34) set from `source` (`BGSIdleCollection`'s copy, its slot +8), made
+/// first when missing (0x10 bytes, `00479790`; null when the allocation fails); a null `source`
+/// deletes it (`00670b60` with 1) and clears the field.
+pub fn set_idle_collection(e: &mut Engine, this: u32, source: u32) {
+    let field = at(this, IDLE_COLLECTION);
+    if source == 0 {
+        let current = e.mem.u32(field);
+        if current != 0 {
+            e.call(IDLE_COLLECTION_DELETE, &args![current, 1u32]);
+        }
+        e.mem.set_u32(field, 0);
+        return;
+    }
+    if e.mem.u32(field) == 0 {
+        let made = allocate_and_construct(e, IDLE_COLLECTION_SIZE, IDLE_COLLECTION_CONSTRUCT, &[]);
+        e.mem.set_u32(field, made);
+    }
+    let collection = e.mem.u32(field);
+    e.vcall(collection, SLOT_COPY_COMPONENT, &args![source]);
+}
+
+// Typed from 00673180
+/// The schedule (+0x38) set from `source`, or from a new empty schedule on the stack when `source`
+/// is null.
+pub fn set_schedule(e: &mut Engine, this: u32, source: u32) {
+    let member = at(this, SCHEDULE);
+    if source != 0 {
+        typed_call!(FAMILY, 0x0067_fd40, schedule::set_from(e, member, source));
+        return;
+    }
+    e.with_stack(SCHEDULE_SIZE, |e, empty| {
+        let empty = empty.addr();
+        typed_call!(FAMILY, 0x0067_fcb0, schedule::construct(e, empty));
+        typed_call!(FAMILY, 0x0067_fd40, schedule::set_from(e, member, empty));
+    });
+}
+
+// Typed from 00673200
+/// The conditions (+0x40) copied from `source` (`00680a70` with 0), or from a new empty condition
+/// list on the stack when `source` is null.
+pub fn set_conditions(e: &mut Engine, this: u32, source: u32) {
+    let list = at(this, CONDITIONS);
+    if source != 0 {
+        e.call(CONDITIONS_COPY, &args![list, source, 0u32]);
+        return;
+    }
+    e.with_stack(CONDITIONS_SIZE, |e, empty| {
+        let empty = empty.addr();
+        typed_call!(FAMILY, 0x0068_0890, conditions::construct(e, empty));
+        e.call(CONDITIONS_COPY, &args![list, empty, 0u32]);
+        typed_call!(FAMILY, 0x0068_08b0, conditions::destruct(e, empty));
+    });
+}
+
+/// `form` as a `TESPackage` (`__RTDynamicCast`), or 0.
+fn as_package(e: &mut Engine, form: u32) -> u32 {
+    e.call(
+        DYNAMIC_CAST,
+        &args![form, 0u32, TYPE_TES_FORM, TYPE_TES_PACKAGE, 0u32],
+    )
+    .u32()
+}
+
+// Typed from 00673290
+/// `TESPackage::Copy` (its `TESForm` slot +0x108): nothing unless `form` is a package; else its
+/// components, location, target, schedule, flags, behaviour flags, conditions, idle collection,
+/// combat style, type and specific flags copied, the data object's copy (its slot +4) given the
+/// other's when this package has one, the three event actions copied from `form`'s and the
+/// procedure type taken.
+pub fn copy(e: &mut Engine, this: u32, form: u32) {
+    let other = as_package(e, form);
+    if other == 0 {
+        return;
+    }
+    typed_call!(
+        FAMILY,
+        0x0048_51b0,
+        tesform::copy_all_components(e, this, other)
+    );
+    let location = e.mem.u32(at(other, LOCATION));
+    typed_call!(FAMILY, 0x0067_1d30, set_location(e, this, location));
+    let target = e.mem.u32(at(other, TARGET));
+    typed_call!(FAMILY, 0x0067_2fc0, set_target(e, this, target));
+    typed_call!(
+        FAMILY,
+        0x0067_3180,
+        set_schedule(e, this, at(other, SCHEDULE))
+    );
+    let flags = e.mem.u32(at(other, PACK_FLAGS));
+    e.mem.set_u32(at(this, PACK_FLAGS), flags);
+    let behaviour = e.mem.u16(at(other, BEHAVIOR_FLAGS));
+    e.mem.set_u16(at(this, BEHAVIOR_FLAGS), behaviour);
+    typed_call!(
+        FAMILY,
+        0x0067_3200,
+        set_conditions(e, this, at(other, CONDITIONS))
+    );
+    let idles = e.mem.u32(at(other, IDLE_COLLECTION));
+    typed_call!(FAMILY, 0x0067_30a0, set_idle_collection(e, this, idles));
+    let style = e.mem.u32(at(other, COMBAT_STYLE));
+    e.mem.set_u32(at(this, COMBAT_STYLE), style);
+    let kind = pack_type(e, other);
+    typed_call!(FAMILY, 0x0067_0fc0, set_pack_type(e, this, kind));
+    let specific = e.mem.u16(at(other, SPECIFIC_FLAGS));
+    e.mem.set_u16(at(this, SPECIFIC_FLAGS), specific);
+    let data = e.mem.u32(at(this, DATA));
+    if data != 0 {
+        let theirs = e.mem.u32(at(other, DATA));
+        e.vcall(data, SLOT_DATA_COPY, &args![theirs]);
+    }
+    for offset in EVENT_ACTIONS {
+        typed_call!(
+            FAMILY,
+            0x0067_dad0,
+            package_data::event_action_copy(e, at(this, offset), at(form, offset))
+        );
+    }
+    let procedure = e.mem.u32(at(other, PROCEDURE));
+    e.mem.set_u32(at(this, PROCEDURE), procedure);
+}
+
+/// Whether a part held at `mine` and `theirs` differs: `theirs` is there when `mine` isn't, else
+/// what `differs` says of the two.
+fn part_differs(
+    e: &mut Engine,
+    mine: u32,
+    theirs: u32,
+    differs: impl FnOnce(&mut Engine, u32, u32) -> bool,
+) -> bool {
+    if mine == 0 {
+        theirs != 0
+    } else {
+        differs(e, mine, theirs)
+    }
+}
+
+fn locations_differ(e: &mut Engine, mine: u32, theirs: u32) -> bool {
+    e.call(LOCATION_COMPARE, &args![mine, theirs]).u8() != 0
+}
+
+/// The second locations' part of [`compare`], asked of their getter as the exe asks it: this one's
+/// first, then (when it has one) the other's and this one's again.
+fn second_locations_differ(e: &mut Engine, this: u32, other: u32) -> bool {
+    if typed_call!(FAMILY, 0x0067_2dd0, second_location(e, this)) == 0 {
+        return typed_call!(FAMILY, 0x0067_2dd0, second_location(e, other)) != 0;
+    }
+    let theirs = typed_call!(FAMILY, 0x0067_2dd0, second_location(e, other));
+    let mine = typed_call!(FAMILY, 0x0067_2dd0, second_location(e, this));
+    locations_differ(e, mine, theirs)
+}
+
+// Typed from 00673420
+/// `TESPackage::Compare` (its `TESForm` slot +0x10c): true (they differ) when `form` is not a
+/// package, when the components, the type, the flags, the behaviour or the specific flags differ,
+/// when one has a part the other lacks or both have it and its comparison says it differs (the
+/// idle collection through its slot +0xc, the location and second location `0067f600`, the target,
+/// the schedule, the conditions `00680b70`, the combat style through its slot +0x10c, the data
+/// object through its slot +8), or when an event action differs (`0067dbf0`); false otherwise.
+pub fn compare(e: &mut Engine, this: u32, form: u32) -> bool {
+    let other = as_package(e, form);
+    if other == 0 {
+        return true;
+    }
+    if typed_call!(
+        FAMILY,
+        0x0048_5270,
+        tesform::compare_all_components(e, this, other)
+    ) != 0
+    {
+        return true;
+    }
+    if pack_type(e, this) != pack_type(e, other)
+        || e.mem.u32(at(this, PACK_FLAGS)) != e.mem.u32(at(other, PACK_FLAGS))
+    {
+        return true;
+    }
+    for field in [BEHAVIOR_FLAGS, SPECIFIC_FLAGS] {
+        if e.mem.u16(at(this, field)) != e.mem.u16(at(other, field)) {
+            return true;
+        }
+    }
+    let held = |e: &Engine, field: u32| (e.mem.u32(at(this, field)), e.mem.u32(at(other, field)));
+    let (mine, theirs) = held(e, IDLE_COLLECTION);
+    if part_differs(e, mine, theirs, |e, mine, theirs| {
+        e.vcall(mine, SLOT_IDLE_COMPARE, &args![theirs]).u8() != 0
+    }) {
+        return true;
+    }
+    let (mine, theirs) = held(e, LOCATION);
+    if part_differs(e, mine, theirs, locations_differ) || second_locations_differ(e, this, other) {
+        return true;
+    }
+    let (mine, theirs) = held(e, TARGET);
+    if part_differs(e, mine, theirs, |e, mine, theirs| {
+        typed_call!(
+            FAMILY,
+            0x0068_0220,
+            package_target::compare(e, mine, theirs)
+        ) != 0
+    }) {
+        return true;
+    }
+    if part_differs(
+        e,
+        at(this, SCHEDULE),
+        at(other, SCHEDULE),
+        |e, mine, theirs| typed_call!(FAMILY, 0x0067_fe10, schedule::differs(e, mine, theirs)),
+    ) {
+        return true;
+    }
+    if part_differs(
+        e,
+        at(this, CONDITIONS),
+        at(other, CONDITIONS),
+        |e, mine, theirs| e.call(CONDITIONS_COMPARE, &args![mine, theirs]).u8() != 0,
+    ) {
+        return true;
+    }
+    let (mine, theirs) = held(e, COMBAT_STYLE);
+    if part_differs(e, mine, theirs, |e, mine, theirs| {
+        e.vcall(mine, SLOT_FORM_COMPARE, &args![theirs]).u8() != 0
+    }) {
+        return true;
+    }
+    let (mine, theirs) = held(e, DATA);
+    if mine != 0 && theirs != 0 {
+        if e.vcall(mine, SLOT_DATA_COMPARE, &args![theirs]).u8() != 0 {
+            return true;
+        }
+    } else if mine != 0 || theirs != 0 {
+        return true;
+    }
+    EVENT_ACTIONS.into_iter().any(|offset| {
+        e.call(
+            EVENT_ACTION_COMPARE,
+            &args![at(this, offset), at(other, offset)],
+        )
+        .u8()
+            != 0
+    })
+}
+
+/// A location's type (`00678ca0`, its first byte, sign-extended).
+fn location_type(e: &Engine, location: u32) -> i32 {
+    i32::from(e.mem.i8(location))
+}
+
+// Typed from 006737a0
+/// Whether the package can run for `actor` as far as its linked reference goes: for the types 6
+/// and 0xd false only when the location is the linked reference (location type 6) and the actor
+/// has none (`00569b80`); for type 0xc the same, the specific flag 0x40 counting as such a location
+/// (and no location as another); true for the other types.
+pub fn linked_reference_allows(e: &mut Engine, this: u32, actor: u32) -> bool {
+    let needs_linked = match pack_type(e, this) {
+        6 | 0xd => {
+            location_type(e, e.mem.u32(at(this, LOCATION))) == LOCATION_TYPE_LINKED_REFERENCE
+        }
+        0xc => {
+            specific_flag(e, this, 0x40) || {
+                let location = e.mem.u32(at(this, LOCATION));
+                location != 0 && location_type(e, location) == LOCATION_TYPE_LINKED_REFERENCE
+            }
+        }
+        _ => false,
+    };
+    !needs_linked || e.call(LINKED_REFERENCE, &args![actor]).u32() != 0
+}
+
+// Typed from 00673890
+/// The specific flag 0x40 (the half word at +0x24).
+pub fn specific_flag_40(e: &mut Engine, this: u32) -> bool {
+    specific_flag(e, this, 0x40)
+}
+
 // Typed from 00674930
 /// `TESPackage::InitItem` (Xbox PDB): once per package (nothing when the form's flag 8 is set),
 /// the location, second location, target, conditions, idle collection and data object
@@ -911,7 +1223,7 @@ pub fn init_item(e: &mut Engine, this: u32) {
             }
         }
         0xc => {
-            if e.call(TYPE_C_DECIDES_LOCATION, &args![this]).bool() {
+            if specific_flag(e, this, 0x40) {
                 let location = e.mem.u32(at(this, LOCATION));
                 e.call(LOCATION_SET_TYPE, &args![location, LOCATION_TYPE_SIX]);
             }
