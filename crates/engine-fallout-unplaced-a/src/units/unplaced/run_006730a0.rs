@@ -158,14 +158,14 @@ pub fn tes_package_copy(e: &mut Engine, this: Ptr, form: u32) {
     copy_through(e, this, package, GETTER_0055B980, SET_PACKAGE_LOCATION);
     copy_through(e, this, package, GETTER_00671D10, SET_PACKAGE_TARGET);
     let schedule = e.call(GETTER_0041D8A0, &args![package]).u32();
-    fn_00673180(e, this, Ptr::new(schedule));
+    e.call(0x0067_3180, &args![this, schedule]);
     copy_through(e, this, package, GETTER_00441110, SETTER_0050F9A0);
     let word = e.mem.u16(package.wrapping_add(0x22));
     e.mem.set_u16(base + 0x22, word);
     let conditions = e.call(GETTER_0087EAA0, &args![package]).u32();
-    fn_00673200(e, this, conditions);
+    e.call(0x0067_3200, &args![this, conditions]);
     let collection = e.call(GETTER_005F36F0, &args![package]).u32();
-    fn_006730a0(e, this, collection);
+    e.call(0x0067_30a0, &args![this, collection]);
     copy_through(e, this, package, GETTER_006733E0, SETTER_00673400);
     copy_through(e, this, package, GETTER_0041CA90, SET_PACK_TYPE);
     let word = e.mem.u16(package.wrapping_add(0x24));

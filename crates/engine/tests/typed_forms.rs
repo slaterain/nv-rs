@@ -23,8 +23,9 @@ use engine_core::typed::diff::{Diff, Input};
 use engine_typed::crt::CRT;
 use engine_typed::forms::{
     actor_base, actor_base_data, ai_form, animation, attributes, conditions, debug_string, object,
-    package, package_data, package_flags, package_list, package_place, package_save,
-    package_target, queued_maps, schedule, std_exceptions, tesform, word_vector, FORMS,
+    package, package_data, package_flags, package_list, package_place, package_record,
+    package_save, package_target, queued_maps, schedule, std_exceptions, tesform, word_vector,
+    FORMS,
 };
 use engine_typed::pathing::PATHING;
 
@@ -9701,6 +9702,15 @@ const PF_IN_PLACE: &[u32] = &[
     0x0041_fd00, // an event action's kind setter
     0x0068_0020, // a target's reference
     0x0084_d030, // its radius (a float)
+    0x0048_3710, // the empty destructor of a stack schedule (left out)
+    0x0067_8cc0, // the schedule's day of the week (the family's own, which its setter's
+    0x0067_8ce0, // translation calls), its date
+    0x0067_fdb0, // and their setters
+    0x0067_fdd0,
+    0x0067_fdf0,
+    0x0054_07b0, // the schedule's month setter
+    0x0086_a460, // its hour
+    0x0072_6070, // its duration
     0x0067_ad20, // `TESPackageData`'s constructor (the family's, done in place by the data
                  // classes' constructors, whose translations call it)
 ];
@@ -9717,6 +9727,7 @@ const PF_OWN_IN_PLACE: &[u32] = &[
     0x0067_1c50,
     0x0067_1cb0,
     0x0067_2dd0,
+    0x0067_3890,
 ];
 
 /// The flag accessors the copy (`0067a1b0`) does in place: listed only in its test.
@@ -9764,9 +9775,9 @@ const PF_ACCESSORS: &[u32] = &[
 ];
 
 /// The package functions' callees by address, as doubles that leave a mark: the type table, the
-/// data objects' deleting destructor, the schedule's setter, the location's and target's deleting
-/// destructors, copies and type setter, the use weapon data's and the subclasses' constructors, the
-/// assert, and the place functions' world (`GetAcquireRadius` takes the own location's radius).
+/// data objects' deleting destructor, the location's and target's deleting destructors, copies and
+/// type setter, the use weapon data's and the subclasses' constructors, the assert, and the place
+/// functions' world (`GetAcquireRadius` takes the own location's radius).
 fn pf_doubles(e: &mut Engine) {
     e.map(0x0119_b000, 0x1000);
     // The dialogue data's starting `fFov` (100.0), which its constructor reads.
@@ -9779,10 +9790,6 @@ fn pf_doubles(e: &mut Engine) {
     e.register(PF_FN, |e, a| {
         e.mem.set_u32(a[0], 0x0dea_d000 | a[1]);
         ret(a[0])
-    });
-    e.register(0x0067_3180, |e, a| {
-        e.mem.set_u32(a[0] + 0x38, 0x5c00_0000 | a[1]);
-        ret(0)
     });
     e.register(0x0067_0b30, |e, a| {
         e.mem.set_u32(a[0] + 8, 0xdead_0000 | a[1]);
@@ -10930,8 +10937,7 @@ fn pf_set_never_run() {
 }
 
 /// `InitItem`'s world: the warning count (stepping by the case's word at each read), the
-/// `InitItem`s and the location's type setter marking what they reach, the type 0xc test answering
-/// the package's byte at +0x21.
+/// `InitItem`s and the location's type setter marking what they reach.
 fn pf_init_world(e: &mut Engine, step: u32) {
     pf_world(e);
     e.mem.set_u32(PF_WARNINGS + 4, step);
@@ -10953,7 +10959,6 @@ fn pf_init_world(e: &mut Engine, step: u32) {
         }
         ret(0)
     });
-    e.register(0x0067_3890, |e, a| ret(u32::from(e.mem.u8(a[0] + 0x21))));
 }
 
 /// An `InitItem` double: the word at +4 of the object it is called on marked with `M` and the
@@ -10990,7 +10995,6 @@ fn pf_init_item() {
                 .set_u32(p + 8, pick(seed, 30, &[0, 0x10, 8, 0xffff_fff7]));
             e.mem
                 .set_u32(p + 0x48, pick(seed, 31, &[0, 0x0000_0123, 0x0100_0456]));
-            e.mem.set_u8(p + 0x21, pick(seed, 32, &[0u8, 1]));
             if pick(seed, 33, &[0, 1]) != 0 {
                 let idles = e.mem.alloc(8);
                 e.mem.set_u32(p + 0x34, idles);
@@ -13109,4 +13113,722 @@ fn tg_init_load_game() {
     .tg_saved()
     .run()
     .assert_same();
+}
+
+// ---- `TESPackage`'s parts' setters, `Copy`, `Compare`, the linked reference test and the specific
+// flag 0x40 (`package`), and its record's save and reader (`package_record`) ----
+
+/// The doubles' slots (each at `PR_FN + slot`), the idle collections' and combat styles' vtables.
+const PR_FN: u32 = 0x00ff_a000;
+const PR_IDLE_VT: u32 = 0x0300_7d00;
+const PR_STYLE_VT: u32 = 0x0300_7e00;
+/// The package data classes' vtables, each given the data doubles' slots: deleting destructor,
+/// copy, compare, save.
+const PR_DATA_VTABLES: [u32; 9] = [
+    PF_DATA_VTABLE,
+    0x0106_8860,
+    0x0106_8884,
+    0x0106_88ac,
+    0x0106_8938,
+    0x0106_8960,
+    0x0106_8988,
+    0x0106_89e4,
+    0x0106_8a0c,
+];
+/// The bodies these functions do in place or leave out, besides [`PF_IN_PLACE`]: the schedule's
+/// address, the flags' getter and setter and the schedule chunk's swap.
+const PR_IN_PLACE: &[u32] = &[0x0041_d8a0, 0x0044_1110, 0x0050_f9a0, 0x0060_ce80];
+/// The target's bodies its typed functions do in place, but `memset`, which the reader calls.
+const PR_TG_IN_PLACE: &[u32] = &[0x0044_ddc0, 0x0040_3550, 0x0084_d030, 0x0063_f790];
+/// A file's own words: its record's form type, its chunk list (tag, size, data) and the chunk it
+/// is at, and the chunk count.
+const PR_FILE_TYPE: u32 = 0x10;
+const PR_FILE_CHUNKS: u32 = 0x14;
+const PR_FILE_AT: u32 = 0x18;
+const PR_FILE_COUNT: u32 = 0x1c;
+
+/// The data doubles: the copy marks +0x10 with the other's word, the compare tells +0x10 apart,
+/// the save flips +0x18.
+fn pr_data_doubles(e: &mut Engine) {
+    e.map(0x0106_8000, 0x1000);
+    for vtable in PR_DATA_VTABLES {
+        e.mem.set_u32(vtable, PF_FN);
+        for slot in [4, 8, 0xc] {
+            e.mem.set_u32(vtable + slot, PR_FN + slot);
+        }
+    }
+    e.register(PR_FN + 4, |e, a| {
+        let theirs = if a[1] == 0 { 0 } else { e.mem.u32(a[1] + 0x10) };
+        e.mem.set_u32(a[0] + 0x10, theirs ^ 0x4444);
+        ret(0)
+    });
+    e.register(PR_FN + 8, |e, a| pr_words_differ(e, a, &[0x10]));
+    e.register(PR_FN + 0xc, |e, a| {
+        let w = e.mem.u32(a[0] + 0x18);
+        e.mem.set_u32(a[0] + 0x18, w ^ 1);
+        ret(0)
+    });
+}
+
+/// The package world, the data doubles, the idle collections' and combat styles' slots and the
+/// doubles of the callees by address.
+fn pr_world(e: &mut Engine) {
+    pf_world(e);
+    pr_data_doubles(e);
+    e.mem.set_u32(PR_IDLE_VT + 8, PR_FN + 0x108);
+    e.mem.set_u32(PR_IDLE_VT + 0xc, PR_FN + 0x10c);
+    e.mem.set_u32(PR_STYLE_VT + 0x10c, PR_FN + 0x20c);
+    e.register(PR_FN + 0x108, |e, a| {
+        e.mem.set_u32(a[0] + 4, a[1] ^ 0x0108);
+        ret(0)
+    });
+    e.register(PR_FN + 0x10c, |e, a| pr_words_differ(e, a, &[4]));
+    e.register(PR_FN + 0x20c, |e, a| pr_words_differ(e, a, &[0xc]));
+    e.register(0x0067_0b60, |e, a| {
+        e.mem.set_u32(a[0] + 4, 0xdead_0000 | a[1]);
+        ret(a[0])
+    });
+    e.register(0x0047_9790, |e, a| {
+        e.mem.set_u32(a[0], PR_IDLE_VT);
+        e.mem.set_u32(a[0] + 4, 0x7979);
+        ret(a[0])
+    });
+    e.register(0x0068_0a70, |e, a| {
+        for k in 0..2 {
+            let w = e.mem.u32(a[1] + 4 * k);
+            e.mem.set_u32(a[0] + 4 * k, w ^ a[2] ^ 0x0a70);
+        }
+        ret(a[0])
+    });
+    e.register(0x0068_0b70, |e, a| pr_words_differ(e, a, &[0]));
+    e.register(0x0067_f600, |e, a| {
+        let differs = pr_words_differ(e, a, &[0, 4, 8]).eax;
+        ret(differs | 0x100)
+    });
+    e.register(0x0067_dbf0, |e, a| pr_words_differ(e, a, &[0, 8]));
+    e.register(0x0056_9b80, |e, a| ret(e.mem.u32(a[0])));
+}
+
+/// A comparison's double: whether the words at `offsets` of the two objects differ (the other one
+/// missing differs).
+fn pr_words_differ(e: &mut Engine, a: &[u32], offsets: &[u32]) -> Ret {
+    let differs = a[1] == 0
+        || offsets
+            .iter()
+            .any(|at| e.mem.u32(a[0] + at) != e.mem.u32(a[1] + at));
+    ret(u32::from(differs))
+}
+
+fn pr_idles(e: &mut Engine, seed: u32) -> u32 {
+    let idles = e.mem.alloc(8);
+    e.mem.set_u32(idles, PR_IDLE_VT);
+    e.mem.set_u32(idles + 4, mix(seed, 40));
+    idles
+}
+
+fn pr_style(e: &mut Engine, seed: u32) -> u32 {
+    let style = e.mem.alloc(0x10);
+    e.mem.set_u32(style, PR_STYLE_VT);
+    e.mem.set_u32(style + 0xc, mix(seed, 41));
+    style
+}
+
+/// A package of type `kind` from `seed` with every part: its schedule, conditions' words, idle
+/// collection, combat style and event actions' words.
+fn pr_package(e: &mut Engine, kind: u32, seed: u32) -> u32 {
+    let p = pf_package(e, kind, seed);
+    set_schedule(e, p + 0x38, seed);
+    e.mem.set_u32(p + 0x40, mix(seed, 42));
+    e.mem.set_u32(p + 0x44, mix(seed, 43));
+    let idles = pr_idles(e, seed);
+    e.mem.set_u32(p + 0x34, idles);
+    let style = pr_style(e, seed);
+    e.mem.set_u32(p + 0x48, style);
+    for (k, at) in [0x4cu32, 0x5c, 0x6c].into_iter().enumerate() {
+        e.mem.set_u32(at + p, mix(seed, 44 + k as u32));
+        e.mem.set_u32(at + p + 8, mix(seed, 47 + k as u32));
+        e.mem.set_u32(at + p + 0xc, mix(seed, 50 + k as u32));
+    }
+    p
+}
+
+/// A copy of `p` holding copies of its parts (its data object's locations too).
+fn pr_clone(e: &mut Engine, p: u32) -> u32 {
+    let q = e.mem.alloc(0x80);
+    copy_bytes(e, q, p, 0x80);
+    for (at, size) in [(0x2c, 0xc), (0x30, 0x10), (0x34, 8), (0x48, 0x10)] {
+        let part = e.mem.u32(p + at);
+        if part != 0 {
+            let c = e.mem.alloc(size);
+            copy_bytes(e, c, part, size);
+            e.mem.set_u32(q + at, c);
+        }
+    }
+    let data = e.mem.u32(p + 0x28);
+    if data != 0 {
+        let c = e.mem.alloc(0x24);
+        copy_bytes(e, c, data, 0x24);
+        for at in [4, 8, 0xc] {
+            let location = e.mem.u32(data + at);
+            if location != 0 {
+                let l = e.mem.alloc(0xc);
+                copy_bytes(e, l, location, 0xc);
+                e.mem.set_u32(c + at, l);
+            }
+        }
+        e.mem.set_u32(q + 0x28, c);
+    }
+    q
+}
+
+/// Flips the word at `at` of the part `p` holds at `field`, when it holds one.
+fn pr_flip_part(e: &mut Engine, p: u32, field: u32, at: u32) {
+    let part = e.mem.u32(p + field);
+    if part != 0 {
+        let w = e.mem.u32(part + at);
+        e.mem.set_u32(part + at, w ^ 1);
+    }
+}
+
+/// Every location the data object of `p` holds: cleared, or (with `flip`) its word +4 flipped.
+fn pr_data_locations(e: &mut Engine, p: u32, flip: bool) {
+    let data = e.mem.u32(p + 0x28);
+    if data == 0 {
+        return;
+    }
+    for at in [4, 8, 0xc] {
+        if flip {
+            pr_flip_part(e, data, at, 4);
+        } else {
+            e.mem.set_u32(data + at, 0);
+        }
+    }
+}
+
+/// The package tests' cases: the package functions' and the bodies these do in place.
+trait PrCases {
+    fn pr(self) -> Diff;
+}
+
+impl PrCases for Diff {
+    fn pr(self) -> Diff {
+        self.forms()
+            .ignore_calls(PF_IN_PLACE)
+            .ignore_calls(PK_IN_PLACE)
+            .ignore_calls(PR_TG_IN_PLACE)
+            .ignore_calls(TG_OWN_IN_PLACE)
+            .ignore_calls(PR_IN_PLACE)
+    }
+}
+
+#[test]
+fn pr_set_idle_collection() {
+    Diff::new(entry!(0x0067_30a0, package::set_idle_collection(u32, u32)))
+        .pr()
+        .inputs(&[Input::Flag, Input::Flag, Input::Flag])
+        .setup(|e, case| {
+            pr_world(e);
+            let p = e.mem.alloc(0x80);
+            if case.word(0) != 0 {
+                let idles = pr_idles(e, 1);
+                e.mem.set_u32(p + 0x34, idles);
+            }
+            e.mem.set_u32(NEW_FAILS, case.word(2));
+            let source = if case.word(1) != 0 { 0x0101_0e10 } else { 0 };
+            vec![p, source]
+        })
+        // A new collection the allocation didn't give is copied into through its null vtable.
+        .expect_stops(|case| case.word(0) == 0 && case.word(1) != 0 && case.word(2) != 0)
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn pr_set_schedule() {
+    Diff::new(entry!(0x0067_3180, package::set_schedule(u32, u32)))
+        .pr()
+        .inputs(&[Input::Flag, Input::Of(PK_SEEDS)])
+        .setup(|e, case| {
+            pr_world(e);
+            let p = e.mem.alloc(0x80);
+            set_schedule(e, p + 0x38, case.word(1));
+            let source = if case.word(0) != 0 {
+                new_schedule(e, case.word(1) ^ 7)
+            } else {
+                0
+            };
+            vec![p, source]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn pr_set_conditions() {
+    Diff::new(entry!(0x0067_3200, package::set_conditions(u32, u32)))
+        .pr()
+        .inputs(&[Input::Flag])
+        .setup(|e, case| {
+            pr_world(e);
+            let p = e.mem.alloc(0x80);
+            e.mem.set_u32(p + 0x40, 0x4040_4040);
+            e.mem.set_u32(p + 0x44, 0x4444_4444);
+            let source = if case.word(0) != 0 {
+                let list = e.mem.alloc(8);
+                e.mem.set_u32(list, 0x1234_5678);
+                e.mem.set_u32(list + 4, 0x9abc_def0);
+                list
+            } else {
+                0
+            };
+            vec![p, source]
+        })
+        .run()
+        .assert_same();
+}
+
+/// The types `Copy` and `Compare` take, and what the other package's type is in `Copy`: the same,
+/// or one whose new data `SetPackType` builds none of.
+const PR_TYPES: &[u32] = &[0xff, 0, 1, 2, 3, 8, 9, 0xc, 0xd, 0xf, 0x10, 0x1c];
+const PR_OTHER_TYPES: &[u32] = &[0x100, 0, 4, 0xc, 0xff];
+
+#[test]
+fn pr_copy() {
+    Diff::new(entry!(0x0067_3290, package::copy(u32, u32)))
+        .pr()
+        .ignore_calls(PF_OWN_IN_PLACE)
+        .max_cases(2048)
+        .inputs(&[
+            Input::Of(PR_TYPES),
+            Input::Of(PR_OTHER_TYPES),
+            Input::Of(&[0, 1, 2, 3]),
+            Input::Flag,
+            Input::Of(&[0, 1, 2, 3]),
+        ])
+        .setup(|e, case| {
+            pr_world(e);
+            let seed = case.word(2);
+            let this = pr_package(e, case.word(0), seed);
+            let kind = match case.word(1) {
+                0x100 => case.word(0),
+                kind => kind,
+            };
+            let other = pr_package(e, kind, seed ^ 0x55);
+            let idles = case.word(4);
+            if idles & 1 == 0 {
+                e.mem.set_u32(this + 0x34, 0);
+            }
+            if idles & 2 == 0 {
+                e.mem.set_u32(other + 0x34, 0);
+            }
+            set_cast(
+                e,
+                TYPE_TES_PACKAGE,
+                if case.word(3) != 0 { other } else { 0 },
+            );
+            vec![this, other]
+        })
+        .run()
+        .assert_same();
+}
+
+/// What `Compare`'s cases change in one of the packages (0 nothing).
+const PR_CHANGES: &[u32] = &[
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25,
+    26, 27, 28, 29, 30,
+];
+
+#[test]
+fn pr_compare() {
+    Diff::new(entry!(0x0067_3420, package::compare(u32, u32) -> bool))
+        .pr()
+        .max_cases(4096)
+        .inputs(&[
+            Input::Of(&[0xff, 0, 1, 0xc, 0xf, 0x10, 0x1c]),
+            Input::Of(&[0, 1, 2, 3]),
+            Input::Of(PR_CHANGES),
+        ])
+        .setup(|e, case| {
+            pr_world(e);
+            let t = pr_package(e, case.word(0), case.word(1));
+            let q = pr_clone(e, t);
+            set_cast(e, TYPE_TES_PACKAGE, q);
+            match case.word(2) {
+                1 => set_cast(e, TYPE_TES_PACKAGE, 0),
+                2 => set_answer(e, COMPONENTS_COMPARE, 1),
+                3 => e.mem.set_u8(q + 0x20, e.mem.u8(q + 0x20) ^ 1),
+                4 => e.mem.set_u32(q + 0x1c, e.mem.u32(q + 0x1c) ^ 0x10),
+                5 => e.mem.set_u16(q + 0x22, e.mem.u16(q + 0x22) ^ 1),
+                6 => e.mem.set_u16(q + 0x24, e.mem.u16(q + 0x24) ^ 0x8000),
+                7 => e.mem.set_u32(t + 0x34, 0),
+                8 => e.mem.set_u32(q + 0x34, 0),
+                9 => pr_flip_part(e, q, 0x34, 4),
+                10 => e.mem.set_u32(t + 0x2c, 0),
+                11 => e.mem.set_u32(q + 0x2c, 0),
+                12 => pr_flip_part(e, q, 0x2c, 4),
+                13 => pr_data_locations(e, t, false),
+                14 => pr_data_locations(e, q, false),
+                15 => pr_data_locations(e, q, true),
+                16 => e.mem.set_u32(t + 0x30, 0),
+                17 => e.mem.set_u32(q + 0x30, 0),
+                18 => pr_flip_part(e, q, 0x30, 4),
+                19 => e.mem.set_u8(q + 0x3b, e.mem.u8(q + 0x3b) ^ 1),
+                20 => e.mem.set_u32(q + 0x40, e.mem.u32(q + 0x40) ^ 1),
+                21 => e.mem.set_u32(t + 0x48, 0),
+                22 => e.mem.set_u32(q + 0x48, 0),
+                23 => pr_flip_part(e, q, 0x48, 0xc),
+                24 => e.mem.set_u32(t + 0x28, 0),
+                25 => e.mem.set_u32(q + 0x28, 0),
+                26 => pr_flip_part(e, q, 0x28, 0x10),
+                27 => e.mem.set_u32(q + 0x4c, e.mem.u32(q + 0x4c) ^ 1),
+                28 => e.mem.set_u32(q + 0x5c, e.mem.u32(q + 0x5c) ^ 1),
+                29 => e.mem.set_u32(q + 0x6c, e.mem.u32(q + 0x6c) ^ 1),
+                30 => {
+                    for p in [t, q] {
+                        for at in [0x2c, 0x30, 0x34, 0x48] {
+                            e.mem.set_u32(p + at, 0);
+                        }
+                        pr_data_locations(e, p, false);
+                    }
+                }
+                _ => {}
+            }
+            vec![t, q]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn pr_linked_reference_allows() {
+    Diff::new(entry!(
+        0x0067_37a0,
+        package::linked_reference_allows(u32, u32) -> bool
+    ))
+    .pr()
+    .ignore_calls(&[0x0067_3890])
+    .inputs(&[
+        Input::Of(&[6, 0xd, 0xc, 0, 7, 0xff]),
+        Input::Of(&[6, 5, 0x86, 0x100]),
+        Input::Flag,
+        Input::Flag,
+    ])
+    .setup(|e, case| {
+        pr_world(e);
+        let p = e.mem.alloc(0x80);
+        let kind = case.word(0);
+        e.mem.set_u8(p + 0x20, kind as u8);
+        let location_type = match case.word(1) {
+            0x100 if kind == 6 || kind == 0xd => Some(5),
+            0x100 => None,
+            t => Some(t),
+        };
+        if let Some(t) = location_type {
+            let l = e.mem.alloc(0xc);
+            e.mem.set_u32(l, 0xffff_ff00 | t);
+            e.mem.set_u32(p + 0x2c, l);
+        }
+        let flags = if case.word(2) != 0 { 0x0040 } else { 0xffbf };
+        e.mem.set_u16(p + 0x24, flags);
+        let actor = e.mem.alloc(4);
+        e.mem.set_u32(actor, case.word(3) * 0x1234);
+        vec![p, actor]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn pr_specific_flag_40() {
+    Diff::new(entry!(0x0067_3890, package::specific_flag_40(u32) -> bool))
+        .pf_getter()
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn pr_save() {
+    Diff::new(entry!(0x0067_38b0, package_record::save(u32)))
+        .pr()
+        // The target's save zeroes its chunk in place.
+        .ignore_calls(&[0x0040_3d30])
+        .max_cases(1024)
+        .inputs(&[
+            Input::Of(PR_TYPES),
+            Input::Of(&[0, 1, 2, 3]),
+            Input::Flag,
+            Input::Of(&[0, 1, 2, 3]),
+        ])
+        .setup(|e, case| {
+            pr_world(e);
+            record_buffer(e);
+            e.mem.set_u8(BIG_ENDIAN, case.word(2) as u8);
+            e.register(0x0067_0760, |e, a| {
+                for k in 0..3 {
+                    let w = e.mem.u32(a[0] + 4 * k);
+                    e.mem.set_u32(a[0] + 4 * k, w.swap_bytes());
+                }
+                ret(0)
+            });
+            for callee in [0x0067_f6c0, 0x0068_0910, 0x0047_99f0, 0x0067_dc80] {
+                e.register(callee, |_, _| ret(0));
+            }
+            let p = pr_package(e, case.word(0), case.word(1));
+            let target = e.mem.u32(p + 0x30);
+            if target != 0 {
+                let form = pr_style(e, case.word(1));
+                e.mem.set_u32(target + 4, form);
+            }
+            let parts = case.word(3);
+            if parts & 1 != 0 {
+                e.mem.set_u32(p + 0x34, 0);
+            }
+            if parts & 2 != 0 {
+                e.mem.set_u32(p + 0x48, 0);
+            }
+            vec![p]
+        })
+        .run()
+        .assert_same();
+}
+
+/// A file whose record (of form type `form_type`) holds `chunks`, at its first chunk, its chunks
+/// byte-swapped when `swapped`.
+fn pr_file(e: &mut Engine, form_type: u32, chunks: &[(u32, Vec<u8>)], swapped: bool) -> u32 {
+    let file = e.mem.alloc(0x300);
+    let list = e.mem.alloc(12 * chunks.len() as u32 + 12);
+    for (k, (tag, bytes)) in chunks.iter().enumerate() {
+        let data = e.mem.alloc(bytes.len() as u32 + 4);
+        e.mem.write(data, bytes);
+        let at = list + 12 * k as u32;
+        e.mem.set_u32(at, *tag);
+        e.mem.set_u32(at + 4, bytes.len() as u32);
+        e.mem.set_u32(at + 8, data);
+    }
+    e.mem.set_u32(file + PR_FILE_TYPE, form_type);
+    e.mem.set_u32(file + PR_FILE_CHUNKS, list);
+    e.mem.set_u32(file + PR_FILE_COUNT, chunks.len() as u32);
+    e.mem
+        .set_u32(file + 0x25c, chunks.first().map_or(0, |c| c.1.len() as u32));
+    e.mem.set_u8(file + 0x299, u8::from(swapped));
+    file
+}
+
+/// The current chunk's list entry of `file`, or `None` past the last.
+fn pr_chunk(e: &Engine, file: u32) -> Option<u32> {
+    let at = e.mem.u32(file + PR_FILE_AT);
+    (at < e.mem.u32(file + PR_FILE_COUNT)).then(|| e.mem.u32(file + PR_FILE_CHUNKS) + 12 * at)
+}
+
+/// Copies the current chunk to `to`, which has `room` bytes: a chunk bigger than that gives its
+/// first `room - 1` bytes and a closing NUL.
+fn pr_read(e: &mut Engine, file: u32, to: u32, room: u32) {
+    if let Some(chunk) = pr_chunk(e, file) {
+        let size = e.mem.u32(chunk + 4);
+        let from = e.mem.u32(chunk + 8);
+        if size > room {
+            e.mem.set_u8(to + room - 1, 0);
+            copy_bytes(e, to, from, room - 1);
+        } else {
+            copy_bytes(e, to, from, size);
+        }
+    }
+}
+
+/// The reader's world: the file's doubles over its chunk list, the swaps and constructors by
+/// address, the loads.
+fn pr_load_world(e: &mut Engine) {
+    pr_world(e);
+    e.mem.set_u32(VTABLE + 0xe0, PR_FN + 0x2e0);
+    e.register(PR_FN + 0x2e0, |e, a| {
+        e.mem.set_u32(a[0] + 0x7c, a[1]);
+        ret(0)
+    });
+    e.register(0x0047_2660, |e, a| ret(e.mem.u32(a[0] + PR_FILE_TYPE)));
+    e.register(0x0047_26b0, |e, a| {
+        ret(pr_chunk(e, a[0]).map_or(0, |chunk| e.mem.u32(chunk)))
+    });
+    e.register(0x0047_26f0, |e, a| {
+        let at = e.mem.u32(a[0] + PR_FILE_AT) + 1;
+        e.mem.set_u32(a[0] + PR_FILE_AT, at);
+        match pr_chunk(e, a[0]) {
+            Some(chunk) => {
+                let size = e.mem.u32(chunk + 4);
+                e.mem.set_u32(a[0] + 0x25c, size);
+                ret(0x100 | 1)
+            }
+            None => ret(0x100),
+        }
+    });
+    e.register(0x0047_2890, |e, a| {
+        pr_read(e, a[0], a[1], a[2]);
+        ret(0)
+    });
+    e.register(0x0047_27f0, |e, a| {
+        pr_read(e, a[0], a[1], 4);
+        ret(1)
+    });
+    e.register(0x0050_3210, |e, a| {
+        let w = e.mem.u32(a[0]);
+        e.mem.set_u32(a[0], w.swap_bytes());
+        ret(0)
+    });
+    e.register(0x0067_0760, |e, a| {
+        let w = e.mem.u32(a[0]);
+        e.mem.set_u32(a[0], w.rotate_left(8));
+        ret(0)
+    });
+    e.register(0x0067_f060, |e, a| {
+        for k in 0..3 {
+            let w = e.mem.u32(a[1] + 4 * k);
+            e.mem.set_u32(a[0] + 4 * k, w ^ 0x0f06);
+        }
+        ret(a[0])
+    });
+    e.register(0x0067_f110, |e, a| {
+        e.mem.set_u32(a[0], 0xdead);
+        ret(0)
+    });
+    // The data built by address: the vtable, a zero target word, then the words at +8 on.
+    fn data_from<const N: u32>(e: &mut Engine, a: &[u32]) -> Ret {
+        e.mem.set_u32(a[0], PF_DATA_VTABLE);
+        e.mem.set_u32(a[0] + 4, 0);
+        for k in 0..N {
+            e.mem.set_u32(a[0] + 8 + 4 * k, a[1 + k as usize]);
+        }
+        ret(a[0])
+    }
+    e.register(0x0067_b210, data_from::<6>);
+    e.register(0x0067_c040, data_from::<1>);
+    e.register(0x0067_cc20, data_from::<5>);
+    e.register(0x0067_cb70, data_from::<6>);
+    e.register(0x0067_bc60, |e, a| {
+        let word = e.mem.u32(a[1]);
+        e.mem.set_u32(a[0], PF_DATA_VTABLE);
+        e.mem.set_u32(a[0] + 4, 0);
+        e.mem.set_u32(a[0] + 8, word);
+        ret(a[0])
+    });
+    e.register(0x0068_0960, |_, _| ret(0));
+    e.register(0x0047_9c40, |e, a| {
+        if a[0] != 0 {
+            let w = e.mem.u32(a[0] + 4);
+            e.mem.set_u32(a[0] + 4, w.wrapping_add(1));
+        }
+        ret(0)
+    });
+    e.register(0x0067_dd20, |e, a| {
+        let at = e.mem.u32(a[1] + PR_FILE_AT);
+        e.mem.set_u32(a[0] + 4, 0xdd00 | at);
+        ret(0)
+    });
+}
+
+/// Bytes from `seed`, `n` of them.
+fn pr_bytes(seed: u32, n: u32) -> Vec<u8> {
+    (0..n).map(|k| (mix(seed, 60 + k) & 0xff) as u8).collect()
+}
+
+/// A whole record: every chunk the reader knows (the data chunks before the second location and
+/// target, a second `PTD2` replacing the first, the patrol data last) and one it doesn't; for seed 1
+/// the location and schedule chunks are bigger than their buffers.
+fn pr_record(kind: u32, seed: u32) -> Vec<(u32, Vec<u8>)> {
+    let over = 4 * (seed & 1);
+    let mut pkdt = pr_bytes(seed, 12);
+    pkdt[4] = kind as u8;
+    let mut ptdt = pr_bytes(seed ^ 1, 16);
+    ptdt[0] = (seed & 3) as u8;
+    let tag = |name: &[u8; 4]| u32::from_le_bytes(*name);
+    vec![
+        (tag(b"EDID"), b"Package\0".to_vec()),
+        (tag(b"OBND"), pr_bytes(seed, 12)),
+        (tag(b"PKDT"), pkdt),
+        (tag(b"PLDT"), pr_bytes(seed ^ 2, 12 + over)),
+        (tag(b"PSDT"), pr_bytes(seed ^ 3, 8 + over)),
+        (tag(b"PTDT"), ptdt),
+        (tag(b"CNAM"), pr_bytes(seed ^ 4, 4)),
+        (tag(b"CTDA"), pr_bytes(seed ^ 5, 28)),
+        (tag(b"IDLA"), pr_bytes(seed, 4)),
+        (tag(b"IDLT"), pr_bytes(seed, 4)),
+        (tag(b"PKDD"), pr_bytes(seed ^ 6, 24)),
+        (tag(b"PLD2"), pr_bytes(seed ^ 7, 12)),
+        (tag(b"PTD2"), pr_bytes(seed ^ 8, 16)),
+        (tag(b"PTD2"), pr_bytes(seed ^ 14, 16)),
+        (tag(b"PKFD"), pr_bytes(seed ^ 9, 4)),
+        (tag(b"PKE2"), pr_bytes(seed ^ 10, 4)),
+        (tag(b"PKW2"), pr_bytes(seed ^ 11, 20)),
+        (tag(b"PKW3"), pr_bytes(seed ^ 12, 24)),
+        (tag(b"IDLB"), pr_bytes(seed, 4)),
+        (tag(b"IDLC"), pr_bytes(seed, 4)),
+        (tag(b"IDLF"), pr_bytes(seed, 4)),
+        (tag(b"IDLN"), pr_bytes(seed, 4)),
+        (tag(b"POBA"), vec![]),
+        (tag(b"INAM"), pr_bytes(seed, 4)),
+        (tag(b"POEA"), vec![]),
+        (tag(b"INAM"), pr_bytes(seed, 4)),
+        (tag(b"POCA"), vec![]),
+        (tag(b"INAM"), pr_bytes(seed, 4)),
+        (tag(b"EDID"), pr_bytes(seed, 0x11)),
+        (tag(b"PKPT"), pr_bytes(seed ^ 13, 2)),
+    ]
+}
+
+/// A record whose allocations all fail, with an empty `CNAM`; no `PLD2` for type 1, whose second
+/// location's setter would copy into the location it failed to make.
+fn pr_record_without_memory(kind: u32) -> Vec<(u32, Vec<u8>)> {
+    let tag = |name: &[u8; 4]| u32::from_le_bytes(*name);
+    let mut chunks = vec![
+        (tag(b"PTD2"), pr_bytes(1, 16)),
+        (tag(b"PLD2"), pr_bytes(2, 12)),
+        (tag(b"PKFD"), pr_bytes(3, 4)),
+        (tag(b"IDLA"), pr_bytes(4, 4)),
+        (tag(b"CNAM"), vec![]),
+        (tag(b"PKPT"), pr_bytes(5, 2)),
+    ];
+    if kind == 1 {
+        chunks.remove(1);
+    }
+    chunks
+}
+
+#[test]
+fn pr_load() {
+    Diff::new(entry!(0x0067_3a40, package_record::load(u32, u32) -> bool))
+        .pr()
+        .max_cases(1024)
+        .inputs(&[
+            Input::Of(&[0xff, 0, 1, 0xc, 0xf, 0x10, 0x1c]),
+            Input::Of(&[0, 1, 2]),
+            Input::Flag,
+            Input::Of(&[0, 1, 2, 3]),
+        ])
+        .setup(|e, case| {
+            pr_load_world(e);
+            let (kind, seed) = (case.word(0), case.word(1));
+            let p = pr_package(e, kind, seed);
+            if e.mem.u32(p + 0x28) == 0 {
+                let data = e.mem.alloc(0x24);
+                e.mem.set_u32(data, PF_DATA_VTABLE);
+                e.mem.set_u32(p + 0x28, data);
+            }
+            let data = e.mem.u32(p + 0x28);
+            e.mem.set_u32(data + 4, 0);
+            if seed == 2 {
+                e.mem.set_u32(p + 0x34, 0);
+            }
+            let swapped = case.word(2) != 0;
+            let file = match case.word(3) {
+                0 => pr_file(e, 0x49, &pr_record(kind, seed), swapped),
+                1 => pr_file(e, 0x48, &pr_record(kind, seed), swapped),
+                2 => pr_file(e, 0x149, &[], swapped),
+                _ => {
+                    e.mem.set_u32(NEW_FAILS, 1);
+                    e.mem.set_u32(p + 0x34, 0);
+                    pr_file(e, 0x49, &pr_record_without_memory(kind), swapped)
+                }
+            };
+            vec![p, file]
+        })
+        .run()
+        .assert_same();
 }
