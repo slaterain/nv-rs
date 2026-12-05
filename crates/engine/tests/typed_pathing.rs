@@ -20,11 +20,11 @@ use engine_typed::pathing::{
     self, area_point_test, array_destructors, avoid_node, builder_accessors, builder_nodes,
     builder_run, cover_request, location, los, los_grid, los_map, los_request, manager_events,
     manager_messages, manager_result, manager_state, max_cost, mesh_util, navmesh, navmesh_arrays,
-    navmesh_bounds, navmesh_misc, navmesh_records, ni_pointer_map, obstacle, obstacle_data,
-    obstacle_geometry, obstacle_listener_ctors, obstacle_listeners, obstacle_manager, obstacle_ops,
-    path_arrays, path_holders, pathfind, pathfind_accessors, point, portal_edge_swap, pov,
-    pov_arrays, pov_search, pov_search_misc, request, scrap_records, search, search_variants,
-    smoother_arrays, smoother_pov, task_messages, triangle,
+    navmesh_bounds, navmesh_misc, navmesh_records, ni_pointer_map, obstacle, obstacle_containers,
+    obstacle_data, obstacle_debug, obstacle_geometry, obstacle_listener_ctors, obstacle_listeners,
+    obstacle_manager, obstacle_ops, path_arrays, path_holders, pathfind, pathfind_accessors, point,
+    portal_edge_swap, pov, pov_arrays, pov_search, pov_search_misc, request, scrap_records, search,
+    search_variants, smoother_arrays, smoother_pov, task_messages, triangle,
 };
 use std::cell::Cell;
 
@@ -718,11 +718,8 @@ const PLAIN: &[(u32, &[u32])] = &[
     (0x0069_0e90, &[0x0068_f1d0, 0x0068_f2c0]),
     (0x0069_f920, &[0x006a_1920]),
     (0x006c_b480, &[0x006c_f180]),
-    (0x006c_1190, &[0x006c_1480]),
-    (0x006c_1590, &[0x0063_1620]),
     (0x006c_0dc0, &[0x006c_0c30]),
     (0x006c_1060, &[0x006c_0c80]),
-    (0x006c_1920, &[0x0063_1620]),
     (0x006c_2210, &[0x006c_2650]),
     (0x006c_2550, &[0x006c_2650]),
     (0x006c_9920, &[0x006c_ef10]),
@@ -9558,6 +9555,7 @@ fn obstacle_manager_stubs(e: &mut Engine) {
         ret(0)
     });
     map_stand_in_stubs(e);
+    debug_box_stubs(e);
     e.register(MAP_HASH_OM, |e, a| {
         map_hash(e, a[0], a[1], OM_CELL_PREPARED)
     });
@@ -9592,11 +9590,6 @@ fn obstacle_manager_stubs(e: &mut Engine) {
     });
     e.register(0x006c_2650, |e, a| {
         log(e, 0x006c_2650, a[0]);
-        ret(0)
-    });
-    e.register(0x006c_5b20, |e, a| {
-        log(e, 0x006c_5b20, a[0]);
-        log(e, 0x006c_5b20 + 1, a[1]);
         ret(0)
     });
     e.register(0x006c_5c50, |e, a| {
@@ -9664,12 +9657,15 @@ fn obstacle_manager_stubs(e: &mut Engine) {
     });
 }
 
-/// A manager block of `0x1a4` bytes with the case's draw flag and fixed listener pointers.
+/// A manager block of `0x1a4` bytes with the case's draw flag, fixed listener pointers and a
+/// [`debug_node`] as the obstacle root node.
 fn obstacle_manager(e: &mut Engine, draw: u8) -> u32 {
     let m = e.mem.alloc(0x1a4);
     let hit = e.mem.u32(OM_CELL_MAP) != 0;
     map_stand_in(e, m + 0x1c, MAP_HASH_OM, hit);
     e.mem.set_u8(m + 0x198, draw);
+    let root = debug_node(e);
+    e.mem.set_u32(m + 0x19c, root);
     e.mem.set_u32(m + 0x120, 0x1111);
     e.mem.set_u32(m + 0x124, 0x2222);
     m
@@ -10026,6 +10022,7 @@ fn obstacle_ops_stubs(e: &mut Engine) {
         ret((e.mem.u32(OP_CONTAINS) >> bit) & 1)
     });
     map_stand_in_stubs(e);
+    debug_box_stubs(e);
     e.register(MAP_HASH_OP, |e, a| map_hash(e, a[0], a[1], OP_PREPARED));
     e.register(0x0040_5430, |e, a| {
         log(e, 0x0040_5430, a[0]);
@@ -10048,11 +10045,6 @@ fn obstacle_ops_stubs(e: &mut Engine) {
     });
     e.register(0x006c_3440, |e, a| {
         log(e, 0x006c_3440, a[0]);
-        ret(0)
-    });
-    e.register(0x006c_5b20, |e, a| {
-        log(e, 0x006c_5b20, a[0]);
-        log(e, 0x006c_5b20 + 1, a[1]);
         ret(0)
     });
     e.register(0x006c_5c50, |e, a| {
@@ -10194,7 +10186,8 @@ fn obstacle_ops_stubs(e: &mut Engine) {
     });
 }
 
-/// A manager block of `0x1a4` bytes with the case's draw flag.
+/// A manager block of `0x1a4` bytes with the case's draw flag and a [`debug_node`] as the
+/// obstacle root node.
 fn ops_manager(e: &mut Engine, draw: u8) -> u32 {
     let m = e.mem.alloc(0x1a4);
     let cell = e.mem.u32(OP_MAP);
@@ -10208,6 +10201,8 @@ fn ops_manager(e: &mut Engine, draw: u8) -> u32 {
     e.mem.set_u8(m + 0x198, draw);
     e.mem.set_u32(m + 0x120, 0x1111);
     e.mem.set_u32(m + 0x124, 0x2222);
+    let root = debug_node(e);
+    e.mem.set_u32(m + 0x19c, root);
     m
 }
 
@@ -13539,4 +13534,593 @@ fn bounds_and_cutter_branches_are_reached() {
         (0, 2),
         "none inside, the point test passes"
     );
+}
+
+// ---- pathfinding-006 group C: the shared map and list bodies, ReferenceObstacleArray, the debug boxes ----
+
+/// The hash of [`container_map`] and the case's cell that sets its answer: 0 hashes the key to
+/// one of the four buckets (the key modulo 4), any other value is the answer itself.
+const CONTAINER_HASH: u32 = 0x7400_0004;
+const CONTAINER_HASH_ANSWER: u32 = 0x0300_2f80;
+/// The debug nodes' vtable slots: the child attach (`0xdc`) and detach (`0xe8`).
+const VT_ATTACH: u32 = 0x00ff_20dc;
+const VT_DETACH: u32 = 0x00ff_20e8;
+/// The shape `MakeQuadBox`'s stand-in answers.
+const DEBUG_SHAPE: u32 = 0xb500;
+
+/// Stands in for the list and map callees: the `NiPointer` operations (logged, each doing its
+/// store), the first-word test and the list's empty test (both as the exe's bodies answer), the
+/// node's item test (the node's item against the value at the argument), the node delete and the
+/// map allocator's free (logged).
+fn container_stubs(e: &mut Engine) {
+    map_stand_in_stubs(e);
+    e.register(0x0066_b0d0, |e, a| {
+        log(e, 0x0066_b0d0, a[0]);
+        log(e, 0x0066_b0d0 + 1, a[1]);
+        e.mem.set_u32(a[0], a[1]);
+        ret(0)
+    });
+    e.register(0x0045_cec0, |e, a| {
+        log(e, 0x0045_cec0, e.mem.u32(a[0]));
+        ret(0)
+    });
+    e.register(0x0082_2510, |e, a| ret(u32::from(e.mem.u32(a[0]) == a[1])));
+    e.register(0x004a_4460, |e, a| {
+        ret(u32::from(e.mem.u32(a[0] + 4) == 0 && e.mem.u32(a[0]) == 0))
+    });
+    e.register(0x0063_1820, |e, a| {
+        log(e, 0x0063_1820, a[0]);
+        ret(u32::from(e.mem.u32(a[0]) != e.mem.u32(a[1])))
+    });
+    e.register(0x004e_e360, |e, a| {
+        log(e, 0x004e_e360, a[0]);
+        log(e, 0x004e_e360 + 1, a[1]);
+        ret(a[0])
+    });
+    e.register(0x0065_9080, |e, a| {
+        log(e, 0x0065_9080, a[0]);
+        log(e, 0x0065_9080 + 1, a[1]);
+        ret(0)
+    });
+    e.register(CONTAINER_HASH, |e, a| {
+        log(e, CONTAINER_HASH, a[1]);
+        match e.mem.u32(CONTAINER_HASH_ANSWER) {
+            0 => ret(a[1] % 4),
+            answer => ret(answer),
+        }
+    });
+}
+
+/// A map of four buckets hashed by [`CONTAINER_HASH`]: bucket 0 chains the items of keys `0x10`
+/// and `0x20`, bucket 2 holds key `0x32`, buckets 1 and 3 are empty. Returns the map and its three
+/// items in that order.
+fn container_map(e: &mut Engine) -> (u32, [u32; 3]) {
+    let vt = e.mem.alloc(0x10);
+    e.mem.set_u32(vt + 4, CONTAINER_HASH);
+    let table = e.mem.alloc(0x10);
+    let map = e.mem.alloc(0x10);
+    e.mem.set_u32(map, vt);
+    e.mem.set_u32(map + 4, 4);
+    e.mem.set_u32(map + 8, table);
+    let items = [0x10u32, 0x20, 0x32].map(|key| {
+        let item = e.mem.alloc(0xc);
+        e.mem.set_u32(item + 4, key);
+        e.mem.set_u32(item + 8, 0x0a00 + key);
+        item
+    });
+    e.mem.set_u32(items[0], items[1]);
+    e.mem.set_u32(table, items[0]);
+    e.mem.set_u32(table + 8, items[2]);
+    (map, items)
+}
+
+#[test]
+fn map_get_next() {
+    Diff::new(entry!(
+        0x0055_9120,
+        obstacle_containers::map_get_next(Ptr, Ptr, Ptr, Ptr)
+    ))
+    .common()
+    .plain(0x0055_9120)
+    .inputs(&[
+        Input::Of(&[0, 1, 2]),
+        Input::Of(&[0, 1, 3, 0xffff_ffff, 0x8000_0000]),
+    ])
+    .setup(|e, case| {
+        stand_ins(e);
+        container_stubs(e);
+        e.mem.set_u32(CONTAINER_HASH_ANSWER, case.word(1));
+        let (map, items) = container_map(e);
+        let position = e.mem.alloc(4);
+        e.mem.set_u32(position, items[case.word(0) as usize]);
+        let key = e.mem.alloc(4);
+        let value = e.mem.alloc(4);
+        vec![map, position, key, value]
+    })
+    .run()
+    .assert_same();
+}
+
+/// A `BSSimpleList` of `len` nodes (none: the empty list), the first the head itself; node `k`
+/// holds the item `0x0c00 + k`.
+fn simple_list(e: &mut Engine, len: u32) -> u32 {
+    let head = e.mem.alloc(8);
+    let mut previous = head;
+    for k in 0..len {
+        let node = if k == 0 { head } else { e.mem.alloc(8) };
+        if k != 0 {
+            e.mem.set_u32(previous + 4, node);
+        }
+        e.mem.set_u32(node, 0x0c00 + k);
+        previous = node;
+    }
+    head
+}
+
+#[test]
+fn list_remove() {
+    Diff::new(entry!(
+        0x0063_1620,
+        obstacle_containers::list_remove(Ptr, Ptr)
+    ))
+    .common()
+    .plain(0x0063_1620)
+    .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Of(&[0, 1, 2, 3, 4])])
+    .setup(|e, case| {
+        stand_ins(e);
+        container_stubs(e);
+        let head = simple_list(e, case.word(0));
+        // The item: that of node 0 (the head), 1 or 2, one no node holds, or null.
+        let item = e.mem.alloc(4);
+        let value = match case.word(1) {
+            4 => 0,
+            which => 0x0c00 + which,
+        };
+        e.mem.set_u32(item, value);
+        vec![head, item]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn map_delete_item() {
+    Diff::new(entry!(
+        0x0069_1a30,
+        obstacle_containers::map_delete_item(Ptr, Ptr)
+    ))
+    .common()
+    .plain(0x0069_1a30)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        container_stubs(e);
+        let (map, items) = container_map(e);
+        e.mem.set_u32(items[1] + 8, case.word(0));
+        vec![map, items[1]]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn map_set_value() {
+    Diff::new(entry!(
+        0x006a_63e0,
+        obstacle_containers::map_set_value(Ptr, Ptr, u32, u32)
+    ))
+    .common()
+    .plain(0x006a_63e0)
+    .inputs(&[Input::Word, Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        container_stubs(e);
+        let (map, items) = container_map(e);
+        vec![map, items[2], case.word(0), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// [`obstacle_data_stubs`] with the `Obstacles` array's constructor and destructor, logged.
+fn reference_obstacle_array_stubs(e: &mut Engine) {
+    obstacle_data_stubs(e);
+    e.register(0x006c_6160, |e, a| {
+        log(e, 0x006c_6160, a[0]);
+        ret(0)
+    });
+    e.register(0x006c_6190, |e, a| {
+        log(e, 0x006c_6190, a[0]);
+        ret(0)
+    });
+}
+
+#[test]
+fn reference_obstacle_array_new() {
+    Diff::new(entry!(
+        0x006c_1480,
+        obstacle_data::reference_obstacle_array_new(Ptr) -> Ptr
+    ))
+    .common()
+    .plain(0x006c_1480)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        reference_obstacle_array_stubs(e);
+        let o = e.mem.alloc(0x1c);
+        for k in 0..7 {
+            e.mem.set_u32(o + 4 * k, case.word(0));
+        }
+        vec![o]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn reference_obstacle_array_drop() {
+    Diff::new(entry!(
+        0x006c_1520,
+        obstacle_data::reference_obstacle_array_drop(Ptr)
+    ))
+    .common()
+    .plain(0x006c_1520)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        reference_obstacle_array_stubs(e);
+        let o = e.mem.alloc(0x1c);
+        for k in 0..7 {
+            e.mem.set_u32(o + 4 * k, case.word(0));
+        }
+        vec![o]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn reference_obstacle_array_scalar_delete() {
+    Diff::new(entry!(
+        0x006c_14f0,
+        obstacle_data::reference_obstacle_array_scalar_delete(Ptr, u32) -> Ptr
+    ))
+    .common()
+    .plain(0x006c_14f0)
+    .inputs(&[Input::Word, Input::Of(&[0, 1, 2, 0xffff_fffe])])
+    .setup(|e, case| {
+        stand_ins(e);
+        reference_obstacle_array_stubs(e);
+        let o = e.mem.alloc(0x1c);
+        e.mem.set_u32(o + 8, case.word(0));
+        vec![o, case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// A vtable whose child attach and detach slots are [`VT_ATTACH`] and [`VT_DETACH`].
+fn debug_vtable(e: &mut Engine) -> u32 {
+    let vt = e.mem.alloc(0x100);
+    e.mem.set_u32(vt + 0xdc, VT_ATTACH);
+    e.mem.set_u32(vt + 0xe8, VT_DETACH);
+    vt
+}
+
+/// A scene node with a [`debug_vtable`].
+fn debug_node(e: &mut Engine) -> u32 {
+    let node = e.mem.alloc(0x10);
+    let vt = debug_vtable(e);
+    e.mem.set_u32(node, vt);
+    node
+}
+
+/// Stands in for the debug drawing's callees outside the family: each logs its words (a colour,
+/// a point or an update record by its words), the constructors answer their memory (a node gets
+/// a [`debug_vtable`]), the colour constructor stores its four floats, `MakeQuadBox` answers
+/// [`DEBUG_SHAPE`], and the map's first item is the first item of its table. Puts a
+/// [`debug_node`] as the scene root (`+0x0c` of the object at `011dea10`, which [`stand_ins`]
+/// made) and the exe's alpha constants in place. After [`stand_ins`].
+fn debug_box_stubs(e: &mut Engine) {
+    let tes = e.mem.u32(0x011d_ea10);
+    let scene = debug_node(e);
+    e.mem.set_u32(tes + 0x0c, scene);
+    e.mem.set_u32(0x0101_622c, 0x3e80_0000);
+    e.mem.set_u32(0x0101_6248, HALF);
+    e.register(VT_ATTACH, |e, a| {
+        for (k, word) in a.iter().take(3).enumerate() {
+            log(e, VT_ATTACH + k as u32, *word);
+        }
+        ret(0)
+    });
+    e.register(VT_DETACH, |e, a| {
+        log(e, VT_DETACH, a[0]);
+        log(e, VT_DETACH + 1, a[1]);
+        ret(0)
+    });
+    e.register(0x0043_91c0, |e, a| {
+        log(e, 0x0043_91c0, a[0]);
+        ret(a[0])
+    });
+    e.register(0x00a7_5650, |e, a| {
+        log(e, 0x00a7_5650, a[0]);
+        ret(a[0])
+    });
+    e.register(0x00a5_ecb0, |e, a| {
+        log(e, 0x00a5_ecb0, a[0]);
+        log(e, 0x00a5_ecb0 + 1, a[1]);
+        let vt = debug_vtable(e);
+        e.mem.set_u32(a[0], vt);
+        ret(a[0])
+    });
+    e.register(0x0049_ed90, |e, a| {
+        log(e, 0x0049_ed90, a[0]);
+        log(e, 0x0049_ed90 + 1, a[1]);
+        ret(0)
+    });
+    e.register(0x0068_c9f0, |e, a| {
+        log(e, 0x0068_c9f0, a[0]);
+        log(e, 0x0068_c9f0 + 1, a[1]);
+        ret(0)
+    });
+    e.register(0x0043_9410, |e, a| {
+        log(e, 0x0043_9410, a[0]);
+        log(e, 0x0043_9410 + 1, a[1]);
+        ret(0)
+    });
+    e.register(0x0044_0460, |e, a| {
+        log(e, 0x0044_0460, a[0]);
+        log(e, 0x0044_0460 + 1, a[1]);
+        ret(0)
+    });
+    e.register(0x0043_fa80, |e, a| {
+        log(e, 0x0043_fa80, a[0]);
+        log(e, 0x0043_fa80 + 1, a[1]);
+        ret(0)
+    });
+    e.register(0x00a5_a040, |e, a| {
+        log(e, 0x00a5_a040, a[0]);
+        ret(0)
+    });
+    e.register(0x004d_ef90, |e, a| {
+        log(e, 0x004d_ef90, a[0]);
+        ret(0)
+    });
+    e.register(0x004b_c450, |e, a| {
+        log(e, 0x004b_c450, a[0]);
+        for k in 0..3 {
+            log(e, 0x004b_c451, e.mem.u32(a[1] + 4 * k));
+        }
+        ret(0)
+    });
+    e.register(0x0043_d410, |e, a| {
+        for k in 0..3 {
+            e.mem.set_u32(a[0] + 4 * k, a[1 + k as usize]);
+        }
+        ret(a[0])
+    });
+    e.register(0x00a5_9c60, |e, a| {
+        log(e, 0x00a5_9c60, a[0]);
+        for k in 0..3 {
+            log(e, 0x00a5_9c61, e.mem.u32(a[1] + 4 * k));
+        }
+        ret(0)
+    });
+    e.register(0x0041_4430, |e, a| {
+        for k in 0..4 {
+            e.mem.set_u32(a[0] + 4 * k, a[1 + k as usize]);
+        }
+        ret(a[0])
+    });
+    e.register(0x004b_2eb0, |e, a| {
+        for corner in a.iter().take(8) {
+            for k in 0..3 {
+                log(e, 0x004b_2eb0, e.mem.u32(corner + 4 * k));
+            }
+        }
+        for k in 0..4 {
+            log(e, 0x004b_2eb1, e.mem.u32(a[8] + 4 * k));
+        }
+        log(e, 0x004b_2eb2, a[9]);
+        ret(DEBUG_SHAPE)
+    });
+    e.register(0x004b_9ba0, |e, a| {
+        log(e, 0x004b_9ba0, a[0]);
+        let table = e.mem.u32(a[0] + 8);
+        let first = (0..4)
+            .map(|bucket| e.mem.u32(table + 4 * bucket))
+            .find(|item| *item != 0)
+            .unwrap_or(0);
+        ret(first)
+    });
+}
+
+/// An `ObstacleData` slot (as [`obstacle_data_block`]) whose `BoxMin` and `BoxMax` are `floats`
+/// and whose `sp3DNode` is `node`.
+fn debug_obstacle(e: &mut Engine, floats: [u32; 6], node: u32) -> u32 {
+    let o = obstacle_data_block(e, 0, 1, 0);
+    for (i, float) in (0..).zip(floats) {
+        e.mem.set_u32(o + 0x40 + 4 * i, float);
+    }
+    e.mem.set_u32(o + 0x10, 0x0c10);
+    e.mem.set_u32(o + 0x88, node);
+    let slot = e.mem.alloc(4);
+    e.mem.set_u32(slot, o);
+    slot
+}
+
+#[test]
+fn create_bounding_box_node() {
+    for base in BY_THREAD {
+        Diff::new(entry!(
+            0x006c_5840,
+            obstacle_debug::create_bounding_box_node(Ptr, u32, u32)
+        ))
+        .common()
+        .by(base)
+        .plain(0x006c_5840)
+        .inputs(&inputs(&[&P3, &P3]))
+        .max_cases(128)
+        .float_sweep(FLOAT_SWEEP)
+        .setup(|e, case| {
+            stand_ins(e);
+            obstacle_manager_stubs(e);
+            let manager = obstacle_manager(e, 1);
+            let obstacle = debug_obstacle(e, std::array::from_fn(|i| bits(case, i)), 0);
+            let node = e.mem.alloc(4);
+            vec![manager, obstacle, node]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+#[test]
+fn add_bounding_box_node() {
+    Diff::new(entry!(
+        0x006c_5b20,
+        obstacle_debug::add_bounding_box_node(Ptr, u32)
+    ))
+    .common()
+    .plain(0x006c_5b20)
+    .inputs(&[Input::Of(&[0, 0xb400])])
+    .setup(|e, case| {
+        stand_ins(e);
+        obstacle_manager_stubs(e);
+        let manager = obstacle_manager(e, 1);
+        let floats = [MINUS_ONE, ONE, TWO, FOUR, EIGHT, TEN];
+        let obstacle = debug_obstacle(e, floats, case.word(0));
+        vec![manager, obstacle]
+    })
+    .run()
+    .assert_same();
+}
+
+/// A manager for `DrawObstacles`: its draw flag the opposite of `draw`, a [`debug_node`] root or
+/// none, and a `FormIDMap` ([`map_stand_in`], four buckets) of `entries` items (0 to 2), each
+/// holding a prepared [`reference_obstacle_array`] of two obstacles.
+fn draw_manager(e: &mut Engine, draw: u32, root: bool, entries: u32) -> u32 {
+    e.mem.set_u32(OM_CELL_MAP, u32::from(entries == 2));
+    let m = obstacle_manager(e, u8::from(draw == 0));
+    if !root {
+        e.mem.set_u32(m + 0x19c, 0);
+    }
+    let map = m + 0x1c;
+    e.mem.set_u32(map + 4, 4);
+    if entries == 0 {
+        let table = e.mem.u32(map + 8);
+        e.mem.set_u32(table + 4 * (MAP_KEY % 4), 0);
+    }
+    reference_obstacle_array(e, OM_CELL_PREPARED, [(1, 0), (0, 1)]);
+    map_hash(e, map, 0, OM_CELL_PREPARED);
+    m
+}
+
+#[test]
+fn draw_obstacles() {
+    Diff::new(entry!(0x006c_5460, obstacle_debug::draw_obstacles(Ptr, u8)))
+        .common()
+        .plain(0x006c_5460)
+        .inputs(&[
+            Input::Of(&[0, 1, 0x100]),
+            Input::Of(&[0, 1]),
+            Input::Of(&[0, 1, 2]),
+        ])
+        .setup(|e, case| {
+            stand_ins(e);
+            obstacle_manager_stubs(e);
+            let manager = draw_manager(e, case.word(0) & 0xff, case.word(1) != 0, case.word(2));
+            vec![manager, case.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+/// The group's fixtures reach what the comparisons need: the map walk's three ends, the list's
+/// removals (the head's two cases among them) and a box for every obstacle of every map entry.
+#[test]
+fn group_c_fixtures_reach_their_branches() {
+    fn run(addr: u32, setup: impl FnOnce(&mut Engine) -> Vec<u32>) -> (Engine, Vec<u32>) {
+        let mut e = Engine::new_untyped_for_test();
+        let args = setup(&mut e);
+        e.call(addr, &args);
+        (e, args)
+    }
+    let next = |which: usize, answer: u32| {
+        let (e, args) = run(0x0055_9120, |e| {
+            stand_ins(e);
+            container_stubs(e);
+            e.mem.set_u32(CONTAINER_HASH_ANSWER, answer);
+            let (map, items) = container_map(e);
+            let position = e.mem.alloc(4);
+            e.mem.set_u32(position, items[which]);
+            vec![map, position, e.mem.alloc(4), e.mem.alloc(4)]
+        });
+        match e.mem.u32(args[1]) {
+            0 => 0,
+            position => e.mem.u32(position + 4),
+        }
+    };
+    assert_eq!(next(0, 0), 0x20, "the next item of the bucket");
+    assert_eq!(next(1, 0), 0x32, "a later bucket's item");
+    assert_eq!(next(2, 0), 0, "past the last bucket");
+    assert_eq!(
+        next(1, 0xffff_ffff),
+        0x10,
+        "a hash of -1 starts at bucket 0"
+    );
+    assert_eq!(
+        next(1, 0x8000_0000),
+        0,
+        "a large hash ends the walk (unsigned)"
+    );
+
+    let remove = |len: u32, which: u32| {
+        let (e, args) = run(0x0063_1620, |e| {
+            stand_ins(e);
+            container_stubs(e);
+            let head = simple_list(e, len);
+            let item = e.mem.alloc(4);
+            e.mem.set_u32(item, 0x0c00 + which);
+            vec![head, item]
+        });
+        let mut items = vec![];
+        let mut node = args[0];
+        while node != 0 {
+            items.push(e.mem.u32(node));
+            node = e.mem.u32(node + 4);
+        }
+        items
+    };
+    assert_eq!(remove(1, 0), vec![0], "a lone head is cleared");
+    assert_eq!(
+        remove(3, 0),
+        vec![0x0c01, 0x0c02],
+        "the head takes the second item"
+    );
+    assert_eq!(
+        remove(3, 1),
+        vec![0x0c00, 0x0c02],
+        "a middle node is unlinked"
+    );
+    assert_eq!(
+        remove(3, 2),
+        vec![0x0c00, 0x0c01],
+        "the last node is unlinked"
+    );
+    assert_eq!(remove(3, 3), vec![0x0c00, 0x0c01, 0x0c02], "no match");
+
+    let boxes = |entries: u32| {
+        let (e, _) = run(0x006c_5460, |e| {
+            stand_ins(e);
+            obstacle_manager_stubs(e);
+            vec![draw_manager(e, 1, true, entries), 1]
+        });
+        (0..e.mem.u32(LOG))
+            .filter(|n| e.mem.u32(LOG + 4 + 8 * n) == 0x004b_2eb2)
+            .count()
+    };
+    assert_eq!(boxes(0), 0, "an empty map");
+    assert_eq!(boxes(1), 2, "one entry of two obstacles");
+    assert_eq!(boxes(2), 4, "two entries of two obstacles");
 }
