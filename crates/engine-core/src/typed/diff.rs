@@ -1127,7 +1127,7 @@ impl Recording {
         let nan_payloads = self.nan_payloads;
         let page_hash = |page: u32| -> u64 {
             let bytes = comparable_page(page, &e.mem.page_bytes(page), stack, nan_payloads, loose);
-            hash_bytes(u64::from(page), &bytes)
+            hash_page(page, &bytes)
         };
         let on_stack = |a: u32| stack.is_some_and(|(lo, hi)| (lo..hi).contains(&a));
         let Some(track) = e.mem.track() else {
@@ -1640,6 +1640,16 @@ pub fn memory_differences_beside_stack(a: &Engine, b: &Engine, limit: usize) -> 
     out
 }
 
+/// Hash the address and contents as separate inputs. Using the address as the initial XOR seed
+/// lets a page starting with its own address cancel that seed before its contents are mixed.
+fn hash_page(page: u32, bytes: &[u8]) -> u64 {
+    use std::hash::{DefaultHasher, Hasher};
+    let mut hash = DefaultHasher::new();
+    hash.write_u32(page);
+    hash.write(bytes);
+    hash.finish()
+}
+
 fn memory_hash(e: &Engine, stack: Option<(u32, u32)>, nan_payloads: bool, loose: bool) -> u64 {
     let mut hash = 0;
     let on_stack = |a: u32| stack.is_some_and(|(lo, hi)| (lo..hi).contains(&a));
@@ -1648,7 +1658,7 @@ fn memory_hash(e: &Engine, stack: Option<(u32, u32)>, nan_payloads: bool, loose:
             continue;
         }
         let bytes = comparable_page(page, &e.mem.page_bytes(page), stack, nan_payloads, loose);
-        hash = hash_bytes(hash ^ u64::from(page), &bytes);
+        hash ^= hash_page(page, &bytes);
     }
     hash
 }
@@ -2603,6 +2613,46 @@ mod tests {
 
         let report = run(crate::entry!(0x0040_2000, one_too_many(Ptr, u32)));
         assert_eq!(report.found, 2, "{report}");
+    }
+
+    #[test]
+    fn matching_writes_to_self_pointing_pages_are_visible_at_a_call() {
+        const PAGES: [u32; 2] = [0x0300_0000, 0x0300_1000];
+        fn call_only(e: &mut Engine) {
+            e.call(CALLEE, &[]);
+        }
+        fn temporary_writes(e: &mut Engine) {
+            for page in PAGES {
+                e.mem.set_u32(page + 8, 1);
+            }
+            call_only(e);
+            for page in PAGES {
+                e.mem.set_u32(page + 8, 0);
+            }
+        }
+        let report = Diff::new(crate::entry!(0x0040_2000, temporary_writes()))
+            .translation(crate::entry!(0x0040_2000, call_only()).1)
+            .control_words(&[OTHER_THREADS])
+            .setup(|e, _| {
+                for page in PAGES {
+                    e.map(page, 0x1000);
+                    e.mem.set_u32(page, page);
+                }
+                e.register(CALLEE, |_, _| Ret::default());
+                vec![]
+            })
+            .run();
+        assert!(
+            report.first.iter().any(|d| matches!(
+                d.what,
+                Found::BeforeCall {
+                    addr: CALLEE,
+                    memory: true,
+                    ..
+                }
+            )),
+            "{report}"
+        );
     }
 
     /// Outgoing calls: the wrong word, the wrong order, one missing, one extra.
