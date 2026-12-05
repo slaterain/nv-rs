@@ -257,7 +257,7 @@ pub const LABEL_MAX: usize = 31;
 pub const ABOUT_MAX: usize = 160;
 
 /// `value` without its note in brackets (`Vulkan (recommended)`: "Vulkan").
-fn without_note(value: &str) -> &str {
+pub(crate) fn without_note(value: &str) -> &str {
     value.split(" (").next().unwrap_or(value)
 }
 
