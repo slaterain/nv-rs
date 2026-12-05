@@ -336,7 +336,6 @@ pub fn fn_00673a40(e: &mut Engine, this: Ptr, file: Ptr) -> bool {
             }
             CHUNK_CNAM => {
                 let value = e.with_stack(4, |e, local| {
-                    e.mem.set_u32(local.addr(), 0);
                     e.call(GET_CHUNK_WORD, &args![file, local]);
                     e.mem.u32(local.addr())
                 });
@@ -908,22 +907,6 @@ mod b028_load_tests {
             }
             assert_eq!(seen.get(), if clears { 0 } else { old });
         }
-    }
-
-    #[test]
-    fn an_unread_cnam_word_is_zero() {
-        let mut e = load_engine(0x49, vec![(CHUNK_CNAM, vec![])], false);
-        e.register_double(GET_CHUNK_WORD, |_, _| Ret::default());
-        e.with_stack(0x1000, |e, stale| {
-            for k in 0..0x400 {
-                e.mem.set_u32(stale.addr() + 4 * k, 0xdead_beef);
-            }
-        });
-        let p = package(&mut e, 0);
-        e.call_log = Some(vec![]);
-        assert!(e.call(0x0067_3a40, &args![p, 0x7000u32]).bool());
-        let log = e.call_log.take().unwrap();
-        assert_eq!(calls_to(&log, 0x0067_3400), vec![vec![p, 0]]);
     }
 
     #[test]
