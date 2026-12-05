@@ -1,5 +1,10 @@
 //! On ultrawide displays, extend `pause_background` horizontally after `StartMenu::Create`.
 //! The backdrop's height, the blur and the menu layout are unchanged.
+//!
+//! A fix of the `fixes` preset ([`crate::fixes`]): **not 1:1 with FalloutNV.exe**; in the
+//! `vanilla` preset nothing here runs. The code that widens the meshes is
+//! `engine::units::fallout_interface::startmenu::start_menu_create_covering` and its
+//! `pause_backdrop` module.
 
 use crate::fixes::Fix;
 use engine::prelude::*;

@@ -62,7 +62,7 @@ and how to pick it up.
 | ✅ | **Launcher** | Play, mods, saves, settings and crash reports in one window. |
 | ✅ | **Windows, Linux, macOS** | Released for all three. |
 | 🔨 | **Mods** | `.esp`/`.esm` mods and mod installers work; xNVSE, JIP LN NVSE and UI Organizer are built in. A player reports Tale of Two Wastelands working. Other `.dll` plugins don't load yet. |
-| 🔨 | **Native code** | About 5,100 of the game's 47,800 functions rewritten in native Rust so far; the rest are in [batches anyone can claim](NATIVE-BATCHES.md). |
+| 🔨 | **Native code** | About 5,200 of the game's 47,800 functions rewritten in native Rust so far; the rest are in [batches anyone can claim](NATIVE-BATCHES.md). |
 | 🔨 | **Graphics** | Vulkan by default (Metal on macOS). Optional new lighting: ambient occlusion and sun shadows (Shift+F11 in the game). |
 | ⬜ | **Co-op, VR** | Planned; co-op has no design yet. |
 

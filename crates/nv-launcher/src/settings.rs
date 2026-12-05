@@ -184,7 +184,7 @@ impl List {
 /// notes are for readers of Fallout.ini): the key, the name ([`LABEL_MAX`] with any
 /// [`EXPERIMENTAL`] mark), the text ([`ABOUT_MAX`]). No key names, values or engine words; a
 /// row with none here gets [`plain_of`] its note.
-const PLAIN: [(&str, &str, &str); 46] = [
+const PLAIN: [(&str, &str, &str); 47] = [
     ("bAmbientOcclusion", "Ambient occlusion", "A soft shade in corners, creases and where things meet the ground. Costs a little speed."),
     ("fAmbientOcclusionStrength", "Ambient occlusion strength", "How strong the ambient occlusion's shade is, from 0.1 (faint) to 1.0 (all of it)."),
     ("bSunShadows", "Sun shadows", "Objects cast shadows on the ground and on each other from the sun, and faintly from the moon at night, out to about 140 m. Costs about 1 ms a frame."),
@@ -199,6 +199,7 @@ const PLAIN: [(&str, &str, &str); 46] = [
     ("bPhysicsBlend", "Smooth moving objects", "Dropped and thrown items, falling bodies and debris move smoothly instead of freezing on some frames."),
     ("bModFitWorn", "Safe weapon mod fitting", "Fitting a weapon mod can no longer stop the game when the menu closes."),
     ("bFaderCover", "Full-screen fades on ultrawide", "Fades to and from black (loads and doors) cover the whole screen on screens wider than 16:9, instead of a black box in the middle."),
+    ("bPauseBackdropCovers", "Full-screen pause backdrop", "The pause menu's dark backdrop covers the whole screen on screens wider than 16:9, instead of stopping short of both edges."),
     ("bTopicIndex", "Faster loads with dialogue mods", "The game finds where a dialogue line belongs without searching every topic: the same dialogue, faster loads with dialogue mods."),
     ("bShaderWarm", "Shaders made ready in menus", "With Direct3D 9, the graphics driver makes the game's shaders ready in the menus, not at their first use in play, where a frame would wait."),
     ("bIOWait", "Shorter waits for loading", "The game's waits for loading (entering an area, a load, a save) end once the files are in, not up to 50 ms later."),
