@@ -71,6 +71,7 @@ pub mod obstacle_listener_ctors;
 pub mod obstacle_listeners;
 pub mod obstacle_manager;
 pub mod obstacle_ops;
+pub mod obstacle_queues;
 pub mod path_arrays;
 pub mod path_holders;
 pub mod pathfind;
@@ -719,5 +720,16 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006b_f170, obstacle_geometry::record_index(Ptr, u16) -> u32),
         entry!(0x006b_f1d0, obstacle_geometry::record_is_settled(Ptr, Ptr) -> bool),
         entry!(0x006b_f220, obstacle_geometry::on_listed_triangle(Ptr, Ptr) -> bool),
+        // The obstacle manager's queue steps.
+        entry!(0x006c_45e0, obstacle_queues::add_queued_references(Ptr)),
+        entry!(0x006c_47e0, obstacle_queues::remove_queued_references(Ptr)),
+        entry!(0x006c_4900, obstacle_queues::enable_queued_navmeshes(Ptr) -> bool),
+        entry!(0x006c_4970, obstacle_queues::disable_queued_navmeshes(Ptr) -> bool),
+        entry!(0x006c_49e0, obstacle_queues::drain_obstacles_to_add(Ptr)),
+        entry!(0x006c_4ad0, obstacle_queues::drain_obstacles_to_remove(Ptr)),
+        entry!(0x006c_4c30, obstacle_queues::reregister_all(Ptr)),
+        entry!(0x006c_4d30, obstacle_queues::reregister_moved(Ptr)),
+        entry!(0x006c_4fb0, obstacle_queues::open_queued_doors(Ptr) -> bool),
+        entry!(0x006c_5190, obstacle_queues::close_queued_doors(Ptr) -> bool),
     ]
 }

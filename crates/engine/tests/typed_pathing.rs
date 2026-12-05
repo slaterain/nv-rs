@@ -13540,3 +13540,594 @@ fn bounds_and_cutter_branches_are_reached() {
         "none inside, the point test passes"
     );
 }
+
+// ---- pathfinding-006 group Q: NavMeshObstacleManager queue steps ----
+
+/// The case's cells the queue-step stubs read: the pops made so far, the queue's count, the
+/// obstacle list's contains answer, the rigid body's slot `0x94` answer, the fill's answer, the
+/// Havok object of a popped rigid body, the refresh delay in seconds and the clock.
+const QS_POPPED: u32 = 0x0300_2f80;
+const QS_COUNT: u32 = 0x0300_2f84;
+const QS_CONTAINS: u32 = 0x0300_2f88;
+const QS_SLOT_94: u32 = 0x0300_2f8c;
+const QS_FILL: u32 = 0x0300_2f90;
+const QS_HAVOK: u32 = 0x0300_2f94;
+const QS_SECONDS: u32 = 0x0300_2f98;
+const QS_CLOCK: u32 = 0x0300_2f9c;
+/// The second obstacle the fill puts in a new array (the first is in [`OM_CELL_PREPARED`]'s array).
+const QS_FILLED: u32 = 0x0300_2fa0;
+
+/// Virtual function stand-ins: a reference's 3D node (its word at +0x10), a rigid body's slot
+/// `0x94` and a queue's count.
+const QS_VT_NODE: u32 = 0x00ff_2400;
+const QS_VT_94: u32 = 0x00ff_2404;
+const QS_VT_COUNT: u32 = 0x00ff_2408;
+
+/// What the pops give, in turn: a key the maps hold when they hit, one they never hold, the key
+/// that collides with the first (always held).
+const QS_POPS: [u32; 3] = [MAP_KEY, 0x41, MAP_COLLIDING_KEY];
+
+/// A marker in the vtable word of the reference array `005e04c0` builds, so the array add appends
+/// only there.
+const QS_REFERENCE_ARRAY: u32 = 0x005e_04c0;
+
+/// Rigid-body positions as float bits (each obstacle's `Center` is the origin): none, exactly `5`
+/// away (not moved: `25.0 <` fails), just over `5`, `6` back, and a NaN (not moved).
+const QS_POSITIONS: [[u32; 3]; 5] = [
+    [0, 0, 0],
+    [0x40a0_0000, 0, 0],
+    [0x4040_0000, 0x4080_0000, 0x3c23_d70a],
+    [0xc0c0_0000, 0, 0],
+    [0x7fc0_0000, 0, 0],
+];
+
+/// Stands in for the queue steps' own callees, after the obstacle-manager or obstacle-ops stubs:
+/// each logs its words; the list removal really unlinks (the door walk starts again at the head),
+/// the reference array's add really appends, the pops and queries read the case's cells.
+fn queue_step_stubs(e: &mut Engine) {
+    e.map(0x0106_c000, 0x1000);
+    e.mem.set_f32(0x0106_c39c, 25.0);
+    e.mem.set_u64(0x0101_7b70, 1000.0f64.to_bits());
+    e.register(0x005e_04c0, |e, a| {
+        log(e, 0x005e_04c0, a[0]);
+        let data = e.mem.alloc(0x20);
+        e.mem.set_u32(a[0], QS_REFERENCE_ARRAY);
+        e.mem.set_u32(a[0] + 4, data);
+        e.mem.set_u32(a[0] + 8, 0);
+        e.mem.set_u32(a[0] + 0xc, 8);
+        ret(a[0])
+    });
+    e.register(0x005e_04f0, |e, a| {
+        log(e, 0x005e_04f0, a[0]);
+        ret(0)
+    });
+    e.register(0x007c_b2e0, |e, a| {
+        log(e, 0x007c_b2e0, a[0]);
+        let value = e.mem.u32(a[1]);
+        log(e, 0x007c_b2e0 + 1, value);
+        if e.mem.u32(a[0]) == QS_REFERENCE_ARRAY {
+            let size = e.mem.u32(a[0] + 8);
+            let data = e.mem.u32(a[0] + 4);
+            e.mem.set_u32(data + 4 * size, value);
+            e.mem.set_u32(a[0] + 8, size + 1);
+        }
+        ret(0)
+    });
+    e.register(0x0090_5330, |e, a| {
+        log(e, 0x0090_5330, a[0]);
+        let value = e.mem.u32(a[1]);
+        log(e, 0x0090_5330 + 1, value);
+        qs_list_remove(e, a[0], value);
+        ret(0)
+    });
+    e.register(0x0047_0470, |e, a| {
+        log(e, 0x0047_0470, a[0]);
+        ret(0)
+    });
+    e.register(0x0069_4500, |e, a| {
+        log(e, 0x0069_4500, a[0]);
+        log(e, 0x0069_4500 + 1, a[1]);
+        ret(1)
+    });
+    e.register(0x006c_6030, |e, a| {
+        log(e, 0x006c_6030, a[0]);
+        let n = e.mem.u32(QS_POPPED);
+        e.mem.set_u32(QS_POPPED, n + 1);
+        e.mem.set_u32(a[1], QS_POPS[n as usize % QS_POPS.len()]);
+        ret(1)
+    });
+    e.register(0x006c_6400, |e, a| {
+        log(e, 0x006c_6400, a[0]);
+        log(e, 0x006c_6400 + 1, e.mem.u32(a[1]));
+        ret(e.mem.u32(QS_CONTAINS))
+    });
+    e.register(0x0063_1540, |e, a| {
+        log(e, 0x0063_1540, a[0]);
+        log(e, 0x0063_1540 + 1, e.mem.u32(a[1]));
+        ret(0)
+    });
+    e.register(0x006c_34f0, |e, a| {
+        log(e, 0x006c_34f0, a[0]);
+        log(e, 0x006c_34f0 + 1, a[1]);
+        let filled = e.mem.u32(QS_FILL);
+        if filled != 0 {
+            let array = e.mem.u32(a[1]);
+            let data = e.mem.alloc(8);
+            e.mem.set_u32(data, e.mem.u32(QS_FILLED));
+            e.mem.set_u32(data + 4, e.mem.u32(QS_FILLED + 4));
+            let vt = vtable(e);
+            e.mem.set_u32(array + 0x0c, vt);
+            e.mem.set_u32(array + 0x10, data);
+            e.mem.set_u32(array + 0x14, 2);
+            e.mem.set_u32(array + 0x18, 2);
+        }
+        ret(filled)
+    });
+    e.register(0x006c_6920, |e, a| {
+        log(e, 0x006c_6920, a[0]);
+        log(e, 0x006c_6920 + 1, a[1]);
+        log(e, 0x006c_6920 + 2, a[2]);
+        ret(0)
+    });
+    e.register(0x006c_6160, |e, a| {
+        log(e, 0x006c_6160, a[0]);
+        ret(0)
+    });
+    e.register(0x0062_0b80, |e, a| {
+        log(e, 0x0062_0b80, a[0]);
+        ret(e.mem.u32(QS_HAVOK))
+    });
+    e.register(0x004b_4ec0, |e, a| {
+        log(e, 0x004b_4ec0, a[0]);
+        ret(a[0])
+    });
+    e.register(0x004a_3c90, |e, a| {
+        log(e, 0x004a_3c90, a[0]);
+        log(e, 0x004a_3c90 + 1, a[1]);
+        for word in 0..4 {
+            let value = e.mem.u32(a[1] + 4 * word);
+            e.mem.set_u32(a[0] + 4 * word, value);
+        }
+        ret(a[0])
+    });
+    e.register(0x0045_8620, |e, a| {
+        log(e, 0x0045_8620, a[0]);
+        log(e, 0x0045_8620 + 1, a[1]);
+        for word in 0..3 {
+            let value = e.mem.u32(a[1] + 4 * word);
+            e.mem.set_u32(a[0] + 4 * word, value);
+        }
+        ret(a[0])
+    });
+    e.register(0x0040_3e20, |e, a| {
+        log(e, 0x0040_3e20, a[0]);
+        ret(QS_SECONDS)
+    });
+    e.register(0x0082_5c00, |e, a| {
+        log(e, 0x0082_5c00, a[0]);
+        ret(e.mem.u32(QS_CLOCK))
+    });
+    e.register(QS_VT_NODE, |e, a| ret(e.mem.u32(a[0] + 0x10)));
+    e.register(QS_VT_94, |e, _| ret(e.mem.u32(QS_SLOT_94)));
+    e.register(QS_VT_COUNT, |e, _| ret(e.mem.u32(QS_COUNT)));
+}
+
+/// `BSSimpleList::Remove` of the first node holding `value`: the head takes the next node's item
+/// and link, or empties; a later node is unlinked.
+fn qs_list_remove(e: &mut Engine, head: u32, value: u32) {
+    let mut previous = 0;
+    let mut node = head;
+    while node != 0 && e.mem.u32(node) != value {
+        previous = node;
+        node = e.mem.u32(node + 4);
+    }
+    if node == 0 {
+        return;
+    }
+    let next = e.mem.u32(node + 4);
+    if previous != 0 {
+        e.mem.set_u32(previous + 4, next);
+    } else if next != 0 {
+        let item = e.mem.u32(next);
+        let after = e.mem.u32(next + 4);
+        e.mem.set_u32(head, item);
+        e.mem.set_u32(head + 4, after);
+    } else {
+        e.mem.set_u32(head, 0);
+    }
+}
+
+/// A `BSSimpleList` at `head` holding `items`: the head node inline, the others fresh; both words
+/// of the head zero for none.
+fn qs_list(e: &mut Engine, head: u32, items: &[u32]) {
+    let mut node = head;
+    for (i, item) in items.iter().enumerate() {
+        e.mem.set_u32(node, *item);
+        let next = if i + 1 < items.len() {
+            e.mem.alloc(8)
+        } else {
+            0
+        };
+        e.mem.set_u32(node + 4, next);
+        node = next;
+    }
+}
+
+/// An object whose vtable's `slot` (a byte offset) is `function`.
+fn qs_object(e: &mut Engine, slot: u32, function: u32) -> u32 {
+    let vt = e.mem.alloc(slot + 4);
+    e.mem.set_u32(vt + slot, function);
+    let object = e.mem.alloc(0x20);
+    e.mem.set_u32(object, vt);
+    object
+}
+
+/// A reference with form id `form_id` whose 3D node (virtual slot `0x1d0`) is `node`.
+fn qs_reference(e: &mut Engine, form_id: u32, node: u32) -> u32 {
+    let reference = qs_object(e, 0x1d0, QS_VT_NODE);
+    e.mem.set_u32(reference + 0x0c, form_id);
+    e.mem.set_u32(reference + 0x10, node);
+    reference
+}
+
+/// The manager's lock-free queue at `queue` reporting [`QS_COUNT`] entries (virtual slot `0x10`).
+fn qs_queue(e: &mut Engine, queue: u32) {
+    let vt = e.mem.alloc(0x14);
+    e.mem.set_u32(vt + 0x10, QS_VT_COUNT);
+    e.mem.set_u32(queue, vt);
+}
+
+/// A rigid body whose Havok object (`00620b80`, the word at +8) is an `hkVector4` at `position`.
+fn qs_rigid_body(e: &mut Engine, position: [u32; 3]) -> u32 {
+    let vector = e.mem.alloc(0x10);
+    point_at(e, vector, position);
+    let rigid_body = e.mem.alloc(0x10);
+    e.mem.set_u32(rigid_body + 8, vector);
+    rigid_body
+}
+
+#[test]
+fn add_queued_references() {
+    Diff::new(entry!(
+        0x006c_45e0,
+        pathing::obstacle_queues::add_queued_references(Ptr)
+    ))
+    .common()
+    .plain(0x006c_45e0)
+    .translation_calls_plainly(&[0x0063_1620, 0x006c_1480, 0x006c_2650])
+    .inputs(&[
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1, 2]),
+    ])
+    .setup(|e, case| {
+        stand_ins(e);
+        obstacle_ops_stubs(e);
+        queue_step_stubs(e);
+        // The form-id map holds the first reference's id or not; the 3D node's tree fills the
+        // scratch obstacle or not; the rigid body answers slot 0x94 or not.
+        e.mem.set_u32(OP_MAP, case.word(0));
+        let manager = ops_manager(e, 0);
+        ops_prepared_array(e, 1);
+        let node = if case.word(1) != 0 {
+            ops_node(e, false)
+        } else {
+            0
+        };
+        let rigid = qs_object(e, 0x94, QS_VT_94);
+        e.mem
+            .set_u32(OP_COLLISION, if case.word(2) != 0 { 0x6000 } else { 0 });
+        e.mem.set_u32(OP_RIGID, rigid);
+        e.mem.set_u32(OP_MOTION, 2);
+        e.mem.set_u32(QS_SLOT_94, case.word(3));
+        let references = [qs_reference(e, MAP_KEY, node), qs_reference(e, 0x41, node)];
+        qs_list(e, manager + 0x2c, &references[..case.word(4) as usize]);
+        vec![manager]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn remove_queued_references() {
+    Diff::new(entry!(
+        0x006c_47e0,
+        pathing::obstacle_queues::remove_queued_references(Ptr)
+    ))
+    .common()
+    .plain(0x006c_47e0)
+    .translation_calls_plainly(&[0x0063_1620])
+    .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1, 2])])
+    .setup(|e, case| {
+        stand_ins(e);
+        obstacle_manager_stubs(e);
+        queue_step_stubs(e);
+        e.mem.set_u32(OM_CELL_MAP, case.word(0));
+        let manager = obstacle_manager(e, 0);
+        reference_obstacle_array(e, OM_CELL_PREPARED, [(1, 1), (0, 2)]);
+        qs_list(e, manager + 0x34, &[MAP_KEY, 0x41][..case.word(1) as usize]);
+        vec![manager]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn enable_queued_navmeshes() {
+    Diff::new(entry!(
+        0x006c_4900,
+        pathing::obstacle_queues::enable_queued_navmeshes(Ptr) -> bool
+    ))
+    .common()
+    .plain(0x006c_4900)
+    .inputs(&[Input::Of(&[0, 1, 3])])
+    .setup(|e, case| {
+        stand_ins(e);
+        queue_step_stubs(e);
+        let manager = e.mem.alloc(0x1a4);
+        qs_list(
+            e,
+            manager + 0x180,
+            &[0x1001, 0x1002, 0x1003][..case.word(0) as usize],
+        );
+        vec![manager]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn disable_queued_navmeshes() {
+    Diff::new(entry!(
+        0x006c_4970,
+        pathing::obstacle_queues::disable_queued_navmeshes(Ptr) -> bool
+    ))
+    .common()
+    .plain(0x006c_4970)
+    .inputs(&[Input::Of(&[0, 1, 3])])
+    .setup(|e, case| {
+        stand_ins(e);
+        queue_step_stubs(e);
+        let manager = e.mem.alloc(0x1a4);
+        qs_list(
+            e,
+            manager + 0x188,
+            &[0x1001, 0x1002, 0x1003][..case.word(0) as usize],
+        );
+        vec![manager]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn drain_obstacles_to_add() {
+    Diff::new(entry!(
+        0x006c_49e0,
+        pathing::obstacle_queues::drain_obstacles_to_add(Ptr)
+    ))
+    .common()
+    .plain(0x006c_49e0)
+    .inputs(&[
+        Input::Of(&[0, 1, 3]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+    ])
+    .setup(|e, case| {
+        stand_ins(e);
+        obstacle_manager_stubs(e);
+        queue_step_stubs(e);
+        e.mem.set_u32(QS_COUNT, case.word(0));
+        e.mem.set_u32(QS_CONTAINS, case.word(2));
+        let manager = obstacle_manager(e, 0);
+        map_stand_in(e, manager + 0xe0, MAP_HASH_OM, case.word(1) != 0);
+        qs_queue(e, manager + 0x60);
+        let obstacle = obstacle_data_block(e, 0, 1, 1);
+        e.mem.set_u32(OM_CELL_PREPARED, obstacle);
+        vec![manager]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn drain_obstacles_to_remove() {
+    Diff::new(entry!(
+        0x006c_4ad0,
+        pathing::obstacle_queues::drain_obstacles_to_remove(Ptr)
+    ))
+    .common()
+    .plain(0x006c_4ad0)
+    .translation_calls_plainly(&[0x0063_1620])
+    .inputs(&[
+        Input::Of(&[0, 1, 3]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1, 2, 3, 4]),
+        Input::Of(&[0, 1]),
+    ])
+    .setup(|e, case| {
+        stand_ins(e);
+        obstacle_manager_stubs(e);
+        queue_step_stubs(e);
+        e.mem.set_u32(QS_COUNT, case.word(0));
+        e.mem.set_u32(OM_CELL_OVERLAP, case.word(3));
+        let manager = obstacle_manager(e, 0);
+        map_stand_in(e, manager + 0xe0, MAP_HASH_OM, case.word(1) != 0);
+        qs_queue(e, manager + 0xa0);
+        let vector = e.mem.alloc(0x10);
+        point_at(e, vector, QS_POSITIONS[case.word(2) as usize]);
+        e.mem.set_u32(QS_HAVOK, vector);
+        let obstacle = obstacle_data_block(e, 0, 1, 1);
+        e.mem.set_u32(OM_CELL_PREPARED, obstacle);
+        vec![manager]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn reregister_all() {
+    Diff::new(entry!(
+        0x006c_4c30,
+        pathing::obstacle_queues::reregister_all(Ptr)
+    ))
+    .common()
+    .plain(0x006c_4c30)
+    .translation_calls_plainly(&[0x0055_9120])
+    .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1]), Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        stand_ins(e);
+        obstacle_manager_stubs(e);
+        queue_step_stubs(e);
+        // A hit puts a second item in the bucket's chain; each item holds the prepared array.
+        e.mem.set_u32(OM_CELL_MAP, case.word(0));
+        e.mem.set_u32(OM_CELL_OVERLAP, case.word(2));
+        let manager = obstacle_manager(e, 0);
+        e.mem.set_u32(manager + 0x1c + 4, 4);
+        reference_obstacle_array(e, OM_CELL_PREPARED, [(1, 1), (case.word(1) as u8, 0)]);
+        map_hash(e, manager + 0x1c, MAP_KEY, OM_CELL_PREPARED);
+        vec![manager]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn reregister_moved() {
+    // The delays: 500 ms; 1.499 s, 1499 ms on the main thread's 24-bit FMUL and 1498 on the
+    // other threads' (the first obstacle waited 1498); a NaN, a negative and a huge one (the
+    // integer indefinite, low word 0); 5e6 s, whose milliseconds pass 2^32.
+    const SECONDS: [u32; 6] = [
+        0x3f00_0000,
+        0x3fbf_df3b,
+        0x7fc0_0000,
+        0xbf80_0000,
+        0x6000_0000,
+        0x4a98_9680,
+    ];
+    // The second obstacle's last update: 1499 or 500 ms ago, 1 ms ahead of the clock (the
+    // difference wraps) or at 0.
+    const LAST: [u32; 4] = [10_000 - 1499, 10_000 - 500, 10_001, 0];
+    Diff::new(entry!(
+        0x006c_4d30,
+        pathing::obstacle_queues::reregister_moved(Ptr)
+    ))
+    .common()
+    .plain(0x006c_4d30)
+    .inputs(&[
+        Input::Of(&[0, 1, 2, 3, 4, 5]),
+        Input::Of(&[0, 1, 2, 3]),
+        Input::Of(&[0, 1, 2, 3, 4]),
+    ])
+    .setup(|e, case| {
+        stand_ins(e);
+        obstacle_manager_stubs(e);
+        queue_step_stubs(e);
+        e.register(0x004a_4460, |e, a| {
+            log(e, 0x004a_4460, a[0]);
+            ret(u32::from(e.mem.u32(a[0]) == 0 && e.mem.u32(a[0] + 4) == 0))
+        });
+        e.register(0x0062_0b80, |e, a| {
+            log(e, 0x0062_0b80, a[0]);
+            ret(e.mem.u32(a[0] + 8))
+        });
+        e.mem.set_u32(QS_SECONDS, SECONDS[case.word(0) as usize]);
+        e.mem.set_u32(QS_CLOCK, 10_000);
+        e.mem.set_u32(OM_CELL_OVERLAP, 1);
+        let manager = obstacle_manager(e, 0);
+        let moved = [0x40c0_0000, 0, 0];
+        let obstacles: Vec<u32> = [
+            (moved, 10_000 - 1498),
+            (moved, LAST[case.word(1) as usize]),
+            (QS_POSITIONS[case.word(2) as usize], 0),
+        ]
+        .into_iter()
+        .zip(0..)
+        .map(|((position, last), i)| {
+            let obstacle = obstacle_data_block(e, i, 1, 1);
+            let rigid_body = qs_rigid_body(e, position);
+            e.mem.set_u32(obstacle + 0x0c, rigid_body);
+            e.mem.set_u32(obstacle + 0x70, last);
+            obstacle
+        })
+        .collect();
+        qs_list(e, manager + 0x3c, &obstacles);
+        vec![manager]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn open_queued_doors() {
+    Diff::new(entry!(
+        0x006c_4fb0,
+        pathing::obstacle_queues::open_queued_doors(Ptr) -> bool
+    ))
+    .common()
+    .plain(0x006c_4fb0)
+    .inputs(&[
+        Input::Of(&[0, 1, 3]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1, 2]),
+    ])
+    .setup(|e, case| {
+        stand_ins(e);
+        obstacle_manager_stubs(e);
+        queue_step_stubs(e);
+        let manager = obstacle_manager(e, 0);
+        map_stand_in(e, manager + 0x110, MAP_HASH_OM, case.word(1) != 0);
+        map_stand_in(e, manager + 0x100, MAP_HASH_OM, false);
+        reference_obstacle_array(e, OM_CELL_PREPARED, [(1, case.word(2)), (0, 1)]);
+        qs_list(
+            e,
+            manager + 0xf8,
+            &[MAP_KEY, 0x41, MAP_COLLIDING_KEY][..case.word(0) as usize],
+        );
+        vec![manager]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn close_queued_doors() {
+    Diff::new(entry!(
+        0x006c_5190,
+        pathing::obstacle_queues::close_queued_doors(Ptr) -> bool
+    ))
+    .common()
+    .plain(0x006c_5190)
+    .translation_calls_plainly(&[0x006c_1480])
+    .inputs(&[
+        Input::Of(&[0, 1, 2]),
+        Input::Of(&[0, 1, 2, 3]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1, 2]),
+    ])
+    .setup(|e, case| {
+        stand_ins(e);
+        obstacle_manager_stubs(e);
+        queue_step_stubs(e);
+        // Bit 0 gives the first reference a 3D node, bit 1 the second; the fill puts two
+        // obstacles in the new array or fails; the overlap query finds 0 to 2 navmeshes.
+        e.mem.set_u32(QS_FILL, case.word(2));
+        e.mem.set_u32(OM_CELL_OVERLAP, case.word(3));
+        let manager = obstacle_manager(e, 0);
+        map_stand_in(e, manager + 0x100, MAP_HASH_OM, true);
+        map_stand_in(e, manager + 0x110, MAP_HASH_OM, false);
+        for i in 0..2 {
+            let obstacle = obstacle_data_block(e, i, 1, 0);
+            e.mem.set_u32(QS_FILLED + 4 * i, obstacle);
+        }
+        let nodes = case.word(1);
+        let first = qs_reference(e, MAP_KEY, nodes & 1);
+        let second = qs_reference(e, 0x41, nodes >> 1);
+        qs_list(e, manager + 0xf0, &[first, second][..case.word(0) as usize]);
+        vec![manager]
+    })
+    .run()
+    .assert_same();
+}

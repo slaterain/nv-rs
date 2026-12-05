@@ -50,30 +50,30 @@ const B_ACTIVE: u32 = 0x74;
 const NAVMESHES: u32 = 0x78;
 
 /// `NiPointer::operator->`: the pointer held in the slot.
-fn pointer_get(e: &mut Engine, slot: u32) -> u32 {
+pub(super) fn pointer_get(e: &mut Engine, slot: u32) -> u32 {
     typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, slot))
 }
 
-fn pointer_init(e: &mut Engine, slot: u32, value: u32) {
+pub(super) fn pointer_init(e: &mut Engine, slot: u32, value: u32) {
     e.call(NI_POINTER_INIT, &args![slot, value]);
 }
 
-fn pointer_release(e: &mut Engine, slot: u32) {
+pub(super) fn pointer_release(e: &mut Engine, slot: u32) {
     e.call(NI_POINTER_RELEASE, &args![slot]);
 }
 
 /// `NiPointer(const NiPointer &)` into a fresh slot.
-fn pointer_copy(e: &mut Engine, slot: u32, source: u32) {
+pub(super) fn pointer_copy(e: &mut Engine, slot: u32, source: u32) {
     e.call(NI_POINTER_COPY, &args![slot, source]);
 }
 
 /// `BSSimpleArray::GetSize`.
-fn array_size(e: &mut Engine, array: u32) -> u32 {
+pub(super) fn array_size(e: &mut Engine, array: u32) -> u32 {
     typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, array))
 }
 
 /// `BSSimpleArray::operator[]`: the address of element `index`.
-fn array_at(e: &mut Engine, array: u32, index: u32) -> u32 {
+pub(super) fn array_at(e: &mut Engine, array: u32, index: u32) -> u32 {
     typed_call!(
         leaf::FAMILY,
         0x0087_7a30,
@@ -82,23 +82,23 @@ fn array_at(e: &mut Engine, array: u32, index: u32) -> u32 {
 }
 
 /// The `Obstacles` array of the `ReferenceObstacleArray` held by `slot`.
-fn obstacles_of(e: &mut Engine, slot: u32) -> u32 {
+pub(super) fn obstacles_of(e: &mut Engine, slot: u32) -> u32 {
     pointer_get(e, slot) + OBSTACLES
 }
 
 /// The `Navmeshes` array of the `ObstacleData` held by `slot`.
-fn navmeshes_of(e: &mut Engine, slot: u32) -> u32 {
+pub(super) fn navmeshes_of(e: &mut Engine, slot: u32) -> u32 {
     pointer_get(e, slot) + NAVMESHES
 }
 
 /// Number of obstacles in the `ReferenceObstacleArray` held by `slot`.
-fn obstacle_count(e: &mut Engine, slot: u32) -> u32 {
+pub(super) fn obstacle_count(e: &mut Engine, slot: u32) -> u32 {
     let obstacles = obstacles_of(e, slot);
     array_size(e, obstacles)
 }
 
 /// Number of navmeshes recorded by the `ObstacleData` held by `slot`.
-fn navmesh_count(e: &mut Engine, slot: u32) -> u32 {
+pub(super) fn navmesh_count(e: &mut Engine, slot: u32) -> u32 {
     let navmeshes = navmeshes_of(e, slot);
     array_size(e, navmeshes)
 }
@@ -125,12 +125,12 @@ fn list_operation(e: &mut Engine, operation: u32, list: u32, value: u32) {
 
 /// `map.GetAt(key, &out)`: true when the key is present; the value is put in the `NiPointer` at
 /// `out`.
-fn map_get(e: &mut Engine, map: u32, key: u32, out: u32) -> bool {
+pub(super) fn map_get(e: &mut Engine, map: u32, key: u32, out: u32) -> bool {
     e.call(MAP_GET, &args![map, key, out]).bool()
 }
 
 /// `map.SetAt(key, value)` with the value a fresh copy of the `NiPointer` at `source`.
-fn map_set_copy(e: &mut Engine, map: u32, key: u32, source: u32) {
+pub(super) fn map_set_copy(e: &mut Engine, map: u32, key: u32, source: u32) {
     e.with_stack(4, |e, temporary| {
         pointer_copy(e, temporary.addr(), source);
         let value = e.mem.u32(temporary.addr());
@@ -139,7 +139,13 @@ fn map_set_copy(e: &mut Engine, map: u32, key: u32, source: u32) {
 }
 
 /// `ObstacleTaskData::AddOperation` on the task of `nav_mesh_info`.
-fn queue_operation(e: &mut Engine, this: Ptr, nav_mesh_info: u32, obstacle: u32, operation: u32) {
+pub(super) fn queue_operation(
+    e: &mut Engine,
+    this: Ptr,
+    nav_mesh_info: u32,
+    obstacle: u32,
+    operation: u32,
+) {
     let task = e
         .call(OBSTACLE_TASK_FOR_NAVMESH, &args![this, nav_mesh_info])
         .u32();
@@ -151,7 +157,12 @@ fn queue_operation(e: &mut Engine, this: Ptr, nav_mesh_info: u32, obstacle: u32,
 
 /// For an obstacle: asks `006c2050` for the navmeshes it overlaps; for each one queues
 /// `operation` on its task and records its `NavMeshInfo` in the obstacle's `Navmeshes`.
-fn queue_overlapping_navmeshes(e: &mut Engine, this: Ptr, obstacle: u32, operation: u32) {
+pub(super) fn queue_overlapping_navmeshes(
+    e: &mut Engine,
+    this: Ptr,
+    obstacle: u32,
+    operation: u32,
+) {
     // The navmesh scrap array is 0x14 bytes (006c6c60 sets its scrap heap at +0x10).
     e.with_stack(0x14, |e, found| {
         let found = found.addr();
