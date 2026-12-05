@@ -1,6 +1,9 @@
 //! SpeedTree's tree engine, leaf reduction, and checked vectors against their translations.
 //! Each comparison uses both x87 control words with the same guest memory and callees.
 use engine as _;
+
+#[path = "speedtree/parse_error.rs"]
+mod parse_error;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
 use engine_typed::speedtree::{self, checked_vectors, leaf_reduction, treeengine};
@@ -1353,6 +1356,7 @@ fn parse_world(e: &mut Engine) -> u32 {
     let this = tree(e);
     seed_world(e);
     string_world(e);
+    parse_error::configure(e);
     let header = block(e, 8, &[0x0074_7073]);
     e.mem.set_u32(0x011a_d36c, header);
     for address in [
@@ -1369,19 +1373,10 @@ fn parse_world(e: &mut Engine) -> u32 {
     ] {
         e.mem.write(address, b"bad\0");
     }
-    e.register_double(0x00b0_9480, |e, a| {
-        let marker = e.mem.u32(a[1] + 4);
-        e.mem.set_u32(a[0], marker);
-        ret(a[0])
-    });
     e.register_double(0x00ec_7894, |e, a| {
         assert_eq!(a[1], 0x0117_0384);
-        assert_eq!(e.mem.u32(a[0]), 0x0064_6162);
+        assert_eq!(e.mem.cstr(a[0] + 0x10), b"bad []");
         panic!("malformed tree section");
-    });
-    e.register_double(0x00b0_9f90, |e, a| {
-        inline_string(e, a[1], b"tree");
-        ret(a[1])
     });
     e.register_double(0x00ac_9da0, |e, a| {
         let left = e.mem.bytes(a[0] + 4, e.mem.u32(a[0] + 0x14));
