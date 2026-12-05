@@ -27,7 +27,7 @@ const OPERATOR_DELETE: u32 = 0x0040_1030;
 /// its vtable `0106d698`; `thiscall`, `RET 4`): the destructor [`fn_006ec1c0`], then
 /// `operator delete(this)` when bit 0 of `flags` is set. Returns `this`.
 pub fn fn_006ec200(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_006ec1c0(e, this);
+    e.call(0x006e_c1c0, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
