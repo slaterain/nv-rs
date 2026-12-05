@@ -1093,9 +1093,6 @@ const PLAIN: &[(u32, &[u32])] = &[
     (0x0069_6c60, &[]),
     (0x0069_0860, &[]),
     (0x006c_d1f0, &[0x006a_1920]),
-    (0x006c_9920, &[0x006c_ef10]),
-    (0x006c_99c0, &[0x006c_ef10]),
-    (0x006c_9a70, &[0x006c_ef10]),
     (0x006e_9c90, &[0x006e_9e20]),
     (0x006c_9170, &[]),
     (0x006c_93f0, &[0x006a_1920]),
@@ -11103,14 +11100,9 @@ fn append_node() {
         e.map(0x3100, 0x1000);
         let this = e.mem.alloc(0x30);
         let a = this + 0x20;
-        let vt = vtable(e);
-        e.mem.set_u32(a, vt);
-        e.mem.set_u32(a + 4, 0);
-        e.mem.set_u32(a + 8, case.word(2) & 3);
-        e.mem.set_u32(a + 0xc, 0);
-        let flag = e.mem.alloc(4);
-        e.mem.set_u32(flag, case.word(2) & 1);
-        e.mem.set_u32(0x0300_2ff8, flag);
+        let data = e.mem.alloc(4 * 0x3c);
+        embed_array(e, a, data, case.word(2), 4);
+        point_at(e, case.word(1), [ONE, TWO, HALF]);
         vec![this, case.word(0), case.word(1)]
     })
     .run()
@@ -13765,14 +13757,16 @@ fn fill_obstacle_from_node() {
 
 // ---- PathBuilder virtual-node appenders, door-flag test, request heading accessors ----
 
-/// Stands in for the virtual-node appender's callees: each logs its words; the element slot is
-/// `data + 4 * index` and the placement-new returns a fresh block.
-fn builder_nodes_stubs(_e: &mut Engine) {}
+fn builder_node_info(e: &mut Engine, word: u32) -> u32 {
+    let info = e.mem.alloc(0x5c);
+    point_at(e, info + 0x10, [word, ONE, TWO]);
+    info
+}
 
 /// A `PathingSolution` block whose `VirtualNodes` array (inline at +8) has `size` elements.
 fn builder_solution(e: &mut Engine, size: u32) -> u32 {
     let sol = e.mem.alloc(0x100);
-    let data = e.mem.alloc(0x40);
+    let data = e.mem.alloc(0x10 * 0x30);
     let vt = vtable(e);
     e.mem.set_u32(sol + 8, vt);
     e.mem.set_u32(sol + 8 + 4, data);
@@ -13789,11 +13783,11 @@ fn add_virtual_node_info() {
     ))
     .common()
     .plain(0x006c_9920)
+    .translation_calls_plainly(VPN_PLAIN)
     .inputs(&[Input::Of(&[0, 1, 3]), Input::Word])
     .setup(|e, case| {
         stand_ins(e);
-        builder_nodes_stubs(e);
-        vec![builder_solution(e, case.word(0)), case.word(1)]
+        vec![builder_solution(e, case.word(0)), builder_node_info(e, case.word(1))]
     })
     .run()
     .assert_same();
@@ -13807,14 +13801,14 @@ fn add_virtual_node_point_info() {
     ))
     .common()
     .plain(0x006c_99c0)
+    .translation_calls_plainly(VPN_PLAIN)
     .inputs(&[Input::Of(&[0, 1, 3]), Input::Word, Input::Word])
     .setup(|e, case| {
         stand_ins(e);
-        builder_nodes_stubs(e);
         vec![
             builder_solution(e, case.word(0)),
-            case.word(1),
-            case.word(2),
+            point(e, [case.word(1), ONE, TWO]),
+            builder_node_info(e, case.word(2)),
         ]
     })
     .run()
@@ -13829,14 +13823,14 @@ fn add_virtual_node_info_point_door() {
     ))
     .common()
     .plain(0x006c_9a70)
+    .translation_calls_plainly(VPN_PLAIN)
     .inputs(&[Input::Of(&[0, 1, 3]), Input::Word, Input::Word, Input::Word])
     .setup(|e, case| {
         stand_ins(e);
-        builder_nodes_stubs(e);
         vec![
             builder_solution(e, case.word(0)),
-            case.word(1),
-            case.word(2),
+            builder_node_info(e, case.word(1)),
+            point(e, [case.word(2), ONE, TWO]),
             case.word(3),
         ]
     })
@@ -15172,10 +15166,11 @@ fn delete_fwd_3a50() {
     Diff::new(entry!(0x006e_3f10, search::delete_fwd_3a50(Ptr, u32) -> u32))
         .common()
         .plain(0x006e_3f10)
-        .inputs(&[Input::Word, Input::Of(&[0, 1, 2, 3])])
+        .inputs(&[Input::Of(&[0, 1, 2, 3])])
         .setup(|e, case| {
-            stand_ins(e);
-            vec![case.word(0), case.word(1)]
+            req_stand_ins(e);
+            req_base_stubs(e);
+            vec![e.mem.alloc(0x18) + 0x10, case.word(0)]
         })
         .run()
         .assert_same();
@@ -15186,10 +15181,11 @@ fn delete_fwd_3880() {
     Diff::new(entry!(0x006e_3f20, search::delete_fwd_3880(Ptr, u32) -> u32))
         .common()
         .plain(0x006e_3f20)
-        .inputs(&[Input::Word, Input::Of(&[0, 1, 2, 3])])
+        .inputs(&[Input::Of(&[0, 1, 2, 3])])
         .setup(|e, case| {
-            stand_ins(e);
-            vec![case.word(0), case.word(1)]
+            req_stand_ins(e);
+            req_base_stubs(e);
+            vec![e.mem.alloc(0x18) + 0x10, case.word(0)]
         })
         .run()
         .assert_same();
@@ -27851,15 +27847,14 @@ fn cov_owner_case(e: &mut Engine, case: &Case) -> (u32, u32) {
             .set_u16(this + 0x24, if case.word(0) == 3 { 2 } else { 1 });
         e.mem.set_u8(this + 0x26, 2);
     }
-    // The mesh's obstacle map (+0xe0): the map lookup (`0069afb0`) answers the cover object at
-    // its `+0x10` for an odd triangle key, none for an even one.
-    let map = e.mem.alloc(0x20);
+    // Triangle 1 has a cover object. Triangle 2 has none.
     let object = e.mem.alloc(0x80);
     e.mem.set_u32(
         object + 0x70,
         if case.word(0) == 1 { 0xabcd } else { 0x1234 },
     );
-    e.mem.set_u32(map + 0x10, object);
+    ni_pointer_assign(e);
+    let map = word_map(e, 4, &[(1, object)], 8);
     e.mem.set_u32(w.mesh + 0xe0, map);
     e.mem.set_u32(LOG + 0x700, object);
     (this, 0xabcd)
