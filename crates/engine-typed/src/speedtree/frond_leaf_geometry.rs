@@ -111,7 +111,6 @@ const TRIVIAL_DESTRUCTOR: u32 = 0x00aa_7830;
 /// The product of a vector with a wind matrix (`00b05000`: this, a result slot, the matrix; the
 /// slot comes back), and a byte flag that
 /// decides whether the second texture coordinate is negated (`00b0d7a0`).
-const VEC3_TIMES_MATRIX: u32 = 0x00b0_5000;
 const FLIP_TEXTURE_V: u32 = 0x00b0_d7a0;
 /// `[01012054]`: the float the texture coordinate is multiplied by when flipped; `[01016248]`
 /// (0.5) and `[0102295c]` (a float read like it) the exe loads when it builds the billboard
@@ -2130,7 +2129,12 @@ fn transform_leaf_vector(e: &mut Engine, vector: u32, matrix: Ptr) {
             let value = x87_quiet_bits(x87_quiet_bits(e.mem.u32(vector + axis)));
             e.mem.set_u32(local + axis, value);
         }
-        let result = e.call(VEC3_TIMES_MATRIX, &args![local, slot, matrix]).u32();
+        let result = typed_call!(
+            FAMILY,
+            0x00b0_5000,
+            super::speedtreert::transform_point(e, frame, Ptr::new(slot), matrix)
+        )
+        .addr();
         for axis in [0u32, 4, 8] {
             let word = e.mem.u32(result + axis);
             e.mem.set_u32(local + axis, word);
@@ -2537,9 +2541,17 @@ pub fn blend_wind(e: &mut Engine, this: Ptr<CLeafGeometry>, lod: u16) {
             for (axis, bits) in c.iter().enumerate() {
                 e.mem.set_u32(local + 4 * small(axis), *bits);
             }
-            let result = e
-                .call(VEC3_TIMES_MATRIX, &args![local, local + 0xC, matrix])
-                .u32();
+            let result = typed_call!(
+                FAMILY,
+                0x00b0_5000,
+                super::speedtreert::transform_point(
+                    e,
+                    frame,
+                    Ptr::new(local + 0xC),
+                    Ptr::new(matrix)
+                )
+            )
+            .addr();
             [
                 e.mem.u32(result),
                 e.mem.u32(result + 4),

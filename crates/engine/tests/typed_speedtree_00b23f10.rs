@@ -132,16 +132,6 @@ fn world(e: &mut Engine) {
     e.register(0x00ec_9760, |_, a| real(double(a, 0).atan2(double(a, 2))));
     e.register(0x00b0_d7a0, |e, _| ret(e.mem.u32(0x011f_8df0)));
     e.register(0x00ec_7c56, |_, _| Ret::default());
-    // The wind matrix helper uses its first three words as per-axis offsets. Its arguments,
-    // including the source bytes and chosen matrix address, remain in the comparison.
-    e.register(0x00b0_5000, |e, a| {
-        let input = [e.mem.f32(a[0]), e.mem.f32(a[0] + 4), e.mem.f32(a[0] + 8)];
-        for (i, x) in (0u32..).zip(input) {
-            e.mem.set_f32(a[1] + 4 * i, x + e.mem.f32(a[2] + 4 * i));
-        }
-        ret(a[1])
-    });
-
     // Extents are represented here as twelve words: point expansion appends a copy of the
     // supplied point to each of four triples; merge copies the expanded object to its slot.
     e.register(0x00b3_c930, |e, a| {
@@ -339,7 +329,12 @@ fn geometry(e: &mut Engine) -> u32 {
     let matrices = block(e, 0x400);
     e.mem.set_u32(0x011f_8d88, matrices);
     for i in 0..16 {
-        words(e, matrices + 64 * i, &[ONE, HALF, 0x4000_0000]);
+        let matrix = matrices + 64 * i;
+        words(e, matrix, &[ONE, HALF, 0x4000_0000]);
+        e.mem.set_f32(matrix + 0x14, 1.25);
+        e.mem.set_f32(matrix + 0x28, -0.5);
+        e.mem.set_f32(matrix + 0x30, 0.125);
+        e.mem.set_f32(matrix + 0x34, -0.75);
     }
     for l in 0..2 {
         let v = block(e, 768);
@@ -1995,11 +1990,8 @@ fn float_nan_operand_roles() {
                     words(e, center, &[roles[0]; 3]);
                     let weights = e.mem.u32(lod + 0x34);
                     words(e, weights, &[roles[1]]);
-                    let value = roles[2];
-                    e.register_double(0x00b0_5000, move |e, a| {
-                        words(e, a[1], &[value; 3]);
-                        ret(a[1])
-                    });
+                    let matrices = e.mem.u32(0x011f_8d88);
+                    words(e, matrices + 0x40 + 0x30, &[roles[2]; 3]);
                     vec![t, 0]
                 } else {
                     let a = block(e, 12);
