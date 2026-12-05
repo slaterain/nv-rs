@@ -124,11 +124,11 @@ runtime (#1361). #1361's second review found it not ready: making `operator new`
 native trips the one-side-only guard in suites that put their own stand-in there (three tests of
 `typed_ai_low_process` fail), seven callers still call converted functions directly, and its
 fixtures leave four of the game's paths uncompared (`updateCollisionFilterOnEntity`'s kept pair,
-`getClosestPoints`' broad-phase loop, which runs once, `addConstraint` with no action, and the
-SSE2 `log10` core, which runs on zeroed tables). SpeedTreeRT is native: its first
-half in #1368, its second half (`speedtree-007`) in #1380. #1382 proposes a test speedup (a full
-CI run from 11.2 to 4.0 Windows runner-hours on its author's fork); its author is preparing the
-pull request.
+`getClosestPoints`' broad-phase loop, which runs once, `addConstraint` adding an action not yet
+in a world, and the SSE2 `log10` core, which runs on zeroed tables). SpeedTreeRT is native: its
+first half in #1368, its second half (`speedtree-007`) in #1380. #1382 proposes a test speedup (a
+full CI run from 11.2 to 4.0 Windows runner-hours on its author's fork); its author is preparing
+the pull request.
 
 ## 4. Renderer: taking Direct3D 9 out
 
