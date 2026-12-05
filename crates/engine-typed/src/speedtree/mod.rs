@@ -40,8 +40,8 @@ use run_00b0eca0::{CheckedIterator, StlVector};
 use run_00b32410::{WindEngine, WindInfo};
 
 pub mod branch;
-pub mod geometry;
 pub mod frond_leaf_geometry;
+pub mod geometry;
 pub mod idv_random;
 pub mod indexedgeometry;
 pub mod random;

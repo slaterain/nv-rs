@@ -363,23 +363,25 @@ fn compute() {
                 words(e, record + 0x30, &[HALF, THIRD, TENTH]);
                 words(e, record + 0x48, &[ONE, HALF, THIRD]);
             }
+            let levels = 7;
             e.mem.set_u16(engine + 0xd4, 2);
-            e.mem.set_u32(engine + 0xd8, 0x1234_0007);
+            e.mem.set_u32(engine + 0xd8, 0x1234_0000 | levels);
             let textures = e.mem.alloc(0x80);
             e.mem.set_u32(engine + 0xe4, textures);
             let geometry = e.get(tree, Tree::m_pLeafGeometry).addr();
-            let vertices = e.mem.alloc(0x100);
-            let vertex_table = block(e, 7 * 4, &[vertices; 7]);
             let wind = e.get(tree, Tree::m_pWindEngine).addr();
             e.mem.set_u32(geometry + 4, wind);
-            e.mem.set_u32(engine + 0xe0, vertex_table);
-            let leaf = block(e, 0x58, &[0, ONE, HALF, THIRD]);
-            let items = block(e, 4, &[leaf]);
-            let list = e.mem.alloc(7 * 0x18);
-            for index in 0..7 {
-                vector(e, list + index * 0x18, items, 4);
+            let vertex_table = e.mem.alloc(levels * 4);
+            let lists = e.mem.alloc(levels * 0x18);
+            for index in 0..levels {
+                let vertices = e.mem.alloc(0x100);
+                e.mem.set_u32(vertex_table + index * 4, vertices);
+                let leaf = block(e, 0x58, &[0, ONE + index, HALF, THIRD]);
+                let items = block(e, 4, &[leaf]);
+                vector(e, lists + index * 0x18, items, 4);
             }
-            e.mem.set_u32(engine + 0xec, list);
+            e.mem.set_u32(engine + 0xe0, vertex_table);
+            e.mem.set_u32(engine + 0xec, lists);
             let frond_geometry = e.get(tree, Tree::m_pFrondGeometry).addr();
             e.mem.set_u16(frond_geometry + 0x20, 0x0203);
             let sizes = e.get(tree, Tree::m_pTreeSizes).addr();

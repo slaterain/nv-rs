@@ -242,7 +242,6 @@ fn world(e: &mut Engine) {
             Ret::default()
         }),
         (0x00b2_e9c0, |_, _| Ret::default()),
-        (0x00b2_88f0, |_, _| Ret::default()),
         (0x0044_d670, |e, _| answer(e.mem.alloc(8))),
         (0x00b0_e510, |e, a| {
             let first = e.mem.u32(a[0] + 0xc);
@@ -899,13 +898,22 @@ fn geometry_fixture(e: &mut Engine, c: &Case) -> (u32, u32) {
     e.mem.set_u32(e.mem.u32(tree) + 0x78, 4);
     let leaf = e.mem.u32(tree + 8);
     let records = e.mem.alloc(4 * 0x44);
-    e.mem.set_u32(leaf + 0x2c, records);
-    e.mem.set_u16(leaf + 0x28, 4);
-    for offset in [4, 0xc, 0x10, 0x20, 0x24] {
-        e.mem.set_u32(leaf + offset, records);
-    }
+    let origins = block(e, 12, &[0.25f32, 0.125, -0.5].map(f32::to_bits));
+    let dimensions = block(e, 12, &[2.0f32, 3.0, 0.5].map(f32::to_bits));
+    let time_offsets = block(e, 4, &[0]);
+    let vertex_table = e.mem.alloc(4 * 4);
+    words(
+        e,
+        leaf + 4,
+        &[e.mem.u32(tree + 0x50), 1, time_offsets, vertex_table],
+    );
+    words(e, leaf + 0x1c, &[1, dimensions, origins, 4, records]);
     for level in 0..4 {
-        words(e, records + level * 0x44, &[0, 0, level, 0x3f80_0000]);
+        let vertices = block(e, 0x80, &[0x6b6b_6b6b; 0x80 / 4]);
+        e.mem.set_u32(vertex_table + level * 4, vertices);
+        let record = records + level * 0x44;
+        words(e, record, &[0, 0, level, 0x3f80_0000]);
+        e.mem.set_u8(record + 0x3c, u8::from(level == 2));
     }
     for offset in [4, 0x60] {
         let geometry = e.mem.u32(tree + offset);

@@ -5,7 +5,9 @@
 use std::cell::Cell;
 
 use super::branch::copy_float;
-use super::{frond_leaf_geometry, geometry, indexedgeometry, run_00b0eca0, run_00b32410, tree_file, FAMILY};
+use super::{
+    frond_leaf_geometry, geometry, indexedgeometry, run_00b0eca0, run_00b32410, tree_file, FAMILY,
+};
 use crate::{crt, forms, image, scene};
 use engine_core::cxx_exception::{caught_as, try_catch, Thrown, STD_EXCEPTION_NAME};
 use engine_core::ptr::{Field, Ptr};
