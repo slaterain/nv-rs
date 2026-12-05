@@ -29,6 +29,9 @@
 //!   wind-strength and wind-info setters.
 //! - [`speedtreert`]: the public tree interface and its helpers for instances, geometry,
 //!   file loading, camera, lighting and wind.
+//! - [`geometry`]: branch, frond, leaf and billboard geometry queries, LOD transitions and
+//!   projected-shadow coordinates.
+//! - [`tree_file`]: tree-file chunks, texture names, collision shapes and checked iterators.
 
 use engine_core::ptr::Ptr;
 use engine_core::typed::{Family, FamilyId, Threads};

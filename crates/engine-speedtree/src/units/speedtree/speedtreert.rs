@@ -8632,7 +8632,7 @@ mod tests {
     }
 
     #[test]
-    fn rt2_translation_iterator_reloads_its_proxy_after_the_handler() {
+    fn translation_iterator_reloads_its_proxy_after_the_handler() {
         for address in [0x00b0_eb30, 0x00b0_ebb0, 0x00b0_ec20] {
             let mut e = Engine::new();
             // A stale null proxy reaches the second range check and calls the handler twice.
@@ -8656,7 +8656,7 @@ mod tests {
     }
 
     #[test]
-    fn rt2_translation_textures_reload_the_frond_engine_after_allocation() {
+    fn translation_textures_reload_the_frond_engine_after_allocation() {
         let mut e = Engine::new();
         let tree = linked_tree(&mut e);
         let engine = part(&e, tree, CSpeedTreeRT::m_pEngine);
@@ -8696,7 +8696,7 @@ mod tests {
     }
 
     #[test]
-    fn rt2_translation_shadow_reloads_the_embedded_coordinates_for_fronds() {
+    fn translation_shadow_reloads_the_embedded_coordinates_for_fronds() {
         let mut e = Engine::new();
         e.register_double(0x00b0_4d40, |_, _| Ret {
             st0: 5.0,
@@ -8716,13 +8716,13 @@ mod tests {
             }
             Ret::default()
         });
-        c_speed_tree_rt_compute_self_shadow_tex_coords(&mut e, tree);
+        e.call(0x00b0_cdd0, &args![tree]);
         let targets: Vec<_> = calls.borrow().iter().map(|(_, words)| words[0]).collect();
         assert_eq!(targets, [first + 0x34, second + 0x34]);
     }
 
     #[test]
-    fn rt2_translation_collision_copies_from_the_updated_shape_vector() {
+    fn translation_collision_copies_from_the_updated_shape_vector() {
         let (mut e, _) = recording(&[]);
         e.register(MEMCPY, memcpy_double);
         let tree = linked_tree(&mut e);
@@ -8740,12 +8740,15 @@ mod tests {
             Ptr::new(old_vector),
         );
         let out = e.mem.alloc(0x18);
-        c_speed_tree_rt_get_collision_object(&mut e, tree, 0, tree.addr() + 0x58, out, out + 0xC);
+        e.call(
+            0x00b0_a2a0,
+            &args![tree, 0u32, tree.addr() + 0x58, out, out + 0xC],
+        );
         assert_eq!([e.mem.f32(out), e.mem.f32(out + 0xC)], [2.0, 3.0]);
     }
 
     #[test]
-    fn rt2_translation_collision_position_fits_its_stack_frame() {
+    fn translation_collision_position_fits_its_stack_frame() {
         let (mut e, calls) = recording(&[]);
         collision_doubles(&mut e, &calls);
         file_doubles(&mut e, vec![12002, 12001], vec![1.0, 2.0, 3.0, 4.0]);
@@ -8753,7 +8756,7 @@ mod tests {
         let file = e.mem.alloc(0x1C);
         make_vector(&mut e, file + 4, 64);
         e.mem.enable_block_check(true, true);
-        c_speed_tree_rt_parse_collision_objects(&mut e, tree, Ptr::new(file));
+        e.call(0x00b0_a490, &args![tree, file]);
         assert_eq!(calls_to(&calls, 0x00b0_e880).len(), 1);
     }
 }
