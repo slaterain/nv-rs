@@ -29616,7 +29616,7 @@ fn safe_straight_line_path_point() {
     .inputs(&inputs1(&[Input::F32, Input::Of(&[0, 1])]))
     .float_sweep(FLOAT_SWEEP)
     .setup(|e, case| {
-        stand_ins(e);
+        req_stand_ins(e);
         // The exe's double and float globals the radius maths reads, and the default maximum
         // distance the request constructor fills in (`2048.0f`, `01018bfc`).
         e.map(0x0101_8000, 0x1000);
@@ -47223,6 +47223,7 @@ fn oc_split_nav_mesh() {
         .common()
         .by(base)
         .plain(0x006b_bd30)
+        .translation_calls_plainly(&[0x0069_67c0])
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, case| {
             stand_ins(e);
@@ -47247,6 +47248,27 @@ fn oc_split_nav_mesh() {
             );
             e.mem.set_u32(mesh + 0x28 + 0xc, 32);
             e.mem.set_u32(mesh + 0x38 + 0xc, 8);
+            // The search grid at +0xa8: one cell with an empty triangle list.
+            let grid = mesh + 0xa8;
+            e.mem.set_u32(grid, 1);
+            e.mem.set_u32(grid + 4, TEN);
+            e.mem.set_u32(grid + 8, TEN);
+            e.mem.set_u32(grid + 0xc, 0);
+            e.mem.set_u32(grid + 0x10, 0);
+            e.mem.set_u32(grid + 0x18, TEN);
+            e.mem.set_u32(grid + 0x1c, TEN);
+            let cell = e.mem.alloc(0x10);
+            let cell_vt = vtable(e);
+            let cell_buffer = e.mem.alloc(0x100);
+            e.mem.set_u32(cell, cell_vt);
+            e.mem.set_u32(cell + 4, cell_buffer);
+            e.mem.set_u32(cell + 8, 0);
+            e.mem.set_u32(cell + 0xc, 0x100);
+            e.mem.set_u32(grid + 0x24, cell);
+            // The obstacle pointer the split reads through.
+            let obstacle = e.mem.alloc(0x70);
+            let obstacle_slot = e.mem.alloc(4);
+            e.mem.set_u32(obstacle_slot, obstacle);
             // The navmesh's +0xe4 list and the +0xe0 obstacle map (argument only here).
             let list_vt = vtable(e);
             let list_buffer = e.mem.alloc(0x100);
@@ -47274,7 +47296,8 @@ fn oc_split_nav_mesh() {
             });
             e.register(0x006e_5cc0, |_, _| ret(0));
             // The undo data's constructor (`006bc230`, running for real) calls these.
-            for address in [0x0049_68b0u32, 0x0063_3c90, 0x0069_ada0, 0x0069_16f0] {
+            map_base_stubs(e);
+            for address in [0x0049_68b0u32, 0x0063_3c90, 0x005e_f650] {
                 e.register(address, |_, _| ret(0));
             }
             // The array release empties the array but keeps its buffer, so later appends land.
@@ -47296,25 +47319,14 @@ fn oc_split_nav_mesh() {
             // `006997b0` (the obstacle map lookup) and `006ad2f0` (the side field pack) are pathing
             // members and run for real.
             for address in [
-                0x0069_46a0u32,
-                0x006b_d040,
                 0x006b_f2d0,
-                0x0069_1040,
-                0x0069_1570,
                 0x0051_9270,
-                0x0069_3bd0,
-                0x0069_65d0,
-                0x0069_10a0,
-                0x0069_9510,
-                0x0069_4890,
-                0x0069_49d0,
                 0x0043_8660,
                 0x0043_8690,
                 0x0062_40d0,
                 0x006b_f730,
                 0x0049_f7d0,
                 0x0071_9b20,
-                0x0069_b310,
                 0x0072_9970,
                 0x0086_9600,
                 0x0072_ba80,
@@ -47360,7 +47372,7 @@ fn oc_split_nav_mesh() {
                 ret(0)
             });
             e.register(0x006b_e630, |_, _| ret(0));
-            vec![this, mesh, 0x0950_0000, portals]
+            vec![this, mesh, obstacle_slot, portals]
         })
         .run()
         .assert_same();
@@ -47379,6 +47391,7 @@ fn oc_undo_nav_mesh() {
     ))
     .common()
     .plain(0x006b_c3e0)
+    .goes_by_address(&[0x0045_cec0])
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, _case| {
         stand_ins(e);
@@ -47409,15 +47422,22 @@ fn oc_undo_nav_mesh() {
         // The navmesh's obstacle map at +0xe0, with keys 5 and 6.
         let map = e.mem.alloc(0x10);
         let buckets = e.mem.alloc(0x10);
+        e.mem.set_u32(map + 4, 4);
         e.mem.set_u32(map + 8, buckets);
         e.mem.set_u32(map + 0xc, 2);
         e.put_vtable(
             0x0f39_0000,
-            &[0, 0x0f39_1004, 0x0f39_1008, 0, 0x0f39_1010, 0, 0x0f39_1018],
+            &[0, 0x0f39_1004, 0x0f39_1008, 0x0f39_100c, 0x0f39_1010, 0x0f39_1014, 0x0f39_1018],
         );
         e.mem.set_u32(map, 0x0f39_0000);
         e.register(0x0f39_1004, |_, a| ret(a[1] % 4));
         e.register(0x0f39_1008, |_, a| ret(u32::from(a[1] == a[2])));
+        e.register(0x0f39_1014, |e, _| ret(e.mem.alloc(0xc)));
+        e.register(0x0f39_100c, |e, a| {
+            e.mem.set_u16(a[1] + 4, a[2] as u16);
+            e.mem.set_u32(a[1] + 8, a[3]);
+            ret(0)
+        });
         e.register(0x0f39_1010, |_, _| ret(0));
         e.register(0x0f39_1018, |_, _| ret(0));
         for (key, bucket) in [(5u16, 1usize), (6, 2)] {
@@ -47435,7 +47455,17 @@ fn oc_undo_nav_mesh() {
         e.mem.set_u32(list, list_vt);
         e.mem.set_u32(list + 4, list_buffer);
         // The undo data's +0x40 map iterates one entry: key 9.
-        e.register(0x004b_9ba0, |_, _| ret(0x5555));
+        let item = e.mem.alloc(0xc);
+        let obstacle = e.mem.alloc(0x70);
+        e.mem.set_u16(item + 4, 9);
+        e.mem.set_u32(item + 8, obstacle);
+        let undo_buckets = e.mem.alloc(16);
+        e.mem.set_u32(undo_buckets + 4, item);
+        e.mem.set_u32(undo + 0x40, 0x0f39_0000);
+        e.mem.set_u32(undo + 0x44, 4);
+        e.mem.set_u32(undo + 0x48, undo_buckets);
+        e.mem.set_u32(undo + 0x4c, 1);
+        e.register_double(0x004b_9ba0, move |_, _| ret(item));
         e.register(0x0055_9a40, |e, a| {
             e.mem.set_u32(a[0], e.mem.u32(a[1]));
             ret(0)
@@ -47450,15 +47480,10 @@ fn oc_undo_nav_mesh() {
         for address in [
             0x0043_8690u32,
             0x0051_9270,
-            0x0069_1570,
-            0x0069_3bd0,
             0x0063_3c90,
-            0x0069_46a0,
             0x0045_cec0,
-            0x0069_10a0,
             0x0049_f7d0,
             0x0071_9b20,
-            0x0069_b310,
             0x0072_9970,
         ] {
             e.register(address, |_, _| ret(0));
@@ -54791,6 +54816,7 @@ fn im_update() {
     Diff::new(entry!(0x006b_6580, navmesh_info_map::update(Ptr) -> u8))
         .common()
         .plain(0x006b_6580)
+        .local_at(0x0085_3130, 2, 4)
         .inputs(&[
             Input::Of(&[0x42, 0x43]), // the listed form's type
             Input::Of(&[0, 1]),       // 0047c850's answer on an info
@@ -54798,6 +54824,9 @@ fn im_update() {
         ])
         .setup(|e, case| {
             let this = im_check_map_world(e);
+            let tes = e.mem.alloc(0xc0);
+            e.mem.set_u32(tes + 0xbc, this);
+            e.set_global(0x011d_ea10, tes);
             e.register(0x00ec_43fb, |_, _| ret(0));
             e.register(0x0046_0340, |e, a| {
                 ret(u32::from(e.mem.u32(a[0] + 8) & 2 != 0))
@@ -54815,7 +54844,7 @@ fn im_update() {
             e.set_global(0x011c_54c4, list);
             e.mem.set_u32(this + 8, case.word(2));
             // The two infos with their navmeshes: one with flag 2, one with flag 0x20.
-            let (good, deleted) = (e.mem.alloc(0x58), e.mem.alloc(0x58));
+            let (good, deleted) = (e.mem.alloc(0x108), e.mem.alloc(0x108));
             im_place_array(e, good + 0x48, &[]);
             im_place_array(e, deleted + 0x48, &[]);
             e.mem.set_u32(good + 8, 2);
@@ -54824,6 +54853,10 @@ fn im_update() {
             e.mem.set_u32(first + 0x54, good);
             let second = im_info(e, 2, 0x900);
             e.mem.set_u32(second + 0x54, deleted);
+            e.mem.set_u32(good + 0xc, 1);
+            e.mem.set_u32(good + 0x104, first);
+            e.mem.set_u32(deleted + 0xc, 2);
+            e.mem.set_u32(deleted + 0x104, second);
             im_place_map(e, this + 0x1c, &[(1, first), (2, second)]);
             vec![this]
         })
