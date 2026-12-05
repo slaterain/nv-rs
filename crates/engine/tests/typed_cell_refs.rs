@@ -592,13 +592,16 @@ fn queue_doubles(e: &mut Engine) {
     e.register(0x0044_1440, constructor::<2>);
     e.register(0x0044_1920, constructor::<3>);
     e.register(0x0043_fd40, constructor::<4>);
-    // The memory manager: a block, or none when the world says so.
-    e.register(0x0040_1000, |e, a| {
+    // The memory manager's allocation: a block, or none when the world says so. `operator new`
+    // (`00401000`) is native in the CRT family, so its allocation stands in (its getter runs as
+    // itself on both sides).
+    e.register(0x00aa_3e40, |e, a| {
+        let size = a[1];
         if e.mem.u32(Q_ALLOC_FAILS) != 0 {
             return ret(0);
         }
-        e.mem.set_u32(Q_ALLOCATED, e.mem.u32(Q_ALLOCATED) + a[0]);
-        ret(e.mem.alloc(a[0]))
+        e.mem.set_u32(Q_ALLOCATED, e.mem.u32(Q_ALLOCATED) + size);
+        ret(e.mem.alloc(size))
     });
     // The memory contexts: their depth kept, each scope given the context it entered.
     e.register(0x0040_4eb0, |e, a| {
@@ -4165,13 +4168,16 @@ fn noted(e: &mut Engine, a: &[u32]) -> Ret {
     ret(a.first().copied().unwrap_or(0))
 }
 
-/// `operator new`: a block of junk, or none when the world says so.
+/// `operator new`'s allocation: a block of junk, or none when the world says so. The size is the
+/// last word, whether the caller passes the memory manager (the allocator's own form) or only the
+/// size (the one-argument allocation some units call).
 fn xd_new(e: &mut Engine, a: &[u32]) -> Ret {
+    let size = a.last().copied().unwrap_or(0);
     if e.mem.u32(XD_NEW_FAILS) != 0 {
         return ret(0);
     }
-    let block = e.mem.alloc(a[0].max(0x20));
-    for i in 0..a[0].max(0x20) {
+    let block = e.mem.alloc(size.max(0x20));
+    for i in 0..size.max(0x20) {
         e.mem.set_u8(block + i, 0xa5);
     }
     ret(block)
@@ -4231,11 +4237,11 @@ const XD_NOTED: &[u32] = &[
     XD_SLOT_3_FN,
 ];
 
-/// The family's stand-ins: `operator new`, the constructors (each giving its type), the callees
-/// of other units, the world vtable's slots.
+/// The family's stand-ins: `operator new`'s callees, the constructors (each giving its type), the
+/// callees of other units, the world vtable's slots.
 fn xd_stand_ins(e: &mut Engine) {
     e.map(CONTROL, 0x1000);
-    e.register(0x0040_1000, xd_new);
+    e.register(0x00aa_3e40, xd_new);
     for &addr in XD_NOTED {
         e.register(addr, noted);
     }

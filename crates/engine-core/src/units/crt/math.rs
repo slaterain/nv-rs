@@ -4714,6 +4714,7 @@ fn run_handler(e: &mut Engine, d: &mut Dispatch, target: u32) {
     match target {
         // exp
         0x00ed_9301 => exp_finite(e, d),
+        0x00ed_2656 => pop_load_zero(&mut d.fpu),
         0x00ed_265d => pop_load_one(&mut d.fpu),
         0x00ed_2662 => nan_plus_one(e, d),
         0x00ed_9441 => exp_infinite(e, d),

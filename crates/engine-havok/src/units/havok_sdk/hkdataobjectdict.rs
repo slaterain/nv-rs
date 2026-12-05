@@ -1322,7 +1322,7 @@ pub fn hk_data_world_dict_rename_class(
 /// with the tracker and the result array `out`.
 pub fn hk_data_world_dict_find_all_classes(e: &mut Engine, this: Ptr<HkDataWorldDict>, out: u32) {
     let tracker_address = world_tracker(e, this);
-    object_tracker_find_tracked_classes(e, tracker_address, out);
+    e.call(0x00dc_9240, &args![tracker_address, out]);
 }
 
 // Translated from 00dc73a0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1604,12 +1604,12 @@ pub fn fn_00dc7750(e: &mut Engine, this: Ptr<ObjectTracker>) {
         e.mem.set_u32(classes, classes_base);
         e.mem.set_u32(classes + 0xc, classes_base);
         e.mem.set_u32(classes + 8, 0x8000_0040);
-        fn_00dc8fc0(e, tracker_address + tracker::DERIVED_MAP);
+        e.call(0x00dc_8fc0, &args![tracker_address + tracker::DERIVED_MAP]);
         e.mem.set_u32(tracker_address + 0x2c, 0);
         let object_map = tracker_address + tracker::OBJECT_MAP;
         string_map_for_each(e, tracker_address + tracker::CLASS_MAP, |e, class| {
             array_push_word(e, classes, class);
-            let mut index = fn_00dc8e30(e, object_map, class);
+            let mut index = e.call(0x00dc_8e30, &args![object_map, class]).i32();
             if index != -1 {
                 loop {
                     let entries = e.mem.u32(object_map);
@@ -1635,7 +1635,7 @@ pub fn fn_00dc7750(e: &mut Engine, this: Ptr<ObjectTracker>) {
             if e.mem.i16(object + 6) > 0 {
                 tracker_report_referenced_object(e, object, 0x760d_3795, 0x6f4);
             }
-            hk_data_object_dict_self_destruct(e, Ptr::new(object));
+            e.call(0x00dc_90a0, &args![Ptr::<HkDataObjectDict>::new(object)]);
             i += 1;
         }
         let mut i = 0;
@@ -1865,15 +1865,15 @@ pub fn hk_data_array_dict_create(
     let object = e.vcall(allocator, 4, &args![size]).u32();
     e.mem.set_u16(object + 4, size as u16);
     match kind {
-        0 => byte_array_implementation_construct(e, object),
-        1 => int_array_implementation_construct(e, object),
-        2 => real_array_implementation_construct(e, object),
-        3 => vec_array_implementation_construct(e, object, 4),
-        5 => vec_array_implementation_construct(e, object, 0xc),
-        6 => vec_array_implementation_construct(e, object, 0x10),
-        7 => pointer_array_implementation_construct(e, object, class),
+        0 => e.call(0x00dc_a1c0, &args![object]).u32(),
+        1 => e.call(0x00dc_a260, &args![object]).u32(),
+        2 => e.call(0x00dc_a5a0, &args![object]).u32(),
+        3 => e.call(0x00dc_9a50, &args![object, 4i32]).u32(),
+        5 => e.call(0x00dc_9a50, &args![object, 0xci32]).u32(),
+        6 => e.call(0x00dc_9a50, &args![object, 0x10i32]).u32(),
+        7 => e.call(0x00dc_a040, &args![object, class]).u32(),
         8 => struct_array_implementation_construct(e, object, class),
-        _ => cstring_array_implementation_construct(e, object),
+        _ => e.call(0x00dc_a650, &args![object]).u32(),
     }
 }
 
@@ -2725,7 +2725,7 @@ pub fn fn_00dc8fc0(e: &mut Engine, this: u32) {
 /// entry is removed by index (`hkSerializeMultiMap::removeByIndex`, given the key and the
 /// entry index).
 pub fn fn_00dc8fe0(e: &mut Engine, this: u32, key: u32, value: u32) {
-    let mut index = fn_00dc8e30(e, this, key);
+    let mut index = e.call(0x00dc_8e30, &args![this, key]).i32();
     if index == -1 {
         return;
     }
@@ -2790,7 +2790,7 @@ pub fn hk_data_object_dict_self_destruct(e: &mut Engine, this: Ptr<HkDataObjectD
         let record = records.wrapping_add((index as u32).wrapping_mul(0x10));
         let class = e.get(this, HkDataObjectDict::class);
         let name = e.mem.u32(record);
-        let info = hk_data_class_dict_get_member_info_by_name(e, class, name);
+        let info = e.call(0x00dc_8e50, &args![class, name]).u32();
         if info != 0 {
             let member_type = e.mem.u32(info + 0x10);
             union_clear_array(e, member_type, record + 8, 1);
@@ -2823,7 +2823,7 @@ pub fn hk_data_object_dict_remove_member(e: &mut Engine, this: Ptr<HkDataObjectD
     let class = e.get(this, HkDataObjectDict::class);
     let offset = (index as u32).wrapping_mul(0x10);
     let record_name = e.mem.u32(offset.wrapping_add(records));
-    let info = hk_data_class_dict_get_member_info_by_name(e, class, record_name);
+    let info = e.call(0x00dc_8e50, &args![class, record_name]).u32();
     if info != 0 {
         let member_type = e.mem.u32(info + 0x10);
         union_clear_array(e, member_type, offset.wrapping_add(records) + 8, 1);
@@ -2856,7 +2856,7 @@ pub fn object_tracker_get_tracked_struct_arrays(
     out: u32,
 ) {
     let array_map = this + tracker::ARRAY_MAP;
-    let mut index = fn_00dc8e30(e, array_map, class);
+    let mut index = e.call(0x00dc_8e30, &args![array_map, class]).i32();
     while index != -1 {
         let entries = e.mem.u32(array_map);
         let entry = entries.wrapping_add((index as u32).wrapping_mul(8));
@@ -2869,7 +2869,7 @@ pub fn object_tracker_get_tracked_struct_arrays(
     }
     if include_derived != 0 {
         let derived_map = this + tracker::DERIVED_MAP;
-        let mut index = fn_00dc8e30(e, derived_map, class);
+        let mut index = e.call(0x00dc_8e30, &args![derived_map, class]).i32();
         while index != -1 {
             let entries = e.mem.u32(derived_map);
             let derived = e
@@ -2922,7 +2922,7 @@ pub fn object_tracker_find_tracked_objects_by_base(
         return;
     }
     let object_map = this + tracker::OBJECT_MAP;
-    let mut index = fn_00dc8e30(e, object_map, class);
+    let mut index = e.call(0x00dc_8e30, &args![object_map, class]).i32();
     while index != -1 {
         let entries = e.mem.u32(object_map);
         let object = e
@@ -2936,7 +2936,7 @@ pub fn object_tracker_find_tracked_objects_by_base(
     }
     if include_arrays != 0 {
         let array_map = this + tracker::ARRAY_MAP;
-        let mut index = fn_00dc8e30(e, array_map, class);
+        let mut index = e.call(0x00dc_8e30, &args![array_map, class]).i32();
         while index != -1 {
             let entries = e.mem.u32(array_map);
             let array = e
@@ -2958,7 +2958,7 @@ pub fn object_tracker_find_tracked_objects_by_base(
     }
     if include_derived != 0 {
         let derived_map = this + tracker::DERIVED_MAP;
-        let mut index = fn_00dc8e30(e, derived_map, class);
+        let mut index = e.call(0x00dc_8e30, &args![derived_map, class]).i32();
         while index != -1 {
             let entries = e.mem.u32(derived_map);
             let derived = e
@@ -3034,7 +3034,7 @@ pub fn hk_data_class_dict_remove_member(
             chunks -= 1;
         }
     }
-    hk_data_class_dict_get_member_info_by_name(e, this, name) != 0
+    e.call(0x00dc_8e50, &args![this, name]).u32() != 0
 }
 
 // Translated from 00dc9570 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -3105,7 +3105,7 @@ pub fn hk_data_object_dict_access_by_name(
 pub fn hk_data_object_dict_destruct(e: &mut Engine, this: Ptr<HkDataObjectDict>) {
     let address = this.addr();
     e.mem.set_u32(address, 0x010d_6ee4);
-    hk_data_object_dict_self_destruct(e, this);
+    e.call(0x00dc_90a0, &args![this]);
     array_free(e, address + 0x10, 0x10);
     let class = e.get(this, HkDataObjectDict::class).addr();
     release_object_if_set(e, class);
@@ -3285,7 +3285,7 @@ pub fn hk_data_object_dict_assign_ov6(
     values: u32,
     count: i32,
 ) {
-    let member_type = fn_00dc73e0(e, count as u32);
+    let member_type = e.call(0x00dc_73e0, &args![count as u32]).u32();
     e.with_stack(8, |e, access| {
         hk_data_object_dict_write_access(e, this, access.addr(), name, member_type);
         let allocator = router_allocator(e);
@@ -3744,7 +3744,7 @@ pub fn fn_00dca890(e: &mut Engine, this: u32, class: u32) {
         0
     };
     let derived_map = this + tracker::DERIVED_MAP;
-    let mut index = fn_00dc8e30(e, derived_map, class);
+    let mut index = e.call(0x00dc_8e30, &args![derived_map, class]).i32();
     while index != -1 {
         let entries = e.mem.u32(derived_map);
         let child = e
@@ -3757,7 +3757,7 @@ pub fn fn_00dca890(e: &mut Engine, this: u32, class: u32) {
             .i32(entries.wrapping_add((index as u32).wrapping_mul(8)) + 4);
     }
     let object_map = this + tracker::OBJECT_MAP;
-    let mut index = fn_00dc8e30(e, object_map, registered);
+    let mut index = e.call(0x00dc_8e30, &args![object_map, registered]).i32();
     if index == -1 {
         return;
     }
@@ -3795,7 +3795,7 @@ pub fn fn_00dca890(e: &mut Engine, this: u32, class: u32) {
             if e.mem.i16(object + 6) > 0 {
                 tracker_report_referenced_object(e, object, 0x760d_3794, 0x7b9);
             }
-            hk_data_object_dict_self_destruct(e, Ptr::new(object));
+            e.call(0x00dc_90a0, &args![Ptr::<HkDataObjectDict>::new(object)]);
             i += 1;
         }
         let mut i = 0;
@@ -3832,7 +3832,7 @@ pub fn fn_00dca890(e: &mut Engine, this: u32, class: u32) {
 pub fn fn_00dcaaf0(e: &mut Engine, this: u32, old_parent: u32, class: u32) {
     let derived_map = this + tracker::DERIVED_MAP;
     if old_parent != 0 {
-        let mut index = fn_00dc8e30(e, derived_map, old_parent);
+        let mut index = e.call(0x00dc_8e30, &args![derived_map, old_parent]).i32();
         if index != -1 {
             let entries = e.mem.u32(derived_map);
             loop {
@@ -3870,7 +3870,7 @@ pub fn object_tracker_retract_casted_object(
 ) {
     let mut old_class = e.vcall(object, 8, &args![]).u32();
     let object_map = this + tracker::OBJECT_MAP;
-    let mut index = fn_00dc8e30(e, object_map, old_class);
+    let mut index = e.call(0x00dc_8e30, &args![object_map, old_class]).i32();
     if old_class == 0 {
         return;
     }
@@ -4462,7 +4462,7 @@ pub fn struct_array_implementation_find(e: &mut Engine, this: u32, name: u32) ->
 pub fn struct_array_object_intern(e: &mut Engine, this: u32, out: u32, name: u32) -> u32 {
     let array = e.mem.u32(this + 0xc);
     let class = e.mem.u32(array + 0x18);
-    fn_00dc9570(e, Ptr::new(class), out, name);
+    e.call(0x00dc_9570, &args![class, out, name]);
     out
 }
 
@@ -4471,7 +4471,7 @@ pub fn struct_array_object_intern(e: &mut Engine, this: u32, out: u32, name: u32
 /// forward to.
 fn struct_object_target(e: &mut Engine, this: u32, name: u32) -> (u32, u32) {
     let array = e.mem.u32(this + 0xc);
-    let found = struct_array_implementation_find(e, array, name);
+    let found = e.call(0x00dc_b2b0, &args![array, name]).i32();
     let array = e.mem.u32(this + 0xc);
     let records = e.mem.u32(array + 0xc);
     let implementation = e
@@ -4550,7 +4550,7 @@ pub fn struct_array_implementation_swizzle_object_member(
     this: u32,
     name: u32,
 ) -> u32 {
-    let found = struct_array_implementation_find(e, this, name);
+    let found = e.call(0x00dc_b2b0, &args![this, name]).i32();
     let records = e.mem.u32(this + 0xc);
     e.mem
         .u32(records.wrapping_add((found as u32).wrapping_mul(8)) + 4)
@@ -4825,7 +4825,7 @@ pub fn fn_00dcb890(e: &mut Engine, this: u32) {
     let tracker_address = e.mem.u32(owner + 8);
     let key = e.vcall(this, 0x18, &args![]).u32();
     let array_map = tracker_address + tracker::ARRAY_MAP;
-    let mut entry = fn_00dc8e30(e, array_map, key);
+    let mut entry = e.call(0x00dc_8e30, &args![array_map, key]).i32();
     while entry != -1 {
         let entries = e.mem.u32(array_map);
         if e.mem
@@ -5073,7 +5073,7 @@ pub fn hk_data_object_dict_as_vec(
     name: u32,
     count: u32,
 ) -> u32 {
-    let member_type = fn_00dc73e0(e, count);
+    let member_type = e.call(0x00dc_73e0, &args![count]).u32();
     e.with_stack(8, |e, access| {
         hk_data_object_dict_read_access(e, this, access.addr(), name, member_type);
         let slot = object_dict_value_slot(e, this, access.addr());
@@ -5157,11 +5157,9 @@ pub fn object_tracker_untrack_class(e: &mut Engine, this: u32, class: u32) {
     if registered_parent != 0 {
         e.with_stack(4, |e, held| {
             e.mem.set_u32(held.addr(), class);
-            fn_00dc8fe0(
-                e,
-                this + tracker::DERIVED_MAP,
-                registered_parent,
-                held.addr(),
+            e.call(
+                0x00dc_8fe0,
+                &args![this + tracker::DERIVED_MAP, registered_parent, held.addr()],
             );
         });
     }
@@ -5176,7 +5174,7 @@ pub fn object_tracker_untrack_class(e: &mut Engine, this: u32, class: u32) {
         e.mem.set_u32(children, base);
         e.mem.set_u32(children + 0xc, base);
         e.mem.set_u32(children + 8, 0x8000_0040);
-        let mut index = fn_00dc8e30(e, derived_map, class);
+        let mut index = e.call(0x00dc_8e30, &args![derived_map, class]).i32();
         let has_chain = index != -1;
         if has_chain {
             while index != -1 {

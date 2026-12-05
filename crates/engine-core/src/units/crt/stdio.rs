@@ -440,7 +440,7 @@ fn read_into(
         if error == 0x6d {
             return (total, 0);
         }
-        dosmaperr(e, error);
+        e.call(0x00ec_8609, &args![error]);
         return (total, -1);
     }
     total = total.wrapping_add(got);
@@ -588,7 +588,7 @@ fn read_into(
         .u32();
     if characters == 0 {
         let error = e.call(IMPORT_GET_LAST_ERROR, &args![]).u32();
-        dosmaperr(e, error);
+        e.call(0x00ec_8609, &args![error]);
         return (kept, -1);
     }
     let entry = ioinfo(e, handle);
