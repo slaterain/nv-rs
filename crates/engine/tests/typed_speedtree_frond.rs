@@ -12,6 +12,10 @@ const NEW: u32 = 0x0040_1000;
 const PROXY_ALLOCATE: u32 = 0x0044_d670;
 const INVALID_PARAMETER: u32 = 0x00ec_7c56;
 const SCRIPT: u32 = 0x0310_0000;
+const SPLINE_CACHE: u32 = 0x011f_8e2c;
+const DEFAULT_PROFILE_TEXT: u32 = 0x010a_54f0;
+const RANDOM_STATE: u32 = 0x011f_9120;
+const RANDOM_TABLE: u32 = 0x011f_8f20;
 const ONE: u32 = 0x3f80_0000;
 const HALF: u32 = 0x3f00_0000;
 const NAN: u32 = 0x7f80_1234;
@@ -172,16 +176,33 @@ fn formatted(e: &mut Engine, args: &[u32]) -> Ret {
     answer(2)
 }
 
-fn spline_value(_: &mut Engine, args: &[u32]) -> Ret {
-    st0(x87_load32(args[1]))
+fn profile(e: &mut Engine, samples: u32) -> u32 {
+    let spline = block(e, 0x84, &[HALF, ONE, 0x3e00_0000]);
+    for (offset, stride) in [(0x0c, 0x18), (0x24, 0x18), (0x3c, 4), (0x6c, 0x18)] {
+        vector(e, spline + offset, stride, 0, 0);
+    }
+    let table = vector(e, spline + 0x54, 0x18, samples, samples);
+    for k in 0..samples {
+        let t = k as f32 / 499.0;
+        let point = table + 0x18 * k;
+        words(e, point, &[t.to_bits(), (t * t).to_bits(), 0, 0, 0, 2]);
+    }
+    spline
 }
 
-fn uniform(e: &mut Engine, args: &[u32]) -> Ret {
-    let step = e.mem.u32(SCRIPT + 0x0c);
-    e.mem.set_u32(SCRIPT + 0x0c, step.wrapping_add(1));
-    let low = f64::from(f32::from_bits(args[1]));
-    let high = f64::from(f32::from_bits(args[2]));
-    st0(low + (high - low) * (0.25 + 0.125 * f64::from(step & 3)))
+fn cache_profile(e: &mut Engine, name: &[u8]) {
+    let comparator = block(e, 4, &[]);
+    e.call(0x00b3_b770, &args![SPLINE_CACHE, comparator, 0u32]);
+    let key = block(e, 0x1c, &[]);
+    e.mem.set_cstr(key + 4, name);
+    words(e, key + 0x14, &[u32::try_from(name.len()).unwrap(), 0xf]);
+    let slot = e.call(0x00b3_9210, &args![SPLINE_CACHE, key]).u32();
+    let cached = profile(e, 0);
+    e.mem.set_u32(slot, cached);
+}
+
+fn stop_at_length_error(e: &mut Engine) {
+    e.register(0x00ec_7894, |_, _| panic!("frond vector length error"));
 }
 
 fn stop_at_invalid_parameter(e: &mut Engine) {
@@ -200,11 +221,14 @@ fn world(e: &mut Engine) {
         0x0101_8000,
         0x0101_a000,
         0x0101_e000,
+        0x0102_2000,
+        0x0102_e000,
         0x0104_e000,
         0x010a_4000,
         0x010a_5000,
         0x011c_1000,
         0x011f_8000,
+        0x011f_9000,
         0x0127_0000,
     ] {
         e.map(page, 0x1000);
@@ -214,8 +238,11 @@ fn world(e: &mut Engine) {
         (0x0101_2070, 1.0),
         (0x0101_a6b0, -1.0),
         (0x0101_e568, 255.0),
+        (0x0102_29b8, 1.0 / 2147483648.0),
+        (0x0102_e430, 128.0),
         (0x0104_ed58, 180.0),
         (0x010a_4d90, 180.0 / std::f64::consts::PI),
+        (0x010a_57e0, 499.0),
     ] {
         e.mem.set_u64(address, value.to_bits());
     }
@@ -225,13 +252,21 @@ fn world(e: &mut Engine) {
         (0x0101_81bc, 0.5),
         (0x010a_54e8, 0.75),
         (0x010a_54ec, 0.0001),
+        (0x010a_57dc, 1.0 / 499.0),
         (0x011f_8c9c, 0.375),
     ] {
         e.mem.set_f32(address, value);
     }
     e.mem.set_u32(0x0101_73f0, u32::MAX);
+    e.mem.set_cstr(0x0101_73c4, b"vector<T> too long");
+    e.mem.set_cstr(DEFAULT_PROFILE_TEXT, b"default");
     e.mem.set_u32(0x0127_0a6c, 1);
     e.mem.set_u8(0x011f_8eb8, 1);
+    e.mem.set_u32(0x011f_8e14, 1);
+    e.mem.set_u64(RANDOM_STATE, 1.0f64.to_bits());
+    for k in 0..128 {
+        e.mem.set_f32(RANDOM_TABLE + 4 * k, (k + 1) as f32 / 129.0);
+    }
     // The CRT's TLS slot caches FlsGetValue for the thread error block.
     const FLS_GET_VALUE: u32 = SCRIPT + 0xff0;
     e.register(0x00fd_f044, |_, _| answer(FLS_GET_VALUE));
@@ -245,14 +280,6 @@ fn world(e: &mut Engine) {
     e.register(0x00b3_ed20, next_float);
     e.register(0x00b0_6180, next_int);
     e.register(0x00b3_ee40, parsed_string);
-    e.register(0x00b3_7660, |_, a| answer(a[0]));
-    e.register(0x00b3_7880, |_, _| Ret::default());
-    e.register(0x00b3_7ad0, spline_value);
-    e.register(0x00b3_f130, uniform);
-    e.register(0x00b0_fb80, |e, _| {
-        e.mem.set_u32(SCRIPT + 0x14, 1);
-        Ret::default()
-    });
     e.register(0x00b0_9480, |_, a| answer(a[0]));
     e.register(0x00ec_78e0, |_, a| answer(a[0]));
     e.register(0x00ec_7894, |e, a| {
@@ -320,6 +347,8 @@ fn construct_and_destruct() {
                         answer(e.mem.alloc(a[0]))
                     }
                 });
+            } else {
+                cache_profile(e, b"default");
             }
             vec![block(e, 0x84, &[])]
         })
@@ -332,7 +361,7 @@ fn construct_and_destruct() {
             world(e);
             let at = frond(e, c.word(0), 2, c.word(0));
             if c.word(0) != 0 {
-                let profile = e.call(NEW, &args![0x84u32]).u32();
+                let profile = profile(e, 500);
                 e.mem.set_u32(at + 0x40, profile);
             }
             vec![at]
@@ -374,6 +403,9 @@ fn parse_settings_and_textures() {
         .setup(|e, c| {
             world(e);
             let at = frond(e, 0, 0, c.word(0).min(2));
+            if c.word(0) <= 2 {
+                cache_profile(e, b"ba");
+            }
             let mut script = vec![
                 0x32ca,
                 5,
@@ -564,7 +596,7 @@ fn set_profile_releases_previous_owner() {
             let previous = match c.word(0) {
                 0 => 0,
                 1 => new,
-                _ => e.call(NEW, &args![0x84u32]).u32(),
+                _ => profile(e, 500),
             };
             e.mem.set_u32(at + 0x40, previous);
             vec![at, new]
@@ -646,7 +678,12 @@ fn cross_section_rings_and_length_corrected_uvs() {
     .frond()
     .control_words(&ROUNDING_BY_THREAD)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
-    .setup(geometry_args)
+    .setup(|e, c| {
+        let args = geometry_args(e, c);
+        let spline = profile(e, 500);
+        e.mem.set_u32(args[0] + 0x40, spline);
+        args
+    })
     .run()
     .assert_same();
 }
@@ -780,6 +817,9 @@ fn profile_mirrors_and_rounds_the_sample_parameter() {
             let at = frond(e, 1, 0, 0);
             let first = e.mem.u32(at + 8 + 0x0c);
             e.mem.set_u32(at + 0x44, c.word(0));
+            // One segment computes 0 / 0. An empty sample table returns zero before indexing.
+            let spline = profile(e, if c.word(0) == 1 { 0 } else { 500 });
+            e.mem.set_u32(at + 0x40, spline);
             e.mem.set_u32(first + 0x1c, c.word(1));
             let (points, _) = vectors(e, 12, 0, 0);
             let (normals, _) = vectors(e, 12, 0, 0);
@@ -1171,12 +1211,16 @@ fn insert_guide_copies_handles_each_tail_length() {
             7 => (4, 8, 2, 2),
             _ => (4, 8, 4, 2),
         };
+        if c.word(0) == 6 {
+            stop_at_length_error(e);
+        }
         let (at, first) = Element::Guide.vector(e, length, capacity);
         let value = block(e, 0x38, &[]);
         guide(e, value, 2, 0x3f82_3999, ONE);
         let proxy = e.mem.u32(at);
         vec![at, proxy, first + index * 0x38, count, value]
     })
+    .expect_stops(|c| c.word(0) == 6)
     .run()
     .assert_same();
 }
@@ -1267,8 +1311,12 @@ fn reserve_textures_resets_all_storage_words() {
         .inputs(&[Input::Of(&[0, 1, 3, 0x05d1_745e])])
         .setup(|e, c| {
             world(e);
+            if c.word(0) == 0x05d1_745e {
+                stop_at_length_error(e);
+            }
             vec![block(e, 0x18, &[0, 0, 0, 111, 222, 333]), c.word(0)]
         })
+        .expect_stops(|c| c.word(0) == 0x05d1_745e)
         .run()
         .assert_same();
 }

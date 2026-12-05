@@ -8,7 +8,7 @@
 use super::branch::{
     checked_iterator, vector_at, vector_len, INVALID_PARAMETER, OPERATOR_DELETE, OPERATOR_NEW,
 };
-use super::{branch, indexedgeometry, FAMILY};
+use super::{branch, idv_random, indexedgeometry, run_00b0eca0, spline, FAMILY};
 use crate::{crt, forms, image, scene};
 use engine_core::abi::{Arg, Words};
 use engine_core::ptr::{Inline, Ptr};
@@ -44,22 +44,11 @@ const OVERFLOW_THROW_INFO: u32 = 0x0117_105c;
 const OVERFLOW_EXCEPTION_VTABLE: u32 = 0x010a_307c;
 /// `vsprintf` (`00ec6cc4`).
 const VSPRINTF: u32 = 0x00ec_6cc4;
-/// `CIdvBezierSpline`: the constructor from a string (`00b37660`), the destructor (`00b37880`)
-/// and `Evaluate` (`00b37ad0`, `this` = the spline, one `float`, result in `ST0`).
-const SPLINE_CONSTRUCT: u32 = 0x00b3_7660;
-const SPLINE_DESTRUCT: u32 = 0x00b3_7880;
-const SPLINE_EVALUATE: u32 = 0x00b3_7ad0;
 /// The proxy allocation of the checked-iterator `std::vector` constructor (`0044d670`, `cdecl`,
 /// `(1, 0)`).
 const ALLOCATE_PROXY: u32 = 0x0044_d670;
-/// The length error the `std::vector` code raises for a request above the maximum size (it does
-/// not return) and the element allocator of the texture vector (`00b23b50`, `cdecl`, count then
-/// 0).
-const LENGTH_ERROR: u32 = 0x00b0_fb80;
+/// The texture vector's element allocator (`00b23b50`, `cdecl`, count then 0).
 const ALLOCATE_TEXTURES: u32 = 0x00b2_3b50;
-/// `CIdvRandom::CIdvRandom` and `GetUniform` (`this` is not read).
-const RANDOM_CONSTRUCT: u32 = 0x00b3_f100;
-const GET_UNIFORM: u32 = 0x00b3_f130;
 /// The `CVec3` sum and scalar product.
 const VEC3_ADD: u32 = 0x00b0_cf90;
 const VEC3_SCALE: u32 = 0x00b0_cff0;
@@ -74,7 +63,6 @@ const FLOAT_VECTOR_PUSH: u32 = 0x0065_78e0;
 const FLOAT_VECTOR_AT: u32 = 0x0065_78b0;
 const FLOAT_VECTOR_TIDY: u32 = 0x0065_f240;
 const FLOAT_VECTOR_RELEASE: u32 = 0x0065_d6e0;
-const PROXY_RELEASE: u32 = 0x00b3_9460;
 /// The vectors of float vectors: constructor (`00b31270`, also the guide-lod vector's) and
 /// tidy (`00b1fe80`). The guide vector's tidy (`00b1ec70`), the guide's own vertex-vector tidy
 /// (`00b1e970`), the `SFrondGuide` copy constructor (`00b1ff50`) and assignment (`00b249d0`).
@@ -541,7 +529,12 @@ pub fn construct(e: &mut Engine, this: Ptr) -> Ptr {
                 0x0044_a4c0,
                 forms::debug_string::construct_from_text(e, text.addr(), DEFAULT_PROFILE_TEXT)
             );
-            e.call(SPLINE_CONSTRUCT, &args![memory, text]).u32()
+            typed_call!(
+                FAMILY,
+                0x00b3_7660,
+                spline::cidv_bezier_spline_constructor(e, Ptr::new(memory), Ptr::new(text))
+            )
+            .addr()
         } else {
             0
         };
@@ -566,7 +559,11 @@ pub fn destruct(e: &mut Engine, this: Ptr) {
     let base = this.addr();
     let spline = e.get(this.cast(), CFrondEngine::m_pProfile).addr();
     if spline != 0 {
-        e.call(SPLINE_DESTRUCT, &args![spline]);
+        typed_call!(
+            FAMILY,
+            0x00b3_7880,
+            spline::cidv_bezier_spline_destructor(e, Ptr::new(spline))
+        );
         // `MOV EAX,1; AND EAX,1; JZ`: the delete flag is always set.
         e.call(OPERATOR_DELETE, &args![spline]);
     }
@@ -948,6 +945,14 @@ pub fn construct_vertex(e: &mut Engine, this: Ptr) -> Ptr {
     this
 }
 
+fn draw_uniform(e: &mut Engine, random: Ptr, low: u32, high: u32) -> f64 {
+    f64::from(typed_call!(
+        FAMILY,
+        0x00b3_f130,
+        idv_random::cidv_random_get_uniform(e, random, f32::from_bits(low), f32::from_bits(high))
+    ))
+}
+
 // Typed from 00b18b70
 /// `CFrondEngine::EndGuide` (Xbox PDB): finishes the last guide of the guide vector. Its
 /// length (`+0x18`) is the sum of the distances between consecutive vertices (`Distance`,
@@ -978,7 +983,11 @@ pub fn end_guide(e: &mut Engine, this: Ptr, area_scale: f32) {
         i += 1;
     }
     e.with_stack(4, |e, random| {
-        e.call(RANDOM_CONSTRUCT, &args![random]);
+        typed_call!(
+            FAMILY,
+            0x00b3_f100,
+            idv_random::cidv_random_constructor(e, random)
+        );
         let textures = base + 0x50;
         if vector_len(e, textures, 0x2C) == 0 {
             let element = vector_at(e, guides, i, 0x38);
@@ -989,7 +998,7 @@ pub fn end_guide(e: &mut Engine, this: Ptr, area_scale: f32) {
         } else {
             let texture_count = vector_len(e, textures, 0x2C);
             let high = x87_quiet_bits(e.global::<u32>(RANDOM_UPPER_BOUND));
-            let draw = e.call(GET_UNIFORM, &args![random, 0u32, high]).f64();
+            let draw = draw_uniform(e, random, 0, high);
             let choice = truncate_low(draw) % texture_count;
             e.mem.set_u8(guide + 0x20, crt::low_byte(choice));
             let index = u32::from(e.mem.u8(guide + 0x20));
@@ -1009,7 +1018,7 @@ pub fn end_guide(e: &mut Engine, this: Ptr, area_scale: f32) {
             let low_texture = vector_at(e, textures, index, 0x2C);
             let low = x87_quiet_bits(e.mem.u32(low_texture + 0x24));
             let high = x87_quiet_bits(e.mem.u32(high_texture + 0x28));
-            let angle = e.call(GET_UNIFORM, &args![random, low, high]).f64();
+            let angle = draw_uniform(e, random, low, high);
             st(e, guide + 0x24, angle);
             if vector_len(e, guides, 0x38) % 2 == 1 {
                 let mirrored = x87_mul(ld(e, guide + 0x24), e.global::<f64>(MIRROR_FACTOR));
@@ -1031,7 +1040,11 @@ pub fn set_profile(e: &mut Engine, this: Ptr, spline: Ptr) {
     if current.addr() != spline.addr() {
         let old = e.get(this.cast(), CFrondEngine::m_pProfile);
         if !old.is_null() {
-            e.call(SPLINE_DESTRUCT, &args![old]);
+            typed_call!(
+                FAMILY,
+                0x00b3_7880,
+                spline::cidv_bezier_spline_destructor(e, old.cast())
+            );
             // `MOV EDX,1; AND EDX,1; JZ`: the delete flag is always set.
             e.call(OPERATOR_DELETE, &args![old]);
         }
@@ -1813,7 +1826,11 @@ pub fn build_blade_geometry(e: &mut Engine, this: Ptr, guide: Ptr) {
             e.call(FLOAT_VECTOR_TIDY, &args![left_lengths]);
             e.call(FLOAT_VECTOR_RELEASE, &args![left_lengths]);
             e.call(CVEC3_VECTOR_TIDY, &args![points]);
-            e.call(PROXY_RELEASE, &args![points]);
+            typed_call!(
+                FAMILY,
+                0x00b3_9460,
+                spline::fn_00b39460(e, Ptr::new(points))
+            );
             blade += 1;
         }
     });
@@ -2260,13 +2277,25 @@ pub fn build_cross_section_geometry(e: &mut Engine, this: Ptr, guide: Ptr) {
             c += 1;
         }
         e.call(FLOAT_VECTOR_VECTOR_TIDY, &args![column_lengths]);
-        e.call(PROXY_RELEASE, &args![column_lengths]);
+        typed_call!(
+            FAMILY,
+            0x00b3_9460,
+            spline::fn_00b39460(e, Ptr::new(column_lengths))
+        );
         e.call(FLOAT_VECTOR_TIDY, &args![column_totals]);
         e.call(FLOAT_VECTOR_RELEASE, &args![column_totals]);
         e.call(CVEC3_VECTOR_TIDY, &args![normals]);
-        e.call(PROXY_RELEASE, &args![normals]);
+        typed_call!(
+            FAMILY,
+            0x00b3_9460,
+            spline::fn_00b39460(e, Ptr::new(normals))
+        );
         e.call(CVEC3_VECTOR_TIDY, &args![points]);
-        e.call(PROXY_RELEASE, &args![points]);
+        typed_call!(
+            FAMILY,
+            0x00b3_9460,
+            spline::fn_00b39460(e, Ptr::new(points))
+        );
     });
 }
 
@@ -2458,8 +2487,12 @@ fn profile_slope(e: &mut Engine, points: u32, from: u32, to: u32) -> f32 {
 pub fn build_profile(e: &mut Engine, this: Ptr, guide: Ptr, points: Ptr, normals: Ptr) {
     let g = guide.addr();
     let p = points.addr();
-    let profile = e.get(this.cast(), CFrondEngine::m_pProfile).addr();
-    let initial_height = e.call(SPLINE_EVALUATE, &args![profile, 0u32]).f64();
+    let profile = e.get(this.cast(), CFrondEngine::m_pProfile).cast();
+    let initial_height = f64::from(typed_call!(
+        FAMILY,
+        0x00b3_7ad0,
+        spline::cidv_bezier_spline_evaluate(e, profile, 0.0)
+    ));
     let offset = narrow(x87_mul(initial_height, m32(e, g + 0x1C)));
     let one = e.global::<f64>(ONE_DOUBLE);
     let mut i = 0u32;
@@ -2478,9 +2511,11 @@ pub fn build_profile(e: &mut Engine, this: Ptr, guide: Ptr, points: Ptr, normals
             let y = narrow(x87_mul(-wide(t), m32(e, g + 0x1C)));
             e.mem.set_f32(at + 4, y);
             let spline = e.get(this.cast(), CFrondEngine::m_pProfile);
-            let value = e
-                .call(SPLINE_EVALUATE, &args![spline, x87_quiet_bits(t.to_bits())])
-                .f64();
+            let value = f64::from(typed_call!(
+                FAMILY,
+                0x00b3_7ad0,
+                spline::cidv_bezier_spline_evaluate(e, spline.cast(), x87_quiet(t))
+            ));
             let z = narrow(x87_sub(x87_mul(value, m32(e, g + 0x1C)), mlocal(offset)));
             e.mem.set_f32(at + 8, z);
             e.call(CVEC3_VECTOR_PUSH, &args![points, point]);
@@ -2661,7 +2696,11 @@ pub fn build_guide_lods(e: &mut Engine, this: Ptr) {
     e.with_stack(0x20, |e, frame| {
         let removed = frame.addr();
         let random = frame.addr() + 0x18;
-        e.call(RANDOM_CONSTRUCT, &args![random]);
+        typed_call!(
+            FAMILY,
+            0x00b3_f100,
+            idv_random::cidv_random_constructor(e, Ptr::new(random))
+        );
         let retention_gap = narrow(x87_sub(1.0, ld(e, base + 0x78)));
         typed_call!(
             FAMILY,
@@ -2703,7 +2742,7 @@ pub fn build_guide_lods(e: &mut Engine, this: Ptr) {
                 i = i.wrapping_sub(1);
             } else {
                 let high = x87_quiet_bits(e.mem.u32(base + 0x74));
-                let draw = narrow(e.call(GET_UNIFORM, &args![random, 0u32, high]).f64());
+                let draw = narrow(draw_uniform(e, Ptr::new(random), 0, high));
                 let complement = narrow(x87_sub(1.0, wide(draw)));
                 let fuzzy = narrow(x87_add(
                     x87_mul(wide(complement), mlocal(area)),
@@ -2790,12 +2829,16 @@ pub fn build_guide_lods(e: &mut Engine, this: Ptr) {
                     push_lod(e, Ptr::new(base + 0x20), Ptr::new(list))
                 );
                 e.call(GUIDE_VECTOR_TIDY, &args![list]);
-                e.call(PROXY_RELEASE, &args![list]);
+                typed_call!(FAMILY, 0x00b3_9460, spline::fn_00b39460(e, Ptr::new(list)));
             });
             level += 1;
         }
         e.call(GUIDE_VECTOR_TIDY, &args![removed]);
-        e.call(PROXY_RELEASE, &args![removed]);
+        typed_call!(
+            FAMILY,
+            0x00b3_9460,
+            spline::fn_00b39460(e, Ptr::new(removed))
+        );
         e.call(TRIVIAL_DESTRUCTOR, &args![random]);
     });
 }
@@ -3350,7 +3393,7 @@ pub fn insert_guide_copies(
     let limit = GUIDE_LIMIT.max(1);
     let size = vector_len(e, t, 0x38);
     if limit.wrapping_sub(size) < count {
-        e.call(LENGTH_ERROR, &args![]);
+        typed_call!(FAMILY, 0x00b0_fb80, run_00b0eca0::throw_vector_too_long(e));
         return;
     }
     let required = vector_len(e, t, 0x38).wrapping_add(count);
@@ -3416,7 +3459,7 @@ pub fn insert_guide_copies(
                 element = element.wrapping_add(0x38);
             }
             e.call(VERTEX_VECTOR_TIDY, &args![temp]);
-            e.call(PROXY_RELEASE, &args![temp]);
+            typed_call!(FAMILY, 0x00b3_9460, spline::fn_00b39460(e, Ptr::new(temp)));
         } else {
             let last = e.mem.u32(t + 0x10);
             let tail = last.wrapping_sub(count.wrapping_mul(0x38));
@@ -3582,7 +3625,7 @@ pub fn reserve_textures(e: &mut Engine, this: Ptr, count: u32) -> bool {
     // The maximum element count, `0xFFFFFFFF / 0x2C` (at least one).
     let limit = TEXTURE_LIMIT.max(1);
     if limit < count {
-        e.call(LENGTH_ERROR, &args![]);
+        typed_call!(FAMILY, 0x00b0_fb80, run_00b0eca0::throw_vector_too_long(e));
         return true;
     }
     let storage = e.call(ALLOCATE_TEXTURES, &args![count, 0u32]).u32();

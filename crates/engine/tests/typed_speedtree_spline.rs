@@ -1109,6 +1109,8 @@ fn prepare_cache(e: &mut Engine) {
 
 #[test]
 fn spline_cache_constructs_copies_and_drops_objects() {
+    // The native spline assignment reaches Forms' inline word-vector capacity checks.
+    const WORD_VECTOR_CAPACITY_CHECKS: &[u32] = &[0x0044_a2c0, 0x0044_abf0];
     Diff::new(entry!(
         0x00b3_7660,
         spline::cidv_bezier_spline_constructor(
@@ -1117,6 +1119,7 @@ fn spline_cache_constructs_copies_and_drops_objects() {
         ) -> Ptr<spline::CIdvBezierSpline>
     ))
     .speedtree()
+    .ignore_calls(WORD_VECTOR_CAPACITY_CHECKS)
     .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, c| {
         spline_world(e);
@@ -1145,6 +1148,7 @@ fn spline_cache_constructs_copies_and_drops_objects() {
         ) -> Ptr<spline::CIdvBezierSpline>
     ))
     .speedtree()
+    .ignore_calls(WORD_VECTOR_CAPACITY_CHECKS)
     .setup(|e, _| {
         spline_world(e);
         let from = new_spline(e);
