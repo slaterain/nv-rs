@@ -14,7 +14,6 @@ const MALFORMED_MESSAGE: u32 = 0x010a_5924;
 const THROW_INFO: u32 = 0x0117_0384;
 const EXCEPTION_CONSTRUCT: u32 = 0x00b0_9480;
 const CXX_THROW: u32 = 0x00ec_7894;
-const PARSE_EXTRA_WIND: u32 = 0x00b0_6180;
 const END_WIND: i32 = 0x3f4;
 
 // Typed from 00b37570
@@ -72,7 +71,11 @@ pub fn parse_info(e: &mut Engine, this: Ptr, file: Ptr<FileAccess>) {
                         .set_u32(this.addr().wrapping_add(0x18), value.to_bits());
                 }
                 5006 => {
-                    e.call(PARSE_EXTRA_WIND, &args![file]);
+                    typed_call!(
+                        FAMILY,
+                        0x00b0_6180,
+                        super::speedtreert::parse_bool(e, file.cast())
+                    );
                 }
                 _ => {
                     let string = frame.addr() + 5 * 12;

@@ -905,20 +905,22 @@ fn wind_chunk() {
     .setup(|e, c| {
         world(e);
         malformed(e);
-        e.register(0x00b0_6180, |e, _| {
-            e.mem.set_u32(LOG + 4, 5006);
-            Ret::default()
-        });
         let mut values = Vec::new();
         if c.word(0) == 0 {
             for tag in [5000, 5001, 5002, 5003, 5004] {
                 values.extend([tag, c.f32(1).to_bits(), 0x8000_0000, 0x0000_0001]);
             }
-            values.extend([5005, c.f32(1).to_bits(), 5006, 0x3f4]);
+            values.extend([5005, c.f32(1).to_bits(), 5006]);
         } else {
             values.push(if c.word(0) == 1 { 0x3f4 } else { 7000 });
         }
-        vec![e.mem.alloc(0x1c), word_file(e, &values)]
+        let mut bytes: Vec<_> = values.into_iter().flat_map(u32::to_le_bytes).collect();
+        if c.word(0) == 0 {
+            bytes.push(u8::from(c.f32(1).to_bits() & 1 != 0));
+            append_word(&mut bytes, 0x3f4);
+        }
+        let count = u32::try_from(bytes.len()).unwrap();
+        vec![e.mem.alloc(0x1c), file(e, &bytes, count, 0)]
     })
     .expect_stops(|c| c.word(0) != 0)
     .run()

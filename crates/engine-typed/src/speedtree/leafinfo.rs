@@ -29,7 +29,6 @@ const CXX_THROW_EXCEPTION: u32 = 0x00ec_7894;
 const RANDOM_DESTRUCTOR: u32 = 0x00aa_7830;
 /// `CTreeFileAccess::ParseBool` (`thiscall`; the byte in `AL`, 0 or 1;
 /// unnamed in the engine map).
-const PARSE_BOOL: u32 = 0x00b0_6180;
 /// `CIdvFilename::NoPath` (Xbox PDB, `thiscall`: the filename, the result
 /// string; returns it).
 const FILENAME_NO_PATH: u32 = 0x00b0_9f90;
@@ -397,7 +396,11 @@ fn parse_texture(e: &mut Engine, file: Ptr<FileAccess>, texture: Ptr<SIdvLeafTex
     loop {
         match tag.wrapping_sub(0xfa0) {
             0 => {
-                let blossom = e.call(PARSE_BOOL, &args![file]).u8();
+                let blossom = u8::from(typed_call!(
+                    FAMILY,
+                    0x00b0_6180,
+                    super::speedtreert::parse_bool(e, file.cast())
+                ));
                 e.set(texture, SIdvLeafTexture::m_bBlossom, blossom);
             }
             1 => parse_vector3_into(e, file, texture.addr() + 0x04, frame + parse_frame::COLOR),
@@ -562,7 +565,11 @@ fn parse_in_frame(e: &mut Engine, this: Ptr<SIdvLeafInfo>, file: Ptr<FileAccess>
                 e.set(this, SIdvLeafInfo::m_fBlossomWeighting, value);
             }
             0xbbb | 0xbbe => {
-                e.call(PARSE_BOOL, &args![file]);
+                typed_call!(
+                    FAMILY,
+                    0x00b0_6180,
+                    super::speedtreert::parse_bool(e, file.cast())
+                );
             }
             0xbbc | 0xbbd => {
                 typed_call!(FAMILY, 0x00b3_ed20, file_access::parse_float(e, file));
@@ -576,7 +583,11 @@ fn parse_in_frame(e: &mut Engine, this: Ptr<SIdvLeafInfo>, file: Ptr<FileAccess>
                 e.set(this, SIdvLeafInfo::m_eCollisionType, value);
             }
             0xbc1 => {
-                let value = e.call(PARSE_BOOL, &args![file]).u8();
+                let value = u8::from(typed_call!(
+                    FAMILY,
+                    0x00b0_6180,
+                    super::speedtreert::parse_bool(e, file.cast())
+                ));
                 e.set(this, SIdvLeafInfo::m_bDimming, value);
             }
             0xbc2 => {
