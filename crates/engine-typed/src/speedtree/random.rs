@@ -12,9 +12,6 @@ use crate::{crt, forms};
 const OPERATOR_NEW: u32 = 0x0040_1000;
 /// `operator delete(pointer)` (`cdecl`).
 const OPERATOR_DELETE: u32 = 0x0040_1030;
-/// The exception constructor `PosGen::Build` uses (`thiscall`, one string
-/// argument).
-const BUILD_ERROR_FROM_STRING: u32 = 0x00b0_96a0;
 /// `_CxxThrowException(object, throw_info)`.
 const CXX_THROW_EXCEPTION: u32 = 0x00ec_7894;
 /// `fabs` (`cdecl`, `double` argument and result in ST0).
@@ -141,7 +138,11 @@ fn throw_with_message(e: &mut Engine, message: u32, kind: RandomError) -> ! {
                     RUNTIME_ERROR_THROW_INFO
                 }
                 RandomError::Build => {
-                    e.call(BUILD_ERROR_FROM_STRING, &args![exception, text]);
+                    typed_call!(
+                        FAMILY,
+                        0x00b0_96a0,
+                        super::tree_file::construct_parse_error_base(e, exception, text)
+                    );
                     BUILD_ERROR_THROW_INFO
                 }
             };

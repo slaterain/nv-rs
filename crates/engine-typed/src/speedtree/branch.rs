@@ -11,7 +11,7 @@
 //! running thread's precision (24 bits on main, 53 on the others) and stored as a float where the
 //! exe stores one. A float the exe copies through the x87 stack is quieted.
 
-use super::{idv_random, spline, FAMILY};
+use super::{geometry, idv_random, spline, FAMILY};
 use crate::{crt, scene};
 use engine_core::ptr::Ptr;
 use engine_core::x87::{
@@ -36,10 +36,7 @@ const RANDOM_GENERATOR: Ptr = Ptr::new(0x011f_8c05);
 /// `CTreeFileAccess::ParseString` (`this`, the string to fill); the string's tidy is the forms
 /// family's (`0044a730`).
 const PARSE_STRING: u32 = 0x00b3_ee40;
-/// `CVec3` helpers of other units: the sum `this + other` into `out`, the product
-/// `this * scalar` into `out` and the dot product.
-const VEC3_ADD: u32 = 0x00b0_cf90;
-const VEC3_SCALE: u32 = 0x00b0_cff0;
+/// The dot product, a `CVec3` helper of another unit.
 const VEC3_DOT: u32 = 0x00b2_a180;
 /// `CBillboardLeaf`'s constructor and `SetColor`.
 const BILLBOARD_LEAF_CONSTRUCT: u32 = 0x00b4_0070;
@@ -175,7 +172,7 @@ fn wide(value: f32) -> f64 {
 
 /// `FLD dword; FSTP dword`: a float copied through the x87 stack (a signalling NaN quieted).
 #[inline]
-fn copy_float(e: &mut Engine, to: u32, from: u32) {
+pub(super) fn copy_float(e: &mut Engine, to: u32, from: u32) {
     let bits = x87_quiet_bits(e.mem.u32(from));
     e.mem.set_u32(to, bits);
 }
@@ -290,7 +287,7 @@ fn leaf_info(e: &Engine) -> u32 {
 
 /// `_ftol2` of an x87 value (the crt family's), its low word.
 #[inline]
-fn ftol(e: &mut Engine, value: f64) -> i32 {
+pub(super) fn ftol(e: &mut Engine, value: f64) -> i32 {
     let whole = typed_call!(crt::FAMILY, 0x00ec_62c0, crt::math::ftol2_sse(e, value));
     signed(crt::low_word(whole))
 }
@@ -626,8 +623,12 @@ pub fn interpolate(e: &mut Engine, out: Ptr, a: Ptr, b: Ptr, t: f32) -> Ptr {
         let difference = frame;
         let scaled: Ptr = Ptr::new(frame.addr() + 0x0c);
         typed_call!(FAMILY, 0x00b1_3040, difference_of(e, b, difference, a));
-        e.call(VEC3_SCALE, &args![difference, scaled, x87_quiet(t)]);
-        e.call(VEC3_ADD, &args![a, out, scaled]);
+        typed_call!(
+            FAMILY,
+            0x00b0_cff0,
+            geometry::scale_vec3(e, difference, scaled, x87_quiet(t))
+        );
+        typed_call!(FAMILY, 0x00b0_cf90, geometry::add_vec3(e, a, out, scaled));
     });
     out
 }
@@ -765,13 +766,17 @@ pub fn compute_bud(
         );
         copy_words(e, first, at(0x100), 3);
         // The second vertex lies `bud_length` along the direction.
-        let scaled = e
-            .call(VEC3_SCALE, &args![first, at(0x10c), bud_length])
-            .u32();
-        let sum = e
-            .call(VEC3_ADD, &args![first + POSITION, at(0x118), scaled])
-            .u32();
-        copy_words(e, second + POSITION, sum, 3);
+        let scaled = typed_call!(
+            FAMILY,
+            0x00b0_cff0,
+            geometry::scale_vec3(e, Ptr::new(first), Ptr::new(at(0x10c)), bud_length)
+        );
+        let sum = typed_call!(
+            FAMILY,
+            0x00b0_cf90,
+            geometry::add_vec3(e, Ptr::new(first + POSITION), Ptr::new(at(0x118)), scaled)
+        );
+        copy_words(e, second + POSITION, sum.addr(), 3);
         let start = Ptr::new(at(0x20));
         typed_call!(
             FAMILY,
@@ -1230,8 +1235,16 @@ pub fn make_leaf(
                 0x00b1_3040,
                 difference_of(e, start, Ptr::new(difference), direction)
             );
-            let scaled_offset = e.call(VEC3_SCALE, &args![offset, scaled, radius]).u32();
-            e.call(VEC3_ADD, &args![direction, sum, scaled_offset]);
+            let scaled_offset = typed_call!(
+                FAMILY,
+                0x00b0_cff0,
+                geometry::scale_vec3(e, offset, Ptr::new(scaled), radius)
+            );
+            typed_call!(
+                FAMILY,
+                0x00b0_cf90,
+                geometry::add_vec3(e, direction, Ptr::new(sum), scaled_offset)
+            );
             copy_words(e, normal, sum, 3);
         }
         typed_call!(FAMILY, 0x00b1_2790, normalize(e, Ptr::new(normal)));
