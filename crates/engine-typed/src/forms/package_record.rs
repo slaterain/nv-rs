@@ -25,9 +25,6 @@
 //! constructor, load and save, and the event actions' load and save; the form's `EDID` and `OBND`
 //! loads and the data object's delete and save go through their slots.
 //!
-//! The reader's `CNAM` word is zeroed before the read, as the exe does it (the translation did not
-//! zero it until this conversion).
-//!
 //! No floats.
 
 use super::package::{allocate_and_construct, pack_type};
@@ -492,7 +489,6 @@ fn load_chunk(e: &mut Engine, this: u32, file: u32, chunk: u32) {
         CHUNK_CNAM => {
             let value = e.with_stack(4, |e, local| {
                 let local = local.addr();
-                e.mem.set_u32(local, 0);
                 e.call(FILE_READ_WORD, &args![file, local]);
                 e.mem.u32(local)
             });

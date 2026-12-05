@@ -13620,12 +13620,18 @@ fn pr_chunk(e: &Engine, file: u32) -> Option<u32> {
     (at < e.mem.u32(file + PR_FILE_COUNT)).then(|| e.mem.u32(file + PR_FILE_CHUNKS) + 12 * at)
 }
 
-/// Copies up to `room` bytes of the current chunk to `to`.
+/// Copies the current chunk to `to`, which has `room` bytes: a chunk bigger than that gives its
+/// first `room - 1` bytes and a closing NUL.
 fn pr_read(e: &mut Engine, file: u32, to: u32, room: u32) {
     if let Some(chunk) = pr_chunk(e, file) {
-        let n = room.min(e.mem.u32(chunk + 4));
+        let size = e.mem.u32(chunk + 4);
         let from = e.mem.u32(chunk + 8);
-        copy_bytes(e, to, from, n);
+        if size > room {
+            e.mem.set_u8(to + room - 1, 0);
+            copy_bytes(e, to, from, room - 1);
+        } else {
+            copy_bytes(e, to, from, size);
+        }
     }
 }
 
@@ -13724,8 +13730,10 @@ fn pr_bytes(seed: u32, n: u32) -> Vec<u8> {
 }
 
 /// A whole record: every chunk the reader knows (the data chunks before the second location and
-/// target, the patrol data last) and one it doesn't.
+/// target, a second `PTD2` replacing the first, the patrol data last) and one it doesn't; for seed 1
+/// the location and schedule chunks are bigger than their buffers.
 fn pr_record(kind: u32, seed: u32) -> Vec<(u32, Vec<u8>)> {
+    let over = 4 * (seed & 1);
     let mut pkdt = pr_bytes(seed, 12);
     pkdt[4] = kind as u8;
     let mut ptdt = pr_bytes(seed ^ 1, 16);
@@ -13735,8 +13743,8 @@ fn pr_record(kind: u32, seed: u32) -> Vec<(u32, Vec<u8>)> {
         (tag(b"EDID"), b"Package\0".to_vec()),
         (tag(b"OBND"), pr_bytes(seed, 12)),
         (tag(b"PKDT"), pkdt),
-        (tag(b"PLDT"), pr_bytes(seed ^ 2, 12)),
-        (tag(b"PSDT"), pr_bytes(seed ^ 3, 8)),
+        (tag(b"PLDT"), pr_bytes(seed ^ 2, 12 + over)),
+        (tag(b"PSDT"), pr_bytes(seed ^ 3, 8 + over)),
         (tag(b"PTDT"), ptdt),
         (tag(b"CNAM"), pr_bytes(seed ^ 4, 4)),
         (tag(b"CTDA"), pr_bytes(seed ^ 5, 28)),
@@ -13745,6 +13753,7 @@ fn pr_record(kind: u32, seed: u32) -> Vec<(u32, Vec<u8>)> {
         (tag(b"PKDD"), pr_bytes(seed ^ 6, 24)),
         (tag(b"PLD2"), pr_bytes(seed ^ 7, 12)),
         (tag(b"PTD2"), pr_bytes(seed ^ 8, 16)),
+        (tag(b"PTD2"), pr_bytes(seed ^ 14, 16)),
         (tag(b"PKFD"), pr_bytes(seed ^ 9, 4)),
         (tag(b"PKE2"), pr_bytes(seed ^ 10, 4)),
         (tag(b"PKW2"), pr_bytes(seed ^ 11, 20)),
