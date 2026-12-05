@@ -592,7 +592,7 @@ impl Diff {
     /// there. On any other input a run where both sides stop is a failure, because it compared nothing
     /// after the stop: a bad pointer in the setup would otherwise pass. An input stated here that
     /// doesn't stop fails too. A stop at an untranslated address fails either way: that is a double the
-    /// setup lacks.
+    /// setup lacks. So does a spent call budget ([`Diff::max_calls`]): no stop of the guest's.
     pub fn expect_stops(mut self, on: impl Fn(&Case) -> bool + 'static) -> Diff {
         self.stop_cases = Some(Box::new(on));
         self
@@ -616,7 +616,9 @@ impl Diff {
     /// NaN payloads may differ, where the float rule accepts it (x87 and SSE differ there and the
     /// game can't see it): in the return value, and in memory, call words and the bytes behind a
     /// call's stack words that hold a NaN. This reads aligned words as floats, so an integer that
-    /// looks like a NaN is also let through; an infinity or a number against a NaN still differs.
+    /// looks like a NaN (such as 0x7fffffff, which also hides the word below as an `f64`'s high word)
+    /// is let through too; a word from 0xffff0000 up once quieted, a small negative integer, is not
+    /// ([`canonical_nans`]). An infinity or a number against a NaN still differs.
     pub fn allow_nan_payloads(mut self) -> Diff {
         self.nan_payloads = true;
         self
@@ -718,7 +720,8 @@ impl Diff {
         match (&translation.stop, &typed.stop) {
             (Some(a), Some(b)) if a == b => {
                 report.stopped += 1;
-                if !expected || a.starts_with("open function") {
+                if !expected || a.starts_with("open function") || a.starts_with("call budget spent")
+                {
                     report.note(
                         case,
                         word,
@@ -1647,12 +1650,15 @@ fn comparable_page(
 /// is left alone, so it still differs from a NaN. Each word is read with the float's quiet bit set,
 /// so a signalling NaN on one side and its quieted copy on the other (the x87 quiets what it moves,
 /// native code copies it as it is) decide alike: 0x7fb00000 and 0x7ff00000 both clear the word below.
-/// A word from 0xffff0000 up (a small negative integer: no x87 NaN has that payload) stays as it is
-/// and leaves the word below alone, as [`reads_as_float`] has it.
+/// A word from 0xffff0000 up once quieted (a small negative integer, or a negative signalling NaN
+/// the x87 quiets into one) stays, quieted, and leaves the word below alone: the line
+/// [`reads_as_float`] draws at 0xffff0000.
 fn canonical_nans(words: &mut [u32]) {
     for i in 0..words.len() {
         let word = words[i];
-        if word >= 0xffff_0000 {
+        let quieted_as_f32_or_f64 = word | 0x0048_0000;
+        if quieted_as_f32_or_f64 >= 0xffff_0000 {
+            words[i] = quieted_as_f32_or_f64;
             continue;
         }
         let magnitude = word & 0x7fff_ffff;
@@ -3656,10 +3662,32 @@ mod tests {
     fn write_quieted_after_zero(e: &mut Engine, p: Ptr) {
         e.mem.set_u32(p.addr() + 4, 0x7ff0_0000);
     }
+    fn write_negative_signalling_f32(e: &mut Engine, p: Ptr) {
+        e.mem.set_u32(p.addr(), 5);
+        e.mem.set_u32(p.addr() + 4, 0xffbf_1234);
+    }
+    fn write_negative_quieted_f32(e: &mut Engine, p: Ptr) {
+        e.mem.set_u32(p.addr(), 5);
+        e.mem.set_u32(p.addr() + 4, x87_quiet_bits(0xffbf_1234));
+    }
+    fn write_negative_signalling_f64(e: &mut Engine, p: Ptr) {
+        e.mem.set_u32(p.addr() + 4, 0xfff7_0000);
+    }
+    fn write_negative_quieted_f64(e: &mut Engine, p: Ptr) {
+        e.mem.set_u32(p.addr() + 4, 0xfff7_0000 | 0x0008_0000);
+    }
+    fn call_negative_signalling_f32(e: &mut Engine, _: Ptr) {
+        e.call(CALLEE, &[5, 0xffbf_1234]);
+    }
+    fn call_negative_quieted_f32(e: &mut Engine, _: Ptr) {
+        e.call(CALLEE, &[5, x87_quiet_bits(0xffbf_1234)]);
+    }
 
     /// A signalling `f32` NaN that one side copies and the other quiets (0x7fb00000, 0x7ff00000) is
     /// the same NaN under `allow_nan_payloads`, whatever the word below it holds: both sides read it
-    /// alike, so the word below is handled alike.
+    /// alike, so the word below is handled alike. So is a negative one the x87 quiets into a small
+    /// negative integer (0xffbf1234 into 0xffff1234, an `f64`'s 0xfff70000 into 0xffff0000), in
+    /// memory and in a call's words.
     #[test]
     fn a_quieted_nan_is_read_alike_on_both_sides() {
         let same = |a: (u32, AbiFn), b: (u32, AbiFn)| {
@@ -3672,6 +3700,19 @@ mod tests {
         assert!(same(
             crate::entry!(0x0040_2000, write_signalling_after_zero(Ptr)),
             crate::entry!(0x0040_2000, write_quieted_after_zero(Ptr))
+        ));
+        assert_eq!(x87_quiet_bits(0xffbf_1234), 0xffff_1234);
+        assert!(same(
+            crate::entry!(0x0040_2000, write_negative_signalling_f32(Ptr)),
+            crate::entry!(0x0040_2000, write_negative_quieted_f32(Ptr))
+        ));
+        assert!(same(
+            crate::entry!(0x0040_2000, write_negative_signalling_f64(Ptr)),
+            crate::entry!(0x0040_2000, write_negative_quieted_f64(Ptr))
+        ));
+        assert!(same(
+            crate::entry!(0x0040_2000, call_negative_signalling_f32(Ptr)),
+            crate::entry!(0x0040_2000, call_negative_quieted_f32(Ptr))
         ));
     }
 
@@ -3852,10 +3893,23 @@ mod tests {
     fn memory_minus_two(e: &mut Engine, p: u32) {
         memory_pair(e, p, 0, 0xffff_fffe);
     }
+    fn memory_lowest_integer(e: &mut Engine, p: u32) {
+        memory_pair(e, p, 3, 0xffff_0000);
+    }
+    fn memory_lowest_integer_after_two(e: &mut Engine, p: u32) {
+        memory_pair(e, p, 2, 0xffff_0000);
+    }
+    fn memory_highest_nan(e: &mut Engine, p: u32) {
+        memory_pair(e, p, 3, 0xfffe_ffff);
+    }
+    fn memory_highest_nan_after_two(e: &mut Engine, p: u32) {
+        memory_pair(e, p, 2, 0xfffe_ffff);
+    }
 
     /// A small negative integer is no NaN under `allow_nan_payloads`, behind a stack word, as a
     /// call's word and in memory: it stays as it is and the word below it still compares, so
-    /// (3, -1) and (2, -1) differ, and so do -1 and -2.
+    /// (3, -1) and (2, -1) differ, and so do -1 and -2. The line is at 0xffff0000: (3, 0xffff0000)
+    /// and (2, 0xffff0000) differ, while 0xfffeffff is still an `f64` NaN that hides the word below.
     #[test]
     fn nan_payloads_keep_small_negative_integers() {
         let calling = |typed: (u32, AbiFn), translation: (u32, AbiFn)| {
@@ -3904,9 +3958,18 @@ mod tests {
                 crate::entry!(0x0040_2000, memory_minus_two(u32)),
                 crate::entry!(0x0040_2000, memory_minus_one(u32)),
             ),
+            writing(
+                crate::entry!(0x0040_2000, memory_lowest_integer(u32)),
+                crate::entry!(0x0040_2000, memory_lowest_integer_after_two(u32)),
+            ),
         ] {
             assert!(!report.is_same(), "{report}");
         }
+        let report = writing(
+            crate::entry!(0x0040_2000, memory_highest_nan(u32)),
+            crate::entry!(0x0040_2000, memory_highest_nan_after_two(u32)),
+        );
+        assert!(report.is_same(), "{report}");
     }
 
     fn nothing(_: &mut Engine) {}
@@ -4054,8 +4117,21 @@ mod tests {
 
     // ---- What the second review asked ----------------------------------------------------
 
+    fn calls_from(e: &mut Engine, late: u32) {
+        for i in 0..1500 {
+            e.call(CALLEE, &[if i < 1100 { i } else { late }]);
+        }
+    }
+    fn calls_late_one(e: &mut Engine) {
+        calls_from(e, 1);
+    }
+    fn calls_late_two(e: &mut Engine) {
+        calls_from(e, 2);
+    }
+
     /// `expect_stops` covers the inputs it states: a bad pointer outside them still fails, and an
-    /// input it states has to stop.
+    /// input it states has to stop. A spent call budget is no stop of the guest's: the calls past it
+    /// went uncompared, so it fails on every input.
     #[test]
     fn expect_stops_covers_only_the_inputs_it_states() {
         let diff = |inputs: &'static [u32]| {
@@ -4088,6 +4164,22 @@ mod tests {
             })
             .run();
         assert_eq!(report.first[0].what, Found::ExpectedStop, "{report}");
+        // Both sides spend the budget before call 1101, where they part.
+        let report = Diff::new(crate::entry!(0x0040_2000, calls_late_one()))
+            .translation(crate::entry!(0x0040_2000, calls_late_two()).1)
+            .control_words(&[OTHER_THREADS])
+            .expect_stops(|_| true)
+            .max_calls(1000)
+            .setup(|e, _| {
+                e.register(CALLEE, |_, _| Ret::default());
+                vec![]
+            })
+            .run();
+        assert_eq!(report.found, 1, "{report}");
+        assert!(
+            matches!(&report.first[0].what, Found::StoppedAlike { message } if message.starts_with("call budget spent")),
+            "{report}"
+        );
     }
 
     #[test]
