@@ -173,7 +173,7 @@ pub fn fn_006bede0(e: &mut Engine, this: Ptr, a: Ptr, b: Ptr, c: Ptr) -> bool {
             frame + 0x1c,
             factor,
         );
-        fn_006bf220(e, this, Ptr::new(frame + 0x1c))
+        e.call(0x006b_f220, &args![this, frame + 0x1c]).bool()
     })
 }
 
@@ -210,7 +210,7 @@ pub fn fn_006beea0(e: &mut Engine, this: Ptr, a: Ptr, b: Ptr) -> bool {
                 .u32();
             let half = constant(e, ONE_HALF);
             e.call(POINT_SCALE, &args![sum, frame + 0x2c, half]);
-            if !fn_006bf220(e, this, Ptr::new(frame + 0x2c)) {
+            if !e.call(0x006b_f220, &args![this, frame + 0x2c]).bool() {
                 return false;
             }
         }
@@ -292,7 +292,7 @@ pub fn fn_006bf1d0(e: &mut Engine, this: Ptr, record: Ptr) -> bool {
         return true;
     }
     let point = vertex_point(e, this, record);
-    fn_006bf220(e, this, Ptr::new(point))
+    e.call(0x006b_f220, &args![this, point]).bool()
 }
 
 // Translated from 006bf220 (decompiled, FalloutNV.exe 1.4.0.525)

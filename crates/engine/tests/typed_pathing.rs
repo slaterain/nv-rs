@@ -15,15 +15,16 @@ use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
 use engine_core::typed::{MAIN_THREAD, OTHER_THREADS};
+use engine_fallout_pathfinding::units::fallout_shared_pathfinding::navmesh_util;
 use engine_typed::pathing::{
     self, area_point_test, array_destructors, avoid_node, builder_accessors, builder_nodes,
     builder_run, cover_request, location, los, los_grid, los_map, los_request, manager_events,
-    manager_messages, manager_result, manager_state, max_cost, mesh_util, navmesh, navmesh_misc,
-    navmesh_records, ni_pointer_map, obstacle, obstacle_data, obstacle_listener_ctors,
-    obstacle_listeners, obstacle_manager, obstacle_ops, path_arrays, path_holders, pathfind,
-    pathfind_accessors, point, portal_edge_swap, pov, pov_arrays, pov_search, pov_search_misc,
-    request, scrap_records, search, search_variants, smoother_arrays, smoother_pov, task_messages,
-    triangle,
+    manager_messages, manager_result, manager_state, max_cost, mesh_util, navmesh, navmesh_arrays,
+    navmesh_bounds, navmesh_misc, navmesh_records, ni_pointer_map, obstacle, obstacle_data,
+    obstacle_geometry, obstacle_listener_ctors, obstacle_listeners, obstacle_manager, obstacle_ops,
+    path_arrays, path_holders, pathfind, pathfind_accessors, point, portal_edge_swap, pov,
+    pov_arrays, pov_search, pov_search_misc, request, scrap_records, search, search_variants,
+    smoother_arrays, smoother_pov, task_messages, triangle,
 };
 use std::cell::Cell;
 
@@ -5773,7 +5774,9 @@ fn los_request_stubs(e: &mut Engine) {
         0x0049_f1c0,
         0x0049_f1f0,
         0x0069_cfe0,
-        0x0069_cea0,
+        0x0049_f8f0,
+        0x006d_c590,
+        0x0072_ba80,
         0x0086_5e50,
         0x0086_5f60,
         0x0086_4980,
@@ -5926,8 +5929,10 @@ fn los_request_load_game() {
     Diff::new(entry!(0x006e_5c00, los_request::load_game(Ptr<_>, Ptr)))
         .family(&pathing::PATHING)
         .family(&leaf::LEAVES)
+        .goes_by_address(&[0x0084_54f0])
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, case| {
+            stand_ins(e);
             los_request_stubs(e);
             let data = e.mem.alloc(0xc * 3);
             let this = los_request(e, data, 0);
@@ -6468,12 +6473,6 @@ fn grid_stubs(e: &mut Engine) {
         log(e, 0x54f0, a[0]);
         log(e, 0x54f1, a[1]);
         ret(0)
-    });
-    e.register(0x0069_b940, |e, a| {
-        log(e, 0xb940, a[0]);
-        log(e, 0xb941, a[1]);
-        log(e, 0xb942, a[2]);
-        ret(a[0])
     });
 }
 
@@ -12334,4 +12333,1213 @@ fn av_object_queue_base_scalar_delete() {
     .queue_delete(0x006e_c480)
     .run()
     .assert_same();
+}
+
+// ---- The navmesh's small arrays, NavMeshBounds and the obstacle cutter's geometry ----
+
+/// The flags the save stand-in and the point test answer.
+const SAVE_SWAPS: u32 = LOG + 0x2f00;
+const POINT_PASSES: u32 = LOG + 0x2f08;
+/// The bounds arrays' allocate slot: 16 bytes an element.
+const BOUNDS_ALLOCATE: u32 = VT_FN + 0x100;
+
+const FIVE: u32 = 0x40a0_0000;
+
+/// Stand-ins that log their first four words and answer 0.
+fn logged(e: &mut Engine, callees: &[u32]) {
+    for &at in callees {
+        e.register_double(at, move |e, a| {
+            for w in a.iter().take(4) {
+                log(e, at, *w);
+            }
+            ret(0)
+        });
+    }
+}
+
+/// An array header at `at` whose allocate slot is [`BOUNDS_ALLOCATE`] and free slot logs.
+fn bounds_array(e: &mut Engine, at: u32, data: u32, size: u32, capacity: u32) {
+    let vt = e.mem.alloc(0x10);
+    e.mem.set_u32(vt + 4, BOUNDS_ALLOCATE);
+    e.mem.set_u32(vt + 8, VT_FN + 8);
+    for (offset, word) in [(0, vt), (4, data), (8, size), (0xc, capacity)] {
+        e.mem.set_u32(at + offset, word);
+    }
+}
+
+/// The callees outside the family: logged element and array helpers, a copying `memcpy` and
+/// `memcpy_s`, byte swaps in place, the swap flags, an edge point that is the edge's start, a
+/// placement `new` that answers null at every other slot, the point and crossing tests and the
+/// list's element.
+fn bounds_stubs(e: &mut Engine) {
+    stand_ins(e);
+    e.map(0x0104_e000, 0x1000);
+    e.map(0x011f_4000, 0x1000);
+    e.mem.set_u64(0x0104_ed58, 180.0f64.to_bits());
+    point_at(e, 0x011f_426c, [0, 0x8000_0000, 0]);
+    for slot in (0..0x20).step_by(4) {
+        e.mem.set_u32(0x0106_b28c + slot, VT_FN + slot);
+    }
+    e.map(0x0106_c000, 0x1000);
+    for (a, v) in [
+        (0x0106_c2dc, 0x3eaa_aa3b),
+        (0x0106_c2e0, 0x3eaa_aaab),
+        (0x0101_6248, HALF),
+        (0x0101_e704, 0x4300_0000),
+    ] {
+        e.mem.set_u32(a, v);
+    }
+    logged(
+        e,
+        &[
+            0x0049_f1c0,
+            0x0049_f1f0,
+            0x0069_d140,
+            0x005e_fc90,
+            0x0069_d0f0,
+            0x0072_ba80,
+            0x006d_c590,
+            0x0049_f8f0,
+            0x0069_cfe0,
+            0x0040_1030,
+            0x0086_8790,
+            0x006e_1280,
+            0x0062_40d0,
+            0x0069_67f0,
+        ],
+    );
+    e.register(BOUNDS_ALLOCATE, |e, a| {
+        log(e, BOUNDS_ALLOCATE, a[1]);
+        ret(e.mem.alloc(a[1].max(1) * 16))
+    });
+    e.register(0x0040_1000, |e, a| {
+        log(e, 0x0040_1000, a[0]);
+        ret(e.mem.alloc(a[0].max(4)))
+    });
+    e.register(0x0040_1460, |e, a| {
+        for i in 0..a[2] {
+            let b = e.mem.u8(a[1] + i);
+            e.mem.set_u8(a[0] + i, b);
+        }
+        ret(a[0])
+    });
+    e.register(0x004b_7580, |e, a| {
+        for i in 0..a[3] {
+            let b = e.mem.u8(a[2] + i);
+            e.mem.set_u8(a[0] + i, b);
+        }
+        ret(0)
+    });
+    e.register(0x0040_1080, |e, a| {
+        let w = e.mem.u32(a[0]).swap_bytes();
+        e.mem.set_u32(a[0], w);
+        ret(0)
+    });
+    e.register(0x0040_7a90, |e, a| {
+        let w = e.mem.u16(a[0]).swap_bytes();
+        e.mem.set_u16(a[0], w);
+        ret(0)
+    });
+    e.register(0x0040_1500, |e, _| ret(e.mem.u32(SAVE_SWAPS)));
+    e.register(0x0040_1680, |e, a| ret(u32::from(e.mem.u8(a[0] + 0x299))));
+    e.register(0x006b_9c20, |e, a| {
+        for i in 0..3 {
+            let w = e.mem.u32(a[2] + 4 * i);
+            e.mem.set_u32(a[0] + 4 * i, w);
+        }
+        log(e, 0x006b_9c20, a[1]);
+        ret(a[0])
+    });
+    e.register(0x006e_6da0, |e, a| {
+        log(e, 0x006e_6da0, a[1]);
+        ret(if (a[1] / 0xc) % 2 == 1 { 0 } else { a[1] })
+    });
+    e.register(0x006c_3570, |e, a| {
+        log(e, 0x006c_3570, a[0]);
+        ret(e.mem.u32(POINT_PASSES))
+    });
+    e.register(0x005e_eda0, |e, a| ret(e.mem.u32(a[0] + 4) + 2 * a[1]));
+    interlocked_imports(e);
+}
+
+/// The bounds' vertices: a square of side 5 at height 0 in two triangles.
+const BOUNDS_VERTICES: [[u32; 3]; 4] = [[0, 0, 0], [FIVE, 0, 0], [0, FIVE, 0], [FIVE, FIVE, 0]];
+const BOUNDS_TRIANGLES: [[u16; 3]; 2] = [[0, 1, 2], [1, 3, 2]];
+
+/// Bounds from `min` to `max`, with the square's triangles or none.
+fn bounds_at(e: &mut Engine, min: [u32; 3], max: [u32; 3], with_vertices: bool) -> u32 {
+    let b = e.mem.alloc(0x38);
+    point_at(e, b, min);
+    point_at(e, b + 0xc, max);
+    let n = if with_vertices { 4 } else { 0 };
+    let vertices = e.mem.alloc(0x30);
+    for (i, v) in BOUNDS_VERTICES.iter().enumerate() {
+        point_at(e, vertices + 0xc * i as u32, *v);
+    }
+    let triangles = e.mem.alloc(0xc);
+    for (i, t) in BOUNDS_TRIANGLES.iter().flatten().enumerate() {
+        e.mem.set_u16(triangles + 2 * i as u32, *t);
+    }
+    bounds_array(e, b + 0x28, vertices, n, 4);
+    bounds_array(e, b + 0x18, triangles, n / 2, 2);
+    b
+}
+
+/// The positions the fixed bounds cases try: on the first triangle, on the second, in the box off
+/// the triangles, out of the box below and above in x, in y, and below and above in z.
+const BOUNDS_POSITIONS: [[u32; 3]; 9] = [
+    [ONE, ONE, 0],
+    [FOUR, FOUR, 0],
+    [0x4110_0000, 0x4110_0000, 0],
+    [MINUS_ONE, ONE, 0],
+    [0x4130_0000, ONE, 0],
+    [ONE, MINUS_ONE, 0],
+    [ONE, 0x4130_0000, 0],
+    [ONE, ONE, 0xc335_0000],
+    [ONE, ONE, 0x4339_0000],
+];
+
+/// The fixed bounds: the box from (0, 0, 0) to (10, 10, 4) and position `position` of
+/// [`BOUNDS_POSITIONS`].
+fn fixed_bounds(e: &mut Engine, position: u32, with_vertices: bool) -> (u32, u32) {
+    bounds_stubs(e);
+    let b = bounds_at(e, [0, 0, 0], [TEN, TEN, FOUR], with_vertices);
+    let p = point(e, BOUNDS_POSITIONS[position as usize]);
+    (b, p)
+}
+
+/// The swept bounds: the box from (-1, -1, case 3) to (10, 10, case 4) and the position (cases 0 to
+/// 2); vertices unless word 5 is 0.
+fn swept_bounds(e: &mut Engine, case: &Case) -> (u32, u32) {
+    bounds_stubs(e);
+    let b = bounds_at(
+        e,
+        [MINUS_ONE, MINUS_ONE, bits(case, 3)],
+        [TEN, TEN, bits(case, 4)],
+        case.word(5) != 0,
+    );
+    (b, case_point(e, case, 0))
+}
+
+const BOUNDS_SWEEP: [Input; 6] = [
+    Input::F32,
+    Input::F32Swept(ONE),
+    Input::F32Swept(MINUS_ONE),
+    Input::F32Swept(MINUS_ONE),
+    Input::F32Swept(TEN),
+    Input::Flag,
+];
+
+const BOUNDS_FIXED: [Input; 2] = [Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8]), Input::Flag];
+
+/// The families the bounds, the arrays and the cutter reach beyond [`Common::common`]'s.
+trait Reached {
+    fn reached(self) -> Diff;
+}
+
+impl Reached for Diff {
+    fn reached(self) -> Diff {
+        self.goes_by_address(&[
+            0x0070_37c0,
+            0x0084_54f0,
+            0x0045_bb20,
+            0x0045_2dc0,
+            0x0042_fa20,
+            0x0042_fa40,
+            0x0042_ff30,
+            0x0042_f8a0,
+            0x0042_f9c0,
+        ])
+        .family(&engine_typed::scene::SCENE)
+    }
+}
+
+#[test]
+fn door_entry_new() {
+    Diff::new(entry!(0x0069_b920, navmesh_arrays::door_entry_new(Ptr) -> Ptr))
+        .common()
+        .setup(|e, _| {
+            bounds_stubs(e);
+            vec![e.mem.alloc(0x10)]
+        })
+        .run()
+        .assert_same();
+}
+
+fn array_init_args(e: &mut Engine, case: &Case) -> Vec<u32> {
+    bounds_stubs(e);
+    let a = array(e, 0xdead_0000, 7, 9);
+    vec![a, case.word(0), case.word(1)]
+}
+
+#[test]
+fn byte_array_init() {
+    Diff::new(entry!(
+        0x0069_b940,
+        navmesh_arrays::byte_array_init(Ptr<_>, u32, u32)
+    ))
+    .common()
+    .inputs(&[Input::Of(&[0, 1, 4]), Input::Of(&[0, 2, 5])])
+    .setup(array_init_args)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn entry_array_init() {
+    Diff::new(entry!(
+        0x0069_ba70,
+        navmesh_arrays::entry_array_init(Ptr<_>, u32, u32)
+    ))
+    .common()
+    .inputs(&[Input::Of(&[0, 1, 4]), Input::Of(&[0, 2, 5])])
+    .setup(array_init_args)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn construct_entries() {
+    Diff::new(entry!(
+        0x0069_b9d0,
+        navmesh_arrays::construct_entries(Ptr, u32, u32)
+    ))
+    .common()
+    .inputs(&[Input::Of(&[0, 1, 4])])
+    .setup(|e, case| {
+        bounds_stubs(e);
+        vec![0, e.mem.alloc(0x30), case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// A navmesh pointer array holding `size` of three counted navmeshes (each with 5 references at
+/// +0x20) in `capacity` slots; and a pointer: navmesh `which`, one not held (3), or null (4).
+fn pointer_array(e: &mut Engine, size: u32, capacity: u32, which: u32) -> (u32, u32) {
+    bounds_stubs(e);
+    let mut meshes = Vec::new();
+    for _ in 0..4 {
+        let vt = vtable(e);
+        let m = e.mem.alloc(0x40);
+        e.mem.set_u32(m, vt);
+        e.mem.set_u32(m + 0x20, 5);
+        meshes.push(m);
+    }
+    let data = e.mem.alloc(4 * capacity.max(3));
+    for (i, m) in meshes.iter().take(3).enumerate() {
+        e.mem.set_u32(data + 4 * i as u32, *m);
+    }
+    let a = array(e, data, size, capacity);
+    let pointer = meshes.get(which as usize).copied().unwrap_or(0);
+    (a, pointer)
+}
+
+#[test]
+fn navmesh_array_find() {
+    Diff::new(entry!(
+        0x0069_bb90,
+        navmesh_arrays::find(Ptr<_>, u32) -> u32
+    ))
+    .common()
+    .reached()
+    .inputs(&[Input::Of(&[0, 3]), Input::Of(&[0, 1, 2, 3, 4])])
+    .setup(|e, case| {
+        let (a, p) = pointer_array(e, case.word(0), 4, case.word(1));
+        vec![a, p]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn navmesh_array_remove() {
+    Diff::new(entry!(0x0069_bb00, navmesh_arrays::remove(Ptr<_>, u32)))
+        .common()
+        .reached()
+        .inputs(&[Input::Of(&[0, 3]), Input::Of(&[0, 2, 3, 4])])
+        .setup(|e, case| {
+            let (a, p) = pointer_array(e, case.word(0), 4, case.word(1));
+            vec![a, p]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn navmesh_array_remove_at() {
+    Diff::new(entry!(0x0069_bc50, navmesh_arrays::remove_at(Ptr<_>, u32)))
+        .common()
+        .reached()
+        .inputs(&[Input::Of(&[0, 1, 2]), Input::Of(&[3, 16])])
+        .setup(|e, case| {
+            let (a, _) = pointer_array(e, 3, case.word(1), 0);
+            vec![a, case.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn navmesh_array_clear() {
+    Diff::new(entry!(0x0069_bca0, navmesh_arrays::clear(Ptr<_>)))
+        .common()
+        .reached()
+        .inputs(&[Input::Of(&[0, 3])])
+        .setup(|e, case| {
+            let (a, _) = pointer_array(e, case.word(0), 4, 0);
+            vec![a]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn bounds_new() {
+    Diff::new(entry!(0x0069_bcf0, navmesh_bounds::new(Ptr<_>) -> Ptr<_>))
+        .common()
+        .reached()
+        .setup(|e, _| {
+            bounds_stubs(e);
+            vec![e.mem.alloc(0x38)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn bounds_destroy() {
+    Diff::new(entry!(0x0069_bda0, navmesh_bounds::destroy(Ptr<_>)))
+        .common()
+        .reached()
+        .setup(|e, _| {
+            bounds_stubs(e);
+            vec![bounds_at(e, [0, 0, 0], [TEN, TEN, FOUR], true)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn bounds_reset() {
+    Diff::new(entry!(0x0069_be00, navmesh_bounds::reset(Ptr<_>)))
+        .common()
+        .reached()
+        .inputs(&[Input::Flag])
+        .setup(|e, case| {
+            bounds_stubs(e);
+            vec![bounds_at(e, [0, 0, 0], [TEN, TEN, FOUR], case.word(0) != 0)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn bounds_contains() {
+    for base in BY_THREAD {
+        Diff::new(entry!(
+            0x0069_bea0,
+            navmesh_bounds::contains(Ptr<_>, Ptr<_>) -> bool
+        ))
+        .common()
+        .reached()
+        .by(base)
+        .plain(0x0069_bea0)
+        .inputs(&BOUNDS_SWEEP)
+        .max_cases(128)
+        .float_sweep(FLOAT_SWEEP)
+        .setup(|e, case| {
+            let (b, p) = swept_bounds(e, case);
+            vec![b, p]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+#[test]
+fn bounds_contains_fixed() {
+    for base in ROUNDING_BY_THREAD {
+        Diff::new(entry!(
+            0x0069_bea0,
+            navmesh_bounds::contains(Ptr<_>, Ptr<_>) -> bool
+        ))
+        .common()
+        .reached()
+        .by(base)
+        .plain(0x0069_bea0)
+        .inputs(&BOUNDS_FIXED)
+        .setup(|e, case| {
+            let (b, p) = fixed_bounds(e, case.word(0), case.word(1) != 0);
+            vec![b, p]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+#[test]
+fn bounds_offset() {
+    for base in BY_THREAD {
+        Diff::new(entry!(
+            0x0069_c070,
+            navmesh_bounds::offset(Ptr<_>, Ptr<_>, Ptr<_>) -> Ptr<_>
+        ))
+        .common()
+        .reached()
+        .by(base)
+        .plain(0x0069_c070)
+        .inputs(&BOUNDS_SWEEP)
+        .max_cases(128)
+        .float_sweep(FLOAT_SWEEP)
+        .setup(|e, case| {
+            let (b, p) = swept_bounds(e, case);
+            vec![b, e.mem.alloc(0xc), p]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+#[test]
+fn bounds_offset_fixed() {
+    for base in ROUNDING_BY_THREAD {
+        Diff::new(entry!(
+            0x0069_c070,
+            navmesh_bounds::offset(Ptr<_>, Ptr<_>, Ptr<_>) -> Ptr<_>
+        ))
+        .common()
+        .reached()
+        .by(base)
+        .plain(0x0069_c070)
+        .inputs(&BOUNDS_FIXED)
+        .setup(|e, case| {
+            let (b, p) = fixed_bounds(e, case.word(0), case.word(1) != 0);
+            vec![b, e.mem.alloc(0xc), p]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+/// The z margins' cases, `[min.z, max.z, z]`: `1 + 2^-23 - 180` rounds to -179 at a float's
+/// precision only, as `1 - 2^-24 + 180` rounds to 181; the position on that bound, then one float
+/// past it.
+const BOUNDS_MARGINS: [[u32; 3]; 4] = [
+    [0x3f80_0001, FOUR, 0xc333_0000],
+    [0x3f80_0001, FOUR, 0xc333_0001],
+    [0, 0x3f7f_ffff, 0x4335_0000],
+    [0, 0x3f7f_ffff, 0x4335_0001],
+];
+
+#[test]
+fn bounds_contains_at_the_margins() {
+    for base in ROUNDING_BY_THREAD {
+        Diff::new(entry!(
+            0x0069_bea0,
+            navmesh_bounds::contains(Ptr<_>, Ptr<_>) -> bool
+        ))
+        .common()
+        .reached()
+        .by(base)
+        .plain(0x0069_bea0)
+        .inputs(&[Input::Of(&[0, 1, 2, 3])])
+        .setup(|e, case| {
+            bounds_stubs(e);
+            let [low, high, z] = BOUNDS_MARGINS[case.word(0) as usize];
+            let b = bounds_at(e, [0, 0, low], [TEN, TEN, high], false);
+            vec![b, point(e, [ONE, ONE, z])]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+#[test]
+fn bounds_offset_over_its_position() {
+    for base in ROUNDING_BY_THREAD {
+        Diff::new(entry!(
+            0x0069_c070,
+            navmesh_bounds::offset(Ptr<_>, Ptr<_>, Ptr<_>) -> Ptr<_>
+        ))
+        .common()
+        .reached()
+        .by(base)
+        .plain(0x0069_c070)
+        .inputs(&[Input::Of(&[3, 4, 5, 6, 7, 8]), Input::Of(&[4, 8])])
+        .setup(|e, case| {
+            bounds_stubs(e);
+            let b = bounds_at(e, [0, 0, 0], [TEN, TEN, FOUR], false);
+            let p = e.mem.alloc(0x14);
+            point_at(e, p, BOUNDS_POSITIONS[case.word(0) as usize]);
+            vec![b, p + case.word(1), p]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+#[test]
+fn bounds_save_size() {
+    Diff::new(entry!(
+        0x0069_c460,
+        navmesh_bounds::save_size(Ptr<_>) -> u32
+    ))
+    .common()
+    .inputs(&[Input::Flag])
+    .setup(|e, case| {
+        bounds_stubs(e);
+        vec![bounds_at(e, [0, 0, 0], [TEN, TEN, FOUR], case.word(0) != 0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn bounds_save() {
+    Diff::new(entry!(0x0069_c4c0, navmesh_bounds::save(Ptr<_>, u32)))
+        .common()
+        .reached()
+        .inputs(&[Input::Flag, Input::Flag])
+        .setup(|e, case| {
+            bounds_stubs(e);
+            e.mem.set_u32(SAVE_SWAPS, case.word(0));
+            let b = bounds_at(e, [ONE, TWO, 0], [TEN, TEN, FOUR], case.word(1) != 0);
+            vec![b, e.mem.alloc(0x80)]
+        })
+        .run()
+        .assert_same();
+}
+
+/// Saved bounds: the box, the counts (4 vertices and 2 triangles, or no vertices) and the square,
+/// each word and half byte-swapped when the stream swaps.
+fn saved_bounds(e: &mut Engine, swaps: bool, with_vertices: bool) -> u32 {
+    let data = e.mem.alloc(0x80);
+    let word = |w: u32| if swaps { w.swap_bytes() } else { w };
+    let half = |h: u16| if swaps { h.swap_bytes() } else { h };
+    let mut at = data;
+    for w in [ONE, TWO, 0, TEN, TEN, FOUR] {
+        e.mem.set_u32(at, word(w));
+        at += 4;
+    }
+    let vertices = if with_vertices { 4u16 } else { 0 };
+    e.mem.set_u16(at, half(vertices));
+    e.mem.set_u16(at + 2, half(2));
+    at += 4;
+    for v in BOUNDS_VERTICES.iter().flatten() {
+        e.mem.set_u32(at, word(*v));
+        at += 4;
+    }
+    for t in BOUNDS_TRIANGLES.iter().flatten() {
+        e.mem.set_u16(at, half(*t));
+        at += 2;
+    }
+    data
+}
+
+#[test]
+fn bounds_load() {
+    Diff::new(entry!(
+        0x0069_c8f0,
+        navmesh_bounds::load(Ptr<_>, u32, Ptr, u32)
+    ))
+    .common()
+    .reached()
+    .inputs(&[Input::Flag, Input::Flag])
+    .setup(|e, case| {
+        bounds_stubs(e);
+        let swaps = case.word(0) != 0;
+        let b = bounds_at(e, [0, 0, 0], [0, 0, 0], false);
+        let data = saved_bounds(e, swaps, case.word(1) != 0);
+        let stream = e.mem.alloc(0x2a0);
+        e.mem.set_u8(stream + 0x299, u8::from(swaps));
+        vec![b, data, stream, 0x1234]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn bounds_copy() {
+    Diff::new(entry!(0x0069_cc80, navmesh_bounds::copy(Ptr<_>, Ptr<_>)))
+        .common()
+        .reached()
+        .inputs(&[Input::Flag])
+        .setup(|e, case| {
+            bounds_stubs(e);
+            let from = bounds_at(e, [ONE, TWO, 0], [TEN, TEN, FOUR], case.word(0) != 0);
+            let to = bounds_at(e, [0, 0, 0], [0, 0, 0], false);
+            vec![from, to]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn bounds_triangle_at() {
+    Diff::new(entry!(
+        0x0069_ccf0,
+        navmesh_bounds::triangle_at(Ptr<_>, u32) -> u32
+    ))
+    .common()
+    .inputs(&[Input::Of(&[0, 1, 5, 0x8000_0000])])
+    .setup(|e, case| {
+        let a = array(e, 0x0012_3450, 2, 2);
+        vec![a, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn bounds_triangle_array_new() {
+    Diff::new(entry!(
+        0x0069_cd10,
+        navmesh_bounds::triangle_array_new(Ptr<_>) -> Ptr<_>
+    ))
+    .common()
+    .setup(|e, _| {
+        bounds_stubs(e);
+        vec![e.mem.alloc(0x10)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn bounds_triangle_array_drop() {
+    Diff::new(entry!(
+        0x0069_cd40,
+        navmesh_bounds::triangle_array_drop(Ptr<_>)
+    ))
+    .common()
+    .reached()
+    .inputs(&[Input::Flag])
+    .setup(|e, case| {
+        bounds_stubs(e);
+        let a = e.mem.alloc(0x10);
+        let data = if case.word(0) != 0 {
+            e.mem.alloc(0xc)
+        } else {
+            0
+        };
+        bounds_array(e, a, data, 2, 2);
+        vec![a]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The `SetSize` cases: the count, whether to shrink, and the array's size and capacity before
+/// (empty, half full, full, sparse).
+const SET_SIZE_INPUTS: [Input; 3] = [
+    Input::Of(&[0, 1, 3, 4, 6]),
+    Input::Flag,
+    Input::Of(&[0, 1, 2, 3]),
+];
+
+fn set_size_args(e: &mut Engine, case: &Case) -> Vec<u32> {
+    bounds_stubs(e);
+    let (size, capacity) = [(0, 0), (2, 4), (4, 4), (3, 16)][case.word(2) as usize];
+    let a = e.mem.alloc(0x10);
+    let data = if capacity == 0 {
+        0
+    } else {
+        e.mem.alloc(16 * capacity)
+    };
+    bounds_array(e, a, data, size, capacity);
+    vec![a, case.word(0), case.word(1)]
+}
+
+#[test]
+fn bounds_triangle_array_set_size() {
+    Diff::new(entry!(
+        0x0069_cd60,
+        navmesh_bounds::triangle_array_set_size(Ptr<_>, u32, u8)
+    ))
+    .common()
+    .reached()
+    .inputs(&SET_SIZE_INPUTS)
+    .setup(set_size_args)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn bounds_vertex_array_set_size() {
+    Diff::new(entry!(
+        0x0069_cea0,
+        navmesh_bounds::vertex_array_set_size(Ptr<_>, u32, u8)
+    ))
+    .common()
+    .reached()
+    .inputs(&SET_SIZE_INPUTS)
+    .setup(set_size_args)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn bounds_triangle_array_copy() {
+    Diff::new(entry!(
+        0x0069_d050,
+        navmesh_bounds::triangle_array_copy(Ptr<_>, Ptr<_>)
+    ))
+    .common()
+    .reached()
+    .inputs(&[Input::Of(&[0, 1, 2])])
+    .setup(|e, case| {
+        bounds_stubs(e);
+        let from = bounds_at(e, [0, 0, 0], [0, 0, 0], true) + 0x18;
+        e.mem.set_u32(from + 8, case.word(0));
+        let to = e.mem.alloc(0x10);
+        let data = e.mem.alloc(0x20);
+        bounds_array(e, to, data, 0, 2);
+        vec![from, to]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn obstacle_edge_has_room() {
+    Diff::new(entry!(0x006b_e0c0, obstacle_geometry::edge_has_room(Ptr) -> bool))
+        .common()
+        .inputs(&[
+            Input::Of(&[0, 0xffff]),
+            Input::Of(&[0, 0xffff]),
+            Input::Of(&[0, 1, 2, 3, 4, 5]),
+        ])
+        .setup(|e, case| {
+            let r = e.mem.alloc(0x14);
+            e.mem.set_u16(r + 8, case.word(0) as u16);
+            e.mem.set_u16(r + 0xa, case.word(1) as u16);
+            e.mem.set_u32(r + 0x10, case.word(2));
+            vec![r]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn obstacle_set_three() {
+    Diff::new(entry!(
+        0x006b_e630,
+        obstacle_geometry::set_three(Ptr, u16, u16, u16)
+    ))
+    .common()
+    .inputs(&[Input::Word, Input::Of(&[0, 0x1_8001]), Input::Of(&[7])])
+    .setup(|e, case| vec![e.mem.alloc(8), case.word(0), case.word(1), case.word(2)])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn obstacle_hand_range() {
+    Diff::new(entry!(0x006b_ebd0, obstacle_geometry::hand_range(Ptr)))
+        .common()
+        .inputs(&[Input::Of(&[0, 1, 3]), Input::Of(&[0, 0x0001_0005])])
+        .setup(|e, case| {
+            bounds_stubs(e);
+            let record = e.mem.alloc(0x20);
+            e.mem.set_u32(record + 0x18, case.word(1));
+            e.mem.set_u32(record + 0x1c, case.word(0));
+            let this = e.mem.alloc(0xc);
+            e.mem.set_u32(this, 0x0042_0000);
+            e.mem.set_u32(this + 8, record);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+/// An obstacle cutter and its vertex records.
+struct Cutter {
+    this: u32,
+    records: [u32; 5],
+}
+
+/// A cutter on a mesh of five vertices: a right triangle of side 10 (0, 1, 2), vertex 3 (`fourth`)
+/// and (20, 20, 0), the mesh's triangles (0, 1, 2) and (1, 4, 2); a vertex record for each (`flags` at +2, +3, +4 and +6 of record `flagged`),
+/// the edges (0, 1), (2, 3) and (1, 4), and the triangle list `listed`. The triangle test `00697730`
+/// is its translation again over [`stand_ins`]' stand-in, and the crossing test `006ba010` the
+/// registered translation.
+fn cutter(
+    e: &mut Engine,
+    fourth: [u32; 3],
+    flagged: usize,
+    flags: [u8; 4],
+    listed: &[u16],
+) -> Cutter {
+    bounds_stubs(e);
+    let (addr, triangle_test) = entry!(
+        0x0069_7730,
+        navmesh_util::fn_00697730(Ptr<_>, u16, Ptr, Ptr, f32, f32) -> bool
+    );
+    e.register(addr, triangle_test);
+    let info = e.mem.alloc(0x58);
+    let mesh = mesh(
+        e,
+        &[
+            [0.0, 0.0, 0.0],
+            [10.0, 0.0, 0.0],
+            [0.0, 10.0, 0.0],
+            [0.0; 3],
+            [20.0, 20.0, 0.0],
+        ],
+        &[([0, 1, 2], [0xffff; 3], 0), ([1, 4, 2], [0xffff; 3], 0)],
+        &[],
+        info,
+    );
+    let vertices = e.mem.u32(mesh + 0x2c);
+    point_at(e, vertices + 0x24, fourth);
+    let records = [0u16, 1, 2, 3, 4].map(|v| {
+        let r = e.mem.alloc(8);
+        e.mem.set_u16(r, v);
+        r
+    });
+    for (offset, flag) in [2u32, 3, 4, 6].into_iter().zip(flags) {
+        e.mem.set_u8(records[flagged] + offset, flag);
+    }
+    let record_words = e.mem.alloc(0x14);
+    for (i, r) in records.iter().enumerate() {
+        e.mem.set_u32(record_words + 4 * i as u32, *r);
+    }
+    let edges = e.mem.alloc(0xc);
+    for (i, (a, b)) in [(0, 1), (2, 3), (1, 4)].into_iter().enumerate() {
+        let edge = e.mem.alloc(8);
+        e.mem.set_u32(edge, records[a]);
+        e.mem.set_u32(edge + 4, records[b]);
+        e.mem.set_u32(edges + 4 * i as u32, edge);
+    }
+    let list = e.mem.alloc(2 * listed.len().max(1) as u32);
+    for (i, t) in listed.iter().enumerate() {
+        e.mem.set_u16(list + 2 * i as u32, *t);
+    }
+    let n = listed.len() as u32;
+    let holder = e.mem.alloc(0x30);
+    bounds_array(e, holder + 0x20, list, n, n);
+    let this = e.mem.alloc(0x40);
+    e.mem.set_u32(this, mesh);
+    e.mem.set_u32(this + 8, holder);
+    bounds_array(e, this + 0x1c, record_words, 5, 5);
+    bounds_array(e, this + 0x30, edges, 3, 3);
+    Cutter { this, records }
+}
+
+/// The triangle lists the cutter cases try: none, the second triangle, then the second and the
+/// first.
+const LISTS: [&[u16]; 3] = [&[], &[1], &[1, 0]];
+
+/// The swept cutter: vertex 3 from cases 0 to 2, the point test's answer (word 3), the triangle
+/// list (word 4), vertex 0's x and y (cases 5 and 6) and vertex 1's z (case 7).
+const CUTTER_SWEEP: [Input; 8] = [
+    Input::F32,
+    Input::F32Swept(TWO),
+    Input::F32Swept(0),
+    Input::Flag,
+    Input::Of(&[0, 1, 2]),
+    Input::F32Swept(0),
+    Input::F32,
+    Input::F32Swept(0),
+];
+
+fn swept_cutter(e: &mut Engine, case: &Case) -> Cutter {
+    let fourth = [bits(case, 0), bits(case, 1), bits(case, 2)];
+    let c = cutter(e, fourth, 0, [0; 4], LISTS[case.word(4) as usize]);
+    e.mem.set_u32(POINT_PASSES, case.word(3));
+    let vertices = e.mem.u32(e.mem.u32(c.this) + 0x2c);
+    point_at(e, vertices, [bits(case, 5), bits(case, 6), 0]);
+    e.mem.set_u32(vertices + 0x14, bits(case, 7));
+    c
+}
+
+/// Vertex 3 for the fixed cutter cases: on the first triangle's left edge, a denormal past it,
+/// just past the shared hypotenuse, a NaN x, a NaN y and an infinite x.
+const CUTTER_FOURTHS: [[u32; 3]; 6] = [
+    [0, 0x40a0_0000, 0],
+    [0x8000_0001, 0x40a0_0000, 0],
+    [TEN, TEN, 0],
+    [0x7fc0_0000, 0x40a0_0000, 0],
+    [0x40a0_0000, 0x7f80_0001, 0],
+    [0x7f80_0000, 0x40a0_0000, 0],
+];
+
+#[test]
+fn obstacle_centroid_on_mesh_fixed() {
+    for base in ROUNDING_BY_THREAD {
+        Diff::new(entry!(
+            0x006b_ede0,
+            obstacle_geometry::centroid_on_mesh(Ptr, Ptr, Ptr, Ptr) -> bool
+        ))
+        .common()
+        .reached()
+        .by(base)
+        .plain(0x006b_ede0)
+        .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5]), Input::Of(&[0, 1, 2])])
+        .setup(|e, case| {
+            let fourth = CUTTER_FOURTHS[case.word(0) as usize];
+            let c = cutter(e, fourth, 0, [0; 4], LISTS[case.word(1) as usize]);
+            let r = c.records;
+            vec![c.this, r[0], r[3], r[2]]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+#[test]
+fn obstacle_triangle_is_clear_fixed() {
+    for base in ROUNDING_BY_THREAD {
+        Diff::new(entry!(
+            0x006b_ec40,
+            obstacle_geometry::triangle_is_clear(Ptr, Ptr, Ptr, Ptr) -> bool
+        ))
+        .common()
+        .reached()
+        .by(base)
+        .plain(0x006b_ec40)
+        .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5]), Input::Flag])
+        .setup(|e, case| {
+            let fourth = CUTTER_FOURTHS[case.word(0) as usize];
+            let c = cutter(e, fourth, 0, [0; 4], &[]);
+            e.mem.set_u32(POINT_PASSES, case.word(1));
+            let r = c.records;
+            vec![c.this, r[0], r[1], r[2]]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+#[test]
+fn obstacle_triangle_is_clear() {
+    for base in BY_THREAD {
+        Diff::new(entry!(
+            0x006b_ec40,
+            obstacle_geometry::triangle_is_clear(Ptr, Ptr, Ptr, Ptr) -> bool
+        ))
+        .common()
+        .reached()
+        .by(base)
+        .plain(0x006b_ec40)
+        .inputs(&CUTTER_SWEEP)
+        .max_cases(128)
+        .float_sweep(FLOAT_SWEEP)
+        .setup(|e, case| {
+            let c = swept_cutter(e, case);
+            let r = c.records;
+            vec![c.this, r[0], r[1], r[2]]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+#[test]
+fn obstacle_centroid_on_mesh() {
+    for base in BY_THREAD {
+        Diff::new(entry!(
+            0x006b_ede0,
+            obstacle_geometry::centroid_on_mesh(Ptr, Ptr, Ptr, Ptr) -> bool
+        ))
+        .common()
+        .reached()
+        .by(base)
+        .plain(0x006b_ede0)
+        .inputs(&CUTTER_SWEEP)
+        .max_cases(128)
+        .float_sweep(FLOAT_SWEEP)
+        .setup(|e, case| {
+            let c = swept_cutter(e, case);
+            let r = c.records;
+            vec![c.this, r[0], r[3], r[2]]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+/// Vertex 3 for the fixed edge cases: its edge from vertex 0 clear of edge (1, 4), crossing it,
+/// touching its midpoint (15, 10), and a signalling NaN x (quieted on its way to the 2-D point).
+const EDGE_FOURTHS: [[u32; 3]; 4] = [
+    [TWO, TWO, 0],
+    [0x41a0_0000, TEN, 0],
+    [0x4170_0000, TEN, 0],
+    [0x7f80_0001, TEN, 0],
+];
+
+/// The edge cases' words: the pair (word 0: records 0 and 1, 1 and 0, 0 and 2, 0 and 3, 3 and 0),
+/// record 0's flags (word 1: none, +2, +6, both), the other record's (word 2: none, +2, +6), vertex
+/// 3 (word 3, [`EDGE_FOURTHS`]) and the triangle list (word 4).
+fn edge_case_args(e: &mut Engine, case: &Case) -> Vec<u32> {
+    let fourth = EDGE_FOURTHS[case.word(3) as usize];
+    let pairs = [(0, 1), (1, 0), (0, 2), (0, 3), (3, 0)];
+    let first_flags = [[0, 0, 0, 0], [1, 0, 0, 0], [0, 0, 0, 1], [1, 0, 0, 1]];
+    let (a, b) = pairs[case.word(0) as usize];
+    let c = cutter(
+        e,
+        fourth,
+        0,
+        first_flags[case.word(1) as usize],
+        LISTS[case.word(4) as usize],
+    );
+    let other = c.records[if a == 0 { b } else { a }];
+    match case.word(2) {
+        1 => e.mem.set_u8(other + 2, 1),
+        2 => e.mem.set_u8(other + 6, 1),
+        _ => {}
+    }
+    vec![c.this, c.records[a], c.records[b]]
+}
+
+#[test]
+fn obstacle_edge_is_clear() {
+    Diff::new(entry!(0x006b_eea0, obstacle_geometry::edge_is_clear(Ptr, Ptr, Ptr) -> bool))
+        .common()
+        .reached()
+        .plain(0x006b_eea0)
+        .inputs(&[
+            Input::Of(&[0, 1, 2, 3, 4]),
+            Input::Of(&[0, 1, 2, 3]),
+            Input::Of(&[0, 1, 2]),
+            Input::Of(&[0, 1, 2, 3]),
+            Input::Of(&[1, 2]),
+        ])
+        .max_cases(512)
+        .setup(edge_case_args)
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn obstacle_edge_is_clear_swept() {
+    for base in BY_THREAD {
+        Diff::new(entry!(0x006b_eea0, obstacle_geometry::edge_is_clear(Ptr, Ptr, Ptr) -> bool))
+            .common()
+            .reached()
+            .by(base)
+            .plain(0x006b_eea0)
+            .inputs(&[
+                Input::F32,
+                Input::F32Swept(TWO),
+                Input::F32Swept(0),
+                Input::Of(&[1, 2]),
+            ])
+            .max_cases(128)
+            .float_sweep(FLOAT_SWEEP)
+            .setup(|e, case| {
+                let fourth = [bits(case, 0), bits(case, 1), bits(case, 2)];
+                let c = cutter(e, fourth, 0, [1, 0, 0, 0], LISTS[case.word(3) as usize]);
+                vec![c.this, c.records[0], c.records[3]]
+            })
+            .run()
+            .assert_same();
+    }
+}
+
+#[test]
+fn obstacle_record_index() {
+    Diff::new(entry!(0x006b_f170, obstacle_geometry::record_index(Ptr, u16) -> u32))
+        .common()
+        .inputs(&[Input::Of(&[0, 3, 4, 9, 0x1_0002])])
+        .setup(|e, case| {
+            let c = cutter(e, [0, 0, 0], 0, [0; 4], &[]);
+            vec![c.this, case.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn obstacle_record_is_settled() {
+    Diff::new(entry!(0x006b_f1d0, obstacle_geometry::record_is_settled(Ptr, Ptr) -> bool))
+        .common()
+        .reached()
+        .plain(0x006b_f1d0)
+        .inputs(&[Input::Of(&[0, 1, 2]), Input::Of(&[0, 1, 2])])
+        .setup(|e, case| {
+            let flags = [[0, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0]][case.word(0) as usize];
+            let c = cutter(e, [0, 0, 0], 1, flags, LISTS[case.word(1) as usize]);
+            vec![c.this, c.records[1]]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn obstacle_on_listed_triangle() {
+    Diff::new(entry!(0x006b_f220, obstacle_geometry::on_listed_triangle(Ptr, Ptr) -> bool))
+        .common()
+        .inputs(&[Input::Of(&[0, 1, 2])])
+        .setup(|e, case| {
+            let c = cutter(e, [0, 0, 0], 0, [0; 4], LISTS[case.word(0) as usize]);
+            let p = point(e, [ONE, TWO, HALF]);
+            vec![c.this, p]
+        })
+        .run()
+        .assert_same();
+}
+
+/// The bounds' and the cutter's fixed cases reach every branch: each run here on the translation,
+/// its answer and how many triangle height tests (`006b9cf0`) it made checked.
+#[test]
+fn bounds_and_cutter_branches_are_reached() {
+    fn run(addr: u32, setup: impl FnOnce(&mut Engine) -> Vec<u32>) -> (u32, usize) {
+        let mut e = Engine::new_untyped_for_test();
+        let args = setup(&mut e);
+        e.call_log = Some(vec![]);
+        let answer = e.call(addr, &args).eax & 0xff;
+        let log = e.call_log.take().unwrap_or_default();
+        let tests = log
+            .iter()
+            .filter(|(callee, _)| *callee == 0x006b_9cf0)
+            .count();
+        (answer, tests)
+    }
+    let contains = |position: u32, with_vertices: bool| {
+        run(0x0069_bea0, |e| {
+            let (b, p) = fixed_bounds(e, position, with_vertices);
+            vec![b, p]
+        })
+    };
+    assert_eq!(contains(0, true), (1, 1), "on the first triangle");
+    assert_eq!(contains(1, true), (1, 2), "on the second triangle");
+    assert_eq!(contains(2, true), (0, 2), "off the triangles");
+    assert_eq!(contains(2, false), (1, 0), "no vertices");
+    for (position, side) in [(3, "x low"), (4, "x high"), (5, "y low"), (6, "y high")] {
+        assert_eq!(contains(position, true), (0, 0), "{side}");
+    }
+    assert_eq!(contains(7, true), (0, 0), "below the floor");
+    assert_eq!(contains(8, true), (0, 0), "above the ceiling");
+
+    let offset = |position: u32, with_vertices: bool| {
+        run(0x0069_c070, |e| {
+            let (b, p) = fixed_bounds(e, position, with_vertices);
+            vec![b, LOG + 0x2f10, p]
+        })
+        .1
+    };
+    assert_eq!(offset(0, true), 1, "the first triangle's height");
+    assert_eq!(offset(2, true), 2, "the nearest edge point");
+    assert_eq!(offset(4, false), 0, "out of the empty box");
+
+    let clear = |fourth: [u32; 3], passes: u32| {
+        run(0x006b_ec40, |e| {
+            let c = cutter(e, fourth, 0, [0; 4], &[]);
+            e.mem.set_u32(POINT_PASSES, passes);
+            vec![c.this, c.records[0], c.records[1], c.records[2]]
+        })
+    };
+    assert_eq!(clear([TWO, TWO, 0], 0), (0, 1), "a vertex inside");
+    assert_eq!(
+        clear([EIGHT, EIGHT, 0], 0),
+        (1, 2),
+        "none inside, the point test fails"
+    );
+    assert_eq!(
+        clear([EIGHT, EIGHT, 0], 1),
+        (0, 2),
+        "none inside, the point test passes"
+    );
 }
