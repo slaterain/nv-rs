@@ -15,6 +15,7 @@ use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
 use engine_core::typed::{MAIN_THREAD, OTHER_THREADS};
+use engine_fallout_pathfinding::units::fallout_shared_pathfinding::navmesh_util;
 use engine_typed::pathing::{
     self, avoid_node, builder_accessors, builder_nodes, builder_run, cover_request, location, los,
     los_grid, los_map, los_request, manager_events, manager_messages, manager_result,
@@ -11321,60 +11322,8 @@ fn bounds_stubs(e: &mut Engine) {
         log(e, 0x006c_3570, a[0]);
         ret(e.mem.u32(POINT_PASSES))
     });
-    e.register(0x006b_a010, segments_cross);
-    e.register(0x0069_7730, over_mesh_triangle);
     e.register(0x005e_eda0, |e, a| ret(e.mem.u32(a[0] + 4) + 2 * a[1]));
     interlocked_imports(e);
-}
-
-/// `006ba010(a0, a1, b0, b1)`: whether the 2-D segments `a0 a1` and `b0 b1` meet, touching
-/// included; false on a NaN.
-fn segments_cross(e: &mut Engine, a: &[u32]) -> Ret {
-    let p = |i: usize| [0, 4].map(|o| f64::from(e.mem.f32(a[i] + o)));
-    let [a0, a1, b0, b1] = [p(0), p(1), p(2), p(3)];
-    let turn = |o: [f64; 2], s: [f64; 2], t: [f64; 2]| {
-        (s[0] - o[0]) * (t[1] - o[1]) - (s[1] - o[1]) * (t[0] - o[0])
-    };
-    let (d1, d2) = (turn(a0, a1, b0), turn(a0, a1, b1));
-    let (d3, d4) = (turn(b0, b1, a0), turn(b0, b1, a1));
-    let overlap =
-        |k: usize| a0[k].min(a1[k]) <= b0[k].max(b1[k]) && b0[k].min(b1[k]) <= a0[k].max(a1[k]);
-    let collinear = d1 == 0.0 && d2 == 0.0;
-    let crosses = if collinear {
-        overlap(0) && overlap(1)
-    } else {
-        d1 * d2 <= 0.0 && d3 * d4 <= 0.0
-    };
-    ret(u32::from(crosses))
-}
-
-/// `00697730(mesh, triangle, point, out, above, below)`: whether `point` lies over the mesh's
-/// triangle in 2-D (edges included) with its height over the triangle's plane within `above` and
-/// `below`; the plane's height at the point to `out`. False for a triangle past the mesh's, a NaN
-/// or a flat triangle.
-fn over_mesh_triangle(e: &mut Engine, a: &[u32]) -> Ret {
-    let (mesh, t, p) = (a[0], a[1] & 0xffff, a[2]);
-    if t >= e.mem.u32(mesh + 0x40) {
-        return ret(0);
-    }
-    let corner = |j: u32| {
-        let v = e.mem.u16(e.mem.u32(mesh + 0x3c) + 0x10 * t + 2 * j);
-        let at = e.mem.u32(mesh + 0x2c) + 0xc * u32::from(v);
-        [0, 4, 8].map(|o| f64::from(e.mem.f32(at + o)))
-    };
-    let [c0, c1, c2] = [corner(0), corner(1), corner(2)];
-    let [x, y, z] = [0, 4, 8].map(|o| f64::from(e.mem.f32(p + o)));
-    let side = |s: [f64; 3], t: [f64; 3]| (t[0] - s[0]) * (y - s[1]) - (t[1] - s[1]) * (x - s[0]);
-    let sides = [side(c1, c2), side(c2, c0), side(c0, c1)];
-    let area = sides.iter().sum::<f64>();
-    let inside = sides.iter().all(|v| *v >= 0.0) || sides.iter().all(|v| *v <= 0.0);
-    let h = (sides[0] * c0[2] + sides[1] * c1[2] + sides[2] * c2[2]) / area;
-    let (above, below) = (
-        f64::from(f32::from_bits(a[4])),
-        f64::from(f32::from_bits(a[5])),
-    );
-    e.mem.set_f32(a[3], h as f32);
-    ret(u32::from(inside && z - h <= above && h - z <= below))
 }
 
 /// The bounds' vertices: a square of side 5 at height 0 in two triangles.
@@ -12076,7 +12025,9 @@ struct Cutter {
 
 /// A cutter on a mesh of five vertices: a right triangle of side 10 (0, 1, 2), vertex 3 (`fourth`)
 /// and (20, 20, 0), the mesh's triangles (0, 1, 2) and (1, 4, 2); a vertex record for each (`flags` at +2, +3, +4 and +6 of record `flagged`),
-/// the edges (0, 1), (2, 3) and (1, 4), and the triangle list `listed`.
+/// the edges (0, 1), (2, 3) and (1, 4), and the triangle list `listed`. The triangle test `00697730`
+/// is its translation again over [`stand_ins`]' stand-in, and the crossing test `006ba010` the
+/// registered translation.
 fn cutter(
     e: &mut Engine,
     fourth: [u32; 3],
@@ -12085,6 +12036,11 @@ fn cutter(
     listed: &[u16],
 ) -> Cutter {
     bounds_stubs(e);
+    let (addr, triangle_test) = entry!(
+        0x0069_7730,
+        navmesh_util::fn_00697730(Ptr<_>, u16, Ptr, Ptr, f32, f32) -> bool
+    );
+    e.register(addr, triangle_test);
     let info = e.mem.alloc(0x58);
     let mesh = mesh(
         e,
@@ -12135,9 +12091,9 @@ fn cutter(
     Cutter { this, records }
 }
 
-/// The triangle lists the cutter cases try: none, the second triangle, past the mesh's then the
+/// The triangle lists the cutter cases try: none, the second triangle, then the second and the
 /// first.
-const LISTS: [&[u16]; 3] = [&[], &[1], &[2, 0]];
+const LISTS: [&[u16]; 3] = [&[], &[1], &[1, 0]];
 
 /// The swept cutter: vertex 3 from cases 0 to 2, the point test's answer (word 3), the triangle
 /// list (word 4), vertex 0's x and y (cases 5 and 6) and vertex 1's z (case 7).
