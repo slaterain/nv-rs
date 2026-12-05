@@ -64,6 +64,8 @@ pub mod obstacle_listener_ctors;
 pub mod obstacle_listeners;
 pub mod obstacle_manager;
 pub mod obstacle_ops;
+pub mod path_arrays;
+pub mod path_holders;
 pub mod pathfind;
 pub mod pathfind_accessors;
 pub mod pause_control;
@@ -624,5 +626,33 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         // The manager's yield flag and completion result.
         entry!(0x006e_a9d0, manager_result::completion_init(Ptr) -> Ptr),
         entry!(0x006e_aa00, manager_result::completion_copy(Ptr, Ptr) -> Ptr),
+        // The path arrays: destructors, the scrap float array, appends, the byte search and copies.
+        entry!(0x006c_f340, path_arrays::array_drop_with_base(Ptr<SimpleArray>)),
+        entry!(0x006c_f610, path_arrays::scrap_bool_array_drop(Ptr<SimpleArray>)),
+        entry!(0x006c_f820, path_arrays::virtual_node_segment_array_drop(Ptr<SimpleArray>)),
+        entry!(0x006c_faa0, path_arrays::tri_handle_array_drop(Ptr<SimpleArray>)),
+        entry!(0x006d_b330, path_arrays::pathing_node_array_drop(Ptr<SimpleArray>)),
+        entry!(0x006d_b930, path_arrays::crossed_triangle_array_drop(Ptr<SimpleArray>)),
+        entry!(0x006d_b680, path_arrays::scrap_float_array_new(Ptr<SimpleArray>, u32, u32, u32) -> Ptr<SimpleArray>),
+        entry!(0x006d_b740, path_arrays::scrap_float_array_drop(Ptr<SimpleArray>)),
+        entry!(0x006c_f4c0, path_arrays::append_12(Ptr<SimpleArray>, Ptr) -> u32),
+        entry!(0x006d_b840, path_arrays::append_8(Ptr<SimpleArray>, Ptr) -> u32),
+        entry!(0x006d_ba30, path_arrays::append_triangle_ref(Ptr<SimpleArray>, u32) -> u32),
+        entry!(0x006c_f700, path_arrays::byte_array_find(Ptr<SimpleArray>, u32, u32, u32) -> u32),
+        entry!(0x006c_f760, path_arrays::bytes_equal(Ptr, Ptr) -> bool),
+        entry!(0x006c_f900, path_arrays::path_point_assign(Ptr, Ptr) -> Ptr),
+        entry!(0x006c_f8a0, path_arrays::copy_path_points(Ptr<SimpleArray>, u32)),
+        entry!(0x006c_f940, path_arrays::copy_locations(Ptr<SimpleArray>, u32)),
+        // The path object holder and the message queue destructors.
+        entry!(0x006e_bf60, path_holders::holder_new(Ptr, u32) -> Ptr),
+        entry!(0x006e_bf30, path_holders::holder_copy(Ptr, Ptr) -> Ptr),
+        entry!(0x006e_bf90, path_holders::holder_drop(Ptr)),
+        entry!(0x006e_c1c0, path_holders::pathing_message_queue_drop(Ptr)),
+        entry!(0x006e_c1e0, path_holders::pathing_message_queue_base_drop(Ptr)),
+        entry!(0x006e_c200, path_holders::pathing_message_queue_scalar_delete(Ptr, u32) -> Ptr),
+        entry!(0x006e_c410, path_holders::av_object_queue_drop(Ptr)),
+        entry!(0x006e_c430, path_holders::av_object_queue_base_drop(Ptr)),
+        entry!(0x006e_c450, path_holders::av_object_queue_scalar_delete(Ptr, u32) -> Ptr),
+        entry!(0x006e_c480, path_holders::av_object_queue_base_scalar_delete(Ptr, u32) -> Ptr),
     ]
 }
