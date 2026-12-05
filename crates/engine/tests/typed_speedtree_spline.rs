@@ -155,7 +155,6 @@ fn random_world(e: &mut Engine) {
     ] {
         e.mem.set_cstr(address, message.as_bytes());
     }
-    e.register(0x00b0_96a0, |_, a| ret(a[0]));
     e.register(0x00ec_78e0, |_, a| ret(a[0]));
     e.register(0x0065_f7a0, |e, a| ret(e.mem.alloc(a[1])));
     e.register(0x0064_df10, |e, a| delete(e, &a[1..]));

@@ -4,7 +4,8 @@
 
 use std::cell::Cell;
 
-use super::{indexedgeometry, run_00b0eca0, run_00b32410, FAMILY};
+use super::branch::copy_float;
+use super::{geometry, indexedgeometry, run_00b0eca0, run_00b32410, tree_file, FAMILY};
 use crate::{crt, forms, image, scene};
 use engine_core::cxx_exception::{caught_as, try_catch, Thrown, STD_EXCEPTION_NAME};
 use engine_core::ptr::{Field, Ptr};
@@ -15,15 +16,15 @@ use engine_core::x87::{
 use engine_core::{args, typed_call, Engine};
 
 /// The memory manager and its allocation and release methods.
-const ALLOCATE: u32 = 0x00aa_3e40;
-const DEALLOCATE: u32 = 0x00aa_4060;
-const MEMORY_MANAGER: u32 = 0x011f_6238;
-const CXX_THROW_EXCEPTION: u32 = 0x00ec_7894;
+pub(super) const ALLOCATE: u32 = 0x00aa_3e40;
+pub(super) const DEALLOCATE: u32 = 0x00aa_4060;
+pub(super) const MEMORY_MANAGER: u32 = 0x011f_6238;
+pub(super) const CXX_THROW_EXCEPTION: u32 = 0x00ec_7894;
 const TRIVIAL_DESTRUCTOR: u32 = 0x00aa_7830;
 const ALL_REF_COUNT: u32 = 0x011f_8b7c;
 const CAMERA_POSITION: u32 = 0x011f_8e9c;
 const CAMERA_DIRECTION: u32 = 0x011f_8eac;
-const DISCRETE_LEAF_LOD_FLAG: u32 = 0x011f_8b78;
+pub(super) const DISCRETE_LEAF_LOD_FLAG: u32 = 0x011f_8b78;
 const UNIQUE_TREES_LOCK: u32 = 0x011f_8bc4;
 const UNIQUE_TREES: u32 = 0x011f_8bdc;
 const ERROR_STRING: u32 = 0x011f_8ba4;
@@ -31,11 +32,11 @@ const ENTER_CRITICAL_SECTION: u32 = 0x00fd_f05c;
 const LEAVE_CRITICAL_SECTION: u32 = 0x00fd_f100;
 const ENGINE_TRANSIENT_DATA_INTACT: u32 = 0x21;
 const CURRENT_FROND_ENGINE: u32 = 0x011f_8c00;
-const FROND_TEXTURE_FLAG: u32 = 0x011f_8b79;
+pub(super) const FROND_TEXTURE_FLAG: u32 = 0x011f_8b79;
 const TREE_FILE_FLAG: u32 = 0x011f_8c04;
 const WIND_TIME: u32 = 0x011f_8d80;
 const WIND_MATRIX_SPAN: u32 = 0x011f_8d84;
-const FORMAT_STRING: u32 = 0x00b1_8860;
+pub(super) const FORMAT_STRING: u32 = 0x00b1_8860;
 const EXCEPTION_CONSTRUCT: u32 = 0x00ec_78f1;
 const STRERROR: u32 = 0x00ec_db42;
 const EXCEPTION_THROW_INFO: u32 = 0x0116_f904;
@@ -156,14 +157,8 @@ fn copy_words(e: &mut Engine, to: u32, from: u32, count: u32) {
     }
 }
 
-/// A float copied through the x87 stack.
-fn copy_float(e: &mut Engine, to: u32, from: u32) {
-    let bits = pushed_float(e, from);
-    e.mem.set_u32(to, bits);
-}
-
 /// `FLD dword`, which quiets a signalling NaN before arithmetic.
-fn fld(e: &Engine, addr: u32) -> f64 {
+pub(super) fn fld(e: &Engine, addr: u32) -> f64 {
     x87_load32(e.mem.u32(addr))
 }
 
@@ -173,11 +168,11 @@ fn operand(e: &Engine, addr: u32) -> f64 {
 }
 
 /// `FSTP dword` at the running control word's rounding mode.
-fn fstp(e: &mut Engine, addr: u32, value: f64) {
+pub(super) fn fstp(e: &mut Engine, addr: u32, value: f64) {
     e.mem.set_u32(addr, x87_store32(value));
 }
 
-fn pushed_float(e: &Engine, addr: u32) -> u32 {
+pub(super) fn pushed_float(e: &Engine, addr: u32) -> u32 {
     x87_quiet_bits(e.mem.u32(addr))
 }
 
@@ -218,7 +213,7 @@ fn throw_formatted(e: &mut Engine, format: &[u32]) -> ! {
     unreachable!("_CxxThrowException does not return (00ec7894)")
 }
 
-fn set_error_formatted(e: &mut Engine, format: &[u32]) {
+pub(super) fn set_error_formatted(e: &mut Engine, format: &[u32]) {
     e.with_stack(0x1C, |e, text| {
         let mut words = vec![text.addr()];
         words.extend_from_slice(format);
@@ -247,11 +242,11 @@ fn report_caught(e: &mut Engine, thrown: Thrown, name: u32) {
     }
 }
 
-fn speedtree_try(e: &mut Engine, name: u32, body: impl FnOnce(&mut Engine)) {
+pub(super) fn speedtree_try(e: &mut Engine, name: u32, body: impl FnOnce(&mut Engine)) {
     try_catch(e, body, |e, thrown| report_caught(e, thrown, name));
 }
 
-fn last_error_text(e: &mut Engine) -> u32 {
+pub(super) fn last_error_text(e: &mut Engine) -> u32 {
     let code = typed_call!(crt::FAMILY, 0x00ec_85e3, crt::math::errno(e)).addr();
     let value = e.mem.u32(code);
     e.call(STRERROR, &args![value]).u32()
@@ -575,9 +570,17 @@ pub fn compute(e: &mut Engine, this: Ptr<CSpeedTreeRT>, matrix: Ptr, seed: u32, 
                 let best = f64::from(best);
                 fstp(e, sizes + 0x18, x87_add(best, best));
                 if !e.get(this, CSpeedTreeRT::m_pProjectedShadow).is_null() {
-                    e.call(0x00b0_cdd0, &args![this]);
+                    typed_call!(
+                        FAMILY,
+                        0x00b0_cdd0,
+                        geometry::compute_self_shadow_tex_coords(e, this)
+                    );
                 }
-                e.call(0x00b0_d5f0, &args![this]);
+                typed_call!(
+                    FAMILY,
+                    0x00b0_d5f0,
+                    tree_file::set_horizontal_billboard_corners(e, this)
+                );
                 e.set(this, CSpeedTreeRT::m_bTreeComputed, 1);
                 e.call(TRIVIAL_DESTRUCTOR, &args![extents.addr() + 0x18]);
                 e.call(TRIVIAL_DESTRUCTOR, &args![extents]);
@@ -631,9 +634,21 @@ pub fn transform_collision_shapes(e: &mut Engine, this: Ptr, matrix: Ptr) {
             if iterators_equal(e, begin.addr(), end) {
                 break;
             }
-            let for_z = e.call(0x00b0_ebb0, &args![begin]).u32();
-            let for_y = e.call(0x00b0_ebb0, &args![begin]).u32();
-            let for_x = e.call(0x00b0_ebb0, &args![begin]).u32();
+            let for_z = typed_call!(
+                FAMILY,
+                0x00b0_ebb0,
+                tree_file::dereference_iterator(e, begin)
+            );
+            let for_y = typed_call!(
+                FAMILY,
+                0x00b0_ebb0,
+                tree_file::dereference_iterator(e, begin)
+            );
+            let for_x = typed_call!(
+                FAMILY,
+                0x00b0_ebb0,
+                tree_file::dereference_iterator(e, begin)
+            );
             copy_float(e, position, for_x + 4);
             copy_float(e, position + 4, for_y + 8);
             copy_float(e, position + 8, for_z + 0xC);
@@ -644,33 +659,77 @@ pub fn transform_collision_shapes(e: &mut Engine, this: Ptr, matrix: Ptr) {
             );
             copy_words(e, position, moved.addr(), 3);
             for axis in 0..3u32 {
-                let shape = e.call(0x00b0_ebb0, &args![begin]).u32();
+                let shape = typed_call!(
+                    FAMILY,
+                    0x00b0_ebb0,
+                    tree_file::dereference_iterator(e, begin)
+                );
                 copy_float(e, shape + 4 + 4 * axis, position + 4 * axis);
             }
-            let shape = e.call(0x00b0_ebb0, &args![begin]).u32();
+            let shape = typed_call!(
+                FAMILY,
+                0x00b0_ebb0,
+                tree_file::dereference_iterator(e, begin)
+            );
             if e.mem.u32(shape) == 0 {
-                let shape = e.call(0x00b0_ebb0, &args![begin]).u32();
+                let shape = typed_call!(
+                    FAMILY,
+                    0x00b0_ebb0,
+                    tree_file::dereference_iterator(e, begin)
+                );
                 scale_dimension(e, shape + 0x10, m);
             } else {
-                let shape = e.call(0x00b0_ebb0, &args![begin]).u32();
+                let shape = typed_call!(
+                    FAMILY,
+                    0x00b0_ebb0,
+                    tree_file::dereference_iterator(e, begin)
+                );
                 if e.mem.u32(shape) == 1 {
-                    let shape = e.call(0x00b0_ebb0, &args![begin]).u32();
+                    let shape = typed_call!(
+                        FAMILY,
+                        0x00b0_ebb0,
+                        tree_file::dereference_iterator(e, begin)
+                    );
                     scale_dimension(e, shape + 0x10, m);
-                    let shape = e.call(0x00b0_ebb0, &args![begin]).u32();
+                    let shape = typed_call!(
+                        FAMILY,
+                        0x00b0_ebb0,
+                        tree_file::dereference_iterator(e, begin)
+                    );
                     scale_dimension(e, shape + 0x14, m);
                 } else {
-                    let shape = e.call(0x00b0_ebb0, &args![begin]).u32();
+                    let shape = typed_call!(
+                        FAMILY,
+                        0x00b0_ebb0,
+                        tree_file::dereference_iterator(e, begin)
+                    );
                     if e.mem.u32(shape) == 2 {
-                        let shape = e.call(0x00b0_ebb0, &args![begin]).u32();
+                        let shape = typed_call!(
+                            FAMILY,
+                            0x00b0_ebb0,
+                            tree_file::dereference_iterator(e, begin)
+                        );
                         scale_dimension(e, shape + 0x10, m);
-                        let shape = e.call(0x00b0_ebb0, &args![begin]).u32();
+                        let shape = typed_call!(
+                            FAMILY,
+                            0x00b0_ebb0,
+                            tree_file::dereference_iterator(e, begin)
+                        );
                         scale_dimension(e, shape + 0x14, m + 0x14);
-                        let shape = e.call(0x00b0_ebb0, &args![begin]).u32();
+                        let shape = typed_call!(
+                            FAMILY,
+                            0x00b0_ebb0,
+                            tree_file::dereference_iterator(e, begin)
+                        );
                         scale_dimension(e, shape + 0x18, m + 0x28);
                     }
                 }
             }
-            e.call(0x00b0_eb30, &args![begin]);
+            typed_call!(
+                FAMILY,
+                0x00b0_eb30,
+                tree_file::advance_shape_iterator(e, begin)
+            );
         }
     });
 }
@@ -899,16 +958,32 @@ pub fn load_tree_from_memory(e: &mut Engine, this: Ptr<CSpeedTreeRT>, data: u32,
                                     e.call(0x00b2_a940, &args![lighting, access]);
                                 }
                                 9000 => {
-                                    e.call(0x00b0_92a0, &args![this, access]);
+                                    typed_call!(
+                                        FAMILY,
+                                        0x00b0_92a0,
+                                        tree_file::parse_lod_info(e, this, access)
+                                    );
                                 }
                                 11000 => {
-                                    e.call(0x00b0_97e0, &args![this, access]);
+                                    typed_call!(
+                                        FAMILY,
+                                        0x00b0_97e0,
+                                        tree_file::parse_wind_info(e, this, access)
+                                    );
                                 }
                                 10000 => {
-                                    e.call(0x00b0_9960, &args![this, access]);
+                                    typed_call!(
+                                        FAMILY,
+                                        0x00b0_9960,
+                                        tree_file::parse_embedded_tex_coords(e, this, access)
+                                    );
                                 }
                                 12000 => {
-                                    e.call(0x00b0_a490, &args![this, access]);
+                                    typed_call!(
+                                        FAMILY,
+                                        0x00b0_a490,
+                                        tree_file::parse_collision_objects(e, this, access)
+                                    );
                                 }
                                 13000 => {
                                     let frond_engine = e.get(this, CSpeedTreeRT::m_pFrondEngine);
@@ -931,13 +1006,25 @@ pub fn load_tree_from_memory(e: &mut Engine, this: Ptr<CSpeedTreeRT>, data: u32,
                                     );
                                 }
                                 18000 => {
-                                    e.call(0x00b0_cd40, &args![this, access]);
+                                    typed_call!(
+                                        FAMILY,
+                                        0x00b0_cd40,
+                                        tree_file::parse_projected_shadow(e, this, access)
+                                    );
                                 }
                                 19000 => {
-                                    e.call(0x00b0_d500, &args![this, access]);
+                                    typed_call!(
+                                        FAMILY,
+                                        0x00b0_d500,
+                                        tree_file::parse_user_data(e, this, access)
+                                    );
                                 }
                                 20000 => {
-                                    e.call(0x00b0_d810, &args![this, access]);
+                                    typed_call!(
+                                        FAMILY,
+                                        0x00b0_d810,
+                                        tree_file::parse_composite_map(e, this, access)
+                                    );
                                 }
                                 21000 => {
                                     let value = e.call(0x00b3_ed20, &args![access]).f32();
@@ -1650,7 +1737,11 @@ pub fn clear_branch_wind(e: &mut Engine, this: Ptr<CSpeedTreeRT>) {
             0x0044_a0a0,
             forms::word_vector::word_vector_clear(e, geometry.addr() + 0x160)
         );
-        e.call(0x00b0_dc10, &args![geometry.addr() + 0x178]);
+        typed_call!(
+            FAMILY,
+            0x00b0_dc10,
+            tree_file::clear_byte_vector(e, geometry.byte_add(0x178))
+        );
     }
 }
 
@@ -1801,48 +1892,88 @@ pub fn notify_trees(e: &mut Engine, mode: i32) {
                     break;
                 }
                 if mode == 0 {
-                    let slot = e.call(0x00b0_ebb0, &args![begin]).u32();
+                    let slot = typed_call!(
+                        FAMILY,
+                        0x00b0_ebb0,
+                        tree_file::dereference_iterator(e, begin)
+                    );
                     let tree = Ptr::<CSpeedTreeRT>::new(e.mem.u32(slot));
                     if typed_call!(FAMILY, 0x00b0_76c0, branch_wind_method(e, tree)) == 1 {
-                        let slot = e.call(0x00b0_ebb0, &args![begin]).u32();
+                        let slot = typed_call!(
+                            FAMILY,
+                            0x00b0_ebb0,
+                            tree_file::dereference_iterator(e, begin)
+                        );
                         let tree = e.mem.u32(slot);
                         let geometry = e.mem.u32(tree + 4);
                         e.mem.set_u8(geometry + 0x12, 0);
                     }
-                    let slot = e.call(0x00b0_ebb0, &args![begin]).u32();
+                    let slot = typed_call!(
+                        FAMILY,
+                        0x00b0_ebb0,
+                        tree_file::dereference_iterator(e, begin)
+                    );
                     let tree = Ptr::<CSpeedTreeRT>::new(e.mem.u32(slot));
                     if typed_call!(FAMILY, 0x00b0_78e0, frond_wind_method(e, tree)) == 1 {
-                        let slot = e.call(0x00b0_ebb0, &args![begin]).u32();
+                        let slot = typed_call!(
+                            FAMILY,
+                            0x00b0_ebb0,
+                            tree_file::dereference_iterator(e, begin)
+                        );
                         let tree = e.mem.u32(slot);
                         let geometry = e.mem.u32(tree + 0x60);
                         e.mem.set_u8(geometry + 0x12, 0);
                     }
-                    let slot = e.call(0x00b0_ebb0, &args![begin]).u32();
+                    let slot = typed_call!(
+                        FAMILY,
+                        0x00b0_ebb0,
+                        tree_file::dereference_iterator(e, begin)
+                    );
                     let tree = Ptr::<CSpeedTreeRT>::new(e.mem.u32(slot));
                     let mut run = typed_call!(FAMILY, 0x00b0_74f0, leaf_wind_method(e, tree)) == 1;
                     if !run {
-                        let slot = e.call(0x00b0_ebb0, &args![begin]).u32();
+                        let slot = typed_call!(
+                            FAMILY,
+                            0x00b0_ebb0,
+                            tree_file::dereference_iterator(e, begin)
+                        );
                         let tree = e.mem.u32(slot);
                         let wind = e.mem.u32(tree + 0x10);
                         run = e.mem.u8(wind + 0x14) != 0;
                     }
                     if run {
-                        let slot = e.call(0x00b0_ebb0, &args![begin]).u32();
+                        let slot = typed_call!(
+                            FAMILY,
+                            0x00b0_ebb0,
+                            tree_file::dereference_iterator(e, begin)
+                        );
                         let tree = e.mem.u32(slot);
                         let leaf_geometry = e.mem.u32(tree + 8);
                         e.call(0x00b2_7820, &args![leaf_geometry]);
                     }
                 } else if mode == 1 {
-                    let slot = e.call(0x00b0_ebb0, &args![begin]).u32();
+                    let slot = typed_call!(
+                        FAMILY,
+                        0x00b0_ebb0,
+                        tree_file::dereference_iterator(e, begin)
+                    );
                     let tree = e.mem.u32(slot);
                     let leaf_geometry = e.mem.u32(tree + 8);
                     e.call(0x00b2_7820, &args![leaf_geometry]);
-                    let slot = e.call(0x00b0_ebb0, &args![begin]).u32();
+                    let slot = typed_call!(
+                        FAMILY,
+                        0x00b0_ebb0,
+                        tree_file::dereference_iterator(e, begin)
+                    );
                     let tree = e.mem.u32(slot);
                     let billboard = e.mem.u32(tree + 0x14);
                     e.mem.set_u8(billboard + 0x30, 0);
                 }
-                e.call(0x00b0_ec20, &args![begin]);
+                typed_call!(
+                    FAMILY,
+                    0x00b0_ec20,
+                    tree_file::advance_word_iterator(e, begin)
+                );
             }
         });
         e.call(LEAVE_CRITICAL_SECTION, &args![UNIQUE_TREES_LOCK]);
