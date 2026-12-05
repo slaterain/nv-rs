@@ -10234,8 +10234,11 @@ fn cover_location_array_dtor() {
     .setup(|e, case| {
         stand_ins(e);
         cover_array_stubs(e);
-        let buffer = e.mem.alloc(0x40);
-        vec![array(e, buffer, 2, 4 + (case.word(0) & 1))]
+        e.map(0x0106_c000, 0x1000);
+        e.mem.set_u32(0x0106_cbf4, VT_FN + 8);
+        let capacity = 4 + (case.word(0) & 1);
+        let buffer = e.mem.alloc(0x54 * capacity);
+        vec![array(e, buffer, 2, capacity)]
     })
     .run()
     .assert_same();
@@ -16251,7 +16254,7 @@ fn close_point_new() {
         .plain(0x006e_3f30)
         .inputs(&[Input::Word])
         .setup(move |e, _| {
-            stand_ins(e);
+            req_stand_ins(e);
             e.map(0x0101_8000, 0x1000);
             e.mem.set_u32(0x0101_e704, bits);
             e.mem.set_u32(0x0101_8bfc, 0x4500_0000);
@@ -16354,7 +16357,7 @@ fn flee_new() {
             .plain(0x006e_5390)
             .inputs(&[Input::Word])
             .setup(move |e, _| {
-                stand_ins(e);
+                req_stand_ins(e);
                 e.mem.set_u32(0x0101_e704, bits);
                 vec![e.mem.alloc(0xb4)]
             })
@@ -16468,7 +16471,7 @@ fn hide_new() {
             .plain(0x006e_5510)
             .inputs(&[Input::Word])
             .setup(move |e, _| {
-                stand_ins(e);
+                req_stand_ins(e);
                 e.mem.set_u32(0x0101_e704, bits);
                 vec![e.mem.alloc(0xdc)]
             })
@@ -16621,7 +16624,7 @@ fn opt_new() {
             .plain(0x006e_5d10)
             .inputs(&[Input::Word])
             .setup(move |e, _| {
-                stand_ins(e);
+                req_stand_ins(e);
                 e.map(0x0101_8000, 0x1000);
                 e.mem.set_u32(0x0101_e704, bits);
                 e.mem.set_u32(0x0101_8bfc, 0x4500_0000);
@@ -19242,15 +19245,18 @@ fn pb_remove_at() {
     ))
     .common()
     .plain(0x006c_9380)
-    .inputs(&[Input::Word])
+    .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
         stand_ins(e);
-        // `006cf000` is a pathing member now: it runs for real (the zeroed array's buffer is
-        // null); the element destructor `006d32c0` and the range move `006a2270` stand in.
+        // Remove the first, middle or last element of a populated pathing-node array.
         e.register(0x004f_f7e0, |_, _| Ret::default());
         let solution = e.mem.alloc(0x44);
         let vt = vtable(e);
         e.mem.set_u32(solution + 0x20, vt);
+        let nodes = e.mem.alloc(3 * 0x3c);
+        e.mem.set_u32(solution + 0x24, nodes);
+        e.mem.set_u32(solution + 0x28, 3);
+        e.mem.set_u32(solution + 0x2c, 3);
         vec![solution, case.word(0)]
     })
     .run()
@@ -45804,17 +45810,22 @@ fn oc_cutter_prepare() {
     ))
     .common()
     .plain(0x006b_c8e0)
-    .inputs(&[Input::Word, Input::Word])
+    .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
         stand_ins(e);
         e.register(0x006b_ebd0, |e, a| {
             log(e, 0xebd0, a[0]);
             ret(0)
         });
+        let mesh = e.mem.alloc(0x108);
+        let vertices = e.mem.alloc(0x40);
+        let triangles = e.mem.alloc(0x40);
+        embed_array(e, mesh + 0x28, vertices, 0, 0x10);
+        embed_array(e, mesh + 0x38, triangles, 0, 0x10);
         let undo = e.mem.alloc(0x20);
         e.mem.set_u32(undo + 0x10, case.word(0));
         e.mem.set_u32(undo + 0x18, case.word(1));
-        vec![e.mem.alloc(0x40), e.mem.alloc(0x40), undo]
+        vec![e.mem.alloc(0x40), mesh, undo]
     })
     .run()
     .assert_same();
@@ -46390,7 +46401,8 @@ fn oc_undo_ctor() {
         .setup(|e, _| {
             stand_ins(e);
             oc_vtables(e);
-            for address in [0x0049_68b0u32, 0x0063_3c90, 0x0069_ada0, 0x0069_16f0] {
+            map_base_stubs(e);
+            for address in [0x0049_68b0u32, 0x0063_3c90, 0x005e_f650] {
                 e.register(address, |_, _| ret(0));
             }
             vec![e.mem.alloc(0x70)]
@@ -46499,11 +46511,28 @@ fn oc_restore_added_triangles() {
         obstacle_cutter::restore_added_triangles(Ptr)
     ))
     .common()
+    .translation_calls_plainly(&[0x0069_67c0])
     .plain(0x006b_eb80)
     .inputs(&[Input::Of(&[0, 3])])
     .setup(|e, case| {
         stand_ins(e);
         let mesh = oc_mesh(e, &[[0; 3]], &[([0, 0, 0], [0, 0, 0], 0); 0x13]);
+        let grid = mesh + 0xa8;
+        e.mem.set_u32(grid, 1);
+        e.mem.set_u32(grid + 4, TEN);
+        e.mem.set_u32(grid + 8, TEN);
+        e.mem.set_u32(grid + 0xc, 0);
+        e.mem.set_u32(grid + 0x10, 0);
+        e.mem.set_u32(grid + 0x18, TEN);
+        e.mem.set_u32(grid + 0x1c, TEN);
+        let cell = e.mem.alloc(0x10);
+        let cell_vt = vtable(e);
+        let cell_buffer = e.mem.alloc(0x100);
+        e.mem.set_u32(cell, cell_vt);
+        e.mem.set_u32(cell + 4, cell_buffer);
+        e.mem.set_u32(cell + 8, 0);
+        e.mem.set_u32(cell + 0xc, 0x100);
+        e.mem.set_u32(grid + 0x24, cell);
         let (this, undo) = oc_cutter(e, mesh);
         e.mem.set_u32(undo + 0x18, 0x0002_0010);
         e.mem.set_u32(undo + 0x1c, case.word(0));
@@ -46902,10 +46931,12 @@ fn oc_collect_outer_portals() {
         obstacle_cutter::collect_outer_portals(Ptr, Ptr)
     ))
     .common()
+    .goes_by_address(&[0x00ec_7230])
     .plain(0x006b_e950)
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, case| {
         stand_ins(e);
+        e.register(0x00ec_7230, memmove);
         let mesh = oc_mesh(e, &[[0; 3]], &[]);
         let (this, _) = oc_cutter(e, mesh);
         let outer = oc_edge(e, 0, 0, 4);
@@ -46914,14 +46945,19 @@ fn oc_collect_outer_portals() {
         let no_triangle = oc_edge(e, 0, 0, 4);
         let inner = oc_edge(e, 0, 0, 2);
         oc_set_words(e, this + 0x30, &[outer, no_triangle, inner]);
-        // The portal list: 0xc-byte elements, six of them.
+        // The portal list: 0xc-byte elements, six of them, and its +0x10 list.
         let list = e.mem.alloc(0x20);
         let list_vt = vtable(e);
-        let list_buffer = e.mem.alloc(0x60);
+        let list_buffer = e.mem.alloc(0x100);
         e.mem.set_u32(list, list_vt);
         e.mem.set_u32(list + 4, list_buffer);
         e.mem.set_u32(list + 8, 6);
-        e.mem.set_u32(list + 0xc, 6);
+        e.mem.set_u32(list + 0xc, 0x10);
+        let inner_buffer = e.mem.alloc(0x100);
+        e.mem.set_u32(list + 0x10, list_vt);
+        e.mem.set_u32(list + 0x14, inner_buffer);
+        e.mem.set_u32(list + 0x18, 0);
+        e.mem.set_u32(list + 0x1c, 0x10);
         // The stack index array's constructor/destructor.
         e.register(0x0043_8660, |e, a| {
             let buffer = e.mem.alloc(0x100);
