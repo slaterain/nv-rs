@@ -699,9 +699,10 @@ const INTERFACE_SCREEN_HEIGHT: u32 = 0x0071_5da0;
 /// [`start_menu_create`], then extend the pause backdrop horizontally on ultrawide displays.
 /// The backdrop's height, the blur and the menu layout are unchanged.
 ///
-/// A fix of the `fixes` preset (`bPauseBackdropCovers`, `crates/host/src/pause_backdrop_covers.rs`):
-/// **not 1:1 with FalloutNV.exe**, and neither are `pause_backdrop_covers_screen` and the
-/// `pause_backdrop` module; in the `vanilla` preset nothing here runs.
+/// A fix of the `fixes` preset (`bPauseBackdropCovers`,
+/// `crates/host/src/pause_backdrop_covers.rs`): **not 1:1 with FalloutNV.exe**, and neither are
+/// `pause_backdrop_covers_screen` and the `pause_backdrop` module; in the `vanilla` preset nothing
+/// here runs.
 pub fn start_menu_create_covering(e: &mut Engine, flag_a: u8, flag_b: u8) -> bool {
     let made = start_menu_create(e, flag_a, flag_b);
     if made {

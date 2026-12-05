@@ -1,7 +1,8 @@
 //! Widens the pause backdrop's three meshes without changing their height.
 //!
-//! A fix of the `fixes` preset (`bPauseBackdropCovers`, `crates/host/src/pause_backdrop_covers.rs`):
-//! **not 1:1 with FalloutNV.exe**; in the `vanilla` preset nothing here runs.
+//! A fix of the `fixes` preset (`bPauseBackdropCovers`,
+//! `crates/host/src/pause_backdrop_covers.rs`): **not 1:1 with FalloutNV.exe**; in the `vanilla`
+//! preset nothing here runs.
 
 use crate::prelude::*;
 

@@ -109,9 +109,9 @@ pub fn end_step(mods: bool, code: i32, closed: bool, lines: bool) -> EndStep {
 pub const EXIT: &str = "Exit";
 
 /// The start screen. Its status names what the GAME will use: the renderer the play profile
-/// chooses and, on Vulkan, the card and API the game's own rule picks (`gpu::game_card`), never
-/// the launcher's own drawing device; on the real Direct3D 9 the card of the last start's adapter
-/// table.
+/// chooses and, on the game's own renderer, the card and API the game's own rule picks
+/// (`gpu::game_card`), never the launcher's own drawing device; on the real Direct3D 9 the card of
+/// the last start's adapter table.
 pub fn start_screen(place: &Place, card: &Card) -> Screen {
     let mut welcome = Vec::new();
     let mut entries = Vec::new();
@@ -129,13 +129,19 @@ pub fn start_screen(place: &Place, card: &Card) -> Screen {
             welcome.push(format!("Game: {name}"));
             let renderer = settings::Row::Renderer.current(&profile_files(&place.fallout_ini));
             // The game's own renderer by its system's name: Vulkan, Metal on macOS.
-            let own = settings::without_note(settings::OWN_RENDERER);
-            // The real Direct3D 9 is a Windows API: elsewhere a profile that holds it still starts
-            // the game's own renderer.
-            welcome.push(if cfg!(windows) && renderer == settings::DIRECT3D_9 {
-                match &place.adapter_card {
-                    Some(name) => format!("Renderer: Direct3D 9, {name}"),
-                    None => "Renderer: Direct3D 9".into(),
+            let own = short(settings::OWN_RENDERER);
+            welcome.push(if renderer == settings::DIRECT3D_9 {
+                if cfg!(windows) {
+                    match &place.adapter_card {
+                        Some(name) => format!("Renderer: Direct3D 9, {name}"),
+                        None => "Renderer: Direct3D 9".into(),
+                    }
+                } else {
+                    // The real Direct3D 9 is a Windows API: elsewhere the game refuses a profile
+                    // that holds it and ends the run (`d3d9real::no_real_direct3d9`).
+                    format!(
+                        "Renderer: Direct3D 9, only on Windows (Settings' Renderer can choose {own})"
+                    )
                 }
             } else {
                 match card {
@@ -3379,15 +3385,12 @@ mod tests {
     }
 
     /// The renderer line names the game's renderer and card, never the launcher's own device: the
-    /// card asked for once known, the adapter table's card on the real Direct3D 9 (Windows only);
-    /// a question that did not answer never claims Direct3D 9 (the game still starts on its own
-    /// renderer, Vulkan or on macOS Metal).
+    /// card asked for once known, the adapter table's card on the real Direct3D 9 (Windows only;
+    /// elsewhere a profile holding it is named as refused); a question that did not answer never
+    /// claims Direct3D 9 (the game still starts on its own renderer, Vulkan or on macOS Metal).
     #[test]
     fn the_renderer_line_names_the_games_card() {
-        let own = format!(
-            "Renderer: {}",
-            settings::without_note(settings::OWN_RENDERER)
-        );
+        let own = format!("Renderer: {}", short(settings::OWN_RENDERER));
         let p = place(Some("/g/x"), false);
         let known = Card::Known(Some(("NVIDIA RTX".into(), "Vulkan".into())));
         assert_eq!(start_screen(&p, &Card::Asking).welcome[1], own);
@@ -3403,7 +3406,7 @@ mod tests {
             "{silent}"
         );
         // The real Direct3D 9, chosen in the profile: the adapter table's card on Windows; on
-        // the other systems the game's own renderer starts anyway.
+        // the other systems the game refuses it, and the line says so.
         let dir = std::env::temp_dir().join(format!("nv-launcher-renderer-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let ini = dir.join("Fallout.ini");
@@ -3423,8 +3426,12 @@ mod tests {
             assert_eq!(held, "Renderer: Direct3D 9, Radeon X");
             assert_eq!(held_no_card, "Renderer: Direct3D 9");
         } else {
-            assert_eq!(held, "Renderer: Vulkan, NVIDIA RTX");
-            assert_eq!(held_no_card, "Renderer: Vulkan, NVIDIA RTX");
+            let refused = format!(
+                "Renderer: Direct3D 9, only on Windows (Settings' Renderer can choose {})",
+                short(settings::OWN_RENDERER)
+            );
+            assert_eq!(held, refused);
+            assert_eq!(held_no_card, refused);
         }
     }
 
@@ -3926,10 +3933,7 @@ mod tests {
         // The game's own renderer by its system's name: Vulkan, Metal on macOS.
         assert_eq!(
             main[0],
-            format!(
-                "Renderer: {}",
-                settings::without_note(settings::OWN_RENDERER)
-            )
+            format!("Renderer: {}", short(settings::OWN_RENDERER))
         );
         assert_eq!(main[12], "Launcher sounds: On");
         assert_eq!(main[CRASH_ROW_INDEX], "Crash reports: Ask each time");

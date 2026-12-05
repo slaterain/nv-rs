@@ -119,12 +119,13 @@ When a planted fault survives, find out why before calling the tests good, and n
 a fault is planted.
 
 **Contributors' native pull requests** still open: pathfinding (#1271, #1306 to #1317, #1324,
-#1326, #1327, #1346, #1352, and #1359 gathering 18 of them, which conflicts with main), and Havok
-and the C runtime (#1361). #1361's second review found it not ready: making `operator new`
-(`00401000`) native trips the one-side-only guard in suites that put their own stand-in there
-(three tests of `typed_ai_low_process` fail), seven callers still call converted functions
-directly, and two fixtures leave the game's paths uncompared (`getClosestPoints`' broad-phase
-loop runs once; the SSE2 `log10` core runs on zeroed tables). SpeedTreeRT is native: its first
+#1326, #1327, #1346, #1352, and #1359 gathering 18 of them, behind main), and Havok and the C
+runtime (#1361). #1361's second review found it not ready: making `operator new` (`00401000`)
+native trips the one-side-only guard in suites that put their own stand-in there (three tests of
+`typed_ai_low_process` fail), seven callers still call converted functions directly, and its
+fixtures leave four of the game's paths uncompared (`updateCollisionFilterOnEntity`'s kept pair,
+`getClosestPoints`' broad-phase loop, which runs once, `addConstraint` with no action, and the
+SSE2 `log10` core, which runs on zeroed tables). SpeedTreeRT is native: its first
 half in #1368, its second half (`speedtree-007`) in #1380. #1382 proposes a test speedup (a full
 CI run from 11.2 to 4.0 Windows runner-hours on its author's fork); its author is preparing the
 pull request.
@@ -278,9 +279,10 @@ small; none changes what a player sees.
   0x7fffffff (`i32::MAX`) still read as NaNs and hide the word below, in memory and call arguments
   as well as behind a stack word.
 - #1385, the same file: under `allow_nan_payloads`, words from 0xffb70000 up that differ only in
-  bits 19 and 22 compare alike, so -1 reads like 0xffbfffff, 0xfff7ffff and 0xffb7ffff. Neither the
-  option's doc nor a test says so, and `canonical_nans`' note that it follows `reads_as_float`
-  no longer holds for those words.
+  bits 19 and 22 compare alike, so -1 reads like 0xffbfffff, 0xfff7ffff and 0xffb7ffff. The
+  option's doc says small negative integers are kept, and the tests show the merge only as a NaN
+  quieted into one (0xffbf1234 against 0xffff1234), not as an integer meeting a NaN-like word;
+  `canonical_nans`' note that it follows `reads_as_float` no longer holds for those words.
 - #1380, `crates/engine/tests/typed_speedtree_rt1.rs`: the `construct_instance` fixture gives only
   +0x1C a signalling NaN, so a plain word copy of +0x20 to +0x28 would pass.
   `typed_dispatch/scene_trees.rs` lost its leaf and billboard alpha rows that cross a byte.
