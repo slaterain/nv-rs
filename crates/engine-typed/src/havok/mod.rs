@@ -30,6 +30,8 @@
 //!   cache and the closest points of two segments.
 //! - [`world`]: the force controllers, the bodies' position setters, the entity listener, the
 //!   character controller's radius and distance, the ragdoll's bone bodies, `hkArray` growth.
+//! - [`arrays`]: the 16-byte element `hkArray` code of the tree nodes: append, release, the elements'
+//!   constructor and the allocator's free slot.
 //! - [`casts`] also: the world's ray cast and ray caster and the ragdoll's penetration cast.
 //! - [`solver`]: the constraint solver's main loop (`hkSolveConstraints`): the elements' set-up, the
 //!   Jacobian rows' impulses of every sub-step and the elements' integration.
@@ -69,6 +71,7 @@ macro_rules! at_precision {
 }
 
 pub mod agents;
+pub mod arrays;
 pub mod bodies;
 pub mod bounds;
 pub mod casts;
@@ -211,6 +214,11 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00c7_fa90, world::scene_object_of(Ptr) -> u32),
         entry!(0x00c9_08c0, world::reserve(Ptr, Ptr, i32, i32)),
         entry!(0x00c9_0940, world::reserve_more(Ptr, Ptr, i32)),
+        entry!(0x0066_d9e0, arrays::append_element(Ptr, u32, u32) -> Ptr),
+        entry!(0x0066_dab0, arrays::release_with_allocator(Ptr)),
+        entry!(0x0066_dae0, arrays::release(Ptr, u32)),
+        entry!(0x0066_db30, arrays::construct_elements(u32, i32, u32, u32)),
+        entry!(0x0066_db70, arrays::free_block(Ptr, u32, u32) -> u32),
         entry!(0x00cb_2450, world::set_axis_angle(Ptr, Ptr, f32)),
         entry!(0x00ce_5070, world::qs_from_transform(Ptr, Ptr)),
         entry!(0x00cb_0f30, world::to_lower(u32) -> u8),

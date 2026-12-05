@@ -250,6 +250,10 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0044_c1e0, map::destroy_model_map(Ptr<LockFreeMap>)),
         entry!(0x0044_cae0, map::destroy_loaded_file_map(Ptr<LockFreeMap>)),
         entry!(0x0066_61e0, map::destroy_tree_node_map(Ptr<LockFreeMap>)),
+        entry!(
+            0x0066_61b0,
+            map::delete_tree_node_map(Ptr<LockFreeMap>, u32) -> Ptr<LockFreeMap>
+        ),
         entry!(0x006e_c870, map::destroy_pathing_task_map(Ptr<LockFreeMap>)),
         entry!(
             0x0044_d8f0,

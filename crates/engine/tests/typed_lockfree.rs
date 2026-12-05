@@ -2973,3 +2973,14 @@ fn iterator_at_end() {
         .run()
         .assert_same();
 }
+
+#[test]
+fn delete_tree_node_map() {
+    Diff::new(entry!(
+        0x0066_61b0,
+        map::delete_tree_node_map(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .deleting_case()
+    .run()
+    .assert_same();
+}
