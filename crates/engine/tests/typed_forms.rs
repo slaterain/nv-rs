@@ -13832,3 +13832,40 @@ fn pr_load() {
         .run()
         .assert_same();
 }
+
+/// A command's first word selects its record (0 or 2), whose parameter count is in the command
+/// table at `01190922 + 0x28 * opcode` (read by the translated `00682270`), and each record's
+/// table holds entries whose types rotate through 4, 5, 6 and 7 from the case's start.
+#[test]
+fn pk_conditions_parameter_takes_target() {
+    Diff::new(entry!(
+        0x0068_2320,
+        conditions::parameter_takes_target(u32, u32) -> bool
+    ))
+    .forms()
+    .inputs(&[
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 2]),
+        Input::Of(&[2, 3]),
+        Input::Of(&[0, 1, 2, 3]),
+        Input::Of(&[0, 1, 2, 3]),
+    ])
+    .setup(|e, case| {
+        e.map(0x0119_0000, 0x1000);
+        for opcode in [0u32, 2] {
+            let table = e.mem.alloc(0x30);
+            for k in 0..4 {
+                let kind = 4 + (case.word(3) + k + opcode) % 4;
+                e.mem.set_u32(table + 0xc * k + 4, kind);
+            }
+            e.mem.set_u32(0x0119_0924 + 0x28 * opcode, table);
+            e.mem
+                .set_u16(0x0119_0922 + 0x28 * opcode, case.word(2) as u16);
+        }
+        let command = e.mem.alloc(8);
+        e.mem.set_u16(command, case.word(1) as u16);
+        vec![if case.word(0) == 0 { 0 } else { command }, case.word(4)]
+    })
+    .run()
+    .assert_same();
+}
