@@ -549,6 +549,14 @@ const MAIN_WORD_DIFFERS: &[u32] = &[
     0x0069_7440,
     0x0069_7c10,
     0x006a_07a0,
+    // `check_arc_against_navmesh2` sweeps the arc's step angle into `atan2` (`006985f0`) with
+    // FLT_MAX, inf, NaN and denormal operands: under the main thread's 24-bit word the x87 and
+    // the typed side's floats part there (754 values within 1 ulp, 21 beyond it).
+    0x006a_0c50,
+    // `draw_arc` rotates the arc's points with the same step angle; with FLT_MAX/inf/denormal
+    // operands the main thread's 24-bit x87 parts from the typed side's floats, flipping the
+    // arc-contains test and with it the chord count (the 027f runs are bit for bit alike).
+    0x006a_1180,
     0x006e_9ab0,
 ];
 
@@ -1038,6 +1046,15 @@ const PLAIN: &[(u32, &[u32])] = &[
     // The node scrap array's base constructor `006abf60`: the translation's base calls the
     // set-up inside it, the typed base does the work in place.
     (0x006a_d1b0, &[0x006a_bf60]),
+    // The arc walk's translation reaches the rotation, the segment and arc helpers plainly.
+    (
+        0x006a_0c50,
+        &[0x006a_04e0, 0x006a_0e90, 0x006a_0e50, 0x006a_0480, 0x006a_0660],
+    ),
+    (
+        0x006a_1180,
+        &[0x006a_05e0, 0x006a_04e0, 0x006a_0e90, 0x006a_0660],
+    ),
     (0x0069_0800, &[]),
     (0x0069_6a50, &[0x0040_8860]),
     (0x0069_6cf0, &[0x0040_8860, 0x0055_82d0, 0x0055_82f0]),
