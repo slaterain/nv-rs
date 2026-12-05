@@ -30,11 +30,7 @@ const CHAR_VECTOR_TOO_LONG: u32 = 0x0065_f640;
 const CHAR_ALLOCATE: u32 = 0x0065_fa30;
 const ALLOCATE_PROXY: u32 = 0x0044_d670;
 const ALLOCATE_VECTORS: u32 = 0x00b2_3aa0;
-const ITERATORS_DIFFER: u32 = 0x00b1_6830;
-const ADVANCE_VECTOR_ITERATOR: u32 = 0x00b1_6890;
-const ADVANCE_WORD_ITERATOR: u32 = 0x00b2_e330;
 const ADVANCE_WORD_ITERATOR_INSERT: u32 = 0x00ac_1000;
-const WORD_INSERT_N: u32 = 0x00b1_6070;
 const WORD_INSERT_N_ONE: u32 = 0x00ab_c320;
 const WORD_COPY: u32 = 0x00b4_2e50;
 const WORD_UNINIT_COPY_CHECKED: u32 = 0x00b2_4960;
@@ -45,7 +41,6 @@ const WORD_UNINIT_COPY: u32 = 0x00b1_77e0;
 const VECTORS_BUY: u32 = 0x00b1_f590;
 const PROXY_CONSTRUCT: u32 = 0x00b2_0ba0;
 const INT_COPY_BACKWARD: u32 = 0x00b1_6a60;
-const INT_FILL_TAIL: u32 = 0x00b1_67e0;
 
 const DEFAULT_WIND_STRENGTH: u32 = 0x0101_622c;
 const VECTOR_TOO_LONG_TEXT: u32 = 0x0101_73c4;
@@ -142,24 +137,6 @@ fn init_world(e: &mut Engine) {
     e.register(ALLOCATE_VECTORS, |e, a| {
         ret(e.mem.alloc(a[0].clamp(1, 0x100) * VECTOR_SIZE))
     });
-    e.register(ITERATORS_DIFFER, |e, a| {
-        let differ =
-            e.mem.u32(a[0]) != e.mem.u32(a[1]) || e.mem.u32(a[0] + 4) != e.mem.u32(a[1] + 4);
-        ret(u32::from(differ))
-    });
-    e.register(ADVANCE_VECTOR_ITERATOR, |e, a| {
-        let pos = e
-            .mem
-            .u32(a[0] + 4)
-            .wrapping_add(a[1].wrapping_mul(VECTOR_SIZE));
-        e.mem.set_u32(a[0] + 4, pos);
-        ret(a[0])
-    });
-    e.register(ADVANCE_WORD_ITERATOR, |e, a| {
-        let pos = e.mem.u32(a[0] + 4).wrapping_add(a[1].wrapping_mul(4));
-        e.mem.set_u32(a[0] + 4, pos);
-        ret(a[0])
-    });
     e.register(ADVANCE_WORD_ITERATOR_INSERT, |e, a| {
         let pos = e.mem.u32(a[0] + 4).wrapping_add(a[1].wrapping_mul(4));
         e.mem.set_u32(a[0] + 4, pos);
@@ -240,10 +217,6 @@ fn init_world(e: &mut Engine) {
         }
         ret(a[4].wrapping_add(len))
     });
-    e.register(WORD_INSERT_N, |e, a| {
-        word_insert_stub(e, a[0], a[2], a[3], a[4]);
-        Ret::default()
-    });
     e.register(WORD_INSERT_N_ONE, |e, a| {
         word_insert_stub(e, a[0], a[2], a[3], a[4]);
         Ret::default()
@@ -256,13 +229,6 @@ fn init_world(e: &mut Engine) {
             e.mem.write(dst, &data);
         }
         ret(dst)
-    });
-    e.register(INT_FILL_TAIL, |e, a| {
-        let val = e.mem.u32(a[3]);
-        for i in 0..a[2] {
-            e.mem.set_u32(a[1].wrapping_add(4 * i), val);
-        }
-        ret(a[1].wrapping_add(4 * a[2]))
     });
 }
 

@@ -72,6 +72,7 @@ fn world(e: &mut Engine) {
         0x0114_0000,
         0x0117_0000,
         0x011f_6000,
+        0x011f_8000,
         0x0127_0000,
         LOG,
     ] {
@@ -102,6 +103,7 @@ fn world(e: &mut Engine) {
         e.mem.set_f32(at, value);
     }
     e.mem.set_u32(0x0101_73f0, u32::MAX);
+    e.mem.set_cstr(0x0101_73c4, b"vector<T> too long");
     e.mem.set_u32(0x0127_0a6c, 1);
     // Synthetic strings at the error-message addresses exercise construction and throw routing.
     for at in [0x010a_54cc, 0x010a_54a4, 0x010a_5904] {
@@ -122,17 +124,9 @@ fn world(e: &mut Engine) {
         e.mem.set_u32(LOG, n + 1);
         ret(0)
     });
-    e.register(0x00b0_fb80, |e, _| {
-        let n = e.mem.u32(LOG + 4);
-        e.mem.set_u32(LOG + 4, n + 1);
-        ret(0)
-    });
     e.register(0x00ec_7894, |_, _| panic!("fixture C++ throw"));
     e.register(0x00ec_78f1, |_, a| ret(a[0]));
     e.register(0x00b0_9480, |_, a| ret(a[0]));
-    for address in [0x00b3_7590, 0x00b3_7660, 0x00b3_7880] {
-        e.register(address, |_, a| ret(a[0]));
-    }
     e.register(0x00b3_ee40, |e, a| {
         words(e, a[1] + 4, &[0x006b_616f, 0, 0, 0, 3, 15]);
         ret(a[1])
@@ -232,6 +226,29 @@ fn geometry(e: &mut Engine, n: u32) -> u32 {
         }
     }
     at
+}
+
+fn spline(e: &mut Engine, populated: bool) -> u32 {
+    let spline = block(e, 0x84);
+    e.call(0x00b3_7590, &args![spline]);
+    if populated {
+        let data = block(e, 0x18);
+        words(e, data, &[0x3f80_0000, 0x3f00_0000, 0, 0, 0, 2]);
+        words(e, spline + 0x60, &[data, data + 0x18, data + 0x18]);
+    }
+    spline
+}
+
+fn cache_spline(e: &mut Engine) {
+    const CACHE: u32 = 0x011f_8e2c;
+    let comparator = block(e, 4);
+    e.call(0x00b3_b770, &args![CACHE, comparator, 0u32]);
+    let key = block(e, 0x1c);
+    e.mem.set_cstr(key + 4, b"oak");
+    words(e, key + 0x14, &[3, 15]);
+    let slot = e.call(0x00b3_9210, &args![CACHE, key]).u32();
+    let cached = spline(e, true);
+    e.mem.set_u32(slot, cached);
 }
 
 fn inputs(address: u32, e: &mut Engine, c: &Case) -> Vec<u32> {
@@ -446,7 +463,7 @@ fn inputs(address: u32, e: &mut Engine, c: &Case) -> Vec<u32> {
             let at = block(e, 0x74);
             for i in 0..9 {
                 if (n + i) % 3 != 0 {
-                    let p = block(e, 0x84);
+                    let p = spline(e, i % 2 == 0);
                     e.mem.set_u32(at + 0x50 + 4 * i, p);
                 }
             }
@@ -456,8 +473,8 @@ fn inputs(address: u32, e: &mut Engine, c: &Case) -> Vec<u32> {
         | 0x00b3_ff20 | 0x00b3_ff90 | 0x00b4_0000 => {
             let at = block(e, 0x74);
             let offset = 0x50 + 4 * ((address - 0x00b3_fc80) / 0x70);
-            let old = block(e, 0x84);
-            let new = block(e, 0x84);
+            let old = spline(e, n % 2 == 0);
+            let new = spline(e, false);
             e.mem.set_u32(at + offset, if n == 0 { 0 } else { old });
             vec![
                 at,
@@ -469,6 +486,9 @@ fn inputs(address: u32, e: &mut Engine, c: &Case) -> Vec<u32> {
             ]
         }
         0x00b3_f8e0 => {
+            if n < 9 {
+                cache_spline(e);
+            }
             let f = file(e);
             let seq = match n {
                 10 => vec![0x111],
@@ -733,7 +753,9 @@ impl PartsDiff for Diff {
                 },
             ])
             .expect_stops(move |c| {
-                (address == 0x00b2_e4a0 && c.word(0) == 11)
+                ([0x00b2_e4a0, 0x00b0_e730, 0x00b0_e9c0].contains(&address) && c.word(0) == 11)
+                    || ([0x00b3_dbd0, 0x00b1_57e0, 0x00b1_6070].contains(&address)
+                        && c.word(0) == 8)
                     || ([0x00b3_f8e0, 0x00b4_05c0].contains(&address) && c.word(0) >= 9)
                     || (address == 0x00b4_03a0 && c.word(0) == 11)
             })

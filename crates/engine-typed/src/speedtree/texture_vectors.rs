@@ -1,6 +1,6 @@
 //! Checked vectors of 0x54-byte texture records with strings: tidy, insertion, fill and copying.
 
-use super::FAMILY;
+use super::{run_00b0eca0, FAMILY};
 use engine_core::ptr::Ptr;
 use engine_core::typed_call;
 use engine_core::{args, Engine};
@@ -10,7 +10,6 @@ use super::parts_layout::advance_checked_iterator;
 use super::parts_layout::StlVector;
 
 const DESTROY_ELEMENTS: u32 = 0x00b2_e140;
-const VECTOR_TOO_LONG: u32 = 0x00b0_fb80;
 const MAX_COUNT: u32 = 0x030C_30C3;
 
 /// The number of 0x54-byte elements between two pointers (signed division).
@@ -78,7 +77,7 @@ pub fn insert(
     }
     let size = elements_between(e.mem.u32(vector + 0x0C), e.mem.u32(vector + 0x10));
     if MAX_COUNT.wrapping_sub(size) < count {
-        e.call(VECTOR_TOO_LONG, &args![]);
+        typed_call!(FAMILY, 0x00b0_fb80, run_00b0eca0::throw_vector_too_long(e));
         return;
     }
     if capacity < size.wrapping_add(count) {

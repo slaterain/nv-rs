@@ -1,6 +1,6 @@
 //! Branch-level parameters: default values, owned spline curves, setters and tagged file parsing.
 
-use super::FAMILY;
+use super::{spline, FAMILY};
 use engine_core::ptr::{Field, Ptr};
 use engine_core::typed_call;
 use engine_core::x87::x87_quiet;
@@ -10,7 +10,6 @@ use super::branch::{OPERATOR_DELETE, OPERATOR_NEW};
 const PARSE_ERROR_FROM_STRING: u32 = 0x00b0_9480;
 const CXX_THROW_EXCEPTION: u32 = 0x00ec_7894;
 const SPLINE_CONSTRUCTOR: u32 = 0x00b3_7590;
-const SPLINE_DESTRUCTOR: u32 = 0x00b3_7880;
 const PARSE_INT: u32 = 0x00b3_ed80;
 const PARSE_FLOAT: u32 = 0x00b3_ed20;
 const DEFAULT_THIRTY_PERCENT: u32 = 0x0101_7870;
@@ -139,7 +138,11 @@ pub fn construct(e: &mut Engine, this: Ptr<SIdvBranchInfo>) -> Ptr<SIdvBranchInf
 /// then `operator delete` (the compiler folded the "delete too" flag to 1,
 /// so the other branch of its `flags & 1` test never runs).
 fn delete_spline(e: &mut Engine, spline: Ptr) {
-    e.call(SPLINE_DESTRUCTOR, &args![spline]);
+    typed_call!(
+        FAMILY,
+        0x00b3_7880,
+        spline::cidv_bezier_spline_destructor(e, spline.cast())
+    );
     e.call(OPERATOR_DELETE, &args![spline]);
 }
 

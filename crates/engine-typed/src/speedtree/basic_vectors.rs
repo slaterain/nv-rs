@@ -1,6 +1,6 @@
 //! Checked byte, integer and 0x1c-byte vectors: insertion, byte resizing and erasing, storage and tidy.
 
-use super::FAMILY;
+use super::{run_00b0eca0, FAMILY};
 use engine_core::ptr::Ptr;
 use engine_core::typed_call;
 use engine_core::{args, Engine};
@@ -20,7 +20,6 @@ const COPY_BYTES: u32 = 0x00b1_0730;
 const ITERATOR_NOT_EQUAL: u32 = 0x00b1_0490;
 const ALLOCATE_INTS: u32 = 0x00b1_0830;
 const ALLOCATE_STRUCTS: u32 = 0x00b1_08e0;
-const VECTOR_TOO_LONG: u32 = 0x00b0_fb80;
 const INT_MAX_COUNT: u32 = 0x3FFF_FFFF;
 const STRUCT_MAX_COUNT: u32 = 0x0924_9249;
 
@@ -118,7 +117,7 @@ fn buy(
     }
     // `max > 0 ? max : 1` takes the maximum: the constant is never 0.
     if max < count {
-        e.call(VECTOR_TOO_LONG, &args![]);
+        typed_call!(FAMILY, 0x00b0_fb80, run_00b0eca0::throw_vector_too_long(e));
     } else {
         let storage = e.call(allocate, &args![count, 0u32]).u32();
         e.mem.set_u32(vector + 0x0C, storage);

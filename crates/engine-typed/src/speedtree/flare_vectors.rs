@@ -1,6 +1,6 @@
 //! The four-byte word and 0x18-byte flare vector insertions, and their checked iterator operations.
 
-use super::FAMILY;
+use super::{run_00b0eca0, run_00b32410, FAMILY};
 use engine_core::ptr::Ptr;
 use engine_core::typed_call;
 use engine_core::{args, Engine};
@@ -8,11 +8,9 @@ use engine_core::{args, Engine};
 use super::branch::{checked_iterator, INVALID_PARAMETER, OPERATOR_DELETE};
 use super::parts_layout::{advance_checked_iterator, StlVector};
 
-const VECTOR_TOO_LONG: u32 = 0x00b0_fb80;
 const ALLOCATE_WORDS: u32 = 0x00b1_6b00;
 const ALLOCATE_FLARES: u32 = 0x00b2_3aa0;
 const WORD_COPY: u32 = 0x00b1_77e0;
-const WORD_FILL: u32 = 0x00b3_6b10;
 const WORD_COPY_BACKWARD: u32 = 0x00b1_6a60;
 const FLARE_COPY: u32 = 0x00b1_7790;
 const FLARE_FILL: u32 = 0x00b1_6cd0;
@@ -120,7 +118,7 @@ pub fn insert_flares(
     }
     let size = flares_between(e.mem.u32(vector + 0x0C), e.mem.u32(vector + 0x10));
     if FLARE_MAX_COUNT.wrapping_sub(size) < count {
-        e.call(VECTOR_TOO_LONG, &args![]);
+        typed_call!(FAMILY, 0x00b0_fb80, run_00b0eca0::throw_vector_too_long(e));
         return;
     }
     if capacity < size.wrapping_add(count) {
@@ -247,7 +245,7 @@ pub fn insert_words(
     }
     let size = words_between(e.mem.u32(vector + 0x0C), e.mem.u32(vector + 0x10));
     if WORD_MAX_COUNT.wrapping_sub(size) < count {
-        e.call(VECTOR_TOO_LONG, &args![]);
+        typed_call!(FAMILY, 0x00b0_fb80, run_00b0eca0::throw_vector_too_long(e));
         return;
     }
     if capacity < size.wrapping_add(count) {
@@ -266,7 +264,11 @@ pub fn insert_words(
         let mut end = e
             .call(WORD_COPY, &args![first, position, buffer, vector + 8])
             .u32();
-        e.call(WORD_FILL, &args![end, count, value]);
+        typed_call!(
+            FAMILY,
+            0x00b3_6b10,
+            run_00b32410::word_fill_n(e, end, count, value.addr())
+        );
         end = end.wrapping_add(count.wrapping_mul(4));
         let last = e.mem.u32(vector + 0x10);
         e.call(WORD_COPY, &args![position, last, end, vector + 8]);
@@ -336,7 +338,11 @@ pub fn insert_words(
 /// `thiscall`, `this` is not read).
 // Typed from 00b167e0
 pub fn fill_words(e: &mut Engine, _this: Ptr, dest: u32, count: u32, value: Ptr) -> u32 {
-    e.call(WORD_FILL, &args![dest, count, value]);
+    typed_call!(
+        FAMILY,
+        0x00b3_6b10,
+        run_00b32410::word_fill_n(e, dest, count, value.addr())
+    );
     dest.wrapping_add(count.wrapping_mul(4))
 }
 
