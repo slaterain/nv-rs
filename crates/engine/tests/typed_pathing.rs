@@ -728,11 +728,6 @@ const PLAIN: &[(u32, &[u32])] = &[
     (0x006c_9a70, &[0x006c_ef10]),
     (0x006c_9fc0, &[0x006e_8f40]),
     (0x006e_9c90, &[0x006e_9e20]),
-    (0x006c_f8a0, &[0x006c_f900]),
-    (0x006e_c200, &[0x006e_c1c0]),
-    (0x006e_c410, &[0x006e_c430]),
-    (0x006e_c450, &[0x006e_c410, 0x006e_c430]),
-    (0x006e_c480, &[0x006e_c430]),
 ];
 
 trait Common {
@@ -11222,6 +11217,18 @@ fn object_with_word(e: &mut Engine, case: &Case) -> u32 {
     object
 }
 
+/// The copies' resize stand-in: logs its words and gives the destination header room for `count`
+/// elements, as the real resize does.
+fn resize_destination(e: &mut Engine, a: &[u32]) {
+    for (i, word) in a.iter().enumerate().take(3) {
+        log(e, 0x0600_0000 + i as u32, *word);
+    }
+    let data = e.mem.alloc(0x400);
+    e.mem.set_u32(a[0] + 4, data);
+    e.mem.set_u32(a[0] + 8, a[1]);
+    e.mem.set_u32(a[0] + 0xc, a[1]);
+}
+
 trait PathShapes {
     fn array_dtor(self, address: u32, stubs: fn(&mut Engine)) -> Diff;
     fn append(self, address: u32, words: u32) -> Diff;
@@ -11271,7 +11278,7 @@ impl PathShapes for Diff {
             .setup(move |e, case| {
                 stand_ins(e);
                 resize(e);
-                let destination = e.mem.alloc(0x100);
+                let destination = array(e, 0, 0, 0);
                 e.register(element_at.0, element_at.1);
                 let source = e.mem.alloc(0x100);
                 for i in 0..0x40 {
@@ -11420,7 +11427,12 @@ fn scrap_float_array_new() {
             log(e, 0x00aa_42e0, a[0]);
             ret(a[0] + 0x10)
         });
-        let this = array(e, 0x77, 0x77, 0x77);
+        let this = e.mem.alloc(0x20);
+        let table = vtable(e);
+        e.mem.set_u32(this, table);
+        for offset in [4, 8, 0xc, 0x10] {
+            e.mem.set_u32(this + offset, 0x77);
+        }
         vec![this, case.word(0), case.word(1), case.word(2)]
     })
     .run()
@@ -11567,10 +11579,15 @@ fn copy_path_points() {
     ))
     .copy(
         0x006c_f8a0,
-        |e| logged_stubs!(e, [0x006d_01d0]),
+        |e| {
+            e.register(0x006d_01d0, |e, a| {
+                resize_destination(e, a);
+                ret(0)
+            })
+        },
         (0x006c_ee10, |e, a| {
             log(e, 0x006c_ee10, a[1]);
-            ret(a[0] + a[1] * 0x18)
+            ret(e.mem.u32(a[0] + 4) + a[1] * 0x18)
         }),
     )
     .run()
@@ -11585,29 +11602,49 @@ fn copy_locations() {
     ))
     .copy(
         0x006c_f940,
-        |e| logged_stubs!(e, [0x006c_ff60]),
+        |e| {
+            e.register(0x006c_ff60, |e, a| {
+                resize_destination(e, a);
+                ret(0)
+            })
+        },
         (0x0069_1750, |e, a| {
             log(e, 0x0069_1750, a[1]);
-            ret(a[0] + a[1] * 0x28)
+            ret(e.mem.u32(a[0] + 4) + a[1] * 0x28)
         }),
     )
     .run()
     .assert_same();
 }
 
+/// A held object whose member (+0x14) has the vtable whose slot 1 is the logged delete, and the
+/// count (+4 of the member) the case gives.
+fn held_object(e: &mut Engine, count: u32) -> u32 {
+    e.map(LOG, 0x3000);
+    let object = e.mem.alloc(0x20);
+    let table = e.mem.alloc(8);
+    e.mem.set_u32(table + 4, VT_FN + 0x40);
+    e.mem.set_u32(object + 0x14, table);
+    e.mem.set_u32(object + 0x18, count);
+    e.register(VT_FN + 0x40, |e, a| {
+        log(e, 0x0de1, a[0]);
+        ret(0)
+    });
+    object
+}
+
 #[test]
 fn holder_new() {
     Diff::new(entry!(0x006e_bf60, path_holders::holder_new(Ptr, u32) -> Ptr))
         .common()
+        .family(&engine_typed::dispatch::DISPATCH)
         .plain(0x006e_bf60)
-        .goes_by_address(&[0x0040_f6e0])
-        .inputs(&[Input::Of(&[0, 1])])
+        .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1, 5])])
         .setup(|e, case| {
-            stand_ins(e);
-            logged_stubs!(e, [0x0040_f6e0]);
+            interlocked_imports(e);
             let this = e.mem.alloc(8);
-            let object = [0, e.mem.alloc(0x20)][case.word(0) as usize];
-            vec![this, object]
+            let held = held_object(e, case.word(1));
+            vec![this, [0, held][case.word(0) as usize]]
         })
         .run()
         .assert_same();
@@ -11617,16 +11654,15 @@ fn holder_new() {
 fn holder_copy() {
     Diff::new(entry!(0x006e_bf30, path_holders::holder_copy(Ptr, Ptr) -> Ptr))
         .common()
+        .family(&engine_typed::dispatch::DISPATCH)
         .plain(0x006e_bf30)
-        .goes_by_address(&[0x0040_f6e0])
-        .inputs(&[Input::Of(&[0, 1])])
+        .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1, 5])])
         .setup(|e, case| {
-            stand_ins(e);
-            logged_stubs!(e, [0x0040_f6e0]);
+            interlocked_imports(e);
             let this = e.mem.alloc(8);
             let other = e.mem.alloc(8);
-            let object = [0, e.mem.alloc(0x20)][case.word(0) as usize];
-            e.mem.set_u32(other, object);
+            let held = held_object(e, case.word(1));
+            e.mem.set_u32(other, [0, held][case.word(0) as usize]);
             vec![this, other]
         })
         .run()
@@ -11637,15 +11673,14 @@ fn holder_copy() {
 fn holder_drop() {
     Diff::new(entry!(0x006e_bf90, path_holders::holder_drop(Ptr)))
         .common()
+        .family(&engine_typed::dispatch::DISPATCH)
         .plain(0x006e_bf90)
-        .goes_by_address(&[0x0040_1970])
-        .inputs(&[Input::Of(&[0, 1])])
+        .inputs(&[Input::Of(&[0, 1]), Input::Of(&[1, 2, 5])])
         .setup(|e, case| {
-            stand_ins(e);
-            logged_stubs!(e, [0x0040_1970]);
+            interlocked_imports(e);
             let this = e.mem.alloc(8);
-            let object = [0, e.mem.alloc(0x20)][case.word(0) as usize];
-            e.mem.set_u32(this, object);
+            let held = held_object(e, case.word(1));
+            e.mem.set_u32(this, [0, held][case.word(0) as usize]);
             vec![this]
         })
         .run()

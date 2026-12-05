@@ -69,7 +69,7 @@ pub fn fn_006cf8a0(e: &mut Engine, this: Ptr, destination: u32) {
         RESIZE_SIZE_18,
         ELEMENT_AT_SIZE_18,
         &|e, target, source| {
-            fn_006cf900(e, Ptr::new(target), Ptr::new(source));
+            e.call(0x006c_f900, &args![target, source]);
         },
     );
 }
