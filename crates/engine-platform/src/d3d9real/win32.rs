@@ -90,6 +90,9 @@ extern "system" fn window_procedure(
         }
         WM_ENTERSIZEMOVE => let_go_of_cursor(),
         WM_SIZE | WM_MOVE => {
+            if message == WM_SIZE {
+                fill_with_child(window, lparam);
+            }
             follow(window, input::CursorEvent::Placed);
         }
         // Over the client area the cursor is hidden while held, and always for a mouse that is
@@ -328,6 +331,40 @@ fn pointer_moved(window: HWND, lparam: LPARAM) {
         f64::from(rect.bottom - rect.top),
     );
     input::pointed(place, size);
+}
+
+/// A framed top-level window was sized (`WM_SIZE`, client size in `lparam`): its first child, the
+/// one the game draws into, is sized to fill the client area. Borderless windows already fill the
+/// monitor, and a minimised window (size 0) leaves the child as it is.
+fn fill_with_child(window: HWND, lparam: LPARAM) {
+    let (width, height) = client_size(lparam);
+    if width == 0 || height == 0 || unsafe { GetParent(window) }.is_ok_and(|p| !p.is_invalid()) {
+        return;
+    }
+    if BORDERLESS_WINDOW.load(std::sync::atomic::Ordering::Relaxed) == window.0 as isize {
+        return;
+    }
+    if let Ok(child) = unsafe { GetWindow(window, GW_CHILD) } {
+        let _ = unsafe {
+            SetWindowPos(
+                child,
+                None,
+                0,
+                0,
+                width,
+                height,
+                SWP_NOZORDER | SWP_NOACTIVATE,
+            )
+        };
+    }
+}
+
+/// `WM_SIZE`'s client width (low word) and height (high word).
+fn client_size(lparam: LPARAM) -> (i32, i32) {
+    (
+        (lparam.0 & 0xffff) as i32,
+        ((lparam.0 >> 16) & 0xffff) as i32,
+    )
 }
 
 /// A raw input message: a mouse's relative motion is added to the frame's.
@@ -736,7 +773,9 @@ unsafe fn run_window_thread(rx: std::sync::mpsc::Receiver<Request>) {
             } else if borderless {
                 WS_POPUP.0
             } else {
-                request.style & !WS_VISIBLE.0
+                // Framed: resizable and maximisable; the drawing child follows (`fill_with_child`)
+                // and the windowed device stretches the picture over it.
+                (request.style | WS_THICKFRAME.0 | WS_MAXIMIZEBOX.0) & !WS_VISIBLE.0
             };
             let (left, top, right, bottom) = if borderless || fills {
                 (
@@ -1236,6 +1275,15 @@ mod tests {
         assert!(Refused::RegisterRawInputDevices
             .line("x")
             .contains("the mouse's movement does not reach the game"));
+    }
+
+    /// A resized framed window's `WM_SIZE` gives the size its drawing child is made to fill; a
+    /// minimised one gives 0 by 0, which leaves the child as it was.
+    #[test]
+    fn a_resized_window_gives_its_client_size() {
+        assert_eq!(client_size(LPARAM((900 << 16) | 1600)), (1600, 900));
+        assert_eq!(client_size(LPARAM((1080 << 16) | 1920)), (1920, 1080));
+        assert_eq!(client_size(LPARAM(0)), (0, 0));
     }
 
     /// A key message's `lParam` with this scan code (extended or not).
