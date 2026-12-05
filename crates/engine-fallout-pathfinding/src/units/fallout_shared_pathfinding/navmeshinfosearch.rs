@@ -1277,6 +1277,8 @@ mod b025_tests {
             order,
             vec![
                 (DOOR_LOCK_DESTRUCT, vec![s + 0x2084]),
+                // The AStarSearch destructor body is reached by address (`006b8e40`).
+                (0x006b_8e40, vec![s]),
                 (NODE_MAP_DESTRUCT, vec![s + 0x1ff4]),
                 (NODE_MAP_DESTRUCT, vec![s + 0x14]),
                 (NODE_HEAP_DESTRUCT, vec![s + 4]),

@@ -5759,15 +5759,9 @@ pub fn fn_006d74c0(
             if crossed {
                 let triangle = e.mem.u16(current_triangle) as u32;
                 let navmesh = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, holder));
-                // Plainly, like the matching-edge translations: the typed walk's `typed_call!`
-                // of `0068f230` is filtered in the tests.
-                let info = super::navmesh::nav_mesh_get_edge_extra_info(
-                    e,
-                    Ptr::<super::navmesh::NavMesh>::new(navmesh),
-                    triangle as u16,
-                    edge as i32,
-                )
-                .addr();
+                let info = e
+                    .call(NAVMESH_EDGE_EXTRA_INFO, &args![navmesh, triangle, edge])
+                    .u32();
                 if info != 0 && e.mem.u32(info) == 1 {
                     crossed = false;
                 }
@@ -14272,6 +14266,8 @@ mod tests {
         assert_eq!(
             log_of(&mut e),
             vec![
+                // The walk is reached by address (`006d74c0`).
+                (0x006d_74c0, vec![from, point_to, 0, 0xffff, result, 0]),
                 (LOCATION_ASSIGN, vec![result, from]),
                 (LOCATION_RESOLVE_NAVMESH_INFO, vec![from, 0])
             ]
@@ -15785,7 +15781,7 @@ mod tests {
         // The request's point (+0xB0) is the profiler's point.
         let request = calls_to(&log, COVER_REQUEST_CONSTRUCT)[1][0];
         assert_eq!(point(&e, request + 0xb0), point(&e, points + 12));
-        assert_eq!(calls_to(&log, REQUEST_BASE_DESTRUCT).len(), 2);
+        assert_eq!(calls_to(&log, REQUEST_COPY_DESTRUCT).len(), 2);
         assert_eq!(calls_to(&log, COVER_LOCATION_ARRAY_CLEAR).len(), 2);
     }
 

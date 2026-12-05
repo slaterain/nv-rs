@@ -31221,7 +31221,6 @@ fn check_line_of_sight_walk() {
     .goes_by_address(&[0x0040_f6e0, 0x0040_1970])
     .by(other_threads)
     .plain(0x006d_74c0)
-    .translation_calls_plainly(&[0x0068_f230])
     .inputs(&inputs(&[
         &[Input::Of(&[
             0, 1, 2, 3, 4, 8, 0x10, 0x20, 0x21, 0x22, 0x24, 0x28, 0x2c, 0x30, 0x38, 0x3f,
@@ -41292,7 +41291,7 @@ fn loc_is_valid_location() {
         // under the main thread's 24-bit word they part from the exe by more than a ulp, so run
         // under the other threads' word only.
         .control_words(&[OTHER_THREADS])
-        .translation_calls_plainly(&[0x006d_d6a0, 0x0068_f230])
+        .translation_calls_plainly(&[0x006d_d6a0])
         .ignore_calls(&[0x0055_8dd0])
         .goes_by_address(&[0x0042_f4c0, 0x0042_fa20, 0x0042_fa40, 0x0042_fb00])
         .inputs(&inputs(&[
