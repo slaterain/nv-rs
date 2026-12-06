@@ -49,10 +49,13 @@ pub type Double = Rc<RefCell<dyn FnMut(&mut Engine, &[u32]) -> Ret>>;
 /// run that goes on past the gap), `None` stops as without a handler.
 pub type OpenHandler = Rc<RefCell<dyn FnMut(&mut Engine, u32, &[u32]) -> Option<Ret>>>;
 
-#[derive(Clone)]
+/// What the function table holds at an address: a plain function, or a test double (kept in
+/// [`Engine::doubles`]). Plain data, so a table is copied whole rather than entry by entry
+/// ([`Engine::new_untyped_from_kept_table`]).
+#[derive(Clone, Copy)]
 enum Callable {
     Abi(AbiFn),
-    Double(Double),
+    Double,
 }
 
 /// The hasher of the function table and the call profile: their keys are exe addresses (and
@@ -234,6 +237,9 @@ const DIAG_CALL_COUNT: u8 = 64;
 pub struct Engine {
     pub mem: Mem,
     funcs: AddrMap<u32, Callable>,
+    /// The test doubles registered ([`Engine::register_double`]), by the address `funcs` marks
+    /// [`Callable::Double`].
+    doubles: AddrMap<u32, Double>,
     /// A two-way set-associative cache in front of `funcs` for plain functions (doubles never
     /// enter it): (address, function) in the [`cache_set`] of the address, [`Cached::empty`]
     /// when empty. [`Engine::register`] and [`Engine::register_double`] empty the entry of the
@@ -425,9 +431,11 @@ impl Engine {
     /// host thread built for its first one in place of a table built again. Building it (a hash
     /// insert for each of the about 48,000 functions) was most of making an engine in the test build:
     /// 6.7 ms on CI's Windows runner, 2.0 ms with the clone (2026-11-30; `typed_crt`'s suite 285 s,
-    /// then 114 s). The table is the same each time: every crate's `units::funcs` lists the functions
-    /// its code names, and what it does besides (a typed family provided, the platform layer
-    /// installed) holds for the whole process once done. The check for an address registered twice
+    /// then 114 s). The clone copies the table whole, its entries being plain data ([`Callable`],
+    /// the doubles kept apart): cloned entry by entry it took 1.8 ms of an engine's 2.7 ms in the
+    /// test build, copied 0.03 ms (theater-pc, 2026-12-06). The table is the same each time: every
+    /// crate's `units::funcs` lists the functions its code names, and what it does besides (a typed
+    /// family provided, the platform layer installed) holds for the whole process once done. The check for an address registered twice
     /// runs when the table is built.
     #[cfg(any(test, feature = "test-support"))]
     pub(crate) fn new_untyped_from_kept_table() -> Self {
@@ -516,6 +524,7 @@ impl Engine {
         let mut engine = Engine {
             mem,
             funcs,
+            doubles: AddrMap::default(),
             call_cache: empty_call_cache(),
             diag: 0,
             count_calls: crate::call_count::on(),
@@ -853,6 +862,7 @@ impl Engine {
     /// Puts `f` at `addr` and empties its slot of the call cache.
     pub(crate) fn put(&mut self, addr: u32, f: AbiFn) {
         self.funcs.insert(addr, Callable::Abi(f));
+        self.doubles.remove(&addr);
         self.uncache(addr);
         self.typed.replaced(addr);
         if self.real.is_some() {
@@ -865,6 +875,7 @@ impl Engine {
     /// `crate::real_threads`).
     pub(crate) fn register_here(&mut self, addr: u32, f: AbiFn) {
         self.funcs.insert(addr, Callable::Abi(f));
+        self.doubles.remove(&addr);
         self.uncache(addr);
         self.typed.replaced(addr);
     }
@@ -944,8 +955,9 @@ impl Engine {
                 .funcs
                 .iter()
                 .filter(|(_, f)| matches!(f, Callable::Abi(_)))
-                .map(|(&a, f)| (a, f.clone()))
+                .map(|(&a, f)| (a, *f))
                 .collect(),
+            doubles: AddrMap::default(),
             call_cache: empty_call_cache(),
             diag: 0,
             count_calls: self.count_calls,
@@ -992,7 +1004,7 @@ impl Engine {
     pub(crate) fn callable_at(&self, addr: u32) -> Option<Result<AbiFn, ()>> {
         self.funcs.get(&addr).map(|c| match c {
             Callable::Abi(f) => Ok(*f),
-            Callable::Double(_) => Err(()),
+            Callable::Double => Err(()),
         })
     }
 
@@ -1005,8 +1017,8 @@ impl Engine {
         f: impl FnMut(&mut Engine, &[u32]) -> Ret + 'static,
     ) {
         self.extend.chains.remove(&addr);
-        self.funcs
-            .insert(addr, Callable::Double(Rc::new(RefCell::new(f))));
+        self.funcs.insert(addr, Callable::Double);
+        self.doubles.insert(addr, Rc::new(RefCell::new(f)));
         self.uncache(addr);
         self.typed.replaced(addr);
     }
@@ -1297,7 +1309,7 @@ impl Engine {
             // Registered on another thread's engine since this one last looked.
             return self.call_full(addr, args);
         }
-        let Some(f) = self.funcs.get(&addr).cloned() else {
+        let Some(f) = self.funcs.get(&addr).copied() else {
             if let Some(row) = crate::static_exit::row(addr) {
                 self.call_stack.push(addr);
                 let ret = crate::static_exit::run_row(self, row);
@@ -1373,7 +1385,11 @@ impl Engine {
         self.call_stack.push(addr);
         let ret = match f {
             Callable::Abi(f) => f(self, args),
-            Callable::Double(d) => (d.borrow_mut())(self, args),
+            Callable::Double => {
+                let d = Rc::clone(&self.doubles[&addr]);
+                let ret = (d.borrow_mut())(self, args);
+                ret
+            }
         };
         self.call_stack.pop();
         if profiled {
@@ -1684,7 +1700,7 @@ impl Engine {
     pub(crate) fn registered_identity(&self, addr: u32) -> Option<(usize, bool)> {
         self.funcs.get(&addr).map(|f| match f {
             Callable::Abi(f) => (*f as usize, false),
-            Callable::Double(d) => (Rc::as_ptr(d).cast::<()>() as usize, true),
+            Callable::Double => (Rc::as_ptr(&self.doubles[&addr]).cast::<()>() as usize, true),
         })
     }
 
