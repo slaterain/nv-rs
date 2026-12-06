@@ -1,0 +1,144 @@
+//! Differential coverage for Gamebryo animation notes.
+
+use engine as _;
+use engine_core::prelude::*;
+use engine_core::typed::diff::{Diff, Input};
+use engine_typed::animation::{notes, ANIMATION};
+
+#[test]
+fn note_identity() {
+    Diff::new(entry!(0x00a4_4840, notes::return_self(Ptr, u32) -> Ptr))
+        .family(&ANIMATION)
+        .inputs(&[Input::Word, Input::Word])
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00a4_4920, notes::collection_rtti() -> Ptr))
+        .family(&ANIMATION)
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn note_reads_key_time() {
+    Diff::new(entry!(0x00a4_4930, notes::parse_text_key(Ptr, Ptr) -> bool))
+        .family(&ANIMATION)
+        .inputs(&[Input::F32, Input::Flag])
+        .setup(|e, case| {
+            let note = e.mem.alloc(16);
+            let key = if case.word(1) == 0 {
+                e.mem.alloc(4)
+            } else {
+                note + 12
+            };
+            e.mem.set_u32(key, case.f32(0).to_bits());
+            vec![note, key]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn destructor_restores_note_vtable_before_base_call() {
+    Diff::new(entry!(0x00a4_4830, notes::destruct(Ptr)))
+        .family(&ANIMATION)
+        .setup(|e, _| {
+            let note = e.mem.alloc(16);
+            e.mem.set_u32(note, 0x1234);
+            e.register(0x00a5_d3d0, |e, args| {
+                assert_eq!(e.mem.u32(args[0]), 0x0109_7bf4);
+                0u32.into_ret()
+            });
+            vec![note]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn collection_forwards_viewer_strings() {
+    Diff::new(entry!(
+        0x00a4_4910,
+        notes::collection_viewer_strings(Ptr, Ptr)
+    ))
+    .family(&ANIMATION)
+    .setup(|e, _| {
+        let note_list = e.mem.alloc(16);
+        let strings = e.mem.alloc(16);
+        e.register(0x00a5_d6e0, |e, args| {
+            e.mem.set_u32(args[1], args[0]);
+            0u32.into_ret()
+        });
+        vec![note_list, strings]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn note_copy_members() {
+    Diff::new(entry!(0x00a4_4850, notes::copy_members(Ptr, Ptr, Ptr)))
+        .family(&ANIMATION)
+        .inputs(&[Input::F32, Input::Flag])
+        .setup(|e, c| {
+            let note = e.mem.alloc(32);
+            let dst = if c.word(1) == 0 { note + 4 } else { note + 16 };
+            e.mem.set_u32(note + 8, 0x7f80_1234);
+            e.mem.set_u32(note + 12, c.f32(0).to_bits());
+            e.register(0x00a5_d450, |_, _| 0u32.into_ret());
+            vec![note, dst, 0x1234]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn compare_note_members() {
+    Diff::new(entry!(0x00a4_4880, notes::is_equal(Ptr, Ptr) -> bool))
+        .family(&ANIMATION)
+        .inputs(&[
+            Input::F32,
+            Input::Of(&[0, 0x8000_0000, 1]),
+            Input::Flag,
+            Input::Of(&[0x100, 2]),
+        ])
+        .setup(|e, c| {
+            let a = e.mem.alloc(16);
+            let b = e.mem.alloc(16);
+            let time = c.f32(0).to_bits();
+            e.mem.set_u32(a, c.word(3));
+            e.mem.set_u32(a + 8, 7);
+            e.mem.set_u32(b + 8, 7 + c.word(2));
+            e.mem.set_u32(a + 12, time);
+            e.mem.set_u32(b + 12, time ^ c.word(1));
+            e.register(0x00a5_d470, |e, args| e.mem.u32(args[0]).into_ret());
+            vec![a, b]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn create_note_collection() {
+    Diff::new(entry!(0x00a4_4940, notes::create_collection() -> Ptr))
+        .family(&ANIMATION)
+        .inputs(&[Input::Flag])
+        .setup(|e, c| {
+            if c.word(0) == 0 {
+                e.register(0x00aa_13e0, |_, _| 0u32.into_ret());
+            } else {
+                e.register(0x00aa_13e0, |e, args| {
+                    let p = e.mem.alloc(args[0]);
+                    e.mem.set_u32(p + 8, 0x1234);
+                    p.into_ret()
+                });
+            }
+            e.register(0x00a5_d3a0, |e, args| {
+                e.mem.set_u32(args[0], 0x5678);
+                e.mem.set_u32(args[0] + 4, 1);
+                0u32.into_ret()
+            });
+            vec![]
+        })
+        .run()
+        .assert_same();
+}
