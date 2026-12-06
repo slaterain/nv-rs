@@ -529,5 +529,20 @@ if [ -n "${NV_RS_REAL_PROGRAM:-}" ]; then
 else
     echo "SKIP 24 the real program (set NV_RS_REAL_PROGRAM)"
 fi
+
+# Matching Windows names uses ASCII case, including on hosts with a Turkish locale.
+mkdir "$T/locales"
+if command -v localedef >/dev/null 2>&1 &&
+    localedef -i tr_TR -f ISO-8859-9 "$T/locales/tr_TR.ISO-8859-9" 2>/dev/null; then
+    echo x >"$game29/Data/NVSE/Plugins/JIP_NVSE.DLL"
+    out=$(env LOCPATH="$T/locales" LC_ALL=tr_TR.ISO-8859-9 FAKE_FIND="$T/find29.txt" NV_RS_GAME="$game29" $SH "$pkg/play.sh" --mod-manager </dev/null 2>&1); st=$?
+    check "29 ASCII matching skips JIP in Turkish" '[ $st = 0 ] && ! printf "%s" "$out" | grep -q "plugin JIP_NVSE[.]DLL can"'
+    mv "$game29/Data/NVSE/Plugins" "$game29/Data/NVSE/locale-plugins"
+    mv "$game29/Data/NVSE/locale-plugins" "$game29/Data/NVSE/PLUGINS"
+    out=$(env LOCPATH="$T/locales" LC_ALL=tr_TR.ISO-8859-9 FAKE_FIND="$T/find29.txt" NV_RS_GAME="$game29" $SH "$pkg/play.sh" --mod-manager </dev/null 2>&1); st=$?
+    check "29 ASCII matching finds PLUGINS in Turkish" '[ $st = 0 ] && printf "%s" "$out" | grep -q "plugin kNVSE[.]dll can"'
+else
+    echo "SKIP 29 Turkish locale (requires localedef and the tr_TR locale source)"
+fi
 echo "fails: $fails"
 [ "$fails" = 0 ]

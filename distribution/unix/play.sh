@@ -54,7 +54,7 @@ fail() {
     printf 'nv-rs: %s\n' "$*" >&2
     exit 1
 }
-lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
+lower() { printf '%s' "$1" | LC_ALL=C tr '[:upper:]' '[:lower:]'; }
 tab=$(printf '\t')
 
 # The script's own folder, through any links to the script (a link in ~/bin, for example).
