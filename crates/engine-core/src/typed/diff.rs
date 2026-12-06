@@ -924,8 +924,11 @@ impl Diff {
             Some(setup) => setup(&mut e, case),
             None => case.words(),
         };
+        // A setup that put another engine in `e`'s place left no log: every watched address is
+        // looked at again.
+        let changed = e.typed.registered_log.take();
         let mut registered = BTreeMap::new();
-        for addr in e.typed.registered_log.as_deref().unwrap_or_default() {
+        for addr in changed.as_deref().unwrap_or(&watched.addrs) {
             if let Some(&k) = watched.first.get(addr) {
                 let now = e.registered_identity(*addr);
                 if now != before[k] {
@@ -942,7 +945,6 @@ impl Diff {
                 );
             }
         }
-        let changed = e.typed.registered_log.take();
         match branch {
             Branch::Translation => {
                 if let Some(f) = self.translation {
@@ -5013,6 +5015,23 @@ mod tests {
             .translation_calls_plainly(&[CALLEE])
             .control_words(&[OTHER_THREADS])
             .setup(|e, _| {
+                e.register_double(CALLEE, |_, _| Ret::default());
+                vec![]
+            })
+            .run();
+    }
+
+    /// The same double, in an engine the setup put in place of the one it was given.
+    #[test]
+    #[should_panic(expected = "the setup replaced what is registered at 00402100")]
+    fn a_double_in_an_engine_the_setup_made_is_refused() {
+        fn f(_: &mut Engine) {}
+        let _ = Diff::new(crate::entry!(0x0040_2000, f()))
+            .translation(|_, _| Ret::default())
+            .translation_calls_plainly(&[CALLEE])
+            .control_words(&[OTHER_THREADS])
+            .setup(|e, _| {
+                *e = Engine::new_untyped_for_test();
                 e.register_double(CALLEE, |_, _| Ret::default());
                 vec![]
             })

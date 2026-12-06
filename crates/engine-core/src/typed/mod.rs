@@ -135,7 +135,8 @@ pub struct Family {
     /// the switch's `dual`, `moved` and `freed` forms mean something for it; for any other family
     /// they are refused ([`parse_switch`]).
     pub stage2: bool,
-    /// The typed functions by exe address, in the form of a unit's `funcs()`.
+    /// The typed functions by exe address, in the form of a unit's `funcs()`: the same list on every
+    /// call, as a differential test works it out once per run ([`Engine::typed_apply_with`]).
     pub funcs: fn() -> Vec<(u32, AbiFn)>,
 }
 
