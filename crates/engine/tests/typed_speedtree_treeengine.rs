@@ -26,6 +26,18 @@ fn write_words(e: &Engine, address: u32, values: &[u32]) {
     }
 }
 
+/// `__getptd_noexit` (`00ed1165`, in the crt family) finding `block` in the FLS slot: the getter in
+/// the TLS slot (`TlsGetValue`) hands it back, and `GetLastError` and `SetLastError` keep the last
+/// error, so `_getptd` (`00ed11de`, a crt member) answers `block`.
+fn thread_data(e: &mut Engine, block: u32) {
+    const FLS_GETTER: u32 = 0x0e7f_0000;
+    e.map(0x011c_1000, 0x1000);
+    e.register(0x00fd_f094, |_, _| ret(0));
+    e.register(0x00fd_f1dc, |_, _| ret(0));
+    e.register(0x00fd_f044, |_, _| ret(FLS_GETTER));
+    e.register_double(FLS_GETTER, move |_, _| ret(block));
+}
+
 fn block(e: &mut Engine, size: u32, values: &[u32]) -> u32 {
     let address = e.mem.alloc(size);
     write_words(e, address, values);
@@ -1951,7 +1963,7 @@ fn compute_builds_the_root_and_preserves_parsed_leaf_levels() {
             e.mem.set_f32(0x0106_b158, 180.0);
 
             let ptd = block(e, 0x40, &[]);
-            e.register_double(0x00ed_11de, move |_, _| ret(ptd));
+            thread_data(e, ptd);
             e.mem.set_u32(0x011f_8e14, 1);
             e.mem.set_f32(0x010a_57dc, 1.0 / 499.0);
             let spline = block(e, 0x84, &[ONE_BITS, ONE_BITS, 0]);

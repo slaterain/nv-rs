@@ -422,8 +422,8 @@ fn tree_engine_compute_state(e: &mut Engine, tree: Ptr<Tree>) {
     for index in 0..128 {
         e.mem.set_f32(0x011f_8f20 + 4 * index, 0.378_192);
     }
-    let thread_data = block(e, 0x40, &[]);
-    stub(e, 0x00ed_11de, thread_data);
+    let ptd = block(e, 0x40, &[]);
+    thread_data(e, ptd);
     crt_fixture::install_clock(e, |_| 1000);
     stub(e, 0x0040_1030, 0);
     e.register_double(0x0044_d670, |e, _| ret(e.mem.alloc(8)));

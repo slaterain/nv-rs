@@ -298,7 +298,6 @@ fn world(e: &mut Engine) {
     e.register(0x00fd_f094, |_, _| Ret::default());
     e.register(0x00fd_f1dc, |_, _| Ret::default());
     e.register(0x00fd_f100, |_, _| Ret::default());
-    e.register(0x00ed_11de, |_, _| answer(SCRIPT + 0x800));
     e.register(0x00ec_6cc4, formatted);
     e.mem.set_cstr(0x010a_51e8, b" [");
     e.map(0x0106_3000, 0x1000);
