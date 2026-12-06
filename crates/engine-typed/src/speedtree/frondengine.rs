@@ -5,9 +5,7 @@
 //! guest memory. The x87 steps and stores follow the precision of the running thread.
 //! ADR-0013 leaves the destructor-only frames unbuilt at 00b17fd0, 00b181b0, 00b18340, 00b188d0, 00b189f0, 00b18b70, 00b18fd0, 00b19ad0, 00b1b000, 00b1c850, 00b1d8a0, 00b1da90, 00b1df10, 00b1e090 and 00b1e170. Their guest objects leak on a throw.
 
-use super::branch::{
-    checked_iterator, vector_at, vector_len, INVALID_PARAMETER, OPERATOR_DELETE, OPERATOR_NEW,
-};
+use super::branch::{checked_iterator, vector_at, vector_len, INVALID_PARAMETER, OPERATOR_DELETE};
 use super::{
     branch, frond_leaf_geometry, geometry, idv_random, indexedgeometry, run_00b0eca0, speedtreert,
     spline, tree_file, FAMILY,
@@ -96,8 +94,6 @@ const MALFORMED_FROND_MESSAGE: u32 = 0x010a_558c;
 const MALFORMED_TEXTURE_MESSAGE: u32 = 0x010a_55ac;
 const VERTICES_EXCEED_MESSAGE: u32 = 0x010a_55dc;
 const DEFAULT_REACHED_MESSAGE: u32 = 0x010a_55f8;
-/// The CRT `atan2` (`00ec9760`; `cdecl`, two `double`s, the result in `ST0`).
-const ATAN2: u32 = 0x00ec_9760;
 /// The destructor the linker shares between the empty classes (`CVec`, `CIdvRandom`): it does
 /// nothing (`00aa7830`).
 const TRIVIAL_DESTRUCTOR: u32 = 0x00aa_7830;
@@ -519,7 +515,7 @@ pub fn construct(e: &mut Engine, this: Ptr) -> Ptr {
     copy_float(e, base + 0x78, LARGE_RETENTION_DEFAULT);
     e.set(this.cast(), CFrondEngine::m_nMinLengthSegments, 2);
     e.set(this.cast(), CFrondEngine::m_nMinCrossSegments, 1);
-    let memory = e.call(OPERATOR_NEW, &args![0x84u32]).u32();
+    let memory = typed_call!(crt::FAMILY, 0x0040_1000, crt::crt_a::operator_new(e, 0x84)).addr();
     e.with_stack(0x1C, |e, text| {
         let spline = if memory != 0 {
             let text = typed_call!(
@@ -2081,7 +2077,8 @@ pub fn add_blade_strips(e: &mut Engine, this: Ptr, level: u16, offset: u32, vert
         // `MUL` by 2 with the overflow of the 32-bit product turned into all ones: never
         // reached for a 16-bit count.
         let bytes = u32::from(length) * 2;
-        let buffer = e.call(OPERATOR_NEW, &args![bytes]).u32();
+        let buffer =
+            typed_call!(crt::FAMILY, 0x0040_1000, crt::crt_a::operator_new(e, bytes)).addr();
         let mut written = 0u32;
         let mut index = 0u32;
         while index < vector_len(e, vertices.addr(), 0x38) << 1 {
@@ -2607,7 +2604,7 @@ pub fn add_cross_section_strip(e: &mut Engine, this: Ptr, level: u32, offset: u3
         .wrapping_sub(1);
     // `MUL` by 2: an overflow of the 32-bit product gives all ones.
     let bytes = crt::unsigned(total).saturating_mul(2);
-    let buffer = e.call(OPERATOR_NEW, &args![bytes]).u32();
+    let buffer = typed_call!(crt::FAMILY, 0x0040_1000, crt::crt_a::operator_new(e, bytes)).addr();
     let mut written = 0u32;
     let mut row = 0i32;
     while row < length_count.wrapping_sub(1) {
@@ -2691,7 +2688,11 @@ fn profile_slope(e: &mut Engine, points: u32, from: u32, to: u32) -> f32 {
     let from_z = vector_at(e, points, from, 0x0C);
     let dz = narrow(x87_sub(m32(e, to_z + 8), ld(e, from_z + 8)));
     let dy = narrow(x87_sub(m32(e, to_y + 4), ld(e, from_y + 4)));
-    narrow(e.call(ATAN2, &args![wide(dz), wide(dy)]).f64())
+    narrow(typed_call!(
+        crt::FAMILY,
+        0x00ec_9760,
+        crt::crt_e::atan2(e, wide(dz), wide(dy))
+    ))
 }
 
 // Typed from 00b1be50

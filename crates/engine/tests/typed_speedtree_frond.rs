@@ -9,6 +9,7 @@ use engine_typed::speedtree::{self, frondengine};
 use engine_typed::{crt, forms, scene};
 
 const NEW: u32 = 0x0040_1000;
+const ALLOCATE: u32 = 0x00aa_3e40;
 const PROXY_ALLOCATE: u32 = 0x0044_d670;
 const INVALID_PARAMETER: u32 = 0x00ec_7c56;
 const SCRIPT: u32 = 0x0310_0000;
@@ -218,6 +219,43 @@ fn stop_at_invalid_parameter(e: &mut Engine) {
     });
 }
 
+fn atan2_descriptor(e: &mut Engine) {
+    // atan2's descriptor, its handler table and the FXAM class table.
+    let descriptor = 0x011c_26a0;
+    e.mem.write(descriptor, b"\x05atan2");
+    e.mem.write(descriptor + 0xd, &[2, 0x10]);
+    words(
+        e,
+        descriptor + 0x10,
+        &[
+            0x00ed_7cbc,
+            0x00ed_7d38,
+            0x00ed_268f,
+            0x00ed_7d15,
+            0x00ed_7d15,
+            0x00ed_7d15,
+            0x00ed_268f,
+            0x00ed_7d15,
+            0x00ed_268d,
+            0x00ed_268d,
+            0x00ed_26b7,
+            0x00ed_268d,
+            0x00ed_7d38,
+            0x00ed_7d38,
+            0x00ed_268f,
+            0x00ed_26f6,
+        ],
+    );
+    e.mem.write(
+        0x011c_1d1c,
+        &[8, 4, 8, 8, 8, 4, 8, 8, 0, 4, 0xc, 8, 0, 4, 0xc, 8],
+    );
+    e.mem.set_u64(0x011c_1d00, 0xc000_0000_0000_0000);
+    e.mem.set_u16(0x011c_1d08, 0xffff);
+    e.mem.set_u64(0x011c_1d0a, 0xc90f_daa2_2168_c235);
+    e.mem.set_u16(0x011c_1d12, 0x3fff);
+}
+
 fn world(e: &mut Engine) {
     e.map(SCRIPT, 0x1000);
     for page in [
@@ -234,7 +272,9 @@ fn world(e: &mut Engine) {
         0x010a_4000,
         0x010a_5000,
         0x011c_1000,
+        0x011c_2000,
         0x011f_8000,
+        0x0126_f000,
         0x011f_9000,
         0x0127_0000,
     ] {
@@ -319,9 +359,7 @@ fn world(e: &mut Engine) {
     });
     e.register(0x00ec_9f30, |_, a| st0(double_at(a, 0).cos()));
     e.register(0x00ec_a060, |_, a| st0(double_at(a, 0).sin()));
-    e.register(0x00ec_9760, |_, a| {
-        st0(double_at(a, 0).atan2(double_at(a, 2)))
-    });
+    atan2_descriptor(e);
     e.register(INVALID_PARAMETER, |e, _| {
         let count = e.mem.u32(SCRIPT + 0x10);
         e.mem.set_u32(SCRIPT + 0x10, count.wrapping_add(1));
@@ -340,6 +378,7 @@ impl Frond for Diff {
             .family(&crt::CRT)
             .family(&forms::FORMS)
             .family(&leaf::LEAVES)
+            .translation_calls_plainly(&[0x00ed_60eb])
             .ignore_calls(&[
                 // CRT sqrt's dispatcher and shared math body.
                 0x00ed_27c5,
@@ -371,11 +410,11 @@ fn construct_and_destruct() {
         .setup(|e, c| {
             world(e);
             if c.word(0) != 0 {
-                e.register(NEW, |e, a| {
-                    if a[0] == 0x84 {
+                e.register(ALLOCATE, |e, a| {
+                    if a[1] == 0x84 {
                         Ret::default()
                     } else {
-                        answer(e.mem.alloc(a[0]))
+                        answer(e.mem.alloc(a[1]))
                     }
                 });
             } else {
@@ -821,11 +860,11 @@ fn cross_section_strip_saturates_the_index_buffer_size() {
         e.mem.set_u32(at, g);
         e.mem.set_u32(at + 0x68, 1);
         e.mem.set_u32(at + 0x7c, 0);
-        e.register(NEW, |e, a| {
-            if a[0] == u32::MAX {
+        e.register(ALLOCATE, |e, a| {
+            if a[1] == u32::MAX {
                 Ret::default()
             } else {
-                answer(e.mem.alloc(a[0]))
+                answer(e.mem.alloc(a[1]))
             }
         });
         vec![at, 0, 0, guide]

@@ -389,7 +389,6 @@ fn compute() {
                 vector(e, frond_geometry + offset, 0, 0);
             }
             e.register(0x0044_d670, |e, _| ret(e.mem.alloc(8)));
-            e.register(0x0040_1000, |e, a| ret(e.mem.alloc(a[0].max(1))));
             stub(e, 0x0040_1030, 0);
             let engine = e.get(tree, Tree::m_pEngine).addr();
             let records = e.mem.alloc(2 * 0x54);
