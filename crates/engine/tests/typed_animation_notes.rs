@@ -142,3 +142,138 @@ fn create_note_collection() {
         .run()
         .assert_same();
 }
+
+#[test]
+fn register_note_collection() {
+    Diff::new(entry!(0x00a4_48c0, notes::register_collection(Ptr, Ptr) -> bool))
+        .family(&ANIMATION)
+        .inputs(&[
+            Input::Of(&[0, 1, 3]),
+            Input::Of(&[0x100, 2]),
+            Input::Of(&[0, 1, 2, 3]),
+            Input::Flag,
+        ])
+        .setup(|e, c| {
+            let collection = e.mem.alloc(16);
+            let array = e.mem.alloc(12);
+            let vtable = e.mem.alloc(0x58);
+            let stream = e.mem.alloc(4);
+            e.mem.set_u32(stream, collection);
+            e.mem.set_u32(collection + 4, c.word(1));
+            e.mem.set_u32(collection + 8, array);
+            e.mem.set_u16(collection + 12, c.word(0) as u16);
+            e.mem.set_u32(vtable + 0x54, 0x0270_0054);
+            for i in 0..3 {
+                let note = e.mem.alloc(12);
+                e.mem.set_u32(array + 4 * i, note);
+                e.mem.set_u32(note, vtable);
+                e.mem
+                    .set_u32(note + 4, if i == c.word(2) { 0x100 } else { 2 });
+                e.mem.set_u32(note + 8, c.word(3));
+            }
+            e.register(0x00a5_d2f0, |e, a| e.mem.u32(a[0] + 4).into_ret());
+            e.register(0x0270_0054, |e, a| {
+                if e.mem.u32(a[0] + 8) != 0 {
+                    let owner = e.mem.u32(a[1]);
+                    e.mem.set_u16(owner + 12, 1);
+                }
+                e.mem.u32(a[0] + 4).into_ret()
+            });
+            vec![collection, stream]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn collection_cleanup() {
+    for (entry, deleting) in [
+        (entry!(0x00a4_4970, notes::destruct_collection(Ptr)), false),
+        (
+            entry!(0x00a4_4a10, notes::delete_collection(Ptr, u32) -> Ptr),
+            true,
+        ),
+    ] {
+        Diff::new(entry)
+            .family(&ANIMATION)
+            .inputs(&[Input::Of(&[0, 1, 3]), Input::Of(&[0, 1, 2, 3]), Input::Flag])
+            .setup(move |e, c| {
+                let owner = e.mem.alloc(16);
+                let table = e.mem.alloc(4);
+                let array = e.mem.alloc(12);
+                e.mem.set_u32(owner + 8, array);
+                e.mem.set_u16(owner + 12, c.word(0) as u16);
+                e.mem.set_u32(table, 0x0270_0010);
+                for i in [0, 2] {
+                    let child = e.mem.alloc(12);
+                    e.mem.set_u32(child, table);
+                    e.mem.set_u32(child + 4, owner);
+                    e.mem.set_u32(child + 8, c.word(2));
+                    e.mem.set_u32(array + 4 * i, child);
+                }
+                e.register(0x0270_0010, |e, a| {
+                    let owner = e.mem.u32(a[0] + 4);
+                    assert_eq!(e.mem.u32(owner), 0x0109_7dd4);
+                    if e.mem.u32(a[0] + 8) != 0 {
+                        e.mem.set_u16(owner + 12, 1);
+                    }
+                    0u32.into_ret()
+                });
+                for addr in [0x00aa_4060, 0x00a5_d3d0, 0x00aa_1460] {
+                    e.register(addr, |_, _| 0u32.into_ret());
+                }
+                if deleting {
+                    vec![owner, c.word(1)]
+                } else {
+                    vec![owner]
+                }
+            })
+            .run()
+            .assert_same();
+    }
+}
+
+#[test]
+fn link_stream_objects_and_increment_references() {
+    Diff::new(entry!(0x00a4_49c0, notes::link_collection(Ptr, Ptr)))
+        .family(&ANIMATION)
+        .family(&engine_typed::scene::SCENE)
+        .inputs(&[Input::Of(&[0, 1, 3])])
+        .setup(|e, c| {
+            let owner = e.mem.alloc(16);
+            let array = e.mem.alloc(12);
+            let stream = e.mem.alloc(4);
+            let objects = e.mem.alloc(24);
+            e.mem.set_u32(stream, objects);
+            e.mem.set_u32(owner + 8, array);
+            e.mem.set_u16(owner + 12, c.word(0) as u16);
+            e.register(0x00a6_3430, |e, a| {
+                let next = e.mem.u32(a[0]);
+                e.mem.set_u32(a[0], next + 8);
+                next.into_ret()
+            });
+            e.register(0x00fd_f1c0, |e, a| {
+                let count = e.mem.u32(a[0]) + 1;
+                e.mem.set_u32(a[0], count);
+                count.into_ret()
+            });
+            vec![owner, stream]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn register_note_uses_base_low_byte() {
+    Diff::new(entry!(0x00a8_4c70, notes::register_note(Ptr, Ptr) -> bool))
+        .family(&ANIMATION)
+        .inputs(&[Input::Of(&[0, 0x100, 2, 0xffff_ffff])])
+        .setup(|e, c| {
+            let stream = e.mem.alloc(4);
+            e.mem.set_u32(stream, c.word(0));
+            e.register(0x00a5_d2f0, |e, a| e.mem.u32(a[1]).into_ret());
+            vec![0x0102_0304, stream]
+        })
+        .run()
+        .assert_same();
+}
