@@ -94,7 +94,8 @@ Depending on the run, the folder can contain `picture.bmp`, `log.txt`, `log-star
 `place.txt`, `hitches.txt` and `note.txt`. Write what happened just before the problem in
 `note.txt`. If the launcher saved a crash report, look beside the numbered folders for
 `crash-<UTC time>` with `report.txt` and `log.txt`. On Windows, look in `userdata\logs`
-for `launcher.log` and the newest `game-*.log`.
+for the newest `game-*.log`. If you started from the launcher, the `logs` folder also contains
+`launcher.log`.
 
 Try the same steps after a restart. If a launcher setting changes the result, include its
 name and value, for example “One at a time (slower)” under Game threads, “Main thread (slower)”
@@ -224,7 +225,7 @@ The translation runs every function of the game through `engine-core`'s model of
 program: its memory, its calls by address, its x87 floating point. That is exact but slow. A
 native rewrite is plain Rust registered at the function's address, so every caller that calls that
 address gets it, and it is checked against the translation before it is turned on. The goal is the
-whole game native. About 48,000 functions are translated, and about 6,600 of them have a native
+whole game native. About 48,000 functions are translated, and about 7,000 of them have a native
 rewrite so far (the translation stays, as the reference the native code is tested against).
 
 ### Where to help
