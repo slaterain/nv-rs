@@ -22,9 +22,9 @@ use engine_typed::pathing::{
     manager_messages, manager_result, manager_state, max_cost, mesh_util, navmesh, navmesh_arrays,
     navmesh_bounds, navmesh_misc, navmesh_records, ni_pointer_map, obstacle, obstacle_data,
     obstacle_geometry, obstacle_listener_ctors, obstacle_listeners, obstacle_manager, obstacle_ops,
-    path_arrays, path_holders, pathfind, pathfind_accessors, point, portal_edge_swap, pov,
-    pov_arrays, pov_search, pov_search_misc, request, scrap_records, search, search_variants,
-    smoother_arrays, smoother_pov, task_messages, triangle,
+    obstacle_portals, obstacle_update, path_arrays, path_holders, pathfind, pathfind_accessors,
+    point, portal_edge_swap, pov, pov_arrays, pov_search, pov_search_misc, request, scrap_records,
+    search, search_variants, smoother_arrays, smoother_pov, task_messages, triangle,
 };
 use std::cell::Cell;
 
@@ -526,6 +526,7 @@ const LOCALS: &[(u32, &[LocalAt])] = &[
     (0x0069_ad00, &HOLDER),
     (0x006d_d610, &HOLDER),
     (0x006d_d640, &HOLDER),
+    (0x006c_3ba0, &HOLDER),
     (
         0x0069_6a50,
         &[
@@ -730,6 +731,10 @@ const PLAIN: &[(u32, &[u32])] = &[
     (0x006c_9a70, &[0x006c_ef10]),
     (0x006c_9fc0, &[0x006e_8f40]),
     (0x006e_9c90, &[0x006e_9e20]),
+    (
+        0x006c_3ba0,
+        &[0x0068_efd0, 0x0068_f0a0, 0x0068_f1d0, 0x0068_f2c0],
+    ),
 ];
 
 trait Common {
@@ -8632,9 +8637,9 @@ fn remove_activation_listener() {
     .assert_same();
 }
 
-/// A manager block with both listener pointers from the case's word.
+/// A manager block (`0x1a4` bytes) with both listener pointers from the case's word.
 fn manager(e: &mut Engine, word: u32) -> u32 {
-    let m = e.mem.alloc(0x128);
+    let m = e.mem.alloc(0x1a4);
     e.mem.set_u32(m + 0x120, word.wrapping_mul(3));
     e.mem.set_u32(m + 0x124, word.wrapping_add(0x1000));
     m
@@ -13539,4 +13544,820 @@ fn bounds_and_cutter_branches_are_reached() {
         (0, 2),
         "none inside, the point test passes"
     );
+}
+
+// ---- pathfinding-006 group P: the obstacle manager's update round and portal reconnection ----
+
+/// The manager the round's stand-ins work on.
+const ROUND_MANAGER: u32 = 0x0300_2f80;
+/// The `NavMeshInfo`s the matching-edge stand-in answers, by the record's word (bits 1 and 2).
+const ROUND_INFOS: u32 = 0x0300_2f90;
+/// Whether navmesh drawing is on.
+const ROUND_RENDER: u32 = 0x0300_2f88;
+/// An obstacle task's vtable functions: slot 0 (the deleting destructor) and slot 2 (the start).
+const TASK_DELETE: u32 = 0x00ff_4000;
+const TASK_START: u32 = 0x00ff_4008;
+/// The path manager's owner (holding its impl) and its guard bit.
+const PATH_MANAGER_OWNER: u32 = 0x011c_5290;
+const PATH_MANAGER_GUARD: u32 = 0x011c_5298;
+/// The settings' value bytes: obstacles on, tasks handed to the tasklet group.
+const OBSTACLES_ON: u32 = 0x011d_73e8;
+const TASKLETS_ON: u32 = 0x011d_71a4;
+/// Stands in for the queue steps another group of the batch converts: each logs the manager under
+/// its own address.
+macro_rules! queue_step_stubs {
+    ($e:expr, $($step:expr),*) => {
+        $($e.register($step, |e, a| {
+            log(e, $step, a[0]);
+            ret(0)
+        });)*
+    };
+}
+/// The extra-data holders the portal reconnection reaches, stood in for.
+const ROUND_HOLDERS: [u32; 3] = [0x0042_fb00, 0x0042_f4c0, 0x0042_fa40];
+
+/// The pages and data the round reads: the swap time (0.75), the portal distance (2500.0), the
+/// frame time (0.25 s), the settings and a made path manager whose impl is in `state`.
+fn round_globals(e: &mut Engine, state: u32, obstacles: u32, tasklets: u32) {
+    e.map(0x0106_c000, 0x1000);
+    e.map(0x011d_7000, 0x1000);
+    e.map(0x011c_5000, 0x1000);
+    e.mem.set_u32(0x0106_c398, 0x3f40_0000);
+    e.mem.set_u32(0x0106_c3a0, 0x451c_4000);
+    e.mem.set_u32(0x011f_6394 + 0xc, 0x3e80_0000);
+    e.mem.set_u8(OBSTACLES_ON, obstacles as u8);
+    e.mem.set_u8(TASKLETS_ON, tasklets as u8);
+    e.mem.set_u32(PATH_MANAGER_GUARD, 1);
+    let block = impl_block(e, state);
+    e.mem.set_u32(PATH_MANAGER_OWNER, block);
+}
+
+/// A 12-byte portal record's `(word, triangle, edge)`.
+type PortalRecord = (u32, u16, u32);
+
+/// `records` as an array of 12-byte records at `at`.
+fn record_array_at(e: &mut Engine, at: u32, records: &[PortalRecord]) {
+    let data = e.mem.alloc(0xc * records.len().max(1) as u32);
+    for (i, (word, triangle, edge)) in (0..).zip(records) {
+        e.mem.set_u32(data + 0xc * i, *word);
+        e.mem.set_u16(data + 0xc * i + 4, *triangle);
+        e.mem.set_u32(data + 0xc * i + 8, *edge);
+    }
+    let vt = vtable(e);
+    e.mem.set_u32(at, vt);
+    e.mem.set_u32(at + 4, data);
+    e.mem.set_u32(at + 8, records.len() as u32);
+    e.mem.set_u32(at + 0xc, records.len() as u32);
+}
+
+/// An obstacle task: its vtable, `pInfo`, the source and new navmeshes, the portal records of
+/// `PortalSwaps` and of its second array, and what its finish answers (at +0x58).
+fn obstacle_task(
+    e: &mut Engine,
+    meshes: (u32, u32, u32),
+    swaps: &[PortalRecord],
+    seconds: &[PortalRecord],
+    finish: u32,
+) -> u32 {
+    let (info, source, new_mesh) = meshes;
+    let t = e.mem.alloc(0x60);
+    let vt = e.mem.alloc(0x10);
+    e.mem.set_u32(vt, TASK_DELETE);
+    e.mem.set_u32(vt + 8, TASK_START);
+    e.mem.set_u32(t, vt);
+    e.mem.set_u32(t + 0x18, info);
+    e.mem.set_u32(t + 0x1c, source);
+    e.mem.set_u32(t + 0x20, new_mesh);
+    record_array_at(e, t + 0x34, swaps);
+    record_array_at(e, t + 0x44, seconds);
+    e.mem.set_u32(t + 0x58, finish);
+    t
+}
+
+/// `tasks` in the task array at `at` (room for eight).
+fn task_array_at(e: &mut Engine, at: u32, tasks: &[u32]) {
+    let data = e.mem.alloc(0x20);
+    for (i, t) in (0..).zip(tasks) {
+        e.mem.set_u32(data + 4 * i, *t);
+    }
+    let vt = vtable(e);
+    e.mem.set_u32(at, vt);
+    e.mem.set_u32(at + 4, data);
+    e.mem.set_u32(at + 8, tasks.len() as u32);
+    e.mem.set_u32(at + 0xc, 8);
+}
+
+/// `tasks` in the `CurrentNavMeshTaskMap` at `at`: four buckets, task `k` under key `0x100 + k`
+/// in bucket `k % 3` (bucket 0 chains two when there are four).
+fn task_map_at(e: &mut Engine, at: u32, tasks: &[u32]) {
+    let buckets = e.mem.alloc(0x10);
+    for (k, t) in (0..).zip(tasks) {
+        let bucket = buckets + 4 * (k % 3);
+        let item = e.mem.alloc(0xc);
+        let head = e.mem.u32(bucket);
+        e.mem.set_u32(item, head);
+        e.mem.set_u32(item + 4, 0x100 + k);
+        e.mem.set_u32(item + 8, *t);
+        e.mem.set_u32(bucket, item);
+    }
+    e.mem.set_u32(at + 4, 4);
+    e.mem.set_u32(at + 8, buckets);
+    e.mem.set_u32(at + 0xc, tasks.len() as u32);
+}
+
+/// A manager ([`manager`]) with its processed and background tasks and the tasks of its map.
+fn round_manager(e: &mut Engine, processed: &[u32], background: &[u32], queued: &[u32]) -> u32 {
+    let m = manager(e, 0);
+    task_array_at(e, m + 0x14c, processed);
+    task_array_at(e, m + 0x13c, background);
+    task_map_at(e, m + 0x12c, queued);
+    e.mem.set_u32(ROUND_MANAGER, m);
+    m
+}
+
+/// The round's callees as logged stand-ins: the critical section ([`lock_stubs`]), the other
+/// families' functions ([`cross_family_stubs`]), `Sleep(0)`
+/// (which hands the background tasks over as processed), the path manager's wait (which makes it
+/// ready), the navmesh display, the array add (a real append), a task's finish (its +0x58), its
+/// destructor and start, the map's `GetNext` and clear, the tasklet hand-over, the elements'
+/// destroy and the queue steps of the other group.
+fn round_stubs(e: &mut Engine) {
+    lock_stubs(e);
+    cross_family_stubs(e);
+    e.register(0x0040_fca0, |e, a| {
+        log(e, 0x0040_fca0, a[0]);
+        let m = e.mem.u32(ROUND_MANAGER);
+        let size = e.mem.u32(m + 0x13c + 8);
+        let source = e.mem.u32(m + 0x13c + 4);
+        let data = e.mem.alloc(0x20);
+        for i in 0..size {
+            let t = e.mem.u32(source + 4 * i);
+            e.mem.set_u32(data + 4 * i, t);
+        }
+        e.mem.set_u32(m + 0x14c + 4, data);
+        e.mem.set_u32(m + 0x14c + 8, size);
+        e.mem.set_u32(m + 0x14c + 0xc, 8);
+        ret(0)
+    });
+    e.register(0x006e_bc50, |e, a| {
+        log(e, 0x006e_bc50, a[0]);
+        let block = e.mem.u32(PATH_MANAGER_OWNER);
+        e.mem.set_u32(block + 0x0c24, 2);
+        ret(0)
+    });
+    e.register(0x0055_2ba0, |_, _| ret(0x7300));
+    e.register(0x0055_2bb0, |e, a| {
+        log(e, 0x0055_2bb0, a[0]);
+        ret(e.mem.u32(ROUND_RENDER))
+    });
+    e.register(0x006a_5ca0, |e, a| {
+        log(e, 0x006a_5ca0, a[0]);
+        ret(0)
+    });
+    e.register(0x007c_b2e0, |e, a| {
+        let value = e.mem.u32(a[1]);
+        log(e, 0x007c_b2e0, a[0]);
+        log(e, 0x007c_b2e0 + 1, value);
+        let size = e.mem.u32(a[0] + 8);
+        let mut data = e.mem.u32(a[0] + 4);
+        if data == 0 {
+            data = e.mem.alloc(0x20);
+            e.mem.set_u32(a[0] + 4, data);
+            e.mem.set_u32(a[0] + 0xc, 8);
+        }
+        e.mem.set_u32(data + 4 * size, value);
+        e.mem.set_u32(a[0] + 8, size + 1);
+        ret(size)
+    });
+    e.register(0x006c_85e0, |e, a| {
+        log(e, 0x006c_85e0, a[0]);
+        ret(e.mem.u32(a[0] + 0x58))
+    });
+    e.register(TASK_DELETE, |e, a| {
+        log(e, TASK_DELETE, a[0]);
+        log(e, TASK_DELETE + 1, a[1]);
+        ret(a[0])
+    });
+    e.register(TASK_START, |e, a| {
+        log(e, TASK_START, a[0]);
+        ret(0)
+    });
+    e.register(0x006b_7f20, |e, a| {
+        let item = e.mem.u32(a[1]);
+        let key = e.mem.u32(item + 4);
+        log(e, 0x006b_7f20, key);
+        e.mem.set_u32(a[2], key);
+        let value = e.mem.u32(item + 8);
+        e.mem.set_u32(a[3], value);
+        let mut next = e.mem.u32(item);
+        if next == 0 {
+            let count = e.mem.u32(a[0] + 4);
+            let buckets = e.mem.u32(a[0] + 8);
+            for bucket in (key - 0x100) % 3 + 1..count {
+                next = e.mem.u32(buckets + 4 * bucket);
+                if next != 0 {
+                    break;
+                }
+            }
+        }
+        e.mem.set_u32(a[1], next);
+        ret(0)
+    });
+    e.register(0x0043_8af0, |e, a| {
+        log(e, 0x0043_8af0, a[0]);
+        let buckets = e.mem.u32(a[0] + 8);
+        for bucket in 0..e.mem.u32(a[0] + 4) {
+            e.mem.set_u32(buckets + 4 * bucket, 0);
+        }
+        e.mem.set_u32(a[0] + 0xc, 0);
+        ret(0)
+    });
+    e.register(0x006c_5ce0, |e, a| {
+        log(e, 0x006c_5ce0, a[1]);
+        ret(0)
+    });
+    e.register(0x0072_ba80, |e, a| {
+        log(e, 0x0072_ba80, a[1]);
+        log(e, 0x0072_ba80 + 1, a[2]);
+        ret(0)
+    });
+    queue_step_stubs!(
+        e,
+        0x006c_47e0,
+        0x006c_45e0,
+        0x006c_4fb0,
+        0x006c_5190,
+        0x006c_4970,
+        0x006c_4900,
+        0x006c_4c30,
+        0x006c_4ad0,
+        0x006c_49e0,
+        0x006c_4d30
+    );
+}
+
+/// The portal callees as logged stand-ins: the task's new navmesh, the bad-index log, the edge
+/// records' default constructors, the extra edge information's add (the record's words logged, the
+/// next index answered), the matching edge (a record whose word has bit 0 matches the info its bits
+/// 1 and 2 pick from [`ROUND_INFOS`], or itself for 3), an info's formless test (its +8) and the
+/// navmesh holders.
+fn portal_stubs(e: &mut Engine) {
+    e.register(0x0045_8b50, |e, a| ret(e.mem.u32(a[0])));
+    e.register(0x005b_5e40, |e, a| {
+        log(e, 0x005b_5e40, a[0]);
+        ret(0)
+    });
+    e.register(0x0069_23c0, |e, a| {
+        log(e, 0x0069_23c0, a[0]);
+        e.mem.set_u32(a[0], u32::MAX);
+        ret(a[0])
+    });
+    e.register(0x0062_40d0, |e, a| {
+        log(e, 0x0062_40d0, a[0]);
+        for word in 0..3 {
+            e.mem.set_u32(a[0] + 4 * word, 0);
+        }
+        ret(a[0])
+    });
+    e.register(0x0069_1c10, |e, a| {
+        log(e, 0x0069_1c10, e.mem.u32(a[1] + 4));
+        log(e, 0x0069_1c10 + 1, u32::from(e.mem.u16(a[1] + 8)));
+        let size = e.mem.u32(a[0] + 8);
+        e.mem.set_u32(a[0] + 8, size + 1);
+        ret(size | 0xabcd_0000)
+    });
+    e.register(0x0068_f340, |e, a| {
+        let word = e.mem.u32(a[1]);
+        log(e, 0x0068_f340, word);
+        if word & 1 == 0 {
+            return ret(0x100);
+        }
+        let pick = word >> 1 & 3;
+        let info = if pick == 3 {
+            word
+        } else {
+            e.mem.u32(ROUND_INFOS + 4 * pick)
+        };
+        e.mem.set_u32(a[2], info);
+        let triangle = e.mem.u16(a[1] + 4);
+        e.mem.set_u16(a[2] + 4, triangle);
+        let edge = e.mem.u32(a[1] + 8);
+        e.mem.set_u32(a[2] + 8, edge);
+        ret(1)
+    });
+    e.register(0x0068_f320, |e, a| {
+        log(e, 0x0068_f320, a[0]);
+        ret(e.mem.u32(a[0] + 8))
+    });
+    e.register(0x0046_4ff0, |e, a| {
+        e.mem.set_u32(a[0], a[1]);
+        ret(a[0])
+    });
+    e.register(0x0042_fb00, |e, a| {
+        e.mem.set_u32(a[0], 0);
+        ret(a[0])
+    });
+    e.register(0x0042_f4c0, |e, a| {
+        log(e, 0x0042_f4c0, e.mem.u32(a[1]));
+        let held = e.mem.u32(a[1]);
+        e.mem.set_u32(a[0], held);
+        ret(a[0])
+    });
+    e.register(0x0042_fa40, |e, a| {
+        log(e, 0x0042_fa40, e.mem.u32(a[0]));
+        ret(0)
+    });
+}
+
+/// The other families' functions the round reaches, stood in for ([`cross_family_stubs`]).
+const ROUND_CROSS: [u32; 10] = [
+    0x0040_4eb0,
+    0x0040_4ee0,
+    0x0040_8d60,
+    0x0084_d030,
+    0x0047_d0b0,
+    0x0048_3710,
+    0x0040_fbf0,
+    0x0040_fba0,
+    0x0084_54f0,
+    0x004b_9ba0,
+];
+
+/// The round's calls into other families go by address, to [`cross_family_stubs`].
+fn round_reached(d: Diff) -> Diff {
+    d.goes_by_address(&ROUND_CROSS)
+}
+
+/// Stands in for the other families' functions the round reaches: the debug scope, a byte
+/// setting's address (+4), the frame clock's float, the path manager's owner, the timer step, the
+/// spin lock, the array clear ([`navmeshes_clear_stand_in`]) and a map's first item, each logged.
+fn cross_family_stubs(e: &mut Engine) {
+    e.register(0x0040_4eb0, |e, a| {
+        log(e, 0x0040_4eb0, a[4]);
+        ret(a[0])
+    });
+    e.register(0x0040_4ee0, |e, a| {
+        log(e, 0x0040_4ee0, a[0]);
+        ret(0)
+    });
+    e.register(0x0040_8d60, |_, a| ret(a[0] + 4));
+    e.register(0x0084_d030, |e, a| ret_f(f64::from(e.mem.f32(a[0] + 0xc))));
+    e.register(0x0047_d0b0, |_, _| ret(PATH_MANAGER_OWNER));
+    e.register(0x0048_3710, |e, a| {
+        log(e, 0x0048_3710, a[0]);
+        ret(0)
+    });
+    e.register(0x0040_fbf0, |e, a| {
+        log(e, 0x0040_fbf0, a[1]);
+        ret(0)
+    });
+    e.register(0x0040_fba0, |e, a| {
+        log(e, 0x0040_fba0, a[0]);
+        ret(0)
+    });
+    navmeshes_clear_stand_in(e);
+    e.register(0x004b_9ba0, |e, a| {
+        let count = e.mem.u32(a[0] + 4);
+        let buckets = e.mem.u32(a[0] + 8);
+        let first = (0..count)
+            .map(|i| e.mem.u32(buckets + 4 * i))
+            .find(|head| *head != 0)
+            .unwrap_or(0);
+        ret(first)
+    });
+}
+
+/// Two tasks the counts and the round use: neither has a new navmesh, so the reconnection only
+/// looks; the first one's finish answers `finish`.
+fn round_tasks(e: &mut Engine, finish: u32) -> [u32; 2] {
+    let first = obstacle_task(e, (0x6100, 0, 0), &[], &[], finish);
+    let second = obstacle_task(e, (0x6200, 0, 0), &[], &[], 0);
+    [first, second]
+}
+
+#[test]
+fn obstacle_processed_task_count() {
+    Diff::new(entry!(
+        0x006c_3920,
+        obstacle_update::processed_task_count(Ptr) -> u32
+    ))
+    .common()
+    .plain(0x006c_3920)
+    .by(round_reached)
+    .inputs(&[Input::Of(&[0, 1, 2]), Input::Of(&[0, 2])])
+    .setup(|e, case| {
+        stand_ins(e);
+        round_globals(e, 0, 1, 0);
+        round_stubs(e);
+        let tasks = round_tasks(e, 0);
+        let processed = &tasks[..case.word(0) as usize];
+        let background = &tasks[..case.word(1) as usize];
+        vec![round_manager(e, processed, background, &[])]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn obstacle_background_task_count() {
+    Diff::new(entry!(
+        0x006c_3970,
+        obstacle_update::background_task_count(Ptr) -> u32
+    ))
+    .common()
+    .plain(0x006c_3970)
+    .by(round_reached)
+    .inputs(&[Input::Of(&[0, 1, 2]), Input::Of(&[0, 2])])
+    .setup(|e, case| {
+        stand_ins(e);
+        round_globals(e, 0, 1, 0);
+        round_stubs(e);
+        let tasks = round_tasks(e, 0);
+        let processed = &tasks[..case.word(1) as usize];
+        let background = &tasks[..case.word(0) as usize];
+        vec![round_manager(e, processed, background, &[])]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn obstacle_add_processed_task() {
+    Diff::new(entry!(
+        0x006c_4f70,
+        obstacle_update::add_processed_task(Ptr, u32)
+    ))
+    .common()
+    .plain(0x006c_4f70)
+    .by(round_reached)
+    .inputs(&[Input::Of(&[0, 1, 2]), Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        round_globals(e, 0, 1, 0);
+        round_stubs(e);
+        let tasks = round_tasks(e, 0);
+        let m = round_manager(e, &tasks[..case.word(0) as usize], &[], &[]);
+        vec![m, case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn obstacle_finish_processed_tasks() {
+    Diff::new(entry!(
+        0x006c_44d0,
+        obstacle_update::finish_processed_tasks(Ptr) -> bool
+    ))
+    .common()
+    .plain(0x006c_44d0)
+    .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Of(&[0, 1, 2, 4, 7])])
+    .setup(|e, case| {
+        stand_ins(e);
+        round_stubs(e);
+        let answers = case.word(1);
+        let tasks: Vec<u32> = (0..case.word(0))
+            .map(|k| obstacle_task(e, (0x6100 + k, 0, 0), &[], &[], answers >> k & 1))
+            .collect();
+        vec![round_manager(e, &tasks, &[], &[])]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn obstacle_free_processed_tasks() {
+    Diff::new(entry!(
+        0x006c_4540,
+        obstacle_update::free_processed_tasks(Ptr) -> bool
+    ))
+    .common()
+    .plain(0x006c_4540)
+    .by(round_reached)
+    .inputs(&[
+        Input::Of(&[0, 1, 2, 3]),
+        Input::Of(&[0, 1, 2, 5]),
+        Input::Flag,
+    ])
+    .setup(|e, case| {
+        stand_ins(e);
+        round_stubs(e);
+        let nulls = case.word(1);
+        let tasks: Vec<u32> = (0..case.word(0))
+            .map(|k| {
+                if nulls >> k & 1 == 1 {
+                    0
+                } else {
+                    obstacle_task(e, (0x6100 + k, 0, 0), &[], &[], 0)
+                }
+            })
+            .collect();
+        let m = round_manager(e, &tasks, &tasks, &[]);
+        if case.word(2) == 0 {
+            e.mem.set_u32(m + 0x13c + 4, 0);
+        }
+        vec![m]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn obstacle_start_queued_tasks() {
+    Diff::new(entry!(
+        0x006c_4ec0,
+        obstacle_update::start_queued_tasks(Ptr)
+    ))
+    .common()
+    .plain(0x006c_4ec0)
+    .by(round_reached)
+    .inputs(&[Input::Of(&[0, 1, 2, 4]), Input::Flag, Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        stand_ins(e);
+        round_globals(e, 0, 1, case.word(1));
+        round_stubs(e);
+        let queued: Vec<u32> = (0..case.word(0))
+            .map(|k| obstacle_task(e, (0x6100 + k, 0, 0), &[], &[], 0))
+            .collect();
+        let background = &queued[..case.word(2).min(case.word(0)) as usize];
+        vec![round_manager(e, &[], background, &queued)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// Triangles of the portal meshes: `(vertices, links, flags)`, the flags `flags` on every one;
+/// the links of the flagged edges index [`PORTAL_EDGE_INFOS`].
+fn portal_triangles(flags: u32) -> [([u16; 3], [u16; 3], u32); 4] {
+    [
+        ([0, 1, 2], [0, 0xffff, 1], flags),
+        ([1, 3, 2], [1, 0, 0xffff], flags),
+        ([1, 4, 3], [0xffff, 0, 1], flags),
+        ([4, 5, 3], [0, 0xffff, 0xffff], flags),
+    ]
+}
+
+/// The extra edge information of the portal meshes: `(info, triangle)`.
+const PORTAL_EDGE_INFOS: [(u32, u16); 2] = [(0x5001, 2), (0x5002, 3)];
+
+/// A portal mesh: [`VERTICES`] moved `shift` along x, [`portal_triangles`] with `flags`.
+fn portal_mesh(e: &mut Engine, shift: f32, flags: u32, info: u32) -> u32 {
+    let vertices = VERTICES.map(|[x, y, z]| [x + shift, y, z]);
+    mesh(
+        e,
+        &vertices,
+        &portal_triangles(flags),
+        &PORTAL_EDGE_INFOS,
+        info,
+    )
+}
+
+/// A `NiPointer<NavMesh>` slot holding `mesh`.
+fn mesh_slot(e: &mut Engine, mesh: u32) -> u32 {
+    let slot = e.mem.alloc(4);
+    e.mem.set_u32(slot, mesh);
+    slot
+}
+
+/// A 12-byte portal record.
+fn portal_record(e: &mut Engine, word: u32, triangle: u16, edge: u32) -> u32 {
+    let r = e.mem.alloc(0xc);
+    e.mem.set_u32(r, word);
+    e.mem.set_u16(r + 4, triangle);
+    e.mem.set_u32(r + 8, edge);
+    r
+}
+
+#[test]
+fn obstacle_join_portals() {
+    Diff::new(entry!(
+        0x006c_4390,
+        obstacle_portals::join_portals(Ptr, u32, u32, u32, u32) -> bool
+    ))
+    .common()
+    .plain(0x006c_4390)
+    .inputs(&[
+        Input::Of(&[0, 1, 3]),
+        Input::Of(&[0, 1, 2]),
+        Input::Of(&[0, 2, 3]),
+        Input::Of(&[0, 2]),
+        Input::Word,
+    ])
+    .setup(|e, case| {
+        stand_ins(e);
+        portal_stubs(e);
+        let first = portal_mesh(e, 0.0, 0, 0x7001);
+        let second = portal_mesh(e, 40.0, 1, 0x7002);
+        let first_slot = mesh_slot(e, first);
+        let second_slot = mesh_slot(e, second);
+        let first_portal = portal_record(e, case.word(4), case.word(0) as u16, case.word(1));
+        let second_portal = portal_record(e, 0x7777, case.word(2) as u16, case.word(3));
+        vec![
+            manager(e, 0),
+            first_slot,
+            first_portal,
+            second_slot,
+            second_portal,
+        ]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn obstacle_link_portal() {
+    Diff::new(entry!(
+        0x006c_4460,
+        obstacle_portals::link_portal(Ptr, u32, u32, u32) -> bool
+    ))
+    .common()
+    .plain(0x006c_4460)
+    .inputs(&[Input::Of(&[0, 2, 3]), Input::Of(&[0, 1, 2]), Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        portal_stubs(e);
+        let navmesh = portal_mesh(e, 0.0, 4, 0x7001);
+        let slot = mesh_slot(e, navmesh);
+        let portal = portal_record(e, 0x1234, case.word(0) as u16, case.word(1));
+        let other = portal_record(e, case.word(2), 1, 2);
+        vec![manager(e, 0), slot, portal, other]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The `PortalSwaps` records of the reconnection's three tasks, by scenario: matched pairs, a bad
+/// triangle index on either side, several records left at one index after a removal, none.
+const PORTAL_SWAPS: [[&[PortalRecord]; 3]; 5] = [
+    [&[(0, 0, 0)], &[(0, 0, 0)], &[]],
+    [
+        &[(0, 1, 1), (0, 9, 0), (0, 0, 0)],
+        &[(0, 0, 0), (0, 2, 2)],
+        &[(0, 0, 0)],
+    ],
+    [&[], &[(0, 0, 0)], &[(0, 3, 2)]],
+    [
+        &[(0, 0, 2), (0, 0, 0), (0, 2, 1)],
+        &[(0, 7, 0), (0, 0, 0), (0, 3, 1)],
+        &[(0, 3, 1), (0, 1, 0)],
+    ],
+    [&[(0, 3, 0)], &[], &[(0, 0, 1), (0, 2, 0)]],
+];
+
+/// The second-array records of the first task, by scenario: no match, the info of the second task
+/// (found among the tasks), the info only its own navmesh holds, an info with no navmesh (the extra
+/// edge information then), the record's own info (skipped), a bad partner triangle.
+const SECOND_PORTALS: [&[PortalRecord]; 6] = [
+    &[],
+    &[(1, 0, 0), (1, 1, 2)],
+    &[(0, 0, 0), (7, 0, 0), (3, 2, 1)],
+    &[(5, 0, 0), (5, 1, 1), (5, 2, 2)],
+    &[(1, 9, 0), (3, 0, 1)],
+    &[(5, 3, 0), (1, 2, 2), (3, 3, 1)],
+];
+
+#[test]
+fn obstacle_reconnect_portals() {
+    Diff::new(entry!(
+        0x006c_3ba0,
+        obstacle_portals::reconnect_portals(Ptr) -> bool
+    ))
+    .common()
+    .plain(0x006c_3ba0)
+    .goes_by_address(&ROUND_HOLDERS)
+    .by(round_reached)
+    .inputs(&[
+        Input::Of(&[3, 1, 2]),
+        Input::Of(&[7, 3, 5, 6]),
+        Input::Of(&[0, 1, 2, 3, 4]),
+        Input::Of(&[0x4220_0000, 0, 0x4234_0000, 0x4270_0000]),
+        Input::Of(&[0, 7, 0x20, 0x27, 2]),
+        Input::Of(&[0, 1, 2, 3, 4, 5]),
+        Input::Flag,
+    ])
+    .setup(|e, case| {
+        stand_ins(e);
+        round_globals(e, 0, 1, 0);
+        round_stubs(e);
+        portal_stubs(e);
+        let shift = f32::from_bits(case.word(3));
+        let flags = case.word(4);
+        let first = portal_mesh(e, 0.0, flags, 0x7001);
+        let second = portal_mesh(e, shift, flags, 0x7002);
+        let third = portal_mesh(e, -shift, flags & 7, 0x7003);
+        let loaded = portal_mesh(e, shift, flags ^ 0x20, 0x7004);
+        let infos: Vec<u32> = (0..4).map(|_| e.mem.alloc(0x58)).collect();
+        e.mem.set_u32(infos[1] + 0x54, second);
+        e.mem.set_u32(infos[2] + 0x54, loaded);
+        e.mem.set_u32(infos[2] + 8, case.word(6));
+        e.mem.set_u32(ROUND_INFOS, infos[1]);
+        e.mem.set_u32(ROUND_INFOS + 4, infos[2]);
+        e.mem.set_u32(ROUND_INFOS + 8, infos[3]);
+        let present = case.word(1);
+        let swaps = PORTAL_SWAPS[case.word(2) as usize];
+        let meshes = [first, second, third];
+        let tasks: Vec<u32> = (0..case.word(0) as usize)
+            .map(|k| {
+                let new_mesh = if present >> k & 1 == 1 { meshes[k] } else { 0 };
+                let seconds = if k == 0 {
+                    SECOND_PORTALS[case.word(5) as usize]
+                } else {
+                    &[(1, 0, 0)][..]
+                };
+                obstacle_task(e, (infos[k], meshes[k], new_mesh), swaps[k], seconds, 0)
+            })
+            .collect();
+        vec![round_manager(e, &tasks, &[], &[])]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn obstacle_update() {
+    Diff::new(entry!(0x006c_3640, obstacle_update::update(Ptr)))
+        .common()
+        .plain(0x006c_3640)
+        .by(round_reached)
+        .inputs(&[
+            Input::Of(&[0, 1, 2]),
+            Input::Of(&[1, 0]),
+            Input::Flag,
+            Input::Of(&[2, 0, 1]),
+            Input::Of(&[2, 0, 1]),
+            Input::Of(&[0, 2]),
+            Input::Of(&[
+                0x3e80_0000,
+                0x3f00_0000,
+                0x3e00_0000,
+                0x7fc0_0000,
+                0x3e80_0001,
+                0x3e7f_ffff,
+            ]),
+            Input::Of(&[3, 0, 2]),
+            Input::Flag,
+            Input::Flag,
+            Input::Flag,
+        ])
+        .setup(|e, case| {
+            stand_ins(e);
+            round_globals(e, case.word(7), case.word(1), case.word(10));
+            round_stubs(e);
+            portal_stubs(e);
+            e.mem.set_u32(ROUND_RENDER, case.word(9));
+            let tasks = round_tasks(e, case.word(8));
+            let queued: Vec<u32> = (0..case.word(5))
+                .map(|k| obstacle_task(e, (0x6300 + k, 0, 0), &[], &[], 0))
+                .collect();
+            let m = round_manager(
+                e,
+                &tasks[..case.word(3) as usize],
+                &tasks[..case.word(4) as usize],
+                &queued,
+            );
+            e.mem.set_u32(m + 0x190, case.word(0));
+            e.mem.set_u8(m + 0x18, case.word(2) as u8);
+            e.mem.set_u32(m + 0x194, case.word(6));
+            vec![m]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn obstacle_flush() {
+    Diff::new(entry!(0x006c_39c0, obstacle_update::flush(Ptr)))
+        .common()
+        .plain(0x006c_39c0)
+        .by(round_reached)
+        .inputs(&[
+            Input::Of(&[0, 1, 2]),
+            Input::Of(&[2, 0]),
+            Input::Of(&[0, 1, 3]),
+            Input::Of(&[2, 0]),
+            Input::Flag,
+            Input::Flag,
+            Input::Flag,
+        ])
+        .setup(|e, case| {
+            stand_ins(e);
+            round_globals(e, case.word(2), 1, case.word(4));
+            round_stubs(e);
+            portal_stubs(e);
+            e.mem.set_u32(ROUND_RENDER, case.word(5));
+            let tasks = round_tasks(e, case.word(6));
+            let queued: Vec<u32> = (0..case.word(3))
+                .map(|k| obstacle_task(e, (0x6300 + k, 0, 0), &[], &[], k & 1))
+                .collect();
+            let m = round_manager(
+                e,
+                &tasks[..case.word(0) as usize],
+                &tasks[..case.word(1) as usize],
+                &queued,
+            );
+            e.mem.set_u32(m + 0x194, 0x4000_0000);
+            vec![m]
+        })
+        .run()
+        .assert_same();
 }

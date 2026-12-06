@@ -50,7 +50,7 @@ const B_ACTIVE: u32 = 0x74;
 const NAVMESHES: u32 = 0x78;
 
 /// `NiPointer::operator->`: the pointer held in the slot.
-fn pointer_get(e: &mut Engine, slot: u32) -> u32 {
+pub(super) fn pointer_get(e: &mut Engine, slot: u32) -> u32 {
     typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, slot))
 }
 
@@ -68,12 +68,12 @@ fn pointer_copy(e: &mut Engine, slot: u32, source: u32) {
 }
 
 /// `BSSimpleArray::GetSize`.
-fn array_size(e: &mut Engine, array: u32) -> u32 {
+pub(super) fn array_size(e: &mut Engine, array: u32) -> u32 {
     typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, array))
 }
 
 /// `BSSimpleArray::operator[]`: the address of element `index`.
-fn array_at(e: &mut Engine, array: u32, index: u32) -> u32 {
+pub(super) fn array_at(e: &mut Engine, array: u32, index: u32) -> u32 {
     typed_call!(
         leaf::FAMILY,
         0x0087_7a30,
@@ -116,7 +116,7 @@ fn obstacle_is_active(e: &mut Engine, slot: u32) -> bool {
 }
 
 /// A list or queue operation that takes the address of a word value.
-fn list_operation(e: &mut Engine, operation: u32, list: u32, value: u32) {
+pub(super) fn list_operation(e: &mut Engine, operation: u32, list: u32, value: u32) {
     e.with_stack(4, |e, slot| {
         e.mem.set_u32(slot.addr(), value);
         e.call(operation, &args![list, slot]);

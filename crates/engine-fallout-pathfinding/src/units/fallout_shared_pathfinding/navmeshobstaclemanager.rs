@@ -2867,22 +2867,22 @@ pub fn fn_006c3640(e: &mut Engine, this: Ptr<NavMeshObstacleManager>) {
         );
         match e.get(this, NavMeshObstacleManager::eState) {
             0 => {
-                fn_006c47e0(e, this);
-                fn_006c45e0(e, this);
-                fn_006c4fb0(e, this);
-                fn_006c5190(e, this);
-                fn_006c4970(e, this);
-                fn_006c4900(e, this);
+                e.call(0x006c_47e0, &args![this]);
+                e.call(0x006c_45e0, &args![this]);
+                e.call(0x006c_4fb0, &args![this]);
+                e.call(0x006c_5190, &args![this]);
+                e.call(0x006c_4970, &args![this]);
+                e.call(0x006c_4900, &args![this]);
                 if e.get(this, NavMeshObstacleManager::bUpdateAllObstacles) {
-                    fn_006c4c30(e, this);
+                    e.call(0x006c_4c30, &args![this]);
                     e.set(this, NavMeshObstacleManager::bUpdateAllObstacles, false);
                 } else {
-                    fn_006c4ad0(e, this);
-                    fn_006c49e0(e, this);
+                    e.call(0x006c_4ad0, &args![this]);
+                    e.call(0x006c_49e0, &args![this]);
                 }
-                fn_006c4d30(e, this);
-                let processed = fn_006c3920(e, this);
-                let background = fn_006c3970(e, this);
+                e.call(0x006c_4d30, &args![this]);
+                let processed = e.call(0x006c_3920, &args![this]).u32();
+                let background = e.call(0x006c_3970, &args![this]).u32();
                 let queued_tasks = typed_call!(
                     leaf::FAMILY,
                     0x0084_e3a0,
@@ -2906,14 +2906,14 @@ pub fn fn_006c3640(e: &mut Engine, this: Ptr<NavMeshObstacleManager>) {
                 }
             }
             1 if path_manager_call(e, PATH_MANAGER_IS_READY).bool() => {
-                let _processed = fn_006c3920(e, this);
-                let background = fn_006c3970(e, this);
+                let _processed = e.call(0x006c_3920, &args![this]).u32();
+                let background = e.call(0x006c_3970, &args![this]).u32();
                 if background > 0 {
-                    nav_mesh_obstacle_manager_reconnect_portals(e, this);
-                    changed = fn_006c44d0(e, this);
-                    fn_006c4540(e, this);
+                    e.call(0x006c_3ba0, &args![this]);
+                    changed = e.call(0x006c_44d0, &args![this]).bool();
+                    e.call(0x006c_4540, &args![this]);
                 }
-                fn_006c4ec0(e, this);
+                e.call(0x006c_4ec0, &args![this]);
                 path_manager_call(e, PATH_MANAGER_FINISH);
                 e.set(this, NavMeshObstacleManager::eState, 0);
                 let swap_time = e.global::<f32>(INITIAL_TIME_TO_NEXT_SWAP);
@@ -2961,8 +2961,8 @@ pub fn fn_006c3970(e: &mut Engine, this: Ptr<NavMeshObstacleManager>) -> u32 {
 /// Waits (`Sleep(0)`) until the processed and background task counts agree.
 fn wait_for_tasks(e: &mut Engine, this: Ptr<NavMeshObstacleManager>) {
     loop {
-        let processed = fn_006c3920(e, this);
-        let background = fn_006c3970(e, this);
+        let processed = e.call(0x006c_3920, &args![this]).u32();
+        let background = e.call(0x006c_3970, &args![this]).u32();
         if processed == background {
             return;
         }
@@ -2988,25 +2988,25 @@ pub fn fn_006c39c0(e: &mut Engine, this: Ptr<NavMeshObstacleManager>) {
     while !path_manager_call(e, PATH_MANAGER_IS_READY).bool() {
         path_manager_call(e, PATH_MANAGER_WAIT);
     }
-    nav_mesh_obstacle_manager_reconnect_portals(e, this);
-    fn_006c44d0(e, this);
-    fn_006c4540(e, this);
-    fn_006c4ec0(e, this);
+    e.call(0x006c_3ba0, &args![this]);
+    e.call(0x006c_44d0, &args![this]);
+    e.call(0x006c_4540, &args![this]);
+    e.call(0x006c_4ec0, &args![this]);
     wait_for_tasks(e, this);
-    nav_mesh_obstacle_manager_reconnect_portals(e, this);
-    fn_006c44d0(e, this);
-    fn_006c4540(e, this);
-    fn_006c47e0(e, this);
-    fn_006c45e0(e, this);
-    fn_006c4c30(e, this);
-    fn_006c4d30(e, this);
-    fn_006c4fb0(e, this);
-    fn_006c5190(e, this);
-    fn_006c4ec0(e, this);
+    e.call(0x006c_3ba0, &args![this]);
+    e.call(0x006c_44d0, &args![this]);
+    e.call(0x006c_4540, &args![this]);
+    e.call(0x006c_47e0, &args![this]);
+    e.call(0x006c_45e0, &args![this]);
+    e.call(0x006c_4c30, &args![this]);
+    e.call(0x006c_4d30, &args![this]);
+    e.call(0x006c_4fb0, &args![this]);
+    e.call(0x006c_5190, &args![this]);
+    e.call(0x006c_4ec0, &args![this]);
     wait_for_tasks(e, this);
-    nav_mesh_obstacle_manager_reconnect_portals(e, this);
-    fn_006c44d0(e, this);
-    fn_006c4540(e, this);
+    e.call(0x006c_3ba0, &args![this]);
+    e.call(0x006c_44d0, &args![this]);
+    e.call(0x006c_4540, &args![this]);
     e.set(this, NavMeshObstacleManager::eState, 0);
     let swap_time = e.global::<f32>(INITIAL_TIME_TO_NEXT_SWAP);
     e.set(this, NavMeshObstacleManager::fTimeToNextSwap, swap_time);
@@ -3237,7 +3237,7 @@ fn reconnect_portal(
     let record = at(0x38);
     let limit = e.global::<f32>(PORTAL_SQUARED_DISTANCE);
     let entry = e.call(RECORD_ARRAY_AT, &args![portals, portal_index]).u32();
-    fn_006c4350(e, Ptr::new(record), entry);
+    e.call(0x006c_4350, &args![record, entry]);
     let triangle = e.mem.u16(record + RECORD_TRIANGLE) as u32;
     let edge = e.mem.u32(record + RECORD_EDGE);
     let navmesh = pointer_get(e, task + TASK_NEW_MESH);
@@ -3271,7 +3271,7 @@ fn reconnect_portal(
                     let entry = e
                         .call(RECORD_ARRAY_AT, &args![other_portals, other_portal])
                         .u32();
-                    fn_006c4350(e, Ptr::new(other_record), entry);
+                    e.call(0x006c_4350, &args![other_record, entry]);
                     let other_triangle = e.mem.u16(other_record + RECORD_TRIANGLE) as u32;
                     let other_edge = e.mem.u32(other_record + RECORD_EDGE);
                     let navmesh = pointer_get(e, other + TASK_NEW_MESH);
@@ -3292,13 +3292,15 @@ fn reconnect_portal(
                     if ends_are_close(e, second_end, other_first, at(0x100), limit)
                         && ends_are_close(e, first_end, other_second, at(0x10c), limit)
                     {
-                        fn_006c4390(
-                            e,
-                            this,
-                            task + TASK_NEW_MESH,
-                            record,
-                            other + TASK_NEW_MESH,
-                            other_record,
+                        e.call(
+                            0x006c_4390,
+                            &args![
+                                this,
+                                task + TASK_NEW_MESH,
+                                record,
+                                other + TASK_NEW_MESH,
+                                other_record
+                            ],
                         );
                         e.mem.set_u8(task + TASK_PORTAL_MODIFIED, 1);
                         e.mem.set_u8(other + TASK_PORTAL_MODIFIED, 1);
@@ -3331,7 +3333,7 @@ fn reconnect_portal(
             .call(RECORD_ARRAY_AT, &args![second_portals, second_index])
             .u32();
         let partner_edge = at(0x8c);
-        fn_006c4350(e, Ptr::new(partner_edge), entry);
+        e.call(0x006c_4350, &args![partner_edge, entry]);
         let matching = at(0x98);
         e.call(MATCHING_EDGE_DEFAULT, &args![matching]);
         let source_mesh = pointer_get(e, task + TASK_SOURCE_MESH);
@@ -3379,7 +3381,7 @@ fn reconnect_portal(
                 .call(RECORD_ARRAY_AT, &args![second_portals, second_index])
                 .u32();
             let own_edge = at(0xb0);
-            fn_006c4350(e, Ptr::new(own_edge), entry);
+            e.call(0x006c_4350, &args![own_edge, entry]);
             let triangle = e.mem.u16(own_edge + RECORD_TRIANGLE) as u32;
             let edge = e.mem.u32(own_edge + RECORD_EDGE);
             let source_mesh = pointer_get(e, task + TASK_SOURCE_MESH);
@@ -3394,7 +3396,10 @@ fn reconnect_portal(
                     EDGE_RECORD_SET,
                     &args![extra_record, extra_first, extra_second],
                 );
-                fn_006c4460(e, this, task + TASK_NEW_MESH, record, extra_record);
+                e.call(
+                    0x006c_4460,
+                    &args![this, task + TASK_NEW_MESH, record, extra_record],
+                );
                 e.call(RECORD_ARRAY_REMOVE, &args![portals, portal_index, 1u32]);
                 e.call(NAVMESH_HOLDER_DTOR, &args![holder]);
                 return true;
@@ -3434,7 +3439,10 @@ fn reconnect_portal(
         if ends_are_close(e, second_end, partner_first, at(0x128), limit)
             && ends_are_close(e, first_end, partner_second, at(0x134), limit)
         {
-            fn_006c4390(e, this, task + TASK_NEW_MESH, record, holder, matching);
+            e.call(
+                0x006c_4390,
+                &args![this, task + TASK_NEW_MESH, record, holder, matching],
+            );
             e.mem.set_u8(task + TASK_PORTAL_MODIFIED, 1);
             let partner_task = e.mem.u32(partner_task_slot);
             if partner_task != 0 {

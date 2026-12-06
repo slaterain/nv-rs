@@ -71,6 +71,8 @@ pub mod obstacle_listener_ctors;
 pub mod obstacle_listeners;
 pub mod obstacle_manager;
 pub mod obstacle_ops;
+pub mod obstacle_portals;
+pub mod obstacle_update;
 pub mod path_arrays;
 pub mod path_holders;
 pub mod pathfind;
@@ -719,5 +721,17 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006b_f170, obstacle_geometry::record_index(Ptr, u16) -> u32),
         entry!(0x006b_f1d0, obstacle_geometry::record_is_settled(Ptr, Ptr) -> bool),
         entry!(0x006b_f220, obstacle_geometry::on_listed_triangle(Ptr, Ptr) -> bool),
+        // The obstacle manager's update round and portal reconnection.
+        entry!(0x006c_3640, obstacle_update::update(Ptr)),
+        entry!(0x006c_3920, obstacle_update::processed_task_count(Ptr) -> u32),
+        entry!(0x006c_3970, obstacle_update::background_task_count(Ptr) -> u32),
+        entry!(0x006c_39c0, obstacle_update::flush(Ptr)),
+        entry!(0x006c_44d0, obstacle_update::finish_processed_tasks(Ptr) -> bool),
+        entry!(0x006c_4540, obstacle_update::free_processed_tasks(Ptr) -> bool),
+        entry!(0x006c_4ec0, obstacle_update::start_queued_tasks(Ptr)),
+        entry!(0x006c_4f70, obstacle_update::add_processed_task(Ptr, u32)),
+        entry!(0x006c_3ba0, obstacle_portals::reconnect_portals(Ptr) -> bool),
+        entry!(0x006c_4390, obstacle_portals::join_portals(Ptr, u32, u32, u32, u32) -> bool),
+        entry!(0x006c_4460, obstacle_portals::link_portal(Ptr, u32, u32, u32) -> bool),
     ]
 }
