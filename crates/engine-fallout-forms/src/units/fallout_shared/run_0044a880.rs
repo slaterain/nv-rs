@@ -107,7 +107,12 @@ pub fn std_string_max_size(e: &mut Engine, this: Ptr<DebugString>) -> u32 {
 /// `reserve + 1` bytes, copies the first `oldlen` characters, frees the old
 /// buffer (`_Tidy(true, 0)`) and installs the new one with length `oldlen`.
 // Translation incomplete: 0044aa10 - the try/catch around the allocation (FS:[0] frame; handler 0044aac8 retries with newsize + 1, else _Tidy(true, 0) and rethrows) is not translated
-pub fn std_string_copy(e: &mut Engine, this: Ptr<DebugString>, new_size: u32, old_length: u32) {
+pub fn std_string_copy(
+    e: &mut Engine,
+    this: Ptr<DebugString>,
+    new_size: u32,
+    old_length: u32,
+) -> u32 {
     let mut new_reserve = new_size | 0xf;
     if e.call(STRING_MAX_SIZE, &args![this]).u32() < new_reserve {
         new_reserve = new_size;
@@ -138,7 +143,7 @@ pub fn std_string_copy(e: &mut Engine, this: Ptr<DebugString>, new_size: u32, ol
     e.call(STRING_TIDY, &args![this, 1u32, 0u32]);
     e.set(this, DebugString::buffer_pointer, Ptr::new(buffer));
     e.set(this, DebugString::reserve, new_reserve);
-    e.call(STRING_EOS, &args![this, old_length]);
+    e.call(STRING_EOS, &args![this, old_length]).u32()
 }
 
 // Translated from 0044ab90 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -210,7 +215,10 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         ),
         entry!(0x0044a970, std_string_myptr(Ptr<DebugString>) -> Ptr),
         entry!(0x0044a9d0, std_string_max_size(Ptr<DebugString>) -> u32),
-        entry!(0x0044aa10, std_string_copy(Ptr<DebugString>, u32, u32)),
+        entry!(
+            0x0044aa10,
+            std_string_copy(Ptr<DebugString>, u32, u32) -> u32
+        ),
         entry!(0x0044ab90, std_string_inside(Ptr<DebugString>, Ptr) -> bool),
         entry!(0x0044abd0, fn_0044abd0(Ptr, u32) -> u32),
         entry!(0x0044abf0, fn_0044abf0(Ptr) -> u32),

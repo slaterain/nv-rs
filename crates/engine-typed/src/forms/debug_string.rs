@@ -124,9 +124,9 @@ pub fn copy_construct(e: &mut Engine, this: u32, right: u32) -> u32 {
 }
 
 // Typed from 0044a540
-/// The destructor's body: `_Tidy(true, 0)`.
-pub fn destruct(e: &mut Engine, this: u32) {
-    typed_call!(FAMILY, 0x0044_a730, tidy(e, this, true, 0));
+/// The destructor preserves the terminator address returned by `_Tidy`.
+pub fn destruct(e: &mut Engine, this: u32) -> u32 {
+    typed_call!(FAMILY, 0x0044_a730, tidy(e, this, true, 0))
 }
 
 // Typed from 0044a560
@@ -303,7 +303,7 @@ pub fn string_max_size(_e: &mut Engine, _this: u32) -> u32 {
 /// that is past `max_size()`, or half the old reserve again when that is more and still fits;
 /// `reserve + 1` bytes from the allocator, the first `old_length` characters copied in, the old
 /// storage freed (`_Tidy(true, 0)`), then the new block, its reserve and the length `old_length`.
-pub fn copy_to_new_storage(e: &mut Engine, this: u32, new_length: u32, old_length: u32) {
+pub fn copy_to_new_storage(e: &mut Engine, this: u32, new_length: u32, old_length: u32) -> u32 {
     let mut new_reserve = new_length | INLINE_RESERVE;
     if MAX_LENGTH < new_reserve {
         new_reserve = new_length;
@@ -323,7 +323,7 @@ pub fn copy_to_new_storage(e: &mut Engine, this: u32, new_length: u32, old_lengt
     typed_call!(FAMILY, 0x0044_a730, tidy(e, this, true, 0));
     e.mem.set_u32(this.wrapping_add(BUFFER), block);
     e.mem.set_u32(this.wrapping_add(RESERVE), new_reserve);
-    set_length(e, this, old_length);
+    set_length(e, this, old_length)
 }
 
 // Typed from 0044ab90

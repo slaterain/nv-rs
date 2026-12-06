@@ -264,9 +264,9 @@ pub fn std_string_copy_construct(
 }
 
 // Translated from 0044a540 (decompiled, FalloutNV.exe 1.4.0.525)
-/// The destructor body of the debug-heap `std::string`: `_Tidy(true, 0)`.
-pub fn std_string_destruct(e: &mut Engine, this: Ptr<DebugString>) {
-    e.call(0x0044_a730, &args![this, 1u32, 0u32]);
+/// The debug-heap `std::string` destructor preserves `_Tidy`'s terminator address in EAX.
+pub fn std_string_destruct(e: &mut Engine, this: Ptr<DebugString>) -> u32 {
+    e.call(0x0044_a730, &args![this, 1u32, 0u32]).u32()
 }
 
 // Translated from 0044a560 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1395,7 +1395,7 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
             0x0044a500,
             std_string_copy_construct(Ptr<DebugString>, Ptr<DebugString>) -> Ptr<DebugString>
         ),
-        entry!(0x0044a540, std_string_destruct(Ptr<DebugString>)),
+        entry!(0x0044a540, std_string_destruct(Ptr<DebugString>) -> u32),
         entry!(0x0044a560, std_string_c_str(Ptr<DebugString>) -> Ptr),
         entry!(
             0x0044a580,

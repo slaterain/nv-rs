@@ -6462,7 +6462,7 @@ fn ob_string_copy_construct() {
 
 #[test]
 fn ob_string_destruct() {
-    Diff::new(entry!(0x0044_a540, debug_string::destruct(u32)))
+    Diff::new(entry!(0x0044_a540, debug_string::destruct(u32) -> u32))
         .ob()
         .inputs(&[Input::Of(OB_PICK)])
         .setup(|e, case| {
@@ -9140,7 +9140,7 @@ fn ob_string_max_size() {
 fn ob_string_copy_to_new_storage() {
     Diff::new(entry!(
         0x0044_aa10,
-        debug_string::copy_to_new_storage(u32, u32, u32)
+        debug_string::copy_to_new_storage(u32, u32, u32) -> u32
     ))
     .ob()
     .inputs(&[
