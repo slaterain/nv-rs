@@ -54,7 +54,7 @@ fail() {
     printf 'nv-rs: %s\n' "$*" >&2
     exit 1
 }
-lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
+lower() { printf '%s' "$1" | LC_ALL=C tr '[:upper:]' '[:lower:]'; }
 tab=$(printf '\t')
 
 # The script's own folder, through any links to the script (a link in ~/bin, for example).
@@ -83,24 +83,27 @@ typed_yes() {
     return 1
 }
 
-# The entries of DIR named NAME without case, one a line: the exact name first (as the program
-# prefers it), then the others in ls's order.
+# The names in DIR matching NAME without case, one a line: the exact name first, then the others
+# in ls's order. Each caller joins the directory afterwards, so line breaks in DIR are kept.
 children() {
-    [ -e "$1/$2" ] && printf '%s\n' "$1/$2"
+    [ -e "$1/$2" ] && printf '%s\n' "$2"
     ls -1 -- "$1" 2>/dev/null | while IFS= read -r entry; do
         [ "$entry" = "$2" ] && continue
         if [ "$(lower "$entry")" = "$(lower "$2")" ]; then
-            printf '%s\n' "$1/$entry"
+            printf '%s\n' "$entry"
         fi
     done
 }
 # The first entry of DIR named NAME without case (the exact name first), or nothing.
-child() { children "$1" "$2" | head -n 1; }
+child() {
+    name=$(children "$1" "$2" | head -n 1)
+    [ -z "$name" ] || printf '%s/%s\n' "$1" "$name"
+}
 
 # Whether FOLDER holds FalloutNV.esm (any case) as a file.
 has_master() {
     [ -n "$(children "$1" FalloutNV.esm | while IFS= read -r m; do
-        if [ -f "$m" ]; then
+        if [ -f "$1/$m" ]; then
             echo y
             break
         fi
@@ -112,7 +115,7 @@ has_game() {
     [ -d "$1" ] || return 1
     has_master "$1" && return 0
     [ -n "$(children "$1" Data | while IFS= read -r data; do
-        if [ -d "$data" ] && has_master "$data"; then
+        if [ -d "$1/$data" ] && has_master "$1/$data"; then
             echo y
             break
         fi
@@ -127,19 +130,21 @@ nvse_not_built_in() {
         nv_data=$1
     else
         nv_data=$(children "$1" Data | while IFS= read -r d; do
-            if [ -d "$d" ] && has_master "$d"; then
-                printf '%s\n' "$d"
+            if [ -d "$1/$d" ] && has_master "$1/$d"; then
+                printf '%s/%s\n' "$1" "$d"
                 break
             fi
         done)
     fi
     [ -n "$nv_data" ] || return 0
     children "$nv_data" NVSE | while IFS= read -r nv_nvse; do
+        nv_nvse=$nv_data/$nv_nvse
         children "$nv_nvse" Plugins | while IFS= read -r nv_plugins; do
-            ls -1 -- "$nv_plugins" 2>/dev/null | while IFS= read -r nv_name; do
+            nv_plugins=$nv_nvse/$nv_plugins
+            ls -1A -- "$nv_plugins" 2>/dev/null | while IFS= read -r nv_name; do
                 [ -f "$nv_plugins/$nv_name" ] || continue
                 case $(lower "$nv_name") in
-                (jip_nvse.dll | johnnyguitarnvse.dll | ui_organizer.dll) ;;
+                (.dll | jip_nvse.dll | johnnyguitarnvse.dll | ui_organizer.dll) ;;
                 (*.dll) printf '%s\n' "$nv_name" ;;
                 esac
             done
@@ -287,6 +292,21 @@ found=$("$program" --find) || fail "the program could not look for your game (ab
 field() { # KIND N: field N of the first record of KIND, still escaped
     printf '%s\n' "$found" | awk -F '\t' -v kind="$1" -v n="$2" '$1 == kind { print $n; exit }'
 }
+# Print the selected CrossOver bottle's AppData (empty when that bottle has no plugin list); fail
+# for a game in no discovered bottle. Either way the caller falls back to the first plugin list.
+bottle_appdata() {
+    bottles=$(printf '%s\n' "$found" | awk -F '\t' '$1 == "bottle" { print $2 "\t" $3 }')
+    while IFS="$tab" read -r bottle local_appdata; do
+        [ -n "$bottle" ] || continue
+        bottle=$(decode "$bottle" && printf x)
+        case "$game/" in
+        ("${bottle%x}/"*) decode "$local_appdata"; return 0 ;;
+        esac
+    done <<EOF
+$bottles
+EOF
+    return 1
+}
 own=$(decode "$(field own 2)")
 [ -n "$own" ] || fail "the program did not name nv-rs's own folder"
 case $own in
@@ -420,7 +440,14 @@ else
 fi
 # A full path: the program starts in nv-rs's own folder, and a remembered folder must not depend
 # on where play.sh was started from.
-game=$(CDPATH='' cd -- "$game" && pwd -P) || fail "could not enter the game's folder"
+case $game in
+(/*) ;;
+(*) game=./$game ;;
+esac
+# Keep line breaks in the folder name. Strip the sentinel and pwd's own final line break.
+game=$(CDPATH='' cd -P -- "$game" && pwd -P && printf x) || fail "could not enter the game's folder"
+game=${game%"
+x"}
 if [ "$remember" = 1 ] && [ -z "${NV_RS_GAME:-}" ]; then
     mkdir -p -- "$own" || fail "could not make nv-rs's own folder $own"
     rm -f -- "$remembered.part"
@@ -618,13 +645,16 @@ if starts_here; then
 fi
 # A mod manager's game (--mod-manager): the game's own Data folder as the manager deployed it
 # (Amethyst's links), and the plugin list the manager put in a prefix's local AppData (Amethyst:
-# the game's Proton prefix), the first the program found (--find's appdata records). The program
+# the game's Proton prefix), from the selected CrossOver bottle if it has one, otherwise the
+# first the program found (--find's appdata records): a manager in another bottle may start the
+# game there, so the game's own bottle need not hold the list. The program
 # answers the game's local AppData with it (NV_RS_MANAGER_APPDATA, engine-platform machine_table):
 # only read, every file the game writes stays in memory. Its Documents (INIs, saves) are the
 # manager profile's in nv-rs's own folder.
 if [ "$opt_manager" = 1 ]; then
-    appdata=$(decode "$(field appdata 2)")
-    [ -n "$appdata" ] || fail "your mod manager's plugin list was not found. nv-rs looks for FalloutNV/plugins.txt in the local AppData folder (drive_c/users/steamuser/AppData/Local) of Steam's Proton folder for the game and of the Wine prefixes it finds. Deploy your mods in the manager first, or play without --mod-manager"
+    appdata=$(bottle_appdata) || appdata=''
+    [ -n "$appdata" ] || appdata=$(decode "$(field appdata 2)")
+    [ -n "$appdata" ] || fail "your mod manager's plugin list was not found. nv-rs looks for FalloutNV/plugins.txt in the local AppData folder (drive_c/users/<user>/AppData/Local) of the game's CrossOver bottle, Steam's Proton folder for the game, or the Wine prefixes it finds. Deploy your mods in the manager first, or play without --mod-manager"
     NV_RS_MANAGER_APPDATA=$appdata
     export NV_RS_MANAGER_APPDATA
     say "Playing your mod manager's game: its mods in $game, its plugin list $appdata/FalloutNV/plugins.txt (only read)"

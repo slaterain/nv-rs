@@ -88,14 +88,19 @@ tables and Unix `play.sh` invocation. The launcher and `play.sh` set `NV_REPORT_
 `NV_REPORT_LOG`. Starting the Windows viewer directly with the example above leaves F12
 reporting disabled and the game output in the terminal.
 
-Press F12 when you see the problem. Look for a numbered folder under `reports`
-(`userdata\reports` in the Windows package). On Windows, saving the report also sounds a beep.
-Depending on the run, the folder can contain `picture.bmp`, `log.txt`, `log-start.txt`,
+Press F12 when you see the problem. Look for a numbered folder under `reports` in nv-rs's data
+folder. The newest `game-*.log` is in `logs` beside `reports`.
+
+- On Windows, use `userdata` inside the extracted folder.
+- On Linux, use `~/.local/share/nv-rs`, or `$XDG_DATA_HOME/nv-rs` if `XDG_DATA_HOME` is an absolute path.
+- On macOS, use `~/Library/Application Support/nv-rs`.
+
+On Windows, saving the F12 report also sounds a beep. Depending on the run, a numbered folder
+can contain `picture.bmp`, `log.txt`, `log-start.txt`,
 `place.txt`, `hitches.txt` and `note.txt`. Write what happened just before the problem in
 `note.txt`. If the launcher saved a crash report, look beside the numbered folders for
-`crash-<UTC time>` with `report.txt` and `log.txt`. On Windows, look in `userdata\logs`
-for the newest `game-*.log`. If you started from the launcher, the `logs` folder also contains
-`launcher.log`.
+`crash-<UTC time>` with `report.txt` and `log.txt`. If you started from the launcher, `logs` also
+contains `launcher.log`.
 
 Try the same steps after a restart. If a launcher setting changes the result, include its
 name and value, for example “One at a time (slower)” under Game threads, “Main thread (slower)”

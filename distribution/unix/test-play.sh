@@ -42,15 +42,15 @@ fi
 named() {
     ls -1a -- "$1" 2>/dev/null | while IFS= read -r entry; do
         [ "$(printf '%s' "$entry" | tr '[:upper:]' '[:lower:]')" = "$2" ] || continue
-        [ "$3" "$1/$entry" ] && printf '%s\n' "$1/$entry"
+        [ "$3" "$1/$entry" ] && printf '%s\n' "$entry"
     done
 }
 if [ -n "$(named "$1" falloutnv.esm -f)" ]; then
     data=$1
 else
     data=$(named "$1" data -d | while IFS= read -r d; do
-        if [ -n "$(named "$d" falloutnv.esm -f)" ]; then
-            printf '%s\n' "$d"
+        if [ -n "$(named "$1/$d" falloutnv.esm -f)" ]; then
+            printf '%s/%s\n' "$1" "$d"
             break
         fi
     done)
@@ -229,6 +229,28 @@ check "8 Data folder taken" '[ $st = 0 ] && [ "$(cat "$own/game-folder.txt")" = 
 
 out=$(run --game "" </dev/null 2>&1); st=$?
 check "8 empty explicit folder refused despite remembered game" '[ $st = 1 ] && printf "%s" "$out" | grep -qF -- "--game needs the game"'
+
+# A relative folder named '-' is a path, even when OLDPWD points at another game.
+cp -R "$other" "$T/-"
+out=$(cd "$T" && OLDPWD="$other" run --game - --check </dev/null 2>&1); st=$?
+check "8 a dash selects the named game" '[ $st = 0 ] && [ "$(cat "$own/game-folder.txt")" = "$T/-" ]'
+# Resolve a link before interpreting the parent component.
+mkdir "$other/child"
+ln -s "$other/child" "$T/redirect"
+out=$(run --game "$T/redirect/.." --check </dev/null 2>&1); st=$?
+check "8 a parent component follows the link target" '[ $st = 0 ] && [ "$(cat "$own/game-folder.txt")" = "$other" ]'
+# A trailing line break belongs to the folder name and must survive the round trip.
+linebreak="$other
+"
+cp -R "$other" "$linebreak"
+out=$(run --game "$linebreak" --check </dev/null 2>&1); st=$?
+check "8 a trailing line break is kept" '[ $st = 0 ] && printf "%s\n" "$linebreak" | cmp -s "$own/game-folder.txt" -'
+out=$(run --check </dev/null 2>&1); st=$?
+check "8 a name ending in a line break is passed to the viewer" '[ $st = 0 ] && printf "%s" "$out" | grep -qFx " --check"'
+ln -s "$linebreak" "$T/linked game"
+out=$(run --game "$T/linked game" --check </dev/null 2>&1); st=$?
+check "8 a linked game's physical path keeps its trailing line break" '[ $st = 0 ] && printf "%s\n" "$linebreak" | cmp -s "$own/game-folder.txt" -'
+printf '%s\n' "$other/Data" >"$own/game-folder.txt"
 
 # 9. The program's own stop: its status comes back, with where to report.
 out=$(FAKE_STATUS=1 run </dev/null 2>&1); st=$?
@@ -459,6 +481,9 @@ echo x >"$game29/Data/NVSE/Plugins/jip_nvse.dll"
 echo x >"$game29/Data/NVSE/Plugins/jip_nvse.ini"
 echo x >"$game29/Data/NVSE/Plugins/Example.dll"
 echo x >"$game29/Data/NVSE/Plugins/example.DLL"
+echo x >"$game29/Data/NVSE/Plugins/.Hidden Plugin.dll"
+echo x >"$game29/Data/NVSE/Plugins/.hidden plugin.DLL"
+echo x >"$game29/Data/NVSE/Plugins/.dll"
 printf 'FalloutNV.esm\nMod One.esp\n' >"$local29/FalloutNV/plugins.txt"
 printf 'own%s%s\ngame%sSteam%s%s\nappdata%s%s\n' "$tab" "$own29" "$tab" "$tab" "$game29" "$tab" "$local29" >"$T/find29.txt"
 outside29() { (cd "$T" && find game29 pfx29 | sort && cksum "$local29/FalloutNV/plugins.txt"); }
@@ -474,6 +499,8 @@ check "29 a plugin that can't load, named once in the log" '[ "$(cat "$own29"/lo
 check "29 a directory with a DLL suffix is ignored" '! cat "$own29"/logs/game-*.log | grep -q "Backup.dll"'
 check "29 a built-in plugin not named" '! cat "$own29"/logs/game-*.log | grep -q "jip_nvse"'
 check "29 case variants of one plugin produce one warning" '[ "$(grep -ic "plugin example[.]dll can" "$own29"/logs/game-*.log)" = 1 ]'
+check "29 a hidden plugin is also named once" '[ "$(grep -ic "plugin [.]hidden plugin[.]dll can" "$own29"/logs/game-*.log)" = 1 ]'
+check "29 a file named .dll has no extension" '! grep -qi "plugin [.]dll can" "$own29"/logs/game-*.log'
 check "29 nothing written in the game's folder or the prefix" '[ "$(outside29)" = "$before29" ]'
 out=$(env FAKE_FIND="$T/find29.txt" NV_RS_GAME="$game29" $SH "$pkg/play.sh" --mods --mod-manager </dev/null 2>&1); st=$?
 check "29 --mods with it refused" '[ $st = 1 ] && printf "%s" "$out" | grep -qF "choose one"'
@@ -483,6 +510,30 @@ check "29 no plugin list found: a plain stop" '[ $st = 1 ] && printf "%s" "$out"
 out=$(env FAKE_FIND="$T/find29.txt" NV_RS_GAME="$game29" $SH "$pkg/play.sh" </dev/null 2>&1)
 check "29 plain play as before: the game profile, no manager list" 'printf "%s" "$out" | grep -qx "NV_RS_PROFILE=game" && ! printf "%s" "$out" | grep -q "NV_RS_MANAGER_APPDATA" && ! printf "%s" "$out" | grep -q "kNVSE"'
 check "29 nothing written in the game's folder or the prefix, after all" '[ "$(outside29)" = "$before29" ]'
+
+# A selected CrossOver bottle's plugin list takes precedence over other bottles' lists.
+bottles="$T/CrossOver/Bottles"
+for bottle in "$bottles/A" "$bottles/A second bottle" "$bottles/Empty"; do
+    mkdir -p "$bottle/drive_c"
+    cp -R "$game29" "$bottle/drive_c/FNV"
+done
+local_a="$bottles/A/drive_c/users/crossover/AppData/Local"
+local_b="$bottles/A second bottle/drive_c/users/crossover/AppData/Local"
+mkdir -p "$local_a/FalloutNV" "$local_b/FalloutNV"
+printf 'Only A.esp\n' >"$local_a/FalloutNV/plugins.txt"
+printf 'Only B.esp\n' >"$local_b/FalloutNV/plugins.txt"
+{
+    printf 'own\t%s\n' "$own29"
+    printf 'appdata\t%s\n' "$local_a" "$local_b"
+    printf 'bottle\t%s\t%s\n' "$bottles/A" "$local_a" "$bottles/A second bottle" "$local_b" "$bottles/Empty" ''
+} >"$T/find-crossover.txt"
+ln -s "$bottles/A second bottle/drive_c/FNV" "$T/linked bottle game"
+out=$(FAKE_FIND="$T/find-crossover.txt" run --mod-manager --game "$T/linked bottle game" --check </dev/null 2>&1); st=$?
+check "29 selected bottle supplies its own plugin list" '[ $st = 0 ] && printf "%s" "$out" | grep -qxF "NV_RS_MANAGER_APPDATA=$local_b"'
+out=$(FAKE_FIND="$T/find-crossover.txt" run --mod-manager --game "$bottles/Empty/drive_c/FNV" --check </dev/null 2>&1); st=$?
+check "29 selected bottle without a list falls back to the first discovered list" '[ $st = 0 ] && printf "%s" "$out" | grep -qxF "NV_RS_MANAGER_APPDATA=$local_a"'
+out=$(FAKE_FIND="$T/find-crossover.txt" run --mod-manager --game "$game29" --check </dev/null 2>&1); st=$?
+check "29 a game outside CrossOver still uses the first discovered list" '[ $st = 0 ] && printf "%s" "$out" | grep -qxF "NV_RS_MANAGER_APPDATA=$local_a"'
 
 # 24. CI's Linux job (NV_RS_REAL_PROGRAM: the built nv-viewer): the real program takes and refuses
 # the same game folders as the stand-in. Taken, it checks the game's FalloutNV.exe before its
@@ -506,6 +557,21 @@ if [ -n "${NV_RS_REAL_PROGRAM:-}" ]; then
     done
 else
     echo "SKIP 24 the real program (set NV_RS_REAL_PROGRAM)"
+fi
+
+# Matching Windows names uses ASCII case, including on hosts with a Turkish locale.
+mkdir "$T/locales"
+if command -v localedef >/dev/null 2>&1 &&
+    localedef -i tr_TR -f ISO-8859-9 "$T/locales/tr_TR.ISO-8859-9" 2>/dev/null; then
+    echo x >"$game29/Data/NVSE/Plugins/JIP_NVSE.DLL"
+    out=$(env LOCPATH="$T/locales" LC_ALL=tr_TR.ISO-8859-9 FAKE_FIND="$T/find29.txt" NV_RS_GAME="$game29" $SH "$pkg/play.sh" --mod-manager </dev/null 2>&1); st=$?
+    check "29 ASCII matching skips JIP in Turkish" '[ $st = 0 ] && ! printf "%s" "$out" | grep -q "plugin JIP_NVSE[.]DLL can"'
+    mv "$game29/Data/NVSE/Plugins" "$game29/Data/NVSE/locale-plugins"
+    mv "$game29/Data/NVSE/locale-plugins" "$game29/Data/NVSE/PLUGINS"
+    out=$(env LOCPATH="$T/locales" LC_ALL=tr_TR.ISO-8859-9 FAKE_FIND="$T/find29.txt" NV_RS_GAME="$game29" $SH "$pkg/play.sh" --mod-manager </dev/null 2>&1); st=$?
+    check "29 ASCII matching finds PLUGINS in Turkish" '[ $st = 0 ] && printf "%s" "$out" | grep -q "plugin kNVSE[.]dll can"'
+else
+    echo "SKIP 29 Turkish locale (requires localedef and the tr_TR locale source)"
 fi
 echo "fails: $fails"
 [ "$fails" = 0 ]

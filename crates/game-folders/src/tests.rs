@@ -1109,6 +1109,13 @@ fn macos_reports_a_mod_managers_plugin_list_in_crossover() {
         .filter(|l| l.starts_with("appdata\t"))
         .collect();
     assert_eq!(records, [expected.as_str()]);
+    let bottle_record = |name| {
+        let bottle = s.0.join(bottles).join(name).canonicalize().unwrap();
+        format!("bottle\t{}\t", escape(&path_bytes(&bottle)))
+    };
+    assert!(report.lines().any(|line| line == bottle_record("Empty")));
+    let with_list = bottle_record("FNV") + &escape(&path_bytes(&found.appdata[0]));
+    assert!(report.lines().any(|line| line == with_list));
     assert_eq!(tree(&s.0), before, "the scan wrote into the bottle");
 }
 
