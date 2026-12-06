@@ -83,24 +83,27 @@ typed_yes() {
     return 1
 }
 
-# The entries of DIR named NAME without case, one a line: the exact name first (as the program
-# prefers it), then the others in ls's order.
+# The names in DIR matching NAME without case, one a line: the exact name first, then the others
+# in ls's order. Each caller joins the directory afterwards, so line breaks in DIR are kept.
 children() {
-    [ -e "$1/$2" ] && printf '%s\n' "$1/$2"
+    [ -e "$1/$2" ] && printf '%s\n' "$2"
     ls -1 -- "$1" 2>/dev/null | while IFS= read -r entry; do
         [ "$entry" = "$2" ] && continue
         if [ "$(lower "$entry")" = "$(lower "$2")" ]; then
-            printf '%s\n' "$1/$entry"
+            printf '%s\n' "$entry"
         fi
     done
 }
 # The first entry of DIR named NAME without case (the exact name first), or nothing.
-child() { children "$1" "$2" | head -n 1; }
+child() {
+    name=$(children "$1" "$2" | head -n 1)
+    [ -z "$name" ] || printf '%s/%s\n' "$1" "$name"
+}
 
 # Whether FOLDER holds FalloutNV.esm (any case) as a file.
 has_master() {
     [ -n "$(children "$1" FalloutNV.esm | while IFS= read -r m; do
-        if [ -f "$m" ]; then
+        if [ -f "$1/$m" ]; then
             echo y
             break
         fi
@@ -112,7 +115,7 @@ has_game() {
     [ -d "$1" ] || return 1
     has_master "$1" && return 0
     [ -n "$(children "$1" Data | while IFS= read -r data; do
-        if [ -d "$data" ] && has_master "$data"; then
+        if [ -d "$1/$data" ] && has_master "$1/$data"; then
             echo y
             break
         fi
@@ -127,15 +130,17 @@ nvse_not_built_in() {
         nv_data=$1
     else
         nv_data=$(children "$1" Data | while IFS= read -r d; do
-            if [ -d "$d" ] && has_master "$d"; then
-                printf '%s\n' "$d"
+            if [ -d "$1/$d" ] && has_master "$1/$d"; then
+                printf '%s/%s\n' "$1" "$d"
                 break
             fi
         done)
     fi
     [ -n "$nv_data" ] || return 0
     children "$nv_data" NVSE | while IFS= read -r nv_nvse; do
+        nv_nvse=$nv_data/$nv_nvse
         children "$nv_nvse" Plugins | while IFS= read -r nv_plugins; do
+            nv_plugins=$nv_nvse/$nv_plugins
             ls -1 -- "$nv_plugins" 2>/dev/null | while IFS= read -r nv_name; do
                 [ -f "$nv_plugins/$nv_name" ] || continue
                 case $(lower "$nv_name") in
@@ -420,7 +425,14 @@ else
 fi
 # A full path: the program starts in nv-rs's own folder, and a remembered folder must not depend
 # on where play.sh was started from.
-game=$(CDPATH='' cd -- "$game" && pwd -P) || fail "could not enter the game's folder"
+case $game in
+(/*) ;;
+(*) game=./$game ;;
+esac
+# Keep line breaks in the folder name. Strip the sentinel and pwd's own final line break.
+game=$(CDPATH='' cd -- "$game" && pwd -P && printf x) || fail "could not enter the game's folder"
+game=${game%"
+x"}
 if [ "$remember" = 1 ] && [ -z "${NV_RS_GAME:-}" ]; then
     mkdir -p -- "$own" || fail "could not make nv-rs's own folder $own"
     rm -f -- "$remembered.part"

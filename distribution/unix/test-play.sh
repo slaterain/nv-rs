@@ -42,15 +42,15 @@ fi
 named() {
     ls -1a -- "$1" 2>/dev/null | while IFS= read -r entry; do
         [ "$(printf '%s' "$entry" | tr '[:upper:]' '[:lower:]')" = "$2" ] || continue
-        [ "$3" "$1/$entry" ] && printf '%s\n' "$1/$entry"
+        [ "$3" "$1/$entry" ] && printf '%s\n' "$entry"
     done
 }
 if [ -n "$(named "$1" falloutnv.esm -f)" ]; then
     data=$1
 else
     data=$(named "$1" data -d | while IFS= read -r d; do
-        if [ -n "$(named "$d" falloutnv.esm -f)" ]; then
-            printf '%s\n' "$d"
+        if [ -n "$(named "$1/$d" falloutnv.esm -f)" ]; then
+            printf '%s/%s\n' "$1" "$d"
             break
         fi
     done)
@@ -229,6 +229,23 @@ check "8 Data folder taken" '[ $st = 0 ] && [ "$(cat "$own/game-folder.txt")" = 
 
 out=$(run --game "" </dev/null 2>&1); st=$?
 check "8 empty explicit folder refused despite remembered game" '[ $st = 1 ] && printf "%s" "$out" | grep -qF -- "--game needs the game"'
+
+# A relative folder named '-' is a path, even when OLDPWD points at another game.
+cp -R "$other" "$T/-"
+out=$(cd "$T" && OLDPWD="$other" run --game - --check </dev/null 2>&1); st=$?
+check "8 a dash selects the named game" '[ $st = 0 ] && [ "$(cat "$own/game-folder.txt")" = "$T/-" ]'
+# A trailing line break belongs to the folder name and must survive the round trip.
+linebreak="$other
+"
+cp -R "$other" "$linebreak"
+out=$(run --game "$linebreak" --check </dev/null 2>&1); st=$?
+check "8 a trailing line break is kept" '[ $st = 0 ] && printf "%s\n" "$linebreak" | cmp -s "$own/game-folder.txt" -'
+out=$(run --check </dev/null 2>&1); st=$?
+check "8 a name ending in a line break is passed to the viewer" '[ $st = 0 ] && printf "%s" "$out" | grep -qFx " --check"'
+ln -s "$linebreak" "$T/linked game"
+out=$(run --game "$T/linked game" --check </dev/null 2>&1); st=$?
+check "8 a linked game's physical path keeps its trailing line break" '[ $st = 0 ] && printf "%s\n" "$linebreak" | cmp -s "$own/game-folder.txt" -'
+printf '%s\n' "$other/Data" >"$own/game-folder.txt"
 
 # 9. The program's own stop: its status comes back, with where to report.
 out=$(FAKE_STATUS=1 run </dev/null 2>&1); st=$?
