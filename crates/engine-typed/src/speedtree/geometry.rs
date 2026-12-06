@@ -8,7 +8,7 @@ use super::speedtreert::{
     self, fld, pushed_float, speedtree_try, CSpeedTreeRT, ALLOCATE, DEALLOCATE,
     DISCRETE_LEAF_LOD_FLAG, MEMORY_MANAGER,
 };
-use super::{frond_leaf_geometry, FAMILY};
+use super::{frond_leaf_geometry, geometry_storage, FAMILY};
 use crate::crt;
 use crate::scene::{self, speedtree as scene_tree};
 use engine_core::x87::{
@@ -45,7 +45,11 @@ pub fn delete_frond_geometry(e: &mut Engine, this: Ptr<CSpeedTreeRT>) {
             if e.mem.u32(count.addr()) == 1 {
                 let geometry = e.get(this, CSpeedTreeRT::m_pFrondGeometry);
                 if !geometry.is_null() {
-                    e.call(0x00b2_e9c0, &args![geometry]);
+                    typed_call!(
+                        FAMILY,
+                        0x00b2_e9c0,
+                        geometry_storage::destruct(e, geometry.cast())
+                    );
                     e.call(DEALLOCATE, &args![MEMORY_MANAGER, geometry]);
                 }
                 e.set(this, CSpeedTreeRT::m_pFrondGeometry, Ptr::NULL);

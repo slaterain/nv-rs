@@ -183,7 +183,8 @@ pub fn fn_00b40150(e: &mut Engine, this: Ptr<CBillboardLeaf>) -> Ptr<CBillboardL
 /// minus `vector_a`), normalised; the factor is
 /// `((cos(angle) + 1) * 0.5) * (1 - weight) + weight`, and the colour
 /// (`GetColor`) is multiplied by it and stored again (`SetColor` with the
-/// colour-scale flag set).
+/// colour-scale flag set). Each x87 step rounds at the running thread's precision;
+/// the cosine, shaped term and factor are stored as floats.
 pub fn cbillboard_leaf_adjust_static_lighting(
     e: &mut Engine,
     this: Ptr<CBillboardLeaf>,
@@ -203,19 +204,25 @@ pub fn cbillboard_leaf_adjust_static_lighting(
         e.call(VEC3_SUBTRACT, &args![vector_b, second, vector_a]);
         e.call(VEC3_NORMALIZE, &args![second]);
         let angle = e.call(VEC3_ANGLE_BETWEEN, &args![first, second]).f32();
-        let cosine = e.call(COS, &args![angle as f64]).f64() as f32;
+        let cosine = f32::from_bits(x87_store32(e.call(COS, &args![f64::from(angle)]).f64()));
         let one: f64 = e.global(ONE);
         let half: f64 = e.global(HALF);
-        let shaped = ((cosine as f64 + one) * half) as f32;
-        let factor = (shaped as f64 * (1.0 - weight as f64) + weight as f64) as f32;
-        let color_ptr = cbillboard_leaf_get_color(e, this, Ptr::new(color));
+        let shaped = x87_store32(x87_mul(x87_add(x87_load32(cosine.to_bits()), one), half));
+        let fraction = x87_sub(1.0, x87_load32(weight.to_bits()));
+        let factor = f32::from_bits(x87_store32(x87_add(
+            x87_mul(x87_load32(shaped), fraction),
+            x87_m32(weight.to_bits()),
+        )));
+        let color_ptr = e
+            .call(0x00b4_0430, &args![this, Ptr::<()>::new(color)])
+            .ptr::<()>();
         let scaled_ptr = e
             .call(
                 VEC3_SCALE_COPY,
                 &args![color_ptr, scaled, x87_quiet(factor)],
             )
             .ptr::<()>();
-        cbillboard_leaf_set_color(e, this, scaled_ptr, 1);
+        e.call(0x00b4_04c0, &args![this, scaled_ptr, 1]);
     });
 }
 
@@ -265,9 +272,10 @@ pub fn fn_00b403a0(e: &mut Engine, this: Ptr<CBillboardLeaf>) -> Ptr<CBillboardL
     let copy = if memory.is_null() {
         Ptr::NULL
     } else {
-        fn_00b40150(e, memory)
+        e.call(0x00b4_0150, &args![memory]).ptr::<CBillboardLeaf>()
     };
-    fn_00b402d0(e, copy, this);
+    e.call(0x00b4_02d0, &args![copy, this])
+        .ptr::<CBillboardLeaf>();
     copy
 }
 
@@ -278,9 +286,15 @@ pub fn fn_00b403a0(e: &mut Engine, this: Ptr<CBillboardLeaf>) -> Ptr<CBillboardL
 pub fn cbillboard_leaf_get_color(e: &mut Engine, this: Ptr<CBillboardLeaf>, result: Ptr) -> Ptr {
     let color = e.get(this, CBillboardLeaf::m_lColor);
     let range: f64 = e.global(BYTE_RANGE);
-    let red = ((color & 0xff) as f64 / range) as f32;
-    let green = (((color & 0xff00) >> 8) as f64 / range) as f32;
-    let blue = (((color & 0xff_0000) >> 16) as f64 / range) as f32;
+    let red = f32::from_bits(x87_store32(x87_div(f64::from(color & 0xff), range)));
+    let green = f32::from_bits(x87_store32(x87_div(
+        f64::from((color & 0xff00) >> 8),
+        range,
+    )));
+    let blue = f32::from_bits(x87_store32(x87_div(
+        f64::from((color & 0xff_0000) >> 16),
+        range,
+    )));
     e.mem.set_f32(result.addr(), red);
     e.mem.set_f32(result.addr() + 4, green);
     e.mem.set_f32(result.addr() + 8, blue);
@@ -292,7 +306,7 @@ pub fn cbillboard_leaf_get_color(e: &mut Engine, this: Ptr<CBillboardLeaf>, resu
 /// green, blue as floats, 0..1) as `0xff` alpha and three bytes. With
 /// `scaled` set the colour is first multiplied by the leaf's colour scale
 /// over 255; each component is clamped to 0..1 (a NaN stays a NaN) and
-/// truncated after the multiplication by 255.
+/// truncated after the multiplication by 255, rounded at the running thread's x87 precision.
 pub fn cbillboard_leaf_set_color(
     e: &mut Engine,
     this: Ptr<CBillboardLeaf>,
@@ -318,7 +332,7 @@ fn set_color_in_frame(
     let range: f64 = e.global(BYTE_RANGE);
     if scaled != 0 {
         let scale = e.get(this, CBillboardLeaf::m_ucColorScale);
-        let factor = (scale as f64 / range) as f32;
+        let factor = f32::from_bits(x87_store32(x87_div(f64::from(scale), range)));
         e.call(VEC3_SCALE_IN_PLACE, &args![local, x87_quiet(factor)]);
     }
     let one: f64 = e.global(ONE);
@@ -334,11 +348,11 @@ fn set_color_in_frame(
             e.mem.set_f32(slot, 0.0);
         }
     }
-    let red = e.mem.f32(local) as f64 * range;
+    let red = x87_mul(x87_load32(e.mem.u32(local)), range);
     let red = e.call(FTOL, &args![red]).i32();
-    let green = e.mem.f32(local + 4) as f64 * range;
+    let green = x87_mul(x87_load32(e.mem.u32(local + 4)), range);
     let green = e.call(FTOL, &args![green]).i32();
-    let blue = e.mem.f32(local + 8) as f64 * range;
+    let blue = x87_mul(x87_load32(e.mem.u32(local + 8)), range);
     let blue = e.call(FTOL, &args![blue]).i32();
     let packed = red
         .wrapping_add(green << 8)
@@ -377,7 +391,7 @@ fn parse_in_frame(e: &mut Engine, file: Ptr<CTreeFileAccess>, frame: u32) -> Ptr
     let leaf = if memory.is_null() {
         Ptr::NULL
     } else {
-        fn_00b40150(e, memory)
+        e.call(0x00b4_0150, &args![memory]).ptr::<CBillboardLeaf>()
     };
     let mut tag = e.call(PARSE_INT, &args![file]).u32();
     loop {
@@ -389,11 +403,11 @@ fn parse_in_frame(e: &mut Engine, file: Ptr<CTreeFileAccess>, frame: u32) -> Ptr
                 e.set(leaf, CBillboardLeaf::m_lColor, color);
             }
             1 => {
-                let angle = fn_00b40800(e, file);
+                let angle = e.call(0x00b4_0800, &args![file]).u8();
                 e.set(leaf, CBillboardLeaf::m_ucAngleIndex, angle);
             }
             2 => {
-                let scale = fn_00b40800(e, file);
+                let scale = e.call(0x00b4_0800, &args![file]).u8();
                 e.set(leaf, CBillboardLeaf::m_ucColorScale, scale);
             }
             4 | 9 => {
@@ -407,16 +421,16 @@ fn parse_in_frame(e: &mut Engine, file: Ptr<CTreeFileAccess>, frame: u32) -> Ptr
                 copy_vec3(e, parsed, leaf.addr().wrapping_add(target));
             }
             5 => {
-                let texture = fn_00b40800(e, file);
+                let texture = e.call(0x00b4_0800, &args![file]).u8();
                 e.set(leaf, CBillboardLeaf::m_ucTextureIndex, texture);
             }
             6 => {
-                let weight = fn_00b40800(e, file);
+                let weight = e.call(0x00b4_0800, &args![file]).u8();
                 let range: f64 = e.global(BYTE_RANGE);
                 e.set(
                     leaf,
                     CBillboardLeaf::m_fWindWeight,
-                    (weight as f64 / range) as f32,
+                    f32::from_bits(x87_store32(x87_div(f64::from(weight), range))),
                 );
             }
             7 => {
@@ -998,5 +1012,94 @@ mod tests {
         let log = calls.borrow();
         let last = log.last().unwrap();
         assert_eq!((last.0, last.1[0]), (VEC3_SCALE_IN_PLACE, frame + 0x14));
+    }
+}
+
+#[cfg(test)]
+mod precision_regression {
+    use super::*;
+
+    #[test]
+    fn billboard_arithmetic_rounds_each_x87_step() {
+        struct Restore(u16);
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                crate::x87::set_control_word(self.0);
+            }
+        }
+        let _restore = Restore(crate::x87::control_word());
+        for (control, factor) in [(0x007f, 0xbcf1_d880), (0x027f, 0xbcf1_d8ae)] {
+            let mut e = Engine::new();
+            engine_core::units::crt::set_x87_control_word(&mut e, control);
+            for page in [0x0101_1000, 0x0101_2000, 0x0101_e000] {
+                e.map(page, 0x1000);
+            }
+            for (at, value) in [(ONE, 1.0f64), (ZERO, 0.0), (HALF, 0.5), (BYTE_RANGE, 255.0)] {
+                e.mem.set_u64(at, value.to_bits());
+            }
+            for addr in [VEC3_SUBTRACT, VEC3_NORMALIZE, VEC3_ANGLE_BETWEEN] {
+                e.register(addr, |_, _| Ret::default());
+            }
+            e.register(COS, |_, _| Ret {
+                st0: f64::from(f32::from_bits(0x3f03_e176)),
+                ..Ret::default()
+            });
+            e.register_double(VEC3_SCALE_COPY, move |_, a| {
+                assert_eq!(a[2], factor, "lighting factor under {control:04x}");
+                Ret {
+                    eax: a[1],
+                    ..Ret::default()
+                }
+            });
+            e.register(VEC3_SCALE_IN_PLACE, |_, _| Ret::default());
+            e.register(FTOL, |_, _| Ret::default());
+            let leaf = Ptr::<CBillboardLeaf>::new(e.mem.alloc(0x4c));
+            let vector = Ptr::<()>::new(e.mem.alloc(12));
+            cbillboard_leaf_adjust_static_lighting(
+                &mut e,
+                leaf,
+                vector,
+                vector,
+                f32::from_bits(0xc04f_cc4f),
+            );
+        }
+    }
+    #[test]
+    fn billboard_color_product_rounds_each_x87_step() {
+        struct Restore(u16);
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                crate::x87::set_control_word(self.0);
+            }
+        }
+        let _restore = Restore(crate::x87::control_word());
+        for control in [0x007f, 0x027f] {
+            let mut e = Engine::new();
+            engine_core::units::crt::set_x87_control_word(&mut e, control);
+            e.map(0x0101_2000, 0x1000);
+            e.map(0x0101_e000, 0x1000);
+            for (at, value) in [(ONE, 1.0f64), (ZERO, 0.0), (BYTE_RANGE, 255.0)] {
+                e.mem.set_u64(at, value.to_bits());
+            }
+            e.register_double(FTOL, move |_, a| {
+                let expected = if control == 0x007f {
+                    85.0
+                } else {
+                    f64::from(f32::from_bits(0x3eaa_aaab)) * 255.0
+                };
+                assert_eq!(
+                    f64::take(a, &mut 0).to_bits(),
+                    expected.to_bits(),
+                    "colour product under {control:04x}"
+                );
+                Ret::default()
+            });
+            let leaf = Ptr::<CBillboardLeaf>::new(e.mem.alloc(0x4c));
+            let color = Ptr::<()>::new(e.mem.alloc(12));
+            for offset in [0, 4, 8] {
+                e.mem.set_u32(color.addr() + offset, 0x3eaa_aaab);
+            }
+            cbillboard_leaf_set_color(&mut e, leaf, color, 0);
+        }
     }
 }

@@ -8,7 +8,7 @@ use super::speedtreert::{
     self, fld, fstp, last_error_text, pushed_float, speedtree_try, CSpeedTreeRT, ALLOCATE,
     CXX_THROW_EXCEPTION, DEALLOCATE, FROND_TEXTURE_FLAG, MEMORY_MANAGER,
 };
-use super::{frondengine, run_00b0eca0, FAMILY};
+use super::{basic_vectors, frondengine, run_00b0eca0, texture_vectors, FAMILY};
 use crate::{crt, forms};
 use engine_core::x87::{x87_add, x87_load32, x87_m32, x87_mul, x87_quiet_bits, x87_store32};
 use engine_core::{args, typed_call, Engine, Ptr};
@@ -696,7 +696,11 @@ pub fn construct_collision_shapes(e: &mut Engine, this: Ptr) -> Ptr {
         e.mem.set_u32(proxy, this.addr());
     }
     e.mem.set_u32(this.addr(), proxy);
-    e.call(0x00b0_e9c0, &args![this, 0u32]);
+    typed_call!(
+        FAMILY,
+        0x00b0_e9c0,
+        basic_vectors::buy_structs(e, this.cast(), 0)
+    );
     this
 }
 
@@ -711,9 +715,10 @@ pub fn clear_byte_vector(e: &mut Engine, this: Ptr) {
     let first = e.mem.u32(vector + 0x0C);
     let begin_proxy = checked_iterator(e, vector, first);
     e.with_stack(8, |e, slot| {
-        e.call(
+        typed_call!(
+            FAMILY,
             0x00b0_e510,
-            &args![this, slot, begin_proxy, first, end_proxy, last],
+            basic_vectors::erase_bytes(e, this.cast(), slot, begin_proxy, first, end_proxy, last)
         );
     });
 }
@@ -749,7 +754,11 @@ pub fn push_collision_shape(e: &mut Engine, this: Ptr, value: Ptr) {
         let last = e.mem.u32(vector + 0x10);
         let proxy = checked_iterator(e, vector, last);
         e.with_stack(8, |e, slot| {
-            e.call(0x00b0_e880, &args![this, slot, proxy, last, value]);
+            typed_call!(
+                FAMILY,
+                0x00b0_e880,
+                basic_vectors::insert_struct(e, this.cast(), slot, proxy, last, value)
+            );
         });
     }
 }
@@ -806,7 +815,12 @@ pub fn advance_word_iterator(e: &mut Engine, this: Ptr) -> Ptr {
 pub fn parse_projected_shadow(e: &mut Engine, this: Ptr<CSpeedTreeRT>, access: Ptr) {
     let block = e.call(ALLOCATE, &args![MEMORY_MANAGER, 0x40u32]).u32();
     let shadow = if block != 0 {
-        e.call(0x00b3_e6c0, &args![block]).u32()
+        typed_call!(
+            FAMILY,
+            0x00b3_e6c0,
+            texture_vectors::construct_frame(e, Ptr::new(block))
+        )
+        .addr()
     } else {
         0
     };
