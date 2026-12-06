@@ -226,9 +226,12 @@ fn stand_ins_all(e: &mut Engine, render: bool, dispatch: bool, draw: bool) {
     if !render {
         e.register(0x00b7_dde0, |_, _| ret(0));
     }
-    for addr in [0x00b7_a870, 0x00b6_3320, 0x00ec_658f] {
+    for addr in [0x00b7_a870, 0x00b6_3320] {
         e.register(addr, |_, _| ret(0));
     }
+    // `__onexit` (`00ec6553`): stores the function (answers it). `_atexit` above it is the CRT
+    // family's, so it runs: translated on one side, typed on the other where a test names the family.
+    e.register(0x00ec_6553, |_, a| ret(a[0]));
     if draw {
         for addr in [
             // The pass end's flags (the draw family's: real where a test names it).

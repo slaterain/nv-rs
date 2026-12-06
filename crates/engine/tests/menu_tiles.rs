@@ -23,17 +23,19 @@ fn ret(eax: u32) -> Ret {
 
 /// The tiles' globals page (critical section `011f3330`, the search keys `011f3374`/`011f338c` and
 /// their guards, the reaction map `011f3358`), the memory manager's page and the C runtime's locale
-/// word (`0126fdf4`: 0, the C locale). The critical section's import thunks, `atexit` and the
-/// manager's allocate and free are stand-ins.
+/// word (`0126fdf4`: 0, the C locale). The critical section's import thunks, `__onexit` (under
+/// the C runtime's `atexit`: it stores the function and answers it) and the manager's allocate and
+/// free are stand-ins.
 fn world(e: &mut Engine) {
     for page in [0x011f_3000, 0x011f_6000, 0x0126_f000, 0x0101_2000] {
         e.map(page, 0x1000);
     }
     // The double 0.0 in `.rdata` (`01012060`) the getters and sums compare with.
     e.mem.set_f64(0x0101_2060, 0.0);
-    for stub in [0x00fd_f05c, 0x00fd_f100, 0x00ec_658f, 0x00aa_4060] {
+    for stub in [0x00fd_f05c, 0x00fd_f100, 0x00aa_4060] {
         e.register(stub, |_, _| Ret::default());
     }
+    e.register(0x00ec_6553, |_, a| ret(a[0]));
     e.register(0x00aa_3e40, |e, a| ret(e.mem.alloc(a[1].max(4))));
 }
 
@@ -197,10 +199,17 @@ fn bsearch_diff() {
     ])
     .setup(|e, case| {
         world(e);
-        // The invalid arguments' report (`00ec7c30`) returns; `errno` is the static slot (no thread
-        // data: `__getptd_noexit` answers 0), compared with the rest of memory.
+        // The invalid arguments' report (`00ec7c30`) runs as the family's and returns: it decodes the
+        // stored handler (no thread block: `TlsGetValue` answers 0; no `DecodePointer`:
+        // `GetProcAddress` answers 0, so the word comes back as it is) and calls it, a stand-in
+        // that returns. `errno` is the static slot (no thread data: `__getptd_noexit` answers 0),
+        // compared with the rest of memory.
         e.map(0x011c_1000, 0x1000);
-        e.register(0x00ec_7c30, |_, _| Ret::default());
+        e.mem.set_u32(0x0126_fd9c, 0x00fd_0220);
+        e.register(0x00fd_0220, |_, _| Ret::default());
+        e.register(0x00fd_f044, |_, _| ret(0));
+        e.register(0x00fd_f198, |_, _| ret(0x7000_0000));
+        e.register(0x00fd_f0ac, |_, _| ret(0));
         e.register(0x00ed_1165, |_, _| ret(0));
         let code = case.word(0);
         let tile = shaped_tile(e, code, code.max(1));
