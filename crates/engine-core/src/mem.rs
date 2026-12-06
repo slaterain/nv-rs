@@ -694,6 +694,11 @@ pub struct Mem {
     /// hand-back (what the tests count).
     #[cfg(test)]
     host_calls: u32,
+    /// The table of mapped pages as it stands, by a number no other table of any `Mem` in the
+    /// process has had ([`next_mapping`]): [`Mem::set_state`] draws a new one on every change.
+    /// [`Mem::mapped_pages`] keeps its answers by it.
+    #[cfg(any(test, feature = "test-support"))]
+    mapping: u64,
     /// The heap's live blocks (start -> size, rounded and with any guard, with [`ODD_POOL`] set
     /// for a block of a pool whose size is 4 above a multiple of 8; a table per region of the
     /// heap, [`heap::Regions`], so that no allocation rehashes every live block) and its free
@@ -754,6 +759,26 @@ pub struct Mem {
     view_frame: (u32, u32),
     view_path: Vec<u32>,
     view_thread: u32,
+}
+
+/// A number for a table of mapped pages ([`Mem::mapping`]) that no other has had in the process,
+/// so a page list kept by it ([`MAPPED_PAGES`]) can't be another `Mem`'s; never 0.
+#[cfg(any(test, feature = "test-support"))]
+fn next_mapping() -> u64 {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
+/// How many [`Mem::mapped_pages`] answers a thread keeps: each engine of a differential test's
+/// case.
+#[cfg(any(test, feature = "test-support"))]
+const MAPPED_PAGES_KEPT: usize = 4;
+
+#[cfg(any(test, feature = "test-support"))]
+thread_local! {
+    /// The last [`Mem::mapped_pages`] answers on this thread, by [`Mem::mapping`], latest first.
+    static MAPPED_PAGES: std::cell::RefCell<Vec<(u64, Vec<u32>)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// A live heap block as the heap census sees it ([`Mem::for_each_census_block`]).
@@ -1315,6 +1340,8 @@ impl Mem {
             kept_groups: Box::new([0; KEEP_GROUP_WORDS]),
             #[cfg(test)]
             host_calls: 0,
+            #[cfg(any(test, feature = "test-support"))]
+            mapping: next_mapping(),
             live: Default::default(),
             heap: heap::Heap::new(),
             watch: None,
@@ -1351,6 +1378,8 @@ impl Mem {
             kept_groups: Box::new([0; KEEP_GROUP_WORDS]),
             #[cfg(test)]
             host_calls: 0,
+            #[cfg(any(test, feature = "test-support"))]
+            mapping: next_mapping(),
             live: Default::default(),
             heap: heap::Heap::new(),
             watch: None,
@@ -2358,9 +2387,29 @@ impl Mem {
     }
 
     /// The addresses of the mapped pages, lowest first (the differential test, `typed::diff`,
-    /// compares whole memories).
+    /// compares whole memories). Kept by [`Mem::mapping`] for the next call while the table stays
+    /// as it is: the differential test asks at every call the function under test makes. Not on a
+    /// view, whose table the shared `Mem` changes.
     #[cfg(any(test, feature = "test-support"))]
     pub(crate) fn mapped_pages(&self) -> Vec<u32> {
+        if self.shared.is_some() {
+            return self.mapped_pages_in_table();
+        }
+        MAPPED_PAGES.with(|kept| {
+            let mut kept = kept.borrow_mut();
+            if let Some((_, pages)) = kept.iter().find(|(m, _)| *m == self.mapping) {
+                return pages.clone();
+            }
+            let pages = self.mapped_pages_in_table();
+            kept.truncate(MAPPED_PAGES_KEPT - 1);
+            kept.insert(0, (self.mapping, pages.clone()));
+            pages
+        })
+    }
+
+    /// [`Mem::mapped_pages`], read from the table.
+    #[cfg(any(test, feature = "test-support"))]
+    fn mapped_pages_in_table(&self) -> Vec<u32> {
         const STRETCH: usize = 1 << 12;
         // SAFETY: the table holds a byte for each of the `PAGES` pages and stays committed while
         // the block lives; it changes only through `&mut self` (module documentation), and
@@ -2427,6 +2476,10 @@ impl Mem {
         assert!(from <= to && to <= PAGES);
         // SAFETY: the bytes of pages `from..to` lie in the table, written under `&mut self`.
         unsafe { std::ptr::write_bytes(self.space.flag(from), state, to - from) };
+        #[cfg(any(test, feature = "test-support"))]
+        {
+            self.mapping = next_mapping();
+        }
         if from == to {
             return;
         }
@@ -4716,10 +4769,12 @@ mod tests {
 
     /// The mapped pages, lowest first, wherever they sit in a run of 64 pages or a stretch of
     /// 4,096: in a run whose first page is unmapped, a run's last page, beside a kept page, a
-    /// stretch's last page and a stretch's first page.
+    /// stretch's last page and a stretch's first page. Asked after each change, and of another
+    /// memory in between, it gives the table as it stands.
     #[test]
     fn mapped_pages_lists_every_mapped_page() {
         let mut m = Mem::new();
+        let other = Mem::new();
         let pages = [
             0x0104_5000,
             0x0107_f000,
@@ -4727,10 +4782,13 @@ mod tests {
             0x01ff_f000,
             0x0200_0000,
         ];
-        for page in pages {
+        for (i, page) in pages.into_iter().enumerate() {
             m.map(page, 0x1000);
+            assert_eq!(m.mapped_pages(), pages[..=i]);
+            assert!(other.mapped_pages().is_empty());
         }
         m.map(0x0108_0000, 0x1000);
+        assert_eq!(m.mapped_pages().len(), pages.len() + 1);
         m.unmap(0x0108_0000, 0x1000);
         assert_eq!(m.kept, 1);
         assert_eq!(m.mapped_pages(), pages);
