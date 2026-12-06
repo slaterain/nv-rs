@@ -2244,6 +2244,37 @@ mod b046_tests {
         assert_eq!(e.mem.u32(result.addr()), 0);
     }
 
+    fn assert_instance_lookup_writes_result(address: u32, extra: &[u32]) {
+        let mut e = Engine::new();
+        let (block, _, _) = block_world(&mut e, false);
+        let mut args = vec![block, 0x55];
+        args.extend(extra);
+        e.call_log = Some(vec![]);
+        e.mem.store_log_begin(0, 0);
+        e.call(address, &args);
+        let stores = e.mem.store_log_end();
+        let calls = calls_to(&e, 0x0085_3130);
+        assert_eq!(calls.len(), 1);
+        let result = calls[0][2];
+        // The guest stack itself clears eight bytes. The executable also stores the result word.
+        assert!(
+            stores
+                .iter()
+                .any(|(at, bytes)| *at == result && bytes == &[0; 4]),
+            "{address:08x} did not clear the result word at {result:08x} before the lookup"
+        );
+    }
+
+    #[test]
+    fn hide_instance_explicitly_clears_the_lookup_result() {
+        assert_instance_lookup_writes_result(0x006f_9230, &[0]);
+    }
+
+    #[test]
+    fn show_instance_explicitly_clears_the_lookup_result() {
+        assert_instance_lookup_writes_result(0x006f_92a0, &[]);
+    }
+
     #[test]
     fn b046_006f9230_and_006f92a0_hide_show_or_queue() {
         let mut e = Engine::new();

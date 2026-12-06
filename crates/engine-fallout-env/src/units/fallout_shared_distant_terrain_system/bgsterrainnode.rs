@@ -2411,6 +2411,134 @@ mod tests {
     }
 
     #[test]
+    fn square_distance_rounds_the_far_edge_at_the_thread_precision() {
+        let mut w = world();
+        let held = engine_core::x87::control_word();
+        for (control, expected) in [(0x007f, 0.0), (0x027f, 0.5)] {
+            engine_core::x87::set_control_word(control);
+            let result = w.e.call(
+                0x006f_e830,
+                &args![
+                    0u32,
+                    16_777_218.0f32,
+                    0.0f32,
+                    1.5f32,
+                    16_777_220.0f32,
+                    0.0f32
+                ],
+            );
+            engine_core::x87::set_control_word(held);
+            assert_eq!(result.f32(), expected);
+        }
+    }
+
+    #[test]
+    fn morph_factor_rounds_each_operation_on_the_main_thread() {
+        let mut w = world();
+        let node = w.node(0, 0, 0);
+        let point = w.point(40.0, 0.0);
+        w.e.set(node, BGSTerrainNode::fStartMorphDistance, 128.0);
+        w.e.set(node, BGSTerrainNode::fEndMorphDistance, 9.0);
+        let held = engine_core::x87::control_word();
+        for (control, expected) in [(0x007f, 0x3f3d_4f98), (0x027f, 0x3f3d_4f99)] {
+            engine_core::x87::set_control_word(control);
+            let result = w.e.call(0x006f_eb20, &args![node, point]);
+            engine_core::x87::set_control_word(held);
+            assert_eq!(result.f32().to_bits(), expected);
+        }
+    }
+
+    #[test]
+    fn terrain_refresh_rounds_scale_and_reads_the_current_chunk() {
+        let mut w = world();
+        let level = 0x0100_0001;
+        w.e.mem.set_u32(w.manager.addr() + 0x1c, level);
+        w.e.mem.set_u32(w.manager.addr() + 0x18, level);
+        w.e.set_global(DETAIL_TEXTURE_SCALE + 4, 1.5f32);
+        let root = w.object(0x10);
+        w.e.mem.set_u32(w.manager.addr() + 8, root.addr());
+        w.vtable(root.addr(), 0xbc, 0x0400_00bc);
+        w.e.register(0x0400_00bc, nothing);
+        let node = w.node(level, 0, 0);
+        w.e.set(node, BGSTerrainNode::bHasGeometry, true);
+        let original = w.object(0x30);
+        let replacement = w.object(0x30);
+        let property = w.object(0x10);
+        w.e.mem.set_u8(original.addr() + 0x28, 1);
+        w.e.mem.set_u32(replacement.addr() + 0x2c, property.addr());
+        w.e.register_double(SETTING_FLOAT, move |e, words| {
+            if words[0] == DETAIL_TEXTURE_SCALE {
+                e.set(node, BGSTerrainNode::pChunk, replacement);
+            }
+            ret(words[0] + 4)
+        });
+        let position = w.point(0.0, 0.0);
+        let held = engine_core::x87::control_word();
+        for (control, scale) in [(0x007f, 6_291_456.0f32), (0x027f, 6_291_456.5)] {
+            w.e.set(node, BGSTerrainNode::pChunk, original);
+            w.e.call_log.as_mut().unwrap().clear();
+            engine_core::x87::set_control_word(control);
+            w.e.call(0x006f_daa0, &args![node, position, false]);
+            engine_core::x87::set_control_word(held);
+            assert_eq!(w.calls(CHUNK_CALL_006FACB0), vec![vec![original.addr()]]);
+            assert_eq!(
+                w.calls(GEOMETRY_SET_SCALE),
+                vec![vec![property.addr(), scale.to_bits()]]
+            );
+        }
+    }
+
+    #[test]
+    fn tree_update_refreshes_the_block_selected_during_attachment() {
+        let mut w = world();
+        for (address, body) in super::super::bgsdistanttreeblock::funcs() {
+            w.e.register(address, body);
+        }
+        let node = w.node(8, 1, 2);
+        let position = w.point(0.0, 0.0);
+        let original = w.object(0x4c);
+        let replacement = w.object(0x4c);
+        w.e.set_global(TREE_LOAD_DISTANCE + 4, 1.0e9f32);
+        w.e.set_global(TREE_STATIC_DATA_FLAG, 1u8);
+        w.e.set(node, BGSTerrainNode::pTrees, original);
+        w.e.mem.set_u8(original.addr() + 0x48, 1);
+        w.e.mem.set_u8(original.addr() + 0x49, 1);
+        w.e.register_double(0x006f_7780, move |e, words| {
+            assert_eq!(words, &[original.addr()]);
+            e.set(node, BGSTerrainNode::pTrees, replacement);
+            Ret::default()
+        });
+        w.e.call(0x006f_e330, &args![node, position]);
+        assert_eq!(
+            w.calls(TREES_UPDATE_SHADER_PROPERTIES),
+            vec![vec![replacement.addr()]]
+        );
+    }
+
+    #[test]
+    fn texture_fade_divides_at_the_thread_precision() {
+        let mut w = world();
+        let node = w.node(1, 0, 0);
+        let chunk = w.object(0x30);
+        let property = w.object(0x10);
+        w.e.set(node, BGSTerrainNode::pChunk, chunk);
+        w.e.mem.set_u32(chunk.addr() + 0x2c, property.addr());
+        w.e.set_global(TIMER_OBJECT + 0x14, 2_139_095_167u32);
+        w.e.set_global(TEXTURE_FADE_TIME + 4, 4_278_190_079u32);
+        let held = engine_core::x87::control_word();
+        for (control, fraction) in [(0x007f, 0x3f00_0001), (0x027f, 0x3f00_0000)] {
+            w.e.call_log.as_mut().unwrap().clear();
+            engine_core::x87::set_control_word(control);
+            w.e.call(0x006f_f3f0, &args![node]);
+            engine_core::x87::set_control_word(held);
+            assert_eq!(
+                w.calls(GEOMETRY_SET_MORPH),
+                vec![vec![property.addr(), 0, 0, fraction]]
+            );
+        }
+    }
+
+    #[test]
     fn constructor_stores_morph_distance_after_rounding_the_product() {
         let mut w = world();
         let parent = w.node(2, -313, 72);
