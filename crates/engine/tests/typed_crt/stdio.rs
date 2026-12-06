@@ -4,12 +4,14 @@
 //! table (`__pioinfo`) has one block of entries ([`IOINFO`]); the lock table's sections are all set
 //! up, so `_lock` only enters them. What stands in, each logging its words and answering what the
 //! case's control words ([`CTRL`]) say: the critical-section imports, `GetFileAttributesA`,
-//! `GetLastError`, `_write_nolock` and `_vsnprintf_l`, and `_write` where nothing calls it plainly;
-//! `_write` elsewhere runs translated. `_fileno`, `__doserrno`, `_dosmaperr`, the invalid-parameter
-//! report, `_lock` and `_unlock` are CRT natives on the typed side and translated on the other.
+//! `GetLastError`, `_write_nolock` and `_vsnprintf_l`. In the tests that name the C runtime's
+//! family, its members (`_write`, `_fileno`, `__doserrno`, `_dosmaperr`, the invalid-parameter
+//! report, `_lock`, `_unlock`) run as natives on the typed side and translated on the other; the
+//! translations call them all by address.
 //! The tests that reach `_openfile`, `_output_l`, `_close`, `_freebuf`, `_getstream`, `_stbuf`,
 //! `_ftbuf` or `_flsbuf` (natives with suites of their own) stand those in and name no family of
-//! the C runtime ([`Io`]).
+//! the C runtime ([`Io`]). There every member runs translated on both sides, so the typed callers'
+//! direct calls into the members are compared in the other tests and suites, not in these.
 
 use super::*;
 use engine_typed::crt::stdio;
