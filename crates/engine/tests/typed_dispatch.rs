@@ -92,6 +92,22 @@ fn block(e: &mut Engine, size: u32, w: &[u32]) -> u32 {
     a
 }
 
+/// `__getptd_noexit` (`00ed1165`, in the crt family) finding `block` in the FLS slot: the getter in
+/// the TLS slot (`TlsGetValue`, which `___set_flsgetvalue`, the crt family's, reads) hands it back,
+/// and `GetLastError` and `SetLastError` keep the last error. Without a block, `__calloc_crt`
+/// (`00ed0d24`) has no memory for a new one, so the thread has no data (0).
+fn thread_data(e: &mut Engine, block: u32) {
+    const FLS_GETTER: u32 = 0x0e7f_0000;
+    e.map(0x011c_1000, 0x1000);
+    e.register(0x00fd_f094, |_, _| ret(0));
+    e.register(0x00fd_f1dc, |_, _| ret(0));
+    e.register(0x00fd_f044, |_, _| ret(FLS_GETTER));
+    e.register_double(FLS_GETTER, move |_, _| ret(block));
+    if block == 0 {
+        e.register(0x00ed_0d24, |_, _| ret(0));
+    }
+}
+
 /// The exe's data these functions read, and the stand-ins.
 fn stand_ins(e: &mut Engine) {
     e.map(LOG, 0x4000);
@@ -150,7 +166,7 @@ fn stand_ins(e: &mut Engine) {
     });
     e.register(0x00fd_f1d0, |_, _| ret(0x1234));
     // The C runtime's thread data (the float routines' error path), as the pathing test has it.
-    e.register(0x00ed_1165, |_, _| ret(0));
+    thread_data(e, 0);
     // The arrays' vtable in the exe's data, each slot the stand-in for it.
     e.map(0x0106_b000, 0x1000);
     for slot in (0..0x20).step_by(4) {

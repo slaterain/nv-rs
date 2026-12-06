@@ -247,7 +247,7 @@ pub fn bs_system_utility_q_instance(e: &mut Engine) -> Ptr {
     let guard = e.mem.u32(SYSTEM_UTILITY_GUARD);
     if guard & 1 == 0 {
         e.mem.set_u32(SYSTEM_UTILITY_GUARD, guard | 1);
-        fn_00af30a0(e, Ptr::new(SYSTEM_UTILITY));
+        e.call(0x00af_30a0, &args![SYSTEM_UTILITY]);
         e.call(ATEXIT, &args![Ptr::<()>::new(SYSTEM_UTILITY_ATEXIT)]);
     }
     Ptr::new(SYSTEM_UTILITY)
@@ -294,7 +294,7 @@ pub fn bs_save_data_system_utility_instance(e: &mut Engine) -> Ptr {
     let guard = e.mem.u32(SAVE_DATA_UTILITY_GUARD);
     if guard & 1 == 0 {
         e.mem.set_u32(SAVE_DATA_UTILITY_GUARD, guard | 1);
-        fn_00af2ed0(e, Ptr::new(SAVE_DATA_UTILITY));
+        e.call(0x00af_2ed0, &args![SAVE_DATA_UTILITY]);
         e.call(ATEXIT, &args![Ptr::<()>::new(SAVE_DATA_UTILITY_ATEXIT)]);
     }
     Ptr::new(SAVE_DATA_UTILITY)
@@ -322,7 +322,7 @@ pub fn bs_network_system_utility_q_instance(e: &mut Engine) -> Ptr {
     if e.mem.u32(NETWORK_UTILITY_INSTANCE) == 0 {
         let block = e.call(0x00aa_3e40, &args![MEMORY_MANAGER, 8u32]).u32();
         let made = if block != 0 {
-            fn_00af2d40(e, Ptr::new(block)).addr()
+            e.call(0x00af_2d40, &args![block]).u32()
         } else {
             0
         };
@@ -370,7 +370,7 @@ pub fn fn_00af3020(e: &mut Engine) -> Ptr {
     let guard = e.mem.u32(MSG_DIALOG_UTILITY_GUARD);
     if guard & 1 == 0 {
         e.mem.set_u32(MSG_DIALOG_UTILITY_GUARD, guard | 1);
-        fn_00af33f0(e, Ptr::new(MSG_DIALOG_UTILITY));
+        e.call(0x00af_33f0, &args![MSG_DIALOG_UTILITY]);
         e.call(ATEXIT, &args![Ptr::<()>::new(MSG_DIALOG_UTILITY_ATEXIT)]);
     }
     Ptr::new(MSG_DIALOG_UTILITY)

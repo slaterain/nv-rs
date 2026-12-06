@@ -102,7 +102,7 @@ pub fn controlfp_s(e: &mut Engine, current: u32, new: u32, mask: u32) -> u32 {
             let state = control87(e, 0, 0);
             e.mem.set_u32(current, state);
         }
-        let slot = errno(e);
+        let slot = e.call(ERRNO, &[]).ptr::<()>();
         e.mem.set_u32(slot.addr(), 0x16);
         e.call(INVALID_PARAMETER, &args![0u32, 0u32, 0u32, 0u32, 0u32]);
         return 0x16;

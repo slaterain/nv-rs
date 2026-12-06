@@ -24,6 +24,8 @@ const VTABLE: u32 = 0x0510_0000;
 const SLOTS: u32 = 0x0900_0000;
 /// The thread data block `__getptd_noexit` and `_getptd` hand back.
 const PTD: u32 = 0x0520_0000;
+/// The FLS getter `TlsGetValue` answers.
+const FLS_GETTER: u32 = 0x0e7f_0000;
 
 /// The form-id table [`form_by_id`] reads: `(id, form)` pairs, ended by a zero id.
 const FORM_TABLE: u32 = PAGE + 0x800;
@@ -363,9 +365,13 @@ fn world(e: &mut Engine) {
     });
     e.register(0x0040_9060, |e, a| logged(e, 0x9060, a));
     e.register(0x0046_ffb0, |e, a| logged(e, 0xffb0, a));
-    // The C runtime's thread data.
-    e.register(0x00ed_1165, |_, _| ret(PTD));
-    e.register(0x00ed_11de, |_, _| ret(PTD));
+    // The C runtime's thread data, as `__getptd_noexit` (the crt family's) finds it: the FLS getter
+    // in the TLS slot (`TlsGetValue`) hands it back, and `GetLastError` and `SetLastError` keep the
+    // last error.
+    e.register(0x00fd_f094, |_, _| ret(0));
+    e.register(0x00fd_f1dc, |_, _| ret(0));
+    e.register(0x00fd_f044, |_, _| ret(FLS_GETTER));
+    e.register_double(FLS_GETTER, |_, _| ret(PTD));
 }
 
 /// A form of `kind` with form id `id` (+0xc).
