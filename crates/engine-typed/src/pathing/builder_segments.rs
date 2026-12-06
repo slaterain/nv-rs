@@ -115,7 +115,7 @@ fn copy_node_locations(e: &mut Engine, near: u32, far: u32, near_copy: u32, far_
     );
 }
 
-// Typed from 006ca0e0
+// Native for 006ca0e0, not registered until a test reaches its main paths.
 /// Builds the detailed path of the loaded run of virtual nodes from `index`: resets the
 /// solution (`006c93a0`), finds the run (`006c9fc0`; none: returns true), stores it as the
 /// first and last loaded virtual node, builds the nodes (`006ca850`). With the request's first
@@ -303,7 +303,7 @@ fn add_segment(
     e.call(SEGMENT_ARRAY_ADD, &args![segments, segment]);
 }
 
-// Typed from 006ca500
+// Native for 006ca500, not registered until a test reaches its main paths.
 /// Splits the loaded virtual nodes (first to last loaded index) into
 /// `PathBuilder::VirtualNodeSegment`s appended to `segments` (cleared first): runs of nodes
 /// without bit 0 (`006ca830`) are segments without navmeshes; a run with it is cut wherever two
@@ -418,7 +418,7 @@ pub fn split_segments(e: &mut Engine, this: Ptr<PathBuilder>, segments: u32) -> 
     })
 }
 
-// Typed from 006ca850
+// Native for 006ca850, not registered until a test reaches its main paths.
 /// Builds the current nodes of the loaded virtual nodes segment by segment (`006ca500`): a
 /// segment with navmeshes through `006cb950`, one without (or one whose build failed) through
 /// `006cec40`. Unless the request's byte +0xA1 is set (`006caa20`), two navmesh segments in a
@@ -528,7 +528,7 @@ fn add_resolved_location(
     }
 }
 
-// Typed from 006caa40
+// Native for 006caa40, not registered until a test reaches its main paths.
 /// Finds the start location of the segment that begins at virtual node `index` and appends it
 /// to `out`: when the path is not an update and the node is not the first, a location on the
 /// edge between the previous node and this one (`006cde50`; for the first loaded node only
@@ -583,7 +583,7 @@ pub fn segment_start_location(
     })
 }
 
-// Typed from 006cac90
+// Native for 006cac90, not registered until a test reaches its main paths.
 /// Finds the end location of the segment that ends at virtual node `index` and appends it to
 /// `out`: unless the node is the last virtual node, a location on the edge to the next node
 /// (`006ce2d0`, also stored in the node; before the last loaded node only when the next one
@@ -771,7 +771,7 @@ pub fn ray_cast_request_new(e: &mut Engine, this: u32) -> u32 {
     this
 }
 
-// Typed from 006cb050
+// Native for 006cb050, not registered until a test reaches its main paths.
 /// `PathBuilder::BuildPathToValidNavMeshTriangle` (Xbox PDB): with the ray-cast setting
 /// (`011d7404`) on, runs the edge search (`006d4120`): 0 fails (2), 1 appends `location` (1), 2
 /// ray-casts from the edges to the location, queued on the path manager when on the tasklet

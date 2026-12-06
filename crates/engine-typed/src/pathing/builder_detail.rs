@@ -945,7 +945,7 @@ fn closest_portal_triangle(
     best
 }
 
-// Typed from 006cde50
+// Native for 006cde50, not registered until a test reaches its main paths.
 /// Finds the location where the path enters the navmesh of virtual node `node` coming from
 /// `previous` and stores it in `out`: for a node with bit 1, the edge point of the edge near
 /// `previous` (`00697010` with flag 1); otherwise the centre of the portal triangle towards
@@ -1159,7 +1159,7 @@ fn lift_to_ground(e: &mut Engine, holder: u32, point: u32, height_slot: u32) {
     }
 }
 
-// Typed from 006ce2d0
+// Native for 006ce2d0, not registered until a test reaches its main paths.
 /// Finds the location where the path leaves the navmesh of virtual node `node` towards `next`
 /// and stores it in `out`: for a node with bit 1, the edge point of the edge near `next`
 /// (`00697010` with flag 0); otherwise the centre of the portal triangle towards `next`'s

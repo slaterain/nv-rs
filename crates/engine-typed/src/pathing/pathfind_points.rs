@@ -320,7 +320,7 @@ pub fn fn_006d3b20(e: &mut Engine, this: Ptr<PathingRequest>) {
     e.call(REQUEST_BASE_DESTRUCT, &args![this]);
 }
 
-// Typed from 006d3b40
+// Native for 006d3b40, not registered until a test reaches its main paths.
 /// Finds a point for a safe-straight-line request and stores it in `out`. Both the origin and the
 /// destination must resolve to a navmesh and triangle. The point search (`006ac220`, whose point
 /// `fn_006d3ff0` copies out) goes first; when it finds nothing the request is copied and solved
@@ -587,7 +587,7 @@ pub fn fn_006d4020(e: &mut Engine, first: Ptr, second: Ptr) -> i32 {
     }
 }
 
-// Typed from 006d4120
+// Native for 006d4120, not registered until a test reaches its main paths.
 /// Collects up to `limit` points near a location that has no navmesh info. Returns 1 at once
 /// when the location has navmesh info (after resolving it). Otherwise it lists the navmeshes
 /// within the search radius setting (`011d74dc`) of the location (`006d8a00`) and, for every
@@ -854,7 +854,7 @@ pub fn fn_006d4550(e: &mut Engine, this: Ptr) -> Ptr {
     this
 }
 
-// Typed from 006d4570
+// Native for 006d4570, not registered until a test reaches its main paths.
 /// Finds a point for `location` within `radius` and stores it in `out` (navmesh info, triangle
 /// `u16` at +4, edge at +8, position at +0xC).
 ///

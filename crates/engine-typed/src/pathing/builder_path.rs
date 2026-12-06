@@ -217,7 +217,7 @@ fn edge_gap(
     )
 }
 
-// Typed from 006cb950
+// Native for 006cb950, not registered until a test reaches its main paths.
 /// Builds the current nodes of a navmesh segment from virtual node `first` to `last`: the
 /// start locations (`006caa40`) and end locations (`006cac90`); with a short span (shorter than
 /// the end gaps times a factor, or a failed end that is closer than the short-span limit) a
@@ -674,7 +674,7 @@ fn reaches_goal_node(
     builder_detail::within_reach(e, reach, offset)
 }
 
-// Typed from 006cc5e0
+// Native for 006cc5e0, not registered until a test reaches its main paths.
 /// Builds the navmesh part of a segment between the locations `start` and `goal` (virtual
 /// nodes `first` to `last`). With the direct-line setting (`011d73d8`) on, no avoid nodes and
 /// the request bytes +0x99 and +0xA2 clear, a free straight line (`006cd1f0`) ends it (0).
