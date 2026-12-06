@@ -500,7 +500,7 @@ const CEIL_VALUES: &[u64] = &[
 #[test]
 fn ceil() {
     Diff::new(entry!(0x00ec_9e10, arith::ceil(f64) -> f64))
-        .family(&crt::CRT)
+        .goes_by_address(&[0x00ee_23bc])
         .family(&leaf::LEAVES)
         .max_calls(MAX_CALLS)
         .sets_control_word()
@@ -519,7 +519,7 @@ fn ceil() {
 #[test]
 fn ceil_edges() {
     Diff::new(entry!(0x00ec_9e10, arith::ceil(f64) -> f64))
-        .family(&crt::CRT)
+        .goes_by_address(&[0x00ee_23bc])
         .family(&leaf::LEAVES)
         .max_calls(MAX_CALLS)
         .sets_control_word()
@@ -548,7 +548,7 @@ fn sptype_stand_in(e: &mut Engine, a: &[u32]) -> Ret {
 #[test]
 fn ceil_classes() {
     Diff::new(entry!(0x00ec_9e10, arith::ceil(f64) -> f64))
-        .family(&crt::CRT)
+        .goes_by_address(&[0x00ee_23bc])
         .family(&leaf::LEAVES)
         .max_calls(MAX_CALLS)
         .sets_control_word()
