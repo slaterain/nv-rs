@@ -1891,7 +1891,7 @@ pub fn fn_006cb950(e: &mut Engine, this: Ptr<PathBuilder>, first: u32, last: u32
             end_locations: f.at(-0x2c),
         };
         e.call(EDGE_ARRAY_CONSTRUCT, &[arrays.start_edges]);
-        fn_006cf180(e, arrays.start_locations);
+        e.call(0x006cf180, &args![arrays.start_locations]);
         let start_result = e
             .call(
                 0x006caa40,
@@ -1904,7 +1904,7 @@ pub fn fn_006cb950(e: &mut Engine, this: Ptr<PathBuilder>, first: u32, last: u32
             )
             .i32();
         e.call(EDGE_ARRAY_CONSTRUCT, &[arrays.end_edges]);
-        fn_006cf180(e, arrays.end_locations);
+        e.call(0x006cf180, &args![arrays.end_locations]);
         let end_result = e
             .call(
                 0x006cac90,
@@ -1938,7 +1938,7 @@ pub fn fn_006cb950(e: &mut Engine, this: Ptr<PathBuilder>, first: u32, last: u32
         }
         if straight {
             let path = f.at(-0x94);
-            fn_006cf180(e, path);
+            e.call(0x006cf180, &args![path]);
             let node = virtual_node(e, sol, last);
             let goal = node_location(e, node);
             let node = virtual_node(e, sol, first);
