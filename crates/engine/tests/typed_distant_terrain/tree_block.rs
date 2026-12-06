@@ -2637,6 +2637,8 @@ fn updates_only_stale_shader_properties_that_are_present() {
         e.set(second, TreeGroup::shader_current, case.word(0) as u8);
         let geometry = e.get(second, TreeGroup::geometry);
         e.mem.set_u32(geometry.addr() + 0x24, 0);
+        let replacement = shape(e);
+        e.mem.set_u32(replacement.addr() + 0x24, 0);
         if case.word(1) == 1 {
             let property = storage(e, 0x68);
             shader_property(e, property, 4);
@@ -2644,13 +2646,14 @@ fn updates_only_stale_shader_properties_that_are_present() {
             e.mem.set_u32(list_node, 0);
             e.mem.set_u32(list_node + 4, 0);
             e.mem.set_u32(list_node + 8, property);
-            e.mem.set_u32(geometry.addr() + 0x24, list_node);
+            e.mem.set_u32(replacement.addr() + 0x24, list_node);
             fill_group_instances(e, second, 3);
         }
         let seen = seen.clone();
         let current = case.word(0);
-        e.register_double(0x0043_8220, move |_, _| {
+        e.register_double(0x0043_8220, move |e, _| {
             assert_eq!(current, 0);
+            e.set(second, TreeGroup::geometry, replacement);
             seen.set(seen.get() + 1);
             3u32.into_ret()
         });

@@ -168,8 +168,8 @@ fn culls_each_present_part_of_unsplit_chunks() {
 }
 
 #[test]
-fn culling_reads_the_water_node_after_culling_the_scene_node() {
-    let visited = Rc::new(RefCell::new(Vec::new()));
+fn culling_reads_the_later_nodes_and_list_link_when_needed() {
+    let visited = Rc::new(RefCell::new([Vec::new(), Vec::new()]));
     let recorded = Rc::clone(&visited);
     Diff::new(entry!(0x006f_a6d0, runs::cull_loaded_chunks(u32, u32)))
         .family(&DISTANT_TERRAIN)
@@ -177,16 +177,23 @@ fn culling_reads_the_water_node_after_culling_the_scene_node() {
         .family(&draw::DRAW)
         .family(&multibound::MULTIBOUND)
         .family(&culling::CULLING)
-        .setup(move |e, _| {
+        .inputs(&[Input::Flag])
+        .setup(move |e, case| {
             let w = culling_world(e, 1, 0);
             let chunk = w.chunks[0];
-            let replacement = e.get(w.chunks[1], BGSTerrainChunk::water_node);
+            let water = e.get(w.chunks[1], BGSTerrainChunk::water_node);
+            let reflection = e.get(w.chunks[1], BGSTerrainChunk::reflected_water_node);
+            let truncate = case.word(0) as usize;
             let recorded = Rc::clone(&recorded);
             e.register_double(TEST_FRUSTUM, move |e, words| {
                 let part = e.mem.u32(words[0] + 0x10);
-                recorded.borrow_mut().push(part);
+                recorded.borrow_mut()[truncate].push(part);
                 if part == 0 {
-                    e.set(chunk, BGSTerrainChunk::water_node, replacement);
+                    e.set(chunk, BGSTerrainChunk::water_node, water);
+                }
+                if part == 4 && truncate != 0 {
+                    e.set(chunk, BGSTerrainChunk::reflected_water_node, reflection);
+                    e.mem.set_u32(CHUNKS_LOADED + 4, 0);
                 }
                 (part % 2).into_ret()
             });
@@ -197,8 +204,9 @@ fn culling_reads_the_water_node_after_culling_the_scene_node() {
         .run()
         .assert_same();
     let visited = visited.borrow();
-    assert!(!visited.is_empty());
-    assert_eq!(*visited, [0, 4, 2, 10].repeat(visited.len() / 4));
+    assert!(!visited[0].is_empty() && !visited[1].is_empty());
+    assert_eq!(visited[0], [0, 4, 2, 10].repeat(visited[0].len() / 4));
+    assert_eq!(visited[1], [0, 4, 5].repeat(visited[1].len() / 3));
 }
 
 #[test]
