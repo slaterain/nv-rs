@@ -1125,8 +1125,8 @@ const PLAIN: &[(u32, &[u32])] = &[
     (0x006c_db40, &[0x006e_8f40]),
     (0x006c_de50, &[0x006e_8f40]),
     (0x006c_e2d0, &[0x006e_8f40]),
-    (0x006a_c8b0, &[0x0068_f230, 0x006d_cfe0]),
-    (0x006a_c3f0, &[0x0068_f230, 0x006d_cfe0]),
+    (0x006a_c8b0, &[0x006d_cfe0]),
+    (0x006a_c3f0, &[0x006d_cfe0]),
     (0x006e_9ab0, &[0x006e_7c40, 0x006e_9000]),
     (0x006b_b8b0, &[]),
     // Batch 27a: the navmesh unit's translations reach these callees plainly; the typed ones
@@ -23596,8 +23596,10 @@ fn slp_request_case(e: &mut Engine, case: &Case) -> (u32, u32) {
     e.register(0x009a_3d00, |_, _| Ret::default());
     e.register(0x0040_1020, |_, _| ret(0x4400));
     e.register(0x00aa_42e0, |_, _| ret(0x4401));
-    // The link scrap constructor's set-up allocates through its vtable's slot 1.
+    // The link scrap array's vtable: its constructor's set-up allocates through slot 1, and its
+    // destructor `006abde0` (a pathing member, run for real) frees through slot 2 (`006a8500`).
     e.mem.set_u32(0x0106_b8b4 + 4, VT_FN + 4);
+    e.mem.set_u32(0x0106_b8b4 + 8, VT_FN + 8);
     let _outer = f64::from(f32::from_bits(case.word(5)));
     let _inner = f64::from(f32::from_bits(case.word(6)));
     let run = case.word(7);
@@ -48739,11 +48741,7 @@ fn vm_vertex_map_set_at() {
     .setup(|e, case| {
         stand_ins(e);
         heap(e);
-        // The item constructor `0069b920`, stood in.
-        e.register(0x0069_b920, |e, a| {
-            log(e, 0xb920, a[0]);
-            ret(a[0])
-        });
+        // The item constructor `0069b920` is a pathing member and runs for real.
         let map = vertex_map_obj(e, 4);
         // One item already in, so equal keys take the replace path.
         let existing = vm_item(e, 0x1234, 0x56, 0xdead, 0);
@@ -48940,10 +48938,7 @@ fn vm_map_item_alloc() {
                 let _ = a;
                 ret(if null { 0 } else { e.mem.alloc(0x10) })
             });
-            e.register(0x0069_b920, |e, a| {
-                log(e, 0xb920, a[0]);
-                ret(a[0])
-            });
+            // The item constructor `0069b920` is a pathing member and runs for real.
             vec![e.mem.alloc(0x10)]
         })
         .run()
@@ -49002,10 +48997,7 @@ fn vm_map_item_new() {
                 let _ = a;
                 ret(if null { 0 } else { e.mem.alloc(0x10) })
             });
-            e.register(0x0069_b920, |e, a| {
-                log(e, 0xb920, a[0]);
-                ret(a[0])
-            });
+            // The item constructor `0069b920` is a pathing member and runs for real.
             vec![e.mem.alloc(4)]
         })
         .run()
@@ -51133,7 +51125,7 @@ fn b28_build_pov_list() {
         b28_vtables(e);
         b28_new_delete(e);
         e.register(0x007c_b2e0, b28_push);
-        e.register(0x006d_ba30, b28_handle_append);
+        // The slot-array append `006dba30` is a pathing member and runs for real.
         e.register(0x004b_0680, b28_pair);
         e.register(0x006b_f8f0, b28_remove);
         let w = world(e);
@@ -51506,25 +51498,6 @@ fn b28_get_node_connections() {
     }
 }
 
-/// `006dba30` stand-in: append the 8-byte record at `a[1]` to the slot array at `a[0]`.
-fn b28_handle_append(e: &mut Engine, a: &[u32]) -> Ret {
-    log(e, 0x6dba30, a[1]);
-    if e.mem.u32(a[0] + 4) == 0 {
-        let block = e.mem.alloc(0x100);
-        e.mem.set_u32(a[0] + 4, block);
-        e.mem.set_u32(a[0] + 0xc, 0x20);
-    }
-    let buf = e.mem.u32(a[0] + 4);
-    let size = e.mem.u32(a[0] + 8);
-    let slot = buf + 8 * size;
-    let low = e.mem.u32(a[1]);
-    let high = e.mem.u32(a[1] + 4);
-    e.mem.set_u32(slot, low);
-    e.mem.set_u32(slot + 4, high);
-    e.mem.set_u32(a[0] + 8, size.wrapping_add(1));
-    ret(size)
-}
-
 #[test]
 fn b28_is_goal_node() {
     Diff::new(entry!(0x006a_08a0, pov_search::is_goal_node(Ptr, Ptr) -> bool))
@@ -51870,7 +51843,7 @@ fn b28_run_pov_search() {
                 }
             }
             e.register(0x007c_b2e0, b28_push);
-            e.register(0x006d_ba30, b28_handle_append);
+            // The slot-array append `006dba30` is a pathing member and runs for real.
             e.register(0x004b_0680, b28_pair);
             e.register(0x006b_f8f0, b28_remove);
             e.register(0x006d_d6f0, b28_resolve);
