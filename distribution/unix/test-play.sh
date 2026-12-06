@@ -486,21 +486,22 @@ check "29 nothing written in the game's folder or the prefix, after all" '[ "$(o
 
 # A selected CrossOver bottle's plugin list takes precedence over other bottles' lists.
 bottles="$T/CrossOver/Bottles"
-for bottle in "$bottles/A" "$bottles/B bottle" "$bottles/Empty"; do
+for bottle in "$bottles/A" "$bottles/A second bottle" "$bottles/Empty"; do
     mkdir -p "$bottle/drive_c"
     cp -R "$game29" "$bottle/drive_c/FNV"
 done
 local_a="$bottles/A/drive_c/users/crossover/AppData/Local"
-local_b="$bottles/B bottle/drive_c/users/crossover/AppData/Local"
+local_b="$bottles/A second bottle/drive_c/users/crossover/AppData/Local"
 mkdir -p "$local_a/FalloutNV" "$local_b/FalloutNV"
 printf 'Only A.esp\n' >"$local_a/FalloutNV/plugins.txt"
 printf 'Only B.esp\n' >"$local_b/FalloutNV/plugins.txt"
 {
     printf 'own\t%s\n' "$own29"
     printf 'appdata\t%s\n' "$local_a" "$local_b"
-    printf 'bottle\t%s\t%s\n' "$bottles/A" "$local_a" "$bottles/B bottle" "$local_b" "$bottles/Empty" ''
+    printf 'bottle\t%s\t%s\n' "$bottles/A" "$local_a" "$bottles/A second bottle" "$local_b" "$bottles/Empty" ''
 } >"$T/find-crossover.txt"
-out=$(FAKE_FIND="$T/find-crossover.txt" run --mod-manager --game "$bottles/B bottle/drive_c/FNV" --check </dev/null 2>&1); st=$?
+ln -s "$bottles/A second bottle/drive_c/FNV" "$T/linked bottle game"
+out=$(FAKE_FIND="$T/find-crossover.txt" run --mod-manager --game "$T/linked bottle game" --check </dev/null 2>&1); st=$?
 check "29 selected bottle supplies its own plugin list" '[ $st = 0 ] && printf "%s" "$out" | grep -qxF "NV_RS_MANAGER_APPDATA=$local_b"'
 out=$(FAKE_FIND="$T/find-crossover.txt" run --mod-manager --game "$bottles/Empty/drive_c/FNV" --check </dev/null 2>&1); st=$?
 check "29 selected bottle without a list does not borrow another bottle's" '[ $st = 1 ] && printf "%s" "$out" | grep -qF "plugin list was not found"'
