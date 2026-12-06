@@ -105,8 +105,9 @@ fn heap_block(e: &mut Engine, size: u32) -> u32 {
 /// `__updatetmbcinfo`, cdecl: the thread's multibyte info (+0x68). A thread keeping its own locale
 /// (`_ownlocale` with a bit of `__globallocalestatus`, and a locale info) keeps its own; otherwise,
 /// under lock 0xD, a block other than `__ptmbcinfo` is released (`InterlockedDecrement`, freed at
-/// zero unless it is the static initial one) and replaced by `__ptmbcinfo`, whose count goes up. A
-/// null result ends the program (`_amsg_exit(0x20)`).
+/// zero unless it is the static initial one) and replaced by `__ptmbcinfo`, whose count goes up,
+/// and the `__finally` block (`00ed3d7a`) unlocks it. A null result ends the program
+/// (`_amsg_exit(0x20)`).
 pub fn update_tmbcinfo(e: &mut Engine) -> u32 {
     let thread: u32 = typed_call!(FAMILY, 0x00ed_11de, super::threads::getptd(e));
     let status = e.mem.u32(GLOBAL_LOCALE_STATUS);
@@ -128,7 +129,7 @@ pub fn update_tmbcinfo(e: &mut Engine) -> u32 {
             info = e.mem.u32(GLOBAL_MBC_INFO);
             e.call(INTERLOCKED_INCREMENT, &args![info]);
         }
-        typed_call!(FAMILY, 0x00ed_de5f, super::threads::unlock(e, 0xd));
+        typed_call!(FAMILY, 0x00ed_3d7a, super::glue::updatetmbcinfo_finally(e));
         info
     };
     if info == 0 {

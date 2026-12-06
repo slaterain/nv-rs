@@ -547,8 +547,8 @@ pub fn update_tlocinfo(e: &mut Engine) -> u32 {
 /// locale (the `_ownlocale` test, then its locale info +0x6C), under lock
 /// 0xD: a block other than `__ptmbcinfo` is released (`InterlockedDecrement`
 /// on its count; freed at zero unless it is the static initial one) and
-/// replaced by `__ptmbcinfo`, whose count goes up (the `__finally` block at
-/// `00ed3d7a`, the unlock, is this function's own code). A null result ends
+/// replaced by `__ptmbcinfo`, whose count goes up; the `__finally` block
+/// (`00ed3d7a`, the unlock) is called as the exe calls it. A null result ends
 /// the program (`_amsg_exit(0x20)`).
 // Translation incomplete: 00ed3cdf - the SEH frame (__SEH_prolog4/__SEH_epilog4, 00ed1714/00ed1759) is not translated.
 pub fn update_tmbcinfo(e: &mut Engine) -> u32 {
@@ -571,7 +571,7 @@ pub fn update_tmbcinfo(e: &mut Engine) -> u32 {
             info = e.mem.u32(GLOBAL_MBC_INFO);
             e.call(IMPORT_INTERLOCKED_INCREMENT, &[info]);
         }
-        e.call(CRT_UNLOCK, &[0xd]);
+        e.call(0x00ed_3d7a, &[]);
         info
     };
     if info == 0 {
@@ -4983,7 +4983,7 @@ pub fn lseeki64_nolock(e: &mut Engine, handle: u32, low: u32, high: u32, origin:
 /// same with the invalid-parameter handler. Otherwise, with the handle locked
 /// (`__lock_fhandle`), `_lseeki64_nolock` answers when it is still open (else `EBADF`,
 /// `_doserrno` 0, -1), and the handle is unlocked (the `__finally` block at `00ee213b`).
-// Translation incomplete: 00ee202c - the SEH frame (__SEH_prolog4/__SEH_epilog4) is not translated; its __finally block runs inline.
+// Translation incomplete: 00ee202c - the SEH frame (__SEH_prolog4/__SEH_epilog4) is not translated; the normal path calls its __finally block (00ee213b).
 pub fn lseeki64(e: &mut Engine, handle: u32, low: u32, high: u32, origin: u32) -> u64 {
     if handle == 0xffff_fffe {
         set_doserrno(e, 0);
@@ -5004,7 +5004,7 @@ pub fn lseeki64(e: &mut Engine, handle: u32, low: u32, high: u32, origin: u32) -
         set_doserrno(e, 0);
         u64::MAX
     };
-    e.call(0x00ee_2f5c, &args![handle]);
+    e.call(0x00ee_213b, &args![handle]);
     position
 }
 
@@ -5063,7 +5063,7 @@ pub fn close_nolock(e: &mut Engine, handle: u32) -> i32 {
 /// and -1; a handle out of range or not open the same with the invalid-parameter handler.
 /// Otherwise, with the handle locked, `_close_nolock` answers when it is still open (else
 /// `EBADF` and -1), and the handle is unlocked (the `__finally` block at `00ed81fd`).
-// Translation incomplete: 00ed813a - the SEH frame (__SEH_prolog4/__SEH_epilog4) is not translated; its __finally block runs inline.
+// Translation incomplete: 00ed813a - the SEH frame (__SEH_prolog4/__SEH_epilog4) is not translated; the normal path calls its __finally block (00ed81fd).
 pub fn close(e: &mut Engine, handle: u32) -> i32 {
     if handle == 0xffff_fffe {
         set_doserrno(e, 0);
@@ -5083,7 +5083,7 @@ pub fn close(e: &mut Engine, handle: u32) -> i32 {
         set_errno(e, 9);
         -1
     };
-    e.call(0x00ee_2f5c, &args![handle]);
+    e.call(0x00ed_81fd, &args![handle]);
     result
 }
 
@@ -5096,7 +5096,7 @@ const WRITE_NOLOCK: u32 = 0x00ed_c010;
 /// handler. Otherwise, with the handle locked, `_write_nolock` answers when it is still open
 /// (else `EBADF`, `_doserrno` 0, -1), and the handle is unlocked (the `__finally` block at
 /// `00edc815`).
-// Translation incomplete: 00edc743 - the SEH frame (__SEH_prolog4/__SEH_epilog4) is not translated; its __finally block runs inline.
+// Translation incomplete: 00edc743 - the SEH frame (__SEH_prolog4/__SEH_epilog4) is not translated; the normal path calls its __finally block (00edc815).
 pub fn write(e: &mut Engine, handle: u32, buffer: Ptr, count: u32) -> i32 {
     if handle == 0xffff_fffe {
         set_doserrno(e, 0);
@@ -5117,7 +5117,7 @@ pub fn write(e: &mut Engine, handle: u32, buffer: Ptr, count: u32) -> i32 {
         set_doserrno(e, 0);
         -1
     };
-    e.call(0x00ee_2f5c, &args![handle]);
+    e.call(0x00ed_c815, &args![handle]);
     result
 }
 
@@ -5548,7 +5548,7 @@ fn tsopen_cut_ctrl_z(e: &mut Engine, handle: u32) -> OpenStep {
 /// (the result pointer in `EAX`, an unlock flag on the stack) answers; when the flag was set
 /// the handle is unlocked afterwards, its `FOPEN` cleared first when the open failed (the
 /// `__finally` block at `00ee38da`), and a failed open leaves -1 in the result.
-// Translation incomplete: 00ee383c - the SEH frame (__SEH_prolog4/__SEH_epilog4) is not translated; its __finally block runs inline.
+// Translation incomplete: 00ee383c - the SEH frame (__SEH_prolog4/__SEH_epilog4) is not translated; the normal path calls its __finally block (00ee38da).
 pub fn sopen_helper(
     e: &mut Engine,
     path: Ptr,
@@ -5583,15 +5583,7 @@ pub fn sopen_helper(
             .u32();
         (result, e.mem.u32(flag.addr()))
     });
-    if unlock != 0 {
-        let handle = e.mem.u32(handle_out.addr());
-        if result != 0 {
-            let entry = ioinfo(e, handle);
-            let file = e.mem.u8(entry + 4) & 0xfe;
-            e.mem.set_u8(entry + 4, file);
-        }
-        e.call(0x00ee_2f5c, &args![handle]);
-    }
+    e.call(0x00ee_38da, &args![unlock, result, handle_out]);
     if result != 0 {
         e.mem.set_u32(handle_out.addr(), 0xffff_ffff);
     }
@@ -5866,7 +5858,7 @@ pub fn unlock_file2(e: &mut Engine, index: i32, stream: Ptr) {
 /// to 19; a failure ends the search) and taken when still not in use, else unlocked. The stream
 /// taken keeps only `_IOLOCKED` and gets a cleared count, base, pointer and temporary name and
 /// the handle -1. Lock 1 is left (the `__finally` block at `00ed8630`).
-// Translation incomplete: 00ed8501 - the SEH frame (__SEH_prolog4/__SEH_epilog4) is not translated; its __finally block runs inline.
+// Translation incomplete: 00ed8501 - the SEH frame (__SEH_prolog4/__SEH_epilog4) is not translated; the normal path calls its __finally block (00ed8630).
 pub fn getstream(e: &mut Engine) -> Ptr {
     let mut found = 0u32;
     e.call(CRT_LOCK, &[1]);
@@ -5931,7 +5923,7 @@ pub fn getstream(e: &mut Engine) -> Ptr {
         e.mem.set_u32(found + 0x1c, 0);
         e.mem.set_u32(found + 0x10, 0xffff_ffff);
     }
-    e.call(CRT_UNLOCK, &[1]);
+    e.call(0x00ed_8630, &[]);
     Ptr::new(found)
 }
 

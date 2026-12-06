@@ -7,8 +7,9 @@
 //! bits, with no range check.
 //!
 //! The SEH frames of `_lseeki64`, `_close`, `_write`, `__lock_fhandle`, `_alloc_osfhnd` and
-//! `__sopen_helper` are not kept: their `__finally` blocks run inline at the point the exe calls
-//! them on the way out, as the translations run them.
+//! `__sopen_helper` are not kept. `_lseeki64`, `_close`, `_write` and `__sopen_helper` call their
+//! `__finally` blocks (natives in `glue`) on the way out, as the exe does; those of
+//! `__lock_fhandle` and `_alloc_osfhnd` run inline, as their translations run them.
 
 use super::{low_byte, signed, unsigned, FAMILY};
 use engine_core::{args, typed_call, Engine, Ptr};
@@ -407,7 +408,7 @@ pub fn lseeki64_nolock(e: &mut Engine, handle: u32, low: u32, high: u32, origin:
 /// `_lseeki64`, cdecl: handle, 64-bit offset (two words), origin. -2 gives `_doserrno` 0, `EBADF`
 /// and -1; a handle out of range or not open the same with the invalid-parameter report.
 /// Otherwise, with the handle locked, `_lseeki64_nolock` answers when it is still open (else
-/// `EBADF`, `_doserrno` 0, -1), and the handle is unlocked.
+/// `EBADF`, `_doserrno` 0, -1), and the `__finally` block (`00ee213b`) unlocks the handle.
 pub fn lseeki64(e: &mut Engine, handle: u32, low: u32, high: u32, origin: u32) -> u64 {
     if handle == NO_FILE {
         bad_handle(e);
@@ -429,7 +430,11 @@ pub fn lseeki64(e: &mut Engine, handle: u32, low: u32, high: u32, origin: u32) -
         set_doserrno(e, 0);
         u64::MAX
     };
-    typed_call!(FAMILY, 0x00ee_2f5c, unlock_fhandle(e, handle));
+    typed_call!(
+        FAMILY,
+        0x00ee_213b,
+        super::glue::lseeki64_finally(e, handle)
+    );
     position
 }
 
@@ -486,8 +491,8 @@ pub fn close_nolock(e: &mut Engine, handle: u32) -> i32 {
 // Typed from 00ed813a
 /// `_close`, cdecl: the handle. -2 gives `_doserrno` 0, `EBADF` and -1; a handle out of range or
 /// not open the same with the invalid-parameter report. Otherwise, with the handle locked,
-/// `_close_nolock` answers when it is still open (else `EBADF` and -1), and the handle is
-/// unlocked.
+/// `_close_nolock` answers when it is still open (else `EBADF` and -1), and the `__finally` block
+/// (`00ed81fd`) unlocks the handle.
 pub fn close(e: &mut Engine, handle: u32) -> i32 {
     if handle == NO_FILE {
         bad_handle(e);
@@ -504,7 +509,7 @@ pub fn close(e: &mut Engine, handle: u32) -> i32 {
         set_errno(e, EBADF);
         -1
     };
-    typed_call!(FAMILY, 0x00ee_2f5c, unlock_fhandle(e, handle));
+    typed_call!(FAMILY, 0x00ed_81fd, super::glue::close_finally(e, handle));
     result
 }
 
@@ -512,7 +517,7 @@ pub fn close(e: &mut Engine, handle: u32) -> i32 {
 /// `_write`, cdecl: handle, buffer, count. -2 gives `_doserrno` 0, `EBADF` and -1; a handle out of
 /// range or not open the same with the invalid-parameter report. Otherwise, with the handle
 /// locked, `_write_nolock` answers when it is still open (else `EBADF`, `_doserrno` 0, -1), and
-/// the handle is unlocked.
+/// the `__finally` block (`00edc815`) unlocks the handle.
 pub fn write(e: &mut Engine, handle: u32, buffer: Ptr, count: u32) -> i32 {
     if handle == NO_FILE {
         bad_handle(e);
@@ -530,7 +535,7 @@ pub fn write(e: &mut Engine, handle: u32, buffer: Ptr, count: u32) -> i32 {
         set_doserrno(e, 0);
         -1
     };
-    typed_call!(FAMILY, 0x00ee_2f5c, unlock_fhandle(e, handle));
+    typed_call!(FAMILY, 0x00ed_c815, super::glue::write_finally(e, handle));
     result
 }
 
@@ -998,9 +1003,9 @@ fn helper_invalid(e: &mut Engine) -> u32 {
 /// result handle, a "secure" flag. A null result pointer, or (the result set to -1) a null path,
 /// or with the secure flag a mode with bits other than read and write (0x180) gives `EINVAL` with
 /// the invalid-parameter report and answers 0x16. Otherwise `__tsopen_nolock` (the result pointer
-/// in `EAX`, an unlock flag in a local) answers; when it set the flag the handle is unlocked
-/// afterwards, its `FOPEN` cleared first when the open failed, and a failed open leaves -1 in the
-/// result.
+/// in `EAX`, an unlock flag in a local) answers. The `__finally` block (`00ee38da`) then unlocks
+/// the handle when it set the flag, its `FOPEN` cleared first when the open failed, and a failed
+/// open leaves -1 in the result.
 pub fn sopen_helper(
     e: &mut Engine,
     path: Ptr,
@@ -1026,13 +1031,11 @@ pub fn sopen_helper(
         );
         (result, e.mem.u32(flag.addr()))
     });
-    if unlock != 0 {
-        if result != 0 {
-            clear_open(e, e.mem.u32(handle_out.addr()));
-        }
-        let handle = e.mem.u32(handle_out.addr());
-        typed_call!(FAMILY, 0x00ee_2f5c, unlock_fhandle(e, handle));
-    }
+    typed_call!(
+        FAMILY,
+        0x00ee_38da,
+        super::glue::sopen_helper_finally(e, unlock, result, handle_out.addr())
+    );
     if result != 0 {
         e.mem.set_u32(handle_out.addr(), NONE);
     }
