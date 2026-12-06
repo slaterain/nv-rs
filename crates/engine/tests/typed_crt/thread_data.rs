@@ -1,11 +1,10 @@
 //! The thread data, the encoded pointers and the locale info's references
 //! (`engine_typed::crt::thread_data`), each against its translation.
 //!
-//! This part has a world of its own ([`thread_world`]): the parent's stands in for `_getptd` and
-//! `__decode_pointer`, and the first is reached plainly by the translations here while the second
-//! is one of this part's own functions. Here `_getptd` runs translated on both sides (the tests
-//! that reach it list it as reached plainly), finding the block [`PTD`] through the TLS and FLS
-//! stand-ins. The kernel's functions (the TLS slots, the module and procedure lookups, `Sleep`, the
+//! This part has a world of its own ([`thread_world`]): the parent's stands in for `_getptd`,
+//! which the translations here reach plainly. Here `_getptd` runs translated on both sides (the
+//! tests that reach it list it as reached plainly), finding the block [`PTD`] through the TLS and
+//! FLS stand-ins. The kernel's functions (the TLS slots, the module and procedure lookups, `Sleep`, the
 //! interlocked counts, the last error, the critical sections), the functions a slot or a decoded
 //! pointer names, and `_FF_MSGBANNER`, `_NMSG_WRITE`, `__mtdeletelocks` and the `lconv` and
 //! `lc_time` frees each log their words; the locks, `free` and the other runtime routines run
@@ -38,8 +37,6 @@ const DECODE_KEY: u32 = 0x100;
 /// the exit routine `_amsg_exit` calls and `FlsFree`.
 const EXIT: u32 = 0x0408_0040;
 const FLS_FREE: u32 = 0x0408_0050;
-/// A module handle `GetModuleHandleW` may find.
-const KERNEL32: u32 = 0x7c80_0000;
 
 /// The exe's words these functions read: the slots, the encoded pointers, the lock table, the
 /// globals of the locale and multibyte info, and the static infos.

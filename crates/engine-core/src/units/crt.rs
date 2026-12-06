@@ -4548,8 +4548,9 @@ const IMPORT_SET_FILE_POINTER: u32 = 0x00fd_f240;
 /// `errtable` of (Windows error, `errno`) pairs (`011c1758`, 45 entries).
 const DOSERRNO_FALLBACK: u32 = 0x011c_18c4;
 const ERROR_TABLE: u32 = 0x011c_1758;
-/// `__doserrno` (`00ec85f6`, no arguments), `_get_errno_from_oserr` (`00ec85a1`, cdecl: the
-/// Windows error) and `_dosmaperr` (`00ec8609`, cdecl: the Windows error).
+/// `_errno` (`00ec85e3`) and `__doserrno` (`00ec85f6`), no arguments, `_get_errno_from_oserr`
+/// (`00ec85a1`, cdecl: the Windows error) and `_dosmaperr` (`00ec8609`, cdecl: the Windows error).
+const ERRNO: u32 = 0x00ec_85e3;
 const DOSERRNO: u32 = 0x00ec_85f6;
 const GET_ERRNO_FROM_OSERR: u32 = 0x00ec_85a1;
 const DOSMAPERR: u32 = 0x00ec_8609;
@@ -4637,7 +4638,8 @@ pub fn get_errno_from_oserr(e: &mut Engine, code: u32) -> u32 {
 pub fn dosmaperr(e: &mut Engine, code: u32) {
     set_doserrno(e, code);
     let mapped = e.call(GET_ERRNO_FROM_OSERR, &[code]).u32();
-    set_errno(e, mapped);
+    let error = e.call(ERRNO, &[]).u32();
+    e.mem.set_u32(error, mapped);
 }
 
 // Translated from 00ee2e45 (decompiled, FalloutNV.exe 1.4.0.525)

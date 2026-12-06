@@ -1,8 +1,9 @@
 //! The start-up, exit, error and heap routines (`engine_typed::crt::runtime`), each against its
 //! translation.
 //!
-//! What stands in, besides the family's [`world`]: the encoded pointers (`__encode_pointer` and
-//! `__decode_pointer` XOR a key, `__encoded_null` answers the key), `_msize`, `__realloc_crt`,
+//! What stands in, besides the family's [`world`]: `KERNEL32.DLL`'s `EncodePointer` and
+//! `DecodePointer`, which the family's `__encode_pointer` and `__decode_pointer` find (each XORs a
+//! key, so `__encoded_null` answers the key), `_msize`, `__realloc_crt`,
 //! `__onexit`, the message banner and writer, the exit routines, `GetSystemTimeAsFileTime` and the
 //! handlers the exit path runs, each answering what the case put in [`CONTROL`] and logging its
 //! words. The `errtable` is the test's own, with rows inside the ranges the code maps without it.
@@ -35,25 +36,34 @@ const HANDLER_STOP: u32 = 0x0400_0050;
 const HANDLER_GROW: u32 = 0x0400_0060;
 const HANDLER_SHIFT: u32 = 0x0400_0070;
 const HANDLER_MOVE: u32 = 0x0400_0080;
+/// `KERNEL32.DLL`'s `EncodePointer` and `DecodePointer`.
+const ENCODE: u32 = 0x0400_0100;
+const DECODE: u32 = 0x0400_0110;
 
 /// The exit table's encoded start and end, and the exit path's words.
 const ONEXIT_BEGIN: u32 = 0x0127_1a8c;
 const ONEXIT_END: u32 = 0x0127_1a88;
 const EXIT_DONE: u32 = 0x0126_fde8;
 
-/// The encoded pointers.
+/// The encoded pointers: `__encode_pointer`, `__decode_pointer` and `__encoded_null` run as the
+/// family's, and with no thread block they find `KERNEL32.DLL`'s `EncodePointer` and
+/// `DecodePointer` ([`ENCODE`] and [`DECODE`], by the names' addresses).
 fn pointers(e: &mut Engine) {
-    e.register(0x00ed_0f17, |e, a| {
+    e.register(0x00fd_f0ac, |e, a| {
+        log(e, 0xf0ac, a[1]);
+        ret(match a[1] {
+            0x010f_29d8 => ENCODE,
+            0x010f_2a04 => DECODE,
+            _ => 0,
+        })
+    });
+    e.register(ENCODE, |e, a| {
         log(e, 0x0f17, a[0]);
         ret(a[0] ^ KEY)
     });
-    e.register(0x00ed_0f92, |e, a| {
+    e.register(DECODE, |e, a| {
         log(e, 0x0f92, a[0]);
         ret(a[0] ^ KEY)
-    });
-    e.register(0x00ed_0f89, |e, _| {
-        log(e, 0x0f89, 0);
-        ret(KEY)
     });
 }
 
@@ -268,13 +278,11 @@ fn doserrno() {
         .assert_same();
 }
 
-/// Both words stored, in the thread's block and in the static words; `errno` is a plain call in
-/// the translation.
+/// Both words stored, in the thread's block and in the static words.
 #[test]
 fn dosmaperr() {
     Diff::new(entry!(0x00ec_8609, runtime::dosmaperr(u32)))
         .common()
-        .translation_calls_plainly(&[0x00ec_85e3])
         .inputs(&[Input::Of(OS_ERRORS), Input::Of(&[0, 1])])
         .setup(|e, case| {
             runtime_world(e);
