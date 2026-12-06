@@ -70,9 +70,9 @@ Calls a frame:
 - **[B]** street, profiling build of 2026-11-16 with every native family on: calls to and from the
   function that would become plain Rust calls if it were native, main and AI threads together.
 
-None of these functions had a native version on main `34df2b462` (2026-12-06, after #1408). Six batches
-this list named on 2026-12-04 are native now and are left out: pathfinding-003, -004, -006 and -013,
-unplaced-a-010 and magic-013.
+None of these functions had a native version on main `34df2b462` (2026-12-06, after #1408). Six
+batches this list named on 2026-12-04 are native now and are left out: pathfinding-003, -004, -006
+and -013, unplaced-a-010 and magic-013.
 
 | Batch | Functions | File | Calls a frame | Runs on |
 | --- | --- | --- | ---: | --- |
