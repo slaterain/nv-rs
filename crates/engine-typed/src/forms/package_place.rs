@@ -207,7 +207,7 @@ fn held_second_location(e: &Engine, this: u32) -> u32 {
 }
 
 /// A location's type (`00678ca0`, the signed byte).
-fn location_type(e: &Engine, location: u32) -> i32 {
+pub(super) fn location_type(e: &Engine, location: u32) -> i32 {
     i32::from(e.mem.i8(location))
 }
 

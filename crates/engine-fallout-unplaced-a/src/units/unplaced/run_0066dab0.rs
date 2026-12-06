@@ -30,7 +30,7 @@ pub fn fn_0066dab0(e: &mut Engine, this: Ptr) {
         e.mem.set_u8(byte.addr(), 0);
         e.call(ARRAY_ALLOCATOR_004A4840, &args![byte, this]).u32()
     });
-    fn_0066dae0(e, this, allocator);
+    e.call(0x0066_dae0, &args![this, allocator]);
 }
 
 // Translated from 0066dae0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -45,7 +45,7 @@ pub fn fn_0066dae0(e: &mut Engine, this: Ptr, allocator: u32) {
     if e.mem.u32(base + 8) & DONT_DEALLOCATE == 0 {
         let capacity = e.call(ARRAY_CAPACITY, &args![this]).u32();
         let data = e.mem.u32(base);
-        fn_0066db70(e, Ptr::new(allocator), data, capacity);
+        e.call(0x0066_db70, &args![allocator, data, capacity]);
     }
     e.mem.set_u32(base, 0);
     e.mem.set_u32(base + 8, DONT_DEALLOCATE);

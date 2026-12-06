@@ -174,6 +174,11 @@ fn array_size(e: &mut Engine, array: Ptr<BSSimpleArray>) -> u32 {
     typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, array))
 }
 
+/// The address of triangle `index` of the triangle array (`0069ccf0`).
+fn triangle_at(e: &mut Engine, array: Ptr<BSSimpleArray>, index: u32) -> u32 {
+    e.call(0x0069_ccf0, &args![array, index]).u32()
+}
+
 fn array_is_empty(e: &mut Engine, array: Ptr<BSSimpleArray>) -> bool {
     e.call(ARRAY_IS_EMPTY, &args![array]).bool()
 }
@@ -257,7 +262,7 @@ pub fn fn_0069ba70(e: &mut Engine, this: Ptr<BSSimpleArray>, reserve: u32, size:
     }
     if size != 0 {
         let buffer = e.get(this, BSSimpleArray::pBuffer);
-        fn_0069b9d0(e, this.cast(), buffer, size);
+        e.call(0x0069_b9d0, &args![this, buffer, size]);
         e.set(this, BSSimpleArray::iSize, size);
     }
 }
@@ -274,10 +279,10 @@ pub fn fn_0069bb00(e: &mut Engine, this: Ptr<BSSimpleArray>, pointer: u32) {
         let index = e.with_stack(4, |e, copy| {
             e.call(POINTER_COPY, &args![copy, argument]);
             let value = e.mem.u32(copy.addr());
-            fn_0069bb90(e, this, value)
+            e.call(0x0069_bb90, &args![this, value]).u32()
         });
         if index != u32::MAX {
-            fn_0069bc50(e, this, index);
+            e.call(0x0069_bc50, &args![this, index]);
         }
         e.call(POINTER_DESTRUCT, &args![argument]);
     });
@@ -373,7 +378,7 @@ pub fn fn_0069bcf0(e: &mut Engine, this: Ptr<NavMeshBounds>) -> Ptr<NavMeshBound
         0x0041_6870,
         leaf::point3_new(e, maximum, highest, highest, highest)
     );
-    fn_0069cd10(e, this.at(NavMeshBounds::Triangles));
+    e.call(0x0069_cd10, &args![this.at(NavMeshBounds::Triangles)]);
     let vertices = this.at(NavMeshBounds::Vertices);
     e.call(VERTEX_ARRAY_CONSTRUCT, &args![vertices]);
     this
@@ -386,7 +391,7 @@ pub fn fn_0069bcf0(e: &mut Engine, this: Ptr<NavMeshBounds>) -> Ptr<NavMeshBound
 pub fn fn_0069bda0(e: &mut Engine, this: Ptr<NavMeshBounds>) {
     let vertices = this.at(NavMeshBounds::Vertices);
     e.call(VERTEX_ARRAY_DESTRUCT, &args![vertices]);
-    fn_0069cd40(e, this.at(NavMeshBounds::Triangles));
+    e.call(0x0069_cd40, &args![this.at(NavMeshBounds::Triangles)]);
 }
 
 // Translated from 0069be00 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -425,7 +430,7 @@ fn copy_triangle(e: &mut Engine, this: Ptr<NavMeshBounds>, index: u32, points: u
     let triangles = this.at(NavMeshBounds::Triangles);
     let vertices = this.at(NavMeshBounds::Vertices);
     for corner in 0..3u32 {
-        let triangle = fn_0069ccf0(e, triangles, index);
+        let triangle = triangle_at(e, triangles, index);
         let vertex_index = e.mem.u16(triangle + 2 * corner);
         let vertex = e
             .call(VERTEX_AT, &args![vertices, u32::from(vertex_index)])
@@ -437,7 +442,9 @@ fn copy_triangle(e: &mut Engine, this: Ptr<NavMeshBounds>, index: u32, points: u
 // Translated from 0069bea0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Whether the bounds hold `position`: false unless `x` and `y` lie within
 /// the box and `z` within the box widened by 180 below and above (each
-/// comparison false for NaN, as the exe's flag tests are); then true when
+/// comparison false for NaN, as the exe's flag tests are; the widened bounds
+/// rounded to the thread's x87 precision, as `FSUB`/`FADD qword` round
+/// them before `FCOMPP`); then true when
 /// there are no vertices (`0076b610`), otherwise true when one triangle's
 /// test (`006b9cf0`, with the box height twice) succeeds.
 pub fn fn_0069bea0(e: &mut Engine, this: Ptr<NavMeshBounds>, position: Ptr<NiPoint3>) -> bool {
@@ -456,12 +463,12 @@ pub fn fn_0069bea0(e: &mut Engine, this: Ptr<NavMeshBounds>, position: Ptr<NiPoi
         }
     }
     let margin: f64 = e.global(VERTICAL_MARGIN);
-    let floor = low(e, 2) as f64 - margin;
+    let floor = x87_sub(x87_load32(low(e, 2).to_bits()), margin);
     let above_floor = coordinate(e, 2) as f64 >= floor;
     if !above_floor {
         return false;
     }
-    let ceiling = high(e, 2) as f64 + margin;
+    let ceiling = x87_add(x87_load32(high(e, 2).to_bits()), margin);
     let below_ceiling = coordinate(e, 2) as f64 <= ceiling;
     if !below_ceiling {
         return false;
@@ -506,7 +513,9 @@ pub fn fn_0069bea0(e: &mut Engine, this: Ptr<NavMeshBounds>, position: Ptr<NiPoi
 ///
 /// Without vertices (`0076b610`): inside the box (each `min <= p` and
 /// `max >= p`, false for NaN) the global vector at `011f426c`; outside, per
-/// axis `p - max` when `max < p`, else `p - min` when `min > p`, else 0.
+/// axis `p - max` when `max < p`, else `p - min` when `min > p`, else 0,
+/// all three computed into a local before any is stored (`result` may
+/// overlap `position`).
 ///
 /// With vertices: for each triangle, when its test (`006b9cf0`, with the box
 /// height twice) succeeds the result is `(0, 0, h)` with the `h` it wrote;
@@ -533,17 +542,19 @@ pub fn fn_0069c070(
             copy_vector(e, result.addr(), ZERO_VECTOR);
             return result;
         }
-        for axis in 0..3 {
+        let offsets = [0, 1, 2].map(|axis| {
             let p = coordinate(e, axis);
             // `TEST AH,5; JP`: the first branch only for an ordered `max < p`;
             // then `TEST AH,0x41; JNZ`: the second only for `min > p`.
-            let offset = if high(e, axis) < p {
+            if high(e, axis) < p {
                 (p as f64 - high(e, axis) as f64) as f32
             } else if low(e, axis) > p {
                 (p as f64 - low(e, axis) as f64) as f32
             } else {
                 0.0
-            };
+            }
+        });
+        for (axis, offset) in (0u32..).zip(offsets) {
             e.mem.set_f32(result.addr() + 4 * axis, offset);
         }
         return result;
@@ -700,7 +711,7 @@ pub fn fn_0069c4c0(e: &mut Engine, this: Ptr<NavMeshBounds>, buffer: u32) {
     let block = e
         .call(OPERATOR_NEW, &args![allocation_size(count, 6)])
         .u32();
-    let first = fn_0069ccf0(e, triangles, 0);
+    let first = triangle_at(e, triangles, 0);
     e.call(MEMCPY, &args![block, first, bytes]);
     if e.call(SAVE_SWAPS_BYTES, &[]).bool() {
         for index in 0..count {
@@ -731,7 +742,7 @@ pub fn fn_0069c8f0(
     stream: Ptr,
     _unused_3: u32,
 ) {
-    fn_0069be00(e, this);
+    e.call(0x0069_be00, &args![this]);
     let mut data = data;
     for offset in [0u32, 0xc] {
         let field = this.addr() + offset;
@@ -755,7 +766,7 @@ pub fn fn_0069c8f0(
             swap_half(e, vertex_count);
         }
         let count = u32::from(e.mem.u16(vertex_count));
-        fn_0069cea0(e, vertices, count, 1);
+        e.call(0x0069_cea0, &args![vertices, count, 1u32]);
         data = data.wrapping_add(2);
 
         let saved = e.mem.u16(data);
@@ -764,7 +775,7 @@ pub fn fn_0069c8f0(
             swap_half(e, triangle_count);
         }
         let count = u32::from(e.mem.u16(triangle_count));
-        fn_0069cd60(e, triangles, count, 1);
+        e.call(0x0069_cd60, &args![triangles, count, 1u32]);
         data = data.wrapping_add(2);
 
         if array_is_empty(e, vertices) {
@@ -789,13 +800,13 @@ pub fn fn_0069c8f0(
 
         let bytes = array_size(e, triangles).wrapping_mul(6);
         let room = array_size(e, triangles).wrapping_mul(6);
-        let first = fn_0069ccf0(e, triangles, 0);
+        let first = triangle_at(e, triangles, 0);
         e.call(MEMCPY_S, &args![first, room, data, bytes]);
         if e.call(STREAM_SWAPS_BYTES, &args![stream]).bool() {
             let mut index = 0u32;
             while index < u32::from(e.mem.u16(triangle_count)) {
                 for offset in [0u32, 2, 4] {
-                    let triangle = fn_0069ccf0(e, triangles, index);
+                    let triangle = triangle_at(e, triangles, index);
                     swap_half(e, triangle.wrapping_add(offset));
                 }
                 index = index.wrapping_add(1);
@@ -1429,6 +1440,46 @@ mod tests {
         // No triangle succeeds.
         let none = bounds(&mut e, min, max, &VERTICES[..3], &TRIANGLES[..1]);
         assert!(!e.call(0x0069_bea0, &args![none, p]).bool());
+    }
+
+    #[test]
+    fn contains_widens_z_at_the_thread_precision() {
+        let mut e = engine();
+        let low = f32::from_bits(0x3f80_0001);
+        let high = f32::from_bits(0x3f7f_ffff);
+        let below = bounds(&mut e, [0.0, 0.0, low], [10.0, 10.0, 4.0], &[], &[]);
+        let above = bounds(&mut e, [0.0; 3], [10.0, 10.0, high], &[], &[]);
+        let past_floor = f32::from_bits(0xc333_0001);
+        let past_ceiling = f32::from_bits(0x4335_0001);
+        let mut found = vec![];
+        for word in [0x007f, crate::x87::DEFAULT_CONTROL_WORD] {
+            crate::x87::set_control_word(word);
+            for (this, z) in [
+                (below, -179.0),
+                (below, past_floor),
+                (above, 181.0),
+                (above, past_ceiling),
+            ] {
+                let p = point(&mut e, [5.0, 5.0, z]);
+                found.push(e.call(0x0069_bea0, &args![this, p]).bool());
+            }
+        }
+        crate::x87::set_control_word(crate::x87::DEFAULT_CONTROL_WORD);
+        assert_eq!(
+            found,
+            [true, false, true, false, false, false, false, false]
+        );
+    }
+
+    #[test]
+    fn offset_computes_every_axis_before_storing() {
+        let mut e = engine();
+        let this = bounds(&mut e, [0.0; 3], [10.0; 3], &[], &[]);
+        let at = e.mem.alloc(0x10);
+        set_vector(&mut e, at, [25.0, 5.0, -3.0]);
+        let result = Ptr::<NiPoint3>::new(at + 4);
+        e.call(0x0069_c070, &args![this, result, Ptr::<NiPoint3>::new(at)]);
+        assert_eq!(vector(&e, at + 4), [15.0, 0.0, -3.0]);
     }
 
     #[test]

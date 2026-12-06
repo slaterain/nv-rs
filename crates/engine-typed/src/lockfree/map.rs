@@ -10,8 +10,8 @@ use super::store::{
     alloc, construct_array, free, holder_set, map_get, map_set, map_store, store, tag, MAP_STUB,
 };
 use super::{
-    field_ptr, iface, manager, node, FAMILY, SCOPE_BEGIN, SCOPE_CONTEXT, SCOPE_END, SCOPE_MODE,
-    SOURCE_FILE,
+    field_ptr, iface, manager, node, FAMILY, OPERATOR_DELETE, SCOPE_BEGIN, SCOPE_CONTEXT,
+    SCOPE_END, SCOPE_MODE, SOURCE_FILE,
 };
 use engine_core::ptr::{Field, Layout, Ptr};
 use engine_core::{args, typed_call, Engine};
@@ -670,6 +670,22 @@ pub fn destroy_loaded_file_map(e: &mut Engine, this: Ptr<LockFreeMap>) {
 /// the vtable `01066454`, emptied by `0044c480`.
 pub fn destroy_tree_node_map(e: &mut Engine, this: Ptr<LockFreeMap>) {
     destroy_map::<0x0044_c480>(e, this, 0x0106_6454);
+}
+
+// Typed from 006661b0
+/// The scalar deleting destructor of `LockFreeMap<TESObjectREFR*, BSTreeNode*>` (`thiscall(flags)`):
+/// [`destroy_tree_node_map`], then the block freed (`operator delete`) when bit 0 of `flags` is set.
+/// Answers `this`.
+pub fn delete_tree_node_map(
+    e: &mut Engine,
+    this: Ptr<LockFreeMap>,
+    flags: u32,
+) -> Ptr<LockFreeMap> {
+    typed_call!(FAMILY, 0x0066_61e0, destroy_tree_node_map(e, this));
+    if flags & 1 != 0 {
+        e.call(OPERATOR_DELETE, &args![this]);
+    }
+    this
 }
 
 // Typed from 006ec870
